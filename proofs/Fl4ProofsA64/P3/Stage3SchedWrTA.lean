@@ -278,6 +278,7 @@ theorem JStage3TA.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r)
+    (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (noSwitch : ∀ u, σ'.schedulerAction ≠ .switchThread u)
     (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
@@ -584,11 +585,16 @@ theorem JStage3TA.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       scCpu := J.scCpu
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) (fun v hv => vcw v hv 24#u64 (Or.inr (by simp)))
+        (fun v hv => by
+          have h0 := vcw v hv 0#u64 (Or.inl (by simp))
+          rwa [wa_zeroVcA] at h0)
+        (fun t ht => tcbl t ht 3672#u64 (Or.inr rfl))
       sact := sact
       runVcpu := runVcpu
       vr := hvr
       ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
       noSwitch := noSwitch
+      blkQ := blkQ
       j5 := j5
       j7 := j7 }
 

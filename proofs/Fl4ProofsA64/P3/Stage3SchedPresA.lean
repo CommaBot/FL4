@@ -207,7 +207,8 @@ theorem JAtZAX.of_sched {AR : A → HwRootA → Prop} {Z : XSetsA} {s s' : S} {a
       place := by rw [H.ksb]; exact J.place
       irq :=
         { st := fun i hi => by rw [H.ksb, H.irqW i hi, HS.irqS]; exact J.irq.st i hi
-          node := fun i hi => by rw [H.ksb, HS.irqN]; exact J.irq.node i hi }
+          node := fun i hi => by rw [H.ksb, HS.irqN]; exact J.irq.node i hi
+          nodeHi := fun i hi => by rw [H.ksb, HS.irqN]; exact J.irq.nodeHi i hi }
       rest := hrest
       thT := J.thT
       csN := J.csN

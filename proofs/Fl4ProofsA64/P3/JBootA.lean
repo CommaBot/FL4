@@ -674,6 +674,9 @@ theorem boot_irqRel (hW : BootWordsA st s kb ib now nc) : IrqRelA (L.mem s) (L.k
       simp only [BitVec.toNat_ofNat]
       rw [Nat.mod_eq_of_lt (by omega : i.val < 2 ^ 13), Nat.mod_eq_of_lt (by omega : i.val < 2 ^ 64)]
     rw [e]
+  nodeHi i _ := by
+    rw [hW.ksb]
+    rfl
 
 /-- (gen 3) **`SchedRestA` at boot**: empty queues, one domain, FL4's boot words. -/
 theorem boot_rest (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :

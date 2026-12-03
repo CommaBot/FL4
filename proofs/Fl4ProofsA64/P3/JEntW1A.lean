@@ -255,6 +255,7 @@ theorem w1_irqRelA : IrqRelA (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) w
     unfold ksW1
     rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), show (224 + 8 * i.val - 224) / 8 = i.val by omega]
   node i hi := (boot_irqRel (mt := mt) hW).node i hi
+  nodeHi i hi := (boot_irqRel (mt := mt) hW).nodeHi i hi
 
 /-! ## The joint relation at `w1` -/
 

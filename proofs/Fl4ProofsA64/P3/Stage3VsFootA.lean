@@ -64,9 +64,10 @@ theorem JStage3A.of_vsWordsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
+    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m)
+    (symL : SymL st H Z.Cs s') (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) :
     JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
-  refine J.of_vsWrite w (fun Pt Ub _ link b hb => ?_) (fun b hb => ?_) HS hdp jx sys vsOk' sq poolOff unmPt j5 j7
+  refine J.of_vsWrite w (fun Pt Ub _ link b hb => ?_) (fun b hb => ?_) HS hdp jx sys vsOk' sq poolOff unmPt j5 j7 symL hsub
   · rcases hP b hb with ⟨p, hp, o, h1, h2, rfl⟩ | ⟨i, hi, rfl⟩
     · exact Or.inl ⟨p, link p hp, o, h1, h2, rfl⟩
     · exact vsW_asidA hi

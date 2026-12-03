@@ -325,6 +325,8 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
+    (symL : SymL st H Z.Cs s')
+    (schedValid : SchedValidA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
@@ -629,6 +631,10 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       scCpu := J.scCpu
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) (fun v hv => vcw v hv 24#u64 (Or.inr (by simp)))
+        (fun v hv => by
+          have h0 := vcw v hv 0#u64 (Or.inl (by simp))
+          rwa [wa_zeroVcA] at h0)
+        (fun t ht => tcbl t ht 3672#u64 (Or.inr rfl))
       vcSym1 := J.vcSym1.keepA J.vcRun (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) (fun v hv => by
         have h0 := vcw v hv 0#u64 (Or.inl (by simp))
         rwa [wa_zeroVcA] at h0)
@@ -636,6 +642,21 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       vcSym2 := J.vcSym2.keepA J.vcRun (fun v hv => vcw v hv 24#u64 (Or.inr (by simp)))
         (fun t ht => tcbl t ht 3672#u64 (Or.inr rfl))
       blkQ := blkQ
+      heapWin := J.heapWin
+      coresAll := J.coresAll
+      ptCapIn := PtCapInA.of_capsA J.ptCapIn rfl (fun _ h => h) (fun _ h => h)
+        (fun y hy => Or.inl (by
+          unfold capAtA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]))
+      symL := symL
+      fhOK := fun t ht => by
+        have hy := isSlot_fhA ((J.sr.thT t).2 ht)
+        have e : capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
+            capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := by
+          unfold capA; rw [slotw _ hy _ (Or.inl rfl), slotw _ hy _ (Or.inr (Or.inl rfl))]
+        rw [e]; exact J.fhOK t ht
+      zwf := DelInvA.keepW J.zwf fun y hy => by
+        unfold capA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]
+      schedValid := schedValid
       j5 := j5
       j7 := j7 }
 

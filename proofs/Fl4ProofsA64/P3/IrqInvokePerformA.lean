@@ -69,7 +69,7 @@ theorem invokeIrqAck_refinesA (s : S) (a : A) (σ : State Unit) (irq : U64)
         MR a' ms' ∧ IrqRelA (L.mem s) (L.ksb s) {σ with machineState := ms'} ⦄ := by
   refine WP.spec_mono (hw.mask a σ.machineState irq false hm hi) ?_
   rintro a' ⟨ms', hms, hr⟩
-  refine ⟨ms', ?_, hr, ⟨h.st, h.node⟩⟩
+  refine ⟨ms', ?_, hr, ⟨h.st, h.node, h.nodeHi⟩⟩
   change ((), {σ with machineState := ms'}) ∈ (archInvokeIrqHandler (.aCKIrq (irqIndexA irq)) σ).1
   rw [archInvokeIrqHandler_ackA]
   exact irqMachine_memA _ _ hms
@@ -138,6 +138,7 @@ theorem setIrqSignal_refinesA (s : S) (a : A) (σ : State Unit) (irq : U64)
           rwa [Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2] at q
         simp only [Function.update_of_ne ei, if_neg (Ne.symm en), h.st i hib]
     · exact h.node
+    · exact h.nodeHi
 
 /-- A direct Ack decoder proof. [J] The scheduler Restart continuation supplies
 the machine and IRQ views at its actual successor. -/
@@ -222,7 +223,7 @@ theorem invokeIrqTriggerCore_refinesA (s : S) (a : A) (σ : State Unit) (irq cpu
         (.triggerCore (irqIndexA irq) dest src trigger cpu.bv)).run σ).1 ∧ R r.1 r.2 σ' ⦄ := by
   refine WP.spec_bind (hw.configure a σ.machineState irq trigger cpu hm hi) ?_
   rintro a1 ⟨ms, hms, hMR⟩
-  have hi' : IrqRelA (L.mem s) (L.ksb s) {σ with machineState := ms} := ⟨hirq.st, hirq.node⟩
+  have hi' : IrqRelA (L.mem s) (L.ksb s) {σ with machineState := ms} := ⟨hirq.st, hirq.node, hirq.nodeHi⟩
   refine WP.spec_mono (invokeIrqControlTail_refinesA hw s a1 {σ with machineState := ms}
     irq src dest hi hMR hi' hf hal insert) ?_
   rintro r ⟨σ', hstep, hR⟩

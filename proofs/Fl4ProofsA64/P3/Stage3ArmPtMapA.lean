@@ -99,11 +99,11 @@ theorem J7A.growPtMapA {R : Set U64 → JSlotA S} {Z : XSetsA} {H : Heap} {OS : 
     (hcap : capA st s x = .PageTable ptr true asid va)
     (hR : ∀ Pt, R Pt Z H OS s σ m → R Pt { Z with S1 := insert ptr Z.S1, Lv := Lv' } H OS s σ m)
     (h : J7A st R Z H OS s σ m) : J7A st R { Z with S1 := insert ptr Z.S1, Lv := Lv' } H OS s σ m := by
-  obtain ⟨Pt, Ub, vr, pn, ac, cc, vc, df, hi, link, sa, r⟩ := h
+  obtain ⟨Pt, Ub, vr, pn, ac, cc, vc, df, hi, link, sa, fu, ual, vcu, r⟩ := h
   have own : ptr ∈ Pt := link ptr (by
     unfold SchedPageA
     exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨x, hx, Or.inl ⟨_, _, _, hcap⟩⟩)))))))
-  refine ⟨Pt, Ub, vr, pn, ac, cc, vc, df, hi, fun p hp => ?_, sa, hR Pt r⟩
+  refine ⟨Pt, Ub, vr, pn, ac, cc, vc, df, hi, fun p hp => ?_, sa, fu, ual, vcu, hR Pt r⟩
   unfold SchedPageA at hp
   rcases hp with h | h | h
   · exact link p (by unfold SchedPageA; exact Or.inl h)
@@ -221,7 +221,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         (.pageTableCap (specPtr ptr) .normalPtT (mapDataA false asid0 va0)) exs).run σ =
         ({(.ok (.invokePageTable ivp), σ)}, False) →
       ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) ivp (stUpdA σ σ.curThread x .restart)).1 →
-      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
@@ -270,7 +270,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have wS := writesIn_setCapA al_x al_x8 hsc
   have wP : WritesIn st s2 (L.wr s2 (peAF p i) v) (fun b => b = peAF p i) := writesIn_wr alw
   -- J7 at entry: the new table is an `other 12` heap object, the written one is reachable
-  obtain ⟨PtJ, UbJ, vrJ, -, -, -, -, -, -, linkJ, -, R7⟩ := J.j7
+  obtain ⟨PtJ, UbJ, vrJ, -, -, -, -, -, -, linkJ, -, -, -, -, R7⟩ := J.j7
   obtain ⟨PpJ, TbJ, HrJ, TeJ, KtJ, LvJ, ReJ, bitsJ, R2J, -, -⟩ := R7
   have hH12 : H ptr = some (.other 12) := by
     have hunm : UnmCap (capA st s (cslotAddrA cte)) ptr 4096 := Or.inl ⟨rfl, asid0, va0, c0⟩
@@ -279,7 +279,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     rw [hz12] at hh
     exact hh
   -- the final-state facts and the record's new typing
-  obtain ⟨Ac', hsl, hbx, hus, hj7⟩ := fin x' σ' iv hk hD hperf
+  obtain ⟨Ac', hsl, hsy, hbx, hus, hj7⟩ := fin x' σ' iv hk hD hperf
   have vo : VrOK H.omega H.frame H.scs H.scBits OS Z.V ∅ (L.ksb s) (utVsPtA st Pp Tb Lv s) := J.vsOk
   have hAsK : ∀ b, AsW (L.ksb s) b → L.mem (L.wr s2 (peAF p i) v) b = L.mem s b := by
     intro b hb
@@ -334,7 +334,17 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
       (some (asidOfA asid1, wv)))) := ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  have main := JStage3A.of_capVsFrameGA (J := J1) (S1' := insert ptr Z.S1) (T2' := Z.T2)
+  have main := JStage3A.of_capVsFrameGA (J := J1)
+    (hS := fun q0 hq => by
+      refine ⟨Set.mem_insert_of_mem _ hq.1, ?_⟩
+      by_cases e : q0 = ptr
+      · subst e; rw [Function.update_self]; omega
+      · rw [Function.update_of_ne e]; exact hq.2)
+    (hT2 := fun _ h => h)
+    (hpt := fun q0 _ _ h => by
+      injection h with h1
+      subst h1
+      exact Or.inl ⟨Set.mem_insert _ _, by rw [Function.update_self]; omega⟩) (S1' := insert ptr Z.S1) (T2' := Z.T2)
     (Zl' := Function.update Z.Lv ptr nL) (Sh2' := Z.Sh2) (Tb' := insert ptr Z.S1 ∪ T) (Lv' := LvR)
     (Q := fun s' a' σ'' hw => s' = L.wr s2 (peAF p i) v ∧ a' = a3 ∧ σ'' = σ' ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
@@ -427,7 +437,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           intro u hu q hc e
           subst e
           apply hv0
-          obtain ⟨_, _, -, -, -, -, -, -, -, -, -, R7f⟩ := hj7
+          obtain ⟨_, _, -, -, -, -, -, -, -, -, -, -, -, -, R7f⟩ := hj7
           obtain ⟨_, _, _, _, _, _, _, _, R2f, -, -⟩ := R7f
           have ho : (core.num.U64.wrapping_mul i 8#u64).val < 4096 ∧
               (core.num.U64.wrapping_mul i 8#u64).val % 8 = 0 := by rw [wm8_valA hi]; omega
@@ -508,7 +518,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           ⟨fun q0 hq0 j hj hf => G.2.2.2.2.2.mem q0 hq0 j hj (FootA.monoA
             (Z := extZA { Z with hw := Z.hw, S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr nL })
             rfl rfl (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h)
-            (fun _ h => h) (fun _ h => h) hf), G.2.2.2.2.2.obj⟩⟩,
+            (fun _ h => h) (fun _ h => h) hf), G.2.2.2.2.2.obj⟩, hsy⟩,
         rfl, rfl, rfl, rfl⟩
       · obtain ⟨msr, e⟩ := hms
         rw [e, hσp]

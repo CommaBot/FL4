@@ -64,7 +64,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       ∀ ivp, iv = .invokePage ivp →
       (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performPageInvocation (Z := Unit) ivp
         (stUpdA σ σ.curThread x .restart)).1 →
-      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
@@ -159,7 +159,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have hcpu31 : L.cpu s3 = L.cpu s1 := wP.2.1.trans wS.2.1
   have hk30 : L.ksb s3 = L.ksb s := hk31.trans hks
   -- the typing across the leaf write, from `s`
-  obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, r2⟩ := J.j7
+  obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -, -, -, r2⟩ := J.j7
   obtain ⟨PpJ, TbJ, HrJ, TeJ, KtJ, LvJ, ReJ, bitsJ, R2J, -, -⟩ := r2
   have Psp : ∀ b, b = peAF p i → VsR (L.ksb s) Pt b := fun b hb => by
     rw [hb]; exact vsW_pageA link (Or.inr (Or.inl hp)) hi
@@ -218,7 +218,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     have := J.sys.ent.heap.align q _ hH
     rw [hz12] at this
     exact this
-  have main := J1.of_capVsFrameA
+  have main := J1.of_capVsFrameA (hpt := fun _ _ _ h => by cases h)
     (Q := fun s' a' σ'' hw => s' = s3 ∧ a' = a3 ∧ σ'' = σ' ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
@@ -243,7 +243,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           σ'.kheap q = some (.archObj ao) := fun q ao hq h => by
         rw [eσ, hσp, ptSetA_kheap, if_neg hq]
         exact HSs.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)
-      obtain ⟨Ac', hsl, hbx, hus, hj7⟩ := fin x' σ' _ hk hD ivp rfl hperf
+      obtain ⟨Ac', hsl, hsy, hbx, hus, hj7⟩ := fin x' σ' _ hk hD ivp rfl hperf
       have osk3 : OSKeep st OS s2' s3 := osKeep_ofA hO fun b hb hin =>
         wP.mem_eq hb (fun h => vr.os b (Psp b h) hin)
       obtain ⟨hcx', hco⟩ := capA_setCapA hO hx hEnc hs2
@@ -307,7 +307,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           HS2, ?_, ?_, J3, ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk31]; exact J1.sys.ent.ksw⟩, hsl⟩,
           UtVsOkA.zeroStepA hk30 vsT.2 J.vsOk,
           W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po,
-          ?_, ?_, ?_, ?_, hj7⟩, rfl, rfl, rfl, rfl⟩
+          ?_, ?_, ?_, ?_, hj7, hsy⟩, rfl, rfl, rfl, rfl⟩
       · obtain ⟨ms, h⟩ := hms
         rw [h, hσp]; rfl
       · intro q' dv pg h

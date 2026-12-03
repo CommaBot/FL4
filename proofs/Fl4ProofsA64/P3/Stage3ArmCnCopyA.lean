@@ -53,6 +53,8 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
     (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
     (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) (hsci : NoIdleCapV m n anc)
+    (symL : ∀ s2, cdt.insert st (L.wr s (stA (L.curW s)) sched.TS_RESTART) nc (cslotAddrA ss) (cslotAddrA sd) =
+      ok s2 → SymL st H Z.Cs s2)
     (sysl : ∀ s2, cdt.insert st (L.wr s (stA (L.curW s)) sched.TS_RESTART) nc (cslotAddrA ss) (cslotAddrA sd) =
       ok s2 → SysL st H Z.Cs OS ia ie s2)
     (j7 : ∀ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) →
@@ -82,7 +84,7 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     hOS1.capA xs
   have cd0 : capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA sd) = .Null := (hOS1.capA xd).trans hdn
   rw [← cs0] at hsn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hcv j7 ⊢
-  generalize hs0 : L.wr s (stA (L.curW s)) sched.TS_RESTART = s0 at heq J1 hOS1 sysl j7 cs0 cd0 hsn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hcv ⊢
+  generalize hs0 : L.wr s (stA (L.curW s)) sched.TS_RESTART = s0 at heq J1 hOS1 sysl symL j7 cs0 cd0 hsn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hcv ⊢
   generalize hσ0 : stUpdA σ σ.curThread x .restart = σ0 at J1 j7 ⊢
   have hirqN : σ0.interruptIrqNode = σ.interruptIrqNode := by rw [← hσ0]; rfl
   have hdo0 : ¬ IrqNodeA (L.ksb s0) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc) := by
@@ -296,8 +298,14 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     rw [hσ0]; exact hm
   have hm' := j7 x s2 σ2 hk0 hs2 hm0
   refine ⟨x, s2, σ2, hk0, heq, hs2, hm0, ?_⟩
+  have hfh : ∀ t ∈ Z.T, capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
+      capA st s0 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := fun t ht =>
+    ek _ (J1.j5.2.1 _ (isSlot_fhA ((J1.j.1.thT t).2 ht)))
+      (cnSlot_ne_fhA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
+      (cnSlot_ne_fhA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
   rw [hσ0]
-  exact J1.of_capDerivA w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
+  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh)
+    (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
     bufNative unmPt bufOff j5' (by rw [← hσ0]; exact hm')
 
 end

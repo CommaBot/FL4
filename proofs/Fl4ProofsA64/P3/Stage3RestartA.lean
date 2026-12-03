@@ -221,7 +221,8 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       subst hb; exact Or.inr (stA_tcbStepWA (fun t ht => J.sr.core.tcbs t ht) htZ)
   have j7 : J7A st (J7R2A st ar nA) Z H OS (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (stUpdA σ σ.curThread x .restart) m := by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT⟩ := J.j7
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT,
+      KLv, ktK, hik⟩ := J.j7
     have vsr : VsKeep st (L.ksb s) Pt s (L.wr s (stA (L.curW s)) sched.TS_RESTART) := fun b hb => by
       refine w.mem_eq (vr.al _ hb) ?_
       by_cases h : AsW (L.ksb s) b
@@ -236,8 +237,9 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb (fun j => tab.2 j) osk pn, S1aArmCol.ofTab tab arm,
       S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p ?_,
-      by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT⟩
+      by rw [kb]; exact vcw, FrUb.keepO fu osk, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT, KLv, ktK,
+      S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep R2 vsr, fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)
     · unfold SchedPageA at hp ⊢
@@ -288,7 +290,32 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
           rw [← h]
         · exact Or.inr ⟨x', by simpa [stUpdA, setObjA, Function.update_of_ne e] using h, rfl⟩)
       (fun p y h => stUpd_keep hk h (fun _ e => by cases e)) (fun p y h => stUpd_keep hk h (fun _ e => by cases e))
-  exact JStage3A.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
+  have sv' : SchedValidA (stUpdA σ σ.curThread x .restart) := by
+    have same : ∀ p, p ≠ σ.curThread → (stUpdA σ σ.curThread x .restart).kheap p = σ.kheap p := fun p e => by
+      simp [stUpdA, setObjA, Function.update_of_ne e]
+    have atct : (stUpdA σ σ.curThread x .restart).kheap σ.curThread = some (.tcb { x with tcbState := .restart }) := by
+      simp [stUpdA, setObjA]
+    have sc : ∀ p, ScActiveAtA σ p → ScActiveAtA (stUpdA σ σ.curThread x .restart) p := fun p ⟨y, k, e, act⟩ =>
+      ⟨y, k, by rw [same p fun h => (by rw [h, hk] at e; cases e)]; exact e, act⟩
+    refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x' c e1 e2 e3 => ?_⟩
+    · obtain ⟨⟨y, c, e, es, act⟩, nr⟩ := J.schedValid.rq d p t hm
+      refine ⟨?_, nr⟩
+      by_cases h : t = σ.curThread
+      · subst h
+        rw [hk] at e
+        obtain rfl := KernelObject.tcb.inj (Option.some.inj e)
+        exact ⟨_, c, atct, es, sc _ act⟩
+      · exact ⟨y, c, by rw [same t h]; exact e, es, sc _ act⟩
+    · obtain ⟨act, nr⟩ := J.schedValid.act e1 e2
+      exact ⟨sc _ act, nr⟩
+    · by_cases h : t = σ.curThread
+      · subst h
+        rw [atct] at e1
+        obtain rfl := KernelObject.tcb.inj (Option.some.inj e1)
+        simp [BlockedTsA] at e2
+      · rw [same t h] at e1
+        exact sc _ (J.schedValid.blk t x' c e1 e2 e3)
+  exact JStage3A.of_schedWr (symL := Y1) (schedValid := sv') J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
     J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
     yieldRel (hinv n J.sinv) sidle runVcpu blkQ j5 j7
 

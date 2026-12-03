@@ -1910,7 +1910,8 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       { st := fun k hk => by
           rw [hks51, hfn_s5 _ (.irq k hk) (by rw [hks1]; exact hAtNeIrq k hk)]
           exact hIrq6_s1.st k hk
-        node := fun k hk => by rw [hks51]; exact hIrq6_s1.node k hk }
+        node := fun k hk => by rw [hks51]; exact hIrq6_s1.node k hk
+        nodeHi := fun k hk => by rw [hks51]; exact hIrq6_s1.nodeHi k hk }
     have hRest6 : SchedRestA (L := L) Z' s5 σ6 m :=
       { rq := by rw [hcpu51]; exact hRest6_s1.rq
         rqDom := hRest6_s1.rqDom

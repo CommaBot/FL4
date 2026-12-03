@@ -158,7 +158,8 @@ theorem J7A.ofUnmFrA {ar : machine.Arch A} {nA : U64} {Z : XSetsA} {H : Heap} {O
     (vk : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       VsKeep st (L.ksb s) Pt s s')
     (h : J7A st (J7R2A st ar nA) Z H OS s σ m) : J7A st (J7R2A st ar nA) Z H OS s' σ' m := by
-  obtain ⟨Pt, Ub, vr, pn, col, cc, vc, da, -, link, vcw, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt, ktab⟩ := h
+  obtain ⟨Pt, Ub, vr, pn, col, cc, vc, da, -, link, vcw, fu, ual, vcu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt, ktab,
+    KLv, ktK, hik⟩ := h
   have mem := vk Pt Ub vr
   have tw : ∀ j, L.mem s' (wa (L.ksb s') (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) := fun j => by
     rw [W.ksb]; exact mem _ (Or.inr (asW_at _ j))
@@ -170,9 +171,16 @@ theorem J7A.ofUnmFrA {ar : machine.Arch A} {nA : U64} {Z : XSetsA} {H : Heap} {O
     · rw [W.keep y hy e']; exact h y hy
   refine ⟨Pt, Ub, by rw [W.ksb]; exact vr, ?_, col.ofTab ⟨W.ksb, tw⟩, W.capCol cc,
     ci (fun _ h => by cases h) vc, ci ?_ da, R2.highHeaders,
-    fun q hq => link q (W.schedPage hq), by rw [W.ksb]; exact vcw, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2,
+    fun q hq => link q (W.schedPage hq), by rw [W.ksb]; exact vcw, ci ?_ fu, ual, vcu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits,
+    R2,
     S1aKtUt.ofRanges kt (fun y hy q b i dv hc => ⟨y, hy, q, b, i, dv,
-      W.back hy hc (fun _ _ _ _ _ _ _ f => by cases f), le_refl _, le_refl _⟩), ktab⟩
+      W.back hy hc (fun _ _ _ _ _ _ _ f => by cases f), le_refl _, le_refl _⟩), ktab, KLv, ktK,
+    S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep r2 mem, fun y hy R m a c => by
+      have c' : capA st s' y = capA st s y := by
+        by_cases e' : y = x
+        · subst e'; rw [W.new] at c; cases c
+        · exact W.keep y hy e'
+      exact ⟨y, hy, m, a, c'.symm.trans c⟩⟩⟩
   · intro j
     have h0 := pn j
     rw [vspace.asid_table.eq] at h0 ⊢
@@ -185,6 +193,12 @@ theorem J7A.ofUnmFrA {ar : machine.Arch A} {nA : U64} {Z : XSetsA} {H : Heap} {O
     intro q sz' r' m' e' a' v' h
     injection h with h1 h2 h3 h4
     subst h1 h2 h3 h4
+    exact old _ _ _ _ _ _ _ rfl
+  · have old := fu x W.hx
+    rw [W.old] at old
+    intro q sz' r' x1 x2 x3 x4 h
+    injection h with h1 h2 h3 h4
+    subst h1 h2 h4
     exact old _ _ _ _ _ _ _ rfl
 
 /-- **J9 across an unmapped-frame cap rewrite.** -/
@@ -245,6 +259,8 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt asid va : U64) (sz : capability.FrameSize) (dev isEpt : Bool)
     (hcap : capA st s (cslotAddrA cte) = .Frame fp sz rt dev false isEpt asid va)
+    (symL : ∀ s2, obj.Slot.set_cap st (cslotAddrA cte) (L.wr s (stA (L.curW s)) sched.TS_RESTART)
+      (.Frame fp sz rt dev false false 0#u64 0#u64) = ok s2 → SymL st H Z.Cs s2)
     (sysl : ∀ s2, obj.Slot.set_cap st (cslotAddrA cte) (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (.Frame fp sz rt dev false false 0#u64 0#u64) = ok s2 → SysL st H Z.Cs OS ia ie s2) :
     ∃ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) ∧
@@ -309,7 +325,7 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     · cases isEpt <;> cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame RS.sub
+  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
     (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci
@@ -342,6 +358,7 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       have R2 := jx.1.st
       refine
         { sysl := sysl s2 hs2
+          symL := symL s2 hs2
           unmPt := UnmPtSpecA.ofUnmFrA W HS w.2.1 (vk Pt Ub vr) link J1.unmPt
           bufOff := ?_
           bufCover := BufCover.mapA J1.bufCover J1.bufNative R1 R2 (fun t ht => (J1.j.1.thT t).2 ht) HS ib

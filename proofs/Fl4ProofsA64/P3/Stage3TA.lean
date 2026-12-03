@@ -130,6 +130,8 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   runVcpu : RunVcpuInv st Z.T s
   /-- [J] (record edit #4) Every reply on an SC's stack is a blocked reply (weak `ValidReplies`). -/
   vr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s r
+  /-- [J] (record edit #5) Blocked ⇒ queued (`BlkQueuedA`). -/
+  blkQ : BlkQueuedA Z.T E N (L.mem s) σ
   /-- [J] (record edit #4) No `OS` SC cap names the current core's idle SC (the SC half of `SysL.ci`). -/
   ciSc : ∀ u ∈ OS, ∀ p b, capA st s u = .SchedContext p b → specPtr p ≠ m.idleScOf m.curCore
   /-- [J] (record edit #4) No thread switch is pending (holds at hook boundaries). -/
@@ -324,6 +326,7 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   vcRun := J.vcRun
   runVcpu := J.runVcpu
   vr := stackBlkA J
+  blkQ := J.blkQ
   ciSc := ciScA J
   noSwitch := noSwitch
   sact := sact
@@ -333,7 +336,12 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
 /-- `JStage3TA` with `SysL` back. -/
 theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (sysl : SysL st H Z.Cs OS ia ie s) (vcSym1 : VcSym1A st Z.T s) (vcSym2 : VcSym2A st Z.V s)
-    (blkQ : BlkQueuedA Z.T E N (L.mem s) σ) :
+    (heapWin : ∀ p k, H p = some k →
+      layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ layout.PPTR_BASE.val + 2 ^ 44)
+    (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k)
+    (ptCapIn : PtCapInA Z (L.mem s)) (symL : SymL st H Z.Cs s)
+    (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (zwf : DelInvA st Z.th s) (schedValid : SchedValidA σ) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m where
   sys := ⟨J.ent, sysl⟩
   j := J.j
@@ -397,7 +405,14 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   vcSym1 := vcSym1
   runVcpu := J.runVcpu
   vcSym2 := vcSym2
-  blkQ := blkQ
+  blkQ := J.blkQ
+  heapWin := heapWin
+  coresAll := coresAll
+  ptCapIn := ptCapIn
+  symL := symL
+  fhOK := fhOK
+  zwf := zwf
+  schedValid := schedValid
   j5 := J.j5
   j7 := J.j7
 

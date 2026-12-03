@@ -351,7 +351,7 @@ theorem JAtZAX.of_tcbCtxA (J : JAtZAX (L := L) AR Z s a σ m) {t : U64} {x : Fl4
       rw [hcm]; exact hc j hj
   have hcdt : CdtRelA st Z.th s σ1 Z.G :=
     CdtRelA.mkA J.cdt.tree J.cdt.cdt J.cdt.cdt_slot J.cdt.orig J.cdt.par_slot J.cdt.po
-  have hirq : IrqRelA (L.mem s) (L.ksb s) σ1 := ⟨J.irq.st, J.irq.node⟩
+  have hirq : IrqRelA (L.mem s) (L.ksb s) σ1 := ⟨J.irq.st, J.irq.node, J.irq.nodeHi⟩
   have hsch : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ1 m :=
     { core := J.sch.core, cpuCs := J.sch.cpuCs, curOfW := J.sch.curOfW, curScOfW := J.sch.curScOfW,
       cur := J.sch.cur, csc := J.sch.csc, idle := J.sch.idle, idleOf := J.sch.idleOf, idleScOf := J.sch.idleScOf,

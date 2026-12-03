@@ -314,6 +314,7 @@ theorem IrqRelA.of_mem (h : IrqRelA (L.mem s) (L.ksb s) σ) (H : SameNA (L := L)
     IrqRelA (L.mem s') (L.ksb s') σ where
   st i hi := by rw [H.irqW hi]; exact h.st i hi
   node i hi := by rw [H.ksb]; exact h.node i hi
+  nodeHi i hi := by rw [H.ksb]; exact h.nodeHi i hi
 
 /-- (gen 3) `SchedRestA` kept by equal footprint words (gen 5: `SameNA`). -/
 theorem SchedRestA.of_mem (h : SchedRestA (L := L) Z s σ m) (H : SameNA (L := L) Z s s') :
@@ -638,6 +639,7 @@ theorem IrqRelA.of_spec {mem : U64 → U64} {kb : U64} (h : IrqRelA mem kb σ) (
     IrqRelA mem kb σ' where
   st := by rw [H.irqS]; exact h.st
   node := by rw [H.irqN]; exact h.node
+  nodeHi := by rw [H.irqN]; exact h.nodeHi
 
 /-- (gen 3) `SchedRestA` kept by a spec update keeping the TCBs, SCs and globals (gen 5: as `SchedRelA.of_spec`;
 gen 8: `TcbKeepA`). -/

@@ -101,6 +101,10 @@ theorem w1_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Ar
   have J := w1_stage3_ex AR (a := a) r now mt sl uw hAR hnc hnn hsl (fun _ _ _ _ _ _ => True)
     (fun _ _ _ _ _ _ => True) trivial trivial
   refine J.addKt (KtOut.noUb (w1K_out P)) (fun _ h => absurd h (Set.notMem_empty _)) (fun q hq b hb => ?_)
+    (fun q hq => by
+      have hq' := ktv hq
+      have eB := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+      omega)
     (fun y hy p size rights mapped ept asid va h => ?_)
     (w1_J5A (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P bootConstsA.1 bootConstsA.2
       (w1SUA KB IB 128 now mt sl uw) (w1MA IB 128))

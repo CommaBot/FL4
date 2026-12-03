@@ -52,7 +52,7 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit)
         (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) cte
         (stUpdA σ σ.curThread x .restart)).1 →
-      SysL st H Z.Cs OS ia ie s3 ∧ J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
+      SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧ J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
     ∃ (x : Fl4SpecA64.Tcb) (s3 : S) (σ3 : Fl4SpecA64.State Unit), σ.kheap σ.curThread = some (.tcb x) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧ D s3 ∧ Pf x σ3 ∧
@@ -112,12 +112,12 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     · cases isEpt <;> cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame RS.sub
+  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
     (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci
     (fun s2 σ2 hs2 hσ2 HS w jx hc2 => by
-      obtain ⟨hsl, hj7⟩ := fin x s2 σ2 hk hs2 hσ2
+      obtain ⟨hsl, hsy, hj7⟩ := fin x s2 σ2 hk hs2 hσ2
       obtain ⟨hcx, hco⟩ := capA_setCapA hO hx hEnc hs2
       have hbk : ∀ u ∈ OS, ∀ c, capA st s2 u = c → (∀ p sz r d mp e a v, c ≠ .Frame p sz r d mp e a v) →
           capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) u = c := fun u hu c hc hn => by
@@ -144,6 +144,7 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
           SchedPageA st Z OS (L.wr s (stA (L.curW s)) sched.TS_RESTART) q' := fun q' h => SchedPageA.backA hbk h
       exact
         { sysl := hsl
+          symL := hsy
           unmPt := UnmPtSpecA.ofFrUnmMA (Pt := Pt) (σu := stUpdA σ σ.curThread x .restart) hbk
             (fun q' hq i hi => Or.inl (w.mem_eq (vr.al _ (Or.inl ⟨q', hq, core.num.U64.wrapping_mul i 8#u64,
               by rw [wm8_valA hi]; omega, by rw [wm8_valA hi]; omega, rfl⟩))
@@ -186,7 +187,7 @@ theorem JStage3A.frameUnmapZA
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit)
         (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) cte
         (stUpdA σ σ.curThread x .restart)).1 →
-      SysL st H Z.Cs OS ia ie s3 ∧ J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
+      SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧ J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
     ∃ (x : Fl4SpecA64.Tcb) (s3 : S) (σ3 : Fl4SpecA64.State Unit), σ.kheap σ.curThread = some (.tcb x) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
@@ -232,7 +233,7 @@ theorem JStage3A.frameUnmapS2ZA
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit)
         (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) cte
         (stUpdA σ σ.curThread x .restart)).1 →
-      SysL st H Z.Cs OS ia ie s3 ∧ J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
+      SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧ J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
     ∃ (x : Fl4SpecA64.Tcb) (s3 : S) (σ3 : Fl4SpecA64.State Unit), σ.kheap σ.curThread = some (.tcb x) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧

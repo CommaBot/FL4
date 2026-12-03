@@ -58,6 +58,7 @@ structure CapVsFinGA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U
   vsVc' : ∀ b, VsFootA Z.Pp S1' Z.Y (L.ksb s') b → ¬ VcW Z.V b
   tabS1' : ∀ q ∈ S1', TabOffA (L := L) { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } m s' q
   tabExt' : ExtTabOffA (L := L) { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } m s'
+  symL : SymL st H Z.Cs s'
 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across an in-place cap write followed by VSpace word writes** (module docstring). -/
@@ -75,6 +76,8 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hcn : c ≠ .Null)
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
+    (hS : ∀ p0, p0 ∈ Z.S1 ∧ 1 ≤ Z.Lv p0 → p0 ∈ S1' ∧ 1 ≤ Zl' p0) (hT2 : ∀ p0 ∈ Z.T2, p0 ∈ T2')
+    (hpt : ∀ p0 a0' v0', c = .PageTable p0 true a0' v0' → (p0 ∈ S1' ∧ 1 ≤ Zl' p0) ∨ p0 ∈ T2')
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
       SpecSlotA σ σ2 → WritesIn st s s2 (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b) →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
@@ -204,7 +207,24 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     have h2 := n2 sl (by rw [← specCapAtA_vsA F.HS sl]; exact h)
     rw [← horig]; exact h2
   have hms' : σ2.machineState = σ.machineState := hms
-  have fin := JStage3A.of_capVsGA (J := J) (hw := hw) (P := P) (S1' := S1') (Zl' := Zl') (T2' := T2') (Sh2' := Sh2')
+  have zwf2 : DelInvA st Z.th s' := fun y hy p0 zt k h =>
+    J.zwf y hy p0 zt k ((hMs' y (hsub y hy)).back_eq (e := .Zombie p0 zt k) trivial h)
+  have kfh : ∀ t ∈ Z.T, slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∈ OS := fun t ht =>
+    hsub _ (isSlot_fhA ((J.sr.thT t).2 ht))
+  have fh2 : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := fun t ht => by
+    rcases J.fhOK t ht with e | ⟨ep, b0, b1, b2, b3, b4, e, he⟩
+    · exact Or.inl ((hMs' _ (kfh t ht)).fwd_eq (e := .Null) trivial e)
+    · exact Or.inr ⟨ep, b0, b1, b2, b3, b4,
+        (hMs' _ (kfh t ht)).fwd_eq (e := .Endpoint ep b0 b1 b2 b3 b4) trivial e, he⟩
+  have pt2 : PtCapInA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } (L.mem s') := fun y hy p0 a0' v0' h => by
+    change capA st s' y = _ at h
+    rw [capE2 y (hsub y hy)] at h
+    by_cases e : y = cslotAddrA cte
+    · rw [e, hcx] at h
+      exact hpt p0 a0' v0' h
+    · rw [hco y (hsub y hy) e] at h
+      exact (J.ptCapIn y hy p0 a0' v0' h).imp (hS p0) (hT2 p0)
+  have fin := JStage3A.of_capVsGA (symL := F.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (J := J) (hw := hw) (P := P) (S1' := S1') (Zl' := Zl') (T2' := T2') (Sh2' := Sh2')
     (Tb' := Tb') (Lv' := Lv') (w := wT) F.hP F.hbf HS hms' F.HS F.hasid hdp' hoff
     F.jx F.sys F.vsOk F.sq F.poolOff sinv
     (F.objT (ObjAllocA.mapA hMs' (fun _ _ h => h) J.objAlloc)) (IdleAnchorOffA.mapA hMs' J.idleAnchor)
@@ -219,8 +239,11 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (F.devT (DevUtOffA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' wT.1 (fun _ _ h => h) rfl J.devUtOff))
     ((J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci).vsA F.HS)
     (CapTyA.mapA hMs' J.capTy)
-    (J.vcRun.keepA tw fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
+    (J.vcRun.keepA tw (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
       (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)))
+      (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => hp.elim
+      (hoff _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩)))
+      twR)
     (J.vcSym1.keepA J.vcRun tw fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => hp.elim
       (hoff _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩)))
     (J.vcSym2.keepA J.vcRun (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim

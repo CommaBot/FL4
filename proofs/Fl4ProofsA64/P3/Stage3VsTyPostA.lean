@@ -47,7 +47,7 @@ theorem vsPost_of_j7A {A : Type} {ar : machine.Arch A} {nA : U64} {Z : XSetsA} {
       L.mem s (wa (L.ksb s) o) ∈ Pp) :
     ∃ (T : Set U64) (Lv : U64 → Nat), VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ (S1 ∪ T) Lv s ∧
       UtVsOkA st H OS Z.V Pp (S1 ∪ T) Lv s := by
-  obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, -, -, R⟩ := hj7
+  obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, -, -, -, -, -, R⟩ := hj7
   obtain ⟨PpJ, TbJ, Hr, Te, Kt, LvJ, Re, bits, R2, -, -⟩ := R
   have h1 := R2.core.stage1
   have eP : PoolSet st Pp s = PoolSet st PpJ s := by

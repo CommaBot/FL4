@@ -146,7 +146,7 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (fin : ∀ s2 (σ2 : Fl4SpecA64.State Unit),
       obj.Slot.set_cap st (cslotAddrA cte) (L.wr s (stA (L.curW s)) sched.TS_RESTART)
         (.PageTable ptr false 0#u64 0#u64) = ok s2 →
-      SysL st H Z.Cs OS ia ie s2 ∧ J7A st (J7R2A st ar nA) Z H OS s2 σ2 m) :
+      SysL st H Z.Cs OS ia ie s2 ∧ SymL st H Z.Cs s2 ∧ J7A st (J7R2A st ar nA) Z H OS s2 σ2 m) :
     ∃ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
@@ -206,7 +206,7 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none)) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame RS.sub
+  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
     (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci
@@ -231,9 +231,10 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         fun t ht => fld t (by rw [J1.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
       have R1 := J1.j.1.st
       have R2 := jx.1.st
-      obtain ⟨hsl, hj7⟩ := fin s2 σ2 hs2
+      obtain ⟨hsl, hsy, hj7⟩ := fin s2 σ2 hs2
       refine
         { sysl := hsl
+          symL := hsy
           unmPt := UnmPtSpecA.ofUnmPtA W HS w.2.1 (vk Pt Ub vr) link J1.unmPt
           bufOff := ?_
           bufCover := BufCover.mapA J1.bufCover J1.bufNative R1 R2 (fun t ht => (J1.j.1.thT t).2 ht) HS ib

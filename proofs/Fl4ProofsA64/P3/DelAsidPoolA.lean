@@ -355,7 +355,8 @@ theorem JAtZAX.of_tabClearA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     { st := fun k hk => by
         rw [hks, hfn _ (.irq k hk) (A.irq k hk)]
         exact J0.irq.st k hk
-      node := fun k hk => by rw [hks]; exact J0.irq.node k hk }
+      node := fun k hk => by rw [hks]; exact J0.irq.node k hk
+      nodeHi := fun k hk => by rw [hks]; exact J0.irq.nodeHi k hk }
   have hRest : SchedRestA (L := L) Z s' (dropPoolA σ (BitVec.ofNat 7 i.val)) m :=
     { rq := by rw [hcpu]; exact J0.rest.rq
       rqDom := J0.rest.rqDom

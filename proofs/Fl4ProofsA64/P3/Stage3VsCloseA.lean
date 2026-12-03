@@ -54,10 +54,11 @@ theorem JStage3A.of_leafWriteA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (poolOff : PoolOff st H Z.Cs OS (L.wr s x v))
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS (L.wr s x v) σ')
     (j5 : J5 { Z with hw := hw } H OS (L.wr s x v) σ' m)
-    (j7 : J7A st Rj { Z with hw := hw } H OS (L.wr s x v) σ' m) :
+    (j7 : J7A st Rj { Z with hw := hw } H OS (L.wr s x v) σ' m)
+    (symL : SymL st H Z.Cs (L.wr s x v)) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) :
     JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) (L.wr s x v) a' σ'
       m :=
-  J.of_vsWordsA (P := (· = x)) (writesIn_wr hx) (fun b hb => hb ▸ hv) HS hdp jx sys vsOk' sq poolOff unmPt j5 j7
+  J.of_vsWordsA (P := (· = x)) (writesIn_wr hx) (fun b hb => hb ▸ hv) HS hdp jx sys vsOk' sq poolOff unmPt j5 j7 symL hsub
 
 /-- **The `ARMPageUnmap` arm of `decode_frame`, composed**: after the Restart, one unmap walk's leaf entry (a stage-2
 or stage-1 lookup result, or nothing) and the invoked cap slot. -/

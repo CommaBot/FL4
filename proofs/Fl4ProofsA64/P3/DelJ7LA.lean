@@ -26,7 +26,7 @@ def J7LA (R : Set U64 → JSlotA S) : JSlotA S := fun Z H OS s σ m =>
     VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt ∧ PoolNamed st OS s ∧
     S1aArmCol st H Z.Cs OS Z.V Ub s ∧ (UbFr st OS Ub s ∧ FrameOK st H OS s) ∧ VcCap st Z.V OS s ∧ DevFrAl st OS s ∧
     HiCap511 st OS s ∧ (∀ p, SchedPageA st Z OS s p → p ∈ Pt) ∧
-    (∀ b, VcW Z.V b → ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b) ∧ R Pt Z H OS s σ m
+    (∀ b, VcW Z.V b → ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b) ∧ FrUb st Ub OS s ∧ (∀ b ∈ Ub, Aligned b) ∧ (∀ b, VcW Z.V b → b ∉ Ub) ∧ R Pt Z H OS s σ m
 
 variable {st}
 

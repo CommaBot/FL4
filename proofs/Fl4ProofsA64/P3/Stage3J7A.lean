@@ -11,7 +11,7 @@ S1a inputs of `P3/Stage3A`'s unified record.
     its producer is A64 P1's `VcTy.ks`.
   `R Pt` is the remaining part: **`J7R2A`**, `S1aR2` with `S1aKtUt`.
 * **Boot**: `w0_J7A` proves the whole of `J7A (J7R2A n)`. `w1_J7A` proves it at the heap `KtH (w1H …) {kt}` from
-  `R (w1Pt ∪ {kt})`, and `w1_J7A_full` supplies that part with A64 P1's `w1K_s1aStepEntry` (`S1aR2` with the one kernel
+  `R (w1Pt ∪ {kt})`, and `w1_J7A_full` supplies that part with A64 P1's `w1K_s1aStepEntryK` (`S1aR2` with the one kernel
   table `kt`) at the arch `w1Ar ar`.
 -/
 import Fl4ProofsA64.P3.Stage3BootA
@@ -22,6 +22,8 @@ import Fl4ProofsA64.P1.BootMdb1
 import Fl4ProofsA64.P1.S1aVsUnmB
 import Fl4ProofsA64.P1.S1aKTab
 import Fl4ProofsA64.P1.S1aBootK
+import Fl4ProofsA64.P1.S1aStepR2KBoot
+import Fl4ProofsA64.P1.S1aBootDel1
 import Fl4ProofsA64.P3.Stage3KtA
 open Aeneas Aeneas.Std Result
 
@@ -40,7 +42,8 @@ the machine arch `ar` (Architect 14:07Z): `KTab ar Kt Lv` is A64 P1's [P] fact t
 descriptors name tables of `Kt`. -/
 def J7R2A {A : Type} (ar : machine.Arch A) (n : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
-    S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv
+    S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv ∧
+    ∃ KLv : U64 → Nat, KTab ar Kt KLv ∧ S1aHiK st OS Kt KLv s
 
 /-- **The boot-arch condition of the boot witnesses** (`KTab.empty`'s hypothesis): no kernel TTBR1 level-0 entry is a
 table descriptor. A hypothesis of the `w0` witness only (`w1` takes the arch `w1Ar ar` with one kernel table instead). It speaks of the machine arch `ar` only, independently of `hAR : AR a bootHwA`
@@ -88,7 +91,8 @@ def J7A (R : Set U64 → JSlotA S) : JSlotA S := fun Z H OS s σ m =>
     VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt ∧ PoolNamed st OS s ∧
     S1aArmCol st H Z.Cs OS Z.V Ub s ∧ S1aCapCol st H OS Ub s ∧ VcCap st Z.V OS s ∧ DevFrAl st OS s ∧
     HiCap511 st OS s ∧ (∀ p, SchedPageA st Z OS s p → p ∈ Pt) ∧
-    (∀ b, VcW Z.V b → ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b) ∧ R Pt Z H OS s σ m
+    (∀ b, VcW Z.V b → ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b) ∧
+    FrUb st Ub OS s ∧ (∀ b ∈ Ub, Aligned b) ∧ (∀ b, VcW Z.V b → b ∉ Ub) ∧ R Pt Z H OS s σ m
 
 end
 
@@ -130,7 +134,9 @@ theorem w0_J7A {A : Type} (ar : machine.Arch A) (hKT : NoKtDescA ar) (P : BootLa
   refine ⟨∅, ∅, vr, PoolNamed.boot hZ, ?_, ⟨fun b h => h.elim, uo, FrameOK.empty nul⟩,
     CapInv.empty (fun v h => by cases h) nul, CapInv.empty (fun _ _ _ _ _ _ _ h => by cases h) nul,
     HiCap511.ofNoHv (fun y hy p mp a h => by rw [nul y hy] at h; cases h), ?_,
-    fun b hb => ?_, Pp, ∅, ∅, ∅, ∅, _, _, _, R2, sep, KTab.empty _ hKT⟩
+    fun b hb => ?_, CapInv.empty (FrUbP.null _) nul, fun _ h => h.elim, fun _ _ h => h.elim,
+    Pp, ∅, ∅, ∅, ∅, _, _, _, R2, sep, KTab.empty (fun _ => 0) hKT, fun _ => 0, KTab.empty _ hKT,
+    ⟨fun _ h => h.elim, fun y hy _ _ _ c => by rw [nul y hy] at c; cases c⟩⟩
   · exact ⟨S1aCase.boot hZ (boot_slotPlaced P) boot_tcbSlots,
       KsBridge.boot (bootH_ksOff P) (boot_slotKs P) vr, NtOffU.empty _, fun _ _ _ h => h.elim, VcH.empty _⟩
   · rintro p (h | h | h | h | ⟨_, h, -⟩ | h | ⟨_, h, -⟩ |
@@ -166,7 +172,8 @@ theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4Spec
     ⟨w1_ubFr P, huo, fun y hy ptr size rights x1 x2 x3 x4 hc bits hb =>
       hg _ _ (w1_frameOK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P y hy ptr size rights x1 x2 x3 x4 hc
         bits hb)⟩,
-    hvc, w1_devFrAl P, (w1_s1aPtCol P).hi, ?_, fun b hb => ?_, hR⟩
+    hvc, w1_devFrAl P, (w1_s1aPtCol P).hi, ?_, fun b hb => ?_, w1_frUb P, fun _ hb => hb.1,
+    fun _ h => absurd h.choose_spec.1 (Set.notMem_empty _), hR⟩
   · intro p hp
     refine Or.inl ?_
     revert p hp
@@ -214,13 +221,13 @@ theorem w1_J7A_full {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n 
     (m : Fl4SpecA64.McState) :
     J7A bst (J7R2A bst (w1Ar ar) n) (w1ZA kb ib nc) (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc)
       (w1S kb ib nc r now mt sl uw) σ m := by
-  obtain ⟨Pp, -, R2, sep⟩ := w1K_s1aStepEntry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (fun _ => 0)
-    (fun _ => 0) n
+  obtain ⟨Pp, R2, sep, hik⟩ := w1K_s1aStepEntryK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+    (fun _ => 0) (fun _ => 0) (fun _ => 1) n
   have kt : KTab (w1Ar ar) {bwv KTb} (Function.update w1Lv (bwv KTb) 1) := by
     refine ⟨fun a i e hi he h3 => ?_⟩
     obtain ⟨h1, -⟩ := (w1Ar_ktab ar).l0 a i e hi he h3
     exact ⟨h1, by rw [Set.mem_singleton_iff.1 h1]; simp⟩
-  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep, kt⟩
+  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep, kt, _, w1Ar_ktab ar, hik⟩
 
 end boot
 

@@ -1668,3 +1668,5 @@ import Fl4ProofsA64.P3.Stage3ArmCnRotA
 import Fl4ProofsA64.P3.Stage3ArmCnSwapA
 import Fl4ProofsA64.P3.Stage3CnInsA
 import Fl4ProofsA64.P3.Stage3ArmCnCopyA
+import Fl4ProofsA64.P3.Stage3Rec5A
+import Fl4ProofsA64.P3.Stage3SchedValidA

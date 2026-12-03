@@ -61,7 +61,7 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       (∀ p ao, p ≠ extSlotObjX sl → (stUpdA σ σ.curThread x .restart).kheap p = some (.archObj ao) →
         (extSlotWriteX σ2 sl pte).kheap p = some (.archObj ao)) →
       UnmPtSpecA st Z m OS s3 (extSlotWriteX σ2 sl pte))
-    (fin : ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+    (fin : ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
       BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
       Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
       J7A st (J7R2A st ar nA) Z H OS s3 (extSlotWriteX σ2 sl pte) m) :
@@ -144,7 +144,7 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
   have vsT : VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ Tb Lv s3 ∧
       utVsPtA st Pp Tb Lv s3 ⊆ utVsPtA st Pp Tb Lv s := by
     have hty : VsTyR st (L.ksb s) (PoolSet st Z.Pp s) ∅ Tb Lv s := by rw [J.pp]; exact J.sys.ent.vs
-    obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, -, -, r2⟩ := J.j7
+    obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, -, -, -, -, -, r2⟩ := J.j7
     obtain ⟨PpJ, TbJ, HrJ, TeJ, KtJ, LvJ, ReJ, bitsJ, R2J, -, -⟩ := r2
     rcases ev Pt PpJ TbJ HrJ TeJ KtJ LvJ ReJ bitsJ R2J Ub vr with e | ⟨tag, f, event⟩
     · subst e; exact ⟨J.sys.ent.vs, Set.Subset.refl _⟩
@@ -157,7 +157,7 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     obtain ⟨-, a1, a2⟩ := vsTyR_frameMapA R2J J.sys.ent.heap kinds ptKs hty hpools event
     rw [J.pp] at a1 a2
     exact ⟨a1, a2⟩
-  have main := J1.of_capVsFrameA
+  have main := J1.of_capVsFrameA (hpt := fun _ _ _ h => by rw [ec] at h; cases h)
     (Q := fun s' a' σ'' hw => s' = s3 ∧ a' = a3 ∧ σ'' = extSlotWriteX σ2 sl pte ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul hcn (by rw [c1]; exact fun h => by cases h)
@@ -165,7 +165,7 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     (fun s2' σ2' hs2 hσ2' HSs w' jx hcx => by
       obtain rfl : s2' = s2 := okinj (hs2.symm.trans hsc)
       obtain rfl : σ2' = σ2 := setCap_detA hσ2' hσ2
-      obtain ⟨Ac', hsys, hbx, hus, hj7⟩ := fin
+      obtain ⟨Ac', hsys, hsy, hbx, hus, hj7⟩ := fin
       obtain ⟨HS2, hdp⟩ := extWrite_vsA σ2' sl pte
       obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J1.j7
       obtain ⟨Qb, Rb, q0⟩ := J1.sys.ent.bxi.1
@@ -237,7 +237,7 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
             (by rw [wm8_valA hj]; omega) (by rw [wm8_valA hj]; omega) (by rw [h]; rfl),
           HS2, rfl, hdp, J3, ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk31]; exact J1.sys.ent.ksw⟩, hsys⟩,
           UtVsOkA.zeroStepA hk30 vsT.2 J.vsOk, W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po,
-          ?_, ?_, ?_, ?_, hj7⟩, rfl, rfl, rfl, rfl⟩
+          ?_, ?_, ?_, ?_, hj7, hsy⟩, rfl, rfl, rfl, rfl⟩
       · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st (fun t ht => (J1.j.1.thT t).2 ht)
           HSs ib (fun t ht => hMs2 _ (sbS t ht))) HS2 hib
       · exact BufNativeA.mapA J1.bufNative (fun t ht q' sz' rr dv' m' e'' a'' v'' h => by

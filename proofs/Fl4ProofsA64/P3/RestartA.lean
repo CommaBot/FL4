@@ -381,7 +381,8 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
   have irq' : IrqRelA (L.mem s2) (L.ksb s2) σ1 :=
     ⟨fun i hi => by
       rw [kb, hOm _ (Or.inr (Or.inr (Or.inl ⟨i, hi, rfl⟩))) (.irq _ hi)]; exact J.irq.st i hi,
-     fun i hi => by rw [kb]; exact J.irq.node i hi⟩
+     fun i hi => by rw [kb]; exact J.irq.node i hi,
+     fun i hi => by rw [kb]; exact J.irq.nodeHi i hi⟩
   have rest' : SchedRestA (L := L) Z s2 σ1 m :=
     { rq := by rw [kc]; exact J.rest.rq
       rqDom := J.rest.rqDom

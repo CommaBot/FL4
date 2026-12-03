@@ -182,6 +182,10 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (capTy : CapTyA st H OS s')
     (vcRun : VcRunA st Z.T Z.V s')
     (vcSym1 : VcSym1A st Z.T s') (vcSym2 : VcSym2A st Z.V s')
+    (symL : SymL st H Z.Cs s')
+    (zwf : DelInvA st Z.th s')
+    (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (ptCapIn : PtCapInA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } (L.mem s'))
     (j5 : J5 { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
     (ap' : SlotApA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS (L.ksb s'))
@@ -432,6 +436,13 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       blkQ := J.blkQ.keepA (fun t ht => tw t ht 3336#u64 (by simp) (by simp) (by simp))
         (fun t _ x' h => Or.inr (let ⟨x, hx, e⟩ := bT _ x' h; ⟨x, hx, (tcbNcA_eq e).1.symm⟩))
         (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)) (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e))
+      heapWin := J.heapWin
+      coresAll := J.coresAll
+      ptCapIn := ptCapIn
+      symL := symL
+      fhOK := fhOK
+      zwf := zwf
+      schedValid := (J.schedValid.ofSlot HS1).ofVs HS2
       j5 := j5
       j7 := j7 }
 
@@ -483,6 +494,10 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (capTy : CapTyA st H OS s')
     (vcRun : VcRunA st Z.T Z.V s')
     (vcSym1 : VcSym1A st Z.T s') (vcSym2 : VcSym2A st Z.V s')
+    (symL : SymL st H Z.Cs s')
+    (zwf : DelInvA st Z.th s')
+    (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (ptCapIn : PtCapInA { Z with hw := hw } (L.mem s'))
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
     JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
@@ -529,6 +544,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (vcRun := vcRun)
     (vcSym1 := vcSym1)
     (vcSym2 := vcSym2)
+    (symL := symL) (zwf := zwf) (fhOK := fhOK) (ptCapIn := ptCapIn)
     (j5 := j5)
     (j7 := j7)
     (ap' := by rw [show L.ksb s' = L.ksb s from hk]; exact { J.ap with })

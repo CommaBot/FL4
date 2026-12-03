@@ -122,7 +122,7 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       σ.kheap σ.curThread = some (.tcb x) → (.ok (.extVSpace iv), σ) ∈ D.1 →
       (([] : List Fl4SpecA64.Data), σ3) ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1 →
-      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
@@ -308,7 +308,7 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     rcases (WP.spec_ok _).1 h with e | e
     · exact Or.inl e
     · exact Or.inr ⟨_, _, e⟩
-  have fin' : ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+  have fin' : ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
       BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
       Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
       J7A st (J7R2A st ar nA) Z H OS s3 (extSlotWriteX σ2 (extLookupSlot σ highGeom (specPtr p1) vaddr.bv).slot pte) m := by
@@ -327,7 +327,7 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have uniq : ∀ y, ActiveHighRootA (L.mem s) (L.ksb s) Z.Pp y → ∀ u ∈ OS, ∀ a', capA st s u = .HighVSpace y false a' →
       False := by
     intro y ⟨asid0, raw, ⟨hi, lo, hhi, hlo, hasid, pool, hpool, hpne, htab, hw, hrne⟩, htag, hun⟩ u hu a' hc'
-    obtain ⟨_, _, _, -, -, -, -, -, -, -, -, r2⟩ := J.j7
+    obtain ⟨_, _, _, -, -, -, -, -, -, -, -, -, -, -, r2⟩ := J.j7
     obtain ⟨PpJ, _, _, _, _, _, _, _, R2, -, -⟩ := r2
     have hksF : (L.ksb s).val + 788736 ≤ 2 ^ 64 := by
       have := J.sr.ksFit
@@ -396,7 +396,7 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
             have := J.sr.ksFit
             unfold ksSizeA at this
             omega
-          obtain ⟨_, _, _, -, -, -, -, -, -, -, -, r2⟩ := J.j7
+          obtain ⟨_, _, _, -, -, -, -, -, -, -, -, -, -, -, r2⟩ := J.j7
           obtain ⟨PpJ, _, _, _, _, _, _, _, R2J, -, -⟩ := r2
           have hpools : PoolSet st Z.Pp s ⊆ PoolSet st PpJ s := fun q hq => by
             obtain ⟨-, o, h1, h2, h3, h4, h5⟩ := hq

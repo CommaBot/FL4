@@ -328,6 +328,10 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (origLive : ∀ sl, σ'.isOriginalCap sl = true → AbsSlotA Z.th sl)
     (nullOrig : ∀ sl, specCapAtA σ' sl = some .nullCap → σ'.isOriginalCap sl = false)
     (hsc : ∀ sl a, specCapAtA σ' sl = some a → (∃ sl0, specCapAtA σ sl0 = some a) ∨ NoIdleCapV m n a)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    (hfh : ∀ t ∈ Z.T, capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
+      capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+    (symL : SymL st H Z.Cs s')
     (sysl : SysL st H Z.Cs OS ia ie s')
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
     (sinv : SInvXA σ' m n)
@@ -360,7 +364,22 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       · exact (J.sidle.f6 sl0).1 c hc (e ▸ h0)
       · exact (J.sidle.f6 sl0).2 b (e ▸ h0)
     · exact Or.inr h1
-  exact JStage3A.of_slotWA (G' := G') J w HS hms hoff sysl jx sinv
+  -- a new cap of a kind derivation does not change is the cap of an old typed slot
+  have old : ∀ u, IsSlotA Z.th u → ∀ e : capability.Cap, FixedCapA e → e ≠ .Null → capA st s' u = e →
+      ∃ v, IsSlotA Z.th v ∧ capA st s v = e := fun u hu e he hn hc => by
+    obtain ⟨v, hv, h⟩ := F.fixed (hsub u hu) he hn hc
+    refine ⟨v, ?_, h⟩
+    by_contra hv'
+    exact hn (h.symm.trans (hnul v hv hv'))
+  have zwf2 : DelInvA st Z.th s' := fun y hy p zt k h => by
+    obtain ⟨v, hv, e⟩ := old y hy (.Zombie p zt k) trivial (by simp) h
+    exact J.zwf v hv p zt k e
+  have fh2 : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := fun t ht => by
+    rw [hfh t ht]; exact J.fhOK t ht
+  have pt2 : PtCapInA { Z with G := G' } (L.mem s') := fun y hy p a v h => by
+    obtain ⟨u, hu, e⟩ := old y hy (.PageTable p true a v) trivial (by simp) h
+    exact J.ptCapIn u hu p a v e
+  exact JStage3A.of_slotWA (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
     (ObjAllocA.derivA F (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.derivA F J.idleAnchor)
     bufCover bufNative
     (DeadExtA.derivA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw J.deadExt)
@@ -371,7 +390,9 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (UtZombieA.derivA F J.zombieBnd)
     (DevUtOffA.derivA F (Z := Z) (Z' := { Z with G := G' }) w.1 (fun _ _ h => h) rfl J.devUtOff)
     sidle (CapTyA.derivA F J.capTy)
-    (J.vcRun.keepA tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
+    (J.vcRun.keepA tw (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
+      (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
+      (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))

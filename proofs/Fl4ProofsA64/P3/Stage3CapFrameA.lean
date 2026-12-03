@@ -200,6 +200,7 @@ structure CapFrameArmA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS
     (ia ie : Nat) (Bf : Set (U64 × Fl4SpecA64.Word)) (T : Set U64) (J7 : JSlotA S) (s2 : S)
     (σ2 : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
   sysl : SysL st H Z.Cs OS ia ie s2
+  symL : SymL st H Z.Cs s2
   unmPt : UnmPtSpecA st Z m OS s2 σ2
   bufOff : BufOffA st Z OS s2 Bf
   bufCover : BufCover st T Bf s2 σ2
@@ -221,6 +222,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hcn : c ≠ .Null)
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
+    (hpt : ∀ p a v, c ≠ .PageTable p true a v)
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
       SpecSlotA σ σ2 → WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
@@ -276,7 +278,21 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have nul : ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false :=
     nullOrig_setCapA hσ2 (CapRelA.ne_null hca hcn) HS W horig J.nullOrig
   refine ⟨s2, σ2, hs2, hσ2, HS, w, ?_⟩
-  exact JStage3A.of_slotWA (G' := Z.G) J w HS hms hoff ar.sysl jx sinv
+  have kfh : ∀ t ∈ Z.T, slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∈ OS := fun t ht =>
+    hsub _ (isSlot_fhA ((J.sr.thT t).2 ht))
+  have zwf2 : DelInvA st Z.th s2 := fun y hy p zt k h =>
+    J.zwf y hy p zt k ((hMs y (hsub y hy)).back_eq (e := .Zombie p zt k) trivial h)
+  have fh2 : ∀ t ∈ Z.T, NullOrEp H (capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := fun t ht => by
+    rcases J.fhOK t ht with e | ⟨ep, b0, b1, b2, b3, b4, e, he⟩
+    · exact Or.inl ((hMs _ (kfh t ht)).fwd_eq (e := .Null) trivial e)
+    · exact Or.inr ⟨ep, b0, b1, b2, b3, b4,
+        (hMs _ (kfh t ht)).fwd_eq (e := .Endpoint ep b0 b1 b2 b3 b4) trivial e, he⟩
+  have pt2 : PtCapInA Z (L.mem s2) := fun y hy p a v h => by
+    change capA st s2 y = _ at h
+    by_cases e : y = cslotAddrA cte
+    · rw [e, hcx] at h; exact absurd h (hpt p a v)
+    · rw [hco y (hsub y hy) e] at h; exact J.ptCapIn y hy p a v h
+  exact JStage3A.of_slotWA (symL := ar.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := Z.G) J w HS hms hoff ar.sysl jx sinv
     (ObjAllocA.mapA hMs (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs J.idleAnchor)
     ar.bufCover ar.bufNative
     (DeadExtA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs HS rfl rfl rfl tw J.deadExt)
@@ -290,7 +306,9 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       rfl J.devUtOff)
     (J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci)
     (CapTyA.mapA hMs J.capTy)
-    (J.vcRun.keepA tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
+    (J.vcRun.keepA tw (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
+      (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
+      (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))

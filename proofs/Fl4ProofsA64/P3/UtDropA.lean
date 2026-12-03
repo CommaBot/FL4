@@ -302,7 +302,7 @@ theorem utDrop_placeA {th : TypedHeapA} {ksb : U64} (h : PlaceA th ksb)
 
 /-- `IrqRelA`: `detype` keeps the interrupt state. -/
 theorem utDrop_irqRelA {mem : U64 → U64} {ksb : U64} {σ : Fl4SpecA64.State Unit} (h : IrqRelA mem ksb σ) :
-    IrqRelA mem ksb (Fl4SpecA64.detype D σ) := ⟨h.st, h.node⟩
+    IrqRelA mem ksb (Fl4SpecA64.detype D σ) := ⟨h.st, h.node, h.nodeHi⟩
 
 /-- `SchedRestA`. Closure: the idle-SC anchor (`hA`) and a retained TCB's SC (`hsc`) are retained. -/
 theorem utDrop_schedRestA {Z : XSetsA} {s : S} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}

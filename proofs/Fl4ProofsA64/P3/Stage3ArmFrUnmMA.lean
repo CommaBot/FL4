@@ -267,7 +267,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
       (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performPageInvocation (Z := Unit)
         (.pageUnmap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 →
-      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
@@ -339,7 +339,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  have main := J1.of_capVsFrameA
+  have main := J1.of_capVsFrameA (hpt := fun _ _ _ h => by cases h)
     (Q := fun s' a' σ' hw => vspace.decode_frame st ar s a fl4_abi.label.ARMPageUnmap length (cslotAddrA cte)
         (.Frame fp sz rt dev true false asid va) call buf ex = ok (core.result.Result.Ok (), s', a') ∧
       (([] : List Fl4SpecA64.Data), σ') ∈ (Fl4SpecA64.performPageInvocation (Z := Unit)
@@ -374,7 +374,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
         refine (then_setcapA hu hsc).trans ?_
         rw [hfa', bind_ok]
       have hperf' := perfPgUnmapM_memA (R := vmRightsOfA rt) (dev := dev) hσu hg hσ3
-      obtain ⟨Ac', hsl, hbx, hus, hj7⟩ := fin x s3 σ3 a' hk hdec' hperf'
+      obtain ⟨Ac', hsl, hsy, hbx, hus, hj7⟩ := fin x s3 σ3 a' hk hdec' hperf'
       have al_x : Aligned (cslotAddrA cte) := hO.al0 hx
       have al_x8 : Aligned (wa (cslotAddrA cte) 8#u64) := hO.al hx (k := 8#u64) (by simp) (by simp)
       obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hEnc
@@ -467,7 +467,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
           HS2, ?_, ?_, J3', ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk3]; exact J1.sys.ent.ksw⟩, hsl⟩,
           UtVsOkA.zeroStepA hk3 vsT.2 J1.vsOk,
           W7.inv_of_capw J1.sq (wU.trans wS) hBw, ac'.case.po,
-          ?_, ?_, ?_, ?_, hj7⟩, hdec', hperf', rfl⟩
+          ?_, ?_, ?_, ?_, hj7, hsy⟩, hdec', hperf', rfl⟩
       · rw [setCap_archA hσ3, setCap_archA hσ2]; exact UQ.1.asidTable
       · intro p dv pg h
         have h1 : (stUpdA σ σ.curThread x .restart).kheap p = some (.archObj (.dataPage dv pg)) :=

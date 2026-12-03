@@ -34,6 +34,8 @@ Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. Ne
 import Fl4ProofsA64.P3.JEntW1A
 import Fl4ProofsA64.P3.UtIpcHeapA
 import Fl4ProofsA64.P3.Stage3FieldsA
+import Fl4ProofsA64.P3.Stage3Rec5A
+import Fl4ProofsA64.P3.Stage3SchedValidA
 import Fl4ProofsA64.P3.IpcScGlueA
 import Fl4ProofsA64.P3.IpcScBootA
 import Fl4ProofsA64.P3.ScYieldRelA
@@ -314,6 +316,22 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   vcSym2 : VcSym2A st Z.V s
   /-- [J] (record edit #4) Blocked ⇒ queued, endpoints and notifications (`BlkQueuedA`). -/
   blkQ : BlkQueuedA Z.T E N (L.mem s) σ
+  /-- [J] (record edit #5) Every heap object lies in `[PPTR_BASE, PPTR_BASE + 2^44)` (the [P] kernel-window bound of
+  `Fl4SpecA64/PORTING.md`). -/
+  heapWin : ∀ p k, H p = some k →
+    layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ layout.PPTR_BASE.val + 2 ^ 44
+  /-- [J] (record edit #5) Every kernel core is a core of the record. -/
+  coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k
+  /-- [J] (record edit #5) Mapped page-table caps name tracked tables (`PtCapInA`). -/
+  ptCapIn : PtCapInA Z (L.mem s)
+  /-- [J] (record edit #5) The debug-list and yield links are symmetric (A64 P1's `SymL`). -/
+  symL : SymL st H Z.Cs s
+  /-- [J] (record edit #5) Every TCB's fault-handler slot holds `Null` or an endpoint cap. -/
+  fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  /-- [J] (record edit #5) Every typed slot's zombie is well formed (`DelInvA`). -/
+  zwf : DelInvA st Z.th s
+  /-- [J] (record edit #5, F8) The scheduler's validity facts (`SchedValidA`). -/
+  schedValid : SchedValidA σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

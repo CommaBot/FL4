@@ -120,6 +120,24 @@ theorem vcAl24A {v : U64} (h : Aligned v) : Aligned (wa v 24#u64) := by
   rw [e]; omega
 
 set_option maxHeartbeats 1000000 in
+theorem SchedValidA.ofVs {σ σ' : Fl4SpecA64.State Unit} (h : SchedValidA σ) (HS : VsSpecA σ σ') :
+    SchedValidA σ' := by
+  have g : σ'.readyQueues = σ.readyQueues ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      σ'.schedulerAction = σ.schedulerAction ∧ σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧
+      σ'.curSc = σ.curSc := by
+    rw [HS.eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨g1, g2, g3, g4, g5, g6⟩ := g
+  refine h.congr g1 g2 g3 g4 g5 g6 (fun p y k e => ?_) (fun t x e => ?_) (fun t x' e => ?_)
+  · rcases HS.kh p with e1 | ⟨a, a', e1, -⟩
+    · rw [e1]; exact e
+    · rw [e] at e1; cases e1
+  · rcases HS.kh t with e1 | ⟨a, a', e1, -⟩
+    · exact ⟨x, by rw [e1]; exact e, rfl⟩
+    · rw [e] at e1; cases e1
+  · rcases HS.kh t with e1 | ⟨a, a', -, e2, -⟩
+    · exact ⟨x', by rw [← e1]; exact e, rfl, rfl⟩
+    · rw [e] at e2; cases e2
+
 /-- **`JStage3A` across VSpace table / pool / ASID-table word writes** (module docstring). -/
 theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
@@ -139,7 +157,8 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
+    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m)
+    (symL : SymL st H Z.Cs s') (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) :
     JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
   have hk := w.1
   have hc := w.2.1
@@ -455,6 +474,8 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) (fun v hv =>
         keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))
+        (fun v hv => keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
+        (fun t ht => tw t ht 3672#u64 (by simp) (by simp))
       vcSym1 := J.vcSym1.keepA J.vcRun (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) (fun v hv =>
         keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
       runVcpu := J.runVcpu.keep (fun y hy => by rw [stA_eq]; exact tw y hy 3328#u64 (by simp) (by simp))
@@ -476,6 +497,15 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw })
         hk rfl rfl rfl rfl rfl rfl capE
+      heapWin := J.heapWin
+      coresAll := J.coresAll
+      ptCapIn := PtCapInA.of_capsA J.ptCapIn rfl (fun _ h => h) (fun _ h => h)
+        (fun y hy => Or.inl (capE y (hsub y hy)))
+      symL := symL
+      fhOK := fun t ht => by
+        rw [capE _ (hsub _ (isSlot_fhA ((J.sr.thT t).2 ht)))]; exact J.fhOK t ht
+      zwf := DelInvA.keepW J.zwf fun y hy => capE y (hsub y hy)
+      schedValid := J.schedValid.ofVs HS
       j5 := j5
       j7 := j7 }
 

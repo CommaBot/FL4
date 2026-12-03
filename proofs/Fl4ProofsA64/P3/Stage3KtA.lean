@@ -49,6 +49,7 @@ theorem JStage3EntryA.addKt {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (J : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (X : KtOut st H Z.Cs OS Z.V ∅ Kt s) (hvf : ∀ v ∈ Z.V, v.val + 4096 ≤ 2 ^ 64)
     (hU : ∀ q ∈ Kt, ∀ b ∈ U, b.val < q.val ∨ q.val + 4096 ≤ b.val)
+    (hKw : ∀ q ∈ Kt, layout.PPTR_BASE.val ≤ q.val ∧ q.val + 4096 ≤ layout.PPTR_BASE.val + 2 ^ 44)
     (hdev : ∀ y ∈ OS, ∀ p size rights mapped ept asid va,
       capA st s y = .Frame p size rights true mapped ept asid va → p ∉ Kt)
     (h5 : J5' Z (KtH H Kt) OS s σ m) (h7 : J7' Z (KtH H Kt) OS s σ m) :
@@ -156,6 +157,13 @@ theorem JStage3EntryA.addKt {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
             · exact J.devUtOff.obj u hu q b i hc p bytes h
             · exact X.ut p hk u hu q b i true hc }
       capTy := fun u hu => (J.capTy u hu).monoH hg
+      heapWin := fun p k hp => by
+        rcases Heap.add_eq_some.1 hp with ⟨hn, rfl⟩ | ⟨-, hp'⟩
+        · rw [two12]; exact hKw p hn
+        · exact J.heapWin p k hp'
+      symL := SymL.addKt X J.symL
+      fhOK := fun t ht => (J.fhOK t ht).imp id fun ⟨ep, b0, b1, b2, b3, b4, h1, h2⟩ =>
+        ⟨ep, b0, b1, b2, b3, b4, h1, hg _ _ h2⟩
       j5 := h5
       j7 := h7 }
 

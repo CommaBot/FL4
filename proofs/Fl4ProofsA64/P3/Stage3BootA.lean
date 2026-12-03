@@ -11,6 +11,9 @@ Hypotheses: the platform's node count is 128 (`hnc` / `hnn`), and `sl ≥ MIN_BU
 -/
 import Fl4ProofsA64.P3.Stage3A
 import Fl4ProofsA64.P3.BootAddrA
+import Fl4ProofsA64.P3.PtCapBootA
+import Fl4ProofsA64.P1.S1aCBootSym
+import Fl4ProofsA64.P1.MdbBootInvA
 import Fl4ProofsA64.P3.Stage3FBootA
 import Fl4ProofsA64.P3.Stage3BootNullA
 import Fl4ProofsA64.P3.JEntW0A
@@ -405,6 +408,60 @@ end w1caps
 
 /-! ## `w0` -/
 
+/-- **`w0`'s heap is in the kernel window** (record edit #5), from the [P] layout facts `BootCanon` and the `2^44`
+bound. -/
+theorem boot_heapWinA {kb ib : U64} {nc : Nat} (P : BootLay kb ib nc) (Q : BootCanon kb ib nc)
+    (hk : kb.val + 788736 ≤ layout.PPTR_BASE.val + 2 ^ 44) (hi : ib.val + nc * 8192 ≤ layout.PPTR_BASE.val + 2 ^ 44) :
+    ∀ p k, bootH kb ib nc p = some k →
+      layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ layout.PPTR_BASE.val + 2 ^ 44 := by
+  intro p k h
+  have := Q.kbB; have := Q.ibB
+  rcases bootH_pos P h with ⟨-, rfl, -, h1, h2⟩ | ⟨c, hc, ⟨e, rfl⟩ | ⟨e, rfl⟩⟩
+  · rw [show (2 : Nat) ^ (HKind.other 6).bits = 64 by simp [HKind.bits]]; omega
+  · rw [show (2 : Nat) ^ (HKind.tcb).bits = 4096 by simp [HKind.bits]]; omega
+  · rw [show (2 : Nat) ^ (HKind.sc 8).bits = 256 by simp [HKind.bits]]; omega
+
+/-- **`w1`'s heap is in the kernel window** (record edit #5). -/
+theorem w1_heapWinA {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCanon kb ib nc)
+    (hk : kb.val + 788736 ≤ layout.PPTR_BASE.val + 2 ^ 44) (hi : ib.val + nc * 8192 ≤ layout.PPTR_BASE.val + 2 ^ 44) :
+    ∀ p k, w1H kb ib nc p = some k →
+      layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ layout.PPTR_BASE.val + 2 ^ 44 := by
+  intro p k h
+  have eB := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+  rcases w1H_pos P h with ⟨g, -⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨j, -, hj, -, e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩
+  · exact boot_heapWinA P.w0 Q hk hi p k g
+  · rw [show (2 : Nat) ^ (HKind.other 18).bits = 262144 by simp [HKind.bits]]; omega
+  · rw [show (2 : Nat) ^ (HKind.tcb).bits = 4096 by simp [HKind.bits]]; omega
+  · rw [show (2 : Nat) ^ (HKind.other 12).bits = 4096 by simp [HKind.bits]]; omega
+  · rw [show (2 : Nat) ^ (HKind.sc 7).bits = 128 by simp [HKind.bits]]; omega
+  · rw [show (2 : Nat) ^ (HKind.other 12).bits = 4096 by simp [HKind.bits]]; omega
+
+/-- **F8 at `w0`** (vacuous: empty queues, the idle thread current, no blocked thread). -/
+theorem boot_schedValidA (kb ib : U64) (nc : Nat) (now mt : U64) : SchedValidA (bootSA kb ib nc now mt) := by
+  refine ⟨fun d p t h => ?_, fun _ h => absurd rfl h, fun t x c e1 e2 _ => ?_⟩
+  · change t ∈ ([] : List _) at h; cases h
+  · change bootKA kb ib nc now mt t = _ at e1
+    unfold bootKA at e1
+    split_ifs at e1 <;> cases e1
+    simp [BlockedTsA, idleTcbA, Fl4SpecA64.defaultTcb] at e2
+
+/-- **F8 at `w1`** (vacuous: empty queues, a switch pending, no blocked thread). -/
+theorem w1_schedValidA (kb ib : U64) (nc : Nat) (now mt sl : U64) (uw : U64 → U64) :
+    SchedValidA (w1SUA kb ib nc now mt sl uw) := by
+  refine ⟨fun d p t h => ?_, fun e _ => ?_, fun t x c e1 e2 _ => ?_⟩
+  · change t ∈ ([] : List _) at h; cases h
+  · change Fl4SpecA64.SchedulerAction.switchThread _ = .resumeCurThread at e
+    cases e
+  · change w1KA kb ib nc now mt sl t = _ at e1
+    unfold w1KA at e1
+    split_ifs at e1
+    all_goals first
+      | (cases e1; simp [BlockedTsA, rootTcbA, Fl4SpecA64.defaultTcb] at e2; done)
+      | (cases e1; done)
+      | (unfold bootKA at e1
+         split_ifs at e1 <;> cases e1
+         simp [BlockedTsA, idleTcbA, Fl4SpecA64.defaultTcb] at e2)
+
 theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt : U64) (Lv : U64 → Nat)
     (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
     (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (J5 J7 : JSlotA _)
@@ -537,7 +594,24 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
           rw [W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
             (field_val (TP t ht) (by decide))]
           exact Or.inl (by simp [tcbW]),
-        fun _ h => absurd h (Set.notMem_empty _)⟩
+        fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _), fun t ht => by
+          obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+          rw [show runVcpuA t = core.num.U64.wrapping_add t 3672#u64 from rfl,
+            W (core.num.U64.wrapping_add t 3672#u64) 3672 (by norm_num) (by norm_num)
+            (field_val (TP t ht) (by decide))]
+          exact Or.inl (by simp [tcbW])⟩
+      heapWin := boot_heapWinA P bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
+      coresAll := fun k hk => ⟨bwv k, cs_mem P (lt_of_lt_of_le hk hnn),
+        bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (by norm_num))⟩
+      ptCapIn := ptCapIn_w0A hL (bootWordsA_w0 (r := r) (now := now) (mt := mt) P hsc hsk)
+      symL := boot_symL P
+      fhOK := fun t ht => by
+        obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P (hT t ht) (K := 0#u64) (k := 0) rfl (by omega)
+        exact Or.inl (nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
+          by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩))
+      zwf := fun y hy p zt n h => by
+        rw [nul y ((Set.ext_iff.1 (bootOS_eq hL hK) y).1 hy)] at h; cases h
+      schedValid := boot_schedValidA _ _ _ _ _
       vcSym1 := fun t ht h0 => by
         obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
         exact absurd ((W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
@@ -773,7 +847,27 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
           omega
         · omega
       vcRun := ⟨fun t ht => Or.inl (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)),
-        fun _ h => (e _ h).elim⟩
+        fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
+        fun t ht => Or.inl (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht))⟩
+      heapWin := w1_heapWinA P bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
+      coresAll := fun k hk => ⟨bwv k, cs_mem P.w0 (lt_of_lt_of_le hk hnn),
+        bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (by norm_num))⟩
+      ptCapIn := ptCapIn_w1A hL hK P
+      symL := w1_symL P
+      fhOK := fun t ht => by
+        have ht' : t ∈ (w1H 18446603337294938112#u64 18446603338368679936#u64 128).tcbs := by rw [J.tcbs]; exact ht
+        rcases w1T P ht' with h | rfl
+        · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+          exact Or.inl (cap_idle P (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
+            by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩))
+        · have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+          have h := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+            (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega)
+          rw [e3, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
+          exact Or.inl h
+      zwf := fun y hy p zt n h =>
+        absurd h (w1_no_zombie P ((Set.ext_iff.1 (w1OS_eqA hL hK P) y).1 hy) p zt n)
+      schedValid := w1_schedValidA _ _ _ _ _ _ _
       vcSym1 := fun t ht h0 => absurd (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
       runVcpu := fun t ht h0 => absurd (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
       vcSym2 := fun _ h => (e _ h).elim

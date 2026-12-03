@@ -307,6 +307,9 @@ structure IrqRelA (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit) :
   st : ∀ i : U64, i.val < 5376 → σ.interruptStates (BitVec.ofNat 13 i.val) = irqStOfA (mem (irqWordA ksb i))
   node : ∀ i : U64, i.val < 5376 →
     σ.interruptIrqNode (BitVec.ofNat 13 i.val) = specPtr (Fl4ProofsA64.P1.irqSlotA ksb i)
+  /-- (record edit #5) The spec's IRQ node above FL4's 5376 IRQs is the boot one (never written). -/
+  nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat →
+    σ.interruptIrqNode i = specPtr (Fl4ProofsA64.P1.irqSlotA ksb ⟨BitVec.ofNat 64 i.toNat⟩)
 
 theorem irqStOfA_inactive (w : U64) : irqStOfA w = .irqInactive ↔ w = 0#u64 := by
   unfold irqStOfA; split_ifs <;> simp_all

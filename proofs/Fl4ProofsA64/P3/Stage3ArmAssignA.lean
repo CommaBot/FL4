@@ -188,7 +188,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         (.AsidPool p base) block call cd fp buf ex = ok (core.result.Result.Ok (), s3, a) →
       (.ok ([] : List Fl4SpecA64.Data), σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit)
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x .restart)).1 →
-      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
+      ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
@@ -333,7 +333,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     exact assignPerformA k (specPtr p) (specPtr root) dst (asidOfA (wa base i)) hget hτS
       (by rw [hstore, hent]; rfl)
   -- the final-state facts, and the record's new typing
-  obtain ⟨Ac', hsl, hbx, hus, hj7⟩ := fin x' _ _ hkx hdec (hperfAt σ2 hk2 hsS)
+  obtain ⟨Ac', hsl, hsy, hbx, hus, hj7⟩ := fin x' _ _ hkx hdec (hperfAt σ2 hk2 hsS)
   have al_x : Aligned (cslotAddrA dst) := hO.al0 hx
   have al_x8 : Aligned (wa (cslotAddrA dst) 8#u64) := hO.al hx (k := 8#u64) (by simp) (by simp)
   have vo : VrOK H.omega H.frame H.scs H.scBits OS Z.V ∅ (L.ksb s) (utVsPtA st Pp Tb Lv s) := J.vsOk
@@ -370,7 +370,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     intro u hu q a' v hc
     rw [hOS1.capA hu] at hc
     have hunm : UnmCap (capA st s u) q 4096 := Or.inl ⟨rfl, a', v, hc⟩
-    obtain ⟨_, _, -, -, -, -, -, -, -, -, -, R7⟩ := J.j7
+    obtain ⟨_, _, -, -, -, -, -, -, -, -, -, -, -, -, R7⟩ := J.j7
     obtain ⟨_, _, _, _, _, _, _, _, R2, -, -⟩ := R7
     obtain ⟨z, hz, hH⟩ := R2.core.lookup.vh.1 u hu q 4096 hunm
     have hz12 : z = 12 := Nat.pow_right_injective (le_refl 2) (hz.symm.trans (by norm_num))
@@ -410,7 +410,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     | stage1 => exact .pml4 ..
     | stage2 => exact .ept ..
     | high => exact .hv ..
-  have main := JStage3A.of_capVsFrameGA (J := J1) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
+  have main := JStage3A.of_capVsFrameGA (hS := fun _ h => h) (hT2 := fun _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
     (Tb' := Z.S1 ∪ T) (Lv' := Lv')
     (Q := fun s' a' σ' hw => s' = L.wr s2 (peAF p i) (root ||| assignTagWordA k) ∧ a' = a ∧
       (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
@@ -605,7 +605,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           ⟨J1.bufOff.os, fun b hb => by rw [hks31]; exact J1.bufOff.vs b hb,
             fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw⟩,
           hj7, fun h => h, fun h => h, fun h => h, fun h => h,
-          G.1, Set.subset_union_left, G.2.1, G.2.2.1, G.2.2.2.1, G.2.2.2.2.1, G.2.2.2.2.2⟩,
+          G.1, Set.subset_union_left, G.2.1, G.2.2.1, G.2.2.2.1, G.2.2.2.2.1, G.2.2.2.2.2, hsy⟩,
         rfl, rfl, hperf, rfl⟩
       · intro q0 dv pg h
         have hne : q0 ≠ specPtr p := fun e => by rw [e, hk2'] at h; cases h

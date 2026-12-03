@@ -302,20 +302,23 @@ theorem pp_pageA {Z : XSetsA} {OS : Set U64} {s s' : S} (osk : OSKeep st OS s s'
 
 instance j7PpKA_j7A {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7A st (J7R2A st ar nA)) :=
   ⟨fun Z H OS s s' _ _ _ J kb osk hv => by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT⟩ := J
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT,
+      KLv, ktK, hik⟩ := J
     have vsr := hv Pt Ub vr
     have tab : TabKeep st s s' := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb (fun j => tab.2 j) osk pn, S1aArmCol.ofTab tab arm,
       S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p (pp_pageA osk hp),
-      by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT⟩
+      by rw [kb]; exact vcw, FrUb.keepO fu osk, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT, KLv, ktK,
+      S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep R2 vsr, fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)⟩
 
 instance j7PpKA_j7LA {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7LA st (J7R2A st ar nA)) :=
   ⟨fun Z H OS s s' _ _ _ J kb osk hv => by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT⟩ := J
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT,
+      KLv, ktK, hik⟩ := J
     have vsr := hv Pt Ub vr
     have tab : TabKeep st s s' := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
     have cc' : UbFr st OS Ub s' ∧ FrameOK st H OS s' := by
@@ -326,8 +329,9 @@ instance j7PpKA_j7LA {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb (fun j => tab.2 j) osk pn, S1aArmCol.ofTab tab arm,
       cc', CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p (pp_pageA osk hp),
-      by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT⟩
+      by rw [kb]; exact vcw, FrUb.keepO fu osk, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT, KLv, ktK,
+      S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep R2 vsr, fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)⟩
 
@@ -712,7 +716,8 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
       exact memk _ al (offK r .reply (J.utIpc.reply r hr) (fun _ h => by cases h) _ (by omega)
         (by simp only [HKind.bits]; omega)))
     (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
-  exact JStage3TA.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS
+  exact JStage3TA.of_schedWr (blkQ := J.blkQ.keepA (fun t ht => tK t ht 3336#u64 (by simp) (by simp))
+      (fun _ _ x' hx => Or.inr ⟨x', hx, rfl⟩) (fun _ _ h => h) (fun _ _ h => h)) J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS
     (SpecSchedA.refl σ) (SSzA.refl σ) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
     (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
     (utFr_schedSRA hw hW H2 J.sr) J.scCov (utFr_epA hw hW H2 J.ep J.iplaced.e)
@@ -943,7 +948,10 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
   have noSwitch : ∀ u, τ.schedulerAction ≠ .switchThread u := fun u => by rw [eτ']; exact J.noSwitch u
   have J2 : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' τ m :=
-    JStage3TA.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS HS SSz um har
+    JStage3TA.of_schedWr (blkQ := J.blkQ.keepA (fun t ht => tK t ht 3336#u64 (by simp) (by simp))
+      (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
+      (fun _ _ h => by rw [kh]; exact h))
+      J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS HS SSz um har
       (fun _ _ => rfl) (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy))
       (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
       E1.sched scCov ep ntfn reply bufCover idle E1.mcp E1.links sinv (J.sidle.congr kh SSm.idle)
@@ -994,7 +1002,10 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
       rw [wa_valP]; exact Nat.mod_eq_of_lt (by simp; omega)
     constructor <;> show _ % 8 = 0 <;> omega
   exact
-    JStage3TA.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
+    JStage3TA.of_schedWr (blkQ := J.blkQ.keepA (fun _ _ => rfl)
+      (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
+      (fun _ _ h => by rw [kh]; exact h))
+      J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
       (WritesIn.refl _ _) HS SSz um har (fun _ _ => rfl)
       (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy)) J.ent J.sq J.poolOff
       (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
