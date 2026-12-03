@@ -71,30 +71,32 @@ private theorem bootConstsA : BootLayA IB 128 ∧ BootKsA KB IB 128 := by
   exact ⟨bootLayA_of bootLay_ex hsc, bootKsA_of bootLay_ex hsk⟩
 
 /-- **The `w0` entry record with J5 and J7 concrete.** -/
-theorem boot_stage3_conc {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt : U64) (Lv : U64 → Nat) (n : U64)
+theorem boot_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hKT : NoKtDescA ar) {a : A}
+    (r now mt : U64) (Lv : U64 → Nat) (n : U64)
     (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
     (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) :
     JStage3EntryA bst AR (bootZA KB IB 128) (bootH KB IB 128) (bootOS KB IB 128) ∅ (bootH KB IB 128).scs ∅ ∅ Lv
       (IB : U64).val ((IB : U64).val + 128 * 8192) ∅ ∅ ∅ ∅ (fun _ => [])
-      (bootSchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst n)) (bootS KB IB 128 r now mt) a
+      (bootSchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst ar n)) (bootS KB IB 128 r now mt) a
       (bootSA KB IB 128 now mt) (bootMA IB 128) :=
-  boot_stage3_ex AR r now mt Lv hAR hnc hnn (J5A bst) (J7A bst (J7R2A bst n))
-    (w0_J5A bootLay_ex bootConstsA.1 bootConstsA.2 _ _) (w0_J7A bootLay_ex n _ _)
+  boot_stage3_ex AR r now mt Lv hAR hnc hnn (J5A bst) (J7A bst (J7R2A bst ar n))
+    (w0_J5A bootLay_ex bootConstsA.1 bootConstsA.2 _ _) (w0_J7A ar hKT bootLay_ex n _ _)
 
 /-- **The `w1` entry record with J5 and J7 concrete.** -/
-theorem w1_stage3_conc {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64) (n : U64)
+theorem w1_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hKT : NoKtDescA ar) {a : A}
+    (r now mt sl : U64) (uw : U64 → U64) (n : U64)
     (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
     (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
     JStage3EntryA bst AR (w1ZA KB IB 128) (w1H KB IB 128) (w1OS KB IB 128) w1U (w1H KB IB 128).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 128 r now mt sl uw) w1Tb w1Lv
       (IB : U64).val ((IB : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
-      (w1SchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst n)) (w1S KB IB 128 r now mt sl uw) a
+      (w1SchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst ar n)) (w1S KB IB 128 r now mt sl uw) a
       (w1SUA KB IB 128 now mt sl uw) (w1MA IB 128) := by
   have hi : (IB : U64).val = 2147483648 := by simp
   have hk : (KB : U64).val = 1073741824 := by simp
   have P : BootLay1 KB IB 128 := ⟨bootLay_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩
-  exact w1_stage3_ex AR r now mt sl uw hAR hnc hnn hsl (J5A bst) (J7A bst (J7R2A bst n))
-    (w1_J5A P bootConstsA.1 bootConstsA.2 _ _) (w1_J7A_full P n _ _)
+  exact w1_stage3_ex AR r now mt sl uw hAR hnc hnn hsl (J5A bst) (J7A bst (J7R2A bst ar n))
+    (w1_J5A P bootConstsA.1 bootConstsA.2 _ _) (w1_J7A_full ar hKT P n _ _)
 
 end conc
 

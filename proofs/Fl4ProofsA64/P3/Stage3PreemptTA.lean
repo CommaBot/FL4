@@ -300,22 +300,22 @@ theorem pp_pageA {Z : XSetsA} {OS : Set U64} {s s' : S} (osk : OSKeep st OS s s'
   · rw [osk.capA hu] at hp
     exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
 
-instance j7PpKA_j7A (nA : U64) : J7PpKA st (J7A st (J7R2A st nA)) :=
+instance j7PpKA_j7A {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7A st (J7R2A st ar nA)) :=
   ⟨fun Z H OS s s' _ _ _ J kb osk hv => by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut⟩ := J
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT⟩ := J
     have vsr := hv Pt Ub vr
     have tab : TabKeep st s s' := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb (fun j => tab.2 j) osk pn, S1aArmCol.ofTab tab arm,
       S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p (pp_pageA osk hp),
       by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk⟩
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)⟩
 
-instance j7PpKA_j7LA (nA : U64) : J7PpKA st (J7LA st (J7R2A st nA)) :=
+instance j7PpKA_j7LA {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7LA st (J7R2A st ar nA)) :=
   ⟨fun Z H OS s s' _ _ _ J kb osk hv => by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut⟩ := J
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT⟩ := J
     have vsr := hv Pt Ub vr
     have tab : TabKeep st s s' := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
     have cc' : UbFr st OS Ub s' ∧ FrameOK st H OS s' := by
@@ -327,7 +327,7 @@ instance j7PpKA_j7LA (nA : U64) : J7PpKA st (J7LA st (J7R2A st nA)) :=
       cc', CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p (pp_pageA osk hp),
       by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk⟩
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)⟩
 

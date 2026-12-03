@@ -50,9 +50,9 @@ set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the caller's Restart write** (module docstring). -/
 theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
     {m : Fl4SpecA64.McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Rq Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
@@ -63,7 +63,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA))
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
         (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) m ∧
       SymL st H Z.Cs (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       OSKeep st OS s (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
@@ -201,9 +201,9 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   have w : WritesIn st s (L.wr s (stA (L.curW s)) sched.TS_RESTART) (SchedStepWA (st := st) Z m σ s) :=
     (writesIn_wr sA (v := sched.TS_RESTART)).mono fun b hb => by
       subst hb; exact Or.inr (stA_tcbStepWA (fun t ht => J.sr.core.tcbs t ht) htZ)
-  have j7 : J7A st (J7R2A st nA) Z H OS (L.wr s (stA (L.curW s)) sched.TS_RESTART)
+  have j7 : J7A st (J7R2A st ar nA) Z H OS (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (stUpdA σ σ.curThread x .restart) m := by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut⟩ := J.j7
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT⟩ := J.j7
     have vsr : VsKeep st (L.ksb s) Pt s (L.wr s (stA (L.curW s)) sched.TS_RESTART) := fun b hb => by
       refine w.mem_eq (vr.al _ hb) ?_
       by_cases h : AsW (L.ksb s) b
@@ -219,7 +219,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p ?_,
       by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk⟩
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)
     · unfold SchedPageA at hp ⊢
