@@ -56,7 +56,9 @@ theorem DelArchA.andClockA {ar : machine.Arch A} {Clock : A → MachineState →
   { Da with
     fpuRelease := fun a h t hh => WP.spec_and (Da.fpuRelease a h t hh.1) (Da.clockFpu a ms t hh.2)
     vmRoot := fun s a h t hh => WP.spec_mono (WP.spec_and (Da.vmRoot s a h t hh.1) (Da.clockVm s a ms t hh.2))
-      fun _ ⟨⟨h', e⟩, c⟩ => ⟨h', e, c⟩ }
+      fun _ ⟨⟨h', e⟩, c⟩ => ⟨h', e, c⟩
+    arIrqMask := fun a h i b hh => WP.spec_and (Da.arIrqMask a h i b hh.1) (Da.clockIrqMask a ms i b hh.2)
+    arIrqFree := fun a h i hh => WP.spec_and (Da.arIrqFree a h i hh.1) (Da.clockIrqFree a ms i hh.2) }
 
 variable {th : TypedHeapA}
 

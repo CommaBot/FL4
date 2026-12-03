@@ -282,6 +282,7 @@ def ImmPostGA (Fn : FinFnA) (W Wx Wp : DelWA S A) (Rd : S → A → Fl4SpecA64.S
     (capA st s0 (cslotAddrA sl) ≠ .Null → capA st res.2.1 (cslotAddrA sl) = .Null →
       psiDA st res.2.1 G' < psiDA st s0 G0) ∧
     ((∃ f, res.1 = .Ok f ∧ CleanCapA f.cleanup ∧ CapWfA f.cleanup ∧
+        (∀ i, f.cleanup = .IrqHandler i → ∀ y ∈ OS, y ≠ cslotAddrA sl → capA st res.2.1 y ≠ .IrqHandler i) ∧
         RDGA Fn (.finaliseSlotCall sl true) σ0 (.ok (true, absCapA f.cleanup), σ') ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sl → ChgZA st s0 res.2.1 y) ∧
         (capA st res.2.1 (cslotAddrA sl) ≠ .Null → Rd res.2.1 res.2.2 σ' G' (cslotAddrA sl)) ∧
@@ -329,7 +330,7 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
     have hacn : ac = Fl4SpecA64.Cap.nullCap := (hace.eq_abs fun _ _ _ e => by cases e).symm
     rw [hacn] at hg
     rw [cap_is_null_nullA]; simp only [bind_ok, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ, G, hDS, hcd, hps, hnul, Or.inl ⟨_, rfl, trivial, trivial, htr _ (rd_fin_nullGA hg), hcz,
+    exact ⟨σ, G, hDS, hcd, hps, hnul, Or.inl ⟨_, rfl, trivial, trivial, (fun _ h => by cases h), htr _ (rd_fin_nullGA hg), hcz,
       fun h => absurd hc h, fun _ => hW⟩, H.wx _ _ _ _ hW⟩
   rw [cap_is_null_neA hcn]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   have hcan : ac ≠ .nullCap := hace.ne_null hcn (hc ▸ hDS.wf hxO)
@@ -343,7 +344,7 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
   rw [hbf1]; simp only [bind_ok]
   have hbf2 : NeedsFinCA c → (bf = true ↔ isFinalCap' ac σ) := fun h => (hbf2a h).trans (isFinalCap'_eqA hace σ).symm
   apply WP.spec_bind (fin_stepA H hDS hW hA hc hcn hg hace hbf2)
-  rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨hrem, hcl, hclw, σ1, G1, ⟨d, hd, hfc⟩, D1, hx1, hch1, hWF, hRd1, hRz1⟩
+  rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨hrem, hcl, hclw, σ1, G1, ⟨d, hd, hfc⟩, D1, hx1, hch1, hWF, hRd1, hRz1, hirq1⟩
   try simp only [uncurry_apply_pair] at hrem hcl hclw hx1 hch1 hWF hRd1 hRz1 hfc D1 ⊢
   try dsimp only at hrem hcl hclw hx1 hch1 hWF hRd1 hRz1 hfc D1 ⊢
   have hdd : d = decide (isFinalCap' ac σ) := Bool.eq_iff_iff.2 (hd.trans decide_eq_true_iff.symm)
@@ -360,7 +361,7 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
   · have hN' : rem = .Null := hrem.trans hN
     subst hN'
     simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hnul1, Or.inl ⟨_, rfl, hcl, hclw,
+    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hnul1, Or.inl ⟨_, rfl, hcl, hclw, hirq1,
       htr _ (rd_fin_removableGA hg hcan hfc' trivial), hcz1, fun _ => hRd1 (Or.inl rfl),
       fun h => absurd (hx1.symm.trans h) hcn⟩, hWF.2 (Or.inl rfl)⟩
   -- a zombie remains
@@ -375,7 +376,7 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
   · rw [if_pos hb]
     simp only [WP.spec_ok]
     have hrmv : n.val = 0 ∨ (n.val = 1 ∧ p = cslotAddrA sl) := hrmv'.1 (hrmS.1 hb)
-    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hnul1, Or.inl ⟨_, rfl, hcl, hclw,
+    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hnul1, Or.inl ⟨_, rfl, hcl, hclw, hirq1,
       htr _ (rd_fin_removableGA hg hcan hfc' (hrmv'.2 hrmv)), hcz1,
       fun _ => hRd1 (Or.inr ⟨p, zt, n, rfl, hrmv⟩), fun h => absurd (hx1.symm.trans h) hcn⟩,
       hWF.2 (Or.inr ⟨p, zt, n, rfl, hrmv⟩)⟩

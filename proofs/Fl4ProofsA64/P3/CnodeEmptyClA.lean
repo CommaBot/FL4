@@ -126,7 +126,8 @@ theorem empty_slot_clA {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) {W Wx : DelW
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} (D : DStateA st th OS s σ G)
     (hWx : Wx s a σ G) {sl : CslotPtr} (hWn : capA st s (cslotAddrA sl) = .Null → W s a σ G)
     (hA : AbsSlotA th sl) (hRd : capA st s (cslotAddrA sl) ≠ .Null → Rd s a σ G (cslotAddrA sl))
-    {cl : capability.Cap} (hcl : CleanCapA cl) (hclw : CapWfA cl) :
+    {cl : capability.Cap} (hcl : CleanCapA cl) (hclw : CapWfA cl)
+    (hclu : ∀ i, cl = .IrqHandler i → ∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s y ≠ .IrqHandler i) :
     cdt.empty_slot st ar s a (cslotAddrA sl) cl ⦃ r => EmptyPostWA st W th OS s σ G sl cl r ⦄ := by
   obtain ⟨ac, hg, hace⟩ := getCapOne_eqA (st := st) D.rel hA
   have hxO := D.mem_slot hA
@@ -164,7 +165,11 @@ theorem empty_slot_clA {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) {W Wx : DelW
   · subst hcln
     rw [show objects.post_cap_deletion st ar s1 a .Null = ok (s1, a) from rfl, WP.spec_ok]
     exact ⟨σ1, _, hes, D1, hx1, hoth, hps1, hcd.le, fun _ => ⟨hcd, hpslt⟩, hW1⟩
-  refine WP.spec_mono (hPD s1 a σ1 _ cl D1 hW1 hcl hcln hclw) ?_
+  have hclu1 : ∀ i, cl = .IrqHandler i → ∀ y ∈ OS, capA st s1 y ≠ .IrqHandler i := fun i hi y hy => by
+    by_cases e : y = cslotAddrA sl
+    · rw [e, hx1]; simp
+    · rw [hoth y hy e]; exact hclu i hi y hy e
+  refine WP.spec_mono (hPD s1 a σ1 _ cl D1 hW1 hcl hcln hclw hclu1) ?_
   rintro ⟨s2, a2⟩ ⟨hk2, σ2, hpd, D2, hW2⟩
   dsimp only at hk2 hpd D2 hW2 ⊢
   have hps2 := psiDA_sameA D1.lk D2.lk hk2
@@ -211,7 +216,7 @@ theorem delete_deferred_refinesGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {
       fun _ h => h, fun _ _ _ => ChgOKA.refl _ _, StrictChgA.refl _ _ _, hW⟩)
   rintro ⟨r, s1, a1⟩ ⟨σ1, G1, D1, hcd1, hps1, hch1, hsc1, hres, hW1⟩
   simp only [uncurry_apply_pair] at D1 hcd1 hps1 hch1 hsc1 hres hW1 ⊢
-  rcases hres with ⟨f, rfl, hcl, hclw, hsf, hRd1, hWn1, hrd⟩ | ⟨rfl, hrd⟩
+  rcases hres with ⟨f, rfl, hcl, hclw, hclu, hsf, hRd1, hWn1, hrd⟩ | ⟨rfl, hrd⟩
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     cases hs : f.success
     · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
@@ -222,7 +227,7 @@ theorem delete_deferred_refinesGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {
       rw [hs] at hrd
       simp only [↓reduceIte] at hrd
       have hWx1 : Wx s1 a1 σ1 G1 := hW1
-      apply WP.spec_bind (empty_slot_clA hO H.empty H.post D1 hWx1 (fun h => hWn1 (Or.inr h)) hA (hRd1 hs) hcl hclw)
+      apply WP.spec_bind (empty_slot_clA hO H.empty H.post D1 hWx1 (fun h => hWn1 (Or.inr h)) hA (hRd1 hs) hcl hclw hclu)
       rintro ⟨s2, a2⟩ ⟨σ2, G2, hes, D2, hx2, hoth2, hps2, hcd2, hlt2, hW2⟩
       dsimp only at hes D2 hx2 hoth2 hps2 hcd2 hlt2 hW2 ⊢
       refine let_pairDA s2 a2 (fun s2 a2 => ok (core.result.Result.Ok (), s2, a2)) _ ?_

@@ -17,7 +17,7 @@ which the finalisers change. So the delete hooks are stated at:
 latter as a conjunct, and A64 P1's `BufHold` (G3; at loop entry part of P1's `BufInv`), and P1's `CtOff` (at loop entry `SysL.ct`).
 
 **[P] `DelArchA`** (E7): the arch facts the finalisers need beyond `ArchKeepsA` (TLB and cache maintenance) and
-`ArchSwFA.execThread` (the store side of `set_vm_root`).
+`ArchSwFA.execThread` (the store side of `set_vm_root`); and the IRQ cleanup's `mask_irq` / `irq_free` keeps.
 
 No existing statement changed (the two clause definitions moved to `P3/Stage3FieldsA`, unchanged).
 -/
@@ -52,6 +52,12 @@ structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR
   /-- and reads only the machine's time fields (`MachPlatCA.frame`'s shape). -/
   clockFr : ∀ a ms ms', Clock a ms → ms'.timeState = ms.timeState → ms'.lastMachineTime = ms.lastMachineTime →
     Clock a ms'
+  /-- [P] (Architect, 2026-12-04) The IRQ cleanup's `mask_irq` and `irq_free` keep the arch relation -/
+  arIrqMask : ∀ a h (i : U64) (b : Bool), AR a h → ar.mask_irq a i b ⦃ a' => AR a' h ⦄
+  arIrqFree : ∀ a h (i : U64), AR a h → ar.irq_free a i ⦃ a' => AR a' h ⦄
+  /-- [P] and the clock relation. -/
+  clockIrqMask : ∀ a ms (i : U64) (b : Bool), Clock a ms → ar.mask_irq a i b ⦃ a' => Clock a' ms ⦄
+  clockIrqFree : ∀ a ms (i : U64), Clock a ms → ar.irq_free a i ⦃ a' => Clock a' ms ⦄
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
