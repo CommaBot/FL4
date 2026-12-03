@@ -149,7 +149,7 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
               by rw [wm8_valA hi]; omega, by rw [wm8_valA hi]; omega, rfl⟩))
               (fun h => J1.vsr_offCapWA vr (Or.inl ⟨q', hq, core.num.U64.wrapping_mul i 8#u64,
               by rw [wm8_valA hi]; omega, by rw [wm8_valA hi]; omega, rfl⟩) h)))
-            link hksw w.2.1 (UnQ.refl _)
+            link hksw w.2.1 (InvXA.refl _)
             (fun q' ao h => HS.keep (σ := stUpdA σ σ.curThread x .restart) h (fun _ _ e => by cases e)
               (fun _ e => by cases e)) J1.unmPt
           bufOff := ⟨J1.bufOff.os, fun b hb => by rw [hksw]; exact J1.bufOff.vs b hb,

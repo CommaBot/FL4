@@ -18,7 +18,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmFrUnmA
 import Fl4ProofsA64.P3.Stage3CapVsFrameA
-import Fl4ProofsA64.P3.Stage3UnmapSpecA
+import Fl4ProofsA64.P3.Stage3UnmapExtSpecA
 import Fl4ProofsA64.P3.Stage3VsZeroA
 import Fl4ProofsA64.P3.UnmapL4vJA
 open Aeneas Aeneas.Std Result
@@ -118,7 +118,8 @@ theorem setcap_core2A (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m
   exact ⟨s3, σ3, hsc, ⟨c', hc', hg⟩, hσ3, HS, J3, T3⟩
 
 
-/-- **J9 across the unmap of a mapped frame** (the cap rewrite to an unmapped frame, one table entry invalidated). -/
+/-- **J9 across the unmap of a mapped frame** (the cap rewrite to an unmapped frame, entries of tables and Ext roots
+invalidated). -/
 theorem UnmPtSpecA.ofFrUnmMA {Z : XSetsA} {OS : Set U64} {s s' : S} {σ σu σ' : Fl4SpecA64.State Unit}
     {m : Fl4SpecA64.McState} {Pt : Set U64}
     (hbk : ∀ u ∈ OS, ∀ c, capA st s' u = c → (∀ p sz r d mp e a v, c ≠ .Frame p sz r d mp e a v) →
@@ -126,36 +127,60 @@ theorem UnmPtSpecA.ofFrUnmMA {Z : XSetsA} {OS : Set U64} {s s' : S} {σ σu σ' 
     (hword : ∀ q ∈ Pt, ∀ i : U64, i.val < 512 →
       L.mem s' (peAF q i) = L.mem s (peAF q i) ∨ L.mem s' (peAF q i) = 0#u64)
     (link : ∀ q, SchedPageA st Z OS s q → q ∈ Pt) (hk : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
-    (UQ : UnQ σ σu) (hset : ∀ q ao, σu.kheap q = some (.archObj ao) → σ'.kheap q = some (.archObj ao))
+    (UI : InvXA σ σu) (hset : ∀ q ao, σu.kheap q = some (.archObj ao) → σ'.kheap q = some (.archObj ao))
     (h : UnmPtSpecA st Z m OS s σ) : UnmPtSpecA st Z m OS s' σ' := by
   have hz0 : dBitA (0#u64) 0 = false := by unfold dBitA; rfl
   have dz : ∀ (w w' : U64), dBitA w 0 = false → (w' = w ∨ w' = 0#u64) → dBitA w' 0 = false := fun w w' h0 e => by
     rcases e with rfl | rfl
     · exact h0
     · exact hz0
-  have kept : ∀ q ao, (∀ t, ao ≠ .pageTable t) → σ.kheap q = some (.archObj ao) →
-      σ'.kheap q = some (.archObj ao) := by
-    intro q ao hn hk1
-    rcases UQ.2 q with e | ⟨t0, t0', a0, -⟩
-    · exact hset _ _ (e.trans hk1)
-    · rw [hk1] at a0
-      have h1 := Option.some.inj a0
-      injection h1 with h1
-      exact absurd h1 (hn t0)
   have tab : ∀ ty q, q ∈ Pt → UnmTabA st Z m s σ ty q → UnmTabA st Z m s' σ' ty q := fun ty q hq h => by
     obtain ⟨t, k1, k2, k3⟩ := h.spec
     refine ⟨fun i hi => dz _ _ (h.inv i hi) (hword q hq i hi), ?_, h.off.of_ksA hk hcpu⟩
-    rcases UQ.2 (specPtr q) with e | ⟨t0, t0', a0, b0, ty0, ap0⟩
+    rcases UI (specPtr q) with e | ⟨o, o', a0, b0, hn⟩
     · exact ⟨t, hset _ _ (e.trans k1), k2, k3⟩
     · rw [k1] at a0
-      have h1 := Option.some.inj a0
-      injection h1 with h1
-      injection h1 with h1
+      have h1 : o = .pageTable t := by
+        have := Option.some.inj a0
+        injection this with h2
+        exact h2.symm
       subst h1
+      obtain ⟨t0', e0, ty0, ap0⟩ := ArchInvA.pt hn
+      subst e0
       refine ⟨t0', hset _ _ b0, ty0.trans k2, fun i hi => ?_⟩
       rcases ap0 i.bv with h2 | h2
       · rw [h2]; exact k3 i hi
       · exact h2
+  have s2k : ∀ q es, σ.kheap (specPtr q) = some (.archObj (.ext (.stage2Root es))) →
+      (∀ i : Fin 1024, es i = .invalidPTE) →
+      ∃ es', σ'.kheap (specPtr q) = some (.archObj (.ext (.stage2Root es'))) ∧ ∀ i : Fin 1024, es' i = .invalidPTE := by
+    intro q es k1 k2
+    rcases UI (specPtr q) with e | ⟨o, o', a0, b0, hn⟩
+    · exact ⟨es, hset _ _ (e.trans k1), k2⟩
+    · rw [k1] at a0
+      have h1 : o = .ext (.stage2Root es) := by
+        have := Option.some.inj a0
+        injection this with h2
+        exact h2.symm
+      subst h1
+      obtain ⟨e', e0, he⟩ := ArchInvA.s2 hn
+      subst e0
+      exact ⟨e', hset _ _ b0, fun i => by rcases he i with h2 | h2; rw [h2]; exact k2 i; exact h2⟩
+  have hik : ∀ q l, σ.kheap (specPtr q) = some (.archObj (.ext (.highVSpace l))) →
+      (∀ i : Fin 512, l i = .invalidPTE) →
+      ∃ l', σ'.kheap (specPtr q) = some (.archObj (.ext (.highVSpace l'))) ∧ ∀ i : Fin 512, l' i = .invalidPTE := by
+    intro q l k1 k2
+    rcases UI (specPtr q) with e | ⟨o, o', a0, b0, hn⟩
+    · exact ⟨l, hset _ _ (e.trans k1), k2⟩
+    · rw [k1] at a0
+      have h1 : o = .ext (.highVSpace l) := by
+        have := Option.some.inj a0
+        injection this with h2
+        exact h2.symm
+      subst h1
+      obtain ⟨e', e0, he⟩ := ArchInvA.hi hn
+      subst e0
+      exact ⟨e', hset _ _ b0, fun i => by rcases he i with h2 | h2; rw [h2]; exact k2 i; exact h2⟩
   refine ⟨fun u hu q asid va hc => ?_, fun u hu q asid hc => ?_, fun u hu q asid va hc => ?_,
     fun u hu q asid hc => ?_⟩
   · have o := hbk u hu _ hc (fun _ _ _ _ _ _ _ _ f => by cases f)
@@ -166,12 +191,13 @@ theorem UnmPtSpecA.ofFrUnmMA {Z : XSetsA} {OS : Set U64} {s s' : S} {σ σu σ' 
       ⟨u, hu, Or.inr (Or.inl ⟨_, _, o⟩)⟩)))))))) (h.vs u hu q asid o)
   · have o := hbk u hu _ hc (fun _ _ _ _ _ _ _ _ f => by cases f)
     have l0 : q ∈ Pt := link q (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-      ⟨u, hu, Or.inr (Or.inr (Or.inl ⟨_, _, o⟩))⟩)))))))
+      ⟨u, hu, Or.inr (Or.inr (Or.inl ⟨_, _, o⟩))⟩))))))) 
     have l1 : wa q 4096#u64 ∈ Pt := link _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
       ⟨u, hu, Or.inr (Or.inr (Or.inr (Or.inl ⟨q, _, _, o, rfl⟩)))⟩)))))))
     have h0 := h.s2 u hu q asid va o
     obtain ⟨es, k1, k2⟩ := h0.spec
-    refine ⟨fun i hi => ?_, es, kept _ _ (fun t e => by cases e) k1, k2⟩
+    obtain ⟨es', k1', k2'⟩ := s2k q es k1 k2
+    refine ⟨fun i hi => ?_, es', k1', k2'⟩
     by_cases hlo : i.val < 512
     · exact dz _ _ (h0.inv i hi) (hword q l0 i hlo)
     · obtain ⟨j, hj, ej⟩ := peAF_hiA q i (by omega) hi
@@ -183,7 +209,8 @@ theorem UnmPtSpecA.ofFrUnmMA {Z : XSetsA} {OS : Set U64} {s s' : S} {σ σu σ' 
       ⟨u, hu, Or.inr (Or.inr (Or.inr (Or.inr ⟨q, _, o, rfl⟩)))⟩)))))))
     have h0 := h.hv u hu q asid o
     obtain ⟨l, k1, k2⟩ := h0.spec
-    exact ⟨fun i hi => dz _ _ (h0.inv i hi) (hword _ l1 i hi), l, kept _ _ (fun t e => by cases e) k1, k2⟩
+    obtain ⟨l', k1', k2'⟩ := hik q l k1 k2
+    exact ⟨fun i hi => dz _ _ (h0.inv i hi) (hword _ l1 i hi), l', k1', k2'⟩
 
 /-- A `set_cap` keeps the arch state of the spec. -/
 theorem setCap_archA {cap : Fl4SpecA64.Cap} {sl : Fl4SpecA64.CslotPtr} {σ σ' : Fl4SpecA64.State Unit}
@@ -465,7 +492,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
       · exact UnmPtSpecA.ofFrUnmMA (Pt := Pt) hbk
           (fun q' hq i hi => hzG Pt vr.al vr.os _ (Or.inl ⟨q', hq, core.num.U64.wrapping_mul i 8#u64,
             by rw [wm8_valA hi]; omega, by rw [wm8_valA hi]; omega, rfl⟩))
-          link hk3 hcpu3 UQ (fun q' ao h => HSu.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J1.unmPt
+          link hk3 hcpu3 UQ.2.toX (fun q' ao h => HSu.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J1.unmPt
       · exact ⟨J1.bufOff.os, fun b hb => by rw [hk3]; exact J1.bufOff.vs b hb,
           fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw⟩)
   obtain ⟨s2, σ2, s3, a3, σ3, hw, P, Ac', hs2, hσ2, HSs, HS2, HSc, wT, Jf, hdec, hperf, hhw⟩ := main
