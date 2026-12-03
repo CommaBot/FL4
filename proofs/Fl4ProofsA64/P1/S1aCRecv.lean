@@ -1,17 +1,24 @@
 /-
-P1 (aarch64, A64-P1 completion, stage 2 (c), c4 part 1): **the blocking receive's wait** (`wait_for_sender`).
+P1 (aarch64, A64-P1 completion, stage 2 (c), c4): **the receive side** (`handle_recv`) to the S1a step post (frozen D4:
+one theorem per kernel function, from per-state premises).
 
-* **`wait_for_sender.lvw`**: `wait_for_sender t e true reply` in three segments, each by an existing frame: the
-  thread's fields and `schedule_tcb` (MdbSendB's `SBW.frame` / `SBW.kw8` at `r0 = 0`), the reply's `TCB` word
-  (MdbLiveF's `LvF.wrR`; a frame word, so a `K8` word), `ep_append` (`SBW.frame` again at its own start). Its post: the
-  liveness frame (the thread's `STATE`, the reply's `TCB`), the `K8` footprint, every other endpoint / notification state
-  kept.
-* **`wait_for_sender.dmE`**: with QueueBlock's `wait_for_sender.inv`, a `DME {e, reply}` step to a `BlkOK` state (the
-  thread live before; the reply in no reply stack, its caller being `0` or the running thread).
-* **`RpW.dmeK`** / **`SW.dme`**: a `DME E` step keeps the walk bundles when every object of `E` is named (S1aCDm2's
+* **The blocking wait** (`wait_for_sender`): **`wait_for_sender.lvw`** (three segments, each by an existing frame:
+  the thread's fields and `schedule_tcb` by MdbSendB's `SBW.frame` / `SBW.kw8`, the reply's `TCB` word by MdbLiveF's
+  `LvF.wrR`, `ep_append` by `SBW.frame`) and **`wait_for_sender.dmE`** (a `DME {e, reply}` step to a `BlkOK` state);
+  **`RpW.dmeK`** / **`SW.dme`**: a `DME E` step keeps the walk bundles when every object of `E` is named (S1aCDm2's
   `SysL.dfE`).
+* **The notification side**: `SBW.frameN` / `SBW.kw8N` (the frames for a notification), **`maybe_return_sched_context.dmd`**,
+  **`ntfn_wait.dmd`**, **`receive_signal.activeD`**, **`complete_signal.dmd`** and **`receive_signal.sw`**.
+* **The endpoint side**: **`endpoint.ep_dequeue.sysLS`** (a sending endpoint's head dequeued), **`receive_from_sender.rpw`**
+  (the transfer by MdbXferQ's `do_ipc_transfer.xjS`, `unblock_sporadic`, then the sender's `reply_push` / stop / wake),
+  **`take_reply.sw`** (`cancel_ipc.dmdC` of the reply's thread) and **`receive_ipc.rpw`** (QueueIpc's
+  `receive_ipc.inv_rp` walk); helpers `names_reply`, `XferSlots.keepCap`.
+* **`cspace.lookup_cap.os`**: a looked-up cap is an `OS` slot's cap, typed by its `SlotTy`; **`syscall.handle_recv.s1a`**:
+  `receive_ipc.rpw`, `receive_signal.sw` or the cap fault (`handle_fault.rpw`), closed by `S1aStepR2K.ofRpPost`.
 
-Named premises: none.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5); [J] `hvm` (the receiver is not in
+`TS_RUNNING_VM`, contract §5's `nvm`); [J] `h3` (every heap notification's state is not `3`; producer: QueueEntryA's
+`recvOK`, as QueueXferA's `handle_recv.bxiA`).
 -/
 import Fl4ProofsA64.P1.S1aCYield
 

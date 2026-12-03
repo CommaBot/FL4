@@ -11,7 +11,7 @@ P1 (aarch64, A64-P1 completion, stage 1 (a15), part 7): **`do_reply_transfer` to
   (QueueIpcFoot's `handle_fault_reply.rg`, S1aCReplyT's `DMD.ofFld`) and `clear_fault`; the new state as a `DMD i`
   step, `i` named at the start (live: blocked on the reply); then S1aCReplyTl's `reply_tail.rpw`.
 
-Named premises: [P] `P0.ArchTotal`.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5).
 -/
 import Fl4ProofsA64.P1.S1aCReplyTl
 

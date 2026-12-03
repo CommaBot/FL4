@@ -6,8 +6,10 @@ P1 (aarch64, A64-P1 completion, stage 2 (c), c5): **`Yield`** (frozen D4: one th
   `scw_dmd`), closed by `S1aStepR2K.ofRpPost`.
 
 * **`syscall.mcs_preemption_point.s1a`** (c7): `check_budget`, `charge_budget.rpw`, or the node's `CONSUMED` word.
+* **`sched.check_budget.rpw`** / **`.s1a`**, **`sched.check_budget_restart.s1a`**: the budget checks, closed by
+  `S1aStepR2K.ofRpPost`.
 
-Named premises: [P] `P0.ArchTotal`. Per-state facts: those of `charge_budget.s1a`.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5). Per-state facts: those of `charge_budget.s1a`.
 -/
 import Fl4ProofsA64.P1.S1aCFault
 
@@ -144,5 +146,39 @@ theorem syscall.mcs_preemption_point.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.
       have X := fin ((RpW.start (Vc := Vc) B Y h).dmdK Pz.heap Pz.os I.del.sca Pz.core0 I.del.vr hks
         (fun k hk => by rw [h0] at hk; cases hk) d b2).1.post
       first | exact X | exact (WP.spec_ok _).2 X
+
+section topCB
+variable {K : capability.Cap → Prop} {Ty : S → Prop} {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat}
+  {n : U64}
+
+/-- **`check_budget` keeps the S1a step post** (`check_budget.rpw`, `S1aStepR2K.ofRpPost`). -/
+theorem sched.check_budget.s1a (hA : P0.ArchTotal ar) {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BK s) (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.check_budget st ar s a ⦃ r => S1aStepR2K st Cs Ub Kt KLv ia ie n r.2.1 ⦄ :=
+  WP.spec_mono (sched.check_budget.rpw (Vc := Vc) hA a B Y h Pz I.del.sca I.ts hks I.del.vr hcsc hna hcA hcb hRV)
+    fun _ P => S1aStepR2K.ofRpPost I P C Df R sep KC
+
+/-- **`check_budget_restart` keeps the S1a step post** (`check_budget_restart.rpw`, `S1aStepR2K.ofRpPost`). -/
+theorem sched.check_budget_restart.s1a (hA : P0.ArchTotal ar) {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BK s) (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.check_budget_restart st ar s a ⦃ r => S1aStepR2K st Cs Ub Kt KLv ia ie n r.2.1 ⦄ :=
+  WP.spec_mono (sched.check_budget_restart.rpw (Vc := Vc) hA a B Y h Pz I.del.sca I.ts hks I.del.vr hcsc hna hcA hcb
+    hRV) fun _ P => S1aStepR2K.ofRpPost I P C Df R sep KC
+
+end topCB
 
 end Fl4ProofsA64.P1.W7.R.ST

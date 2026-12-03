@@ -7,7 +7,7 @@ P1 (aarch64, A64-P1 completion, stage 1 (a15), part 5): **the Reply's timeout fa
   MdbSendQ's `send_ipc.recvS` / `blockS` at the placement after the first transfer (`SysPlace.ofXfer`); the endpoint is
   typed by the handler slot's `SlotTy` there and named by that slot (`TcbSlotsOS`).
 
-Named premises: [P] `P0.ArchTotal`.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5).
 -/
 import Fl4ProofsA64.P1.S1aCReplyW
 

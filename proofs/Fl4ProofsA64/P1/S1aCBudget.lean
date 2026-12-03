@@ -1,11 +1,14 @@
 /-
-P1 (aarch64, A64-P1 completion, stage 2 (c), c1 part 2): **the end of a timeslice without a timeout fault**.
+P1 (aarch64, A64-P1 completion, stage 2 (c), c1 part 2): **the end of a timeslice and the budget charge**.
 
 * **`sched.append.kwB8`**: QueueFootS's `append.kw` over QueueFoot8's `K8` words (as `enqueue.kwB8`).
 * **`end_suff.dmd`**: QueueBudget2's `end_suff` block (the current thread appended, or its SC postponed) is a `DMD p`
   step with `BlkOK` at its end (S1aCYieldTo's `qstep`; the postpone as S1aCReplyTl's `postpone.dmd`, from `CurOK`).
+* **`sched.end_timeslice.s1a`** / **`.rpw`** (with its timeout fault IPC, S1aCReplyTo's `handle_timeout.rpw`),
+  **`sched.charge_budget.rpw`** / **`.s1a`**, **`sched.check_budget_restart.rpw`** (its `.s1a` in S1aCYield; the Reply-walk post
+  `RpPost`, closed by `S1aStepR2K.ofRpPost`).
 
-Named premises: [P] `P0.ArchTotal`.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5).
 -/
 import Fl4ProofsA64.P1.S1aCTime
 

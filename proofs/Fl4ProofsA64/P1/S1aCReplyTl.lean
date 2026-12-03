@@ -6,7 +6,7 @@ P1 (aarch64, A64-P1 completion, stage 1 (a15), part 6): **the Reply's tail** (Qu
 * **`reply_tail.rpw`**: the tail from S1aCReplyW's bundle: the switch (MdbSigL's `possible_switch_to.dmd`), the
   postpone, or the timeout fault IPC (S1aCReplyTo's `handle_timeout.rpw`), each to `RpPost`.
 
-Named premises: [P] `P0.ArchTotal`.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5).
 -/
 import Fl4ProofsA64.P1.S1aCReplyTo
 

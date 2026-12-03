@@ -16,7 +16,7 @@ post** (frozen D4: one theorem per kernel function, from per-state premises).
   `activate_thread.sw` (with QueueKeeps's `activate_thread.entry`), `vcpu.check.swS`. Per-state fact: [J]
   `RunVcpuInv`.
 
-Named premises: [P] `P0.ArchTotal`. Per-state facts (the `Cur0` parts at the state): the current SC is the current
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (contract §5; `syscall.finish.s1a`). Per-state facts (the `Cur0` parts at the state): the current SC is the current
 thread's, the action names no thread, the current thread is not blocked. The [P] `RunBuf` of VcpuCheckInv is not
 needed: `runBuf_of` derives it from `DelIn.fu` (`FrUb`).
 -/

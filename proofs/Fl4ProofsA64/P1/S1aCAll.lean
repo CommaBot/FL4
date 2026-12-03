@@ -14,7 +14,7 @@ P1 (aarch64, A64-P1 completion, stage 1 (a16)): **the S1a step over every decode
 
 Not covered: Frame DeriveSubframe (left out by ruling: `FrameOK`'s exact-size `FrObj`, MdbVsGaQ's `SysL.sub_false`).
 
-Named premises: those of `s1aStepR2K` ([P] `P0.ArchTotal`, `MaxSpi`, `ArchPlat`, `KTab`). Case fact [J] `hScC` (cap
+Named premises: those of `s1aStepR2K` ([P] `P0.ArchTotal`, `MaxSpi`, `ArchPlat`, `KTab`, `A64FrameMasks`). Case fact [J] `hScC` (cap
 well-formedness, on the SchedControl arm only; producer: the future cap-typing column): the invoked SchedControl
 cap's core is a core and a non-null extra slot's SchedContext cap carries its object's size.
 -/
@@ -57,7 +57,6 @@ theorem S1aStepR2K.ofKeep' {s q : S}
   have R' : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q :=
     R.ofImage mem.1 vs (.ofSame R.capRefs.refs fun _ hy => Or.inl (slots.capA hy))
   obtain ⟨Ub', hsub, hC, hK⟩ := (S1aColU.of arm.1 (S1aArmCol.ofTZ tab C))
-  have kc' := S1aCapCol.ofOSK slots Kc
   have col : S1aHiK st OS Kt KLv q := KC.keep ⟨EdgeKeepOn.ofVsKeep R vs, arm.hiRoots R.highHeaders⟩
   exact ⟨H, OS, Vc, Ub', Pt, ⟨arm.1, arm.2.1, hsub, arm.2.2.2.1 vcc, hC, hK, arm.ptCap R.pageTables,
     arm.hvPt R.hvPt, R.footprint, arm.devFr Df, R'.highHeaders, arm.eptPlaced R.eptRoots,
