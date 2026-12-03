@@ -1562,6 +1562,7 @@ import Fl4ProofsA64.P3.DelStepAsmA
 import Fl4ProofsA64.P3.Stage3SchedWrTA
 import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.DelPpA
+import Fl4ProofsA64.P3.DelPpLiftA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
