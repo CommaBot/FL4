@@ -721,3 +721,47 @@ Resolved in generation 5 (Architect's rulings of generation 4):
   deadlines are raw ticks, and a new entry follows all equal deadlines
   already on the current core. The existing MCS timer/return boundary
   owns firing and hardware reprogramming.
+
+### AArch64 VCPU transcription fixes & refinement deltas (S4)
+
+- **Lean 4 `do`-block early `return ()` transcription fix (`AARCH64/VCPU.lean`)**:
+  Replaced the five non-tail `return ()` branches inside `do` blocks with
+  `pure ()`: `disableVirtTimer` (`:177`), `vcpuDisable` (`:214`),
+  `vcpuInvalidateActive` (`:246`), and `associateVcpuTcb` (`:373`, `:377`).
+  In Lean 4 `do` notation, `return ()` exits the enclosing `do` block early
+  (skipping subsequent statements), whereas Isabelle's `return ()` in the
+  pinned seL4/l4v spec (`c98d70ad`) is a no-op. This is a transcription fix
+  toward seL4 `c98d70ad`, not an `Ext` delta.
+  **Permanent rule:** `Fl4Spec*` code must use `pure ()`, never `return ()`,
+  for no-op branches inside `do`.
+
+- **`VGIC_VMCR` (reg 36) 64-bit view (`Ext/ARMVCPURun`)**: `fl4VcpuRegGet`
+  reads register `36` (`vrVgicVmcr`) from `v.vcpuExt.regs ⟨36, _⟩ : Word`
+  and `fl4VcpuRegSet` writes both `v.vcpuExt.regs ⟨36, _⟩` and
+  `v.vcpuVgic.vgicVmcr := ucast 32 w`. *Conservativity*
+  (`P3/VcpuSpecA.fl4VcpuRegGet_vmcr_u32`): whenever the upper 32 bits of
+  register 36 are 0 (including at `defaultVcpu`, `fl4VcpuInit defaultVcpu`,
+  and every architectural 32-bit `ICH_VMCR_EL2` / `GICH_VMCR` value), the
+  view agrees with `ucast 64 v.vcpuVgic.vgicVmcr`; `syncVgicStatus` only
+  reads bits 0 and 1. *Minor kernel note*: FL4 stores and returns all 64
+  bits of `VGIC_VMCR` in `Store` without masking the upper 32 architectural
+  RES0 bits (`crates/fl4-core/src/arch/aarch64/vcpu.rs`).
+- **`fl4AssociateVcpuTcb` / `fl4DissociateVcpuTcb` (`Ext/ARMVCPURun`)**:
+  `fl4PerformVcpuInv (.setTcb vc t)` uses `fl4AssociateVcpuTcb` instead of
+  the ported `associateVcpuTcb`, omitting the eager `vcpuSwitch (some vc)`
+  when `t = curThread` (FL4 switches VCPU sysregs lazily at kernel exit and
+  tracks `vspace::set_vm_root` at the `Z.hw` / `ScArchSwA` boundary) and
+  resetting `vcpuExt.ownerCpu := 0` on dissociation. *Conservativity*
+  (`P3/VcpuSpecA.fl4AssociateVcpuTcb_ne_cur`): when `t ≠ σ.curThread`,
+  every ported state field (`kheap` modulo `ownerCpu`, `archState`,
+  `machineState`, scheduler/CSpace state) agrees with `associateVcpuTcb`.
+- **Deterministic `fl4CompleteRun` (`Ext/ARMVCPURun`)**: `fl4CompleteRun`
+  omits the trailing `NonDet.when (ct = cur) <| setVmRoot ct`, matching
+  `Ext/SchedTail.fl4SwitchToThread`; the concrete refinements of
+  `vcpu::complete_run` and `vcpu::decode_set_tcb` still verify the real
+  `vspace::set_vm_root` call through `Z.hw` / `ScArchSwA` / `HwTieA`.
+  *Side lemma* (`P3/VcpuSpecA.setVmRoot_preserves_state`): every outcome
+  `(_, τ) ∈ (setVmRoot ct σ).1` leaves every non-`machineState` field of
+  `State` unchanged except the VMID cache (`armAsidMap`, `armVmidTable`,
+  `armNextVmid`) inside `archState`, and leaves
+  `machineState.underlyingMemory` unchanged.
