@@ -14,6 +14,7 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
   * **J4** [J] **`UtBlk39A`**: every untyped cap of `OS` has `size_bits ≤ 39` ([P] boot bound 2^39).
   * **J9** [J] **`UnmPtSpecA`** (an unmapped PageTable / VSpace cap's table has no valid descriptor, an all-invalid
     spec table and `TabOffA`), `TabOffA` of the tables of `S1`, `ExtTabOffA`.
+  * **`UtIpcHeapA`** [J] (`P3/UtIpcHeapA`): `N`, `E`, `Rp` are heap notifications, endpoints and replies.
   * **J10** [J] **`SpecZeroFreeA`**: spec user memory is zero in the free part of a RAM untyped.
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
@@ -23,6 +24,7 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
 Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.JEntW1A
+import Fl4ProofsA64.P3.UtIpcHeapA
 import Fl4ProofsA64.P3.IpcScGlueA
 import Fl4ProofsA64.P3.IpcScBootA
 import Fl4ProofsA64.P3.ScYieldRelA
@@ -121,6 +123,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   yieldRel : YieldRelA Z.T Z.C m (L.mem s) σ
   sinv : SInvXA σ m n
   setsInH : SetsInHA Z H
+  /-- (Architect 00:54Z) [J] The IPC ghosts' notifications, endpoints and replies are heap objects of those kinds. -/
+  utIpc : UtIpcHeapA H N E Rp
   deadExt : DeadExtA st Z OS Rp stack s σ
   specFree : SpecFreeA st OS s σ
   utBlk : UtBlk39A st OS s

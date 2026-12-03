@@ -218,6 +218,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       yieldRel := w0_yieldRelA hL P
       sinv := SI
       setsInH := ?_
+      utIpc := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+        fun _ h => absurd h (Set.notMem_empty _)⟩
       deadExt := ?_
       specFree := ⟨fun p h => (noFree _ _ h).elim, fun _ _ _ p h => (noFree _ _ h).elim,
         fun _ _ p h => (noFree _ _ h).elim⟩
@@ -344,6 +346,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       yieldRel := { tcb := yl.tcb, toSc := yl.toSc, frm := yl.frm }
       sinv := SI
       setsInH := ?_
+      utIpc := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+        fun _ h => absurd h (Set.notMem_empty _)⟩
       deadExt := ?_
       specFree := ?_
       utBlk := ?_
