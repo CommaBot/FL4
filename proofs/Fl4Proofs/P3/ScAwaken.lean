@@ -543,12 +543,14 @@ theorem SchedPre.toW {N C : Set U64} {c : U64} {s : S} {σ : Fl4Spec.State Unit}
     (hS : SchedRel st N T C c s σ) (h : SchedPre σ) : SchedPreW T C σ :=
   ⟨h.1, Or.inr h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, Or.inl (curOwn_of_curInv hS h.1 h.2.1)⟩
 
-/-- **`awaken_refines` from `SchedPreW`.** -/
+/-- **`awaken_refines` from `SchedPreW`** (mmuAD gen 42b76: over any fire relation `F`, the native one being
+`Fires`, the extended spec's `ReflTransGen (fl4TimerFireVF on rc)`). -/
 theorem awaken_refinesW {A : Type} {ar : machine.Arch A} {N C : Set U64} {c : U64} (s : S) (a : A)
     (σ : Fl4Spec.State Unit) {Pf : S × A → Fl4Spec.State Unit → Prop}
-    (hfire : timer.fire st ar s a ⦃ r => ∃ σ1, Fires σ σ1 ∧ SchedRel st N T C c r.1 σ1 ∧
+    {F : Fl4Spec.State Unit → Fl4Spec.State Unit → Prop}
+    (hfire : timer.fire st ar s a ⦃ r => ∃ σ1, F σ σ1 ∧ SchedRel st N T C c r.1 σ1 ∧
       NtfnStateRel N T (L.mem r.1) σ1 ∧ NSC N C σ1 ∧ SchedPreW T C σ1 ∧ Pf r σ1 ⦄) :
-    sched.awaken st ar s a ⦃ r => ∃ σ1 σ2, Fires σ σ1 ∧ Fl4Spec.awaken (Z := Unit) σ1 = ({((), σ2)}, False) ∧
+    sched.awaken st ar s a ⦃ r => ∃ σ1 σ2, F σ σ1 ∧ Fl4Spec.awaken (Z := Unit) σ1 = ({((), σ2)}, False) ∧
       SchedRel st N T C c r.1 σ2 ∧ NtfnStateRel N T (L.mem r.1) σ2 ∧ NSC N C σ2 ∧ SchedPreW T C σ2 ∧ Calm σ1 σ2 ∧
       (σ1.schedulerAction = .chooseNewThread → σ2.schedulerAction = .chooseNewThread) ∧
       (σ1.schedulerAction ≠ .resumeCurThread → σ2.schedulerAction ≠ .resumeCurThread) ∧

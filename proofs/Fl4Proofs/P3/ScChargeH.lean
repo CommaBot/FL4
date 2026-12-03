@@ -31,6 +31,14 @@ and XTopJointFaultTmo's `sendTmoRecvIJ`):
   (ScKFoot's `WritesIn.kfoot_trans`) and the spec steps composed
   (`ScTKw`/`SOK`/`LK`/`FK` `.trans`). `OffOK`
   after is vacuous (the charge zeroes the consumed time).
+
+(mmuAD gen 42b69, the Architect's ruling (c1)) **`JHole.j0 : JAtZB`** (was `JAtZ`): none of the hole's
+constructions reads the base's `JExt`, so the hole is stated over `JAtZB` and the VM side (`VmEptState`, where the
+VCPUs are live and `JExt` fails) can build one. `JAtZB.timestampJH` is `JAtZ.timestampJH` from `JAtZB` (the `JAtZ`
+name its corollary via `JAtZ.toB`). `JHole.toJ`, `JHole.chargeBudgetJ` / `NJ` / `RJ` / `TJ` and `JHole.checkBudgetF`
+end at `JAtZB` with the native footprint `NatFoot` from the base (P3/NatFoot; `NatFoot.ofT` of the composite
+`TFoot` writes and `natK_tk` of the composite `ScTKw` step); a caller holding `JExt` at the base gets `JAtZ` back by
+`JAtZB.toJN`.
 -/
 import Fl4Proofs.P3.ScChargeR
 import Fl4Proofs.P3.XTopJointPP
@@ -52,7 +60,8 @@ fact but `OffOK` and `CurOwnW`, as far as the charge reads them. -/
 structure JHole (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64)
     (Lst : U64 → List U64) (D : Set U64) (s0 : S) (a0 : A) (σ0 : Fl4Spec.State Unit)
     (s : S) (a : A) (σ : Fl4Spec.State Unit) : Prop where
-  j0 : JAtZ (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0
+  /-- `JAtZB` at the base (gen 42b69: was `JAtZ`; no construction from the hole reads `JExt`). -/
+  j0 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0
   spec : ∃ (ms : Fl4Spec.MachineState) (t c : Fl4Spec.Word),
     ms.underlyingMemory = σ0.machineState.underlyingMemory ∧
     σ = { σ0 with machineState := ms, curTime := t, consumedTime := c }
@@ -86,10 +95,10 @@ theorem JHole.sfacts {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A
     rfl, rfl, rfl, rfl, rfl, rfl, Hh.j0.curRun, Hh.j0.bsa.tkw hK fun p y n h hy => ⟨y, h, hy, fun _ h => h, id⟩⟩
 
 set_option maxHeartbeats 8000000 in
-/-- **`update_timestamp` from `JAtZ` ends at a `JHole`** (module docstring;
-XTopJointPP's `JAtZ.timestampJD` without asking `OffOK`/`CurOwnW` after). -/
-theorem JAtZ.timestampJH {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+/-- **`update_timestamp` from `JAtZB` ends at a `JHole`** (module docstring;
+XTopJointPP's `JAtZ.timestampJD` without asking `OffOK`/`CurOwnW` after; gen 42b69: from `JAtZB`). -/
+theorem JAtZB.timestampJH {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1) (hnow : NowAgree arI a σ) :
     sched.update_timestamp st arI s a ⦃ r => ∃ σ', Fl4Spec.updateTimeStamp (Z := Unit) σ = ({((), σ')}, False) ∧
       σ'.kheap = σ.kheap ∧ σ'.curSc = σ.curSc ∧ σ'.releaseQueue = σ.releaseQueue ∧ σ'.curThread = σ.curThread ∧
@@ -167,6 +176,20 @@ theorem JAtZ.timestampJH {s : S} {a : A} {σ : Fl4Spec.State Unit}
   exact ⟨J, ⟨ms2, nv.bv, σ.consumedTime + (nv.bv - σ.curTime), hum2, rfl⟩, hwK, hX', hN2, hI2,
     J.cur.imp id hC2, hA2 J.act, hBlk', hDbg, hKd⟩
 
+/-- **`update_timestamp` from `JAtZ` ends at a `JHole`** (`JAtZB.timestampJH` via `JAtZ.toB`). -/
+theorem JAtZ.timestampJH {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hnow : NowAgree arI a σ) :
+    sched.update_timestamp st arI s a ⦃ r => ∃ σ', Fl4Spec.updateTimeStamp (Z := Unit) σ = ({((), σ')}, False) ∧
+      σ'.kheap = σ.kheap ∧ σ'.curSc = σ.curSc ∧ σ'.releaseQueue = σ.releaseQueue ∧ σ'.curThread = σ.curThread ∧
+      σ'.archState = σ.archState ∧
+      σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory ∧
+      (Sched.OffReady σ → Sched.OffReady σ') ∧
+      ∀ (ms2 : Fl4Spec.MachineState) (a2 : A), ms2.underlyingMemory = σ.machineState.underlyingMemory →
+        (AR r.2 σ.archState.x64CurrentCr3 → AR a2 σ.archState.x64CurrentCr3) →
+        JHole (L := L) arI AR Z H Cs Ac Lst D s a σ r.1 a2 { σ' with machineState := ms2 } ⦄ :=
+  JAtZB.timestampJH J.toB hAK hA hnd hnow
+
 /-- **`JHole.dbgK` across one more time-word write** (the consumed-time reset
 of the preemption path; KENTRY-PLAN g2i). -/
 theorem JHole.dbgK_node {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -182,11 +205,12 @@ theorem JHole.dbgK_node {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a 
         by simp [layout.node.CONSUMED], by simp [layout.node.CONSUMED], rfl⟩)) hb⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **A `JHole` with `OffOK` and `CurOwnW` is a `JAtZ` state** (an SC step
-from the base, as in `JAtZ.timestampJD`). -/
+/-- **A `JHole` with `OffOK` and `CurOwnW` is a `JAtZB` state** (an SC step
+from the base, as in `JAtZ.timestampJD`), a native step from the base (gen 42b69: `JAtZB` and `NatFoot`, was
+`JAtZ`). -/
 theorem JHole.toJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hO : OffOK σ) (hOw : CurOwnW Z.T Z.C σ) :
-    ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D s a σ := by
+    ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s a σ ∧ NatFoot (L := L) Z s0 σ0 s σ := by
   have J := Hh.j0
   obtain ⟨hK, hsok, hL, hF, -, -, -, -, -, -, hcr, hbsa⟩ := Hh.sfacts
   have hS0 := J.xtop.fin.1.1.1
@@ -204,7 +228,8 @@ theorem JHole.toJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {
   exact ⟨Lst', J.sc_frame hwT hK hX' hCR' hRF' hY' hM' (J.sc_buf hwT hK) hRP' (J.sc_apart hwT hK)
     (J.sc_jpl hwT hK hidW.2) (J.sc_jcov hwT hDead (fun q hq hn => absurd hq hn) hidW Hh.dbgK subset_rfl)
     (J.sc_kern hwT hK hF hX' Hh.dbg fun _ h => h)
-    (J.sc_utc hwT hK Hh.dbg) Hh.nsc Hh.inv Hh.cur hOw hO hAI' hbsa hcr Hh.blk Hh.dbgK hidW.1 J.zD⟩
+    (J.sc_utc hwT hK Hh.dbg) Hh.nsc Hh.inv Hh.cur hOw hO hAI' hbsa hcr Hh.blk Hh.dbgK hidW.1 J.zD,
+    NatFoot.ofT J.xtop hwT (fun _ h => J.tfoot_nh h) (natK_tk hK)⟩
 
 set_option maxHeartbeats 32000000 in
 /-- **`charge_budget` without timeout faults from a `JHole`** (module
@@ -218,7 +243,8 @@ theorem JHole.chargeBudgetJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S}
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) (used : U64) :
     sched.charge_budget st arI s a used false ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv false σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
   have J := Hh.j0
   obtain ⟨hK0, hsok0, hlk0, hfk0, ekh, -, -, -, earch, -, hcrσ, hbsaσ⟩ := Hh.sfacts
   have hP0 := J.ip
@@ -357,24 +383,25 @@ theorem JHole.chargeBudgetJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S}
     (J.sc_jpl hW hKc hidW.2) (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) hidW hKd subset_rfl)
     (J.sc_kern hW hKc hfkc hX' hDbg fun _ h => h) (J.sc_utc hW hKc hDbg) hN' hI' hcur' hown' hoff hAI' hbsa hcr
     hblk' hKd
-    hidW.1 J.zD⟩
+    hidW.1 J.zD, NatFoot.ofT J.xtop hW (fun _ h => J.tfoot_nh h) (natK_tk hKc)⟩
 
 
 set_option maxHeartbeats 8000000 in
 /-- **`charge_budget` with `can_timeout_fault = true` from a `JHole`, when the
 current thread has no endpoint cap as its timeout handler**: ScChargeN's
 `JAtZ.chargeBudgetNJ` at the state after `update_timestamp`. -/
-theorem JHole.chargeBudgetNJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.chargeBudgetNJG {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
     (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
     (hnsw : σ.schedulerAction ≠ .switchThread σ.curThread)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
-    (hnt : ∀ xt, σ.kheap σ.curThread = some (.tcb xt) → Fl4Spec.isEpCap xt.tcbTimeoutHandler = false)
+    (hnt : ∀ xt, σ.kheap σ.curThread = some (.tcb xt) → Fl4Spec.isEpCap xt.tcbTimeoutHandler = false ∨ xt.tcbState = .runningVM)
     (used : U64) :
     sched.charge_budget st arI s a used true ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
   have J := Hh.j0
   have hS := Hh.xtop.fin.1.1.1
   have hR := Hh.xtop.fin.1.1.2.2.1
@@ -389,12 +416,28 @@ theorem JHole.chargeBudgetNJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
         Fl4Spec.isValidTimeoutHandler (Z := Unit) (nodeW st s Z.c layout.node.CUR_THREAD).bv σ' =
           ({(b, σ')}, False) ⦄ :=
     fun s' σ' _ hK => hval_of_rel Hh.xtop.rel.1 Hh.xtop.rel.2.1.1 hthc s' σ' hK
-  obtain ⟨e1, e2⟩ := charge_budget_noTmo (ar := arI) s a σ hS hR Hh.nsc Hh.inv hscC htw hS.idle hact hnr hmrt hmb
+  obtain ⟨e1, e2⟩ := charge_budget_noTmoG (ar := arI) s a σ hS hR Hh.nsc Hh.inv hscC htw hS.idle hact hnr hmrt hmb
     hval (fun xt hx => hnt xt (by rw [hs.curThread]; exact hx)) used
   rw [e1]
   refine WP.spec_mono (Hh.chargeBudgetJ hAT hC hni hnsw hmrt hmb used) ?_
   rintro r ⟨h1, σ', h2, h3, h4⟩
   exact ⟨h1, σ', by rw [e2]; exact h2, h3, h4⟩
+
+/-- The instance with no endpoint timeout handler. -/
+theorem JHole.chargeBudgetNJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
+    (hnsw : σ.schedulerAction ≠ .switchThread σ.curThread)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hnt : ∀ xt, σ.kheap σ.curThread = some (.tcb xt) → Fl4Spec.isEpCap xt.tcbTimeoutHandler = false)
+    (used : U64) :
+    sched.charge_budget st arI s a used true ⦃ r => r.2 = a ∧ ∃ σ',
+      Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ :=
+  Hh.chargeBudgetNJG hAT hC hni hnsw hmrt hmb (fun xt hx => Or.inl (hnt xt hx)) used
+
 
 set_option maxHeartbeats 8000000 in
 /-- **`charge_budget` with `can_timeout_fault = true` from a `JHole`, round-robin
@@ -410,7 +453,8 @@ theorem JHole.chargeBudgetRJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (used : U64) :
     sched.charge_budget st arI s a used true ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
   have hS := Hh.xtop.fin.1.1.1
   have hR := Hh.xtop.fin.1.1.2.2.1
   obtain ⟨Q, R0, hc, hs⟩ := hS.lists
@@ -425,6 +469,27 @@ theorem JHole.chargeBudgetRJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
 
 /-- **`charge_budget` with `can_timeout_fault = true` from a `JHole` when no
 timeout fault can be raised** (ScChargeR's `NoTmoSend`). -/
+theorem JHole.chargeBudgetTJG {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
+    (hnsw : σ.schedulerAction ≠ .switchThread σ.curThread)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hnt : NoTmoSend σ ∨ ∃ xt, σ.kheap σ.curThread = some (.tcb xt) ∧
+      xt.tcbState = .runningVM) (used : U64) :
+    sched.charge_budget st arI s a used true ⦃ r => r.2 = a ∧ ∃ σ',
+      Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
+  rcases hnt with (h | h) | ⟨xt, hk, hr⟩
+  · exact Hh.chargeBudgetNJ hAT hC hni hnsw hmrt hmb h used
+  · exact Hh.chargeBudgetRJ hAT hC hni hnsw hmrt hmb h used
+  · refine Hh.chargeBudgetNJG hAT hC hni hnsw hmrt hmb (fun xt' hk' => Or.inr ?_) used
+    rw [hk] at hk'
+    cases hk'
+    exact hr
+
+/-- The instance with no endpoint timeout handler. -/
 theorem JHole.chargeBudgetTJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
     (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
@@ -434,10 +499,10 @@ theorem JHole.chargeBudgetTJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (hnt : NoTmoSend σ) (used : U64) :
     sched.charge_budget st arI s a used true ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
-  rcases hnt with h | h
-  · exact Hh.chargeBudgetNJ hAT hC hni hnsw hmrt hmb h used
-  · exact Hh.chargeBudgetRJ hAT hC hni hnsw hmrt hmb h used
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ :=
+  Hh.chargeBudgetTJG hAT hC hni hnsw hmrt hmb (Or.inl hnt) used
+
 
 set_option maxHeartbeats 8000000 in
 /-- **`check_budget` charging from a `JHole`** (KENTRY-PLAN item 10's false
@@ -447,16 +512,18 @@ after `update_timestamp`, the head was insufficient, the spec's
 `check_budget` returns `false` too (the charge of the consumed time with
 `can_timeout_fault = true`, `JHole.chargeBudgetTJ`), the arch state is kept
 and `JAtZ` holds after. -/
-theorem JHole.checkBudgetF {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.checkBudgetFG {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
     (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
     (hnsw : σ.schedulerAction ≠ .switchThread σ.curThread)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
-    (hnt : NoTmoSend σ) :
+    (hnt : NoTmoSend σ ∨ ∃ xt, σ.kheap σ.curThread = some (.tcb xt) ∧
+      xt.tcbState = .runningVM) :
     sched.check_budget st arI s a ⦃ r => r.1 = false → r.2.2 = a ∧ ∃ σ',
       Fl4Spec.checkBudget (Z := Unit) σ = ({(false, σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.2.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.2.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.2.1 σ' ⦄ := by
   have hS := Hh.xtop.fin.1.1.1
   obtain ⟨Q, R, hc, hs⟩ := hS.lists
   obtain ⟨hscC, -, -, -, hact, -, -⟩ := CurInv.facts hS Hh.inv hC
@@ -480,7 +547,7 @@ theorem JHole.checkBudgetF {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} 
   · rw [if_neg hbt]
     have hbf : b = false := by simpa using hbt
     subst hbf
-    refine WP.spec_bind (Hh.chargeBudgetTJ hAT hC hni hnsw hmrt hmb hnt (nodeW st s Z.c layout.node.CONSUMED)) ?_
+    refine WP.spec_bind (Hh.chargeBudgetTJG hAT hC hni hnsw hmrt hmb hnt (nodeW st s Z.c layout.node.CONSUMED)) ?_
     rintro ⟨s1, a1⟩ ⟨ha1, σ', h1, hK, J'⟩
     refine (WP.spec_ok _).2 fun _ => ⟨ha1, σ', ?_, hK, J'⟩
     have hb' : Fl4Spec.getScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False) := by
@@ -492,6 +559,21 @@ theorem JHole.checkBudgetF {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} 
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [nd_gets_bind, Notif.nd_bind_one h1']
     rfl
+
+/-- The instance with no endpoint timeout handler. -/
+theorem JHole.checkBudgetF {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
+    (hnsw : σ.schedulerAction ≠ .switchThread σ.curThread)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hnt : NoTmoSend σ) :
+    sched.check_budget st arI s a ⦃ r => r.1 = false → r.2.2 = a ∧ ∃ σ',
+      Fl4Spec.checkBudget (Z := Unit) σ = ({(false, σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.2.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.2.1 σ' ⦄ :=
+  Hh.checkBudgetFG hAT hC hni hnsw hmrt hmb (Or.inl hnt)
+
 
 end
 

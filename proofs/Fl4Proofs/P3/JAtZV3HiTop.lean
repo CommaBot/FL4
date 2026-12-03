@@ -5,7 +5,8 @@ spec's `fl4HandleInvocationVF onCore remoteCur true` (Ext/VirtKernelF; `reportEr
 `KERNEL_INVOCATION_REPORT_ERROR_IPC`, set).
 
 * The spec's phases with the extended decoder and dispatcher: `hiMEV`, `hiMFinVF` (HandleTop's `hiME` / `hiMFin`
-  with `fl4DecodeInvocationV` / `fl4PerformInvocationVF`), `hi_memVF`, `hiMEV_run`, `hiMFinVF_ok`.
+  with `fl4DecodeInvocationV` / `fl4PerformInvocationVF`), `hi_memVF`, `hiMEV_run`, `hiMFinVF_ok` (mmuAD 42b66:
+  instances of HandleTopG's `hiMEG`, `hiMFinG`, `hi_memG`, `hiMEG_run`, `hiMFinG_ok`; statements unchanged).
 * `zv_liftE_inv`: a single outcome of `liftE m` is one of `m`.
 * `JAtZV3.bufFrames`: the caller's receive-buffer words are aligned user-frame words (as `JAtZ.replyErrJ`'s `hfr`).
 * **`ZvPost`**: `JAtZV3` at some ghosts (`V`, `X` fixed). **`ZvFaultHyp` [W]**: FL4's `handle_fault ct f` at the
@@ -51,24 +52,12 @@ open Fl4Spec
 /-- The decode phase with the extended decoder. -/
 def hiMEV (thread : ObjRef) (info : MessageInfo) (cptr : CapRef) (firstPhase : Bool) :
     CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef → SEMonad Unit Fl4InvocationV :=
-  fun (slot, cap, extracaps, buffer) => do
-    let args ← NonDetE.liftE <| getMrs thread buffer info
-    fl4DecodeInvocationV firstPhase info.miLabel args cptr slot cap extracaps buffer
+  hiMEG fl4DecodeInvocationV thread info cptr firstPhase
 
 /-- The invocation phase with the extended dispatcher. -/
 def hiMFinVF (onCore remoteCur : ObjRef → Bool) (thread : ObjRef) (calling blocking canDonate : Bool) :
     Fl4InvocationV → PMonad Unit Unit :=
-  fun oper => do
-    withoutPreemption <| setThreadState thread .restart
-    let reply ← fl4PerformInvocationVF onCore remoteCur blocking calling canDonate oper
-    withoutPreemption <| do
-        let state ← getThreadState thread
-        match state with
-        | .restart => do
-          NonDet.when calling <|
-            replyFromKernel thread (0, reply)
-          setThreadState thread .running
-        | _ => return ()
+  hiMFinG (fl4PerformInvocationVF onCore remoteCur) thread calling blocking canDonate
 
 theorem hi_memVF {σ : State Unit} (onCore remoteCur : ObjRef → Bool) (rep : Bool)
     {calling blocking canDonate firstPhase : Bool} {cptr : CapRef} {mi : MessageInfo} {t : ObjRef}
@@ -79,19 +68,15 @@ theorem hi_memVF {σ : State Unit} (onCore remoteCur : ObjRef → Bool) (rep : B
       (fun err => NonDet.when calling <| fl4ReplyFromKernelError rep t <| msgFromSyscallError err)
       (hiMFinVF onCore remoteCur t calling blocking canDonate)).run σ).1) :
     y ∈ ((fl4HandleInvocationVF (Z := Unit) onCore remoteCur rep calling blocking canDonate firstPhase cptr).run σ).1 := by
-  unfold fl4HandleInvocationVF
-  refine mem_bindE_ok (a := σ.curThread) (s' := σ) (mem_liftE (x := (σ.curThread, σ)) rfl) ?_
-  refine mem_bindE_ok (a := mi) (s' := σ) (mem_liftE (x := (mi, σ)) (by rw [hcur, hmi]; rfl)) ?_
-  rw [hcur]
-  exact h
+  rw [fl4HandleInvocationVF_hiG]
+  exact hi_memG fl4DecodeInvocationV (fl4PerformInvocationVF onCore remoteCur) rep hcur hmi h
 
 theorem hiMEV_run {σ : State Unit} {t : ObjRef} {mi : MessageInfo} {cptr : CapRef} {fp : Bool} {a : Cap}
     {sl : CslotPtr} {buffer : Option ObjRef} {exs : List (Cap × CslotPtr)} {args : List Data}
     (hm : getMrs (Z := Unit) t buffer mi σ = ({(args, σ)}, False)) :
     ExceptT.run (hiMEV t mi cptr fp (sl, a, exs, buffer)) σ =
-      (fl4DecodeInvocationV (Z := Unit) fp mi.miLabel args cptr sl a exs buffer).run σ := by
-  unfold hiMEV
-  exact run_bind_ok (run_liftE hm) _
+      (fl4DecodeInvocationV (Z := Unit) fp mi.miLabel args cptr sl a exs buffer).run σ :=
+  hiMEG_run (dec := fl4DecodeInvocationV) hm
 
 theorem hiMFinVF_ok {σ σ1 σy : State Unit} (onCore remoteCur : ObjRef → Bool) {t : ObjRef}
     {calling blocking canDonate : Bool} {inv : Fl4InvocationV} {rr : List Data} {z : Unit × State Unit}
@@ -99,11 +84,8 @@ theorem hiMFinVF_ok {σ σ1 σy : State Unit} (onCore remoteCur : ObjRef → Boo
     (hy : (.ok rr, σy) ∈ ((fl4PerformInvocationVF (Z := Unit) onCore remoteCur blocking calling canDonate inv).run σ1).1)
     (hz : z ∈ (specTail calling t rr σy).1) :
     ((.ok z.1, z.2) : Except Unit Unit × State Unit) ∈
-      ((hiMFinVF onCore remoteCur t calling blocking canDonate inv).run σ).1 := by
-  unfold hiMFinVF withoutPreemption
-  refine mem_bindE_ok (a := ()) (s' := σ1) (mem_liftE (x := ((), σ1)) (by rw [hst]; rfl)) ?_
-  refine mem_bindE_ok (a := rr) (s' := σy) hy ?_
-  exact mem_liftE hz
+      ((hiMFinVF onCore remoteCur t calling blocking canDonate inv).run σ).1 :=
+  hiMFinG_ok (perf := fl4PerformInvocationVF onCore remoteCur) hst hy hz
 
 set_option maxHeartbeats 4000000 in
 /-- An outcome `.ok (.enableIoPort …)` of the decoder writes the first extra cap's slot (decision Q2's owner write). -/
@@ -201,18 +183,23 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
 /-- The caller's receive-buffer words are aligned user-frame words (module docstring). -/
-theorem JAtZV3.bufFrames (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {ct : U64} (hct : ct ∈ Z.T)
+theorem JAtZB.bufFrames (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64} (hct : ct ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) :
     ∀ p, Endp.ipcBufOf true x = some p → ∀ k, k < 128 →
       (Endp.bufAddr p k).toNat % 8 = 0 ∧ Fl4Spec.inUserFrame (Endp.bufAddr p k) σ := by
-  have B := J.z2.zv.base
   intro p hp k hk128
   obtain ⟨w, hw, -⟩ := P1.spec_ex_fd (P0.msg.lookup_ipc_buffer.p0 st s true ct (P1.LawfulStore.total (st := st)))
   have hb := J.replyBuf hct hk
   rw [hw, WP.spec_ok] at hb
   have hb' : JBufR Z.B w (Endp.ipcBufOf true x) := hb
   rw [hp] at hb'
-  exact ⟨Endp.bufAddr_aligned B.xtop.fin.1.2.ep hb'.2.1 k, buf_frame_of_ok B.bok hk hp k hk128⟩
+  exact ⟨Endp.bufAddr_aligned J.xtop.fin.1.2.ep hb'.2.1 k, buf_frame_of_ok J.bok hk hp k hk128⟩
+
+theorem JAtZV3.bufFrames (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {ct : U64} (hct : ct ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) :
+    ∀ p, Endp.ipcBufOf true x = some p → ∀ k, k < 128 →
+      (Endp.bufAddr p k).toNat % 8 = 0 ∧ Fl4Spec.inUserFrame (Endp.bufAddr p k) σ :=
+  J.z2.zv.base.bufFrames hct hk
 
 end
 

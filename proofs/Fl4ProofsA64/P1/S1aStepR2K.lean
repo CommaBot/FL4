@@ -9,7 +9,8 @@ column `S1aHiK` at the entry (with the existing `S1aKtUt` and case facts), and i
 arm's word-keeping fact (`armQH_edge`, `assign_kt`, MakePool's pool post, `untypedExactR2K`).
 `S1aStepR2K.toR2` projects to `s1aStepR2`'s post.
 
-Named premises: [P] `MaxSpi`, [P] `ArchPlat`, [P] `KTab`, as in `s1aStepR2`.
+Named premises: [P] `P0.ArchTotal`, [P] `MaxSpi`, [P] `ArchPlat`, [P] `KTab`, [P] `A64FrameMasks`, as in
+`s1aStepR2`; unlike `s1aStepR2` it takes no `HiDelTy` and no `FinKZ`.
 -/
 import Fl4ProofsA64.P1.S1aKtRetype
 
@@ -179,11 +180,12 @@ theorem S1aHiKeep.ofPool {s q : S} (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bi
       cases c
 
 set_option maxHeartbeats 4000000 in
-/-- **The S1a step with R2 from R2 alone** but the Assign root's descriptor facts (`dsc`). -/
+/-- **The S1a step, chained**: on every arm of `DecArmS1aH`, R2, the separation and the kernel-table column `KC` at
+entry give `S1aStepR2K` at the end. The Assign root's descriptor facts are derived from `KC` (`S1aR2.assignDescK` on
+the relabelled R2), and the deletion typing from R2 (`HiDelTyR.ofR2`, `DelIn.forHiDelR`, `HiDelTyR.finKZ`). -/
 theorem syscall.decode_invocation.s1aStepR2K (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (KT : KTab ar Kt KLv) {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
@@ -203,6 +205,8 @@ theorem syscall.decode_invocation.s1aStepR2K (hA : P0.ArchTotal ar) (hM : MaxSpi
   replace R := R.relabel I.del.heap KC
   have W := HiDelTyR.ofR2 R
   replace R := R.activePools
+  have J := I.forHiDelR hPl W
+  have z := W.finKZ (hPl := hPl) I
   have Cp : PtCap st Pt OS s ∧ PtHG H Pt := ⟨R.pageTables, R.footprint⟩
   obtain ⟨pools, tables, level, _, stage2, depth, width, hp, ht, he, ty, no3, hi, ty2, place2, heap2⟩ :=
     R.core.hvs W.pools W.tables W.granules W.stage2
@@ -214,11 +218,11 @@ theorem syscall.decode_invocation.s1aStepR2K (hA : P0.ArchTotal ar) (hM : MaxSpi
       syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
         S1aStepR2K st Cs Ub Kt KLv ia ie hPl.ipa s' ⦄ := by
     refine WP.spec_mono (WP.spec_and (WP.spec_and
-      (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM hPl I hKZ hPI D P B Y hcap hks
+      (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM hPl J z hPI D P B Y hcap hks
         a hq hIq hSC dec len blk call don fp buf)
       (syscall.decode_invocation.armQH_r2R hA hM hPl I W hPI D P B Y hcap hks R sep Df dec a hq hIq hSC len blk call
         don fp buf))
-      (syscall.decode_invocation.armQH_edge hA hM hPl I hKZ W hPI D P B Y hcap hks R sep Df dec a hq hIq hSC len blk
+      (syscall.decode_invocation.armQH_edge hA hM hPl J z W hPI D P B Y hcap hks R sep Df dec a hq hIq hSC len blk
         call don fp buf)) fun r ⟨⟨d, kt⟩, ed⟩ => ?_
     obtain ⟨_, _, _⟩ := r
     obtain ⟨_, _, _, _, _, _, _, R'⟩ := kt.2

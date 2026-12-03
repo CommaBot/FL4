@@ -186,7 +186,7 @@ pub fn set_mrs_fault<S: Store, A: Arch>(s: &mut S, a: &A, sender: Tcb, receiver:
             if ty == ft::VCPUFault {
                 return msg::set_mr(s, receiver, buf, 0, w0);
             } else if ty == ft::VGICMaintenance {
-                return if w1 != 0 { msg::set_mr(s, receiver, buf, 0, w0) } else { 0 };
+                return msg::set_mr(s, receiver, buf, 0, if w1 != 0 { w0 } else { u64::MAX });
             } else if ty == ft::VPPIEvent {
                 return msg::set_mr(s, receiver, buf, 0, w0);
             }

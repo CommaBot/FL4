@@ -3219,6 +3219,26 @@ def XferOK (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machin
       SchedQueuesInvX st T Cs Ω H X s' Q R ∧ BoundInv st T Ac s' ∧ XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧
       SCsOK st T Ω Sg Scs Z Ac s' ∧ SgOK st Ω Sg s' ∧ XferFr st T Rp s s' ∧ G s' ⦄
 
+/-- (mmuAD gen 42b77) **`XferOK` for one sender `snd`, without the guard after**: what `send_ipc` asks of the
+transfer from its own sender (`endpoint.send_ipc.ipcT`). `XferOK.at` gives it for every sender of `T`. -/
+def XferOKAt (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)
+    (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat) (U : Set U64) (G : S → Prop)
+    (snd : U64) : Prop :=
+  ∀ (Ac X : Set U64) (Q : U64 → U64 → List U64) (R : U64 → List U64) (s : S) (a : A) (ep badge : U64)
+    (grant : Bool) (rcv : U64), rcv ∈ T →
+    SchedQueuesInvX st T Cs Ω H X s Q R → BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s →
+    SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → UserOK st T Cs Ω H U s → G s →
+    ipc.do_ipc_transfer st ar s a snd ep badge grant rcv ⦃ s' =>
+      SchedQueuesInvX st T Cs Ω H X s' Q R ∧ BoundInv st T Ac s' ∧ XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧
+      SCsOK st T Ω Sg Scs Z Ac s' ∧ SgOK st Ω Sg s' ∧ XferFr st T Rp s s' ⦄
+
+theorem XferOK.at {A : Type _} {ar : machine.Arch A} {U : Set U64} {G : S → Prop}
+    (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) {snd : U64} (hs : snd ∈ T) :
+    XferOKAt st ar T Cs Ω H Sg Rp Scs Nt Z U G snd :=
+  fun Ac X Q R s a ep badge grant rcv hr h hB hX hS hSg hU hG =>
+    WP.spec_mono (hxf Ac X Q R s a snd ep badge grant rcv hs hr h hB hX hS hSg hU hG)
+      fun _ h' => ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1, h'.2.2.2.2.1, h'.2.2.2.2.2.1⟩
+
 /-- seL4 `receiveIPC`'s end on a sending endpoint: the head sender is
 dequeued, the message transferred, and the sender either becomes blocked on
 the receiver's reply (a call, with the reply bookkeeping and SC donation),
@@ -3384,13 +3404,19 @@ runs.  Caller-level preconditions: `t` can block (`CanBlock`: not blocked,
 queued, the switch-to candidate or the idle thread), and if it may donate it
 is bound (`hdon`): on the syscall path the sender is the current thread,
 which has an SC in MCS, and on the fault path FL4 sets `can_donate` to
-`t.sc != 0`. -/
-theorem endpoint.send_ipc.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
-    {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+`t.sc != 0`. (mmuAD gen 42b77) The transfer asked only from the sender `t` (`XferOKAt`); (gen 42b77) its guard
+`G` after the receiver's dequeue may use the dequeue's frame (every TCB word but the two queue links, the key-space
+base); `send_ipc.ipc` is it by `XferOK.at`. -/
+theorem endpoint.send_ipc.ipcT {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (s : S) (a : A) (blocking do_call : Bool)
     (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (hxf : XferOKAt st ar T Cs Ω H Sg Rp Scs Nt Z U G t)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
-      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 →
+      (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
+        L.mem s1 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) →
+      L.ksb s1 = L.ksb s → G s1)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
     (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
@@ -3431,8 +3457,8 @@ theorem endpoint.send_ipc.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTo
   obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx h hB hX hS hSg f1 o1 n1 k1
     (TmFr.mk0 ⟨k1, fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
       fun c hc o ho => nc1 c hc o (by omega) (by omega), fun n' hn' => o1 _ (hSg.sub _ (hX.1.ntB n' hn').2)⟩)
-  refine WP.spec_bind (hxf _ _ _ _ s1 a t e badge can_grant hd ht hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) (hG s1 hH (Or.inr e0) eq1)) ?_
-  rintro s2 ⟨h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩, -⟩
+  refine WP.spec_bind (hxf _ _ _ _ s1 a e badge can_grant hd hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) (hG s1 hH (Or.inr e0) eq1 f1 k1)) ?_
+  rintro s2 ⟨h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩⟩
   have F : ∀ y ∈ T, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
       L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K) :=
     fun y hy K h0 hK hK8 h1' h2' => (f2 y hy K h0 hK hK8).trans (f1 y hy K hK hK8 h1' h2')
@@ -3605,6 +3631,22 @@ theorem endpoint.send_ipc.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTo
       | exact Ppush _ (by assumption)
       | exact Pdon (by assumption)
       | exact Pok
+
+/-- seL4 `sendIPC` keeps the invariants (statement before gen 42b77): `send_ipc.ipcT` with `XferOK.at`. -/
+theorem endpoint.send_ipc.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
+    (hH : H e = some .ep) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
+  endpoint.send_ipc.ipcT hA s a blocking do_call badge can_grant can_grant_reply can_donate t e (hxf.at hc.mem) Q R
+    (fun s1 h1 h2 h3 _ _ => hG s1 h1 h2 h3) h hB hX hS hSg hU hc hdon hH
 
 /-! ## `complete_signal` -/
 

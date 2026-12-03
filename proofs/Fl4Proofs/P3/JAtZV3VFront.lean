@@ -87,10 +87,10 @@ theorem JAtZV3.ipcBuf (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) :
   ⟨J.z2.zv.base.bok, bufCover_of_frameCover J.z2.zv.base.bok J.z2.zv.base.fcov⟩
 
 /-- **The sending buffer's MR words are off every VCPU** (module docstring). -/
-theorem JAtZV3.bufOut (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.bufOut (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hVm : JVm (L := L) V H s σ)
     {ct : U64} (hct : sched.cur_thread st s = ok ct)
     {buf : U64} (hbuf : msg.lookup_ipc_buffer st s false ct = ok buf) : BufOut V buf := by
-  have B := J.z2.zv.base
   obtain ⟨hcur, -⟩ := B.curEq hct
   obtain ⟨htcb, xs, hks⟩ := B.xtop.curTcb hcur
   have hctT : ct ∈ Z.T := TopSR.cur_mem B.xtop.fin.1 hcur.symm
@@ -108,7 +108,13 @@ theorem JAtZV3.bufOut (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
     have hi : (core.num.U64.wrapping_add j 1#u64).val < 128 := by
       rw [core.num.U64.wrapping_add_val_eq]
       exact lt_of_le_of_lt (Nat.mod_le _ _) (by simp; omega)
-    exact B.bWord J.z2.zv.vm (hm _ hi)
+    exact B.bWord hVm (hm _ hi)
+
+/-- The sending buffer words at the V3 relation. -/
+theorem JAtZV3.bufOut (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
+    {ct : U64} (hct : sched.cur_thread st s = ok ct)
+    {buf : U64} (hbuf : msg.lookup_ipc_buffer st s false ct = ok buf) : BufOut V buf :=
+  J.z2.zv.base.bufOut J.z2.zv.vm hct hbuf
 
 theorem zv_map_mk (args : List Fl4Spec.Data) : (args.map fun d => (⟨d⟩ : U64)).map UScalar.bv = args := by
   induction args with
@@ -118,7 +124,7 @@ theorem zv_map_mk (args : List Fl4Spec.Data) : (args.map fun d => (⟨d⟩ : U64
     rw [ih]
 
 /-- **The spec's arguments against FL4's `syscall_arg` words** (module docstring). -/
-theorem JAtZV3.vargs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.vargs (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {ct : U64} (hct : sched.cur_thread st s = ok ct)
     {info : msginfo.MessageInfo} (hinfo : msg.msg_info st s ct = ok info)
     {mi : Fl4Spec.MessageInfo} (hmi : Fl4Spec.getMessageInfo (Z := Unit) ct.bv σ = ({(mi, σ)}, False))
@@ -129,7 +135,7 @@ theorem JAtZV3.vargs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
     VArgs st s ct buf (msgLen info buf) args := by
   have hmrs' : Fl4Spec.getMrs (Z := Unit) ct.bv buffer mi σ =
       ({((args.map fun d => (⟨d⟩ : U64)).map UScalar.bv, σ)}, False) := by rw [zv_map_mk]; exact hmrs
-  obtain ⟨hlen, hget, -⟩ := J.z2.zv.base.argsJ J.ipcBuf.1 J.ipcBuf.2 hct hinfo hmi hbuf hbuffer hmrs'
+  obtain ⟨hlen, hget, -⟩ := J.argsJ J.xferH.1 J.xferH.2.1 hct hinfo hmi hbuf hbuffer hmrs'
   rw [List.length_map] at hlen
   refine ⟨hlen.symm, fun i w hi hw => ?_⟩
   have hil : i < args.length := by omega
@@ -145,6 +151,18 @@ theorem JAtZV3.vargs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
   subst e
   show args.getD i 0 = args[i]
   rw [List.getD_eq_getElem]
+
+/-- The spec arguments at the V3 relation. -/
+theorem JAtZV3.vargs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
+    {ct : U64} (hct : sched.cur_thread st s = ok ct)
+    {info : msginfo.MessageInfo} (hinfo : msg.msg_info st s ct = ok info)
+    {mi : Fl4Spec.MessageInfo} (hmi : Fl4Spec.getMessageInfo (Z := Unit) ct.bv σ = ({(mi, σ)}, False))
+    {buf : U64} (hbuf : msg.lookup_ipc_buffer st s false ct = ok buf)
+    {buffer : Option Fl4Spec.ObjRef}
+    (hbuffer : Fl4Spec.lookupIpcBuffer (Z := Unit) false ct.bv σ = ({(buffer, σ)}, False))
+    {args : List Fl4Spec.Data} (hmrs : Fl4Spec.getMrs (Z := Unit) ct.bv buffer mi σ = ({(args, σ)}, False)) :
+    VArgs st s ct buf (msgLen info buf) args :=
+  J.z2.zv.base.vargs hct hinfo hmi hbuf hbuffer hmrs
 
 /-- **A VCPU cap of a slot names a VCPU of `V` with its spec object** (module docstring). -/
 theorem JAtZV3.vcpuCapV (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {x p : U64}

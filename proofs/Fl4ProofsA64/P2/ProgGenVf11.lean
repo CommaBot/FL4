@@ -305,7 +305,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                   if w1 != 0#u64 then do
                     R.msg.set_mr receiver buf 0#u64 w0
                   else do
-                    pure (0#u64)
+                    R.msg.set_mr receiver buf 0#u64 core.num.U64.MAX
                 else do
                   if ty = fl4_abi.consts.fault.VPPIEvent then do
                     R.msg.set_mr receiver buf 0#u64 w0

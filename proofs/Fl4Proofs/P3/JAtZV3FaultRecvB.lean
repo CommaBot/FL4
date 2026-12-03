@@ -13,7 +13,8 @@ of gen 42a2's [W] `ZvFaultEpHyp`; the arms are P3/JAtZV3FaultRecv).
   `recvReplyHyp_holds` at one `JAtZB` state (same proof).
 * **`ZvK σ σ'`** (`JAtZV3.ofBS`'s spec side: arch objects kept, sizes kept, no new `runningVM`, no new or changed
   VCPU object), `ZvK.trans`, `ZvK.of_kheap`, `zvk_upd` (one object rewritten), **`zvk_dwfr`** (a wake frame `DWFr`:
-  `DChg` changes TCB state only within `TCX`, which makes no `runningVM` — `tcx_runVM`), `zvk_ciSt`, `zvk_pushSt`.
+  `DChg` changes TCB state only within `TCX`, which makes no `runningVM` — `tcx_runVM`), `zvk_ciSt`, `zvk_pushSt`
+  (the last three moved to P3/XTopJointFaultRecv in mmuAD gen 42b67, statements unchanged).
   **`JAtZV3.ofBSK`** (`ofBS` with `ZvK`), **`JAtZV3.ofCnW`** (the `CnW` footprint: `CnW.oobj`, `cnW_nh`, `cnW_nv`).
 * **`JAtZV3.bufWrites3`** / **`bufRebase3`** / **`bufRebaseX3`**: P3/XTopJointXferB's buffer rebase at `JAtZV3`
   (each buffer word by gen 33's `JAtZV3.userWr`, the rest of the proof verbatim over `J3.z2.zv.base`).
@@ -44,59 +45,7 @@ noncomputable section
 
 /-! ## The spec side of `JAtZV3.ofBS` -/
 
-section
-open Fl4Proofs.P3.Sched
-
-variable {σ σ1 σ2 σ3 : Fl4Spec.State Unit}
-
-/-- **A wake frame keeps the VM epoch's spec side** (module docstring). -/
-theorem zvk_dwfr {r t : Fl4Spec.ObjRef} (F : DWFr r t σ1 σ2) : ZvK σ1 σ2 := by
-  refine ⟨fun p ao hp => ?_, fun o ko' ho => ?_, fun o x' ho hx => ?_, fun p vs hp => ?_⟩
-  · rcases F.kh p with k | ⟨o1, o2, h1, -, hc⟩
-    · exact k
-    · rw [hp] at h1
-      cases h1
-      rcases hc with ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, _, _, e, -⟩ | ⟨_, _, e, -⟩ | ⟨_, _, e, -⟩ | ⟨_, e, -⟩ <;>
-        cases e
-  · rcases F.kh o with k | ⟨o1, o2, h1, h2, hc⟩
-    · exact ⟨ko', by rw [← k]; exact ho, rfl⟩
-    · rw [ho] at h2
-      cases h2
-      rcases hc with ⟨_, _, _, _, _, _, rfl, rfl, -⟩ | ⟨_, _, _, _, _, rfl, rfl, -⟩ | ⟨_, _, rfl, rfl, -⟩ |
-        ⟨_, _, rfl, rfl, -⟩ | ⟨_, rfl, rfl, -⟩ <;> exact ⟨_, h1, rfl⟩
-  · rcases F.kh o with k | ⟨o1, o2, h1, h2, hc⟩
-    · exact ⟨x', by rw [← k]; exact ho, hx⟩
-    · rw [ho] at h2
-      cases h2
-      rcases hc with ⟨x, st, bn, fl, ar, sc, rfl, e, htc⟩ | ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ |
-        ⟨_, _, _, e, -⟩ | ⟨_, _, e, -⟩
-      · cases e
-        exact ⟨x, h1, tcx_runVM htc hx⟩
-      all_goals cases e
-  · rcases F.kh p with k | ⟨o1, o2, h1, h2, hc⟩
-    · rw [← k]; exact hp
-    · rw [hp] at h2
-      cases h2
-      rcases hc with ⟨_, _, _, _, _, _, _, e, -⟩ | ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ |
-        ⟨_, _, e, -⟩ <;> cases e
-
-theorem zvk_ciSt {c : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb} (hk : σ.kheap c = some (.tcb x)) : ZvK σ (ciSt σ c x) :=
-  (zvk_upd (o' := .tcb { x with tcbState := .inactive }) hk rfl (fun _ e => by cases e) (fun _ e => by cases e)
-    (fun y e hy => by simp only [Fl4Spec.KernelObject.tcb.injEq] at e; subst e; simp at hy)).trans
-    (ZvK.of_kheap (by unfold ciSt; exact Notif.stsAct_kheap _ _))
-
-theorem zvk_pushSt {t r : Fl4Spec.ObjRef} {xr : Fl4Spec.Reply} {xt : Fl4Spec.Tcb}
-    (hkr : σ.kheap r = some (.reply xr)) (hkt : σ.kheap t = some (.tcb xt)) (htr : t ≠ r) :
-    ZvK σ (Endp.pushSt σ t r xr xt) := by
-  have h1 : ZvK σ (Notif.updK σ r (.reply { xr with replyTcb := some t })) :=
-    zvk_upd hkr rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun y e _ => by cases e)
-  have hkt' : (Notif.updK σ r (.reply { xr with replyTcb := some t })).kheap t = some (.tcb xt) := by
-    simp [Notif.updK, htr, hkt]
-  have h2 := zvk_upd (o' := .tcb { xt with tcbState := .blockedOnReply r }) hkt' rfl (fun _ e => by cases e)
-    (fun _ e => by cases e) (fun y e hy => by simp only [Fl4Spec.KernelObject.tcb.injEq] at e; subst e; simp at hy)
-  exact (h1.trans h2).trans (ZvK.of_kheap (Notif.stsAct_kheap _ _))
-
-end
+-- (mmuAD gen 42b67) `zvk_dwfr`, `zvk_ciSt`, `zvk_pushSt` moved to P3/XTopJointFaultRecv (statements unchanged).
 
 section
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched

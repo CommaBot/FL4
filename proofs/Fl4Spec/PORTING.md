@@ -487,6 +487,16 @@ details.
   Where the owner decided (2026-11-21) that FL4 should follow seL4 and the
   kernel does not yet, the spec states seL4's behaviour and the place is
   marked `-- FL4 code differs until V1/V2/V3` (VIRT-PLAN.md §12).
+- **Saved host IRQs at VCPU exit** (`Ext/VirtExitIrqF`). The x86
+  exit path captures or polls the host vector before taking the gate
+  (`crates/fl4-kernel/src/entry.rs:774–812`). By the time the
+  handler reads the IRQ table, the saved device line may be inactive.
+  In that case FL4 masks and acknowledges the line
+  (`crates/fl4-core/src/interrupt.rs:125–128`). The saved-IRQ
+  entry models this case and uses the existing `handleInterruptVF`
+  behavior for other vectors. The refinement's single-core-view scope
+  excludes the cross-core IPIs 126 and 127 at the trusted guest-exit
+  boundary.
 - **`runningVM` and timeout faults** (FL4 `sched.rs` `end_timeslice`,
   VIRT-PLAN.md FINDING V8, kept by the owner's decision of 2026-11-21): a
   thread whose budget expires while `runningVM` gets no timeout fault; it

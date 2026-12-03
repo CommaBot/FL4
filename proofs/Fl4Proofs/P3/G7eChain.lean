@@ -575,7 +575,8 @@ theorem schedule_refinesWP0FRA (hRef : ArchRefines ar AR) (hSt : P0.StoreTotal s
     (hK : ARKeep ar AR) {N T C P : Set U64} {c : U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
     (hS : SchedRel st N T C c s σ) (hR : NtfnStateRel N T (L.mem s) σ) (hN : NSC N C σ)
     (hnd : Fl4Spec.numDomains = 1) {Pf : S × A → Fl4Spec.State Unit → Prop}
-    (hfire : timer.fire st ar s a ⦃ r => ∃ σ1, Fires σ σ1 ∧ SchedRel st N T C c r.1 σ1 ∧
+    {F : Fl4Spec.State Unit → Fl4Spec.State Unit → Prop}
+    (hfire : timer.fire st ar s a ⦃ r => ∃ σ1, F σ σ1 ∧ SchedRel st N T C c r.1 σ1 ∧
       NtfnStateRel N T (L.mem r.1) σ1 ∧ NSC N C σ1 ∧ SchedPreW0R T C σ1 ∧
       ((σ1.domainTime ≠ 0 ∨ NdOK (L := L) r.1 σ1) ∧
         (∀ n ∈ N, n.val + 40 ≤ (L.ksb r.1).val ∨ (L.ksb r.1).val + 13568 ≤ n.val) ∧ Pf r σ1) ⦄)
@@ -585,7 +586,7 @@ theorem schedule_refinesWP0FRA (hRef : ArchRefines ar AR) (hSt : P0.StoreTotal s
     (hA : ArchSwF st ar N T C c) (hAN : ArchNdF st N T C c)
     (hsni : SniHyp st ar N T C c) (hsend : SendHyp st ar N T C c)
     (hT : TimeAgree ar) :
-    sched.schedule st ar s a ⦃ r => ∃ σ1 σ', Fires σ σ1 ∧ Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False) ∧
+    sched.schedule st ar s a ⦃ r => ∃ σ1 σ', F σ σ1 ∧ Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False) ∧
       SchedRel st N T C c r.1 σ' ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ NSC N C σ' ∧ Inv σ' ∧ CurInv σ' ∧
       ActIdle σ' ∧ ∃ rf : S × A, Pf rf σ1 ∧ WritesIn st rf.1 r.1 (KFootN st T N C c rf.1 σ1) ∧
       ∃ σ3 : Fl4Spec.State Unit, OffOK σ3 ∧ (RunM σ1 → RunW σ3) ∧
@@ -657,7 +658,7 @@ theorem schedule_refinesWP0FRA (hRef : ArchRefines ar AR) (hSt : P0.StoreTotal s
             let s8 ← obj.node_set st s7 c layout.node.REPROGRAM 0#u64
             ok (s8, a5)
           else ok (s5, a3)
-        smp.send_pending st ar s6 a4) ⦃ r => ∃ σ1' σ', Fires σ σ1' ∧
+        smp.send_pending st ar s6 a4) ⦃ r => ∃ σ1' σ', F σ σ1' ∧
           Fl4Spec.schedule (Z := Unit) σ1' = ({((), σ')}, False) ∧
           SchedRel st N T C c r.1 σ' ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ NSC N C σ' ∧ Inv σ' ∧ CurInv σ' ∧
           ActIdle σ' ∧ ∃ rf : S × A, Pf rf σ1' ∧ WritesIn st rf.1 r.1 (KFootN st T N C c rf.1 σ1') ∧

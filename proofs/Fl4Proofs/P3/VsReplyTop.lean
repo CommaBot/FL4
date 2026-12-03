@@ -931,6 +931,34 @@ theorem stsAct_twice {σ : Fl4Spec.State Unit} {t : Fl4Spec.ObjRef} {y1 y2 : Fl4
       unfold Notif.stsAct; rw [if_neg c]
     rw [e1, updK_updK]
 
+/-- The one-word reply absorbs the abstract Restart before returning to Running. -/
+theorem specTail_one_after_restart (σ : Fl4Spec.State Unit) (ct : U64)
+    (x : Fl4Spec.Tcb) (call : Bool) (v : U64) :
+    ((), Notif.stsAct (Notif.updK σ ct.bv
+      (.tcb { (if call then Endp.replyTcb x v.bv else x) with tcbState := .running })) ct.bv) ∈
+      (specTail call ct.bv [v.bv]
+        (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv)).1 := by
+  have hk1 : (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv).kheap ct.bv =
+      some (.tcb { x with tcbState := .restart }) := by simp [Notif.stsAct_kheap]
+  rw [specTail_restart hk1 rfl call v.bv]
+  have hsch : ∀ y : Fl4Spec.Tcb, y.tcbSchedContext = x.tcbSchedContext → Fl4Spec.runnable y.tcbState = true →
+      Fl4Spec.schedulable ct.bv (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) =
+        Fl4Spec.schedulable ct.bv (Notif.updK σ ct.bv (.tcb y)) := fun y h1 h2 =>
+    schedulable_updK_tcb (by rw [h2]; rfl) h1.symm
+  cases call
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [Notif.setThreadState_eq .running hk1, stsAct_twice (hsch { x with tcbState := .running } rfl rfl)]
+    exact Set.mem_singleton _
+  · simp only [↓reduceIte]
+    have hkC : (Notif.updK (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) ct.bv
+        (.tcb (Endp.replyTcb { x with tcbState := .restart } v.bv))).kheap ct.bv =
+        some (.tcb (Endp.replyTcb { x with tcbState := .restart } v.bv)) := by simp
+    rw [Notif.setThreadState_eq .running hkC, updK_updK]
+    have ey : ({ Endp.replyTcb { x with tcbState := .restart } v.bv with tcbState := .running } : Fl4Spec.Tcb) =
+        { Endp.replyTcb x v.bv with tcbState := .running } := rfl
+    rw [ey, stsAct_twice (hsch { Endp.replyTcb x v.bv with tcbState := .running } rfl rfl)]
+    exact Set.mem_singleton _
+
 /-- **`TacHypX` at `FinX` of the composite relation is a theorem**: FL4
 replies without `Restart` from the state with the accessed bit cleared; the
 spec's `Restart` before its reply is absorbed by the final `Running`
@@ -978,29 +1006,10 @@ theorem tacHypX_top {A : Type} {AR : A → Fl4Spec.Cr3 → Prop} (s : S) (ar : A
     simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at this
     exact this.symm
   subst e
-  have hk1 : (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv).kheap ct.bv =
-      some (.tcb { x with tcbState := .restart }) := by simp [Notif.stsAct_kheap]
   refine ⟨((), Notif.stsAct (Notif.updK σ ct.bv
     (.tcb { (if call then Endp.replyTcb x v.bv else x) with tcbState := .running })) ct.bv), ?_, hI2.relTop,
     hI2.2.2.2.2⟩
-  rw [specTail_restart hk1 rfl call v.bv]
-  have hsch : ∀ y : Fl4Spec.Tcb, y.tcbSchedContext = x.tcbSchedContext → Fl4Spec.runnable y.tcbState = true →
-      Fl4Spec.schedulable ct.bv (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) =
-        Fl4Spec.schedulable ct.bv (Notif.updK σ ct.bv (.tcb y)) := fun y h1 h2 =>
-    schedulable_updK_tcb (by rw [h2]; rfl) h1.symm
-  cases call
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [Notif.setThreadState_eq .running hk1, stsAct_twice (hsch { x with tcbState := .running } rfl rfl)]
-    exact Set.mem_singleton _
-  · simp only [↓reduceIte]
-    have hkC : (Notif.updK (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) ct.bv
-        (.tcb (Endp.replyTcb { x with tcbState := .restart } v.bv))).kheap ct.bv =
-        some (.tcb (Endp.replyTcb { x with tcbState := .restart } v.bv)) := by simp
-    rw [Notif.setThreadState_eq .running hkC, updK_updK]
-    have ey : ({ Endp.replyTcb { x with tcbState := .restart } v.bv with tcbState := .running } : Fl4Spec.Tcb) =
-        { Endp.replyTcb x v.bv with tcbState := .running } := rfl
-    rw [ey, stsAct_twice (hsch { Endp.replyTcb x v.bv with tcbState := .running } rfl rfl)]
-    exact Set.mem_singleton _
+  exact specTail_one_after_restart σ ct x call v
 
 set_option maxHeartbeats 4000000 in
 /-- **`TacHypX` at `FinXT`.** -/
@@ -1049,29 +1058,10 @@ theorem tacHypX_topT {A : Type} {AR : A → Fl4Spec.Cr3 → Prop} (s : S) (ar : 
     simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at this
     exact this.symm
   subst e
-  have hk1 : (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv).kheap ct.bv =
-      some (.tcb { x with tcbState := .restart }) := by simp [Notif.stsAct_kheap]
   refine ⟨((), Notif.stsAct (Notif.updK σ ct.bv
     (.tcb { (if call then Endp.replyTcb x v.bv else x) with tcbState := .running })) ct.bv), ?_, hI2.relTop,
     hI2.2.2.2.2, ⟨G, hI2.1, hI2.2.1, hI2.2.2.1⟩, hks2.trans hksb, szKeep_stsAct_tcb _ _ _⟩
-  rw [specTail_restart hk1 rfl call v.bv]
-  have hsch : ∀ y : Fl4Spec.Tcb, y.tcbSchedContext = x.tcbSchedContext → Fl4Spec.runnable y.tcbState = true →
-      Fl4Spec.schedulable ct.bv (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) =
-        Fl4Spec.schedulable ct.bv (Notif.updK σ ct.bv (.tcb y)) := fun y h1 h2 =>
-    schedulable_updK_tcb (by rw [h2]; rfl) h1.symm
-  cases call
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [Notif.setThreadState_eq .running hk1, stsAct_twice (hsch { x with tcbState := .running } rfl rfl)]
-    exact Set.mem_singleton _
-  · simp only [↓reduceIte]
-    have hkC : (Notif.updK (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) ct.bv
-        (.tcb (Endp.replyTcb { x with tcbState := .restart } v.bv))).kheap ct.bv =
-        some (.tcb (Endp.replyTcb { x with tcbState := .restart } v.bv)) := by simp
-    rw [Notif.setThreadState_eq .running hkC, updK_updK]
-    have ey : ({ Endp.replyTcb { x with tcbState := .restart } v.bv with tcbState := .running } : Fl4Spec.Tcb) =
-        { Endp.replyTcb x v.bv with tcbState := .running } := rfl
-    rw [ey, stsAct_twice (hsch { Endp.replyTcb x v.bv with tcbState := .running } rfl rfl)]
-    exact Set.mem_singleton _
+  exact specTail_one_after_restart σ ct x call v
 
 end
 

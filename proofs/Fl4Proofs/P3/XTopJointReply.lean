@@ -20,6 +20,11 @@ the spec's success tail (`specTail`), from `JAtZ` before to `JAtZ` after.
   by `running_blk`.
 * `JAtZ.reply1J`, `jReplyHyp`: the three register writes (when called), then
   `runJ`; the spec's tail is deterministic (`specTail_restart`).
+(mmuAD gen 42b66, option (b) step b2) The register write and `Running` over `JAtZB` with the native footprint
+(P3/NatFoot): `JAtZB.regWrJZ` (moved here from P3/JAtZV3RegW, statement unchanged) and `JAtZB.runJDB` (moved here
+from P3/JAtZV3HiRun, statement unchanged; the source's 16M kept) carry the proofs; the new **`JAtZB.regWrJ`** /
+**`JAtZB.runJ`** add `NatFoot` (`natK_tcbW`: one TCB rewritten in place). `JAtZ.regWrJ` / `JAtZ.runJD` are now their
+corollaries (`JAtZB.toJN`; `JAtZB.toJAtZ` with `JExt.ss`), statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointPortIn
 import Fl4Proofs.P3.XTopJointSuspend
@@ -65,15 +70,26 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
+/-- (mmuAD gen 42b66) **One TCB rewritten in place is a native spec step** (`natK_kh`): the state's heap is
+`σ`'s with the TCB at `t` replaced by one not newly `runningVM`. -/
+theorem natK_tcbW {σ σ' : Fl4Spec.State Unit} {t : Fl4Spec.ObjRef} {x y : Fl4Spec.Tcb}
+    (hk : σ.kheap t = some (.tcb x)) (hk' : σ'.kheap = (updK σ t (.tcb y)).kheap)
+    (hs : y.tcbState = .runningVM → x.tcbState = .runningVM) : NatK σ σ' :=
+  natK_kh (R := fun _ o o' => ZvChg o o') (fun _ _ _ h => h) fun p => by
+    by_cases e : p = t
+    · subst e; exact Or.inr ⟨_, _, hk, by rw [hk']; simp [updK], zvChg_tcb hs⟩
+    · exact Or.inl (by rw [hk']; simp [updK, e])
+
 set_option maxHeartbeats 8000000 in
-/-- **One register write of a thread at `J`** (module docstring), given
-`IRel` after (`reg_wr_irel`, `badge_wr_irel`). -/
-theorem JAtZ.regWrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+/-- **One register write of a thread at `JAtZB`** (XTopJointReply's `JAtZ.regWrJ`, generated copy; post at `Z` with
+the `FinW` footprint via `JAtZB.reg_frameFZ`). -/
+theorem JAtZB.regWrJZ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64)
-    (hX2 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c (L.wr s (regA t (regIdx r)) v)
+    (hX2 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c (L.wr s (Endp.regA t (regIdx r)) v)
       (updK σ t.bv (.tcb (setReg x r v.bv)))) :
-    ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D (L.wr s (regA t (regIdx r)) v) a
-      (updK σ t.bv (.tcb (setReg x r v.bv))) := by
+    P1.WritesIn st s (L.wr s (Endp.regA t (regIdx r)) v) (Ipc.FinW (st := st) Z.T Z.N Z.C Z.c s σ) ∧
+      JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr s (Endp.regA t (regIdx r)) v) a
+        (updK σ t.bv (.tcb (setReg x r v.bv))) := by
   have hP0 := J.ip
   have hT : TcbPlaced Z.T := hP0.e.tcb
   have hta := hT t ht
@@ -84,15 +100,15 @@ theorem JAtZ.regWrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} 
   have hKv : K.val = 256 + 8 * (regIdx r).val := by
     show (BitVec.ofNat 64 (256 + 8 * (regIdx r).val)).toNat = _
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-  have hra : (regA t (regIdx r)).val = t.val + 256 + 8 * (regIdx r).val := regA_val hta hil
+  have hra : (Endp.regA t (regIdx r)).val = t.val + 256 + 8 * (regIdx r).val := regA_val hta hil
   have hKt : (core.num.U64.wrapping_add t K).val = t.val + K.val := tfield_val hta (by rw [hKv]; omega)
-  have hreq : regA t (regIdx r) = core.num.U64.wrapping_add t K :=
+  have hreq : Endp.regA t (regIdx r) = core.num.U64.wrapping_add t K :=
     UScalar.eq_of_val_eq (by rw [hra, hKt, hKv]; omega)
-  have hwr : P1.WritesIn st s (L.wr s (regA t (regIdx r)) v) (· = regA t (regIdx r)) :=
+  have hwr : P1.WritesIn st s (L.wr s (Endp.regA t (regIdx r)) v) (· = Endp.regA t (regIdx r)) :=
     writesIn_wr (a_reg hta r).1
   have hblk := (blk_rf J.blk (hwr.mono fun b hb => Or.inl ⟨t, htH, K, by rw [hKv]; omega,
     by rw [hKv]; omega, by rw [hb, hreq]⟩)).1
-  have hfoot : P1.WritesIn st s (L.wr s (regA t (regIdx r)) v) (P1.KW st (P1.Heap.tcbs H) Cs
+  have hfoot : P1.WritesIn st s (L.wr s (Endp.regA t (regIdx r)) v) (P1.KW st (P1.Heap.tcbs H) Cs
       (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) ∅ s) := by
     rw [hreq]
     exact foot_field hTH htH (by rw [hKv]; omega) (by rw [hKv]; omega) (by rw [hKv]; omega)
@@ -102,20 +118,57 @@ theorem JAtZ.regWrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} 
     by_cases hp : p = t.bv
     · subst hp; exact Or.inr (Or.inl ⟨x, setReg x r v.bv, hk, by simp [updK], rfl⟩)
     · exact Or.inl (by simp [updK, hp])
-  exact J.reg_frameF hX2 (hwr.mono fun b hb => Or.inl (Or.inl ⟨t, ht, by rw [hb, hra]; omega,
+  exact J.reg_frameFZ hX2 (hwr.mono fun b hb => Or.inl (Or.inl ⟨t, ht, by rw [hb, hra]; omega,
     by rw [hb, hra]; omega⟩)) hA (YK.YKS.updTcb (y := setReg x r v.bv) hk rfl).ykeep
     (J.inv.updSame (y := setReg x r v.bv) hk rfl rfl (Or.inl rfl)) hblk hfoot
 
+/-- (mmuAD gen 42b66) **One register write of a thread at `JAtZB`, with the native footprint** (`regWrJZ`; the
+spec step one TCB's registers, `natK_tcbW`). -/
+theorem JAtZB.regWrJFixed (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64)
+    (hX2 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c (L.wr s (regA t (regIdx r)) v)
+      (updK σ t.bv (.tcb (setReg x r v.bv)))) :
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr s (regA t (regIdx r)) v) a
+      (updK σ t.bv (.tcb (setReg x r v.bv))) ∧
+      NatFoot (L := L) Z s σ (L.wr s (regA t (regIdx r)) v) (updK σ t.bv (.tcb (setReg x r v.bv))) := by
+  have hS := J.xtop.fin.1.1.1
+  obtain ⟨hwF, B'⟩ := J.regWrJZ ht hk r v hX2
+  exact ⟨B', NatFoot.ofW J.xtop hwF (fun b hb => Ipc.FinW.oobj hS hb) (fun b hb => Ipc.FinW.nv hS hb)
+    (fun b hb => J.finW_nh hb) (natK_tcbW hk rfl fun h => h)⟩
+
+/-- (mmuAD gen 42b66) **One register write of a thread at `JAtZB`, with the native footprint** (`regWrJZ`; the
+spec step one TCB's registers, `natK_tcbW`). -/
+theorem JAtZB.regWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64)
+    (hX2 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c (L.wr s (regA t (regIdx r)) v)
+      (updK σ t.bv (.tcb (setReg x r v.bv)))) :
+    ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D (L.wr s (regA t (regIdx r)) v) a
+      (updK σ t.bv (.tcb (setReg x r v.bv))) ∧
+      NatFoot (L := L) Z s σ (L.wr s (regA t (regIdx r)) v) (updK σ t.bv (.tcb (setReg x r v.bv))) :=
+  let ⟨B', F⟩ := J.regWrJFixed ht hk r v hX2
+  ⟨Z.vs, B', F⟩
+
+/-- **One register write of a thread at `J`** (module docstring), given
+`IRel` after (`reg_wr_irel`, `badge_wr_irel`). -/
+theorem JAtZ.regWrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64)
+    (hX2 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c (L.wr s (regA t (regIdx r)) v)
+      (updK σ t.bv (.tcb (setReg x r v.bv)))) :
+    ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D (L.wr s (regA t (regIdx r)) v) a
+      (updK σ t.bv (.tcb (setReg x r v.bv))) :=
+  match J.toB.regWrJ ht hk r v hX2 with
+  | ⟨V, B', F⟩ => ⟨V, B'.toJN J F⟩
+
 set_option maxHeartbeats 16000000 in
-/-- **`set_thread_state Running` of a `Restart` thread at `J`, the dead set
-kept** (XTopJointReply's `JAtZ.runJ`, same proof; the post names the dead
-set `D` and adds the slot and debug-word frames). -/
-theorem JAtZ.runJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+/-- **`set_thread_state Running` of a `Restart` thread at `JAtZB`** (XTopJointReply's `JAtZ.runJD` over `JAtZB`,
+verbatim as P3/JAtZV3RunVm's `JAtZB.runVmJD`; the post adds the `TFoot` footprint). -/
+theorem JAtZB.runJDB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .restart) :
     sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ (Lst' : U64 → List U64),
-      JAtZ (L := L) arI AR Z H Cs Ac Lst' D s6 a
+      JAtZB (L := L) arI AR Z H Cs Ac Lst' D s6 a
         (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ∧
-      SlotsSame Z.th (L.mem s) (L.mem s6) ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s6 ⦄ := by
+      SlotsSame Z.th (L.mem s) (L.mem s6) ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s6 ∧
+      P1.WritesIn st s s6 (TFoot st Z.T Z.N Z.C Z.c s σ) ⦄ := by
   have hP0 := J.ip
   have hI := J.xtop.irelK J.ks J.buf
   have hS := J.xtop.fin.1.1.1
@@ -304,7 +357,32 @@ theorem JAtZ.runJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (
       by_cases e : p = t.bv
       · rw [e, hk6] at hp; cases hp
       · rw [hkp _ e] at hp; exact ⟨y, hp, ha, fun _ h => h, id⟩) hcr6 hblk hKd (J.idleW_keep hX'.fin.1.1.1 hfk.2.1 hfk.2.2).1 J.zD,
-    J.xtop.slotsSame_of hW (fun b hb => tfoot_oobj hS hb), P1.Foot.dbgKeep J.blk (fun _ h => h) hfoot⟩
+    J.xtop.slotsSame_of hW (fun b hb => tfoot_oobj hS hb), P1.Foot.dbgKeep J.blk (fun _ h => h) hfoot, hW⟩
+
+/-- (mmuAD gen 42b66) **`set_thread_state Running` of a `Restart` thread at `JAtZB`, with the native footprint**
+(`runJDB`; the spec step one TCB's state, `natK_tcbW`). -/
+theorem JAtZB.runJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .restart) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ (Lst' : U64 → List U64),
+      JAtZB (L := L) arI AR Z H Cs Ac Lst' D s6 a
+        (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ∧
+      NatFoot (L := L) Z s σ s6 (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ⦄ :=
+  WP.spec_mono (J.runJDB ht hk hrs) fun _ ⟨Lst', B', _, _, hW⟩ =>
+    ⟨Lst', B', NatFoot.ofT J.xtop hW (fun _ h => J.tfoot_nh h)
+      (natK_tcbW (y := { x with tcbState := .running }) hk (by rw [stsAct_kheap]) fun h => by cases h)⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`set_thread_state Running` of a `Restart` thread at `J`, the dead set
+kept** (XTopJointReply's `JAtZ.runJ`, same proof; the post names the dead
+set `D` and adds the slot and debug-word frames). -/
+theorem JAtZ.runJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .restart) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ (Lst' : U64 → List U64),
+      JAtZ (L := L) arI AR Z H Cs Ac Lst' D s6 a
+        (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ∧
+      SlotsSame Z.th (L.mem s) (L.mem s6) ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s6 ⦄ :=
+  WP.spec_mono (J.toB.runJDB ht hk hrs) fun _ ⟨Lst', B', hss, hdk, hW⟩ =>
+    ⟨Lst', B'.toJAtZ (J.ext.ss hss (J.toB.tfoot_vkeep hW)), hss, hdk⟩
 
 /-- **`set_thread_state Running` of a `Restart` thread at `J`** (module
 docstring; `runJD` with the dead set hidden). -/
@@ -315,22 +393,19 @@ theorem JAtZ.runJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (h
         (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ⦄ :=
   WP.spec_mono (J.runJD ht hk hrs) fun _ ⟨Lst', J', _⟩ => ⟨Lst', D, J'⟩
 
-set_option maxHeartbeats 16000000 in
-/-- **`reply1` at `J`** (module docstring): every outcome of the spec's
-success tail has `JAt`. -/
-theorem JAtZ.reply1J (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {ct : U64} (hct : ct ∈ Z.T)
-    {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hrs : x.tcbState = .restart) (call : Bool) (v : U64) :
-    vspace.reply1 st s ct call v ⦃ s2 => ∀ z ∈ (specTail call ct.bv [v.bv] σ).1, JAt (L := L) arI AR s2 a z.2 ⦄ := by
+set_option maxHeartbeats 4000000 in
+/-- The register writes preceding the final Running state in `reply1`. -/
+theorem JAtZB.reply1Prep (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64} (hct : ct ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (call : Bool) (v : U64) {Q : S → Prop}
+    (hK : ∀ s1, JAtZB (L := L) arI AR Z H Cs Ac Lst D s1 a
+      (if call then updK σ ct.bv (.tcb (Endp.replyTcb x v.bv)) else σ) →
+      NatFoot (L := L) Z s σ s1 (if call then updK σ ct.bv (.tcb (Endp.replyTcb x v.bv)) else σ) →
+      sched.set_thread_state st s1 ct sched.TS_RUNNING ⦃ Q ⦄) :
+    vspace.reply1 st s ct call v ⦃ Q ⦄ := by
   unfold vspace.reply1
   cases call
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    refine WP.spec_mono (J.runJ hct hk hrs) ?_
-    rintro s2 ⟨Lst', D', J2⟩ z hz
-    rw [specTail_restart hk hrs false v.bv] at hz
-    simp only [Bool.false_eq_true, ↓reduceIte] at hz
-    rw [Notif.setThreadState_eq .running hk] at hz
-    rw [Set.mem_singleton_iff.1 hz]
-    exact ⟨_, _, _, _, _, _, J2, inferInstance⟩
+    exact hK s J (NatFoot.refl Z s σ)
   · simp only [↓reduceIte]
     have hin : (do
         let buf ← msg.lookup_ipc_buffer st s true ct
@@ -370,30 +445,72 @@ theorem JAtZ.reply1J (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {
     -- the badge register
     have hXb := badge_wr_irel J.ip (J.xtop.irelK J.ks J.buf) hct hk 0#u64
     rw [badgeRegA_eq_regA] at hXb
-    obtain ⟨V1, J1⟩ := J.regWrJ hct hk Fl4Spec.badge_register 0#u64 hXb
+    obtain ⟨J1, F1⟩ := J.regWrJFixed hct hk Fl4Spec.badge_register 0#u64 hXb
     set x1 := setReg x Fl4Spec.badge_register (0#u64 : U64).bv with hx1
     have hk1 : (updK σ ct.bv (.tcb x1)).kheap ct.bv = some (.tcb x1) := by simp [updK]
     -- the message register
     have hX2 := reg_wr_irel J1.ip (J1.xtop.irelK J1.ks J1.buf) hct hk1 (Endp.mrIdx 0) (by decide) v
-    obtain ⟨V2, J2⟩ := J1.regWrJ hct hk1 (Endp.mrIdx 0) v hX2
+    obtain ⟨J2, F2⟩ := J1.regWrJFixed hct hk1 (Endp.mrIdx 0) v hX2
     set x2 := setReg x1 (Endp.mrIdx 0) v.bv with hx2
     have hk2 : (updK (updK σ ct.bv (.tcb x1)) ct.bv (.tcb x2)).kheap ct.bv = some (.tcb x2) := by simp [updK]
     -- the message info
     have hX3 := reg_wr_irel J2.ip (J2.xtop.irelK J2.ks J2.buf) hct hk2 Fl4Spec.msg_info_register (by decide) w
-    obtain ⟨V3, J3⟩ := J2.regWrJ hct hk2 Fl4Spec.msg_info_register w hX3
+    obtain ⟨J3, F3⟩ := J2.regWrJFixed hct hk2 Fl4Spec.msg_info_register w hX3
     have hxC : setReg x2 Fl4Spec.msg_info_register w.bv = Endp.replyTcb x v.bv := by
       rw [hw]; rfl
-    rw [updK_updK, updK_updK, hxC] at J3
-    have hkC : (updK σ ct.bv (.tcb (Endp.replyTcb x v.bv))).kheap ct.bv = some (.tcb (Endp.replyTcb x v.bv)) := by
-      simp [updK]
-    -- `Running`
-    refine WP.spec_mono (J3.runJ hct hkC hrs) ?_
-    rintro s4 ⟨Lst', D', J4⟩ z hz
-    rw [specTail_restart hk hrs true v.bv] at hz
-    simp only [↓reduceIte] at hz
-    rw [Notif.setThreadState_eq .running hkC] at hz
-    rw [Set.mem_singleton_iff.1 hz]
-    exact ⟨_, _, _, _, _, _, J4, inferInstance⟩
+    have F := J.natTrans F1 (J1.natTrans F2 F3)
+    rw [updK_updK, updK_updK, hxC] at J3 F
+    exact hK _ J3 F
+
+/-- The concrete TCB state word excludes Restart when its abstract state does. -/
+theorem JAtZB.notRestart (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64} (hct : ct ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hrs : x.tcbState ≠ .restart) :
+    L.mem s (stA ct) ≠ sched.TS_RESTART := by
+  obtain ⟨x0, hk0, hTR⟩ := (J.xtop.irelK J.ks J.buf).1.tcb ct hct
+  rw [hk] at hk0
+  cases hk0
+  have hst : (L.mem s (tStA ct)).val = tsCode x.tcbState := hTR.st
+  have hss : (L.mem s (stA ct)).val = tsCode x.tcbState := by rw [stA_eq, ← tStA_eq, hst]
+  intro h
+  apply hrs
+  apply tsCode_two
+  rw [← hss]
+  show (L.mem s (stA ct)).val = 2
+  rw [h]
+  unfold sched.TS_RESTART
+  rfl
+
+/-- `reply1` from Restart, with the VM-preserving footprint. -/
+theorem JAtZB.reply1JFoot (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64}
+    (hct : ct ∈ Z.T) {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x))
+    (hrs : x.tcbState = .restart) (call : Bool) (v : U64) :
+    vspace.reply1 st s ct call v ⦃ s2 => L.mem s2 (stA ct) ≠ sched.TS_RESTART ∧
+      ∃ σ2 Lst', specTail call ct.bv [v.bv] σ = ({((), σ2)}, False) ∧
+        JAtZB (L := L) arI AR Z H Cs Ac Lst' D s2 a σ2 ∧ NatFoot (L := L) Z s σ s2 σ2 ⦄ := by
+  refine J.reply1Prep hct hk call v ?_
+  intro s1 J1 F1
+  let σ1 := if call then updK σ ct.bv (.tcb (Endp.replyTcb x v.bv)) else σ
+  let y := if call then Endp.replyTcb x v.bv else x
+  have hk1 : σ1.kheap ct.bv = some (.tcb y) := by
+    cases call <;> simp [σ1, y, updK, hk]
+  have hr1 : y.tcbState = .restart := by cases call <;> exact hrs
+  refine WP.spec_mono (J1.runJ hct hk1 hr1) ?_
+  rintro s2 ⟨Lst', J2, F2⟩
+  have hk2 : (stsAct (updK σ1 ct.bv (.tcb { y with tcbState := .running })) ct.bv).kheap ct.bv =
+      some (.tcb { y with tcbState := .running }) := by simp only [stsAct_kheap, updK_kheap, Function.update_self]
+  refine ⟨J2.notRestart hct hk2 (by intro h; cases h), _, Lst', ?_, J2, J.natTrans F1 F2⟩
+  rw [specTail_restart hk hrs call v.bv, Notif.setThreadState_eq .running hk1]
+
+set_option maxHeartbeats 16000000 in
+/-- **`reply1` at `J`** (module docstring): every outcome of the spec's
+success tail has `JAt`. -/
+theorem JAtZ.reply1J (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {ct : U64} (hct : ct ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hrs : x.tcbState = .restart) (call : Bool) (v : U64) :
+    vspace.reply1 st s ct call v ⦃ s2 => ∀ z ∈ (specTail call ct.bv [v.bv] σ).1, JAt (L := L) arI AR s2 a z.2 ⦄ :=
+  WP.spec_mono (J.toB.reply1JFoot hct hk hrs call v) fun _ ⟨_, σ2, Lst', hz, J', F⟩ z hz' => by
+    rw [hz] at hz'
+    rw [Set.mem_singleton_iff.mp hz']
+    exact ⟨Z, H, Cs, Ac, Lst', D, J'.toJN J F, inferInstance⟩
 
 end
 

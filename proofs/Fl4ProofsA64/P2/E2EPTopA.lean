@@ -41,9 +41,17 @@ NBWait) by `SlotCPG` (`P2/E2EPCutVA.lean`) with their `*_cutOKP`, the three `vq`
 * (gen 26, Architect 11:50Z) **`huf` of the two PTE slots discharged**: `EpochA.userLay` (the epoch's user-word
   facts, `UserLayA`, `P2/HufPA.lean`), `pmVs_wrUA`, **`pm_hufPA`** (A64I's `PmHufG`), **`del_hufPA`** (`DelPteHufA`),
   from the records' [P] `rd` (`LkKernelReadsA`) and [P] `cs` (the index's cores below 128). The records `PmPremP` /
-  `DelPremP` are now structures: `hbuf` [J] (kept, the slot's own, uniform with `IrqPremVB.ub`), `hcdt` [J] (Delete,
-  kept, a start-state `MdbLk`-preservation obligation), `rd` [P], `cs` [P], `ep` (a pure layout-existence
+  `DelPremP` are now structures: `hbuf` [J] (discharged gen 28), `hcdt` [J] (Delete, discharged gen 27), `rd` [P], `cs` [P], `ep` (a pure layout-existence
   witness `∃ e, EpochAP st K e`: no new conjunct, no [J] debt, discharged at every start as `⟨e, hep⟩`).
+* (gen 27, Architect 13:04Z) **`hcdt` of the Delete-with-PTE slot discharged**: A64I's `PrePA` carries the entry's
+  CDT links `CdtAt` (last conjunct), so `InvCdtJ` at `PrePA` is `invCdtJ_prePA`; the field is removed from
+  `DelPremP`. A user write keeps `CdtAt` (**`cdtAt_wrUA`**, in `del_hufPA`); a start derives it from P1's `MdbLk ∧
+  NullLk` at the slot set (`P2/E2EPStartA.lean`, `cdtAt_of_mdb`), as Boot proves them at w0 / w1.
+* (gen 28, Architect 13:39Z) **`hbuf` of the two PTE slots discharged**: A64I's `PmPreG` / `PrePA` carry the entry's
+  IPC-buffer placement `InvBufJ8` (last conjunct), so `hbuf` is **`invBufJ8_pmPreG`** / `invBufJ8_prePA`; the field is
+  removed from `PmPremP` and `DelPremP`, which now have **no [J] field**. A user write keeps it (**`invBufJ8_wrUA`**,
+  in `pm_hufPA` / `del_hufPA`); a start derives it (**`invBufJ8_of_bufU`**) from the new [J] start fact **`BufU`**
+  (`bufU`, A64-S1A: every thread's IPC buffer lies in the user words, P1's `BufOK`).
 * **`fl4LocPB`**: the eleven slots (gen 22's nine, gen 24's PageMap and Delete-with-PTE) as one `PathsPA` family; **`serializable_fl4_localVP`**: `serializable_e2ePA` at
   `EpochAP st`. `serializable_fl4_localVXb` (the `ownV` top) stays as it is.
 
@@ -51,7 +59,8 @@ Premises of `serializable_fl4_localVP`: at the start `Init`, `ArmInv`, `EpochAP 
 (`MapsPA`); per core step `Fl4StepPA` (`arm`, `start` [P], `ser` [J] with `EpochAP` at the serial state); per hardware
 step `HwStepPA` [P]; per slot its record's (`*PremVB`, `VxPremVB`, `VtPremVB`, `VrePremVB`, unchanged; gen 24:
 `PmPremP`, `DelPremP`; gen 26: their [J]s are `hbuf` and `hcdt` only, `huf` discharged, with [P] `rd`, [P] `cs` and
-the layout-existence witness `ep`). **No [W].** Gen 24: `EpochAP` restated in place (two conjuncts added, last), `LocIdxP` /
+the layout-existence witness `ep`; gen 27: `hcdt` discharged, the only [J] left is `hbuf`; gen 28: `hbuf` discharged,
+no [J] field left; the starts take the [J] start fact `bufU`). **No [W].** Gen 24: `EpochAP` restated in place (two conjuncts added, last), `LocIdxP` /
 `fl4LocPB` extended; the statement text of `serializable_fl4_localVP` is unchanged.
 -/
 import Fl4ProofsA64.P2.CutVxP
@@ -75,7 +84,8 @@ open Fl4ProofsA64.P2.OwnMapP (KLayoutP RegionOKP UserOKP ownP ownP_off ko_pte)
 open Fl4ProofsA64.P2.E2EPA (GateEpPA ROKP PathsPA MapsPA ExecPA SlotCPG CutOKG AvoidE AvoidP serializable_e2ePA)
 open Fl4Proofs.P2.Serial (Owner ClsOwner Cfg Init ArmInv NoLoc RunAll)
 open Fl4ProofsA64.P2.E2EP (ptesR VsLayA GateEp GateW gateW_of_region GateAgT ptesR_subT page_ne vsW_ptw vsW_atW PmVs
-  PmPreG PrePA VcKsA VcTabA PmQF PmEx PmRoot PmHufG DelPteHufA pm_localPathA inv_localPathPA
+  PmPreG PrePA VcKsA VcTabA PmQF PmEx PmRoot PmHufG DelPteHufA pm_localPathA inv_localPathPA CdtAt invCdtJ_prePA
+  invBufJ8_prePA PrePAL CdtAtL DelPteHufAL
   walk_wrUA pmEx_wrUA pmRoot_wrUA invPlanD_mapUA invPlanD_delUA ownP_wrUA gateEp_userWr PmRSU PmWSU PmRS PmWS
   InvRSPA InvWSPA IoRSPV IoRSPA IoWSPA)
 open Fl4ProofsA64.P2.S1b (KernDetA LkKernelReadsA)
@@ -245,24 +255,38 @@ theorem pmVs_of_gateEpPA {K : KLayoutP} {s : S} (G : GateEpPA st (EpochAP st) K 
 
 /-- **The PageMap path's `PmPreG` at a start with the epoch data** (Architect 10:46Z): A64I's `GateEp` by the bridge,
 `PmVs` by `pmVs_of_gateEpPA` (the entry's base from `IoPre.kb`), `VcKsA` / `VcTabA` from `EpochA`; the start gives
-the rest (`InvJA`, `PmQF`, `PmEx`, `PmRoot`, and [P] `CurUnbound`). -/
+the rest (`InvJA`, `PmQF`, `PmEx`, `PmRoot`, and [P] `CurUnbound`; gen 28: the entry's buffer placement `InvBufJ8`,
+`invBufJ8_of_bufU`). -/
 theorem pmPreG_of_gateEpPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
     {m : U64 → U64} {s : S} (G : GateEpPA st (EpochAP st) K s) (hJ : InvJA (L := L) K.toKLayout s)
     (hQ : PmQF st Cs Ω Sg Ac Locks p K m s) (hub : CurUnbound K.vcpuOf (L.curW s)) (hEx : PmEx st p s)
-    (hRt : PmRoot st p s) : PmPreG st Cs Ω Sg Ac Locks p K m s :=
+    (hRt : PmRoot st p s) (hbj : InvBufJ8 st K.toKLayout s) : PmPreG st Cs Ω Sg Ac Locks p K m s :=
   let ⟨_, hE, _⟩ := G
   ⟨⟨hJ, hQ, gateEp_of_gateEpPA (fun _ _ h => h.2.2.2.2.2.1) G hub⟩, hEx, hRt, pmVs_of_gateEpPA G hQ.1.1.1.kb,
-    hE.1.vcKs, hE.1.vcTab⟩
+    hE.1.vcKs, hE.1.vcTab, hbj⟩
 
 /-- **The Delete-with-PTE path's `PrePA` at a start with the epoch data**: as `pmPreG_of_gateEpPA`; the start gives
-`InvJA`, `InvQFP` and [P] `CurUnbound`. -/
+`InvJA`, `InvQFP`, [P] `CurUnbound` and (gen 27) the entry's CDT links `CdtAt` (`cdtAt_of_mdb`, from P1's `MdbLk ∧
+NullLk`, `P2/E2EPStartA.lean`), (gen 28) the entry's buffer placement `InvBufJ8` (`invBufJ8_of_bufU`). -/
 theorem prePA_of_gateEpPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
     {m : U64 → U64} {s : S} (G : GateEpPA st (EpochAP st) K s) (hJ : InvJA (L := L) K.toKLayout s)
-    (hQ : InvQFP st Cs Ω Sg Ac Locks p K.toKLayout m s) (hub : CurUnbound K.vcpuOf (L.curW s)) :
+    (hQ : InvQFP st Cs Ω Sg Ac Locks p K.toKLayout m s) (hub : CurUnbound K.vcpuOf (L.curW s))
+    (hcd : CdtAt st K.toKLayout s) (hbj : InvBufJ8 st K.toKLayout s) :
     PrePA st Cs Ω Sg Ac Locks p K m s :=
   let ⟨_, hE, _⟩ := G
   ⟨hJ, hQ, gateEp_of_gateEpPA (fun _ _ h => h.2.2.2.2.2.1) G hub, pmVs_of_gateEpPA G hQ.1.1.1.kb,
-    hE.1.vcKs, hE.1.vcTab⟩
+    hE.1.vcKs, hE.1.vcTab, hcd, hbj⟩
+
+/-- (P2-Sync gen 5) **The Delete-with-PTE path's `PrePAL` at a start with the epoch data** (`prePA_of_gateEpPA`
+with the entry's CDT links at the locked slots, `CdtAtL`). -/
+theorem prePAL_of_gateEpPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
+    {m : U64 → U64} {s : S} (G : GateEpPA st (EpochAP st) K s) (hJ : InvJA (L := L) K.toKLayout s)
+    (hQ : InvQFP st Cs Ω Sg Ac Locks p K.toKLayout m s) (hub : CurUnbound K.vcpuOf (L.curW s))
+    (hcd : CdtAtL st K.toKLayout (Locks s) s) (hbj : InvBufJ8 st K.toKLayout s) :
+    PrePAL st Cs Ω Sg Ac Locks p K m s :=
+  let ⟨_, hE, _⟩ := G
+  ⟨hJ, hQ, gateEp_of_gateEpPA (fun _ _ h => h.2.2.2.2.2.1) G hub, pmVs_of_gateEpPA G hQ.1.1.1.kb,
+    hE.1.vcKs, hE.1.vcTab, hcd, hbj⟩
 
 /-- A state of which `K` is the bridge layout has `K`'s kernel base. -/
 theorem LayWbAt.ksb {Vc : Set U64} {K : KLayout} {x : S} (h : LayWbAt st Vc K x) : K.ksb = L.ksb x := by
@@ -305,16 +329,56 @@ theorem pmVs_wrUA {K : KLayoutP} {Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} {b
       (fun p hp o h1 h2 => hw p (Or.inl hp) o h1 h2) (fun p hp _ o h1 h2 => hw p (Or.inr hp) o h1 h2)
     ksb := by rw [L.ksb_wr]; exact hV.ksb }
 
+/-- (gen 28) **`InvBufJ8` across a user write**: the current thread is kept (`cur_wrUA`), and the three words its
+`lookup_ipc_buffer` reads (`IPC_BUFFER` at TCB+3512, the buffer cap slot at TCB+64 / +72) are TCB words, none of them
+the written `UsrW` word (`usr_tcb`), so the lookup answers alike (`lookup_ipc_buffer_same`). -/
+theorem invBufJ8_wrUA {Cs Ω Sg Ac : Set U64} {K : KLayout} {s : S} {b : U64} (U : UserLayA st K)
+    (P : IoPre st K K.heap.tcbs Cs Ω K.heap Sg K.heap.replies K.heap.scs K.heap.ntfns K.heap.scBits Ac s)
+    (h : InvBufJ8 st K s) (hb : b ∈ K.user) (v : U64) : InvBufJ8 st K (L.wr s b v) := by
+  have u := U.usr b hb s P.kb.symm
+  have hI : IbSame (L := L) s (L.wr s b v) (L.curW s) := by
+    refine ⟨S1b.usr_tcb u P.tp P.cT (o := 3512#u64) (by simp) (by simp) v, ?_, ?_⟩
+    · rw [sbWordA_eq]; exact S1b.usr_tcb u P.tp P.cT (o := 64#u64) (by simp) (by simp) v
+    · rw [sbWordA8_eq]; exact S1b.usr_tcb u P.tp P.cT (o := 72#u64) (by simp) (by simp) v
+  intro b' hl
+  rw [(cur_wrUA U P hb v).1, lookup_ipc_buffer_same hI] at hl
+  exact h b' hl
+
+variable (st) in
+/-- **`bufU`** [J] (A64-S1A, a start fact; P2-A64X gen 28, Architect 13:39Z): the IPC buffer of every thread of `T`
+lies in the user words `U`: for each `t ∈ T`, `lookup_ipc_buffer` (as the kernel calls it for a receiver) answers a
+buffer whose 128 words are `U` words (P1's `BufOK`, the second half of P1's `BufAt`). A64-S1A discharges it on its own
+branch (P1's `lookup_bufIn` places the buffer inside the frame its buffer cap names; that the frames named by the
+`OS` buffer caps are user frames, `⊆ Ub`, is the S1A fact). Tagged [J]; not an `EpochAP` conjunct. -/
+def BufU (T U : Set U64) (s : S) : Prop :=
+  ∀ t ∈ T, msg.lookup_ipc_buffer st s true t ⦃ b => BufOK U b ⦄
+
+/-- (gen 28) **The entry's `InvBufJ8` from [J] `bufU`**: the caller is a thread of the layout, so its buffer's 128
+words are user words (`bufU`), and every user word is aligned (a P1 `UsrW` word, `UserLayA.usr`). -/
+theorem invBufJ8_of_bufU {K : KLayout} {s : S} (U : UserLayA st K) (hks : L.ksb s = K.ksb)
+    (hc : L.curW s ∈ K.heap.tcbs) (hB : BufU st K.heap.tcbs K.user s) : InvBufJ8 st K s := by
+  intro b hl hb0 i hi
+  have h := hB _ hc
+  rw [hl] at h
+  have hw := (WP.spec_ok _).1 h hb0 i hi
+  exact ⟨(U.usr _ hw s hks).out.1, hw⟩
+
+/-- (gen 28) **`InvBufJ8` at `PmPreG`** (the former [J] `hbuf` of `PmPremP`): `PmPreG`'s last conjunct. -/
+theorem invBufJ8_pmPreG {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
+    {m : U64 → U64} : ∀ s, PmPreG st Cs Ω Sg Ac Locks p K m s → InvBufJ8 st K.toKLayout s :=
+  fun _ hE => hE.2.2.2.2.2.2
+
 /-- **A64I's `PmHufG` discharged** (Architect 11:50Z): at a layout with the epoch's `UserLayA`, the index's cores
 below 128 ([P] `cs`) and the locks determined off the user words (from [P] `rd`, `kd_of_kernelReadsU`), a user write
 keeps `PmPreG` (`IoQ` by `ioQ_wrUA`, the plan by `invPlanD_mapUA`, the lookup by `invLk_wrUA`, `GateEp` by
 `gateEp_userWr`, `PmEx` / `PmRoot` / `PmVs` by `pmEx_wrUA` / `pmRoot_wrUA` / `pmVs_wrUA`; `InvJA`, `VcKsA`, `VcTabA`
-are state-free), the locks, `PmRSU` / `PmWSU` (`ownP` reads no user word) and `IoDS`. -/
+are state-free; gen 28: `InvBufJ8` by `invBufJ8_wrUA`), the locks, `PmRSU` / `PmWSU` (`ownP` reads no user word) and
+`IoDS`. -/
 theorem pm_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
     {μ : U64 → U64} (U : UserLayA st K.toKLayout) (hK : RegionOKP K) (hU : UserOKP K) (hcs : ∀ c ∈ Cs, c.val < 128)
     (kd : ∀ s, KernDetA (L := L) K.user Locks s) : PmHufG st Cs Ω Sg Ac Locks p K μ := by
   intro s b v hE hb hba
-  obtain ⟨⟨hJ, ⟨⟨hio, hpd, harm, hlks⟩, hlk0⟩, hG⟩, hEx, hRt, ⟨Pp, Tb, Lv, hV, h0⟩, hks, hvt⟩ := hE
+  obtain ⟨⟨hJ, ⟨⟨hio, hpd, harm, hlks⟩, hlk0⟩, hG⟩, hEx, hRt, ⟨Pp, Tb, Lv, hV, h0⟩, hks, hvt, hbj⟩ := hE
   have hq : PmQF st Cs Ω Sg Ac Locks p K μ s := ⟨⟨hio, hpd, harm, hlks⟩, hlk0⟩
   have P := hio.1
   have el := (kd s).wr hb hba v
@@ -325,7 +389,7 @@ theorem pm_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : local
   refine ⟨⟨⟨⟨hJ.regionOK, hJ.userOK, hJ.ioLayA, hJ.slots0⟩, ⟨⟨ioQ_wrUA U hcs hio hb v,
       invPlanD_mapUA U hq hEx hb hba v efind epe, ?_, ?_⟩, invLk_wrUA U P hlk0 hb v⟩,
       gateEp_userWr hG hb hba ecur⟩, pmEx_wrUA U P hEx hb v, pmRoot_wrUA P hEx hRt hb hba v efind,
-      ⟨Pp, Tb, Lv, pmVs_wrUA hV hb hba v, h0⟩, hks, hvt⟩, el, ?_, ?_, ?_⟩
+      ⟨Pp, Tb, Lv, pmVs_wrUA hV hb hba v, h0⟩, hks, hvt, invBufJ8_wrUA U P hbj hb v⟩, el, ?_, ?_, ?_⟩
   · intro t info ht hi
     rw [cur_thread_ok, ecur] at ht
     obtain rfl := (ok_inj_ff ht).symm
@@ -338,14 +402,44 @@ theorem pm_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : local
   · funext y; simp only [PmWSU, PmWS, WPerm, eoP, el, L.cpu_wr]
   · funext y; simp only [IoDS, ecur, L.cpu_wr, nodeAt_wr]
 
-/-- **A64I's `DelPteHufA` discharged** (Architect 11:50Z): as `pm_hufPA` for `PrePA` (the plan by
-`invPlanD_delUA`: every `small_page_entry` is kept, `walk_wrUA`), the sets `InvRSPA` / `InvWSPA` (`own` reads no user
-word, the current thread kept). -/
-theorem del_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
+/-- (P2-Sync gen 5) **`CdtAtL` across a user write** (gen 27's `cdtAt_wrUA` at the locked slots `Lk`): a slot's `PREV` / `NEXT` words are no user words
+(`IoPre.slotW_nuUA`), so the write keeps them. -/
+theorem cdtAtL_wrUA {Lk : U64 → Prop} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout} {s : S} {b : U64}
+    (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) (h : CdtAtL st K Lk s) (hb : b ∈ K.user) (hba : Aligned b) (v : U64) :
+    CdtAtL st K Lk (L.wr s b v) := by
+  intro sl hsl hl
+  have h8 := P.lay.slot8 sl hsl
+  have hf := P.lay.slotf sl hsl
+  have hvP : (core.num.U64.wrapping_add sl layout.cte.PREV).val = sl.val + 16 := by
+    simp [core.num.U64.wrapping_add_val_eq, layout.cte.PREV, U64.size_def, U64.numBits]; omega
+  have hvN : (core.num.U64.wrapping_add sl layout.cte.NEXT).val = sl.val + 24 := by
+    simp [core.num.U64.wrapping_add_val_eq, layout.cte.NEXT, U64.size_def, U64.numBits]; omega
+  have eP : L.mem (L.wr s b v) (core.num.U64.wrapping_add sl layout.cte.PREV) =
+      L.mem s (core.num.U64.wrapping_add sl layout.cte.PREV) :=
+    mem_wr_ne' hba (by unfold Aligned; omega) (fun e => P.slotW_nuUA hsl ⟨by omega, by omega⟩ (e ▸ hb))
+  have eN : obj.Slot.next st sl (L.wr s b v) = obj.Slot.next st sl s := by
+    have e : L.mem (L.wr s b v) (core.num.U64.wrapping_add sl layout.cte.NEXT) =
+        L.mem s (core.num.U64.wrapping_add sl layout.cte.NEXT) :=
+      mem_wr_ne' hba (by unfold Aligned; omega) (fun e => P.slotW_nuUA hsl ⟨by omega, by omega⟩ (e ▸ hb))
+    simp only [obj.Slot.next, obj.Slot.next_word, lift, bind_ok, L.read_eq, e]
+  rw [eP, eN]; exact h sl hsl hl
+
+/-- (gen 27) **`CdtAt` across a user write**: a slot's `PREV` / `NEXT` words are no user words
+(`IoPre.slotW_nuUA`), so the write keeps them. -/
+theorem cdtAt_wrUA {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout} {s : S} {b : U64}
+    (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) (h : CdtAt st K s) (hb : b ∈ K.user) (hba : Aligned b) (v : U64) :
+    CdtAt st K (L.wr s b v) :=
+  fun sl hsl => cdtAtL_wrUA (Lk := fun _ => True) P h.toL hb hba v sl hsl trivial
+
+/-- (P2-Sync gen 5) **`DelPteHufAL` discharged**, as `del_hufPA` (`CdtAtL` by `cdtAtL_wrUA`, the locks kept).
+(Gen 26) **A64I's `DelPteHufA` discharged** (Architect 11:50Z): as `pm_hufPA` for `PrePA` (the plan by
+`invPlanD_delUA`: every `small_page_entry` is kept, `walk_wrUA`; gen 27: `CdtAt` by `cdtAt_wrUA`; gen 28: `InvBufJ8` by
+`invBufJ8_wrUA`), the sets `InvRSPA` / `InvWSPA` (`own` reads no user word, the current thread kept). -/
+theorem del_hufPAL {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
     {μ : U64 → U64} (U : UserLayA st K.toKLayout) (hcs : ∀ c ∈ Cs, c.val < 128)
-    (kd : ∀ s, KernDetA (L := L) K.user Locks s) : DelPteHufA st Cs Ω Sg Ac Locks p K μ := by
+    (kd : ∀ s, KernDetA (L := L) K.user Locks s) : DelPteHufAL st Cs Ω Sg Ac Locks p K μ := by
   intro s b v hE hb hba
-  obtain ⟨hJ, ⟨⟨hio, hpd, harm, hlks⟩, hlk0⟩, hG, ⟨Pp, Tb, Lv, hV, h0⟩, hks, hvt⟩ := hE
+  obtain ⟨hJ, ⟨⟨hio, hpd, harm, hlks⟩, hlk0⟩, hG, ⟨Pp, Tb, Lv, hV, h0⟩, hks, hvt, hcd, hbj⟩ := hE
   have hqf : InvQFP st Cs Ω Sg Ac Locks p K.toKLayout μ s := ⟨⟨hio, hpd, harm, hlks⟩, hlk0⟩
   have P := hio.1
   have el := (kd s).wr hb hba v
@@ -356,7 +450,9 @@ theorem del_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : loca
     own_wr_user hJ.regionOK hJ.userOK hb hba
   refine ⟨⟨⟨hJ.regionOK, hJ.userOK, hJ.ioLayA, hJ.slots0⟩, ⟨⟨ioQ_wrUA U hcs hio hb v,
       invPlanD_delUA U hqf hb hba v espe, ?_, ?_⟩, invLk_wrUA U P hlk0 hb v⟩,
-      gateEp_userWr hG hb hba ecur, ⟨Pp, Tb, Lv, pmVs_wrUA hV hb hba v, h0⟩, hks, hvt⟩, el, ?_, ?_, ?_⟩
+      gateEp_userWr hG hb hba ecur, ⟨Pp, Tb, Lv, pmVs_wrUA hV hb hba v, h0⟩, hks, hvt, (by rw [el]; exact cdtAtL_wrUA P hcd hb hba v),
+      invBufJ8_wrUA U P hbj hb v⟩, el,
+      ?_, ?_, ?_⟩
   · intro t info ht hi
     rw [cur_thread_ok, ecur] at ht
     obtain rfl := (ok_inj_ff ht).symm
@@ -368,6 +464,16 @@ theorem del_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : loca
   · funext y; simp only [InvRSPA, IoRSPV, IoRSPA, IoRS, NoGuestO, RPerm, GateOnly, eo, el, L.cpu_wr, ecur]
   · funext y; simp only [InvWSPA, IoWSPA, IoWS, WPerm, eo, el, L.cpu_wr]
   · funext y; simp only [IoDS, ecur, L.cpu_wr, nodeAt_wr]
+
+/-- **A64I's `DelPteHufA` discharged** (Architect 11:50Z): as `pm_hufPA` for `PrePA` (the plan by
+`invPlanD_delUA`: every `small_page_entry` is kept, `walk_wrUA`; gen 27: `CdtAt` by `cdtAt_wrUA`; gen 28: `InvBufJ8` by
+`invBufJ8_wrUA`), the sets `InvRSPA` / `InvWSPA` (`own` reads no user word, the current thread kept). -/
+theorem del_hufPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
+    {μ : U64 → U64} (U : UserLayA st K.toKLayout) (hcs : ∀ c ∈ Cs, c.val < 128)
+    (kd : ∀ s, KernDetA (L := L) K.user Locks s) : DelPteHufA st Cs Ω Sg Ac Locks p K μ := by
+  intro s b v hE hb hba
+  obtain ⟨⟨a1, a2, a3, a4, a5, a6, -, a8⟩, r⟩ := del_hufPAL U hcs kd s b v hE.toL hb hba
+  exact ⟨⟨a1, a2, a3, a4, a5, a6, cdtAt_wrUA hE.2.1.1.1.1 hE.2.2.2.2.2.2.1 hb hba v, a8⟩, r⟩
 
 end ep
 
@@ -560,12 +666,8 @@ structure InvArgP (S : Type) where
   p : localinv.Plan
 
 /-- **The PageMap slot's record** at `K` / `m` (gen 26, Architect 11:50Z: `huf` discharged by `pm_hufPA`; in place of
-gen 24's `hbuf ∧ huf`). -/
+gen 24's `hbuf ∧ huf`; gen 28: `hbuf` discharged, `invBufJ8_pmPreG`, the field removed: **no [J] field**). -/
 structure PmPremP (i : InvArgP S) (K : KLayoutP) (m : U64 → U64) : Prop where
-  /-- **`hbuf`** [J] (the slot's own, kept as it is, uniform with `IrqPremVB.ub`): `InvBufJ8`, the IPC-buffer
-  placement, at every `PmPreG` state; to be discharged with `IrqPremVB.ub` once P3 / A64-S1A supplies the IPC-buffer
-  placement. It is not an `EpochAP` conjunct. -/
-  hbuf : ∀ s, PmPreG st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m s → InvBufJ8 st K.toKLayout s
   /-- **`rd`** [P] (the shared read-locality every slot carries, `LkKernelReadsA`, `P2/KernDetA.lean`): the lock map
   reads only aligned kernel words. -/
   rd : LkKernelReadsA (L := L) K.toKLayout i.Locks
@@ -579,16 +681,9 @@ structure PmPremP (i : InvArgP S) (K : KLayoutP) (m : U64 → U64) : Prop where
   ep : ∃ e, EpochAP st K e
 
 /-- **The Delete-with-PTE slot's record** at `K` / `m` (gen 26: `huf` discharged by `del_hufPA`; in place of gen 24's
-`hcdt ∧ hbuf ∧ huf`). -/
+`hcdt ∧ hbuf ∧ huf`; gen 27: `hcdt` discharged, `invCdtJ_prePA`, the field removed; gen 28: `hbuf` discharged,
+`invBufJ8_prePA`, the field removed: **no [J] field**). -/
 structure DelPremP (i : InvArgP S) (K : KLayoutP) (m : U64 → U64) : Prop where
-  /-- **`hcdt`** [J] (a start-state fact, kept as it is): CDT link well-formedness at every `PrePA` state
-  (`InvCdtJ`), an A64 / P1 `MdbLk`-preservation obligation (`P1/MdbA64.lean`): the `PREV` / `NEXT` words are
-  lock-owned, so no epoch fact gives it. -/
-  hcdt : InvCdtJ st K.toKLayout (PrePA st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m)
-  /-- **`hbuf`** [J] (the slot's own, kept as it is, uniform with `IrqPremVB.ub`): `InvBufJ8`, the IPC-buffer
-  placement, at every `PrePA` state; to be discharged with `IrqPremVB.ub` once P3 / A64-S1A supplies the IPC-buffer
-  placement. It is not an `EpochAP` conjunct. -/
-  hbuf : ∀ s, PrePA st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m s → InvBufJ8 st K.toKLayout s
   /-- **`rd`** [P] (as `PmPremP.rd`). -/
   rd : LkKernelReadsA (L := L) K.toKLayout i.Locks
   /-- **`cs`** [P] (as `PmPremP.cs`). -/
@@ -610,16 +705,18 @@ theorem DelPremP.ul {i : InvArgP S} {K : KLayoutP} {m : U64 → U64} (h : DelPre
   h.ep.elim fun _ he => he.1.userLay
 
 /-- **The PageMap slot** (`pm_localPathA`, already an `ownP` path: no cut, no lift; `hK` / `hU` from `ROKP`; gen 26:
-`huf` by `pm_hufPA`), completed by the empty path where its record fails. -/
+`huf` by `pm_hufPA`; gen 28: `hbuf` by `invBufJ8_pmPreG`), completed by the empty path where its record fails. -/
 def pmSlotP : PathsPA (InvArgP S) := fun i K m hK =>
-  if h : PmPremP st i K m then pm_localPathA ar hA hK.1 hK.2 i.number i.p hm h.hbuf
+  if h : PmPremP st i K m then pm_localPathA ar hA hK.1 hK.2 i.number i.p hm
+    (invBufJ8_pmPreG (Cs := i.Cs) (Ω := i.Ω) (Sg := i.Sg) (Ac := i.Ac) (Locks := i.Locks))
     (pm_hufPA h.ul hK.1 hK.2 h.cs (kd_of_kernelReadsU h.ul h.rd))
   else LocalPath.void (fl4DfltA st ar hm) (OwnMap.ko_aligned hK.1.base.base hK.2.base.base m)
 
-/-- **The Delete-with-PTE slot** (`inv_localPathPA`, an `ownP` path; gen 26: `huf` by `del_hufPA`), completed by the
-empty path. -/
+/-- **The Delete-with-PTE slot** (`inv_localPathPA`, an `ownP` path; gen 26: `huf` by `del_hufPA`; gen 27: `hcdt` by
+`invCdtJ_prePA`; gen 28: `hbuf` by `invBufJ8_prePA`), completed by the empty path. -/
 def delSlotP : PathsPA (InvArgP S) := fun i K m hK =>
-  if h : DelPremP st i K m then inv_localPathPA ar hA i.number i.p hm K m hK.1 hK.2 h.hcdt h.hbuf
+  if h : DelPremP st i K m then inv_localPathPA ar hA i.number i.p hm K m hK.1 hK.2 invCdtJ_prePA
+    (invBufJ8_prePA (Cs := i.Cs) (Ω := i.Ω) (Sg := i.Sg) (Ac := i.Ac) (Locks := i.Locks))
     (del_hufPA h.ul h.cs (kd_of_kernelReadsU h.ul h.rd))
   else LocalPath.void (fl4DfltA st ar hm) (OwnMap.ko_aligned hK.1.base.base hK.2.base.base m)
 

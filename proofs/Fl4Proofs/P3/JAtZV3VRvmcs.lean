@@ -155,26 +155,30 @@ theorem zv_rsupp {a2 : A} (hc : VirtSanEq.CapAgree arI a2) (f : U64) :
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUReadVMCS at `JAtZV3`, off SVM, `len ≥ 1`** (module docstring). -/
-theorem JAtZV3.readVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.readVmcsJ
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hSy : ZvSyncKeep arI AR) (hVA : ZvVirtAgree arI) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
     (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 1 ≤ len.val) (call : Bool) (buf : U64)
-    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUReadVMCS len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUReadVMCS len p call buf b c r ⦄ := by
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUReadVMCS len p call buf r ⦄ := by
   have g0 : len > 0#u64 := by scalar_tac
   have g1 : ¬ len < 1#u64 := by scalar_tac
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, hi2, -⟩ := hVA a1
@@ -204,10 +208,10 @@ theorem JAtZV3.readVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
   by_cases hrd : Fl4Spec.Vmx.readable f.bv = true
   · rw [if_pos hrd]
     refine WP.spec_bind (hSy a1 p f _ hAR1) fun a2 hAR2 => ?_
-    have J2 := J.archV hAR2
+    have J2 := hQ _ hAR2
     rw [zv_rsupp (hCap a2) f, bind_ok]
     -- the word FL4 reads
-    have hfv := (J.z2.zv.base.jvLay J.z2.zv.vm).vfit p hp
+    have hfv := (J.base.jvLay J.vm).vfit p hp
     have hv : VFits p := ⟨hfv.1, hfv.2⟩
     have ho := VirtMsrStore.vmcsOff_nat f.bv
     have hval : (L.mem s ⟨p.bv + Fl4Spec.vmcsOff f.bv⟩).bv = vs.get Fl4Spec.virtKind (.vmcs f.bv) := by
@@ -248,6 +252,16 @@ theorem JAtZV3.readVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
     exact ⟨ct, hct, fun args ec hA _ => Or.inl ⟨_, .illegalOperation, rfl, trivial, by
       rw [zv_rvmcs_bv, zv_decode_rvmcs_bad hvk (by rw [hA.1]; exact hlen) (hf0 args hA) hrd' _ ec],
       rfl, J1⟩⟩
+
+/-- **X86VCPUReadVMCS at `JAtZV3`, off SVM, `len ≥ 1`** (module docstring). -/
+theorem JAtZV3.readVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hSy : ZvSyncKeep arI AR) (hVA : ZvVirtAgree arI) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
+    (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 1 ≤ len.val) (call : Bool) (buf : U64)
+    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUReadVMCS len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUReadVMCS len p call buf b c r ⦄ :=
+  J.toB.readVmcsJ (fun _ h => J.archV h) hK hSy hVA hCap hvk hp hk hlen call buf ex
 
 end
 

@@ -11,7 +11,8 @@ P3 (line mmuAD, gen 42a2): **`handle_fault` with an endpoint fault handler and n
   and replies are `H`'s objects, off the kernel-global area).
 * **`zv_bfrt`**: the spec frame `BFrT t e` of a blocking send (only the sender's TCB, to `blockedOnSend`, and the
   endpoint change) keeps every arch object and every object's size, makes no `runningVM` thread and no VCPU object —
-  `JAtZV3.ofBS`'s `hvk` / `hsz` / `hrv` / `hnv` (as P3/JAtZV3Sched's `zv_qky`).
+  `JAtZV3.ofBS`'s `hvk` / `hsz` / `hrv` / `hnv` (as P3/JAtZV3Sched's `zv_qky`). (mmuAD gen 42b67: moved to
+  P3/XTopJointFaultEp, statement unchanged.)
 * **`JAtZV3.faultBlockJ3`**: P3/XTopJointFaultEp's `JAtZ.faultBlockJ` at `JAtZV3`: the proof verbatim over
   `J3.z2.zv.base` (`JCs.same` → `JCs.sameB`; no `[VxE Z]`), the post `ZvPost`: its `JAtZB.cs_frameI` result is at
   `Z.mv Z.G Z.vs` = `Z`, lifted by `JAtZV3.ofBS` with the `CnW` footprint and `zv_bfrt`. Heartbeats 4M (source
@@ -32,36 +33,6 @@ namespace Fl4Proofs.P3
 open fl4_core
 
 noncomputable section
-
-/-- **What a blocking send's spec frame keeps of the VM epoch** (module docstring). -/
-theorem zv_bfrt {t e : Fl4Spec.ObjRef} {σ σ' : Fl4Spec.State Unit} (h : Sched.BFrT t e σ σ') :
-    (∀ p ao, σ.kheap p = some (.archObj ao) → σ'.kheap p = σ.kheap p) ∧
-    (∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko) ∧
-    (∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
-      ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM) ∧
-    (∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
-      σ.kheap p = some (.archObj (.vcpu vs))) := by
-  refine ⟨fun p ao hp => ?_, fun o ko' ho => ?_, fun o x' ho hx => ?_, fun p vs hp => ?_⟩
-  · rcases h.kh p with k | ⟨o, o', h1, -, hc⟩
-    · exact k
-    · rw [hp] at h1; cases h1
-      rcases hc with ⟨_, _, _, _, e, -⟩ | ⟨_, _, e, -⟩ <;> cases e
-  · rcases h.kh o with k | ⟨o1, o2, h1, h2, hc⟩
-    · exact ⟨ko', by rw [← k]; exact ho, rfl⟩
-    · rw [ho] at h2; cases h2
-      rcases hc with ⟨_, _, _, _, rfl, rfl, -⟩ | ⟨_, _, rfl, rfl, -⟩
-      · exact ⟨_, h1, rfl⟩
-      · exact ⟨_, h1, rfl⟩
-  · rcases h.kh o with k | ⟨o1, o2, h1, h2, hc⟩
-    · exact ⟨x', by rw [← k]; exact ho, hx⟩
-    · rw [ho] at h2; cases h2
-      rcases hc with ⟨_, _, _, _, rfl, e, -⟩ | ⟨_, _, rfl, e, -⟩
-      · cases e; cases hx
-      · cases e
-  · rcases h.kh p with k | ⟨o1, o2, h1, h2, hc⟩
-    · rw [← k]; exact hp
-    · rw [hp] at h2; cases h2
-      rcases hc with ⟨_, _, _, _, -, e, -⟩ | ⟨_, _, -, e, -⟩ <;> cases e
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}

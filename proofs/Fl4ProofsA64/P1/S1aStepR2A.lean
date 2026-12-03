@@ -8,7 +8,8 @@ The deletion arms read the guarded witness `HiDelTyR` (S1aHiDelR), which R2 give
 **`syscall.decode_invocation.s1aStepR2A`**: `s1aStepR2` with no `HiDelTy`, from R2 and the Assign root's descriptor
 facts `S1aAssignDesc` (S1aR2AssignD).
 
-Named premises: [P] `MaxSpi`, [P] `ArchPlat`, [P] `KTab`, as in `s1aStepR2`.
+Named premises: [P] `P0.ArchTotal`, [P] `MaxSpi`, [P] `ArchPlat`, [P] `KTab`, [P] `A64FrameMasks`, as in
+`s1aStepR2`.
 -/
 import Fl4ProofsA64.P1.S1aHiDelR
 import Fl4ProofsA64.P1.S1aR2AssignD

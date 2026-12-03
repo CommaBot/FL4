@@ -275,13 +275,13 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 set_option maxHeartbeats 4000000 in
 /-- **One alias insert** (see the module docstring). -/
-theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S → A → Fl4Spec.State Unit → Prop}
+theorem sub_stepMap {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S → A → Fl4Spec.State Unit → Prop}
     (hH : VsSubHyps st A P L4 L3 L2 L1 th SR) (hPl : Placed th) (hPP : PtPlaced L4 L3 L2 L1)
     {pp : U64} {rs : Nat} (hpp : th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
-    {ptr rt fa fv : U64} {mm : Bool} {rv : Bool} (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    {ptr rt fa fv : U64} {mm ep : Bool} {rv : Bool} (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hVP : VsPlaced P (L.ksb s))
     (hVO : ∀ b, VsWrite P (L.ksb s) b → OutsideObjects th b) (hPO : ∀ b, PtWAll L4 L3 L2 L1 b → OutsideObjects th b)
-    (hS : SubRel st th P L4 L3 L2 L1 SR (cslotAddr (pp.bv, idx)) (.Frame ptr .Large rt false mm false fa fv) rv s a σ G)
+    (hS : SubRel st th P L4 L3 L2 L1 SR (cslotAddr (pp.bv, idx)) (.Frame ptr .Large rt false mm ep fa fv) rv s a σ G)
     (hal : ptr.val % 2 ^ 21 = 0)
     {dp : U64} {r : Nat} (hdp : th dp = some (.cnode r)) (hr : r < 64) {k : Nat} (hk : k < 2 ^ r)
     (hdst : capAt (L.mem s) (slotAddr dp.bv (BitVec.ofNat 64 k)) = ok .Null)
@@ -291,7 +291,7 @@ theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S �
       (slotAddr dp.bv (BitVec.ofNat 64 k)) ⦃ s' => ∃ σ',
         Fl4Spec.capInsert (Z := Unit) (absCap (.Frame q .Small vm false false false 0#u64 0#u64)) (pp.bv, idx)
           (dp.bv, Fl4Spec.natToCref r k) σ = ({((), σ')}, False) ∧
-        SubRel st th P L4 L3 L2 L1 SR (cslotAddr (pp.bv, idx)) (.Frame ptr .Large rt false mm false fa fv) rv s' a σ'
+        SubRel st th P L4 L3 L2 L1 SR (cslotAddr (pp.bv, idx)) (.Frame ptr .Large rt false mm ep fa fv) rv s' a σ'
           (insG G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
         L.ksb s' = L.ksb s ∧
         MdbStep (L.mem s) G (L.mem s') (insG G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
@@ -300,7 +300,7 @@ theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S �
   set src := cslotAddr (pp.bv, idx) with hsrcdef
   set dest := slotAddr dp.bv (BitVec.ofNat 64 k) with hdestdef
   set c : capability.Cap := .Frame q .Small vm false false false 0#u64 0#u64 with hcdef
-  set srcC : capability.Cap := .Frame ptr .Large rt false mm false fa fv with hsrcCdef
+  set srcC : capability.Cap := .Frame ptr .Large rt false mm ep fa fv with hsrcCdef
   have hAs : AbsSlot th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
   have hs : IsSlot th src := hAs.isSlot
   have hd : IsSlot th dest := ⟨dp, k, Or.inl ⟨r, hdp, hk⟩, rfl⟩
@@ -341,7 +341,7 @@ theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S �
   set A := absCap c with hAdef
   have hsetd := setCap_cnode (Z := Unit) A hkd hwfd hlen
   have hci := capInsert_eq hgs hgd (setUntyped_skip (by simp [Fl4Spec.isUntypedCap, hAdef, absCap])) hsetd rfl rfl
-  have hbs : baseF srcC = ptr.val := (frame_range ptr .Large rt false mm fa fv false).1
+  have hbs : baseF srcC = ptr.val := (frame_range ptr .Large rt false mm fa fv ep).1
   have hov : ∀ w ∈ G.chains.flatten, Ovl (absCap c) (absCap (capV (L.mem s) w)) →
       isFrame (capV (L.mem s) w) = true ∧ ∃ ch ∈ G.chains, src ∈ ch ∧ w ∈ ch :=
     fun w hw h => hfr w hw q vm (by rw [hbs]; exact hq1) (by rw [hbs]; omega) h
@@ -382,7 +382,7 @@ theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S �
     exact this.symm
   -- the alias's range
   have hsF : isFrame (capV (L.mem s) src) = true := by rw [capV_of_capAt hcap]; rfl
-  obtain ⟨bs, ts⟩ := frame_range ptr .Large rt false mm fa fv false
+  obtain ⟨bs, ts⟩ := frame_range ptr .Large rt false mm fa fv ep
   obtain ⟨bc, tc⟩ := frame_range q .Small vm false false 0#u64 0#u64 false
   have hmL : (maskF (fbitsF .Large)).val = 2 ^ 21 - 1 := by
     rw [maskF_val (by rw [fbitsF_val]; decide), fbitsF_val]; rfl
@@ -461,7 +461,7 @@ theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S �
       hq1 (by omega) (Vs.large_aligned hV hM)
   have hVC' : VsCapsW P L4 L3 L2 L1 (L.mem s') (insG G src dest rv) :=
     hVC.insert_copy hsrcm rv (fun _ => by
-        rw [hctx.cd]; exact (vcap_alias (hVC.atOK hM hs hcap (by simp) (fun _ _ _ => by simp)) hq1 hq2 hqal).toW)
+        rw [hctx.cd]; exact (vcap_aliasMap (hVC.atOK hM hs hcap (by simp) (fun _ _ _ => by simp)) hq1 hq2 hqal).toW)
       (fun h => by rw [hctx.cz hsrcm]; exact h) (fun z hz _ _ => hctx.cz hz)
   have hMS : MdbStep (L.mem s) G (L.mem s') (insG G src dest rv) :=
     MdbStep.frameAlias hM hI rv hsrcm hdestm (capV_of_capAt hcap) hctx.cd hq1 (by omega)
@@ -476,6 +476,30 @@ theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S �
     by_cases h2 : y = src
     · rw [if_pos h2, h2, hcap]; rfl
     · rw [if_neg h2]
+
+/-- One alias insert from a native-map source. -/
+theorem sub_step {A : Type} {th : TypedHeap} {P L4 L3 L2 L1 : Set U64} {SR : S → A → Fl4Spec.State Unit → Prop}
+    (hH : VsSubHyps st A P L4 L3 L2 L1 th SR) (hPl : Placed th) (hPP : PtPlaced L4 L3 L2 L1)
+    {pp : U64} {rs : Nat} (hpp : th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
+    {ptr rt fa fv : U64} {mm : Bool} {rv : Bool} (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hVP : VsPlaced P (L.ksb s))
+    (hVO : ∀ b, VsWrite P (L.ksb s) b → OutsideObjects th b) (hPO : ∀ b, PtWAll L4 L3 L2 L1 b → OutsideObjects th b)
+    (hS : SubRel st th P L4 L3 L2 L1 SR (cslotAddr (pp.bv, idx)) (.Frame ptr .Large rt false mm false fa fv) rv s a σ G)
+    (hal : ptr.val % 2 ^ 21 = 0)
+    {dp : U64} {r : Nat} (hdp : th dp = some (.cnode r)) (hr : r < 64) {k : Nat} (hk : k < 2 ^ r)
+    (hdst : capAt (L.mem s) (slotAddr dp.bv (BitVec.ofNat 64 k)) = ok .Null)
+    {q vm : U64} (hq1 : ptr.val ≤ q.val) (hq2 : q.val + 4096 ≤ ptr.val + 2 ^ 21) (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3)
+    (hqal : q.val % 4096 = 0) :
+    cdt.insert st s (.Frame q .Small vm false false false 0#u64 0#u64) (cslotAddr (pp.bv, idx))
+      (slotAddr dp.bv (BitVec.ofNat 64 k)) ⦃ s' => ∃ σ',
+        Fl4Spec.capInsert (Z := Unit) (absCap (.Frame q .Small vm false false false 0#u64 0#u64)) (pp.bv, idx)
+          (dp.bv, Fl4Spec.natToCref r k) σ = ({((), σ')}, False) ∧
+        SubRel st th P L4 L3 L2 L1 SR (cslotAddr (pp.bv, idx)) (.Frame ptr .Large rt false mm false fa fv) rv s' a σ'
+          (insG G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
+        L.ksb s' = L.ksb s ∧
+        MdbStep (L.mem s) G (L.mem s') (insG G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
+        ∀ y, IsSlot th y → y ≠ slotAddr dp.bv (BitVec.ofNat 64 k) → capAt (L.mem s') y = capAt (L.mem s) y ⦄ :=
+  sub_stepMap hH hPl hPP hpp hidx s a σ G hVP hVO hPO hS hal hdp hr hk hdst hq1 hq2 hvm hqal
 
 
 /-- The spec's insert of alias `d.1` into slot `d.2`. -/

@@ -7,6 +7,10 @@ base), then the virtual base (ScTmoCtBase `JTH.tmoBaseCtJ`) and the send
 to the queue head: `JAtZ.sendTmoRecvCtIJ` (the sender left `Inactive`) or
 `JAtZ.sendTmoRecvCtPJ` (the reply pushed), as XTopJointFaultTmo's
 `JAtZ.runTmoRecvJ`. Platform facts `hmax`/`htu` [P] as there.
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2) Over `JAtZB` with `NatFoot` from the hole's base (`JTH.j0 :
+JAtZB`): the virtual base's `NatFoot` (ScTmoCtBase) composed with the send's (ScTmoCtRecvI/P's
+`JAtZB.sendTmoRecvCtIJ` / `PJ`, from the virtual base).
 -/
 import Fl4Proofs.P3.ScTmoCtRecvP
 open Aeneas Aeneas.Std Result
@@ -66,7 +70,7 @@ theorem JTH.tmoRecvJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A
     faults.handle_timeout st arI s a t (error.Fault.Timeout b) ⦃ res => ∃ z ∈
       (Fl4Spec.handleTimeout (Z := Unit) t.bv (.timeout b.bv) σ).1,
       ∃ (V : XVs) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D' res.1 res.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D' res.1 res.2 z.2 ∧ NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ := by
   have J := Hj.j0
   have hO := Hj.ksc
   have hP0 := J.ip
@@ -148,7 +152,7 @@ theorem JTH.tmoRecvJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A
     obtain rfl : gr = gr' := hgr.symm
     refine WP.spec_bind (Pₘ := fun r : Bool × S × A => ∃ z ∈ (Fl4Spec.handleTimeout (Z := Unit) t.bv (.timeout b.bv) σ).1,
       ∃ (V : XVs) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D' r.2.1 r.2.2 z.2) ?_ ?_
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D' r.2.1 r.2.2 z.2 ∧ NatFoot (L := L) Z s0 σ0 r.2.1 z.2) ?_ ?_
     swap
     · rintro ⟨b0, s2, a2⟩ hr0
       exact (WP.spec_ok _).2 hr0
@@ -221,7 +225,7 @@ theorem JTH.tmoRecvJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A
       exact Or.inl (Or.inr ⟨t, ht, K, k1, k2, k3, k4, k5, k6⟩)
     have hW7 : P1.WritesIn st s s7 (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ) := hC2.1
     have hst : sc.bv ≠ t.bv := fun e => by rw [e, hk] at hky; cases hky
-    obtain ⟨sB, hwB, hfB, V0, J0⟩ := Hj.tmoBaseCtJ hAT hmax htu ht htc hk hrr hsc hxsc hscc hky hya hres hnq hidt b
+    obtain ⟨sB, hwB, hfB, V0, J0, F0⟩ := Hj.tmoBaseCtJ hAT hmax htu ht htc hk hrr hsc hxsc hscc hky hya hres hnq hidt b
     have hrun : Fl4Spec.runnable x.tcbState = true := by rcases hrr with e | e <;> rw [e] <;> rfl
     have hI7' : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s7
         (updK σ t.bv (.tcb { x with tcbState := x.tcbState, tcbFault := some (.timeout b.bv) })) := by
@@ -245,8 +249,8 @@ theorem JTH.tmoRecvJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A
     · refine WP.spec_bind (J0.sendTmoRecvCtPJ hAT hmax htu ht hk htc hres hnq hidt hsc hxsc hky b
         (fun q h1 h2 => tmoCtSt_kh h1 h2) (tmoCtSt_kt hst) tmoCtSt_ksc tmoCtSt_sk tmoCtSt_rq hwB hfB
         (ts := x.tcbState) hrun hI7' hblk7 hW7 hfoot7 hcb7 hpE hke bdg g gr hpush.1 hD hya hpush.2) ?_
-      rintro ⟨s', a'⟩ ⟨z, hz, V, Lst', hJ⟩
-      exact (WP.spec_ok _).2 ⟨((), z.2), handleTimeout_mem hk hth _ (fin z hz), V, Lst', D, hJ⟩
+      rintro ⟨s', a'⟩ ⟨z, hz, V, Lst', hJ, hF⟩
+      exact (WP.spec_ok _).2 ⟨((), z.2), handleTimeout_mem hk hth _ (fin z hz), V, Lst', D, hJ, J.natTrans F0 hF.cast⟩
     · have hno : (g = false ∧ gr = false) ∨ ∀ xd, σ.kheap d'.bv = some (.tcb xd) →
           ∀ e' rep dd, xd.tcbState = .blockedOnReceive e' rep dd → rep = none := by
         by_cases hgg : g = true ∨ gr = true
@@ -264,8 +268,8 @@ theorem JTH.tmoRecvJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A
       refine WP.spec_bind (J0.sendTmoRecvCtIJ hmax htu ht hk htc hres hsc hxsc hky b
         (fun q h1 h2 => tmoCtSt_kh h1 h2) (tmoCtSt_kt hst) tmoCtSt_ksc tmoCtSt_sk tmoCtSt_rq hwB hfB
         (ts := x.tcbState) hrun hI7' hblk7 hW7 hfoot7 hcb7 hpE hke bdg g gr hno) ?_
-      rintro ⟨s', a'⟩ ⟨z, hz, V, Lst', hJ⟩
-      exact (WP.spec_ok _).2 ⟨((), z.2), handleTimeout_mem hk hth _ (fin z hz), V, Lst', D, hJ⟩
+      rintro ⟨s', a'⟩ ⟨z, hz, V, Lst', hJ, hF⟩
+      exact (WP.spec_ok _).2 ⟨((), z.2), handleTimeout_mem hk hth _ (fin z hz), V, Lst', D, hJ, J.natTrans F0 hF.cast⟩
   all_goals simp [absCap] at habs6
 
 end

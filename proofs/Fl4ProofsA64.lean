@@ -202,6 +202,7 @@ import Fl4ProofsA64.P1.QueueZombieS
 import Fl4ProofsA64.P1.QueueVsPt
 import Fl4ProofsA64.P1.QueueVsTy
 import Fl4ProofsA64.P1.QueueVsWs
+import Fl4ProofsA64.P1.QueueZombieB
 import Fl4ProofsA64.P1.QueueZombieP
 import Fl4ProofsA64.P1.QueueZombiePDec
 import Fl4ProofsA64.P1.QueueVsPool
@@ -297,6 +298,11 @@ import Fl4ProofsA64.P1.MdbUtV
 import Fl4ProofsA64.P1.MdbUtVD
 import Fl4ProofsA64.P1.MdbSysZ
 import Fl4ProofsA64.P1.MdbLive
+import Fl4ProofsA64.P1.MdbBufH
+import Fl4ProofsA64.P1.MdbIdP
+import Fl4ProofsA64.P1.MdbScP
+import Fl4ProofsA64.P1.MdbCtOff
+import Fl4ProofsA64.P1.MdbFrOff
 import Fl4ProofsA64.P1.MdbLiveC
 import Fl4ProofsA64.P1.MdbLiveU
 import Fl4ProofsA64.P1.MdbLiveD
@@ -861,12 +867,6 @@ import Fl4ProofsA64.P2.VtMv
 import Fl4ProofsA64.P2.VtLP
 import Fl4ProofsA64.P2.CutVtA
 import Fl4ProofsA64.P2.GateAgA
-import Fl4ProofsA64.P1.QueueZombieB
-import Fl4ProofsA64.P1.MdbBufH
-import Fl4ProofsA64.P1.MdbIdP
-import Fl4ProofsA64.P1.MdbScP
-import Fl4ProofsA64.P1.MdbCtOff
-import Fl4ProofsA64.P1.MdbFrOff
 import Fl4ProofsA64.P1.MdbSetCapG
 import Fl4ProofsA64.P2.BootEpA
 import Fl4ProofsA64.P1.BootW1
@@ -1103,6 +1103,9 @@ import Fl4ProofsA64.P2.E2EPStartA
 import Fl4ProofsA64.P2.BootVsL
 import Fl4ProofsA64.P2.BootEpP
 import Fl4ProofsA64.P2.BootStartP
+import Fl4ProofsA64.P2.MdbKeepA
+import Fl4ProofsA64.P2.MdbKeepPmA
+import Fl4ProofsA64.P2.MdbKeepDelA
 import Fl4ProofsA64.P1.BootSysL0
 import Fl4ProofsA64.P1.BootMdb1
 import Fl4ProofsA64.P1.BootSysL1
@@ -1542,3 +1545,13 @@ import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
 import Fl4ProofsA64.P3.Stage3VsWriteA
 import Fl4ProofsA64.P3.Stage3FieldsA
+import Fl4ProofsA64.P2.GlueAdeqA
+import Fl4ProofsA64.P2.GlueRepA
+import Fl4ProofsA64.P2.MdbEditA
+import Fl4ProofsA64.P2.MdbWireA
+import Fl4ProofsA64.P2.MdbWirePDA
+import Fl4ProofsA64.P2.MdbBootP
+import Fl4ProofsA64.P2.BufWireA
+import Fl4ProofsA64.P2.DelLkA
+import Fl4ProofsA64.P2.GateExecA
+import Fl4ProofsA64.P2.GateBootA

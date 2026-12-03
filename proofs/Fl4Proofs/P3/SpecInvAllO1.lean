@@ -18,6 +18,16 @@ premise `OnlyIdle`.
   `fl4KernelEntrySyscall`, bottom-up (`oi_auto`), generated from the spec's
   call graph by invA's gen.py (scratch/g1c, untracked: `sh mkoi.sh`); the
   recursive ones by invA's manual.py texts. Parts 2-6: SpecInvAllO2..O6.
+
+(mmuAD gen 42b79, ruling item 2, route (B)) **Generalised in place over the
+excluded state**: the family's parameter `N` is now an `OIx` — a thread state
+`k` the spec never writes (`IdleThreadState` or `runningVM`, `OIx.hk`) and the
+threads `E` exempt from it; `oiQ N p x := x.tcbState = N.k → N.E p`. An
+`ObjRef` coerces to `OIx.idle` (`k := IdleThreadState`, `E := (· = N)`), so
+`oiQ ↑N` is the old `oiQ N` definitionally and the statements read as before;
+`oi_setThreadState`'s side condition is `ts ≠ N.k ∨ N.E t`. At `k :=
+runningVM` the family gives P3/VmPerfRvm's `RvmSub` frame of the extended
+dispatcher. `OIx.ne` / `oiQ_of_ne`: a literal state other than both.
 -/
 import Fl4Proofs.P3.SpecInvFaultTcbsT
 open Classical
@@ -30,16 +40,37 @@ noncomputable section
 set_option maxHeartbeats 1000000
 set_option maxErrors 2000
 
-/-- A TCB in `IdleThreadState` sits at `N`. -/
-def oiQ (N : ObjRef) (p : ObjRef) (x : Tcb) : Prop := x.tcbState = .idleThreadState → p = N
+/-- (gen 42b79) **An excluded thread state and its exempt threads** (module docstring): `k` is a state no spec
+write produces (`IdleThreadState`, written only at boot, or `runningVM`, written only by `vmEnterF`). -/
+structure OIx where
+  /-- The excluded state. -/
+  k : ThreadState
+  /-- The threads allowed in it. -/
+  E : ObjRef → Prop
+  hk : k = .idleThreadState ∨ k = .runningVM
 
-/-- Only the thread at `N` is in `IdleThreadState`. -/
-abbrev OIS (N : ObjRef) (σ : State Unit) : Prop := TP (oiQ N) σ
+/-- The idle instance: only the thread at `N` is in `IdleThreadState`. -/
+def OIx.idle (N : ObjRef) : OIx := ⟨.idleThreadState, (· = N), Or.inl rfl⟩
 
-variable {N : ObjRef}
+instance : Coe ObjRef OIx := ⟨OIx.idle⟩
 
-abbrev OIK {α : Type} (N : ObjRef) (m : NonDet (State Unit) α) : Prop := IK (OIS N) m
-abbrev OIKE {ε α : Type} (N : ObjRef) (m : NonDetE (State Unit) ε α) : Prop := IKE (OIS N) m
+/-- A state other than `IdleThreadState` and `runningVM` is not the excluded one. -/
+theorem OIx.ne (N : OIx) {ts : ThreadState} (h1 : ts ≠ .idleThreadState) (h2 : ts ≠ .runningVM) : ts ≠ N.k := by
+  rcases N.hk with e | e <;> rw [e] <;> assumption
+
+/-- A TCB in `N.k` is one of `N.E` (gen 42b79; for `N := ↑n`: a TCB in `IdleThreadState` sits at `n`). -/
+def oiQ (N : OIx) (p : ObjRef) (x : Tcb) : Prop := x.tcbState = N.k → N.E p
+
+theorem oiQ_of_ne {N : OIx} {p : ObjRef} {x : Tcb} (h1 : x.tcbState ≠ .idleThreadState)
+    (h2 : x.tcbState ≠ .runningVM) : oiQ N p x := fun h => absurd h (N.ne h1 h2)
+
+/-- Only the threads of `N.E` are in `N.k` (for `N := ↑n`: only the thread at `n` is in `IdleThreadState`). -/
+abbrev OIS (N : OIx) (σ : State Unit) : Prop := TP (oiQ N) σ
+
+variable {N : OIx}
+
+abbrev OIK {α : Type} (N : OIx) (m : NonDet (State Unit) α) : Prop := IK (OIS N) m
+abbrev OIKE {ε α : Type} (N : OIx) (m : NonDetE (State Unit) ε α) : Prop := IKE (OIS N) m
 
 /-- The side conditions of the TCB-writer leaves. -/
 macro "oi_side" : tactic => `(tactic| first
@@ -58,7 +89,13 @@ macro "oi_side" : tactic => `(tactic| first
   | (simp; done)
   | (split <;> simp <;> done)
   | (simp [oiQ, defaultTcb]; done)
-  | decide)
+  | decide
+  | (intro _ _; refine oiQ_of_ne ?_ ?_ <;> simp [defaultTcb] <;> done)
+  | (left; refine OIx.ne _ ?_ ?_ <;> decide)
+  | (left; refine OIx.ne _ ?_ ?_ <;> simp <;> done)
+  | (left; refine OIx.ne _ ?_ ?_ <;> split <;> simp <;> done)
+  | (intro _ _ _; refine oiQ_of_ne ?_ ?_ <;> simp <;> done)
+  | (refine oiQ_of_ne ?_ ?_ <;> simp [defaultTcb] <;> done))
 
 syntax "oi_leaf" : tactic
 macro_rules | `(tactic| oi_leaf) => `(tactic| fail "no oi_leaf")
@@ -79,9 +116,10 @@ macro_rules | `(tactic| oi_leaf) => `(tactic| ((with_reducible refine tp_retypeR
 macro_rules | `(tactic| oi_leaf) => `(tactic| ((with_reducible refine tp_retypeRegion _ _ _ _ _ ?_); oi_side))
 macro_rules | `(tactic| oi_leaf) => `(tactic| with_reducible exact tp_deleteObjects _ _)
 
-/-- **`set_thread_state`** (hand lemma): any state but `IdleThreadState` (no spec
-call site writes it: every site passes another literal), or the idle thread itself. -/
-theorem oi_setThreadState (t : ObjRef) (ts : ThreadState) (h : ts ≠ .idleThreadState ∨ t = N) :
+/-- **`set_thread_state`** (hand lemma): any state but `N.k` (no spec call site
+writes `IdleThreadState` or `runningVM`: every site passes another literal), or an
+exempt thread (for `N := ↑n`: the idle thread itself). -/
+theorem oi_setThreadState (t : ObjRef) (ts : ThreadState) (h : ts ≠ N.k ∨ N.E t) :
     OIK N (setThreadState (Z := Unit) t ts) := by
   unfold setThreadState
   refine ik_bind (tp_threadSet _ _ fun _ _ hs => h.resolve_left (not_not.2 hs)) fun _ => ?_
@@ -97,8 +135,8 @@ theorem oi_optionUpdateThread {α : Type} (t : ObjRef) (fn : α → Tcb → Tcb)
 macro_rules | `(tactic| oi_leaf) => `(tactic| ((with_reducible refine oi_optionUpdateThread _ _ _ ?_); oi_side))
 
 /-- **Retype** (hand lemma): a new TCB is `defaultTcb` (Inactive). -/
-theorem oi_defaultTcb (p : ObjRef) (d : Domain) : oiQ N p (defaultTcb d) := by
-  simp [oiQ, defaultTcb]
+theorem oi_defaultTcb (p : ObjRef) (d : Domain) : oiQ N p (defaultTcb d) :=
+  oiQ_of_ne (by simp [defaultTcb]) (by simp [defaultTcb])
 
 theorem oi_archActivateIdleThread (_t : ObjRef) : OIK N (archActivateIdleThread (Z := Unit) _t) := by
   unfold archActivateIdleThread; oi_auto

@@ -8,6 +8,11 @@ the timeout faults keep it (P1's `TmoKG`, unchanged). With `G` = "an `IpcW`
 footprint from the start without node identity words" (`P2/FootN5.lean`)
 this is the budget path's frame: no core's idle words, no other core's
 current thread, action or current SC are written. No premise.
+
+(mmuAD gen 42b74) **`TmoKCv`**: the timeout faults are asked only where `end_timeslice` raises one (the current SC
+not round-robin, its period kept from the start, the current thread's timeout handler valid, `can_timeout_fault`):
+`end_timeslice.allGNv`, `charge_budget.allGNv` (`htmo` only when `can_timeout_fault`), `check_budget.allGNv`; the
+`allGN` names are their `TmoKC` corollaries (`TmoKC.v`), statements unchanged.
 -/
 import Fl4Proofs.P2.FootN2
 import Fl4Proofs.P1.QueueBudgetG
@@ -83,14 +88,35 @@ def TmoKC (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine
     SCsOK st T Ω Sg Scs Z Ac s → WritesIn st s0 s (ChgW st Scs Z s0) → CurOK st T s → G s →
     faults.handle_timeout st ar s a (L.curW s) (error.Fault.Timeout f) ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄
 
-/-- seL4 `endTimeslice` (`KWN` frame). -/
-theorem sched.end_timeslice.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : Bool)
+/-- (mmuAD gen 42b74) **`TmoKC` asked only where `end_timeslice` raises the fault**: at a state `s` reached from `s0`
+by `ChgW` writes with the current SC's period kept, the SC not round-robin (`PERIOD ≠ 0`) and the current thread's
+timeout handler valid (an endpoint cap). `TmoKC.v`: `TmoKC` gives it. -/
+def TmoKCv (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (T Cs Ω : Set U64)
+    (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat) (Ac : Set U64) (s0 : S) (G : S → Prop) : Prop :=
+  ∀ (s : S) (a : A) (f : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+    SchedQueuesInv st T Cs Ω H s Q R → BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s → SgOK st Ω Sg s →
+    SCsOK st T Ω Sg Scs Z Ac s → WritesIn st s0 s (ChgW st Scs Z s0) →
+    L.rperiod s (L.cscW s) = L.rperiod s0 (L.cscW s0) → CurOK st T s → G s →
+    L.rperiod s (L.cscW s) ≠ 0#u64 → faults.valid_timeout_handler st s (L.curW s) = ok true →
+    faults.handle_timeout st ar s a (L.curW s) (error.Fault.Timeout f) ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄
+
+theorem TmoKC.v {A : Type _} {ar : machine.Arch A} {s0 : S} {G : S → Prop}
+    (h : TmoKC st ar T Cs Ω H Sg Rp Scs Nt Z Ac s0 G) : TmoKCv st ar T Cs Ω H Sg Rp Scs Nt Z Ac s0 G :=
+  fun s a f Q R q b x g c w _ o hG _ _ => h s a f Q R q b x g c w o hG
+
+/-- seL4 `endTimeslice` (`KWN` frame). (mmuAD gen 42b74) The timeout fault asked only where FL4 raises it
+(`htmo`: `can_timeout_fault`, the current SC not round-robin, the current thread's timeout handler valid, at the
+start state); `end_timeslice.allGN` is its `TmoKC` corollary. -/
+theorem sched.end_timeslice.allGNv (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : Bool)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hc : CurOK st T s)
     {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → FootN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2)
     (hGA : ∀ s1 : S, G s1 → ActOut st T Kp s1 ∧ (L.curW s1 ∉ Kp)) (hG : G s)
-    (htmo : TmoKC st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
+    (htmo : ∀ f : U64, cto = true → L.rperiod s (L.cscW s) ≠ 0#u64 →
+      faults.valid_timeout_handler st s (L.curW s) = ok true →
+      faults.handle_timeout st ar s a (L.curW s) (error.Fault.Timeout f) ⦃ s' _ =>
+        BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄) :
     sched.end_timeslice st ar s a cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ := by
   have E := end_suffGN hA s a Q R h hB hX hSg hS hc hGF hGA hG
   unfold sched.end_timeslice
@@ -99,24 +125,43 @@ theorem sched.end_timeslice.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : 
   have e1 : sc = L.cscW s := sc_post
   have e2 : ct = L.curW s := ct_post
   subst e1 e2
-  step with sporadic.is_round_robin.spec as ⟨rr⟩
+  step with sporadic.is_round_robin.spec as ⟨rr, hrr⟩
   step with obj.Tcb.state.spec
-  refine WP.spec_bind (Pₘ := fun _ => True) ?_ fun valid _ => ?_
+  refine WP.spec_bind (Pₘ := fun v => v = true → faults.valid_timeout_handler st s (L.curW s) = ok true) ?_
+    fun valid hvalid => ?_
   · split
-    · exact P0.faults.valid_timeout_handler.p0 st s _ L.total
+    · exact WP.spec_mono (spec_eq' (P0.faults.valid_timeout_handler.p0 st s _ L.total)) fun v hv e => by
+        rw [hv.1, e]
     · simp
   split
-  · split
+  · rename_i hcto
+    split
     · exact E
-    · split
-      · step with P0.obj.Sc.badge.p0 st _ s L.total as ⟨badge⟩
-        exact htmo s a _ Q R h hB hX hSg hS (WritesIn.refl _ _) hc hG
+    · rename_i hrr0
+      split
+      · rename_i hv0
+        step with P0.obj.Sc.badge.p0 st _ s L.total as ⟨badge⟩
+        exact htmo badge hcto (fun e => hrr0 (by rw [hrr, e]; rfl)) (hvalid hv0)
       · exact E
   · exact E
 
+/-- seL4 `endTimeslice` (`KWN` frame): `end_timeslice.allGNv` with `TmoKC` (statement unchanged). -/
+theorem sched.end_timeslice.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : Bool)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hc : CurOK st T s)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → FootN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2)
+    (hGA : ∀ s1 : S, G s1 → ActOut st T Kp s1 ∧ (L.curW s1 ∉ Kp)) (hG : G s)
+    (htmo : TmoKC st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
+    sched.end_timeslice st ar s a cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
+  sched.end_timeslice.allGNv hA s a cto Q R h hB hX hSg hS hc hGF hGA hG
+    fun f _ _ _ => htmo s a f Q R h hB hX hSg hS (WritesIn.refl _ _) hc hG
+
 set_option maxHeartbeats 1000000 in
-/-- seL4 `chargeBudget` (`KWN` frame; P1 `charge_budget.allG`). -/
-theorem sched.charge_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (used : U64) (cto : Bool)
+/-- seL4 `chargeBudget` (`KWN` frame; P1 `charge_budget.allG`). (mmuAD gen 42b74) The timeout faults asked as
+`TmoKCv` and only when `can_timeout_fault` (`end_timeslice.allGNv`); `charge_budget.allGN` is its `TmoKC`
+corollary. -/
+theorem sched.charge_budget.allGNv (hA : P0.ArchTotal ar) (s : S) (a : A) (used : U64) (cto : Bool)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
@@ -124,7 +169,7 @@ theorem sched.charge_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (used :
     (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
     {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → FootN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2)
     (hGA : ∀ s1 : S, G s1 → ActOut st T Kp s1 ∧ (L.curW s1 ∉ Kp)) (hG : G s)
-    (htmo : TmoKC st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
+    (htmo : cto = true → TmoKCv st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
     sched.charge_budget st ar s a used cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ := by
   have hcS : L.cscW s ∈ Scs := hX.2.2.cur
   have hcT0 : L.curW s ∈ T := h.curT
@@ -241,6 +286,27 @@ theorem sched.charge_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (used :
     · rw [nodeAt_of_ksb w2.1, w2.2.1]
       exact ⟨kw_node h.cur (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]),
         notIdW_node h.nodes h.cur (by simp [layout.node.CONSUMED]) (idOff_ge (by simp [layout.node.CONSUMED]))⟩
+  have P3 : L.rperiod s3 (L.cscW s3) = L.rperiod s (L.cscW s) := by
+    obtain ⟨hP, hz⟩ := hX.1.sc _ hcS
+    obtain ⟨h8, h128, -⟩ := sc_lo hP hz
+    have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
+    have hv0 := sc_word_val hP hz (o := layout.sc.PERIOD) (by simp [layout.sc.PERIOD])
+    have hN2 := h2.nodes _ h2.cur
+    have wn : WritesIn st s2 s3 (fun b => b = L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) := by
+      rw [s3_post]; exact writesIn_wr (nodeAt_aligned hN2 (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]))
+    have hal : Aligned (periodA (L.cscW s)) := by
+      unfold Aligned periodA; rw [hv0]; simp [layout.sc.PERIOD]; omega
+    have hin : InSC (L.cscW s) (Z (L.cscW s)) (periodA (L.cscW s)) := by
+      unfold periodA; refine ⟨by rw [hv0]; simp, by rw [hv0]; simp [layout.sc.PERIOD]⟩
+    rw [ecs3, ecs2]
+    unfold LawfulStore.rperiod
+    refine (w2.trans wn).mem_eq hal ?_
+    rintro ((hh | e) | e)
+    · have h1 := hh.1; unfold periodA at h1; rw [hv0] at h1; simp [layout.sc.PERIOD] at h1
+    · have h1 := congrArg UScalar.val e; unfold periodA at h1; rw [hv0, hv] at h1
+      simp [layout.sc.PERIOD, layout.sc.CONSUMED] at h1
+    · exact out_ne_node (h2.omega _ (hX.1.scW _ hcS _ hal hin)) h2.cur hN2 (by simp [layout.node.CONSUMED])
+        (congrArg UScalar.val e).symm
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
   have e2 : ct = L.curW s3 := ct_post
   subst e2
@@ -253,9 +319,8 @@ theorem sched.charge_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (used :
       rw [ec3, ec2, (f3 _ hcT).1, (f2 _ hcT).1]
     have hc : CurOK st T s3 := ⟨hrun, hbd, hrl, by
       rw [ecs3, ecs2, esc]; exact hcsc (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
-    refine WP.spec_bind (sched.end_timeslice.allGN hA s3 a cto Q R h3 hB3 hX3 hSg3 hS3 hc hGF hGA G3
-      (fun s' a' f' Q' R' q' b' x' g' c' w' o' G' => htmo s' a' f' Q' R' q' b' x' g' c' ((W3.trans w').mono fun b hb =>
-        hb.elim id fun hb => hb.imp id fun e => by rw [e, nodeAt_of_ksb W3.1, W3.2.1]) o' G')) ?_
+    refine WP.spec_bind (sched.end_timeslice.allGNv hA s3 a cto Q R h3 hB3 hX3 hSg3 hS3 hc hGF hGA G3
+      (fun f' hcto hp hv => htmo hcto s3 a f' Q R h3 hB3 hX3 hSg3 hS3 W3 P3 hc G3 hp hv)) ?_
     rintro ⟨s4, a1⟩ ⟨⟨⟨Q4, R4, h4⟩, hB4, hX4, hSg4, hS4⟩, g4⟩
     try simp only [WP.uncurry'_pair]
     refine WP.spec_bind (WP.spec_and (sched.reschedule_required.sch s4 Q4 R4 h4 hB4 hSg4)
@@ -270,8 +335,8 @@ theorem sched.charge_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (used :
   · simp only [WP.spec_ok, WP.uncurry'_pair]
     exact ⟨⟨⟨Q, R, h3⟩, hB3, hX3, hSg3, hS3⟩, G3⟩
 
-/-- seL4 `checkBudget` (`KWN` frame). -/
-theorem sched.check_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- seL4 `chargeBudget` (`KWN` frame): `charge_budget.allGNv` with `TmoKC` (statement unchanged). -/
+theorem sched.charge_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A) (used : U64) (cto : Bool)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
@@ -280,6 +345,20 @@ theorem sched.check_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A)
     {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → FootN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2)
     (hGA : ∀ s1 : S, G s1 → ActOut st T Kp s1 ∧ (L.curW s1 ∉ Kp)) (hG : G s)
     (htmo : TmoKC st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
+    sched.charge_budget st ar s a used cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
+  sched.charge_budget.allGNv hA s a used cto Q R h hB hX hSg hS hcsc hna hcA hGF hGA hG fun _ => htmo.v
+
+/-- seL4 `checkBudget` (`KWN` frame). (mmuAD gen 42b74) The timeout faults asked as `TmoKCv`
+(`charge_budget.allGNv`); `check_budget.allGN` is its `TmoKC` corollary. -/
+theorem sched.check_budget.allGNv (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → FootN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2)
+    (hGA : ∀ s1 : S, G s1 → ActOut st T Kp s1 ∧ (L.curW s1 ∉ Kp)) (hG : G s)
+    (htmo : TmoKCv st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
     sched.check_budget st ar s a ⦃ r s' _ => (BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s') ∧ (r = true → s' = s) ⦄ := by
   unfold sched.check_budget
   step with sched.cur_sc.spec as ⟨sc⟩
@@ -297,7 +376,8 @@ theorem sched.check_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A)
       | exact ⟨⟨hb, hG⟩, fun _ => rfl⟩
       | exact ⟨hb, hG, fun _ => rfl⟩
       | exact ⟨hb, hG⟩
-  · refine WP.spec_bind (sched.charge_budget.allGN hA s a c true Q R h hB hX hSg hS hcsc hna hcA hGF hGA hG htmo) ?_
+  · refine WP.spec_bind (sched.charge_budget.allGNv hA s a c true Q R h hB hX hSg hS hcsc hna hcA hGF hGA hG
+      fun _ => htmo) ?_
     rintro ⟨s1, a1⟩ h1
     try simp only [WP.uncurry'_pair] at h1
     obtain ⟨hb1, g1⟩ := h1
@@ -307,6 +387,19 @@ theorem sched.check_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A)
       | exact ⟨⟨hb1, g1⟩, fun e => absurd e (by simp)⟩
       | exact ⟨hb1, g1, fun e => absurd e (by simp)⟩
       | exact ⟨hb1, g1⟩
+
+/-- seL4 `checkBudget` (`KWN` frame): `check_budget.allGNv` with `TmoKC` (statement unchanged). -/
+theorem sched.check_budget.allGN (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → FootN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2)
+    (hGA : ∀ s1 : S, G s1 → ActOut st T Kp s1 ∧ (L.curW s1 ∉ Kp)) (hG : G s)
+    (htmo : TmoKC st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
+    sched.check_budget st ar s a ⦃ r s' _ => (BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s') ∧ (r = true → s' = s) ⦄ :=
+  sched.check_budget.allGNv hA s a Q R h hB hX hSg hS hcsc hna hcA hGF hGA hG htmo.v
 
 end
 

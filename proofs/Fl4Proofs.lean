@@ -732,6 +732,7 @@ import Fl4Proofs.P3.XTopJointVsSub
 import Fl4Proofs.P3.XTopJointMakePoolSpec
 import Fl4Proofs.P3.XTopJointMakePool
 import Fl4Proofs.P3.SpecPerfCur
+import Fl4Proofs.P3.HandleTopG
 import Fl4Proofs.P3.XTopJointEntry
 import Fl4Proofs.P3.JEntryKs
 import Fl4Proofs.P3.JEntryIrq
@@ -2816,6 +2817,20 @@ import Fl4Proofs.P3.VmCnodeVtxSpec
 import Fl4Proofs.P3.VmCnodeVtx
 import Fl4Proofs.P3.VmCnodeCp
 import Fl4Proofs.P3.VmCnodeAll
+import Fl4Proofs.P3.VmDisp
+import Fl4Proofs.P3.VmHandle
+import Fl4Proofs.P3.VmPerfCur
+import Fl4Proofs.P3.VmHandleTop
+import Fl4Proofs.P3.VmSignal
+import Fl4Proofs.P3.VmOracle
+import Fl4Proofs.P3.VmPerfRvm
+import Fl4Proofs.P3.VmPreempt
+import Fl4Proofs.P3.VmSchedule
+import Fl4Proofs.P3.VmCheck
+import Fl4Proofs.P3.VmFinish
+import Fl4Proofs.P3.VmHiErr
+import Fl4Proofs.P3.VmInvAfter
+import Fl4Proofs.P3.VmKEntry
 import Fl4Proofs.P3.NatFoot
 import Fl4Proofs.P3.EptSetRoot
 import Fl4Proofs.P3.EptSetRootDec
@@ -2925,3 +2940,7 @@ import Fl4Proofs.P2.OwnXfer
 import Fl4Proofs.P2.OwnXferPm
 import Fl4Proofs.P2.V15PlatW
 import Fl4Proofs.P2.BootV15
+import Fl4P2Base.SerialW
+import Fl4P2Base.GateImpl
+import Fl4P2Base.GateLock
+import Fl4P2Base.SafeW

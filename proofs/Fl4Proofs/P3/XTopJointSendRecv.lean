@@ -17,6 +17,12 @@ XTopJointIpcJ's `JSendRestHyp`).
   XTopJointXferG's `JAtZ.xferStepGJ` (any grant; the frames rebuilt from its
   base `σy`), back to `JAtZ` by `JAtZ.bufRebaseX` at its base before
   `JAtZ.wake_postD`.
+
+(mmuAD gen 42b67, option (b) step b3) `unblockRJ`, `sendUnblockJ`, `sendSwitchJ`, `sendTailJ` stated over `JAtZB` in
+place: `unblockRJ`'s post extended by the domain time, `ScTKw` and the `TFoot` writes (P3/JAtZV3SigTail's twin
+`JAtZB.unblockJR` is now its corollary), the other three with the native footprint `NatFoot` (`NatFoot.ofT`,
+`natK_tk`, `nkt_possibleSwitchTo`). The `JAtZ` names are one-line corollaries (`JAtZ.ext_tfoot`, `JAtZB.toJN`),
+statements unchanged. No named premise.
 -/
 import Fl4Proofs.P3.XTopJointXferG
 import Fl4Proofs.P3.BufJ
@@ -72,8 +78,9 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 16000000 in
 /-- **`unblock_check` at `J`, the SC's thread in no release queue** (module
-docstring). -/
-theorem JAtZ.unblockRJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+docstring). (mmuAD gen 42b67) Over `JAtZB` in place, the post extended by the domain time, the spec frame `ScTKw`
+and FL4's `TFoot` writes (P3/JAtZV3SigTail's `JAtZB.unblockJR`, now its corollary). -/
+theorem JAtZB.unblockRJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hnr : t.bv ∉ σ.releaseQueue)
     {p : U64} (hp : p ∈ Z.C) (hxsc : x.tcbSchedContext = some p.bv) (hpc : p.bv ≠ σ.curSc)
     {y : Fl4Spec.SchedContext} {n : Nat} (hky : σ.kheap p.bv = some (.schedContext y n))
@@ -82,7 +89,8 @@ theorem JAtZ.unblockRJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
       (∀ q, q ≠ p.bv → σ'.kheap q = σ.kheap q) ∧ σ'.curThread = σ.curThread ∧
       σ'.idleThread = σ.idleThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
       (∃ z, σ'.kheap p.bv = some (.schedContext z n) ∧ z.scRefillMax = y.scRefillMax ∧ z.scTcb = y.scTcb) ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ := by
+      σ'.domainTime = σ.domainTime ∧ ScTKw (fun _ => False) σ σ' ∧ P1.WritesIn st s s' (TFoot st Z.T Z.N Z.C Z.c s σ) ∧
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ := by
   have hX := J.xtop
   have hS := hX.fin.1.1.1
   have hR : NtfnStateRel Z.N Z.T (L.mem s) σ := hX.fin.1.1.2.2.1
@@ -116,7 +124,11 @@ theorem JAtZ.unblockRJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
     · exact ⟨fun q hq => by simp [updK, hq], rfl, rfl, rfl, rfl, rfl, rfl, rfl, z, by simp [updK],
         by rw [hz], by rw [hz]⟩
   obtain ⟨hkp, e_ct, e_csc, e_tm, e_cons, e_rel, e_idle, e_act, z, hkz, hzm, hzt⟩ := hF
-  refine ⟨σ', he, hkp, e_ct, e_idle, e_rel, ⟨z, hkz, hzm, hzt⟩, ?_⟩
+  have e_dt : σ'.domainTime = σ.domainTime := by
+    rcases unblock_result hky hne mem with ⟨rfl, -⟩ | ⟨z, rfl, -⟩
+    · rfl
+    · rfl
+  refine ⟨σ', he, hkp, e_ct, e_idle, e_rel, ⟨z, hkz, hzm, hzt⟩, e_dt, ?_⟩
   -- the spec frame
   have hK0 : ScTKw (fun _ => False) σ σ' := nkt_refillUnblockCheck p.bv σ _ mem
   have hK : ScTKw (fun q => q = t.bv) σ σ' := hK0.ofFalse
@@ -180,10 +192,25 @@ theorem JAtZ.unblockRJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
     J.deadP_sc_stepQ hX' hwT hK0 (fun _ hp => hp.elim) hL hFK hAI.1 hY' ((hsok.ykeep rfl).dk q.bv) (fun h => h) (J.jcov.dead q hq)
   have hDbg := J.kw_dbg hfoot
   have hKd := J.kw_dbgKeep hfoot
-  exact ⟨Lst', J.sc_frame hwT hK hX' hCR' hRF' hY' hM' (J.sc_buf hwT hK) hRP' (J.sc_apart hwT hK)
+  exact ⟨hK0, hwT, Lst', J.sc_frame hwT hK hX' hCR' hRF' hY' hM' (J.sc_buf hwT hK) hRP' (J.sc_apart hwT hK)
     (J.sc_jpl hwT hK (J.idleW_keep hX'.fin.1.1.1 hFK.2.1 hFK.2.2).2) (J.sc_jcov hwT hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hFK.2.1 hFK.2.2) hKd subset_rfl)
     (J.sc_kern hwT hK hFK hX' hDbg fun _ h => h) (J.sc_utc hwT hK hDbg) hN' hI' hC' hown' hoff hAI
     (J.bsa.bk hBK hsok) hcr ⟨⟨Q1, R1, hq2⟩, hB2, hX2, hS2, hSg2⟩ hKd (J.idleW_keep hX'.fin.1.1.1 hFK.2.1 hFK.2.2).1 J.zD⟩
+
+/-- `JAtZB.unblockRJ` at `JAtZ` (via `JAtZ.toB`; `ext` across the `TFoot` writes). -/
+theorem JAtZ.unblockRJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hnr : t.bv ∉ σ.releaseQueue)
+    {p : U64} (hp : p ∈ Z.C) (hxsc : x.tcbSchedContext = some p.bv) (hpc : p.bv ≠ σ.curSc)
+    {y : Fl4Spec.SchedContext} {n : Nat} (hky : σ.kheap p.bv = some (.schedContext y n))
+    (hya : Fl4Spec.scActive y = true) :
+    sporadic.unblock_check st s p ⦃ s' => ∃ σ', Fl4Spec.refillUnblockCheck (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
+      (∀ q, q ≠ p.bv → σ'.kheap q = σ.kheap q) ∧ σ'.curThread = σ.curThread ∧
+      σ'.idleThread = σ.idleThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      (∃ z, σ'.kheap p.bv = some (.schedContext z n) ∧ z.scRefillMax = y.scRefillMax ∧ z.scTcb = y.scTcb) ∧
+      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.unblockRJ ht hk hnr hp hxsc hpc hky hya)
+    fun _ ⟨σ', he, hkp, h1, h2, h3, hz, _, _, hwT, Lst', B⟩ =>
+      ⟨σ', he, hkp, h1, h2, h3, hz, Lst', B.toJAtZ (J.ext_tfoot hwT)⟩
 
 /-- What `sendUnblockJ` keeps of the spec's state. -/
 def UnblockKeep (σ σ' : Fl4Spec.State Unit) : Prop :=
@@ -193,12 +220,12 @@ def UnblockKeep (σ σ' : Fl4Spec.State Unit) : Prop :=
       y.scRefillMax = y0.scRefillMax ∧ y.scTcb = y0.scTcb)
 
 set_option maxHeartbeats 8000000 in
-/-- **`unblock_sporadic` at `J`** (module docstring). -/
-theorem JAtZ.sendUnblockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+/-- **`unblock_sporadic` at `J`** (module docstring; (mmuAD gen 42b67) over `JAtZB` in place, with `NatFoot`). -/
+theorem JAtZB.sendUnblockJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hnr : t.bv ∉ σ.releaseQueue) :
     endpoint.unblock_sporadic st s t ⦃ s' => ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
       Fl4Spec.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) x.tcbSchedContext σ = ({((), σ')}, False) ∧
-      JAtZ (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ∧ UnblockKeep σ σ' ⦄ := by
+      JAtZB (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ∧ UnblockKeep σ σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   have hS := J.xtop.fin.1.1.1
   obtain ⟨Q, R0, hc0, hs⟩ := hS.lists
   obtain ⟨xt, hkt, -, -, hsct, -⟩ := hs.tcb t ht
@@ -206,8 +233,9 @@ theorem JAtZ.sendUnblockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t :
   have skip : Fl4Spec.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (optRef (L.mem s (scA t))) σ =
       ({((), σ)}, False) → ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
         Fl4Spec.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) x.tcbSchedContext σ = ({((), σ')}, False) ∧
-        JAtZ (L := L) arI AR Z H Cs Ac Lst' D s a σ' ∧ UnblockKeep σ σ' := fun h =>
-    ⟨σ, Lst, by rw [hsct]; exact h, J, fun _ _ h => h, rfl, rfl, rfl, fun _ y _ h => ⟨y, h, rfl, rfl⟩⟩
+        JAtZB (L := L) arI AR Z H Cs Ac Lst' D s a σ' ∧ UnblockKeep σ σ' ∧ NatFoot (L := L) Z s σ s σ' := fun h =>
+    ⟨σ, Lst, by rw [hsct]; exact h, J, ⟨fun _ _ h => h, rfl, rfl, rfl, fun _ y _ h => ⟨y, h, rfl, rfl⟩⟩,
+      NatFoot.refl _ _ _⟩
   unfold endpoint.unblock_sporadic
   step with Fl4Proofs.P1.obj.Tcb.sc.spec as ⟨i2, hi2⟩
   step with sporadic.sc_sporadic.spec' as ⟨b, b_post⟩
@@ -255,8 +283,9 @@ theorem JAtZ.sendUnblockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t :
       rw [hsct, Notif.optRef_ne h0]
     have hya : Fl4Spec.scActive y = true := hy.active_of_rmax (hy.spor hsp')
     refine WP.spec_mono (J.unblockRJ ht hk hnr hscC hxsc hpc hky hya) ?_
-    rintro s' ⟨σ', he, hkp, hct, hid, hrl, ⟨z, hkz, hzm, hzt⟩, Lst', J'⟩
-    refine ⟨σ', Lst', ?_, J', fun q xq hq => ?_, hct, hid, hrl, fun q y' n' hq => ?_⟩
+    rintro s' ⟨σ', he, hkp, hct, hid, hrl, ⟨z, hkz, hzm, hzt⟩, -, hK0, hwT, Lst', J'⟩
+    refine ⟨σ', Lst', ?_, J', ⟨fun q xq hq => ?_, hct, hid, hrl, fun q y' n' hq => ?_⟩,
+      NatFoot.ofT J.xtop hwT (fun b hb => J.tfoot_nh hb) (natK_tk hK0)⟩
     · rw [hsct, hif, ite_t ⟨hsp.2 hsp', hpc⟩, he]
     · by_cases eq : q = (L.mem s (scA t)).bv
       · rw [eq, hky] at hq; cases hq
@@ -268,18 +297,24 @@ theorem JAtZ.sendUnblockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t :
 
 set_option maxHeartbeats 4000000 in
 /-- **`possible_switch_to` at `J`** of a runnable thread in no release queue
-with an active SC or none (module docstring). -/
-theorem JAtZ.sendSwitchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+with an active SC or none (module docstring; (mmuAD gen 42b67) over `JAtZB` in place, with `NatFoot`: the `TFoot`
+writes of `possible_switch_to_sfoot`, the spec frame `nkt_possibleSwitchTo`). -/
+theorem JAtZB.sendSwitchJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrun : Fl4Spec.runnable x.tcbState = true)
     (hnr : t.bv ∉ σ.releaseQueue)
     (hact : ∀ p y n, x.tcbSchedContext = some p → σ.kheap p = some (.schedContext y n) → Fl4Spec.scActive y = true)
     (hti : t.bv ≠ σ.idleThread) (htc : t.bv ≠ σ.curThread) :
     sched.possible_switch_to st s t ⦃ s' => ∃ σ', Fl4Spec.possibleSwitchTo (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   cases hsc : x.tcbSchedContext with
   | some p =>
     obtain ⟨y, n, hky, -⟩ := J.inv.back _ _ _ hk hsc
-    exact J.switchJ ht hti htc (schedulable_of hk hsc hrun hky (hact p y n hsc hky) hnr)
+    refine WP.spec_mono (WP.spec_and (J.switchJ ht hti htc (schedulable_of hk hsc hrun hky (hact p y n hsc hky) hnr))
+      (possible_switch_to_sfoot J.xtop.fin.1.1.2.2.1 J.xtop.fin.1.1.1 J.inv.actReady ht)) ?_
+    rintro s' ⟨⟨σ', he, Lst', B⟩, hw⟩
+    have mem : ((), σ') ∈ (Fl4Spec.possibleSwitchTo (Z := Unit) t.bv σ).1 := by rw [he]; exact Set.mem_singleton _
+    exact ⟨σ', he, Lst', B, NatFoot.ofT J.xtop (WritesIn.tfoot_of_kfoot (WritesIn.kfoot_of_sfoot hw))
+      (fun b hb => J.tfoot_nh hb) (natK_tk (nkt_possibleSwitchTo t.bv σ _ mem))⟩
   | none =>
     have hS := J.xtop.fin.1.1.1
     obtain ⟨Q, R0, hc0, hs⟩ := hS.lists
@@ -293,7 +328,7 @@ theorem JAtZ.sendSwitchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     step with Fl4Proofs.P1.obj.Tcb.sc.spec as ⟨i, hi⟩
     rw [hi, h0]
     simp only [↓reduceIte, WP.spec_ok]
-    refine ⟨σ, ?_, Lst, J⟩
+    refine ⟨σ, ?_, Lst, J, NatFoot.refl _ _ _⟩
     unfold Fl4Spec.possibleSwitchTo Fl4Spec.getTcbObjRef
     rw [nd_bind_one (threadGet_eq _ hk)]
     simp only [hsc, nd_gets_bind]
@@ -301,8 +336,9 @@ theorem JAtZ.sendSwitchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     rfl
 
 set_option maxHeartbeats 4000000 in
-/-- **The receiver's tail of `send_ipc` at `J`** (module docstring). -/
-theorem JAtZ.sendTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+/-- **The receiver's tail of `send_ipc` at `J`** (module docstring; (mmuAD gen 42b67) over `JAtZB` in place, with
+`NatFoot`). -/
+theorem JAtZB.sendTailJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrun : Fl4Spec.runnable x.tcbState = true)
     (hnr : t.bv ∉ σ.releaseQueue)
     (hact : ∀ p y n, x.tcbSchedContext = some p → σ.kheap p = some (.schedContext y n) → Fl4Spec.scActive y = true)
@@ -311,9 +347,9 @@ theorem JAtZ.sendTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
       let s6 ← endpoint.unblock_sporadic st s t
       let s7 ← sched.possible_switch_to st s6 t
       ok (s7, a)) ⦃ r => r.2 = a ∧ ∃ σ', Endp.specWakeTailE t.bv σ = ({((), σ')}, False) ∧
-        ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+        ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   refine WP.spec_bind (J.sendUnblockJ ht hk hnr) ?_
-  rintro s6 ⟨σ6, Lst6, hU, J6, hkt6, hct6, hid6, hrl6, hsc6⟩
+  rintro s6 ⟨σ6, Lst6, hU, J6, ⟨hkt6, hct6, hid6, hrl6, hsc6⟩, F6⟩
   have hk6 := hkt6 _ _ hk
   have hact6 : ∀ p y n, x.tcbSchedContext = some p → σ6.kheap p = some (.schedContext y n) →
       Fl4Spec.scActive y = true := by
@@ -324,10 +360,43 @@ theorem JAtZ.sendTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
     rw [hm]; exact this
   refine WP.spec_bind (J6.sendSwitchJ ht hk6 hrun (by rw [hrl6]; exact hnr) hact6 (by rw [hid6]; exact hti)
     (by rw [hct6]; exact htc)) ?_
-  rintro s7 ⟨σ7, h7, Lst7, J7⟩
-  refine (WP.spec_ok _).2 ⟨rfl, σ7, ?_, Lst7, J7⟩
+  rintro s7 ⟨σ7, h7, Lst7, J7, F7⟩
+  refine (WP.spec_ok _).2 ⟨rfl, σ7, ?_, Lst7, J7, J.natTrans F6 F7⟩
   unfold Endp.specWakeTailE Fl4Spec.getTcbObjRef
   rw [nd_bind_one (threadGet_eq _ hk), nd_bind_one hU, h7]
+
+/-- `JAtZB.sendUnblockJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.sendUnblockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hnr : t.bv ∉ σ.releaseQueue) :
+    endpoint.unblock_sporadic st s t ⦃ s' => ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
+      Fl4Spec.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) x.tcbSchedContext σ = ({((), σ')}, False) ∧
+      JAtZ (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ∧ UnblockKeep σ σ' ⦄ :=
+  WP.spec_mono (J.toB.sendUnblockJ ht hk hnr) fun _ ⟨σ', Lst', h, B, hU, F⟩ => ⟨σ', Lst', h, B.toJN J F, hU⟩
+
+/-- `JAtZB.sendSwitchJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.sendSwitchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrun : Fl4Spec.runnable x.tcbState = true)
+    (hnr : t.bv ∉ σ.releaseQueue)
+    (hact : ∀ p y n, x.tcbSchedContext = some p → σ.kheap p = some (.schedContext y n) → Fl4Spec.scActive y = true)
+    (hti : t.bv ≠ σ.idleThread) (htc : t.bv ≠ σ.curThread) :
+    sched.possible_switch_to st s t ⦃ s' => ∃ σ', Fl4Spec.possibleSwitchTo (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.sendSwitchJ ht hk hrun hnr hact hti htc) fun _ ⟨σ', he, Lst', B, F⟩ =>
+    ⟨σ', he, Lst', B.toJN J F⟩
+
+/-- `JAtZB.sendTailJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.sendTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrun : Fl4Spec.runnable x.tcbState = true)
+    (hnr : t.bv ∉ σ.releaseQueue)
+    (hact : ∀ p y n, x.tcbSchedContext = some p → σ.kheap p = some (.schedContext y n) → Fl4Spec.scActive y = true)
+    (hti : t.bv ≠ σ.idleThread) (htc : t.bv ≠ σ.curThread) :
+    (do
+      let s6 ← endpoint.unblock_sporadic st s t
+      let s7 ← sched.possible_switch_to st s6 t
+      ok (s7, a)) ⦃ r => r.2 = a ∧ ∃ σ', Endp.specWakeTailE t.bv σ = ({((), σ')}, False) ∧
+        ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ :=
+  WP.spec_mono (J.toB.sendTailJ ht hk hrun hnr hact hti htc) fun _ ⟨h, σ', he, Lst', B, F⟩ =>
+    ⟨h, σ', he, Lst', B.toJN J F⟩
 
 
 set_option maxHeartbeats 64000000 in

@@ -97,23 +97,20 @@ open Fl4Proofs.P1 in
 set_option maxHeartbeats 16000000 in
 /-- **A frame word that is not an IPC-buffer word, written at `J`** (module
 docstring; the spec state kept). -/
-theorem JAtZB.frameWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U64}
-    (hu : UserW (L := L) Z s σ w) (hnB : ∀ wp ∈ Z.B, wp.1 ≠ w)
+theorem JAtZB.frameWrJCore (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U64}
+    (hal : P1.Aligned w)
     (hAp : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → w.val + 8 ≤ q.val ∨ q.val + 2 ^ k.bits ≤ w.val)
     (hObj : ∃ o ko, σ.kheap o = some ko ∧ o.toNat ≤ w.val ∧ w.val < o.toNat + 2 ^ Fl4Spec.objBits ko)
-    (hks : w.val + 8 ≤ (L.ksb s).val ∨ (L.ksb s).val + 304384 ≤ w.val) (v : U64) :
+    (hKn : ∀ c ∈ Cs, w.val + 8 ≤ L.nodeBase s c ∨ L.nodeBase s c + 4288 ≤ w.val)
+    (hKi : w.val < (L.ksb s).val + 1248 ∨ (L.ksb s).val + 5344 ≤ w.val) (v : U64)
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem (L.wr s w v)))
+    (hX1 : XTopAt (L := L) AR Z (L.wr s w v) a σ) :
     JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr s w v) a σ := by
   set s1 := L.wr s w v with hs1
   have F : ArFr σ σ := ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hP := J.xtop.fin.1.2
-  have hal : P1.Aligned w := hu.al
   have hW : P1.WritesIn st s s1 (· = w) := P1.writesIn_wr hal
   have hkb : L.ksb s1 = L.ksb s := hW.1
   have hcpu : L.cpu s1 = L.cpu s := hW.2.1
-  have hSS : SlotsSame Z.th (L.mem s) (L.mem s1) :=
-    slotsSame_wr hP.pl s v hal fun x hx ⟨h1, h2⟩ =>
-      hu.vobj (vobj_of_slot hP.pl Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.ksb s) hx h1 h2)
-  have hX1 : XTopAt (L := L) AR Z s1 a σ := J.xtop.userWr hu hnB v
   -- the frame words
   obtain ⟨Q, R0, hcq, -⟩ := J.xtop.fin.1.1.1.lists
   have hT := hcq.tcbs
@@ -164,17 +161,15 @@ theorem JAtZB.frameWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U
     exact scw q z hq _ (by show (scW q K).val % 8 = 0; rw [hv]; omega) (by omega) (by omega)
   -- the debug word and the IRQ node: in the kernel-global data, which the word misses
   have hN0 : P1.NodePlaced st Z.T s 0#u64 := by rw [J.tcbs_eq.1]; exact P1.TInv.nodes J.blk _ J.kern.cs0
-  have hnb0 : L.nodeBase s 0#u64 = (L.ksb s).val + 13568 := by
-    show (L.ksb s).val + 13568 + (0#u64 : U64).val * 4288 = _; simp
   have hDbg : L.mem s1 (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) =
       L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) := by
     have hdv := P1.nodeAt_val hN0 (off := layout.node.DEBUG_TCBS) (by simp [layout.node.DEBUG_TCBS])
     have hdo : layout.node.DEBUG_TCBS.val < 4288 := by simp [layout.node.DEBUG_TCBS]
     exact hW.mem_eq J.kern.dwAl fun hb => by
-      rw [hb, hnb0] at hdv; omega
+      rw [hb] at hdv
+      rcases hKn 0#u64 J.kern.cs0 with e | e <;> omega
   have hirq : ∀ i : U64, i.val < 128 → capV (L.mem s1) (nodeA (L.ksb s) i) = capV (L.mem s) (nodeA (L.ksb s) i) :=
-    irqNode_keep hW J.kern.ksbFit J.kern.ksbAl fun b hb => by
-      rw [hb]; omega
+    irqNode_keep hW J.kern.ksbFit J.kern.ksbAl fun b hb => hb.symm ▸ hKi
   -- the dead stay dead
   have hAI : ActIdle σ := J.act.ar F
   have yk : YKeep σ σ := ⟨fun p x hp => ⟨x, (F.look (fun _ e => by cases e)).2 hp, rfl⟩,
@@ -197,9 +192,7 @@ theorem JAtZB.frameWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U
       · left; omega
       · right; simpa [P1.HKind.bits] using e
     · subst hb
-      have hcl := J.kern.csLt c hc
-      have hnb : L.nodeBase s c = (L.ksb s).val + 13568 + c.val * 4288 := rfl
-      omega
+      exact (hKn c hc).imp (fun h => by omega) id
     · subst hb
       rcases he with he | he
       · rcases hAp e _ he (fun _ e => by cases e) with e | e
@@ -254,13 +247,10 @@ theorem JAtZB.frameWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U
   have hkern := J.kern_keepA hkb hcpu hX1.fin.1.1.1 F hDbg
   have hKd : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s1 := dbgKeep_of_writes J.blk hW fun b hb => by
     subst hb
-    refine J.notDbg (fun t ht => ?_) (fun c hc => ?_)
-    · rcases hAp t .tcb ht (fun _ e => by cases e) with e | e
-      · left; omega
-      · right; simpa [P1.HKind.bits] using e
-    · have hcl := J.kern.csLt c hc
-      have hnb : L.nodeBase s c = (L.ksb s).val + 13568 + c.val * 4288 := rfl
-      omega
+    refine J.notDbg (fun t ht => ?_) hKn
+    rcases hAp t .tcb ht (fun _ e => by cases e) with e | e
+    · left; omega
+    · right; simpa [P1.HKind.bits] using e
   have hTd : Sched.TdKeep (L := L) H s s1 := fun q hq =>
     tcbK q (J.tcbZ hq) _ (P1.field_aligned (J.ip.e.tcb q (J.tcbZ hq)) (K := 3528#u64) (by simp) (by simp))
       (by rw [J.tdA_val' (J.tcbZ hq)]; omega) (by rw [J.tdA_val' (J.tcbZ hq)]; omega)
@@ -272,6 +262,24 @@ theorem JAtZB.frameWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U
       J.off.ar F, hAI, J.bsa.ar F, J.isorted.ar F, J.curRun.ar F, hblk⟩
   exact J.cs_frameK (hvn := J.vsSS (G' := Z.G) hX1 hkb hSS (Vs.ArchShr.refl _)) hkb hX1 F.kback F.ipcFr (J.carry.frame subset_rfl F.ipcFr F.ksz) (JCs.sameB J hSS F.ksz) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
     hSS hKd F.idle
+
+open Fl4Proofs.P1 in
+/-- A write to a frame word outside the IPC buffers. -/
+theorem JAtZB.frameWrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U64}
+    (hu : UserW (L := L) Z s σ w) (hnB : ∀ wp ∈ Z.B, wp.1 ≠ w)
+    (hAp : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → w.val + 8 ≤ q.val ∨ q.val + 2 ^ k.bits ≤ w.val)
+    (hObj : ∃ o ko, σ.kheap o = some ko ∧ o.toNat ≤ w.val ∧ w.val < o.toNat + 2 ^ Fl4Spec.objBits ko)
+    (hks : w.val + 8 ≤ (L.ksb s).val ∨ (L.ksb s).val + 304384 ≤ w.val) (v : U64) :
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr s w v) a σ := by
+  have hKn : ∀ c ∈ Cs, w.val + 8 ≤ L.nodeBase s c ∨ L.nodeBase s c + 4288 ≤ w.val := by
+    intro c hc
+    have hcl := J.kern.csLt c hc
+    have hnb : L.nodeBase s c = (L.ksb s).val + 13568 + c.val * 4288 := rfl
+    omega
+  have hP := J.xtop.fin.1.2
+  have hSS := slotsSame_wr (st := st) hP.pl s v hu.al fun _ hx ⟨h1, h2⟩ =>
+    hu.vobj (vobj_of_slot hP.pl Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.ksb s) hx h1 h2)
+  exact J.frameWrJCore hu.al hAp hObj hKn (by omega) v hSS (J.xtop.userWr hu hnB v)
 
 open Fl4Proofs.P1 in
 /-- `JAtZB.frameWrJ` at `JAtZ` (via `JAtZ.toB`). -/

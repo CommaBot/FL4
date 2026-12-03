@@ -100,14 +100,14 @@ def TacHyp (L4 L3 L2 L1 : Set U64) (s : S) (σ : Fl4Spec.State Unit) (ct : U64) 
 /-- **`TestAndClearAccessed`'s decode checks** against the model's, for any
 post `Q`: the errors are the model's; on success, the model's slot, and
 FL4 clears the accessed bit of a page-table word and replies 1 or 0. -/
-theorem tac_gen [Fl4Proofs.P1.PlainStore st] {P L4 L3 L2 L1 : Set U64} (s : S) (σ : Fl4Spec.State Unit)
+theorem tac_gen_leaf [Fl4Proofs.P1.PlainStore st] {P L4 L3 L2 L1 : Set U64} (s : S) (σ : Fl4Spec.State Unit)
     (hR : VsRel P (L.mem s) (L.ksb s) σ) (hPt : PtRel L4 L3 L2 L1 (L.mem s) σ) (hPP : PtPlaced L4 L3 L2 L1)
     (hPI : PoolsIn P L4 (L.mem s)) (ct : U64) (hct : sched.cur_thread st s = ok ct)
     (f : vspace.FrameCap) (hfu : f.mapped = true → Vs.UserV f.vaddr) (call : Bool) (Q : core.result.Result Unit error.Exc × S → Prop)
     (herr : ∀ e e', VsErrRel e e' →
       ExceptT.run (Fl4Spec.decodeTestAndClearAccessed (Z := Unit) (frameACapG f)) σ = ({(.error e', σ)}, False) →
       Q (.Err e, s))
-    (hok : ∀ b, PtWAll L4 L3 L2 L1 b → P1.Aligned b → ∀ slot,
+    (hok : ∀ b, (PtW L1 b ∨ PdW L2 b) → P1.Aligned b → ∀ slot,
       ExceptT.run (Fl4Spec.decodeTestAndClearAccessed (Z := Unit) (frameACapG f)) σ = ({(.ok slot, σ)}, False) →
       ∀ v : U64, (v = 1#u64 ∨ v = 0#u64) →
       vspace.reply1 st (L.wr s b (L.mem s b &&& ~~~32#u64)) ct call v ⦃ s2 => Q (.Ok (), s2) ⦄) :
@@ -179,12 +179,12 @@ theorem tac_gen [Fl4Proofs.P1.PlainStore st] {P L4 L3 L2 L1 : Set U64} (s : S) (
       have hj := vIdx_lt fv 12
       have hea : P1.Aligned (peA q (vIdx fv 12)) := by
         show _ % 8 = 0; rw [peA_val (tbl_fit hqa) hj]; omega
-      have hb : PtWAll L4 L3 L2 L1 (peA q (vIdx fv 12)) := ⟨q, Or.inr (Or.inr (Or.inr hq)), _, hj, rfl⟩
+      have hb : PtW L1 (peA q (vIdx fv 12)) := ⟨q, hq, _, hj, rfl⟩
       split
-      · refine WP.spec_bind (hok _ hb hea _ (hdec.trans hfms) 1#u64 (Or.inl rfl)) ?_
+      · refine WP.spec_bind (hok _ (Or.inl hb) hea _ (hdec.trans hfms) 1#u64 (Or.inl rfl)) ?_
         rintro s2 h
         exact (WP.spec_ok _).2 h
-      · refine WP.spec_bind (hok _ hb hea _ (hdec.trans hfms) 0#u64 (Or.inr rfl)) ?_
+      · refine WP.spec_bind (hok _ (Or.inl hb) hea _ (hdec.trans hfms) 0#u64 (Or.inr rfl)) ?_
         rintro s2 h
         exact (WP.spec_ok _).2 h
   | Large =>
@@ -239,14 +239,31 @@ theorem tac_gen [Fl4Proofs.P1.PlainStore st] {P L4 L3 L2 L1 : Set U64} (s : S) (
       have hj := vIdx_lt fv 21
       have hea : P1.Aligned (peA q (vIdx fv 21)) := by
         show _ % 8 = 0; rw [peA_val (tbl_fit hqa) hj]; omega
-      have hb : PtWAll L4 L3 L2 L1 (peA q (vIdx fv 21)) := ⟨q, Or.inr (Or.inr (Or.inl hq)), _, hj, rfl⟩
+      have hb : PdW L2 (peA q (vIdx fv 21)) := ⟨q, hq, _, hj, rfl⟩
       split
-      · refine WP.spec_bind (hok _ hb hea _ (hdec.trans hfms) 1#u64 (Or.inl rfl)) ?_
+      · refine WP.spec_bind (hok _ (Or.inr hb) hea _ (hdec.trans hfms) 1#u64 (Or.inl rfl)) ?_
         rintro s2 h
         exact (WP.spec_ok _).2 h
-      · refine WP.spec_bind (hok _ hb hea _ (hdec.trans hfms) 0#u64 (Or.inr rfl)) ?_
+      · refine WP.spec_bind (hok _ (Or.inr hb) hea _ (hdec.trans hfms) 0#u64 (Or.inr rfl)) ?_
         rintro s2 h
         exact (WP.spec_ok _).2 h
+
+/-- The accessed-bit operation exposes a write to one of the VSpace tables. -/
+theorem tac_gen [Fl4Proofs.P1.PlainStore st] {P L4 L3 L2 L1 : Set U64} (s : S) (σ : Fl4Spec.State Unit)
+    (hR : VsRel P (L.mem s) (L.ksb s) σ) (hPt : PtRel L4 L3 L2 L1 (L.mem s) σ) (hPP : PtPlaced L4 L3 L2 L1)
+    (hPI : PoolsIn P L4 (L.mem s)) (ct : U64) (hct : sched.cur_thread st s = ok ct)
+    (f : vspace.FrameCap) (hfu : f.mapped = true → Vs.UserV f.vaddr) (call : Bool) (Q : core.result.Result Unit error.Exc × S → Prop)
+    (herr : ∀ e e', VsErrRel e e' →
+      ExceptT.run (Fl4Spec.decodeTestAndClearAccessed (Z := Unit) (frameACapG f)) σ = ({(.error e', σ)}, False) →
+      Q (.Err e, s))
+    (hok : ∀ b, PtWAll L4 L3 L2 L1 b → P1.Aligned b → ∀ slot,
+      ExceptT.run (Fl4Spec.decodeTestAndClearAccessed (Z := Unit) (frameACapG f)) σ = ({(.ok slot, σ)}, False) →
+      ∀ v : U64, (v = 1#u64 ∨ v = 0#u64) →
+      vspace.reply1 st (L.wr s b (L.mem s b &&& ~~~32#u64)) ct call v ⦃ s2 => Q (.Ok (), s2) ⦄) :
+    vspace.decode_test_and_clear_accessed st s f call ⦃ Q ⦄ :=
+  tac_gen_leaf s σ hR hPt hPP hPI ct hct f hfu call Q herr
+    (fun b hw => hok b (hw.elim (fun ⟨q, hq, i, hi, e⟩ => ⟨q, Or.inr (Or.inr (Or.inr hq)), i, hi, e⟩)
+      (fun ⟨q, hq, i, hi, e⟩ => ⟨q, Or.inr (Or.inr (Or.inl hq)), i, hi, e⟩)))
 
 /-- **Frame `TestAndClearAccessed`** (`DecOKR`, the reply `TacHyp`). -/
 theorem decode_invocation_frame_tac [Fl4Proofs.P1.PlainStore st] {P L4 L3 L2 L1 : Set U64} (s : S) (ar : A) (σ : Fl4Spec.State Unit)

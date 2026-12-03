@@ -110,35 +110,39 @@ theorem sfootN_kr {N T C : Set U64} {c : U64} {s : S} {σ : Fl4Spec.State Unit}
 variable {arI : machine.Arch A} {AR : A → Fl4Spec.Cr3 → Prop}
 
 set_option maxHeartbeats 2000000 in
-/-- **`RootFr` at a `JAtZR` state** (module docstring). -/
-theorem JAtZR.rootFr {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
-    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) (hIV : IdleVt σ) :
+/-- **`RootFr` at a joint state** (module docstring; (mmuAD gen 42b80) `JAtZR.rootFr`'s proof over the fields it
+reads, shared by `JAtZR` and `JAtZB`). -/
+theorem rootFr_of {Z : XSets} {H : P1.Heap} {Cs D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (hX : XTopAt (L := L) AR Z s a σ) (hK : JKern (L := L) arI H Cs D Z.th s σ)
+    (hnk : ∀ n ∈ Z.N, n.val + 40 ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ n.val)
+    (hjpl : ∃ Tr Cq, Sched.JPlaced (L := L) Z.th H Tr Cq s σ) (hzH : ∀ t ∈ Z.T, H t = some .tcb)
+    (hvsc : Vs.VsSlotsW Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.mem s)) (hIV : IdleVt σ) :
     RootFr (L := L) AR Z.T Z.P Z.c s a σ := by
   intro s' σ' hw hk hc
-  have hS := J.xtop.fin.1.1.1
-  have hTP := J.xtop.fin.1.2
-  have hkf := J.kern.ksbFit
-  have hka := J.kern.ksbAl
+  have hS := hX.fin.1.1.1
+  have hTP := hX.fin.1.2
+  have hkf := hK.ksbFit
+  have hka := hK.ksbAl
   have hks : L.ksb s' = L.ksb s := hw.1
   have hat : σ'.archState.x64AsidTable = σ.archState.x64AsidTable := congrArg (fun q => q.2.1) hc
   have hgp : σ'.archState.x64GlobalPml4 = σ.archState.x64GlobalPml4 := congrArg (fun q => q.2.2.1) hc
   have hid : σ'.idleThread = σ.idleThread := congrArg (fun q => q.2.2.2.1) hc
   have hout : ∀ b, P1.Aligned b → Vs.VObj Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.ksb s) b → L.mem s' b = L.mem s b :=
     fun b hb hv => hw.mem_eq hb fun hf => hTP.disj b (sfootN_oobj hS hkf hf) hv
-  refine ⟨⟨_, J.xtop.fin.1.1.2.2.2.2.2.2⟩, ?_, ?_, ?_, hIV.frame hk hid⟩
+  refine ⟨⟨_, hX.fin.1.1.2.2.2.2.2.2⟩, ?_, ?_, ?_, hIV.frame hk hid⟩
   · rw [hks]
-    exact VsRel.frame J.xtop.fin.2.1 (fun b hb => hout b (VsWrite.aligned hTP.vs hb) (vsWrite_vobj hTP.vs hb)) hat
+    exact VsRel.frame hX.fin.2.1 (fun b hb => hout b (VsWrite.aligned hTP.vs hb) (vsWrite_vobj hTP.vs hb)) hat
       (fun p hp => by
-        obtain ⟨f, hf, -⟩ := J.xtop.fin.2.1.pool p hp
+        obtain ⟨f, hf, -⟩ := hX.fin.2.1.pool p hp
         rw [hf]; exact (hk.ntcb (fun _ e => by cases e)).2 hf)
-  · obtain ⟨hR, hH⟩ := J.xtop.fin.1.1.2.2.2.2.2.1
+  · obtain ⟨hR, hH⟩ := hX.fin.1.1.2.2.2.2.2.1
     have hhu : σ'.archState.x64Plat = σ.archState.x64Plat := congrArg (fun q => q.2.2.2.2) hc
     unfold KRootRel
     refine ⟨?_, ?_⟩
     · unfold KRootW at hR ⊢
       have e : core.num.U64.wrapping_add (L.ksb s) layout.ks.KERNEL_ROOT = ksW (L.ksb s) 48#u64 := by
         unfold layout.ks.KERNEL_ROOT; rfl
-      rw [hks, e, hw.mem_eq (ksW_al hkf hka (by decide) (by decide)) (sfootN_kr hS J.nk hkf)]
+      rw [hks, e, hw.mem_eq (ksW_al hkf hka (by decide) (by decide)) (sfootN_kr hS hnk hkf)]
       rw [e] at hR
       rw [hR]; unfold globCr3; rw [hgp]
     · rw [hks]
@@ -146,18 +150,18 @@ theorem JAtZR.rootFr {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → 
       have e72 : core.num.U64.wrapping_add (L.ksb s) layout.ks.FEATURES = ksW (L.ksb s) 72#u64 := by
         unfold layout.ks.FEATURES; rfl
       rw [e72]
-      exact hw.mem_eq (ksW_al hkf hka (by decide) (by decide)) (sfootN_feat hS J.nk hkf)
+      exact hw.mem_eq (ksW_al hkf hka (by decide) (by decide)) (sfootN_feat hS hnk hkf)
   · intro t ht
-    obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-    have hth : Z.th t = some .tcb := (hJ.tcb t).2 (J.zH.1 t ht)
-    obtain ⟨x, hkx, hsl⟩ := J.xtop.rel.2.1.1.tcb t hth
+    obtain ⟨Tr, Cq, hJ⟩ := hjpl
+    have hth : Z.th t = some .tcb := (hJ.tcb t).2 (hzH t ht)
+    obtain ⟨x, hkx, hsl⟩ := hX.rel.2.1.1.tcb t hth
     obtain ⟨cp, ac, hcp, hac, hca⟩ := hsl 1 (by decide)
     rw [tcbCnodeMap_one] at hac
     have hv : x.tcbVtable = absCap cp := by injection hac with h; rw [h, hca.2]
     have hcp' : capAt (L.mem s) (slotOf t 1) = ok cp := hcp
     obtain ⟨y, hy, ey⟩ := hk.tcb hkx
     have e1 : y.tcbVtable = x.tcbVtable := by have e2 := congrArg Fl4Spec.Tcb.tcbVtable ey.1; exact e2
-    have hP := J.xtop.rel.1
+    have hP := hX.rel.1
     have hx : IsSlot Z.th (slotOf t 1) := ⟨t, 1, Or.inr ⟨hth, by decide⟩, rfl⟩
     have hsv : (slotOf t 1).val = t.val + 32 * 1 :=
       (show IsSlotAt Z.th t 1 from Or.inr ⟨hth, by decide⟩).val hP
@@ -171,62 +175,25 @@ theorem JAtZR.rootFr {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → 
       unfold Fl4Proofs.P3.capAt; rw [h0]; exact congrArg _ h8
     refine ⟨y, cp, hy, hcap.trans hcp', e1.trans hv, fun p asid hpe => ?_⟩
     subst hpe
-    have h := J.vsc _ hx
+    have h := hvsc _ hx
     rw [capV_of_capAt hcp'] at h
     have h' : (true = false → p ∈ _) ∧ p ≠ 0#u64 ∧ (true = true → asid ≠ 0#u64 ∧ asid.val < 2 ^ 20) := h
     exact (h'.2.2 rfl).1
 
+/-- **`RootFr` at a `JAtZR` state** (module docstring; `rootFr_of`). -/
+theorem JAtZR.rootFr {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) (hIV : IdleVt σ) :
+    RootFr (L := L) AR Z.T Z.P Z.c s a σ :=
+  rootFr_of J.xtop J.kern J.nk J.jpl J.zH.1 J.vsc hIV
+
 /-- **FL4's timers keep the kernel-global words** (`JAtZR.ndOK_fire`'s
-argument). -/
+argument; (mmuAD gen 42b80) `JKern.fire_ks` at `kern`). -/
 theorem JAtZR.fire_ks {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) {s1 : S}
     {U : Set U64} (hf : P1.FootDU st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) U s s1)
     (hU : ∀ b ∈ U, ∀ o : U64, o.val < 13568 → o.val % 8 = 0 → core.num.U64.wrapping_add (L.ksb s) o ≠ b) :
-    ∀ o : U64, o.val < 256 → o.val % 8 = 0 → L.mem s1 (ksW (L.ksb s) o) = L.mem s (ksW (L.ksb s) o) := by
-  have hkf := J.kern.ksbFit
-  have hka := J.kern.ksbAl
-  have hks := J.kern.hks
-  have hH := J.kern.heap
-  have hKW := J.kwApartJ (s' := s) rfl (fun c hc => J.blk.2.2.1.2.2.tm.npl c hc)
-  intro o ho h8
-  refine hf.mem_eq (ksW_al hkf hka ho h8) fun hb => ?_
-  rcases hb with hb | hu
-  swap
-  · exact hU _ hu o (by omega) h8 rfl
-  have hv := ksW_val (kb := L.ksb s) (o := o) (by omega)
-  rcases hb with hb | hb
-  · rcases hKW _ (ksW_al hkf hka ho h8) hb with e | e <;> rw [hv] at e <;> omega
-  · rcases hb with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
-    · have hy' : H y = some .tcb := hy
-      have hfit := hH.fits y _ hy'
-      simp only [P1.HKind.bits] at hfit
-      have h12 : (2 : Nat) ^ 12 = 4096 := by norm_num
-      rw [h12] at hfit
-      have hdv : (P1.dnA y).val = y.val + 3576 := by
-        unfold P1.dnA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      have h3 := hks y .tcb hy' (fun z h => by cases h)
-      simp only [P1.HKind.bits, h12] at h3
-      have := congrArg UScalar.val e
-      rw [hv, hdv] at this
-      omega
-    · have hy' : H y = some .tcb := hy
-      have hfit := hH.fits y _ hy'
-      simp only [P1.HKind.bits] at hfit
-      have h12 : (2 : Nat) ^ 12 = 4096 := by norm_num
-      rw [h12] at hfit
-      have hdv : (P1.dpA y).val = y.val + 3584 := by
-        unfold P1.dpA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      have h3 := hks y .tcb hy' (fun z h => by cases h)
-      simp only [P1.HKind.bits, h12] at h3
-      have := congrArg UScalar.val e
-      rw [hv, hdv] at this
-      omega
-    · have hnv := P1.nodeAt_val (J.blk.2.2.1.2.2.tm.npl c hc) (off := layout.node.DEBUG_TCBS) (by simp)
-      unfold P1.LawfulStore.nodeBase at hnv
-      have := congrArg UScalar.val e
-      rw [hv, hnv] at this
-      simp [layout.node.DEBUG_TCBS] at this
-      omega
+    ∀ o : U64, o.val < 256 → o.val % 8 = 0 → L.mem s1 (ksW (L.ksb s) o) = L.mem s (ksW (L.ksb s) o) :=
+  J.kern.fire_ks (fun c hc => J.blk.2.2.1.2.2.tm.npl c hc) hf hU
 
 /-- The domain time read from the kernel-global word. -/
 theorem fire_dt {N T C : Set U64} {c : U64} {s s1 : S} {σ σ1 : Fl4Spec.State Unit}
@@ -238,18 +205,19 @@ theorem fire_dt {N T C : Set U64} {c : U64} {s s1 : S} {σ σ1 : Fl4Spec.State U
   rw [hs1.domTime, hs.domTime, dtA_ks, dtA_ks, hk, hm 16#u64 (by decide) (by decide)]
 
 set_option maxHeartbeats 2000000 in
-/-- **`IdleVt` after FL4's timers** (module docstring). -/
-theorem JAtZR.idleVt_fire (hAT : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
-    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) (hIV : IdleVt σ) {s1 : S} {a1 : A}
-    (hfr : timer.fire st arI s a = ok (s1, a1)) {σ1 : Fl4Spec.State Unit} (hF : Fires σ σ1)
-    {V1 : XVs} {Ac1 : Set U64} {Lst1 : U64 → List U64} {D1 : Set U64}
-    (J1 : JAtZR (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s1 a1 σ1) : IdleVt σ1 := by
-  obtain ⟨Q, R, hc, hs⟩ := J.xtop.fin.1.1.1.lists
+/-- **`IdleVt` after a step keeping the idle thread and the TCB slots** ((mmuAD gen 42b80) `JAtZR.idleVt_fire`'s
+proof over the fields it reads: the relation before and after, `jpl`, `zH`, the slots kept (`SlotsSame`) and the
+idle thread kept; shared by `JAtZR` and `JAtZB`). -/
+theorem idleVt_ofSlots {Z : XSets} {H : P1.Heap} {s s1 : S} {a a1 : A} {σ σ1 : Fl4Spec.State Unit} {V1 : XVs}
+    (hX : XTopAt (L := L) AR Z s a σ) (hjpl : ∃ Tr Cq, Sched.JPlaced (L := L) Z.th H Tr Cq s σ)
+    (hzH : ∀ t ∈ Z.T, H t = some .tcb) (hX1 : XTopAt (L := L) AR (Z.mv Z.G V1) s1 a1 σ1)
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s1)) (hid : σ1.idleThread = σ.idleThread) (hIV : IdleVt σ) :
+    IdleVt σ1 := by
+  obtain ⟨Q, R, hc, hs⟩ := hX.fin.1.1.1.lists
   have hit := hc.idleT
-  obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-  have hth : Z.th (nodeW st s Z.c layout.node.IDLE_THREAD) = some .tcb := (hJ.tcb _).2 (J.zH.1 _ hit)
-  obtain ⟨x, hkx, hsl⟩ := J.xtop.rel.2.1.1.tcb _ hth
+  obtain ⟨Tr, Cq, hJ⟩ := hjpl
+  have hth : Z.th (nodeW st s Z.c layout.node.IDLE_THREAD) = some .tcb := (hJ.tcb _).2 (hzH _ hit)
+  obtain ⟨x, hkx, hsl⟩ := hX.rel.2.1.1.tcb _ hth
   obtain ⟨cp, ac, hcp, hac, hca⟩ := hsl 1 (by decide)
   rw [tcbCnodeMap_one] at hac
   have hv : x.tcbVtable = absCap cp := by injection hac with h; rw [h, hca.2]
@@ -259,14 +227,9 @@ theorem JAtZR.idleVt_fire (hAT : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs
   cases hx0
   have hnp : ∀ p asid, cp ≠ .Pml4 p true asid := fun p asid e => by
     subst e; exact hv0 p.bv asid.bv hv
-  have hNt : ∀ n ∈ P1.Heap.ntfns H, H n = some .ntfn := fun _ h => h
-  have hfk := spec_ok_post (P1.timer.fire.kw hAT (P1.ibKeep_holds hAT) hNt s a J.blk J.bufAtJ) hfr
-  simp only [WP.uncurry'_pair] at hfk
-  obtain ⟨⟨Q', R', hq⟩, -⟩ := J.blk
-  have hSS := slotsSame_of_footDU J.xtop.rel.1 (hJ.kwOutBlk J.blk) hq.tcbs hq.nodes hfk J.bufU_noSlot
   have hx : IsSlot Z.th (slotOf (nodeW st s Z.c layout.node.IDLE_THREAD) 1) := ⟨_, 1, Or.inr ⟨hth, by decide⟩, rfl⟩
   have hc1 := (hSS.capAt hx).trans hcp'
-  obtain ⟨y, hky, hsl1⟩ := J1.xtop.rel.2.1.1.tcb _ hth
+  obtain ⟨y, hky, hsl1⟩ := hX1.rel.2.1.1.tcb _ hth
   obtain ⟨cp1, ac1, hcp1, hac1, hca1⟩ := hsl1 1 (by decide)
   rw [tcbCnodeMap_one] at hac1
   have hv1 : y.tcbVtable = absCap cp1 := by injection hac1 with h; rw [h, hca1.2]
@@ -274,9 +237,24 @@ theorem JAtZR.idleVt_fire (hAT : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs
   have e : cp1 = cp := by
     have := hcp1'.symm.trans hc1
     simpa using this
-  have hid : σ1.idleThread = σ.idleThread := congrArg (fun q => q.2.2.2.1) (Sched.crF_fires hF)
   refine ⟨y, by rw [hid, hs.idleTh]; exact hky, ?_⟩
   rw [hv1, e]; exact absCap_not_pml4 hnp
+
+/-- **`IdleVt` after FL4's timers** (module docstring; `idleVt_ofSlots`). -/
+theorem JAtZR.idleVt_fire (hAT : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) (hIV : IdleVt σ) {s1 : S} {a1 : A}
+    (hfr : timer.fire st arI s a = ok (s1, a1)) {σ1 : Fl4Spec.State Unit} (hF : Fires σ σ1)
+    {V1 : XVs} {Ac1 : Set U64} {Lst1 : U64 → List U64} {D1 : Set U64}
+    (J1 : JAtZR (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s1 a1 σ1) : IdleVt σ1 := by
+  obtain ⟨Tr, Cq, hJ⟩ := J.jpl
+  have hNt : ∀ n ∈ P1.Heap.ntfns H, H n = some .ntfn := fun _ h => h
+  have hfk := spec_ok_post (P1.timer.fire.kw hAT (P1.ibKeep_holds hAT) hNt s a J.blk J.bufAtJ) hfr
+  simp only [WP.uncurry'_pair] at hfk
+  obtain ⟨⟨Q', R', hq⟩, -⟩ := J.blk
+  exact idleVt_ofSlots J.xtop J.jpl J.zH.1 J1.xtop
+    (slotsSame_of_footDU J.xtop.rel.1 (hJ.kwOutBlk J.blk) hq.tcbs hq.nodes hfk J.bufU_noSlot)
+    (congrArg (fun q => q.2.2.2.1) (Sched.crF_fires hF)) hIV
 
 end
 

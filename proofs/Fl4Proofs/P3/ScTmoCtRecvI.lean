@@ -16,6 +16,10 @@ state inside `charge_budget` (no `JAtZ` there).
   read on the shadow up to the action: the sender's `set_thread_state`
   leaves `ChooseNewThread` (`stsAct_cur`), which gives `ActIdle`, `CurRunM`
   and the `cur` disjunct directly.
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2) Stated over `JAtZB` in place (`JAtZB.sendTmoRecvCtIJ`, the base
+`J0 : JAtZB`), post `JAtZB` plus `NatFoot` from the base: the wake's `CnW` writes by `NatFoot.ofW`, the spec frame
+`DWFr` (`natK_dwfr`), the tail's by `JAtZB.sendTailJ`; `JAtZ.sendTmoRecvCtIJ` its corollary (`JAtZB.toJN`), statement unchanged.
 -/
 import Fl4Proofs.P3.ScTmoCtBase
 open Aeneas Aeneas.Std Result
@@ -80,8 +84,8 @@ thread `Inactive` with the fault, its SC's consumed time cleared, related to
 the pre-state `σ` by `hk0`/`hk0t`/`hk0s`/`hsk0`); the sender's own
 `set_thread_state` sets `ChooseNewThread` (`stsAct`), so the end is read on
 the shadow up to the action (`cfr_congrK`). -/
-theorem JAtZ.sendTmoRecvCtIJ {s0 : S} {σ0 : Fl4Spec.State Unit}
-    (J0 : JAtZ (L := L) arI AR Z H Cs Ac Lst D s0 a σ0)
+theorem JAtZB.sendTmoRecvCtIJ {s0 : S} {σ0 : Fl4Spec.State Unit}
+    (J0 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s0 a σ0)
     (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
@@ -113,7 +117,8 @@ theorem JAtZ.sendTmoRecvCtIJ {s0 : S} {σ0 : Fl4Spec.State Unit}
     endpoint.send_ipc st arI s7 a true false badge g gr false t e ⦃ r =>
       ∃ z ∈ (Fl4Spec.sendIpc (Z := Unit) true false badge.bv g gr false t.bv e.bv
         (updK σ t.bv (.tcb { x with tcbState := ts, tcbFault := some (.timeout b.bv) }))).1,
-        ∃ (V : XVs) (Lst' : U64 → List U64), JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D r.1 r.2 z.2 ⦄ := by
+        ∃ (V : XVs) (Lst' : U64 → List U64), JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D r.1 r.2 z.2 ∧
+          NatFoot (L := L) Z s0 σ0 r.1 z.2 ⦄ := by
   set xt : Fl4Spec.Tcb := { x with tcbState := ts, tcbFault := some (.timeout b.bv) } with hxt
   set σf := updK σ t.bv (.tcb xt) with hσf
   set xT : Fl4Spec.Tcb := { x with tcbState := .inactive, tcbFault := some (.timeout b.bv) } with hxT
@@ -662,9 +667,8 @@ theorem JAtZ.sendTmoRecvCtIJ {s0 : S} {σ0 : Fl4Spec.State Unit}
   have htD := J0.not_dead_of_st hdT hkd0 (by rw [hstd]; simp [tsCode])
   have hRR : ∀ q' ∈ Z.R, ∀ xr, σ0.kheap q'.bv = some (.reply xr) → xr.replyTcb = some d'.bv →
       Detached Z.C Lst q' ∧ L.mem s0 (rNextA q') = 0#u64 ∧ L.mem s0 (rPrevA q') = 0#u64 :=
-    fun q' hq'' xr hx' hxt' => recvReplyHyp_holds _ Ac Lst D s0 _ σ0 J0 q' hq'' xr d'.bv xd hx'
-      hxt' hkd0 (by rw [hstd]; rfl)
-  obtain ⟨V', J5⟩ := J0.wake_postD (by rw [hsk0.arch]; exact hIR) hF hW05 hblk hfoot05 (DWFr.ofCFr Fr5) I5 (Fr5.bsa J0.bsa) hAI5
+    fun q' hq'' xr hx' hxt' => J0.recvReplyB q' hq'' xr d'.bv xd hx' hxt' hkd0 (by rw [hstd]; rfl)
+  have J5 := J0.wake_postD (by rw [hsk0.arch]; exact hIR) hF hW05 hblk hfoot05 (DWFr.ofCFr Fr5) I5 (Fr5.bsa J0.bsa) hAI5
     hcur5 hrun5 hRR htD ⟨d', hdT, rfl⟩
   -- the tail
   have hk5 : σ5.kheap d'.bv = some (.tcb x5) := by rw [hσ5, stsAct_kheap]; simp
@@ -691,13 +695,53 @@ theorem JAtZ.sendTmoRecvCtIJ {s0 : S} {σ0 : Fl4Spec.State Unit}
   have hspec := sendIpc_faultInactive_eq (don := false) hk hkd hde htd' hstd true badge.bv g gr hcond e2 hU hkt3 hkd3
     (by rw [hft]; simp) (t := t.bv)
   refine WP.spec_mono (J5.sendTailJ hdT hk5 rfl hnr5 hact5 hti5 htc5) ?_
-  rintro ⟨s7', a7⟩ ⟨ha7, σ7, h7, Lst7, J7⟩
+  rintro ⟨s7', a7⟩ ⟨ha7, σ7, h7, Lst7, J7, F7⟩
   simp only at ha7
   subst ha7
-  refine ⟨((), σ7), ?_, V', Lst7, J7⟩
+  have F05 : NatFoot (L := L) Z s0 σ0 s5 _ := NatFoot.ofW J0.xtop hW05 (fun b0 hb0 => CnW.oobj J0.xtop.fin.1.1.1 hb0)
+    (fun b0 hb0 => J0.cnW_nv hb0) (fun b0 hb0 => J0.cnW_nh hb0) (natK_dwfr (DWFr.ofCFr Fr5))
+  refine ⟨((), σ7), ?_, Z.vs, Lst7, J7, J0.natTrans F05 F7⟩
   rw [hspec]
   show ((), σ7) ∈ (Endp.specWakeTailE d'.bv σ5).1
   rw [h7]; exact Set.mem_singleton _
+
+
+/-- `JAtZB.sendTmoRecvCtIJ` at `JAtZ` (mmuAD gen 42b70: `JAtZB.toJN` from the base). -/
+theorem JAtZ.sendTmoRecvCtIJ {s0 : S} {σ0 : Fl4Spec.State Unit}
+    (J0 : JAtZ (L := L) arI AR Z H Cs Ac Lst D s0 a σ0)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄)
+    {t : U64} (ht : t ∈ Z.T) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (htc : t.bv = σ.curThread)
+    (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread)
+    {sc : U64} (hsc : sc ∈ Z.C) (hxsc : x.tcbSchedContext = some sc.bv)
+    {y : Fl4Spec.SchedContext} {n : Nat} (hky : σ.kheap sc.bv = some (.schedContext y n))
+    (b : U64)
+    (hk0 : ∀ q, q ≠ t.bv → q ≠ sc.bv → σ0.kheap q = σ.kheap q)
+    (hk0t : σ0.kheap t.bv = some (.tcb { x with tcbState := .inactive, tcbFault := some (.timeout b.bv) }))
+    (hk0s : σ0.kheap sc.bv = some (.schedContext { y with scConsumed := (0#u64 : U64).bv } n))
+    (hsk0 : Sk σ σ0) (hrq0 : σ0.readyQueues = σ.readyQueues)
+    (hwB : P1.WritesIn st s s0 (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ))
+    (hfB : P1.WritesIn st s s0 (fun b => P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
+      (P1.Heap.scBits H) (P1.EH H) s b ∨ False))
+    {ts : Fl4Spec.ThreadState} (hrun : Fl4Spec.runnable ts = true) {s7 : S}
+    (hI7 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s7
+      (updK σ t.bv (.tcb { x with tcbState := ts, tcbFault := some (.timeout b.bv) })))
+    (hblk7 : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+      (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s7)
+    (hW7 : P1.WritesIn st s s7 (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ))
+    (hfoot7 : P1.Foot st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) s s7)
+    (hcb7 : P1.CanBlock st (P1.Heap.tcbs H) Ac s7 t)
+    {e d : U64} (he : e ∈ Z.E) {q : List Fl4Spec.ObjRef}
+    (hke : σ.kheap e.bv = some (.endpoint (.recvEP (d.bv :: q))))
+    (badge : U64) (g gr : Bool)
+    (hno : (g = false ∧ gr = false) ∨
+      ∀ xd, σ.kheap d.bv = some (.tcb xd) → ∀ e' rep dd, xd.tcbState = .blockedOnReceive e' rep dd → rep = none) :
+    endpoint.send_ipc st arI s7 a true false badge g gr false t e ⦃ r =>
+      ∃ z ∈ (Fl4Spec.sendIpc (Z := Unit) true false badge.bv g gr false t.bv e.bv
+        (updK σ t.bv (.tcb { x with tcbState := ts, tcbFault := some (.timeout b.bv) }))).1,
+        ∃ (V : XVs) (Lst' : U64 → List U64), JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D r.1 r.2 z.2 ⦄ :=
+  WP.spec_mono (J0.toB.sendTmoRecvCtIJ hmax htu ht hk htc hres hsc hxsc hky b hk0 hk0t hk0s hsk0 hrq0 hwB hfB hrun hI7 hblk7 hW7 hfoot7 hcb7 he hke badge g gr hno) fun _ ⟨z, hz, V, Lst', B, F⟩ => ⟨z, hz, V, Lst', B.toJN J0 F⟩
 
 end
 

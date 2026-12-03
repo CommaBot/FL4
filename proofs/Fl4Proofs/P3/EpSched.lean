@@ -95,14 +95,16 @@ theorem EpStateRel.at_reply {m : U64 → U64} {σ : Fl4Spec.State Unit} (hR : Ep
 
 /-- A related TCB with a new state whose payload the relation ignores, from
 memory that agrees on all of its fields but the state word. -/
-theorem TcbRelE.with_state {m m' : U64 → U64} {t : U64} {x : Fl4Spec.Tcb} (ht : TcbAddr t)
-    (h : TcbRelE R m t x) (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3)
+theorem TcbRelE.with_stateVM {m m' : U64 → U64} {t : U64} {x : Fl4Spec.Tcb} (ht : TcbAddr t)
+    (h : TcbRelE R m t x) (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3 ∨ ts = .runningVM)
     (hst : (m' (tStA t)).val = tsCode ts) (hA : Agree m m' (fun b => TF t b ∧ b.val ≠ (tStA t).val)) :
     TcbRelE R m' t { x with tcbState := ts } := by
   have g : ∀ {b}, Aligned b ∧ TF t b → b.val ≠ (tStA t).val → m' b = m b := fun hb hne => hA _ hb.1 ⟨hb.2, hne⟩
   have v := val_st ht
   refine ⟨hst, fun e he => ?_, fun e d he => ?_, fun e r d he => ?_, fun r he => ?_, fun r => ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · cases ts <;> simp [tsCode, Fl4Spec.epBlocked] at hts he
+  · rcases hts with hts | rfl
+    · cases ts <;> simp [tsCode, Fl4Spec.epBlocked] at hts he
+    · cases he
   · subst he; simp [tsCode] at hts
   · subst he; simp [tsCode] at hts
   · subst he; simp [tsCode] at hts
@@ -113,6 +115,13 @@ theorem TcbRelE.with_state {m m' : U64 → U64} {t : U64} {x : Fl4Spec.Tcb} (ht 
   · rw [g (a_bound ht) (by rw [val_bound ht, v]; omega)]; exact h.bound
   · exact h.faultR.congr (g (a_fault ht) (by rw [val_fault ht, v]; omega)) (g (a_fw0 ht) (by rw [val_fw0 ht, v]; omega)) (g (a_fw1 ht) (by rw [val_fw1 ht, v]; omega)) (g (a_lf ht) (by rw [val_lf ht, v]; omega)) (g (a_lf0 ht) (by rw [val_lf0 ht, v]; omega)) (g (a_lf1 ht) (by rw [val_lf1 ht, v]; omega)) (g (a_fw2 ht) (by rw [val_fw2 ht, v]; omega))
 
+/-- The native-state instance. -/
+theorem TcbRelE.with_state {m m' : U64 → U64} {t : U64} {x : Fl4Spec.Tcb} (ht : TcbAddr t)
+    (h : TcbRelE R m t x) (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3)
+    (hst : (m' (tStA t)).val = tsCode ts) (hA : Agree m m' (fun b => TF t b ∧ b.val ≠ (tStA t).val)) :
+    TcbRelE R m' t { x with tcbState := ts } :=
+  h.with_stateVM ht ts (Or.inl hts) hst hA
+
 theorem tf_ne_of {t a b : U64} (hb : ¬ TF t b) (ha : TF t a) : b.val ≠ a.val := fun e => hb (ha.of_val e)
 
 section
@@ -121,10 +130,10 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 
 /-- Writing the state word of a TCB in no endpoint queue: related to the spec's
 TCB with the new (unblocked) state. -/
-theorem write_state_rel (hP : EPlaced T E R B) (s : S) (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ)
+theorem write_state_relVM (hP : EPlaced T E R B) (s : S) (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ)
     {t : U64} (ht : t ∈ T) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap e.bv = some (.endpoint z) → t.bv ∉ z.epQueue)
-    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts) :
+    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3 ∨ ts = .runningVM) (code : U64) (hcode : code.val = tsCode ts) :
     EpStateRel T E R B (L.mem (L.wr s (tStA t) code)) (updK σ t.bv (.tcb { x with tcbState := ts })) ∧
       WritesIn st s (L.wr s (tStA t) code) (EWrite T E R B) ∧
       EpStep σ (updK σ t.bv (.tcb { x with tcbState := ts })) := by
@@ -133,12 +142,22 @@ theorem write_state_rel (hP : EPlaced T E R B) (s : S) (σ : Fl4Spec.State Unit)
   have ha := a_st hta
   have hag := agree_wr (L := L) (s := s) (v := code) ha.1
   refine ⟨hR.upd_tcb hP ht _ (hag.mono fun b hb => tf_ne_of hb.2 ha.2) (Or.inl hq)
-    (hx.with_state hta ts hts (by rw [rd_wr_eq ha.1]; exact hcode) (hag.mono fun b hb => hb.2)), ?_,
+    (hx.with_stateVM hta ts hts (by rw [rd_wr_eq ha.1]; exact hcode) (hag.mono fun b hb => hb.2)), ?_,
     EpStep.tcb hk ts x.tcbArch⟩
   refine (writesIn_wr ha.1).mono fun b hb => ?_
   subst hb
   refine Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inl ⟨ha.2.1, ?_⟩⟩))
   rw [val_st hta]; unfold TWOffN; omega
+
+/-- The native-state instance. -/
+theorem write_state_rel (hP : EPlaced T E R B) (s : S) (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ)
+    {t : U64} (ht : t ∈ T) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap e.bv = some (.endpoint z) → t.bv ∉ z.epQueue)
+    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts) :
+    EpStateRel T E R B (L.mem (L.wr s (tStA t) code)) (updK σ t.bv (.tcb { x with tcbState := ts })) ∧
+      WritesIn st s (L.wr s (tStA t) code) (EWrite T E R B) ∧
+      EpStep σ (updK σ t.bv (.tcb { x with tcbState := ts })) :=
+  write_state_relVM hP s σ hR ht hk hq ts (Or.inl hts) code hcode
 
 /-- **`set_thread_state t ts`** for a thread in no endpoint queue and a state
 that is `Inactive`, `Running` or `Restart`. -/

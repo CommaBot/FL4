@@ -87,8 +87,8 @@ theorem nbw_ioNarR (hVn : VcNone K Vc) (hR : RdCutA K Vc vcpuOf R) (P : IoPre st
     unfold RegOffA FpOffA; omega
   exact
   { nd := fun o h1 _ => ⟨rb_nvNodeR hR hVn B h1, rb_ncNode hVn B h1⟩
-    cur := fun off h1 h2 => rb_nvTR hR hVn B (off := off) P.cT h1 h2 ct0
-    curW := fun off h1 h2 _ => rb_ncT hVn B (off := off) P.cT h1 h2 ct0
+    cur := fun off h1 h2 => rb_nvTR hR hVn B (off := off) P.cT (by omega) h2 ct0
+    curW := fun off h1 h2 _ => rb_ncT hVn B (off := off) P.cT (by omega) h2 ct0
     slot := fun sl h => nv_slotR hR hVn P.lay h
     ks := fun o ho h8 => rb_nvKsR hR B hO ho h8
     csc := fun _ => rb_scCutR hR hVn B P.cscS

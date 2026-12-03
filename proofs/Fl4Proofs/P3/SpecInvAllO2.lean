@@ -10,7 +10,7 @@ noncomputable section
 set_option maxHeartbeats 1000000
 set_option maxErrors 2000
 
-variable {N : ObjRef}
+variable {N : OIx}
 
 theorem oi_setPt (ptr : ObjRef) (pt : BitVec 9 → PTE) : OIK N (setPt (Z := Unit) ptr pt) := by
   unfold setPt; oi_auto

@@ -1037,7 +1037,9 @@ static int test_aarch64_vcpu_vgic(env_t env)
         test_eq(seL4_ARM_VCPU_WriteRegs(v.cptr, seL4_VCPUReg_VGIC_HCR, 1ul | (1ul << 3)), seL4_NoError);
         info = seL4_ReplyRecv(fault_ep, seL4_MessageInfo_new(0, 0, 0, 0), NULL, reply.cptr);
         test_eq(seL4_MessageInfo_get_label(info), seL4_Fault_VGICMaintenance);
-        test_eq(seL4_MessageInfo_get_length(info), 0ul);
+        /* No EOI (EISR == 0): one word, IDX == -1, as in seL4 Arch_setMRs_fault. */
+        test_eq(seL4_MessageInfo_get_length(info), 1ul);
+        test_eq(seL4_GetMR(seL4_VGICMaintenance_IDX), (seL4_Word)-1);
         seL4_Word mhcr = seL4_ARM_VCPU_ReadRegs(v.cptr, seL4_VCPUReg_VGIC_HCR).value;
         test_eq(mhcr & (1ul | (1ul << 3)), 1ul | (1ul << 3));
     }

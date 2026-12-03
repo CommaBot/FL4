@@ -32,6 +32,11 @@ ready sporadic SC unsorts the release queue). With #114 on both sides that shape
 
 Premise diff: `SigVmTailJ3` [J] (gen 35) is now derived from the narrower **`SigVmDonJ3`** [J]; nothing else.
 No existing statement changed by this module.
+
+(mmuAD gen 42b71, ruling (c2) item 2) **`sigSporG`**, **`sigRestG`**, **`sigVmTailG`**: `sigSporJ` / `sigRestJ` /
+`sigVmTailJ3_of` over any VM-epoch record `P` with a `JAtZB` base kept by an SC-code step (`hTK`; the switch by
+`JAtZB.switchJc` with its `TFoot` writes and `nkt_possibleSwitchTo`); the `JAtZV3` names their corollaries, statements
+unchanged.
 -/
 import Fl4Proofs.P3.JAtZV3SigVm
 import Fl4Proofs.P3.JAtZV3SwitchC
@@ -202,9 +207,9 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
-set_option maxHeartbeats 4000000 in
 /-- **`unblock_check` at `JAtZB` for a thread in no release queue** (module docstring; P3/XTopJointUnblock's
-`JAtZ.unblockJ` with `t ∉ releaseQueue` for `Inactive`, the post extended). -/
+`JAtZ.unblockJ` with `t ∉ releaseQueue` for `Inactive`, the post extended). (mmuAD gen 42b67) A corollary of
+P3/XTopJointSendRecv's `JAtZB.unblockRJ` (its twin, restated there over `JAtZB` with this post's facts). -/
 theorem JAtZB.unblockJR (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hnq : t.bv ∉ σ.releaseQueue)
     {p : U64} (hp : p ∈ Z.C) (hxsc : x.tcbSchedContext = some p.bv) (hpc : p.bv ≠ σ.curSc)
@@ -213,125 +218,32 @@ theorem JAtZB.unblockJR (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     sporadic.unblock_check st s p ⦃ s' => ∃ σ', Fl4Spec.refillUnblockCheck (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
       (∀ q, q ≠ p.bv → σ'.kheap q = σ.kheap q) ∧ σ'.domainTime = σ.domainTime ∧
       ScTKw (fun _ => False) σ σ' ∧ P1.WritesIn st s s' (TFoot st Z.T Z.N Z.C Z.c s σ) ∧
-      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ := by
-  have hX := J.xtop
-  have hS := hX.fin.1.1.1
-  have hR : NtfnStateRel Z.N Z.T (L.mem s) σ := hX.fin.1.1.2.2.1
-  obtain ⟨Q, R0, hc, hs⟩ := hS.lists
-  obtain ⟨xt, hkt, -, -, hsct, -⟩ := hs.tcb t ht
-  rw [hk] at hkt; cases hkt
-  have h0 : L.mem s (scA t) ≠ 0#u64 := (Notif.optRef_some (hsct.symm.trans hxsc)).1
-  have hst : L.mem s (scA t) = p := P1.eq_of_bv (Notif.optRef_some (hsct.symm.trans hxsc)).2
-  obtain ⟨y', n', hky', hy'⟩ := hs.scs p hp
-  rw [hky] at hky'; cases hky'
-  have hmx : (L.rmax s p).val ≠ 0 := hy'.rmax_ne hya
-  have htH : t ∈ P1.Heap.tcbs H := J.zH.1 t ht
-  obtain ⟨⟨Q1, R1, hq1⟩, hB, hXi, hSc, hSg⟩ := J.blk
-  obtain ⟨hiS, -, -⟩ := hXi.2.2.bound t htH h0
-  rw [hst] at hiS
-  have hiA : p ∈ Ac := (hSc.act _ hiS).2 (fun e => hmx (by rw [e]; rfl))
-  have hp0 : p ≠ 0#u64 := fun e => h0 (by rw [hst]; exact e)
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (unblock_check_refines s σ hS hp hmx)
-    (unblock_check_kfoot hS hp hmx))
-    (Fl4Proofs.P1.sporadic.unblock_check.all s t p hq1 hB hXi hSc hSg htH hst.symm hp0 hiA))
-    (Fl4Proofs.P1.sporadic.unblock_check.kw (Es := P1.EH H) s t p hq1 hB hXi hSc hSg htH hst.symm hp0 hiA)) ?_
-  rintro s' ⟨⟨⟨⟨σ', he, hfe, hkv, hS'⟩, hw⟩, hq2, hB2, hX2, hS2, hSg2, -⟩, hfoot⟩
-  have mem : ((), σ') ∈ (Fl4Spec.refillUnblockCheck (Z := Unit) p.bv σ).1 := by rw [he]; exact Set.mem_singleton _
-  have hne : y.scRefills ≠ [] := J.inv.ne _ y n hky hya
-  have hF : (∀ q, q ≠ p.bv → σ'.kheap q = σ.kheap q) ∧ σ'.curThread = σ.curThread ∧ σ'.curSc = σ.curSc ∧
-      σ'.curTime = σ.curTime ∧ σ'.consumedTime = σ.consumedTime ∧ σ'.releaseQueue = σ.releaseQueue ∧
-      σ'.idleThread = σ.idleThread ∧ σ'.schedulerAction = σ.schedulerAction ∧
-      ∃ z, σ'.kheap p.bv = some (.schedContext z n) := by
-    rcases unblock_result hky hne mem with ⟨rfl, -⟩ | ⟨z, rfl, -, -, -, -⟩
-    · exact ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, y, hky⟩
-    · exact ⟨fun q hq => by simp [updK, hq], rfl, rfl, rfl, rfl, rfl, rfl, rfl, z, by simp [updK]⟩
-  obtain ⟨hkp, e_ct, e_csc, e_tm, e_cons, e_rel, e_idle, e_act, z, hkz⟩ := hF
-  have e_dt : σ'.domainTime = σ.domainTime := by
-    rcases unblock_result hky hne mem with ⟨rfl, -⟩ | ⟨z, rfl, -⟩
-    · rfl
-    · rfl
-  -- the spec frame
-  have hK0 : ScTKw (fun _ => False) σ σ' := nkt_refillUnblockCheck p.bv σ _ mem
-  have hK : ScTKw (fun q => q = t.bv) σ σ' := hK0.ofFalse
-  have hL : LK (fun _ => False) σ σ' := lkm_refillUnblockCheck p.bv σ _ mem
-  have hFK : FK σ σ' := ⟨e_csc, e_idle, hK0.isc⟩
-  have hsok : SOK (true, true) σ σ' := pres_refillUnblockCheck (f := (true, true)) p.bv σ _ mem
-  have hBK : BK σ σ' := bkm_of (nkt_refillUnblockCheck _) (MaxK.mk_refillUnblockCheck' _) σ _ mem
-  have hwT := WritesIn.tfoot_of_kfoot hw
-  have hR' : NtfnStateRel Z.N Z.T (L.mem s') σ' := hR.frame hS.placed hfe hkv
-  have hX' : XTopAt (L := L) AR Z s' a σ' := xtop_sc_step hX J.ip J.nk hwT hK hS' hR' id
-  have hN' : NSC Z.N Z.C σ' := nsc_of_lk J.nsc hK hL
-  -- the invariant: the only thread bound to `p` is `t`, `Inactive`, so in no release queue
-  have hI' : Inv σ' := by
-    refine J.inv.unblock hky hne (fun _ _ u hu xu hku hsu => ?_) mem
-    obtain ⟨y1, n1, hk1, hyt1⟩ := J.inv.back u xu p.bv hku hsu
-    obtain ⟨y2, n2, hk2, hyt2⟩ := J.inv.back t.bv x p.bv hk hxsc
-    rw [hk1] at hk2; cases hk2
-    have hut : u = t.bv := Option.some.inj (hyt1.symm.trans hyt2)
-    subst hut
-    exact hnq hu
-  obtain ⟨-, hY', hM', ⟨Lst', hCR', hRF'⟩, hRP', -⟩ :=
-    ScAll.of_k hS J.rp J.yld J.mcp J.call J.rfree ⟨⟨hS', hR', hN', hI'⟩, hw, hsok⟩
-  -- the current thread's facts: only the SC at `p ≠ curSc` changes
-  have hkcs : σ'.kheap σ'.curSc = σ.kheap σ.curSc := by rw [e_csc]; exact hkp _ (Ne.symm hpc)
-  have htk : ∀ q xq, σ'.kheap q = some (.tcb xq) → σ.kheap q = some (.tcb xq) := by
-    intro q xq h
-    by_cases e : q = p.bv
-    · rw [e, hkz] at h; cases h
-    · rwa [hkp q e] at h
-  have htk' : ∀ q xq, σ.kheap q = some (.tcb xq) → σ'.kheap q = some (.tcb xq) := by
-    intro q xq h
-    by_cases e : q = p.bv
-    · rw [e, hky] at h; cases h
-    · rwa [hkp q e]
-  have hC' : σ'.schedulerAction = .chooseNewThread ∨ CurInv σ' := by
-    rcases J.cur with e | hC
-    · left; rw [e_act]; exact e
-    · right
-      obtain ⟨xc, hkc, hcs, hnb⟩ := hC.tcb
-      refine ⟨⟨xc, by rw [e_ct]; exact htk' _ _ hkc, by rw [e_csc]; exact hcs, hnb⟩, ?_, ?_, ?_⟩
-      · rw [hkcs]; exact hC.sc
-      · intro hne' y2 n2 hy; rw [hkcs] at hy; rw [e_csc, hK0.isc] at hne'; exact hC.active hne' y2 n2 hy
-      · rw [e_ct, e_rel]; exact hC.notRel
-  have hown' : CurOwnW Z.T Z.C σ' := by
-    rcases J.own with ⟨u, hu, xu, hku, hxs, hown, hnr⟩ | ⟨hcs, hun⟩
-    · exact Or.inl ⟨u, hu, xu, htk' _ _ hku, by rw [e_csc]; exact hxs,
-        fun y1 n1 hy => hown y1 n1 (by rw [← hkcs]; exact hy), by rw [e_cons, e_rel]; exact hnr⟩
-    · exact Or.inr ⟨by rw [e_csc]; exact hcs, fun y1 n1 hy => hun y1 n1 (by rw [← hkcs]; exact hy)⟩
-  have hoff : OffOK σ' := by
-    intro h0' y1 n1 hy ha
-    rw [e_cons] at h0' ⊢; rw [e_tm]; rw [hkcs] at hy; rw [e_csc, hK0.isc] at ha
-    exact J.off h0' y1 n1 hy ha
-  have hAI : ActIdle σ' := J.act.unblock hky hne mem
-  have hcr : CurRunM σ' := by
-    rcases J.curRun with h | h
-    · left; rw [e_act]; exact h
-    · right
-      rcases h with h | h
-      · left; intro y1 hy; rw [e_ct] at hy; exact h y1 (htk _ _ hy)
-      · right; rw [e_ct, e_idle]; exact h
-  have hdead : ∀ q ∈ D, DeadP (L := L) H s' q := fun q hq =>
-    J.deadP_sc_stepQ hX' hwT hK0 (fun _ hp => hp.elim) hL hFK hAI.1 hY' ((hsok.ykeep rfl).dk q.bv) (fun h => h) (J.jcov.dead q hq)
-  have hDbg := J.kw_dbg hfoot
-  have hKd := J.kw_dbgKeep hfoot
-  exact ⟨σ', he, hkp, e_dt, hK0, hwT, Lst', J.sc_frame hwT hK hX' hCR' hRF' hY' hM' (J.sc_buf hwT hK) hRP' (J.sc_apart hwT hK)
-    (J.sc_jpl hwT hK (J.idleW_keep hX'.fin.1.1.1 hFK.2.1 hFK.2.2).2) (J.sc_jcov hwT hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hFK.2.1 hFK.2.2) hKd subset_rfl)
-    (J.sc_kern hwT hK hFK hX' hDbg fun _ h => h) (J.sc_utc hwT hK hDbg) hN' hI' hC' hown' hoff hAI
-    (J.bsa.bk hBK hsok) hcr ⟨⟨Q1, R1, hq2⟩, hB2, hX2, hS2, hSg2⟩ hKd (J.idleW_keep hX'.fin.1.1.1 hFK.2.1 hFK.2.2).1 J.zD⟩
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.unblockRJ ht hk hnq hp hxsc hpc hky hya)
+    fun _ ⟨σ', he, hkp, _, _, _, _, hdt, hK, hw, Lst', B⟩ => ⟨σ', he, hkp, hdt, hK, hw, Lst', B⟩
 
 /-! ## The tail at `JAtZV3` -/
 
 variable {V X : Set U64}
 
 set_option maxHeartbeats 4000000 in
-/-- **FL4's sporadic check refines `sigVmSporS` at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.sigSporJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t n : U64} (ht : t ∈ Z.T)
+/-- **FL4's sporadic check refines `sigVmSporS` at `JAtZV3`** (module docstring). (mmuAD gen 42b71, ruling (c2) item 2)
+Over any VM-epoch record `P` with a `JAtZB` base (`hB0`) kept by an SC-code step (`hTK`); `JAtZV3.sigSporJ` is it at
+`JAtZV3`. -/
+theorem sigSporG {P : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (hB0 : ∀ {Ac' : Set U64} {Lst' : U64 → List U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit},
+      P Ac' Lst' s' a' σ' → JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a' σ')
+    (hTK : ∀ {Ac1 : Set U64} {Lst1 : U64 → List U64} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} {Ac2 : Set U64}
+      {Lst2 : U64 → List U64} {s2 : S} {a2 : A} {σ2 : Fl4Spec.State Unit},
+      P Ac1 Lst1 s1 a1 σ1 → JAtZB (L := L) arI AR Z H Cs Ac2 Lst2 D s2 a2 σ2 →
+      P1.WritesIn st s1 s2 (TFoot st Z.T Z.N Z.C Z.c s1 σ1) → ScTKw (fun _ => False) σ1 σ2 → P Ac2 Lst2 s2 a2 σ2)
+    (J : P Ac Lst s a σ) {t n : U64} (ht : t ∈ Z.T)
     (hn : n ∈ Z.N) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {y : Fl4Spec.Notification}
     (hkn : σ.kheap n.bv = some (.notification y)) :
     sigVmSporF st s a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
       sigVmSporS n.bv t.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D r.1 r.2 σ' ⦄ := by
-  have B := J.z2.zv.base
+      P Ac Lst' r.1 r.2 σ' ⦄ := by
+  have B := hB0 J
   have hS := B.xtop.fin.1.1.1
   have hR : NtfnStateRel Z.N Z.T (L.mem s) σ := B.xtop.fin.1.1.2.2.1
   obtain ⟨Q, R0, hc, hs⟩ := hS.lists
@@ -414,18 +326,37 @@ theorem JAtZV3.sigSporJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   have hnq : t.bv ∉ σ.releaseQueue := fun h => hin (hrq.1 h)
   refine WP.spec_bind (B.unblockJR ht hk hnq hscC hxsc hpc hky ha) ?_
   rintro s5 ⟨σ5, he5, -, hdt5, hK5, hW5, Lst5, B5⟩
-  refine (WP.spec_ok _).2 ⟨σ5, Lst5, ?_, hdt5, J.ofTK B5 hW5 hK5⟩
+  refine (WP.spec_ok _).2 ⟨σ5, Lst5, ?_, hdt5, hTK J B5 hW5 hK5⟩
   rw [hSp, if_pos ⟨hcond1, hsp.2 hsw, hpc, by simp [Fl4Spec.inReleaseQueue, hnq]⟩, he5]
 
+/-- `sigSporG` at `JAtZV3` (statement unchanged). -/
+theorem JAtZV3.sigSporJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t n : U64} (ht : t ∈ Z.T)
+    (hn : n ∈ Z.N) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {y : Fl4Spec.Notification}
+    (hkn : σ.kheap n.bv = some (.notification y)) :
+    sigVmSporF st s a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
+      sigVmSporS n.bv t.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D r.1 r.2 σ' ⦄ :=
+  sigSporG (P := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (fun J' => J'.z2.zv.base) (fun J1 B2 hw hK => J1.ofTK B2 hw hK) J ht hn hk hkn
+
 set_option maxHeartbeats 4000000 in
-/-- **FL4's tail after `maybe_donate_sched_context` refines `sigVmRestS` at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.sigRestJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t n : U64} (ht : t ∈ Z.T)
+/-- **FL4's tail after `maybe_donate_sched_context` refines `sigVmRestS` at `JAtZV3`** (module docstring). (mmuAD gen
+42b71) Over `P` as `sigSporG`, the switch by `JAtZB.switchJc` with its `TFoot` writes and `ScTKw` step; `JAtZV3.sigRestJ`
+is it at `JAtZV3`. -/
+theorem sigRestG {P : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (hB0 : ∀ {Ac' : Set U64} {Lst' : U64 → List U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit},
+      P Ac' Lst' s' a' σ' → JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a' σ')
+    (hTK : ∀ {Ac1 : Set U64} {Lst1 : U64 → List U64} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} {Ac2 : Set U64}
+      {Lst2 : U64 → List U64} {s2 : S} {a2 : A} {σ2 : Fl4Spec.State Unit},
+      P Ac1 Lst1 s1 a1 σ1 → JAtZB (L := L) arI AR Z H Cs Ac2 Lst2 D s2 a2 σ2 →
+      P1.WritesIn st s1 s2 (TFoot st Z.T Z.N Z.C Z.c s1 σ1) → ScTKw (fun _ => False) σ1 σ2 → P Ac2 Lst2 s2 a2 σ2)
+    (J : P Ac Lst s a σ) {t n : U64} (ht : t ∈ Z.T)
     (hn : n ∈ Z.N) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {y : Fl4Spec.Notification}
     (hkn : σ.kheap n.bv = some (.notification y)) :
     sigVmRestF st s a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
       sigVmRestS n.bv t.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D r.1 r.2 σ' ⦄ := by
-  have B := J.z2.zv.base
+      P Ac Lst' r.1 r.2 σ' ⦄ := by
+  have B := hB0 J
   have hS := B.xtop.fin.1.1.1
   have hR : NtfnStateRel Z.N Z.T (L.mem s) σ := B.xtop.fin.1.1.2.2.1
   unfold sigVmRestF
@@ -434,7 +365,7 @@ theorem JAtZV3.sigRestJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   cases hsv : Fl4Spec.schedulable t.bv σ with
   | false =>
     rw [hsch, hsv, if_neg Bool.false_ne_true, bind_ok]
-    refine WP.spec_mono (J.sigSporJ ht hn hk hkn) ?_
+    refine WP.spec_mono (sigSporG hB0 hTK J ht hn hk hkn) ?_
     rintro r ⟨σ', Lst', h1, h2, J'⟩
     refine ⟨σ', Lst', ?_, h2, J'⟩
     unfold sigVmRestS
@@ -444,8 +375,10 @@ theorem JAtZV3.sigRestJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     exact (nd_bind_one (m := (Fl4Spec.NonDet.pure () : Fl4Spec.NonDet (Fl4Spec.State Unit) Unit)) rfl _).trans h1
   | true =>
     rw [hsch, hsv, if_pos rfl]
-    refine WP.spec_bind (J.switchJc ht hsv) ?_
-    rintro s3 ⟨σ3, he3, Lst3, J3⟩
+    refine WP.spec_bind (WP.spec_and (B.switchJc ht hsv) (possible_switch_to_sfoot hR hS B.inv.actReady ht)) ?_
+    rintro s3 ⟨⟨σ3, he3, Lst3, B3⟩, hw3⟩
+    have J3 := hTK J B3 (WritesIn.tfoot_of_kfoot (WritesIn.kfoot_of_sfoot hw3))
+      (nkt_possibleSwitchTo t.bv σ _ (by rw [he3]; exact Set.mem_singleton _))
     obtain ⟨σq, heq, rq, act, hq⟩ := Sched.pst_q hk B.inv.actReady
     have e3 : σ3 = σq := by
       have h := congrArg Prod.fst (he3.symm.trans heq)
@@ -453,7 +386,7 @@ theorem JAtZV3.sigRestJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     have hk3 : σ3.kheap t.bv = some (.tcb x) := by rw [e3, hq]; exact hk
     have hkn3 : σ3.kheap n.bv = some (.notification y) := by rw [e3, hq]; exact hkn
     have hdt3 : σ3.domainTime = σ.domainTime := by rw [e3, hq]
-    refine WP.spec_mono (J3.sigSporJ ht hn hk3 hkn3) ?_
+    refine WP.spec_mono (sigSporG hB0 hTK J3 ht hn hk3 hkn3) ?_
     rintro r ⟨σ', Lst', h1, h2, J'⟩
     refine ⟨σ', Lst', ?_, h2.trans hdt3, J'⟩
     unfold sigVmRestS
@@ -462,6 +395,16 @@ theorem JAtZV3.sigRestJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     rw [if_pos rfl, nd_bind_one he3]
     exact h1
 
+
+/-- `sigRestG` at `JAtZV3` (statement unchanged). -/
+theorem JAtZV3.sigRestJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t n : U64} (ht : t ∈ Z.T)
+    (hn : n ∈ Z.N) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {y : Fl4Spec.Notification}
+    (hkn : σ.kheap n.bv = some (.notification y)) :
+    sigVmRestF st s a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Lst' : U64 → List U64),
+      sigVmRestS n.bv t.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D r.1 r.2 σ' ⦄ :=
+  sigRestG (P := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (fun J' => J'.z2.zv.base) (fun J1 B2 hw hK => J1.ofTK B2 hw hK) J ht hn hk hkn
 end
 
 /-! ## The narrowed premise and the old one derived -/
@@ -496,12 +439,34 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
 set_option maxHeartbeats 4000000 in
-/-- **Gen 35's [J] `SigVmTailJ3` from the narrower `SigVmDonJ3`** (module docstring). -/
-theorem sigVmTailJ3_of (hDn : SigVmDonJ3 st arI V X AR Z H Cs D) : SigVmTailJ3 st arI V X AR Z H Cs D := by
+/-- **Gen 35's [J] `SigVmTailJ3` from the narrower `SigVmDonJ3`** (module docstring). (mmuAD gen 42b71, ruling (c2)
+item 2) Over `P` as `sigSporG`, the donation as `hDon` (`SigVmDonJ3`'s statement at `P`); `sigVmTailJ3_of` is it at
+`JAtZV3`. -/
+theorem sigVmTailG {P : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (hB0 : ∀ {Ac' : Set U64} {Lst' : U64 → List U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit},
+      P Ac' Lst' s' a' σ' → JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a' σ')
+    (hTK : ∀ {Ac1 : Set U64} {Lst1 : U64 → List U64} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} {Ac2 : Set U64}
+      {Lst2 : U64 → List U64} {s2 : S} {a2 : A} {σ2 : Fl4Spec.State Unit},
+      P Ac1 Lst1 s1 a1 σ1 → JAtZB (L := L) arI AR Z H Cs Ac2 Lst2 D s2 a2 σ2 →
+      P1.WritesIn st s1 s2 (TFoot st Z.T Z.N Z.C Z.c s1 σ1) → ScTKw (fun _ => False) σ1 σ2 → P Ac2 Lst2 s2 a2 σ2)
+    (hDon : ∀ (Ac : Set U64) (Lst : U64 → List U64) (s1 : S) (a : A) (σr : Fl4Spec.State Unit) (t n : U64),
+      P Ac Lst s1 a σr → Z.th t = some .tcb → n ∈ Z.N →
+      (∃ x, σr.kheap t.bv = some (.tcb x) ∧ x.tcbState = .running ∧ x.tcbSchedContext = none) →
+      (∃ y p yc k, σr.kheap n.bv = some (.notification y) ∧ y.ntfnObj = .idleNtfn ∧ y.ntfnBoundTcb = some t.bv ∧
+        y.ntfnSc = some p ∧ σr.kheap p = some (.schedContext yc k) ∧ yc.scTcb = none) →
+      notification.maybe_donate_sched_context st arI s1 a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64)
+        (Lst' : U64 → List U64), Fl4Spec.maybeDonateSc (Z := Unit) t.bv n.bv σr = ({((), σ')}, False) ∧
+        σ'.domainTime = σr.domainTime ∧ P Ac' Lst' r.1 r.2 σ' ⦄) :
+    ∀ (Ac : Set U64) (Lst : U64 → List U64) (s1 : S) (a : A) (σr : Fl4Spec.State Unit) (t n : U64),
+      P Ac Lst s1 a σr → Z.th t = some .tcb → n ∈ Z.N →
+      (∃ x, σr.kheap t.bv = some (.tcb x) ∧ x.tcbState = .running) →
+      (∃ y, σr.kheap n.bv = some (.notification y) ∧ y.ntfnObj = .idleNtfn ∧ y.ntfnBoundTcb = some t.bv) →
+      sigVmTailF st arI s1 a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
+        sigVmTailS n.bv t.bv σr = ({((), σ')}, False) ∧ σ'.domainTime = σr.domainTime ∧ P Ac' Lst' r.1 r.2 σ' ⦄ := by
   intro Ac Lst s1 a σr t n J hth hn hrun hntf
   obtain ⟨x, hk, hxr⟩ := hrun
   obtain ⟨y, hkn, hidle, hb⟩ := hntf
-  have B := J.z2.zv.base
+  have B := hB0 J
   have ht : t ∈ Z.T := B.thT t hth
   have hS := B.xtop.fin.1.1.1
   have hR : NtfnStateRel Z.N Z.T (L.mem s1) σr := B.xtop.fin.1.1.2.2.1
@@ -513,17 +478,17 @@ theorem sigVmTailJ3_of (hDn : SigVmDonJ3 st arI V X AR Z H Cs D) : SigVmTailJ3 s
   have hysc := hyr.sc
   have rest : ∀ (s2 : S) (a2 : A) (σ2 : Fl4Spec.State Unit) (Ac2 : Set U64) (Lst2 : U64 → List U64),
       Fl4Spec.maybeDonateSc (Z := Unit) t.bv n.bv σr = ({((), σ2)}, False) → σ2.domainTime = σr.domainTime →
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac2 Lst2 D s2 a2 σ2 →
+      P Ac2 Lst2 s2 a2 σ2 →
       sigVmRestF st s2 a2 t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
         sigVmTailS n.bv t.bv σr = ({((), σ')}, False) ∧ σ'.domainTime = σr.domainTime ∧
-        JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
+        P Ac' Lst' r.1 r.2 σ' ⦄ := by
     intro s2 a2 σ2 Ac2 Lst2 he2 hdt2 J2
-    have B2 := J2.z2.zv.base
+    have B2 := hB0 J2
     obtain ⟨Q2, R2, hc2, hs2⟩ := B2.xtop.fin.1.1.1.lists
     obtain ⟨x2, hk2, -⟩ := hs2.tcb t ht
     have hR2 : NtfnStateRel Z.N Z.T (L.mem s2) σ2 := B2.xtop.fin.1.1.2.2.1
     obtain ⟨y2, hkn2, -⟩ := hR2.ntfn n hn
-    refine WP.spec_mono (J2.sigRestJ ht hn hk2 hkn2) ?_
+    refine WP.spec_mono (sigRestG hB0 hTK J2 ht hn hk2 hkn2) ?_
     rintro r ⟨σ', Lst', h1, h2, J'⟩
     exact ⟨σ', Ac2, Lst', by rw [sigVmTailS_eq, nd_bind_one he2]; exact h1, h2.trans hdt2, J'⟩
   rw [sigVmTailF_eq]
@@ -536,7 +501,7 @@ theorem sigVmTailJ3_of (hDn : SigVmDonJ3 st arI V X AR Z H Cs D) : SigVmTailJ3 s
     subst hc'
     obtain ⟨yc, k, hky, hy⟩ := hs.scs _ hcC
     have hyt : yc.scTcb = none := by rw [hy.tcb, Sched.scW_tcb, h2, Notif.optRef_zero]
-    refine WP.spec_bind (hDn Ac Lst s1 a σr t n J hth hn ⟨x, hk, hxr, by rw [hsct, h0, Notif.optRef_zero]⟩
+    refine WP.spec_bind (hDon Ac Lst s1 a σr t n J hth hn ⟨x, hk, hxr, by rw [hsct, h0, Notif.optRef_zero]⟩
       ⟨y, _, yc, k, hkn, hidle, hb, hysc', hky, hyt⟩) ?_
     rintro ⟨s2, a2⟩ ⟨σ2, Ac2, Lst2, he2, hdt2, J2⟩
     exact rest s2 a2 σ2 Ac2 Lst2 he2 hdt2 J2
@@ -566,6 +531,12 @@ theorem sigVmTailJ3_of (hDn : SigVmDonJ3 st arI V X AR Z H Cs D) : SigVmTailJ3 s
     · exact stl_mds_some hk (by rw [hsct, Notif.optRef_ne h0]; simp)
   rw [hmd, bind_ok]
   exact rest s1 a σr Ac Lst hsp rfl J
+
+/-- **Gen 35's [J] `SigVmTailJ3` from the narrower `SigVmDonJ3`** (module docstring; `sigVmTailG` at `JAtZV3`,
+statement unchanged). -/
+theorem sigVmTailJ3_of (hDn : SigVmDonJ3 st arI V X AR Z H Cs D) : SigVmTailJ3 st arI V X AR Z H Cs D :=
+  sigVmTailG (P := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (fun J' => J'.z2.zv.base) (fun J1 B2 hw hK => J1.ofTK B2 hw hK) hDn
 
 set_option maxHeartbeats 4000000 in
 /-- **Gen 35's `JAtZV3.signalVmJ` with `SigVmDonJ3` for `SigVmTailJ3`** (module docstring). -/

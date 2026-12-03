@@ -63,7 +63,8 @@ theorem JHole.chargeBudgetUJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) (used : U64) :
     sched.charge_budget st arI s a used false ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv false σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
   have J := Hh.j0
   obtain ⟨hK0, hsok0, hlk0, hfk0, ekh, -, -, -, earch, -, -, hbsaσ⟩ := Hh.sfacts
   have hP0 := J.ip
@@ -193,7 +194,7 @@ theorem JHole.chargeBudgetUJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (J.sc_jpl hW hKc hidW.2) (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) hidW hKd subset_rfl)
     (J.sc_kern hW hKc hfkc hX' hDbg fun _ h => h) (J.sc_utc hW hKc hDbg) hN' hI' (Or.inl hcn') hown' hoff hAI'
     hbsa hcr hblk' hKd
-    hidW.1 J.zD⟩
+    hidW.1 J.zD, NatFoot.ofT J.xtop hW (fun _ h => J.tfoot_nh h) (natK_tk hKc)⟩
 
 
 variable (arI) in

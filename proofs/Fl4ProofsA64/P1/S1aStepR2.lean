@@ -6,7 +6,8 @@ same end heap, slots and footprint, over the same fixed kernel table set. `s1aSt
 `DecArmS1aH` from R2 at entry: the decoder typing is derived from R2 (`S1aR2Core.hvs`), and every column of the post
 that R2 states is taken from it or kept beside it.
 
-Named premises: [P] `MaxSpi` (IrqControl), [P] `ArchPlat`, [P] `KTab` (Retype), as in the arms' tops.
+Named premises: [P] `P0.ArchTotal`, [P] `MaxSpi` (IrqControl), [P] `ArchPlat`, [P] `KTab` (Retype),
+[P] `A64FrameMasks` (Retype), as in the arms' tops.
 Case facts: the existing deletion typing `HiDelTy` at R2's witnesses (`W`), as the arms' tops take it.
 -/
 import Fl4ProofsA64.P1.S1aStepH

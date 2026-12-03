@@ -41,8 +41,8 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 8000000 in
 /-- **Message info, badge, FaultIP, `Running`** (module docstring). -/
-theorem VmBaseF.repFin (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
-    {x1 : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x1)) (hrs : x1.tcbState = .runningVM) (mi bd : U64) :
+theorem VmBaseF.repFinRunning (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x1 : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x1)) (hrs : x1.tcbState = .running ∨ x1.tcbState = .runningVM) (mi bd : U64) :
     (do
       let s4 ← obj.Tcb.set_reg st t s layout.reg.MSG_INFO mi
       let s5 ← obj.Tcb.set_reg st t s4 layout.reg.BADGE bd
@@ -83,7 +83,7 @@ theorem VmBaseF.repFin (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a
       some (.tcb (Notif.setReg (Notif.setReg (Notif.setReg x1 Fl4Spec.msg_info_register mi.bv) Fl4Spec.badge_register bd.bv)
         .faultIP (L.mem (L.wr (L.wr s (Endp.regA t layout.reg.MSG_INFO) mi)
           (Endp.regA t layout.reg.BADGE) bd) (Endp.regA t layout.reg.NEXT_IP)).bv)))
-  refine WP.spec_mono (J6.runVmJ ht hk6 hrs) fun s7 h7 => ?_
+  refine WP.spec_mono (J6.reportRunningJ ht hk6 hrs) fun s7 h7 => ?_
   obtain ⟨Lst', J7⟩ := h7
   refine ⟨Lst', ?_⟩
   unfold repTail
@@ -91,6 +91,18 @@ theorem VmBaseF.repFin (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a
   simp only [zv_updK_updK] at J7 ⊢
   rw [← hnx]
   exact J7
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.repFin (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x1 : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x1)) (hrs : x1.tcbState = .runningVM) (mi bd : U64) :
+    (do
+      let s4 ← obj.Tcb.set_reg st t s layout.reg.MSG_INFO mi
+      let s5 ← obj.Tcb.set_reg st t s4 layout.reg.BADGE bd
+      let next ← obj.Tcb.reg st t s5 layout.reg.NEXT_IP
+      let s6 ← obj.Tcb.set_reg st t s5 layout.reg.FAULT_IP next
+      sched.set_thread_state st s6 t sched.TS_RUNNING) ⦃ s' => ∃ Lst' : U64 → List U64,
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a (repTail σ t.bv x1 mi.bv bd.bv) ⦄ :=
+  J.repFinRunning ht hk (Or.inr hrs) mi bd
 
 set_option maxHeartbeats 8000000 in
 /-- **Message info, badge, FaultIP, `Running`** (module docstring). -/
@@ -108,8 +120,8 @@ theorem JAtZV3.repFin (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t
 
 set_option maxHeartbeats 8000000 in
 /-- **`PENDING := 0`, message info 1, badge 0, FaultIP, `Running`** (module docstring). -/
-theorem VmBaseF.repFinP (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
-    {x1 : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x1)) (hrs : x1.tcbState = .runningVM) {v : U64} (hv : v ∈ V)
+theorem VmBaseF.repFinPRunning (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x1 : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x1)) (hrs : x1.tcbState = .running ∨ x1.tcbState = .runningVM) {v : U64} (hv : v ∈ V)
     {vs : Fl4Spec.VcpuState} (hkv : σ.kheap v.bv = some (.archObj (.vcpu vs))) :
     (do
       let s8 ← vcpu.set st s v vcpu.PENDING 0#u64
@@ -134,7 +146,22 @@ theorem VmBaseF.repFinP (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s 
   have J8 := J.pendClr hv hwp hkv
   have hk8 : (Notif.updK σ v.bv (.archObj (.vcpu vs.reported))).kheap t.bv = some (.tcb x1) := by
     simp only [Notif.updK_kheap]; rw [Function.update_of_ne (Ne.symm hvt)]; exact hk
-  exact J8.repFin ht hk8 hrs 1#u64 0#u64
+  exact J8.repFinRunning ht hk8 hrs 1#u64 0#u64
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.repFinP (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x1 : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x1)) (hrs : x1.tcbState = .runningVM) {v : U64} (hv : v ∈ V)
+    {vs : Fl4Spec.VcpuState} (hkv : σ.kheap v.bv = some (.archObj (.vcpu vs))) :
+    (do
+      let s8 ← vcpu.set st s v vcpu.PENDING 0#u64
+      let s9 ← obj.Tcb.set_reg st t s8 layout.reg.MSG_INFO 1#u64
+      let s10 ← obj.Tcb.set_reg st t s9 layout.reg.BADGE 0#u64
+      let ip1 ← obj.Tcb.reg st t s10 layout.reg.NEXT_IP
+      let s11 ← obj.Tcb.set_reg st t s10 layout.reg.FAULT_IP ip1
+      sched.set_thread_state st s11 t sched.TS_RUNNING) ⦃ s' => ∃ Lst' : U64 → List U64,
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a
+          (repTail (Notif.updK σ v.bv (.archObj (.vcpu vs.reported))) t.bv x1 (1#u64 : U64).bv (0#u64 : U64).bv) ⦄ :=
+  J.repFinPRunning ht hk (Or.inr hrs) hv hkv
 
 set_option maxHeartbeats 8000000 in
 /-- **`PENDING := 0`, message info 1, badge 0, FaultIP, `Running`** (module docstring). -/
@@ -178,10 +205,10 @@ theorem v3_repX_state (x0 : Fl4Spec.Tcb) (ms : List Fl4Spec.Word) : (repX x0 ms)
 
 set_option maxHeartbeats 16000000 in
 /-- `finish_notification`'s writes after the reason word `r` is chosen (module docstring). -/
-theorem VmBaseF.repFinN0 {t : U64} {F : Nat → Fl4Spec.Word}
+theorem VmBaseF.repFinN0Running {t : U64} {F : Nat → Fl4Spec.Word}
     (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F)))
     (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B rw pb)
-    (hrs : x0.tcbState = .runningVM) (badge : U64) (vec : Bool) (r : U64)
+    (hrs : x0.tcbState = .running ∨ x0.tcbState = .runningVM) (badge : U64) (vec : Bool) (r : U64)
     (hrv : r.bv = Fl4Spec.vmNotifyReason Fl4Spec.virtKind) :
     (do
       let (_, s1) ← msg.set_mr st s t rw 3#u64 r
@@ -239,7 +266,7 @@ theorem VmBaseF.repFinN0 {t : U64} {F : Nat → Fl4Spec.Word}
     rintro ⟨_, s6⟩ J6
     try simp only [uncurry_apply_pair]
     rw [v3_map_congr 30 hG] at J6
-    exact J6.repFin hr (jMrSt_rcv _ _ _ _ _) hrs 0#u64 badge
+    exact J6.repFinRunning hr (jMrSt_rcv _ _ _ _ _) hrs 0#u64 badge
   cases vec with
   | true =>
     simp only [↓reduceIte, bind_ok]
@@ -263,6 +290,35 @@ theorem VmBaseF.repFinN0 {t : U64} {F : Nat → Fl4Spec.Word}
     rw [h0, hrv]
     by_cases e3 : k = 3 <;> by_cases e4 : k = 4 <;> by_cases e5 : k = 5 <;> by_cases e6 : k = 6 <;>
       by_cases e25 : k = 25 <;> by_cases e26 : k = 26 <;> simp_all
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.repFinN0 {t : U64} {F : Nat → Fl4Spec.Word}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F)))
+    (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B rw pb)
+    (hrs : x0.tcbState = .runningVM) (badge : U64) (vec : Bool) (r : U64)
+    (hrv : r.bv = Fl4Spec.vmNotifyReason Fl4Spec.virtKind) :
+    (do
+      let (_, s1) ← msg.set_mr st s t rw 3#u64 r
+      let (_, s2) ← msg.set_mr st s1 t rw 4#u64 0#u64
+      let s3 ←
+        if vec
+        then ok s2
+        else
+          do
+          let (_, s4) ← msg.set_mr st s2 t rw 5#u64 0#u64
+          ok s4
+      let (_, s4) ← msg.set_mr st s3 t rw 6#u64 0#u64
+      let (_, s5) ← msg.set_mr st s4 t rw 25#u64 0#u64
+      let (_, s6) ← msg.set_mr st s5 t rw 26#u64 0#u64
+      let s7 ← obj.Tcb.set_reg st t s6 layout.reg.MSG_INFO 0#u64
+      let s8 ← obj.Tcb.set_reg st t s7 layout.reg.BADGE badge
+      let next ← obj.Tcb.reg st t s8 layout.reg.NEXT_IP
+      let s9 ← obj.Tcb.set_reg st t s8 layout.reg.FAULT_IP next
+      sched.set_thread_state st s9 t sched.TS_RUNNING) ⦃ s' => ∃ Lst' : U64 → List U64,
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a
+          (repTail (jMrSt σ0 t.bv x0 pb ((List.range 30).map (repFinF vec F))) t.bv
+            (repX x0 ((List.range 30).map (repFinF vec F))) (0#u64 : U64).bv badge.bv) ⦄ :=
+  J.repFinN0Running hr hq hb (Or.inr hrs) badge vec r hrv
 
 set_option maxHeartbeats 16000000 in
 /-- `finish_notification`'s writes after the reason word `r` is chosen (module docstring). -/
@@ -296,10 +352,10 @@ theorem JAtZV3.repFinN0 {t : U64} {F : Nat → Fl4Spec.Word}
     fun _ ⟨Lst', J'⟩ => ⟨Lst', J.ofF J'⟩
 
 /-- **`finish_notification` at `JAtZV3`** (module docstring). -/
-theorem VmBaseF.repFinN (hVA : ZvVirtAgree arI) {t : U64} {F : Nat → Fl4Spec.Word}
+theorem VmBaseF.repFinNRunning (hVA : ZvVirtAgree arI) {t : U64} {F : Nat → Fl4Spec.Word}
     (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F)))
     (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B rw pb)
-    (hrs : x0.tcbState = .runningVM) (badge : U64) (vec : Bool) :
+    (hrs : x0.tcbState = .running ∨ x0.tcbState = .runningVM) (badge : U64) (vec : Bool) :
     vcpu.finish_notification st arI s a t rw badge vec ⦃ s' => ∃ Lst' : U64 → List U64,
         VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a
           (repTail (jMrSt σ0 t.bv x0 pb ((List.range 30).map (repFinF vec F))) t.bv
@@ -309,11 +365,22 @@ theorem VmBaseF.repFinN (hVA : ZvVirtAgree arI) {t : U64} {F : Nat → Fl4Spec.W
   rw [hvi, bind_ok]
   by_cases h2 : i = 2#u64
   · rw [if_pos h2]
-    exact J.repFinN0 hr hq hb hrs badge vec 96#u64 (by
+    exact J.repFinN0Running hr hq hb hrs badge vec 96#u64 (by
       rw [Fl4Spec.vmNotifyReason, if_pos (hi.1 h2)]; rfl)
   · rw [if_neg h2]
-    exact J.repFinN0 hr hq hb hrs badge vec 1#u64 (by
+    exact J.repFinN0Running hr hq hb hrs badge vec 1#u64 (by
       rw [Fl4Spec.vmNotifyReason, if_neg (fun h => h2 (hi.2 h))]; rfl)
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.repFinN (hVA : ZvVirtAgree arI) {t : U64} {F : Nat → Fl4Spec.Word}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F)))
+    (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B rw pb)
+    (hrs : x0.tcbState = .runningVM) (badge : U64) (vec : Bool) :
+    vcpu.finish_notification st arI s a t rw badge vec ⦃ s' => ∃ Lst' : U64 → List U64,
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a
+          (repTail (jMrSt σ0 t.bv x0 pb ((List.range 30).map (repFinF vec F))) t.bv
+            (repX x0 ((List.range 30).map (repFinF vec F))) (0#u64 : U64).bv badge.bv) ⦄ :=
+  J.repFinNRunning hVA hr hq hb (Or.inr hrs) badge vec
 
 /-- **`finish_notification` at `JAtZV3`** (module docstring). -/
 theorem JAtZV3.repFinN (hVA : ZvVirtAgree arI) {t : U64} {F : Nat → Fl4Spec.Word}

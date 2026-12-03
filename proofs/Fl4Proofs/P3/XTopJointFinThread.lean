@@ -149,6 +149,32 @@ theorem JAtZB.tw_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     rw [e] at g
     omega
 
+/-- (mmuAD gen 42b73) **Timer-word writes are a native step** (`TmW`: the TCBs' timer fields, every core's timer
+heads, `REPROGRAM` of `Z.c`; the spec state kept): moved out of `JAtZB.tmRemoveJ` (statement unchanged) for the
+fire loop at `VmEptState` (P3/VmOracle). -/
+theorem JAtZB.tmwN (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s2 : S}
+    (hw2' : P1.WritesIn st s s2 (TmW (L := L) Z.T Cs Z.c s)) : NatFoot (L := L) Z s σ s2 σ := by
+  have hTe : Z.T = P1.Heap.tcbs H := J.tcbs_eq.1
+  obtain ⟨Q, R0, hc, -⟩ := J.xtop.fin.1.1.1.lists
+  have hcC : Z.c ∈ Cs := by have := J.kern.cpuCs; rw [hc.cur] at this; exact this
+  have hN : P1.NodePlaced st Z.T s Z.c := by rw [hTe]; exact P1.TInv.nodes J.blk Z.c hcC
+  have hv := P1.nodeAt_val hN (off := layout.node.REPROGRAM) (by simp [layout.node.REPROGRAM])
+  have h56 : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
+  refine NatFoot.ofWS (J.tmw_slots hw2') hw2' (fun b hb => ?_)
+    (fun b hb u hu => J.tmw_ne_tcb hb hu (Sched.tVcpuA_val J.ip.e.tcb hu) (by omega)) (fun b hb => by
+      rcases hb with hb | rfl
+      · exact J.tw_nh hb
+      · intro e
+        have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+        have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
+        rw [e] at hv
+        omega) (NatK.of_kheap rfl)
+  rcases hb with hb | rfl
+  · rcases J.tw_word hb with ⟨y, hy, g1, g2⟩ | ⟨c', hc', o, ho, e⟩
+    · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨y, hy, by omega, by omega⟩)))
+    · exact Or.inr ⟨c', J.kern.csLt c' hc', by rcases ho with rfl | rfl; exacts [Or.inl e, Or.inr e]⟩
+  · exact Or.inl (Or.inl ⟨by rw [hv]; omega, by rw [hv]; omega⟩)
+
 set_option maxHeartbeats 4000000 in
 /-- **`timer::remove` at `J`** (as in ScFireJ's `fireJ`): P1's
 `timer.remove.tf` (footprint `TW`, `BlkOK` after), the `REPROGRAM` word
@@ -197,26 +223,7 @@ theorem JAtZB.tmRemoveJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     rw [g1, g0]; unfold Sched.nodeW
     rw [P1.nodeAt_of_ksb hw2.1, hR2]
   rw [e2] at J2
-  -- the footprint: the TCBs' timer fields, every core's timer heads, `REPROGRAM` of `Z.c`
-  obtain ⟨Q, R0, hc, -⟩ := J.xtop.fin.1.1.1.lists
-  have hcC : Z.c ∈ Cs := by have := J.kern.cpuCs; rw [hc.cur] at this; exact this
-  have hN : P1.NodePlaced st Z.T s Z.c := by rw [hTe]; exact P1.TInv.nodes J.blk Z.c hcC
-  have hv := P1.nodeAt_val hN (off := layout.node.REPROGRAM) (by simp [layout.node.REPROGRAM])
-  have h56 : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
-  refine ⟨J2, NatFoot.ofWS (J.tmw_slots hw2') hw2' (fun b hb => ?_)
-    (fun b hb u hu => J.tmw_ne_tcb hb hu (Sched.tVcpuA_val J.ip.e.tcb hu) (by omega)) (fun b hb => by
-      rcases hb with hb | rfl
-      · exact J.tw_nh hb
-      · intro e
-        have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
-        have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
-        rw [e] at hv
-        omega) (NatK.of_kheap rfl)⟩
-  rcases hb with hb | rfl
-  · rcases J.tw_word hb with ⟨y, hy, g1, g2⟩ | ⟨c', hc', o, ho, e⟩
-    · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨y, hy, by omega, by omega⟩)))
-    · exact Or.inr ⟨c', J.kern.csLt c' hc', by rcases ho with rfl | rfl; exacts [Or.inl e, Or.inr e]⟩
-  · exact Or.inl (Or.inl ⟨by rw [hv]; omega, by rw [hv]; omega⟩)
+  exact ⟨J2, J.tmwN hw2'⟩
 
 /-- `JAtZB.tmRemoveJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
 theorem JAtZ.tmRemoveJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :

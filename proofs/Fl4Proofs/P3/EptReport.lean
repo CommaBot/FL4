@@ -132,12 +132,11 @@ theorem EptCore.ofFoot (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : 
       (fun y p lv mm a v hy hc => ⟨y, hy, by rw [← hS.capV hy]; exact hc⟩)
       (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hS.capV hy]; exact hc⟩)
 
-/-- **`VmEptState` at the end of a run from a `VmEptState` state** (module docstring): `htc`, no bound VCPU's `TCB`
-word changed. -/
-theorem VmEptState.ofF (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
+/-- Rebuild the VM relation after a run with a witness for each bound TCB. -/
+theorem VmEptState.ofFTCap (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
     {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
     (J' : VmBaseF (L := L) arI s σ V AR Z H Cs Ac' Lst' D' s' a' σ')
-    (htc : ∀ v ∈ V, L.mem s' (vTcbA v) ≠ 0#u64 → L.mem s' (vTcbA v) = L.mem s (vTcbA v)) :
+    (htc : TCappedM V Z.th (L.mem s')) :
     VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D' s' a' σ' := by
   have hS := J'.ss
   obtain ⟨-, ⟨-, -, hM, -, -⟩, -⟩ := J.1.1.xtop.rel
@@ -147,8 +146,46 @@ theorem VmEptState.ofF (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s 
     J'.rvm, J'.vm, J'.vl, J'.vb, fun v hv => by
       obtain ⟨y, hy, hc⟩ := J.1.2.vcap v hv
       exact ⟨y, hy, (hS.capV hy).trans hc⟩,
-    J.1.2.tcap.of_caps (fun v hv h => ⟨hv, htc v hv h⟩) fun y hy _ hc => ⟨y, hy, (hS.capV hy).trans hc⟩⟩,
+    htc⟩,
     J.2.ofFoot J.1.1 J.1.2.vm J'.base J'.toVmFoot⟩
+
+/-- **`VmEptState` at the end of a run from a `VmEptState` state** (module docstring): `htc`, no bound VCPU's `TCB`
+word changed. -/
+theorem VmEptState.ofF (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
+    {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J' : VmBaseF (L := L) arI s σ V AR Z H Cs Ac' Lst' D' s' a' σ')
+    (htc : ∀ v ∈ V, L.mem s' (vTcbA v) ≠ 0#u64 → L.mem s' (vTcbA v) = L.mem s (vTcbA v)) :
+    VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  J.ofFTCap J' (J.1.2.tcap.of_caps (fun v hv h => ⟨hv, htc v hv h⟩) fun y hy _ hc =>
+    ⟨y, hy, (J'.ss.capV hy).trans hc⟩)
+
+/-- Matching spec bindings determine the concrete bound-thread words. -/
+theorem VBind.word_eq {σ' : Fl4Spec.State Unit} {m m' : U64 → U64}
+    (h : VBind V σ m) (h' : VBind V σ' m') {v : U64} (hv : v ∈ V)
+    (ht : ∀ old new, σ.kheap v.bv = some (.archObj (.vcpu old)) →
+      σ'.kheap v.bv = some (.archObj (.vcpu new)) → old.tcb = new.tcb) :
+    m' (vTcbA v) = m (vTcbA v) := by
+  obtain ⟨old, ho, hb⟩ := h v hv
+  obtain ⟨new, hn, hb'⟩ := h' v hv
+  have ht := ht old new ho hn
+  rcases hb with ⟨e, hm⟩ | ⟨t, -, e, hm⟩ <;>
+    rcases hb' with ⟨e', hm'⟩ | ⟨t', -, e', hm'⟩
+  · exact hm'.trans hm.symm
+  · rw [e, e'] at ht
+    cases ht
+  · rw [e, e'] at ht
+    cases ht
+  · rw [e, e', Option.some.injEq] at ht
+    rw [hm', hm, P1.eq_of_bv ht]
+
+/-- Rebuild the VM relation when only the contents of VCPUs change. -/
+theorem VmEptState.ofFBind (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
+    {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J' : VmBaseF (L := L) arI s σ V AR Z H Cs Ac' Lst' D' s' a' σ')
+    (ht : ∀ v ∈ V, ∀ old new, σ.kheap v.bv = some (.archObj (.vcpu old)) →
+      σ'.kheap v.bv = some (.archObj (.vcpu new)) → old.tcb = new.tcb) :
+    VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  J.ofF J' fun v hv _ => J.1.2.vb.word_eq J'.vb hv (ht v hv)
 
 /-- **A native step's words miss every VCPU image of `V`** (module docstring): an `OObj` word by `JAtZB.oobjV`, a
 timer head (below `ksb + 288000`) by `JVm.ks`. -/
@@ -246,6 +283,33 @@ theorem VmEptState.detachF2 (hA : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
       Fl4Spec.vcpuDetachF (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
       VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ∧ DetMem st V Z.th t s r.1 ⦄ :=
   WP.spec_mono (J.detachF2S hA hVA hK ht) fun _ ⟨σ', Ac', Lst', h1, J', DM, _, _⟩ => ⟨σ', Ac', Lst', h1, J', DM⟩
+
+
+/-- The two binding writes preserve the VM relation when the extra slot names the target thread. -/
+theorem VmEptState.bind (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {t v x : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) (hw0 : L.mem s (tVcpuA t) = 0#u64)
+    (hb0 : L.mem s (vTcbA v) = 0#u64) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (hx : IsSlot Z.th x)
+    (hc : capV (L.mem s) x = .Thread t) :
+    VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) a
+      (Notif.updK σ v.bv (.archObj (.vcpu { vs with tcb := some t.bv }))) := by
+  have J' := J.toF.bind ht hv hw0 hb0 hk { vs with tcb := some t.bv } rfl
+  have P := J.1.1.jwPl J.1.2.vm
+  have halv := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
+  have halt := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
+  refine J.ofFTCap J' ?_
+  intro u hu h0
+  have halu := P.jw _ (Or.inr (Or.inr ⟨u, hu, rfl⟩))
+  have hne := P.vb t ht u hu
+  rw [L.mem_wr_ne halt halu (fun e => hne (UScalar.eq_of_val_eq e))] at h0 ⊢
+  by_cases e : v = u
+  · subst u
+    rw [L.mem_wr_same halv]
+    exact ⟨x, hx, (J'.ss.capV hx).trans hc⟩
+  · have hvu : (vTcbA v).val ≠ (vTcbA u).val := fun he => e (vTcbA_inj (UScalar.eq_of_val_eq he))
+    rw [L.mem_wr_ne halv halu hvu] at h0 ⊢
+    obtain ⟨y, hy, he⟩ := J.1.2.tcap u hu h0
+    exact ⟨y, hy, (J'.ss.capV hy).trans he⟩
 
 end
 

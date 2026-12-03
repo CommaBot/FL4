@@ -15247,7 +15247,9 @@ def faults.set_mrs_fault
                 then
                   if w1 != 0#u64
                   then msg.set_mr machineStoreInst s receiver buf 0#u64 w0
-                  else ok (0#u64, s)
+                  else
+                    msg.set_mr machineStoreInst s receiver buf 0#u64
+                      core.num.U64.MAX
                 else
                   if ty = fl4_abi.consts.fault.VPPIEvent
                   then msg.set_mr machineStoreInst s receiver buf 0#u64 w0

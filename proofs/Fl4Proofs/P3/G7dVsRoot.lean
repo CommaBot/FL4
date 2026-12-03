@@ -62,19 +62,27 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
   {AR : A → Fl4Spec.Cr3 → Prop}
 
-/-- **`VsRootOK` at a `JAtZR` state** (module docstring). -/
-theorem JAtZR.vsRootOK {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
-    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+/-- **`VsRootOK` at a joint state** (module docstring; (mmuAD gen 42b80) `JAtZR.vsRootOK`'s proof over the fields
+it reads, shared by `JAtZR` and `JAtZB`). -/
+theorem vsRootOK_ofJ {Z : XSets} {H : P1.Heap} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (hX : XTopAt (L := L) AR Z s a σ) (hjpl : ∃ Tr Cq, Sched.JPlaced (L := L) Z.th H Tr Cq s σ)
+    (hzH : ∀ t ∈ Z.T, H t = some .tcb) (hvsc : Vs.VsSlotsW Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.mem s)) :
     VsRootOK Z.T σ := by
-  refine vsRootOK_of J.xtop.rel.2.1.1 J.xtop.fin.2.1 fun t ht => ?_
-  obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-  have hth : Z.th t = some .tcb := (hJ.tcb t).2 (J.zH.1 t ht)
+  refine vsRootOK_of hX.rel.2.1.1 hX.fin.2.1 fun t ht => ?_
+  obtain ⟨Tr, Cq, hJ⟩ := hjpl
+  have hth : Z.th t = some .tcb := (hJ.tcb t).2 (hzH t ht)
   refine ⟨hth, fun p asid hc => ?_⟩
   have hx : IsSlot Z.th (slotOf t 1) := ⟨t, 1, Or.inr ⟨hth, by decide⟩, rfl⟩
-  have h := J.vsc _ hx
+  have h := hvsc _ hx
   rw [capV_of_capAt hc] at h
   have h' : (true = false → p ∈ _) ∧ p ≠ 0#u64 ∧ (true = true → asid ≠ 0#u64 ∧ asid.val < 2 ^ 20) := h
   exact (h'.2.2 rfl).1
+
+/-- **`VsRootOK` at a `JAtZR` state** (module docstring; `vsRootOK_ofJ`). -/
+theorem JAtZR.vsRootOK {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+    VsRootOK Z.T σ :=
+  vsRootOK_ofJ J.xtop J.jpl J.zH.1 J.vsc
 
 end
 

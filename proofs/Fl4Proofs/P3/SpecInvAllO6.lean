@@ -10,7 +10,7 @@ noncomputable section
 set_option maxHeartbeats 1000000
 set_option maxErrors 2000
 
-variable {N : ObjRef}
+variable {N : OIx}
 
 theorem oi_updateWaitingNtfn (ntfnptr : ObjRef) (queue : List ObjRef) (badge : Badge) : OIK N (updateWaitingNtfn (Z := Unit) ntfnptr queue badge) := by
   unfold updateWaitingNtfn; oi_auto

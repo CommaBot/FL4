@@ -41,31 +41,38 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 4000000 in
 /-- **P1's `EntryInv` at a joint state with the action resume** (module docstring). -/
-theorem JAtZ.entryInv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.entryInv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hres : σ.schedulerAction = .resumeCurThread) :
     P1.EntryInv st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H) (P1.Heap.scs H)
       (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s := by
-  have hC : CurInv σ := J.curInv (by rw [hres]; intro e; cases e)
+  have hC : CurInv σ := J.cur.resolve_left (by rw [hres]; intro e; cases e)
   have hS := J.xtop.fin.1.1.1
   obtain ⟨Q, R0, hc, hs⟩ := hS.lists
   obtain ⟨hscC, hsc0, htw, hts, hact, hnr, hnb⟩ := CurInv.facts hS J.inv hC
-  have hct : nodeW st s Z.c layout.node.CUR_THREAD ∈ Z.T := hc.curT
+  have hct : Sched.nodeW st s Z.c layout.node.CUR_THREAD ∈ Z.T := hc.curT
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-  have ecur : L.curW s = nodeW st s Z.c layout.node.CUR_THREAD := by
+  have ecur : L.curW s = Sched.nodeW st s Z.c layout.node.CUR_THREAD := by
     show L.mem s (L.nodeAt s (L.cpu s) _) = _; rw [hc.cur]; rfl
-  have ecsc : L.cscW s = nodeW st s Z.c layout.node.CUR_SC := by
+  have ecsc : L.cscW s = Sched.nodeW st s Z.c layout.node.CUR_SC := by
     show L.mem s (L.nodeAt s (L.cpu s) _) = _; rw [hc.cur]; rfl
   obtain ⟨x, n, hk, hx⟩ := hs.scs _ hscC
   have hxa : Fl4Spec.scActive x = true := by
-    by_cases hi : (nodeW st s Z.c layout.node.CUR_SC).bv = σ.idleSc
+    by_cases hi : (Sched.nodeW st s Z.c layout.node.CUR_SC).bv = σ.idleSc
     · exact hx.active_of_rmax (hx.idle hi)
     · exact hact hi x n hk
-  have hscS : nodeW st s Z.c layout.node.CUR_SC ∈ P1.Heap.scs H := ⟨_, (hJ.sc _ x n hsc0 hk).2⟩
+  have hscS : Sched.nodeW st s Z.c layout.node.CUR_SC ∈ P1.Heap.scs H := ⟨_, (hJ.sc _ x n hsc0 hk).2⟩
   have hcA : L.cscW s ∈ Ac := by
     rw [ecsc]; exact (J.blk.2.2.2.1.act _ hscS).2 (fun e => hx.rmax_ne hxa (by rw [e]; rfl))
   refine ⟨J.blk.1, J.blk.2.1, J.blk.2.2.1, J.blk.2.2.2.1, J.blk.2.2.1.2.2.tm, hcA, ?_, fun _ => ?_⟩
   · rw [ecur]; exact actionW_ne_of hS hct (by rw [hres]; intro e; cases e)
   · rw [ecur, ecsc, hts]
+
+/-- P1’s entry invariant specialized to the native joint state. -/
+theorem JAtZ.entryInv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hres : σ.schedulerAction = .resumeCurThread) :
+    P1.EntryInv st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H) (P1.Heap.scs H)
+      (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s :=
+  J.toB.entryInv hres
 
 /-- `EntryInv` over some sets. -/
 def EntInvAt (st : machine.Store S) [L : P1.LawfulStore st] (s : S) : Prop :=

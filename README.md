@@ -190,10 +190,30 @@ items to the same public modules, preserving the paths used by the backends
 and by the proof extractions (`proofs/Fl4Core` for x86_64,
 `proofs/Fl4CoreA64` for AArch64). P0 (no failure) covers both builds;
 P3 is about the x86_64 build, one serial kernel entry at a time; P1 covers
-the x86_64 entries and, on AArch64, each capability invocation's decode step
-(`armQHAt`, `s1aStepH`: every CNode, TCB, VCPU, Stage-1, `HighVSpace` and
-Stage-2 arm plus Untyped Retype, ASID Assign and MakePool) from named
-premises and two per-step inputs (DESIGN.md §9).
+the x86_64 entries and, on AArch64, the decode step of the capability
+invocations in `DecArmS1aH` (`syscall.decode_invocation.s1aStepR2K`; DESIGN.md
+§9): from the reachable VSpace record `S1aR2`, the kernel-table / Untyped
+separation and the kernel-table level column `S1aHiK` it returns all three
+with the syscall-level bundle, and the boot witnesses give them at entry. The
+arms covered are Null and Zombie caps, Endpoint and Notification sends, Domain,
+Untyped, IrqControl, IRQ handler Ack / Clear / Set, CNode Copy / Mint / Move /
+Mutate / Rotate / Revoke / Delete, the TCB labels SetSpace, SetHighVSpace,
+SetIPCBuffer, Configure, SetEPTRoot, SetTimeoutEndpoint, SetSchedParams,
+SetPriority, SetMCPriority, Suspend, ReadRegisters, SetTLSBase, SetPACKeys,
+SetFlags, ReadFPU and UnbindNotification, SchedContext Unbind /
+UnbindObject / Consumed, every VCPU label, every Stage-2 (`Ept`) invocation,
+Frame Map / Unmap / GetAddress / TestAndClearAccessed and the four cache
+operations, PageTable Map / Unmap, the `Pml4`, `PageDirectory` and `Pdpt`
+invocations, ASIDPool Assign and ASIDControl MakePool. Not covered on AArch64:
+Reply and SchedControl caps, direct `HighVSpace` invocations, CNode
+CancelBadgedSends, the TCB labels WriteRegisters, CopyRegisters, Resume,
+BindNotification, ConfigureSingleStepping, Set / Get / UnsetBreakpoint,
+SetTimer and WriteFPU, SchedContext Bind and YieldTo, Frame DeriveSubframe,
+and the unknown-label error branches. `IoPortControl`, `IoPort` and
+`TdxControl` are x86_64 only (not applicable on AArch64). The step still
+takes entry-layer inputs its post does not return (`DelIn`, `DecPre`,
+`SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`), so it is not yet an induction
+over `kernel_entry`.
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
 the serial gate and the local paths that run SMP today
@@ -205,7 +225,15 @@ the VM-timer interrupt and `arm_vm_entry_ready`, from named premises
 page-table entries (`KLayoutP` / `ownP`), adding the frame-cap PageMap and
 the Delete of a mapped frame cap, under the epoch contract `EpochAP`,
 which is proved at the two boot witnesses `w0` and `w1` (`w0_serial`,
-`w1_serial`). `cargo xtask gate` checks the x86_64
+`w1_serial`). The top family is `fl4LocPBL` (the Delete start checked
+only at its own locked slots), with the CDT tree facts of the replayed
+history kept along every execution (`w0_serial_mdbL`, `w1_serial_mdbL`),
+and the runtime itself is tied to it: a hand transcription of `fl4-sync`'s
+gate and `fl4-store`'s locks (`proofs/Fl4P2Base/GateImpl.lean`, in
+`TRUSTED`) refines the gate model step by step, racy reads and the
+guest's hardware writes included, so the runtime's executions from `w0` /
+`w1` are serializable (`w0_serializable_impl`, `w1_serializable_impl`),
+from four memory-model and IPI premises. `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
@@ -213,9 +241,26 @@ syscalls through the dispatcher, the VCPU report and detach, the IO-port
 cap's owner, revoke and delete, capability delete of every cap
 (`VmEptState.capDelete`), and every CNode invocation (labels 25–32:
 Revoke, Delete, CancelBadgedSends, Copy, Mint, Move, Mutate, Rotate) at
-that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`); the
-VM-side `kernel_entry` wiring of that dispatcher top is not proved yet
-(DESIGN.md §9).
+that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`).
+Stage 2 proves the native x86 syscall entry and VM-aware scheduler
+finish. The entry discharges the VM-specific capability routes and
+takes the native-capability dispatcher cases as a premise. Separate
+refinements cover VMEnter on VMX and SVM, ordinary unknown and trapped
+syscalls, host interrupts, user exceptions, VM faults, and stalled and
+unstalled VCPU exits. The proofs start from the joint VM state under
+the entry and platform premises in [DESIGN.md §9](DESIGN.md#9-proof-plan).
+
+The [S] scope is serial core entry after the gate, with one scheduling
+domain and the single-core IRQ view. Assembly, hardware guest execution
+and the capture of the VCPU image and vector lie at the trusted boundary.
+Both fresh host and saved guest interrupt vectors exclude cross-core IPIs
+126 and 127. The saved path covers no vector, active and inactive device
+lines, and non-IPI vectors above the device range. Native syscall numbers
+are −11 through −1 with the trap flag clear. VMEnter (−23) also requires
+an agreed enabled backend and a bound VCPU. Ordinary unknown syscalls use
+`UnkSys`, exclude debug/TLS calls, and require the spec to select the
+ordinary fault case. Software-trap vectors are below 256 and use FL4's
+zero-extended payload.
 
 ## x86 virtualization
 
@@ -323,9 +368,11 @@ most 3 words and at most 255 entries, which its only caller
 leaf, extracting its address and removing the visibility bits recovers the
 frame's aligned GPA. The store laws admit private and shared address masks.
 The native l4v page and untyped refinements assume plain frame addresses.
-The l4v semantic scope excludes SEV memory sharing, VMEnter, SetEPTRoot, EPT
-mapping, guest-root ASID assignment, and VCPU/EPT refinement. The entry/exit
-assembly and architecture backend are trusted. See [DESIGN.md §9](DESIGN.md#9-proof-plan) for the exact claims.
+The x86 proofs refine VMEnter, SetEPTRoot, EPT mapping, guest-root ASID
+assignment, and VCPU operations against FL4's extended specification.
+SEV memory sharing is outside the native l4v refinement scope. The
+entry/exit assembly, hardware guest execution, and the architecture
+backend are trusted. See [DESIGN.md §9](DESIGN.md#9-proof-plan) for the exact claims.
 
 Real-guest execution passes on AMD-V under QEMU/KVM, including SMP,
 release, reduced-feature and no-PMU configurations. The retained Intel

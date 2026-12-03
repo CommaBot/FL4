@@ -1924,4 +1924,26 @@ mod tests {
             assert_eq!(results[1], results[2]);
         }
     }
+
+    /// seL4 `Arch_setMRs_fault` (src/arch/arm/api/faults.c): a VGIC
+    /// maintenance fault always carries one word, `seL4_VGICMaintenance_IDX`,
+    /// which is the list-register index, or `-1` when no index is valid
+    /// (`handle_vgic_maintenance` with `eisr == 0`).
+    #[test]
+    fn vgic_maintenance_fault_message_has_one_word() {
+        for (idx, idx_valid, mr0) in [(0, false, u64::MAX), (3, true, 3), (0, true, 0)] {
+            let mut s = Mem(BTreeMap::new());
+            let a = DummyArch;
+            let sender = Tcb(0x20_0000);
+            let receiver = Tcb(0x22_0000);
+            receiver.set_reg(&mut s, msg::msg_register(0), 0xdead);
+            faults::set_fault(&mut s, sender, Fault::VgicMaintenance { idx, idx_valid });
+            crate::ipc::do_ipc_transfer(&mut s, &a, sender, 0, 0x77, false, receiver);
+            let info = msg::msg_info(&s, receiver);
+            assert_eq!(info.label, fl4_abi::consts::fault::VGICMaintenance, "idx_valid={idx_valid}");
+            assert_eq!(info.length, 1, "idx_valid={idx_valid}: one message word");
+            assert_eq!(receiver.reg(&s, msg::msg_register(0)), mr0, "idx_valid={idx_valid}: MR0");
+            assert_eq!(receiver.reg(&s, reg::BADGE), 0x77);
+        }
+    }
 }
