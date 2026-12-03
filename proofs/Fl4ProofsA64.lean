@@ -1571,6 +1571,8 @@ import Fl4ProofsA64.P3.DelRdThA
 import Fl4ProofsA64.P3.DelNtfnFrameA
 import Fl4ProofsA64.P3.SigKeepA
 import Fl4ProofsA64.P3.SigFootA
+import Fl4ProofsA64.P3.SigTcbKeepA
+import Fl4ProofsA64.P3.DelNtfnEpA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
