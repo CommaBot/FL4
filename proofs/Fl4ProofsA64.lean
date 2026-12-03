@@ -1574,3 +1574,7 @@ import Fl4ProofsA64.P3.Stage3RecvFootA
 import Fl4ProofsA64.P3.Stage3SignalFootA
 import Fl4ProofsA64.P3.Stage3ReplyWA
 import Fl4ProofsA64.P3.Stage3RestartA
+import Fl4ProofsA64.P3.Stage3TA
+import Fl4ProofsA64.P3.DelJ7LA
+import Fl4ProofsA64.P3.Stage3SchedWrTA
+import Fl4ProofsA64.P3.Stage3PreemptTA
