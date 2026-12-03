@@ -8,7 +8,8 @@ P3 (aarch64, A64-P3 Untyped `UtDropA`, closure producers; Architect 00:06Z freez
   interrupt CNodes.
 
 Premises of this module:
-* **[J] `UtIpcHeapA`**: the IPC ghosts' endpoints, notifications and replies are P1 heap objects of those kinds.
+* **[J] `UtIpcHeapA`** (`P3/UtIpcHeapA`, a record field): the IPC ghosts' endpoints, notifications and replies are
+  P1 heap objects of those kinds.
   The record has no such field (`JStage3A` places them only in the typed heap).
 * The kind-`tcb` / `sc` sets of the record: `Z.T = H.tcbs`, `Z.C = H.scs` (`JEntA`).
 Other cores' current and idle objects are not produced here (closure items B [S] and C). New lemmas only.
@@ -17,6 +18,7 @@ import Fl4ProofsA64.P3.UtDropA
 import Fl4ProofsA64.P1.MdbLive
 import Fl4ProofsA64.P1.MdbFrC
 import Fl4ProofsA64.P1.QueueDecUt
+import Fl4ProofsA64.P3.UtIpcHeapA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -96,12 +98,6 @@ theorem utD_bridgeA {H : Heap} {p : U64} {sb : Nat} (hsb : sb < 64) (hp : p.val 
     omega
 
 /-! ## The IPC ghosts in the heap -/
-
-/-- **[J]** The IPC ghosts' objects are P1 heap objects of their kinds. -/
-structure UtIpcHeapA (H : Heap) (N E Rp : Set U64) : Prop where
-  ntfn : ∀ n ∈ N, H n = some .ntfn
-  ep : ∀ e ∈ E, H e = some .ep
-  reply : ∀ r ∈ Rp, H r = some .reply
 
 theorem ut_even_maskA {w : U64} (h : w.val % 2 = 0) : w &&& ~~~1#u64 = w ∧ headBit w = false := by
   have h0 : w.bv &&& 1#64 = 0#64 := by
