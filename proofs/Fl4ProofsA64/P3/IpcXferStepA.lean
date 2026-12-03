@@ -156,7 +156,7 @@ theorem unwrap_stepA {s0 s : S} {a : A} {σ0 σ : State Unit} {m : McState} {G :
     {buf : U64} {rb : ObjRef} {k : U64} (hk : k.val < 128) {n : Nat} (hn : n < 128)
     (hbal : (bufAddr rb n).toNat % 8 = 0) (hbu : inUserFrame (bufAddr rb n) σ)
     (hbF : ¬ FootA (L := L) Z s0 (bufW buf k))
-    (hbC : ¬ W7.CapW H.tcbs H.omega H.frame (bufW buf k)) (hbA : Aligned (bufW buf k)) (v : U64) (v' : Word) :
+    (hbC : ¬ InOS OS (bufW buf k)) (hbA : Aligned (bufW buf k)) (v : U64) (v' : Word) :
     ∃ σ', storeWordOffs (Z := Unit) rb n v' σ = ({((), σ')}, False) ∧ (∃ um, σ' = setUm σ um) ∧
       JAtZAX (L := L) AR { Z with G := G } (L.wr s (bufW buf k) v) a σ' m ∧
       TreeA st OS G.chains G.par (L.wr s (bufW buf k) v) ∧ OSKeep st OS s (L.wr s (bufW buf k) v) ∧
@@ -166,7 +166,11 @@ theorem unwrap_stepA {s0 s : S} {a : A} {σ0 σ : State Unit} {m : McState} {G :
     FootA.aligned J.1 (fun c hc o h1 h2 => by rw [nodeAt_ksb hks]; exact B0.nodes c hc o h1 h2) B0.scAl B0.vcAl
   have J1 : JAtZAX (L := L) AR { Z with G := G } (L.wr s (bufW buf k) v) a σ m := J.of_writesIn hw (fun b hb hf => hbF (hb ▸ FootA.of_ksbA hks hcp hf)) hal
   have hO : OSKeep st OS s (L.wr s (bufW buf k) v) :=
-    OSKeep.of_writes B0.os hw fun b hcw hb => hbC (hb ▸ hcw)
+    OSKeep.of_off B0.os hw fun y hy o o1 _ e => by
+      have hfit := B0.os.fit y hy
+      have hv : (core.num.U64.wrapping_add y o).val = y.val + o.val := by
+        rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+      exact hbC (e ▸ ⟨y, hy, by omega, by omega⟩)
   refine ⟨_, storeWordOffs_eq σ rb n v' hbal hbu, ⟨_, rfl⟩, JAtZAX.of_msA J1 ⟨_, rfl⟩, treeA_of_mem hT hO, hO,
     (L.ksb_wr _ _ _).trans hks, (L.cpu_wr _ _ _).trans hcp⟩
 

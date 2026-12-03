@@ -102,6 +102,13 @@ variable {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS : Set U64}
 variable {m : McState} {κ : U64 → U64} {N E R : Set U64} {Bf : Set (U64 × Word)}
 
+/-- **Every object but `r`'s is kept**, up to cap slots: unchanged, a CNode of the same radix, or a TCB that differs
+only in its cap fields. -/
+def XcKhFrA (r : ObjRef) (σ σ' : State Unit) : Prop :=
+  ∀ p, p ≠ r → σ'.kheap p = σ.kheap p ∨
+    (∃ n cs cs', σ.kheap p = some (.cnode n cs) ∧ σ'.kheap p = some (.cnode n cs')) ∨
+    ∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ tcbNcA x' = tcbNcA x
+
 /-- **`do_ipc_transfer` of a fault-free sender with extra caps** (module docstring). -/
 theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     {s : S} {a : A} {σ : State Unit} (hPl : PlaceA Z.th (L.ksb s))
@@ -120,7 +127,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
       InsBaseA (L := L) AR Z H OS s1 a σ1 m ∧ TreeA st OS Z.G.chains Z.G.par s1 ∧
         (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s1 y = .Null) ∧
         ∀ bp ∈ Bf, ∀ k : U64, k.val < 128 →
-          ¬ FootA (L := L) Z s1 (bufW bp.1 k) ∧ ¬ W7.CapW H.tcbs H.omega H.frame (bufW bp.1 k))
+          ¬ FootA (L := L) Z s1 (bufW bp.1 k) ∧ ¬ InOS OS (bufW bp.1 k))
     (hep : ∀ s1 (x : U64) (c : Cap), CapRelA (capAtA (L.mem s1) x) c →
       (UnwCA ep (capA st s1 x) ↔ SUnwA epo c))
     (hE : ∀ x, W7.CapW H.tcbs {b | InOS OS b} ∅ x → ¬ EFoot Z.T E R Bf x)
@@ -132,6 +139,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
       (∃ s1 σ1 s2 σ2 G', WritesIn st s s1 (EWrite Z.T E R Bf) ∧ EpStep σ σ1 ∧
         JAtZAX (L := L) AR { Z with G := G' } s2 a σ2 m ∧ TreeA st OS G'.chains G'.par s2 ∧
         (∀ n, SInvXA σ1 m n → SInvXA σ2 m n) ∧ WritesIn st s2 s' (EWrite Z.T E R Bf) ∧ EpStep σ2 σ') ∧
+      XcKhFrA (specPtr rcv) σ σ' ∧
       ∃ x', σ'.kheap (specPtr rcv) = some (.tcb x') ∧
         tcbNcA x' = tcbNcA { xr with tcbArch := x'.tcbArch } ⦄ := by
   have hO := schedOpsEAOfPlacementA (st := st) (m := m) (κ := κ) P
@@ -327,6 +335,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
           (∃ s1 σ1 s2 σ2 G', WritesIn st s s1 (EWrite Z.T E R Bf) ∧ EpStep σ σ1 ∧
             JAtZAX (L := L) AR { Z with G := G' } s2 a σ2 m ∧ TreeA st OS G'.chains G'.par s2 ∧
             (∀ nn, SInvXA σ1 m nn → SInvXA σ2 m nn) ∧ WritesIn st s2 s' (EWrite Z.T E R Bf) ∧ EpStep σ2 σ') ∧
+          XcKhFrA (specPtr rcv) σ σ' ∧
           ∃ x', σ'.kheap (specPtr rcv) = some (.tcb x') ∧
             tcbNcA x' = tcbNcA { xr with tcbArch := x'.tcbArch } ⦄ := by
     intro out s2 mi' σ2 G' hol hoe hou h3 h8 hm q J T SI
@@ -352,7 +361,14 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
     have hsp := hspec mi' σ2 x2 hm hk2
     rw [← hvx] at hsp
     refine ⟨_, hsp, hR3, hSR3, ⟨s1, σc, s2, σ2, G', hWc, hEc, J, T, SI,
-      (hW2.trans hW3).mono fun b h => h.elim id id, hS2.trans hS3⟩, ?_⟩
+      (hW2.trans hW3).mono fun b h => h.elim id id, hS2.trans hS3⟩, ?_, ?_⟩
+    · intro p hp
+      have e1 : σc.kheap p = σ.kheap p := by rw [hkcf, Function.update_of_ne hp]
+      have e2' : (updK (updK σ2 (specPtr rcv) (.tcb (setReg x2 msg_info_register v.bv))) (specPtr rcv)
+          (.tcb (setReg (setReg x2 msg_info_register v.bv) badge_register badge.bv))).kheap p = σ2.kheap p := by
+        rw [updK_kheap, Function.update_of_ne hp, updK_kheap, Function.update_of_ne hp]
+      rw [e2', ← e1]
+      exact q.frame.kh p
     refine ⟨_, by rw [updK_kheap, Function.update_self], ?_⟩
     have h1 : ∀ v1 v2, tcbNcA (setReg (setReg x2 msg_info_register v1) badge_register v2) =
         { tcbNcA x2 with tcbArch := (setReg (setReg x2 msg_info_register v1) badge_register v2).tcbArch } :=
@@ -390,7 +406,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
       obj.Tcb.set_reg st rcv s3 layout.reg.BADGE badge) ⦃ _ ⦄
     refine fin { label := tag.label, caps_unwrapped := 0#u64, extra_caps := 0#u64, length := tag.length } s1
       ⟨mi.miLength, 0, 0, mi.miLabel⟩ σc Z.G rfl rfl rfl (by scalar_tac) (by scalar_tac) ?_
-      ⟨hRc, hSc, fun _ x h => ⟨x, h, rfl⟩, rfl⟩ B1.j T1 (fun _ h => h)
+      ⟨hRc, hSc, fun _ x h => ⟨x, h, rfl⟩, rfl, SpecSlotA.refl _⟩ B1.j T1 (fun _ h => h)
     rw [hrbo]
     unfold transferCaps
     rw [nd_bind_one (show getReceiveSlots (Z := Unit) (specPtr rcv) none σc = ({([], σc)}, False) from rfl),
@@ -423,7 +439,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
       (bufAddr_align (hRc.buf (rbw, rb) hm 0#u64 (by decide)).2 0 (by omega))
       (fun k hk => (hRc.buf (rbw, rb) hm k hk).1) hbu
       (fun k hk => (hbuf1 (rbw, rb) hm k hk).1) (fun k hk => (hbuf1 (rbw, rb) hm k hk).2)
-      (fun k hk => PE.balign _ ⟨(rbw, rb), hm, k, hk, rfl⟩) hQ ⟨hRc, hSc, fun _ x h => ⟨x, h, rfl⟩, rfl⟩) ?_
+      (fun k hk => PE.balign _ ⟨(rbw, rb), hm, k, hk, rfl⟩) hQ ⟨hRc, hSc, fun _ x h => ⟨x, h, rfl⟩, rfl, SpecSlotA.refl _⟩) ?_
     rintro ⟨out, s2⟩ ⟨mi', σ2, G', hmt, -, hoe, hou, hol, J, T, SI, q, h3, h8, hlbl⟩
     show (do
       let s3 ← msg.set_msg_info st s2 rcv { out with length := n }

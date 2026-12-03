@@ -11,7 +11,8 @@ conditional-free preservation of `SInvXA`.
 Case hypotheses (decode / join-site facts, no named premise): the tree at `OS` with `th`'s slots in it and its
 other slots null (as `cap_insert_dA`), the `OS` slots canonical (`hCan`, P1 `DCan OS`), `ExtraCapsRelA` (the lookup of the extra caps), `hep` (FL4 unwraps an extra
 cap iff the spec does), the `MessageInfo` fields, the receiver a TCB of `th`, the receive buffer `recvBuf ≠ 0`
-with its words the spec's (`EpStateRel.buf`), aligned, in user frames, off the footprint and no cap word (the
+with its words the spec's (`EpStateRel.buf`), aligned, in user frames, off the footprint and off the `OS` slots (not `¬ CapW` at the heap's `Ω`: a user frame's
+words are `Ω` words, so that would be unsatisfiable; the
 join's placement, `IpcSchedPlacementA.buffer`). New module; no existing statement changed.
 The reply / endpoint joint theorems' `hcaps` is not dropped here (Architect 02:12Z: follow-up, an `XcLoopPostA`
 slot-insert frame).
@@ -46,7 +47,7 @@ theorem transfer_caps_relA {s : S} {a : A} {σ : State Unit} {m : McState}
       (L.mem s (bufW recvBuf k)).bv = loadWordAt σ.machineState.underlyingMemory (bufAddr rb k.val))
     (hbu : ∀ k, k < 128 → inUserFrame (bufAddr rb k) σ)
     (hbF : ∀ k : U64, k.val < 128 → ¬ FootA (L := L) Z s (bufW recvBuf k))
-    (hbC : ∀ k : U64, k.val < 128 → ¬ W7.CapW H.tcbs H.omega H.frame (bufW recvBuf k))
+    (hbC : ∀ k : U64, k.val < 128 → ¬ InOS OS (bufW recvBuf k))
     (hbA : ∀ k : U64, k.val < 128 → Aligned (bufW recvBuf k))
     {Q : S → State Unit → Prop} (hQ : XcOrthA st H OS recvBuf rb Q) (hQ0 : Q s σ) :
     ipc.transfer_caps st s info extra ep receiver recvBuf ⦃ r =>
@@ -103,7 +104,7 @@ theorem ipcExtraCapTransferA_of_jEntA {OS U Ac Pp Tb : Set U64} {Lv : U64 → Na
       (L.mem s (bufW recvBuf k)).bv = loadWordAt σ.machineState.underlyingMemory (bufAddr rb k.val))
     (hbu : ∀ k, k < 128 → inUserFrame (bufAddr rb k) σ)
     (hbF : ∀ k : U64, k.val < 128 → ¬ FootA (L := L) Z s (bufW recvBuf k))
-    (hbC : ∀ k : U64, k.val < 128 → ¬ W7.CapW H.tcbs H.omega H.frame (bufW recvBuf k))
+    (hbC : ∀ k : U64, k.val < 128 → ¬ InOS OS (bufW recvBuf k))
     (hbA : ∀ k : U64, k.val < 128 → Aligned (bufW recvBuf k)) (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) :
     IpcExtraCapTransferA st AR Z m a s σ info mi extra caps ep receiver recvBuf ep' rb
       (fun G' s' σ' => TreeA st OS G'.chains G'.par s' ∧ ∀ n, SInvXA σ m n → SInvXA σ' m n) :=

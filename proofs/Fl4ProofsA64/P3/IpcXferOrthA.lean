@@ -146,6 +146,7 @@ structure XcPostIpcA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (m
   sr : IpcSchedRelA st Z m κ s σ
   tcb : ∀ p x, σ0.kheap p = some (.tcb x) → ∃ y, σ.kheap p = some (.tcb y) ∧ tcbNcA y = tcbNcA x
   ksb : L.ksb s = L.ksb s0
+  frame : SpecSlotA σ0 σ
 
 /-- **The extra-cap delta is orthogonal to the IPC relations** (module docstring). -/
 theorem xcOrth_ipcA {H : Heap} {OS : Set U64} {s0 : S} {σ0 : State Unit}
@@ -171,11 +172,12 @@ theorem xcOrth_ipcA {H : Heap} {OS : Set U64} {s0 : S} {σ0 : State Unit}
           have := hx.symm.trans (show σ.kheap p = some (.tcb y) from hy)
           cases this; rfl
         subst e; exact Or.inl ⟨rfl, fun h => h⟩)
-    exact ⟨hE', hsr, q.tcb, (L.ksb_wr _ _ _).trans q.ksb⟩
+    exact ⟨hE', hsr, q.tcb, (L.ksb_wr _ _ _).trans q.ksb, { q.frame with kh := q.frame.kh }⟩
   · have hfoot : FootEq Z.T E R Bf (L.mem s) (L.mem s') := fun a ha hf =>
       hw.mem_eq ha (fun h => hE a h hf)
     obtain ⟨hSS, hNB⟩ := SpecSlotA.sstepA hS
-    refine ⟨q.ep.frame PE hfoot (SpecSlotA.kviewA hS hms), ?_, fun p x hx => ?_, hw.1.trans q.ksb⟩
+    refine ⟨q.ep.frame PE hfoot (SpecSlotA.kviewA hS hms), ?_, fun p x hx => ?_, hw.1.trans q.ksb,
+      SpecSlotA.trans q.frame hS⟩
     · have hsr := q.sr
       obtain ⟨Q, R', H'⟩ := q.sr
       have hrd : ∀ a, W7.CapW H.tcbs {b | InOS OS b} ∅ a → ¬ SReadA st { Z with Q := Q, R := R' } m s σ a :=

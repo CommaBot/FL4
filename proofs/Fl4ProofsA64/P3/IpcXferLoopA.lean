@@ -226,7 +226,7 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
     {buf : U64} {rb : ObjRef} (hbal : ∀ k, k < 128 → (bufAddr rb k).toNat % 8 = 0)
     (hbu : ∀ k, k < 128 → inUserFrame (bufAddr rb k) σ0)
     (hbF : ∀ k : U64, k.val < 128 → ¬ FootA (L := L) Z s0 (bufW buf k))
-    (hbC : ∀ k : U64, k.val < 128 → ¬ W7.CapW H.tcbs H.omega H.frame (bufW buf k))
+    (hbC : ∀ k : U64, k.val < 128 → ¬ InOS OS (bufW buf k))
     (hbA : ∀ k : U64, k.val < 128 → Aligned (bufW buf k))
     {d0 : U64} {sl0 : List CslotPtr} (hd0 : RecvSlotRelA Z.th (L.ksb s0) (L.mem s0) d0 sl0)
     {out0 : msginfo.MessageInfo} {mi0 : MessageInfo}
