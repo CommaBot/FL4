@@ -30,21 +30,23 @@ theorem utNewCap_kindA {H' : Heap} {n : Nat} {base us : U64} {dev : Bool}
       (∀ q b x y z w, c = .Endpoint q b x y z w → n = 2 ∧ q = base) ∧
       (∀ q b x y, c = .Notification q b x y → n = 3 ∧ q = base) ∧
       (∀ q g, c = .Reply q g → n = 6 ∧ q = base) ∧
-      (∀ q sz, c = .SchedContext q sz → n = 5 ∧ q = base ∧ sz = us) := by
+      (∀ q sz, c = .SchedContext q sz → n = 5 ∧ q = base ∧ sz = us) ∧
+      (∀ cpu, c ≠ .SchedControl cpu) := by
     intro c h
     unfold newCapA at h
     repeat
       rcases ut_iteKindA h with ⟨e, h⟩ | ⟨-, h⟩
       · subst h
-        refine ⟨fun _ _ _ _ _ _ k => ?_, fun _ _ _ _ k => ?_, fun _ _ k => ?_, fun _ _ k => ?_⟩
+        refine ⟨fun _ _ _ _ _ _ k => ?_, fun _ _ _ _ k => ?_, fun _ _ k => ?_, fun _ _ k => ?_, fun _ k => ?_⟩
         all_goals first
           | (cases k; done)
           | (cases k; exact ⟨e, rfl⟩)
           | (cases k; exact ⟨e, rfl, rfl⟩)
     subst h
-    refine ⟨fun _ _ _ _ _ _ k => ?_, fun _ _ _ _ k => ?_, fun _ _ k => ?_, fun _ _ k => ?_⟩ <;> cases k
-  obtain ⟨k2, k3, k6, k5⟩ := key _ rfl
-  refine ⟨fun q b x y z w e => ?_, fun q b x y e => ?_, fun q g e => ?_, fun q sz e => ?_⟩
+    refine ⟨fun _ _ _ _ _ _ k => ?_, fun _ _ _ _ k => ?_, fun _ _ k => ?_, fun _ _ k => ?_, fun _ k => ?_⟩ <;> cases k
+  obtain ⟨k2, k3, k6, k5, kc⟩ := key _ rfl
+  refine ⟨fun q b x y z w e => ?_, fun q b x y e => ?_, fun q g e => ?_, fun q sz e => ?_,
+    fun cpu e => absurd e (kc cpu)⟩
   · obtain ⟨a, rfl⟩ := k2 q b x y z w e
     exact h2 a
   · obtain ⟨a, rfl⟩ := k3 q b x y e
@@ -62,17 +64,17 @@ theorem utRt_capTyA {H H' : Heap} {OS OS' : Set U64} {s s' : S} {x p sb nt us al
   intro u hu
   rcases F u hu with ⟨uo, k⟩ | ⟨-, f, k⟩ | ⟨j, hj, k⟩ | k
   · rw [k]
-    obtain ⟨a, b, c, d⟩ := h u uo
+    obtain ⟨a, b, c, d, f⟩ := h u uo
     exact ⟨fun q b' x' y z w e => hH _ _ (a q b' x' y z w e), fun q b' x' y e => hH _ _ (b q b' x' y e),
-      fun q g e => hH _ _ (c q g e), fun q sz e => hH _ _ (d q sz e)⟩
+      fun q g e => hH _ _ (c q g e), fun q sz e => hH _ _ (d q sz e), f⟩
   · rw [k]
     exact ⟨(fun _ _ _ _ _ _ e => by cases e), (fun _ _ _ _ e => by cases e), (fun _ _ e => by cases e),
-      (fun _ _ e => by cases e)⟩
+      (fun _ _ e => by cases e), (fun _ e => by cases e)⟩
   · rw [k]
     exact hnew j hj
   · rw [k]
     exact ⟨(fun _ _ _ _ _ _ e => by cases e), (fun _ _ _ _ e => by cases e), (fun _ _ e => by cases e),
-      (fun _ _ e => by cases e)⟩
+      (fun _ _ e => by cases e), (fun _ e => by cases e)⟩
 
 end
 

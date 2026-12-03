@@ -296,6 +296,8 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
           ep := fun q h => let ⟨k, h'⟩ := dropHA_someA.1 h; ⟨J.ipcHeapCov.ep q h', k⟩
           reply := fun q h => let ⟨k, h'⟩ := dropHA_someA.1 h; ⟨J.ipcHeapCov.reply q h', k⟩ }
       zombieNoVcpu := fun u hu => J.zombieNoVcpu u hu.1
+      scCpu := fun c hc => J.scCpu c hc.1
+      scNZ := fun c hc => J.scNZ c hc.1
       capTy := fun u hu => by
         have ph : ∀ c : capability.Cap, objects.cap_is_physical c = ok true → isUtA c = false → isFrA c = false →
             RngKeyA c := fun c h a b => ⟨okinj ((physA_eq c).symm.trans h), a, b⟩
@@ -305,11 +307,12 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
           have kq := C.nkey u hu.1 (by rw [e]; exact r)
           rw [e, eq] at kq
           exact dropHA_someA.2 ⟨kq, h⟩
-        refine ⟨fun q b x y z w hc => ?_, fun q b x y hc => ?_, fun q g hc => ?_, fun q sz hc => ?_⟩
+        refine ⟨fun q b x y z w hc => ?_, fun q b x y hc => ?_, fun q g hc => ?_, fun q sz hc => ?_,
+          fun cpu hc => (J.capTy u hu.1).2.2.2.2 cpu hc⟩
         · exact kept _ hc (ph _ (by unfold objects.cap_is_physical; rfl) rfl rfl) _ (by unfold capability.Cap.ptr; rfl) _ ((J.capTy u hu.1).1 q b x y z w hc)
         · exact kept _ hc (ph _ (by unfold objects.cap_is_physical; rfl) rfl rfl) _ (by unfold capability.Cap.ptr; rfl) _ ((J.capTy u hu.1).2.1 q b x y hc)
         · exact kept _ hc (ph _ (by unfold objects.cap_is_physical; rfl) rfl rfl) _ (by unfold capability.Cap.ptr; rfl) _ ((J.capTy u hu.1).2.2.1 q g hc)
-        · exact kept _ hc (RngKeyA.sc _ _) _ (by unfold capability.Cap.ptr; rfl) _ ((J.capTy u hu.1).2.2.2 q sz hc)
+        · exact kept _ hc (RngKeyA.sc _ _) _ (by unfold capability.Cap.ptr; rfl) _ ((J.capTy u hu.1).2.2.2.1 q sz hc)
       zombieTcb := fun u hu q k hc => by
         have h := J.zombieTcb u hu.1 q k hc
         have kq : specPtr q ∉ D := by
