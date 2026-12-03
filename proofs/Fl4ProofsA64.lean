@@ -1487,3 +1487,10 @@ import Fl4ProofsA64.P1.S1aKtPoolArms
 import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P1.S1aStepR2K
 import Fl4ProofsA64.P1.S1aStepR2KBoot
+import Fl4ProofsA64.P3.IpcRecvSlotA
+import Fl4ProofsA64.P3.IpcXferLoopSpecA
+import Fl4ProofsA64.P3.IpcXferDeriveA
+import Fl4ProofsA64.P3.InsBaseA
+import Fl4ProofsA64.P3.IpcXferStepA
+import Fl4ProofsA64.P3.IpcXferLoopA
+import Fl4ProofsA64.P3.IpcExtraCapTransferDischA
