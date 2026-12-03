@@ -36,7 +36,7 @@ theorem ClrA.view {σ σ' : Fl4SpecA64.State Unit} (h : ClrA σ σ') : ClrViewA 
   ⟨fun e => h.pt e, fun e => h.s2 e, fun e => h.hv e⟩
 
 /-- A step that changes the heap only at an ASID pool object (entry updates), whatever else it keeps. -/
-theorem ClrViewA.of_poolA {σ σ' : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {f f' : Fl4SpecA64.AsidPool}
+theorem ClrViewA.of_poolA {σ σ' : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {f : Fl4SpecA64.AsidPool}
     (hq : σ.kheap q = some (.archObj (.asidPool f))) (hk : ∀ p, p ≠ q → σ'.kheap p = σ.kheap p) : ClrViewA σ σ' := by
   have ne : ∀ p (o : Fl4SpecA64.KernelObject), σ.kheap p = some o → (∀ a, o ≠ .archObj (.asidPool a)) → p ≠ q := by
     intro p o e hn hp

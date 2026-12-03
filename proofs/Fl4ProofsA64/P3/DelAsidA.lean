@@ -259,14 +259,14 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
     vspace.delete_asid st ar s a asid root ⦃ r => ∃ σ' hw,
       ((), σ') ∈ (Fl4SpecA64.deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
       JAtZAX (L := L) AR { Z with hw := hw } r.1 r.2 σ' m ∧
-      ((r.1 = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
+      ((r.1 = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p ∧ ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
         r.1 = L.wr s (peAF p (asid &&& 511#u64)) 0#u64 ∧
         VmA (Sched.updKSc σ (specPtr p) (.archObj (.asidPool
           (Function.update f (Fl4SpecA64.asidLowBitsOf (asidOfA asid)) none)))) σ') ⦄ := by
   have same : ∀ (hs : ((), σ) ∈ (Fl4SpecA64.deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1),
       ∃ σ' hw, ((), σ') ∈ (Fl4SpecA64.deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
         JAtZAX (L := L) AR { Z with hw := hw } s a σ' m ∧
-        ((s = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
+        ((s = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p ∧ ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
           s = L.wr s (peAF p (asid &&& 511#u64)) 0#u64 ∧
           VmA (Sched.updKSc σ (specPtr p) (.archObj (.asidPool
             (Function.update f (Fl4SpecA64.asidLowBitsOf (asidOfA asid)) none)))) σ') :=
@@ -357,7 +357,7 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
   rintro r ⟨hs, hw', har⟩
   obtain ⟨σ', hmem, hvm⟩ := deleteAsid_hitA (pt := specPtr ptr) ht hk
     (by rw [hent, hw]; unfold poolEntA; rw [if_neg hr0, hroot]) hcur
-  refine ⟨σ', hw', hmem, ?_, Or.inr ⟨pool, hP, f, hk, hs, hvm⟩⟩
+  refine ⟨σ', hw', hmem, ?_, Or.inr ⟨pool, hP, hactP, f, hk, hs, hvm⟩⟩
   rw [hs]
   exact (J.of_vmA hvm).of_hwA har
 
