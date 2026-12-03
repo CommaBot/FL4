@@ -75,8 +75,8 @@ structure UtAsmSysOutA (st : machine.Store S) [L : LawfulStore st] (ar : machine
   j7 : J7A st (J7R2A st ar nA) Z' H' OS' s' σ' m'
   vsOk : UtVsOkA st H' OS' Z'.V Pp Tb' Lv' s'
 
-theorem utRt_asmSysA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m)
+theorem utRt_asmSysA {U0 : Set U64}
+    (J : JStage3A st AR Z H OS U0 Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m)
     (K : UtAsmSysInA st ar nA Z Z' H H' OS OS' Vn U Pp Tb' Lv' ia ie s s' σ' m' slot p sb nt us aligned win
       (Tb := Tb)) :
     ∃ Ac', UtAsmSysOutA st ar nA Z' H' OS' U Ac' Pp Tb' Lv' ia ie s' σ' m' := by
