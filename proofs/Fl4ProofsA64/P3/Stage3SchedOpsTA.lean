@@ -1,0 +1,85 @@
+/-
+P3 (AArch64, shared standalone module, delete-hooks line, contract §40): **the IPC scheduler interfaces at the per-step
+record `JStage3TA`**, over `IpcSchedRelA` (the MCS line's scheduler relation with existential ready / release queues).
+
+`SchedOpsEA` / `SchedOpsA` / `SchedFootEA` / `SchedFootNA` need no new scheduler lemma: the MCS producers
+(`ipcSchedOpsA`, `schedFootEA_of_sched`, `schedFootNA_of_sched`, with the footprint `MWrA`) take exactly what the record
+carries (`sr`, `iplaced`, `ipcPlace`), so this module only reads them off the record:
+
+* **`JStage3TA.ipcSchedA`**: `IpcSchedRelA` at the record's `SchedSRA`.
+* **`JStage3TA.schedOpsA`**: the five IPC interfaces (`SchedHypsA`, `SchedOpsA`, `SchedOpsEA`, `TimeoutScOpA`,
+  `CompleteTailFrameA`) at the record.
+* **`JStage3TA.schedOpsEA`** / **`.schedFootEA`** / **`.schedFootNA`**: the endpoint interface, its write footprint
+  (`MWrA`) and the notification footprint.
+
+The platform hypotheses are those of `ipcSchedOpsA` (the shared [P] set, as `TcbSuspendA` / `TcbRestartA` take them):
+`hc` (`m.curCore < numNodes`), `hmb` (the minimum budget), `hmax` / `htu` (`ticks_to_us`); `schedFootNA` also takes
+the decode-site `hN` (a notification is an `other 64` object of `th`). No named premise of its own. New module.
+-/
+import Fl4ProofsA64.P3.Stage3TA
+import Fl4ProofsA64.P3.IpcScFootA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4SpecA64 Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Endp
+
+noncomputable section
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+
+/-- **`IpcSchedRelA` at the record**: its queues are the record's own. -/
+theorem JStage3TA.ipcSchedA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    IpcSchedRelA st Z m κ s σ := ⟨Z.Q, Z.R, J.sr⟩
+
+/-- **The five IPC scheduler interfaces at the record** (module docstring). -/
+theorem JStage3TA.schedOpsA {ar : machine.Arch A}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    Notif.SchedHypsA st N Z.T (IpcSchedRelA st Z m κ) ∧
+    Notif.SchedOpsA st ar N Z.T (IpcSchedRelA st Z m κ) (DonLocalA (st := st) Z.C) ∧
+    SchedOpsEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) ∧
+    TimeoutScOpA st ar Z.T E Rp Bf (IpcSchedRelA st Z m κ)
+      (fun t => ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) ∧
+    Notif.CompleteTailFrameA st ar N Z.T (IpcSchedRelA st Z m κ) (DonLocalA (st := st) Z.C)
+      (fun s σ => EpStateRel Z.T E Rp Bf (L.mem s) σ) :=
+  ipcSchedOpsA J.iplaced J.ipcPlace hc hmb hmax htu
+
+/-- **`SchedOpsEA` at the record.** -/
+theorem JStage3TA.schedOpsEA {ar : machine.Arch A}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    SchedOpsEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) :=
+  (J.schedOpsA hc hmb hmax htu).2.2.1
+
+/-- **The endpoint scheduler write footprint** (`MWrA`): independent of the record. -/
+theorem JStage3TA.schedFootEA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    SchedFootEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
+  schedFootEA_of_sched
+
+/-- **The notification scheduler write footprint** (`MWrA`). -/
+theorem JStage3TA.schedFootNA {ar : machine.Arch A}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hN : ∀ n ∈ N, Z.th n = some (.other 64)) :
+    Notif.SchedFootNA st ar N Z.T (IpcSchedRelA st Z m κ) (DonLocalA (st := st) Z.C)
+      (fun σ s => MWrA (st := st) Z m σ s) :=
+  schedFootNA_of_sched J.iplaced.n hc hmb hN
+
+end
+
+end
+
+end Fl4ProofsA64.P3
