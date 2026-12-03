@@ -1092,3 +1092,4 @@ import Fl4ProofsA64.P1.S1aKtLvCol
 import Fl4ProofsA64.P1.S1aR2KtLevel
 import Fl4ProofsA64.P1.S1aR2Relabel
 import Fl4ProofsA64.P1.S1aKtArms
+import Fl4ProofsA64.P1.S1aKtDelArms
