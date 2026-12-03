@@ -292,6 +292,105 @@ theorem end_timeslice_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
   · rw [if_neg hCan]
     exact noTimeout (fun h => hCan h.1)
 
+set_option maxRecDepth 2048 in
+/-- **`end_timeslice_refinesA` at `can = false`, with the frame** (queue footprint of `entryRequeue_refinesA`): the
+timeout leaf is read (validity) but never sent. -/
+theorem end_timeslice_noSendA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    {t sc : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
+    {Clock : A → MachineState → Prop} (clock : Clock a σ.machineState) (I : ActIdleA σ)
+    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
+    (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
+    (hon : L.mem s (affA t) = L.cpu s) (hcore : L.mem s (scCoreA sc) = L.cpu s)
+    (how : L.mem s (scTcbA sc) = t) (hsc : L.mem s (scA t) = sc)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64) (hnq : ∀ d p, specPtr t ∉ σ.readyQueues d p)
+    {x : Tcb} (hkx : σ.kheap (specPtr t) = some (.tcb x))
+    (hb : x.tcbSchedContext = some (scNameA m sc)) (hs : schedulable (specPtr t) σ = true)
+    {y : SchedContext} {n : Nat} (hky : σ.kheap (scNameA m sc) = some (.schedContext y n))
+    (ha : scActive y = true) (hag : fl4MinBudget = MIN_BUDGET) (hmin : Fl4MinBudgetAgreeA ar a)
+    (T : EntryTimeoutA (st := st) (ar := ar) Z m κ Clock s a σ t) :
+    sched.end_timeslice st ar s a false ⦃ r => ∃ τ Q' R',
+      fl4EndTimeslice (Z := Unit) false σ = ({((), τ)}, False) ∧
+      YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ EndTimeA Clock σ r.2 τ ∧
+      MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+  have hTC := H.sch.curThread.trans (congrArg specPtr hct)
+  obtain ⟨y0, n0, hy0, R⟩ := H.scr.sc sc hc
+  rw [hky] at hy0; cases hy0
+  have code : L.mem s (stA t) = sched.TS_RUNNING_VM ↔ x.tcbState = .ext .runningVM := by
+    have e : sched.TS_RUNNING_VM = 8#u64 := by unfold sched.TS_RUNNING_VM; rfl
+    have eqVal (u v : U64) : u = v ↔ u.val = v.val :=
+      ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
+    rw [e, eqVal, E t ht x hkx]
+    cases h : x.tcbState with
+    | ext q => cases q; simp [tsCodeA]
+    | _ => simp [tsCodeA]
+  let check := if x.tcbState = .ext .runningVM then NonDet.pure false
+    else isValidTimeoutHandler (Z := Unit) (specPtr t)
+  have guard : (do
+      let word ← obj.Tcb.state st t s
+      if word != sched.TS_RUNNING_VM then faults.valid_timeout_handler st s t else ok false) ⦃ b =>
+        check σ = ({(b, σ)}, False) ⦄ := by
+    refine WP.spec_bind (obj.Tcb.state.spec s t) ?_
+    intro w hw
+    rw [hw]
+    by_cases hv : x.tcbState = .ext .runningVM
+    · have eq := code.2 hv
+      simp [eq, check, hv, NonDet.pure]
+    · have ne := fun e => hv (code.1 e)
+      simpa only [bne_iff_ne, if_pos ne, check, if_neg hv] using T.valid
+  have spec (v : Bool) (hv : check σ = ({(v, σ)}, False)) :
+      fl4EndTimeslice (Z := Unit) false σ =
+        (if false = true ∧ ¬ decide (y.scPeriod = 0) = true ∧ v = true then
+          fl4HandleTimeout (specPtr t) (.timeout y.scBadge) σ
+        else entryRequeueA (scNameA m sc) (specPtr t) σ) := by
+    unfold fl4EndTimeslice
+    rw [nd_gets_bindSc, hcur, nd_bind_oneSc (isRoundRobin_eqA hky), nd_gets_bindSc, hTC]
+    unfold getThreadState
+    rw [nd_bind_oneSc (threadGet_eqSc _ hkx)]
+    let next (b : Bool) : SMonad Unit Unit :=
+      if false = true ∧ ¬ decide (y.scPeriod = 0) = true ∧ b = true then do
+        let sc ← getSchedContext (scNameA m sc)
+        fl4HandleTimeout (specPtr t) (.timeout sc.scBadge)
+      else entryRequeueA (scNameA m sc) (specPtr t)
+    have ec : (match x.tcbState with
+        | .ext .runningVM => (pure false : SMonad Unit Bool) >>= next
+        | _ => isValidTimeoutHandler (Z := Unit) (specPtr t) >>= next) = (check >>= next) := by
+      cases ht : x.tcbState <;> simp [check, ht]
+      rename_i t
+      cases t
+      rfl
+    change (match x.tcbState with
+      | .ext .runningVM => (pure false : SMonad Unit Bool) >>= next
+      | _ => isValidTimeoutHandler (Z := Unit) (specPtr t) >>= next) σ = _
+    rw [ec, nd_bind_oneSc hv]
+    unfold next
+    split_ifs <;> first | rfl | (exfalso; simp_all)
+  have queues := entryRequeue_refinesA H a E M Y ht hc hsc0 hon hcore how hsc hq hnq hkx hb hs hky ha hag hmin
+  unfold sched.end_timeslice
+  refine WP.spec_bind (sched.cur_sc.spec s) ?_
+  intro c ec
+  rw [ec.trans hcs]
+  refine WP.spec_bind (sched.cur_thread.spec s) ?_
+  intro v ev
+  rw [ev.trans hct]
+  refine WP.spec_bind (is_round_robin_refinesA H.scr hc hky) ?_
+  intro rr hrr
+  rw [← cfgResultAssocA]
+  refine WP.spec_bind guard ?_
+  intro b hb'
+  rw [isRoundRobin_eqA hky] at hrr
+  have e := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hrr))).1
+  rw [← e]
+  have noTimeout (hn : ¬ (false = true ∧ ¬ decide (y.scPeriod = 0) = true ∧ b = true)) :=
+    WP.spec_mono queues (fun (r : S × A) ⟨τ, Q', R', he, hS, ha', hm, ht', hC, hk, hI, fr⟩ =>
+      (show ∃ τ Q' R', fl4EndTimeslice (Z := Unit) false σ = ({((), τ)}, False) ∧
+          YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ EndTimeA Clock σ r.2 τ ∧
+            MFrA (st := st) Z m s r.1 σ τ from
+        ⟨τ, Q', R', (spec b hb').trans (by rw [if_neg hn]; exact he), hS,
+          ⟨by rw [ha', hm]; exact clock, ht', hm, hC, endTimeIdleA I hS.sched.run hk hI⟩, fr⟩))
+  simp only [Bool.false_eq_true, false_and, ↓reduceIte]
+  exact noTimeout (by simp)
+
 end
 
 end Fl4ProofsA64.P3.Sched

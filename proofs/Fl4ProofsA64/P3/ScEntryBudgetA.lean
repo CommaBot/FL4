@@ -100,6 +100,40 @@ private theorem entryRescheduleA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
   rw [nd_bind_oneSc he]
   rfl
 
+/-- `entryRescheduleA` with the frame of `reschedule_required` and the REPROGRAM word. -/
+theorem entryRescheduleFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : YieldQueueRelA (st := st) Z m κ s σ) :
+    (do
+        let s' ← sched.reschedule_required st s
+        sched.set_reprogram st s') ⦃ s' => ∃ τ Q',
+      (do
+        rescheduleRequired (Z := Unit)
+        NonDet.modify fun v : State Unit => { v with reprogramTimer := true }) σ = ({((), τ)}, False) ∧
+      YieldQueueRelA (st := st) { Z with Q := Q' } m κ s' τ ∧
+      τ.kheap = σ.kheap ∧ τ.releaseQueue = σ.releaseQueue ∧ τ.idleThread = σ.idleThread ∧
+      τ.machineState = σ.machineState ∧ τ.curTime = σ.curTime ∧ τ.consumedTime = σ.consumedTime ∧
+      τ.schedulerAction = .chooseNewThread ∧ MFrA (st := st) Z m s s' σ τ ⦄ := by
+  obtain ⟨v, he, fix, hkv, hrv, ha, hm⟩ := rescheduleResultA H.sched
+  refine WP.spec_bind (yieldRescheduleA H) ?_
+  rintro s' ⟨τ, Q', hτ, _, _, H', f⟩
+  have e : τ = v := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1
+    (congrArg Prod.fst (hτ.symm.trans he)))).2
+  subst τ
+  refine WP.spec_mono (sched.set_reprogram.spec s') ?_
+  rintro s'' rfl
+  let τ := { v with reprogramTimer := true }
+  have out : SchedSRA st { Z with Q := Q' } m κ (L.wr s' (L.nodeA s' layout.node.REPROGRAM) 1#u64) τ :=
+    ⟨H'.sched.toSchedSRN.set_repr, H'.sched.rd.of_eq rfl rfl rfl⟩
+  have w : WritesIn st s' (L.wr s' (L.nodeA s' layout.node.REPROGRAM) 1#u64)
+      (MWrA (st := st) { Z with Q := Q' } m v s') :=
+    (writesIn_wr (v := 1#u64) H'.sched.toSchedSRN.reprA.1).mono
+    (fun _ h => Or.inr (h ▸ H'.sched.toSchedSRN.repr_swr))
+  obtain ⟨E, M, Y⟩ := yieldQueueFrameA H'.sched H'.states H'.mcp H'.links (show τ.kheap = v.kheap from rfl) w
+  refine ⟨τ, Q', ?_, ⟨out, E, M, Y⟩, hkv, hrv, fix.idleThread, hm, fix.curTime, fix.consumedTime, ha,
+    f.trans (Z' := { Z with Q := Q' }) ⟨w, SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩ rfl rfl⟩
+  rw [nd_bind_oneSc he]
+  rfl
+
 private theorem entryScFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s s' : S} {σ τ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ)
     {sc : U64} (hc : sc ∈ Z.C) {x y : SchedContext} {n : Nat}
@@ -324,6 +358,161 @@ theorem charge_budget_entry_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
         all_goals rw [h] at hIPC; cases hIPC
       · exact H2.rdEx u z e hz hClass⟩
     refine ⟨τ, Z.Q, Z.R, ?_, ⟨H3, E2, M2, Y2⟩, clk, rfl, rfl, rfl, A2, Or.inr ⟨I2, ?_⟩⟩
+    swap
+    · intro z hz
+      rw [hkt] at hz; cases hz
+      exact nonRun
+    unfold fl4ChargeBudget
+    rw [nd_gets_bindSc, nd_bind_oneSc hHead]
+    rw [nd_bind_oneSc (show NonDet.modify (fun s : State Unit => { s with consumedTime := 0 }) σ1 =
+      ({((), τ)}, False) from rfl)]
+    repeat rw [nd_gets_bindSc]
+    rw [NonDet.when, if_neg (fun h => hRun (hCt ▸ h))]
+    rfl
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 1300000 in
+/-- **`charge_budget_entry_refinesA` at `can = false` with the frame** (the partial-invocation successor of
+`mcs_preemption_point`): the same post plus `MFrA Z m s r.1 σ τ`. The timeout leaf `T` is read for validity only. -/
+theorem charge_budget_falseFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (E : YieldQueueRelA (st := st) Z m κ s σ) (I : CurInvA σ) (Idle : ActIdleA σ)
+    (P : EntryBudgetPlaceA st m κ s σ) (a : A) {Clock : A → MachineState → Prop}
+    (clk : Clock a σ.machineState) (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
+    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
+    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (used : U64) :
+    sched.charge_budget st ar s a used false ⦃ r => ∃ τ Q' R',
+      fl4ChargeBudget (Z := Unit) used.bv false σ = ({((), τ)}, False) ∧
+      YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧
+      Clock r.2 τ.machineState ∧ τ.curTime = σ.curTime ∧ τ.machineState = σ.machineState ∧
+      τ.consumedTime = 0 ∧ ActIdleA τ ∧ (τ.schedulerAction = .chooseNewThread ∨
+        CurInvA τ ∧ ∀ t, τ.kheap τ.curThread = some (.tcb t) → runnable t.tcbState ≠ true) ∧
+      MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+  let H := E.sched
+  let sc := L.cscW s
+  let p := scNameA m sc
+  have hsc : sc ∈ Z.C := H.cscC
+  have hcur : σ.curSc = p := H.currentScA
+  obtain ⟨x, n, hk, R⟩ := H.scr.sc sc hsc
+  have ha := entryActiveA H.toSchedSRN I P.cores hk
+  have hid : m.idleScOf m.curCore = specPtr (L.mem s (L.nodeA s layout.node.IDLE_SC)) := by
+    rw [H.sch.core]
+    exact H.sch.idleScOf _ H.sch.cpuCs
+  have hb : decide (sc ≠ L.mem s (L.nodeA s layout.node.IDLE_SC)) = decide (σ.curSc ≠ idleScPtr) := by
+    rw [hcur]
+    exact idle_testA hid (H.sch.scOff sc hsc)
+  unfold sched.charge_budget
+  refine WP.spec_bind (sched.cur_sc.spec s) ?_
+  intro c hc
+  rw [show c = sc from hc]
+  rw [eq_of_spec_fd (sched.idle_sc.specA (st := st) s), bind_ok, sc_ne_eqA, bind_ok]
+  refine WP.spec_bind (entryChargeHead_refinesA H I a hag hLimit hMin hsc rfl hcur hk P.notIdle used _ hb) ?_
+  rintro s1 ⟨y, hHead, H1, hOwn, hAct, hY, w1⟩
+  let σ1 := updKSc σ p (.schedContext y n)
+  change SchedSRB st Z m κ s1 σ1 σ.curThread at H1
+  refine WP.spec_bind (sched.set_consumed.spec s1 0#u64) ?_
+  rintro s2 rfl
+  let τ := { σ1 with consumedTime := 0 }
+  let s2 := L.wr s1 (L.nodeA s1 layout.node.CONSUMED) 0#u64
+  obtain ⟨H2, w2⟩ := H1.clearConsumedA
+  change SchedSRB st Z m κ s2 τ τ.curThread at H2
+  have frame1 : MFrA (st := st) Z m s s1 σ σ1 := cfgScFrameA (st := st) hsc hk w1
+  have frame2 : MFrA (st := st) Z m s1 s2 σ1 τ :=
+    MFrA.of_sw rfl (w2.mono fun _ e => Or.inl (e ▸ H1.node_sks H1.sch.cpuCs (by
+      unfold layout.node.CONSUMED; decide)))
+  have frame : MFrA (st := st) Z m s s2 σ τ := frame1.trans frame2 rfl rfl
+  obtain ⟨E2, M2, Y2⟩ := entryScFrameA E hsc hk (show τ.kheap = σ1.kheap from rfl) hY frame
+  have h2 : τ.kheap p = some (.schedContext y n) := updKSc_same _ _ _
+  have A2 := entryActiveIdleA H Idle hk hAct
+  have I2 := entryCurInvA I hcur hk (hAct.trans ha)
+  obtain ⟨t, hkt, hB, hIPC⟩ := I2.tcb
+  let ct := L.curW s2
+  have hCt : τ.curThread = specPtr ct := H2.sch.curThread
+  have hkt' : τ.kheap (specPtr ct) = some (.tcb t) := by rwa [← hCt]
+  have hR := (H2.relOn H2.curT H2.curOn).2 (hCt ▸ I2.notRel)
+  refine WP.spec_bind (sched.cur_thread.spec s2) ?_
+  intro c hc
+  rw [show c = ct from hc, is_schedulable_eqA, schedulable_eqA H2.toSchedSRN H2.curT
+    (H2.relOn H2.curT H2.curOn) E2, bind_ok]
+  by_cases hRun : schedulable (specPtr ct) τ = true
+  · rw [if_pos hRun]
+    have hcs : L.cscW s2 = sc := by
+      apply scRenA_inj m (H2.sch.scOff _ H2.cscC) (H.sch.scOff _ hsc)
+      exact H2.currentScA.symm.trans hcur
+    have hon : L.mem s2 (scCoreA sc) = L.cpu s2 := by
+      rw [H2.scCore sc (hcs ▸ H2.cscC), P.scCore]
+      exact UScalar.eq_of_val_eq (H.sch.core.symm.trans H2.sch.core)
+    have hq : (L.mem s2 (inqA ct) &&& sched.Q_QUEUED) = 0#u64 := by
+      by_contra hn
+      have q := (H2.core.queued ct H2.curT).1 hn
+      rw [H2.curOn] at q
+      obtain ⟨z, hz, _, _, hp⟩ := H2.rest.prio ct H2.curT
+      have ee := ofNat_prio_eqA hp
+      have e := H2.rest.rq _ (H2.core.prio _ H2.curT)
+      rw [ee] at e
+      exact P.notReady 0 z.tcbPriority (by
+        change τ.curThread ∈ τ.readyQueues 0 z.tcbPriority
+        rw [hCt, e, mem_map_specPtrSc]
+        exact q)
+    have hBack : t.tcbSchedContext = some p := hcur ▸ hB
+    have own : L.mem s2 (scTcbA sc) = ct := by
+      obtain ⟨z, j, hz, rel⟩ := H2.scr.sc sc hsc
+      change τ.kheap p = _ at hz
+      rw [h2] at hz; cases hz
+      obtain ⟨z, j, hz, ho⟩ := H2.inv.back _ _ _ hkt' hBack
+      rw [h2] at hz; cases hz
+      rw [rel.tcb, ← scTcbA_eqSc] at ho
+      have he : L.mem s2 (scTcbA sc) ≠ 0#u64 := by
+        intro e; rw [e, optRefS_zero] at ho; cases ho
+      rw [optRefS_ne he] at ho
+      exact specPtr_inj (Option.some.inj ho)
+    obtain ⟨t', eT, hWord⟩ := H2.sch.tcb ct H2.curT
+    rw [hkt'] at eT; cases eT
+    have hz : L.mem s2 (scA ct) ≠ 0#u64 := by
+      intro e
+      rw [hBack, e, optScA, if_pos rfl] at hWord
+      cases hWord
+    have hWordS : L.mem s2 (scA ct) = sc := by
+      apply scRenA_inj m (H2.sch.scOff _ (H2.rest.scMem ct H2.curT hz)) (H.sch.scOff _ hsc)
+      rw [hBack, optScA, if_neg hz] at hWord
+      exact (Option.some.inj hWord).symm
+    have sc0 : sc ≠ 0#u64 := hWordS ▸ hz
+    have T2 := T s2 a τ frame H2 E2 M2 Y2 clk rfl (hCt.symm ▸ hRun)
+    refine WP.spec_bind (end_timeslice_noSendA (σ := τ) (hCt ▸ H2) a clk A2 E2 M2 Y2 H2.curT hsc sc0 rfl hcs
+      hcur H2.curOn hon own hWordS hq (fun d p => hCt ▸ P.notReady d p)
+      hkt' hBack hRun h2 (hAct.trans ha) hag hMin T2) ?_
+    rintro ⟨s3, a3⟩ ⟨σ3, Q3, R3, he, H3, span, fr⟩
+    simp only [uncurry_apply_pair]
+    rw [← cfgResultAssocA]
+    refine WP.spec_bind (entryRescheduleFrA H3) ?_
+    rintro s4 ⟨σ4, Q4, he', H4, hk4, hr4, hi4, hm4, ht4, hc4, ha4, f4⟩
+    rw [WP.spec_ok]
+    have hIdle : ActIdleA σ4 := by
+      refine ⟨(fun u hu => by rw [ha4] at hu; cases hu), ?_⟩
+      simpa only [hk4, hr4, hi4] using span.idle
+    refine ⟨σ4, Q4, R3, ?_, H4, hm4.symm ▸ span.witness, ht4.trans span.time,
+      hm4.trans span.machine, hc4.trans span.consumed, hIdle, Or.inl ha4,
+      (frame.trans fr rfl rfl).trans f4 rfl rfl⟩
+    unfold fl4ChargeBudget
+    rw [nd_gets_bindSc, nd_bind_oneSc hHead]
+    rw [nd_bind_oneSc (show NonDet.modify (fun s : State Unit => { s with consumedTime := 0 }) σ1 =
+      ({((), τ)}, False) from rfl)]
+    repeat rw [nd_gets_bindSc]
+    rw [NonDet.when, if_pos (hCt.symm ▸ hRun)]
+    rw [nd_bind_oneSc he]
+    exact he'
+  · rw [if_neg hRun, WP.spec_ok]
+    have nonRun : runnable t.tcbState ≠ true := by
+      intro r
+      exact hRun (cfgSchedulableA hkt' (hcur ▸ hB) h2 r (hAct.trans ha) (hCt ▸ I2.notRel))
+    have H3 : SchedSRA st Z m κ s2 τ := ⟨H2.toSchedSRN, fun u z hz hClass => by
+      by_cases e : u = τ.curThread
+      · rw [e, hkt] at hz; cases hz
+        rcases hClass with h | ⟨q, h⟩ | ⟨ep, d, h, _⟩ | ⟨ep, r, d, h⟩
+        · exact (nonRun h).elim
+        all_goals rw [h] at hIPC; cases hIPC
+      · exact H2.rdEx u z e hz hClass⟩
+    refine ⟨τ, Z.Q, Z.R, ?_, ⟨H3, E2, M2, Y2⟩, clk, rfl, rfl, rfl, A2, Or.inr ⟨I2, ?_⟩, frame⟩
     swap
     · intro z hz
       rw [hkt] at hz; cases hz
