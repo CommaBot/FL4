@@ -175,7 +175,7 @@ open Classical in
 def w1KA (kb ib : U64) (nc : Nat) (now mt sl : U64) : Fl4SpecA64.KHeap := fun p =>
   if (fl4Ptr p).val = RRb then some (.cnode 13 (rootCsA nc))
   else if (fl4Ptr p).val = RTb then some (.tcb rootTcbA)
-  else if (fl4Ptr p).val = SCb then some (.schedContext (rootScA now sl) 7)
+  else if (fl4Ptr p).val = SCb then some (.schedContext (rootScA now sl) 0)
   else if (fl4Ptr p).val = PLb then some (.archObj (.asidPool w1PoolA))
   else if fl4Ptr p ∈ w1Tb then some (.archObj (.pageTable (ptOfA (fl4Ptr p))))
   else if FrPg (fl4Ptr p).val then some (.archObj (.dataPage false .armSmallPage))
@@ -221,7 +221,7 @@ theorem w1KA_rr : w1KA kb ib nc now mt sl (specPtr (bwv RRb)) = some (.cnode 13 
 theorem w1KA_rt : w1KA kb ib nc now mt sl (specPtr (bwv RTb)) = some (.tcb rootTcbA) := by
   unfold w1KA; rw [fl4Ptr_specPtr, vRT, if_neg (by norm_num), if_pos rfl]
 
-theorem w1KA_sc : w1KA kb ib nc now mt sl (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 7) := by
+theorem w1KA_sc : w1KA kb ib nc now mt sl (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 0) := by
   unfold w1KA; rw [fl4Ptr_specPtr, vSC, if_neg (by norm_num), if_neg (by norm_num), if_pos rfl]
 
 theorem w1KA_pl : w1KA kb ib nc now mt sl (specPtr (bwv PLb)) = some (.archObj (.asidPool w1PoolA)) := by
@@ -238,7 +238,7 @@ theorem w1KA_pt {p : U64} (hp : p ∈ w1Tb) :
 /-- **What the `w1` heap holds** (module docstring): the root task's objects, or `w0`'s. -/
 theorem w1KA_cases (hL : BootLayA ib nc) {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
     (h : w1KA kb ib nc now mt sl p = some ko) :
-    ko = .cnode 13 (rootCsA nc) ∨ ko = .tcb rootTcbA ∨ ko = .schedContext (rootScA now sl) 7 ∨
+    ko = .cnode 13 (rootCsA nc) ∨ ko = .tcb rootTcbA ∨ ko = .schedContext (rootScA now sl) 0 ∨
       ko = .archObj (.asidPool w1PoolA) ∨ (fl4Ptr p ∈ w1Tb ∧ ko = .archObj (.pageTable (ptOfA (fl4Ptr p)))) ∨
       ko = .archObj (.dataPage false .armSmallPage) ∨
       (bootKA kb ib nc now mt p = some ko ∧ ((∃ c < nc, p = specPtr (idleTA ib c) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨

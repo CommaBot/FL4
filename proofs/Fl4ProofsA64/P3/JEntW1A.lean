@@ -177,7 +177,7 @@ theorem w1_schedRelA :
       · subst h0
         exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen0 hL)).trans (w1KA_sc0 hL), rfl⟩
       · exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen hL h0 hc)).trans (w1KA_scc hL P h0 hc), rfl⟩
-    · refine ⟨rootScA now sl, 7, (congrArg (w1KA kb ib nc now mt sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
+    · refine ⟨rootScA now sl, 0, (congrArg (w1KA kb ib nc now mt sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
       rw [w1_sR P (K := 24#u64) (by simp)]
       show some (specPtr (bwv RTb)) = optRefA (rscW now sl 24)
       rw [show rscW now sl 24 = bwv RTb by simp [rscW]]
@@ -239,7 +239,7 @@ theorem w1_restA : SchedRestA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now mt
       · subst h0
         exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen0 hL)).trans (w1KA_sc0 hL), rfl⟩
       · exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen hL h0 hc)).trans (w1KA_scc hL P h0 hc), rfl⟩
-    · refine ⟨rootScA now sl, 7, (congrArg (w1KA kb ib nc now mt sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
+    · refine ⟨rootScA now sl, 0, (congrArg (w1KA kb ib nc now mt sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
       rw [w1_sR P (K := 72#u64) (by simp)]
       show 2 = (rscW now sl 72).val
       rw [show rscW now sl 72 = 2#u64 by simp [rscW]]; rfl

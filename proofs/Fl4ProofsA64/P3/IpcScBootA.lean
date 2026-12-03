@@ -218,10 +218,10 @@ theorem w1_scStateRelA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
       rw [show scWA (bwv SCb) K = core.num.U64.wrapping_add (bwv SCb) K from rfl, w1_sR P hK]
       by_cases h96 : K.val = 96 <;> by_cases h112 : K.val = 112 <;>
         simp [rscW, bootScWordA, h96, h112]
-    have pl : Placed (bwv SCb) (7 + minSchedContextBits) := by
+    have pl : Placed (bwv SCb) (0 + minSchedContextBits) := by
       refine ⟨by decide, ?_, ?_⟩ <;> rw [vSC] <;> decide
     have ht : bwv RTb ≠ 0#u64 := fun e => by have z := congrArg UScalar.val e; rw [vRT] at z; contradiction
-    refine ⟨rootScA now sl, 7, ?_, bootScValueRelA pl ht word⟩
+    refine ⟨rootScA now sl, 0, ?_, bootScValueRelA pl ht word⟩
     change w1KA kb ib nc now mt sl _ = _
     rw [show scNameA (w1MA ib nc) (bwv SCb) = specPtr (bwv SCb) from w1Ren_SC hL P, w1KA_sc]
 
@@ -254,7 +254,7 @@ private theorem w1BootScRangeA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
     (hk : (w1SA kb ib nc now mt sl).kheap (scNameA (w1MA ib nc) c) = some (.schedContext x n))
     (ha : ScObjA c n a) :
     (∃ j < nc, c = idleSA ib j ∧ c.val ≤ a.val ∧ a.val < c.val + 128) ∨
-    (c = bwv SCb ∧ SCb ≤ a.val ∧ a.val < SCb + 16384) := by
+    (c = bwv SCb ∧ SCb ≤ a.val ∧ a.val < SCb + 128) := by
   change w1KA kb ib nc now mt sl _ = _ at hk
   rcases w1Sc P hc with ⟨hI, _⟩ | ⟨rfl, _⟩
   · obtain ⟨j, hj, rfl⟩ := bootC_of hL hI
@@ -330,7 +330,7 @@ private theorem w1BootScPlacedA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) (h
 
 private theorem w1BootScCaseA {p : ObjRef} {x : SchedContext} {n : Nat}
     (hk : w1KA kb ib nc now mt sl p = some (.schedContext x n)) :
-    (p = specPtr (bwv SCb) ∧ x = rootScA now sl ∧ n = 7) ∨
+    (p = specPtr (bwv SCb) ∧ x = rootScA now sl ∧ n = 0) ∨
     bootKA kb ib nc now mt p = some (.schedContext x n) := by
   unfold w1KA at hk
   split_ifs at hk with _ _ he _ _ _
@@ -380,7 +380,7 @@ private theorem w1RefillReadyA (hL : BootLayA ib nc) (hsl : MIN_BUDGET ≤ sl.bv
     cases hx'
     have eh : some (specPtr (bwv SCb)) = some p := hp
     cases eh
-    have ho : (w1SA kb ib nc now mt sl).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 7) := w1KA_sc
+    have ho : (w1SA kb ib nc now mt sl).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 0) := w1KA_sc
     unfold w1SchedStateA at hy
     rw [ho] at hy
     cases hy

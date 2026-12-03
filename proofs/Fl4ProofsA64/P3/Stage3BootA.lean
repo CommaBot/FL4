@@ -38,6 +38,22 @@ theorem Sched.SchedSRA.withUmA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
 
 end Um
 
+/-- Boot SC objects of size exponent 0 fit their heap objects (`HeapOK.scmin`). -/
+private theorem scSize_of_zeroA {H : Heap} (hH : HeapOK H) {C : Set U64} (hs : H.scs = C)
+    {k : Fl4SpecA64.ObjRef → Option Fl4SpecA64.KernelObject} {nm : U64 → Fl4SpecA64.ObjRef}
+    (h0 : ∀ c ∈ C, ∀ x n, k (nm c) = some (.schedContext x n) → n = 0) :
+    ∀ c ∈ C, ∀ x n, k (nm c) = some (.schedContext x n) →
+      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c := by
+  intro c hc x n hk
+  rw [h0 c hc x n hk]
+  rw [← hs] at hc
+  obtain ⟨z, hz⟩ := hc
+  have e : H.scBits c = z := by unfold Heap.scBits; rw [hz]
+  have := hH.scmin c z hz
+  rw [e]
+  unfold Fl4SpecA64.minSchedContextBits
+  omega
+
 /-! ## The TCB relations of a boot TCB, from its words -/
 
 /-- A TCB's word at offset `o`, read through any address of that value. -/
@@ -184,6 +200,10 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
     { toJEntA := J
       sr := SR
       scCov := SC
+      scSize := scSize_of_zeroA J.sys.ent.heap J.scs fun c hc x n hk => by
+        change bootKA 1073741824#u64 2147483648#u64 128 now mt _ = _ at hk
+        unfold bootKA at hk
+        split_ifs at hk <;> cases hk <;> rfl
       ep := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
         fun t ht => let ⟨_, hk, h, _⟩ := idle t ht; ⟨_, hk, h⟩, fun _ h => absurd h (Set.notMem_empty _)⟩
       ntfn := ⟨fun _ h => absurd h (Set.notMem_empty _), fun t ht => let ⟨_, hk, _, h⟩ := idle t ht; ⟨_, hk, h⟩⟩
@@ -304,6 +324,13 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
     { toJEntA := J
       sr := SR.withUmA (userBytesA uw)
       scCov := SC
+      scSize := scSize_of_zeroA J.sys.ent.heap J.scs fun c hc x n hk => by
+        change w1KA 1073741824#u64 2147483648#u64 128 now mt sl _ = _ at hk
+        unfold w1KA at hk
+        split_ifs at hk <;> first
+          | (cases hk; rfl)
+          | (cases hk)
+          | (unfold bootKA at hk; split_ifs at hk <;> cases hk <;> rfl)
       ep := ⟨fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
         fun t ht => let ⟨_, hk, h, _⟩ := tcbs t ht; ⟨_, hk, h⟩, w1_bufRelA P⟩
       ntfn := ⟨fun _ h => (e _ h).elim, fun t ht => let ⟨_, hk, _, h⟩ := tcbs t ht; ⟨_, hk, h⟩⟩

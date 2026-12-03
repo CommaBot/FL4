@@ -105,6 +105,10 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
     extends JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m where
   sr : SchedSRA st Z m κ s σ
   scCov : ScCovA Z.C m σ
+  /-- (Architect ruling, 2026-12-03) [J] Every related spec SC object lies inside its heap object (kept by `SSzA`;
+  Retype preservation is the Untyped line's). -/
+  scSize : ∀ c ∈ Z.C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
+    n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c
   ep : EpStateRel Z.T E Rp Bf (L.mem s) σ
   ntfn : NtfnStateRel N Z.T (L.mem s) σ
   reply : ReplyStackRelA (L.mem s) Rp Z.C σ (scNameA m) stack
