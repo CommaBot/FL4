@@ -89,7 +89,7 @@ theorem vspace.decode_frame.unmapExactEffectK
 /-- **FrameUnmap keeps the column's words.** -/
 theorem syscall.decode_invocation.frameUnmap_kt
     {Cs Vc Ub U Ac Rp Nt : Set U64}
-    {K : capability.Cap → Prop} {Ty : S → Prop} {ia ie : Nat}
+    {K : capability.Cap → Prop} {Ty : S → Prop}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
@@ -240,7 +240,7 @@ theorem syscall.decode_invocation.unmapMapped_kt
 /-- **PageTableUnmap of an unmapped table keeps the column's words.** -/
 theorem syscall.decode_invocation.unmapUnmapped_kt
     {Cs Vc Ub U Ac Rp Nt : Set U64}
-    {K : capability.Cap → Prop} {Ty : S → Prop} {ia ie : Nat}
+    {K : capability.Cap → Prop} {Ty : S → Prop}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot ptr a va : U64}
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)

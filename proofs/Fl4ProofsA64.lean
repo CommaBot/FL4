@@ -1095,3 +1095,6 @@ import Fl4ProofsA64.P1.S1aKtArms
 import Fl4ProofsA64.P1.S1aKtDelArms
 import Fl4ProofsA64.P1.S1aKtVsArms
 import Fl4ProofsA64.P1.S1aKtPoolArms
+import Fl4ProofsA64.P1.S1aKtRetype
+import Fl4ProofsA64.P1.S1aStepR2K
+import Fl4ProofsA64.P1.S1aStepR2KBoot

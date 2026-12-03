@@ -1,3 +1,8 @@
+import Fl4ProofsA64.P1.S1aKtVsArms
+import Fl4ProofsA64.P1.S1aKtPoolArms
+import Fl4ProofsA64.P1.S1aKtRetype
+import Fl4ProofsA64.P1.S1aStepR2K
+import Fl4ProofsA64.P1.S1aStepR2KBoot
 import Fl4ProofsA64.P1.S1aKtLvCol
 import Fl4ProofsA64.P1.S1aR2KtLevel
 import Fl4ProofsA64.P1.S1aR2Relabel
@@ -7817,3 +7822,28 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_ktZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_ktZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqHandler_ktZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.ofMapWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtHdrW.ofCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapExactEffectK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameUnmap_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.access_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMap_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pageTableMap_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapMapped_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmapped_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assign_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Kt1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Kt1.ktab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Kt1.sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.hiK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untypedExactR2K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_edge
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K.toR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K.column
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K.ofR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aHiKeep.ofPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepR2K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aStepEntryK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aStepEntryK
