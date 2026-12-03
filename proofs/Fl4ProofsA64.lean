@@ -1559,3 +1559,4 @@ import Fl4ProofsA64.P3.NtfnWakeFootA
 import Fl4ProofsA64.P3.Stage3NtfnFootA
 import Fl4ProofsA64.P3.Stage3NtfnIdleFootA
 import Fl4ProofsA64.P3.Stage3RecvFootA
+import Fl4ProofsA64.P3.Stage3SignalFootA

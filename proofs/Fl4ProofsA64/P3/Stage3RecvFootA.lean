@@ -16,14 +16,13 @@ import Fl4ProofsA64.P3.CancelIpcFootA
 import Fl4ProofsA64.P3.NtfnWakeFootA
 open Aeneas Aeneas.Std Result
 
-namespace Fl4ProofsA64.P3.Endp
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
+namespace Fl4ProofsA64.P3.Notif
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Sched
 
 noncomputable section
 
 section
-variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
-  {N T E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
   {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
   {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
@@ -39,7 +38,7 @@ theorem complete_signal_footF (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
     notification.complete_signal st ar s a n t ⦃ r => FpNA st N T Wr σ s r.1 ⦄ := by
   obtain ⟨e1, e2, hR2, hW, hS⟩ := recv_active_prefix (st := st) hP hR ht hn hk hact hkt
   have hnt : specPtr n ≠ specPtr t := by intro e; rw [e, hkt] at hk; cases hk
-  have hSR2 := hH.stable _ _ _ _ hSR hW hS (NoBlockE.recvPrefix hkt hnt _ _ _)
+  have hSR2 := hH.stable _ _ _ _ hSR hW hS (Endp.NoBlockE.recvPrefix hkt hnt _ _ _)
   have hx := hR.at_ntfn hn hk
   have hloc := recv_prefix_local hO hR hR2 hSR hSR2 ht hn hk hkt hnt hon hdl
   have hRun2 : ∀ z, (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0))) (specPtr n)
@@ -54,18 +53,36 @@ theorem complete_signal_footF (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
       (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))) :=
     (Endp.ssz_updK_tcb σ _ _).trans (ssz_updK_ntfn _ _ _)
   unfold notification.complete_signal
-  step
+  step with obj.Tcb.is_null.spec as ⟨b, b_post⟩
   simp only [b_post, ht0, decide_false, Bool.false_eq_true, ↓reduceIte]
-  step
+  step with obj.Ntfn.state.spec as ⟨i, i_post⟩
   rw [i_post, epState_eq, hsa]
   simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  step
-  step
-  step
+  step with obj.Ntfn.badge.spec as ⟨b1, b1_post⟩
+  step with Endp.obj.Tcb.set_reg.spec as ⟨s1, s1_post⟩
+  step with obj.Ntfn.set_state.spec as ⟨s2, s2_post⟩
   subst_vars
   refine WP.spec_mono (hF.completeTail _ a _ t n hR2 hSR2 ht hn hNQ hRun2 hloc.1 hloc.2) ?_
   intro r hw
   exact FpNA.trans hF.back (FpNA.of_nw hW) hz (FpNA.of_wr hw)
+
+
+end
+
+end
+
+end Fl4ProofsA64.P3.Notif
+
+namespace Fl4ProofsA64.P3.Endp
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
+
+noncomputable section
+
+section
+variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
+  {N T E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
+  {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 /-- **The body with an active bound notification, with its write footprint** (`rcv_body_completeA`). -/
 theorem rcv_body_completeAF (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL)
