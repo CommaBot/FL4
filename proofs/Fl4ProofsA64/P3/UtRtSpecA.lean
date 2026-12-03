@@ -12,10 +12,12 @@ This is `retype_region`'s outcome only. The rest of `invoke_untyped` (the untype
 `create_cap`) and FL4's `vcpu::init` step are not composed here, so that they keep SC objects and data pages is not
 yet proved.
 
-Hypotheses: [J] `hidle`: no new address is the current core's idle SC. No other premise.
+No named premise: that no new address is the idle-SC anchor or the current core's idle SC is proved
+(`utRet_anchorA`, from `IdleAnchorOffA`; `utRet_idleScA`, the current idle SC being a kept heap SC).
 -/
 import Fl4ProofsA64.P3.UtRtEndA
 import Fl4ProofsA64.P3.UtDecodeA
+import Fl4ProofsA64.P3.JointA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -93,12 +95,37 @@ theorem utRet_addrs_memA {nt us base : U64} {t : ApiObjectType} (h : objTypeOfA 
   · rintro ⟨j, hj, rfl⟩
     exact ⟨j, List.mem_range.2 hj, utRet_ptrA _ _ _⟩
 
-private theorem ut_specPtr_injA {a b : U64} (h : specPtr a = specPtr b) : a = b := by
+theorem ut_specPtr_injA {a b : U64} (h : specPtr a = specPtr b) : a = b := by
   have := congrArg fl4Ptr h
   rwa [fl4Ptr_specPtr, fl4Ptr_specPtr] at this
 
+/-- No new base is the idle-SC anchor: `IdleAnchorOffA` keeps its page off every untyped. -/
+theorem utRet_anchorA {S : Type} {st : machine.Store S} [L : LawfulStore st] {OS1 : Set U64} {s1 : S}
+    (ha : IdleAnchorOffA (st := st) OS1 s1) {slot p sb fi1 b : U64} {dev : Bool} (hs : slot ∈ OS1)
+    (hc : capA st s1 slot = .Untyped p sb fi1 dev) (h1 : p.val ≤ b.val) (h2 : b.val < p.val + 2 ^ sb.val) :
+    specPtr b ≠ idleScPtr := fun e => by
+  have eb : fl4Ptr idleScPtr = b := by rw [← e, fl4Ptr_specPtr]
+  have := ha slot hs p sb fi1 dev hc
+  rw [eb] at this
+  rcases this with g | g <;> omega
+
+/-- No new base is the current core's idle SC: that SC is a kept heap SC, and no kept object is at a new base. -/
+theorem utRet_idleScA {H1 : Heap} {m : McState} {c0 b : U64} (hid : m.idleScOf m.curCore = specPtr c0)
+    (hc0 : c0 ∈ H1.scs) (hfree : H1 b = none) : specPtr b ≠ m.idleScOf m.curCore := fun e => by
+  rw [hid] at e
+  obtain ⟨z, hz⟩ := hc0
+  rw [← ut_specPtr_injA e, hfree] at hz
+  cases hz
+
+/-- `utRet_idleScA`'s two facts from the record's scheduler relation: the current core's `IDLE_SC` word. -/
+theorem utRet_idleScOfA {S : Type} {st : machine.Store S} [L : LawfulStore st] {T C Cs : Set U64}
+    {curOf curScOf : CoreId → ObjRef} {s : S} {σ : State Unit} {m : McState}
+    (R : SchedRelA (L := L) T C Cs curOf curScOf s σ m) :
+    m.idleScOf m.curCore = specPtr (L.mem s (L.nodeAt s (L.cpu s) layout.node.IDLE_SC)) := by
+  rw [R.core]; exact R.idleScOf _ R.cpuCs
+
 /-- **`scSize`'s spec split** (`utEnd_scSizeA`'s `hold` and `hnew`). `hfree`: no kept heap object at a new base;
-`hanchor`: no new base is the idle-SC anchor (`IdleAnchorOffA`); `hidle`: [J] nor the current core's idle SC. -/
+`hanchor` / `hidle`: `utRet_anchorA` / `utRet_idleScA`. -/
 theorem utRetSpec_scA {nt us aligned : U64} {t : ApiObjectType} (h : objTypeOfA nt.val = some t)
     (hus : us.val < 64) {len : Nat} {H1 : Heap} {m : McState} (σ : State Unit) (dev : Bool)
     (hfree : ∀ j, j < len → H1 (bjA aligned (zA nt.val us) j) = none)
