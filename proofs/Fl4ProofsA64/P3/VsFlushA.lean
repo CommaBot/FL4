@@ -435,7 +435,8 @@ theorem vs_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   have hT2 := hD0.trans (vsFlTail_okA (lab := Fl4SpecA64.specLabelWord (labNA lbl.val)) (a0 := a0.bv) (a1 := a1.bv) hrun)
   obtain ⟨hrT, hrL⟩ := ht
   have R := E.j.1.vs
-  refine WP.spec_bind (lookup_pt_slotA R hrT hrL a0) fun lu ⟨p, hp, l, hl3, hsh, hlv, hsl, _, hLs⟩ => ?_
+  refine WP.spec_bind (lookup_pt_slotA R hrT hrL (vsReachA_of_vspaceForAsid R E.j.2.2.1.obj hrT hv) a0)
+    fun lu ⟨p, hp, l, hl3, hsh, hlv, hsl, _, hLs, hreachP⟩ => ?_
   rw [L.read_eq, bind_ok]
   have hk3 : Z.Lv p ≤ 3 := by omega
   rw [is_page_shA (k := Z.Lv p) (by rw [hsh]; omega) hk3, bind_ok]
@@ -445,7 +446,7 @@ theorem vs_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (by rw [htq, levelType_lvA hl3]; congr 1; omega) (R.al_mod hp) hidx
   rw [← hsl] at hpte
   have hpre : PteRelA Z.S1 Z.Lv (Z.Lv p) (L.mem s lu.slot) (Fl4SpecA64.ptApply tq (idxA a0 lu.shift).bv) := by
-    rw [hsl]; exact hrq _ hidx
+    rw [hsl]; exact hrq hreachP _ hidx
   generalize Fl4SpecA64.ptApply tq (idxA a0 lu.shift).bv = pte at hpte hpre
   rw [lookupFramePte_atA hLs hpte] at hT2
   obtain ⟨x, hkx, hst, hset, J1, T1, C1⟩ := restart_onlyJA E RS hTr

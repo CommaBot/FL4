@@ -535,15 +535,20 @@ theorem VsRelA.of_specSlot {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} 
     · exact absurd h1 (R.not_cnode hp)
     · exact absurd h1 (R.not_tcb hp)
 
-/-- (gen 18) **`ExtVsRelA` across a slot-only spec step**: a root or a Stage-2 table is no CNode and no TCB. -/
-theorem ExtVsRelA.of_specSlot {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64}
-    {σ σ' : Fl4SpecA64.State Unit} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) (HS : SpecSlotA σ σ') :
+/-- (gen 18) **`ExtVsRelA` across a slot-only spec step**: a pool, root or Stage-2 table is no CNode and no TCB. -/
+theorem ExtVsRelA.of_specSlot {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y T2 : Set U64} {Sh2 : U64 → Nat}
+    {mem mem0 : U64 → U64} {ksb : U64} {σ σ' : Fl4SpecA64.State Unit}
+    (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) (R : VsRelA Pp Tb Lv X Y mem0 ksb σ) (HS : SpecSlotA σ σ') :
     ExtVsRelA Pp Tb X Y T2 Sh2 mem σ' :=
-  E.of_spec fun q hq => by
+  E.of_spec HS.asid fun q hq => by
     rcases HS.kh (specPtr q) with e | ⟨r, cs, cs', h1, -⟩ | ⟨x, x', h1, -⟩
     · exact e
-    · exact absurd h1 (E.not_cnode hq r cs)
-    · exact absurd h1 (E.not_tcb hq x)
+    · rcases hq with hq | hq
+      · exact absurd h1 (R.not_cnode (Or.inl ⟨q, hq, rfl⟩))
+      · exact absurd h1 (E.not_cnode hq r cs)
+    · rcases hq with hq | hq
+      · exact absurd h1 (R.not_tcb (Or.inl ⟨q, hq, rfl⟩))
+      · exact absurd h1 (E.not_tcb hq x)
 
 theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ1 σ2) (h2 : SpecGlobA σ2 σ3) :
     SpecGlobA σ1 σ3 :=
@@ -672,8 +677,9 @@ theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩)))))))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
-      ext := J.ext.of_spec fun q hq => H.kh _ (by
-        rcases hq with hq | hq
+      ext := J.ext.of_spec H.asid fun q hq => H.kh _ (by
+        rcases hq with hq | hq | hq
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨q, hq, rfl⟩)))))))) }
   refine ⟨J', ?_, ?_, ?_⟩
@@ -749,7 +755,7 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       cv := fun y hy => (hcap y hy).2.2.2.2
       pml := fun y hy => (hcap y hy).2.2.2.1
       vs := (H.vs J.vs).of_specSlot HS HS.asid
-      ext := (H.ext J.ext).of_specSlot HS }
+      ext := (H.ext J.ext).of_specSlot J.vs HS }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
       fun t ht => ?_, fun y hy p e => (hcap y hy).1 p e⟩

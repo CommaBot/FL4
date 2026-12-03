@@ -220,12 +220,13 @@ theorem find_asid_rawA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
   · rw [if_neg hp]
     simp only [lift, bind_ok, L.read_eq]
     have hP := hP0 hp
+    have hactP : ActivePoolA (L.mem s) (L.ksb s) pool := ⟨hp, i1 &&& 127#u64, hlt, hpool⟩
     obtain ⟨f, hk, hf⟩ := hR.pool pool hP
     have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
       rw [and_maskA asid 9 _ rfl] <;> rfl
     have hlo : (asid &&& 511#u64).val < 512 := by omega
-    have he := hf _ hlo
-    have hkd := hR.kind pool hP _ hlo
+    have he := hf hactP _ hlo
+    have hkd := hR.kind pool hP hactP _ hlo
     rw [hlov, ← asidLo_eqA h16] at he
     obtain ⟨root, hroot⟩ : ∃ r, L.mem s (peAF pool (asid &&& 511#u64)) = r := ⟨_, rfl⟩
     rw [hroot] at he hkd
@@ -303,6 +304,171 @@ theorem find_asid_findA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ
     exact fun p hp => by
       have hr' : Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = none := hr
       rw [hr'] at hp; cases hp
+
+/-! ## Reachability from `vspaceForAsid` (Design 1A) -/
+
+/-- Any `vspaceForAsid a σ = some (specPtr root)` under `VsRelA` comes from an `ActiveAsidRootA` entry whose untagged
+root is `root`. -/
+theorem activeAsidRootA_of_vspaceForAsid {mem : U64 → U64} {ksb : U64}
+    (hR : VsRelA Pp Tb Lv X Y mem ksb σ) {a : Fl4SpecA64.Asid} {root : U64}
+    (hv : Fl4SpecA64.vspaceForAsid a σ = some (specPtr root)) :
+    0 < a ∧ ∃ raw : U64, ActiveAsidRootA mem ksb Pp ⟨BitVec.ofNat 64 a.toNat⟩ raw ∧ untagA raw = root := by
+  have ha0 : 0 < a := by
+    by_contra hle
+    unfold Fl4SpecA64.vspaceForAsid Fl4Spec.Lookup.oassert at hv
+    rw [ite_eq_right_iff.mpr (fun h => absurd h hle)] at hv; cases hv
+  rw [vspaceForAsid_posA ha0] at hv
+  unfold specVsA at hv
+  cases htab : σ.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf a) with
+  | none => simp [htab] at hv
+  | some pref =>
+    cases hpo : Fl4SpecA64.asidPoolsOf σ pref with
+    | none => simp [htab, hpo] at hv
+    | some f =>
+      cases hfe : f (Fl4SpecA64.asidLowBitsOf a) with
+      | none => simp [htab, hpo, hfe] at hv
+      | some ent =>
+        simp only [htab, hpo, hfe, Option.bind, Option.some.injEq] at hv
+        have ha16 : a.toNat < 65536 := by
+          have := a.isLt; simpa [Fl4SpecA64.asidRepLen, Fl4SpecA64.asidLen] using this
+        have haEq : BitVec.ofNat 16 a.toNat = a := by
+          apply BitVec.eq_of_toNat_eq
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha16]
+        let hi : U64 := ⟨BitVec.ofNat 64 (a.toNat / 512)⟩
+        let lo : U64 := ⟨BitVec.ofNat 64 (a.toNat % 512)⟩
+        let asidU : U64 := ⟨BitVec.ofNat 64 a.toNat⟩
+        have hiv : hi.val = a.toNat / 512 := by
+          show (BitVec.ofNat 64 (a.toNat / 512)).toNat = _; rw [BitVec.toNat_ofNat]
+          exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
+        have hlov : lo.val = a.toNat % 512 := by
+          show (BitVec.ofNat 64 (a.toNat % 512)).toNat = _; rw [BitVec.toNat_ofNat]
+          exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
+        have hasidv : asidU.val = a.toNat := by
+          show (BitVec.ofNat 64 a.toNat).toNat = _; rw [BitVec.toNat_ofNat]
+          exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
+        have hhi : hi.val < 128 := by omega
+        have hlo : lo.val < 512 := by omega
+        have htabR := hR.table hi hhi
+        rw [hiv, ← asidHi_eqA ha16, haEq, htab] at htabR
+        have hpne : mem (atAF ksb hi) ≠ 0#u64 := by
+          intro hz; rw [hz, optPtrA_zero] at htabR; cases htabR
+        rw [optPtrA_ne hpne] at htabR
+        have hpref : pref = specPtr (mem (atAF ksb hi)) := Option.some.inj htabR
+        subst hpref
+        have hP : mem (atAF ksb hi) ∈ Pp := hR.tmem hi hhi hpne
+        have hactP : ActivePoolA mem ksb (mem (atAF ksb hi)) := ⟨hpne, hi, hhi, rfl⟩
+        obtain ⟨f0, hkh0, hf0⟩ := hR.pool _ hP
+        rw [asidPoolsOf_eqA hkh0] at hpo
+        obtain rfl := Option.some.inj hpo
+        have hloR := hf0 hactP lo hlo
+        rw [hlov, ← asidLo_eqA ha16, haEq, hfe] at hloR
+        have hrne : mem (peAF (mem (atAF ksb hi)) lo) ≠ 0#u64 := by
+          intro hz; rw [hz, poolEntA_zero] at hloR; cases hloR
+        rw [poolEntA_ne hrne] at hloR
+        cases ent with
+        | asidPoolVSpace v =>
+          have hvEq : v = specPtr (untagA (mem (peAF (mem (atAF ksb hi)) lo))) := by
+            injection hloR with h; injection h
+          have hun : untagA (mem (peAF (mem (atAF ksb hi)) lo)) = root :=
+            specPtr_inj (hvEq.symm.trans hv)
+          exact ⟨ha0, _, ⟨hi, lo, hhi, hlo,
+            by change asidU.val = _; omega, _, hP, hpne, rfl, rfl, hrne⟩, hun⟩
+
+/-- Stage-1 root reachability from `vspaceForAsid a σ = some (specPtr root)`. -/
+theorem vsReachA_of_vspaceForAsid {mem : U64 → U64} {ksb : U64}
+    (hR : VsRelA Pp Tb Lv X Y mem ksb σ)
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    {a : Fl4SpecA64.Asid} {root : U64} (hr : root ∈ Tb)
+    (hv : Fl4SpecA64.vspaceForAsid a σ = some (specPtr root)) :
+    VsReachA Pp Tb Y mem ksb root := by
+  obtain ⟨-, raw, hact, hun⟩ := activeAsidRootA_of_vspaceForAsid hR hv
+  obtain ⟨pool, hP, hactP, lo, hlo, hw, hrne⟩ := hact.activePool
+  have hk := hR.kind pool hP hactP lo hlo
+  rw [hw] at hk
+  rcases hk with rfl | ⟨htag0, -, -⟩ | ⟨-, hx⟩ | ⟨-, hy⟩
+  · exact absurd rfl hrne
+  · have hraw : raw = root := by rw [← hun, untagA_of htag0]
+    subst hraw
+    exact ⟨0#u64, 39, Or.inl rfl, .native hact htag0 hr⟩
+  · rw [hun] at hx
+    obtain ⟨es, hes⟩ := hX root hx
+    obtain ⟨t, hpt, -⟩ := hR.pt root hr
+    rw [hes] at hpt; cases hpt
+  · rw [hun] at hy
+    obtain ⟨l1, hl1, -⟩ := hR.high root hy
+    obtain ⟨t, hpt, -⟩ := hR.pt root hr
+    rw [hl1] at hpt; cases hpt
+
+/-- `ArmHighVSpace` root reachability from `vspaceForAsid a σ = some (specPtr y)`. -/
+theorem activeHighRootA_of_vspaceForAsid {mem : U64 → U64} {ksb : U64}
+    (hR : VsRelA Pp Tb Lv X Y mem ksb σ)
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    {a : Fl4SpecA64.Asid} {y : U64} (hy : y ∈ Y)
+    (hv : Fl4SpecA64.vspaceForAsid a σ = some (specPtr y)) :
+    ActiveHighRootA mem ksb Pp y := by
+  obtain ⟨-, raw, hact, hun⟩ := activeAsidRootA_of_vspaceForAsid hR hv
+  obtain ⟨pool, hP, hactP, lo, hlo, hw, hrne⟩ := hact.activePool
+  have hk := hR.kind pool hP hactP lo hlo
+  rw [hw] at hk
+  rcases hk with rfl | ⟨-, htb, -⟩ | ⟨-, hx⟩ | ⟨htag2, -⟩
+  · exact absurd rfl hrne
+  · rw [hun] at htb
+    obtain ⟨t, hpt, -⟩ := hR.pt y htb
+    obtain ⟨l1, hl1, -⟩ := hR.high y hy
+    rw [hl1] at hpt; cases hpt
+  · rw [hun] at hx
+    obtain ⟨es, hes⟩ := hX y hx
+    obtain ⟨l1, hl1, -⟩ := hR.high y hy
+    rw [hl1] at hes; cases hes
+  · exact ⟨_, raw, hact, htag2, hun⟩
+
+/-- Stage-2 root reachability from `vspaceForAsid a σ = some (specPtr r)`. -/
+theorem activeS2RootA_of_vspaceForAsid {mem : U64 → U64} {ksb : U64}
+    (hR : VsRelA Pp Tb Lv X Y mem ksb σ) {a : Fl4SpecA64.Asid} {r : U64} (hr : r ∈ X)
+    (hv : Fl4SpecA64.vspaceForAsid a σ = some (specPtr r)) :
+    ActiveS2RootA Pp X σ r := by
+  have ha0 : 0 < a := by
+    by_contra hle
+    unfold Fl4SpecA64.vspaceForAsid Fl4Spec.Lookup.oassert at hv
+    rw [ite_eq_right_iff.mpr (fun h => absurd h hle)] at hv; cases hv
+  rw [vspaceForAsid_posA ha0] at hv
+  unfold specVsA at hv
+  cases htab : σ.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf a) with
+  | none => simp [htab] at hv
+  | some pref =>
+    cases hpo : Fl4SpecA64.asidPoolsOf σ pref with
+    | none => simp [htab, hpo] at hv
+    | some f =>
+      cases hfe : f (Fl4SpecA64.asidLowBitsOf a) with
+      | none => simp [htab, hpo, hfe] at hv
+      | some ent =>
+        simp only [htab, hpo, hfe, Option.bind, Option.some.injEq] at hv
+        have ha16 : a.toNat < 65536 := by
+          have := a.isLt; simpa [Fl4SpecA64.asidRepLen, Fl4SpecA64.asidLen] using this
+        have haEq : BitVec.ofNat 16 a.toNat = a := by
+          apply BitVec.eq_of_toNat_eq
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha16]
+        let hi : U64 := ⟨BitVec.ofNat 64 (a.toNat / 512)⟩
+        have hiv : hi.val = a.toNat / 512 := by
+          show (BitVec.ofNat 64 (a.toNat / 512)).toNat = _; rw [BitVec.toNat_ofNat]
+          exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
+        have hhi : hi.val < 128 := by omega
+        have htabR := hR.table hi hhi
+        rw [hiv, ← asidHi_eqA ha16, haEq, htab] at htabR
+        have hpne : mem (atAF ksb hi) ≠ 0#u64 := by
+          intro hz; rw [hz, optPtrA_zero] at htabR; cases htabR
+        rw [optPtrA_ne hpne] at htabR
+        have hpref : pref = specPtr (mem (atAF ksb hi)) := Option.some.inj htabR
+        subst hpref
+        have hP : mem (atAF ksb hi) ∈ Pp := hR.tmem hi hhi hpne
+        obtain ⟨f0, hkh0, -⟩ := hR.pool _ hP
+        rw [asidPoolsOf_eqA hkh0] at hpo
+        obtain rfl := Option.some.inj hpo
+        cases ent with
+        | asidPoolVSpace v =>
+          change v = specPtr r at hv
+          subst hv
+          exact ⟨hr, a, _, f0, ha0, hP, htab, hkh0, hfe⟩
 
 end
 

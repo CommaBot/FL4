@@ -138,7 +138,12 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
       ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
         OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
-        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch) :
+        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch)
+    (hAsidAssign : ∀ p base, cap = .AsidPool p base →
+      lbl = fl4_abi.label.ARMASIDPoolAssign →
+      ∀ u ∈ OS, ∀ k root oldAsid oldVa,
+        capA st s u = assignUnmappedA k root oldAsid oldVa →
+        UnmRootAssignA k (L.mem s) σ root) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) cap block call cd fpb buf ex
       ⦃ res => ArchDecTopPostA (L := L) AR Z OS m block call cd σ
         ((Fl4SpecA64.fl4DecodeInvocation (Z := Unit) call firstPhase lbl.bv (args.map UScalar.bv)
@@ -165,7 +170,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   | AsidPool p base =>
     exact WP.spec_mono
       (decInv_asidPool_jA ar E RS hTr hnul cte hab hcap lbl length buf block call cd fpb call ex
-        args xSlot exs hex)
+        args xSlot exs hex (hAsidAssign p base rfl))
       fun _ h => ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA h)
   | AsidControl =>
     exact WP.spec_mono

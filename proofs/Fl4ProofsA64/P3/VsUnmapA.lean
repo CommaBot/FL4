@@ -475,7 +475,8 @@ def UnmapRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (σ : Fl4Spec
   (r = ok (s, a) ∧ W = ({((), σ)}, False)) ∨
     ∃ slot, (∃ p ∈ Tb, ∃ i : U64, i.val < 512 ∧ slot = peAF p i) ∧
       r = (do let a1 ← fl; ok (L.wr s slot 0#u64, a1)) ∧
-      SpecOkA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) σ W
+      SpecOkA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) σ W ∧
+      ∀ x ∈ W.1, x.2.archState.armAsidTable = σ.archState.armAsidTable
 
 theorem specOk_msA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
     {σ0 σ1 : Fl4SpecA64.State Unit} (R1 : VsRelA Pp Tb Lv X Y mem ksb σ1) (hk : KeepTbA Tb σ0 σ1)
@@ -487,6 +488,17 @@ theorem specOk_msA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U
   simp only at e
   subst e
   exact ⟨R1.of_spec rfl fun _ _ => rfl, hk⟩
+
+theorem asidKeep_msA {σ0 σ1 : Fl4SpecA64.State Unit} (ht : σ1.archState.armAsidTable = σ0.archState.armAsidTable)
+    {m : Fl4Spec.NonDet (Fl4SpecA64.State Unit) Unit} (h : NdOkA MsA m) :
+    ∀ x ∈ (m σ1).1, x.2.archState.armAsidTable = σ0.archState.armAsidTable := by
+  obtain ⟨-, -, h3⟩ := h σ1
+  intro x hx
+  obtain ⟨ms, e⟩ := h3 x hx
+  rcases x with ⟨_, σx⟩
+  simp only at e
+  subst e
+  exact ht
 
 /-- A store into the table `p ∈ Tb` keeps every object outside `Tb`. -/
 theorem keepTb_ofA {Tb : Set U64} {σ σ1 : Fl4SpecA64.State Unit} {p : U64} (hp : p ∈ Tb)
@@ -514,9 +526,11 @@ theorem unmap_pageA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   unfold vspace.unmap_page Fl4SpecA64.unmapPage
   rcases r with w | e
   · obtain ⟨ht0, hwT, hw0, hvs⟩ := raw_s1A R hX hS1 hrel
+    have hreachW := vsReachA_of_vspaceForAsid R hX hwT hvs
     rw [unmap_root_s1A hr ht0, bind_ok]
     show UnmapRelA _ _ _ _ _ _ _ _ _ _ (Std.bind (vspace.lookup_pt_slot st s w vaddr) _) _
-    obtain ⟨lu, hlu, p, hp, l, hl3, hsh, hlv, hsl, -, hL⟩ := spec_ex_fd (lookup_pt_slotA R hwT hw0 vaddr)
+    obtain ⟨lu, hlu, p, hp, l, hl3, hsh, hlv, hsl, -, hL, hreachP⟩ :=
+      spec_ex_fd (lookup_pt_slotA R hwT hw0 hreachW vaddr)
     rw [hlu, bind_ok, page_shift_eqA, bind_ok]
     rw [catch_stepA (a := specPtr w) (s' := σ) ?_]; rotate_left
     · exact findVs_runA hvs (hS1 _ hvs)
@@ -546,7 +560,7 @@ theorem unmap_pageA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     have hidx := idxA_lt vaddr lu.shift
     have hread := ptesOf_atA hk (ptT := Fl4SpecA64.levelType (lvA l))
       (by rw [hty, levelType_lvA hl3]; congr 1; omega) (R.al_mod hp) hidx
-    have hpre := hrel _ hidx
+    have hpre := hrel hreachP _ hidx
     rw [← hsl] at hread hpre
     generalize Fl4SpecA64.ptApply t (idxA vaddr lu.shift).bv = pte at hpre hread
     rw [catch_stepA (liftE_runA (getPte_runA hread))]
@@ -575,8 +589,16 @@ theorem unmap_pageA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     rw [hwr, bind_ok]
     try dsimp only
     right
-    refine ⟨lu.slot, ⟨p, hp, _, hidx, hsl⟩, ?_, specOk_msA R1 (keepTb_ofA hp hk1)
-      (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlbVa_okA _ _))⟩
+    have hstAsid : σ1.archState.armAsidTable = σ.archState.armAsidTable := by
+      obtain ⟨t0, hkt0, hty0, -⟩ := R.pt p hp
+      rw [hsl, hty'] at hst
+      rw [storePte_runA hkt0 hty0 (R.al_mod hp) hidx .invalidPTE] at hst
+      have e := congrArg Prod.fst hst
+      simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e
+      subst e; rfl
+    refine ⟨lu.slot, ⟨p, hp, _, hidx, hsl⟩, ?_,
+      specOk_msA R1 (keepTb_ofA hp hk1) (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlbVa_okA _ _)),
+      asidKeep_msA hstAsid (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlbVa_okA _ _))⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
   · rw [unmap_root_errA hr, bind_ok, catch_bind_errA (findVs_noneA hrel)]
     exact Or.inl ⟨rfl, rfl⟩
@@ -599,13 +621,14 @@ theorem unmap_page_tableA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   rw [hr, bind_ok]
   rcases r with w | e
   · obtain ⟨ht0, hwT, hw0, hvs⟩ := raw_s1A R hX hS1 hrel
+    have hreachW := vsReachA_of_vspaceForAsid R hX hwT hvs
     have hu : w &&& 3#u64 = 0#u64 := (tag_iffA w).2 ht0
     have hn : (~~~ (3#u64 : U64)) = 18446744073709551612#u64 := by decide
     have hroot : (w &&& 18446744073709551612#u64) = w := untagA_of ht0
     have h01 : ¬ (0#u64 : U64) = 1#u64 := by decide
     have h02 : ¬ (0#u64 : U64) = 2#u64 := by decide
     simp only [lift, bind_ok, rtag, rs2, rhigh, hu, hn, hroot, h01, h02, ↓reduceIte]
-    obtain ⟨fd, hfd, hpost⟩ := spec_ex_fd (pt_lookup_from_levelA R hwT hw0 vaddr pt)
+    obtain ⟨fd, hfd, hpost⟩ := spec_ex_fd (pt_lookup_from_levelA R hwT hw0 hreachW vaddr pt)
     show UnmapRelA _ _ _ _ _ _ _ _ _ _
       (Std.bind (vspace.unmap_page_table_loop st s vaddr pt w vspace.TOP_LEVEL_SHIFT 0#u64) _) _
     rw [hfd, bind_ok]
@@ -617,7 +640,7 @@ theorem unmap_page_tableA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       rw [catch_bind_errA hpost]
       exact Or.inl ⟨rfl, rfl⟩
     | some slot =>
-      obtain ⟨p, hp, l, -, hl3, hlv, ⟨sh, -, hsl⟩, -, hW⟩ := hpost
+      obtain ⟨p, hp, l, -, hl3, hlv, ⟨sh, -, hsl⟩, -, hW, -⟩ := hpost
       rw [catch_stepA hW]
       try dsimp only
       have hidx := idxA_lt vaddr sh
@@ -630,8 +653,16 @@ theorem unmap_page_tableA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       rw [hwr, bind_ok]
       try dsimp only
       right
-      exact ⟨slot, ⟨p, hp, _, hidx, hsl⟩, rfl, specOk_msA R1 (keepTb_ofA hp hk1)
-        (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlb_okA _))⟩
+      have hstAsid : σ1.archState.armAsidTable = σ.archState.armAsidTable := by
+        obtain ⟨t0, hkt0, hty0, -⟩ := R.pt p hp
+        rw [hsl, hty'] at hst
+        rw [storePte_runA hkt0 hty0 (R.al_mod hp) hidx .invalidPTE] at hst
+        have e := congrArg Prod.fst hst
+        simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e
+        subst e; rfl
+      exact ⟨slot, ⟨p, hp, _, hidx, hsl⟩, rfl,
+        specOk_msA R1 (keepTb_ofA hp hk1) (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlb_okA _)),
+        asidKeep_msA hstAsid (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlb_okA _))⟩
   · exact Or.inl ⟨rfl, by rw [catch_bind_errA (findVs_noneA hrel)]; rfl⟩
 
 end

@@ -474,6 +474,31 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     · rw [e]; exact h
     · rw [h] at e1; cases e1
     · rw [h] at e1; cases e1
+  have keepE : ∀ {q : Fl4SpecA64.ObjRef} {e : Fl4SpecA64.ExtArchObj Fl4SpecA64.PTE},
+      σ.kheap q = some (.archObj (.ext e)) → σ'.kheap q = some (.archObj (.ext e)) := fun h1 =>
+    HS.keep h1 (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
+  have unmS2 : ∀ u ∈ OS, ∀ p a v, capA st s u = .Ept p 0#u64 false a v → UnmS2RootA st s σ p →
+      UnmS2RootA st s' σ' p := by
+    intro u hu p a v hc U
+    obtain ⟨es, h1, h2⟩ := U.spec
+    refine { inv := fun i hi => ?_, spec := ⟨es, keepE h1, h2⟩ }
+    by_cases hlo : i.val < 512
+    · rw [word p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+        ⟨u, hu, Or.inr (Or.inr (Or.inl ⟨a, v, hc⟩))⟩))))))) i hlo]
+      exact U.inv i hi
+    · obtain ⟨j, hj, e⟩ := peAF_hiA p i (by omega) hi
+      rw [e, word _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+        ⟨u, hu, Or.inr (Or.inr (Or.inr (Or.inl ⟨p, a, v, hc, rfl⟩)))⟩))))))) j hj, ← e]
+      exact U.inv i hi
+  have unmHv : ∀ u ∈ OS, ∀ y a, capA st s u = .HighVSpace y false a → UnmHiRootA st s σ y →
+      UnmHiRootA st s' σ' y := by
+    intro u hu y a hc U
+    obtain ⟨l1, h1, h2⟩ := U.spec
+    exact { inv := fun i hi => by
+              rw [word _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+                ⟨u, hu, Or.inr (Or.inr (Or.inr (Or.inr ⟨y, a, hc, rfl⟩)))⟩))))))) i hi]
+              exact U.inv i hi
+            spec := ⟨l1, keepE h1, h2⟩ }
   have unm : ∀ ty p, SchedPageA st Z OS s p → UnmTabA st Z m s σ ty p →
       UnmTabA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m s' σ' ty p := by
     intro ty p hp U1
@@ -543,7 +568,13 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           vs := fun u hu p asid h => by
             have h0 := (capE u hu).symm.trans h
             exact unm _ p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-              ⟨u, hu, Or.inr ⟨_, _, h0⟩⟩))))))) (J.unmPt.vs u hu p asid h0) }
+              ⟨u, hu, Or.inr (Or.inl ⟨_, _, h0⟩)⟩))))))) (J.unmPt.vs u hu p asid h0)
+          s2 := fun u hu p asid va h => by
+            have h0 := (capE u hu).symm.trans h
+            exact unmS2 u hu p asid va h0 (J.unmPt.s2 u hu p asid va h0)
+          hv := fun u hu p asid h => by
+            have h0 := (capE u hu).symm.trans h
+            exact unmHv u hu p asid h0 (J.unmPt.hv u hu p asid h0) }
       tabS1 := fun q hq =>
         ⟨fun i hi h => (J.tabS1 q hq).mem i hi (footA_schedA hk hc h), (J.tabS1 q hq).obj⟩
       tabExt :=

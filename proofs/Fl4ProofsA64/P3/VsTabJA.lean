@@ -80,14 +80,16 @@ structure TabOffA (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (p : U64) : Prop
 /-- **`ExtVsRelA` across a write into a table outside the Stage-2 pages** (module docstring). -/
 theorem ExtVsRelA.of_tabWriteA {Pp Tb Tb' X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem mem' : U64 → U64}
     {σ σ' : Fl4SpecA64.State Unit} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
-    (hm : ∀ b, ExtFootE X Y T2 b → mem' b = mem b) {p : U64} (hp : p ∉ S2PgE X T2)
+    (hm : ∀ b, ExtFootE X Y T2 b → mem' b = mem b) {p : U64} (hp : p ∉ S2PgE X T2) (hpP : p ∉ Pp)
+    (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable)
     (hk : ∀ q, q ≠ specPtr p → σ'.kheap q = σ.kheap q)
     (hT : ∀ q ∈ Tb', q ∈ Tb ∨ (q ∉ S2PgE X T2 ∧ q ∉ Y)) : ExtVsRelA Pp Tb' X Y T2 Sh2 mem' σ' := by
-  have E1 := (E.of_mem hm).of_spec fun q hq => hk _ fun e => hp (by
+  have E1 := (E.of_mem hm).of_spec ht fun q hq => hk _ fun e => by
     rw [specPtr_inj e] at hq
-    rcases hq with h | h
-    · exact Or.inr ⟨p, h, Or.inl rfl⟩
-    · exact Or.inl h)
+    rcases hq with h | h | h
+    · exact hpP h
+    · exact hp (Or.inr ⟨p, h, Or.inl rfl⟩)
+    · exact hp (Or.inl h)
   refine { E1 with pgd := fun q hq => ⟨fun hv => ?_, (E.pgd q hq).2⟩, ypg := fun y hy hv => ?_ }
   · rcases hv with h | h | h
     · exact (E.pgd q hq).1 (Or.inl h)
@@ -554,10 +556,14 @@ theorem JAtZAX.of_pteWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp 
       ({ ptSetA σ (specPtr p) t' with machineState := ms } : Fl4SpecA64.State Unit).kheap q = σ.kheap q :=
     fun q hq => by show (ptSetA σ (specPtr p) t').kheap q = _; rw [ptSetA_kheap, if_neg hq]
   have hpS : p ∉ S2PgE Z.X Z.T2 := fun h => (J.1.ext.pgd p h).1 (Or.inr (Or.inl hp))
+  have hpP : p ∉ Z.Pp := fun h => by
+    obtain ⟨_, h1, -⟩ := J.1.vs.pool p h
+    obtain ⟨_, h2, -⟩ := J.1.vs.pt p hp
+    rw [h1] at h2; cases h2
   refine JAtZAX.of_tabWriteA (σ' := { ptSetA σ (specPtr p) t' with machineState := ms }) J T hi (fun w h => hfa w (FootA.s1_monoA h)) hks hcpu hm
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl hk ?_ hroot VR
     (J.1.ext.of_tabWriteA (fun b hb => hm b (hfa b (.nslot b (.ext b hb)))
-      fun e => T.mem i hi (e ▸ .nslot b (.ext b hb))) hpS hk hT)
+      fun e => T.mem i hi (e ▸ .nslot b (.ext b hb))) hpS hpP rfl hk hT)
   intro ko e hx
   have e' : (ptSetA σ (specPtr p) t').kheap (specPtr p) = some ko := e
   rw [ptSetA_kheap, if_pos rfl] at e'

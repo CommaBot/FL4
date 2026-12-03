@@ -363,11 +363,12 @@ private theorem s2_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   let EX := E.j.1.ext
   obtain ⟨g, kk, hg, hkk, hmk, h64, hts, hrem, htop⟩ := s2StartE hnv
   obtain ⟨hj, hsl⟩ := htop start p
+  have hactP := activeS2RootA_of_vspaceForAsid E.j.1.vs hpX (extRootResX_okE hfound).1
   obtain ⟨⟨lsh, lsl⟩, hlu, hpost⟩ := spec_ex_fd (lookup_loopE (st := st) EX.goodE (topOkS2E EX)
     start pos False 0#u64 (fun h => h.elim) g.top_shift (peAF p (idxME start g.top_shift kk))
     (core.num.U64.wrapping_sub g.levels 1#u64)
     (Or.inl ⟨extTopPos s2Geom (specPtr p) start.bv, by rw [hrem]; rfl, hts.symm,
-      Or.inr ⟨p, _, hpX, hj, rfl, hsl, rfl⟩⟩))
+      Or.inr ⟨p, _, hpX, hactP, hj, rfl, hsl, rfl⟩⟩))
   have hlk : ept.lookup_slot st s p start n = ok { slot := lsl, shift := lsh } := by
     unfold ept.lookup_slot
     rw [hg, bind_ok, ept_entry_addrE _ _ _ _ h64 hmk, bind_ok]

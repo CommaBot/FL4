@@ -211,11 +211,12 @@ theorem ept_unmapE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     obtain ⟨g, kk, hg, hkk, hmk, h64, hts, hrem, htop⟩ := s2StartE hnv
     rw [hn, bind_ok]
     obtain ⟨hj, hsl⟩ := htop va w
+    have hactW := activeS2RootA_of_vspaceForAsid R hwX hv
     obtain ⟨⟨lsh, lsl⟩, hlu, hpost⟩ := spec_ex_fd (lookup_loopE (st := st) E.goodE (topOkS2E E) va
       (Fl4SpecA64.extLookupSlot σ Fl4SpecA64.s2Geom (specPtr w) va.bv) False 0#u64 (fun h => h.elim) g.top_shift
       (peAF w (idxME va g.top_shift kk)) (core.num.U64.wrapping_sub g.levels 1#u64)
       (Or.inl ⟨Fl4SpecA64.extTopPos Fl4SpecA64.s2Geom (specPtr w) va.bv, by rw [hrem]; rfl, hts.symm,
-        Or.inr ⟨w, _, hwX, hj, rfl, hsl, rfl⟩⟩))
+        Or.inr ⟨w, _, hwX, hactW, hj, rfl, hsl, rfl⟩⟩))
     have hlk : ept.lookup_slot st s w va n = ok { slot := lsl, shift := lsh } := by
       unfold ept.lookup_slot
       rw [hg, bind_ok, ept_entry_addrE _ _ _ _ h64 hmk, bind_ok]
@@ -226,7 +227,9 @@ theorem ept_unmapE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     simp only [ept_is_leafE, ept_leaf_baseE]
     exact pageTailE (sz := sz) (pptr := ptr) (a := a)
       (fun s1 => do let a1 ← ar.invalidate_stage2_page a asid va; ok (s1, a1)) E.goodE (topOkS2E E)
-      (fun x sl sh h => writeS2E R E hK hT h) (fun x sl sh h => wrS2E E h) (Or.inl (fun h => by cases h)) hv hkd rfl hpost
+      (fun x sl sh h => writeS2E R E hK hT (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E)))
+      (fun x sl sh h => wrS2E E (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E)))
+      (Or.inl (fun h => by cases h)) hv hkd rfl hpost
   · exact Or.inl ⟨rfl, extUnmapPage_errE (herr e rfl)⟩
 
 set_option maxHeartbeats 4000000 in
@@ -252,14 +255,16 @@ theorem ept_unmap_tableE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     rw [hn, bind_ok, hg, bind_ok]
     simp only [lift, bind_ok]
     obtain ⟨hj, hsl⟩ := htop va w
+    have hactW := activeS2RootA_of_vspaceForAsid R hwX hv
     obtain ⟨res, hres', hpost⟩ := spec_ex_fd (ept_unmap_table_loopE (st := st) E.goodE (topOkS2E E) va pt
       (Fl4SpecA64.extFindTableSlot σ Fl4SpecA64.s2Geom (specPtr w) va.bv (specPtr pt)) w g.top_shift g.top_mask
       (core.num.U64.wrapping_sub g.levels 1#u64)
       ⟨kk, hkk, hmk, Fl4SpecA64.extTopPos Fl4SpecA64.s2Geom (specPtr w) va.bv, by rw [hrem]; rfl, hts.symm,
-        Or.inr ⟨w, _, hwX, hj, rfl, hsl, rfl⟩⟩)
+        Or.inr ⟨w, _, hwX, hactW, hj, rfl, hsl, rfl⟩⟩)
     rw [hres', bind_ok]
     exact tableTailE (a := a) (fun s1 => do let a1 ← ar.invalidate_stage2_vmid a asid; ok (s1, a1))
-      (fun x sl sh h => writeS2E R E hK hT h) (fun x sl sh h => wrS2E E h) hv hkd rfl hpost
+      (fun x sl sh h => writeS2E R E hK hT (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E)))
+      (fun x sl sh h => wrS2E E (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E))) hv hkd rfl hpost
   · exact Or.inl ⟨rfl, extUnmapTable_errE (herr e rfl)⟩
 
 set_option maxHeartbeats 4000000 in
@@ -290,13 +295,15 @@ theorem unmap_page_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   have hprog := unmap_page_hiProgE (ar := ar) (a := a) hr ht2 sz va ptr
   rw [hprog]
   obtain ⟨hb0, hb1, htab⟩ := E.wl0 _ hy
+  have hactY := activeHighRootA_of_vspaceForAsid R hX hy hv
   have hP0 : True → (L.mem s (peAF (untagA w) (idxA va 39#u64)) &&& 3#u64) = 3#u64 ∧
-      ∀ s1 l1 : U64, s1.val = 30 → l1.val = 2 → WkE (G1E Tb Lv) (TopHiE Y) σ va
-        (Fl4SpecA64.extLookupSlot σ Fl4SpecA64.ExtRootKind.high.geom (specPtr (untagA w)) va.bv)
-        (s1, peAF (dTabA (L.mem s (peAF (untagA w) (idxA va 39#u64)))) (idxA va s1), l1) := fun _ => by
+      ∀ s1 l1 : U64, s1.val = 30 → l1.val = 2 →
+        WkE (G1ReachE Pp Tb Y Lv (L.mem s) (L.ksb s)) (TopHiReachE Pp Y (L.mem s) (L.ksb s)) σ va
+          (Fl4SpecA64.extLookupSlot σ Fl4SpecA64.ExtRootKind.high.geom (specPtr (untagA w)) va.bv)
+          (s1, peAF (dTabA (L.mem s (peAF (untagA w) (idxA va 39#u64)))) (idxA va s1), l1) := fun _ => by
     rw [hva]
     refine ⟨(and3_bitsA _).2 ⟨hb0, hb1⟩, fun s1 l1 hs1 hl1 => ⟨Fl4SpecA64.extTopPos Fl4SpecA64.ExtRootKind.high.geom
-      (specPtr (untagA w)) va.bv, by rw [hl1]; rfl, hs1.symm, Or.inr ⟨untagA w, idxA va s1, hy, idxA_lt _ _,
+      (specPtr (untagA w)) va.bv, by rw [hl1]; rfl, hs1.symm, Or.inr ⟨untagA w, idxA va s1, hy, hactY, idxA_lt _ _,
         by rw [htab], ?_, rfl⟩⟩⟩
     show Fl4SpecA64.ExtSlot.root _ ((va.bv.toNat >>> 30) % (511 + 1)) = _
     rw [idxA_val, hs1, Nat.shiftRight_eq_div_pow]
@@ -312,7 +319,9 @@ theorem unmap_page_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   have hk2 : Fl4SpecA64.rootKindAt σ (specPtr (untagA w)) = .high := hk0
   exact pageTailE (sz := sz) (pptr := ptr) (a := a)
     (fun s1 => do let a1 ← ar.invalidate_high_page a va; ok (s1, a1)) R.goodE (topOkHiE R)
-    (fun x sl sh h => writeHiE R E hK hT h) (fun x sl sh h => wrHiE R h) (extVaOk_hiE hva) hv hk2 rfl hpost
+    (fun x sl sh h => writeHiE R E hK hT (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopHiE)))
+    (fun x sl sh h => wrHiE R (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopHiE)))
+    (extVaOk_hiE hva) hv hk2 rfl hpost
 
 set_option maxHeartbeats 4000000 in
 /-- **`vspace::unmap_page_table` at a `ROOT_HIGH` ASID against `extUnmapTable .high`** (module docstring). -/
@@ -369,15 +378,17 @@ theorem unmap_page_table_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     show Fl4SpecA64.ExtSlot.root _ ((va.bv.toNat >>> 30) % (511 + 1)) = _
     rw [idxA_val, Nat.shiftRight_eq_div_pow]
     rfl
+  have hactY := activeHighRootA_of_vspaceForAsid R hX hy hv
   obtain ⟨res, hres', hpost⟩ := spec_ex_fd (unmap_pt_loopE (st := st) R.goodE (topOkHiE R) va pt
     (Fl4SpecA64.extFindTableSlot σ Fl4SpecA64.ExtRootKind.high.geom (specPtr (untagA w)) va.bv (specPtr pt))
     (wa (untagA w) 4096#u64) 30#u64 1#u64
     ⟨by show (1#u64 : U64).val ≤ 3; decide, Fl4SpecA64.extTopPos Fl4SpecA64.ExtRootKind.high.geom (specPtr (untagA w)) va.bv, rfl, rfl,
-      Or.inr ⟨untagA w, idxA va 30#u64, hy, idxA_lt _ _, rfl, hsl, rfl⟩⟩)
+      Or.inr ⟨untagA w, idxA va 30#u64, hy, hactY, idxA_lt _ _, rfl, hsl, rfl⟩⟩)
   rw [hres', bind_ok]
   have hk2 : Fl4SpecA64.rootKindAt σ (specPtr (untagA w)) = .high := hk0
   exact tableTailE (a := a) (fun s1 => do let a1 ← ar.invalidate_high_vspace a (untagA w); ok (s1, a1))
-    (fun x sl sh h => writeHiE R E hK hT h) (fun x sl sh h => wrHiE R h) hv hk2 rfl hpost
+    (fun x sl sh h => writeHiE R E hK hT (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopHiE)))
+    (fun x sl sh h => wrHiE R (h.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopHiE))) hv hk2 rfl hpost
 
 set_option maxHeartbeats 2000000 in
 /-- **`vspace::unmap_page_table` at a `ROOT_S2` ASID is `ept::unmap_table`.** -/

@@ -467,7 +467,7 @@ theorem w1_vsRelA (P : BootLay1 kb ib nc) :
     · rw [if_neg h0] at h; exact absurd rfl h
   pool p hp := by
     obtain rfl : p = bwv PLb := UScalar.eq_of_val_eq (by rw [vPL]; exact hp)
-    refine ⟨w1PoolA, w1KA_pl, fun lo hl => ?_⟩
+    refine ⟨w1PoolA, w1KA_pl, fun _ lo hl => ?_⟩
     rw [w1_poolW P hl]
     unfold w1PoolA
     by_cases h : lo.val = 1
@@ -475,7 +475,7 @@ theorem w1_vsRelA (P : BootLay1 kb ib nc) :
       unfold poolEntA; rw [if_neg (fun e => by have := congrArg UScalar.val e; rw [vVS] at this; simp at this)]
       rfl
     · rw [if_neg (fun e => h ((ofNat9_eq1 hl).1 e)), if_neg h, poolEntA_zero]
-  kind p hp lo hl := by
+  kind p hp _ lo hl := by
     obtain rfl : p = bwv PLb := UScalar.eq_of_val_eq (by rw [vPL]; exact hp)
     rw [w1_poolW P hl]
     by_cases h : lo.val = 1
@@ -489,7 +489,7 @@ theorem w1_vsRelA (P : BootLay1 kb ib nc) :
     rw [w1_asidW P (hi := 0#u64) (by decide), if_pos (show (0#u64 : U64).val = 0 from rfl),
       w1_poolW P (lo := 0#u64) (by decide), if_neg (show ¬ (0#u64 : U64).val = 1 by decide)]
   pt p hp := by
-    refine ⟨ptOfA p, w1KA_pt hp, ptOfA_type hp, fun i hi => ?_⟩
+    refine ⟨ptOfA p, w1KA_pt hp, ptOfA_type hp, fun _ i hi => ?_⟩
     rw [w1_ptMem P hp hi, ptOfA_apply p hi]
     exact pteOfA_rel (ptWA_ok hp _)
   high _ hy := absurd hy (Set.notMem_empty _)

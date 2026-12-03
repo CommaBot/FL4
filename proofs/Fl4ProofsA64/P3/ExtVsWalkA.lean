@@ -255,9 +255,39 @@ abbrev TopS2E (X : Set U64) (a : U64) (sl : Fl4SpecA64.ExtSlot) (sh : Nat) : Pro
   ∃ r j : U64, r ∈ X ∧ j.val < Fl4SpecA64.s2Geom.topMask + 1 ∧ a = peAF r j ∧ sl = .root (specPtr r) j.val ∧
     sh = Fl4SpecA64.s2Geom.topShift
 
+/-- An active Stage-2 root's entry `j` (`j < topMask + 1`). -/
+abbrev TopS2ReachE (Pp X : Set U64) (σ : Fl4SpecA64.State Unit) (a : U64) (sl : Fl4SpecA64.ExtSlot)
+    (sh : Nat) : Prop :=
+  ∃ r j : U64, r ∈ X ∧ ActiveS2RootA Pp X σ r ∧ j.val < Fl4SpecA64.s2Geom.topMask + 1 ∧ a = peAF r j ∧
+    sl = .root (specPtr r) j.val ∧ sh = Fl4SpecA64.s2Geom.topShift
+
 /-- A window's level-1 entry `j` (word `y + 4096 + 8j`). -/
 abbrev TopHiE (Y : Set U64) (a : U64) (sl : Fl4SpecA64.ExtSlot) (sh : Nat) : Prop :=
   ∃ y j : U64, y ∈ Y ∧ j.val < 512 ∧ a = peAF (wa y 4096#u64) j ∧ sl = .root (specPtr y) j.val ∧ sh = 30
+
+/-- An active window's level-1 entry `j` (word `y + 4096 + 8j`). -/
+abbrev TopHiReachE (Pp Y : Set U64) (mem : U64 → U64) (ksb : U64) (a : U64) (sl : Fl4SpecA64.ExtSlot)
+    (sh : Nat) : Prop :=
+  ∃ y j : U64, y ∈ Y ∧ ActiveHighRootA mem ksb Pp y ∧ j.val < 512 ∧ a = peAF (wa y 4096#u64) j ∧
+    sl = .root (specPtr y) j.val ∧ sh = 30
+
+theorem SlotRelE.mono {G G' : U64 → Nat → Prop} {Top Top' : U64 → Fl4SpecA64.ExtSlot → Nat → Prop}
+    {a : U64} {sl : Fl4SpecA64.ExtSlot} {sh : Nat} (h : SlotRelE G Top a sl sh)
+    (hG : ∀ t s, G t s → G' t s) (hTop : ∀ x l s, Top x l s → Top' x l s) :
+    SlotRelE G' Top' a sl sh := by
+  rcases h with ⟨t, i, hg, hi, ha, hsl⟩ | ht
+  · exact Or.inl ⟨t, i, hG t sh hg, hi, ha, hsl⟩
+  · exact Or.inr (hTop a sl sh ht)
+
+theorem TopS2ReachE.toTopS2E {Pp X : Set U64} {σ : Fl4SpecA64.State Unit} {a : U64} {sl : Fl4SpecA64.ExtSlot}
+    {sh : Nat} (h : TopS2ReachE Pp X σ a sl sh) : TopS2E X a sl sh := by
+  obtain ⟨r, j, hr, -, hj, ha, hsl, hsh⟩ := h
+  exact ⟨r, j, hr, hj, ha, hsl, hsh⟩
+
+theorem TopHiReachE.toTopHiE {Pp Y : Set U64} {mem : U64 → U64} {ksb : U64} {a : U64} {sl : Fl4SpecA64.ExtSlot}
+    {sh : Nat} (h : TopHiReachE Pp Y mem ksb a sl sh) : TopHiE Y a sl sh := by
+  obtain ⟨y, j, hy, -, hj, ha, hsl, hsh⟩ := h
+  exact ⟨y, j, hy, hj, ha, hsl, hsh⟩
 
 section slots
 variable {G : U64 → Nat → Prop} {Top : U64 → Fl4SpecA64.ExtSlot → Nat → Prop} {σ : Fl4SpecA64.State Unit}
@@ -276,8 +306,9 @@ theorem readRootE {σ : Fl4SpecA64.State Unit} {r : Fl4SpecA64.ObjRef} {o : Fl4S
   rw [read_root_eqX, extObjAt_someX.2 hk]; rfl
 
 theorem topOkS2E {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64}
-    (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) : TopOkE (G2E T2 Sh2) (TopS2E X) mem σ := by
-  rintro a sl sh ⟨r, j, hr, hj, rfl, rfl, rfl⟩
+    (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) :
+    TopOkE (G2ReachE Pp X T2 Sh2 mem σ) (TopS2ReachE Pp X σ) mem σ := by
+  rintro a sl sh ⟨r, j, hr, hact, hj, rfl, rfl, rfl⟩
   obtain ⟨hts, -, h1k, -, -⟩ := s2GeomNumE
   obtain ⟨es, hk, he⟩ := E.s2root r hr
   have hj1 : j.val < 1024 := by omega
@@ -285,17 +316,22 @@ theorem topOkS2E {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64
   rw [readRootE hk]
   show DescRelE _ _ _ (if h : j.val < 1024 then es ⟨j.val, h⟩ else .invalidPTE)
   rw [dif_pos hj1]
-  exact (he j hj1 hj).1
+  exact (he hact j hj1 hj).1.mono fun hb0 hb1 _ hg =>
+    ⟨hg, .stepRoot hact hj ((and3_bitsA _).2 ⟨hb0, hb1⟩) hg.1⟩
 
 theorem topOkHiE {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
-    (R : VsRelA Pp Tb Lv X Y mem ksb σ) : TopOkE (G1E Tb Lv) (TopHiE Y) mem σ := by
-  rintro a sl sh ⟨y, j, hy, hj, rfl, rfl, rfl⟩
+    (R : VsRelA Pp Tb Lv X Y mem ksb σ) :
+    TopOkE (G1ReachE Pp Tb Y Lv mem ksb) (TopHiReachE Pp Y mem ksb) mem σ := by
+  rintro a sl sh ⟨y, j, hy, hact, hj, rfl, rfl, rfl⟩
   obtain ⟨l1, hk, he⟩ := R.high y hy
   refine ⟨by omega, by omega, ?_⟩
   rw [readRootE hk]
   show DescRelE _ _ _ (if h : j.val < 512 then l1 ⟨j.val, h⟩ else .invalidPTE)
   rw [dif_pos hj]
-  exact descE_of_pteRel (k := 1) le_rfl (by omega) (he j hj)
+  refine (descE_of_pteRel (k := 1) le_rfl (by omega) (he hact j hj)).mono fun hb0 hb1 _ hg => ⟨hg, ?_⟩
+  obtain ⟨asid, raw, ha, htag2, rfl⟩ := hact
+  exact ⟨2#u64, 21, Or.inr rfl,
+    .child (.high ha htag2 hy) (Or.inr ⟨_, hy, rfl⟩) (by decide) hj ((and3_bitsA _).2 ⟨hb0, hb1⟩)⟩
 
 end slots
 

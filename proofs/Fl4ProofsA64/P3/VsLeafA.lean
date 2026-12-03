@@ -190,52 +190,117 @@ theorem VsRelA.of_storePteA {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y me
     {t : Fl4SpecA64.PT} {pte : Fl4SpecA64.PTE} (hp : p ∈ Tb) (hi : i.val < 512)
     (hk : σ.kheap (specPtr p) = some (.archObj (.pageTable t))) (hw : PteRelA Tb Lv (Lv p) w pte)
     (hA : ¬ AsW ksb (peAF p i))
-    (hm : ∀ b, VsFootA Pp Tb Y ksb b → b ≠ peAF p i → mem' b = mem b) (hm' : mem' (peAF p i) = w) :
-    VsRelA Pp Tb Lv X Y mem' ksb (ptSetA σ (specPtr p) (Fl4SpecA64.ptUpd t i.bv pte)) where
-  table hi' hh := by rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))]; exact R.table hi' hh
-  tmem hi' hh h0 := by
-    rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))] at h0 ⊢; exact R.tmem hi' hh h0
-  pool q hq := by
-    obtain ⟨f, hkq, hf⟩ := R.pool q hq
-    have hne : specPtr q ≠ specPtr p := fun e => by rw [e, hk] at hkq; cases hkq
-    refine ⟨f, ?_, fun lo hl => ?_⟩
-    · rw [ptSetA_kheap, if_neg hne]; exact hkq
-    · rw [hm _ (.pool q lo hq hl) (R.slot_offA hp hi hA _ (.pool q lo hq hl))]; exact hf lo hl
-  kind q hq lo hl := by rw [hm _ (.pool q lo hq hl) (R.slot_offA hp hi hA _ (.pool q lo hq hl))]; exact R.kind q hq lo hl
-  asid0 h0 := by
-    rw [hm _ (.asid 0#u64 (by decide)) (R.slot_offA hp hi hA _ (.asid 0#u64 (by decide)))] at h0 ⊢
-    have hq := R.tmem 0#u64 (by decide) h0
-    rw [hm _ (.pool _ 0#u64 hq (by decide)) (R.slot_offA hp hi hA _ (.pool _ 0#u64 hq (by decide)))]
-    exact R.asid0 h0
-  pt q hq := by
-    obtain ⟨t0, hk0, ht0, he0⟩ := R.pt q hq
-    by_cases hqp : q = p
-    · subst hqp
-      rw [hk] at hk0
-      cases hk0
-      refine ⟨Fl4SpecA64.ptUpd t i.bv pte, ?_, ?_, fun j hj => ?_⟩
-      · rw [ptSetA_kheap, if_pos rfl]
-      · rw [ptUpd_typeA]; exact ht0
-      · rw [ptApply_updA t hi hj]
-        by_cases hji : j = i
-        · subst hji; rw [if_pos rfl, hm']; exact hw
-        · rw [if_neg hji, hm _ (.pt q j hq hj) (fun e => hji (peAF_injA (R.al_mod hq) (R.al_mod hq) hj hi e).2)]
-          exact he0 j hj
-    · refine ⟨t0, ?_, ht0, fun j hj => ?_⟩
-      · rw [ptSetA_kheap, if_neg (fun e => hqp (specPtr_inj e))]; exact hk0
-      · rw [hm _ (.pt q j hq hj) (fun e => hqp (peAF_injA (R.al_mod hq) (R.al_mod hp) hj hi e).1)]
-        exact he0 j hj
-  high y hy := by
-    obtain ⟨l1, hky, he⟩ := R.high y hy
-    have hne : specPtr y ≠ specPtr p := fun e => by rw [e, hk] at hky; cases hky
-    refine ⟨l1, ?_, fun j hj => ?_⟩
-    · rw [ptSetA_kheap, if_neg hne]; exact hky
-    · rw [hm _ (.high y j hy hj) (R.slot_offA hp hi hA _ (.high y j hy hj))]; exact he j hj
-  lv := R.lv
-  al := R.al
-  pal := R.pal
-  yal := R.yal
-  ytb := R.ytb
+    (hm : ∀ b, VsFootA Pp Tb Y ksb b → b ≠ peAF p i → mem' b = mem b) (hm' : mem' (peAF p i) = w)
+    (hch : ∀ ppn, pte = .pageTablePTE ppn → dTabA w ≠ p ∧
+      ∀ j : U64, j.val < 512 → dBitA (mem (peAF (dTabA w) j)) 0 = false ∧
+        ∀ t0, σ.kheap (specPtr (dTabA w)) = some (.archObj (.pageTable t0)) →
+          Fl4SpecA64.ptApply t0 j.bv = .invalidPTE) :
+    VsRelA Pp Tb Lv X Y mem' ksb (ptSetA σ (specPtr p) (Fl4SpecA64.ptUpd t i.bv pte)) := by
+  have hActP : ∀ {q}, ActivePoolA mem' ksb q → ActivePoolA mem ksb q := by
+    rintro q ⟨hqne, hi', hh, htab⟩
+    rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))] at htab
+    exact ⟨hqne, hi', hh, htab⟩
+  have hActR : ∀ {asid raw}, ActiveAsidRootA mem' ksb Pp asid raw → ActiveAsidRootA mem ksb Pp asid raw := by
+    rintro asid raw ⟨hi', lo, hh, hl, ha', pool, hpool, hpne, htab, hword, hrne⟩
+    rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))] at htab
+    rw [hm _ (.pool pool lo hpool hl) (R.slot_offA hp hi hA _ (.pool pool lo hpool hl))] at hword
+    exact ⟨hi', lo, hh, hl, ha', pool, hpool, hpne, htab, hword, hrne⟩
+  have hActH : ∀ {y}, ActiveHighRootA mem' ksb Pp y → ActiveHighRootA mem ksb Pp y := by
+    rintro y ⟨asid, raw, ha, htag, hy⟩
+    exact ⟨asid, raw, hActR ha, htag, hy⟩
+  have hPathBack : ∀ {tag sh q}, VsPathA Pp Tb Y mem' ksb tag sh q →
+      VsPathA Pp Tb Y mem ksb tag sh q ∨ (∃ ppn, pte = .pageTablePTE ppn ∧ q = dTabA w) := by
+    intro tag sh q hpth
+    induction hpth with
+    | native ha htag htb => exact Or.inl (.native (hActR ha) htag htb)
+    | high ha htag hy => exact Or.inl (.high (hActR ha) htag hy)
+    | @child tag tb j sh _ htY h12 hj h3' ih =>
+      rcases ih with hpar | ⟨ppn, hpte, rfl⟩
+      · by_cases heq : peAF tb j = peAF p i
+        · rcases htY with htb | ⟨y, hy, rfl⟩
+          · obtain ⟨rfl, rfl⟩ := peAF_injA (R.al_mod htb) (R.al_mod hp) hj hi heq
+            rw [hm'] at h3' ⊢
+            obtain ⟨hb0, hb1⟩ := (and3_bitsA w).1 h3'
+            have hsh : sh = 39 - 9 * Lv tb := by
+              rcases (R.path_props hpar).2 with ⟨-, -, hsh⟩ | ⟨-, -, y, hy, -, hq⟩
+              · exact hsh
+              · exact absurd (hq ▸ htb) (R.ytb y hy)
+            cases pte with
+            | invalidPTE => exact absurd (hw.symm.trans hb0) Bool.false_ne_true
+            | pageTablePTE ppn => exact Or.inr ⟨ppn, rfl, rfl⟩
+            | pagePTE _ _ _ _ =>
+              obtain ⟨-, -, -, hiff, -⟩ := hw
+              have := hiff.1 hb1; omega
+          · exact absurd heq (R.slot_offA hp hi hA _ (.high y j hy hj))
+        · have hmemEq : mem' (peAF tb j) = mem (peAF tb j) := by
+            rcases htY with htb | ⟨y, hy, rfl⟩
+            · exact hm _ (.pt tb j htb hj) heq
+            · exact hm _ (.high y j hy hj) heq
+          rw [hmemEq] at h3' ⊢
+          exact Or.inl (.child hpar htY h12 hj h3')
+      · subst hpte
+        obtain ⟨hdne, hinv⟩ := hch ppn rfl
+        have hdTb : dTabA w ∈ Tb := hw.2.2.2.2.2.1
+        have heqN : peAF (dTabA w) j ≠ peAF p i :=
+          fun e => hdne (peAF_injA (R.al_mod hdTb) (R.al_mod hp) hj hi e).1
+        rw [hm _ (.pt (dTabA w) j hdTb hj) heqN] at h3'
+        obtain ⟨hb0, -⟩ := (and3_bitsA _).1 h3'
+        exact absurd ((hinv j hj).1.symm.trans hb0) Bool.false_ne_true
+  refine
+    { table := fun hi' hh => by rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))]; exact R.table hi' hh
+      tmem := fun hi' hh h0 => by
+        rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))] at h0 ⊢; exact R.tmem hi' hh h0
+      pool := fun q hq => by
+        obtain ⟨f, hkq, hf⟩ := R.pool q hq
+        have hne : specPtr q ≠ specPtr p := fun e => by rw [e, hk] at hkq; cases hkq
+        refine ⟨f, ?_, fun ha lo hl => ?_⟩
+        · rw [ptSetA_kheap, if_neg hne]; exact hkq
+        · rw [hm _ (.pool q lo hq hl) (R.slot_offA hp hi hA _ (.pool q lo hq hl))]; exact hf (hActP ha) lo hl
+      kind := fun q hq ha lo hl => by
+        rw [hm _ (.pool q lo hq hl) (R.slot_offA hp hi hA _ (.pool q lo hq hl))]
+        exact R.kind q hq (hActP ha) lo hl
+      asid0 := fun h0 => by
+        rw [hm _ (.asid 0#u64 (by decide)) (R.slot_offA hp hi hA _ (.asid 0#u64 (by decide)))] at h0 ⊢
+        have hq := R.tmem 0#u64 (by decide) h0
+        rw [hm _ (.pool _ 0#u64 hq (by decide)) (R.slot_offA hp hi hA _ (.pool _ 0#u64 hq (by decide)))]
+        exact R.asid0 h0
+      pt := fun q hq => by
+        obtain ⟨t0, hk0, ht0, he0⟩ := R.pt q hq
+        by_cases hqp : q = p
+        · subst hqp
+          rw [hk] at hk0
+          cases hk0
+          refine ⟨Fl4SpecA64.ptUpd t i.bv pte, ?_, ?_, fun hr' j hj => ?_⟩
+          · rw [ptSetA_kheap, if_pos rfl]
+          · rw [ptUpd_typeA]; exact ht0
+          · rw [ptApply_updA t hi hj]
+            by_cases hji : j = i
+            · subst hji; rw [if_pos rfl, hm']; exact hw
+            · rw [if_neg hji, hm _ (.pt q j hq hj) (fun e => hji (peAF_injA (R.al_mod hq) (R.al_mod hq) hj hi e).2)]
+              obtain ⟨tag, sh, htag, hpth⟩ := hr'
+              rcases hPathBack hpth with hpar | ⟨ppn, hpte, hdw⟩
+              · exact he0 ⟨tag, sh, htag, hpar⟩ j hj
+              · exact absurd hdw.symm (hch ppn hpte).1
+        · refine ⟨t0, ?_, ht0, fun hr' j hj => ?_⟩
+          · rw [ptSetA_kheap, if_neg (fun e => hqp (specPtr_inj e))]; exact hk0
+          · rw [hm _ (.pt q j hq hj) (fun e => hqp (peAF_injA (R.al_mod hq) (R.al_mod hp) hj hi e).1)]
+            obtain ⟨tag, sh, htag, hpth⟩ := hr'
+            rcases hPathBack hpth with hpar | ⟨ppn, hpte, rfl⟩
+            · exact he0 ⟨tag, sh, htag, hpar⟩ j hj
+            · obtain ⟨-, hinv⟩ := hch ppn hpte
+              rw [(hinv j hj).2 t0 hk0]
+              exact (hinv j hj).1
+      high := fun y hy => by
+        obtain ⟨l1, hky, he⟩ := R.high y hy
+        have hne : specPtr y ≠ specPtr p := fun e => by rw [e, hk] at hky; cases hky
+        refine ⟨l1, ?_, fun ha j hj => ?_⟩
+        · rw [ptSetA_kheap, if_neg hne]; exact hky
+        · rw [hm _ (.high y j hy hj) (R.slot_offA hp hi hA _ (.high y j hy hj))]; exact he (hActH ha) j hj
+      lv := R.lv
+      al := R.al
+      pal := R.pal
+      yal := R.yal
+      ytb := R.ytb }
 
 end frame
 
@@ -248,7 +313,11 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 /-- **A descriptor write against `store_pte`** (module docstring). -/
 theorem write_storePteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {p i w : U64}
     {pte : Fl4SpecA64.PTE} (hp : p ∈ Tb) (hi : i.val < 512) (hw : PteRelA Tb Lv (Lv p) w pte)
-    (hA : ¬ AsW (L.ksb s) (peAF p i)) (hK : Aligned (L.ksb s)) :
+    (hA : ¬ AsW (L.ksb s) (peAF p i)) (hK : Aligned (L.ksb s))
+    (hch : ∀ ppn, pte = .pageTablePTE ppn → dTabA w ≠ p ∧
+      ∀ j : U64, j.val < 512 → dBitA (L.mem s (peAF (dTabA w) j)) 0 = false ∧
+        ∀ t0, σ.kheap (specPtr (dTabA w)) = some (.archObj (.pageTable t0)) →
+          Fl4SpecA64.ptApply t0 j.bv = .invalidPTE) :
     st.write s (peAF p i) w = ok (L.wr s (peAF p i) w) ∧ ∃ σ',
       Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) pte σ = ({((), σ')}, False) ∧
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) w)) (L.ksb (L.wr s (peAF p i) w)) σ' ∧
@@ -260,7 +329,7 @@ theorem write_storePteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
   rw [L.ksb_wr]
   exact R.of_storePteA hp hi hk hw hA
     (fun b hb hne => by rw [L.mem_wr _ _ _ _ hsa (R.foot_alignedA hK b hb), if_neg (Ne.symm hne)])
-    (by rw [L.mem_wr _ _ _ _ hsa hsa, if_pos rfl])
+    (by rw [L.mem_wr _ _ _ _ hsa hsa, if_pos rfl]) hch
 
 /-- **The zero write of `unmap_page` / `unmap_page_table`** against `store_pte … InvalidPTE` (module docstring). -/
 theorem write_clearPteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {p i : U64} (hp : p ∈ Tb)
@@ -269,7 +338,7 @@ theorem write_clearPteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
       Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) .invalidPTE σ = ({((), σ')}, False) ∧
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) 0#u64)) (L.ksb (L.wr s (peAF p i) 0#u64)) σ' ∧
       ∀ q, q ≠ specPtr p → σ'.kheap q = σ.kheap q :=
-  write_storePteA R hp hi (pteRelA_zero_inv Tb Lv (Lv p)) hA hK
+  write_storePteA R hp hi (pteRelA_zero_inv Tb Lv (Lv p)) hA hK (fun _ h => by cases h)
 
 end
 
@@ -285,7 +354,8 @@ theorem lvA_le2 {l : Nat} (hl : l ≤ 3) : lvA l ≤ 2 ↔ l ≤ 2 := by
 /-- **`lookup_frame` from FL4's slot** (module docstring): the hypotheses are `lookup_pt_slotA`'s post. -/
 theorem lookupFrameA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
     {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {root v slot p sh : U64} {l : Nat}
-    (hp : p ∈ Tb) (hl : l ≤ 3) (hsh : sh.val = 12 + 9 * l) (hlv : Lv p + l = 3) (hs : slot = peAF p (idxA v sh))
+    (hp : p ∈ Tb) (hreach : VsReachA Pp Tb Y mem ksb p) (hl : l ≤ 3) (hsh : sh.val = 12 + 9 * l)
+    (hlv : Lv p + l = 3) (hs : slot = peAF p (idxA v sh))
     (hL : Fl4SpecA64.ptLookupSlot (specPtr root) v.bv (Fl4SpecA64.ptesOf σ) = some (lvA l, specPtr slot)) :
     Fl4SpecA64.lookupFrame (specPtr root) v.bv (Fl4SpecA64.ptesOf σ) =
       if dBitA (mem slot) 0 = true ∧ (dBitA (mem slot) 1 = true ↔ Lv p = 3) ∧ 0 < Lv p then
@@ -295,7 +365,7 @@ theorem lookupFrameA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem :
   have hidx := idxA_lt v sh
   have hread := ptesOf_atA hk (ptT := Fl4SpecA64.levelType (lvA l))
     (by rw [hty, levelType_lvA hl]; congr 1; omega) (R.al_mod hp) hidx
-  have hpre := hrel _ hidx
+  have hpre := hrel hreach _ hidx
   rw [← hs] at hread hpre
   generalize Fl4SpecA64.ptApply t (idxA v sh).bv = pte at hpre hread
   have key : Fl4SpecA64.lookupFrame (specPtr root) v.bv (Fl4SpecA64.ptesOf σ) =

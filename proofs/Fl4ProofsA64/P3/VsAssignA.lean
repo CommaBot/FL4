@@ -223,20 +223,95 @@ theorem VsRelA.pool_offA (R : VsRelA Pp Tb Lv X Y mem ksb σ)
     have e := (peAF_injA (waWin_modA (R.yal y hy)) ha hj hi he).1
     exact hY y hy (e ▸ hp)
 
-/-- Pool update preserves the VSpace relation when the write avoids the reserved zero entry. -/
+/-- Unmapped VSpace root hypothesis for `ARMASIDPoolAssign` (discharged at kernel entry by `UnmPtSpecA`'s `.vs`, `.s2`,
+and `.hv` fields). -/
+def UnmRootAssignA (k : ExtRootKind) (mem : U64 → U64) (σ : State Unit) (root : U64) : Prop :=
+  match k with
+  | .stage1 =>
+    (∀ i : U64, i.val < 512 → dBitA (mem (peAF root i)) 0 = false) ∧
+    ∃ t, σ.kheap (specPtr root) = some (.archObj (.pageTable t)) ∧
+      ∀ i : U64, i.val < 512 → ptApply t i.bv = .invalidPTE
+  | .stage2 =>
+    (∀ i : U64, i.val < 1024 → dBitA (mem (peAF root i)) 0 = false) ∧
+    ∃ es, σ.kheap (specPtr root) = some (.archObj (.ext (.stage2Root es))) ∧
+      ∀ i : Fin 1024, es i = .invalidPTE
+  | .high =>
+    (∀ i : U64, i.val < 512 → dBitA (mem (peAF (wa root 4096#u64) i)) 0 = false) ∧
+    ∃ l1, σ.kheap (specPtr root) = some (.archObj (.ext (.highVSpace l1))) ∧
+      ∀ i : Fin 512, l1 i = .invalidPTE
+
+/-- Pool update preserves the VSpace relation when the write avoids the reserved zero entry and any newly installed root
+is empty. -/
 theorem VsRelA.of_storePoolA (R : VsRelA Pp Tb Lv X Y mem ksb σ) {f : AsidPool}
     (hp : p ∈ Pp) (hi : i.val < 512) (hk : σ.kheap (specPtr p) = some (.archObj (.asidPool f)))
     (hKind : EntKindA Tb Lv X Y word)
     (hZero : mem (atAF ksb 0#u64) = p → i ≠ 0#u64)
     (hY : ∀ y ∈ Y, wa y 4096#u64 ∉ Pp) (hA : ¬ AsW ksb (peAF p i))
     (hm : ∀ b, VsFootA Pp Tb Y ksb b → b ≠ peAF p i → mem' b = mem b)
-    (hwrite : mem' (peAF p i) = word) :
+    (hwrite : mem' (peAF p i) = word)
+    (hunm : (tagA word = 0 → word ≠ 0#u64 →
+        ((∀ j : U64, j.val < 512 → dBitA (mem (peAF (untagA word) j)) 0 = false) ∧
+        ∀ t, σ.kheap (specPtr (untagA word)) = some (.archObj (.pageTable t)) →
+          ∀ j : U64, j.val < 512 → ptApply t j.bv = .invalidPTE)) ∧
+      (tagA word = 2 →
+        ((∀ j : U64, j.val < 512 → dBitA (mem (peAF (wa (untagA word) 4096#u64) j)) 0 = false) ∧
+        ∀ l1, σ.kheap (specPtr (untagA word)) = some (.archObj (.ext (.highVSpace l1))) →
+          ∀ j : Fin 512, l1 j = .invalidPTE))) :
     VsRelA Pp Tb Lv X Y mem' ksb (poolSetA σ p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))) := by
   have ha := Nat.mod_eq_zero_of_dvd (R.pal p hp)
   have hword : ∀ q ∈ Pp, ∀ j : U64, j.val < 512 → peAF q j = peAF p i → q = p ∧ j = i :=
     fun q hq j hj => peAF_injA (Nat.mod_eq_zero_of_dvd (R.pal q hq)) ha hj hi
   have htab : ∀ j : U64, j.val < 128 → mem' (atAF ksb j) = mem (atAF ksb j) :=
     fun j hj => hm _ (.asid j hj) (R.pool_offA hY hp hi hA _ (.asid j hj))
+  have hActP : ∀ {q}, ActivePoolA mem' ksb q → ActivePoolA mem ksb q := by
+    rintro q ⟨hqne, hj, hhj, htab'⟩
+    rw [htab hj hhj] at htab'
+    exact ⟨hqne, hj, hhj, htab'⟩
+  have hActR : ∀ {asid raw}, ActiveAsidRootA mem' ksb Pp asid raw →
+      ActiveAsidRootA mem ksb Pp asid raw ∨ (raw = word ∧ word ≠ 0#u64) := by
+    rintro asid raw ⟨hj, lo, hhj, hlo, ha', pool, hpool, hpne, htab', hpe, hrne⟩
+    rw [htab hj hhj] at htab'
+    by_cases he : peAF pool lo = peAF p i
+    · rw [he, hwrite] at hpe
+      exact Or.inr ⟨hpe.symm, hpe ▸ hrne⟩
+    · rw [hm _ (.pool pool lo hpool hlo) he] at hpe
+      exact Or.inl ⟨hj, lo, hhj, hlo, ha', pool, hpool, hpne, htab', hpe, hrne⟩
+  have hActH : ∀ {y}, ActiveHighRootA mem' ksb Pp y →
+      ActiveHighRootA mem ksb Pp y ∨ (tagA word = 2 ∧ y = untagA word) := by
+    rintro y ⟨asid, raw, ha', htag, hy⟩
+    rcases hActR ha' with ha0 | ⟨rfl, -⟩
+    · exact Or.inl ⟨asid, raw, ha0, htag, hy⟩
+    · exact Or.inr ⟨htag, hy.symm⟩
+  have hPath : ∀ {tag sh q}, VsPathA Pp Tb Y mem' ksb tag sh q →
+      VsPathA Pp Tb Y mem ksb tag sh q ∨
+        (tagA word = 0 ∧ word ≠ 0#u64 ∧ q = untagA word) ∨
+        (tagA word = 2 ∧ q = wa (untagA word) 4096#u64) := by
+    intro tag sh q hpth
+    induction hpth with
+    | native ha' htag htb =>
+      rcases hActR ha' with ha0 | ⟨rfl, hwne⟩
+      · exact Or.inl (.native ha0 htag htb)
+      · exact Or.inr (Or.inl ⟨htag, hwne, (untagA_of htag).symm⟩)
+    | high ha' htag hy' =>
+      rcases hActR ha' with ha0 | ⟨rfl, -⟩
+      · exact Or.inl (.high ha0 htag hy')
+      · exact Or.inr (Or.inr ⟨htag, rfl⟩)
+    | @child tag tb j sh _ htY h12 hj h3 ih =>
+      have hfoot : VsFootA ∅ Tb Y ksb (peAF tb j) := by
+        rcases htY with htb | ⟨y, hy', rfl⟩
+        · exact .pt tb j htb hj
+        · exact .high y j hy' hj
+      have hfootP : VsFootA Pp Tb Y ksb (peAF tb j) := by
+        rcases htY with htb | ⟨y, hy', rfl⟩
+        · exact .pt tb j htb hj
+        · exact .high y j hy' hj
+      rw [hm _ hfootP (R.pool_offA hY hp hi hA _ hfoot)] at h3 ⊢
+      rcases ih with hpar | ⟨ht0, hwne, rfl⟩ | ⟨ht2, rfl⟩
+      · exact Or.inl (.child hpar htY h12 hj h3)
+      · have hb0 := ((and3_bitsA _).1 h3).1
+        exact absurd ((hunm.1 ht0 hwne).1 j hj) (by rw [hb0]; decide)
+      · have hb0 := ((and3_bitsA _).1 h3).1
+        exact absurd ((hunm.2 ht2).1 j hj) (by rw [hb0]; decide)
   refine { R with
     table := fun j hj => by rw [htab j hj]; exact R.table j hj
     tmem := fun j hj hn => by rw [htab j hj] at hn ⊢; exact R.tmem j hj hn
@@ -247,7 +322,7 @@ theorem VsRelA.of_storePoolA (R : VsRelA Pp Tb Lv X Y mem ksb σ) {f : AsidPool}
     · subst q
       have eqg : g = f := by rw [hk] at hkg; cases hkg; rfl
       subst g
-      refine ⟨Function.update f (BitVec.ofNat 9 i.val) (poolEntA word), ?_, fun j hj => ?_⟩
+      refine ⟨Function.update f (BitVec.ofNat 9 i.val) (poolEntA word), ?_, fun ha' j hj => ?_⟩
       · simp [poolSetA, setObjA]
       · by_cases e : j = i
         · subst j
@@ -257,15 +332,15 @@ theorem VsRelA.of_storePoolA (R : VsRelA Pp Tb Lv X Y mem ksb σ) {f : AsidPool}
             have h := congrArg BitVec.toNat he
             rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hj, Nat.mod_eq_of_lt hi] at h
             exact e (UScalar.eq_of_val_eq h)
-          rw [Function.update_of_ne ec, hg j hj, hm _ (.pool p j hp hj)
+          rw [Function.update_of_ne ec, hg (hActP ha') j hj, hm _ (.pool p j hp hj)
             (fun he => e (hword p hp j hj he).2)]
-    · exact ⟨g, (poolSetA_get eq).trans hkg, fun j hj => by
+    · exact ⟨g, (poolSetA_get eq).trans hkg, fun ha' j hj => by
         rw [hm _ (.pool q j hq hj) (fun he => eq (hword q hq j hj he).1)]
-        exact hg j hj⟩
-  · intro q hq j hj
+        exact hg (hActP ha') j hj⟩
+  · intro q hq ha' j hj
     by_cases e : peAF q j = peAF p i
     · rw [e, hwrite]; exact hKind
-    · rw [hm _ (.pool q j hq hj) e]; exact R.kind q hq j hj
+    · rw [hm _ (.pool q j hq hj) e]; exact R.kind q hq (hActP ha') j hj
   · intro h0
     rw [htab 0#u64 (by decide)] at h0 ⊢
     have hq := R.tmem 0#u64 (by decide) h0
@@ -276,15 +351,119 @@ theorem VsRelA.of_storePoolA (R : VsRelA Pp Tb Lv X Y mem ksb σ) {f : AsidPool}
   · intro q hq
     obtain ⟨t, ht, hty, he⟩ := R.pt q hq
     have hn : q ≠ p := fun h => by rw [h, hk] at ht; cases ht
-    refine ⟨t, (poolSetA_get hn).trans ht, hty, fun j hj => ?_⟩
+    refine ⟨t, (poolSetA_get hn).trans ht, hty, fun hrc j hj => ?_⟩
     rw [hm _ (.pt q j hq hj) (R.pool_offA hY hp hi hA _ (.pt q j hq hj))]
-    exact he j hj
+    obtain ⟨tag, sh, htag, hpth⟩ := hrc
+    rcases hPath hpth with hpar | ⟨ht0, hwne, rfl⟩ | ⟨ht2, rfl⟩
+    · exact he ⟨tag, sh, htag, hpar⟩ j hj
+    · rw [(hunm.1 ht0 hwne).2 t ht j hj]
+      exact (hunm.1 ht0 hwne).1 j hj
+    · exfalso
+      rcases hKind with rfl | ⟨h0, -⟩ | ⟨h1, -⟩ | ⟨-, hy⟩
+      · simp [tagA] at ht2
+      · omega
+      · omega
+      · exact R.ytb _ hy hq
   · intro y hy
     obtain ⟨t, ht, he⟩ := R.high y hy
     have hn : y ≠ p := fun h => by rw [h, hk] at ht; cases ht
-    refine ⟨t, (poolSetA_get hn).trans ht, fun j hj => ?_⟩
+    refine ⟨t, (poolSetA_get hn).trans ht, fun ha' j hj => ?_⟩
     rw [hm _ (.high y j hy hj) (R.pool_offA hY hp hi hA _ (.high y j hy hj))]
-    exact he j hj
+    rcases hActH ha' with ha0 | ⟨ht2, rfl⟩
+    · exact he ha0 j hj
+    · rw [(hunm.2 ht2).2 t ht ⟨j.val, hj⟩]
+      exact (hunm.2 ht2).1 j hj
+
+/-- Pool update preserves `ExtVsRelA` when any newly installed Stage-2 root is empty. -/
+theorem ExtVsRelA.of_storePoolE {T2 : Set U64} {Sh2 : U64 → Nat}
+    (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {f : AsidPool}
+    (hp : p ∈ Pp) (hk : σ.kheap (specPtr p) = some (.archObj (.asidPool f)))
+    (hKind : EntKindA Tb Lv X Y word)
+    (hm : ∀ b, ExtFootE X Y T2 b → mem' b = mem b)
+    (hs2 : tagA word = 1 →
+      ((∀ j : U64, j.val < 1024 → dBitA (mem (peAF (untagA word) j)) 0 = false) ∧
+      ∀ es, σ.kheap (specPtr (untagA word)) = some (.archObj (.ext (.stage2Root es))) →
+        ∀ j : Fin 1024, es j = .invalidPTE)) :
+    ExtVsRelA Pp Tb X Y T2 Sh2 mem' (poolSetA σ p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))) := by
+  have hActS2 : ∀ {r},
+      ActiveS2RootA Pp X (poolSetA σ p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))) r →
+      ActiveS2RootA Pp X σ r ∨ (tagA word = 1 ∧ r = untagA word) := by
+    rintro r ⟨hrX, asid, q, g, ha0, hqP, htab, hkhg, hfg⟩
+    change σ.archState.armAsidTable _ = _ at htab
+    by_cases hqp : q = p
+    · subst hqp
+      simp only [poolSetA, setObjA, Function.update_self] at hkhg
+      cases hkhg
+      by_cases hlo : asidLowBitsOf asid = BitVec.ofNat 9 i.val
+      · rw [hlo, Function.update_self] at hfg
+        have hwne : word ≠ 0#u64 := by
+          intro hz; rw [hz, poolEntA_zero] at hfg; cases hfg
+        rw [poolEntA_ne hwne] at hfg
+        injection hfg with hfg; injection hfg with hfg
+        have hrEq : r = untagA word := (specPtr_inj hfg).symm
+        subst hrEq
+        rcases hKind with rfl | ⟨-, htb, -⟩ | ⟨ht1, -⟩ | ⟨-, hy⟩
+        · exact absurd rfl hwne
+        · exact absurd (Or.inr (Or.inl htb)) (E.pgd _ (Or.inr ⟨_, hrX, Or.inl rfl⟩)).1
+        · exact Or.inr ⟨ht1, rfl⟩
+        · exact absurd hy (E.pgd _ (Or.inr ⟨_, hrX, Or.inl rfl⟩)).2
+      · rw [Function.update_of_ne hlo] at hfg
+        exact Or.inl ⟨hrX, asid, q, f, ha0, hqP, htab, hk, hfg⟩
+    · rw [poolSetA_get hqp] at hkhg
+      exact Or.inl ⟨hrX, asid, q, g, ha0, hqP, htab, hkhg, hfg⟩
+  have hReachS2 : ∀ {q},
+      S2ReachA Pp X T2 Sh2 mem' (poolSetA σ p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))) q →
+      S2ReachA Pp X T2 Sh2 mem σ q ∨ (tagA word = 1 ∧ q = untagA word) := by
+    intro q hq
+    induction hq with
+    | root ha' =>
+      rcases hActS2 ha' with ha0 | hnew
+      · exact Or.inl (.root ha0)
+      · exact Or.inr hnew
+    | @stepRoot r j ha' hj h3 ht2 =>
+      have hj1k : j.val < 1024 := by
+        unfold s2Geom s2GeomOf at hj
+        split_ifs at hj <;> dsimp only at hj <;> omega
+      rw [hm _ (rootFootE ha'.1 (E.xal r ha'.1) hj1k)] at h3 ht2 ⊢
+      rcases hActS2 ha' with ha0 | ⟨ht1, rfl⟩
+      · exact Or.inl (.stepRoot ha0 hj h3 ht2)
+      · have hb0 := ((and3_bitsA _).1 h3).1
+        exact absurd ((hs2 ht1).1 j hj1k) (by rw [hb0]; decide)
+    | @stepPt t j _ ht h12 hj h3 ht2 ih =>
+      rw [hm _ (.s2pt t j ht hj)] at h3 ht2 ⊢
+      rcases ih with hpar | ⟨ht1, rfl⟩
+      · exact Or.inl (.stepPt hpar ht h12 hj h3 ht2)
+      · exfalso
+        rcases hKind with rfl | ⟨h0, -⟩ | ⟨-, hx⟩ | ⟨h2, -⟩
+        · simp [tagA] at ht1
+        · omega
+        · exact (E.t2x _ ht _ hx).1 rfl
+        · omega
+  refine ⟨?_, ?_, E.tsh, fun y hy => by rw [hm _ (.wl0 y hy)]; exact E.wl0 y hy,
+    fun y hy j hj => by rw [hm _ (.wlo y j hy hj)]; exact E.wlo y hy j hj,
+    E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
+  · intro r hr
+    obtain ⟨es, hkes, he⟩ := E.s2root r hr
+    have hne : r ≠ p := fun e => (E.pgd r (Or.inr ⟨r, hr, Or.inl rfl⟩)).1 (Or.inl (e ▸ hp))
+    refine ⟨es, (poolSetA_get hne).trans hkes, fun ha' j hj hmj => ?_⟩
+    rw [hm _ (rootFootE hr (E.xal r hr) hj)]
+    rcases hActS2 ha' with ha0 | ⟨ht1, rfl⟩
+    · exact he ha0 j hj hmj
+    · rw [(hs2 ht1).2 es hkes ⟨j.val, hj⟩]
+      exact ⟨(hs2 ht1).1 j hj, trivial⟩
+  · intro t ht
+    obtain ⟨pt, hkpt, hty, he⟩ := E.s2pt t ht
+    have hne : t ≠ p := fun e => (E.pgd t (Or.inl ht)).1 (Or.inl (e ▸ hp))
+    refine ⟨pt, (poolSetA_get hne).trans hkpt, hty, fun hrc j hj => ?_⟩
+    rw [hm _ (.s2pt t j ht hj)]
+    rcases hReachS2 hrc with hrc0 | ⟨ht1, rfl⟩
+    · exact he hrc0 j hj
+    · exfalso
+      rcases hKind with rfl | ⟨h0, -⟩ | ⟨-, hx⟩ | ⟨h2, -⟩
+      · simp [tagA] at ht1
+      · omega
+      · exact (E.t2x _ ht _ hx).1 rfl
+      · omega
 
 end Write
 
@@ -500,7 +679,19 @@ theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     {p i word : U64} (hp : p ∈ Z.Pp) (hi : i.val < 512) (w : PoolW st H Z.Cs OS s (peAF p i))
     {f : Fl4SpecA64.AsidPool} (hk : σ2.kheap (specPtr p) = some (.archObj (.asidPool f)))
     (hkind : EntKindA Z.S1 Z.Lv Z.X Z.Y word)
-    (hzero : L.mem s2 (atAF (L.ksb s2) 0#u64) = p → i ≠ 0#u64) :
+    (hzero : L.mem s2 (atAF (L.ksb s2) 0#u64) = p → i ≠ 0#u64)
+    (hunmVs : (tagA word = 0 → word ≠ 0#u64 →
+        ((∀ j : U64, j.val < 512 → dBitA (L.mem s2 (peAF (untagA word) j)) 0 = false) ∧
+        ∀ t, σ2.kheap (specPtr (untagA word)) = some (.archObj (.pageTable t)) →
+          ∀ j : U64, j.val < 512 → Fl4SpecA64.ptApply t j.bv = .invalidPTE)) ∧
+      (tagA word = 2 →
+        ((∀ j : U64, j.val < 512 → dBitA (L.mem s2 (peAF (wa (untagA word) 4096#u64) j)) 0 = false) ∧
+        ∀ l1, σ2.kheap (specPtr (untagA word)) = some (.archObj (.ext (.highVSpace l1))) →
+          ∀ j : Fin 512, l1 j = .invalidPTE)))
+    (hunmS2 : tagA word = 1 →
+      ((∀ j : U64, j.val < 1024 → dBitA (L.mem s2 (peAF (untagA word) j)) 0 = false) ∧
+      ∀ es, σ2.kheap (specPtr (untagA word)) = some (.archObj (.ext (.stage2Root es))) →
+        ∀ j : Fin 1024, es j = .invalidPTE)) :
     let σ3 := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))
     let s3 := L.wr s2 (peAF p i) word
     JAtZAX (L := L) AR Z s3 a σ3 m ∧ OSKeep st OS s2 s3 ∧ TyKeepA σ2 σ3 := by
@@ -520,7 +711,7 @@ theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       hOff (e ▸ hb.of_ksA hks.symm hc.symm))⟩
   have hn : ¬ AsW (L.ksb s2) (peAF p i) := by rw [hks]; exact E.vsLeafA.2.2 p hp i hi
   have hVR := J.1.vs.of_storePoolA hp hi hk hkind hzero J.1.ext.ypp hn
-    (fun b hb => hmem b (hall b (.nslot b (.vs b hb)))) (L.mem_wr_same w.al)
+    (fun b hb => hmem b (hall b (.nslot b (.vs b hb)))) (L.mem_wr_same w.al) hunmVs
   have pal := Nat.mod_eq_zero_of_dvd (J.1.vs.pal p hp)
   have hExt (b : U64) (hb : ExtFootE Z.X Z.Y Z.T2 b) : b ≠ peAF p i := by
     obtain ⟨q, j, hj, rfl, hq, htype⟩ := hb.pgE J.1.ext J.1.vs.yal
@@ -536,13 +727,8 @@ theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
   have hnot (q : Fl4SpecA64.ObjRef) {o : Fl4SpecA64.KernelObject} (hq : σ2.kheap q = some o)
       (hn' : o ≠ .archObj (.asidPool f)) : q ≠ specPtr p :=
     fun e => hn' (Option.some.inj (hq.symm.trans (e ▸ hk)))
-  have hER := (J.1.ext.of_mem fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb)).of_spec
-    fun q hq => hkh _ (by
-      rcases hq with hq' | hq'
-      · obtain ⟨es, he, _⟩ := J.1.ext.s2root q hq'
-        exact hnot _ he (by intro e; cases e)
-      · obtain ⟨t, he, _, _⟩ := J.1.ext.s2pt q hq'
-        exact hnot _ he (by intro e; cases e))
+  have hER := J.1.ext.of_storePoolE (Lv := Z.Lv) (i := i) hp hk hkind
+    (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb)) hunmS2
   refine ⟨J.of_sameVsA (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
       (P0 := ∅) Hm (by constructor <;> rfl)
       (fun q r hq => ?_) (fun q hq => ?_) (fun t ht => ?_) (fun c hc' => ?_) (fun v hv => ?_)
@@ -724,7 +910,7 @@ private def assignFl4A (k : ExtRootKind) (s : S) (a : A) (ct x root p base : U64
       ok (.Ok (), s3, a)
 
 
-private def assignUnmappedA (k : ExtRootKind) (root oldAsid oldVa : U64) : capability.Cap :=
+def assignUnmappedA (k : ExtRootKind) (root oldAsid oldVa : U64) : capability.Cap :=
   match k with
   | .stage1 => .Pml4 root false oldAsid
   | .stage2 => .Ept root 0#u64 false oldAsid oldVa
@@ -882,7 +1068,8 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
     (hbase : CapWfA (.AsidPool p base)) (hhi : hi.val < 128) (hv : hi.val = base.val / 512)
     (hp : p ≠ 0#u64) (hword : L.mem s (atAF (L.ksb s) hi) = p)
     (hi512 : i.val < 512) (hfree : wa base i ≠ 0#u64) (w : PoolW st H Z.Cs OS s (peAF p i))
-    (hpP : p ∈ Z.Pp) {f : AsidPool} (hk : σ.kheap (specPtr p) = some (.archObj (.asidPool f))) :
+    (hpP : p ∈ Z.Pp) {f : AsidPool} (hk : σ.kheap (specPtr p) = some (.archObj (.asidPool f)))
+    (hunm : UnmRootAssignA k (L.mem s) σ root) :
     ∃ s' σ' σ1,
       (do
         let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
@@ -907,7 +1094,7 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
   have hUA := UA.of_shapeA hshape (fun h => by cases k <;> cases h)
   have hn1 : assignMappedA k root (wa base i) ≠ .Null := by cases k <;> intro h <;> cases h
   have hn0 : assignUnmappedA k root oldAsid oldVa ≠ .Null := by cases k <;> intro h <;> cases h
-  obtain ⟨x, s2, σ2, hx, hrestart, hrestartS, hs, hsS, Hs, hks, R, hcpu, _, hJ, Fr⟩ :=
+  obtain ⟨x, s2, σ2, hx, hrestart, hrestartS, hs, hsS, Hs, hks, R, hcpu, hw2, hJ, Fr⟩ :=
     restart_setcapJA E RS dst hab hos hEnc hrel
   obtain ⟨J, T2⟩ := hJ T hnul hn1 (by rw [hcap]; exact hn0) (by rw [hcap]; exact hUA) hObj
   have htyR := TyKeepA.stUpdA (ts := .restart) hx
@@ -917,11 +1104,79 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
   have hk2 := Hs.keep hk1 (fun _ _ e => by cases e) (fun _ e => by cases e)
   obtain ⟨hkind, hent⟩ := assignRootWordA E hab k hcap
   have hzero := assignBankZeroA E hbase hhi hv hp hword hfree R Hs.asid
-  obtain ⟨J3, OK3, HT3⟩ := assign_write_jointA E RS J hks hcpu hpP hi512 w hk2 hkind hzero
-  obtain ⟨⟨Rp, Nt, ex, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
+  have ⟨⟨Rp, Nt, ex, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
   obtain ⟨x', hx', _, _, E1, _, OK1, _, _⟩ := E.restartA P Y hrun hcur hvs hvc
   have exx : x' = x := by rw [hx] at hx'; cases hx'; rfl
   subst x'
+  have halN := FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl
+  have sA : Aligned (stA (L.curW s)) := by
+    rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)
+  have hOSt := E.stOffA hvc
+  have hVsMem : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → L.mem s2 b = L.mem s b := fun b hb => by
+    rw [hw2.2.2 b (halN _ (.vs b hb)) (footN_offA E1 b (.vs b (by rw [L.ksb_wr]; exact hb))),
+      mem_wr_ne' sA (halN _ (.vs b hb)) (Ne.symm (hOSt.vs b hb))]
+  have hExtMem : ∀ b, ExtFootE Z.X Z.Y Z.T2 b → L.mem s2 b = L.mem s b := fun b hb => by
+    rw [hw2.2.2 b (halN _ (.ext b hb)) (footN_offA E1 b (.ext b hb)),
+      mem_wr_ne' sA (halN _ (.ext b hb)) (Ne.symm (hOSt.ext b hb))]
+  have hunmVs2 : (tagA (root ||| assignTagWordA k) = 0 → (root ||| assignTagWordA k) ≠ 0#u64 →
+      ((∀ j : U64, j.val < 512 → dBitA (L.mem s2 (peAF (untagA (root ||| assignTagWordA k)) j)) 0 = false) ∧
+      ∀ t, σ2.kheap (specPtr (untagA (root ||| assignTagWordA k))) = some (.archObj (.pageTable t)) →
+        ∀ j : U64, j.val < 512 → ptApply t j.bv = .invalidPTE)) ∧
+    (tagA (root ||| assignTagWordA k) = 2 →
+      ((∀ j : U64, j.val < 512 → dBitA (L.mem s2 (peAF (wa (untagA (root ||| assignTagWordA k)) 4096#u64) j)) 0 = false) ∧
+      ∀ l1, σ2.kheap (specPtr (untagA (root ||| assignTagWordA k))) = some (.archObj (.ext (.highVSpace l1))) →
+        ∀ j : Fin 512, l1 j = .invalidPTE)) := by
+    cases k with
+    | stage1 =>
+      have hrootS1 : root ∈ Z.S1 := (hOldObj.2.2.2.1 root false oldAsid rfl).1
+      obtain ⟨ht, hu⟩ := assignTagA (tag := assignTagWordA .stage1) (E.j.1.vs.al_mod hrootS1) (by decide)
+      obtain ⟨hinv0, t0, hkt0, het0⟩ := hunm
+      have hkt2 := Hs.keep (stUpd_keep hx hkt0 (fun _ h => by cases h)) (fun _ _ h => by cases h) (fun _ h => by cases h)
+      refine ⟨fun _ _ => ?_, fun ht2 => by rw [ht] at ht2; cases ht2⟩
+      rw [hu]
+      refine ⟨fun j hj => by rw [hVsMem _ (.pt root j hrootS1 hj)]; exact hinv0 j hj, fun t hkt => ?_⟩
+      rw [hkt2] at hkt; cases hkt; exact het0
+    | stage2 =>
+      have hrootX : root ∈ Z.X := hOldObj.2.1 root 0#u64 false oldAsid oldVa rfl
+      have hr : root.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E.j.1.ext.xal root hrootX))
+      obtain ⟨ht, -⟩ := assignTagA (tag := assignTagWordA .stage2) hr (by decide)
+      exact ⟨fun ht0 _ => (by rw [ht] at ht0; cases ht0), fun ht2 => (by rw [ht] at ht2; cases ht2)⟩
+    | high =>
+      have hrootY : root ∈ Z.Y := hOldObj.2.2.1 root false oldAsid rfl
+      have hr : root.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E.j.1.vs.yal root hrootY))
+      obtain ⟨ht, hu⟩ := assignTagA (tag := assignTagWordA .high) hr (by decide)
+      obtain ⟨hinv0, l1, hkl0, hel0⟩ := hunm
+      have hkl2 := Hs.keep (stUpd_keep hx hkl0 (fun _ h => by cases h)) (fun _ _ h => by cases h) (fun _ h => by cases h)
+      refine ⟨fun ht0 _ => (by rw [ht] at ht0; cases ht0), fun _ => ?_⟩
+      rw [hu]
+      refine ⟨fun j hj => by rw [hVsMem _ (.high root j hrootY hj)]; exact hinv0 j hj, fun l1' hkl => ?_⟩
+      rw [hkl2] at hkl; cases hkl; exact hel0
+  have hunmS2' : tagA (root ||| assignTagWordA k) = 1 →
+      ((∀ j : U64, j.val < 1024 → dBitA (L.mem s2 (peAF (untagA (root ||| assignTagWordA k)) j)) 0 = false) ∧
+      ∀ es, σ2.kheap (specPtr (untagA (root ||| assignTagWordA k))) = some (.archObj (.ext (.stage2Root es))) →
+        ∀ j : Fin 1024, es j = .invalidPTE) := by
+    cases k with
+    | stage1 =>
+      have hrootS1 : root ∈ Z.S1 := (hOldObj.2.2.2.1 root false oldAsid rfl).1
+      obtain ⟨ht, -⟩ := assignTagA (tag := assignTagWordA .stage1) (E.j.1.vs.al_mod hrootS1) (by decide)
+      exact fun ht1 => by rw [ht] at ht1; cases ht1
+    | stage2 =>
+      have hrootX : root ∈ Z.X := hOldObj.2.1 root 0#u64 false oldAsid oldVa rfl
+      have hr : root.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E.j.1.ext.xal root hrootX))
+      obtain ⟨-, hu⟩ := assignTagA (tag := assignTagWordA .stage2) hr (by decide)
+      obtain ⟨hinv0, es0, hke0, hee0⟩ := hunm
+      have hke2 := Hs.keep (stUpd_keep hx hke0 (fun _ h => by cases h)) (fun _ _ h => by cases h) (fun _ h => by cases h)
+      intro _
+      rw [hu]
+      refine ⟨fun j hj => by rw [hExtMem _ (rootFootE hrootX (E.j.1.ext.xal root hrootX) hj)]; exact hinv0 j hj,
+        fun es hke => ?_⟩
+      rw [hke2] at hke; cases hke; exact hee0
+    | high =>
+      have hrootY : root ∈ Z.Y := hOldObj.2.2.1 root false oldAsid rfl
+      have hr : root.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E.j.1.vs.yal root hrootY))
+      obtain ⟨ht, -⟩ := assignTagA (tag := assignTagWordA .high) hr (by decide)
+      exact fun ht1 => by rw [ht] at ht1; cases ht1
+  obtain ⟨J3, OK3, HT3⟩ := assign_write_jointA E RS J hks hcpu hpP hi512 w hk2 hkind hzero hunmVs2 hunmS2'
   obtain ⟨ac, hg, heq⟩ := getCap_eqA E1.j.1.st hab
   change CapEqA (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA dst)) ac at heq
   rw [OK1.capA hos, hcap] at heq
@@ -959,7 +1214,8 @@ private theorem assignRootRelA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (k : ExtRootKind) (dst : CslotPtr) (hab : AbsSlotA Z.th dst) {root oldAsid oldVa p base : U64}
     (hcap : capA st s (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa)
-    (hbase : CapWfA (.AsidPool p base)) :
+    (hbase : CapWfA (.AsidPool p base))
+    (hunm : UnmRootAssignA k (L.mem s) σ root) :
     assignFl4A (st := st) k s a (L.curW s) (cslotAddrA dst) root p base
       ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((assignDecA (assignInvA k (specPtr p) dst)
         (specPtr p) (asidOfA base)).run σ) s a res ⦄ := by
@@ -984,10 +1240,12 @@ private theorem assignRootRelA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie
   by_cases hq : L.mem s (atAF (L.ksb s) hi) = p
   · have hp : p ≠ 0#u64 := hq ▸ h0
     have hpP : p ∈ Z.Pp := hq ▸ E.j.1.vs.tmem hi hhi h0
+    have hactP : ActivePoolA (L.mem s) (L.ksb s) p := ⟨hp, hi, hhi, hq⟩
     rw [hq] at ht
     rw [hq]
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨f, hk, hpool⟩ := E.j.1.vs.pool p hpP
+    obtain ⟨f, hk, hpool0⟩ := E.j.1.vs.pool p hpP
+    have hpool := hpool0 hactP
     have hPoolOff := E.poolOff hi
     rw [hread, hq, WP.spec_ok] at hPoolOff
     refine WP.spec_bind (assign_searchA (st := st) s base p) fun i ⟨hiLe, hall, hfree⟩ => ?_
@@ -1003,7 +1261,7 @@ private theorem assignRootRelA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie
       have w : PoolW st H Z.Cs OS s (peAF p i) := by
         simpa only [hmask, peAF] using hPoolOff hp (wa base i)
       obtain ⟨s', σ', σ1, hRun, hRestart, hPerf, J, T', C⟩ :=
-        assignFinishA E RS T hnul k dst hab hcap hbase hhi hv hp hq hi512 hasid w hpP hk
+        assignFinishA E RS T hnul k dst hab hcap hbase hhi hv hp hq hi512 hasid w hpP hk hunm
       have hf := (assign_free_iffA hbase hi512 (hpool i hi512)).2 ⟨hasid, hentry⟩
       have hDec := assignDec_memA (assignInvA k (specPtr p) dst) ht hk hf
       rw [assign_asidA hbase hi512] at hDec
@@ -1118,7 +1376,9 @@ theorem decInv_asidPool_assign_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z
     (hpool : capA st s (cslotAddrA cte) = .AsidPool p base)
     (length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (args : List U64) (xSlot : CapRef) (exs : List (Cap × CslotPtr))
-    (hex : ExtraOKA Z.th (L.mem s) ex exs) :
+    (hex : ExtraOKA Z.th (L.mem s) ex exs)
+    (hAssign : ∀ u ∈ OS, ∀ k root oldAsid oldVa,
+      capA st s u = assignUnmappedA k root oldAsid oldVa → UnmRootAssignA k (L.mem s) σ root) :
     syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign length (cslotAddrA cte)
       (.AsidPool p base) block call cd fp buf ex
       ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((fl4ArchDecodeInvocation (Z := Unit) calling
@@ -1163,6 +1423,7 @@ theorem decInv_asidPool_assign_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z
       rw [decodeAssignRunA ar s a k root p base oldAsid oldVa cte dst length buf block call cd fp ex hread he,
         ha, specDecodeAssignA]
       exact assignRootRelA E RS T hnul k dst hd he hwf
+        (hAssign (cslotAddrA dst) (RS.sub _ (hd.isSlot E.j.1.place)) k root oldAsid oldVa he)
     · obtain ⟨_, _, hw, _⟩ := StateRelA.getAbsA E.j.1.st hd
       change CapWfA (capA st s (cslotAddrA dst)) at hw
       rw [rejectAssignRunA ar p base cte length buf block call cd fp ex hread rfl hw hg]
@@ -1196,14 +1457,16 @@ theorem decInv_asidPool_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
     (hpool : capA st s (cslotAddrA cte) = .AsidPool p base)
     (lbl length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (args : List U64) (xSlot : CapRef) (exs : List (Cap × CslotPtr))
-    (hex : ExtraOKA Z.th (L.mem s) ex exs) :
+    (hex : ExtraOKA Z.th (L.mem s) ex exs)
+    (hAssign : lbl = fl4_abi.label.ARMASIDPoolAssign → ∀ u ∈ OS, ∀ k root oldAsid oldVa,
+      capA st s u = assignUnmappedA k root oldAsid oldVa → UnmRootAssignA k (L.mem s) σ root) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.AsidPool p base) block call cd fp buf ex
       ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((fl4ArchDecodeInvocation (Z := Unit) calling
         (fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte (.asidPoolCap (specPtr p) (asidOfA base)) exs).run σ)
         s a res ⦄ := by
   by_cases he : lbl = fl4_abi.label.ARMASIDPoolAssign
   · subst lbl
-    exact decInv_asidPool_assign_jA ar E RS T hnul cte hab hpool length buf block call cd fp calling ex args xSlot exs hex
+    exact decInv_asidPool_assign_jA ar E RS T hnul cte hab hpool length buf block call cd fp calling ex args xSlot exs hex (hAssign rfl)
   · exact decInv_asidPool_other_jA ar cte p base lbl length buf block call cd fp calling ex args xSlot exs he
 
 end AssignRefinement

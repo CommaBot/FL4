@@ -385,9 +385,11 @@ theorem JAtZAX.of_tcbCtxA (J : JAtZAX (L := L) AR Z s a σ m) {t : U64} {x : Fl4
         by_cases ep : p = specPtr t
         · subst ep; exact absurd hk (J.vs.not_tcb hp)
         · exact hkn p ep,
-      ext := J.ext.of_spec fun q hq => by
+      ext := J.ext.of_spec rfl fun q hq => by
         by_cases ep : specPtr q = specPtr t
-        · exact absurd (ep ▸ hk) (J.ext.not_tcb hq x)
+        · rcases hq with hqP | hqXT
+          · exact absurd (ep ▸ hk) (J.vs.not_tcb (Or.inl ⟨q, hqP, rfl⟩))
+          · exact absurd (ep ▸ hk) (J.ext.not_tcb hqXT x)
         · exact hkn _ ep }
   refine ⟨J', ⟨fun w hw => ?_, fun p y e => V.back p y (hback _ _ e (fun _ h => by cases h)), fun y hy => ?_, V.cap⟩,
     ⟨fun r hr => ?_, fun p es e => X.back p es (hback _ _ e (fun _ h => by cases h)), X.cap⟩,
@@ -1058,12 +1060,57 @@ theorem jat_clearAF (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
       hnotF (e ▸ .nslot _ (.vs _ (.asid hi hhi)))
     have hnotPp : ∀ p ∈ Z.Pp, ∀ lo : U64, lo.val < 512 → peAF p lo ≠ sl := fun p hp lo hlo e =>
       hnotF (e ▸ .nslot _ (.vs _ (.pool p lo hp hlo)))
+    have hActP : ∀ {p}, ActivePoolA (L.mem s1) (L.ksb s) p → ActivePoolA (L.mem s) (L.ksb s) p := by
+      rintro p ⟨hpne, hi, hhi, htab⟩
+      rw [hm _ (R.foot_alignedA hK _ (.asid hi hhi)) (hnotAt hi hhi)] at htab
+      exact ⟨hpne, hi, hhi, htab⟩
+    have hActR : ∀ {asid raw}, ActiveAsidRootA (L.mem s1) (L.ksb s) Z.Pp asid raw →
+        ActiveAsidRootA (L.mem s) (L.ksb s) Z.Pp asid raw := by
+      rintro asid raw ⟨hi, lo, hhi, hlo, ha', pool, hp, hpne, htab, hw, hrne⟩
+      rw [hm _ (R.foot_alignedA hK _ (.asid hi hhi)) (hnotAt hi hhi)] at htab
+      rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal pool hp)) hlo) (hnotPp pool hp lo hlo)] at hw
+      exact ⟨hi, lo, hhi, hlo, ha', pool, hp, hpne, htab, hw, hrne⟩
+    have hActH : ∀ {y}, ActiveHighRootA (L.mem s1) (L.ksb s) Z.Pp y → ActiveHighRootA (L.mem s) (L.ksb s) Z.Pp y := by
+      rintro y ⟨asid, raw, ha', htag, hy⟩
+      exact ⟨asid, raw, hActR ha', htag, hy⟩
+    have hClear3 : ∀ w : U64, ((w &&& ~~~1024#u64) &&& 3#u64) = (w &&& 3#u64) := by
+      intro w
+      apply UScalar.eq_of_val_eq
+      rw [and3_valA, and3_valA, ← Nat.mod_mod_of_dvd (w &&& ~~~1024#u64).val (by decide : 4 ∣ 1024),
+        clearAF_mod1024, Nat.mod_mod_of_dvd w.val (by decide : 4 ∣ 1024)]
+    have hClearTab : ∀ w : U64, dTabA (w &&& ~~~1024#u64) = dTabA w := by
+      intro w; unfold dTabA; rw [clearAF_dAddrA]
+    have hPath : ∀ {tag sh q}, VsPathA Z.Pp Z.S1 Z.Y (L.mem s1) (L.ksb s) tag sh q →
+        VsPathA Z.Pp Z.S1 Z.Y (L.mem s) (L.ksb s) tag sh q := by
+      intro tag sh q hpth
+      induction hpth with
+      | native ha' htag htb => exact .native (hActR ha') htag htb
+      | high ha' htag hy => exact .high (hActR ha') htag hy
+      | @child tag tb i sh _ htY h12 hi h3 ih =>
+        have hpeAl : Aligned (peAF tb i) := by
+          rcases htY with htb | ⟨y, hy, rfl⟩
+          · exact peAF_alignedA (R.al_mod htb) hi
+          · exact peAF_alignedA (waWin_modA (R.yal y hy)) hi
+        by_cases e : peAF tb i = sl
+        · rw [e, L.mem_wr_same hslAl, hClear3, ← e] at h3
+          rw [e, L.mem_wr_same hslAl, hClearTab, ← e]
+          exact .child ih htY h12 hi h3
+        · rw [hm _ hpeAl e] at h3 ⊢
+          exact .child ih htY h12 hi h3
+    have hReach : ∀ {q}, VsReachA Z.Pp Z.S1 Z.Y (L.mem s1) (L.ksb s) q →
+        VsReachA Z.Pp Z.S1 Z.Y (L.mem s) (L.ksb s) q := by
+      rintro q ⟨tag, sh, htag, hpth⟩
+      exact ⟨tag, sh, htag, hPath hpth⟩
     refine ⟨fun hi hhi => by rw [hm _ (R.foot_alignedA hK _ (.asid hi hhi)) (hnotAt hi hhi)]; exact R.table hi hhi,
       fun hi hhi => by rw [hm _ (R.foot_alignedA hK _ (.asid hi hhi)) (hnotAt hi hhi)]; exact R.tmem hi hhi,
       fun p hp => by
         obtain ⟨f, hf, hfe⟩ := R.pool p hp
-        exact ⟨f, hf, fun lo hlo => by rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hlo) (hnotPp p hp lo hlo)]; exact hfe lo hlo⟩,
-      fun p hp lo hlo => by rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hlo) (hnotPp p hp lo hlo)]; exact R.kind p hp lo hlo,
+        exact ⟨f, hf, fun ha lo hlo => by
+          rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hlo) (hnotPp p hp lo hlo)]
+          exact hfe (hActP ha) lo hlo⟩,
+      fun p hp ha lo hlo => by
+        rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hlo) (hnotPp p hp lo hlo)]
+        exact R.kind p hp (hActP ha) lo hlo,
       fun h0 => by
         have e0 := hm _ (R.foot_alignedA hK _ (.asid 0#u64 (by simp))) (hnotAt 0#u64 (by simp))
         rw [e0] at h0 ⊢
@@ -1072,16 +1119,16 @@ theorem jat_clearAF (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
         exact R.asid0 h0,
       fun p hp => by
         obtain ⟨pt, hpt, hty, hpe⟩ := R.pt p hp
-        refine ⟨pt, hpt, hty, fun i hi => ?_⟩
+        refine ⟨pt, hpt, hty, fun hrc i hi => ?_⟩
         by_cases e : peAF p i = sl
-        · rw [e, L.mem_wr_same hslAl, ← e]; exact pteRelA_clearAF (hpe i hi)
-        · rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.al p hp)) hi) e]; exact hpe i hi,
+        · rw [e, L.mem_wr_same hslAl, ← e]; exact pteRelA_clearAF (hpe (hReach hrc) i hi)
+        · rw [hm _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.al p hp)) hi) e]; exact hpe (hReach hrc) i hi,
       fun y hy => by
         obtain ⟨l1, hl1, hle⟩ := R.high y hy
-        refine ⟨l1, hl1, fun i hi => ?_⟩
+        refine ⟨l1, hl1, fun ha i hi => ?_⟩
         by_cases e : peAF (wa y 4096#u64) i = sl
-        · rw [e, L.mem_wr_same hslAl, ← e]; exact pteRelA_clearAF (hle i hi)
-        · rw [hm _ (peAF_alignedA (waWin_modA (R.yal y hy)) hi) e]; exact hle i hi,
+        · rw [e, L.mem_wr_same hslAl, ← e]; exact pteRelA_clearAF (hle (hActH ha) i hi)
+        · rw [hm _ (peAF_alignedA (waWin_modA (R.yal y hy)) hi) e]; exact hle (hActH ha) i hi,
       R.lv, R.al, R.pal, R.yal, R.ytb⟩
   -- `ExtVsRelA` preserved
   have E1 : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s1) σ :=
@@ -1200,16 +1247,18 @@ private theorem mapped_entry_eq_lu {f : vspace.FrameCap} {root : U64} {lu0 lu : 
 /-- Slot location of `vspace.mapped_entry` in Stage-1 tables. -/
 theorem mapped_entry_s1_slotA {Pp Tb X Y : Set U64} {Lv : U64 → Nat}
     (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {w : U64} (hw : w ∈ Tb) (h0 : Lv w = 0)
+    (hreach : VsReachA Pp Tb Y (L.mem s) (L.ksb s) w)
     (f : vspace.FrameCap) {lu : vspace.PtSlot} (h : vspace.mapped_entry st s f w = ok (some lu)) :
     ∃ P j, P ∈ Tb ∧ j.val < 512 ∧ lu.slot = peAF P j := by
-  obtain ⟨lu0, hlu, p, hp, -, -, -, -, hsl, -⟩ := spec_ex_fd (lookup_pt_slotA R hw h0 f.vaddr)
+  obtain ⟨lu0, hlu, p, hp, -, -, -, -, hsl, -, -⟩ := spec_ex_fd (lookup_pt_slotA R hw h0 hreach f.vaddr)
   rw [mapped_entry_eq_lu hlu h]
   exact ⟨p, idxA f.vaddr lu0.shift, hp, idxA_lt _ _, hsl⟩
 
 /-- Slot location of `vspace.mapped_entry` in a high window `y ∈ Y`. -/
 theorem mapped_entry_hi_slotE {Pp Tb X Y T2 : Set U64} {Lv : U64 → Nat} {Sh2 : U64 → Nat}
     (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (EX : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
-    {y : U64} (hy : y ∈ Y) (f : vspace.FrameCap) (hva : VaOkE f.vaddr) {lu : vspace.PtSlot}
+    {y : U64} (hy : y ∈ Y) (hact : ActiveHighRootA (L.mem s) (L.ksb s) Pp y)
+    (f : vspace.FrameCap) (hva : VaOkE f.vaddr) {lu : vspace.PtSlot}
     (h : vspace.mapped_entry st s f y = ok (some lu)) :
     ∃ P j, (P ∈ Tb ∨ ∃ y' ∈ Y, P = wa y' 4096#u64) ∧ j.val < 512 ∧ lu.slot = peAF P j := by
   rcases vaIdxE hva with hlo | hhi
@@ -1223,12 +1272,13 @@ theorem mapped_entry_hi_slotE {Pp Tb X Y T2 : Set U64} {Lv : U64 → Nat} {Sh2 :
     exact absurd (okinj h) (by simp)
   · obtain ⟨hb0, hb1, htab⟩ := EX.wl0 _ hy
     have hP0 : True → (L.mem s (peAF y (idxA f.vaddr 39#u64)) &&& 3#u64) = 3#u64 ∧
-        ∀ s1 l1 : U64, s1.val = 30 → l1.val = 2 → WkE (G1E Tb Lv) (TopHiE Y) σ f.vaddr
+        ∀ s1 l1 : U64, s1.val = 30 → l1.val = 2 →
+          WkE (G1ReachE Pp Tb Y Lv (L.mem s) (L.ksb s)) (TopHiReachE Pp Y (L.mem s) (L.ksb s)) σ f.vaddr
           (Fl4SpecA64.extLookupSlot σ Fl4SpecA64.ExtRootKind.high.geom (specPtr y) f.vaddr.bv)
           (s1, peAF (dTabA (L.mem s (peAF y (idxA f.vaddr 39#u64)))) (idxA f.vaddr s1), l1) := fun _ => by
       rw [hhi]
       refine ⟨(and3_bitsA _).2 ⟨hb0, hb1⟩, fun s1 l1 hs1 hl1 => ⟨Fl4SpecA64.extTopPos Fl4SpecA64.ExtRootKind.high.geom
-        (specPtr y) f.vaddr.bv, by rw [hl1]; rfl, hs1.symm, Or.inr ⟨y, idxA f.vaddr s1, hy, idxA_lt _ _,
+        (specPtr y) f.vaddr.bv, by rw [hl1]; rfl, hs1.symm, Or.inr ⟨y, idxA f.vaddr s1, hy, hact, idxA_lt _ _,
           by rw [htab], ?_, rfl⟩⟩⟩
       show Fl4SpecA64.ExtSlot.root _ ((f.vaddr.bv.toNat >>> 30) % (511 + 1)) = _
       rw [idxA_val, hs1, Nat.shiftRight_eq_div_pow]
@@ -1241,7 +1291,7 @@ theorem mapped_entry_hi_slotE {Pp Tb X Y T2 : Set U64} {Lv : U64 → Nat} {Sh2 :
         bind_ok, hlu, bind_ok]
       all_goals rfl
     rw [mapped_entry_eq_lu hlk h]
-    rcases hpost.2 with ⟨t, j, ⟨ht, -⟩, hj, hslot, -⟩ | ⟨y', j, hy', hj, hslot, -, -⟩
+    rcases hpost.2 with ⟨t, j, ⟨⟨ht, -⟩, -⟩, hj, hslot, -⟩ | ⟨y', j, hy', -, hj, hslot, -, -⟩
     · exact ⟨t, j, Or.inl ht, hj, hslot⟩
     · exact ⟨wa y' 4096#u64, j, Or.inr ⟨y', hy', rfl⟩, hj, hslot⟩
 
@@ -1661,7 +1711,8 @@ theorem test_clear_accessed_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             have hspecF : (Fl4SpecA64.findVspaceForAsid (Z := Unit) (asidOfA asid)).run σ =
                 ({(.ok (specPtr w), σ)}, False) := findVs_runA hv (hS1 _ hv)
             rw [frame_root_s1A hfind htag, bind_ok]
-            have hme := mapped_entry_s1A E.j.1.vs hwS1 hw0 (frCapA fp sz rt dev true false asid va)
+            have hreachW := vsReachA_of_vspaceForAsid E.j.1.vs E.j.2.2.1.obj hwS1 hv
+            have hme := mapped_entry_s1A E.j.1.vs hwS1 hw0 hreachW (frCapA fp sz rt dev true false asid va)
             obtain ⟨o, ho, hmeo⟩ := spec_ex_fd hme
             refine WP.spec_bind (Pₘ := fun o' => o' = o) (by rw [ho]; exact (WP.spec_ok _).2 rfl) fun o' ho' => ?_
             subst o'
@@ -1686,7 +1737,7 @@ theorem test_clear_accessed_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             | some lu =>
               dsimp only
               obtain ⟨pte, hlf, hbase, -⟩ := hmeo
-              obtain ⟨P, j, hPS1, hj, hsl⟩ := mapped_entry_s1_slotA E.j.1.vs hwS1 hw0 _ ho
+              obtain ⟨P, j, hPS1, hj, hsl⟩ := mapped_entry_s1_slotA E.j.1.vs hwS1 hw0 hreachW _ ho
               rw [hsl]
               have hD : (Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.testAndClearAccessed
                   (Fl4SpecA64.decodeTestAndClearAccessed (Z := Unit) (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
@@ -1747,7 +1798,8 @@ theorem test_clear_accessed_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
               have hspecF : (Fl4SpecA64.findExtRoot (Z := Unit) .high (asidOfA asid)).run σ =
                   ({(.ok (specPtr (untagA w)), σ)}, False) := by
                 rw [findExtRoot_runX]; simp [extRootResX, hv', hk0]
-              have hme := mapped_entry_hiE E.j.1.vs E.j.1.ext hyY (frCapA fp sz rt dev true false asid va) hva
+              have hactY := activeHighRootA_of_vspaceForAsid E.j.1.vs E.j.2.2.1.obj hyY hv'
+              have hme := mapped_entry_hiE E.j.1.vs E.j.1.ext hyY hactY (frCapA fp sz rt dev true false asid va) hva
               obtain ⟨o, ho, hmeo⟩ := spec_ex_fd hme
               refine WP.spec_bind (Pₘ := fun o' => o' = o) (by rw [ho]; exact (WP.spec_ok _).2 rfl) fun o' ho' => ?_
               subst o'
@@ -1767,7 +1819,7 @@ theorem test_clear_accessed_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
               | some lu =>
                 dsimp only
                 obtain ⟨pos, pte, hlf, -⟩ := hmeo
-                obtain ⟨P, j, hPY, hj, hsl⟩ := mapped_entry_hi_slotE E.j.1.vs E.j.1.ext hyY _ hva ho
+                obtain ⟨P, j, hPY, hj, hsl⟩ := mapped_entry_hi_slotE E.j.1.vs E.j.1.ext hyY hactY _ hva ho
                 rw [hsl]
                 have hD : (Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.testAndClearAccessed
                     (Fl4SpecA64.decodeExtTestAndClearAccessed (Z := Unit) (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev

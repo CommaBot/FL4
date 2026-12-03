@@ -56,28 +56,89 @@ abbrev G1E (Tb : Set U64) (Lv : U64 → Nat) (t : U64) (sh : Nat) : Prop := t �
 /-- The Stage-2 tables at their shift. -/
 abbrev G2E (T2 : Set U64) (Sh2 : U64 → Nat) (t : U64) (sh : Nat) : Prop := t ∈ T2 ∧ Sh2 t = sh
 
+theorem DescRelE.mono {G G' : U64 → Nat → Prop} {sh : Nat} {w : U64} {pte : Fl4SpecA64.PTE}
+    (h : DescRelE G sh w pte) (hG : dBitA w 0 = true → dBitA w 1 = true → 12 < sh → G (dTabA w) (sh - 9) →
+      G' (dTabA w) (sh - 9)) :
+    DescRelE G' sh w pte := by
+  cases pte with
+  | invalidPTE => exact h
+  | pageTablePTE ppn =>
+    obtain ⟨h12, hb0, hb1, h44, hppn, hg⟩ := h
+    exact ⟨h12, hb0, hb1, h44, hppn, hG hb0 hb1 h12 hg⟩
+  | pagePTE _ _ _ _ => exact h
+
 /-- **The tables below a root are walkable** (module docstring). -/
 abbrev GoodTabE (G : U64 → Nat → Prop) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) : Prop :=
   ∀ t sh, G t sh → 12 ≤ sh ∧ sh ≤ 39 ∧ t.val % 4096 = 0 ∧ ∃ pt, σ.kheap (specPtr t) = some (.archObj (.pageTable pt)) ∧
     Fl4SpecA64.ptType pt = .normalPtT ∧ ∀ i : U64, i.val < 512 →
       DescRelE G sh (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv)
 
+/-! ## Stage-2 reachability from `armAsidTable` (Design 1A) -/
+
+/-- A Stage-2 root `r ∈ X` installed at a nonzero ASID in a pool `p ∈ Pp` of `σ.archState.armAsidTable`. -/
+def ActiveS2RootA (Pp X : Set U64) (σ : Fl4SpecA64.State Unit) (r : U64) : Prop :=
+  r ∈ X ∧ ∃ (asid : Fl4SpecA64.Asid) (p : U64) (f : Fl4SpecA64.AsidPool),
+    0 < asid ∧ p ∈ Pp ∧
+    σ.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf asid) = some (specPtr p) ∧
+    σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
+    f (Fl4SpecA64.asidLowBitsOf asid) = some (.asidPoolVSpace (specPtr r))
+
+/-- Stage-2 reachability (tag-1 root `r ∈ X` or child table `t ∈ T2` reachable from an active Stage-2 root). -/
+inductive S2ReachA (Pp X T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64)
+    (σ : Fl4SpecA64.State Unit) : U64 → Prop
+  | root {r : U64} :
+      ActiveS2RootA Pp X σ r → S2ReachA Pp X T2 Sh2 mem σ r
+  | stepRoot {r i : U64} :
+      ActiveS2RootA Pp X σ r → i.val < Fl4SpecA64.s2Geom.topMask + 1 →
+      (mem (peAF r i) &&& 3#u64) = 3#u64 →
+      dTabA (mem (peAF r i)) ∈ T2 →
+      S2ReachA Pp X T2 Sh2 mem σ (dTabA (mem (peAF r i)))
+  | stepPt {t i : U64} :
+      S2ReachA Pp X T2 Sh2 mem σ t → t ∈ T2 → 12 < Sh2 t → i.val < 512 →
+      (mem (peAF t i) &&& 3#u64) = 3#u64 →
+      dTabA (mem (peAF t i)) ∈ T2 →
+      S2ReachA Pp X T2 Sh2 mem σ (dTabA (mem (peAF t i)))
+
+/-- Reachable Stage-2 child tables at their shift. -/
+abbrev G2ReachE (Pp X T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit)
+    (t : U64) (sh : Nat) : Prop :=
+  G2E T2 Sh2 t sh ∧ S2ReachA Pp X T2 Sh2 mem σ t
+
+private theorem and3_of_bits_ext {e : U64} (hb0 : dBitA e 0 = true) (hb1 : dBitA e 1 = true) :
+    (e &&& 3#u64) = 3#u64 := by
+  have d0 : e.val % 2 = 1 := by
+    have : decide (e.val % 2 = 1) = true := by
+      unfold dBitA at hb0; rw [BitVec.getLsbD, Nat.testBit_zero] at hb0; exact hb0
+    exact of_decide_eq_true this
+  have d1 : e.val / 2 % 2 = 1 := by
+    have : decide (e.val / 2 % 2 = 1) = true := by
+      unfold dBitA at hb1
+      rw [BitVec.getLsbD, ← Nat.zero_add 1, ← Nat.testBit_div_two_pow, Nat.testBit_zero] at hb1
+      exact hb1
+    exact of_decide_eq_true this
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.val_and, show (3#u64 : U64).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  show e.val % 4 = 3
+  omega
+
 /-! ## The relation -/
 
 /-- The pages of the Stage-2 objects: every table of `T2`, both pages of every root of `X`. -/
 def S2PgE (X T2 : Set U64) : Set U64 := {q | q ∈ T2 ∨ ∃ r ∈ X, q = r ∨ q = wa r 4096#u64}
 
-/-- **The Stage-2 / high-window relation** (module docstring). -/
+/-- **The Stage-2 / high-window relation** (module docstring; Design 1A reachability guards). -/
 structure ExtVsRelA (Pp Tb X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) :
     Prop where
   s2root : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))) ∧
-    ∀ i : U64, (h : i.val < 1024) → i.val < Fl4SpecA64.s2Geom.topMask + 1 →
-      DescRelE (G2E T2 Sh2) Fl4SpecA64.s2Geom.topShift (mem (peAF r i)) (es ⟨i.val, h⟩) ∧
-      S2AttrE Fl4SpecA64.s2Geom.topShift (mem (peAF r i)) (es ⟨i.val, h⟩)
+    (ActiveS2RootA Pp X σ r →
+      ∀ i : U64, (h : i.val < 1024) → i.val < Fl4SpecA64.s2Geom.topMask + 1 →
+        DescRelE (G2E T2 Sh2) Fl4SpecA64.s2Geom.topShift (mem (peAF r i)) (es ⟨i.val, h⟩) ∧
+        S2AttrE Fl4SpecA64.s2Geom.topShift (mem (peAF r i)) (es ⟨i.val, h⟩))
   s2pt : ∀ t ∈ T2, ∃ pt, σ.kheap (specPtr t) = some (.archObj (.pageTable pt)) ∧
-    Fl4SpecA64.ptType pt = .normalPtT ∧ ∀ i : U64, i.val < 512 →
+    Fl4SpecA64.ptType pt = .normalPtT ∧
+    (S2ReachA Pp X T2 Sh2 mem σ t → ∀ i : U64, i.val < 512 →
       DescRelE (G2E T2 Sh2) (Sh2 t) (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv) ∧
-      S2AttrE (Sh2 t) (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv)
+      S2AttrE (Sh2 t) (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv))
   tsh : ∀ t ∈ T2, 12 ≤ Sh2 t ∧ Sh2 t ≤ 39
   wl0 : ∀ y ∈ Y, dBitA (mem (peAF y 511#u64)) 0 = true ∧ dBitA (mem (peAF y 511#u64)) 1 = true ∧
     dTabA (mem (peAF y 511#u64)) = wa y 4096#u64
@@ -94,11 +155,14 @@ structure ExtVsRelA (Pp Tb X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → 
 section rel
 variable {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {σ : Fl4SpecA64.State Unit}
 
-/-- **The Stage-2 tables are walkable** (module docstring). -/
-theorem ExtVsRelA.goodE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) : GoodTabE (G2E T2 Sh2) mem σ := by
-  rintro t sh ⟨ht, rfl⟩
+/-- **The reachable Stage-2 tables are walkable** (module docstring). -/
+theorem ExtVsRelA.goodE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) :
+    GoodTabE (G2ReachE Pp X T2 Sh2 mem σ) mem σ := by
+  rintro t sh ⟨⟨ht, rfl⟩, hreach⟩
   obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
-  exact ⟨(E.tsh t ht).1, (E.tsh t ht).2, Nat.mod_eq_zero_of_dvd (E.tal t ht), pt, hk, hty, fun i hi => (he i hi).1⟩
+  refine ⟨(E.tsh t ht).1, (E.tsh t ht).2, Nat.mod_eq_zero_of_dvd (E.tal t ht), pt, hk, hty, fun i hi => ?_⟩
+  exact (he hreach i hi).1.mono fun hb0 hb1 h12 hg =>
+    ⟨hg, .stepPt hreach ht h12 hi (and3_of_bits_ext hb0 hb1) hg.1⟩
 
 end rel
 
@@ -185,15 +249,49 @@ theorem ExtVsRelA.foot_alignedE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 
   obtain ⟨q, j, hj, rfl, hq, -⟩ := ExtFootE.pgE E hY h
   exact peAF_alignedA (Nat.mod_eq_zero_of_dvd hq) hj
 
+theorem S2ReachA.of_mem {mem mem' : U64 → U64} {q : U64}
+    (hxal : ∀ r ∈ X, 8192 ∣ r.val)
+    (h : ∀ b, ExtFootE X Y T2 b → mem' b = mem b)
+    (hr : S2ReachA Pp X T2 Sh2 mem' σ q) : S2ReachA Pp X T2 Sh2 mem σ q := by
+  induction hr with
+  | root ha => exact .root ha
+  | @stepRoot r i ha hi h3 ht2 =>
+    have hi1k : i.val < 1024 := by
+      unfold Fl4SpecA64.s2Geom Fl4SpecA64.s2GeomOf at hi
+      split_ifs at hi <;> dsimp only at hi <;> omega
+    rw [h _ (rootFootE ha.1 (hxal r ha.1) hi1k)] at h3 ht2 ⊢
+    exact .stepRoot ha hi h3 ht2
+  | @stepPt t i _ ht h12 hi h3 ht2 ih =>
+    rw [h _ (.s2pt t i ht hi)] at h3 ht2 ⊢
+    exact .stepPt ih ht h12 hi h3 ht2
+
+theorem ActiveS2RootA.of_spec {σ' : Fl4SpecA64.State Unit} {r : U64}
+    (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable)
+    (hkP : ∀ p ∈ Pp, σ'.kheap (specPtr p) = σ.kheap (specPtr p))
+    (ha : ActiveS2RootA Pp X σ' r) : ActiveS2RootA Pp X σ r := by
+  obtain ⟨hr, asid, p, f, ha0, hp, htab, hkh, hf⟩ := ha
+  rw [ht] at htab
+  rw [hkP p hp] at hkh
+  exact ⟨hr, asid, p, f, ha0, hp, htab, hkh, hf⟩
+
+theorem S2ReachA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} {q : U64}
+    (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable)
+    (hkP : ∀ p ∈ Pp, σ'.kheap (specPtr p) = σ.kheap (specPtr p))
+    (hr : S2ReachA Pp X T2 Sh2 mem σ' q) : S2ReachA Pp X T2 Sh2 mem σ q := by
+  induction hr with
+  | root ha => exact .root (ha.of_spec ht hkP)
+  | stepRoot ha hi h3 ht2 => exact .stepRoot (ha.of_spec ht hkP) hi h3 ht2
+  | stepPt _ hT h12 hi h3 ht2 ih => exact .stepPt ih hT h12 hi h3 ht2
+
 /-- **`ExtVsRelA` reads only its footprint.** -/
 theorem ExtVsRelA.of_mem {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
     (h : ∀ b, ExtFootE X Y T2 b → mem' b = mem b) : ExtVsRelA Pp Tb X Y T2 Sh2 mem' σ where
   s2root r hr := by
     obtain ⟨es, hk, he⟩ := E.s2root r hr
-    exact ⟨es, hk, fun i hi hm => by rw [h _ (rootFootE hr (E.xal r hr) hi)]; exact he i hi hm⟩
+    exact ⟨es, hk, fun ha i hi hm => by rw [h _ (rootFootE hr (E.xal r hr) hi)]; exact he ha i hi hm⟩
   s2pt t ht := by
     obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
-    exact ⟨pt, hk, hty, fun i hi => by rw [h _ (.s2pt t i ht hi)]; exact he i hi⟩
+    exact ⟨pt, hk, hty, fun hr i hi => by rw [h _ (.s2pt t i ht hi)]; exact he (hr.of_mem E.xal h) i hi⟩
   tsh := E.tsh
   wl0 y hy := by rw [h _ (.wl0 y hy)]; exact E.wl0 y hy
   wlo y hy i hi := by rw [h _ (.wlo y i hy hi)]; exact E.wlo y hy i hi
@@ -204,12 +302,19 @@ theorem ExtVsRelA.of_mem {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh
   ypg := E.ypg
   ypp := E.ypp
 
-/-- **The spec-side frame**: the roots and the Stage-2 tables kept. -/
+/-- **The spec-side frame**: the ASID table, pools, roots and Stage-2 tables kept. -/
 theorem ExtVsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
-    (hk : ∀ q, q ∈ X ∨ q ∈ T2 → σ'.kheap (specPtr q) = σ.kheap (specPtr q)) :
+    (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable)
+    (hk : ∀ q, q ∈ Pp ∨ q ∈ X ∨ q ∈ T2 → σ'.kheap (specPtr q) = σ.kheap (specPtr q)) :
     ExtVsRelA Pp Tb X Y T2 Sh2 mem σ' where
-  s2root r hr := by rw [hk r (Or.inl hr)]; exact E.s2root r hr
-  s2pt t ht := by rw [hk t (Or.inr ht)]; exact E.s2pt t ht
+  s2root r hr := by
+    rw [hk r (Or.inr (Or.inl hr))]
+    obtain ⟨es, hkh, he⟩ := E.s2root r hr
+    exact ⟨es, hkh, fun ha => he (ha.of_spec ht (fun p hp => hk p (Or.inl hp)))⟩
+  s2pt t ht_in := by
+    rw [hk t (Or.inr (Or.inr ht_in))]
+    obtain ⟨pt, hkh, hty, he⟩ := E.s2pt t ht_in
+    exact ⟨pt, hkh, hty, fun hr => he (hr.of_spec ht (fun p hp => hk p (Or.inl hp)))⟩
   tsh := E.tsh
   wl0 := E.wl0
   wlo := E.wlo

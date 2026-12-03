@@ -5,7 +5,8 @@ S1a inputs of `P3/Stage3A`'s unified record.
 * **`J7A R`**: at some page-table pages `Pt` and user words `Ub`: A64 P1's `VrOK` (VCPUs `Z.V`), `PoolNamed`,
   `S1aArmCol`, `S1aCapCol`, `VcCap`, `DevFrAl`, `HiCap511`; and, for the scheduler frames:
   * [J] the VSpace link: every page `SchedPageA` names (`Z`'s pools, tables, windows, Stage-2 pages, and the tables of
-    the `PageTable` / `Pml4` caps) is in `Pt`, so `VrOK.ks` / `.sc` / `.os` apply to its words;
+    the `PageTable` / `Pml4` caps; merge of Design 1A, executor 16: the two pages of an unassigned Stage-2 root's
+    `Ept` cap and the private L1 page of an unassigned `HighVSpace` cap, for `UnmPtSpecA.s2` / `.hv`) is in `Pt`, so `VrOK.ks` / `.sc` / `.os` apply to its words;
   * [J] `schedApart`: the VCPU words are off the kernel-state globals `[0, 223488)`. `VrOK` and `VcH` do not give it;
     its producer is A64 P1's `VcTy.ks`.
   `R Pt` is the remaining part: **`J7R2A`**, `S1aR2` with `S1aKtUt`.
@@ -36,12 +37,35 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 def SchedPageA (Z : XSetsA) (OS : Set U64) (s : S) (p : U64) : Prop :=
   p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 ∨ p ∈ Z.X ∨ (∃ r ∈ Z.X, p = wa r 4096#u64) ∨ p ∈ Z.Y ∨
     (∃ y ∈ Z.Y, p = wa y 4096#u64) ∨
-    ∃ u ∈ OS, (∃ m a v, capA st s u = .PageTable p m a v) ∨ ∃ m a, capA st s u = .Pml4 p m a
+    ∃ u ∈ OS, (∃ m a v, capA st s u = .PageTable p m a v) ∨ (∃ m a, capA st s u = .Pml4 p m a) ∨
+      (∃ a v, capA st s u = .Ept p 0#u64 false a v) ∨
+      (∃ q a v, capA st s u = .Ept q 0#u64 false a v ∧ p = wa q 4096#u64) ∨
+      ∃ y a, capA st s u = .HighVSpace y false a ∧ p = wa y 4096#u64
 
 /-- **The `S1aR2` / `S1aKtUt` part of J7** at the page-table pages `Pt` and the platform's address width `n`. -/
 def J7R2A (n : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
     S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s
+
+/-- A word of a Stage-2 root's upper page (merge of Design 1A: `UnmS2RootA` across the scheduler frames). -/
+theorem peAF_hiA (p i : U64) (h1 : 512 ≤ i.val) (h2 : i.val < 1024) :
+    ∃ j : U64, j.val < 512 ∧ peAF p i = peAF (wa p 4096#u64) j := by
+  have hj : (⟨BitVec.ofNat 64 (i.val - 512)⟩ : U64).val = i.val - 512 := by
+    show (BitVec.ofNat 64 (i.val - 512)).toNat = _
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt (by omega)
+  refine ⟨⟨BitVec.ofNat 64 (i.val - 512)⟩, by rw [hj]; omega, ?_⟩
+  apply UScalar.eq_of_val_eq
+  unfold peAF
+  have e8 : (8#u64 : U64).val = 8 := rfl
+  have e4 : (4096#u64 : U64).val = 4096 := rfl
+  simp only [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, hj,
+    e8, e4]
+  have hs : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+    first | rfl | decide | (simp [U64.size_def, U64.numBits]; done) |
+      (simp [UScalar.size, UScalarTy.numBits, U64.numBits]; done) | (simp [U64.size, U64.numBits]; done)
+  simp only [hs]
+  omega
 
 /-- **J7, concrete** (module docstring). -/
 def J7A (R : Set U64 → JSlotA S) : JSlotA S := fun Z H OS s σ m =>
@@ -61,6 +85,15 @@ private theorem capOf_pml4A (nc i : Nat) : ∀ p m a, capOf nc i = .Pml4 p m a �
   capsplit (refine fun p m a h => ?_ <;> first
     | (cases h; done)
     | (cases h; exact w1Pt_vsA))
+
+set_option maxHeartbeats 4000000 in
+/-- No `w1` root CNode slot holds a Stage-2 root cap. -/
+private theorem capOf_eptA (nc i : Nat) : ∀ p l m a v, capOf nc i ≠ .Ept p l m a v := by
+  capsplit (intro p l m a v h; cases h)
+
+set_option maxHeartbeats 4000000 in
+private theorem capOf_hvA (nc i : Nat) : ∀ y m a, capOf nc i ≠ .HighVSpace y m a := by
+  capsplit (intro y m a h; cases h)
 
 section boot
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
@@ -85,7 +118,8 @@ theorem w0_J7A (P : BootLay kb ib nc) (n : U64) (σ : Fl4SpecA64.State Unit) (m 
     fun b hb => ?_, Pp, ∅, ∅, ∅, ∅, _, _, _, R2, sep⟩
   · exact ⟨S1aCase.boot hZ (boot_slotPlaced P) boot_tcbSlots,
       KsBridge.boot (bootH_ksOff P) (boot_slotKs P) vr, NtOffU.empty _, fun _ _ _ h => h.elim, VcH.empty _⟩
-  · rintro p (h | h | h | h | ⟨_, h, -⟩ | h | ⟨_, h, -⟩ | ⟨u, hu, ⟨_, _, _, h⟩ | ⟨_, _, h⟩⟩)
+  · rintro p (h | h | h | h | ⟨_, h, -⟩ | h | ⟨_, h, -⟩ |
+      ⟨u, hu, ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩⟩)
     all_goals first
       | exact absurd h (Set.notMem_empty _)
       | (rw [nul u hu] at h; cases h)
@@ -106,7 +140,7 @@ theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4Spec
       · exact Or.inr (Or.inr (Or.inl h))
       · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
       · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-    rintro p (h | h | h | h | ⟨_, h, -⟩ | h | ⟨_, h, -⟩ | ⟨u, hu, ⟨mp, a, v, h⟩ | ⟨mp, a, h⟩⟩)
+    rintro p (h | h | h | h | ⟨_, h, -⟩ | h | ⟨_, h, -⟩ | ⟨u, hu, ⟨mp, a, v, h⟩ | ⟨mp, a, h⟩ | hx⟩)
     · exact Or.inr (Or.inl h)
     · exact tb p h
     · exact absurd h (Set.notMem_empty _)
@@ -123,6 +157,18 @@ theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4Spec
       · exact capOf_pml4A _ _ _ _ _ h
       · cases h
       · cases h
+    · exfalso
+      obtain ⟨ce, ch⟩ : (∀ p l m a v, capA bst (w1S kb ib nc r now mt sl uw) u ≠ .Ept p l m a v) ∧
+          ∀ y m a, capA bst (w1S kb ib nc r now mt sl uw) u ≠ .HighVSpace y m a := by
+        rcases w1_capS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu with
+          e | ⟨i, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, -, e⟩ <;> rw [e]
+        all_goals first
+          | exact And.intro (fun _ _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
+          | exact And.intro (capOf_eptA _ _) (capOf_hvA _ _)
+      rcases hx with ⟨_, _, h⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩
+      · exact ce _ _ _ _ _ h
+      · exact ce _ _ _ _ _ h
+      · exact ch _ _ _ h
   · obtain ⟨v, hv, -⟩ := hb
     exact absurd hv (Set.notMem_empty v)
 

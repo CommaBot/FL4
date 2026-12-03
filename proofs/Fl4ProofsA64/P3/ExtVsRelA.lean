@@ -70,14 +70,26 @@ theorem descE_of_pteRel {Tb : Set U64} {Lv : U64 → Nat} {k : Nat} {w : U64} {p
     obtain ⟨-, -, h0, h1, -, ha, h44, -⟩ := h
     exact ⟨h0, h1.trans ⟨fun e => by omega, fun e => by omega⟩, ha, h44⟩
 
-/-- **`VsRelA`'s Stage-1 tables below the root level are walkable** (module docstring). -/
+/-- Reachable Stage-1 tables below a window: a `VsReachA` table of `Tb` below the root level, at its depth's shift. -/
+abbrev G1ReachE (Pp Tb Y : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (ksb : U64) (t : U64) (sh : Nat) : Prop :=
+  G1E Tb Lv t sh ∧ VsReachA Pp Tb Y mem ksb t
+
+/-- **`VsRelA`'s reachable Stage-1 tables below the root level are walkable** (module docstring). -/
 theorem VsRelA.goodE {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
-    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) : GoodTabE (G1E Tb Lv) mem σ := by
-  rintro t sh ⟨ht, h1, rfl⟩
+    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) :
+    GoodTabE (G1ReachE Pp Tb Y Lv mem ksb) mem σ := by
+  rintro t sh ⟨⟨ht, h1, rfl⟩, hreach⟩
   have h3 := R.lv t ht
   obtain ⟨pt, hk, hty, he⟩ := R.pt t ht
-  refine ⟨by omega, by omega, R.al_mod ht, pt, hk, ?_, fun i hi => descE_of_pteRel h1 h3 (he i hi)⟩
-  rw [hty]; unfold ptTyA; rw [if_neg (by omega)]
+  refine ⟨by omega, by omega, R.al_mod ht, pt, hk, ?_, fun i hi => ?_⟩
+  · rw [hty]; unfold ptTyA; rw [if_neg (by omega)]
+  · refine (descE_of_pteRel h1 h3 (he hreach i hi)).mono fun hb0 hb1 h12 hg => ⟨hg, ?_⟩
+    obtain ⟨tag, sh0, htag, hpath⟩ := hreach
+    have hsh0 : sh0 = 39 - 9 * Lv t := by
+      rcases (R.path_props hpath).2 with ⟨-, -, hsh0⟩ | ⟨-, -, y, hy, -, hq⟩
+      · exact hsh0
+      · exact absurd (hq ▸ ht) (R.ytb y hy)
+    exact ⟨tag, sh0 - 9, htag, .child hpath (Or.inl ht) (by omega) hi ((and3_bitsA _).2 ⟨hb0, hb1⟩)⟩
 
 /-- Words of two different page-aligned pages differ. -/
 theorem pgNeE {p q i j : U64} (hp : 4096 ∣ p.val) (hq : 4096 ∣ q.val) (hi : i.val < 512) (hj : j.val < 512)
@@ -136,8 +148,8 @@ Stage-1 table or a window's level-1 table changes, and the spec changes one obje
 a window. -/
 theorem ExtVsRelA.of_vsWriteE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
     (hY : ∀ y ∈ Y, 8192 ∣ y.val) {P j q : U64} (hP : P ∈ VsPtA Pp Tb Y) (hPa : 4096 ∣ P.val) (hj : j.val < 512)
-    (hm : ∀ b, Aligned b → b ≠ peAF P j → mem' b = mem b) (hq : q ∈ Tb ∨ q ∈ Y) {sl : Fl4SpecA64.ExtSlot}
-    (hsl : extSlotObjX sl = specPtr q) (pte : Fl4SpecA64.PTE) :
+    (hm : ∀ b, Aligned b → b ≠ peAF P j → mem' b = mem b) (hq : q ∈ Tb ∨ q ∈ Y) (hqP : q ∉ Pp)
+    {sl : Fl4SpecA64.ExtSlot} (hsl : extSlotObjX sl = specPtr q) (pte : Fl4SpecA64.PTE) :
     ExtVsRelA Pp Tb X Y T2 Sh2 mem' (extSlotWriteX σ sl pte) := by
   have E1 := E.of_mem fun b hb => hm b (E.foot_alignedE hY b hb) (by
     obtain ⟨q', j', hj', rfl, hq', hc⟩ := ExtFootE.pgE E hY hb
@@ -146,18 +158,20 @@ theorem ExtVsRelA.of_vsWriteE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y 
     rcases hc with h | h
     · exact (E.pgd _ h).1 hP
     · exact E.ypg _ h hP)
-  refine E1.of_spec fun q' hq' => kheap_writeX ?_
+  refine E1.of_spec rfl fun q' hq' => kheap_writeX ?_
   rw [hsl]
   intro e
   have e' := specPtr_inj e
   subst e'
-  have h2 : q' ∈ S2PgE X T2 := by
-    rcases hq' with h | h
-    · exact Or.inr ⟨q', h, Or.inl rfl⟩
-    · exact Or.inl h
-  rcases hq with h | h
-  · exact (E.pgd _ h2).1 (Or.inr (Or.inl h))
-  · exact (E.pgd _ h2).2 h
+  rcases hq' with hp | hq'
+  · exact hqP hp
+  · have h2 : q' ∈ S2PgE X T2 := by
+      rcases hq' with h | h
+      · exact Or.inr ⟨q', h, Or.inl rfl⟩
+      · exact Or.inl h
+    rcases hq with h | h
+    · exact (E.pgd _ h2).1 (Or.inr (Or.inl h))
+    · exact (E.pgd _ h2).2 h
 
 /-! ## (S3 gen 18) `ExtVsRelA` at l4v's Stage-1 unmap outcomes -/
 
@@ -177,7 +191,7 @@ theorem UnmapRelA.extE {A : Type} {Lv : U64 → Nat} {s : S} {a : A} {fl : Resul
       r = (do let a1 ← fl; ok (L.wr s slot 0#u64, a1)) ∧
       SpecOkA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) σ W ∧
       ∀ x ∈ W.1, ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s slot 0#u64)) x.2 := by
-  rcases h with h | ⟨slot, ⟨p, hp, i, hi, rfl⟩, hr, hS⟩
+  rcases h with h | ⟨slot, ⟨p, hp, i, hi, rfl⟩, hr, hS, hAsid⟩
   · exact Or.inl h
   refine Or.inr ⟨_, ⟨p, hp, i, hi, rfl⟩, hr, hS, fun x hx => ?_⟩
   have hpa : 4096 ∣ p.val := Nat.dvd_of_mod_eq_zero (R.al_mod hp)
@@ -191,14 +205,18 @@ theorem UnmapRelA.extE {A : Type} {Lv : U64 → Nat} {s : S} {a : A} {fl : Resul
     rw [L.mem_wr _ _ _ _ hsa (E.foot_alignedE R.yal b hb), if_neg ?_]
     obtain ⟨q, j, hj, rfl, hq, hc⟩ := ExtFootE.pgE E R.yal hb
     exact pgNeE hpa hq hi hj (fun e => hnp q hc e.symm)
-  refine E1.of_spec fun q hq => (hS.2.2 x hx).2 _ fun p' hp' e => ?_
+  refine E1.of_spec (hAsid x hx) fun q hq => (hS.2.2 x hx).2 _ fun p' hp' e => ?_
   have e' := specPtr_inj e
   subst e'
-  have hq' : q ∈ S2PgE X T2 := by
-    rcases hq with hq | hq
-    · exact Or.inr ⟨q, hq, Or.inl rfl⟩
-    · exact Or.inl hq
-  exact (E.pgd _ hq').1 (Or.inr (Or.inl hp'))
+  rcases hq with hq | hq
+  · obtain ⟨f, h1, -⟩ := R.pool q hq
+    obtain ⟨t, h2, -⟩ := R.pt q hp'
+    rw [h1] at h2; cases h2
+  · have hq' : q ∈ S2PgE X T2 := by
+      rcases hq with hq | hq
+      · exact Or.inr ⟨q, hq, Or.inl rfl⟩
+      · exact Or.inl hq
+    exact (E.pgd _ hq').1 (Or.inr (Or.inl hp'))
 
 end s1
 

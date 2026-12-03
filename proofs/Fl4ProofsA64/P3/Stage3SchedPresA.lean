@@ -210,9 +210,13 @@ theorem JAtZAX.of_sched {AR : A → HwRootA → Prop} {Z : XSetsA} {s s' : S} {a
           · obtain ⟨t, hk, -⟩ := J.vs.pt q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
           · obtain ⟨l1, hk, -⟩ := J.vs.high q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
       ext := by
-        refine (J.ext.of_mem fun b hb => H.ext b hb).of_spec fun q hq =>
-          HS.other (fun x h => J.ext.not_tcb hq x h) (fun o ho h => ?_)
-        rcases hq with hq | hq
+        refine (J.ext.of_mem fun b hb => H.ext b hb).of_spec HS.asid fun q hq =>
+          HS.other (fun x h => ?_) (fun o ho h => ?_)
+        · rcases hq with hq | hq
+          · obtain ⟨f, hk, -⟩ := J.vs.pool q hq; rw [hk] at h; cases h
+          · exact J.ext.not_tcb hq x h
+        rcases hq with hq | hq | hq
+        · obtain ⟨f, hk, -⟩ := J.vs.pool q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
         · obtain ⟨es, hk, -⟩ := J.ext.s2root q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
         · obtain ⟨pt, hk, -⟩ := J.ext.s2pt q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e }
   have hsl : ∀ y, IsSlotA Z.th y → capAtA (L.mem s') y = capAtA (L.mem s) y := fun y hy => hcap y (Or.inl hy)

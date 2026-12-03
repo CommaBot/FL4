@@ -580,7 +580,8 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 def ChkGA {β : Type} (Tb : Set U64) (Lv : U64 → Nat) (σ : Fl4SpecA64.State Unit) (r asid : U64)
     (k : Fl4SpecA64.SEMonad Unit β) : core.result.Result (U64 × U64) error.Exc → Prop
   | .Ok x => x = (r, asid) ∧ r ∈ Tb ∧ Lv r = 0 ∧ asid ≠ 0#u64 ∧
-      (rootCmpA (specPtr r) (asidOfA asid) k).run σ = k.run σ
+      (rootCmpA (specPtr r) (asidOfA asid) k).run σ = k.run σ ∧
+      Fl4SpecA64.vspaceForAsid (asidOfA asid) σ = some (specPtr r)
   | .Err e => ∃ e', (rootCmpA (specPtr r) (asidOfA asid) k).run σ = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
 
 /-- **`check_vspace` against l4v's root compare, for any continuation** (module docstring). -/
@@ -602,7 +603,7 @@ theorem check_vspaceGA {β : Type} {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (
         change Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 0) σ = _ at hv
         rw [vspaceForAsid_zeroA] at hv
         cases hv
-      refine (WP.spec_ok _).2 ⟨rfl, ht.1, ht.2, hne, ?_⟩
+      refine (WP.spec_ok _).2 ⟨rfl, ht.1, ht.2, hne, ?_, hv⟩
       unfold rootCmpA asidOfA
       rw [run_bind_okA hrun]
       exact run_bind_okA (run_whenE_falseA (by simp) _ _) _
@@ -844,7 +845,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok, ite_self, Bool.false_eq_true, ↓reduceIte]
       exact Or.inl ⟨_, _, rfl, he', hrel⟩
-    obtain ⟨he, hrT, hrL, hasid1, hrun'⟩ := hpost
+    obtain ⟨he, hrT, hrL, hasid1, hrun', hvRoot⟩ := hpost
     simp only [Prod.mk.injEq] at he
     obtain ⟨he1, he2⟩ := he
     subst rr
@@ -855,7 +856,8 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, page_shift_eqA, psA_63A, uncurry_apply_pair,
       Aeneas.Std.uncurry, lift, CapRt.shl_u64_eq 1#u64 (psA sz) hs64, ws1A (psA sz) hs64]
     -- the lookup, at the spec's level
-    obtain ⟨lu, hlu, p, hp, l, hl3, hsh, hlv, hsl, -, hLs⟩ := spec_ex_fd (lookup_pt_slotA R hrT hrL a0)
+    obtain ⟨lu, hlu, p, hp, l, hl3, hsh, hlv, hsl, -, hLs, -⟩ :=
+      spec_ex_fd (lookup_pt_slotA R hrT hrL (vsReachA_of_vspaceForAsid R E.j.2.2.1.obj hrT hvRoot) a0)
     rw [frRest_runA hLs, pbfs_eqA]
     -- the alignment
     by_cases hal0 : (a0 &&& (⟨BitVec.ofNat 64 (2 ^ (psA sz).val - 1)⟩ : U64)) = 0#u64
@@ -995,6 +997,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
       have hA : ¬ AsW (L.ksb s2) (peAF p (idxA a0 lu.shift)) := by rw [hksb2]; exact hS1A p hp _ hidx
       have hK2 : Aligned (L.ksb s2) := by rw [hksb2]; exact hKal
       obtain ⟨-, σ3, hstore, R4, -⟩ := write_storePteA R2 hp hidx hwr hA hK2
+        (fun _ h => by unfold Fl4SpecA64.makeUserPte at h; cases h)
       obtain ⟨t', hσ3⟩ := storePte_eqA R2 hp hidx hstore
       -- `install_page`
       have hsla : Aligned lu.slot := by rw [hsl]; exact peAF_alignedA (R.al_mod hp) hidx
