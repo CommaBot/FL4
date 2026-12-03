@@ -1525,3 +1525,6 @@ import Fl4ProofsA64.P3.UtRtSiteA
 import Fl4ProofsA64.P3.UtRtDecSiteA
 import Fl4ProofsA64.P3.UtDropVsA
 import Fl4ProofsA64.P3.UtDropVs2A
+import Fl4ProofsA64.P3.DelHookKindA
+import Fl4ProofsA64.P3.DelRecA
+import Fl4ProofsA64.P3.DelAsidSpecA
