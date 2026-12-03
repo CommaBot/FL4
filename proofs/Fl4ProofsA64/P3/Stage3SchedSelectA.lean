@@ -104,6 +104,56 @@ theorem chooseThread_fia : HT FIA (fl4ChooseThread (Z := Unit)) (fun _ σ => FIA
       | cons a l => exact List.mem_cons_self
     exact ⟨hI, hI.1.rq _ _ _ hmem, rfl⟩
 
+theorem chooseNewThread_fia (limit : Nat) :
+    HT FIA (fl4ChooseNewThread (Z := Unit) limit) (fun _ σ => FIA σ ∧ CurOKA σ) := by
+  unfold Fl4SpecA64.fl4ChooseNewThread
+  refine HT.bind (Q := fun _ σ => FIA σ) (HT.gets _ fun σ hσ => hσ) fun domTime => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ) (HT.when (fun _ => nextDomain_fia limit) (fun _ σ hσ => hσ)) fun _ => ?_
+  exact chooseThread_fia
+
+theorem selectCandidate_fia (limit : Nat) (cand cur idle : ObjRef) (dom : Domain) (wr : Bool) :
+    HT (fun σ => FIA σ ∧ TgtA cand σ) (fl4SelectCandidate (Z := Unit) limit cand cur idle dom wr)
+      (fun _ σ => FIA σ ∧ CurOKA σ) := by
+  unfold Fl4SpecA64.fl4SelectCandidate
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ) (HT.threadGet _ cand fun σ hσ x hx => hσ) fun prio => ?_
+  have chain : HT (fun σ => FIA σ ∧ TgtA cand σ) (do
+        tcbSchedAction (Z := Unit) tcbSchedEnqueue cand
+        setSchedulerAction .chooseNewThread
+        fl4ChooseNewThread limit) (fun _ σ => FIA σ ∧ CurOKA σ) := by
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ)
+      (HT.mono (HT.enq cand (TgtA cand) (fun σ f h => h)) (fun σ hσ => ⟨hσ.1, hσ.2, hσ.2.1, hσ.2.2⟩)
+        (fun _ _ h => h)) fun _ => ?_
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ)
+      (HT.setAct .chooseNewThread (by intro e; cases e) (TgtA cand) (fun σ a h => h)) fun _ => ?_
+    exact HT.mono (chooseNewThread_fia limit) (fun σ hσ => hσ.1) (fun _ _ h => h)
+  have chain2 : HT (fun σ => FIA σ ∧ TgtA cand σ) (do
+        tcbSchedAction (Z := Unit) tcbSchedAppend cand
+        setSchedulerAction .chooseNewThread
+        fl4ChooseNewThread limit) (fun _ σ => FIA σ ∧ CurOKA σ) := by
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ)
+      (HT.mono (HT.app cand (TgtA cand) (fun σ f h => h)) (fun σ hσ => ⟨hσ.1, hσ.2, hσ.2.1, hσ.2.2⟩)
+        (fun _ _ h => h)) fun _ => ?_
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ)
+      (HT.setAct .chooseNewThread (by intro e; cases e) (TgtA cand) (fun σ a h => h)) fun _ => ?_
+    exact HT.mono (chooseNewThread_fia limit) (fun σ hσ => hσ.1) (fun _ _ h => h)
+  have tail : ∀ cp : Priority, HT (fun σ => FIA σ ∧ TgtA cand σ) (show SMonad Unit Unit from do
+        let highest ← NonDet.gets (isHighestPrio dom prio)
+        if (cur = idle ∨ prio < cp) ∧ ¬highest then
+          (do tcbSchedAction (Z := Unit) tcbSchedEnqueue cand
+              setSchedulerAction .chooseNewThread
+              fl4ChooseNewThread limit)
+        else if wr = true ∧ prio = cp then
+          (do tcbSchedAction (Z := Unit) tcbSchedAppend cand
+              setSchedulerAction .chooseNewThread
+              fl4ChooseNewThread limit)
+        else fl4SwitchToThread cand) (fun _ σ => FIA σ ∧ CurOKA σ) := fun cp => by
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ) (HT.gets _ fun σ hσ => hσ) fun highest => ?_
+    refine HT.ite (fun _ => chain) (fun _ => ?_)
+    exact HT.ite (fun _ => chain2) (fun _ => switchTo_fia cand)
+  dsimp only
+  exact HT.ite (fun _ => HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ) (HT.pure _ fun σ hσ => hσ) tail)
+    (fun _ => HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ) (HT.threadGet _ cur fun σ hσ x hx => hσ) tail)
+
 end
 
 end Fl4ProofsA64.P3.Sched
