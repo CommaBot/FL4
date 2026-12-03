@@ -173,6 +173,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (p base : U64)
     (hpool : capA st s (cslotAddrA cte) = .AsidPool p base)
     (length buf : U64) (block call cd fp : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
@@ -271,7 +272,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   obtain ⟨x, s2, σ2, hkx, hrestart, hrestartS, hs, hsS, Hs, hks, R, hcpu2, hw2, -, -⟩ :=
     restart_setcapJA E0 RS dst hd hx hEnc hrel
   obtain ⟨x', hkx', heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA
-    RS.pl.choose_spec.choose_spec.choose_spec.choose_spec RS.sym RS.run RS.cur RS.vs RS.vc
+    RS.pl.choose_spec.choose_spec.choose_spec.choose_spec RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have exx : x' = x := by rw [hkx] at hkx'; cases hkx'; rfl
   subst exx
   have hks1 : L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.ksb s := L.ksb_wr _ _ _

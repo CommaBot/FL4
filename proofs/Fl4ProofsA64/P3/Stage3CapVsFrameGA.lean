@@ -166,6 +166,20 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     exact twH t ht
   have tw : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64) := fun t ht =>
     twH' t (by rw [J.tcbs]; exact ht)
+  have twR : ∀ t ∈ Z.T, L.mem s' (runVcpuA t) = L.mem s (runVcpuA t) := fun t htZ => by
+    have ht : t ∈ H.tcbs := by rw [J.tcbs]; exact htZ
+    have ht' : H t = some .tcb := ht
+    have hv := wa_val_tcbAG hH ht' (K := 3672#u64) (by simp)
+    have h1 := hH.align t _ ht'
+    simp only [HKind.bits] at h1
+    have hal3 : Aligned (wa t 3672#u64) := by
+      unfold Aligned; rw [hv]; simp; omega
+    unfold runVcpuA
+    rw [F.w.mem_eq hal3 (fun hp => by
+      have := (q.omega _ (vr.om _ (V _ hp))).2.1 t ht
+      have hv2 : (wa t 3672#u64).val = t.val + 3672 := by rw [hv]; simp
+      omega)]
+    exact fld t ht 3672#u64 (by simp) (by simp) (by simp)
   -- the spec side
   have W := setCap_wfA sc cte σ ((), σ2) hσ2
   have um2 : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory := by
@@ -207,6 +221,10 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (CapTyA.mapA hMs' J.capTy)
     (J.vcRun.keepA tw fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
       (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)))
+    (J.vcSym1.keepA J.vcRun tw fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => hp.elim
+      (hoff _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩)))
+    (J.vcSym2.keepA J.vcRun (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
+      (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))) twR)
     (F.j5T j5) F.j7 F.ap' F.s1' F.ptH' F.setsInH' F.vsVc' F.tabS1' F.tabExt'
   exact ⟨s2, σ2, s', a', σ', hw, P, Ac', hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin, hQ⟩
 

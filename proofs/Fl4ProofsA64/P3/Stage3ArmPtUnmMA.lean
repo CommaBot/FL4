@@ -276,7 +276,8 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (K : ArchKeepsA ar AR)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
     (hEO : ExtTabOffA (L := L) Z m s)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (length buf : U64) (ex : Aeneas.Std.Array obj.Slot 3#usize)
@@ -310,7 +311,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have E0 := J.toJEntA
   have hp4 : ptr.val % 4096 = 0 := J.j.1.vs.al_mod hpS.1
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
-    RS.sym RS.run RS.cur RS.vs RS.vc
+    RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have hks : L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.ksb s := L.ksb_wr _ _ _
   have hcpu : L.cpu (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.cpu s := L.cpu_wr _ _ _
   generalize L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at heq J1 hOS1 hks hcpu
