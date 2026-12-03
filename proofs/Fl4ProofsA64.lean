@@ -1089,3 +1089,5 @@ import Fl4ProofsA64.P1.S1aHiDelR
 import Fl4ProofsA64.P1.S1aR2AssignD
 import Fl4ProofsA64.P1.S1aStepR2A
 import Fl4ProofsA64.P1.S1aKtLvCol
+import Fl4ProofsA64.P1.S1aR2KtLevel
+import Fl4ProofsA64.P1.S1aR2Relabel
