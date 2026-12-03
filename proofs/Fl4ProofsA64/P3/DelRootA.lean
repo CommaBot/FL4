@@ -75,8 +75,9 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     (Da : DelArchA st ar AR) {s : S} {a : A} {σ : State Unit} {m : McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
-    {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr) (hr0 : root ≠ 0#u64)
-    (hsplit : ∀ p ∈ Z.Pp, ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w → w ≠ 0#u64 → untagA w = ptr → w = root)
+    {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
+    (hsplit : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p → ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w →
+      w ≠ 0#u64 → untagA w = ptr → w = root)
     (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
     (hbf : ∀ p ∈ Z.Pp, ∀ i : U64, i.val < 512 → ¬ BufW Bf (peAF p i))
     (hNA : ∀ p ∈ Z.Pp, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i)) :
@@ -87,10 +88,10 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
         (J7A st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
-  refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntA D.sub h16 hroot hr0 hcur hsplit) ?_
+  refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntA D.sub h16 hroot hcur hsplit) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
   dsimp only at jx hform ⊢
-  rcases hform with ⟨e, eσ⟩ | ⟨p, hp, hact, f, hk, e, hvm⟩
+  rcases hform with ⟨e, eσ⟩ | ⟨p, hp, hact, f, f', hk, e, hvm⟩
   · subst e
     subst eσ
     exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT⟩

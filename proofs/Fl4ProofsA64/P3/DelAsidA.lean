@@ -250,26 +250,37 @@ theorem JAtZAX.of_hwA (J : JAtZAX (L := L) AR Z s a σ m) {a' : A} {hw : HwRootA
     JAtZAX (L := L) AR { Z with hw := hw } s a' σ m :=
   ⟨{ J.1 with ar := h, rest := { J.1.rest with } }, { J.2.1 with }, { J.2.2.1 with }, { J.2.2.2 with }⟩
 
+theorem updKSc_selfA {σ : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {o : Fl4SpecA64.KernelObject}
+    (h : σ.kheap q = some o) : Sched.updKSc σ q o = σ := by
+  unfold Sched.updKSc
+  have : Function.update σ.kheap q (some o) = σ.kheap := by
+    funext p
+    by_cases e : p = q
+    · subst e; simp [h]
+    · simp [e]
+  rw [this]
+
 /-- **`delete_asid` at the joint relation** (module docstring). -/
 theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKeepsA ar AR) (D : DelArchA st ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
-    {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr) (hr0 : root ≠ 0#u64)
+    {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
     {x : Fl4SpecA64.Tcb} (hcur : σ.kheap σ.curThread = some (.tcb x))
-    (hsplit : ∀ p ∈ Z.Pp, ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w → w ≠ 0#u64 → untagA w = ptr → w = root) :
+    (hsplit : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p → ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w →
+      w ≠ 0#u64 → untagA w = ptr → w = root) :
     vspace.delete_asid st ar s a asid root ⦃ r => ∃ σ' hw,
       ((), σ') ∈ (Fl4SpecA64.deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
       JAtZAX (L := L) AR { Z with hw := hw } r.1 r.2 σ' m ∧
-      ((r.1 = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p ∧ ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
+      ((r.1 = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p ∧ ∃ f f', σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
         r.1 = L.wr s (peAF p (asid &&& 511#u64)) 0#u64 ∧
         VmA (Sched.updKSc σ (specPtr p) (.archObj (.asidPool
-          (Function.update f (Fl4SpecA64.asidLowBitsOf (asidOfA asid)) none)))) σ') ⦄ := by
+          f'))) σ') ⦄ := by
   have same : ∀ (hs : ((), σ) ∈ (Fl4SpecA64.deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1),
       ∃ σ' hw, ((), σ') ∈ (Fl4SpecA64.deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
         JAtZAX (L := L) AR { Z with hw := hw } s a σ' m ∧
-        ((s = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p ∧ ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
+        ((s = s ∧ σ' = σ) ∨ ∃ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p ∧ ∃ f f', σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
           s = L.wr s (peAF p (asid &&& 511#u64)) 0#u64 ∧
           VmA (Sched.updKSc σ (specPtr p) (.archObj (.asidPool
-            (Function.update f (Fl4SpecA64.asidLowBitsOf (asidOfA asid)) none)))) σ') :=
+            f'))) σ') :=
     fun hs => ⟨σ, Z.hw, hs, E.j, Or.inl ⟨rfl, rfl⟩⟩
   obtain ⟨i, ei, vi⟩ := shrA asid 9#u64 512 (by decide) rfl
   have hv127 : (i &&& 127#u64).val = asid.val / 512 := by
@@ -316,7 +327,7 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
     · cases he
     · rename_i hne
       injection he with he; injection he with he
-      exact hsplit pool hP _ rfl hne (specPtr_inj he)
+      exact hsplit pool hP hactP _ rfl hne (specPtr_inj he)
   rw [if_pos hw]
   have hflush : ∀ fa : Result A,
       (fa = ar.invalidate_stage2_vmid a asid ∨ (∃ y, fa = ar.invalidate_high_vspace a y) ∨
@@ -338,6 +349,25 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
       UScalar.eq_of_val_eq (by rw [and_maskA _ 7 _ rfl]; exact Nat.mod_eq_of_lt hlt)
     rw [e, hpool] at h
     exact h hp0 asid
+  by_cases hr0 : root = 0#u64
+  · -- the entry already holds 0: FL4 writes 0 again, l4v's `delete_asid` finds another entry
+    have hmem0 : L.mem s (peAF pool (asid &&& 511#u64)) = 0#u64 := hw.trans hr0
+    refine WP.spec_bind (L.write_spec s _ 0#u64) fun s1 e1 => ?_
+    subst e1
+    refine WP.spec_bind (sched.cur_thread.spec _) fun ct _ => ?_
+    refine WP.spec_mono (WP.spec_and (vspace.set_vm_root.same hA _ a1 ct) (D.vmRoot _ a1 _ ct ha1)) ?_
+    rintro r ⟨hs, hw', har⟩
+    have hall := FootA.aligned E.j.1 (fun c hc' off ho hal => bxi_nodes E.sys.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
+    have J0 : JAtZAX (L := L) AR Z (L.wr s (peAF pool (asid &&& 511#u64)) 0#u64) a σ m :=
+      E.j.of_mem ⟨L.ksb_wr _ _ _, L.cpu_wr _ _ _, fun b hb => by
+        by_cases e : b = peAF pool (asid &&& 511#u64)
+        · subst e; rw [L.mem_wr_same hW.al, hmem0]
+        · exact mem_wr_ne' hW.al (hall b hb) (Ne.symm e)⟩
+    refine ⟨σ, hw', deleteAsid_otherA ht hk (fun he => ?_), ?_,
+      Or.inr ⟨pool, hP, hactP, f, f, hk, hs, ?_⟩⟩
+    · rw [hent, hmem0, poolEntA_zero] at he; cases he
+    · rw [hs]; exact J0.of_hwA har
+    · rw [updKSc_selfA hk]; exact vmA_refl σ
   have hzero : L.mem s (atAF (L.ksb s) 0#u64) = pool → (asid &&& 511#u64) ≠ 0#u64 := by
     intro h0 hl
     have h := E.j.1.vs.asid0 (by rw [h0]; exact hp0)
@@ -357,7 +387,7 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
   rintro r ⟨hs, hw', har⟩
   obtain ⟨σ', hmem, hvm⟩ := deleteAsid_hitA (pt := specPtr ptr) ht hk
     (by rw [hent, hw]; unfold poolEntA; rw [if_neg hr0, hroot]) hcur
-  refine ⟨σ', hw', hmem, ?_, Or.inr ⟨pool, hP, hactP, f, hk, hs, hvm⟩⟩
+  refine ⟨σ', hw', hmem, ?_, Or.inr ⟨pool, hP, hactP, f, _, hk, hs, hvm⟩⟩
   rw [hs]
   exact (J.of_vmA hvm).of_hwA har
 
