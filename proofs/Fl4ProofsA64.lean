@@ -1131,4 +1131,5 @@ import Fl4ProofsA64.P1.S1aCSchedCtlA
 import Fl4ProofsA64.P1.S1aCSchedCtlB
 import Fl4ProofsA64.P1.S1aCSchedCtlC
 import Fl4ProofsA64.P1.S1aCSchedCtlD
+import Fl4ProofsA64.P1.S1aCXferTy
 import Fl4ProofsA64.P1.S1aCAll
