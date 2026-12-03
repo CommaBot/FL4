@@ -1305,4 +1305,111 @@ theorem receive_ipc.rpw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty
   · try simp only [Aeneas.Std.bind_ok]
     exact tail s1 a1 W1 hc1 st1 ⟨reply, s1, a1, eq1, Or.inl rfl⟩ hr1
 
+/-- **A looked-up cap is an `OS` slot's cap, typed** (MdbIrqH's `cspace.lookup_slot.cov`, the slot's `SlotTy`). -/
+theorem cspace.lookup_cap.os {s : S} (hT : SlotTy st H.tcbs H.omega H.frame H H.replies H.ntfns OS s) {t : U64}
+    (ht : t ∈ OS) (cptr : U64) :
+    cspace.lookup_cap st s t cptr ⦃ r => ∀ c, r = .Ok c →
+      ∃ x ∈ OS, capA st s x = c ∧ CapTyped H H.replies H.ntfns c ⦄ := by
+  unfold cspace.lookup_cap
+  refine WP.spec_bind (cspace.lookup_slot.cov hT ht cptr) fun r hr => ?_
+  rcases r with r1 | lf
+  · obtain ⟨hin, -⟩ := hr r1 rfl
+    simp only
+    rw [capA_eq, bind_ok]
+    exact (WP.spec_ok _).2 fun c e => by cases e; exact ⟨r1.slot, hin, rfl, (hT _ hin).capTy.1.1⟩
+  · exact (WP.spec_ok _).2 fun c e => by cases e
+
+section top
+variable {K : capability.Cap → Prop} {Ty : S → Prop} {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat}
+  {n : U64}
+
+set_option maxHeartbeats 64000000 in
+/-- **`handle_recv` keeps the S1a step post** (QueueXferA's `handle_recv.bxiA` cases): the caps looked up are `OS`
+slots' caps, typed (`cspace.lookup_cap.os`), so the endpoint, notification and reply they name are named;
+`receive_ipc.rpw`, `receive_signal.sw`, the cap faults (`handle_fault.rpw`), closed by `S1aStepR2K.ofRpPost`.
+Per-state facts: the current thread can block and is not inactive, its placement `Pz`, the existing [J]
+`RunVcpuInv` and `nvm` (contract §5), and the notification states (the existing [J] of QueueEntryA's `recvOK`,
+as `handle_recv.bxiA`'s `h3`). -/
+theorem syscall.handle_recv.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (blk rep : Bool)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
+    (h3 : ∀ n ∈ H.ntfns, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st H.tcbs s)
+    (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    syscall.handle_recv st ar s a blk rep ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := by
+  have hc0 := Pz.core0
+  have W : SW st H Cs OS Vc ia ie Ac s s := SW.start B Y h
+  have ht := hc.mem
+  have hcO : L.curW s ∈ OS := by have := I.ts _ ht 0#u64 (by simp); rwa [slotIdx0] at this
+  have fin : ∀ {r : S × A}, RpW st H Cs OS Vc ia ie Ac s r.1 → S1aStepR2K st Cs Ub Kt KLv ia ie n r.1 :=
+    fun P => S1aStepR2K.ofRpPost I P.post C Df R sep KC
+  have CF : ∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ =>
+      S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := fun cptr lf => by
+    unfold syscall.cap_fault_recv
+    step with sched.cur_thread.spec as ⟨t1, e1⟩
+    have e1' : t1 = L.curW s := e1
+    subst e1'
+    exact faults.handle_fault.s1a hA a _ _ I B Y h hks Pz hc hrun hRV C Df R sep KC
+  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+    (WP.spec_ok _).2 (fin (r := (s, a)) W.1)
+  have RI : ∀ (c rc : capability.Cap) (e : U64), capability.Cap.ptr c = ok e → H e = some .ep →
+      (∃ x ∈ OS, NamesA (capA st s x) e .ep) →
+      (∀ p g, rc = .Reply p g → p ∈ H.replies ∧ ∃ x ∈ OS, ∃ g', capA st s x = .Reply p g') →
+      endpoint.receive_ipc st ar s a (L.curW s) c blk rc ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+    fun c rc e hp hH hn hr => WP.spec_mono (receive_ipc.rpw hA a _ c blk rc e I hc0 hks Pz W hc hrun hp hH
+      (fun k hk => by rw [hH] at hk; cases hk; exact hn) hr hRV hvm) fun r hh => fin hh
+  have RS : ∀ p, p ∈ H.ntfns → H p = some .ntfn → (∃ x ∈ OS, NamesA (capA st s x) p .ntfn) →
+      notification.receive_signal st ar s a (L.curW s) p blk ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH (h3 p hn)
+      (hRV.zero ht hvm) (fun k hk _ => by rw [hH] at hk; cases hk; exact hx)) fun r hh => fin hh.1
+  have hlk := cspace.lookup_cap.os (s := s) Pz.ty hcO
+  unfold syscall.handle_recv
+  step with sched.cur_thread.spec as ⟨t, et⟩
+  have et' : t = L.curW s := et
+  subst et'
+  step with obj.Tcb.reg.spec as ⟨cptr⟩
+  refine WP.spec_bind (hlk cptr) fun r hr => ?_
+  split
+  · rename_i c
+    obtain ⟨xc, hxc, exc, hct⟩ := hr c rfl
+    split
+    all_goals first | exact CF _ _ | skip
+    · -- an endpoint cap
+      rename_i p b x rcv z w
+      have hpH := hct.1 p b x rcv z w rfl
+      have hn : ∃ y ∈ OS, NamesA (capA st s y) p .ep := ⟨xc, hxc, by rw [exc]; exact names_ep⟩
+      split
+      · split
+        · step with obj.Tcb.reg.spec as ⟨rptr⟩
+          refine WP.spec_bind (hlk rptr) fun r1 hr1 => ?_
+          split
+          · rename_i c1
+            obtain ⟨x1, hx1, ex1, hct1⟩ := hr1 c1 rfl
+            split
+            all_goals first | exact CF _ _ | skip
+            exact RI _ _ p rfl hpH hn (fun q g e => ⟨hct1.2.2 q g e, x1, hx1, g, by rw [ex1, e]⟩)
+          · split
+            all_goals first | exact ok0 | exact CF _ _
+        · exact RI _ _ p rfl hpH hn (fun q g e => by cases e)
+      · exact CF _ _
+    · -- a notification cap
+      rename_i p b x rcv
+      obtain ⟨hpN, hpH⟩ := hct.2.1 p b x rcv rfl
+      have hn : ∃ y ∈ OS, NamesA (capA st s y) p .ntfn := ⟨xc, hxc, by rw [exc]; exact names_ntfn⟩
+      refine WP.spec_bind (obj.Ntfn.bound_tcb.val s p) fun bd _ => ?_
+      split
+      · split
+        · split
+          · exact CF _ _
+          · exact RS p hpN hpH hn
+        · exact RS p hpN hpH hn
+      · exact CF _ _
+  · split
+    all_goals first | exact ok0 | exact CF _ _
+
+end top
+
 end Fl4ProofsA64.P1.W7.R.ST
