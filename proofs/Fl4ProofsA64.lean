@@ -1592,6 +1592,8 @@ import Fl4ProofsA64.P3.DelIrqHookA
 import Fl4ProofsA64.P3.ScDonQueuedA
 import Fl4ProofsA64.P3.ReplyNotIdleA
 import Fl4ProofsA64.P3.ReplyStallA
+import Fl4ProofsA64.P3.ReplyHookStallA
+import Fl4ProofsA64.P3.ReplyHookNoopA
 import Fl4ProofsA64.P3.ReplyRemoveQA
 import Fl4ProofsA64.P3.DelNtfnHookA
 import Fl4ProofsA64.P3.DelAsidSpecA
