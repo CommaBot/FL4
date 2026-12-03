@@ -16,6 +16,8 @@ of root CNode slots 2, 3, 10), as l4v's `init_cdt`.
 New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.Stage3J7A
+import Fl4ProofsA64.P3.Stage3KtA
+import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P1.MdbBootInvA
 open Aeneas Aeneas.Std Result
 
@@ -58,17 +60,17 @@ end boot
 
 section conc
 open Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Endp
-local notation "KB" => (1073741824#u64 : U64)
-local notation "IB" => (2147483648#u64 : U64)
+local notation "KB" => (18446603337294938112#u64 : U64)
+local notation "IB" => (18446603338368679936#u64 : U64)
 
 private theorem bootConstsA : BootLayA IB 128 ∧ BootKsA KB IB 128 := by
-  have hi : (IB : U64).val = 2147483648 := by simp
-  have hk : (KB : U64).val = 1073741824 := by simp
+  have hi : (IB : U64).val = 18446603338368679936 := by simp
+  have hk : (KB : U64).val = 18446603337294938112 := by simp
   have hsc : 18446603336221208576 < (IB : U64).val ∨ (IB : U64).val + 128 * 8192 ≤ 18446603336221208576 :=
-    Or.inr (by rw [hi]; omega)
+    Or.inl (by rw [hi]; omega)
   have hsk : 18446603336221208576 < (KB : U64).val ∨ (KB : U64).val + 788736 ≤ 18446603336221208576 :=
-    Or.inr (by rw [hk]; omega)
-  exact ⟨bootLayA_of bootLay_ex hsc, bootKsA_of bootLay_ex hsk⟩
+    Or.inl (by rw [hk]; omega)
+  exact ⟨bootLayA_of bootLayC_ex hsc, bootKsA_of bootLayC_ex hsk⟩
 
 /-- **The `w0` entry record with J5 and J7 concrete.** -/
 theorem boot_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hKT : NoKtDescA ar) {a : A}
@@ -80,23 +82,34 @@ theorem boot_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.
       (bootSchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst ar n)) (bootS KB IB 128 r now mt) a
       (bootSA KB IB 128 now mt) (bootMA IB 128) :=
   boot_stage3_ex AR r now mt Lv hAR hnc hnn (J5A bst) (J7A bst (J7R2A bst ar n))
-    (w0_J5A bootLay_ex bootConstsA.1 bootConstsA.2 _ _) (w0_J7A ar hKT bootLay_ex n _ _)
+    (w0_J5A bootLayC_ex bootConstsA.1 bootConstsA.2 _ _) (w0_J7A ar hKT bootLayC_ex n _ _)
 
-/-- **The `w1` entry record with J5 and J7 concrete.** -/
-theorem w1_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hKT : NoKtDescA ar) {a : A}
+/-- **The `w1` entry record with J5 and J7 concrete**, at the heap `KtH (w1H …) {kt}` and the arch `w1Ar ar` (one
+kernel TTBR1 table). -/
+theorem w1_stage3_conc {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A}
     (r now mt sl : U64) (uw : U64 → U64) (n : U64)
     (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
     (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
-    JStage3EntryA bst AR (w1ZA KB IB 128) (w1H KB IB 128) (w1OS KB IB 128) w1U (w1H KB IB 128).scs
+    JStage3EntryA bst AR (w1ZA KB IB 128) (KtH (w1H KB IB 128) {bwv KTb}) (w1OS KB IB 128) w1U (w1H KB IB 128).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 128 r now mt sl uw) w1Tb w1Lv
       (IB : U64).val ((IB : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
-      (w1SchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst ar n)) (w1S KB IB 128 r now mt sl uw) a
+      (w1SchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (w1S KB IB 128 r now mt sl uw) a
       (w1SUA KB IB 128 now mt sl uw) (w1MA IB 128) := by
-  have hi : (IB : U64).val = 2147483648 := by simp
-  have hk : (KB : U64).val = 1073741824 := by simp
-  have P : BootLay1 KB IB 128 := ⟨bootLay_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩
-  exact w1_stage3_ex AR r now mt sl uw hAR hnc hnn hsl (J5A bst) (J7A bst (J7R2A bst ar n))
-    (w1_J5A P bootConstsA.1 bootConstsA.2 _ _) (w1_J7A_full ar hKT P n _ _)
+  have hi : (IB : U64).val = 18446603338368679936 := by simp
+  have hk : (KB : U64).val = 18446603337294938112 := by simp
+  have P : BootLay1 KB IB 128 := ⟨bootLayC_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩
+  have J := w1_stage3_ex AR (a := a) r now mt sl uw hAR hnc hnn hsl (fun _ _ _ _ _ _ => True)
+    (fun _ _ _ _ _ _ => True) trivial trivial
+  refine J.addKt (KtOut.noUb (w1K_out P)) (fun _ h => absurd h (Set.notMem_empty _)) (fun q hq b hb => ?_)
+    (fun y hy p size rights mapped ept asid va h => ?_)
+    (w1_J5A (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P bootConstsA.1 bootConstsA.2
+      (w1SUA KB IB 128 now mt sl uw) (w1MA IB 128))
+    (w1_J7A_full (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) ar P n (w1SUA KB IB 128 now mt sl uw)
+      (w1MA IB 128))
+  · have hq' := ktv hq
+    obtain ⟨-, h1, h2⟩ := hb
+    omega
+  · exact (w1_noDevFrA P hy h).elim
 
 end conc
 

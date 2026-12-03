@@ -16,6 +16,7 @@ P3 (aarch64, A64-P3 S3 gen 27, ruling 23:23Z item 2): **`FinInvA` (`P3/FinDefsA`
 No named premise; new module, no existing statement changed.
 -/
 import Fl4ProofsA64.P3.FinDefsA
+import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.JEntW1A
 open Aeneas Aeneas.Std Result
 
@@ -64,13 +65,13 @@ end w0
 
 /-- **`FinInvA` at A64-Boot's concrete `w0`** (the ghosts, memory and spec state of `boot_jEntA_ex`). -/
 theorem finInv_w0A_ex (r now mt : U64) :
-    FinInvA (bootZA 1073741824#u64 2147483648#u64 128).th
-      (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt)) (bootSA 1073741824#u64 2147483648#u64 128 now mt)
-      (bootZA 1073741824#u64 2147483648#u64 128).G := by
-  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
-  exact finInv_w0A (bootLayA_of bootLay_ex (Or.inr (by rw [hi]; omega)))
-    (bootKsA_of bootLay_ex (Or.inr (by rw [hk]; omega))) _ now mt
+    FinInvA (bootZA 18446603337294938112#u64 18446603338368679936#u64 128).th
+      (bL.mem (bootS 18446603337294938112#u64 18446603338368679936#u64 128 r now mt)) (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt)
+      (bootZA 18446603337294938112#u64 18446603338368679936#u64 128).G := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  exact finInv_w0A (bootLayA_of bootLayC_ex (Or.inl (by rw [hi]; omega)))
+    (bootKsA_of bootLayC_ex (Or.inl (by rw [hk]; omega))) _ now mt
 
 /-! ## `w1`: the root slots' references -/
 
@@ -273,13 +274,13 @@ end mem
 
 /-- **`FinInvA` at A64-Boot's concrete `w1`** (the ghosts, memory and spec state of `w1_jEntA_ex`). -/
 theorem finInv_w1A_ex (r now mt sl : U64) (uw : U64 → U64) :
-    FinInvA (w1ZA 1073741824#u64 2147483648#u64 128).th
-      (bL.mem (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)) (w1SA 1073741824#u64 2147483648#u64 128 now mt sl)
-      (w1ZA 1073741824#u64 2147483648#u64 128).G := by
-  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
-  have P := Fl4ProofsA64.P2.BootEpB.bootLay1_ex
-  exact finInv_w1A P (bootLayA_of P.w0 (Or.inr (by rw [hi]; omega))) (bootKsA_of P.w0 (Or.inr (by rw [hk]; omega)))
+    FinInvA (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128).th
+      (bL.mem (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)) (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl)
+      (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128).G := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  have P := bootLay1C_ex
+  exact finInv_w1A P (bootLayA_of P.w0 (Or.inl (by rw [hi]; omega))) (bootKsA_of P.w0 (Or.inl (by rw [hk]; omega)))
 
 end
 

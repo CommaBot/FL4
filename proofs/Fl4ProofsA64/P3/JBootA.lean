@@ -73,9 +73,9 @@ structure BootKsA (kb ib : U64) (nc : Nat) : Prop where
   al : kb.val % 32 = 0
   scOff : 18446603336221208576 < kb.val ∨ kb.val + ksSizeA ≤ 18446603336221208576
 
-/-- `BootLayA` at A64-Boot's `boot_witness` constants (`ib = 2^31`, 128 cores). -/
-theorem bootLayA_ex : BootLayA 2147483648#u64 128 := ⟨by decide, by decide, by decide, by decide, by decide,
-  Or.inr (by decide)⟩
+/-- `BootLayA` at A64-Boot's `boot_witness` constants (`ib = PPTR_BASE + 2^31`, 128 cores). -/
+theorem bootLayA_ex : BootLayA 18446603338368679936#u64 128 := ⟨by decide, by decide, by decide, by decide, by decide,
+  Or.inl (by decide)⟩
 
 section lay
 variable {ib : U64} {nc : Nat} (hL : BootLayA ib nc)

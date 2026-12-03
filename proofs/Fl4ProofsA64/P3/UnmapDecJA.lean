@@ -370,7 +370,7 @@ end
 open Fl4ProofsA64.P1.W7.R.ST.BootWit in
 /-- `VsPgOffOSA` at A64-Boot's concrete `w1` (its `SlotApA`, `w1_jEntA_ex`). -/
 theorem vsPgOffOS_w1A :
-    VsPgOffOSA (w1ZA 1073741824#u64 2147483648#u64 128) (w1OS 1073741824#u64 2147483648#u64 128) :=
+    VsPgOffOSA (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) :=
   VsPgOffOSA.of_apA (w1_jEntA_ex (A := Unit) (a := ()) (fun _ _ => True) 0#u64 0#u64 0#u64 0#u64 (fun _ => 0#u64)
     none trivial).1.ap
 

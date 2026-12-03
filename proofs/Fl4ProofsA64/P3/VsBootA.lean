@@ -11,12 +11,13 @@ mt`, abstract `bootSA kb ib nc now mt`, ghosts `bootZA kb ib nc`).
 * **`boot_hwTieA`** (gen 2: for every Stage-2 ghost `s2`, the Stage-2 part vacuous, `boot_vcpuOfA`):
   `HwTieA (bootZA kb ib nc) s2 (bootSA kb ib nc now mt)`: the boot ghost root `bootHwA` (l4v's global
   user VSpace, no ASID) is what `set_vm_root` of core 0's idle thread installs (its slot 1 is null);
-* **`boot_vsA_ex`**: all three at A64-Boot's concrete layout (`kb = 2^30`, `ib = 2^31`, 128 cores).
+* **`boot_vsA_ex`**: all three at A64-Boot's concrete layout (`kb = PPTR_BASE + 2^30`, `ib = PPTR_BASE + 2^31`, 128 cores).
 
 Not covered: `w1` (A64-Boot's `BootW1`: the root task's ASID pool, VSpace root and the 0 → 0 → 2 → L3 walk); sized
 in the handoff. No named premise; the layout facts are A64-Boot's `BootLay` (`BootLayA` for the idle area).
 -/
 import Fl4ProofsA64.P3.VsInvA
+import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.JBootW0A
 open Aeneas Aeneas.Std Result
 
@@ -107,11 +108,11 @@ end
 
 /-- **The VSpace witness at A64-Boot's concrete `w0`** (module docstring; the layout of `jbootA_w0_ex`). -/
 theorem boot_vsA_ex (r now mt : U64) (Lv : U64 → Nat) (s2 : Option HwRootA) :
-    VsRelA ∅ ∅ Lv ∅ ∅ (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt))
-      (bL.ksb (bootS 1073741824#u64 2147483648#u64 128 r now mt)) (bootSA 1073741824#u64 2147483648#u64 128 now mt) ∧
-    SpecVsA (bootSA 1073741824#u64 2147483648#u64 128 now mt) ∧
-    HwTieA (bootZA 1073741824#u64 2147483648#u64 128) s2 (bootSA 1073741824#u64 2147483648#u64 128 now mt) :=
-  ⟨boot_vsRelA_s bootLay_ex Lv, boot_specVsA bootLayA_ex, boot_hwTieA bootLayA_ex s2⟩
+    VsRelA ∅ ∅ Lv ∅ ∅ (bL.mem (bootS 18446603337294938112#u64 18446603338368679936#u64 128 r now mt))
+      (bL.ksb (bootS 18446603337294938112#u64 18446603338368679936#u64 128 r now mt)) (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt) ∧
+    SpecVsA (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt) ∧
+    HwTieA (bootZA 18446603337294938112#u64 18446603338368679936#u64 128) s2 (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt) :=
+  ⟨boot_vsRelA_s bootLayC_ex Lv, boot_specVsA bootLayA_ex, boot_hwTieA bootLayA_ex s2⟩
 
 end
 

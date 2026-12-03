@@ -11,6 +11,7 @@ P3 (aarch64, A64-P3 S3 gen 29, ruling 00:45Z item 3): **`PtCapInA` (`P3/FinKeepA
 No named premise. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.FinBootA
+import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.FinKeepA
 open Aeneas Aeneas.Std Result
 
@@ -35,11 +36,11 @@ end w0
 
 /-- **`PtCapInA` at A64-Boot's concrete `w0`** (the ghosts and memory of `boot_jEntA_ex`). -/
 theorem ptCapIn_w0A_ex (r now mt : U64) :
-    PtCapInA (bootZA 1073741824#u64 2147483648#u64 128) (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt)) := by
-  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
-  exact ptCapIn_w0A (bootLayA_of bootLay_ex (Or.inr (by rw [hi]; omega)))
-    (bootWordsA_w0 (r := r) (mt := mt) bootLay_ex (Or.inr (by rw [hi]; omega)) (Or.inr (by rw [hk]; omega)))
+    PtCapInA (bootZA 18446603337294938112#u64 18446603338368679936#u64 128) (bL.mem (bootS 18446603337294938112#u64 18446603338368679936#u64 128 r now mt)) := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  exact ptCapIn_w0A (bootLayA_of bootLayC_ex (Or.inl (by rw [hi]; omega)))
+    (bootWordsA_w0 (r := r) (mt := mt) bootLayC_ex (Or.inl (by rw [hi]; omega)) (Or.inl (by rw [hk]; omega)))
 
 /-! ## `w1` -/
 
@@ -90,12 +91,12 @@ end w1
 
 /-- **`PtCapInA` at A64-Boot's concrete `w1`** (the ghosts and memory of `w1_jEntA_ex`). -/
 theorem ptCapIn_w1A_ex (r now mt sl : U64) (uw : U64 → U64) :
-    PtCapInA (w1ZA 1073741824#u64 2147483648#u64 128)
-      (bL.mem (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)) := by
-  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
-  have P := Fl4ProofsA64.P2.BootEpB.bootLay1_ex
-  exact ptCapIn_w1A (bootLayA_of P.w0 (Or.inr (by rw [hi]; omega))) (bootKsA_of P.w0 (Or.inr (by rw [hk]; omega))) P
+    PtCapInA (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128)
+      (bL.mem (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)) := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  have P := bootLay1C_ex
+  exact ptCapIn_w1A (bootLayA_of P.w0 (Or.inl (by rw [hi]; omega))) (bootKsA_of P.w0 (Or.inl (by rw [hk]; omega))) P
 
 end
 

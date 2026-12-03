@@ -12,7 +12,7 @@ under the layout `BootLay kb ib nc`. This module proves
   node words `nodeW`, the idle TCB words `tcbW`, the idle SC words `scW`: `nodeM`, `tcbM`, `tcbV`, `scM`);
 * **`jbootA_w0`**: `JAtZAX ∧ SInvXA` at `w0` against `bootSA kb ib nc now mt`, for any `kb`, `ib`, `nc`, `r`, `now`, `mt`
   with `BootLay` and `hsc`;
-* **`jbootA_w0_ex`**: the same at A64-Boot's concrete `boot_witness` layout (`kb = 2^30`, `ib = 2^31`, 128 cores),
+* **`jbootA_w0_ex`**: the same at A64-Boot's concrete `boot_witness` layout (`kb = PPTR_BASE + 2^30`, `ib = PPTR_BASE + 2^31`, 128 cores),
   where `hsc` is closed; the only premise left is the arch relation at boot;
 * the P3 boot ghosts are P1's at `w0`: **`bootTA_eq`** (the TCBs are `bootH`'s), **`bootCA_eq`** (gen 3: the SCs
   are `bootH`'s, `JEntA.scs`) and **`bootOS_eq`** (gen 6: the slots of `bootThA` are A64 P1's `bootOS kb ib nc`,
@@ -28,6 +28,7 @@ concrete layout. No new [J] / [W].
 `bootSA` (S4's CNode / untyped / VSpace rows).
 -/
 import Fl4ProofsA64.P3.JBootA
+import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P1.BootWit
 open Aeneas Aeneas.Std Result
 
@@ -221,14 +222,14 @@ theorem jbootA_w0 {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay 
       SInvXA (bootSA kb ib nc now mt) (bootMA ib nc) nc :=
   jbootA AR (bootLayA_of P hsc) (bootWordsA_w0 P hsc hsk) hAR
 
-/-- **`jbootA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores; any `r`, `now`, `mt`). -/
+/-- **`jbootA` at A64-Boot's concrete witness** (`kb = PPTR_BASE + 2^30`, `ib = PPTR_BASE + 2^31`, 128 cores; any `r`, `now`, `mt`). -/
 theorem jbootA_w0_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
-    JAtZAX (L := bL) AR (bootZA 1073741824#u64 2147483648#u64 128) (bootS 1073741824#u64 2147483648#u64 128 r now mt)
-      a (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128) ∧
-      SInvXA (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128) 128 := by
-  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
-  exact jbootA_w0 AR bootLay_ex (Or.inr (by rw [hi]; omega)) (Or.inr (by rw [hk]; omega)) hAR
+    JAtZAX (L := bL) AR (bootZA 18446603337294938112#u64 18446603338368679936#u64 128) (bootS 18446603337294938112#u64 18446603338368679936#u64 128 r now mt)
+      a (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt) (bootMA 18446603338368679936#u64 128) ∧
+      SInvXA (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt) (bootMA 18446603338368679936#u64 128) 128 := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  exact jbootA_w0 AR bootLayC_ex (Or.inl (by rw [hi]; omega)) (Or.inl (by rw [hk]; omega)) hAR
 
 /-! ## The P3 boot ghosts are P1's -/
 

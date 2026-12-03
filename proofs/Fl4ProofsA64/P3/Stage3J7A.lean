@@ -10,10 +10,9 @@ S1a inputs of `P3/Stage3A`'s unified record.
   * [J] `schedApart`: the VCPU words are off the kernel-state globals `[0, 223488)`. `VrOK` and `VcH` do not give it;
     its producer is A64 P1's `VcTy.ks`.
   `R Pt` is the remaining part: **`J7R2A`**, `S1aR2` with `S1aKtUt`.
-* **Boot**: `w0_J7A` proves the whole of `J7A (J7R2A n)`. `w1_J7A` proves it from `R w1Pt`, and
-  `w1_J7A_full` supplies that part with A64 P1's `w1_s1aR2Plain` (`S1aR2` at the record's heap, no kernel table).
-
-New module; no existing statement changed.
+* **Boot**: `w0_J7A` proves the whole of `J7A (J7R2A n)`. `w1_J7A` proves it at the heap `KtH (w1H …) {kt}` from
+  `R (w1Pt ∪ {kt})`, and `w1_J7A_full` supplies that part with A64 P1's `w1K_s1aStepEntry` (`S1aR2` with the one kernel
+  table `kt`) at the arch `w1Ar ar`.
 -/
 import Fl4ProofsA64.P3.Stage3BootA
 import Fl4ProofsA64.P1.S1aStepR2Boot
@@ -22,6 +21,8 @@ import Fl4ProofsA64.P1.BootW1Items
 import Fl4ProofsA64.P1.BootMdb1
 import Fl4ProofsA64.P1.S1aVsUnmB
 import Fl4ProofsA64.P1.S1aKTab
+import Fl4ProofsA64.P1.S1aBootK
+import Fl4ProofsA64.P3.Stage3KtA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -42,8 +43,7 @@ def J7R2A {A : Type} (ar : machine.Arch A) (n : U64) (Pt : Set U64) : JSlotA S :
     S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv
 
 /-- **The boot-arch condition of the boot witnesses** (`KTab.empty`'s hypothesis): no kernel TTBR1 level-0 entry is a
-table descriptor. A hypothesis of the `w0` / `w1` witnesses, to be discharged unconditionally by the `S1aBootK`
-`w1H + kt` move (pre-PR gate). It speaks of the machine arch `ar` only, independently of `hAR : AR a bootHwA`
+table descriptor. A hypothesis of the `w0` witness only (`w1` takes the arch `w1Ar ar` with one kernel table instead). It speaks of the machine arch `ar` only, independently of `hAR : AR a bootHwA`
 (`AR` relates the abstract arch state `a`). -/
 def NoKtDescA {A : Type} (ar : machine.Arch A) : Prop :=
   ∀ (a : A) (i e : U64), i.val < 511 → ar.kernel_ttbr1_entry a 0#u64 i = ok e → (e &&& 3#u64) ≠ 3#u64
@@ -141,15 +141,36 @@ theorem w0_J7A {A : Type} (ar : machine.Arch A) (hKT : NoKtDescA ar) (P : BootLa
   · obtain ⟨v, hv, -⟩ := hb
     exact absurd hv (Set.notMem_empty v)
 
-/-- **J7 at `w1`**, given the `S1aR2` part at the record's heap (module docstring). -/
+/-- **J7 at `w1`**, at the record heap with the one kernel table `kt` (`KtH (w1H …) {kt}`), given the `S1aR2` part at
+`Pt = w1Pt ∪ {kt}` (module docstring). -/
 theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState)
-    (hR : R w1Pt (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) σ m) :
-    J7A bst R (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) σ m := by
+    (hR : R (w1Pt ∪ {bwv KTb}) (w1ZA kb ib nc) (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc)
+      (w1S kb ib nc r now mt sl uw) σ m) :
+    J7A bst R (w1ZA kb ib nc) (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) σ m := by
   have col := w1_column (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P Set.univ
   obtain ⟨⟨hcase, -, hpn, -, -, -, -, -, hvc, -, huo, -⟩, hkb, hup, -, hnt⟩ := col
-  refine ⟨w1Pt, w1Ub, w1_vrOK P, hpn, ⟨hcase, hkb, hnt, hup, VcH.empty _⟩,
-    ⟨w1_ubFr P, huo, w1_frameOK P⟩, hvc, w1_devFrAl P, (w1_s1aPtCol P).hi, ?_, fun b hb => ?_, hR⟩
-  · have tb : ∀ p, p ∈ w1Tb → p ∈ w1Pt := by
+  have X := w1K_out (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have B := w1K_bundle (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have ks := X.ksOff (w1H_ksOff P)
+  have eT : (KtH (w1H kb ib nc) {bwv KTb}).tcbs = (w1H kb ib nc).tcbs := X.addOKP.tcbs_eq (by simp)
+  have hg := X.hg
+  have arm : S1aArmCol bst (KtH (w1H kb ib nc) {bwv KTb}) (bootCs nc) (w1OS kb ib nc) ∅ w1Ub
+      (w1S kb ib nc r now mt sl uw) := by
+    refine ⟨⟨fun x hx => ?_, by rw [eT]; exact hcase.ts, PoolOff.addKt X hcase.po,
+        fun i => WP.spec_mono (hcase.pobj i) fun _ h hne => hg _ _ (h hne)⟩,
+      ⟨ks.1, ks.2, hkb.slotKs, hkb.ksU, fun hi h => X.addOKP.omega_sub (hkb.hT hi h)⟩,
+      fun b hb p h => hnt b hb p ((X.addOKP.some_ne (by simp)).1 h), hup, VcH.empty _⟩
+    obtain ⟨h1, q, k, hq, h2⟩ := hcase.slot x hx
+    exact ⟨h1, q, k, hg _ _ hq, h2⟩
+  refine ⟨w1Pt ∪ {bwv KTb}, w1Ub, B.2.2.2.2.1, hpn, arm,
+    ⟨w1_ubFr P, huo, fun y hy ptr size rights x1 x2 x3 x4 hc bits hb =>
+      hg _ _ (w1_frameOK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P y hy ptr size rights x1 x2 x3 x4 hc
+        bits hb)⟩,
+    hvc, w1_devFrAl P, (w1_s1aPtCol P).hi, ?_, fun b hb => ?_, hR⟩
+  · intro p hp
+    refine Or.inl ?_
+    revert p hp
+    have tb : ∀ p, p ∈ w1Tb → p ∈ w1Pt := by
       rintro p (h | h | h | h)
       · exact Or.inl h
       · exact Or.inr (Or.inr (Or.inl h))
@@ -187,12 +208,19 @@ theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4Spec
   · obtain ⟨v, hv, -⟩ := hb
     exact absurd hv (Set.notMem_empty v)
 
-/-- **J7 at `w1`**, complete (`w1_s1aR2Plain`). -/
-theorem w1_J7A_full {A : Type} (ar : machine.Arch A) (hKT : NoKtDescA ar) (P : BootLay1 kb ib nc) (n : U64) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
-    J7A bst (J7R2A bst ar n) (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) σ m := by
-  obtain ⟨R2, sep⟩ := w1_s1aR2Plain (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (fun _ => 0)
+/-- **J7 at `w1`**, complete, at the arch `w1Ar ar` with its one kernel table (`w1K_s1aStepEntry`, `w1Ar`):
+no condition on the boot arch's kernel TTBR1 entries. -/
+theorem w1_J7A_full {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n : U64) (σ : Fl4SpecA64.State Unit)
+    (m : Fl4SpecA64.McState) :
+    J7A bst (J7R2A bst (w1Ar ar) n) (w1ZA kb ib nc) (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc)
+      (w1S kb ib nc r now mt sl uw) σ m := by
+  obtain ⟨Pp, -, R2, sep⟩ := w1K_s1aStepEntry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (fun _ => 0)
     (fun _ => 0) n
-  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep, KTab.empty _ hKT⟩
+  have kt : KTab (w1Ar ar) {bwv KTb} (Function.update w1Lv (bwv KTb) 1) := by
+    refine ⟨fun a i e hi he h3 => ?_⟩
+    obtain ⟨h1, -⟩ := (w1Ar_ktab ar).l0 a i e hi he h3
+    exact ⟨h1, by rw [Set.mem_singleton_iff.1 h1]; simp⟩
+  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep, kt⟩
 
 end boot
 

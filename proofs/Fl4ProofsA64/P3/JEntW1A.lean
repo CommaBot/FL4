@@ -16,13 +16,14 @@ counterpart is `JBoot`'s `w1`; the A64 `w0` counterparts are `P3/JBootA` / `P3/J
 * **`w1_jEntA`** (`JEntA` at `w1`: `SysInvA` from A64-Boot's `w1_sysParts`, the queues `w1_bxiQ`, `SlotApA`, and gen
   13's `pp` (`w1Pp` is A64-Boot gen 7's pool set), `s1` (`w1Tb` itself), `ko` (`w1H_ksOff`), `ptH` (the pool and the
   tables are `other 12` pages of `w1H`)) and **`w1_jEntA_ex`** (with `SInvXA`, `SpecVsA`, `HwTieA`, at A64-Boot's
-  concrete layout `kb = 2^30`, `ib = 2^31`, 128 cores; as `boot_jEntA_ex` at `w0`).
+  concrete layout `kb = PPTR_BASE + 2^30`, `ib = PPTR_BASE + 2^31`, 128 cores; as `boot_jEntA_ex` at `w0`).
 
 Premises: `hAR : AR a bootHwA` **[P]** (the arch relation at boot, as at `w0`: the current thread is still idle);
 `hsc` / `hsk` (w0's distance of the idle area and the block from l4v's `idle_sc_ptr`) as hypotheses of the generic
 form, closed at the concrete layout. No new premise. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.JBootW1SA
+import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P2.BootSysA
 open Aeneas Aeneas.Std Result
@@ -627,26 +628,26 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
 
 end
 
-/-- **`JEntA` at A64-Boot's concrete `w1`** (`kb = 2^30`, `ib = 2^31`, 128 cores; any `r`, `now`, `mt`, `sl`, `uw`),
+/-- **`JEntA` at A64-Boot's concrete `w1`** (`kb = PPTR_BASE + 2^30`, `ib = PPTR_BASE + 2^31`, 128 cores; any `r`, `now`, `mt`, `sl`, `uw`),
 with `SInvXA`, `SpecVsA` and the hardware-root tie (as `boot_jEntA_ex` at `w0`). -/
 theorem w1_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
     (s2 : Option HwRootA) (hAR : AR a bootHwA) :
-    JEntA (L := bL) AR (w1ZA 1073741824#u64 2147483648#u64 128) (w1H 1073741824#u64 2147483648#u64 128)
-      (w1OS 1073741824#u64 2147483648#u64 128) w1U (w1H 1073741824#u64 2147483648#u64 128).scs
-      (Fl4ProofsA64.P2.BootEpB.w1Pp 1073741824#u64 2147483648#u64 128 r now mt sl uw) w1Tb w1Lv
-      (2147483648#u64 : U64).val ((2147483648#u64 : U64).val + 128 * 8192)
-      (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) a (w1SA 1073741824#u64 2147483648#u64 128 now mt sl)
-      (w1MA 2147483648#u64 128) ∧
-    SInvXA (w1SA 1073741824#u64 2147483648#u64 128 now mt sl) (w1MA 2147483648#u64 128) 128 ∧
-    SpecVsA (w1SA 1073741824#u64 2147483648#u64 128 now mt sl) ∧
-    HwTieA (w1ZA 1073741824#u64 2147483648#u64 128) s2 (w1SA 1073741824#u64 2147483648#u64 128 now mt sl) := by
-  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
-  have P := Fl4ProofsA64.P2.BootEpB.bootLay1_ex
-  have hsc : 18446603336221208576 < (2147483648#u64 : U64).val ∨
-      (2147483648#u64 : U64).val + 128 * 8192 ≤ 18446603336221208576 := Or.inr (by rw [hi]; omega)
-  have hsk : 18446603336221208576 < (1073741824#u64 : U64).val ∨
-      (1073741824#u64 : U64).val + 788736 ≤ 18446603336221208576 := Or.inr (by rw [hk]; omega)
+    JEntA (L := bL) AR (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
+      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) w1U (w1H 18446603337294938112#u64 18446603338368679936#u64 128).scs
+      (Fl4ProofsA64.P2.BootEpB.w1Pp 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) w1Tb w1Lv
+      (18446603338368679936#u64 : U64).val ((18446603338368679936#u64 : U64).val + 128 * 8192)
+      (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) a (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl)
+      (w1MA 18446603338368679936#u64 128) ∧
+    SInvXA (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl) (w1MA 18446603338368679936#u64 128) 128 ∧
+    SpecVsA (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl) ∧
+    HwTieA (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) s2 (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl) := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  have P := bootLay1C_ex
+  have hsc : 18446603336221208576 < (18446603338368679936#u64 : U64).val ∨
+      (18446603338368679936#u64 : U64).val + 128 * 8192 ≤ 18446603336221208576 := Or.inl (by rw [hi]; omega)
+  have hsk : 18446603336221208576 < (18446603337294938112#u64 : U64).val ∨
+      (18446603337294938112#u64 : U64).val + 788736 ≤ 18446603336221208576 := Or.inl (by rw [hk]; omega)
   have hL := bootLayA_of P.w0 hsc
   have hK := bootKsA_of P.w0 hsk
   have hW := bootWordsA_w0 (r := r) (now := now) (mt := mt) P.w0 hsc hsk
