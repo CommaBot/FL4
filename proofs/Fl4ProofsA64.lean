@@ -1672,3 +1672,8 @@ import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA
 import Fl4ProofsA64.P3.DelUnmapSpecA
 import Fl4ProofsA64.P3.DelVsKeepA
+import Fl4ProofsA64.P3.DelSysKeepA
+import Fl4ProofsA64.P3.DelZeroKeepA
+import Fl4ProofsA64.P3.DelUnmapLeafA
+import Fl4ProofsA64.P3.DelVaA
+import Fl4ProofsA64.P3.FinHookPtA
