@@ -1692,4 +1692,8 @@ import Fl4ProofsA64.P3.DelRdXA
 import Fl4ProofsA64.P3.DelRestoreA
 import Fl4ProofsA64.P3.DelSlotWA
 import Fl4ProofsA64.P3.DelCapKeepA
+import Fl4ProofsA64.P3.DelJ7LA
+import Fl4ProofsA64.P3.DelJ7StepA
+import Fl4ProofsA64.P3.DelJ5StepA
+import Fl4ProofsA64.P3.DelMdbLeafA
 import Fl4ProofsA64.P3.FinHookPoolA

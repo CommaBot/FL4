@@ -73,7 +73,7 @@ variable {Ac : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → Lis
 /-- **`vspace.delete_asid` at the loop record** (module docstring). -/
 theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     (Da : DelArchA st ar AR) {s : S} {a : A} {σ : State Unit} {m : McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st hPl.ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
     (hsplit : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p → ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w →
@@ -85,12 +85,12 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
       ((), σ') ∈ (deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
       DStateA st Z.th OS r.1 σ' Z.G ∧ (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
       JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
+        (J7LA st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
       L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
-      J7A st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
+      J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
   refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntTA D.sub h16 hroot hcur hsplit) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩

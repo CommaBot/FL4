@@ -38,8 +38,8 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .asidPool ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -130,7 +130,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       simp only [absCapA]
       rw [fl4FinaliseCap_plainA (by intro h; exact h)]
       exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
-    have hW' : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)) s1 a1 σ' G :=
+    have hW' : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
       ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, Jx⟩, hPA', hZT'⟩
     have hi0eq : i = i0 := UScalar.eq_of_val_eq (by omega)
     subst hi0eq

@@ -33,9 +33,9 @@ def J7R2xA (n x : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat),
     S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s
 
-theorem J7A.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlotA S} {s : S}
-    {σ : State Unit} {m : McState} (h : J7A st R Z H OS s σ m)
-    (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) : J7A st R' Z H OS s σ m := by
+theorem J7LA.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlotA S} {s : S}
+    {σ : State Unit} {m : McState} (h : J7LA st R Z H OS s σ m)
+    (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) : J7LA st R' Z H OS s σ m := by
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, r⟩ := h
   exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt r⟩
 
@@ -43,9 +43,9 @@ theorem JStage3TA.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {R R' : Set U64 → JSlotA S} {s : S} {a : A} {σ : State Unit}
     {m : McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R) s a σ m)
     (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) :
-    JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R') s a σ m :=
+    JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R') s a σ m :=
   { J with j7 := J.j7.mapR hR }
 
 variable (st) in
@@ -64,14 +64,14 @@ variable (st) in
 /-- **`Rd` with the slot-pinned R2** (module docstring; with the Thread clause `RdThA`). -/
 def DelRdXA (Z : XSetsA) (H : Heap) (OS : Set U64) (ipa : U64)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) : S → A → State Unit → MdbGhostA → U64 → Prop :=
-  fun s a σ G x => (DelRdA st Rv s a σ G x ∧ RdThA st OS s x) ∧ ∃ m, J7A st (J7R2xA st ipa x) Z H OS s σ m
+  fun s a σ G x => (DelRdA st Rv s a σ G x ∧ RdThA st OS s x) ∧ ∃ m, J7LA st (J7R2xA st ipa x) Z H OS s σ m
 
 /-- J7 at an unchanged state, with the R2 slot replaced (the shape of the keep lemmas' J7 export). -/
-theorem J7A.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} {σ : State Unit} {m : McState}
-    (J : J7A st (J7R2A st ipa) Z H OS s σ m) :
+theorem J7LA.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} {σ : State Unit} {m : McState}
+    (J : J7LA st (J7R2A st ipa) Z H OS s σ m) :
     ∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt Z H OS s σ m) →
-      J7A st Rj' Z H OS s σ m := by
+      J7LA st Rj' Z H OS s σ m := by
   intro Rj' h
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J
   exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, h Pt Ub vr link R⟩
@@ -80,12 +80,12 @@ theorem J7A.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} {
 theorem rdXA_of_J7A {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s q : S} {σ σ' : State Unit} {m : McState}
     (J7f : ∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt Z' H OS q σ' m) →
-      J7A st Rj' Z' H OS q σ' m)
+      J7LA st Rj' Z' H OS q σ' m)
     (caps : ∀ y ∈ OS, capA st q y = capA st s y)
     (pn : ∀ (Pt Ub Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
       VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits ipa s →
       S1aDelPn st H OS Pt (PoolSet st Pp s) Tb Te Kt Lv Re bits ipa q x) :
-    J7A st (J7R2xA st ipa x) Z' H OS q σ' m := by
+    J7LA st (J7R2xA st ipa x) Z' H OS q σ' m := by
   refine J7f _ fun Pt Ub vr _ R => ?_
   obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep⟩ := R
   exact ⟨PoolSet st Pp s, Tb, Te, Kt, Lv, Re, bits, pn Pt Ub Pp Tb Hr Te Kt Lv Re bits vr R2,

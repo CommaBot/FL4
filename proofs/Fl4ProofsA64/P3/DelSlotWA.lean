@@ -125,7 +125,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s a σ m)
     {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
     (HS : SpecSlotA σ σ') (hm : σ'.machineState = σ.machineState)
     (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
@@ -152,8 +152,8 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zombieTcb : ZombieTcbTA st H OS s')
     (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
-    JStage3TA st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m := by
+    (j7 : J7LA st Rj { Z with G := G' } H OS s' σ' m) :
+    JStage3TA st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s' a σ' m := by
   have hk := w.1
   have hc := w.2.1
   have hH := J.ent.heap

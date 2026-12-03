@@ -1,6 +1,6 @@
 /-
 P3 (AArch64, delete hooks W1; contract E1–E7): **the PageTable finaliser hook** `finHookPtA : FinHookKA .pageTable`
-at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7A st (J7R2A st ipa)))`.
+at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7LA st (J7R2A st ipa)))`.
 
 A non-final or unmapped cap changes nothing on either side; a final mapped cap's `unmap_page_table` is
 `P3/DelUnmapLeafA`'s leaf, the record goes across by `P3/DelZeroKeepA`, and A64 P1's R2 part of `J7` comes from
@@ -116,11 +116,11 @@ def DelBufOffA (J5 J7 : JSlotA S) : Prop :=
 theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     (hIpa : ∀ a, S2IpaE ar a) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
     (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
-    (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa)))
+    (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pageTable ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -191,13 +191,13 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     · rw [← hv]; exact hmem
     · rw [hv, fl4FinaliseCap_pt_unpackA] at hmem; exact hmem
   have done : DStateA st Z.th OS s1 σ' G ∧ (∀ y ∈ OS, capA st s1 y = capA st s y) ∧
-      DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa)))
+      DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
         s1 a1 σ' G ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
         (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
         J7R2A st hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
         Rj' Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) →
-        J7A st Rj' { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) := by
+        J7LA st Rj' { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) := by
     rcases hform with ⟨e, eσ⟩ | ⟨p, i, hi, hp, e⟩
     swap
     · -- the table word is zeroed

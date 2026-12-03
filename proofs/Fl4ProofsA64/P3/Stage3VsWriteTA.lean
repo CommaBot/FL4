@@ -5,6 +5,7 @@ P3 (AArch64, delete hooks E4, Option T): **`JStage3TA` across VSpace table / poo
 `handoff/tools/gen_vswta.sh` (`copy_ta.py`: `JStage3A` → `JStage3TA`, `.sys.ent` → `.ent`).
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.DelJ7LA
 import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.Stage3VsWriteA
 open Aeneas Aeneas.Std Result
@@ -25,7 +26,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 : JSlotA S} {R : Set U64 → JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState}
-  (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
+  (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R) s a σ m)
 include J
 
 /-- An SC word lies inside its heap SC object (`scSize`). -/
@@ -82,7 +83,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s a σ m)
     {hw : HwRootA} {P : U64 → Prop} (w : WritesIn st s s' P)
     (hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, P b → VsR (L.ksb s) Pt b)
@@ -95,8 +96,8 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
-    JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
+    (j7 : J7LA st Rj { Z with hw := hw } H OS s' σ' m) :
+    JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s' a' σ' m := by
   have hk := w.1
   have hc := w.2.1
   obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J.j7
