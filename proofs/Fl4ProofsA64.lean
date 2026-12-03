@@ -1660,3 +1660,11 @@ import Fl4ProofsA64.P1.S1aCReplyErr
 import Fl4ProofsA64.P1.S1aCEnt
 import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.Stage3KtA
+import Fl4ProofsA64.P3.Stage3CapDerivA
+import Fl4ProofsA64.P3.CnSlotSbA
+import Fl4ProofsA64.P3.Stage3CnMoveA
+import Fl4ProofsA64.P3.Stage3ArmCnMoveA
+import Fl4ProofsA64.P3.Stage3ArmCnRotA
+import Fl4ProofsA64.P3.Stage3ArmCnSwapA
+import Fl4ProofsA64.P3.Stage3CnInsA
+import Fl4ProofsA64.P3.Stage3ArmCnCopyA
