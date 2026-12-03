@@ -24,13 +24,14 @@ import Fl4ProofsA64.P3.EpSendBlkA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Endp
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
 
 noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {T E R : Set U64}
   {Bf : Set (U64 × Fl4SpecA64.Word)} {SR : S → Fl4SpecA64.State Unit → Prop}
+  {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 /-- The payload of a blocking receive (`receive_ipc_blocked`: `⦇receiverCanGrant = False⦈`). -/
 abbrev rcvPl0A : Fl4SpecA64.ReceiverPayload := { receiverCanGrant := false }
@@ -114,16 +115,16 @@ theorem recv_append_fromA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R B
     (hb : L.mem s5 (tBlockA t) = e) :
     endpoint.ep_append st s5 e t obj.EP_RECV ⦃ s' =>
       ∃ σ', Fl4SpecA64.tcbEpAppend (Z := Unit) (specPtr t) (specPtr e) true σ5 = ({((), σ')}, False) ∧
-        EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ :=
-  WP.spec_mono (ep_append_relA hO hP s5 σ5 hR5 hS5 ht hkt5 he hk5 true hc htq
+        EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s5 s' (EWrite T E R Bf) ⦄ :=
+  ep_append_relA hO hP s5 σ5 hR5 hS5 ht hkt5 he hk5 true hc htq
     (by rw [hst]; unfold sched.TS_BLOCKED_ON_RECV; rfl) hb
-    (sorted_transferA hP.tcb (hR.at_ep he hk) (hR5.at_ep he hk5) hpr hsort))
-    fun _ h => by obtain ⟨σ', h1, h2, h3, -⟩ := h; exact ⟨σ', h1, h2, h3⟩
+    (sorted_transferA hP.tcb (hR.at_ep he hk) (hR5.at_ep he hk5) hpr hsort)
 
 /-- **Blocking receive** on an idle endpoint or one with waiting receivers (x86 `receive_ipc_block`): the three TCB
 words (`block_recv_relA`), `schedule_tcb`, the reply object's TCB word if any, then `recv_append_fromA`; one outcome
 of l4v `receive_ipc_blocked True`. -/
-theorem wait_for_sender_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
+theorem wait_for_sender_blockA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hsr : SndRunA σ (specPtr t) xt)
@@ -133,7 +134,7 @@ theorem wait_for_sender_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
     (rv : U64) {rep : Option Fl4SpecA64.ObjRef} (hrv : optRef rv = rep) (hrR : rep ≠ none → rv ∈ R) :
     endpoint.wait_for_sender st s t e true rv ⦃ s' => ∃ σ',
       Fl4SpecA64.receiveIpcBlocked (Z := Unit) true (specPtr t) (specPtr e) rep σ = ({((), σ')}, False) ∧
-      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ := by
+      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ FpA st T E R Bf Wr σ s s' ⦄ := by
   have hta := hP.tcb t ht
   have htq : specPtr t ∉ x.epQueue := not_queued_codeA hR ht hkt (runnable_codeA hsr.1) e he x hk
   have hnt : specPtr e ≠ specPtr t := kheap_ne hk hkt (fun _ h1 h2 => by subst h1; cases h2)
@@ -143,10 +144,15 @@ theorem wait_for_sender_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
   step with obj.Tcb.set_block_obj.spec as ⟨s2, hs2⟩
   step with obj.Tcb.set_reply_obj.spec as ⟨s3, hs3⟩
   subst hs1 hs2 hs3
-  obtain ⟨hA3, r1, r2, -, -⟩ := block_recv_writesA (L := L) (E := E) (R := R) (Bf := Bf) hP s ht e rv
+  obtain ⟨hA3, r1, r2, -, hW3⟩ := block_recv_writesA (L := L) (E := E) (R := R) (Bf := Bf) hP s ht e rv
   obtain ⟨hR1, hSR1⟩ := block_recv_relA hO hP s σ hR hSR ht hkt hsr e rv hrv hrR rcvPl0A
-  refine WP.spec_bind (hO.scheduleTcb _ _ t hR1 hSR1 ht) ?_
-  rintro s4 ⟨hf4, hS4⟩
+  refine WP.spec_bind (WP.spec_and (hO.scheduleTcb _ _ t hR1 hSR1 ht) (hF.scheduleTcb _ _ t hR1 hSR1 ht)) ?_
+  rintro s4 ⟨⟨hf4, hS4⟩, hw4⟩
+  have hfp4 : FpA st T E R Bf Wr σ _ s4 :=
+    FpA.trans hF (FpA.of_ew hW3) (ssz_updK_tcb σ (specPtr t) _) (FpA.of_wr hw4)
+  have hz4 : SSzA σ (stsAct (updK σ (specPtr t)
+      (.tcb { xt with tcbState := .blockedOnReceive (specPtr e) rep rcvPl0A })) (specPtr t)) :=
+    (ssz_updK_tcb σ (specPtr t) _).trans (ssz_stsAct _ _)
   have hR4 : EpStateRel T E R Bf (L.mem s4)
       (stsAct (updK σ (specPtr t) (.tcb { xt with tcbState := .blockedOnReceive (specPtr e) rep rcvPl0A }))
         (specPtr t)) := hR1.frame hP hf4 (KView.stsAct' _ _)
@@ -184,8 +190,8 @@ theorem wait_for_sender_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
       rw [nd_bind_one (setThreadState_eq _ hkt)]
       exact nd_pure_bind' () (fun _ => Fl4SpecA64.tcbEpAppend (Z := Unit) (specPtr t) (specPtr e) true) _
     refine WP.spec_mono (recv_append_fromA hO hP hR ht he hk hc htq hsort hR4 hS4 hkt4 hk4 hpr4 hst4 hb4) ?_
-    rintro s' ⟨σ', h1, h2, h3⟩
-    exact ⟨σ', hspec.trans h1, h2, h3⟩
+    rintro s' ⟨σ', h1, h2, h3, hW6⟩
+    exact ⟨σ', hspec.trans h1, h2, h3, FpA.trans hF hfp4 hz4 (FpA.of_ew hW6)⟩
   | some r =>
     obtain ⟨hw0, hwr⟩ := optRef_some hrv
     subst hwr
@@ -240,8 +246,15 @@ theorem wait_for_sender_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
         beta_reduce; try rw [rTcbA_val]
         rw [val_blk hta]; have := hP.rt rv hrR' t ht; omega)]
       exact hb4
-    · rintro s' ⟨σ', h1, h2, h3⟩
-      exact ⟨σ', hspec.trans h1, h2, h3⟩
+    · rintro s' ⟨σ', h1, h2, h3, hW6⟩
+      have hfp5 := FpA.trans hF hfp4 hz4 (FpA.of_ew (σ := stsAct (updK σ (specPtr t) (.tcb { xt with
+        tcbState := .blockedOnReceive (specPtr e) (some (specPtr rv)) rcvPl0A })) (specPtr t)) hW5)
+      have hz5 := hz4.trans (ssz_updK_reply (stsAct (updK σ (specPtr t) (.tcb { xt with
+        tcbState := .blockedOnReceive (specPtr e) (some (specPtr rv)) rcvPl0A })) (specPtr t)) (specPtr rv)
+        { xr with replyTcb := some (specPtr t) })
+      exact ⟨σ', hspec.trans h1, h2, h3, FpA.trans hF hfp5 hz5 (FpA.of_ew (σ := updK (stsAct (updK σ (specPtr t)
+        (.tcb { xt with tcbState := .blockedOnReceive (specPtr e) (some (specPtr rv)) rcvPl0A })) (specPtr t))
+        (specPtr rv) (.reply { xr with replyTcb := some (specPtr t) })) hW6)⟩
 
 /-- **Polling receive** on an idle endpoint or one with waiting receivers (x86 `receive_ipc_poll`): the badge register
 becomes 0 (`do_nbrecv_failed_transfer`), one outcome. -/
@@ -251,14 +264,14 @@ theorem wait_for_sender_pollA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E
     (e rv : U64) (rep : Option Fl4SpecA64.ObjRef) :
     endpoint.wait_for_sender st s t e false rv ⦃ s' => ∃ σ',
       Fl4SpecA64.receiveIpcBlocked (Z := Unit) false (specPtr t) (specPtr e) rep σ = ({((), σ')}, False) ∧
-      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ := by
+      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ FpA st T E R Bf Wr σ s s' ⦄ := by
   unfold endpoint.wait_for_sender
   simp only [Bool.false_eq_true, ↓reduceIte]
   refine WP.spec_mono (obj.Tcb.set_reg.spec s t _ _) ?_
   rintro s1 rfl
   rw [← regIdxA_badge]
   obtain ⟨hR1, hW1, hE1⟩ := write_reg_rel hP s σ hR ht hkt Fl4SpecA64.badge_register 0#u64
-  refine ⟨_, ?_, hR1, hO.stable _ _ _ _ hSR hW1 hE1 (NoBlockE.tcbK hkt _ rfl rfl)⟩
+  refine ⟨_, ?_, hR1, hO.stable _ _ _ _ hSR hW1 hE1 (NoBlockE.tcbK hkt _ rfl rfl), FpA.of_ew hW1⟩
   unfold Fl4SpecA64.receiveIpcBlocked Fl4SpecA64.doNbrecvFailedTransfer
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [nd_bind_one (asUser_setRegister_eq _ _ hkt)]

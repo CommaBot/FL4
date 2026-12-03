@@ -31,7 +31,7 @@ import Fl4ProofsA64.P3.IpcCancelA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Endp
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
 
 noncomputable section
 
@@ -310,6 +310,7 @@ end Spec
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T E R : Set U64}
   {Bf : Set (U64 × Fl4SpecA64.Word)} {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
+  {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 variable (st) in
 /-- The post of a `receive_ipc` step against the spec program `m` from `σ`: the spec does not fail and has a related
@@ -370,7 +371,7 @@ theorem bndOK_specA {s : S} {σ : Fl4SpecA64.State Unit} {t : U64} {xt : Fl4Spec
 
 open Fl4SpecA64 in
 /-- **The body on a waiting sender** (`BndOKA`, then `rcv_disp_sendA`). -/
-theorem rcv_body_sendA (hO : SchedOpsEA st T E R Bf SR)
+theorem rcv_body_sendA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hRN : NtfnStateRel N T (L.mem s) σ) (hR : EpStateRel T E R Bf (L.mem s) σ)
     (hSR : SR s σ)
@@ -392,17 +393,19 @@ theorem rcv_body_sendA (hO : SchedOpsEA st T E R Bf SR)
       (dd.senderIsCall = false ∧ xs.tcbFault = none ∧ L.mem s (affA sd) = L.cpu s) ∨
       ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧
         ((dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) ∨ optRef rv = none))) :
-    rcvBodyA st ar s a t e blk rv ⦃ RcvPostA st T E R Bf SR (specRecvBodyA (specPtr t) (specPtr e) blk (optRef rv)) σ ⦄ := by
+    rcvBodyA st ar s a t e blk rv ⦃ fun r => RcvPostA st T E R Bf SR
+      (specRecvBodyA (specPtr t) (specPtr e) blk (optRef rv)) σ r ∧ FpA st T E R Bf Wr σ s r.1 ⦄ := by
   have hsp := bndOK_specA hkt hk hRN hbnd (optRef rv)
   refine WP.spec_mono (rcv_body_dispFlA hRN hR ht hkt hbnd
-    (rcv_disp_sendA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)) ?_
-  rintro r ⟨-, h1, σ', h2, h3, h4⟩
+    (rcv_disp_sendA hO hF hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)) ?_
+  rintro r ⟨-, h1, σ', h2, h3, h4, h5⟩
   unfold RcvPostA
   rw [hsp]
-  exact ⟨h1, σ', h2, h3, h4⟩
+  exact ⟨⟨h1, σ', h2, h3, h4⟩, h5⟩
 
 /-- **The body with no waiting sender** (`BndOKA`, then `rcv_disp_waitA`). -/
-theorem rcv_body_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
+theorem rcv_body_waitA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hRN : NtfnStateRel N T (L.mem s) σ) (hR : EpStateRel T E R Bf (L.mem s) σ)
     (hSR : SR s σ) {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     {e : U64} (he : e ∈ E) {x : Fl4SpecA64.Endpoint} (hk : σ.kheap (specPtr e) = some (.endpoint x))
@@ -410,14 +413,15 @@ theorem rcv_body_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
     (hbnd : BndOKA N (L.mem s) σ t xt blk)
     (hblk : blk = true → SndRunA σ (specPtr t) xt ∧
       ∀ xs, QueueRel (L.mem s) T .Ep (qOf (L.mem s) e) xs → PrioSorted (fun y => L.mem s (prioA y)) xs) :
-    rcvBodyA st ar s a t e blk rv ⦃ RcvPostA st T E R Bf SR (specRecvBodyA (specPtr t) (specPtr e) blk (optRef rv)) σ ⦄ := by
+    rcvBodyA st ar s a t e blk rv ⦃ fun r => RcvPostA st T E R Bf SR
+      (specRecvBodyA (specPtr t) (specPtr e) blk (optRef rv)) σ r ∧ FpA st T E R Bf Wr σ s r.1 ⦄ := by
   have hsp := bndOK_specA hkt hk hRN hbnd (optRef rv)
   refine WP.spec_mono (rcv_body_dispFlA hRN hR ht hkt hbnd
-    (rcv_disp_waitA hO hP s a σ hR hSR ht hkt he hk hc rv hrR blk hblk)) ?_
-  rintro r ⟨-, σ', h1, h3, h4⟩
+    (rcv_disp_waitA hO hF hP s a σ hR hSR ht hkt he hk hc rv hrR blk hblk)) ?_
+  rintro r ⟨-, σ', h1, h3, h4, h5⟩
   unfold RcvPostA
   rw [hsp, specDisp_waitA hc, h1]
-  exact ⟨fun h => h, σ', Set.mem_singleton _, h3, h4⟩
+  exact ⟨⟨fun h => h, σ', Set.mem_singleton _, h3, h4⟩, h5⟩
 
 /-- **The endpoint relation across the active receive's two writes** (the badge register: EpRegsA's
 `write_reg_rel`; the notification's state word: `EpStateRel.frameX`, a notification word is in no `EKeep`). -/
