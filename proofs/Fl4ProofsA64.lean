@@ -1450,6 +1450,7 @@ import Fl4ProofsA64.P1.MdbBootInvA
 import Fl4ProofsA64.P3.Stage3EntryProjA
 import Fl4ProofsA64.P3.Stage3SchedPresA
 import Fl4ProofsA64.P3.Stage3J7A
+import Fl4ProofsA64.P3.Stage3SchedWrA
 import Fl4ProofsA64.P3.CnodeMdbBridgeA
 import Fl4ProofsA64.P3.IpcExtraCapInsertDischA
 import Fl4ProofsA64.P1.S1aR2DelArm
