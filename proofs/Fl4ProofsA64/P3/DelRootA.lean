@@ -87,7 +87,10 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
       JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
-      L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ⦄ := by
+      L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
+      (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
+      J7A st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
   refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntA D.sub h16 hroot hcur hsplit) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
@@ -95,7 +98,9 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
   rcases hform with ⟨e, eσ⟩ | ⟨p, hp, hact, f, f', hk, e, hvm⟩
   · subst e
     subst eσ
-    exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl⟩
+    exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl, fun Rj' h => by
+        obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
+        exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, h Pt Ub vr link R⟩⟩
   · subst e
     have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
       rw [and_maskA asid 9 _ rfl]; rfl
@@ -129,9 +134,9 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
       obtain ⟨Pt1, Ub1, vr1, -, -, -, -, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
       exact (poolZeroR2A vr1 R2 J.sys.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).1 q
         (by rw [R2.highRoots]; exact ⟨y, hy, mq, ad, hq⟩)
-    obtain ⟨D', J', hPA', hZT', osk'⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) halv jx
+    obtain ⟨D', J', hPA', hZT', osk', J7f⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) halv jx
       (VsSpecA.of_poolVmA hk hvm) (ClrViewA.of_poolVmA hk hvm) hdr R'
-    exact ⟨σ', hw', hmem, D', fun y hy => osk'.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _⟩
+    exact ⟨σ', hw', hmem, D', fun y hy => osk'.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _, J7f⟩
 
 end
 

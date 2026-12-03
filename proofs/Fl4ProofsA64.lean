@@ -1686,4 +1686,6 @@ import Fl4ProofsA64.P3.FinHookRootKA
 import Fl4ProofsA64.P3.DelPoolR2A
 import Fl4ProofsA64.P3.DelTabKeepA
 import Fl4ProofsA64.P3.DelPoolRecA
+import Fl4ProofsA64.P3.DelRdXA
+import Fl4ProofsA64.P3.DelRestoreA
 import Fl4ProofsA64.P3.FinHookPoolA

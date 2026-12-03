@@ -13,6 +13,7 @@ import Fl4ProofsA64.P3.DelFrameLeafA
 import Fl4ProofsA64.P3.FinHookPtA
 import Fl4ProofsA64.P1.S1aR2FinAlias
 import Fl4ProofsA64.P1.S1aR2FrameRemove
+import Fl4ProofsA64.P3.DelRdXA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -52,8 +53,8 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .frame ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelRdA st Rv) (DelRzA st) := by
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
     obtain ⟨c', h1, h2⟩ := D.rel.getCap_oneA hsl
@@ -101,11 +102,13 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
       · exact absurd (hept rfl) (by simp)
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨d, hd, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => rd _ _ _ hc, fun _ _ _ h => by cases h⟩
+      fun _ => ⟨rd _ _ _ hc, m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw D.kind hOSx R2
+        ⟨ptr, sz, rt, dev, false, ept, asid, va⟩ hc f e)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
-      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩⟩
+      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT⟩⟩
   have h0 : asid ≠ 0#u64 := hm0 rfl
-  rw [fin_frame_eqA ar s a ptr asid va sz rt dev ept f h0]
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
   have halv' : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b := by rw [kb]; exact halv
@@ -122,9 +125,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
   have leaf := unmap_frame_leafA K J0 hfa J.tabS1 J.tabExt J.toJEntA.vsLeafA.1 hT' (hIpa a) h16 sz va ptr ept hVa
     (vmRightsOfA rt) dev f
   obtain ⟨out, eout, σ', hmem, jx, HS, HC, hform⟩ := spec_existsA leaf
-  rw [eout, bind_ok]
   obtain ⟨s1, a1⟩ := out
-  try simp only [uncurry_apply_pair]
   have tail : (if f then
         if dev then do
           let a2 ← objects.retire_dma_frame st ar s1 a1 ptr sz
@@ -133,16 +134,25 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
       else ok ((capability.Cap.Null, capability.Cap.Null), s1, a1)) =
       ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
     cases f <;> cases dev <;> simp [plain_retire]
-  rw [tail, WP.spec_ok]
+  have ecall : objects.finalise_cap_object st ar s a (.Frame ptr sz rt dev true ept asid va) f =
+      ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
+    rw [fin_frame_eqA ar s a ptr asid va sz rt dev ept f h0, eout, bind_ok]
+    exact tail
+  rw [ecall, WP.spec_ok]
   have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac d σ).1 := by
     rw [indep, eac]; exact hmem
   have done : DStateA st Z.th OS s1 σ' G ∧ (∀ y ∈ OS, capA st s1 y = capA st s y) ∧
       DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa)))
-        s1 a1 σ' G := by
+        s1 a1 σ' G ∧
+      (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+        (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
+        J7R2A st hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
+        Rj' Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) →
+        J7A st Rj' { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) := by
     rcases hform with ⟨e, eσ⟩ | ⟨p, i, hi, hp, e⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
       subst eσ
-      exact ⟨D, fun _ _ => rfl, hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩
+      exact ⟨D, fun _ _ => rfl, ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩, J.j7.preMapA⟩
     · dsimp only at e jx
       subst e
       have hp' : SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s p := hp.schedA
@@ -177,16 +187,22 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
         intro y hy q mq ad hq
         obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
         exact (p1 Pt Ub vr Pp2 Tb2 Hr Te Kt Lv2 Re bits R2).2 q (by rw [R2.highRoots]; exact ⟨y, hy, mq, ad, hq⟩)
-      obtain ⟨D', J', hPA', hZT', osk⟩ := delVs_zeroKeepA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J D hPA
+      obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delVs_zeroKeepA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J D hPA
         hZT hp' hi (hp.notAsA hT' hi) (fun h => hbf Q R hw G Ac Bf stack m s a σ J _ h p hp' i hi rfl) halv'
         jx HS HC hdr R2
       exact ⟨D', fun y hy => osk.capA hy,
         ⟨⟨(L.ksb_wr _ _ _).trans hcore.1, (L.cpu_wr _ _ _).trans hcore.2⟩, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, hPA',
-          hZT'⟩⟩
-  obtain ⟨D', caps, hW'⟩ := done
+          hZT'⟩, J7f⟩
+  obtain ⟨D', caps, hW', J7f⟩ := done
   have hc' : capA st s1 (cslotAddrA sl) = .Frame ptr sz rt dev true ept asid va := (caps _ hOSx).trans hc
   exact ⟨rfl, trivial, trivial, σ', G, ⟨d, hd, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
-    ⟨fun _ => hW', fun _ => hW'⟩, fun _ => rd _ _ _ hc', fun _ _ _ h => by cases h⟩
+    ⟨fun _ => hW', fun _ => ⟨hW'.1, by
+      obtain ⟨Q', R', hw', Ac', Bf', stack', m', J'⟩ := hW'.2.1
+      exact ⟨Q', R', hw', Ac', Bf', stack', m', J'.mapJ7A fun _ _ => trivial⟩, hW'.2.2⟩⟩,
+    fun _ => ⟨rd _ _ _ hc', m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw D.kind hOSx R2
+        ⟨ptr, sz, rt, dev, true, ept, asid, va⟩ hcx f ecall)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
 
 end
 

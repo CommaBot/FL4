@@ -11,6 +11,7 @@ J7 with R2 over the slots other than the slot (`J7R2xA`, A64 P1's `S1aDelPn`), p
 Named premises as `P3/FinHookRootA`'s plus the decode-site hypothesis `hYAs` (the windows' words are off the ASID
 table). New module.
 -/
+import Fl4ProofsA64.P3.DelRdXA
 import Fl4ProofsA64.P3.DelPoolRecA
 import Fl4ProofsA64.P3.FinHookRootKA
 open Aeneas Aeneas.Std Result
@@ -25,12 +26,6 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-
-variable (st) in
-/-- **`Rd` with the slot-pinned R2** (module docstring). -/
-def DelRdXA (Z : XSetsA) (H : Heap) (OS : Set U64) (ipa : U64)
-    (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) : S → A → State Unit → MdbGhostA → U64 → Prop :=
-  fun s a σ G x => DelRdA st Rv s a σ G x ∧ ∃ m, J7A st (J7R2xA st ipa x) Z H OS s σ m
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat}

@@ -11,6 +11,8 @@ Named premises: `BufOffTabA` [J] (local until the merge line's `BufOffA`), `Arch
 the VSpace words' alignment (`hvs`'s alignment half). New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.DelUnmapLeafA
+import Fl4ProofsA64.P3.DelRdXA
+import Fl4ProofsA64.P3.CnodeDelDefA
 import Fl4ProofsA64.P3.DelVaA
 import Fl4ProofsA64.P3.DelHookKindA
 import Fl4ProofsA64.P3.CnodeFinalA
@@ -118,8 +120,8 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pageTable ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelRdA st Rv) (DelRzA st) := by
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
     obtain ⟨c', h1, h2⟩ := D.rel.getCap_oneA hsl
@@ -140,6 +142,11 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e =>
     delRdA_other (fun _ _ h => by rw [e] at h; cases h) (fun _ _ h => by rw [e] at h; cases h)
       (fun _ h => by rw [e] at h; cases h)
+  have hfinal : cdt.is_final_capability_with_cap st s (cslotAddrA sl) (.PageTable ptr mp asid va) = ok f := by
+    obtain ⟨b, hb, hbf⟩ := (finalHypA (st := st) Z.th OS G.chains s σ sl (.PageTable ptr mp asid va) D.toFinStA hsl hc trivial).1
+    have e : b = f := Bool.eq_iff_iff.2 (hbf.trans ((isFinalCap'_eqA hac σ).symm.trans hfin.symm))
+    rw [hb, e]
+  have mdb : MdbS st OS s := ⟨G.chains, D.lk, D.rng, D.kind, D.nl, D.cls⟩
   rw [fin_cap_eq_obj (by simp)]
   by_cases hno : f = false ∨ mp = false
   · -- nothing to do
@@ -152,12 +159,13 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
       · cases f <;> simp only [Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, fin_pt_noopA hac hno⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => rd _ _ _ hc, fun _ _ _ h => by cases h⟩
+      fun _ => ⟨rd _ _ _ hc, m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnPtA hA hPl vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 hc hfinal e)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
-      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩⟩
+      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT⟩⟩
   rw [not_or, Bool.not_eq_false, Bool.not_eq_false] at hno
   obtain ⟨rfl, rfl⟩ := hno
-  rw [fin_pt_eqA]
   have h16 : asid.val < 65536 := hrel.1
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
@@ -168,10 +176,12 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     J.toJEntA.scAl J.ap.vcAl
   have leaf := unmap_pt_leafA K J0 hfa J.tabS1 J.tabExt J.toJEntA.vsLeafA.1 hT' (hIpa a) h16 va ptr
   obtain ⟨out, eout, σ', hmem, jx, HS, HC, hform⟩ := spec_existsA leaf
-  rw [eout, bind_ok]
   obtain ⟨s1, a1⟩ := out
-  try simp only [uncurry_apply_pair]
-  rw [WP.spec_ok]
+  have ecall : objects.finalise_cap_object st ar s a (.PageTable ptr true asid va) true =
+      ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
+    rw [fin_pt_eqA, eout, bind_ok]
+    rfl
+  rw [ecall, WP.spec_ok]
   -- the spec cap of the slot
   have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
     obtain ⟨asid', va', rfl, ha, hv⟩ := CapEqA.pt_mapped_iff.1 hac
@@ -182,7 +192,12 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     · rw [hv, fl4FinaliseCap_pt_unpackA] at hmem; exact hmem
   have done : DStateA st Z.th OS s1 σ' G ∧ (∀ y ∈ OS, capA st s1 y = capA st s y) ∧
       DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa)))
-        s1 a1 σ' G := by
+        s1 a1 σ' G ∧
+      (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+        (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
+        J7R2A st hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
+        Rj' Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) →
+        J7A st Rj' { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) := by
     rcases hform with ⟨e, eσ⟩ | ⟨p, i, hi, hp, e⟩
     swap
     · -- the table word is zeroed
@@ -221,20 +236,25 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
         rw [eout, WP.spec_ok] at eff
         obtain ⟨-, headers, -, -, -⟩ := eff
         exact headers q (by rw [R2'.highRoots]; exact ⟨y, hy, mq, ad, hq⟩)
-      obtain ⟨D', J', hPA', hZT', osk⟩ := delVs_zeroKeepA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J D hPA
+      obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delVs_zeroKeepA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J D hPA
         hZT hp' hi (hp.notAsA hT' hi) (fun h => hbf Q R hw G Ac Bf stack m s a σ J _ h p hp' i hi rfl) halv'
         jx HS HC hdr R2
       exact ⟨D', fun y hy => osk.capA hy,
         ⟨⟨(L.ksb_wr _ _ _).trans hcore.1, (L.cpu_wr _ _ _).trans hcore.2⟩, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, hPA',
-          hZT'⟩⟩
+          hZT'⟩, J7f⟩
     · -- nothing written
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
       subst eσ
-      exact ⟨D, fun _ _ => rfl, hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩
-  obtain ⟨D', caps, hW'⟩ := done
+      exact ⟨D, fun _ _ => rfl, ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩, J.j7.preMapA⟩
+  obtain ⟨D', caps, hW', J7f⟩ := done
   have hc' : capA st s1 (cslotAddrA sl) = .PageTable ptr true asid va := (caps _ hOSx).trans hc
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
-    ⟨fun _ => hW', fun _ => hW'⟩, fun _ => rd _ _ _ hc', fun _ _ _ h => by cases h⟩
+    ⟨fun _ => hW', fun _ => ⟨hW'.1, by
+      obtain ⟨Q', R', hw', Ac', Bf', stack', m', J'⟩ := hW'.2.1
+      exact ⟨Q', R', hw', Ac', Bf', stack', m', J'.mapJ7A fun _ _ => trivial⟩, hW'.2.2⟩⟩,
+    fun _ => ⟨rd _ _ _ hc', m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnPtA hA hPl vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 hc hfinal ecall)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
 
 end
 

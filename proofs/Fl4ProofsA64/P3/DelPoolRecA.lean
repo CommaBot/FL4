@@ -13,6 +13,7 @@ window invariant's relaxed J7 slot.
 Named premises as `P3/FinHookRootA`'s. New module.
 -/
 import Fl4ProofsA64.P3.DelTabKeepA
+import Fl4ProofsA64.P3.DelRdXA
 import Fl4ProofsA64.P3.DelRootA
 import Fl4ProofsA64.P3.DelPoolR2A
 open Aeneas Aeneas.Std Result
@@ -27,30 +28,6 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-
-/-- **The relaxed R2 part of J7** (module docstring). -/
-def J7R2tA : Set U64 → JSlotA S := fun _ _ _ _ _ _ _ => True
-
-variable (st) in
-/-- **R2 over the slots other than `x`** (A64 P1's `S1aDelPn`), with the key/untyped separation over all slots. -/
-def J7R2xA (n x : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
-  ∃ (Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat),
-    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s
-
-theorem J7A.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlotA S} {s : S}
-    {σ : State Unit} {m : McState} (h : J7A st R Z H OS s σ m)
-    (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) : J7A st R' Z H OS s σ m := by
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, r⟩ := h
-  exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt r⟩
-
-theorem JStage3A.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
-    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}
-    {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {R R' : Set U64 → JSlotA S} {s : S} {a : A} {σ : State Unit}
-    {m : McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
-    (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) :
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R') s a σ m :=
-  { J with j7 := J.j7.mapR hR }
 
 /-- The spec step of `delete_asid_pool`'s hit (an ASID-table entry removed, up to `VmA`) is a VSpace-word step. -/
 theorem VsSpecA.of_dropVmA {σ σ' : State Unit} {hi : BitVec asidHighBits} (hvm : VmA (dropPoolA σ hi) σ') :

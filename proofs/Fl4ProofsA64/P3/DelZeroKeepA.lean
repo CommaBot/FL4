@@ -219,7 +219,10 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ipa))
       (L.wr s (peAF p i) 0#u64) a' σ' m ∧
     ParentAdjA st Z.G.chains Z.G.par (L.wr s (peAF p i) 0#u64) ∧
-    ZombieTcbNoVcpuA st OS (L.wr s (peAF p i) 0#u64) ∧ OSKeep st OS s (L.wr s (peAF p i) 0#u64) := by
+    ZombieTcbNoVcpuA st OS (L.wr s (peAF p i) 0#u64) ∧ OSKeep st OS s (L.wr s (peAF p i) 0#u64) ∧
+    (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt Z H OS (L.wr s (peAF p i) 0#u64) σ' m) →
+      J7A st Rj' Z H OS (L.wr s (peAF p i) 0#u64) σ' m) := by
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
   have vsr : VsR (L.ksb s) Pt (peAF p i) := vsW_pageA link hp hi
   have hal : Aligned (peAF p i) := vr.al _ vsr
@@ -252,10 +255,13 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
   have unm : UnmPtSpecA st Z m OS (L.wr s (peAF p i) 0#u64) σ' := J.unmPt.zeroA hal osk al HC
   have j5 := J.j5_vsWriteA w1 hP Z.hw σ'
   have capE : ∀ u ∈ OS, capA st (L.wr s (peAF p i) 0#u64) u = capA st s u := fun u hu => osk.capA hu
-  have j7 : J7A st (J7R2A st ipa) Z H OS (L.wr s (peAF p i) 0#u64) σ' m := by
+  have mk : ∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt Z H OS (L.wr s (peAF p i) 0#u64) σ' m) →
+      J7A st Rj' Z H OS (L.wr s (peAF p i) 0#u64) σ' m := by
+    intro Rj' h
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb ht osk pn, ?_, S1aCapCol.ofOSK osk capc,
       CapInv.keepO vc osk, CapInv.keepO df osk, HiCap511.keep hicap capE hdr, fun q hq => link q ?_,
-      by rw [kb]; exact vcks, R' Pt Ub vr link R⟩
+      by rw [kb]; exact vcks, h Pt Ub vr link R⟩
     · refine ⟨⟨arm.case.slot, arm.case.ts, PoolOff.ofTab kb ht arm.case.po,
         PoolObj.of_tab kb (fun j => Or.inl (by have e := ht j; rwa [kb] at e)) arm.case.pobj⟩,
         KsBridge.ofKsb kb arm.kb, arm.nt, UbPoolT.keep (w1.mono fun x hx h => hNA (hx ▸ h))
@@ -266,6 +272,7 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       refine ⟨u, hu, ?_⟩
       rw [capE u hu] at h
       exact h
+  have j7 := mk (J7R2A st ipa) R'
   have J' := J.of_vsWrite (hw := Z.hw) (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (HC.dataA) jx sys sq poolOff
     unm j5 j7
   -- the deletion's related states
@@ -303,7 +310,7 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     have off := (qq.omega _ om.1).2.1 q hH
     rw [L.mem_wr_ne hal (field_aligned (K := 3664#u64) hta (by simp) (by simp)) (by omega)]
     exact old
-  exact ⟨D', J', ParentAdjA.keepOS D.lk osk hPA, hZT', osk⟩
+  exact ⟨D', J', ParentAdjA.keepOS D.lk osk hPA, hZT', osk, mk⟩
 
 end
 

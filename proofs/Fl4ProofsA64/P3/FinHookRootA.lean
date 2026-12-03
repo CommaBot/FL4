@@ -125,7 +125,10 @@ theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
-      L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ⦄ := by
+      L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
+      (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
+      J7A st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
   have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
     rw [and_maskA asid 9 _ rfl]; rfl
   have hlo : (asid &&& 511#u64).val < 512 := by omega

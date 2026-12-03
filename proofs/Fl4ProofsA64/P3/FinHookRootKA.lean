@@ -11,6 +11,7 @@ words' alignment. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.FinHookRootA
 import Fl4ProofsA64.P3.FinHookPtA
+import Fl4ProofsA64.P3.DelRdXA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -40,8 +41,8 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pml4 ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelRdA st Rv) (DelRzA st) := by
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
     obtain ⟨c', h1, h2⟩ := D.rel.getCap_oneA hsl
@@ -66,6 +67,11 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e =>
     delRdA_other (fun _ _ h => by rw [e] at h; cases h) (fun _ _ h => by rw [e] at h; cases h)
       (fun _ h => by rw [e] at h; cases h)
+  have hfinal : cdt.is_final_capability_with_cap st s (cslotAddrA sl) (.Pml4 ptr mp asid) = ok f := by
+    obtain ⟨b, hb, hbf⟩ := (finalHypA (st := st) Z.th OS G.chains s σ sl (.Pml4 ptr mp asid) D.toFinStA hsl hc trivial).1
+    have e : b = f := Bool.eq_iff_iff.2 (hbf.trans ((isFinalCap'_eqA hac σ).symm.trans hfin.symm))
+    rw [hb, e]
+  have mdb : MdbS st OS s := ⟨G.chains, D.lk, D.rng, D.kind, D.nl, D.cls⟩
   rw [fin_cap_eq_obj (by simp)]
   by_cases hno : f = false ∨ mp = false
   · -- nothing to do
@@ -80,9 +86,12 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       · cases f <;> exact rfl
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => rd _ _ _ hc, fun _ _ _ h => by cases h⟩
+      fun _ => ⟨rd _ _ _ hc, m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        (Or.inl ⟨_, _, rfl⟩) hfinal (by simp) (by simp) e)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
-      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩⟩
+      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT⟩⟩
   rw [not_or, Bool.not_eq_false, Bool.not_eq_false] at hno
   obtain ⟨rfl, rfl⟩ := hno
   have kb : L.ksb s = L.ksb s0 := hcore.1
@@ -95,14 +104,19 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   have hbf' := hbf Q R hw G Ac Bf stack m s a σ J
   have run := finRoot_runA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) hA hPl K Da J D hPA hZT h16 hal
     (g := 0#u64) (Or.inl rfl) (Or.inl ⟨rfl, hS⟩) halv' (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
-  have e0 : ptr ||| 0#u64 = ptr := UScalar.eq_of_val_eq (by rw [UScalar.val_or]; exact Nat.or_zero _)
-  rw [e0] at run
-  unfold objects.finalise_cap_object
-  simp only [↓reduceIte]
-  refine WP.spec_bind run ?_
-  rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1⟩
-  dsimp only at hmem D' caps J' hPA' hZT' hk1 hc1 ⊢
-  refine (WP.spec_ok _).2 ?_
+  obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, J7f⟩ := spec_existsA run
+  dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 J7f
+  have ecall : objects.finalise_cap_object st ar s a (.Pml4 ptr true asid) true =
+      ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
+    have e0 : ptr ||| 0#u64 = ptr := UScalar.eq_of_val_eq (by rw [UScalar.val_or]; exact Nat.or_zero _)
+    rw [e0] at er
+    unfold objects.finalise_cap_object
+    simp only [↓reduceIte]
+    rw [er]
+    first
+      | (simp only [bind_ok]; rfl)
+      | (split <;> first | (simp only [bind_ok]; rfl) | exact absurd rfl (by assumption))
+  rw [ecall, WP.spec_ok]
   have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
     rw [eac]
     simp only [absCapA, mapDataA, ↓reduceIte]
@@ -113,7 +127,11 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       s1 a1 σ' G :=
     ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, J'⟩, hPA', hZT'⟩
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
-    ⟨fun _ => hW', fun _ => hW'⟩, fun _ => rd _ _ _ hc', fun _ _ _ h => by cases h⟩
+    ⟨fun _ => hW', fun _ => ⟨hW'.1, ⟨Q, R, hw', Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩, hPA', hZT'⟩⟩,
+    fun _ => ⟨rd _ _ _ hc', m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        (Or.inl ⟨_, _, rfl⟩) hfinal (by simp) (by simp) ecall)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
 
 /-- **The high-window finaliser hook** (module docstring). -/
 theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
@@ -123,8 +141,8 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .highVSpace ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelRdA st Rv) (DelRzA st) := by
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
     obtain ⟨c', h1, h2⟩ := D.rel.getCap_oneA hsl
@@ -149,6 +167,11 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e =>
     delRdA_other (fun _ _ h => by rw [e] at h; cases h) (fun _ _ h => by rw [e] at h; cases h)
       (fun _ h => by rw [e] at h; cases h)
+  have hfinal : cdt.is_final_capability_with_cap st s (cslotAddrA sl) (.HighVSpace ptr mp asid) = ok f := by
+    obtain ⟨b, hb, hbf⟩ := (finalHypA (st := st) Z.th OS G.chains s σ sl (.HighVSpace ptr mp asid) D.toFinStA hsl hc trivial).1
+    have e : b = f := Bool.eq_iff_iff.2 (hbf.trans ((isFinalCap'_eqA hac σ).symm.trans hfin.symm))
+    rw [hb, e]
+  have mdb : MdbS st OS s := ⟨G.chains, D.lk, D.rng, D.kind, D.nl, D.cls⟩
   rw [fin_cap_eq_obj (by simp)]
   by_cases hno : f = false ∨ mp = false
   · -- nothing to do
@@ -162,9 +185,12 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       exact rfl
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => rd _ _ _ hc, fun _ _ _ h => by cases h⟩
+      fun _ => ⟨rd _ _ _ hc, m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        (Or.inr (Or.inl ⟨_, _, rfl⟩)) hfinal (by simp) (by simp) e)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
-      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩⟩
+      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT⟩⟩
   rw [not_or, Bool.not_eq_false, Bool.not_eq_false] at hno
   obtain ⟨rfl, rfl⟩ := hno
   have kb : L.ksb s = L.ksb s0 := hcore.1
@@ -177,13 +203,18 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   have hbf' := hbf Q R hw G Ac Bf stack m s a σ J
   have run := finRoot_runA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) hA hPl K Da J D hPA hZT h16 hal
     (g := 2#u64) (Or.inr (Or.inr rfl)) (Or.inr (Or.inr ⟨rfl, hS⟩)) halv' (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
-  have eH : vspace.ROOT_HIGH = 2#u64 := by unfold vspace.ROOT_HIGH; rfl
-  unfold objects.finalise_cap_object
-  simp only [↓reduceIte, lift, bind_ok, eH]
-  refine WP.spec_bind run ?_
-  rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1⟩
-  dsimp only at hmem D' caps J' hPA' hZT' hk1 hc1 ⊢
-  refine (WP.spec_ok _).2 ?_
+  obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, J7f⟩ := spec_existsA run
+  dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 J7f
+  have ecall : objects.finalise_cap_object st ar s a (.HighVSpace ptr true asid) true =
+      ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
+    have eH : vspace.ROOT_HIGH = 2#u64 := by unfold vspace.ROOT_HIGH; rfl
+    unfold objects.finalise_cap_object
+    simp only [↓reduceIte, lift, bind_ok, eH]
+    rw [er]
+    first
+      | (simp only [bind_ok]; rfl)
+      | (split <;> first | (simp only [bind_ok]; rfl) | exact absurd rfl (by assumption))
+  rw [ecall, WP.spec_ok]
   have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
     rw [eac]
     simp only [absCapA, asidDataA, ↓reduceIte]
@@ -194,7 +225,11 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       s1 a1 σ' G :=
     ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, J'⟩, hPA', hZT'⟩
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
-    ⟨fun _ => hW', fun _ => hW'⟩, fun _ => rd _ _ _ hc', fun _ _ _ h => by cases h⟩
+    ⟨fun _ => hW', fun _ => ⟨hW'.1, ⟨Q, R, hw', Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩, hPA', hZT'⟩⟩,
+    fun _ => ⟨rd _ _ _ hc', m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        (Or.inr (Or.inl ⟨_, _, rfl⟩)) hfinal (by simp) (by simp) ecall)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
 
 /-- **The Stage-2 root finaliser hook** (module docstring). -/
 theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
@@ -204,8 +239,8 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .ept ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st (J7R2A st hPl.ipa))))
-      (DelRdA st Rv) (DelRzA st) := by
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7A st J7R2tA)))
+      (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
     obtain ⟨c', h1, h2⟩ := D.rel.getCap_oneA hsl
@@ -232,6 +267,11 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e =>
     delRdA_other (fun _ _ h => by rw [e] at h; cases h) (fun _ _ h => by rw [e] at h; cases h)
       (fun _ h => by rw [e] at h; cases h)
+  have hfinal : cdt.is_final_capability_with_cap st s (cslotAddrA sl) (.Ept ptr 0#u64 mp asid v) = ok f := by
+    obtain ⟨b, hb, hbf⟩ := (finalHypA (st := st) Z.th OS G.chains s σ sl (.Ept ptr 0#u64 mp asid v) D.toFinStA hsl hc trivial).1
+    have e : b = f := Bool.eq_iff_iff.2 (hbf.trans ((isFinalCap'_eqA hac σ).symm.trans hfin.symm))
+    rw [hb, e]
+  have mdb : MdbS st OS s := ⟨G.chains, D.lk, D.rng, D.kind, D.nl, D.cls⟩
   rw [fin_cap_eq_obj (by simp)]
   by_cases hno : f = false ∨ mp = false
   · -- nothing to do
@@ -245,9 +285,12 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
       exact rfl
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => rd _ _ _ hc, fun _ _ _ h => by cases h⟩
+      fun _ => ⟨rd _ _ _ hc, m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        (Or.inr (Or.inr ⟨_, _, _, rfl⟩)) hfinal (by simp) (by simp) e)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
-      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩⟩
+      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT⟩⟩
   rw [not_or, Bool.not_eq_false, Bool.not_eq_false] at hno
   obtain ⟨rfl, rfl⟩ := hno
   have kb : L.ksb s = L.ksb s0 := hcore.1
@@ -260,13 +303,18 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
   have hbf' := hbf Q R hw G Ac Bf stack m s a σ J
   have run := finRoot_runA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) hA hPl K Da J D hPA hZT h16 hal
     (g := 1#u64) (Or.inr (Or.inl rfl)) (Or.inr (Or.inl ⟨rfl, hS⟩)) halv' (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
-  have eS : vspace.ROOT_S2 = 1#u64 := by unfold vspace.ROOT_S2; rfl
-  unfold objects.finalise_cap_object ept.finalise
-  simp only [↓reduceIte, lift, bind_ok, eS]
-  refine WP.spec_bind run ?_
-  rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1⟩
-  dsimp only at hmem D' caps J' hPA' hZT' hk1 hc1 ⊢
-  refine (WP.spec_ok _).2 ?_
+  obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, J7f⟩ := spec_existsA run
+  dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 J7f
+  have ecall : objects.finalise_cap_object st ar s a (.Ept ptr 0#u64 true asid v) true =
+      ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
+    have eS : vspace.ROOT_S2 = 1#u64 := by unfold vspace.ROOT_S2; rfl
+    unfold objects.finalise_cap_object ept.finalise
+    simp only [↓reduceIte, lift, bind_ok, eS]
+    rw [er]
+    first
+      | (simp only [bind_ok]; rfl)
+      | (split <;> first | (simp only [bind_ok]; rfl) | exact absurd rfl (by assumption))
+  rw [ecall, WP.spec_ok]
   have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
     rw [eac]
     simp only [absCapA, asidDataA, ↓reduceIte]
@@ -277,7 +325,11 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
       s1 a1 σ' G :=
     ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, J'⟩, hPA', hZT'⟩
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
-    ⟨fun _ => hW', fun _ => hW'⟩, fun _ => rd _ _ _ hc', fun _ _ _ h => by cases h⟩
+    ⟨fun _ => hW', fun _ => ⟨hW'.1, ⟨Q, R, hw', Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩, hPA', hZT'⟩⟩,
+    fun _ => ⟨rd _ _ _ hc', m, (by
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        (Or.inr (Or.inr ⟨_, _, _, rfl⟩)) hfinal (by simp) (by simp) ecall)
+        exact h)⟩, fun _ _ _ h => by cases h⟩
 
 end
 
