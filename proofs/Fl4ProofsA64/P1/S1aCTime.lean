@@ -144,4 +144,18 @@ theorem sched.commit_time.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → Pro
   WP.spec_mono (sched.commit_time.keepS (Vc := Vc) hA a B Y h I.del.heap I.del.os I.del.sca hc0 I.del.vr hks)
     fun _ d => S1aStepR2K.ofKeep' d.1 I.del.vr I.fu I.vcc C Kc Df R sep KC
 
+/-- **`postpone` of a thread's SC keeps the S1a step post** (S1aCReplyTl's `sched.postpone.dmd`; per-state facts:
+the thread's `RTail`, runnable, with an SC). -/
+theorem sched.postpone.s1a {K : capability.Cap → Prop} {Ty : S → Prop} {s : S} {i : U64}
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hc0 : 0#u64 ∈ Cs)
+    (hks : HeapKsOff H (L.ksb s)) (r : RTail st H.tcbs Ac s i) (hrun : Runnable (L.mem s (stA i)))
+    (hi0 : L.mem s (scA i) ≠ 0#u64)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.postpone st s (L.mem s (scA i)) ⦃ s' => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (sched.postpone.dmd 0#u64 i h B.ly.h0 Y B.vr r hrun hi0) fun _ hh =>
+    S1aStepR2K.ofKeep' (S1aKeep.ofDMD (Vc := Vc) B Y h I.del.heap I.del.os I.del.sca hc0 I.del.vr hks
+      (fun k hk => by rw [B.ly.h0] at hk; cases hk) hh.1 hh.2) I.del.vr I.fu I.vcc C Kc Df R sep KC
+
 end Fl4ProofsA64.P1.W7.R.ST
