@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3 Untyped, full-record post, assembly): **the scheduler record after a creation**: `sr`, `scCpu`,
-`scNZ`, `vcRun`, `sidle`, from the record before it. What is left in `UtAsmSchedInA` is about the creation itself;
+`scNZ`, `vcRun`, `vcSym1`, `vcSym2`, `runVcpu`, `blkQ`, `sidle`, from the record before it. What is left in `UtAsmSchedInA` is about the creation itself;
 the assembly supplies it.
 
 No named premise. New theorems only.
@@ -48,7 +48,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z Z' : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s s' : S} {a : A} {σ σ' : State Unit} {m m' : McState}
-  {Tn Cn : Set U64} {P : ObjRef → Prop} {d : KernelObject}
+  {Tn Cn En Nn : Set U64} {P : ObjRef → Prop} {d : KernelObject}
 
 /-- The creation's side of these fields. -/
 structure UtAsmSchedInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSetsA) (s s' : S) (σ σ' : State Unit)
@@ -92,6 +92,13 @@ structure UtAsmSchedInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSet
   idle : σ'.idleThread = σ.idleThread
   idleSc : ¬ P idleScPtr
   newCap : ∀ sl, (∃ sl0, specCapAtA σ' sl = specCapAtA σ sl0) ∨ ∀ c, specCapAtA σ' sl = some c → NoIdleCapV m n c
+  /- the other binding words and the block words: old ones are kept, a new TCB's `RUN_VCPU` is zero -/
+  vk : ∀ v ∈ Z.V, L.mem s' v = L.mem s v
+  runk : ∀ t ∈ Z.T, L.mem s' (runVcpuA t) = L.mem s (runVcpuA t)
+  runn : ∀ t ∈ Tn, L.mem s' (runVcpuA t) = 0#u64
+  stk : ∀ t ∈ Z.T, L.mem s' (stA t) = L.mem s (stA t)
+  tbk : ∀ t ∈ Z.T, L.mem s' (Notif.tBlockA t) = L.mem s (Notif.tBlockA t)
+  newT : ∀ t ∈ Tn, P (specPtr t)
 
 /-- The scheduler fields of the grown record. -/
 structure UtAsmSchedOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (κ' : U64 → U64) (s' : S)
@@ -101,24 +108,93 @@ structure UtAsmSchedOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSets
   scNZ : ∀ c ∈ Z'.C, c ≠ 0#u64
   vcRun : VcRunA st Z'.T Z'.V s'
   sidle : SIdleA σ' m' n
+  vcSym1 : VcSym1A st Z'.T s'
+  vcSym2 : VcSym2A st Z'.V s'
+  runVcpu : RunVcpuInv st Z'.T s'
 
 theorem utRt_asmSchedA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (K : UtAsmSchedInA st Z Z' s s' σ σ' m m' Tn Cn P d n) :
-    UtAsmSchedOutA st Z' (fun c => if c ∈ Cn then 0#u64 else κ c) s' σ' m' n where
-  sr := utRt_fullSchedSRA J.sr K.spec K.eT K.eC K.eCs K.eQ K.eR K.hks K.hcpu K.hids K.hidt K.hcc K.sch K.rest K.thT
-    K.place K.hm K.hnode K.hTd K.hTa K.hTnode K.hTw K.newSc K.hdt (fun y k e => (K.hds y k e).1) K.hdn
-  scCpu c hc := by
+    UtAsmSchedOutA st Z' (fun c => if c ∈ Cn then 0#u64 else κ c) s' σ' m' n ∧
+      BlkQueuedA Z'.T (E ∪ En) (N ∪ Nn) (L.mem s') σ' := by
+  refine ⟨?_, ?_, ?_⟩
+  rotate_left
+  · intro t ht x hx e hb
+    rw [K.eT] at ht
+    rcases ht with old | new
+    · obtain ⟨y0, hy0, -⟩ := J.ep.tcb t old
+      have back : σ.kheap (specPtr t) = some (.tcb x) := by
+        rcases K.spec.back _ _ hx (fun _ _ g => by cases g) with g | ⟨g, -⟩
+        · exact g
+        · rw [K.spec.fresh _ g] at hy0; cases hy0
+      obtain ⟨a0, y, hy, mem⟩ := J.blkQ.ep t old x back e hb
+      exact ⟨by rw [K.tbk t old]; exact Or.inl a0, y, K.spec.keep _ _ hy (fun _ _ g => by cases g), mem⟩
+    · have g := K.spec.new _ (K.newT t new)
+      rw [hx] at g
+      have st := (K.hdt x (Option.some.inj g).symm).2.1
+      rw [st] at hb
+      simp [Fl4SpecA64.epBlocked] at hb
+  · intro t ht x hx w hb
+    rw [K.eT] at ht
+    rcases ht with old | new
+    · obtain ⟨y0, hy0, -⟩ := J.ntfn.tcb t old
+      have back : σ.kheap (specPtr t) = some (.tcb x) := by
+        rcases K.spec.back _ _ hx (fun _ _ g => by cases g) with g | ⟨g, -⟩
+        · exact g
+        · rw [K.spec.fresh _ g] at hy0; cases hy0
+      obtain ⟨a0, y, l, hy, ho, mem⟩ := J.blkQ.ntfn t old x back w hb
+      exact ⟨by rw [K.tbk t old]; exact Or.inl a0, y, l, K.spec.keep _ _ hy (fun _ _ g => by cases g), ho, mem⟩
+    · have g := K.spec.new _ (K.newT t new)
+      rw [hx] at g
+      have st := (K.hdt x (Option.some.inj g).symm).2.1
+      rw [st] at hb
+      cases hb
+  refine
+    { sr := ?sr, scCpu := ?scCpu, scNZ := ?scNZ, vcRun := ?vcRun, sidle := ?sidle, vcSym1 := ?s1, vcSym2 := ?s2,
+      runVcpu := ?rv }
+  case s1 =>
+    intro t ht h0
+    rw [K.eT] at ht
+    rcases ht with old | new
+    · rw [K.tvk t old] at h0 ⊢
+      rcases J.vcRun.tcb t old with e | mem
+      · exact absurd e h0
+      · rw [K.vk _ mem]
+        exact J.vcSym1 t old h0
+    · exact absurd (K.tvn t new) h0
+  case s2 =>
+    intro v hv h0
+    rcases K.vcw v hv with ⟨old, e⟩ | z
+    · rw [e] at h0 ⊢
+      rcases J.vcRun.vcpu v old with z | mem
+      · exact absurd z h0
+      · rw [K.runk _ mem]
+        exact J.vcSym2 v old h0
+    · exact absurd z h0
+  case rv =>
+    intro t ht h
+    rw [K.eT] at ht
+    rcases ht with old | new
+    · rw [K.runk t old] at h
+      rw [K.stk t old]
+      exact J.runVcpu t old h
+    · exact absurd (K.runn t new) h
+  case sr =>
+    exact utRt_fullSchedSRA J.sr K.spec K.eT K.eC K.eCs K.eQ K.eR K.hks K.hcpu K.hids K.hidt K.hcc K.sch K.rest K.thT
+      K.place K.hm K.hnode K.hTd K.hTa K.hTnode K.hTw K.newSc K.hdt (fun y k e => (K.hds y k e).1) K.hdn
+  case scCpu =>
+    intro c hc
     by_cases g : c ∈ Cn
     · simp only [g, ↓reduceIte]
       exact Fl4SpecA64.fl4A64Platform.numNodes_pos
     · simp only [g, ↓reduceIte]
       rw [K.eC] at hc
       exact J.scCpu c (hc.resolve_right g)
-  scNZ c hc := by
+  case scNZ =>
+    intro c hc
     rw [K.eC] at hc
     exact hc.elim (J.scNZ c) (K.scNe c)
-  vcRun := by
+  case vcRun =>
     constructor
     · intro t ht
       rw [K.eT] at ht
@@ -131,7 +207,7 @@ theorem utRt_asmSchedA
       · rw [e, K.eT]
         exact (J.vcRun.vcpu v old).imp id Or.inl
       · exact Or.inl z
-  sidle := utRt_sidleA J.sidle K.spec K.hidt K.idle K.idleSc (fun y k e => (K.hds y k e).2) K.newCap
+  case sidle => exact utRt_sidleA J.sidle K.spec K.hidt K.idle K.idleSc (fun y k e => (K.hds y k e).2) K.newCap
 
 end
 
