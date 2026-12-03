@@ -1502,6 +1502,8 @@ import Fl4ProofsA64.P3.IpcXferOrthA
 import Fl4ProofsA64.P3.IpcXferCapsDoA
 import Fl4ProofsA64.P3.IpcCapsSendA
 import Fl4ProofsA64.P3.IpcCapsRecvA
+import Fl4ProofsA64.P3.IpcCapsReplyA
+import Fl4ProofsA64.P3.IpcCapsFullA
 import Fl4ProofsA64.P3.Stage3BufWrA
 import Fl4ProofsA64.P3.Stage3PartialSpecA
 import Fl4ProofsA64.P3.SpecFrameIpcA
