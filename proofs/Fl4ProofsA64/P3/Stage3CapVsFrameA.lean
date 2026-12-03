@@ -151,7 +151,7 @@ structure CapVsFinA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across an in-place cap write followed by VSpace word writes** (module docstring). -/
 theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
-    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {Lv : U64 → Nat} {ia ie : Nat} {Q : S → A → Fl4SpecA64.State Unit → HwRootA → Prop} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Rj : Set U64 → JSlotA S} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
@@ -164,15 +164,17 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
+      SpecSlotA σ σ2 → WritesIn st s s2 (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b) →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
-      ∃ (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) (hw : HwRootA) (P : U64 → Prop),
-        CapVsFinA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Rj s s2 s' a' σ2 σ' m hw P) :
+      ∃ (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) (hw : HwRootA) (P : U64 → Prop) (Ac' : Set U64),
+        CapVsFinA st AR Z H OS U Ac' Pp Tb Lv ia ie Bf Rj s s2 s' a' σ2 σ' m hw P ∧ Q s' a' σ' hw) :
     ∃ (s2 : S) (σ2 : Fl4SpecA64.State Unit) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) (hw : HwRootA)
-      (P : U64 → Prop),
+      (P : U64 → Prop) (Ac' : Set U64),
       obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧ ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 ∧
       SpecSlotA σ σ2 ∧ VsSpecA σ2 σ' ∧ CapVsSpecA σ σ' ∧
       WritesIn st s s' (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨ P b) ∧
-      JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s' a' σ' m := by
+      JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s' a' σ' m ∧
+      Q s' a' σ' hw := by
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   have hH := J.sys.ent.heap
   obtain ⟨s2, σ2, hs2, hσ2, HS, w, jx, -⟩ :=
@@ -184,7 +186,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     · subst e; rw [hcx]; exact hM
     · rw [hco u hu e]; exact .refl _
   obtain ⟨hcdt, horig, hms⟩ := setCap_keepsA hσ2
-  obtain ⟨s', a', σ', hw, P, F⟩ := arm s2 σ2 hs2 hσ2 jx hcx
+  obtain ⟨s', a', σ', hw, P, Ac', F, hQ⟩ := arm s2 σ2 hs2 hσ2 HS w jx hcx
   obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J.j7
   obtain ⟨Qb, Rb, q⟩ := J.sys.ent.bxi.1
   have V : ∀ b, P b → VsR (L.ksb s) Pt b := F.hP Pt Ub vr link
@@ -290,7 +292,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     ((J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci).vsA F.HS)
     (CapTyA.mapA hMs' J.capTy)
     j5 F.j7
-  exact ⟨s2, σ2, s', a', σ', hw, P, hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin⟩
+  exact ⟨s2, σ2, s', a', σ', hw, P, Ac', hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin, hQ⟩
 
 end main
 

@@ -137,7 +137,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across a whole cap-writing arm**: the invoked cap slot's two words and `P` (VSpace table / pool / ASID
 words), entry to final, with no intermediate record. The spec side is the slot step `σ → σc` and the VSpace step
 `σc → σ'`. The fields that read caps or tables are the arm's hypotheses at the final state. -/
-theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Ac' Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σc σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -153,7 +153,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
-    (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
     (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
@@ -181,7 +181,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (capTy : CapTyA st H OS s')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
-    JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
+    JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
   have HS : CapVsSpecA σ σ' := CapVsSpecA.of_steps HS1 HS2 hasid hm1
   have hk := w.1
   have hc := w.2.1
