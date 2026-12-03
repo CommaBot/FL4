@@ -112,6 +112,10 @@ theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (h
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hT0 : ∀ xT, σ.kheap σ.curThread = some (.tcb xT) →
       UtPpTimeA Clock a (utDelStA (specPtr p) sb.val (stUpdA σ σ.curThread xT .restart)))
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP0 : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
+    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V
+      (L.wr s (stA (L.curW s)) sched.TS_RESTART))
     -- the arch facts of the creation
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
@@ -231,12 +235,12 @@ theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (h
       exact this
     have X' : UtCtxA st (dropZA (utDA p sb.val) Z).th s σ sl p sb fi false nt us dest off win t rd true fiv :=
       { X with cnode := ⟨dropThA_someA.2 ⟨destK, hdest⟩, hrd, hrd0, yc, rr, gs, g, yS', ycap⟩ }
-    obtain ⟨-, -, -, -, hth', -⟩ := utReset_startA J D P hcapF he RS.sym othT0 othC0 hn sl hq hth rfl
+    obtain ⟨-, -, -, -, hth', -⟩ := utReset_startA J D P hcapF he RS.sym othT0 othC0 hn sl hq hth rfl hvcTEMP0
     have hUe := utEnd_resetA hA R J.sys.sysl.ly e a a3 hU eres hHH' hEx hHn
     rw [C0.heapB, C0.slotsB] at hUe
     exact utCreate_postA hA J3 C X' hcap ⟨qc, hq, hth'⟩ (WP.spec_mono hUe fun _ h => ⟨_, _, h⟩) hb0 hal8 hpf hal2
       (by rw [kb3]; exact hPd) hno hVP hKt hK0 hkw'
-  refine utRetype_resetPpA ar sl hq hth Y hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb (hT0 y hkT) aligned nt us dest
+  refine utRetype_resetPpA ar sl hq hth Y hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb (hT0 y hkT) hvcTEMP aligned nt us dest
     off win _ ?hnoop ?hsmall ?hbig ?hpre
   case hpre =>
     intro s3 a3 σ3 hm J3

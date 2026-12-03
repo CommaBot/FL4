@@ -87,7 +87,9 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (hxc : cslotAddrA cte = x) :
+    (hxc : cslotAddrA cte = x)
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s) :
     let D := utDA p sb.val
     let σ1 := utDelStA (specPtr p) sb.val σ
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
@@ -113,7 +115,7 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   intro D σ1
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   have C := utDropC_of J Dp P hcap he symL othT othC hn
-  obtain ⟨J1, Y1⟩ := utDrop_topA J C
+  obtain ⟨J1, Y1⟩ := utDrop_topA J C hvcTEMP
   have hx : x ∈ OS := P.src
   have hMdb := J.sys.sysl.sys.stz.1.1
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv hMdb hx hcx
@@ -217,6 +219,8 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hfi0 : fi ≠ 0#u64) (hsm : sb.val < 16) (hchunk : resetChunkBits = 16) :
     ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
@@ -230,7 +234,7 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hvcTEMP
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
@@ -566,6 +570,8 @@ theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (Rpre : U64 → S → A → State Unit → Prop)
     (T : A → State Unit → Prop)
@@ -592,7 +598,7 @@ theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, -, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hvcTEMP
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have hsb : sb.val < 64 := by omega

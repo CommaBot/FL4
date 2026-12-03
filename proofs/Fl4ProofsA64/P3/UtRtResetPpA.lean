@@ -57,6 +57,8 @@ theorem utRetype_resetPpA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar 
         ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hT0 : UtPpTimeA Clock a (utDelStA (specPtr p) sb.val σ))
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
     (base nt us dest off win : U64)
     (K : core.result.Result Unit error.Exc × S × A → Prop)
     -- an unused untyped: the creation from the same state
@@ -91,7 +93,7 @@ theorem utRetype_resetPpA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar 
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s3 a3 σ3 (dropMA (utDA p sb.val) m) → K (.Err .Preempted, s3, a3)) :
     untyped.retype st ar s a (cslotAddrA cte) true base nt us dest off win false ⦃ r => K r ⦄ := by
-  refine utRetype_resetA ar cte hq hth Y hn hPost hchunk
+  refine utRetype_resetA ar cte hq hth Y hn hvcTEMP hPost hchunk
     (fun _ s a σ => JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
       (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
       (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)

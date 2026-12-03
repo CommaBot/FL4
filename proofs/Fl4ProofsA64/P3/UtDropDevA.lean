@@ -204,7 +204,7 @@ theorem utDrop_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s := by
     rw [eHd, eO]
     exact ⟨J.sys.sysl, symL⟩
-  have top := utDrop_genA J C hsys
+  have top := utDrop_genA J C hsys (by rw [eZ]; exact J.vcRun)
   rw [eZ, eH, eOS, eN, eE, eRp, ePp] at top
   exact top
 

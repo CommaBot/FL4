@@ -894,7 +894,11 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
         ⟨fun q b x y z w hc => (J.capTy u hu).1 q b x y z w (capNU u hu _ (by simp [isUtA]) hc).2,
           fun q b x y hc => (J.capTy u hu).2.1 q b x y (capNU u hu _ (by simp [isUtA]) hc).2,
           fun q g hc => (J.capTy u hu).2.2.1 q g (capNU u hu _ (by simp [isUtA]) hc).2,
-          fun q sz hc => (J.capTy u hu).2.2.2 q sz (capNU u hu _ (by simp [isUtA]) hc).2⟩
+          fun q sz hc => (J.capTy u hu).2.2.2.1 q sz (capNU u hu _ (by simp [isUtA]) hc).2,
+          fun cpu hc => (J.capTy u hu).2.2.2.2 cpu (capNU u hu _ (by simp [isUtA]) hc).2⟩
+      scCpu := J.scCpu
+      scNZ := J.scNZ
+      vcRun := J.vcRun.keepA tv fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl))
       bufOff := bufOff2
       j5 := j5'
       j7 := j72

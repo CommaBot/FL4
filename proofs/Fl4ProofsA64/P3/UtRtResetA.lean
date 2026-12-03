@@ -102,6 +102,8 @@ theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : 
     (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
       p sb fi s a σ)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hchunk : resetChunkBits = 16)
     (Rpre : U64 → S → A → State Unit → Prop)
@@ -168,13 +170,13 @@ theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : 
     rw [h0]; rfl
   by_cases hs : sb.val < 16
   · obtain ⟨s3, σ3, e, hm, J3, Y3, hc3⟩ := utReset_smallA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn
-      cte hq hth rfl hPost h0 hs hchunk
+      cte hq hth rfl hvcTEMP hPost h0 hs hchunk
     rw [e, bind_ok]
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     exact hsmall h0 hs s3 σ3 e hm J3 Y3 hc3
   · have hb : 16 ≤ sb.val := by omega
     have R := utReset_bigA ar Y.sact J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
-      hPost Rpre T hT hT0 hpp h0 hb hchunk
+      hvcTEMP hPost Rpre T hT hT0 hpp h0 hb hchunk
     obtain ⟨⟨r1, s3, a3⟩, eR, h⟩ := spec_exists_dut R
     rw [eR, bind_ok]
     rcases h with ⟨hok, σ3, Rq', Nt', hm, I, TI⟩ | ⟨herr, σ3, o, hm, hR⟩

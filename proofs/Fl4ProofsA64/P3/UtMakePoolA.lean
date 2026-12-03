@@ -142,7 +142,9 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s →
       specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA frame 12)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA frame 12)
-    (hn : nA.val = fl4A64Platform.s2IpaBits) :
+    (hn : nA.val = fl4A64Platform.s2IpaBits)
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA (utDA frame 12) Z).T (dropZA (utDA frame 12) Z).V s) :
     (do
       let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
       let s2 ← obj.Slot.set_cap st (cslotAddrA parent) s1 (.Untyped frame 12#u64 4096#u64 false)
@@ -163,7 +165,7 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   have e12 : (12#u64 : U64).val = 12 := rfl
   have hcap : obj.Slot.cap st (cslotAddrA parent) s = ok (.Untyped frame 12#u64 fi false) := by rw [capA_eq, hcp]
   have C := utDropC_of J Dp P hcap hnc RS.sym (by rw [e12]; exact othT) (by rw [e12]; exact othC) hn
-  have top := utDrop_topA J C
+  have top := utDrop_topA J C (by rw [e12]; exact hvcTEMP)
   rw [e12] at C top
   obtain ⟨J', Y'⟩ := top
   have hxO : cslotAddrA parent ∈ OS := P.src

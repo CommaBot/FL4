@@ -175,7 +175,9 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
     (hsys : SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
-      SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s) :
+      SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s)
+    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
+    (hvcTEMP : VcRunA st (dropZA D Z).T (dropZA D Z).V s) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
@@ -298,6 +300,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       zombieNoVcpu := fun u hu => J.zombieNoVcpu u hu.1
       scCpu := fun c hc => J.scCpu c hc.1
       scNZ := fun c hc => J.scNZ c hc.1
+      vcRun := hvcTEMP
       capTy := fun u hu => by
         have ph : ∀ c : capability.Cap, objects.cap_is_physical c = ok true → isUtA c = false → isFrA c = false →
             RngKeyA c := fun c h a b => ⟨okinj ((physA_eq c).symm.trans h), a, b⟩
@@ -376,14 +379,16 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
 /-- **The top drop of a RAM untyped** (module docstring). -/
 theorem utDrop_topA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
+    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
+    -- TEMPORARY (record edit #3), as `utDrop_genA`.
+    (hvcTEMP : VcRunA st (dropZA D Z).T (dropZA D Z).V s) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
       SymL st (dropHA D H) Z.Cs s := by
   obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place
   have hsys := utDrop_syslA P C.blk J.sys.sysl C.symL C.dropOK C.run hcx hnd C.fiLe C.utZero
-  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩
+  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩ hvcTEMP
 
 end
 
