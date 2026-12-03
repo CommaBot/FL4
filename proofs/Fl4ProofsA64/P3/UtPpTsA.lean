@@ -59,7 +59,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
   have E0 := J.yieldQueueA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
     (update_timestamp_wordsA E0.sched.toSchedSRN a P hClock)) hAr)
-    ((J.toTA I.sact).timestampA hvp P hClock hnd V C hNow hAr)) ?_
+    ((J.toTA I.sact I.noSwitch).timestampA hvp P hClock hnd V C hNow hAr)) ?_
   rintro ⟨s', a'⟩ ⟨⟨⟨⟨τ, hτ, E1, hCl, V1, CI1, R1, Act1, -, -, F⟩, now, -, -, es⟩, har⟩, σT, memT, JT, -, -, -⟩
   dsimp only at hτ E1 hCl F es har memT JT ⊢
   have eτ := fl4UpdateTimestamp_eqA σ
@@ -203,7 +203,8 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     rw [e] at memT
     exact (Prod.mk.inj (Set.mem_singleton_iff.1 memT)).2
   rw [eT] at JT
-  have J2 := JT.toJA sysl2
+  have X := utTA_extraA J JT kh
+  have J2 := JT.toJA sysl2 X.1 X.2.1 X.2.2
   have curW : L.curW s' = L.curW s := by
     have d2 : layout.node.CUR_THREAD.val < 4288 := by simp [layout.node.CUR_THREAD]
     have al := nodeAt_aligned nd d2 (by simp [layout.node.CUR_THREAD])
@@ -222,6 +223,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
   refine ⟨τ, mem, ?_, fun y hy => osk.capA hy, V1, CI1, R1, Act1, hCl⟩
   exact
     { sact := JT.sact
+      noSwitch := JT.noSwitch
       rec_ := J2
       symL := Y2
       clr := ⟨I.clr.obj, fun c hc => by

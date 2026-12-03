@@ -119,7 +119,7 @@ theorem utDecode_postA (hA : P0.ArchTotal ar)
   generalize (⟨Fl4SpecA64.alignUp (p.bv + fiv.bv) (zOfA nt.val us.val)⟩ : U64) = aligned at hU ⊢
   -- the caller's restart
   obtain ⟨Rp', Nt', extra', sp', hPpl⟩ := RS.pl
-  obtain ⟨xT, hkT, hst, -, J2, Y2, hOS1, -⟩ := J.of_restartCurA hPpl RS.sym RS.run RS.cur RS.vs RS.vc
+  obtain ⟨xT, hkT, hst, -, J2, Y2, hOS1, -⟩ := J.of_restartCurA hPpl RS.sym RS.run D.nvm RS.cur RS.vs RS.vc
   rw [hst, bind_ok]
   set s2 := L.wr s (stA (L.curW s)) sched.TS_RESTART with hs2
   set σ2 := stUpdA σ σ.curThread xT .restart with hσ2

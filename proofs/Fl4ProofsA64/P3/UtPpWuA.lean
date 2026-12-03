@@ -39,7 +39,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
 theorem JStage3A.of_workUnitsA
-    (sact : SActA σ)
+    (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
@@ -75,9 +75,10 @@ theorem JStage3A.of_workUnitsA
     exact ⟨h1, h2⟩
   obtain ⟨sysl2, Y2⟩ := SysL.dfB P J.sys.ent.bxi hrun hKo (fun b e => by rw [e]; exact ⟨hΩ, hnS⟩) hBo J.sys.sysl Y d
   -- the record without `SysL` across the write is the shared module's
-  have T := (J.toTA sact).workUnitsA hvw v
+  have T := (J.toTA sact noSwitch).workUnitsA hvw v
   rw [← ewu] at T
-  exact ⟨T.1.toJA sysl2, Y2, T.2⟩
+  have X := utTA_extraA J T.1 rfl
+  exact ⟨T.1.toJA sysl2 X.1 X.2.1 X.2.2, Y2, T.2⟩
 
 /-- **The reset loop's invariant across the `WORK_UNITS` write** (`preemption_point_refinesA`'s `hW`). -/
 theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : State Unit}
@@ -89,7 +90,7 @@ theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : S
   have e1 : s1 = L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v := by
     have g := eq_of_spec_fd (obj.ks_set.spec (st := st) s layout.ks.WORK_UNITS v)
     exact okinj (h.symm.trans g)
-  obtain ⟨J2, Y2, osk⟩ := JStage3A.of_workUnitsA I.sact I.rec_ I.place I.symL I.run hvw v
+  obtain ⟨J2, Y2, osk⟩ := JStage3A.of_workUnitsA I.sact I.noSwitch I.rec_ I.place I.symL I.run hvw v
   rw [← e1] at J2 Y2 osk
   have kb : L.ksb s1 = L.ksb s := by rw [e1]; exact L.ksb_wr _ _ _
   have cpu : L.cpu s1 = L.cpu s := by rw [e1]; exact L.cpu_wr _ _ _
@@ -127,6 +128,7 @@ theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : S
   refine ⟨?_, fun y hy => osk.capA hy⟩
   exact
     { sact := I.sact
+      noSwitch := I.noSwitch
       rec_ := J2
       symL := Y2
       clr := ⟨I.clr.obj, fun c hc => by

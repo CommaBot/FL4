@@ -90,7 +90,7 @@ theorem utRstReady_restartA
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread y .restart)}, False) ∧
       UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m U Ac Rq Nt (Array.repeat 3#usize 0#u64)
         x p sb fi (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread y .restart) := by
-  obtain ⟨y, hk, hst, hsp, J2, Y2, hOS, -⟩ := JStage3A.of_restartCurA J P symL hrun hcur hvs hvc
+  obtain ⟨y, hk, hst, hsp, J2, Y2, hOS, -⟩ := JStage3A.of_restartCurA J P symL hrun Dp.nvm hcur hvs hvc
   refine ⟨y, hk, hst, hsp, ?_⟩
   set t := L.curW s with ht
   set s2 := L.wr s (stA t) sched.TS_RESTART with hs2

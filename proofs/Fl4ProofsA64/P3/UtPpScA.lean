@@ -50,7 +50,7 @@ theorem UtRstInvA.machineA
     UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a2
       { σ with machineState := ms } i := by
   have J := I.rec_
-  have J2 := ((J.toTA I.sact).machineA hm har).toJA J.sys.sysl
+  have J2 := ((J.toTA I.sact I.noSwitch).machineA hm har).toJA J.sys.sysl J.vcSym1 J.vcSym2 ⟨J.blkQ.ep, J.blkQ.ntfn⟩
   obtain ⟨σ2, e2⟩ : ∃ σ2 : State Unit, σ2 = { σ with machineState := ms } := ⟨_, rfl⟩
   rw [← e2] at J2 ⊢
   have kh : σ2.kheap = σ.kheap := by rw [e2]
@@ -60,6 +60,9 @@ theorem UtRstInvA.machineA
       sact := by
         rw [e2]
         exact ⟨I.sact.f1, I.sact.f2⟩
+      noSwitch := by
+        rw [e2]
+        exact I.noSwitch
       symL := I.symL
       clr := I.clr
       place := I.place

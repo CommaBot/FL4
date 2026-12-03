@@ -169,15 +169,143 @@ theorem utDrop_sidleA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n :
   · exact ⟨fun c hc e => (h.f6 sl).1 c hc (utSpecCap_dropA e).2,
       fun b e => (h.f6 sl).2 b (utSpecCap_dropA e).2⟩
 
+/-- **`vcRun` across the drop** (record edit #4): a retained TCB's VCPU is retained (else it is dead, so unbound,
+against `vcSym1`), and a retained VCPU's `RUN_CALLER` is retained (`vcSym2` and `runVcpu` put it in
+`TS_RUNNING_VM`, and a thread that is not inactive is retained). -/
+theorem utDrop_vcRunA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
+    VcRunA st (dropZA D Z).T (dropZA D Z).V s := by
+  have h0 := J.sys.sysl.ly.h0
+  have vh : ∀ v ∈ Z.V, H v = some (.other 12) := by
+    obtain ⟨Pt, Ub, -, -, armc, -⟩ := J.j7
+    exact armc.vh
+  refine ⟨fun t ht => ?_, fun v hv => ?_⟩
+  · rcases J.vcRun.tcb t ht.1 with e | mem
+    · exact Or.inl e
+    by_cases hw : L.mem s (wa t 3664#u64) = 0#u64
+    · exact Or.inl hw
+    refine Or.inr ⟨mem, fun hD => ?_⟩
+    have dead : DeadA st OS .vcpu s (L.mem s (wa t 3664#u64)) := by
+      intro u hu hn
+      change capA st s u = .Vcpu (L.mem s (wa t 3664#u64)) at hn
+      by_cases ku : specPtr u ∈ D
+      · have null : capA st s u = .Null := by
+          by_cases hs : IsSlotA Z.th u
+          · exact C.gone u hu hs (fun h => C.slotOff u h ku)
+          · exact J.j5.2.2 u hu hs
+        rw [null] at hn
+        cases hn
+      · exact C.vcpuN u ⟨hu, ku⟩ _ hn hD
+    obtain ⟨x, hx, htcb, -⟩ := J.j.2.1.obj _ mem
+    have none := J.deadExt.vcpu _ mem dead x hx
+    rw [htcb] at none
+    have z : L.mem s (L.mem s (wa t 3664#u64)) = 0#u64 := by
+      unfold optRefA at none
+      split at none
+      case isTrue g => exact g
+      case isFalse => cases none
+    have e := J.vcSym1 t ht.1 hw
+    rw [z] at e
+    have hT : H t = some .tcb := by
+      have : t ∈ H.tcbs := by rw [J.tcbs]; exact ht.1
+      exact this
+    exact ne0_of_heap h0 hT e.symm
+  · rcases J.vcRun.vcpu v hv.1 with e | mem
+    · exact Or.inl e
+    by_cases hw : L.mem s (wa v 24#u64) = 0#u64
+    · exact Or.inl hw
+    have back := J.vcSym2 v hv.1 hw
+    have vne : v ≠ 0#u64 := ne0_of_heap h0 (vh v hv.1)
+    have run := J.runVcpu _ mem (by rw [back]; exact vne)
+    refine Or.inr ⟨mem, C.live _ mem ?_⟩
+    rw [run]
+    simp [sched.TS_RUNNING_VM]
+
+/-- **`blkQ` across the drop**: the endpoint or notification a retained thread is blocked on is retained (a dead one
+has an empty queue, `DeadQ`). -/
+theorem utDrop_blkQA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
+    BlkQueuedA (dropZA D Z).T (dropSetA D E) (dropSetA D N) (L.mem s) (detype D σ) := by
+  -- a dropped heap object of the record is dead
+  have gone : ∀ b k, H b = some k → specPtr b ∈ D → DeadQ st H s b := by
+    intro b k hb hD
+    have hR : RegionD H p.val (p.val + 2 ^ sb.val) b := by
+      by_contra g
+      have e : (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) b = some k := Heap.drop_eq_some.2 ⟨g, hb⟩
+      rw [C.heapB] at e
+      exact (dropHA_someA.1 e).1 hD
+    exact C.dropOK.dead b k hb hR
+  have back : ∀ q o, (detype D σ).kheap q = some o → σ.kheap q = some o := by
+    intro q o g
+    exact (detype_someA.1 g).2
+  refine ⟨fun t ht x hx e hb => ?_, fun t ht x hx q hb => ?_⟩
+  · have hx0 := back _ _ hx
+    obtain ⟨a, y, hy, mem⟩ := J.blkQ.ep t ht.1 x hx0 e hb
+    obtain ⟨x', hx', rel⟩ := J.ep.tcb t ht.1
+    rw [hx0] at hx'
+    obtain rfl : x = x' := by
+      injection hx' with h
+      injection h
+    have ee := rel.blk e hb
+    obtain ⟨x0, hx0e, obj⟩ := J.ep.ep _ a
+    rw [← ee] at hy
+    rw [hy] at hx0e
+    obtain rfl : y = x0 := by
+      injection hx0e with h
+      injection h
+    have kb : specPtr (L.mem s (Notif.tBlockA t)) ∉ D := by
+      intro hD
+      have hH := J.utIpc.ep _ a
+      have z := (gone _ _ hH hD).2.1 hH
+      rw [epState_eq] at z
+      cases y with
+      | idleEP => exact absurd mem List.not_mem_nil
+      | sendEP l =>
+        have one := obj.1
+        rw [z] at one
+        exact absurd (congrArg UScalar.val one) (by simp)
+      | recvEP l =>
+        have two := obj.1
+        rw [z] at two
+        exact absurd (congrArg UScalar.val two) (by simp)
+    refine ⟨⟨a, kb⟩, y, ?_, mem⟩
+    rw [← ee, detype_keptA σ kb]
+    exact hy
+  · have hx0 := back _ _ hx
+    obtain ⟨a, y, l, hy, ho, mem⟩ := J.blkQ.ntfn t ht.1 x hx0 q hb
+    obtain ⟨x', hx', rel⟩ := J.ntfn.tcb t ht.1
+    rw [hx0] at hx'
+    obtain rfl : x = x' := by
+      injection hx' with h
+      injection h
+    have ee := rel.blk q hb
+    obtain ⟨x0, hx0e, rel0⟩ := J.ntfn.ntfn _ a
+    rw [← ee] at hy
+    rw [hy] at hx0e
+    obtain rfl : y = x0 := by
+      injection hx0e with h
+      injection h
+    have kb : specPtr (L.mem s (Notif.tBlockA t)) ∉ D := by
+      intro hD
+      have hH := J.utIpc.ntfn _ a
+      have z := (gone _ _ hH hD).2.2.1 hH
+      rw [epState_eq] at z
+      have obj := rel0.obj
+      rw [ho] at obj
+      exact z.1 obj.1
+    refine ⟨⟨a, kb⟩, y, l, ?_, ho, mem⟩
+    rw [← ee, detype_keptA σ kb]
+    exact hy
+
 /-- **The top drop at any removed region** (module docstring): `UtDropG` and A64 P1's `SysL ∧ SymL` over the dropped
 heap and slot set. -/
 theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
     (hsys : SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
-      SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s)
-    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
-    (hvcTEMP : VcRunA st (dropZA D Z).T (dropZA D Z).V s) :
+      SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
@@ -300,7 +428,11 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       zombieNoVcpu := fun u hu => J.zombieNoVcpu u hu.1
       scCpu := fun c hc => J.scCpu c hc.1
       scNZ := fun c hc => J.scNZ c hc.1
-      vcRun := hvcTEMP
+      vcRun := utDrop_vcRunA J C
+      vcSym1 := fun t ht h => J.vcSym1 t ht.1 h
+      runVcpu := fun t ht h => J.runVcpu t ht.1 h
+      vcSym2 := fun v hv h => J.vcSym2 v hv.1 h
+      blkQ := utDrop_blkQA J C
       capTy := fun u hu => by
         have ph : ∀ c : capability.Cap, objects.cap_is_physical c = ok true → isUtA c = false → isFrA c = false →
             RngKeyA c := fun c h a b => ⟨okinj ((physA_eq c).symm.trans h), a, b⟩
@@ -379,16 +511,14 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
 /-- **The top drop of a RAM untyped** (module docstring). -/
 theorem utDrop_topA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
-    -- TEMPORARY (record edit #3), as `utDrop_genA`.
-    (hvcTEMP : VcRunA st (dropZA D Z).T (dropZA D Z).V s) :
+    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
       SymL st (dropHA D H) Z.Cs s := by
   obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place
   have hsys := utDrop_syslA P C.blk J.sys.sysl C.symL C.dropOK C.run hcx hnd C.fiLe C.utZero
-  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩ hvcTEMP
+  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩
 
 end
 

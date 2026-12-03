@@ -115,6 +115,7 @@ theorem utZeroSpec_stageA
       tabInj := J.tabInj
       sr := J.sr.withUmA um
       scCov := J.scCov
+      blkQ := ⟨J.blkQ.ep, J.blkQ.ntfn⟩
       scSize := J.scSize
       ep := ep
       ntfn := { J.ntfn with }

@@ -899,6 +899,35 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       scCpu := J.scCpu
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA tv fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl))
+      vcSym1 := J.vcSym1.keepA J.vcRun tv fun v hv => footN _ (.vcpu v v hv (Or.inl rfl))
+      vcSym2 := J.vcSym2.keepA J.vcRun (fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl)))
+        (fun t ht => footN _ (.tcb t _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+      runVcpu := fun t ht h => by
+        rw [footN _ (.tcb t _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))] at h
+        rw [footN _ (.tcb t _ ht (Or.inl rfl))]
+        exact J.runVcpu t ht h
+      blkQ := by
+        have obj : ∀ q o, (∀ sz cn, o ≠ .cnode sz cn) → σ.kheap q = some o → σ2.kheap q = some o := by
+          intro q o ne h
+          have e : q ≠ cte.1 := fun e => by
+            rw [e, hk] at h
+            exact ne _ _ (Option.some.inj h).symm
+          rw [hσ2]
+          exact (Function.update_of_ne e _ _).trans h
+        have tcbs : ∀ q y, σ2.kheap q = some (.tcb y) → σ.kheap q = some (.tcb y) := by
+          intro q y h
+          by_cases e : q = cte.1
+          · rw [hσ2, e] at h
+            have := Option.some.inj ((Function.update_self (β := fun _ => Option KernelObject) _ _ _).symm.trans h)
+            cases this
+          · rw [hσ2] at h
+            exact (Function.update_of_ne e _ _).symm.trans h
+        refine J.blkQ.keepA (fun t ht => ?_) (fun t _ y h => Or.inr ⟨y, tcbs _ _ h, rfl⟩)
+          (fun q y h => obj q _ (fun _ _ g => by cases g) h) (fun q y h => obj q _ (fun _ _ g => by cases g) h)
+        refine ut_rd_keepA hw hW ?_ (Or.inr (Or.inr (Or.inl (Or.inr ⟨t, ht, Or.inr (Or.inl rfl)⟩))))
+        have : Notif.tBlockA t = wa t 3336#u64 := rfl
+        rw [this]
+        exact fAl t ht _ (by simp) (by simp)
       bufOff := bufOff2
       j5 := j5'
       j7 := j72

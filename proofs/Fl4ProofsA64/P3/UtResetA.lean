@@ -22,6 +22,7 @@ Named premises:
 * [W] decode site: `Dp`, `P`, the slot's `ensure_no_children`, and that the untyped cap is in a CNode.
 -/
 import Fl4ProofsA64.P3.Stage3PreemptA
+import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.UtChunkA
 import Fl4ProofsA64.P3.UtZeroSpecA
 import Fl4ProofsA64.P3.UtSbufA
@@ -87,9 +88,7 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (hxc : cslotAddrA cte = x)
-    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
-    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s) :
+    (hxc : cslotAddrA cte = x) :
     let D := utDA p sb.val
     let σ1 := utDelStA (specPtr p) sb.val σ
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
@@ -115,7 +114,7 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   intro D σ1
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   have C := utDropC_of J Dp P hcap he symL othT othC hn
-  obtain ⟨J1, Y1⟩ := utDrop_topA J C hvcTEMP
+  obtain ⟨J1, Y1⟩ := utDrop_topA J C
   have hx : x ∈ OS := P.src
   have hMdb := J.sys.sysl.sys.stz.1.1
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv hMdb hx hcx
@@ -219,8 +218,6 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
-    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
-    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hfi0 : fi ≠ 0#u64) (hsm : sb.val < 16) (hchunk : resetChunkBits = 16) :
     ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
@@ -234,7 +231,7 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hvcTEMP
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
@@ -337,6 +334,9 @@ theorem ut_setCap_msA {cap : Cap} {sl : CslotPtr} {σ : State Unit} {r : Unit ×
     try simp only at hr
     exact (kfail _ hr).elim
 
+theorem utDelSt_actA (σ : State Unit) (pu : Fl4SpecA64.Word) (sz : Nat) :
+    (utDelStA pu sz σ).schedulerAction = σ.schedulerAction := rfl
+
 /-- F1–F2 across the reset's `delete_objects`, given that the current thread survives it (`hc`, from the record at
 the dropped sets). -/
 theorem utDelSt_sactA {σ : State Unit} {pu : Fl4SpecA64.Word} {sz : Nat} (h : SActA σ)
@@ -355,6 +355,76 @@ theorem utDelSt_sactA {σ : State Unit} {pu : Fl4SpecA64.Word} {sz : Nat} (h : S
   cases back
   exact ⟨fun u hu => h.f1 u hu, y, hy, hs⟩
 
+/-- **The clauses `JStage3TA` does not carry** (record edit #4: `vcSym1`, `vcSym2`, `blkQ`) after a step that keeps
+the spec heap: the record before and after tie the same spec fields to the same words. -/
+theorem utTA_extraA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat}
+    {J5 J7 : JSlotA S} {s s' : S} {a a' : A} {σ σ' : State Unit} {m m' : McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (J' : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s' a' σ' m')
+    (kh : σ'.kheap = σ.kheap) :
+    VcSym1A st Z.T s' ∧ VcSym2A st Z.V s' ∧ BlkQueuedA Z.T E N (L.mem s') σ' := by
+  have inj : ∀ x y : U64, optRefA x = optRefA y → x = y := by
+    intro x y h
+    unfold optRefA at h
+    split_ifs at h with h1 h2 h2
+    · rw [h1, h2]
+    · exact specPtr_inj (Option.some.inj h)
+  have same : ∀ q o o', σ.kheap q = some o → σ'.kheap q = some o' → o = o' := by
+    intro q o o' h h'
+    rw [kh, h] at h'
+    exact Option.some.inj h'
+  have vobj : ∀ v ∈ Z.V, L.mem s' v = L.mem s v ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64) := by
+    intro v hv
+    obtain ⟨x, hx, h1, h2⟩ := J.j.2.1.obj v hv
+    obtain ⟨y, hy, g1, g2⟩ := J'.j.2.1.obj v hv
+    have e := same _ _ _ hx hy
+    injection e with e
+    injection e with e
+    subst e
+    exact ⟨inj _ _ (g1.symm.trans h1), inj _ _ (g2.symm.trans h2)⟩
+  have tobj : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64) ∧
+      L.mem s' (runVcpuA t) = L.mem s (runVcpuA t) := by
+    intro t ht
+    obtain ⟨x, hx, h1, h2⟩ := J.j.2.1.tcb t ht
+    obtain ⟨y, hy, g1, g2⟩ := J'.j.2.1.tcb t ht
+    have e := same _ _ _ hx hy
+    injection e with e
+    subst e
+    exact ⟨inj _ _ (g1.symm.trans h1), inj _ _ (g2.symm.trans h2)⟩
+  refine ⟨J.vcSym1.keepA J.vcRun (fun t ht => (tobj t ht).1) (fun v hv => (vobj v hv).1),
+    J.vcSym2.keepA J.vcRun (fun v hv => (vobj v hv).2) (fun t ht => (tobj t ht).2), ?_, ?_⟩
+  · intro t ht x hx e hb
+    have hx0 : σ.kheap (specPtr t) = some (.tcb x) := by rw [← kh]; exact hx
+    obtain ⟨a0, y, hy, mem⟩ := J.blkQ.ep t ht x hx0 e hb
+    obtain ⟨x1, h1, r1⟩ := J.ep.tcb t ht
+    obtain ⟨x2, h2, r2⟩ := J'.ep.tcb t ht
+    rw [hx0] at h1
+    rw [hx] at h2
+    injection h1 with h1
+    injection h1 with h1
+    injection h2 with h2
+    injection h2 with h2
+    subst h1 h2
+    have bw : L.mem s' (Notif.tBlockA t) = L.mem s (Notif.tBlockA t) :=
+      specPtr_inj ((r2.blk e hb).trans (r1.blk e hb).symm)
+    exact ⟨by rw [bw]; exact a0, y, by rw [kh]; exact hy, mem⟩
+  · intro t ht x hx q hb
+    have hx0 : σ.kheap (specPtr t) = some (.tcb x) := by rw [← kh]; exact hx
+    obtain ⟨a0, y, l, hy, ho, mem⟩ := J.blkQ.ntfn t ht x hx0 q hb
+    obtain ⟨x1, h1, r1⟩ := J.ntfn.tcb t ht
+    obtain ⟨x2, h2, r2⟩ := J'.ntfn.tcb t ht
+    rw [hx0] at h1
+    rw [hx] at h2
+    injection h1 with h1
+    injection h1 with h1
+    injection h2 with h2
+    injection h2 with h2
+    subst h1 h2
+    have bw : L.mem s' (Notif.tBlockA t) = L.mem s (Notif.tBlockA t) :=
+      specPtr_inj ((r2.blk q hb).trans (r1.blk q hb).symm)
+    exact ⟨by rw [bw]; exact a0, y, l, by rw [kh]; exact hy, ho, mem⟩
+
 /-- **The reset loop's invariant** at free index `i`: the record on the dropped sets and what a chunk step needs. -/
 structure UtRstInvA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
     (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Word))
@@ -364,6 +434,8 @@ structure UtRstInvA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRo
   rec_ : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m
   /-- (F1–F2) the pending switch and the current thread's state. -/
   sact : SActA σ
+  /-- no thread switch is pending (from the decode site's action word `0`). -/
+  noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u
   symL : SymL st H Z.Cs s
   clr : UtClrA st Z H s p.val (p.val + 2 ^ sb.val)
   place : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x
@@ -449,7 +521,8 @@ theorem utReset_loopA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : ma
         (by rw [e64k]) (by rw [e64k]; omega) (by rw [e64k]; omega) I0.heap I0.link I0.orig I0.zero
     have ek : L.ksb s2 = L.ksb s1 := (ut_setCap_ksbA hEnc hset).trans (L.ksb_zr _ _ _)
     have K : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s2 a1 σ2 o :=
-      { rec_ := J2, sact := utCn_sactA I0.sact H2, symL := Y2, clr := Cl2, place := P2, run := run2, cap := cap2, noch := noch2
+      { rec_ := J2, sact := utCn_sactA I0.sact H2,
+        noSwitch := fun u => by rw [H2.act]; exact I0.noSwitch u, symL := Y2, clr := Cl2, place := P2, run := run2, cap := cap2, noch := noch2
         heap := heap2
         link := by rw [cdt2]; exact I0.link
         orig := by rw [or2]; exact I0.orig
@@ -570,8 +643,6 @@ theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
-    -- TEMPORARY (record edit #3): `vcRun` across the drop has no source yet.
-    (hvcTEMP : VcRunA st (dropZA (utDA p sb.val) Z).T (dropZA (utDA p sb.val) Z).V s)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (Rpre : U64 → S → A → State Unit → Prop)
     (T : A → State Unit → Prop)
@@ -598,7 +669,7 @@ theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, -, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hvcTEMP
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have hsb : sb.val < 64 := by omega
@@ -608,7 +679,11 @@ theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
       (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
       (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb x Rq' Nt'
       (Array.repeat 3#usize 0#u64) s a (utDelStA (specPtr p) sb.val σ) fi :=
-    { rec_ := J2, sact := sactD, symL := Y1, clr := Cl, place := P', run := Dp.run, cap := hcx, noch := he, heap := hheap
+    { rec_ := J2, sact := sactD,
+      noSwitch := fun u => by
+        rw [utDelSt_actA, J.j.1.sch.act, Dp.act]
+        simp [actOfA],
+      symL := Y1, clr := Cl, place := P', run := Dp.run, cap := hcx, noch := he, heap := hheap
       link := hlink, orig := horig, zero := hz }
   -- FL4's first offset
   have hfipos : 0 < fi.val := by
