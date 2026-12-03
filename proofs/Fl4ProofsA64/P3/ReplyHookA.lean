@@ -3,7 +3,6 @@ P3 (AArch64, delete hooks W3 Reply): **the Reply finaliser hook at a state**: th
 (`finHookReplyA_removeA`) and the assembly over all arms (`finHookReplyA`): non-final or null thread (no-op), caller
 blocked on receive (`cancel_ipc`), caller blocked on reply (`reply_remove`); no other state (`replyCallerA`).
 
-TEMPORARY [J] premise: `EpQueuedA` (blocked ⇒ queued; `JStage3TA` does not carry record edit #4's `blkQ`).
 [P] `hA`, `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`. New module.
 -/
 import Fl4ProofsA64.P3.ReplyHookRecvArmA
@@ -139,13 +138,7 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
     (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Reply p g)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
-    (hf : f = true ↔ isFinalCap' ac σ)
-    -- TEMPORARY [J]: blocked ⇒ queued
-    (htmp : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : McState),
-      JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
-        (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m →
-      EpQueuedA st Z.T E s σ) :
+    (hf : f = true ↔ isFinalCap' ac σ) :
     objects.finalise_cap st ar s a (.Reply p g) f false ⦃ r =>
       r.1.1 = .Null ∧ CleanCapA r.1.2 ∧ CapWfA r.1.2 ∧
       ∃ σ' G', (∃ d : Bool, (d = true ↔ isFinalCap' ac σ) ∧
@@ -179,7 +172,6 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
   rcases two with hr | hr
   · exact finHookReplyA_removeA (ar := ar) (AR := AR) (Z := Z) s0 hA h1 Rv hCs D W hsl hc hg hac hf hft h0 hr
   · exact finHookReplyA_recvA (ar := ar) (AR := AR) (Z := Z) s0 hA Rv hCs hmb hmax htu D W hsl hc hg hac hf hft h0 hr
-      htmp
 
 end
 

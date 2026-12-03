@@ -10,6 +10,7 @@ import Fl4ProofsA64.P3.ReplyNotIdleA
 import Fl4ProofsA64.P3.ReplyRemoveFootQA
 import Fl4ProofsA64.P3.ReplyRemoveInvA
 import Fl4ProofsA64.P3.Stage3SchedWrSTA
+import Fl4ProofsA64.P3.DelBlkKeepA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -430,7 +431,23 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     obtain ⟨y, hy, es⟩ := Kt _ _ (fun h => ne (specPtr_inj h)) hx
     exact ⟨y, hy, es⟩
   have j := J.j57_stepNWA w σ1
-  have J' := JStage3TA.of_schedWrSN J (stack' := stack') hsub (Q := Q') (Rl := R') (curOf := Z.curOf)
+  have bq : BlkQueuedA Z.T E N (L.mem s') σ1 := by
+    have M : BlkMonoA (specPtr p) σ σ1 := by
+      refine ⟨fun u y hy => ?_, fun r y _ hy => ?_, fun r y _ hy => ?_⟩
+      · by_cases eu : u = specPtr t
+        · obtain ⟨z, hz, hi⟩ := Ki
+          exact ⟨z, by rw [eu]; exact hz, Or.inr (hi ▸ noBlk_inactiveA)⟩
+        · obtain ⟨z, hz, es⟩ := Kt _ _ eu hy
+          exact ⟨z, hz, Or.inl es⟩
+      · exact K.2.1 _ _ hy (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+      · exact ⟨y, K.2.1 _ _ hy (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e), rfl⟩
+    refine J.blkQ.finA M (fun u hu => ?_) (fun u hu => ?_) (fun y hy => ?_) (fun y q hn => ?_)
+    · obtain ⟨x0, hx0, -⟩ := J.ntfn.tcb u hu
+      exact ⟨x0, hx0⟩
+    · rw [Notif.tBlockA_eq]; exact tw u hu 3336#u64 (by simp) (by simp) (by simp)
+    · rw [hkr] at hy; cases hy
+    · rw [hkr] at hn; cases hn
+  have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stack') hsub (Q := Q') (Rl := R') (curOf := Z.curOf)
     (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ1) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl
     (J.ent_stepNWA w bk) sq poolOff H3 scCov E' ntfn S' buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv) hvr (nsw J.noSwitch)
     inv.sact j.1 j.2

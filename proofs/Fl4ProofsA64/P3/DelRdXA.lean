@@ -83,14 +83,19 @@ theorem rdXA_of_J7A {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s q
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt Z' H OS q σ' m) →
       J7LA st Rj' Z' H OS q σ' m)
     (caps : ∀ y ∈ OS, capA st q y = capA st s y)
+    (vz : ∀ (Pt Ub Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
+      VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → (∀ p, SchedPageA st Z OS s p → p ∈ Pt) →
+      S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits ipa s → VsZ st (L.ksb s) Pt s q)
     (pn : ∀ (Pt Ub Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
       VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits ipa s →
       S1aDelPn st H OS Pt (PoolSet st Pp s) Tb Te Kt Lv Re bits ipa q x) :
     J7LA st (J7R2xA st ar ipa x) Z' H OS q σ' m := by
-  refine J7f _ fun Pt Ub vr _ R => ?_
-  obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ := R
+  refine J7f _ fun Pt Ub vr link R => ?_
+  obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt, KLv, ktK, hik⟩ := R
   exact ⟨PoolSet st Pp s, Tb, Te, Kt, Lv, Re, bits, pn Pt Ub Pp Tb Hr Te Kt Lv Re bits vr R2,
-    sep.slots fun y hy => Or.inl (caps y hy), kt⟩
+    sep.slots fun y hy => Or.inl (caps y hy), kt, KLv, ktK,
+    S1aHiK.keep hik ⟨EdgeKeepOn.ofVsZ R2 (vz Pt Ub Pp Tb Hr Te Kt Lv Re bits vr link R2),
+      fun y hy R m a c => ⟨y, hy.1, m, a, by rwa [caps y hy.1] at c⟩⟩⟩
 
 /-- No `PtW Pt` word is an ASID-table word, from R2's footprint and `HeapKsOff`. -/
 theorem ptKs_footA {H : Heap} {kb : U64} {Pt : Set U64} (hH : HeapOK H) (hK : HeapKsOff H kb)

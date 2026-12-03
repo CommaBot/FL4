@@ -69,7 +69,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
         isFinalCap' (absCapA (capA st s' (cslotAddrA sl))) σ' → ∀ i, σ'.archState.armAsidTable i ≠ some (specPtr p)) →
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e hp =>
     ⟨fun r g h => absurd h (by rw [e]; simp), hp, fun v h => absurd h (by rw [e]; simp)⟩
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, -, -, -, Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt⟩ := J.j7
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt, KLv, ktK, hik⟩ := J.j7
   obtain ⟨i0, hi0, hbi0, hptr0, word0⟩ := R2.poolCaps.cap (cslotAddrA sl) hOSx ptr base hc
   have hiand0 : i0 &&& 127#u64 = i0 :=
     UScalar.eq_of_val_eq (by rw [and_maskA i0 7 _ rfl]; exact Nat.mod_eq_of_lt hi0)
@@ -112,7 +112,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
         J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩
     · refine fun _ => ⟨⟨rdOther _ _ _ hc fun p b' h hfin' => ?_, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks,
-        PoolSet st Pp2 s, Tb2, Te, Kt, Lv2, Re, bits, hdel, sep, kt⟩
+        fu, ual, vcu, PoolSet st Pp2 s, Tb2, Te, Kt, Lv2, Re, bits, hdel, sep, kt, KLv, ktK, hik.kt, fun y hy => hik.hdr y hy.1⟩
       rw [hc, ← eac] at hfin'
       exact absurd (hfin.2 hfin') (by decide)
   · -- final
@@ -148,7 +148,11 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
         rw [optPtrA_ne hptr0] at tab0
         exact ej (J.tabInj _ _ _ hj tab0)
     · refine J7f (J7R2xA st ar hPl.ipa (cslotAddrA sl)) fun Pt' Ub' vr' link' Rpre => ?_
-      obtain ⟨Pp3, Tb3, Hr3, Te3, Kt3, Lv3, Re3, bits3, R3, sep3, kt3⟩ := Rpre
+      obtain ⟨Pp3, Tb3, Hr3, Te3, Kt3, Lv3, Re3, bits3, R3, sep3, kt3, KLv3, ktK3, hik3⟩ := Rpre
+      have vz3 : VsZ st (L.ksb s) Pt' s s1 := by
+        rw [e]; exact VsZ.wr0 vr'.al (vr'.al _ (vsW_asidA hi))
+      have hik3' : S1aHiK st (OS \ {cslotAddrA sl}) Kt3 KLv3 s1 :=
+        S1aHiK.keep hik3 ⟨EdgeKeepOn.ofVsZ R3 vz3, fun y hy R m a c => ⟨y, hy.1, m, a, by rwa [caps y hy.1] at c⟩⟩
       have R3a := S1aR2.activePools R3
       have hHr3 := R3a.highRoots
       have high3 : HvRt st OS s ⊆ Hr3 := fun q hq => by rw [hHr3]; exact hq
@@ -156,7 +160,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       have fin' : cdt.is_final_capability_with_cap st s (cslotAddrA sl) (.AsidPool ptr base) = ok true := hfinal
       have done := S1aR2.poolClearedA J.ent.os vr' J.ent.heap R3.place high3 M3 mdb hOSx hc fin'
         (i := i) hi hbi hptr0 (by rw [hAt i hiand0]; exact hin i hi hbi)
-      refine ⟨PoolSet st Pp3 s, Tb3, Te3, Kt3, Lv3, Re3, bits3, ?_, (fun k hk y hy p b' ii d cap => ?_), kt3⟩
+      refine ⟨PoolSet st Pp3 s, Tb3, Te3, Kt3, Lv3, Re3, bits3, ?_, (fun k hk y hy p b' ii d cap => ?_), kt3, KLv3, ktK3, hik3'⟩
       · rw [e]
         rw [hAt i hiand0] at done
         exact done

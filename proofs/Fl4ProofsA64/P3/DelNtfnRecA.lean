@@ -11,6 +11,7 @@ Premises: `H p = some .ntfn` (the cap's typing, taken as a hypothesis here); [P]
 [S] `hon` (the waiters are local, as in `P3/IrqInvokeSlotsA`).
 -/
 import Fl4ProofsA64.P3.DelNtfnUnlinkA
+import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelRvVrA
 import Fl4ProofsA64.P3.DelNtfnLoopFrA
 import Fl4ProofsA64.P3.DelNtfnBoundA
@@ -730,7 +731,21 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
       rcases k3.2.2.2.2.2.2 with e | ⟨⟨nn, hn⟩, -⟩
       · exact e.trans k2.1
       · rw [k2.1, hs] at hn; cases hn
-    have J' := JStage3TA.of_schedWrN J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s3)
+    have bq : BlkQueuedA Z.T E N (L.mem s3) σ3 := by
+      obtain ⟨x, hx, -⟩ := J.ntfn.ntfn p hp
+      obtain ⟨x1, hx1, o1, -⟩ := q1 x hx
+      obtain ⟨x2, hx2, o2⟩ := q2 x1 hx1
+      obtain ⟨M3, d⟩ := cancelAllSignals_blkA hx2 h3
+      have M := ((schedContextMaybeUnbindNtfn_blkA (specPtr p) σ _ h1).trans
+        (unbindMaybeNotification_blkA (specPtr p) σ1 _ h2)).trans M3
+      refine J.blkQ.finA M (fun t ht => ?_) (fun t ht => ?_) (fun y hy => ?_) (fun y q hy ho r hr => ?_)
+      · obtain ⟨z, hz, -⟩ := J.ntfn.tcb t ht
+        exact ⟨z, hz⟩
+      · rw [Notif.tBlockA_eq]; exact tw s3 w03 t ht 3336#u64 (by simp) (by simp) (by simp)
+      · rw [hx] at hy; cases hy
+      · rw [hx] at hy; cases hy
+        exact Or.inl (d q (by rw [o2, o1]; exact ho) r hr)
+    have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s3)
       (a' := a) (σ' := σ3) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk3) sq poolOff H3
       scCov ep R3 reply buf idle mcp yr inv.1 inv.2.1 (J.tcbs ▸ rv3) hvr nsw inv.2.2 j.1 j.2
     exact ⟨σ1, σ2, σ3, Q', R', h1, h2, h3, J', J.sigW_osKeepA w, kb3, w03.2.1, F,

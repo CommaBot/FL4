@@ -87,6 +87,8 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
         (J7LA st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
       L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
+      (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+        (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → VsZ st (L.ksb s) Pt s r.1) ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
       J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
@@ -97,7 +99,7 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
   rcases hform with ⟨e, eσ⟩ | ⟨p, hp, hact, f, f', hk, e, hvm⟩
   · subst e
     subst eσ
-    exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl, fun Rj' h => by
+    exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl, fun _ _ _ _ => VsZ.refl _, fun Rj' h => by
         obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J.j7
         exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, h Pt Ub vr link R⟩⟩
   · subst e
@@ -124,18 +126,21 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     have R' : ∀ Pt' Ub' : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub' (L.ksb s) Pt' →
         (∀ q, SchedPageA st Z OS s q → q ∈ Pt') → J7R2A st ar hPl.ipa Pt' Z H OS s σ m →
         J7R2A st ar hPl.ipa Pt' Z H OS (L.wr s (peAF p (asid &&& 511#u64)) 0#u64) σ' m := by
-      rintro Pt' Ub' vr' link' ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt⟩
+      rintro Pt' Ub' vr' link' ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt, KLv, ktK, hik⟩
       exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits,
-        (poolZeroR2A vr' R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).2, sep.keep osk, kt⟩
+        (poolZeroR2A vr' R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).2, sep.keep osk, kt, KLv, ktK,
+        S1aHiK.keep hik ⟨EdgeKeepOn.ofVsZ R2 (VsZ.wr0 vr'.al (vr'.al _ (vsW_pageA link' hpS hi))),
+          fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
     have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
         L.mem (L.wr s (peAF p (asid &&& 511#u64)) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by
       intro y hy q mq ad hq
-      obtain ⟨Pt1, Ub1, vr1, -, -, -, -, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
+      obtain ⟨Pt1, Ub1, vr1, -, -, -, -, -, -, -, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
       exact (poolZeroR2A vr1 R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).1 q
         (by rw [R2.highRoots]; exact ⟨y, hy, mq, ad, hq⟩)
     obtain ⟨D', J', hPA', hZT', osk', J7f⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) jx
       (VsSpecA.of_poolVmA hk hvm) (ClrViewA.of_poolVmA hk hvm) hdr R'
-    exact ⟨σ', hw', hmem, D', fun y hy => osk'.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _, J7f⟩
+    exact ⟨σ', hw', hmem, D', fun y hy => osk'.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
+      fun _ _ vr link => VsZ.wr0 vr.al (vr.al _ (vsW_pageA link hpS hi)), J7f⟩
 
 end
 

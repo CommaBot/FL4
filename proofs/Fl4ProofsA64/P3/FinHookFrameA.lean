@@ -102,7 +102,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨d, hd, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
       fun _ => ⟨⟨rd _ _ _ hc, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (by intros; exact VsZ.refl s) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, false, ept, asid, va⟩ hc f e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩,
@@ -171,7 +171,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
           (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
           J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
           J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS (L.wr s (peAF p i) 0#u64) σ' m := by
-        rintro Pt Ub vr link ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt⟩
+        rintro Pt Ub vr link ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt, KLv, ktK, hik⟩
         obtain ⟨words, headers⟩ := p1 Pt Ub vr Pp2 Tb2 Hr Te Kt Lv2 Re bits R2
         have hal : Aligned (peAF p i) := vr.al _ (vsW_pageA link hp' hi)
         have ht := tab_of_w vr (writesIn_wr (v := 0#u64) hal) (fun b hb => hb ▸ hp.notAsA hT' hi)
@@ -179,7 +179,8 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
           OSKeep.of_in J.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
             vr.os b (hF ▸ vsW_pageA link hp' hi) ⟨x, hx, h1, h2⟩
         exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits, S1aR2.clearing (S1aR2.activePools R2) J.ent.heap D.kind
-          R2.place ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy), sep.keep osk, kt⟩
+          R2.place ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy), sep.keep osk, kt, KLv, ktK,
+          S1aHiK.keep hik ⟨EdgeKeepOn.ofVsZ R2 words, fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
       have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
           L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by
         intro y hy q mq ad hq
@@ -199,7 +200,14 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
       obtain ⟨Q', R', hw', Ac', Bf', stack', m', J'⟩ := hW'.2.1
       exact ⟨Q', R', hw', Ac', Bf', stack', m', J'.mapJ7A fun _ _ => trivial⟩, hW'.2.2⟩⟩,
     fun _ => ⟨⟨rd _ _ _ hc', rdThA_of_ne fun t h => by rw [hc'] at h; cases h⟩, m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr _ R2 => by
+          have R2' := S1aR2.activePools R2
+          have rem := s1aFrameRemove (f := ⟨ptr, sz, rt, dev, true, ept, asid, va⟩) hA hPl a R2'
+            (fun b hb => vr.al b (Or.inl hb))
+          have h0' : (asid != 0#u64) = true := by simp [h0]
+          simp only [h0', ↓reduceIte] at rem
+          rw [eout, WP.spec_ok] at rem
+          exact (s1aWordsKeptA R2.place vr.al rem.1).1) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, true, ept, asid, va⟩ hcx f ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩
 

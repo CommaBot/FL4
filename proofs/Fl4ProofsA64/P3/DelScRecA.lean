@@ -13,6 +13,7 @@ import Fl4ProofsA64.P3.EpCopyMrsA
 import Fl4ProofsA64.P3.IpcScGlueA
 import Fl4ProofsA64.P3.IpcScPopLinksA
 import Fl4ProofsA64.P3.Stage3SchedWrSTA
+import Fl4ProofsA64.P3.DelBlkKeepA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -733,7 +734,21 @@ theorem JStage3TA.scFin_recA {ipa : U64}
     · rw [show tReplyA c = wa c 3360#u64 from rfl]
       exact twS c hc _ (by simp) (by simp) (by simp)
   have j := J.j57_stepNWA w σ'
-  have J' := JStage3TA.of_schedWrSN J (stack' := Function.update stack p []) hsub (Q := Q') (Rl := R')
+  have bq : BlkQueuedA Z.T E N (L.mem s') σ' := by
+    obtain ⟨xh, kh, hxh, -⟩ := END.head
+    have M : BlkMonoA (scNameA m p) σ σ' := by
+      refine ⟨fun u x hx => ?_, fun r y _ hy => END.ep r y hy, fun r y _ hy => ?_⟩
+      · obtain ⟨y, hy, es, -⟩ := TK u x hx
+        exact ⟨y, hy, Or.inl es⟩
+      · obtain ⟨o, ho, -⟩ := END.nt r y hy
+        exact ⟨_, ho, rfl⟩
+    refine J.blkQ.finA M (fun u hu => ?_) (fun u hu => ?_) (fun y hy => ?_) (fun y q' hn => ?_)
+    · obtain ⟨x0, hx0, -⟩ := J.ntfn.tcb u hu
+      exact ⟨x0, hx0⟩
+    · rw [Notif.tBlockA_eq]; exact twS u hu _ (by simp) (by simp) (by simp)
+    · rw [hxh] at hy; cases hy
+    · rw [hxh] at hn; cases hn
+  have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := Function.update stack p []) hsub (Q := Q') (Rl := R')
     (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w F.1 F.2.1 F.2.2 J.j.1.ar
     (fun _ _ => rfl) bufAl (J.ent_stepAcA w bk) sq poolOff H5 scCov E' ntfn reply buf idle END.mcp END.yield
     inv.sinv inv.sidle rv hvr nsw inv.sact j.1 j.2

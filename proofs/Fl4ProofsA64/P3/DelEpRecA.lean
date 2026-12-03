@@ -10,6 +10,7 @@ Premises: [P] `hCs` / `hmb` / `hmax` / `htu`; [S] `hon` (the waiters of the endp
 current core, at the call state). `H p = some .ep` is the cap's typing, taken as a hypothesis here. New module.
 -/
 import Fl4ProofsA64.P3.DelEpLoopA
+import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.DelRvVrA
 open Aeneas Aeneas.Std Result
@@ -476,7 +477,16 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       rcases k.st with e | ⟨⟨-, nr⟩, -⟩
       · exact e
       · exact absurd hs (nr o)
-    have J' := JStage3TA.of_schedWrN J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
+    have bq : BlkQueuedA Z.T E N (L.mem s') σ' := by
+      obtain ⟨y, hy, -⟩ := J.ep.ep p hp
+      obtain ⟨M, d⟩ := cancelAllIpc_blkA hy h'
+      refine J.blkQ.finA M (fun t ht => ?_) (fun t ht => ?_) (fun y' hy' r hr => ?_) (fun y' q hn => ?_)
+      · obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
+        exact ⟨x, hx⟩
+      · rw [Notif.tBlockA_eq]; exact tw t ht 3336#u64 (by simp) (by simp) (by simp)
+      · rw [hy] at hy'; cases hy'; exact Or.inl (d r hr)
+      · rw [hy] at hn; cases hn
+    have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
       (a' := a) (σ' := σ') w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
       scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr
       (cancelAllIpc_noSwA (specPtr p) J.noSwitch h') inv.sact j.1 j.2

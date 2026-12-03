@@ -2,8 +2,7 @@
 P3 (AArch64, delete hooks W3 Reply): **the record across the final Reply finaliser, receive arm** (`cancel_ipc` of a
 thread blocked on receive with this reply object).
 
-TEMPORARY [J] premise, to be discharged by the batched record edit:
-* `hqd`: the receiver is in its endpoint's spec queue (l4v `sym_refs`; the records give only queued → blocked).
+The receiver is in its endpoint's spec queue by the record's `blkQ`.
 
 New module.
 -/
@@ -11,6 +10,7 @@ import Fl4ProofsA64.P3.ReplyCancelFootA
 import Fl4ProofsA64.P3.ReplyCallerA
 import Fl4ProofsA64.P3.DelEpHookA
 import Fl4ProofsA64.P3.CancelSchedA
+import Fl4ProofsA64.P3.DelBlkKeepA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -26,11 +26,6 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-
-/-- **A TEMPORARY [J] fact**: a thread blocked on an endpoint is in that endpoint's spec queue. -/
-def EpQueuedA (st : machine.Store S) [L : LawfulStore st] (T E : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
-  ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∀ e', epBlocked x.tcbState = some e' →
-    L.mem s (tBlockA t) ∈ E ∧ ∃ z, σ.kheap e' = some (.endpoint z) ∧ specPtr t ∈ z.epQueue
 
 /-- **`BlkOK` after `cancel_ipc` of a receiver** (the receive arm of A64 P1's `fin_reply.blk`, which needs no
 `RunVcpuInv`). -/
@@ -104,8 +99,7 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    (hqd : EpQueuedA st Z.T E s σ) :
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
     ipc.cancel_ipc st ar s a (L.mem s (Endp.rTcbA p)) ⦃ r =>
       r.2 = a ∧ ∃ σ' Q R,
         cancelIpc (Z := Unit) (specPtr (L.mem s (Endp.rTcbA p))) σ = ({((), σ')}, False) ∧
@@ -148,7 +142,7 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     rw [← (hx.recv e' ro d hs).1, hip, optRef_ne p0]
   subst ero
   have hb : epBlocked x.tcbState = some e' := by rw [hs]; rfl
-  obtain ⟨heE, z, hkz, hq⟩ := hqd t ht x hk e' hb
+  obtain ⟨heE, z, hkz, hq⟩ := J.blkQ.ep t ht x hk e' hb
   obtain ⟨e, ee⟩ : ∃ e, L.mem s (tBlockA t) = e := ⟨_, rfl⟩
   have es : specPtr e = e' := by rw [← ee]; exact hx.blk e' hb
   subst es
@@ -325,7 +319,15 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     · exact e
     · exact absurd hs2 (nr o)
   have j := J.j57_stepNWA w σ2
-  have J' := JStage3TA.of_schedWrN J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
+  have bq : BlkQueuedA Z.T E N (L.mem s') σ2 := by
+    obtain ⟨M, dq⟩ := cancelIpc_recv_blkA hk hkz hq hs (σ' := σ2) (by rw [hsp]; exact Set.mem_singleton _)
+    refine J.blkQ.finA M (fun u hu => ?_) (fun u hu => ?_) (fun y hy r hr => ?_) (fun y q hn => ?_)
+    · obtain ⟨x0, hx0, -⟩ := J.ntfn.tcb u hu
+      exact ⟨x0, hx0⟩
+    · rw [Notif.tBlockA_eq]; exact tw u hu 3336#u64 (by simp) (by simp) (by simp) (by simp)
+    · rw [hkz] at hy; cases hy; exact dq r hr
+    · rw [hkz] at hn; cases hn
+  have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
     (a' := a) (σ' := σ2) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
     scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr (hns J.noSwitch) inv.sact j.1 j.2
   have hz : L.mem s' (Endp.rTcbA p) = 0#u64 := by

@@ -1556,6 +1556,7 @@ import Fl4ProofsA64.P3.DelStepMdbA
 import Fl4ProofsA64.P3.DelSwapMdbA
 import Fl4ProofsA64.P3.DelStepSpecA
 import Fl4ProofsA64.P3.DelStepKeepA
+import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelBufKeepA
 import Fl4ProofsA64.P3.DelCtOffA
 import Fl4ProofsA64.P3.DelStepAsmA
