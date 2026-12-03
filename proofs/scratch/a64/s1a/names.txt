@@ -1361,3 +1361,9 @@ Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.setPhi
 Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.phi
 Fl4ProofsA64.P1.W7.R.ST.tcb.install_buffer.phi
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.accessRoute
+Fl4ProofsA64.P1.W7.R.ST.PoolSet.idem
+Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.activePools
+Fl4ProofsA64.P1.W7.R.ST.S1aPath.activePools
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.activePools
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aStepEntry
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aStepEntry

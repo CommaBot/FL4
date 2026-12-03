@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aStepR2Boot
 import Fl4ProofsA64.P1.S1aKtUtArms
 import Fl4ProofsA64.P1.S1aKtUtDel
 import Fl4ProofsA64.P1.S1aR2KtDel
@@ -7732,3 +7733,9 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.phi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_buffer.phi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.accessRoute
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolSet.idem
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.activePools
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.activePools
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.activePools
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aStepEntry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aStepEntry
