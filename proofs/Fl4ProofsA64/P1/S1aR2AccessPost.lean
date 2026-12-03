@@ -116,6 +116,31 @@ theorem S1aR2.ofAccessWrite
     kernelClosed := closed
     rootSlots := routes.rootSlots }
 
+/-- The syscall dispatch of TestAndClearAccessed is its decoder. -/
+theorem syscall.decode_invocation.accessRoute {A : Type _} {ar : machine.Arch A} {Q : S → Prop}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (f : vspace.FrameCap) {a : A} {len : U64}
+    {blk call don fp : Bool} {buf : U64}
+    (top : vspace.decode_test_and_clear_accessed st ar s a f call ⦃ r => Q r.2.1 ⦄) :
+    syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTestAndClearAccessed len slot
+      (.Frame f.ptr f.size f.rights f.is_device f.mapped f.is_ept f.asid f.vaddr) blk call don fp buf extra
+      ⦃ _ q _ => Q q ⦄ := by
+  unfold syscall.decode_invocation
+  rw [cur_thread_ok, bind_ok]
+  unfold vspace.decode
+  rw [cur_thread_ok, bind_ok]
+  unfold vspace.decode_frame
+  simp only [vspace.as_frame, bind_ok, cur_thread_ok]
+  have neMap : fl4_abi.label.ARMPageTestAndClearAccessed ≠ fl4_abi.label.ARMPageMap :=
+    lbl_ne_of_val (by simp [fl4_abi.label.ARMPageTestAndClearAccessed, fl4_abi.label.ARMPageMap])
+  have neUnmap : fl4_abi.label.ARMPageTestAndClearAccessed ≠ fl4_abi.label.ARMPageUnmap :=
+    lbl_ne_of_val (by simp [fl4_abi.label.ARMPageTestAndClearAccessed, fl4_abi.label.ARMPageUnmap])
+  have neAddr : fl4_abi.label.ARMPageTestAndClearAccessed ≠ fl4_abi.label.ARMPageGetAddress :=
+    lbl_ne_of_val (by simp [fl4_abi.label.ARMPageTestAndClearAccessed, fl4_abi.label.ARMPageGetAddress])
+  try dsimp only
+  simp only [if_neg neMap, if_neg neUnmap, if_neg neAddr, ite_true, Bool.false_eq_true, ite_false, bind_ok,
+    vspace.is_cache_label.tca]
+  exact WP.spec_mono top fun _ h => h
+
 /-- The accessed-bit syscall preserves R2 in its successful and rejected paths. -/
 theorem syscall.decode_invocation.accessExactR2
     {A : Type _} {ar : machine.Arch A} {Cs Vc Ub U Ac Rp Nt : Set U64} {slot : U64}
@@ -134,21 +159,7 @@ theorem syscall.decode_invocation.accessExactR2
       (.Frame f.ptr f.size f.rights f.is_device f.mapped f.is_ept f.asid f.vaddr) blk call don fp buf extra ⦃ _ q _ =>
       S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
   obtain ⟨_, _, _, kinds, _, _⟩ := B.sys.stz.1.1.mdbS
-  unfold syscall.decode_invocation
-  rw [cur_thread_ok, bind_ok]
-  unfold vspace.decode
-  rw [cur_thread_ok, bind_ok]
-  unfold vspace.decode_frame
-  simp only [vspace.as_frame, bind_ok, cur_thread_ok]
-  have neMap : fl4_abi.label.ARMPageTestAndClearAccessed ≠ fl4_abi.label.ARMPageMap :=
-    lbl_ne_of_val (by simp [fl4_abi.label.ARMPageTestAndClearAccessed, fl4_abi.label.ARMPageMap])
-  have neUnmap : fl4_abi.label.ARMPageTestAndClearAccessed ≠ fl4_abi.label.ARMPageUnmap :=
-    lbl_ne_of_val (by simp [fl4_abi.label.ARMPageTestAndClearAccessed, fl4_abi.label.ARMPageUnmap])
-  have neAddr : fl4_abi.label.ARMPageTestAndClearAccessed ≠ fl4_abi.label.ARMPageGetAddress :=
-    lbl_ne_of_val (by simp [fl4_abi.label.ARMPageTestAndClearAccessed, fl4_abi.label.ARMPageGetAddress])
-  try dsimp only
-  simp only [if_neg neMap, if_neg neUnmap, if_neg neAddr, ite_true, Bool.false_eq_true, ite_false, bind_ok,
-    vspace.is_cache_label.tca]
+  refine syscall.decode_invocation.accessRoute (Q := S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n) f ?_
   exact WP.spec_mono (vspace.decode_test_and_clear_accessed.exactWrite hA h I d P B Y ptKs a f call)
     fun _ effect => h.ofAccessWrite P.heap kinds effect
 

@@ -1007,6 +1007,7 @@ import Fl4ProofsA64.P1.S1aR2FinFrame
 import Fl4ProofsA64.P1.S1aR2FinPt
 import Fl4ProofsA64.P1.S1aR2FinRoot
 import Fl4ProofsA64.P1.S1aR2FinAlias
+import Fl4ProofsA64.P1.S1aR2Delete
 import Fl4ProofsA64.P1.S1aR2Transport
 import Fl4ProofsA64.P1.S1aR2MapRoots
 import Fl4ProofsA64.P1.S1aR2MapWalk
@@ -1450,3 +1451,15 @@ import Fl4ProofsA64.P3.Stage3EntryProjA
 import Fl4ProofsA64.P3.Stage3SchedPresA
 import Fl4ProofsA64.P3.CnodeMdbBridgeA
 import Fl4ProofsA64.P3.IpcExtraCapInsertDischA
+import Fl4ProofsA64.P1.S1aR2DelArm
+import Fl4ProofsA64.P1.S1aR2OfImage
+import Fl4ProofsA64.P1.S1aR2Transfer
+import Fl4ProofsA64.P1.S1aR2CnodeImage
+import Fl4ProofsA64.P1.S1aR2Install
+import Fl4ProofsA64.P1.S1aR2TcbArm
+import Fl4ProofsA64.P1.S1aR2KeepArms
+import Fl4ProofsA64.P1.S1aKtUtArms
+import Fl4ProofsA64.P1.S1aKtUtDel
+import Fl4ProofsA64.P1.S1aR2KtDel
+import Fl4ProofsA64.P1.S1aStepR2
+import Fl4ProofsA64.P1.S1aStepR2Boot

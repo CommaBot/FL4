@@ -68,11 +68,23 @@ theorem interrupt.set_irq_state.tabK (hA : P0.ArchTotal ar) {Ω' Sg' Scs' Vc' Ub
   exact ⟨TabKeep.ofW hvr w fun b hb hb' => hvr.ks b (Or.inr hb') o ho' hb.symm,
     ArmVsK.ofW w fun _ _ hvr' _ b hb hv => hvr'.ks b hv o ho' hb.symm⟩
 
+/-! ## The slots' capabilities -/
+
+/-- (A64-S1A gen 41) The slot fact of an IrqControl invocation: every `OS` slot keeps its capability, except an empty
+one that receives the handler. -/
+def IrqSlots (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s r : S) : Prop :=
+  ∀ z ∈ OS, capA st r z = capA st s z ∨ (capA st s z = .Null ∧ ∃ i, capA st r z = .IrqHandler i)
+
+theorem IrqSlots.refl (s : S) : IrqSlots st OS s s := fun _ _ => Or.inl rfl
+
+theorem IrqSlots.after {s q r : S} (keep : OSKeep st OS s q) (h : IrqSlots st OS q r) : IrqSlots st OS s r :=
+  fun z hz => by rw [← keep.capA hz]; exact h z hz
+
 /-! ## `invoke_irq_control` -/
 
 set_option maxHeartbeats 4000000 in
-/-- **`invoke_irq_control` to `SysL ∧ SymL`, `BlkOK`, `VcCap` and `PoolR`** (module docstring). -/
-theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
+/-- **`invoke_irq_control.armQ` exporting the slot fact** (A64-S1A gen 41). -/
+theorem interrupt.invoke_irq_control.armS (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega) {Ω' Sg' Scs' Vc' Ub' Pt' : Set U64}
     {Z' : U64 → Nat} {s0 s : S} (a : A) {irq y x : U64}
     (hvr : VrOK Ω' Sg' Scs' Z' OS Vc' Ub' (L.ksb s0) Pt') (hk : L.ksb s = L.ksb s0)
@@ -84,7 +96,7 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     interrupt.invoke_irq_control st ar s a irq y x ⦃ r => (SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1) ∧
       (∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.1) ∧
       VcCap st Vc OS r.1 ∧ PoolR st OS s0 r.1 ∧ ArmVsZ st H OS Vc s0 r.1 ∧ FrC st OS s0 r.1 ∧
-      ArmVsK st H OS Vc s r.1 ⦄ := by
+      ArmVsK st H OS Vc s r.1 ∧ IrqSlots st OS s r.1 ⦄ := by
   unfold interrupt.invoke_irq_control
   refine WP.spec_bind (WP.spec_and (interrupt.set_irq_state.sysL hA hH hO a _ irq h hap hi B Y)
     (interrupt.set_irq_state.tabK (Vc := Vc) hA a _ irq h (by rw [hk]; exact hvr) hi)) ?_
@@ -102,7 +114,7 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
   have hm : MdbS st OS s1 := B1.sys.stz.1.1.mdbS
   have V1 : VcCap st Vc OS s1 := V.keepO k1
   have hyc : obj.sext48 y = ok y := OSOK.canon hO hW hy
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
       hx hy hyc
       hsc' hy0' hyB hyE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩)
     (cdt.insert_with_cap.lrF (nc := .IrqHandler irq) hO (LR.self s1) hx hy hxy hyc hsc' (fun h => by cases h)
@@ -112,18 +124,47 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (cdt.insert_with_cap.armVsZ (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc' (fun h => by cases h) trivial
       (fun _ _ _ _ _ _ _ _ _ h => by cases h) Z1))
     (cdt.insert_with_cap.armVsK (H := H) (Vc := Vc) (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc'
-      (fun h => by cases h) trivial)) ?_
-  rintro s2 ⟨⟨⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩, z2⟩, K2⟩
+      (fun h => by cases h) trivial))
+    (cdt.insert_with_cap.srcF (nc := .IrqHandler irq) hO hx hy hxy hsc' trivial (hm.lnk hO hx).2)) ?_
+  rintro s2 ⟨⟨⟨⟨⟨hS2, w2, -, ed, -, -, ek, -⟩, q2⟩, z2⟩, K2⟩, full⟩
+  have slots : IrqSlots st OS s s2 := IrqSlots.after k1 fun z hz => by
+    by_cases e1 : z = y
+    · subst e1
+      exact Or.inr ⟨hy0', _, ed⟩
+    by_cases e2 : z = x
+    · subst e2
+      refine Or.inl (full.elim (fun e => e.trans hsc'.symm) ?_)
+      rintro ⟨_, _, _, _, _, bad, -⟩
+      cases bad
+    exact Or.inl (ek z hz e2 e1)
   refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2,
-    z2.1, z2.2, t1.2.trans k1 K2⟩
+    z2.1, z2.2, t1.2.trans k1 K2, slots⟩
   by_cases e1 : z = y
   · rw [e1, ed]; exact fun _ h => by cases h
   by_cases e2 : z = x
   · subst e2
-    rcases es with e | ⟨p, b, j, d, e⟩
-    · rw [e]; exact V1 z hz
-    · rw [e]; exact VcCapP.ut Vc p b j d
+    refine full.elim (fun e => by rw [e.trans hsc'.symm]; exact V1 z hz) ?_
+    rintro ⟨_, _, _, _, _, bad, -⟩
+    cases bad
   · rw [ek z hz e2 e1]; exact V1 z hz
+
+set_option maxHeartbeats 4000000 in
+/-- **`invoke_irq_control` to `SysL ∧ SymL`, `BlkOK`, `VcCap` and `PoolR`** (module docstring). -/
+theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega) {Ω' Sg' Scs' Vc' Ub' Pt' : Set U64}
+    {Z' : U64 → Nat} {s0 s : S} (a : A) {irq y x : U64}
+    (hvr : VrOK Ω' Sg' Scs' Z' OS Vc' Ub' (L.ksb s0) Pt') (hk : L.ksb s = L.ksb s0)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hap : IrqStApart OS (L.ksb s)) (hi : irq.val < 5376) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (V : VcCap st Vc OS s) (Q : PoolR st OS s0 s) (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s)
+    (hx : x ∈ OS) (hsc : capA st s x = .IrqControl) (hy : y ∈ OS) (hy0 : capA st s y = .Null)
+    (hyB : y ∉ BufS H.tcbs) (hyE : y ∉ EptS H.tcbs) (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) :
+    interrupt.invoke_irq_control st ar s a irq y x ⦃ r => (SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1) ∧
+      (∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.1) ∧
+      VcCap st Vc OS r.1 ∧ PoolR st OS s0 r.1 ∧ ArmVsZ st H OS Vc s0 r.1 ∧ FrC st OS s0 r.1 ∧
+      ArmVsK st H OS Vc s r.1 ⦄ :=
+  WP.spec_mono (interrupt.invoke_irq_control.armS hA hH hO hW a hvr hk h hap hi B Y V Q Z hx hsc hy hy0 hyB hyE hcd)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1⟩
 
 /-! ## The caller's restart -/
 
@@ -153,11 +194,11 @@ set_option hygiene false in
 local macro "errQ" : tactic => `(tactic| (
   obtain ⟨q, t⟩ := ArmQIAt.ofPR (Vc := Vc) ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   first
-  | exact (WP.spec_ok _).2 ⟨q, t, ArmVsK.refl s⟩
+  | exact (WP.spec_ok _).2 ⟨q, t, ArmVsK.refl s, IrqSlots.refl s⟩
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
-     exact (WP.spec_ok _).2 ⟨q, t, ArmVsK.refl s⟩)))
+     exact (WP.spec_ok _).2 ⟨q, t, ArmVsK.refl s, IrqSlots.refl s⟩)))
 
 set_option hygiene false in
 /-- The target slot's lookup from the extra cap `c` (held by a nonzero extra slot, `ho`) and its empty check. -/
@@ -185,12 +226,12 @@ local macro "invQ" : tactic => `(tactic| (
   refine WP.spec_bind (sched.set_thread_state.restartQ I D P B Y) fun s1 ⟨R1, Q1, k1, K1⟩ => ?_
   refine WP.spec_bind (Pₘ := fun _ => True) (by a64triv) fun a1 _ => ?_
   obtain ⟨Ac1, hb1⟩ := R1.jv.1.parts
-  refine WP.spec_bind (interrupt.invoke_irq_control.armQ hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
+  refine WP.spec_bind (interrupt.invoke_irq_control.armS hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
     (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩ P.src (by rw [k1.capA P.src]; exact hsc) hv
     (by rw [k1.capA hv]; exact hv0) hvB hvE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩) ?_
-  rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2, _, K2⟩
+  rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2, _, K2, S2⟩
   obtain ⟨q, t⟩ := ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.toVs
-  exact (WP.spec_ok _).2 ⟨q, t, K1.trans k1 K2⟩))
+  exact (WP.spec_ok _).2 ⟨q, t, K1.trans k1 K2, IrqSlots.after k1 S2⟩))
 
 /-- The decode's walk (MdbIrqC's `gicRL` with the `ArmQIAt` leaves). -/
 syntax "gicRQ" : tactic
@@ -218,16 +259,15 @@ macro_rules
       | errQ)
 
 set_option maxHeartbeats 4000000 in
-/-- **`decode_irq_control_msi` to `ArmQIAt ∧ TabKeepOrZero`** (`GetMSI`; MdbIrqC's `decode_irq_control_msi.sysL`
-walk). -/
-theorem interrupt.decode_irq_control_msi.armQAt (hA : P0.ArchTotal ar) {s : S}
+/-- **`decode_irq_control_msi.armQAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem interrupt.decode_irq_control_msi.armSAt (hA : P0.ArchTotal ar) {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hsc : capA st s slot = .IrqControl) (a : A) (len buf : U64) :
     interrupt.decode_irq_control_msi st ar s a len slot buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ IrqSlots st OS s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hap : IrqStApart OS (L.ksb s) := I.del.irqSt
   unfold interrupt.decode_irq_control_msi
@@ -267,13 +307,46 @@ theorem interrupt.decode_irq_control_msi.armQAt (hA : P0.ArchTotal ar) {s : S}
   split
   · refine WP.spec_bind (sched.set_thread_state.restartQ I D P B Y) fun s1 ⟨R1, Q1, k1, K1⟩ => ?_
     obtain ⟨Ac1, hb1⟩ := R1.jv.1.parts
-    refine WP.spec_bind (interrupt.invoke_irq_control.armQ hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
+    refine WP.spec_bind (interrupt.invoke_irq_control.armS hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
       (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩ P.src (by rw [k1.capA P.src]; exact hsc) hv
       (by rw [k1.capA hv]; exact hv0) hvB hvE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩) ?_
-    rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2, _, K2⟩
+    rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2, _, K2, S2⟩
     obtain ⟨q, t⟩ := ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.toVs
-    exact (WP.spec_ok _).2 ⟨q, t, K1.trans k1 K2⟩
+    exact (WP.spec_ok _).2 ⟨q, t, K1.trans k1 K2, IrqSlots.after k1 S2⟩
   all_goals errQ
+
+set_option maxHeartbeats 4000000 in
+/-- **`decode_irq_control_msi` to `ArmQIAt ∧ TabKeepOrZero`** (`GetMSI`; MdbIrqC's `decode_irq_control_msi.sysL`
+walk). -/
+theorem interrupt.decode_irq_control_msi.armQAt (hA : P0.ArchTotal ar) {s : S}
+    {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hsc : capA st s slot = .IrqControl) (a : A) (len buf : U64) :
+    interrupt.decode_irq_control_msi st ar s a len slot buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (interrupt.decode_irq_control_msi.armSAt hA I D P B Y hsc a len buf) fun r h => by
+    obtain ⟨_, _, _⟩ := r
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`decode_irq_control.armQAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem interrupt.decode_irq_control.armSAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S}
+    {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hsc : capA st s slot = .IrqControl) (a : A) (lbl len buf : U64) :
+    interrupt.decode_irq_control st ar s a lbl len slot buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ IrqSlots st OS s s' ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  have hap : IrqStApart OS (L.ksb s) := I.del.irqSt
+  unfold interrupt.decode_irq_control
+  refine spec_ite (fun _ => ?_) (fun _ => ?_)
+  · exact interrupt.decode_irq_control_msi.armSAt hA I D P B Y hsc a len buf
+  rw [cur_thread_ok, bind_ok]
+  gicRQ
 
 set_option maxHeartbeats 4000000 in
 /-- **`decode_irq_control` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring; [P] `MaxSpi`). -/
@@ -284,14 +357,23 @@ theorem interrupt.decode_irq_control.armQAt (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hsc : capA st s slot = .IrqControl) (a : A) (lbl len buf : U64) :
     interrupt.decode_irq_control st ar s a lbl len slot buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  have hap : IrqStApart OS (L.ksb s) := I.del.irqSt
-  unfold interrupt.decode_irq_control
-  refine spec_ite (fun _ => ?_) (fun _ => ?_)
-  · exact interrupt.decode_irq_control_msi.armQAt hA I D P B Y hsc a len buf
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (interrupt.decode_irq_control.armSAt hA hM I D P B Y hsc a lbl len buf) fun r h => by
+    obtain ⟨_, _, _⟩ := r
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
+
+/-- **`irqCtl_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.irqCtl_armSAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .IrqControl extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok .IrqControl) (a : A) (lbl len : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot .IrqControl blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ IrqSlots st OS s s' ⦄ := by
+  unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
-  gicRQ
+  exact interrupt.decode_irq_control.armSAt hA hM I D P B Y (okinj ((capA_eq s slot).symm.trans hcap)) a lbl len buf
 
 /-- **The IrqControl arm of `decode_invocation` to `ArmQIAt ∧ TabKeepOrZero`** (every label; [P] `MaxSpi`). -/
 theorem syscall.decode_invocation.irqCtl_armQIAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S}
@@ -301,10 +383,9 @@ theorem syscall.decode_invocation.irqCtl_armQIAt (hA : P0.ArchTotal ar) (hM : Ma
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok .IrqControl) (a : A) (lbl len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .IrqControl blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
-  unfold syscall.decode_invocation
-  rw [cur_thread_ok, bind_ok]
-  exact interrupt.decode_irq_control.armQAt hA hM I D P B Y (okinj ((capA_eq s slot).symm.trans hcap)) a lbl len buf
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.irqCtl_armSAt hA hM I D P B Y hcap a lbl len blk call don fp buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R
