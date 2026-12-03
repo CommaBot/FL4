@@ -11,14 +11,17 @@ cap-kind fact `MapAlikeA c (capA s x)` it proves, for the post state, the record
 `CapFrameArmA` at the post state (each field is the arm's own fact; P1's `ArmQIAt` / `CapSrc` producers give `j7`
 and `sysl`, the page-table words give `unmPt` / `bufOff`):
 
-* `sysl`: A64 P1's `SysL`; `j5`, `j7`: the modular slots (MDB / VSpace invariants read the mapped flags);
+* `sysl`: A64 P1's `SysL`; `j7`: the modular VSpace slot (reads the mapped flags);
 * `unmPt`, `bufOff`: the fields that read the mapped flag (`SchedPageA` grows when a table is unmapped);
-* `bufCover`, `bufNative`: the TCB buffer slot may be the written slot;
-* `nullOrig`: the spec cap written is not null (`specCapAtA` elsewhere is kept).
+* `bufCover`, `bufNative`: the TCB buffer slot may be the written slot.
+
+The MDB slot `J5A` (`J5A.mapA`: `MdbInvA.mapA` by shape and badge, the IRQ facts, the typed slot sets) and
+`nullOrig` (`nullOrig_setCapA`) are proved here, not asked of the arm.
 
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3MapAlikeA
+import Fl4ProofsA64.P3.Stage3J5A
 import Fl4ProofsA64.P3.SetCapJA
 import Fl4ProofsA64.P3.CnodeDelStepA
 open Aeneas Aeneas.Std Result
@@ -67,27 +70,78 @@ theorem FinCovA.ofWfA {th : TypedHeapA} {σ σ' : Fl4SpecA64.State Unit} (h : Fi
       · rw [hk] at e2; cases e2
       · exact h.tcb q y e1⟩
 
+/-- **`nullOrig` across a `set_cap` of a non-null cap** (l4v `valid_nullcaps`). -/
+theorem nullOrig_setCapA {sc : Fl4SpecA64.Cap} {cte : Fl4SpecA64.CslotPtr} {σ σ2 : Fl4SpecA64.State Unit}
+    (h : ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1) (hsc : sc ≠ .nullCap) (HS : SpecSlotA σ σ2) (W : WfKeepA σ σ2)
+    (horig : σ2.isOriginalCap = σ.isOriginalCap)
+    (hn : ∀ sl, specCapAtA σ sl = some .nullCap → σ.isOriginalCap sl = false) :
+    ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false := by
+  intro sl hs
+  rw [horig]
+  refine hn sl ?_
+  obtain ⟨o, o', hk, hσ, hc, hw⟩ := setCap_memA (p := cte.1) (cref := cte.2) h
+  have k2 : σ2.kheap = Function.update σ.kheap cte.1 (some o') := by
+    have := congrArg (fun x : Fl4SpecA64.State Unit => x.kheap) hσ
+    simpa using this
+  by_cases e : sl.1 = cte.1
+  swap
+  · unfold specCapAtA at hs ⊢; rwa [k2, Function.update_of_ne e] at hs
+  have k1 : σ2.kheap sl.1 = some o' := by rw [k2, e, Function.update_self]
+  have k0 : σ.kheap sl.1 = some o := by rw [e]; exact hk
+  have key : Fl4SpecA64.capOf o' sl.2 = some .nullCap → Fl4SpecA64.capOf o sl.2 = some .nullCap := fun h => by
+    rcases hc _ _ h with ⟨-, e⟩ | h
+    · exact absurd e.symm hsc
+    · exact h
+  rcases HS.kh sl.1 with e' | ⟨r, cs, cs', e1, e2⟩ | ⟨y, y', e1, e2, -⟩
+  · rw [k1, k0] at e'; cases e'
+    unfold specCapAtA at hs ⊢; rw [k1] at hs; rwa [k0]
+  · rw [k0] at e1; rw [k1] at e2; cases e1; cases e2
+    unfold specCapAtA at hs ⊢
+    rw [k1] at hs; rw [k0]
+    simp only at hs ⊢
+    split at hs
+    case isFalse => cases hs
+    case isTrue hwf =>
+      have w2 := (hw r).1 ⟨cs', rfl, hwf⟩
+      obtain ⟨cs2, e3, w3⟩ := w2
+      cases e3
+      rw [if_pos w3]
+      exact key hs
+  · rw [k0] at e1; rw [k1] at e2; cases e1; cases e2
+    unfold specCapAtA at hs ⊢
+    rw [k1] at hs; rw [k0]
+    exact key hs
+
+/-- **`MdbInvA` across an in-place update of the chain members' caps** with the link words kept. -/
+theorem MdbInvA.mapA {OS : Set U64} {G : List (List U64)} {par : U64 → Option U64} {s s' : S}
+    (hM : MdbLk st OS G s) (hOk : Fl4Proofs.P3.Mdb.MdbOK par G) (hI : MdbInvA st G par s)
+    (hMs : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
+    (hl : ∀ u ∈ OS, L.mem s' (wa u 16#u64) = L.mem s (wa u 16#u64) ∧ L.mem s' (wa u 24#u64) = L.mem s (wa u 24#u64)) :
+    MdbInvA st G par s' := by
+  have mem : ∀ x ∈ G.flatten, x ∈ OS := fun x hx => ((hM.members x).1 hx).1
+  exact MdbInvA.recap_alike hM hOk hI (fun x hx => (hMs x (mem x hx)).shape) (fun x hx => (hMs x (mem x hx)).badge)
+    (fun x hx => by unfold NxA; rw [(hl x (mem x hx)).2])
+    (fun x hx => revA_congr (hl x (mem x hx)).2) (fun x hx => fbA_congr (hl x (mem x hx)).2)
+
 variable (st) in
 /-- **What an in-place arm supplies at the post state** (module docstring). -/
 structure CapFrameArmA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
-    (ia ie : Nat) (Bf : Set (U64 × Fl4SpecA64.Word)) (T : Set U64) (J5 J7 : JSlotA S) (s2 : S)
+    (ia ie : Nat) (Bf : Set (U64 × Fl4SpecA64.Word)) (T : Set U64) (J7 : JSlotA S) (s2 : S)
     (σ2 : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
   sysl : SysL st H Z.Cs OS ia ie s2
   unmPt : UnmPtSpecA st Z m OS s2 σ2
   bufOff : BufOffA st Z OS s2 Bf
   bufCover : BufCover st T Bf s2 σ2
   bufNative : BufNativeA T (L.mem s2)
-  nullOrig : ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false
-  j5 : J5 Z H OS s2 σ2 m
   j7 : J7 Z H OS s2 σ2 m
 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across an in-place single-slot cap write** (module docstring). -/
 theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s : S} {a : A}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Rj : Set U64 → JSlotA S} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (hoff : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
     (hal : ∀ b, FootNA (L := L) Z s b → Aligned b)
@@ -98,10 +152,10 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc)
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
-      CapFrameArmA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Z.T J5 (J7A st Rj) s2 σ2 m) :
+      CapFrameArmA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Z.T (J7A st Rj) s2 σ2 m) :
     ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧ ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 ∧
       SpecSlotA σ σ2 ∧ WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s2 a σ2 m := by
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s2 a σ2 m := by
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   obtain ⟨s2, σ2, hs2, hσ2, HS, w, jx, T2⟩ :=
     J.j.of_setcapA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hM.ua hok
@@ -127,20 +181,42 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     J.sinv.of_fr (setCap_ndr sc cte σ ((), σ2) hσ2) (setCap_irq hirq σ rfl J.sinv.irqN ((), σ2) hσ2).2
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [hms]
   have W := setCap_wfA sc cte σ ((), σ2) hσ2
+  have hTr : TreeA st OS Z.G.chains Z.G.par s :=
+    J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
+  obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hEnc
+  have es2 : L.wr (L.wr s (cslotAddrA cte) w0) (wa (cslotAddrA cte) 8#u64) w1 = s2 :=
+    okinj ((set_cap_eq (st := st) (s := s) (x := cslotAddrA cte) hen).symm.trans hs2)
+  have hl : ∀ u ∈ OS, L.mem s2 (wa u 16#u64) = L.mem s (wa u 16#u64) ∧ L.mem s2 (wa u 24#u64) = L.mem s (wa u 24#u64) :=
+    fun u hu => by rw [← es2]; exact set_cap_links hO hx u hu
+  have mem : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hTr.lk.members y).1 hy).1
+  have irqC : ∀ y ∈ Z.G.chains.flatten, ∀ i, capA st s2 y = .IrqHandler i ↔ capA st s y = .IrqHandler i :=
+    fun y hy i => ⟨(hMs y (mem y hy)).back_eq (e := .IrqHandler i) trivial,
+      (hMs y (mem y hy)).fwd_eq (e := .IrqHandler i) trivial⟩
+  have j5 : J5A st { Z with G := Z.G } H OS s2 σ2 m :=
+    ⟨⟨MdbInvA.mapA hTr.lk hTr.tree J.j5.1.1 hMs hl, IrqRunA.keepIrq J.j5.1.2.1 irqC,
+      HandlersActiveA.keepIrq J.j5.1.2.2 (fun y hy i h => (irqC y hy i).1 h) w.1 (fun i hi => by
+        have eI : irqStAddrA (L.ksb s) i = irqWordA (L.ksb s) i := rfl
+        rw [eI]
+        exact w.mem_eq (hal _ (.irq i hi)) (hoff _ (.irq i hi)))⟩, J.j5.2.1,
+      fun y hy hn => by
+        have ne : y ≠ cslotAddrA cte := fun e => hn (e ▸ hab.isSlot J.j.1.place)
+        rw [hco y hy ne]; exact J.j5.2.2 y hy hn⟩
+  have nul : ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false :=
+    nullOrig_setCapA hσ2 (CapRelA.ne_null hca hcn) HS W horig J.nullOrig
   refine ⟨s2, σ2, hs2, hσ2, HS, w, ?_⟩
   exact JStage3A.of_slotWA (G' := Z.G) J w HS hms hoff ar.sysl jx sinv
     (ObjAllocA.mapA hMs (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs J.idleAnchor)
     ar.bufCover ar.bufNative
     (DeadExtA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs HS rfl rfl rfl tw J.deadExt)
     (SpecFreeA.mapA hMs HS hcdt horig J.specFree) (UtBlk39A.mapA hMs J.utBlk) ar.unmPt
-    (SpecZeroFreeA.mapA hMs um J.specZero) (fun sl h => J.origLive sl (by rw [← horig]; exact h)) ar.nullOrig
+    (SpecZeroFreeA.mapA hMs um J.specZero) (fun sl h => J.origLive sl (by rw [← horig]; exact h)) nul
     (FrBaseApartA.mapA hMs J.frBase)
     (DevFrDisjA.mapA hMs (fun p dev pg h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J.devFr)
     (FinCovA.ofWfA J.finCov HS W) (ZombieTcbNoVcpuA.mapA hMs J.zombieTcb twH J.zombieNoVcpu)
     (ZombieTcbTA.mapA hMs J.zombieTcb) ar.bufOff (UtZombieA.mapA hMs J.zombieBnd)
     (DevUtOffA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs w.1 (fun _ _ h => h)
       rfl J.devUtOff)
-    ar.j5 ar.j7
+    j5 ar.j7
 
 end
 
