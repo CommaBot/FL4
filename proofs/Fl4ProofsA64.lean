@@ -1602,3 +1602,4 @@ import Fl4ProofsA64.P3.Stage3MapShapeA
 import Fl4ProofsA64.P3.Stage3MapUnmA
 import Fl4ProofsA64.P3.Stage3ArmFrMapA
 import Fl4ProofsA64.P3.Stage3MapExtA
+import Fl4ProofsA64.P3.Stage3MapExtCoreA
