@@ -42,7 +42,7 @@ structure AtOffA (Z : XSetsA) (s : S) (i : U64) : Prop where
   pg : ∀ q j : U64, j.val < 512 → (q ∈ S2PgE Z.X Z.T2 ∨ q ∈ VsPtA Z.Pp Z.S1 Z.Y) → peAF q j ≠ atAF (L.ksb s) i
   extW : ∀ b, ExtFootE Z.X Z.Y Z.T2 b → b ≠ atAF (L.ksb s) i
 
-theorem atOffA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+theorem atOffA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j)) {i : U64} (hi : i.val < 128) :
     AtOffA (L := L) Z s i := by
@@ -78,7 +78,7 @@ theorem atOffA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
   · intro c hc w h1 h2 e
     obtain ⟨z, hz⟩ : c ∈ H.scs := E.scs.symm ▸ hc
     have hk := E.ko.1 c (.sc z) hz (fun _ h => by cases h)
-    have hb7 := E.sys.ent.heap.scmin c z hz
+    have hb7 := E.ent.heap.scmin c z hz
     have : 128 ≤ 2 ^ z := by
       calc 128 = 2 ^ 7 := by decide
         _ ≤ 2 ^ z := Nat.pow_le_pow_right (by omega) hb7
@@ -232,14 +232,14 @@ theorem ExtVsRelA.of_clearA {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem me
 
 /-- **`JAtZAX` across clearing the ASID-table word `i`** (module docstring): the word becomes `0`, the spec's
 table entry is removed (`dropPoolA`), the ghosts are unchanged. -/
-theorem JAtZAX.of_tabClearA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+theorem JAtZAX.of_tabClearA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j)) {i : U64} (hi : i.val < 128) :
     JAtZAX (L := L) AR Z (L.wr s (atAF (L.ksb s) i) 0#u64) a (dropPoolA σ (BitVec.ofNat 7 i.val)) m := by
   have A := atOffA E hsub hT hYAs hi
   have J := E.j
   obtain ⟨J0, V, X0, Y0⟩ := J
-  have hal := FootA.aligned J0 (fun c hc' off ho hal => bxi_nodes E.sys.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
+  have hal := FootA.aligned J0 (fun c hc' off ho hal => bxi_nodes E.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
   have hAtAl : Aligned (atAF (L.ksb s) i) := hal _ (.nslot _ (.vs _ (.asid i hi)))
   set s' := L.wr s (atAF (L.ksb s) i) 0#u64 with hs'
   have hks : L.ksb s' = L.ksb s := L.ksb_wr _ _ _
@@ -317,8 +317,8 @@ theorem JAtZAX.of_tabClearA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
   have hsc : ∀ c ∈ Z.C, L.mem s' (wa c 24#u64) = L.mem s (wa c 24#u64) ∧
       L.mem s' (wa c 72#u64) = L.mem s (wa c 72#u64) := fun c hc => by
     obtain ⟨z, hz⟩ : c ∈ H.scs := E.scs.symm ▸ hc
-    have hfit := E.sys.ent.heap.fits c (.sc z) hz
-    have hb7 := E.sys.ent.heap.scmin c z hz
+    have hfit := E.ent.heap.fits c (.sc z) hz
+    have hb7 := E.ent.heap.scmin c z hz
     have h128 : 128 ≤ 2 ^ z := by
       calc 128 = 2 ^ 7 := by decide
         _ ≤ 2 ^ z := Nat.pow_le_pow_right (by omega) hb7
@@ -465,7 +465,7 @@ theorem delPool_loopA {ar : machine.Arch A} (K : ArchKeepsA ar AR) (hw : HwRootA
 
 /-- **`delete_asid_pool` at the joint relation** (module docstring). -/
 theorem delete_asid_pool_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKeepsA ar AR)
-    (D : DelArchA st ar AR) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (D : DelArchA st ar AR) (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
     {base pool : U64} (h16 : base.val < 2 ^ 16) (hb0 : base.val % 512 = 0) (hpool0 : pool ≠ 0#u64)

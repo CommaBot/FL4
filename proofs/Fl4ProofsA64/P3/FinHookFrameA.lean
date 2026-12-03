@@ -103,7 +103,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨d, hd, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
       fun _ => ⟨rd _ _ _ hc, m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw D.kind hOSx R2
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, false, ept, asid, va⟩ hc f e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
@@ -114,15 +114,15 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
   have halv' : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b := by rw [kb]; exact halv
   have J0 := J.j
   obtain ⟨Jz, -⟩ := id J0
-  have hfa := FootA.aligned Jz (fun c hc' off ho hal => bxi_nodes J.sys.ent.bxi c hc' off ho hal)
-    J.toJEntA.scAl J.ap.vcAl
+  have hfa := FootA.aligned Jz (fun c hc' off ho hal => bxi_nodes J.ent.bxi c hc' off ho hal)
+    J.scAl J.ap.vcAl
   have hcx : capA st s (cslotAddrA sl) = .Frame ptr sz rt dev true ept asid va := hc
   have hVa : ept = false → VaOkE va := by
     intro he
     have := D.cv _ hOSx
     rw [hcx] at this
     exact this rfl he
-  have leaf := unmap_frame_leafA K J0 hfa J.tabS1 J.tabExt J.toJEntA.vsLeafA.1 hT' (hIpa a) h16 sz va ptr ept hVa
+  have leaf := unmap_frame_leafA K J0 hfa J.tabS1 J.tabExt J.vsLeafA.1 hT' (hIpa a) h16 sz va ptr ept hVa
     (vmRightsOfA rt) dev f
   obtain ⟨out, eout, σ', hmem, jx, HS, HC, hform⟩ := spec_existsA leaf
   obtain ⟨s1, a1⟩ := out
@@ -178,9 +178,9 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
         have hal : Aligned (peAF p i) := vr.al _ (vsW_pageA link hp' hi)
         have ht := tab_of_w vr (writesIn_wr (v := 0#u64) hal) (fun b hb => hb ▸ hp.notAsA hT' hi)
         have osk : OSKeep st OS s (L.wr s (peAF p i) 0#u64) :=
-          OSKeep.of_in J.sys.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
+          OSKeep.of_in J.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
             vr.os b (hF ▸ vsW_pageA link hp' hi) ⟨x, hx, h1, h2⟩
-        exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits, S1aR2.clearing (S1aR2.activePools R2) J.sys.ent.heap D.kind
+        exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits, S1aR2.clearing (S1aR2.activePools R2) J.ent.heap D.kind
           R2.place ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy), sep.keep osk⟩
       have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
           L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by
@@ -200,7 +200,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
       obtain ⟨Q', R', hw', Ac', Bf', stack', m', J'⟩ := hW'.2.1
       exact ⟨Q', R', hw', Ac', Bf', stack', m', J'.mapJ7A fun _ _ => trivial⟩, hW'.2.2⟩⟩,
     fun _ => ⟨rd _ _ _ hc', m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw D.kind hOSx R2
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, true, ept, asid, va⟩ hcx f ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩
 

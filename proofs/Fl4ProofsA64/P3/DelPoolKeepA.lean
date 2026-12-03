@@ -6,7 +6,7 @@ P3 (AArch64, delete hooks W2): **the deletion loop's record across a pool-word z
   roots and windows), and may change anything else (ASID pools): what `UnmPtSpecA` reads of `ClrA`.
 * `UnmPtSpecA.hwA`: `UnmPtSpecA` does not depend on the ghost hardware root.
 * `delVs_zeroKeepHwA`: `delVs_zeroKeepA` with the hardware-root ghost `hw'` free and `ClrViewA` for `ClrA`.
-* `JStage3A.of_hwA`: the record at a new hardware root, store and spec state unchanged.
+* `JStage3TA.of_hwA`: the record at a new hardware root, store and spec state unchanged.
 
 No new premise. New module; no existing statement changed.
 -/
@@ -70,18 +70,18 @@ theorem UnmPtSpecA.hwA {Z : XSetsA} {m : Fl4SpecA64.McState} {OS : Set U64} {s :
 theorem VsSpecA.refl' (σ : Fl4SpecA64.State Unit) : VsSpecA σ σ := ⟨rfl, fun _ => Or.inl rfl, fun _ _ h => h⟩
 
 /-- **The record at a new hardware root**: nothing else changes (module docstring). -/
-theorem JStage3A.of_hwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3TA.of_hwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Rj : Set U64 → JSlotA S} {s : S} {a a' : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
     {hw : HwRootA} (har : AR a' hw) (hR : ∀ Pt, Rj Pt Z H OS s σ m → Rj Pt { Z with hw := hw } H OS s σ m) :
-    JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a' σ m := by
+    JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a' σ m := by
   have w : WritesIn st s s (fun _ => False) := WritesIn.refl s _
   have hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, False → VsR (L.ksb s) Pt b := fun _ _ _ _ _ h => h.elim
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
-  exact J.of_vsWrite (hw := hw) (a' := a') w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h) (JAtZAX.of_hwA J.j har) J.sys J.sq
+  exact J.of_vsWrite (hw := hw) (a' := a') w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h) (JAtZAX.of_hwA J.j har) J.ent J.sq
     J.poolOff J.unmPt.hwA (J.j5_vsWriteA w hP hw σ) ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt R⟩
 
 
@@ -157,7 +157,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {hw' : HwRootA} {s : S} {a a' : A}
     {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {p i : U64} (hp : SchedPageA st Z OS s p) (hi : i.val < 512)
     (hNA : ¬ AsW (L.ksb s) (peAF p i)) (hbf : ¬ BufW Bf (peAF p i))
@@ -169,7 +169,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m →
       J7R2A st ipa Pt Z H OS (L.wr s (peAF p i) 0#u64) σ' m) :
     DStateA st Z.th OS (L.wr s (peAF p i) 0#u64) σ' Z.G ∧
-    JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ipa))
+    JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ipa))
       (L.wr s (peAF p i) 0#u64) a' σ' m ∧
     ParentAdjA st Z.G.chains Z.G.par (L.wr s (peAF p i) 0#u64) ∧
     ZombieTcbNoVcpuA st OS (L.wr s (peAF p i) 0#u64) ∧ OSKeep st OS s (L.wr s (peAF p i) 0#u64) ∧
@@ -191,13 +191,13 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     fun Pt' _ _ link' b hb => hb ▸ vsW_pageA link' hp hi
   have om : peAF p i ∈ H.omega ∧ peAF p i ∉ H.frame := ⟨vr.om _ vsr, vr.sg _ vsr⟩
   -- A64 P1's invariants
-  obtain ⟨sysl, osk⟩ := SysL.ptW_noSymA J.sys.ent.heap J.sys.ent.os vr J.sys.sysl (BXI.blk J.sys.ent.bxi) w
-  have hB := (blk_capw_wr (v := 0#u64) (BXI.blk J.sys.ent.bxi) hal (Or.inr om)).bxi
+  have osk := OSKeep.of_in J.ent.os w fun x hx b _ h1 h2 hF => vr.os b (Or.inl hF) ⟨x, hx, h1, h2⟩
+  have hB := (blk_capw_wr (v := 0#u64) (BXI.blk J.ent.bxi) hal (Or.inr om)).bxi
   have vs' : VsTy st (L.ksb (L.wr s (peAF p i) 0#u64)) Pp Tb Lv (L.wr s (peAF p i) 0#u64) := by
     rw [kb]
-    exact VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.sys.ent.vs (VsZ.wr0 halv hal)
-  have sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie (L.wr s (peAF p i) 0#u64) :=
-    ⟨⟨J.sys.ent.heap, hB, J.sys.ent.os, J.sys.ent.user.ksb kb, vs', by rw [kb]; exact J.sys.ent.ksw⟩, sysl⟩
+    exact VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.ent.vs (VsZ.wr0 halv hal)
+  have ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Z.Cs OS U Ac Pp Tb Lv (L.wr s (peAF p i) 0#u64) :=
+    ⟨J.ent.heap, hB, J.ent.os, J.ent.user.ksb kb, vs', by rw [kb]; exact J.ent.ksw⟩
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s (peAF p i) 0#u64) Z.Q Z.R :=
     inv_of_capw J.sq w1 (fun b hb => Or.inl (Or.inl (by rw [hb]; exact om.1)))
   have ht := tab_of_w vr w1 (fun b hb => hb ▸ hNA)
@@ -226,7 +226,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       rw [capE u hu] at h
       exact h
   have j7 := mk (J7R2A st ipa) R'
-  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx sys sq poolOff
+  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx ent sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk
@@ -243,7 +243,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         rw [capE y (D.sub y hy)] at hc
         exact D.zw y hy q zt k hc }
   have D' : DStateA st Z.th OS (L.wr s (peAF p i) 0#u64) σ' Z.G :=
-    DStateA.ofEntA (Z := { Z with hw := hw' }) J'.toJEntA tree D.sub hnul site
+    DStateA.ofTA (Z := { Z with hw := hw' }) J'.toJEntTA (D.mdbS.keep osk) (ZombiesFinal.recap D.zf fun y hy => Or.inl (capE y hy)) tree D.sub hnul site
   have hZT' : ZombieTcbNoVcpuA st OS (L.wr s (peAF p i) 0#u64) := by
     intro u hu q k hc
     rw [capE u hu] at hc
@@ -259,7 +259,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     have hta := J.sr.core.tcbs q hT
     have hv : (wa q 3664#u64).val = q.val + 3664 := field_val hta (K := 3664#u64) (by simp)
     have hH : q ∈ H.tcbs := by rw [J.tcbs]; exact hT
-    obtain ⟨Qb, Rb, qq⟩ := J.sys.ent.bxi.1
+    obtain ⟨Qb, Rb, qq⟩ := J.ent.bxi.1
     have off := (qq.omega _ om.1).2.1 q hH
     rw [L.mem_wr_ne hal (field_aligned (K := 3664#u64) hta (by simp) (by simp)) (by omega)]
     exact old

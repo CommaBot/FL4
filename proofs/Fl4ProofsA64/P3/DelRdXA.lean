@@ -39,13 +39,13 @@ theorem J7A.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlo
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, r⟩ := h
   exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt r⟩
 
-theorem JStage3A.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3TA.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {R R' : Set U64 → JSlotA S} {s : S} {a : A} {σ : State Unit}
     {m : McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
     (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) :
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R') s a σ m :=
+    JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R') s a σ m :=
   { J with j7 := J.j7.mapR hR }
 
 variable (st) in

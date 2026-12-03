@@ -1,7 +1,7 @@
 /-
 P3 (AArch64, delete hooks W1): **l4v's `unmap_page_table` and `unmap_page` are `VsSpecA` steps**: every outcome
 changes only non-VCPU arch objects (the written table) and the machine's opaque part; the user memory, the ASID table
-and every other field are kept. This is the spec premise of `JStage3A.of_vsWrite` for the Frame and PageTable hooks
+and every other field are kept. This is the spec premise of `JStage3TA.of_vsWrite` for the Frame and PageTable hooks
 (`FinVsJA`'s `KmA` also lets the user memory and any object change, which is too weak for that lift).
 
 No named premise. New module.

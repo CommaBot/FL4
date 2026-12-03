@@ -1,13 +1,13 @@
 /-
-P3 (AArch64, delete hooks W1): **what a VSpace word write keeps**, for the premises of `JStage3A.of_vsWrite`.
+P3 (AArch64, delete hooks W1): **what a VSpace word write keeps**, for the premises of `JStage3TA.of_vsWrite`.
 
-* **`JStage3A.vsW_osKeepA`**: no `OS` slot word is written.
-* **`JStage3A.j5_vsWriteA`**: the concrete J5 slot (`J5A`: CDT ghost, IRQ handlers, slot sets) at the new state, any
+* **`JStage3TA.vsW_osKeepA`**: no `OS` slot word is written.
+* **`JStage3TA.j5_vsWriteA`**: the concrete J5 slot (`J5A`: CDT ghost, IRQ handlers, slot sets) at the new state, any
   hardware root and spec state: the `j5` premise of the lift.
 
 The write set is any set of `VsR` words, given as for `of_vsWrite`. No named premise. New module.
 -/
-import Fl4ProofsA64.P3.Stage3VsWriteA
+import Fl4ProofsA64.P3.Stage3VsWriteTA
 import Fl4ProofsA64.P3.Stage3J5A
 open Aeneas Aeneas.Std Result
 
@@ -26,27 +26,27 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {m : Fl4SpecA64.McState} {P : U64 → Prop}
 
 /-- No `OS` slot word is written. -/
-theorem JStage3A.vsW_osKeepA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+theorem JStage3TA.vsW_osKeepA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     (w : WritesIn st s s' P)
     (hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, P b → VsR (L.ksb s) Pt b) : OSKeep st OS s s' := by
   obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J.j7
   intro y hy
-  have al0 := J.sys.ent.os.al0 hy
-  have hfit := J.sys.ent.os.fit y hy
+  have al0 := J.ent.os.al0 hy
+  have hfit := J.ent.os.fit y hy
   have key : ∀ o : U64, o.val < 32 → o.val % 8 = 0 → L.mem s' (wa y o) = L.mem s (wa y o) := by
     intro o o1 o2
     have hv : (wa y o).val = y.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-    exact w.mem_eq (J.sys.ent.os.al hy o1 o2)
+    exact w.mem_eq (J.ent.os.al hy o1 o2)
       (fun h => vr.os _ (hP Pt Ub vr link _ h) ⟨y, hy, by omega, by omega⟩)
   have e0 : wa y 0#u64 = y := by apply UScalar.eq_of_val_eq; rw [wa_valm]; simp
   exact ⟨by have := key 0#u64 (by simp) (by simp); rwa [e0] at this, key 8#u64 (by simp) (by simp),
     key 16#u64 (by simp) (by simp), key 24#u64 (by simp) (by simp)⟩
 
 /-- **The `j5` premise of `of_vsWrite` at the concrete slot `J5A`.** -/
-theorem JStage3A.j5_vsWriteA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
+theorem JStage3TA.j5_vsWriteA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
     (w : WritesIn st s s' P)
     (hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, P b → VsR (L.ksb s) Pt b)
@@ -57,7 +57,7 @@ theorem JStage3A.j5_vsWriteA
   have tr := J.j.1.cdt.tree
   have osk' : OSKeep st {a | IsSlotA Z.th a} s s' := fun y hy => osk y (sub y hy)
   have hk : L.ksb s' = L.ksb s := w.1
-  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
   have irqW : ∀ i : U64, i.val < 5376 →
       L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i) := by
     intro i hi

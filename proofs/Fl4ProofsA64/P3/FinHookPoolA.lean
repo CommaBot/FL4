@@ -100,7 +100,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   · -- not final: nothing happens, another cap holds the pool
     have e : objects.finalise_cap_object st ar s a (.AsidPool ptr base) false =
         ok ((capability.Cap.Null, capability.Cap.Null), s, a) := rfl
-    have P1 := S1aFin.pool hA J.sys.ent.os vr J.sys.ent.heap R2.place high M mdb hOSx hc hfinal a
+    have P1 := S1aFin.pool hA J.ent.os vr J.ent.heap R2.place high M mdb hOSx hc hfinal a
     rw [fin_cap_eq_obj (by simp), e, WP.spec_ok] at P1
     obtain ⟨-, hdel⟩ := P1
     have hnoop : ((Cap.nullCap, Cap.nullCap), σ) ∈ (fl4FinaliseCap (Z := Unit) ac false σ).1 := by
@@ -156,7 +156,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       have high3 : HvRt st OS s ⊆ Hr3 := fun q hq => by rw [hHr3]; exact hq
       have M3 : S1aDelM st H OS Pt' (PoolSet st Pp3 s) Tb3 Te3 Kt3 Lv3 Re3 bits3 hPl.ipa s := R3a.toDelM
       have fin' : cdt.is_final_capability_with_cap st s (cslotAddrA sl) (.AsidPool ptr base) = ok true := hfinal
-      have done := S1aR2.poolClearedA J.sys.ent.os vr' J.sys.ent.heap R3.place high3 M3 mdb hOSx hc fin'
+      have done := S1aR2.poolClearedA J.ent.os vr' J.ent.heap R3.place high3 M3 mdb hOSx hc fin'
         (i := i) hi hbi hptr0 (by rw [hAt i hiand0]; exact hin i hi hbi)
       refine ⟨PoolSet st Pp3 s, Tb3, Te3, Kt3, Lv3, Re3, bits3, ?_, fun k hk y hy p b' ii d cap => ?_⟩
       · rw [e]

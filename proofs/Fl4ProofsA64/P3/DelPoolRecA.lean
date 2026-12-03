@@ -4,10 +4,10 @@ window invariant's relaxed J7 slot.
 
 * `J7R2tA`: the R2 part of J7 relaxed to `True` (the window invariant `Wx`'s only difference from `W`);
 * `J7R2xA`: R2 over the slots other than a given slot `x` (A64 P1's `S1aDelPn`), carried by `Rd(x)`;
-* `JStage3A.mapJ7A`: change the R2 part of the record's J7 slot;
+* `JStage3TA.mapJ7A`: change the R2 part of the record's J7 slot;
 * `VsSpecA.of_dropVmA`, `ClrViewA.of_kheapA`: the spec's `delete_asid_pool` outcome (an ASID-table entry removed, up
   to `VmA`) is a VSpace-word step;
-* **`delete_asid_pool_recA`**: `vspace.delete_asid_pool` at `JStage3A` with the relaxed J7 slot, `DStateA`,
+* **`delete_asid_pool_recA`**: `vspace.delete_asid_pool` at `JStage3TA` with the relaxed J7 slot, `DStateA`,
   `ParentAdjA`, `ZombieTcbNoVcpuA`, and J7 for any R2 slot the caller can reach (A64 P1's `S1aR2.poolClearedA`).
 
 Named premises as `P3/FinHookRootA`'s. New module.
@@ -50,7 +50,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 /-- **`vspace.delete_asid_pool` at the loop record** (module docstring). -/
 theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (K : ArchKeepsA ar AR) (Da : DelArchA st ar AR) {s : S} {a : A} {σ : State Unit} {m : McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st hPl.ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
@@ -60,7 +60,7 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
     vspace.delete_asid_pool st ar s a base pool ⦃ r => ∃ σ' hw,
       ((), σ') ∈ (deleteAsidPool (Z := Unit) (asidOfA base) (specPtr pool) σ).1 ∧
       DStateA st Z.th OS r.1 σ' Z.G ∧ (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
-      JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st J7R2tA) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
       L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
@@ -70,9 +70,9 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
       (∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧ r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
         σ'.archState.armAsidTable = Function.update σ.archState.armAsidTable (BitVec.ofNat 7 i.val) none) ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
-  have Jt : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st J7R2tA) s a σ m :=
+  have Jt : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st J7R2tA) s a σ m :=
     J.mapJ7A fun _ _ => trivial
-  refine WP.spec_mono (delete_asid_pool_jA hA K Da J.toJEntA D.sub hT hYAs h16 hb0 hpool0 hin hcur) ?_
+  refine WP.spec_mono (delete_asid_pool_jA hA K Da J.toJEntTA D.sub hT hYAs h16 hb0 hpool0 hin hcur) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
   dsimp only at jx hform ⊢
   obtain ⟨i, hi, hbi, hP, e, hvm⟩ := hform

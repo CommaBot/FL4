@@ -4,7 +4,7 @@ P3 (AArch64, delete hooks W2): **`delete_asid` at the loop record** and the VSpa
 * `VsSpecA.of_poolVmA`, `ClrViewA.of_poolA`: the spec's `delete_asid` outcome (one pool entry removed, up to `VmA`) is a
   `VsSpecA` / `ClrViewA` step;
 * `poolZeroR2A`: A64 P1's R2 part of `J7` across FL4's zero of an active pool word (`S1aR2.clearing`);
-* **`delete_asid_recA`**: `vspace.delete_asid` at `JStage3A` (the unified record at the loop's ghosts, a new hardware
+* **`delete_asid_recA`**: `vspace.delete_asid` at `JStage3TA` (the unified record at the loop's ghosts, a new hardware
   root), `DStateA`, `ParentAdjA` and `ZombieTcbNoVcpuA`.
 
 Named premises as `P3/FinHookPtA`'s (`BufOffTabA` [J] through `hbf`, `ArchKeepsA`, `ArchPlat`, `DelArchA` [P]). New module.
@@ -73,7 +73,7 @@ variable {Ac : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → Lis
 /-- **`vspace.delete_asid` at the loop record** (module docstring). -/
 theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     (Da : DelArchA st ar AR) {s : S} {a : A} {σ : State Unit} {m : McState}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st hPl.ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
     (hsplit : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p → ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w →
@@ -84,7 +84,7 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     vspace.delete_asid st ar s a asid root ⦃ r => ∃ σ' hw,
       ((), σ') ∈ (deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
       DStateA st Z.th OS r.1 σ' Z.G ∧ (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
-      JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
       L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
@@ -92,7 +92,7 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
       J7A st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
-  refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntA D.sub h16 hroot hcur hsplit) ?_
+  refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntTA D.sub h16 hroot hcur hsplit) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
   dsimp only at jx hform ⊢
   rcases hform with ⟨e, eσ⟩ | ⟨p, hp, hact, f, f', hk, e, hvm⟩
@@ -109,7 +109,7 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J.j7
     have hal : Aligned (peAF p (asid &&& 511#u64)) := vr.al _ (vsW_pageA link hpS hi)
     have osk : OSKeep st OS s (L.wr s (peAF p (asid &&& 511#u64)) 0#u64) :=
-      OSKeep.of_in J.sys.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
+      OSKeep.of_in J.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
         vr.os b (hF ▸ vsW_pageA link hpS hi) ⟨x, hx, h1, h2⟩
     have pool2 : ∀ {Pt2 Pp2 : Set U64} {Tb2 Hr Te Kt : Set U64} {Lv2 Re bits : U64 → Nat} {n' : U64},
         S1aR2 st H OS Pt2 Pp2 Tb2 Hr Te Kt Lv2 Re bits n' s → p ∈ PoolSet st Pp2 s := by
@@ -127,12 +127,12 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
         J7R2A st hPl.ipa Pt' Z H OS (L.wr s (peAF p (asid &&& 511#u64)) 0#u64) σ' m := by
       rintro Pt' Ub' vr' link' ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep⟩
       exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits,
-        (poolZeroR2A vr' R2 J.sys.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).2, sep.keep osk⟩
+        (poolZeroR2A vr' R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).2, sep.keep osk⟩
     have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
         L.mem (L.wr s (peAF p (asid &&& 511#u64)) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by
       intro y hy q mq ad hq
       obtain ⟨Pt1, Ub1, vr1, -, -, -, -, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
-      exact (poolZeroR2A vr1 R2 J.sys.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).1 q
+      exact (poolZeroR2A vr1 R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).1 q
         (by rw [R2.highRoots]; exact ⟨y, hy, mq, ad, hq⟩)
     obtain ⟨D', J', hPA', hZT', osk', J7f⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) halv jx
       (VsSpecA.of_poolVmA hk hvm) (ClrViewA.of_poolVmA hk hvm) hdr R'

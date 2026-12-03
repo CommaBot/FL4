@@ -1549,6 +1549,8 @@ import Fl4ProofsA64.P3.Stage3IpcFootA
 import Fl4ProofsA64.P3.Stage3TimeoutFootA
 import Fl4ProofsA64.P3.SchedFootNA
 import Fl4ProofsA64.P3.DelHookKindA
+import Fl4ProofsA64.P3.Stage3TA
+import Fl4ProofsA64.P3.Stage3VsWriteTA
 import Fl4ProofsA64.P3.DelRecA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA

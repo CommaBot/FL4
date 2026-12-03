@@ -32,12 +32,12 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 /-- P1 placement, the heap relation, and the VCPU frame place a pool word off the non-VSpace footprint. -/
-theorem delPoolWord_offA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+theorem delPoolWord_offA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {p i : U64} (hp : p ∈ Z.Pp) (hi : i.val < 512)
     (w : PoolW st H Z.Cs OS s (peAF p i)) :
     ¬ FootA (L := L) { extZA Z with Pp := ∅ } s (peAF p i) := by
   have hpf := E.ap.vs _ (.pool p i hp hi)
-  have hfit : (L.ksb s).val + 788736 ≤ 2 ^ 64 := E.sys.ent.ksw
+  have hfit : (L.ksb s).val + 788736 ≤ 2 ^ 64 := E.ent.ksw
   have hKs (off : U64) (ho : off.val < 788736) : peAF p i ≠ wa (L.ksb s) off := by
     intro e
     have h := w.ks.2
@@ -62,10 +62,10 @@ theorem delPoolWord_offA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     obtain ⟨b, hb⟩ := hc
     obtain ⟨q, z, hq, hle, hpg⟩ := E.ptH p (Or.inl hp)
     have hne : q ≠ c := fun e => by rw [e, hb] at hq; cases hq
-    have hdis := E.sys.ent.heap.disj q _ c _ hq hb hne
-    have hqfit := E.sys.ent.heap.fits q _ hq
-    have hcfit := E.sys.ent.heap.fits c _ hb
-    have hs : 128 ≤ 2 ^ b := Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (E.sys.ent.heap.scmin c _ hb)
+    have hdis := E.ent.heap.disj q _ c _ hq hb hne
+    have hqfit := E.ent.heap.fits q _ hq
+    have hcfit := E.ent.heap.fits c _ hb
+    have hs : 128 ≤ 2 ^ b := Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (E.ent.heap.scmin c _ hb)
     simp only [HKind.bits] at hdis hqfit hcfit
     intro e
     have hv := congrArg UScalar.val e
@@ -153,7 +153,7 @@ theorem delPoolWord_offA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
 
 
 /-- The physical and abstract pool writes preserve the joint relation and the existing CDT. -/
-theorem pool_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+theorem pool_write_jointA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (J : JAtZAX (L := L) AR Z s2 a σ2 m) (hks : L.ksb s2 = L.ksb s) (hc : L.cpu s2 = L.cpu s)
     {p i word : U64} (hp : p ∈ Z.Pp) (hi : i.val < 512) (w : PoolW st H Z.Cs OS s (peAF p i))
@@ -178,7 +178,7 @@ theorem pool_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a 
   dsimp only
   have hOff := delPoolWord_offA E hsub hp hi w
   have hall := FootA.aligned J.1 (fun c hc' off ho hal => by
-    rw [nodeAt_ksb hks]; exact bxi_nodes E.sys.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
+    rw [nodeAt_ksb hks]; exact bxi_nodes E.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
   have hmem : ∀ b, Aligned b → b ≠ peAF p i → L.mem (L.wr s2 (peAF p i) word) b = L.mem s2 b :=
     fun b hb hn => mem_wr_ne' w.al hb hn.symm
   have Hm : SameA (L := L) { extZA Z with Pp := ∅ } s2 (L.wr s2 (peAF p i) word) :=
@@ -214,7 +214,7 @@ theorem pool_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a 
       (fun q r hq => ?_) (fun q hq => ?_) (fun t ht => ?_) (fun c hc' => ?_) (fun v hv => ?_)
       rfl rfl (fun q v h => ?_) (fun q es h => ?_) (fun q l1 h => ?_)
       (fun _ h1 h2 => ⟨h1, h2⟩) (by rw [L.ksb_wr]; exact hVR) hER,
-    osKeep_tabWriteA E.sys.ent.os (fun ⟨y, hy, ho⟩ => w.os y hy ho) hmem,
+    osKeep_tabWriteA E.ent.os (fun ⟨y, hy, ho⟩ => w.os y hy ho) hmem,
     TyKeepA.upd hk (fun _ _ e => by cases e) (fun _ e => by cases e)⟩
   · obtain ⟨cs, he, _, _⟩ := J.1.st.cnode q r hq
     exact hkh _ (hnot _ he (by intro e; cases e))
@@ -262,7 +262,7 @@ theorem updKSc_selfA {σ : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {o : F
 
 /-- **`delete_asid` at the joint relation** (module docstring). -/
 theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKeepsA ar AR) (D : DelArchA st ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
     {x : Fl4SpecA64.Tcb} (hcur : σ.kheap σ.curThread = some (.tcb x))
     (hsplit : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p → ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w →
@@ -357,7 +357,7 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
     refine WP.spec_bind (sched.cur_thread.spec _) fun ct _ => ?_
     refine WP.spec_mono (WP.spec_and (vspace.set_vm_root.same hA _ a1 ct) (D.vmRoot _ a1 _ ct ha1)) ?_
     rintro r ⟨hs, hw', har⟩
-    have hall := FootA.aligned E.j.1 (fun c hc' off ho hal => bxi_nodes E.sys.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
+    have hall := FootA.aligned E.j.1 (fun c hc' off ho hal => bxi_nodes E.ent.bxi c hc' off ho hal) E.scAl E.ap.vcAl
     have J0 : JAtZAX (L := L) AR Z (L.wr s (peAF pool (asid &&& 511#u64)) 0#u64) a σ m :=
       E.j.of_mem ⟨L.ksb_wr _ _ _, L.cpu_wr _ _ _, fun b hb => by
         by_cases e : b = peAF pool (asid &&& 511#u64)

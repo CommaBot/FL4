@@ -4,7 +4,8 @@ P3 (AArch64, delete hooks W0; Architect freeze E1/E2/E7, 2026-12-03 04:50Z): **t
 `P3/CnodeDelWA`'s `DelJWA` pins the ready / release queue ghosts and the hardware root (`JAtZAX` at `Z` but for `G`),
 which the finalisers change. So the delete hooks are stated at:
 
-* **`DelXA`** (E2): the unified record `JStage3A` at the loop's MDB ghost `G`, with the queue ghosts `Q` / `R`, the
+* **`DelXA`** (E2; Option T, Architect 08:39Z): the per-step record `JStage3TA` (`P3/Stage3TA`: `JStage3A` without A64
+  P1's `SysL`, which the deletion's twin top restores from P1's whole-function deletion tops) at the loop's MDB ghost `G`, with the queue ghosts `Q` / `R`, the
   hardware root `hw`, the active SCs `Ac`, the IPC buffers `Bf`, the reply `stack` and the view `m` existential, and
   `ParentAdjA` (revoke's [J]);
 * **`DelJWQA`** (E1): `DelXA` at the entry state's kernel-state base and CPU;
@@ -23,7 +24,7 @@ No existing statement changed (the two clause definitions moved to `P3/Stage3Fie
 import Fl4ProofsA64.P3.DelHookKindA
 import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeRevokeA
-import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3TA
 
 open Aeneas Aeneas.Std Result
 
@@ -47,7 +48,7 @@ def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Se
     (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
   (∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
-    JStage3A st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
+    JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
       s a σ m) ∧
   ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s
 

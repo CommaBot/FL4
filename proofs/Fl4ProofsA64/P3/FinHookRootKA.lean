@@ -87,7 +87,7 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
       fun _ => ⟨rd _ _ _ hc, m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 (ptr := ptr) hc
         (Or.inl ⟨_, _, rfl⟩) hfinal (by simp) (by simp) e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
@@ -129,7 +129,7 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
     ⟨fun _ => hW', fun _ => ⟨hW'.1, ⟨Q, R, hw', Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩, hPA', hZT'⟩⟩,
     fun _ => ⟨rd _ _ _ hc', m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 (ptr := ptr) hc
         (Or.inl ⟨_, _, rfl⟩) hfinal (by simp) (by simp) ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩
 
@@ -186,7 +186,7 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
       fun _ => ⟨rd _ _ _ hc, m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 (ptr := ptr) hc
         (Or.inr (Or.inl ⟨_, _, rfl⟩)) hfinal (by simp) (by simp) e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
@@ -227,7 +227,7 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
     ⟨fun _ => hW', fun _ => ⟨hW'.1, ⟨Q, R, hw', Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩, hPA', hZT'⟩⟩,
     fun _ => ⟨rd _ _ _ hc', m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 (ptr := ptr) hc
         (Or.inr (Or.inl ⟨_, _, rfl⟩)) hfinal (by simp) (by simp) ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩
 
@@ -286,7 +286,7 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
       fun _ => ⟨rd _ _ _ hc, m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 (ptr := ptr) hc
         (Or.inr (Or.inr ⟨_, _, _, rfl⟩)) hfinal (by simp) (by simp) e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
@@ -327,7 +327,7 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
     ⟨fun _ => hW', fun _ => ⟨hW'.1, ⟨Q, R, hw', Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩, hPA', hZT'⟩⟩,
     fun _ => ⟨rd _ _ _ hc', m, (by
-        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.sys.ent.os J.sys.ent.heap J.toJEntA.ko J.sys.ent.ksw mdb hOSx R2 (ptr := ptr) hc
+        have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnRootA hA vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 (ptr := ptr) hc
         (Or.inr (Or.inr ⟨_, _, _, rfl⟩)) hfinal (by simp) (by simp) ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩
 
