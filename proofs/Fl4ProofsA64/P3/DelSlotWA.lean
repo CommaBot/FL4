@@ -347,6 +347,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       sinv := sinv
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
+      ipcTh := J.ipcTh
       deadExt := deadExt
       specFree := specFree
       utBlk := utBlk

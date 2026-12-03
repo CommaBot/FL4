@@ -14,7 +14,7 @@ carries (`sr`, `iplaced`, `ipcPlace`), so this module only reads them off the re
 
 The platform hypotheses are those of `ipcSchedOpsA` (the shared [P] set, as `TcbSuspendA` / `TcbRestartA` take them):
 `hc` (`m.curCore < numNodes`), `hmb` (the minimum budget), `hmax` / `htu` (`ticks_to_us`); `schedFootNA` also takes
-the decode-site `hN` (a notification is an `other 64` object of `th`). No named premise of its own. New module.
+`hN` is now `J.ipcTh.1` (the entry line's `ipcTh` record field). No named premise of its own. New module.
 -/
 import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.IpcScFootA
@@ -80,11 +80,10 @@ theorem JStage3TA.schedFootEA
 theorem JStage3TA.schedFootNA {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hc : m.curCore < fl4A64Platform.numNodes)
-    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
-    (hN : ∀ n ∈ N, Z.th n = some (.other 64)) :
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     Notif.SchedFootNA st ar N Z.T (IpcSchedRelA st Z m κ) (DonLocalA (st := st) Z.C)
       (fun σ s => MWrA (st := st) Z m σ s) :=
-  schedFootNA_of_sched J.iplaced.n hc hmb hN
+  schedFootNA_of_sched J.iplaced.n hc hmb J.ipcTh.1
 
 end
 
