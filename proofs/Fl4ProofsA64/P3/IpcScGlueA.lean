@@ -496,7 +496,7 @@ private theorem endpStateWords {T E R : Set U64} {Bf : Set (U64 × Word)} {s : S
     (h : EpStateRel T E R Bf (L.mem s) σ) : StEqA T (L.mem s) σ :=
   fun _ ht _ hx => (h.at_tcb ht hx).st
 
-private theorem notifScWord {N T : Set U64} {m : McState} {s : S} {σ : State Unit}
+theorem notifScWord {N T : Set U64} {m : McState} {s : S} {σ : State Unit}
     {n : U64} (hn : n ∈ N) (h : Notif.NtfnStateRel N T (L.mem s) σ)
     (hI : ScInvA m σ) (hc : m.curCore < fl4A64Platform.numNodes) : NtfnScEqA m n (L.mem s) σ := by
   obtain ⟨x, hx, hrel⟩ := h.ntfn n hn
@@ -553,7 +553,7 @@ theorem maybeReturnIpcA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : S
     F.wr.mem_eq ha (notifFootOffWrite H.toSchedSRN P.notification hb)
   exact ⟨σ', Q, h, H', HN.frame PN fn (notifKView F.keep), HE.frame PE frames.1 frames.2, F⟩
 
-private theorem completeTailFromSched {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : Set U64}
+theorem completeTailFromSched {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : Set U64}
     {s : S} {σ : State Unit} {t n : U64} (H : SchedSRA st Z m κ s σ) (a : A)
     (hP : Notif.NPlaced Z.T N) (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
