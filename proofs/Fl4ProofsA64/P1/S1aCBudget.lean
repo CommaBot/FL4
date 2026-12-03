@@ -418,4 +418,56 @@ theorem sched.charge_budget.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → P
 
 end top2
 
+set_option maxHeartbeats 8000000 in
+/-- **`check_budget` / `check_budget_restart` to the Reply-walk post** (`charge_budget.rpw`; the restart of a runnable
+current thread as a `DMD ct` step, the thread named since live). -/
+theorem sched.check_budget_restart.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hSA : ScApart H.scs H.scBits OS) (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) :
+    sched.check_budget_restart st ar s a ⦃ r => RpPost st H Cs OS Vc ia ie Ac s r.2.1 ⦄ := by
+  have h0 := B.ly.h0
+  have CB : sched.check_budget st ar s a ⦃ r => RpPost st H Cs OS Vc ia ie Ac s r.2.1 ⦄ := by
+    unfold sched.check_budget
+    step with sched.cur_sc.spec as ⟨sc⟩
+    step with sched.consumed.spec as ⟨c⟩
+    step with sporadic.sufficient.ok (st := st) hA as ⟨b⟩
+    split
+    · unfold sched.is_cur_domain_expired
+      simp only [layout.NUM_DOMAINS, fl4_abi.config.NUM_DOMAINS]
+      have hnd : ¬ ((1#u64) > (1#u64)) := by simp
+      simp only [hnd, ↓reduceIte, bind_ok, WP.spec_ok]
+      exact (RpW.start (Vc := Vc) B Y h).post
+    · refine WP.spec_bind (sched.charge_budget.rpw (Vc := Vc) hA a c true B Y h Pz hSA hTS hks hvr hcsc hna hcA
+        hcb hRV) ?_
+      rintro ⟨s1, a1⟩ P1
+      simp only [WP.uncurry'_pair] at P1
+      exact (WP.spec_ok _).2 P1
+  unfold sched.check_budget_restart
+  refine WP.spec_bind CB ?_
+  rintro ⟨r, s1, a1⟩ P1
+  try simp only [WP.uncurry'_pair]
+  step with sched.cur_thread.spec as ⟨ct, ct_post⟩
+  have hct : ct ∈ H.tcbs := by rw [ct_post]; exact P1.2.2.1.1.choose_spec.choose_spec.curT
+  split
+  · exact (WP.spec_ok _).2 P1
+  step with sched.is_runnable.spec' as ⟨b, b_post⟩
+  split
+  · rename_i hb
+    have hrun := b_post hb
+    obtain ⟨hnb, hnr⟩ := runnable_ok hrun
+    refine WP.spec_bind (WP.spec_and (sched.set_thread_state.restart_blk (Es := ∅) s1 ct P1.2.2.1 hct hnb hnr)
+      (sched.set_thread_state.dmdT ct _ P1.2.2.1 h0 P1.2.1 P1.1.vr hct hnr)) fun s2 hh => ?_
+    obtain ⟨⟨b2, -, -, -⟩, d2⟩ := hh
+    refine (WP.spec_ok _).2 (RpPost.dmdK P1 Pz.heap Pz.os hSA Pz.core0 hvr hks (fun k hk hia => ?_) d2 b2).1
+    have e : H ct = some .tcb := hct
+    rw [e] at hk; cases hk
+    exact P1.1.ln ct .tcb hct (LiveQ.tcb hct (Or.inl fun e' => not_runnable_inactive (e' ▸ hrun))) hia
+  · exact (WP.spec_ok _).2 P1
+
 end Fl4ProofsA64.P1.W7.R.ST
