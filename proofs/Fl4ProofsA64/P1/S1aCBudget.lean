@@ -174,4 +174,49 @@ theorem RpPost.dmdK {Vc' Ub' Pt' : Set U64} {p : U64} {s0 s s' : S} (P : RpPost 
   exact ⟨⟨S', Y', b, xc.trans (XC.keep k t), xv.trans (XV.keep v k), q, x1, v1, x2.keep fun z hz => k.capA hz,
     v2.trans (XV.keep v k)⟩, k⟩
 
+set_option maxHeartbeats 8000000 in
+/-- **`end_timeslice` from a Reply-walk bundle state** to the walk's post (`sched.end_timeslice.s1a`'s body, from
+`RpW s0 s`; `Pz` the placement at `s0`). -/
+theorem sched.end_timeslice.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s0 s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (cto : Bool)
+    (R : RpW st H Cs OS Vc ia ie Ac s0 s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot)
+    (hSA : ScApart H.scs H.scBits OS) (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s0))
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s0) Pt') (hc : CurOK st H.tcbs s)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) :
+    sched.end_timeslice st ar s a cto ⦃ s' _ => RpPost st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+  have h0 := R.sys.ly.h0
+  have E : (do
+      let b ← sporadic.ready st s (L.cscW s)
+      if b = true then do
+        let b1 ← sporadic.sufficient st ar s a (L.cscW s) 0#u64
+        if b1 = true then do let s1 ← sched.append st s (L.curW s); ok (s1, a)
+        else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)
+      else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ =>
+        RpPost st H Cs OS Vc ia ie Ac s0 s' ⦄ :=
+    WP.spec_mono (end_suff.dmd hA 0#u64 a R.blk h0 R.sym R.sys.vr hc) fun r d => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at d ⊢
+      exact (R.dmdK Pz.heap Pz.os hSA Pz.core0 hvr hks (fun k hk => by rw [h0] at hk; cases hk) d.1 d.2).1.post
+  unfold sched.end_timeslice
+  step with sched.cur_sc.spec as ⟨sc, sc_post⟩
+  step with sched.cur_thread.spec as ⟨ct, ct_post⟩
+  have e1 : sc = L.cscW s := sc_post
+  have e2 : ct = L.curW s := ct_post
+  subst e1 e2
+  step with sporadic.is_round_robin.spec as ⟨rr⟩
+  step with obj.Tcb.state.spec
+  refine WP.spec_bind (Pₘ := fun _ => True) ?_ fun valid _ => ?_
+  · split
+    · exact P0.faults.valid_timeout_handler.p0 st s _ L.total
+    · simp
+  split
+  · split
+    · exact E
+    · split
+      · step with P0.obj.Sc.badge.p0 st _ s L.total as ⟨badge⟩
+        exact faults.handle_timeout.rpw hA a (L.curW s) _ Pz R hSA hTS hks hvr hcb
+          (fun e => not_runnable_inactive (e ▸ hc.run)) hRV
+      · exact E
+  · exact E
+
 end Fl4ProofsA64.P1.W7.R.ST
