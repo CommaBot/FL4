@@ -1,12 +1,13 @@
 /-
 P3 (aarch64, A64-P3 Untyped, full-record post, part C): **the relation footprint after a creation, and the table
-clauses `tabS1` / `tabExt`.** A footprint word of the grown sets is an old footprint word or one of the new objects'
+clauses `tabS1` / `tabExt`, and `unmPt`.** A footprint word of the grown sets is an old footprint word or one of the new objects'
 words `N` (`utRt_footSplitA`); a table then stays off the footprint if it is off both. Which words are new is a
 hypothesis, discharged at the assembly.
 
 No named premise. New theorems only.
 -/
 import Fl4ProofsA64.P3.UtFullDeadA
+import Fl4ProofsA64.P3.UtRtJ7A
 
 open Aeneas Aeneas.Std Result
 
@@ -133,6 +134,55 @@ theorem utRt_extTabOffA {Z Z' : XSetsA} {N : U64 → Prop} {m' : McState} {s s' 
     (hobj : ∀ p, (p ∈ Z'.X ∨ p ∈ Z'.Y ∨ p ∈ Z'.T2) → ¬ RelPA (extZA Z') m' (specPtr p)) :
     ExtTabOffA (L := L) Z' m' s' :=
   ⟨fun q hq i hi k => (utRt_footSplitA F hks hcpu k).elim (hold q hq i hi) (hN q hq i hi), hobj⟩
+
+/-- `unmPt`. `hk…`: an old unmapped table stays unmapped under the creation (its words, spec object and footprint
+placement are kept); `hn…`: a new one is unmapped (zeroed words, fresh spec object, off the grown footprint). -/
+theorem utRt_unmPtA {Z Z' : XSetsA} {OS OS' : Set U64} {s s' : S} {m m' : McState} {σ σ' : State Unit}
+    {x p sb nt us aligned : U64} {win : Nat} (h : UnmPtSpecA st Z m OS s σ)
+    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (hn : nt.val < 15)
+    (hkT : ∀ u ∈ OS, ∀ q asid va, capA st s u = .PageTable q false asid va → capA st s' u = capA st s u →
+      UnmTabA st Z m s σ .normalPtT q → UnmTabA st Z' m' s' σ' .normalPtT q)
+    (hkP : ∀ u ∈ OS, ∀ q asid, capA st s u = .Pml4 q false asid → capA st s' u = capA st s u →
+      UnmTabA st Z m s σ .vsRootPtT q → UnmTabA st Z' m' s' σ' .vsRootPtT q)
+    (hkS : ∀ u ∈ OS, ∀ q asid va, capA st s u = .Ept q 0#u64 false asid va → capA st s' u = capA st s u →
+      UnmS2RootA st s σ q → UnmS2RootA st s' σ' q)
+    (hkH : ∀ u ∈ OS, ∀ q asid, capA st s u = .HighVSpace q false asid → capA st s' u = capA st s u →
+      UnmHiRootA st s σ q → UnmHiRootA st s' σ' q)
+    (hnT : nt.val = 11 → ∀ j < win, UnmTabA st Z' m' s' σ' .normalPtT (bjA aligned (zA nt.val us) j))
+    (hnP : nt.val = 8 → ∀ j < win, UnmTabA st Z' m' s' σ' .vsRootPtT (bjA aligned (zA nt.val us) j))
+    (hnS : nt.val = 13 → ∀ j < win, UnmS2RootA st s' σ' (bjA aligned (zA nt.val us) j))
+    (hnH : nt.val = 14 → ∀ j < win, UnmHiRootA st s' σ' (bjA aligned (zA nt.val us) j)) :
+    UnmPtSpecA st Z' m' OS' s' σ' := by
+  refine ⟨fun u hu q asid va e => ?_, fun u hu q asid e => ?_, fun u hu q asid va e => ?_,
+    fun u hu q asid e => ?_⟩
+  · rcases F u hu with ⟨uo, k⟩ | ⟨-, f, k⟩ | ⟨j, hj, k⟩ | k
+    · have e0 := k.symm.trans e
+      exact hkT u uo q asid va e0 k (h.pt u uo q asid va e0)
+    · rw [k] at e; cases e
+    · obtain ⟨h0, rfl⟩ := (utNewCap_schedA hn _ _ _).1 _ _ _ _ (k.symm.trans e)
+      exact hnT h0 j hj
+    · rw [k] at e; cases e
+  · rcases F u hu with ⟨uo, k⟩ | ⟨-, f, k⟩ | ⟨j, hj, k⟩ | k
+    · have e0 := k.symm.trans e
+      exact hkP u uo q asid e0 k (h.vs u uo q asid e0)
+    · rw [k] at e; cases e
+    · obtain ⟨h0, rfl⟩ := (utNewCap_schedA hn _ _ _).2.1 _ _ _ (k.symm.trans e)
+      exact hnP h0 j hj
+    · rw [k] at e; cases e
+  · rcases F u hu with ⟨uo, k⟩ | ⟨-, f, k⟩ | ⟨j, hj, k⟩ | k
+    · have e0 := k.symm.trans e
+      exact hkS u uo q asid va e0 k (h.s2 u uo q asid va e0)
+    · rw [k] at e; cases e
+    · obtain ⟨h0, rfl⟩ := (utNewCap_schedA hn _ _ _).2.2.1 _ _ _ _ _ (k.symm.trans e)
+      exact hnS h0 j hj
+    · rw [k] at e; cases e
+  · rcases F u hu with ⟨uo, k⟩ | ⟨-, f, k⟩ | ⟨j, hj, k⟩ | k
+    · have e0 := k.symm.trans e
+      exact hkH u uo q asid e0 k (h.hv u uo q asid e0)
+    · rw [k] at e; cases e
+    · obtain ⟨h0, rfl⟩ := (utNewCap_schedA hn _ _ _).2.2.2 _ _ _ (k.symm.trans e)
+      exact hnH h0 j hj
+    · rw [k] at e; cases e
 
 end
 
