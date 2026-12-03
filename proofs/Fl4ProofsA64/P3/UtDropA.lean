@@ -615,26 +615,26 @@ theorem utDrop_schedSRA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
 
 /-! ## Endpoints, notifications, replies -/
 
-/-- `EpStateRel`. Closure: the members of a retained endpoint's queue (`hq`) and a retained receiver's reply
-(`hr`) are retained. `Bf'` is any subset of the buffers. -/
+/-- `EpStateRel`. Closure: a TCB that is not inactive (`hlive`, so every queue member) and a retained receiver's
+reply (`hr`) are retained. `Bf'` is any subset of the buffers. -/
 theorem utDrop_epStateA {T E R : Set U64} {Bf Bf' : Set (U64 × Fl4SpecA64.Word)} {mem : U64 → U64}
     {σ : Fl4SpecA64.State Unit} (h : EpStateRel T E R Bf mem σ) (hBf : Bf' ⊆ Bf)
-    (hq : ∀ e ∈ E, specPtr e ∉ D → ∀ xs, QueueRel mem T .Ep (qOf mem e) xs → ∀ y ∈ xs, specPtr y ∉ D)
-    (hr : ∀ t ∈ T, specPtr t ∉ D → mem (tReplyA t) ∈ R → specPtr (mem (tReplyA t)) ∉ D) :
+    (hlive : ∀ t ∈ T, (mem (stA t)).val ≠ 0 → specPtr t ∉ D)
+    (hr : ∀ t ∈ T, specPtr t ∉ D → (mem (stA t)).val = 3 → mem (tReplyA t) ≠ 0#u64 →
+      specPtr (mem (tReplyA t)) ∉ D) :
     EpStateRel (dropSetA D T) (dropSetA D E) (dropSetA D R) Bf' mem (Fl4SpecA64.detype D σ) where
   ep := fun e he => by
     rw [detype_keptA σ he.2]
     obtain ⟨x, hx, ho⟩ := h.ep e he.1
     refine ⟨x, hx, ?_⟩
-    have k := hq e he.1 he.2
     cases x with
-    | idleEP => exact ⟨ho.1, utDrop_queueRelA ho.2 (k _ ho.2)⟩
+    | idleEP => exact ⟨ho.1, utDrop_queueRelA ho.2 (fun _ h => absurd h List.not_mem_nil)⟩
     | sendEP q =>
       obtain ⟨h1, xs, h2, h3, h4, h5⟩ := ho
-      exact ⟨h1, xs, h2, h3, utDrop_queueRelA h4 (k _ h4), h5⟩
+      exact ⟨h1, xs, h2, h3, utDrop_queueRelA h4 (fun y hy => hlive y (h4.mem y hy) (by rw [(h5 y hy).1]; decide)), h5⟩
     | recvEP q =>
       obtain ⟨h1, xs, h2, h3, h4, h5⟩ := ho
-      exact ⟨h1, xs, h2, h3, utDrop_queueRelA h4 (k _ h4), h5⟩
+      exact ⟨h1, xs, h2, h3, utDrop_queueRelA h4 (fun y hy => hlive y (h4.mem y hy) (by rw [(h5 y hy).1]; decide)), h5⟩
   reply := fun r hr => by
     rw [detype_keptA σ hr.2]
     exact h.reply r hr.1
@@ -643,29 +643,31 @@ theorem utDrop_epStateA {T E R : Set U64} {Bf Bf' : Set (U64 × Fl4SpecA64.Word)
     obtain ⟨x, hx, ho⟩ := h.tcb t ht.1
     refine ⟨x, hx, { ho with recv := fun e r sd hs => ?_ }⟩
     obtain ⟨h1, h2⟩ := ho.recv e r sd hs
-    exact ⟨h1, fun hn => ⟨h2 hn, hr t ht.1 ht.2 (h2 hn)⟩⟩
+    have h3 : (mem (stA t)).val = 3 := by rw [ho.st, hs]; rfl
+    refine ⟨h1, fun hn => ⟨h2 hn, hr t ht.1 ht.2 h3 (fun h0 => hn ?_)⟩⟩
+    rw [← h1, optRef, if_pos h0]
   buf := fun bp hbp => h.buf bp (hBf hbp)
 
-/-- `NtfnStateRel`. Closure: a retained notification's waiters (`hq`) and bound TCB (`hb`) are retained. -/
+/-- `NtfnStateRel`. Closure: a TCB that is not inactive (`hlive`, so every waiter) and a retained notification's
+bound TCB (`hb`) are retained. -/
 theorem utDrop_ntfnStateA {N T : Set U64} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit}
     (h : NtfnStateRel N T mem σ)
-    (hq : ∀ n ∈ N, specPtr n ∉ D → ∀ xs, QueueRel mem T .Ep (qOf mem n) xs → ∀ y ∈ xs, specPtr y ∉ D)
+    (hlive : ∀ t ∈ T, (mem (stA t)).val ≠ 0 → specPtr t ∉ D)
     (hb : ∀ n ∈ N, specPtr n ∉ D → mem (nBoundA n) ∈ T → specPtr (mem (nBoundA n)) ∉ D) :
     NtfnStateRel (dropSetA D N) (dropSetA D T) mem (Fl4SpecA64.detype D σ) where
   ntfn := fun n hn => by
     rw [detype_keptA σ hn.2]
     obtain ⟨x, hx, ho⟩ := h.ntfn n hn.1
     refine ⟨x, hx, { ho with obj := ?_, bound_mem := fun h0 => ⟨ho.bound_mem h0, hb n hn.1 hn.2 (ho.bound_mem h0)⟩ }⟩
-    have k := hq n hn.1 hn.2
     have o := ho.obj
     revert o
     cases x.ntfnObj with
-    | idleNtfn => exact fun o => ⟨o.1, utDrop_queueRelA o.2 (k _ o.2)⟩
-    | activeNtfn b => exact fun o => ⟨o.1, utDrop_queueRelA o.2.1 (k _ o.2.1), o.2.2⟩
+    | idleNtfn => exact fun o => ⟨o.1, utDrop_queueRelA o.2 (fun _ h => absurd h List.not_mem_nil)⟩
+    | activeNtfn b => exact fun o => ⟨o.1, utDrop_queueRelA o.2.1 (fun _ h => absurd h List.not_mem_nil), o.2.2⟩
     | waitingNtfn q =>
       intro o
       obtain ⟨h1, xs, h2, h3, h4, h5⟩ := o
-      exact ⟨h1, xs, h2, h3, utDrop_queueRelA h4 (k _ h4), h5⟩
+      exact ⟨h1, xs, h2, h3, utDrop_queueRelA h4 (fun y hy => hlive y (h4.mem y hy) (by rw [(h5 y hy).1]; decide)), h5⟩
   tcb := fun t ht => by
     rw [detype_keptA σ ht.2]
     exact h.tcb t ht.1
