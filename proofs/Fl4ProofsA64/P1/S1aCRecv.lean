@@ -331,4 +331,115 @@ theorem SBW.kw8N (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q R) (ht : t �
 
 end frameN
 
+/-- The liveness words `maybe_return_sched_context` may write: the thread's `SC`, its SC's `TCB`. -/
+def MrX (t i : U64) : LvX := (LvX.tc t 3464).u (LvX.sc i 24)
+
+set_option maxHeartbeats 16000000 in
+/-- **`maybe_return_sched_context`'s frames** (QueueBlock's `maybe_return_sched_context.inv` walk): the thread's
+`SC`, its SC's `TCB` (`LvF.wrT`, `LvF.wrC`) and `reschedule_required` (the action word, or a queue step). -/
+theorem maybe_return_sched_context.lvw {s : S} (n t : U64) (h : BK s) (ht : t ∈ H.tcbs)
+    (hout : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 ∧
+      L.actionW s ≠ t)
+    (hidle : L.idleW s ≠ t) :
+    notification.maybe_return_sched_context st s n t ⦃ s' =>
+      LvF st H.tcbs Cs H.replies H.scs H.ntfns (MrX t (L.mem s (scA t))) s s' ∧
+      K8.FootD st H.tcbs Cs H.frame H.scs H.scBits ∅ s s' ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have C := LvC.of_blk h
+  have hta := q.tcbs t ht
+  have ok0 : (ok s : Result S) ⦃ s' => LvF st H.tcbs Cs H.replies H.scs H.ntfns (MrX t (L.mem s (scA t))) s s' ∧
+      K8.FootD st H.tcbs Cs H.frame H.scs H.scBits ∅ s s' ⦄ :=
+    (WP.spec_ok _).2 ⟨(LvF.refl _ _).mono (LvF.none_le _), WritesIn.refl _ _⟩
+  unfold notification.maybe_return_sched_context
+  step with obj.Ntfn.sc.any as ⟨i, _⟩
+  step with obj.Sc.is_null.spec as ⟨b, eb⟩
+  split
+  · exact ok0
+  rename_i hb
+  have hi0 : i ≠ 0#u64 := fun e => hb (by rw [eb, e]; rfl)
+  step with obj.Tcb.sc.spec as ⟨i1, ei1⟩
+  split
+  swap
+  · exact ok0
+  rename_i hii
+  have hsc : L.mem s (scA t) = i := by rw [← ei1, hii]
+  obtain ⟨hiS, -, -⟩ := hX.2.2.bound t ht (by rw [hsc]; exact hi0)
+  rw [hsc] at hiS
+  step with obj.Tcb.set_sc.wr as ⟨s1, e1⟩
+  step with obj.Sc.set_tcb.wr as ⟨s2, e2⟩
+  have key := unbind_state q hB hX hS hSg ht hout hidle hsc hi0
+  rw [← e1, ← e2] at key
+  obtain ⟨k1, kB, -, -, -, k5, -⟩ := key
+  have hm := q.omega _ (hSg.sub _ (hX.1.fixW i hiS).1)
+  have g12 : LvF st H.tcbs Cs H.replies H.scs H.ntfns (MrX t (L.mem s (scA t))) s s2 := by
+    rw [e2, e1, hsc]
+    have g1 := LvF.wrT C ht (K0 := 3464#u64) (v := 0#u64) (by simp) (by simp) (j := 3464) (by simp)
+    rw [← scA_eq] at g1
+    exact g1.trans (LvF.wrC (C.wr _ _) hiS (o0 := layout.sc.TCB) (v := 0#u64) (by simp [layout.sc.TCB])
+      (by simp [layout.sc.TCB]) (j := 24) (by simp [layout.sc.TCB]))
+  have f12 : K8.FootD st H.tcbs Cs H.frame H.scs H.scBits ∅ s s2 := by
+    rw [e2, e1]
+    exact ((writesIn_wr (scA_aligned hta)).trans (writesIn_wr hm.1)).mono fun b hb => by
+      rcases hb with rfl | rfl
+      · exact Or.inl (by rw [scA_eq]; exact K8.kw_field ht (by simp) (by simp) ⟨by simp, by simp, by simp, by simp, by simp⟩)
+      · exact Or.inl (Or.inr (Or.inr (Or.inl (hX.1.fixW i hiS).1)))
+  have C2 : LvC st H.tcbs Cs H.omega H.frame H.replies H.scs H.ntfns H.scBits s2 := by
+    rw [e2, e1]; exact (C.wr _ _).wr _ _
+  step with sched.cur_thread.spec as ⟨t1, et1⟩
+  step with tcb_eq.blk as ⟨b1, eb1⟩
+  split
+  · by_cases ha0 : L.actionW s2 = 0#u64
+    · refine WP.spec_mono (sched.reschedule_required.resume s2 ha0) fun s3 e3 => ?_
+      subst e3
+      refine ⟨(g12.trans (LvF.wrNd C2 (by rw [act_val]; omega) (by rw [act_val]) (by rw [act_val]; omega)
+        (by rw [act_val]; omega))).mono ⟨fun _ _ h => h.elim id (fun h => (h : False).elim), fun _ _ h => h.elim id (fun h => (h : False).elim),
+          fun _ _ h => h.elim id (fun h => (h : False).elim), fun _ _ h => h.elim id (fun h => (h : False).elim)⟩, f12.trans ?_⟩
+      exact K8.Foot.d (K8.foot_node (k1.nodes _ k1.cur) k1.cur (by rw [act_val]; omega) (by rw [act_val])
+        (by rw [act_val]; omega))
+    · have kB2 := kB (fun _ => ha0)
+      refine WP.spec_mono (WP.spec_and (sched.reschedule_required.sch s2 Q R k1 kB2 k5)
+        (K8.sched.reschedule_required.kw8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits) (Es := ∅) s2 k1)) ?_
+      rintro s3 ⟨hh, f3⟩
+      exact ⟨(g12.trans (LvF.of_fr C2 hh.1.fr)).mono ⟨fun _ _ h => h.elim id (fun h => (h : False).elim), fun _ _ h => h.elim id (fun h => (h : False).elim),
+          fun _ _ h => h.elim id (fun h => (h : False).elim), fun _ _ h => h.elim id (fun h => (h : False).elim)⟩, f12.trans (K8.Foot.d f3)⟩
+  · exact (WP.spec_ok _).2 ⟨g12, f12⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`maybe_return_sched_context` is a `DMD p` step** to a `BlkOK` state: it only drops liveness (the thread and its
+SC, both live before). -/
+theorem maybe_return_sched_context.dmd (p : U64) {s : S} (n t : U64) (h : BK s) (h0 : H 0#u64 = none)
+    (Y : SymL st H Cs s) (VR : ValidReplies st H s) (ht : t ∈ H.tcbs) (hlt : LiveQ st H Cs s t)
+    (hout : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 ∧
+      L.actionW s ≠ t)
+    (hidle : L.idleW s ≠ t) :
+    notification.maybe_return_sched_context st s n t ⦃ s' => DMD st H Cs p s s' ∧ (BK s') ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have hz : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
+  have hI : L.idleW s ∈ H.tcbs := q.idleT
+  refine WP.spec_mono (WP.spec_and (notification.maybe_return_sched_context.inv s n t Q R q hB hX hS hSg ht hout hidle)
+    (maybe_return_sched_context.lvw n t h ht hout hidle)) ?_
+  rintro s' ⟨⟨⟨Q', R', q'⟩, hB', hX', hS', hSg', -⟩, g, f⟩
+  have Xt : ∀ y k, (MrX t (L.mem s (scA t))).t y k → y = t ∧ k = 3464 := fun y k hk => by
+    simpa [MrX, LvX.u, LvX.tc, LvX.sc, LvX.none] using hk
+  have Xc : ∀ c k, (MrX t (L.mem s (scA t))).c c k → c = L.mem s (scA t) ∧ k = 24 := fun c k hk => by
+    simpa [MrX, LvX.u, LvX.tc, LvX.sc, LvX.none] using hk
+  have Xn : ∀ c k, ¬ (MrX t (L.mem s (scA t))).n c k := fun c k hk => by simp [MrX, LvX.u, LvX.tc, LvX.sc, LvX.none] at hk
+  have Xr : ∀ c k, ¬ (MrX t (L.mem s (scA t))).r c k := fun c k hk => by simp [MrX, LvX.u, LvX.tc, LvX.sc, LvX.none] at hk
+  have Y' : SymL st H Cs s' := ⟨Y.dbg.lv hz g fun y k hk => by
+      obtain ⟨-, rfl⟩ := Xt y k hk; exact ⟨by omega, by omega, by omega⟩,
+    Y.yld.lv hX.2.2.yt g (fun y k hk => by obtain ⟨-, rfl⟩ := Xt y k hk; omega)
+      (fun c k hk => by obtain ⟨-, rfl⟩ := Xc c k hk; omega)⟩
+  have VR' : ValidReplies st H s' := ValidReplies.lv VR hX.2.1 g (fun c k hk => by obtain ⟨-, rfl⟩ := Xc c k hk; omega)
+    Xr (BorK.of_lv g fun y k hk => by obtain ⟨-, rfl⟩ := Xt y k hk; omega)
+  have K := LvK.ofLv (E := fun q => q = t ∨ q = L.mem s (scA t)) g (fun y k hk => Or.inl (Xt y k hk).1)
+    (fun c k hk => Or.inr (Xc c k hk).1) (fun c k hk => (Xn c k hk).elim) (fun r hk => (Xr r 0 hk).elim)
+  refine ⟨DMD.ofK h h0 Y Y' VR' (footD_es f) K (fun z hz => ?_) (EpM.ofK (ep_kept_kwd h f)) g.idle
+    (g.t _ hI 3464#u64 (by unfold LvO; simp) fun hk => hidle (Xt _ _ hk).1), ⟨⟨Q', R', q'⟩, hB', hX', hS', hSg'⟩⟩
+  rcases hz with rfl | rfl
+  · exact Or.inr (Or.inr hlt)
+  · by_cases h0' : L.mem s (scA t) = 0#u64
+    · exact Or.inr (Or.inl h0')
+    · obtain ⟨hn, hntc, -⟩ := hX.2.2.bound t ht h0'
+      exact Or.inr (Or.inr (LiveQ.sc hn (Or.inl (by rw [hntc]; exact ne0_of_heap h0 ht))))
+
 end Fl4ProofsA64.P1.W7.R.ST
