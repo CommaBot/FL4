@@ -18,7 +18,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {Z Z' : XSetsA} {H H' : Heap} {OS OS' : Set U64} {s s' : S} {x p sb nt us aligned : U64} {win : Nat}
 
 theorem utRt_objAllocA (h : ObjAllocA (st := st) Z H OS s)
-    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (W : UtWinA nt aligned (zA nt.val us) win)
+    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (W : UtWinZA nt aligned (zA nt.val us) win)
     {fi nfi : U64} (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false)
     (hc' : capA st s' x = .Untyped p sb nfi false) (h1 : p.val + fi.val ≤ aligned.val)
     (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + nfi.val)
@@ -74,7 +74,7 @@ theorem utRt_objAllocA (h : ObjAllocA (st := st) Z H OS s)
   · rw [k] at e; cases e
 
 theorem utRt_idleAnchorA (h : IdleAnchorOffA (st := st) OS s)
-    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (W : UtWinA nt aligned (zA nt.val us) win)
+    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (W : UtWinZA nt aligned (zA nt.val us) win)
     {fi : U64} (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (hlo : p.val ≤ aligned.val)
     (h3 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val) :
     IdleAnchorOffA (st := st) OS' s' := by

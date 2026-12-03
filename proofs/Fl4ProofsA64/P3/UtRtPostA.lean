@@ -100,7 +100,7 @@ theorem utNewCap_highA {n : Nat} {b u p mp asid} {d : Bool}
   cases h
 
 /-- A new base lies in the window. -/
-theorem utRt_newValA {nt aligned z : U64} {win : Nat} (W : UtWinA nt aligned z win) {j : Nat} (hj : j < win) :
+theorem utRt_newValA {nt aligned z : U64} {win : Nat} (W : UtWinZA nt aligned z win) {j : Nat} (hj : j < win) :
     aligned.val ≤ (bjA aligned z j).val ∧ (bjA aligned z j).val < aligned.val + win * 2 ^ z.val := by
   have h1 : (j + 1) * 2 ^ z.val ≤ win * 2 ^ z.val := Nat.mul_le_mul_right _ hj
   rw [Nat.add_mul, Nat.one_mul] at h1
@@ -117,7 +117,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {nt us aligned : U64} {win : Nat}
 
 /-- No joint object of positive size is at a new address. -/
-theorem utRt_objOffA {lo hi : Nat} (C : UtClrA st Z H s lo hi) (W : UtWinA nt aligned (zA nt.val us) win)
+theorem utRt_objOffA {lo hi : Nat} (C : UtClrA st Z H s lo hi) (W : UtWinZA nt aligned (zA nt.val us) win)
     (e1 : lo = aligned.val) (e2 : hi = aligned.val + win * 2 ^ (zA nt.val us).val) {q : U64} {bytes : Nat}
     (h : JointObjectA Z H q bytes) (hb : 0 < bytes) : ¬ UtNewSpA aligned (zA nt.val us) win (specPtr q) := by
   rintro ⟨j, hj, e⟩
@@ -129,7 +129,7 @@ theorem utRt_objOffA {lo hi : Nat} (C : UtClrA st Z H s lo hi) (W : UtWinA nt al
 /-- **No spec object the relation reads is at a new address.** -/
 theorem utRt_relOffA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {lo hi : Nat} (C : UtClrA st Z H s lo hi) (W : UtWinA nt aligned (zA nt.val us) win)
+    {lo hi : Nat} (C : UtClrA st Z H s lo hi) (W : UtWinZA nt aligned (zA nt.val us) win)
     (e1 : lo = aligned.val) (e2 : hi = aligned.val + win * 2 ^ (zA nt.val us).val)
     (anchor : ∀ j, j < win → specPtr (bjA aligned (zA nt.val us) j) ≠ Fl4SpecA64.idleScPtr)
     {q : Fl4SpecA64.ObjRef} (h : RelPA Z m q) : ¬ UtNewSpA aligned (zA nt.val us) win q := by
@@ -163,7 +163,7 @@ theorem utRt_relOffA
 /-- **`JAtZAX` after a RAM creation** (module docstring). -/
 theorem utRt_postA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (W : UtWinA nt aligned (zA nt.val us) win)
+    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (W : UtWinZA nt aligned (zA nt.val us) win)
     (h1 : p.val + fi.val ≤ aligned.val) (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
     (hn : nt.val < 15) (hr4 : nt.val = 4 → us.val ≠ 0)
     (w : WritesIn st s s' (UtCrtWA st H OS s nt aligned (zA nt.val us) win))

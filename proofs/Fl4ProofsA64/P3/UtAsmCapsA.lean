@@ -28,7 +28,7 @@ variable {AR : A → HwRootA → Prop} {Z Z' : XSetsA} {H H' : Heap} {OS OS' U A
 structure UtAsmCapsInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSetsA) (H H' : Heap) (OS OS' : Set U64)
     (s s' : S) (x p sb fi nfi nt us aligned : U64) (win : Nat) : Prop where
   slots : UtSlotsA st OS OS' s s' x p sb nt us aligned win
-  W : UtWinA nt aligned (zA nt.val us) win
+  W : UtWinZA nt aligned (zA nt.val us) win
   src : x ∈ OS
   cap : capA st s x = .Untyped p sb fi false
   cap' : capA st s' x = .Untyped p sb nfi false

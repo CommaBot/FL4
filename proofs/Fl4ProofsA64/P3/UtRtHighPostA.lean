@@ -37,7 +37,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 theorem utRt_highPostA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false)
-    (W : UtWinA nt aligned (zA nt.val us) win.val)
+    (W : UtWinZA nt aligned (zA nt.val us) win.val)
     (h1 : p.val + fi.val ≤ aligned.val)
     (h2 : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
     (n14 : nt.val = 14)

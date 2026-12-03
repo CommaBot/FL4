@@ -107,7 +107,7 @@ theorem utCreate_postA (hA : P0.ArchTotal ar)
     cases h : σ2.isOriginalCap x with
     | false => rfl
     | true => exact absurd (J2.origLive x h) hx
-  have W : UtWinA nt aligned (zA nt.val us) win.val := by
+  have W : UtWinZA nt aligned (zA nt.val us) win.val := by
     refine ⟨C.hz, hpf, hal2, fun h => ?_, fun h => ?_⟩
     · rw [zA_valA nt us hn hus]
       unfold zOfA

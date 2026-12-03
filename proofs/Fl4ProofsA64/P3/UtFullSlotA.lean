@@ -20,7 +20,7 @@ variable {Z Z' : XSetsA} {H H' : Heap} {OS OS' : Set U64} {s s' : S} {x p sb nt 
 /-- New device untypeds do not exist (a RAM creation), and the new objects lie in the source's RAM region
 (`hlo`, `hhi`, `hobj`). `hks`: the nodes do not move. -/
 theorem utRt_devUtOffA (h : DevUtOffA st Z H OS ia ie s)
-    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (W : UtWinA nt aligned (zA nt.val us) win)
+    (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win) (W : UtWinZA nt aligned (zA nt.val us) win)
     {fi : U64} (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (hlo : p.val ≤ aligned.val)
     (hhi : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
     (hobj : ∀ q bytes, JointObjectA Z' H' q bytes → JointObjectA Z H q bytes ∨

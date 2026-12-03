@@ -102,7 +102,7 @@ theorem utRt_utBlkA (h : UtBlk39A st OS s) (F : UtSlotsA st OS OS' s s' x p sb n
 /-- **The free parts only shrink**: a free address after the creation was free before, and lies in the window only if
 the new objects are untypeds. `hoth`: no other untyped's free part meets the window (`pool_utOther`). -/
 theorem utRt_freeShrinkA (F : UtSlotsA st OS OS' s s' x p sb nt us aligned win)
-    (W : UtWinA nt aligned (zA nt.val us) win) {fi nfi : U64} (hx : x ∈ OS)
+    (W : UtWinZA nt aligned (zA nt.val us) win) {fi nfi : U64} (hx : x ∈ OS)
     (hc : capA st s x = .Untyped p sb fi false) (hc' : capA st s' x = .Untyped p sb nfi false)
     (h1 : p.val + fi.val ≤ aligned.val) (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + nfi.val)
     (h3 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)

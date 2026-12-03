@@ -50,7 +50,7 @@ def UtOldPgA (Pp S1 X Y T2 : Set U64) (q : U64) : Prop :=
   q ∈ Pp ∨ q ∈ S1 ∨ q ∈ T2 ∨ q ∈ Y ∨ (∃ y ∈ Y, q = wa y 4096#u64) ∨ q ∈ X ∨ ∃ r ∈ X, q = wa r 4096#u64
 
 /-- The creation window's placement. -/
-structure UtWinA (nt aligned z : U64) (win : Nat) : Prop where
+structure UtWinZA (nt aligned z : U64) (win : Nat) : Prop where
   z64 : z.val < 64
   fit : aligned.val + win * 2 ^ z.val ≤ 2 ^ 64
   al : aligned.val % 2 ^ z.val = 0
@@ -60,7 +60,7 @@ structure UtWinA (nt aligned z : U64) (win : Nat) : Prop where
 section
 variable {nt aligned z : U64} {win : Nat}
 
-theorem utBase_inA (W : UtWinA nt aligned z win) {b : U64} (h : b ∈ utBasesA aligned z win) :
+theorem utBase_inA (W : UtWinZA nt aligned z win) {b : U64} (h : b ∈ utBasesA aligned z win) :
     aligned.val ≤ b.val ∧ b.val + 2 ^ z.val ≤ aligned.val + win * 2 ^ z.val ∧ b.val % 2 ^ z.val = 0 := by
   obtain ⟨j, hj, rfl⟩ := h
   have h1 : (j + 1) * 2 ^ z.val ≤ win * 2 ^ z.val := Nat.mul_le_mul_right _ hj
@@ -74,7 +74,7 @@ theorem utBase_inA (W : UtWinA nt aligned z win) {b : U64} (h : b ∈ utBasesA a
   exact W.al
 
 /-- A base of a 8 KiB-or-larger type: 8 KiB-aligned, with its second page in the window. -/
-theorem utBase_bigA (W : UtWinA nt aligned z win) (hnt : nt.val = 13 ∨ nt.val = 14) {b : U64}
+theorem utBase_bigA (W : UtWinZA nt aligned z win) (hnt : nt.val = 13 ∨ nt.val = 14) {b : U64}
     (h : b ∈ utBasesA aligned z win) :
     8192 ∣ b.val ∧ (wa b 4096#u64).val = b.val + 4096 ∧ aligned.val ≤ b.val + 4096 ∧
       b.val + 4096 < aligned.val + win * 2 ^ z.val := by
@@ -96,7 +96,7 @@ variable {Pp S1 X Y T2 : Set U64} {Lv : U64 → Nat} {Sh2 : U64 → Nat} {mem me
   {σ σ' : Fl4SpecA64.State Unit}
 
 /-- **The growth facts of a creation** (module docstring). -/
-theorem utRt_vsGrowA (W : UtWinA nt aligned z win)
+theorem utRt_vsGrowA (W : UtWinZA nt aligned z win)
     (V : VsRelA Pp S1 Lv X Y mem ksb σ) (E : ExtVsRelA Pp S1 X Y T2 Sh2 mem σ)
     (hoff : ∀ q, UtOldPgA Pp S1 X Y T2 q → q.val < aligned.val ∨ aligned.val + win * 2 ^ z.val ≤ q.val)
     (hm : ∀ w, VsFootA Pp S1 Y ksb w → mem' w = mem w) (he : ∀ w, ExtFootE X Y T2 w → mem' w = mem w)
