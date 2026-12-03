@@ -202,6 +202,12 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       · exact ⟨_, hx, e⟩
       · exact ⟨u, hu, e⟩))
     (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
+    (fun u hu => by
+      rw [hcap u hu]
+      split_ifs
+      · exact J.capTy p hp
+      · exact J.capTy _ hx
+      · exact J.capTy u hu)
     j5'
     (J.j7.swapA J.ent.heap w hx hp hcap (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj,
@@ -395,6 +401,12 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
     zbnd
     (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
+    (fun u hu => by
+      by_cases eu : u = cslotAddrA sl
+      · rw [eu, hc]
+        exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
+          fun _ _ h => (by cases h)⟩
+      · rw [hcap u hu eu]; exact J.capTy u hu)
     j5'
     (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj, zv,
@@ -614,6 +626,12 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
       · rw [eu, h0] at e; cases e
       · exact ⟨u, hu, (hcap u hu eu).symm.trans e⟩))
     (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
+    (fun u hu => by
+      by_cases eu : u = cslotAddrA sl
+      · rw [eu, h0]
+        exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
+          fun _ _ h => (by cases h)⟩
+      · rw [hcap u hu eu]; exact J.capTy u hu)
     j5'
     (j7'.mapR fun _ _ => trivial)
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }⟩, j5'.1.1.parentAdj,
