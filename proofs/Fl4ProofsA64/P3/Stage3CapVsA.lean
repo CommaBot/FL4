@@ -134,11 +134,12 @@ section main
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 set_option maxHeartbeats 4000000 in
-/-- **`JStage3A` across a whole cap-writing arm**: the invoked cap slot's two words and `P` (VSpace table / pool / ASID
-words), entry to final, with no intermediate record. The spec side is the slot step `σ → σc` and the VSpace step
-`σc → σ'`. The fields that read caps or tables are the arm's hypotheses at the final state. -/
-theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Ac' Pp Tb : Set U64}
-    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+/-- **`JStage3A` across a whole cap-writing arm with a two-way ghost update**: as `of_capVsA`, but the final record
+holds at new relation ghosts `S1'`, `Zl'` (`XSetsA.Lv`), `T2'`, `Sh2'` and new record tables `Tb'` / depths `Lv'`
+(arbitrary: a map grows them, an unmap shrinks them, ASID assign inserts roots). `Pp`, `X`, `Y`, `th`, `G` and the
+scheduler / IPC ghosts are kept. The fields that read these ghosts are hypotheses at the final state. -/
+theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Ac' Pp Tb : Set U64}
+    {Lv Lv' Zl' Sh2' : U64 → Nat} {Tb' S1' T2' : Set U64} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σc σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
@@ -152,20 +153,20 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hdp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
-    (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
-    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
-    (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
+    (jx : JAtZAX (L := L) AR { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } s' a' σ' m)
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb' Lv' ia ie s')
+    (vsOk' : UtVsOkA st H OS Z.V Pp Tb' Lv' s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sinv : SInvXA σ' m n)
-    (objAlloc : ObjAllocA (st := st) { Z with hw := hw } H OS s')
+    (objAlloc : ObjAllocA (st := st) { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s')
     (idleAnchor : IdleAnchorOffA (st := st) OS s')
     (bufCover : BufCover st Z.T Bf s' σ')
     (bufNative : BufNativeA Z.T (L.mem s'))
-    (deadExt : DeadExtA st { Z with hw := hw } OS Rp stack s' σ')
+    (deadExt : DeadExtA st { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } OS Rp stack s' σ')
     (specFree : SpecFreeA st OS s' σ')
     (utBlk : UtBlk39A st OS s')
-    (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
+    (unmPt : UnmPtSpecA st { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } m OS s' σ')
     (specZero : SpecZeroFreeA st OS s' σ')
     (origLive : ∀ sl, σ'.isOriginalCap sl = true → AbsSlotA Z.th sl)
     (nullOrig : ∀ sl, specCapAtA σ' sl = some .nullCap → σ'.isOriginalCap sl = false)
@@ -174,15 +175,22 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (finCov : FinCovA Z.th σ')
     (zombieNoVcpu : ZombieTcbNoVcpuA st OS s')
     (zombieTcb : ZombieTcbTA st H OS s')
-    (bufOff : BufOffA st { Z with hw := hw } OS s' Bf)
+    (bufOff : BufOffA st { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } OS s' Bf)
     (zombieBnd : UtZombieA st OS s')
-    (devUtOff : DevUtOffA st { Z with hw := hw } H OS ia ie s')
+    (devUtOff : DevUtOffA st { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS ia ie s')
     (sidle : SIdleA σ' m n)
     (capTy : CapTyA st H OS s')
     (vcRun : VcRunA st Z.T Z.V s')
-    (j5 : J5 { Z with hw := hw } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
-    JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
+    (j5 : J5 { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
+    (j7 : J7A st Rj { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
+    (ap' : SlotApA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS (L.ksb s'))
+    (s1' : S1' ⊆ Tb')
+    (ptH' : PtHA H (Z.Pp ∪ S1'))
+    (setsInH' : SetsInHA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H)
+    (vsVc' : ∀ b, VsFootA Z.Pp S1' Z.Y (L.ksb s') b → ¬ VcW Z.V b)
+    (tabS1' : ∀ q ∈ S1', TabOffA (L := L) { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } m s' q)
+    (tabExt' : ExtTabOffA (L := L) { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } m s') :
+    JStage3A st AR { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS U Ac' Pp Tb' Lv' ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
   have HS : CapVsSpecA σ σ' := CapVsSpecA.of_steps HS1 HS2 hasid hm1
   have hk := w.1
   have hc := w.2.1
@@ -271,7 +279,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         rw [e, hv] at this
         omega
       · exact offSC b hpP h
-  have sr : SchedSRA st { Z with hw := hw } m κ s' σ' :=
+  have sr : SchedSRA st { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } m κ s' σ' :=
     ⟨{ sr0.toSchedSRN with rest := { sr0.rest with } }, sr0.rd⟩
   -- the IPC relations
   have ef : Endp.FootEq Z.T E Rp Bf (L.mem s) (L.mem s') := by
@@ -355,16 +363,16 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       tcbs := J.tcbs
       scs := J.scs
       sq := sq
-      ap := by rw [show L.ksb s' = L.ksb s from hk]; exact { J.ap with }
+      ap := ap'
       pp := J.pp
-      s1 := J.s1
+      s1 := s1'
       ko := by rw [show L.ksb s' = L.ksb s from hk]; exact J.ko
-      ptH := J.ptH
+      ptH := ptH'
       tabInj := fun i j p h1 h2 => J.tabInj i j p (by rw [← HS.asid]; exact h1) (by rw [← HS.asid]; exact h2)
       poolOff := poolOff
       objAlloc := objAlloc
       idleAnchor := idleAnchor
-      vsVc := by rw [show L.ksb s' = L.ksb s from hk]; exact J.vsVc
+      vsVc := vsVc'
       sr := sr
       scCov := fun p x k h => J.scCov p x k (bS _ _ _ h)
       scSize := fun c hcm x k h => J.scSize c hcm x k (bS _ _ _ h)
@@ -379,25 +387,15 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       mcp := mcp
       yieldRel := yieldRel
       sinv := sinv
-      setsInH := { J.setsInH with }
+      setsInH := setsInH'
       utIpc := J.utIpc
       ipcTh := J.ipcTh
       deadExt := deadExt
       specFree := specFree
       utBlk := utBlk
       unmPt := unmPt
-      tabS1 := fun qq hq =>
-        ⟨fun i hi h => (J.tabS1 qq hq).mem i hi
-          (footA_schedA (Z := Z) (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) hk hc
-            (FootA.monoA (Z := { { Z with hw := hw } with S1 := ∅ }) rfl rfl (fun _ h => h) (fun _ h => h)
-              (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) h)),
-          (J.tabS1 qq hq).obj⟩
-      tabExt :=
-        ⟨fun qq hq i hi h => J.tabExt.mem qq hq i hi
-          (footA_schedA (Z := extZA Z) (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) hk hc
-            (FootA.monoA (Z := extZA { Z with hw := hw }) rfl rfl (fun _ h => h) (fun _ h => h)
-              (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) h)),
-          J.tabExt.obj⟩
+      tabS1 := tabS1'
+      tabExt := tabExt'
       specZero := specZero
       origLive := origLive
       nullOrig := nullOrig
@@ -428,6 +426,115 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       vcRun := vcRun
       j5 := j5
       j7 := j7 }
+
+set_option maxHeartbeats 1000000 in
+/-- **`JStage3A` across a whole cap-writing arm**: the invoked cap slot's two words and `P` (VSpace table / pool / ASID
+words), entry to final, with no intermediate record. The spec side is the slot step `σ → σc` and the VSpace step
+`σc → σ'`. The fields that read caps or tables are the arm's hypotheses at the final state. -/
+theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Ac' Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
+    {a a' : A} {σ σc σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    {hw : HwRootA} {P : U64 → Prop}
+    (w : WritesIn st s s' (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨ P b))
+    (hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, P b → VsR (L.ksb s) Pt b)
+    (hbf : ∀ b, P b → ¬ BufW Bf b)
+    (HS1 : SpecSlotA σ σc) (hm1 : σc.machineState = σ.machineState) (HS2 : VsSpecA σc σ')
+    (hasid : σ'.archState.armAsidTable = σc.archState.armAsidTable)
+    (hdp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg)))
+    (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
+    (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
+    (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
+    (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
+    (poolOff : PoolOff st H Z.Cs OS s')
+    (sinv : SInvXA σ' m n)
+    (objAlloc : ObjAllocA (st := st) { Z with hw := hw } H OS s')
+    (idleAnchor : IdleAnchorOffA (st := st) OS s')
+    (bufCover : BufCover st Z.T Bf s' σ')
+    (bufNative : BufNativeA Z.T (L.mem s'))
+    (deadExt : DeadExtA st { Z with hw := hw } OS Rp stack s' σ')
+    (specFree : SpecFreeA st OS s' σ')
+    (utBlk : UtBlk39A st OS s')
+    (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
+    (specZero : SpecZeroFreeA st OS s' σ')
+    (origLive : ∀ sl, σ'.isOriginalCap sl = true → AbsSlotA Z.th sl)
+    (nullOrig : ∀ sl, specCapAtA σ' sl = some .nullCap → σ'.isOriginalCap sl = false)
+    (frBase : FrBaseApartA st OS s')
+    (devFr : DevFrDisjA st H OS s' σ')
+    (finCov : FinCovA Z.th σ')
+    (zombieNoVcpu : ZombieTcbNoVcpuA st OS s')
+    (zombieTcb : ZombieTcbTA st H OS s')
+    (bufOff : BufOffA st { Z with hw := hw } OS s' Bf)
+    (zombieBnd : UtZombieA st OS s')
+    (devUtOff : DevUtOffA st { Z with hw := hw } H OS ia ie s')
+    (sidle : SIdleA σ' m n)
+    (capTy : CapTyA st H OS s')
+    (vcRun : VcRunA st Z.T Z.V s')
+    (j5 : J5 { Z with hw := hw } H OS s' σ' m)
+    (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
+    JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
+  have hk := w.1
+  have hc := w.2.1
+  exact JStage3A.of_capVsGA (J := J) (hw := hw) (P := P) (S1' := Z.S1) (Zl' := Z.Lv) (T2' := Z.T2) (Sh2' := Z.Sh2)
+    (Tb' := Tb) (Lv' := Lv) (Ac' := Ac') (a' := a') (σc := σc) (σ' := σ') (s' := s')
+    (w := w)
+    (hP := hP)
+    (hbf := hbf)
+    (HS1 := HS1)
+    (hm1 := hm1)
+    (HS2 := HS2)
+    (hasid := hasid)
+    (hdp := hdp)
+    (hN := hN)
+    (jx := jx)
+    (sys := sys)
+    (vsOk' := vsOk')
+    (sq := sq)
+    (poolOff := poolOff)
+    (sinv := sinv)
+    (objAlloc := objAlloc)
+    (idleAnchor := idleAnchor)
+    (bufCover := bufCover)
+    (bufNative := bufNative)
+    (deadExt := deadExt)
+    (specFree := specFree)
+    (utBlk := utBlk)
+    (unmPt := unmPt)
+    (specZero := specZero)
+    (origLive := origLive)
+    (nullOrig := nullOrig)
+    (frBase := frBase)
+    (devFr := devFr)
+    (finCov := finCov)
+    (zombieNoVcpu := zombieNoVcpu)
+    (zombieTcb := zombieTcb)
+    (bufOff := bufOff)
+    (zombieBnd := zombieBnd)
+    (devUtOff := devUtOff)
+    (sidle := sidle)
+    (capTy := capTy)
+    (vcRun := vcRun)
+    (j5 := j5)
+    (j7 := j7)
+    (ap' := by rw [show L.ksb s' = L.ksb s from hk]; exact { J.ap with })
+    (s1' := J.s1) (ptH' := J.ptH) (setsInH' := { J.setsInH with })
+    (vsVc' := by rw [show L.ksb s' = L.ksb s from hk]; exact J.vsVc)
+    (tabS1' := fun qq hq =>
+      ⟨fun i hi h => (J.tabS1 qq hq).mem i hi
+        (footA_schedA (Z := Z) (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) hk hc
+          (FootA.monoA (Z := { { Z with hw := hw } with S1 := ∅ }) rfl rfl (fun _ h => h) (fun _ h => h)
+            (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) h)),
+        (J.tabS1 qq hq).obj⟩)
+    (tabExt' :=
+      ⟨fun qq hq i hi h => J.tabExt.mem qq hq i hi
+        (footA_schedA (Z := extZA Z) (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) hk hc
+          (FootA.monoA (Z := extZA { Z with hw := hw }) rfl rfl (fun _ h => h) (fun _ h => h)
+            (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) h)),
+        J.tabExt.obj⟩)
 
 end main
 
