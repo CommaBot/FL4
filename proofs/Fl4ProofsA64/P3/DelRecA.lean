@@ -26,6 +26,7 @@ import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeRevokeA
 import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.DelCtOffA
+import Fl4ProofsA64.P3.VsMapJA
 
 open Aeneas Aeneas.Std Result
 
@@ -37,9 +38,20 @@ noncomputable section
 
 /-- **[P] The arch facts of the finalisers beyond `ArchKeepsA`** (module docstring): `fpu_release` keeps the arch
 relation, and `set_vm_root` leaves it at some hardware root. -/
-structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
+structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR : A → HwRootA → Prop)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) : Prop where
   fpuRelease : ∀ a h (t : U64), AR a h → ar.fpu_release a t ⦃ a' => AR a' h ⦄
   vmRoot : ∀ s a h (t : U64), AR a h → vspace.set_vm_root st ar s a t ⦃ r => ∃ h', AR r.2 h' ⦄
+  /-- (§36/§39) The clock relation of the preemption point (`DelPpTimeA`) is kept by the TLB / cache maintenance
+  steps (`ArchKeepsA`'s), -/
+  clockK : ∀ ms, ArchKeepsA ar (fun a _ => Clock a ms)
+  /-- by `fpu_release`, -/
+  clockFpu : ∀ a ms (t : U64), Clock a ms → ar.fpu_release a t ⦃ a' => Clock a' ms ⦄
+  /-- by `set_vm_root`, -/
+  clockVm : ∀ s a ms (t : U64), Clock a ms → vspace.set_vm_root st ar s a t ⦃ r => Clock r.2 ms ⦄
+  /-- and reads only the machine's time fields (`MachPlatCA.frame`'s shape). -/
+  clockFr : ∀ a ms ms', Clock a ms → ms'.timeState = ms.timeState → ms'.lastMachineTime = ms.lastMachineTime →
+    Clock a ms'
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}

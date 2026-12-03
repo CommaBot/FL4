@@ -465,7 +465,7 @@ theorem delPool_loopA {ar : machine.Arch A} (K : ArchKeepsA ar AR) (hw : HwRootA
 
 /-- **`delete_asid_pool` at the joint relation** (module docstring). -/
 theorem delete_asid_pool_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKeepsA ar AR)
-    (D : DelArchA st ar AR) (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    {Clock : A → Fl4SpecA64.MachineState → Prop} (D : DelArchA st ar AR Clock) (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
     {base pool : U64} (h16 : base.val < 2 ^ 16) (hb0 : base.val % 512 = 0) (hpool0 : pool ≠ 0#u64)

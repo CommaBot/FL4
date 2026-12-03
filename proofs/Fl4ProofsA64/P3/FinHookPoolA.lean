@@ -33,7 +33,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 set_option maxHeartbeats 1000000 in
 /-- **The AsidPool finaliser hook** (module docstring). -/
 theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
-    (Da : DelArchA st ar AR) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
+    {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
     (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :

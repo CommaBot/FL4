@@ -110,7 +110,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 
 /-- **`delete_asid` of a root's pool entry at the loop record** (module docstring). -/
 theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
-    (Da : DelArchA st ar AR) {s : S} {a : A} {σ : State Unit} {m : McState}
+    {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) {s : S} {a : A} {σ : State Unit} {m : McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {asid ptr g : U64} (h16 : asid.val < 2 ^ 16) (al : ptr &&& 3#u64 = 0#u64)

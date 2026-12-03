@@ -77,14 +77,16 @@ theorem FinHookKA.timeA {ar : machine.Arch A} {k : FinKindA} {Fn : FinFnA}
     (H : FinHookKA st k ar th OS Fn W Wx Rd Rz) (hS : FinTimeSpecA Fn k)
     (hFr : ∀ a ms ms', Clock a ms → ms'.timeState = ms.timeState → ms'.lastMachineTime = ms.lastMachineTime →
       Clock a ms')
-    (hA : ∀ (s : S) (a : A) (σ : State Unit) (G : MdbGhostA) (c : capability.Cap) (f : Bool),
-      DStateA st th OS s σ G → W s a σ G → finKindA c = some k → Clock a σ.machineState →
+    (hA : ∀ (s : S) (a : A) (σ : State Unit) (G : MdbGhostA) (sl : CslotPtr) (c : capability.Cap) (ac : Cap)
+      (f : Bool), DStateA st th OS s σ G → W s a σ G → AbsSlotA th sl → capA st s (cslotAddrA sl) = c →
+      finKindA c = some k → getCap (Z := Unit) sl σ = ({(ac, σ)}, False) → CapEqA c ac →
+      (NeedsFinCA c → (f = true ↔ isFinalCap' ac σ)) → Clock a σ.machineState →
       objects.finalise_cap st ar s a c f false ⦃ r => Clock r.2.2 σ.machineState ⦄) :
     FinHookKA st k ar th OS Fn (fun s a σ G => W s a σ G ∧ DelPpTimeA Clock a σ)
       (fun s a σ G => Wx s a σ G ∧ DelPpTimeA Clock a σ) Rd Rz := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   refine WP.spec_mono (WP.spec_and (H s a σ G sl c ac f D hW.1 hsl hc hk hg hac hf)
-    (hA s a σ G c f D hW.1 hk hW.2.2)) ?_
+    (hA s a σ G sl c ac f D hW.1 hsl hc hk hg hac hf hW.2.2)) ?_
   rintro r ⟨⟨h1, h2, h3, σ', G', ⟨d, hd, hmem⟩, D', hc', hoth, ⟨hWn, hWx⟩, hRd, hRz⟩, hCl⟩
   obtain ⟨e1, e2, e3⟩ := hS c ac d σ _ σ' hk hac hmem
   have T' : DelPpTimeA Clock r.2.2 σ' := by

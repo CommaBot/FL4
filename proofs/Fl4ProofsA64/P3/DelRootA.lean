@@ -72,7 +72,7 @@ variable {Ac : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → Lis
 
 /-- **`vspace.delete_asid` at the loop record** (module docstring). -/
 theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
-    (Da : DelArchA st ar AR) {s : S} {a : A} {σ : State Unit} {m : McState}
+    {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) {s : S} {a : A} {σ : State Unit} {m : McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)

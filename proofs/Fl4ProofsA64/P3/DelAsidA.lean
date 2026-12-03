@@ -261,7 +261,7 @@ theorem updKSc_selfA {σ : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {o : F
   rw [this]
 
 /-- **`delete_asid` at the joint relation** (module docstring). -/
-theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKeepsA ar AR) (D : DelArchA st ar AR)
+theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKeepsA ar AR) {Clock : A → Fl4SpecA64.MachineState → Prop} (D : DelArchA st ar AR Clock)
     (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
     {x : Fl4SpecA64.Tcb} (hcur : σ.kheap σ.curThread = some (.tcb x))
