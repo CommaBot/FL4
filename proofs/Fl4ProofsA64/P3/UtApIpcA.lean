@@ -319,7 +319,7 @@ theorem utRt_ipcInA
   have specFree : ∀ q, UtNewSpA aligned (zA nt.val us) win.val q → σ.kheap q = none := by
     rintro q ⟨j, hj, rfl⟩
     exact utRt_ipcSpecFreeA J hx hc W h1 h2 ⟨j, hj, rfl⟩
-  have newTh : ∀ k j, j < win.val → nt.val = k → k ≠ 0 → k ≠ 5 →
+  have newTh : ∀ k j, j < win.val → nt.val = k → k ≠ 0 → k ≠ 5 ∧ k ≠ 8 ∧ k ≠ 11 ∧ k ≠ 13 ∧ k ≠ 14 →
       UtNewA false nt us aligned win.val (bjA aligned (zA nt.val us) j) := fun k j hj e k0 k5 =>
     ⟨rfl, by omega, by omega, j, hj, rfl⟩
   -- the spec outcome

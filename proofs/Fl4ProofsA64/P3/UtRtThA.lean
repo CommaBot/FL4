@@ -24,10 +24,12 @@ noncomputable section
 def utKindA (nt us : U64) : ObjKindA :=
   if nt.val = 1 then .tcb else if nt.val = 4 then .cnode us.val else .other (2 ^ (zA nt.val us).val)
 
-/-- The new objects' bases in the typed heap: a RAM retype of a type other than untyped and SchedContext (an SC is
-no object of `th`: `ScPlacedA.out` keeps every SC off `th`). -/
+/-- The new objects' bases in the typed heap: a RAM retype of a type other than untyped, SchedContext (an SC is no
+object of `th`: `ScPlacedA.out` keeps every SC off `th`) and the translation tables and roots (types 8, 11, 13, 14:
+`TabOffA.obj` and `ExtTabOffA` keep every table off `th`). -/
 def UtNewA (dev : Bool) (nt us aligned : U64) (win : Nat) (p : U64) : Prop :=
-  dev = false ∧ nt.val ≠ 0 ∧ nt.val ≠ 5 ∧ ∃ j < win, p = bjA aligned (zA nt.val us) j
+  dev = false ∧ nt.val ≠ 0 ∧ (nt.val ≠ 5 ∧ nt.val ≠ 8 ∧ nt.val ≠ 11 ∧ nt.val ≠ 13 ∧ nt.val ≠ 14) ∧
+    ∃ j < win, p = bjA aligned (zA nt.val us) j
 
 /-- **The typed heap after the creation.** -/
 def utRtThA (th : TypedHeapA) (dev : Bool) (nt us aligned : U64) (win : Nat) : TypedHeapA := fun p =>

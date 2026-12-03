@@ -433,7 +433,7 @@ theorem utRt_schedInA
       refine ⟨fun q kd hq => ?_, ?_, fun c' hcc y k' hk' hb' => ?_⟩
       · rcases utRtTh_splitA hq with ⟨-, o⟩ | ⟨g, -⟩
         · rcases utEnd_thDisjA (Z := Z) J.objAlloc hx hc h1 h2 q kd o with g | g <;> omega
-        · exact absurd hc'.1 g.2.2.1
+        · exact absurd hc'.1 g.2.2.1.1
       · have := Cl.ks
         unfold ksSizeA
         omega
