@@ -44,7 +44,7 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
     ∃ u, H' c = some (.sc u) ∧ Fl4SpecA64.minSchedContextBits ≤ u ∧
       σ'.kheap (scNameA m' c) =
         some (.schedContext Fl4SpecA64.defaultSchedContext (u - Fl4SpecA64.minSchedContextBits))
-  thSplit : ∀ q z, Z'.th q = some (.other z) → Z.th q = some (.other z) ∨ ∃ k u, newKind k u = some (.other z)
+  thSplit : ∀ q z, Z'.th q = some (.other z) → Z.th q = some (.other z) ∨ 0 < z
   /- the VSpace sets: new pages lie in new `other` objects -/
   ptNew : ∀ r ∈ Z'.Pp ∪ Z'.S1, r ∈ Z.Pp ∪ Z.S1 ∨
     ∃ q z, H' q = some (.other z) ∧ q.val ≤ r.val ∧ r.val + 4096 ≤ q.val + 2 ^ z
@@ -155,7 +155,7 @@ theorem utRt_asmHeapA
         (fun c hc => (K.scSplit c hc).imp (fun g => ⟨g.1, by rw [g.2, K.scName c]⟩) id)
       frBase := utRt_frBaseA J.frBase hU I.src I.cap New hsplit huni
       devFr := utRt_devFrDisjA J.devFr hU I.src I.cap K.devSplit K.devKeep
-      thPos := utRt_thPosA J.thPos K.thSplit }
+      thPos := fun q z h => (K.thSplit q z h).elim (J.thPos q z) id }
 
 end
 
