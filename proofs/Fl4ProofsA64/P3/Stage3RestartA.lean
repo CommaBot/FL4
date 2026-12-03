@@ -28,6 +28,24 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
+/-- **F3–F6 across one thread-state write** to a thread that is no core's idle thread. -/
+theorem SIdleA.stUpdA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SIdleA σ m n)
+    {t : ObjRef} {x : Tcb} {ts : ThreadState} (hk : σ.kheap t = some (.tcb x))
+    (hne : ∀ c < n, m.idleThreadOf c ≠ t) : SIdleA (stUpdA σ t x ts) m n where
+  f3 := fun c hc => by
+    obtain ⟨y, hy, hs⟩ := h.f3 c hc
+    exact ⟨y, by simp [stUpdA, setObjA, Function.update_of_ne (hne c hc), hy], hs⟩
+  f4 := fun y k hy => h.f4 y k (stUpd_back hy (fun _ e => by cases e))
+  f5 := fun p y k hy he => h.f5 p y k (stUpd_back hy (fun _ e => by cases e)) he
+  f6 := h.f6.of_eq fun sl => by
+    unfold specCapAtA
+    by_cases e : sl.1 = t
+    · rw [e]
+      simp only [stUpdA, setObjA, Function.update_self]
+      rw [hk]
+      try rfl
+    · simp only [stUpdA, setObjA, Function.update_of_ne e]
+
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the caller's Restart write** (module docstring). -/
 theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -215,12 +233,20 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))))
       · rw [osk.capA hu] at hp
         exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
+  have sidle : SIdleA (stUpdA σ σ.curThread x .restart) m n := by
+    refine J.sidle.stUpdA hk (fun c hc e => ?_)
+    obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc
+    rw [e, hk] at hy
+    have hxy := KernelObject.tcb.inj (Option.some.inj hy)
+    subst hxy
+    rw [hs] at hr
+    exact absurd hr (by decide)
   have bufAl : UtBufAlA Z.T (stUpdA σ σ.curThread x .restart) := fun t ht y hy => by
     obtain ⟨y0, q, hy0, rfl⟩ := kB _ y hy
     exact J.bufAl t ht y0 hy0
   exact JStage3A.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
     J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
-    yieldRel (hinv n J.sinv) j5 j7
+    yieldRel (hinv n J.sinv) sidle j5 j7
 
 
 end

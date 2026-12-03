@@ -699,7 +699,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
     (utFr_bufCoverA hw hW H2 J.bufCover sbAl) J.idleNoFault
     (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
-    (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv j5 j7
+    (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv J.sidle J.sact j5 j7
 
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
@@ -917,7 +917,8 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     JStage3TA.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS HS SSz um har
       (fun _ _ => rfl) (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy))
       (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
-      E1.sched scCov ep ntfn reply bufCover idle E1.mcp E1.links sinv (pp_j5A J osk kb hirqW τ)
+      E1.sched scCov ep ntfn reply bufCover idle E1.mcp E1.links sinv (J.sidle.congr kh SSm.idle)
+      (J.sact.congr kh (by rw [eτ']; rfl) SSm.cur SSm.idle) (pp_j5A J osk kb hirqW τ)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ τ _ J.j7 kb osk (J.pp_vsrA wS))
   exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl⟩
 
@@ -971,7 +972,8 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
       (utFr_bufCoverA hw hW H2 J.bufCover hsbAl) (utCn_idleNoFaultA J.idleNoFault H2)
       (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
       (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
-      (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2]))) (by rw [e2]; exact J.j5)
+      (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
+      (J.sidle.congr kh (by rw [e2])) (J.sact.congr kh (by rw [e2]) (by rw [e2]) (by rw [e2])) (by rw [e2]; exact J.j5)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ σ2 _ J.j7 rfl (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) (fun _ _ _ _ _ => rfl))
 
 /-- The spec's current SC is the relation's name of FL4's, a related SC. -/

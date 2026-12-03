@@ -10,6 +10,7 @@ Hypotheses: the platform's node count is 128 (`hnc` / `hnn`), and `sl ≥ MIN_BU
 `w1_schedWitnessA`). New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3FBootA
 import Fl4ProofsA64.P3.Stage3BootNullA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.W1UserBytesA
@@ -443,8 +444,10 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h),
         fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h),
         fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h)⟩
+      sidle := boot_sidleA hL hK
       j5 := h5
       j7 := h7
+      sact := boot_sactA hL hK
       curInv := cur.1
       offOK := cur.2.1
       offReady := cur.2.2.1
@@ -635,8 +638,10 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
           fun u hu _ _ _ h => Bool.noConfusion (w1_ut P hu h).2.2.2.2
         exact ⟨fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim,
           fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim⟩
+      sidle := (w1_sidleA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl
       j5 := h5
       j7 := h7
+      sact := (w1_sactA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl rfl rfl
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }
       offOK := cur.2.1
       offReady := cur.2.2.1

@@ -135,12 +135,13 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
     (mcp : McpRelA Z.T (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
+    (sidle : SIdleA σ' m n)
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
   JStage3A.of_schedWrX J J.bufXOffA hXvs bufAl w HS SSz (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
-    reply bufCover idleNoFault mcp yieldRel sinv j5 j7
+    reply bufCover idleNoFault mcp yieldRel sinv sidle j5 j7
 
 end
 

@@ -23,10 +23,11 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
   * **D1** (`P3/Stage3FieldsA`): `frBase`, `devFr`, `finCov`, `idleAll`, `ipcHeapCov`, `zombieNoVcpu`, `zombieTcb`,
     `bufOff`.
   * **D1b**: `vsOk`, `bufAl`, `zombieBnd`, `devUtOff`.
+  * **F3–F6** (`SIdleA`): the idle objects of all cores (thread states, idle SC's replies and binding, no cap to them).
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
 * **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
-  `curScNotIdle` and `validTime`.
+  `curScNotIdle`, `validTime` and **F1–F2** (`SActA`: pending `switchThread` target, current thread's state).
 
 Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. New module; no existing statement changed.
 -/
@@ -164,6 +165,68 @@ def SpecZeroFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
 def IpcThA (th : TypedHeapA) (N E Rp : Set U64) : Prop :=
   (∀ n ∈ N, th n = some (.other 64)) ∧ (∀ e ∈ E, th e = some (.other 16)) ∧ (∀ r ∈ Rp, th r = some (.other 32))
 
+/-- **F6** (Architect 15:06Z; delete-hooks contract §47): no spec cap is a thread cap to one of the `n` cores' idle threads
+or an SC cap to `idle_sc_ptr` (`SysL.ci` covers only the current core's idle word). -/
+def NoIdleCapA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat) : Prop :=
+  ∀ sl, (∀ c < n, specCapAtA σ sl ≠ some (.threadCap (m.idleThreadOf c))) ∧
+    ∀ b, specCapAtA σ sl ≠ some (.schedContextCap Fl4SpecA64.idleScPtr b)
+
+/-- A spec cap that is no idle-thread cap and no idle-SC cap (what a cap-writing arm owes for the cap it installs). -/
+def NoIdleCapV (m : Fl4SpecA64.McState) (n : Nat) (a : Fl4SpecA64.Cap) : Prop :=
+  (∀ c < n, a ≠ .threadCap (m.idleThreadOf c)) ∧ ∀ b, a ≠ .schedContextCap Fl4SpecA64.idleScPtr b
+
+/-- A spec step that keeps every `SIdleA` cap fact. -/
+theorem NoIdleCapA.of_eq {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat}
+    (h : NoIdleCapA σ m n) (e : ∀ sl, specCapAtA σ' sl = specCapAtA σ sl) : NoIdleCapA σ' m n :=
+  fun sl => by rw [e sl]; exact h sl
+
+/-- A spec step whose every new cap is an old one or a non-idle cap. -/
+theorem NoIdleCapA.of_new {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat}
+    (h : NoIdleCapA σ m n)
+    (hc : ∀ sl a, specCapAtA σ' sl = some a → specCapAtA σ sl = some a ∨ NoIdleCapV m n a) : NoIdleCapA σ' m n :=
+  fun sl => ⟨fun c hc' e => by
+      rcases hc sl _ e with e0 | ⟨hh, -⟩
+      · exact (h sl).1 c hc' e0
+      · exact hh c hc' rfl,
+    fun b e => by
+      rcases hc sl _ e with e0 | ⟨-, hh⟩
+      · exact (h sl).2 b e0
+      · exact hh b rfl⟩
+
+/-- **F3–F6** [J] (Architect 15:06Z, delete-hooks contract §47; the idle objects of all `n` cores): every core's idle
+thread is a TCB in `idleThreadState` (F3), `idle_sc_ptr`'s SC has no replies (F4), an SC bound to the current idle
+thread is `idle_sc_ptr` (F5), and no cap names an idle thread or the idle SC (F6, `NoIdleCapA`). Not derivable from
+`SInvXA` / `SysL` (current core only). -/
+structure SIdleA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat) : Prop where
+  f3 : ∀ c < n, ∃ x, σ.kheap (m.idleThreadOf c) = some (.tcb x) ∧ x.tcbState = .idleThreadState
+  f4 : ∀ y k, σ.kheap Fl4SpecA64.idleScPtr = some (.schedContext y k) → y.scReplies = []
+  f5 : ∀ p y k, σ.kheap p = some (.schedContext y k) → y.scTcb = some σ.idleThread → p = Fl4SpecA64.idleScPtr
+  f6 : NoIdleCapA σ m n
+
+/-- **F1–F2** [J] (Architect 15:06Z, widened; delete-hooks contract §47): a pending `switchThread u` names neither the
+current nor the idle thread (F1), and the current thread is a TCB running, restarting, inactive or idle (F2).
+A field of the entry record and the deletion loop's, not of `JStage3A` (a blocking IPC leaves the current thread
+blocked until `schedule`). -/
+structure SActA (σ : Fl4SpecA64.State Unit) : Prop where
+  f1 : ∀ u, σ.schedulerAction = .switchThread u → u ≠ σ.curThread ∧ u ≠ σ.idleThread
+  f2 : ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
+    (x.tcbState = .running ∨ x.tcbState = .restart ∨ x.tcbState = .inactive ∨ x.tcbState = .idleThreadState)
+
+/-- `SIdleA` depends on the heap and the idle thread only. -/
+theorem SIdleA.congr {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SIdleA σ m n)
+    (hk : σ'.kheap = σ.kheap) (hi : σ'.idleThread = σ.idleThread) : SIdleA σ' m n where
+  f3 := fun c hc => by rw [hk]; exact h.f3 c hc
+  f4 := fun y k hy => h.f4 y k (by rw [← hk]; exact hy)
+  f5 := fun p y k hy he => h.f5 p y k (by rw [← hk]; exact hy) (by rw [← hi]; exact he)
+  f6 := h.f6.of_eq fun sl => by unfold specCapAtA; rw [hk]
+
+/-- `SActA` depends on the heap, the action and the two threads only. -/
+theorem SActA.congr {σ σ' : Fl4SpecA64.State Unit} (h : SActA σ) (hk : σ'.kheap = σ.kheap)
+    (ha : σ'.schedulerAction = σ.schedulerAction) (hc : σ'.curThread = σ.curThread)
+    (hi : σ'.idleThread = σ.idleThread) : SActA σ' where
+  f1 := fun u e => by rw [ha] at e; rw [hc, hi]; exact h.f1 u e
+  f2 := by rw [hk, hc]; exact h.f2
+
 /-- A modular slot of the unified record (J5, J7). -/
 abbrev JSlotA (S : Type) : Type :=
   XSetsA → Heap → Set U64 → S → Fl4SpecA64.State Unit → Fl4SpecA64.McState → Prop
@@ -233,6 +296,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   zombieBnd : UtZombieA st OS s
   /-- [J] (D1b-4) Device untyped regions are apart from the record (`P3/Stage3FieldsA`). -/
   devUtOff : DevUtOffA st Z H OS ia ie s
+  /-- [J] (F3–F6, Architect 15:06Z) The idle objects of all cores (`SIdleA`). -/
+  sidle : SIdleA σ m n
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -250,6 +315,8 @@ structure JStage3EntryA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
   curScNotIdle : σ.curSc ≠ Fl4SpecA64.idleScPtr → Sched.NotIdleScA m σ.curSc
   /-- [J] (Architect R1) The current time is bounded by the last counter observation. -/
   validTime : Sched.ValidMachineTimeA σ
+  /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`). -/
+  sact : SActA σ
 
 /-! ## P1 `S1aPath` bridges to `VsReachA` / `S2ReachA` (Design 1A) -/
 

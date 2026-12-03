@@ -323,6 +323,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (mcp : McpRelA Z.T (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
+    (sidle : SIdleA σ' m n)
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
@@ -622,6 +623,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       bufAl := bufAl
       zombieBnd := J.zombieBnd.keepA capE
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
+      sidle := sidle
       j5 := j5
       j7 := j7 }
 

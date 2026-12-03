@@ -123,6 +123,77 @@ theorem MdbInvA.mapA {OS : Set U64} {G : List (List U64)} {par : U64 → Option 
     (fun x hx => by unfold NxA; rw [(hl x (mem x hx)).2])
     (fun x hx => revA_congr (hl x (mem x hx)).2) (fun x hx => fbA_congr (hl x (mem x hx)).2)
 
+/-- **The caps after a `set_cap`**: a cap of the new state is an old one or the written one (generalising
+`nullOrig_setCapA`). -/
+theorem specCapAtA_setCapA {sc : Fl4SpecA64.Cap} {cte : Fl4SpecA64.CslotPtr} {σ σ2 : Fl4SpecA64.State Unit}
+    (h : ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1) (HS : SpecSlotA σ σ2) (W : WfKeepA σ σ2) :
+    ∀ sl a, specCapAtA σ2 sl = some a → specCapAtA σ sl = some a ∨ a = sc := by
+  intro sl a hs
+  obtain ⟨o, o', hk, hσ, hc, hw⟩ := setCap_memA (p := cte.1) (cref := cte.2) h
+  have k2 : σ2.kheap = Function.update σ.kheap cte.1 (some o') := by
+    have := congrArg (fun x : Fl4SpecA64.State Unit => x.kheap) hσ
+    simpa using this
+  by_cases e : sl.1 = cte.1
+  swap
+  · left; unfold specCapAtA at hs ⊢; rwa [k2, Function.update_of_ne e] at hs
+  have k1 : σ2.kheap sl.1 = some o' := by rw [k2, e, Function.update_self]
+  have k0 : σ.kheap sl.1 = some o := by rw [e]; exact hk
+  have key : ∀ b, Fl4SpecA64.capOf o' b = some a → a = sc ∨ Fl4SpecA64.capOf o b = some a := fun b h => by
+    rcases hc _ _ h with ⟨-, e⟩ | h
+    · exact Or.inl e
+    · exact Or.inr h
+  rcases HS.kh sl.1 with e' | ⟨r, cs, cs', e1, e2⟩ | ⟨y, y', e1, e2, -⟩
+  · rw [k1, k0] at e'; cases e'
+    unfold specCapAtA at hs ⊢; rw [k1] at hs; left; rwa [k0]
+  · rw [k0] at e1; rw [k1] at e2; cases e1; cases e2
+    unfold specCapAtA at hs ⊢
+    rw [k1] at hs; rw [k0]
+    simp only at hs ⊢
+    split at hs
+    case isFalse => cases hs
+    case isTrue hwf =>
+      have w2 := (hw r).1 ⟨cs', rfl, hwf⟩
+      obtain ⟨cs2, e3, w3⟩ := w2
+      cases e3
+      rw [if_pos w3]
+      rcases key _ hs with e | hh
+      · exact Or.inr e
+      · exact Or.inl hh
+  · rw [k0] at e1; rw [k1] at e2; cases e1; cases e2
+    unfold specCapAtA at hs ⊢
+    rw [k1] at hs; rw [k0]
+    rcases key _ hs with e | hh
+    · exact Or.inr e
+    · exact Or.inl hh
+
+/-- **F3–F6 across a slot-only spec step** whose new caps are old or non-idle. -/
+theorem SIdleA.slotA {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SIdleA σ m n)
+    (HS : SpecSlotA σ σ')
+    (hc : ∀ sl a, specCapAtA σ' sl = some a → specCapAtA σ sl = some a ∨ NoIdleCapV m n a) : SIdleA σ' m n where
+  f3 := fun c hc' => by
+    obtain ⟨x, hx, hs⟩ := h.f3 c hc'
+    rcases HS.kh (m.idleThreadOf c) with e | ⟨r, cs, cs', e1, -⟩ | ⟨y, y', e1, e2, g⟩
+    · exact ⟨x, by rw [e]; exact hx, hs⟩
+    · rw [hx] at e1; cases e1
+    · rw [hx] at e1
+      have hxy := KernelObject.tcb.inj (Option.some.inj e1)
+      subst hxy
+      exact ⟨y', e2, (tcbNcA_eq g).1.trans hs⟩
+  f4 := fun y k hy => by
+    refine h.f4 y k ?_
+    rcases HS.kh Fl4SpecA64.idleScPtr with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', -, e2, -⟩
+    · rw [← e]; exact hy
+    · rw [hy] at e2; cases e2
+    · rw [hy] at e2; cases e2
+  f5 := fun p y k hy he => by
+    have hb : σ.kheap p = some (.schedContext y k) := by
+      rcases HS.kh p with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', -, e2, -⟩
+      · rw [← e]; exact hy
+      · rw [hy] at e2; cases e2
+      · rw [hy] at e2; cases e2
+    exact h.f5 p y k hb (by rw [← HS.idle]; exact he)
+  f6 := h.f6.of_new hc
+
 variable (st) in
 /-- **What an in-place arm supplies at the post state** (module docstring). -/
 structure CapFrameArmA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
@@ -149,7 +220,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hEnc : CapRt.EncWf c) (hca : CapRelA c sc) (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hcn : c ≠ .Null)
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
-    (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc)
+    (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
       CapFrameArmA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Z.T (J7A st Rj) s2 σ2 m) :
@@ -216,6 +287,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (ZombieTcbTA.mapA hMs J.zombieTcb) ar.bufOff (UtZombieA.mapA hMs J.zombieBnd)
     (DevUtOffA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs w.1 (fun _ _ h => h)
       rfl J.devUtOff)
+    (J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci)
     j5 ar.j7
 
 end

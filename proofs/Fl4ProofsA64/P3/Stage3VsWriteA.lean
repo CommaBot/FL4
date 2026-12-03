@@ -66,6 +66,25 @@ theorem VsSpecA.none {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') {p : 
   · rw [e]; exact h
   · rw [h] at e1; cases e1
 
+theorem specCapAtA_vsA {σ σ' : Fl4SpecA64.State Unit} (HS : VsSpecA σ σ') (sl : Fl4SpecA64.CslotPtr) :
+    specCapAtA σ' sl = specCapAtA σ sl := by
+  unfold specCapAtA
+  rcases HS.kh sl.1 with e | ⟨_, _, e1, e2, -⟩
+  · rw [e]
+  · rw [e1, e2]
+
+/-- **F3–F6 across a VSpace step** (only non-VCPU arch objects change). -/
+theorem SIdleA.vsA {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SIdleA σ m n)
+    (HS : VsSpecA σ σ') : SIdleA σ' m n where
+  f3 := fun c hc => by
+    obtain ⟨x, hx, hs⟩ := h.f3 c hc
+    exact ⟨x, HS.keep hx (fun _ e => by cases e), hs⟩
+  f4 := fun y k hy => h.f4 y k (HS.back hy (fun _ e => by cases e))
+  f5 := fun p y k hy he => by
+    have e : σ'.idleThread = σ.idleThread := by rw [HS.eq]
+    exact h.f5 p y k (HS.back hy (fun _ e => by cases e)) (by rw [← e]; exact he)
+  f6 := h.f6.of_eq (specCapAtA_vsA HS)
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
@@ -423,6 +442,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       bufAl := fun t ht y h => J.bufAl t ht y (HS.back h (fun _ e => by cases e))
       zombieBnd := J.zombieBnd.keepA capE
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
+      sidle := J.sidle.vsA HS
       finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
         (fun q x h => ⟨x, bT q x h⟩)
       idleAll := J.idleAll.keepA

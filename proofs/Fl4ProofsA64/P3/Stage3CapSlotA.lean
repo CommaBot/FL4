@@ -138,6 +138,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
     (zombieBnd : UtZombieA st OS s')
     (devUtOff : DevUtOffA st { Z with G := G' } H OS ia ie s')
+    (sidle : SIdleA σ' m n)
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m := by
@@ -360,6 +361,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         rw [h0]; exact J.bufAl t ht x hx
       zombieBnd := zombieBnd
       devUtOff := devUtOff
+      sidle := sidle
       j5 := j5
       j7 := j7 }
 

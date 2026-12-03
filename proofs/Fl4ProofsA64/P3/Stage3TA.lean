@@ -116,6 +116,11 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   zombieBnd : UtZombieA st OS s
   /-- [J] (D1b-4) Device untyped regions are apart from the record (`P3/Stage3FieldsA`). -/
   devUtOff : DevUtOffA st Z H OS ia ie s
+  /-- [J] (F3–F6, Architect 15:06Z) The idle objects of all cores (`SIdleA`). -/
+  sidle : SIdleA σ m n
+  /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`): carried by the loop, not by
+  `JStage3A`. -/
+  sact : SActA σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -163,7 +168,8 @@ theorem JEntTA.vsLeafA (J : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) :
   · exact ptHA_not_asW J.ent.heap J.ko J.ent.ksw J.ptH (Or.inl hp) hi
 
 /-- `JStage3A` without `SysL`. -/
-theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (sact : SActA σ) :
     JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m where
   ent := J.sys.ent
   j := J.j
@@ -219,6 +225,8 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   bufAl := J.bufAl
   zombieBnd := J.zombieBnd
   devUtOff := J.devUtOff
+  sidle := J.sidle
+  sact := sact
   j5 := J.j5
   j7 := J.j7
 
@@ -280,6 +288,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   bufAl := J.bufAl
   zombieBnd := J.zombieBnd
   devUtOff := J.devUtOff
+  sidle := J.sidle
   j5 := J.j5
   j7 := J.j7
 
