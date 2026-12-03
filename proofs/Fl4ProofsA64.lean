@@ -1588,6 +1588,7 @@ import Fl4ProofsA64.P3.DelEpKeepA
 import Fl4ProofsA64.P3.DelEpLoopA
 import Fl4ProofsA64.P3.DelEpRecA
 import Fl4ProofsA64.P3.DelEpHookA
+import Fl4ProofsA64.P3.DelIrqHookA
 import Fl4ProofsA64.P3.DelNtfnHookA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
