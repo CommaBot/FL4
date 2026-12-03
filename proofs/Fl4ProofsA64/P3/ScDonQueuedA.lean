@@ -280,7 +280,8 @@ theorem sc_donate_fromQA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     (hmig : L.mem s (affA d) = L.mem s (scCoreA sc)) (hni : NotIdleScA m (scNameA m sc)) :
     schedcontext.donate st ar s a sc d ⦃ r => r.2 = a ∧ ∃ σ' Q' R',
       Fl4SpecA64.schedContextDonate (Z := Unit) (scNameA m sc) (specPtr d) σ = ({((), σ')}, False) ∧
-      SchedSRB st { Z with Q := Q', R := R' } m κ r.1 σ' (specPtr d) ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+      SchedSRB st { Z with Q := Q', R := R' } m κ r.1 σ' (specPtr d) ∧ MFrA (st := st) Z m s r.1 σ σ' ∧
+        (∀ q y k, σ.kheap q = some (Fl4SpecA64.KernelObject.schedContext y k) → ∃ y', σ'.kheap q = some (Fl4SpecA64.KernelObject.schedContext y' k) ∧ y'.scReplies = y.scReplies) ⦄ := by
   obtain ⟨xs, ns, hks, hx⟩ := H.scr.sc sc hsc
   obtain ⟨xf, hkf, hxf⟩ := H.sch.tcb f hf
   obtain ⟨xd, hkd, hxd⟩ := H.sch.tcb d hd
@@ -341,7 +342,8 @@ theorem sc_donate_fromQA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
         let i1 ← obj.Sc.cpu st sc s3
         smp.migrate_tcb st ar s3 a d i1) ⦃ r => r.2 = a ∧ ∃ σ' Q' R',
           Fl4SpecA64.schedContextDonate (Z := Unit) (scNameA m sc) (specPtr d) σ = ({((), σ')}, False) ∧
-          SchedSRB st { Z with Q := Q', R := R' } m κ r.1 σ' (specPtr d) ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+          SchedSRB st { Z with Q := Q', R := R' } m κ r.1 σ' (specPtr d) ∧ MFrA (st := st) Z m s r.1 σ σ' ∧
+        (∀ q y k, σ.kheap q = some (Fl4SpecA64.KernelObject.schedContext y k) → ∃ y', σ'.kheap q = some (Fl4SpecA64.KernelObject.schedContext y' k) ∧ y'.scReplies = y.scReplies) ⦄ := by
     intro s6 σR Q1 H6 hR hkR F6
     have hNf : scNameA m sc ≠ specPtr f := fun e => by rw [e, hkf] at hks; cases hks
     have hks6 : σR.kheap (scNameA m sc) = some (.schedContext xs ns) := by
@@ -393,8 +395,19 @@ theorem sc_donate_fromQA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     have hnqr : ∀ q, specPtr f ∉ σr.readyQueues 0 q := fun q => by
       have := H.toSchedSRN.ready_after_dequeueA hf Hq.toSchedSRN 0 q
       rw [hσr]; exact this
-    refine ⟨by trivial, _, Q1, R', donate_fromQSpecA hks hyf hkf hdom (by rw [hdq]) hkq hnr hR hkR hkd hfd', N7, ?_⟩
-    exact ((Wr.trans F1 rfl rfl).trans F6 rfl rfl).trans F7 rfl rfl
+    refine ⟨by trivial, _, Q1, R', donate_fromQSpecA hks hyf hkf hdom (by rw [hdq]) hkq hnr hR hkR hkd hfd', N7, ?_, ?_⟩
+    · exact ((Wr.trans F1 rfl rfl).trans F6 rfl rfl).trans F7 rfl rfl
+    intro q y k hq
+    have qd : q ≠ specPtr d := fun e => by rw [e, hkd] at hq; cases hq
+    have qf : q ≠ specPtr f := fun e => by rw [e, hkf] at hq; cases hq
+    rw [donStA_kheap hNd q, if_neg qd]
+    by_cases e : q = scNameA m sc
+    · rw [if_pos e]
+      rw [e, hks] at hq
+      cases hq
+      exact ⟨_, rfl, rfl⟩
+    · rw [if_neg e, hkR, hσ1, unbTStA_kheap, if_neg qf, hkr]
+      exact ⟨y, hq, rfl⟩
   -- the program
   unfold schedcontext.donate
   refine WP.spec_bind (obj.Sc.tcb.spec s sc) ?_
