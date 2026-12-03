@@ -769,9 +769,9 @@ theorem utDrop_iplacedA {N T E R : Set U64} {Bf Bf' : Set (U64 × Fl4SpecA64.Wor
       nr := fun n hn r hr => h.nr n hn.1 r hr.1
       nb := fun n hn a ha => h.nb n hn.1 a (hw a ha) }
 
-/-- The IPC buffers whose first word is retained. -/
+/-- The IPC buffers all of whose 128 words are retained. -/
 def dropBfA (D : Set Fl4SpecA64.ObjRef) (Bf : Set (U64 × Fl4SpecA64.Word)) : Set (U64 × Fl4SpecA64.Word) :=
-  {bp | bp ∈ Bf ∧ specPtr bp.1 ∉ D}
+  {bp | bp ∈ Bf ∧ ∀ k : U64, k.val < 128 → specPtr (bufW bp.1 k) ∉ D}
 
 /-- `IpcSchedPlacementA`. `hbuf`: a retained buffer's container is retained (no object straddles `D`). -/
 theorem utDrop_ipcPlaceA {th : TypedHeapA} {N E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
@@ -788,11 +788,11 @@ theorem utDrop_ipcPlaceA {th : TypedHeapA} {N E R : Set U64} {Bf : Set (U64 × F
     exact ⟨p, len, dropThA_someA.2 ⟨hbuf b ⟨bp, hbp, rest⟩ p len h1 h2 h3, h1⟩, h2, h3⟩
 
 set_option linter.unusedSectionVars false in
-/-- `BufCover`. `hw`: a retained thread's IPC buffer is retained. -/
+/-- `BufCover`. `hw`: a retained thread's IPC buffer is retained, all of its words. -/
 theorem utDrop_bufCoverA {T : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {s : S} {σ : Fl4SpecA64.State Unit}
     (h : BufCover st T Bf s σ)
     (hw : ∀ t ∈ T, specPtr t ∉ D → ∀ w, msg.lookup_ipc_buffer st s false t = ok w ∨
-      msg.lookup_ipc_buffer st s true t = ok w → w ≠ 0#u64 → specPtr w ∉ D) :
+      msg.lookup_ipc_buffer st s true t = ok w → w ≠ 0#u64 → ∀ k : U64, k.val < 128 → specPtr (bufW w k) ∉ D) :
     BufCover st (dropSetA D T) (dropBfA D Bf) s (Fl4SpecA64.detype D σ) := by
   intro t ht x b sb w hx hsb hl
   obtain ⟨h1, h2⟩ := h t ht.1 x b sb w (detype_someA.1 hx).2 hsb hl

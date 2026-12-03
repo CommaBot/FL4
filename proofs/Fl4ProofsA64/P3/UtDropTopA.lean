@@ -5,9 +5,9 @@ P3 (aarch64, A64-P3 Untyped W2; lead 04:45Z item 1): **the top dead-object drop 
 `(dropZA D Z, dropHA D H, dropSetA D OS, detype D σ, dropMA D m)` and the same FL4 state, with `SymL`. The ASID-pool
 set is filtered; A64 P1's table set `Tb` is kept (FL4's memory is unchanged, so `VsTy` holds as it is).
 
-Everything it needs beyond the record is in **`UtDropC`**: the facts of the retyped childless untyped for A64 P1's
+Everything it needs beyond the record is in **`UtDropC`** (derived at the retyped untyped by `P3/UtDropCA`): the facts of the retyped childless untyped for A64 P1's
 `SysL` / `EntryInvA` / queue drops, the two bridges between P1's removed-region form and `D`, and the closure facts "no
-retained object refers into `D`". **None of `UtDropC` is derived here.** `symL` is the named [J] `SymL`.
+retained object refers into `D`". None of `UtDropC` is derived in this module. `symL` is the named [J] `SymL`.
 -/
 import Fl4ProofsA64.P3.UtDropJ57A
 import Fl4ProofsA64.P3.UtDropVs2A
@@ -83,7 +83,8 @@ structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (
   bufPlace : ∀ b, BufW (dropBfA D Bf) b → ∀ q len, Z.th q = some (.other len) → q.val ≤ b.val →
     b.val < q.val + len → specPtr q ∉ D
   bufCover : ∀ t ∈ Z.T, specPtr t ∉ D → ∀ w,
-    msg.lookup_ipc_buffer st s false t = ok w ∨ msg.lookup_ipc_buffer st s true t = ok w → w ≠ 0#u64 → specPtr w ∉ D
+    msg.lookup_ipc_buffer st s false t = ok w ∨ msg.lookup_ipc_buffer st s true t = ok w → w ≠ 0#u64 →
+    ∀ k : U64, k.val < 128 → specPtr (bufW w k) ∉ D
   curThread : σ.curThread ∉ D
   curSc : σ.curSc ∉ D
   idleThread : σ.idleThread ∉ D
