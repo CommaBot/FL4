@@ -1101,6 +1101,10 @@ import Fl4ProofsA64.P1.S1aKtPoolArms
 import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P1.S1aStepR2K
 import Fl4ProofsA64.P1.S1aStepR2KBoot
+import Fl4ProofsA64.P1.S1aCKeep
+import Fl4ProofsA64.P1.S1aCBootSym
+import Fl4ProofsA64.P1.S1aCRej
+import Fl4ProofsA64.P1.S1aCStall
 import Fl4ProofsA64.P2.GlueAdeqA
 import Fl4ProofsA64.P2.GlueRepA
 import Fl4ProofsA64.P2.MdbEditA
