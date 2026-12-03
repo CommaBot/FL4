@@ -2,8 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, T3 G4b slice 1): **the scheduler spec functions keep the scheduler action**.
 
 `APres m` (`PresR ActKeepA m`): every result state of the spec computation `m` has the start state's
-`schedulerAction`. A parallel of `SPresA` (`P3/SpecFrameCalcA`) over the leaves of `fl4ScAndTimer`: the class
-`APresInst`, the writing primitives (`threadSet`, `updateSchedContext`, `doMachineOp`), the refill functions and the
+`schedulerAction`, `curThread`, `releaseQueue` and TCB objects. A parallel of `SPresA` (`P3/SpecFrameCalcA`) over the leaves of `fl4ScAndTimer`: the class
+`APresInst`, the writing primitives (`updateSchedContext`, `doMachineOp`), the refill functions and the
 timer tail. The footprint argument ("those leaves never write the action word") is exactly this: they write the heap,
 the refills, the machine state, `reprogramTimer` and `curSc` only.
 
@@ -24,12 +24,15 @@ open Fl4SpecA64 Fl4Spec fl4_core_a64 Fl4ProofsA64.P1
 
 noncomputable section
 
-/-- The scheduler action is kept. -/
-def ActKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop := σ'.schedulerAction = σ.schedulerAction
+/-- The scheduler action, the current thread, the release queue and every TCB object are kept. -/
+def ActKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop :=
+  σ'.schedulerAction = σ.schedulerAction ∧ σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
+    ∀ p x, σ'.kheap p = some (.tcb x) ↔ σ.kheap p = some (.tcb x)
 
 instance : PreO ActKeepA where
-  refl _ := rfl
-  trans h1 h2 := h2.trans h1
+  refl _ := ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩
+  trans h1 h2 := ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
+    fun p x => (h2.2.2.2 p x).trans (h1.2.2.2 p x)⟩
 
 /-- Scheduler-action preservation of a spec computation. -/
 abbrev APres {α : Type} (m : SMonad Unit α) : Prop := PresR ActKeepA m
@@ -66,7 +69,7 @@ instance {α : Type} {f : α → SMonad Unit Unit} [hf : ∀ a, APresInst (f a)]
   · exact hf _
 
 /-- A state modification off the scheduler action. -/
-theorem APres.modify_fix (f : State Unit → State Unit) (h : ∀ σ, (f σ).schedulerAction = σ.schedulerAction) :
+theorem APres.modify_fix (f : State Unit → State Unit) (h : ∀ σ, ActKeepA σ (f σ)) :
     APres (NonDet.modify f : SMonad Unit Unit) := PresR.modify f h
 
 macro "apres" : tactic => `(tactic|
@@ -77,29 +80,11 @@ macro "apres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine APres.modify_fix _ (fun _ => rfl))
+    | (refine APres.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩))
     | dsimp only
     | split))
 
 /-! ## The writing primitives -/
-
-theorem threadSet_apres (f : Fl4SpecA64.Tcb → Fl4SpecA64.Tcb) (t : Fl4SpecA64.ObjRef) :
-    APres (threadSet (Z := Unit) f t) := by
-  intro σ r hr
-  obtain ⟨y1, hy1, h⟩ := hr
-  have hy1' : y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) t σ) σ).1 := hy1
-  cases hg : getTcb (Z := Unit) t σ with
-  | none => rw [hg] at hy1'; exact absurd hy1' (Set.notMem_empty _)
-  | some x =>
-    rw [hg] at hy1'
-    have e1 : y1 = (x, σ) := hy1'
-    subst e1
-    obtain ⟨ko, hko, hr2⟩ := setObject_memA h
-    rw [hr2]
-    rfl
-
-instance (f : Fl4SpecA64.Tcb → Fl4SpecA64.Tcb) (t : Fl4SpecA64.ObjRef) : APresInst (threadSet (Z := Unit) f t) :=
-  ⟨threadSet_apres f t⟩
 
 theorem updateSchedContext_apres (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) (p : Fl4SpecA64.ObjRef) :
     APres (updateSchedContext (Z := Unit) p f) := by
@@ -116,7 +101,10 @@ theorem updateSchedContext_apres (f : Fl4SpecA64.SchedContext → Fl4SpecA64.Sch
     | schedContext sc n =>
       obtain ⟨ko', hko, hr2⟩ := setObject_memA h
       rw [hr2]
-      rfl
+      refine ⟨rfl, rfl, rfl, fun q x => ?_⟩
+      by_cases e : q = p
+      · subst e; simp [hk]
+      · simp [Function.update_of_ne e]
     | _ => exact absurd h (Set.notMem_empty _)
 
 instance (p : Fl4SpecA64.ObjRef) (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) :
@@ -135,7 +123,7 @@ theorem doMachineOp_apres {α : Type} (mop : NonDet MachineState α) : APres (do
   subst e3
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
-  rfl
+  exact ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩
 
 instance {α : Type} (mop : NonDet MachineState α) : APresInst (doMachineOp (Z := Unit) mop) :=
   ⟨doMachineOp_apres mop⟩
@@ -152,7 +140,6 @@ instance (d : Domain) (p : Priority) (q : ReadyQueue) : APresInst (setTcbQueue (
   ⟨by unfold setTcbQueue; apres⟩
 instance (a : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) : APresInst (tcbSchedAction (Z := Unit) a t) :=
   ⟨by unfold tcbSchedAction; apres⟩
-instance (t : ObjRef) : APresInst (tcbReleaseRemove (Z := Unit) t) := ⟨by unfold tcbReleaseRemove; apres⟩
 
 instance (p : ObjRef) : APresInst (getObject (Z := Unit) p) := ⟨by unfold getObject; apres⟩
 instance (p : ObjRef) : APresInst (getSchedContext (Z := Unit) p) := ⟨by unfold getSchedContext; apres⟩
@@ -230,7 +217,7 @@ theorem fl4Schedule_actA (limit : Nat) (timer : State Unit → Fl4TimerView) {σ
     have e : y4 = ((), { y5.2 with schedulerAction := .resumeCurThread }) := h5
     rw [e]
   have := fl4ScAndTimer_apres timer y4.2 ((), τ) h
-  exact this.trans hk
+  exact this.1.trans hk
 
 theorem actOfA_resume {w : U64} (h : actOfA w = .resumeCurThread) : w = 0#u64 := by
   unfold actOfA at h
