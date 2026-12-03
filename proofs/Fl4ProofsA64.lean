@@ -1580,3 +1580,4 @@ import Fl4ProofsA64.P3.Stage3SchedWrTA
 import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.Stage3VsFootMapA
 import Fl4ProofsA64.P3.Stage3VsFootFlushA
+import Fl4ProofsA64.P3.Stage3VsCloseA
