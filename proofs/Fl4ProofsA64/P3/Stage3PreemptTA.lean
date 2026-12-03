@@ -737,7 +737,8 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
       JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
-      (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ⦄ := by
+      (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ∧
+      OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ⦄ := by
   have E0 : YieldQueueRelA (st := st) Z m κ s σ :=
     ⟨J.sr, fun _ ht _ hx => (J.ep.at_tcb ht hx).st, J.mcp, J.yieldRel⟩
   refine WP.spec_mono (WP.spec_and (WP.spec_and (update_timestamp_refinesTA E0 a P hClock hnd V C)
@@ -958,7 +959,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       runVcpu vr' noSwitch
       (J.sact.congr kh (by rw [eτ']; rfl) SSm.cur SSm.idle) (pp_j5A J osk kb hirqW τ)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ τ _ J.j7 kb osk (J.pp_vsrA wS))
-  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl⟩
+  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl, osk, kb, cpu⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The invariant across a machine-state change that keeps the memory** (module docstring). -/

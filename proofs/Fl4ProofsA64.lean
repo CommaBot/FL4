@@ -1559,6 +1559,9 @@ import Fl4ProofsA64.P3.DelStepKeepA
 import Fl4ProofsA64.P3.DelBufKeepA
 import Fl4ProofsA64.P3.DelCtOffA
 import Fl4ProofsA64.P3.DelStepAsmA
+import Fl4ProofsA64.P3.Stage3SchedWrTA
+import Fl4ProofsA64.P3.Stage3PreemptTA
+import Fl4ProofsA64.P3.DelPpA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
@@ -1588,10 +1591,7 @@ import Fl4ProofsA64.P3.Stage3RecvFootA
 import Fl4ProofsA64.P3.Stage3SignalFootA
 import Fl4ProofsA64.P3.Stage3ReplyWA
 import Fl4ProofsA64.P3.Stage3RestartA
-import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.DelJ7LA
-import Fl4ProofsA64.P3.Stage3SchedWrTA
-import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.Stage3VsFootMapA
 import Fl4ProofsA64.P3.Stage3VsFootFlushA
 import Fl4ProofsA64.P3.Stage3VsCloseA
@@ -1699,7 +1699,6 @@ import Fl4ProofsA64.P3.DelRdXA
 import Fl4ProofsA64.P3.DelRestoreA
 import Fl4ProofsA64.P3.DelSlotWA
 import Fl4ProofsA64.P3.DelCapKeepA
-import Fl4ProofsA64.P3.DelJ7LA
 import Fl4ProofsA64.P3.DelJ7StepA
 import Fl4ProofsA64.P3.DelJ5StepA
 import Fl4ProofsA64.P3.DelMdbLeafA
