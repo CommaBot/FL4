@@ -5,13 +5,17 @@ P3 (AArch64, merge line, D8 step 5 (iii)): **the CNode Move / Mutate arm** — t
 * `UnmPtSpecA.derivA`, `SchedPageA.derivBackA`: the table-reading fields across derived caps.
 * `capMove_outA`: what every outcome of `cap_move` does to the CDT, the original flags, the heap and the machine.
 * `JStage3A.cnodeMoveA`: the arm. Its case hypotheses are the decode's facts about the new cap and the two slots;
-  its final-state hypotheses are `SysL` and J7 (Option A/X).
+  its final-state hypotheses are `SysL` and J7 (Option A/X). Both slots are CNode slots (`hCs`, `hCd`: what the
+  `cspace` lookups return), so neither is a TCB's IPC-buffer slot (`P3/CnSlotSbA`).
+* `updCapData_trueA` / `updCapData_true_okA`: Mutate's new cap (`update_cap_data true`) is `Null` or derived with the
+  same shape, badge and IRQ, discharging `hD` / `hal` / `hsh` / `hbd` / `hirq` for Mutate (Move: `nc` is the cap).
 
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3CnMoveA
 import Fl4ProofsA64.P3.Stage3ArmFrUnmA
 import Fl4ProofsA64.P3.InsDisA
+import Fl4ProofsA64.P3.CnSlotSbA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -205,6 +209,53 @@ theorem setCap_objsA {sc : Fl4SpecA64.Cap} {cte : Fl4SpecA64.CslotPtr} {σ σ2 :
   · rw [k2, Function.update_of_ne e] at h2
     exact ⟨o2, h2, fun _ _ h => Or.inr h, fun _ => Iff.rfl⟩
 
+/-- **Mutate's (and Rotate's) new cap**, `update_cap_data true` (cnode.rs `copied_cap`, `decode_rotate`): `Null`
+(an endpoint or notification cap: `preserve` refuses a badge), or a cap derived from the old one with the same
+shape, badge and IRQ — a CNode cap's guard is the only field it changes. So `cnodeMoveA`'s `hD` / `hsh` / `hbd` /
+`hirq` hold for Mutate too. -/
+theorem updCapData_trueA (d : U64) (c : capability.Cap) :
+    objects.update_cap_data true d c ⦃ m => m = .Null ∨ (Fl4ProofsA64.P3.DerivA m c ∧
+      Fl4ProofsA64.P1.W7.R.ST.shapeA m = Fl4ProofsA64.P1.W7.R.ST.shapeA c ∧ badgeA m = badgeA c ∧
+      ∀ i, m = .IrqHandler i ↔ c = .IrqHandler i) ⦄ := by
+  cases c
+  case Endpoint p b sd rc g gr =>
+    simp only [objects.update_cap_data]
+    split
+    · exact (WP.spec_ok _).2 (Or.inl rfl)
+    · rename_i h; exact absurd trivial h
+  case Notification p b sd rc =>
+    simp only [objects.update_cap_data]
+    split
+    · exact (WP.spec_ok _).2 (Or.inl rfl)
+    · rename_i h; exact absurd trivial h
+  case CNode p rd gs g =>
+    simp only [objects.update_cap_data]
+    refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+    refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+    split
+    · exact (WP.spec_ok _).2 (Or.inl rfl)
+    · refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine (WP.spec_ok _).2 (Or.inr ⟨Fl4ProofsA64.P3.DerivA.cnode _ _ _ _ _ _, rfl, rfl, fun i => ?_⟩)
+      constructor <;> intro h <;> cases h
+  all_goals (simp only [objects.update_cap_data]
+             exact (WP.spec_ok _).2 (Or.inr ⟨.refl _, rfl, rfl, fun _ => Iff.rfl⟩))
+
+/-- `updCapData_trueA` at an `ok` outcome, with `UA` (A64 P1's `update_cap_data.ua`). -/
+theorem updCapData_true_okA {d : U64} {c nc : capability.Cap} (h : objects.update_cap_data true d c = ok nc)
+    (hn : nc ≠ .Null) : Fl4ProofsA64.P3.DerivA nc c ∧ UA nc c ∧
+      Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA c ∧ badgeA nc = badgeA c ∧
+      ∀ i, nc = .IrqHandler i ↔ c = .IrqHandler i := by
+  have h1 := updCapData_trueA d c
+  have h2 := objects.update_cap_data.ua true d c
+  rw [h] at h1 h2
+  rcases (WP.spec_ok _).1 h1 with e | ⟨a, b, c', e⟩
+  · exact absurd e hn
+  rcases (WP.spec_ok _).1 h2 with e' | ⟨u, -⟩
+  · exact absurd e' hn
+  exact ⟨a, u, b, c', e⟩
+
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Move / Mutate arm** (module docstring). -/
 theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -213,10 +264,10 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-    (ss sd : Fl4SpecA64.CslotPtr) (hAs : AbsSlotA Z.th ss) (hAd : AbsSlotA Z.th sd)
+    (ss sd : Fl4SpecA64.CslotPtr) {ps pd : U64} (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+    (hCd : sd.1 = specPtr pd ∧ Z.th pd = some (.cnode sd.2.length))
     (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    (htS : ∀ t ∈ Z.T, sbWordA t ≠ cslotAddrA ss ∧ sbWordA t ≠ cslotAddrA sd)
     {nc : capability.Cap} {ac : Fl4SpecA64.Cap} (hca : CapRelA nc ac) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hD : DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
     (hsh : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
@@ -235,6 +286,8 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       ((), σ2) ∈ (capMove (Z := Unit) ac ss sd (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
         stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+  have hAs : AbsSlotA Z.th ss := ⟨ps, hCs.1, Or.inl hCs.2⟩
+  have hAd : AbsSlotA Z.th sd := ⟨pd, hCd.1, Or.inl hCd.2⟩
   obtain ⟨x, hk, heq, -, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   generalize hs1 : L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at heq J1 hOS1 sysl j7 ⊢
@@ -406,7 +459,8 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have sbS : ∀ t ∈ Z.T, sbWordA t ∈ OS := fun t ht =>
     RS.sub _ ⟨t, Or.inr ⟨(J1.j.1.thT t).2 ht, 2, by simp [tcbSlotsA], (bufSlot_eqA t).symm⟩⟩
   have sbK : ∀ t ∈ Z.T, capA st s2 (sbWordA t) = capA st s1 (sbWordA t) := fun t ht =>
-    ek _ (sbS t ht) (htS t ht).1 (htS t ht).2
+    ek _ (sbS t ht) (cnSlot_ne_sbA hP hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
+      (cnSlot_ne_sbA hP hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
   have ib : ∀ t ∈ Z.T, L.mem s2 (ibWordA t) = L.mem s1 (ibWordA t) :=
     fun t ht => fld t (by rw [J1.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
   have bufCover : BufCover st Z.T Bf s2 σ2 := BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st
