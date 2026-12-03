@@ -1677,3 +1677,5 @@ import Fl4ProofsA64.P3.DelZeroKeepA
 import Fl4ProofsA64.P3.DelUnmapLeafA
 import Fl4ProofsA64.P3.DelVaA
 import Fl4ProofsA64.P3.FinHookPtA
+import Fl4ProofsA64.P3.DelFrameLeafA
+import Fl4ProofsA64.P3.FinHookFrameA
