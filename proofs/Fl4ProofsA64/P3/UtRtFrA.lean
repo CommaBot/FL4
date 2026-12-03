@@ -1,0 +1,249 @@
+/-
+P3 (aarch64, A64-P3 Untyped W3): **record fields Retype keeps, outside VSpace** (Architect 01:13Z): `scSize`,
+`utIpc` (`UtIpcHeapA`), `FrBaseApartA`, `DevFrDisjA`, closure item D (`thPos`) and the Retype side of item E
+(`DeadExtA.tvcpu`).
+
+Each lemma takes the old fact at the pre-state (heap `H`, slots `OS`) and a split of the post-state's objects or caps
+into old ones, kept, and new ones. The splits are what A64 P1's `UtEnd` (`grow`, `ex`, `hn`) and the cap writes give;
+they are hypotheses here, discharged at composition.
+
+* `utRt_scSizeA`, `utRt_scSize_newA`: old SCs keep their spec object and heap size; a new one is `ut_scSizeA`.
+* `utRt_ipcHeapA`, `utRt_ipcHeap_newA`: old IPC objects are kept; the new ones are in the grown heap at their kind.
+* `utRt_frBaseA`: new frame and range-key caps lie in the untyped's free part, where no old one does
+  (`UtInvA.noov`); one Retype makes one type, so no new frame shares its base with a new range key.
+* `utRt_devFrDisjA`: old frames lie off the free part; new device frames have no heap object or a data page.
+* `utNewKind_other_posA`, `utRt_thPosA`: every new `other` object is nonempty.
+* `utRt_deadMonoA`, `utRt_tvcpuA`, `ut_createTcb_vcpuA`: a thread dead after Retype was dead before, and a new
+  TCB's VCPU word is the zero it was created from.
+
+No named premise. New theorems only.
+-/
+import Fl4ProofsA64.P3.UtClosA
+import Fl4ProofsA64.P3.UtTcbScA
+import Fl4ProofsA64.P3.UtTcbCreateA
+import Fl4ProofsA64.P3.CnodeFinalA
+import Fl4ProofsA64.P3.DevFrDisjA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Classical
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-! ## `scSize` -/
+
+/-- **`JStage3A.scSize` after Retype**: old SCs keep their spec object, new ones have `default_sched_context`'s size
+in a heap object of the user size. -/
+theorem utRt_scSizeA {C C' : Set U64} {m : Fl4SpecA64.McState} {σ σ' : Fl4SpecA64.State Unit} {H H' : Heap}
+    (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
+      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c)
+    (hC : C ⊆ H.scs) (hg : ∀ c k, H c = some k → H' c = some k)
+    (hsplit : ∀ c ∈ C', (c ∈ C ∧ σ'.kheap (scNameA m c) = σ.kheap (scNameA m c)) ∨
+      ∃ us, H' c = some (.sc us) ∧ Fl4SpecA64.minSchedContextBits ≤ us ∧
+        σ'.kheap (scNameA m c) =
+          some (.schedContext Fl4SpecA64.defaultSchedContext (us - Fl4SpecA64.minSchedContextBits))) :
+    ∀ c ∈ C', ∀ x n, σ'.kheap (scNameA m c) = some (.schedContext x n) →
+      n + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c := by
+  intro c hc
+  rcases hsplit c hc with ⟨hold, hk⟩ | ⟨us, hH, hus, hk⟩
+  · obtain ⟨z, hz⟩ := hC hold
+    have e : H'.scBits c = H.scBits c := by unfold Heap.scBits; rw [hz, hg c _ hz]
+    intro x n hx
+    rw [hk] at hx
+    rw [e]; exact h c hold x n hx
+  · exact ut_scSizeA hH hus hk
+
+/-- A new SC of a RAM Retype is in the grown heap at the user size (`UtEnd.hn`'s shape). -/
+theorem utRt_scSize_newA {H' : Heap} {nt us : Nat} {win : Nat} {at_ : Nat → U64}
+    (hn : ∀ j, j < win → ∀ k, newKind nt us = some k → H' (at_ j) = some k) (h5 : nt = 5) {j : Nat} (hj : j < win) :
+    H' (at_ j) = some (.sc us) := hn j hj _ (by subst h5; rfl)
+
+/-! ## `UtIpcHeapA` -/
+
+theorem utRt_ipcHeapA {H H' : Heap} {N E Rp N' E' Rp' : Set U64} (h : UtIpcHeapA H N E Rp)
+    (hg : ∀ c k, H c = some k → H' c = some k)
+    (hN : ∀ n ∈ N', n ∈ N ∨ H' n = some .ntfn) (hE : ∀ e ∈ E', e ∈ E ∨ H' e = some .ep)
+    (hR : ∀ r ∈ Rp', r ∈ Rp ∨ H' r = some .reply) : UtIpcHeapA H' N' E' Rp' :=
+  ⟨fun n hn => (hN n hn).elim (fun o => hg n _ (h.ntfn n o)) id,
+    fun e he => (hE e he).elim (fun o => hg e _ (h.ep e o)) id,
+    fun r hr => (hR r hr).elim (fun o => hg r _ (h.reply r o)) id⟩
+
+/-- The ghosts after a RAM Retype of type `nt`: the old ones and, at the matching type, the new objects. -/
+theorem utRt_ipcHeap_newA {H H' : Heap} {N E Rp : Set U64} (h : UtIpcHeapA H N E Rp)
+    (hg : ∀ c k, H c = some k → H' c = some k) {nt us win : Nat} {at_ : Nat → U64}
+    (hn : ∀ j, j < win → ∀ k, newKind nt us = some k → H' (at_ j) = some k) :
+    UtIpcHeapA H' (N ∪ {q | nt = 3 ∧ ∃ j < win, q = at_ j}) (E ∪ {q | nt = 2 ∧ ∃ j < win, q = at_ j})
+      (Rp ∪ {q | nt = 6 ∧ ∃ j < win, q = at_ j}) := by
+  refine utRt_ipcHeapA h hg (fun q hq => ?_) (fun q hq => ?_) (fun q hq => ?_)
+  all_goals
+    rcases hq with hq | ⟨rfl, j, hj, rfl⟩
+    · exact Or.inl hq
+    · exact Or.inr (hn j hj _ rfl)
+
+/-! ## `FrBaseApartA`, `DevFrDisjA` -/
+
+section caps
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+theorem utFr_physA {c : capability.Cap} (h : isFrA c = true) : physA c = true ∧ isUtA c = false := by
+  cases c <;> try (simp [isFrA] at h; done)
+  rename_i q sz r dev m ept a v
+  have e := physA_eq (.Frame q sz r dev m ept a v)
+  simp only [objects.cap_is_physical] at e
+  exact ⟨(okinj e).symm, rfl⟩
+
+/-- **An old non-untyped physical cap's base is not in an untyped's free part** (`UtInvA.noov`, `reg`). -/
+theorem utRt_baseOffA {OS : Set U64} {par : U64 → Option U64} {s : S} (U : UtInvA st OS par s) {x p b i : U64}
+    {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d) {y : U64} (hy : y ∈ OS)
+    (hp : physA (capA st s y) = true) (hu : isUtA (capA st s y) = false) :
+    ¬ (p.val + i.val ≤ (ptrA (capA st s y)).val ∧ (ptrA (capA st s y)).val < p.val + 2 ^ b.val) := by
+  rintro ⟨h1, h2⟩
+  rcases U.noov x hx p b i d hcx y hy hp with (h | h) | ⟨h, -⟩
+  · have := U.reg y hy hp
+    unfold baseA at this
+    omega
+  · unfold baseA at h; omega
+  · rw [hu] at h; cases h
+
+/-- **`FrBaseApartA` after Retype.** -/
+theorem utRt_frBaseA {OS OS' : Set U64} {s s' : S} (h : FrBaseApartA st OS s) {par : U64 → Option U64}
+    (U : UtInvA st OS par s) {x p b i : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d)
+    (New : U64 → Prop)
+    (hsplit : ∀ y ∈ OS', isFrA (capA st s' y) = true ∨ RngKeyA (capA st s' y) →
+      (∃ y0 ∈ OS, capA st s y0 = capA st s' y) ∨
+        (New y ∧ p.val + i.val ≤ (ptrA (capA st s' y)).val ∧ (ptrA (capA st s' y)).val < p.val + 2 ^ b.val))
+    (huni : ∀ y z, New y → New z → isFrA (capA st s' y) = true → ¬ RngKeyA (capA st s' z)) :
+    FrBaseApartA st OS' s' := by
+  intro y hy z hz fy kz e
+  rcases hsplit y hy (Or.inl fy) with ⟨y0, hy0, ey⟩ | ⟨ny, y1, y2⟩ <;>
+    rcases hsplit z hz (Or.inr kz) with ⟨z0, hz0, ez⟩ | ⟨nz, z1, z2⟩
+  · exact h y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) (by rw [ey, ez]; exact e)
+  · have f0 : isFrA (capA st s y0) = true := ey ▸ fy
+    have := utRt_baseOffA U hx hcx hy0 (utFr_physA f0).1 (utFr_physA f0).2
+    rw [ey, ← e] at this
+    exact this ⟨z1, z2⟩
+  · have k0 : RngKeyA (capA st s z0) := ez ▸ kz
+    have := utRt_baseOffA U hx hcx hz0 k0.1 k0.2.1
+    rw [ez, e] at this
+    exact this ⟨y1, y2⟩
+  · exact huni y z ny nz fy kz
+
+/-- **`DevFrDisjA` after Retype.** -/
+theorem utRt_devFrDisjA {H H' : Heap} {OS OS' : Set U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (h : DevFrDisjA st H OS s σ) {par : U64 → Option U64} (U : UtInvA st OS par s) {x p b i : U64} {d : Bool}
+    (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d)
+    (hsplit : ∀ y ∈ OS', ∀ q size rights mapped ept asid va,
+      capA st s' y = .Frame q size rights true mapped ept asid va →
+      (∃ y0 ∈ OS, capA st s y0 = capA st s' y) ∨
+        ∀ k, H' q = some k → (∃ bits, k = .other bits) ∧
+          ∃ dev pg, σ'.kheap (specPtr q) = some (.archObj (.dataPage dev pg)))
+    (hkeep : ∀ q : U64, ¬ (p.val + i.val ≤ q.val ∧ q.val < p.val + 2 ^ b.val) →
+      H' q = H q ∧ ∀ dev pg, σ.kheap (specPtr q) = some (.archObj (.dataPage dev pg)) →
+        σ'.kheap (specPtr q) = some (.archObj (.dataPage dev pg))) :
+    DevFrDisjA st H' OS' s' σ' := by
+  intro y hy q size rights mapped ept asid va hc k hk
+  rcases hsplit y hy q size rights mapped ept asid va hc with ⟨y0, hy0, e⟩ | hnew
+  · have hc0 : capA st s y0 = .Frame q size rights true mapped ept asid va := e.trans hc
+    have f0 : isFrA (capA st s y0) = true := by rw [hc0]; rfl
+    have off := utRt_baseOffA U hx hcx hy0 (utFr_physA f0).1 (utFr_physA f0).2
+    have eq : ptrA (capA st s y0) = q := by
+      have := ptrA_eq (capA st s y0)
+      rw [hc0] at this ⊢
+      simpa [capability.Cap.ptr] using this.symm
+    rw [eq] at off
+    obtain ⟨eH, ks⟩ := hkeep q off
+    obtain ⟨hb, dev, pg, hp⟩ := h y0 hy0 q size rights mapped ept asid va hc0 k (eH ▸ hk)
+    exact ⟨hb, dev, pg, ks dev pg hp⟩
+  · exact hnew k hk
+
+end caps
+
+/-! ## Closure item D -/
+
+/-- Every `other` object a Retype adds is nonempty. -/
+theorem utNewKind_other_posA {n us z : Nat} (h : newKind n us = some (.other z)) : 0 < z := by
+  unfold newKind at h
+  split_ifs at h <;> simp at h <;> omega
+
+theorem utRt_thPosA {th th' : TypedHeapA} (h : ∀ p z, th p = some (.other z) → 0 < z)
+    (hsplit : ∀ p z, th' p = some (.other z) → th p = some (.other z) ∨ ∃ n us, newKind n us = some (.other z)) :
+    ∀ p z, th' p = some (.other z) → 0 < z := fun p z hz => by
+  rcases hsplit p z hz with k | ⟨n, us, k⟩
+  · exact h p z k
+  · exact utNewKind_other_posA k
+
+/-! ## Closure item E, Retype side -/
+
+section dead
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+/-- Retype keeps every non-null cap's object named: a slot of `OS` stays in `OS'` with the same cap, or is the
+untyped itself (whose base is unchanged). So an object dead after was dead before. -/
+theorem utRt_deadMonoA {OS OS' : Set U64} {s s' : S} {x p b i i' : U64} {d : Bool}
+    (hcx : capA st s x = .Untyped p b i d) (hcx' : capA st s' x = .Untyped p b i' d)
+    (hx : x ∈ OS')
+    (hk : ∀ u ∈ OS, u ≠ x → capA st s u ≠ .Null → u ∈ OS' ∧ capA st s' u = capA st s u) {q : U64}
+    (h : DeadA st OS' s' q) : DeadA st OS s q := by
+  intro u hu hp
+  by_cases e : u = x
+  · subst e
+    have := h u hx (by rw [hcx']; rw [hcx] at hp; exact hp)
+    rw [hcx'] at this; rw [hcx]; exact this
+  · have hnn : capA st s u ≠ .Null := fun hn => by
+      rw [hn] at hp
+      have e0 := physA_eq .Null
+      simp only [objects.cap_is_physical] at e0
+      rw [← okinj e0] at hp; cases hp
+    obtain ⟨hu', ec⟩ := hk u hu e hnn
+    have := h u hu' (ec ▸ hp)
+    rwa [ec] at this
+
+theorem utRt_tvcpuA {T T' OS OS' : Set U64} {s s' : S}
+    (h : ∀ t ∈ T, DeadA st OS s t → L.mem s (wa t 3664#u64) = 0#u64)
+    (mono : ∀ t ∈ T, DeadA st OS' s' t → DeadA st OS s t)
+    (hsplit : ∀ t ∈ T', (t ∈ T ∧ L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∨
+      L.mem s' (wa t 3664#u64) = 0#u64) :
+    ∀ t ∈ T', DeadA st OS' s' t → L.mem s' (wa t 3664#u64) = 0#u64 := fun t ht hd => by
+  rcases hsplit t ht with ⟨old, e⟩ | z
+  · rw [e]; exact h t old (mono t old hd)
+  · exact z
+
+/-- **A new TCB has no VCPU**: `create_object` does not write the VCPU word (`ut_createTcbA`'s write set). -/
+theorem ut_createTcb_vcpuA {s s' : S} {t nb hd : U64} (ht : TcbAddr t)
+    (hw : WritesIn st s s' (fun b => utTcbInitA t b ∨ b = wa nb 88#u64 ∨ (hd ≠ 0#u64 ∧ b = wa hd 3584#u64)))
+    (hN : utOffTcbA t (wa nb 88#u64)) (hH : hd ≠ 0#u64 → utOffTcbA t (wa hd 3584#u64))
+    (h0 : L.mem s (wa t 3664#u64) = 0#u64) : L.mem s' (wa t 3664#u64) = 0#u64 := by
+  have hv : (wa t 3664#u64).val = t.val + 3664 := ut_tcbWordA ht (by decide)
+  have hal : Aligned (wa t 3664#u64) := by
+    have := ht.align
+    show _ % 8 = 0
+    rw [hv]; omega
+  have inT : ¬ utOffTcbA t (wa t 3664#u64) := fun h => by unfold utOffTcbA at h; omega
+  rw [hw.mem_eq hal ?_]
+  · exact h0
+  rintro (hi | e | ⟨hz, e⟩)
+  · have ne : ∀ c : U64, c.val < 4096 → c.val ≠ 3664 → wa t 3664#u64 ≠ wa t c := fun c hc hne e => by
+      have := congrArg UScalar.val e
+      rw [hv, ut_tcbWordA ht hc] at this
+      omega
+    rcases hi with ⟨j, hj, e⟩ | e | ⟨w, hw8, e⟩ | e | e
+    · have := congrArg UScalar.val e
+      rw [hv, regA_val ht hj] at this
+      omega
+    · exact ne _ (by simp) (by simp) e
+    · have hk : (⟨BitVec.ofNat 64 (3600 + 8 * w.val)⟩ : U64).val = 3600 + 8 * w.val := by
+        show (BitVec.ofNat 64 (3600 + 8 * w.val)).toNat = _
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      exact ne _ (by rw [hk]; omega) (by rw [hk]; omega) e
+    · exact ne _ (by simp) (by simp) e
+    · exact ne _ (by simp) (by simp) e
+  · exact inT (by rw [e]; exact hN)
+  · exact inT (by rw [e]; exact hH hz)
+
+end dead
+
+end
+
+end Fl4ProofsA64.P3
