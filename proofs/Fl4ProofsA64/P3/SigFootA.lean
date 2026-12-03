@@ -287,7 +287,7 @@ theorem sigF_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (h
   have hMb : NtfnTcbKeepA (updK σ' (specPtr n) (.notification (afterDequeue y t0)))
       (updK (updK σ' (specPtr n) (.notification (afterDequeue y t0))) (specPtr t0)
         (.tcb { xt with tcbState := .restart })) :=
-    NtfnTcbKeepA.of_tcb hktd rfl ⟨rfl, rfl, rfl, rfl, Or.inr ⟨⟨m6, hm6⟩, rfl⟩⟩ rfl
+    NtfnTcbKeepA.of_tcb hktd rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨⟨m6, hm6⟩, rfl⟩⟩ rfl
   have hMc : NtfnTcbKeepA (updK (updK σ' (specPtr n) (.notification (afterDequeue y t0))) (specPtr t0)
         (.tcb { xt with tcbState := .restart }))
       (stsAct (updK (updK σ' (specPtr n) (.notification (afterDequeue y t0))) (specPtr t0)

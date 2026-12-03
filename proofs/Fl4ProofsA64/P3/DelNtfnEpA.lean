@@ -92,7 +92,7 @@ theorem EpStateRel.frameN {N T E R : Set U64} {Bf : Set (U64 × Word)} {m m' : U
     have := hP.e.rt r hr q (hQ q hq).1
     exact offTcbN hP.e (hQ q hq).1 (by rw [rTcbA_val]; omega)
   · obtain ⟨x, hkx, hx⟩ := hR.tcb t ht
-    obtain ⟨z, hkz, ka, kf, kb, kp, ks⟩ := hk.tcb _ _ hkx
+    obtain ⟨z, hkz, ka, kf, kb, kp, -, -, ks⟩ := hk.tcb _ _ hkx
     have hta := hP.e.tcb t ht
     have w : ∀ a, Aligned a ∧ TF t a → a.val ≠ t.val + 3328 → m' a = m a := fun a h hne =>
       hTF t ht a h.1 h.2 (fun e => hne (by rw [e]; exact val_st hta))
