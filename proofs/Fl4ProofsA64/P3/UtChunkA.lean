@@ -29,6 +29,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 /-! ## The slot's rewrite with a lower free index -/
 
@@ -157,10 +158,33 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 4000000 in
+/-- F1–F2 across a step that rewrites CNode contents only. -/
+theorem utCn_sactA {σ σ' : State Unit} (h : SActA σ) (H : UtCnStepA σ σ') : SActA σ' := by
+  refine ⟨fun u hu => ?_, ?_⟩
+  · rw [H.cur, H.idle]
+    exact h.f1 u (by rw [← H.act]; exact hu)
+  · obtain ⟨x, hx, hs⟩ := h.f2
+    exact ⟨x, by rw [H.cur]; exact H.keep hx (fun _ _ e => by cases e), hs⟩
+
+/-- F3–F6 across a step that rewrites CNode contents only; `hc`: a cap after is an old one or no idle cap. -/
+theorem utCn_sidleA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (H : UtCnStepA σ σ')
+    (hc : ∀ sl a, specCapAtA σ' sl = some a → specCapAtA σ sl = some a ∨ NoIdleCapV m n a) : SIdleA σ' m n := by
+  have back : ∀ p o, (∀ r cs, o ≠ .cnode r cs) → σ'.kheap p = some o → σ.kheap p = some o := by
+    intro p o ne g
+    rcases H.kh p with e | ⟨r, cs, cs', -, e2⟩
+    · rw [← e]; exact g
+    · rw [g] at e2
+      exact absurd (Option.some.inj e2) (ne _ _)
+  refine ⟨fun c hc' => ?_, fun y k hy => h.f4 y k (back _ _ (fun _ _ e => by cases e) hy),
+    fun p y k hy he => h.f5 p y k (back _ _ (fun _ _ e => by cases e) hy) (by rw [← H.idle]; exact he),
+    h.f6.of_new hc⟩
+  obtain ⟨x, hx, hs⟩ := h.f3 c hc'
+  exact ⟨x, H.keep hx (fun _ _ e => by cases e), hs⟩
+
 /-- **The untyped's free-index write keeps the record**, RAM or device (module docstring): from the FL4 step's facts
 (`s1` the state after the clear, `s2` after `set_cap`) and `SysL ∧ SymL ∧ BlkOK` at `s2`. -/
-theorem utChunk_coreA {dev : Bool}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : Bool}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb i off len c x : U64}
     (C : UtClrA st Z H s p.val (p.val + 2 ^ sb.val))
     {Rq Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -189,7 +213,7 @@ theorem utChunk_coreA {dev : Bool}
     (hsys : SysL st H Z.Cs OS ia ie s2 ∧ SymL st H Z.Cs s2 ∧
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2) :
     ∃ σ2, ((), σ2) ∈ (setCap (Z := Unit) (absCapA (.Untyped p sb off dev)) cte σ).1 ∧
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2 m ∧
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
       SymL st H Z.Cs s2 ∧ UtClrA st Z H s2 p.val (p.val + 2 ^ sb.val) ∧
       SysPlace st H Z.Cs H.frame Rq Nt OS s2 extra x ∧ Runnable (L.mem s2 (stA (L.curW s2))) ∧
       capA st s2 x = .Untyped p sb off dev ∧ cdt.ensure_no_children st s2 x = ok (.Ok ()) ∧
@@ -306,7 +330,7 @@ theorem utChunk_coreA {dev : Bool}
       · exact Or.inr ⟨inOSx _ (Or.inr rfl), id⟩
   have hcap2 : ∀ y ∈ OS, y ≠ x → capA st s2 y = capA st s y := kc
   -- J7's words
-  obtain ⟨Pt, Ub, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt⟩ :=
+  obtain ⟨Pt, Ub, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab⟩ :=
     J.j7
   have vsk : VsKeep st (L.ksb s) Pt s s2 := by
     intro b hb
@@ -507,9 +531,9 @@ theorem utChunk_coreA {dev : Bool}
       exact kt k hk' x hx _ _ i _ hcx
     · rw [kc y hy e] at h
       exact kt k hk' y hy pp bb ii d h
-  have j72 : J7A st (J7R2A st nA) Z H OS s2 σ2 m := by
+  have j72 : J7A st (J7R2A st ar nA) Z H OS s2 σ2 m := by
     refine ⟨Pt, Ub, ?_, ?_, ?_, capc2, ?_, ?_, hic2, fun q h => sched q (schedSub q h), ?_,
-      Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r22, kt2⟩
+      Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r22, kt2, ktab⟩
     · rw [hks]; exact vr
     · intro j
       have h0 := pool j
@@ -794,7 +818,27 @@ theorem utChunk_coreA {dev : Bool}
         simp at hq
       rw [capK u hu ne] at hq
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hq⟩))))))
-  have rec2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2
+  have sidle2 : SIdleA σ2 m n := utCn_sidleA J.sidle H2 fun sl a h => by
+    by_cases es : sl = cte
+    · right
+      rw [es] at h
+      unfold specCapAtA at h
+      rw [show σ2.kheap cte.1 = some (.cnode cte.2.length (Function.update cs cte.2
+        (some (absCapA (.Untyped p sb off dev))))) from Function.update_self ..] at h
+      simp only [wf_updA _ hwf rfl, ↓reduceIte, Function.update_self] at h
+      rw [eabs] at h
+      cases h
+      exact ⟨(fun _ _ e => by cases e), (fun _ e => by cases e)⟩
+    · left
+      rw [← h]
+      unfold specCapAtA
+      by_cases e1 : sl.1 = cte.1
+      · rw [e1, hk, show σ2.kheap cte.1 = some (.cnode cte.2.length (Function.update cs cte.2
+          (some (absCapA (.Untyped p sb off dev))))) from Function.update_self ..]
+        have e2 : sl.2 ≠ cte.2 := fun e => es (Prod.ext e1 e)
+        simp only [hwf, wf_updA _ hwf rfl, ↓reduceIte, Function.update_of_ne e2]
+      · rw [show σ2.kheap sl.1 = σ.kheap sl.1 from Function.update_of_ne e1 ..]
+  have rec2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2
       m :=
     { sys := ⟨utFr_entA J.sys.ent blk2 hks hvsP.1, sysl2⟩
       j := hJ2
@@ -826,6 +870,7 @@ theorem utChunk_coreA {dev : Bool}
       mcp := utFr_mcpA hw hW H2 J.mcp fun t ht => fAl t ht _ (by simp) (by simp)
       yieldRel := utFr_yieldA hw hW H2 J.yieldRel fun t ht => fAl t ht _ (by simp) (by simp)
       sinv := sinv2
+      sidle := sidle2
       setsInH := J.setsInH
       utIpc := J.utIpc
       deadExt := utFi_deadExtA F hx J.deadExt H2 tv
@@ -919,8 +964,8 @@ theorem utChunk_coreA {dev : Bool}
 
 set_option maxHeartbeats 4000000 in
 /-- **One chunk step of the reset keeps the record** (module docstring). -/
-theorem utChunk_stepA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utChunk_stepA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb i off len c x : U64}
     (C : UtClrA st Z H s p.val (p.val + 2 ^ sb.val))
     {Rq Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -943,7 +988,7 @@ theorem utChunk_stepA
       σ.machineState.underlyingMemory w = 0) :
     ∃ s2 σ2, obj.Slot.set_cap st x (L.zr s c len) (.Untyped p sb off false) = ok s2 ∧
       ((), σ2) ∈ (setCap (Z := Unit) (absCapA (.Untyped p sb off false)) cte σ).1 ∧
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2 m ∧
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
       SymL st H Z.Cs s2 ∧ UtClrA st Z H s2 p.val (p.val + 2 ^ sb.val) ∧
       SysPlace st H Z.Cs H.frame Rq Nt OS s2 extra x ∧ Runnable (L.mem s2 (stA (L.curW s2))) ∧
       capA st s2 x = .Untyped p sb off false ∧ cdt.ensure_no_children st s2 x = ok (.Ok ()) ∧

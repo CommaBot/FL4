@@ -20,6 +20,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Classical
 local notation "wa" => core.num.U64.wrapping_add
 
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {A : Type} {ar : machine.Arch A}
 variable {H : Heap} {OS Pt Pp7 Tb7 Hr Te Kt Pp Tb : Set U64} {Lv7 Re bits Lv : U64 → Nat} {n : U64} {s : S}
 
 theorem utVsPt_subR2A (R : S1aR2 st H OS Pt Pp7 Tb7 Hr Te Kt Lv7 Re bits n s)
@@ -55,7 +56,7 @@ theorem utVsPt_subR2A (R : S1aR2 st H OS Pt Pp7 Tb7 Hr Te Kt Lv7 Re bits n s)
 
 /-- **`vsOk` from J7 and the narrowed typing** (module docstring). -/
 theorem utVsOk_of_J7A {Z : XSetsA} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {nA : U64}
-    (h : J7A st (J7R2A st nA) Z H OS s σ m) (vs : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) :
+    (h : J7A st (J7R2A st ar nA) Z H OS s σ m) (vs : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) :
     UtVsOkA st H OS Z.V Pp Tb Lv s := by
   obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, -, -, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, -⟩ := h
   exact vrOK_monoPtA vr (utVsPt_subR2A r2 vs)

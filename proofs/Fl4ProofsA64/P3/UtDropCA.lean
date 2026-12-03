@@ -28,6 +28,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 /-! ## Placement -/
 
@@ -226,7 +227,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`UtDropG` at a childless untyped**, RAM or device: from the region's `DropOK`, `RegionIn`, and its distance
 from the state block and the idle area. -/
 theorem utDropG_of {dev : Bool}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi dev)
     (hcx : capA st s x = .Untyped p sb fi dev)
@@ -337,7 +338,7 @@ theorem utDropG_of {dev : Bool}
   have kVc : ∀ y ∈ OS, ∀ v, capA st s y = .Vcpu v → specPtr v ∉ utDA p sb.val := fun y hy v hc =>
     key y hy _ v hc (RngKeyA.vcpu _) (ptrA_vcpu _)
   -- J7
-  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt⟩ :=
+  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab⟩ :=
     J.j7
   have hVs : UtVsClosA (utDA p sb.val) Z.Pp Z.S1 Z.Y Z.X Z.T2 Z.Sh2 (L.mem s) (L.ksb s) σ := by
     refine utVsClos_of_r2A r2 J.j.1.vs J.j.1.ext hn ?_
@@ -892,7 +893,7 @@ theorem utDropG_of {dev : Bool}
 
 /-- **`UtDropC` at the retyped childless RAM untyped** (module docstring). -/
 theorem utDropC_of
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)

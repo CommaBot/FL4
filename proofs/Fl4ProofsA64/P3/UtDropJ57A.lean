@@ -21,6 +21,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Classical
 noncomputable section
 
 variable {D : Set Fl4SpecA64.ObjRef} {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {A : Type} {ar : machine.Arch A}
 
 theorem utDrop_J5A {Z : XSetsA} {H : Heap} {OS : Set U64} {s : S} {σ : Fl4SpecA64.State Unit}
     {m : Fl4SpecA64.McState} (h : J5A st Z H OS s σ m)
@@ -54,7 +55,7 @@ theorem utDrop_capColA {H H' : Heap} {OS O' Ub : Set U64} {s : S} (h : S1aCapCol
     cases hsra
 
 theorem utDrop_J7A {Z : XSetsA} {H H' : Heap} {OS O' : Set U64} {s : S} {σ σ' : Fl4SpecA64.State Unit}
-    {m m' : Fl4SpecA64.McState} {nA : U64} (h : J7A st (J7R2A st nA) Z H OS s σ m)
+    {m m' : Fl4SpecA64.McState} {nA : U64} (h : J7A st (J7R2A st ar nA) Z H OS s σ m)
     (hH' : H' = dropHA D H)
     (restr : ∀ Kt, S1aKtUt st OS Kt s → S1aRestrict st H H' OS O' Kt s)
     (kinds : KindA st OS s) (frames : FrameOK st H' O' s)
@@ -62,8 +63,8 @@ theorem utDrop_J7A {Z : XSetsA} {H H' : Heap} {OS O' : Set U64} {s : S} {σ σ' 
     (omega : ∀ Pt b, VsR (L.ksb s) (s1aKeptPt H' Pt) b → b ∈ H.omega → b ∈ H'.omega)
     (vcpu : ∀ x ∈ O', ∀ v, capA st s x = .Vcpu v → specPtr v ∉ D)
     (pages : ∀ p, SchedPageA st (dropZA D Z) O' s p → PtHG H' {p}) :
-    J7A st (J7R2A st nA) (dropZA D Z) H' O' s σ' m' := by
-  obtain ⟨Pt, Ub, vr, pool, armc, capc, vc, fr, hi, sched, apart, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt⟩ := h
+    J7A st (J7R2A st ar nA) (dropZA D Z) H' O' s σ' m' := by
+  obtain ⟨Pt, Ub, vr, pool, armc, capc, vc, fr, hi, sched, apart, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt, ktab⟩ := h
   have E := restr Kt kt
   have sub : O' ⊆ OS := E.slots
   have kept : ∀ p, p ∈ s1aKeptPt H' Pt → p ∈ Pt := fun p hp => hp.1
@@ -117,7 +118,7 @@ theorem utDrop_J7A {Z : XSetsA} {H H' : Heap} {OS O' : Set U64} {s : S} {σ σ' 
   have r2' := r2.restrict E kinds frames
   have kt' : S1aKtUt st O' Kt s := fun k hk x hx => kt k hk x (sub hx)
   exact ⟨s1aKeptPt H' Pt, Ub, vr', pool', arm Ub armc, utDrop_capColA capc sub E.nonnull frames, vc', fr', hi',
-    sched', apart', Pp, _, _, _, Kt, Lv, Re, bits, r2', kt'⟩
+    sched', apart', Pp, _, _, _, Kt, Lv, Re, bits, r2', kt', ktab⟩
 
 end
 

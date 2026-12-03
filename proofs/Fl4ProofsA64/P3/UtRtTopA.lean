@@ -40,7 +40,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 4000000 in
 /-- **The contract's top post for `decode`, relation level** (module docstring). -/
 theorem utDecode_postA (hA : P0.ArchTotal ar)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (sl : CslotPtr) (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
     {Rp Nt Ud Acd : Set U64}

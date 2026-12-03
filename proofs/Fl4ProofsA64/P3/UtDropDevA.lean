@@ -25,6 +25,7 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {p sb fi : U64}
@@ -47,7 +48,7 @@ theorem utDev_heapOffA (dO : DevUtOffA st Z H OS ia ie s) {x : U64} (hx : x ∈ 
 
 /-- **`UtDropG` at a childless device untyped.** -/
 theorem utDropG_devA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -79,7 +80,7 @@ theorem utDropG_devA
 /-- **Dropping a childless device untyped's region changes nothing the record keeps**: the typed heap, the object
 sets, `H` and `OS`. -/
 theorem utDrop_devIdA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {x : U64} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p sb fi true)
     (hsb : sb.val < 64) (hp : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hsp : (specPtr p).toNat + 2 ^ sb.val ≤ 2 ^ 64) :
     dropZA (utDA p sb.val) Z = Z ∧ dropHA (utDA p sb.val) H = H ∧ dropSetA (utDA p sb.val) OS = OS ∧
@@ -145,7 +146,7 @@ theorem utDrop_devIdA
   have SP : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
     intro y hy
     obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2,
-      kt⟩ := J.j7
+      kt, ktab⟩ := J.j7
     obtain ⟨-, q, k, hq, h1, h2, -, -⟩ := armc.case.slot y hy
     have o := dO.obj x hx p sb fi hcx q _ (Or.inr (Or.inr (Or.inr ⟨k, hq, rfl⟩)))
     have := Nat.two_pow_pos sb.val
@@ -165,8 +166,8 @@ theorem utDrop_devIdA
 
 /-- **The drop of a childless device untyped** (module docstring): the record is unchanged on `Z`, `H`, `OS` and
 holds after the spec's detype. -/
-theorem utDrop_devA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utDrop_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -177,7 +178,7 @@ theorem utDrop_devA
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp (dropBfA (utDA p sb.val) Bf) stack κ n (J5A st)
-        (J7A st (J7R2A st nA)) s a (detype (utDA p sb.val) σ) (dropMA (utDA p sb.val) m) ∧
+        (J7A st (J7R2A st ar nA)) s a (detype (utDA p sb.val) σ) (dropMA (utDA p sb.val) m) ∧
       SymL st H Z.Cs s := by
   have dO := J.devUtOff
   have hcx : capA st s x = .Untyped p sb fi true := okinj ((capA_eq s x).symm.trans hcap)

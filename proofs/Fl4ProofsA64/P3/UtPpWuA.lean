@@ -30,6 +30,7 @@ set_option maxRecDepth 100000
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {Rq Nt : Set U64}
@@ -38,11 +39,12 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
 theorem JStage3A.of_workUnitsA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (sact : SActA σ)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hvw : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA))
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
         (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) a σ m ∧
       SymL st H Z.Cs (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) ∧
       OSKeep st OS s (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) := by
@@ -73,21 +75,21 @@ theorem JStage3A.of_workUnitsA
     exact ⟨h1, h2⟩
   obtain ⟨sysl2, Y2⟩ := SysL.dfB P J.sys.ent.bxi hrun hKo (fun b e => by rw [e]; exact ⟨hΩ, hnS⟩) hBo J.sys.sysl Y d
   -- the record without `SysL` across the write is the shared module's
-  have T := J.toTA.workUnitsA hvw v
+  have T := (J.toTA sact).workUnitsA hvw v
   rw [← ewu] at T
   exact ⟨T.1.toJA sysl2, Y2, T.2⟩
 
 /-- **The reset loop's invariant across the `WORK_UNITS` write** (`preemption_point_refinesA`'s `hW`). -/
 theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : State Unit}
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
     (hvw : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) {v : U64}
     (h : obj.ks_set st s layout.ks.WORK_UNITS v = ok s1) :
-    UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s1 a σ i ∧
+    UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s1 a σ i ∧
       ∀ y ∈ OS, capA st s1 y = capA st s y := by
   have e1 : s1 = L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v := by
     have g := eq_of_spec_fd (obj.ks_set.spec (st := st) s layout.ks.WORK_UNITS v)
     exact okinj (h.symm.trans g)
-  obtain ⟨J2, Y2, osk⟩ := JStage3A.of_workUnitsA I.rec_ I.place I.symL I.run hvw v
+  obtain ⟨J2, Y2, osk⟩ := JStage3A.of_workUnitsA I.sact I.rec_ I.place I.symL I.run hvw v
   rw [← e1] at J2 Y2 osk
   have kb : L.ksb s1 = L.ksb s := by rw [e1]; exact L.ksb_wr _ _ _
   have cpu : L.cpu s1 = L.cpu s := by rw [e1]; exact L.cpu_wr _ _ _
@@ -124,7 +126,8 @@ theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : S
     exact I.run
   refine ⟨?_, fun y hy => osk.capA hy⟩
   exact
-    { rec_ := J2
+    { sact := I.sact
+      rec_ := J2
       symL := Y2
       clr := ⟨I.clr.obj, fun c hc => by
         have := I.clr.nodes c hc

@@ -114,14 +114,15 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 2000000 in
 /-- **The reset of a used childless device untyped** (module docstring). -/
-theorem utReset_devA (ar : machine.Arch A)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utReset_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi x : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -138,7 +139,7 @@ theorem utReset_devA (ar : machine.Arch A)
     ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
       (.ok (), σ2) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
-        (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2
+        (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2
         (dropMA (utDA p sb.val) m) ∧
       SymL st H Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 true := by
   have hsal := J.bufAl

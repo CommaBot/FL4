@@ -36,6 +36,7 @@ set_option maxRecDepth 100000
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a a2 : A} {σ : State Unit} {m : McState} {Rq Nt : Set U64}
@@ -44,18 +45,21 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 1000000 in
 /-- **The invariant across a machine-state change that keeps the memory** (module docstring). -/
 theorem UtRstInvA.machineA
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
     {ms : MachineState} (hm : ms.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a2 Z.hw) :
-    UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a2
+    UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a2
       { σ with machineState := ms } i := by
   have J := I.rec_
-  have J2 := (J.toTA.machineA hm har).toJA J.sys.sysl
+  have J2 := ((J.toTA I.sact).machineA hm har).toJA J.sys.sysl
   obtain ⟨σ2, e2⟩ : ∃ σ2 : State Unit, σ2 = { σ with machineState := ms } := ⟨_, rfl⟩
   rw [← e2] at J2 ⊢
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   exact
     { rec_ := J2
+      sact := by
+        rw [e2]
+        exact ⟨I.sact.f1, I.sact.f2⟩
       symL := I.symL
       clr := I.clr
       place := I.place
@@ -69,19 +73,19 @@ theorem UtRstInvA.machineA
 
 /-- **`preemption_point_refinesA`'s `hIrq`** (module docstring). -/
 theorem UtRstInvA.irqA {ar : machine.Arch A}
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
     (hirq : ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
       (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
       ms.underlyingMemory = σ.machineState.underlyingMemory ∧ AR r.2 Z.hw ⦄) :
     ar.irq_pending a ⦃ r => ∃ o σ2, (o, σ2) ∈ (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
-      UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s r.2 σ2 i ⦄ := by
+      UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s r.2 σ2 i ⦄ := by
   refine WP.spec_mono hirq ?_
   rintro r ⟨o, ms, h1, h2, h3, h4⟩
   exact ⟨o, _, h1, h2, I.machineA h3 h4⟩
 
 /-- The spec's current SC is the relation's name of FL4's, a related SC. -/
 theorem UtRstInvA.curScA
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i) :
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i) :
     L.cscW s ∈ Z.C ∧ σ.curSc = scNameA m (L.cscW s) := by
   have J := I.rec_
   refine ⟨J.sr.cscC, ?_⟩
@@ -91,7 +95,7 @@ theorem UtRstInvA.curScA
 
 /-- **`preemption_point_refinesA`'s `hAct`**. -/
 theorem UtRstInvA.scActiveA
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i) :
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i) :
     sporadic.sc_active st s (L.cscW s) ⦃ b => readScActive (Z := Unit) σ.curSc σ = some b ⦄ := by
   obtain ⟨hc, ec⟩ := I.curScA
   have scr := I.rec_.sr.scr
@@ -107,7 +111,7 @@ theorem UtRstInvA.scActiveA
 
 /-- **`preemption_point_refinesA`'s `hSuf`, for an active current SC** (module docstring). -/
 theorem UtRstInvA.sufficientA {ar : machine.Arch A}
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
     (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hact : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true) :
     sporadic.sufficient st ar s a (L.cscW s) (L.mem s (L.nodeA s layout.node.CONSUMED)) ⦃ ok1 =>

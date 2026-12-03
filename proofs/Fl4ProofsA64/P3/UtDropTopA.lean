@@ -25,6 +25,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 /-- **What the drop needs beyond the record at any removed region** (module docstring): the part a RAM and a device
 untyped share. -/
@@ -150,15 +151,33 @@ theorem utSchedPage_subA {Z Z' : XSetsA} {OS OS' : Set U64} {s : S} (e1 : Z'.Pp 
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨y, e5 hy, h⟩))))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, eo hu, h⟩))))))
 
+/-- F3–F6 across the drop. `hi`: the removed region holds no idle thread of the `n` cores. -/
+theorem utDrop_sidleA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} {D : Set Fl4SpecA64.ObjRef}
+    (h : SIdleA σ m n) (hi : ∀ c < n, m.idleThreadOf c ∉ D) :
+    SIdleA (Fl4SpecA64.detype D σ) (dropMA D m) n := by
+  have kept : ∀ q o, (Fl4SpecA64.detype D σ).kheap q = some o → σ.kheap q = some o := by
+    intro q o g
+    change (if q ∈ D then none else σ.kheap q) = some o at g
+    split at g
+    case isTrue => cases g
+    case isFalse => exact g
+  refine ⟨fun c hc => ?_, fun y k hy => h.f4 y k (kept _ _ hy), fun p y k hy he => h.f5 p y k (kept _ _ hy) he,
+    fun sl => ?_⟩
+  · show ∃ x, (Fl4SpecA64.detype D σ).kheap (m.idleThreadOf c) = some (.tcb x) ∧ x.tcbState = .idleThreadState
+    rw [detype_keptA σ (hi c hc)]
+    exact h.f3 c hc
+  · exact ⟨fun c hc e => (h.f6 sl).1 c hc (utSpecCap_dropA e).2,
+      fun b e => (h.f6 sl).2 b (utSpecCap_dropA e).2⟩
+
 /-- **The top drop at any removed region** (module docstring): `UtDropG` and A64 P1's `SysL ∧ SymL` over the dropped
 heap and slot set. -/
-theorem utDrop_genA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
     (hsys : SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
       SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
-        (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a (detype D σ)
+        (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
       SymL st (dropHA D H) Z.Cs s := by
   have hent := utDrop_entA J.sys.ent C.dropOK C.regionIn
@@ -208,7 +227,7 @@ theorem utDrop_genA
       pml := utDrop_pmlA J.j.1.pml C.pmlN
       vs := utDrop_vsRelA J.j.1.vs C.vsClos
       ext := utDrop_extVsRelA J.j.1.ext C.vsClos }
-  have j7' : J7A st (J7R2A st nA) (dropZA D Z) (dropHA D H) (dropSetA D OS) s (detype D σ) (dropMA D m) :=
+  have j7' : J7A st (J7R2A st ar nA) (dropZA D Z) (dropHA D H) (dropSetA D OS) s (detype D σ) (dropMA D m) :=
     utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages
   refine ⟨?_, ssym⟩
   exact
@@ -307,6 +326,7 @@ theorem utDrop_genA
       thPos := utDrop_thPosA J.thPos
       origLive := utDrop_origLiveA J.origLive J.nullOrig C.nullSlots
       nullOrig := utDrop_nullOrigA J.nullOrig
+      sidle := utDrop_sidleA J.sidle (fun c hc => C.idleOf c (lt_of_lt_of_le hc (Fact.out)))
       j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
       j7 := j7'
       ipcTh := ⟨fun q h => dropThA_someA.2 ⟨h.2, J.ipcTh.1 q h.1⟩,
@@ -337,11 +357,11 @@ theorem utDrop_genA
           fun u hu q b fi hc v hv q' b' fi' hc' => J.devUtOff.sep u hu.1 q b fi hc v hv.1 q' b' fi' hc'⟩ }
 
 /-- **The top drop of a RAM untyped** (module docstring). -/
-theorem utDrop_topA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utDrop_topA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
-        (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a (detype D σ)
+        (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
       SymL st (dropHA D H) Z.Cs s := by
   obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place

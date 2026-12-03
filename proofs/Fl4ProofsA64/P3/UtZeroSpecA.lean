@@ -21,6 +21,7 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 /-- The word at `bufAddr p k` misses `R`, all 8 bytes. -/
 def UtBufOffA (R : Set Word) (p : Word) : Prop :=
@@ -57,11 +58,11 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 /-- **The record across the zeroing of `R`'s spec bytes** (module docstring). -/
 theorem utZeroSpec_stageA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (R : Set Word) (um : Word → Word8)
     (hum : ∀ w, um w = if w ∈ R then 0 else σ.machineState.underlyingMemory w)
     (hsbuf : ∀ t ∈ Z.T, ∀ x b sb, σ.kheap (specPtr t) = some (.tcb x) → ipcBufOfA b x = some sb → UtBufOffA R sb) :
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp (utBfOffA R Bf) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp (utBfOffA R Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a
       (withUmA σ um) m := by
   have sub : utBfOffA R Bf ⊆ Bf := fun _ h => h.1
   have bw : ∀ w, BufW (utBfOffA R Bf) w → BufW Bf w := fun w ⟨bp, hbp, rest⟩ => ⟨bp, sub hbp, rest⟩
@@ -110,6 +111,7 @@ theorem utZeroSpec_stageA
   exact
     { J with
       j := JAtZAX_withUmA J.j um
+      sidle := J.sidle.congr rfl rfl
       tabInj := J.tabInj
       sr := J.sr.withUmA um
       scCov := J.scCov

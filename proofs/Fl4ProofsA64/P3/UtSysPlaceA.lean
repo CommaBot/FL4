@@ -26,6 +26,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 /-! ## Caps naming an endpoint, notification or reply -/
 
@@ -373,7 +374,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 /-- **`SysPlace` over the record's dropped heap and slot set** (`utSysPlace_dropA` at the decode site; `heapB` and
 `slotsB` are `UtDropC`'s). -/
 theorem utSysPlace_recA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Ud Acd : Set U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)

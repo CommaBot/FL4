@@ -59,8 +59,9 @@ def UtCrtPostA (AR : A → HwRootA → Prop) (Z' : XSetsA) (m' : McState) (sl : 
 
 set_option maxHeartbeats 4000000 in
 /-- **The decode of a retype that resets, to the end of the creation** (module docstring). -/
-theorem utDecode_resetPostA (hA : P0.ArchTotal ar)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA : P0.ArchTotal ar)
+    (sact : SActA σ)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (sl : CslotPtr) (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
     {Rp Nt Ud Acd : Set U64}
@@ -98,7 +99,7 @@ theorem utDecode_resetPostA (hA : P0.ArchTotal ar)
       JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
         (dropSetA (utDA p sb.val) Rq) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
-        (J7A st (J7R2A st nA)) s a σ (dropMA (utDA p sb.val) m) →
+        (J7A st (J7R2A st ar nA)) s a σ (dropMA (utDA p sb.val) m) →
       ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
@@ -138,7 +139,7 @@ theorem utDecode_resetPostA (hA : P0.ArchTotal ar)
                   JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS)
                     U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
                     (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rq)
-                    (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st nA))
+                    (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st ar nA))
                     res.2.1 res.2.2 σ3 (dropMA (utDA p sb.val) m)))) res ⦄ := by
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
@@ -154,7 +155,7 @@ theorem utDecode_resetPostA (hA : P0.ArchTotal ar)
   have he := hrs.1 rfl
   obtain ⟨⟨⟩, he⟩ := he
   -- the record and the reset's inputs at the restarted state
-  obtain ⟨y, hk, hst, -, Y⟩ := utRstReady_restartA J D P hcapF he RS.sym RS.run RS.cur RS.vs RS.vc othT othC
+  obtain ⟨y, hk, hst, -, Y⟩ := utRstReady_restartA sact J D P hcapF he RS.sym RS.run RS.cur RS.vs RS.vc othT othC
   obtain rfl : y = xT := by
     have h := hk.symm.trans hkT
     injection h with h
@@ -204,7 +205,7 @@ theorem utDecode_resetPostA (hA : P0.ArchTotal ar)
       JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
         (dropSetA (utDA p sb.val) Rq) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
-        (J7A st (J7R2A st nA)) s3 a3 σ3 (dropMA (utDA p sb.val) m) →
+        (J7A st (J7R2A st ar nA)) s3 a3 σ3 (dropMA (utDA p sb.val) m) →
       untyped.retype st ar s3 a3 (cslotAddrA sl) false aligned nt us dest off win false ⦃ res =>
         res.1 = .Ok () ∧ UtCrtPostA AR (dropZA (utDA p sb.val) Z) (dropMA (utDA p sb.val) m) sl p aligned nt us dest off
           win t rd σ3 res.2.1 res.2.2 st ⦄ := by
@@ -276,7 +277,7 @@ theorem utDecode_resetPostA (hA : P0.ArchTotal ar)
     have eO : OffR p.val (p.val + 2 ^ sb.val) OS = OS := by
       refine Set.ext fun z => ⟨fun h => h.1, fun h => ⟨h, ?_⟩⟩
       obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2,
-        kt⟩ := J2.j7
+        kt, ktab⟩ := J2.j7
       obtain ⟨-, q, k, hk, h1, h2, -, -⟩ := armc.case.slot z h
       have := offH q k hk
       have := Nat.two_pow_pos sb.val

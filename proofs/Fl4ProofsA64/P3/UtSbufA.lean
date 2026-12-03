@@ -25,6 +25,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -63,7 +64,7 @@ set_option maxHeartbeats 1000000 in
 /-- **A retained thread's spec IPC buffer misses a childless untyped**, RAM or device, whose region holds the heap
 objects it meets (module docstring). -/
 theorem utSbufG_keptA {dev : Bool}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi dev)
     (hcx : capA st s x = .Untyped p sb fi dev)
@@ -104,7 +105,7 @@ theorem utSbufG_keptA {dev : Bool}
     exact h
   have htf := hH.fits t _ htH
   have htth : Z.th t = some .tcb := (J.sr.thT t).2 ht
-  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt7⟩ :=
+  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt7, ktab⟩ :=
     J.j7
   have hsbS : sbWordA t = slotIdx t layout.tcb.SLOT_BUFFER := by
     simp [sbWordA, slotIdx, layout.tcb.SLOT_BUFFER, layout.cte.SIZE]
@@ -198,7 +199,7 @@ theorem utSbufG_keptA {dev : Bool}
 
 /-- **A retained thread's spec IPC buffer misses a childless RAM untyped** (module docstring). -/
 theorem utSbuf_keptA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)

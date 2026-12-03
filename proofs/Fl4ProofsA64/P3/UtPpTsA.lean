@@ -36,6 +36,7 @@ set_option maxRecDepth 100000
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s s' : S} {a : A} {σ σ' : State Unit} {m : McState} {Rq Nt : Set U64}
@@ -44,21 +45,21 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
 theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
-    (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
+    (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
     (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
     (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
-      UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex r.1 r.2 σ1 i ∧
+      UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex r.1 r.2 σ1 i ∧
       (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ CurInvA σ1 ∧ OffReadyA σ1 ∧
       ActIdleA σ1 ∧ Clock r.2 σ1.machineState ⦄ := by
   have J := I.rec_
   have E0 := J.yieldQueueA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
     (update_timestamp_wordsA E0.sched.toSchedSRN a P hClock)) hAr)
-    (J.toTA.timestampA hvp P hClock hnd V C hNow hAr)) ?_
+    ((J.toTA I.sact).timestampA hvp P hClock hnd V C hNow hAr)) ?_
   rintro ⟨s', a'⟩ ⟨⟨⟨⟨τ, hτ, E1, hCl, V1, CI1, R1, Act1, -, -, F⟩, now, -, -, es⟩, har⟩, σT, memT, JT, -, -, -⟩
   dsimp only at hτ E1 hCl F es har memT JT ⊢
   have eτ := fl4UpdateTimestamp_eqA σ
@@ -220,7 +221,8 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     exact I.run
   refine ⟨τ, mem, ?_, fun y hy => osk.capA hy, V1, CI1, R1, Act1, hCl⟩
   exact
-    { rec_ := J2
+    { sact := JT.sact
+      rec_ := J2
       symL := Y2
       clr := ⟨I.clr.obj, fun c hc => by
         have := I.clr.nodes c hc

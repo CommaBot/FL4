@@ -26,6 +26,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 theorem utNextWord_eqA (s : S) (x : U64) : obj.Slot.next_word st x s = ok (L.mem s (wa x 24#u64)) := by
   unfold obj.Slot.next_word
@@ -68,7 +69,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 1000000 in
 /-- **`UtRstReadyA` after the caller's restart** (module docstring). -/
 theorem utRstReady_restartA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (sact : SActA σ)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
     (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
@@ -86,7 +88,7 @@ theorem utRstReady_restartA
     ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread y .restart)}, False) ∧
-      UtRstReadyA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m U Ac Rq Nt (Array.repeat 3#usize 0#u64)
+      UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m U Ac Rq Nt (Array.repeat 3#usize 0#u64)
         x p sb fi (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread y .restart) := by
   obtain ⟨y, hk, hst, hsp, J2, Y2, hOS, -⟩ := JStage3A.of_restartCurA J P symL hrun hcur hvs hvc
   refine ⟨y, hk, hst, hsp, ?_⟩
@@ -222,6 +224,9 @@ theorem utRstReady_restartA
     exact ⟨k0, k8, k24⟩
   exact
     { rec_ := J2
+      sact := by
+        refine ⟨fun u hu => sact.f1 u hu, ⟨{ y with tcbState := .restart }, ?_, Or.inr (Or.inl rfl)⟩⟩
+        exact Function.update_self ..
       dec := Dp2
       place := P2
       cap := cap2

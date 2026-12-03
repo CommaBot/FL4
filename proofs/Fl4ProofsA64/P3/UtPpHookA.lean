@@ -43,6 +43,7 @@ structure UtPpTimeA {A : Type} (Clock : A → MachineState → Prop) (a : A) (σ
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {m : McState} {Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {p sb x i : U64}
@@ -104,7 +105,7 @@ theorem UtPpTimeA.cnStep {B : Type} {Clock : B → MachineState → Prop} {a : B
 theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → MachineState → Prop}
     (P : NowAgreeA ar Clock)
     (hvp : ∀ (s : S) (a : A) (σ : State Unit),
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m →
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m →
       ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
@@ -116,9 +117,9 @@ theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → M
         ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypUtA st ar OS
-      (fun s a σ => UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i ∧
+      (fun s a σ => UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i ∧
         UtPpTimeA Clock a σ)
-      (fun s a σ => UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i ∧
+      (fun s a σ => UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i ∧
         UtPpTimeA Clock a σ) := by
   refine preemption_point_refinesA OS _ hnd ?_ ?_ ?_ ?_ ?_
   · rintro s a σ v s1 ⟨I, T⟩ h

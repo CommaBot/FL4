@@ -34,6 +34,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {ar : machine.Arch A}
 
 omit L in
 /-- **FL4's `retype` with `reset`** is `reset_untyped`, then `retype` without it. -/
@@ -81,7 +82,9 @@ structure UtRstReadyA (st : machine.Store S) [L : LawfulStore st] (AR : A → Hw
     (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
     (stack : U64 → List U64) (κ : U64 → U64) (n : Nat) (nA : U64) (m : McState) (Ud Acd Rq Nt : Set U64)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (x p sb fi : U64) (s : S) (a : A) (σ : State Unit) : Prop where
-  rec_ : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m
+  rec_ : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m
+  /-- (F1–F2) the pending switch and the current thread's state. -/
+  sact : SActA σ
   dec : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex
   place : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x
   cap : obj.Slot.cap st x s = ok (.Untyped p sb fi false)
@@ -94,9 +97,9 @@ variable {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {p sb
 
 set_option maxHeartbeats 1000000 in
 /-- **A retype that resets its RAM untyped first** (module docstring). -/
-theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
+theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (Y : UtRstReadyA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
+    (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
       p sb fi s a σ)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
@@ -106,7 +109,7 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     (hT : ∀ (a : A) (σ σ' : State Unit), T a σ → UtCnStepA σ σ' → σ'.machineState = σ.machineState → T a σ')
     (hT0 : T a (utDelStA (specPtr p) sb.val σ))
     (hpp : ∀ (Rq' Nt' : Set U64) (o : U64), o ≠ 0#u64 → PPHypUtA st ar (dropSetA (utDA p sb.val) OS)
-      (fun s a σ => UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
+      (fun s a σ => UtRstInvA (ar := ar) st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
         (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb
@@ -125,14 +128,14 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
       JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
-        (J7A st (J7R2A st nA)) s3 a σ3 (dropMA (utDA p sb.val) m) →
+        (J7A st (J7R2A st ar nA)) s3 a σ3 (dropMA (utDA p sb.val) m) →
       SymL st (dropHA (utDA p sb.val) H) Z.Cs s3 → capA st s3 (cslotAddrA cte) = .Untyped p sb 0#u64 false →
       untyped.retype st ar s3 a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, a chunk or more
     (hbig : fi ≠ 0#u64 → 16 ≤ sb.val → ∀ (s3 : S) (a3 : A) (σ3 : State Unit) (Rq' Nt' : Set U64),
       untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s3, a3) →
       (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
-      UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
+      UtRstInvA (ar := ar) st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
         (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb
@@ -170,7 +173,7 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     exact hsmall h0 hs s3 σ3 e hm J3 Y3 hc3
   · have hb : 16 ≤ sb.val := by omega
-    have R := utReset_bigA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
+    have R := utReset_bigA ar Y.sact J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
       hPost Rpre T hT hT0 hpp h0 hb hchunk
     obtain ⟨⟨r1, s3, a3⟩, eR, h⟩ := spec_exists_dut R
     rw [eR, bind_ok]
@@ -188,7 +191,7 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
 
 /-! ## The decode -/
 
-variable {J7 : JSlotA S} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {dev : Bool}
+variable {J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {dev : Bool}
 
 /-- **The decode of a retype that resets** (module docstring): the CDT has no child of the untyped, so FL4 and the
 spec decode a `retype` with `reset`; what is left is the restarted caller's `retype` (`hQ`, discharged by
