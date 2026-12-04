@@ -2007,6 +2007,9 @@ import Fl4ProofsA64.P3.Stage3RecvReplyPinA
 import Fl4ProofsA64.P3.Stage3RecvPushFpA
 import Fl4ProofsA64.P3.Stage3RecvTmoPushFpA
 import Fl4ProofsA64.P3.Stage3RecvPushA
+import Fl4ProofsA64.P3.Stage3RecvBlkSpecRA
+import Fl4ProofsA64.P3.Stage3RecvBlockKeepRA
+import Fl4ProofsA64.P3.Stage3RecvBlockRA
 import Fl4ProofsA64.P3.EpSendBlkFpA
 import Fl4ProofsA64.P3.Stage3SendBlkSpecA
 import Fl4ProofsA64.P3.Stage3SendBlkA

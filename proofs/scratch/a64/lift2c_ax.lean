@@ -80,3 +80,10 @@ import Fl4ProofsA64.P3.Stage3RecvTmoPushFpA
 #print axioms Fl4ProofsA64.P3.Endp.receive_from_senderContTmoA
 #print axioms Fl4ProofsA64.P3.Endp.receive_from_sender_pushTmoFpA
 #print axioms Fl4ProofsA64.P3.RecvReplyPinA.data
+#print axioms Fl4ProofsA64.P3.blkRecvR_specA
+#print axioms Fl4ProofsA64.P3.RcvStepRA.qblkR
+#print axioms Fl4ProofsA64.P3.RcvStepRA.schedValid
+#print axioms Fl4ProofsA64.P3.wait_for_sender_block_narrowRA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_rcvRA
+#print axioms Fl4ProofsA64.P3.JStage3A.blkQ_recvRA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockRA
