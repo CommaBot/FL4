@@ -14,6 +14,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2b, item 2): **`set_fault` of a user or VM fau
 import Fl4ProofsA64.P3.Stage3TimeoutSendBA
 import Fl4ProofsA64.P3.Stage3SendDonateArmA
 import Fl4ProofsA64.P3.Stage3FinA
+import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P1.S1aCFault
 import Fl4ProofsA64.P1.S1aStepFix
 open Aeneas Aeneas.Std Result

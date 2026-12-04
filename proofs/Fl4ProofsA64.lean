@@ -1950,6 +1950,11 @@ import Fl4ProofsA64.P3.Stage3SchedExitFrA
 import Fl4ProofsA64.P3.Stage3KEntryExitA
 import Fl4ProofsA64.P3.Stage3KEntryTimerIrqA
 import Fl4ProofsA64.P3.Stage3KEntryIrqA
+import Fl4ProofsA64.P3.Stage3KEntrySendKeepA
+import Fl4ProofsA64.P3.ScEntrySendA
+import Fl4ProofsA64.P3.Stage3TimeoutSenderA
+import Fl4ProofsA64.P3.Stage3KEntrySendA
+import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 import Fl4ProofsA64.P3.Stage3WkKeepA
 import Fl4ProofsA64.P3.Stage3EpWakeFrA
 import Fl4ProofsA64.P3.Stage3WakeInvA

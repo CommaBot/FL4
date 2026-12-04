@@ -18,7 +18,7 @@ noncomputable section
 
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-private theorem entryActiveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+theorem entryActiveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRN st Z m κ s σ) (I : CurInvA σ) (hw : m.WF fl4A64Platform.numNodes)
     {x : SchedContext} {n : Nat}
     (hc : σ.kheap (scNameA m (L.cscW s)) = some (.schedContext x n)) : scActive x = true := by
@@ -156,7 +156,7 @@ theorem entryScFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         exact ⟨x, n, y, e.symm ▸ hk, by rw [hK, e, updKSc_same], hY⟩
       · exact ⟨z, j, z, hz, by rwa [hK, updKSc_kheap, Function.update_of_ne e], rfl⟩)
 
-private theorem entryCurInvA {σ : State Unit} (I : CurInvA σ) {p : ObjRef} {x y : SchedContext} {n : Nat}
+theorem entryCurInvA {σ : State Unit} (I : CurInvA σ) {p : ObjRef} {x y : SchedContext} {n : Nat}
     (hcur : σ.curSc = p) (hk : σ.kheap p = some (.schedContext x n)) (ha : scActive y = true) :
     CurInvA { updKSc σ p (.schedContext y n) with consumedTime := 0 } := by
   obtain ⟨t, ht, hb, hi⟩ := I.tcb
@@ -562,9 +562,11 @@ theorem scChargeKeep_updA {σ : State Unit} {p : ObjRef} {x y : SchedContext} {n
     rw [hτ, updKSc_kheap, Function.update_of_ne e]; exact hz
 
 /-- The spec's timeout send is not taken by `fl4ChargeBudget used true` at `σ`: after the head charge, the current
-SC is round robin, the current thread runs a VM, or its timeout handler is not valid (`NoSendAtA`). -/
+thread is not schedulable, or the current SC is round robin, the current thread runs a VM, or its timeout handler is
+not valid (`NoSendAtA`). -/
 def NoTimeoutA (used : Ticks) (σ : State Unit) : Prop :=
   ∀ σ1, fl4ChargeHead (Z := Unit) σ.curSc used σ = ({((), σ1)}, False) →
+    schedulable σ.curThread { σ1 with consumedTime := 0 } = true →
     ∀ x y n, σ1.kheap σ.curThread = some (.tcb x) → σ1.kheap σ.curSc = some (.schedContext y n) →
       NoSendAtA { σ1 with consumedTime := 0 } σ.curThread y x
 
@@ -692,7 +694,8 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
     have sc0 : sc ≠ 0#u64 := hWordS ▸ hz
     have T2 := T s2 a τ frame H2 E2 M2 Y2 clk rfl (hCt.symm ▸ hRun)
     have NS : can = true → NoSendAtA τ (specPtr ct) y t := fun hc => by
-      have q := hns hc _ hHead t y n hkt (by rw [hcur]; exact h2)
+      have q := hns hc _ hHead (by rw [show σ.curThread = specPtr ct from hCt]; exact hRun) t y n hkt
+        (by rw [hcur]; exact h2)
       rw [← hCt]; exact q
     refine WP.spec_bind (end_timeslice_noSendTA (σ := τ) (hCt ▸ H2) a clk A2 E2 M2 Y2 H2.curT hsc sc0 rfl hcs
       hcur H2.curOn hon own hWordS hq (fun d p => hCt ▸ P.notReady d p)

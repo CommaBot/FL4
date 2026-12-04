@@ -561,14 +561,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.slot_not_faultA
 #print axioms Fl4ProofsA64.P3.fl4HandleTimeout_sendA
 #print axioms Fl4ProofsA64.P3.handle_timeout_recvBA
-#print axioms Fl4ProofsA64.P3.Endp.getsThe_msA
-#print axioms Fl4ProofsA64.P3.Endp.NdMsA.bpureA
-#print axioms Fl4ProofsA64.P3.Endp.asUser_msA
-#print axioms Fl4ProofsA64.P3.Endp.setMrs_short_msA
-#print axioms Fl4ProofsA64.P3.Endp.schedContextUpdateConsumed_msA
-#print axioms Fl4ProofsA64.P3.Endp.makeFaultMsg_tmo_msA
-#print axioms Fl4ProofsA64.P3.Endp.doIpcTransfer_tmo_msA
-#print axioms Fl4ProofsA64.P3.Endp.specSendTailA_msA
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepFix.ofRpPost
 #print axioms Fl4ProofsA64.P3.setUserFault_exactA
 #print axioms Fl4ProofsA64.P3.setVmFault_exactA
