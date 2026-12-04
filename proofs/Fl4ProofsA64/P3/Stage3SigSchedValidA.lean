@@ -789,6 +789,43 @@ theorem sendSignal_fia (n : ObjRef) (badge : Badge) (σ0 : State Unit) :
       cases this
   | activeNtfn b' => exact nsArm _
 
+
+/-! ## The timer fires: `hAwk` and `IdleSt` at every post-fire state -/
+
+/-- **F8 and the idle thread across `fl4TimerFires`** (queue items 1 and 3): from `FIA` and `IdleSt` at `σ0`, given at
+every post-fire state `RqDomPrio` and that notification wait queues hold blocked threads (`SigQ`), `FIA` and `IdleSt`
+at every post-fire state. -/
+theorem fires_fia {σ0 : State Unit} (hI : FIA σ0) (hid : IdleSt σ0)
+    (hD : ∀ σ1, fl4TimerFires σ0 σ1 → RqDomPrio σ1)
+    (hQ : ∀ σ1 n, fl4TimerFires σ0 σ1 → SigQ n σ1) :
+    ∀ σ1, fl4TimerFires σ0 σ1 → FIA σ1 ∧ IdleSt σ1 := by
+  intro σ1 hf
+  induction hf with
+  | refl => exact ⟨hI, hid⟩
+  | @tail b c hab hbc ih =>
+    obtain ⟨σm, hm, hc⟩ := hbc
+    have hm' : FIA σm ∧ IdleSt σm := by
+      rcases hm with e | ⟨n, bd, hs⟩
+      · subst e; exact ih
+      · have hmem : ((), σm) ∈ (sendSignal (Z := Unit) n bd b).1 := by rw [hs]; rfl
+        exact sendSignal_fia n bd b b ⟨rfl, ih.1, hD b hab, ih.2, hQ b n hab⟩ ((), σm) hmem
+    subst hc
+    exact ⟨hm'.1.ofSame rfl rfl rfl rfl rfl rfl rfl, fun x hx => hm'.2 x hx⟩
+
+/-- **`hAwk`** for `exit_spec`/`exit_noSwitch`: `FIA` after every `fl4TimerFires` outcome. -/
+theorem hAwk_of {σ0 : State Unit} (hI : FIA σ0) (hid : IdleSt σ0)
+    (hD : ∀ σ1, fl4TimerFires σ0 σ1 → RqDomPrio σ1)
+    (hQ : ∀ σ1 n, fl4TimerFires σ0 σ1 → SigQ n σ1) : ∀ σ1, fl4TimerFires σ0 σ1 → FIA σ1 :=
+  fun σ1 h => (fires_fia hI hid hD hQ σ1 h).1
+
+/-- **`hidle`** for `exit_spec`: the idle thread's TCB is in `idleThreadState` after `fl4Schedule`. -/
+theorem hidle_of (limit : Nat) (timer : State Unit → Fl4TimerView) {σ0 τ1 : State Unit} (hI : FIA σ0)
+    (hid : IdleSt σ0) (hD : ∀ σ1, fl4TimerFires σ0 σ1 → RqDomPrio σ1)
+    (hQ : ∀ σ1 n, fl4TimerFires σ0 σ1 → SigQ n σ1)
+    (h : ((), τ1) ∈ (fl4Schedule (Z := Unit) limit timer σ0).1) :
+    ∀ x, τ1.kheap τ1.idleThread = some (.tcb x) → x.tcbState = .idleThreadState :=
+  fl4Schedule_idleSt limit timer (fun σ1 hf => (fires_fia hI hid hD hQ σ1 hf).2) h
+
 end
 
 end Fl4ProofsA64.P3.Sched
