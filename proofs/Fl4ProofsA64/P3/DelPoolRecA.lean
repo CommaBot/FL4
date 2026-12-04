@@ -1,0 +1,88 @@
+/-
+P3 (AArch64, delete hooks W2, Architect ruling E2′ / Option P): **`delete_asid_pool` at the loop record**, and the
+window invariant's relaxed J7 slot.
+
+* `J7R2tA`: the R2 part of J7 relaxed to `True` (the window invariant `Wx`'s only difference from `W`);
+* `J7R2xA`: R2 over the slots other than a given slot `x` (A64 P1's `S1aDelPn`), carried by `Rd(x)`;
+* `JStage3TA.mapJ7A`: change the R2 part of the record's J7 slot;
+* `VsSpecA.of_dropVmA`, `ClrViewA.of_kheapA`: the spec's `delete_asid_pool` outcome (an ASID-table entry removed, up
+  to `VmA`) is a VSpace-word step;
+* **`delete_asid_pool_recA`**: `vspace.delete_asid_pool` at `JStage3TA` with the relaxed J7 slot, `DStateA`,
+  `ParentAdjA`, `ZombieTcbNoVcpuA`, and J7 for any R2 slot the caller can reach (A64 P1's `S1aR2.poolClearedA`).
+
+Named premises as `P3/FinHookRootA`'s. New module.
+-/
+import Fl4ProofsA64.P3.DelTabKeepA
+import Fl4ProofsA64.P3.DelRdXA
+import Fl4ProofsA64.P3.DelRootA
+import Fl4ProofsA64.P3.DelPoolR2A
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+/-- The spec step of `delete_asid_pool`'s hit (an ASID-table entry removed, up to `VmA`) is a VSpace-word step. -/
+theorem VsSpecA.of_dropVmA {σ σ' : State Unit} {hi : BitVec asidHighBits} (hvm : VmA (dropPoolA σ hi) σ') :
+    VsSpecA σ σ' := by
+  obtain ⟨mr, am, vt, nv, rfl⟩ := hvm
+  refine ⟨rfl, fun _ => Or.inl rfl, fun i p h => ?_⟩
+  by_cases e : i = hi
+  · subst e
+    simp [dropPoolA] at h
+  · simpa [dropPoolA, Function.update_of_ne e] using h
+
+theorem ClrViewA.of_kheapA {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : ClrViewA σ σ' :=
+  ⟨fun {p t} e => ⟨t, by rw [h]; exact e, rfl, fun _ => Or.inl rfl⟩,
+   fun {p es} e => ⟨es, by rw [h]; exact e, fun _ => Or.inl rfl⟩,
+   fun {p l} e => ⟨l, by rw [h]; exact e, fun _ => Or.inl rfl⟩, fun {p dev pg} e => by rw [h]; exact e⟩
+
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
+  {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {Ac : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}
+
+/-- **`vspace.delete_asid_pool` at the loop record** (module docstring). -/
+theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (K : ArchKeepsA ar AR) {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) {s : S} {a : A} {σ : State Unit} {m : McState}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)) s a σ m)
+    (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
+    (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
+    (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
+    {base pool : U64} (h16 : base.val < 2 ^ 16) (hb0 : base.val % 512 = 0) (hpool0 : pool ≠ 0#u64)
+    (hin : ∀ i : U64, i.val < 128 → base.val = i.val * 512 → L.mem s (atAF (L.ksb s) i) = pool) :
+    vspace.delete_asid_pool st ar s a base pool ⦃ r => ∃ σ' hw,
+      ((), σ') ∈ (deleteAsidPool (Z := Unit) (asidOfA base) (specPtr pool) σ).1 ∧
+      DStateA st Z.th OS r.1 σ' Z.G ∧ (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
+      JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7LA st J7R2tA) r.1 r.2 σ' m ∧
+      ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
+      L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
+      (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+        (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m →
+        Rj' Pt { Z with hw := hw } H OS r.1 σ' m) → J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ∧
+      (∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧ r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
+        σ'.archState.armAsidTable = Function.update σ.archState.armAsidTable (BitVec.ofNat 7 i.val) none) ⦄ := by
+  obtain ⟨x, hcur⟩ := J.sinv.curTcb
+  have Jt : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st J7R2tA) s a σ m :=
+    J.mapJ7A fun _ _ => trivial
+  refine WP.spec_mono (delete_asid_pool_jA hA K Da J.toJEntTA D.sub hT hYAs h16 hb0 hpool0 hin hcur) ?_
+  rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
+  dsimp only at jx hform ⊢
+  obtain ⟨i, hi, hbi, hP, e, hvm⟩ := hform
+  subst e
+  obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delTab_zeroKeepHwA Jt J.j7 D hPA hZT hi hYAs jx
+    (VsSpecA.of_dropVmA hvm) (ClrViewA.of_kheapA hvm.kheap) (fun _ _ _ _ _ => trivial)
+  exact ⟨σ', hw', hmem, D', fun y hy => osk.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
+    J7f, ⟨i, hi, hbi, rfl, hvm.asidTable⟩⟩
+
+end
+
+end
+
+end Fl4ProofsA64.P3

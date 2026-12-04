@@ -77,7 +77,7 @@ theorem JStage3A.of_workUnitsA
     exact ⟨h1, h2⟩
   obtain ⟨sysl2, Y2⟩ := SysL.dfB P J.sys.ent.bxi hrun hKo (fun b e => by rw [e]; exact ⟨hΩ, hnS⟩) hBo J.sys.sysl Y d
   -- the record without `SysL` across the write is the shared module's
-  have T := (J.toTA sact noSwitch).workUnitsA hvw v
+  have T := (J.toTA sact noSwitch).workUnitsA (fun b hb => hvw b (hb.imp (ptw_mono utVsPtA_sub) id)) v
   rw [← ewu] at T
   have X := utTA_extraA J T.1 rfl
   have K6 := utRec6_keepA J (s' := L.wr s wu v) (σ' := σ) (fun u hu => T.2.capA hu) rfl

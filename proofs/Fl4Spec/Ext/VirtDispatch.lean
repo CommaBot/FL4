@@ -22,7 +22,8 @@ and everything else to `fl4DecodeInvocation`. `fl4PerformInvocationV`
 performs the new invocations and, for the ported ones, substitutes the
 virtualization-aware operations: `fl4InvokeUntypedV` (VCPU init),
 `sendSignalV` (notification send), `invokeTcbV` and `invokeCnodeV`
-(finalisation hooks); the rest is `fl4PerformInvocation`.
+(finalisation hooks), and `performFrameBatchWith capDeleteV` for
+FrameBatch. The remaining cases use `fl4PerformInvocation`.
 `fl4HandleInvocationV` is `fl4HandleInvocationR` with this dispatcher.
 
 The ported modules are not changed.
@@ -98,6 +99,8 @@ def fl4PerformInvocationV (onCore : ObjRef → Bool) : Bool → Bool → Bool �
   | _, _, _, .base (.invokeCNode i) => do
     invokeCnodeV i
     NonDetE.returnOk []
+  | _, _, _, .base (.invokeArchObject (.frameBatch i)) =>
+    NonDetE.liftE <| performFrameBatchWith capDeleteV i
   | block, call, canDonate, .base i => fl4PerformInvocation block call canDonate i
   | _, _, _, .vcpu i => NonDetE.liftE <| performVcpuInvocation i
   | _, _, _, .ept i => NonDetE.liftE (do
