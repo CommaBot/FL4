@@ -4,8 +4,9 @@ with `hSched` and `hAct` discharged**.
 
 `JStage3A.finishFA` is `JStage3A.finishA` with the scheduler's inputs derived (`scheduleExitFA`'s route) and the
 activation inputs derived (`finishInputsA` at the record at the schedule exit; the activation is legal by
-`exitFactsA`; `guest` is vacuous under `hNative`). `hExit` is also given the record at the schedule exit, so what is
-left of it is the record across `activate_thread`.
+`exitFactsA`; `guest` is vacuous under `hNative`). `hExit` is also given the record and `exitFactsA`'s facts at the
+schedule exit, so what is left of it is the record across `activate_thread` (discharged in
+`P3/Stage3KEntryActRecA`).
 
 Named premises: `SchedGapA`, `BodyExitA`, `idleHead`, `hSig` (Lift 2a), [P] `ArRootKeepA`,
 `Fl4TicksToUsAgreeA`, [S4] `hNative`, [J] `hExit`, [S] `numNodes = 1`.
@@ -57,6 +58,9 @@ theorem JStage3A.finishFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) f.1 f.2 σ1 m →
       fl4TimerFires σ σ1 → ((), τ1) ∈ (SchedTail kLimitA view σ1).1 →
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
+      (CurInvA τ1 ∧ OffOKA τ1 ∧ OffReadyA τ1 ∧ ActIdleA τ1 ∧ (τ1.curSc ≠ idleScPtr → NotIdleScA m τ1.curSc) ∧
+        ValidMachineTimeA τ1 ∧ τ1.schedulerAction = .resumeCurThread ∧
+        (∀ x, τ1.kheap τ1.curThread = some (.tcb x) → ActivateStateOKA x.tcbState)) →
       (∃ (s1 : S) (a1 : A) (Q' : U64 → U64 → List U64) (Rl' : U64 → List U64)
         (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
         sched.schedule st ar s a = ok (s1, a1) ∧
@@ -80,7 +84,9 @@ theorem JStage3A.finishFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       fl4TimerFires σ σ1 ∧ ((), τ1) ∈ (SchedTail kLimitA view σ1).1 ∧
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 ∧
       ((), τ2) ∈ (fl4Finish kLimitA view σ).1 ∧
-      (∀ y, τ1.kheap τ1.curThread = some (.tcb y) → ActivateStateOKA y.tcbState) ∧
+      (CurInvA τ1 ∧ OffOKA τ1 ∧ OffReadyA τ1 ∧ ActIdleA τ1 ∧ (τ1.curSc ≠ idleScPtr → NotIdleScA m τ1.curSc) ∧
+        ValidMachineTimeA τ1 ∧ τ1.schedulerAction = .resumeCurThread ∧
+        (∀ x, τ1.kheap τ1.curThread = some (.tcb x) → ActivateStateOKA x.tcbState)) ∧
       (∃ (s1 : S) (a1 : A) (Q' : U64 → U64 → List U64) (Rl' : U64 → List U64)
         (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
         sched.schedule st ar s a = ok (s1, a1) ∧
@@ -114,18 +120,14 @@ theorem JStage3A.finishFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     have eρ : ρ = τg :=
       fl4VcpuCheck_native _ _ (hNative τ1 τg step hact) τg rfl _ check
     subst eρ
-    refine ⟨σ1, τ1, ρ, f, Qf, Rf, ef, J1, R1, hf, tail, hact, mem_bindA.2 ⟨((), τ1), step, mem⟩, fun y hy => ?_,
+    exact ⟨σ1, τ1, ρ, f, Qf, Rf, ef, J1, R1, hf, tail, hact, mem_bindA.2 ⟨((), τ1), step, mem⟩, facts,
       s1, a1, Q, Rl, Tcur, Ccur, hw, scheduled, J2⟩
-    rw [htcb] at hy
-    have := KernelObject.tcb.inj (Option.some.inj hy)
-    subst this
-    exact legal
   refine WP.spec_mono (reachedResultA W) ?_
-  rintro out ⟨eout, σ1, τ1, τ2, f, Q, Rl, ef, J1, R1, hf, tail, hact, hfin, legal, atExit⟩
+  rintro out ⟨eout, σ1, τ1, τ2, f, Q, Rl, ef, J1, R1, hf, tail, hact, hfin, facts, atExit⟩
   obtain ⟨Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', J2, hn⟩ :=
-    hExit f out σ1 τ1 τ2 Q Rl ef eout J1 hf tail hact atExit
+    hExit f out σ1 τ1 τ2 Q Rl ef eout J1 hf tail hact facts atExit
   refine ⟨τ2, hfin, Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', J2, fun hni => ?_⟩
-  exact JSyscallA.ofSchedExitAt kLimitA view hf R1 tail hact J2 J2.scNZ hni legal (hn hni)
+  exact JSyscallA.ofSchedExitAt kLimitA view hf R1 tail hact J2 J2.scNZ hni facts.2.2.2.2.2.2.2 (hn hni)
 
 end
 
