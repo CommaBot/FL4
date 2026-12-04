@@ -5,11 +5,12 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the cache-maintenance group (`FlScopeA`) or the IRQ group
-(`IrqScopeA`: `IRQAckIRQ`), or the one-word reply group (`ReplyScopeA`:
-`ARMPageGetAddress`).
+(`IrqScopeA`: `IRQAckIRQ`), the one-word reply group (`ReplyScopeA`:
+`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), or the Domain group (`DomScopeA`: `DomainSetSet` on a thread
+other than the caller).
 **Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Notification, Reply), TCB, SchedContext,
-SchedControl, IRQ control / Set / Clear, Domain, CancelBadgedSends, TestAndClearAccessed, the `Err`
-returns. **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
+SchedControl, IRQ control / Set / Clear, `DomainSetSet` on the caller (record edit #8), CancelBadgedSends,
+the `Err` returns. **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
 `par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
 `cancel_run`. **Deferred** (backlog): SetTimer, TCB Write / Copy / ReadRegisters-with-suspend, PT map Ext, frame map
 Stage-2, the T2 unmap shrink, `derive_subframe`.
@@ -22,6 +23,7 @@ import Fl4ProofsA64.P3.Stage3DispUtA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
 import Fl4ProofsA64.P3.Stage3DispReplyA
+import Fl4ProofsA64.P3.Stage3DispDomA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -45,7 +47,8 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     FlScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
     IrqScopeA st AR OS ar s σ lbl len slot blk call don fp buf extra Out ∨
-    ReplyScopeA st AR Z OS ar s σ lbl len slot blk call don fp buf extra Out
+    ReplyScopeA st AR Z OS ar s σ lbl len slot blk call don fp buf extra Out ∨
+    DomScopeA st AR OS ar s a σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
 theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -58,7 +61,8 @@ theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchP
     DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
     h.elim UtScopeA.sound fun h => h.elim (FlScopeA.sound J) fun h =>
-      h.elim (IrqScopeA.sound J) (ReplyScopeA.sound hA hM hPl J hfm)
+      h.elim (IrqScopeA.sound J) fun h =>
+        h.elim (ReplyScopeA.sound hA hM hPl J hfm) (DomScopeA.sound hA hM hPl J hfm)
 
 end
 
