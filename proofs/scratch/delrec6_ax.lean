@@ -7,6 +7,7 @@ import Fl4ProofsA64.P3.DelThrHookA
 import Fl4ProofsA64.P3.DelIrqPostA
 import Fl4ProofsA64.P3.DelStepAsmA
 import Fl4ProofsA64.P3.DelClockA
+import Fl4ProofsA64.P3.Stage3DelTopA
 #print axioms Fl4ProofsA64.P3.Std6A.ksStepA
 #print axioms Fl4ProofsA64.P3.slotKeep_std6A
 #print axioms Fl4ProofsA64.P3.swapHyp_delPA
@@ -59,3 +60,13 @@ import Fl4ProofsA64.P3.DelClockA
 #print axioms Fl4ProofsA64.P3.finHookHighTA
 #print axioms Fl4ProofsA64.P3.finHookEptTA
 #print axioms Fl4ProofsA64.P3.finHookPoolTA
+#print axioms Fl4ProofsA64.P3.decDel_restartWA
+#print axioms Fl4ProofsA64.P3.decDel_restartA
+#print axioms Fl4ProofsA64.P3.cnode_revoke_refinesWA
+#print axioms Fl4ProofsA64.P3.cnode_delete_refinesWA
+#print axioms Fl4ProofsA64.P3.cnode_revoke_refinesDA
+#print axioms Fl4ProofsA64.P3.cnode_delete_refinesDA
+#print axioms Fl4ProofsA64.P3.cnodeDelOut_ofA
+#print axioms Fl4ProofsA64.P3.JSyscallA.cnodeRvDelSysA
+#print axioms Fl4ProofsA64.P3.JSyscallA.cnodeDeleteA
+#print axioms Fl4ProofsA64.P3.JSyscallA.cnodeRevokeA
