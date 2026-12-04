@@ -163,7 +163,7 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok [], σ') ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false
-            (core.num.U64.wrapping_add ptr offset).bv)).run σ1).1)
+            (specPtr (core.num.U64.wrapping_add ptr offset)))).run σ1).1)
 
   | setFlags
       {slot lbl len buf t clear set : U64} {a' : A} {blk call don : Bool}
