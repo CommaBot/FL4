@@ -154,7 +154,7 @@ theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.
   have X' : Φ Bf r.1 (irqPostStA σ irq) := hΦ J X D.sub osk w.1 (fun b hb off => w.mem_eq hb (fun e => off (by
     have v := irqWordA_val hf hi
     have ksz : ksSizeA = 788736 := rfl
-    rw [e, v]; omega))) rfl
+    rw [e, v]; omega))) rfl rfl
   have D' := DelXA.stepPpPA J' X' D osk w.1 hPA hBH hCt hFx
   exact ⟨fun y hy => osk.capA hy, _, setIrqInactive_specA σ irq, D'.1,
     ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2, hT.2.2.1, hT.2.2.2⟩⟩
@@ -163,7 +163,7 @@ theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.
 theorem postDelHookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA st (J7LA st R7)]
     (Da : DelArchA st ar AR Clock) (s0 : S) :
     PostDelHypA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ) :=
   postDelHookPA ksKeep_std6A Da s0
 

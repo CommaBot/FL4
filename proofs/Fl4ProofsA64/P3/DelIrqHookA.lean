@@ -72,11 +72,11 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
     (h1 : fl4A64Platform.numNodes = 1)
     {s : S} {a : A} {σ : State Unit} {G : MdbGhostA} {irq : U64} (hi : irq.val < 5376)
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G) :
+    (W : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G) :
     interrupt.deleting_irq_handler st ar s a irq ⦃ r =>
       ∃ σ' G' x, x = irqSlotA (L.ksb s) irq ∧ ((), σ') ∈ (deletingIrqHandler (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
         DStateA st Z.th OS r.1 σ' G' ∧
-        DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)))
+        DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)))
           r.1 r.2 σ' G' ∧
         capA st r.1 x = .Null ∧ (∀ y ∈ OS, y ≠ x → capA st r.1 y = capA st s y) ∧
         (capA st s x = .Null ∨ ∃ p b0 b1 b2, capA st s x = .Notification p b0 b1 b2) ⦄ := by
@@ -121,10 +121,10 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
     rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact hbf2
   rw [ebf] at hbf1
   let M : S → A → State Unit → Prop := fun s1 a1 σ1 => a1 = a ∧ DStateA st Z.th OS s1 σ1 G ∧ OSKeep st OS s s1 ∧
-    DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s1 a σ1 G
+    DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s1 a σ1 G
   let Rr : S → A → State Unit → Prop := fun s2 a2 σ2 =>
     DStateA st Z.th OS s2 σ2 (remGA G (cslotAddrA sl)) ∧
-    DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)))
+    DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)))
       s2 a2 σ2 (remGA G (cslotAddrA sl)) ∧
     capA st s2 (cslotAddrA sl) = .Null ∧ (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s2 y = capA st s y)
   have finish : objects.finalise_cap_object st ar s a (.Notification p b0 b1 b2)
@@ -154,7 +154,7 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
     have c1 : capA st s1 (cslotAddrA sl) = .Notification p b0 b1 b2 := (k.capA hxO).trans hc
     have cn1 : capA st s1 (cslotAddrA sl) ≠ .Null := by rw [c1]; simp
     obtain ⟨hcore1, ⟨Q1, R1, hw1, Ac1, Bf1, stack1, J1, X1⟩, hPA1, hZT1, hBH1, hCT1, hFx1⟩ := W1
-    have Wx1 : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s1 a σ1 G :=
+    have Wx1 : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s1 a σ1 G :=
       ⟨hcore1, ⟨Q1, R1, hw1, Ac1, Bf1, stack1, J1.mapJ7A fun _ _ => trivial, X1⟩, hPA1, hZT1, hBH1, hCT1, hFx1⟩
     have Rd1 : DelRdXA st ar Z H OS ipa (RvVcA st OS Rv) s1 a σ1 G (cslotAddrA sl) :=
       ⟨⟨delRdA_other (fun r g h => by rw [c1] at h; cases h) (fun r g h => by rw [c1] at h; cases h)
@@ -181,8 +181,8 @@ theorem finHookIrqA {ipa : U64} (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .irqHandler ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) (DelRzA st) := by
   intro s a σ G sl c ac f D W hsl hc hk hg hac hf
   obtain ⟨irq, rfl⟩ : ∃ irq, c = .IrqHandler irq := by
@@ -196,9 +196,9 @@ theorem finHookIrqA {ipa : U64} (s0 : S)
   have unread : ¬ S1aR2Reads (capability.Cap.IrqHandler irq) := fun h => h
   have post : ∀ (s' : S) (a' : A) (σ' : State Unit) (G' : MdbGhostA) (cl : capability.Cap),
       DStateA st Z.th OS s' σ' G' → capA st s' (cslotAddrA sl) = .IrqHandler irq →
-      DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s' a' σ' G' →
-      WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
-          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s' a' σ' G' →
+      WFA (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+          (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
           .Null (cslotAddrA sl) s' a' σ' G' ∧
         (RmOKA .Null (cslotAddrA sl) →
           DelRdXA st ar Z H OS ipa (RvVcA st OS Rv) s' a' σ' G' (cslotAddrA sl)) := by

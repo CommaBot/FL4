@@ -366,8 +366,8 @@ theorem finHookReplyKA (s0 : S) (hA : P0.ArchTotal ar) (h1 : fl4A64Platform.numN
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
     FinHookKA st .reply ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D W hsl hc hk hg hac hf
   obtain ⟨p, g, rfl⟩ : ∃ p g, c = .Reply p g := by
@@ -384,8 +384,8 @@ theorem finHookReplySvA (Da : DelArchA st ar AR Clock) (s0 : S) (hA : P0.ArchTot
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
     FinHookKA st .reply ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .reply → CapEqA c ac →
       ∃ p g, c = .Reply p g ∧ ac = absCapA c := by
     intro c ac hk hac
@@ -460,8 +460,8 @@ theorem finHookIrqSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .irqHandler ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .irqHandler → CapEqA c ac →
       ∃ irq, c = .IrqHandler irq ∧ ac = absCapA c := by

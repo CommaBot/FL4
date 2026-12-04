@@ -5,7 +5,7 @@ P3 (aarch64, A64-P3 Lift 1b): **`IRQControl` issue at record level**, the Restar
 * `DelXA6.machA`: the deletion loop's record across a step changing only the arch state and the spec's machine state
   (`JStage3TA.machineA`), the issue's `configure_irq` / `msi_map`.
 * `JSyscallA.irqIssueStepA`: the restart (`decDel_restartA`, as Clear / Set), the machine step, the IRQ-state write
-  (`DelXA6.irqSignalA`), `DelXA6.toStage3A` with `SysL` / `SymL` from A64 P1's `interrupt.set_irq_state.sysL`, and the
+  (`DelXA6.irqSignalA`), `DelXA6G.toStage3A` with `SysL` / `SymL` from A64 P1's `interrupt.set_irq_state.sysL`, and the
   insertion by `JStage3A.capInsertA` (the new cap derives from the control cap by `DerivA.irqH`; `J5A.insGenA`'s fresh
   handler of an inactive IRQ). The final-state `SysL` / `SymL` / J7 are the arm's (`F`, from `decodeFinA` on its label).
 * `JSyscallA.irqIssuePlainA`, `irqTriggerA`, `irqTriggerCoreA`, `irqMsiA`: the labels.
@@ -141,7 +141,7 @@ theorem DelXA6.machA {s : S} {a a2 : A} {σ : State Unit} {G : MdbGhostA} {ms : 
   have J' := J.machineA hm (har hw J.j.1.ar)
   have osk : OSKeep st OS s s := fun y hy => ⟨rfl, rfl, rfl, rfl⟩
   have X' : Std6A st Z H OS Bf s { σ with machineState := ms } :=
-    ksKeep_std6A J Y D.sub osk rfl (fun _ _ _ => rfl) rfl
+    ksKeep_std6A J Y D.sub osk rfl (fun _ _ _ => rfl) rfl hm
   exact DelXA.stepPpPA J' X' D osk rfl hPA hBH hCT hFx
 
 set_option maxHeartbeats 4000000 in

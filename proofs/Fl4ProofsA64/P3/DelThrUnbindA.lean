@@ -90,7 +90,7 @@ theorem JStage3TA.thrUnbind_recA
       rfl
     rw [e, WP.spec_ok]
     exact ⟨σ, sp, J, WritesIn.refl _ _, bnd', OSKeep.reflA _, ⟨SpecSchedA.refl _, SSzA.refl _, rfl⟩,
-      fun _ z h => ⟨z, h, rfl, rfl, rfl⟩, RefK.refl _, fun _ _ _ _ _ _ => rfl, fun _ _ _ h => h⟩
+      fun _ z h => ⟨z, h, rfl, rfl, rfl⟩, RefK.refl _, fun _ _ _ _ _ _ => rfl, fun _ _ {_} _ h => h⟩
   · set p := L.mem s (boundA t) with hpdef
     have hpN : p ∈ N := bnd' h0
     have hpH : p ∈ H.ntfns := bnd h0
@@ -137,7 +137,7 @@ theorem JStage3TA.thrUnbind_recA
     swap
     · refine ⟨J.sigW_osKeepA w, F2, T2, unbindMaybeNotification_refK (specPtr p) σ ((), σ2) hc2,
         fun u hu K k1 k2 k3 => w'.mem_eq (field_aligned (J.sr.core.tcbs u hu) k1 k2) ?_,
-        fun R7 e => by subst e; exact fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F2.1⟩
+        fun R7 e => by subst e; exact fun {_} sub h => Std6GA.schedStepA J h sub w (J.sigW_osKeepA w) F2⟩
       have hfu := (J.sr.core.tcbs u hu).fits
       have hft := (J.sr.core.tcbs t ht).fits
       have hv : (wa u K).val = u.val + K.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)

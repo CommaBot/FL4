@@ -394,7 +394,7 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
         Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
   refine WP.spec_mono (J.replyRecv_recFA (ar := ar) hA (fun _ _ _ _ h => h) hH h0 hrecv hCs hmb hmax htu) ?_
   rintro r ⟨ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7, h8, -, w, -⟩
-  exact ⟨ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7, h8, fun sub h => Std6A.schedStepA J h sub w h3 h6.1⟩
+  exact ⟨ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7, h8, fun {_} sub h => Std6GA.schedStepA J h sub w h3 h6⟩
 
 end
 

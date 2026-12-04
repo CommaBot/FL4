@@ -134,15 +134,15 @@ def KsKeepPA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb :
     JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
       (J5A st) J7 s a σ m → Φ Bf s σ → (∀ y, IsSlotA Z.th y → y ∈ OS) → OSKeep st OS s s' → L.ksb s' = L.ksb s →
     (∀ b : U64, Aligned b → ¬ ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + 772352) → L.mem s' b = L.mem s b) →
-    σ'.kheap = σ.kheap → Φ Bf s' σ'
+    σ'.kheap = σ.kheap → σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory → Φ Bf s' σ'
 
 /-- `Std6A` is kept by the loop's preemption point and IRQ cleanup. -/
 theorem ksKeep_std6A {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] :
-    KsKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J7LA st R7) (Std6A st Z H OS) :=
-  fun J h sub k kb mem kh =>
-    have h' := Std6A.ksStepA J (h.ghostA _ _ _ _) sub k kb mem kh
+    KsKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J7LA st R7) (Std6GA st Ag Z H OS) :=
+  fun J h sub k kb mem kh um =>
+    have h' := Std6GA.ksStepA J (h.ghostA _ _ _ _) sub k kb mem kh um
     ⟨h'.utWin, h'.devWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
-      h'.coresAll, h'.zwf, h'.frOff⟩
+      h'.coresAll, h'.zwf, h'.frOff, h'.frAg⟩
 
 /-- `DelXA.stepPpA` with the further clause at the post-state. -/
 theorem DelXA.stepPpPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop} {s s' : S} {a' : A}
@@ -204,7 +204,7 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
         show _ % 8 = 0
         rw [ev]; omega
       rw [e1]
-      exact L.mem_wr_ne al hb (fun h => off (by rw [← h, ev]; omega))) rfl
+      exact L.mem_wr_ne al hb (fun h => off (by rw [← h, ev]; omega))) rfl rfl
     obtain ⟨D1, X1⟩ := DelXA.stepPpPA J1 X' D osk kb hPA hBH hCt hFx
     exact ⟨⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, T⟩, fun y hy => osk.capA hy⟩
   · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl, C, hE⟩
@@ -219,6 +219,13 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
       have h2 := h1
       rw [← fl4UpdateTimestamp_eq_l4vA σ hnd (hNow σ)] at h2
       obtain ⟨τ, hτ⟩ : ∃ τ, τ = σ1 := ⟨_, rfl⟩
+      rw [fl4UpdateTimestamp_eqA σ] at h2
+      have e := congrArg Prod.snd (Set.mem_singleton_iff.1 h2)
+      dsimp only at e
+      rw [e]; rfl
+    have um : σ1.machineState.underlyingMemory = σ.machineState.underlyingMemory := by
+      have h2 := h1
+      rw [← fl4UpdateTimestamp_eq_l4vA σ hnd (hNow σ)] at h2
       rw [fl4UpdateTimestamp_eqA σ] at h2
       have e := congrArg Prod.snd (Set.mem_singleton_iff.1 h2)
       dsimp only at e
@@ -242,7 +249,7 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
         nodeAt_aligned nd d40 (by unfold layout.node.CONSUMED; rfl)
       rw [es]
       exact (L.mem_wr_ne alC hb (fun h => off' _ d40 (UScalar.eq_of_val_eq h).symm)).trans
-        (L.mem_wr_ne alT hb (fun h => off' _ d48 (UScalar.eq_of_val_eq h).symm))) kh
+        (L.mem_wr_ne alT hb (fun h => off' _ d48 (UScalar.eq_of_val_eq h).symm))) kh um
     obtain ⟨D1, X1⟩ := DelXA.stepPpPA J1 X' D osk kb hPA hBH hCt hFx
     have C1 : CounterStepA σ1 := by
       unfold CounterStepA rawNextA
@@ -254,7 +261,7 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
     refine WP.spec_mono (hirq a σ hw har Cl) ?_
     rintro r ⟨o, ms, h1, h2, h3, h4, h4t, h5, h6⟩
     have osk : OSKeep st OS s s := fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
-    have X' : Φ Bf s { σ with machineState := ms } := hΦ J X D.sub osk rfl (fun _ _ _ => rfl) rfl
+    have X' : Φ Bf s { σ with machineState := ms } := hΦ J X D.sub osk rfl (fun _ _ _ => rfl) rfl h3
     obtain ⟨D1, X1⟩ := DelXA.stepPpPA (J.machineA h3 h6) X' D osk rfl hPA hBH hCt hFx
     refine ⟨o, _, h1, h2, D1, ⟨sc, X1⟩, ?_, h5, ?_, hE⟩
     · show σ.curTime ≤ ms.lastMachineTime
@@ -285,9 +292,9 @@ theorem delPp_hookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA 
         Clock r.2 ms ∧ AR r.2 hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypDA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ) :=
   delPp_hookPA ksKeep_std6A ar hnd P s0 hC hNow hAr hirq hmb
 

@@ -38,8 +38,8 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .asidPool ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -122,7 +122,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     refine WP.spec_bind (delete_asid_pool_recA hA hPl K Da J D hPA hZT hT' hY' h16 hb0 hptr0 hin) ?_
     rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, Jx, hPA', hZT', hk1, hc1, J7f, K6, i, hi, hbi, e, htab⟩
     dsimp only at hmem D' caps Jx hPA' hZT' hk1 hc1 J7f K6 e htab ⊢
-    have X' : Std6A st Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
+    have X' : Std6GA st Ag Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
     refine (WP.spec_ok _).2 ?_
     have hc' : capA st s1 (cslotAddrA sl) = .AsidPool ptr base := (caps _ hOSx).trans hc
     have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
@@ -130,7 +130,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       simp only [absCapA]
       rw [fl4FinaliseCap_plainA (by intro h; exact h)]
       exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
-    have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
+    have hW' : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
       ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, Jx, X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
     have hi0eq : i = i0 := UScalar.eq_of_val_eq (by omega)
     subst hi0eq

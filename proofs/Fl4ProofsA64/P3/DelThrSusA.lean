@@ -140,8 +140,8 @@ theorem JStage3TA.thrMid_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
   refine ⟨ea6, σ5, σ6, Q', Rl', Ac', stack', m5, F5, sp6, J6, OSKeep.transA osk4 (OSKeep.transA osk5 osk6),
     w6.1.trans (w5.1.trans w4.1), w6.2.1.trans (w5.2.1.trans w4.2.1), PreO.trans F5 F6, hy6, fun u hu => ?_, fun R7 e => by
       subst e
-      exact fun sub h => (Std6A.schedStepA J5' ((Std6A.schedStepA J4 (Std6A.schedStepA J h sub w4 osk4
-        (SpecSchedA.refl _)) sub w5 osk5 F5.1).ghostA Z.G Q R Z.hw) sub w6 osk6 F6.1).ghostA Z.G Z.Q Z.R Z.hw⟩
+      exact fun {_} sub h => (Std6GA.schedStepA J5' ((Std6GA.schedStepA J4 (Std6GA.schedStepA J h sub w4 osk4
+        (⟨SpecSchedA.refl _, SSzA.refl _, rfl⟩)) sub w5 osk5 F5).ghostA Z.G Q R Z.hw) sub w6 osk6 F6).ghostA Z.G Z.Q Z.R Z.hw⟩
   rw [J5'.stepNW_vcA w6 hu, tw5 u hu 3664#u64 (by simp) (by simp) (by simp),
     tk4 u hu 3664#u64 (by simp) (by simp) (Or.inr (by simp))]
 

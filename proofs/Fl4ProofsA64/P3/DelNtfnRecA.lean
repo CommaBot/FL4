@@ -756,7 +756,7 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
       scCov ep R3 reply buf idle mcp yr inv.1 inv.2.1 (J.tcbs ▸ rv3) hvr nsw inv.2.2 j.1 j.2
     exact ⟨σ1, σ2, σ3, Q', R', h1, h2, h3, J', J.sigW_osKeepA w, kb3, w03.2.1, F,
       fun t ht => tw s3 w03 t ht 3664#u64 (by simp) (by simp) (by simp),
-      fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
+      fun {_} sub h => Std6GA.schedStepA J h sub w (J.sigW_osKeepA w) F⟩
   · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
     exact ⟨h1, h2, h3 b.2.2 rv⟩
 

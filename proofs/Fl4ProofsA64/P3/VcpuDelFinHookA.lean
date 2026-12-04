@@ -4,7 +4,7 @@ field of `Stage3DelAsmA`'s `DelS4A` (built against `par/a64-delhooks` `ba9ddb574
 
 * **`vcpuHookA`**: `FinHookKA st .vcpu ar Z.th OS fl4FinaliseCap (DelWTopA …) (DelWxTopA …)
   (DelRdXA … (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st)`, discharging `vc ≠ 0#u64` directly from
-  `Std6A.heapWin` (`layout.PPTR_BASE.val ≤ vc.val`).
+  `Std6GA.heapWin` (`layout.PPTR_BASE.val ≤ vc.val`).
 
 Named premises: `DelPlatA` ([P] + `numNodes1` [S]) and `hCs` (`∀ c ∈ Z.Cs, c.val < numNodes`). New module.
 -/
@@ -240,7 +240,8 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
         heapWin := X.heapWin
         coresAll := X.coresAll
         zwf := fun y hy p zt k e0 => X.zwf y hy p zt k ((caps y (D.sub y hy)).symm.trans e0)
-        frOff := FrOff.ks hksb (CapInv.keepO X.frOff osk) }
+        frOff := FrOff.ks hksb (CapInv.keepO X.frOff osk)
+        frAg := FrAgA.nilA }
     have T : TmA σ σ' := fl4VcpuUnbind_tmA _ σ ((), σ') (by rw [hsp]; exact Set.mem_singleton _)
     have hVT' : ValidMachineTimeA σ' := by
       unfold ValidMachineTimeA at hVT ⊢

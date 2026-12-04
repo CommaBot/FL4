@@ -465,7 +465,7 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     cases hrb'
   exact ⟨ha, σ1, Q', R', stack', hsp, ha ▸ J', J.sigW_osKeepA w, kb, w.2.1, F,
     fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp), hz, iso.1,
-    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
+    fun {_} sub h => Std6GA.schedStepA J h sub w (J.sigW_osKeepA w) F⟩
 
 end
 

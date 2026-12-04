@@ -385,7 +385,8 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
           vcBack := vb, runBack := rb, vcSnap := snap, vcOS := X.vcOS, userFr := uf, bfSpec := X.bfSpec
           vcSym1 := v1, vcSym2 := v2, heapWin := X.heapWin, coresAll := X.coresAll
           zwf := fun y hy p zt c e => X.zwf y hy p zt c ((k.capA (D.sub y hy)).symm.trans e)
-          frOff := FrOff.ks kb (CapInv.keepO X.frOff k) }⟩)
+          frOff := FrOff.ks kb (CapInv.keepO X.frOff k)
+          frAg := FrAgA.nilA }⟩)
     have hOskD : vcpu.detach st ar s a t ⦃ r => OSKeep st OS s r.1 ⦄ := WP.spec_mono hDetN (by
       rintro res ⟨_, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, k, -⟩
       exact k)
@@ -467,10 +468,10 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     obtain ⟨σ7, hfpu, F7⟩ := fpuRelease_memA hk6
     have J8 := J7'.fpu_recA F7 har5 J7'.j7
     have X6 := k66 _ rfl D.sub ((k62 _ rfl D.sub).ghostA G Q2 R2 hw2)
-    have X7 := Std6A.schedStepA J6 (X6.ghostA G Q6 R6 hw2) D.sub w7 osk7 (SpecSchedA.refl _)
-    have X8 := Std6A.keepA X7 J7'.vcRun D.sub (OSKeep.reflA _) rfl (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
+    have X7 := Std6GA.schedStepA J6 (X6.ghostA G Q6 R6 hw2) D.sub w7 osk7 ⟨SpecSchedA.refl _, SSzA.refl _, rfl⟩
+    have X8 := Std6GA.keepA X7 J7'.vcRun D.sub (OSKeep.reflA _) rfl (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ => rfl) (fun _ _ _ e => F7.back e (fun _ c => by cases c))
-      (fun _ _ _ e => F7.get e (fun _ c => by cases c))
+      (fun _ _ _ e => F7.get e (fun _ c => by cases c)) (fun _ => FrAgA.nilA)
     have osk : OSKeep st OS s s7 := OSKeep.transA osk2 (OSKeep.transA osk6 osk7)
     have caps : ∀ y ∈ OS, capA st s7 y = capA st s y := fun y hy => osk.capA hy
     have kb : L.ksb s7 = L.ksb s := w7.1.trans (kb6.trans kb2)

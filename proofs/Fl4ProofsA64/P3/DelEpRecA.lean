@@ -497,7 +497,7 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       (cancelAllIpc_noSwA (specPtr p) J.noSwitch h') inv.sact j.1 j.2
     exact ⟨σ', Q', R', h', J', J.sigW_osKeepA w, kb, w.2.1,
       F, fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp),
-      fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
+      fun {_} sub h => Std6GA.schedStepA J h sub w (J.sigW_osKeepA w) F⟩
   · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
     exact ⟨h1, h2, h3 b rv⟩
 

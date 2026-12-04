@@ -40,8 +40,8 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pml4 ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -105,7 +105,7 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (g := 0#u64) (Or.inl rfl) (Or.inl ⟨rfl, hS⟩) (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
   obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, vzr, J7f, K6⟩ := spec_existsA run
   dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 vzr J7f K6
-  have X' : Std6A st Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
+  have X' : Std6GA st Ag Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
   have ecall : objects.finalise_cap_object st ar s a (.Pml4 ptr true asid) true =
       ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
     have e0 : ptr ||| 0#u64 = ptr := UScalar.eq_of_val_eq (by rw [UScalar.val_or]; exact Nat.or_zero _)
@@ -123,7 +123,7 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     rw [fl4FinaliseCap_plainA (by intro h; exact h)]
     exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
   have hc' : capA st s1 (cslotAddrA sl) = .Pml4 ptr true asid := (caps _ hOSx).trans hc
-  have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
+  have hW' : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
       s1 a1 σ' G :=
     ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, J', X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
@@ -139,8 +139,8 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .highVSpace ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -203,7 +203,7 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (g := 2#u64) (Or.inr (Or.inr rfl)) (Or.inr (Or.inr ⟨rfl, hS⟩)) (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
   obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, vzr, J7f, K6⟩ := spec_existsA run
   dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 vzr J7f K6
-  have X' : Std6A st Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
+  have X' : Std6GA st Ag Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
   have ecall : objects.finalise_cap_object st ar s a (.HighVSpace ptr true asid) true =
       ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
     have eH : vspace.ROOT_HIGH = 2#u64 := by unfold vspace.ROOT_HIGH; rfl
@@ -220,7 +220,7 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     rw [fl4FinaliseCap_root_finalA (c := .highVSpaceCap (specPtr ptr) (some (asidOfA asid))) rfl]
     exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
   have hc' : capA st s1 (cslotAddrA sl) = .HighVSpace ptr true asid := (caps _ hOSx).trans hc
-  have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
+  have hW' : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
       s1 a1 σ' G :=
     ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, J', X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
@@ -236,8 +236,8 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .ept ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -302,7 +302,7 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
     (g := 1#u64) (Or.inr (Or.inl rfl)) (Or.inr (Or.inl ⟨rfl, hS⟩)) (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
   obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, vzr, J7f, K6⟩ := spec_existsA run
   dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 vzr J7f K6
-  have X' : Std6A st Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
+  have X' : Std6GA st Ag Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
   have ecall : objects.finalise_cap_object st ar s a (.Ept ptr 0#u64 true asid v) true =
       ok ((capability.Cap.Null, capability.Cap.Null), s1, a1) := by
     have eS : vspace.ROOT_S2 = 1#u64 := by unfold vspace.ROOT_S2; rfl
@@ -319,7 +319,7 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
     rw [fl4FinaliseCap_root_finalA (c := .stage2VSpaceCap (specPtr ptr) (some (asidOfA asid))) rfl]
     exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
   have hc' : capA st s1 (cslotAddrA sl) = .Ept ptr 0#u64 true asid v := (caps _ hOSx).trans hc
-  have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
+  have hW' : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
       s1 a1 σ' G :=
     ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, J', X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
   exact ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
