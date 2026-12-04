@@ -210,16 +210,18 @@ theorem BodyEndA.ofScNtfn (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
     simp [stUpdA, setObjA, Function.update_of_ne ne1]
   refine ⟨BodyOKA.ofEntry J (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y2 k h => ?_) (fun _ x' hx' => ?_), rfl⟩
   · by_cases e : σ.curSc = p
-    · have h' : (scNtfnLinkStA (stUpdA σ σ.curThread x .restart) p q xs ns xn b).kheap p =
-          some (.schedContext y2 k) := by rw [← e]; exact h
+    · rw [e] at h
+      have h' := h
       simp only [scNtfnLinkStA, updKSc_kheap, Function.update_self, Option.some.injEq,
         KernelObject.schedContext.injEq] at h'
       obtain ⟨rfl, rfl⟩ := h'
       refine ⟨xs, ?_, rfl, rfl, rfl⟩
-      rw [e, ← e1, e]; exact hp
+      have hp' : (stUpdA σ σ.curThread x .restart).kheap p = σ.kheap p := by
+        simp [stUpdA, setObjA, Function.update_of_ne hpc]
+      rw [e, ← hp']; exact hp
     · by_cases e2 : σ.curSc = q
-      · have h' : (scNtfnLinkStA (stUpdA σ σ.curThread x .restart) p q xs ns xn b).kheap q =
-            some (.schedContext y2 k) := by rw [← e2]; exact h
+      · rw [e2] at h
+        have h' := h
         simp only [scNtfnLinkStA, updKSc_kheap, Function.update_of_ne (Ne.symm hpq), Function.update_self] at h'
         cases h'
       · simp only [scNtfnLinkStA, updKSc_kheap, Function.update_of_ne e, Function.update_of_ne e2] at h
@@ -227,7 +229,7 @@ theorem BodyEndA.ofScNtfn (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
   · simp only [scNtfnLinkStA, updKSc_kheap, Function.update_of_ne hpc.symm, Function.update_of_ne hqc.symm] at hx'
     rw [hct] at hx'
     cases hx'
-    exact Or.inr (Or.inl rfl)
+    exact Or.inr rfl
 
 end
 
