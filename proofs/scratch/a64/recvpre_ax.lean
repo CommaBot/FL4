@@ -60,3 +60,8 @@ import Fl4ProofsA64
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalWakeEpiA
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalWaitingFirstA
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalBoundFirstA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recvDonA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_fpDonA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvGA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbWakeEpiA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSendDeliverFirstA
