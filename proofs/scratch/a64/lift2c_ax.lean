@@ -67,3 +67,7 @@ import Fl4ProofsA64.P3.Stage3RecvWaitA
 #print axioms Fl4ProofsA64.P3.recvPushFp_subA
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_recvPushA
 #print axioms Fl4ProofsA64.P3.JSyscallA.recvPushA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_fault_lmA
+#print axioms Fl4ProofsA64.P3.Sched.updateConsumed_cscA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_fault_cscA
+#print axioms Fl4ProofsA64.P3.Endp.receive_from_sender_tmoScA

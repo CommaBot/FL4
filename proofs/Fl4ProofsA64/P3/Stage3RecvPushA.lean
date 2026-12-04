@@ -12,8 +12,9 @@ come from `receive_ipc.rpw`.
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
 `FaultOKA` (`hsndF`; so no timeout fault, the sender holding an SC), holds an SC and is a call or faulted sender with
 grant or grant-reply (`hsnd`); the REPLY register names a reply object `rr` linked to no thread
-(`hcapR`, `hunl`); the receiver holds an SC (`hrsz`); `can_reply = true`; no bound notification, or one that is not
+(`hcapR`, `hunl`); `can_reply = true`; no bound notification, or one that is not
 active and (when blocking) whose SC is not the receiver's (`BndOKA`); `numNodes = 1`.
+The receiver, the current thread, always holds an SC (`CurInvA.tcb`), so a reply push in `handle_recv` never donates.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvSendA
@@ -128,7 +129,6 @@ theorem JSyscallA.recvPushA
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
     (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
-    (hrsz : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext ≠ none)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -189,7 +189,13 @@ theorem JSyscallA.recvPushA
     fun e'' dd' h => (hsndF xs xt hks hkc).imp (fun g => ⟨g.1, g.2 e'' dd' h⟩) id
   have hX : XferCaseA xs dd.senderCanGrant :=
     (hcaseF _ _ hsst).imp id fun ⟨f, hf, _⟩ => ⟨f, hf⟩
-  have htsc : xt.tcbSchedContext ≠ none := hrsz xt hkc
+  have htsc : xt.tcbSchedContext ≠ none := by
+    -- the receiver is the current thread, which holds the current SC: a reply push to it never donates
+    obtain ⟨x, hx, hxs, -⟩ := J.curInv.tcb
+    rw [hkc] at hx
+    cases hx
+    rw [hxs]
+    exact Option.some_ne_none _
   have hr0 : rr ≠ 0#u64 := fun eq => (J.iplaced.e.rep rr hrr).2.1 (by rw [eq]; rfl)
   obtain ⟨xr, hkr, hxr⟩ := J.ep.reply rr hrr
   have hxr0 : xr.replyTcb = none := by rw [hxr, hunl, optRef_zero]
