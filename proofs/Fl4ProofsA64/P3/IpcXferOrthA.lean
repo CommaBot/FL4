@@ -172,7 +172,7 @@ theorem xcOrth_ipcA {H : Heap} {OS : Set U64} {s0 : S} {σ0 : State Unit}
           have := hx.symm.trans (show σ.kheap p = some (.tcb y) from hy)
           cases this; rfl
         subst e; exact Or.inl ⟨rfl, fun h => h⟩)
-    exact ⟨hE', hsr, q.tcb, (L.ksb_wr _ _ _).trans q.ksb, { q.frame with kh := q.frame.kh }⟩
+    exact ⟨hE', hsr, q.tcb, (L.ksb_wr _ _ _).trans q.ksb, { q.frame with kh := q.frame.kh, domk := ⟨q.frame.domk.index, q.frame.domk.start, q.frame.domk.table⟩ }⟩
   · have hfoot : FootEq Z.T E R Bf (L.mem s) (L.mem s') := fun a ha hf =>
       hw.mem_eq ha (fun h => hE a h hf)
     obtain ⟨hSS, hNB⟩ := SpecSlotA.sstepA hS

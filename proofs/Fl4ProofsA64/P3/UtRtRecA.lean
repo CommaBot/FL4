@@ -23,6 +23,7 @@ No other named premise. New theorems only.
 import Fl4ProofsA64.P3.UtApSys2A
 import Fl4ProofsA64.P3.UtAsmAllA
 import Fl4ProofsA64.P3.UtFullJ5A
+import Fl4ProofsA64.P3.UtRtDomA
 
 open Aeneas Aeneas.Std Result
 
@@ -172,6 +173,7 @@ theorem utRt_recNoResetA
   obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
   rw [← eτ] at vcS
   exact ⟨vmem, utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
+    (utRt_domA J2 hx hc (by omega) h2 w ((utRtBody_globA hr').domk.trans Hτ.domk))
     (bufVs_subA J.bufVs KS.ksb hVs)⟩
 
 end

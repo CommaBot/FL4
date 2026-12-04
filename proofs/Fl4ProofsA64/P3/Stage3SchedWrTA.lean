@@ -85,7 +85,10 @@ theorem JStage3TA.omega_offStepA {b : U64} (hΩ : b ∈ H.omega)
   rcases stepW_casesA J.sr.toSchedSRN hw with h | h | ⟨t, ht, h1, h2, -⟩
   · obtain ⟨c, hc, z, hz, hin⟩ := J.scFoot_heapPA h
     exact hsc c ⟨z, hz⟩ hin
-  · rcases h with ⟨h1, h2⟩ | h
+  · have h' : ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + 224) ∨
+        ((L.ksb s).val + 223488 ≤ b.val ∧ b.val < (L.ksb s).val + 772352) := by
+      unfold SKsA at h; omega
+    rcases h' with ⟨h1, h2⟩ | h
     · refine hg ⟨BitVec.ofNat 64 (b.val - (L.ksb s).val)⟩ ?_ ?_
       all_goals
         have e : (⟨BitVec.ofNat 64 (b.val - (L.ksb s).val)⟩ : U64).val = b.val - (L.ksb s).val := by
@@ -105,6 +108,24 @@ theorem JStage3TA.vsr_offStepA {Pt Ub : Set U64}
     (hna : ¬ AsW (L.ksb s) b) : ¬ SchedStepWA (st := st) Z m σ s b :=
   J.omega_offStepA (vr.om b h) (vr.sc b h) (vr.ks b h)
 
+/-- (record edit #8b-B1) An `OS` slot word is off the domain-schedule words. -/
+theorem JStage3TA.os_domA {y b : U64} (hy : y ∈ OS) (h1 : y.val ≤ b.val) (h2 : b.val < y.val + 32)
+    (hd : DomW (L.ksb s) b) : False := by
+  obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit
+  exact J.ksloA o ho y hy (by rw [eo]; exact ⟨h1, h2⟩)
+
+/-- (record edit #8b-B1) **A cap-slot word is off the domain-schedule words**. -/
+theorem JStage3TA.capw_domA {b : U64} (hc : W7.CapW H.tcbs {b | InOS OS b} ∅ b) (hd : DomW (L.ksb s) b) : False := by
+  obtain ⟨Q, R', q⟩ := J.ent.bxi.1
+  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+  rcases hc with ⟨t, ht, K, hK, e⟩ | ⟨⟨y, hy, y1, y2⟩, -⟩
+  · have ev : b.val = t.val + K.val := by rw [e]; exact field_val (q.tcbs t ht) (K := K) (by omega)
+    have := J.sr.tcb_ks (show t ∈ Z.T by rw [← J.tcbs]; exact ht)
+    unfold DomW at hd
+    unfold ksSizeA at this
+    omega
+  · exact J.os_domA hy y1 y2 hd
+
 /-- **An `OS` slot word is not written.** -/
 theorem JStage3TA.os_offStepA {b : U64} (hb : Aligned b) (h : InOS OS b) : ¬ SchedStepWA (st := st) Z m σ s b := by
   intro hw
@@ -116,7 +137,10 @@ theorem JStage3TA.os_offStepA {b : U64} (hb : Aligned b) (h : InOS OS b) : ¬ Sc
   · obtain ⟨c, hc, z, hz, c1, c2⟩ := J.scFoot_heapPA h
     have := J.ap.sca y hy c ⟨z, hz⟩
     omega
-  · rcases h with ⟨h1, h2⟩ | h
+  · have h' : ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + 224) ∨
+        ((L.ksb s).val + 223488 ≤ b.val ∧ b.val < (L.ksb s).val + 772352) := by
+      unfold SKsA at h; omega
+    rcases h' with ⟨h1, h2⟩ | h
     · have e : (⟨BitVec.ofNat 64 (b.val - (L.ksb s).val)⟩ : U64).val = b.val - (L.ksb s).val := by
         show (BitVec.ofNat 64 _).toNat = _
         rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
@@ -242,6 +266,19 @@ theorem JStage3TA.asid_offStepA {b : U64} (h1 : (L.ksb s).val + 772352 ≤ b.val
     (h2 : b.val < (L.ksb s).val + 773376) : ¬ SchedStepWA (st := st) Z m σ s b := by
   intro hw
   have hksz : ksSizeA = 788736 := rfl
+  rcases stepW_casesA J.sr.toSchedSRN hw with h | h | ⟨t, ht, t1, t2, -⟩
+  · obtain ⟨c, hc, x, n', hx, ha⟩ := h
+    have := (J.sr.scp.out c hc x n' hx _ ha).2
+    omega
+  · unfold SKsA at h; omega
+  · have := J.sr.tcb_ks ht
+    omega
+
+/-- (record edit #8b-B1) A domain-schedule word is not written. -/
+theorem JStage3TA.dom_offStepA {b : U64} (hd : DomW (L.ksb s) b) : ¬ SchedStepWA (st := st) Z m σ s b := by
+  intro hw
+  have hksz : ksSizeA = 788736 := rfl
+  unfold DomW at hd
   rcases stepW_casesA J.sr.toSchedSRN hw with h | h | ⟨t, ht, t1, t2, -⟩
   · obtain ⟨c, hc, x, n', hx, ha⟩ := h
     have := (J.sr.scp.out c hc x n' hx _ ha).2
@@ -583,6 +620,7 @@ theorem JStage3TA.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb (J.dom_offStepA hd))
       bufVs := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_

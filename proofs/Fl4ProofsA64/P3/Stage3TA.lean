@@ -147,6 +147,8 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   activeReplyScs : ActRepA σ
   /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
   bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
+  /-- [J] (record edit #8b-B1) The concrete domain-schedule words match the spec's (`NdOKA`). -/
+  domOK : Sched.NdOKA (st := st) s σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -342,6 +344,7 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   ipcSorted := J.ipcSorted
   activeReplyScs := J.activeReplyScs
   bufVs := J.bufVs
+  domOK := J.domOK
   j5 := J.j5
   j7 := J.j7
 
@@ -442,6 +445,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   ipcSorted := J.ipcSorted
   activeReplyScs := J.activeReplyScs
   bufVs := J.bufVs
+  domOK := J.domOK
   j5 := J.j5
   j7 := J.j7
 

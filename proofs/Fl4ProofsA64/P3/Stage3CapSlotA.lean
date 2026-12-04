@@ -366,6 +366,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
         exact J.vsOk
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun h => J.capw_domA h hd))
       bufVs := by
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
         exact J.bufVs
