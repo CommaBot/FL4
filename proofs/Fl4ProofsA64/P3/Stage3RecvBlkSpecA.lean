@@ -119,12 +119,17 @@ theorem RcvStepA.sika (S : RcvStepA σ σ' t e x xt) (hkt : σ.kheap t = some (.
     (hk : σ.kheap e = some (.endpoint x)) {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} (hM : M t) :
     SIKA i M N don σ σ' := by
   refine ⟨?_, fun p => ?_, fun d pr y h => Or.inl (by rwa [S.readyQueues] at h),
-    fun y h => by rwa [S.releaseQueue] at h, S.act.imp_right Or.inl⟩
+    fun y h => by rwa [S.releaseQueue] at h, S.act.imp_right Or.inl, fun g y n h => by
+      have ht : σ'.curTime = σ.curTime := by rw [S.frame]
+      rcases S.cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, c⟩
+      · cases c
+      · cases c
+      · rw [ht]; exact g y n c⟩
   · exact S.frame.trans (by rw [S.frame])
   · by_cases h1 : p = t
     · subst h1
       rw [hkt, S.atT]
-      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, by simp [rcvTcbA]⟩, Or.inl rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, by simp⟩, Or.inl rfl, rfl⟩
     · by_cases h2 : p = e
       · subst h2
         rw [hk, S.atE]
