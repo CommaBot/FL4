@@ -250,7 +250,9 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
               exact hn)
           j7 := hj7 }
       exact ⟨J1.bufOff.os, fun b hb => by rw [W.ksb]; exact J1.bufOff.vs b hb,
-        fun b hb q hq => J1.bufOff.page b hb q (W.schedPage hq), J1.bufOff.vcw⟩)
+        fun b hb q hq => J1.bufOff.page b hb q (W.schedPage hq), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepF fun t ht hO _ _ r x1 x2 x3 x4 e =>
+            ⟨ht, hO, r, x1, x2, x3, x4, by rw [hco _ hO (fun e1 => by rw [e1, c1] at e; cases e)]; exact e⟩⟩)
   obtain ⟨cg, hcg, heqg⟩ := getCap_eqA E1.j.1.st hab
   change CapEqA (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA cte)) cg at heqg
   rw [c1] at heqg

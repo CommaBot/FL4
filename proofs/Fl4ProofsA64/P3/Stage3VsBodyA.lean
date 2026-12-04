@@ -9,7 +9,7 @@ and the other lines' `hFault` / `hErr` / `hPre`; the arm inputs come from the ru
   `asidAssignBodyA`.
 
 Named premises: [J] `JSyscallA`, `hFault`, `hErr`, `hPre`; inside `hSel`, [J] the high-window canonical cap
-(`ptUnmapBodyA`), the device-frame window (`frameMapBodyA`) and `hKt` (`asidAssignBodyA`); open cases inside `hSel`:
+(`ptUnmapBodyA`), the device-frame window (`frameMapBodyA`); open cases inside `hSel`:
 `ptr ∉ Z.S1` (`ptMapS1BodyA`) and Stage-2 tables (`ptr ∉ Z.T2`). [P] `ArchKeepsA`, `S2IpaE`. New module.
 
 `ptMapS1BodyA` covers no table made by `Retype` (see `P3/Stage3VsRunA`).
@@ -229,28 +229,19 @@ theorem JSyscallA.asidAssignBodyA [PlainStore st]    -- this body's case
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
       info.label = fl4_abi.label.ARMASIDPoolAssign ∧
-        ∃ p base, capA st s r1.slot = .AsidPool p base ∧
-          -- [J] (record edit #8) assigning a high window keeps the buffers off the VSpace words
-          ∀ (block calling cd : Bool) (y : U64) (mp : Bool) (asid : U64),
-            capA st s (exAtA e 0) = .HighVSpace y mp asid →
-            ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign (msgLenA info buf)
-                r1.slot (.AsidPool p base) block calling cd false buf e = ok (core.result.Result.Ok (), s3, a) →
-              ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
-              ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b) :
+        ∃ p base, capA st s r1.slot = .AsidPool p base) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
   J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr hPre
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
-      obtain ⟨hlab, p, base, hcap, hKt⟩ := hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
+      obtain ⟨hlab, p, base, hcap⟩ := hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩
       · have h := hdec
         rw [hcap, decodePool_programA, hlab, hx] at h
         exact asidAssign_npA (st := st) ar s a _ _ _ _ _ _ _ x _ h
       · rw [hr] at hdec
-        refine J.asidAssign_runA hA hM hPl hfm Q hlab hcap (fun x0 y mp asid hx0 hv => ?_) hdec
-        have ex : x0 = exAtA e 0 := okinj (hx0.symm.trans (exAtA_idx0 e))
-        exact hKt blocking calling donate y mp asid (ex ▸ hv))
+        exact J.asidAssign_runA hA hM hPl hfm Q hlab hcap hdec)
 
 end
 

@@ -61,11 +61,12 @@ theorem utRt_bufOffA {Z Z' : XSetsA} {OS OS' : Set U64} {s s' : S} {Bf : Set (U6
     (hvs : ∀ b, BufW Bf b → VsFootA Z'.Pp Z'.S1 Z'.Y (L.ksb s') b → VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b)
     (hpg : ∀ b, BufW Bf b → ∀ p, SchedPageA st Z' OS' s' p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa p o →
       SchedPageA st Z OS s p)
-    (hvc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa v o → v ∈ Z.V) :
+    (hvc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa v o → v ∈ Z.V)
+    (hpin : ∀ bp ∈ Bf, BufPinA st Z'.T OS' s' bp.1) :
     BufOffA st Z' OS' s' Bf :=
   ⟨fun b hb c => h.os b hb (hos b hb c), fun b hb c => h.vs b hb (hvs b hb c),
     fun b hb p hp o o1 o2 e => h.page b hb p (hpg b hb p hp o o1 o2 e) o o1 o2 e,
-    fun b hb v hv o o1 o2 e => h.vcw b hb v (hvc b hb v hv o o1 o2 e) o o1 o2 e⟩
+    fun b hb v hv o o1 o2 e => h.vcw b hb v (hvc b hb v hv o o1 o2 e) o o1 o2 e, hpin⟩
 
 end
 

@@ -43,6 +43,17 @@ inductive MapAlikeA : capability.Cap → capability.Cap → Prop
       MapAlikeA (.Ept p l m' a' v') (.Ept p l m a v)
   | hv (p : U64) (m : Bool) (a : U64) (m' : Bool) (a' : U64) : MapAlikeA (.HighVSpace p m' a') (.HighVSpace p m a)
 
+/-- `BufPinA` across a step that keeps every `OS` cap up to its mapping data. -/
+theorem BufPinA.keepM {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.LawfulStore st] {T OS : Set U64}
+    {s s' : S} {b : U64} (h : BufPinA st T OS s b)
+    (hk : ∀ u ∈ OS, MapAlikeA (Fl4ProofsA64.P1.W7.R.ST.capA st s' u) (Fl4ProofsA64.P1.W7.R.ST.capA st s u)) :
+    BufPinA st T OS s' b :=
+  h.keepF fun t ht hO ptr size rights x1 x2 x3 x4 e => ⟨ht, hO, by
+    have m := hk _ hO
+    rw [e] at m
+    generalize Fl4ProofsA64.P1.W7.R.ST.capA st s' (sbWordA t) = c at m ⊢
+    cases m <;> exact ⟨_, _, _, _, _, rfl⟩⟩
+
 /-- The cap kinds an in-place update may change. -/
 def StableCapA : capability.Cap → Prop
   | .Frame .. => False

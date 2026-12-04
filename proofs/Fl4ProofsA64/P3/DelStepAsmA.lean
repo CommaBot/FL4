@@ -117,6 +117,11 @@ theorem slotKeep_std6A : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (S
       h'.coresAll, h'.zwf, h'.frOff⟩
 
 set_option maxHeartbeats 1000000 in
+/-- `Std6A` is kept when tracked buffers are dropped. -/
+theorem std6A_monoA : ∀ (Bf Bf' : Set (U64 × Fl4SpecA64.Word)) (s : S) (σ : State Unit), Bf' ⊆ Bf →
+    Std6A st Z H OS Bf s σ → Std6A st Z H OS Bf' s σ :=
+  fun _ _ _ _ sub h => { h with bfSpec := fun bp hbp => h.bfSpec bp (sub hbp) }
+
 /-- **A zombie swapped into its first slot keeps the loop invariant** (with `Φ`). -/
 theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
     (hΦ : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Φ) (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
@@ -152,13 +157,14 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
     · exact base_not_bufSA D.place (fun t ht => hT t (by rw [← J.tcbs]; exact ht)) hq
   obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id J.j7
   have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
-  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by
+  have bufkE : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) := by
     intro t ht
     have ht' : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
     have hb : sbWordA t ∈ BufS H.tcbs := ⟨t, ht', rfl⟩
-    refine Or.inl ?_
     rw [hcap _ (sbWord_osA ts ht'), if_neg (fun e => hxB (by rw [← e]; exact hb)),
       if_neg (fun e => hpB (by rw [← e]; exact hb))]
+  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null :=
+    fun t ht => Or.inl (bufkE t ht)
   have mem : VsKeep st (L.ksb s) Pt s s' := vsKeep_capwA J.ent.heap ts vr w
   have hQ : ∀ x, x = homeSlA p zt ∨ x = sl → AbsSlotA Z.th x := by
     rintro x (rfl | rfl)
@@ -184,7 +190,7 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
     rwa [hpa] at this
   have j5' := J5A.delSwapA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hp hx hcapP M w.1
     (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
-  have J' := JStage3TA.of_slotW J w HS hms
+  have J' := JStage3TA.of_slotW J (Set.Subset.refl _) w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
     (G' := swGA G p (cslotAddrA sl)) jx
     (J.sinv.capSwapForDelete (by
@@ -220,7 +226,8 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
       · exact J.zombieTcb p hp q j e
       · exact J.zombieTcb _ hx q j e
       · exact J.zombieTcb u hu q j e)
-    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff
+      (fun bp h => (J.bufOff.pin bp h).keepC rfl rfl fun t ht _ => bufkE t ht))
     (J.zombieBnd.ofSrcA (fun u hu q j z e => by
       rw [hcap u hu] at e
       split_ifs at e
@@ -318,11 +325,13 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
     · exact not_bufCap_tcbCnA (Or.inr ⟨_, _, _, _, e⟩))
   obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id J.j7
   have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
-  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by
+  have bufkE : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) := by
     intro t ht
     have ht' : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
     have hb : sbWordA t ∈ BufS H.tcbs := ⟨t, ht', rfl⟩
-    exact Or.inl (hcap _ (sbWord_osA ts ht') (fun e => hxB (by rw [← e]; exact hb)))
+    exact hcap _ (sbWord_osA ts ht') (fun e => hxB (by rw [← e]; exact hb))
+  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null :=
+    fun t ht => Or.inl (bufkE t ht)
   have mem : VsKeep st (L.ksb s) Pt s s' := vsKeep_capwA J.ent.heap ts vr w
   have zok : ZOKA Z.th p zt k := D'.zw _ hxs p zt k hc
   have cv : CapValidA Z.th (capA st s (cslotAddrA sl)) := D.cv _ hx
@@ -441,7 +450,7 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
               have h2 : zt.val = rb.val := ObjKindA.cnode.inj (Option.some.inj h1)
               omega
     · rw [hcap u hu eu] at e; exact J.zombieBnd u hu q j z e
-  have J' := JStage3TA.of_slotW J w HS hms
+  have J' := JStage3TA.of_slotW J (Set.Subset.refl _) w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
     (G' := G) jx
     (sinv_zombieA J.sinv D.place D.rel J.j.1.irq hA cont hr)
@@ -464,7 +473,8 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
     D'.cov
     zv
     ztb
-    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff
+      (fun bp h => (J.bufOff.pin bp h).keepC rfl rfl fun t ht _ => bufkE t ht))
     zbnd
     (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
     (fun u hu => by
@@ -662,6 +672,7 @@ set_option maxHeartbeats 1000000 in
 theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
     {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
     (hΦ : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Φ)
+    (hmono : ∀ (Bf Bf' : Set (U64 × Fl4SpecA64.Word)) (s : S) (σ : State Unit), Bf' ⊆ Bf → Φ Bf s σ → Φ Bf' s σ)
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     EmptyHypA st H.tcbs Z.th OS
       (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
@@ -684,7 +695,7 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
   obtain ⟨ibk, -, twH⟩ := ibW_keptA J.toJEntTA w
   have hT : ∀ t ∈ Z.T, Z.th t = some .tcb := fun t ht => (J.j.1.thT t).2 ht
   have j7x' : J7LA st (J7R2xA st ar ipa (cslotAddrA sl)) { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m := j7x
-  obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id j7x'
+  obtain ⟨Pt, Ub, vr, -, arm, capc, -, -, -, link, -, -⟩ := id j7x'
   have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
   have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by
     intro t ht
@@ -708,14 +719,26 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
   have pe : PoolEm st OS s (cslotAddrA sl) := poolEm_ofA D.toFinStA hA J.j hRdA
   have j7' := j7x'.emptyA (G' := remGA G (cslotAddrA sl)) (σ' := σ') (m' := m) J.ent.heap w h0 hcap pe
     (hiY_ofA D.toFinStA J.j)
-  have J' := JStage3TA.of_slotW (Rj := J7R2tA) J w HS hms
+  -- (12′) a nulled buffer slot unpins its buffer: the tracked set shrinks to the pinned buffers
+  have sbO : ∀ t ∈ Z.T, sbWordA t ∈ OS := fun t ht => sbWord_osA ts (by rw [J.tcbs]; exact ht)
+  have cov' := BufCover.pinA J.ent.heap capc.2 (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk) sbO bufk
+    J.bufOff.pin
+  have sub' : {bp | bp ∈ Bf ∧ BufPinA st Z.T OS s' bp.1} ⊆ Bf := fun _ h => h.1
+  have bufOff0 : BufOffA st { Z with G := remGA G (cslotAddrA sl), Q := Q, R := R, hw := hw } OS s'
+      {bp | bp ∈ Bf ∧ BufPinA st Z.T OS s' bp.1} := by
+    have bw : ∀ b, BufW {bp | bp ∈ Bf ∧ BufPinA st Z.T OS s' bp.1} b → BufW Bf b :=
+      fun b ⟨bp, h, r⟩ => ⟨bp, h.1, r⟩
+    exact ⟨fun b h => J.bufOff.os b (bw b h), fun b h => by rw [w.1]; exact J.bufOff.vs b (bw b h),
+      fun b h p hp => J.bufOff.page b (bw b h) p (SchedPageA.fromA fr rfl rfl rfl rfl rfl hp),
+      fun b h => J.bufOff.vcw b (bw b h), fun bp h => h.2⟩
+  have J' := JStage3TA.of_slotW (Rj := J7R2tA) J sub' w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
     (G' := remGA G (cslotAddrA sl)) jx
     (J.sinv.emptySlot (r := ((), σ')) hm)
     (J.sidle.emptySlotA HS hm)
     (J.objAlloc.fromA fr (fun _ _ h => h))
     (J.idleAnchor.fromA fr)
-    (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
+    cov'
     (BufNativeA.stepA J.bufNative bufk)
     dead
     (specFree_stepA J.specFree P D.rel hQ fr HS)
@@ -731,7 +754,7 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
     (fun u hu q j e => by
       obtain ⟨z, hz, ez⟩ := src u hu q j e
       exact J.zombieTcb z hz q j ez)
-    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    bufOff0
     (J.zombieBnd.ofSrcA (fun u hu q j z e => by
       by_cases eu : u = cslotAddrA sl
       · rw [eu, h0] at e; cases e
@@ -753,7 +776,7 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
     by_cases e : y = cslotAddrA sl
     · exact Or.inl (by rw [e]; exact h0)
     · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw
-  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, { J' with j7 := j7' }, X'⟩, j5'.1.1.parentAdj,
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, _, stack, { J' with j7 := j7' }, hmono _ _ _ _ sub' X'⟩, j5'.1.1.parentAdj,
     zombieNoVcpu_keepA hZT J.zombieTcb twH src, bufHold_emptyA hBH h0 hcap, ctOff_emptyA hCT w.1 h0 hcap,
     hFx.stepA st fun y hy => by
       by_cases e1 : y = cslotAddrA sl
@@ -767,7 +790,7 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
       (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) :=
-  emptyHyp_delPA slotKeep_std6A F
+  emptyHyp_delPA slotKeep_std6A std6A_monoA F
 
 end
 

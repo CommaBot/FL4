@@ -203,10 +203,11 @@ theorem SchedPageA.fromA {Z Z' : XSetsA} (h : CapFromA st OS s s') (e1 : Z'.Pp =
 
 theorem BufOffA.fromA {Z Z' : XSetsA} {Bf : Set (U64 × Fl4SpecA64.Word)} (h : CapFromA st OS s s')
     (hk : L.ksb s' = L.ksb s) (e1 : Z'.Pp = Z.Pp) (e2 : Z'.S1 = Z.S1) (e3 : Z'.T2 = Z.T2) (e4 : Z'.X = Z.X)
-    (e5 : Z'.Y = Z.Y) (e6 : Z'.V = Z.V) (o : BufOffA st Z OS s Bf) : BufOffA st Z' OS s' Bf :=
+    (e5 : Z'.Y = Z.Y) (e6 : Z'.V = Z.V) (o : BufOffA st Z OS s Bf)
+    (pin : ∀ bp ∈ Bf, BufPinA st Z'.T OS s' bp.1) : BufOffA st Z' OS s' Bf :=
   ⟨o.os, fun b hb => by rw [e1, e2, e5, hk]; exact o.vs b hb,
     fun b hb p hp => o.page b hb p (SchedPageA.fromA h e1 e2 e3 e4 e5 hp),
-    fun b hb => by rw [e6]; exact o.vcw b hb⟩
+    fun b hb => by rw [e6]; exact o.vcw b hb, pin⟩
 
 /-! ## Backward fields -/
 

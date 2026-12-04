@@ -192,13 +192,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
-        J7A st (J7R2A st ar nA) Z H OS s3 σ3 m)
-    -- [J] (record edit #8) a high window's header copies the kernel's level-0 entries, so assigning it reaches the
-    -- kernel tables; no record fact keeps the tracked buffers off them
-    (hKt : k = .high → ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign length
-        (cslotAddrA cte) (.AsidPool p base) block call cd fp buf ex = ok (core.result.Result.Ok (), s3, a) →
-      ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
-      ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b) :
+        J7A st (J7R2A st ar nA) Z H OS s3 σ3 m) :
     ∃ (x : Fl4SpecA64.Tcb) (s3 : S) (σ3 : Fl4SpecA64.State Unit) (Ac' Tb' : Set U64) (Lv' : U64 → Nat),
       σ.kheap σ.curThread = some (.tcb x) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -368,7 +362,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       rw [hks3]; exact hAsK _ ⟨o, h1, h2, h8, rfl⟩
     rw [e] at hne ⊢
     exact (J.sys.ent.vs.tbl o h1 h2 h8 hne).1
-  obtain ⟨T, Lv', hty, hvok⟩ := vsPost_of_j7A (S1 := Z.S1) hj7 htbl
+  obtain ⟨T, Lv', hty, hvok, hbufT⟩ := vsPostB_of_j7A (S1 := Z.S1) hj7 htbl
   -- the wrapper
   have hN := bxi_nodes E1.sys.ent.bxi
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s1 y = .Null := J1.j5.2.2
@@ -602,67 +596,10 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           exact wS'.mem_eq (vr.al _ hv') (fun h => vr.os _ hv' (slotWord_inOS hO hx h))
         · rw [poolSetA_getO hne]
           exact HSs.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)
+      -- (12′) the tracked buffers are pinned in live frames, so they are off the final typed VSpace words
       have hbv : ∀ b, BufW Bf b → ¬ VsR (L.ksb (L.wr s2' (peAF p i) (root ||| assignTagWordA k)))
-          (utVsPtA st Pp (Z.S1 ∪ T) Lv' (L.wr s2' (peAF p i) (root ||| assignTagWordA k))) b := by
-        cases k with
-        | high => exact hKt rfl _ hdec T Lv' hty
-        | stage1 =>
-          have hrootS1 : root ∈ Z.S1 := (hOldObj.2.2.2.1 root false oldAsid rfl).1
-          have hr : root.val % 4096 = 0 := E0.j.1.vs.al_mod hrootS1
-          obtain ⟨ht', -⟩ := assignTagA (tag := assignTagWordA .stage1) hr (by decide)
-          have hv : root ||| assignTagWordA .stage1 = root :=
-            UScalar.eq_of_val_eq (by rw [UScalar.val_or]; simp [assignTagWordA])
-          have x : L.mem (L.wr s2' (peAF p i) (root ||| assignTagWordA .stage1)) (peAF p i) = root := by
-            rw [L.mem_wr_same w.al, hv]
-          have h3 : root &&& 3#u64 = 0#u64 := by
-            apply UScalar.eq_of_val_eq
-            rw [UScalar.val_and]
-            rw [hv] at ht'
-            exact (Nat.and_two_pow_sub_one_eq_mod root.val 2).trans ht'
-          have hpr : p ≠ root := fun e => by
-            obtain ⟨t, kt, -⟩ := E0.j.1.vs.pt root hrootS1
-            rw [← e, hk] at kt
-            cases kt
-          refine bufVs_leafA (x := peAF p i) (r := root) J.bufOff J.bufVs J.sys.ent.vs hty hks3 hAsK
-            (fun b hb ne => ?_) (Or.inr (Or.inl hrootS1)) (fun _ _ => x) (fun h => ?_) (fun h => ?_)
-            (fun j hj => ?_)
-          · have hb1 : Aligned b := vo.al b hb
-            have hns : ¬ SlotWordA (cslotAddrA dst) b := fun h => vo.os b hb (slotWord_inOS hO hx h)
-            have hvsR := RS.vs b hb
-            rw [mem_wr_ne' w.al hb1 (Ne.symm ne), wS.mem_eq hb1 hns, ← hs1, mem_wr_ne' sA hb1 (Ne.symm hvsR.2)]
-          · rw [x, h3] at h
-            exact absurd h (by decide)
-          · rw [x, h3] at h
-            exact absurd h (by decide)
-          · have ne : peAF p i ≠ peAF root j := fun e =>
-              hpr (peAF_injA (Nat.mod_eq_zero_of_dvd (E0.j.1.vs.pal p hpP)) hr hi512 hj e).1
-            have ar' : Aligned (peAF root j) := peAF_alignedA hr hj
-            rw [mem_wr_ne' w.al ar' ne, hVsMem _ (.pt root j hrootS1 hj)]
-            exact hunm.1 j hj
-        | stage2 =>
-          have hrootX : root ∈ Z.X := hOldObj.2.1 root 0#u64 false oldAsid oldVa rfl
-          have hr : root.val % 4096 = 0 :=
-            Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E0.j.1.ext.xal root hrootX))
-          obtain ⟨ht', -⟩ := assignTagA (tag := assignTagWordA .stage2) hr (by decide)
-          have x : L.mem (L.wr s2' (peAF p i) (root ||| assignTagWordA .stage2)) (peAF p i) =
-              root ||| assignTagWordA .stage2 := L.mem_wr_same w.al
-          have h3 : (root ||| assignTagWordA .stage2) &&& 3#u64 = 1#u64 := by
-            apply UScalar.eq_of_val_eq
-            rw [UScalar.val_and]
-            exact (Nat.and_two_pow_sub_one_eq_mod (root ||| assignTagWordA .stage2).val 2).trans ht'
-          refine bufVs_growA J.bufOff J.bufVs hks3 fun q hq => ?_
-          have same : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → b ≠ peAF p i →
-              L.mem (L.wr s2' (peAF p i) (root ||| assignTagWordA .stage2)) b = L.mem s b := fun b hb ne => by
-            have hb1 : Aligned b := vo.al b hb
-            have hns : ¬ SlotWordA (cslotAddrA dst) b := fun h => vo.os b hb (slotWord_inOS hO hx h)
-            have hvsR := RS.vs b hb
-            rw [mem_wr_ne' w.al hb1 (Ne.symm ne), wS.mem_eq hb1 hns, ← hs1, mem_wr_ne' sA hb1 (Ne.symm hvsR.2)]
-          have g := utVsPtA_wrA (N := ∅) (x := peAF p i) J.sys.ent.vs hty (poolSet_asidA hks3 hAsK) same
-            (fun _ h => by rw [x, h3] at h; exact absurd h (by decide))
-            (fun h => by rw [x, h3] at h; exact absurd h (by decide))
-            (fun h => by rw [x, h3] at h; exact absurd h (by decide))
-            (fun _ h => absurd h (Set.notMem_empty _)) hq
-          exact Or.inl (g.resolve_right (Set.notMem_empty _))
+          (utVsPtA st Pp (Z.S1 ∪ T) Lv' (L.wr s2' (peAF p i) (root ||| assignTagWordA k))) b :=
+        hbufT Z.T Bf fun bp hbp => (J1.bufOff.pin bp hbp).keepM fun u hu => by rw [osk3.capA hu]; exact hMs2 u hu
       refine ⟨_, a, _, Z.hw, fun b => b = peAF p i, Ac',
         ⟨wP, fun Pt'' Ub'' vr'' link'' b e => by rw [e]; exact vsW_pageA link'' (Or.inl hpP) hi512,
           fun b e hbuf => J1.bufOff.page b hbuf p (Or.inl hpP)
@@ -672,7 +609,8 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           ⟨⟨J1.sys.ent.heap, hbx, hO, hus, hty, by rw [hks3]; exact E0.sys.ent.ksw⟩, hsl⟩, hvok, hbv,
           W7.inv_of_capw J1.sq (wS'.trans wP) hBw, ac'.case.po, ?_, ?_, hunm9,
           ⟨J1.bufOff.os, fun b hb => by rw [hks31]; exact J1.bufOff.vs b hb,
-            fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw⟩,
+            fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepM fun u hu => by rw [osk3.capA hu]; exact hMs2 u hu⟩,
           hj7, fun h => h, fun h => h, fun h => h, fun h => h,
           G.1, Set.subset_union_left, G.2.1, G.2.2.1, G.2.2.2.1, G.2.2.2.2.1, G.2.2.2.2.2, hsy⟩,
         rfl, rfl, hperf, rfl⟩

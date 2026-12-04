@@ -183,6 +183,19 @@ theorem tcb_slotV {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {t : U64} (ht
     (hi : i < tcbSlotsA) : SlotVA th (slotAddrA (specPtr t) (BitVec.ofNat 64 i)) t i :=
   slotVA_of hP ht (by show 32 * (i + 1) ≤ 4096; unfold tcbSlotsA at hi; omega)
 
+/-- A slot of a (sub-)typed heap lies in its object. -/
+theorem ut_ownerA {th th' : TypedHeapA} {kb : U64} (P : PlaceA th kb) (sub : ∀ q k, th' q = some k → th q = some k)
+    {y : U64} (h : IsSlotA th' y) : ∃ q k, th' q = some k ∧ q.val ≤ y.val ∧ y.val + 32 ≤ q.val + k.size := by
+  obtain ⟨q, ⟨r, hr, i, hi, rfl⟩ | ⟨ht, i, hi, rfl⟩⟩ := h
+  · obtain ⟨k, hk, hj, hv⟩ := slotVA_of P (sub _ _ hr) (j := i) (by rw [cnode_size]; omega)
+    have e : k = .cnode r := Option.some.inj (hk.symm.trans (sub _ _ hr))
+    subst e
+    exact ⟨q, _, hr, by omega, by omega⟩
+  · obtain ⟨k, hk, hj, hv⟩ := tcb_slotV P (sub _ _ ht) hi
+    have e : k = .tcb := Option.some.inj (hk.symm.trans (sub _ _ ht))
+    subst e
+    exact ⟨q, _, ht, by omega, by omega⟩
+
 /-- Every slot of `th` is a slot by value. -/
 theorem IsSlotA.v {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y : U64} (h : IsSlotA th y) :
     ∃ q j, SlotVA th y q j := by

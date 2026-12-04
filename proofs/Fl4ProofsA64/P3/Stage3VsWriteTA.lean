@@ -466,7 +466,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         fun t ht => tw t (J.tcbs ▸ ht) 3664#u64 (by simp) (by simp)
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw })
-        hk rfl rfl rfl rfl rfl rfl capE
+        hk rfl rfl rfl rfl rfl rfl rfl capE
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)

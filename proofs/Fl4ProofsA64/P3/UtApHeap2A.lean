@@ -686,6 +686,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
       cpu := cpu'
       src' := Or.inl hx
       kept := fun u hu ne nn => ⟨Or.inl hu, Ec.keep u hu ne (fun j hj e => nn (by rw [e]; exact dstNull j hj))⟩
+      tcbSub := fun t h => by rw [eT]; exact Or.inl h
       heapN := fun q hq => by
         obtain ⟨e, j, hj, rfl⟩ := ofT _ _ hq
         exact hnew j hj _ (by rw [e]; rfl)

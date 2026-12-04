@@ -164,7 +164,7 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
     rintro ⟨s2, a2⟩ ⟨ha2, hfr, hx2, hoth, σ2, hes, hSS, D2, hMw⟩
     dsimp only at ha2 hfr hx2 hoth hes hSS D2 ⊢
     subst a2
-    have W2 := emptyHyp_delPA (Rv := Rv) slotKeep_std6A F s1 s2 a σ1 σ2 G sl Wx1 Rd1 D1 D2 hfr hSS hes hA cn1 hx2 hoth hMw
+    have W2 := emptyHyp_delPA (Rv := Rv) slotKeep_std6A std6A_monoA F s1 s2 a σ1 σ2 G sl Wx1 Rd1 D1 D2 hfr hSS hes hA cn1 hx2 hoth hMw
     exact ⟨σ2, hes, D2, W2, hx2, fun y hy hne => (hoth y hy hne).trans (k.capA hy)⟩
   refine WP.spec_mono (irqDeleteNotificationA (ar := ar) (a := a) D.rel hA
     (by rw [capAtA_eq (st := st)]; exact hc) hbf1 finish empty) ?_

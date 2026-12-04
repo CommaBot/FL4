@@ -6,7 +6,7 @@ slot and the extra slots, with the constructor's pin discharged (`P3/Stage3Pin{V
 theorem past `hlab` are the arm's inputs.
 
 Generated (WS/handoff/tools/gen_planb_scope.py). Named premises: [J] `JSyscallA`, `hcan` (`ptUnmapS1`, `ptUnmapX`),
-`hKt` (`asidAssign`), the `∀ anc` facts of the CNode arms; those of each constructor. New module.
+the `∀ anc` facts of the CNode arms; those of each constructor. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SiteA
 open Aeneas Aeneas.Std Result
@@ -272,17 +272,13 @@ theorem JSyscallA.asidAssign_scopeA
     (hp0 : p ≠ 0#u64)
     (i : U64)
     (hsearch : vspace.decode_loop1 st s base p 0#u64 = ok i)
-    (hfull : i ≠ 512#u64)
-    (hKt : k = .high → ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign (msgLenA info buf)
-          slot (.AsidPool p base) block call cd fp buf extra = ok (core.result.Result.Ok (), s3, a) →
-        ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
-        ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b) :
+    (hfull : i ≠ 512#u64) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot block call cd fp buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
   subst hsl
-  exact ⟨_, Or.inl (VsScopeA.asidAssign (hnvm := Q.nvm) (cte := sl) (hab := Q.F.pin.habs) (p := p) (base := base) (hpool := hpool) (length := (msgLenA info buf)) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := extra) (dst := dst) (hd0 := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (asidAssign_pinA hA hM hPl J hfm Q.F hlab Q.nvm hpool hd0 hex hcap htab hp0 hsearch hfull Q.cov Q.hext Q.hSC hKt)) (hKt := hKt))⟩
+  exact ⟨_, Or.inl (VsScopeA.asidAssign (hnvm := Q.nvm) (cte := sl) (hab := Q.F.pin.habs) (p := p) (base := base) (hpool := hpool) (length := (msgLenA info buf)) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := extra) (dst := dst) (hd0 := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (asidAssign_pinA (block := block) (cd := cd) (fp := fp) hA hM hPl J hfm Q.F hlab Q.nvm hpool hd0 hex hcap htab hp0 hsearch hfull Q.cov Q.hext Q.hSC)))⟩
 
 /-- `VsScopeA.frameMapHi` at the invocation site. -/
 theorem JSyscallA.frameMapHi_scopeA

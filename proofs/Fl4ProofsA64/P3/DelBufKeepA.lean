@@ -149,6 +149,114 @@ theorem BufCover.stepA {Bf : Set (U64 × Fl4SpecA64.Word)} (h : BufCover st T Bf
   rw [hlk] at hl
   exact h t ht x b sb w hx hb0 hl
 
+/-! ## The pins of the tracked buffers (record edit #8b-C2, 12′) -/
+
+/-- **A non-zero IPC-buffer lookup reads a non-device frame cap in the buffer slot, and lies in that frame.** -/
+theorem lookup_frameA {t w : U64} {rcv : Bool} (hl : msg.lookup_ipc_buffer st s rcv t = ok w) (hw : w ≠ 0#u64) :
+    ∃ ptr size rights x1 x2 x3 x4, capA st s (sbWordA t) = .Frame ptr size rights false x1 x2 x3 x4 ∧
+      ∀ bits, size.bits = ok bits → ptr.val + 2 ^ bits.val ≤ 2 ^ 64 →
+        ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val := by
+  have hs : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok (sbWordA t) := by simp [obj.Tcb.slot, lift, sbWordA]
+  unfold msg.lookup_ipc_buffer at hl
+  rw [ipc_buffer_word, bind_ok, hs, bind_ok, Fl4ProofsA64.P1.W7.R.ST.capA_eq, bind_ok] at hl
+  generalize capA st s (sbWordA t) = c at hl ⊢
+  cases c with
+  | Frame ptr size rights dev x1 x2 x3 x4 =>
+    cases dev with
+    | true => exact absurd (ok_inj_ff (show (ok 0#u64 : Result U64) = ok w from hl)).symm hw
+    | false =>
+      refine ⟨ptr, size, rights, x1, x2, x3, x4, rfl, fun bits hbits hfit => ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte] at hl
+      have h30 : bits.val < 31 := by
+        cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← ok_inj_ff hbits] <;> simp
+      have addr : ∀ r : Result U64, (do
+            let bits ← capability.FrameSize.bits size
+            let i ← lift (bits &&& 63#u64)
+            let i1 ← 1#u64 <<< i
+            let i2 ← lift (core.num.U64.wrapping_sub i1 1#u64)
+            let i3 ← lift (L.mem s (ibWordA t) &&& i2)
+            ok (core.num.U64.wrapping_add ptr i3)) = r → r = ok w →
+              ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val := by
+        intro r hr hrw
+        rw [hrw] at hr
+        have h63 : (bits &&& 63#u64).val = bits.val := by
+          rw [UScalar.val_and, show (63#u64 : U64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+          exact Nat.mod_eq_of_lt (by omega)
+        obtain ⟨i1, e1, h1⟩ : ∃ i1 : U64, (1#u64 <<< (bits &&& 63#u64) : Result U64) = ok i1 ∧
+            i1.val = 2 ^ bits.val := by
+          have : (1#u64 <<< (bits &&& 63#u64) : Result U64) ⦃ z => z.val = 2 ^ bits.val ⦄ := by
+            step as ⟨z, hz1, hz2⟩
+            rw [h63] at hz1
+            have hlt : 2 ^ bits.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+            simpa [Nat.shiftLeft_eq, U64.size_def, U64.numBits, Nat.mod_eq_of_lt hlt] using hz1
+          exact spec_existsA this
+        rw [hbits, bind_ok] at hr
+        simp only [lift, bind_ok] at hr
+        rw [e1, bind_ok] at hr
+        have e := congrArg UScalar.val (ok_inj_ff hr)
+        have hpos : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+        have hm : (core.num.U64.wrapping_sub i1 1#u64).val = 2 ^ bits.val - 1 := by
+          have hlt : 2 ^ bits.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+          have h1v : (1#u64 : U64).val = 1 := rfl
+          have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
+          rw [core.num.U64.wrapping_sub_val_eq, h1, h1v, hsz]
+          omega
+        have ha : (L.mem s (ibWordA t) &&& core.num.U64.wrapping_sub i1 1#u64).val < 2 ^ bits.val := by
+          rw [UScalar.val_and, hm, Nat.and_two_pow_sub_one_eq_mod]
+          exact Nat.mod_lt _ hpos
+        rw [wa_valP, Nat.mod_eq_of_lt (by omega)] at e
+        omega
+      split at hl
+      · exact addr _ rfl hl
+      · split at hl
+        · exact absurd (ok_inj_ff hl).symm hw
+        · split at hl
+          · exact addr _ rfl hl
+          · exact absurd (ok_inj_ff hl).symm hw
+  | _ => exact absurd (ok_inj_ff (show (ok 0#u64 : Result U64) = ok w from hl)).symm hw
+
+/-- **The tracked buffers still pinned after a step that keeps or nulls each buffer slot still cover the IPC
+buffers**: a surviving thread's buffer is pinned by its own slot, whose frame is the heap object of the old pin. -/
+theorem BufCover.pinA {Bf : Set (U64 × Fl4SpecA64.Word)} (hH : HeapOK H) (hF : FrameOK st H OS s)
+    (C : BufCover st T Bf r σ') (hO : ∀ t ∈ T, sbWordA t ∈ OS)
+    (k : ∀ t ∈ T, capA st r (sbWordA t) = capA st s (sbWordA t) ∨ capA st r (sbWordA t) = .Null)
+    (pin : ∀ bp ∈ Bf, BufPinA st T OS s bp.1) :
+    BufCover st T {bp | bp ∈ Bf ∧ BufPinA st T OS r bp.1} r σ' := by
+  intro t ht x b sb w hx hb hl
+  obtain ⟨hm, h0⟩ := C t ht x b sb w hx hb hl
+  refine ⟨⟨hm, ?_⟩, h0⟩
+  obtain ⟨ptr, size, rights, x1, x2, x3, x4, hc, hin⟩ := lookup_frameA hl h0
+  have hcs : capA st s (sbWordA t) = .Frame ptr size rights false x1 x2 x3 x4 := by
+    rcases k t ht with e | e
+    · exact e.symm.trans hc
+    · rw [e] at hc; cases hc
+  obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
+  have hp : H ptr = some (.other bits.val) := hF _ (hO t ht) ptr size rights x1 x2 x3 x4 hcs bits hbits
+  have fit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
+    have := hH.fits ptr _ hp; simpa only [HKind.bits] using this
+  obtain ⟨w1, w2⟩ := hin bits hbits fit
+  obtain ⟨t', -, hO', ptr', size', rights', y1, y2, y3, y4, bits', hc', hbits', hw'⟩ := pin _ hm
+  have hp' : H ptr' = some (.other bits'.val) := hF _ hO' ptr' size' rights' y1 y2 y3 y4 hc' bits' hbits'
+  have e0 : bufW w 0#u64 = w := by
+    apply UScalar.eq_of_val_eq
+    unfold bufW
+    simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq]
+  obtain ⟨-, v1, v2⟩ := hw' 0#u64 (by simp)
+  rw [e0] at v1 v2
+  have ep : ptr = ptr' := by
+    by_contra ne
+    have := hH.disj ptr _ ptr' _ hp hp' ne
+    simp only [HKind.bits] at this
+    omega
+  subst ep
+  have eb : bits.val = bits'.val := by
+    rw [hp] at hp'
+    injection hp' with h
+    injection h
+  refine ⟨t, ht, hO t ht, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, fun j hj => ?_⟩
+  rw [eb]
+  exact hw' j hj
+
 end
 
 end

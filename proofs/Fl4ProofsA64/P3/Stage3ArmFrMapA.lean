@@ -334,7 +334,8 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         have hns : ¬ SlotWordA (cslotAddrA cte) (peAF q' j) := fun h => vr.os _ hv (slotWord_inOS hO hx h)
         exact (wP.mem_eq hbal hne).trans (wS.mem_eq hbal hns)
       · exact ⟨J1.bufOff.os, fun b hb => by rw [hk31]; exact J1.bufOff.vs b hb,
-          fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw⟩)
+          fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepM fun u hu => by rw [capE3 u hu]; exact hMs2 u hu⟩)
   obtain ⟨_, _, s3', a3', σ3', hw, P, Ac', -, hσk, HSsk, HSvk, -, -, Jf, e1, e2, e3, e4⟩ := main
   subst e1 e2 e3 e4
   exact ⟨x', ivp, σ3', Ac', hk, hset, hD, hperf, Jf, (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩

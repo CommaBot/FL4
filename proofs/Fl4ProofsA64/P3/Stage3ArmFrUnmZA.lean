@@ -156,7 +156,11 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
             (fun q' ao h => HS.keep (σ := stUpdA σ σ.curThread x .restart) h (fun _ _ e => by cases e)
               (fun _ e => by cases e)) J1.unmPt
           bufOff := ⟨J1.bufOff.os, fun b hb => by rw [hksw]; exact J1.bufOff.vs b hb,
-            fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw⟩
+            fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepF fun t ht hO _ _ r x1 x2 x3 x4 e => ⟨ht, hO, by
+            by_cases e1 : sbWordA t = cslotAddrA cte
+            · rw [e1, c1] at e; cases e; exact ⟨_, _, _, _, _, by rw [e1]; exact hcx⟩
+            · exact ⟨r, x1, x2, x3, x4, by rw [hco _ hO e1]; exact e⟩⟩⟩
           bufCover := BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st
             (fun t ht => (J1.j.1.thT t).2 ht) HS ib (fun t ht => hMs2 _ (sbS t ht))
           bufNative := BufNativeA.mapA J1.bufNative (fun t ht q' sz' rr dv' m' e' a'' v' h => by

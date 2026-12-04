@@ -1573,7 +1573,7 @@ theorem JStage3TA.of_vcpuStepA
       ipcHeapCov := J.ipcHeapCov
       zombieNoVcpu := hZombNoVc
       zombieTcb := J.zombieTcb.keepA capE
-      bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw' }) hk rfl rfl rfl rfl rfl rfl capE
+      bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw' }) hk rfl rfl rfl rfl rfl rfl rfl capE
       vsOk := vsOk'
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vcpuStepA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vcpuStepA HS)

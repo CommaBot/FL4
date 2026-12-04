@@ -146,12 +146,43 @@ instance J7LA.ppA (R : Set U64 → JSlotA S) : J7PpA st (J7LA st R) :=
     exact ⟨Pt, Ub, vr, arm, link, vcks⟩⟩
 
 set_option maxHeartbeats 1000000 in
+/-- The IPC placement at fewer tracked buffers. -/
+theorem Endp.IPlacedA.monoBfA {N T E R : Set U64} {Bf Bf' : Set (U64 × Fl4SpecA64.Word)}
+    (h : Endp.IPlacedA N T E R Bf) (sub : Bf' ⊆ Bf) : Endp.IPlacedA N T E R Bf' := by
+  have bw : ∀ w, BufW Bf' w → BufW Bf w := fun w ⟨bp, hbp, rest⟩ => ⟨bp, sub hbp, rest⟩
+  exact
+    { n := h.n
+      e :=
+        { tcb := h.e.tcb
+          ep := h.e.ep
+          rep := h.e.rep
+          et := h.e.et
+          rt := h.e.rt
+          er := h.e.er
+          balign := fun w g => h.e.balign w (bw w g)
+          bt := fun w g => h.e.bt w (bw w g)
+          be := fun w g => h.e.be w (bw w g)
+          br := fun w g => h.e.br w (bw w g)
+          binj := fun bp hbp bq hbq => h.e.binj bp (sub hbp) bq (sub hbq) }
+      ne := h.ne
+      nr := h.nr
+      nb := fun q hq w g => h.nb q hq w (bw w g) }
+
+/-- The scheduler placement at fewer tracked buffers. -/
+theorem Endp.IpcSchedPlacementA.monoBfA {th : TypedHeapA} {N E R : Set U64} {Bf Bf' : Set (U64 × Fl4SpecA64.Word)}
+    (h : IpcSchedPlacementA th N E R Bf) (sub : Bf' ⊆ Bf) : IpcSchedPlacementA th N E R Bf' :=
+  { notification := h.notification
+    endpoint := h.endpoint
+    reply := h.reply
+    buffer := fun w ⟨bp, hbp, rest⟩ => h.buffer w ⟨bp, sub hbp, rest⟩ }
+
 /-- **`JStage3TA` across a write of slot words** (module docstring). -/
 theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s a σ m)
+    {Bf' : Set (U64 × Fl4SpecA64.Word)} (sub : Bf' ⊆ Bf)
     {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
     (HS : SpecSlotA σ σ') (hm : σ'.machineState = σ.machineState)
     (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
@@ -160,7 +191,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (sidle : SIdleA σ' m n)
     (objAlloc : ObjAllocA (st := st) { Z with G := G' } H OS s')
     (idleAnchor : IdleAnchorOffA (st := st) OS s')
-    (bufCover : BufCover st Z.T Bf s' σ')
+    (bufCover : BufCover st Z.T Bf' s' σ')
     (bufNative : BufNativeA Z.T (L.mem s'))
     (deadExt : DeadExtA st { Z with G := G' } OS Rp stack s' σ')
     (specFree : SpecFreeA st OS s' σ')
@@ -174,14 +205,14 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (finCov : FinCovA Z.th σ')
     (zombieNoVcpu : ZombieTcbNoVcpuA st OS s')
     (zombieTcb : ZombieTcbTA st H OS s')
-    (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
+    (bufOff : BufOffA st { Z with G := G' } OS s' Bf')
     (zombieBnd : UtZombieA st OS s')
     (devUtOff : DevUtOffA st { Z with G := G' } H OS ia ie s')
     (capTy : CapTyA st H OS s')
     (ciSc : ∀ u ∈ OS, ∀ p b, capA st s' u = .SchedContext p b → specPtr p ≠ m.idleScOf m.curCore)
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7LA st Rj { Z with G := G' } H OS s' σ' m) :
-    JStage3TA st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s' a σ' m := by
+    JStage3TA st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf' stack κ n J5 (J7LA st Rj) s' a σ' m := by
   have hk := w.1
   have hc := w.2.1
   have hH := J.ent.heap
@@ -348,13 +379,13 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       sr := sr
       scCov := fun p x k h => J.scCov p x k (bS _ _ _ h)
       scSize := fun c hcm x k h => J.scSize c hcm x k (bS _ _ _ h)
-      ep := ep
+      ep := { ep := ep.ep, reply := ep.reply, tcb := ep.tcb, buf := fun bp h => ep.buf bp (sub h) }
       ntfn := ntfn
       reply := reply
       bufCover := bufCover
       bufNative := bufNative
-      iplaced := J.iplaced
-      ipcPlace := J.ipcPlace
+      iplaced := J.iplaced.monoBfA sub
+      ipcPlace := J.ipcPlace.monoBfA sub
       idleNoFault := idleNoFault
       mcp := mcp
       yieldRel := yieldRel
@@ -401,7 +432,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun h => J.capw_domA h hd))
       bufVs := by
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
-        exact J.bufVs
+        exact fun b ⟨bp, hbp, r⟩ => J.bufVs b ⟨bp, sub hbp, r⟩
       bufAl := fun t ht y h => by
         obtain ⟨x, hx, e⟩ := bT _ y h
         have h0 : y.tcbIpcBuffer = x.tcbIpcBuffer := by

@@ -551,7 +551,29 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
             (utSchedPage_subA (st := st) (Z := Z) (Z' := dropZA D Z) (OS := OS) (OS' := dropSetA D OS) (s := s)
               (utDropSet_subA _) (utDropSet_subA _) (utDropSet_subA _) (utDropSet_subA _) (utDropSet_subA _)
               (utDropSet_subA _) hq)
-          vcw := fun b ⟨bp, hbp, e⟩ v hv => J.bufOff.vcw b ⟨bp, hbp.1, e⟩ v hv.1 }
+          vcw := fun b ⟨bp, hbp, e⟩ v hv => J.bufOff.vcw b ⟨bp, hbp.1, e⟩ v hv.1
+          pin := fun bp hbp => (J.bufOff.pin bp hbp.1).keepF fun t ht hO _ _ r x1 x2 x3 x4 e => by
+            have hs : IsSlotA Z.th (sbWordA t) :=
+              ⟨t, Or.inr ⟨(J.j.1.thT t).2 ht, 2, by simp [tcbSlotsA], (bufSlot_eqA t).symm⟩⟩
+            have hs' : IsSlotA (dropThA D Z.th) (sbWordA t) := by
+              by_contra h
+              have := C.gone _ hO hs h
+              rw [e] at this
+              cases this
+            have kt : specPtr t ∉ D := by
+              obtain ⟨q, k, hq, h1, h2⟩ := ut_ownerA J.j.1.place (fun q k h => (dropThA_someA.1 h).2) hs'
+              have ht' : Z.th t = some .tcb := (J.j.1.thT t).2 ht
+              have tfit := J.j.1.place.fit t _ ht'
+              have : q = t := by
+                by_contra ne
+                have a := J.j.1.place.apart q t k .tcb (dropThA_someA.1 hq).2 ht' ne
+                have v : (sbWordA t).val = t.val + 64 := by
+                  rw [sbWordA_eq]; exact (wa_valP _ _).trans (Nat.mod_eq_of_lt (by
+                    simp only [ObjKindA.size] at tfit; simp; omega))
+                have z : (ObjKindA.tcb).size = 4096 := rfl
+                omega
+              exact this ▸ (dropThA_someA.1 hq).1
+            exact ⟨⟨ht, kt⟩, ⟨hO, C.slotOff _ hs'⟩, r, x1, x2, x3, x4, e⟩ }
       deadExt :=
         { vcpu := hde.1
           reply := hde.2.1

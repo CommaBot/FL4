@@ -16,7 +16,7 @@ frame outside the kernel window (`hdev`).
 **`ptr ∉ Z.S1` is strong**: `Retype` puts every new page table into `Z.S1` (`utS1NewA`, type 11) and the unmap arms
 keep it there, so `ptMapS1_recA` covers no table made by `Retype`.
 
-Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables), `hdev`, `hKt`. New module.
+Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables), `hdev`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3VsArmFactsA
 import Fl4ProofsA64.P3.Stage3VsNoPreA
@@ -278,12 +278,6 @@ theorem JSyscallA.frameMapHi_runA (hlab : info.label = fl4_abi.label.ARMPageMap)
 /-- **`ARMASIDPoolAssign`** (module docstring). -/
 theorem JSyscallA.asidAssign_runA (hlab : info.label = fl4_abi.label.ARMASIDPoolAssign) {p base : U64}
     {block call cd : Bool} (hpool : capA st s slot = .AsidPool p base)
-    -- [J] (record edit #8) see `JStage3A.asidAssignA`: assigning a high window
-    (hKt : ∀ x0 y mp asid, Aeneas.Std.Array.index_usize extra 0#usize = ok x0 → capA st s x0 = .HighVSpace y mp asid →
-      ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign (msgLenA info buf)
-          slot (.AsidPool p base) block call cd false buf extra = ok (core.result.Result.Ok (), s3, a) →
-        ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
-        ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b)
     {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) block call cd false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
@@ -379,9 +373,7 @@ theorem JSyscallA.asidAssign_runA (hlab : info.label = fl4_abi.label.ARMASIDPool
     exact J.asidAssign_scopeA hA hM hPl hfm Q hlab (p := p) (base := base) (hpool := hpool) (block := block)
       (call := call) (cd := cd) (fp := false) (dst := y.2) (hd0 := hd0) (hex := hx') (k := k) (root := root)
       (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hc') (htab := htab) (hp0 := fun h => hp0 (hpp.trans h)) (i := i) (hsearch := ei)
-      (hfull := hfull) (hKt := fun hk => by
-        subst hk
-        exact hKt x0 root false oldAsid hx0 hc)
+      (hfull := hfull)
   cases hv : capA st s x0 <;> rw [hv] at h <;> dsimp only at h <;> try exact (bad rfl h).elim
   case Pml4 q b asid1 =>
     cases b
