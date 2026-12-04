@@ -6,6 +6,8 @@ caller's Restart (`of_restartCurA`, the base record), `update_consumed` (the SC'
 `schedContextUpdateConsumed`, a `RefK` step: `scConsumed_refKA`), then the one-word reply of the consumed time and the
 caller's Running (`replyOneMidA`, the relations at the state after `update_consumed`).
 
+The reply part is `JSyscallA.consumedReplyA`, shared with YieldTo's reply arm.
+
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmax`, `htu`; [S] `h1`
 (`numNodes = 1`, the remote stall). New module.
 -/
@@ -40,31 +42,61 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-  {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
+  {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- The remote stall on an SC cap's bound thread is a no-op on one node. -/
+theorem JSyscallA.scStallA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    {slot sc sz : U64} (hslot : slot ∈ OS) (hcap : capA st s slot = .SchedContext sc sz) :
+    (if L.mem s (scTcbA sc) != 0#u64 then smp.remote_tcb_stall st ar s a (L.mem s (scTcbA sc)) else ok (s, a)) =
+      ok (s, a) := by
+  have T0 := J.toJStage3A.toTA J.sact J.noSwitch
+  have hH : H sc = some (.sc sz.val) := (T0.capTy slot hslot).2.2.2.1 sc sz hcap
+  have hcH : sc ∈ H.scs := ⟨_, hH⟩
+  by_cases h0 : L.mem s (scTcbA sc) = 0#u64
+  · rw [h0]; rfl
+  · have ht : L.mem s (scTcbA sc) ∈ Z.T := by rw [← J.tcbs]; exact T0.blkA.2.2.1.2.2.yt.1 sc hcH h0
+    rw [if_pos (bne_iff_ne.2 h0)]
+    exact T0.stall_singleA hCs h1 ht
+
+/-- The caller's `Restart` at a syscall entry. -/
+theorem JSyscallA.restartCurEqA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) :
+    sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) := by
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
+  obtain ⟨-, -, hst, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
+    RS.sym RS.run hnvm RS.cur RS.vs RS.vc
+  exact hst
 
 set_option maxHeartbeats 4000000 in
-/-- **SchedContext Consumed at a syscall entry** (module docstring). -/
-theorem JSyscallA.scConsumedA
-    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hfm : A64FrameMasks st s)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+/-- **The consumed-time reply at a syscall entry**: the caller's `Restart`, `update_consumed` on the SC of the slot's
+cap, the one-word reply and `Running` (shared by Consumed and YieldTo's reply arm). `fin` is `decodeFinA`'s output for
+the caller's decode at the final state. -/
+theorem JSyscallA.consumedReplyA (hA : P0.ArchTotal ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    {slot lbl len buf sc sz : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot sc sz : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hlbl : lbl = fl4_abi.label.SchedContextConsumed) :
-    ∃ xc σ1 σ2 d σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (call : Bool)
+    (fin : ∀ c su, schedcontext.update_consumed st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a sc = ok (c, su) →
+      ∀ s', vspace.reply1 st su (L.curW s) call c = ok s' → ∀ σX : State Unit,
+        SysL st H Z.Cs OS ia ie s' ∧ SymL st H Z.Cs s' ∧ Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' ∧
+          J7A st (J7R2A st ar nA) Z H OS s' σX m) :
+    ∃ xc σ1 c su σ2 σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-      invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+      schedcontext.update_consumed st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a sc = ok (c, su) ∧
+      Fl4SpecA64.returnConsumed (Z := Unit) (scNameA m sc) σ1 = ({(wordsFromTime c.bv, σ2)}, False) ∧
       ((), σ3) ∈ ((do
-        Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
+        Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, wordsFromTime c.bv))
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
-      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-        ok (.Ok (), s3, a) ∧
+      vspace.reply1 st su (L.curW s) call c = ok s3 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+        (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
   -- the entry: restart, the SC, the stall
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
@@ -76,14 +108,6 @@ theorem JSyscallA.scConsumedA
   have hc : sc ∈ Z.C := by rw [← J.scs]; exact hcH
   have hci : specPtr sc ≠ m.idleScOf m.curCore := T0.ciSc slot hslot sc sz hcap
   have hname : scNameA m sc = specPtr sc := by unfold scNameA; rw [if_neg hci]
-  have htSc : obj.Sc.tcb st sc s = ok (L.mem s (scTcbA sc)) := eq_of_spec_fd (P1.obj.Sc.tcb.spec s sc)
-  have hstall : (if L.mem s (scTcbA sc) != 0#u64 then smp.remote_tcb_stall st ar s a (L.mem s (scTcbA sc))
-      else ok (s, a)) = ok (s, a) := by
-    by_cases h0 : L.mem s (scTcbA sc) = 0#u64
-    · rw [h0]; rfl
-    · have ht : L.mem s (scTcbA sc) ∈ Z.T := by rw [← J.tcbs]; exact T0.blkA.2.2.1.2.2.yt.1 sc hcH h0
-      rw [if_pos (bne_iff_ne.2 h0)]
-      exact T0.stall_singleA hCs h1 ht
   set s1 := L.wr s (stA (L.curW s)) sched.TS_RESTART with hs1
   set σ1 := stUpdA σ σ.curThread xc .restart with hσ1
   have sact1 : SActA σ1 :=
@@ -261,9 +285,54 @@ theorem JSyscallA.scConsumedA
     subst e'
     have haf := J.sq.inR _ J.sq.cur _ hq
     exact ((J.sq.released _ (by rw [J.tcbs]; exact htZ)).2 (by rw [haf]; exact hq)) RS.cur.1
-  -- the program
-  have hprog : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-      (do let s4 ← vspace.reply1 st su t call c; ok (core.result.Result.Ok (), s4, a)) := by
+  -- the reply
+  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb
+    (fun u hu O h h8 => tcbW u hu O (by omega) h8) srU epM ntM rpM mcpM yM LI.sinv LI.sidle rvM bqM (J1.schedValid.refKA RK) blkM
+    srU.sch.curThread hx1 rfl (by rw [hcurU, hscU]; exact hsc) (by rw [hcurU, hscU]; exact RS.cur.2.2)
+    (by rw [hcurU, hiqU]; exact RS.cur.1) hrq (by rw [hcurU, hscU]; exact hwC)
+    (by rw [hcurU, hscU]; exact hscx) (by rw [hcurU, hscU]; exact hpos) call c
+    (fun s' h2 σX => fin c su hu s' (by rw [← hcurU]; exact h2) σX)
+  rw [hcurU] at R
+  obtain ⟨s3, e3, σ3, hrun, Q, Rl, J2⟩ := exists_of_specA R
+  have hwft : wordsFromTime c.bv = [c.bv] := by simp [wordsFromTime, ucast]
+  refine ⟨xc, σ1, c, su, σu, σ3, s3, hkc, rfl, hsp, hu, ?_, by rw [hwft]; exact hrun, e3, Q, Rl, J2⟩
+  change Fl4SpecA64.returnConsumed (Z := Unit) (scNameA m sc) σ1 = _
+  unfold Fl4SpecA64.returnConsumed
+  rw [nd_bind_oneSc hsp2]
+  rfl
+
+set_option maxHeartbeats 4000000 in
+/-- **SchedContext Consumed at a syscall entry** (module docstring). -/
+theorem JSyscallA.scConsumedA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {slot lbl len buf sc sz : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hlbl : lbl = fl4_abi.label.SchedContextConsumed) :
+    ∃ xc σ1 σ2 d σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+      ((), σ3) ∈ ((do
+        Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
+        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (.Ok (), s3, a) ∧
+      ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+  have hstall : (if L.mem s (scTcbA sc) != 0#u64 then smp.remote_tcb_stall st ar s a (L.mem s (scTcbA sc))
+      else ok (s, a)) = ok (s, a) := J.scStallA hCs h1 hslot hcap
+  have htSc : obj.Sc.tcb st sc s = ok (L.mem s (scTcbA sc)) := eq_of_spec_fd (P1.obj.Sc.tcb.spec s sc)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have hst : sched.set_thread_state st s (L.curW s) sched.TS_RESTART =
+      ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) := J.restartCurEqA hext hslot hcov
+  have hprog : ∀ c su, schedcontext.update_consumed st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a sc = ok (c, su) →
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        (do let s4 ← vspace.reply1 st su (L.curW s) call c; ok (core.result.Result.Ok (), s4, a)) := fun c su hu => by
     rw [hcap, decodeSc_programA, if_neg Bool.false_ne_true, hlbl, sc_decode_consumed_eqA, htSc, bind_ok, hstall,
       bind_ok]
     simp only [uncurry_apply_pair]
@@ -271,31 +340,23 @@ theorem JSyscallA.scConsumedA
     unfold schedcontext.set_consumed vspace.reply1
     rw [hu, bind_ok]
     cases call <;> simp [Std.bind_assoc] <;> rfl
-  -- the reply
-  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb
-    (fun u hu O h h8 => tcbW u hu O (by omega) h8) srU epM ntM rpM mcpM yM LI.sinv LI.sidle rvM bqM (J1.schedValid.refKA RK) blkM
-    srU.sch.curThread hx1 rfl (by rw [hcurU, hscU]; exact hsc) (by rw [hcurU, hscU]; exact RS.cur.2.2)
-    (by rw [hcurU, hiqU]; exact RS.cur.1) hrq (by rw [hcurU, hscU]; exact hwC)
-    (by rw [hcurU, hscU]; exact hscx) (by rw [hcurU, hscU]; exact hpos) call c
-    (fun s' h2 σX => by
+  obtain ⟨xc, σ1, c, su, σ2, σ3, s3, hkc, e1, hsp, hu, hret, hrun, e3, Q, Rl, J2⟩ :=
+    J.consumedReplyA hA hmax htu hslot hcov hcap hext call (fun c su hu s' h2 σX => by
       have hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-          ok (core.result.Result.Ok (), s', a) := by rw [hprog, ← hcurU, h2, bind_ok]
+          ok (core.result.Result.Ok (), s', a) := by rw [hprog c su hu, h2, bind_ok]
       obtain ⟨-, -, sysl, symL, -, userOK, j7⟩ := J.decodeFinA hA hM hPl hfm hslot hcov
         (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
         (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
           DecArmS1aC, capFam])
         (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σX m
       exact ⟨sysl, symL, userOK, j7⟩)
-  rw [hcurU] at R
-  obtain ⟨s3, e3, σ3, hrun, Q, Rl, J2⟩ := exists_of_specA R
-  have hwft : wordsFromTime c.bv = [c.bv] := by simp [wordsFromTime, ucast]
-  refine ⟨xc, σ1, σu, wordsFromTime c.bv, σ3, s3, hkc, rfl, hsp, ?_, by rw [hwft]; exact hrun, ?_, Q, Rl, J2⟩
-  · rw [← hname]
-    change Fl4SpecA64.returnConsumed (Z := Unit) (scNameA m sc) σ1 = _
-    unfold Fl4SpecA64.returnConsumed
-    rw [nd_bind_oneSc hsp2]
-    rfl
-  · rw [hprog, e3, bind_ok]
+  refine ⟨xc, σ1, σ2, wordsFromTime c.bv, σ3, s3, hkc, e1, hsp, ?_, hrun, ?_, Q, Rl, J2⟩
+  · have T0 := J.toJStage3A.toTA J.sact J.noSwitch
+    have hci : specPtr sc ≠ m.idleScOf m.curCore := T0.ciSc slot hslot sc sz hcap
+    have hname : scNameA m sc = specPtr sc := by unfold scNameA; rw [if_neg hci]
+    rw [← hname]
+    exact hret
+  · rw [hprog c su hu, e3, bind_ok]
 
 end
 
