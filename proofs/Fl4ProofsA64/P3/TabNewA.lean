@@ -64,7 +64,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 1000000 in
 /-- **`TabOffA` for the table being mapped** (module docstring). -/
 theorem tabOff_newA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {ptr : U64} (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {ptr : U64} (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
     (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y) (N : NewTabA (L := L) Z s ptr) :
     TabOffA (L := L) Z m s ptr := by
   obtain ⟨t0, hk0, -, -⟩ := UP.spec
@@ -194,7 +194,7 @@ theorem PtMapPostGA.liftTA {OS : Set U64} {sl ptr : U64}
 /-- **Stage-1 `ARMPageTableMap` with `JAtZAX` and `TabOffA` after it** (module docstring): `pt_map_jA` with `TabOffA`
 for every table of `insert ptr Z.S1` at the entry (for `ptr`: `tabOff_newA`), and so at the post state. -/
 theorem pt_map_jTA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {ptr asid0 va0 : U64} {mp : Bool} (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr mp asid0 va0)
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
@@ -216,7 +216,7 @@ theorem pt_map_jTA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp T
 
 /-- **`hTO` of `pt_map_jTA` from `pt_map_jA`'s and the new table's facts** (`tabOff_newA`). -/
 theorem tabOff_insNewA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {ptr : U64} (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {ptr : U64} (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
     (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y) (N : NewTabA (L := L) Z s ptr)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) : ∀ q ∈ insert ptr Z.S1, TabOffA (L := L) Z m s q := by
   intro q hq
@@ -258,7 +258,7 @@ theorem PgMapRelGA.liftTA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {OS : Set
 hypotheses, and `TabOffA` for every Stage-1 table at the post state (`MapJA`'s `ksb` / `cpu`, `TabOffA.of_ksA`). -/
 theorem page_map_jTA (ar : machine.Arch A) (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {fp asid0 va0 rt : U64} {sz : capability.FrameSize} {dev mp : Bool}
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp false asid0 va0)

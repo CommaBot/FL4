@@ -276,7 +276,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (K : ArchKeepsA ar AR)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
     (hEO : ExtTabOffA (L := L) Z m s)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))

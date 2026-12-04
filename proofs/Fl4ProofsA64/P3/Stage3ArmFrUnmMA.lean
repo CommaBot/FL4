@@ -95,7 +95,7 @@ variable {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
 set_option maxHeartbeats 1000000 in
 /-- **`setcap_coreA`, with the spec slot step and the write set exported.** -/
 theorem setcap_core2A (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (J2 : JAtZAX (L := L) AR Z s2 a σ2 m) (hk : OSKeep st OS s s2) (hks : L.ksb s2 = L.ksb s)
     (hcpu : L.cpu s2 = L.cpu s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {c0 c : capability.Cap}
     {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
@@ -252,7 +252,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (K : ArchKeepsA ar AR)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (length buf : U64) (call : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (fp rt asid va : U64) (sz : capability.FrameSize)

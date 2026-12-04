@@ -108,7 +108,7 @@ theorem PgShapeA.okA {ar : machine.Arch A} {sl fp rt : U64} {sz : capability.Fra
 set_option maxHeartbeats 4000000 in
 /-- **The success path of the Stage-1 `ARMPageMap`** (module docstring). -/
 theorem page_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {fp asid0 va0 rt : U64} {sz : capability.FrameSize} {dev mp : Bool}
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp false asid0 va0)

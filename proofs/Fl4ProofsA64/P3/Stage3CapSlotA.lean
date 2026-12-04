@@ -146,6 +146,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
+    (utWin : UtWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m := by
@@ -167,6 +168,11 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have tw : ∀ t ∈ Z.T, ∀ K : U64, 224 ≤ K.val → K.val + 8 ≤ 4096 → K.val % 8 = 0 →
       L.mem s' (wa t K) = L.mem s (wa t K) := fun t ht K h0 hK h8 =>
     fld t (by rw [J.tcbs]; exact ht) K h0 (by omega) h8
+  have vk : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o) := by
+    obtain ⟨_, _, _, _, arm7, -⟩ := J.j7
+    intro v hv o h1 h2
+    obtain ⟨al, nw⟩ := vcw_notCapWA hH arm7.vh J.vcOS hv h1 h2
+    exact w.mem_eq al nw
   -- the spec side
   obtain ⟨SS, NB⟩ := Endp.SpecSlotA.sstepA HS
   have kS : ∀ p x k, σ.kheap p = some (.schedContext x k) → σ'.kheap p = some (.schedContext x k) :=
@@ -387,6 +393,16 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       fhOK := fhOK
       zwf := zwf
       schedValid := J.schedValid.ofSlot HS
+      utWin := utWin
+      vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => by
+          have h0 := vk v hv 0#u64 (by simp) (by simp)
+          rwa [wa_zeroVcA] at h0) (fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)) J.vcBack
+      runBack := runBack_keepA J.vcRun.run (fun t ht => tw t ht 3672#u64 (by simp) (by simp) (by simp))
+        (fun v hv => vk v hv 24#u64 (by simp) (by simp)) J.runBack
+      vcSnap := J.vcSnap.keepA vk (fun v _ x hx => HS.back hx (fun _ _ e => by cases e) (fun _ e => by cases e))
+      vcOS := J.vcOS
+      userFr := userFr
+      bfSpec := J.bfSpec
       j5 := j5
       j7 := j7 }
 

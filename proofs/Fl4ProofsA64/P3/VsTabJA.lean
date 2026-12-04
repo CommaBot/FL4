@@ -448,21 +448,21 @@ variable {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
 
 /-- (gen 22) **The restart site** (the case hypotheses of `JEntA.restartA` and the relation's slots in `OS`, as
 `restart_setcapA` takes them), bundled. -/
-structure RsSiteA (Z : XSetsA) (H : Heap) (OS Ac Pp Tb : Set U64) (s : S) : Prop where
+structure RsSiteA (Z : XSetsA) (H : Heap) (OS Ac Pp Tb : Set U64) (Lv : U64 → Nat) (s : S) : Prop where
   pl : ∃ (Rp Nt : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (sp : U64),
     SysPlace st H Z.Cs H.frame Rp Nt OS s extra sp
   sym : SymL st H Z.Cs s
   run : Runnable (L.mem s (stA (L.curW s)))
   cur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
     L.mem s (scA (L.curW s)) ∈ Ac
-  vs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s)
+  vs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s)
   vc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64
   sub : ∀ y, IsSlotA Z.th y → y ∈ OS
 
 set_option maxHeartbeats 2000000 in
 /-- **The caller's restart and the in-place cap write, with `JAtZAX` after them** (module docstring). -/
 theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {c : capability.Cap} {sc : Fl4SpecA64.Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc) :
     ∃ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) ∧

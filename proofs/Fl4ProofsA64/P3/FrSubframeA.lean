@@ -1595,7 +1595,7 @@ private theorem dec_deriveSubA (calling : Bool) (args : List Fl4SpecA64.Data) (x
 covering all error paths and the CDT-extending `insert_subframes` success loop. -/
 theorem derive_subframe_jA
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
@@ -1924,7 +1924,7 @@ covers every label (49 `ARMPageMap`, 50 `ARMPageUnmap`, 51–54 page cache flush
 56 `ARMPageTestAndClearAccessed`, 57 `ARMPageGetAddress`, and all illegal labels). -/
 theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)

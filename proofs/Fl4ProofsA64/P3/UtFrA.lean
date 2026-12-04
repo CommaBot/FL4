@@ -314,10 +314,11 @@ theorem utFi_specZeroA {σ σ' : State Unit} (h : SpecZeroFreeA st OS s σ) (H :
 /-- J2's references across the cap rewrite. -/
 theorem utFi_deadExtA (hx : x ∈ OS) {Z : XSetsA} {Rp : Set U64} {stack : U64 → List U64} {σ σ' : State Unit}
     (h : DeadExtA st Z OS Rp stack s σ) (H : UtCnStepA σ σ')
-    (ht : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) :
+    (ht : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (hv24 : ∀ v ∈ Z.V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) :
     DeadExtA st Z OS Rp stack s' σ' := by
   refine ⟨fun v hv hd y hy => ?_, fun r hr hd => h.reply r hr ((utFi_deadA F hx).1 hd), fun j q hq hd => ?_,
-    fun t htt hd => ?_⟩
+    fun t htt hd => ?_, fun v hv hd => by rw [hv24 v hv]; exact h.vcDeadRun v hv ((utFi_deadA F hx).1 hd)⟩
   · exact h.vcpu v hv ((utFi_deadA F hx).1 hd) y (H.back hy (fun _ _ e => by cases e))
   · rw [H.asid] at hq
     exact h.asid j q hq ((utFi_deadA F hx).1 hd)

@@ -51,7 +51,7 @@ def PtMapShapeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (sl pt
 set_option maxHeartbeats 4000000 in
 /-- **The success path of the Stage-1 `ARMPageTableMap`** (module docstring). -/
 theorem pt_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {ptr asid0 va0 : U64} {mp : Bool} (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr mp asid0 va0)
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)

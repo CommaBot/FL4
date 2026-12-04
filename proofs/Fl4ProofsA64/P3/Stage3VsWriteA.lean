@@ -437,7 +437,10 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           asid := fun i p h hd => J.deadExt.asid i p (HS.asid _ _ h) (dead _ p hd)
           tvcpu := fun t ht hd => by
             rw [tw t ht 3664#u64 (by simp) (by simp)]
-            exact J.deadExt.tvcpu t ht (dead _ t hd) }
+            exact J.deadExt.tvcpu t ht (dead _ t hd)
+          vcDeadRun := fun v hv hd => by
+            rw [keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)]
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
       specFree :=
         { heap := fun p h => HS.none (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [hcdt] at h; exact h) p (free _ _ hf)
@@ -506,6 +509,25 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         rw [capE _ (hsub _ (isSlot_fhA ((J.sr.thT t).2 ht)))]; exact J.fhOK t ht
       zwf := DelInvA.keepW J.zwf fun y hy => capE y (hsub y hy)
       schedValid := J.schedValid.ofVs HS
+      utWin := J.utWin.keepA capE
+      vcBack := vcBack_keepA J.vcRun.vtcb
+        (fun v hv => keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
+        (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) J.vcBack
+      runBack := runBack_keepA J.vcRun.run (fun t ht => tw t ht 3672#u64 (by simp) (by simp))
+        (fun v hv => keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))
+        J.runBack
+      vcSnap := J.vcSnap.keepA (fun v hv o h1 h2 => keep _ (by
+          have := J.ap.vcAl v hv
+          unfold Aligned at this ⊢
+          rw [wa_valm, Nat.mod_mod_of_dvd _ (by norm_num : 8 ∣ 2 ^ 64)]; omega)
+          (fun hp => vr.vc _ (V _ hp) ⟨v, hv, o, h1, h2, rfl⟩))
+        (fun v _ x hx => by
+          rcases HS.kh (specPtr v) with e | ⟨_, a2, -, e2, -, nv⟩
+          · rw [← e]; exact hx
+          · rw [hx] at e2; cases e2; exact absurd rfl (nv x))
+      vcOS := J.vcOS
+      userFr := J.userFr.keepA capE hdp
+      bfSpec := J.bfSpec
       j5 := j5
       j7 := j7 }
 

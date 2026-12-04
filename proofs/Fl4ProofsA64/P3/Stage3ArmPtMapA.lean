@@ -201,7 +201,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s s3 : S} {a a3 : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {ptr asid0 va0 : U64}
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr false asid0 va0)
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr) (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y)
@@ -509,7 +509,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po, ?_, ?_, hunm9,
           ⟨J1.bufOff.os, fun b hb hf => ?_, fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw⟩,
           J7A.growPtMapA hx hnew (fun _ h => h) hj7,
-          fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkS1A hH12 hp0), fun h => ⟨h.vcpu, h.reply, h.asid, h.tvcpu⟩,
+          fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkS1A hH12 hp0), fun h => ⟨h.vcpu, h.reply, h.asid, h.tvcpu, h.vcDeadRun⟩,
           fun h => ⟨fun u hu q0 b0 fi hc p0 bytes hp0 => h.obj u hu q0 b0 fi hc p0 bytes (JointObjectA.shrinkS1A hH12 hp0),
             h.ks, h.idle, h.sep⟩,
           fun h => h,

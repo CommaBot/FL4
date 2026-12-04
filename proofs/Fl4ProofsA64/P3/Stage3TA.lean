@@ -341,7 +341,13 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k)
     (ptCapIn : PtCapInA Z (L.mem s)) (symL : SymL st H Z.Cs s)
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (zwf : DelInvA st Z.th s) (schedValid : SchedValidA σ) :
+    (zwf : DelInvA st Z.th s) (schedValid : SchedValidA σ)
+    (utWin : UtWinCapA st OS s)
+    (vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (core.num.U64.wrapping_add (L.mem s v) 3664#u64) = v)
+    (runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 →
+      L.mem s (core.num.U64.wrapping_add (L.mem s (runVcpuA t)) 24#u64) = t)
+    (vcSnap : VcpuStateSnapA Z.V (L.mem s) σ) (vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
+    (userFr : UserFrSpecA st OS s σ) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m where
   sys := ⟨J.ent, sysl⟩
   j := J.j
@@ -413,6 +419,13 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   fhOK := fhOK
   zwf := zwf
   schedValid := schedValid
+  utWin := utWin
+  vcBack := vcBack
+  runBack := runBack
+  vcSnap := vcSnap
+  vcOS := vcOS
+  userFr := userFr
+  bfSpec := bfSpec
   j5 := J.j5
   j7 := J.j7
 
