@@ -1909,3 +1909,5 @@ import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3SendNoblockA
 import Fl4ProofsA64.P3.Stage3ReplyDetachedA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
+import Fl4ProofsA64.P3.Stage3IpcGlueUA
+import Fl4ProofsA64.P3.Stage3SendRecvFactsA
