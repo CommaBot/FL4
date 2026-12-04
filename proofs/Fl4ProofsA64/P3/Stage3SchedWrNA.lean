@@ -237,7 +237,7 @@ theorem JStage3A.hrt_qblkA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
 /-- **`JStage3A` across a scheduler or IPC-object step that may also write words `X`** off the footprint (`XOffA`),
 with user memory kept on the free untyped (J10): `of_schedWrN`'s body. The reply stacks may change (`stack'`), the
 dead reply objects staying off them (`hdr`). -/
-theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3A.of_schedWrXSS {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -251,7 +251,7 @@ theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
@@ -272,7 +272,7 @@ theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (vcX : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ X (wa v o))
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack' κ n J5 (J7A st Rj) s' a' σ' m := by
   have hk := w.1
   have hc := w.2.1
@@ -670,7 +670,7 @@ theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
 
 set_option maxHeartbeats 1000000 in
 /-- `of_schedWrXSS` for a step shrinking the endpoint and notification queues (`QSendA`). -/
-theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3A.of_schedWrXS {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -683,7 +683,7 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
@@ -704,7 +704,7 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (vcX : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ X (wa v o))
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack' κ n J5 (J7A st Rj) s' a' σ' m :=
   JStage3A.of_schedWrXSS (J := J) (XO := XO) (hXvs := hXvs) (bufAl := bufAl) (w := w) (HS := HS) (SSz := SSz)
     (hz := hz) (har := har) (hcurOf := hcurOf) (sys := sys) (sq := sq) (poolOff := poolOff) (sr := sr)
@@ -715,7 +715,7 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (Qk := (QSendA.toBlk J.ipcSorted Qk).toR) (hrt := J.hrt_qblkA (QSendA.toBlk J.ipcSorted Qk))
 
 /-- `of_schedWrXS` with the reply stacks kept. -/
-theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3A.of_schedWrX {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -728,7 +728,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
@@ -748,7 +748,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (vcX : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ X (wa v o))
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
   JStage3A.of_schedWrXS (J := J) (XO := XO) (reply := reply) (hdr := J.deadExt.reply) (hXvs := hXvs) (bufAl := bufAl)
     (w := w) (HS := HS) (SSz := SSz) (Qk := Qk.toSend) (hz := hz) (har := har) (hcurOf := hcurOf) (sys := sys) (sq := sq)
@@ -758,7 +758,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
 
 set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across a scheduler or IPC-object step** (module docstring): the write set is `SchedStepNWA`. -/
-theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem JStage3A.of_schedWrN {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -767,7 +767,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
-    (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
@@ -786,7 +786,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (schedValid : SchedValidA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m  :=
   JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := fun _ _ _ _ _ h => h) J
     (X := fun _ => False)

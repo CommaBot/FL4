@@ -125,10 +125,11 @@ theorem postpone_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h
     exact ⟨B.inv.refK ⟨rfl, fun _ => .same _, id⟩, id, rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl, rfl, rfl⟩, rfl⟩
   exact A.trans (B.trans C)
 
-/-- **`sched_context_resume`**. -/
-theorem schedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
-    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true)
+/-- **`sched_context_resume`**, the current SC's sufficiency asked only when it is the resumed SC with time consumed
+(Lift 3d ConfigureFlags: there `commit_time` has zeroed the consumed time). -/
+theorem schedContextResume_stepZA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
+    (hsuf : σ.consumedTime ≠ 0 → p = σ.curSc → ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) →
+      scActive y = true → refillSufficient 0 (refillHd y) = true)
     (hsym : ∀ y k t', σ.kheap p = some (.schedContext y k) → y.scTcb = some t' →
       ∀ x, σ.kheap t' = some (.tcb x) → x.tcbSchedContext = some p)
     {r : Unit × State Unit} (hr : r ∈ (schedContextResume (Z := Unit) p σ).1) : RStepA m n σ r.2 := by
@@ -173,7 +174,7 @@ theorem schedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : Stat
       by_contra hne
       have hne0 : sc.scRefills ≠ [] := h.sinv.rpos p sc k hk hact
       have hrdy := h.sinv.curScReady hne sc k (by rw [← hp]; exact hk) hact
-      have hsu := hsuf sc k (by rw [← hp]; exact hk) hact
+      have hsu := hsuf hne hp sc k (by rw [← hp]; exact hk) hact
       rw [getScRefillReady_eqA hk hne0] at hrd
       rw [getScRefillSufficient_eqA hk hne0] at hsf
       have e1 : ready = refillReady σ.curTime (refillHd sc) := congrArg Prod.fst (Set.mem_singleton_iff.1 hrd)
@@ -181,6 +182,15 @@ theorem schedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : Stat
       exact hnot ⟨by rw [e1]; exact hrdy, by rw [e2]; exact hsu⟩
     · exact refl hr
   · exact refl hr
+
+/-- **`sched_context_resume`**. -/
+theorem schedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
+    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
+      refillSufficient 0 (refillHd y) = true)
+    (hsym : ∀ y k t', σ.kheap p = some (.schedContext y k) → y.scTcb = some t' →
+      ∀ x, σ.kheap t' = some (.tcb x) → x.tcbSchedContext = some p)
+    {r : Unit × State Unit} (hr : r ∈ (schedContextResume (Z := Unit) p σ).1) : RStepA m n σ r.2 :=
+  schedContextResume_stepZA p h (fun _ _ => hsuf) hsym hr
 
 theorem getNtfnObjRef_eqA {σ : State Unit} {np : ObjRef} {y : Notification} (hk : σ.kheap np = some (.notification y))
     (f : Notification → Option ObjRef) : getNtfnObjRef (Z := Unit) f np σ = ({(f y, σ)}, False) := by

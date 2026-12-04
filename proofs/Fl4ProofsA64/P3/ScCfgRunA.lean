@@ -132,7 +132,8 @@ theorem cfg_configure_flagsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
         σ = ({((), τ)}, False) ∧
       SchedSRA st {Z with Q := Q', R := R'} m (Function.update κ sc cpu) r.1 τ ∧
       StEqA Z.T (L.mem r.1) τ ∧ McpRelA Z.T m (L.mem r.1) τ ∧ YieldRelA Z.T Z.C m (L.mem r.1) τ ∧
-      CurInvA τ ∧ OffOKA τ ∧ OffReadyA τ ∧ ActIdleA τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+      CurInvA τ ∧ OffOKA τ ∧ OffReadyA τ ∧ ActIdleA τ ∧ τ.curThread = σ.curThread ∧ τ.curSc = σ.curSc ∧
+      MFrA (st := st) Z m s r.1 σ τ ⦄ := by
   let p := scNameA m sc
   let t := L.mem s (scTcbA sc)
   let u := if t = 0#u64 then p else specPtr t
@@ -419,7 +420,7 @@ theorem cfg_configure_flagsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
     (fun e => by rw [← hTime1]; exact ready2 (Or.inl (by rw [hTime1]; exact hReady1 e)))
     hRel hLate hAct
   exact ⟨rfl, τ, Q3, R3, eInvoke, H5, cfgKeepStatesA H.toSchedSRN S0 W (fun v z => (tb v z).1),
-    mp.1, mp.2, timing.1, timing.2.1, timing.2.2.1, timing.2.2.2, W⟩
+    mp.1, mp.2, timing.1, timing.2.1, timing.2.2.1, timing.2.2.2, fix.curThread.trans hCt1, fix.curSc.trans hC1, W⟩
 
 end
 

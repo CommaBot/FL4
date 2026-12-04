@@ -86,8 +86,8 @@ theorem JSyscallA.dispatchTcbScA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
-    (h : TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
-      ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
+    (h : TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out ∨
+      ScScopeA st AR Z OS ar s a σ m lbl len slot blk call don fp buf extra Out) :
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (TcbScopeA.sound hA hM hPl J hfm) (ScScopeA.sound hA hM hPl J hfm)
 
