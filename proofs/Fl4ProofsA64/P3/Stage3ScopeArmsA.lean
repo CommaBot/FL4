@@ -383,15 +383,15 @@ theorem JSyscallA.cnodeCopy_scopeA
     (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss)))
     (hcop : cnode.copied_cap st s lbl (msgLenA info buf) buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, false)))
     -- [J] the arm's facts about the spec representative of the derived cap (the pin returns it)
-    (hsci : ∀ anc, CapRelA nc anc → NoIdleCapV m n anc)
+    (hsci : ∀ anc, CapRelA nc anc → NoHiPtV anc → NoIdleCapV m n anc)
     (hlab : info.label = lbl) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
-  obtain ⟨anc, hrel, hpin⟩ := cnCopy_pinA (mv := false) (call := bC) J Q.F hlab
+  obtain ⟨anc, hrel, hnh, hpin⟩ := cnCopy_pinA (mv := false) (call := bC) J Q.F hlab
     (by have := lblA_copy; have := lblA_mint; have := lblA_move; have := lblA_mutate; rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_⟩ <;> scalar_tac) ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩
     hsn hdn hn hslc hl4 hi hd0 hres hx0 h0 h2 h3 hroot hsrc hcop
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeCopy (ps := ps) (pd := pd) (nc := nc) (anc := anc) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (si := si) (sdp := sdp) (root := root) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hrel.1) (hanc := hrel.2) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := (hsci anc hrel)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
+  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeCopy (ps := ps) (pd := pd) (nc := nc) (anc := anc) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (si := si) (sdp := sdp) (root := root) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hrel.1) (hanc := hrel.2) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := (hsci anc hrel hnh)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
 
 /-- `CnScopeA.cnodeMove` at the invocation site. -/
 theorem JSyscallA.cnodeMove_scopeA
@@ -435,15 +435,15 @@ theorem JSyscallA.cnodeMove_scopeA
     (hcop : cnode.copied_cap st s lbl (msgLenA info buf) buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, true)))
     -- [J] the arm's facts about the spec representative of the derived cap (the pin returns it)
     (hok : ∀ ac, CapRelA nc ac → CapOkA σ.interruptIrqNode sd ac)
-    (hsci : ∀ ac, CapRelA nc ac → NoIdleCapV m n ac)
+    (hsci : ∀ ac, CapRelA nc ac → NoHiPtV ac → NoIdleCapV m n ac)
     (hlab : info.label = lbl) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
-  obtain ⟨ac, hrel, hpin⟩ := cnCopy_pinA (mv := true) (call := bC) J Q.F hlab
+  obtain ⟨ac, hrel, hnh, hpin⟩ := cnCopy_pinA (mv := true) (call := bC) J Q.F hlab
     (by have := lblA_copy; have := lblA_mint; have := lblA_move; have := lblA_mutate; rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_⟩ <;> scalar_tac) ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩
     hsn hdn hn hslc hl4 hi hd0 hres hx0 h0 h2 h3 hroot hsrc hcop
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeMove (ps := ps) (pd := pd) (nc := nc) (ac := ac) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (si := si) (sdp := sdp) (root := root) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hca := hrel) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hsh := hsh) (hbd := hbd) (hirq := hirq) (hno := hno) (hok := (hok ac hrel)) (hsci := (hsci ac hrel)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
+  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeMove (ps := ps) (pd := pd) (nc := nc) (ac := ac) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (si := si) (sdp := sdp) (root := root) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hca := hrel) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hsh := hsh) (hbd := hbd) (hirq := hirq) (hno := hno) (hok := (hok ac hrel)) (hsci := (hsci ac hrel hnh)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
 
 /-- `CnScopeA.cnodeRotate` at the invocation site. -/
 theorem JSyscallA.cnodeRotate_scopeA
@@ -502,17 +502,17 @@ theorem JSyscallA.cnodeRotate_scopeA
     (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np)
     -- [J] the arm's facts about the spec representatives of the rotated caps (the pin returns them)
     (hokp : ∀ ap, CapRelA np ap → CapOkA σ.interruptIrqNode sd ap)
-    (hscp : ∀ ap, CapRelA np ap → NoIdleCapV m n ap)
+    (hscp : ∀ ap, CapRelA np ap → NoHiPtV ap → NoIdleCapV m n ap)
     (hoks : ∀ an, CapRelA ns an → CapOkA σ.interruptIrqNode sp an)
-    (hscs : ∀ an, CapRelA ns an → NoIdleCapV m n an)
+    (hscs : ∀ an, CapRelA ns an → NoHiPtV an → NoIdleCapV m n an)
     (hlab : info.label = lbl) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
-  obtain ⟨an, ap, hcs, hcp, hpin⟩ := cnRotate_pinA (call := bC) (ss := ss) (sp := sp) (dsl := sd) J Q.F (hlab.trans hlb)
+  obtain ⟨an, ap, hcs, hcp, hnhs, hnhp, hpin⟩ := cnRotate_pinA (call := bC) (ss := ss) (sp := sp) (dsl := sd) J Q.F (hlab.trans hlb)
     ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCp.1, Or.inl hCp.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩ ⟨_, hCd⟩ hns hnp hslc hl8 hi hd0 hres hx0 h0
     hx1 h1 h2 h5 hrot hus hup
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeRotate (ps := ps) (pp := pp) (pd := pd) (np := np) (ap := ap) (ns := ns) (an := an) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (x1' := x1') (pdata := pdata) (sdata := sdata) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sp := sp) (sd := sd) (hCs := hCs) (hCp := hCp) (hCd := hCd) (hsp := hsp) (hsd := hsd) (hsn := hsn) (hpn := hpn) (hdn := hdn) (hpc := hpc) (hdc := hdc) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := (hokp ap hcp)) (hscp := (hscp ap hcp)) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := (hoks an hcs)) (hscs := (hscs an hcs)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
+  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeRotate (ps := ps) (pp := pp) (pd := pd) (np := np) (ap := ap) (ns := ns) (an := an) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (x1' := x1') (pdata := pdata) (sdata := sdata) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sp := sp) (sd := sd) (hCs := hCs) (hCp := hCp) (hCd := hCd) (hsp := hsp) (hsd := hsd) (hsn := hsn) (hpn := hpn) (hdn := hdn) (hpc := hpc) (hdc := hdc) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := (hokp ap hcp)) (hscp := (hscp ap hcp hnhp)) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := (hoks an hcs)) (hscs := (hscs an hcs hnhs)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
 
 /-- `CnScopeA.cnodeRotateSw` at the invocation site. -/
 theorem JSyscallA.cnodeRotateSw_scopeA
@@ -568,17 +568,17 @@ theorem JSyscallA.cnodeRotateSw_scopeA
     (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np)
     -- [J] the arm's facts about the spec representatives of the rotated caps (the pin returns them)
     (hokp : ∀ ap, CapRelA np ap → CapOkA σ.interruptIrqNode ss ap)
-    (hscp : ∀ ap, CapRelA np ap → NoIdleCapV m n ap)
+    (hscp : ∀ ap, CapRelA np ap → NoHiPtV ap → NoIdleCapV m n ap)
     (hoks : ∀ an, CapRelA ns an → CapOkA σ.interruptIrqNode sp an)
-    (hscs : ∀ an, CapRelA ns an → NoIdleCapV m n an)
+    (hscs : ∀ an, CapRelA ns an → NoHiPtV an → NoIdleCapV m n an)
     (hlab : info.label = lbl) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
-  obtain ⟨an, ap, hcs, hcp, hpin⟩ := cnRotate_pinA (call := bC) (ss := ss) (sp := sp) (dsl := ss) J Q.F (hlab.trans hlb)
+  obtain ⟨an, ap, hcs, hcp, hnhs, hnhp, hpin⟩ := cnRotate_pinA (call := bC) (ss := ss) (sp := sp) (dsl := ss) J Q.F (hlab.trans hlb)
     ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCp.1, Or.inl hCp.2⟩ ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCs⟩ hns hnp hslc hl8 hi hd0 hres hx0 h0
     hx1 h1 h2 h5 hrot hus hup
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeRotateSw (ps := ps) (pp := pp) (np := np) (ap := ap) (ns := ns) (an := an) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (x1' := x1') (pdata := pdata) (sdata := sdata) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sp := sp) (hCs := hCs) (hCp := hCp) (hsp := hsp) (hsn := hsn) (hpn := hpn) (hsx := hsx) (hpx := hpx) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := (hokp ap hcp)) (hscp := (hscp ap hcp)) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := (hoks an hcs)) (hscs := (hscs an hcs)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
+  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeRotateSw (ps := ps) (pp := pp) (np := np) (ap := ap) (ns := ns) (an := an) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (x1' := x1') (pdata := pdata) (sdata := sdata) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sp := sp) (hCs := hCs) (hCp := hCp) (hsp := hsp) (hsn := hsn) (hpn := hpn) (hsx := hsx) (hpx := hpx) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := (hokp ap hcp)) (hscp := (hscp ap hcp hnhp)) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := (hoks an hcs)) (hscs := (hscs an hcs hnhs)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
 
 /-- `IpcScopeA.signalQuiet` at the invocation site. -/
 theorem JSyscallA.signalQuiet_scopeA
@@ -681,7 +681,7 @@ structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (O
   hemp : cdt.ensure_empty_slot st s (cslotAddrA sd) = ok (.Ok ())
   hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss))
   hcop : cnode.copied_cap st s info.label (msgLenA info buf) buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, false))
-  hsci : ∀ anc, CapRelA nc anc → NoIdleCapV m n anc
+  hsci : ∀ anc, CapRelA nc anc → NoHiPtV anc → NoIdleCapV m n anc
 
 /-- `CnScopeA.cnodeCopy` from the bundled arm inputs. -/
 theorem JSyscallA.cnodeCopyArm_scopeA

@@ -189,7 +189,7 @@ theorem JSyscallA.updCap_factsA
       Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)) ∧
       badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∧
       (∀ i, nc = .IrqHandler i ↔ capA st s (cslotAddrA ss) = .IrqHandler i) ∧
-      CapObjOkA Z nc ∧ NodeOffA (L.ksb s) nc ∧ ∀ anc, CapRelA nc anc → NoIdleCapV m n anc := by
+      CapObjOkA Z nc ∧ NodeOffA (L.ksb s) nc ∧ ∀ anc, CapRelA nc anc → NoHiPtV anc → NoIdleCapV m n anc := by
   have hP := J.j.1.place
   have hAs : AbsSlotA Z.th ss := ⟨ps, hps1, Or.inl hps⟩
   obtain ⟨srcA, hsca, hspec⟩ := J.slotSpecA hps1 hps

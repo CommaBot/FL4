@@ -224,6 +224,8 @@ def RotRelA (th : TypedHeapA) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (
       pl ≠ sl ∧ pl ≠ dsl ∧ (sl ≠ dsl → capAtA mem (cslotAddrA dsl) = .Null) ∧
       capAtA mem x ≠ .Null ∧ capAtA mem y ≠ .Null ∧
       ∃ srcA pivA, CapEqA (capAtA mem x) srcA ∧ CapEqA (capAtA mem y) pivA ∧
+        Fl4SpecA64.getCap (Z := Unit) sl σ = ({(srcA, σ)}, False) ∧
+        Fl4SpecA64.getCap (Z := Unit) pl σ = ({(pivA, σ)}, False) ∧
         msp.run σ = (K sl pl srcA pivA).run σ
 
 theorem RotRelA.congr {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} {c0 c1 : capability.Cap}
@@ -237,8 +239,8 @@ theorem RotRelA.congr {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.Sta
   intro r hq
   match r, hq with
   | .Err e, ⟨e', h2, h3⟩ => exact ⟨e', h.trans h2, h3⟩
-  | .Ok (x, y), ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, srcA, pivA, h8, h9, h10⟩ =>
-    exact ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, srcA, pivA, h8, h9, h.trans h10⟩
+  | .Ok (x, y), ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, srcA, pivA, h8, h9, g1, g2, h10⟩ =>
+    exact ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, srcA, pivA, h8, h9, g1, g2, h.trans h10⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -409,7 +411,7 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
             refine RotRelA.congr (run_bind_okA (run_whenE_falseA hpan _ σ) _) ?_
             rw [WP.spec_ok]
             exact ⟨sl, pl, ⟨rfl, ps, hps1, hps, hcr1⟩, ⟨rfl, pp, hpl1, hpl, hcr2⟩, e1', e2', hdd, hsn, hpn,
-              srcA, pivA, hsca.2, hpca.2, rfl⟩
+              srcA, pivA, hsca.2, hpca.2, hgs, hgp, rfl⟩
 
 end
 
@@ -532,7 +534,7 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
   | Ok v =>
     obtain ⟨x, y⟩ := v
     obtain ⟨sl, pl, ⟨rfl, ps, hps1, hps, hcr1⟩, ⟨rfl, pp, hpl1, hpl, hcr2⟩, hne1, hne2, hdd, hsn, hpn,
-      srcA, pivA, hsrcEq, hpivEq, hmsp⟩ := hrel
+      srcA, pivA, hsrcEq, hpivEq, -, -, hmsp⟩ := hrel
     simp only [capAtA_eq] at hsn hpn hsrcEq hpivEq hmsp hdd
     refine InvPostA.congr hmsp ?_
     have hAs : AbsSlotA Z.th sl := ⟨ps, hps1, Or.inl hps⟩

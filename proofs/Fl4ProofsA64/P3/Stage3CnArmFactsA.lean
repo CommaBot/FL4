@@ -548,8 +548,8 @@ theorem noIdle_of_shapeA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {
     (hi : SIdleA σ m n) {ss : Fl4SpecA64.CslotPtr} {src nc : capability.Cap} {srcA : Fl4SpecA64.Cap}
     (hsca : CapRelA src srcA) (hspec : specCapAtA σ ss = some srcA)
     (hsh : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA src) :
-    ∀ anc, CapRelA nc anc → NoIdleCapV m n anc := by
-  intro anc hanc
+    ∀ anc, CapRelA nc anc → NoHiPtV anc → NoIdleCapV m n anc := by
+  intro anc hanc hnh
   have key : ∀ x : Fl4SpecA64.Cap, anc = x → (∀ y, x ≠ .archObjectCap y) →
       ((∃ t, x = .threadCap t) ∨ ∃ q b, x = .schedContextCap q b) → specCapAtA σ ss = some x := by
     intro x ex hne hx
@@ -564,9 +564,9 @@ theorem noIdle_of_shapeA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {
         rw [e2] at h; rw [h] at e1
         exact hne _ (e1.symm.trans rfl))
     rw [hspec, ← e3, e2, e1]
-  refine ⟨fun c0 hc0 e => ?_, fun b e => ?_⟩
+  refine ⟨fun c0 hc0 e => ?_, fun b e => ?_, hnh⟩
   · exact (hi.f6 ss).1 c0 hc0 (key _ e (fun _ h => by cases h) (Or.inl ⟨_, rfl⟩))
-  · exact (hi.f6 ss).2 b (key _ e (fun _ h => by cases h) (Or.inr ⟨_, _, rfl⟩))
+  · exact (hi.f6 ss).2.1 b (key _ e (fun _ h => by cases h) (Or.inr ⟨_, _, rfl⟩))
 
 set_option maxHeartbeats 4000000 in
 /-- **CNode Copy / Mint's arm inputs from the run and the record** (module docstring). -/

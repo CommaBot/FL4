@@ -24,6 +24,126 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
+/-! ### `NoHiPtV` of the pinned caps (entry item 13): a decode never makes a mapped page-table address -/
+
+theorem noHiPtV_maskA (R : CapRights) {c : Cap} (h : NoHiPtV c) : NoHiPtV (maskCap R c) := by
+  intro p a v e
+  cases c with
+  | archObjectCap ac =>
+    cases ac <;> simp [maskCap, capRightsUpdate, acapRightsUpdate] at e
+    exact h p a v (by simp [e])
+  | _ => simp [maskCap, capRightsUpdate] at e
+
+theorem noHiPtV_updateA (b : Bool) (w : Data) {c : Cap} (h : NoHiPtV c) : NoHiPtV (updateCapData b w c) := by
+  intro p a v e
+  cases c with
+  | archObjectCap ac =>
+    simp [updateCapData, isEpCap, isNtfnCap, isCnodeCap, isArchCap, archUpdateCapData,
+      Cap.theArchCap] at e
+    split at e
+    · split at e <;> cases e
+    · exact h p a v e
+  | _ =>
+    simp [updateCapData, isEpCap, isNtfnCap, isCnodeCap, isArchCap, badgeUpdate] at e
+    all_goals (repeat' split at e) <;> cases e
+
+/-- An `.ok` outcome of a bind passes through an `.ok` outcome of its first part. -/
+theorem mem_bindE_ok_invPinA {α β : Type} {m : Fl4SpecA64.SEMonad Unit α} {f : α → Fl4SpecA64.SEMonad Unit β}
+    {σ σ' : State Unit} {b : β} (h : (.ok b, σ') ∈ ((m >>= f).run σ).1) :
+    ∃ a τ, (.ok a, τ) ∈ (m.run σ).1 ∧ (.ok b, σ') ∈ ((f a).run τ).1 := by
+  rw [ExceptT.run_bind] at h
+  obtain ⟨⟨r, τ⟩, h1, h2⟩ := mem_bindA.1 h
+  cases r with
+  | error e => cases (Set.mem_singleton_iff.mp h2)
+  | ok a => exact ⟨a, τ, h1, h2⟩
+
+theorem noHiPtV_deriveA {sl : CslotPtr} {c r : Cap} {σ τ : State Unit}
+    (hr : (.ok r, τ) ∈ ((deriveCap (Z := Unit) sl c).run σ).1) (h : NoHiPtV c) : NoHiPtV r := by
+  intro p a v e
+  subst e
+  cases c with
+  | archObjectCap ac =>
+    cases ac with
+    | pageTableCap p' t m =>
+      cases m with
+      | none => cases (Set.mem_singleton_iff.mp hr)
+      | some x =>
+        have := Set.mem_singleton_iff.mp hr
+        simp only [Prod.mk.injEq, Except.ok.injEq] at this
+        exact h p a v this.1.symm
+    | ext x =>
+      cases x with
+      | stage2FrameCap _ _ _ _ _ => cases (Set.mem_singleton_iff.mp hr)
+      | stage2VSpaceCap _ m => cases m <;> cases (Set.mem_singleton_iff.mp hr)
+      | highVSpaceCap _ m => cases m <;> cases (Set.mem_singleton_iff.mp hr)
+    | _ => cases (Set.mem_singleton_iff.mp hr)
+  | untypedCap _ _ _ _ =>
+    obtain ⟨_, _, -, h2⟩ := mem_bindE_ok_invPinA hr
+    cases (Set.mem_singleton_iff.mp h2)
+  | _ => cases (Set.mem_singleton_iff.mp hr)
+
+/-- A Copy / Mint / Move / Mutate tail's new cap keeps `NoHiPtV`. -/
+theorem copyRestA_noHiPtA {slbl : Data} {args : List Data} {ssl dsl : CslotPtr} {σ : State Unit}
+    {srcA anc : Cap} {mv : Bool}
+    (h : (copyRestA slbl args ssl dsl srcA).run σ = ({(finishResA mv ssl dsl (.ok anc), σ)}, False))
+    (hn : anc ≠ .nullCap) (hs : NoHiPtV srcA) : NoHiPtV anc := by
+  have e : finishResA mv ssl dsl (.ok anc) =
+      .ok ((if mv then CnodeInvocation.moveCall else .insertCall) anc ssl dsl) := by
+    simp [finishResA, hn]
+  rw [e] at h
+  have hm : (Except.ok ((if mv then CnodeInvocation.moveCall else .insertCall) anc ssl dsl), σ) ∈
+      ((copyRestA slbl args ssl dsl srcA).run σ).1 := by rw [h]; exact rfl
+  unfold copyRestA at hm
+  obtain ⟨⟨rights, capData, isMove⟩, τ1, -, h1⟩ := mem_bindE_ok_invPinA hm
+  dsimp only at h1
+  obtain ⟨src', τ2, h2, h3⟩ := mem_bindE_ok_invPinA h1
+  have es : src' = maskCap rights srcA := by
+    have := Set.mem_singleton_iff.mp h2
+    simp only [Prod.mk.injEq, Except.ok.injEq] at this
+    exact this.1
+  subst es
+  obtain ⟨nc, τ3, h4, h5⟩ := mem_bindE_ok_invPinA h3
+  obtain ⟨_, τ4, -, h6⟩ := mem_bindE_ok_invPinA h5
+  have enc : anc = nc := by
+    have := Set.mem_singleton_iff.mp h6
+    simp only [Prod.mk.injEq, Except.ok.injEq] at this
+    have g := this.1
+    cases mv <;> cases isMove <;> simp at g <;> first | exact g | exact g.1 | exact g.symm
+  subst enc
+  have hmk := noHiPtV_maskA rights hs
+  cases capData with
+  | none =>
+    cases isMove with
+    | true =>
+      have := Set.mem_singleton_iff.mp h4
+      simp only [Prod.mk.injEq, Except.ok.injEq] at this
+      rw [this.1]; exact hmk
+    | false => exact noHiPtV_deriveA h4 hmk
+  | some w =>
+    cases isMove with
+    | true =>
+      have := Set.mem_singleton_iff.mp h4
+      simp only [Prod.mk.injEq, Except.ok.injEq] at this
+      rw [this.1]; exact noHiPtV_updateA _ _ hmk
+    | false => exact noHiPtV_deriveA h4 (noHiPtV_updateA _ _ hmk)
+
+/-- The spec cap read from a typed CNode slot keeps `NoHiPtV` (`SIdleA.f6`). -/
+theorem noHiPtV_slotA {σ : State Unit} {m : McState} {n : Nat} (hi : SIdleA σ m n) {th : TypedHeapA}
+    {mem : U64 → U64} (hR : StateRelA th mem σ) {sl : CslotPtr} {p : U64} (h1 : sl.1 = specPtr p)
+    (hp : th p = some (.cnode sl.2.length)) {a : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) :
+    NoHiPtV a := by
+  obtain ⟨cs, hk, hwf, hs⟩ := hR.cnode p _ hp
+  obtain ⟨a0, ha, -⟩ := hs sl.2 rfl
+  have hg' : getCap (Z := Unit) sl σ = ({(a0, σ)}, False) := by
+    have : sl = (specPtr p, sl.2) := by rw [← h1]
+    rw [this]; exact getCap_cnodeA hk hwf ha
+  have e := congrArg Prod.fst (hg.symm.trans hg')
+  simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, and_true] at e
+  refine (hi.f6 sl).2.2 a ?_
+  unfold specCapAtA
+  rw [h1, hk]
+  simp [hwf, ha, e]
+
 /-- An outcome of an arch decode is one of its `liftME`. -/
 theorem mem_liftME_okPinA {α β : Type} {f : α → β} {m : Fl4SpecA64.SEMonad Unit α} {σ : State Unit} {x : α}
     (h : (.ok x, σ) ∈ (m.run σ).1) : (.ok (f x), σ) ∈ ((Fl4Spec.NonDetE.liftME f m).run σ).1 := by
@@ -110,7 +230,7 @@ theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf st
     (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss)))
     (hcop : cnode.copied_cap st s lbl (msgLenA info buf) buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) =
       ok (.Ok (nc, mv))) :
-    ∃ anc, CapRelA nc anc ∧ DecPinA call Z.th σ slot
+    ∃ anc, CapRelA nc anc ∧ NoHiPtV anc ∧ DecPinA call Z.th σ slot
       (.invokeCNode (if mv then .moveCall anc ss sd else .insertCall anc ss sd)) := by
   have hR := J.j.1.st
   have hV : SlotsValidA Z.th (L.mem s) := J.j.1.cv
@@ -229,7 +349,9 @@ theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf st
   rw [hReq] at hR3
   obtain ⟨anc, hanc, hrest⟩ := copyRest_okA hgl hsca.2 hwf hR3
   have hnn : anc ≠ .nullCap := hanc.ne_null hn
-  refine ⟨anc, hanc, DecPinA.of_frontA F.pin fun cptr => ?_⟩
+  have hnh : NoHiPtV anc :=
+    copyRestA_noHiPtA hrest hnn (noHiPtV_slotA J.sidle hR hps1 hps hgs)
+  refine ⟨anc, hanc, hnh, DecPinA.of_frontA F.pin fun cptr => ?_⟩
   have hdec : (decodeCnodeInvocation (Z := Unit) slbl ((y0 :: y1 :: y2 :: y3 :: rest).map UScalar.bv) c
       (excaps.map Prod.fst)).run σ = ({(.ok (if mv then .moveCall anc ssl dsl else .insertCall anc ssl dsl), σ)}, False) := by
     simp only [List.map_cons]
@@ -272,7 +394,7 @@ theorem cnRotate_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf 
     (hrot : cnode.rotate_slots st s buf extra (cslotAddrA dsl) = ok (.Ok (cslotAddrA ss, cslotAddrA sp)))
     (hus : objects.update_cap_data true sdata (capA st s (cslotAddrA ss)) = ok ns)
     (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np) :
-    ∃ an ap, CapRelA ns an ∧ CapRelA np ap ∧
+    ∃ an ap, CapRelA ns an ∧ CapRelA np ap ∧ NoHiPtV an ∧ NoHiPtV ap ∧
       DecPinA call Z.th σ slot (.invokeCNode (.rotateCall an ap ss sp dsl)) := by
   have hR := J.j.1.st
   have hV : SlotsValidA Z.th (L.mem s) := J.j.1.cv
@@ -340,7 +462,7 @@ theorem cnRotate_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf 
   have er : res = .Ok (cslotAddrA ss, cslotAddrA sp) := okinj (hres'.symm.trans hrot)
   subst er
   obtain ⟨sl', pl', ⟨hs, ps, hps1, hps, -⟩, ⟨hp', pp, hpl1, hpl, -⟩, -, -, -, -, -, srcA, pivA, hsrcEq, hpivEq,
-    hmsp⟩ := hrel
+    hgsA, hgpA, hmsp⟩ := hrel
   have essl : sl' = ss := cslotAddrA_inj hP ⟨ps, hps1, Or.inl hps⟩ hCs hs.symm
   have espl : pl' = sp := cslotAddrA_inj hP ⟨pp, hpl1, Or.inl hpl⟩ hCp hp'.symm
   subst essl espl
@@ -358,7 +480,11 @@ theorem cnRotate_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf 
   have hnpEq : CapRelA np' (updateCapData true a2.bv pivA) := ⟨hnpw, capEqA_update hpivEq hnpa⟩
   have hnsan := hnsEq.ne_null hns
   have hnpan := hnpEq.ne_null hnp
-  refine ⟨_, _, hnsEq, hnpEq, DecPinA.of_frontA F.pin fun cptr => ?_⟩
+  have hnhs : NoHiPtV (updateCapData true a5.bv srcA) :=
+    noHiPtV_updateA _ _ (noHiPtV_slotA J.sidle hR hps1 hps hgsA)
+  have hnhp : NoHiPtV (updateCapData true a2.bv pivA) :=
+    noHiPtV_updateA _ _ (noHiPtV_slotA J.sidle hR hpl1 hpl hgpA)
+  refine ⟨_, _, hnsEq, hnpEq, hnhs, hnhp, DecPinA.of_frontA F.pin fun cptr => ?_⟩
   have hdec : (decodeCnodeInvocation (Z := Unit) slbl
       ((a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: a6 :: a7 :: rest).map UScalar.bv) c (excaps.map Prod.fst)).run σ =
       ({(.ok (.rotateCall (updateCapData true a5.bv srcA) (updateCapData true a2.bv pivA) sl' pl' d), σ)}, False) := by

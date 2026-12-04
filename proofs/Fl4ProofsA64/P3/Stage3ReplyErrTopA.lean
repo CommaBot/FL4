@@ -330,7 +330,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
   have K : IpcKeepA σ σ' :=
     ⟨fun p y h => by
         obtain ⟨y', h', e⟩ := tcbF p y h
-        exact ⟨y', h', by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
+        exact ⟨y', h', by rw [e], by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
       fun p y k h => ⟨y, k, keepK p _ h (fun _ e => by cases e), rfl⟩,
       fun p y k h => ⟨y, k, backK p _ h (fun _ e => by cases e), rfl⟩⟩
   have hta : TcbAddr t := J'.sr.core.tcbs t htZ
@@ -358,18 +358,18 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
   have stW : ∀ u ∈ Z.T, L.mem s' (stA u) = L.mem s (stA u) := fun u hu => by
     rw [stA_eq]; exact tw u hu _ (by simp) (by simp) (by simp)
   have T : ∀ p y', σ'.kheap p = some (.tcb y') → ∃ y, σ.kheap p = some (.tcb y) ∧ y'.tcbState = y.tcbState ∧
-      y'.tcbSchedContext = y.tcbSchedContext := fun p y' h => by
+      y'.tcbSchedContext = y.tcbSchedContext ∧ y'.tcbFault = y.tcbFault := fun p y' h => by
     obtain ⟨y, hy, e⟩ := tcbB p y' h
-    exact ⟨y, hy, by rw [e], by rw [e]⟩
+    exact ⟨y, hy, by rw [e], by rw [e], by rw [e]⟩
   have F : ∀ p y, σ.kheap p = some (.tcb y) → ∃ y', σ'.kheap p = some (.tcb y') ∧ y'.tcbState = y.tcbState ∧
-      y'.tcbSchedContext = y.tcbSchedContext := fun p y h => by
+      y'.tcbSchedContext = y.tcbSchedContext ∧ y'.tcbFault = y.tcbFault := fun p y h => by
     obtain ⟨y', hy, e⟩ := tcbF p y h
-    exact ⟨y', hy, by rw [e], by rw [e]⟩
+    exact ⟨y', hy, by rw [e], by rw [e], by rw [e]⟩
   have sinv : SInvXA σ' m n := by
     refine J'.sinv.of_fr
       { tcb := fun p y h => ?_, tcb' := fun p y h => ?_, sc := fun p y k => ?_, cur := by rw [hσ']; rfl,
         idle := by rw [hσ']; rfl, csc := by rw [hσ']; rfl, rq := by rw [hσ']; rfl, rls := by rw [hσ']; rfl,
-        act := by rw [hσ']; rfl } ?_
+        act := by rw [hσ']; rfl, time := by rw [hσ']; rfl, cons := by rw [hσ']; rfl } ?_
     · obtain ⟨y', hy, e1, e2⟩ := F p y h
       exact ⟨y', hy, e1, e2⟩
     · obtain ⟨y0, hy, e1, e2⟩ := T p y h
@@ -429,7 +429,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
         ∃ y c, σ'.kheap u = some (.tcb y) ∧ y.tcbSchedContext = some c ∧ ScActiveAtA σ' c :=
       fun u ⟨y, c, h, es, act⟩ => by
         obtain ⟨y', h', -, es'⟩ := F u y h
-        exact ⟨y', c, h', es'.trans es, sc _ act⟩
+        exact ⟨y', c, h', es'.1.trans es, sc _ act⟩
     have hq : σ'.readyQueues = σ.readyQueues := by rw [hσ']; rfl
     have hrl : σ'.releaseQueue = σ.releaseQueue := by rw [hσ']; rfl
     have hact : σ'.schedulerAction = σ.schedulerAction := by rw [hσ']; rfl
@@ -444,7 +444,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
       obtain ⟨act, nr⟩ := J'.schedValid.act e1 e2
       rw [hc, hrl]
       exact ⟨tcbAct _ act, nr⟩
-    · obtain ⟨y0, hy0, es, ec⟩ := T _ _ e1
+    · obtain ⟨y0, hy0, es, ec, -⟩ := T _ _ e1
       exact sc _ (J'.schedValid.blk u y0 c hy0 (es ▸ e2) (ec ▸ e3))
     · rw [hrl] at hu
       exact tcbAct u (J'.schedValid.rls u hu)
