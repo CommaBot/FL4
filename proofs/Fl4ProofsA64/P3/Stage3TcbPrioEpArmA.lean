@@ -7,6 +7,8 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3e): **the SetPriority decode arm for an endpo
 Named premises: as `JSyscallA.setPrioPlainA`, plus [P] `hmb`, `hmax`, `htu`. The `Err` returns are not lifted. New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbPrioEpA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -60,7 +62,7 @@ theorem JSyscallA.setPrioEpA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -105,7 +107,7 @@ theorem JSyscallA.setPrioEpA
     rfl)
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J1.sr.sch.core]; exact hCs _ J1.sr.sch.cpuCs
   have hns1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := fun u => J.noSwitch u
-  obtain ⟨s3, σ3, hsp1, hSpec, hJ⟩ := J1.prioEp_stepA (st := st) (ar := ar) hc hmb hmax htu hns1 ht hWidth hy1 hq0 hb
+  obtain ⟨s3, σ3, hsp1, hSpec, hK, hJ⟩ := J1.prioEp_stepA (st := st) (ar := ar) hc hmb hmax htu hns1 ht hWidth hy1 hq0 hb
   have hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (.Ok (), s3, a) := by
     rw [hcap, decodeTcb_programA, if_neg Bool.false_ne_true, hlbl, tcbSetPriority_postA hstall he hp ha hle hr,
@@ -123,7 +125,7 @@ theorem JSyscallA.setPrioEpA
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec
     σ3 m
   obtain ⟨Q, Rl, J2⟩ := hJ (BlkOK.bxi blk) sysl symL userOK j7
-  refine ⟨xc, σ1, σ3, s3, hkc, rfl, hsp, fun κs => ?_, hdec, Q, Rl, J2⟩
+  refine ⟨xc, σ1, σ3, s3, hkc, rfl, hsp, fun κs => ?_, hdec, Q, Rl, J2, Sched.BodyEndA.ofKeep J hkc hK⟩
   rw [tcbPriority_specOfA hSpec]
   rfl
 

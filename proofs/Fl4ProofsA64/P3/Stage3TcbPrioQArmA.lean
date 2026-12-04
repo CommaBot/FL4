@@ -10,6 +10,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3e): **TCB SetPriority of a runnable thread th
 Named premises as `JSyscallA.setPrioInactiveA`. The decode succeeds; the `Err` returns are not lifted. New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbPrioQStepA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -91,7 +92,7 @@ theorem JSyscallA.setPrioQueuedA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -268,8 +269,22 @@ theorem JSyscallA.setPrioQueuedA
   have J2 := J1.prioQ_stepA ht hWidth hy1 hcq hnb SRd Fd eqd hq0 F2 SRr eqr LI sv (BlkOK.bxi blk) sysl symL userOK j7
   have hSet := setPriority_queuedSpecA (σp := prioStateA σd (specPtr t) y1 (BitVec.ofNat 8 p.val))
     (BitVec.ofNat 8 p.val) hy1 hrun1 hqc1 d (congrArg (fun z => z.kheap) eqd) rfl e r
+  have hB : Sched.BodyEndA σ σr m := by
+    have kh : σr.kheap = Function.update σ1.kheap (specPtr t)
+        (some (.tcb { y1 with tcbPriority := BitVec.ofNat 8 p.val })) := by
+      have h := congrArg (fun z => z.kheap) eqr
+      simp only [prioStateA, updKSc] at h
+      rw [h, kd]
+    exact Sched.BodyEndA.ofChoose J hkc hy1 kh Rs.2
+      ((congrArg (fun z => z.curTime) eqr).trans (congrArg (fun z => z.curTime) eqd))
+      ((congrArg (fun z => z.machineState.lastMachineTime) eqr).trans
+        (congrArg (fun z => z.machineState.lastMachineTime) eqd))
+      ((congrArg (fun z => z.curThread) eqr).trans (congrArg (fun z => z.curThread) eqd))
+      ((congrArg (fun z => z.curSc) eqr).trans (congrArg (fun z => z.curSc) eqd))
+      ((congrArg (fun z => z.consumedTime) eqr).trans (congrArg (fun z => z.consumedTime) eqd))
+      ((congrArg (fun z => z.releaseQueue) eqr).trans (congrArg (fun z => z.releaseQueue) eqd))
   exact ⟨xc, σ1, σr, sr, hkc, rfl, hsp, fun κs => by
-    rw [fl4InvokeTcb_setPriorityA _ hSet]; rfl, hdec, _, _, J2⟩
+    rw [fl4InvokeTcb_setPriorityA _ hSet]; rfl, hdec, _, _, J2, hB⟩
 
 end
 

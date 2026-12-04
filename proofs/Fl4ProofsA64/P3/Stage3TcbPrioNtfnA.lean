@@ -12,6 +12,7 @@ Named premises: as `JSyscallA.setPrioEpA`. The `Err` returns are not lifted. New
 import Fl4ProofsA64.P3.Stage3TcbPrioEpArmA
 import Fl4ProofsA64.P3.Stage3KEntryChargeA
 import Fl4ProofsA64.P3.Stage3NtfnFootA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -182,7 +183,7 @@ theorem JStage3A.prioNtfn_stepA
     (hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64)
     {p : ObjRef} (hb : y.tcbState = .blockedOnNotification p) :
     ∃ s3 σ3, sched.set_priority st s t v = ok s3 ∧
-      setPriority (Z := Unit) (specPtr t) (BitVec.ofNat 8 v.val) σ = ({((), σ3)}, False) ∧
+      setPriority (Z := Unit) (specPtr t) (BitVec.ofNat 8 v.val) σ = ({((), σ3)}, False) ∧ Sched.BodyKeepA σ σ3 ∧
       (BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s3 →
         SysL st H Z.Cs OS ia ie s3 → SymL st H Z.Cs s3 → Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 →
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m →
@@ -260,6 +261,18 @@ theorem JStage3A.prioNtfn_stepA
     rw [eσ3, ← key2]
     simp only [updK, Function.update_apply]
   have hy3 : σ3.kheap (specPtr t) = some (.tcb y') := by rw [key3, if_neg htp, if_pos rfl]
+  have hK : Sched.BodyKeepA σ σ3 := by
+    refine Sched.BodyKeepA.ofKh (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl)
+      (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (fun q => ?_)
+    by_cases c1 : q = specPtr e
+    · refine Or.inr (Or.inr fun o ho => ?_)
+      rw [key3, if_pos c1] at ho
+      cases ho
+      exact ⟨fun _ _ h => by cases h, fun _ h => by cases h⟩
+    · by_cases c2 : q = specPtr t
+      · subst c2
+        exact Or.inr (Or.inl ⟨y, y', hy, hy3, rfl⟩)
+      · exact Or.inl (by rw [key3, if_neg c1, if_neg c2])
   -- the concrete program
   have hsp : sched.set_priority st s t v = ok s3 := by
     have hw : L.mem s (stA t) = sched.TS_BLOCKED_ON_NTFN := by
@@ -287,7 +300,7 @@ theorem JStage3A.prioNtfn_stepA
     rw [nd_bind_oneSc (Notif.getThreadState_eq hy), if_neg hnr, nd_bind_oneSc hSet0, hep, hnb]
     simp only [Fl4Spec.NonDet.maybeM]
     exact (nd_bind_oneSc (m := Fl4Spec.NonDet.pure ()) (a := ()) rfl _).trans hspec
-  refine ⟨s3, σ3, hsp, hSpecP, fun bxi sysl symL userOK j7 => ?_⟩
+  refine ⟨s3, σ3, hsp, hSpecP, hK, fun bxi sysl symL userOK j7 => ?_⟩
   -- memory frames from `s`
   have hQW : ∀ w ∈ W, w ∈ Z.T := fun w hw => (hW w hw).1
   have nal : ∀ K : U64, K.val < 40 → K.val % 8 = 0 → Aligned (wa e K) ∧ (wa e K).val = e.val + K.val :=
@@ -593,7 +606,7 @@ theorem JSyscallA.setPrioNtfnA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -634,7 +647,7 @@ theorem JSyscallA.setPrioNtfnA
     rfl)
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J1.sr.sch.core]; exact hCs _ J1.sr.sch.cpuCs
   have hns1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := fun u => J.noSwitch u
-  obtain ⟨s3, σ3, hsp1, hSpec, hJ⟩ := J1.prioNtfn_stepA (st := st) (ar := ar) hc hmb hmax htu hns1 ht hWidth hy1 hq0 hb
+  obtain ⟨s3, σ3, hsp1, hSpec, hK, hJ⟩ := J1.prioNtfn_stepA (st := st) (ar := ar) hc hmb hmax htu hns1 ht hWidth hy1 hq0 hb
   have hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (.Ok (), s3, a) := by
     rw [hcap, decodeTcb_programA, if_neg Bool.false_ne_true, hlbl, tcbSetPriority_postA hstall he hp ha hle hr,
@@ -652,7 +665,7 @@ theorem JSyscallA.setPrioNtfnA
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec
     σ3 m
   obtain ⟨Q, Rl, J2⟩ := hJ (BlkOK.bxi blk) sysl symL userOK j7
-  refine ⟨xc, σ1, σ3, s3, hkc, rfl, hsp, fun κs => ?_, hdec, Q, Rl, J2⟩
+  refine ⟨xc, σ1, σ3, s3, hkc, rfl, hsp, fun κs => ?_, hdec, Q, Rl, J2, Sched.BodyEndA.ofKeep J hkc hK⟩
   rw [tcbPriority_specOfA hSpec]
   rfl
 

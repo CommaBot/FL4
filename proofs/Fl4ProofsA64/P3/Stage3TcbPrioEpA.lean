@@ -9,6 +9,7 @@ Named premises as the blocking-send arm ([P] `hmb`, `hmax`, `htu`); [S] `hns` (n
 -/
 import Fl4ProofsA64.P3.Stage3TcbPrioPlainA
 import Fl4ProofsA64.P3.Stage3SendBlkA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -38,7 +39,7 @@ theorem JStage3A.prioEp_stepA
     (hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64)
     {p : ObjRef} (hb : epBlocked y.tcbState = some p) :
     ∃ s3 σ3, sched.set_priority st s t v = ok s3 ∧
-      setPriority (Z := Unit) (specPtr t) (BitVec.ofNat 8 v.val) σ = ({((), σ3)}, False) ∧
+      setPriority (Z := Unit) (specPtr t) (BitVec.ofNat 8 v.val) σ = ({((), σ3)}, False) ∧ Sched.BodyKeepA σ σ3 ∧
       (BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s3 →
         SysL st H Z.Cs OS ia ie s3 → SymL st H Z.Cs s3 → Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 →
         J7A st (J7R2A st ar nA) Z H OS s3 σ3 m →
@@ -112,6 +113,18 @@ theorem JStage3A.prioEp_stepA
     rw [eσ3, ← key2]
     simp only [updK, Function.update_apply]
   have hy3 : σ3.kheap (specPtr t) = some (.tcb y') := by rw [key3, if_neg htp, if_pos rfl]
+  have hK : Sched.BodyKeepA σ σ3 := by
+    refine Sched.BodyKeepA.ofKh (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl)
+      (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (fun q => ?_)
+    by_cases c1 : q = specPtr e
+    · refine Or.inr (Or.inr fun o ho => ?_)
+      rw [key3, if_pos c1] at ho
+      cases ho
+      exact ⟨fun _ _ h => by cases h, fun _ h => by cases h⟩
+    · by_cases c2 : q = specPtr t
+      · subst c2
+        exact Or.inr (Or.inl ⟨y, y', hy, hy3, rfl⟩)
+      · exact Or.inl (by rw [key3, if_neg c1, if_neg c2])
   -- the concrete program
   have hsp : sched.set_priority st s t v = ok s3 := by
     have hw : L.mem s (stA t) = sched.TS_BLOCKED_ON_RECV ∨ L.mem s (stA t) = sched.TS_BLOCKED_ON_SEND := by
@@ -144,7 +157,7 @@ theorem JStage3A.prioEp_stepA
     simp only [Fl4Spec.NonDet.maybeM]
     rw [nd_bind_oneSc hspec]
     rfl
-  refine ⟨s3, σ3, hsp, hSpecP, fun bxi sysl symL userOK j7 => ?_⟩
+  refine ⟨s3, σ3, hsp, hSpecP, hK, fun bxi sysl symL userOK j7 => ?_⟩
   -- memory frames from `s`
   have f23 : ∀ b : U64, Aligned b → ¬ EW e b → (∀ w ∈ W, ¬ TL w b) → L.mem s3 b = L.mem s2 b :=
     fun b hb h1 h2 => hfr b hb ⟨h1, fun ⟨w, hw, hl⟩ => h2 w hw hl⟩

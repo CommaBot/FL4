@@ -133,6 +133,31 @@ theorem BodyEndA.ofTcbUpdChoose (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie 
   simp only [updKSc, Function.update_of_ne nep.symm] at h
   exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
 
+/-- `BodyEndA` across `Restart` and a step that replaces one TCB by one with the same state in the heap, sets the
+scheduler action to `chooseNewThread` and keeps the clock, the current thread and SC, the consumed time and the
+release queue (a re-queue and `reschedule_required`). -/
+theorem BodyEndA.ofChoose (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {p : ObjRef} {y y' : Tcb}
+    (hy : (stUpdA σ σ.curThread x .restart).kheap p = some (.tcb y))
+    (hkh : σ'.kheap = Function.update (stUpdA σ σ.curThread x .restart).kheap p (some (.tcb y')))
+    (hact : σ'.schedulerAction = .chooseNewThread) (htime : σ'.curTime = σ.curTime)
+    (hlast : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
+    (hcur : σ'.curThread = σ.curThread) (hcsc : σ'.curSc = σ.curSc) (hcons : σ'.consumedTime = σ.consumedTime)
+    (hrel : σ'.releaseQueue = σ.releaseQueue) : BodyEndA σ σ' m := by
+  refine ⟨BodyOKA.ofEntry J (Or.inr hact) htime hlast hcur hcsc hcons hrel (fun y2 k h => ?_)
+    (fun e => by rw [hact] at e; cases e), hcur⟩
+  have ne1 : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hk] at h0; cases h0
+  have e1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+    simp [stUpdA, setObjA, Function.update_of_ne ne1]
+  have nep : p ≠ σ.curSc := fun e => by
+    subst e
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e1, h0] at hy; cases hy
+  rw [hkh, Function.update_of_ne nep.symm] at h
+  exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
+
 end
 
 end
