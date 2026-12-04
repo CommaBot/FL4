@@ -316,8 +316,10 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 1000000 in
-/-- **The record across `charge_budget … true` taking the timeout send to a waiting receiver** (module docstring). -/
-theorem JStage3A.chargeSendRecvA
+/-- **The record across `charge_budget … true` taking the timeout send to a waiting receiver**, free of the
+scheduler action (module docstring): the entry facts are replaced by "the current thread is in no ready queue" and A64
+P1's post `hP1`; the running-VM test is read off the spec's send condition. -/
+theorem JStage3A.chargeSendRecvCoreA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
@@ -327,10 +329,13 @@ theorem JStage3A.chargeSendRecvA
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (used : U64)
+    (hP1 : sched.charge_budget st ar s a used true ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
     (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
-    (used : U64) (hns : ¬ NoTimeoutA used.bv σ)
+    (hns : ¬ NoTimeoutA used.bv σ)
     {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
     {slot ep hbg : U64} {sd rv g gr : Bool}
     (hslot : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_TIMEOUT_HANDLER = ok slot) (hsl : IsSlotA Z.th slot)
@@ -343,7 +348,7 @@ theorem JStage3A.chargeSendRecvA
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
       τ.curThread = σ.curThread ∧ ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄ := by
   have E0 := J.yieldQueueA
-  have P := J.budgetPlaceA hcore hni En.act
+  have P : EntryBudgetPlaceA st m κ s σ := ⟨J.sinv.mc, (J.sr.scCore _ J.sr.cscC).symm.trans hcore, hni, hnq⟩
   set t := L.curW s with ht_def
   have htZ : t ∈ Z.T := J.sr.curT
   have hσct : σ.curThread = specPtr t := J.sr.sch.curThread
@@ -397,7 +402,8 @@ theorem JStage3A.chargeSendRecvA
       y.tcbFault = x.tcbFault) ∧
     EpStateRel Z.T E Rp Bf (L.mem s3) τ3 ∧
     WritesIn st s s3 (fun b => TmoFpA st Z m Rp Bf σ s t ep d b ∨ FaultWA t b) ∧
-    runnable xt.tcbState = true ∧ QSendA σ τ3 ∧ τ3.consumedTime = 0
+    runnable xt.tcbState = true ∧ QSendA σ τ3 ∧ τ3.consumedTime = 0 ∧
+    xt.tcbState ≠ .ext .runningVM
   have SEND : ∀ s2 τ (sc : U64) (x : Tcb) (y : SchedContext) (n : Nat), ChargeHeadA st Z m κ used.bv s σ s2 τ →
       sc ∈ Z.C → L.cscW s2 = sc → σ.curSc = scNameA m sc → sc ≠ 0#u64 → L.mem s2 (scA (L.curW s2)) = sc →
       τ.kheap (specPtr (L.curW s2)) = some (.tcb x) → x.tcbSchedContext = some (scNameA m sc) →
@@ -662,14 +668,14 @@ theorem JStage3A.chargeSendRecvA
       (CH.frame.wr.trans hw).mono fun b h => h.elim
         (fun h => Or.inl (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h))))))
         (fun h => h.elim Or.inr (fun h => Or.inl (tmoBack b h)))
-    exact ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunr, Qs, by rw [K2.frame]; simp [σ1, updK, hτ]⟩
+    exact ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunr, Qs, by rw [K2.frame]; simp [σ1, updK, hτ], hvm⟩
   refine WP.spec_mono (WP.spec_and (charge_budget_sendFrA (ar := ar) E0 I Idle P a hag hMin hLimit used hsch
-    (Post := Post) SEND) (J.chargeP1A hA En used true)) ?_
+    (Post := Post) SEND) hP1) ?_
   rintro ⟨s4, a4⟩ ⟨⟨ha4, s2, τ, s3, τ3, τ4, Q3, R3, Q4, -, -, H3, hP3, hres, hcb, H4, hk4, -, -, hm4, -, hc43, -, f4⟩,
     sysl, symL, bxi⟩
   dsimp only at ha4 H4 sysl symL bxi f4
   subst ha4
-  obtain ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunx, Q13, hc3⟩ := hP3
+  obtain ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunx, Q13, hc3, hnvm⟩ := hP3
   have hmem4 : ((), τ4) ∈ (reschedReprogA τ3).1 := by rw [hres]; exact Set.mem_singleton _
   have Q14 : QSendA σ τ4 :=
     Q13.trans ((show PresR QKeepA reschedReprogA by unfold reschedReprogA; qpres) τ3 _ hmem4).toSend
@@ -732,7 +738,15 @@ theorem JStage3A.chargeSendRecvA
   have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s (Fl4ProofsA64.P1.stA u) ≠ sched.TS_RUNNING_VM := by
     intro u _ hu h'
     rcases hu with e | e <;> rw [specPtr_inj e] at h'
-    · exact En.nvm h'
+    · have code := (J.ep.at_tcb htZ hkt0).st
+      rw [h'] at code
+      have h8 : (sched.TS_RUNNING_VM : U64).val = 8 := by unfold sched.TS_RUNNING_VM; rfl
+      rw [h8] at code
+      have key : ∀ ts : ThreadState, ts ≠ .ext .runningVM → tsCode ts ≠ 8 := fun ts => by
+        cases ts with
+        | ext e => cases e; exact fun h => (h rfl).elim
+        | _ => intro _ h; simp [tsCode] at h
+      exact key _ hnvm code.symm
     · rw [h'] at hdst; revert hdst; unfold sched.TS_RUNNING_VM; decide
   have sinv : SInvXA τ4 m fl4A64Platform.numNodes :=
     K14.sinv J.sinv notM (fun h => h.elim (fun e => hnI e.symm) (fun e => hdI e.symm)) hMq
@@ -777,6 +791,38 @@ theorem JStage3A.chargeSendRecvA
     (J.ntfn_ipcXA (w14I.mono fun _ h => h.imp id Or.inl) htZ K14 HE4 wk hMs (fun u hu hm x hx => (afterM u hu hm x hx).2))
     (J.reply_ipcXA w14I htZ K14) J.deadExt.reply (SIKXA.ipcKeepN K14) idle (J.tw_ipcXA (w14I.mono fun _ h => h.imp id Or.inl) htZ) sinv
     (K14.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcXA (w14I.mono fun _ h => h.imp id Or.inl) htZ K14 HE4 hMv) (J.blkQ_ipcXA K14 HE4 wk afterM) SV4
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 1000000 in
+/-- **The record across `charge_budget … true` taking the timeout send to a waiting receiver** (module docstring). -/
+theorem JStage3A.chargeSendRecvA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
+    (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
+    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
+    (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
+    (used : U64) (hns : ¬ NoTimeoutA used.bv σ)
+    {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    {slot ep hbg : U64} {sd rv g gr : Bool}
+    (hslot : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_TIMEOUT_HANDLER = ok slot) (hsl : IsSlotA Z.th slot)
+    (hcap : capA st s slot = .Endpoint ep hbg sd rv g gr)
+    (hgc : tcbCnodeMap xt (tcbCnodeIndex 4) = some (.endpointCap (specPtr ep) hbg.bv (rightsOfA sd rv g gr)))
+    (he : ep ∈ E) {d : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr ep) = some (.endpoint (.recvEP (specPtr d :: q)))) :
+    sched.charge_budget st ar s a used true ⦃ r => ∃ τ,
+      fl4ChargeBudget (Z := Unit) used.bv true σ = ({((), τ)}, False) ∧ r.2 = a ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
+      τ.curThread = σ.curThread ∧ ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄ := by
+  have P := J.budgetPlaceA hcore hni En.act
+  exact J.chargeSendRecvCoreA noSwitch I Idle hcore hni hCs one hag hMin hLimit hmax htu hconv P.notReady used
+    (J.chargeP1A hA En used true) hXv7 hns hkt hslot hsl hcap hgc he hk
 
 end
 

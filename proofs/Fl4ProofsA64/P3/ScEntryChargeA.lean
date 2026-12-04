@@ -42,15 +42,14 @@ private theorem rrResetOkA {x : SchedContext} {rs : List sporadic.Refill}
     rw [hw]
     exact Nat.le_trans hMin (Nat.le_add_right _ _)
 
-/-- The concrete ring update takes the RR reset or the periodic FL4
-charge and preserves the scheduler relation except for the current
-TCB's readiness. Both conditional monads have a single outcome. -/
-theorem entryChargeRingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
-    (H : SchedSRB st Z m κ s σ σ.curThread) (a : A)
+/-- `entryChargeRingA` for any bound thread: the SC is unbound or bound to `u`, which is outside the release queue (the
+relation excepts `u`'s readiness). -/
+theorem entryChargeRingOwnA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    {u : ObjRef} (H : SchedSRB st Z m κ s σ u) (a : A)
     {sc : U64} (hc : sc ∈ Z.C) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
     {x : SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
     (ha : scActive x = true) (hi : NotIdleScA m (scNameA m sc))
-    (ht : x.scTcb = some σ.curThread) (hnr : σ.curThread ∉ σ.releaseQueue)
+    (ht : x.scTcb = none ∨ x.scTcb = some u) (hnr : u ∉ σ.releaseQueue)
     (hag : fl4MinBudget = MIN_BUDGET)
     (hlimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hmin : sporadic.min_budget ar a ⦃ v => v.bv = fl4MinBudget ⦄)
@@ -70,7 +69,7 @@ theorem entryChargeRingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {
       (do
         let rr ← isRoundRobin (Z := Unit) (scNameA m sc)
         if rr then refillResetRr (scNameA m sc) else fl4RefillBudgetCheck c.bv) σ = ({((), τ)}, False) ∧
-      SchedSRB st Z m κ s' τ σ.curThread ∧
+      SchedSRB st Z m κ s' τ u ∧
       y = { x with scRefills := y.scRefills } ∧ WritesIn st s s' (ScObjA sc n) ⦄ := by
   obtain ⟨x0, n0, hk0, hxw⟩ := H.scr.sc sc hc
   rw [hk] at hk0; cases hk0
@@ -84,10 +83,10 @@ theorem entryChargeRingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {
       (hy : y = { x with scRefills := y.scRefills })
       (hp : y.scPeriod ≠ 0 → RefOKA y) (hr : y.scPeriod = 0 → RRokA y)
       (hCore : L.mem s' (scCoreA sc) = L.mem s (scCoreA sc)) :
-      SchedSRB st Z m κ s' (updKSc σ (scNameA m sc) (.schedContext y n)) σ.curThread := by
+      SchedSRB st Z m κ s' (updKSc σ (scNameA m sc) (.schedContext y n)) u := by
     obtain ⟨y0, n0, e, R⟩ := hS.sc sc hc
     rw [updKSc_same] at e; cases e
-    exact H.scReconfA hc hk w R (by rw [hy]) (Or.inr ht) hnr hp hr hCore
+    exact H.scReconfA hc hk w R (by rw [hy]) ht hnr hp hr hCore
   refine WP.spec_bind (is_round_robin_refinesA H.scr hc hk) ?_
   intro b hb
   have spec (y : SchedContext)
@@ -154,12 +153,45 @@ theorem entryChargeRingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {
     refine ⟨y, spec y (by simpa only [hB, ↓reduceIte] using e'),
       rebuild _ y hS w rfl (fun hp => (hp hper).elim) (fun _ => hr) hCore, rfl, w⟩
 
-/-- Charge the SC's consumed word without changing the ring or ownership. -/
-theorem entryConsumedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
-    (H : SchedSRB st Z m κ s σ σ.curThread) {sc : U64} (hc : sc ∈ Z.C)
+/-- The concrete ring update takes the RR reset or the periodic FL4
+charge and preserves the scheduler relation except for the current
+TCB's readiness. Both conditional monads have a single outcome. -/
+theorem entryChargeRingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRB st Z m κ s σ σ.curThread) (a : A)
+    {sc : U64} (hc : sc ∈ Z.C) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
     {x : SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
     (ha : scActive x = true) (hi : NotIdleScA m (scNameA m sc))
-    (ht : x.scTcb = some σ.curThread) (hnr : σ.curThread ∉ σ.releaseQueue) (used : U64) :
+    (ht : x.scTcb = some σ.curThread) (hnr : σ.curThread ∉ σ.releaseQueue)
+    (hag : fl4MinBudget = MIN_BUDGET)
+    (hlimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (hmin : sporadic.min_budget ar a ⦃ v => v.bv = fl4MinBudget ⦄)
+    (c : U64) :
+    (do
+      let rr ← sporadic.is_round_robin st s sc
+      if rr then do
+        let hi ← obj.Sc.refill_head st sc s
+        let ti ← obj.Sc.refill_tail st sc s
+        let h ← sporadic.get st s sc hi
+        let t ← sporadic.get st s sc ti
+        let i ← lift (core.num.U64.wrapping_add h.amount t.amount)
+        let s4 ← sporadic.put st s sc hi { h with amount := i }
+        sporadic.put st s4 sc ti { t with amount := 0#u64 }
+      else sporadic.budget_check st ar s a c) ⦃ s' => ∃ y,
+      let τ := updKSc σ (scNameA m sc) (.schedContext y n)
+      (do
+        let rr ← isRoundRobin (Z := Unit) (scNameA m sc)
+        if rr then refillResetRr (scNameA m sc) else fl4RefillBudgetCheck c.bv) σ = ({((), τ)}, False) ∧
+      SchedSRB st Z m κ s' τ σ.curThread ∧
+      y = { x with scRefills := y.scRefills } ∧ WritesIn st s s' (ScObjA sc n) ⦄ :=
+  entryChargeRingOwnA (u := σ.curThread) H a hc hcs hcur hk ha hi (Or.inr ht) hnr hag hlimit hmin c
+
+/-- `entryConsumedA` for any bound thread: the SC is unbound or bound to `u`, which is outside the release queue (the
+relation excepts `u`'s readiness). -/
+theorem entryConsumedOwnA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    {u : ObjRef} (H : SchedSRB st Z m κ s σ u) {sc : U64} (hc : sc ∈ Z.C)
+    {x : SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
+    (ha : scActive x = true) (hi : NotIdleScA m (scNameA m sc))
+    (ht : x.scTcb = none ∨ x.scTcb = some u) (hnr : u ∉ σ.releaseQueue) (used : U64) :
     (do
       let i ← obj.Sc.consumed st sc s
       let total ← lift (core.num.U64.wrapping_add i used)
@@ -167,7 +199,7 @@ theorem entryConsumedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ
       let τ := updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := x.scConsumed + used.bv } n)
       updateSchedContext (Z := Unit) (scNameA m sc) (fun y => { y with scConsumed := y.scConsumed + used.bv }) σ =
         ({((), τ)}, False) ∧
-      SchedSRB st Z m κ s' τ σ.curThread ∧ WritesIn st s s' (ScObjA sc n) ⦄ := by
+      SchedSRB st Z m κ s' τ u ∧ WritesIn st s s' (ScObjA sc n) ⦄ := by
   obtain ⟨x0, n0, hk0, R⟩ := H.scr.sc sc hc
   rw [hk] at hk0; cases hk0
   refine WP.spec_bind (obj.Sc.consumed.specSc s sc) ?_
@@ -188,10 +220,26 @@ theorem entryConsumedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ
     rw [scWA_val (sc := sc) (K := 8#u64) (by simp; omega),
       scWA_val (sc := sc) (K := 16#u64) (by simp; omega)]
     simp
-  have hS := H.scReconfA hc hk w rel rfl (Or.inr ht) hnr (fun h => show RefOKA x from H.inv.refills _ x n hk ha h)
+  have hS := H.scReconfA hc hk w rel rfl ht hnr (fun h => show RefOKA x from H.inv.refills _ x n hk ha h)
     (fun h => show RRokA x from (H.inv.rr _ x n hk ha h).2 hi) hCore
   rw [hTotal] at hS
   exact ⟨updateSchedContext_eqA hk _, hS, w⟩
+
+/-- Charge the SC's consumed word without changing the ring or ownership. -/
+theorem entryConsumedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRB st Z m κ s σ σ.curThread) {sc : U64} (hc : sc ∈ Z.C)
+    {x : SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
+    (ha : scActive x = true) (hi : NotIdleScA m (scNameA m sc))
+    (ht : x.scTcb = some σ.curThread) (hnr : σ.curThread ∉ σ.releaseQueue) (used : U64) :
+    (do
+      let i ← obj.Sc.consumed st sc s
+      let total ← lift (core.num.U64.wrapping_add i used)
+      obj.Sc.set_consumed st sc s total) ⦃ s' =>
+      let τ := updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := x.scConsumed + used.bv } n)
+      updateSchedContext (Z := Unit) (scNameA m sc) (fun y => { y with scConsumed := y.scConsumed + used.bv }) σ =
+        ({((), τ)}, False) ∧
+      SchedSRB st Z m κ s' τ σ.curThread ∧ WritesIn st s s' (ScObjA sc n) ⦄ :=
+  entryConsumedOwnA (u := σ.curThread) H hc hk ha hi (Or.inr ht) hnr used
 
 /-- Split charging at the node reset so that the postponed current TCB
 can be absent from the intermediate ready relation. -/
