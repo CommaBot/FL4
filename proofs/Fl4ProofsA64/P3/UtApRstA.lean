@@ -342,10 +342,11 @@ theorem utRt_sysRstA
     (Sch : UtAsmSchedInA st Z0 (utRtZA Z0 G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val)
       (UtOfTyA 5 nt us aligned win.val) (UtOfTyA 12 nt us aligned win.val)) s2 q σ2 σ' m2 m'
       (UtOfTyA 1 nt us aligned win.val) (UtOfTyA 5 nt us aligned win.val) P d n') :
-    UtAsmSys0InA st ar nA Z (utRtZA Z0 G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val)
+    (UtAsmSys0InA st ar nA Z (utRtZA Z0 G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val)
         (UtOfTyA 5 nt us aligned win.val) (UtOfTyA 12 nt us aligned win.val)) H H' OS
       (s1aRtSlots OS1 false nt us aligned win) Vn (utUserA H' U) Pp0
-      (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0 ia ie s q σ' m' slot p sb nt us aligned win.val := by
+      (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0 ia ie s q σ' m' slot p sb nt us aligned win.val) ∧
+    utVsPtA st Pp0 (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0 q ⊆ utVsPtA st Pp0 Tb0 Lv0 s2 := by
   have ksq : L.ksb q = L.ksb s := E.ksb
   have ks2 : L.ksb s2 = L.ksb s := E.creation.w1.1
   have ksq2 : L.ksb q = L.ksb s2 := by rw [ksq, ks2]
@@ -360,6 +361,7 @@ theorem utRt_sysRstA
   have hps : PoolSet st Pp0 q = PoolSet st Pp0 s2 := poolSet_keepA ksq2 kept
   have vs : VsTyR st (L.ksb q) (PoolSet st Pp0 q) ∅ (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0 q :=
     (utVsTyR_keepA J2.sys.ent.vs ksq2 vsk hps).mono (Set.empty_subset _) Set.subset_union_left
+  refine ⟨?_, utVsPtA_retypeA J2.sys.ent.vs ksq2 vsk Set.subset_union_left⟩
   have eT : H'.tcbs = Z0.T ∪ UtOfTyA 1 nt us aligned win.val := utRt_tcbsNewA J2.tcbs hgrow hex hnew
   have eC : H'.scs = Z0.C ∪ UtOfTyA 5 nt us aligned win.val := utRt_scsNewA J2.scs hgrow hex hnew
   have h0 : (0#u64 : U64) ∈ Z0.Cs := by

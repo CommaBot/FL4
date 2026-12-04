@@ -49,7 +49,7 @@ variable {b : Fl4FrameBatchInvocation} {w : Data × Data × Data} {τ : State Un
 theorem fbEntry_copy_destErr (hop : b.op = .copyMap) {e : SyscallError}
     (h : (.error e, τ) ∈ ((lookupTargetSlot (Z := Unit) b.destCnode (dataToCptr w.2.1) b.depth).run τ).1) :
     (.error (msgFromSyscallError e).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_err (fbr_code_err h)
 
 /-- The destination is not empty. -/
@@ -57,7 +57,7 @@ theorem fbEntry_copy_full (hop : b.op = .copyMap) {dsl : CslotPtr}
     (hd : (.ok dsl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.destCnode (dataToCptr w.2.1) b.depth).run τ).1)
     (he : (.error .deleteFirst, τ) ∈ ((ensureEmpty (Z := Unit) dsl).run τ).1) :
     (.error (msgFromSyscallError .deleteFirst).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_ok (fbr_code_ok hd) (fbr_bind_err (fbr_code_err he))
 
 /-- The source's lookup fails. -/
@@ -66,7 +66,7 @@ theorem fbEntry_copy_srcErr (hop : b.op = .copyMap) {dsl : CslotPtr} {e : Syscal
     (he : (.ok (), τ) ∈ ((ensureEmpty (Z := Unit) dsl).run τ).1)
     (h : (.error e, τ) ∈ ((lookupSourceSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1) :
     (.error (msgFromSyscallError e).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_ok (fbr_code_ok hd) (fbr_bind_ok (fbr_code_ok he) (fbr_bind_err (fbr_code_err h)))
 
 /-- The source's cap is no frame. -/
@@ -76,7 +76,7 @@ theorem fbEntry_copy_notPage (hop : b.op = .copyMap) {dsl ssl : CslotPtr} {sc : 
     (hs : (.ok ssl, τ) ∈ ((lookupSourceSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
     (hg : (sc, τ) ∈ (getCap (Z := Unit) ssl τ).1) (hp : ¬ isPageCap sc = true) :
     (.error (msgFromSyscallError (.invalidCapability 0)).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_ok (fbr_code_ok hd) (fbr_bind_ok (fbr_code_ok he) (fbr_bind_ok (fbr_code_ok hs)
     (fbr_bind_ok (fbr_liftE hg) (fbr_bind_err (fbr_code_err (fbr_unless_err hp (fbr_throw _ τ)))))))
 
@@ -88,7 +88,7 @@ theorem fbEntry_copy_deriveErr (hop : b.op = .copyMap) {dsl ssl : CslotPtr} {sc 
     (hg : (sc, τ) ∈ (getCap (Z := Unit) ssl τ).1) (hp : isPageCap sc = true)
     (hv : (.error e, τ) ∈ ((deriveCap (Z := Unit) ssl (maskCap (dataToRights b.capRights) sc)).run τ).1) :
     (.error (msgFromSyscallError e).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_ok (fbr_code_ok hd) (fbr_bind_ok (fbr_code_ok he) (fbr_bind_ok (fbr_code_ok hs)
     (fbr_bind_ok (fbr_liftE hg) (fbr_bind_ok (fbr_code_ok (fbr_unless_ok hp _ τ))
       (fbr_bind_err (fbr_code_err hv))))))
@@ -103,7 +103,7 @@ theorem fbEntry_copy_ok (hop : b.op = .copyMap) {dsl ssl : CslotPtr} {sc nc : Ca
     (hi : ((), τ1) ∈ (capInsert (Z := Unit) nc ssl dsl τ).1)
     (hm : (.ok (), τ2) ∈ ((fbMap (Z := Unit) b dsl w.2.2).run τ1).1) :
     (.ok false, τ2) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_ok (fbr_code_ok hd) (fbr_bind_ok (fbr_code_ok he) (fbr_bind_ok (fbr_code_ok hs)
     (fbr_bind_ok (fbr_liftE hg) (fbr_bind_ok (fbr_code_ok (fbr_unless_ok hp _ τ))
       (fbr_bind_ok (fbr_code_ok hv) (fbr_bind_ok (fbr_liftE hi)
@@ -121,7 +121,7 @@ theorem fbEntry_copy_mapErr (hop : b.op = .copyMap) {dsl ssl : CslotPtr} {sc nc 
     (hm : (.error e, τ2) ∈ ((fbMap (Z := Unit) b dsl w.2.2).run τ1).1)
     (hdl : (.ok (), τ3) ∈ ((capDelete (Z := Unit) dsl).run τ2).1) :
     (.error (msgFromSyscallError e).1, τ3) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [hop]
   exact fbr_bind_ok (fbr_code_ok hd) (fbr_bind_ok (fbr_code_ok he) (fbr_bind_ok (fbr_code_ok hs)
     (fbr_bind_ok (fbr_liftE hg) (fbr_bind_ok (fbr_code_ok (fbr_unless_ok hp _ τ))
       (fbr_bind_ok (fbr_code_ok hv) (fbr_bind_ok (fbr_liftE hi)

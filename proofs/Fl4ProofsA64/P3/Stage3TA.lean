@@ -141,6 +141,12 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   sact : SActA σ
   /-- [J] (record edit #7) `arm_current_vcpu` is empty. -/
   curVcpuNone : σ.archState.armCurrentVcpu = none
+  /-- [J] (record edit #8) Endpoint queues and notification wait queues are sorted by priority (`IpcSortedA`). -/
+  ipcSorted : IpcSortedA (specPtr '' E) (specPtr '' N) σ
+  /-- [J] (record edit #8) An SC with replies is active (l4v `active_reply_scs`). -/
+  activeReplyScs : ActRepA σ
+  /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
+  bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -333,6 +339,9 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   noSwitch := noSwitch
   sact := sact
   curVcpuNone := J.curVcpuNone
+  ipcSorted := J.ipcSorted
+  activeReplyScs := J.activeReplyScs
+  bufVs := J.bufVs
   j5 := J.j5
   j7 := J.j7
 
@@ -430,6 +439,9 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   userFr := userFr
   bfSpec := bfSpec
   curVcpuNone := J.curVcpuNone
+  ipcSorted := J.ipcSorted
+  activeReplyScs := J.activeReplyScs
+  bufVs := J.bufVs
   j5 := J.j5
   j7 := J.j7
 

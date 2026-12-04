@@ -18,7 +18,7 @@ theorem fk_fbRun {b : Fl4FrameBatchInvocation} (h : ∀ w, FKE f (fbEntry (Z := 
     ∀ (ws : List (Data × Data × Data)) (n : Nat) (d : Bool), FK f (fbRun (Z := Unit) b ws n d)
   | [], n, d => dk_pure _
   | w :: ws, n, d => by
-    unfold fbRun
+    unfold fbRun fbRunWith
     refine dk_bind (h w) fun r => ?_
     cases r with
     | ok d' => exact fk_fbRun h ws (n + 1) (d || d')
@@ -26,7 +26,7 @@ theorem fk_fbRun {b : Fl4FrameBatchInvocation} (h : ∀ w, FKE f (fbEntry (Z := 
 
 theorem fk_performFrameBatch {b : Fl4FrameBatchInvocation} (h : ∀ w, FKE f (fbEntry (Z := Unit) b w))
     (hf : FK f (flushAll (Z := Unit) b.vspace b.asid)) : FK f (performFrameBatch (Z := Unit) b) := by
-  unfold performFrameBatch
+  unfold performFrameBatch performFrameBatchWith
   refine dk_bind (fk_fbRun h _ _ _) fun r => ?_
   obtain ⟨done, err, d⟩ := r
   refine dk_bind ?_ fun _ => dk_pure _

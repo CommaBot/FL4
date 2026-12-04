@@ -31,7 +31,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {T Ω Sg OS : Set U64} {s0 :
 
 theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapHypA st T Z.th OS X) :
     SwapHypA st T Z.th OS (DelJWA (st := st) AR Z s0 X) := by
-  intro s s' a σ σ' G sl p zt n hW h1 D D' hw hSS hm hA hz hne hcap
+  intro s s' a σ σ' G sl p zt n hW h1 D D' hw hSS hm hA hz hne hcap hM
   obtain ⟨hk, ⟨m, J⟩, hx⟩ := hW
   have hxs : IsSlotA Z.th (cslotAddrA sl) := hA.isSlot D.place
   have hps : IsSlotA Z.th p := by
@@ -39,7 +39,7 @@ theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapH
     have h := hzok.absSlot.isSlot D.place
     rwa [hzok.addr] at h
   refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt fun y hy => ?_⟩,
-    hX s s' a σ σ' G sl p zt n hx h1 D D' hw hSS hm hA hz hne hcap⟩
+    hX s s' a σ σ' G sl p zt n hx h1 D D' hw hSS hm hA hz hne hcap hM⟩
   show CapObjOkA Z (capA st s' y)
   rw [hcap y (D.sub y hy)]
   split_ifs
@@ -50,10 +50,10 @@ theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapH
 theorem emptyHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X Xx : DelWA S A}
     {Rd : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop} (hX : EmptyHypA st T Z.th OS X Xx Rd) :
     EmptyHypA st T Z.th OS (DelJWA (st := st) AR Z s0 X) (DelJWA (st := st) AR Z s0 Xx) Rd := by
-  intro s s' a σ σ' G sl hW hRd D D' hw hSS hm hA hn h0 hcap
+  intro s s' a σ σ' G sl hW hRd D D' hw hSS hm hA hn h0 hcap hM
   obtain ⟨hk, ⟨m, J⟩, hx⟩ := hW
   refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt fun y hy => ?_⟩,
-    hX s s' a σ σ' G sl hx hRd D D' hw hSS hm hA hn h0 hcap⟩
+    hX s s' a σ σ' G sl hx hRd D D' hw hSS hm hA hn h0 hcap hM⟩
   show CapObjOkA Z (capA st s' y)
   by_cases e : y = cslotAddrA sl
   · rw [e, h0]; exact CapObjOkA.null Z
@@ -62,10 +62,10 @@ theorem emptyHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X Xx : DelWA S A}
 theorem zombieHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A}
     {Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop} (hX : ZombieHypA st T Z.th OS X Rz) :
     ZombieHypA st T Z.th OS (DelJWA (st := st) AR Z s0 X) Rz := by
-  intro s s' a σ σ' G sl p zt n hW hRz hz hnz D D' hw hSS hset hA hn hc hcap
+  intro s s' a σ σ' G sl p zt n hW hRz hz hnz D D' hw hSS hset hA hn hc hcap hM
   obtain ⟨hk, ⟨m, J⟩, hx⟩ := hW
   refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt fun y hy => ?_⟩,
-    hX s s' a σ σ' G sl p zt n hx hRz hz hnz D D' hw hSS hset hA hn hc hcap⟩
+    hX s s' a σ σ' G sl p zt n hx hRz hz hnz D D' hw hSS hset hA hn hc hcap hM⟩
   show CapObjOkA Z (capA st s' y)
   by_cases e : y = cslotAddrA sl
   · rw [e, hc]

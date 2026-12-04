@@ -14,6 +14,8 @@ import Fl4ProofsA64.P3.CnodeDelHookA
 import Fl4ProofsA64.P3.SlotJA
 import Fl4ProofsA64.P1.MdbLoop
 import Fl4ProofsA64.P1.MdbSwap
+import Fl4ProofsA64.P3.DelSwapMdbA
+import Fl4ProofsA64.P3.DelMdbLeafA
 
 open Aeneas Aeneas.Std Result
 
@@ -276,25 +278,28 @@ theorem empty_slot_sA {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) (D : DStateA 
       capA st q.1 (cslotAddrA xs) = .Null ∧
       (∀ y ∈ OS, y ≠ cslotAddrA xs → capA st q.1 y = capA st s y) ∧
       ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) xs .nullCap σ).1 ∧ SpecSlotA σ σ' ∧
-        DStateA st th OS q.1 σ' (remGA G (cslotAddrA xs)) ⦄ := by
+        DStateA st th OS q.1 σ' (remGA G (cslotAddrA xs)) ∧ EmpMdbA st G.chains (cslotAddrA xs) s q.1 ⦄ := by
   have hxO : cslotAddrA xs ∈ OS := D.mem_slot hxs
   have hxG : cslotAddrA xs ∈ G.chains.flatten := (D.lk.members _).2 ⟨hxO, hcn⟩
   have Fl := D.lk.lkF hO.nz
   have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((D.lk.members y).1 hy).1
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
+  have hMW := empty_slot_mdbWA (ar := ar) hO hO.nz D.lk D.rng D.kind (a := a) hxO (cl := .Null)
+    (Pw := fun _ => False) (fun _ h => h.elim)
+    (fun s1 a1 _ => by rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)) hcn
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and
     (empty_slot_refinesA s a σ G D.rel D.cdt D.place hO D.tree D.rng D.kind D.sub D.nul hxs hcn)
     (emptySlot_osA hO a hxO (fun h => inOS _ (Fl.pvm _ hxG h)) (fun h => inOS _ (Fl.nxm _ hxG h))))
     (emptySlot_treeGA hO D.tree D.rng D.kind a hxO hcn))
     (cdt.empty_slot.mdbN hO D.nz D.lk D.rng D.kind D.nl D.cls (ar := ar) (a := a) hxO (cl := .Null)
       (Pw := fun _ => False) (fun _ h => h.elim)
-      (fun s1 a1 _ => by rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)))) ?_
-  rintro q ⟨⟨⟨⟨har, σ', hm, hst, hcdt, hT, hRO, hK, hSS, -⟩, hw⟩, -, -, -, hcr, hx0, -⟩,
-    -, -, -, -, hnl, -⟩
+      (fun s1 a1 _ => by rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)))) hMW) ?_
+  rintro q ⟨⟨⟨⟨⟨har, σ', hm, hst, hcdt, hT, hRO, hK, hSS, -⟩, hw⟩, -, -, -, hcr, hx0, -⟩,
+    -, -, -, -, hnl, -⟩, hmw⟩
   have H : SchedFrA σ σ' := emptySlot_ndr xs .nullCap σ _ hm
   have W : WfKeepA σ σ' := emptySlot_wfA xs .nullCap σ _ hm
   have hP : PlaceA th (L.ksb q.1) := by rw [hw.1]; exact D.place
   exact ⟨har, hw, hx0, hcr, σ', hm, hSS,
-    D.removed hxO hst hP hcdt hT (D.cov.step H W) hRO hK hnl hx0 hcr⟩
+    D.removed hxO hst hP hcdt hT (D.cov.step H W) hRO hK hnl hx0 hcr, hmw⟩
 
 /-- **`cdt::cap_swap_for_delete` of two non-null slots keeps the deletion's states.** -/
 theorem cap_swap_for_delete_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
@@ -305,7 +310,8 @@ theorem cap_swap_for_delete_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ
     cdt.cap_swap_for_delete st s (cslotAddrA sa) (cslotAddrA sb) ⦃ s' => SlotFrameA (st := st) T OS s s' ∧
       (∀ y ∈ OS, capA st s' y = capA st s (swp (cslotAddrA sa) (cslotAddrA sb) y)) ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 ∧ SpecSlotA σ σ' ∧
-        DStateA st th OS s' σ' (swGA G (cslotAddrA sa) (cslotAddrA sb)) ⦄ := by
+        DStateA st th OS s' σ' (swGA G (cslotAddrA sa) (cslotAddrA sb)) ∧
+        SwapMdbA st G.chains (cslotAddrA sa) (cslotAddrA sb) s s' ⦄ := by
   have hP := D.place
   have hx1 : cslotAddrA sa ∈ OS := D.mem_slot hA1
   have hx2 : cslotAddrA sb ∈ OS := D.mem_slot hA2
@@ -350,13 +356,14 @@ theorem cap_swap_for_delete_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ
     · unfold Fl4SpecA64.capSwapForDelete NonDet.when
       rw [if_pos hne]
       exact mem_bindA.2 ⟨(b1, σ), hg1, mem_bindA.2 ⟨(b2, σ), hg2, hm⟩⟩
-  refine WP.spec_mono (WP.spec_and (WP.spec_and hmain (cdt.cap_swap_for_delete.zf hO D.zf D.mdbS hx1 hx2 hs1 hs2))
-    (cdt.cap_swap_for_delete.mdbN hO D.nz D.lk D.rng D.kind D.nl D.cls hx1 hG2 hs1 hs2)) ?_
-  rintro s' ⟨⟨⟨⟨hw, hc⟩, σ', hm, hSS, hst, hcdt, hT⟩, hzf⟩, -, -, -, -, hnl, -⟩
+  have hMW := cdt_cap_swap_for_delete_mdbWA hO hO.nz D.lk D.nl hx1 hG2 hAne hs1 hs2
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and hmain (cdt.cap_swap_for_delete.zf hO D.zf D.mdbS hx1 hx2 hs1 hs2))
+    (cdt.cap_swap_for_delete.mdbN hO D.nz D.lk D.rng D.kind D.nl D.cls hx1 hG2 hs1 hs2)) hMW) ?_
+  rintro s' ⟨⟨⟨⟨⟨hw, hc⟩, σ', hm, hSS, hst, hcdt, hT⟩, hzf⟩, -, -, -, -, hnl, -⟩, hmw⟩
   have H : SchedFrA σ σ' := capSwapForDelete_ndr sa sb σ _ hm
   have W : WfKeepA σ σ' := capSwapForDelete_wfA sa sb σ _ hm
   have hP' : PlaceA th (L.ksb s') := by rw [hw.1]; exact D.place
-  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc⟩
+  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc, hmw⟩
 
 end
 

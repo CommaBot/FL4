@@ -28,6 +28,21 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
+/-- (record edit #8) A thread-state write keeps the queue invariants' ingredients. -/
+theorem QKeepA.of_stUpdA {σ : Fl4SpecA64.State Unit} {t : ObjRef} {x : Tcb} {ts : ThreadState}
+    (hk : σ.kheap t = some (.tcb x)) : QKeepA σ (stUpdA σ t x ts) := by
+  refine ⟨fun p y hy => ?_, fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
+    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
+    fun p y k hp => ⟨y, k, stUpd_back hp (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
+    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), id⟩⟩
+  by_cases e : p = t
+  · subst e
+    have h2 : (stUpdA σ p x ts).kheap p = some (.tcb { x with tcbState := ts }) := by simp [setObjA]
+    rw [h2] at hy
+    cases hy
+    exact ⟨x, hk, rfl⟩
+  · exact ⟨y, by simpa [setObjA, Function.update_of_ne e] using hy, rfl⟩
+
 /-- **F3–F6 across one thread-state write** to a thread that is no core's idle thread. -/
 theorem SIdleA.stUpdA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SIdleA σ m n)
     {t : ObjRef} {x : Tcb} {ts : ThreadState} (hk : σ.kheap t = some (.tcb x))
@@ -321,7 +336,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
         simp [BlockedTsA] at e2
       · rw [same t h] at e1
         exact sc _ (J.schedValid.blk t x' c e1 e2 e3)
-  exact JStage3A.of_schedWr (symL := Y1) (schedValid := sv') J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
+  exact JStage3A.of_schedWr (symL := Y1) (schedValid := sv') J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz (QKeepA.of_stUpdA hk) rfl
     J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
     yieldRel (hinv n J.sinv) sidle runVcpu blkQ j5 j7
 

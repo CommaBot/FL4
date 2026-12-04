@@ -219,7 +219,7 @@ theorem activate_yield_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have t0 : t ≠ 0#u64 := fun h => (H.sched.core.tcbs t ht).ne0 (by rw [h]; rfl)
     refine WP.spec_mono (yield_complete_liveWithA H.sched H.states H.mcp H.links a hc hC0 t0 eq
       fl4MaxConsumedTicks fl4TicksToUs rfl htu) ?_
-    rintro r ⟨arch, τ, _, H', E', M', Y', _, hCur, _, tcb, _, w, he⟩
+    rintro r ⟨arch, τ, _, H', E', M', Y', _, hCur, _, tcb, _, w, he, -⟩
     obtain ⟨x', hk', _, hs, hp, _⟩ := tcb t ht x hk
     refine ⟨arch, τ, x', ?_, ⟨H', E', M', Y'⟩, hCur, hk', hs, hp, faultIpKeepA H.sched.toSchedSRN ht ht w⟩
     unfold activationYieldA getTcbObjRef
