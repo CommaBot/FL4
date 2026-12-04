@@ -312,7 +312,7 @@ theorem JSyscallA.waitActiveA
     (x' := ntfnObjUpdate (fun _ => .idleNtfn) x) rfl rfl rfl
     (w2.mono fun b c => by subst c; exact ⟨htsv.1, by have := htsv.2; unfold NObjW at *; omega⟩)
     R' bxi rv sysl symL userOK j7
-  refine ⟨s2, a, σ2, hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
+  refine ⟨s2, a, σ2, hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 rfl, ?bo⟩
   refine BodyOKA.ofEntry J (σ' := σ2) (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y' k' hz => ?_) (fun _ z hz => ?_)
   · rw [hy2] at hz
     cases hz

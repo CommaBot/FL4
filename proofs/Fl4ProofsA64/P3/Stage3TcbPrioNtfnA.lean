@@ -650,7 +650,7 @@ theorem JSyscallA.setPrioNtfnA
   have hWidth : p.val < 256 := by
     obtain ⟨x, -, hw⟩ := J.mcp auth haT
     have hv : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
-    rw [hw] at hv
+    rw [hw.1] at hv
     exact Nat.lt_of_le_of_lt hv x.tcbMcpriority.isLt
   have hnr : ¬ runnable y.tcbState = true := by rw [hb]; simp [runnable]
   have hon1 : L.mem s1 (affA t) = L.cpu s1 := by

@@ -245,7 +245,7 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
       exact ⟨x, e ▸ hk, rfl⟩
     · rw [hσu, updKSc_kheap, Function.update_of_ne e] at h; exact ⟨y, h, rfl⟩
   have Kb : IpcKeepA σ1 σu :=
-    ⟨fun q y h => ⟨y, keepO q _ (by rw [kq]; exact h) (fun _ _ e => by cases e), rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨fun q y h => ⟨y, keepO q _ (by rw [kq]; exact h) (fun _ _ e => by cases e), rfl, rfl, rfl, rfl, rfl, rfl⟩,
       fun q y k h => by obtain ⟨y', h', -, e⟩ := scK q y k (by rw [kq]; exact h); exact ⟨y', k, h', e⟩,
       fun q y k h => by obtain ⟨y0, h0, e⟩ := scB q y k h; exact ⟨y0, k, by rw [kq] at h0; exact h0, e⟩⟩
   have hk1 : σ1.kheap (scNameA m sc) = some (.schedContext x n0) := by rw [← kq]; exact hk
@@ -290,12 +290,9 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
       simp only [ObjKindA.size] at this
       omega
     exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
-  have mcpM : McpRelA Z.T m (L.mem su) σu := fun u hu => by
-    obtain ⟨y, hy, e⟩ := hQ.mcp u hu
-    refine ⟨y, keepO _ _ hy (fun _ _ e => by cases e), ?_⟩
-    unfold mcpA at e ⊢
-    rw [tcbW u hu _ (by simp) (by simp)]
-    exact e
+  have mcpM : McpRelA Z.T m (L.mem su) σu :=
+    hQ.mcp.congrA (fun u hu => ⟨tcbW u hu _ (by simp) (by simp), tcbW u hu _ (by simp) (by simp)⟩)
+      fun u hu y hy => ⟨y, keepO _ _ hy (fun _ _ e => by cases e), rfl, rfl⟩
   have ye : ∀ u ∈ Z.T, L.mem su (yieldA u) = L.mem sq (yieldA u) := fun u hu => by
     unfold yieldA; exact tcbW u hu _ (by simp) (by simp)
   have yM : YieldRelA Z.T Z.C m (L.mem su) σu := by

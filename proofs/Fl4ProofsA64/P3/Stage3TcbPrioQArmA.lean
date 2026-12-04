@@ -112,7 +112,7 @@ theorem JSyscallA.setPrioQueuedA
   have hWidth : p.val < 256 := by
     obtain ⟨x, -, hw⟩ := J.mcp auth haT
     have hv : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
-    rw [hw] at hv
+    rw [hw.1] at hv
     exact Nat.lt_of_le_of_lt hv x.tcbMcpriority.isLt
   -- the target's TCB after the restart write
   obtain ⟨y1, hy1, hy1c, hy1o⟩ : ∃ y1, σ1.kheap (specPtr t) = some (.tcb y1) ∧

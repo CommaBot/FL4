@@ -250,7 +250,7 @@ theorem JStage3A.chargeSendBlkA
       y.tcbFault = x.tcbFault) ∧
     EpStateRel Z.T E Rp Bf (L.mem s3) τ3 ∧
     WritesIn st s s3 (fun b => BlkSendFpA st Z.T (fun σ s => MWrA (st := st) Z m σ s) σ s t ep b ∨ FaultWA t b) ∧
-    runnable xt.tcbState = true ∧ QBlkA (specPtr '' E) (specPtr '' N) σ τ3
+    runnable xt.tcbState = true ∧ QBlkA (specPtr '' E) (specPtr '' N) σ τ3 ∧ τ3.consumedTime = 0
   have SEND : ∀ s2 τ (sc : U64) (x : Tcb) (y : SchedContext) (n : Nat), ChargeHeadA st Z m κ used.bv s σ s2 τ →
       sc ∈ Z.C → L.cscW s2 = sc → σ.curSc = scNameA m sc → sc ≠ 0#u64 → L.mem s2 (scA (L.curW s2)) = sc →
       τ.kheap (specPtr (L.curW s2)) = some (.tcb x) → x.tcbSchedContext = some (scNameA m sc) →
@@ -474,14 +474,15 @@ theorem JStage3A.chargeSendBlkA
       (CH.frame.wr.trans hw).mono fun b h => h.elim
         (fun h => Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))))
         (fun h => h.elim Or.inr (fun h => Or.inl (blkBack b h)))
-    exact ⟨K13, ⟨SSch, SSz3, mem3⟩, SV3, ⟨x1, _, B.atT⟩, atE3, fault3, HE3, w13, hrunr, Qs⟩
+    exact ⟨K13, ⟨SSch, SSz3, mem3⟩, SV3, ⟨x1, _, B.atT⟩, atE3, fault3, HE3, w13, hrunr, Qs,
+      by rw [K2.frame]; simp [σ1, updK, hτ]⟩
   refine WP.spec_mono (WP.spec_and (charge_budget_sendFrA (ar := ar) E0 I Idle P a hag hMin hLimit used hsch
     (Post := Post) SEND) (J.chargeP1A hA En used true)) ?_
-  rintro ⟨s4, a4⟩ ⟨⟨ha4, s2, τ, s3, τ3, τ4, Q3, R3, Q4, -, -, H3, hP3, hres, hcb, H4, hk4, -, -, hm4, -, -, -, f4⟩,
+  rintro ⟨s4, a4⟩ ⟨⟨ha4, s2, τ, s3, τ3, τ4, Q3, R3, Q4, -, -, H3, hP3, hres, hcb, H4, hk4, -, -, hm4, -, hc43, -, f4⟩,
     sysl, symL, bxi⟩
   dsimp only at ha4 H4 sysl symL bxi f4
   subst ha4
-  obtain ⟨K13, ⟨SS3, SZ3, mem3⟩, SV3, atT3, atE3, fault3, HE3, w13, hrunx, Q13⟩ := hP3
+  obtain ⟨K13, ⟨SS3, SZ3, mem3⟩, SV3, atT3, atE3, fault3, HE3, w13, hrunx, Q13, hc3⟩ := hP3
   have hmem4 : ((), τ4) ∈ (reschedReprogA τ3).1 := by rw [hres]; exact Set.mem_singleton _
   have FR4 := reschedReprog_frameA hmem4
   have Q14 : QBlkA (specPtr '' E) (specPtr '' N) σ τ4 := by
@@ -559,6 +560,18 @@ theorem JStage3A.chargeSendBlkA
     exact En.nvm h'
   have sinv : SInvXA τ4 m fl4A64Platform.numNodes :=
     K14.sinv J.sinv notM (fun h => hnI h.symm) hMq (fun _ h => h.elim) (fun _ h => h.elim) noSwitch
+      (fun y hy hr => by rw [show y = specPtr t from hy] at hr; exact I.notRel (by rw [hσct]; exact hr))
+      (Or.inr (hc43.trans hc3)) (J.sidle.rdyA J.sinv)
+      (by
+        have F3 := K13.faultStA J.sinv.faultSt
+          (fun p hp x y hx hy => by
+            obtain ⟨y', hy', e⟩ := fault3 p hp x hx
+            rw [hy] at hy'; cases hy'; exact e)
+          (fun p hp y hy hf => by
+            obtain ⟨x1, pl, h1⟩ := atT3
+            rw [show p = specPtr t from hp, h1] at hy; cases hy
+            exact Or.inl ⟨_, _, rfl⟩)
+        unfold FaultStOkA at F3 ⊢; rw [hk4]; exact F3)
   have idle : IdleNoFaultA m τ4 := fun c hc => by
     obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
     obtain ⟨y, hy, e⟩ := fault3 _ (fun e => notM c hc e) x hx

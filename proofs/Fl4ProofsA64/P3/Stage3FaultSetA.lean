@@ -511,13 +511,11 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     refine ⟨y, ?_, hf⟩
     rw [far _ (by rw [hcc, ← J.sinv.view]; exact idleNe)]
     exact hy
-  have mcp : McpRelA Z.T m (L.mem s1) σ1 := fun u hu => by
-    obtain ⟨y, hy, e⟩ := J.mcp u hu
-    obtain ⟨y1, h1, -, -, h2, -⟩ := kT _ y hy
-    refine ⟨y1, h1, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw u hu _ (by simp) (by simp) (by simp), h2]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s1) σ1 :=
+    J.mcp.congrA (fun u hu => ⟨tw u hu _ (by simp) (by simp) (by simp), tw u hu _ (by simp) (by simp) (by simp)⟩)
+      fun u hu y hy => by
+        obtain ⟨y1, h1, -, -, h2, -, hf⟩ := kT _ y hy
+        exact ⟨y1, h1, h2, hf⟩
   have ye : ∀ u ∈ Z.T, L.mem s1 (yieldA u) = L.mem s (yieldA u) :=
     fun u hu => by unfold yieldA; exact tw u hu _ (by simp) (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem s1) σ1 := by
@@ -545,12 +543,14 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     refine ⟨rfl, fun p => ?_, ?_⟩
     by_cases e : p = specPtr t
     · rw [e, hk, hk1]
-      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · rw [far p e]; exact .same _
-    · intro g y k h
-      have e : idleScPtr ≠ specPtr t := fun e => by rw [e, hk1] at h; cases h
-      rw [far _ e] at h
-      exact g y k h
+    · intro g
+      refine ⟨fun y k h => ?_, fun hc y k h a => ?_⟩
+      · have e : idleScPtr ≠ specPtr t := fun e => by rw [e, hk1] at h; cases h
+        rw [far _ e] at h; exact g.1 y k h
+      · have e : σ1.curSc ≠ specPtr t := fun e => by rw [e, hk1] at h; cases h
+        rw [far _ e] at h; exact g.2 hc y k h a
   have LI : LoopInvA σ1 m n := LoopInvA.refK ⟨J.sinv, J.sidle, sact⟩ RK
   have rvw : ∀ u ∈ Z.T, L.mem s1 (runVcpuA u) = L.mem s (runVcpuA u) :=
     fun u hu => tw u hu 3672#u64 (by simp) (by simp) (by simp)

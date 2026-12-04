@@ -335,6 +335,17 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
       curScReady := (R.rdy hRdy).2
       faultSt := hF }
 
+/-- (item 11) `SIKXA.sinv`'s `hF`: off the movers the step keeps state and fault, the movers are given. -/
+theorem SIKXA.faultStA {σ σ' : State Unit} {i : ObjRef} (R : SIKXA i M N don σ σ') (h : FaultStOkA σ)
+    (hfk : ∀ p, ¬ M p → ∀ x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbFault = x.tcbFault)
+    (hM : ∀ p, M p → ∀ y, σ'.kheap p = some (.tcb y) → y.tcbFault ≠ none → FaultStA y.tcbState) :
+    FaultStOkA σ' := fun p y hy hf => by
+  by_cases hp : M p
+  · exact hM p hp y hy hf
+  · obtain ⟨x, hx, g⟩ := R.tcbB hy
+    rw [g.st.resolve_right fun a => hp a.1]
+    exact h p x hx (fun e => hf ((hfk p hp x y hx hy).trans e))
+
 /-- **`SIdleA`** across an `SIKXA` step (`SIKA.sidle`). -/
 theorem SIKXA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.idleThread M N don σ σ')
     (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) (hRdy : RdyA σ) : SIdleA σ' m n := by

@@ -549,8 +549,8 @@ theorem JSyscallA.waitBlockScA
     blkQ5 sv5
   have hcur5 : (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).curThread = σ.curThread :=
     B.curThread
-  refine ⟨s2, a, _, hfl, hmem, ⟨xt, xs0, ns0, hkc, hks0, by rw [ct]; exact hσ5⟩, A64RelS3.ofJ J2,
-    curW_keptA J.toJStage3A J2 hcur5, ?_⟩
+  refine ⟨s2, a, _, hfl, hmem, ⟨xt, xs0, ns0, hkc, hks0, by rw [ct]; exact hσ5⟩, A64RelS3.ofJ J2 ?bo,
+    curW_keptA J.toJStage3A J2 hcur5, ?bo⟩
   refine BodyOKA.ofEntryUnbA J (Or.inr rfl) (by show σ'.curTime = _; rw [B.frame])
     (by show σ'.machineState.lastMachineTime = _; rw [B.frame]) hcur5 (by show σ'.curSc = _; rw [B.frame])
     (by show σ'.consumedTime = _; rw [B.frame]) B.releaseQueue (fun y' k' hz => ?_) (fun h => ?_)

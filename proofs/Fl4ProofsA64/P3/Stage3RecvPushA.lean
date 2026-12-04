@@ -528,7 +528,7 @@ theorem JSyscallA.recvPushA
     reply2 J.deadExt.reply K.ipcKeep (J.toJStage3A.tw_ipcA wI) sinv
     (K.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.toJStage3A.runVcpu_ipcA wI K E2 hMv) (J.toJStage3A.blkQ_ipcA K E2 wk after) sv
   have hcur : σ2.curThread = σ.curThread := by rw [K.frame]
-  refine ⟨s2, a2, σ2, hfl, hmemH, by rw [ct]; exact hmem, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 hcur, ?_⟩
+  refine ⟨s2, a2, σ2, hfl, hmemH, by rw [ct]; exact hmem, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 hcur, ?bo⟩
   refine BodyOKA.ofEntrySwA J (σ' := σ2) ?_ (by rw [K.frame]) lmt2 hcur (by rw [K.frame]) (by rw [K.frame]) K.rls
     (fun y' k hz => ?_) (fun _ z hz => ?_)
   · rcases K.act with h | h | ⟨y, hy, h⟩

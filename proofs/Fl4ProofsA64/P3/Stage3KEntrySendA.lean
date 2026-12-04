@@ -182,17 +182,17 @@ theorem SIKXA.headFaultA {σ τ : State Unit} {q t : ObjRef} {x y : SchedContext
     SIKXA i M N don σ (updK τ t (.tcb { xt with tcbFault := f })) := by
   subst hτ
   have htq : t ≠ q := fun e => by rw [e, hq] at hkt; cases hkt
-  have rdy : IdleRdyA σ → IdleRdyA (updK { updKSc σ q (.schedContext y n) with consumedTime := 0 } t
-      (.tcb { xt with tcbFault := f })) := fun g z k hz => by
+  have rdy : RdyA σ → RdyA (updK { updKSc σ q (.schedContext y n) with consumedTime := 0 } t
+      (.tcb { xt with tcbFault := f })) := fun g => ⟨fun z k hz => by
     have e1 : idleScPtr ≠ t := fun e => by
       rw [← e] at hz; simp [updK] at hz
     have e2 : idleScPtr ≠ q := fun e => hqi e.symm
-    exact g z k (by simpa [updK, updKSc, e1, e2] using hz)
+    exact g.1 z k (by simpa [updK, updKSc, e1, e2] using hz), fun hne => (hne rfl).elim⟩
   refine ⟨rfl, fun p => ?_, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl, rdy⟩
   by_cases e1 : p = t
   · subst e1
     refine Or.inr ⟨xt, { xt with tcbFault := f }, hkt, by simp [updK], rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
-      Or.inl rfl, rfl⟩
+      Or.inl rfl, rfl, rfl⟩
   · refine Or.inl ?_
     by_cases e2 : p = q
     · subst e2
@@ -397,7 +397,7 @@ theorem JStage3A.chargeSendRecvA
       y.tcbFault = x.tcbFault) ∧
     EpStateRel Z.T E Rp Bf (L.mem s3) τ3 ∧
     WritesIn st s s3 (fun b => TmoFpA st Z m Rp Bf σ s t ep d b ∨ FaultWA t b) ∧
-    runnable xt.tcbState = true ∧ QSendA σ τ3
+    runnable xt.tcbState = true ∧ QSendA σ τ3 ∧ τ3.consumedTime = 0
   have SEND : ∀ s2 τ (sc : U64) (x : Tcb) (y : SchedContext) (n : Nat), ChargeHeadA st Z m κ used.bv s σ s2 τ →
       sc ∈ Z.C → L.cscW s2 = sc → σ.curSc = scNameA m sc → sc ≠ 0#u64 → L.mem s2 (scA (L.curW s2)) = sc →
       τ.kheap (specPtr (L.curW s2)) = some (.tcb x) → x.tcbSchedContext = some (scNameA m sc) →
@@ -662,14 +662,14 @@ theorem JStage3A.chargeSendRecvA
       (CH.frame.wr.trans hw).mono fun b h => h.elim
         (fun h => Or.inl (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h))))))
         (fun h => h.elim Or.inr (fun h => Or.inl (tmoBack b h)))
-    exact ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunr, Qs⟩
+    exact ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunr, Qs, by rw [K2.frame]; simp [σ1, updK, hτ]⟩
   refine WP.spec_mono (WP.spec_and (charge_budget_sendFrA (ar := ar) E0 I Idle P a hag hMin hLimit used hsch
     (Post := Post) SEND) (J.chargeP1A hA En used true)) ?_
-  rintro ⟨s4, a4⟩ ⟨⟨ha4, s2, τ, s3, τ3, τ4, Q3, R3, Q4, -, -, H3, hP3, hres, hcb, H4, hk4, -, -, hm4, -, -, -, f4⟩,
+  rintro ⟨s4, a4⟩ ⟨⟨ha4, s2, τ, s3, τ3, τ4, Q3, R3, Q4, -, -, H3, hP3, hres, hcb, H4, hk4, -, -, hm4, -, hc43, -, f4⟩,
     sysl, symL, bxi⟩
   dsimp only at ha4 H4 sysl symL bxi f4
   subst ha4
-  obtain ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunx, Q13⟩ := hP3
+  obtain ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunx, Q13, hc3⟩ := hP3
   have hmem4 : ((), τ4) ∈ (reschedReprogA τ3).1 := by rw [hres]; exact Set.mem_singleton _
   have Q14 : QSendA σ τ4 :=
     Q13.trans ((show PresR QKeepA reschedReprogA by unfold reschedReprogA; qpres) τ3 _ hmem4).toSend
@@ -741,6 +741,26 @@ theorem JStage3A.chargeSendRecvA
         exact ⟨by rw [hσct]; exact hdt, hdI, fun c hc e => notM c hc (Or.inr e), fun z hz => by
           rw [run4 z hz]; rfl⟩)
       (fun y hy => by cases hy; exact ⟨xd, hkd⟩) noSwitch
+      (fun y hy hr => by
+        rcases hy with rfl | rfl
+        · exact I.notRel (by rw [hσct]; exact hr)
+        · obtain ⟨x, hx, hrn⟩ := J.sinv.rlsRun _ hr; rw [hkd] at hx; cases hx; rw [hstd] at hrn; cases hrn)
+      (Or.inr (hc43.trans hc3)) (J.sidle.rdyA J.sinv)
+      (by
+        have F3 := K13.faultStA J.sinv.faultSt
+          (fun p hp x y hx hy => by
+            obtain ⟨y', hy', e⟩ := fault3 p (fun e => hp (Or.inl e)) x hx
+            rw [hy] at hy'; cases hy'; exact e)
+          (fun p hp y hy hf => by
+            rcases hp with rfl | rfl
+            · rcases snd3 with h3 | ⟨r, h3⟩
+              · rw [h3 y hy]; exact Or.inr (Or.inr rfl)
+              · rw [h3 y hy]; exact Or.inr (Or.inl ⟨_, rfl⟩)
+            · obtain ⟨y', hy', e⟩ := fault3 _ hdt xd hkd
+              rw [hy] at hy'; cases hy'
+              exact absurd (e.trans (FaultStOkA.none J.sinv.faultSt hkd (by
+                rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
+        unfold FaultStOkA at F3 ⊢; rw [hk4]; exact F3)
   have idle : IdleNoFaultA m τ4 := fun c hc => by
     obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
     obtain ⟨y, hy, e⟩ := fault3 _ (fun e => notM c hc (Or.inl e)) x hx

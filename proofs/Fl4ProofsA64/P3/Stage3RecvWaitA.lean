@@ -704,8 +704,8 @@ theorem JSyscallA.waitBlockA
   have J2 := J.toJStage3A.of_ipcStepUSA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN
     HS ssz (B.qblk J.ipcSorted hkt hk (by rw [hyq]; rfl) hq) (fun _ _ => by rw [B.frame]) (fun _ _ => rfl) bxi sysl
     symL userOK j7 sr2 E2 N2 reply J.deadExt.reply Kk twr sinv sidle rv blkQ (B.schedValid J.schedValid hkt hk hsca)
-  refine ⟨s2, a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]; exact hσ'.symm⟩, A64RelS3.ofJ J2,
-    curW_keptA J.toJStage3A J2 B.curThread, ?_⟩
+  refine ⟨s2, a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]; exact hσ'.symm⟩, A64RelS3.ofJ J2 ?bo,
+    curW_keptA J.toJStage3A J2 B.curThread, ?bo⟩
   refine BodyOKA.ofEntry J (σ' := σ') (by exact B.act) (by rw [B.frame]) (by rw [B.frame]) B.curThread
     (by rw [B.frame]) (by rw [B.frame]) B.releaseQueue (fun y' k' hz => ?_) (fun h => ?_)
   · exact ⟨y', (keepS _ _ _).2 hz, rfl, rfl, rfl⟩

@@ -137,7 +137,7 @@ theorem replyArm_tmRA (r : ObjRef) (final : Bool) : NdTmRA (NonDet.when final (d
       match state with
       | .blockedOnReply r => replyRemove tp r
       | _ => cancelIpc tp)) := by
-  refine NdTmRA.when (NdTmRA.bindEq (by unfold NonDet.liftM; exact PresR.bind (getReply_eqPres r) fun _ => PresR.pure _)
+  refine NdTmRA.when (NdTmRA.bindEq (by unfold getReplyTcb NonDet.liftM; exact PresR.bind (getReply_eqPres r) fun _ => PresR.pure _)
     fun tptr => ?_)
   cases tptr with
   | none => exact (NdTmA.pure _).toR
@@ -212,7 +212,7 @@ theorem setCdt_tmA (c : Cdt) : NdTmA (setCdt (Z := Unit) c) := fun σ r hr => by
   obtain rfl : r = ((), _) := hr
   exact tmA_eqA rfl rfl rfl rfl rfl rfl rfl
 
-theorem emptySlot_tmA (sl : CslotPtr) (c : Cap) : NdTmA (emptySlot (Z := Unit) sl c) := by
+theorem emptySlot_tmA (sl : CslotPtr) : NdTmA (emptySlot (Z := Unit) sl .nullCap) := by
   unfold emptySlot doExtendedOp setOriginal postCapDeletion
   tm
   all_goals first | exact setCap_tmA _ _ | exact setCdt_tmA _
@@ -233,9 +233,9 @@ theorem deletingIrqHandler_tmRA (irq : Irq) : NdTmRA (deletingIrqHandler (Z := U
   refine NdTmRA.bindEq (by unfold isFinalCap; exact PresR.gets _) fun final => ?_
   by_cases hc : ∃ r rt, cap = .replyCap r rt
   · obtain ⟨r, rt, rfl⟩ := hc
-    exact NdTmRA.bindT (by unfold fastFinalise; exact replyArm_tmRA r final) fun _ => emptySlot_tmA slot .nullCap
+    exact NdTmRA.bindT (by unfold fastFinalise; exact replyArm_tmRA r final) fun _ => emptySlot_tmA slot
   · exact NdTmA.toR (NdTmA.bind (fastFinalise_tmA cap final fun r rt h => hc ⟨r, rt, h⟩)
-      fun _ => emptySlot_tmA _ _)
+      fun _ => emptySlot_tmA _)
 
 /-! ## `empty_slot` keeps `TKeepA` -/
 

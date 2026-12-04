@@ -451,7 +451,7 @@ theorem JSyscallA.nbRecvIdleA
       exact lift hspec
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt 0#u64
-  refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
+  refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 rfl, ?bo⟩
   have := J.bodyOK_badgeA hkc
   rwa [ct] at this
 
@@ -573,7 +573,7 @@ theorem JSyscallA.nbWaitIdleA
     exact mem_bindA.2 ⟨((), σ'), hrecv, rfl⟩
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt 0#u64
-  refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
+  refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 rfl, ?bo⟩
   have := J.bodyOK_badgeA hkc
   rwa [ct] at this
 
