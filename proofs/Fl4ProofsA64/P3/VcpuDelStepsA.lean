@@ -122,12 +122,12 @@ private theorem fl4CancelRun_vcpuStepA {H : Heap} {σ : Fl4SpecA64.State Unit} {
           (Function.update σ.kheap vc (some (.archObj (.vcpu { xv with vcpuExt := { xv.vcpuExt with runCaller := none } }))))
           t (some (.tcb { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } }))) } := by
   have hne : t ≠ vc := fun e => by rw [e, hkv] at hkt; cases hkt
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
   intro p
   by_cases ept : p = t
   · subst ept
     refine Or.inr (Or.inl ⟨xt, { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } }, hkt,
-      by simp [Function.update], ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
+      by simp [Function.update], ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩)
   · by_cases epv : p = vc
     · subst epv
       refine Or.inr (Or.inr ⟨xv, { xv with vcpuExt := { xv.vcpuExt with runCaller := none } }, hkv,
@@ -358,7 +358,7 @@ theorem vcpu_cancel_run_stage3TA
         unfold capAtA at hc; rw [(osk y hyOS).1, (osk y hyOS).2.1] at hc
         exact J.j.2.1.cap y hy p hc
     have hVcRun : VcRunA st Z.T Z.V s2 := by
-      refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_⟩
+      refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_, fun u hu hne => ?_⟩
       · have hal : Aligned (wa u 3664#u64) := al_tcb u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)
         rw [hmem_other _ hal (hdisj_tcb_vc u hu 3664#u64 (by change 3664 < 4096; omega))
           (hdisj_tcb_t u hu 3664#u64 (by change 3664 < 4096; omega) (Or.inr (by change 3664 ≠ 3672; omega)))]
@@ -380,6 +380,15 @@ theorem vcpu_cancel_run_stage3TA
           rw [hmem_other _ hal (hdisj_tcb_vc u hu 3672#u64 (by change 3672 < 4096; omega))
             (hdisj_tcb_t u hu 3672#u64 (by change 3672 < 4096; omega) (Or.inl eu))]
           exact J.vcRun.run u hu
+      · have hal3664 : Aligned (wa u 3664#u64) := al_tcb u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)
+        rw [hmem_other _ hal3664 (hdisj_tcb_vc u hu 3664#u64 (by change 3664 < 4096; omega))
+          (hdisj_tcb_t u hu 3664#u64 (by change 3664 < 4096; omega) (Or.inr (by change 3664 ≠ 3672; omega)))] at hne
+        by_cases eu : u = t
+        · subst eu; exact hmem_rt
+        · have hal3672 : Aligned (runVcpuA u) := al_tcb u hu 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)
+          rw [hmem_other _ hal3672 (hdisj_tcb_vc u hu 3672#u64 (by change 3672 < 4096; omega))
+            (hdisj_tcb_t u hu 3672#u64 (by change 3672 < 4096; omega) (Or.inl eu))]
+          exact J.vcRun.disj u hu hne
     have hRunVcpu : RunVcpuInv st Z.T s2 := fun u hu => by
       have hst_eq : L.mem s2 (stA u) = L.mem s (stA u) := by
         rw [stA_eq]
@@ -479,7 +488,12 @@ theorem vcpu_cancel_run_stage3TA
     have J' := JStage3TA.of_vcpuStepA J R6 hw hHS J.j.1.ar hUtVs hVcCore hVcRun hRunVcpu
       hEpTcb hEpBuf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
     have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS
+    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS fun v hv => by
+      have hal8 : Aligned (wa v 8#u64) := al_vc v hv 8#u64 (by change 8 < 4096; omega) (by change 8 % 8 = 0; omega)
+      rw [hmem_other _ hal8 (hdisj_vc_vc v hv 8#u64 (by change 8 < 4096; omega) (Or.inr (by change 8 ≠ 24; omega)))
+        (hdisj_vc_t v hv 8#u64 (by change 8 < 4096; omega))]
+      obtain ⟨x, hkx, -⟩ := J.j.2.1.obj v hv
+      exact (R6.snap.snap v hv x hkx).2.2.2.2
     have hFrOff' : FrOff st Z.Cs OS (L.ksb s2) s2 := by
       rw [hw.1]
       intro u hu ptr sz r mp ept asid va hc bits hbits

@@ -381,6 +381,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       rintro res ⟨Q', R', hw', σ', m1, J1, sv, snap, v1, v2, vb, rb, uf, cl, -, -, c1, c2, c3, kb, cp, k, caps, bd, sc, sta, sp⟩
       exact ⟨Q', R', hw', σ', m1, J1, sv, v1, v2, cl, c1, c2, c3, kb, cp, caps, bd, sc, sta, sp,
         { utWin := X.utWin.keepA fun u hu => k.capA hu
+          devWin := X.devWin.keepA fun u hu => k.capA hu
           vcBack := vb, runBack := rb, vcSnap := snap, vcOS := X.vcOS, userFr := uf, bfSpec := X.bfSpec
           vcSym1 := v1, vcSym2 := v2, heapWin := X.heapWin, coresAll := X.coresAll
           zwf := fun y hy p zt c e => X.zwf y hy p zt c ((k.capA (D.sub y hy)).symm.trans e)

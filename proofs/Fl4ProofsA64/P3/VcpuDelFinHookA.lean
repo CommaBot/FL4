@@ -224,6 +224,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
       DStateA.keepOSA (Z := { Z with G := G, Q := Q, R := R, hw := hw' }) D J' osk
     have hX' : Std6A st Z H OS Bf s' σ' :=
       { utWin := X.utWin.keepA caps
+        devWin := X.devWin.keepA caps
         vcBack := R6'.vcBack
         runBack := R6'.runBack
         vcSnap := R6'.snap

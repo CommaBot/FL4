@@ -926,7 +926,7 @@ theorem vcpu_read_state_to_frame_stage3TA
               by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl,
               by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl,
               by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl,
-              by rw [heq]; rfl, fun p => Or.inl (by rw [heq]; rfl), fun p hp => ?_⟩
+              by rw [heq]; rfl, by rw [heq]; rfl, fun p => Or.inl (by rw [heq]; rfl), fun p hp => ?_⟩
       by_cases hin : ∃ k < 128, frame.val + 8 * k ≤ (fl4Ptr p).val ∧
           (fl4Ptr p).val < frame.val + 8 * k + 8
       · obtain ⟨k, hk, h1, h2⟩ := hin
@@ -987,7 +987,12 @@ theorem vcpu_read_state_to_frame_stage3TA
         fun t ht => by
           unfold runVcpuA
           rw [hTcbEq t ht 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)]
-          exact J.vcRun.run t ht⟩
+          exact J.vcRun.run t ht,
+        fun t ht hne => by
+          rw [hTcbEq t ht 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)] at hne
+          unfold runVcpuA
+          rw [hTcbEq t ht 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)]
+          exact J.vcRun.disj t ht hne⟩
     have hRunVcpu : RunVcpuInv st Z.T s' := fun t ht => by
       have hst := hTcbEq t ht 3328#u64 (by change 3328 < 4096; omega) (by change 3328 % 8 = 0; omega)
       have hrv := hTcbEq t ht 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)
@@ -1025,7 +1030,10 @@ theorem vcpu_read_state_to_frame_stage3TA
       (fun b hb => hw.mem_eq (J.vsOk.al b hb) (utVs_off_vcpuWrA J hb))
       hVcCore hVcRun hRunVcpu hEpTcb I'.buf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
     have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS
+    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS fun v hv => by
+      rw [hVcEq v hv 8#u64 (by change 8 < 4096; omega) (by change 8 % 8 = 0; omega)]
+      obtain ⟨x, hkx, -⟩ := J.j.2.1.obj v hv
+      exact (R6.snap.snap v hv x hkx).2.2.2.2
     have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
       rw [hw.1]
       intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
