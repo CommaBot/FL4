@@ -216,7 +216,7 @@ theorem JSyscallA.sendDonateA
     omega
   have hRun : SndRunA σ1 (specPtr t) xt :=
     J.sndRunA hCs h1 (by rw [hxt]; rfl) (fun dm pr hm => by
-      refine J1.sinv.ctQ dm pr ?_
+      refine J1.sinv.ctQ J.act dm pr ?_
       rw [show σ1.curThread = specPtr t from ct]
       exact hm) rfl rfl hidle.1
   have hal := J1.bufAlign0A hd hkd true
@@ -325,7 +325,7 @@ theorem JSyscallA.sendDonateA
     refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_
     · intro y hy dm pr hm
       rcases hy with rfl | rfl
-      · refine J1.sinv.ctQ dm pr ?_
+      · refine J1.sinv.ctQ J.act dm pr ?_
         rw [show σ1.curThread = specPtr t from ct]
         exact hm
       · obtain ⟨x, hx, hr⟩ := J1.sinv.rq dm pr _ hm

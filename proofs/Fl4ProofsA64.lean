@@ -1955,3 +1955,6 @@ import Fl4ProofsA64.P3.Stage3EpWakeFrA
 import Fl4ProofsA64.P3.Stage3WakeInvA
 import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
+import Fl4ProofsA64.P3.Stage3FaultSetA
+import Fl4ProofsA64.P3.Stage3FaultSpecA
+import Fl4ProofsA64.P3.Stage3FaultArmA

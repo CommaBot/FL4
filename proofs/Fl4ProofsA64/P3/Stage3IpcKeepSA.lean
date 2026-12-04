@@ -988,10 +988,15 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
         obtain ⟨y, k, hy⟩ := h.curSc
         obtain ⟨y', h', -⟩ := R.scF hy
         exact ⟨y', k, by rw [hcsc]; exact h'⟩
-      ctQ := fun d p hm => by
+      ctQ := fun hres d p hm => by
+        have ha : σ.schedulerAction = .resumeCurThread := by
+          rcases R.act with e | e | ⟨y, -, e⟩
+          · exact e.symm.trans hres
+          · rw [e] at hres; cases hres
+          · rw [e] at hres; cases hres
         rw [hcur] at hm
         rcases newq d p _ hm with a | a
-        · exact h.ctQ d p a
+        · exact h.ctQ ha d p a
         · exact (hN _ a).1 rfl
       idleQ := fun d p c hc hm => by
         rcases newq d p _ hm with a | a
