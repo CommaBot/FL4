@@ -39,6 +39,16 @@ def McpRelA (T : Set U64) (m : McState) (mem : U64 → U64) (σ : State Unit) : 
   ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ (mem (mcpA t)).val = x.tcbMcpriority.toNat ∧
     ((∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) → FlagsOkA mem t x)
 
+/-- **`McpRelA` across a step** (Integration round 2): the MCP and flags words of each listed TCB kept, and each TCB
+kept with the same MCP and flags. -/
+theorem McpRelA.congrA {T : Set U64} {m : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}
+    (h : McpRelA T m mem σ) (hmem : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t) ∧ mem' (flagsA t) = mem (flagsA t))
+    (hb : ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧
+      y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbFlags = x.tcbFlags) : McpRelA T m mem' σ' := fun t ht => by
+  obtain ⟨x, hx, e1, e2⟩ := h t ht
+  obtain ⟨y, hy, hm, hf⟩ := hb t ht x hx
+  exact ⟨y, hy, by rw [(hmem t ht).1, e1, hm], fun hn => (e2 hn).keep (hmem t ht).2 hf⟩
+
 /-- The TCB word represents its yield target, and the TCB and SC yield
 links point back to each other. The SC-side concrete word is in `ScRelWA`. -/
 structure YieldRelA (T C : Set U64) (m : McState) (mem : U64 → U64) (σ : State Unit) : Prop where

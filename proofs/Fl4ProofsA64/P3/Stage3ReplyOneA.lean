@@ -301,13 +301,13 @@ theorem JStage3A.replyOneA
     · rw [← same p e]; exact h
   have tcbK : ∀ p y, σ.kheap p = some (.tcb y) → ∃ y', σ'.kheap p = some (.tcb y') ∧
       y'.tcbSchedContext = y.tcbSchedContext ∧ y'.tcbFault = y.tcbFault ∧ y'.tcbIpcframe = y.tcbIpcframe ∧
-      y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo ∧
+      y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo ∧ y'.tcbFlags = y.tcbFlags ∧
       (p ≠ specPtr t → y' = y) ∧ (p = specPtr t → y'.tcbState = .running) := by
     intro p y hy
     by_cases e : p = specPtr t
     · rw [e, hk] at hy; cases hy
-      exact ⟨x3, e ▸ atT, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd e h, fun _ => rfl⟩
-    · exact ⟨y, by rw [same p e]; exact hy, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => absurd h e⟩
+      exact ⟨x3, e ▸ atT, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd e h, fun _ => rfl⟩
+    · exact ⟨y, by rw [same p e]; exact hy, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => absurd h e⟩
   have HS : SpecSchedA σ σ' :=
     { kh := fun p => by
         by_cases e : p = specPtr t
@@ -322,8 +322,8 @@ theorem JStage3A.replyOneA
   have SSz : SSzA σ σ' := fun p y k h => ⟨y, backK p _ h (fun _ e => by cases e)⟩
   have K : IpcKeepA σ σ' :=
     ⟨fun p y h => by
-        obtain ⟨y', h', -, f, g1, g2, g3, g4, -⟩ := tcbK p y h
-        exact ⟨y', h', f, g1, g2, g3, g4⟩,
+        obtain ⟨y', h', -, f, g1, g2, g3, g4, g5, -⟩ := tcbK p y h
+        exact ⟨y', h', f, g1, g2, g3, ⟨g4, g5⟩⟩,
       fun p y k h => ⟨y, k, keepK p _ h (fun _ e => by cases e), rfl⟩,
       fun p y k h => ⟨y, k, backK p _ h (fun _ e => by cases e), rfl⟩⟩
   have hbx2 : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by

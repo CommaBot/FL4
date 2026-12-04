@@ -174,20 +174,17 @@ theorem JStage3A.of_replyStepA
     obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
     obtain ⟨y, hy, e, -⟩ := K.tcb _ _ hx
     exact ⟨y, hy, e.trans hf⟩
-  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    obtain ⟨y, hy, -, -, -, hm, -⟩ := K.tcb _ _ hx
-    refine ⟨y, hy, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp), hm]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' :=
+    J.mcp.congrA (fun t ht => ⟨tw t ht _ (by simp) (by simp), tw t ht _ (by simp) (by simp)⟩) (fun t ht x hx => by
+      obtain ⟨y, hy, -, -, -, hm, hfl⟩ := K.tcb _ _ hx
+      exact ⟨y, hy, hm, hfl.2⟩)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ' := by
     refine ⟨fun t ht => ?_, fun t ht h => ?_, fun c hc y k h p hp => ?_⟩
     · obtain ⟨x, hx, e⟩ := J.yieldRel.tcb t ht
       obtain ⟨y, hy, -, -, -, -, hyt⟩ := K.tcb _ _ hx
-      exact ⟨y, hy, by rw [ye t ht, hyt]; exact e⟩
+      exact ⟨y, hy, by rw [ye t ht, hyt.1]; exact e⟩
     · rw [ye t ht] at h ⊢
       obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc t ht h
       obtain ⟨y', k', hy', e'⟩ := K.scF _ _ _ hy

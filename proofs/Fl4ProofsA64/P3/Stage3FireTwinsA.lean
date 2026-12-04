@@ -426,10 +426,9 @@ theorem JStage3A.rec_tdwA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
   have buf : BufCover st Z.T Bf s' σ :=
     J.bufCover_wA w0 (fun u hu K hK htw => J.tw_tcbKA hu (by omega) (Or.inl (by omega)) htw)
       (fun q z h => ⟨z, h, rfl, rfl⟩)
-  have mcp : McpRelA Z.T m (L.mem s') σ := fun u hu => by
-    obtain ⟨x, hx, he⟩ := J.mcp u hu
-    have e : L.mem s' (mcpA u) = L.mem s (mcpA u) := tK u hu 3440#u64 (by simp) (by simp) (by simp)
-    exact ⟨x, hx, by rw [e]; exact he⟩
+  have mcp : McpRelA Z.T m (L.mem s') σ :=
+    J.mcp.congrA (fun u hu => ⟨tK u hu 3440#u64 (by simp) (by simp) (by simp),
+      tK u hu 3456#u64 (by simp) (by simp) (by simp)⟩) (fun _ _ x hx => ⟨x, hx, rfl, rfl⟩)
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ := by
     have k : ∀ u ∈ Z.T, L.mem s' (yieldA u) = L.mem s (yieldA u) :=
       fun u hu => tK u hu 3472#u64 (by simp) (by simp) (by simp)
