@@ -8,11 +8,11 @@ Premises.
 * [P] `hA`, `hCs`, `hmb`, `hmax`, `htu`, `Da`, `hP`, `hAK`, `hVR`; [S] `h1`.
 * Temporary, from other lines (stated, not proved here):
   - `hDetS`: S4's updated frozen `vcpu_detach_stage3TA` at this J7, with `VcpuStateSnapA` / `UserFrSpecA` (record
-    edit #6, not on this branch) abstract as `Snap` / `UserFr`, and no `[J7FrA]` binder;
+    edit #6) and `hFrOff`, and no `[J7FrA]` binder;
   - `hComm`, `hKeepB`: S4's `fl4Dissociate_comm_tcbFinA` and `fl4VcpuEndRun_keeps_bindA`;
   - [J] `hSV`: `SchedValidA σ` at `W` (G1's F8);
   - [J] `hStand`: the record edit #6 facts the detach takes (snapshot, VCPU symmetry, `vcBack`, `runBack`,
-    VCPU words off `OS`, user frames, buffer pairs) at `W`'s record.
+    VCPU words off `OS`, `FrOff`, user frames, buffer pairs) at `W`'s record.
 New module.
 -/
 import Fl4ProofsA64.P3.DelThrFrontA
@@ -225,7 +225,6 @@ set_option maxHeartbeats 3200000 in
 /-- **The Thread finaliser hook** (module docstring). -/
 theorem finHookThreadA {ipa : U64} (s0 : S)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop)
-    (Snap : Set U64 → (U64 → U64) → State Unit → Prop) (UserFr : S → State Unit → Prop)
     (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
@@ -236,10 +235,10 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     (hDetS : ∀ {Z' : XSetsA} {Ac : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
       {s : S} {a : A} {σ : State Unit} {m : McState}
       (_ : JStage3TA st AR Z' H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
-      (_ : SchedValidA σ) (_ : Snap Z'.V (L.mem s) σ) (_ : VcSym1A st Z'.T s) (_ : VcSym2A st Z'.V s)
+      (_ : SchedValidA σ) (_ : VcpuStateSnapA Z'.V (L.mem s) σ) (_ : VcSym1A st Z'.T s) (_ : VcSym2A st Z'.V s)
       (_ : ∀ v ∈ Z'.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
       (_ : ∀ u ∈ Z'.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u)
-      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : UserFr s σ) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
+      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st OS s σ) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
       (_ : Clock a σ.machineState)
       (_ : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
       (_ : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -255,12 +254,12 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
           JStage3TA st AR { Z' with Q := Q', R := R', hw := hw' } H OS U Ac Pp Tb Lv ia ie
             N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) res.1 res.2 σ' m ∧
           SchedValidA σ' ∧
-          Snap Z'.V (L.mem res.1) σ' ∧
+          VcpuStateSnapA Z'.V (L.mem res.1) σ' ∧
           VcSym1A st Z'.T res.1 ∧ VcSym2A st Z'.V res.1 ∧
           (∀ v ∈ Z'.V, L.mem res.1 v ≠ 0#u64 → L.mem res.1 (wa (L.mem res.1 v) 3664#u64) = v) ∧
           (∀ u ∈ Z'.T, L.mem res.1 (runVcpuA u) ≠ 0#u64 →
             L.mem res.1 (wa (L.mem res.1 (runVcpuA u)) 24#u64) = u) ∧
-          UserFr res.1 σ' ∧
+          UserFrSpecA st OS res.1 σ' ∧
           Clock res.2 σ'.machineState ∧
           σ'.machineState.timeState = σ.machineState.timeState ∧
           σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -299,10 +298,10 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       (J7LA st (J7R2A st ar ipa))) s a σ G → ∀ Q R hw Ac Bf stack m,
       JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
         (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m →
-      Snap Z.V (L.mem s) σ ∧ VcSym1A st Z.T s ∧ VcSym2A st Z.V s ∧
+      VcpuStateSnapA Z.V (L.mem s) σ ∧ VcSym1A st Z.T s ∧ VcSym2A st Z.V s ∧
         (∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v) ∧
         (∀ u ∈ Z.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u) ∧
-        (∀ b, VcW Z.V b → ¬ InOS OS b) ∧ UserFr s σ ∧ (∀ bp ∈ Bf, bp.2 = specPtr bp.1)) :
+        (∀ b, VcW Z.V b → ¬ InOS OS b) ∧ FrOff st Z.Cs OS (L.ksb s) s ∧ UserFrSpecA st OS s σ ∧ (∀ bp ∈ Bf, bp.2 = specPtr bp.1)) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
       (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
@@ -362,8 +361,8 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     have hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc' e =>
       (J.sidle.f6 sl).1 c hc' (e ▸ hcap)
     have hCl := hTime.2
-    obtain ⟨hSnap, hSym1, hSym2, hVcB, hRunB, hVcOS, hUF, hBf⟩ := hStandσ _ _ _ _ _ _ _ J
-    have hDetN := hDetS J hSVσ hSnap hSym1 hSym2 hVcB hRunB hVcOS hUF hBf hCl
+    obtain ⟨hSnap, hSym1, hSym2, hVcB, hRunB, hVcOS, hFrO, hUF, hBf⟩ := hStandσ _ _ _ _ _ _ _ J
+    have hDetN := hDetS J hSVσ hSnap hSym1 hSym2 hVcB hRunB hVcOS hFrO hUF hBf hCl
       (fun s' a' ms u h => Da.clockVm s' a' ms u h) Da.clockVcpuFlush Da.clockVcpuFlushState Da.clockFr hP hAK hVR
       hCs h1 ht
     have hDet : vcpu.detach st ar s a t ⦃ res =>
