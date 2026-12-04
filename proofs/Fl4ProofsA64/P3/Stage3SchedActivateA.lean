@@ -27,17 +27,17 @@ def TKeepA (σ σ' : State Unit) : Prop :=
       x'.tcbSchedContext = x.tcbSchedContext ∧ x'.tcbState = x.tcbState) ∧
     (∀ t x, σ.kheap t = some (.tcb x) → ∃ x', σ'.kheap t = some (.tcb x') ∧
       x'.tcbSchedContext = x.tcbSchedContext) ∧
-    ∀ p y k, σ.kheap p = some (.schedContext y k) →
-      ∃ y', σ'.kheap p = some (.schedContext y' k) ∧ scActive y' = scActive y
+    (∀ p y k, σ.kheap p = some (.schedContext y k) →
+      ∃ y', σ'.kheap p = some (.schedContext y' k) ∧ scActive y' = scActive y) ∧ σ'.curSc = σ.curSc
 
 instance : PreO TKeepA where
   refl _ := ⟨rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl⟩,
-    fun _ y _ h => ⟨y, h, rfl⟩⟩
+    ⟨fun _ y _ h => ⟨y, h, rfl⟩, rfl⟩⟩
   trans {a b c} h1 h2 := by
-    obtain ⟨c1, r1, q1, i1, a1, tb1, tf1, s1⟩ := h1
-    obtain ⟨c2, r2, q2, i2, a2, tb2, tf2, s2⟩ := h2
+    obtain ⟨c1, r1, q1, i1, a1, tb1, tf1, s1, cs1⟩ := h1
+    obtain ⟨c2, r2, q2, i2, a2, tb2, tf2, s2, cs2⟩ := h2
     refine ⟨c2.trans c1, r2.trans r1, q2.trans q1, i2.trans i1, ?_, fun t x'' hx'' => ?_, fun t x hx => ?_,
-      fun p y k hp => ?_⟩
+      ⟨fun p y k hp => ?_, cs2.trans cs1⟩⟩
     · exact a2.trans a1
     · obtain ⟨x', e', sc2, st2⟩ := tb2 t x'' hx''
       obtain ⟨x, e, sc1, st1⟩ := tb1 t x' e'
@@ -58,7 +58,7 @@ instance (g : Option ObjRef → Option ObjRef) : TcbScFn (tcbYieldToUpdate g) :=
 theorem setObjTcb_tkeep {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p = some (.tcb x))
     (h1 : x'.tcbSchedContext = x.tcbSchedContext) (h2 : x'.tcbState = x.tcbState) :
     TKeepA σ { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, fun q y' hq => ?_, fun q y hq => ?_, fun q y k hq => ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, fun q y' hq => ?_, fun q y hq => ?_, ⟨fun q y k hq => ?_, rfl⟩⟩
   · by_cases e : q = p
     · subst e
       have hq' : x' = y' := by simpa using hq
@@ -82,7 +82,7 @@ theorem setObjTcb_tkeep {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.khe
 theorem setObjSc_tkeep {σ : State Unit} {p : ObjRef} {y y' : SchedContext} {n : Nat}
     (hy : σ.kheap p = some (.schedContext y n)) (h : scActive y' = scActive y) :
     TKeepA σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y' n)) } := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, fun q x' hq => ?_, fun q x hq => ?_, fun q z k hq => ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, fun q x' hq => ?_, fun q x hq => ?_, ⟨fun q z k hq => ?_, rfl⟩⟩
   · by_cases e : q = p
     · subst e; simp at hq
     · exact ⟨x', by simpa [Function.update_of_ne e] using hq, rfl, rfl⟩
@@ -144,7 +144,7 @@ macro "tpres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine TPres.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl⟩, fun _ y _ h => ⟨y, h, rfl⟩⟩))
+    | (refine TPres.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl⟩, ⟨fun _ y _ h => ⟨y, h, rfl⟩, rfl⟩⟩))
     | dsimp only
     | split))
 
@@ -263,7 +263,7 @@ theorem doMachineOp_tpres {α : Type} (mop : NonDet MachineState α) : TPres (do
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
   exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl⟩,
-    fun _ y _ h => ⟨y, h, rfl⟩⟩
+    ⟨fun _ y _ h => ⟨y, h, rfl⟩, rfl⟩⟩
 
 instance {α : Type} (mop : NonDet MachineState α) : TPresInst (doMachineOp (Z := Unit) mop) := ⟨doMachineOp_tpres mop⟩
 
@@ -312,7 +312,7 @@ instance (t : ObjRef) : TPresInst (fl4CompleteYieldTo (Z := Unit) t) := ⟨by un
 instance (t : ObjRef) : TPresInst (archActivateIdleThread (Z := Unit) t) :=
   ⟨by unfold archActivateIdleThread; tpres⟩
 theorem FIA.ofTKeep {σ σ' : State Unit} (h : FIA σ) (k : TKeepA σ σ') : FIA σ' := by
-  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks⟩ := k
+  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks, kcs⟩ := k
   have act : ∀ p, ScActiveAtA σ p → ScActiveAtA σ' p := fun p ⟨y, k, e, a⟩ => by
     obtain ⟨y', e', a'⟩ := ks p y k e
     exact ⟨y', k, e', a'.trans a⟩
@@ -336,7 +336,7 @@ theorem FIA.ofTKeep {σ σ' : State Unit} (h : FIA σ) (k : TKeepA σ σ') : FIA
 /-! ## The restart arm by hand: `setThreadState ct .running` and the activation's action -/
 
 theorem ActTcbA.ofTKeep {σ σ' : State Unit} {t : ObjRef} (h : ActTcbA σ t) (k : TKeepA σ σ') : ActTcbA σ' t := by
-  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks⟩ := k
+  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks, kcs⟩ := k
   obtain ⟨x, sc, e, es, y, n, ey, ea⟩ := h
   obtain ⟨x', e', sc'⟩ := kf t x e
   obtain ⟨y', ey', ea'⟩ := ks sc y n ey
