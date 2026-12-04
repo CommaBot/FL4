@@ -1767,6 +1767,7 @@ import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.Stage3ExitHcA
 import Fl4ProofsA64.P3.Stage3ExitAtA
 import Fl4ProofsA64.P3.Stage3FiresA
+import Fl4ProofsA64.P3.Stage3FireTwinsA
 import Fl4ProofsA64.P3.DelUnmapSpecA
 import Fl4ProofsA64.P3.DelVsKeepA
 import Fl4ProofsA64.P3.DelSysKeepA
