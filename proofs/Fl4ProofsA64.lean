@@ -1809,6 +1809,7 @@ import Fl4ProofsA64.P3.Stage3DelSvIpcA
 import Fl4ProofsA64.P3.Stage3DelSvScA
 import Fl4ProofsA64.P3.Stage3DelSvThrA
 import Fl4ProofsA64.P3.Stage3DelAsmA
+import Fl4ProofsA64.P3.DelSuspendLiveA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA
@@ -1927,16 +1928,6 @@ import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.VcpuSpecA
 import Fl4ProofsA64.P3.VcpuRelA
 import Fl4ProofsA64.P3.VcpuFrameMemA
-import Fl4ProofsA64.P3.VcpuRegJA
-import Fl4ProofsA64.P3.VcpuXferJA
-import Fl4ProofsA64.P3.VcpuSetTcbJA
-import Fl4ProofsA64.P3.VcpuCheckJA
-import Fl4ProofsA64.P3.VcpuRunBaseA
-import Fl4ProofsA64.P3.VcpuRunBodyA
-import Fl4ProofsA64.P3.VcpuRunJA
-import Fl4ProofsA64.P3.VcpuTimestampA
-import Fl4ProofsA64.P3.VcpuExitJA
-import Fl4ProofsA64.P3.VcpuTopA
 import Fl4ProofsA64.P3.VcpuDelCommA
 import Fl4ProofsA64.P3.VcpuDelSpecA
 import Fl4ProofsA64.P3.VcpuDelFrameA

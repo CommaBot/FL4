@@ -646,7 +646,11 @@ theorem set_thread_state_running_stage3TA
         obtain ⟨sc, k, hsc⟩ := J.sinv.curSc
         have hneSc : σ.curSc ≠ specPtr t := fun e => by rw [e, hk] at hsc; cases hsc
         exact ⟨sc, k, by rw [hcsc, hKhOther _ hneSc]; exact hsc⟩
-      ctQ := fun d p => by rw [hcur, hrq]; exact J.sinv.ctQ d p
+      ctQ := fun ha d p => by
+        rw [hcur, hrq]
+        rcases hact_cases with h | h
+        · exact J.sinv.ctQ (h.symm.trans ha) d p
+        · rw [h] at ha; cases ha
       idleQ := fun d p c hc => by rw [hrq]; exact J.sinv.idleQ d p c hc
       rq := fun d p q hq => by
         rw [hrq] at hq
@@ -785,8 +789,20 @@ theorem set_thread_state_running_stage3TA
     by_cases eu : u = t
     · rcases eu with rfl; rw [hkh', updKSc_same] at hy; cases hy; exact J.bufAl u hu x hk
     · rw [hKhOther _ (fun e => eu (specPtr_inj e))] at hy; exact J.bufAl u hu y hy
+  have Qk : QKeepA σ σ' := by
+    have tc : ∀ p o, σ'.kheap p = some o → (∀ y, o ≠ .tcb y) → σ.kheap p = some o := fun p o hp hn => by
+      by_cases e : p = specPtr t
+      · subst e; rw [hkh', updKSc_same] at hp; cases hp; exact absurd rfl (hn _)
+      · rw [hKhOther _ e] at hp; exact hp
+    refine ⟨fun q y hy => ?_, fun p x' hp => ⟨x', tc _ _ hp (fun _ h => by cases h), List.Sublist.refl _⟩,
+      fun p x' hp => ⟨x', tc _ _ hp (fun _ h => by cases h), List.Sublist.refl _⟩,
+      fun p y k hp => ⟨y, k, tc _ _ hp (fun _ h => by cases h), fun r => ⟨r, id⟩⟩,
+      fun p y hp => ⟨y, tc _ _ hp (fun _ h => by cases h), id⟩⟩
+    by_cases e : q = specPtr t
+    · subst e; rw [hkh', updKSc_same] at hy; cases hy; exact ⟨x, hk, rfl⟩
+    · rw [hKhOther _ e] at hy; exact ⟨y, hy, rfl⟩
   have J' := JStage3TA.of_schedWr (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-    J hstepW hSpecS hSSz (by rw [hms]) J.j.1.ar (fun _ _ => rfl) bufAl' ent' sq' poolOff' sr' scCov'
+    J hstepW hSpecS hSSz Qk (by rw [hms]) J.j.1.ar (fun _ _ => rfl) bufAl' ent' sq' poolOff' sr' scCov'
     ep' ntfn' reply' bufCover' idleNoFault' mcp' yieldRel' sinv' sidle' runVcpu' vr'' blkQ'
     noSwitch' sact' j5' j7'
   have hSV' : SchedValidA σ' := by
@@ -1115,7 +1131,7 @@ private theorem vcpu_clear_run_pair_stage3TA
     have ⟨h1, h2⟩ := J.ep.buf bp hbp k hk
     have hbw : BufW Bf (bufW bp.1 k) := ⟨bp, hbp, k, hk, rfl⟩
     have hmem_bw : L.mem s2 (bufW bp.1 k) = L.mem s (bufW bp.1 k) := by
-      refine hmem_other _ (J.iplaced.e.balign _ hbw) (J.bufOff.vcw _ hbw vc hvc 24#u64 (Or.inr rfl)) ?_
+      refine hmem_other _ (J.iplaced.e.balign _ hbw) (J.bufOff.vcw _ hbw vc hvc 24#u64 (by decide) (by decide)) ?_
       intro e
       have hft := J.ent.heap.fits ct .tcb htH; change ct.val + 4096 ≤ 2 ^ 64 at hft
       have ev : (runVcpuA ct).val = ct.val + 3672 := by
@@ -1783,7 +1799,7 @@ private theorem vcpu_dissoc_bind_stage3TA
     have hbw : BufW Bf (bufW bp.1 k) := ⟨bp, hbp, k, hk, rfl⟩
     have hmem_bw : L.mem s4 (bufW bp.1 k) = L.mem s (bufW bp.1 k) := by
       refine hmem_other _ (J.iplaced.e.balign _ hbw)
-        (by have := J.bufOff.vcw _ hbw vc hvc 0#u64 (Or.inl rfl); rwa [wa_zeroH] at this)
+        (by have := J.bufOff.vcw _ hbw vc hvc 0#u64 (by decide) (by decide); rwa [wa_zeroH] at this)
         (by
           intro e
           have h8v : (8#u64 : U64).val = 8 := rfl
@@ -1812,7 +1828,7 @@ private theorem vcpu_dissoc_bind_stage3TA
                 have hlt : bp.1.val < 2 ^ 64 := bp.1.hBounds
                 rw [mul_zero, add_zero, Nat.mod_eq_of_lt hlt] at hev; exact hev
               rw [wa_valm, h2m, hbp, hvc24, Nat.mod_eq_of_lt (by omega)]
-            exact J.bufOff.vcw _ ⟨bp, hbp, 2#u64, hk2, rfl⟩ vc hvc 24#u64 (Or.inr rfl) h24
+            exact J.bufOff.vcw _ ⟨bp, hbp, 2#u64, hk2, rfl⟩ vc hvc 24#u64 (by decide) (by decide) h24
           · set k' : U64 := ⟨BitVec.ofNat 64 (k.val - 1)⟩
             have hk'v : k'.val = k.val - 1 := by
               show (BitVec.ofNat 64 (k.val - 1)).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
@@ -1829,7 +1845,7 @@ private theorem vcpu_dissoc_bind_stage3TA
               rw [h1] at hev
               have hlt : vc.val + 8 < 2 ^ 64 := by omega
               omega
-            exact J.bufOff.vcw _ ⟨bp, hbp, k', hk', rfl⟩ vc hvc 0#u64 (Or.inl rfl) h00)
+            exact J.bufOff.vcw _ ⟨bp, hbp, k', hk', rfl⟩ vc hvc 0#u64 (by decide) (by decide) h00)
         (by
           have hbt := J.iplaced.e.bt _ hbw t ht
           have hv3 : (wa t 3664#u64).val = t.val + 3664 := by rw [wa_valm]; change (t.val + 3664) % _ = _; exact Nat.mod_eq_of_lt (by omega)

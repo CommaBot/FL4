@@ -227,7 +227,7 @@ theorem vcpu_state_transfer_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     {length buf : U64} {args : List U64} {ex : Array obj.Slot 3#usize}
     {extras : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)}
     (hlen : length.val = args.length)
@@ -850,7 +850,7 @@ theorem vcpu_read_state_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     {length buf : U64} {args : List U64} {ex : Array obj.Slot 3#usize}
     {extras : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)}
     (hlen : length.val = args.length)
@@ -887,7 +887,7 @@ theorem vcpu_write_state_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     {length buf : U64} {args : List U64} {ex : Array obj.Slot 3#usize}
     {extras : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)}
     (hlen : length.val = args.length)

@@ -333,7 +333,7 @@ theorem JAtZAX.of_specVcpuNonLinkA {AR : A → HwRootA → Prop} {Z : XSetsA} {s
     obtain ⟨y, n, hkc, -⟩ := J.1.sch.sc c hc
     exact hkh_other _ (hne_nonV _ (by rw [hkc]; simp))
   have hG : SpecGlobA σ (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hst' : StateRelA Z.th (L.mem s) (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) :=
     { cnode := fun p r hp => by
         obtain ⟨cs, hkcs, hrest⟩ := J.1.st.cnode p r hp
@@ -668,7 +668,7 @@ theorem vcpu_ack_vppi_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (length buf : U64) (calling : Bool) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x) :
     vcpu.decode_ack_vppi st ar s a vc length buf ⦃ res =>
@@ -799,7 +799,7 @@ theorem vcpu_read_reg_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {s : S} {a : A} {σ : State Unit} {m : Fl4SpecA64.McState} {vc : U64}
     (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR)
     (C : VcpuDecCtxA (st := st) (ar := ar) AR Z H OS U Ac Pp Tb Ub Lv ia ie s a σ m vc)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
       wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
@@ -807,7 +807,7 @@ theorem vcpu_read_reg_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (length buf : U64) (call : Bool) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x) :
     vcpu.decode_read_reg st ar s a vc length call buf ⦃ res =>
@@ -1346,7 +1346,7 @@ theorem vcpu_write_reg_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (length buf : U64) (call : Bool) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x) :
     vcpu.decode_write_reg st ar s a vc length buf ⦃ res =>
@@ -1763,7 +1763,7 @@ theorem vcpu_inject_irq_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (length buf : U64) (call : Bool) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x) :
     vcpu.decode_inject_irq st ar s a vc length buf ⦃ res =>

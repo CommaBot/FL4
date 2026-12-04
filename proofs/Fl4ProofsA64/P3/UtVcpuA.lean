@@ -42,7 +42,8 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
   have e36 : vrVgicVmcr = 36 := rfl
   have e48 : vrVgicLr0 = 48 := rfl
   unfold fl4VcpuRegGet fl4VcpuRegSet utRegTruncA
-  rw [e35, e36, e48]
+  rw [e35, e48]
+  have hj36' : ¬ j = vrVgicVmcr := by rw [e36]; exact hj36
   by_cases hij : i = j
   · subst hij
     rw [ite_eq_left rfl]
@@ -50,7 +51,7 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
     · simp only [h25, ↓reduceIte, show ¬ i = 35 by omega, Function.update_self]
     by_cases h35 : i = 35
     · subst h35; simp
-    have h36 : ¬ i = 36 := hj36
+    have h36 : ¬ i = vrVgicVmcr := by rw [e36]; exact hj36
     by_cases h48 : 48 ≤ i
     · simp only [h25, h35, h36, h48, hi, and_self, ↓reduceIte, Function.update_self]
     simp only [h25, h35, h36, h48, hi, false_and, ↓reduceIte, ↓reduceDIte, Function.update_self]
@@ -65,7 +66,7 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
   by_cases hj35 : j = 35
   · subst hj35
     simp only [↓reduceIte, hij]
-  simp only [hj35, hj36, ↓reduceIte]
+  simp only [hj35, hj36', ↓reduceIte]
   by_cases hj48 : 48 ≤ j
   · simp only [hj48, hj, and_self, ↓reduceIte]
     by_cases h25 : i < 25
@@ -85,7 +86,8 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
   · subst h35; simp
   by_cases h36 : i = 36
   · subst h36
-    simp
+    have hne36 : (36 : Fin 64) ≠ ⟨j, hj⟩ := fun h => hij (congrArg Fin.val h)
+    simp [Function.update_of_ne hne36]
   by_cases h48 : 48 ≤ i
   · simp only [h25, h35, h36, h48, hi, and_self, ↓reduceIte]
   have hne : (⟨i, hi⟩ : Fin 64) ≠ ⟨j, hj⟩ := fun h => hij (congrArg Fin.val h)

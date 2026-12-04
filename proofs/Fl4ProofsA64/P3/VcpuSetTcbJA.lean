@@ -1639,7 +1639,7 @@ theorem vcpu_set_tcb_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     {ex : Array obj.Slot 3#usize}
     {extras : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)}
     (hEx : ExtraOKA Z.th (L.mem s) ex extras)
