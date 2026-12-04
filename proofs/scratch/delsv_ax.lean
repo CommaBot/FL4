@@ -1,4 +1,4 @@
-import Fl4ProofsA64.P3.Stage3DelSvIpcA
+import Fl4ProofsA64.P3.Stage3DelSvReplyA
 #print axioms Fl4ProofsA64.P3.SchedValidA.ofAk
 #print axioms Fl4ProofsA64.P3.fl4FinaliseCap_akA
 #print axioms Fl4ProofsA64.P3.preemptionPoint_akA
@@ -21,3 +21,11 @@ import Fl4ProofsA64.P3.Stage3DelSvIpcA
 #print axioms Fl4ProofsA64.P3.unbinds_nkA
 #print axioms Fl4ProofsA64.P3.finHookEpSvA
 #print axioms Fl4ProofsA64.P3.finHookNtfnSvA
+#print axioms Fl4ProofsA64.P3.rqDomPrio_of_schedA
+#print axioms Fl4ProofsA64.P3.fl4FinaliseCap_reply_tmA
+#print axioms Fl4ProofsA64.P3.deletingIrqHandler_tmA
+#print axioms Fl4ProofsA64.P3.emptySlot_tkeepA
+#print axioms Fl4ProofsA64.P3.ntfnFin_schedValidA
+#print axioms Fl4ProofsA64.P3.finHookReplyKA
+#print axioms Fl4ProofsA64.P3.finHookReplySvA
+#print axioms Fl4ProofsA64.P3.finHookIrqSvA
