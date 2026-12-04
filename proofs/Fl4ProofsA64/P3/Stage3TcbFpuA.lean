@@ -10,9 +10,9 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **TCB WriteFPU at the record**.
 
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hflush`, `hsan`, `hrel` (the
 architecture's flush, sanitise and reload calls) and `hk : TcbArchKeepsA ar AR` (they keep `AR`); [S] `h1`
-(`numNodes = 1`, the remote stall), `howner` (the target does not own the FPU: the spec's owner hand-over is not
-lifted); `hpa` (the frame's base is 8-aligned; the spec's word loads assert it). The decode succeeds; the `Err`
-returns are not lifted.
+(`numNodes = 1`, the remote stall), `howner` (the target does not own the FPU; known gap: the spec's FPU owner hand-over is not
+lifted). The frame base's alignment (the spec's word loads assert it) comes from the record (J7 `FrameOK`,
+`HeapOK.align`). The decode succeeds; the `Err` returns are not lifted.
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbWordsA
@@ -269,7 +269,7 @@ theorem JSyscallA.writeFpuA
     (hroom : offset.val + 520 ≤ fpuFrameBytesPubA size)
     (hflush : ar.fpu_flush a t = ok aF) (hsan : ar.fpu_sanitise aF t = ok aS) (hrel : ar.fpu_reload aS t = ok a')
     (hk : TcbArchKeepsA ar AR)
-    (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hpa : ptr.val % 8 = 0) :
+    (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hfs : fs ∈ OS) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok [], σ2) ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false (wa ptr offset).bv)).run σ1).1 ∧
@@ -291,6 +291,16 @@ theorem JSyscallA.writeFpuA
     rw [cur_thread_ok, bind_ok, hst]
   obtain ⟨y, hy, -⟩ := J1.mcp t ht
   have hta : TcbAddr t := J.sr.core.tcbs t ht
+  have hpa : ptr.val % 8 = 0 := by
+    obtain ⟨Pt, Ub, -, -, -, cc, -⟩ := J.toJStage3A.j7
+    have hfo := cc.fo fs hfs ptr size rights mapped stage2 asid va hfcap
+    have key : ∀ b : U64, size.bits = ok b → 3 ≤ b.val → ptr.val % 8 = 0 := fun b hb h3 => by
+      have h : ptr.val % 2 ^ b.val = 0 := J.sys.ent.heap.align ptr _ (hfo b hb)
+      exact Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow 2 h3 : 2 ^ 3 ∣ 2 ^ b.val).trans (Nat.dvd_of_mod_eq_zero h))
+    cases size
+    · exact key 12#u64 rfl (by decide)
+    · exact key 21#u64 rfl (by decide)
+    · exact key 30#u64 rfl (by decide)
   have hfr : (wa ptr offset).bv.toNat % 8 = 0 := by
     show (wa ptr offset).val % 8 = 0
     rw [wa_valm, Nat.mod_mod_of_dvd _ (⟨2 ^ 61, by norm_num⟩ : 8 ∣ 2 ^ 64)]

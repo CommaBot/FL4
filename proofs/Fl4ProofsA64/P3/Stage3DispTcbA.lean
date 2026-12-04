@@ -8,7 +8,7 @@ A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hmb`, `hmax`, `htu`; [P] SetPACKeys' `hprobe`,
 `hsupported`, `hepoch`, `hk` (`TcbArchKeepsA`), `hbuf`; WriteFPU's [P] `hflush`, `hsan`, `hrel`,
-`hk`, [S] `howner`, `hpa`; [S] `h1` (`numNodes = 1`, the remote
+`hk`, [S] `howner` (known gap: the FPU owner hand-over is not lifted); [S] `h1` (`numNodes = 1`, the remote
 stall).
 New module.
 -/
@@ -144,7 +144,7 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
       (hroom : offset.val + 520 ≤ fpuFrameBytesPubA size)
       (hflush : ar.fpu_flush a t = ok aF) (hsan : ar.fpu_sanitise aF t = ok aS) (hrel : ar.fpu_reload aS t = ok a')
       (hk : TcbArchKeepsA ar AR)
-      (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hpa : ptr.val % 8 = 0) :
+      (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hfs : fs ∈ OS) :
       TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
@@ -193,10 +193,10 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
 
   | writeFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan hrel hk howner
-      hpa =>
+      hfs =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.writeFpuA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan
-        hrel hk howner hpa
+        hrel hk howner hfs
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
 
 end
