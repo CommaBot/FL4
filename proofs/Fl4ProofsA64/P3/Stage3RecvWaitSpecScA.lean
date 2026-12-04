@@ -93,22 +93,18 @@ def blkWaitScA (σ : State Unit) (t n : ObjRef) (x : Notification) (xt : Tcb) (s
     (ns : Nat) : State Unit :=
   unbWaitA (blkWaitA σ t n x xt) t sc xs ns (waitTcbA xt n)
 
-/-- **The spec's blocking `receive_signal` on a notification whose SC is the waiter's has this one outcome.** `xs` is
-the SC object at `sc` in the spec state before. -/
-theorem blkWaitSc_specA {σ : State Unit} {t n : U64} {x : Notification} {xt : Tcb} {sc : ObjRef} {xs : SchedContext}
+/-- **`maybe_return_sc` after the block unbinds** (the second half of `blkWaitSc_specA`). `xs` is the SC object at `sc`
+in the spec state before the block. -/
+theorem blkWait_retA {σ : State Unit} {t n : U64} {x : Notification} {xt : Tcb} {sc : ObjRef} {xs : SchedContext}
     {ns : Nat} (hk : σ.kheap (specPtr n) = some (.notification x)) (hkt : σ.kheap (specPtr t) = some (.tcb xt))
-    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) (hsn : x.ntfnSc = some sc) (hst : xt.tcbSchedContext = some sc)
+    (hsn : x.ntfnSc = some sc) (hst : xt.tcbSchedContext = some sc)
     (hks : σ.kheap sc = some (.schedContext xs ns)) (hct : specPtr t = σ.curThread)
-    (hns : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (htq : specPtr t ∉ ntfnQueueOf x)
-    (hq : ∀ y ∈ ntfnQueueOf x, ∃ z, σ.kheap y = some (.tcb z) ∧ z.tcbPriority = prioOf σ y)
-    (cb : Badge) (cr : CapRights) :
-    receiveSignal (Z := Unit) (specPtr t) (.notificationCap (specPtr n) cb cr) true σ =
+    (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
+    maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) (blkWaitA σ (specPtr t) (specPtr n) x xt) =
       ({((), blkWaitScA σ (specPtr t) (specPtr n) x xt sc xs ns)}, False) := by
   have hnt : specPtr n ≠ specPtr t := fun e => by rw [e, hkt] at hk; cases hk
   have hNT : sc ≠ specPtr t := fun e => by rw [e, hkt] at hks; cases hks
   have hSn : sc ≠ specPtr n := fun e => by rw [e, hk] at hks; cases hks
-  rw [blkWait_specRetA hk hkt hna htq hq cb cr]
   obtain ⟨σ4, hσ4⟩ : ∃ σ4, blkWaitA σ (specPtr t) (specPtr n) x xt = σ4 := ⟨_, rfl⟩
   have kh : σ4.kheap = Function.update (Function.update σ.kheap (specPtr t) (some (.tcb (waitTcbA xt (specPtr n)))))
       (specPtr n) (some (.notification (waitNtfnA σ (specPtr t) x xt))) := by
@@ -133,6 +129,27 @@ theorem blkWaitSc_specA {σ : State Unit} {t n : U64} {x : Notification} {xt : T
     False)
   rw [hσ4]
   rfl
+
+/-- **The spec's blocking `receive_signal` on a notification whose SC is the waiter's has this one outcome.** -/
+theorem blkWaitSc_specA {σ : State Unit} {t n : U64} {x : Notification} {xt : Tcb} {sc : ObjRef} {xs : SchedContext}
+    {ns : Nat} (hk : σ.kheap (specPtr n) = some (.notification x)) (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) (hsn : x.ntfnSc = some sc) (hst : xt.tcbSchedContext = some sc)
+    (hks : σ.kheap sc = some (.schedContext xs ns)) (hct : specPtr t = σ.curThread)
+    (hns : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (htq : specPtr t ∉ ntfnQueueOf x)
+    (hq : ∀ y ∈ ntfnQueueOf x, ∃ z, σ.kheap y = some (.tcb z) ∧ z.tcbPriority = prioOf σ y)
+    (cb : Badge) (cr : CapRights) :
+    receiveSignal (Z := Unit) (specPtr t) (.notificationCap (specPtr n) cb cr) true σ =
+      ({((), blkWaitScA σ (specPtr t) (specPtr n) x xt sc xs ns)}, False) := by
+  rw [blkWait_specRetA hk hkt hna htq hq cb cr]
+  exact blkWait_retA hk hkt hsn hst hks hct hns
+
+/-- The unique outcome of a singleton step. -/
+theorem single_outA {σa σb : State Unit} (h : (({((), σa)} : Set (Unit × State Unit)), False) =
+    (({((), σb)} : Set (Unit × State Unit)), False)) : σa = σb := by
+  have h1 := (Prod.mk.inj h).1
+  have h2 := Set.singleton_eq_singleton_iff.1 h1
+  exact (Prod.mk.inj h2).2
 
 end
 
