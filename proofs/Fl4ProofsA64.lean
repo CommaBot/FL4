@@ -2117,6 +2117,7 @@ import Fl4ProofsA64.P3.VcpuDelReadA
 import Fl4ProofsA64.P3.VcpuDelHookA
 import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelAsmTopA
+import Fl4ProofsA64.P3.Stage3TcbDelStepA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA
