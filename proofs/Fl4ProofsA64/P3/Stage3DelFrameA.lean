@@ -131,13 +131,36 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
   ctSc : CtScKA σ.curThread σ σ'
 
+/-- **What the preemption point's charge needs of the current thread** (G2): `ct` is in no ready queue, and its
+TCB (if any) has no scheduling context or the current one. With `CurInvA`'s bound split off, this gives
+`CurInvA ∨ ¬schedulable` at the preempted exit; the idle thread's facts (`ActIdleA`'s second half) come from the
+record (`sr.run`, `sinv`), the switch half from `noSwitch`. -/
+def DelPreSchedA (ct : ObjRef) (σ : State Unit) : Prop :=
+  (∀ d p, ct ∉ σ.readyQueues d p) ∧
+    ∀ x, σ.kheap ct = some (.tcb x) → x.tcbSchedContext = none ∨ x.tcbSchedContext = some σ.curSc
+
+/-- `DelPreSchedA` across a hook step, given the body's no-switch fact. -/
+theorem DelPreSchedA.stepA {ct : ObjRef} {σ σ' : State Unit} (h : DelPreSchedA ct σ) (hct : σ.curThread = ct)
+    (hns : ∀ t, σ.schedulerAction ≠ .switchThread t) (k : DelStepA σ σ') : DelPreSchedA ct σ' := by
+  subst hct
+  refine ⟨(k.off ⟨h.1, fun t e => absurd e (hns t)⟩).1, fun x' hx' => ?_⟩
+  obtain ⟨x, hx, e⟩ := k.ctSc x' hx'
+  rw [k.csc]
+  rcases h.2 x hx with e0 | e0
+  · rcases e with e | e
+    · exact Or.inl (e.trans e0)
+    · exact Or.inl e
+  · rcases e with e | e
+    · exact Or.inr (e.trans e0)
+    · exact Or.inl e
+
 /-- **The loop's body invariant** (module docstring). -/
 def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
-  BodyOKA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelBudA σ
+  BodyOKA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelBudA σ ∧ DelPreSchedA ct σ
 
 /-- **The preempted exit's body facts** (no switch is pending, as in the loop). -/
 def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
-  BodyPreA σ m ∧ σ.curThread = ct ∧ ∀ t, σ.schedulerAction ≠ .switchThread t
+  BodyPreA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelPreSchedA ct σ
 
 /-- The thread bound to an active non-idle current SC is outside the release queue (`BodyOKA.owner` without its
 `consumedTime` guard: the preemption point's clock tick can make the guard true, and no recorded invariant links
@@ -157,13 +180,15 @@ def DelWBodyPA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA 
 /-- **The exit clause of a deletion**, by result. -/
 def DelBodyEndA (σ σ' : State Unit) (m : McState) (r : core.result.Result Unit error.Exc) : Prop :=
   match r with
-  | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ ∀ t, σ'.schedulerAction ≠ .switchThread t
+  | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ (∀ t, σ'.schedulerAction ≠ .switchThread t) ∧
+      DelPreSchedA σ.curThread σ'
   | _ => BodyEndA σ σ' m
 
 /-- **`BodyOKA` across one hook step** (labels: writes after the delete). -/
 theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
     (h : DelBodyInvA ct m σ) (k : DelStepA σ σ') : DelBodyInvA ct m σ' := by
-  obtain ⟨B, hct, hns, BB⟩ := h
+  obtain ⟨B, hct, hns, BB, PS⟩ := h
+  have PS' := PS.stepA hct hns k
   have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
@@ -214,7 +239,7 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
       · exact absurd (k.csc ▸ h) hni
       · rw [hf] at h; cases h
   refine ⟨⟨⟨?_, fun y' n hk hg _ => BB' y' n hk hg, fun h x hx => ?_⟩, fun t e => absurd e (nsw t), fun h => ?_,
-    fun y' n hk hac hni hcn o ho => ?_⟩, k.cur.trans hct, nsw, BB'⟩
+    fun y' n hk hac hni hcn o ho => ?_⟩, k.cur.trans hct, nsw, BB', PS'⟩
   · have := B.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [k.time, k.last]; exact this

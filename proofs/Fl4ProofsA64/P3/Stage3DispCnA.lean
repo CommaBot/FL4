@@ -485,8 +485,8 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
       subst hinv
       rcases hres with ⟨h, -⟩ | ⟨-, hperf⟩
       · cases h
-      · obtain ⟨hpp, hcur, -⟩ : BodyPreA σ3 m ∧ σ3.curThread = σ.curThread ∧
-            ∀ t, σ3.schedulerAction ≠ .switchThread t := hend
+      · obtain ⟨hpp, hcur, -, -⟩ : BodyPreA σ3 m ∧ σ3.curThread = σ.curThread ∧
+            (∀ t, σ3.schedulerAction ≠ .switchThread t) ∧ DelPreSchedA σ.curThread σ3 := hend
         refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf⟩, curW_keptA J.toJStage3A J3 hcur,
           ⟨{ Z with G := G', Q := Q, R := R, hw := hw }, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, J3,
             hpp.toPP⟩, inv', hpin, fun _ h => h⟩
