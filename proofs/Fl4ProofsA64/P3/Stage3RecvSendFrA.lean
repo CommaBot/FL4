@@ -60,7 +60,8 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
+    (hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none → xt.tcbSchedContext ≠ none)
     (hcase : XferCaseA xs dd.senderCanGrant) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
       UFrA (BufBytesA (ipcBufOfA true xt)) σ x.2 ∧
@@ -153,7 +154,7 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
       obtain ⟨yt, hyt, eyt⟩ := hK1.tcbScA hkt
       obtain ⟨ys, hys, -⟩ := SIKA.tcbF hK1 hks
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
-        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hz
+        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hcf hg.1 hg.2)] at hz
       have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by unfold replyPush; spres) s1 z hz
       exact ⟨PreO.trans hU1 a, fun h1 h2 => absurd ⟨h1, h2⟩ hrun, fun _ =>
         ⟨fun _ r' hr' => by cases hr'; exact replyPush_noDon_stIsA _ _ _ s1 trivial z hz,

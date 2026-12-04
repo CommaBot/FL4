@@ -12,7 +12,7 @@ fault runs and may become the pending switch target; a call or faulted sender, w
 
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
 `FaultOKA`, or has any timeout fault (`hsnd`; `tmoSelA` splits it by the sender's SC; a call or a non-call sender); `can_reply` with an unlinked reply object named by the REPLY register (`hrp`, `hrcap`) or without one; a call or faulted sender then cannot grant (`hng`: it becomes `Inactive`, nothing is pushed; the push is `recvPushA`); no bound notification, or one that is not active and (when blocking) whose SC is not the
-receiver's (`BndOKA`); `numNodes = 1`.
+receiver's (`BndOKA`); `numNodes = 1`. The receiver needs no SC (a passive replier): no reply push happens here.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvBlockA
@@ -173,8 +173,7 @@ theorem RecvPreA.recvSendA
         unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
       ∃ f, y.tcbFault = some f ∧ ((∀ b, f ≠ .timeout b) → Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f))
     (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
-      (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false)
-    (htsc0 : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext ≠ none) :
+      (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk canReply σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (optRef rv) (specPtr sd :: q) σ).1) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -221,7 +220,6 @@ theorem RecvPreA.recvSendA
     · exact Or.inr ⟨f, hf⟩
     · exact Or.inr ⟨_, hf⟩
   obtain ⟨hra, hrcA, hpl, hrdat⟩ := RecvReplyPinA.data hrp hrv
-  have htsc : xt.tcbSchedContext ≠ none := htsc0 xt hkc
   have hrnp : ∀ e'' dd', xs.tcbState = .blockedOnSend e'' dd' → (dd'.senderIsCall = true ∨ xs.tcbFault ≠ none) →
       rv = 0#u64 ∨ (dd'.senderCanGrant = false ∧ dd'.senderCanGrantReply = false) := fun e'' dd' h hcf => by
     by_cases h0 : rv = 0#u64
@@ -232,6 +230,15 @@ theorem RecvPreA.recvSendA
     cases hc : dd'.senderIsCall
     · exact Or.inr fun c => hr ⟨hc, c⟩
     · exact Or.inl rfl
+  -- no reply push happens, so the receiver needs no SC (a passive replier)
+  have hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → optRef rv ≠ none →
+      xt.tcbSchedContext ≠ none := fun hcf hg hne => by
+    rcases hrnp e' dd hsst hcf with h0 | h0
+    · exact absurd (by rw [h0]; exact optRef_zero) hne
+    · rcases hg with c | c
+      · rw [h0.1] at c; cases c
+      · rw [h0.2] at c; cases c
   have hts : specPtr t ≠ specPtr sd := fun h => by
     rw [h, hks] at hkt
     cases hkt
@@ -457,12 +464,12 @@ theorem RecvPreA.recvSendA
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr sd with hMdef
   set Nq : ObjRef → Prop := fun o => o = specPtr sd ∧ dd.senderIsCall = false ∧ xs.tcbFault = none with hNdef
   have K : SIKA σ.idleThread M Nq false σ σ2 :=
-    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal (optRef rv) hsst (fun _ => htsc) hX
+    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal (optRef rv) hsst hsct hX
       (Or.inl rfl) (Or.inr rfl) (fun h h' => ⟨rfl, h, h'⟩) _ hmem
   have Qr : QBlkRA (specPtr '' E) (specPtr '' N) σ σ2 ∧ QStepA (optRef rv) none σ σ2 :=
     recvSend_run_qbRA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal
-      (optRef rv) hsst (fun _ => htsc) hX (Or.inl rfl) (Or.inr rfl) (fun h h' => ⟨rfl, h, h'⟩) J.ipcSorted _ hmem
-  obtain ⟨U2, run, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hal (optRef rv) hsst (fun _ => htsc) hX _ hmem
+      (optRef rv) hsst hsct hX (Or.inl rfl) (Or.inr rfl) (fun h h' => ⟨rfl, h, h'⟩) J.ipcSorted _ hmem
+  obtain ⟨U2, run, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hal (optRef rv) hsst hsct hX _ hmem
   have run' : ¬ (dd.senderIsCall = false ∧ xs.tcbFault = none) → ∀ z, σ2.kheap (specPtr sd) = some (.tcb z) →
       z.tcbState = .inactive := fun hr => by
     refine (run'' (hcfOf dd hr)).2 (fun h => ?_)
@@ -473,14 +480,14 @@ theorem RecvPreA.recvSendA
       · rw [h0.2] at c; cases c
 
   have sv : SchedValidA σ2 :=
-    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hal (optRef rv) hsst (fun _ => htsc)
+    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hal (optRef rv) hsst hsct
       (fun hcf hg hne => by
         rcases hrnp e' dd hsst hcf with h0 | h0
         · exact absurd (by rw [h0]; exact optRef_zero) hne
         · rcases hg with c | c
           · rw [h0.1] at c; cases c
           · rw [h0.2] at c; cases c) (J.boundActive) hts hX J.schedValid J.toJStage3A.rqDomPrioA _ hmem
-  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hal (optRef rv) hsst (fun _ => htsc) hX J.schedValid
+  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hal (optRef rv) hsst hsct hX J.schedValid
     J.toJStage3A.rqDomPrioA J.body.sw (fun u hu => ⟨J.swCur u hu, J.swBlocked hks (by rw [hsst]; rfl) u hu⟩) _ hmem
   have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hal _ hsst hX _ hmem
   have hrt : ∀ r' ∈ Rp, DeadA st OS .reply s r' → ∀ y, σ2.kheap (specPtr r') = some (.reply y) → y.replyTcb = none := by
@@ -633,7 +640,7 @@ theorem JSyscallA.recvSendA
       (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk canReply σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (optRef rv) (specPtr sd :: q) σ).1) :=
-  RecvPreA.recvSendA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hrp hrv hrcap hp hk hbn hsnd hng (fun x hx => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; rw [e]; exact Option.some_ne_none _)
+  RecvPreA.recvSendA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hrp hrv hrcap hp hk hbn hsnd hng
 
 end
 
