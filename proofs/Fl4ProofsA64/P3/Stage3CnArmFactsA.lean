@@ -192,10 +192,10 @@ set_option maxHeartbeats 4000000 in
 /-- **What a successful CNode Copy / Mint decode ran** (module docstring). -/
 theorem decCnodeCopy_invA {s s' : S} {a a' : A} {lbl length slot buf p r gs g : U64} {block call donate : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hlb : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint)
+    (hlb : 24 ≤ lbl.val ∧ lbl.val ≤ 27)
     (h : syscall.decode_invocation st ar s a lbl length slot (.CNode p r gs g) block call donate false buf extra =
       ok (core.result.Result.Ok (), s', a')) :
-    ¬ length < 4#u64 ∧ ∃ (index depth dest x0 si sdp src : U64) (root nc : capability.Cap),
+    ¬ length < 4#u64 ∧ ∃ (index depth dest x0 si sdp src : U64) (root nc : capability.Cap) (mv : Bool),
       msg.syscall_arg st s (L.curW s) buf 0#u64 = ok index ∧
       msg.syscall_arg st s (L.curW s) buf 1#u64 = ok depth ∧
       cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok dest) ∧
@@ -206,14 +206,13 @@ theorem decCnodeCopy_invA {s s' : S} {a a' : A} {lbl length slot buf p r gs g : 
       cdt.ensure_empty_slot st s dest = ok (.Ok ()) ∧
       cspace.lookup_source_slot st s root si sdp = ok (.Ok src) ∧
       capA st s src ≠ .Null ∧
-      cnode.copied_cap st s lbl length buf src (capA st s src) = ok (.Ok (nc, false)) ∧
+      cnode.copied_cap st s lbl length buf src (capA st s src) = ok (.Ok (nc, mv)) ∧
       nc ≠ .Null := by
-  have h21 := lblA_revoke; have h28 := lblA_rotate; have h24 := lblA_copy; have h25 := lblA_mint
-  have h27 := lblA_mutate
-  have hlo : ¬ lbl < fl4_abi.label.CNodeRevoke := by rcases hlb with e | e <;> subst e <;> scalar_tac
-  have hhi : ¬ lbl > fl4_abi.label.CNodeRotate := by rcases hlb with e | e <;> subst e <;> scalar_tac
-  have g1 : lbl ≥ fl4_abi.label.CNodeCopy := by rcases hlb with e | e <;> subst e <;> scalar_tac
-  have g2 : lbl ≤ fl4_abi.label.CNodeMutate := by rcases hlb with e | e <;> subst e <;> scalar_tac
+  have h21 := lblA_revoke; have h28 := lblA_rotate; have h24 := lblA_copy; have h27 := lblA_mutate
+  have hlo : ¬ lbl < fl4_abi.label.CNodeRevoke := by scalar_tac
+  have hhi : ¬ lbl > fl4_abi.label.CNodeRotate := by scalar_tac
+  have g1 : lbl ≥ fl4_abi.label.CNodeCopy := by scalar_tac
+  have g2 : lbl ≤ fl4_abi.label.CNodeMutate := by scalar_tac
   rw [decodeCnode_programA, if_neg Bool.false_ne_true] at h
   unfold cnode.decode at h
   rw [if_neg hlo, if_neg hhi] at h
@@ -315,13 +314,7 @@ theorem decCnodeCopy_invA {s s' : S} {a a' : A} {lbl length slot buf p r gs g : 
     simp only [capability.Cap.is_null] at hb2
     have := okinj hb2
     cases this
-  have hmv : mv = false := by
-    have w := cnode.copied_cap.wf (st := st) s lbl length buf src (capA st s src) hlb
-      (by rw [capA_eq] at hc; exact CapRt.decodeF_encWf _ _)
-    rw [hcop, WP.spec_ok] at w
-    exact (w nc mv rfl).1
-  subst hmv
-  exact ⟨hl4, index, depth, dest, x0, si, sdp, src, root, nc, hi, hd, hres, hx0, h0, h2, h3, hroot,
+  exact ⟨hl4, index, depth, dest, x0, si, sdp, src, root, nc, mv, hi, hd, hres, hx0, h0, h2, h3, hroot,
     by cases u; exact hemp, hsrc, hsn, hcop, hnc⟩
 
 end
@@ -349,6 +342,85 @@ theorem irqH_of_shapeA {d c : capability.Cap} (h : Fl4ProofsA64.P3.shapeA d = Fl
     cases d <;> simp [Fl4ProofsA64.P3.shapeA] at h ⊢
     exact h
 
+/-! ## Move / Mutate's new cap, and an empty destination -/
+
+/-- `update_cap_data true`'s non-null result is the cap, or a `CNode` cap with another guard. -/
+def GuardEqA (d c : capability.Cap) : Prop :=
+  d = c ∨ ∃ p r a b a' b', c = .CNode p r a b ∧ d = .CNode p r a' b'
+
+theorem updCapData_guardA (data : U64) (c : capability.Cap) :
+    objects.update_cap_data true data c ⦃ m => m = .Null ∨ GuardEqA m c ⦄ := by
+  cases c
+  case Endpoint p b sd rc g gr =>
+    simp only [objects.update_cap_data]
+    split
+    · exact (WP.spec_ok _).2 (Or.inl rfl)
+    · rename_i h; exact absurd trivial h
+  case Notification p b sd rc =>
+    simp only [objects.update_cap_data]
+    split
+    · exact (WP.spec_ok _).2 (Or.inl rfl)
+    · rename_i h; exact absurd trivial h
+  case CNode p rd gs g =>
+    simp only [objects.update_cap_data]
+    refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+    refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+    split
+    · exact (WP.spec_ok _).2 (Or.inl rfl)
+    · refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      exact (WP.spec_ok _).2 (Or.inr (Or.inr ⟨_, _, _, _, _, _, rfl, rfl⟩))
+  all_goals (simp only [objects.update_cap_data]; exact (WP.spec_ok _).2 (Or.inr (Or.inl rfl)))
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- **Move / Mutate's new cap**: the source, or Mutate's `update_cap_data` of it. -/
+theorem copiedMove_formA {s : S} {lbl len buf src : U64} {c nc : capability.Cap} {mv : Bool}
+    (hl : lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate)
+    (h : cnode.copied_cap st s lbl len buf src c = ok (.Ok (nc, mv))) :
+    nc = c ∨ ∃ data, objects.update_cap_data true data c = ok nc := by
+  have h1 : ¬ lbl = fl4_abi.label.CNodeCopy := by
+    rcases hl with e | e <;> subst e <;> (rw [u64_eq_iffA]; simp)
+  have h2 : ¬ lbl = fl4_abi.label.CNodeMint := by
+    rcases hl with e | e <;> subst e <;> (rw [u64_eq_iffA]; simp)
+  unfold cnode.copied_cap at h
+  rw [cur_thread_ok, bind_ok, if_neg h1, if_neg h2] at h
+  by_cases h3 : lbl = fl4_abi.label.CNodeMove
+  · rw [if_pos h3] at h
+    have := okinj h
+    simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at this
+    exact Or.inl this.1.symm
+  rw [if_neg h3] at h
+  by_cases h5 : len < 5#u64
+  · rw [if_pos h5] at h
+    simp only [error.truncated] at h
+    have := okinj h
+    cases this
+  rw [if_neg h5] at h
+  obtain ⟨data, -, h⟩ := bind_eq_ok h
+  obtain ⟨c', hu, h⟩ := bind_eq_ok h
+  have := okinj h
+  simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at this
+  exact Or.inr ⟨data, this.1 ▸ hu⟩
+
+/-- An empty-slot check that succeeded read `Null`. -/
+theorem emptySlot_nullA {s : S} {x : U64} (h : cdt.ensure_empty_slot st s x = ok (.Ok ())) :
+    capA st s x = .Null := by
+  unfold cdt.ensure_empty_slot at h
+  rw [capA_eq, bind_ok] at h
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  cases b
+  · rw [if_neg Bool.false_ne_true] at h
+    have := okinj h
+    cases this
+  · revert hb
+    cases capA st s x <;> intro hb <;> simp only [capability.Cap.is_null] at hb <;>
+      first | rfl | (have := okinj hb; cases this)
+
+end
+
 /-! ## The arm inputs -/
 
 section
@@ -358,30 +430,43 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {Rj : Set U64 → JSlotA S} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState}
 
+/-- **The two slots a CNode copy or move names**, typed, with the source's spec cap. -/
+structure CnSlotsA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (OS : Set U64) (s : S)
+    (σ : Fl4SpecA64.State Unit) (dest src : U64) where
+  ps : U64
+  pd : U64
+  ss : Fl4SpecA64.CslotPtr
+  sd : Fl4SpecA64.CslotPtr
+  srcA : Fl4SpecA64.Cap
+  esrc : src = cslotAddrA ss
+  edest : dest = cslotAddrA sd
+  hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length)
+  hCd : sd.1 = specPtr pd ∧ Z.th pd = some (.cnode sd.2.length)
+  hpdn : ¬ IrqNodeA (L.ksb s) pd
+  hsO : cslotAddrA ss ∈ OS
+  hdO : cslotAddrA sd ∈ OS
+  hsca : CapRelA (capA st s (cslotAddrA ss)) srcA
+  hspec : specCapAtA σ ss = some srcA
+
 set_option maxHeartbeats 4000000 in
-/-- **CNode Copy / Mint's arm inputs from the run and the record** (module docstring). -/
-theorem JSyscallA.cnCopy_armA
+/-- The two slots from the decode's lookups and the record. -/
+theorem JSyscallA.cnSlotsA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
     {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {mi : Fl4SpecA64.MessageInfo} {sl : Fl4SpecA64.CslotPtr} {c : Fl4SpecA64.Cap}
     {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {buffer : Option Fl4SpecA64.ObjRef} {argsU : List U64}
     (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
-    {p r gs g : U64} (hslc : capA st s slot = .CNode p r gs g)
-    (hlb : info.label = fl4_abi.label.CNodeCopy ∨ info.label = fl4_abi.label.CNodeMint)
-    {bB bC bD : Bool} {s' : S} {a' : A}
-    (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
-      buf extra = ok (core.result.Result.Ok (), s', a')) :
-    Nonempty (CnCopyArmA st Z OS n s σ m buf slot info extra) := by
-  rw [hslc] at hdec
-  obtain ⟨hl4, index, depth, dest, x0, si, sdp, src, root, nc, hi, hd0, hres, hx0, h0, h2, h3, hroot, hemp, hsrc,
-    hsn, hcop, hn⟩ := decCnodeCopy_invA hlb hdec
+    {p r gs g index depth dest x0 si sdp src : U64} {root : capability.Cap}
+    (hslc : capA st s slot = .CNode p r gs g)
+    (hres : cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok dest))
+    (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0) (h0 : x0 ≠ 0#u64)
+    (hroot : obj.Slot.cap st x0 s = ok root)
+    (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok src)) :
+    Nonempty (CnSlotsA st Z OS s σ dest src) := by
   have F := Q.F
   have hR := J.j.1.st
   have hV : SlotsValidA Z.th (L.mem s) := J.j.1.cv
   have hP := J.j.1.place
-  have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA Q.hext Q.hOS Q.cov J.actW J.running J.cur
-  have hwin := RS.pl.choose_spec.choose_spec.choose_spec.choose_spec.win
   -- the destination
   have hc : CapRelA (.CNode p r gs g) c := hslc ▸ F.cap
   have hcv : CapValidA Z.th (.CNode p r gs g) := by
@@ -453,6 +538,70 @@ theorem JSyscallA.cnCopy_armA
     unfold specCapAtA
     rw [hps1, hk]
     simp [hwfc, hcsA]
+  exact ⟨{ ps := ps, pd := pd, ss := ss, sd := sd, srcA := srcA, esrc := rfl, edest := rfl,
+           hCs := ⟨hps1, hps⟩, hCd := ⟨hpd1, hpd⟩, hpdn := hpdn, hsO := hsO, hdO := hdO, hsca := hsca,
+           hspec := hspec }⟩
+
+/-- **A cap of the source's shape installs no idle cap**: the source's spec cap is none (`SIdleA`). -/
+theorem noIdle_of_shapeA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat}
+    (hi : SIdleA σ m n) {ss : Fl4SpecA64.CslotPtr} {src nc : capability.Cap} {srcA : Fl4SpecA64.Cap}
+    (hsca : CapRelA src srcA) (hspec : specCapAtA σ ss = some srcA)
+    (hsh : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA src) :
+    ∀ anc, CapRelA nc anc → NoIdleCapV m n anc := by
+  intro anc hanc
+  have key : ∀ x : Fl4SpecA64.Cap, anc = x → (∀ y, x ≠ .archObjectCap y) →
+      ((∃ t, x = .threadCap t) ∨ ∃ q b, x = .schedContextCap q b) → specCapAtA σ ss = some x := by
+    intro x ex hne hx
+    subst ex
+    have e1 : absCapA nc = anc := capEqA_not_ptA hanc.2 hne
+    have e2 : src = nc := by
+      rcases hx with ⟨t, e⟩ | ⟨q, b, e⟩ <;> rw [e] at e1 <;>
+        cases nc <;> simp [absCapA, absFrameE] at e1 <;> (try split at e1) <;> (try cases e1) <;>
+        cases src <;> simp [Fl4ProofsA64.P1.W7.R.ST.shapeA] at hsh ⊢ <;> simp_all
+    have e3 : absCapA src = srcA :=
+      CapEqA.eq_abs hsca.2 (fun q asid va h => by
+        rw [e2] at h; rw [h] at e1
+        exact hne _ (e1.symm.trans rfl))
+    rw [hspec, ← e3, e2, e1]
+  refine ⟨fun c0 hc0 e => ?_, fun b e => ?_⟩
+  · exact (hi.f6 ss).1 c0 hc0 (key _ e (fun _ h => by cases h) (Or.inl ⟨_, rfl⟩))
+  · exact (hi.f6 ss).2 b (key _ e (fun _ h => by cases h) (Or.inr ⟨_, _, rfl⟩))
+
+set_option maxHeartbeats 4000000 in
+/-- **CNode Copy / Mint's arm inputs from the run and the record** (module docstring). -/
+theorem JSyscallA.cnCopy_armA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
+    {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {mi : Fl4SpecA64.MessageInfo} {sl : Fl4SpecA64.CslotPtr} {c : Fl4SpecA64.Cap}
+    {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {buffer : Option Fl4SpecA64.ObjRef} {argsU : List U64}
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p r gs g : U64} (hslc : capA st s slot = .CNode p r gs g)
+    (hlb : info.label = fl4_abi.label.CNodeCopy ∨ info.label = fl4_abi.label.CNodeMint)
+    {bB bC bD : Bool} {s' : S} {a' : A}
+    (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
+      buf extra = ok (core.result.Result.Ok (), s', a')) :
+    Nonempty (CnCopyArmA st Z OS n s σ m buf slot info extra) := by
+  rw [hslc] at hdec
+  have h24 : 24 ≤ info.label.val ∧ info.label.val ≤ 27 := by
+    have := lblA_copy; have := lblA_mint
+    rcases hlb with e | e <;> rw [e] <;> omega
+  obtain ⟨hl4, index, depth, dest, x0, si, sdp, src, root, nc, mv, hi, hd0, hres, hx0, h0, h2, h3, hroot, hemp,
+    hsrc, hsn, hcop, hn⟩ := decCnodeCopy_invA h24 hdec
+  have hmv : mv = false := by
+    have w := cnode.copied_cap.wf (st := st) s info.label (msgLenA info buf) buf src (capA st s src) hlb
+      (by rw [← capAtA_eq (st := st)]; exact CapRt.decodeF_encWf _ _)
+    rw [hcop, WP.spec_ok] at w
+    exact (w nc mv rfl).1
+  subst hmv
+  have F := Q.F
+  have hP := J.j.1.place
+  have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA Q.hext Q.hOS Q.cov J.actW J.running J.cur
+  have hwin := RS.pl.choose_spec.choose_spec.choose_spec.choose_spec.win
+  obtain ⟨X⟩ := J.cnSlotsA Q hslc hres hx0 h0 hroot hsrc
+  obtain ⟨ps, pd, ss, sd, srcA, esrc, edest, ⟨hps1, hps⟩, ⟨hpd1, hpd⟩, hpdn, hsO, hdO, hsca, hspec⟩ := X
+  subst esrc edest
+  have hAs : AbsSlotA Z.th ss := ⟨ps, hps1, Or.inl hps⟩
   -- the new cap
   have h4 : 4 ≤ argsU.length := by
     have := F.len
@@ -522,27 +671,7 @@ theorem JSyscallA.cnCopy_armA
           simp only [absCapA, capEpBadge] at h
           exact (UScalar.eq_equiv_bv_eq _ _).2 h
     exact key _ hsh hok.2.1 hz
-  have hsci : ∀ anc, CapRelA nc anc → NoIdleCapV m n anc := by
-    intro anc hanc
-    have key : ∀ x : Fl4SpecA64.Cap, anc = x → (∀ y, x ≠ .archObjectCap y) →
-        ((∃ t, x = .threadCap t) ∨ ∃ q b, x = .schedContextCap q b) → specCapAtA σ ss = some x := by
-      intro x ex hne hx
-      subst ex
-      have e1 : absCapA nc = anc := capEqA_not_ptA hanc.2 hne
-      have e2 : capA st s (cslotAddrA ss) = nc := by
-        rcases hx with ⟨t, e⟩ | ⟨q, b, e⟩ <;> rw [e] at e1 <;>
-          cases nc <;> simp [absCapA, absFrameE] at e1 <;>
-          (try split at e1) <;> (try cases e1) <;>
-          (revert hsh; generalize capA st s (cslotAddrA ss) = src; intro hsh;
-           cases src <;> simp [Fl4ProofsA64.P3.shapeA] at hsh ⊢ <;> simp_all)
-      have e3 : absCapA (capA st s (cslotAddrA ss)) = srcA :=
-        CapEqA.eq_abs hsca.2 (fun q asid va h => by
-          rw [e2] at h; rw [h] at e1
-          exact hne _ (e1.symm.trans rfl))
-      rw [hspec, ← e3, e2, e1]
-    refine ⟨fun c0 hc0 e => ?_, fun b e => ?_⟩
-    · exact (J.sidle.f6 ss).1 c0 hc0 (key _ e (fun _ h => by cases h) (Or.inl ⟨_, rfl⟩))
-    · exact (J.sidle.f6 ss).2 b (key _ e (fun _ h => by cases h) (Or.inr ⟨_, _, rfl⟩))
+  have hsci := noIdle_of_shapeA J.sidle hsca hspec hsh1
   have hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss) := by
     have w := cnode.copied_cap.noDesc hO (J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn))
       J.sys.sysl.sys.stz.1.2.1 hsO info.label (msgLenA info buf) buf
@@ -552,18 +681,7 @@ theorem JSyscallA.cnCopy_armA
     ps := ps, pd := pd, nc := nc, p := p, r := r, gs := gs, g := g, index := index, depth := depth, x0 := x0,
     si := si, sdp := sdp, root := root, ss := ss, sd := sd,
     hCs := ⟨hps1, hps⟩, hCd := ⟨hpd1, hpd⟩, hsn := hsn,
-    hdn := by
-      have h := hemp
-      unfold cdt.ensure_empty_slot at h
-      rw [capA_eq, bind_ok] at h
-      obtain ⟨b, hb, h⟩ := bind_eq_ok h
-      cases b
-      · rw [if_neg Bool.false_ne_true] at h
-        have := okinj h
-        cases this
-      · revert hb
-        cases capA st s (cslotAddrA sd) <;> intro hb <;> simp only [capability.Cap.is_null] at hb <;>
-          first | rfl | (have := okinj hb; cases this),
+    hdn := emptySlot_nullA hemp,
     hdc := OSOK.canon hO hwin hdO, hw := hew, hn := hn,
     hD := cnode.copied_cap.derivA3 hcop hn,
     hal := UA.of_shapeA hsh (fun hu => ut_of_absA hsh hu (hut' hu hn)),
@@ -586,7 +704,7 @@ theorem JSyscallA.cnCopy_notPreemptedA
     {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {buffer : Option Fl4SpecA64.ObjRef} {argsU : List U64}
     (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
     {p r gs g : U64} (hslc : capA st s slot = .CNode p r gs g)
-    (hlb : info.label = fl4_abi.label.CNodeCopy ∨ info.label = fl4_abi.label.CNodeMint)
+    (hlb : 24 ≤ info.label.val ∧ info.label.val ≤ 27)
     {bB bC bD : Bool} {x : error.Exc} {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Err x, s', a')) : x ≠ error.Exc.Preempted := by
@@ -604,8 +722,7 @@ theorem JSyscallA.cnCopy_notPreemptedA
   have hex := ExtraOKA.rel2 hP F.extra
   have hl' : info.label.val < 21 ∨ 28 < info.label.val ∨ (24 ≤ info.label.val ∧ info.label.val ≤ 27) ∨
       info.label.val = 28 := by
-    have := lblA_copy; have := lblA_mint
-    rcases hlb with e | e <;> rw [e] <;> omega
+    omega
   have w := cnode_decode_refinesA ar J.toJStage3A.toJEntA (J.toJStage3A.sysPlace Q.hext Q.hOS Q.cov)
     RS.sym RS.run RS.cur RS.vs RS.vc (J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)) J.j5.2.1
     J.j5.2.2 info.label slbl hsl hl' (msgLenA info buf) buf argsU F.len F.args _ c hc hcv (exAtA extra 0)
@@ -616,6 +733,92 @@ theorem JSyscallA.cnCopy_notPreemptedA
   intro hx
   subst hx
   cases e' <;> exact he
+
+set_option maxHeartbeats 4000000 in
+/-- **CNode Move / Mutate's scope member from the run and the record** (module docstring). -/
+theorem JSyscallA.cnodeMove_runA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {mi : Fl4SpecA64.MessageInfo} {sl : Fl4SpecA64.CslotPtr} {c : Fl4SpecA64.Cap}
+    {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {buffer : Option Fl4SpecA64.ObjRef} {argsU : List U64}
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p r gs g : U64} (hslc : capA st s slot = .CNode p r gs g)
+    (hlb : info.label = fl4_abi.label.CNodeMove ∨ info.label = fl4_abi.label.CNodeMutate)
+    {bB bC bD : Bool} {s' : S} {a' : A}
+    (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
+      buf extra = ok (core.result.Result.Ok (), s', a')) :
+    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot bB bC bD false buf extra Out := by
+  have hdec0 := hdec
+  rw [hslc] at hdec
+  have h24 : 24 ≤ info.label.val ∧ info.label.val ≤ 27 := by
+    have := lblA_move; have := lblA_mutate
+    rcases hlb with e | e <;> rw [e] <;> omega
+  obtain ⟨hl4, index, depth, dest, x0, si, sdp, src, root, nc, mv, hi, hd0, hres, hx0, h0, h2, h3, hroot, hemp,
+    hsrc, hsn, hcop, hn⟩ := decCnodeCopy_invA h24 hdec
+  have hwsrc : CapRt.EncWf (capA st s src) := by
+    rw [← capAtA_eq (st := st)]; exact CapRt.decodeF_encWf _ _
+  have w := cnode.copied_cap.mv (st := st) s info.label (msgLenA info buf) buf src (capA st s src) hlb hwsrc
+  rw [hcop, WP.spec_ok] at w
+  obtain ⟨hmv, -, hw⟩ := w nc mv rfl
+  subst hmv
+  have hP := J.j.1.place
+  have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA Q.hext Q.hOS Q.cov J.actW J.running J.cur
+  have hwin := RS.pl.choose_spec.choose_spec.choose_spec.choose_spec.win
+  obtain ⟨X⟩ := J.cnSlotsA Q hslc hres hx0 h0 hroot hsrc
+  obtain ⟨ps, pd, ss, sd, srcA, esrc, edest, ⟨hps1, hps⟩, ⟨hpd1, hpd⟩, hpdn, hsO, hdO, hsca, hspec⟩ := X
+  subst esrc edest
+  have hAs : AbsSlotA Z.th ss := ⟨ps, hps1, Or.inl hps⟩
+  have hform : GuardEqA nc (capA st s (cslotAddrA ss)) ∧ DerivA nc (capA st s (cslotAddrA ss)) ∧
+      UA nc (capA st s (cslotAddrA ss)) ∧
+      Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)) ∧
+      badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∧
+      ∀ i, nc = .IrqHandler i ↔ capA st s (cslotAddrA ss) = .IrqHandler i := by
+    rcases copiedMove_formA hlb hcop with e | ⟨data, hu⟩
+    · rw [e]
+      exact ⟨Or.inl rfl, .refl _, UA.refl _, rfl, rfl, fun _ => Iff.rfl⟩
+    · have g := updCapData_guardA data (capA st s (cslotAddrA ss))
+      rw [hu, WP.spec_ok] at g
+      rcases g with e | g
+      · exact absurd e hn
+      · exact ⟨g, updCapData_true_okA hu hn⟩
+  obtain ⟨hg, hD, hal, hsh1, hbd, hirq⟩ := hform
+  have hsh3 : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)) := by
+    rcases hg with e | ⟨_, _, _, _, _, _, e1, e2⟩
+    · rw [e]
+    · rw [e1, e2]; rfl
+  have hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc := by
+    intro h
+    rcases hg with e | ⟨_, _, _, _, _, _, e1, e2⟩
+    · rw [e]; exact h
+    · rw [e1] at h; rw [e2]; exact h
+  have hE := J.toJStage3A.toJEntA
+  have hno : CapObjOkA Z nc := by
+    have h := hE.j.capObj (hAs.isSlot hP)
+    rw [capAtA_eq (st := st)] at h
+    exact h.of_shapeA hsh3 hcv
+  have hok : ∀ ac, CapRelA nc ac → CapOkA σ.interruptIrqNode sd ac := by
+    intro ac hac
+    have hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc) :=
+      Or.inl (by rw [hpd1, fl4Ptr_specPtr]; exact hpdn)
+    have hoff : NodeOffA (L.ksb s) nc := (NodeOffA.of_ctOff (hE.sys.sysl.ct _ hsO)).of_shapeA hsh3
+    have h00 := capOk_insA hE.j.1.irq hdo hoff
+    cases nc with
+    | PageTable p0 m0 asid va =>
+      cases m0
+      · rw [← CapEqA.eq_abs hac.2 (fun _ _ _ h => by cases h)]; exact h00
+      · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hac.2
+        refine ⟨fun irq hirq0 hsl => ?_, fun ⟨_, _, _, _, e⟩ => by cases e⟩
+        have hi0 := h00.1 irq hirq0 hsl
+        simp [IrqCapA, absCapA] at hi0
+    | _ => rw [← CapEqA.eq_abs hac.2 (fun _ _ _ h => by cases h)]; exact h00
+  refine J.cnodeMove_scopeA hA hM hPl hfm Q (lbl := info.label) (bB := bB) (bC := bC) (bD := bD) ss sd
+    ⟨hps1, hps⟩ ⟨hpd1, hpd⟩ hsn ?_ (OSOK.canon hO hwin hdO) hw hn hD hal hsh1 hbd hirq hno hslc hlb hl4
+    (fun h => hl4 (by scalar_tac)) hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hok
+    (noIdle_of_shapeA J.sidle hsca hspec hsh1) rfl
+  exact emptySlot_nullA hemp
 
 end
 
