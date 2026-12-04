@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.DelEpHookA
 import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.DelThrHookA
 import Fl4ProofsA64.P3.DelIrqPostA
@@ -24,3 +25,10 @@ import Fl4ProofsA64.P3.DelStepAsmA
 #print axioms Fl4ProofsA64.P3.emptyHyp_delA
 #print axioms Fl4ProofsA64.P3.delPp_hookA
 #print axioms Fl4ProofsA64.P3.postDelHookA
+#print axioms Fl4ProofsA64.P3.JStage3TA.epFin_rec6A
+#print axioms Fl4ProofsA64.P3.finHookEpA_atPA
+#print axioms Fl4ProofsA64.P3.finHookEpPA
+#print axioms Fl4ProofsA64.P3.JStage3TA.epFin_recA
+#print axioms Fl4ProofsA64.P3.finHookEpA_atA
+#print axioms Fl4ProofsA64.P3.finHookEpA
+#print axioms Fl4ProofsA64.P3.delXPA_falseA

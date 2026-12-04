@@ -74,6 +74,15 @@ theorem delXPA_trueA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U
   unfold DelXPA DelXA
   simp only [and_true]
 
+/-- `DelXPA` with a clause guarded by `False` is `DelXA`. -/
+theorem delXPA_falseA (Φ : Set (U64 × Fl4SpecA64.Word) → S → Fl4SpecA64.State Unit → Prop)
+    (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
+    (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) :
+    DelXPA st (fun Bf s σ => False → Φ Bf s σ) AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 =
+      DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 := by
+  rw [← delXPA_trueA]
+  simp only [false_implies]
+
 /-- **The deletion loop's record with `Std6A`** (module docstring). -/
 def DelXA6 (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A :=
@@ -308,6 +317,12 @@ theorem Std6A.ksStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S} [J7PpA st (J7L
   exact h.keepA J.vcRun sub k kb vw (fun t ht => tw t ht _ (by simp) (by simp))
     (fun t ht => tw t ht 3672#u64 (by simp) (by simp))
     (fun v _ x e => by rwa [kh] at e) (fun p dev pg e => by rw [kh]; exact e)
+
+/-- **`Std6A` carried across a step**, given the typed slots are `OS` slots (the finalisers' export). -/
+def Std6KeepA (st : machine.Store S) [LawfulStore st] (Z : XSetsA) (H : Heap) (OS : Set U64)
+    (Bf : Set (U64 × Fl4SpecA64.Word)) (s : S) (σ : Fl4SpecA64.State Unit) (s' : S) (σ' : Fl4SpecA64.State Unit) :
+    Prop :=
+  (∀ y, IsSlotA Z.th y → y ∈ OS) → Std6A st Z H OS Bf s σ → Std6A st Z H OS Bf s' σ'
 
 /-- **A loop state back at `JStage3A`** (module docstring). -/
 theorem DelXA6.toStage3A {R7 : Set U64 → JSlotA S}

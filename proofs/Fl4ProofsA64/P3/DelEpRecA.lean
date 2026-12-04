@@ -13,6 +13,7 @@ import Fl4ProofsA64.P3.DelEpLoopA
 import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.DelRvVrA
+import Fl4ProofsA64.P3.DelRec6A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -351,8 +352,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 set_option maxHeartbeats 1000000 in
-/-- **The record across the final Endpoint finaliser** (module docstring). -/
-theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
+/-- `epFin_recA` with `Std6A` carried (`Std6KeepA`). -/
+theorem JStage3TA.epFin_rec6A {ar : machine.Arch A} {ipa : U64}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
     {p b0 : U64} {b1 b2 b3 b4 : Bool} (hH : H p = some .ep)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
@@ -367,7 +368,8 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ' ⦄ := by
   have hp : p ∈ E := J.ipcHeapCov.ep p hH
   have hc := J.curCore_lt hCs
   have hP := J.iplaced
@@ -383,7 +385,8 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64))) ⦄)) ?_
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ') ⦄)) ?_
   case main =>
     simp only [objects.finalise_cap_object, ↓reduceIte]
     let Q : Set U64 := {q | q ∈ Z.T ∧ L.mem s (Notif.tBlockA q) = p}
@@ -491,9 +494,31 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr
       (cancelAllIpc_noSwA (specPtr p) J.noSwitch h') inv.sact j.1 j.2
     exact ⟨σ', Q', R', h', J', J.sigW_osKeepA w, kb, w.2.1,
-      F, fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)⟩
+      F, fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp),
+      fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
   · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
     exact ⟨h1, h2, h3 b rv⟩
+
+/-- **The record across the final Endpoint finaliser** (module docstring). -/
+theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
+    {p b0 : U64} {b1 b2 b3 b4 : Bool} (hH : H p = some .ep)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hon : ∀ z, σ.kheap (specPtr p) = some (.endpoint z) → ∀ t ∈ Z.T,
+      specPtr t ∈ z.epQueue → L.mem s (affA t) = L.cpu s) :
+    objects.finalise_cap_object st ar s a (.Endpoint p b0 b1 b2 b3 b4) true ⦃ r =>
+      r.1 = (.Null, .Null) ∧ r.2.2 = a ∧ ∃ σ' Q R,
+        ((), σ') ∈ (cancelAllIpc (Z := Unit) (specPtr p) σ).1 ∧
+        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+          (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
+        OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
+  refine WP.spec_mono (J.epFin_rec6A (b0 := b0) (b1 := b1) (b2 := b2) (b3 := b3) (b4 := b4) hH hCs hmb hmax htu hon) ?_
+  rintro r ⟨h0, ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7, -⟩
+  exact ⟨h0, ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7⟩
 
 end
 
