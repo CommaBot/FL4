@@ -241,22 +241,6 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
           (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ').1)
 
-  | resumeStopped
-      {slot lbl len buf t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize} {y : Tcb}
-      {sl : CslotPtr}
-      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄) (hmbF : ∀ a, Fl4MinBudgetAgreeA ar a)
-      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
-      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-      (hlbl : lbl = fl4_abi.label.TCBResume) (hsl : specCapAtA σ sl = some (.threadCap (specPtr t)))
-      (hy : σ.kheap (specPtr t) = some (.tcb y)) (hstop : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState) :
-      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
-        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
-          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-          (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ1).1)
-
   | writeFpu
       {slot lbl len buf t fs offset ptr rights asid va : U64} {size : capability.FrameSize} {mapped stage2 : Bool}
       {aF aS a' : A} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -313,73 +297,69 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
     (h : TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | unbindNtfn hCs h1 hslot hcov hcap hext hSC hlbl hb =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.unbindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hb
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setMcp hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setMcpA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setPrioInactive hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hin =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, J2⟩ :=
       J.setPrioInactiveA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hin
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setPrioPlain hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hpl =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, J2⟩ :=
       J.setPrioPlainA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hpl
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setPrioEp hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hmb hmax htu hy htc hb =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setPrioEpA hA hM hPl hfm hmb hmax htu hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hb
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setPrioNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hmb hmax htu hy htc hb =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setPrioNtfnA hA hM hPl hfm hmb hmax htu hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hb
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setPrioQueued hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hrun hqc =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setPrioQueuedA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hrun hqc
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | bindNtfn hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hns hncap hfree hq hnfree =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.bindNtfnA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hns hncap hfree hq hnfree
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setTls hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setTlsA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setTlsSelf hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hself =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setTlsSelfA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hself
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setPacKeys hCs h1 hslot hcov hcap hext hSC hlbl k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 hlen hflags hmask hprobe hsupported
       hepoch hk hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
     obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setPacKeysA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 hlen hflags hmask
         hprobe hsupported hepoch hk hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9
-    exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | resumeRunnable hCs h1 hslot hcov hcap hext hlbl hy hrun =>
     obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.resumeRunnableA hPl hCs h1 hslot hcov hcap hext hlbl hy hrun
-    exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
 
-  | resumeStopped hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl hsl hy hstop =>
-    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, stk', J2⟩ :=
-      J.resumeStoppedA hA hM hPl hfm hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl hsl hy hstop
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
   | writeFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan hrel hk howner
       hfs =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.writeFpuA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan
         hrel hk howner hfs
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
     obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hspec, hrun, hdec, -, Q, Rl, J2⟩ :=
       J.setFlagsA hA hM hPl hfm hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hspec, hrun⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hspec, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
 
 end
 

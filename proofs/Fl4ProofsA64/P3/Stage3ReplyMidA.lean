@@ -78,7 +78,7 @@ theorem JStage3A.replyOneMidA
     vspace.reply1 st s (L.curW s) call v ⦃ s' => ∃ σ',
       ((), σ') ∈ ((do
         Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, [v.bv]))
-        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ).1 ∧
+        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ).1 ∧ ReplyShapeA σ σ' x ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s' a σ' m ⦄ := by
   generalize ht : L.curW s = t at *
@@ -434,7 +434,7 @@ theorem JStage3A.replyOneMidA
       exact ⟨.tcb x, by rw [e]; exact hk, QObjA.ofTcb rfl⟩
     · rw [same p e] at h
       exact ⟨o, h, QObjA.refl o⟩
-  refine ⟨σ', hmem, Q2, R2, ?_⟩
+  refine ⟨σ', hmem, ⟨uc, by rw [ct]; exact e'⟩, Q2, R2, ?_⟩
   exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN0 (Fb.1.trans HS)
     (SSzA.trans Fb.2.1 SSz) (Qb.trans Qk) ((show σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory by
       rw [e']; rfl).trans Fb.2.2) (fun _ _ => rfl) (BlkOK.bxi hbx2) sysl symL userOK

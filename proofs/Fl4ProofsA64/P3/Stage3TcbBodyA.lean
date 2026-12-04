@@ -12,6 +12,7 @@ import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.ScRelA
 import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P3.ScNtfnLinkA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -230,6 +231,54 @@ theorem BodyEndA.ofScNtfn (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
     rw [hct] at hx'
     cases hx'
     exact Or.inr rfl
+
+/-- `BodyEndA` across `Restart`, a step that changes only the ready queues (`σq`), an SC consumed-time update, and the
+caller's one-word reply (`ReplyShapeA`: its context replaced and its state `Running`). -/
+theorem BodyEndA.ofConsumedReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {σq σu σ3 : State Unit} {p : ObjRef} {y : SchedContext}
+    {k : Nat} {v : Word} {x1 : Tcb}
+    (eqσ : σq = { stUpdA σ σ.curThread x .restart with readyQueues := σq.readyQueues })
+    (hy : σq.kheap p = some (.schedContext y k))
+    (hσu : σu = updKSc σq p (.schedContext { y with scConsumed := v } k))
+    (hS : ReplyShapeA σu σ3 x1) : BodyEndA σ σ3 m := by
+  have cT := congrArg (fun z => z.curTime) eqσ
+  have cL := congrArg (fun z => z.machineState.lastMachineTime) eqσ
+  have cC := congrArg (fun z => z.curThread) eqσ
+  have cS := congrArg (fun z => z.curSc) eqσ
+  have cK := congrArg (fun z => z.consumedTime) eqσ
+  have cR := congrArg (fun z => z.releaseQueue) eqσ
+  have cA := congrArg (fun z => z.schedulerAction) eqσ
+  have cH := congrArg (fun z => z.kheap) eqσ
+  simp only at cT cL cC cS cK cR cA cH
+  obtain ⟨uc, e3⟩ := hS
+  subst hσu
+  subst e3
+  have ne1 : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hk] at h0; cases h0
+  have e1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+    simp [stUpdA, setObjA, Function.update_of_ne ne1]
+  have hct : (stUpdA σ σ.curThread x .restart).kheap σ.curThread = some (.tcb { x with tcbState := .restart }) := by
+    simp [stUpdA, setObjA]
+  have hpc : p ≠ σ.curThread := fun e => by
+    rw [e, cH, hct] at hy; cases hy
+  have e2 : (stUpdA σ σ.curThread x .restart).kheap p = σ.kheap p := by
+    simp [stUpdA, setObjA, Function.update_of_ne hpc]
+  refine ⟨BodyOKA.ofEntry J (Or.inl cA) cT cL cC cS cK cR (fun y2 k2 h => ?_) (fun _ x' hx' => ?_), cC⟩
+  · simp only [setObjA, updKSc_kheap] at h
+    rw [Function.update_of_ne (by rw [cC]; exact ne1)] at h
+    by_cases e : σ.curSc = p
+    · rw [e, Function.update_self] at h
+      simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
+      obtain ⟨h1, -⟩ := h
+      refine ⟨y, ?_, by rw [← h1], by rw [← h1], by rw [← h1]⟩
+      rw [e, ← e2, ← cH]; exact hy
+    · rw [Function.update_of_ne e] at h
+      exact ⟨y2, by rw [← e1, ← cH]; exact h, rfl, rfl, rfl⟩
+  · simp only [setObjA, updKSc_kheap] at hx'
+    rw [cC, Function.update_self] at hx'
+    cases hx'
+    exact Or.inl rfl
 
 end
 

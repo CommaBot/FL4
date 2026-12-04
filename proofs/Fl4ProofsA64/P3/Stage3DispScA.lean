@@ -124,25 +124,6 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
             Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
             Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
 
-  | yieldSwitch
-      {slot lbl len buf sc sz : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
-      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
-      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
-      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-      (hlbl : lbl = fl4_abi.label.SchedContextYieldTo)
-      (ht0 : L.mem s (scTcbA sc) ≠ 0#u64) (hne : L.mem s (scTcbA sc) ≠ L.curW s)
-      (hy : L.mem s (yieldA (L.curW s)) = 0#u64) (hyf : L.mem s (scYieldFromA sc) = 0#u64)
-      (hon : L.mem s (affA (L.mem s (scTcbA sc))) = L.cpu s)
-      (hbound : L.mem s (scA (L.mem s (scTcbA sc))) = sc)
-      (hprio : ¬ L.mem s (prioA (L.mem s (scTcbA sc))) > L.mem s (mcpA (L.curW s)))
-      (hnlt : ¬ L.mem s (prioA (L.mem s (scTcbA sc))) < L.mem s (prioA (L.curW s)))
-      (hsch : ∀ xc, σ.kheap σ.curThread = some (.tcb xc) →
-        schedulable (specPtr (L.mem s (scTcbA sc))) (stUpdA σ σ.curThread xc .restart) = true) :
-      ScScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
-        (fun σ2 => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
-          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-          invokeSchedContext (Z := Unit) (.invokeSchedContextYieldTo (specPtr sc)) σ1 = ({([], σ2)}, False))
 
 variable {st}
 
@@ -156,36 +137,31 @@ theorem ScScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
     (h : ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | bindNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hn hn' =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.scBindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hn hn'
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | unbindNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hn =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.scUnbindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hn
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
 
   | consumed hCs h1 hmax htu hslot hcov hcap hext hSC hlbl =>
     obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hrun, hdec, Q, Rl, J2⟩ :=
       J.scConsumedA hA hM hPl hfm hCs h1 hmax htu hslot hcov hcap hext hSC hlbl
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | yieldReply hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hprio hy hyf hon hbound hns =>
     obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hrun, hdec, Q, Rl, J2⟩ :=
       J.scYieldReplyA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hprio hy hyf hon hbound
         hns
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | yieldRequeue hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hlt hsch =>
     obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hrun, hdec, Q, Rl, J2⟩ :=
       J.scYieldRequeueA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio
         hlt hsch
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, A64RelS3.ofJ J2⟩
-  | yieldSwitch hCs h1 hmb hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hnlt hsch =>
-    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hinv, hdec, Q, Rl, J2⟩ :=
-      J.scYieldSwitchRecA hA hM hPl hfm hCs h1 hmb hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hnlt
-        hsch
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hinv⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
 
 end
 

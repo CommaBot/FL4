@@ -122,7 +122,7 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
       vspace.reply1 st su (L.curW s) call c = ok s3 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
+        (J7A st (J7R2A st ar nA)) s3 a σ3 m ∧ Sched.BodyEndA σ σ3 m := by
   -- the entry: restart, the SC, the stall
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
@@ -382,9 +382,10 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
     (by rw [hcurU, hscU]; exact hscx) (by rw [hcurU, hscU]; exact hpos) call c
     (fun s' h2 σX => fin c su hu s' (by rw [← hcurU]; exact h2) σX)
   rw [hcurU] at R
-  obtain ⟨s3, e3, σ3, hrun, Q, Rl, J2⟩ := exists_of_specA R
+  obtain ⟨s3, e3, σ3, hrun, hsh, Q, Rl, J2⟩ := exists_of_specA R
   have hwft : wordsFromTime c.bv = [c.bv] := by simp [wordsFromTime, ucast]
-  refine ⟨c, su, σu, σ3, s3, hu, ?_, by rw [hwft, ← (show σu.curThread = σ.curThread from ctq)]; exact hrun, e3, Q, Rl, J2⟩
+  refine ⟨c, su, σu, σ3, s3, hu, ?_, by rw [hwft, ← (show σu.curThread = σ.curThread from ctq)]; exact hrun, e3, Q, Rl, J2,
+    Sched.BodyEndA.ofConsumedReply J hkc eqσ hk hσu hsh⟩
   change Fl4SpecA64.returnConsumed (Z := Unit) (scNameA m sc) σq = _
   unfold Fl4SpecA64.returnConsumed
   rw [nd_bind_oneSc hsp2]
@@ -414,7 +415,7 @@ theorem JSyscallA.consumedReplyA (hA : P0.ArchTotal ar)
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
       vspace.reply1 st su (L.curW s) call c = ok s3 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
+        (J7A st (J7R2A st ar nA)) s3 a σ3 m ∧ Sched.BodyEndA σ σ3 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -449,7 +450,7 @@ theorem JSyscallA.scConsumedA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s3, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m ∧ Sched.BodyEndA σ σ3 m := by
   have hstall : (if L.mem s (scTcbA sc) != 0#u64 then smp.remote_tcb_stall st ar s a (L.mem s (scTcbA sc))
       else ok (s, a)) = ok (s, a) := J.scStallA hCs h1 hslot hcap
   have htSc : obj.Sc.tcb st sc s = ok (L.mem s (scTcbA sc)) := eq_of_spec_fd (P1.obj.Sc.tcb.spec s sc)
