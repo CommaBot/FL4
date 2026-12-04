@@ -47,3 +47,11 @@ import Fl4ProofsA64
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyPassiveRecvA
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbSendFirstA
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbSendRecvA
+#print axioms Fl4ProofsA64.P3.JSyscallA.frontOkA
+#print axioms Fl4ProofsA64.P3.JSyscallA.combinedDispatchA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSendRecvEntryA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalRecvEntryA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyRecvEntryA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyPassiveRecvEntryA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbEpiA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalQuietFirstA
