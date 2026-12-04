@@ -30,7 +30,7 @@ theorem IpcKeepA.transA {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : IpcKeepA σ1
   ⟨fun p x h => by
       obtain ⟨y, hy, a1, a2, a3, a4, a5⟩ := h1.tcb p x h
       obtain ⟨z, hz, b1, b2, b3, b4, b5⟩ := h2.tcb p y hy
-      exact ⟨z, hz, b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩,
+      exact ⟨z, hz, b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, ⟨b5.1.trans a5.1, b5.2.trans a5.2⟩⟩,
     fun p y k h => by
       obtain ⟨y', k', h', e⟩ := h1.scF p y k h
       obtain ⟨y'', k'', h'', e'⟩ := h2.scF p y' k' h'
@@ -196,12 +196,12 @@ theorem JStage3A.replyOneMidA
   have tcbK : ∀ p y, σ.kheap p = some (.tcb y) → ∃ y', σ'.kheap p = some (.tcb y') ∧
       y'.tcbSchedContext = y.tcbSchedContext ∧ y'.tcbFault = y.tcbFault ∧ y'.tcbIpcframe = y.tcbIpcframe ∧
       y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo ∧
-      (p ≠ specPtr t → y' = y) ∧ (p = specPtr t → y'.tcbState = .running) := by
+      y'.tcbFlags = y.tcbFlags ∧ (p ≠ specPtr t → y' = y) ∧ (p = specPtr t → y'.tcbState = .running) := by
     intro p y hy
     by_cases e : p = specPtr t
     · rw [e, hk] at hy; cases hy
-      exact ⟨x3, e ▸ atT, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd e h, fun _ => rfl⟩
-    · exact ⟨y, by rw [same p e]; exact hy, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => absurd h e⟩
+      exact ⟨x3, e ▸ atT, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd e h, fun _ => rfl⟩
+    · exact ⟨y, by rw [same p e]; exact hy, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => absurd h e⟩
   have HS : SpecSchedA σ σ' :=
     { kh := fun p => by
         by_cases e : p = specPtr t
@@ -216,8 +216,8 @@ theorem JStage3A.replyOneMidA
   have SSz : SSzA σ σ' := fun p y k h => ⟨y, backK p _ h (fun _ e => by cases e)⟩
   have K : IpcKeepA σ σ' :=
     ⟨fun p y h => by
-        obtain ⟨y', h', -, f, g1, g2, g3, g4, -⟩ := tcbK p y h
-        exact ⟨y', h', f, g1, g2, g3, g4⟩,
+        obtain ⟨y', h', -, f, g1, g2, g3, g4, gf, -⟩ := tcbK p y h
+        exact ⟨y', h', f, g1, g2, g3, g4, gf⟩,
       fun p y k h => ⟨y, k, keepK p _ h (fun _ e => by cases e), rfl⟩,
       fun p y k h => ⟨y, k, backK p _ h (fun _ e => by cases e), rfl⟩⟩
   have hbx2 : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by

@@ -263,6 +263,22 @@ theorem VcpuSpecStepA.backObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : 
   · rw [h] at h2; exact absurd (Option.some.inj h2) (hnt x')
   · rw [h] at h2; exact absurd (Option.some.inj h2) (hnv v')
 
+/-- (item 11) The three current-SC facts across a VCPU / TCB-register spec step. -/
+theorem VcpuSpecStepA.curFacts {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
+    (h : ZeroConsA σ ∧ RlsRunA σ ∧ CurRdyA σ) : ZeroConsA σ' ∧ RlsRunA σ' ∧ CurRdyA σ' :=
+  CurFactsA.back h (fun t ht => by rw [HS.rls] at ht; exact ht) HS.consT HS.csc HS.curT
+    (fun t x' hx => by
+      rcases HS.kh t with e | ⟨y, y', h1, h2, hkf⟩ | ⟨v, v', _, h2, -⟩
+      · exact ⟨x', by rw [← e]; exact hx, rfl⟩
+      · rw [hx] at h2; cases h2; exact ⟨y, h1, hkf.sc.symm⟩
+      · rw [hx] at h2; cases h2)
+    (fun t x hx hr => by
+      rcases HS.kh t with e | ⟨y, y', h1, h2, hkf⟩ | ⟨v, v', h1, -⟩
+      · exact ⟨x, by rw [e]; exact hx, id⟩
+      · rw [hx] at h1; cases h1; exact ⟨y', h2, fun r => by rw [hkf.state]; exact r⟩
+      · rw [hx] at h1; cases h1)
+    (fun y k hy => ⟨y, HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h), fun a => ⟨a, id⟩⟩)
+
 theorem VcpuSpecStepA.specCapAt {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
     (sl : CslotPtr) : specCapAtA σ' sl = specCapAtA σ sl := by
   unfold specCapAtA
@@ -1315,7 +1331,8 @@ theorem JStage3TA.of_vcpuStepA
     refine ⟨h0.mc, by unfold Fl4SpecA64.McView; rw [HS.idle]; exact h0.view,
       ?_, ?_, ?_, ?_, ?_,
       by rw [HS.cur, HS.rq, HS.act]; exact h0.ctQ, by rw [HS.rq]; exact h0.idleQ,
-      ?_, ?_, ?_, hIrqN'⟩
+      ?_, ?_, ?_, hIrqN', (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).1,
+      (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).2.1, (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).2.2⟩
     · obtain ⟨x, hx⟩ := h0.curTcb
       rw [HS.cur]
       rcases HS.kh σ.curThread with e | ⟨y, y', h1, h2, -⟩ | ⟨_, _, h1, -⟩
@@ -1481,14 +1498,12 @@ theorem JStage3TA.of_vcpuStepA
         · exact ⟨x, by rw [e]; exact hx, hf⟩
         · rw [hx] at h1; cases h1; exact ⟨y1, h2, hkf.fault.trans hf⟩
         · rw [hx] at h1; cases h1
-      mcp := fun t ht => by
-        obtain ⟨x, hx, hm⟩ := J.mcp t ht
-        have hm' : L.mem s' (mcpA t) = L.mem s (mcpA t) := by
-          unfold mcpA; exact tcbS t ht _ (by decide) (by decide) (by decide)
+      mcp := J.mcp.congrA (fun t ht => ⟨by unfold mcpA; exact tcbS t ht _ (by decide) (by decide) (by decide),
+          by unfold flagsA; exact tcbS t ht _ (by decide) (by decide) (by decide)⟩) (fun t ht x hx => by
         rcases HS.kh (specPtr t) with e | ⟨y, y1, h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
-        · exact ⟨x, by rw [e]; exact hx, hm' ▸ hm⟩
-        · rw [hx] at h1; cases h1; exact ⟨y1, h2, by rw [hm', hkf.mcp]; exact hm⟩
-        · rw [hx] at h1; cases h1
+        · exact ⟨x, by rw [e]; exact hx, rfl, rfl⟩
+        · rw [hx] at h1; cases h1; exact ⟨y1, h2, hkf.mcp, hkf.flags⟩
+        · rw [hx] at h1; cases h1)
       yieldRel := by
         have hy : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
           unfold yieldA; exact tcbS t ht _ (by decide) (by decide) (by decide)

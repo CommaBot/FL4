@@ -178,12 +178,101 @@ theorem unbinds_nkA (n : ObjRef) : PresR (NKeepA n) (schedContextMaybeUnbindNtfn
 
 instance : PreO TmA := ⟨tmA_refl, tmA_trans⟩
 
-theorem refillHeadOverlappingLoop_tmA (p : ObjRef) : NdTmA (refillHeadOverlappingLoop (Z := Unit) p) := by
-  have body : NdTmA (mergeOverlappingRefills (Z := Unit) p) := by
-    unfold mergeOverlappingRefills refillPopHead getRefillHead updateRefillHd
-    tm
-  unfold refillHeadOverlappingLoop
-  exact PresR.whileLoop (R := TmA) (fun _ => body) ()
+/-- (Task 0 merge) **A step writing only the SC `p`** and keeping the time, the current SC, the consumed time and the
+release queue; a TCB at `p` afterwards was one before. -/
+def WpK (p : ObjRef) (σ σ' : State Unit) : Prop :=
+  σ'.curTime = σ.curTime ∧ σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
+    σ'.machineState.timeState = σ.machineState.timeState ∧ σ'.curSc = σ.curSc ∧
+    σ'.consumedTime = σ.consumedTime ∧ σ'.releaseQueue = σ.releaseQueue ∧
+    (∀ q, q ≠ p → σ'.kheap q = σ.kheap q) ∧ (∀ x, σ'.kheap p = some (.tcb x) → σ.kheap p = some (.tcb x))
+
+instance (p : ObjRef) : PreO (WpK p) :=
+  ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ h => h⟩, fun a b =>
+    ⟨b.1.trans a.1, b.2.1.trans a.2.1, b.2.2.1.trans a.2.2.1, b.2.2.2.1.trans a.2.2.2.1,
+      b.2.2.2.2.1.trans a.2.2.2.2.1, b.2.2.2.2.2.1.trans a.2.2.2.2.2.1,
+      fun q hq => (b.2.2.2.2.2.2.1 q hq).trans (a.2.2.2.2.2.2.1 q hq),
+      fun x h => a.2.2.2.2.2.2.2 x (b.2.2.2.2.2.2.2 x h)⟩⟩
+
+theorem updateSchedContext_wpA (p : ObjRef) (f : SchedContext → SchedContext) :
+    PresR (WpK p) (updateSchedContext (Z := Unit) p f) := by
+  intro σ r hr
+  obtain ⟨y, n, -, e⟩ := updateSchedContext_memA p f hr
+  rw [e]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun q hq => Function.update_of_ne hq _ _, fun x h => ?_⟩
+  change Function.update σ.kheap p _ p = _ at h
+  rw [Function.update_self] at h
+  cases h
+
+macro "wpk" : tactic => `(tactic|
+  repeat' (first
+    | exact PresR.pure _
+    | exact PresR.gets _
+    | exact PresR.getsThe _
+    | exact PresR.assertOpt _
+    | exact PresR.assert _
+    | exact PresR.fail
+    | exact updateSchedContext_wpA _ _
+    | exact PresR.modify _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ h => h⟩)
+    | refine PresR.bind_pure _ _ ?_
+    | refine PresR.bind ?_ (fun _ => ?_)
+    | refine PresR.when ?_
+    | refine PresR.whileLoop (fun _ => ?_) _
+    | unfold refillUnblockCheck
+    | unfold refillHeadOverlappingLoop
+    | unfold mergeOverlappingRefills
+    | unfold getScRefillReady
+    | unfold updateRefillHd
+    | unfold updateRefillTl
+    | unfold refillAddTail
+    | unfold refillPopHead
+    | unfold getRefills
+    | unfold getRefillHead
+    | unfold getRefillTail
+    | unfold refillSingle
+    | unfold refillFull
+    | unfold isRoundRobin
+    | unfold getSchedContext
+    | unfold getObject
+    | dsimp only
+    | split))
+
+theorem refillUnblockCheck_wpA (p : ObjRef) : PresR (WpK p) (refillUnblockCheck (Z := Unit) p) := by
+  wpk
+
+/-- A `WpK p` step from a state whose current SC is not `p` keeps the time facts. -/
+theorem WpK.tmA {p : ObjRef} {σ σ' : State Unit} (h : WpK p σ σ') (hp : p ≠ σ.curSc) : TmA σ σ' := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+  refine ⟨h1, h2, h3, ⟨h4, h5, fun t ht => h6 ▸ ht, fun y k hy a => ⟨y, k, ?_, a, rfl⟩, fun t x ht e _ => ?_⟩⟩
+  · rw [← h7 σ.curSc (Ne.symm hp)]; exact hy
+  · by_cases e' : t = p
+    · subst e'; exact ⟨x, h8 x ht, by rw [← h4]; exact e⟩
+    · exact ⟨x, by rw [← h7 t e']; exact ht, by rw [← h4]; exact e⟩
+
+/-- (Task 0 merge) **The conditional refill-unblock check keeps the time facts when it is guarded by a current-SC
+test** (`asst` is `some _`): it only writes an SC other than the current one. -/
+theorem ifCondRefillUnblockCheck_tmA (o : Option ObjRef) (a b : Option Bool) (hb : b ≠ none) :
+    NdTmA (ifCondRefillUnblockCheck (Z := Unit) o a b) := by
+  cases o with
+  | none => exact NdTmA.pure _
+  | some scp =>
+    intro σ r hr
+    obtain ⟨sc, -, hr⟩ := eqPres_mem (getSchedContext_eqPres scp) hr
+    obtain ⟨cp, hcp, hr⟩ := eqPres_mem (PresR.gets (fun s : State Unit => s.curSc)) hr
+    have ecp : cp = σ.curSc := congrArg Prod.fst (show (cp, σ) = (σ.curSc, σ) from hcp)
+    obtain ⟨g, -, hr⟩ := eqPres_mem (PresR.pure _ : PresR (@Eq (State Unit)) (pure _)) hr
+    unfold NonDet.when at hr
+    split_ifs at hr with h1 h2
+    · have hne : scp ≠ cp := by
+        cases b with
+        | none => exact absurd rfl hb
+        | some bb =>
+          cases bb
+          · exact h1.2 rfl
+          · exact h2 rfl
+      exact (refillUnblockCheck_wpA scp σ r hr).tmA (ecp ▸ hne)
+    all_goals
+      have e : r = ((), σ) := hr
+      rw [e]; exact tmA_refl σ
 
 theorem fl4FinaliseCap_ep_tmA (r : ObjRef) (b : Badge) (rt : CapRights) (d : Bool) (cap : Cap)
     (h : cap = .endpointCap r b rt) : NdTmA (fl4FinaliseCap (Z := Unit) cap d) := by
@@ -192,9 +281,7 @@ theorem fl4FinaliseCap_ep_tmA (r : ObjRef) (b : Badge) (rt : CapRights) (d : Boo
   unfold finaliseCap
   refine NdTmA.bind (NdTmA.when ?_) fun _ => NdTmA.npure _
   unfold cancelAllIpc removeAndRestartEpQueuedThread restartThreadIfNoFault possibleSwitchTo
-    ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck refillUnblockCheck updateRefillHd isRoundRobin
-  tm
-  all_goals first | exact refillHeadOverlappingLoop_tmA _ | skip
+  repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
 
 theorem fl4FinaliseCap_ntfn_tmA (r : ObjRef) (b : Badge) (rt : CapRights) (d : Bool) (cap : Cap)
     (h : cap = .notificationCap r b rt) : NdTmA (fl4FinaliseCap (Z := Unit) cap d) := by
@@ -203,9 +290,8 @@ theorem fl4FinaliseCap_ntfn_tmA (r : ObjRef) (b : Badge) (rt : CapRights) (d : B
   unfold finaliseCap
   refine NdTmA.bind (NdTmA.when ?_) fun _ => NdTmA.npure _
   unfold schedContextMaybeUnbindNtfn unbindMaybeNotification doUnbindNtfnSc cancelAllSignals
-    removeAndRestartNtfnQueuedThread possibleSwitchTo ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck refillUnblockCheck updateRefillHd getNtfnObjRef isRoundRobin
-  tm
-  all_goals first | exact refillHeadOverlappingLoop_tmA _ | skip
+    removeAndRestartNtfnQueuedThread possibleSwitchTo getNtfnObjRef
+  repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
 
 section
 variable {m : Fl4SpecA64.McState}

@@ -36,8 +36,7 @@ theorem replyArm_tmA (r : ObjRef) (final : Bool) : NdTmA (NonDet.when final (do
       | .blockedOnReply r => replyRemove tp r
       | _ => cancelIpc tp)) := by
   unfold getReplyTcb replyRemove schedContextDonate replyUnlinkSc getScObjRef testReschedule
-  tm
-  all_goals first | exact refillHeadOverlappingLoop_tmA _ | skip
+  repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
 
 theorem fl4FinaliseCap_reply_tmA (r : ObjRef) (rt : CapRights) (d : Bool) (cap : Cap)
     (h : cap = .replyCap r rt) : NdTmA (fl4FinaliseCap (Z := Unit) cap d) := by
@@ -53,28 +52,48 @@ theorem fastFinalise_tmA (c : Cap) (d : Bool) : NdTmA (fastFinalise (Z := Unit) 
   case endpointCap r b rt =>
     refine NdTmA.when ?_
     unfold cancelAllIpc removeAndRestartEpQueuedThread restartThreadIfNoFault possibleSwitchTo
-      ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck refillUnblockCheck updateRefillHd isRoundRobin
-    tm
-    all_goals first | exact refillHeadOverlappingLoop_tmA _ | skip
+    repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
   case notificationCap r b rt =>
     refine NdTmA.when ?_
     unfold schedContextMaybeUnbindNtfn unbindMaybeNotification doUnbindNtfnSc cancelAllSignals
-      removeAndRestartNtfnQueuedThread possibleSwitchTo ifSporadicCurScAssertRefillUnblockCheck
-      ifCondRefillUnblockCheck refillUnblockCheck updateRefillHd getNtfnObjRef isRoundRobin
-    tm
-    all_goals first | exact refillHeadOverlappingLoop_tmA _ | skip
+      removeAndRestartNtfnQueuedThread possibleSwitchTo getNtfnObjRef
+    repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
+
+/-- (Task 0 merge) A heap write of a non-TCB, non-SC object keeps the time facts. -/
+theorem nsW_tmA {σ : State Unit} {p : ObjRef} {o : KernelObject} (ht : ∀ x, o ≠ .tcb x)
+    (hs : ∀ y n, o ≠ .schedContext y n) :
+    TmA σ { σ with kheap := Function.update σ.kheap p (some o) } := by
+  refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, fun _ h => h, fun y k h a => ?_, fun t x1 h e _ => ?_⟩⟩
+  · dsimp only at h
+    by_cases e : σ.curSc = p
+    · rw [e, Function.update_self] at h; exact absurd (Option.some.inj h) (hs y k)
+    · rw [Function.update_of_ne e] at h; exact ⟨y, k, h, a, rfl⟩
+  · dsimp only at h
+    by_cases e' : t = p
+    · subst e'; rw [Function.update_self] at h; exact absurd (Option.some.inj h) (ht x1)
+    · rw [Function.update_of_ne e'] at h; exact ⟨x1, h, e⟩
 
 theorem setCap_tmA (c : Cap) (sl : CslotPtr) : NdTmA (setCap (Z := Unit) c sl) := fun σ r hr => by
   obtain ⟨p, cref⟩ := sl
-  obtain ⟨o, o', -, -, e⟩ := setCap_objA hr
-  rw [e]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨o, o', h1, h2, e⟩ := setCap_objA hr
+  rw [e]
+  cases o with
+  | cnode sz cn =>
+    simp only [setCapObjA] at h2
+    split_ifs at h2
+    cases h2
+    exact nsW_tmA (fun x h => by cases h) (fun y n h => by cases h)
+  | tcb t =>
+    simp only [setCapObjA] at h2
+    (repeat' split at h2) <;> cases h2 <;> exact tcbW_tmA h1 (fun _ h => h)
+  | _ => cases h2
 
 theorem setCdt_tmA (c : Cdt) : NdTmA (setCdt (Z := Unit) c) := fun σ r hr => by
   unfold setCdt at hr
   obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
   obtain rfl : y = (σ, σ) := hy
   obtain rfl : r = ((), _) := hr
-  exact ⟨rfl, rfl, rfl⟩
+  exact tmA_eqA rfl rfl rfl rfl rfl rfl rfl
 
 theorem deletingIrqHandler_tmA (irq : Irq) : NdTmA (deletingIrqHandler (Z := Unit) irq) := by
   unfold deletingIrqHandler getIrqSlot capDeleteOne NonDet.unless emptySlot isFinalCap doExtendedOp setOriginal

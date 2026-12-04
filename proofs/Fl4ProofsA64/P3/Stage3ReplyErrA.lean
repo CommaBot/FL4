@@ -197,11 +197,8 @@ theorem bufWordW_viewsA (hP : IPlacedA N Z.T E Rp Bf) (P : IpcSchedPlacementA Z.
       refine off _ (by unfold Aligned; rw [hv]; omega) fun hb' => ?_
       have := hP.e.br _ hb' r hr; omega
     exact ⟨key _ (Or.inr (by simp [layout.reply.NEXT])), key _ (Or.inl (by simp [layout.reply.PREV]))⟩
-  · intro u hu
-    obtain ⟨x, hx, e⟩ := V.mcp u hu
-    refine ⟨x, hx, ?_⟩
-    unfold mcpA at e ⊢
-    rw [fld u hu _ (by simp) (by simp)]; exact e
+  · exact V.mcp.congrA (fun u hu => ⟨by unfold mcpA; exact fld u hu _ (by simp) (by simp),
+      by unfold flagsA; exact fld u hu _ (by simp) (by simp)⟩) (fun u hu x hx => ⟨x, hx, rfl, rfl⟩)
   · have ye : ∀ u ∈ Z.T, L.mem (L.wr s (bufW bp.1 k) v) (yieldA u) = L.mem s (yieldA u) := fun u hu => by
       unfold yieldA; exact fld u hu _ (by simp) (by simp)
     refine ⟨fun u hu => ?_, fun u hu h => ?_, fun c hc y n h p hp => ?_⟩

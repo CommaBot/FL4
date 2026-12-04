@@ -168,6 +168,15 @@ theorem RdyA.updSc {σ : State Unit} (h : RdyA σ) {p : ObjRef} {y y' : SchedCon
   · rw [Function.update_of_ne e] at hy
     exact h.2 hc y1 k hy a
 
+/-- `RdyA` across a step keeping the kernel heap, the time, the consumed time and the current SC. -/
+theorem RdyA.ofFrameA {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (ht : σ'.curTime = σ.curTime)
+    (hc : σ'.consumedTime = σ.consumedTime) (hs : σ'.curSc = σ.curSc) (g : RdyA σ) : RdyA σ' :=
+  ⟨fun y n h => by rw [ht]; exact g.1 y n (by rw [← hk]; exact h), fun hne y k hy a => by
+    rw [hc] at hne
+    rw [hs, hk] at hy
+    rw [ht]
+    exact g.2 hne y k hy a⟩
+
 /-- Only notifications and refill lists change (and the timer flag); (record edit #8b) a ready `idle_sc_ptr` head
 stays ready; (item 11) so does the current SC's, with time consumed. -/
 def RefK (σ σ' : State Unit) : Prop :=

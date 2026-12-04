@@ -164,15 +164,6 @@ theorem idleRdy_scA {σ : State Unit} {p : ObjRef} {x y : SchedContext} {n : Nat
     unfold refillHd at hr ⊢
     rw [h]; exact hr
 
-/-- `RdyA` across a step keeping the kernel heap, the time, the consumed time and the current SC. -/
-theorem RdyA.ofFrameA {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (ht : σ'.curTime = σ.curTime)
-    (hc : σ'.consumedTime = σ.consumedTime) (hs : σ'.curSc = σ.curSc) (g : RdyA σ) : RdyA σ' :=
-  ⟨fun y n h => by rw [ht]; exact g.1 y n (by rw [← hk]; exact h), fun hne y k hy a => by
-    rw [hc] at hne
-    rw [hs, hk] at hy
-    rw [ht]
-    exact g.2 hne y k hy a⟩
-
 /-- One object replaced. -/
 theorem SIKA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : σ.kheap p = some o)
     (ho : ObjIpcA i M don p (some o) (some o'))
@@ -425,7 +416,7 @@ theorem SIKA.updRef {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : Nat}
     (hr : (refillHd y).rTime ≤ σ.curTime → (refillHd { y with scRefills := l }).rTime ≤ σ.curTime) :
     SIKA i M N don σ { σ with kheap := Function.update σ.kheap p (some (.schedContext { y with scRefills := l } n)) } :=
   SIKA.upd hk (.sc _ _ _ ⟨rfl, rfl, hne, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩)
-    (fun g => g.updA p _ fun ep z k e => by cases e; exact hr (g y n (by rw [← ep]; exact hk)))
+    (fun g => g.updSc hk rfl hr)
 
 theorem updateRefillHd_sikA (p : ObjRef) (f : Refill → Refill) {σ : State Unit}
     (hf : ∀ x : Refill, x.rTime ≤ σ.curTime → (f x).rTime ≤ σ.curTime) {r : Unit × State Unit}
@@ -926,7 +917,7 @@ theorem SIKA.scB {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} 
 theorem SIKA.ipcKeep {σ σ' : State Unit} (R : SIKA i M N don σ σ') : IpcKeepA σ σ' :=
   ⟨fun _ _ h => by
       obtain ⟨y, e, g⟩ := R.tcbF h
-      exact ⟨y, e, g.fault, g.frame, g.buf, g.mcp, g.yt⟩,
+      exact ⟨y, e, g.fault, g.frame, g.buf, g.mcp, g.yt, g.flags⟩,
    fun _ _ _ h => by
       obtain ⟨y, e, g⟩ := R.scF h
       exact ⟨y, _, e, g.yf⟩,
