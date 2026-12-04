@@ -9,6 +9,8 @@ the facts `JStage3TA` does not state.
 * **`Std6A.stepA`**: as `keepA` for a step that moves caps (each `OS` slot gets `Null`, a `Zombie`, or a cap an `OS`
   slot held), the new `zwf` given; **`Std6A.slotStepA`**: its instance for the loop's slot-word steps (swap, zombie
   reduction, emptying).
+* **`JStage3TA.vcw_offStepNA`** (every VCPU word is off the scheduler / IPC-object footprint) and
+  **`Std6A.schedStepA`**: `Std6A` across a scheduler or IPC-object step.
 * **`DelXA6.toStage3A`**: a loop state recovers `JStage3A`, given A64 P1's `SysL` / `SymL` at the state and
   `SchedValidA` (neither is part of the loop record).
 
@@ -18,6 +20,7 @@ import Fl4ProofsA64.P3.DelRecA
 import Fl4ProofsA64.P3.DelJ7LA
 import Fl4ProofsA64.P3.Stage3J5A
 import Fl4ProofsA64.P3.DelStepKeepA
+import Fl4ProofsA64.P3.Stage3SchedWrNTA
 
 open Aeneas Aeneas.Std Result
 
@@ -188,6 +191,57 @@ theorem Std6A.slotStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S}
     (fun t ht => tw t ht 3672#u64 (by simp) (by simp) (by simp))
     (fun v _ x e => HS.back e (fun _ _ c => by cases c) (fun _ c => by cases c))
     (fun p dev pg e => HS.keep e (fun _ _ c => by cases c) (fun _ c => by cases c))
+
+/-- **No VCPU word is a scheduler or IPC-object word** (module docstring). -/
+theorem JStage3TA.vcw_offStepNA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)]
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R7) s a σ m)
+    {v o : U64} (hv : v ∈ Z.V) (ho : o.val < 4096) (h8 : o.val % 8 = 0) :
+    Aligned (wa v o) ∧ ¬ SchedStepNWA (st := st) N E Rp Z m σ s (wa v o) := by
+  obtain ⟨Pt, Ub, -, -, arm, -, -, -, -, -, apart, -⟩ := J.j7
+  have hH := arm.vh v hv
+  have hfit := J.ent.heap.fits v _ hH
+  have hal := J.ent.heap.align v _ hH
+  simp only [HKind.bits] at hfit hal
+  have ev : (wa v o).val = v.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+  have al : Aligned (wa v o) := by show _ % 8 = 0; rw [ev]; omega
+  have inObj : InObj v (.other 12) (wa v o) := by
+    unfold InObj; simp only [HKind.bits]; omega
+  have hsc : ∀ c ∈ H.scs, ¬ InSC c (H.scBits c) (wa v o) := by
+    rintro c ⟨z, hz⟩ ⟨c1, c2⟩
+    have e : H.scBits c = z := by unfold Heap.scBits; rw [hz]
+    have ne : v ≠ c := fun h => by rw [h, hz] at hH; cases hH
+    have := J.ent.heap.disj v _ c _ hH hz ne
+    simp only [HKind.bits] at this
+    rw [e] at c2
+    omega
+  have hg : ∀ g : U64, g.val < 223488 → wa (L.ksb s) g ≠ wa v o := by
+    intro g hg e
+    exact apart _ ⟨v, hv, o, ho, h8, rfl⟩ g hg e
+  exact ⟨al, fun hw => hw.elim
+    (J.omega_offStepA ⟨al, v, _, hH, Or.inr (Or.inr (Or.inl ⟨12, rfl⟩)), inObj⟩ hsc hg)
+    (J.ipc_off_hobjA hH (by simp) inObj)⟩
+
+/-- **`Std6A` across a scheduler or IPC-object step** (module docstring). -/
+theorem Std6A.schedStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)]
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R7) s a σ m)
+    (h : Std6A st Z H OS Bf s σ) (sub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (k : OSKeep st OS s s') (HS : SpecSchedA σ σ') :
+    Std6A st Z H OS Bf s' σ' := by
+  have link : ∀ t ∈ Z.T, ∀ K : U64, K = 3664#u64 ∨ K = 3672#u64 → L.mem s' (wa t K) = L.mem s (wa t K) :=
+    fun t ht K hK => by
+      have hfit := (J.sr.core.tcbs t ht).fits
+      have hKv : K.val = 3664 ∨ K.val = 3672 := by rcases hK with rfl | rfl <;> simp
+      have al : Aligned (wa t K) := field_aligned (J.sr.core.tcbs t ht) (by omega) (by omega)
+      exact w.mem_eq al (J.link_offStepNA ht hK)
+  exact h.keepA J.vcRun sub k w.1
+    (fun v hv o ho h8 => by
+      obtain ⟨al, off⟩ := J.vcw_offStepNA hv ho h8
+      exact w.mem_eq al off)
+    (fun t ht => link t ht _ (Or.inl rfl)) (fun t ht => link t ht _ (Or.inr rfl))
+    (fun v _ x e => HS.back e (fun _ c => by cases c)
+      (fun c => by rcases c with ⟨_, _, c⟩ | ⟨_, c⟩ | ⟨_, c⟩ | ⟨_, c⟩ <;> cases c))
+    (fun p dev pg e => HS.keep e (fun _ c => by cases c)
+      (fun c => by rcases c with ⟨_, _, c⟩ | ⟨_, c⟩ | ⟨_, c⟩ | ⟨_, c⟩ <;> cases c))
 
 /-- **A loop state back at `JStage3A`** (module docstring). -/
 theorem DelXA6.toStage3A {R7 : Set U64 → JSlotA S}
