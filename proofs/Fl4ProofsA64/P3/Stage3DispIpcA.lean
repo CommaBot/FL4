@@ -1,16 +1,19 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, T3 dispatch): **the IPC dispatch group** (`Stage3DispBaseA`): Notification send on the arms
-waking no thread (`JSyscallA.signalQuietA`), CNode CancelBadgedSends (`JSyscallA.cancelBadgedA`).
+waking no thread (`JSyscallA.signalQuietA`), waking a waiting thread (`JSyscallA.signalWaitingA`) and waking a
+receive-blocked bound thread, with or without a reply object (`JSyscallA.signalBoundRecvA`), CNode CancelBadgedSends
+(`JSyscallA.cancelBadgedA`).
 
-Pending lift: Notification send waking a thread, Endpoint send / call, Reply, the `Err` returns.
+Pending lift: Notification send to a bound thread running a VCPU, Endpoint send / call, Reply, the `Err` returns.
 A new arm is a constructor of `IpcScopeA` and a case of `IpcScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hc`, `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`
-(`numNodes = 1`, CancelBadgedSends).
+(`numNodes = 1`, CancelBadgedSends and the waking Notification sends).
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.Stage3SigBoundRecA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 open Aeneas Aeneas.Std Result
 
@@ -41,6 +44,36 @@ inductive IpcScopeA (Z : XSetsA) (OS N : Set U64) (ar : machine.Arch A) (s : S) 
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           sendSignal (Z := Unit) (specPtr p) badge.bv σ1 = ({((), σ')}, False))
+  | signalWaiting
+      {p badge slot lbl len buf : U64} {recv blk call don fp : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {x : Notification} {q : List ObjRef}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Notification p badge true recv)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hp : p ∈ N) (hk : σ.kheap (specPtr p) = some (.notification x)) (hw : x.ntfnObj = .waitingNtfn q) :
+      IpcScopeA Z OS N ar s σ m lbl len slot blk call don fp buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1)
+  | signalBoundRecv
+      {p badge slot lbl len buf : U64} {recv blk call don fp : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {x : Notification} {t e' : ObjRef} {xt : Tcb} {ro : Option ObjRef} {d : ReceiverPayload}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Notification p badge true recv)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hp : p ∈ N) (hk : σ.kheap (specPtr p) = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
+      (hb : x.ntfnBoundTcb = some t) (hkt : σ.kheap t = some (.tcb xt))
+      (hs : xt.tcbState = .blockedOnReceive e' ro d) :
+      IpcScopeA Z OS N ar s σ m lbl len slot blk call don fp buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1)
   | cancelBadged
       {slot lbl len buf index depth dest p b c0 cr cgs cg : U64} {blk call don : Bool}
       {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -78,6 +111,18 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
   | signalQuiet hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.signalQuietA hA hM hPl hfm hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+  | signalWaiting hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hw =>
+    have hn : fl4A64Platform.numNodes ≤ n :=
+      h1.symm ▸ Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) J.sinv.mc.curCore_lt)
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.signalWaitingA hA hM hPl hfm hCs h1 hn hmb hmax htu hslot hcov hcap hext hSC hp hk hw
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+  | signalBoundRecv hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hidle hb hkt hs =>
+    have hn : fl4A64Platform.numNodes ≤ n :=
+      h1.symm ▸ Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) J.sinv.mc.curCore_lt)
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.signalBoundRecvA hA hM hPl hfm hCs h1 hn hmb hmax htu hslot hcov hcap hext hSC hp hk hidle hb hkt hs
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
   | cancelBadged hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
