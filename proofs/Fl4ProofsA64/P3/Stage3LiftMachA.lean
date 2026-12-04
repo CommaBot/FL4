@@ -9,7 +9,11 @@ and `IRQAckIRQ`.
 * **`JSyscallA.restartMachA`**: the caller's `set_thread_state Restart` followed by such a step.
 * **`JSyscallA.irqAckA`**: FL4's `IRQAckIRQ` (every IRQ handler cap) at record level.
 
-Named premises: [P] `VcpuArchKeepsA` (`mask_irq` keeps `AR`).
+* **`JStage3A.curScOnCoreA`**: the current SC is on this core (a lemma, not a record field; Architect ruling).
+* **`JSyscallA.irqAckMRA`**: `IRQAckIRQ` keeping the machine relation `MR` (`P3/MachKeepA`).
+
+Named premises: [P] `VcpuArchKeepsA` (`mask_irq` keeps `AR`), `IrqHwA` (`irqAckMRA`), `hCs` (core numbers are below
+the platform's); [S] one node (`curScOnCoreA`).
 -/
 import Fl4ProofsA64.P3.Stage3SyscallA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -20,6 +24,7 @@ import Fl4ProofsA64.P3.FrReplyA
 import Fl4ProofsA64.P3.IrqInvokePerformA
 import Fl4ProofsA64.P3.VcpuPremisesA
 import Fl4ProofsA64.P3.Stage3PreemptTA
+import Fl4ProofsA64.P3.MachKeepA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -176,6 +181,57 @@ theorem JSyscallA.irqAckA {ar : machine.Arch A} {nA : U64} (hv : VcpuArchKeepsA 
   have e := archInvokeIrqHandler_ackA (BitVec.ofNat 13 irq.val)
   exact (congrArg (fun f => ((), ({ σ1 with machineState := ms } : Fl4SpecA64.State Unit)) ∈ (f σ1).1) e).mpr
     (irqMachine_memA _ σ1 rfl)
+
+/-- **The current SC is on this core** (module docstring). -/
+theorem JStage3A.curScOnCoreA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (one : Fl4SpecA64.fl4A64Platform.numNodes = 1) : L.mem s (scCoreA (L.cscW s)) = L.cpu s := by
+  have hc : L.cscW s ∈ Z.C := J.sr.cscC
+  rw [J.sr.scCore _ hc]
+  have h1 := J.scCpu _ hc
+  have h2 := hCs _ J.sr.sch.cpuCs
+  apply UScalar.eq_of_val_eq
+  omega
+
+/-- **`IRQAckIRQ` keeping the machine relation** (module docstring): the arch state's mask step matches the spec's. -/
+theorem JSyscallA.irqAckMRA {ar : machine.Arch A} {nA : U64} {AR0 : A → HwRootA → Prop}
+    {MR : A → Fl4SpecA64.MachineState → Prop} (hv : VcpuArchKeepsA ar AR0) (hw : IrqHwA ar MR)
+    (J : JSyscallA st (withMRA AR0 MR σ.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (irq : U64) (hi : irq.val < 5376) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) :
+    interrupt.decode_irq_handler st ar s a fl4_abi.label.IRQAckIRQ irq extra ⦃ r =>
+      r.1 = .Ok () ∧ ∃ σ1 σ2,
+        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+        ((), σ2) ∈ (Fl4SpecA64.invokeIrqHandler (Z := Unit) (.aCKIrq (BitVec.ofNat 13 irq.val)) σ1).1 ∧
+        JStage3A st (withMRA AR0 MR σ2.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+          (J7A st (J7R2A st ar nA)) r.2.1 r.2.2 σ2 m ⦄ := by
+  obtain ⟨x, -, hst, hset, k⟩ := J.restartMachA hsl hcov hext
+  have har : withMRA AR0 MR σ.machineState a Z.hw := J.j.1.ar
+  rw [irqAck_programA, hst]
+  simp only [bind_ok]
+  set σ1 := stUpdA σ σ.curThread x .restart
+  have hm : MR a σ1.machineState := har.2
+  obtain ⟨a1, e1, p1⟩ := spec_existsA (hv.mask_irq a _ irq false har.1)
+  obtain ⟨a2, e2, ms, hstep, hmr⟩ := spec_existsA (hw.mask a σ1.machineState irq false hm hi)
+  have ea : a2 = a1 := by
+    rw [e1] at e2
+    exact (ok_inj_ff e2).symm
+  subst ea
+  rw [e1, bind_ok]
+  have hum : ms.underlyingMemory = σ1.machineState.underlyingMemory := by
+    have h := hstep
+    unfold Fl4SpecA64.maskInterrupt at h
+    cases h
+    rfl
+  have J0 := k a har σ1.machineState rfl
+  have J1 := (J0.arSwapA (AR' := fun _ _ => True) trivial).of_machA (a2 := a2) trivial ms hum
+  refine (WP.spec_ok _).2 ⟨rfl, σ1, { σ1 with machineState := ms }, hset, ?_, J1.arSwapA (AR' := withMRA AR0 MR ms) ⟨p1, hmr⟩⟩
+  have e := archInvokeIrqHandler_ackA (BitVec.ofNat 13 irq.val)
+  exact (congrArg (fun f => ((), ({ σ1 with machineState := ms } : Fl4SpecA64.State Unit)) ∈ (f σ1).1) e).mpr
+    (irqMachine_memA _ σ1 hstep)
 
 end
 
