@@ -18,6 +18,7 @@ import Fl4ProofsA64.P3.DelCtOffA
 import Fl4ProofsA64.P3.DelStepSpecA
 import Fl4ProofsA64.P3.DelJ5StepA
 import Fl4ProofsA64.P3.DelRecA
+import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.IpcXferLoopA
 
 open Aeneas Aeneas.Std Result
@@ -93,13 +94,38 @@ theorem ibW_keptA {s r : S} {a : A} {σ : State Unit} {m : McState} {Z' : XSetsA
   · exact k t (by rw [J.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
   · exact k t (by rw [J.tcbs]; exact ht) _ (by simp) (by simp) (by simp)
 
+variable (st) in
+/-- **What a slot-word step of the loop must keep of a further clause `Φ`** of the loop record (`DelXPA`). -/
+def SlotKeepPA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop) : Prop :=
+  ∀ {G : MdbGhostA} {Q : U64 → U64 → List U64} {R : U64 → List U64} {hw : HwRootA} {Ac : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {m : McState} {R7 : Set U64 → JSlotA S} {s s' : S}
+    {a : A} {σ σ' : State Unit},
+    JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+      (J5A st) (J7LA st R7) s a σ m → Φ Bf s σ → WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) →
+    SpecSlotA σ σ' →
+    (∀ y ∈ OS, capA st s' y = .Null ∨ (∃ p t c, capA st s' y = .Zombie p t c) ∨
+      ∃ z ∈ OS, capA st s' y = capA st s z) →
+    DelInvA st Z.th s' → Φ Bf s' σ'
+
+theorem slotKeep_trueA : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (fun _ _ _ => True) :=
+  fun _ _ _ _ _ _ => trivial
+
+/-- `Std6A` is kept by the loop's slot-word steps. -/
+theorem slotKeep_std6A : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (Std6A st Z H OS) :=
+  fun J h w HS caps zwf =>
+    have h' := Std6A.slotStepA J (h.ghostA _ _ _ _) w HS caps zwf
+    ⟨h'.utWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
+      h'.coresAll, h'.zwf, h'.frOff⟩
+
 set_option maxHeartbeats 1000000 in
-/-- **A zombie swapped into its first slot keeps the loop invariant.** -/
-theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
+/-- **A zombie swapped into its first slot keeps the loop invariant** (with `Φ`). -/
+theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
+    (hΦ : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Φ) (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     SwapHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) := by
+      (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) := by
   intro s s' a σ σ' G sl p zt k hW h1 D D' w HS hm hA hz hne hcap M
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT, hFx⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, -, hZT, hBH, hCT, hFx⟩ := hW
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
   have hzok := D.zw _ (hA.isSlot D.place) p zt k hz
   have hAp : AbsSlotA Z.th (homeSlA p zt) := hzok.absSlot
@@ -216,7 +242,11 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       · exact J.ciSc u hu q b e)
     j5'
     (J.j7.swapA J.ent.heap w hx hp hcap (hiY_ofA D.toFinStA J.j))
-  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj,
+  have X' : Φ Bf s' σ' := hΦ J X w HS (fun y hy => Or.inr (Or.inr (by
+      rw [hcap y hy]
+      split_ifs
+      exacts [⟨p, hp, rfl⟩, ⟨_, hx, rfl⟩, ⟨y, hy, rfl⟩]))) D'.zw
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J', X'⟩, j5'.1.1.parentAdj,
     zombieNoVcpu_keepA hZT J.zombieTcb twH (fun u hu q j e => by
       rw [hcap u hu] at e
       split_ifs at e
@@ -247,13 +277,21 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
           exact Or.inl e⟩
 
 set_option maxHeartbeats 1000000 in
-/-- **A zombie written over the slot keeps the loop invariant.** -/
-theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
+/-- **A zombie swapped into its first slot keeps the loop invariant.** -/
+theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
+    SwapHypA st H.tcbs Z.th OS
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) := by
+  rw [← delXPA_trueA]
+  exact swapHyp_delPA slotKeep_trueA F
+
+/-- **A zombie written over the slot keeps the loop invariant** (with `Φ`). -/
+theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
+    (hΦ : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Φ) (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     ZombieHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelRzA st) := by
   intro s s' a σ σ' G sl p zt k hW hRz hzz hnz D D' w HS hset hA hn hc hcap M
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT, hFx⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, -, hZT, hBH, hCT, hFx⟩ := hW
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
   have hxs := hA.isSlot D.place
   have kb : L.ksb s = L.ksb s0 := hcore.1
@@ -440,7 +478,11 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       · rw [hcap u hu eu] at e; exact J.ciSc u hu q b e)
     j5'
     (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
-  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj, zv,
+  have X' : Φ Bf s' σ' := hΦ J X w HS (fun y hy => by
+    by_cases e : y = cslotAddrA sl
+    · exact Or.inr (Or.inl ⟨p, zt, k, by rw [e]; exact hc⟩)
+    · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J', X'⟩, j5'.1.1.parentAdj, zv,
     bufHold_zombieA hBH hxB hcap,
     ctOff_zombieA hCT w.1 D.place hx hc zok cv same hnz ptr hcap, by
       have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
@@ -453,6 +495,14 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
         rw [e1, hc] at h
         cases h
       · exact Or.inl (hcap y (D.sub y hy) e1)⟩
+
+/-- **A zombie written over the slot keeps the loop invariant.** -/
+theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
+    ZombieHypA st H.tcbs Z.th OS
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelRzA st) := by
+  rw [← delXPA_trueA]
+  exact zombieHyp_delPA slotKeep_trueA F
 
 /-! ## The emptying -/
 
@@ -596,15 +646,17 @@ theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
     · exact (surv .vcpu v z hz ne ez d).elim
 
 set_option maxHeartbeats 1000000 in
-/-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/
-theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
+/-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot (with `Φ`). -/
+theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
+    {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
+    (hΦ : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Φ)
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     EmptyHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) := by
   intro s s' a σ σ' G sl hW hRd D D' w HS hm hA hn h0 hcap M
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT, hFx⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, -, hZT, hBH, hCT, hFx⟩ := hW
   obtain ⟨⟨hRdA, hTh⟩, m', j7x⟩ := hRd
   have dead := emptyDead_delA J hRdA hTh D hZT hA w HS hcap
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
@@ -685,12 +737,26 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
       · rw [hcap u hu eu] at e; exact J.ciSc u hu q b e)
     j5'
     (j7'.mapR fun _ _ => trivial)
-  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }⟩, j5'.1.1.parentAdj,
+  have X' : Φ Bf s' σ' := hΦ J X w HS (fun y hy => by
+    by_cases e : y = cslotAddrA sl
+    · exact Or.inl (by rw [e]; exact h0)
+    · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }, X'⟩, j5'.1.1.parentAdj,
     zombieNoVcpu_keepA hZT J.zombieTcb twH src, bufHold_emptyA hBH h0 hcap, ctOff_emptyA hCT w.1 h0 hcap,
     hFx.stepA st fun y hy => by
       by_cases e1 : y = cslotAddrA sl
       · exact Or.inr (Or.inl (by rw [e1]; exact h0))
       · exact Or.inl (hcap y (D.sub y hy) e1)⟩
+
+/-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/
+theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
+    (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
+    EmptyHypA st H.tcbs Z.th OS
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) := by
+  rw [← delXPA_trueA, ← delXPA_trueA]
+  exact emptyHyp_delPA slotKeep_trueA F
 
 end
 

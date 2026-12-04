@@ -1,5 +1,15 @@
 import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.DelThrHookA
+import Fl4ProofsA64.P3.DelIrqPostA
+import Fl4ProofsA64.P3.DelStepAsmA
+#print axioms Fl4ProofsA64.P3.Std6A.ksStepA
+#print axioms Fl4ProofsA64.P3.slotKeep_std6A
+#print axioms Fl4ProofsA64.P3.swapHyp_delPA
+#print axioms Fl4ProofsA64.P3.zombieHyp_delPA
+#print axioms Fl4ProofsA64.P3.emptyHyp_delPA
+#print axioms Fl4ProofsA64.P3.ksKeep_std6A
+#print axioms Fl4ProofsA64.P3.delPp_hookPA
+#print axioms Fl4ProofsA64.P3.postDelHookPA
 #print axioms Fl4ProofsA64.P3.finTimeSpec_threadA
 #print axioms Fl4ProofsA64.P3.finHookThreadA
 #print axioms Fl4ProofsA64.P3.Std6A.ofJA
@@ -9,3 +19,8 @@ import Fl4ProofsA64.P3.DelThrHookA
 #print axioms Fl4ProofsA64.P3.Std6A.slotStepA
 #print axioms Fl4ProofsA64.P3.JStage3TA.vcw_offStepNA
 #print axioms Fl4ProofsA64.P3.Std6A.schedStepA
+#print axioms Fl4ProofsA64.P3.swapHyp_delA
+#print axioms Fl4ProofsA64.P3.zombieHyp_delA
+#print axioms Fl4ProofsA64.P3.emptyHyp_delA
+#print axioms Fl4ProofsA64.P3.delPp_hookA
+#print axioms Fl4ProofsA64.P3.postDelHookA
