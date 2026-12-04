@@ -1357,7 +1357,7 @@ theorem JSyscallA.vcpuSetTcbA {ar : machine.Arch A}
 private theorem specPtr_al3 {b : U64} (hb : Aligned b) : specPtr b &&& mask 3 = 0 := by
   apply BitVec.eq_of_toNat_eq
   have hm3 : (mask 3 : Word).toNat = 7 := by decide
-  rw [BitVec.toNat_and, hm3, BitVec.toNat_ofNat]
+  rw [BitVec.toNat_and, hm3]
   change (specPtr b).toNat &&& (2 ^ 3 - 1) = 0
   rw [Nat.and_two_pow_sub_one_eq_mod, show (2 ^ 3 : Nat) = 8 from rfl]
   rw [show (8 : Nat) = 2 ^ 3 from rfl, specPtr_mod b (by omega)]
@@ -1376,7 +1376,7 @@ def WfSet (vc v_tcb : U64) (b : U64) : Prop :=
 
 private theorem wf_trans {s1 s2 s3 : S} {P : U64 → Prop}
     (h1 : WritesIn st s1 s2 P) (h2 : WritesIn st s2 s3 P) : WritesIn st s1 s3 P :=
-  ⟨h1.1.trans h2.1, h1.2.1.trans h2.2.1, fun q hqa hnf => (h2.2.2 q hqa hnf).trans (h1.2.2 q hqa hnf)⟩
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, fun q hqa hnf => (h2.2.2 q hqa hnf).trans (h1.2.2 q hqa hnf)⟩
 
 private theorem vcpuSpecStep_refl (H : Heap) (σ : Fl4SpecA64.State Unit) : VcpuSpecStepA H σ σ true :=
   VcpuSpecStepA.refl H σ true
@@ -1493,7 +1493,7 @@ private theorem wfInv_reg_wr {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA64.St
       have hne_s : specPtr t ≠ specPtr vc := fun e => by rw [e, hkv1] at hkt; cases hkt
       exact ⟨xt, by rw [updKSc_other _ hne_s]; exact hkt,
         by rw [mem_wr_neA hba (aligned_wa hta 3664#u64 (by decide)) (hne_tcb t ht 3664#u64 (by decide))]; exact htv,
-        by rw [mem_wr_neA hba (aligned_wa hta 3672#u64 (by decide)) (hne_tcb t ht 3672#u64 (by decide))]; exact htr⟩
+        by unfold runVcpuA; rw [mem_wr_neA hba (aligned_wa hta 3672#u64 (by decide)) (hne_tcb t ht 3672#u64 (by decide))]; exact htr⟩
     · have hos := hVcP.disj_os _ (vcpuRegWA_in_vcPage hvc hr) y (hsub y hy)
       have haly := hVcP.al_os y (hsub y hy)
       have hcap : capAtA (L.mem (L.wr s1 (vcpuRegWA vc r) w)) y = capAtA (L.mem s1) y := by
@@ -1525,7 +1525,9 @@ private theorem wfInv_reg_wr {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA64.St
                 rwa [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] at this
               exact (Nat.div_eq_zero_iff.1 hdiv).resolve_left (by decide)
             change w.bv.toNat = (ucast 64 (ucast 32 w.bv)).toNat
-            simp [ucast, BitVec.toNat_zeroExtend, BitVec.toNat_truncate, Nat.mod_eq_of_lt hlt]
+            unfold ucast
+            rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_eq_of_lt hlt,
+                Nat.mod_eq_of_lt (lt_trans hlt (by decide))]
           · rfl
         · have hne : vcpuRegWA v r ≠ vcpuRegWA v i :=
             hVcP.same_vcpu_ne hv (by rw [vcpuRegOffA_val hr]; omega) (by rw [vcpuRegOffA_val hi]; omega)
@@ -1623,14 +1625,15 @@ private theorem wfInv_copy_range {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA6
         ({((L.mem s0 (wa frame ⟨BitVec.ofNat 64 (8 * r.val)⟩)).bv, σc)}, False) := by
       rw [Vcpu.loadWordOffs_eqA (specPtr frame) r.val σc (hal3 r.val (by omega)),
           inv_c.um, ← hAgree r.val (by omega)]
-    refine ⟨⟨by omega, by omega, _, ?_, inv_n⟩, by omega⟩
-    rw [hr1_val, show r.val + 1 - lo.val = (r.val - lo.val) + 1 by omega, List.range'_succ_eq_append]
+    refine ⟨⟨by rw [hr1_val]; omega, by rw [hr1_val]; omega, _, ?_, inv_n⟩, by dsimp only; rw [hr1_val]; omega⟩
+    rw [hr1_val, show r.val + 1 - lo.val = (r.val - lo.val) + 1 by omega, List.range'_concat]
     unfold copyRegsFromFrame at hsp_c ⊢
     rw [mapMx_appendA, nd_bind_oneSc hsp_c]
     simp only [NonDet.mapMx, NonDet.pure]
-    have hidx : lo.val + (r.val - lo.val) = r.val := by omega
-    rw [hidx, nd_bind_oneSc hload, nd_bind_oneSc (fl4VcpuSet_eqA r.val _ hkv_c)]
-    rfl
+    have hidx : lo.val + 1 * (r.val - lo.val) = r.val := by omega
+    rw [hidx]
+    change (((loadWordOffs (specPtr frame) r.val >>= fun w => fl4VcpuSet (specPtr vc) r.val w) >>= fun _ => pure ()) σc) = _
+    rw [nd_bind_assocSc, nd_bind_oneSc hload, nd_bind_oneSc (fl4VcpuSet_eqA r.val _ hkv_c)]; rfl
   · rw [if_neg hle, WP.spec_ok]
     have hr_eq : r.val = hi.val + 1 := by
       have : ¬ r.val ≤ hi.val := hle; omega
@@ -1683,7 +1686,8 @@ private theorem wfInv_write_lrs {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA64
     rintro w hw_eq
     have hw_bv : w.bv = lrsList[i.val]! := by
       have h1 : w = arr.val[i.val]! := by
-        rw [hw_eq, hcast_val, getElem!_pos arr.val i.val (by omega)]
+        have hvl : arr.val.length = 16 := arr.property
+        rw [hw_eq, ← getElem!_pos arr.val (UScalar.cast .Usize i).val (by rw [hcast_val, hvl]; omega), hcast_val]
       rw [h1]; exact harr i.val hilt
     have hr_val : (wa fl4_abi.consts.vcpu_reg.VGIC_LR0 i).val = vrVgicLr0 + i.val := by
       rw [wa_valP]
@@ -1704,7 +1708,9 @@ private theorem wfInv_write_lrs {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA64
     simp only [List.zip_cons_cons, List.zip_nil_right, NonDet.mapMx, NonDet.pure]
     have hel : lrsList[i.val] = w.bv := by
       rw [hw_bv]; exact (getElem!_pos lrsList i.val (by omega)).symm
-    rw [hel, nd_bind_oneSc (fl4VcpuSet_eqA (vrVgicLr0 + i.val) _ hkv_c)]; rfl
+    rw [hel]
+    change (fl4VcpuSet (specPtr vc) (vrVgicLr0 + i.val) w.bv >>= fun _ => pure ()) σc = _
+    rw [nd_bind_oneSc (fl4VcpuSet_eqA (vrVgicLr0 + i.val) _ hkv_c)]; rfl
   · rw [if_neg hlt, WP.spec_ok]
     have hi_eq : i.val = fl4NumLrs := by
       have : ¬ i.val < fl4NumLrs := by intro h; exact hlt (by change i.val < (⟨BitVec.ofNat 64 fl4NumLrs⟩ : U64).val; omega)
@@ -2476,37 +2482,74 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
           exact ⟨σ1, by unfold NonDet.when; rw [if_neg h2eb]; rfl, inv1⟩
       refine WP.spec_bind hB2a ?_
       rintro s3 ⟨σ3, hsp3, inv3⟩
-      refine WP.spec_bind (hReg1 s3 σ3 inv3 fl4_abi.consts.vcpu_reg.VDISR_EL2
-        (by unfold fl4_abi.consts.vcpu_reg.VDISR_EL2; decide)
-        (by unfold fl4_abi.consts.vcpu_reg.VDISR_EL2 vrVgicHcr; decide)) ?_
-      rintro s4 ⟨σ4, hsp4, inv4⟩
-      refine WP.spec_bind (hReg1 s4 σ4 inv4 fl4_abi.consts.vcpu_reg.VPIDR_EL2
-        (by unfold fl4_abi.consts.vcpu_reg.VPIDR_EL2; decide)
-        (by unfold fl4_abi.consts.vcpu_reg.VPIDR_EL2 vrVgicHcr; decide)) ?_
-      rintro s5 ⟨σ5, hsp5, inv5⟩
+      -- VDISR_EL2
+      rw [u64_mul_ok (by unfold fl4_abi.consts.vcpu_reg.VDISR_EL2; decide), bind_ok, lift_ok2, bind_ok, L.read_eq, bind_ok]
+      have hmul_vd : (⟨BitVec.ofNat 64 (fl4_abi.consts.vcpu_reg.VDISR_EL2.val * 8#u64.val)⟩ : U64) = ⟨BitVec.ofNat 64 (8 * vrVdisr)⟩ := by
+        unfold fl4_abi.consts.vcpu_reg.VDISR_EL2 vrVdisr; rfl
+      rw [hmul_vd, wfInv_frame_eq inv3 hvc hVcP hWin hfr_al hfr_dt (by unfold vrVdisr; omega)]
+      have hset_vd := vcpu_reg_set_eqA (L := L) s3 vc (i := vrVdisr) (by unfold vrVdisr; omega)
+        (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVdisr)⟩))
+      rw [show (⟨BitVec.ofNat 64 vrVdisr⟩ : U64) = fl4_abi.consts.vcpu_reg.VDISR_EL2 from by unfold fl4_abi.consts.vcpu_reg.VDISR_EL2 vrVdisr; rfl] at hset_vd
+      rw [hset_vd, bind_ok]
+      set s4 := L.wr s3 (vcpuRegWA vc vrVdisr) (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVdisr)⟩))
+      obtain ⟨v3, hkv3, -, -⟩ := inv3.core.obj vc hvc
+      have inv4 := wfInv_reg_wr inv3 hvc hVcP J.j5.2.1 hkv3 (r := vrVdisr) (by unfold vrVdisr; omega)
+        (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVdisr)⟩)) (fun h => by unfold vrVdisr vrVgicHcr at h; omega)
+      set σ4 := updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVdisr (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVdisr)⟩)).bv v3)))
+      have hsp4 : copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVdisr] σ3 = ({((), σ4)}, False) := by
+        unfold copyRegsFromFrame NonDet.mapMx
+        have hld : loadWordOffs (Z := Unit) (specPtr frame) vrVdisr σ3 =
+            ({((L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVdisr)⟩)).bv, σ3)}, False) := by
+          rw [Vcpu.loadWordOffs_eqA (specPtr frame) vrVdisr σ3 (hal3 vrVdisr (by unfold vrVdisr; omega)), inv3.um, ← hAg vrVdisr (by unfold vrVdisr; omega)]
+        change (((loadWordOffs (specPtr frame) vrVdisr >>= fun w => fl4VcpuSet (specPtr vc) vrVdisr w) >>= fun _ => pure ()) σ3) = _
+        rw [nd_bind_assocSc, nd_bind_oneSc hld, nd_bind_oneSc (fl4VcpuSet_eqA vrVdisr _ hkv3)]; rfl
+      -- VPIDR_EL2
+      rw [u64_mul_ok (by unfold fl4_abi.consts.vcpu_reg.VPIDR_EL2; decide), bind_ok, lift_ok2, bind_ok, L.read_eq, bind_ok]
+      have hmul_vp : (⟨BitVec.ofNat 64 (fl4_abi.consts.vcpu_reg.VPIDR_EL2.val * 8#u64.val)⟩ : U64) = ⟨BitVec.ofNat 64 (8 * vrVpidr)⟩ := by
+        unfold fl4_abi.consts.vcpu_reg.VPIDR_EL2 vrVpidr; rfl
+      rw [hmul_vp, wfInv_frame_eq inv4 hvc hVcP hWin hfr_al hfr_dt (k := vrVpidr) (by unfold vrVpidr; omega)]
+      have hset_vp := vcpu_reg_set_eqA (L := L) s4 vc (i := vrVpidr) (by unfold vrVpidr; omega)
+        (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVpidr)⟩))
+      rw [show (⟨BitVec.ofNat 64 vrVpidr⟩ : U64) = fl4_abi.consts.vcpu_reg.VPIDR_EL2 from by unfold fl4_abi.consts.vcpu_reg.VPIDR_EL2 vrVpidr; rfl] at hset_vp
+      rw [hset_vp, bind_ok]
+      set s5 := L.wr s4 (vcpuRegWA vc vrVpidr) (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVpidr)⟩))
+      obtain ⟨v4, hkv4, -, -⟩ := inv4.core.obj vc hvc
+      have inv5 := wfInv_reg_wr inv4 hvc hVcP J.j5.2.1 hkv4 (r := vrVpidr) (by unfold vrVpidr; omega)
+        (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVpidr)⟩)) (fun h => by unfold vrVpidr vrVgicHcr at h; omega)
+      set σ5 := updKSc σ4 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVpidr (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVpidr)⟩)).bv v4)))
+      have hsp5 : copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVpidr] σ4 = ({((), σ5)}, False) := by
+        unfold copyRegsFromFrame NonDet.mapMx
+        have hld : loadWordOffs (Z := Unit) (specPtr frame) vrVpidr σ4 =
+            ({((L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrVpidr)⟩)).bv, σ4)}, False) := by
+          rw [Vcpu.loadWordOffs_eqA (specPtr frame) vrVpidr σ4 (hal3 vrVpidr (by unfold vrVpidr; omega)), inv4.um, ← hAg vrVpidr (by unfold vrVpidr; omega)]
+        change (((loadWordOffs (specPtr frame) vrVpidr >>= fun w => fl4VcpuSet (specPtr vc) vrVpidr w) >>= fun _ => pure ()) σ4) = _
+        rw [nd_bind_assocSc, nd_bind_oneSc hld, nd_bind_oneSc (fl4VcpuSet_eqA vrVpidr _ hkv4)]; rfl
       -- HCR_EL2 (sanitized)
       rw [u64_mul_ok (by unfold fl4_abi.consts.vcpu_reg.HCR_EL2; decide), bind_ok, lift_ok2, bind_ok, L.read_eq, bind_ok,
           vcpu_sanitize_hcr_eqA, bind_ok]
-      have hmul_hcr : (⟨BitVec.ofNat 64 (fl4_abi.consts.vcpu_reg.HCR_EL2.val * 8#u64.val)⟩ : U64) = ⟨BitVec.ofNat 64 (8 * vrHcr)⟩ := rfl
-      rw [hmul_hcr, wfInv_frame_eq inv5 hvc hVcP hWin hfr_al hfr_dt (by unfold vrHcr; omega)]
+      have hmul_hcr : (⟨BitVec.ofNat 64 (fl4_abi.consts.vcpu_reg.HCR_EL2.val * 8#u64.val)⟩ : U64) = ⟨BitVec.ofNat 64 (8 * vrHcr)⟩ := by
+        unfold fl4_abi.consts.vcpu_reg.HCR_EL2 vrHcr; rfl
+      rw [hmul_hcr, wfInv_frame_eq inv5 hvc hVcP hWin hfr_al hfr_dt (k := vrHcr) (by unfold vrHcr; omega)]
       have hset_hcr := vcpu_reg_set_eqA (L := L) s5 vc (i := vrHcr) (by unfold vrHcr; omega)
         ⟨sanitizeHcr (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrHcr)⟩)).bv⟩
-      rw [show (⟨BitVec.ofNat 64 vrHcr⟩ : U64) = fl4_abi.consts.vcpu_reg.HCR_EL2 from rfl] at hset_hcr
+      rw [show (⟨BitVec.ofNat 64 vrHcr⟩ : U64) = fl4_abi.consts.vcpu_reg.HCR_EL2 from by unfold fl4_abi.consts.vcpu_reg.HCR_EL2 vrHcr; rfl] at hset_hcr
       rw [hset_hcr, bind_ok]
       obtain ⟨v5, hkv5, -, -⟩ := inv5.core.obj vc hvc
-      have inv6 := wfInv_reg_wr inv5 hvc hVcP J.j5.2.1 hkv5 (r := vrHcr) (by unfold vrHcr; omega) _ (by unfold vrHcr vrVgicHcr; decide)
+      have inv6 := wfInv_reg_wr inv5 hvc hVcP J.j5.2.1 hkv5 (r := vrHcr) (by unfold vrHcr; omega)
+        ⟨sanitizeHcr (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrHcr)⟩)).bv⟩ (fun h => by unfold vrHcr vrVgicHcr at h; omega)
       refine WP.spec_mono (hReg1 _ _ inv6 fl4_abi.consts.vcpu_reg.VSESR_EL2
         (by unfold fl4_abi.consts.vcpu_reg.VSESR_EL2; decide)
         (by unfold fl4_abi.consts.vcpu_reg.VSESR_EL2 vrVgicHcr; decide)) ?_
       rintro s7 ⟨σ7, hsp7, inv7⟩
       refine ⟨σ7, ?_, inv7⟩
-      unfold NonDet.when; rw [if_pos h2b, nd_bind_oneSc hsp3]
+      rw [NonDet.when, ite_eq_left h2b, nd_bind_oneSc hsp3]
       have hvdisr : fl4_abi.consts.vcpu_reg.VDISR_EL2.val = vrVdisr := by unfold fl4_abi.consts.vcpu_reg.VDISR_EL2 vrVdisr; rfl
       have hvpidr : fl4_abi.consts.vcpu_reg.VPIDR_EL2.val = vrVpidr := by unfold fl4_abi.consts.vcpu_reg.VPIDR_EL2 vrVpidr; rfl
       have hvsesr : fl4_abi.consts.vcpu_reg.VSESR_EL2.val = vrVsesr := by unfold fl4_abi.consts.vcpu_reg.VSESR_EL2 vrVsesr; rfl
       have h2pair : copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVdisr, vrVpidr] σ3 = ({((), σ5)}, False) := by
-        have h1 : ([vrVdisr, vrVpidr] : List Nat) = [vrVdisr] ++ [vrVpidr] := rfl
-        unfold copyRegsFromFrame; rw [h1, mapMx_appendA, nd_bind_oneSc (hvdisr ▸ hsp4)]; exact hvpidr ▸ hsp5
+        unfold copyRegsFromFrame at hsp4 hsp5 ⊢
+        rw [show ([vrVdisr, vrVpidr] : List Nat) = [vrVdisr] ++ [vrVpidr] from rfl, mapMx_appendA, nd_bind_oneSc hsp4]
+        exact hsp5
       rw [nd_bind_oneSc h2pair]
       have hload_hcr : loadWordOffs (Z := Unit) (specPtr frame) vrHcr σ5 =
           ({((L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * vrHcr)⟩)).bv, σ5)}, False) := by
@@ -2544,7 +2587,7 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
         (by unfold fl4_abi.consts.vcpu_reg.CNTV_CTL fl4_abi.consts.vcpu_reg.CNTKCTL_EL1; decide)
         (by unfold fl4_abi.consts.vcpu_reg.CNTKCTL_EL1; decide)
         (fun r _ hr => by
-          have : fl4_abi.consts.vcpu_reg.CNTKCTL_EL1.val = 34 := by unfold fl4_abi.consts.vcpu_reg.CNTKCTL_EL1; rfl
+          have : fl4_abi.consts.vcpu_reg.CNTKCTL_EL1.val = 24 := by unfold fl4_abi.consts.vcpu_reg.CNTKCTL_EL1; rfl
           unfold vrVgicHcr; omega)) ?_
       rintro s4 ⟨σ4, hsp4, inv4⟩
       rw [u64_add_ok (by decide), bind_ok, u64_mul_ok (by decide), bind_ok, lift_ok2, bind_ok,
@@ -2578,8 +2621,8 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
           have hne_s : specPtr t ≠ specPtr vc := fun e => by rw [e, hkv4] at hkt; cases hkt
           exact ⟨xt, by rw [updKSc_other _ hne_s]; exact hkt,
             by rw [mem_wr_neA hba16 (aligned_wa (hVcP.al_t t ht) 3664#u64 (by decide)) (hVcP.disj_tcb vc hvc t ht 16#u64 3664#u64 (by decide) (by decide))]; exact htv,
-            by rw [mem_wr_neA hba16 (aligned_wa (hVcP.al_t t ht) 3672#u64 (by decide)) (hVcP.disj_tcb vc hvc t ht 16#u64 3672#u64 (by decide) (by decide))]; exact htr⟩
-        · have hos := hVcP.disj_os _ (vcpuHdr_in_vcPage hvc (by decide) (by decide)) y (J.j5.2.1 y hy)
+            by unfold runVcpuA; rw [mem_wr_neA hba16 (aligned_wa (hVcP.al_t t ht) 3672#u64 (by decide)) (hVcP.disj_tcb vc hvc t ht 16#u64 3672#u64 (by decide) (by decide))]; exact htr⟩
+        · have hos := hVcP.disj_os _ (vcpuHdr_in_vcPage hvc (o := 16#u64) (by decide) (by decide)) y (J.j5.2.1 y hy)
           have haly := hVcP.al_os y (J.j5.2.1 y hy)
           have hcap : capAtA (L.mem (L.wr s4 (wa vc 16#u64) (wv &&& 1#u64))) y = capAtA (L.mem s4) y := by
             unfold capAtA
@@ -2606,8 +2649,14 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
                 exact hr0 i hi,
               by rw [L.mem_wr_same hba16]; simp only [mk, Function.update_self]
                  by_cases hb : wv.bv &&& 1 = 0
-                 · have h0 : wv &&& 1#u64 = 0#u64 := u64_eq_of_bv_eq2 hb; simp [h0, hb]
-                 · have h1 : wv &&& 1#u64 ≠ 0#u64 := fun e => hb (congrArg UScalar.bv e); simp [h1, hb],
+                 · have h0 : wv &&& 1#u64 = 0#u64 := u64_eq_of_bv_eq2 hb
+                   rw [h0]; simp only [hb, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
+                 · have h1 : wv &&& 1#u64 = 1#u64 := by
+                     apply UScalar.eq_of_val_eq
+                     have hle : (wv.bv &&& 1).toNat ≤ 1 := by rw [BitVec.toNat_and]; exact Nat.and_le_right
+                     have hne : (wv.bv &&& 1).toNat ≠ 0 := fun e => hb (BitVec.eq_of_toNat_eq e)
+                     change (wv.bv &&& 1).toNat = 1; omega
+                   rw [h1]; simp only [hb, ne_eq, not_false_eq_true, decide_true, ↓reduceIte],
               hro0, hrm0, how0⟩
           · rw [updKSc_other _ (fun e => hvv (specPtr_inj e))] at hkx
             obtain ⟨hr0, hvp0, hro0, hrm0, how0⟩ := inv4.snap.snap v hv x hkx
@@ -2620,12 +2669,15 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
         · by_cases hvv : v = vc
           · subst hvv; rw [updKSc_same] at hkx; cases hkx; exact inv4.snap.mask v hv v4 hkv4
           · rw [updKSc_other _ (fun e => hvv (specPtr_inj e))] at hkx; exact inv4.snap.mask v hv x hkx
-      have inv5 := wfInv_step_vcpu inv4 hkv4 rfl rfl rfl rfl rfl hw45 hC5 hS5 (fun t ht reg => by
+      have inv5 := wfInv_step_vcpu (v2 := { v4 with vcpuVppiMasked := mk }) inv4 hkv4 rfl rfl rfl rfl rfl hw45 hC5 hS5 (fun t ht reg => by
         obtain ⟨hK, hwa_r⟩ := regA_eq_wa_KA t reg; have hlt := regIdxA_lt reg; rw [hwa_r]
         exact mem_wr_neA hba16 (aligned_wa (hVcP.al_t t ht) _ (by rw [hK]; omega))
           (hVcP.disj_tcb vc hvc t ht 16#u64 _ (by decide) (by rw [hK]; omega)))
-      refine ⟨_, ?_, inv5⟩
-      unfold NonDet.when; rw [if_pos h3b, nd_bind_oneSc hsp4]
+      unfold vcpu.VPPI_MASKED; refine ⟨_, ?_, inv5⟩
+      unfold NonDet.when
+      have hlo : fl4_abi.consts.vcpu_reg.CNTV_CTL.val = vrCntvCtl := by unfold fl4_abi.consts.vcpu_reg.CNTV_CTL vrCntvCtl; rfl
+      have hhi : fl4_abi.consts.vcpu_reg.CNTKCTL_EL1.val = vrCntkctl := by unfold fl4_abi.consts.vcpu_reg.CNTKCTL_EL1 vrCntkctl; rfl
+      rw [if_pos h3b, ← hlo, ← hhi, nd_bind_oneSc hsp4]
       have hload_vp : loadWordOffs (Z := Unit) (specPtr frame) vppiWord σ4 = ({(wv.bv, σ4)}, False) := by
         rw [Vcpu.loadWordOffs_eqA (specPtr frame) vppiWord σ4 (hal3 vppiWord (by unfold vppiWord; omega)), inv4.um, ← hAg vppiWord (by unfold vppiWord; omega)]
       rw [nd_bind_oneSc hload_vp, nd_bind_oneSc (getVcpu_eqA hkv4)]
@@ -2717,36 +2769,71 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
     obtain ⟨hvg1, hvg_u32, hvg_len, hvg_arr⟩ := hVgic h4or
     obtain ⟨g, hga, hgv⟩ := hP.gic a
     rw [if_pos h4, vcpu_num_lrs_eqA hP a, bind_ok, hga, bind_ok]
-    have hgic_b : g = fl4GicV3 := hgv
-    have hset_hcr := vcpu_reg_set_eqA (L := L) s3 vc (i := vrVgicHcr) (by unfold vrVgicHcr; decide) vgic.1
-    rw [show (⟨BitVec.ofNat 64 vrVgicHcr⟩ : U64) = fl4_abi.consts.vcpu_reg.VGIC_HCR from rfl] at hset_hcr
+    have hgic_b : decide (g = 3#u64) = fl4GicV3 := hgv
+    rcases vgic with ⟨vgHcr, vgArr⟩; dsimp only at hvg1 hvg_arr
+    change (Std.bind (vcpu.reg_set st s3 vc fl4_abi.consts.vcpu_reg.VGIC_HCR vgHcr) _) ⦃ _ ⦄
+    have hset_hcr := vcpu_reg_set_eqA (L := L) s3 vc (i := vrVgicHcr) (by unfold vrVgicHcr; decide) vgHcr
+    rw [show (⟨BitVec.ofNat 64 vrVgicHcr⟩ : U64) = fl4_abi.consts.vcpu_reg.VGIC_HCR from by
+      unfold vrVgicHcr fl4_abi.consts.vcpu_reg.VGIC_HCR; rfl] at hset_hcr
     rw [hset_hcr, bind_ok]
     obtain ⟨v3, hkv3, -, -⟩ := inv3.core.obj vc hvc
-    have inv4 := wfInv_reg_wr inv3 hvc hVcP J.j5.2.1 hkv3 (r := vrVgicHcr) (by unfold vrVgicHcr; decide) vgic.1
+    have inv4 := wfInv_reg_wr inv3 hvc hVcP J.j5.2.1 hkv3 (r := vrVgicHcr) (by unfold vrVgicHcr; decide) vgHcr
       (fun _ => by rw [hvg1]; exact hvg_u32)
-    refine WP.spec_bind (hReg1 _ _ inv4 fl4_abi.consts.vcpu_reg.VGIC_VMCR
-      (by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR; decide)
-      (by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR vrVgicHcr; decide)) ?_
-    rintro s5 ⟨σ5, hsp5, inv5⟩
+    rw [u64_mul_ok (by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR; decide), bind_ok, lift_ok2, bind_ok, L.read_eq, bind_ok]
+    have hmul_vmcr : (⟨BitVec.ofNat 64 (fl4_abi.consts.vcpu_reg.VGIC_VMCR.val * 8#u64.val)⟩ : U64) =
+        ⟨BitVec.ofNat 64 (8 * fl4_abi.consts.vcpu_reg.VGIC_VMCR.val)⟩ := by
+      congr 1; exact congrArg (BitVec.ofNat 64) (by change _ * 8 = 8 * _; omega)
+    rw [hmul_vmcr, wfInv_frame_eq inv4 hvc hVcP hWin hfr_al hfr_dt (by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR; decide)]
+    have hvmcr_lt : fl4_abi.consts.vcpu_reg.VGIC_VMCR.val < 64 := by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR; decide
+    have hset_vmcr := vcpu_reg_set_eqA (L := L) (L.wr s3 (vcpuRegWA vc vrVgicHcr) vgHcr) vc hvmcr_lt
+      (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * fl4_abi.consts.vcpu_reg.VGIC_VMCR.val)⟩))
+    rw [show (⟨BitVec.ofNat 64 fl4_abi.consts.vcpu_reg.VGIC_VMCR.val⟩ : U64) = fl4_abi.consts.vcpu_reg.VGIC_VMCR from by
+      unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR; rfl] at hset_vmcr
+    rw [hset_vmcr, bind_ok]
+    obtain ⟨v4, hkv4, -, -⟩ := inv4.core.obj vc hvc
+    have inv5 := wfInv_reg_wr inv4 hvc hVcP J.j5.2.1 hkv4 hvmcr_lt
+      (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * fl4_abi.consts.vcpu_reg.VGIC_VMCR.val)⟩))
+      (fun e => absurd e (by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR vrVgicHcr; decide))
+    have hsp5 : copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [fl4_abi.consts.vcpu_reg.VGIC_VMCR.val]
+        (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgHcr.bv v3)))) =
+        ({((), updKSc (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgHcr.bv v3))))
+          (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet fl4_abi.consts.vcpu_reg.VGIC_VMCR.val
+            (L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * fl4_abi.consts.vcpu_reg.VGIC_VMCR.val)⟩)).bv v4))))}, False) := by
+      have hload_v : loadWordOffs (Z := Unit) (specPtr frame) fl4_abi.consts.vcpu_reg.VGIC_VMCR.val
+          (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgHcr.bv v3)))) =
+          ({((L.mem s (wa frame ⟨BitVec.ofNat 64 (8 * fl4_abi.consts.vcpu_reg.VGIC_VMCR.val)⟩)).bv,
+            updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgHcr.bv v3))))}, False) := by
+        rw [Vcpu.loadWordOffs_eqA (specPtr frame) _ _ (hal3 _ (by omega)), inv4.um, ← hAg _ (by omega)]
+      simp only [copyRegsFromFrame, NonDet.mapMx]
+      change ((loadWordOffs (specPtr frame) _ >>= fun w => fl4VcpuSet (specPtr vc) _ w) >>= fun _ => NonDet.pure ()) _ = _
+      rw [nd_bind_assocSc, nd_bind_oneSc hload_v, nd_bind_oneSc (fl4VcpuSet_eqA _ _ hkv4)]; rfl
     refine WP.spec_bind (wfInv_copy_range inv5 hvc hVcP J.j5.2.1 hWin hfr_al hAg hfr_dt
       (by unfold fl4_abi.consts.vcpu_reg.VGIC_AP0R0 fl4_abi.consts.vcpu_reg.VGIC_AP0R3; decide)
       (by unfold fl4_abi.consts.vcpu_reg.VGIC_AP0R3; decide)
-      (fun r hr1 _ => by unfold fl4_abi.consts.vcpu_reg.VGIC_AP0R0 vrVgicHcr at *; omega)) ?_
+      (fun r hr1 _ => by
+        have : fl4_abi.consts.vcpu_reg.VGIC_AP0R0.val = 40 := by unfold fl4_abi.consts.vcpu_reg.VGIC_AP0R0; rfl
+        unfold vrVgicHcr; omega)) ?_
     rintro s6 ⟨σ6, hsp6, inv6⟩
-    have hAp1 : (if (if fl4GicV3 then 3#u64 else 2#u64) = 3#u64 then
+    have hAp1 : (if g = 3#u64 then
           vcpu.copy_reg_range_from_frame st s6 vc frame fl4_abi.consts.vcpu_reg.VGIC_AP1R0 fl4_abi.consts.vcpu_reg.VGIC_AP1R3
         else ok s6) ⦃ s7 =>
         ∃ σ7, (NonDet.when fl4GicV3 <| copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp1r0 vrVgicAp1r3)) σ6 = ({((), σ7)}, False) ∧
           WfInv st Z H s σ vc v_tcb s7 σ7 ⦄ := by
-      cases hg3 : fl4GicV3
-      · rw [if_neg (by decide), WP.spec_ok]; exact ⟨σ6, by unfold NonDet.when; rw [if_neg (by decide)]; rfl, inv6⟩
-      · rw [if_pos rfl]
+      by_cases hg3 : g = 3#u64
+      · have hgv3 : fl4GicV3 = true := by rw [← hgic_b]; simp [hg3]
+        rw [if_pos hg3]
         refine WP.spec_mono (wfInv_copy_range inv6 hvc hVcP J.j5.2.1 hWin hfr_al hAg hfr_dt
           (by unfold fl4_abi.consts.vcpu_reg.VGIC_AP1R0 fl4_abi.consts.vcpu_reg.VGIC_AP1R3; decide)
           (by unfold fl4_abi.consts.vcpu_reg.VGIC_AP1R3; decide)
-          (fun r hr1 _ => by unfold fl4_abi.consts.vcpu_reg.VGIC_AP1R0 vrVgicHcr at *; omega)) ?_
+          (fun r hr1 _ => by
+            have : fl4_abi.consts.vcpu_reg.VGIC_AP1R0.val = 44 := by unfold fl4_abi.consts.vcpu_reg.VGIC_AP1R0; rfl
+            unfold vrVgicHcr; omega)) ?_
         rintro s7 ⟨σ7, hsp7, inv7⟩
-        exact ⟨σ7, by unfold NonDet.when; rw [if_pos rfl]; exact hsp7, inv7⟩
+        have hlo : fl4_abi.consts.vcpu_reg.VGIC_AP1R0.val = vrVgicAp1r0 := by unfold fl4_abi.consts.vcpu_reg.VGIC_AP1R0 vrVgicAp1r0; rfl
+        have hhi : fl4_abi.consts.vcpu_reg.VGIC_AP1R3.val = vrVgicAp1r3 := by unfold fl4_abi.consts.vcpu_reg.VGIC_AP1R3 vrVgicAp1r3; rfl
+        exact ⟨σ7, by unfold NonDet.when; rw [if_pos hgv3, ← hlo, ← hhi]; exact hsp7, inv7⟩
+      · have hgv3 : fl4GicV3 = false := by rw [← hgic_b]; simp [hg3]
+        rw [if_neg hg3, WP.spec_ok]; exact ⟨σ6, by unfold NonDet.when; rw [if_neg (by simp [hgv3])]; rfl, inv6⟩
     refine WP.spec_bind hAp1 ?_
     rintro s7 ⟨σ7, hsp7, inv7⟩
     refine WP.spec_bind (wfInv_write_lrs inv7 hvc hVcP J.j5.2.1 hvg_len hvg_arr) ?_
@@ -2783,10 +2870,16 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
           have hpr : (fun _ : Unit => copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp0r0 vrVgicAp0r3) >>= fun _ => NonDet.pure ()) =
               (fun _ : Unit => copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp0r0 vrVgicAp0r3)) :=
             funext fun _ => funext fun σy => nd_bind_pure_r _ σy
-          rw [hpr]
+          unfold copyRegsFromFrame at hpr; rw [hpr]; rfl
         · refine ⟨[vrVgicVmcr] ++ idxRange vrVgicAp0r0 vrVgicAp0r3 ++ idxRange vrVgicAp1r0 vrVgicAp1r3, fun r hr => by
               simp [vrVgicVmcr, idxRange, vrVgicAp0r0, vrVgicAp0r3, vrVgicAp1r0, vrVgicAp1r3] at hr; omega, fun σx => ?_⟩
-          unfold copyRegsFromFrame NonDet.when; rw [if_pos rfl, mapMx_appendA, mapMx_appendA, nd_bind_assocSc]
+          unfold copyRegsFromFrame NonDet.when; rw [ite_eq_left rfl, mapMx_appendA]
+          have h1 : NonDet.mapMx (fun r => loadWordOffs (Z := Unit) (specPtr frame) r >>= fun w => fl4VcpuSet (specPtr vc) r w)
+              ([vrVgicVmcr] ++ idxRange vrVgicAp0r0 vrVgicAp0r3) =
+              (NonDet.mapMx (fun r => loadWordOffs (Z := Unit) (specPtr frame) r >>= fun w => fl4VcpuSet (specPtr vc) r w) [vrVgicVmcr] >>= fun _ =>
+               NonDet.mapMx (fun r => loadWordOffs (Z := Unit) (specPtr frame) r >>= fun w => fl4VcpuSet (specPtr vc) r w) (idxRange vrVgicAp0r0 vrVgicAp0r3)) :=
+            funext fun τ => mapMx_appendA _ _ _ τ
+          rw [h1, nd_bind_assocSc]
       obtain ⟨rs, hrs48, hrs_eq⟩ := hreg_list
       have hcomm := copyRegsFromFrame_lrs_comm2 (vc := specPtr vc) (frame := specPtr frame)
         (updKSc_same σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3))))
@@ -2796,6 +2889,10 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
           (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3)))) = ({((), σ8)}, False) := by
         have hstep4 : copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) rs
             (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3)))) = ({((), σ7)}, False) := by
+          have hvmcr_eq : fl4_abi.consts.vcpu_reg.VGIC_VMCR.val = vrVgicVmcr := by unfold fl4_abi.consts.vcpu_reg.VGIC_VMCR vrVgicVmcr; rfl
+          have hap00 : fl4_abi.consts.vcpu_reg.VGIC_AP0R0.val = vrVgicAp0r0 := by unfold fl4_abi.consts.vcpu_reg.VGIC_AP0R0 vrVgicAp0r0; rfl
+          have hap03 : fl4_abi.consts.vcpu_reg.VGIC_AP0R3.val = vrVgicAp0r3 := by unfold fl4_abi.consts.vcpu_reg.VGIC_AP0R3 vrVgicAp0r3; rfl
+          rw [hvmcr_eq] at hsp5 hsp6; rw [hap00, hap03] at hsp6
           rw [← hrs_eq, ← hvg1, nd_bind_oneSc hsp5, nd_bind_oneSc hsp6]; exact hsp7
         rw [nd_bind_oneSc hstep4]; exact hsp8
       rw [← hrun, ← hcomm]
@@ -2805,28 +2902,24 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
                               NonDet.when fl4GicV3 <| copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp1r0 vrVgicAp1r3)) :=
         funext fun _ => funext fun σx => (hrs_eq σx).symm
       rw [hfn]
-    have hvgic_blk : (do
-        NonDet.mapMx (fun (i, w) => fl4VcpuSet (Z := Unit) (specPtr vc) (vrVgicLr0 + i) w) ((List.range fl4NumLrs).zip vgicSpec.2)
-        copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVgicVmcr]
-        copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp0r0 vrVgicAp0r3)
-        NonDet.when fl4GicV3 <| copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp1r0 vrVgicAp1r3)
-        let v ← getVcpu (specPtr vc)
-        setVcpu (specPtr vc) (syncVgicStatus v fl4NumLrs fl4GicV3))
-        (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3)))) =
-        ({((), updKSc σ8 (specPtr vc) (.archObj (.vcpu (syncVgicStatus v8 fl4NumLrs fl4GicV3))))}, False) := by
-      calc _ = ((do
-            NonDet.mapMx (fun (i, w) => fl4VcpuSet (Z := Unit) (specPtr vc) (vrVgicLr0 + i) w) ((List.range fl4NumLrs).zip vgicSpec.2)
-            copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVgicVmcr]
-            copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp0r0 vrVgicAp0r3)
-            NonDet.when fl4GicV3 <| copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp1r0 vrVgicAp1r3)) >>= fun _ =>
-            (getVcpu (specPtr vc) >>= fun v => setVcpu (specPtr vc) (syncVgicStatus v fl4NumLrs fl4GicV3)))
-            (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3)))) := by
-            simp only [nd_bind_assocSc]
-        _ = (getVcpu (specPtr vc) >>= fun v => setVcpu (specPtr vc) (syncVgicStatus v fl4NumLrs fl4GicV3)) σ8 :=
-            nd_bind_oneSc hcomm_all
-        _ = _ := by rw [nd_bind_oneSc (getVcpu_eqA hkv8)]; exact setVcpu_eqA hkv8
-    simp only [nd_bind_assocSc] at hvgic_blk ⊢
-    rw [nd_bind_oneSc hvgic_blk]; exact hsp10
+    have hcomm_k : ∀ (k : Unit → SMonad Unit Unit),
+        (NonDet.mapMx (fun (i, w) => fl4VcpuSet (Z := Unit) (specPtr vc) (vrVgicLr0 + i) w) ((List.range fl4NumLrs).zip vgicSpec.2) >>= fun _ =>
+         copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVgicVmcr] >>= fun _ =>
+         copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp0r0 vrVgicAp0r3) >>= fun _ =>
+         NonDet.when fl4GicV3 (copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp1r0 vrVgicAp1r3)) >>= k)
+        (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3)))) = k () σ8 := fun k => by
+      have ha : ((do
+          NonDet.mapMx (fun (i, w) => fl4VcpuSet (Z := Unit) (specPtr vc) (vrVgicLr0 + i) w) ((List.range fl4NumLrs).zip vgicSpec.2)
+          copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) [vrVgicVmcr]
+          copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp0r0 vrVgicAp0r3)
+          NonDet.when fl4GicV3 <| copyRegsFromFrame (Z := Unit) (specPtr vc) (specPtr frame) (idxRange vrVgicAp1r0 vrVgicAp1r3)) >>= k)
+          (updKSc σ3 (specPtr vc) (.archObj (.vcpu (fl4VcpuRegSet vrVgicHcr vgicSpec.1 v3)))) = k () σ8 :=
+        nd_bind_oneSc hcomm_all k
+      have hbind_fn : ∀ (m1 m2 : SMonad Unit Unit) (f : Unit → SMonad Unit Unit),
+          ((m1 >>= fun _ => m2) >>= f) = (m1 >>= fun _ => m2 >>= f) := fun _ _ _ => funext fun τ => nd_bind_assocSc _ _ _ τ
+      simpa only [nd_bind_assocSc, hbind_fn] using ha
+    rw [hcomm_k, nd_bind_oneSc (getVcpu_eqA hkv8), nd_bind_oneSc (setVcpu_eqA hkv8)]
+    exact hsp10
   · have h4b : ¬ (mask.bv &&& smVgic ≠ 0) := fun h => h4 (bne_iff_ne.2 (fun e => h (congrArg UScalar.bv e)))
     rw [if_neg h4, sm_vgic_lr_ok, bind_ok, lift_ok2, bind_ok]
     by_cases h5 : (mask &&& 32#u64 != 0#u64) = true
@@ -2838,12 +2931,15 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
       obtain ⟨hvg1, hvg_u32, hvg_len, hvg_arr⟩ := hVgic h5or
       obtain ⟨g, hga, hgv⟩ := hP.gic a
       rw [if_pos h5, vcpu_num_lrs_eqA hP a, bind_ok, hga, bind_ok]
-      have hgic_b : g = fl4GicV3 := hgv
-      have hset_hcr := vcpu_reg_set_eqA (L := L) s3 vc (i := vrVgicHcr) (by unfold vrVgicHcr; decide) vgic.1
-      rw [show (⟨BitVec.ofNat 64 vrVgicHcr⟩ : U64) = fl4_abi.consts.vcpu_reg.VGIC_HCR from rfl] at hset_hcr
+      have hgic_b : decide (g = 3#u64) = fl4GicV3 := hgv
+      rcases vgic with ⟨vgHcr, vgArr⟩; dsimp only at hvg1 hvg_arr
+      change (Std.bind (vcpu.reg_set st s3 vc fl4_abi.consts.vcpu_reg.VGIC_HCR vgHcr) _) ⦃ _ ⦄
+      have hset_hcr := vcpu_reg_set_eqA (L := L) s3 vc (i := vrVgicHcr) (by unfold vrVgicHcr; decide) vgHcr
+      rw [show (⟨BitVec.ofNat 64 vrVgicHcr⟩ : U64) = fl4_abi.consts.vcpu_reg.VGIC_HCR from by
+        unfold vrVgicHcr fl4_abi.consts.vcpu_reg.VGIC_HCR; rfl] at hset_hcr
       rw [hset_hcr, bind_ok]
       obtain ⟨v3, hkv3, -, -⟩ := inv3.core.obj vc hvc
-      have inv4 := wfInv_reg_wr inv3 hvc hVcP J.j5.2.1 hkv3 (r := vrVgicHcr) (by unfold vrVgicHcr; decide) vgic.1
+      have inv4 := wfInv_reg_wr inv3 hvc hVcP J.j5.2.1 hkv3 (r := vrVgicHcr) (by unfold vrVgicHcr; decide) vgHcr
         (fun _ => by rw [hvg1]; exact hvg_u32)
       refine WP.spec_bind (wfInv_write_lrs inv4 hvc hVcP J.j5.2.1 hvg_len hvg_arr) ?_
       rintro s5 ⟨σ5, hsp5, inv5⟩
@@ -2858,7 +2954,7 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
       rw [nd_bind_oneSc hsp1, nd_bind_oneSc hsp2, nd_bind_oneSc hsp3, if_neg h4b]
       unfold NonDet.when; rw [if_pos h5b, nd_bind_assocSc, nd_bind_assocSc,
           nd_bind_oneSc (fl4VcpuSet_eqA vrVgicHcr vgicSpec.1 hkv3), ← hvg1, nd_bind_oneSc hsp5,
-          nd_bind_oneSc (getVcpu_eqA hkv5), nd_bind_oneSc (setVcpu_eqA hkv5)]; exact hsp7
+          nd_bind_assocSc, nd_bind_oneSc (getVcpu_eqA hkv5), nd_bind_oneSc (setVcpu_eqA hkv5)]; exact hsp7
     · have h5b : ¬ (mask.bv &&& smVgicLr ≠ 0) := fun h => h5 (bne_iff_ne.2 (fun e => h (congrArg UScalar.bv e)))
       rw [if_neg h5]
       refine WP.spec_mono (hGprs s3 σ3 inv3) ?_
@@ -2871,7 +2967,7 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
 /-! ### Label 68 (`ARMVCPUWriteState`) on `JSyscallA → JStage3A` -/
 
 /-- Local `read_vgic_frame` refinement from slice-local `FrameInputAgreeA` (zero global `FrameMemRelA`). -/
-private theorem read_vgic_frame_localA {Z : XSetsA} {s : S} {σ : Fl4SpecA64.State Unit} {frame : U64}
+theorem read_vgic_frame_localA {Z : XSetsA} {s : S} {σ : Fl4SpecA64.State Unit} {frame : U64}
     (hfit : frame.val + 1024 ≤ 2 ^ 64) (hfr_al : Aligned frame)
     (hAgree : FrameInputAgreeA st s σ frame)
     (hKsOff : ∀ k < 128, ¬ ((L.ksb s).val ≤ (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val ∧
@@ -2885,18 +2981,17 @@ private theorem read_vgic_frame_localA {Z : XSetsA} {s : S} {σ : Fl4SpecA64.Sta
           (∀ j (hj : j < fl4NumLrs), (arr.val[j]!).bv = lrsList[j]!) ∧
           readVgicFrame (specPtr frame) σ = ({(some (hcr.bv, lrsList), σ)}, False) ⦄ := by
   let UbW : Set U64 := { b | ∃ k < 128, b = wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ }
-  let Z0 : XSetsA := { Z with
-    th := { cn := ∅, tcbs := ∅, rad := fun _ => 0, tcbN := fun _ => 0 }, T := ∅, C := ∅ }
+  let Z0 : XSetsA := { Z with th := fun _ => none, T := ∅, C := ∅ }
   have hF0 : FrameMemRelA Z0 ∅ UbW (L.ksb s) (L.mem s) σ.machineState.underlyingMemory :=
     ⟨fun b ⟨k, hk, heq⟩ => heq ▸ aligned_wa hfr_al _ (by
         change (BitVec.ofNat 64 (8 * k)).toNat % 8 = 0
-        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega),
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 8 * k < 2 ^ 64)]; omega),
      fun b ⟨k, hk, heq⟩ => by
        rw [heq, specPtr_wa_wordA (by omega), loadWordAtA_eq_loadWordAt]
        exact hAgree k hk,
      fun _ h => absurd h (Set.notMem_empty _),
      fun _ _ _ h => absurd h (Set.notMem_empty _),
-     fun _ _ _ h => by rcases h with ⟨_, ⟨_, h, -⟩ | ⟨h, -⟩⟩ <;> exact absurd h (Set.notMem_empty _),
+     fun _ _ _ h => by rcases h with ⟨_, ⟨_, h, -⟩ | ⟨h, -⟩⟩ <;> simp [Z0] at h,
      fun _ _ _ h => absurd h (Set.notMem_empty _),
      fun _ _ _ h => absurd h (Set.notMem_empty _),
      fun _ ⟨k, hk, heq⟩ => heq ▸ hKsOff k hk⟩
@@ -3015,7 +3110,6 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
       by_cases hko : rights = capability.VM_KERNEL_ONLY
       · rw [if_pos hko] at hdec; simp [error.invalid_cap, bind_ok] at hdec
       rw [if_neg hko] at hdec
-      simp only [Bool.false_eq_true, false_and, ↓reduceIte] at hdec
       have hbits_ex : ∃ bits, capability.FrameSize.bits sz = ok bits := by
         cases sz <;> exact ⟨_, rfl⟩
       obtain ⟨bits, hbits⟩ := hbits_ex
@@ -3055,16 +3149,15 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
       rw [lift_ok2, bind_ok, vcpu_num_lrs_eqA hP a, bind_ok] at hdec
       obtain ⟨g, hga, hgv⟩ := hP.gic a
       rw [hga, bind_ok] at hdec
-      simp only [Bool.false_eq_true, ↓reduceIte] at hdec
       rw [sm_vgic_ok, bind_ok, sm_vgic_lr_ok, bind_ok, lift_ok2, bind_ok, lift_ok2, bind_ok] at hdec
       -- Frame window properties from `J7A` (`W.cc`)
       set frame := wa ptr offset
       have hptrH : H ptr = some (.other bits.val) :=
         W.cc.fo s1 hs1_OS ptr sz rights mp ept asid va hc_s1 bits hbits
       have hptrFit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
-        have := J3.ent.heap.fits ptr _ hptrH; simpa [HKind.bits] using this
+        have := J3.sys.ent.heap.fits ptr _ hptrH; simpa [HKind.bits] using this
       have hptrAl : ptr.val % 2 ^ bits.val = 0 := by
-        have := J3.ent.heap.align ptr _ hptrH; simpa [HKind.bits] using this
+        have := J3.sys.ent.heap.align ptr _ hptrH; simpa [HKind.bits] using this
       have hbits12 : 12 ≤ bits.val := by cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
       have hptr_al8 : ptr.val % 8 = 0 := by
         have h8 : 8 ∣ 2 ^ bits.val := ⟨2 ^ (bits.val - 3), by rw [show (8 : Nat) = 2 ^ 3 from rfl, ← Nat.pow_add]; congr 1; omega⟩
@@ -3088,20 +3181,31 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
           rw [hk8]; exact Nat.mod_eq_of_lt (by omega)
         have hwal : Aligned (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩) := by
           show (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val % 8 = 0; rw [hw_val, hfr_val]; omega
-        exact W.cc.frub s1 hs1_OS ptr sz rights mp ept asid va hc_s1 bits hbits _ hwal (by omega) (by omega)
+        exact W.fu s1 hs1_OS ptr sz rights mp ept asid va hc_s1 bits hbits _ hwal (by omega) (by omega)
       have hfr_disj_tcb : ∀ t ∈ Z.T, ∀ k < 128, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
-          wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ ≠ wa t K := fun t ht k hk K _ hK2 =>
-        hU.tcb_offUb _ (hWin.2 k hk) t ht K (by omega)
+          wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ ≠ wa t K := fun t ht k hk K _ hK2 e => by
+        have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J3.tcbs]; exact ht
+        have hne : ptr ≠ t := fun h => by rw [h, htH] at hptrH; cases hptrH
+        have hd := J3.sys.ent.heap.disj ptr (.other bits.val) t .tcb hptrH htH hne
+        have hft := (hU.tcb_al t ht).fits
+        have hw1 : (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val = frame.val + 8 * k := by
+          rw [wa_valP]
+          have hk8 : (⟨BitVec.ofNat 64 (8 * k)⟩ : U64).val = 8 * k := by
+            change (BitVec.ofNat 64 (8 * k)).toNat = _; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+          rw [hk8]; exact Nat.mod_eq_of_lt (by omega)
+        have hw2 : (wa t K).val = t.val + K.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+        have hev := congrArg UScalar.val e; rw [hw1, hw2] at hev
+        change ptr.val + 2 ^ bits.val ≤ t.val ∨ t.val + 4096 ≤ ptr.val at hd; omega
       have hAg_m : mask ≠ 0#u64 → FrameInputAgreeA st s σ frame := fun hm =>
         hAgree s1 ptr sz rights mp ept asid va offset mask hs1_idx hs1_0 hc_s1
           (by simp [hargs_eq]) (by simp [hargs_eq, hrest_eq]) hm
       -- Step A: read VGIC frame if `(mask &&& (8 ||| 32)) != 0`
       have hvg_step : ∃ (vgic : U64 × Array U64 16#usize) (vgicSpec : Word × List Word),
-          (if (mask &&& (8#u64 ||| 32#u64) != 0#u64) = true then
-            do let o ← vcpu.read_vgic_frame st s frame ⟨BitVec.ofNat 64 fl4NumLrs⟩ g
-               match o with | some v => ok (core.result.Result.Ok v) | none => error.invalid_arg _ 1#u64
-           else ok (core.result.Result.Ok (0#u64, Array.repeat 16#usize 0#u64))) =
-            ok (core.result.Result.Ok vgic) ∧
+          (do let (s1, a1) ← vcpu.stall_vcpu st ar s a vc
+              let s2 ← sched.set_thread_state st s1 (L.curW s) sched.TS_RESTART
+              let s3 ← vcpu.write_state_from_frame st ar s2 a1 vc frame mask vgic
+              ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1)) =
+            ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a3) ∧
           (mask.bv &&& (smVgic ||| smVgicLr) ≠ 0 →
             vgic.1.bv = vgicSpec.1 ∧ vgicSpec.1 >>> 32 = 0 ∧
             vgicSpec.2.length = fl4NumLrs ∧
@@ -3114,8 +3218,8 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
           have hmnz : mask ≠ 0#u64 := fun e => by subst e; exact hvg_mb (by decide)
           rw [if_pos hvg_m] at hdec
           have hread_vg := read_vgic_frame_localA (st := st) (Z := Z) hfr_fit hfr_al (hAg_m hmnz)
-            (fun k hk => hU.ks_off_ub _ (hWin.2 k hk))
-          rw [← hgv] at hread_vg
+            (fun k hk => by rcases W.col.kb.ksU _ (hWin.2 k hk) with h | h <;> (unfold ksSizeA; omega))
+          unfold fl4GicV3 at hread_vg; rw [← hgv] at hread_vg
           obtain ⟨res, hres_eq, hres_sp⟩ := spec_ex_fd hread_vg
           rw [hres_eq, bind_ok] at hdec
           cases res with
@@ -3127,7 +3231,7 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
               rw [← specPtr_wa_wordA (by omega)]
               exact specPtr_al3 (aligned_wa hfr_al _ (by
                 change (BitVec.ofNat 64 (8 * k)).toNat % 8 = 0
-                rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega))
+                rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 8 * k < 2 ^ 64)]; omega))
             have hvg_u32 : vgHcr.bv >>> 32 = 0 := by
               rw [readVgicFrame_eqA _ _ hal3] at hread_spec
               split_ifs at hread_spec with h_ok
@@ -3146,37 +3250,18 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
                 exact Nat.div_eq_of_lt hlt
               · have heq := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (Prod.mk.inj hread_spec).1)).1
                 cases heq
-            exact ⟨(vgHcr, vgArr), (vgHcr.bv, lrsList),
-              by rw [if_pos hvg_m, hres_eq, bind_ok],
+            exact ⟨(vgHcr, vgArr), (vgHcr.bv, lrsList), hdec,
               fun _ => ⟨rfl, hvg_u32, hlrs_len, hlrs_arr, hread_spec⟩,
               fun h0 => absurd h0 hvg_mb⟩
         · have hvg_m0 : mask.bv &&& (smVgic ||| smVgicLr) = 0 := by
             have h0 : mask &&& (8#u64 ||| 32#u64) = 0#u64 := by
               by_contra hne; exact hvg_m (bne_iff_ne.2 hne)
             exact congrArg UScalar.bv h0
-          exact ⟨(0#u64, Array.repeat 16#usize 0#u64), (0, []),
-            by rw [if_neg hvg_m],
+          rw [if_neg hvg_m] at hdec
+          exact ⟨(0#u64, Array.repeat 16#usize 0#u64), (0, []), hdec,
             fun hne => absurd hvg_m0 hne,
             fun _ => rfl⟩
-      obtain ⟨vgic, vgicSpec, hvg_eq, hvg_pos, hvg_zero⟩ := hvg_step
-      -- Match the `if` branch in `hdec`
-      have hdec_vg : (do
-          let r ← (if (mask &&& (8#u64 ||| 32#u64) != 0#u64) = true then
-            do let o ← vcpu.read_vgic_frame st s frame ⟨BitVec.ofNat 64 fl4NumLrs⟩ g
-               match o with | some v => ok (core.result.Result.Ok v) | none => error.invalid_arg _ 1#u64
-           else ok (core.result.Result.Ok (0#u64, Array.repeat 16#usize 0#u64)))
-          match r with
-          | core.result.Result.Ok vg =>
-            do let (s1, a1) ← vcpu.stall_vcpu_local st ar s a vc
-               let s2 ← sched.set_thread_state st s1 (L.curW s) sched.TS_RESTART
-               let s3 ← vcpu.write_state_from_frame st ar s2 a1 vc frame mask vg
-               ok (core.result.Result.Ok (), s3, a1)
-          | core.result.Result.Err e => ok (core.result.Result.Err e, s, a)) =
-          ok (core.result.Result.Ok (), s3, a3) := by
-        by_cases hvg_m : (mask &&& (8#u64 ||| 32#u64) != 0#u64) = true
-        · rw [if_pos hvg_m] at hdec ⊢; simpa [bind_assoc] using hdec
-        · rw [if_neg hvg_m] at hdec ⊢; simpa [bind_assoc] using hdec
-      rw [hvg_eq, bind_ok] at hdec_vg
+      obtain ⟨vgic, vgicSpec, hdec_vg, hvg_pos, hvg_zero⟩ := hvg_step
       -- Step B: `stall_vcpu_local` + `set_thread_state TS_RESTART`
       obtain ⟨⟨s1', a1⟩, hst_eq, hs1'_eq, hAR1⟩ := spec_ex_fd (stall_vcpu_localA hAK J3.j.1.ar vc C.hStallT C.hStallC)
       dsimp only at hs1'_eq hAR1; rw [hs1'_eq] at hst_eq
@@ -3188,6 +3273,9 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
       obtain ⟨_, _, _, _, hpl_rs⟩ := RS.pl
       obtain ⟨x, hkx, hst_ok, hsts_spec, J1, -, osk1, -⟩ :=
         J3.of_restartCurA hpl_rs J3.symL RS.run hnvm RS.cur RS.vs hvc_st
+      change Std.bind (sched.set_thread_state st s (L.curW s) sched.TS_RESTART) (fun s2 =>
+        Std.bind (vcpu.write_state_from_frame st ar s2 a1 vc frame mask vgic) (fun s3 =>
+          ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1))) = _ at hdec_vg
       rw [hst_ok, bind_ok] at hdec_vg
       set s2 := L.wr s (stA (L.curW s)) sched.TS_RESTART
       set σ1 := stUpdA σ σ.curThread x .restart
@@ -3203,9 +3291,24 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
           rw [stA_eq_wa]; exact aligned_wa (hpl.al_t _ J3.sr.curT) 3328#u64 (by decide)
         have hwal : Aligned (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩) := aligned_wa hfr_al _ (by
           change (BitVec.ofNat 64 (8 * k)).toNat % 8 = 0
-          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega)
-        have hne : stA (L.curW s) ≠ wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ := by
-          rw [stA_eq_wa]; exact (hU.tcb_offUb _ (hWin.2 k hk) _ J3.sr.curT 3328#u64 (by decide)).symm
+          have h8k_lt : 8 * k < 2 ^ 64 := by omega
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h8k_lt]; omega)
+        have hne : stA (L.curW s) ≠ wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ := fun e => by
+          rw [stA_eq_wa] at e
+          have htH : H (L.curW s) = some .tcb := show L.curW s ∈ H.tcbs by rw [J3.tcbs]; exact J3.sr.curT
+          have hne_pt : ptr ≠ L.curW s := fun h => by rw [h, htH] at hptrH; cases hptrH
+          have hd := J3.sys.ent.heap.disj ptr (.other bits.val) (L.curW s) .tcb hptrH htH hne_pt
+          have hft := (hU.tcb_al _ J3.sr.curT).fits
+          have hw1 : (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val = frame.val + 8 * k := by
+            rw [wa_valP]
+            have hk8 : (⟨BitVec.ofNat 64 (8 * k)⟩ : U64).val = 8 * k := by
+              change (BitVec.ofNat 64 (8 * k)).toNat = _; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+            rw [hk8]; exact Nat.mod_eq_of_lt (by omega)
+          have hw2 : (wa (L.curW s) 3328#u64).val = (L.curW s).val + 3328 := by
+            have h3328 : (3328#u64 : U64).val = 3328 := rfl
+            rw [wa_valP, h3328]; exact Nat.mod_eq_of_lt (by omega)
+          have hev := congrArg UScalar.val e; rw [hw1, hw2] at hev
+          change ptr.val + 2 ^ bits.val ≤ (L.curW s).val ∨ (L.curW s).val + 4096 ≤ ptr.val at hd; omega
         rw [mem_wr_neA hst_al hwal hne]; exact hAg_m hm k hk
       -- Step C: `vcpu_write_state_from_frame_stage3TA`
       have hwrite := vcpu_write_state_from_frame_stage3TA
@@ -3214,23 +3317,23 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
         (by rw [show L.ksb s2 = L.ksb s from L.ksb_wr _ _ _]; exact hU)
         hCs128 hCsN hvc hWin hfr_al hAg_s2 hfr_disj_tcb
         (vgic := vgic) (vgicSpec := vgicSpec)
-        (fun hm => let ⟨h1, h2, h3, h4, -⟩ := hvg_pos hm; ⟨h1, h2, h3, h4⟩)
+        (fun hm => by obtain ⟨h1, h2, h3, h4, -⟩ := hvg_pos hm; exact ⟨h1, h2, h3, h4⟩)
       obtain ⟨s4, hwr_eq, σ3, hsp3, J3T, hSV3, R6_3, hwf3⟩ := spec_ex_fd hwrite
       rw [hwr_eq, bind_ok] at hdec_vg
       obtain ⟨-, rfl, rfl⟩ := Prod.mk.inj (okinj2 hdec_vg)
-      have hw_no3 : WritesIn st s2 s4 (VcpuWrFootA st true Z OS s2) :=
+      have hw_no3 : WritesIn st s2 s3 (VcpuWrFootA st true Z OS s2) :=
         ⟨hwf3.1, hwf3.2.1, fun q hqa hnf => hwf3.2.2 q hqa (fun h => hnf (by
           rcases h with rfl | ⟨i, hi, rfl⟩ | ⟨hnz, K, hK8, hK1, hK2, rfl⟩
           · exact Or.inl ⟨vc, hvc, 16#u64, by decide, by decide, rfl⟩
           · exact Or.inl ⟨vc, hvc, vcpuRegOffA i, by rw [vcpuRegOffA_val hi]; omega, by rw [vcpuRegOffA_val hi]; omega, rfl⟩
           · exact Or.inr (Or.inl ⟨L.mem s2 vc, (J1a.vcRun.vtcb vc hvc).resolve_left hnz, K, hK8, Or.inl ⟨hK1, hK2⟩, rfl⟩)))⟩
-      have osk3 : OSKeep st OS s2 s4 := osKeep_of_vcpuWrA (J1a.toTA hSAct1 hNoSw1) J1a.vcpuRec6A.vcOS J1a.vcpuRec6A.frOff hw_no3
+      have osk3 : OSKeep st OS s2 s3 := osKeep_of_vcpuWrA (J1a.toTA hSAct1 hNoSw1) J1a.vcpuRec6A.vcOS J1a.vcpuRec6A.frOff hw_no3
       obtain ⟨-, _, sysl3, symL3, -, -, -⟩ :=
         J.decodeFinA hA hM hPl hfm hslot hcov hcap hext hSC
           (by simp [DecArmS1aEnt, DecArmQH]) (fun _ h => by cases h) (fun _ h => by cases h)
           hdec0 σ3 m
       have J3_fin : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-          (J7A st (J7R2A st ar hPl.ipa)) s4 a1 σ3 m := by
+          (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m := by
         have hZ_eq : ({ Z with hw := Z.hw } : XSetsA) = Z := by cases Z; rfl
         have h := J3T.toJA_vcpuA J1a hSV3 R6_3 osk3 sysl3 symL3
         rwa [hZ_eq] at h
@@ -3265,15 +3368,16 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
         rw [if_neg hcond, ← hsp_add]
       have hfrd_eq : frameRightsDev c0 = some (vmRightsOfA rights, false) := by rw [hc0_eq]; rfl
       have hne_ko : vmRightsOfA rights ≠ vmKernelOnly := by
-        cases hr : rights with
-        | _ =>
-          unfold vmRightsOfA capability.VM_KERNEL_ONLY at hko ⊢
-          have hwf : CapWfA (.Frame ptr sz rights false mp false asid va) := hcapRel0.1
-          simp only [CapWfA, FrameRightsWfA] at hwf
-          rcases hwf with rfl | rfl | rfl
-          · exact absurd rfl hko
-          · decide
-          · decide
+        obtain ⟨hr1, hr3, -, -⟩ : 1 ≤ rights.val ∧ rights.val ≤ 3 ∧ _ ∧ _ := hcapRel0.1
+        have hrne1 : rights.val ≠ 1 := fun e => hko (UScalar.eq_of_val_eq (by unfold capability.VM_KERNEL_ONLY; exact e))
+        intro h
+        have hmem : Fl4SpecA64.Rights.allowRead ∈ vmRightsOfA rights := by
+          unfold vmRightsOfA
+          by_cases h3 : rights.val = 3
+          · rw [ite_eq_left h3]; simp [vmReadWrite]
+          · have h2 : rights.val = 2 := by omega
+            rw [ite_eq_right h3, ite_eq_left h2]; simp [vmReadOnly]
+        rw [h] at hmem; simp [vmKernelOnly] at hmem
       have hargs2 : args = offset :: mask :: rest2 := by rw [hargs_eq, hrest_eq]
       have hfp2 : VcpuFrontPinA Z.th σ slot mi sl (.archObjectCap (.vcpuCap (specPtr vc))) excaps buffer
           ((offset :: mask :: rest2).map UScalar.bv) := hargs2 ▸ hfp
@@ -3290,12 +3394,23 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
         dsimp only; rw [hfrd_eq, hframe_eq]
         simp only [Bool.false_eq_true, or_false, false_and, hne_ko, not_false_eq_true, ↓reduceIte,
           NonDetE.liftME, NonDetE.returnOk]
+        have hpure_b : ∀ {α β : Type} (x : α) (f : α → SEMonad Unit β) (τ : State Unit),
+            (pure x >>= f).run τ = (f x).run τ := fun x f τ => by
+          change ((NonDet.pure (Except.ok x) >>= ExceptT.bindCont f) τ) = (f x).run τ
+          rw [nd_bind_oneSc (m := NonDet.pure (Except.ok x)) rfl]; rfl
+        have hlift_b : ∀ {α : Type} (m : SEMonad Unit α) (f : α → SEMonad Unit Fl4ArchInvocation)
+            (v : α) (τ : State Unit),
+            m.run τ = ({(.ok v, τ)}, False) → (m >>= f).run τ = (f v).run τ := fun m f v τ hm => by
+          change ((m.run >>= ExceptT.bindCont f) τ) = (f v).run τ
+          rw [nd_bind_oneSc hm]; rfl
+        refine (hlift_b _ _ (Fl4VcpuInvocation.stateTransfer (specPtr vc) (specPtr frame) mask.bv false vgicSpec) σ ?_).trans rfl
+        rw [hpure_b, hpure_b, hpure_b]
         by_cases hvg_mb : mask.bv &&& (smVgic ||| smVgicLr) ≠ 0
-        · rw [if_pos ⟨by decide, hvg_mb⟩]
+        · rw [ite_eq_left ⟨by decide, hvg_mb⟩]
           have hread_s := (hvg_pos hvg_mb).2.2.2.2
           rw [ndE_liftE_bind _ _ _ _ (some vgicSpec) hread_s]; rfl
         · push_neg at hvg_mb
-          rw [if_neg (fun h => h.2 hvg_mb), hvg_zero hvg_mb]; rfl
+          rw [ite_eq_right (fun h => h.2 hvg_mb), hvg_zero hvg_mb]; rfl
       have hperf : (.ok [], σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit)
           (.vcpu (.stateTransfer (specPtr vc) (specPtr frame) mask.bv false vgicSpec))).run σ1).1 := by
         unfold fl4ArchPerformInvocation fl4PerformVcpuInv
