@@ -203,43 +203,45 @@ theorem FIX.act' {σ : State Unit} {ea eb : ObjRef → Prop} (h : FIX ea eb σ) 
 
 namespace HT
 
-theorem setTcbQueueX {P : State Unit → Prop} {ea eb : ObjRef → Prop} (d : Domain) (p : Priority) (q : ReadyQueue)
-    (h : ∀ σ, P σ → FIX ea eb σ ∧ ∀ t ∈ q, t ∈ σ.readyQueues d p ∨ (ActTcbA σ t ∧ t ∉ σ.releaseQueue)) :
-    HT P (Fl4SpecA64.setTcbQueue (Z := Unit) d p q) (fun _ σ => FIX ea eb σ) := by
+theorem setTcbQueueX {P : State Unit → Prop} {ea eb : ObjRef → Prop} (R : State Unit → Prop)
+    (hR : ∀ σ f, R σ → R { σ with readyQueues := f }) (d : Domain) (p : Priority) (q : ReadyQueue)
+    (h : ∀ σ, P σ → FIX ea eb σ ∧ R σ ∧ ∀ t ∈ q, t ∈ σ.readyQueues d p ∨ (ActTcbA σ t ∧ t ∉ σ.releaseQueue)) :
+    HT P (Fl4SpecA64.setTcbQueue (Z := Unit) d p q) (fun _ σ => FIX ea eb σ ∧ R σ) := by
   unfold Fl4SpecA64.setTcbQueue
   refine HT.modify _ fun σ hσ => ?_
-  obtain ⟨hI, hq⟩ := h σ hσ
-  refine hI.updRq _ fun d' p' t hm => ?_
+  obtain ⟨hI, hr, hq⟩ := h σ hσ
+  refine ⟨hI.updRq _ fun d' p' t hm => ?_, hR σ _ hr⟩
   by_cases e : d' = d ∧ p' = p
   · rw [if_pos e] at hm
     rw [e.1, e.2]; exact hq t hm
   · rw [if_neg e] at hm; exact Or.inl hm
 
-theorem enqX {ea eb : ObjRef → Prop} (t : ObjRef) :
-    HT (fun σ => FIX ea eb σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue)
-      (tcbSchedAction (Z := Unit) tcbSchedEnqueue t) (fun _ σ => FIX ea eb σ) := by
+theorem enqX {ea eb : ObjRef → Prop} (t : ObjRef) (R : State Unit → Prop)
+    (hR : ∀ σ f, R σ → R { σ with readyQueues := f }) :
+    HT (fun σ => FIX ea eb σ ∧ R σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue)
+      (tcbSchedAction (Z := Unit) tcbSchedEnqueue t) (fun _ σ => FIX ea eb σ ∧ R σ) := by
   unfold Fl4SpecA64.tcbSchedAction
-  refine HT.bind (Q := fun _ σ => FIX ea eb σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue)
+  refine HT.bind (Q := fun _ σ => FIX ea eb σ ∧ R σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue)
     (HT.threadGet _ t fun σ hσ x hx => hσ) fun d => ?_
-  refine HT.bind (Q := fun _ σ => FIX ea eb σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue)
+  refine HT.bind (Q := fun _ σ => FIX ea eb σ ∧ R σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue)
     (HT.threadGet _ t fun σ hσ x hx => hσ) fun p => ?_
   unfold Fl4SpecA64.getTcbQueue
-  refine HT.bind (Q := fun q σ => (FIX ea eb σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue) ∧ q = σ.readyQueues d p)
-    (HT.bind (Q := fun qs σ => (FIX ea eb σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue) ∧ qs = σ.readyQueues)
+  refine HT.bind (Q := fun q σ => (FIX ea eb σ ∧ R σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue) ∧ q = σ.readyQueues d p)
+    (HT.bind (Q := fun qs σ => (FIX ea eb σ ∧ R σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue) ∧ qs = σ.readyQueues)
       (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun qs =>
       HT.pure _ fun σ hσ => ⟨hσ.1, by rw [hσ.2]⟩) fun queue => ?_
-  refine HT.bind (Q := fun q' σ => (FIX ea eb σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue) ∧ queue = σ.readyQueues d p ∧
-      q' = tcbSchedEnqueue t queue)
+  refine HT.bind (Q := fun q' σ => (FIX ea eb σ ∧ R σ ∧ ActTcbA σ t ∧ t ∉ σ.releaseQueue) ∧
+      queue = σ.readyQueues d p ∧ q' = tcbSchedEnqueue t queue)
     (HT.pure _ fun σ hσ => ⟨hσ.1, hσ.2, rfl⟩) fun queue' => ?_
-  refine HT.setTcbQueueX d p queue' fun σ hσ => ?_
+  refine HT.setTcbQueueX R hR d p queue' fun σ hσ => ?_
   obtain ⟨hP, hq, hq'⟩ := hσ
-  refine ⟨hP.1, fun t' ht' => ?_⟩
+  refine ⟨hP.1, hP.2.1, fun t' ht' => ?_⟩
   rw [hq'] at ht'
   unfold tcbSchedEnqueue at ht'
   by_cases hm : t ∉ queue
   · rw [if_pos hm] at ht'
     rcases List.mem_cons.1 ht' with e | m
-    · subst e; exact Or.inr hP.2
+    · subst e; exact Or.inr hP.2.2
     · rw [hq] at m; exact Or.inl m
   · rw [if_neg hm] at ht'; rw [hq] at ht'; exact Or.inl ht'
 
@@ -250,10 +252,11 @@ end HT
 
 def NoQ (t : ObjRef) (σ : State Unit) : Prop := ∀ d p, t ∉ σ.readyQueues d p
 
-theorem actTcb_ne {σ : State Unit} {p : ObjRef} {x' : Tcb} {u : ObjRef} (hne : u ≠ p) (h : ActTcbA σ u) :
+theorem actTcb_ne {σ : State Unit} {p : ObjRef} {x x' : Tcb} {u : ObjRef} (hx : σ.kheap p = some (.tcb x))
+    (hne : u ≠ p) (h : ActTcbA σ u) :
     ActTcbA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } u := by
   obtain ⟨z, sc, e, es, y, k, ey, ea⟩ := h
-  have hne' : sc ≠ p := fun h => by subst h; rw [ey] at e; exact absurd e (by simp [hne])
+  have hne' : sc ≠ p := fun h => by subst h; rw [hx] at ey; cases ey
   exact ⟨z, sc, by simp [Function.update_of_ne hne, e], es, y, k, by simp [Function.update_of_ne hne', ey], ea⟩
 
 /-- Dequeue: the thread leaves every ready queue (it sat only in its own one). -/
@@ -288,12 +291,14 @@ theorem deqD (t : ObjRef) (R : State Unit → Prop) (hR : ∀ σ f, R σ → R {
   have hmem : ∀ d' p' t', t' ∈ (fun d' p' => if d' = d ∧ p' = p then queue' else σ.readyQueues d' p') d' p' →
       t' ∈ σ.readyQueues d' p' ∨ (ActTcbA σ t' ∧ t' ∉ σ.releaseQueue) := by
     intro d' p' t' hm
+    dsimp only at hm
     by_cases e : d' = d ∧ p' = p
     · rw [if_pos e] at hm
       rw [hq'] at hm
       left; rw [e.1, e.2, ← hq]; exact (List.mem_filter.1 hm).1
     · rw [if_neg e] at hm; exact Or.inl hm
   refine ⟨hI.updRq _ hmem, hR σ _ hRR, fun d' p' hm => ?_⟩
+  dsimp only at hm
   by_cases e : d' = d ∧ p' = p
   · rw [if_pos e] at hm
     rw [hq'] at hm
@@ -323,6 +328,139 @@ theorem relRemoveD (t : ObjRef) (R : State Unit → Prop) (hr : ∀ σ f, R σ �
   · have hm' : t ∈ qs' := hm
     rw [hq'] at hm'
     exact (by simpa using (List.mem_filter.1 hm').2 : False)
+
+
+/-! ## `FIX`-states of the donate block -/
+
+theorem FIX.ofScNone {σ : State Unit} {p : ObjRef} {x x' : Tcb} (h : FIA σ) (hx : σ.kheap p = some (.tcb x))
+    (hq : NoQ p σ) (hr : p ∉ σ.releaseQueue) (h1 : x'.tcbSchedContext = none) :
+    FIX (fun u => u = p) (fun _ => False) { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  have scK : ∀ q y k, σ.kheap q = some (.schedContext y k) →
+      Function.update σ.kheap p (some (.tcb x')) q = some (.schedContext y k) := fun q y k e => by
+    by_cases hq : q = p
+    · subst hq; rw [hx] at e; cases e
+    · simpa [Function.update_of_ne hq] using e
+  have actT : ∀ u, u ≠ p → ActTcbA σ u → ActTcbA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } u :=
+    fun u hu a => actTcb_ne hx hu a
+  refine ⟨⟨fun d p' u hm => ?_, fun e1 e2 hn => ?_, fun u z sc e1 e2 e3 _ => ?_⟩, fun u hu => ?_⟩
+  · obtain ⟨a, n⟩ := h.1.rq d p' u hm
+    have hup : u ≠ p := fun e => hq d p' (e ▸ hm)
+    exact ⟨actT u hup a, n⟩
+  · obtain ⟨a, n⟩ := h.1.act e1 e2
+    exact ⟨actT _ hn a, n⟩
+  · by_cases hq' : u = p
+    · subst hq'
+      have hz : x' = z := by simpa using e1
+      subst hz
+      rw [h1] at e3; cases e3
+    · obtain ⟨y, k, ey, ea⟩ := h.1.blk u z sc (by simpa [Function.update_of_ne hq'] using e1) e2 e3
+      exact ⟨y, k, scK sc y k ey, ea⟩
+  · have hup : u ≠ p := fun e => hr (e ▸ hu)
+    exact actT u hup (h.2 u hu)
+
+theorem FIX.toA' {σ : State Unit} {t : ObjRef} (h : FIX (fun u => u = t) (fun _ => False) σ)
+    (hne : σ.curThread ≠ t) : FIA σ :=
+  ⟨⟨h.1.rq, fun e1 e2 => h.1.act e1 e2 hne, fun t x sc e1 e2 e3 => h.1.blk t x sc e1 e2 e3 id⟩, h.2⟩
+
+theorem setScNoneD (t : ObjRef) (R : State Unit → Prop)
+    (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → R σ →
+      R { σ with kheap := Function.update σ.kheap t (some (.tcb x')) }) :
+    HT (fun σ => FIA σ ∧ R σ ∧ NoQ t σ ∧ t ∉ σ.releaseQueue)
+      (setTcbObjRef tcbSchedContextUpdate t none)
+      (fun _ σ => FIX (fun u => u = t) (fun _ => False) σ ∧ R σ) := by
+  show HT _ (threadSet (Z := Unit) (tcbSchedContextUpdate fun _ => none) t) _
+  unfold Fl4SpecA64.threadSet
+  intro σ hσ r hr
+  obtain ⟨y1, hy1, h⟩ := mem_bindA.1 hr
+  change y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) t σ) σ).1 at hy1
+  cases hg : getTcb (Z := Unit) t σ with
+  | none => rw [hg] at hy1; exact absurd hy1 (Set.notMem_empty _)
+  | some x =>
+    rw [hg] at hy1
+    have e1 : y1 = (x, σ) := hy1
+    subst e1
+    obtain ⟨ko, hko, hr2⟩ := setObject_memA h
+    rw [hr2]
+    have hx := getTcb_kheapA hg
+    exact ⟨FIX.ofScNone hσ.1 hx hσ.2.2.1 hσ.2.2.2 (x' := tcbSchedContextUpdate (fun _ => none) x) rfl,
+      hS σ x _ hx rfl hσ.2.1⟩
+
+theorem reschedX (ea eb : ObjRef → Prop) (R : State Unit → Prop) (hq : ∀ σ f, R σ → R { σ with readyQueues := f })
+    (ha : ∀ σ a, R σ → R { σ with schedulerAction := a }) :
+    HT (fun σ => FIX ea eb σ ∧ R σ) (rescheduleRequired (Z := Unit))
+      (fun _ σ => FIX (fun _ => False) eb σ ∧ R σ) := by
+  unfold Fl4SpecA64.rescheduleRequired
+  refine HT.bind (Q := fun a σ => (FIX ea eb σ ∧ R σ) ∧ a = σ.schedulerAction) (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩)
+    fun action => ?_
+  have fin : HT (fun σ => FIX ea eb σ ∧ R σ) (setSchedulerAction (Z := Unit) .chooseNewThread)
+      (fun _ σ => FIX (fun _ => False) eb σ ∧ R σ) := by
+    unfold Fl4SpecA64.setSchedulerAction
+    exact HT.modify _ fun σ hσ => ⟨hσ.1.act' _ (by intro e; cases e), ha σ _ hσ.2⟩
+  cases action with
+  | switchThread t =>
+    dsimp only
+    refine HT.bind (Q := fun b σ => (FIX ea eb σ ∧ R σ) ∧ b = schedulable t σ)
+      (HT.gets _ fun σ hσ => ⟨hσ.1, rfl⟩) fun sched => ?_
+    refine HT.bind (Q := fun _ σ => FIX ea eb σ ∧ R σ) ?_ fun _ => fin
+    refine HT.when (fun hs => ?_) (fun _ σ hσ => hσ.1)
+    refine HT.mono (P := fun σ => (FIX ea eb σ ∧ R σ) ∧ schedulable t σ = true) ?_
+      (fun σ hσ => ⟨hσ.1, by rw [← hσ.2]; exact hs⟩) (fun _ _ h => h)
+    refine HT.bind (Q := fun _ σ => (FIX ea eb σ ∧ R σ) ∧ schedulable t σ = true)
+      (HT.threadGet _ t fun σ hσ x hx => hσ) fun scOpt => ?_
+    refine HT.bind (Q := fun _ σ => (FIX ea eb σ ∧ R σ) ∧ schedulable t σ = true)
+      (HT.assertOpt _ fun a _ σ hσ => hσ) fun scp => ?_
+    refine HT.bind (Q := fun _ σ => (FIX ea eb σ ∧ R σ) ∧ schedulable t σ = true)
+      (HT.getsThe _ fun σ hσ a _ => hσ) fun suf => ?_
+    refine HT.bind (Q := fun _ σ => (FIX ea eb σ ∧ R σ) ∧ schedulable t σ = true)
+      (HT.getsThe _ fun σ hσ a _ => hσ) fun rdy => ?_
+    refine HT.bind (Q := fun _ σ => (FIX ea eb σ ∧ R σ) ∧ schedulable t σ = true)
+      (HT.assert fun _ σ hσ => hσ) fun _ => ?_
+    refine HT.mono (HT.enqX (ea := ea) (eb := eb) t R hq) (fun σ hσ => ?_) (fun _ _ h => h)
+    obtain ⟨a, n, -⟩ := schedulable_actA hσ.2
+    exact ⟨hσ.1.1, hσ.1.2, a, n⟩
+  | resumeCurThread =>
+    dsimp only
+    exact HT.mono fin (fun σ hσ => hσ.1) (fun _ _ h => h)
+  | chooseNewThread =>
+    dsimp only
+    exact HT.mono fin (fun σ hσ => hσ.1) (fun _ _ h => h)
+
+theorem testRescheduleD (t : ObjRef) (R : State Unit → Prop) (hq : ∀ σ f, R σ → R { σ with readyQueues := f })
+    (ha : ∀ σ a, R σ → R { σ with schedulerAction := a }) :
+    HT (fun σ => FIX (fun u => u = t) (fun _ => False) σ ∧ R σ) (testReschedule (Z := Unit) t)
+      (fun _ σ => FIA σ ∧ R σ) := by
+  unfold Fl4SpecA64.testReschedule
+  refine HT.bind (Q := fun cur σ => (FIX (fun u => u = t) (fun _ => False) σ ∧ R σ) ∧ cur = σ.curThread)
+    (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun cur => ?_
+  refine HT.bind (Q := fun a σ => ((FIX (fun u => u = t) (fun _ => False) σ ∧ R σ) ∧ cur = σ.curThread) ∧
+      a = σ.schedulerAction) (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun action => ?_
+  refine HT.bind (Q := fun _ σ => (FIX (fun u => u = t) (fun _ => False) σ ∧ R σ) ∧ cur = σ.curThread)
+    (HT.pure _ fun σ hσ => hσ.1) fun flag => ?_
+  refine HT.when (fun hc => ?_) (fun hn σ hσ => ?_)
+  · exact HT.mono (reschedX (fun u => u = t) (fun _ => False) R hq ha) (fun σ hσ => hσ.1)
+      (fun _ σ h => ⟨h.1.toA, h.2⟩)
+  · have hne : σ.curThread ≠ t := fun e => hn (Or.inl (by rw [hσ.2, e]))
+    exact ⟨hσ.1.1.toA' hne, hσ.1.2⟩
+
+/-- **The detach block of `schedContextDonate`** keeps `FIA`: dequeue, release-remove, SC := none, `testReschedule`. -/
+theorem detach_fia (t : ObjRef) (R : State Unit → Prop)
+    (hK : ∀ σ σ', σ'.kheap = σ.kheap → R σ → R σ')
+    (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → R σ →
+      R { σ with kheap := Function.update σ.kheap t (some (.tcb x')) }) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ)
+      (do tcbSchedAction (Z := Unit) tcbSchedDequeue t
+          tcbReleaseRemove t
+          setTcbObjRef tcbSchedContextUpdate t none
+          testReschedule t)
+      (fun _ σ => FIA σ ∧ R σ) := by
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ ∧ NoQ t σ) (deqD t R fun σ f h => hK σ _ rfl h) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ (R σ ∧ NoQ t σ) ∧ t ∉ σ.releaseQueue)
+    (HT.mono (relRemoveD t (fun σ => R σ ∧ NoQ t σ) (fun σ f h => ⟨hK σ _ rfl h.1, h.2⟩)
+      (fun σ b h => ⟨hK σ _ rfl h.1, h.2⟩)) (fun σ h => ⟨h.1, h.2.1, h.2.2⟩)
+      (fun _ σ h => ⟨h.1, h.2.1, h.2.2⟩)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIX (fun u => u = t) (fun _ => False) σ ∧ R σ)
+    (HT.mono (setScNoneD t R hS) (fun σ h => ⟨h.1, h.2.1.1, h.2.1.2, h.2.2⟩) (fun _ _ h => h)) fun _ => ?_
+  exact testRescheduleD t R (fun σ f h => hK σ _ rfl h) (fun σ a h => hK σ _ rfl h)
 
 end
 
