@@ -159,13 +159,13 @@ structure MsgLawA (I : S → List Fl4SpecA64.Word → Prop) (rcv buf : U64) (g :
   start : I s []
   agree : ∀ s' ms, I s' ms → Agree (L.mem s) (L.mem s') (fun b => ¬ RcvRegA rcv b ∧ ¬ BufW Bf b)
 
-theorem msgLaw_buf (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s : S} {σ : Fl4SpecA64.State Unit}
+theorem msgLaw_buf (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) {s : S} {σ : Fl4SpecA64.State Unit}
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {rcv : U64} (hr : rcv ∈ T) {xr : Fl4SpecA64.Tcb}
     (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) {bp : U64 × Fl4SpecA64.Word} (hb : bp ∈ Bf) (hb0 : bp.1 ≠ 0#u64) :
     MsgLawA st Bf (MrInvA (L := L) T E R Bf SR s σ rcv xr bp.2) rcv bp.1 id s :=
   ⟨setMrLaw_buf hO hP hr xr hb hb0, fun h => absurd h hb0, MrInvA.nil hkr bp.2 hR hSR, fun _ _ hI => hI.2.2⟩
 
-theorem msgLaw_nobuf (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s : S} {σ : Fl4SpecA64.State Unit}
+theorem msgLaw_nobuf (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) {s : S} {σ : Fl4SpecA64.State Unit}
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {rcv : U64} (hr : rcv ∈ T) {xr : Fl4SpecA64.Tcb}
     (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) :
     MsgLawA st Bf (MrInvNA (L := L) T E R Bf SR s σ rcv xr) rcv 0#u64 (fun n => min n 4) s :=

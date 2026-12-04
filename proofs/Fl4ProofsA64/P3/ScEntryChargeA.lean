@@ -268,6 +268,84 @@ theorem entryChargeHead_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
       exact H.toB _
 
 
+/-- **`entryChargeHead_refinesA` with the SC's reply list and refill maximum kept** (the charge rewrites only the
+refills and the consumed time). -/
+theorem entryChargeHeadEqA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRA st Z m κ s σ) (I : CurInvA σ) (a : A) (hag : fl4MinBudget = MIN_BUDGET)
+    (hlimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (hmin : sporadic.min_budget ar a ⦃ v => v.bv = fl4MinBudget ⦄)
+    {sc : U64} (hc : sc ∈ Z.C) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
+    {x : SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
+    (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc) (c : U64) (b : Bool)
+    (hb : b = decide (σ.curSc ≠ idleScPtr)) :
+    (if b then do
+      let rr ← sporadic.is_round_robin st s sc
+      let s3 ← if rr then do
+          let hi ← obj.Sc.refill_head st sc s
+          let ti ← obj.Sc.refill_tail st sc s
+          let h ← sporadic.get st s sc hi
+          let t ← sporadic.get st s sc ti
+          let i ← lift (core.num.U64.wrapping_add h.amount t.amount)
+          let s4 ← sporadic.put st s sc hi { h with amount := i }
+          sporadic.put st s4 sc ti { t with amount := 0#u64 }
+        else sporadic.budget_check st ar s a c
+      let i ← obj.Sc.consumed st sc s3
+      let total ← lift (core.num.U64.wrapping_add i c)
+      obj.Sc.set_consumed st sc s3 total
+    else ok s) ⦃ s' => ∃ y,
+      let τ := updKSc σ (scNameA m sc) (.schedContext y n)
+      fl4ChargeHead σ.curSc c.bv σ = ({((), τ)}, False) ∧ SchedSRB st Z m κ s' τ σ.curThread ∧
+      y.scTcb = x.scTcb ∧ scActive y = scActive x ∧ y.scYieldFrom = x.scYieldFrom ∧
+      y.scReplies = x.scReplies ∧ y.scRefillMax = x.scRefillMax ∧
+      WritesIn st s s' (ScObjA sc n) ⦄ := by
+  rw [hb]
+  by_cases hi : σ.curSc ≠ idleScPtr
+  · rw [decide_eq_true hi]
+    simp only [↓reduceIte, cfgResultAssocA]
+    have hActive := I.active hi x n (hcur.symm ▸ hk)
+    have hNotIdle := hcur ▸ hni hi
+    obtain ⟨t, hkt, ht, -⟩ := I.tcb
+    obtain ⟨z, j, hz, hzt⟩ := H.inv.back _ _ _ hkt ht
+    rw [hcur, hk] at hz; cases hz
+    rw [← cfgResultAssocA]
+    refine WP.spec_bind (entryChargeRingA (H.toB _) a hc hcs hcur hk hActive hNotIdle hzt I.notRel
+      hag hlimit hmin c) ?_
+    rintro s' ⟨y, he, hS, hy, w⟩
+    let τ := updKSc σ (scNameA m sc) (.schedContext y n)
+    have hMax : y.scRefillMax = x.scRefillMax := by
+      have e := congrArg SchedContext.scRefillMax hy
+      exact e
+    have hY : scActive y = scActive x := by
+      unfold scActive activeSc
+      rw [hMax]
+    have htY : y.scTcb = x.scTcb := by
+      have e := congrArg SchedContext.scTcb hy
+      exact e
+    have hyf : y.scYieldFrom = x.scYieldFrom := by
+      have e := congrArg SchedContext.scYieldFrom hy
+      exact e
+    refine WP.spec_mono (entryConsumedA hS hc (updKSc_same _ _ _) (hY.trans hActive) hNotIdle
+      (htY.trans hzt) I.notRel c) ?_
+    rintro s'' ⟨hU, hS', w'⟩
+    rw [updKSc_updKSc] at hS'
+    have hRp : y.scReplies = x.scReplies := by
+      have e := congrArg SchedContext.scReplies hy
+      exact e
+    refine ⟨{ y with scConsumed := y.scConsumed + c.bv }, ?_, hS', htY, hY, hyf, hRp, hMax,
+      (w.trans w').mono fun _ h => h.elim id id⟩
+    unfold fl4ChargeHead
+    rw [NonDet.when, if_pos hi, hcur]
+    rw [nd_bind_oneSc (isRoundRobin_eqA hk)] at he ⊢
+    split_ifs at he ⊢ <;> rw [nd_bind_oneSc he] <;> dsimp only <;> rw [hU, updKSc_updKSc]
+  · rw [decide_eq_false hi]
+    simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    refine ⟨x, ?_, ?_, rfl, rfl, rfl, rfl, rfl, WritesIn.refl _ _⟩
+    · unfold fl4ChargeHead
+      rw [NonDet.when, if_neg hi, updKSc_selfA hk]
+      rfl
+    · rw [updKSc_selfA hk]
+      exact H.toB _
+
 end
 
 end Fl4ProofsA64.P3.Sched

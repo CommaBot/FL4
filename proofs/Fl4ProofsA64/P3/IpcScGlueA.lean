@@ -803,6 +803,12 @@ theorem timeoutScOpA_of_sched {S A : Type} {st : machine.Store S} {ar : machine.
   obtain ⟨_, hup⟩ := update_consumed_tcbA H a ht h0 hmax (htu a)
   refine WP.spec_mono hup ?_
   rintro r ⟨y, n, v, hky, hspec, _, hw, H'⟩
+  have hwk : ∀ y2 n2, σ.kheap (specPtr (L.mem s (scA t))) = some (.schedContext y2 n2) → WritesIn st s r.2
+      (fun b => (L.mem s (scA t)).val ≤ b.val ∧ b.val < (L.mem s (scA t)).val + 2 ^ (n2 + minSchedContextBits)) := by
+    intro y2 n2 h2
+    rw [← hname, hky] at h2
+    cases h2
+    exact hw
   let p := scNameA m (L.mem s (scA t))
   let σ' := updKSc σ p (.schedContext { y with scConsumed := v.bv } n)
   have hkeep : ∀ q o, σ.kheap q = some o → (∀ z k, o ≠ .schedContext z k) → σ'.kheap q = some o := by
@@ -819,7 +825,7 @@ theorem timeoutScOpA_of_sched {S A : Type} {st : machine.Store S} {ar : machine.
     · exact fun q z hz => hkeep q _ hz (by intro z k e; cases e)
     · exact fun q z hz => ⟨z, hkeep q _ hz (by intro z k e; cases e), rfl⟩
     · exact fun q z hz => ⟨z, hkeep q _ hz (by intro z k e; cases e), rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨σ', ?_, ?_, hview, H'⟩
+  refine ⟨σ', ?_, ?_, hview, H', hwk⟩
   · rw [← hname]; exact hspec
   · intro w hwA hwE
     exact hw.2.2 w hwA (fun hwSc => hscOut s σ H w hwE ⟨_, H.rest.scMem t ht h0, y, n, hky, hwSc⟩)
@@ -838,8 +844,8 @@ theorem timeoutScOpA_of_ipcSched {S A : Type} {st : machine.Store S} {ar : machi
   have hop := timeoutScOpA_of_sched (st := st) (ar := ar) (Z := { Z with Q := Q, R := R' })
     (hscOut Q R') hmax htu
   refine WP.spec_mono (hop.upd s a σ t x H ht hni h0) ?_
-  rintro r ⟨σ', hm, hf, hv, H'⟩
-  exact ⟨σ', hm, hf, hv, Q, R', H'⟩
+  rintro r ⟨σ', hm, hf, hv, H', hw⟩
+  exact ⟨σ', hm, hf, hv, ⟨Q, R', H'⟩, hw⟩
 
 /-- The IPC scheduler interfaces and the active-receive frame from placed IPC objects and `SchedSRA`. -/
 theorem ipcSchedOpsA {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]

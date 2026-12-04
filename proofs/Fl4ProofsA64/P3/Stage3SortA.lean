@@ -175,4 +175,37 @@ theorem QKeepA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : σ.
     · obtain ⟨x, hx, k⟩ := R.rt y ho.symm; exact ⟨x, by rw [h, hx], k⟩
     · exact ⟨y, e', id⟩
 
+/-- What the IPC glue needs of a step for `ipcSorted`, `activeReplyScs` and `DeadExtA.replyTcb`: `QKeepA` with the
+SC clause replaced by "`ActRepA` is kept" (a donating reply push grows the stack of an active SC). -/
+structure QSendA (σ σ' : State Unit) : Prop where
+  prio : ∀ t y, σ'.kheap t = some (.tcb y) → ∃ x, σ.kheap t = some (.tcb x) ∧ y.tcbPriority = x.tcbPriority
+  ep : ∀ p x', σ'.kheap p = some (.endpoint x') →
+    ∃ x, σ.kheap p = some (.endpoint x) ∧ x'.epQueue.Sublist x.epQueue
+  ntfn : ∀ p x', σ'.kheap p = some (.notification x') →
+    ∃ x, σ.kheap p = some (.notification x) ∧ x'.ntfnObj.ntfnQueue.Sublist x.ntfnObj.ntfnQueue
+  act : ActRepA σ → ActRepA σ'
+  rt : ∀ p y, σ'.kheap p = some (.reply y) → ∃ x, σ.kheap p = some (.reply x) ∧ (x.replyTcb = none → y.replyTcb = none)
+
+theorem QKeepA.toSend {σ σ' : State Unit} (Q : QKeepA σ σ') : QSendA σ σ' :=
+  ⟨Q.prio, Q.ep, Q.ntfn, fun h => h.of_q Q, Q.rt⟩
+
+theorem IpcSortedA.of_qs {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSortedA E N σ) (Q : QSendA σ σ') :
+    IpcSortedA E N σ' :=
+  h.of_sub Q.prio Q.ep Q.ntfn
+
+theorem QSendA.trans {σ1 σ2 σ3 : State Unit} (h1 : QSendA σ1 σ2) (h2 : QSendA σ2 σ3) : QSendA σ1 σ3 := by
+  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun a => h2.act (h1.act a), fun p y hy => ?_⟩
+  · obtain ⟨y, hy, ey⟩ := h2.prio t x hx
+    obtain ⟨z, hz, ez⟩ := h1.prio t y hy
+    exact ⟨z, hz, ey.trans ez⟩
+  · obtain ⟨y, hy, sy⟩ := h2.ep p x hx
+    obtain ⟨z, hz, sz⟩ := h1.ep p y hy
+    exact ⟨z, hz, sy.trans sz⟩
+  · obtain ⟨y, hy, sy⟩ := h2.ntfn p x hx
+    obtain ⟨z, hz, sz⟩ := h1.ntfn p y hy
+    exact ⟨z, hz, sy.trans sz⟩
+  · obtain ⟨y2, hy2, a2⟩ := h2.rt p y hy
+    obtain ⟨y1, hy1, a1⟩ := h1.rt p y2 hy2
+    exact ⟨y1, hy1, fun h => a2 (a1 h)⟩
+
 end Fl4ProofsA64.P3
