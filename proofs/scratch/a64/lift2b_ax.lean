@@ -1,3 +1,7 @@
+import Fl4ProofsA64.P3.Stage3SendDonateKeepA
+import Fl4ProofsA64.P3.Stage3SendDonateArmA
+import Fl4ProofsA64.P3.Stage3SendFaultSpecA
+import Fl4ProofsA64.P3.Stage3SendFaultValidA
 import Fl4ProofsA64
 import Fl4ProofsA64.P3.Stage3ReplyDetachedA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
@@ -482,3 +486,50 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.sendIpc_noGrant_cdA
 #print axioms Fl4ProofsA64.P3.sendIpc_noGrant_senderA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sndRunA
+#print axioms Fl4ProofsA64.P3.Sched.RfKA.ofKh
+#print axioms Fl4ProofsA64.P3.Sched.RfKA.upd
+#print axioms Fl4ProofsA64.P3.Sched.eqPres_rfA
+#print axioms Fl4ProofsA64.P3.Sched.asUser_rfA
+#print axioms Fl4ProofsA64.P3.Sched.doMachineOp_rfA
+#print axioms Fl4ProofsA64.P3.Sched.threadSet_rfA
+#print axioms Fl4ProofsA64.P3.Sched.setThreadState_rfA
+#print axioms Fl4ProofsA64.P3.Sched.setReplyObjRef_rfA
+#print axioms Fl4ProofsA64.P3.Sched.updateSc_rfA
+#print axioms Fl4ProofsA64.P3.Sched.tcbSchedDeq_khA
+#print axioms Fl4ProofsA64.P3.Sched.tcbSchedDeq_rfA
+#print axioms Fl4ProofsA64.P3.Sched.tcbReleaseRemove_khA
+#print axioms Fl4ProofsA64.P3.Sched.tcbReleaseRemove_rfA
+#print axioms Fl4ProofsA64.P3.Sched.rescheduleRequired_rfA
+#print axioms Fl4ProofsA64.P3.Sched.schedContextDonate_genA
+#print axioms Fl4ProofsA64.P3.Sched.schedContextDonate_rfA
+#print axioms Fl4ProofsA64.P3.Sched.StKA.ofKh
+#print axioms Fl4ProofsA64.P3.Sched.StKA.upd
+#print axioms Fl4ProofsA64.P3.Sched.eqPres_stkA
+#print axioms Fl4ProofsA64.P3.Sched.updateSc_stkA
+#print axioms Fl4ProofsA64.P3.Sched.schedContextDonate_stkA
+#print axioms Fl4ProofsA64.P3.Sched.bindScReply_stkA
+#print axioms Fl4ProofsA64.P3.Sched.StIs.stk
+#print axioms Fl4ProofsA64.P3.Sched.bindScReply_rfA
+#print axioms Fl4ProofsA64.P3.Sched.replyPush_rfA
+#print axioms Fl4ProofsA64.P3.Sched.replyUnlinkTcb_rfA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_rfA
+#print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_donPushA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_push_senderA
+#print axioms Fl4ProofsA64.P3.donFpA_splitA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendDonateA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendDonateDispA
+#print axioms Fl4ProofsA64.P3.Sched.PresR.zipWithMx_memA
+#print axioms Fl4ProofsA64.P3.Sched.setMrs_genA
+#print axioms Fl4ProofsA64.P3.Sched.makeFaultMsg_genA
+#print axioms Fl4ProofsA64.P3.Sched.doFaultTransfer_genA
+#print axioms Fl4ProofsA64.P3.Sched.updateConsumed_sikA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_fault_genA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_any_ufrA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_any_sikA
+#print axioms Fl4ProofsA64.P3.Sched.replyPush_noDon_sikA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_ufrFA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_sikFA
+#print axioms Fl4ProofsA64.P3.Sched.FaultIsA.sik
+#print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_any_tkA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_schedValidFA

@@ -1919,3 +1919,7 @@ import Fl4ProofsA64.P3.Stage3IpcFl4KeepA
 import Fl4ProofsA64.P3.EpSendFpA
 import Fl4ProofsA64.P3.Stage3SendNarrowA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
+import Fl4ProofsA64.P3.Stage3SendDonateKeepA
+import Fl4ProofsA64.P3.Stage3SendDonateArmA
+import Fl4ProofsA64.P3.Stage3SendFaultSpecA
+import Fl4ProofsA64.P3.Stage3SendFaultValidA

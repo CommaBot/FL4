@@ -445,7 +445,7 @@ theorem JSyscallA.sendRecvA
       exact ⟨rfl, fun _ h => by cases h⟩
   have wk : NtfnWaitKeepA Z.T N (L.mem s1) (L.mem s2) :=
     J1.ntfnWait_sendA htZ hp hd hdb (wn.mono fun _ h => Or.inl h)
-  have wI : WritesIn st s1 s2 (IpcFpA st Z E Rp Bf m σ1 s1) := w
+  have wI : WritesIn st s1 s2 (fun b => IpcFpA st Z E Rp Bf m σ1 s1 b ∨ RepWA Rp b) := WritesIn.mono w fun _ => Or.inl
   have wN : WritesIn st s1 s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ1 s1 b ∨ BufW Bf b) :=
     w.mono fun _ h => h.elim (ewrite_stepNA_buf J1.sr.core.tcbs) fun h => Or.inl (Or.inl (Or.inl h))
   have notM : ∀ c < n, ¬ M (m.idleThreadOf c) := by
@@ -483,7 +483,7 @@ theorem JSyscallA.sendRecvA
   refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, ?_⟩
   exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (by rw [kb1]; exact hXvs) hXvc (fun _ _ => rfl) (BlkOK.bxi blk2) sysl symL
-    userOK j7 sr2 E2 ntfn (J1.reply_ipcA wI K) K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
+    userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
 
 /-- **The arm in the dispatch top's shape** (module docstring). -/

@@ -8,7 +8,8 @@ receiver's buffer words and user memory).
   `buf_ksA`.
 * **`JStage3A.of_ipcStepUA`**: `of_ipcStepA` over it.
 
-As `of_schedWrU`, both take `hXvs` (buffer words off the VSpace words) and `hXvc` (off the VCPU words): no record
+Both take the reply stacks after the step (`stack'`) with the dead reply objects off them (`hdr`). As
+`of_schedWrU`, both take `hXvs` (buffer words off the VSpace words) and `hXvc` (off the VCPU words): no record
 field gives them (reported for record edit #8). New module.
 -/
 import Fl4ProofsA64.P3.Stage3IpcGlueA
@@ -49,7 +50,8 @@ theorem JStage3A.of_stepFinUA
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
     (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
@@ -57,7 +59,7 @@ theorem JStage3A.of_stepFinUA
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
+      Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
   have kb : L.ksb s' = L.ksb s := w.1
   have bks : ∀ b, (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + 788736 → ¬ BufW Bf b := fun b h1 h2 hb => by
     have hksz : ksSizeA = 788736 := rfl
@@ -124,7 +126,7 @@ theorem JStage3A.of_stepFinUA
         have hksz : ksSizeA = 788736 := rfl
         exact w.mem_eq hal (fun h => h.elim (J.irq_offStepNA hi) (bks _ (by omega) (by omega))))⟩, J.j5.2.1,
       fun y hy hn => by rw [osk.capA hy]; exact J.j5.2.2 y hy hn⟩
-  exact JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := hXvc) (Q := Q) (Rl := Rl)
+  exact JStage3A.of_schedWrXS (hdr := hdr) (symL := symL) (schedValid := schedValid) (vcX := hXvc) (Q := Q) (Rl := Rl)
     (curOf := curOf) (curScOf := curScOf) (a' := a) J J.bufXOffA hXvs bufAl w HS SSz hz J.j.1.ar hcurOf sys sq poolOff
     sr scCov ep ntfn reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7
 
@@ -145,7 +147,8 @@ theorem JStage3A.of_ipcStepUA
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (K : IpcKeepA σ σ')
     (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O))
@@ -153,7 +156,7 @@ theorem JStage3A.of_ipcStepUA
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
+      Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
   have at_ : ∀ t ∈ Z.T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) := fun t ht => by
     obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
     exact ⟨x, hx⟩
@@ -204,7 +207,7 @@ theorem JStage3A.of_ipcStepUA
     · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
       obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
       exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
-  exact J.of_stepFinUA w HS SSz hz hXvs hXvc hcurOf bxi sysl symL userOK j7 sr ep ntfn reply bufCover bufAl idle mcp yr sinv
+  exact J.of_stepFinUA w HS SSz hz hXvs hXvc hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
     sidle runVcpu blkQ schedValid
 
 end

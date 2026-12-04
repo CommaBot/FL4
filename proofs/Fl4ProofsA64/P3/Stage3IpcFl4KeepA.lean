@@ -38,6 +38,9 @@ def IpcFpA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (E Rp : Set 
     (Bf : Set (U64 × Fl4SpecA64.Word)) (m : Fl4SpecA64.McState) (σ : Fl4SpecA64.State Unit) (s : S) (b : U64) : Prop :=
   EWrite Z.T E Rp Bf b ∨ MWrA (st := st) Z m σ s b
 
+/-- A word of one of the reply objects (the donating reply push's extra words over `IpcFpA`). -/
+def RepWA (Rp : Set U64) (b : U64) : Prop := ∃ r ∈ Rp, r.val ≤ b.val ∧ b.val < r.val + 32
+
 /-- The block word and `Ep` links of the TCBs waiting on a notification are kept. -/
 def NtfnWaitKeepA (T N : Set U64) (m m' : U64 → U64) : Prop :=
   ∀ y ∈ T, m (Notif.tBlockA y) ∈ N →
@@ -96,14 +99,19 @@ theorem JStage3A.tcbWord_offIpcA {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096
     · exact other u hu 3488#u64 (by simp) (by simpa using h.2.2.2.2.1) e
     · rw [inqA_eq] at e; exact other u hu _ (by simp) (by simpa using h.2.2.2.2.2) e
 
-theorem JStage3A.tcbKept_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)) {t K : U64} (ht : t ∈ Z.T)
+theorem JStage3A.tcbKept_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b))
+    {t K : U64} (ht : t ∈ Z.T)
     (hK : K.val < 4096) (h8 : K.val % 8 = 0) (hw : ¬ TWOffN K.val)
     (h : K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) :
     L.mem s' (wa t K) = L.mem s (wa t K) :=
-  w.mem_eq (field_aligned (J.sr.core.tcbs t ht) hK h8) (J.tcbWord_offIpcA ht hK hw h)
+  w.mem_eq (field_aligned (J.sr.core.tcbs t ht) hK h8) fun c => c.elim (J.tcbWord_offIpcA ht hK hw h) fun ⟨r, hr, c⟩ => by
+    have hfit := (J.sr.core.tcbs t ht).fits
+    have hv : (wa t K).val = t.val + K.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+    have := J.iplaced.e.rt r hr t ht
+    omega
 
 /-- **`of_ipcStepUA`'s `tw`.** -/
-theorem JStage3A.tw_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)) :
+theorem JStage3A.tw_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) :
     ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O) := fun t ht O h h8 =>
   J.tcbKept_ipcA w ht (by omega) h8 (by unfold TWOffN; omega) (by omega)
@@ -121,7 +129,7 @@ theorem JStage3A.stKept_ipcA (K : SIKA i M Nq don σ σ') (E' : EpStateRel Z.T E
   rw [r'.st, r.st, g.st.resolve_right fun c => hM c.1]
 
 /-- **`RunVcpuInv`** across the send: the movers run no VCPU. -/
-theorem JStage3A.runVcpu_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)) (K : SIKA i M Nq don σ σ')
+theorem JStage3A.runVcpu_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) (K : SIKA i M Nq don σ σ')
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (hMv : ∀ t ∈ Z.T, M (specPtr t) → L.mem s (Fl4ProofsA64.P1.stA t) ≠ sched.TS_RUNNING_VM) :
     RunVcpuInv st Z.T s' := fun t ht h0 => by
@@ -134,7 +142,7 @@ theorem JStage3A.runVcpu_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)
 
 /-- **`NtfnStateRel` at the new state** (module docstring): `hMs` the movers wait on no notification before, `hMs'`
 nor after. -/
-theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)) (K : SIKA i M Nq don σ σ')
+theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) (K : SIKA i M Nq don σ σ')
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
     (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
       ∀ p, x.tcbState ≠ .blockedOnNotification p)
@@ -148,9 +156,15 @@ theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)) (
     have hv : (wa q O).val = q.val + O.val := Notif.nfield_val hna (by omega)
     refine w.mem_eq (Notif.nfield_aligned hna (by omega) h2) ?_
     have hw : IpcObjWA N E Rp (wa q O) := Or.inl ⟨q, hq, by omega, by omega⟩
-    rintro (c | c)
+    rintro ((c | c) | ⟨r, hr, c⟩)
     · exact nw_not_efoot hP hq (by omega) (by omega) c.foot
     · exact J.ipc_offMwrA hw c
+    · have hqH : H q = some .ntfn := J.utIpc.ntfn q hq
+      have hrH : H r = some .reply := J.utIpc.reply r hr
+      have := J.sys.ent.heap.disj q _ r _ hqH hrH (fun e => by rw [e, hrH] at hqH; cases hqH)
+      have hv : (wa q O).val = q.val + O.val := Notif.nfield_val hna (by omega)
+      simp only [HKind.bits] at this
+      omega
   refine ⟨fun q hq => ?_, fun t ht => ?_⟩
   · obtain ⟨x, hx, hr⟩ := J.ntfn.ntfn q hq
     refine ⟨x, K.ntfnF hx, hr.frame ?_ fun y _ hm => ?_⟩
