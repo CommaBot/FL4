@@ -19,7 +19,7 @@ def appendQA (s : S) (t : U64) (Q : U64 → U64 → List U64) : U64 → U64 → 
   if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then Q
   else Function.update Q c (Function.update (Q c) p (Q c p ++ [t]))
 
-private theorem append_coreA {T Cs : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+theorem append_coreA {T Cs : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
     {s : S} (H : SchedCoreA st T Cs s Q R) (hcpu : L.cpu s ∈ Cs) {t : U64} (ht : t ∈ T)
     (hr : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) :
     sched.append st s t ⦃ s' => SchedCoreA st T Cs s' (appendQA (st := st) s t Q) R ∧

@@ -150,6 +150,12 @@ theorem schedule_phasesA (s : S) (a : A) :
     · rw [if_neg choose, if_neg choose]
       exact candidateValueEqA s2 a1 _ was
 
+theorem reachedResultA {α : Type} {r : Result α} {P : α → Prop}
+    (step : r ⦃ P ⦄) : r ⦃ v => r = ok v ∧ P v ⦄ := by
+  obtain ⟨v, eq, post⟩ := spec_ex_fd step
+  rw [eq, WP.spec_ok]
+  exact ⟨rfl, post⟩
+
 private theorem setActionStepA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ)
     (w : U64) {act : SchedulerAction} (encode : act = actOfA w)
@@ -166,6 +172,69 @@ private theorem setActionStepA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   exact ⟨⟨H.sched.set_action w encode (fun t e => (noSwitch (specPtr t) e).elim), states, mcp, links⟩,
     MFrA.of_sw rfl f⟩
 
+private theorem setActionWordsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) (v : U64) :
+    sched.set_action st s v ⦃ s' => DomWordsA (st := st) s s' ⦄ := by
+  refine WP.spec_mono (sched.set_action.spec s v) ?_
+  rintro s' rfl
+  have fit := H.ksFit
+  have al := H.ksb_al
+  have big : ksSizeA = 788736 := rfl
+  obtain ⟨n, _, hn, cs⟩ := H.csN
+  have hc : (L.cpu s).val < 128 := by have := (cs _).1 H.sch.cpuCs; omega
+  have va := nodeAt_valSc (s := s) (c := L.cpu s) (o := layout.node.SCHED_ACTION) fit hc
+    (by simp [layout.node.SCHED_ACTION])
+  have e : (layout.node.SCHED_ACTION).val = 16 := by simp [layout.node.SCHED_ACTION]
+  refine ⟨L.ksb_wr _ _ _, L.cpu_wr _ _ _, fun b ab lo hi => ?_⟩
+  exact L.mem_wr_ne (by unfold Aligned; omega) ab (by omega)
+
+/-- A scheduler-queue footprint with node offsets from 136 keeps the domain words. -/
+theorem SchedSRN.domWords_qfoot {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
+    (w : WritesIn st s s' (L.QFoot s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t)) :
+    DomWordsA (st := st) s s' := by
+  refine ⟨w.1, w.2.1, fun b ab lo hi => ?_⟩
+  have fit := H.ksFit
+  have al := H.ksb_al
+  have big : ksSizeA = 788736 := rfl
+  have mem (u : U64) (hu : u ∈ t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) : u ∈ Z.T := by
+    rcases List.mem_cons.1 hu with rfl | hu
+    · exact ht
+    · exact H.core.memT (H.core.aff t ht) (H.core.prio t ht) hu
+  have tcbOff (u : U64) (hu : u ∈ Z.T) (c : U64)
+      (h : c = scA u ∨ c = nextA .Sched u ∨ c = prevA .Sched u ∨ c = inqA u) : c ≠ b := by
+    intro e
+    have hfit := (H.core.tcbs u hu).fits
+    have hv (K : U64) (hK : K.val < 4096) : (core.num.U64.wrapping_add u K).val = u.val + K.val := by
+      rw [wa_valm]; omega
+    have hin : u.val ≤ c.val ∧ c.val < u.val + 4096 := by
+      rcases h with h | h | h | h
+      · change c = core.num.U64.wrapping_add u 3464#u64 at h
+        rw [h, hv _ (by simp)]; simp
+      · change c = core.num.U64.wrapping_add u 3480#u64 at h
+        rw [h, hv _ (by simp)]; simp
+      · change c = core.num.U64.wrapping_add u 3488#u64 at h
+        rw [h, hv _ (by simp)]; simp
+      · change c = core.num.U64.wrapping_add u 3592#u64 at h
+        rw [h, hv _ (by simp)]; simp
+    have out := H.tcb_ks hu
+    rw [e] at hin
+    omega
+  have nodeOff (c o : U64) (hc : c ∈ Z.Cs) (ho : o.val < 4288) : L.nodeAt s c o ≠ b := by
+    intro e
+    obtain ⟨n, _, hn, cs⟩ := H.csN
+    have hc' : c.val < 128 := by have := (cs c).1 hc; omega
+    have v := nodeAt_valSc (s := s) (o := o) fit hc' ho
+    rw [e] at v
+    omega
+  refine w.mem_eq ab fun h => ?_
+  rcases h with ⟨u, hu, e | e⟩ | ⟨o, -, ho, -, e⟩ | e | ⟨o, -, ho, -, e⟩
+  · exact tcbOff u (mem u hu) b (Or.inr (Or.inl e)) rfl
+  · exact tcbOff u (mem u hu) b (Or.inr (Or.inr (Or.inl e))) rfl
+  · exact nodeOff _ o (H.core.aff t ht) ho e.symm
+  · exact tcbOff t ht b (Or.inr (Or.inr (Or.inr e))) rfl
+  · exact nodeOff _ o H.sch.cpuCs ho e.symm
+
 private theorem schedulerPushA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ)
     {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
@@ -174,7 +243,8 @@ private theorem schedulerPushA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       ∃ τ Q, tcbSchedAction (Z := Unit) (if append then tcbSchedAppend else tcbSchedEnqueue) (specPtr t) σ =
           ({((), τ)}, False) ∧
         τ.kheap = σ.kheap ∧ τ.releaseQueue = σ.releaseQueue ∧ τ.schedulerAction = σ.schedulerAction ∧ SFixA σ τ ∧
-        YieldQueueRelA (st := st) {Z with Q := Q} m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ ∧ DomKeepA σ τ ⦄ := by
+        YieldQueueRelA (st := st) {Z with Q := Q} m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ ∧ DomKeepA σ τ ∧
+        DomWordsA (st := st) s s' ⦄ := by
   obtain ⟨runnable, rel⟩ := schedulable_partsA run
   have linked : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 := (H.sched.relOn ht hon).2 rel
   cases append
@@ -188,14 +258,19 @@ private theorem schedulerPushA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have w' := w.mono fun _ h => H.sched.toSchedSRN.enq_swr ht h
     obtain ⟨states, mcp, links⟩ := yieldQueueFrameA H.sched H.states H.mcp H.links heap
       (w'.mono fun _ a => Or.inr a)
-    refine ⟨τ, _, eq.trans abs, heap, queue, action, ?_, ⟨hs, states, mcp, links⟩, MFrA.of_sw heap w', ?_⟩
+    refine ⟨τ, _, eq.trans abs, heap, queue, action, ?_, ⟨hs, states, mcp, links⟩, MFrA.of_sw heap w', ?_,
+      H.sched.toSchedSRN.domWords_qfoot ht w⟩
     · rw [← tau]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [← tau]
       exact ⟨rfl, rfl, rfl⟩
   · simp only [↓reduceIte]
-    refine WP.spec_mono (append_refines_localA H.sched ht hon (fun _ => linked) runnable) ?_
-    rintro s' ⟨τ, abs, heap, queue, action, fix, hs, w⟩
+    refine WP.spec_mono (reachedResultA (append_refines_localA H.sched ht hon (fun _ => linked) runnable)) ?_
+    rintro s' ⟨reached, τ, abs, heap, queue, action, fix, hs, w⟩
+    have words : DomWordsA (st := st) s s' := by
+      have core := append_coreA H.sched.core H.sched.sch.cpuCs ht (fun _ => linked)
+      rw [reached, WP.spec_ok] at core
+      exact H.sched.toSchedSRN.domWords_qfoot ht core.2
     obtain ⟨states, mcp, links⟩ := yieldQueueFrameA H.sched H.states H.mcp H.links heap
       (w.mono fun _ a => Or.inr a)
     refine ⟨τ, _, abs, heap, queue, action, fix, ⟨hs, states, mcp, links⟩, MFrA.of_sw heap w, ?_⟩
@@ -204,7 +279,7 @@ private theorem schedulerPushA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [eq] at abs
     have tau := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst abs))).2
     rw [← tau]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl⟩, words⟩
 
 
 private def candidateThenChooseA (limit : Nat) (t : ObjRef) (tail : Bool) : SMonad Unit Unit := do
@@ -352,7 +427,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (idleNotRunnable : σ.curThread = σ.idleThread → was = false)
     (domain : ∀ Q s1 σ1,
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
-      SchedFrameA σ σ1 → DomKeepA σ σ1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
+      SchedFrameA σ σ1 → DomKeepA σ σ1 → DomWordsA (st := st) s s1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
     (roots : ∀ Q s1 σ1,
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
       SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
@@ -367,9 +442,13 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         (if tail then sched.append st s t else sched.enqueue st s t) := by cases tail <;> rfl
     rw [put]
     refine WP.spec_bind (schedulerPushA H ht hon run tail) ?_
-    rintro s1 ⟨σ1, Q1, push, _, _, _, _, H1, F1, D1⟩
-    refine WP.spec_bind (setActionStepA H1 sched.ACTION_CHOOSE_NEW chooseWordA (by intro t eq; cases eq)) ?_
-    rintro s2 ⟨H2, F2⟩
+    rintro s1 ⟨σ1, Q1, push, _, _, _, _, H1, F1, D1, W1⟩
+    refine WP.spec_bind (reachedResultA (setActionStepA H1 sched.ACTION_CHOOSE_NEW chooseWordA (by intro t eq; cases eq))) ?_
+    rintro s2 ⟨e2, H2, F2⟩
+    have W2 : DomWordsA (st := st) s s2 := by
+      have step := setActionWordsA H1.sched.toSchedSRN sched.ACTION_CHOOSE_NEW
+      rw [e2, WP.spec_ok] at step
+      exact W1.trans step
     have frame := F1.trans F2 rfl rfl
     let σ2 := {σ1 with schedulerAction := .chooseNewThread}
     have S1 : SchedFrameA σ σ1 :=
@@ -377,7 +456,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         (specPtr t))).pres σ ((), σ1) (by rw [push]; exact Set.mem_singleton _)
     have S2 : SchedFrameA σ σ2 := PreO.trans S1 (SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl rfl rfl)
     have D2 : DomKeepA σ σ2 := D1.trans ⟨rfl, rfl, rfl⟩
-    have spec := schedule_choose_new_refinesA H2 P (domain Q1 s2 σ2 H2 frame S2 D2)
+    have spec := schedule_choose_new_refinesA H2 P (domain Q1 s2 σ2 H2 frame S2 D2 W2)
       (fun s3 σ3 H3 F3 S3 => roots Q1 s3 σ3 H3 (frame.trans F3 rfl rfl) (PreO.trans S2 S3))
     refine WP.spec_mono spec ?_
     rintro r ⟨τ, Q, writes, abs, root, rel, frame'⟩
@@ -404,20 +483,21 @@ private theorem pushCurrentA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
         ({((), τ)}, False) ∧ τ.kheap = σ.kheap ∧ τ.releaseQueue = σ.releaseQueue ∧
         τ.schedulerAction = σ.schedulerAction ∧ SFixA σ τ ∧
         YieldQueueRelA (st := st) {Z with Q := Q} m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ ∧
-        SchedFrameA σ τ ∧ DomKeepA σ τ ⦄ := by
+        SchedFrameA σ τ ∧ DomKeepA σ τ ∧ DomWordsA (st := st) s s' ⦄ := by
   cases was
   · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ, Z.Q, rfl, rfl, rfl, rfl, SFixA.refl _, H, MFrA.refl _ _ _ _, PreO.refl σ, DomKeepA.refl σ⟩
+    exact ⟨σ, Z.Q, rfl, rfl, rfl, rfl, SFixA.refl _, H, MFrA.refl _ _ _ _, PreO.refl σ, DomKeepA.refl σ,
+      DomWordsA.refl s⟩
   · have run : schedulable (specPtr (L.curW s)) σ = true := by
       rw [← H.sched.sch.curThread]
       exact value.symm
     simp only [↓reduceIte]
     refine WP.spec_mono (schedulerPushA H H.sched.curT H.sched.curOn run false) ?_
-    rintro s' ⟨τ, Q, e, heap, release, act, fix, rel, frame, kept⟩
+    rintro s' ⟨τ, Q, e, heap, release, act, fix, rel, frame, kept, words⟩
     refine ⟨τ, Q, ?_, heap, release, act, fix, rel, frame,
       (inferInstance : SPresInst (tcbSchedAction (Z := Unit) tcbSchedEnqueue (specPtr (L.curW s)))).pres σ ((), τ)
         (by rw [show tcbSchedAction (Z := Unit) tcbSchedEnqueue (specPtr (L.curW s)) σ = ({((), τ)}, False) from e]
-            exact Set.mem_singleton _), kept⟩
+            exact Set.mem_singleton _), kept, words⟩
     simpa only [NonDet.when, ↓reduceIte, Bool.false_eq_true, H.sched.sch.curThread] using e
 
 /-- Select the next thread for each of the three action words. The
@@ -428,7 +508,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar) (AI : ActIdleA σ)
     (domain : ∀ Q s1 σ1,
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
-      SchedFrameA σ σ1 → DomKeepA σ σ1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
+      SchedFrameA σ σ1 → DomKeepA σ σ1 → DomWordsA (st := st) s s1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
     (roots : ∀ Q s1 σ1,
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
       SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
@@ -471,7 +551,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       rw [H.sched.sch.curThread]
     rw [runEq, bind_ok]
     refine WP.spec_bind (pushCurrentA H was rfl) ?_
-    rintro s1 ⟨σ1, Q1, enq, heap, released, action, fix, H1, F1, S1, D1⟩
+    rintro s1 ⟨σ1, Q1, enq, heap, released, action, fix, H1, F1, S1, D1, W1⟩
     have abstractStep (branch : SMonad Unit Unit) {τ : State Unit}
         (choose : (match σ.schedulerAction with
           | .resumeCurThread => pure ()
@@ -485,7 +565,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     by_cases choose : w = sched.ACTION_CHOOSE_NEW
     · rw [if_pos choose]
       have hchoose : σ.schedulerAction = .chooseNewThread := (act.trans (congrArg actOfA choose)).trans chooseWordA.symm
-      refine WP.spec_mono (schedule_choose_new_refinesA H1 P (domain Q1 s1 σ1 H1 F1 S1 D1)
+      refine WP.spec_mono (schedule_choose_new_refinesA H1 P (domain Q1 s1 σ1 H1 F1 S1 D1 W1)
         (fun s2 σ2 H2 F2 S2 => roots Q1 s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2))) ?_
       rintro r ⟨τ, Q, writes, abs, root, rel, frame⟩
       rw [F1.wr.2.1] at root
@@ -516,7 +596,8 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
           rw [hstate] at wrong
           cases wrong
       refine WP.spec_mono (candidate_refinesA H1 P ht hon fresh was notIdle
-        (fun Q s2 σ2 H2 F2 S2 D2 => domain Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2) (D1.trans D2))
+        (fun Q s2 σ2 H2 F2 S2 D2 W2 => domain Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2) (D1.trans D2)
+          (W1.trans W2))
         (fun Q s2 σ2 H2 F2 S2 => roots Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2))) ?_
       rintro r ⟨τ, Q, writes, abs, root | silent, rel, frame⟩
       · rw [F1.wr.2.1] at root
@@ -553,14 +634,16 @@ structure ScheduleTailInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s :
     scheduleIncomingStepA σ0 (scNameA m (L.mem s0 (scA (L.curW s0)))) σ0 = ({((), σ1)}, False) →
     σ1.reprogramTimer = true → OutgoingChargeA m σ1
   ticks : ScCfgTimeAgreeA ar a
-  timer : ∀ C σ0 s1 σ1,
+  timer : ∀ C σ0 s0 s1 σ1,
+    sched.set_action st s sched.ACTION_RESUME_CURRENT = ok s0 →
+    sched.switch_sched_context st ar s0 a = ok (s1, a) →
     fl4SwitchSchedContext (Z := Unit) σ0 = ({((), σ1)}, False) →
     σ0 = resetActionA σ → MFrA (st := st) Z m s s1 σ σ1 →
     YieldQueueRelA (st := st) {Z with curScOf := C} m κ s1 σ1 →
     σ1.reprogramTimer = true →
     ScheduleTimerInputsA (st := st) s1 σ1 view ∧ SniHypA ar timer a (L.cpu s1).val
-  silent : ∀ C s1 σ1, YieldQueueRelA (st := st) {Z with curScOf := C} m κ s1 σ1 →
-    MFrA (st := st) Z m s s1 σ σ1 → SilentScheduleIpiA (st := st) s1
+  silent : ∀ s0 s1, sched.set_action st s sched.ACTION_RESUME_CURRENT = ok s0 →
+    sched.switch_sched_context st ar s0 a = ok (s1, a) → SilentScheduleIpiA (st := st) s1
 
 private theorem selectResetKeepsContextA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s s1 : S} {σ : State Unit} (H1 : YieldQueueRelA (st := st) Z m κ s1 (resetActionA σ))
@@ -596,25 +679,26 @@ theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       YieldQueueRelA (st := st) {Z with curScOf := C} m κ r.1 τ ∧
       MFrA (st := st) Z m s r.1 σ τ ⦄ := by
   unfold scheduleTailA
-  refine WP.spec_bind (setActionStepA H sched.ACTION_RESUME_CURRENT resumeWordA (by intro t eq; cases eq)) ?_
-  rintro s0 ⟨H0, F0⟩
+  refine WP.spec_bind (reachedResultA (setActionStepA H sched.ACTION_RESUME_CURRENT resumeWordA
+    (by intro t eq; cases eq))) ?_
+  rintro s0 ⟨acted, H0, F0⟩
   let σ0 := resetActionA σ
   let word := L.mem s0 (scA (L.curW s0))
   have ready := selectResetKeepsContextA H0 inputs.context
   obtain ⟨t, ht, hc, link⟩ := ready.selected
   have account := switch_sched_context_refinesA H0 ht hc rfl link ready.refresh
     (fun s1 σ1 H1 F1 h => inputs.charge s0 σ0 s1 σ1 H0 rfl F0 H1 F1 h) minAgree inputs.ticks
-  refine WP.spec_bind account ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, sw, same, H1, F1⟩
+  refine WP.spec_bind (reachedResultA account) ?_
+  rintro ⟨s1, a1⟩ ⟨switched, σ1, sw, same, H1, F1⟩
   change a1 = a at same
   subst a1
   simp only [uncurry_apply_pair]
   let C := Function.update Z.curScOf m.curCore (scNameA m word)
   have F01 := F0.trans F1 rfl rfl
-  have time := inputs.timer C σ0 s1 σ1 sw rfl F01 H1
+  have time := inputs.timer C σ0 s0 s1 σ1 acted switched sw rfl F01 H1
   refine WP.spec_mono (schedule_timer_tail_refinesA H1 view domains
     (fun h => (time h).1) (fun h => (time h).2)
-    (fun s2 σ2 H2 F2 => inputs.silent C s2 σ2 H2 (F01.trans F2 rfl rfl))) ?_
+    (inputs.silent s0 s1 acted switched)) ?_
   rintro r ⟨τ, step, H2, F2⟩
   refine ⟨τ, C, ?_, H2, F01.trans F2 rfl rfl⟩
   rw [nd_bind_oneSc (resetActionSpecA σ)]
@@ -624,12 +708,6 @@ theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   rw [nd_gets_bindSc]
   exact step
 
-theorem reachedResultA {α : Type} {r : Result α} {P : α → Prop}
-    (step : r ⦃ P ⦄) : r ⦃ v => r = ok v ∧ P v ⦄ := by
-  obtain ⟨v, eq, post⟩ := spec_ex_fd step
-  rw [eq, WP.spec_ok]
-  exact ⟨rfl, post⟩
-
 /-- [J] The frozen selection projections. Each observation is tied to
 the frame from the state following the wake step. -/
 structure ScheduleSelectionInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (a : A)
@@ -637,7 +715,7 @@ structure ScheduleSelectionInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64)
   action : ActIdleA σ
   domain : ∀ Q s1 σ1,
     YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
-    SchedFrameA σ σ1 → DomKeepA σ σ1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1
+    SchedFrameA σ σ1 → DomKeepA σ σ1 → DomWordsA (st := st) s s1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1
   roots : ∀ Q s1 σ1,
     YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
     SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
