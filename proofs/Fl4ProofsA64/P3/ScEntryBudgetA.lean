@@ -526,14 +526,18 @@ theorem charge_budget_falseFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
     rfl
 
 
+/-- `rescheduleRequired` then the timer flag (the tail of `fl4ChargeBudget`'s schedulable branch). -/
+def reschedReprogA : SMonad Unit Unit := do
+  rescheduleRequired
+  NonDet.modify fun v : State Unit => { v with reprogramTimer := true }
+
 /-- The spec steps of a budget charge without the timeout send: the head charge and the consumed reset, then for a
 schedulable current thread the requeue (`entryRequeueA`) and `rescheduleRequired` with the timer flag. -/
 def ChargeStepsA (σ τ : State Unit) : Prop :=
   ∃ y n, (∀ z k, σ.kheap σ.curSc = some (.schedContext z k) → y.scTcb = z.scTcb) ∧ ((schedulable σ.curThread { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } = true ∧
       ∃ σ3, entryRequeueA σ.curSc σ.curThread { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } =
           ({((), σ3)}, False) ∧
-        (do rescheduleRequired (Z := Unit)
-            NonDet.modify fun v : State Unit => { v with reprogramTimer := true }) σ3 = ({((), τ)}, False)) ∨
+        reschedReprogA σ3 = ({((), τ)}, False)) ∨
     (schedulable σ.curThread { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } = false ∧
       τ = { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 }))
 
