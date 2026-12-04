@@ -146,7 +146,8 @@ structure VcpuStateSnapA (V : Set U64) (m : U64 → U64) (σ : Fl4SpecA64.State 
     m (core.num.U64.wrapping_add v 16#u64) =
       (if x.vcpuVppiMasked .vppiEventIRQ_VTimer then 1#u64 else 0#u64) ∧
     (m (core.num.U64.wrapping_add v 32#u64)).bv = x.vcpuExt.runOffset ∧
-    (m (core.num.U64.wrapping_add v 40#u64)).bv = x.vcpuExt.runOutMask
+    (m (core.num.U64.wrapping_add v 40#u64)).bv = x.vcpuExt.runOutMask ∧
+    (m (core.num.U64.wrapping_add v 8#u64)).val ≤ 128
   /-- (record edit #8b-C, item 17) The run-out mask is within `vcpu_state_mask::ALL`. -/
   mask : ∀ v ∈ V, ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) →
     x.vcpuExt.runOutMask &&& ~~~Fl4SpecA64.smAll = 0
@@ -770,13 +771,14 @@ theorem VcpuStateSnapA.keepA {V : Set U64} {m m' : U64 → U64} {σ σ' : Fl4Spe
       σ.kheap (specPtr v) = some (.archObj (.vcpu x)))
     (h : VcpuStateSnapA V m σ) : VcpuStateSnapA V m' σ' := by
   refine ⟨fun v hv x hx => ?_, fun v hv x hx => h.mask v hv x (hk v hv x hx)⟩
-  obtain ⟨h1, h2, h3, h4⟩ := h.snap v hv x (hk v hv x hx)
-  refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h.snap v hv x (hk v hv x hx)
+  refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨o1, o2⟩ := snapOffA i hi
     rw [hw v hv _ o1 o2]; exact h1 i hi
   · rw [hw v hv 16#u64 (by simp) (by simp)]; exact h2
   · rw [hw v hv 32#u64 (by simp) (by simp)]; exact h3
   · rw [hw v hv 40#u64 (by simp) (by simp)]; exact h4
+  · rw [hw v hv 8#u64 (by simp) (by simp)]; exact h5
 
 /-- **A VCPU word is no slot-write word**: aligned, in no `OS` slot (`vcOS`) and no TCB's low words (the VCPU is
 an `other 12` heap object, apart from every TCB). -/

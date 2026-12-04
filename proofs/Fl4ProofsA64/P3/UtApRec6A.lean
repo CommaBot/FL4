@@ -325,10 +325,11 @@ theorem utRt_vcSnapA
       injection hk with hk; injection hk with hk; injection hk
     obtain ⟨-, rz, rr⟩ := VW e12 j hj
     obtain ⟨-, -, hm, -, ho, hmk⟩ := utVcpu_headerA
-    refine ⟨rr, ?_, ?_, ?_⟩
+    refine ⟨rr, ?_, ?_, ?_, ?_⟩
     · rw [rz _ (Or.inl rfl), hm]; rfl
     · rw [rz _ (Or.inr (Or.inl rfl)), ho]; rfl
-    · rw [rz _ (Or.inr (Or.inr rfl)), hmk]; rfl
+    · rw [rz _ (Or.inr (Or.inr (Or.inl rfl))), hmk]; rfl
+    · rw [rz _ (Or.inr (Or.inr (Or.inr rfl)))]; simp
   · have old : v ∈ Z.V := hv.resolve_right new
     have nq : ¬ UtVcSpA (UtOfTyA 12 nt us aligned win.val) (specPtr v) := by
       rintro ⟨u, hu, e⟩
@@ -369,13 +370,14 @@ theorem utRt_vcSnapA
         simp only [show (HKind.other 12).bits = 12 from rfl, show HKind.tcb.bits = 12 from rfl, Nat.reducePow] at d
         rw [h, eu] at ev
         omega
-    obtain ⟨g1, g2, g3, g4⟩ := J.vcSnap.snap v old x exy
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
+    obtain ⟨g1, g2, g3, g4, g5⟩ := J.vcSnap.snap v old x exy
+    refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨o1, o2⟩ := snapOffA i hi
       rw [words _ o1 o2]; exact g1 i hi
     · rw [words 16#u64 (by simp) (by simp)]; exact g2
     · rw [words 32#u64 (by simp) (by simp)]; exact g3
     · rw [words 40#u64 (by simp) (by simp)]; exact g4
+    · rw [words 8#u64 (by simp) (by simp)]; exact g5
 
 /-- Every outcome of the generic invocation ending in `σ'` extends to one of `fl4InvokeUntypedA64` ending in
 `utInvStA` of `σ'`. -/
