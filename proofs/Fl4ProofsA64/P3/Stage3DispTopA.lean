@@ -6,7 +6,7 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`) or the TCB group
 (`TcbScopeA`).
-**Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread), TCB (other than UnbindNotification), SchedContext,
+**Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread), TCB (other than Bind/UnbindNotification, SetMCPriority), SchedContext,
 SchedControl, IRQ, Domain, CancelBadgedSends, page / VSpace flush, GetAddress, TestAndClearAccessed, the `Err`
 returns. **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
 `par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
@@ -42,7 +42,7 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
       Out ∨
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out ∨
-    TcbScopeA st Z OS s σ lbl len slot blk call don fp buf extra Out
+    TcbScopeA st Z OS ar s σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
 theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
