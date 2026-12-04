@@ -493,6 +493,15 @@ theorem cancelBadgedSends_fia (ep : ObjRef) (badge : Badge) :
     | idleEP => exact HT.pure () (fun σ h => h.1)
     | recvEP q => exact HT.pure () (fun σ h => h.1)
 
+
+/-- **The side premise of the cancel hooks from F8(c)**: the queue's threads are blocked, so their bound SCs are
+active. -/
+theorem BAs.ofBlocked {σ : State Unit} (h : FIA σ) {q : List ObjRef}
+    (hb : ∀ t ∈ q, ∀ x, σ.kheap t = some (.tcb x) → BlockedTsA x.tcbState = true) : BAs q σ :=
+  fun u hu x sc e hs =>
+    let ⟨y, k, ey, ea⟩ := h.1.blk u x sc e (hb u hu x e) hs
+    ⟨x, sc, e, hs, y, k, ey, ea⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
