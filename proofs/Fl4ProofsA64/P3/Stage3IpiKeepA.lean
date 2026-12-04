@@ -82,6 +82,38 @@ theorem SchedSRN.ipiKeepW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
   Hz.keepW hw.1 hw.2.1 fun o ho =>
     hw.mem_eq (nodeAt_aligned (H.core.nodes _ H.sch.cpuCs) (by omega) (by omega)) (H.ipi_swr ho)
 
+/-- **The IPI pair's words are off the MCS write set `MWrA`** (the SC footprint is off the state block). -/
+theorem SchedSRN.ipi_mwr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {o : U64} (ho : o.val = 120 ∨ o.val = 128) :
+    ¬ MWrA (st := st) Z m σ s (L.nodeAt s (L.cpu s) o) := by
+  intro h
+  rcases h with hs | hw
+  · obtain ⟨hv, hcl⟩ := H.ipi_val ho
+    have := H.scp.ks_out hs
+    unfold ksSizeA at this
+    omega
+  · exact H.ipi_swr ho hw
+
+/-- **A scheduler step with the MCS frame `MFrA` keeps the IPI pair** (the frame of `schedule`'s switch and
+release-walk steps). -/
+theorem SchedSRN.ipiKeepM {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) (F : MFrA (st := st) Z m s s' σ σ')
+    (Hz : SilentScheduleIpiA (st := st) s) : SilentScheduleIpiA (st := st) s' :=
+  Hz.keepW F.wr.1 F.wr.2.1 fun o ho =>
+    F.wr.mem_eq (nodeAt_aligned (H.core.nodes _ H.sch.cpuCs) (by omega) (by omega)) (H.ipi_mwr ho)
+
+/-- **The same across the frame `MFrDA` that includes the domain-schedule words** (`next_domain`; the selection). -/
+theorem SchedSRN.ipiKeepMD {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) (F : MFrDA (st := st) Z m s s' σ σ')
+    (Hz : SilentScheduleIpiA (st := st) s) : SilentScheduleIpiA (st := st) s' :=
+  Hz.keepW F.wr.1 F.wr.2.1 fun o ho =>
+    F.wr.mem_eq (nodeAt_aligned (H.core.nodes _ H.sch.cpuCs) (by omega) (by omega)) (fun h => by
+      rcases h with h | h
+      · exact H.ipi_mwr ho h
+      · obtain ⟨hv, hcl⟩ := H.ipi_val ho
+        unfold DomW at h
+        omega)
+
 end
 
 end
