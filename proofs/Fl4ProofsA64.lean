@@ -1697,3 +1697,4 @@ import Fl4ProofsA64.P3.Stage3SchedSelectA
 import Fl4ProofsA64.P3.Stage3SchedExitA
 import Fl4ProofsA64.P3.Stage3SchedActivateA
 import Fl4ProofsA64.P3.Stage3SchedExitFieldsA
+import Fl4ProofsA64.P3.Stage3LiftMachA
