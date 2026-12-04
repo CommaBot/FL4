@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P3.Stage3DelAsmA
 import Fl4ProofsA64.P3.DelSuspendLiveA
 import Fl4ProofsA64.P3.UtVcpuA
+import Fl4ProofsA64.P3.VcpuTopA
 #print axioms Fl4ProofsA64.P3.j7FrA_j7LA
 #print axioms Fl4ProofsA64.P3.DelS4A.ofHookA
 #print axioms Fl4ProofsA64.P3.JSyscallA.delHypsTopA
@@ -14,3 +15,4 @@ import Fl4ProofsA64.P3.UtVcpuA
 #print axioms Fl4ProofsA64.P3.Vcpu.fl4VcpuEndRun_keeps_bindA
 #print axioms Fl4ProofsA64.P3.Vcpu.QKeepA.of_vcpuStepA
 #print axioms Fl4ProofsA64.P3.utRegGet_setA
+#print axioms Fl4ProofsA64.P3.Vcpu.decInv_vcpu_jA
