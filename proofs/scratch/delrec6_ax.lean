@@ -1,3 +1,6 @@
+import Fl4ProofsA64.P3.DelIrqHookA
+import Fl4ProofsA64.P3.ReplyHookA
+import Fl4ProofsA64.P3.DelScHookA
 import Fl4ProofsA64.P3.DelEpHookA
 import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.DelThrHookA
@@ -25,10 +28,15 @@ import Fl4ProofsA64.P3.DelStepAsmA
 #print axioms Fl4ProofsA64.P3.emptyHyp_delA
 #print axioms Fl4ProofsA64.P3.delPp_hookA
 #print axioms Fl4ProofsA64.P3.postDelHookA
-#print axioms Fl4ProofsA64.P3.JStage3TA.epFin_rec6A
-#print axioms Fl4ProofsA64.P3.finHookEpA_atPA
-#print axioms Fl4ProofsA64.P3.finHookEpPA
 #print axioms Fl4ProofsA64.P3.JStage3TA.epFin_recA
 #print axioms Fl4ProofsA64.P3.finHookEpA_atA
 #print axioms Fl4ProofsA64.P3.finHookEpA
 #print axioms Fl4ProofsA64.P3.delXPA_falseA
+#print axioms Fl4ProofsA64.P3.JStage3TA.ntfnFin_recA
+#print axioms Fl4ProofsA64.P3.JStage3TA.scFin_recA
+#print axioms Fl4ProofsA64.P3.JStage3TA.replyRecv_recA
+#print axioms Fl4ProofsA64.P3.JStage3TA.replyRemove_recA
+#print axioms Fl4ProofsA64.P3.finHookNtfnA
+#print axioms Fl4ProofsA64.P3.finHookScA
+#print axioms Fl4ProofsA64.P3.finHookIrqA
+#print axioms Fl4ProofsA64.P3.finHookReplyA

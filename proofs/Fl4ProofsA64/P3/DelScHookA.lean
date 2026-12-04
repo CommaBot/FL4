@@ -30,8 +30,8 @@ theorem finHookScA {ipa : U64} (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .schedContext ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   obtain ⟨p, b, rfl⟩ : ∃ p b, c = .SchedContext p b := by
@@ -39,7 +39,7 @@ theorem finHookScA {ipa : U64} (s0 : S)
     exact ⟨_, _, rfl⟩
   have hf := hf trivial
   have eac : ac = absCapA (.SchedContext p b) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some (.sc b.val) := (J.capTy _ hOSx).2.2.2.1 p b hc
   have hni := J.ciSc _ hOSx p b hc
@@ -82,13 +82,13 @@ theorem finHookScA {ipa : U64} (s0 : S)
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hf, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-        J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
+        J.mapJ7A fun _ _ => trivial, X⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
     · exact fun _ => ⟨rr.2.1, m, rr.2.2⟩
   · -- final
     refine WP.spec_mono (J.scFin_recA (b := b) hp hni hA hCs h1 hmax htu) ?_
     rintro ⟨⟨rem, cl⟩, s', a'⟩ ⟨h0, ha, σ1, σ2, σ3, σ4, σ', Q', R', Ac', stack', m1, m2, m3, m4, m5, J', k, kb, cpu,
-      F, vc⟩
-    dsimp only at h0 ha J' k kb cpu vc ⊢
+      F, vc, k6⟩
+    dsimp only at h0 ha J' k kb cpu vc k6 ⊢
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h0
     subst ha
     have caps : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => k.capA hy
@@ -107,8 +107,8 @@ theorem finHookScA {ipa : U64} (s0 : S)
         mem_bindA.2 ⟨((), σ'), run _ _ _ m5, rfl⟩⟩⟩⟩⟩
     have D' : DStateA st Z.th OS s' σ' G := DStateA.keepOSA (Z := { Z with G := G, Q := Q', R := R', hw := hw }) D J' k
     have rr := rd s' a' σ' G _ m hc' J'.j7
-    have W' : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s' a' σ' G :=
-      ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac', Bf, stack', m, J'.mapJ7A fun _ _ => trivial⟩,
+    have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s' a' σ' G :=
+      ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac', Bf, stack', m, J'.mapJ7A fun _ _ => trivial, (k6 D.sub (X.ghostA G Q R hw)).ghostA Z.G Z.Q Z.R Z.hw⟩,
         ParentAdjA.keepOS D.lk k hPA,
         ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun t ht => vc t (J.tcbs ▸ ht)) hZT,
         bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
