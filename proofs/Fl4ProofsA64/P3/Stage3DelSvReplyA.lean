@@ -26,8 +26,109 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 
+/-! ## Time facts of the Reply arm (integration round 2)
+
+`TmA` carries entry's `CurKeepA`, whose `tcb` field (a release-queue TCB bound to the current SC was bound to it) is
+not stateless for `reply_remove`: its donation binds the caller anew. The caller is `BlockedOnReply`, hence not in the
+release queue (`RlsRunA`), and the release queue only shrinks (`CurKeepA.rls`), so the arm keeps `TmA` from any state
+with `RlsRunA` (`NdTmRA`). -/
+
+/-- `NdTmA` from the states where `t` is not in the release queue. -/
+def NdTmXA {α : Type} (t : ObjRef) (m : NonDet (State Unit) α) : Prop :=
+  ∀ σ r, t ∉ σ.releaseQueue → r ∈ (m σ).1 → TmA σ r.2
+
+/-- `NdTmA` from the states with `RlsRunA`. -/
+def NdTmRA {α : Type} (m : NonDet (State Unit) α) : Prop := ∀ σ r, RlsRunA σ → r ∈ (m σ).1 → TmA σ r.2
+
+section
+variable {α β : Type} {t : ObjRef} {m : NonDet (State Unit) α} {f : α → NonDet (State Unit) β}
+
+theorem NdTmA.toX (h : NdTmA m) : NdTmXA t m := fun σ r _ hr => h σ r hr
+
+theorem NdTmA.toR (h : NdTmA m) : NdTmRA m := fun σ r _ hr => h σ r hr
+
+theorem NdTmXA.bind (hm : NdTmXA t m) (hf : ∀ a, NdTmXA t (f a)) : NdTmXA t (m >>= f) := fun σ r ht hr => by
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  have T1 := hm σ x ht hx
+  exact tmA_trans T1 (hf x.1 x.2 r (fun h => ht (T1.2.2.2.rls t h)) hr)
+
+theorem NdTmXA.when {P : Prop} {inst : Decidable P} {m : NonDet (State Unit) Unit} (h : NdTmXA t m) :
+    NdTmXA t (NonDet.when P m) := by
+  unfold NonDet.when; split
+  · exact h
+  · exact (NdTmA.npure _).toX
+
+theorem NdTmRA.bindEq (hm : PresR (@Eq (State Unit)) m) (hf : ∀ a, NdTmRA (f a)) : NdTmRA (m >>= f) :=
+  fun σ r hR hr => by
+    obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+    have e : σ = x.2 := hm σ x hx
+    have T := hf x.1 x.2 r (e ▸ hR) hr
+    rw [← e] at T
+    exact T
+
+theorem NdTmRA.bindT (hm : NdTmRA m) (hf : ∀ a, NdTmA (f a)) : NdTmRA (m >>= f) := fun σ r hR hr => by
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  exact tmA_trans (hm σ x hR hx) (hf x.1 x.2 r hr)
+
+theorem NdTmRA.when {P : Prop} {inst : Decidable P} {m : NonDet (State Unit) Unit} (h : NdTmRA m) :
+    NdTmRA (NonDet.when P m) := by
+  unfold NonDet.when; split
+  · exact h
+  · exact (NdTmA.npure _).toR
+
+theorem NdTmRA.unless {P : Prop} {inst : Decidable P} {m : NonDet (State Unit) Unit} (h : NdTmRA m) :
+    NdTmRA (NonDet.unless P m) := by
+  unfold NonDet.unless; split
+  · exact (NdTmA.npure _).toR
+  · exact h
+
+end
+
+/-- The SC binding write of `t` itself, from a state where `t` is not in the release queue. -/
+theorem threadSetSc_tmXA (t : ObjRef) (v : Option ObjRef) :
+    NdTmXA t (setTcbObjRef (Z := Unit) tcbSchedContextUpdate t v) := fun σ r ht hr => by
+  obtain ⟨x, hx, e⟩ := threadSet_memA _ t hr
+  rw [e]
+  refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, fun _ h => h, fun y k h a => ?_, fun p x1 h e' hp => ?_⟩⟩
+  · dsimp only at h
+    by_cases e : σ.curSc = t
+    · rw [e, Function.update_self] at h; cases h
+    · rw [Function.update_of_ne e] at h; exact ⟨y, k, h, a, rfl⟩
+  · dsimp only at h hp
+    by_cases ep : p = t
+    · subst ep; exact absurd hp ht
+    · rw [Function.update_of_ne ep] at h; exact ⟨x1, h, e'⟩
+
 set_option maxHeartbeats 1600000 in
-theorem replyArm_tmA (r : ObjRef) (final : Bool) : NdTmA (NonDet.when final (do
+theorem replyRemove_tmXA (t r : ObjRef) : NdTmXA t (replyRemove (Z := Unit) t r) := by
+  unfold replyRemove schedContextDonate replyUnlinkSc getScObjRef testReschedule
+  repeat' first
+    | exact threadSetSc_tmXA _ _
+    | with_reducible refine NdTmXA.bind ?_ (fun _ => ?_)
+    | with_reducible refine NdTmXA.when ?_
+    | split
+    | exact NdTmA.toX (by repeat' tmstep)
+
+set_option maxHeartbeats 1600000 in
+theorem cancelIpc_tmA (t : ObjRef) : NdTmA (cancelIpc (Z := Unit) t) := by
+  repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
+
+private theorem getThreadState_memLA {σ σ1 : State Unit} {t : ObjRef} {s0 : ThreadState}
+    (h : (s0, σ1) ∈ (getThreadState (Z := Unit) t σ).1) :
+    σ1 = σ ∧ ∃ y, σ.kheap t = some (.tcb y) ∧ y.tcbState = s0 := by
+  unfold getThreadState threadGet at h
+  obtain ⟨x, hx, h2⟩ := mem_bindA.1 h
+  change x ∈ (NonDet.assertOpt (getTcb t σ) σ).1 at hx
+  cases hg : getTcb t σ with
+  | none => rw [hg] at hx; exact absurd hx (Set.notMem_empty _)
+  | some tcb =>
+    rw [hg] at hx
+    obtain rfl : x = (tcb, σ) := hx
+    have e : (s0, σ1) = (tcb.tcbState, σ) := h2
+    obtain ⟨e1, e2⟩ := Prod.mk.inj e
+    exact ⟨e2, tcb, getTcb_kheapA hg, e1.symm⟩
+
+theorem replyArm_tmRA (r : ObjRef) (final : Bool) : NdTmRA (NonDet.when final (do
     let tptr ← getReplyTcb (Z := Unit) r
     match tptr with
     | none => return ()
@@ -36,21 +137,35 @@ theorem replyArm_tmA (r : ObjRef) (final : Bool) : NdTmA (NonDet.when final (do
       match state with
       | .blockedOnReply r => replyRemove tp r
       | _ => cancelIpc tp)) := by
-  unfold getReplyTcb replyRemove schedContextDonate replyUnlinkSc getScObjRef testReschedule
-  repeat' first | exact ifCondRefillUnblockCheck_tmA _ _ _ (by simp) | tmstep
+  refine NdTmRA.when (NdTmRA.bindEq (by unfold NonDet.liftM; exact PresR.bind (getReply_eqPres r) fun _ => PresR.pure _)
+    fun tptr => ?_)
+  cases tptr with
+  | none => exact (NdTmA.pure _).toR
+  | some tp =>
+    intro σ x hR hx
+    obtain ⟨⟨st0, σ2⟩, h2, hx⟩ := mem_bindA.1 hx
+    obtain ⟨e2, y, hy, hys⟩ := getThreadState_memLA h2
+    subst e2
+    cases st0 with
+    | blockedOnReply r' =>
+      exact replyRemove_tmXA tp r' _ x (fun hm => by
+        obtain ⟨z, hz, hrun⟩ := hR tp hm
+        rw [hy] at hz; cases hz; rw [hys] at hrun; cases hrun) hx
+    | _ => exact cancelIpc_tmA tp _ x hx
 
-theorem fl4FinaliseCap_reply_tmA (r : ObjRef) (rt : CapRights) (d : Bool) (cap : Cap)
-    (h : cap = .replyCap r rt) : NdTmA (fl4FinaliseCap (Z := Unit) cap d) := by
+theorem fl4FinaliseCap_reply_tmRA (r : ObjRef) (rt : CapRights) (d : Bool) (cap : Cap)
+    (h : cap = .replyCap r rt) : NdTmRA (fl4FinaliseCap (Z := Unit) cap d) := by
   subst h
   rw [fl4FinaliseCap_plainA (by intro h; exact h)]
   unfold finaliseCap
-  exact NdTmA.bind (replyArm_tmA r d) fun _ => NdTmA.npure _
+  exact NdTmRA.bindT (replyArm_tmRA r d) fun _ => NdTmA.npure _
 
 set_option maxHeartbeats 1600000 in
-theorem fastFinalise_tmA (c : Cap) (d : Bool) : NdTmA (fastFinalise (Z := Unit) c d) := by
+theorem fastFinalise_tmA (c : Cap) (d : Bool) (hc : ∀ r rt, c ≠ .replyCap r rt) :
+    NdTmA (fastFinalise (Z := Unit) c d) := by
   cases c <;> unfold fastFinalise <;> try exact NdTmA.fail
   case nullCap => exact NdTmA.npure _
-  case replyCap r rt => exact replyArm_tmA r d
+  case replyCap r rt => exact absurd rfl (hc r rt)
   case endpointCap r b rt =>
     refine NdTmA.when ?_
     unfold cancelAllIpc removeAndRestartEpQueuedThread restartThreadIfNoFault possibleSwitchTo
@@ -97,11 +212,30 @@ theorem setCdt_tmA (c : Cdt) : NdTmA (setCdt (Z := Unit) c) := fun σ r hr => by
   obtain rfl : r = ((), _) := hr
   exact tmA_eqA rfl rfl rfl rfl rfl rfl rfl
 
-theorem deletingIrqHandler_tmA (irq : Irq) : NdTmA (deletingIrqHandler (Z := Unit) irq) := by
-  unfold deletingIrqHandler getIrqSlot capDeleteOne NonDet.unless emptySlot isFinalCap doExtendedOp setOriginal
-    postCapDeletion
+theorem emptySlot_tmA (sl : CslotPtr) (c : Cap) : NdTmA (emptySlot (Z := Unit) sl c) := by
+  unfold emptySlot doExtendedOp setOriginal postCapDeletion
   tm
-  all_goals first | exact fastFinalise_tmA _ _ | exact setCap_tmA _ _ | exact setCdt_tmA _ | skip
+  all_goals first | exact setCap_tmA _ _ | exact setCdt_tmA _
+
+private theorem getCap_eqPresLA (sl : CslotPtr) : PresR (@Eq (State Unit)) (getCap (Z := Unit) sl) := by
+  obtain ⟨oref, cref⟩ := sl
+  unfold getCap
+  dsimp only
+  refine PresR.bind (getObject_eqPres oref) (fun obj => ?_)
+  eqpres
+
+/-- (integration round 2) `deleting_irq_handler` from a state with `RlsRunA` (the IRQ slot's cap may, as far as the
+spec knows, be a Reply cap). -/
+theorem deletingIrqHandler_tmRA (irq : Irq) : NdTmRA (deletingIrqHandler (Z := Unit) irq) := by
+  unfold deletingIrqHandler capDeleteOne
+  refine NdTmRA.bindEq (by unfold getIrqSlot; exact PresR.gets _) fun slot => ?_
+  refine NdTmRA.bindEq (getCap_eqPresLA slot) fun cap => NdTmRA.unless ?_
+  refine NdTmRA.bindEq (by unfold isFinalCap; exact PresR.gets _) fun final => ?_
+  by_cases hc : ∃ r rt, cap = .replyCap r rt
+  · obtain ⟨r, rt, rfl⟩ := hc
+    exact NdTmRA.bindT (by unfold fastFinalise; exact replyArm_tmRA r final) fun _ => emptySlot_tmA slot .nullCap
+  · exact NdTmA.toR (NdTmA.bind (fastFinalise_tmA cap final fun r rt h => hc ⟨r, rt, h⟩)
+      fun _ => emptySlot_tmA _ _)
 
 /-! ## `empty_slot` keeps `TKeepA` -/
 
@@ -257,10 +391,11 @@ theorem finHookReplySvA (Da : DelArchA st ar AR Clock) (s0 : S) (hA : P0.ArchTot
     intro c ac hk hac
     cases c <;> simp [finKindA] at hk
     exact ⟨_, _, rfl, hac.symm⟩
-  refine FinHookKA.topA (FinHookKA.timeA (finHookReplyKA s0 hA h1 Rv hCs hmb hmax htu) ?_ Da.clockFr ?_) ?_
-  · intro c ac d σ x σ' hck hac hmem
+  refine FinHookKA.topA (FinHookKA.timePA (finHookReplyKA s0 hA h1 Rv hCs hmb hmax htu) RlsRunA
+    (fun s a σ G hW => by obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩ := hW; exact J.sinv.rlsRun) ?_ Da.clockFr ?_) ?_
+  · intro c ac d σ x σ' hR hck hac hmem
     obtain ⟨p, g, rfl, rfl⟩ := cap c ac hck hac
-    exact fl4FinaliseCap_reply_tmA _ _ d _ rfl σ (x, σ') hmem
+    exact fl4FinaliseCap_reply_tmRA _ _ d _ rfl σ (x, σ') hR hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
     exact FinHookKA.clockOfA (C := fun a => Clock a σ.machineState)
       (finHookReplyKA s0 hA h1 Rv hCs hmb hmax htu) s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
@@ -333,19 +468,20 @@ theorem finHookIrqSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     intro c ac hk hac
     cases c <;> simp [finKindA] at hk
     exact ⟨_, rfl, hac.symm⟩
-  refine FinHookKA.topA (FinHookKA.timeA (finHookIrqA s0 Rv F hCs hmb hmax htu h1) ?_ Da.clockFr ?_) ?_
-  · intro c ac d σ x σ' hck hac hmem
+  refine FinHookKA.topA (FinHookKA.timePA (finHookIrqA s0 Rv F hCs hmb hmax htu h1) RlsRunA
+    (fun s a σ G hW => by obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩ := hW; exact J.sinv.rlsRun) ?_ Da.clockFr ?_) ?_
+  · intro c ac d σ x σ' hR hck hac hmem
     obtain ⟨irq, rfl, rfl⟩ := cap c ac hck hac
     simp only [absCapA] at hmem
     rw [fl4FinaliseCap_plainA (by intro h; exact h)] at hmem
-    have t : NdTmA (finaliseCap (Z := Unit) (absCapA (.IrqHandler irq)) d) := by
+    have t : NdTmRA (finaliseCap (Z := Unit) (absCapA (.IrqHandler irq)) d) := by
       simp only [absCapA]
       unfold finaliseCap
       cases d <;> simp only [Bool.false_eq_true, ↓reduceIte]
-      · exact NdTmA.pure _
-      · exact NdTmA.bind (deletingIrqHandler_tmA _) fun _ => NdTmA.pure _
+      · exact (NdTmA.pure _).toR
+      · exact NdTmRA.bindT (deletingIrqHandler_tmRA _) fun _ => NdTmA.pure _
     simp only [absCapA] at t
-    exact t σ (x, σ') hmem
+    exact t σ (x, σ') hR hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
     exact FinHookKA.clockOfA (C := fun a => Clock a σ.machineState)
       (finHookIrqA s0 Rv F hCs hmb hmax htu h1) s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
