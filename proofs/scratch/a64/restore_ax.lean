@@ -51,3 +51,4 @@ run_cmd do
 #print axioms Fl4ProofsA64.P3.JStage3TA.replyRecv_recFA
 #print axioms Fl4ProofsA64.P3.LoopInvA.wakeGenA
 #print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_blA
