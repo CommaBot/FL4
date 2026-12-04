@@ -320,6 +320,100 @@ theorem donateNone_fia (scPtr caller : ObjRef) (R : State Unit → Prop) (F : TF
     rw [hr2]
     exact h3.ofTcbRepl hx rfl rfl
 
+
+theorem TFrame.and {R S : State Unit → Prop} (a : TFrame R) (b : TFrame S) : TFrame (fun σ => R σ ∧ S σ) :=
+  ⟨fun σ σ' k h => ⟨a.keep σ σ' k h.1, b.keep σ σ' k h.2⟩, fun σ σ' hk h => ⟨a.kh σ σ' hk h.1, b.kh σ σ' hk h.2⟩,
+   fun σ p x x' hx hst h => ⟨a.repl σ p x x' hx hst h.1, b.repl σ p x x' hx hst h.2⟩⟩
+
+theorem curNe_of_noSc {σ : State Unit} {d : ObjRef} (h : FIA σ) (hS : ScIs d none σ) :
+    σ.curThread ≠ d ∨ ¬(σ.schedulerAction = .resumeCurThread ∧ σ.curThread ≠ σ.idleThread) := by
+  by_cases hc : σ.schedulerAction = .resumeCurThread ∧ σ.curThread ≠ σ.idleThread
+  · left
+    obtain ⟨⟨z, sc, e, es, -⟩, -⟩ := h.1.act hc.1 hc.2
+    intro hcd
+    rw [hcd] at e
+    rw [hS z e] at es
+    cases es
+  · exact Or.inr hc
+
+theorem FIX.ofSt {σ : State Unit} {t : ObjRef} {ts : ThreadState} (h : FIX (fun _ => False) (fun u => u = t) σ)
+    (hs : StIs t ts σ) (hb : BlockedTsA ts = false) : FIA σ :=
+  ⟨⟨h.1.rq, fun e1 e2 => h.1.act e1 e2 id, fun u x sc e1 e2 e3 => h.1.blk u x sc e1 e2 e3 (fun hu => by
+      subst hu; rw [hs x e1, hb] at e2; cases e2)⟩, h.2⟩
+
+instance (p : ObjRef) : CPresInst (getNotification (Z := Unit) p) := ⟨getSimpleKo_cells _ p⟩
+
+/-- The donate-and-resume of `maybeDonateSc` keeps `FIA`. -/
+theorem donateResume_fia (scPtr dest : ObjRef) (R : State Unit → Prop) (F : TFrame R) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ ∧
+        (∀ y k, σ.kheap scPtr = some (.schedContext y k) → y.scTcb = none))
+      (do schedContextDonate (Z := Unit) scPtr dest
+          schedContextResume scPtr)
+      (fun _ σ => FIA σ ∧ R σ) := by
+  intro σ hσ r hr
+  obtain ⟨hI, hD, hR, hSt, hS, hO⟩ := hσ
+  obtain ⟨⟨u, σ1⟩, h1, h2⟩ := mem_bindA.1 hr
+  have F' : TFrame (fun σ => R σ ∧ StIs dest .running σ) := F.and (StIs.frame dest .running)
+  obtain ⟨hF, ⟨hR1, hSt1⟩, ⟨y0, k0, hk0, hv0⟩, hc1, ha1, hi1, hD1⟩ :=
+    donateNone_fia scPtr dest (fun σ => R σ ∧ StIs dest .running σ) F' σ σ ⟨rfl, hI, hS, hO, hR, hSt⟩ ⟨u, σ1⟩ h1
+  have hI1 : FIA σ1 := FIX.ofSt hF hSt1 rfl
+  have hne := curNe_of_noSc hI hS
+  refine schedContextResume_fia scPtr R (fun σ σ' hk _ h => F.kh σ σ' hk h) σ1
+    ⟨hI1, hD1 hD, hR1, fun y k t' hk' hv => ?_⟩ r h2
+  rw [hk0] at hk'
+  have e := Option.some.inj hk'
+  injection e with e1 e2
+  subst e1
+  rw [hv0] at hv
+  have hd : t' = dest := (Option.some.inj hv).symm
+  show σ1.curThread ≠ t' ∨ ¬(σ1.schedulerAction = .resumeCurThread ∧ σ1.curThread ≠ σ1.idleThread)
+  rw [hd, hc1, ha1, hi1]
+  exact hne
+
+/-- **`maybe_donate_sc` keeps `FIA`** (the thread is already `running`). -/
+theorem maybeDonateSc_fia (dest n : ObjRef) (R : State Unit → Prop) (F : TFrame R) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ) (maybeDonateSc (Z := Unit) dest n)
+      (fun _ σ => FIA σ ∧ R σ) := by
+  unfold maybeDonateSc
+  refine HT.bind (Q := fun scOpt σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest scOpt σ)
+    ?_ fun scOpt => ?_
+  · unfold getTcbObjRef
+    exact HT.threadGet _ dest fun σ hσ x hx => ⟨hσ.1, hσ.2.1, hσ.2.2.1, hσ.2.2.2, fun y hy => by
+      rw [hx] at hy
+      have : x = y := KernelObject.tcb.inj (Option.some.inj hy)
+      subst this; rfl⟩
+  refine HT.when (fun hc => ?_) (fun _ σ h => ⟨h.1, h.2.2.1⟩)
+  subst hc
+  have T0 : ∀ {β : Type} {m : SMonad Unit β}, TPres m → CPres m →
+      HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ) m
+        (fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ) := fun h1 h2 =>
+    HT.mono (HT.ofTC h1 h2 (fun σ => R σ ∧ StIs dest .running σ ∧ ScIs dest none σ)
+      (fun σ σ' k h => ⟨F.keep σ σ' k h.1, (StIs.frame dest .running).keep σ σ' k h.2.1, h.2.2.ofTKeep k⟩))
+      (fun σ h => ⟨h.1, ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩, h.2.1⟩) (fun _ σ h => ⟨h.1, h.2.2, h.2.1.1, h.2.1.2.1, h.2.1.2.2⟩)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ)
+    (T0 (by unfold getNtfnObjRef getSkObjRef; tpres) (by unfold getNtfnObjRef getSkObjRef; cpres)) fun nsc => ?_
+  cases nsc with
+  | none => exact HT.pure () (fun σ h => ⟨h.1, h.2.2.1⟩)
+  | some scPtr =>
+    show HT _ ((do let scTcb ← getScObjRef SchedContext.scTcb scPtr
+                   NonDet.when (scTcb = none) (do schedContextDonate scPtr dest; schedContextResume scPtr))) _
+    refine HT.bind (Q := fun scTcb σ => (FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ) ∧
+      (scTcb = none → ∀ y k, σ.kheap scPtr = some (.schedContext y k) → y.scTcb = none)) ?_ fun scTcb => ?_
+    · intro σ hσ r hr
+      obtain ⟨hs, y, k, hk, hv⟩ := getScObjRef_mem hr
+      obtain ⟨a, s'⟩ := r
+      simp only at hs hv ⊢
+      subst hs
+      refine ⟨hσ, fun hn y' k' hk' => ?_⟩
+      rw [hk] at hk'
+      have e := Option.some.inj hk'
+      injection e with e1 e2
+      subst e1
+      rw [← hv]; exact hn
+    · refine HT.when (fun hn => ?_) (fun _ σ h => ⟨h.1.1, h.1.2.2.1⟩)
+      exact HT.mono (donateResume_fia scPtr dest R F)
+        (fun σ h => ⟨h.1.1, h.1.2.1, h.1.2.2.1, h.1.2.2.2.1, h.1.2.2.2.2, h.2 hn⟩) (fun _ _ h => h)
+
 end
 
 end Fl4ProofsA64.P3.Sched
