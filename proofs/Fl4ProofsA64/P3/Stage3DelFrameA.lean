@@ -52,10 +52,9 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   csc : σ'.curSc = σ.curSc
   cons : σ'.consumedTime = σ.consumedTime
   rel : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue
-  sc : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → ∃ y', σ'.kheap σ.curSc = some (.schedContext y' k) ∧
+  sc : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
     ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
       (σ.curSc ≠ idleScPtr ∧ scActive y' = false))
-  scBack : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k)
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
   ctSt : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
     ∃ x0, σ.kheap σ.curThread = some (.tcb x0) ∧ x.tcbState = x0.tcbState
@@ -96,10 +95,7 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
           (σ.curSc ≠ idleScPtr ∧ scActive y' = false)) := by
     intro y' n hy'
     rw [k.csc] at hy'
-    obtain ⟨y, hy⟩ := k.scBack y' n hy'
-    obtain ⟨y2, h2, hc⟩ := k.sc y n hy
-    rw [h2] at hy'
-    obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hy')
+    obtain ⟨y, hy, hc⟩ := k.sc y' n hy'
     exact ⟨y, hy, hc⟩
   have nsw : ∀ t, σ'.schedulerAction ≠ .switchThread t := fun t e => by
     rcases k.act with e2 | e2
