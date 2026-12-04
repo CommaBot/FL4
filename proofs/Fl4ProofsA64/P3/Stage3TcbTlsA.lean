@@ -12,6 +12,7 @@ New module.
 import Fl4ProofsA64.P3.Stage3TcbWordsA
 import Fl4ProofsA64.P3.TcbInvokeThreadFieldsA
 import Fl4ProofsA64.P3.EpFootHelpA
+import Fl4ProofsA64.P3.ScSwitchA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -65,6 +66,18 @@ theorem tlsSpecOtherA {σ : State Unit} {t : ObjRef} {y : Tcb} {w : Fl4SpecA64.W
   have h : t ≠ (Notif.updK σ t (.tcb (Notif.setReg y tlsBaseRegister w))).curThread := hOther
   rw [Fl4Spec.NonDet.when, if_neg h]
   rfl
+
+/-- The spec's SetTLSBase on the current thread with no pending switch (the reschedule only sets
+`chooseNewThread`). -/
+theorem tlsSpecSelfA {σ : State Unit} {t : ObjRef} {y : Tcb} {w : Fl4SpecA64.Word}
+    (hk : σ.kheap t = some (.tcb y)) (hc : t = σ.curThread) (hn : ∀ u, σ.schedulerAction ≠ .switchThread u) :
+    (.ok [], { tlsStateA σ t y w with schedulerAction := .chooseNewThread }) ∈
+      ((fl4InvokeTcb (.setTLSBase t w)).run σ).1 := by
+  refine tlsSpecEqA (σTls := Notif.updK σ t (.tcb (Notif.setReg y tlsBaseRegister w))) hk rfl ?_
+  have h : t = (Notif.updK σ t (.tcb (Notif.setReg y tlsBaseRegister w))).curThread := hc
+  rw [Fl4Spec.NonDet.when, if_pos h]
+  rw [rescheduleRequired_noswitchA (σ := Notif.updK σ t (.tcb (Notif.setReg y tlsBaseRegister w))) (fun u => hn u)]
+  exact Set.mem_singleton _
 
 set_option maxHeartbeats 2000000 in
 /-- **SetTLSBase at the record** (module docstring). -/

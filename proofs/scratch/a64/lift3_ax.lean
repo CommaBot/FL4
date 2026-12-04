@@ -8,6 +8,9 @@ open Fl4ProofsA64.P3
 #print axioms setMcp_invokeA
 #print axioms JStage3A.setMcp_stepA
 #print axioms JSyscallA.setMcpA
+#print axioms tlsSpecSelfA
+#print axioms JStage3A.setTlsSelf_stepA
+#print axioms JSyscallA.setTlsSelfA
 #print axioms TcbScopeA.sound
 #print axioms JSyscallA.dispatchA
 #print axioms Fl4ProofsA64.P3.Endp.EpStateRel.bindBound
@@ -47,4 +50,7 @@ open Fl4ProofsA64.P3
 #print axioms JSyscallA.consumedReplyA
 #print axioms scDecodeYield_eqA
 #print axioms JSyscallA.scYieldReplyA
+#print axioms tlsSpecSelfA
+#print axioms JStage3A.setTlsSelf_stepA
+#print axioms JSyscallA.setTlsSelfA
 #print axioms TcbScopeA.sound
