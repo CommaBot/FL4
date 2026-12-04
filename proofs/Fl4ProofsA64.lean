@@ -1765,6 +1765,8 @@ import Fl4ProofsA64.P3.Stage3DelXSchedValidA
 import Fl4ProofsA64.P3.Stage3SchedIdleA
 import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.Stage3ExitHcA
+import Fl4ProofsA64.P3.Stage3ExitAtA
+import Fl4ProofsA64.P3.Stage3FiresA
 import Fl4ProofsA64.P3.DelUnmapSpecA
 import Fl4ProofsA64.P3.DelVsKeepA
 import Fl4ProofsA64.P3.DelSysKeepA
@@ -1806,7 +1808,9 @@ import Fl4ProofsA64.P3.Stage3DispUtA
 import Fl4ProofsA64.P3.Stage3DispIpcA
 import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
+import Fl4ProofsA64.P3.Stage3SigWakeFootA
 import Fl4ProofsA64.P3.Stage3DispTopA
+import Fl4ProofsA64.P3.Stage3LiftMachA
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
 import Fl4ProofsA64.P3.UtVsConvA
@@ -1924,3 +1928,7 @@ import Fl4ProofsA64.P3.Stage3SendDonateArmA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
 import Fl4ProofsA64.P3.Stage3SendFaultValidA
 import Fl4ProofsA64.P3.EpSendTmoA
+import Fl4ProofsA64.P3.MachKeepA
+import Fl4ProofsA64.P3.Stage3KEntryBudgetA
+import Fl4ProofsA64.P3.Stage3KEntryArmsA
+import Fl4ProofsA64.P3.Stage3KEntryChargeA
