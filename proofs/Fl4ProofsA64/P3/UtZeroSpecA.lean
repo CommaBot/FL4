@@ -111,7 +111,7 @@ theorem utZeroSpec_stageA
   exact
     { J with
       j := JAtZAX_withUmA J.j um
-      sidle := J.sidle.congr rfl rfl
+      sidle := J.sidle.congr rfl rfl (BitVec.le_refl _)
       schedValid := ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk, J.schedValid.rls⟩
       vcSnap := ⟨J.vcSnap.snap⟩
       bfSpec := fun bp h => J.bfSpec bp h.1

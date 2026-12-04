@@ -290,6 +290,11 @@ theorem JStage3A.of_ntfnQuietA
       exact ⟨⟨inj, fun irq h => (ct _ _).2 (tab irq h)⟩, fun irq h k c => dom irq h k ((ct _ _).1 c)⟩
     · exact I.slot irq hi ob b a' (capK _ _ _ _ h hc') hc'
     · exact I.ref q ob b a' (capK _ _ _ _ h hc') hc'
+  have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc
+    obtain ⟨y, hy, -⟩ := J.sidle.f3 c hc
+    exact idleVtSameA (by rw [hy]; exact keepK _ _ hy (fun _ e => by cases e)) (J.sidle.idleSlot c hc)
+      (J.sidle.idleBound c hc)
   have sidle : SIdleA σ' m n :=
     { f3 := fun c hc' => by
         obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc'
@@ -300,7 +305,10 @@ theorem JStage3A.of_ntfnQuietA
         unfold specCapAtA
         by_cases e : sl.1 = specPtr p
         · rw [e, atp, hk]
-        · rw [same _ e] }
+        · rw [same _ e]
+      f7 := fun y k h => J.sidle.f7 y k (backK _ _ h (fun _ e => by cases e))
+      idleSlot := fun c hc => (idleVt c hc).1
+      idleBound := fun c hc => (idleVt c hc).2 }
   have blkQ : BlkQueuedA Z.T E N (L.mem s') σ' := by
     have tb : ∀ t ∈ Z.T, L.mem s' (tBlockA t) = L.mem s (tBlockA t) := fun t ht => by
       rw [show tBlockA t = wa t 3336#u64 from rfl]

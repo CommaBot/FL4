@@ -296,6 +296,13 @@ theorem utVc_sidleA {n : Nat} (h : SIdleA σ m n) : SIdleA τ m n where
   f4 := fun y k hy => h.f4 y k (H.back hy (fun _ e => by cases e))
   f5 := fun p y k hy he => h.f5 p y k (H.back hy (fun _ e => by cases e)) (by rw [← H.idle]; exact he)
   f6 := h.f6.of_eq H.specCapAt
+  f7 := fun y k hy => by rw [H.time]; exact h.f7 y k (H.back hy (fun _ e => by cases e))
+  idleSlot := fun c hc => by
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    exact (idleVtSameA (by rw [hx]; exact H.keep hx (fun _ e => by cases e)) (h.idleSlot c hc) (h.idleBound c hc)).1
+  idleBound := fun c hc => by
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    exact (idleVtSameA (by rw [hx]; exact H.keep hx (fun _ e => by cases e)) (h.idleSlot c hc) (h.idleBound c hc)).2
 
 theorem utVc_blkQA {T E N : Set U64} (h : BlkQueuedA T E N (L.mem s) σ) : BlkQueuedA T E N (L.mem s) τ := by
   refine ⟨fun t ht x hx e hb => ?_, fun t ht x hx p hb => ?_⟩

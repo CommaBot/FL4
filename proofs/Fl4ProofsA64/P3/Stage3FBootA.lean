@@ -69,6 +69,18 @@ theorem boot_sidleA : SIdleA (bootSA kb ib nc now mt) (bootMA ib nc) nc where
       obtain ⟨o, ho, hc⟩ := specCapAtA_of_capOf h
       exact bootKA_null hL hK ho hc
     exact ⟨fun c _ e => (by have := key _ e; cases this), fun b e => (by have := key _ e; cases this)⟩
+  f7 := fun y k hy => by
+    have e := bootKA_sc0 (kb := kb) hL (now := now) (mt := mt)
+    have hy' : bootKA kb ib nc now mt Fl4SpecA64.idleScPtr = some (.schedContext y k) := hy
+    rw [e] at hy'
+    injection hy' with h1
+    injection h1 with h2
+    subst h2
+    exact ⟨rfl, BitVec.le_refl now.bv⟩
+  idleSlot := fun c hc => by
+    rw [vtCapA_tcbI (bootKA_tcb (kb := kb) (now := now) (mt := mt) hL hc)]; rfl
+  idleBound := fun c hc => by
+    rw [vcpuOfA_tcbI (bootKA_tcb (kb := kb) (now := now) (mt := mt) hL hc)]; rfl
 
 /-- (record edit #8) No SC of `w0` has a reply. -/
 theorem boot_actRepA : ActRepA (bootSA kb ib nc now mt) := fun p y k hy hr => by
@@ -162,6 +174,20 @@ theorem w1_sidleA : SIdleA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
         rw [this]
         exact NoIdleCapV.null
     exact ⟨fun c hc e => (key _ e).1 c hc rfl, fun b e => (key _ e).2 b rfl⟩
+  f7 := fun y k hy => by
+    have e := w1KA_sc0 (kb := kb) (now := now) (mt := mt) (sl := sl) hL
+    have hy' : w1KA kb ib nc now mt sl Fl4SpecA64.idleScPtr = some (.schedContext y k) := hy
+    rw [e] at hy'
+    injection hy' with h1
+    injection h1 with h2
+    subst h2
+    exact ⟨rfl, BitVec.le_refl now.bv⟩
+  idleSlot := fun c hc => by
+    have e : (w1SA kb ib nc now mt sl).kheap (specPtr (idleTA ib c)) = some (.tcb _) := w1KA_idle hL P hc
+    rw [show (w1MA ib nc).idleThreadOf c = specPtr (idleTA ib c) from rfl, vtCapA_tcbI e]; rfl
+  idleBound := fun c hc => by
+    have e : (w1SA kb ib nc now mt sl).kheap (specPtr (idleTA ib c)) = some (.tcb _) := w1KA_idle hL P hc
+    rw [show (w1MA ib nc).idleThreadOf c = specPtr (idleTA ib c) from rfl, vcpuOfA_tcbI e]; rfl
 
 /-- (record edit #8) No SC of `w1` has a reply. -/
 theorem w1_actRepA : ActRepA (w1SA kb ib nc now mt sl) := fun p y k hy hr => by
