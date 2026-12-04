@@ -131,7 +131,8 @@ theorem cancelRecvNR_specA {σ : State Unit} {t e : ObjRef} {x : Tcb} (hk : σ.k
     (hs : x.tcbState = .blockedOnReceive e none d) :
     ∃ σ', cancelIpc (Z := Unit) t σ = ({((), σ')}, False) ∧
       EpSpecKeepA (updK σ t (.tcb { x with tcbFault := none })) σ' ∧
-      (∀ q, q ≠ t → q ≠ e → σ'.kheap q = σ.kheap q) := by
+      (∀ q, q ≠ t → q ≠ e → σ'.kheap q = σ.kheap q) ∧
+      σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc := by
   have het : e ≠ t := by intro h; rw [h, hk] at hkz; cases hkz
   let σ1 := updK σ t (.tcb { x with tcbFault := none })
   have hkz1 : σ1.kheap e = some (.endpoint z) := by
@@ -144,7 +145,8 @@ theorem cancelRecvNR_specA {σ : State Unit} {t e : ObjRef} {x : Tcb} (hk : σ.k
     ⟨(fun n h => by rw [hs] at h; cases h), (fun n h => by rw [hs] at h; cases h)⟩
   refine ⟨_, cancelIpc_blocked hk none (Or.inr ⟨e, d, hs⟩) (bci_none (by rw [hs]; rfl) hdq hk2), ?_,
     fun q q1 q2 => by
-      simp only [σ2, σ1, stsAct_kheap, updK_kheap, Function.update_of_ne q1, Function.update_of_ne q2]⟩
+      simp only [σ2, σ1, stsAct_kheap, updK_kheap, Function.update_of_ne q1, Function.update_of_ne q2],
+    by unfold stsAct; split_ifs <;> rfl, by unfold stsAct; split_ifs <;> rfl, by unfold stsAct; split_ifs <;> rfl⟩
   have k1 : EpSpecKeepA σ1 σ2 := EpSpecKeepA.of_upd hkz1 (o' := .endpoint (epDeq z t)) ⟨_, rfl⟩
   exact k1.trans (epk_sts hk2 hnn (Or.inr rfl))
 
