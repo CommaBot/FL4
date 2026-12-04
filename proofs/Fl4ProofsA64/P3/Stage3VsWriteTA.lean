@@ -461,6 +461,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun hp => by obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit; exact vr.ks b (V b hp) o (by omega) eo))
       bufVs := bufVs'
       j5 := j5
       j7 := j7 }

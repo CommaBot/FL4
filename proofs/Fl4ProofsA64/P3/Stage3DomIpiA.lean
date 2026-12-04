@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, record edit #8b part B, items 5 and 6): the one-domain schedule words (`NdOKA`,
 `P3/ScDomainA`) and this core's empty IPI pair (`SilentScheduleIpiA`, `P3/ScScheduleTimerA`) at the boot witnesses
-`w0` / `w1`, and the frame of the IPI pair.  The record fields `domOK` / `ipiZero` are **not** added yet.
+`w0` / `w1`, and the frame of the IPI pair.  The record field `domOK` is added by record edit #8b-B1 (`JStage3A.domOK`); `ipiZero` is not added yet.
 
 No premise.
 -/

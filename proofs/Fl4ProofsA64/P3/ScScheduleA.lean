@@ -322,7 +322,7 @@ def selectResultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : St
   ∃ τ Q writes, step σ = ({((), τ)}, False) ∧
     (P.rootWrites a r.2 (L.cpu s).val writes ∨ (r.2 = a ∧ writes = [])) ∧
     YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
-      m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ
+      m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ
 
 private theorem selectResultEqA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {a : A} (P : ArchSwFA st ar) (r : S × A) (X Y : SMonad Unit Unit)
@@ -354,7 +354,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
       SchedFrameA σ σ1 → DomKeepA σ σ1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
     (roots : ∀ Q s1 σ1,
-      YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
+      YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrDA (st := st) Z m s s1 σ σ1 →
       SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     chooseCandidateA (st := st) (ar := ar) s a t was ⦃ r =>
@@ -378,21 +378,21 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have S2 : SchedFrameA σ σ2 := PreO.trans S1 (SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl rfl rfl)
     have D2 : DomKeepA σ σ2 := D1.trans ⟨rfl, rfl, rfl⟩
     have spec := schedule_choose_new_refinesA H2 P (domain Q1 s2 σ2 H2 frame S2 D2)
-      (fun s3 σ3 H3 F3 S3 => roots Q1 s3 σ3 H3 (frame.trans F3 rfl rfl) (PreO.trans S2 S3))
+      (fun s3 σ3 H3 F3 S3 => roots Q1 s3 σ3 H3 (frame.transD F3 rfl rfl) (PreO.trans S2 S3))
     refine WP.spec_mono spec ?_
     rintro r ⟨τ, Q, writes, abs, root, rel, frame'⟩
     rw [frame.wr.2.1] at root
-    refine ⟨τ, Q, writes, ?_, Or.inl root, rel, frame.trans frame' rfl rfl⟩
+    refine ⟨τ, Q, writes, ?_, Or.inl root, rel, frame.transD frame' rfl rfl⟩
     unfold candidateThenChooseA
     rw [nd_bind_oneSc push, nd_bind_oneSc (actionSetChooseA σ1)]
     exact abs
-  · obtain ⟨J, V, _, _⟩ := roots Z.Q s σ H (MFrA.refl _ _ _ _) (PreO.refl σ)
+  · obtain ⟨J, V, _, _⟩ := roots Z.Q s σ H (MFrDA.refl _ _ _ _) (PreO.refl σ)
     refine WP.spec_mono (switch_to_thread_refinesA H J P V ht hon) ?_
     rintro r ⟨τ, Q, abs, root, rel, frame⟩
     have selected : τ.curThread = specPtr t := by
       rw [← rel.sched.sch.cur]
       exact Function.update_self _ _ _
-    refine ⟨τ, Q, _, abs, Or.inl root, ?_, frame⟩
+    refine ⟨τ, Q, _, abs, Or.inl root, ?_, frame.toD⟩
     rw [selected]
     exact rel
   · exact selectResultEqA (Z := Z) (m := m) (κ := κ) (s := s) (σ := σ) (a := a) P
@@ -430,7 +430,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
       SchedFrameA σ σ1 → DomKeepA σ σ1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
     (roots : ∀ Q s1 σ1,
-      YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
+      YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrDA (st := st) Z m s s1 σ σ1 →
       SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     scheduleSelectActionA (st := st) (ar := ar) s a ⦃ r =>
@@ -456,7 +456,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         {Z with Q := Z.Q, curOf := Function.update Z.curOf m.curCore σ.curThread} m κ s σ := by
       rw [same]
       exact H
-    refine ⟨σ, Z.Q, [], ?_, Or.inr ⟨rfl, rfl⟩, rel, MFrA.refl _ _ _ _⟩
+    refine ⟨σ, Z.Q, [], ?_, Or.inr ⟨rfl, rfl⟩, rel, MFrDA.refl _ _ _ _⟩
     unfold fl4SelectAction
     rw [nd_bind_oneSc get, NonDet.when, if_neg (not_not.2 (resume.2 noWork))]
     rfl
@@ -486,10 +486,10 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     · rw [if_pos choose]
       have hchoose : σ.schedulerAction = .chooseNewThread := (act.trans (congrArg actOfA choose)).trans chooseWordA.symm
       refine WP.spec_mono (schedule_choose_new_refinesA H1 P (domain Q1 s1 σ1 H1 F1 S1 D1)
-        (fun s2 σ2 H2 F2 S2 => roots Q1 s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2))) ?_
+        (fun s2 σ2 H2 F2 S2 => roots Q1 s2 σ2 H2 (F1.transD F2 rfl rfl) (PreO.trans S1 S2))) ?_
       rintro r ⟨τ, Q, writes, abs, root, rel, frame⟩
       rw [F1.wr.2.1] at root
-      exact ⟨τ, Q, writes, abstractStep _ (by rw [hchoose]) abs, Or.inl root, rel, F1.trans frame rfl rfl⟩
+      exact ⟨τ, Q, writes, abstractStep _ (by rw [hchoose]) abs, Or.inl root, rel, F1.transD frame rfl rfl⟩
     · rw [if_neg choose]
       have no0 : w ≠ 0#u64 := by simpa only [sched.ACTION_RESUME_CURRENT] using noWork
       have no1 : w ≠ 1#u64 := by simpa only [sched.ACTION_CHOOSE_NEW] using choose
@@ -517,12 +517,12 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
           cases wrong
       refine WP.spec_mono (candidate_refinesA H1 P ht hon fresh was notIdle
         (fun Q s2 σ2 H2 F2 S2 D2 => domain Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2) (D1.trans D2))
-        (fun Q s2 σ2 H2 F2 S2 => roots Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2))) ?_
+        (fun Q s2 σ2 H2 F2 S2 => roots Q s2 σ2 H2 (F1.transD F2 rfl rfl) (PreO.trans S1 S2))) ?_
       rintro r ⟨τ, Q, writes, abs, root | silent, rel, frame⟩
       · rw [F1.wr.2.1] at root
-        refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inl root, rel, F1.trans frame rfl rfl⟩
+        refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inl root, rel, F1.transD frame rfl rfl⟩
         simpa only [fix.curThread, fix.idleThread, fix.curDomain] using abs
-      · refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inr silent, rel, F1.trans frame rfl rfl⟩
+      · refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inr silent, rel, F1.transD frame rfl rfl⟩
         simpa only [fix.curThread, fix.idleThread, fix.curDomain] using abs
 
 /-- [J] The current TCB link and the incoming SC at the state produced
@@ -639,7 +639,7 @@ structure ScheduleSelectionInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64)
     YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
     SchedFrameA σ σ1 → DomKeepA σ σ1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1
   roots : ∀ Q s1 σ1,
-    YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
+    YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrDA (st := st) Z m s s1 σ σ1 →
     SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
     L.mem s1 (affA (L.idleW s1)) = L.cpu s1
 
@@ -664,7 +664,7 @@ structure ScheduleInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) 
     scheduleSelectActionA (st := st) (ar := ar) start.1 start.2 = ok selected →
     fl4TimerFires σ σ1 → awaken (Z := Unit) σ1 = ({((), σ2)}, False) →
     fl4SelectAction layout.NUM_DOMAIN_SCHEDULES.val σ2 = ({((), σ3)}, False) →
-    MFrA (st := st) {Z with Q := Q, R := R} m start.1 selected.1 σ2 σ3 →
+    MFrDA (st := st) {Z with Q := Q, R := R} m start.1 selected.1 σ2 σ3 →
     YieldQueueRelA (st := st) {Z with Q := Q', R := R, curOf := Function.update Z.curOf m.curCore σ3.curThread}
       m κ selected.1 σ3 →
     ScheduleTailInputsA (st := st) {Z with Q := Q', R := R, curOf := Function.update Z.curOf m.curCore σ3.curThread}

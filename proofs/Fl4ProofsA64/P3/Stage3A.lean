@@ -47,6 +47,7 @@ import Fl4ProofsA64.P3.EpReplyStackA
 import Fl4ProofsA64.P3.FinVsXA
 import Fl4ProofsA64.P3.ScTimeA
 import Fl4ProofsA64.P1.S1aR2Contract
+import Fl4ProofsA64.P3.ScDomainA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -441,6 +442,11 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   activeReplyScs : ActRepA σ
   /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
   bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
+  /-- [J] (record edit #8b-B1, Architect 04:04Z item 5) The concrete domain-schedule words (position, start and the
+  two-entry table in the kernel-state block) match the spec's `domainIndex`, `domainStartIndex` and `domainList`:
+  `NdOKA` (`P3/ScDomainA`), entries in domain `0`. Kept by every step off the words `DomW` with the spec's schedule
+  kept (`NdOKA.keepS`; `QKeepA.dom`); the domain advance of `schedule` (`next_domain`, frame `MFrDA`) re-establishes it. -/
+  domOK : Sched.NdOKA (st := st) s σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

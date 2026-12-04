@@ -10,6 +10,7 @@ Hypotheses: the platform's node count is 128 (`hnc` / `hnn`), and `sl ≥ MIN_BU
 `w1_schedWitnessA`). New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.PtCapBootA
 import Fl4ProofsA64.P1.S1aCBootSym
@@ -684,6 +685,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       curVcpuNone := rfl
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := boot_actRepA hL hK
+      domOK := Sched.boot_ndOKA (r := r) (now := now) (mt := mt) (by rw [hk]; norm_num) (by rw [hk])
       bufVs := fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)
       j5 := h5
       j7 := h7
@@ -966,6 +968,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       curVcpuNone := rfl
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := (w1_actRepA (now := now) (mt := mt) (sl := sl) hL hK P)
+      domOK := { Sched.w1_ndOKA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by rw [hk]) with }
       bufVs := w1_bufVsA P
       j5 := h5
       j7 := h7
