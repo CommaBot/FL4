@@ -13,7 +13,7 @@ exit**.
   thread.
 
 Named premises: [J] `BodyExitA σ` at the body's state (`fire_budgetA` carries it to `σ1`); [J] `idleHead` (record edit #8 item 7 at `τ`: the
-idle SC's refill head is ready); `scheduleExitA` keeps `hSig` [J], `hSched` [J] and `ArRootKeepA` [P].
+idle SC's refill head is ready); [S] `numNodes = 1` (the only idle thread is this core's); `scheduleExitA` keeps `hSig` [J], `hSched` [J] and `ArRootKeepA` [P].
 
 New module.
 -/
@@ -317,9 +317,10 @@ theorem fl4SwitchSchedContext_usedA (σ0 : State Unit) :
 /-- **`JStage3EntryA`'s facts at the schedule exit** (module docstring). -/
 theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR : A → HwRootA → Prop}
     {Z Z' : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
-    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {J5 J7 : JSlotA S}
     {s1 s' : S} {a1 a' : A} {σ1 τ : State Unit} {m : McState} {limit : Nat} {view : State Unit → Fl4TimerView}
-    (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s1 a1 σ1 m)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s1 a1 σ1 m)
     (J2 : JStage3A st AR Z' H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s' a' τ m)
     (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (tail : ((), τ) ∈ (SchedTail limit view σ1).1)
     (idleHead : ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true) :
@@ -339,7 +340,14 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
     · obtain ⟨-, -, x, ex, hr⟩ := schedulable_actA (R1.2.2.1 t e)
       exact ⟨x, ex, hr⟩
     · obtain ⟨x, hx⟩ := J1.sinv.curTcb
-      obtain ⟨ok0, own⟩ := B1.ctAct e x hx
+      have ok0 := B1.ctAct e x hx
+      -- [S] one core: the only idle thread is this core's
+      have own : x.tcbState = .idleThreadState → σ1.curThread = σ1.idleThread := fun h => by
+        obtain ⟨c, hc, ec⟩ := J1.sinv.onlyIdle _ x hx h
+        have : c = m.curCore := by
+          have lt : m.curCore < fl4A64Platform.numNodes := J1.sinv.mc.curCore_lt
+          exact (Nat.lt_one_iff.1 (lt_of_lt_of_eq hc h1)).trans (Nat.lt_one_iff.1 (lt_of_lt_of_eq lt h1)).symm
+        rw [ec, this]; exact J1.sinv.view.symm
       rcases ok0 with h | h | h | h
       · exact Or.inr ⟨x, hx, by rw [h]; rfl⟩
       · exact Or.inr ⟨x, hx, by rw [h]; rfl⟩
@@ -510,7 +518,7 @@ theorem JStage3A.scheduleExitA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     {stack : U64 → List U64} {κ : U64 → U64} {s : S} {a : A} {σ : State Unit} {m : McState}
     {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hSw : SwA σ) (B : BodyExitA σ)
@@ -541,7 +549,7 @@ theorem JStage3A.scheduleExitA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J
     (JStage3A.fire_budgetA hA hPl J hcore hSw B hSig) hSched arK) ?_
   rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, -, J1, R1, B1, -, tail, sch, -, J2⟩
-  exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA J1 J2 R1 B1 tail (idleHead τ sch)⟩
+  exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA h1 J1 J2 R1 B1 tail (idleHead τ sch)⟩
 
 end
 
