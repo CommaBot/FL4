@@ -44,7 +44,7 @@ theorem IrqHArm.invSpecA {call blk don : Bool} {ii : IrqHandlerInvocation} {σ �
     (hper : ((), σ') ∈ (fl4InvokeIrqHandler (Z := Unit) ii σ1).1) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   subst hc
-  refine ⟨.invokeIRQHandler ii, σ1, ?_, hset, ?_⟩
+  refine ⟨.invokeIRQHandler ii, σ1, ?_, hset, ?_, fun h => by first | cases h | simp_all⟩
   · have : fl4DecodeInvocation (Z := Unit) call false mi.miLabel args cptr sl (.archObjectCap .asidControlCap)
         excaps buffer = _ := rfl
     show (.ok (Fl4Invocation.invokeIRQHandler ii), σ) ∈ ((Fl4Spec.NonDetE.liftME Fl4Invocation.invokeIRQHandler

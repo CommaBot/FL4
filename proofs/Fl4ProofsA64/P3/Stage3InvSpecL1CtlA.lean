@@ -214,7 +214,7 @@ theorem IrqCtlArm.invSpecA {call blk don : Bool} {ii : Fl4IrqControlInvocation} 
     (hset : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
     (hper : (.ok (), σ') ∈ ((invokeFl4IrqControl (Z := Unit) ii).run σ1).1) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
-  refine ⟨.invokeIRQControl ii, σ1, ?_, hset, ?_⟩
+  refine ⟨.invokeIRQControl ii, σ1, ?_, hset, ?_, fun h => by first | cases h | simp_all⟩
   · exact hdec
   · unfold PerfSpecA
     rw [if_pos rfl]

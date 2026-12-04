@@ -187,7 +187,7 @@ theorem DomScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
         omega
       simp only [hnd, ↓reduceIte]
       rfl
-    refine ⟨.invokeDomain (.invokeDomainSet (specPtr t) 0), σ1', ?_, e1', ?_⟩
+    refine ⟨.invokeDomain (.invokeDomainSet (specPtr t) 0), σ1', ?_, e1', ?_, fun h => by first | cases h | simp_all⟩
     · rw [hae, hexc, ec]
       have : fl4DecodeInvocation (Z := Unit) call false mi.miLabel ((0#u64 :: rest).map UScalar.bv) cptr sl .domainCap
           ((.threadCap (specPtr t), sl0) :: erest) buffer =

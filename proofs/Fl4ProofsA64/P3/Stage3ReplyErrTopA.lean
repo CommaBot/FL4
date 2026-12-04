@@ -689,7 +689,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrA [PlainStore st] (hA : P0.A
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
         (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
       syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
+        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ PreExitA τ →
       syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
         r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>

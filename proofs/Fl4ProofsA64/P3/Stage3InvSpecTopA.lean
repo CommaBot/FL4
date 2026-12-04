@@ -114,8 +114,8 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
         · rw [er] at h; cases h
         · exact h
       subst hdf
-      obtain ⟨σ1, hset, hperf⟩ := hO σ' hOut
-      refine InvSpecA.ofPinPre J.j.1.place hpin F cptr hset ?_
+      obtain ⟨σ1, hset, hperf, pre⟩ := hO σ' hOut
+      refine InvSpecA.ofPinPre J.j.1.place hpin F cptr hset ?_ pre
       have cn : fl4PerformInvocation (Z := Unit) blk call don (.invokeCNode inv) =
           (do fl4InvokeCnode inv; Fl4Spec.NonDetE.returnOk []) := by
         cases blk <;> cases call <;> cases don <;> rfl

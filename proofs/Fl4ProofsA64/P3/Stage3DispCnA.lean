@@ -373,7 +373,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (σ1 : Fl4SpecA64.State Unit),
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-          (.error (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)
+          (.error (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1 ∧ PreExitA σ')
 
 variable {st}
 
@@ -396,7 +396,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
           ok (.Err .Preempted, s', a') ∧ Out σ' ∧ L.curW s' = L.curW s ∧ A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' σ' m ∧
         ∃ inv, DecPinA call Z.th σ slot (.invokeCNode inv) ∧ ∀ σ'', Out σ'' → ∃ σ1,
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-          (.error (), σ'') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1 := by
+          (.error (), σ'') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1 ∧ PreExitA σ'' := by
   induction h with
   | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
     left
@@ -485,9 +485,11 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
       subst hinv
       rcases hres with ⟨h, -⟩ | ⟨-, hperf⟩
       · cases h
-      · obtain ⟨hpp, hcur, -, -⟩ : BodyPreA σ3 m ∧ σ3.curThread = σ.curThread ∧
+      · obtain ⟨hpp, hcur, hns, hps⟩ : BodyPreA σ3 m ∧ σ3.curThread = σ.curThread ∧
             (∀ t, σ3.schedulerAction ≠ .switchThread t) ∧ DelPreSchedA σ.curThread σ3 := hend
-        refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf⟩, curW_keptA J.toJStage3A J3 hcur,
+        have pre : PreExitA σ3 := ⟨hns, fun d p => by rw [hcur]; exact hps.1 d p,
+          fun x hx => hps.2 x (by rw [← hcur]; exact hx)⟩
+        refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf, pre⟩, curW_keptA J.toJStage3A J3 hcur,
           ⟨{ Z with G := G', Q := Q, R := R, hw := hw }, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, J3,
             hpp.toPP⟩, inv', hpin, fun _ h => h⟩
         rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]

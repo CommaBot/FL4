@@ -61,8 +61,18 @@ def PerfSpecA (blocking calling donate done : Bool) (oper : Fl4Invocation) (t : 
         ((), σ') ∈ (epiSpecA calling t reply σ2).1
   else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1
 
+/-- **What a preempted invocation's exit state keeps for the preemption path's charge** (G3 input, integration): no
+switch is pending, the current thread is in no ready queue, and its TCB has no scheduling context or the current one. Only
+a `Preempted` invocation owes it (CNode Delete / Revoke today, from G2's `DelPreSchedA`; the other groups' `done = false`
+case is closed by their decode result). -/
+def PreExitA (σ : Fl4SpecA64.State Unit) : Prop :=
+  (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ (∀ d p, σ.curThread ∉ σ.readyQueues d p) ∧
+    ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      x.tcbSchedContext = none ∨ x.tcbSchedContext = some σ.curSc
+
 open Fl4Spec Fl4SpecA64 Classical in
-/-- [J] **The spec side of one invocation** (module docstring). `done` is `false` for a preempted perform. -/
+/-- [J] **The spec side of one invocation** (module docstring). `done` is `false` for a preempted perform, which then
+also leaves `PreExitA` at the final state. -/
 def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
     (cptr : Fl4SpecA64.CapRef) (slot : Fl4SpecA64.CslotPtr) (cap : Fl4SpecA64.Cap)
     (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef)
@@ -70,7 +80,7 @@ def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (ar
   ∃ oper σ1, (.ok oper, σ) ∈
       ((fl4DecodeInvocation (Z := Unit) calling false label args cptr slot cap excaps buffer).run σ).1 ∧
     setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-    PerfSpecA blocking calling donate done oper σ.curThread σ1 σ'
+    PerfSpecA blocking calling donate done oper σ.curThread σ1 σ' ∧ (done = false → PreExitA σ')
 
 /-! ## Pinning the scopes' spec data -/
 
@@ -115,7 +125,7 @@ theorem InvSpecA.ofPin {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ σ1 
   have e5 := Except.ok.inj (single_fstA (F0.hex.symm.trans F.hex))
   have e6 := single_fstA (F0.hargs.symm.trans F.hargs)
   subst e5 e6
-  refine ⟨oper, σ1, hdec cptr, hset, ?_⟩
+  refine ⟨oper, σ1, hdec cptr, hset, ?_, fun h => by cases h⟩
   unfold PerfSpecA
   rw [if_pos rfl]
   exact ⟨[], Or.inl ⟨hperf, fun _ _ _ => rfl⟩⟩
@@ -126,7 +136,8 @@ theorem InvSpecA.ofPinPre {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ �
     {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
     {args : List Data} (F : FrontPinA th σ slot mi sl c excaps buffer args) (cptr : CapRef)
     (hset : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blk call don oper).run σ1).1) :
+    (hperf : (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blk call don oper).run σ1).1)
+    (pre : PreExitA σ') :
     InvSpecA call blk don false mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨mi0, sl0, c0, ex0, b0, a0, F0, hdec⟩ := pin
   have e1 := single_fstA (F0.hmi.symm.trans F.hmi)
@@ -139,7 +150,7 @@ theorem InvSpecA.ofPinPre {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ �
   have e5 := Except.ok.inj (single_fstA (F0.hex.symm.trans F.hex))
   have e6 := single_fstA (F0.hargs.symm.trans F.hargs)
   subst e5 e6
-  refine ⟨oper, σ1, hdec cptr, hset, ?_⟩
+  refine ⟨oper, σ1, hdec cptr, hset, ?_, fun _ => pre⟩
   unfold PerfSpecA
   rw [if_neg Bool.false_ne_true]
   exact hperf
@@ -205,7 +216,7 @@ def A64RelES3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n 
     (e : Except Unit Unit) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
   match e with
   | .ok _ => A64RelS3 st AR ar nA n Cs s a σ m
-  | .error _ => A64RelPS3 st AR ar nA n Cs s a σ m
+  | .error _ => A64RelPS3 st AR ar nA n Cs s a σ m ∧ PreExitA σ
 
 /-- **`DispPostA` with the record by result** (integration: what the dispatch top gives). -/
 def DispPostRA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)

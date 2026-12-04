@@ -75,7 +75,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     rw [done_of hr]
     have hc2 : CapEqA (.Notification p badge true recv) c := hcap ▸ hc.2
     have e : absCapA (.Notification p badge true recv) = c := hc2
-    refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_⟩
+    refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_, fun h => by first | cases h | simp_all⟩
     · rw [← e, decodeNotification_specA, if_pos rfl]
       exact rfl
     · unfold PerfSpecA
@@ -103,7 +103,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     rw [done_of hr]
     have hc2 : CapEqA (.Endpoint p badge true recv g gr) c := hcap ▸ hc.2
     have e : absCapA (.Endpoint p badge true recv g gr) = c := hc2
-    refine ⟨.invokeEndpoint (specPtr p) badge.bv g gr, σ1', ?_, hsp, ?_⟩
+    refine ⟨.invokeEndpoint (specPtr p) badge.bv g gr, σ1', ?_, hsp, ?_, fun h => by first | cases h | simp_all⟩
     · rw [← e, decodeEndpoint_specA, if_pos rfl]
       exact rfl
     · unfold PerfSpecA
@@ -128,7 +128,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     rw [done_of hr]
     have hc2 : CapEqA (.Reply q g) c := hcap ▸ hc.2
     have e : absCapA (.Reply q g) = c := hc2
-    refine ⟨.invokeReply (specPtr q) g, σ1', ?_, hsp, ?_⟩
+    refine ⟨.invokeReply (specPtr q) g, σ1', ?_, hsp, ?_, fun h => by first | cases h | simp_all⟩
     · rw [← e, decodeReply_specA]
       exact rfl
     · unfold PerfSpecA
@@ -229,7 +229,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     rw [done_of hr]
     have hc2 : CapEqA (.Notification p badge true recv) c := hcap ▸ hc.2
     have e : absCapA (.Notification p badge true recv) = c := hc2
-    refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_⟩
+    refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_, fun h => by first | cases h | simp_all⟩
     · rw [← e, decodeNotification_specA, if_pos rfl]
       exact rfl
     · unfold PerfSpecA
@@ -327,7 +327,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         have h : absCapA (.CNode c0 cr cgs cg) = c := hca.2
         exact h.symm
       refine ⟨.invokeCNode (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights)), σ1',
-        ?_, hsp, ?_⟩
+        ?_, hsp, ?_, fun h => by first | cases h | simp_all⟩
       · have dec : fl4DecodeInvocation (Z := Unit) call false mi.miLabel (y0 :: y1 :: rest) cptr sl c excaps buffer =
             Fl4Spec.NonDetE.liftME Fl4Invocation.invokeCNode
               (decodeCnodeInvocation (specLabelWord (fl4LabelOf mi.miLabel)) (y0 :: y1 :: rest) c

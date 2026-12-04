@@ -119,7 +119,7 @@ theorem FlushPostA.invSpecA {call blk don : Bool} {l : Fl4Label} {args0 : List D
       subst hdn
       have hrv : rv = [] := flushPerf_nilA (hshape inv hD1) hperf
       subst hrv
-      refine ⟨.invokeArchObject inv, stUpdA σ σ.curThread x .restart, ?_, hset, ?_⟩
+      refine ⟨.invokeArchObject inv, stUpdA σ σ.curThread x .restart, ?_, hset, ?_, fun h => by first | cases h | simp_all⟩
       · have dec : fl4DecodeInvocation (Z := Unit) call false mi.miLabel args0 cptr cte c exs buffer =
             Fl4Spec.NonDetE.liftME Fl4Invocation.invokeArchObject
               (fl4ArchDecodeInvocation call (fl4LabelOf mi.miLabel) args0 cptr cte ac exs) := by

@@ -84,7 +84,7 @@ theorem ReplyArm.invSpecA {call blk don : Bool} {inv : Fl4ArchInvocation} {σ σ
       ((fl4DecodeInvocation (Z := Unit) call false mi.miLabel args cptr sl c excaps buffer).run σ).1) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨x, σ2, w, hx, hp, hr⟩ := rep
-  refine ⟨.invokeArchObject inv, stUpdA σ σ.curThread x .restart, hdec, hset x hx, ?_⟩
+  refine ⟨.invokeArchObject inv, stUpdA σ σ.curThread x .restart, hdec, hset x hx, ?_, fun h => by first | cases h | simp_all⟩
   unfold PerfSpecA
   rw [if_pos rfl]
   refine ⟨[w], Or.inr ⟨σ2, ?_, ?_⟩⟩

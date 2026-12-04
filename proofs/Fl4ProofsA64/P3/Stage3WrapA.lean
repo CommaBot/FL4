@@ -504,7 +504,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         -- the spec's run of a decoded operation
         have decoded : ∀ done, (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted) →
             ∃ oper σ1, setThreadState (Z := Unit) (specPtr t) .restart σ = ({((), σ1)}, False) ∧
-              PerfSpecA blocking calling donate done oper (specPtr t) σ1 σ' ∧
+              PerfSpecA blocking calling donate done oper (specPtr t) σ1 σ' ∧ (done = false → PreExitA σ') ∧
               ∀ (e : Except Unit Unit) (τ : Fl4SpecA64.State Unit),
                 (e, τ) ∈ ((do
                   let reply ← fl4PerformInvocation (Z := Unit) blocking calling donate oper
@@ -525,10 +525,10 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
             rfl
           have front' : (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv) mi).run σ =
               ({(.ok (sl, c, excaps, ipcBufOfA false x), σ)}, False) := by rw [ct]; exact front
-          obtain ⟨oper, σ1, dec, set1, perf⟩ := hSpec r s' a' σ' edec hOut done hd mi sl c excaps (ipcBufOfA false x)
+          obtain ⟨oper, σ1, dec, set1, perf, pre⟩ := hSpec r s' a' σ' edec hOut done hd mi sl c excaps (ipcBufOfA false x)
             args gmi' front' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV hgc (by rw [ct]; exact eIB) (by rw [ct]; exact hrun) gargs'
           rw [ct] at set1 perf
-          refine ⟨oper, σ1, set1, perf, fun e τ h => specHead e τ ?_⟩
+          refine ⟨oper, σ1, set1, perf, pre, fun e τ h => specHead e τ ?_⟩
           have decRun : (.ok oper, σ) ∈ ((decSpecA calling (specPtr t) (Fl4SpecA64.toBl cptr.bv) mi
               (sl, c, excaps, ipcBufOfA false x)).run σ).1 := by
             unfold decSpecA
@@ -546,7 +546,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         | Ok u =>
           cases u
           replace R : A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' σ' m := R
-          obtain ⟨oper, σ1, -, perfs, whole⟩ := decoded true (Or.inl ⟨rfl, rfl⟩)
+          obtain ⟨oper, σ1, -, perfs, -, whole⟩ := decoded true (Or.inl ⟨rfl, rfl⟩)
           unfold PerfSpecA at perfs
           rw [if_pos rfl] at perfs
           obtain ⟨reply, hcase⟩ := perfs
@@ -605,12 +605,12 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         | Err ex =>
           by_cases hp : ex = error.Exc.Preempted
           · subst hp
-            obtain ⟨oper, σ1, -, perf, whole⟩ := decoded false (Or.inr ⟨rfl, rfl⟩)
+            obtain ⟨oper, σ1, -, perf, pre, whole⟩ := decoded false (Or.inr ⟨rfl, rfl⟩)
             unfold PerfSpecA at perf
             rw [if_neg Bool.false_ne_true] at perf
             dsimp only
             rw [WP.spec_ok]
-            refine ⟨.error (), σ', whole _ _ ?_, rfl, R⟩
+            refine ⟨.error (), σ', whole _ _ ?_, rfl, R, pre rfl⟩
             rw [ExceptT.run_bind]
             exact mem_bindA.2 ⟨(.error (), σ'), perf, Set.mem_singleton _⟩
           · have E := hErr info buf r1 e ex s' a' einfo ebuf elr er2 edec hp
