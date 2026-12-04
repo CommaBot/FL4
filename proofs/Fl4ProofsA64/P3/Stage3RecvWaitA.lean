@@ -75,18 +75,26 @@ theorem waitSts_sikaA {σ : State Unit} {t n i : ObjRef} {xt : Tcb} (hkt : σ.kh
   have hrl : (waitStsA σ t n xt).releaseQueue = σ.releaseQueue := by rw [waitSts_frameA]
   have htm : (waitStsA σ t n xt).curTime = σ.curTime := by rw [waitSts_frameA]
   refine ⟨?_, fun p => ?_, fun d pr y h => Or.inl (by rwa [hrq] at h),
-    fun y h => by rwa [hrl] at h, (waitSts_actA σ t n xt).imp_right Or.inl, fun g y k h => by
+    fun y h => by rwa [hrl] at h, (waitSts_actA σ t n xt).imp_right Or.inl, fun g => ⟨fun y k h => by
       rw [htm]
       rw [waitStsA_kheap] at h
       by_cases e : idleScPtr = t
       · rw [e, Function.update_self] at h; cases h
-      · rw [Function.update_of_ne e] at h; exact g y k h⟩
+      · rw [Function.update_of_ne e] at h; exact g.1 y k h, fun hne y k h a => by
+      have hc : (waitStsA σ t n xt).consumedTime = σ.consumedTime := by rw [waitSts_frameA]
+      have hs : (waitStsA σ t n xt).curSc = σ.curSc := by rw [waitSts_frameA]
+      rw [hc] at hne
+      rw [hs, waitStsA_kheap] at h
+      rw [htm]
+      by_cases e : σ.curSc = t
+      · rw [e, Function.update_self] at h; cases h
+      · rw [Function.update_of_ne e] at h; exact g.2 hne y k h a⟩⟩
   · exact (waitSts_frameA σ t n xt).trans (by rw [waitSts_frameA σ t n xt])
   · rw [waitStsA_kheap]
     by_cases h1 : p = t
     · subst h1
       rw [hkt, Function.update_self]
-      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, by simp⟩, Or.inl rfl, rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, by simp⟩, Or.inl rfl, rfl, rfl⟩
     · rw [Function.update_of_ne h1]
       exact .same _
 
@@ -555,7 +563,9 @@ theorem JSyscallA.waitBlockA
         idle := by rw [eσ]; rfl
         csc := by rw [eσ]; rfl
         rq := by rw [eσ]; rfl
-        rls := by rw [eσ]; rfl }
+        rls := by rw [eσ]; rfl
+        time := by rw [eσ]; rfl
+        cons := by rw [eσ]; rfl }
     refine sinv0.of_spec same' (by rw [eσ]; rfl) ?_
     have I := sinv0.irqN
     have kk : ∀ q ob b a', (updK σt (specPtr p) (.notification y4)).kheap q = some ob → capOf ob b = some a' →
@@ -638,12 +648,12 @@ theorem JSyscallA.waitBlockA
       one _ (by simp [layout.reply.PREV]) (by simp [layout.reply.PREV]) (by simp [layout.reply.PREV])⟩
   have tcbF : ∀ q y, σ.kheap q = some (.tcb y) → ∃ y', σ'.kheap q = some (.tcb y') ∧ y'.tcbFault = y.tcbFault ∧
       y'.tcbIpcframe = y.tcbIpcframe ∧ y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧
-      y'.tcbYieldTo = y.tcbYieldTo := fun q y hy => by
+      y'.tcbYieldTo = y.tcbYieldTo ∧ y'.tcbFlags = y.tcbFlags := fun q y hy => by
     by_cases e : q = specPtr t
     · subst e
       rw [hkt] at hy; cases hy
-      exact ⟨_, B.atT, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨y, by rw [B.far q e (fun c => by rw [c, hk] at hy; cases hy)]; exact hy, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨_, B.atT, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨y, by rw [B.far q e (fun c => by rw [c, hk] at hy; cases hy)]; exact hy, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have Kk : IpcKeepA σ σ' := ⟨tcbF, fun q y k h => ⟨y, k, (keepS _ _ _).1 h, rfl⟩,
     fun q y k h => ⟨y, k, (keepS _ _ _).2 h, rfl⟩⟩
   have twr : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →

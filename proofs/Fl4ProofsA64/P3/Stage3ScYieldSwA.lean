@@ -73,7 +73,16 @@ theorem LoopInvA.queueC {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
             · rw [hnode]; exact (hct _ _).2 (hcn irq hi)
             · rw [hnode] at hk'; exact hdom irq hi k ((hct _ _).1 hk')
             · rw [hk, hnode] at ho; exact hsl irq hi o b c ho hc
-            · rw [hnode]; rw [hk] at ho; exact href p o b c ho hc }
+            · rw [hnode]; rw [hk] at ho; exact href p o b c ho hc
+          zc := by
+            have hcons : σ'.consumedTime = σ.consumedTime := by rw [e]
+            unfold ZeroConsA; rw [hk, hcsc, hrls, hcons]; exact S.zc
+          rlsRun := by unfold RlsRunA; rw [hrls, hk]; exact S.rlsRun
+          curScReady := by
+            have hcons : σ'.consumedTime = σ.consumedTime := by rw [e]
+            have htime : σ'.curTime = σ.curTime := by rw [e]
+            unfold CurRdyA; rw [hk, hcsc, hcons, htime]; exact S.curScReady
+          faultSt := by unfold FaultStOkA; rw [hk]; exact S.faultSt }
       sidle := h.sidle.congr hk hidle (by rw [show σ'.curTime = σ.curTime by rw [e]]; exact Nat.le_refl _)
       sact :=
         { f1 := fun u eu => by rw [hA] at eu; cases eu
@@ -341,10 +350,20 @@ theorem JSyscallA.scYieldSwitchRecA
   have Ri : RefK σ1 σi := by
     refine ⟨rfl, fun q => ?_, fun hr => ?_⟩
     swap
-    · exact RdyA.updNs (RdyA.updSc hr hkk rfl (fun h => h)) _ _ (fun _ _ h => by cases h)
+    · refine ⟨fun y k h => ?_, fun hc y k h a => ?_⟩
+      · rw [kiK] at h
+        split_ifs at h with e1 e2
+        · cases h
+        · cases h; exact hr.1 y0 n0 (by rw [e2]; exact hkk)
+        · exact hr.1 y k h
+      · rw [kiK] at h
+        split_ifs at h with e1 e2
+        · cases h
+        · cases h; exact hr.2 hc y0 n0 (by show σ1.kheap σi.curSc = _; rw [e2]; exact hkk) a
+        · exact hr.2 hc y k h a
     rw [kiK]
     by_cases e1 : q = specPtr c0
-    · rw [if_pos e1, e1, hcK]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+    · rw [if_pos e1, e1, hcK]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
     rw [if_neg e1]
     by_cases e2 : q = scNameA m sc
     · rw [if_pos e2, e2, hkk]; exact .sc _ _ _ ⟨rfl, rfl, rfl, id⟩

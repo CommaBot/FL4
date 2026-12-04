@@ -502,17 +502,17 @@ theorem JStage3A.prioNtfn_stepA
   have K : IpcKeepA σ σ3 :=
     ⟨fun q z h => by
       obtain ⟨w, hw, ez⟩ := fwdT q z h
-      exact ⟨w, hw, by rw [ez], by rw [ez], by rw [ez], by rw [ez], by rw [ez]⟩,
+      exact ⟨w, hw, by rw [ez], by rw [ez], by rw [ez], by rw [ez], by rw [ez], by rw [ez]⟩,
      fun q z k h => ⟨z, k, keepO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), rfl⟩,
      fun q z k h => ⟨z, k, backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), rfl⟩⟩
   have sinv : SInvXA σ3 m n := by
     refine J.sinv.of_fr
       { tcb := fun q z h => by
           obtain ⟨w, hw, ez⟩ := fwdT q z h
-          exact ⟨w, hw, by rw [ez], by rw [ez]⟩
+          exact ⟨w, hw, by rw [ez], by rw [ez], by rw [ez]⟩
         tcb' := fun q w h => by
           obtain ⟨z, hz, ez⟩ := bwdT q w h
-          exact ⟨z, hz, by rw [ez], by rw [ez]⟩
+          exact ⟨z, hz, by rw [ez], by rw [ez], by rw [ez]⟩
         sc := fun q z k => ⟨fun h => backO q _ h (fun _ c => by cases c) (fun _ c => by cases c),
           fun h => keepO q _ h (fun _ c => by cases c) (fun _ c => by cases c)⟩
         cur := by rw [eσ3]; rfl
@@ -520,7 +520,9 @@ theorem JStage3A.prioNtfn_stepA
         csc := by rw [eσ3]; rfl
         rq := by rw [eσ3]; rfl
         rls := by rw [eσ3]; rfl
-        act := by rw [eσ3]; rfl } ?_
+        act := by rw [eσ3]; rfl
+        time := by rw [eσ3]; rfl
+        cons := by rw [eσ3]; rfl } ?_
     rw [eσ3]
     exact SpecIrqA.updNtfnA (J.sinv.irqN.updTcbA hy (x' := y') rfl) hk2
   have sidle : SIdleA σ3 m n :=
