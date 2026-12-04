@@ -347,6 +347,7 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (origLive : ∀ sl, σ'.isOriginalCap sl = true → AbsSlotA Z.th sl)
     (nullOrig : ∀ sl, specCapAtA σ' sl = some .nullCap → σ'.isOriginalCap sl = false)
     (hsc : ∀ sl a, specCapAtA σ' sl = some a → (∃ sl0, specCapAtA σ sl0 = some a) ∨ NoIdleCapV m n a)
+    (hvt : IdleSlotNewA σ σ' m n)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hfh : ∀ t ∈ Z.T, capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
       capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
@@ -377,7 +378,7 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       σ'.kheap p = some (.archObj (.dataPage dev pg)) :=
     fun p dev pg h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)
   have sidle : SIdleA σ' m n := by
-    refine J.sidle.slotA HS fun sl a h => ?_
+    refine J.sidle.slotA HS (fun sl a h => ?_) hvt
     rcases hsc sl a h with ⟨sl0, h0⟩ | h1
     · refine Or.inr ⟨fun c hc e => ?_, fun b e => ?_⟩
       · exact (J.sidle.f6 sl0).1 c hc (e ▸ h0)

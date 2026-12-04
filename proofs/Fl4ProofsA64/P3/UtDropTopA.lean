@@ -162,8 +162,11 @@ theorem utDrop_sidleA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n :
     split at g
     case isTrue => cases g
     case isFalse => exact g
+  have vt : ∀ c < n, vtCapA (Fl4SpecA64.detype D σ) (m.idleThreadOf c) = some .nullCap ∧
+      vcpuOfA (Fl4SpecA64.detype D σ) (m.idleThreadOf c) = none := fun c hc =>
+    idleVtSameA (detype_keptA σ (hi c hc)) (h.idleSlot c hc) (h.idleBound c hc)
   refine ⟨fun c hc => ?_, fun y k hy => h.f4 y k (kept _ _ hy), fun p y k hy he => h.f5 p y k (kept _ _ hy) he,
-    fun sl => ?_⟩
+    fun sl => ?_, fun y k hy => h.f7 y k (kept _ _ hy), fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
   · show ∃ x, (Fl4SpecA64.detype D σ).kheap (m.idleThreadOf c) = some (.tcb x) ∧ x.tcbState = .idleThreadState
     rw [detype_keptA σ (hi c hc)]
     exact h.f3 c hc

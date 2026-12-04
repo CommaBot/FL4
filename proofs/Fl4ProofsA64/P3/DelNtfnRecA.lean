@@ -729,7 +729,7 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
     have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s3 q := by
       refine J.vr_specA blk3 (fun _ _ h => h) (fun sc _ q _ c _ _ x o hx hs => ?_) ep
         (fun c hc => tw s3 w03 c hc 3360#u64 (by simp) (by simp) (by simp))
-      obtain ⟨y2, hy2, k2⟩ := ((U1.trans U2).2 (specPtr c)).tcbF hx
+      obtain ⟨y2, hy2, k2⟩ := ((U1.trans U2).2.1 (specPtr c)).tcbF hx
       obtain ⟨y3, hy3, k3⟩ := T3.tcb _ _ hy2
       refine ⟨y3, hy3, ?_⟩
       rcases k3.2.2.2.2.2.2 with e | ⟨⟨nn, hn⟩, -⟩

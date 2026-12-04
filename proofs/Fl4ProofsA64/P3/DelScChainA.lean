@@ -475,7 +475,7 @@ theorem JStage3TA.scFin_schedA
       cases hR
       obtain ⟨xr, hr, -⟩ := J.ep.reply _ (rep h0)
       have hr1 := F1.keep.obj _ _ hr (fun _ _ e => by cases e) (fun _ e => by cases e)
-      have K := K2.2 (specPtr (L.mem s2 (scReplyA p)))
+      have K := K2.2.1 (specPtr (L.mem s2 (scReplyA p)))
       rw [hr1] at K
       generalize σ2.kheap (specPtr (L.mem s2 (scReplyA p))) = o at K ⊢
       cases K
@@ -708,7 +708,7 @@ theorem JStage3TA.scFin_schedA
   have kb04 : L.ksb s4 = L.ksb s := wr4.1.trans kb03
   have z04 : SSzA σ σ4 := z03.trans (by
     intro r y n h
-    have h' := K4.2 r
+    have h' := K4.2.1 r
     rw [h] at h'
     generalize e : σ3.kheap r = o at h'
     cases h' with
@@ -938,7 +938,7 @@ theorem JStage3TA.scFin_schedA
       rw [hk3] at h3
       cases h3
       have e4 : x4.scReplies = x3.scReplies := by
-        have h' := K4.2 (scNameA m p)
+        have h' := K4.2.1 (scNameA m p)
         rw [hk3, hk4] at h'
         cases h' with
         | same => rfl
@@ -947,7 +947,7 @@ theorem JStage3TA.scFin_schedA
       show x4.scReplies = []
       rw [e4]; exact a3 rfl
     · have h4 : ∃ y4, σ4.kheap r = some (.schedContext y4 n) ∧ y4.scReplies = y3.scReplies := by
-        have h' := K4.2 r
+        have h' := K4.2.1 r
         rw [h3] at h'
         generalize e : σ4.kheap r = o at h'
         cases h' with
@@ -988,7 +988,7 @@ theorem JStage3TA.scFin_schedA
         cases hk1
         exact e1
     rw [← e2]; exact hhead
-  refine (WP.spec_ok _).2 ⟨rfl, ea2.trans ea1, σ1, σ2, σ3, σ4, _, Q1, R1, ?_, ?_, ?_, ?_, ?_, H5, L4.inactScA hk4,
+  refine (WP.spec_ok _).2 ⟨rfl, ea2.trans ea1, σ1, σ2, σ3, σ4, _, Q1, R1, ?_, ?_, ?_, ?_, ?_, H5, L4.inactScA hk4 hni',
     ?_, F5, _, _, _, _, END⟩
   · rw [← hnm]; exact m1
   · rw [← hnm]; exact m2
