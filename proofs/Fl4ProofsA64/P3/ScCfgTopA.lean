@@ -21,7 +21,7 @@ noncomputable section
 
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-private theorem cfgRestartTimingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ σ' : State Unit}
+theorem cfgRestartTimingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ σ' : State Unit}
     (H : SchedSRA st Z m κ s σ) (I : CurInvA σ) (O : OffOKA σ) (R : OffReadyA σ) (Ac : ActIdleA σ)
     {t : ObjRef} {x : Tcb} (ht : σ.curThread = t) (hk : σ.kheap t = some (.tcb x))
     (hr : runnable x.tcbState = true)

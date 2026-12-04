@@ -1919,6 +1919,8 @@ import Fl4ProofsA64.P3.Stage3ScNtfnA
 import Fl4ProofsA64.P3.Stage3DispScA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.Stage3TcbFpuRdA
+import Fl4ProofsA64.P3.Stage3ScCfgSpecA
+import Fl4ProofsA64.P3.Stage3ScCfgRecA
 import Fl4ProofsA64.P3.Stage3ReplyOneA
 import Fl4ProofsA64.P3.Stage3ReplyMidA
 import Fl4ProofsA64.P3.Stage3ScConsumedA
