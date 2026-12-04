@@ -45,6 +45,7 @@ import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.IrqControl
 import Fl4SpecA64.Ext.IrqSignal
 import Fl4SpecA64.Ext.VSpace
+import Fl4SpecA64.Ext.FaultReply
 import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.Invocation
 import Fl4SpecA64.Ext.ReplyError

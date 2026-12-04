@@ -53,7 +53,7 @@ theorem schedule_tailMemA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   simp only [uncurry_apply_pair]
   have steps := inputs.selection (sA, aA) σ1 σ2 Q R wake fires waking wakeRel
   refine WP.spec_bind (reachedResultA (select_action_refinesA wakeRel P steps.action steps.domain steps.roots)) ?_
-  rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame⟩
+  rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame, _⟩
   simp only [uncurry_apply_pair]
   have ready := inputs.tail (sA, aA) (s2, a2) σ1 σ2 σ3 Q R Q' wake selected fires waking selection frame H2
   refine WP.spec_mono (schedule_tail_refinesA H2 view inputs.oneDomain inputs.minAgree ready) ?_

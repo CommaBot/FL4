@@ -1223,6 +1223,7 @@ import Fl4ProofsA64.P3.ScRetA
 import Fl4ProofsA64.P3.ScRecvA
 import Fl4ProofsA64.P3.ScFrameA
 import Fl4ProofsA64.P3.ScSWrA
+import Fl4ProofsA64.P3.ScDomKeepA
 import Fl4ProofsA64.P3.ScIdleA
 import Fl4ProofsA64.P3.ScDonFromA
 import Fl4ProofsA64.P3.ScReplyA
@@ -2039,6 +2040,10 @@ import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3FaultSetA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
 import Fl4ProofsA64.P3.Stage3FaultArmA
+import Fl4ProofsA64.P3.Stage3FaultNoDonKeepA
+import Fl4ProofsA64.P3.Stage3FaultNoDonArmA
+import Fl4ProofsA64.P3.EpFaultReplyA
+import Fl4ProofsA64.P3.Stage3ReplyFaultKeepSpecA
 import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3SchedTailQA
 import Fl4ProofsA64.P3.Stage3SortInsA
@@ -2111,3 +2116,8 @@ import Fl4ProofsA64.P3.Stage3ReplyErrA
 import Fl4ProofsA64.P3.Stage3ReplyErrTopA
 import Fl4ProofsA64.P3.Stage3KEntrySendBlkA
 import Fl4ProofsA64.P3.Stage3IdleSchedA
+import Fl4ProofsA64.P3.Stage3ReplyFaultClrA
+import Fl4ProofsA64.P3.Stage3ReplyFaultMidA
+import Fl4ProofsA64.P3.Stage3ReplyLiveKeepFA
+import Fl4ProofsA64.P3.Stage3ReplyFaultGlueA
+import Fl4ProofsA64.P3.Stage3ReplyFaultArmA

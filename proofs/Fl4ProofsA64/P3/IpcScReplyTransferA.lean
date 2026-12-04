@@ -30,7 +30,7 @@ def replyFaultBodyA (sender receiver : ObjRef) (fault : Fault) : SMonad Unit Uni
   let mi ← getMessageInfo sender
   let buf ← lookupIpcBuffer false sender
   let mrs ← getMrs sender buf mi
-  let restart ← handleFaultReply fault receiver mi.miLabel mrs
+  let restart ← fl4HandleFaultReply fault receiver mi.miLabel mrs
   threadSet (fun tcb => { tcb with tcbFault := none }) receiver
   setThreadState receiver (if restart then .restart else .inactive)
 

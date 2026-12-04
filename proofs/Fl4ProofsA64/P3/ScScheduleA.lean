@@ -322,7 +322,7 @@ def selectResultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : St
   ∃ τ Q writes, step σ = ({((), τ)}, False) ∧
     (P.rootWrites a r.2 (L.cpu s).val writes ∨ (r.2 = a ∧ writes = [])) ∧
     YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
-      m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ
+      m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ ∧ (NdOKA (st := st) s σ → NdOKA (st := st) r.1 τ)
 
 private theorem selectResultEqA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {a : A} (P : ArchSwFA st ar) (r : S × A) (X Y : SMonad Unit Unit)
@@ -380,9 +380,11 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have spec := schedule_choose_new_refinesA H2 P (domain Q1 s2 σ2 H2 frame S2 D2)
       (fun s3 σ3 H3 F3 S3 => roots Q1 s3 σ3 H3 (frame.transD F3 rfl rfl) (PreO.trans S2 S3))
     refine WP.spec_mono spec ?_
-    rintro r ⟨τ, Q, writes, abs, root, rel, frame'⟩
+    rintro r ⟨τ, Q, writes, abs, root, rel, frame', nd'⟩
     rw [frame.wr.2.1] at root
-    refine ⟨τ, Q, writes, ?_, Or.inl root, rel, frame.transD frame' rfl rfl⟩
+    refine ⟨τ, Q, writes, ?_, Or.inl root, rel, frame.transD frame' rfl rfl, fun N0 =>
+      nd' (NdOKA.keepF (st := st) (NdOKA.keepF (st := st) N0 D1 H.sched.toSchedSRN F1)
+        ⟨rfl, rfl, rfl⟩ H1.sched.toSchedSRN F2)⟩
     unfold candidateThenChooseA
     rw [nd_bind_oneSc push, nd_bind_oneSc (actionSetChooseA σ1)]
     exact abs
@@ -392,7 +394,8 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have selected : τ.curThread = specPtr t := by
       rw [← rel.sched.sch.cur]
       exact Function.update_self _ _ _
-    refine ⟨τ, Q, _, abs, Or.inl root, ?_, frame.toD⟩
+    refine ⟨τ, Q, _, abs, Or.inl root, ?_, frame.toD,
+      fun N0 => NdOKA.keepF (st := st) N0 (domKeep_ofQA _ abs) H.sched.toSchedSRN frame⟩
     rw [selected]
     exact rel
   · exact selectResultEqA (Z := Z) (m := m) (κ := κ) (s := s) (σ := σ) (a := a) P
@@ -456,7 +459,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         {Z with Q := Z.Q, curOf := Function.update Z.curOf m.curCore σ.curThread} m κ s σ := by
       rw [same]
       exact H
-    refine ⟨σ, Z.Q, [], ?_, Or.inr ⟨rfl, rfl⟩, rel, MFrDA.refl _ _ _ _⟩
+    refine ⟨σ, Z.Q, [], ?_, Or.inr ⟨rfl, rfl⟩, rel, MFrDA.refl _ _ _ _, id⟩
     unfold fl4SelectAction
     rw [nd_bind_oneSc get, NonDet.when, if_neg (not_not.2 (resume.2 noWork))]
     rfl
@@ -487,9 +490,10 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       have hchoose : σ.schedulerAction = .chooseNewThread := (act.trans (congrArg actOfA choose)).trans chooseWordA.symm
       refine WP.spec_mono (schedule_choose_new_refinesA H1 P (domain Q1 s1 σ1 H1 F1 S1 D1)
         (fun s2 σ2 H2 F2 S2 => roots Q1 s2 σ2 H2 (F1.transD F2 rfl rfl) (PreO.trans S1 S2))) ?_
-      rintro r ⟨τ, Q, writes, abs, root, rel, frame⟩
+      rintro r ⟨τ, Q, writes, abs, root, rel, frame, nd⟩
       rw [F1.wr.2.1] at root
-      exact ⟨τ, Q, writes, abstractStep _ (by rw [hchoose]) abs, Or.inl root, rel, F1.transD frame rfl rfl⟩
+      exact ⟨τ, Q, writes, abstractStep _ (by rw [hchoose]) abs, Or.inl root, rel, F1.transD frame rfl rfl,
+        fun N0 => nd (NdOKA.keepF (st := st) N0 D1 H.sched.toSchedSRN F1)⟩
     · rw [if_neg choose]
       have no0 : w ≠ 0#u64 := by simpa only [sched.ACTION_RESUME_CURRENT] using noWork
       have no1 : w ≠ 1#u64 := by simpa only [sched.ACTION_CHOOSE_NEW] using choose
@@ -518,11 +522,13 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       refine WP.spec_mono (candidate_refinesA H1 P ht hon fresh was notIdle
         (fun Q s2 σ2 H2 F2 S2 D2 => domain Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2) (D1.trans D2))
         (fun Q s2 σ2 H2 F2 S2 => roots Q s2 σ2 H2 (F1.transD F2 rfl rfl) (PreO.trans S1 S2))) ?_
-      rintro r ⟨τ, Q, writes, abs, root | silent, rel, frame⟩
+      rintro r ⟨τ, Q, writes, abs, root | silent, rel, frame, nd⟩
       · rw [F1.wr.2.1] at root
-        refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inl root, rel, F1.transD frame rfl rfl⟩
+        refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inl root, rel, F1.transD frame rfl rfl,
+          fun N0 => nd (NdOKA.keepF (st := st) N0 D1 H.sched.toSchedSRN F1)⟩
         simpa only [fix.curThread, fix.idleThread, fix.curDomain] using abs
-      · refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inr silent, rel, F1.transD frame rfl rfl⟩
+      · refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inr silent, rel, F1.transD frame rfl rfl,
+          fun N0 => nd (NdOKA.keepF (st := st) N0 D1 H.sched.toSchedSRN F1)⟩
         simpa only [fix.curThread, fix.idleThread, fix.curDomain] using abs
 
 /-- [J] The current TCB link and the incoming SC at the state produced
@@ -685,7 +691,7 @@ theorem schedule_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   simp only [uncurry_apply_pair]
   have steps := inputs.selection (s1, a1) σ1 σ2 Q R wake fires waking wakeRel
   refine WP.spec_bind (reachedResultA (select_action_refinesA wakeRel P steps.action steps.domain steps.roots)) ?_
-  rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame⟩
+  rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame, _⟩
   simp only [uncurry_apply_pair]
   have ready := inputs.tail (s1, a1) (s2, a2) σ1 σ2 σ3 Q R Q' wake selected fires waking selection frame H2
   refine WP.spec_mono (schedule_tail_refinesA H2 view inputs.oneDomain inputs.minAgree ready) ?_

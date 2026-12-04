@@ -1,10 +1,12 @@
 import Fl4SpecA64.Ipc
+import Fl4SpecA64.Ext.FaultReply
 import Fl4SpecA64.Ext.SchedControl
 
 /-!
 FL4 Reply and timeout delivery. The l4v IPC control flow is shared with
-`Ipc_A`. The Reply budget branch uses FL4's minimum, and fault transfer
-uses FL4's counter conversion and consumed-time cap.
+`Ipc_A`. The Reply budget branch uses FL4's minimum, fault transfer
+uses FL4's counter conversion and consumed-time cap, and a fault reply
+uses FL4's handler (`Ext/FaultReply`).
 -/
 
 namespace Fl4SpecA64
@@ -157,7 +159,7 @@ def fl4DoReplyTransfer (sender reply : ObjRef) (grant : Bool) : SMonad Z Unit :=
           let mi ← getMessageInfo sender
           let buf ← lookupIpcBuffer false sender
           let mrs ← getMrs sender buf mi
-          let restart ← handleFaultReply f receiver mi.miLabel mrs
+          let restart ← fl4HandleFaultReply f receiver mi.miLabel mrs
           threadSet (fun tcb => { tcb with tcbFault := none }) receiver
           setThreadState receiver (if restart then .restart else .inactive)
         let scOpt ← getTcbObjRef Tcb.tcbSchedContext receiver
@@ -176,13 +178,6 @@ def fl4DoReplyTransfer (sender reply : ObjRef) (grant : Bool) : SMonad Z Unit :=
             else postpone scPtr
       | _ => return ())
     recvOpt
-
-theorem fl4DoReplyTransfer_eq_l4v (hmin : fl4MinBudget = MIN_BUDGET)
-    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree)
-    (sender reply : ObjRef) (grant : Bool) :
-    fl4DoReplyTransfer (Z := Z) sender reply grant = doReplyTransfer sender reply grant := by
-  simp only [fl4DoReplyTransfer, doReplyTransfer, fl4DoIpcTransfer_eq_l4v hcap hconv,
-    fl4HandleTimeout_eq_l4v hcap hconv, fl4RefillSufficient_eq_l4v hmin] <;> rfl
 
 end
 

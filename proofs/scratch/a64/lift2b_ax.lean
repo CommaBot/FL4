@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.Stage3ReplyFaultKeepSpecA
 import Fl4ProofsA64.P3.Stage3KEntrySchedA
 import Fl4ProofsA64.P3.Stage3KEntrySendA
 import Fl4ProofsA64.P3.Stage3IdleSchedA
@@ -21,6 +22,8 @@ import Fl4ProofsA64.P3.Stage3IpcGlueUA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
+import Fl4ProofsA64.P3.Stage3FaultNoDonArmA
+import Fl4ProofsA64.P3.Stage3KEntryFaultA
 open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.ept_map_invA
 #print axioms Fl4ProofsA64.P3.hi_map_invA
@@ -670,3 +673,65 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.replyPushCalleeSc_fia
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.acrossSchedA
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.scheduleRecFA
+#print axioms Fl4ProofsA64.P3.Sched.NdOKA.keepF
+#print axioms Fl4ProofsA64.P3.Sched.stepW_domA
+#print axioms Fl4ProofsA64.P3.Sched.NdOKA.moveIdx
+#print axioms Fl4ProofsA64.P3.Sched.next_domain_refinesA
+#print axioms Fl4ProofsA64.P3.Sched.schedule_choose_new_refinesA
+#print axioms Fl4ProofsA64.P3.Sched.select_action_refinesA
+#print axioms Fl4ProofsA64.P3.Sched.schedule_exitA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.scheduleRecA
+#print axioms Fl4ProofsA64.P3.JStage3A.osKeep_stepDA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.j57_stepDA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.ent_stepDA
+#print axioms Fl4ProofsA64.P3.Sched.efoot_domA
+#print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_noDonPushFA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultNoDonA
+#print axioms Fl4ProofsA64.P3.JSyscallA.deliverFaultA
+#print axioms Fl4ProofsA64.P3.userException_recFA
+#print axioms Fl4ProofsA64.P3.vmFault_recFA
+#print axioms Fl4ProofsA64.P3.unknownSyscall_recFA
+#print axioms Fl4ProofsA64.P3.Endp.faultRegsA_eq
+#print axioms Fl4ProofsA64.P3.Endp.faultRegsA_arch
+#print axioms Fl4ProofsA64.P3.Endp.faultRegsA_take_succ
+#print axioms Fl4ProofsA64.P3.Endp.zipWithMx_setRegA
+#print axioms Fl4ProofsA64.P3.Endp.asUser_writeA
+#print axioms Fl4ProofsA64.P3.Endp.hfr_zipA
+#print axioms Fl4ProofsA64.P3.Endp.timeout_slice_valA
+#print axioms Fl4ProofsA64.P3.Endp.sanitise_for_tcb_gA
+#print axioms Fl4SpecA64.fl4SanitiseRegister_native
+#print axioms Fl4SpecA64.fl4SanitiseRegister_guest_agrees
+#print axioms Fl4SpecA64.fl4HandleFaultReply
+#print axioms Fl4ProofsA64.P3.Endp.FrInvA.init
+#print axioms Fl4ProofsA64.P3.Endp.FrInvA.step
+#print axioms Fl4ProofsA64.P3.Endp.rcvRegs_keepA
+#print axioms Fl4ProofsA64.P3.Endp.faultPairsA_get
+#print axioms Fl4ProofsA64.P3.Endp.FrInvA.write
+#print axioms Fl4ProofsA64.P3.Endp.copy_mrs_fault_reply_relA
+#print axioms Fl4ProofsA64.P3.Endp.trap_full_lengthA
+#print axioms Fl4ProofsA64.P3.Endp.handle_fault_reply_regsA
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_at
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_ne
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_tcb
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_tcbB
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_sc
+#print axioms Fl4ProofsA64.P3.Sched.SInvXA.ofFaultClr
+#print axioms Fl4ProofsA64.P3.Sched.SIdleA.ofFaultClr
+#print axioms Fl4ProofsA64.P3.Sched.SIKA.clrA
+#print axioms Fl4ProofsA64.P3.Sched.SIKA.sinvQA
+#print axioms Fl4ProofsA64.P3.Sched.replyFault_specKeepA
+#print axioms Fl4ProofsA64.P3.Sched.SchedSRA.clearFaultA
+#print axioms Fl4ProofsA64.P3.Endp.EpStateRel.clearFaultA
+#print axioms Fl4ProofsA64.P3.Sched.fault_stateRunA
+#print axioms Fl4ProofsA64.P3.Sched.faultTBneA
+#print axioms Fl4ProofsA64.P3.Sched.replyFault_midA
+#print axioms Fl4ProofsA64.P3.Sched.replyFault_noSwA
+#print axioms Fl4ProofsA64.P3.Sched.do_reply_transfer_keepFA
+#print axioms Fl4ProofsA64.P3.Sched.SIKA.clrX
+#print axioms Fl4ProofsA64.P3.Sched.IpcKeepNA.ofClr
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_replyFA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfn_ipcMRXA
+#print axioms Fl4ProofsA64.P3.JStage3A.blkQ_ipcMXA
+#print axioms Fl4ProofsA64.P3.JStage3A.runVcpu_ipcRXA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyFaultA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyFaultDispA

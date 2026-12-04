@@ -4,6 +4,7 @@ with the ported TCB operations and seL4. These definitions use the existing
 architecture cap, FPU state, timer, and MCS budget types.
 -/
 import Fl4SpecA64.Decode
+import Fl4SpecA64.Ext.FaultReply
 import Fl4SpecA64.Ext.Platform
 import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.SchedControl
@@ -45,30 +46,6 @@ def fl4TcbSameObject (cap live : Cap) : Prop :=
   | some (p, _, sz, dev), some (q, _, sz', dev') => p = q ∧ sz = sz' ∧ dev = dev'
   | some _, none => False
   | none, _ => sameObjectAs cap live
-
-/-- FL4's guest mask and illegal-mode fallback from AArch64 `regs.rs`. -/
-def fl4SanitiseRegister (guest : Bool) (r : Register) (v : Word) : Word :=
-  match r with
-  | .spsrEl1 =>
-    if guest then
-      let mode := v &&& 0x1f
-      (v &&& 0x00000000f3f01fc0) |||
-        (if mode = 0 ∨ mode = 4 ∨ mode = 5 then mode else 5)
-    else sanitiseRegister false r v
-  | _ => v
-
-theorem fl4SanitiseRegister_native (r : Register) (v : Word) :
-    fl4SanitiseRegister false r v = sanitiseRegister false r v := by
-  cases r <;> rfl
-
-theorem fl4SanitiseRegister_guest_agrees (v : Word)
-    (hmode : v &&& 0x1f = 0 ∨ v &&& 0x1f = 4 ∨ v &&& 0x1f = 5)
-    (hbits : (v &&& 0x00000000f3f01fc0) ||| (v &&& 0x1f) = v) :
-    fl4SanitiseRegister true .spsrEl1 v = sanitiseRegister true .spsrEl1 v := by
-  simp only [fl4SanitiseRegister, sanitiseRegister, if_true, true_and, Set.mem_insert_iff,
-    Set.mem_singleton_iff]
-  rw [if_pos hmode, if_pos hmode]
-  exact hbits
 
 /-- AArch64 saves 64 little-endian vector words followed by FPSR/FPCR. -/
 def fl4FpuToFrame (frame : Word) (image : FpuState) : MachineMonad Unit := do

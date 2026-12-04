@@ -50,7 +50,7 @@ private theorem replyFaultBody_memA {σ σ1 σ2 : State Unit} {sender t : ObjRef
       let mi ← getMessageInfo (Z := Unit) sender
       let buf ← lookupIpcBuffer false sender
       let mrs ← getMrs sender buf mi
-      handleFaultReply fault t mi.miLabel mrs) σ).1)
+      fl4HandleFaultReply fault t mi.miLabel mrs) σ).1)
     (run : ((), σ2) ∈ (setThreadState (Z := Unit) t (if restart then .restart else .inactive)
       (updKSc σ1 t (.tcb { x with tcbFault := none }))).1) :
     ((), σ2) ∈ (replyFaultBodyA sender t fault σ).1 := by
@@ -73,7 +73,7 @@ theorem replyFaultBody_refinesA {s : S} {a : A} {σ : State Unit} {sender t ft :
           let mi ← getMessageInfo (Z := Unit) (specPtr sender)
           let buf ← lookupIpcBuffer false (specPtr sender)
           let mrs ← getMrs (specPtr sender) buf mi
-          handleFaultReply fault (specPtr t) mi.miLabel mrs) σ).1 ⦄)
+          fl4HandleFaultReply fault (specPtr t) mi.miLabel mrs) σ).1 ⦄)
     (run : ∀ (s1 : S) (a1 : A) σ1 x (restart : Bool), M s1 a1 σ1 →
       σ1.kheap (specPtr t) = some (.tcb x) →
       sched.set_thread_state st (L.wr s1 (faultA t) fl4_abi.consts.fault.NullFault) t
