@@ -702,6 +702,23 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
     L.mem s (affA t) = L.cpu s → NotQueued σ (specPtr t) →
     TailRefE st T E R Bf SR s σ (sched.possible_switch_to st s t) (Fl4SpecA64.possibleSwitchTo (specPtr t))
 
+/-- (Lift 2b) **The part of `SchedOpsEA` the message transfer and the receiver's reply unlink use**: `stable`,
+`scheduleTcb` and `rd` at threads blocked on receive. It also holds for a relation excepting a running thread from
+`rd` (the timeout fault sender of an exhausted SC, `SchedSRB`). -/
+structure SchedOpsE0A (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → Fl4SpecA64.State Unit → Prop) :
+    Prop where
+  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (EWrite T E R Bf) → EpStep σ σ' → NoBlockE σ σ' → SR s' σ'
+  scheduleTcb : ∀ s σ (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    sched.schedule_tcb st s t ⦃ s' => FootEq T E R Bf (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
+  rdRecv : ∀ s σ u (x : Fl4SpecA64.Tcb) e r d, SR s σ → σ.kheap u = some (.tcb x) →
+    x.tcbState = .blockedOnReceive e r d → RelIfBound σ u
+
+variable {st} in
+theorem SchedOpsEA.to0 {T E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {SR : S → Fl4SpecA64.State Unit → Prop}
+    (h : SchedOpsEA st T E R Bf SR) : SchedOpsE0A st T E R Bf SR :=
+  ⟨h.stable, h.scheduleTcb, fun s σ u x e r d hS hk hst =>
+    h.rd s σ u x hS hk (Or.inr (Or.inr (Or.inr ⟨e, r, d, hst⟩)))⟩
+
 end Hyps
 
 end

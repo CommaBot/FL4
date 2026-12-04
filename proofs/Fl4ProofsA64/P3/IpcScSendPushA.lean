@@ -66,7 +66,7 @@ theorem sendWakeFpA {s : S} {σ : State Unit} (a : A)
   refine WP.spec_bind (WP.spec_and
     (set_thread_state_relF O F PE s σ HE hS hd hk hq .running (by decide) sched.TS_RUNNING
       (by unfold sched.TS_RUNNING; rfl) hNB)
-    (set_thread_state_fpA O F PE hS s σ HE (WritesIn.refl _ _) (EpStep.refl _) hd hk hq .running (by decide)
+    (set_thread_state_fpA O.to0 F.to0 PE hS s σ HE (WritesIn.refl _ _) (EpStep.refl _) hd hk hq .running (by decide)
       sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)) ?_
   rintro s5 ⟨⟨hR5, hS5, -⟩, hw5⟩
   refine WP.spec_mono (send_tail_fpA O F a hS hd hon hS hk hnr hq hR5 hS5) fun r hr => ?_
@@ -210,7 +210,7 @@ theorem send_ipc_recv_pushDonate_fpA {s : S} {σ : State Unit} (a : A) {stack : 
   rw [eq_of_spec_fd (obj.Tcb.reply_obj.spec (L := L) s2 d), bind_ok, hword, if_pos (bne_iff_ne.mpr hr0)]
   have wu : ipc.reply_unlink st s2 r d ⦃ s3 => WritesIn st s2 s3
       (fun b => (∃ q ∈ R, b = rTcbA q) ∨ b = stA d ∨ MWrA (st := st) Z m σ2 s2 b) ⦄ := by
-    have h := send_recv_reply_fpA O F PE hS1 E2 hW2 hE2 hd hfr2 (fun h => htd (specPtr_inj h)) hkd1 hkd2 hstd hst2
+    have h := send_recv_reply_fpA O.to0 F.to0 PE hS1 E2 hW2 hE2 hd hfr2 (fun h => htd (specPtr_inj h)) hkd1 hkd2 hstd hst2
       hrr hq2 r hword.symm
     rwa [if_pos (bne_iff_ne.mpr hr0)] at h
   refine WP.spec_bind (WP.spec_and (unlinkReplyRelFrameA H2 P PE E2 HS2 hd hr hi2 hkd2 hkr hback

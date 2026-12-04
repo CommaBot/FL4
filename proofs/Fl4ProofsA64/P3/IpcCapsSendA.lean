@@ -262,7 +262,7 @@ theorem send_ipc_recvCapsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced 
   step with obj.Tcb.reply_obj.spec as ⟨i, hi⟩
   have hi0 : rep = none → i = 0#u64 := fun h => by
     rw [hi]; exact optRef_none (((hR2.at_tcb hdT hkd2).recv _ _ _ hst2').1.trans h)
-  refine WP.spec_bind (send_recv_replyA hO hF PE hS2 hR2 hS2 (WritesIn.refl _ _) (EpStep.refl _) hdT
+  refine WP.spec_bind (send_recv_replyA hO.to0 hF.to0 PE hS2 hR2 hS2 (WritesIn.refl _ _) (EpStep.refl _) hdT
     (fun _ _ => rfl) htd' hkt2 hkd2 hkd2 hst2' hst2' hrr hq2 i hi) ?_
   rintro s3 ⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, hfp3⟩
   have hxt3 := hR3.at_tcb ht hkt3

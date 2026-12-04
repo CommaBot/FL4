@@ -51,13 +51,13 @@ def SetMrLawA (I : S → List Fl4SpecA64.Word → Prop) (rcv buf : U64) (g : Nat
   ∀ s ms, I s ms → ∀ i : U64, i.val = ms.length → i.val < 120 → ∀ v : U64,
     msg.set_mr st s rcv buf i v ⦃ r => r.1.val = g (i.val + 1) ∧ I r.2 (ms ++ [v.bv]) ⦄
 
-theorem setMrLaw_buf (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
+theorem setMrLaw_buf (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} {rcv : U64} (hr : rcv ∈ T) (x0 : Fl4SpecA64.Tcb) {bp : U64 × Fl4SpecA64.Word}
     (hb : bp ∈ Bf) (hb0 : bp.1 ≠ 0#u64) :
     SetMrLawA st (MrInvA (L := L) T E R Bf SR s0 σ0 rcv x0 bp.2) rcv bp.1 id :=
   fun _ _ hI i hi hi' v => set_mr_inv hO hP hr hb hb0 hI i hi hi' v
 
-theorem setMrLaw_nobuf (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
+theorem setMrLaw_nobuf (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} {rcv : U64} (hr : rcv ∈ T) (x0 : Fl4SpecA64.Tcb) :
     SetMrLawA st (MrInvNA (L := L) T E R Bf SR s0 σ0 rcv x0) rcv 0#u64 (fun n => min n 4) :=
   fun _ _ hI i hi _ v => set_mr_invNA hO hP hr hI i hi v

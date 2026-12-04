@@ -148,7 +148,7 @@ theorem MrInvNA.append_ge {s0 : S} {σ0 : Fl4SpecA64.State Unit} {rcv : U64} {x0
 
 /-- **`set_mr` of the next message word, without a buffer** (x86 `set_mr_invN`): an inline register for `i < 4`,
 nothing written past them; the count is `min (i + 1) 4`. -/
-theorem set_mr_invNA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
+theorem set_mr_invNA (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} {rcv : U64} (hr : rcv ∈ T) {x0 : Fl4SpecA64.Tcb} {s : S}
     {ms : List Fl4SpecA64.Word} (hI : MrInvNA (L := L) T E R Bf SR s0 σ0 rcv x0 s ms) (i : U64)
     (hi : i.val = ms.length) (v : U64) :

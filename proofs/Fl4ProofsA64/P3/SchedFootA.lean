@@ -50,6 +50,16 @@ structure SchedFootEA : Prop where
     L.mem s (affA t) = L.cpu s → NotQueued σ (specPtr t) →
     sched.possible_switch_to st s t ⦃ s' => WritesIn st s s' (Wr σ s) ⦄
 
+/-- (Lift 2b) `SchedFootEA`'s `back` and `scheduleTcb` (the fields `SchedOpsE0A`'s users need). -/
+structure SchedFootE0A : Prop where
+  back : ∀ {σ σ1 : Fl4SpecA64.State Unit} {s s1 : S} {b : U64}, SSzA σ σ1 → L.ksb s1 = L.ksb s → Wr σ1 s1 b → Wr σ s b
+  scheduleTcb : ∀ s σ (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    sched.schedule_tcb st s t ⦃ s' => WritesIn st s s' (Wr σ s) ⦄
+
+variable {st T E R Bf SR Wr} in
+theorem SchedFootEA.to0 (h : SchedFootEA st T E R Bf SR Wr) : SchedFootE0A st T E R Bf SR Wr :=
+  ⟨h.back, h.scheduleTcb⟩
+
 end Hyps
 
 section Fp
@@ -66,6 +76,16 @@ theorem FpA.refl (σ : Fl4SpecA64.State Unit) (s : S) : FpA st T E R Bf Wr σ s 
 
 /-- A footprint of a later segment joins the earlier one. -/
 theorem FpA.trans (F : SchedFootEA st T E R Bf SR Wr) {σ σ1 : Fl4SpecA64.State Unit} {s s1 s2 : S}
+    (h1 : FpA st T E R Bf Wr σ s s1) (hz : SSzA σ σ1) (h2 : FpA st T E R Bf Wr σ1 s1 s2) :
+    FpA st T E R Bf Wr σ s s2 :=
+  (WritesIn.trans (st := st) h1 h2).mono fun _ hb => by
+    rcases hb with (h | h) | (h | h)
+    · exact Or.inl h
+    · exact Or.inr h
+    · exact Or.inl h
+    · exact Or.inr (F.back hz h1.1 h)
+
+theorem FpA.trans0 (F : SchedFootE0A st T E R Bf SR Wr) {σ σ1 : Fl4SpecA64.State Unit} {s s1 s2 : S}
     (h1 : FpA st T E R Bf Wr σ s s1) (hz : SSzA σ σ1) (h2 : FpA st T E R Bf Wr σ1 s1 s2) :
     FpA st T E R Bf Wr σ s s2 :=
   (WritesIn.trans (st := st) h1 h2).mono fun _ hb => by

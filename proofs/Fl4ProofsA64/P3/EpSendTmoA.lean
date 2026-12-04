@@ -68,7 +68,7 @@ theorem reply_push_noDonate_fpA (O : SchedOpsEA st T E R Bf SR) (F : SchedFootEA
   have hW1 : WritesIn st s (L.wr s (rTcbA r) t) (fun b => b = rTcbA r) := writesIn_wr haR.1
   have hl : obj.Reply.set_tcb st r s t ⦃ s1 => s1 = L.wr s (rTcbA r) t ∧
       EpStateRel T E R Bf (L.mem s1) σ1 ∧ SR s1 σ1 ⦄ :=
-    WP.spec_mono (WP.spec_and (obj.Reply.set_tcb.spec (L := L) s r t) (linkReplyA O P hR hSR ht hr hkr))
+    WP.spec_mono (WP.spec_and (obj.Reply.set_tcb.spec (L := L) s r t) (linkReplyA O.to0 P hR hSR ht hr hkr))
       fun _ h => ⟨h.1, h.2⟩
   refine WP.spec_bind hl ?_
   rintro s1 ⟨hs1, hR1, hS1⟩
@@ -272,7 +272,7 @@ theorem send_ipc_recv_tmoA {s : S} {σ : State Unit} (a : A)
       have : L.mem s1 (tFaultA t) = 0#u64 := by rw [← hft, h]; unfold fl4_abi.consts.fault.NullFault; rfl
       rw [(hR1.at_tcb ht hkt1).fault0.1 this] at hf; cases hf
     rw [if_neg hft0]
-    refine WP.spec_mono (do_fault_transfer_timeoutScA hTO O PE s1 a σ1 hR1 hS1 ht hd htd hkt1 hkd1 hf
+    refine WP.spec_mono (do_fault_transfer_timeoutScA hTO O.to0 PE s1 a σ1 hR1 hS1 ht hd htd hkt1 hkd1 hf
       (by rw [hsc1]; exact hsc) hni (by rw [hsc1]; exact hsc0) (by rw [hsc1]; exact hky1)
       (buf_caseA hrw0 hrwB) badge) ?_
     rintro s2 ⟨σ2, h1, b1, b2, ⟨s0, c1, c2, c3, c4⟩, ⟨q1, q2, q3, q4⟩, b5, b6, b7⟩
@@ -336,9 +336,9 @@ theorem send_ipc_recv_tmoA {s : S} {σ : State Unit} (a : A)
   have hi0 : rep = none → i = 0#u64 := fun h => by
     rw [hi]; exact optRef_none (((hR2.at_tcb hd hkd2).recv _ _ _ hst2').1.trans h)
   refine WP.spec_bind (WP.spec_and
-    (send_recv_replyA O F PE hS2 hR2 hS2 (WritesIn.refl _ _) (EpStep.refl _) hd (fun _ _ => rfl) htd' hkt2 hkd2 hkd2
+    (send_recv_replyA O.to0 F.to0 PE hS2 hR2 hS2 (WritesIn.refl _ _) (EpStep.refl _) hd (fun _ _ => rfl) htd' hkt2 hkd2 hkd2
       hst2' hst2' hrr hq2 i hi)
-    (send_recv_reply_fpA O F PE hS2 hR2 (WritesIn.refl _ _) (EpStep.refl _) hd (fun _ _ => rfl) htd' hkd2 hkd2
+    (send_recv_reply_fpA O.to0 F.to0 PE hS2 hR2 (WritesIn.refl _ _) (EpStep.refl _) hd (fun _ _ => rfl) htd' hkd2 hkd2
       hst2' hst2' hrr hq2 i hi)) ?_
   rintro s3 ⟨⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, -⟩, hw3⟩
   have hzσ3 : SSzA σ σ3 := hz2.trans hz3
@@ -428,7 +428,7 @@ theorem send_ipc_recv_tmoA {s : S} {σ : State Unit} (a : A)
     refine WP.spec_bind (WP.spec_and
       (set_thread_state_relF O F PE s4 σ4 hR4 hS4 hd hk4 hq4 .running (by decide) sched.TS_RUNNING
         (by unfold sched.TS_RUNNING; rfl) hNB)
-      (set_thread_state_fpA O F PE hS4 s4 σ4 hR4 (WritesIn.refl _ _) (EpStep.refl _) hd hk4 hq4 .running
+      (set_thread_state_fpA O.to0 F.to0 PE hS4 s4 σ4 hR4 (WritesIn.refl _ _) (EpStep.refl _) hd hk4 hq4 .running
         (by decide) sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)) ?_
     rintro s5 ⟨⟨hR5, hS5, -⟩, hw5⟩
     have hz5 : SSzA σ (stsAct (updK σ4 (specPtr d) (.tcb { x3 with tcbState := .running })) (specPtr d)) :=

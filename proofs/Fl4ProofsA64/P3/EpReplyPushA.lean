@@ -79,7 +79,7 @@ theorem blockOnReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R Bf)
   exact ⟨hRel.frame P hf (KView.stsAct' _ _), hnew⟩
 
 /-- Link the reply to the caller, keeping the scheduler relation. -/
-theorem linkReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R Bf)
+theorem linkReplyA (O : SchedOpsE0A st T E R Bf SR) (P : EPlaced T E R Bf)
     {s : S} {σ : State Unit} (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {t r : U64} (ht : t ∈ T) (hr : r ∈ R) {x : Reply} (hk : σ.kheap (specPtr r) = some (.reply x)) :
     obj.Reply.set_tcb st r s t ⦃ s' =>
@@ -139,7 +139,7 @@ theorem reply_push_noDonateA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R 
   unfold ipc.reply_push
   refine WP.spec_bind (obj.Tcb.sc.spec (L := L) s t) ?_
   rintro sc _
-  refine WP.spec_bind (linkReplyA O P hR hSR ht hr hkr) ?_
+  refine WP.spec_bind (linkReplyA O.to0 P hR hSR ht hr hkr) ?_
   rintro s1 ⟨hR1, hS1⟩
   refine WP.spec_bind (blockOnReplyA O P hR1 hS1 ht r hkt1 hEp1 hQ hRB1 hAct hIdle) ?_
   rintro s2 ⟨hR2, hS2⟩

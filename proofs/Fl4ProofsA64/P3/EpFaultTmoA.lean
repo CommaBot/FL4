@@ -133,7 +133,7 @@ open Fl4SpecA64 in
 /-- **`do_fault_transfer` of a timeout of a sender with an SC**, with or without a receive buffer: l4v
 `do_fault_transfer`'s one outcome (`update_consumed`, then `[badge, consumed]`); the kheap kept but at the receiver
 and the SC, the writes in `EWrite` after `update_consumed`. -/
-theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) (hO : SchedOpsEA st T E R Bf SR)
+theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) (hO : SchedOpsE0A st T E R Bf SR)
     (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {snd rcv : U64} (hs : snd ∈ T) (hr : rcv ∈ T) (hne : snd ≠ rcv) {xs xr : Tcb}
     (hks : σ.kheap (specPtr snd) = some (.tcb xs)) (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) {b : Word}

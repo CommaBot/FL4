@@ -79,7 +79,7 @@ theorem tcbReadRegisters_callReplyKA {X : Type} {Q : X → Prop} (O : SchedOpsEA
     fun r => (hEB.at_tcb hs hksB).regs r
   rcases buf_caseA hw0 hwB with ⟨hnone, rfl⟩ | ⟨bp, hbp, hsome, rfl, hbp0⟩
   · -- no receive buffer: the message is truncated to the four inline registers
-    have hM := (msgLaw_nobuf O P hEB hSB hc hkB).withW P hc (Or.inl rfl)
+    have hM := (msgLaw_nobuf O.to0 P hEB hSB hc hkB).withW P hc (Or.inl rfl)
     refine WP.spec_bind (tcbReadRegisters_dataA P hs hc hne hM hRegs hN) ?_
     rintro ⟨sGp, count⟩ ⟨hCount, hI, hWI⟩
     have hCount' : count.val = min n.val 4 := by simpa using hCount
@@ -103,7 +103,7 @@ theorem tcbReadRegisters_callReplyKA {X : Type} {Q : X → Prop} (O : SchedOpsEA
       unfold mrStateNA
       rw [Notif.updK_kheap, Function.update_of_ne hp, hOthers p hp]
   · -- a tracked receive buffer
-    have hM := (msgLaw_buf O P hEB hSB hc hkB hbp hbp0).withW P hc (Or.inr ⟨bp, hbp, rfl⟩)
+    have hM := (msgLaw_buf O.to0 P hEB hSB hc hkB hbp hbp0).withW P hc (Or.inr ⟨bp, hbp, rfl⟩)
     refine WP.spec_bind (tcbReadRegisters_dataA P hs hc hne hM hRegs hN) ?_
     rintro ⟨sGp, count⟩ ⟨hCount, hI, hWI⟩
     have hCount' : count.val = n.val := by simpa [hbp0] using hCount

@@ -53,7 +53,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {T E R : Set U64
   {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 /-- `set_thread_state_from` with its footprint (from the call's own entry state `(s, σ)`). -/
-theorem set_thread_state_fromF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem set_thread_state_fromF (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) (s : S) (σ : Fl4SpecA64.State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hW0 : WritesIn st s0 s (EWrite T E R Bf)) (hS0 : EpStep σ0 σ)
@@ -73,7 +73,7 @@ theorem set_thread_state_fromF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootE
   refine WP.spec_mono (WP.spec_and (hO.scheduleTcb _ _ t hR1 hSR1 ht) (hF.scheduleTcb _ _ t hR1 hSR1 ht)) ?_
   rintro s2 ⟨⟨hf, hS⟩, hw⟩
   exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS,
-    FpA.trans hF (FpA.of_ew hW1) (ssz_updK_tcb σ _ _) (FpA.of_wr hw)⟩
+    FpA.trans0 hF (FpA.of_ew hW1) (ssz_updK_tcb σ _ _) (FpA.of_wr hw)⟩
 
 theorem set_thread_state_relF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) (s : S)
@@ -86,9 +86,9 @@ theorem set_thread_state_relF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA
       EpStateRel T E R Bf (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
       SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
       FpA st T E R Bf Wr σ s s' ⦄ :=
-  set_thread_state_fromF hO hF hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq ts hts code hcode hNB
+  set_thread_state_fromF hO.to0 hF.to0 hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq ts hts code hcode hNB
 
-theorem final_inactiveF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem final_inactiveF (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) (s : S) (σ : Fl4SpecA64.State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hW0 : WritesIn st s0 s (EWrite T E R Bf)) (hS0 : EpStep σ0 σ)
@@ -105,7 +105,7 @@ theorem final_inactiveF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T 
     (NoBlockE.only hk0 (by rw [updK_kheap, Function.update_self]) (hO0.updP _) (Or.inr (Or.inr ⟨rfl, hblk⟩)))
 
 /-- `reply_unlink_rel` with its footprint (from the call's entry state `(s2, σ2)`). -/
-theorem reply_unlink_relF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem reply_unlink_relF (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hW02 : WritesIn st s0 s2 (EWrite T E R Bf)) (hS02 : EpStep σ0 σ2)
@@ -137,7 +137,7 @@ theorem reply_unlink_relF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
   refine WP.spec_mono (final_inactiveF hO hF hP hSR0 _ _ hR3 (WritesIn.ew hW02 hW3)
     (hS02.trans (EpStep.reply hkr2 none)) ht hk0 hk3 (hO2.updO _ fun _ h => by cases h) hblk hq3) ?_
   rintro s4 ⟨h1, h1', h2⟩
-  exact ⟨h1, h1', FpA.trans hF (FpA.of_ew hW3) (ssz_updK_reply σ2 _ _) h2⟩
+  exact ⟨h1, h1', FpA.trans0 hF (FpA.of_ew hW3) (ssz_updK_reply σ2 _ _) h2⟩
 
 end Fl4
 

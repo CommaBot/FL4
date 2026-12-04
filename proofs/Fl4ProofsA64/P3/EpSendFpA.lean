@@ -38,7 +38,7 @@ theorem WritesIn.schedA (F : SchedFootEA st T E R Bf SR Wr) {σ σ1 : Fl4SpecA64
     h.elim id fun h => h.elim (hB b) fun h => hW b (F.back hz h1.1 h)
 
 /-- `set_thread_state_fromF`'s narrow write set: the state word and scheduler words. -/
-theorem set_thread_state_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem set_thread_state_fpA (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) (s : S) (σ : Fl4SpecA64.State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hW0 : WritesIn st s0 s (EWrite T E R Bf)) (hS0 : EpStep σ0 σ)
@@ -78,7 +78,7 @@ theorem set_thread_state_block_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedF
   exact (WritesIn.trans (st := st) hw1 hw).mono fun b h => h.imp id (hF.back (ssz_updK_tcb σ _ _) hw1.1)
 
 /-- `send_recv_replyA`'s narrow write set. -/
-theorem send_recv_reply_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem send_recv_reply_fpA (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s1 s2 : S}
     {σ1 σ2 : Fl4SpecA64.State Unit} (hS1 : SR s1 σ1) (hR2 : EpStateRel T E R Bf (L.mem s2) σ2)
     (hW2 : WritesIn st s1 s2 (EWrite T E R Bf)) (hE2 : EpStep σ1 σ2) {t d : U64} (hdT : d ∈ T)
@@ -223,7 +223,7 @@ theorem send_block_tail_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA s
   refine WP.spec_bind (WP.spec_and
     (set_thread_state_relF hO hF hP s4 _ hR4 hS4 hdT hk4 hq4 .running (by decide)
       sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)
-    (set_thread_state_fpA hO hF hP hS4 s4 _ hR4 (WritesIn.refl _ _) (EpStep.refl _) hdT hk4 hq4 .running
+    (set_thread_state_fpA hO.to0 hF.to0 hP hS4 s4 _ hR4 (WritesIn.refl _ _) (EpStep.refl _) hdT hk4 hq4 .running
       (by decide) sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)) ?_
   rintro s5 ⟨⟨hR5, hS5, -⟩, hw5⟩
   have h5 : WritesIn st s3 s5 (fun b => b = stA t ∨ b = stA d ∨ Wr σ3 s3 b) :=
@@ -271,8 +271,8 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
   have hi0 : rep = none → i = 0#u64 := fun h => by
     rw [hi]; exact optRef_none (((hR2.at_tcb hdT hkd2).recv _ _ _ hst2').1.trans h)
   refine WP.spec_bind (WP.spec_and
-    (send_recv_replyA hO hF hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
-    (send_recv_reply_fpA hO hF hP hS1 hR2 hW2 hE2 hdT hfr2 htd' hkd1 hkd2 hstd hst2' hrr hq2 i hi)) ?_
+    (send_recv_replyA hO.to0 hF.to0 hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
+    (send_recv_reply_fpA hO.to0 hF.to0 hP hS1 hR2 hW2 hE2 hdT hfr2 htd' hkd1 hkd2 hstd hst2' hrr hq2 i hi)) ?_
   rintro s3 ⟨⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, -⟩, hw3⟩
   have hzσ3 : SSzA σ σ3 := (ssz_of_epStep hE).trans hz3
   have h3 : WritesIn st s s3 (SendFpA st T R Bf Wr σ s t e d W) :=
@@ -292,7 +292,7 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
     refine WP.spec_bind (WP.spec_and
       (set_thread_state_relF hO hF hP s3 σ3 hR3 hS3 hdT hkd3 hq3 .running (by decide)
         sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)
-      (set_thread_state_fpA hO hF hP hS3 s3 σ3 hR3 (WritesIn.refl _ _) (EpStep.refl _) hdT hkd3 hq3 .running
+      (set_thread_state_fpA hO.to0 hF.to0 hP hS3 s3 σ3 hR3 (WritesIn.refl _ _) (EpStep.refl _) hdT hkd3 hq3 .running
         (by decide) sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)) ?_
     rintro s5 ⟨⟨hR5, hS5, -⟩, hw5⟩
     have h5 : WritesIn st s s5 (SendFpA st T R Bf Wr σ s t e d W) :=

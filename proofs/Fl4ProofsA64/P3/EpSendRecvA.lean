@@ -332,7 +332,7 @@ def SendMidA (t d : U64) (xt : Fl4SpecA64.Tcb) (rep : Option Fl4SpecA64.ObjRef) 
 open Fl4SpecA64 in
 /-- **The reply step of `send_ipc`**: FL4's reply word of the receiver against its `BlockedOnReceive` reply, and the
 unlink if any (`reply_unlink_rel`, one `stable` step from the dequeued state `(s1, σ1)`). -/
-theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem send_recv_replyA (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s1 s2 : S}
     {σ1 σ2 : State Unit} (hS1 : SR s1 σ1) (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hS2 : SR s2 σ2)
     (hW2 : WritesIn st s1 s2 (EWrite T E R Bf)) (hE2 : EpStep σ1 σ2) {t d : U64} (hdT : d ∈ T)
@@ -352,7 +352,7 @@ theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T
     rw [hfr2 q hq, h1] at h2; injection h2 with h2; injection h2 with h2; exact h2.symm
   have hblk : runnable xd.tcbState = false ∧ xd.tcbState ≠ .idleThreadState := by
     rw [hst1]; exact ⟨rfl, fun h => by cases h⟩
-  have hrel2 : RelIfBound σ2 (specPtr d) := hO.rd _ _ _ _ hS2 hkd2 (Or.inr (Or.inr (Or.inr ⟨_, _, _, hst2⟩)))
+  have hrel2 : RelIfBound σ2 (specPtr d) := hO.rdRecv _ _ _ _ _ _ _ hS2 hkd2 hst2
   cases rep with
   | none =>
     have h0 : L.mem s2 (tReplyA d) = 0#u64 := optRef_none hrw
@@ -777,7 +777,7 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E
   step with obj.Tcb.reply_obj.spec as ⟨i, hi⟩
   have hi0 : rep = none → i = 0#u64 := fun h => by
     rw [hi]; exact optRef_none (((hR2.at_tcb hdT hkd2).recv _ _ _ hst2').1.trans h)
-  refine WP.spec_bind (send_recv_replyA hO hF hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
+  refine WP.spec_bind (send_recv_replyA hO.to0 hF.to0 hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
     ?_
   rintro s3 ⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, hfp3⟩
   have hzσ3 : SSzA σ σ3 := (ssz_of_epStep hE).trans hz3

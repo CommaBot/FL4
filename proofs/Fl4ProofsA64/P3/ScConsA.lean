@@ -168,9 +168,14 @@ end
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-/-- The SC update is independent of the tick conversion supplied by the platform. -/
-theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
-    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A) {sc : U64} (hc : sc ∈ Z.C)
+/-- `updateConsumedWith_refinesA` for any relation `Rel` closed under replacing the SC object (Lift 2b: also
+`SchedSRB`, `SchedSRB.scObjBA`). -/
+theorem updateConsumedWith_genA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {Rel : S → Fl4SpecA64.State Unit → Prop} (a : A) {sc : U64} (hc : sc ∈ Z.C)
+    (hcl : ∀ {s' : S} {x x' : Fl4SpecA64.SchedContext} {n : Nat}, σ.kheap (scNameA m sc) = some (.schedContext x n) →
+      WritesIn st s s' (ScObjA sc n) → ScRelWA st (IdleScA m sc) s' sc x' n → x'.scRefills = x.scRefills →
+      x'.scRefillMax = x.scRefillMax → x'.scPeriod = x.scPeriod → x'.scTcb = x.scTcb →
+      L.mem s' (scCoreA sc) = L.mem s (scCoreA sc) → Rel s' (updKSc σ (scNameA m sc) (.schedContext x' n)))
     (cap : Fl4SpecA64.Ticks) (toUs : Fl4SpecA64.Ticks → Fl4SpecA64.Word64)
     (hmax : cap = core.num.U64.MAX.bv)
     (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = toUs v.bv ⦄) :
@@ -179,7 +184,7 @@ theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
       Fl4SpecA64.schedContextUpdateConsumedWith (Z := Unit) cap toUs (scNameA m sc) σ =
         ({(r.1.bv, updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n))}, False) ∧
       r.2 = L.wr s (scWA sc 8#u64) v ∧ WritesIn st s r.2 (ScObjA sc n) ∧
-      SchedSRA st Z m κ r.2 (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) ⦄ := by
+      Rel r.2 (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) ⦄ := by
   obtain ⟨x, n, hk, hx⟩ := H.scr.sc sc hc
   have hsp : Fl4SpecA64.schedContextUpdateConsumedWith (Z := Unit) cap toUs (scNameA m sc) σ =
       (if cap ≤ x.scConsumed then
@@ -196,7 +201,7 @@ theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
       (Fl4SpecA64.setScObjRef Fl4SpecA64.scConsumedUpdate (scNameA m sc) w >>= fun _ => pure tm) σ =
         ({(r.bv, updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n))}, False) ∧
       WritesIn st s (L.wr s (scWA sc 8#u64) v) (ScObjA sc n) ∧
-      SchedSRA st Z m κ (L.wr s (scWA sc 8#u64) v)
+      Rel (L.wr s (scWA sc 8#u64) v)
         (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) := by
     intro v w hv r tm hr
     obtain ⟨hx', hw⟩ := hx.set_consumed v
@@ -209,7 +214,7 @@ theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
       refine L.mem_wr_ne h8.1 h16.1 ?_
       rw [scWA_val (sc := sc) (K := 8#u64) (by simp; omega), scWA_val (sc := sc) (K := 16#u64) (by simp; omega)]
       simp
-    refine ⟨?_, hw, H.scObjA hc hk hw hx' rfl rfl rfl rfl hcc⟩
+    refine ⟨?_, hw, hcl hk hw hx' rfl rfl rfl rfl hcc⟩
     show (Fl4SpecA64.updateSchedContext (scNameA m sc) _ >>= _) σ = _
     rw [nd_bind_oneSc (updateSchedContext_eqA hk _), hr, hv]; rfl
   unfold schedcontext.update_consumed
@@ -246,6 +251,21 @@ theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
     refine ⟨x, n, 0#u64, hk, ?_, rfl, h2, h3⟩
     rw [hsp, if_neg (by rw [hxc, hmax, ← u64_le_bvSc]; exact hge)]
     exact h1
+
+/-- The SC update is independent of the tick conversion supplied by the platform. -/
+theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A) {sc : U64} (hc : sc ∈ Z.C)
+    (cap : Fl4SpecA64.Ticks) (toUs : Fl4SpecA64.Ticks → Fl4SpecA64.Word64)
+    (hmax : cap = core.num.U64.MAX.bv)
+    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = toUs v.bv ⦄) :
+    schedcontext.update_consumed st ar s a sc ⦃ r => ∃ x n v,
+      σ.kheap (scNameA m sc) = some (.schedContext x n) ∧
+      Fl4SpecA64.schedContextUpdateConsumedWith (Z := Unit) cap toUs (scNameA m sc) σ =
+        ({(r.1.bv, updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n))}, False) ∧
+      r.2 = L.wr s (scWA sc 8#u64) v ∧ WritesIn st s r.2 (ScObjA sc n) ∧
+      SchedSRA st Z m κ r.2 (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) ⦄ :=
+  updateConsumedWith_genA H.toSchedSRN a hc (fun hk hw hx' e1 e2 e3 e4 hcc => H.scObjA hc hk hw hx' e1 e2 e3 e4 hcc)
+    cap toUs hmax htu
 
 /-- **`update_consumed` refines `sched_context_update_consumed`** (module docstring). -/
 theorem update_consumed_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
