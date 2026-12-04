@@ -28,6 +28,7 @@ run_cmd do
       | .inductInfo v => for m in v.ctors do stack := stack.push m
       | _ => pure ()
   let nmods := (mods.filter (fun m => (`Fl4ProofsA64).isPrefixOf m)).size
+  logInfo m!"AUDIT modules={nmods} roots={roots} visited={seen.size} axioms={axs.toList}"
 #print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofCurBA
 #print axioms Fl4ProofsA64.P3.Sched.sendSignal_curBA
 #print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofSignalA
