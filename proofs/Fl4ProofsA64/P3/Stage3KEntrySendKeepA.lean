@@ -38,6 +38,7 @@ structure TcbIpcNA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) 
   st : y.tcbState = x.tcbState ∨ (M p ∧ y.tcbState ≠ .idleThreadState)
   sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i)
   vcpu : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
+  flags : y.tcbFlags = x.tcbFlags
 
 /-- **`SIKA` up to the TCBs' faults and `consumedTime`** (module docstring). -/
 structure SIKXA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : State Unit) : Prop where
@@ -50,21 +51,21 @@ structure SIKXA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : Stat
   rls : ∀ y ∈ σ'.releaseQueue, y ∈ σ.releaseQueue
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread ∨
     ∃ y, N y ∧ σ'.schedulerAction = .switchThread y
-  rdy : IdleRdyA σ → IdleRdyA σ'
+  rdy : RdyA σ → RdyA σ'
 
 section
 variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
 
 theorem TcbIpcA.toN {p : ObjRef} {x y : Tcb} (h : TcbIpcA i M don p x y) : TcbIpcNA i M don p x y :=
-  ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st, h.sc, h.vcpu⟩
+  ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st, h.sc, h.vcpu, h.flags⟩
 
 theorem TcbIpcNA.refl (p : ObjRef) (x : Tcb) : TcbIpcNA i M don p x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩
 
 theorem TcbIpcNA.transA {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) (h' : TcbIpcA i M don p y z) :
     TcbIpcNA i M don p x z := by
   refine ⟨h'.frame.trans h.frame, h'.buf.trans h.buf, h'.mcp.trans h.mcp, h'.yt.trans h.yt, h'.caps.trans h.caps,
-    ?_, ?_, h'.vcpu.trans h.vcpu⟩
+    ?_, ?_, h'.vcpu.trans h.vcpu, h'.flags.trans h.flags⟩
   · rcases h'.st with e | e
     · rw [e]; exact h.st
     · exact Or.inr e
@@ -247,7 +248,11 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
     (hN : ∀ y, N y → y ≠ σ.curThread ∧ y ≠ σ.idleThread ∧ (∀ c < n, m.idleThreadOf c ≠ y) ∧
       ∀ z, σ'.kheap y = some (.tcb z) → runnable z.tcbState = true)
     (hN' : ∀ y, N y → ∃ z, σ.kheap y = some (.tcb z))
-    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) : SInvXA σ' m n := by
+    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
+    (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
+      x.tcbSchedContext = x'.tcbSchedContext)
+    (hcons : σ'.consumedTime = σ.consumedTime ∨ σ'.consumedTime = 0) (hRdy : RdyA σ) : SInvXA σ' m n := by
   have e := R.frame
   have hcur : σ'.curThread = σ.curThread := by rw [e]
   have hidle : σ'.idleThread = σ.idleThread := by rw [e]
@@ -312,11 +317,26 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
       rpos := fun p y k hy a => by
         obtain ⟨x, hx, g⟩ := R.scB hy
         exact g.ne (h.rpos p x k hx (by unfold scActive at a ⊢; rw [← g.rm]; exact a))
-      irqN := R.irqA h.irqN }
+      irqN := R.irqA h.irqN
+      zc := fun t x' hx e' hr => by
+        rcases hcons with hc | hc
+        · obtain ⟨x, hx0, g⟩ := R.tcbB hx
+          have hr0 := R.rls t hr
+          have es : x.tcbSchedContext = x'.tcbSchedContext :=
+            g.sc.elim (fun a => a.symm) (fun d => hbind d.1 t hr0 x x' hx0 hx)
+          rw [hc]
+          exact h.zc t x hx0 (by rw [es, e', hcsc]) hr0
+        · exact hc
+      rlsRun := fun t ht => by
+        have hr0 := R.rls t ht
+        obtain ⟨x, hx, hr⟩ := h.rlsRun t hr0
+        obtain ⟨y, hy, g⟩ := R.tcbF hx
+        exact ⟨y, hy, by rw [g.st.resolve_right fun b => hMrls t b.1 hr0]; exact hr⟩
+      curScReady := (R.rdy hRdy).2 }
 
 /-- **`SIdleA`** across an `SIKXA` step (`SIKA.sidle`). -/
 theorem SIKXA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.idleThread M N don σ σ')
-    (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) : SIdleA σ' m n := by
+    (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) (hRdy : RdyA σ) : SIdleA σ' m n := by
   have hidle : σ'.idleThread = σ.idleThread := by rw [R.frame]
   have vt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
     intro c hc
@@ -331,7 +351,7 @@ theorem SIKXA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.
     fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
   rotate_left 3
   · obtain ⟨x, hx, g⟩ := R.scB hy
-    refine ⟨?_, R.rdy (fun y k hy => (h.f7 y k hy).2) y k hy⟩
+    refine ⟨?_, (R.rdy hRdy).1 y k hy⟩
     have a := (h.f7 x k hx).1
     unfold scActive at a ⊢; rw [g.rm]; exact a
   · obtain ⟨x, hx, hs⟩ := h.f3 c hc

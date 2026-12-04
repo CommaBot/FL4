@@ -228,7 +228,7 @@ private theorem replyUnlinkSc_krA {σ : State Unit} {sc r : ObjRef}
     rw [e]
     exact SIKA.upd hz' (.sc _ _ _ ⟨(hz z).1, (hz z).2.1, fun a => by rw [(hz z).2.2.1]; exact a,
       fun a => ⟨(hz z).2.2.2, by rw [ez]; exact hid a⟩, Or.inl (hz z).2.2.2, fun a => by cases a⟩)
-      (idleRdy_scA hz' (hz z).2.2.1)
+      (idleRdy_scA hz' (hz z).2.2.1 (hz z).2.1)
   have nil : sc = idleScPtr → y.scReplies = [] := fun e => hidle y k (e ▸ hk)
   have sr : ∀ q v, PresR (KR i t) (setReplyObjRef (Z := Unit) replyScUpdate q v) := fun q v s z hz => by
     refine ⟨setReplyObjRef_sikA _ _ _ (fun e => by cases e) s z hz, ?_⟩

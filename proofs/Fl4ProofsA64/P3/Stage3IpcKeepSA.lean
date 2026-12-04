@@ -35,6 +35,8 @@ structure TcbIpcA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) (
   st : y.tcbState = x.tcbState ∨ (M p ∧ y.tcbState ≠ .idleThreadState)
   sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i)
   vcpu : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
+  /-- (item 11) The TCB flags are kept. -/
+  flags : y.tcbFlags = x.tcbFlags
 
 structure ScIpcA (i : ObjRef) (don : Bool) (p : ObjRef) (x y : SchedContext) : Prop where
   yf : y.scYieldFrom = x.scYieldFrom
@@ -64,8 +66,8 @@ structure SIKA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : State
   rls : ∀ y ∈ σ'.releaseQueue, y ∈ σ.releaseQueue
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread ∨
     ∃ y, N y ∧ σ'.schedulerAction = .switchThread y
-  /-- (record edit #8b) A ready `idle_sc_ptr` head stays ready. -/
-  rdy : IdleRdyA σ → IdleRdyA σ'
+  /-- (record edit #8b, item 11) A ready `idle_sc_ptr` head and a ready current-SC head stay ready (`RdyA`). -/
+  rdy : RdyA σ → RdyA σ'
 
 section
 variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
@@ -79,7 +81,7 @@ theorem ObjIpcA.trans {p : ObjRef} {a b c : Option KernelObject} (h1 : ObjIpcA i
     | same => exact .tcb _ _ h
     | tcb _ z h' =>
       refine .tcb _ _ ⟨h'.fault.trans h.fault, h'.frame.trans h.frame, h'.buf.trans h.buf, h'.mcp.trans h.mcp,
-        h'.yt.trans h.yt, h'.caps.trans h.caps, ?_, ?_, h'.vcpu.trans h.vcpu⟩
+        h'.yt.trans h.yt, h'.caps.trans h.caps, ?_, ?_, h'.vcpu.trans h.vcpu, h'.flags.trans h.flags⟩
       · rcases h'.st with e | e
         · rw [e]; exact h.st
         · exact Or.inr e
@@ -138,7 +140,7 @@ theorem SIKA.up {σ σ' : State Unit} (h : SIKA i M N false σ σ') : SIKA i M N
   | same => exact .same _
   | tcb x y h =>
     exact .tcb _ _ ⟨h.fault, h.frame, h.buf, h.mcp, h.yt, h.caps, h.st,
-      h.sc.imp id (fun e => (by cases e.1)), h.vcpu⟩
+      h.sc.imp id (fun e => (by cases e.1)), h.vcpu, h.flags⟩
   | sc x y k h => exact .sc _ _ _ ⟨h.yf, h.rm, h.ne, h.idle, h.th.imp id fun e => (by cases e.1), fun e => by cases e⟩
   | ep a b h => exact .ep _ _ h
   | reply a b h => exact .reply _ _ fun e => by cases e
@@ -151,22 +153,30 @@ theorem SIKA.upTo {σ σ' : State Unit} (h : SIKA i M N false σ σ') : SIKA i M
 /-! ## State leaves -/
 
 theorem idleRdy_nscA {σ : State Unit} {p : ObjRef} {o : KernelObject} (h : ∀ y n, o ≠ .schedContext y n) :
-    IdleRdyA σ → IdleRdyA { σ with kheap := Function.update σ.kheap p (some o) } :=
-  fun g => g.updA p o fun _ y n e => absurd e (h y n)
+    RdyA σ → RdyA { σ with kheap := Function.update σ.kheap p (some o) } :=
+  fun g => g.updNs p o h
 
 theorem idleRdy_scA {σ : State Unit} {p : ObjRef} {x y : SchedContext} {n : Nat}
-    (hk : σ.kheap p = some (.schedContext x n)) (h : y.scRefills = x.scRefills) :
-    IdleRdyA σ → IdleRdyA { σ with kheap := Function.update σ.kheap p (some (.schedContext y n)) } := fun g =>
-  g.updA p _ fun ep z k e => by
-    cases e
-    have := g x n (by rw [← ep]; exact hk)
-    unfold refillHd at this ⊢
-    rw [h]; exact this
+    (hk : σ.kheap p = some (.schedContext x n)) (h : y.scRefills = x.scRefills)
+    (hm : y.scRefillMax = x.scRefillMax) :
+    RdyA σ → RdyA { σ with kheap := Function.update σ.kheap p (some (.schedContext y n)) } := fun g =>
+  g.updSc hk hm fun hr => by
+    unfold refillHd at hr ⊢
+    rw [h]; exact hr
+
+/-- `RdyA` across a step keeping the kernel heap, the time, the consumed time and the current SC. -/
+theorem RdyA.ofFrameA {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (ht : σ'.curTime = σ.curTime)
+    (hc : σ'.consumedTime = σ.consumedTime) (hs : σ'.curSc = σ.curSc) (g : RdyA σ) : RdyA σ' :=
+  ⟨fun y n h => by rw [ht]; exact g.1 y n (by rw [← hk]; exact h), fun hne y k hy a => by
+    rw [hc] at hne
+    rw [hs, hk] at hy
+    rw [ht]
+    exact g.2 hne y k hy a⟩
 
 /-- One object replaced. -/
 theorem SIKA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : σ.kheap p = some o)
     (ho : ObjIpcA i M don p (some o) (some o'))
-    (hr : IdleRdyA σ → IdleRdyA { σ with kheap := Function.update σ.kheap p (some o') }) :
+    (hr : RdyA σ → RdyA { σ with kheap := Function.update σ.kheap p (some o') }) :
     SIKA i M N don σ { σ with kheap := Function.update σ.kheap p (some o') } := by
   refine ⟨rfl, fun q => ?_, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl, hr⟩
   show ObjIpcA i M don q (σ.kheap q) (Function.update σ.kheap p (some o') q)
@@ -181,10 +191,7 @@ theorem SIKA.ofQueueE {P : ObjRef → Prop} {σ σ' : State Unit} (Q : QueueE P 
   have e := Q.1
   have hk : σ'.kheap = σ.kheap := by rw [e]
   refine ⟨by rw [e], fun p => by rw [hk]; exact .same _, fun d p y hy => ?_, fun y hy => by rw [e] at hy; exact hy,
-    hA, fun g => by
-      have ht : σ'.curTime = σ.curTime := by rw [e]
-      unfold IdleRdyA at g ⊢
-      rw [hk, ht]; exact g⟩
+    hA, fun g => RdyA.ofFrameA hk (by rw [e]) (by rw [e]) (by rw [e]) g⟩
   rcases Q.2 d p y hy with h | h
   · exact Or.inl h
   · exact Or.inr (hP y h)
@@ -244,7 +251,7 @@ theorem asUser_sikA {α : Type} (t : ObjRef) (f : UserMonad α) : PresR (SIKA i 
   intro σ r hr
   obtain ⟨x, uc, hk, e⟩ := asUser_memA t f hr
   rw [e]
-  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩)
+  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩)
     (idleRdy_nscA (by intro _ _ c; cases c))
 
 theorem doMachineOp_sikA {α : Type} (mop : NonDet MachineState α) :
@@ -268,7 +275,7 @@ theorem threadSetSt_sikA (t : ObjRef) (hM : M t) (ts : ThreadState) (hts : ts �
   intro σ r hr
   obtain ⟨x, hk, e⟩ := threadSet_memA _ t hr
   rw [e]
-  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, hts⟩, Or.inl rfl, rfl⟩)
+  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, hts⟩, Or.inl rfl, rfl, rfl⟩)
     (idleRdy_nscA (by intro _ _ c; cases c))
 
 theorem setThreadState_sikA (t : ObjRef) (hM : M t) (ts : ThreadState) (hts : ts ≠ .idleThreadState) :
@@ -289,7 +296,7 @@ theorem threadSetSc_sikA (t : ObjRef) (ht : t ≠ i) (v : Option ObjRef) :
   intro σ r hr
   obtain ⟨x, hk, e⟩ := threadSet_memA _ t hr
   rw [e]
-  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨rfl, ht⟩, rfl⟩)
+  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨rfl, ht⟩, rfl, rfl⟩)
     (idleRdy_nscA (by intro _ _ c; cases c))
 
 theorem updateSc_sikA (p : ObjRef) (f : SchedContext → SchedContext) (hf : ∀ x, ScIpcA i don p x (f x))
@@ -298,7 +305,7 @@ theorem updateSc_sikA (p : ObjRef) (f : SchedContext → SchedContext) (hf : ∀
   intro σ r hr
   obtain ⟨y, n, hk, e⟩ := updateSchedContext_memA p f hr
   rw [e]
-  exact SIKA.upd hk (.sc _ _ _ (hf y)) (idleRdy_scA hk (hrf y))
+  exact SIKA.upd hk (.sc _ _ _ (hf y)) (idleRdy_scA hk (hrf y) (hf y).rm)
 
 theorem tcbSchedDeq_sikA (t : ObjRef) : PresR (SIKA i M N don) (tcbSchedAction (Z := Unit) tcbSchedDequeue t) := by
   intro σ r hr
@@ -622,7 +629,7 @@ theorem SIKA.tcbF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef}
   rw [h] at o
   generalize eb : σ'.kheap p = b at o
   cases o with
-  | same => exact ⟨x, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩
+  | same => exact ⟨x, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩
   | tcb _ y g => exact ⟨y, rfl, g⟩
 
 /-- The facts a donation of `t`'s SC needs at the start state. -/
@@ -893,7 +900,7 @@ theorem SIKA.tcbB {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef}
   rw [h] at o
   generalize ea : σ.kheap p = a at o
   cases o with
-  | same => exact ⟨y, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩
+  | same => exact ⟨y, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩
   | tcb x _ g => exact ⟨x, rfl, g⟩
 
 theorem SIKA.scF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {x : SchedContext} {k : Nat}
@@ -1007,6 +1014,10 @@ theorem SIKA.irqA {σ σ' : State Unit} (R : SIKA i M N don σ σ') (h : SpecIrq
     obtain ⟨o0, h0, hc0⟩ := capB _ _ _ _ ho hc
     exact href p o0 b c h0 hc0
 
+/-- (item 11) The two ready-head facts at a state: the idle SC's from `SIdleA.f7`, the current SC's from `SInvXA`. -/
+theorem _root_.Fl4ProofsA64.P3.SIdleA.rdyA {σ : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (g : SInvXA σ m n) : RdyA σ :=
+  ⟨fun y k hy => (h.f7 y k hy).2, g.curScReady⟩
+
 /-- **`SInvXA`** across an `SIKA` step: the movers are no idle thread, the new queue members are neither current nor
 idle and end runnable, no queued thread moves, and no switch is pending. -/
 theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idleThread M N don σ σ')
@@ -1015,8 +1026,13 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
     (hN : ∀ y, N y → y ≠ σ.curThread ∧ y ≠ σ.idleThread ∧ (∀ c < n, m.idleThreadOf c ≠ y) ∧
       ∀ z, σ'.kheap y = some (.tcb z) → runnable z.tcbState = true)
     (hN' : ∀ y, N y → ∃ z, σ.kheap y = some (.tcb z))
-    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) : SInvXA σ' m n := by
+    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
+    (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
+      x.tcbSchedContext = x'.tcbSchedContext)
+    (hRdy : RdyA σ) : SInvXA σ' m n := by
   have e := R.frame
+  have hcons : σ'.consumedTime = σ.consumedTime := by rw [e]
   have hcur : σ'.curThread = σ.curThread := by rw [e]
   have hidle : σ'.idleThread = σ.idleThread := by rw [e]
   have hcsc : σ'.curSc = σ.curSc := by rw [e]
@@ -1080,11 +1096,24 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
       rpos := fun p y k hy a => by
         obtain ⟨x, hx, g⟩ := R.scB hy
         exact g.ne (h.rpos p x k hx (by unfold scActive at a ⊢; rw [← g.rm]; exact a))
-      irqN := R.irqA h.irqN }
+      irqN := R.irqA h.irqN
+      zc := fun t x' hx e' hr => by
+        obtain ⟨x, hx0, g⟩ := R.tcbB hx
+        have hr0 := R.rls t hr
+        have es : x.tcbSchedContext = x'.tcbSchedContext :=
+          g.sc.elim (fun a => a.symm) (fun d => hbind d.1 t hr0 x x' hx0 hx)
+        rw [hcons]
+        exact h.zc t x hx0 (by rw [es, e', hcsc]) hr0
+      rlsRun := fun t ht => by
+        have hr0 := R.rls t ht
+        obtain ⟨x, hx, hr⟩ := h.rlsRun t hr0
+        obtain ⟨y, hy, g⟩ := R.tcbF hx
+        exact ⟨y, hy, by rw [g.st.resolve_right fun b => hMrls t b.1 hr0]; exact hr⟩
+      curScReady := (R.rdy hRdy).2 }
 
 /-- **`SIdleA`** across an `SIKA` step. -/
 theorem SIKA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idleThread M N don σ σ')
-    (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) : SIdleA σ' m n := by
+    (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) (hRdy : RdyA σ) : SIdleA σ' m n := by
   have hidle : σ'.idleThread = σ.idleThread := by rw [R.frame]
   have htime : σ'.curTime = σ.curTime := by rw [R.frame]
   have vt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
@@ -1100,7 +1129,7 @@ theorem SIKA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.id
     fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
   rotate_left 3
   · obtain ⟨x, hx, g⟩ := R.scB hy
-    refine ⟨?_, R.rdy (fun y k hy => (h.f7 y k hy).2) y k hy⟩
+    refine ⟨?_, (R.rdy hRdy).1 y k hy⟩
     have a := (h.f7 x k hx).1
     unfold scActive at a ⊢; rw [g.rm]; exact a
   · obtain ⟨x, hx, hs⟩ := h.f3 c hc

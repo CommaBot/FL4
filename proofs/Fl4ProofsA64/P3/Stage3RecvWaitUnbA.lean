@@ -66,7 +66,7 @@ theorem unbWait_sikaA {i : ObjRef} {M N : ObjRef → Prop} (hNT : sc ≠ t) (hkt
       (updKSc (updKSc σ4 t (.tcb { xt' with tcbSchedContext := none })) sc
         (.schedContext { xs with scTcb := none } ns)) :=
     SIKA.upd hks1 (.sc _ _ _ ⟨rfl, rfl, id, fun h => absurd h hsi, Or.inr ⟨rfl, by simp⟩, fun h => by cases h⟩)
-      (idleRdy_scA hks1 rfl)
+      (idleRdy_scA hks1 rfl rfl)
   have hns2 : ∀ u, (unbStA σ4 sc t xs ns xt').schedulerAction ≠ .switchThread u := fun u => hns u
   have K3 : SIKA i M N true (unbStA σ4 sc t xs ns xt')
       { unbStA σ4 sc t xs ns xt' with schedulerAction := .chooseNewThread } :=

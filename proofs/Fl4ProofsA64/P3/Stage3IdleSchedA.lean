@@ -81,12 +81,13 @@ theorem refillRoundRobin_idleObjA (u : Ticks) {σ : State Unit} (h : σ.curSc �
   refine (?_ : PresR IdleObjK _) σ r hr
   idlek hp
 
-/-- What the schedule tail keeps of `idle_sc_ptr`. -/
+/-- What the schedule tail keeps of `idle_sc_ptr` (record edit #8b-C2, item 11: `rdy` is `RdyA`, the idle and the
+current SC's ready-head facts). -/
 structure IdleScK (σ σ' : State Unit) : Prop where
   time : σ'.curTime = σ.curTime
   rm : ∀ y' n, σ'.kheap idleScPtr = some (.schedContext y' n) →
     ∃ y, σ.kheap idleScPtr = some (.schedContext y n) ∧ y'.scRefillMax = y.scRefillMax
-  rdy : IdleRdyA σ → IdleRdyA σ'
+  rdy : RdyA σ → RdyA σ'
 
 instance : PreO IdleScK :=
   ⟨fun _ => ⟨rfl, fun y _ h => ⟨y, h, rfl⟩, id⟩, fun a b => ⟨b.time.trans a.time, fun y'' n h => by
@@ -94,68 +95,109 @@ instance : PreO IdleScK :=
     obtain ⟨y, h0, e⟩ := a.rm y' n h'
     exact ⟨y, h0, e'.trans e⟩, fun g => b.rdy (a.rdy g)⟩⟩
 
-theorem IdleScK.ofObj {σ σ' : State Unit} (ht : σ'.curTime = σ.curTime)
-    (e : σ'.kheap idleScPtr = σ.kheap idleScPtr) : IdleScK σ σ' :=
-  ⟨ht, fun y _ h => ⟨y, by rw [← e]; exact h, rfl⟩, fun g y n h => by
-    rw [ht]; exact g y n (by rw [← e]; exact h)⟩
+/-- A step keeping the heap, the clock, the current SC and the consumed time. -/
+theorem IdleScK.ofObj {σ σ' : State Unit} (ht : σ'.curTime = σ.curTime) (hk : σ'.kheap = σ.kheap)
+    (hs : σ'.curSc = σ.curSc) (hc : σ'.consumedTime = σ.consumedTime) : IdleScK σ σ' :=
+  ⟨ht, fun y _ h => ⟨y, by rw [← hk]; exact h, rfl⟩, RdyA.ofFrameA hk ht hc hs⟩
+
+/-- A step zeroing the consumed time and keeping the clock and the `idle_sc_ptr` object. -/
+theorem IdleScK.ofIdleObj {σ σ' : State Unit} (ht : σ'.curTime = σ.curTime)
+    (e : σ'.kheap idleScPtr = σ.kheap idleScPtr) (hc : σ'.consumedTime = 0) : IdleScK σ σ' :=
+  ⟨ht, fun y _ h => ⟨y, by rw [← e]; exact h, rfl⟩, fun g =>
+    ⟨fun y n h => by rw [ht]; exact g.1 y n (by rw [← e]; exact h), fun hne => absurd hc hne⟩⟩
+
+/-- A step after `K` that keeps the heap and the clock and zeroes the consumed time. -/
+theorem IdleScK.zeroCons {σ σ1 σ2 : State Unit} (K : IdleScK σ σ1) (hk : σ2.kheap = σ1.kheap)
+    (ht : σ2.curTime = σ1.curTime) (hc : σ2.consumedTime = 0) : IdleScK σ σ2 :=
+  PreO.trans K (IdleScK.ofIdleObj ht (by rw [hk]) hc)
 
 theorem IdleScK.ofSf {α : Type} {m : SMonad Unit α} (h : PresR SfKeepA m) : PresR IdleScK m :=
-  fun s x hx => IdleScK.ofObj (h s x hx).time (by rw [(h s x hx).kh])
+  fun s x hx => IdleScK.ofObj (h s x hx).time (h s x hx).kh (h s x hx).csc (h s x hx).used
 
 theorem IdleScK.ofRefK {σ σ' : State Unit} (h : RefK σ σ') : IdleScK σ σ' := by
   refine ⟨by rw [h.1], fun y' n e => ?_, h.2.2⟩
   obtain ⟨x, hx, g⟩ := (h.2.1 idleScPtr).scB e
   exact ⟨x, hx, g.2.2.1⟩
 
-theorem fl4CommitTime_idleScA : PresR IdleScK (fl4CommitTime (Z := Unit)) := by
-  intro σ r hr
+/-- `commit_time` keeps `idle_sc_ptr` and ends with no time consumed. -/
+theorem fl4CommitTime_idleConsA {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (fl4CommitTime (Z := Unit) σ).1) : IdleScK σ r.2 ∧ r.2.consumedTime = 0 := by
   unfold fl4CommitTime at hr
   obtain ⟨c, hc, hr⟩ := eqPres_mem (PresR.gets _) hr
   have ec : c = σ.curSc := congrArg Prod.fst (show (c, σ) = (σ.curSc, σ) from hc)
   obtain ⟨act, -, hr⟩ := eqPres_mem (by unfold getScActive; eqpres) hr
   obtain ⟨⟨u, σ1⟩, h1, h2⟩ := mem_bindA.1 hr
-  have last : IdleScK σ1 r.2 := by
-    have e : r = ((), { σ1 with consumedTime := 0 }) := h2
-    rw [e]; exact IdleScK.ofObj rfl rfl
-  refine PreO.trans ?_ last
-  unfold NonDet.when at h1
-  split_ifs at h1 with g
-  swap
-  · have e : σ1 = σ := (Prod.mk.inj (show (u, σ1) = ((), σ) from h1)).2
-    rw [e]; exact PreO.refl σ
-  have hp : c ≠ idleScPtr := g.2
-  have hs : σ.curSc ≠ idleScPtr := ec ▸ hp
-  obtain ⟨used, -, h1⟩ := eqPres_mem (PresR.gets _) h1
-  obtain ⟨⟨v, σ2⟩, h3, h4⟩ := mem_bindA.1 h1
-  have K2 : IdleObjK σ2 σ1 := updateSchedContext_idleObjA c _ hp σ2 _ h4
-  have K1 : IdleObjK σ σ2 := by
-    split_ifs at h3
+  have e : r = ((), { σ1 with consumedTime := 0 }) := h2
+  have K : IdleObjK σ σ1 := by
+    unfold NonDet.when at h1
+    split_ifs at h1 with g
     swap
-    · have e : σ2 = σ := (Prod.mk.inj (show (v, σ2) = ((), σ) from h3)).2
+    · have e : σ1 = σ := (Prod.mk.inj (show (u, σ1) = ((), σ) from h1)).2
       rw [e]; exact PreO.refl σ
-    obtain ⟨robin, -, h3⟩ := eqPres_mem (by unfold isRoundRobin getSchedContext getObject; eqpres) h3
-    split at h3
-    · exact refillRoundRobin_idleObjA _ hs h3
-    · exact refillBudgetCheck_idleObjA _ hs h3
-  have K := PreO.trans K1 K2
-  exact IdleScK.ofObj K.2.1 K.2.2
+    have hp : c ≠ idleScPtr := g.2
+    have hs : σ.curSc ≠ idleScPtr := ec ▸ hp
+    obtain ⟨used, -, h1⟩ := eqPres_mem (PresR.gets _) h1
+    obtain ⟨⟨v, σ2⟩, h3, h4⟩ := mem_bindA.1 h1
+    have K2 : IdleObjK σ2 σ1 := updateSchedContext_idleObjA c _ hp σ2 _ h4
+    have K1 : IdleObjK σ σ2 := by
+      split_ifs at h3
+      swap
+      · have e : σ2 = σ := (Prod.mk.inj (show (v, σ2) = ((), σ) from h3)).2
+        rw [e]; exact PreO.refl σ
+      obtain ⟨robin, -, h3⟩ := eqPres_mem (by unfold isRoundRobin getSchedContext getObject; eqpres) h3
+      split at h3
+      · exact refillRoundRobin_idleObjA _ hs h3
+      · exact refillBudgetCheck_idleObjA _ hs h3
+    exact PreO.trans K1 K2
+  rw [e]
+  exact ⟨IdleScK.ofIdleObj K.2.1 K.2.2 rfl, rfl⟩
+
+theorem fl4CommitTime_idleScA : PresR IdleScK (fl4CommitTime (Z := Unit)) := fun _ _ hr =>
+  (fl4CommitTime_idleConsA hr).1
 
 theorem fl4SwitchSchedContext_idleScA : PresR IdleScK (fl4SwitchSchedContext (Z := Unit)) := by
-  unfold fl4SwitchSchedContext
-  have rd : ∀ {α : Type} {m : SMonad Unit α}, PresR (@Eq (State Unit)) m → PresR IdleScK m :=
-    fun h s x hx => by rw [← h s x hx]; exact PreO.refl s
-  refine PresR.bind (rd (fun s x hx => by
-    have e : x = (s, s) := hx
-    rw [e])) (fun _ => ?_)
-  refine PresR.bind (rd (by unfold getTcbObjRef threadGet; eqpres)) (fun target => ?_)
-  refine PresR.bind (PresR.when ?_) (fun _ => PresR.bind (IdleScK.ofSf (inferInstance : SfKInst (NonDet.gets _)).pres)
-    (fun _ => PresR.bind (PresR.when fl4CommitTime_idleScA) (fun _ =>
-      PresR.modify _ (fun s => IdleScK.ofObj (σ := s) rfl rfl))))
-  refine PresR.bind (PresR.modify _ (fun s => IdleScK.ofObj (σ := s) rfl rfl)) (fun _ => ?_)
   intro σ r hr
-  refine IdleScK.ofRefK ?_
-  unfold ifConstantBandwidthRefillUnblockCheck at hr
-  exact ifCondRefillUnblockCheck_refK _ _ _ σ r hr
+  unfold fl4SwitchSchedContext at hr
+  obtain ⟨s0, h0, hr⟩ := eqPres_mem (PresR.get : PresR (@Eq (State Unit)) NonDet.get) hr
+  have es : s0 = σ := congrArg Prod.fst (show (s0, σ) = (σ, σ) from h0)
+  subst es
+  obtain ⟨target, -, hr⟩ := eqPres_mem (by unfold getTcbObjRef threadGet; eqpres) hr
+  obtain ⟨⟨u1, σ1⟩, h1, hr⟩ := mem_bindA.1 hr
+  -- the cond block: nothing, or the timer flag set and the refill check (which keeps the flag)
+  have A : (target = s0.curSc ∧ σ1 = s0) ∨
+      (target ≠ s0.curSc ∧ IdleScK s0 σ1 ∧ σ1.reprogramTimer = true) := by
+    unfold NonDet.when at h1
+    split_ifs at h1 with g
+    · right
+      refine ⟨g, ?_⟩
+      obtain ⟨⟨u2, σm⟩, hm, h2⟩ := mem_bindA.1 h1
+      have em : σm = { s0 with reprogramTimer := true } := (Prod.mk.inj (show (u2, σm) = _ from hm)).2
+      have R1 : RefK σm σ1 := ifCondRefillUnblockCheck_refK _ _ _ σm _ h2
+      have T1 : TmKeepA σm σ1 :=
+        (inferInstance : TmInst (ifCondRefillUnblockCheck (Z := Unit) (some target) none none)).pres σm _ h2
+      refine ⟨?_, T1.rep (by rw [em])⟩
+      have K0 : IdleScK s0 σm := by rw [em]; exact IdleScK.ofObj rfl rfl rfl rfl
+      exact PreO.trans K0 (IdleScK.ofRefK R1)
+    · left
+      exact ⟨not_not.1 g, (Prod.mk.inj (show (u1, σ1) = ((), s0) from h1)).2⟩
+  obtain ⟨rp, hrp, hr⟩ := eqPres_mem (PresR.gets _) hr
+  have erp : rp = σ1.reprogramTimer := congrArg Prod.fst (show (rp, σ1) = (σ1.reprogramTimer, σ1) from hrp)
+  obtain ⟨⟨u3, σ2⟩, h2, h3⟩ := mem_bindA.1 hr
+  have e : r = ((), { σ2 with curSc := target }) := h3
+  have K1 : IdleScK s0 σ1 := by
+    rcases A with ⟨-, e1⟩ | ⟨-, K, -⟩
+    · rw [e1]; exact PreO.refl s0
+    · exact K
+  unfold NonDet.when at h2
+  split_ifs at h2 with g
+  · obtain ⟨K2, c0⟩ := fl4CommitTime_idleConsA h2
+    rw [e]
+    exact IdleScK.zeroCons (PreO.trans K1 K2) rfl rfl c0
+  · have e2 : σ2 = σ1 := (Prod.mk.inj (show (u3, σ2) = ((), σ1) from h2)).2
+    rcases A with ⟨ht, e1⟩ | ⟨-, -, hrep⟩
+    · rw [e, e2, e1]
+      exact IdleScK.ofObj rfl rfl ht rfl
+    · exact absurd (erp.trans hrep) g
 
 /-- **The schedule tail keeps `idle_sc_ptr` active and ready.** -/
 theorem schedTail_idleScA (limit : Nat) (timer : State Unit → Fl4TimerView) {σ1 τ : State Unit}
@@ -169,7 +211,7 @@ theorem schedTail_idleScA (limit : Nat) (timer : State Unit → Fl4TimerView) {�
     refine PresR.bind fl4SwitchSchedContext_idleScA (fun _ =>
       PresR.bind (IdleScK.ofSf (inferInstance : SfKInst (NonDet.gets _)).pres) (fun _ => PresR.when ?_))
     exact PresR.bind (IdleScK.ofSf (inferInstance : SfKInst (fl4SetNextInterrupt (Z := Unit) timer)).pres)
-      (fun _ => PresR.modify _ (fun s => IdleScK.ofObj (σ := s) rfl rfl))
+      (fun _ => PresR.modify _ (fun s => IdleScK.ofObj (σ := s) rfl rfl rfl rfl))
   exact P σ1 _ h
 
 end

@@ -622,7 +622,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
     rotate_left 2
     · obtain ⟨z, hz, hm⟩ := IK.rm y k hy
-      refine ⟨?_, IK.rdy (fun y k h => (J1.sidle.f7 y k h).2) y k hy⟩
+      refine ⟨?_, (IK.rdy (J1.sidle.rdyA J1.sinv)).1 y k hy⟩
       have a := (J1.sidle.f7 z k hz).1
       unfold scActive at a ⊢; rw [hm]; exact a
     · obtain ⟨y0, h0, r, -⟩ := SB.sc _ y k hy
