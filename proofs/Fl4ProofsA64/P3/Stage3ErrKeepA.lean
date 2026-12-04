@@ -4,7 +4,7 @@ P3 (aarch64, A64-P3 Lift 1b): **an `Err` other than `Preempted` of a non-arch de
 * `ErrKeepA s a x` / `ErrKeep2A s x`: an `Err` result other than `Preempted` comes with the entry state.
 * `domain.decode.errKA`, `cnode.decode.errKA` (pilot).
 
-[S] `hst`: the remote stall of every thread is a no-op at the entry state (as the Lift 3 arms). New module.
+No stall premise: `domain.decode`'s stall precedes only an `Ok` return. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ErrPreA
 open Aeneas Aeneas.Std Result
@@ -40,8 +40,8 @@ section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : Fl4ProofsA64.P1.LawfulStore st]
 
 set_option maxHeartbeats 4000000 in
-theorem domain.decode.errKA (s : S) (a : A) (lbl len buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize)
-    (hst : ∀ t, smp.remote_tcb_stall st ar s a t ⦃ x => x = (s, a) ⦄) :
+theorem domain.decode.errKA (hA : ArchTotal ar) (s : S) (a : A) (lbl len buf : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) :
     domain.decode st ar s a lbl len buf extra ⦃ ErrKeepA s a ⦄ := by
   have hS : StoreTotal st := L.total
   unfold domain.decode

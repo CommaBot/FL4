@@ -6,12 +6,11 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the cache-maintenance
 group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`), the one-word reply group (`ReplyScopeA`:
-`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet` on a thread
-other than the caller), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
-non-IRQ-control cap).
+`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
+non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread),
-TCB, SchedContext, SchedControl, IRQ control / Set / Clear, `DomainSetSet` on the caller, CancelBadgedSends,
-the `Err` returns of the IRQ control cap and the spec decoder's matching error of the non-arch ones.
+TCB, SchedContext, SchedControl, IRQ control / Set / Clear, CancelBadgedSends,
+the spec decoder's matching error of those `Err` returns.
 **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
 `par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
 `cancel_run`. **Deferred** (backlog): SetTimer, TCB Write / Copy / ReadRegisters-with-suspend, PT map Ext, frame map
@@ -53,8 +52,8 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     FlScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
     IrqScopeA st AR OS ar s σ lbl len slot blk call don fp buf extra Out ∨
     ReplyScopeA st AR Z OS ar s σ lbl len slot blk call don fp buf extra Out ∨
-    DomScopeA st AR OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
-    ErrScopeA st AR ar s a σ lbl len slot blk call don fp buf extra Out
+    DomScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    ErrScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
 theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)

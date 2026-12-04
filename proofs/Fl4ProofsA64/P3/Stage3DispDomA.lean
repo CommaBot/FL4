@@ -1,11 +1,14 @@
 /-
-P3 (aarch64, A64-P3 Lift 1b, T3 dispatch): **the Domain dispatch group** (`Stage3DispBaseA`): `DomainSetSet` on a
-thread other than the caller (`P3/Stage3LiftDomainA`'s `setDomainA`). The self case waits for record edit #8.
+P3 (aarch64, A64-P3 Lift 1b, T3 dispatch): **the Domain dispatch group** (`Stage3DispBaseA`): `DomainSetSet` on any
+thread, the caller included (`P3/Stage3LiftDomainA`'s `setDomainA`).
 
-Named premises: those of `setDomainA` ([S] `hstall`, `hon`).
+Named premises: [P] `hCs`; [S] `h1` (`numNodes = 1`: the target is on this core and its stall stalls nothing,
+`P3/Stage3StallA`).
 -/
 import Fl4ProofsA64.P3.Stage3LiftDomainA
 import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3StallA
+import Fl4ProofsA64.P3.DelNtfnRecA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -17,18 +20,18 @@ section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
 /-- **The Domain arms in scope** (module docstring). -/
-inductive DomScopeA (AR : A → HwRootA → Prop) (OS : Set U64) (ar : machine.Arch A) (s : S) (a : A)
+inductive DomScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar : machine.Arch A) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) :
     U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →
     (Fl4SpecA64.State Unit → Prop) → Prop
-  | setOther (slot : U64) (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Domain)
+  | set (slot : U64) (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Domain)
       (len buf x0 t : U64) (blk call don : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
       (hl : len ≠ 0#u64) (hd : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok 0#u64)
       (he : Array.index_usize extra 0#usize = ok x0) (hx : x0 ≠ 0#u64) (hx0 : x0 ∈ OS)
-      (hcx : capA st s x0 = .Thread t) (hne : t ≠ L.curW s) (hon : L.mem s (affA t) = L.cpu s)
-      (hstall : smp.remote_tcb_stall st ar s a t = ok (s, a)) :
-      DomScopeA AR OS ar s a σ fl4_abi.label.DomainSetSet len slot blk call don false buf extra
+      (hcx : capA st s x0 = .Thread t)
+      (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) :
+      DomScopeA AR Z OS ar s a σ fl4_abi.label.DomainSetSet len slot blk call don false buf extra
         (fun σ' => ∃ σ1,
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           Fl4SpecA64.invokeDomain (Z := Unit) (.invokeDomainSet (specPtr t) 0) σ1 = ({((), σ')}, False))
@@ -45,12 +48,16 @@ theorem DomScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat 
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
-    (h : DomScopeA st AR OS ar s a σ lbl len slot blk call don fp buf extra Out) :
+    (h : DomScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
     DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
-  | setOther slot hsl hcov hcap len buf x0 t blk call don extra hext hSC hl hd he hx hx0 hcx hne hon hstall =>
+  | set slot hsl hcov hcap len buf x0 t blk call don extra hext hSC hl hd he hx hx0 hcx hCs h1 =>
+    have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hx0).1.2.2.2.2.2 t hcx
+    have T := J.toJStage3A.toTA J.sact J.noSwitch
+    have hon : L.mem s (affA t) = L.cpu s := T.onCore_single hCs h1 ht
+    have hstall := J.stallTA hCs h1 ht
     obtain ⟨σ1, σ2, s2, h1, h2, hdec, Q, J2⟩ :=
-      J.setDomainA hA hM hPl hfm hsl hcov hcap hext hSC hl hd he hx hx0 hcx hne hon hstall
+      J.setDomainA hA hM hPl hfm hsl hcov hcap hext hSC hl hd he hx hx0 hcx hon hstall
     exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, A64RelS3.ofJ J2⟩
 
 end

@@ -16,3 +16,13 @@ import Fl4ProofsA64.P3.Stage3DispTopA
 #print axioms Fl4ProofsA64.P3.untyped.decode.errKA
 #print axioms Fl4ProofsA64.P3.syscall.decode_invocation.errKA
 #print axioms Fl4ProofsA64.P3.ErrScopeA.sound
+#print axioms Fl4ProofsA64.P3.JSyscallA.stallTA
+#print axioms Fl4ProofsA64.P3.JSyscallA.stallSitesA
+#print axioms Fl4ProofsA64.P3.domain.decode.errKA
+#print axioms Fl4ProofsA64.P3.schedcontext.decode.errKA
+#print axioms Fl4ProofsA64.P3.DomScopeA.sound
+#print axioms Fl4ProofsA64.P3.interrupt.decode_irq_control.errKA
+#print axioms Fl4ProofsA64.P3.ErrScopeA.sound
+#print axioms Fl4ProofsA64.P3.setDomain_selfA
+#print axioms Fl4ProofsA64.P3.JStage3A.setDomain_stepA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setDomainA
