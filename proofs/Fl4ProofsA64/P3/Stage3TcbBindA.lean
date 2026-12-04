@@ -547,7 +547,7 @@ theorem JStage3A.bindNtfn_stepA
         by_cases e : m.idleThreadOf c = specPtr t
         · rw [key, if_pos e]; rw [e, hy] at h0; exact h0
         · by_cases e2 : m.idleThreadOf c = specPtr p
-          · rw [key, if_neg e, if_pos e2]; rw [e2, hk] at h0 <;> exact h0
+          · rw [key, if_neg e, if_pos e2] <;> (rw [e2, hk] at h0; exact h0)
           · rw [key, if_neg e, if_neg e2]; exact h0
       idleBound := fun c hc => by
         have h0 := J.sidle.idleBound c hc
@@ -555,7 +555,7 @@ theorem JStage3A.bindNtfn_stepA
         by_cases e : m.idleThreadOf c = specPtr t
         · rw [key, if_pos e]; rw [e, hy] at h0; exact h0
         · by_cases e2 : m.idleThreadOf c = specPtr p
-          · rw [key, if_neg e, if_pos e2]; rw [e2, hk] at h0 <;> exact h0
+          · rw [key, if_neg e, if_pos e2] <;> (rw [e2, hk] at h0; exact h0)
           · rw [key, if_neg e, if_neg e2]; exact h0 }
   have rv : RunVcpuInv st Z.T s' := fun u hu h0 => by
     have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := by
