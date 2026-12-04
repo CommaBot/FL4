@@ -87,7 +87,9 @@ structure TimeoutScOpA {A : Type} (ar : machine.Arch A) (T E R : Set U64) (Bf : 
     L.mem s (scA t) ≠ 0#u64 →
     schedcontext.update_consumed st ar s a (L.mem s (scA t)) ⦃ r => ∃ σ',
       schedContextUpdateConsumed (Z := Unit) (specPtr (L.mem s (scA t))) σ = ({(r.1.bv, σ')}, False) ∧
-      FootEq T E R Bf (L.mem s) (L.mem r.2) ∧ KView σ σ' ∧ SR r.2 σ' ⦄
+      FootEq T E R Bf (L.mem s) (L.mem r.2) ∧ KView σ σ' ∧ SR r.2 σ' ∧
+      (∀ y n, σ.kheap (specPtr (L.mem s (scA t))) = some (.schedContext y n) → WritesIn st s r.2
+        (fun b => (L.mem s (scA t)).val ≤ b.val ∧ b.val < (L.mem s (scA t)).val + 2 ^ (n + minSchedContextBits))) ⦄
 
 variable {A : Type} {ar : machine.Arch A} {NotIdle : U64 → Prop}
 
@@ -104,6 +106,9 @@ theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) 
     faults.set_mrs_fault st ar s a snd rcv buf ⦃ r => ∃ s1 σ1 v,
       schedContextUpdateConsumed (Z := Unit) (specPtr (L.mem s (scA snd))) σ = ({(v, σ1)}, False) ∧
       FootEq T E R Bf (L.mem s) (L.mem s1) ∧ EpStateRel T E R Bf (L.mem s1) σ1 ∧ SR s1 σ1 ∧
+      (∀ y n, σ.kheap (specPtr (L.mem s (scA snd))) = some (.schedContext y n) → WritesIn st s s1
+        (fun b => (L.mem s (scA snd)).val ≤ b.val ∧
+          b.val < (L.mem s (scA snd)).val + 2 ^ (n + minSchedContextBits))) ∧
       r.1.val = g 2 ∧ J s1 σ1 r.2 [b, v] ⦄ := by
   have hxs := hR.at_tcb hs hks
   have hfr := hxs.faultR
@@ -112,7 +117,7 @@ theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) 
   obtain ⟨hty, hw0⟩ := hfr
   refine set_mrs_fault_tmo_specA s a hty (fun h => absurd h hsc0) (fun _ => ?_)
   refine WP.spec_bind (hTO.upd s a σ snd hR hSR hs hni hsc0) ?_
-  rintro ⟨cv, s1⟩ ⟨σ1, heq, hF, hK, hS1⟩
+  rintro ⟨cv, s1⟩ ⟨σ1, heq, hF, hK, hS1, hWs⟩
   have hR1 := hR.frame hP hF hK
   have hM := hJ s1 σ1 cv.bv heq hR1 hS1
   refine WP.spec_bind (hM.set _ _ hM.start 0#u64 rfl (by decide) (L.mem s (tFw0A snd))) ?_
@@ -120,7 +125,7 @@ theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) 
   have hl' : len.val = 1 := hl.trans hg1
   refine WP.spec_mono (hM.set _ _ hI2 len (by rw [hl']; rfl) (by rw [hl']; decide) cv) ?_
   rintro ⟨k, s3⟩ ⟨hk, hI3⟩
-  refine ⟨s1, σ1, cv.bv, heq, hF, hR1, hS1, ?_, ?_⟩
+  refine ⟨s1, σ1, cv.bv, heq, hF, hR1, hS1, hWs, ?_, ?_⟩
   · rw [hk, hl']
   · rw [hw0] at hI3; simpa using hI3
 
@@ -140,7 +145,13 @@ theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotId
     ipc.do_fault_transfer st ar s a badge snd rcv rbw ⦃ s' => ∃ σ',
       doFaultTransfer (Z := Unit) badge.bv (specPtr snd) (specPtr rcv) rbo σ = ({((), σ')}, False) ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
-      (∃ s1, FootEq T E R Bf (L.mem s) (L.mem s1) ∧ WritesIn st s1 s' (EWrite T E R Bf)) ∧
+      (∃ s1, FootEq T E R Bf (L.mem s) (L.mem s1) ∧ WritesIn st s1 s' (EWrite T E R Bf) ∧
+        WritesIn st s s1 (fun b => (L.mem s (scA snd)).val ≤ b.val ∧
+          b.val < (L.mem s (scA snd)).val + 2 ^ (n + minSchedContextBits)) ∧
+        Agree (L.mem s1) (L.mem s') (fun b => ¬ RcvRegA rcv b ∧ ¬ BufW Bf b)) ∧
+      (σ'.readyQueues = σ.readyQueues ∧ σ'.releaseQueue = σ.releaseQueue ∧ σ'.idleThread = σ.idleThread ∧
+        σ'.schedulerAction = σ.schedulerAction) ∧
+      (∃ y', σ'.kheap (specPtr (L.mem s (scA snd))) = some (.schedContext y' n)) ∧
       (∀ p, p ≠ specPtr rcv → p ≠ specPtr (L.mem s (scA snd)) → σ'.kheap p = σ.kheap p) ∧
       ∃ x', σ'.kheap (specPtr rcv) = some (.tcb x') ∧ x' = { xr with tcbArch := x'.tcbArch } ⦄ := by
   have hsa := hP.tcb snd hs
@@ -163,17 +174,22 @@ theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotId
         WritesIn st s1 s' (EWrite T E R Bf)) (g := fun n => min n 4) rfl (fun s1 σ1 v heq hR1 hS1 => by
         obtain ⟨-, rfl⟩ := hσ1 _ _ heq
         exact (msgLaw_nobuf hO hP hR1 hS1 hr hkr1).withW hP hr (Or.inl rfl))
-    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s1 => FootEq T E R Bf (L.mem s) (L.mem s1))
+    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s1 => FootEq T E R Bf (L.mem s) (L.mem s1) ∧
+        WritesIn st s s1 (fun b => (L.mem s (scA snd)).val ≤ b.val ∧
+          b.val < (L.mem s (scA snd)).val + 2 ^ (n + minSchedContextBits)))
       (σm := mrStateNA (updK σ (specPtr (L.mem s (scA snd))) (.schedContext y' n)) (specPtr rcv) xr [b, v0])
       hO hP s a hs hr hne (mrStateNA_kheap _ _ _ _) hlab (n := 2) (by decide)
-      (WP.spec_mono harm fun r ⟨s1, σ1, v, heq, hF, _, _, hk, hJ⟩ => by
+      (WP.spec_mono harm fun r ⟨s1, σ1, v, heq, hF, _, _, hWs, hk, hJ⟩ => by
         obtain ⟨rfl, rfl⟩ := hσ1 _ _ heq
-        exact ⟨hk, hJ.1.1, hJ.1.2.1, s1, hF, hF _ (a_fault hsa).1 hfoot, hJ.1.2.2, hJ.2⟩) badge) ?_
-    rintro s' ⟨h1, h2, ⟨s1, hF, _, h4⟩, -⟩
-    refine ⟨_, ?_, h1, h2, ⟨s1, hF, h4⟩, fun q hq hq' => ?_, _,
+        exact ⟨hk, hJ.1.1, hJ.1.2.1, s1, ⟨hF, hWs y n hky⟩, hF _ (a_fault hsa).1 hfoot, hJ.1.2.2, hJ.2⟩) badge) ?_
+    rintro s' ⟨h1, h2, ⟨s1, ⟨hF, hWs'⟩, hAg, h4⟩, -⟩
+    refine ⟨_, ?_, h1, h2, ⟨s1, hF, h4, hWs', hAg⟩, ⟨rfl, rfl, rfl, rfl⟩, ⟨y', ?_⟩, fun q hq hq' => ?_, _,
       by rw [updK_kheap, Function.update_self], faultTcbA_with _ _ _ _ _⟩
     · rw [doFaultTransfer_eqNA hks hkr1 hf hmsg badge.bv]
       rfl
+    · rw [updK_kheap, Function.update_of_ne hrsc.symm]
+      unfold mrStateNA
+      rw [updK_kheap, Function.update_of_ne hrsc.symm, updK_kheap, Function.update_self]
     · rw [updK_kheap, Function.update_of_ne hq]
       unfold mrStateNA
       rw [updK_kheap, Function.update_of_ne hq, updK_kheap, Function.update_of_ne hq']
@@ -185,17 +201,22 @@ theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotId
     have hal : ∀ q ∈ mrPairs [b, v0], (bufAddr br.2 q.1).toNat % 8 = 0 ∧
         inUserFrame (bufAddr br.2 q.1) (updK σ (specPtr (L.mem s (scA snd))) (.schedContext y' n)) := by
       intro q hq; simp [mrPairs] at hq
-    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s1 => FootEq T E R Bf (L.mem s) (L.mem s1))
+    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s1 => FootEq T E R Bf (L.mem s) (L.mem s1) ∧
+        WritesIn st s s1 (fun b => (L.mem s (scA snd)).val ≤ b.val ∧
+          b.val < (L.mem s (scA snd)).val + 2 ^ (n + minSchedContextBits)))
       (σm := mrState (updK σ (specPtr (L.mem s (scA snd))) (.schedContext y' n)) (specPtr rcv) xr br.2 [b, v0])
       hO hP s a hs hr hne (mrState_kheap _ _ _ _ _) hlab (n := 2) (by decide)
-      (WP.spec_mono harm fun r ⟨s1, σ1, v, heq, hF, _, _, hk, hJ⟩ => by
+      (WP.spec_mono harm fun r ⟨s1, σ1, v, heq, hF, _, _, hWs, hk, hJ⟩ => by
         obtain ⟨rfl, rfl⟩ := hσ1 _ _ heq
-        exact ⟨hk, hJ.1.1, hJ.1.2.1, s1, hF, hF _ (a_fault hsa).1 hfoot, hJ.1.2.2, hJ.2⟩) badge) ?_
-    rintro s' ⟨h1, h2, ⟨s1, hF, _, h4⟩, -⟩
-    refine ⟨_, ?_, h1, h2, ⟨s1, hF, h4⟩, fun q hq hq' => ?_, _,
+        exact ⟨hk, hJ.1.1, hJ.1.2.1, s1, ⟨hF, hWs y n hky⟩, hF _ (a_fault hsa).1 hfoot, hJ.1.2.2, hJ.2⟩) badge) ?_
+    rintro s' ⟨h1, h2, ⟨s1, ⟨hF, hWs'⟩, hAg, h4⟩, -⟩
+    refine ⟨_, ?_, h1, h2, ⟨s1, hF, h4, hWs', hAg⟩, ⟨rfl, rfl, rfl, rfl⟩, ⟨y', ?_⟩, fun q hq hq' => ?_, _,
       by rw [updK_kheap, Function.update_self], faultTcbA_with _ _ _ _ _⟩
     · rw [doFaultTransfer_eqA hks hkr1 hf hmsg br.2 hal badge.bv]
       rfl
+    · rw [updK_kheap, Function.update_of_ne hrsc.symm]
+      show (updK _ (specPtr rcv) _).kheap _ = _
+      rw [updK_kheap, Function.update_of_ne hrsc.symm, updK_kheap, Function.update_self]
     · rw [updK_kheap, Function.update_of_ne hq]
       show (updK _ (specPtr rcv) _).kheap q = _
       rw [updK_kheap, Function.update_of_ne hq, updK_kheap, Function.update_of_ne hq']

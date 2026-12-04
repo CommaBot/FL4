@@ -47,7 +47,7 @@ private theorem sszRunA {n : SMonad Unit Unit} [SPresInst n] {σ σ' : State Uni
   (SPresInst.pres (m := n) σ ((), σ') (by rw [h]; exact Set.mem_singleton _)).2.1
 
 /-- `sendWakeAfterPushA`'s write set: the receiver's state word and scheduler words. -/
-private theorem sendWakeFpA {s : S} {σ : State Unit} (a : A)
+theorem sendWakeFpA {s : S} {σ : State Unit} (a : A)
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) {d : U64} (hd : d ∈ Z.T) (hon : L.mem s (affA d) = L.cpu s)
     {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x)) (hst : x.tcbState = .inactive)

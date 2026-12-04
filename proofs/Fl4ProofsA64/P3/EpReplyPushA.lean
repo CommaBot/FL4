@@ -16,7 +16,7 @@ noncomputable section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 variable {T E R : Set U64} {Bf : Set (U64 × Word)} {SR : S → State Unit → Prop}
 
-private theorem blockOnReplyWrites (P : EPlaced T E R Bf) {s : S} {t r : U64} (ht : t ∈ T) :
+theorem blockOnReplyWrites (P : EPlaced T E R Bf) {s : S} {t r : U64} (ht : t ∈ T) :
     let s' := L.wr (L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY) (tReplyA t) r
     Agree (L.mem s) (L.mem s') (fun b => EFoot T E R Bf b ∧ ¬ TF t b) ∧
       Agree (L.mem s) (L.mem s') (TStatA t) ∧

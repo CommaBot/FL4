@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.EpSendTmoA
 import Fl4ProofsA64.P3.Stage3SendDonateKeepA
 import Fl4ProofsA64.P3.Stage3SendDonateArmA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
@@ -533,3 +534,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
 #print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_any_tkA
 #print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_schedValidFA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_noDonate_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_tmoA
+#print axioms Fl4ProofsA64.P3.Endp.do_fault_transfer_timeoutScA
