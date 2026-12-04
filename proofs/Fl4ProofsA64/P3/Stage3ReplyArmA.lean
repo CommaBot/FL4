@@ -12,7 +12,7 @@ The spec data (reply object, grant, caller) come from the cap read at the entry 
 
 [S] (scope selectors) `hsnd` (the replier has no fault and no extra caps), `hrcv` (the caller waits `BlockedOnReply`
 and has no fault); `h1` (`numNodes = 1`: the SC holder is local). The caller's timeout handler may be an endpoint cap
-(the SC tail's nested timeout send, `JStage3A.replyTmoA`): [J] `hte` (it names an endpoint of `E`).
+(the SC tail's nested timeout send, `JStage3A.replyTmoA`): it names an endpoint of `E` (`JStage3A.tmoHandlerEpA`).
 [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmb` (`Fl4MinBudgetAgreeA`), `hmax`, `htu`, `hconv`.
 New module.
 -/
@@ -103,9 +103,7 @@ theorem JSyscallA.replyLiveA
     (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-      ∃ ep ∈ E, p = specPtr ep) :
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
@@ -319,7 +317,7 @@ theorem JSyscallA.replyLiveA
     ⟨fun u e => J.sact.f1 u e, ⟨xs, by rw [ct1]; exact hks, Or.inr (Or.inl rfl)⟩⟩ tailS
     (fun s4 σ4 Q4 R4 stack4 x MD sc y k badge hsc h0 hy _ hep =>
       J1.replyTmoA hmax htu hconv hCs h1 J.noSwitch (fun z hz => by rw [ct1, hks] at hz; cases hz; rfl) hd
-        (by rw [ct1]; exact hdt) hidle' hkd hstd (hte xd hkdσ) MD (J1.ntfnWait_replyA hr hd MD.wn)
+        (by rw [ct1]; exact hdt) hidle' hkd hstd (J.toJStage3A.tmoHandlerEpA hd hkdσ) MD (J1.ntfnWait_replyA hr hd MD.wn)
         (J1.replyTmoRtA hr hd hw.2 (MD.wn.mono fun _ h => Or.inl h)) badge hsc h0 hy hep)
   -- P1's invariants after the transfer
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J1.j7.unp

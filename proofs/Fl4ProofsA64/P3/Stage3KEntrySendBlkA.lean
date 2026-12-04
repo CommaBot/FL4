@@ -12,8 +12,9 @@ holds waiting senders, and the current thread blocks on it (Lift 2b's `handle_ti
   `kentryChargeRestartSendA` with `hSendO` discharged.
 
 Named premises: `kentryChargeIrqA`'s [J] `T`, `hni`; [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`, `hmax`, `htu`,
-`hconv`; [J] `hX` (`BufOffXA`); [J] `hsel` (the send condition's handler scope: the current thread's timeout handler
-is an endpoint cap on an endpoint of `E`, with a waiting receiver (`TimeoutRecvA`) or not (`TimeoutBlkA`)). New module.
+`hconv`; [J] `hX` (`BufOffXA`). The send condition's handler scope (the current thread's timeout handler is an
+endpoint cap on an endpoint of `E`, with a waiting receiver (`TimeoutRecvA`) or not (`TimeoutBlkA`)) is derived from
+the record (`JStage3A.tmoSlotA`, `JStage3A.timeoutSelA`; `JStage3A.tmoHandlerEpA` gives Lift 2b's `hte`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 import Fl4ProofsA64.P3.Stage3TimeoutSendBlkA
@@ -49,6 +50,128 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {J5 : JSlotA S} {R : Set U64 → JSlotA S} {s s' : S} {a : A} {σ σ' : State Unit}
   {m : McState}
+
+/-- **A TCB's timeout-handler slot from the record** (module docstring): the slot is a typed slot (`thT`), hence in
+`OS` (J5); an endpoint handler cap there is the related FL4 `Endpoint` cap (J's `StateRelA`), naming a heap endpoint
+(`capTy`), an endpoint of `E` (`ipcHeapCov`). -/
+theorem JStage3A.tmoSlotA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st R) s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y))
+    {p : ObjRef} {b : Badge} {r : CapRights} (hh : y.tcbTimeoutHandler = .endpointCap p b r) :
+    IsSlotA Z.th (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) ∧ ∃ (ep hbg : U64) (sd rv g gr : Bool),
+      capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) = .Endpoint ep hbg sd rv g gr ∧
+      y.tcbTimeoutHandler = .endpointCap (specPtr ep) hbg.bv (rightsOfA sd rv g gr) ∧ ep ∈ E := by
+  have one4 : tcbCnodeMap y (tcbCnodeIndex 4) = some y.tcbTimeoutHandler := by
+    simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+  have hdth : Z.th t = some .tcb := (J.sr.thT t).2 ht
+  have es : slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER = slotAddrA (specPtr t) (BitVec.ofNat 64 4) := by
+    rw [slotIdx_addrA]
+    unfold layout.tcb.SLOT_TIMEOUT_HANDLER
+    rfl
+  have hsl : IsSlotA Z.th (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) :=
+    ⟨t, Or.inr ⟨hdth, 4, by unfold tcbSlotsA; omega, es⟩⟩
+  have hOS := J.j5.2.1 _ hsl
+  have rel : CapRelA (capAtA (L.mem s) (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER)) y.tcbTimeoutHandler := by
+    obtain ⟨z, hz, h⟩ := J.j.1.st.tcb t hdth
+    rw [hy] at hz
+    cases hz
+    obtain ⟨ac, hac, h⟩ := h 4 (by unfold tcbSlotsA; omega)
+    rw [one4] at hac
+    cases hac
+    rw [es]
+    exact h
+  have e := rel.2
+  have hcA : capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) =
+      capAtA (L.mem s) (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) := rfl
+  generalize hc : capAtA (L.mem s) (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) = c at e hcA
+  cases c with
+  | Endpoint ep hbg sd rv g gr =>
+    simp only [CapEqA, absCapA] at e
+    exact ⟨hsl, ep, hbg, sd, rv, g, gr, hcA, e.symm,
+      J.ipcHeapCov.ep _ ((J.capTy _ hOS).1 ep hbg sd rv g gr hcA)⟩
+  | PageTable q mm asid va => rw [hh] at e; cases mm <;> simp [CapEqA, absCapA] at e
+  | _ => rw [hh] at e; simp [CapEqA, absCapA] at e
+
+/-- **A TCB's timeout handler, if an endpoint cap, names an endpoint of `E`** (`tmoSlotA`): Lift 2b's `hte`. -/
+theorem JStage3A.tmoHandlerEpA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st R) s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y)) :
+    ∀ p b r, y.tcbTimeoutHandler = .endpointCap p b r → ∃ ep ∈ E, p = specPtr ep := by
+  intro p b r hh
+  obtain ⟨-, ep, hbg, sd, rv, g, gr, -, e, he⟩ := J.tmoSlotA ht hy hh
+  rw [hh] at e
+  exact ⟨ep, he, (Cap.endpointCap.inj e).1⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The no-receiver timeout send from the record** (kernel entry 2's `hsel`): when the charge's send condition
+holds (`¬ NoTimeoutA`) the current thread's timeout handler is an endpoint cap (`isValidTimeoutHandler` after the
+head charge, which keeps the TCB's slots); its slot and endpoint are the record's (`tmoSlotA`, `EpStateRel`), and with
+no receiver waiting (`¬ TimeoutRecvA`) the endpoint is idle or holds senders. -/
+theorem JStage3A.timeoutSelA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st R) s a σ m)
+    (hns : ¬ NoTimeoutA σ.consumedTime σ) (hR : ¬ TimeoutRecvA st Z E s σ) : TimeoutBlkA st Z E s σ := by
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  have hσct : σ.curThread = specPtr (L.curW s) := J.sr.sch.curThread
+  obtain ⟨σh, hh, -, xh, yh, nh, hxh, -, hnsa⟩ : ∃ σ1, fl4ChargeHead (Z := Unit) σ.curSc σ.consumedTime σ =
+      ({((), σ1)}, False) ∧ schedulable σ.curThread { σ1 with consumedTime := 0 } = true ∧
+      ∃ x y n, σ1.kheap σ.curThread = some (.tcb x) ∧ σ1.kheap σ.curSc = some (.schedContext y n) ∧
+        ¬ NoSendAtA { σ1 with consumedTime := 0 } σ.curThread y x := by
+    unfold NoTimeoutA at hns
+    push_neg at hns
+    exact hns
+  unfold NoSendAtA at hnsa
+  push_neg at hnsa
+  obtain ⟨-, -, hv⟩ := hnsa
+  have F : SchedFrameA σ σh :=
+    frame_of_runA (inferInstance : SPresInst (fl4ChargeHead (Z := Unit) σ.curSc σ.consumedTime)).pres hh
+  obtain ⟨xt, hkt⟩ := J.sinv.curTcb
+  have hmap : tcbCnodeMap xh = tcbCnodeMap xt := by
+    rcases F.1.kh σ.curThread with e | ⟨x, x', h1, h2, k⟩ | ⟨o, o', h1, h2, f⟩
+    · rw [e, hkt] at hxh
+      cases hxh
+      rfl
+    · rw [hkt] at h1
+      cases h1
+      rw [hxh] at h2
+      cases h2
+      exact k.1
+    · rw [hkt] at h1
+      cases h1
+      rcases f with ⟨_, _, _, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ <;> cases h
+  have one4 : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
+    simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+  have eh : xh.tcbTimeoutHandler = xt.tcbTimeoutHandler :=
+    Option.some.inj ((one4 xh).symm.trans ((congrFun hmap _).trans (one4 xt)))
+  have hep : isEpCap xt.tcbTimeoutHandler = true := by
+    by_contra hc
+    apply hv
+    have hk' : ({ σh with consumedTime := 0 } : State Unit).kheap σ.curThread = some (.tcb xh) := hxh
+    have hval : isValidTimeoutHandler (Z := Unit) σ.curThread { σh with consumedTime := 0 } =
+        ({(isEpCap xh.tcbTimeoutHandler, { σh with consumedTime := 0 })}, False) := by
+      have hgc0 : getCap (Z := Unit) (getTcbTimeoutHandlerPtr σ.curThread) { σh with consumedTime := 0 } =
+          ({(xh.tcbTimeoutHandler, { σh with consumedTime := 0 })}, False) := getCap_tcb_eqA hk' (one4 xh)
+      unfold isValidTimeoutHandler
+      rw [nd_pure_bindSc, nd_bind_oneSc hgc0]
+      rfl
+    rw [hval, eh, Bool.eq_false_iff.mpr hc]
+  obtain ⟨p, b, rs, hh'⟩ : ∃ p b rs, xt.tcbTimeoutHandler = .endpointCap p b rs := by
+    cases h : xt.tcbTimeoutHandler <;> rw [h] at hep <;> simp [isEpCap] at hep
+    exact ⟨_, _, _, rfl⟩
+  have hkt0 : σ.kheap (specPtr (L.curW s)) = some (.tcb xt) := by rw [← hσct]; exact hkt
+  obtain ⟨hsl, ep, hbg, sd, rv, g, gr, hcap, ha, he⟩ := J.tmoSlotA htZ hkt0 hh'
+  have hslot : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_TIMEOUT_HANDLER =
+      ok (slotIdx (L.curW s) layout.tcb.SLOT_TIMEOUT_HANDLER) := tcb_slot_val _ _
+  have hgc : tcbCnodeMap xt (tcbCnodeIndex 4) = some (.endpointCap (specPtr ep) hbg.bv (rightsOfA sd rv g gr)) := by
+    rw [one4, ha]
+  obtain ⟨xe, hk, rel_e⟩ := J.ep.ep ep he
+  cases xe with
+  | idleEP => exact ⟨xt, _, ep, hbg, sd, rv, g, gr, .idleEP, hkt, hslot, hsl, hcap, hgc, he, hk, trivial⟩
+  | sendEP q => exact ⟨xt, _, ep, hbg, sd, rv, g, gr, .sendEP q, hkt, hslot, hsl, hcap, hgc, he, hk, rfl⟩
+  | recvEP q =>
+    obtain ⟨-, xs, hne, rfl, -, -⟩ := rel_e
+    cases xs with
+    | nil => exact absurd rfl hne
+    | cons d ds => exact absurd ⟨xt, _, ep, hbg, sd, rv, g, gr, d, _, hkt, hslot, hsl, hcap, hgc, he, hk⟩ hR
 
 /-- **`NtfnWaitKeepMA`** for a blocking send from another state (`s0`), its scheduler words mapped to the record's
 (`hmw`), from its write set and the sender's fault words: the threads waiting on a notification are not queued on
@@ -658,10 +781,7 @@ theorem kentryChargeIrqSendAllA {AR' : A → HwRootA → Prop} {Clock : A → Ma
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hX : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
       (J5A st) (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → BufOffXA st Z H OS Pp Tb Lv Bf s1)
-    (hsel : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
-      JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
-      ¬ NoTimeoutA σ1.consumedTime σ1 → ¬ TimeoutRecvA st Z E s1 σ1 → TimeoutBlkA st Z E s1 σ1) :
+     :
     KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ
       (sched.check_budget st ar) fl4CheckBudget := by
   refine kentryChargeIrqSendA noSwitch hni hCs one hag hmb hLimit T hA hmax htu hconv hX
@@ -671,7 +791,7 @@ theorem kentryChargeIrqSendAllA {AR' : A → HwRootA → Prop} {Clock : A → Ma
       e1)))).2.symm
   have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
   have ni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [eσ1]; exact hni
-  have B := hsel s1 a1 σ1 e1 J1 hns hR
+  have B := J1.timeoutSelA hns hR
   refine WP.spec_mono (J1.checkBudgetSendBlkA sw1 CI1 Act1 (J1.curScOnCoreA hCs one) ni1 hCs one hag (hmb a1)
     (hLimit a1) hmax htu hconv hA En1 (hX s1 a1 σ1 J1) hex hns B) ?_
   rintro r ⟨τ, h, Q, -⟩
@@ -690,10 +810,7 @@ theorem kentryChargeRestartSendAllA {AR' : A → HwRootA → Prop} {Clock : A �
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hX : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
       (J5A st) (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → BufOffXA st Z H OS Pp Tb Lv Bf s1)
-    (hsel : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
-      JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
-      ¬ NoTimeoutA σ1.consumedTime σ1 → ¬ TimeoutRecvA st Z E s1 σ1 → TimeoutBlkA st Z E s1 σ1) :
+     :
     KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart := by
   refine kentryChargeRestartSendA noSwitch hni hCs one hag hmb hLimit T hA hmax htu hconv hX
@@ -703,7 +820,7 @@ theorem kentryChargeRestartSendAllA {AR' : A → HwRootA → Prop} {Clock : A �
       e1)))).2.symm
   have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
   have ni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [eσ1]; exact hni
-  have B := hsel s1 a1 σ1 e1 J1 hns hR
+  have B := J1.timeoutSelA hns hR
   exact J1.checkBudgetRestartSendBlkA sw1 CI1 Act1 (J1.curScOnCoreA hCs one) ni1 hCs one hag (hmb a1)
     (hLimit a1) hmax htu hconv hA En1 (hX s1 a1 σ1 J1) hex hns B
 

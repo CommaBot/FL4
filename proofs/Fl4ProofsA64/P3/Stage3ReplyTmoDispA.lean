@@ -8,8 +8,7 @@ and the faulted Reply arm.
 * **`JStage3A.replyTmoA`**: the caller's timeout handler cap is read at the mid state and the endpoint case picked
   (`replyTmoRecvA`: a waiting receiver; `replyTmoBlkA`: idle or waiting senders).
 
-Named premises: [J] `hte` (the caller's timeout handler, if an endpoint cap, names an endpoint of `E`: the scope fact
-kernel entry 2 takes in `hsel`; it would come from a record clause scoping the objects named by TCB slot caps);
+Named premises: `replyTmoA`'s `hte` (the caller's handler names an endpoint of `E`: `JStage3A.tmoHandlerEpA` at its callers);
 [P] `hmax`, `htu`, `hconv`, `hCs`, `one`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ReplyTmoBlkA

@@ -13,7 +13,7 @@ The spec data (reply object, grant, caller) come from the cap read at the entry 
 [S] (scope selectors, each a separate named hypothesis) `hrcv` (the caller waits `BlockedOnReply` with the pending
 fault `f`), `hok` (`FaultReplyOKA`: an `UnknownSyscall` reply is
 short or was not sent in the long form, DESIGN.md §9); `h1` (`numNodes = 1`). The caller's timeout handler may be an
-endpoint cap (the SC tail's nested timeout send, `JStage3A.replyTmoA`): [J] `hte` (it names an endpoint of `E`). A VCPU-bound caller and every `Timeout`
+endpoint cap (the SC tail's nested timeout send, `JStage3A.replyTmoA`): it names an endpoint of `E` (`JStage3A.tmoHandlerEpA`). A VCPU-bound caller and every `Timeout`
 reply are covered (the spec is `fl4HandleFaultReply`). `hL` (`LoopInvA`) of `do_reply_transfer_keepFA` is discharged
 here from `J` (`sinv`, `sidle`, `sact`), so it is not a premise of the arm. The
 replier's own fault is not read (`hRplNoFault` is not needed). [P] `ArchTotal`, `MaxSpi`, `ArchPlat`,
@@ -56,8 +56,6 @@ theorem JSyscallA.replyFaultA
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-      ∃ ep ∈ E, p = specPtr ep)
     (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       FaultReplyOKA (L := L) s d
         (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f) :
@@ -316,7 +314,7 @@ theorem JSyscallA.replyFaultA
     J1.schedValid J1.activeReplyScs J.noSwitch hnq.1 (by rw [ct1]; exact hdt) tailS
     (fun s4 σ4 Q4 R4 stack4 x MD sc y k badge hsc h0 hy _ hep =>
       J1.replyTmoA hmax htu hconv hCs h1 J.noSwitch (fun z hz => by rw [ct1, hks] at hz; cases hz; rfl) hd
-        (by rw [ct1]; exact hdt) hidle' hkd hstd (hte xd hkdσ) MD (J1.ntfnWait_replyFA hr hd MD.wn)
+        (by rw [ct1]; exact hdt) hidle' hkd hstd (J.toJStage3A.tmoHandlerEpA hd hkdσ) MD (J1.ntfnWait_replyFA hr hd MD.wn)
         (J1.replyTmoRtA hr hd hw.2 MD.wn) badge hsc h0 hy hep)
   -- P1's invariants after the transfer
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J1.j7.unp
