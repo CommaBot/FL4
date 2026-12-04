@@ -6,10 +6,9 @@ P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, step 1): **the record acr
 `SW` (`P1/S1aCSched`), which gives `SysL` / `SymL` after each step. `timer.remove` and `REPROGRAM` are the record
 lemmas of `P3/Stage3FireTwinsA` / `P3/Stage3FireReprA`.
 
-Named premises, both [J]:
-`hcore` ([S], as the signal arms take it) places core 0 in the record.
-* `hSig` (Lift 2a): the record-level signal arm, all cases of `send_signal`;
-* `hSwa`: `SwA` kept by that `sendSignal` (spec only; `sendSignal_swa`, not written yet).
+Named premises: `hcore` ([S], places core 0 in the record) and `hSig` ([J], Lift 2a): the record-level signal arm, all
+cases of `send_signal`. `hSig` also returns `SwA σ'`; that part is `sendSignal_swa` (`P3/Stage3SigSwA`) given `SigQ`
+of the signalled notification. Not wired yet: `SigQ` from the record is not written.
 -/
 import Fl4ProofsA64.P3.Stage3FiresA
 import Fl4ProofsA64.P3.Stage3FireReprA
