@@ -1916,3 +1916,5 @@ import Fl4ProofsA64.P3.Stage3SendSpecFrA
 import Fl4ProofsA64.P3.Stage3IpcKeepSA
 import Fl4ProofsA64.P3.Stage3IpcSchedValidA
 import Fl4ProofsA64.P3.Stage3IpcFl4KeepA
+import Fl4ProofsA64.P3.EpSendFpA
+import Fl4ProofsA64.P3.Stage3SendNarrowA
