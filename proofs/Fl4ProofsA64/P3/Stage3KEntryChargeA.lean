@@ -435,40 +435,18 @@ theorem JStage3A.j7_schedWrA
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
 
 set_option maxHeartbeats 4000000 in
-/-- **The record across `charge_budget` without the timeout send** (module docstring). -/
-theorem JStage3A.chargeNoSendA
+/-- **The record across a charge-shaped scheduler step** (`MFrA`, the spec frame, the SC keep and the queue shape;
+the back half of `JStage3A.chargeNoSendA`, shared with the yield). -/
+theorem JStage3A.of_chargeStepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
-    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
-    (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
-    {Clock : A → MachineState → Prop} (clk : Clock a σ.machineState)
-    (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
-    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
-    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
-    (used : U64) (can : Bool) (hns : can = true → NoTimeoutA used.bv σ)
-    (hP1 : sched.charge_budget st ar s a used can ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
-      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
-    (hctQ : ∀ τ, fl4ChargeBudget (Z := Unit) used.bv false σ = ({((), τ)}, False) →
-      ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
-    sched.charge_budget st ar s a used can ⦃ r => ∃ τ,
-      fl4ChargeBudget (Z := Unit) used.bv can σ = ({((), τ)}, False) ∧ r.2 = a ∧
-      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
-      Clock r.2 τ.machineState ∧ ActIdleA τ ∧ τ.consumedTime = 0 ⦄ := by
-  have E0 := J.yieldQueueA
-  have P := J.budgetPlaceA hcore hni
-  refine WP.spec_mono (WP.spec_and (charge_budget_noSendFrA (ar := ar) E0 I Idle P a clk T hag hMin hLimit used can hns)
-    hP1) ?_
-  rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, heF, Y, hcl, -, -, hc0, hId, -, F, KS, CS, ha'⟩, sysl, symL, bxi⟩
-  dsimp only at he heF Y hcl hc0 hId F KS CS ha' sysl symL bxi ⊢
-  subst ha'
-  have FR : SchedFrameA σ τ :=
-    frame_of_runA (inferInstance : SPresInst (fl4ChargeBudget (Z := Unit) used.bv false)).pres heF
-  have hsc : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some σ.curThread := by
-    intro y k hy
-    obtain ⟨t, hkt, hB, -⟩ := I.tcb
-    obtain ⟨z, j, hz, ho⟩ := J.sr.inv.back _ _ _ hkt hB
-    rw [hy] at hz; cases hz; exact ho
-  have SH := chargeSteps_shapeA CS hsc J.sinv.curSc J.sinv.ctQ noSwitch
+    {s' : S} {τ : State Unit} {Q' : U64 → U64 → List U64} {R' : U64 → List U64}
+    (Y : YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ s' τ) (F : MFrA (st := st) Z m s s' σ τ)
+    (FR : SchedFrameA σ τ) (KS : ScChargeKeepA σ τ) (SH : ChargeShapeA σ τ)
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (hctQ : ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
+    JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m s' a τ := by
   have w : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) := F.wr.mono fun _ h => Or.inl h
   have wN : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) := F.wr.mono fun _ h => Or.inl (Or.inl h)
   have osk : OSKeep st OS s s' := J.osKeep_stepA w
@@ -509,11 +487,48 @@ theorem JStage3A.chargeNoSendA
       (fun p y h => F.keep.obj p _ h (by intro _ _ e; cases e) (by intro _ e; cases e))
       (fun p y h => F.keep.obj p _ h (by intro _ _ e; cases e) (by intro _ e; cases e))
   have sv := J.schedValid.chargeA SH KS FR
-  have si := J.sinv.chargeA J.sidle SH KS FR Y.sched.run (hctQ τ heF)
+  have si := J.sinv.chargeA J.sidle SH KS FR Y.sched.run hctQ
   have sid := J.sidle.chargeA SH KS FR
-  exact ⟨τ, he, rfl, ⟨Q', R', Z.curOf, Z.curScOf, J.of_ipcStepA (Q := Q') (Rl := R') (curOf := Z.curOf)
+  exact ⟨Q', R', Z.curOf, Z.curScOf, J.of_ipcStepA (Q := Q') (Rl := R') (curOf := Z.curOf)
     (curScOf := Z.curScOf) wN FR.1 FR.2.1 FR.2.2 (fun _ _ => rfl) bxi sysl symL userOK j7 Y.sched HE RN HS K tw
-    si sid rv bq sv⟩, hcl, hId, hc0⟩
+    si sid rv bq sv⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The record across `charge_budget` without the timeout send** (module docstring). -/
+theorem JStage3A.chargeNoSendA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
+    (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
+    {Clock : A → MachineState → Prop} (clk : Clock a σ.machineState)
+    (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
+    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
+    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (used : U64) (can : Bool) (hns : can = true → NoTimeoutA used.bv σ)
+    (hP1 : sched.charge_budget st ar s a used can ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
+    (hctQ : ∀ τ, fl4ChargeBudget (Z := Unit) used.bv false σ = ({((), τ)}, False) →
+      ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
+    sched.charge_budget st ar s a used can ⦃ r => ∃ τ,
+      fl4ChargeBudget (Z := Unit) used.bv can σ = ({((), τ)}, False) ∧ r.2 = a ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
+      Clock r.2 τ.machineState ∧ ActIdleA τ ∧ τ.consumedTime = 0 ⦄ := by
+  have E0 := J.yieldQueueA
+  have P := J.budgetPlaceA hcore hni
+  refine WP.spec_mono (WP.spec_and (charge_budget_noSendFrA (ar := ar) E0 I Idle P a clk T hag hMin hLimit used can hns)
+    hP1) ?_
+  rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, heF, Y, hcl, -, -, hc0, hId, -, F, KS, CS, ha'⟩, sysl, symL, bxi⟩
+  dsimp only at he heF Y hcl hc0 hId F KS CS ha' sysl symL bxi ⊢
+  subst ha'
+  have FR : SchedFrameA σ τ :=
+    frame_of_runA (inferInstance : SPresInst (fl4ChargeBudget (Z := Unit) used.bv false)).pres heF
+  have hsc : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some σ.curThread := by
+    intro y k hy
+    obtain ⟨t, hkt, hB, -⟩ := I.tcb
+    obtain ⟨z, j, hz, ho⟩ := J.sr.inv.back _ _ _ hkt hB
+    rw [hy] at hz; cases hz; exact ho
+  have SH := chargeSteps_shapeA CS hsc J.sinv.curSc J.sinv.ctQ noSwitch
+  exact ⟨τ, he, rfl, J.of_chargeStepA Y F FR KS SH sysl symL bxi (hctQ τ heF), hcl, hId, hc0⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **`check_budget` at the record on an exhausted head refill without the timeout send** (the interrupt entry's
@@ -608,6 +623,163 @@ theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineSt
   · exact hSend s1 a1 σ1 e1 J1 CI1 Act1 Cl1 hex hns
 
 end rec
+
+
+/-! ## Yield -/
+
+theorem ScChargeKeepA.refl (σ : State Unit) : ScChargeKeepA σ σ :=
+  ⟨fun _ z _ h => ⟨z, h, rfl, rfl, rfl, rfl, fun _ h' => h'⟩, fun _ _ h => h⟩
+
+theorem ScChargeKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : ScChargeKeepA σ1 σ2) (h2 : ScChargeKeepA σ2 σ3) :
+    ScChargeKeepA σ1 σ3 := by
+  refine ⟨fun q z k hz => ?_, fun q x hx => h2.2 q x (h1.2 q x hx)⟩
+  obtain ⟨z1, hz1, a1, b1, c1, d1, e1⟩ := h1.1 q z k hz
+  obtain ⟨z2, hz2, a2, b2, c2, d2, e2⟩ := h2.1 q z1 k hz1
+  exact ⟨z2, hz2, a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1,
+    fun ha hn => e2 ((scActive_of_maxA d1).trans ha) (e1 ha hn)⟩
+
+/-- An SC's consumed time rewritten keeps the charge's SC fields. -/
+theorem ScChargeKeepA.consumedA {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext y n)) (c : Ticks) :
+    ScChargeKeepA σ (updKSc σ p (.schedContext { y with scConsumed := c } n)) := by
+  refine ⟨fun q z k hz => ?_, fun q x hx => ?_⟩
+  · by_cases e : q = p
+    · subst e; rw [hk] at hz; cases hz
+      exact ⟨_, updKSc_same _ _ _, rfl, rfl, rfl, rfl, fun _ h => h⟩
+    · exact ⟨z, by rw [updKSc_kheap, Function.update_of_ne e]; exact hz, rfl, rfl, rfl, rfl, fun _ h => h⟩
+  · have e : q ≠ p := fun e => by subst e; rw [hk] at hx; cases hx
+    rw [updKSc_kheap, Function.update_of_ne e]; exact hx
+
+/-- The charge shape across a later rewrite of the current SC object. -/
+theorem ChargeShapeA.consumedA {σ τ1 τ : State Unit} (S : ChargeShapeA σ τ1) (K : ScChargeKeepA τ1 τ)
+    {y' : SchedContext} {n' : Nat} (hτ : τ = updKSc τ1 σ.curSc (.schedContext y' n')) : ChargeShapeA σ τ := by
+  subst hτ
+  obtain ⟨y, n, hkh⟩ := S.kh
+  refine ⟨S.cur, S.idle, S.csc, S.irq, ⟨y', n', ?_⟩, ?_⟩
+  · simp only [updKSc_kheap] at hkh ⊢
+    rw [hkh, Function.update_idem]
+  · rcases S.q with h | ⟨h1, act, nrel, ⟨x, hx, hr⟩, h5⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨h1, chargeActTcbA K act, nrel, ⟨x, K.2 _ x hx, hr⟩, h5⟩
+
+section yld
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- **The yield's consumed-time restore with its frame** (`OuterEntryA`'s private `restoreYieldConsumedA` with
+`YieldQueueRelA` and `MFrA`). -/
+theorem restoreConsumedFrA (H0 : YieldQueueRelA (st := st) Z m κ s σ) {sc : U64} (hc : sc ∈ Z.C) (v : U64) :
+    obj.Sc.set_consumed st sc s v ⦃ s' => ∃ x n, σ.kheap (scNameA m sc) = some (.schedContext x n) ∧
+      setScObjRef (Z := Unit) scConsumedUpdate (scNameA m sc) v.bv σ =
+        ({((), updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n))}, False) ∧
+      YieldQueueRelA (st := st) Z m κ s' (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) ∧
+      MFrA (st := st) Z m s s' σ (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) ⦄ := by
+  obtain ⟨x, n, hk, R⟩ := H0.sched.scr.sc sc hc
+  refine WP.spec_mono (obj.Sc.set_consumed.specSc s sc v) ?_
+  rintro s' rfl
+  obtain ⟨rel, writes⟩ := R.set_consumed v
+  have core : scCoreA sc = scWA sc 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
+  have keep : L.mem (L.wr s (scWA sc 8#u64) v) (scCoreA sc) = L.mem s (scCoreA sc) := by
+    rw [core]
+    apply L.mem_wr_ne (R.hdr (by simp : (8#u64).val < 96) (by simp)).1
+      (R.hdr (by simp : (16#u64).val < 96) (by simp)).1
+    have fit := R.bounds.2.2
+    rw [scWA_val (sc := sc) (K := 8#u64) (by simp; omega),
+      scWA_val (sc := sc) (K := 16#u64) (by simp; omega)]
+    simp
+  have SR := H0.sched.scObjA hc hk writes rel rfl rfl rfl rfl keep
+  have F : MFrA (st := st) Z m s (L.wr s (scWA sc 8#u64) v) σ
+      (updKSc σ (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n)) := cfgScFrameA hc hk writes
+  obtain ⟨E2, M2, Y2⟩ := entryScFrameA (y := { x with scConsumed := v.bv }) H0 hc hk rfl rfl F
+  exact ⟨x, n, hk, Sched.updateSchedContext_eqA hk _, ⟨SR, E2, M2, Y2⟩, F⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`handle_yield` at the record**: the reads, `charge_budget … false` (`charge_budget_noSendFrA`; no timeout send),
+the SC's consumed time restored, then `JStage3A.of_chargeStepA`. Named premises as `JStage3A.chargeNoSendA`
+(`hP1` over the whole yield; `hctQ`, which after the yield's usual append waits for record edit #8). -/
+theorem JStage3A.yieldA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
+    (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
+    (nonidle : σ.curSc ≠ idleScPtr)
+    {Clock : A → MachineState → Prop} (clk : Clock a σ.machineState)
+    (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
+    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
+    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (hP1 : syscall.handle_yield st ar s a ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
+    (hctQ : ∀ τ, fl4HandleYield (Z := Unit) σ = ({((), τ)}, False) → ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
+    syscall.handle_yield st ar s a ⦃ r => ∃ τ, fl4HandleYield (Z := Unit) σ = ({((), τ)}, False) ∧ r.2 = a ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
+      Clock r.2 τ.machineState ⦄ := by
+  have E0 := J.yieldQueueA
+  have place := J.budgetPlaceA hcore hni
+  suffices inner : (syscall.handle_yield st ar s a ⦃ r => ∃ τ Q' R',
+      fl4HandleYield (Z := Unit) σ = ({((), τ)}, False) ∧ r.2 = a ∧
+      YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ∧
+      SchedFrameA σ τ ∧ ScChargeKeepA σ τ ∧ ChargeShapeA σ τ ∧ Clock r.2 τ.machineState ⦄) by
+    refine WP.spec_mono (WP.spec_and inner hP1) ?_
+    rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, ha', Y, F, FR, KS, SH, hcl⟩, sysl, symL, bxi⟩
+    dsimp only at ha' Y F hcl sysl symL bxi ⊢
+    subst ha'
+    exact ⟨τ, he, rfl, J.of_chargeStepA Y F FR KS SH sysl symL bxi (hctQ τ he), hcl⟩
+  have hsc : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some σ.curThread := by
+    intro y k hy
+    obtain ⟨t, hkt, hB, -⟩ := I.tcb
+    obtain ⟨z, j, hz, ho⟩ := J.sr.inv.back _ _ _ hkt hB
+    rw [hy] at hz; cases hz; exact ho
+  let sc := L.cscW s
+  have hc : sc ∈ Z.C := E0.sched.cscC
+  have hcur : σ.curSc = scNameA m sc := E0.sched.currentScA
+  obtain ⟨x, n, hk, R⟩ := E0.sched.scr.sc sc hc
+  have hx := R.strong (I.active nonidle _ _ (by rwa [hcur]))
+  have ne := refills_neL hx.wf
+  have hxne : x.scRefills ≠ [] := by simpa [hx.refills] using ne
+  unfold syscall.handle_yield
+  refine WP.spec_bind (sched.cur_sc.spec s) ?_
+  intro csc hcsc
+  change csc = sc at hcsc
+  subst csc
+  refine WP.spec_bind (obj.Sc.consumed.specSc s sc) ?_
+  intro old hOld
+  refine WP.spec_bind (sched.consumed.specA s) ?_
+  intro elapsed hElapsed
+  simp only [lift, bind_ok]
+  let total := core.num.U64.wrapping_add old elapsed
+  have elapsedEq : (L.mem s (L.nodeA s layout.node.CONSUMED)).bv = σ.consumedTime :=
+    E0.sched.rest.consumed.symm
+  have hTotal : total.bv = x.scConsumed + σ.consumedTime := by
+    unfold total
+    rw [core.num.U64.wrapping_add_bv_eq, hOld, ← R.consumed, hElapsed, elapsedEq]
+  refine WP.spec_bind (sporadic.head.spec s sc) ?_
+  intro head hHead
+  have hAmount : (refillHd x).rAmount = head.amount.bv := by
+    rw [refillHd_mapA hx.refills ne, ← head_eqA hx.wf, ← hHead]
+    rfl
+  refine WP.spec_bind (charge_budget_noSendFrA (ar := ar) E0 I Idle place a clk T hag hMin hLimit head.amount false
+    (fun h => by cases h)) ?_
+  rintro ⟨s1, a1⟩ ⟨τ1, Q, Rq, -, hCharge, H1, hClock, -, -, -, -, -, F1, KS1, CS, ha1⟩
+  dsimp only at hClock ha1 H1 F1
+  have FR1 : SchedFrameA σ τ1 :=
+    frame_of_runA (inferInstance : SPresInst (fl4ChargeBudget (Z := Unit) head.amount.bv false)).pres hCharge
+  have SH1 := chargeSteps_shapeA CS hsc J.sinv.curSc J.sinv.ctQ noSwitch
+  refine WP.spec_bind (restoreConsumedFrA H1 hc total) ?_
+  rintro s2 ⟨x1, n1, hk1, hRestore, H2, F2⟩
+  rw [WP.spec_ok]
+  have KS2 := ScChargeKeepA.consumedA hk1 total.bv
+  have FR2 : SchedFrameA τ1 (updKSc τ1 (scNameA m sc) (.schedContext { x1 with scConsumed := total.bv } n1)) :=
+    frame_of_runA (by unfold setScObjRef; spres) hRestore
+  refine ⟨_, Q, Rq, ?_, ha1, H2, F1.trans F2 rfl rfl, PreO.trans FR1 FR2, ScChargeKeepA.trans KS1 KS2,
+    SH1.consumedA KS2 (by rw [hcur]), hClock⟩
+  unfold fl4HandleYield
+  rw [nd_gets_bindSc, hcur, nd_bind_oneSc (Sched.getSchedContext_eqA hk), nd_gets_bindSc,
+    nd_bind_oneSc (getRefillHead_eqA hk hxne), hAmount, nd_bind_oneSc hCharge, ← hTotal]
+  exact hRestore
+
+end yld
 
 end
 

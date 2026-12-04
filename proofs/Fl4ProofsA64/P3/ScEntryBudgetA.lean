@@ -134,7 +134,7 @@ theorem entryRescheduleFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
   rw [nd_bind_oneSc he]
   rfl
 
-private theorem entryScFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem entryScFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s s' : S} {σ τ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ)
     {sc : U64} (hc : sc ∈ Z.C) {x y : SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))

@@ -20,3 +20,5 @@ import Fl4ProofsA64.P3.Stage3KEntryChargeA
 #print axioms Fl4ProofsA64.P3.JStage3A.chargeNoSendA
 #print axioms Fl4ProofsA64.P3.JStage3A.checkBudgetNoSendA
 #print axioms Fl4ProofsA64.P3.kentryChargeIrqA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_chargeStepA
+#print axioms Fl4ProofsA64.P3.JStage3A.yieldA
