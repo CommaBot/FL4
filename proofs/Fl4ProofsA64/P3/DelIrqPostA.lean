@@ -26,6 +26,7 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- The spec's IRQ state after `setIrqState .irqInactive irq`. -/
@@ -125,13 +126,13 @@ set_option maxHeartbeats 2000000 in
 theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
     (hΦ : KsKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J7 Φ) (Da : DelArchA st ar AR Clock) (s0 : S) :
     PostDelHypA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ) := by
   intro s a σ G cl D W hcl hnn hwf hno
   have hirq : ∃ irq, cl = .IrqHandler irq := by
     cases cl <;> first | exact ⟨_, rfl⟩ | exact absurd rfl hnn | (simp only [CleanCapA] at hcl)
   obtain ⟨irq, rfl⟩ := hirq
-  obtain ⟨⟨hkc, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, -, hBH, hCt, hFx⟩, hT⟩ := W
+  obtain ⟨⟨hkc, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, -, hBH, hCt, hFx⟩, hT⟩ := W
   have hi : irq.val < 5376 := hwf
   have hno' := hno irq rfl
   have hirqJ : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
@@ -162,7 +163,7 @@ theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.
 theorem postDelHookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA st (J7LA st R7)]
     (Da : DelArchA st ar AR Clock) (s0 : S) :
     PostDelHypA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7)) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ) :=
   postDelHookPA ksKeep_std6A Da s0
 

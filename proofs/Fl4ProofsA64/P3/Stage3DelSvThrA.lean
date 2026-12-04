@@ -146,6 +146,7 @@ theorem RqDomPrio.ofSvK {σ σ' : State Unit} (h : RqDomPrio σ) (H : SvK σ σ'
 def NdSvKA {α : Type} (m : NonDet (State Unit) α) : Prop := ∀ σ r, r ∈ (m σ).1 → SvK σ r.2
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {α β : Type}
 
 theorem NdAkA.svK {m : NonDet (State Unit) α} (h : NdAkA m) : NdSvKA m := fun σ r hr => (h σ r hr).svK
@@ -332,6 +333,7 @@ theorem threadFin_schedValid (t : ObjRef) (d : Bool) :
   exact HT.pure _ fun _ h => h
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {Clock : A → MachineState → Prop} {s0 : S}
@@ -340,18 +342,18 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 /-- **`FinHookKA.topA` for a hook whose window carries `SchedValidA`**. -/
 theorem FinHookKA.topSvA {k : FinKindA}
     (H' : FinHookKA st k ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ) Rd Rz)
     (hS : ∀ (s : S) (a : A) (σ : State Unit) (G : MdbGhostA) (sl : CslotPtr) (c : capability.Cap) (ac : Cap),
-      DStateA st Z.th OS s σ G → DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0 s a σ G →
+      DStateA st Z.th OS s σ G → DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G →
       AbsSlotA Z.th sl → capA st s (cslotAddrA sl) = c → finKindA c = some k → CapEqA c ac →
       ∀ (d : Bool) (x : Cap × Cap) (σ' : State Unit), (d = true ↔ isFinalCap' ac σ) →
         (x, σ') ∈ (fl4FinaliseCap (Z := Unit) ac d σ).1 → SchedValidA σ') :
     FinHookKA st k ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0) Rd Rz := by
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) Rd Rz := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hW0 := hW
   obtain ⟨⟨sc, X, sv⟩, T⟩ := hW0
@@ -366,13 +368,13 @@ theorem FinHookKA.topSvA {k : FinKindA}
 /-- **The Thread hook at `DelWTopA`**, from `finHookThreadA`. -/
 theorem finHookThreadSvA
     (H' : FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ) Rd Rz) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0) Rd Rz := by
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) Rd Rz := by
   refine FinHookKA.topSvA H' ?_
   intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
   obtain ⟨t, rfl⟩ : ∃ t, c = .Thread t := by
@@ -380,7 +382,7 @@ theorem finHookThreadSvA
     exact ⟨_, rfl⟩
   have eac : ac = .threadCap (specPtr t) := (show absCapA (.Thread t) = ac from hac).symm
   rw [eac] at hmem
-  obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, sv⟩, -⟩ := hW
+  obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, sv⟩, -⟩ := hW
   exact threadFin_schedValid (specPtr t) d σ ⟨sv, rqDomPrio_of_schedA J.sr⟩ (x, σ') hmem
 
 end

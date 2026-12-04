@@ -85,6 +85,7 @@ theorem replyRemove_schedValid (caller r : ObjRef) :
 end Sched
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}
   {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
   {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA}
@@ -93,20 +94,20 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {AR :
 `SchedValidA`: `JStage3TA` has no `schedValid` field, `JStage3TA.toJA` takes it as the separate input `schedValid`, so the
 loop carries it alongside; contract §85, Architect ruling 03:53Z). -/
 def DelXSV {S : Type} (st : machine.Store S) [LawfulStore st] {A : Type} (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64)
-    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) :
-    DelWA S A := fun s a σ G => DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G ∧ SchedValidA σ
+    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (J5 J7 : JSlotA S) :
+    DelWA S A := fun s a σ G => DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G ∧ SchedValidA σ
 
-theorem DelXSV.schedValid (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) : SchedValidA σ := h.2
+theorem DelXSV.schedValid (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) : SchedValidA σ := h.2
 
-theorem DelXSV.delXA6 (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
-    DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := h.1
+theorem DelXSV.delXA6 (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) :
+    DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G := h.1
 
-theorem DelXSV.delXA (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
-    DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := h.1.toDelXA
+theorem DelXSV.delXA (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) :
+    DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G := h.1.toDelXA
 
 /-- The record is rebuilt from `DelXA6` and a `SchedValidA` post-state fact (what the hook lemmas above supply). -/
-theorem DelXSV.mk' (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) (v : SchedValidA σ) :
-    DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := ⟨h, v⟩
+theorem DelXSV.mk' (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) (v : SchedValidA σ) :
+    DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G := ⟨h, v⟩
 
 end
 

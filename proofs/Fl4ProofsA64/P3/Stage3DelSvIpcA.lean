@@ -208,6 +208,7 @@ theorem fl4FinaliseCap_ntfn_tmA (r : ObjRef) (b : Badge) (rt : CapRights) (d : B
   all_goals first | exact refillHeadOverlappingLoop_tmA _ | skip
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {Clock : A → MachineState → Prop} {s0 : S}
@@ -221,8 +222,8 @@ theorem finHookEpSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .endpoint ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .endpoint → CapEqA c ac →
       ∃ p b0 b1 b2 b3 b4, c = .Endpoint p b0 b1 b2 b3 b4 ∧ ac = absCapA c := by
     intro c ac hk hac
@@ -234,7 +235,7 @@ theorem finHookEpSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     exact fl4FinaliseCap_ep_tmA _ _ _ d _ rfl σ (x, σ') hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
     obtain ⟨p, b0, b1, b2, b3, b4, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩ := hW
+    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩ := hW
     have hH : H p = some .ep := (J.capTy _ (D.mem_slot hsl)).1 p b0 b1 b2 b3 b4 hc
     rw [fin_cap_eq_obj (by simp)]
     cases f
@@ -249,7 +250,7 @@ theorem finHookEpSvA (Da : DelArchA st ar AR Clock) (s0 : S)
       exact hCl
   · intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
     obtain ⟨p, b0, b1, b2, b3, b4, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, sv⟩, -⟩ := hW
+    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, sv⟩, -⟩ := hW
     have hp : p ∈ E := J.ipcHeapCov.ep p ((J.capTy _ (D.mem_slot hsl)).1 p b0 b1 b2 b3 b4 hc)
     simp only [absCapA] at hmem
     rw [fl4FinaliseCap_plainA (by intro h; exact h)] at hmem
@@ -290,8 +291,8 @@ theorem finHookNtfnSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .notification ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .notification → CapEqA c ac →
       ∃ p b0 b1 b2, c = .Notification p b0 b1 b2 ∧ ac = absCapA c := by
     intro c ac hk hac
@@ -303,7 +304,7 @@ theorem finHookNtfnSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     exact fl4FinaliseCap_ntfn_tmA _ _ _ d _ rfl σ (x, σ') hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
     obtain ⟨p, b0, b1, b2, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩ := hW
+    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩ := hW
     have hH : H p = some .ntfn := (J.capTy _ (D.mem_slot hsl)).2.1 p b0 b1 b2 hc
     rw [fin_cap_eq_obj (by simp)]
     cases f
@@ -318,7 +319,7 @@ theorem finHookNtfnSvA (Da : DelArchA st ar AR Clock) (s0 : S)
       exact hCl
   · intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
     obtain ⟨p, b0, b1, b2, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, sv⟩, -⟩ := hW
+    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, sv⟩, -⟩ := hW
     have hp : p ∈ N := J.ipcHeapCov.ntfn p ((J.capTy _ (D.mem_slot hsl)).2.1 p b0 b1 b2 hc)
     simp only [absCapA] at hmem
     rw [fl4FinaliseCap_plainA (by intro h; exact h)] at hmem
