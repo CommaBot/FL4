@@ -76,6 +76,8 @@ structure DelPlatA (ar : machine.Arch A) (AR : A → HwRootA → Prop)
       ms.underlyingMemory = σ.machineState.underlyingMemory ∧
       ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
       Clock r.2 ms ∧ AR r.2 hw ⦄
+  /-- [P] FL4's configuration minimum budget is the spec's `MIN_BUDGET` (the preemption point's `OffOKA`). -/
+  minAgree : Fl4SpecA64.fl4MinBudget = Fl4SpecA64.MIN_BUDGET
 
 variable (st) in
 /-- **The S4 plug-ins** (VCPU line): the VCPU finaliser hook and the Thread hook's detach premises. -/

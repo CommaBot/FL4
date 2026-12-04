@@ -2164,3 +2164,6 @@ import Fl4ProofsA64.P3.Stage3DelBodyHookA
 import Fl4ProofsA64.P3.Stage3DelFinVsA
 import Fl4ProofsA64.P3.Stage3DelFinIpcA
 import Fl4ProofsA64.P3.Stage3DelFinReplyA
+import Fl4ProofsA64.P3.Stage3DelFinVcpuA
+import Fl4ProofsA64.P3.Stage3DelFinIrqA
+import Fl4ProofsA64.P3.Stage3DelBodyLoopA

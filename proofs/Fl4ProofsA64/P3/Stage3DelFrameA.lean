@@ -9,6 +9,7 @@ state invariant beside its record (as `DelXSV` carries `SchedValidA`):
 * `BodyPreA σ m`: `BodyOKA` less `OffOKA`. The preemption point's `Preempted` exit may leave the head insufficient
   (the spec throws exactly then), so only `OffReadyA` can be promised there; the exit's `check_budget` /
   `charge_budget` (`check_budget_entry_refinesA`) need `CurInvA` and `OffReadyA`, not `OffOKA`.
+* `DelOwnA σ`: the unguarded owner clause, carried by `DelWBodyA` (kept by `DelStepA` and by the clock tick).
 * `DelWBodyA W ct m` / `DelWBodyPA W ct m`: a loop invariant `W` with the body facts (the hooks' `W` / `Wx` /
   `Wp` become `DelWBodyA (DelWTopA ..)` / `DelWBodyA (DelWxTopA ..)` / `DelWBodyPA (DelWTopA ..)`).
 * `DelBodyEndA σ σ' m r`: the exit clause by result (`BodyEndA` on `Ok`, `BodyPreA` on `Preempted`).
@@ -68,9 +69,16 @@ def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
 /-- **The preempted exit's body facts**. -/
 def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop := BodyPreA σ m ∧ σ.curThread = ct
 
+/-- The thread bound to an active non-idle current SC is outside the release queue (`BodyOKA.owner` without its
+`consumedTime` guard: the preemption point's clock tick can make the guard true, and no recorded invariant links
+`scTcb` back to the thread's SC pointer). -/
+def DelOwnA (σ : State Unit) : Prop :=
+  ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
+    ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+
 /-- `W` with the body invariant. -/
 def DelWBodyA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA S A :=
-  fun s a σ G => W s a σ G ∧ DelBodyInvA ct m σ
+  fun s a σ G => W s a σ G ∧ DelBodyInvA ct m σ ∧ DelOwnA σ
 
 /-- `Wp` (the preempted exit) with the body facts. -/
 def DelWBodyPA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA S A :=

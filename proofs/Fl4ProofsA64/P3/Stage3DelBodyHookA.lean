@@ -22,6 +22,18 @@ def FinBodySpecA (Fn : FinFnA) (k : FinKindA) (ct : ObjRef) (m : McState) (Pr : 
   ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
     DelBodyInvA ct m σ → Pr σ → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepA σ σ'
 
+/-- `DelOwnA` across one hook step. -/
+theorem DelOwnA.stepA {σ σ' : State Unit} (h : DelOwnA σ) (k : DelStepA σ σ') : DelOwnA σ' := by
+  intro y' n hy hac hni o ho
+  rw [k.csc] at hy hni
+  obtain ⟨y, hy0, hc⟩ := k.sc y' n hy
+  rcases hc with ⟨-, e2, e3⟩ | ⟨-, hf⟩ | ⟨-, -, hn⟩
+  · have hac' : scActive y = true := by
+      unfold scActive at hac ⊢; rwa [← e2]
+    exact fun hm => h y n hy0 hac' hni o (e3 ▸ ho) (k.rel _ hm)
+  · rw [hf] at hac; cases hac
+  · exact hn o ho
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
   {th : TypedHeapA} {OS : Set U64} {Fn : FinFnA} {W Wx : DelWA S A} {k : FinKindA}
@@ -34,7 +46,8 @@ theorem FinHookKA.bodyA (H : FinHookKA st k ar th OS Fn W Wx Rd Rz) {ct : ObjRef
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   refine WP.spec_mono (H s a σ G sl c ac f D hW.1 hsl hc hk hg hac hf) ?_
   rintro r ⟨h1, h2, h3, σ', G', ⟨d, hd, hmem⟩, D', hc', hoth, ⟨hWn, hWx⟩, hRd, hRz⟩
-  have st' : DelBodyInvA ct m σ' := Fl4ProofsA64.P3.BodyOKA.stepA hW.2 (hS c ac d σ _ σ' hW.2 (hP _ _ _ _ hW.1) hk hac hmem)
+  have k := hS c ac d σ _ σ' hW.2.1 (hP _ _ _ _ hW.1) hk hac hmem
+  have st' : DelBodyInvA ct m σ' ∧ DelOwnA σ' := ⟨Fl4ProofsA64.P3.BodyOKA.stepA hW.2.1 k, hW.2.2.stepA k⟩
   exact ⟨h1, h2, h3, σ', G', ⟨d, hd, hmem⟩, D', hc', hoth, ⟨fun h => ⟨hWn h, st'⟩, fun h => ⟨hWx h, st'⟩⟩, hRd, hRz⟩
 
 end
