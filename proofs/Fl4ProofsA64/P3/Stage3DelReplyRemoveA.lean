@@ -447,7 +447,7 @@ theorem testRescheduleD (t : ObjRef) (R : State Unit → Prop) (hq : ∀ σ f, R
 
 /-- **The detach block of `schedContextDonate`** keeps `FIA`: dequeue, release-remove, SC := none, `testReschedule`. -/
 theorem detach_fia (t : ObjRef) (R : State Unit → Prop)
-    (hK : ∀ σ σ', σ'.kheap = σ.kheap → R σ → R σ')
+    (hK : ∀ σ σ', σ'.kheap = σ.kheap → σ'.idleThread = σ.idleThread → R σ → R σ')
     (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → x'.tcbState = x.tcbState → R σ →
       R { σ with kheap := Function.update σ.kheap t (some (.tcb x')) }) :
     HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ)
@@ -456,14 +456,14 @@ theorem detach_fia (t : ObjRef) (R : State Unit → Prop)
           setTcbObjRef tcbSchedContextUpdate t none
           testReschedule t)
       (fun _ σ => FIA σ ∧ R σ) := by
-  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ ∧ NoQ t σ) (deqD t R fun σ f h => hK σ _ rfl h) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ ∧ NoQ t σ) (deqD t R fun σ f h => hK σ _ rfl rfl h) fun _ => ?_
   refine HT.bind (Q := fun _ σ => FIA σ ∧ (R σ ∧ NoQ t σ) ∧ t ∉ σ.releaseQueue)
-    (HT.mono (relRemoveD t (fun σ => R σ ∧ NoQ t σ) (fun σ f h => ⟨hK σ _ rfl h.1, h.2⟩)
-      (fun σ b h => ⟨hK σ _ rfl h.1, h.2⟩)) (fun σ h => ⟨h.1, h.2.1, h.2.2⟩)
+    (HT.mono (relRemoveD t (fun σ => R σ ∧ NoQ t σ) (fun σ f h => ⟨hK σ _ rfl rfl h.1, h.2⟩)
+      (fun σ b h => ⟨hK σ _ rfl rfl h.1, h.2⟩)) (fun σ h => ⟨h.1, h.2.1, h.2.2⟩)
       (fun _ σ h => ⟨h.1, h.2.1, h.2.2⟩)) fun _ => ?_
   refine HT.bind (Q := fun _ σ => FIX (fun u => u = t) (fun _ => False) σ ∧ R σ)
     (HT.mono (setScNoneD t R hS) (fun σ h => ⟨h.1, h.2.1.1, h.2.1.2, h.2.2⟩) (fun _ _ h => h)) fun _ => ?_
-  exact testRescheduleD t R (fun σ f h => hK σ _ rfl h) (fun σ a h => hK σ _ rfl h)
+  exact testRescheduleD t R (fun σ f h => hK σ _ rfl rfl h) (fun σ a h => hK σ _ rfl rfl h)
 
 
 /-! ## The rebind to the caller and `replyUnlinkTcb` from the `FIX` state -/
@@ -636,7 +636,7 @@ theorem replyUnlinkTcbX (t r : ObjRef) :
 replacement. -/
 structure TFrame (R : State Unit → Prop) : Prop where
   keep : ∀ σ σ', TKeepA σ σ' → R σ → R σ'
-  kh : ∀ σ σ', σ'.kheap = σ.kheap → R σ → R σ'
+  kh : ∀ σ σ', σ'.kheap = σ.kheap → σ'.idleThread = σ.idleThread → R σ → R σ'
   repl : ∀ σ p x x', σ.kheap p = some (.tcb x) → x'.tcbState = x.tcbState → R σ →
     R { σ with kheap := Function.update σ.kheap p (some (.tcb x')) }
 
@@ -648,7 +648,7 @@ theorem StIs.frame (c : ObjRef) (ts : ThreadState) : TFrame (StIs c ts) :=
   ⟨fun σ σ' k h x hx => by
     obtain ⟨x0, e0, -, st0⟩ := k.2.2.2.2.2.1 c x hx
     exact st0.trans (h x0 e0),
-   fun σ σ' hk h x hx => h x (by rw [hk] at hx; exact hx),
+   fun σ σ' hk _ h x hx => h x (by rw [hk] at hx; exact hx),
    fun σ p x x' hx hst h y hy => by
     by_cases e : c = p
     · subst e
@@ -732,7 +732,7 @@ theorem donateR_fia (scPtr caller : ObjRef) (R : State Unit → Prop) (F : TFram
       · exact h
       · exact absurd h hne
     · exact HT.mono (detach_fia fromT (fun σ => ScIs caller none σ ∧ R σ)
-        (fun σ σ' hk h => ⟨fun x hx => h.1 x (by rw [hk] at hx; exact hx), F.kh σ σ' hk h.2⟩)
+        (fun σ σ' hk hid h => ⟨fun x hx => h.1 x (by rw [hk] at hx; exact hx), F.kh σ σ' hk hid h.2⟩)
         (fun σ x x' hx h1 hst h => ⟨fun y hy => by
             by_cases e : caller = fromT
             · subst e
@@ -759,7 +759,7 @@ theorem donate_fia (scPtr caller : ObjRef) :
     refine HT.bind (Q := fun fromT σ => FIA σ ∧ ScIs caller none σ ∧ RqDomPrio σ)
       (HT.assertOpt _ fun a _ σ hσ => hσ) fun fromT => ?_
     exact HT.mono (detach_fia fromT (ScIs caller none)
-      (fun σ σ' hk h x hx => h x (by rw [hk] at hx; exact hx))
+      (fun σ σ' hk _ h x hx => h x (by rw [hk] at hx; exact hx))
       (fun σ x x' hx h1 _ h y hy => by
         by_cases e : caller = fromT
         · subst e

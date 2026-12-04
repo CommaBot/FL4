@@ -322,7 +322,7 @@ theorem donateNone_fia (scPtr caller : ObjRef) (R : State Unit → Prop) (F : TF
 
 
 theorem TFrame.and {R S : State Unit → Prop} (a : TFrame R) (b : TFrame S) : TFrame (fun σ => R σ ∧ S σ) :=
-  ⟨fun σ σ' k h => ⟨a.keep σ σ' k h.1, b.keep σ σ' k h.2⟩, fun σ σ' hk h => ⟨a.kh σ σ' hk h.1, b.kh σ σ' hk h.2⟩,
+  ⟨fun σ σ' k h => ⟨a.keep σ σ' k h.1, b.keep σ σ' k h.2⟩, fun σ σ' hk hid h => ⟨a.kh σ σ' hk hid h.1, b.kh σ σ' hk hid h.2⟩,
    fun σ p x x' hx hst h => ⟨a.repl σ p x x' hx hst h.1, b.repl σ p x x' hx hst h.2⟩⟩
 
 theorem curNe_of_noSc {σ : State Unit} {d : ObjRef} (h : FIA σ) (hS : ScIs d none σ) :
@@ -358,7 +358,7 @@ theorem donateResume_fia (scPtr dest : ObjRef) (R : State Unit → Prop) (F : TF
     donateNone_fia scPtr dest (fun σ => R σ ∧ StIs dest .running σ) F' σ σ ⟨rfl, hI, hS, hO, hR, hSt⟩ ⟨u, σ1⟩ h1
   have hI1 : FIA σ1 := FIX.ofSt hF hSt1 rfl
   have hne := curNe_of_noSc hI hS
-  refine schedContextResume_fia scPtr R (fun σ σ' hk _ h => F.kh σ σ' hk h) σ1
+  refine schedContextResume_fia scPtr R (fun σ σ' hk hid h => F.kh σ σ' hk hid h) σ1
     ⟨hI1, hD1 hD, hR1, fun y k t' hk' hv => ?_⟩ r h2
   rw [hk0] at hk'
   have e := Option.some.inj hk'
@@ -413,6 +413,174 @@ theorem maybeDonateSc_fia (dest n : ObjRef) (R : State Unit → Prop) (F : TFram
     · refine HT.when (fun hn => ?_) (fun _ σ h => ⟨h.1.1, h.1.2.2.1⟩)
       exact HT.mono (donateResume_fia scPtr dest R F)
         (fun σ h => ⟨h.1.1, h.1.2.1, h.1.2.2.1, h.1.2.2.2.1, h.1.2.2.2.2, h.2 hn⟩) (fun _ _ h => h)
+
+
+/-! ## `updateWaitingNtfn` -/
+
+/-- Every TCB's state is as in `σ0`, but for the thread `t0`. -/
+def KE0 (t0 : ObjRef) (σ0 σ : State Unit) : Prop :=
+  ∀ p x', σ.kheap p = some (.tcb x') → p ≠ t0 → ∃ x, σ0.kheap p = some (.tcb x) ∧ x'.tcbState = x.tcbState
+
+theorem KE0.refl (t0 : ObjRef) (σ0 : State Unit) : KE0 t0 σ0 σ0 := fun _ x' h _ => ⟨x', h, rfl⟩
+
+/-- `KE0` together with the idle thread of `σ0`. -/
+def KI (t0 : ObjRef) (σ0 σ : State Unit) : Prop := KE0 t0 σ0 σ ∧ σ.idleThread = σ0.idleThread
+
+theorem KI.refl (t0 : ObjRef) (σ0 : State Unit) : KI t0 σ0 σ0 := ⟨KE0.refl t0 σ0, rfl⟩
+
+theorem KI.frame (t0 : ObjRef) (σ0 : State Unit) : TFrame (KI t0 σ0) :=
+  ⟨fun σ σ' k h => ⟨fun p x' hx hp => by
+      obtain ⟨x, e, -, st⟩ := k.2.2.2.2.2.1 p x' hx
+      obtain ⟨x0, e0, st0⟩ := h.1 p x e hp
+      exact ⟨x0, e0, st.trans st0⟩, k.2.2.2.1.trans h.2⟩,
+   fun σ σ' hk hid h => ⟨fun p x' hx hp => h.1 p x' (by rw [hk] at hx; exact hx) hp, hid.trans h.2⟩,
+   fun σ p x x' hx hst h => ⟨fun q y hy hq => by
+      by_cases e : q = p
+      · subst e
+        have : x' = y := by simpa using hy
+        subst this
+        obtain ⟨x0, e0, st0⟩ := h.1 q x hx hq
+        exact ⟨x0, e0, hst.trans st0⟩
+      · exact h.1 q y (by simpa [Function.update_of_ne e] using hy) hq, h.2⟩⟩
+
+theorem IdleSt.ofKI {σ0 σ : State Unit} {t0 : ObjRef} (hI : IdleSt σ0) (hk : KI t0 σ0 σ)
+    (hne : t0 ≠ σ0.idleThread) : IdleSt σ := fun x hx => by
+  rw [hk.2] at hx
+  obtain ⟨x0, e0, st0⟩ := hk.1 _ x hx hne.symm
+  rw [st0]; exact hI x0 e0
+
+theorem asUser_spec {α : Type} {t : ObjRef} {f : UserMonad α} {σ : State Unit} {r : α × State Unit}
+    (h : r ∈ (asUser (Z := Unit) t f σ).1) :
+    ∃ x uc', σ.kheap t = some (.tcb x) ∧
+      r.2 = { σ with kheap := Function.update σ.kheap t (some (.tcb { x with tcbArch := archTcbContextSet uc' x.tcbArch })) } := by
+  obtain ⟨y1, hy1, hr⟩ := h
+  have hy1' : y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) t σ) σ).1 := hy1
+  cases hg : getTcb (Z := Unit) t σ with
+  | none => rw [hg] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some x =>
+    rw [hg] at hy1'
+    have e1 : y1 = (x, σ) := hy1'
+    subst e1
+    obtain ⟨y2, hy2, hr⟩ := hr
+    have e2 : y2 = (archTcbContextGet x.tcbArch, σ) := hy2
+    subst e2
+    obtain ⟨⟨⟨a, uc'⟩, s3⟩, hy3, hr⟩ := hr
+    have e3 : s3 = σ := hy3.2
+    subst e3
+    obtain ⟨y4, hy4, hr⟩ := hr
+    have e4 : y4 = ({ x with tcbArch := archTcbContextSet uc' x.tcbArch }, s3) := hy4
+    subst e4
+    obtain ⟨y5, hy5, hr⟩ := hr
+    obtain ⟨ko, hko, hr5⟩ := setObject_memA hy5
+    have e6 : r = (a, y5.2) := hr
+    exact ⟨x, uc', getTcb_kheapA hg, by rw [e6]; exact hr5⟩
+
+theorem asUserD {α : Type} (t : ObjRef) (f : UserMonad α) (R : State Unit → Prop)
+    (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ) (asUser (Z := Unit) t f)
+      (fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ) := by
+  intro σ hσ r hr
+  obtain ⟨x, uc', hx, hr2⟩ := asUser_spec hr
+  have k := asUser_tpres t f σ r hr
+  refine ⟨hσ.1.ofTKeep k, ?_, hR σ _ k hσ.2.2⟩
+  rw [hr2]
+  exact hσ.2.1.ofTcbRepl hx rfl rfl
+
+theorem setThreadStateD (r : ObjRef) (ts : ThreadState) (hts : BlockedTsA ts = false) (R : State Unit → Prop)
+    (hT : ∀ σ x, σ.kheap r = some (.tcb x) → R σ →
+      R { σ with kheap := Function.update σ.kheap r (some (.tcb { x with tcbState := ts })) })
+    (hA : ∀ σ a, R σ → R { σ with schedulerAction := a }) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ) (setThreadState (Z := Unit) r ts)
+      (fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs r ts σ) := by
+  unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs r ts σ) ?_ fun _ => ?_
+  · intro σ hσ r' hr
+    obtain ⟨x, hx, hr2⟩ := threadSet_spec hr
+    rw [hr2]
+    refine ⟨hσ.1.ofTcbUpd hx (x' := { x with tcbState := ts }) rfl (fun hb => by rw [hts] at hb; cases hb),
+      hσ.2.1.ofTcbRepl hx rfl rfl, hT σ x hx hσ.2.2, fun y hy => ?_⟩
+    have : ({ x with tcbState := ts } : Tcb) = y := by simpa using hy
+    rw [← this]
+  · refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs r ts σ) (HT.gets _ fun σ hσ => hσ) fun cur => ?_
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs r ts σ) (HT.gets _ fun σ hσ => hσ) fun act => ?_
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs r ts σ) (HT.gets _ fun σ hσ => hσ) fun sched => ?_
+    exact HT.when (fun _ => HT.mono (HT.setAct .chooseNewThread (by intro e; cases e)
+      (fun σ => RqDomPrio σ ∧ R σ ∧ StIs r ts σ) (fun σ a h => ⟨h.1, hA σ a h.2.1, h.2.2⟩))
+      (fun σ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩) (fun _ _ h => h)) (fun _ σ hσ => hσ)
+
+theorem refillCheckT_fia (scOpt : Option ObjRef) (R : State Unit → Prop) (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ R σ) (ifSporadicCurScTestRefillUnblockCheck (Z := Unit) scOpt)
+      (fun _ σ => FIA σ ∧ R σ) :=
+  HT.ofTPres (by unfold ifSporadicCurScTestRefillUnblockCheck ifCondRefillUnblockCheck; tpres) R hR
+
+instance (p : ObjRef) (e : Notification) : CPresInst (setNotification (Z := Unit) p e) :=
+  ⟨setSimpleKo_cells _ nsko_ntfn p e⟩
+
+theorem HT.pure_bind {α β : Type} {a : α} {f : α → SMonad Unit β} {P : State Unit → Prop}
+    {Q : β → State Unit → Prop} (h : HT P (f a) Q) : HT P ((Pure.pure a : SMonad Unit α) >>= f) Q :=
+  fun σ hσ r hr => by
+    obtain ⟨x, hx, hr2⟩ := mem_bindA.1 hr
+    have : x = (a, σ) := hx
+    subst this
+    exact h σ hσ r hr2
+
+/-- **`update_waiting_ntfn` keeps `FIA`**, the woken head `the queue.head?` blocked and its state alone changed. -/
+theorem updateWaitingNtfn_fia (n : ObjRef) (queue : List ObjRef) (badge : Badge) (σ0 : State Unit) :
+    HT (fun σ => σ = σ0 ∧ FIA σ ∧ RqDomPrio σ ∧ queue ≠ [] ∧
+        (∀ x, σ.kheap (the queue.head?) = some (.tcb x) → BlockedTsA x.tcbState = true))
+      (updateWaitingNtfn (Z := Unit) n queue badge)
+      (fun _ σ => FIA σ ∧ KI (the queue.head?) σ0 σ) := by
+  unfold updateWaitingNtfn
+  refine HT.bind (Q := fun _ σ => σ = σ0 ∧ FIA σ ∧ RqDomPrio σ ∧
+      (∀ x, σ.kheap (the queue.head?) = some (.tcb x) → BlockedTsA x.tcbState = true))
+    (HT.assert fun _ σ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩) fun _ => ?_
+  refine HT.pure_bind ?_
+  generalize (the queue.head?) = dest
+  have FK : TFrame (KI dest σ0) := KI.frame dest σ0
+  have FR_keep : ∀ σ σ', TKeepA σ σ' → (KI dest σ0 σ ∧ BAs [dest] σ) → (KI dest σ0 σ' ∧ BAs [dest] σ') :=
+    fun σ σ' k h => ⟨FK.keep σ σ' k h.1, h.2.ofTKeep k⟩
+  have pre : ∀ σ, (σ = σ0 ∧ FIA σ ∧ RqDomPrio σ ∧
+      (∀ x, σ.kheap dest = some (.tcb x) → BlockedTsA x.tcbState = true)) →
+      FIA σ ∧ RqDomPrio σ ∧ (KI dest σ0 σ ∧ BAs [dest] σ) := by
+    intro σ ⟨hs, hI, hD, hb⟩
+    subst hs
+    refine ⟨hI, hD, KI.refl dest σ, fun u hu x sc e hs => ?_⟩
+    have hu' : u = dest := List.mem_singleton.1 hu
+    subst hu'
+    obtain ⟨y, k, ey, ea⟩ := hI.1.blk _ x sc e (hb x e) hs
+    exact ⟨x, sc, e, hs, y, k, ey, ea⟩
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ (KI dest σ0 σ ∧ BAs [dest] σ))
+    (HT.mono (HT.ofTC (R := fun σ => KI dest σ0 σ ∧ BAs [dest] σ) (by unfold tcbNtfnDequeue; tpres)
+      (by unfold tcbNtfnDequeue; cpres) FR_keep)
+      (fun σ h => by have := pre σ h; exact ⟨this.1, this.2.2, this.2.1⟩)
+      (fun _ σ h => ⟨h.1, h.2.2, h.2.1⟩)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ (KI dest σ0 σ ∧ BAs [dest] σ) ∧ StIs dest .running σ)
+    (setThreadStateD dest .running rfl (fun σ => KI dest σ0 σ ∧ BAs [dest] σ) ?_ ?_) fun _ => ?_
+  · intro σ x hx h
+    refine ⟨⟨fun p y hy hp => ?_, h.1.2⟩, ?_⟩
+    · by_cases e : p = dest
+      · exact absurd e hp
+      · exact h.1.1 p y (by simpa [Function.update_of_ne e] using hy) hp
+    · exact h.2.tcbUpd hx rfl
+  · intro σ a h
+    exact ⟨h.1, h.2.act a⟩
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ (KI dest σ0 σ ∧ BAs [dest] σ) ∧ StIs dest .running σ)
+    (HT.mono (asUserD dest _ (fun σ => (KI dest σ0 σ ∧ BAs [dest] σ) ∧ StIs dest .running σ)
+      (fun σ σ' k h => ⟨FR_keep σ σ' k h.1, (StIs.frame dest .running).keep σ σ' k h.2⟩))
+      (fun σ h => ⟨h.1, h.2.1, h.2.2⟩) (fun _ σ h => ⟨h.1, h.2.1, h.2.2⟩)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ KI dest σ0 σ)
+    (HT.mono (maybeDonateSc_fia dest n (KI dest σ0) FK) (fun σ h => ⟨h.1, h.2.1, h.2.2.1.1, h.2.2.2⟩)
+      (fun _ _ h => h)) fun _ => ?_
+  refine HT.bind (Q := fun sched σ => (FIA σ ∧ KI dest σ0 σ) ∧ sched = schedulable dest σ)
+    (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun sched => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ KI dest σ0 σ) ?_ fun _ => ?_
+  · refine HT.when (fun hs => ?_) (fun _ σ h => h.1)
+    exact HT.mono (possibleSwitchTo_fia' dest (KI dest σ0) (fun σ f h => h) (fun σ a h => h))
+      (fun σ h => ⟨h.1.1, BoundActive.ofAct (schedulable_actA (by rw [← h.2]; exact hs)).1, h.1.2⟩)
+      (fun _ _ h => h)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ KI dest σ0 σ)
+    (HT.ofTPres (by unfold getTcbObjRef; tpres) (KI dest σ0) FK.keep) fun scopt => ?_
+  exact refillCheckT_fia scopt (KI dest σ0) FK.keep
 
 end
 
