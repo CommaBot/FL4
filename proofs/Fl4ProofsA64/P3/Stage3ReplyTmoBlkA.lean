@@ -79,7 +79,7 @@ theorem JStage3A.replyTmoBlkA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s1 a σ1 m)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv) (hconv : Fl4TicksToUsLegacyAgree)
     (hsw : ∀ u, σ1.schedulerAction ≠ .switchThread u)
-    {t : U64} (ht : t ∈ Z.T)
+    {t : U64} (ht : t ∈ Z.T) (hcur : specPtr t ≠ σ1.curThread)
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
     {xt0 : Tcb} {rr : ObjRef} (hkt0 : σ1.kheap (specPtr t) = some (.tcb xt0))
     (hst0 : xt0.tcbState = .blockedOnReply rr)
@@ -94,7 +94,8 @@ theorem JStage3A.replyTmoBlkA
     (he : ep ∈ E) {xe : Endpoint} (hk : σ4.kheap (specPtr ep) = some (.endpoint xe)) (hc : CanBlockA false xe) :
     faults.handle_timeout st ar s4 a t (.Timeout badge) ⦃ o => ∃ σ',
       ((), σ') ∈ (fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ4).1 ∧
-      ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n nA m a o.1 o.2 σ' ⦄ := by
+      ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n nA m a o.1 o.2 σ' ∧
+      Sched.RepEndA σ1 σ' ⦄ := by
   have HB := MD.sr
   have hx4 := MD.kx
   have K04 : SIKXA σ1.idleThread (· = specPtr t) (· = specPtr t) true σ1 σ4 := SIKXA.ofClr MD.keep MD.clr
@@ -162,7 +163,7 @@ theorem JStage3A.replyTmoBlkA
   refine WP.spec_mono (handle_timeout_blockXA (st := st) (ar := ar) (N := N) (Z := { Z with Q := Q, R := R' }) a
     J.ipcPlace J.iplaced.e MD.ep hmax hconv HB hM4 hY4 ht hx4 hRun hslot hcap hgc' he hk hc hsort badge) ?_
   rintro ⟨s5, a5⟩ ⟨ha5, x1, σf, τ, ex1, eσf, hfl, B, ⟨Q5, R5, HQ⟩, HE5, w45, sz45⟩
-  refine ⟨τ, by rw [hfl]; exact Set.mem_singleton _, ha5, Q5, R5, stack', fun bxi sysl symL userOK j7 => ?_⟩
+  refine ⟨τ, by rw [hfl]; exact Set.mem_singleton _, ?_⟩
   have hx1sc : x1.tcbSchedContext = x.tcbSchedContext := by rw [ex1]
   have hept : specPtr ep ≠ specPtr t := fun e => by rw [e, hx4] at hk; cases hk
   have far1 : ∀ p, p ≠ specPtr t → σf.kheap p = σ4.kheap p := fun p hp => by rw [eσf]; simp [updK, hp]
@@ -334,6 +335,33 @@ theorem JStage3A.replyTmoBlkA
       (w45.mono fun b h => h.symm)
   have wk15 : NtfnWaitKeepMA (fun o => o = specPtr t) Z.T N (L.mem s1) (L.mem s5) :=
     ntfnWaitMA_compMA wk wk45 (fun _ h => h) (fun _ h => h)
+  have hrepE : Sched.RepEndA σ1 τ := by
+    have act0 : σ0.schedulerAction = σ1.schedulerAction := by
+      rcases MD.clr with h | ⟨z, -, h⟩ <;> rw [h] <;> rfl
+    have ns4 : NoSwA σ4 := Sched.noSw_midA MD.keep act0 hsw (fun u e => (MD.nsw u e).2)
+    have nsf : NoSwA σf := fun u e => ns4 u (by rw [eσf] at e; exact e)
+    have B1 : Sched.BLA σ4 σf := by rw [eσf]; exact Sched.BLA.tcbW hx4
+    have B2 : Sched.BLA σf τ := by
+      refine ⟨by rw [B.frame], by rw [B.frame], by rw [B.frame], by rw [B.frame], by rw [B.frame],
+        by rw [B.machine], fun h => ?_, fun y' k h => ?_⟩
+      · rcases B.act with e | e
+        · rw [e] at h; exact h
+        · rw [e] at h; cases h
+      · rcases B.cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, c⟩
+        · cases c
+        · cases c
+        · exact ⟨y', c, rfl, rfl⟩
+    refine ⟨PreO.trans MD.bl (PreO.trans B1 B2), fun u c => ?_, fun y' hy' => ?_⟩
+    · rcases B.act with e | e
+      · rw [e] at c; exact absurd c (nsf u)
+      · rw [e] at c; cases c
+    have ne : σ1.curThread ≠ specPtr t := fun h => hcur h.symm
+    rcases B.cases hy' with ⟨h, -⟩ | ⟨-, c⟩ | ⟨-, -, hz⟩
+    · exact absurd h ne
+    · cases c
+    have hz4 : σ4.kheap σ1.curThread = some (.tcb y') := by rw [← far1 _ ne]; exact hz
+    exact Sched.curSt_midA MD.keep (hσ0f _ ne) ne y' hz4
+  refine ⟨⟨ha5, Q5, R5, stack', fun bxi sysl symL userOK j7 => ?_⟩, hrepE⟩
   exact J.of_ipcStepUXSA (Q := Q5) (Rl := R5) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qs hz
     (fun _ _ => rfl) bxi sysl symL userOK j7 HQ.sched HE5
     (J.ntfn_ipcRFA wAll ht K15 HE5 wk15 hMs hMs') RS5

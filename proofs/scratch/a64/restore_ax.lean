@@ -56,3 +56,5 @@ run_cmd do
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendDonateDispA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonDispA
 #print axioms Fl4ProofsA64.P3.JSyscallA.faultNoDonRelA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveDispA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyFaultDispA

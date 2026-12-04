@@ -14,6 +14,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ReplyFaultMidA
 import Fl4ProofsA64.P3.Stage3ReplyRemQA
+import Fl4ProofsA64.P3.Stage3ReplyWakeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -47,6 +48,8 @@ structure ReplyTmoMidA (Z : XSetsA) (m : McState) (κ : U64 → U64) (E Rp : Set
   qs : QSendA σ1 σ4
   rsub : RepSubA σ1 σ4
   nsw : SwN (specPtr t) σ4
+  /-- The budget frame from the Reply's pre-state. -/
+  bl : BLA σ1 σ4
   ufr : ∃ z, σ1.kheap (specPtr t) = some (.tcb z) ∧ UFrA (BufBytesA (ipcBufOfA true z)) σ1 σ4
 
 end

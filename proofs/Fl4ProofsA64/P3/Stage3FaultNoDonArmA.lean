@@ -319,11 +319,11 @@ theorem JSyscallA.faultNoDonA
     have E3 := Sched.sendIpc_recv_endA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) hstd
       (Or.inr (Or.inr (Or.inr ⟨Or.inr (by rw [hft]; simp), hg, by simp, rfl, hdt.symm, hdsc, hact⟩)))
-      P.sv (rqDomPrio_of_schedA P.sr) J.noSwitch (show σ1.curThread = specPtr t from ct) hDon hidle.1 hidle.2 _ hmem
+      P.sv (rqDomPrio_of_schedA P.sr) J.noSwitch hDon hidle.1 hidle.2 _ hmem
     have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false
       badge.bv g gr true (Or.inr ⟨f, hft⟩) _ hmem
     have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkx
-    refine ⟨PreO.trans B0 B, E3.1, fun hres => absurd hres (E3.2 (Or.inr (by rw [hft]; simp)))⟩
+    refine ⟨PreO.trans B0 B, E3.1, fun hres => absurd hres (E3.2 ⟨show σ1.curThread = specPtr t from ct, Or.inr (by rw [hft]; simp)⟩)⟩
   exact ⟨σ2, s2, hspec, hp2, hwake, Q, Rl, J2⟩
 
 end

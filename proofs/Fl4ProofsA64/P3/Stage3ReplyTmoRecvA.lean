@@ -105,7 +105,8 @@ theorem JStage3A.replyTmoRecvA
     (hk : σ4.kheap (specPtr ep) = some (.endpoint (.recvEP (specPtr d :: q)))) :
     faults.handle_timeout st ar s4 a t (.Timeout badge) ⦃ o => ∃ σ',
       ((), σ') ∈ (fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ4).1 ∧
-      ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n nA m a o.1 o.2 σ' ⦄ := by
+      ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n nA m a o.1 o.2 σ' ∧
+      Sched.RepEndA σ1 σ' ⦄ := by
   have HB := MD.sr
   have hx4 := MD.kx
   have K04 : SIKXA σ1.idleThread (· = specPtr t) (· = specPtr t) true σ1 σ4 := SIKXA.ofClr MD.keep MD.clr
@@ -276,7 +277,7 @@ theorem JStage3A.replyTmoRecvA
     J.sr.place hSt4 hV4 hC4 hN4 J.slotOffEwA hmax htu hconv HB hM4 hY4 ht hx4 hRun hD hslot hcap hgc' he hk hd hkd
     hu hal hrep hon hidle hsc0 hxsc hky badge) ?_
   rintro ⟨s5, a5⟩ ⟨ha5, τ, hfl, hsi, ⟨Q5, R5, HQ⟩, HE5, w45, sz45⟩
-  refine ⟨τ, by rw [hfl]; exact Set.mem_singleton _, ha5, Q5, R5, stack', fun bxi sysl symL userOK j7 => ?_⟩
+  refine ⟨τ, by rw [hfl]; exact Set.mem_singleton _, ?_⟩
   -- the spec steps from the faulted mid state
   obtain ⟨x1, ex1⟩ : ∃ x1 : Tcb, x1 = { x with tcbFault := some (.timeout badge.bv) } := ⟨_, rfl⟩
   obtain ⟨σf, eσf⟩ : ∃ σf : State Unit, σf = updK σ4 (specPtr t) (.tcb x1) := ⟨_, rfl⟩
@@ -536,6 +537,25 @@ theorem JStage3A.replyTmoRecvA
       (fun b h => mwr_back (Z := Z) (Z' := { Z with Q := Q, R := R' }) rfl rfl MD.sz kb4 h)
       (w45.mono fun b h => h.elim Or.inr fun h => Or.inl (h.elim Or.inl fun e => Or.inr (Or.inr ⟨t, ht, e⟩)))
   have wk15 : NtfnWaitKeepMA Mx Z.T N (L.mem s1) (L.mem s5) := ntfnWaitMA_compA wk wk45 (fun _ h => Or.inl h)
+  have hrepE : Sched.RepEndA σ1 τ := by
+    have act0 : σ0.schedulerAction = σ1.schedulerAction := by
+      rcases MD.clr with h | ⟨z, -, h⟩ <;> rw [h] <;> rfl
+    have ns4 : NoSwA σ4 := Sched.noSw_midA MD.keep act0 hsw (fun u e => (MD.nsw u e).2)
+    have nsf : NoSwA σf := fun u e => ns4 u (by rw [eσf] at e; exact e)
+    have E3 := Sched.sendIpc_recv_endA J.sr.place s4 hSt1 hV4 hdth hk1 hkt1 hkd1' hal true false hbg.bv g gr false
+      (Or.inr ⟨_, hx1f'⟩) hstd hbr SV1 RQ1 nsf hD1
+      (show specPtr t ≠ σf.idleThread by rw [eσf]; exact fun h => hnI (h.trans hidle4))
+      (show specPtr d ≠ σf.idleThread by rw [eσf]; exact fun h => hdI (h.trans hidle4)) _ hmem
+    have B2 : Sched.BLA σf τ := Sched.sendIpc_recv_blFA J.sr.place s4 hSt1 hV4 hdth hk1 hkt1 hkd1' hal true false
+      hbg.bv g gr false (Or.inr ⟨_, hx1f'⟩) _ hmem
+    have B1 : Sched.BLA σ4 σf := by rw [eσf]; exact Sched.BLA.tcbW hx4
+    refine ⟨PreO.trans MD.bl (PreO.trans B1 B2), E3.1, fun y' hy' => ?_⟩
+    have ne : σ1.curThread ≠ specPtr t := fun h => hcur h.symm
+    obtain ⟨z, hz, g'⟩ := K2.tcbB hy'
+    have hz4 : σ4.kheap σ1.curThread = some (.tcb z) := by rw [← far1 _ ne]; exact hz
+    obtain ⟨x0, hx0, e0⟩ := Sched.curSt_midA MD.keep (hσ0f _ ne) ne z hz4
+    exact ⟨x0, hx0, (g'.st.resolve_right fun c => c.1.elim ne (fun h => hdc h.symm)).trans e0⟩
+  refine ⟨⟨ha5, Q5, R5, stack', fun bxi sysl symL userOK j7 => ?_⟩, hrepE⟩
   exact J.of_ipcStepUXA (Q := Q5) (Rl := R5) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qs hz
     (fun _ _ => rfl) bxi sysl symL userOK j7 HQ.sched HE5
     (J.ntfn_ipcRFA wAll ht K15 HE5 wk15 hMs (fun u hu hm x' hx' => (afterM u hu hm x' hx').2)) RS5

@@ -514,13 +514,13 @@ theorem JSyscallA.sendRecvA
     have E3 := Sched.sendIpc_recv_endA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal blk call badge.bv
       grant grantReply don (Or.inl ⟨hft, hcaps⟩) hstd
       (hbr0.elim (fun h => Or.inl ⟨h.1, h.2, hft⟩) fun h => Or.inr (Or.inl ⟨Or.inl h.1, Or.inl h.2⟩))
-      J1.schedValid J1.rqDomPrioA J.noSwitch (show σ1.curThread = specPtr t from ct) hDon hidle.1 hidle.2 _ hmem
+      J1.schedValid J1.rqDomPrioA J.noSwitch hDon hidle.1 hidle.2 _ hmem
     have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal
       blk call badge.bv grant grantReply don hcaps _ hmem
     have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkc
     refine ⟨PreO.trans B0 B, E3.1, fun hres x hx => ?_⟩
     cases call with
-    | true => exact absurd hres (E3.2 (Or.inl rfl))
+    | true => exact absurd hres (E3.2 ⟨show σ1.curThread = specPtr t from ct, Or.inl rfl⟩)
     | false =>
       rw [ct] at hx
       obtain ⟨y, hy, r⟩ := E2.tcb t htZ

@@ -7,7 +7,7 @@ P3 (aarch64, A64-P3 Stage 3, dispatch restore): **what a send to a waiting recei
   (`scBoundA`), so `ZeroConsA` keeps it out of the release queue while time is consumed. No release-queue fact and no
   donation case split.
 * **`sendIpc_recv_endA`**: `send_ipc` to a waiting receiver, faulted senders included, from a state with no pending
-  switch: `SwA`; a call or faulted sender leaves the action not resuming.
+  switch: `SwA`; a current sender that calls or is faulted leaves the action not resuming.
 * **`sendIpc_recv_blFA`**: the budget frame across the same, faulted senders included.
 
 No named premise. New module.
@@ -255,25 +255,28 @@ theorem sendIpc_recv_endA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
       ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
         specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)))
     (hI : SchedValidA σ) (hD : RqDomPrio σ)
-    (hnsw : NoSwA σ) (hcur : σ.curThread = specPtr t) (hDon : DonA σ (specPtr t) xt)
+    (hnsw : NoSwA σ) (hDon : DonA σ (specPtr t) xt)
     (hti : specPtr t ≠ σ.idleThread) (hdi : specPtr d ≠ σ.idleThread) :
     ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1,
-      SwA x.2 ∧ (call = true ∨ xt.tcbFault ≠ none → x.2.schedulerAction ≠ .resumeCurThread) := by
+      SwA x.2 ∧ (σ.curThread = specPtr t ∧ (call = true ∨ xt.tcbFault ≠ none) →
+        x.2.schedulerAction ≠ .resumeCurThread) := by
   exact sendIpc_recv_gFA hPl sf hR hV htr hk hkt hkd hal blk call badge g gr cd hcase hst hbr hI hD
-    (Mid := fun s => NoSwA s ∧ (call = true ∨ xt.tcbFault ≠ none → s.schedulerAction ≠ .resumeCurThread))
-    (Post := fun s => SwA s ∧ (call = true ∨ xt.tcbFault ≠ none → s.schedulerAction ≠ .resumeCurThread))
+    (Mid := fun s => NoSwA s ∧ (σ.curThread = specPtr t ∧ (call = true ∨ xt.tcbFault ≠ none) →
+      s.schedulerAction ≠ .resumeCurThread))
+    (Post := fun s => SwA s ∧ (σ.curThread = specPtr t ∧ (call = true ∨ xt.tcbFault ≠ none) →
+      s.schedulerAction ≠ .resumeCurThread))
     (sendTail_endA (specPtr d) _)
     (fun s1 hs _ _ x hx => by
       have k := setThreadState_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) (don := false)
         (specPtr t) trivial .inactive (by intro h; cases h) s1 x hx
-      have ct : s1.curThread = specPtr t := by rw [hs.frame]; exact hcur
-      exact ⟨k.noSwA (hs.noSwA hnsw), fun _ => setThreadState_noResA (specPtr t) .inactive rfl s1 ct x hx⟩)
+      exact ⟨k.noSwA (hs.noSwA hnsw), fun h => setThreadState_noResA (specPtr t) .inactive rfl s1
+        (by rw [hs.frame]; exact h.1) x hx⟩)
     (fun s1 hs _ _ _ x hx => by
       have k := replyPush_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) (d := specPtr d)
         (r := the rep) hkt hDon trivial trivial hti hdi cd s1 hs x hx
-      have ct : s1.curThread = specPtr t := by rw [hs.frame]; exact hcur
-      exact ⟨k.noSwA (hs.noSwA hnsw), fun _ => replyPush_noResA _ _ _ _ s1 ct x hx⟩)
-    (fun s1 hs c1 => ⟨hs.noSwA hnsw, fun c => absurd c c1⟩)
+      exact ⟨k.noSwA (hs.noSwA hnsw), fun h => replyPush_noResA _ _ _ _ s1
+        (by rw [hs.frame]; exact h.1) x hx⟩)
+    (fun s1 hs c1 => ⟨hs.noSwA hnsw, fun c => absurd c.2 c1⟩)
 
 end
 
