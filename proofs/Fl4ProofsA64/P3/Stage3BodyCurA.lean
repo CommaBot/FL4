@@ -56,7 +56,7 @@ theorem BodyEndA.ofCurBA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
     unfold scActive; rw [e]
-  refine ⟨⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk _ _ hc0 o ho => ?_⟩, hcur⟩
+  refine ⟨⟨⟨?_, fun y' k hk _ _ => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk _ _ hc0 o ho => ?_⟩, hcur⟩
   · have := J.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this

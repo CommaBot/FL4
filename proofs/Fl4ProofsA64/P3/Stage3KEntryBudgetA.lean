@@ -149,7 +149,7 @@ theorem BodyExitA.signal {n : ObjRef} {badge : Badge} {σ σ' : State Unit} (B :
     (h : sendSignal (Z := Unit) n badge σ = ({((), σ')}, False)) : BodyExitA σ' := by
   have mem : ((), σ') ∈ (sendSignal (Z := Unit) n badge σ).1 := by rw [h]; exact Set.mem_singleton _
   have K : BKeepA σ σ' := sendSignal_bkA n badge σ _ mem
-  refine ⟨?_, fun y' k hy hc => ?_, fun ha x hx => ?_⟩
+  refine ⟨?_, fun y' k hy hc g => ?_, fun ha x hx => ?_⟩
   · unfold ValidMachineTimeA
     rw [K.time, K.ms]
     exact B.validTime
@@ -157,7 +157,7 @@ theorem BodyExitA.signal {n : ObjRef} {badge : Badge} {σ σ' : State Unit} (B :
     obtain ⟨y, h0, er, em⟩ := K.sc y' k hy
     have act : σ.curSc = idleScPtr ∨ scActive y = true := hc.imp_right fun a => by
       unfold scActive at a ⊢; rw [← em]; exact a
-    obtain ⟨R, O⟩ := B.budget y k h0 act
+    obtain ⟨R, O⟩ := B.budget y k h0 act (g.imp (fun h => by rwa [K.used] at h) K.act)
     have hd : refillHd y' = refillHd y := by unfold refillHd; rw [er]
     refine ⟨fun z j hz => ?_, fun hu z j hz _ => ?_⟩
     · rw [K.csc, hy] at hz

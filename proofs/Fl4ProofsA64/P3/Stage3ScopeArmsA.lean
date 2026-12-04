@@ -622,6 +622,273 @@ theorem JSyscallA.cancelBadged_scopeA
   rw [hlab]
   exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.cancelBadged (slot := slot) (len := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (dest := dest) (p := p) (b := b) (c0 := c0) (cr := cr) (cgs := cgs) (cg := cg) (blk := blk) (call := call) (don := don) (extra := extra) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hlbl := hlbl) (hl2 := hl2) (hi := hi) (hd := hd) (hres := hres) (hdc := hdc) (hdOS := hdOS))))⟩
 
+/-! ## The IPC send, Reply and Notification arms (A64 dispatch restore step 5) -/
+
+omit hA hM hPl hfm in
+/-- **The Endpoint a slot cap names is in `E`** (cap typing `CapKindA` and N1 `IpcHeapCovA`). -/
+theorem JSyscallA.epOfCapA {J5 J7 : JSlotA S}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {sl p b : U64} {x y z w : Bool} (hsl : sl ∈ OS) (hcap : capA st s sl = .Endpoint p b x y z w) : p ∈ E :=
+  J.ipcHeapCov.ep p ((J.capTy _ hsl).1 p b x y z w hcap)
+
+omit hA hM hPl hfm in
+/-- **The Notification a slot cap names is in `N`**. -/
+theorem JSyscallA.ntfnOfCapA {J5 J7 : JSlotA S}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {sl p b : U64} {x y : Bool} (hsl : sl ∈ OS) (hcap : capA st s sl = .Notification p b x y) : p ∈ N :=
+  J.ipcHeapCov.ntfn p ((J.capTy _ hsl).2.1 p b x y hcap)
+
+omit hA hM hPl hfm in
+/-- **The Reply object a slot cap names is in `Rp`**. -/
+theorem JSyscallA.replyOfCapA {J5 J7 : JSlotA S}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {sl p : U64} {g : Bool} (hsl : sl ∈ OS) (hcap : capA st s sl = .Reply p g) : p ∈ Rp :=
+  J.ipcHeapCov.reply p ((J.capTy _ hsl).2.2.1 p g hcap)
+
+/-- `IpcScopeA.sendNoblock` at the invocation site. -/
+theorem JSyscallA.sendNoblock_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv grant grantReply call don fp : Bool}
+    {x : Endpoint}
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hk : σ.kheap (specPtr p) = some (.endpoint x))
+    (hc : CanBlockA false x)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot false call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendNoblock (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hc := hc))))⟩
+
+/-- `IpcScopeA.sendBlock` at the invocation site. -/
+theorem JSyscallA.sendBlock_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv grant grantReply call don fp : Bool}
+    {x : Endpoint}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hk : σ.kheap (specPtr p) = some (.endpoint x))
+    (hc : CanBlockA false x)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot true call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendBlock (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hc := hc))))⟩
+
+/-- `IpcScopeA.sendRecv` at the invocation site. -/
+theorem JSyscallA.sendRecv_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv grant grantReply blk call don fp : Bool}
+    {d : U64}
+    {q : List ObjRef}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+        ipcBufOfA false x = none ∨
+        unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hbr0 : (call = false ∧ don = false) ∨ (call = true ∧ grant = false ∧ grantReply = false))
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hbr0 := hbr0))))⟩
+
+/-- `IpcScopeA.sendDonate` at the invocation site. -/
+theorem JSyscallA.sendDonate_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv grant grantReply blk fp : Bool}
+    {d : U64}
+    {q : List ObjRef}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+        ipcBufOfA false x = none ∨
+        unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hg : grant = true ∨ grantReply = true)
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+        y.tcbSchedContext = none ∧ ∃ e r dd, y.tcbState = .blockedOnReceive e (some r) dd)
+    (hV : L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64) = 0#u64)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk true true fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendDonate (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hg := hg) (hrcv := hrcv) (hV := hV))))⟩
+
+/-- `IpcScopeA.sendNoDon` at the invocation site. -/
+theorem JSyscallA.sendNoDon_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv grant grantReply blk fp : Bool}
+    {d : U64}
+    {q : List ObjRef}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+        ipcBufOfA false x = none ∨
+        unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hg : grant = true ∨ grantReply = true)
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+        y.tcbSchedContext ≠ none ∧ ∃ e r dd, y.tcbState = .blockedOnReceive e (some r) dd)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk true true fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendNoDon (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hg := hg) (hrcv := hrcv))))⟩
+
+/-- `IpcScopeA.replyDetached` at the invocation site. -/
+theorem JSyscallA.replyDetached_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {r lbl : U64}
+    {grant blk call don fp : Bool}
+    {x : Reply}
+    (hcap : capA st s slot = .Reply r grant)
+    (hk : σ.kheap (specPtr r) = some (.reply x))
+    (hdet : x.replyTcb = none)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyDetached (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hdet := hdet))))⟩
+
+/-- `IpcScopeA.replyLive` at the invocation site. -/
+theorem JSyscallA.replyLive_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {r lbl d : U64}
+    {grant blk call don fp : Bool}
+    {xr : Reply}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET)
+    (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    (hcap : capA st s slot = .Reply r grant)
+    (hk : σ.kheap (specPtr r) = some (.reply xr))
+    (hcl : xr.replyTcb = some (specPtr d))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+        ipcBufOfA false x = none ∨
+        unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+        y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hconv : Fl4TicksToUsLegacyAgree)
+    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
+        ∃ ep ∈ E, p = specPtr ep)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyLive (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hsnd := hsnd) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hte := hte))))⟩
+
+/-- `IpcScopeA.replyFault` at the invocation site. -/
+theorem JSyscallA.replyFault_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {r lbl d : U64}
+    {grant blk call don fp : Bool}
+    {xr : Reply}
+    {f : Fl4SpecA64.Fault}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET)
+    (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    (hcap : capA st s slot = .Reply r grant)
+    (hk : σ.kheap (specPtr r) = some (.reply xr))
+    (hcl : xr.replyTcb = some (specPtr d))
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+        y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hconv : Fl4TicksToUsLegacyAgree)
+    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
+        ∃ ep ∈ E, p = specPtr ep)
+    (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+        FaultReplyOKA (L := L) s d
+          (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyFault (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (f := f) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hte := hte) (hok := hok))))⟩
+
+/-- `IpcScopeA.signalWaiting` at the invocation site. -/
+theorem JSyscallA.signalWaiting_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv blk call don fp : Bool}
+    {x : Notification}
+    {q : List ObjRef}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Notification p badge true recv)
+    (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hw : x.ntfnObj = .waitingNtfn q)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalWaiting (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hw := hw))))⟩
+
+/-- `IpcScopeA.signalBoundRecv` at the invocation site. -/
+theorem JSyscallA.signalBoundRecv_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv blk call don fp : Bool}
+    {x : Notification}
+    {t e' : ObjRef}
+    {xt : Tcb}
+    {ro : Option ObjRef}
+    {d : ReceiverPayload}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Notification p badge true recv)
+    (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hidle : x.ntfnObj = .idleNtfn)
+    (hb : x.ntfnBoundTcb = some t)
+    (hkt : σ.kheap t = some (.tcb xt))
+    (hs : xt.tcbState = .blockedOnReceive e' ro d)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalBoundRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (t := t) (e' := e') (xt := xt) (ro := ro) (d := d) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hidle := hidle) (hb := hb) (hkt := hkt) (hs := hs))))⟩
+
 /-- **CNode Copy's arm inputs** at one invocation site: `JSyscallA.cnodeCopy_scopeA`'s hypotheses past `hlab`. -/
 structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (OS : Set U64) (n : Nat) (s : S)
     (σ : State Unit) (m : McState) (buf slot : U64) (info : msginfo.MessageInfo)

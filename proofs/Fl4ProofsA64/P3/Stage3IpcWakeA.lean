@@ -88,7 +88,7 @@ theorem _root_.Fl4ProofsA64.P3.Sched.BodyEndA.ofWakeA {nA : U64} {Q : U64 → U6
   have hcon := E.bl.used
   have hcur := E.bl.ct
   have hobj := E.bl.sc
-  refine ⟨⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, E.sw, fun h => ?_, fun y' k hk _ _ hc0 o ho => ?_⟩, hcur⟩
+  refine ⟨⟨⟨?_, fun y' k hk _ _ => ?_, fun h x hx => ?_⟩, E.sw, fun h => ?_, fun y' k hk _ _ hc0 o ho => ?_⟩, hcur⟩
   · have := J.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this
