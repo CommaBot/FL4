@@ -28,7 +28,7 @@ theorem specCapAtA_of_capOf {σ : Fl4SpecA64.State Unit} {sl : Fl4SpecA64.CslotP
   · cases h
 
 theorem NoIdleCapV.null {m : Fl4SpecA64.McState} {n : Nat} : NoIdleCapV m n .nullCap :=
-  ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
+  ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
 
 section w0
 variable {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
@@ -68,7 +68,8 @@ theorem boot_sidleA : SIdleA (bootSA kb ib nc now mt) (bootMA ib nc) nc where
     have key : ∀ a, specCapAtA (bootSA kb ib nc now mt) sl = some a → a = .nullCap := fun a h => by
       obtain ⟨o, ho, hc⟩ := specCapAtA_of_capOf h
       exact bootKA_null hL hK ho hc
-    exact ⟨fun c _ e => (by have := key _ e; cases this), fun b e => (by have := key _ e; cases this)⟩
+    exact ⟨fun c _ e => (by have := key _ e; cases this), fun b e => (by have := key _ e; cases this),
+      fun a e => (by have := key _ e; subst this; exact fun _ _ _ e => by cases e)⟩
   f7 := fun y k hy => by
     have e := bootKA_sc0 (kb := kb) hL (now := now) (mt := mt)
     have hy' : bootKA kb ib nc now mt Fl4SpecA64.idleScPtr = some (.schedContext y k) := hy
@@ -110,19 +111,23 @@ theorem capOf_noIdleA (i : Nat) : NoIdleCapV (w1MA ib nc) nc (absCapA (capOf nc 
   unfold capOf
   by_cases h1 : i < 16
   · rw [slotC_lo h1]
-    interval_cases i <;> refine ⟨fun c hc e => ?_, fun b e => ?_⟩ <;>
+    interval_cases i <;> refine ⟨fun c hc e => ?_, fun b e => ?_, fun _ _ _ e => ?_⟩ <;>
       first
       | (cases e; done)
       | (injection e with e1; first | exact hT c hc e1.symm | exact hS e1)
   by_cases h2 : i < 16 + nc
   · rw [slotC_sch (by omega) h2]
-    exact ⟨fun c hc e => (by cases e), fun b e => (by cases e)⟩
+    exact ⟨fun c hc e => (by cases e), fun b e => (by cases e), fun _ _ _ e => (by cases e)⟩
   rw [slotC_hi (by omega)]
   generalize i - (16 + nc) = k
   by_cases h3 : k < 37
-  · interval_cases k <;> refine ⟨fun c hc e => ?_, fun b e => ?_⟩ <;> cases e
+  · interval_cases k <;> refine ⟨fun c hc e => ?_, fun b e => ?_, fun _ _ _ e => ?_⟩ <;> cases e <;>
+      first
+      | done
+      | exact fun h => absurd h.1 (by decide)
+      | exact fun h => absurd h.1 (by simp [bwv])
   · rw [tailC_big (by omega)]
-    exact ⟨fun c hc e => (by cases e), fun b e => (by cases e)⟩
+    exact ⟨fun c hc e => (by cases e), fun b e => (by cases e), fun _ _ _ e => (by cases e)⟩
 
 /-- **F3–F6 at `w1`**. -/
 theorem w1_sidleA : SIdleA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
@@ -162,7 +167,7 @@ theorem w1_sidleA : SIdleA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
       · rcases rootTcbA_cap hc with rfl | rfl | rfl | rfl
         · exact NoIdleCapV.null
         all_goals
-          refine ⟨fun c hc e => ?_, fun b e => ?_⟩ <;>
+          refine ⟨fun c hc e => ?_, fun b e => ?_, fun _ _ _ e => ?_⟩ <;>
           first
           | (cases e; done)
           | (simp [rtCapA, absCapA] at e; done)
@@ -173,7 +178,7 @@ theorem w1_sidleA : SIdleA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
       · have := bootKA_null hL hK hb hc
         rw [this]
         exact NoIdleCapV.null
-    exact ⟨fun c hc e => (key _ e).1 c hc rfl, fun b e => (key _ e).2 b rfl⟩
+    exact ⟨fun c hc e => (key _ e).1 c hc rfl, fun b e => (key _ e).2.1 b rfl, fun a e => (key _ e).2.2⟩
   f7 := fun y k hy => by
     have e := w1KA_sc0 (kb := kb) (now := now) (mt := mt) (sl := sl) hL
     have hy' : w1KA kb ib nc now mt sl Fl4SpecA64.idleScPtr = some (.schedContext y k) := hy

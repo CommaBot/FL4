@@ -273,7 +273,9 @@ theorem JStage3A.of_ntfnObjA
         idle := rfl
         csc := rfl
         rq := rfl
-        rls := rfl }
+        rls := rfl
+        time := rfl
+        cons := rfl }
     refine J.sinv.of_spec same' rfl ?_
     have I := J.sinv.irqN
     have capK : ∀ q ob b a', σ'.kheap q = some ob → capOf ob b = some a' →

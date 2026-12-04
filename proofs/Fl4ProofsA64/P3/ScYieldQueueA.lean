@@ -24,32 +24,33 @@ theorem yieldAffKeepA {Z Z' : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S
 
 theorem yieldQueueFrameNA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
     (H : SchedSRN st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrA (st := st) Z m σ s)) :
-    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' := by
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T m (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' := by
   have W' : WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA (L.curW s) b) :=
     W.mono fun _ h => Or.inl h
   have keep {t k : U64} (ht : t ∈ Z.T) (h : k = 3328#u64 ∨ k = 3440#u64 ∨ k = 3472#u64) :=
     yieldWordKeepA H H.curT W' ht h
   refine ⟨S0.keep (fun t h => by rw [stA_eq]; exact keep h (Or.inl rfl))
       (fun t x h => ⟨x, hk ▸ h, rfl⟩), ?_⟩
-  exact yieldFrameA M Y (fun t h => keep h (Or.inr (Or.inl rfl))) (fun t h => keep h (Or.inr (Or.inr rfl)))
-    (fun _ _ x h => ⟨x, hk.symm ▸ h, rfl, rfl⟩) (fun c hc => by
+  exact yieldFrameA M Y (fun t h => ⟨keep h (Or.inr (Or.inl rfl)), yieldFlagsKeepA H H.curT W' h⟩)
+    (fun t h => keep h (Or.inr (Or.inr rfl)))
+    (fun _ _ x h => ⟨x, hk.symm ▸ h, rfl, rfl, rfl⟩) (fun c hc => by
       obtain ⟨y, n, h, -⟩ := H.scr.sc c hc
       exact ⟨y, n, y, h, hk.symm ▸ h, rfl⟩)
 
 theorem yieldQueueFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
     (H : SchedSRA st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrA (st := st) Z m σ s)) :
-    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' :=
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T m (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' :=
   yieldQueueFrameNA H.toSchedSRN S0 M Y hk W
 
 /-- The three relations after a ready-queue change or reschedule. -/
 structure YieldQueueRelA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (σ : State Unit) : Prop where
   sched : SchedSRA st Z m κ s σ
   states : StEqA Z.T (L.mem s) σ
-  mcp : McpRelA Z.T (L.mem s) σ
+  mcp : McpRelA Z.T m (L.mem s) σ
   links : YieldRelA Z.T Z.C m (L.mem s) σ
 
 variable {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
@@ -113,9 +114,9 @@ theorem yieldTcbNotMWrDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {
 /-- `yieldQueueFrameNA` across a write that may include the domain-schedule words. -/
 theorem yieldQueueFrameNDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
     (H : SchedSRN st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrDA (st := st) Z m σ s)) :
-    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' := by
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T m (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' := by
   have keep {t K : U64} (ht : t ∈ Z.T) (h : K = 3328#u64 ∨ K = 3440#u64 ∨ K = 3472#u64) :
       L.mem s' (wa t K) = L.mem s (wa t K) := by
     refine W.mem_eq (field_aligned (H.core.tcbs t ht) ?_ ?_) (yieldTcbNotMWrDA H ht h)
@@ -123,16 +124,26 @@ theorem yieldQueueFrameNDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' :
     · rcases h with rfl | rfl | rfl <;> decide
   refine ⟨S0.keep (fun t h => by rw [stA_eq]; exact keep h (Or.inl rfl))
       (fun t x h => ⟨x, hk ▸ h, rfl⟩), ?_⟩
-  exact yieldFrameA M Y (fun t h => keep h (Or.inr (Or.inl rfl))) (fun t h => keep h (Or.inr (Or.inr rfl)))
-    (fun _ _ x h => ⟨x, hk.symm ▸ h, rfl, rfl⟩) (fun c hc => by
+  have keepF {t : U64} (ht : t ∈ Z.T) : L.mem s' (flagsA t) = L.mem s (flagsA t) := by
+    refine W.mem_eq (field_aligned (H.core.tcbs t ht) (K := 3456#u64) (by decide) (by decide)) ?_
+    rintro (h | h)
+    · exact yieldFlagsNotMWrA H ht h
+    · obtain ⟨hks, -⟩ := yieldTcbOffA H ht (K := 3456#u64) (by decide)
+      change DomW _ (wa t 3456#u64) at h
+      unfold DomW at h
+      unfold ksSizeA at hks
+      omega
+  exact yieldFrameA M Y (fun t h => ⟨keep h (Or.inr (Or.inl rfl)), keepF h⟩)
+    (fun t h => keep h (Or.inr (Or.inr rfl)))
+    (fun _ _ x h => ⟨x, hk.symm ▸ h, rfl, rfl, rfl⟩) (fun c hc => by
       obtain ⟨y, n, h, -⟩ := H.scr.sc c hc
       exact ⟨y, n, y, h, hk.symm ▸ h, rfl⟩)
 
 theorem yieldQueueFrameDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
     (H : SchedSRA st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrDA (st := st) Z m σ s)) :
-    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' :=
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T m (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' :=
   yieldQueueFrameNDA H.toSchedSRN S0 M Y hk W
 
 end

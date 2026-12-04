@@ -152,7 +152,7 @@ end Cong
 
 theorem SInvXA_withUmA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SInvXA σ m n)
     (um : Fl4SpecA64.Word → Fl4SpecA64.Word8) : SInvXA (withUmA σ um) m n :=
-  SInvXA.of_spec h ⟨fun _ _ _ => Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨h.irqN.node, h.irqN.slot, h.irqN.ref⟩
+  SInvXA.of_spec h ⟨fun _ _ _ => Iff.rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨h.irqN.node, h.irqN.slot, h.irqN.ref⟩
 
 theorem SpecVsA_withUmA {σ : Fl4SpecA64.State Unit} (h : SpecVsA σ) (um : Fl4SpecA64.Word → Fl4SpecA64.Word8) :
     SpecVsA (withUmA σ um) :=

@@ -257,12 +257,14 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       · rw [sbWordA8_eq]; exact tw t ht _ (by simp) (by simp)
     rw [lookup_ipc_buffer_sameA hib] at hl
     exact J.bufCover t ht x b sb v (bT _ _ hx) hb hl
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    refine ⟨x, kT _ _ hx, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp)]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
+    refine ⟨x, kT _ _ hx, ?_, fun g => (hf g).keep ?_ rfl⟩
+    · unfold mcpA at e ⊢
+      rw [tw t ht _ (by simp) (by simp)]
+      exact e
+    · unfold flagsA
+      exact tw t ht _ (by simp) (by simp)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ' := by
@@ -300,6 +302,9 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     have ct : σ'.curThread = σ.curThread := gl.curThread
     have it : σ'.idleThread = σ.idleThread := gl.idleThread
     have cs : σ'.curSc = σ.curSc := gl.curSc
+    have CF := CurFactsA.back (σ := σ) (σ' := σ') ⟨S.zc, S.rlsRun, S.curScReady⟩ (fun t h => by rw [rl] at h; exact h)
+      (by rw [HS.eq]) cs (by rw [HS.eq]) (fun t x h => ⟨x, bT _ _ h, rfl⟩) (fun t x h _ => ⟨x, kT _ _ h, id⟩)
+      (fun y k h => ⟨y, bS _ _ _ h, fun a => ⟨a, id⟩⟩)
     exact
       { mc := S.mc
         view := by show σ'.idleThread = _; rw [it]; exact S.view
@@ -327,6 +332,9 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           obtain ⟨x, hx⟩ := S.rls t h
           exact ⟨x, kT _ _ hx⟩
         rpos := fun p y k h e => S.rpos p y k (bS _ _ _ h) e
+        zc := CF.1
+        rlsRun := CF.2.1
+        curScReady := CF.2.2
         irqN := irq }
   have bufNative : BufNativeA Z.T (L.mem s') :=
     J.bufNative.writesIn J.iplaced.e.tcb w (fun t ht K hK h => by

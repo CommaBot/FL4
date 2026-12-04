@@ -86,7 +86,7 @@ theorem vcpuKeep (H : UtVcStepA σ τ) {p : ObjRef} {x : Vcpu} (h : σ.kheap p =
     exact ⟨_, e2, rfl, rfl⟩
 
 theorem sched (H : UtVcStepA σ τ) : SchedSameA σ τ := by
-  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
+  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls, H.time, H.cons⟩
   have hk : ∀ x, ko ≠ .archObj (.vcpu x) := fun x e => by
     rcases hko with ⟨y, e'⟩ | ⟨y, k, e'⟩ <;> rw [e'] at e <;> cases e
   exact ⟨fun h => H.back h hk, fun h => H.keep h hk⟩
@@ -211,9 +211,9 @@ theorem utVc_idleNoFaultA (h : IdleNoFaultA m σ) : IdleNoFaultA m τ := fun c h
   obtain ⟨x, hx, hf⟩ := h c hc
   exact ⟨x, H.keep hx (fun _ e => by cases e), hf⟩
 
-theorem utVc_mcpA {T : Set U64} (h : McpRelA T (L.mem s) σ) : McpRelA T (L.mem s) τ := fun t ht => by
-  obtain ⟨x, hx, he⟩ := h t ht
-  exact ⟨x, H.keep hx (fun _ e => by cases e), he⟩
+theorem utVc_mcpA {T : Set U64} (h : McpRelA T m (L.mem s) σ) : McpRelA T m (L.mem s) τ := fun t ht => by
+  obtain ⟨x, hx, he, hf⟩ := h t ht
+  exact ⟨x, H.keep hx (fun _ e => by cases e), he, hf⟩
 
 theorem utVc_yieldA {T C : Set U64} (h : YieldRelA T C m (L.mem s) σ) : YieldRelA T C m (L.mem s) τ := by
   refine ⟨fun t ht => ?_, fun t ht hnz => ?_, fun c hc y n hy p hp => ?_⟩

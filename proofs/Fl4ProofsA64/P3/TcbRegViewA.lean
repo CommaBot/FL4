@@ -103,14 +103,14 @@ theorem tcbRegWrite_viewsA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA 
       · rw [tprio t ht]; exact old.prio
   have tcbKeep : ∀ q y, σ.kheap q = some (.tcb y) →
       ∃ y', (Notif.updK σ (specPtr t) (.tcb (Notif.setReg x r v.bv))).kheap q = some (.tcb y') ∧
-        y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo := by
+        y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo ∧ y'.tcbFlags = y.tcbFlags := by
     intro q y hy
     by_cases e : q = specPtr t
     · subst e
       rw [hk] at hy
       cases hy
-      exact ⟨Notif.setReg x r v.bv, by rw [Notif.updK_kheap, Function.update_self], rfl, rfl⟩
-    · exact ⟨y, by rw [Notif.updK_kheap, Function.update_of_ne e]; exact hy, rfl, rfl⟩
+      exact ⟨Notif.setReg x r v.bv, by rw [Notif.updK_kheap, Function.update_self], rfl, rfl, rfl⟩
+    · exact ⟨y, by rw [Notif.updK_kheap, Function.update_of_ne e]; exact hy, rfl, rfl, rfl⟩
   have other : ∀ q o, σ.kheap q = some o → (∀ y, o ≠ .tcb y) →
       (Notif.updK σ (specPtr t) (.tcb (Notif.setReg x r v.bv))).kheap q = some o := by
     intro q o ho hne
@@ -134,12 +134,12 @@ theorem tcbRegWrite_viewsA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA 
         cases hy
       rw [Notif.updK_kheap, Function.update_of_ne e] at hy
       exact ⟨y, hy, rfl⟩
-  have word : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64) →
+  have word : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3456#u64) →
       L.mem (L.wr s (regA t (regIdxA r)) v) (wa u K) = L.mem s (wa u K) := by
     intro u hu K hK
-    have hK4 : K.val < 4096 := by rcases hK with rfl | rfl <;> simp
-    have hK8 : K.val % 8 = 0 := by rcases hK with rfl | rfl <;> simp
-    have hK5 : 552 ≤ K.val := by rcases hK with rfl | rfl <;> simp
+    have hK4 : K.val < 4096 := by rcases hK with rfl | rfl | rfl <;> simp
+    have hK8 : K.val % 8 = 0 := by rcases hK with rfl | rfl | rfl <;> simp
+    have hK5 : 552 ≤ K.val := by rcases hK with rfl | rfl | rfl <;> simp
     refine hag _ (field_aligned (hP.n.tcb u hu) hK4 hK8) ?_
     rw [tw_val (hP.n.tcb u hu) hK4]
     exact far u hu _ hK4 (fun _ => hK5)
@@ -147,7 +147,8 @@ theorem tcbRegWrite_viewsA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA 
   obtain ⟨M, Y⟩ := yieldFrameA V.mcp V.yld
     (mem' := L.mem (L.wr s (regA t (regIdxA r)) v))
     (σ' := Notif.updK σ (specPtr t) (.tcb (Notif.setReg x r v.bv)))
-    (fun u hu => word u hu 3440#u64 (Or.inl rfl)) (fun u hu => word u hu 3472#u64 (Or.inr rfl))
+    (fun u hu => ⟨word u hu 3440#u64 (Or.inl rfl), word u hu 3456#u64 (Or.inr (Or.inr rfl))⟩)
+    (fun u hu => word u hu 3472#u64 (Or.inr (Or.inl rfl)))
     (fun u _ y hy => tcbKeep _ y hy) (fun c hc => by
       obtain ⟨y, n, hy, -⟩ := H.toSchedSRN.scr.sc c hc
       exact ⟨y, n, y, hy, other _ _ hy (by intro _ e; cases e), rfl⟩)

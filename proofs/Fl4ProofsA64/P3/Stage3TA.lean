@@ -72,7 +72,7 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   iplaced : IPlacedA N Z.T E Rp Bf
   ipcPlace : IpcSchedPlacementA Z.th N E Rp Bf
   idleNoFault : IdleNoFaultA m σ
-  mcp : McpRelA Z.T (L.mem s) σ
+  mcp : McpRelA Z.T m (L.mem s) σ
   yieldRel : YieldRelA Z.T Z.C m (L.mem s) σ
   sinv : SInvXA σ m n
   setsInH : SetsInHA Z H

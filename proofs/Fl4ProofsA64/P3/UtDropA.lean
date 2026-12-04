@@ -411,10 +411,10 @@ theorem utDrop_scSizeA {H : Heap} {C : Set U64} {m : Fl4SpecA64.McState} {σ : F
   exact h c hc.1 x n (detype_someA.1 hk).2
 
 /-- `McpRelA`. -/
-theorem utDrop_mcpA {T : Set U64} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} (h : McpRelA T mem σ) :
-    McpRelA (dropSetA D T) mem (Fl4SpecA64.detype D σ) := fun t ht => by
-  rw [detype_keptA σ ht.2]
-  exact h t ht.1
+theorem utDrop_mcpA {T : Set U64} {m : Fl4SpecA64.McState} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} (h : McpRelA T m mem σ) :
+    McpRelA (dropSetA D T) (dropMA D m) mem (Fl4SpecA64.detype D σ) := fun t ht => by
+  obtain ⟨x, hx, e, hf⟩ := h t ht.1
+  exact ⟨x, by rw [detype_keptA σ ht.2]; exact hx, e, hf⟩
 
 /-- `BufNativeA`. -/
 theorem utDrop_bufNativeA {T : Set U64} {mem : U64 → U64} (h : BufNativeA T mem) : BufNativeA (dropSetA D T) mem :=
@@ -852,6 +852,18 @@ theorem utDrop_sinvA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : 
     rw [detype_keptA σ (hc.rls t ht)]
     exact h.rls t ht
   rpos := fun p y k hp => h.rpos p y k (detype_someA.1 hp).2
+  zc := (CurFactsA.back (σ := σ) (σ' := Fl4SpecA64.detype D σ) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
+    (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
+    (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).1
+  rlsRun := (CurFactsA.back (σ := σ) (σ' := Fl4SpecA64.detype D σ) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
+    (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
+    (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).2.1
+  curScReady := (CurFactsA.back (σ := σ) (σ' := Fl4SpecA64.detype D σ) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
+    (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
+    (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).2.2
   irqN :=
     { node := by
         refine ⟨⟨h.irqN.node.1.1, fun irq hi => ?_⟩, fun irq hi n' => ?_⟩

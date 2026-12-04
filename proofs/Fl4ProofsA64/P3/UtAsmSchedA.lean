@@ -52,7 +52,7 @@ theorem utRt_sidleA {σ σ' : State Unit} {m m' : McState} {n : Nat} {P : ObjRef
     · rw [e, hidt]
       exact h.f6 sl0
     · rw [hidt]
-      exact ⟨fun c hc e => (g _ e).1 c hc rfl, fun b e => (g _ e).2 b rfl⟩
+      exact ⟨fun c hc e => (g _ e).1 c hc rfl, fun b e => (g _ e).2.1 b rfl, fun a e => (g _ e).2.2⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}

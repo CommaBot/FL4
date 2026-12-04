@@ -51,6 +51,18 @@ theorem yieldTcbNotMWrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {�
   refine ⟨field (by decide) ?_, field (by decide) ?_, field (by decide) ?_, field (by decide) ?_⟩ <;>
     rcases hK with rfl | rfl | rfl <;> decide
 
+/-- (item 9) A TCB's flags word is outside the scheduler write footprint. -/
+theorem yieldFlagsNotMWrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) :
+    ¬ MWrA (st := st) Z m σ s (flagsA t) := by
+  have hb : (3456#u64).val < 4096 := by decide
+  obtain ⟨hks, hsc⟩ := yieldTcbOffA H ht hb
+  refine not_mwrA hsc (fun u hu => ?_) hks
+  have field {k : U64} (hk : k.val < 4096) (hne : (3456#u64).val ≠ k.val) :
+      wa t 3456#u64 ≠ wa u k := field_ne (H.core.tcbs t ht) (H.core.tcbs u hu) hb hk (fun _ => hne)
+  exact ⟨field (by decide) (by decide), field (by decide) (by decide), field (by decide) (by decide),
+    field (by decide) (by decide)⟩
+
 theorem yieldWordOffReadA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) :
     ¬ SReadA st Z m s σ (yieldA t) := by
@@ -86,6 +98,18 @@ theorem yieldWordKeepA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} 
     · exact yieldTcbNotMWrA H ht hK h
     · rcases h with h | h | h <;> rcases hK with rfl | rfl | rfl <;>
         exact field_ne (H.core.tcbs t ht) (H.core.tcbs v hv) (by decide) (by decide) (fun _ => by decide) h
+
+/-- (item 9) The flags word is unchanged by the ordinary scheduler footprint and a one-word reply. -/
+theorem yieldFlagsKeepA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) {v : U64} (hv : v ∈ Z.T)
+    (hw : WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA v b))
+    {t : U64} (ht : t ∈ Z.T) : L.mem s' (flagsA t) = L.mem s (flagsA t) := by
+  refine hw.mem_eq (field_aligned (H.core.tcbs t ht) (K := 3456#u64) (by decide) (by decide)) ?_
+  rintro (h | h)
+  · exact yieldFlagsNotMWrA H ht h
+  · rcases h with h | h | h <;>
+      exact field_ne (H.core.tcbs t ht) (H.core.tcbs v hv) (K1 := 3456#u64) (by decide) (by decide)
+        (fun _ => by decide) h
 
 end
 
@@ -130,23 +154,23 @@ theorem yieldTcbStepA {σ : State Unit} {p : ObjRef} {x z : Tcb}
 /-- Transport the independent relations across steps preserving their
 word and heap projections. -/
 theorem yieldFrameA {T C : Set U64} {m : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}
-    (M : McpRelA T mem σ) (Y : YieldRelA T C m mem σ)
-    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t))
+    (M : McpRelA T m mem σ) (Y : YieldRelA T C m mem σ)
+    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t) ∧ mem' (flagsA t) = mem (flagsA t))
     (hy : ∀ t ∈ T, mem' (yieldA t) = mem (yieldA t))
     (htcb : ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
       ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧
-        x'.tcbMcpriority = x.tcbMcpriority ∧ x'.tcbYieldTo = x.tcbYieldTo)
+        x'.tcbMcpriority = x.tcbMcpriority ∧ x'.tcbYieldTo = x.tcbYieldTo ∧ x'.tcbFlags = x.tcbFlags)
     (hsc : ∀ c ∈ C, ∃ y n y', σ.kheap (scNameA m c) = some (.schedContext y n) ∧
       σ'.kheap (scNameA m c) = some (.schedContext y' n) ∧ y'.scYieldFrom = y.scYieldFrom) :
-    McpRelA T mem' σ' ∧ YieldRelA T C m mem' σ' := by
+    McpRelA T m mem' σ' ∧ YieldRelA T C m mem' σ' := by
   refine ⟨?_, ⟨?_, ?_, ?_⟩⟩
   · intro t ht
-    obtain ⟨x, hx, h⟩ := M t ht
-    obtain ⟨x', hx', h', _⟩ := htcb t ht x hx
-    exact ⟨x', hx', by rw [hm t ht, h', h]⟩
+    obtain ⟨x, hx, h, hf⟩ := M t ht
+    obtain ⟨x', hx', h', _, hf'⟩ := htcb t ht x hx
+    exact ⟨x', hx', by rw [(hm t ht).1, h', h], fun g => (hf g).keep (hm t ht).2 hf'⟩
   · intro t ht
     obtain ⟨x, hx, h⟩ := Y.tcb t ht
-    obtain ⟨x', hx', _, h'⟩ := htcb t ht x hx
+    obtain ⟨x', hx', _, h', _⟩ := htcb t ht x hx
     exact ⟨x', hx', by rw [hy t ht, h', h]⟩
   · intro t ht h
     rw [hy t ht] at h ⊢

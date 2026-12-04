@@ -66,7 +66,7 @@ theorem JStage3A.of_stepFinA
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
-    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
+    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
@@ -132,7 +132,7 @@ theorem JStage3A.of_stepFinA
 structure IpcKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbFault = x.tcbFault ∧
     y.tcbIpcframe = x.tcbIpcframe ∧ y.tcbIpcBuffer = x.tcbIpcBuffer ∧ y.tcbMcpriority = x.tcbMcpriority ∧
-    y.tcbYieldTo = x.tcbYieldTo
+    y.tcbYieldTo = x.tcbYieldTo ∧ y.tcbFlags = x.tcbFlags
   scF : ∀ p y k, σ.kheap p = some (.schedContext y k) →
     ∃ y' k', σ'.kheap p = some (.schedContext y' k') ∧ y'.scYieldFrom = y.scYieldFrom
   scB : ∀ p y' k', σ'.kheap p = some (.schedContext y' k') →
@@ -144,7 +144,7 @@ theorem IpcKeepA.of_objs {σ σ' : Fl4SpecA64.State Unit}
     (hf : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k))
     (hb : ∀ p y k, σ'.kheap p = some (.schedContext y k) → σ.kheap p = some (.schedContext y k)) :
     IpcKeepA σ σ' :=
-  ⟨fun p x h => ⟨x, ht p x h, rfl, rfl, rfl, rfl, rfl⟩, fun p y k h => ⟨y, k, hf p y k h, rfl⟩,
+  ⟨fun p x h => ⟨x, ht p x h, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p y k h => ⟨y, k, hf p y k h, rfl⟩,
     fun p y k h => ⟨y, k, hb p y k h, rfl⟩⟩
 
 set_option maxHeartbeats 1000000 in
@@ -163,7 +163,7 @@ theorem JStage3A.of_ipcStepA
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (K : IpcKeepA σ σ')
-    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O))
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
@@ -176,7 +176,7 @@ theorem JStage3A.of_ipcStepA
   have bufCover : BufCover st Z.T Bf s' σ' := by
     intro u hu y b sb v hy hb hl
     obtain ⟨x, hx⟩ := at_ u hu
-    obtain ⟨y0, hy0, -, hfr, hbuf, -, -⟩ := K.tcb _ _ hx
+    obtain ⟨y0, hy0, -, hfr, hbuf, -, -, -⟩ := K.tcb _ _ hx
     rw [hy] at hy0
     cases hy0
     have hb0 : ipcBufOfA b x = some sb := by
@@ -191,7 +191,7 @@ theorem JStage3A.of_ipcStepA
     exact J.bufCover u hu x b sb v hx hb0 hl
   have bufAl : UtBufAlA Z.T σ' := fun t ht y hy => by
     obtain ⟨x, hx⟩ := at_ t ht
-    obtain ⟨y0, hy0, -, -, hbuf, -, -⟩ := K.tcb _ _ hx
+    obtain ⟨y0, hy0, -, -, hbuf, -, -, -⟩ := K.tcb _ _ hx
     rw [hy] at hy0
     cases hy0
     rw [hbuf]; exact J.bufAl t ht x hx
@@ -199,19 +199,21 @@ theorem JStage3A.of_ipcStepA
     obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
     obtain ⟨y, hy, e, -⟩ := K.tcb _ _ hx
     exact ⟨y, hy, e.trans hf⟩
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    obtain ⟨y, hy, -, -, -, hm, -⟩ := K.tcb _ _ hx
-    refine ⟨y, hy, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp), hm]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
+    obtain ⟨y, hy, -, -, -, hm, -, hfl⟩ := K.tcb _ _ hx
+    refine ⟨y, hy, ?_, fun g => (hf g).keep ?_ hfl⟩
+    · unfold mcpA at e ⊢
+      rw [tw t ht _ (by simp) (by simp), hm]
+      exact e
+    · unfold flagsA
+      exact tw t ht _ (by simp) (by simp)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ' := by
     refine ⟨fun t ht => ?_, fun t ht h => ?_, fun c hc y k h p hp => ?_⟩
     · obtain ⟨x, hx, e⟩ := J.yieldRel.tcb t ht
-      obtain ⟨y, hy, -, -, -, -, hyt⟩ := K.tcb _ _ hx
+      obtain ⟨y, hy, -, -, -, -, hyt, -⟩ := K.tcb _ _ hx
       exact ⟨y, hy, by rw [ye t ht, hyt]; exact e⟩
     · rw [ye t ht] at h ⊢
       obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc t ht h

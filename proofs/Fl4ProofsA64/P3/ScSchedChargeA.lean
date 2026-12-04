@@ -42,8 +42,10 @@ theorem yieldFrameSchedContextA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   have states : StEqA Z.T (L.mem s') τ := H.states.keep
     (fun t ht => by rw [stA_eq]; exact keep ht (Or.inl rfl))
     (fun t z hz => ⟨z, tcbOld t z hz, rfl⟩)
-  obtain ⟨mcp, links⟩ := yieldFrameA H.mcp H.links (fun t ht => keep ht (Or.inr (Or.inl rfl)))
-    (fun t ht => keep ht (Or.inr (Or.inr rfl))) (fun t _ z hz => ⟨z, tcb (specPtr t) z hz, rfl, rfl⟩) (fun k hk' => by
+  obtain ⟨mcp, links⟩ := yieldFrameA H.mcp H.links
+    (fun t ht => ⟨keep ht (Or.inr (Or.inl rfl)),
+      yieldFlagsKeepA H.sched.toSchedSRN H.sched.curT (w.mono fun _ hw => Or.inl hw) ht⟩)
+    (fun t ht => keep ht (Or.inr (Or.inr rfl))) (fun t _ z hz => ⟨z, tcb (specPtr t) z hz, rfl, rfl, rfl⟩) (fun k hk' => by
       by_cases e : k = c
       · subst k
         exact ⟨x, n, y, hk, by rw [heap]; exact updKSc_same _ _ _, fromEq⟩

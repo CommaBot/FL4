@@ -102,9 +102,10 @@ private theorem yieldInstall_wordsA {Z : XSetsA} {m : McState} {κ : U64 → U64
     rw [stA_eq]
     exact eq.mem_eq (field_aligned (H.sched.core.tcbs t ht) (by decide) (by decide)) id
   obtain ⟨M', Y'⟩ := yieldFrameA M0 Y0
+    (fun t ht => ⟨eq.mem_eq (field_aligned (H.sched.core.tcbs t ht) (by decide) (by decide)) id,
+      eq.mem_eq (field_aligned (H.sched.core.tcbs t ht) (K := 3456#u64) (by decide) (by decide)) id⟩)
     (fun t ht => eq.mem_eq (field_aligned (H.sched.core.tcbs t ht) (by decide) (by decide)) id)
-    (fun t ht => eq.mem_eq (field_aligned (H.sched.core.tcbs t ht) (by decide) (by decide)) id)
-    (fun _ _ x h => ⟨x, h, rfl, rfl⟩) (fun c hc => by
+    (fun _ _ x h => ⟨x, h, rfl, rfl, rfl⟩) (fun c hc => by
       obtain ⟨y, n, h, -⟩ := H0.scr.sc c hc
       exact ⟨y, n, y, h, h, rfl⟩)
   exact ⟨⟨H', S0.keep hsF (fun _ x hx => ⟨x, hx, rfl⟩), M', Y'⟩, sz,

@@ -284,14 +284,17 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       have hal : Aligned (wa r o) := by unfold Aligned; rw [hv]; omega
       exact keep _ hal (fun hp => ipcOff _ hal hp (Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩)))
     exact ⟨key _ (Or.inr (by simp [layout.reply.NEXT])), key _ (Or.inl (by simp [layout.reply.PREV]))⟩
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
     obtain ⟨y, hy, ey⟩ := HS.tcb hx
-    refine ⟨y, hy, ?_⟩
     have hm' : y.tcbMcpriority = x.tcbMcpriority := by have h0 := congrArg Fl4SpecA64.Tcb.tcbMcpriority ey; exact h0
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp) (by simp), hm']
-    exact e
+    have hfl : y.tcbFlags = x.tcbFlags := by have h0 := congrArg Fl4SpecA64.Tcb.tcbFlags ey; exact h0
+    refine ⟨y, hy, ?_, fun g => (hf g).keep ?_ hfl⟩
+    · unfold mcpA at e ⊢
+      rw [tw t ht _ (by simp) (by simp) (by simp), hm']
+      exact e
+    · unfold flagsA
+      exact tw t ht _ (by simp) (by simp) (by simp)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ' := by

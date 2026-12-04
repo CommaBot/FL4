@@ -37,7 +37,7 @@ def UtRdBA (st : machine.Store S) [LawfulStore st] (Z : XSetsA) (N E Rp : Set U6
     (a : U64) : Prop :=
   EFoot Z.T E Rp Bf a ∨ NFoot N Z.T a ∨ (∃ r ∈ Rp, a = rNextA r ∨ a = rPrevA r) ∨
     ∃ t ∈ Z.T, a = mcpA t ∨ a = yieldA t ∨ a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 ∨ a = wa t 3512#u64 ∨
-      a = wa t 3664#u64
+      a = wa t 3664#u64 ∨ a = flagsA t
 
 variable (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
 include J
@@ -247,13 +247,14 @@ theorem utRt_rdOffA {b : U64} (hal : Aligned b)
     rcases h with e | e
     · exact rw8 r hr 16#u64 (by simp) (e.trans e16)
     · exact rw8 r hr 8#u64 (by simp) (e.trans e8)
-  · rcases h with e | e | e | e | e | e
+  · rcases h with e | e | e | e | e | e | e
     · exact tf t ht 3440#u64 (by simp) (by simp) (by simp) e
     · exact tf t ht 3472#u64 (by simp) (by simp) (by simp) e
     · exact absurd e (hsb t ht).1
     · exact absurd e (hsb t ht).2
     · exact tf t ht 3512#u64 (by simp) (by simp) (by simp) e
     · exact tf t ht 3664#u64 (by simp) (by simp) (by simp) e
+    · exact tf t ht 3456#u64 (by simp) (by simp) (by simp) e
 
 /-- **A creation keeps the words the record reads** (module docstring). -/
 theorem utRt_rdKeptA {x p sb fi : U64} (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false)

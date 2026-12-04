@@ -248,7 +248,7 @@ theorem JStage3TA.irqWriteA [J7PpA st J7] [J7PpKA st J7]
     (utFrI_schedSRA hw hW H2 J.sr) (utCnI_scCovA J.scCov H2) (utFrI_epA hw hW H2 J.ep J.iplaced.e)
     (utFrI_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFrI_replyA hw hW H2 J.reply rAl)
     (utFrI_bufCoverA hw hW H2 J.bufCover sbAl) (utCnI_idleNoFaultA J.idleNoFault H2)
-    (utFrI_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
+    (utFrI_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht _ (by simp) (by simp), tAl t ht _ (by simp) (by simp)⟩)
     (utFrI_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
     (utCnI_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
     (J.sidle.congr kh (by rw [e2]) (by rw [e2]; exact BitVec.le_refl _)) runVcpu vr' (fun u => by rw [e2]; exact J.noSwitch u)

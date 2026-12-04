@@ -124,7 +124,7 @@ theorem JStage3A.mcpBound (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
     ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256 := by
   intro y hy
   rw [J.tcbs] at hy
-  obtain ⟨x, -, hx⟩ := J.mcp y hy
+  obtain ⟨x, -, hx, -⟩ := J.mcp y hy
   have e : (L.mem s (wa y 3440#u64)).val = x.tcbMcpriority.toNat := hx
   rw [e]
   have h := x.tcbMcpriority.isLt

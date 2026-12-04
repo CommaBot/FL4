@@ -22,15 +22,16 @@ structure EpKeepTcbA (x y : Tcb) : Prop where
   frame : y.tcbIpcframe = x.tcbIpcframe
   buf : y.tcbIpcBuffer = x.tcbIpcBuffer
   mcp : y.tcbMcpriority = x.tcbMcpriority
+  flg : y.tcbFlags = x.tcbFlags
   yld : y.tcbYieldTo = x.tcbYieldTo
   st : y.tcbState = x.tcbState ∨
     ((∀ n, x.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, x.tcbState ≠ .blockedOnReply r) ∧ (y.tcbState = .restart ∨ y.tcbState = .inactive)
 
-theorem EpKeepTcbA.refl (x : Tcb) : EpKeepTcbA x x := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+theorem EpKeepTcbA.refl (x : Tcb) : EpKeepTcbA x x := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
 
 theorem EpKeepTcbA.trans {x y z : Tcb} (h1 : EpKeepTcbA x y) (h2 : EpKeepTcbA y z) : EpKeepTcbA x z := by
   refine ⟨h2.arch.trans h1.arch, h2.fault.trans h1.fault, h2.bound.trans h1.bound, h2.prio.trans h1.prio,
-    h2.frame.trans h1.frame, h2.buf.trans h1.buf, h2.mcp.trans h1.mcp, h2.yld.trans h1.yld, ?_⟩
+    h2.frame.trans h1.frame, h2.buf.trans h1.buf, h2.mcp.trans h1.mcp, h2.flg.trans h1.flg, h2.yld.trans h1.yld, ?_⟩
   rcases h1.st with e1 | ⟨n1, e1⟩ <;> rcases h2.st with e2 | ⟨n2, e2⟩
   · exact Or.inl (e2.trans e1)
   · exact Or.inr ⟨⟨fun n h => n2.1 n (e1.trans h), fun r h => n2.2 r (e1.trans h)⟩, e2⟩
@@ -169,12 +170,13 @@ theorem reply_back {p : ObjRef} {y : Reply} (h : σ'.kheap p = some (.reply y)) 
 end EpSpecKeepA
 
 /-- `mcp` across the endpoint loop. -/
-theorem Sched.McpRelA.epFr {T : Set U64} {mem mem' : U64 → U64} {σ σ' : State Unit} (h : McpRelA T mem σ)
-    (H : EpSpecKeepA σ σ') (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t)) : McpRelA T mem' σ' := by
+theorem Sched.McpRelA.epFr {T : Set U64} {m : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}
+    (h : McpRelA T m mem σ) (H : EpSpecKeepA σ σ')
+    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t) ∧ mem' (flagsA t) = mem (flagsA t)) : McpRelA T m mem' σ' := by
   intro t ht
-  obtain ⟨x, hx, e⟩ := h t ht
+  obtain ⟨x, hx, e, hf⟩ := h t ht
   obtain ⟨y, hy, k⟩ := H.tcb hx
-  exact ⟨y, hy, by rw [hm t ht, k.mcp]; exact e⟩
+  exact ⟨y, hy, by rw [(hm t ht).1, k.mcp]; exact e, fun g => (hf g).keep (hm t ht).2 k.flg⟩
 
 /-- `yieldRel` across the endpoint loop. -/
 theorem Sched.YieldRelA.epFr {T C : Set U64} {m : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}

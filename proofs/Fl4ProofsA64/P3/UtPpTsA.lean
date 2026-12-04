@@ -44,6 +44,28 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s s' : S} {a : A} {σ σ' : State Unit} {m : McState} {Rq Nt : Set U64}
   {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
 
+/-- **`CurEntryA` from the current-SC facts the reset loop carries**: the current TCB is bound to the current SC and
+outside the release queue (`CurInvA`), the current head is ready with its consumption (`OffReadyA`), and a TCB bound
+to an SC is that SC's thread (`ScInvA.back`). -/
+theorem CurEntryA.of_cur {m : Fl4SpecA64.McState} {σ : State Unit} (CI : CurInvA σ) (R : OffReadyA σ)
+    (inv : ScInvA m σ) : CurEntryA σ := fun _ => by
+  refine ⟨fun y k hk _ => ?_, fun t x hx hs hrq => ?_⟩
+  · have h := R y k hk
+    have e0 : ((Fl4SpecA64.refillHd y).rTime + 0).toNat = (Fl4SpecA64.refillHd y).rTime.toNat := by simp
+    simp only [Fl4SpecA64.refillReady, Fl4SpecA64.refillReady', decide_eq_true_eq, BitVec.le_def]
+    omega
+  · obtain ⟨ct, hct, hsc, -⟩ := CI.tcb
+    obtain ⟨y, n, hy, hyt⟩ := inv.back t x _ hx hs
+    obtain ⟨y2, n2, hy2, hyt2⟩ := inv.back σ.curThread ct σ.curSc hct hsc
+    rw [hy] at hy2
+    have e := KernelObject.schedContext.inj (Option.some.inj hy2)
+    obtain ⟨e1, -⟩ := e
+    subst e1
+    rw [hyt2] at hyt
+    have := Option.some.inj hyt
+    subst this
+    exact CI.notRel hrq
+
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
 theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
@@ -61,7 +83,8 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
   have E0 := J.yieldQueueA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
     (update_timestamp_wordsA E0.sched.toSchedSRN a P hClock)) hAr)
-    ((J.toTA I.sact I.noSwitch).timestampA (fun b hb => hvp b (hb.imp (ptw_mono utVsPtA_sub) id)) P hClock hnd V C hNow hAr)) ?_
+    ((J.toTA I.sact I.noSwitch).timestampA (fun b hb => hvp b (hb.imp (ptw_mono utVsPtA_sub) id)) P hClock hnd V C hNow
+      (CurEntryA.of_cur CI R J.sr.inv) hAr)) ?_
   rintro ⟨s', a'⟩ ⟨⟨⟨⟨τ, hτ, E1, hCl, V1, CI1, R1, Act1, -, -, F⟩, now, -, -, es⟩, har⟩, σT, memT, JT, -, -, -⟩
   dsimp only at hτ E1 hCl F es har memT JT ⊢
   have eτ := fl4UpdateTimestamp_eqA σ
@@ -84,13 +107,15 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
       vcur := by rw [eτ']; rfl
       cdt := cdt
       orig := orig }
-  have SSm : SchedSameA σ τ :=
-    { kh := fun q ko _ => by rw [kh]
+  have SSm : SchedSameA σ { τ with curTime := σ.curTime, consumedTime := σ.consumedTime } :=
+    { kh := fun q ko _ => by show τ.kheap q = some ko ↔ σ.kheap q = some ko; rw [kh]
       cur := by rw [eτ']; rfl
       idle := by rw [eτ']; rfl
       csc := by rw [eτ']; rfl
       rq := by rw [eτ']; rfl
-      rls := by rw [eτ']; rfl }
+      rls := by rw [eτ']; rfl
+      time := rfl
+      cons := rfl }
   have SSz : SSzA σ τ := fun q y k h => ⟨y, by rw [← kh]; exact h⟩
   -- the two node words
   have hc0 := J.sq.cur

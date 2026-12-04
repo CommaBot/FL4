@@ -765,7 +765,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       rw [J.nullOrig sl e1] at ho'
       cases ho'
   have tv : ∀ t ∈ Z.T, L.mem s2 (wa t 3664#u64) = L.mem s (wa t 3664#u64) := fun t ht =>
-    ut_rd_tcbA hw hW H2 ht (fAl t ht _ (by simp) (by simp)) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+    ut_rd_tcbA hw hW H2 ht (fAl t ht _ (by simp) (by simp)) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
   -- D1's clauses: only slot `x`'s cap changed, from the untyped to the untyped
   have capK : ∀ u ∈ OS, u ≠ x → capA st s2 u = capA st s u := fun u hu ne => kc _ hu ne
   have capNU : ∀ u ∈ OS, ∀ cc : capability.Cap, isUtA cc = false → capA st s2 u = cc → u ≠ x ∧ capA st s u = cc := by
@@ -851,7 +851,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       simp only [wf_updA _ hwf rfl, ↓reduceIte, Function.update_self] at h
       rw [eabs] at h
       cases h
-      exact ⟨(fun _ _ e => by cases e), (fun _ e => by cases e)⟩
+      exact ⟨(fun _ _ e => by cases e), (fun _ e => by cases e), (fun _ _ _ e => by cases e)⟩
     · left
       rw [← h]
       unfold specCapAtA
@@ -890,7 +890,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       iplaced := J.iplaced
       ipcPlace := J.ipcPlace
       idleNoFault := utCn_idleNoFaultA J.idleNoFault H2
-      mcp := utFr_mcpA hw hW H2 J.mcp fun t ht => fAl t ht _ (by simp) (by simp)
+      mcp := utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨fAl t ht _ (by simp) (by simp), fAl t ht _ (by simp) (by simp)⟩
       yieldRel := utFr_yieldA hw hW H2 J.yieldRel fun t ht => fAl t ht _ (by simp) (by simp)
       sinv := sinv2
       sidle := sidle2

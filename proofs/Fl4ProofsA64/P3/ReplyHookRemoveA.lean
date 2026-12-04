@@ -348,9 +348,9 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     wF.mem_eq (field_aligned (J.sr.core.tcbs u hu) h1 h2) (J.tcbWord_offRemA hp ht hu h1 h3)
   have TK : ∀ q y, σ.kheap q = some (.tcb y) → ∃ y2, σ1.kheap q = some (.tcb y2) ∧
       y2.tcbIpcframe = y.tcbIpcframe ∧ y2.tcbIpcBuffer = y.tcbIpcBuffer ∧ y2.tcbFault = y.tcbFault ∧
-      y2.tcbMcpriority = y.tcbMcpriority ∧ y2.tcbYieldTo = y.tcbYieldTo := fun q y h => by
+      y2.tcbMcpriority = y.tcbMcpriority ∧ y2.tcbYieldTo = y.tcbYieldTo ∧ y2.tcbFlags = y.tcbFlags := fun q y h => by
     obtain ⟨y2, stt, sc, hy, ey⟩ := K.2.2 _ _ h
-    exact ⟨y2, hy, by rw [ey], by rw [ey], by rw [ey], by rw [ey], by rw [ey]⟩
+    exact ⟨y2, hy, by rw [ey], by rw [ey], by rw [ey], by rw [ey], by rw [ey], by rw [ey]⟩
   obtain ⟨Q', R', H3⟩ := SR'
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q' R' := by
     obtain ⟨Q0, R0, h0'⟩ := bk.1
@@ -374,10 +374,10 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     have q := (WP.spec_ok _).1 h0' hne asid
     exact ⟨q.al, q.om, q.sg, q.os, RegionOffNodes.ksb kb q.ks⟩
   have ntfn := J.ntfn_remFrA hp ht h5 wF K Kt Ki E'
-  have mcp : McpRelA Z.T (L.mem s') σ1 := fun u hu => by
-    obtain ⟨y, hy, e0⟩ := J.mcp u hu
-    obtain ⟨y2, h2, -, -, -, mc, -⟩ := TK _ _ hy
-    refine ⟨y2, h2, ?_⟩
+  have mcp : McpRelA Z.T m (L.mem s') σ1 := fun u hu => by
+    obtain ⟨y, hy, e0, hf⟩ := J.mcp u hu
+    obtain ⟨y2, h2, -, -, -, mc, -, mf⟩ := TK _ _ hy
+    refine ⟨y2, h2, ?_, fun g => (hf g).keep (tw u hu 3456#u64 (by simp) (by simp) (by simp)) mf⟩
     rw [mc]
     rw [show mcpA u = wa u 3440#u64 from rfl] at e0 ⊢
     rw [tw u hu 3440#u64 (by simp) (by simp) (by simp)]
@@ -388,7 +388,7 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ1 := by
     refine ⟨fun u hu => ?_, fun u hu h => ?_, fun c hcc y k hy q hq' => ?_⟩
     · obtain ⟨y, hy, e0⟩ := J.yieldRel.tcb u hu
-      obtain ⟨y2, h2, -, -, -, -, yt⟩ := TK _ _ hy
+      obtain ⟨y2, h2, -, -, -, -, yt, -⟩ := TK _ _ hy
       exact ⟨y2, h2, by rw [yt, yw u hu]; exact e0⟩
     · rw [yw u hu] at h ⊢
       obtain ⟨hcc, y, k, hy, e0⟩ := J.yieldRel.toSc u hu h

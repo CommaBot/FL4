@@ -263,7 +263,7 @@ theorem updateRestartPc_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State 
   unfold updateRestartPc at hr
   obtain ⟨x, uc, hx, e⟩ := asUser_memA t _ hr
   rw [e]
-  refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
+  refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap t _ q)
   by_cases e : q = t
   · subst e; rw [Function.update_self, hx]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
@@ -725,11 +725,11 @@ theorem RefK.noSwA {σ σ' : State Unit} (R : RefK σ σ') (ns : NoSwA σ) : NoS
 /-- Setting a thread that is not idle and in no ready queue `Inactive`. -/
 theorem setInactive_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x : Tcb}
     (h : LoopInvA σ m n) (ns : NoSwA σ) (hk : σ.kheap t = some (.tcb x)) (hti : t ≠ σ.idleThread)
-    (hidles : ∀ c < n, m.idleThreadOf c ≠ t) (hnq : ∀ d p, t ∉ σ.readyQueues d p) :
+    (hidles : ∀ c < n, m.idleThreadOf c ≠ t) (hnq : ∀ d p, t ∉ σ.readyQueues d p) (hnr : t ∉ σ.releaseQueue) :
     ∃ σ', setThreadState (Z := Unit) t .inactive σ = ({((), σ')}, False) ∧ LoopInvA σ' m n ∧ NoSwA σ' := by
   refine ⟨_, setThreadState_eq _ hk, ?_⟩
   have h1 : LoopInvA (stUpdA σ t x .inactive) m n :=
-    { sinv := h.sinv.stateA hk hti (Or.inr hnq) (fun e => by cases e)
+    { sinv := h.sinv.stateA hk hti (Or.inr hnq) (Or.inr hnr) (fun e => by cases e)
       sidle := h.sidle.stUpdA hk hidles
       sact :=
         { f1 := fun u e => h.sact.f1 u e
@@ -841,7 +841,7 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
   have hk1 : σ1.kheap t = some (.tcb { x with tcbFault := none }) := by
     simp only [σ1, updK_kheap, Function.update_self]
   have R1 : RefK σ σ1 := by
-    refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap t (some (.tcb { x with tcbFault := none })) q)
     by_cases e : q = t
     · subst e; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
@@ -910,7 +910,7 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
     obtain ⟨y', e1⟩ := tcbNtfnDequeue_memA hy hd
     have R2 : RefK σ1 d.2 := by
       rw [e1]
-      refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
+      refine ⟨rfl, fun q => ?_, fun g => g.updNs p _ fun _ _ e => by cases e⟩
       show RefObjA (σ1.kheap q) (Function.update σ1.kheap p (some (.notification y')) q)
       by_cases c : q = p
       · subst c; rw [Function.update_self, hy]; exact .ntfn _ _
@@ -983,7 +983,13 @@ theorem suspend_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x :
     unfold stsAct
     split_ifs <;> rfl
   obtain ⟨σ', e', I6, ns6⟩ := setInactive_invA I5 ns5 hy (by rw [K.idle]; exact hti) hidles
-    (fun d p => by rw [← hq]; exact hnq d p)
+    (fun d p => by rw [← hq]; exact hnq d p) (by
+      obtain ⟨bb, hbb⟩ := tcbReleaseRemove_memA t hd
+      have e5 : e.2.releaseQueue = d.2.releaseQueue := by rw [R5.1]
+      rw [e5, hbb]
+      show t ∉ tcbSchedDequeue t _
+      unfold tcbSchedDequeue
+      simp)
   rw [e'] at hr
   have er : r = ((), σ') := hr
   rw [er]

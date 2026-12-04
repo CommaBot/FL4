@@ -140,15 +140,18 @@ theorem entryScFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
     (hK : τ.kheap = (updKSc σ (scNameA m sc) (.schedContext y n)).kheap)
     (hY : y.scYieldFrom = x.scYieldFrom) (w : MFrA (st := st) Z m s s' σ τ) :
-    StEqA Z.T (L.mem s') τ ∧ McpRelA Z.T (L.mem s') τ ∧ YieldRelA Z.T Z.C m (L.mem s') τ := by
+    StEqA Z.T (L.mem s') τ ∧ McpRelA Z.T m (L.mem s') τ ∧ YieldRelA Z.T Z.C m (L.mem s') τ := by
   have keep (u : ObjRef) (t : Tcb) : τ.kheap u = some (.tcb t) ↔ σ.kheap u = some (.tcb t) := by
     rw [hK]
     exact cfgTcbKeepA hk u t
   refine ⟨cfgKeepStatesA H.sched.toSchedSRN H.states w (fun u t => (keep u t).1), ?_⟩
   have word {t K : U64} (h : t ∈ Z.T) (hK' : K = 3440#u64 ∨ K = 3472#u64) :=
     yieldWordKeepA H.sched.toSchedSRN H.sched.curT (w.wr.mono fun _ e => Or.inl e) h (Or.inr hK')
-  exact yieldFrameA H.mcp H.links (fun t ht => word ht (Or.inl rfl)) (fun t ht => word ht (Or.inr rfl))
-    (fun t _ z hz => ⟨z, (keep _ _).2 hz, rfl, rfl⟩) (by
+  exact yieldFrameA H.mcp H.links
+    (fun t ht => ⟨word ht (Or.inl rfl),
+      yieldFlagsKeepA H.sched.toSchedSRN H.sched.curT (w.wr.mono fun _ e => Or.inl e) ht⟩)
+    (fun t ht => word ht (Or.inr rfl))
+    (fun t _ z hz => ⟨z, (keep _ _).2 hz, rfl, rfl, rfl⟩) (by
       intro c hC
       obtain ⟨z, j, hz, _⟩ := H.sched.scr.sc c hC
       by_cases e : scNameA m c = scNameA m sc
@@ -211,7 +214,7 @@ def EntryTimeoutFromA (Z : XSetsA) (m : McState) (κ : U64 → U64)
     (Clock : A → MachineState → Prop) (s : S) (σ : State Unit) : Prop :=
   ∀ s' a' τ, MFrA (st := st) Z m s s' σ τ →
     SchedSRB st Z m κ s' τ τ.curThread → StEqA Z.T (L.mem s') τ →
-    McpRelA Z.T (L.mem s') τ → YieldRelA Z.T Z.C m (L.mem s') τ →
+    McpRelA Z.T m (L.mem s') τ → YieldRelA Z.T Z.C m (L.mem s') τ →
     Clock a' τ.machineState → τ.curThread = σ.curThread →
     schedulable τ.curThread τ = true →
     EntryTimeoutA (st := st) (ar := ar) Z m κ Clock s' a' τ (L.curW s')

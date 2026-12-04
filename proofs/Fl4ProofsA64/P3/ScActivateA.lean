@@ -77,6 +77,10 @@ theorem activateWritePcA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     refine w.mem_eq al' (field_ne (H.sched.core.tcbs u hu) (H.sched.core.tcbs t ht) he small ?_)
     intro _
     rcases hK with rfl | rfl | rfl <;> rcases pcOffset with rfl | rfl <;> decide
+  have keepF {u : U64} (hu : u ∈ Z.T) : L.mem s' (flagsA u) = L.mem s (flagsA u) :=
+    w.mem_eq (field_aligned (H.sched.core.tcbs u hu) (K := 3456#u64) (by decide) (by decide))
+      (field_ne (H.sched.core.tcbs u hu) (H.sched.core.tcbs t ht) (K1 := 3456#u64) (by decide) small
+        (fun _ => by rcases pcOffset with rfl | rfl <;> decide))
   have low : offset.val ≤ 3328 := by rcases pcOffset with rfl | rfl <;> decide
   have sch : SchedSRA st Z m κ s' τ :=
     H.sched.stable w (fun _ e => e.symm ▸ (tcbLowOffA H.sched.toSchedSRN ht (K := offset) low).2)
@@ -87,13 +91,14 @@ theorem activateWritePcA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [stA_eq, keep hu (Or.inl rfl), ← stA_eq, hstate]
     exact H.states _ hu _ hp
   have view (u : U64) (hu : u ∈ Z.T) (y : Tcb) (hy : σ.kheap (specPtr u) = some (.tcb y)) :
-      ∃ y', τ.kheap (specPtr u) = some (.tcb y') ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo := by
+      ∃ y', τ.kheap (specPtr u) = some (.tcb y') ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo ∧
+        y'.tcbFlags = y.tcbFlags := by
     by_cases e : u = t
     · subst u
       rw [hk] at hy; cases hy
-      exact ⟨z, updKSc_same _ _ _, rfl, rfl⟩
-    · exact ⟨y, by rwa [updKSc_kheap, Function.update_of_ne (fun h => e (specPtr_inj h))], rfl, rfl⟩
-  obtain ⟨ms, ys⟩ := yieldFrameA H.mcp H.links (fun _ hu => keep hu (Or.inr (Or.inl rfl)))
+      exact ⟨z, updKSc_same _ _ _, rfl, rfl, rfl⟩
+    · exact ⟨y, by rwa [updKSc_kheap, Function.update_of_ne (fun h => e (specPtr_inj h))], rfl, rfl, rfl⟩
+  obtain ⟨ms, ys⟩ := yieldFrameA H.mcp H.links (fun _ hu => ⟨keep hu (Or.inr (Or.inl rfl)), keepF hu⟩)
     (fun _ hu => keep hu (Or.inr (Or.inr rfl))) view (fun c hc => by
       obtain ⟨y, n, hy, _⟩ := H.sched.scr.sc c hc
       have ne : scNameA m c ≠ specPtr t := fun e => by rw [e, hk] at hy; cases hy

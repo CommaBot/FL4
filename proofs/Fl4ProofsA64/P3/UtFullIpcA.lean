@@ -191,16 +191,22 @@ theorem utRt_replyStackA {R C Rn Cn : Set U64} {mem mem' : U64 → U64} {σ σ' 
       refine ⟨?_, fun g => absurd hnx g, fun g => absurd hpv g⟩
       rw [hnx]; decide
 
-theorem utRt_mcpA {T Tn : Set U64} {mem mem' : U64 → U64} {σ σ' : State Unit} (h : McpRelA T mem σ)
-    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t)) (_hk : Endp.KView σ σ')
+theorem utRt_mcpA {T Tn : Set U64} {m m' : McState} {mem mem' : U64 → U64} {σ σ' : State Unit} (h : McpRelA T m mem σ)
+    (hid : m'.idleThreadOf = m.idleThreadOf)
+    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t) ∧ mem' (flagsA t) = mem (flagsA t)) (_hk : Endp.KView σ σ')
     (hkeep : ∀ p x, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb x))
-    (hn : ∀ t ∈ Tn, ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbMcpriority = 0 ∧ mem' (mcpA t) = 0#u64) :
-    McpRelA (T ∪ Tn) mem' σ' := by
+    (hn : ∀ t ∈ Tn, ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbMcpriority = 0 ∧ mem' (mcpA t) = 0#u64 ∧
+      mem' (flagsA t) = 0#u64 ∧ y.tcbFlags = ∅) :
+    McpRelA (T ∪ Tn) m' mem' σ' := by
   rintro t (g | g)
-  · obtain ⟨x, hx, e⟩ := h t g
-    exact ⟨x, hkeep _ _ hx, by rw [hm t g]; exact e⟩
-  · obtain ⟨y, hy, e, e0⟩ := hn t g
-    exact ⟨y, hy, by rw [e0, e]; rfl⟩
+  · obtain ⟨x, hx, e, hf⟩ := h t g
+    exact ⟨x, hkeep _ _ hx, by rw [(hm t g).1]; exact e,
+      fun h' => by rw [hid] at h'; exact (hf h').keep (hm t g).2 rfl⟩
+  · obtain ⟨y, hy, e, e0, f0, fe⟩ := hn t g
+    refine ⟨y, hy, by rw [e0, e]; rfl, fun _ => ?_⟩
+    unfold FlagsOkA
+    rw [f0, fe]
+    ext f; simp [wordToTcbFlags]
 
 theorem utRt_yieldA {T C Tn Cn : Set U64} {m m' : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}
     (h : YieldRelA T C m mem σ) (hopt : ∀ w, optScA m' w = optScA m w) (hname : ∀ c, scNameA m' c = scNameA m c)
@@ -311,7 +317,7 @@ theorem utRt_sinvA {m m' : McState} {n : Nat} {σ σ' : State Unit} {P : ObjRef 
   have ks : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k) := fun p y k g =>
     O.keep p _ g (fun _ _ e => by cases e)
   have n0 : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le _) h.mc.curCore_lt
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hI⟩
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hI, ?_, ?_, ?_⟩
   · rw [hcore]; exact h.mc.curCore_lt
   · rw [hidt]; exact h.mc.idleThread_inj
   · rw [hids]; exact h.mc.idleSc_inj
@@ -350,6 +356,27 @@ theorem utRt_sinvA {m m' : McState} {n : Nat} {σ σ' : State Unit} {P : ObjRef 
     · exact h.rpos p y k g' ha
     · rw [hds y k e.symm] at ha
       cases ha
+  · intro t x' hx e hr
+    rw [O.glob.rls] at hr
+    obtain ⟨x, hx0⟩ := h.rls t hr
+    rcases O.back t _ hx (fun _ _ e => by cases e) with g | ⟨hP, -⟩
+    · have := KernelObject.tcb.inj (Option.some.inj (hx0.symm.trans g))
+      subst this
+      rw [O.glob.cons]
+      rw [O.glob.csc] at e
+      exact h.zc t x hx0 e hr
+    · exact absurd (O.fresh t hP) (by rw [hx0]; simp)
+  · intro t ht
+    rw [O.glob.rls] at ht
+    obtain ⟨x, hx, hr⟩ := h.rlsRun t ht
+    exact ⟨x, kt _ _ hx, hr⟩
+  · intro hc y k hy a
+    rw [O.glob.cons] at hc
+    rw [O.glob.csc] at hy
+    rcases O.back _ _ hy (fun _ _ e => by cases e) with g | ⟨-, e⟩
+    · rw [O.glob.time]; exact h.curScReady hc y k g a
+    · rw [hds y k e.symm] at a
+      cases a
 
 end
 

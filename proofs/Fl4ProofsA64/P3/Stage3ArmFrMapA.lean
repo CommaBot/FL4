@@ -145,7 +145,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
       (some (asidOfA asid1, va.bv)))) :=
-    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
+    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
   -- the record across the cap write, from the shape lemma
   obtain ⟨J2, hT2⟩ := hJ2 hTr0 hnul0 (fun h => by cases h) (by rw [c0]; exact fun h => by cases h)
     (by rw [c0]; exact hM.ua) hok

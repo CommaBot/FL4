@@ -808,6 +808,9 @@ theorem boot_sinvXA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
     · cases e
     · cases e; simp [idleScObjA]
     · cases e
+  zc _ _ _ _ h := by cases h
+  rlsRun _ h := by cases h
+  curScReady hc := absurd rfl hc
   irqN := boot_specIrq hL hK
 
 /-- **The early non-vacuity witness** (module docstring): at FL4's boot words `hW` [J] and layout `hL` [J], with

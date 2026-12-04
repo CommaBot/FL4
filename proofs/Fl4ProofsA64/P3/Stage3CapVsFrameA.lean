@@ -66,6 +66,9 @@ theorem SInvXA.vsA {m : Fl4SpecA64.McState} {n : Nat} (HS : VsSpecA σ σ') (S :
   have ct : σ'.curThread = σ.curThread := gl.curThread
   have it : σ'.idleThread = σ.idleThread := gl.idleThread
   have cs : σ'.curSc = σ.curSc := gl.curSc
+  have CF := CurFactsA.back (σ := σ) (σ' := σ') ⟨S.zc, S.rlsRun, S.curScReady⟩ (fun t h => by rw [rl] at h; exact h)
+    (by rw [HS.eq]) cs (by rw [HS.eq]) (fun t x h => ⟨x, bT _ _ h, rfl⟩) (fun t x h _ => ⟨x, kT _ _ h, id⟩)
+    (fun y k h => ⟨y, bS _ _ _ h, fun a => ⟨a, id⟩⟩)
   exact
     { mc := S.mc
       view := by show σ'.idleThread = _; rw [it]; exact S.view
@@ -93,6 +96,9 @@ theorem SInvXA.vsA {m : Fl4SpecA64.McState} {n : Nat} (HS : VsSpecA σ σ') (S :
         obtain ⟨x, hx⟩ := S.rls t h
         exact ⟨x, kT _ _ hx⟩
       rpos := fun p y k h e => S.rpos p y k (bS _ _ _ h) e
+      zc := CF.1
+      rlsRun := CF.2.1
+      curScReady := CF.2.2
       irqN := irq }
 
 section

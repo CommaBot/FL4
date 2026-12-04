@@ -29,12 +29,34 @@ inductive DObjA (i p : ObjRef) : Option KernelObject → Option KernelObject →
       DObjA i p (some (.schedContext x k)) (some (.schedContext y k))
   | reply (a b : Reply) : DObjA i p (some (.reply a)) (some (.reply b))
 
+/-- (record edit #8b-C2, item 11) A TCB newly bound to the current SC is in no release queue (or no time is
+consumed): what `ZeroConsA` needs of a step that rebinds SCs. -/
+def NewScTcbA (σ σ' : State Unit) : Prop :=
+  ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbSchedContext = some σ.curSc →
+    x.tcbSchedContext = some σ.curSc ∨ p ∉ σ.releaseQueue ∨ σ.consumedTime = 0
+
+theorem NewScTcbA.of_nt {σ σ' : State Unit} {p : ObjRef} (hk : ∀ q, q ≠ p → σ'.kheap q = σ.kheap q)
+    (hp : ∀ x, σ.kheap p ≠ some (.tcb x)) : NewScTcbA σ σ' := fun q x y hx hy hs => by
+  by_cases e : q = p
+  · subst e; exact absurd hx (hp x)
+  · rw [hk q e, hx] at hy
+    have := KernelObject.tcb.inj (Option.some.inj hy)
+    subst this
+    exact Or.inl hs
+
+theorem NewScTcbA.of_kheap {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) : NewScTcbA σ σ' :=
+  fun q x y hx hy hs => by
+    rw [hk, hx] at hy
+    have := KernelObject.tcb.inj (Option.some.inj hy)
+    subst this
+    exact Or.inl hs
+
 /-- **The three invariants across object changes `DObjA`, queues only shrinking.** -/
 theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n)
     (e : σ' = { σ with kheap := σ'.kheap, readyQueues := σ'.readyQueues, releaseQueue := σ'.releaseQueue,
                        reprogramTimer := σ'.reprogramTimer })
     (hq : ∀ d p y, y ∈ σ'.readyQueues d p → y ∈ σ.readyQueues d p)
-    (hl : ∀ y, y ∈ σ'.releaseQueue → y ∈ σ.releaseQueue)
+    (hl : ∀ y, y ∈ σ'.releaseQueue → y ∈ σ.releaseQueue) (hz : NewScTcbA σ σ')
     (R : ∀ p, DObjA σ.idleThread p (σ.kheap p) (σ'.kheap p)) : LoopInvA σ' m n := by
   have hcur : σ'.curThread = σ.curThread := by rw [e]
   have hidle : σ'.idleThread = σ.idleThread := by rw [e]
@@ -151,6 +173,27 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
             obtain ⟨x, hx, er, ef, -⟩ := scB p y k hy
             rw [ef]
             exact S.rpos p x k hx (by unfold scActive at a ⊢; rw [← er]; exact a)
+          zc := fun t y hy hs hr => by
+            obtain ⟨x, hx, -⟩ := tcbB t y hy
+            rw [hcsc] at hs
+            rw [show σ'.consumedTime = σ.consumedTime by rw [e]]
+            rcases hz t x y hx hy hs with e1 | e1 | e1
+            · exact S.zc t x hx e1 (hl t hr)
+            · exact absurd (hl t hr) e1
+            · exact e1
+          rlsRun := fun t ht => by
+            obtain ⟨x, hx, hr⟩ := S.rlsRun t (hl _ ht)
+            obtain ⟨y, hy, es, -⟩ := tcbF _ _ hx
+            exact ⟨y, hy, by rw [es]; exact hr⟩
+          curScReady := fun hc y k hy a => by
+            rw [show σ'.consumedTime = σ.consumedTime by rw [e]] at hc
+            rw [hcsc] at hy
+            obtain ⟨x, hx, er, ef, -⟩ := scB _ y k hy
+            rw [show σ'.curTime = σ.curTime by rw [e]]
+            have a0 : scActive x = true := by unfold scActive at a ⊢; rw [← er]; exact a
+            have := S.curScReady hc x k hx a0
+            unfold refillHd at this ⊢
+            rw [ef]; exact this
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi k hk => ?_⟩, fun irq hi o b c ho hc => ?_,
@@ -204,21 +247,25 @@ structure RStepA (m : McState) (n : Nat) (σ σ' : State Unit) : Prop where
   cur : σ'.curThread = σ.curThread
   idle : σ'.idleThread = σ.idleThread
   st : ∀ q x, σ.kheap q = some (.tcb x) → ∃ y, σ'.kheap q = some (.tcb y) ∧ y.tcbState = x.tcbState
+  /-- (record edit #8b-C2, item 11: refills and their count kept, for `curScReady` / readiness at the resume.) -/
   sc : ∀ q x k, σ.kheap q = some (.schedContext x k) →
-    ∃ y, σ'.kheap q = some (.schedContext y k) ∧ y.scYieldFrom = x.scYieldFrom
+    ∃ y, σ'.kheap q = some (.schedContext y k) ∧ y.scYieldFrom = x.scYieldFrom ∧ y.scRefills = x.scRefills ∧
+      y.scRefillMax = x.scRefillMax
+  csc : σ'.curSc = σ.curSc
 
 theorem RStepA.refl {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ m n) : RStepA m n σ σ :=
-  ⟨h, id, rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl⟩⟩
+  ⟨h, id, rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl, rfl, rfl⟩, rfl⟩
 
 theorem RStepA.trans {m : McState} {n : Nat} {σ σ1 σ2 : State Unit} (h1 : RStepA m n σ σ1)
     (h2 : RStepA m n σ1 σ2) : RStepA m n σ σ2 := by
-  refine ⟨h2.inv, fun h => h2.ns (h1.ns h), h2.cur.trans h1.cur, h2.idle.trans h1.idle, fun q x hx => ?_, fun q x k hx => ?_⟩
+  refine ⟨h2.inv, fun h => h2.ns (h1.ns h), h2.cur.trans h1.cur, h2.idle.trans h1.idle, fun q x hx => ?_, fun q x k hx => ?_,
+    h2.csc.trans h1.csc⟩
   · obtain ⟨y, hy, e⟩ := h1.st q x hx
     obtain ⟨z, hz, e'⟩ := h2.st q y hy
     exact ⟨z, hz, e'.trans e⟩
-  · obtain ⟨y, hy, e⟩ := h1.sc q x k hx
-    obtain ⟨z, hz, e'⟩ := h2.sc q y k hy
-    exact ⟨z, hz, e'.trans e⟩
+  · obtain ⟨y, hy, e, e2, e3⟩ := h1.sc q x k hx
+    obtain ⟨z, hz, e', e2', e3'⟩ := h2.sc q y k hy
+    exact ⟨z, hz, e'.trans e, e2'.trans e2, e3'.trans e3⟩
 
 /-- A queue / action step that keeps the invariants keeps the heap. -/
 theorem RStepA.of_queue {m : McState} {n : Nat} {P : ObjRef → Prop} {σ σ' : State Unit}
@@ -227,13 +274,31 @@ theorem RStepA.of_queue {m : McState} {n : Nat} {P : ObjRef → Prop} {σ σ' : 
   have e := Q.1
   have hk : σ'.kheap = σ.kheap := by rw [e]
   exact ⟨h, (fun _ u c => by rw [hs] at c; cases c), by rw [e], by rw [e], fun _ x hx => ⟨x, by rw [hk]; exact hx, rfl⟩,
-    fun _ x _ hx => ⟨x, by rw [hk]; exact hx, rfl⟩⟩
+    fun _ x _ hx => ⟨x, by rw [hk]; exact hx, rfl, rfl, rfl⟩, by rw [e]⟩
 
 /-- One TCB's SC binding, off the idle thread. -/
 theorem RStepA.tcbSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ m n) {t : ObjRef} {x : Tcb}
-    (hk : σ.kheap t = some (.tcb x)) (ht : t ≠ σ.idleThread) (v : Option ObjRef) :
+    (hk : σ.kheap t = some (.tcb x)) (ht : t ≠ σ.idleThread) (v : Option ObjRef)
+    (hz : v = some σ.curSc → t ∈ σ.releaseQueue → σ.consumedTime = 0) :
     RStepA m n σ { σ with kheap := Function.update σ.kheap t (some (.tcb { x with tcbSchedContext := v })) } := by
-  refine ⟨h.heapD rfl (fun _ _ _ a => a) (fun _ a => a) fun q => ?_, id, rfl, rfl, fun q y hy => ?_, fun q y k hy => ?_⟩
+  refine ⟨h.heapD rfl (fun _ _ _ a => a) (fun _ a => a) (fun q x0 y0 hx0 hy0 hs0 => ?_) fun q => ?_, id, rfl, rfl,
+    fun q y hy => ?_, fun q y k hy => ?_, rfl⟩
+  · by_cases e : q = t
+    · subst e
+      rw [hk] at hx0
+      cases hx0
+      change Function.update σ.kheap q _ q = _ at hy0
+      rw [Function.update_self] at hy0
+      have := KernelObject.tcb.inj (Option.some.inj hy0)
+      subst this
+      by_cases hq : q ∈ σ.releaseQueue
+      · exact Or.inr (Or.inr (hz hs0 hq))
+      · exact Or.inr (Or.inl hq)
+    · change Function.update σ.kheap t _ q = _ at hy0
+      rw [Function.update_of_ne e, hx0] at hy0
+      have := KernelObject.tcb.inj (Option.some.inj hy0)
+      subst this
+      exact Or.inl hs0
   · show DObjA σ.idleThread q (σ.kheap q) (Function.update σ.kheap t _ q)
     by_cases e : q = t
     · subst e
@@ -248,7 +313,7 @@ theorem RStepA.tcbSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ 
       exact ⟨_, Function.update_self _ _ _, rfl⟩
     · exact ⟨y, by rw [Function.update_of_ne e]; exact hy, rfl⟩
   · have e : q ≠ t := fun e => by rw [e, hk] at hy; cases hy
-    exact ⟨y, by show Function.update σ.kheap t _ q = _; rw [Function.update_of_ne e]; exact hy, rfl⟩
+    exact ⟨y, by show Function.update σ.kheap t _ q = _; rw [Function.update_of_ne e]; exact hy, rfl, rfl, rfl⟩
 
 /-- One SC off `idle_sc_ptr`: the binding (not to the idle thread) and the replies. -/
 theorem RStepA.updSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ m n) {p : ObjRef}
@@ -256,7 +321,8 @@ theorem RStepA.updSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ 
     (hr : y.scRefillMax = x.scRefillMax) (hf : y.scRefills = x.scRefills) (hy : y.scYieldFrom = x.scYieldFrom)
     (hn : y.scTcb = x.scTcb ∨ y.scTcb ≠ some σ.idleThread) :
     RStepA m n σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y k)) } := by
-  refine ⟨h.heapD rfl (fun _ _ _ a => a) (fun _ a => a) fun q => ?_, id, rfl, rfl, fun q z hz => ?_, fun q z j hz => ?_⟩
+  refine ⟨h.heapD rfl (fun _ _ _ a => a) (fun _ a => a) (NewScTcbA.of_nt (p := p)
+    (fun q e => Function.update_of_ne e _ _) (fun x0 e => by rw [hk] at e; cases e)) fun q => ?_, id, rfl, rfl, fun q z hz => ?_, fun q z j hz => ?_, rfl⟩
   · show DObjA σ.idleThread q (σ.kheap q) (Function.update σ.kheap p _ q)
     by_cases e : q = p
     · subst e
@@ -270,8 +336,8 @@ theorem RStepA.updSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ 
     · subst e
       rw [hk] at hz
       cases hz
-      exact ⟨_, Function.update_self _ _ _, hy⟩
-    · exact ⟨z, by rw [Function.update_of_ne e]; exact hz, rfl⟩
+      exact ⟨_, Function.update_self _ _ _, hy, hf, hr⟩
+    · exact ⟨z, by rw [Function.update_of_ne e]; exact hz, rfl, rfl, rfl⟩
 
 theorem getReply_eqPres (p : ObjRef) : PresR (@Eq (State Unit)) (getReply (Z := Unit) p) := by
   show PresR (@Eq (State Unit)) (getSimpleKo KernelObject.reply p)
@@ -306,7 +372,8 @@ theorem setReply_stepA {m : McState} {n : Nat} (p : ObjRef) (y' : Reply) {σ : S
   obtain ⟨a, ea⟩ := hn
   rw [ea] at hgo
   rw [e]
-  refine ⟨h.heapD rfl (fun _ _ _ x => x) (fun _ x => x) fun q => ?_, id, rfl, rfl, fun q z hz => ?_, fun q z j hz => ?_⟩
+  refine ⟨h.heapD rfl (fun _ _ _ x => x) (fun _ x => x) (NewScTcbA.of_nt (p := p)
+    (fun q e => Function.update_of_ne e _ _) (fun x0 e => by rw [hgo] at e; cases e)) fun q => ?_, id, rfl, rfl, fun q z hz => ?_, fun q z j hz => ?_, rfl⟩
   · show DObjA σ.idleThread q (σ.kheap q) (Function.update σ.kheap p _ q)
     by_cases eq : q = p
     · subst eq; rw [Function.update_self, hgo]; exact .reply _ _
@@ -314,7 +381,7 @@ theorem setReply_stepA {m : McState} {n : Nat} (p : ObjRef) (y' : Reply) {σ : S
   · have eq : q ≠ p := fun eq => by rw [eq, hgo] at hz; cases hz
     exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne eq]; exact hz, rfl⟩
   · have eq : q ≠ p := fun eq => by rw [eq, hgo] at hz; cases hz
-    exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne eq]; exact hz, rfl⟩
+    exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne eq]; exact hz, rfl, rfl, rfl⟩
 
 theorem setReplyObjRef_stepA {m : McState} {n : Nat} (u : (Option ObjRef → Option ObjRef) → Reply → Reply)
     (p : ObjRef) (v : Option ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
@@ -358,8 +425,8 @@ theorem tcbSchedDeq_stepA {m : McState} {n : Nat} (t : ObjRef) {σ : State Unit}
   have er : r = ((), { σ with readyQueues := fun d' p =>
       if d' = d ∧ p = pr then tcbSchedDequeue t q else σ.readyQueues d' p }) := hr
   rw [er]
-  refine ⟨h.heapD rfl (fun d' p y hy => ?_) (fun _ a => a) (fun _ => .same _), id, rfl, rfl,
-    fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl⟩⟩
+  refine ⟨h.heapD rfl (fun d' p y hy => ?_) (fun _ a => a) (NewScTcbA.of_kheap rfl) (fun _ => .same _), id, rfl, rfl,
+    fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl, rfl, rfl⟩, rfl⟩
   simp only at hy
   split_ifs at hy with hh
   · unfold tcbSchedDequeue at hy
@@ -389,12 +456,36 @@ theorem tcbReleaseRemove_stepA {m : McState} {n : Nat} (t : ObjRef) {σ : State 
     show ({ u.2 with releaseQueue := tcbSchedDequeue t qs } : State Unit) = _
     rw [h1]
   rw [er2]
-  refine ⟨h.heapD rfl (fun _ _ _ a => a) (fun y hy => ?_) (fun _ => .same _), id, rfl, rfl,
-    fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl⟩⟩
+  refine ⟨h.heapD rfl (fun _ _ _ a => a) (fun y hy => ?_) (NewScTcbA.of_kheap rfl) (fun _ => .same _), id, rfl, rfl,
+    fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl, rfl, rfl⟩, rfl⟩
   change y ∈ tcbSchedDequeue t qs at hy
   unfold tcbSchedDequeue at hy
   rw [← eqs]
   exact (List.mem_filter.1 hy).1
+
+/-- `tcb_release_remove` filters the thread out of the release queue (and may set the timer flag). -/
+theorem tcbReleaseRemove_memA (t : ObjRef) {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (tcbReleaseRemove (Z := Unit) t σ).1) :
+    ∃ b, r.2 = { σ with reprogramTimer := b, releaseQueue := tcbSchedDequeue t σ.releaseQueue } := by
+  unfold tcbReleaseRemove at hr
+  obtain ⟨qs, hqs, hr⟩ := eqPres_mem (PresR.gets _) hr
+  have eqs : qs = σ.releaseQueue := congrArg Prod.fst (show (qs, σ) = (σ.releaseQueue, σ) from hqs)
+  obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
+  have h1 : u.2 = { σ with reprogramTimer := u.2.reprogramTimer } := by
+    unfold NonDet.when at hu
+    split_ifs at hu
+    · have : u = ((), { σ with reprogramTimer := true }) := hu
+      rw [this]
+    · have : u = ((), σ) := hu
+      rw [this]
+  obtain ⟨q', hq', hr⟩ := mem_bindA.1 hr
+  have eq' : q' = (tcbSchedDequeue t qs, u.2) := hq'
+  subst eq'
+  have er : r = ((), { u.2 with releaseQueue := tcbSchedDequeue t qs }) := hr
+  refine ⟨u.2.reprogramTimer, ?_⟩
+  rw [er]
+  show ({ u.2 with releaseQueue := tcbSchedDequeue t qs } : State Unit) = _
+  rw [h1, eqs]
 
 theorem testReschedule_stepA {m : McState} {n : Nat} (t : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
     {r : Unit × State Unit} (hr : r ∈ (testReschedule (Z := Unit) t σ).1) : RStepA m n σ r.2 := by
@@ -409,10 +500,46 @@ theorem testReschedule_stepA {m : McState} {n : Nat} (t : ObjRef) {σ : State Un
     rw [this]
     exact RStepA.refl h
 
-/-- **`sched_context_donate`** of an SC that is not `idle_sc_ptr` to a thread that is not idle. -/
+/-- `tcb_sched_action tcb_sched_dequeue` leaves the release queue, the heap, the consumed time and the current SC
+alone. -/
+theorem tcbSchedDeq_rlA (t : ObjRef) {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (tcbSchedAction (Z := Unit) tcbSchedDequeue t σ).1) :
+    r.2.releaseQueue = σ.releaseQueue ∧ r.2.consumedTime = σ.consumedTime ∧ r.2.curSc = σ.curSc ∧
+      r.2.kheap = σ.kheap := by
+  unfold tcbSchedAction at hr
+  obtain ⟨d, -, hr⟩ := eqPres_mem (threadGet_eqPres _ t) hr
+  obtain ⟨pr, -, hr⟩ := eqPres_mem (threadGet_eqPres _ t) hr
+  have hq : PresR (@Eq (State Unit)) (getTcbQueue (Z := Unit) d pr) := by unfold getTcbQueue; eqpres
+  obtain ⟨q, hq', hr⟩ := eqPres_mem hq hr
+  obtain ⟨q', hq'', hr⟩ := mem_bindA.1 hr
+  have eq' : q' = (tcbSchedDequeue t q, σ) := hq''
+  subst eq'
+  have er : r = ((), { σ with readyQueues := fun d' p =>
+      if d' = d ∧ p = pr then tcbSchedDequeue t q else σ.readyQueues d' p }) := hr
+  rw [er]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- `test_reschedule` leaves the release queue alone. -/
+theorem testReschedule_rlA (t : ObjRef) {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (testReschedule (Z := Unit) t σ).1) : r.2.releaseQueue = σ.releaseQueue := by
+  unfold testReschedule at hr
+  obtain ⟨cur, -, hr⟩ := eqPres_mem (PresR.gets _) hr
+  obtain ⟨act, -, hr⟩ := eqPres_mem (PresR.gets _) hr
+  obtain ⟨flag, -, hr⟩ := eqPres_mem (PresR.pure _) hr
+  unfold NonDet.when at hr
+  split_ifs at hr
+  · have e := (rescheduleRequired_memA hr).1.1
+    rw [e]
+  · have : r = ((), σ) := hr
+    rw [this]
+
+/-- **`sched_context_donate`** of an SC that is not `idle_sc_ptr` to a thread that is not idle and in no release
+queue; (record edit #8b-C2, item 11) afterwards the thread's SC is `p` and `p`'s thread is the thread. -/
 theorem donate_stepA {m : McState} {n : Nat} {p t : ObjRef} {σ : State Unit} (h : LoopInvA σ m n)
-    (hp : p ≠ idleScPtr) (ht : t ≠ σ.idleThread)
-    {r : Unit × State Unit} (hr : r ∈ (schedContextDonate (Z := Unit) p t σ).1) : RStepA m n σ r.2 := by
+    (hp : p ≠ idleScPtr) (ht : t ≠ σ.idleThread) (hnr : t ∉ σ.releaseQueue)
+    {r : Unit × State Unit} (hr : r ∈ (schedContextDonate (Z := Unit) p t σ).1) :
+    RStepA m n σ r.2 ∧ (∃ x, r.2.kheap t = some (.tcb x) ∧ x.tcbSchedContext = some p) ∧
+      (∀ y k, r.2.kheap p = some (.schedContext y k) → y.scTcb = some t) := by
   unfold schedContextDonate at hr
   have hg : PresR (@Eq (State Unit)) (getScObjRef (Z := Unit) SchedContext.scTcb p) := by
     unfold getScObjRef
@@ -442,13 +569,13 @@ theorem donate_stepA {m : McState} {n : Nat} {p t : ObjRef} {σ : State Unit} (h
     obtain ⟨k, hk⟩ := this
     exact hp (h.sidle.f5 p y k hk (by rw [← efo, ef, ei]))
   obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
-  have S1 : RStepA m n σ u.2 := by
+  have S1 : RStepA m n σ u.2 ∧ ∀ y ∈ u.2.releaseQueue, y ∈ σ.releaseQueue := by
     unfold NonDet.when at hu
     split_ifs at hu with hne
     swap
     · have : u = ((), σ) := hu
       rw [this]
-      exact RStepA.refl h
+      exact ⟨RStepA.refl h, fun _ hh => hh⟩
     obtain ⟨f, hf, hu⟩ := eqPres_mem (PresR.assertOpt _) hu
     have ef : fo = some f := by
       cases hfo' : fo with
@@ -467,23 +594,53 @@ theorem donate_stepA {m : McState} {n : Nat} {p t : ObjRef} {σ : State Unit} (h
       unfold setTcbObjRef at hc
       obtain ⟨x, hx, ec⟩ := threadSet_memA _ _ hc
       rw [ec]
-      exact RStepA.tcbSc B.inv hx (by rw [B.idle, A.idle]; exact hfi) none
+      exact RStepA.tcbSc B.inv hx (by rw [B.idle, A.idle]; exact hfi) none (fun h0 => by cases h0)
     have D := testReschedule_stepA f C.inv hu
-    exact A.trans (B.trans (C.trans D))
+    refine ⟨A.trans (B.trans (C.trans D)), fun y hy => ?_⟩
+    have sC : c.2.releaseQueue = b.2.releaseQueue := by
+      unfold setTcbObjRef at hc
+      obtain ⟨x, hx, ec⟩ := threadSet_memA _ _ hc
+      rw [ec]
+    obtain ⟨bb, hbb⟩ := tcbReleaseRemove_memA f hb
+    rw [testReschedule_rlA f hu, sC, hbb] at hy
+    change y ∈ tcbSchedDequeue f a.2.releaseQueue at hy
+    unfold tcbSchedDequeue at hy
+    have := (List.mem_filter.1 hy).1
+    rw [(tcbSchedDeq_rlA f ha).1] at this
+    exact this
   obtain ⟨v, hv, hr⟩ := mem_bindA.1 hr
+  unfold setScObjRef at hv
+  obtain ⟨x2, k2, hk2, ev⟩ := updateSchedContext_memA _ _ hv
   have S2 : RStepA m n u.2 v.2 := by
-    unfold setScObjRef at hv
-    obtain ⟨x, k, hk, ev⟩ := updateSchedContext_memA _ _ hv
     rw [ev]
-    exact RStepA.updSc S1.inv hk hp rfl rfl rfl (Or.inr fun e => by
-      rw [S1.idle] at e
+    exact RStepA.updSc S1.1.inv hk2 hp rfl rfl rfl (Or.inr fun e => by
+      rw [S1.1.idle] at e
       exact ht (Option.some.inj e))
+  have shr : ∀ y ∈ v.2.releaseQueue, y ∈ σ.releaseQueue := fun y hy => by
+    have : v.2.releaseQueue = u.2.releaseQueue := by rw [ev]
+    rw [this] at hy
+    exact S1.2 y hy
+  unfold setTcbObjRef at hr
+  obtain ⟨x, hx, er⟩ := threadSet_memA _ _ hr
   have S3 : RStepA m n v.2 r.2 := by
-    unfold setTcbObjRef at hr
-    obtain ⟨x, hx, er⟩ := threadSet_memA _ _ hr
     rw [er]
-    exact RStepA.tcbSc S2.inv hx (by rw [S2.idle, S1.idle]; exact ht) (some p)
-  exact S1.trans (S2.trans S3)
+    exact RStepA.tcbSc S2.inv hx (by rw [S2.idle, S1.1.idle]; exact ht) (some p) (fun _ hq => absurd (shr t hq) hnr)
+  have hpt : p ≠ t := fun e => by
+    obtain ⟨y', h1⟩ : ∃ y', v.2.kheap p = some (.schedContext y' k2) :=
+      ⟨_, by rw [ev]; exact Function.update_self ..⟩
+    rw [e, hx] at h1
+    cases h1
+  refine ⟨S1.1.trans (S2.trans S3), ⟨{ x with tcbSchedContext := some p }, ?_, rfl⟩, fun y k hy => ?_⟩
+  · rw [er]; exact Function.update_self ..
+  · rw [er] at hy
+    change Function.update v.2.kheap t _ p = _ at hy
+    rw [Function.update_of_ne hpt, ev] at hy
+    change Function.update u.2.kheap p _ p = _ at hy
+    rw [Function.update_self] at hy
+    have := Option.some.inj hy
+    injection this with h1 h2
+    rw [← h1]
+    rfl
 
 /-- **`reply_unlink_sc`** of an SC that is not `idle_sc_ptr`. -/
 theorem replyUnlinkSc_stepA {m : McState} {n : Nat} {p rp : ObjRef} {σ : State Unit} (h : LoopInvA σ m n)
@@ -673,7 +830,7 @@ theorem replyRemove_stepA {m : McState} {n : Nat} {t rp : ObjRef} {σ : State Un
     obtain ⟨I, K, Kt, hin, hre, nsw⟩ := replyUnlinkTcb_stepA S.inv hy (by rw [es]; exact blk.2.2.2.2) oy hw
     refine ⟨I, fun q z k hz => ?_, fun q z ne hz => ?_, hin, hre, fun h0 => nsw (S.ns h0)⟩
     · obtain ⟨z', hz', e⟩ := S.sc q z k hz
-      exact ⟨z', K q z' k hz', e⟩
+      exact ⟨z', K q z' k hz', e.1⟩
     · obtain ⟨z', hz', e⟩ := S.st q z hz
       exact ⟨z', Kt q z' ne hz', e⟩
   cases so with
@@ -708,11 +865,19 @@ theorem replyRemove_stepA {m : McState} {n : Nat} {t rp : ObjRef} {σ : State Un
     obtain ⟨cs, -, hr⟩ := eqPres_mem hg2 hr
     obtain ⟨a, ha, hr⟩ := mem_bindA.1 hr
     have A := replyUnlinkSc_stepA h hp ha
+    have hnr : t ∉ a.2.releaseQueue := fun hq => by
+      obtain ⟨xa, hxa, hrun⟩ := A.inv.sinv.rlsRun t hq
+      obtain ⟨ya, hya, esa⟩ := A.st t x hk
+      rw [hxa] at hya
+      have := KernelObject.tcb.inj (Option.some.inj hya)
+      subst this
+      rw [esa, blk.2.2.2.2] at hrun
+      cases hrun
     obtain ⟨w, hw, hr⟩ := mem_bindA.1 hr
     have B : RStepA m n a.2 w.2 := by
       unfold NonDet.when at hw
       split_ifs at hw
-      · exact donate_stepA A.inv hp (by rw [A.idle]; exact off.idle) hw
+      · exact (donate_stepA A.inv hp (by rw [A.idle]; exact off.idle) hnr hw).1
       · have : w = ((), a.2) := hw
         rw [this]
         exact RStepA.refl A.inv

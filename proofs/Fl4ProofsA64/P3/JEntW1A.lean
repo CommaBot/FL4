@@ -516,6 +516,9 @@ theorem w1_sinvXA : SInvXA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e⟩ <;> cases e
     · simp [rootScA]
     · simp [idleScObjA]
+  zc _ _ _ _ h := by cases h
+  rlsRun _ h := by cases h
+  curScReady hc := absurd rfl hc
   irqN := w1_specIrqA hL hK P
 
 /-! ## The slot apartness and the entry relation at `w1` -/

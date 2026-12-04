@@ -58,7 +58,7 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     (s : S) (a : A) (σ : State Unit) {stack : U64 → List U64}
     (H : IpcSchedRelA st Z m κ s σ) (RN : NtfnStateRel N Z.T (L.mem s) σ)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     {t : U64} (ht : t ∈ Z.T) {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hReply : ∀ r', x.tcbState = .blockedOnReply r' → ∃ r ∈ R, specPtr r = r' ∧
       ∃ xr, σ.kheap r' = some (.reply xr) ∧ xr.replyTcb = some (specPtr t) ∧ ScReplyCovA Z.C m σ r')
@@ -104,6 +104,9 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     refine w1.mem_eq (field_aligned (H0.core.tcbs u hu) ?_ ?_) (suspendOffTcbA H0.toSchedSRN hP hu hK)
     · rcases hK with rfl | rfl | rfl <;> simp
     · rcases hK with rfl | rfl | rfl <;> simp
+  have hoffF : ∀ u ∈ Z.T, L.mem r.1 (flagsA u) = L.mem s (flagsA u) := fun u hu =>
+    w1.mem_eq (field_aligned (H0.core.tcbs u hu) (K := 3456#u64) (by decide) (by decide))
+      (suspendOffFlagsA H0.toSchedSRN hP hu)
   -- FAULT_IP := NEXT_IP
   refine WP.spec_bind (suspendRestartPcA hP P RN1 H1 HE1 HS1 ht hk1) ?_
   rintro s3 ⟨σ3, hpc, Hpc⟩
@@ -128,17 +131,28 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     by_cases h : u = t
     · subst u; omega
     · have := tcb_disj PE ht hu h; omega
+  have hoff3F : ∀ u ∈ Z.T, L.mem s3 (flagsA u) = L.mem s (flagsA u) := fun u hu => by
+    have hua := H0.core.tcbs u hu
+    have hv : (flagsA u).val = u.val + 3456 := by
+      rw [show flagsA u = wa u 3456#u64 from rfl, Notif.tfield_val hua (by decide)]; rfl
+    rw [← hoffF u hu]
+    refine Hpc.wr.mem_eq (field_aligned hua (K := 3456#u64) (by decide) (by decide)) (fun e => ?_)
+    have e' := congrArg UScalar.val e
+    rw [hv, hrv] at e'
+    by_cases h : u = t
+    · subst u; omega
+    · have := tcb_disj PE ht hu h; omega
   -- MCP and yield links
   have htcb3 : ∀ u ∈ Z.T, ∀ y, σ.kheap (specPtr u) = some (.tcb y) →
       ∃ y', σ3.kheap (specPtr u) = some (.tcb y') ∧ y'.tcbMcpriority = y.tcbMcpriority ∧
-        y'.tcbYieldTo = y.tcbYieldTo := by
+        y'.tcbYieldTo = y.tcbYieldTo ∧ y'.tcbFlags = y.tcbFlags := by
     intro u _ y hy
     obtain ⟨y1, hy1, e1⟩ := K1.tcb _ _ hy
     by_cases e : specPtr u = specPtr t
     · rw [e, hk1] at hy1
       cases hy1
-      exact ⟨x3, by rw [e]; exact hk3, by rw [hx3, e1], by rw [hx3, e1]⟩
-    · exact ⟨y1, by rw [Hpc.far _ e]; exact hy1, by rw [e1], by rw [e1]⟩
+      exact ⟨x3, by rw [e]; exact hk3, by rw [hx3, e1], by rw [hx3, e1], by rw [hx3, e1]⟩
+    · exact ⟨y1, by rw [Hpc.far _ e]; exact hy1, by rw [e1], by rw [e1], by rw [e1]⟩
   have hsc3 : ∀ c ∈ Z.C, ∃ y n y', σ.kheap (scNameA m c) = some (.schedContext y n) ∧
       σ3.kheap (scNameA m c) = some (.schedContext y' n) ∧ y'.scYieldFrom = y.scYieldFrom := by
     intro c hc'
@@ -148,7 +162,8 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     rw [Hpc.far _ (fun h => by rw [h, hk1] at hy'; cases hy')]
     exact hy'
   obtain ⟨M3, Y3⟩ := yieldFrameA (mem' := L.mem s3) (σ' := σ3) M Y
-    (fun u hu => hoff3 u hu 3440#u64 (Or.inl rfl)) (fun u hu => hoff3 u hu 3472#u64 (Or.inr (Or.inl rfl)))
+    (fun u hu => ⟨hoff3 u hu 3440#u64 (Or.inl rfl), hoff3F u hu⟩)
+    (fun u hu => hoff3 u hu 3472#u64 (Or.inr (Or.inl rfl)))
     htcb3 hsc3
   have hon3 : L.mem s3 (affA t) = L.cpu s3 := by
     rw [w13.2.1, ← hon]
@@ -177,7 +192,8 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
       NtfnStateRel N Z.T (L.mem s9) σ9 ∧ EpStateRel Z.T E R Bf (L.mem s9) σ9 ∧
         ReplyStackRelA (L.mem s9) R Z.C σ9 (scNameA m) stk1 ∧ StEqA Z.T (L.mem s9) σ9 ∧
         (∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3520#u64) →
-          L.mem s9 (wa u K) = L.mem s0 (wa u K)) := by
+          L.mem s9 (wa u K) = L.mem s0 (wa u K)) ∧
+        (∀ u ∈ Z.T, L.mem s9 (flagsA u) = L.mem s0 (flagsA u)) := by
     intro s0 s9 σ0 σ9 Q9 R9 H9 w hkh hms RN0 E0 S0 T0
     have KV : Endp.KView σ0 σ9 := ⟨fun _ _ h => by rw [hkh]; exact h, fun _ z h => ⟨z, by rw [hkh]; exact h, rfl⟩,
       fun _ z h => ⟨z, by rw [hkh]; exact h, rfl, rfl, rfl, rfl, rfl⟩, by rw [hms]⟩
@@ -191,7 +207,9 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
         ⟨fun _ _ h => by rw [hkh]; exact h, fun _ z h => ⟨z, by rw [hkh]; exact h, rfl, rfl, rfl⟩⟩,
       E0.frame PE (epFrameOfMcsA H9 P (σ := σ0) (σ' := σ0) ⟨w, SKeepA.refl _, SSzA.refl _⟩ rfl).1 KV,
       S0.frame (fun d hd => ?_) (fun c _ y k hy => ⟨y, k, by rw [hkh]; exact hy, rfl⟩)
-        (fun d _ y hy => ⟨y, by rw [hkh] at hy; exact hy, rfl⟩), fun u hu y hy => ?_, fun u hu K hK => ?_⟩
+        (fun d _ y hy => ⟨y, by rw [hkh] at hy; exact hy, rfl⟩), fun u hu y hy => ?_, fun u hu K hK => ?_,
+      fun u hu => w.mem_eq (field_aligned (H9.core.tcbs u hu) (K := 3456#u64) (by decide) (by decide))
+        (yieldFlagsNotMWrA H9 hu)⟩
     · have n := replyNextPlaceA (Z := Z) PE hd
       have p := replyPrevPlaceA (Z := Z) PE hd
       exact ⟨w.mem_eq n.1 (replyBlockOffMWrA H9 P hd (by omega) (by omega)),
@@ -225,7 +243,7 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
           field_ne hua hva (by decide) (by decide) (fun _ => by decide),
           field_ne hua hva (by decide) (by decide) (fun _ => by decide)⟩
   have T3 : StEqA Z.T (L.mem s3) σ3 := fun u hu y hy => (Hpc.ep.at_tcb hu hy).st
-  obtain ⟨RN4, E4, S4, T4, off4⟩ := frame s3 s4 σ3 σ4 Q RR H3.toSchedSRN F4.wr hk4h hms4 Hpc.ntfn Hpc.ep
+  obtain ⟨RN4, E4, S4, T4, off4, offF4⟩ := frame s3 s4 σ3 σ4 Q RR H3.toSchedSRN F4.wr hk4h hms4 Hpc.ntfn Hpc.ep
     Hpc.stk T3
   -- release_remove
   have hon4 : L.mem s4 (affA t) = L.cpu s4 := by
@@ -239,15 +257,16 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
   have hms5 : σ5.machineState = σ4.machineState := by rw [hσ5]; rfl
   have hrq5 : σ5.readyQueues = σ4.readyQueues := by rw [hσ5]; rfl
   have hnr5 : specPtr t ∉ σ5.releaseQueue := by rw [hσ5]; exact releaseRemoveStA_notMem _ _
-  obtain ⟨RN5, E5, S5, T5, off5⟩ := frame s4 s5 σ4 σ5 _ RR H4N F5.wr hk5h hms5 RN4 E4 S4 T4
+  obtain ⟨RN5, E5, S5, T5, off5, offF5⟩ := frame s4 s5 σ4 σ5 _ RR H4N F5.wr hk5h hms5 RN4 E4 S4 T4
   have hmy : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64) → L.mem s5 (wa u K) = L.mem s3 (wa u K) :=
     fun u hu K hK => by
       have hK' : K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3520#u64 := hK.imp id Or.inl
       rw [off5 u hu K hK', off4 u hu K hK']
   have hk53 : σ5.kheap = σ3.kheap := hk5h.trans hk4h
   obtain ⟨M5, Y5⟩ := yieldFrameA (mem' := L.mem s5) (σ' := σ5) M3 Y3
-    (fun u hu => hmy u hu 3440#u64 (Or.inl rfl)) (fun u hu => hmy u hu 3472#u64 (Or.inr rfl))
-    (fun u _ y hy => ⟨y, by rw [hk53]; exact hy, rfl, rfl⟩)
+    (fun u hu => ⟨hmy u hu 3440#u64 (Or.inl rfl), by rw [offF5 u hu, offF4 u hu]⟩)
+    (fun u hu => hmy u hu 3472#u64 (Or.inr rfl))
+    (fun u _ y hy => ⟨y, by rw [hk53]; exact hy, rfl, rfl, rfl⟩)
     (fun c hc' => by
       obtain ⟨y, n, hy, -⟩ := H3.scr.sc c hc'
       exact ⟨y, n, y, hy, by rw [hk53]; exact hy, rfl⟩)
@@ -351,12 +370,13 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     rw [hkh7, updKSc_same]
   have h7far : ∀ q, q ≠ specPtr t → σ7.kheap q = σ6.kheap q := fun q hq => by
     rw [hkh7, updKSc_kheap, Function.update_of_ne hq]
-  have off7 : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64) → L.mem s7 (wa u K) = L.mem s6 (wa u K) := by
+  have off7 : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3456#u64) →
+      L.mem s7 (wa u K) = L.mem s6 (wa u K) := by
     intro u hu K hK
     have hua := PE.tcb u hu
-    have hKv : K.val = 3440 ∨ K.val = 3472 := by rcases hK with rfl | rfl <;> simp
+    have hKv : K.val = 3440 ∨ K.val = 3472 ∨ K.val = 3456 := by rcases hK with rfl | rfl | rfl <;> simp
     have hv : (wa u K).val = u.val + K.val := Notif.tfield_val hua (by omega)
-    refine w7.mem_eq (field_aligned (H6.core.tcbs u hu) (by omega) (by rcases hK with rfl | rfl <;> simp))
+    refine w7.mem_eq (field_aligned (H6.core.tcbs u hu) (by omega) (by rcases hK with rfl | rfl | rfl <;> simp))
       (fun h => ?_)
     rcases h with h | h
     · have h' := congrArg UScalar.val h
@@ -375,13 +395,14 @@ theorem suspend_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
       rw [h] at hK'
       omega
   obtain ⟨M7, Y7⟩ := yieldFrameA (mem' := L.mem s7) (σ' := σ7) M6 Y6
-    (fun u hu => off7 u hu 3440#u64 (Or.inl rfl)) (fun u hu => off7 u hu 3472#u64 (Or.inr rfl))
+    (fun u hu => ⟨off7 u hu 3440#u64 (Or.inl rfl), off7 u hu 3456#u64 (Or.inr (Or.inr rfl))⟩)
+    (fun u hu => off7 u hu 3472#u64 (Or.inr (Or.inl rfl)))
     (fun u _ y hy => by
       by_cases e : specPtr u = specPtr t
       · rw [e, hk6] at hy
         cases hy
-        exact ⟨{ x6 with tcbState := .inactive }, by rw [e]; exact h7t, rfl, rfl⟩
-      · exact ⟨y, by rw [h7far _ e]; exact hy, rfl, rfl⟩)
+        exact ⟨{ x6 with tcbState := .inactive }, by rw [e]; exact h7t, rfl, rfl, rfl⟩
+      · exact ⟨y, by rw [h7far _ e]; exact hy, rfl, rfl, rfl⟩)
     (fun c hc' => by
       obtain ⟨y, n, hy, -⟩ := H6.scr.sc c hc'
       exact ⟨y, n, y, hy, by rw [h7far _ (fun h => by rw [h, hk6] at hy; cases hy)]; exact hy, rfl⟩)

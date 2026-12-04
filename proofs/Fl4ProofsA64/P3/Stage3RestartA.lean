@@ -177,14 +177,16 @@ theorem JStage3A.of_restartCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) (wa u K) = L.mem s (wa u K) := by
     intro u hu K h1 h2 h3
     exact mem_wr_ne' sA (field_aligned (J.sr.core.tcbs u hu) h1 h2) (O.fld u hu K h1 (fun _ => h3)).symm
-  have mcp : McpRelA Z.T (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (stUpdA σ σ.curThread x .restart) :=
+  have mcp : McpRelA Z.T m (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (stUpdA σ σ.curThread x .restart) :=
     fun u hu => by
-      obtain ⟨y, hy, e⟩ := J.mcp u hu
+      obtain ⟨y, hy, e, hf⟩ := J.mcp u hu
       obtain ⟨q, hq⟩ := kT _ y hy
-      refine ⟨_, hq, ?_⟩
-      unfold mcpA at e ⊢
-      rw [tw u hu _ (by simp) (by simp) (by simp)]
-      exact e
+      refine ⟨_, hq, ?_, fun g => (hf g).keep ?_ rfl⟩
+      · unfold mcpA at e ⊢
+        rw [tw u hu _ (by simp) (by simp) (by simp)]
+        exact e
+      · unfold flagsA
+        exact tw u hu _ (by simp) (by simp) (by simp)
   have ye : ∀ u ∈ Z.T, L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) (yieldA u) = L.mem s (yieldA u) :=
     fun u hu => by unfold yieldA; exact tw u hu _ (by simp) (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART))

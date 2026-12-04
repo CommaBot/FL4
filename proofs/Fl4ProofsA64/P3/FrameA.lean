@@ -839,6 +839,9 @@ structure SchedSameA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   csc : σ'.curSc = σ.curSc
   rq : σ'.readyQueues = σ.readyQueues
   rls : σ'.releaseQueue = σ.releaseQueue
+  /-- (record edit #8b-C2, item 11) The time and the consumed time are kept. -/
+  time : σ'.curTime = σ.curTime
+  cons : σ'.consumedTime = σ.consumedTime
 
 theorem SchedSameA.tcb {σ σ' : Fl4SpecA64.State Unit} (H : SchedSameA σ σ') {p : Fl4SpecA64.ObjRef}
     {x : Fl4SpecA64.Tcb} : σ'.kheap p = some (.tcb x) ↔ σ.kheap p = some (.tcb x) := H.kh p _ (Or.inl ⟨x, rfl⟩)
@@ -871,6 +874,15 @@ theorem SInvXA.of_spec {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     obtain ⟨x, e⟩ := h.rls t ht
     exact ⟨x, H.tcb.2 e⟩
   rpos p y k e a := h.rpos p y k (H.sc.1 e) a
+  zc := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
+    (fun t x' e => ⟨x', H.tcb.1 e, rfl⟩) (fun t x e _ => ⟨x, H.tcb.2 e, id⟩)
+    (fun y k e => ⟨y, H.sc.1 e, fun a => ⟨a, id⟩⟩)).1
+  rlsRun := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
+    (fun t x' e => ⟨x', H.tcb.1 e, rfl⟩) (fun t x e _ => ⟨x, H.tcb.2 e, id⟩)
+    (fun y k e => ⟨y, H.sc.1 e, fun a => ⟨a, id⟩⟩)).2.1
+  curScReady := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
+    (fun t x' e => ⟨x', H.tcb.1 e, rfl⟩) (fun t x e _ => ⟨x, H.tcb.2 e, id⟩)
+    (fun y k e => ⟨y, H.sc.1 e, fun a => ⟨a, id⟩⟩)).2.2
   irqN := hI
 
 end

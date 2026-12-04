@@ -47,7 +47,7 @@ private theorem entryReadyCurrentA {σ : State Unit} {t p : ObjRef} {x : Tcb} {y
 the late head postpones it. The physical SC and TCB are local. -/
 theorem entryRequeue_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {t sc : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
-    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T (L.mem s) σ)
+    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T m (L.mem s) σ)
     (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
     (hon : L.mem s (affA t) = L.cpu s) (hcore : L.mem s (scCoreA sc) = L.cpu s)
@@ -174,7 +174,7 @@ set_option maxRecDepth 2048 in
 theorem end_timeslice_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {t sc : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
     {Clock : A → MachineState → Prop} (clock : Clock a σ.machineState) (I : ActIdleA σ)
-    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
     (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
     (hon : L.mem s (affA t) = L.cpu s) (hcore : L.mem s (scCoreA sc) = L.cpu s)
@@ -298,7 +298,7 @@ timeout leaf is read (validity) but never sent. -/
 theorem end_timeslice_noSendA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {t sc : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
     {Clock : A → MachineState → Prop} (clock : Clock a σ.machineState) (I : ActIdleA σ)
-    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
     (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
     (hon : L.mem s (affA t) = L.cpu s) (hcore : L.mem s (scCoreA sc) = L.cpu s)
