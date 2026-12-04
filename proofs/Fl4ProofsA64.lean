@@ -1991,3 +1991,5 @@ import Fl4ProofsA64.P3.Stage3TimeoutSendBlkA
 import Fl4ProofsA64.P3.Stage3KEntrySendBlkA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.Stage3IdleSchedA
+import Fl4ProofsA64.P3.Stage3ReplyFaultClrA
+import Fl4ProofsA64.P3.Stage3ReplyFaultMidA
