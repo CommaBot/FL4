@@ -181,7 +181,7 @@ theorem schedContextSetInactive_tmA (p : ObjRef) : NdTmA (schedContextSetInactiv
         (scRefillMaxUpdate (fun _ => 0) (scRefillsUpdate (fun _ => []) y)) n)) } := by
       rw [e2, e1]; simp [Function.update_idem]
     rw [e]
-    exact scW_tmA hy (fun h => by simp [scActive] at h)
+    exact scW_tmA hy (fun h => by simp [scActive, activeSc, scRefillMaxUpdate] at h)
   have T34 : NdTmA (do
       updateSchedContext (Z := Unit) p (scBudgetUpdate fun _ => 0)
       updateSchedContext (Z := Unit) p (scSporadicUpdate fun _ => false)) :=
