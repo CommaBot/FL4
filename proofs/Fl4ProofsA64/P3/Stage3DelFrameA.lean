@@ -43,7 +43,8 @@ theorem BodyOKA.toPre {σ : State Unit} {m : McState} (h : BodyOKA σ m) : BodyP
 
 /-- **The per-step frame the hooks prove** (internals not frozen; see `BodyOKA.stepA`): current thread, time fields,
 consumed time and current SC kept; the release queue only shrinks; the current SC object keeps refills / max / thread
-or (for a non-idle current SC) is deactivated; the action is kept or `chooseNewThread` (never a switch); a resuming
+or (for a non-idle current SC) is deactivated, or keeps refills / max and names only a thread outside the release
+queue (a reply's SC donation); the action is kept or `chooseNewThread` (never a switch); a resuming
 current thread keeps its state. Time moves only at the preemption point, which has its own step. -/
 structure DelStepA (σ σ' : State Unit) : Prop where
   cur : σ'.curThread = σ.curThread
@@ -54,7 +55,8 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   rel : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue
   sc : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
     ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
-      (σ.curSc ≠ idleScPtr ∧ scActive y' = false))
+      (σ.curSc ≠ idleScPtr ∧ scActive y' = false) ∨
+      (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ ∀ o, y'.scTcb = some o → o ∉ σ'.releaseQueue))
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
   ctSt : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
     ∃ x0, σ.kheap σ.curThread = some (.tcb x0) ∧ x.tcbState = x0.tcbState
@@ -92,7 +94,8 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
   have key : ∀ y' n, σ'.kheap σ'.curSc = some (.schedContext y' n) →
       ∃ y, σ.kheap σ.curSc = some (.schedContext y n) ∧
         ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
-          (σ.curSc ≠ idleScPtr ∧ scActive y' = false)) := by
+          (σ.curSc ≠ idleScPtr ∧ scActive y' = false) ∨
+        (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ ∀ o, y'.scTcb = some o → o ∉ σ'.releaseQueue)) := by
     intro y' n hy'
     rw [k.csc] at hy'
     obtain ⟨y, hy, hc⟩ := k.sc y' n hy'
@@ -108,7 +111,11 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
     rw [k.time, k.last]; exact this
   · obtain ⟨y, hy, hc⟩ := key y' n hk
     rw [k.csc] at hg
-    rcases hc with ⟨e1, e2, -⟩ | ⟨hni, hf⟩
+    have hc' : (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax) ∨
+        (σ.curSc ≠ idleScPtr ∧ scActive y' = false) := by
+      rcases hc with ⟨e1, e2, -⟩ | h | ⟨e1, e2, -⟩
+      exacts [Or.inl ⟨e1, e2⟩, Or.inr h, Or.inl ⟨e1, e2⟩]
+    rcases hc' with ⟨e1, e2⟩ | ⟨hni, hf⟩
     · have hg' : σ.curSc = idleScPtr ∨ scActive y = true := by
         rcases hg with h | h
         · exact Or.inl h
@@ -141,11 +148,13 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
   · rw [k.csc]; exact B.scNotIdle (fun e => h (k.csc.trans e))
   · obtain ⟨y, hy, hc⟩ := key y' n hk
     rw [k.csc] at hni
-    rcases hc with ⟨e1, e2, e3⟩ | ⟨-, hf⟩
+    rcases hc with ⟨e1, e2, e3⟩ | ⟨-, hf⟩ | ⟨-, -, hn⟩
+    rotate_left
+    · rw [hf] at hac; cases hac
+    · exact hn o ho
     · rw [e3] at ho
       have hac' : scActive y = true := by rw [← ha _ _ e2]; exact hac
       exact fun hm => B.owner y n hy hac' hni (by rw [← k.cons]; exact hcn) o ho (k.rel _ hm)
-    · rw [hf] at hac; cases hac
   
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
