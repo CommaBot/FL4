@@ -90,7 +90,7 @@ theorem JAtZAX.of_lowerA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
   have hSR := StateRelA.setCn (σ' := setObjA σ (specPtr q) (.cnode idx.length (Function.update cs idx (some sc))))
     J.1.st hP1 hth hk rfl hca' hcapo rfl
   have HS : SpecSlotA σ (setObjA σ (specPtr q) (.cnode idx.length (Function.update cs idx (some sc)))) :=
-    SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have C1 := J.1.cdt
   have hC : CdtRelA st Z.th (L.wr (L.wr s (cslotAddrA (specPtr q, idx)) w0) (wa (cslotAddrA (specPtr q, idx)) 8#u64) w1)
       (setObjA σ (specPtr q) (.cnode idx.length (Function.update cs idx (some sc)))) Z.G :=
@@ -1002,6 +1002,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
         rw [this]
         exact fAl t ht _ (by simp) (by simp)
       bufOff := bufOff2
+      curVcpuNone := H2.vcur.trans J.curVcpuNone
       j5 := j5'
       j7 := j72
       vsOk := by

@@ -761,6 +761,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       irqS := by rw [eτ']; rfl
       irqN := irqN
       asid := by rw [eτ']; rfl
+      vcur := by rw [eτ']; rfl
       cdt := cdt
       orig := orig }
   have SSm : SchedSameA σ τ :=
@@ -971,13 +972,14 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])
       irqS := by rw [e2]
       irqN := by rw [e2]
       asid := by rw [e2]
+      vcur := by rw [e2]
       cdt := by rw [e2]
       orig := by rw [e2] }
   have SSz : SSzA σ σ2 := fun q y n h => ⟨y, by rw [← kh]; exact h⟩

@@ -16,8 +16,9 @@ FL4's `timer::fire` / `sched::awaken` are architecture-independent
   timer).
 * `fl4TimerFires`: any finite sequence of fired timers (none included).
 * `fl4Awaken`: the nondeterministic step with every `fl4TimerFires`
-  outcome; it does not fail. `Ext/Entry`'s `fl4CallKernel` runs it before
-  `schedule` (whose own `awaken` is l4v's release-queue one).
+  outcome; it does not fail. `Ext/SchedTail`'s `fl4Schedule` (which
+  `Ext/Entry`'s `fl4CallKernel` runs) starts with it, before l4v's
+  release-queue `awaken`.
 
 The ported modules are not changed.
 -/

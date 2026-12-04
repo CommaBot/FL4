@@ -239,6 +239,7 @@ theorem utRt_asmAll0A
       vcOS := R6.vcOS
       userFr := utVc_userFrA Hτ R6.userFr
       bfSpec := J.bfSpec
+      curVcpuNone := Hτ.vcur.trans (KSp.vcur.trans J.curVcpuNone)
       j5 := j5
       j7 := SO.j7 }
 

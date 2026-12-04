@@ -82,7 +82,8 @@ theorem utRt_specInA
       orig := orig
       cnode := cnode
       tcb := fun q y h => ?_
-      asid := G.asid }
+      asid := G.asid
+      vcur := G.vcur }
   · show utRtThA Z.th false nt us aligned win q = some k
     rw [utRtTh_oldA (fun c => by rw [hfree q c] at h; cases h)]
     exact h

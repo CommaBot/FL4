@@ -562,6 +562,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       origLive := utDrop_origLiveA J.origLive J.nullOrig C.nullSlots
       nullOrig := utDrop_nullOrigA J.nullOrig
       sidle := utDrop_sidleA J.sidle (fun c hc => C.idleOf c (lt_of_lt_of_le hc (Fact.out)))
+      curVcpuNone := J.curVcpuNone
       j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
       j7 := j7'
       ipcTh := ⟨fun q h => dropThA_someA.2 ⟨h.2, J.ipcTh.1 q h.1⟩,

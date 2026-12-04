@@ -81,6 +81,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
       irqS := by rw [eτ']; rfl
       irqN := irqN
       asid := by rw [eτ']; rfl
+      vcur := by rw [eτ']; rfl
       cdt := cdt
       orig := orig }
   have SSm : SchedSameA σ τ :=

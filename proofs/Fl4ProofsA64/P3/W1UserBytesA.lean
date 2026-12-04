@@ -128,6 +128,7 @@ theorem SpecSameA_withUmA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ : Fl4SpecA64
   dom := rfl
   domT := rfl
   asid := rfl
+  vcur := rfl
   kh _ _ := rfl
   ext _ _ h _ := h
   cdt := rfl

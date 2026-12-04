@@ -45,6 +45,8 @@ structure UtAsmSpecInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
     (∃ cs0, σ.kheap q = some (.cnode r cs0) ∧ wellFormedCnodeN r cs0) ∨ Z'.th (fl4Ptr q) = some (.cnode r)
   tcb : ∀ q y, σ'.kheap q = some (.tcb y) → (∃ y0, σ.kheap q = some (.tcb y0)) ∨ Z'.th (fl4Ptr q) = some .tcb
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  /-- (record edit #7) -/
+  vcur : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu
 
 /-- The spec-side fields of the grown record. -/
 structure UtAsmSpecOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (OS' : Set U64) (ia ie : Nat)

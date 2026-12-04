@@ -20,7 +20,7 @@ theorem tcbUpd_frameA {σ : State Unit} {t : ObjRef} {y y' : Tcb} (hy : σ.kheap
     (hy' : TcbSlotKeepA y y') : SchedFrameA σ (updKSc σ t (.tcb y')) := by
   have key : ∀ p, (updKSc σ t (.tcb y')).kheap p = if p = t then some (.tcb y') else σ.kheap p := by
     intro p; simp only [updKSc_kheap, Function.update_apply]
-  refine ⟨⟨fun p => ?_, rfl, rfl, rfl, rfl, rfl⟩, fun p z k hp => ?_, rfl⟩
+  refine ⟨⟨fun p => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p z k hp => ?_, rfl⟩
   · rw [key p]
     by_cases e1 : p = t
     · subst e1; exact Or.inr (Or.inl ⟨y, y', hy, by simp, hy'⟩)

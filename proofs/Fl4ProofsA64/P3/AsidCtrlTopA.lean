@@ -1731,6 +1731,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       repr := hSS5.repr.trans (hSS3.repr)
       dom := hSS5.dom.trans (hSS3.dom)
       domT := hSS5.domT.trans (hSS3.domT)
+      vcur := hSS5.vcur.trans (hSS3.vcur)
       asid := hSS5.asid.trans (hSS3.asid) }
   have hTcbKeep6 : TcbKeepA Z.T σ1 σ6 := by
     intro t ht x hx1

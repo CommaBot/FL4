@@ -206,6 +206,7 @@ theorem JStage3A.of_ntfnQuietA
       irqS := rfl
       irqN := rfl
       asid := rfl
+      vcur := rfl
       cdt := rfl
       orig := rfl }
   have SSz : SSzA σ σ' := fun q y k h => ⟨y, backK q _ h (fun _ e => by cases e)⟩

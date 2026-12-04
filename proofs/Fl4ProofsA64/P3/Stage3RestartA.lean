@@ -133,6 +133,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       irqS := rfl
       irqN := rfl
       asid := rfl
+      vcur := rfl
       cdt := rfl
       orig := rfl }
   have SSz : SSzA σ (stUpdA σ σ.curThread x .restart) := fun p y n h =>
