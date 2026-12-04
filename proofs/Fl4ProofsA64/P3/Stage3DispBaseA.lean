@@ -37,8 +37,8 @@ def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (ar
     (cptr : Fl4SpecA64.CapRef) (slot : Fl4SpecA64.CslotPtr) (cap : Fl4SpecA64.Cap)
     (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef)
     (σ σ' : Fl4SpecA64.State Unit) : Prop :=
-  ∃ oper σ1, (fl4DecodeInvocation (Z := Unit) calling false label args cptr slot cap excaps buffer).run σ =
-      ({(.ok oper, σ)}, False) ∧
+  ∃ oper σ1, (.ok oper, σ) ∈
+      ((fl4DecodeInvocation (Z := Unit) calling false label args cptr slot cap excaps buffer).run σ).1 ∧
     setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
     if done then
       ∃ reply, (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
@@ -62,11 +62,12 @@ structure FrontPinA (th : TypedHeapA) (σ : State Unit) (slot : U64) (mi : Messa
   hex : (lookupExtraCaps (Z := Unit) σ.curThread buffer mi).run σ = ({(.ok excaps, σ)}, False)
   hargs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)
 
-/-- **[J] The pin of an arm's spec operation**: the spec decode of the actual cap and message returns `oper`. -/
+/-- **The pin of an arm's spec operation**: the spec decode of the actual cap and message has the outcome `oper`
+(membership: l4v's ASID-pool assign picks any free ASID). Discharged by `P3/Stage3Pin{Vs,Cn}A`. -/
 def DecPinA (calling : Bool) (th : TypedHeapA) (σ : State Unit) (slot : U64) (oper : Fl4Invocation) : Prop :=
   ∃ mi sl c excaps buffer args, FrontPinA th σ slot mi sl c excaps buffer args ∧
-    ∀ cptr : CapRef, (fl4DecodeInvocation (Z := Unit) calling false mi.miLabel args cptr sl c excaps buffer).run σ =
-      ({(.ok oper, σ)}, False)
+    ∀ cptr : CapRef, (.ok oper, σ) ∈
+      ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel args cptr sl c excaps buffer).run σ).1
 
 /-- **`InvSpecA` from a pinned operation** and its perform from the restarted state. -/
 theorem InvSpecA.ofPin {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ σ1 σ' : State Unit} {slot : U64}
@@ -111,6 +112,15 @@ def A64RelS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m ∧
     Sched.BodyOKA σ m
 
+/-- **`DispPostA` with a successful decode** (every arm of the VSpace and CNode groups). -/
+def DispPostOkA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
+    (m : Fl4SpecA64.McState) (lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
+  ∃ (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
+    syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (core.result.Result.Ok (), s', a') ∧
+      Out σ' ∧ L.curW s' = L.curW s ∧ A64RelS3 st AR ar nA n Cs s' a' σ' m
+
 /-- **One invocation's result** (module docstring). -/
 def DispPostA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
     (m : Fl4SpecA64.McState) (lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
@@ -120,6 +130,14 @@ def DispPostA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n 
       Out σ' ∧ L.curW s' = L.curW s ∧ A64RelS3 st AR ar nA n Cs s' a' σ' m
 
 variable {st}
+
+theorem DispPostOkA.post {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
+    {a : A} {m : Fl4SpecA64.McState} {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : Fl4SpecA64.State Unit → Prop}
+    (h : DispPostOkA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out) :
+    DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out :=
+  let ⟨s', a', σ', h⟩ := h
+  ⟨_, s', a', σ', h⟩
 
 theorem A64RelS3.ofJ {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}

@@ -42,11 +42,13 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hd : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) blk call don fp buf
       extra = ok (r, s', a')) (hOut : Out σ')
     {done : Bool} (hdone : (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted))
-    {mi : MessageInfo} (hmi : getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False))
-    {cptr : CapRef} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)}
-    (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl) (hc : CapRelA (capA st s slot) c)
-    {args : List Data} (hmrs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)) :
+    {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {args : List Data}
+    (F : FrontPinA Z.th σ slot mi sl c excaps buffer args) (hc : CapRelA (capA st s slot) c) (cptr : CapRef) :
     InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  have hmi := F.hmi
+  have hsl := F.hslot
+  have hab := F.habs
+  have hmrs := F.hargs
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   have done_of : r = .Ok () → done = true := fun e => by
     rcases hdone with ⟨h, -⟩ | ⟨-, h⟩
@@ -64,6 +66,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     have e : absCapA (.Notification p badge true recv) = c := hc2
     refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_⟩
     · rw [← e, decodeNotification_specA, if_pos rfl]
+      exact rfl
     · rw [if_pos rfl]
       refine ⟨[], ?_, fun _ _ _ => rfl⟩
       have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeNotification (specPtr p) badge.bv) =
@@ -164,8 +167,8 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
               (decodeCnodeInvocation (specLabelWord (fl4LabelOf mi.miLabel)) (y0 :: y1 :: rest) c
                 (excaps.map Prod.fst)) := by
           rw [ec]; rfl
-        rw [dec]
-        exact run_liftME_okA hrun
+        rw [dec, run_liftME_okA hrun]
+        exact rfl
       · rw [if_pos rfl]
         refine ⟨[], ?_, fun _ _ _ => rfl⟩
         have run : fl4PerformInvocation (Z := Unit) blk call don

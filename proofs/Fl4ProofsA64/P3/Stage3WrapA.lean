@@ -88,6 +88,18 @@ theorem syscall_okA {α β γ : Type} {mF : FMonad Unit α} {hF : Fl4SpecA64.Fau
   dsimp only
   rw [run_bind_okA (run_liftEA (show (ExceptT.run (mE x) : SMonad Unit _) σ = ({(.ok y, σ)}, False) from h2))]
 
+/-- `syscall` along a successful front end and one outcome of the decode. -/
+theorem syscall_memA {α β γ : Type} {mF : FMonad Unit α} {hF : Fl4SpecA64.Fault → SMonad Unit γ}
+    {mE : α → SEMonad Unit β} {hE : SyscallError → SMonad Unit γ} {mFin : β → PMonad Unit γ}
+    {σ τ : Fl4SpecA64.State Unit} {x : α} {y : β} {v : Except Unit γ} (h1 : mF.run σ = ({(.ok x, σ)}, False))
+    (h2 : (.ok y, σ) ∈ ((mE x).run σ).1) (h : (v, τ) ∈ ((mFin y).run σ).1) :
+    (v, τ) ∈ ((syscall mF hF mE hE mFin).run σ).1 := by
+  unfold syscall withoutPreemption
+  rw [run_bind_okA (run_liftEA (show (ExceptT.run mF : SMonad Unit _) σ = ({(.ok x, σ)}, False) from h1))]
+  dsimp only
+  rw [ExceptT.run_bind]
+  exact mem_bindA.2 ⟨(.ok (.ok y), σ), liftE_memA (m := ExceptT.run (mE x)) h2, h⟩
+
 theorem syscall_faultA {α β γ : Type} {mF : FMonad Unit α} {hF : Fl4SpecA64.Fault → SMonad Unit γ}
     {mE : α → SEMonad Unit β} {hE : SyscallError → SMonad Unit γ} {mFin : β → PMonad Unit γ}
     {σ τ : Fl4SpecA64.State Unit} {f : Fl4SpecA64.Fault} {v : γ} (h1 : mF.run σ = ({(.error f, σ)}, False))
@@ -460,12 +472,12 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
             args gmi' front' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV hgc (by rw [ct]; exact eIB) (by rw [ct]; exact hrun) gargs'
           rw [ct] at set1 perf
           refine ⟨oper, σ1, set1, perf, fun e τ h => specHead e τ ?_⟩
-          have decRun : (decSpecA calling (specPtr t) (Fl4SpecA64.toBl cptr.bv) mi
-              (sl, c, excaps, ipcBufOfA false x)).run σ = ({(.ok oper, σ)}, False) := by
+          have decRun : (.ok oper, σ) ∈ ((decSpecA calling (specPtr t) (Fl4SpecA64.toBl cptr.bv) mi
+              (sl, c, excaps, ipcBufOfA false x)).run σ).1 := by
             unfold decSpecA
             dsimp only
             rw [run_bind_okA (run_liftEA gargs)]; exact dec
-          rw [syscall_okA front decRun]
+          refine syscall_memA front decRun ?_
           unfold finSpecA withoutPreemption
           rw [ExceptT.run_bind]
           have m1 : ((), σ1) ∈ (setThreadState (Z := Unit) (specPtr t) .restart σ).1 :=
