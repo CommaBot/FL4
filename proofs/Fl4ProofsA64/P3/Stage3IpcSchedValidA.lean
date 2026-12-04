@@ -222,6 +222,56 @@ theorem replyPushDon_fia {t d r sc : ObjRef} (htd : d ≠ t) :
   rw [a2 x e] at es; cases es
   exact ⟨x, sc, e, a2 x e, a1.2.2⟩
 
+/-- **The reply push of a blocked-on-reply caller to a receiver that has its own SC** (`canDonate` set, nothing
+donated) keeps `FIA` and the receiver's bound SC active. -/
+theorem replyPushCalleeSc_fia {t d r c : ObjRef} (htd : d ≠ t) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ ActTcbA σ t ∧ ScIs d (some c) σ ∧ BAs [d] σ)
+      (replyPush (Z := Unit) t d r true) (fun _ σ => FIA σ ∧ BAs [d] σ) := by
+  unfold replyPush
+  let P : State Unit → Prop := fun σ => FIA σ ∧ RqDomPrio σ ∧ ActTcbA σ t ∧ ScIs d (some c) σ ∧ BAs [d] σ
+  refine HT.bind (Q := fun _ σ => P σ) (fun σ h z hz => ?_) fun a => ?_
+  · unfold getTcbObjRef at hz
+    obtain ⟨x, sc', e, es, -⟩ := h.2.2.1
+    have ez := threadGet_valA Tcb.tcbSchedContext e hz
+    rw [ez]
+    exact h
+  refine HT.bind (Q := fun b σ => P σ ∧ b = some c) (fun σ h z hz => ?_) fun b => ?_
+  · unfold getTcbObjRef Fl4SpecA64.threadGet at hz
+    obtain ⟨y, hy, hz⟩ := mem_bindA.1 hz
+    have hy' : y ∈ (NonDet.assertOpt (getTcb (Z := Unit) d σ) σ).1 := hy
+    cases hg : getTcb (Z := Unit) d σ with
+    | none => rw [hg] at hy'; exact absurd hy' (Set.notMem_empty _)
+    | some x =>
+      rw [hg] at hy'
+      have e1 : y = (x, σ) := hy'
+      subst e1
+      have e2 : z = (x.tcbSchedContext, σ) := hz
+      rw [e2]
+      exact ⟨h, h.2.2.2.1 x (getTcb_kheapA hg)⟩
+  have keep : ∀ σ σ', TKeepA σ σ' → CellsEq σ σ' → P σ → P σ' := fun σ σ' k c' h => by
+    obtain ⟨h1, h2, ⟨x, sc', e, es, y, n, ey, ea⟩, h4, h5⟩ := h
+    obtain ⟨y', ey', ea'⟩ := k.2.2.2.2.2.2.2.1 sc' y n ey
+    exact ⟨h1.ofTKeep k, h2.ofCells c', ⟨x, sc', (c'.2 _ _).1 e, es, y', n, ey', ea'.trans ea⟩, h4.ofTKeep k,
+      h5.ofTKeep k⟩
+  have T : ∀ {β : Type} {m : SMonad Unit β}, TPres m → CPres m →
+      HT (fun σ => P σ ∧ b = some c) m (fun _ σ => P σ ∧ b = some c) :=
+    fun h1 h2 σ h z hz => ⟨keep σ _ (h1 σ z hz) (h2 σ z hz) h.1, h.2⟩
+  refine HT.bind (T (by tpres) (by cpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => (FIA σ ∧ RqDomPrio σ ∧ (ScIs d (some c) σ ∧ BAs [d] σ)) ∧ b = some c)
+    (fun σ h z hz => ?_) fun _ => ?_
+  · obtain ⟨⟨h1, h2, h3, h4, h5⟩, hb⟩ := h
+    have := setThreadStateB t (.blockedOnReply r) (fun σ => ScIs d (some c) σ ∧ BAs [d] σ)
+      (fun σ x hx h => ⟨fun y hy => h.1 y (by simpa [Function.update_of_ne htd] using hy), h.2.tcbUpd hx rfl⟩)
+      (fun _ _ h => ⟨h.1, h.2.act _⟩) σ ⟨h1, h2, h3, h4, h5⟩ z hz
+    exact ⟨this, hb⟩
+  intro σ ⟨h, hb⟩ z hz
+  subst hb
+  unfold NonDet.when at hz
+  rw [if_neg (by simp)] at hz
+  have e : z = ((), σ) := hz
+  subst e
+  exact ⟨h.1, h.2.2.2⟩
+
 section
 open fl4_core_a64 Fl4ProofsA64.P1
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -291,7 +341,9 @@ theorem sendIpc_recv_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     {e' : ObjRef} {rep : Option ObjRef} {dd : ReceiverPayload} (hst : xd.tcbState = .blockedOnReceive e' rep dd)
     (hbr : (call = false ∧ cd = false) ∨ (call = true ∧ ((g = false ∧ gr = false) ∨ rep = none)) ∨
       (call = true ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧ specPtr t ≠ specPtr d ∧
-        xd.tcbSchedContext = none ∧ ActTcbA σ (specPtr t)))
+        xd.tcbSchedContext = none ∧ ActTcbA σ (specPtr t)) ∨
+      (call = true ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧ specPtr t ≠ specPtr d ∧
+        xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)))
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
     ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SchedValidA x.2 := by
   suffices H : HT (fun s => s = σ) (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e) (fun _ s => FIA s) from
@@ -382,7 +434,7 @@ theorem sendIpc_recv_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
         (fun σ a h => h.act a)) (fun _ h => h.1) (fun _ _ h => ⟨h.1, h.2.2.1⟩)
     split_ifs with c1 c2
     · refine HT.bind (Q := fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2) ?_ fun _ => sendTail_fia _
-      rcases hbr with ⟨rfl, -⟩ | ⟨-, hn⟩ | ⟨-, -, hr, rfl, htd, hd0, hact⟩
+      rcases hbr with ⟨rfl, -⟩ | ⟨-, hn⟩ | ⟨-, -, hr, rfl, htd, hd0, hact⟩ | ⟨-, -, -, rfl, htd, hdc, hact⟩
       · simp at c1
       · refine absurd c2 (fun c => ?_)
         rcases hn with ⟨rfl, rfl⟩ | rfl
@@ -405,11 +457,27 @@ theorem sendIpc_recv_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
         · rw [hxd'] at hw
           obtain rfl : xd' = w := KernelObject.tcb.inj (Option.some.inj hw)
           exact exd.trans hd0
+      · obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 hdc
+        obtain ⟨x, sc, ex, es, y, n, ey, ea⟩ := hact
+        have hx : x = xt := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hkt))
+        subst hx
+        refine HT.mono (replyPushCalleeSc_fia (c := c) (Ne.symm htd)) (fun s2 h => ?_) (fun _ _ h => h)
+        obtain ⟨⟨f, rq, hba⟩, e⟩ := h
+        subst e
+        obtain ⟨xt', hxt', exs⟩ := hk.tcbScA ex
+        obtain ⟨xd', hxd', exd⟩ := hk.tcbScA hkd
+        obtain ⟨y', ey', gy⟩ := hk.scF ey
+        refine ⟨f, rq, ⟨xt', sc, hxt', exs.trans es, y', n, ey', by unfold scActive at ea ⊢; rw [gy.rm]; exact ea⟩,
+          fun w hw => ?_, hba⟩
+        rw [hxd'] at hw
+        obtain rfl : xd' = w := KernelObject.tcb.inj (Option.some.inj hw)
+        exact exd.trans hc
     · exact HT.bind inact fun _ => sendTail_fia _
     · refine HT.bind (Q := fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2)
         (HT.when (fun hg => ?_) (fun _ _ h => ⟨h.1.1, h.1.2.2⟩)) fun _ => sendTail_fia _
-      rcases hbr with ⟨-, rfl⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
+      rcases hbr with ⟨-, rfl⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
       · exact absurd hg.1 (by simp)
+      · exact absurd (Or.inl rfl) c1
       · exact absurd (Or.inl rfl) c1
       · exact absurd (Or.inl rfl) c1
 

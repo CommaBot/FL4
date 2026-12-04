@@ -28,7 +28,7 @@ local notation "wa" => core.num.U64.wrapping_add
 (an unschedulable current thread) contradicts the kept TCB, SC activity and release queue. -/
 theorem chargeSteps_chooseA {σ τ : State Unit} (CS : ChargeStepsA σ τ) (K : ScChargeKeepA σ τ)
     (hsch : schedulable σ.curThread σ = true) : τ.schedulerAction = .chooseNewThread := by
-  obtain ⟨y, n, -, h⟩ := CS
+  obtain ⟨y, n, -, h, -⟩ := CS
   rcases h with ⟨-, σ3, -, hres⟩ | ⟨hf, e⟩
   · have hmem : ((), τ) ∈ (reschedReprogA σ3).1 := by
       rw [hres]; exact Set.mem_singleton _

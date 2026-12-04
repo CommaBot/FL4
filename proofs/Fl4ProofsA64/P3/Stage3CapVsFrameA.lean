@@ -342,7 +342,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       (hoff _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩)))
     (J.vcSym2.keepA J.vcRun (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
       (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))) twR)
-    (UtWinCapA.mapA hMs' J.utWin) (UserFrSpecA.mapA hMs' hdp' J.userFr)
+    (UtWinCapA.mapA hMs' J.utWin) (DevWinCapA.mapA hMs' J.devWin) (UserFrSpecA.mapA hMs' hdp' J.userFr)
     j5 F.j7
   exact ⟨s2, σ2, s', a', σ', hw, P, Ac', hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin, hQ⟩
 

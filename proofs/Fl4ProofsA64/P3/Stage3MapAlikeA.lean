@@ -191,6 +191,13 @@ theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st 
   rw [mz.ua.ptr, my.ua.ptr]
   exact h y hy z hz fy (mz.rngKey.1 kz)
 
+theorem DevWinCapA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : DevWinCapA st OS s) :
+    DevWinCapA st OS s' := fun u hu =>
+  ⟨fun p sb fi hc => (o u hu).1 p sb fi ((hM u hu).back_eq (e := .Untyped p sb fi true) trivial hc),
+    fun p sz r m e a v hc bits hb => by
+      obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM u hu).frame_back hc
+      exact (o u hu).2 p sz r m0 e0 a0 v0 hc0 bits hb⟩
+
 theorem DevFrDisjA.mapA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (h : DevFrDisjA st H OS s σ) : DevFrDisjA st H OS s' σ' := by

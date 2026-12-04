@@ -140,6 +140,7 @@ theorem utRt_asmAllA
       zwf := R5.zwf
       schedValid := utVc_schedValidA Hτ R5.schedValid
       utWin := R6.utWin
+      devWin := R6.devWin
       vcBack := R6.vcBack
       runBack := R6.runBack
       vcSnap := vcS

@@ -640,7 +640,12 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
           rw [show runVcpuA t = core.num.U64.wrapping_add t 3672#u64 from rfl,
             W (core.num.U64.wrapping_add t 3672#u64) 3672 (by norm_num) (by norm_num)
             (field_val (TP t ht) (by decide))]
-          exact Or.inl (by simp [tcbW])⟩
+          exact Or.inl (by simp [tcbW]),
+        fun t ht h0 => by
+          obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+          rw [W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
+            (field_val (TP t ht) (by decide))] at h0
+          exact absurd (by simp [tcbW]) h0⟩
       heapWin := boot_heapWinA P bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
       coresAll := fun k hk => ⟨bwv k, cs_mem P (lt_of_lt_of_le hk hnn),
         bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (by norm_num))⟩
@@ -654,6 +659,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         rw [nul y ((Set.ext_iff.1 (bootOS_eq hL hK) y).1 hy)] at h; cases h
       schedValid := boot_schedValidA _ _ _ _ _
       utWin := fun u hu q b fi hc => by rw [nul u hu] at hc; cases hc
+      devWin := fun u hu => ⟨fun q b fi hc => by (rw [nul u hu] at hc; cases hc),
+        fun p sz r m e a v hc => by (rw [nul u hu] at hc; cases hc)⟩
       vcBack := fun v h => absurd h (Set.notMem_empty _)
       runBack := fun t ht h0 => by
         obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
@@ -904,7 +911,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         · omega
       vcRun := ⟨fun t ht => Or.inl (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)),
         fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
-        fun t ht => Or.inl (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht))⟩
+        fun t ht => Or.inl (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)),
+        fun t ht h0 => absurd (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0⟩
       heapWin := w1_heapWinA P bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
       coresAll := fun k hk => ⟨bwv k, cs_mem P.w0 (lt_of_lt_of_le hk hnn),
         bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (by norm_num))⟩
@@ -930,9 +938,11 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         have e2 : (bwv 18446605535244451840).val = 18446605535244451840 := bwv_val (by norm_num)
         have e3 : (20#u64 : U64).val = 20 := rfl
         rw [e1, e2, e3]; norm_num
+      devWin := fun u hu => ⟨fun q b fi h => Bool.noConfusion (w1_ut P hu h).2.2.2.2,
+        fun p sz r m e a v h _ _ => (w1_noDevFrA P hu h).elim⟩
       vcBack := fun _ h => (e _ h).elim
       runBack := fun t ht h0 => absurd (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
-      vcSnap := ⟨fun _ h => (e _ h).elim⟩
+      vcSnap := ⟨fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩
       vcOS := fun b ⟨v, hv, _⟩ => (e _ hv).elim
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc

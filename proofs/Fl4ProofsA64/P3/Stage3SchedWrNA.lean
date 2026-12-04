@@ -637,6 +637,7 @@ theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
         unfold capA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]
       schedValid := schedValid
       utWin := J.utWin.keepA capE
+      devWin := J.devWin.keepA capE
       vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => by
           have h0 := vcw v hv 0#u64 (Or.inl (by simp))
           rwa [wa_zeroVcA] at h0) (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) J.vcBack

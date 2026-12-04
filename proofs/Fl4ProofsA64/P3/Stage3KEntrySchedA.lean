@@ -12,6 +12,7 @@ Named premises:
 
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3IdleSchedA
 import Fl4ProofsA64.P3.Stage3SchedTailQA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.Stage3SchedBindA
@@ -44,7 +45,7 @@ theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     sched.schedule st ar s a ⦃ r => ∃ s1 σ1 τ Q R Tcur Ccur,
       FF s s1 σ σ1 ∧ fl4TimerFires σ σ1 ∧ ((), τ) ∈ (SchedTail kLimitA view σ1).1 ∧
       YieldQueueRelA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur} m κ r.1 τ ∧
-      MFrA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ∧ (∀ k, k ≠ m.curCore → Tcur k = Z.curOf k) ⦄ := by
+      MFrDA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ∧ (∀ k, k ≠ m.curCore → Tcur k = Z.curOf k) ⦄ := by
   rw [schedule_phasesA]
   refine WP.spec_bind (reachedResultA (awaken_stepA fireF)) ?_
   rintro ⟨sA, aA⟩ ⟨wake, sF, σ1, σ2, Q, R, FFh, fires, waking, wakeRel, Fa, Sa⟩
@@ -62,7 +63,7 @@ theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     unfold fl4SelectThread
     rw [nd_bind_assocSc, nd_bind_oneSc selection]
     exact tail
-  · exact (Fa.trans frame rfl rfl).trans Ftail rfl rfl
+  · exact (Fa.transD frame rfl rfl).transA Ftail rfl rfl
   · have Sb : SchedFrameA σ2 σ3 := by
       have hm : ((), σ3) ∈ (fl4SelectAction (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ2).1 := by
         rw [selection]; exact Set.mem_singleton _
@@ -334,6 +335,20 @@ end walk
 
 /-! ## The record across `schedule` -/
 
+section noadv
+variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
+
+/-- **[S] The schedule at this entry does not advance the domain schedule** (record edit #8b-B1): the spec step keeps the
+position, start and table (`DomKeepA`) and the concrete domain-schedule words `DomW` are as after the fires. The case
+where `schedule` advances the domain (`next_domain`) needs the record's `domOK` re-established at the new state and the
+glue over the wider write set `SchedStepWA ∨ DomW`; it is outside this scope. -/
+def NoDomAdvA (s : S) (a : A) (σ : State Unit) (view : State Unit → Fl4TimerView) : Prop :=
+  ∀ (s1 s' : S) (a1 a' : A) (σ1 τ : State Unit), timer.fire st ar s a = ok (s1, a1) → fl4TimerFires σ σ1 →
+    ((), τ) ∈ (SchedTail kLimitA view σ1).1 → sched.schedule st ar s a = ok (s', a') →
+    DomKeepA σ1 τ ∧ ∀ b, Aligned b → DomW (L.ksb s1) b → L.mem s' b = L.mem s1 b
+
+end noadv
+
 set_option maxHeartbeats 4000000 in
 /-- **The record across `schedule`** (module docstring). -/
 theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -352,11 +367,17 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (tail : ((), τ) ∈ (SchedTail kLimitA view σ1).1)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {Tcur Ccur : Fl4SpecA64.CoreId → ObjRef}
     (H3 : YieldQueueRelA (st := st) { Z with Q := Q, R := Rl, curOf := Tcur, curScOf := Ccur } m κ s' τ)
-    (F : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 s' σ1 τ) (SF : SchedFrameA σ1 τ)
+    (FD : MFrDA (st := st) { Z with Q := Qf, R := Rf } m s1 s' σ1 τ) (SF : SchedFrameA σ1 τ)
+    (hDom : DomKeepA σ1 τ ∧ ∀ b, Aligned b → DomW (L.ksb s1) b → L.mem s' b = L.mem s1 b)
     (hcurOf : ∀ k, k ≠ m.curCore → Tcur k = Z.curOf k)
     {hw : HwRootA} (har : AR a' hw) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := Tcur, curScOf := Ccur, hw := hw } H OS U Ac Pp Tb Lv ia ie
       N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' a' τ m := by
+  have F : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 s' σ1 τ :=
+    ⟨⟨FD.wr.1, FD.wr.2.1, fun b hb hn => by
+      by_cases hd : DomW (L.ksb s1) b
+      · exact hDom.2 b hb hd
+      · exact FD.wr.2.2 b hb (fun h => h.elim hn hd)⟩, FD.keep, FD.sz⟩
   -- A64 P1's walk of the whole `schedule`, from the entry record
   have hc0 : 0#u64 ∈ Z.Cs := by
     obtain ⟨c, hc, e⟩ := J.coresAll 0 (Nat.lt_of_le_of_lt (Nat.zero_le _) hcore)
@@ -496,7 +517,18 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     exact ⟨x, tK _ x hx, hs⟩
   have idle : τ.idleThread = σ1.idleThread := SB.idle
   have sidle : SIdleA τ m fl4A64Platform.numNodes := by
-    refine ⟨f3, fun y k hy => ?_, fun p y k hy he => ?_, J1.sidle.f6.of_eq HS.specCapAt⟩
+    have IK : IdleScK σ1 τ := schedTail_idleScA _ _ tail
+    have vt : ∀ c < fl4A64Platform.numNodes,
+        vtCapA τ (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA τ (m.idleThreadOf c) = none := fun c hc => by
+      obtain ⟨x, hx, -⟩ := J1.sidle.f3 c hc
+      exact idleVtSameA ((tK _ x hx).trans hx.symm) (J1.sidle.idleSlot c hc) (J1.sidle.idleBound c hc)
+    refine ⟨f3, fun y k hy => ?_, fun p y k hy he => ?_, J1.sidle.f6.of_eq HS.specCapAt, fun y k hy => ?_,
+      fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
+    rotate_left 2
+    · obtain ⟨z, hz, hm⟩ := IK.rm y k hy
+      refine ⟨?_, IK.rdy (fun y k h => (J1.sidle.f7 y k h).2) y k hy⟩
+      have a := (J1.sidle.f7 z k hz).1
+      unfold scActive at a ⊢; rw [hm]; exact a
     · obtain ⟨y0, h0, r, -⟩ := SB.sc _ y k hy
       rw [r]; exact J1.sidle.f4 y0 k h0
     · obtain ⟨y0, h0, -, t⟩ := SB.sc _ y k hy
@@ -623,7 +655,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         exact J1.sinv.irqN.ref p o0 b c h0 c0
   have j := J1.j57_stepNWA wN τ
   have J2 := JStage3A.of_schedWr (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) J1 (Q := Q) (Rl := Rl) (curOf := Tcur)
-    (curScOf := Ccur) (s' := s') (a' := a1) (σ' := τ) w HS SSz (schedTail_qkA _ _ tail) hum J1.j.1.ar hcurOf
+    (curScOf := Ccur) (s' := s') (a' := a1) (σ' := τ) w HS SSz ((schedTail_qnA _ _ tail).toA hDom.1) hum J1.j.1.ar hcurOf
     (fun t ht y hy => J1.bufAl t ht y (tB _ y hy))
     ⟨J1.ent_stepNWA wN W.1.blk, W.1.sys⟩ sq poolOff H3.sched scCov ep ntfn reply bufCover
     (J1.idleNoFault.of_skeep SK) H3.mcp H3.links sinv sidle rv bq W.1.sym (SchedValidB.toA fia.1 fia.2) j.1 j.2
@@ -649,7 +681,7 @@ theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arK : ArRootKeepA ar AR) :
+    (arK : ArRootKeepA ar AR) (hNoAdv : NoDomAdvA (st := st) (ar := ar) s a σ view) :
     sched.schedule st ar s a ⦃ r => ∃ (f : S × A) (σ1 τ : State Unit) (Qf : U64 → U64 → List U64)
       (Rf : U64 → List U64) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
@@ -687,7 +719,7 @@ theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1, X1⟩, hf, tail, H3, F, SF, hcur⟩
   obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
   have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 J1.sinv.ctQ run tail H3
-    ⟨F.wr, F.keep, F.sz⟩ SF hcur har
+    ⟨F.wr, F.keep, F.sz⟩ SF (hNoAdv _ _ _ _ _ _ ef hf tail run) hcur har
   exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, X1, hf, tail,
     fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩
 
@@ -715,7 +747,7 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arK : ArRootKeepA ar AR) :
+    (arK : ArRootKeepA ar AR) (hNoAdv : NoDomAdvA (st := st) (ar := ar) s a σ view) :
     sched.schedule st ar s a ⦃ r => ∃ (f : S × A) (σ1 τ : State Unit) (Qf : U64 → U64 → List U64)
       (Rf : U64 → List U64) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
@@ -733,7 +765,7 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ True ⦄ :=
     WP.spec_mono (JStage3A.fire_recA hA hPl J hcore hSw hSig) fun _ ⟨σ1, Q, Rl, h, J1, R1⟩ => ⟨σ1, Q, Rl, h, J1, R1, trivial⟩
-  refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J F hSched arK) ?_
+  refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J F hSched arK hNoAdv) ?_
   rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, -, h⟩
   exact ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, h⟩
 

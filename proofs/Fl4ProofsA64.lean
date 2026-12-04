@@ -1311,6 +1311,7 @@ import Fl4ProofsA64.P3.ScActivateA
 import Fl4ProofsA64.P3.ScArchSwA
 import Fl4ProofsA64.P3.ScDeadlineA
 import Fl4ProofsA64.P3.ScDomainA
+import Fl4ProofsA64.P3.ScDomainChooseA
 import Fl4ProofsA64.P3.ScSchedCtxA
 import Fl4ProofsA64.P3.ScFinishVcpuA
 import Fl4ProofsA64.P3.ScAwakenA
@@ -1980,6 +1981,10 @@ import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3TcbTlsSelfA
 import Fl4ProofsA64.P3.Stage3SendNoblockA
 import Fl4ProofsA64.P3.Stage3ReplyDetachedA
+import Fl4ProofsA64.P3.Stage3ReplyKeepSpecA
+import Fl4ProofsA64.P3.Stage3ReplyLiveKeepA
+import Fl4ProofsA64.P3.Stage3ReplyRemQA
+import Fl4ProofsA64.P3.Stage3ReplyArmA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
 import Fl4ProofsA64.P3.Stage3IpcGlueUA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA
@@ -1993,6 +1998,8 @@ import Fl4ProofsA64.P3.Stage3SendNarrowA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
 import Fl4ProofsA64.P3.Stage3SendDonateKeepA
 import Fl4ProofsA64.P3.Stage3SendDonateArmA
+import Fl4ProofsA64.P3.Stage3SendNoDonKeepA
+import Fl4ProofsA64.P3.Stage3SendNoDonArmA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
 import Fl4ProofsA64.P3.Stage3SendFaultValidA
 import Fl4ProofsA64.P3.EpSendTmoBA
@@ -2019,18 +2026,20 @@ import Fl4ProofsA64.P3.ScEntrySendA
 import Fl4ProofsA64.P3.Stage3TimeoutSenderA
 import Fl4ProofsA64.P3.Stage3KEntrySendA
 import Fl4ProofsA64.P3.Stage3KEntrySendWireA
+import Fl4ProofsA64.P3.Stage3KEntryBudgetSysA
+import Fl4ProofsA64.P3.Stage3KEntryFaultA
 import Fl4ProofsA64.P3.Stage3WkKeepA
 import Fl4ProofsA64.P3.Stage3EpWakeFrA
 import Fl4ProofsA64.P3.Stage3WakeInvA
 import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
+import Fl4ProofsA64.P3.Stage3SortA
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3FaultSetA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
 import Fl4ProofsA64.P3.Stage3FaultArmA
 import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3SchedTailQA
-import Fl4ProofsA64.P3.Stage3SortA
-import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3SortInsA
 import Fl4ProofsA64.P3.EpSendBlkFpA
 import Fl4ProofsA64.P3.Stage3SendBlkSpecA
@@ -2099,3 +2108,5 @@ import Fl4ProofsA64.P3.Stage3ReplyErrBufA
 import Fl4ProofsA64.P3.Stage3ReplyErrGlueA
 import Fl4ProofsA64.P3.Stage3ReplyErrA
 import Fl4ProofsA64.P3.Stage3ReplyErrTopA
+import Fl4ProofsA64.P3.Stage3KEntrySendBlkA
+import Fl4ProofsA64.P3.Stage3IdleSchedA

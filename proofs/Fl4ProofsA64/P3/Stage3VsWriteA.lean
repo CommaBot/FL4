@@ -543,6 +543,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       zwf := DelInvA.keepW J.zwf fun y hy => capE y (hsub y hy)
       schedValid := J.schedValid.ofVs HS
       utWin := J.utWin.keepA capE
+      devWin := J.devWin.keepA capE
       vcBack := vcBack_keepA J.vcRun.vtcb
         (fun v hv => keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
         (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) J.vcBack

@@ -116,6 +116,49 @@ theorem QKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : QKeepA σ1 σ2) (h2 : QKee
     obtain ⟨y1, hy1, a1⟩ := h1.rt p y2 hy2
     exact ⟨y1, hy1, fun h => a2 (a1 h)⟩
 
+/-- `QKeepA` without the domain-schedule field: what the schedule tail (`next_domain` included) keeps. -/
+structure QKeepN (σ σ' : State Unit) : Prop where
+  prio : ∀ t y, σ'.kheap t = some (.tcb y) → ∃ x, σ.kheap t = some (.tcb x) ∧ y.tcbPriority = x.tcbPriority
+  ep : ∀ p x', σ'.kheap p = some (.endpoint x') →
+    ∃ x, σ.kheap p = some (.endpoint x) ∧ x'.epQueue.Sublist x.epQueue
+  ntfn : ∀ p x', σ'.kheap p = some (.notification x') →
+    ∃ x, σ.kheap p = some (.notification x) ∧ x'.ntfnObj.ntfnQueue.Sublist x.ntfnObj.ntfnQueue
+  sc : ∀ p y' k, σ'.kheap p = some (.schedContext y' k) →
+    ∃ y k0, σ.kheap p = some (.schedContext y k0) ∧
+      (y'.scReplies ≠ [] → y.scReplies ≠ [] ∧ (scActive y = true → scActive y' = true))
+  rt : ∀ p y, σ'.kheap p = some (.reply y) → ∃ x, σ.kheap p = some (.reply x) ∧ (x.replyTcb = none → y.replyTcb = none)
+
+theorem QKeepA.toN {σ σ' : State Unit} (Q : QKeepA σ σ') : QKeepN σ σ' := ⟨Q.prio, Q.ep, Q.ntfn, Q.sc, Q.rt⟩
+
+theorem QKeepN.toA {σ σ' : State Unit} (Q : QKeepN σ σ') (D : DomKeepA σ σ') : QKeepA σ σ' :=
+  ⟨Q.prio, Q.ep, Q.ntfn, Q.sc, Q.rt, D⟩
+
+theorem QKeepN.of_kheap {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : QKeepN σ σ' :=
+  ⟨fun t x hx => ⟨x, by rw [← h]; exact hx, rfl⟩, fun p x hx => ⟨x, by rw [← h]; exact hx, List.Sublist.refl _⟩,
+    fun p x hx => ⟨x, by rw [← h]; exact hx, List.Sublist.refl _⟩,
+    fun p y k hy => ⟨y, k, by rw [← h]; exact hy, fun r => ⟨r, id⟩⟩,
+    fun p y hy => ⟨y, by rw [← h]; exact hy, id⟩⟩
+
+theorem QKeepN.refl (σ : State Unit) : QKeepN σ σ := QKeepN.of_kheap rfl
+
+theorem QKeepN.trans {σ1 σ2 σ3 : State Unit} (h1 : QKeepN σ1 σ2) (h2 : QKeepN σ2 σ3) : QKeepN σ1 σ3 := by
+  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun p y k hy => ?_, fun p y hy => ?_⟩
+  · obtain ⟨y, hy, ey⟩ := h2.prio t x hx
+    obtain ⟨z, hz, ez⟩ := h1.prio t y hy
+    exact ⟨z, hz, ey.trans ez⟩
+  · obtain ⟨y, hy, sy⟩ := h2.ep p x hx
+    obtain ⟨z, hz, sz⟩ := h1.ep p y hy
+    exact ⟨z, hz, sy.trans sz⟩
+  · obtain ⟨y, hy, sy⟩ := h2.ntfn p x hx
+    obtain ⟨z, hz, sz⟩ := h1.ntfn p y hy
+    exact ⟨z, hz, sy.trans sz⟩
+  · obtain ⟨y2, k2, hy2, a2⟩ := h2.sc p y k hy
+    obtain ⟨y1, k1, hy1, a1⟩ := h1.sc p y2 k2 hy2
+    exact ⟨y1, k1, hy1, fun h => ⟨(a1 (a2 h).1).1, fun e => (a2 h).2 ((a1 (a2 h).1).2 e)⟩⟩
+  · obtain ⟨y2, hy2, a2⟩ := h2.rt p y hy
+    obtain ⟨y1, hy1, a1⟩ := h1.rt p y2 hy2
+    exact ⟨y1, hy1, fun h => a2 (a1 h)⟩
+
 /-- A step all of whose objects were there (a detype). -/
 theorem QKeepA.of_back {σ σ' : State Unit} (h : ∀ p o, σ'.kheap p = some o → σ.kheap p = some o)
     (D : DomKeepA σ σ') : QKeepA σ σ' :=
@@ -201,16 +244,17 @@ structure QSendA (σ σ' : State Unit) : Prop where
     ∃ x, σ.kheap p = some (.notification x) ∧ x'.ntfnObj.ntfnQueue.Sublist x.ntfnObj.ntfnQueue
   act : ActRepA σ → ActRepA σ'
   rt : ∀ p y, σ'.kheap p = some (.reply y) → ∃ x, σ.kheap p = some (.reply x) ∧ (x.replyTcb = none → y.replyTcb = none)
+  dom : DomKeepA σ σ'
 
 theorem QKeepA.toSend {σ σ' : State Unit} (Q : QKeepA σ σ') : QSendA σ σ' :=
-  ⟨Q.prio, Q.ep, Q.ntfn, fun h => h.of_q Q, Q.rt⟩
+  ⟨Q.prio, Q.ep, Q.ntfn, fun h => h.of_q Q, Q.rt, Q.dom⟩
 
 theorem IpcSortedA.of_qs {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSortedA E N σ) (Q : QSendA σ σ') :
     IpcSortedA E N σ' :=
   h.of_sub Q.prio Q.ep Q.ntfn
 
 theorem QSendA.trans {σ1 σ2 σ3 : State Unit} (h1 : QSendA σ1 σ2) (h2 : QSendA σ2 σ3) : QSendA σ1 σ3 := by
-  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun a => h2.act (h1.act a), fun p y hy => ?_⟩
+  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun a => h2.act (h1.act a), fun p y hy => ?_, h1.dom.trans h2.dom⟩
   · obtain ⟨y, hy, ey⟩ := h2.prio t x hx
     obtain ⟨z, hz, ez⟩ := h1.prio t y hy
     exact ⟨z, hz, ey.trans ez⟩

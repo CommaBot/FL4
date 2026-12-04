@@ -37,6 +37,7 @@ structure TcbIpcNA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) 
   caps : tcbCnodeMap y = tcbCnodeMap x
   st : y.tcbState = x.tcbState ∨ (M p ∧ y.tcbState ≠ .idleThreadState)
   sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i)
+  vcpu : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
 
 /-- **`SIKA` up to the TCBs' faults and `consumedTime`** (module docstring). -/
 structure SIKXA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : State Unit) : Prop where
@@ -49,20 +50,21 @@ structure SIKXA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : Stat
   rls : ∀ y ∈ σ'.releaseQueue, y ∈ σ.releaseQueue
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread ∨
     ∃ y, N y ∧ σ'.schedulerAction = .switchThread y
+  rdy : IdleRdyA σ → IdleRdyA σ'
 
 section
 variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
 
 theorem TcbIpcA.toN {p : ObjRef} {x y : Tcb} (h : TcbIpcA i M don p x y) : TcbIpcNA i M don p x y :=
-  ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st, h.sc⟩
+  ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st, h.sc, h.vcpu⟩
 
 theorem TcbIpcNA.refl (p : ObjRef) (x : Tcb) : TcbIpcNA i M don p x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩
 
 theorem TcbIpcNA.transA {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) (h' : TcbIpcA i M don p y z) :
     TcbIpcNA i M don p x z := by
   refine ⟨h'.frame.trans h.frame, h'.buf.trans h.buf, h'.mcp.trans h.mcp, h'.yt.trans h.yt, h'.caps.trans h.caps,
-    ?_, ?_⟩
+    ?_, ?_, h'.vcpu.trans h.vcpu⟩
   · rcases h'.st with e | e
     · rw [e]; exact h.st
     · exact Or.inr e
@@ -72,7 +74,7 @@ theorem TcbIpcNA.transA {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) 
 
 theorem SIKA.toX {σ σ' : State Unit} (h : SIKA i M N don σ σ') : SIKXA i M N don σ σ' := by
   have hc : σ'.consumedTime = σ.consumedTime := by rw [h.frame]
-  refine ⟨?_, fun p => Or.inl (h.obj p), h.rq, h.rls, h.act⟩
+  refine ⟨?_, fun p => Or.inl (h.obj p), h.rq, h.rls, h.act, h.rdy⟩
   rw [hc]
   exact h.frame
 
@@ -80,7 +82,7 @@ theorem SIKA.toX {σ σ' : State Unit} (h : SIKA i M N don σ σ') : SIKXA i M N
 theorem SIKXA.transS {σ1 σ2 σ3 : State Unit} (h1 : SIKXA i M N don σ1 σ2) (h2 : SIKA i M N don σ2 σ3) :
     SIKXA i M N don σ1 σ3 := by
   have hc : σ3.consumedTime = σ2.consumedTime := by rw [h2.frame]
-  refine ⟨?_, fun p => ?_, fun d p y hy => ?_, fun y hy => h1.rls y (h2.rls y hy), ?_⟩
+  refine ⟨?_, fun p => ?_, fun d p y hy => ?_, fun y hy => h1.rls y (h2.rls y hy), ?_, fun g => h2.rdy (h1.rdy g)⟩
   · have a := h1.frame
     have b := h2.frame
     rw [a] at b
@@ -316,7 +318,22 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
 theorem SIKXA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.idleThread M N don σ σ')
     (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) : SIdleA σ' m n := by
   have hidle : σ'.idleThread = σ.idleThread := by rw [R.frame]
-  refine ⟨fun c hc => ?_, fun y k hy => ?_, fun p y k hy ht => ?_, h.f6.of_eq R.specCap⟩
+  have vt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    obtain ⟨y, hy, g⟩ := R.tcbF hx
+    have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 1) = some z.tcbVtable := fun z => by
+      simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+    have ev : y.tcbVtable = x.tcbVtable :=
+      Option.some.inj ((one y).symm.trans ((congrFun g.caps (tcbCnodeIndex 1)).trans (one x)))
+    exact idleVtKeepA hx hy ev g.vcpu (h.idleSlot c hc) (h.idleBound c hc)
+  refine ⟨fun c hc => ?_, fun y k hy => ?_, fun p y k hy ht => ?_, h.f6.of_eq R.specCap, fun y k hy => ?_,
+    fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
+  rotate_left 3
+  · obtain ⟨x, hx, g⟩ := R.scB hy
+    refine ⟨?_, R.rdy (fun y k hy => (h.f7 y k hy).2) y k hy⟩
+    have a := (h.f7 x k hx).1
+    unfold scActive at a ⊢; rw [g.rm]; exact a
   · obtain ⟨x, hx, hs⟩ := h.f3 c hc
     obtain ⟨y, hy, g⟩ := R.tcbF hx
     exact ⟨y, hy, (g.st.resolve_right fun a => hMi c hc a.1).trans hs⟩
@@ -419,8 +436,8 @@ theorem JStage3A.runVcpu_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp 
 
 /-- **`NtfnStateRel` at the new state** (module docstring): `hMs` the movers wait on no notification before, `hMs'`
 nor after. -/
-theorem JStage3A.ntfn_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
-    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
+theorem JStage3A.ntfn_ipcXMA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
+    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepMA M Z.T N (L.mem s) (L.mem s'))
     (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
       ∀ p, x.tcbState ≠ .blockedOnNotification p)
     (hMs' : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ'.kheap (specPtr t) = some (.tcb x) →
@@ -460,7 +477,7 @@ theorem JStage3A.ntfn_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf 
         | blockedOnNotification p => exact hMs y hyT c z hz p hs
         | ext e => rw [hs] at h6; cases e <;> simp [tsCode] at h6
         | _ => rw [hs] at h6; simp [tsCode] at h6
-      obtain ⟨k1, k2, k3⟩ := wk y hyT (by rw [hyb]; exact hq)
+      obtain ⟨k1, k2, k3⟩ := wk y hyT hM (by rw [hyb]; exact hq)
       exact ⟨J.stKept_ipcXA K E' hyT hM, k1, k2, k3⟩
   · obtain ⟨x, hx, r⟩ := J.ntfn.tcb t ht
     obtain ⟨y, hy, r'⟩ := E'.tcb t ht
@@ -473,9 +490,19 @@ theorem JStage3A.ntfn_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf 
         rw [← g.st.resolve_right fun c => hM c.1]; exact hp
       have hb := r.blk p hs
       have hN : L.mem s (Notif.tBlockA t) ∈ N := (J.blkQ.ntfn t ht x hx p hs).1
-      rw [(wk t ht hN).1]; exact hb
+      rw [(wk t ht hM hN).1]; exact hb
     · rw [badgeRegA_eq_regA]
       exact r'.regs _
+
+/-- `ntfn_ipcXMA` with every notification waiter kept. -/
+theorem JStage3A.ntfn_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
+    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
+    (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
+      ∀ p, x.tcbState ≠ .blockedOnNotification p)
+    (hMs' : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ'.kheap (specPtr t) = some (.tcb x) →
+      ∀ p, x.tcbState ≠ .blockedOnNotification p) :
+    NtfnStateRel N Z.T (L.mem s') σ' :=
+  J.ntfn_ipcXMA w htf K E' (NtfnWaitKeepA.toM wk) hMs hMs'
 
 /-- **`BlkQueuedA` at the new state**: the movers end blocked on neither an endpoint nor a notification. -/
 theorem JStage3A.blkQ_ipcXA (K : SIKXA i M Nq don σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
@@ -557,9 +584,9 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 set_option maxHeartbeats 1000000 in
 /-- **`of_ipcStepUA` with `IpcKeepNA`** and the idle threads' faults given (module docstring). -/
-theorem JStage3A.of_ipcStepUXA
+theorem JStage3A.of_ipcStepUXSA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QSendA σ σ')
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -626,8 +653,36 @@ theorem JStage3A.of_ipcStepUXA
     · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
       obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
       exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
-  exact J.of_stepFinUA w HS SSz Qk hz hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
+  exact J.of_stepFinUSA w HS SSz Qk hz hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
     sidle runVcpu blkQ schedValid
+
+set_option maxHeartbeats 1000000 in
+/-- `of_ipcStepUXSA` for a step shrinking the endpoint and notification queues (`QSendA`). -/
+theorem JStage3A.of_ipcStepUXA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QSendA σ σ')
+    (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
+      σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
+    (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
+    (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
+    {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
+    (K : IpcKeepNA σ σ') (idle : IdleNoFaultA m σ')
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+      L.mem s' (wa t O) = L.mem s (wa t O))
+    (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
+    (schedValid : SchedValidA σ') :
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+      Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m :=
+  JStage3A.of_ipcStepUXSA (J := J) (w := w) (HS := HS) (SSz := SSz) (hz := hz) (hcurOf := hcurOf) (bxi := bxi) (sysl := sysl) (symL := symL) (userOK := userOK) (j7 := j7) (sr := sr) (ep := ep) (ntfn := ntfn) (stack' := stack') (reply := reply) (hdr := hdr) (K := K) (idle := idle) (tw := tw) (sinv := sinv) (sidle := sidle) (runVcpu := runVcpu) (blkQ := blkQ) (schedValid := schedValid)
+    (Qk := QSendA.toBlk J.ipcSorted Qk)
 
 end
 

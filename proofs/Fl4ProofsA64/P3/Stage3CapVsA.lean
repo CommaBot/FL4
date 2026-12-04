@@ -188,7 +188,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } (L.mem s'))
-    (utWin : UtWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
     (j5 : J5 { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
     (ap' : SlotApA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS (L.ksb s'))
@@ -453,6 +453,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       zwf := zwf
       schedValid := (J.schedValid.ofSlot HS1).ofVs HS2
       utWin := utWin
+      devWin := devWin
       vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => by
           have h0 := vk v hv 0#u64 (by simp) (by simp)
           rwa [wa_zeroVcA] at h0) (fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)) J.vcBack
@@ -528,7 +529,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with hw := hw } (L.mem s'))
-    (utWin : UtWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
     JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
@@ -575,7 +576,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (vcRun := vcRun)
     (vcSym1 := vcSym1)
     (vcSym2 := vcSym2)
-    (symL := symL) (zwf := zwf) (fhOK := fhOK) (ptCapIn := ptCapIn) (utWin := utWin) (userFr := userFr)
+    (symL := symL) (zwf := zwf) (fhOK := fhOK) (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr)
     (j5 := j5)
     (j7 := j7)
     (ap' := by rw [show L.ksb s' = L.ksb s from hk]; exact { J.ap with })

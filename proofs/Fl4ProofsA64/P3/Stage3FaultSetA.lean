@@ -83,25 +83,44 @@ structure UsrFaultA (st : machine.Store S) [L : LawfulStore st] (t : U64) (fe : 
   ty0 : ty ≠ 0#u64
   ty5 : ty ≠ 5#u64
   tm : ∀ b, f ≠ .timeout b
-  ok : ∀ (s : S) (snd : U64) (rbo : Option ObjRef) (x : Tcb), FaultOKA (L := L) s snd rbo x f
   rel : ∀ lt l0 l1, FaultRel' ty w0 w1 w2 lt l0 l1 (some f)
 
 theorem usrFault_userA (t number code : U64) :
     UsrFaultA st t (.UserException number code) fl4_abi.consts.fault.UserException number code 0#u64
       (.userException number.bv code.bv) := by
   have e : (fl4_abi.consts.fault.UserException : U64) = 3#u64 := by unfold fl4_abi.consts.fault.UserException; rfl
-  refine ⟨fun s => setUserFault_exactA s t number code, ?_, ?_, fun _ h => by (cases h), fun _ _ _ _ => trivial,
-    fun _ _ _ => ?_⟩
+  refine ⟨fun s => setUserFault_exactA s t number code, ?_, ?_, fun _ h => by (cases h), fun _ _ _ => ?_⟩
   · rw [e]; decide
   · rw [e]; decide
   · exact ⟨e, rfl, rfl⟩
+
+theorem setUnknownFault_exactA (s : S) (t number : U64) :
+    faults.set_fault st s t (.UnknownSyscall number) =
+      ok (faultWordsA st s t fl4_abi.consts.fault.UnknownSyscall number 0#u64 0#u64) := by
+  unfold faults.set_fault faultWordsA
+  simp only [bind_ok, uncurry_apply_pair]
+  rw [eq_of_spec_fd (P1.obj.Tcb.set_fault_type.spec (st := st) s t _), bind_ok]
+  rw [eq_of_spec_fd (P1.obj.Tcb.set_fault_w0.wr (st := st) _ t number), bind_ok]
+  rw [eq_of_spec_fd (P1.obj.Tcb.set_fault_w1.wr (st := st) _ t 0#u64), bind_ok]
+  exact eq_of_spec_fd (P1.obj.Tcb.set_fault_w2.wr _ t 0#u64)
+
+/-- **An unknown-syscall fault** (type 2, word 0 = the syscall number). Unlike a user or VM fault, its transfer needs
+`FaultOKA` (`rbo = none ∨ TRAP_SYSCALLS clear`), a fact about the state: it is a premise of the arms (`hOk`). -/
+theorem usrFault_unkA (t number : U64) :
+    UsrFaultA st t (.UnknownSyscall number) fl4_abi.consts.fault.UnknownSyscall number 0#u64 0#u64
+      (.unknownSyscallException number.bv) := by
+  have e : (fl4_abi.consts.fault.UnknownSyscall : U64) = 2#u64 := by
+    unfold fl4_abi.consts.fault.UnknownSyscall; rfl
+  refine ⟨fun s => setUnknownFault_exactA s t number, ?_, ?_, fun _ h => by (cases h), fun _ _ _ => ?_⟩
+  · rw [e]; decide
+  · rw [e]; decide
+  · exact ⟨e, rfl⟩
 
 theorem usrFault_vmA (t addr esr : U64) :
     UsrFaultA st t (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32))) fl4_abi.consts.fault.VMFault addr esr
       (if decide (((esr.bv >>> 26) &&& 63) = 32) then 1#u64 else 0#u64) (fl4VmFault addr.bv esr.bv) := by
   have e : (fl4_abi.consts.fault.VMFault : U64) = 6#u64 := by unfold fl4_abi.consts.fault.VMFault; rfl
-  refine ⟨fun s => setVmFault_exactA s t addr esr _, ?_, ?_, fun _ h => by (cases h), fun _ _ _ _ => trivial,
-    fun _ _ _ => ?_⟩
+  refine ⟨fun s => setVmFault_exactA s t addr esr _, ?_, ?_, fun _ h => by (cases h), fun _ _ _ => ?_⟩
   · rw [e]; decide
   · rw [e]; decide
   · refine ⟨e, rfl, ?_⟩
@@ -523,11 +542,15 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
       cases e <;> simp [runnable] at hr ⊢ <;> rfl
     | _ => rw [hs] at hr; simp [runnable] at hr ⊢
   have RK : RefK σ σ1 := by
-    refine ⟨rfl, fun p => ?_⟩
+    refine ⟨rfl, fun p => ?_, ?_⟩
     by_cases e : p = specPtr t
     · rw [e, hk, hk1]
-      exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
     · rw [far p e]; exact .same _
+    · intro g y k h
+      have e : idleScPtr ≠ specPtr t := fun e => by rw [e, hk1] at h; cases h
+      rw [far _ e] at h
+      exact g y k h
   have LI : LoopInvA σ1 m n := LoopInvA.refK ⟨J.sinv, J.sidle, sact⟩ RK
   have rvw : ∀ u ∈ Z.T, L.mem s1 (runVcpuA u) = L.mem s (runVcpuA u) :=
     fun u hu => tw u hu 3672#u64 (by simp) (by simp) (by simp)
@@ -559,7 +582,7 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     · obtain ⟨y, hy, hs, hsc, -⟩ := kB _ x' e1
       exact sc _ (J.schedValid.blk u y c hy (hs ▸ e2) (hsc.symm.trans e3))
   exact JStage3A.of_stepFinA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) J.toJStage3A wS HS SSz
-    ((QKeepA.upd hk (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap (by rw [hσ1]; rfl))) rfl
+    ((QKeepA.upd hk (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap (by rw [hσ1]; rfl) (by rw [hσ1]; exact ⟨rfl, rfl, rfl⟩))) rfl
     (fun _ _ => rfl) (BlkOK.bxi blk.1) R1.sys R1.sym userOK j7 sr ep ntfn reply bufCover bufAl idleNoFault mcp yieldRel
     LI.sinv LI.sidle runVcpu blkQ sv
 

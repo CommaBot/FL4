@@ -28,23 +28,15 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 
 set_option maxRecDepth 2048 in
 set_option maxHeartbeats 1000000 in
-/-- **`end_timeslice` taking the timeout send to a waiting receiver** (module docstring). -/
-theorem end_timeslice_sendRecvA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64}
-    {Bf : Set (U64 × Word)} {s : S} {σ : State Unit} {t sc : U64} (a : A)
-    (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
-    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
-    {kb : U64} (hPl : PlaceA Z.th kb) (hSt : StateRelA Z.th (L.mem s) σ) (hV : SlotsValidA Z.th (L.mem s))
-    (hC : BufCover st Z.T Bf s σ) (hNative : BufNativeA Z.T (L.mem s))
-    (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (core.num.U64.wrapping_add y 8#u64))
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (H : SchedSRB st Z m κ s σ (specPtr t)) (E0 : StEqA Z.T (L.mem s) σ) (hM : McpRelA Z.T (L.mem s) σ)
-    (hY : YieldRelA Z.T Z.C m (L.mem s) σ)
-    (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
-    (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc) (hname : scNameA m sc = specPtr sc)
-    (hsc : L.mem s (scA t) = sc)
-    {x : Tcb} (hkx : σ.kheap (specPtr t) = some (.tcb x)) (hb : x.tcbSchedContext = some (scNameA m sc))
-    (hnvm : x.tcbState ≠ .ext .runningVM) (hRun : SndRunA σ (specPtr t) x) (hD : DonA σ (specPtr t) x)
+/-- **`end_timeslice … true` reaching `handle_timeout`**: at an SC that is not round robin and a current thread not
+running a VM whose timeout handler is an endpoint cap, the program is `handle_timeout` with the SC's badge, and the
+spec is `fl4HandleTimeout`. -/
+theorem end_timeslice_timeoutA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit} {t sc : U64} (a : A)
+    (H : SchedSRB st Z m κ s σ (specPtr t)) (E0 : StEqA Z.T (L.mem s) σ)
+    (ht : t ∈ Z.T) (hc : sc ∈ Z.C)
+    (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
+    {x : Tcb} (hkx : σ.kheap (specPtr t) = some (.tcb x))
+    (hnvm : x.tcbState ≠ .ext .runningVM)
     {y : SchedContext} {n : Nat} (hky : σ.kheap (scNameA m sc) = some (.schedContext y n))
     (hrr : y.scPeriod ≠ 0)
     {slot ep hbg : U64} {sd rv g gr : Bool}
@@ -52,21 +44,10 @@ theorem end_timeslice_sendRecvA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N
     (hcap : obj.Slot.cap st slot s = ok (.Endpoint ep hbg sd rv g gr))
     (hgc : getCap (Z := Unit) (getTcbTimeoutHandlerPtr (specPtr t)) σ =
       ({(.endpointCap (specPtr ep) hbg.bv (rightsOfA sd rv g gr), σ)}, False))
-    (he : ep ∈ E) {d : U64} {q : List ObjRef}
-    (hk : σ.kheap (specPtr ep) = some (.endpoint (.recvEP (specPtr d :: q))))
-    (hd : d ∈ Z.T) {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd))
-    (hu : ∀ rp, ipcBufOfA true xd = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
-    (hal : ∀ rb, ipcBufOfA true xd = some rb → (bufAddr rb 0).toNat % 8 = 0)
-    (hrep : RepOKA σ (specPtr d)) (hon : L.mem s (affA d) = L.cpu s)
-    (hni : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) :
-    sched.end_timeslice st ar s a true ⦃ r => r.2 = a ∧ ∃ τ,
-      fl4EndTimeslice (Z := Unit) true σ = ({((), τ)}, False) ∧
-      fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout y.scBadge) σ = ({((), τ)}, False) ∧
-      sendIpc (Z := Unit) true false hbg.bv g gr false (specPtr t) (specPtr ep)
-        (updK σ (specPtr t) (.tcb { x with tcbFault := some (.timeout y.scBadge) })) = ({((), τ)}, False) ∧
-      (∃ Q' R', YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ) ∧
-      EpStateRel Z.T E R Bf (L.mem r.1) τ ∧
-      WritesIn st s r.1 (fun b => FaultWA t b ∨ Endp.TmoFpA st Z m R Bf σ s t ep d b) ∧ SSzA σ τ ⦄ := by
+    {Post : S × A → Prop}
+    (TMO : ∀ bd : U64, bd.bv = y.scBadge → faults.handle_timeout st ar s a t (.Timeout bd) ⦃ r => Post r ⦄) :
+    sched.end_timeslice st ar s a true ⦃ r => Post r ⦄ ∧
+      fl4EndTimeslice (Z := Unit) true σ = fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout y.scBadge) σ := by
   have hTC := H.sch.curThread.trans (congrArg specPtr hct)
   obtain ⟨y0, n0, hy0, Rs⟩ := H.scr.sc sc hc
   rw [hky] at hy0; cases hy0
@@ -117,10 +98,7 @@ theorem end_timeslice_sendRecvA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N
     unfold faults.valid_timeout_handler
     rw [hslot, bind_ok, hcap, bind_ok]
     exact (WP.spec_ok _).2 rfl
-  -- the handler's inputs in the `specPtr` form
-  have hsc' : x.tcbSchedContext = some (specPtr (L.mem s (scA t))) := by rw [hb, hname, hsc]
-  have hky' : σ.kheap (specPtr (L.mem s (scA t))) = some (.schedContext y n) := by rw [hsc, ← hname]; exact hky
-  have hsc0' : L.mem s (scA t) ≠ 0#u64 := by rw [hsc]; exact hsc0
+  refine ⟨?_, spec⟩
   unfold sched.end_timeslice
   refine WP.spec_bind (sched.cur_sc.spec s) ?_
   intro c ec
@@ -144,8 +122,61 @@ theorem end_timeslice_sendRecvA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N
     simp only [lift, bind_ok, L.read_eq, WP.spec_ok]) ?_
   intro bd hbd
   have hBd : bd.bv = y.scBadge := by rw [hbd, Rs.badge]
-  refine WP.spec_mono (handle_timeout_recvBA a P PE HE hPl hSt hV hC hNative hoff hmax htu hconv H hM hY ht hkx
-    hRun hD hslot hcap hgc he hk hd hkd hu hal hrep hon hni hsc0' hsc' hky' bd) ?_
+  exact TMO bd hBd
+
+set_option maxRecDepth 2048 in
+set_option maxHeartbeats 1000000 in
+/-- **`end_timeslice` taking the timeout send to a waiting receiver** (module docstring). -/
+theorem end_timeslice_sendRecvA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64}
+    {Bf : Set (U64 × Word)} {s : S} {σ : State Unit} {t sc : U64} (a : A)
+    (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    {kb : U64} (hPl : PlaceA Z.th kb) (hSt : StateRelA Z.th (L.mem s) σ) (hV : SlotsValidA Z.th (L.mem s))
+    (hC : BufCover st Z.T Bf s σ) (hNative : BufNativeA Z.T (L.mem s))
+    (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (core.num.U64.wrapping_add y 8#u64))
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (H : SchedSRB st Z m κ s σ (specPtr t)) (E0 : StEqA Z.T (L.mem s) σ) (hM : McpRelA Z.T (L.mem s) σ)
+    (hY : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
+    (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc) (hname : scNameA m sc = specPtr sc)
+    (hsc : L.mem s (scA t) = sc)
+    {x : Tcb} (hkx : σ.kheap (specPtr t) = some (.tcb x)) (hb : x.tcbSchedContext = some (scNameA m sc))
+    (hnvm : x.tcbState ≠ .ext .runningVM) (hRun : SndRunA σ (specPtr t) x) (hD : DonA σ (specPtr t) x)
+    {y : SchedContext} {n : Nat} (hky : σ.kheap (scNameA m sc) = some (.schedContext y n))
+    (hrr : y.scPeriod ≠ 0)
+    {slot ep hbg : U64} {sd rv g gr : Bool}
+    (hslot : obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER = ok slot)
+    (hcap : obj.Slot.cap st slot s = ok (.Endpoint ep hbg sd rv g gr))
+    (hgc : getCap (Z := Unit) (getTcbTimeoutHandlerPtr (specPtr t)) σ =
+      ({(.endpointCap (specPtr ep) hbg.bv (rightsOfA sd rv g gr), σ)}, False))
+    (he : ep ∈ E) {d : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr ep) = some (.endpoint (.recvEP (specPtr d :: q))))
+    (hd : d ∈ Z.T) {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd))
+    (hu : ∀ rp, ipcBufOfA true xd = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
+    (hal : ∀ rb, ipcBufOfA true xd = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hrep : RepOKA σ (specPtr d)) (hon : L.mem s (affA d) = L.cpu s)
+    (hni : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) :
+    sched.end_timeslice st ar s a true ⦃ r => r.2 = a ∧ ∃ τ,
+      fl4EndTimeslice (Z := Unit) true σ = ({((), τ)}, False) ∧
+      fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout y.scBadge) σ = ({((), τ)}, False) ∧
+      sendIpc (Z := Unit) true false hbg.bv g gr false (specPtr t) (specPtr ep)
+        (updK σ (specPtr t) (.tcb { x with tcbFault := some (.timeout y.scBadge) })) = ({((), τ)}, False) ∧
+      (∃ Q' R', YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ) ∧
+      EpStateRel Z.T E R Bf (L.mem r.1) τ ∧
+      WritesIn st s r.1 (fun b => FaultWA t b ∨ Endp.TmoFpA st Z m R Bf σ s t ep d b) ∧ SSzA σ τ ⦄ := by
+  -- the handler's inputs in the `specPtr` form
+  have hsc' : x.tcbSchedContext = some (specPtr (L.mem s (scA t))) := by rw [hb, hname, hsc]
+  have hky' : σ.kheap (specPtr (L.mem s (scA t))) = some (.schedContext y n) := by rw [hsc, ← hname]; exact hky
+  have hsc0' : L.mem s (scA t) ≠ 0#u64 := by rw [hsc]; exact hsc0
+  have tail := fun bd (hBd : bd.bv = y.scBadge) =>
+    handle_timeout_recvBA (st := st) (ar := ar) a P PE HE hPl hSt hV hC hNative hoff hmax htu hconv H hM hY ht hkx
+      hRun hD hslot hcap hgc he hk hd hkd hu hal hrep hon hni hsc0' hsc' hky' bd
+  have G := fun {Post : S × A → Prop} (TMO : ∀ bd : U64, bd.bv = y.scBadge →
+      faults.handle_timeout st ar s a t (.Timeout bd) ⦃ r => Post r ⦄) =>
+    end_timeslice_timeoutA (st := st) (ar := ar) a H E0 ht hc hct hcs hcur hkx hnvm hky hrr hslot hcap hgc TMO
+  have spec := (G (Post := fun _ => True) fun bd hBd => WP.spec_mono (tail bd hBd) fun _ _ => trivial).2
+  refine (G fun bd hBd => WP.spec_mono (tail bd hBd) ?_).1
   rintro r ⟨ha, τ, hsp, hsi, hQ, HE', hw, hz⟩
   rw [hBd] at hsp hsi
   exact ⟨ha, τ, spec.trans hsp, hsp, hsi, hQ, HE', hw, hz⟩

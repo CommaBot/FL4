@@ -615,56 +615,6 @@ theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
     · simp only [sched.dom_sched_duration, table, lift, bind_ok, get, o10, o11]
       rw [pre _ 216#u64 (by decide) (by decide) (by decide), w216]
 
-/-- The domain row and architecture reads are consumed at the actual
-choose-new phase. If domain time is zero, root selection sees the domain
-successor, including its updated time and timer request. -/
-theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
-    {s : S} {σ : State Unit} {a : A} {AR : A → HwRootA → Prop}
-    (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar)
-    (N : σ.domainTime = 0 → NdOKA (st := st) s σ)
-    (roots : ∀ s1 σ1,
-      YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrDA (st := st) Z m s s1 σ σ1 →
-      JAtZAX (L := L) AR Z s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
-      L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
-    sched.schedule_choose_new_thread st ar s a ⦃ r => ∃ τ Q writes,
-      fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
-      P.rootWrites a r.2 (L.cpu s).val writes ∧
-      YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
-        m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ ⦄ := by
-  unfold sched.schedule_choose_new_thread sched.domain_time
-  rw [eq_of_spec_fd (obj.ks_get.spec s _), bind_ok,
-    show layout.ks.DOMAIN_TIME = 16#u64 from by unfold layout.ks.DOMAIN_TIME; rfl]
-  let word := L.mem s (wa (L.ksb s) 16#u64)
-  have wordEq : word = 0#u64 ↔ σ.domainTime = 0 := by
-    rw [H.sched.rest.domTime]
-    exact ⟨congrArg UScalar.bv, eq_of_bv⟩
-  change (Std.bind (if word = 0#u64 then sched.next_domain st s else ok s)
-    (fun s' => sched.choose_thread st ar s' a)) ⦃ _ ⦄
-  have choose (s1 : S) (σ1 : State Unit) (R : YieldQueueRelA (st := st) Z m κ s1 σ1)
-      (frame : MFrDA (st := st) Z m s s1 σ σ1)
-      (domain : (NonDet.when (σ.domainTime = 0) (fl4NextDomain layout.NUM_DOMAIN_SCHEDULES.val)) σ =
-        ({((), σ1)}, False)) :
-      sched.choose_thread st ar s1 a ⦃ r => ∃ τ Q writes,
-        fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
-        P.rootWrites a r.2 (L.cpu s).val writes ∧
-        YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
-          m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ ⦄ := by
-    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame
-    refine WP.spec_mono (choose_thread_refinesA R J P V I (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
-    rintro r ⟨τ, Q, abs, trace, related, after⟩
-    rw [frame.wr.2.1] at trace
-    refine ⟨τ, Q, _, ?_, trace, related, frame.transA after rfl rfl⟩
-    unfold fl4ChooseNewThread
-    rw [nd_gets_bindSc, nd_bind_oneSc domain]
-    exact abs
-  by_cases h : word = 0#u64
-  · rw [if_pos h]
-    refine WP.spec_bind (next_domain_refinesA H (N (wordEq.1 h))) ?_
-    rintro s1 ⟨σ1, abs, R, frame⟩
-    exact choose s1 σ1 R frame (by rw [NonDet.when, if_pos (wordEq.1 h)]; exact abs)
-  · rw [if_neg h, bind_ok]
-    exact choose s σ H (MFrDA.refl _ _ _ _) (by rw [NonDet.when, if_neg (mt wordEq.2 h)]; rfl)
-
 theorem send_pending_silentA (s : S) (a : A)
     (lo : L.mem s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING) = 0#u64)
     (hi : L.mem s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI) = 0#u64) :

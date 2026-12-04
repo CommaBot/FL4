@@ -357,7 +357,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
     (ptCapIn : PtCapInA Z (L.mem s)) (symL : SymL st H Z.Cs s)
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (zwf : DelInvA st Z.th s) (schedValid : SchedValidA σ)
-    (utWin : UtWinCapA st OS s)
+    (utWin : UtWinCapA st OS s) (devWin : DevWinCapA st OS s)
     (vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (core.num.U64.wrapping_add (L.mem s v) 3664#u64) = v)
     (runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 →
       L.mem s (core.num.U64.wrapping_add (L.mem s (runVcpuA t)) 24#u64) = t)
@@ -435,6 +435,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   zwf := zwf
   schedValid := schedValid
   utWin := utWin
+  devWin := devWin
   vcBack := vcBack
   runBack := runBack
   vcSnap := vcSnap

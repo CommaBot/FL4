@@ -88,12 +88,17 @@ theorem BlkStepA.sika (S : BlkStepA σ σ' t e x xt pl) (hkt : σ.kheap t = some
     (hk : σ.kheap e = some (.endpoint x)) {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} (hM : M t) :
     SIKA i M N don σ σ' := by
   refine ⟨?_, fun p => ?_, fun d pr y h => Or.inl (by rwa [S.readyQueues] at h),
-    fun y h => by rwa [S.releaseQueue] at h, S.act.imp_right Or.inl⟩
+    fun y h => by rwa [S.releaseQueue] at h, S.act.imp_right Or.inl, fun g y n h => by
+      have ht : σ'.curTime = σ.curTime := by rw [S.frame]
+      rcases S.cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, c⟩
+      · cases c
+      · cases c
+      · rw [ht]; exact g y n c⟩
   · exact S.frame.trans (by rw [S.frame])
   · by_cases h1 : p = t
     · subst h1
       rw [hkt, S.atT]
-      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, by simp [blkTcbA]⟩, Or.inl rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hM, by simp [blkTcbA]⟩, Or.inl rfl, rfl⟩
     · by_cases h2 : p = e
       · subst h2
         rw [hk, S.atE]
@@ -168,7 +173,8 @@ theorem BlkStepA.qblk (S : BlkStepA σ σ' t e x xt pl) {E N : Set ObjRef} (h : 
       · cases ho; exact ⟨xt, hkt, rfl⟩
       · cases ho
       · exact ⟨y, h0, rfl⟩
-  refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_, fun p y hy => ?_⟩
+  refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_, fun p y hy => ?_,
+    ⟨congrArg (·.domainIndex) S.frame, congrArg (·.domainStartIndex) S.frame, congrArg (·.domainList) S.frame⟩⟩
   · rcases S.cases hz with ⟨-, ho⟩ | ⟨ep, ho⟩ | ⟨-, -, h0⟩
     · cases ho
     · cases ho
