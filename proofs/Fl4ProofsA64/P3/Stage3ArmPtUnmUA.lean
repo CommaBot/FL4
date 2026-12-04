@@ -10,6 +10,7 @@ hypothesis `fin` is `SysL` and J7 at the final state (Option A / X, owed by T3).
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3ArmFrUnmA
 open Aeneas Aeneas.Std Result
 
@@ -154,7 +155,8 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         (.PageTable ptr false asid va) buf ex = ok (core.result.Result.Ok (), s2, a) ∧
       ((), σ2) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit)
         (.pageTableUnmap (.pageTableCap (specPtr ptr) .normalPtT none) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
@@ -206,7 +208,7 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none)) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
+  obtain ⟨s2, σ2, hs2, hσ2, HSsk, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
     (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci
@@ -256,7 +258,8 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   subst hcg'
   have hget : (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none), stUpdA σ σ.curThread x .restart) ∈
       (getCap (Z := Unit) cte (stUpdA σ σ.curThread x .restart)).1 := by rw [hcg]; rfl
-  refine ⟨x, s2, σ2, hk, hset, ?_, perfPtUnmapU_memA hget hσ2, J2⟩
+  refine ⟨x, s2, σ2, hk, hset, ?_, perfPtUnmapU_memA hget hσ2, J2,
+    Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσ2).2.2⟩
   rw [pt_unmapU_eqA ar s a length (cslotAddrA cte) ptr asid va buf ex hf, heq, bind_ok, hs2, bind_ok]
 
 end

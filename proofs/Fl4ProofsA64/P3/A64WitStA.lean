@@ -72,7 +72,7 @@ theorem nodeAt21 (c o : U64) : bL.nodeAt S2 c o = bL.nodeAt S1 c o := nodeAt_of_
 theorem nodeV {c o : U64} (hc : c.val ≤ 128) (ho : o.val < 4288) :
     (bL.nodeAt S1 c o).val = KBn + 223488 + c.val * 4288 + o.val := by
   have e : bL.nodeAt S1 c o = bL.nodeAt (bootS KB IB 1 r now mt) c o := nodeAt_of_ksb (by rfl) c o
-  rw [e, nodeAt_bv (r := r) (now := now) (mt := mt) bootLayC_ex hc ho, kbv]
+  rw [e, nodeAt_bv (r := r) (now := now) (mt := mt) lay0 hc ho, kbv]
 
 /-- A node word other than core 0's `CUR_THREAD`, `SCHED_ACTION`, `CUR_SC`. -/
 theorem node_keep {c o : U64} (hc : c.val < 128) (ho : o.val < 4288)
@@ -96,7 +96,7 @@ theorem tcbLoc {t : U64} (ht : t ∈ (H1).tcbs) :
 theorem scLoc {c : U64} (hc : c ∈ (H1).scs) :
     (IBn + 4096 ≤ c.val ∧ c.val + 4096 ≤ IBn + 1 * 8192 ∧ (H1).scBits c = 8) ∨ (c = bwv SCb ∧ (H1).scBits c = 7) := by
   rcases w1Sc lay1 hc with ⟨h, z⟩ | h
-  · obtain ⟨j, hj, e, -⟩ := memS bootLayC_ex h
+  · obtain ⟨j, hj, e, -⟩ := memS lay0 h
     rw [ibv] at e
     exact Or.inl ⟨by omega, by omega, z⟩
   · exact Or.inr h

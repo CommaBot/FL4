@@ -8,6 +8,7 @@ placement. The only arm hypothesis is `SysL` at the final state (discharged once
 No named premise. New module; changed statement: `JStage3A.of_capFrame`'s `arm` argument now also receives the
 spec slot step and the FL4 write set.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3CapFrameA
 import Fl4ProofsA64.P3.Stage3CapSlotA
 import Fl4ProofsA64.P3.Stage3CapBufA
@@ -268,7 +269,8 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         (.Frame fp sz rt dev false isEpt asid va) call buf ex = ok (core.result.Result.Ok (), s2, a) ∧
       ((), σ2) ∈ (setCap (Z := Unit) (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt)
         (frameSizeOfA sz) dev none)) cte (stUpdA σ σ.curThread x .restart)).1 ∧
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have Je := J.toJEntA
   obtain ⟨x, hk, heq, -, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
@@ -325,7 +327,7 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     · cases isEpt <;> cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
-  obtain ⟨s2, σ2, hs2, hσ2, -, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
+  obtain ⟨s2, σ2, hs2, hσ2, HSsk, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
     (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci
@@ -373,7 +375,7 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
           j7 := J7A.ofUnmFrA W vk J1.j7 }
       exact ⟨J1.bufOff.os, fun b hb => by rw [W.ksb]; exact J1.bufOff.vs b hb,
         fun b hb q hq => J1.bufOff.page b hb q (W.schedPage hq), J1.bufOff.vcw⟩)
-  refine ⟨x, s2, σ2, hk, ?_, hσ2, J2⟩
+  refine ⟨x, s2, σ2, hk, ?_, hσ2, J2, Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσ2).2.2⟩
   rw [page_unmapU_eqA ar s a length (cslotAddrA cte) fp rt asid va sz dev isEpt call buf ex, heq, bind_ok, hs2,
     bind_ok]
 

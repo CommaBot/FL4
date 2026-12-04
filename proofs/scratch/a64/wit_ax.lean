@@ -1,4 +1,4 @@
-import Fl4ProofsA64.P3.A64WitTopA
+import Fl4ProofsA64.P3.A64WitApplyA
 #print axioms Fl4ProofsA64.P3.w1_stage3
 #print axioms Fl4ProofsA64.P3.w1_stage3_ex
 #print axioms Fl4ProofsA64.P3.w1_stage3_conc
@@ -127,3 +127,5 @@ import Fl4ProofsA64.P3.A64WitTopA
 #print axioms Fl4ProofsA64.P3.Wit.wit_notPreempted
 #print axioms Fl4ProofsA64.P3.Wit.witParams_ex
 #print axioms Fl4ProofsA64.P3.Wit.wit_nonvacuity
+#print axioms Fl4ProofsA64.P3.Wit.wit_apply
+#print axioms Fl4ProofsA64.P3.JSyscallA.cnodeCopyBodyA

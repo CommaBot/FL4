@@ -1799,6 +1799,9 @@ import Fl4ProofsA64.P3.DelThrSusA
 import Fl4ProofsA64.P3.DelThrFpuA
 import Fl4ProofsA64.P3.DelThrHookA
 import Fl4ProofsA64.P3.DelThrTimeA
+import Fl4ProofsA64.P3.Stage3BodyKeepA
+import Fl4ProofsA64.P3.Stage3CancelBodyA
+import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA
@@ -1808,6 +1811,22 @@ import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3SigWakeFootA
 import Fl4ProofsA64.P3.Stage3DispTopA
+import Fl4ProofsA64.P3.Stage3EpilogueA
+import Fl4ProofsA64.P3.Stage3WrapA
+import Fl4ProofsA64.P3.Stage3InvSpecIpcA
+import Fl4ProofsA64.P3.Stage3InvSpecVsA
+import Fl4ProofsA64.P3.Stage3InvSpecCnA
+import Fl4ProofsA64.P3.Stage3InvSpecTopA
+import Fl4ProofsA64.P3.Stage3PinFrontA
+import Fl4ProofsA64.P3.Stage3PinCnA
+import Fl4ProofsA64.P3.Stage3PinVsA
+import Fl4ProofsA64.P3.Stage3SiteA
+import Fl4ProofsA64.P3.Stage3ScopeArmsA
+import Fl4ProofsA64.P3.Stage3ScopeA
+import Fl4ProofsA64.P3.Stage3CnArmFactsA
+import Fl4ProofsA64.P3.Stage3CnRotFactsA
+import Fl4ProofsA64.P3.Stage3VsDecFactsA
+import Fl4ProofsA64.P3.Stage3EpiP1A
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
 import Fl4ProofsA64.P3.UtVsConvA
@@ -1922,3 +1941,4 @@ import Fl4ProofsA64.P3.A64WitSyscA
 import Fl4ProofsA64.P3.A64WitCopyA
 import Fl4ProofsA64.P3.A64WitTopA
 import Fl4ProofsA64.P3.Stage3DomIpiA
+import Fl4ProofsA64.P3.A64WitApplyA

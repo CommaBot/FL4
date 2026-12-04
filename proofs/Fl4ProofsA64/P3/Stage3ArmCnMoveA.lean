@@ -12,6 +12,7 @@ P3 (AArch64, merge line, D8 step 5 (iii)): **the CNode Move / Mutate arm** — t
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3CnMoveA
 import Fl4ProofsA64.P3.Stage3ArmFrUnmA
 import Fl4ProofsA64.P3.InsDisA
@@ -287,7 +288,8 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       cdt.move_cap st (L.wr s (stA (L.curW s)) sched.TS_RESTART) nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
       ((), σ2) ∈ (capMove (Z := Unit) ac ss sd (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
-        stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+        stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have hAs : AbsSlotA Z.th ss := ⟨ps, hCs.1, Or.inl hCs.2⟩
   have hAd : AbsSlotA Z.th sd := ⟨pd, hCd.1, Or.inl hCd.2⟩
   obtain ⟨x, hk, heq, -, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -501,6 +503,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       exact Or.inr ⟨_, cs, by rw [e, hCd.1]; exact hk1⟩
     · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode ps _ hCs.2
       exact Or.inr ⟨_, cs, by rw [e, hCs.1]; exact hk1⟩
+  refine ⟨?_, by rw [hσ1]; exact Sched.BodyKeepA.ofSlot HS hms⟩
   exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
     (symL := symL s2 hs2) (G' := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd)) w F HS W hms hoff hfal hcdtS horig
     origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover bufNative unmPt bufOff j5' hm'

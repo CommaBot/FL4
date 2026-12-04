@@ -73,16 +73,16 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
     (h : IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | signalQuiet hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
-    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
       J.signalQuietA hA hM hPl hfm hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B⟩
   | cancelBadged hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS =>
-    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
       J.cancelBadgedA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B⟩
 
 end
 

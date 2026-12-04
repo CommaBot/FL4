@@ -101,7 +101,8 @@ theorem JSyscallA.cnodeCopyA
       ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA (stUpdA σ σ.curThread x .restart) ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
-        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
       syscall.decode_invocation st ar s a lbl len slot (.CNode p r gs g) bB bC bD bF buf' extra = ok (rX, sX, aX) →
@@ -202,7 +203,8 @@ theorem JSyscallA.cnodeMoveA
       cdt.move_cap st (L.wr s (stA (L.curW s)) sched.TS_RESTART) nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
       ((), σ2) ∈ (capMove (Z := Unit) ac ss sd (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
-        stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
       syscall.decode_invocation st ar s a lbl len slot (.CNode p r gs g) bB bC bD bF buf' extra = ok (rX, sX, aX) →
@@ -319,7 +321,8 @@ theorem JSyscallA.cnodeRotateA
       ((), σ1) ∈ (capMove (Z := Unit) ap sp sd (stUpdA σ σ.curThread x .restart)).1 ∧
       ((), σ3) ∈ (capMove (Z := Unit) an ss sp σ1).1 ∧
       JStage3A st AR { Z with G := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd) } H OS U Ac Pp Tb
-        Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+        Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
       syscall.decode_invocation st ar s a lbl len slot (.CNode p r gs g) bB bC bD bF buf' extra = ok (rX, sX, aX) →
@@ -430,7 +433,8 @@ theorem JSyscallA.cnodeRotateSwA
       cdt.swap st (L.wr s (stA (L.curW s)) sched.TS_RESTART) ns (cslotAddrA ss) np (cslotAddrA sp) = ok s2 ∧
       ((), σ2) ∈ (Fl4SpecA64.capSwap (Z := Unit) an ss ap sp (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := swGA Z.G (cslotAddrA ss) (cslotAddrA sp) } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
-        stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
       syscall.decode_invocation st ar s a lbl len slot (.CNode p r gs g) bB bC bD bF buf' extra = ok (rX, sX, aX) →
