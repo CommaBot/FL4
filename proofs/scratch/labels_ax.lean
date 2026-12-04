@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.Stage3DispTopA
+import Fl4ProofsA64.P3.Stage3CapInsertBufA
 open Fl4ProofsA64.P3
 #print axioms JSyscallA.restartDelA
 #print axioms JSyscallA.sysDelSlotA
@@ -19,3 +20,15 @@ open Fl4ProofsA64.P3
 #print axioms sspEp_invokeA
 #print axioms sspEp_invokeErrA
 #print axioms JSyscallA.setSchedParamsEpA
+#print axioms JStage3A.of_slotWBfA
+#print axioms JStage3A.of_capDerivBfA
+#print axioms JStage3A.of_slotWA
+#print axioms JStage3A.of_capDerivFhA
+#print axioms binj_of_bfSpecA
+#print axioms bfSpec_insertA
+#print axioms JStage3A.bufNewPlaceA
+#print axioms JStage3A.bufNewOffA
+#print axioms Endp.EpStateRel.bufGrowA
+#print axioms Endp.IpcSchedPlacementA.growA
+#print axioms BufOffA.insertA
+#print axioms JStage3A.capInsertTcbBufA
