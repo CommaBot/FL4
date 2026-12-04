@@ -65,22 +65,6 @@ theorem JSyscallA.replyDetachedA
   simp only [bind_ok]
   rfl
 
-/-- **The arm in the dispatch top's shape** (module docstring). -/
-theorem JSyscallA.replyDetachedDispA
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    (hr : r ∈ Rp) {x : Reply} (hk : σ.kheap (specPtr r) = some (.reply x)) (hdet : x.replyTcb = none) :
-    DispPostA st AR ar nA n Z.Cs s a m lbl len slot blk call don fp buf extra (fun σ' =>
-      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
-      doReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ' = ({((), σ')}, False)) := by
-  obtain ⟨-, σ1, s1, -, -, hsp, hspec, hdec, J1⟩ :=
-    J.replyDetachedA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hslot
-      hcov hcap hext hr hk hdet
-  exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, A64RelS3.ofJ J1⟩
-
 end
 
 end

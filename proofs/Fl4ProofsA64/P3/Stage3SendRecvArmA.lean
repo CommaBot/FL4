@@ -503,34 +503,6 @@ theorem JSyscallA.sendRecvA
     userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
 
-/-- **The arm in the dispatch top's shape** (module docstring). -/
-theorem JSyscallA.sendRecvDispA
-    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hfm : A64FrameMasks st s)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    {p badge slot lbl len buf : U64} {recv grant grantReply blk call don fp : Bool}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hp : p ∈ E) {d : U64} {q : List ObjRef}
-    (hk : σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))))
-    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
-      ipcBufOfA false x = none ∨
-      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
-    (hbr0 : (call = false ∧ don = false) ∨ (call = true ∧ grant = false ∧ grantReply = false)) :
-    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra (fun σ' =>
-      ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-        ((), σ') ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don σ.curThread (specPtr p) σ1).1) := by
-  obtain ⟨xc, σ1, σ2, s2, -, -, hsp, hspec, hdec, Q, Rl, J2⟩ :=
-    J.sendRecvA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (fp := fp) hA hM hPl hfm hCs h1 hmb hmax htu hslot
-      hcov hcap hext hSC hp hk hsnd hbr0
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
-
 end
 
 end

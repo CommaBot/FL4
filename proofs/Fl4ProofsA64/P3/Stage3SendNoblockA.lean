@@ -65,24 +65,6 @@ theorem JSyscallA.sendNoblockA
   simp only [bind_ok]
   rfl
 
-/-- **The arm in the dispatch top's shape** (module docstring). -/
-theorem JSyscallA.sendNoblockDispA
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {p badge slot lbl len buf : U64} {recv grant grantReply call don fp : Bool}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hc : CanBlockA false x) :
-    DispPostA st AR ar nA n Z.Cs s a m lbl len slot false call don fp buf extra (fun σ' =>
-      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
-      sendIpc (Z := Unit) false call badge.bv grant grantReply don σ.curThread (specPtr p) σ' =
-        ({((), σ')}, False)) := by
-  obtain ⟨-, σ1, s1, -, -, hsp, hspec, hdec, J1⟩ :=
-    J.sendNoblockA (lbl := lbl) (len := len) (buf := buf) (call := call) (don := don) (fp := fp) hslot hcov hcap hext
-      hp hk hc
-  exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, A64RelS3.ofJ J1⟩
-
 end
 
 end

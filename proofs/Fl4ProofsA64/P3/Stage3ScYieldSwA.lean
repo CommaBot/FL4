@@ -17,6 +17,7 @@ Named premises:
 The decode succeeds; the `Err` returns are not lifted. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ScYieldRqA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -338,7 +339,9 @@ theorem JSyscallA.scYieldSwitchRecA
     simp only [hσi, yieldPairStA, updKSc_kheap, Function.update_apply, ↓reduceIte, hxi, hyi]
   -- the spec invariants
   have Ri : RefK σ1 σi := by
-    refine ⟨rfl, fun q => ?_⟩
+    refine ⟨rfl, fun q => ?_, fun hr => ?_⟩
+    swap
+    · exact IdleRdyA.updOtherA (fun _ _ h => by cases h) (IdleRdyA.updScA hkk rfl hr)
     rw [kiK]
     by_cases e1 : q = specPtr c0
     · rw [if_pos e1, e1, hcK]; exact .tcb _ _ ⟨rfl, rfl, rfl⟩

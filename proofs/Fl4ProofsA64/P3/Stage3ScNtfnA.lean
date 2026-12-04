@@ -41,7 +41,27 @@ local notation "wa" => core.num.U64.wrapping_add
 theorem scNtfnLink_refKA {σ : State Unit} {p q : ObjRef} {xs : SchedContext} {ns : Nat} {xn : Notification}
     (hs : σ.kheap p = some (.schedContext xs ns)) (hn : σ.kheap q = some (.notification xn)) (b : Bool) :
     RefK σ (scNtfnLinkStA σ p q xs ns xn b) := by
-  refine ⟨rfl, fun r => ?_⟩
+  have hpq : p ≠ q := fun e => by rw [e] at hs; rw [hs] at hn; cases hn
+  refine ⟨rfl, fun r => ?_, fun hr y n g => ?_⟩
+  swap
+  · change (refillHd y).rTime ≤ σ.curTime
+    by_cases e1 : idleScPtr = p
+    · have g' : (scNtfnLinkStA σ p q xs ns xn b).kheap idleScPtr = some (.schedContext y n) := g
+      unfold scNtfnLinkStA at g'
+      rw [e1] at g'
+      simp only [updKSc_kheap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at g'
+      obtain ⟨rfl, rfl⟩ := g'
+      exact hr xs ns (by rw [e1]; exact hs)
+    · by_cases e2 : idleScPtr = q
+      · have g' : (scNtfnLinkStA σ p q xs ns xn b).kheap idleScPtr = some (.schedContext y n) := g
+        unfold scNtfnLinkStA at g'
+        rw [e2] at g'
+        simp only [updKSc_kheap, Function.update_of_ne (Ne.symm hpq), Function.update_self] at g'
+        cases g'
+      · have g' : (scNtfnLinkStA σ p q xs ns xn b).kheap idleScPtr = some (.schedContext y n) := g
+        unfold scNtfnLinkStA at g'
+        simp only [updKSc_kheap, Function.update_of_ne e1, Function.update_of_ne e2] at g'
+        exact hr y n g'
   unfold scNtfnLinkStA
   simp only [updKSc_kheap, Function.update_apply]
   by_cases h1 : r = p
@@ -65,14 +85,14 @@ theorem SchedValidA.refKA {σ σ' : State Unit} (h : SchedValidA σ) (R : RefK �
   have hc : σ'.curThread = σ.curThread := by rw [e]
   have hi : σ'.idleThread = σ.idleThread := by rw [e]
   have act : ∀ p, ScActiveAtA σ p → ScActiveAtA σ' p := fun p ⟨y, k, hy, hact⟩ => by
-    obtain ⟨y', hy', E⟩ := (R.2 p).scF hy
+    obtain ⟨y', hy', E⟩ := (R.2.1 p).scF hy
     refine ⟨y', k, hy', ?_⟩
     simp only [scActive] at hact ⊢
     rw [E.2.2.1]
     exact hact
   have hf : ∀ t x, σ.kheap t = some (.tcb x) → ∃ x', σ'.kheap t = some (.tcb x') ∧
       x'.tcbSchedContext = x.tcbSchedContext := fun t x hx => by
-    obtain ⟨y, hy, E⟩ := (R.2 t).tcbF hx
+    obtain ⟨y, hy, E⟩ := (R.2.1 t).tcbF hx
     exact ⟨y, hy, E.2.1⟩
   refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x' sc e1 e2 e3 => ?_, fun t ht => ?_⟩
   · rw [hq] at hm
@@ -85,7 +105,7 @@ theorem SchedValidA.refKA {σ σ' : State Unit} (h : SchedValidA σ) (R : RefK �
     obtain ⟨x', e', es'⟩ := hf _ x e
     rw [hc, hr]
     exact ⟨⟨x', sc, e', es'.trans es, act _ a⟩, n⟩
-  · obtain ⟨x, e, E⟩ := (R.2 t).tcbB e1
+  · obtain ⟨x, e, E⟩ := (R.2.1 t).tcbB e1
     exact act _ (h.blk t x sc e (E.1 ▸ e2) (E.2.1 ▸ e3))
   · rw [hr] at ht
     obtain ⟨x, sc, e, es, a⟩ := h.rls t ht

@@ -374,9 +374,7 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.IpcScopeA.sound
 #print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendNoblockA
-#print axioms Fl4ProofsA64.P3.JSyscallA.sendNoblockDispA
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyDetachedA
-#print axioms Fl4ProofsA64.P3.JSyscallA.replyDetachedDispA
 #print axioms Fl4ProofsA64.P3.rqDomPrio_of_schedA
 #print axioms Fl4ProofsA64.P3.JStage3A.rqDomPrioA
 #print axioms Fl4ProofsA64.P3.JStage3A.of_stepFinUA
@@ -493,7 +491,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_sendA
 #print axioms Fl4ProofsA64.P3.JStage3A.slotOffEwA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvA
-#print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvDispA
 #print axioms Fl4ProofsA64.P3.sendIpc_noGrant_cdA
 #print axioms Fl4ProofsA64.P3.sendIpc_noGrant_senderA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sndRunA

@@ -21,6 +21,7 @@ import Fl4ProofsA64.P3.ScYieldFrameA
 import Fl4ProofsA64.P3.Stage3EntryProjA
 import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P3.Stage3TcbTlsSelfA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -35,7 +36,7 @@ local notation "wa" => core.num.U64.wrapping_add
 theorem scConsumed_refKA {σ : State Unit} {p : ObjRef} {x : SchedContext} {k : Nat} (v : Word)
     (hs : σ.kheap p = some (.schedContext x k)) :
     RefK σ (updKSc σ p (.schedContext { x with scConsumed := v } k)) := by
-  refine ⟨rfl, fun r => ?_⟩
+  refine ⟨rfl, fun r => ?_, fun hr => IdleRdyA.updScA hs rfl hr⟩
   simp only [updKSc_kheap, Function.update_apply]
   by_cases h1 : r = p
   · subst h1
@@ -353,7 +354,7 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
     have ey1 : σ1.kheap (scRenA m w) = some (.schedContext y k) := by
       simp only [hσ1, stUpdA, setObjA]
       rw [Function.update_of_ne (fun e => by rw [e, hkc] at ey; cases ey)]; exact ey
-    obtain ⟨y', ey', E⟩ := (RK.2 _).scF (show σq.kheap (scRenA m w) = some (.schedContext y k) by rw [kq]; exact ey1)
+    obtain ⟨y', ey', E⟩ := (RK.2.1 _).scF (show σq.kheap (scRenA m w) = some (.schedContext y k) by rw [kq]; exact ey1)
     exact ⟨y', k, ey', by rw [E.2.2.1]; exact hp0⟩
   have hrq : σu.curThread ∉ σu.releaseQueue := by
     show σq.curThread ∉ σq.releaseQueue

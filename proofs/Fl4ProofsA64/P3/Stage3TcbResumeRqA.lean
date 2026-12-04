@@ -215,7 +215,7 @@ theorem restart_validIA {σ σ' : State Unit} {t : ObjRef} {x : Tcb} (h : SchedV
   have V3 := V2.refKA R3
   have D3 : RqDomPrio σ3 := fun f d p z hz hm => by
     rw [show σ3.readyQueues = σ2.readyQueues by rw [R3.1]] at hm
-    obtain ⟨w, hw, -⟩ := (R3.2 f).tcbB hz
+    obtain ⟨w, hw, -⟩ := (R3.2.1 f).tcbB hz
     have e := T3.obj f _ hw (fun _ _ c => by cases c)
     rw [hz] at e; cases e
     exact D2 f d p z hw hm

@@ -558,7 +558,7 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     have hz' : runnable z.tcbState = true := by
       have h2t : σ2.kheap t = some (.tcb { y with tcbState := .restart }) := by
         rw [e2]; exact Function.update_self _ _ _
-      obtain ⟨w, hw, ew⟩ := (R3.2 t).tcbF h2t
+      obtain ⟨w, hw, ew⟩ := (R3.2.1 t).tcbF h2t
       obtain ⟨v, hv, ev⟩ := R4.st t w hw
       rw [hz] at hv; cases hv
       rw [ev, ew.1]; rfl
@@ -634,7 +634,7 @@ theorem restart_validA {σ σ' : State Unit} {t : ObjRef} {x : Tcb} (h : SchedVa
   have V3 := V2.refKA R3
   have D3 : RqDomPrio σ3 := fun f d p z hz hm => by
     rw [show σ3.readyQueues = σ2.readyQueues by rw [R3.1]] at hm
-    obtain ⟨w, hw, -⟩ := (R3.2 f).tcbB hz
+    obtain ⟨w, hw, -⟩ := (R3.2.1 f).tcbB hz
     have e := T3.obj f _ hw (fun _ _ c => by cases c)
     rw [hz] at e; cases e
     exact D2 f d p z hw hm

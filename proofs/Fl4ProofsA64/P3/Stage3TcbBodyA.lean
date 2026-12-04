@@ -10,12 +10,43 @@ Named premises: none. New module.
 -/
 import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.ScRelA
+import Fl4ProofsA64.P3.DelSinvLoopA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
-open Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
+open Fl4SpecA64 Fl4Spec fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3
 
 noncomputable section
+
+/-- `IdleRdyA` across an SC replaced by one with the same refills. -/
+theorem IdleRdyA.updScA {σ : State Unit} {p : ObjRef} {x y : SchedContext} {k : Nat}
+    (hs : σ.kheap p = some (.schedContext x k)) (h : y.scRefills = x.scRefills) (hr : IdleRdyA σ) :
+    IdleRdyA (updKSc σ p (.schedContext y k)) := fun y2 n g => by
+  change (refillHd y2).rTime ≤ σ.curTime
+  by_cases e : idleScPtr = p
+  · have g' : (updKSc σ p (.schedContext y k)).kheap idleScPtr = some (.schedContext y2 n) := g
+    rw [e] at g'
+    simp only [updKSc_kheap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at g'
+    obtain ⟨rfl, rfl⟩ := g'
+    have h0 := hr x k (by rw [e]; exact hs)
+    have : refillHd y2 = refillHd x := by unfold refillHd; rw [h]
+    rw [this]; exact h0
+  · have g' : (updKSc σ p (.schedContext y k)).kheap idleScPtr = some (.schedContext y2 n) := g
+    simp only [updKSc_kheap, Function.update_of_ne e] at g'
+    exact hr y2 n g'
+
+/-- `IdleRdyA` across a replacement by a non-SC object. -/
+theorem IdleRdyA.updOtherA {σ : State Unit} {p : ObjRef} {o : KernelObject}
+    (ho : ∀ y k, o ≠ .schedContext y k) (hr : IdleRdyA σ) : IdleRdyA (updKSc σ p o) := fun y2 n g => by
+  change (refillHd y2).rTime ≤ σ.curTime
+  by_cases e : idleScPtr = p
+  · have g' : (updKSc σ p o).kheap idleScPtr = some (.schedContext y2 n) := g
+    rw [e] at g'
+    simp only [updKSc_kheap, Function.update_self, Option.some.injEq] at g'
+    exact absurd g'.symm (ho y2 n)
+  · have g' : (updKSc σ p o).kheap idleScPtr = some (.schedContext y2 n) := g
+    simp only [updKSc_kheap, Function.update_of_ne e] at g'
+    exact hr y2 n g'
 
 /-- A TCB replaced by one with the same state. -/
 theorem BodyKeepA.ofTcbUpd {σ : State Unit} {p : ObjRef} {y y' : Tcb} (hy : σ.kheap p = some (.tcb y))
@@ -81,7 +112,7 @@ theorem BodyKeepA.ofNtfnTcb {σ : State Unit} {p t : ObjRef} {x x' : Notificatio
       refine Or.inr (Or.inr fun o ho => ?_)
       simp only [updKSc, Function.update_of_ne hpt, Function.update_self, Option.some.injEq] at ho
       subst ho
-      exact ⟨fun _ _ h => by cases h, fun _ h => by cases h⟩
+      exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
     · exact Or.inl (by simp [updKSc, Function.update_of_ne e1, Function.update_of_ne e2])
 
 /-- **What a dispatch arm leaves at its end state** (`DispPostA`): the body-end facts and the unchanged current thread. -/
