@@ -2,20 +2,15 @@
 P3 (aarch64, A64-P3 dispatch restore step 5): **the producer of the fault entries' `finish`**.
 
 * `FinishInA`: the five premises of `JStage3A.finishA` past the record and `SwA`, bundled (verbatim).
-* `fl4BudgetOk_swA`: from a state with no switch pending, the budget prefix leaves the scheduler action at
-  `resumeCurThread` or `chooseNewThread`, so `SwA` holds on **both** budget answers.
-* `FaultEndA.swA`: so a fault entry's body end has `SwA`, whichever disjunct of `FaultEndA` holds.
 * `userException_recFinA`, `vmFault_recFinA`, `unknownSyscall_recFinA`: the three entries with `finish` discharged by
   `JStage3A.finishA`.
 
 Named premises: those of the `*_recFA` entries without `finish`; [J] `FinishInA` at the body's end record
 (`hSig`, `hSched`, `hAct`, `hNative`, `hExit`, none of them discharged for any entry yet); [P] `ArchSwFA`.
-`Sched.BodyOKA` is not derived on the budget-false branch: `finishA` reads only `SwA`. New module.
+`finishA` reads only `SwA` of the body end's `Sched.BodyOKA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryFaultA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
-import Fl4ProofsA64.P3.Stage3CancelBodyA
-import Fl4ProofsA64.P3.Stage3SchedActResA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -23,85 +18,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
   Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.OuterEntry Fl4Spec Fl4SpecA64 Classical
 
 noncomputable section
-
-/-! ## The scheduler action across the budget prefix -/
-
-/-- The scheduler action is kept or left at `chooseNewThread`. -/
-def ActChA (σ σ' : State Unit) : Prop :=
-  σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
-
-instance : PreO ActChA where
-  refl _ := Or.inl rfl
-  trans h1 h2 := h2.elim (fun e => h1.imp (fun f => e.trans f) (fun f => e.trans f)) Or.inr
-
-theorem actCh_of_apres {α : Type} {m : SMonad Unit α} (h : APres m) : PresR ActChA m :=
-  fun σ r hr => Or.inl (h σ r hr).1
-
-theorem threadSet_actChA (f : Tcb → Tcb) (t : ObjRef) : PresR ActChA (threadSet (Z := Unit) f t) := by
-  intro σ r hr
-  obtain ⟨y1, hy1, h⟩ := hr
-  have hy1' : y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) t σ) σ).1 := hy1
-  cases hg : getTcb (Z := Unit) t σ with
-  | none => rw [hg] at hy1'; exact absurd hy1' (Set.notMem_empty _)
-  | some x =>
-    rw [hg] at hy1'
-    have e1 : y1 = (x, σ) := hy1'
-    subst e1
-    obtain ⟨ko, -, hr2⟩ := setObject_memA h
-    rw [hr2]
-    exact Or.inl rfl
-
-theorem setThreadState_actChA (t : ObjRef) (s : ThreadState) :
-    PresR ActChA (setThreadState (Z := Unit) t s) := by
-  unfold setThreadState setThreadStateAct
-  refine PresR.bind (threadSet_actChA _ _) fun _ => ?_
-  refine PresR.bind (PresR.gets _) fun _ => PresR.bind (PresR.gets _) fun _ => PresR.bind (PresR.gets _) fun _ => ?_
-  refine PresR.when fun σ r hr => Or.inr ?_
-  have e : r = ((), { σ with schedulerAction := .chooseNewThread }) := hr
-  rw [e]
-
-theorem fl4ChargeHead_apres (p : ObjRef) (c : Ticks) : APres (fl4ChargeHead (Z := Unit) p c) := by
-  unfold fl4ChargeHead refillResetRr
-  apres
-
-theorem fl4ChargeBudget_actChA (c : Ticks) (t : Bool) : PresR ActChA (fl4ChargeBudget (Z := Unit) c t) := by
-  unfold fl4ChargeBudget
-  refine PresR.bind (PresR.gets _) fun p => ?_
-  refine PresR.bind (actCh_of_apres (fl4ChargeHead_apres p c)) fun _ => ?_
-  refine PresR.bind (PresR.modify _ fun _ => Or.inl rfl) fun _ => ?_
-  refine PresR.bind (PresR.gets _) fun _ => PresR.bind (PresR.gets _) fun _ => PresR.when fun σ r hr => Or.inr ?_
-  obtain ⟨⟨⟨⟩, σ1⟩, -, h⟩ := mem_bindA.1 hr
-  obtain ⟨⟨⟨⟩, σ2⟩, h2, h3⟩ := mem_bindA.1 h
-  have e : r = ((), { σ2 with reprogramTimer := true }) := h3
-  rw [e]
-  have h4 := rescheduleRequired_chooseA h2
-  exact h4
-
-theorem fl4CheckBudget_actChA : PresR ActChA (fl4CheckBudget (Z := Unit)) := by
-  unfold fl4CheckBudget
-  refine PresR.bind (PresR.gets _) fun p => PresR.bind (PresR.gets _) fun c => ?_
-  refine PresR.bind (actCh_of_apres (APresInst.pres)) fun _ => PresR.ite' ?_ ?_
-  · exact PresR.bind (PresR.gets _) fun _ => PresR.pure _
-  · exact PresR.bind (PresR.gets _) fun _ => PresR.bind (fl4ChargeBudget_actChA _ _) fun _ => PresR.pure _
-
-theorem fl4BudgetOk_actChA : PresR ActChA (fl4BudgetOk (Z := Unit)) := by
-  unfold fl4BudgetOk fl4CheckBudgetRestart fl4UpdateTimestamp
-  refine PresR.bind ?_ fun _ => ?_
-  · exact PresR.bind (actCh_of_apres (doMachineOp_apres _)) fun _ => PresR.modify _ fun _ => Or.inl rfl
-  refine PresR.bind fl4CheckBudget_actChA fun _ => PresR.bind (PresR.gets _) fun _ => ?_
-  refine PresR.bind (actCh_of_apres (APresInst.pres)) fun _ => ?_
-  exact PresR.bind (PresR.when (setThreadState_actChA _ _)) fun _ => PresR.pure _
-
-/-- **`SwA` after the budget prefix**, on either answer, from a state with no switch pending. -/
-theorem fl4BudgetOk_swA {σ τ : State Unit} {b : Bool} (act : σ.schedulerAction = .resumeCurThread)
-    (h : fl4BudgetOk (Z := Unit) σ = ({(b, τ)}, False)) : SwA τ := by
-  have K := fl4BudgetOk_actChA σ (b, τ) (by rw [h]; exact Set.mem_singleton _)
-  intro t e
-  rcases K with K | K
-  · have K' : τ.schedulerAction = σ.schedulerAction := K
-    rw [K', act] at e; cases e
-  · have K' : τ.schedulerAction = .chooseNewThread := K
-    rw [K'] at e; cases e
 
 /-! ## `finish` at a fault entry's body end -/
 
@@ -148,11 +64,6 @@ variable {st ar}
 variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {s : S} {a : A} {σ : State Unit} {m : McState} {Clock : A → MachineState → Prop}
-
-/-- **A fault entry's body end has `SwA`**, whichever disjunct of `FaultEndA` holds. -/
-theorem FaultEndA.swA {nA : U64} {σ0 : State Unit} (act : σ0.schedulerAction = .resumeCurThread)
-    (h : FaultEndA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m σ0 s a σ) : SwA σ :=
-  h.2.elim (fun B => B.sw) (fl4BudgetOk_swA act)
 
 variable (st ar) in
 /-- The [J] inputs of `finish` at every record after the body: `FinishInA` at the record's own ghost sets. -/
@@ -206,9 +117,8 @@ theorem userException_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (num
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_user_exception st ar s a number code ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4BudgetFault (.userException number.bv code.bv) >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
-  userException_recFA hPl Env number code kLimitA view I hCharge hcase fun s' a' τ mem R D => by
-    have sw : SwA τ := FaultEndA.swA I.J.act ⟨R, D⟩
-    exact FaultRelA.finishA Env.hA hPl arch Env.hCs R sw (hFin s' a' τ mem sw)
+  userException_recFA hPl Env number code kLimitA view I hCharge hcase fun s' a' τ mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs R B.sw (hFin s' a' τ mem B.sw)
 
 /-- **`vmFault_recFA` with `finish` discharged** (module docstring). -/
 theorem vmFault_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr : U64) (view : State Unit → Fl4TimerView)
@@ -225,9 +135,8 @@ theorem vmFault_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr 
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vm_fault st ar s a addr esr ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4BudgetFault (fl4VmFault addr.bv esr.bv) >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
-  vmFault_recFA hPl Env addr esr kLimitA view I hCharge hcase fun s' a' τ mem R D => by
-    have sw : SwA τ := FaultEndA.swA I.J.act ⟨R, D⟩
-    exact FaultRelA.finishA Env.hA hPl arch Env.hCs R sw (hFin s' a' τ mem sw)
+  vmFault_recFA hPl Env addr esr kLimitA view I hCharge hcase fun s' a' τ mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs R B.sw (hFin s' a' τ mem B.sw)
 
 /-- **`unknownSyscall_recFA` with `finish` discharged** (module docstring). -/
 theorem unknownSyscall_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number : U64) (view : State Unit → Fl4TimerView)
@@ -247,9 +156,8 @@ theorem unknownSyscall_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (nu
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.unknown_syscall_fault st ar s a number false ⦃ r => r.1 = false ∧
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4BudgetFault (.unknownSyscallException number.bv) >>= fun _ => fl4Finish kLimitA view) σ r.2 ⦄ :=
-  unknownSyscall_recFA hPl Env number kLimitA view I hCharge hTrap hcase fun s' a' τ mem R D => by
-    have sw : SwA τ := FaultEndA.swA I.J.act ⟨R, D⟩
-    exact FaultRelA.finishA Env.hA hPl arch Env.hCs R sw (hFin s' a' τ mem sw)
+  unknownSyscall_recFA hPl Env number kLimitA view I hCharge hTrap hcase fun s' a' τ mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs R B.sw (hFin s' a' τ mem B.sw)
 
 end entries
 

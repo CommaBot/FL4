@@ -13,7 +13,8 @@ current thread after the budget prefix), wired to Lift 2b's `JSyscallA.faultRecv
   scopes no arm covers.
 * `userException_recFA`, `vmFault_recFA`, `unknownSyscall_recFA`: the three entries at `FaultRelA` (the record, with the
   reply stack free: the donating arm pushes a reply). Every delivery arm keeps the body end (`Sched.BodyEndA`), and
-  the entries' `finish` receives `Sched.BodyOKA` at the body's end state unless the budget prefix answered `false`.
+  the entries' `finish` receives `Sched.BodyOKA` at the body's end state, on either budget answer
+  (`P3/Stage3BudgetFalseA`).
 
 The unknown-syscall fault is `handle_fault` with `UnknownSyscall` through the same arms (`usrFault_unkA`), with one new
 premise: `FaultOKA` of an unknown syscall is `rbo = none ∨ TRAP_SYSCALLS clear`, so the entry takes `hTrap`
@@ -23,6 +24,7 @@ Named premises: [J] `hcase` (the handler cap's scope at the post-prefix state; i
 itself, for the uncovered scopes); [J] `hTrap`; [J] `hCharge` (the budget branch, `KEntryChargeA`); `finish`.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryBudgetSysA
+import Fl4ProofsA64.P3.Stage3BudgetFalseA
 import Fl4ProofsA64.P3.Stage3FaultArmA
 import Fl4ProofsA64.P3.Stage3FaultNoDonArmA
 import Fl4ProofsA64.P3.Stage3SendBlkArmA
@@ -214,14 +216,12 @@ structure KEntryFaultInA (st : machine.Store S) [L : LawfulStore st] (ar : machi
   hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄
   hmb : ∀ a', Fl4MinBudgetAgreeA ar a'
 
-/-- **The record at a fault entry's body end**: `FaultRelA`, and `Sched.BodyOKA` unless the budget prefix answered
-`false` (that branch's facts are the budget charge's, [J] `hCharge`). `σ0` is the entry state. -/
+/-- **The record at a fault entry's body end**: `FaultRelA` and `Sched.BodyOKA`. -/
 def FaultEndA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (AR : A → HwRootA → Prop)
     (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64) (m : McState)
-    (σ0 : State Unit) (s : S) (a : A) (σ : State Unit) : Prop :=
-  FaultRelA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m s a σ ∧
-    (Sched.BodyOKA σ m ∨ fl4BudgetOk (Z := Unit) σ0 = ({(false, σ)}, False))
+    (s : S) (a : A) (σ : State Unit) : Prop :=
+  FaultRelA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m s a σ ∧ Sched.BodyOKA σ m
 
 /-- The budget prefix at a fault entry, with the relation `FaultEndA`. -/
 private theorem faultBudgetA (hPl : ArchPlat ar)
@@ -229,15 +229,15 @@ private theorem faultBudgetA (hPl : ArchPlat ar)
     (hCharge : KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart) :
     syscall.budget_ok st ar s a ⦃ r => ∃ τ, fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧
-      FaultEndA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m σ r.2.1 r.2.2 τ ⦄ :=
+      FaultEndA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m r.2.1 r.2.2 τ ⦄ :=
   WP.spec_mono (I.J.budgetOkSysA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
     (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf)) fun r h => by
     obtain ⟨τ, e, Q, hs⟩ := h
     refine ⟨τ, e, ⟨stack, Q⟩, ?_⟩
     obtain ⟨b, s1, a1⟩ := r
     cases b
-    · exact Or.inr e
-    · exact Or.inl (hs rfl).1.bodyOKA
+    · exact I.J.bodyOKA_budgetFalse I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb e
+    · exact (hs rfl).1.bodyOKA
 
 /-- **User exception entry at the record, with `handle_fault` wired** (module docstring). -/
 theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number code : U64) (limit : Nat)
@@ -252,7 +252,7 @@ theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numbe
           (.userException number.bv code.bv) s' a' τ)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.userException number.bv code.bv) σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ →
-      (Sched.BodyOKA τ m ∨ fl4BudgetOk (Z := Unit) σ = ({(false, τ)}, False)) →
+      Sched.BodyOKA τ m →
       syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
     syscall.handle_user_exception st ar s a number code ⦃ r =>
       StepPostA Final (fl4BudgetFault (.userException number.bv code.bv) >>= fun _ => fl4Finish limit view) σ r ⦄ :=
@@ -261,7 +261,7 @@ theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numbe
       have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
         (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
       exact WP.spec_mono (JS.deliverFaultA hPl Env (usrFault_userA (L.curW s') number code) (fun _ _ => trivial) (hcase s' a' τ JS))
-        fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, Or.inl B.1⟩)
+        fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, B.1⟩)
     (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
 
 /-- **VM fault entry at the record, with `handle_fault` wired.** -/
@@ -277,7 +277,7 @@ theorem vmFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr : 
           (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32))) (fl4VmFault addr.bv esr.bv) s' a' τ)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (fl4VmFault addr.bv esr.bv) σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ →
-      (Sched.BodyOKA τ m ∨ fl4BudgetOk (Z := Unit) σ = ({(false, τ)}, False)) →
+      Sched.BodyOKA τ m →
       syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
     syscall.handle_vm_fault st ar s a addr esr ⦃ r =>
       StepPostA Final (fl4BudgetFault (fl4VmFault addr.bv esr.bv) >>= fun _ => fl4Finish limit view) σ r ⦄ :=
@@ -286,7 +286,7 @@ theorem vmFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr : 
       have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
         (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
       exact WP.spec_mono (JS.deliverFaultA hPl Env (usrFault_vmA (L.curW s') addr esr) (fun _ _ => trivial) (hcase s' a' τ JS))
-        fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, Or.inl B.1⟩)
+        fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, B.1⟩)
     (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
 
 /-- **Unknown syscall entry at the record, with `handle_fault` wired.** `hTrap` [J]: the faulting thread's
@@ -307,7 +307,7 @@ theorem unknownSyscall_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numb
           (.unknownSyscallException number.bv) s' a' τ)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.unknownSyscallException number.bv) σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ →
-      (Sched.BodyOKA τ m ∨ fl4BudgetOk (Z := Unit) σ = ({(false, τ)}, False)) →
+      Sched.BodyOKA τ m →
       syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
     syscall.unknown_syscall_fault st ar s a number false ⦃ r => r.1 = false ∧
       StepPostA Final (fl4BudgetFault (.unknownSyscallException number.bv) >>= fun _ => fl4Finish limit view) σ r.2 ⦄ :=
@@ -316,7 +316,7 @@ theorem unknownSyscall_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numb
       have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
         (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
       refine WP.spec_mono (JS.deliverFaultA hPl Env (usrFault_unkA (L.curW s') number) (fun rbo x => Or.inr ?_)
-        (hcase s' a' τ JS)) fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, Or.inl B.1⟩
+        (hcase s' a' τ JS)) fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, B.1⟩
       rw [faultWords_tflA JS.sr.core.tcbs JS.sr.curT]
       exact hTrap s' a' τ JS)
     (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
