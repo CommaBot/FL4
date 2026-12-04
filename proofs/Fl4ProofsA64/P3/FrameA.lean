@@ -529,7 +529,8 @@ theorem SpecSlotA.tcb (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {x : Fl4Spe
 
 /-- (record edit #8) **A slot-only spec step keeps the queue invariants' ingredients.** -/
 theorem QKeepA.of_slotA (H : SpecSlotA σ σ') : QKeepA σ σ' := by
-  refine ⟨fun t x hx => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_⟩
+  refine ⟨fun t x hx => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_,
+    fun p y hp => ⟨y, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), id⟩⟩
   · rcases H.kh t with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', e1, e2, e3⟩
     · exact ⟨x, by rw [← e]; exact hx, rfl⟩
     · rw [hx] at e2; cases e2
@@ -537,7 +538,7 @@ theorem QKeepA.of_slotA (H : SpecSlotA σ σ') : QKeepA σ σ' := by
       exact ⟨x, e1, (tcbNcA_eq e3).2.2.2.1⟩
   · exact ⟨x', H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩
   · exact ⟨x', H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩
-  · exact ⟨y, k, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), id, id⟩
+  · exact ⟨y, k, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), fun r => ⟨r, id⟩⟩
 
 /-- (VS gen 1, in `P3/VsRelA`; gen 12: moved here with `SpecSlotA`'s TCB case) **`VsRelA` across a slot-only spec
 step** (`SpecSlotA`: every object kept, a CNode or a TCB up to its caps before and after) with the ASID table kept. -/

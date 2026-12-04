@@ -304,7 +304,7 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       rw [capE u hu] at h
       exact h
   have j7 := mk (J7R2A st ar ipa) R'
-  have J' := J.of_vsWrite (hw := Z.hw) (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (HC.dataA) jx ent vsOk' sq poolOff
+  have J' := J.of_vsWrite (hw := Z.hw) (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (HC.dataA) jx ent vsOk' (bufVs_subA J.bufVs kb vsT.2) sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk

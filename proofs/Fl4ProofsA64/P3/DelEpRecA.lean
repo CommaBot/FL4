@@ -9,6 +9,7 @@ P3 (AArch64, delete hooks W3): **the record across the final Endpoint finaliser*
 Premises: [P] `hCs` / `hmb` / `hmax` / `htu`; [S] `hon` (the waiters of the endpoint being finalised are local to the
 current core, at the call state). `H p = some .ep` is the cap's typing, taken as a hypothesis here. New module.
 -/
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelEpLoopA
 import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelNtfnRecA
@@ -487,7 +488,7 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       · rw [hy] at hy'; cases hy'; exact Or.inl (d r hr)
       · rw [hy] at hn; cases hn
     have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
-      (a' := a) (σ' := σ') w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
+      (a' := a) (σ' := σ') w F.1 F.2.1 (Sched.qk_of h') F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
       scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr
       (cancelAllIpc_noSwA (specPtr p) J.noSwitch h') inv.sact j.1 j.2
     exact ⟨σ', Q', R', h', J', J.sigW_osKeepA w, kb, w.2.1,

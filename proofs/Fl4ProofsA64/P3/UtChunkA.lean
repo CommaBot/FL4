@@ -1003,6 +1003,11 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
         exact fAl t ht _ (by simp) (by simp)
       bufOff := bufOff2
       curVcpuNone := H2.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q H2.qkeep
+      activeReplyScs := J.activeReplyScs.of_q H2.qkeep
+      bufVs := by
+        rw [hks, hvsP.2]
+        exact J.bufVs
       j5 := j5'
       j7 := j72
       vsOk := by

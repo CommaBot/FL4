@@ -404,6 +404,34 @@ private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
     rw [e, ev] at b1 b2
     omega
 
+/-- (record edit #8) **`bufVs` at `w1`**: the root IPC buffer is off the installed pool, its tables and the ASID
+table. -/
+private theorem w1_bufVsA (P : BootLay1 kb ib nc) :
+    ∀ b, BufW w1BfA b → ¬ VsR (bL.ksb (w1S kb ib nc r now mt sl uw))
+      (utVsPtA bst (Fl4ProofsA64.P2.BootEpB.w1Pp kb ib nc r now mt sl uw) w1Tb w1Lv (w1S kb ib nc r now mt sl uw))
+      b := by
+  intro b hb h
+  have bv : IPb ≤ b.val ∧ b.val < IPb + 1024 := by
+    obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
+    obtain rfl : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
+    dsimp only
+    rw [bufW_ipb hk]; omega
+  obtain ⟨b1, b2⟩ := bv
+  have kbR := P.kbR
+  have ibR := P.ibR
+  change VsR kb _ b at h
+  rcases h with ⟨p, hp, o, h1, h2, e⟩ | ⟨o, o1, o2, -, e⟩
+  · have pv : p.val = PLb ∨ p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := by
+      rcases utVsPtA_sub hp with h | h
+      · exact Or.inl (by rw [Fl4ProofsA64.P2.BootEpB.w1_pp P h]; exact vPL)
+      · exact Or.inr (w1Tb_val h)
+    have ev : (core.num.U64.wrapping_add p o).val = p.val + o.val := waV (by omega)
+    rw [e, ev] at b1 b2
+    omega
+  · have ev : (core.num.U64.wrapping_add kb o).val = kb.val + o.val := waV (by omega)
+    rw [e, ev] at b1 b2
+    omega
+
 end w1caps
 
 /-! ## `w0` -/
@@ -654,6 +682,9 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
           cases hx
           simp [idleTcbA] at hb⟩
       curVcpuNone := rfl
+      ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
+      activeReplyScs := boot_actRepA hL hK
+      bufVs := fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)
       j5 := h5
       j7 := h7
       sact := boot_sactA hL hK
@@ -686,7 +717,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
     · rcases h with ((h | h) | h) | h <;> exact absurd h (Set.notMem_empty _)
     · rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
   · refine ⟨fun v h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _), fun i p h => ?_,
-      fun t ht _ => ?_, fun v h => absurd h (Set.notMem_empty _)⟩
+      fun t ht _ => ?_, fun v h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _)⟩
     · simp [bootSA, Fl4SpecA64.initASt] at h
       cases h
     · obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
@@ -933,6 +964,9 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         · rcases nb t ht x hx with h | h <;> rw [h] at hb <;> simp [Fl4SpecA64.epBlocked] at hb
         · rcases nb t ht x hx with h | h <;> rw [h] at hb <;> cases hb
       curVcpuNone := rfl
+      ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
+      activeReplyScs := (w1_actRepA (now := now) (mt := mt) (sl := sl) hL hK P)
+      bufVs := w1_bufVsA P
       j5 := h5
       j7 := h7
       sact := (w1_sactA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl rfl rfl
@@ -966,7 +1000,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       · exact (e _ h).elim
     · rcases h with h | h <;> exact (e _ h).elim
   · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_, fun t ht _ => ?_,
-      fun v h => (e _ h).elim⟩
+      fun v h => (e _ h).elim, fun _ h => (e _ h).elim⟩
     swap
     · have ht' : t ∈ (w1H 18446603337294938112#u64 18446603338368679936#u64 128).tcbs := by rw [J.tcbs]; exact ht
       exact w1_tvcpuA P ht' (TP t ht)

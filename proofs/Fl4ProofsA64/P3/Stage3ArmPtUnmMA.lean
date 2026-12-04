@@ -533,7 +533,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
             (core.num.U64.wrapping_mul i 8#u64) (by rw [wm8_valA hi]; omega) (by rw [wm8_valA hi]; omega)
             (by rw [e]; rfl),
           HS2, ?_, ?_, J6', ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk3']; exact J1.sys.ent.ksw⟩, hsl⟩,
-          UtVsOkA.zeroStepA hk3' vsT.2 J1.vsOk,
+          UtVsOkA.zeroStepA hk3' vsT.2 J1.vsOk, bufVs_subA J1.bufVs hk3' vsT.2,
           W7.inv_of_capw J1.sq (wV.trans wS) hBw, ac'.case.po,
           ?_, ?_, ?_, ?_, hj7, hsy⟩, hdec', hperf, rfl⟩
       · rw [setCap_archA hσ6, setCap_archA hσ2]; exact UQ5.1.asidTable

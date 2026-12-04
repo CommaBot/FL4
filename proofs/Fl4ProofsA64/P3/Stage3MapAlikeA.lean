@@ -257,6 +257,8 @@ theorem DeadExtA.mapA {Z Z' : XSetsA} {Rp : Set U64} {stack : U64 → List U64} 
     rw [eV] at hv
     rw [vw v hv]
     exact h.vcDeadRun v hv (DeadA.mapBack hM hd)
+  replyTcb := fun r hr hd x hx =>
+    h.replyTcb r hr (DeadA.mapBack hM hd) x (HS.back hx (fun _ _ e => by cases e) (fun _ e => by cases e))
 
 theorem SpecFreeA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (HS : SpecSlotA σ σ') (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
