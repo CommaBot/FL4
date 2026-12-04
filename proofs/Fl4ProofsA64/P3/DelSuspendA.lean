@@ -8,12 +8,17 @@ thread running no VCPU (`RUN_VCPU = 0`). Shared by `finHookThreadA` and the `TCB
 * `JStage3TA.suspend_recA`: the record rebuilt after `suspend`. The relations, entry invariant, queue invariant,
   ASID pool words, J5 and `RunVcpuInv` are proved here. The conclusion is a function of the facts NOT proved here.
 
-[P] (OPEN, not discharged anywhere yet; each is a premise of the record continuation): `bufAl`, `bufCover`,
-`idleNoFault`, `sinv`, `sidle`, `sact`, `noSwitch`, `blkQ`, `vr`, `j7` at the post-state, and the new reply stacks being sub-lists of the old. The `DelXA` fields are
+The spec-side post-state facts (`sinv`, `sidle`, `sact`, `noSwitch`, `bufAl`, `idleNoFault`, the new reply stacks
+being sub-lists of the old) are proved from `DelSuspendSpecA`, for a thread that is not any core's idle thread
+(`hti`, `hidles`, caller premises).
+
+[P] (OPEN, not discharged anywhere yet; each is a premise of the record continuation): `bufCover`, `blkQ`, `vr`,
+`j7` at the post-state. The `DelXA` fields are
 not carried. The scheduler action word is not `t` by the record's `noSwitch`.
 `hXvs` (the buffer words are off the VSpace words, as `of_schedWrX` takes it) and `X.runW` (`RUN_VCPU = 0`; the live `cancel_run` arm is not handled) are caller premises. [S] and [P]
 platform premises are `suspend_refinesA`'s.
 -/
+import Fl4ProofsA64.P3.DelSuspendSpecA
 import Fl4ProofsA64.P3.Stage3TcbSuspFrA
 import Fl4ProofsA64.P3.TcbRegsContA
 import Fl4ProofsA64.P3.DelNtfnRecA
@@ -177,15 +182,15 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (X : TcbSuspendReadyA st Z m N E Rp s σ t x)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b) :
+    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b)
+    (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t) :
     sched.suspend st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack' Q Rl,
       (fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ =
         ({((), σ')}, False) ∧
       WritesIn st s out.1 (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) ∧
       SchedFrameA σ σ' ∧ OSKeep st OS s out.1 ∧
       (∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive) ∧
-      ((∀ c, ∀ r ∈ stack' c, r ∈ stack c) → UtBufAlA Z.T σ' → BufCover st Z.T Bf out.1 σ' → IdleNoFaultA m σ' → SInvXA σ' m n → SIdleA σ' m n →
-        SActA σ' → (∀ u, σ'.schedulerAction ≠ .switchThread u) → BlkQueuedA Z.T E N (L.mem out.1) σ' →
+      (BufCover st Z.T Bf out.1 σ' → BlkQueuedA Z.T E N (L.mem out.1) σ' →
         (∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st out.1 r) →
         J7 { Z with Q := Q, R := Rl } H OS out.1 σ' m →
         JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
@@ -266,12 +271,58 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
     exact ⟨q.al, q.om, q.sg, q.os, RegionOffNodes.ksb kb q.ks⟩
   have j5 := J.j5_keepA osk kb irqW σ'
   obtain ⟨HS, SSz, hum⟩ := F
-  refine ⟨rfl, σ', stk', Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, ?_⟩
-  intro hsub bufAl buf idle sinv sidle sact nsw bq hvr j7
+  classical
+  -- the stacks off `C` are unconstrained by the relation; take them empty
+  obtain ⟨stk, estk⟩ : ∃ f : U64 → List U64, f = fun c => if c ∈ Z.C then stk' c else [] := ⟨_, rfl⟩
+  have eC : ∀ c ∈ Z.C, stk c = stk' c := fun c hc => by rw [estk]; exact if_pos hc
+  have rs : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stk :=
+    { stackRel := fun c hc => by rw [eC c hc]; exact rs.stackRel c hc
+      unique := fun c hc c' hc' r h h' => by
+        rw [eC c hc] at h; rw [eC c' hc'] at h'; exact rs.unique c hc c' hc' r h h'
+      owner := fun r hr x hx p => (rs.owner r hr x hx p).trans
+        (exists_congr fun c => and_congr_right fun hc => by rw [eC c hc])
+      detached := fun r hr h => by
+        have h' : ∀ c ∈ Z.C, r ∉ stk' c := fun c hc => by rw [← eC c hc]; exact h c hc
+        obtain ⟨a, b, d⟩ := rs.detached r hr h'
+        refine ⟨a, fun ne => ?_, fun ne => ?_⟩
+        · obtain ⟨m1, m2, m3⟩ := b ne
+          exact ⟨m1, fun c hc => by rw [eC c hc]; exact m2 c hc, m3⟩
+        · obtain ⟨m1, m2, m3⟩ := d ne
+          exact ⟨m1, fun c hc => by rw [eC c hc]; exact m2 c hc, m3⟩ }
+  refine ⟨rfl, σ', stk, Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, ?_⟩
+  have hsus : ((), σ') ∈ (Fl4SpecA64.suspend (Z := Unit) (specPtr t) σ).1 := by
+    have h0 : ((), σ') ∈ ((fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ).1 := by
+      rw [hspec]; exact rfl
+    rwa [Fl4ProofsA64.P3.Notif.nd_bind_one (fl4CancelRun_quietA X.tcb X.runS)] at h0
+  have K : SStepA σ σ' := suspend_sstepA (specPtr t) σ _ hsus
+  have hnq : ∀ d p, specPtr t ∉ σ'.readyQueues d p := fun d p hm => by
+    obtain ⟨z, hz, hr⟩ := sr.run.1 d p _ hm
+    obtain ⟨y, hy1, hy2⟩ := hy
+    rw [hy1] at hz
+    cases hz
+    rw [hy2] at hr
+    cases hr
+  have inv := suspend_invA (m := m) (n := n) ⟨J.sinv, J.sidle, J.sact⟩ J.noSwitch X.tcb
+    (fun e' he => (X.ep e' he).2) (fun n' he => (X.ntfn n' he).2.imp fun _ h => h.1) X.rep hti hidles hsus hnq
+  have hsub : ∀ c, ∀ r ∈ stk c, r ∈ stack c := fun c r hr => by
+    by_cases hc : c ∈ Z.C
+    · exact K.stackSubA J.reply rs c hc r hr
+    · rw [estk] at hr
+      simp only [if_neg hc] at hr
+      cases hr
+  have bufAl : UtBufAlA Z.T σ' := K.utBufAlA J.bufAl fun u hu => by
+    obtain ⟨x0, hx0, -⟩ := J.ntfn.tcb u hu
+    exact ⟨x0, hx0⟩
+  have idle : IdleNoFaultA m σ' := K.idleNoFaultA J.idleNoFault
+  have sinv := inv.1.sinv
+  have sidle := inv.1.sidle
+  have sact := inv.1.sact
+  have nsw := inv.2
+  intro buf bq hvr j7
   have scCov : ScCovA Z.C m σ' := fun r y k h => by
     obtain ⟨y', hy'⟩ := SSz r y k h
     exact J.scCov r y' k hy'
-  exact JStage3TA.of_schedWrSX (blkQ := bq) J (stack' := stk') hsub (Ac' := Ac) (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf)
+  exact JStage3TA.of_schedWrSX (blkQ := bq) J (stack' := stk) hsub (Ac' := Ac) (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf)
     (s' := s') (a' := a) (σ' := σ') (X := BufW Bf) XO hXvs bufAl w HS SSz
     (fun _ _ => by rw [hum]) J.j.1.ar (fun _ _ => rfl) ent sq poolOff sr scCov ep rn rs buf idle mcp yr sinv sidle
     rv hvr nsw sact j5 j7
