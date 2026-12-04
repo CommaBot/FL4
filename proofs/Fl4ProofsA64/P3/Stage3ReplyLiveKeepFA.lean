@@ -11,7 +11,7 @@ sibling of `do_reply_transfer_keepA`.
 * `ReplyNwFA`: `ReplyNwA` and the fault word.
 
 Premises: those of `do_reply_transfer_keepA` (the fault-free selectors `hfr` / `hfs` / `hcaps` are replaced by `hfr` the
-caller's fault `f` and `hok` ([S] `FaultReplyOKA`)); `hwords` (the caller's VCPU and fault-word-1 words are off the
+caller's fault `f`, `hok` ([S] `FaultReplyOKA`) and `hvc` ([J] its VCPU link)); `hwords` (the caller's VCPU and fault-word-1 words are off the
 removal's write set); `hL` (`LoopInvA`: no pending switch survives to the caller); `tailS` is stated at the reached
 state from the cleared pre-state. New module.
 -/
@@ -137,7 +137,8 @@ theorem do_reply_transfer_keepFA {s : S} {a : A} {σ : State Unit} {stack : U64 
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
     (hfr : xt.tcbFault = some f) (hto : isEpCap xt.tcbTimeoutHandler = false)
     (hok : FaultReplyOKA (L := L) s t
-      (unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength) xt f)
+      (unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f)
+    (hvc : xt.tcbArch.tcbVcpu ≠ none ↔ L.mem s (tVcpuA t) ≠ 0#u64)
     (hwords : ∀ s2, WritesIn st s s2 (RemWrA (st := st) Z m σ s R r t) →
       L.mem s2 (tVcpuA t) = L.mem s (tVcpuA t) ∧ L.mem s2 (tFw1A t) = L.mem s (tFw1A t))
     (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) →
@@ -270,13 +271,16 @@ theorem do_reply_transfer_keepFA {s : S} {a : A} {σ : State Unit} {stack : U64 
       rw [hft]
       exact faultTBneA hrel2 hf2
     have hokS : FaultReplyOKA (L := L) s2 t
-        (unat (dataToMessageInfo (ys.tcbArch.tcbContext.userRegs msg_info_register)).miLength) yt f := by
-      obtain ⟨hv1, hv2⟩ := hwords s2 wn
+        (unat (dataToMessageInfo (ys.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f := by
+      obtain ⟨-, hv2⟩ := hwords s2 wn
       have e1 : yt.tcbArch = xt.tcbArch := by rw [eyt]
       have e3 : ys.tcbArch = xs.tcbArch := by rw [eys]
       rw [e3]
-      exact ⟨⟨by rw [e1]; exact hok.vcpu.1, by rw [hv1]; exact hok.vcpu.2⟩,
-        fun h => by rw [hv2]; exact hok.trap h, fun h => hok.tmo h⟩
+      exact ⟨fun h => by rw [hv2]; exact hok.trap h⟩
+    have hvcS : yt.tcbArch.tcbVcpu ≠ none ↔ L.mem s2 (tVcpuA t) ≠ 0#u64 := by
+      have e1 : yt.tcbArch = xt.tcbArch := by rw [eyt]
+      rw [e1, (hwords s2 wn).1]
+      exact hvc
     have hz2 : SSzA σ σ2 := szm
     refine WP.spec_mono (replyFaultBody_refinesA (st := st) (ar := ar) (s := s2) (a := a1) (σ := σ2) (sender := sender)
       (t := t) (grant := grant) (ft := ft) (fault := f) hft0
@@ -300,7 +304,7 @@ theorem do_reply_transfer_keepFA {s : S} {a : A} {σ : State Unit} {stack : U64 
       ?_ ?_) ?_
     · refine WP.spec_mono (handle_fault_reply_regsA (ar := ar)
         (schedOpsEAOfPlacementA (st := st) (m := m) (κ := κ) P) PE s2 a1 σ2 E2 ⟨_, _, H2⟩ hSt2 hC2 hN2 ht hs hne
-        ((H2.toSchedSRN.thT sender).2 hs) hys hy2 hf2 hokS) ?_
+        ((H2.toSchedSRN.thT sender).2 hs) hys hy2 hf2 hokS hvcS) ?_
       rintro ⟨restart, s3, a3⟩ ⟨ha3, x', ⟨uc, hx'⟩, hpay, E3, SR3, wreg, wE⟩
       refine ⟨updK σ2 (specPtr t) (.tcb x'), x', by rw [updK_kheap, Function.update_self],
         ⟨ha3, uc, by rw [hx'], E3, SR3, wreg, wE⟩, ?_⟩

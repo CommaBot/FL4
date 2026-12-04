@@ -12,8 +12,10 @@ The spec data (reply object, grant, caller) come from the cap read at the entry 
 (`hk` / `hcl`); no free datum.
 
 [S] (scope selectors, each a separate named hypothesis) `hrcv` (the caller waits `BlockedOnReply` with the pending
-fault `f`), `hto` (its timeout handler is no endpoint cap), `hok` (`FaultReplyOKA`: no VCPU, an `UnknownSyscall`
-reply is short or was not sent in the long form, a `Timeout` reply has at most 12 words); `h1` (`numNodes = 1`). The
+fault `f`), `hto` (its timeout handler is no endpoint cap), `hok` (`FaultReplyOKA`: an `UnknownSyscall` reply is
+short or was not sent in the long form, DESIGN.md §9); `h1` (`numNodes = 1`). A VCPU-bound caller and every `Timeout`
+reply are covered (the spec is `fl4HandleFaultReply`). `hL` (`LoopInvA`) of `do_reply_transfer_keepFA` is discharged
+here from `J` (`sinv`, `sidle`, `sact`), so it is not a premise of the arm. The
 replier's own fault is not read (`hRplNoFault` is not needed). [P] `ArchTotal`, `MaxSpi`, `ArchPlat`,
 `A64FrameMasks`, `hCs`, `hmb`. New module.
 -/
@@ -52,9 +54,9 @@ theorem JSyscallA.replyFaultA
     (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
     (hto : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false)
-    (hok : ∀ x y, σ.kheap σ.curThread = some (.tcb x) → σ.kheap (specPtr d) = some (.tcb y) →
+    (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       FaultReplyOKA (L := L) s d
-        (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) y f) :
+        (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
@@ -267,15 +269,23 @@ theorem JSyscallA.replyFaultA
     exact rd_wr_ne hka (field_aligned (J.sr.core.tcbs d hd) hK h8)
       (by rw [stA_eq]; exact field_ne (J.sr.core.tcbs t htZ) (J.sr.core.tcbs d hd) (by simp) hK (fun e => absurd e htd))
   have hokS : FaultReplyOKA (L := L) s1 d
-      (unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength) xd f := by
-    have h := hok xc xd hkc hkdσ
+      (unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f := by
+    have h := hok xc hkc
     have hlen : xs.tcbArch = xc.tcbArch := by rw [hxs]
     rw [hlen]
-    have e1 : L.mem s1 (tVcpuA d) = L.mem s (tVcpuA d) := kw 3664#u64 (by simp) (by simp)
     have e2 : L.mem s1 (tFw1A d) = L.mem s (tFw1A d) := kw 3392#u64 (by simp) (by simp)
-    refine ⟨⟨h.vcpu.1, e1.trans h.vcpu.2⟩, fun hh => ?_, fun hh => h.tmo hh⟩
+    refine ⟨fun hh => ?_⟩
     rw [e2]
     exact h.trap hh
+  -- [J] the caller's VCPU link (`VcpuCoreA.tcb`)
+  have hvcS : xd.tcbArch.tcbVcpu ≠ none ↔ L.mem s1 (tVcpuA d) ≠ 0#u64 := by
+    obtain ⟨z, hz, h, -⟩ := J1.j.2.1.tcb d hd
+    rw [hkd] at hz
+    cases hz
+    have h' : xd.tcbArch.tcbVcpu = optRefA (L.mem s1 (tVcpuA d)) := h
+    rw [h']
+    unfold optRefA
+    by_cases e : L.mem s1 (tVcpuA d) = 0#u64 <;> simp [e]
   have hwords : ∀ s2, WritesIn st s1 s2 (RemWrA (st := st) Z m σ1 s1 Rp r d) →
       L.mem s2 (tVcpuA d) = L.mem s1 (tVcpuA d) ∧ L.mem s2 (tFw1A d) = L.mem s1 (tFw1A d) := by
     intro s2 w
@@ -299,7 +309,7 @@ theorem JSyscallA.replyFaultA
   have keepA := do_reply_transfer_keepFA (st := st) (ar := ar) (a := a) (grant := grant) (n := n) J1.sr J1.ipcPlace
     J1.iplaced.e J1.ep J1.reply hr htZ hd htd hkd hk1 hcl hstd hks hq (J1.scCov.reply _)
     (fun sc hsc _ => J1.scNZ sc hsc) hlocal unb hoff J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hmb
-    hidle' hfd htod hokS hwords
+    hidle' hfd htod hokS hvcS hwords
     (fun sc hsc y k hy => by
       obtain ⟨y', k', hy', hb⟩ := J1.sr.inv.back (specPtr d) xd sc hkd hsc
       rw [hy] at hy'
@@ -393,9 +403,9 @@ theorem JSyscallA.replyFaultDispA
     (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
     (hto : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false)
-    (hok : ∀ x y, σ.kheap σ.curThread = some (.tcb x) → σ.kheap (specPtr d) = some (.tcb y) →
+    (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       FaultReplyOKA (L := L) s d
-        (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) y f) :
+        (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f) :
     DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra (fun σ' =>
       ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
         ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1) := by

@@ -7,15 +7,15 @@ P3 (AArch64): **the handler's reply to a fault** — FL4's `faults::handle_fault
 * `handle_fault_reply_regsA`: the program result and the spec's payload (`getMessageInfo`, `lookupIpcBuffer`,
   `getMrs`, `handleFaultReply`) agree on the restart flag, and on the new state: the receiver's `tcbArch` only.
 
-Case selectors (no named premise), each needed because FL4 and the l4v port differ outside them:
-* [S] the receiver has no VCPU: FL4's `sanitise_vcpu_spsr` is not l4v's `sanitise_register True`.
+The spec handler is FL4's `fl4HandleFaultReply` (`Fl4SpecA64/Ext/FaultReply`): a VCPU-bound receiver and the
+whole `Timeout` reply are covered. [J] `hvc`: the receiver's spec VCPU link is set iff its VCPU word is (the record's
+`VcpuCoreA.tcb`). Case selector (no named premise), needed because FL4 and the spec differ outside it:
 * [S] UnknownSyscall: the reply is shorter than `TRAP_FULL_LENGTH`, or the fault was not sent in the long form
-  (`fault_w1 = 0`): FL4's trap-syscalls extension writes more registers.
-* [S] Timeout: the reply has at most 12 words: FL4's `TIMEOUT_REPLY_MESSAGE` (seL4 C's order) and the port's
-  `timeoutMessage` (`X0 .. X30` in order) agree on the first 12 registers only.
+  (`fault_w1 = 0`): FL4's trap-syscalls extension writes more registers (DESIGN.md §9).
 The debug fault is unreachable (`FaultRel'` has no type 4).
 -/
 import Fl4ProofsA64.P3.EpSendRecvA
+import Fl4ProofsA64.P3.TcbInvokeRegsA
 
 open Aeneas Aeneas.Std Result
 
@@ -34,8 +34,8 @@ def faultRegsA (x : Tcb) (l : List (Register × Word)) : Tcb := l.foldl (fun y p
 def faultUcA (u : UserContext) (l : List (Register × Word)) : UserContext := l.foldl (fun v p => setRegUc v p.1 p.2) u
 
 /-- The writes of a fault reply: each register of `rl` with the sanitised message word. -/
-def faultPairsA (rl : List Register) (V : List Word) : List (Register × Word) :=
-  (rl.zip V).map fun p => (p.1, sanitiseRegister false p.1 p.2)
+def faultPairsA (g : Bool) (rl : List Register) (V : List Word) : List (Register × Word) :=
+  (rl.zip V).map fun p => (p.1, fl4SanitiseRegister g p.1 p.2)
 
 theorem faultRegsA_eq : ∀ (l : List (Register × Word)) (x : Tcb),
     faultRegsA x l = { x with tcbArch := archTcbContextSet (faultUcA x.tcbArch.tcbContext l) x.tcbArch }
@@ -56,14 +56,14 @@ theorem faultRegsA_take_succ (x : Tcb) (l : List (Register × Word)) (i : Nat) (
   rfl
 
 theorem zipWithMx_setRegA (b : Bool) : ∀ (rl : List Register) (V : List Word) (u : UserContext),
-    Fl4Spec.NonDet.zipWithMx (fun r v => setRegister r <| sanitiseRegister b r v) rl V u =
-      ({((), faultUcA u ((rl.zip V).map fun p => (p.1, sanitiseRegister b p.1 p.2)))}, False)
+    Fl4Spec.NonDet.zipWithMx (fun r v => setRegister r <| fl4SanitiseRegister b r v) rl V u =
+      ({((), faultUcA u ((rl.zip V).map fun p => (p.1, fl4SanitiseRegister b p.1 p.2)))}, False)
   | [], _, _ => rfl
   | _ :: _, [], _ => rfl
   | r :: rl, v :: V, u => by
     unfold Fl4Spec.NonDet.zipWithMx
-    rw [nd_bind_one' (show setRegister r (sanitiseRegister b r v) u =
-      ({((), setRegUc u r (sanitiseRegister b r v))}, False) from rfl), zipWithMx_setRegA b rl V]
+    rw [nd_bind_one' (show setRegister r (fl4SanitiseRegister b r v) u =
+      ({((), setRegUc u r (fl4SanitiseRegister b r v))}, False) from rfl), zipWithMx_setRegA b rl V]
     rfl
 
 /-- `as_user` of a deterministic computation on the user context. -/
@@ -85,50 +85,30 @@ theorem asUser_writeA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t 
   exact (nd_bind_one (setObject_eq (o' := KernelObject.tcb { x with tcbArch := archTcbContextSet u x.tcbArch })
     hk rfl) _).trans rfl
 
-/-- l4v `handle_fault_reply`'s register arm, for a receiver without a VCPU. -/
+/-- The register arm of `fl4HandleFaultReply`, for a receiver whose VCPU link is set iff `g`. -/
 theorem hfr_zipA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
-    (hv : x.tcbArch.tcbVcpu = none) (rl : List Register) (V : List Word) (label : Data) :
+    {g : Bool} (hv : decide (x.tcbArch.tcbVcpu ≠ none) = g) (rl : List Register) (V : List Word) (label : Data) :
     (do
       let g ← archGetSanitiseRegisterInfo t
       asUser (Z := Unit) t <| Fl4Spec.NonDet.zipWithMx
-        (fun r v => setRegister r <| sanitiseRegister g r v) rl V
+        (fun r v => setRegister r <| fl4SanitiseRegister g r v) rl V
       return decide (label = 0) : SMonad Unit Bool) σ =
-      ({(decide (label = 0), updK σ t (.tcb (faultRegsA x (faultPairsA rl V))))}, False) := by
-  have hg : archGetSanitiseRegisterInfo (Z := Unit) t σ = ({(false, σ)}, False) := by
+      ({(decide (label = 0), updK σ t (.tcb (faultRegsA x (faultPairsA g rl V))))}, False) := by
+  have hg : archGetSanitiseRegisterInfo (Z := Unit) t σ = ({(g, σ)}, False) := by
     unfold archGetSanitiseRegisterInfo
-    rw [nd_bind_singleA (show archThreadGet (Z := Unit) ArchTcb.tcbVcpu t σ = ({(none, σ)}, False) by
+    rw [nd_bind_singleA (show archThreadGet (Z := Unit) ArchTcb.tcbVcpu t σ = ({(x.tcbArch.tcbVcpu, σ)}, False) by
       unfold archThreadGet
       rw [nd_bind_singleA (getTcb_oneA hk)]
-      show _ = _
-      rw [← hv]; rfl)]
+      rfl)]
+    subst hv
     rfl
-  rw [nd_bind_singleA hg, nd_bind_one (asUser_writeA hk (zipWithMx_setRegA false rl V _)), faultRegsA_eq]
+  rw [nd_bind_singleA hg, nd_bind_one (asUser_writeA hk (zipWithMx_setRegA g rl V _)), faultRegsA_eq]
   rfl
-
-theorem zip_takeA {α β : Type} (n : Nat) : ∀ (l : List α) (m : List β), m.length ≤ n → l.zip m = (l.take n).zip m := by
-  induction n with
-  | zero => intro l m h; cases m with
-    | nil => simp
-    | cons _ _ => simp at h
-  | succ n ih =>
-    intro l m h
-    cases l with
-    | nil => simp
-    | cons a l => cases m with
-      | nil => simp
-      | cons b m => simp only [List.take_succ_cons, List.zip_cons_cons]; rw [ih l m (by simpa using h)]
-
-/-- FL4's `TIMEOUT_REPLY_MESSAGE` as l4v registers (seL4 C's order). -/
-def fl4TimeoutMessage : List Register :=
-  [.faultIP, .spEl0, .spsrEl1, .x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x16, .x17, .x18, .x29, .x30,
-    .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x19, .x20, .x21, .x22, .x23, .x24, .x25, .x26, .x27, .x28]
-
-theorem timeout_take12A : timeoutMessage.take 12 = fl4TimeoutMessage.take 12 := by decide
 
 end Spec
 
 theorem timeout_slice_valA :
-    (Array.to_slice faults.TIMEOUT_REPLY_MESSAGE).val = fl4TimeoutMessage.map regIdxA := by
+    (Array.to_slice faults.TIMEOUT_REPLY_MESSAGE).val = Fl4SpecA64.fl4TimeoutMessage.map regIdxA := by
   unfold faults.TIMEOUT_REPLY_MESSAGE layout.reg.X0 layout.reg.X1 layout.reg.X2 layout.reg.X3 layout.reg.X4
     layout.reg.X5 layout.reg.X6 layout.reg.X7 layout.reg.X8 layout.reg.X9 layout.reg.X10 layout.reg.X11
     layout.reg.X12 layout.reg.X13 layout.reg.X14 layout.reg.X15 layout.reg.X16 layout.reg.X17 layout.reg.X18
@@ -147,45 +127,12 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {T E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
   {SR : S → Fl4SpecA64.State Unit → Prop}
 
-/-- FL4's `sanitise_for_tcb` of a thread without a VCPU is l4v's `sanitise_register False`. -/
-theorem sanitise_for_tcb_offA (s : S) (t v : U64) (r : Fl4SpecA64.Register) (h0 : L.mem s (tVcpuA t) = 0#u64) :
-    ∃ w : U64, regs.sanitise_for_tcb st s t (regIdxA r) v = ok w ∧ w.bv = Fl4SpecA64.sanitiseRegister false r v.bv := by
-  have hsan : ∃ w : U64, regs.sanitise (regIdxA r) v = ok w ∧ w.bv = Fl4SpecA64.sanitiseRegister false r v.bv := by
-    have hiff : regIdxA r = layout.reg.SPSR_EL1 ↔ r = .spsrEl1 := by
-      have hs : layout.reg.SPSR_EL1 = regIdxA .spsrEl1 := by unfold layout.reg.SPSR_EL1; rfl
-      rw [hs]
-      exact ⟨fun h => regIdxA_inj (congrArg UScalar.val h), fun h => by rw [h]⟩
-    unfold regs.sanitise
-    by_cases h : r = .spsrEl1
-    · rw [if_pos (hiff.2 h)]
-      have hf : regs.PSTATE_FLAGS = 4026531840#u64 := by unfold regs.PSTATE_FLAGS; rfl
-      have hu : regs.PSTATE_USER = ok 320#u64 := by
-        unfold regs.PSTATE_USER
-        obtain ⟨i, hi, hiv⟩ := spec_existsA (show (1#u64 <<< 6#i32) ⦃ i => i.bv = 64#64 ⦄ by
-          step as ⟨i, _, h2⟩; rw [h2]; rfl)
-        obtain ⟨j, hj, hjv⟩ := spec_existsA (show (1#u64 <<< 8#i32) ⦃ i => i.bv = 256#64 ⦄ by
-          step as ⟨i, _, h2⟩; rw [h2]; rfl)
-        rw [hi, bind_ok, hj, bind_ok]
-        congr 1
-        apply UScalar.eq_of_val_eq
-        show (i.bv ||| j.bv).toNat = 320
-        rw [hiv, hjv]; rfl
-      simp only [lift, bind_ok, hf, hu]
-      refine ⟨_, rfl, ?_⟩
-      subst h
-      rfl
-    · rw [if_neg (fun e => h (hiff.1 e))]
-      refine ⟨v, rfl, ?_⟩
-      cases r <;> first | rfl | exact absurd rfl h
-  obtain ⟨w, hw, hb⟩ := hsan
-  refine ⟨w, ?_, hb⟩
-  unfold regs.sanitise_for_tcb
-  by_cases h : regIdxA r = layout.reg.SPSR_EL1
-  · rw [if_pos h, eq_of_spec_fd (vcpu.bound.spec (L := L) s t)]
-    simp only [bind_ok]
-    rw [show L.mem s (core.num.U64.wrapping_add t 3664#u64) = 0#u64 from h0]
-    simpa using hw
-  · rw [if_neg h]; exact hw
+/-- FL4's `sanitise_for_tcb` is the spec's `fl4SanitiseRegister` at the bound-VCPU word. -/
+theorem sanitise_for_tcb_gA (s : S) (t v : U64) (r : Fl4SpecA64.Register) :
+    ∃ w : U64, regs.sanitise_for_tcb st s t (regIdxA r) v = ok w ∧
+      w.bv = Fl4SpecA64.fl4SanitiseRegister (L.mem s (tVcpuA t) != 0#u64) r v.bv :=
+  ⟨_, Fl4ProofsA64.P3.tcbSanitiseRegister_eqA s t r v _
+    (fun _ => ⟨_, eq_of_spec_fd (vcpu.bound.spec (L := L) s t), rfl⟩), rfl⟩
 
 /-- The loop invariant of `copy_mrs_fault_reply`: the first `i` writes of `ps` done from `s0`. -/
 def FrInvA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → Fl4SpecA64.State Unit → Prop) (s0 : S)
@@ -249,24 +196,27 @@ structure FrDataA (rl : List Fl4SpecA64.Register) (V : List Fl4SpecA64.Word) (n 
   nrl : n ≤ rl.length
   small : rl.length < 64
 
-theorem faultPairsA_get {rl : List Fl4SpecA64.Register} {V : List Fl4SpecA64.Word} {i : Nat} (h1 : i < rl.length)
-    (h2 : i < V.length) : ∃ h : i < (faultPairsA rl V).length,
-      (faultPairsA rl V)[i] = (rl[i], Fl4SpecA64.sanitiseRegister false rl[i] V[i]) := by
-  have h : i < (faultPairsA rl V).length := by simp [faultPairsA]; omega
+theorem faultPairsA_get {g : Bool} {rl : List Fl4SpecA64.Register} {V : List Fl4SpecA64.Word} {i : Nat} (h1 : i < rl.length)
+    (h2 : i < V.length) : ∃ h : i < (faultPairsA g rl V).length,
+      (faultPairsA g rl V)[i] = (rl[i], Fl4SpecA64.fl4SanitiseRegister g rl[i] V[i]) := by
+  have h : i < (faultPairsA g rl V).length := by simp [faultPairsA]; omega
   exact ⟨h, by simp [faultPairsA]⟩
 
 /-- One sanitised register write of the loops, from the message word `v`. -/
 theorem FrInvA.write (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 s : S}
     {σ : Fl4SpecA64.State Unit} {rcv : U64} (hr : rcv ∈ T) {xr : Fl4SpecA64.Tcb} {rl : List Fl4SpecA64.Register}
     {V : List Fl4SpecA64.Word} {i : Nat}
-    (h : FrInvA (L := L) T E R Bf SR s0 σ rcv xr rl (faultPairsA rl V) i s) (hi : i < rl.length) (hiV : i < V.length)
-    (hv0 : L.mem s0 (tVcpuA rcv) = 0#u64) {v : U64} (hv : v.bv = V[i]) :
+    {g : Bool} (h : FrInvA (L := L) T E R Bf SR s0 σ rcv xr rl (faultPairsA g rl V) i s) (hi : i < rl.length)
+    (hiV : i < V.length) (hv0 : (L.mem s0 (tVcpuA rcv) != 0#u64) = g) {v : U64} (hv : v.bv = V[i]) :
     ∃ w : U64, regs.sanitise_for_tcb st s rcv (regIdxA rl[i]) v = ok w ∧
-      FrInvA (L := L) T E R Bf SR s0 σ rcv xr rl (faultPairsA rl V) (i + 1) (L.wr s (regA rcv (regIdxA rl[i])) w) := by
-  have h0 : L.mem s (tVcpuA rcv) = 0#u64 :=
-    (rcvRegs_keepA hP hr h.2.2.1 (K := 3664#u64) (by simp) (by simp) (by simp)).trans hv0
-  obtain ⟨w, hw, hb⟩ := sanitise_for_tcb_offA (L := L) s rcv v rl[i] h0
-  obtain ⟨hlt, hp⟩ := faultPairsA_get hi hiV
+      FrInvA (L := L) T E R Bf SR s0 σ rcv xr rl (faultPairsA g rl V) (i + 1) (L.wr s (regA rcv (regIdxA rl[i])) w) := by
+  have h0 : (L.mem s (tVcpuA rcv) != 0#u64) = g := by
+    rw [show L.mem s (tVcpuA rcv) = L.mem s0 (tVcpuA rcv) from
+      rcvRegs_keepA hP hr h.2.2.1 (K := 3664#u64) (by simp) (by simp) (by simp)]
+    exact hv0
+  obtain ⟨w, hw, hb⟩ := sanitise_for_tcb_gA (st := st) (L := L) s rcv v rl[i]
+  rw [h0] at hb
+  obtain ⟨hlt, hp⟩ := faultPairsA_get (g := g) hi hiV
   have hs := FrInvA.step hO hP hr h hlt (by rw [hp]; exact List.getElem_mem _) (w := w)
     (by rw [hp, hb, hv])
   rw [hp] at hs
@@ -279,17 +229,17 @@ theorem copy_mrs_fault_reply_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced
     (hSt : StateRelA th (L.mem s) σ) (hC : BufCover st T Bf s σ) (hNative : BufNativeA T (L.mem s))
     {rcv snd : U64} (hr : rcv ∈ T) (hs : snd ∈ T) (hne : snd ≠ rcv) (hts : th snd = some .tcb)
     {xs xr : Fl4SpecA64.Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs))
-    (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) (hv0 : L.mem s (tVcpuA rcv) = 0#u64)
+    (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) {g : Bool} (hv0 : (L.mem s (tVcpuA rcv) != 0#u64) = g)
     {sl : Slice U64} {rl : List Fl4SpecA64.Register} (hsl : sl.val = rl.map regIdxA) (hn : rl.length < 64)
     (len : U64) (hlen : len.val ≤ 120) :
     faults.copy_mrs_fault_reply st s snd rcv sl len ⦃ s' =>
-      EpStateRel T E R Bf (L.mem s') (updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA rl
+      EpStateRel T E R Bf (L.mem s') (updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA g rl
           (specMrsA xs.tcbArch.tcbContext.userRegs (ipcBufOfA false xs) σ.machineState.underlyingMemory len.val))))) ∧
-        SR s' (updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA rl
+        SR s' (updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA g rl
           (specMrsA xs.tcbArch.tcbContext.userRegs (ipcBufOfA false xs) σ.machineState.underlyingMemory len.val))))) ∧
         WritesIn st s s' (RcvRegsW rcv rl) ∧ WritesIn st s s' (EWrite T E R Bf) ⦄ := by
   set V := specMrsA xs.tcbArch.tcbContext.userRegs (ipcBufOfA false xs) σ.machineState.underlyingMemory len.val with hV
-  set ps := faultPairsA rl V with hpsdef
+  set ps := faultPairsA g rl V with hpsdef
   have hslen : (Slice.len sl).val = rl.length := by simp [Slice.len, hsl]
   have hcast : (UScalar.cast .U64 (Slice.len sl)).val = rl.length := by
     rw [cast_usA _ (by omega), hslen]
@@ -448,22 +398,20 @@ theorem trap_full_lengthA : faults.TRAP_FULL_LENGTH = ok 37#u64 := by
   apply UScalar.eq_of_val_eq
   rw [hzv, h]; rfl
 
-/-- The selectors of a fault reply (module docstring): the receiver's VCPU, FL4's long-form unknown syscall, and the
-timeout reply's register order. `len` is the reply's message length. -/
-structure FaultReplyOKA (s : S) (rcv : U64) (len : Nat) (x : Fl4SpecA64.Tcb) (f : Fl4SpecA64.Fault) : Prop where
-  vcpu : x.tcbArch.tcbVcpu = none ∧ L.mem s (tVcpuA rcv) = 0#u64
+/-- The scope selector of a fault reply (module docstring): FL4's long-form unknown syscall. `len` is the reply's
+message length. -/
+structure FaultReplyOKA (s : S) (rcv : U64) (len : Nat) (f : Fl4SpecA64.Fault) : Prop where
   trap : (∃ n, f = .unknownSyscallException n) → len < 37 ∨ L.mem s (tFw1A rcv) = 0#u64
-  tmo : (∃ b, f = .timeout b) → len ≤ 12
 
-/-- l4v's payload of a fault reply: the replier's message, then `handle_fault_reply`. -/
+/-- The payload of a fault reply: the replier's message, then `fl4HandleFaultReply`. -/
 def faultPayloadA (sender receiver : Fl4SpecA64.ObjRef) (fault : Fl4SpecA64.Fault) :
     Fl4SpecA64.SMonad Unit Bool := do
   let mi ← Fl4SpecA64.getMessageInfo sender
   let buf ← Fl4SpecA64.lookupIpcBuffer false sender
   let mrs ← Fl4SpecA64.getMrs sender buf mi
-  Fl4SpecA64.handleFaultReply fault receiver mi.miLabel mrs
+  Fl4SpecA64.fl4HandleFaultReply fault receiver mi.miLabel mrs
 
-/-- **`handle_fault_reply` refines l4v's payload**: same restart flag; the spec changes the receiver's `tcbArch`
+/-- **`handle_fault_reply` refines the FL4 payload**: same restart flag; the spec changes the receiver's `tcbArch`
 only; FL4 writes only registers of the receiver, and `a` is unchanged. -/
 theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
@@ -474,7 +422,8 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
     (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) {f : Fl4SpecA64.Fault} (hf : xr.tcbFault = some f)
     (hok : FaultReplyOKA (L := L) s rcv
       (Fl4SpecA64.unat (Fl4SpecA64.dataToMessageInfo
-        (xs.tcbArch.tcbContext.userRegs Fl4SpecA64.msg_info_register)).miLength) xr f) :
+        (xs.tcbArch.tcbContext.userRegs Fl4SpecA64.msg_info_register)).miLength) f)
+    (hvc : xr.tcbArch.tcbVcpu ≠ none ↔ L.mem s (tVcpuA rcv) ≠ 0#u64) :
     faults.handle_fault_reply st ar s a rcv snd ⦃ res => res.2.2 = a ∧ ∃ x',
       (∃ uc, x' = { xr with tcbArch := Fl4SpecA64.archTcbContextSet uc xr.tcbArch }) ∧
       faultPayloadA (specPtr snd) (specPtr rcv) f σ = ({(res.1, updK σ (specPtr rcv) (.tcb x'))}, False) ∧
@@ -492,7 +441,7 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
       unfold layout.reg.MSG_INFO layout.reg.X1; rfl
     rw [← regA_eq_regWA, h]; exact hxs.regs _
   have hpay : ∀ (res : Bool) (σ' : Fl4SpecA64.State Unit),
-      Fl4SpecA64.handleFaultReply f (specPtr rcv) (Fl4SpecA64.dataToMessageInfo w).miLabel V σ =
+      Fl4SpecA64.fl4HandleFaultReply f (specPtr rcv) (Fl4SpecA64.dataToMessageInfo w).miLabel V σ =
         ({(res, σ')}, False) →
       faultPayloadA (specPtr snd) (specPtr rcv) f σ = ({(res, σ')}, False) := by
     intro res σ' h
@@ -510,7 +459,7 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
         have hbp := hmem sb hsb
         exact bufAddr_align (hR.buf (w', sb) hbp 0#u64 (by decide)).2 k hk) _)]
     exact h
-  have idle : (res : Bool) → Fl4SpecA64.handleFaultReply f (specPtr rcv)
+  have idle : (res : Bool) → Fl4SpecA64.fl4HandleFaultReply f (specPtr rcv)
         (Fl4SpecA64.dataToMessageInfo w).miLabel V σ = ({(res, σ)}, False) →
       ∃ x', (∃ uc, x' = { xr with tcbArch := Fl4SpecA64.archTcbContextSet uc xr.tcbArch }) ∧
         faultPayloadA (specPtr snd) (specPtr rcv) f σ = ({(res, updK σ (specPtr rcv) (.tcb x'))}, False) ∧
@@ -540,12 +489,18 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
   have hlv : tag.length.val = Fl4SpecA64.unat (Fl4SpecA64.dataToMessageInfo w).miLength := by
     show tag.length.bv.toNat = _; rw [hlen]
   step with obj.Tcb.fault_type.spec as ⟨ty, hty⟩
-  -- the register arms: `rl'` is FL4's list, `rl` l4v's
-  have copy : ∀ (sl : Slice U64) (rl rl' : List Fl4SpecA64.Register), sl.val = rl'.map regIdxA → rl'.length < 64 →
-      faultPairsA rl V = faultPairsA rl' V →
-      (Fl4SpecA64.handleFaultReply f (specPtr rcv) (Fl4SpecA64.dataToMessageInfo w).miLabel V σ =
+  -- the register arms
+  set g := (L.mem s (tVcpuA rcv) != 0#u64) with hg
+  have hgx : decide (xr.tcbArch.tcbVcpu ≠ none) = g := by
+    rw [hg]
+    by_cases h : L.mem s (tVcpuA rcv) = 0#u64
+    · have hn : ¬ xr.tcbArch.tcbVcpu ≠ none := fun e => hvc.1 e h
+      simp [h, not_not.1 hn]
+    · simp [h, hvc.2 h]
+  have copy : ∀ (sl : Slice U64) (rl : List Fl4SpecA64.Register), sl.val = rl.map regIdxA → rl.length < 64 →
+      (Fl4SpecA64.fl4HandleFaultReply f (specPtr rcv) (Fl4SpecA64.dataToMessageInfo w).miLabel V σ =
         ({(decide ((Fl4SpecA64.dataToMessageInfo w).miLabel = 0),
-          updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA rl V))))}, False)) →
+          updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA g rl V))))}, False)) →
       faults.copy_mrs_fault_reply st s snd rcv sl tag.length ⦃ s2 =>
         ∃ x', (∃ uc, x' = { xr with tcbArch := Fl4SpecA64.archTcbContextSet uc xr.tcbArch }) ∧
           faultPayloadA (specPtr snd) (specPtr rcv) f σ =
@@ -554,11 +509,11 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
           SR s2 (updK σ (specPtr rcv) (.tcb x')) ∧
           WritesIn st s s2 (fun b => ∃ r : Fl4SpecA64.Register, b = regA rcv (regIdxA r)) ∧
           WritesIn st s s2 (EWrite T E R Bf) ⦄ := by
-    intro sl rl rl' hsl hl heq hspec
+    intro sl rl hsl hl hspec
     refine WP.spec_mono (copy_mrs_fault_reply_relA (L := L) hO hP s σ hR hSR hSt hC hNative hr hs hne hts hks hkr
-      hok.vcpu.2 hsl hl tag.length hle) ?_
+      hg.symm hsl hl tag.length hle) ?_
     intro s2 h
-    rw [hlv, ← hVdef, ← heq] at h
+    rw [hlv, ← hVdef] at h
     obtain ⟨h1, h2, h3, h4⟩ := h
     refine ⟨_, ⟨_, faultRegsA_eq _ _⟩, by rw [hlab0]; exact hpay _ _ hspec, h1, h2,
       h3.mono fun b hb => ?_, h4⟩
@@ -566,13 +521,13 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
     exact ⟨r, e⟩
   have hspecR : ∀ rl : List Fl4SpecA64.Register,
       (do
-        let g ← Fl4SpecA64.archGetSanitiseRegisterInfo (specPtr rcv)
+        let g' ← Fl4SpecA64.archGetSanitiseRegisterInfo (specPtr rcv)
         Fl4SpecA64.asUser (Z := Unit) (specPtr rcv) <| Fl4Spec.NonDet.zipWithMx
-          (fun r v => Fl4SpecA64.setRegister r <| Fl4SpecA64.sanitiseRegister g r v) rl V
+          (fun r v => Fl4SpecA64.setRegister r <| Fl4SpecA64.fl4SanitiseRegister g' r v) rl V
         return decide ((Fl4SpecA64.dataToMessageInfo w).miLabel = 0) : Fl4SpecA64.SMonad Unit Bool) σ =
       ({(decide ((Fl4SpecA64.dataToMessageInfo w).miLabel = 0),
-        updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA rl V))))}, False) :=
-    fun rl => hfr_zipA hkr hok.vcpu.1 rl V _
+        updK σ (specPtr rcv) (.tcb (faultRegsA xr (faultPairsA g rl V))))}, False) :=
+    fun rl => hfr_zipA hkr hgx rl V _
   cases f with
   | capFault c rp lf =>
     obtain ⟨h1, -⟩ := hfr
@@ -583,7 +538,7 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
     rw [hty, h1, if_neg (by unfold fl4_abi.consts.fault.CapFault; decide),
       if_pos (by unfold fl4_abi.consts.fault.UnknownSyscall; rfl)]
     simp only [lift, bind_ok]
-    refine WP.spec_bind (copy _ _ _ syscall_slice_valA (by decide) rfl (hspecR _)) ?_
+    refine WP.spec_bind (copy _ _ syscall_slice_valA (by decide) (hspecR _)) ?_
     rintro s2 ⟨x', hx', hp, h1', h2', h3', h4'⟩
     have htrap : faults.trap_extra_reply st s2 snd rcv tag.length = ok s2 := by
       unfold faults.trap_extra_reply
@@ -613,7 +568,7 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
       if_neg (by unfold fl4_abi.consts.fault.UnknownSyscall; decide),
       if_pos (by unfold fl4_abi.consts.fault.UserException; rfl)]
     simp only [lift, bind_ok]
-    refine WP.spec_bind (copy _ _ _ exc_slice_valA (by decide) rfl (hspecR _)) ?_
+    refine WP.spec_bind (copy _ _ exc_slice_valA (by decide) (hspecR _)) ?_
     intro s2 h
     rw [WP.spec_ok]
     exact ⟨rfl, h⟩
@@ -624,12 +579,7 @@ theorem handle_fault_reply_regsA {A : Type} {ar : machine.Arch A} (hO : SchedOps
       if_neg (by unfold fl4_abi.consts.fault.UserException; decide),
       if_pos (by unfold fl4_abi.consts.fault.Timeout; rfl)]
     simp only [lift, bind_ok]
-    have h12 : V.length ≤ 12 :=
-      le_trans (hVdef ▸ specMrsA_len_le _ _ _ _) (hok.tmo ⟨b, rfl⟩)
-    have heq : faultPairsA Fl4SpecA64.timeoutMessage V = faultPairsA fl4TimeoutMessage V := by
-      unfold faultPairsA
-      rw [zip_takeA 12 Fl4SpecA64.timeoutMessage V h12, zip_takeA 12 fl4TimeoutMessage V h12, timeout_take12A]
-    refine WP.spec_bind (copy _ _ _ timeout_slice_valA (by decide) heq (hspecR _)) ?_
+    refine WP.spec_bind (copy _ _ timeout_slice_valA (by decide) (hspecR _)) ?_
     intro s2 h
     rw [WP.spec_ok]
     exact ⟨rfl, h⟩

@@ -480,7 +480,8 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/Finalise` | `fl4FinaliseCap` and the delete / revoke / TCB copies, suspension's `cancel_run`, retype with `vcpu::init` | `Ext/VirtFinalise` |
 | `Ext/ArmHighVSpace` | `ArmHighVSpace`: `ARMPageMap` / `ARMPageTableMap` into one, `TCBSetHighVSpace` | none (AArch64 only) |
 | `Ext/Invocation` | the dispatcher: `fl4DecodeInvocation`, `fl4PerformInvocation`, `fl4HandleInvocation` | `Ext/Invocation`, `Ext/VirtDispatch` |
-| `Ext/Reply` | FL4 Reply refill sufficiency and timeout consumed-time IPC | `Ipc_A.do_reply_transfer` |
+| `Ext/FaultReply` | `fl4SanitiseRegister`, FL4's `TIMEOUT_REPLY_MESSAGE`, `fl4HandleFaultReply` ("Fault reply" below) | `Ipc_A.handle_fault_reply` |
+| `Ext/Reply` | FL4 Reply refill sufficiency, timeout consumed-time IPC and FL4's fault reply | `Ipc_A.do_reply_transfer` |
 | `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
 | `Ext/Entry` | FL4 event and guest-exit entry, syscall `FaultIP := NextIP - 4`, activation with YieldTo completion before the state dispatch, and the post-activation VCPU check | `Ext/Entry` |
 | `Ext/SchedTail` | Local scheduler model. TCB timers fire before release-queue processing. The domain advance uses the bounded schedule and duration sentinel. Root writes are observed at execution and FPU/VCPU changes at return. The timer compares the computed deadline with the armed and custom timer words. | `Schedule_A` |
@@ -542,10 +543,29 @@ writes the remaining ticks and returns the converted amount.
 
 `Ext/Reply` threads the converted timeout payload through fault
 transfer and send. Its `fl4DoReplyTransfer` uses both the FL4 refill
-test and timeout helper. `Ext/Invocation.fl4PerformInvocation` calls
-that operation for Reply. `fl4DoReplyTransfer_eq_l4v` recovers the
-ported operation when the minimum, conversion and consumed-tick cap
-agree.
+test and timeout helper, and FL4's fault reply (below).
+`Ext/Invocation.fl4PerformInvocation` calls that operation for Reply.
+It is not equal to the ported `doReplyTransfer` on a fault reply, so
+there is no `eq_l4v` theorem for it; `fl4SendIpc`, `fl4DoIpcTransfer`
+and `fl4HandleTimeout` keep theirs.
+
+### Fault reply
+
+`Ext/FaultReply.fl4HandleFaultReply` follows `faults.rs:handle_fault_reply`
+and differs from `Ipc_A.handle_fault_reply` in two points:
+
+- `Timeout`: the reply registers are FL4's `TIMEOUT_REPLY_MESSAGE`
+  (`arch/aarch64/faults.rs`), seL4 C's order (`FaultIP, SP_EL0, SPSR_EL1,
+  X0..X8, X16..X18, X29, X30, X9..X15, X19..X28`). The ported
+  `timeoutMessage` is `X0..X30` in sequence; they agree on 12 words.
+- every register arm sanitises with `fl4SanitiseRegister`
+  (`arch/aarch64/regs.rs:sanitise_for_tcb`): without a VCPU it is
+  `sanitiseRegister false` (`fl4SanitiseRegister_native`); with one,
+  `SPSR_EL1` keeps `VCPU_PSTATE_ALLOWED` and EL0t / EL1t / EL1h, an
+  illegal mode becoming EL1h (l4v keeps or replaces the whole word).
+
+The long-form `UnknownSyscall` reply of FL4's trapped syscalls is not
+modelled (DESIGN.md §9).
 
 ### EL1 cache maintenance (P3 S3 gen 33, Architect ruling 02:15Z)
 

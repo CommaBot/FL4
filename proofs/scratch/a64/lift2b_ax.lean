@@ -704,10 +704,11 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Endp.zipWithMx_setRegA
 #print axioms Fl4ProofsA64.P3.Endp.asUser_writeA
 #print axioms Fl4ProofsA64.P3.Endp.hfr_zipA
-#print axioms Fl4ProofsA64.P3.Endp.zip_takeA
-#print axioms Fl4ProofsA64.P3.Endp.timeout_take12A
 #print axioms Fl4ProofsA64.P3.Endp.timeout_slice_valA
-#print axioms Fl4ProofsA64.P3.Endp.sanitise_for_tcb_offA
+#print axioms Fl4ProofsA64.P3.Endp.sanitise_for_tcb_gA
+#print axioms Fl4SpecA64.fl4SanitiseRegister_native
+#print axioms Fl4SpecA64.fl4SanitiseRegister_guest_agrees
+#print axioms Fl4SpecA64.fl4HandleFaultReply
 #print axioms Fl4ProofsA64.P3.Endp.FrInvA.init
 #print axioms Fl4ProofsA64.P3.Endp.FrInvA.step
 #print axioms Fl4ProofsA64.P3.Endp.rcvRegs_keepA
