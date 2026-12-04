@@ -19,6 +19,7 @@ import Fl4ProofsA64.P3.Stage3ReplyErrGlueA
 import Fl4ProofsA64.P3.Stage3WrapA
 import Fl4ProofsA64.P3.Stage3DispErrA
 import Fl4ProofsA64.P3.Stage3SiteA
+import Fl4ProofsA64.P3.Stage3ScopeA
 import Fl4ProofsA64.P3.IrqInvokeDispatchA
 import Fl4ProofsA64.P3.Stage3J7StepA
 import Fl4ProofsA64.P1.S1aCReplyErr
@@ -633,6 +634,53 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.hErrA (hA : P0.ArchTotal ar) (hPl : Arc
     unfold Fl4Spec.NonDet.when
     rw [if_pos rfl, ← ct, hrun2]
     exact Set.mem_singleton _
+
+/-- **Send, NBSend and Call with the decode errors closed**: `sendBodyScopeA` with `hErr` from `hErrA`. -/
+theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s) (hIP : IrqPlatA st ar) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
+    (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
+    (hFault : ∀ calling blocking donate,
+      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+      blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
+      faults.handle_fault st ar s a (L.curW s) f ⦃ r => ∃ τ, ((), τ) ∈ (handleFault (Z := Unit) σ.curThread f' σ).1 ∧
+        A64RelS3 st AR ar hPl.ipa n Z.Cs r.1 r.2 τ m ⦄)
+    (hArm : ∀ calling blocking donate,
+      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+      ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
+        (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
+        (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef) (argsU : List U64),
+      msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
+      cspace.lookup_slot st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Ok r1) →
+      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+        (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
+    (hSpec : ∀ calling blocking donate,
+      DecErrSpecA st ar Z.th s a σ calling blocking donate (L.mem s (regWA (L.curW s) layout.reg.CAP)))
+    (hKeep : ∀ calling blocking donate,
+      DecErrKeepA st ar AR Z s a blocking calling donate (L.mem s (regWA (L.curW s) layout.reg.CAP)) (fun _ => True))
+    (hPre : ∀ calling blocking donate s' a' τ,
+      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+      syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+        ok (.Err error.Exc.Preempted, s', a') → A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
+      syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
+        r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄) :
+    syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
+      StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
+        (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) true) call)) σ r ⦄ :=
+  J.sendBodyScopeA hA hM hPl hfm hIP true call hc hFault hArm
+    (fun calling blocking donate _ => J.hErrA hA hPl calling blocking donate _ (hSpec calling blocking donate)
+      (hKeep calling blocking donate)) hPre
 
 end
 
