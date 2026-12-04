@@ -1,0 +1,47 @@
+import Fl4ProofsA64
+import Fl4ProofsA64.P3.Stage3RecvWaitA
+
+#print axioms Fl4ProofsA64.P3.regIdxA_capA
+#print axioms Fl4ProofsA64.P3.regIdxA_replyA
+#print axioms Fl4ProofsA64.P3.JSyscallA.bodyOK_badgeA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbRecvIdleA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbWaitIdleA
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofEntry
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofKeep
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofRestart
+#print axioms Fl4ProofsA64.P3.Sched.curW_keptA
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.charge
+#print axioms Fl4ProofsA64.P3.specRecvTail_curScA
+#print axioms Fl4ProofsA64.P3.JSyscallA.waitActiveA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_badgeA
+#print axioms Fl4ProofsA64.P3.JStage3A.finRpA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_ntfnObjA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_ntfnQuietA
+#print axioms Fl4ProofsA64.P3.ep_append_narrowA
+#print axioms Fl4ProofsA64.P3.ntfnWaitKeep_epAppendA
+#print axioms Fl4ProofsA64.P3.wait_for_sender_block_narrowA
+#print axioms Fl4ProofsA64.P3.qblk_recvBlockA
+#print axioms Fl4ProofsA64.P3.blkRecv_specA
+#print axioms Fl4ProofsA64.P3.blkRecvA_step
+#print axioms Fl4ProofsA64.P3.RcvStepA.sika
+#print axioms Fl4ProofsA64.P3.RcvStepA.specSched
+#print axioms Fl4ProofsA64.P3.RcvStepA.schedValid
+#print axioms Fl4ProofsA64.P3.RcvStepA.qblk
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_rcvA
+#print axioms Fl4ProofsA64.P3.JStage3A.blkQ_recvA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockA
+#print axioms Fl4ProofsA64.P3.Notif.receive_signal_block_narrowA
+#print axioms Fl4ProofsA64.P3.JSyscallA.waitBlockA
+#print axioms Fl4ProofsA64.P3.receive_signal_waitA
+#print axioms Fl4ProofsA64.P3.blkWait_specA
+#print axioms Fl4ProofsA64.P3.JStage3A.tcbKept_waitA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_sikA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_qsA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_schedValidA
+#print axioms Fl4ProofsA64.P3.Endp.receive_from_sender_fpA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_frA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_swA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_cscA
+#print axioms Fl4ProofsA64.P3.BodyOKA.ofEntrySwA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_recvSA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvSendA
