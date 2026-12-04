@@ -493,6 +493,62 @@ theorem JStage3A.runRestartA
 
 end
 
+section
+variable {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+
+/-- **The body-end facts across the success epilogue**: the current thread goes from `Restart` to `Running` (its
+register context free), nothing else changes. -/
+theorem Sched.BodyOKA.runA (B : BodyOKA σ m) {x : Fl4SpecA64.Tcb} (hk : σ.kheap σ.curThread = some (.tcb x))
+    (hr : x.tcbState = .restart) {uc : Fl4SpecA64.UserContext}
+    (e : σ' = setObjA σ σ.curThread
+      (.tcb { x with tcbArch := { x.tcbArch with tcbContext := uc }, tcbState := .running })) : BodyOKA σ' m := by
+  set y : Fl4SpecA64.Tcb := { x with tcbArch := { x.tcbArch with tcbContext := uc }, tcbState := .running } with hy
+  subst e
+  have sc : ∀ p y' k, (setObjA σ σ.curThread (.tcb y)).kheap p = some (.schedContext y' k) ↔
+      σ.kheap p = some (.schedContext y' k) := fun p y' k => by
+    by_cases h : p = σ.curThread
+    · subst h; simp [setObjA, hk]
+    · simp [setObjA, Function.update_of_ne h]
+  have sched : ∀ u, schedulable u (setObjA σ σ.curThread (.tcb y)) = schedulable u σ := fun u => by
+    have a : Fl4Spec.optMap (tcbsOf (setObjA σ σ.curThread (.tcb y))) Fl4SpecA64.Tcb.tcbSchedContext =
+        Fl4Spec.optMap (tcbsOf σ) Fl4SpecA64.Tcb.tcbSchedContext := by
+      funext p
+      by_cases h : p = σ.curThread
+      · subst h; simp [tcbsOf, tcbsOfKh, Fl4Spec.optMap, setObjA, hk, tcbOf, y]
+      · simp [tcbsOf, tcbsOfKh, Fl4Spec.optMap, setObjA, Function.update_of_ne h]
+    have b : scsOf (setObjA σ σ.curThread (.tcb y)) = scsOf σ := by
+      funext p
+      by_cases h : p = σ.curThread
+      · subst h; simp [scsOf, scsOfKh, Fl4Spec.optMap, setObjA, hk, scOf]
+      · simp [scsOf, scsOfKh, Fl4Spec.optMap, setObjA, Function.update_of_ne h]
+    have c : Fl4Spec.optPred (fun q => Fl4SpecA64.runnable q = true)
+          (Fl4Spec.optMapSome (tcbsOf (setObjA σ σ.curThread (.tcb y))) Fl4SpecA64.Tcb.tcbState) u =
+        Fl4Spec.optPred (fun q => Fl4SpecA64.runnable q = true)
+          (Fl4Spec.optMapSome (tcbsOf σ) Fl4SpecA64.Tcb.tcbState) u := by
+      by_cases h : u = σ.curThread
+      · subst h
+        simp [Fl4Spec.optPred, Fl4Spec.optMapSome, tcbsOf, tcbsOfKh, Fl4Spec.optMap, setObjA, hk, tcbOf, y, hr,
+          Fl4SpecA64.runnable]
+      · simp [Fl4Spec.optPred, Fl4Spec.optMapSome, tcbsOf, tcbsOfKh, Fl4Spec.optMap, setObjA, Function.update_of_ne h]
+    unfold schedulable
+    rw [a, b]
+    exact decide_eq_decide.2 (and_congr (Iff.of_eq c) Iff.rfl)
+  refine ⟨⟨B.validTime, fun y' k h c => ?_, fun _ z hz => ?_⟩, fun u h => ?_, B.scNotIdle,
+    fun y' k h => B.owner y' k ((sc _ _ _).1 h)⟩
+  · have h0 := (sc _ _ _).1 h
+    obtain ⟨r, o⟩ := B.budget y' k h0 c
+    constructor
+    · intro z j hz; exact r z j ((sc _ _ _).1 hz)
+    · intro hp z j hz; exact o hp z j ((sc _ _ _).1 hz)
+  · have : (setObjA σ σ.curThread (.tcb y)).kheap σ.curThread = some (.tcb y) := by simp [setObjA]
+    change (setObjA σ σ.curThread (.tcb y)).kheap σ.curThread = some (.tcb z) at hz
+    rw [this] at hz
+    cases hz
+    exact Or.inl rfl
+  · rw [sched]; exact B.sw u h
+
+end
+
 end
 
 end Fl4ProofsA64.P3
