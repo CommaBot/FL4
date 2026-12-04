@@ -11,8 +11,8 @@ IPC placement carried from the record.
   `EpStateRel` to the faulted TCB.
 * `fl4HandleTimeout_sendA`: the spec's `handle_timeout` is the faulted `send_ipc` (one outcome).
 * **`handle_timeout_recvBA`**: the program, one spec outcome of `fl4HandleTimeout`, `YieldQueueRelA` (queues
-  existential), `EpStateRel`, the write set (fault words and `IpcFpA` of the entry state, via `tmoFpA_splitA`) and
-  `SSzA`.
+  existential), `EpStateRel`, the write set (fault words and `TmoFpA` of the entry state; `tmoFpA_splitA`: inside
+  `IpcFpA`) and `SSzA`; also the faulted `send_ipc`'s outcome.
 
 Named premises: [P] `hmax`, `htu`, `hconv` (`ipcSchedOpsA`'s and `fl4SendIpc_eq_l4v`'s). Case selectors: the handler
 cap (`hslot`, `hcap`, `hgc`) and a receiver `d` waiting on its endpoint on the current core (`hk`, `hon`), the sender's
@@ -346,9 +346,11 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
     (hky : σ.kheap (specPtr (L.mem s (scA t))) = some (.schedContext y n)) (badge : U64) :
     faults.handle_timeout st ar s a t (.Timeout badge) ⦃ r => r.2 = a ∧ ∃ τ,
       fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ = ({((), τ)}, False) ∧
+      sendIpc (Z := Unit) true false hb.bv g gr false (specPtr t) (specPtr ep)
+        (updK σ (specPtr t) (.tcb { xt with tcbFault := some (.timeout badge.bv) })) = ({((), τ)}, False) ∧
       (∃ Q' R', YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ) ∧
       EpStateRel Z.T E R Bf (L.mem r.1) τ ∧
-      WritesIn st s r.1 (fun b => FaultWA t b ∨ IpcFpA st Z E R Bf m σ s b) ∧ SSzA σ τ ⦄ := by
+      WritesIn st s r.1 (fun b => FaultWA t b ∨ TmoFpA st Z m R Bf σ s t ep d b) ∧ SSzA σ τ ⦄ := by
   have hta := PE.tcb t ht
   have hth : Z.th t = some .tcb := (H.thT t).2 ht
   have w1 := faultWords_wrA (st := st) PE.tcb ht s badge
@@ -452,11 +454,21 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
   rintro ⟨s', a'⟩ ⟨ha, τ, hsp, HE', ⟨Q', R', H'⟩, hw⟩
   simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
   -- the write set
+  have wall0 : WritesIn st s s' (fun b => FaultWA t b ∨ TmoFpA st Z m R Bf σ s t ep d b) :=
+    (w1.trans hw).mono fun b h => h.elim Or.inl fun h => Or.inr (by
+      rcases h with ((h1 | ⟨w, hw', hb', hl⟩ | h3 | h4) | h5 | h6 | h7 | h8) | h9
+      · exact Or.inl (Or.inl (Or.inl h1))
+      · exact Or.inl (Or.inl (Or.inr (Or.inl ⟨w, hw',
+          (tw w hw' (3336#u64) (by simp) (by simp) (by simp)).symm.trans hb', hl⟩)))
+      · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inl h3))))
+      · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inr h4))))
+      · exact Or.inl (Or.inr (Or.inl h5))
+      · exact Or.inl (Or.inr (Or.inr (Or.inl h6)))
+      · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inl h7))))
+      · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (mwr_back rfl rfl hz1 w1.1 h8)))))
+      · exact Or.inr h9)
   have wall : WritesIn st s s' (fun b => FaultWA t b ∨ IpcFpA st Z E R Bf m σ s b) :=
-    (w1.trans hw).mono fun b h => h.elim Or.inl fun h => by
-      have h := tmoFpA_splitA PE.tcb ht he hd h
-      unfold IpcFpA at h ⊢
-      exact Or.inr (Or.imp id (fun h => mwr_back rfl rfl hz1 w1.1 h) h)
+    wall0.mono fun b h => h.imp id (tmoFpA_splitA PE.tcb ht he hd)
   -- the spec keeps
   have hmem : ((), τ) ∈ (sendIpc (Z := Unit) true false hb.bv g gr false (specPtr t) (specPtr ep) σ1).1 := by
     rw [hsp]; exact Set.mem_singleton _
@@ -504,7 +516,7 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
   have hcapT : fl4MaxConsumedTicks = maxTicksToUs :=
     (show fl4MaxConsumedTicks = core.num.U64.MAX.bv from rfl).trans hmax.symm
   exact ⟨ha, τ, fl4HandleTimeout_sendA hcapT hconv hkt hgc hsp,
-    ⟨Q', R', H', fun u hu x hx => (HE'.at_tcb hu hx).st, Mc, Yl⟩, HE', wall, hz1.trans hzτ⟩
+    hsp, ⟨Q', R', H', fun u hu x hx => (HE'.at_tcb hu hx).st, Mc, Yl⟩, HE', wall0, hz1.trans hzτ⟩
 
 end Main
 
