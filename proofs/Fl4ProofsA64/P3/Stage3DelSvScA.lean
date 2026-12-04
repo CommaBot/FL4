@@ -165,6 +165,30 @@ theorem HT.unbound_tp (p : ObjRef) {α : Type} {m : SMonad Unit α} (h : TPres m
   fun σ hσ r hr =>
     ⟨((FIA.ofValid hσ.1).ofTKeep (h σ r hr)).toValid, hσ.2.ofTKeep (h σ r hr)⟩
 
+/-- (integration round 2) `sched_context_set_inactive` keeps `TmA`: the refill list is emptied together with
+`refill_max := 0`, so the SC ends inactive (`CurKeepA.sc` is vacuous at it). -/
+theorem schedContextSetInactive_tmA (p : ObjRef) : NdTmA (schedContextSetInactive (Z := Unit) p) := fun σ r hr => by
+  unfold schedContextSetInactive at hr
+  obtain ⟨u1, h1, hr⟩ := mem_bindA.1 hr
+  obtain ⟨u2, h2, hr⟩ := mem_bindA.1 hr
+  obtain ⟨y, n, hy, e1⟩ := updateSchedContext_memA p _ h1
+  obtain ⟨y2, n2, hy2, e2⟩ := updateSchedContext_memA p _ h2
+  rw [e1] at hy2
+  simp only [Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at hy2
+  obtain ⟨rfl, rfl⟩ := hy2
+  have T12 : TmA σ u2.2 := by
+    have e : u2.2 = { σ with kheap := Function.update σ.kheap p (some (.schedContext
+        (scRefillMaxUpdate (fun _ => 0) (scRefillsUpdate (fun _ => []) y)) n)) } := by
+      rw [e2, e1]; simp [Function.update_idem]
+    rw [e]
+    exact scW_tmA hy (fun h => by simp [scActive] at h)
+  have T34 : NdTmA (do
+      updateSchedContext (Z := Unit) p (scBudgetUpdate fun _ => 0)
+      updateSchedContext (Z := Unit) p (scSporadicUpdate fun _ => false)) :=
+    NdTmA.bind (updateSchedContext_tmA _ _ fun _ h => ⟨h, rfl⟩) fun _ =>
+      updateSchedContext_tmA _ _ fun _ h => ⟨h, rfl⟩
+  exact tmA_trans T12 (T34 u2.2 r hr)
+
 /-- **The SchedContext finaliser's spec side keeps `SchedValidA`** (module docstring). -/
 theorem scFin_schedValid (p : ObjRef) (hni : p ≠ idleScPtr) (c : Word) (f : Bool) :
     HT (fun σ => SchedValidA σ ∧ RqDomPrio σ ∧
@@ -229,10 +253,12 @@ theorem finHookScSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     have t : NdTmA (finaliseCap (Z := Unit) (absCapA (.SchedContext p b)) d) := by
       simp only [absCapA]
       unfold finaliseCap schedContextUnbindAllTcbs schedContextUnbindNtfn schedContextUnbindReply
-        schedContextUnbindYieldFrom schedContextSetInactive doUnbindNtfnSc NonDet.unless NonDet.liftM
+        schedContextUnbindYieldFrom doUnbindNtfnSc NonDet.unless NonDet.liftM
       tm
-      all_goals (try simp only [getScObjRef, getSkObjRef])
-      all_goals tm
+      all_goals first
+        | exact schedContextSetInactive_tmA _
+        | exact setMrs_tmA _ _ _
+        | ((try simp only [getScObjRef, getSkObjRef]); tm)
     simp only [absCapA] at t
     exact t σ (x, σ') hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
