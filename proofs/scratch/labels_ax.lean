@@ -7,4 +7,3 @@ open Fl4ProofsA64.P3
 #print axioms JSyscallA.setTimeoutNullA
 #print axioms JSyscallA.setTimeoutNonNullA
 #print axioms TcbScopeA.sound
-#print axioms dispatchTcbScA
