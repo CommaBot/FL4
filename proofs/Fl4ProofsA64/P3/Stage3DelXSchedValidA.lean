@@ -17,6 +17,7 @@ templates of items 1–4 keep working on the engineering form `FIA`; every state
 No premise; new module.
 -/
 import Fl4ProofsA64.P3.Stage3DelSchedValidA
+import Fl4ProofsA64.P3.Stage3DelReplyRemoveA
 import Fl4ProofsA64.P3.DelRecA
 open Aeneas Aeneas.Std Result
 
@@ -74,6 +75,12 @@ theorem cancelBadgedSends_schedValid (ep : ObjRef) (badge : Badge) :
     HT (fun σ => SchedValidA σ ∧ ∀ x, σ.kheap ep = some (.endpoint x) → BAs x.epQueue σ)
       (cancelBadgedSends (Z := Unit) ep badge) (fun _ σ => SchedValidA σ) :=
   HT.mono (cancelBadgedSends_fia ep badge) (fun _ h => ⟨FIA.ofValid h.1, h.2⟩) (fun _ _ h => h.toValid)
+
+/-- **`reply_remove` keeps `SchedValidA`**, given `RqDomPrio` (every ready-queue member sits in its own (domain, priority)
+queue; record source `SchedCoreA.inQ` through `SchedRelA`'s tcb prio/domain relation). -/
+theorem replyRemove_schedValid (caller r : ObjRef) :
+    HT (fun σ => SchedValidA σ ∧ RqDomPrio σ) (replyRemove (Z := Unit) caller r) (fun _ σ => SchedValidA σ) :=
+  HT.mono (replyRemove_fia caller r) (fun _ h => ⟨FIA.ofValid h.1, h.2⟩) (fun _ _ h => h.toValid)
 
 end Sched
 

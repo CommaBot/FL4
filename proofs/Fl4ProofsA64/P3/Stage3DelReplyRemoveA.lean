@@ -8,8 +8,11 @@ P3 (aarch64, A64-P3 Stage 3, T3 G4b / F8, delete hooks): **F8 across `reply_remo
 Side hypothesis `RqDomPrio σ` (Architect-cleared form, ruling 00:56Z: a named in-module hypothesis, no record edit):
 every ready-queue member sits in the queue of its own domain and priority. `tcbSchedDequeue` filters only that queue;
 without the fact the SC's old owner could stay queued after its SC is removed. **Record source** (to be wired at the
-`DelXA` projection): the word-level queue invariant `SchedCoreA.inQ` (`P3/ScCoreA`: a member of `Q c p` has
-`aff = c ∧ prio = p`) transported through `SchedRelA`'s `tcb` relation (`prio`/`domain` fields) — see the ledger.
+entry glue; it is derivable, not a new premise): `SchedRestA` (`P3/JointA`) has `rqDom` (spec queues of other domains
+are empty), `rq` (the domain-0 queue of priority `p` is `Z.Q (L.cpu s) p` mapped by `specPtr`) and `prio` (each TCB of
+`Z.T` is a spec TCB with domain 0 and `(prioA t).val = x.tcbPriority.toNat`); `SchedCoreA.inQ` (`P3/ScCoreA`) gives
+`prioA t = p` for every member `t` of `Q c p`. So a spec queue member `specPtr t` at `(d, p')` has `d = 0 =
+x.tcbDomain` and `p' = x.tcbPriority`.
 
 Nothing else is assumed: that `caller` has no SC (the donate guard) puts it out of the ready and release queues and
 makes it not the current thread by F8 itself.
@@ -461,6 +464,228 @@ theorem detach_fia (t : ObjRef) (R : State Unit → Prop)
   refine HT.bind (Q := fun _ σ => FIX (fun u => u = t) (fun _ => False) σ ∧ R σ)
     (HT.mono (setScNoneD t R hS) (fun σ h => ⟨h.1, h.2.1.1, h.2.1.2, h.2.2⟩) (fun _ _ h => h)) fun _ => ?_
   exact testRescheduleD t R (fun σ f h => hK σ _ rfl h) (fun σ a h => hK σ _ rfl h)
+
+
+/-! ## The rebind to the caller and `replyUnlinkTcb` from the `FIX` state -/
+
+theorem FIX.ofTKeep {σ σ' : State Unit} {ea eb : ObjRef → Prop} (h : FIX ea eb σ) (k : TKeepA σ σ') :
+    FIX ea eb σ' := by
+  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks, kcs⟩ := k
+  have act : ∀ p, ScActiveAtA σ p → ScActiveAtA σ' p := fun p ⟨y, k, e, a⟩ => by
+    obtain ⟨y', e', a'⟩ := ks p y k e
+    exact ⟨y', k, e', a'.trans a⟩
+  have actT : ∀ t, ActTcbA σ t → ActTcbA σ' t := fun t ⟨x, sc, e, es, a⟩ => by
+    obtain ⟨x', e', sc'⟩ := kf t x e
+    exact ⟨x', sc, e', sc'.trans es, act sc a⟩
+  refine ⟨⟨fun d p t hm => ?_, fun e1 e2 hn => ?_, fun t x sc e1 e2 e3 hne => ?_⟩, fun t ht => ?_⟩
+  · rw [kq] at hm
+    obtain ⟨a, n⟩ := h.1.rq d p t hm
+    exact ⟨actT t a, by rw [kr]; exact n⟩
+  · rw [ka] at e1
+    rw [kc, ki] at e2
+    rw [kc] at hn
+    obtain ⟨a, n⟩ := h.1.act e1 e2 hn
+    rw [kc]
+    exact ⟨actT _ a, by rw [kr]; exact n⟩
+  · obtain ⟨x0, e0, sc0, st0⟩ := kb t x e1
+    exact act sc (h.1.blk t x0 sc e0 (by rw [← st0]; exact e2) (by rw [← sc0]; exact e3) hne)
+  · rw [kr] at ht
+    exact actT t (h.2 t ht)
+
+theorem HT.ofTPresX {α : Type} {m : SMonad Unit α} (h : TPres m) (ea eb : ObjRef → Prop) :
+    HT (fun σ => FIX ea eb σ) m (fun _ σ => FIX ea eb σ) :=
+  fun σ hσ r hr => hσ.ofTKeep (h σ r hr)
+
+theorem HT.ofTC {α : Type} {m : SMonad Unit α} (h1 : TPres m) (h2 : CPres m) (R : State Unit → Prop)
+    (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ R σ ∧ RqDomPrio σ) m (fun _ σ => FIA σ ∧ R σ ∧ RqDomPrio σ) :=
+  fun σ hσ r hr => ⟨hσ.1.ofTKeep (h1 σ r hr), hR _ _ (h1 σ r hr) hσ.2.1, hσ.2.2.ofCells (h2 σ r hr)⟩
+
+/-- The thread's TCB (if any) has the SC `v`. -/
+def ScIs (c : ObjRef) (v : Option ObjRef) (σ : State Unit) : Prop :=
+  ∀ x, σ.kheap c = some (.tcb x) → x.tcbSchedContext = v
+
+theorem ScIs.ofTKeep {c : ObjRef} {v : Option ObjRef} {σ σ' : State Unit} (h : ScIs c v σ) (k : TKeepA σ σ') :
+    ScIs c v σ' := by
+  intro x hx
+  obtain ⟨x0, e0, sc0, -⟩ := k.2.2.2.2.2.1 c x hx
+  exact sc0.trans (h x0 e0)
+
+theorem ne_of_act {σ : State Unit} {p u : ObjRef} {x : Tcb} (hx : σ.kheap p = some (.tcb x))
+    (hno : x.tcbSchedContext = none) (h : ActTcbA σ u) : u ≠ p := by
+  obtain ⟨z, sc, e, es, -⟩ := h
+  intro hu; subst hu
+  rw [hx] at e
+  have : x = z := KernelObject.tcb.inj (Option.some.inj e)
+  subst this
+  rw [hno] at es; cases es
+
+theorem FIX.ofScSome {σ : State Unit} {p : ObjRef} {x x' : Tcb} {sc0 : ObjRef} (h : FIA σ)
+    (hx : σ.kheap p = some (.tcb x)) (hno : x.tcbSchedContext = none) (h1 : x'.tcbSchedContext = some sc0) :
+    FIX (fun _ => False) (fun u => u = p) { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  have scK : ∀ q y k, σ.kheap q = some (.schedContext y k) →
+      Function.update σ.kheap p (some (.tcb x')) q = some (.schedContext y k) := fun q y k e => by
+    by_cases hq : q = p
+    · subst hq; rw [hx] at e; cases e
+    · simpa [Function.update_of_ne hq] using e
+  refine ⟨⟨fun d p' u hm => ?_, fun e1 e2 _ => ?_, fun u z sc e1 e2 e3 hne => ?_⟩, fun u hu => ?_⟩
+  · obtain ⟨a, n⟩ := h.1.rq d p' u hm
+    exact ⟨actTcb_ne hx (ne_of_act hx hno a) a, n⟩
+  · obtain ⟨a, n⟩ := h.1.act e1 e2
+    exact ⟨actTcb_ne hx (ne_of_act hx hno a) a, n⟩
+  · obtain ⟨y, k, ey, ea⟩ := h.1.blk u z sc (by simpa [Function.update_of_ne hne] using e1) e2 e3
+    exact ⟨y, k, scK sc y k ey, ea⟩
+  · exact actTcb_ne hx (ne_of_act hx hno (h.2 u hu)) (h.2 u hu)
+
+theorem rebindD (c scPtr : ObjRef) :
+    HT (fun σ => FIA σ ∧ ScIs c none σ) (setTcbObjRef tcbSchedContextUpdate c (some scPtr))
+      (fun _ σ => FIX (fun _ => False) (fun u => u = c) σ) := by
+  show HT _ (threadSet (Z := Unit) (tcbSchedContextUpdate fun _ => some scPtr) c) _
+  unfold Fl4SpecA64.threadSet
+  intro σ hσ r hr
+  obtain ⟨y1, hy1, h⟩ := mem_bindA.1 hr
+  change y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) c σ) σ).1 at hy1
+  cases hg : getTcb (Z := Unit) c σ with
+  | none => rw [hg] at hy1; exact absurd hy1 (Set.notMem_empty _)
+  | some x =>
+    rw [hg] at hy1
+    have e1 : y1 = (x, σ) := hy1
+    subst e1
+    obtain ⟨ko, hko, hr2⟩ := setObject_memA h
+    rw [hr2]
+    have hx := getTcb_kheapA hg
+    exact FIX.ofScSome hσ.1 hx (hσ.2 x hx) (x' := tcbSchedContextUpdate (fun _ => some scPtr) x) rfl
+
+theorem FIX.ofTcbUpd' {σ : State Unit} {p : ObjRef} {x x' : Tcb}
+    (h : FIX (fun _ => False) (fun u => u = p) σ) (hx : σ.kheap p = some (.tcb x))
+    (h1 : x'.tcbSchedContext = x.tcbSchedContext) (h2 : BlockedTsA x'.tcbState = false) :
+    FIA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  have scK : ∀ q y k, σ.kheap q = some (.schedContext y k) →
+      Function.update σ.kheap p (some (.tcb x')) q = some (.schedContext y k) := fun q y k e => by
+    by_cases hq : q = p
+    · subst hq; rw [hx] at e; cases e
+    · simpa [Function.update_of_ne hq] using e
+  have act : ∀ q, ScActiveAtA σ q → ScActiveAtA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } q :=
+    fun q ⟨y, k, e, a⟩ => ⟨y, k, scK q y k e, a⟩
+  have actT : ∀ t, ActTcbA σ t → ActTcbA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } t :=
+    fun t a => by
+      obtain ⟨z, sc, e, es, a⟩ := a
+      by_cases hq : t = p
+      · subst hq
+        rw [hx] at e
+        have hz : x = z := KernelObject.tcb.inj (Option.some.inj e)
+        subst hz
+        exact ⟨x', sc, by simp, h1.trans es, act sc a⟩
+      · exact ⟨z, sc, by simpa [Function.update_of_ne hq] using e, es, act sc a⟩
+  refine ⟨⟨fun d p' t hm => ?_, fun e1 e2 => ?_, fun t z sc e1 e2 e3 => ?_⟩, fun t ht => ?_⟩
+  · obtain ⟨a, n⟩ := h.1.rq d p' t hm
+    exact ⟨actT t a, n⟩
+  · obtain ⟨a, n⟩ := h.1.act e1 e2 id
+    exact ⟨actT _ a, n⟩
+  · by_cases hq : t = p
+    · subst hq
+      have hz : x' = z := by simpa using e1
+      subst hz
+      rw [h2] at e2; cases e2
+    · exact act sc (h.1.blk t z sc (by simpa [Function.update_of_ne hq] using e1) e2 e3 hq)
+  · exact actT t (h.2 t ht)
+
+theorem setThreadStateX (r : ObjRef) (ts : ThreadState) (hts : BlockedTsA ts = false) :
+    HT (fun σ => FIX (fun _ => False) (fun u => u = r) σ) (setThreadState (Z := Unit) r ts) (fun _ σ => FIA σ) := by
+  unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct
+  refine HT.bind (Q := fun _ σ => FIA σ) ?_ fun _ => ?_
+  · intro σ hσ r' hr
+    unfold Fl4SpecA64.threadSet at hr
+    obtain ⟨y1, hy1, h⟩ := mem_bindA.1 hr
+    change y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) r σ) σ).1 at hy1
+    cases hg : getTcb (Z := Unit) r σ with
+    | none => rw [hg] at hy1; exact absurd hy1 (Set.notMem_empty _)
+    | some x =>
+      rw [hg] at hy1
+      have e1 : y1 = (x, σ) := hy1
+      subst e1
+      obtain ⟨ko, hko, hr2⟩ := setObject_memA h
+      rw [hr2]
+      exact FIX.ofTcbUpd' hσ (getTcb_kheapA hg) (x' := { x with tcbState := ts }) rfl hts
+  · refine HT.bind (Q := fun _ σ => FIA σ) (HT.gets _ fun σ hσ => hσ) fun cur => ?_
+    refine HT.bind (Q := fun _ σ => FIA σ) (HT.gets _ fun σ hσ => hσ) fun act => ?_
+    refine HT.bind (Q := fun _ σ => FIA σ) (HT.gets _ fun σ hσ => hσ) fun sched => ?_
+    exact HT.when (fun _ => HT.mono (HT.setAct .chooseNewThread (by intro e; cases e) (fun _ => True)
+      (fun _ _ _ => trivial)) (fun σ h => ⟨h, trivial⟩) (fun _ _ h => h.1)) (fun _ σ hσ => hσ)
+
+/-- `replyUnlinkTcb` from the `FIX` state (the caller's blocked-SC clause waived) ends in `FIA`. -/
+theorem replyUnlinkTcbX (t r : ObjRef) :
+    HT (fun σ => FIX (fun _ => False) (fun u => u = t) σ) (replyUnlinkTcb (Z := Unit) t r) (fun _ σ => FIA σ) := by
+  unfold replyUnlinkTcb
+  have tp : ∀ {β : Type} {m : SMonad Unit β}, TPres m →
+      HT (fun σ => FIX (fun _ => False) (fun u => u = t) σ) m
+        (fun _ σ => FIX (fun _ => False) (fun u => u = t) σ) := fun h => HT.ofTPresX h _ _
+  refine HT.bind (Q := fun _ σ => FIX (fun _ => False) (fun u => u = t) σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIX (fun _ => False) (fun u => u = t) σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIX (fun _ => False) (fun u => u = t) σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIX (fun _ => False) (fun u => u = t) σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIX (fun _ => False) (fun u => u = t) σ) (tp (by tpres)) fun _ => ?_
+  exact setThreadStateX t .inactive rfl
+
+
+/-! ## `schedContextDonate` and `replyRemove` -/
+
+theorem donate_fia (scPtr caller : ObjRef) :
+    HT (fun σ => FIA σ ∧ ScIs caller none σ ∧ RqDomPrio σ) (schedContextDonate (Z := Unit) scPtr caller)
+      (fun _ σ => FIX (fun _ => False) (fun u => u = caller) σ) := by
+  unfold schedContextDonate
+  have keep : ∀ σ σ', TKeepA σ σ' → ScIs caller none σ → ScIs caller none σ' := fun _ _ k h => h.ofTKeep k
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ ScIs caller none σ ∧ RqDomPrio σ)
+    (HT.ofTC (by unfold getScObjRef; tpres) (by unfold getScObjRef; cpres) _ keep) fun fromOpt => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ ScIs caller none σ) ?_ fun _ => ?_
+  · refine HT.when (fun _ => ?_) (fun _ σ h => ⟨h.1, h.2.1⟩)
+    refine HT.bind (Q := fun fromT σ => FIA σ ∧ ScIs caller none σ ∧ RqDomPrio σ)
+      (HT.assertOpt _ fun a _ σ hσ => hσ) fun fromT => ?_
+    exact HT.mono (detach_fia fromT (ScIs caller none)
+      (fun σ σ' hk h x hx => h x (by rw [hk] at hx; exact hx))
+      (fun σ x x' hx h1 h y hy => by
+        by_cases e : caller = fromT
+        · subst e
+          have : x' = y := by simpa using hy
+          subst this; exact h1
+        · exact h y (by simpa [Function.update_of_ne e] using hy)))
+      (fun σ h => ⟨h.1, h.2.2, h.2.1⟩) (fun _ σ h => ⟨h.1, h.2⟩)
+  · refine HT.bind (Q := fun _ σ => FIA σ ∧ ScIs caller none σ)
+      (HT.mono (HT.ofTPres (by tpres) (ScIs caller none) keep) (fun σ h => h) (fun _ _ h => h)) fun _ => ?_
+    exact rebindD caller scPtr
+
+theorem replyRemove_fia (caller r : ObjRef) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ) (replyRemove (Z := Unit) caller r) (fun _ σ => FIA σ) := by
+  unfold replyRemove
+  have R0 : ∀ σ σ', TKeepA σ σ' → True → True := fun _ _ _ h => h
+  have T0 : ∀ {β : Type} {m : SMonad Unit β}, TPres m → CPres m →
+      HT (fun σ => FIA σ ∧ True ∧ RqDomPrio σ) m (fun _ σ => FIA σ ∧ True ∧ RqDomPrio σ) :=
+    fun h1 h2 => HT.ofTC h1 h2 (fun _ => True) R0
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ True ∧ RqDomPrio σ)
+    (HT.mono (T0 (by tpres) (by cpres)) (fun σ h => ⟨h.1, trivial, h.2⟩) (fun _ _ h => h)) fun reply => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ True ∧ RqDomPrio σ) (T0 (by tpres) (by cpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ True ∧ RqDomPrio σ) (T0 (by tpres) (by cpres)) fun rScOpt => ?_
+  cases rScOpt with
+  | none =>
+    dsimp only
+    exact HT.mono (replyUnlinkTcbX caller r) (fun σ h => h.1.toX _ _) (fun _ _ h => h)
+  | some scPtr =>
+    dsimp only
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ True ∧ RqDomPrio σ) (T0 (by tpres) (by cpres)) fun replies => ?_
+    refine HT.bind (Q := fun callerSc σ => FIA σ ∧ ScIs caller callerSc σ ∧ RqDomPrio σ) ?_ fun callerSc => ?_
+    · unfold getTcbObjRef
+      exact HT.threadGet _ caller fun σ hσ x hx => ⟨hσ.1, fun y hy => by
+        rw [hx] at hy
+        have : x = y := KernelObject.tcb.inj (Option.some.inj hy)
+        subst this; rfl, hσ.2.2⟩
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ ScIs caller callerSc σ ∧ RqDomPrio σ)
+      (HT.ofTC (replyUnlinkSc_tpres scPtr r) (replyUnlinkSc_cpres scPtr r) (ScIs caller callerSc)
+        (fun _ _ k h => h.ofTKeep k)) fun _ => ?_
+    refine HT.bind (Q := fun _ σ => FIX (fun _ => False) (fun u => u = caller) σ) ?_
+      fun _ => replyUnlinkTcbX caller r
+    refine HT.when (fun hc => ?_) (fun _ σ h => h.1.toX _ _)
+    exact HT.mono (donate_fia scPtr caller) (fun σ h => ⟨h.1, by rw [hc.2] at h; exact h.2.1, h.2.2⟩)
+      (fun _ _ h => h)
 
 end
 
