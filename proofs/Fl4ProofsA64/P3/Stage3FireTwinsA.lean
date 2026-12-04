@@ -185,7 +185,7 @@ theorem JStage3A.tw_otherA
     omega
 
 -- from `P3/DelThrTimerA.lean`
-theorem JStage3A.tw_ipcA
+theorem JStage3A.tw_ipcObjA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m) {b : U64}
     (hb : TDWA st Z s b) (h : IpcObjWA N E Rp b) : False := by
   rcases h with ⟨q, hq, h1, h2⟩ | ⟨q, hq, h1, h2⟩ | ⟨q, hq, h1, h2⟩
@@ -392,8 +392,8 @@ theorem JStage3A.rec_tdwA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
     refine J.ep.frame hP.e (fun b hb hf => kp b hb fun htw => ?_)
       ⟨fun p x hk => hk, fun p x hk => ⟨x, hk, rfl⟩, fun p x hk => ⟨x, hk, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     rcases hf with ⟨e, he, h⟩ | ⟨r, hr, h⟩ | ⟨u, hu, ⟨h1, h2⟩ | h⟩ | h
-    · exact J.tw_ipcA htw (Or.inr (Or.inl ⟨e, he, by omega, by omega⟩))
-    · exact J.tw_ipcA htw (Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩))
+    · exact J.tw_ipcObjA htw (Or.inr (Or.inl ⟨e, he, by omega, by omega⟩))
+    · exact J.tw_ipcObjA htw (Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩))
     · unfold TOffN at h2
       exact J.tw_tcbA htw hu h1 (Or.inl (by omega))
     · unfold TL at h
@@ -403,7 +403,7 @@ theorem JStage3A.rec_tdwA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
     refine J.ntfn.frame hP.n (fun b hb hf => kp b hb fun htw => ?_)
       ⟨fun p x hk => hk, fun p x hk => ⟨x, hk, rfl, rfl, rfl⟩⟩
     rcases hf with ⟨q, hq, h1, h2⟩ | ⟨u, hu, e⟩
-    · exact J.tw_ipcA htw (Or.inl ⟨q, hq, h1, by omega⟩)
+    · exact J.tw_ipcObjA htw (Or.inl ⟨q, hq, h1, by omega⟩)
     · rcases e with rfl | rfl | rfl | rfl | rfl | rfl
       · rw [stA_eq] at htw; exact J.tw_tcbKA hu (by simp) (Or.inl (by simp)) htw
       · rw [tBlockA_eq] at htw; exact J.tw_tcbKA hu (by simp) (Or.inl (by simp)) htw
@@ -417,7 +417,7 @@ theorem JStage3A.rec_tdwA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
     have one : ∀ o : U64, o.val < 32 → o.val % 8 = 0 → L.mem s' (wa r o) = L.mem s (wa r o) := by
       intro o o1 o2
       have v : (wa r o).val = r.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-      refine kp _ ?_ fun htw => J.tw_ipcA htw (Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩))
+      refine kp _ ?_ fun htw => J.tw_ipcObjA htw (Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩))
       show (wa r o).val % 8 = 0
       omega
     have n16 : (layout.reply.NEXT).val = 16 := by unfold layout.reply.NEXT; rfl

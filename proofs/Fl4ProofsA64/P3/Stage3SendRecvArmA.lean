@@ -301,7 +301,7 @@ theorem JSyscallA.sendRecvA
     · exact Or.inl ⟨hc0, hft, hd0⟩
     · refine Or.inr ⟨Or.inl hc1, Or.inl ⟨hg, hgr⟩, J.sndRunA hCs h1 (by rw [hxt]; rfl) (fun dm pr hm => ?_) rfl rfl
         hidle.1⟩
-      refine J1.sinv.ctQ dm pr ?_
+      refine J1.sinv.ctQ (by show σ.schedulerAction = .resumeCurThread; rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
       rw [show σ1.curThread = specPtr t from ct]
       exact hm
   have body := send_ipc_recvA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
@@ -458,7 +458,7 @@ theorem JSyscallA.sendRecvA
     refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_
     · intro y hy dm pr hm
       rcases hy with rfl | rfl
-      · refine J1.sinv.ctQ dm pr ?_
+      · refine J1.sinv.ctQ (by show σ.schedulerAction = .resumeCurThread; rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
         rw [show σ1.curThread = specPtr t from ct]
         exact hm
       · obtain ⟨x, hx, hr⟩ := J1.sinv.rq dm pr _ hm
