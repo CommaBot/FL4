@@ -1290,6 +1290,142 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
         exact Eq.ks o (by unfold ksSizeA; omega) ho8
       j5 := hJ5', j7 := j7' }
 
+/-! ### `JStage3A` ↔ `JStage3TA` + `VcpuRec6A` glue and `UbFootDisjAtA` -/
+
+/-- Project `VcpuRec6A` directly from `JStage3A`. -/
+theorem JStage3A.vcpuRec6A
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    VcpuRec6A st Z OS Bf s σ :=
+  ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.bfSpec⟩
+
+/-- Generic lift from `JStage3TA` + `SchedValidA` + `VcpuRec6A` back to `JStage3A` across any VCPU
+operation preserving `OS` caps (`OSKeep`), with `SysL` and `SymL` supplied by `JSyscallA.decodeFinA`
+or a step-specific frame lemma. -/
+theorem JStage3TA.toJA_vcpuA
+    {hw' : HwRootA} {s' : S} {a' : A} {σ' : Fl4SpecA64.State Unit}
+    (J0 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (J' : JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m)
+    (hSV' : SchedValidA σ')
+    (R6' : VcpuRec6A st { Z with hw := hw' } OS Bf s' σ')
+    (osk : OSKeep st OS s s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s') :
+    JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m :=
+  have capE : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => osk.capA hy
+  J'.toJA sysl R6'.vcSym1 R6'.vcSym2 J0.heapWin J0.coresAll
+    (fun y hy => by have := J0.ptCapIn y hy; rwa [capAtA_eq, capE y (J0.j5.2.1 y hy), ← capAtA_eq])
+    symL
+    (fun t ht => by rw [capE _ (J0.j5.2.1 _ (isSlot_fhA ((J0.sr.thT t).2 ht)))]; exact J0.fhOK t ht)
+    (fun y hy p zt n hc => J0.zwf y hy p zt n ((capE y (J0.j5.2.1 y hy)).symm.trans hc))
+    hSV' (J0.utWin.keepA capE) (J0.devWin.keepA capE)
+    R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.bfSpec
+
+/-- Fixed-`ksb` placement side-conditions for user frames `Ub` and TCB user registers `[256, 3328)`.
+Fixes the unsatisfiable universal `∀ ksb` quantifier in `UbFootDisjA` (`VcpuXferBaseA`) to the
+state's actual kernel-state base `ksb`. -/
+structure UbFootDisjAtA (Z : XSetsA) (OS Ub : Set U64) (ksb : U64) : Prop where
+  al_os : ∀ y ∈ OS, Aligned y
+  disj_slotW : ∀ b ∈ Ub, ∀ y, SlotWA Z.th y →
+    b ≠ y ∧ b ≠ wa y 8#u64 ∧ b ≠ wa y 16#u64 ∧ b ≠ wa y 24#u64
+  disj_vs : ∀ b ∈ Ub, ¬ VsFootA Z.Pp Z.S1 Z.Y ksb b
+  disj_ext : ∀ b ∈ Ub, ¬ ExtFootE Z.X Z.Y Z.T2 b
+  tcb_al : ∀ t ∈ Z.T, TcbAddr t
+  tcb_offVs : ∀ t ∈ Z.T, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → ¬ VsFootA Z.Pp Z.S1 Z.Y ksb (wa t K)
+  tcb_offExt : ∀ t ∈ Z.T, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → ¬ ExtFootE Z.X Z.Y Z.T2 (wa t K)
+  tcb_offOs : ∀ t ∈ Z.T, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
+    ∀ y ∈ OS, wa t K ≠ y ∧ wa t K ≠ wa y 8#u64 ∧ wa t K ≠ wa y 16#u64 ∧ wa t K ≠ wa y 24#u64
+  tcb_offSc : ∀ t ∈ Z.T, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
+    ∀ c ∈ Z.C, ∀ o : U64, o.val < 128 → wa t K ≠ wa c o
+
+/-- **`UbFootDisjAtA`** derived from `JStage3A` + `J7UnpA` at `ksb := L.ksb s`. -/
+theorem JStage3A.ubFootDisjA {ar : machine.Arch A} {nA : U64}
+    {Pt Ub Pp7 Tb7 Hr Te Kt : Set U64} {Lv7 Re bits KLv : U64 → Nat}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (W : J7UnpA st ar nA Z H OS s Pt Ub Pp7 Tb7 Hr Te Kt Lv7 Re bits KLv) :
+    UbFootDisjAtA Z OS Ub (L.ksb s) := by
+  have hVsIn : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → VsR (L.ksb s) Pt b := fun b hvs => by
+    rcases hvs.vsR with ⟨p, hp, h⟩ | h
+    · refine Or.inl ⟨p, W.sp p ?_, h⟩
+      rcases hp with hp | hp | hp
+      · exact Or.inl hp
+      · exact Or.inr (Or.inl hp)
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))))
+    · exact Or.inr h
+  have hExtIn : ∀ b, ExtFootE Z.X Z.Y Z.T2 b → VsR (L.ksb s) Pt b := fun b hext => by
+    have hword : ∀ p, SchedPageA st Z OS s p → ∀ i : U64, i.val < 512 →
+        VsR (L.ksb s) Pt (wa p (core.num.U64.wrapping_mul i 8#u64)) := fun p hp i hi =>
+      Or.inl ⟨p, W.sp p hp, core.num.U64.wrapping_mul i 8#u64,
+        by rw [wm8_valA hi]; omega, by rw [wm8_valA hi]; omega, rfl⟩
+    cases hext with
+    | s2lo r i hr hi => exact hword r (Or.inr (Or.inr (Or.inr (Or.inl hr)))) i hi
+    | s2hi r i hr hi => exact hword _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, rfl⟩))))) i hi
+    | s2pt t i ht hi => exact hword t (Or.inr (Or.inr (Or.inl ht))) i hi
+    | wl0 y hy => exact hword y (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hy)))))) _ (by simp)
+    | wlo y i hy hi => exact hword y (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hy)))))) i (by omega)
+  have hTcbOffOm : ∀ t ∈ Z.T, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → wa t K ∉ H.omega := fun t ht K hK1 hK2 hom => by
+    have htH : H t = some .tcb := by have : t ∈ H.tcbs := J.tcbs ▸ ht; exact this
+    have hft := J.sys.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
+    have hKval : (wa t K).val = t.val + K.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+    obtain ⟨-, p, k, hp, hk, hin⟩ := hom
+    have hne : t ≠ p := fun e => by
+      rw [← e, htH] at hp; cases hp
+      rcases hk with h | ⟨_, h⟩ | ⟨_, h⟩ | ⟨h, -⟩ <;> cases h
+    have hd := J.sys.ent.heap.disj t .tcb p k htH hp hne
+    have hlt := hin.2; have hle := hin.1; rw [hKval] at hle hlt
+    change t.val + 4096 ≤ p.val ∨ p.val + 2 ^ k.bits ≤ t.val at hd; omega
+  have hwa0 : ∀ y : U64, wa y 0#u64 = y := fun y => UScalar.eq_of_val_eq (by
+    rw [wa_valP]; change (y.val + 0) % 2 ^ 64 = y.val; rw [Nat.add_zero]; exact Nat.mod_eq_of_lt y.hBounds)
+  refine
+    { al_os := fun _ hy => J.sys.ent.os.al0 hy
+      disj_slotW := fun b hb y hsw => by
+        have hyOS := J.j5.2.1 y (J.slotWA_isSlotA hsw)
+        have hyfit := J.sys.ent.os.fit y hyOS
+        obtain ⟨u, hu, p, sz, r, mp, ept, a0, va, b0, hc, hbi, hlo, hhi⟩ := W.cc.uf b hb
+        have hnos : ¬ InOS OS b := fun ⟨y', hy', h1, h2⟩ => by
+          have := (J.sys.sysl.fo u hu p sz r mp ept a0 va hc b0 hbi).1 y' hy'; omega
+        have hlt8 : (wa y 8#u64).val = y.val + 8 := by rw [wa_valP]; change (y.val + 8) % _ = _; exact Nat.mod_eq_of_lt (by omega)
+        have hlt16 : (wa y 16#u64).val = y.val + 16 := by rw [wa_valP]; change (y.val + 16) % _ = _; exact Nat.mod_eq_of_lt (by omega)
+        have hlt24 : (wa y 24#u64).val = y.val + 24 := by rw [wa_valP]; change (y.val + 24) % _ = _; exact Nat.mod_eq_of_lt (by omega)
+        exact ⟨fun e => hnos ⟨y, hyOS, e ▸ le_refl _, by rw [e]; omega⟩,
+          fun e => hnos ⟨y, hyOS, by rw [e, hlt8]; omega, by rw [e, hlt8]; omega⟩,
+          fun e => hnos ⟨y, hyOS, by rw [e, hlt16]; omega, by rw [e, hlt16]; omega⟩,
+          fun e => hnos ⟨y, hyOS, by rw [e, hlt24]; omega, by rw [e, hlt24]; omega⟩⟩
+      disj_vs := fun b hb hvs => W.vr.ub b (hVsIn b hvs) hb
+      disj_ext := fun b hb hext => W.vr.ub b (hExtIn b hext) hb
+      tcb_al := fun t ht => J.sq.tcbs t (J.tcbs ▸ ht)
+      tcb_offVs := fun t ht K hK1 hK2 hvs => hTcbOffOm t ht K hK1 hK2 (W.vr.om _ (hVsIn _ hvs))
+      tcb_offExt := fun t ht K hK1 hK2 hext => hTcbOffOm t ht K hK1 hK2 (W.vr.om _ (hExtIn _ hext))
+      tcb_offOs := fun t ht K hK1 hK2 y hy => by
+        have htH : H t = some .tcb := by have : t ∈ H.tcbs := J.tcbs ▸ ht; exact this
+        have hft := J.sys.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
+        have hKval : (wa t K).val = t.val + K.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+        have hslot := J.sys.ent.os.slot y hy
+        have hne : ∀ o : U64, o.val < 32 → o.val % 8 = 0 → wa t K ≠ wa y o := fun o ho1 ho8 e => by
+          rcases hslot.2 o ho1 ho8 with ⟨t', ht', K', hK', e'⟩ | ⟨hom, -⟩
+          · rw [← e] at e'
+            have hft' := J.sys.ent.heap.fits t' .tcb ht'; change t'.val + 4096 ≤ 2 ^ 64 at hft'
+            have hK'val : (wa t' K').val = t'.val + K'.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+            have hval := congrArg UScalar.val e'; rw [hKval, hK'val] at hval
+            by_cases et : t = t'
+            · subst et; omega
+            · have hd := J.sys.ent.heap.disj t .tcb t' .tcb htH ht' et; simp only [HKind.bits] at hd; omega
+          · exact hTcbOffOm t ht K hK1 hK2 (e ▸ hom)
+        exact ⟨by simpa [hwa0] using hne 0#u64 (by decide) (by decide),
+          hne 8#u64 (by decide) (by decide), hne 16#u64 (by decide) (by decide),
+          hne 24#u64 (by decide) (by decide)⟩
+      tcb_offSc := fun t ht K hK1 hK2 c hc o ho heq => by
+        have htH : H t = some .tcb := by have : t ∈ H.tcbs := J.tcbs ▸ ht; exact this
+        obtain ⟨k, hk⟩ : c ∈ H.scs := J.scs ▸ hc
+        have hmin := J.sys.ent.heap.scmin c k hk
+        have hpow : 128 ≤ 2 ^ k := by have : 2 ^ 7 ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) hmin; simpa using this
+        have hne : t ≠ c := fun e => by rw [e, hk] at htH; cases htH
+        have hd := J.sys.ent.heap.disj t .tcb c (.sc k) htH hk hne; simp only [HKind.bits] at hd
+        have hf1 := J.sys.ent.heap.fits t .tcb htH; simp only [HKind.bits] at hf1
+        have hf2 := J.sys.ent.heap.fits c (.sc k) hk; simp only [HKind.bits] at hf2
+        have h1 : (wa t K).val = t.val + K.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+        have h2 : (wa c o).val = c.val + o.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+        have hval := congrArg UScalar.val heq; rw [h1, h2] at hval; omega }
+
 end bridge
 
 end
