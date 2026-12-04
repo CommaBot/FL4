@@ -396,7 +396,7 @@ theorem JStage3A.chargeSendBlkA
     have hkt1 : σ1.kheap (specPtr t) = some (.tcb x1) := by simp [σ1, updK]
     have hk1 : σ1.kheap (specPtr ep) = some (.endpoint xe) := by rw [far1 _ hept]; exact hkτ'
     have K2 : SIKA σ.idleThread M Nq false σ1 τ3 := B.sika hkt1 hk1 rfl
-    have K13 : SIKXA σ.idleThread M Nq false σ τ3 := (SIKXA.headFaultA hx0 hkt0 hScIpc hτ _).transS K2
+    have K13 : SIKXA σ.idleThread M Nq false σ τ3 := (SIKXA.headFaultA hx0 hkt0 hScIpc hcsNI hτ _).transS K2
     have mem3 : τ3.machineState = σ.machineState := by
       rw [B.machine]
       show τ.machineState = σ.machineState
@@ -404,9 +404,14 @@ theorem JStage3A.chargeSendBlkA
     have SSch : SpecSchedA σ τ3 :=
       (FR.1.trans (SchedFrameA.upd_tcb (x' := x1) hkτ ⟨rfl, rfl, rfl⟩).1).trans (B.specSched hkt1 hk1)
     have SSz3 : SSzA σ τ3 := SSzA.trans FR.2.1 hz
+    have rdy : IdleRdyA σ → IdleRdyA τ := fun g z k h => by
+      have ht : τ.curTime = σ.curTime := by rw [hτ]; rfl
+      rw [ht]
+      rw [τkh, Function.update_of_ne (Ne.symm hcsNI)] at h
+      exact g z k h
     have SH : ChargeShapeA σ τ :=
       ⟨CH.cur, by rw [hτ]; rfl, CH.csc, by rw [hτ]; rfl, ⟨yh, nh, τkh⟩,
-        Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩⟩
+        Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩, rdy⟩
     have SV1 : SchedValidA σ1 := Sched.SchedValidA.faultA (J.schedValid.chargeA SH CH.keep FR) hkτ _
     have actT1 : ScActiveAtA σ1 σ.curSc :=
       ⟨yh, nh, by rw [far1 _ hctcs.symm]; exact τcsc, (scActive_of_maxA hrm').trans hact0⟩
