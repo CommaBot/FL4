@@ -479,3 +479,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.slotOffEwA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvDispA
+#print axioms Fl4ProofsA64.P3.sendIpc_noGrant_cdA
+#print axioms Fl4ProofsA64.P3.sendIpc_noGrant_senderA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sndRunA
