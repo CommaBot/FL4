@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.Stage3DelSvReplyA
+import Fl4ProofsA64.P3.Stage3DelSvSuspendA
 #print axioms Fl4ProofsA64.P3.SchedValidA.ofAk
 #print axioms Fl4ProofsA64.P3.fl4FinaliseCap_akA
 #print axioms Fl4ProofsA64.P3.preemptionPoint_akA
@@ -29,3 +30,10 @@ import Fl4ProofsA64.P3.Stage3DelSvReplyA
 #print axioms Fl4ProofsA64.P3.finHookReplyKA
 #print axioms Fl4ProofsA64.P3.finHookReplySvA
 #print axioms Fl4ProofsA64.P3.finHookIrqSvA
+#print axioms Fl4ProofsA64.P3.Sched.cancelIpc_fia
+#print axioms Fl4ProofsA64.P3.Sched.suspend_schedValid
+#print axioms Fl4ProofsA64.P3.Sched.unbindFromSc_schedValid
+#print axioms Fl4ProofsA64.P3.Sched.unbindNotification_schedValid
+#print axioms Fl4ProofsA64.P3.Sched.threadFinPrefix_schedValid
+#print axioms Fl4ProofsA64.P3.Sched.schedContextUnbindTcb_fia
+#print axioms Fl4ProofsA64.P3.Sched.reschedule_rq
