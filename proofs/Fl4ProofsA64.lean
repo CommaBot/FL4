@@ -1996,6 +1996,10 @@ import Fl4ProofsA64.P3.Stage3DecErrUtA
 import Fl4ProofsA64.P3.Stage3DecErrVsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbRegsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbAuthA
+import Fl4ProofsA64.P3.Stage3DecErrTcbPacA
+import Fl4ProofsA64.P3.Stage3DecErrTcbBufA
+import Fl4ProofsA64.P3.Stage3DecErrTcbRootsA
+import Fl4ProofsA64.P3.Stage3DecErrTcbSpaceA
 import Fl4ProofsA64.P3.Stage3DecErrTcbA
 import Fl4ProofsA64.P3.Stage3DecErrTcbObjA
 import Fl4ProofsA64.P3.Stage3DecErrTcbHighA

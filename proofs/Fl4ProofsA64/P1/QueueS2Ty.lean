@@ -54,9 +54,11 @@ remaining depth)? Pool entries: `assign` writes tag 0 / 1 / 2 (vspace.rs:1239–
 table descriptor only into an invalid slot found by `lookup_slot` with `shift ≠ 12` (so `rem > 0`), naming an
 unmapped `PageTable` (12-bit) object, one level down; `unmap_table` clears it; leaf descriptors with `e & 3 = 3` sit at
 `rem = 0` (shift 12), where `desc` asks nothing; block descriptors have `e & 3 = 1`. `n` is constant by the [P].
-A case hypothesis of the deletion's / decode's start state. One new named premise: [P] `ArchPlat.s2_ipa_bits_const`.
+A case hypothesis of the deletion's / decode's start state. One new named premise: [P] `ArchPlat.s2_ipa_bits_const`
+(`ArchPlat.pauth` is a later field).
 -/
 import Fl4ProofsA64.P1.QueueHiTy
+import Fl4SpecA64.Ext.Platform
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -69,6 +71,9 @@ structure ArchPlat {A : Type _} (ar : machine.Arch A) : Prop where
   /-- **[P]** `Arch::s2_ipa_bits` is one constant at every arch state (fl4-arch-aarch64 arch.rs:195,
   mmu.rs:395–428: computed once on the boot core from `pa_bits` and cached). -/
   s2_ipa_bits_const : ∃ n : U64, ∀ a, ar.s2_ipa_bits a = ok n
+  /-- **[P]** the hardware pointer-authentication probe (`Arch::has_pauth`) agrees with the spec's platform
+  constant `fl4A64Platform.hasPauth`. -/
+  pauth : ∀ a, ar.has_pauth a = ok Fl4SpecA64.fl4A64Platform.hasPauth
 
 /-- The Stage-2 IPA-width constant of the platform. -/
 noncomputable def ArchPlat.ipa {A : Type _} {ar : machine.Arch A} (h : ArchPlat ar) : U64 :=

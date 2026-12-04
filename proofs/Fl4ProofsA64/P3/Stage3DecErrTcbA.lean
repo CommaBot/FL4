@@ -1,14 +1,14 @@
 /-
-P3 (aarch64, A64-P3 Lift 1b, part C): **`DecErrSpecPA` for Thread caps, closed labels**.
+P3 (aarch64, A64-P3 Lift 1b, part C): **`DecErrSpecPA` for Thread caps**.
 
-* `TcbOpenLabelA`: the labels still open: Configure (5), SetIPCBuffer (10), SetSpace (11), SetPACKeys (72).
-* `DecErrSpecPA.thread_closed`: `DecErrSpecPA`'s statement for Thread caps at every other label, unknown ones included.
-* `DecErrSpecPA.thread_of_open`: the Thread group from the open labels' piece (`TcbDecErrOpenA`, not discharged here:
-  the remaining work of this part, not a premise to accept).
+* `DecErrSpecPA.thread`: `DecErrSpecPA`'s statement for Thread caps at every label, unknown ones included.
 
-Premises: P0 `ArchTotal`; [S] `h1` (`numNodes = 1`); [P] `hCs` (the cores are below `numNodes`). New module.
+Premises: P0 `ArchTotal`; [S] `h1` (`numNodes = 1`); [P] `hCs` (the cores are below `numNodes`), [P] `ArchPlat`
+(`pauth`). New module.
 -/
-import Fl4ProofsA64.P3.Stage3DecErrTcbSchedA
+import Fl4ProofsA64.P3.Stage3DecErrTcbSpaceA
+import Fl4ProofsA64.P3.Stage3PinVsA
+import Fl4ProofsA64.P3.NoChildA
 import Fl4ProofsA64.P3.Stage3StallA
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P3.Stage3DecErrMiscA
@@ -25,10 +25,6 @@ noncomputable section
 def ThreadCapA : capability.Cap → Prop
   | .Thread _ => True
   | _ => False
-
-/-- The Thread-cap label numbers still open (module docstring). -/
-def TcbOpenLabelA (n : Nat) : Prop :=
-  n = 5 ∨ n = 10 ∨ n = 11 ∨ n = 72
 
 /-- A message label has 52 bits. -/
 theorem msg_info_label_ltA {S : Type} {st : machine.Store S} {s : S} {t : U64} {info : msginfo.MessageInfo}
@@ -64,25 +60,17 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState} {calling blocking donate : Bool} {cptr : U64}
 
-variable (st) in
-/-- The Thread group at the open labels: what is left of `DecErrSpecPA .. ThreadCapA`. -/
-def TcbDecErrOpenA (ar : machine.Arch A) (th : TypedHeapA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
-    (calling blocking donate : Bool) (cptr : U64) : Prop :=
-  DecErrSpecPA st ar th s a σ calling blocking donate cptr
-    (fun c => ThreadCapA c ∧ ∀ info, msg.msg_info st s (L.curW s) = ok info → TcbOpenLabelA info.label.val)
-
 set_option maxHeartbeats 4000000 in
-/-- **`DecErrSpecPA` for Thread caps at the closed labels** (module docstring). -/
-theorem DecErrSpecPA.thread_closed (hA : P0.ArchTotal ar)
+/-- **`DecErrSpecPA` for Thread caps** (module docstring). -/
+theorem DecErrSpecPA.thread (hA : P0.ArchTotal ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
-    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) :
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hPlat : ArchPlat ar) :
     DecErrSpecPA st ar Z.th s a σ calling blocking donate cptr
-      (fun c => ThreadCapA c ∧ ∀ info, msg.msg_info st s (L.curW s) = ok info → ¬ TcbOpenLabelA info.label.val) := by
+      ThreadCapA := by
   intro info buf r1 e x s' a' mi sl c excaps buffer args einfo ebuf elr eex hd hne hP hlab hsl hcr hok hab hbv
     gmi ggc glb gex gmrs
-  obtain ⟨hT, hcl⟩ := hP
-  have hcl := hcl info einfo
+  have hT := hP
   obtain ⟨t, hc⟩ : ∃ t, capA st s r1.slot = .Thread t := by
     revert hT
     generalize capA st s r1.slot = c0
@@ -143,6 +131,19 @@ theorem DecErrSpecPA.thread_closed (hA : P0.ArchTotal ar)
   have lab : ∀ k : U64, info.label = k → fl4LabelOf mi.miLabel = labNA k.val := by
     intro k hk
     rw [hlab, hk, fl4LabelOf_bvA]
+  have hnc : ∀ (i : Nat) (hi : i < excaps.length), isUtA (capA st s (exAtA ctx.extra i)) = true →
+      NoChildrenRelA (st := st) s σ (exAtA ctx.extra i) (excaps[i]).2 := by
+    intro i hi hu
+    have hf := srcOK_factsA hPl (hX.2.1 i hi)
+    obtain ⟨-, hS, hx, -, ps, hth', hy1⟩ := hf
+    have hAs : AbsSlotA Z.th (excaps[i]).2 := ⟨ps, hy1, Or.inl hth'⟩
+    have hsO : cslotAddrA (excaps[i]).2 ∈ OS := J.j5.2.1 _ (hx ▸ hS)
+    change isUtA (capA st s (exAtA e i)) = true at hu
+    change NoChildrenRelA (st := st) s σ (exAtA e i) _
+    rw [show exAtA e i = cslotAddrA (excaps[i]).2 from hx] at hu ⊢
+    obtain ⟨q, b, ix, ee, hcu⟩ := isUtA_ut hu
+    exact noChildren_of_adjA hPl J.sys.ent.os (J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn))
+      J.j.1.cdt hAs hsO hcu (J.sys.sysl.sys.stz.1.2.1 _ hsO hu)
   by_cases hknown : tcbLabelNumberA info.label.val
   swap
   · rw [decodeTcb_unknown_programA (msg_info_label_ltA einfo) hknown hst] at hd0
@@ -156,11 +157,11 @@ theorem DecErrSpecPA.thread_closed (hA : P0.ArchTotal ar)
       info.label.val = 7 ∨ info.label.val = 9 ∨ info.label.val = 12 ∨ info.label.val = 13 ∨
       info.label.val = 16 ∨ info.label.val = 17 ∨ info.label.val = 20 ∨ info.label.val = 8 ∨
       info.label.val = 14 ∨ info.label.val = 15 ∨ info.label.val = 18 ∨ info.label.val = 19 ∨
-      info.label.val = 73 := by
+      info.label.val = 73 ∨ info.label.val = 72 ∨
+      info.label.val = 10 ∨ info.label.val = 11 ∨ info.label.val = 5 := by
     unfold tcbLabelNumberA at hknown
-    unfold TcbOpenLabelA at hcl
     omega
-  rcases cases11 with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+  rcases cases11 with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
   · have e0 := is fl4_abi.label.TCBReadRegisters (by rw [fl4_abi.label.TCBReadRegisters]; exact h)
     rw [e0] at hd0
     refine done _ (lab _ e0) ?_
@@ -315,22 +316,42 @@ theorem DecErrSpecPA.thread_closed (hA : P0.ArchTotal ar)
     rw [fl4_abi.label.TCBSetHighVSpace]
     exact lift (tcbHigh.decErrA hA hne hst hPl hX J.j.1.vs
       (fun r hr => let ⟨es, hk, _⟩ := J.j.1.ext.s2root r hr; ⟨es, hk⟩) _ _ hd0)
-
-/-- **The Thread group from the open labels' piece** (module docstring). -/
-theorem DecErrSpecPA.thread_of_open (hA : P0.ArchTotal ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
-    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
-    (hO : TcbDecErrOpenA st ar Z.th s a σ calling blocking donate cptr) :
-    DecErrSpecPA st ar Z.th s a σ calling blocking donate cptr ThreadCapA := by
-  intro info buf r1 e x s' a' mi sl c excaps buffer args einfo ebuf elr eex hd hne hP
-  have uniq : ∀ i, msg.msg_info st s (L.curW s) = ok i → i = info := fun i hi =>
-    ok_inj_ff (hi.symm.trans einfo)
-  by_cases h : TcbOpenLabelA info.label.val
-  · exact hO info buf r1 e x s' a' mi sl c excaps buffer args einfo ebuf elr eex hd hne
-      ⟨hP, fun i hi => uniq i hi ▸ h⟩
-  · exact DecErrSpecPA.thread_closed hA J hCs h1 info buf r1 e x s' a' mi sl c excaps buffer args einfo ebuf elr eex
-      hd hne ⟨hP, fun i hi => uniq i hi ▸ h⟩
+  · have e0 := is fl4_abi.label.TCBSetPACKeys (by rw [fl4_abi.label.TCBSetPACKeys]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBSetPACKeys]
+    have hT : L.curW s ∈ Z.T := J.sr.curT
+    have hRV : RegViewA (L.mem s) σ (L.curW s) := fun xs h => (J.ep.at_tcb hT h).regView
+    obtain ⟨xs, hks, -⟩ := J.j.1.curViewA hRV
+    refine lift (tcbPac.decErrA hst hAr hPlat buffer (fun v hv => ?_) hd0)
+    exact fl4Arg0_runA hcur hks buffer hbv.al mi (by rw [← hcur]; exact gmrs) (by rw [List.getElem?_map, hv]; rfl)
+  · have e0 := is fl4_abi.label.TCBSetIPCBuffer (by rw [fl4_abi.label.TCBSetIPCBuffer]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBSetIPCBuffer]
+    refine lift (d := decodeTcbInvocation _ _ _ _ _) ?_
+    rw [show decodeTcbInvocation (Z := Unit) (specLabelWord (labNA (10#u64 : U64).val)) (argsU.map UScalar.bv)
+        (.threadCap (specPtr t)) sl excaps = decodeSetIpcBuffer (argsU.map UScalar.bv) (.threadCap (specPtr t)) sl
+          excaps by
+      unfold decodeTcbInvocation; rw [gen_specWordA]; rfl]
+    refine tcbBuf.decErrA hA hne hst hAr hPl hX (fun y ys hy hu => ?_) _ sl hd0
+    have hy0 : 0 < excaps.length := by rw [hy]; simp
+    have e0' : excaps[0] = y := by simp [hy]
+    exact e0' ▸ hnc 0 hy0 hu
+  · have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy Q.hOS).1.2.2.2.2.2 t hc
+    have e0 := is fl4_abi.label.TCBSetSpace (by rw [fl4_abi.label.TCBSetSpace]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBSetSpace]
+    refine lift (f := Fl4Invocation.invokeTCB) (d := fl4DecodeSetSpace _ _ _ _) ?_
+    exact tcbSpace.decErrA hA hne hst hAr hPl hX J.finStA ((J.j.1.thT _).2 htT) hnc sl hd0
+  · have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy Q.hOS).1.2.2.2.2.2 t hc
+    have e0 := is fl4_abi.label.TCBConfigure (by rw [fl4_abi.label.TCBConfigure]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBConfigure]
+    refine lift (f := Fl4Invocation.invokeTCB) (d := fl4DecodeTcbConfigure _ _ _ _) ?_
+    exact tcbConfig.decErrA hA hne hst hAr hPl hX J.finStA ((J.j.1.thT _).2 htT) hnc sl hd0
 
 end
 
