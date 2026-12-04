@@ -4,12 +4,15 @@ fault Reply's `clear_fault` (one word, `faultA t`) against the spec's `threadSet
 
 * `SchedSRA.clearFaultA`: `SchedSRB … t` (and `StEqA`) at the state with the fault cleared (`faultClrA`).
 * `EpStateRel.clearFaultA`: the endpoint relation moves to the cleared TCB.
+* `fault_stateRunA`: the state write of the fault Reply (`Restart` or `Inactive`) from the cleared TCB.
+* `faultTBneA`: the fault type word against the spec fault (the SC tail's `Timeout` test).
 
 The TCB is `Inactive`, so `FaultRel'` only asks for the null type word. No premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ReplyFaultKeepSpecA
 import Fl4ProofsA64.P3.Stage3TimeoutSendBA
 import Fl4ProofsA64.P3.TcbInactiveExA
+import Fl4ProofsA64.P3.ReplyRunExA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -32,7 +35,7 @@ theorem SchedSRA.clearFaultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
     (fun _ hb => faultOffReadA H.toSchedSRN ht (Or.inl hb)) hS hrun hrd
 
 /-- **`EpStateRel` across the clear of `t`'s fault** (module docstring). -/
-theorem EpStateRel.clearFaultA {T E R : Set U64} {Bf : Set (U64 × Word)} {s : S} {σ : State Unit}
+theorem _root_.Fl4ProofsA64.P3.Endp.EpStateRel.clearFaultA {T E R : Set U64} {Bf : Set (U64 × Word)} {s : S} {σ : State Unit}
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hP : EPlaced T E R Bf) {t : U64} (ht : t ∈ T) {x : Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x)) :
     EpStateRel T E R Bf (L.mem (L.wr s (faultA t) 0#u64)) (faultClrA σ (specPtr t) x) := by
@@ -70,7 +73,61 @@ theorem EpStateRel.clearFaultA {T E R : Set U64} {Bf : Set (U64 × Word)} {s : S
   · rw [stA_eq]; exact keep (K := 3328#u64) (by simp) (by simp) (by simp)
   · rw [tBlockA]; exact keep (K := 3336#u64) (by simp) (by simp) (by simp)
 
+/-- The ready queues, release queue and machine state across `setThreadState`. -/
+theorem setThreadState_keepQA {σ σ' : State Unit} {t : ObjRef} {x : Tcb} {ts : ThreadState}
+    (hk : σ.kheap t = some (.tcb x)) (he : setThreadState (Z := Unit) t ts σ = ({((), σ')}, False)) :
+    σ'.readyQueues = σ.readyQueues ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      σ'.kheap = (updKSc σ t (.tcb { x with tcbState := ts })).kheap ∧ σ'.machineState = σ.machineState := by
+  have e4 : σ' = stsActA (updKSc σ t (.tcb { x with tcbState := ts })) t :=
+    det_outA he (setThreadState_stsActExA hk ts)
+  rw [e4]
+  unfold stsActA
+  split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- **The state write of the fault Reply**: `Restart` or `Inactive` for the cleared, `Inactive` TCB (module docstring). -/
+theorem fault_stateRunA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    {t : U64} (HB : SchedSRB st Z m κ s σ (specPtr t)) (hst : StEqA Z.T (L.mem s) σ) (ht : t ∈ Z.T)
+    {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (hx : x.tcbState = .inactive)
+    (hnq : (∀ d p, specPtr t ∉ σ.readyQueues d p) ∧ specPtr t ∉ σ.releaseQueue) (restart : Bool) :
+    sched.set_thread_state st s t (if restart then sched.TS_RESTART else sched.TS_INACTIVE) ⦃ s' => ∃ σ',
+      setThreadState (Z := Unit) (specPtr t) (if restart then .restart else .inactive) σ = ({((), σ')}, False) ∧
+      SchedSRB st Z m κ s' σ' (specPtr t) ∧ StEqA Z.T (L.mem s') σ' ∧
+      σ'.kheap = Function.update σ.kheap (specPtr t)
+        (some (.tcb { x with tcbState := if restart then .restart else .inactive })) ∧
+      σ'.machineState = σ.machineState ∧ σ'.readyQueues = σ.readyQueues ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      WritesIn st s s' (fun b => b = stA t ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ⦄ := by
+  have hcls : ¬ inClassRSc x.tcbState x.tcbFault := by rw [hx]; simp [inClassRSc, runnable]
+  cases restart
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    refine WP.spec_mono (set_thread_state_inactiveExA HB hst ht hk hnq) ?_
+    rintro s' ⟨σ', he, hk', HA', hst', ws⟩
+    obtain ⟨q1, q2, -, q3⟩ := setThreadState_keepQA hk he
+    exact ⟨σ', he, HA'.toB _, hst', hk'.trans (updKSc_kheap ..), q3, q1, q2, ws⟩
+  · simp only [↓reduceIte]
+    refine WP.spec_mono (set_thread_state_exAnyA (HB.toA_ncA hk hcls) hst ht hk (ts := .restart) rfl
+      (v := sched.TS_RESTART) (by unfold sched.TS_RESTART; rfl)) ?_
+    rintro s' ⟨σ', he, hk', HB', hst', ws⟩
+    obtain ⟨q1, q2, -, q3⟩ := setThreadState_keepQA hk he
+    exact ⟨σ', he, HB', hst', hk'.trans (updKSc_kheap ..), q3, q1, q2, ws⟩
+
 end
+
+/-- **The fault type word against the spec fault**: the SC tail's `Timeout` test (module docstring). -/
+theorem faultTBneA {R : Set U64} {m : U64 → U64} {t : U64} {y : Tcb} (hrel : TcbRelE R m t y) {f : Fault}
+    (hf : y.tcbFault = some f) :
+    (m (tFaultA t) != fl4_abi.consts.fault.Timeout) = !isTimeoutFault f := by
+  have key := hrel.faultT
+  rw [hf] at key
+  have T : fl4_abi.consts.fault.Timeout = 5#u64 := by unfold fl4_abi.consts.fault.Timeout; rfl
+  rw [T]
+  by_cases h : m (tFaultA t) = 5#u64
+  · obtain ⟨b, hb⟩ := key.1 h
+    have e := Option.some.inj hb
+    subst e
+    simp [h, isTimeoutFault]
+  · cases f with
+    | timeout b => exact absurd (key.2 ⟨b, rfl⟩) h
+    | _ => simp [isTimeoutFault, h] <;> exact h
 
 end
 
