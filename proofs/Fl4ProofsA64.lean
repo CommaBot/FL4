@@ -1843,6 +1843,7 @@ import Fl4ProofsA64.P3.UtRtResetCrtA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.UtRtSchedA
 import Fl4ProofsA64.P3.UtRtFrameA
+import Fl4ProofsA64.P3.UtRtDomA
 import Fl4ProofsA64.P3.UtRtKeptA
 import Fl4ProofsA64.P3.UtRtRdA
 import Fl4ProofsA64.P3.UtFullIpcA

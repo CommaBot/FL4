@@ -66,9 +66,10 @@ instance {α : Type} {f : α → SMonad Unit Unit} [hf : ∀ a, QInst (f a)] (o 
   · exact hf _
 
 /-- A state modification that keeps the heap. -/
-theorem QPresA.modify_fix (f : State Unit → State Unit) (hk : ∀ σ, (f σ).kheap = σ.kheap) :
+theorem QPresA.modify_fix (f : State Unit → State Unit) (hk : ∀ σ, (f σ).kheap = σ.kheap)
+    (hd : ∀ σ, DomKeepA σ (f σ)) :
     QPresA (NonDet.modify f : SMonad Unit Unit) :=
-  PresR.modify f fun σ => QKeepA.of_kheap (hk σ)
+  PresR.modify f fun σ => QKeepA.of_kheap (hk σ) (hd σ)
 
 /-! ## Heap writers -/
 
@@ -144,7 +145,7 @@ theorem doMachineOp_qA {α : Type} (mop : NonDet MachineState α) : QPresA (doMa
   subst e3
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
-  exact QKeepA.of_kheap rfl
+  exact QKeepA.of_kheap rfl ⟨rfl, rfl, rfl⟩
 
 /-- What `get_simple_ko` returns. -/
 theorem getSimpleKo_memQA {α : Type} [Nonempty α] (C : α → KernelObject) (hC : Function.Injective C) (ptr : ObjRef)
@@ -239,7 +240,7 @@ macro "qpres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine QPresA.modify_fix _ (fun _ => rfl))
+    | (refine QPresA.modify_fix _ (fun _ => rfl) (fun _ => ⟨rfl, rfl, rfl⟩))
     | dsimp only
     | split))
 

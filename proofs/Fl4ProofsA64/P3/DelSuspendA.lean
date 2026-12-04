@@ -118,6 +118,11 @@ theorem JStage3TA.bufXOffA
   page := fun p hp o o1 o2 hw => J.bufOff.page _ hw p hp o o1 o2 rfl
   vcw := fun v hv o ho hw => J.bufOff.vcw _ hw v hv o (by rcases ho with h | h <;> omega)
     (by rcases ho with h | h <;> omega) rfl
+  dom := fun b hd hw => by
+    have hksz : ksSizeA = 788736 := rfl
+    have := J.buf_ksA hw
+    unfold DomW at hd
+    omega
 
 /-- **(D12) J10 across a step changing user memory only inside typed `other` objects**: such an object is off every
 free untyped part (`ObjAllocA`). -/

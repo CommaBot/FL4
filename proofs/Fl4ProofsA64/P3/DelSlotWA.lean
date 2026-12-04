@@ -21,6 +21,7 @@ The reachable VSpace words (`vsOk`: `VrOK` over the narrowed `ent.vs`, D1b) are 
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3VsWriteTA
+import Fl4ProofsA64.P3.Stage3SchedWrTA
 import Fl4ProofsA64.P3.IpcXferOrthA
 import Fl4ProofsA64.P3.DelRecA
 import Fl4ProofsA64.P3.DelSactSlotA
@@ -137,6 +138,12 @@ theorem footNA_loopA {Z : XSetsA} {G : MdbGhostA} {Q : U64 → U64 → List U64}
   | ext w hw => exact .ext b hw
 
 /-! ## The record across slot writes -/
+
+/-- (record edit #8b-B1) The loop's J7 carries `J7PpA`'s facts. -/
+instance J7LA.ppA (R : Set U64 → JSlotA S) : J7PpA st (J7LA st R) :=
+  ⟨fun _ _ _ _ _ _ h => by
+    obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, r⟩ := h
+    exact ⟨Pt, Ub, vr, arm, link, vcks⟩⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **`JStage3TA` across a write of slot words** (module docstring). -/
@@ -388,6 +395,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
         exact J.vsOk
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun h => J.capw_domA h hd))
       bufVs := by
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
         exact J.bufVs

@@ -29,7 +29,7 @@ theorem CapVsSpecA.of_steps {σ σc σ' : Fl4SpecA64.State Unit} (h1 : SpecSlotA
     (ha : σ'.archState.armAsidTable = σc.archState.armAsidTable) (hm : σc.machineState = σ.machineState) :
     CapVsSpecA σ σ' := by
   have e := h2.eq
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun p => ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h1.domk.trans h2.domk⟩, fun p => ?_, ?_⟩
   · rw [e]; exact h1.cur
   · rw [e]; exact h1.idle
   · rw [e]; exact h1.csc
@@ -470,6 +470,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q ((QKeepA.of_slotA HS1).trans (QKeepA.of_vsA HS2))
       activeReplyScs := J.activeReplyScs.of_q ((QKeepA.of_slotA HS1).trans (QKeepA.of_vsA HS2))
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun h => h.elim (fun h => J.capw_domA h hd) (fun hp => by obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit; exact vr.ks b (V b hp) o (by omega) eo)))
       bufVs := bufVs'
       j5 := j5
       j7 := j7 }
