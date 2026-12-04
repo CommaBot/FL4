@@ -270,6 +270,101 @@ def startSt (σ : Fl4Spec.State Unit) (n : Nat) : Fl4Spec.State Unit :=
 def startS (s1 : S) (kb index : U64) : S :=
   L.wr (L.wr (L.wr s1 (ksW kb 32#u64) index) (ksW kb 16#u64) 0#u64) (ksW kb 24#u64) 0#u64
 
+/-- The steps made by a selected Domain invocation. The only non-scheduler
+step is the caller's restart, paired with the exact concrete/spec writes. -/
+inductive DomainTrace (th : TypedHeap) : S → Fl4Spec.State Unit → S → Fl4Spec.State Unit → Prop where
+  | restart {s s1 : S} {σ σ1 : Fl4Spec.State Unit} {ct : U64} {x : Fl4Spec.Tcb} :
+      σ.curThread = ct.bv → σ.kheap ct.bv = some (.tcb x) → th ct = some .tcb →
+      sched.set_thread_state st s ct sched.TS_RESTART = ok s1 →
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) →
+      CurRun σ → DomainTrace th s σ s1 σ1
+  | sched {s s' σ σ'} :
+      SchedStep (L := L) th s σ s' σ' → DomainTrace th s σ s' σ'
+  | trans {s s1 s2 σ σ1 σ2} :
+      DomainTrace th s σ s1 σ1 → DomainTrace th s1 σ1 s2 σ2 → DomainTrace th s σ s2 σ2
+
+/-- Native clients can forget the selected trace and use their original
+primitive-step relation. -/
+theorem DomainTrace.toSteps {th : TypedHeap} {s s' : S} {σ σ' : Fl4Spec.State Unit}
+    (tr : DomainTrace (L := L) th s σ s' σ') (arI : machine.Arch A) (a : A) :
+    Steps (L := L) arI th s a σ s' a σ' := by
+  induction tr with
+  | restart hc hk ht hs hm hr => exact Steps.restart arI hc hk ht hs hm hr
+  | sched h => exact Steps.sched arI h
+  | trans _ _ hi hj => exact hi.trans arI hj
+
+/-- A relation between the paired states of a Domain step. -/
+abbrev DomStepRel (S : Type) := S → Fl4Spec.State Unit → S → Fl4Spec.State Unit → Prop
+
+/-- The decoder uses only a restart, scheduler steps, and their composition. -/
+structure DomStepOps (th : TypedHeap) (trace : DomStepRel S) : Prop where
+  restart {s s1 : S} {σ σ1 : Fl4Spec.State Unit} {ct : U64} {x : Fl4Spec.Tcb} :
+      σ.curThread = ct.bv → σ.kheap ct.bv = some (.tcb x) → th ct = some .tcb →
+      sched.set_thread_state st s ct sched.TS_RESTART = ok s1 →
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) →
+      CurRun σ → trace s σ s1 σ1
+  sched {s s' : S} {σ σ' : Fl4Spec.State Unit} :
+      SchedStep (L := L) th s σ s' σ' → trace s σ s' σ'
+  trans {s s1 s2 : S} {σ σ1 σ2 : Fl4Spec.State Unit} :
+      trace s σ s1 σ1 → trace s1 σ1 s2 σ2 → trace s σ s2 σ2
+
+/-- The existing native Domain interface records a primitive-step witness
+at any architecture state. -/
+def DomNativeSteps (th : TypedHeap) : DomStepRel S :=
+  fun s σ s' σ' => ∀ (A : Type) (arI : machine.Arch A) (a : A),
+    Steps (L := L) arI th s a σ s' a σ'
+
+theorem DomStepOps.native (th : TypedHeap) : DomStepOps (L := L) th (DomNativeSteps (L := L) th) where
+  restart hcur hk ht hs he hC _ arI a := Steps.restart arI hcur hk ht hs he hC
+  sched h _ arI a := Steps.sched arI h
+  trans f g A arI a := (f A arI a).trans arI (g A arI a)
+
+theorem DomStepOps.restricted (th : TypedHeap) : DomStepOps (L := L) th (DomainTrace (L := L) th) where
+  restart := DomainTrace.restart
+  sched := DomainTrace.sched
+  trans := DomainTrace.trans
+
+
+def DomSetHypFor (th : TypedHeap) (trace : DomStepRel S) (s : S) (σ : Fl4Spec.State Unit) (ct : U64) : Prop :=
+  ∀ s1 σ1 (t d : U64), sched.set_thread_state st s ct sched.TS_RESTART = ok s1 →
+    Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) →
+    th t = some .tcb → d.val < 1 →
+    sched.set_domain st s1 t d ⦃ s2 => SlotsSame th (L.mem s1) (L.mem s2) ∧ L.ksb s2 = L.ksb s1 ∧
+      DomSame (L.mem s1) (L.mem s2) (L.ksb s1) ∧
+      ∃ y ∈ (Fl4Spec.invokeSetDomain (Z := Unit) t.bv (Fl4Spec.ucast Fl4Spec.domainLen d.bv) σ1).1,
+        KSub σ1 y.2 ∧ (∀ m, StateRel th m σ1 → StateRel th m y.2) ∧ y.2.cdt = σ1.cdt ∧
+        y.2.isOriginalCap = σ1.isOriginalCap ∧ y.2.domainList = σ1.domainList ∧
+        y.2.domainStartIndex = σ1.domainStartIndex ∧
+        trace s1 σ1 s2 y.2 ⦄
+
+def DomResHypFor (th : TypedHeap) (trace : DomStepRel S) (s : S) (σ : Fl4Spec.State Unit) (ct : U64) : Prop :=
+  ∀ s1 σ1 (index : U64), sched.set_thread_state st s ct sched.TS_RESTART = ok s1 →
+    Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) → index.val < 2 →
+    sched.reschedule_required st (startS (L := L) s1 (L.ksb s) index) ⦃ s5 =>
+      SlotsSame th (L.mem (startS (L := L) s1 (L.ksb s) index)) (L.mem s5) ∧ L.ksb s5 = L.ksb s ∧
+      DomSame (L.mem (startS (L := L) s1 (L.ksb s) index)) (L.mem s5) (L.ksb s) ∧
+      ∃ y ∈ (Fl4Spec.rescheduleRequired (Z := Unit) (startSt σ1 index.val)).1,
+        KSub (startSt σ1 index.val) y.2 ∧ (∀ m, StateRel th m (startSt σ1 index.val) → StateRel th m y.2) ∧
+        y.2.cdt = σ1.cdt ∧ y.2.isOriginalCap = σ1.isOriginalCap ∧ y.2.domainList = σ1.domainList ∧
+        y.2.domainStartIndex = index.val ∧
+        trace (startS (L := L) s1 (L.ksb s) index) (startSt σ1 index.val) s5 y.2 ⦄
+
+def DomPostFor (th : TypedHeap) (trace : DomStepRel S) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation) (s : S) (res : core.result.Result Unit error.Exc × S) :
+    Prop :=
+  (∃ e, res.1 = .Err e ∧ res.2 = s ∧ ∃ e', m.run σ = ({(.error e', σ)}, False) ∧ SysErrRel e e') ∨
+  (res.1 = .Ok () ∧ ∃ inv, m.run σ = ({(.ok inv, σ)}, False) ∧ ∃ σ1,
+    Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+    ∃ y ∈ (Fl4Spec.invokeDomain (Z := Unit) inv σ1).1, SlotsSame th (L.mem s) (L.mem res.2) ∧
+      CRel th (L.mem res.2) y.2 G ∧ FinInv th (L.mem res.2) y.2 G ∧ L.ksb res.2 = L.ksb s ∧
+      DomRel (L.mem res.2) (L.ksb res.2) y.2 ∧
+      (CurRun σ → trace s σ res.2 y.2))
+
+def DomPostAFor (th : TypedHeap) (trace : DomStepRel S) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation) (s : S) (a : A) :
+    core.result.Result Unit error.Exc × S × A → Prop
+  | (r, s', a') => a' = a ∧ DomPostFor (L := L) th trace σ G m s (r, s')
+
 /-- **The scheduler step of DomainSetSet** (for the scheduler's proofs):
 from the state after `set_thread_state Restart`, FL4's `set_domain` of a TCB
 to a domain below `NUM_DOMAINS` keeps the slots and the domain schedule, and
@@ -305,6 +400,14 @@ def DomResHyp (th : TypedHeap) (s : S) (σ : Fl4Spec.State Unit) (ct : U64) : Pr
         ∀ (A : Type) (arI : machine.Arch A) (a : A),
           Steps (L := L) arI th (startS (L := L) s1 (L.ksb s) index) a (startSt σ1 index.val) s5 a y.2 ⦄
 
+/-- DomainSetSet scheduler receipt restricted to the reached native writes. -/
+abbrev DomSetTraceHyp (th : TypedHeap) (s : S) (σ : Fl4Spec.State Unit) (ct : U64) : Prop :=
+  DomSetHypFor (L := L) th (DomainTrace (L := L) th) s σ ct
+
+/-- DomainScheduleSetStart scheduler receipt with its reached scheduler step. -/
+abbrev DomResTraceHyp (th : TypedHeap) (s : S) (σ : Fl4Spec.State Unit) (ct : U64) : Prop :=
+  DomResHypFor (L := L) th (DomainTrace (L := L) th) s σ ct
+
 /-- **The result of `domain::decode`**: the spec's error with the state
 unchanged, or the spec's decode, `set_thread_state Restart` and an outcome
 of `invoke_domain`, with the CSpace relation, `FinInv` and `DomRel`; the run
@@ -320,13 +423,17 @@ def DomPost (th : TypedHeap) (σ : Fl4Spec.State Unit) (G : MdbGhost)
       DomRel (L.mem res.2) (L.ksb res.2) y.2 ∧
       (CurRun σ → ∀ (A : Type) (arI : machine.Arch A) (a : A), Steps (L := L) arI th s a σ res.2 a y.2))
 
-/-- `DomPost` of `domain::decode`'s result with the arch state: the arch
-state `a` given back (the DomainSetSet target's stall is a no-op,
-`DomStallHyp`). -/
+/-- The native decoder post, with the original architecture state returned. -/
 def DomPostA (th : TypedHeap) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation) (s : S) (a : A) :
     core.result.Result Unit error.Exc × S × A → Prop
   | (r, s', a') => a' = a ∧ DomPost (L := L) th σ G m s (r, s')
+
+/-- The actual paired Domain outcome with its restricted trace. -/
+abbrev DomTracePostA (th : TypedHeap) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation) (s : S) (a : A) :
+    core.result.Result Unit error.Exc × S × A → Prop :=
+  DomPostAFor (L := L) th (DomainTrace (L := L) th) σ G m s a
 
 /-- **DomainSetSet's stall of its target is a no-op** (`remote_tcb_stall_id`:
 on one core every thread has the current core's affinity). -/
@@ -337,12 +444,20 @@ def DomStallHyp (arI : machine.Arch A) (th : TypedHeap) (s : S) (a : A) : Prop :
 theorem dom_let_pair {α β γ : Type} (x : α) (y : β) (f : α → β → Result γ) (Q : γ → Prop)
     (h : f x y ⦃ res => Q res ⦄) : (let (s1, a1) := (x, y); f s1 a1) ⦃ res => Q res ⦄ := h
 
+set_option maxHeartbeats 16000000 in
+private theorem dom_err_for {trace : DomStepRel S} {th : TypedHeap} {σ : Fl4Spec.State Unit} {G : MdbGhost}
+    {m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation} {s : S} {e : error.Exc} {e' : Fl4Spec.SyscallError}
+    {a : A} (h : m.run σ = ({(.error e', σ)}, False)) (he : SysErrRel e e') :
+    (ok ((.Err e, s, a) : core.result.Result Unit error.Exc × S × A)) ⦃ res =>
+      DomPostAFor (L := L) th trace σ G m s a res ⦄ := by
+  rw [WP.spec_ok]; exact ⟨rfl, Or.inl ⟨e, rfl, rfl, e', h, he⟩⟩
+
 theorem dom_err {th : TypedHeap} {σ : Fl4Spec.State Unit} {G : MdbGhost}
     {m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation} {s : S} {e : error.Exc} {e' : Fl4Spec.SyscallError}
     {a : A} (h : m.run σ = ({(.error e', σ)}, False)) (he : SysErrRel e e') :
     (ok ((.Err e, s, a) : core.result.Result Unit error.Exc × S × A)) ⦃ res =>
-      DomPostA (L := L) th σ G m s a res ⦄ := by
-  rw [WP.spec_ok]; exact ⟨rfl, Or.inl ⟨e, rfl, rfl, e', h, he⟩⟩
+      DomPostA (L := L) th σ G m s a res ⦄ :=
+  dom_err_for (trace := DomNativeSteps (L := L) th) h he
 
 /-- The CSpace parts and `FinInv` carried by a step that keeps the slots. -/
 theorem crel_step {th : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Spec.State Unit} {G : MdbGhost}
@@ -358,9 +473,8 @@ theorem ksW_al {kb o : U64} (hkf : kb.val + 13568 ≤ 2 ^ 64) (hka : kb.val % 8 
     (h8 : o.val % 8 = 0) : P1.Aligned (ksW kb o) := by
   unfold P1.Aligned; rw [ksW_val (by omega)]; omega
 
-/-- **`set_thread_state Restart`**, with the CSpace parts, `FinInv` and the
-domain schedule. -/
-theorem dom_restart (th : TypedHeap) (hP : Placed th) (s : S) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+set_option maxHeartbeats 16000000 in
+private theorem dom_restart_for {trace : DomStepRel S} (th : TypedHeap) (steps : DomStepOps (L := L) th trace) (hP : Placed th) (s : S) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
     (ct : U64) (_hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
     (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
@@ -371,7 +485,7 @@ theorem dom_restart (th : TypedHeap) (hP : Placed th) (s : S) (σ : Fl4Spec.Stat
       L.ksb s1 = L.ksb s ∧ ∃ σ1, Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) ∧
       CRel th (L.mem s1) σ1 G ∧ FinInv th (L.mem s1) σ1 G ∧ DomRel (L.mem s1) (L.ksb s) σ1 ∧
       σ1.domainList = σ.domainList ∧
-      (CurRun σ → ∀ (A : Type) (arI : machine.Arch A) (a : A), Steps (L := L) arI th s a σ s1 a σ1) := by
+      (CurRun σ → trace s σ s1 σ1) := by
   have htf := hP.fits ct _ htcb
   have hta := hP.align ct _ htcb
   have hstv : (stA ct).val = ct.val + 3328 := by
@@ -404,8 +518,24 @@ theorem dom_restart (th : TypedHeap) (hP : Placed th) (s : S) (σ : Fl4Spec.Stat
   refine ⟨s1, hs1, hS, hkb, σ1, hst1, ?_⟩
   have hK := ksub_of_eq (setThreadState_nks _ _) hst1
   obtain ⟨hCR1, hFI1⟩ := crel_step ⟨hR, hV, hM, hC, hI⟩ hFI hS hK hR1 hcdt1 hio1
-  exact ⟨hCR1, hFI1, hDR.of_same hDS hdl.1 hdl.2, hdl.1, fun hC A arI a =>
-    Steps.restart arI _hcur hkt htcb hs1 (by rw [_hcur]; exact hst1) hC⟩
+  exact ⟨hCR1, hFI1, hDR.of_same hDS hdl.1 hdl.2, hdl.1, fun hC =>
+    steps.restart _hcur hkt htcb hs1 (by rw [_hcur]; exact hst1) hC⟩
+
+/-- **`set_thread_state Restart`**, with the CSpace parts, `FinInv` and the
+domain schedule. -/
+theorem dom_restart (th : TypedHeap) (hP : Placed th) (s : S) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (_hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val) :
+    ∃ s1, sched.set_thread_state st s ct sched.TS_RESTART = ok s1 ∧ SlotsSame th (L.mem s) (L.mem s1) ∧
+      L.ksb s1 = L.ksb s ∧ ∃ σ1, Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) ∧
+      CRel th (L.mem s1) σ1 G ∧ FinInv th (L.mem s1) σ1 G ∧ DomRel (L.mem s1) (L.ksb s) σ1 ∧
+      σ1.domainList = σ.domainList ∧
+      (CurRun σ → ∀ (A : Type) (arI : machine.Arch A) (a : A), Steps (L := L) arI th s a σ s1 a σ1) :=
+  dom_restart_for th (DomStepOps.native (L := L) th) hP s σ G hCR hFI hDR ct _hcur htcb hact hkf hka hksO hactK
 
 /-! ## FL4's steps -/
 
@@ -618,8 +748,8 @@ theorem schedStep_start (th : TypedHeap) (s1 : S) (σ1 : Fl4Spec.State Unit) {kb
     rw [hw4 _ b1 b2 b5 b6 b7, hw4 _ b3 b4 b8 b9 b10]
     exact hent1 i hi
 
-/-- **DomainScheduleSetStart.** -/
-theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+set_option maxHeartbeats 16000000 in
+private theorem dom_start_for {trace : DomStepRel S} (arI : machine.Arch A) (th : TypedHeap) (steps : DomStepOps (L := L) th trace) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
     (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
     (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
@@ -630,9 +760,9 @@ theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed t
     (length buf : U64) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr))
-    (hRes : DomResHyp (L := L) th s σ ct) :
+    (hRes : DomResHypFor (L := L) th trace s σ ct) :
     domain.decode st arI s a fl4_abi.label.DomainScheduleSetStart length buf extra ⦃ res =>
-      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
+      DomPostAFor (L := L) th trace σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
   set kb := L.ksb s with hkbdef
   unfold domain.decode
   have n1 : ¬ fl4_abi.label.DomainScheduleSetStart = fl4_abi.label.DomainSetSet := by
@@ -644,7 +774,7 @@ theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed t
   · rw [if_pos h1]; simp only [error.truncated, bind_ok]
     have : args = [] := List.eq_nil_of_length_eq_zero (by rw [← hlen]; scalar_tac)
     subst this
-    exact dom_err (dec_start_nil hg _) trivial
+    exact dom_err_for (trace := trace) (dec_start_nil hg _) trivial
   rw [if_neg h1]
   obtain ⟨y0, rest, rfl⟩ : ∃ y0 rest, args = y0 :: rest := by
     match args with
@@ -659,7 +789,7 @@ theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed t
   by_cases h2 : y0 ≥ 2#u64
   · rw [if_pos h2]
     simp only [show (2#u64 - 1#u64 : Result U64) = ok 1#u64 from rfl, error.range, bind_ok]
-    refine dom_err (e' := .rangeError 0 (BitVec.ofNat 64 (2 - 1))) ?_ ⟨rfl, rfl⟩
+    refine dom_err_for (trace := trace) (e' := .rangeError 0 (BitVec.ofNat 64 (2 - 1))) ?_ ⟨rfl, rfl⟩
     rw [hmap, hspec, if_pos (by scalar_tac)]
   rw [if_neg h2]
   have hy : y0.val < 2 := by scalar_tac
@@ -667,7 +797,7 @@ theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed t
   obtain ⟨hlist, hdlt, hult, hz⟩ := hent y0 hy
   by_cases h3 : L.mem s (ksW kb (durOff y0)) = 0#u64
   · rw [if_pos h3]; simp only [error.invalid_arg, bind_ok]
-    refine dom_err (e' := .invalidArgument 0) ?_ rfl
+    refine dom_err_for (trace := trace) (e' := .invalidArgument 0) ?_ rfl
     rw [hmap, hspec, if_neg (by omega), if_pos ?_]
     rw [hlist, hz h3, h3]; rfl
   rw [if_neg h3]
@@ -680,7 +810,7 @@ theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed t
     exact h3 (UScalar.eq_of_val_eq (e2.trans rfl))
   -- `set_thread_state Restart`
   obtain ⟨s1, hs1, hS1, hkb1, σ1, hst1, hCR1, hFI1, hDR1, hdl1, hstR⟩ :=
-    dom_restart th hP s σ G hCR hFI ⟨hl, hent, hstart, h24D⟩ ct hcur htcb hact hkf hka hksO hactK
+    dom_restart_for th steps hP s σ G hCR hFI ⟨hl, hent, hstart, h24D⟩ ct hcur htcb hact hkf hka hksO hactK
   rw [hs1]
   simp only [bind_ok, ks_set_eq, hkb1, L.ksb_wr, show (2#u64 - 2#u64 : Result U64) = ok 0#u64 from rfl,
     show layout.ks.DOM_SCHED_START = 32#u64 by unfold layout.ks.DOM_SCHED_START; rfl,
@@ -721,11 +851,29 @@ theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed t
   have hR5 : StateRel th (L.mem s5) y.2 := (hSR _ hR4).of_caps (fun x hx => hS5.capAt hx)
   obtain ⟨hCR5, hFI5⟩ := crel_step hCR1 hFI1 (hS4.trans hS5) ((KSub.of_kheap rfl).trans hK) hR5 hcdt hio
   refine Or.inr ⟨rfl, .invokeDomainScheduleSetStart y0.val, by rw [hmap, hspec, if_neg (by omega), if_neg hne], σ1, by rw [hcur]; exact hst1,
-    y, mem_setStart hy5, hS1.trans (hS4.trans hS5), hCR5, hFI5, hkb5, ?_, fun hC A arI a =>
-      ((hstR hC A arI a).trans arI (Steps.sched arI (schedStep_start th s1 σ1 y0 hkb1 hkf hka))).trans arI
-        (hss A arI a)⟩
+    y, mem_setStart hy5, hS1.trans (hS4.trans hS5), hCR5, hFI5, hkb5, ?_, fun hC =>
+      steps.trans (steps.trans (hstR hC) (steps.sched (schedStep_start th s1 σ1 y0 hkb1 hkf hka)))
+        hss⟩
   rw [hkb5]
   exact hDR4.of_same hDS5 hdl hst5
+
+/-- **DomainScheduleSetStart.** -/
+theorem dom_start_refines (arI : machine.Arch A) (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val)
+    (slbl : Fl4Spec.Data) (hg : Fl4Spec.genInvocationType slbl = .domainScheduleSetStart)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr))
+    (hRes : DomResHyp (L := L) th s σ ct) :
+    domain.decode st arI s a fl4_abi.label.DomainScheduleSetStart length buf extra ⦃ res =>
+      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ :=
+  dom_start_for arI th (DomStepOps.native (L := L) th) hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK
+    slbl hg length buf args hlen hargs extra excs hRes
 
 theorem ucast_ofNat (w : Nat) (x : U64) : Fl4Spec.ucast w x.bv = BitVec.ofNat w x.val := by
   apply BitVec.eq_of_toNat_eq; simp [Fl4Spec.ucast, BitVec.toNat_setWidth]
@@ -794,9 +942,8 @@ theorem schedStep_conf (th : TypedHeap) (s1 : S) (σ1 : Fl4Spec.State Unit) {kb 
     mem_ks_ne _ _ hkf hka (by decide) (by decide) (by decide) (by decide) (by decide)]
   exact hs.domTime
 
-/-- ScheduleConfigure's invocation: the entry written, with the CSpace parts,
-`FinInv` and `DomRel`. -/
-theorem dom_conf_ok (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+set_option maxHeartbeats 16000000 in
+private theorem dom_conf_ok_for {trace : DomStepRel S} (th : TypedHeap) (steps : DomStepOps (L := L) th trace) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
     (ct : U64) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
     (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
@@ -811,10 +958,10 @@ theorem dom_conf_ok (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4S
       let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
       let s2 ← sched.set_dom_sched st s1 y0 y1 y2
       ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s2, a)) ⦃ res =>
-      DomPostA (L := L) th σ G m s a res ⦄ := by
+      DomPostAFor (L := L) th trace σ G m s a res ⦄ := by
   set kb := L.ksb s with hkbdef
   obtain ⟨s1, hs1, hS1, hkb1, σ1, hst1, hCR1, hFI1, hDR1, -, hstR⟩ :=
-    dom_restart th hP s σ G hCR hFI hDR ct hcur htcb hact hkf hka hksO hactK
+    dom_restart_for th steps hP s σ G hCR hFI hDR ct hcur htcb hact hkf hka hksO hactK
   rw [hs1]; simp only [bind_ok, set_dom_sched_eq, hkb1]
   rw [WP.spec_ok]
   refine ⟨rfl, ?_⟩
@@ -836,7 +983,28 @@ theorem dom_conf_ok (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4S
     by rw [hs2, L.ksb_wr, L.ksb_wr, hkb1], by
     show DomRel (L.mem s2) (L.ksb s2) σ2
     rw [hs2, L.ksb_wr, L.ksb_wr, hkb1]; exact hDR2,
-    fun hC A arI a => (hstR hC A arI a).trans arI (Steps.sched arI (schedStep_conf th s1 σ1 y1 y2 hkb1 hkf hka h1 h2))⟩
+    fun hC => steps.trans (hstR hC) (steps.sched (schedStep_conf th s1 σ1 y1 y2 hkb1 hkf hka h1 h2))⟩
+
+/-- ScheduleConfigure's invocation: the entry written, with the CSpace parts,
+`FinInv` and `DomRel`. -/
+theorem dom_conf_ok (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val)
+    (m : Fl4Spec.SEMonad Unit Fl4Spec.DomainInvocation) (y0 y1 y2 : U64) (h0 : y0.val = 0) (h1 : y1.val = 0)
+    (h2 : y2.val < 2 ^ 56)
+    (hm : m.run σ = ({(.ok (.invokeDomainScheduleConfigure (Fl4Spec.unat y0.bv)
+      (Fl4Spec.ucast Fl4Spec.domainLen y1.bv) (Fl4Spec.ucast Fl4Spec.domainDurationLen y2.bv)), σ)}, False)) :
+    (do
+      let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
+      let s2 ← sched.set_dom_sched st s1 y0 y1 y2
+      ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s2, a)) ⦃ res =>
+      DomPostA (L := L) th σ G m s a res ⦄ :=
+  dom_conf_ok_for th (DomStepOps.native (L := L) th) hP s a σ G hCR hFI hDR ct hcur htcb hact hkf hka hksO hactK
+    m y0 y1 y2 h0 h1 h2 hm
 
 theorem maxdur_eq : domain.MAX_DURATION = ok ⟨BitVec.ofNat 64 (2 ^ 56 - 1)⟩ := by
   unfold domain.MAX_DURATION
@@ -846,8 +1014,8 @@ theorem maxdur_eq : domain.MAX_DURATION = ok ⟨BitVec.ofNat 64 (2 ^ 56 - 1)⟩ 
   rw [this]
   rfl
 
-/-- **DomainScheduleConfigure.** -/
-theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit)
+set_option maxHeartbeats 16000000 in
+private theorem dom_conf_for {trace : DomStepRel S} (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (steps : DomStepOps (L := L) th trace) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit)
     (G : MdbGhost)
     (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
     (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
@@ -860,7 +1028,7 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) :
     domain.decode st arI s a fl4_abi.label.DomainScheduleConfigure length buf extra ⦃ res =>
-      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
+      DomPostAFor (L := L) th trace σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
   set kb := L.ksb s with hkbdef
   unfold domain.decode
   have n1 : ¬ fl4_abi.label.DomainScheduleConfigure = fl4_abi.label.DomainSetSet := by
@@ -868,7 +1036,7 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
   rw [hct]; simp only [bind_ok, n1, ↓reduceIte]
   by_cases h1 : length < 3#u64
   · rw [if_pos h1]; simp only [error.truncated, bind_ok]
-    exact dom_err (dec_conf_short hg _ (by rw [List.length_map, ← hlen]; scalar_tac) _) trivial
+    exact dom_err_for (trace := trace) (dec_conf_short hg _ (by rw [List.length_map, ← hlen]; scalar_tac) _) trivial
   rw [if_neg h1]
   obtain ⟨y0, y1, y2, rest, rfl⟩ : ∃ y0 y1 y2 rest, args = y0 :: y1 :: y2 :: rest := by
     match args with
@@ -887,14 +1055,14 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
   by_cases c1 : y0 ≥ 1#u64
   · rw [if_pos c1]
     simp only [show (2#u64 - 2#u64 : Result U64) = ok 0#u64 from rfl, error.range, bind_ok]
-    refine dom_err (e' := .rangeError 0 (BitVec.ofNat 64 (2 - 2))) ?_ ⟨rfl, rfl⟩
+    refine dom_err_for (trace := trace) (e' := .rangeError 0 (BitVec.ofNat 64 (2 - 2))) ?_ ⟨rfl, rfl⟩
     rw [hmap, hspec, if_pos (by scalar_tac)]
   rw [if_neg c1]
   have hy0 : y0.val = 0 := by scalar_tac
   by_cases c2 : y1 ≥ 1#u64
   · rw [if_pos c2]
     simp only [show (1#u64 - 1#u64 : Result U64) = ok 0#u64 from rfl, error.range, bind_ok]
-    refine dom_err (e' := .rangeError 0 (BitVec.ofNat 64 (1 - 1))) ?_ ⟨rfl, rfl⟩
+    refine dom_err_for (trace := trace) (e' := .rangeError 0 (BitVec.ofNat 64 (1 - 1))) ?_ ⟨rfl, rfl⟩
     rw [hmap, hspec, if_neg (by omega), if_pos (by scalar_tac)]
   rw [if_neg c2]
   have hy1 : y1.val = 0 := by scalar_tac
@@ -905,7 +1073,7 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
     exact bv_gt_iff y2 _ (by decide)
   by_cases c3 : y2 > (⟨BitVec.ofNat 64 (2 ^ 56 - 1)⟩ : U64)
   · rw [if_pos c3]; simp only [error.invalid_arg, bind_ok]
-    refine dom_err (e' := .invalidArgument 2) ?_ rfl
+    refine dom_err_for (trace := trace) (e' := .invalidArgument 2) ?_ rfl
     have : 2 ^ 56 - 1 < y2.val := by
       have : (⟨BitVec.ofNat 64 (2 ^ 56 - 1)⟩ : U64).val = 2 ^ 56 - 1 := by
         show (BitVec.ofNat 64 (2 ^ 56 - 1)).toNat = _; simp
@@ -923,9 +1091,9 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
         let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
         let s2 ← sched.set_dom_sched st s1 y0 y1 y2
         ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s2, a)) ⦃ res =>
-        DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (List.map UScalar.bv (y0 :: y1 :: y2 :: rest))
+        DomPostAFor (L := L) th trace σ G (Fl4Spec.decodeDomainInvocation slbl (List.map UScalar.bv (y0 :: y1 :: y2 :: rest))
           excs) s a res ⦄ := fun hc5 =>
-    dom_conf_ok th hP s a σ G hCR hFI ⟨hl, hent, hstart, h24D⟩ ct hcur htcb hact hkf hka hksO hactK _ y0 y1 y2 hy0 hy1 hy2
+    dom_conf_ok_for th steps hP s a σ G hCR hFI ⟨hl, hent, hstart, h24D⟩ ct hcur htcb hact hkf hka hksO hactK _ y0 y1 y2 hy0 hy1 hy2
       (by rw [hmap, hspec, if_neg (by omega), if_neg (by omega), if_neg nc3, if_neg nc4, if_neg hc5]; rfl)
   have hk2 : obj.ks_get st s layout.ks.DOM_SCHED_START = ok (L.mem s (ksW kb 32#u64)) := by
     rw [ks_get_eq, show layout.ks.DOM_SCHED_START = 32#u64 by unfold layout.ks.DOM_SCHED_START; rfl]
@@ -938,7 +1106,7 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
     have hz : y2.bv = 0 := by rw [c4]; rfl
     by_cases c5 : y0 = L.mem s (ksW kb 32#u64)
     · rw [if_pos c5, if_pos c4]; simp only [error.invalid_arg, bind_ok]
-      refine dom_err (e' := .invalidArgument 2) ?_ rfl
+      refine dom_err_for (trace := trace) (e' := .invalidArgument 2) ?_ rfl
       rw [hmap, hspec, if_neg (by omega), if_neg (by omega), if_neg nc3, if_neg nc4, if_pos ⟨hst.1 c5, hz⟩]
     · rw [if_neg c5]; exact hok (fun h => c5 (hst.2 h.1))
   · rw [if_neg c4]; simp only [hk2, bind_ok]
@@ -947,6 +1115,107 @@ theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHe
     by_cases c5 : y0 = L.mem s (ksW kb 32#u64)
     · rw [if_pos c5, if_neg c4]; exact hok (fun h => hz h.2)
     · rw [if_neg c5]; exact hok (fun h => c5 (hst.2 h.1))
+
+/-- **DomainScheduleConfigure.** -/
+theorem dom_conf_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val)
+    (slbl : Fl4Spec.Data) (hg : Fl4Spec.genInvocationType slbl = .domainScheduleConfigure)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) :
+    domain.decode st arI s a fl4_abi.label.DomainScheduleConfigure length buf extra ⦃ res =>
+      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ :=
+  dom_conf_for arI hcfg th (DomStepOps.native (L := L) th) hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK
+    slbl hg length buf args hlen hargs extra excs
+
+set_option maxHeartbeats 16000000 in
+private theorem dom_set_for {trace : DomStepRel S} (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (steps : DomStepOps (L := L) th trace) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val)
+    (slbl : Fl4Spec.Data) (hg : Fl4Spec.genInvocationType slbl = .domainSetSet)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : ExtraSRel th (L.mem s) x0 excs)
+    (hSet : DomSetHypFor (L := L) th trace s σ ct) (hstall : DomStallHyp (st := st) arI th s a) :
+    domain.decode st arI s a fl4_abi.label.DomainSetSet length buf extra ⦃ res =>
+      DomPostAFor (L := L) th trace σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
+  set kb := L.ksb s with hkbdef
+  unfold domain.decode
+  rw [hct]; simp only [bind_ok, ↓reduceIte]
+  by_cases h1 : length = 0#u64
+  · rw [if_pos h1]; simp only [error.truncated, bind_ok]
+    have : args = [] := List.eq_nil_of_length_eq_zero (by rw [← hlen, h1]; rfl)
+    subst this
+    exact dom_err_for (trace := trace) (dec_set_nil hg _) trivial
+  rw [if_neg h1]
+  obtain ⟨y0, rest, rfl⟩ : ∃ y0 rest, args = y0 :: rest := by
+    match args with
+    | [] => exfalso; simp at hlen; exact h1 (UScalar.eq_of_val_eq (by rw [hlen]; rfl))
+    | y0 :: rest => exact ⟨y0, rest, rfl⟩
+  simp only [hargs 0#u64 y0 (by simp), bind_ok, nd_eq]
+  have hmap : List.map UScalar.bv (y0 :: rest) = y0.bv :: rest.map UScalar.bv := rfl
+  have hu0 : Fl4Spec.unat y0.bv = y0.val := rfl
+  rw [hmap]
+  by_cases c1 : y0 ≥ 1#u64
+  · rw [if_pos c1]; simp only [error.invalid_arg, bind_ok]
+    exact dom_err_for (trace := trace) (e' := .invalidArgument 0) (dec_set_big hg _ _ (by rw [hu0, hcfg.numDomains]; scalar_tac) _) rfl
+  rw [if_neg c1]
+  have nc1 : ¬ Fl4Spec.unat y0.bv ≥ Fl4Spec.numDomains := by rw [hu0, hcfg.numDomains]; scalar_tac
+  have hy0 : y0.val < 1 := by scalar_tac
+  rw [hx0]; simp only [bind_ok, is_null_eq]
+  rcases hex with ⟨rfl, rfl⟩ | ⟨hx0n, ps, rs, idxs, rest', hps, hls, hxe, rfl⟩
+  · simp only [decide_true, ↓reduceIte, error.truncated, bind_ok]
+    exact dom_err_for (trace := trace) (dec_set_noex hg _ _ nc1) trivial
+  simp only [hx0n, decide_false, Bool.false_eq_true, ↓reduceIte, slot_cap_eq, capAt_capV, bind_ok]
+  have hAs : AbsSlot th (ps.bv, idxs) := ⟨ps, rfl, Or.inl (by simpa [hls] using hps)⟩
+  have hcv : CapValid th (capV (L.mem s) x0) := hCR.2.1.abs hAs (by rw [← hxe]; exact capAt_capV _ _)
+  generalize hcx : capV (L.mem s) x0 = c at hcv ⊢
+  have hother : (∀ p, c ≠ .Thread p) →
+      (ok ((core.result.Result.Err (error.Exc.Sys (error.SysError.InvalidArgument 1#u64))), s, a) :
+        Result (core.result.Result Unit error.Exc × S × A)) ⦃ res =>
+      DomPostAFor (L := L) th trace σ G (Fl4Spec.decodeDomainInvocation slbl (y0.bv :: rest.map UScalar.bv)
+        ((absCap c, (ps.bv, idxs)) :: rest')) s a res ⦄ := by
+    intro hc
+    refine dom_err_for (trace := trace) (dec_set_other hg _ _ nc1 _ (fun p e => ?_) _ _) rfl
+    cases c <;> simp [absCap] at e
+    exact hc _ rfl
+  cases c with
+  | Thread ptr =>
+    simp only
+    rw [hstall ptr hcv]; simp only [bind_ok]
+    refine dom_let_pair s a (fun s2 a1 => do
+      let s3 ← sched.set_thread_state st s2 ct sched.TS_RESTART
+      let s4 ← sched.set_domain st s3 ptr y0
+      ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s4, a1)) _ ?_
+    obtain ⟨s1, hs1, hS1, hkb1, σ1, hst1, hCR1, hFI1, hDR1, -, hstR⟩ :=
+      dom_restart_for th steps hP s σ G hCR hFI hDR ct hcur htcb hact hkf hka hksO hactK
+    rw [hs1]; simp only [bind_ok]
+    refine WP.spec_bind (hSet s1 σ1 ptr y0 hs1 hst1 hcv hy0) ?_
+    rintro s2 ⟨hS2, hkb2, hDS, y, hy, hK, hSR, hcdt, hio, hdl, hst, hss⟩
+    rw [WP.spec_ok]
+    refine ⟨rfl, ?_⟩
+    have hR2 : StateRel th (L.mem s2) y.2 := (hSR _ hCR1.1).of_caps (fun x hx => hS2.capAt hx)
+    obtain ⟨hCR2, hFI2⟩ := crel_step hCR1 hFI1 hS2 hK hR2 hcdt hio
+    refine Or.inr ⟨rfl, .invokeDomainSet ptr.bv (Fl4Spec.ucast Fl4Spec.domainLen y0.bv),
+      dec_set_thread hg _ _ nc1 _ _ _, σ1, by rw [hcur]; exact hst1, y, hy, hS1.trans hS2, hCR2, hFI2, hkb2.trans hkb1, ?_,
+      fun hC => steps.trans (hstR hC) hss⟩
+    show DomRel (L.mem s2) (L.ksb s2) y.2
+    rw [hkb2, hkb1]
+    rw [hkb1] at hDS
+    exact hDR1.of_same hDS hdl hst
+  | _ => simp only [error.invalid_arg, bind_ok]; exact hother (by simp)
 
 /-- **DomainSetSet.** -/
 theorem dom_set_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit)
@@ -964,77 +1233,59 @@ theorem dom_set_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHea
     (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : ExtraSRel th (L.mem s) x0 excs)
     (hSet : DomSetHyp (L := L) th s σ ct) (hstall : DomStallHyp (st := st) arI th s a) :
     domain.decode st arI s a fl4_abi.label.DomainSetSet length buf extra ⦃ res =>
-      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
-  set kb := L.ksb s with hkbdef
-  unfold domain.decode
-  rw [hct]; simp only [bind_ok, ↓reduceIte]
-  by_cases h1 : length = 0#u64
-  · rw [if_pos h1]; simp only [error.truncated, bind_ok]
-    have : args = [] := List.eq_nil_of_length_eq_zero (by rw [← hlen, h1]; rfl)
-    subst this
-    exact dom_err (dec_set_nil hg _) trivial
-  rw [if_neg h1]
-  obtain ⟨y0, rest, rfl⟩ : ∃ y0 rest, args = y0 :: rest := by
-    match args with
-    | [] => exfalso; simp at hlen; exact h1 (UScalar.eq_of_val_eq (by rw [hlen]; rfl))
-    | y0 :: rest => exact ⟨y0, rest, rfl⟩
-  simp only [hargs 0#u64 y0 (by simp), bind_ok, nd_eq]
-  have hmap : List.map UScalar.bv (y0 :: rest) = y0.bv :: rest.map UScalar.bv := rfl
-  have hu0 : Fl4Spec.unat y0.bv = y0.val := rfl
-  rw [hmap]
-  by_cases c1 : y0 ≥ 1#u64
-  · rw [if_pos c1]; simp only [error.invalid_arg, bind_ok]
-    exact dom_err (e' := .invalidArgument 0) (dec_set_big hg _ _ (by rw [hu0, hcfg.numDomains]; scalar_tac) _) rfl
-  rw [if_neg c1]
-  have nc1 : ¬ Fl4Spec.unat y0.bv ≥ Fl4Spec.numDomains := by rw [hu0, hcfg.numDomains]; scalar_tac
-  have hy0 : y0.val < 1 := by scalar_tac
-  rw [hx0]; simp only [bind_ok, is_null_eq]
-  rcases hex with ⟨rfl, rfl⟩ | ⟨hx0n, ps, rs, idxs, rest', hps, hls, hxe, rfl⟩
-  · simp only [decide_true, ↓reduceIte, error.truncated, bind_ok]
-    exact dom_err (dec_set_noex hg _ _ nc1) trivial
-  simp only [hx0n, decide_false, Bool.false_eq_true, ↓reduceIte, slot_cap_eq, capAt_capV, bind_ok]
-  have hAs : AbsSlot th (ps.bv, idxs) := ⟨ps, rfl, Or.inl (by simpa [hls] using hps)⟩
-  have hcv : CapValid th (capV (L.mem s) x0) := hCR.2.1.abs hAs (by rw [← hxe]; exact capAt_capV _ _)
-  generalize hcx : capV (L.mem s) x0 = c at hcv ⊢
-  have hother : (∀ p, c ≠ .Thread p) →
-      (ok ((core.result.Result.Err (error.Exc.Sys (error.SysError.InvalidArgument 1#u64))), s, a) :
-        Result (core.result.Result Unit error.Exc × S × A)) ⦃ res =>
-      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (y0.bv :: rest.map UScalar.bv)
-        ((absCap c, (ps.bv, idxs)) :: rest')) s a res ⦄ := by
-    intro hc
-    refine dom_err (dec_set_other hg _ _ nc1 _ (fun p e => ?_) _ _) rfl
-    cases c <;> simp [absCap] at e
-    exact hc _ rfl
-  cases c with
-  | Thread ptr =>
-    simp only
-    rw [hstall ptr hcv]; simp only [bind_ok]
-    refine dom_let_pair s a (fun s2 a1 => do
-      let s3 ← sched.set_thread_state st s2 ct sched.TS_RESTART
-      let s4 ← sched.set_domain st s3 ptr y0
-      ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s4, a1)) _ ?_
-    obtain ⟨s1, hs1, hS1, hkb1, σ1, hst1, hCR1, hFI1, hDR1, -, hstR⟩ :=
-      dom_restart th hP s σ G hCR hFI hDR ct hcur htcb hact hkf hka hksO hactK
-    rw [hs1]; simp only [bind_ok]
-    refine WP.spec_bind (hSet s1 σ1 ptr y0 hs1 hst1 hcv hy0) ?_
-    rintro s2 ⟨hS2, hkb2, hDS, y, hy, hK, hSR, hcdt, hio, hdl, hst, hss⟩
-    rw [WP.spec_ok]
-    refine ⟨rfl, ?_⟩
-    have hR2 : StateRel th (L.mem s2) y.2 := (hSR _ hCR1.1).of_caps (fun x hx => hS2.capAt hx)
-    obtain ⟨hCR2, hFI2⟩ := crel_step hCR1 hFI1 hS2 hK hR2 hcdt hio
-    refine Or.inr ⟨rfl, .invokeDomainSet ptr.bv (Fl4Spec.ucast Fl4Spec.domainLen y0.bv),
-      dec_set_thread hg _ _ nc1 _ _ _, σ1, by rw [hcur]; exact hst1, y, hy, hS1.trans hS2, hCR2, hFI2, hkb2.trans hkb1, ?_,
-      fun hC A arI a => (hstR hC A arI a).trans arI (hss A arI a)⟩
-    show DomRel (L.mem s2) (L.ksb s2) y.2
-    rw [hkb2, hkb1]
-    rw [hkb1] at hDS
-    exact hDR1.of_same hDS hdl hst
-  | _ => simp only [error.invalid_arg, bind_ok]; exact hother (by simp)
+      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ :=
+  dom_set_for arI hcfg th (DomStepOps.native (L := L) th) hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK
+    slbl hg length buf args hlen hargs extra x0 hx0 excs hex hSet hstall
 
 /-- The spec's domain label of an FL4 label. -/
 def domLabelOf (lbl : U64) : Fl4Spec.GenInvocationLabels :=
   if lbl.val = 37 then .domainSetSet else if lbl.val = 38 then .domainScheduleConfigure
   else if lbl.val = 39 then .domainScheduleSetStart else .invalidInvocation
+
+set_option maxHeartbeats 16000000 in
+private theorem domain_decode_for {trace : DomStepRel S} (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (steps : DomStepOps (L := L) th trace) (hP : Placed th) (s : S) (a : A)
+    (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val)
+    (lbl : U64) (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.genInvocationType slbl = domLabelOf lbl)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : ExtraSRel th (L.mem s) x0 excs)
+    (hSet : DomSetHypFor (L := L) th trace s σ ct) (hRes : DomResHypFor (L := L) th trace s σ ct)
+    (hstall : DomStallHyp (st := st) arI th s a) :
+    domain.decode st arI s a lbl length buf extra ⦃ res =>
+      DomPostAFor (L := L) th trace σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
+  by_cases h37 : lbl.val = 37
+  · have e : lbl = fl4_abi.label.DomainSetSet := UScalar.eq_of_val_eq (by rw [h37]; simp [fl4_abi.label.DomainSetSet])
+    subst e
+    exact dom_set_for arI hcfg th steps hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK slbl
+      (by rw [hlbl]; simp [domLabelOf, h37]) length buf args hlen hargs extra x0 hx0 excs hex hSet hstall
+  by_cases h38 : lbl.val = 38
+  · have e : lbl = fl4_abi.label.DomainScheduleConfigure :=
+      UScalar.eq_of_val_eq (by rw [h38]; simp [fl4_abi.label.DomainScheduleConfigure])
+    subst e
+    exact dom_conf_for arI hcfg th steps hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK slbl
+      (by rw [hlbl]; simp [domLabelOf, h38]) length buf args hlen hargs extra excs
+  by_cases h39 : lbl.val = 39
+  · have e : lbl = fl4_abi.label.DomainScheduleSetStart :=
+      UScalar.eq_of_val_eq (by rw [h39]; simp [fl4_abi.label.DomainScheduleSetStart])
+    subst e
+    exact dom_start_for arI th steps hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK slbl
+      (by rw [hlbl]; simp [domLabelOf, h39]) length buf args hlen hargs extra excs hRes
+  have hg : Fl4Spec.genInvocationType slbl = .invalidInvocation := by rw [hlbl]; simp [domLabelOf, h37, h38, h39]
+  unfold domain.decode
+  have n1 : ¬ lbl = fl4_abi.label.DomainSetSet := by rw [u64_eq_iff]; simpa [fl4_abi.label.DomainSetSet] using h37
+  have n2 : ¬ lbl = fl4_abi.label.DomainScheduleConfigure := by
+    rw [u64_eq_iff]; simpa [fl4_abi.label.DomainScheduleConfigure] using h38
+  have n3 : ¬ lbl = fl4_abi.label.DomainScheduleSetStart := by
+    rw [u64_eq_iff]; simpa [fl4_abi.label.DomainScheduleSetStart] using h39
+  rw [hct]; simp only [bind_ok, n1, n2, n3, ↓reduceIte, error.illegal]
+  exact dom_err_for (trace := trace) (dec_dom_other _ _ (by rw [hg]; decide) (by rw [hg]; decide) (by rw [hg]; decide)) trivial
 
 /-- **FL4's `domain::decode` refines l4v's domain invocations, every
 label**: `decode_domain_invocation`, `set_thread_state Restart` and
@@ -1057,33 +1308,31 @@ theorem domain_decode_refines (arI : machine.Arch A) (hcfg : DomConfig) (th : Ty
     (hSet : DomSetHyp (L := L) th s σ ct) (hRes : DomResHyp (L := L) th s σ ct)
     (hstall : DomStallHyp (st := st) arI th s a) :
     domain.decode st arI s a lbl length buf extra ⦃ res =>
-      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ := by
-  by_cases h37 : lbl.val = 37
-  · have e : lbl = fl4_abi.label.DomainSetSet := UScalar.eq_of_val_eq (by rw [h37]; simp [fl4_abi.label.DomainSetSet])
-    subst e
-    exact dom_set_refines arI hcfg th hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK slbl
-      (by rw [hlbl]; simp [domLabelOf, h37]) length buf args hlen hargs extra x0 hx0 excs hex hSet hstall
-  by_cases h38 : lbl.val = 38
-  · have e : lbl = fl4_abi.label.DomainScheduleConfigure :=
-      UScalar.eq_of_val_eq (by rw [h38]; simp [fl4_abi.label.DomainScheduleConfigure])
-    subst e
-    exact dom_conf_refines arI hcfg th hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK slbl
-      (by rw [hlbl]; simp [domLabelOf, h38]) length buf args hlen hargs extra excs
-  by_cases h39 : lbl.val = 39
-  · have e : lbl = fl4_abi.label.DomainScheduleSetStart :=
-      UScalar.eq_of_val_eq (by rw [h39]; simp [fl4_abi.label.DomainScheduleSetStart])
-    subst e
-    exact dom_start_refines arI th hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK slbl
-      (by rw [hlbl]; simp [domLabelOf, h39]) length buf args hlen hargs extra excs hRes
-  have hg : Fl4Spec.genInvocationType slbl = .invalidInvocation := by rw [hlbl]; simp [domLabelOf, h37, h38, h39]
-  unfold domain.decode
-  have n1 : ¬ lbl = fl4_abi.label.DomainSetSet := by rw [u64_eq_iff]; simpa [fl4_abi.label.DomainSetSet] using h37
-  have n2 : ¬ lbl = fl4_abi.label.DomainScheduleConfigure := by
-    rw [u64_eq_iff]; simpa [fl4_abi.label.DomainScheduleConfigure] using h38
-  have n3 : ¬ lbl = fl4_abi.label.DomainScheduleSetStart := by
-    rw [u64_eq_iff]; simpa [fl4_abi.label.DomainScheduleSetStart] using h39
-  rw [hct]; simp only [bind_ok, n1, n2, n3, ↓reduceIte, error.illegal]
-  exact dom_err (dec_dom_other _ _ (by rw [hg]; decide) (by rw [hg]; decide) (by rw [hg]; decide)) trivial
+      DomPostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ :=
+  domain_decode_for arI hcfg th (DomStepOps.native (L := L) th) hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK
+    lbl slbl hlbl length buf args hlen hargs extra x0 hx0 excs hex hSet hRes hstall
+
+
+/-- The Domain decoder with the reached restart and scheduler trace. -/
+theorem domain_decode_trace (arI : machine.Arch A) (hcfg : DomConfig) (th : TypedHeap) (hP : Placed th) (s : S) (a : A)
+    (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G) (hDR : DomRel (L.mem s) (L.ksb s) σ)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hkf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hka : (L.ksb s).val % 8 = 0)
+    (hksO : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → OutsideObjects th (ksW (L.ksb s) o))
+    (hactK : ∀ o : U64, o.val < 256 → (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ≠ (ksW (L.ksb s) o).val)
+    (lbl : U64) (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.genInvocationType slbl = domLabelOf lbl)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (excs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : ExtraSRel th (L.mem s) x0 excs)
+    (hSet : DomSetTraceHyp (L := L) th s σ ct) (hRes : DomResTraceHyp (L := L) th s σ ct)
+    (hstall : DomStallHyp (st := st) arI th s a) :
+    domain.decode st arI s a lbl length buf extra ⦃ res =>
+      DomTracePostA (L := L) th σ G (Fl4Spec.decodeDomainInvocation slbl (args.map UScalar.bv) excs) s a res ⦄ :=
+  domain_decode_for arI hcfg th (DomStepOps.restricted (L := L) th) hP s a σ G hCR hFI hDR ct hct hcur htcb hact hkf hka hksO hactK
+    lbl slbl hlbl length buf args hlen hargs extra x0 hx0 excs hex hSet hRes hstall
 
 end
 

@@ -125,7 +125,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
             obtain ⟨y, k, hy⟩ := S.curSc
             obtain ⟨y', h', -⟩ := scF _ _ _ hy
             exact ⟨y', k, by rw [hcsc]; exact h'⟩
-          ctQ := fun d p hm => S.ctQ d p (by rw [hcur] at hm; exact hq _ _ _ hm)
+          ctQ := fun hres d p hm => S.ctQ (hact.symm.trans hres) d p (by rw [hcur] at hm; exact hq _ _ _ hm)
           idleQ := fun d p c hc hm => S.idleQ d p c hc (hq _ _ _ hm)
           rq := fun d p t ht => by
             obtain ⟨x, hx, hr⟩ := S.rq d p t (hq _ _ _ ht)

@@ -271,7 +271,8 @@ theorem JStage3A.curSc_act (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
   exact hB.2.1.sact _ J.sq.curT (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hact, rfl⟩))))) h0
 
 /-- PTU's `precut_nq`: the current thread is not queued. -/
-theorem JStage3A.cur_nq (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+theorem JStage3A.cur_nq (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hact : L.actionW s = 0#u64) :
     (L.mem s (inqA (L.curW s)) &&& sched.Q_QUEUED) = 0#u64 := by
   by_contra hq
   have hc : L.curW s ∈ H.tcbs := J.sq.curT
@@ -280,7 +281,8 @@ theorem JStage3A.cur_nq (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   have hp : (L.mem s (prioA (L.curW s))).val < 256 := J.sq.prio _ hc
   have hr := J.sr.rest.rq _ hp
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
-  refine J.sinv.ctQ 0 (BitVec.ofNat 8 (L.mem s (prioA (L.curW s))).val) ?_
+  have hres : σ.schedulerAction = .resumeCurThread := by simp [J.j.1.sch.act, hact, actOfA]
+  refine J.sinv.ctQ hres 0 (BitVec.ofNat 8 (L.mem s (prioA (L.curW s))).val) ?_
   rw [hr, ct]
   exact List.mem_map_of_mem mem
 
@@ -303,7 +305,7 @@ theorem JStage3A.canBlock (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
         first
         | (simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_REPLY]; done)
         | decide)
-  nq := J.cur_nq
+  nq := J.cur_nq hact
   nr := hcur
   na := by rw [hact]; exact fun e => J.tcb_ne0 J.sq.curT e.symm
   ni := J.cur_ne_idle hrun

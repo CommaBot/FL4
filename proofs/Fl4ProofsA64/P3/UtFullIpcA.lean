@@ -333,8 +333,8 @@ theorem utRt_sinvA {m m' : McState} {n : Nat} {σ σ' : State Unit} {P : ObjRef 
     exact ⟨x, y, k, by rw [O.glob.idle]; exact kt _ _ h1, h2, ks _ _ _ h3, by rw [O.glob.idle]; exact h4⟩
   · obtain ⟨y, k, g⟩ := h.curSc
     exact ⟨y, k, by rw [O.glob.csc]; exact ks _ _ _ g⟩
-  · intro dd p
-    rw [O.glob.cur, O.glob.rq]; exact h.ctQ dd p
+  · intro hres dd p
+    rw [O.glob.cur, O.glob.rq]; exact h.ctQ (O.glob.act.symm.trans hres) dd p
   · intro dd p c hc
     rw [hidt, O.glob.rq]; exact h.idleQ dd p c hc
   · intro dd p t g
