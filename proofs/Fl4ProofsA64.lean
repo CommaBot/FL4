@@ -1915,3 +1915,6 @@ import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3KEntryTopA
 import Fl4ProofsA64.P3.Stage3KEntryActA
+import Fl4ProofsA64.P3.Stage3SchedBindA
+import Fl4ProofsA64.P3.Stage3SchedCtQA
+import Fl4ProofsA64.P3.Stage3KEntrySchedA
