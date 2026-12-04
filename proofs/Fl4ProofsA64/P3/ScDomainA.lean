@@ -538,6 +538,7 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     (N : σ.domainTime = 0 → NdOKA (st := st) s σ)
     (roots : ∀ s1 σ1,
       YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 → SchedFrameA σ σ1 →
+      σ1.idleThread = σ.idleThread →
       JAtZAX (L := L) AR Z s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     sched.schedule_choose_new_thread st ar s a ⦃ r => ∃ τ Q writes,
@@ -573,7 +574,16 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
           (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst domain))).2.symm
         rw [e]
         exact PreO.refl σ
-    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame stepped
+    have idle : σ1.idleThread = σ.idleThread := by
+      by_cases z : σ.domainTime = 0
+      · rw [NonDet.when, if_pos z, fl4NextDomain_unitA] at domain
+        have e := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst domain))).2
+        rw [← e]
+      · rw [NonDet.when, if_neg z] at domain
+        have e : σ = σ1 :=
+          (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst domain))).2
+        rw [e]
+    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame stepped idle
     refine WP.spec_mono (choose_thread_refinesA R J P V I (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
     rintro r ⟨τ, Q, abs, trace, related, after⟩
     rw [frame.wr.2.1] at trace

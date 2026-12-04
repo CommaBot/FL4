@@ -430,7 +430,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       SchedFrameA σ σ1 → DomKeepA σ σ1 → DomWordsA (st := st) s s1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
     (roots : ∀ Q s1 σ1,
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
-      SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
+      SchedFrameA σ σ1 → σ1.idleThread = σ.idleThread → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     chooseCandidateA (st := st) (ar := ar) s a t was ⦃ r =>
       selectResultA (Z := Z) (m := m) (κ := κ) (s := s) (σ := σ) (a := a) P r
@@ -442,7 +442,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         (if tail then sched.append st s t else sched.enqueue st s t) := by cases tail <;> rfl
     rw [put]
     refine WP.spec_bind (schedulerPushA H ht hon run tail) ?_
-    rintro s1 ⟨σ1, Q1, push, _, _, _, _, H1, F1, D1, W1⟩
+    rintro s1 ⟨σ1, Q1, push, _, _, _, fixed, H1, F1, D1, W1⟩
     refine WP.spec_bind (reachedResultA (setActionStepA H1 sched.ACTION_CHOOSE_NEW chooseWordA (by intro t eq; cases eq))) ?_
     rintro s2 ⟨e2, H2, F2⟩
     have W2 : DomWordsA (st := st) s s2 := by
@@ -457,7 +457,8 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have S2 : SchedFrameA σ σ2 := PreO.trans S1 (SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl rfl rfl)
     have D2 : DomKeepA σ σ2 := D1.trans ⟨rfl, rfl, rfl⟩
     have spec := schedule_choose_new_refinesA H2 P (domain Q1 s2 σ2 H2 frame S2 D2 W2)
-      (fun s3 σ3 H3 F3 S3 => roots Q1 s3 σ3 H3 (frame.trans F3 rfl rfl) (PreO.trans S2 S3))
+      (fun s3 σ3 H3 F3 S3 I3 => roots Q1 s3 σ3 H3 (frame.trans F3 rfl rfl) (PreO.trans S2 S3)
+        (I3.trans fixed.idleThread))
     refine WP.spec_mono spec ?_
     rintro r ⟨τ, Q, writes, abs, root, rel, frame'⟩
     rw [frame.wr.2.1] at root
@@ -465,7 +466,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     unfold candidateThenChooseA
     rw [nd_bind_oneSc push, nd_bind_oneSc (actionSetChooseA σ1)]
     exact abs
-  · obtain ⟨J, V, _, _⟩ := roots Z.Q s σ H (MFrA.refl _ _ _ _) (PreO.refl σ)
+  · obtain ⟨J, V, _, _⟩ := roots Z.Q s σ H (MFrA.refl _ _ _ _) (PreO.refl σ) rfl
     refine WP.spec_mono (switch_to_thread_refinesA H J P V ht hon) ?_
     rintro r ⟨τ, Q, abs, root, rel, frame⟩
     have selected : τ.curThread = specPtr t := by
@@ -511,7 +512,7 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       SchedFrameA σ σ1 → DomKeepA σ σ1 → DomWordsA (st := st) s s1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1)
     (roots : ∀ Q s1 σ1,
       YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
-      SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
+      SchedFrameA σ σ1 → σ1.idleThread = σ.idleThread → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     scheduleSelectActionA (st := st) (ar := ar) s a ⦃ r =>
       selectResultA (Z := Z) (m := m) (κ := κ) (s := s) (σ := σ) (a := a) P r
@@ -566,7 +567,8 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     · rw [if_pos choose]
       have hchoose : σ.schedulerAction = .chooseNewThread := (act.trans (congrArg actOfA choose)).trans chooseWordA.symm
       refine WP.spec_mono (schedule_choose_new_refinesA H1 P (domain Q1 s1 σ1 H1 F1 S1 D1 W1)
-        (fun s2 σ2 H2 F2 S2 => roots Q1 s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2))) ?_
+        (fun s2 σ2 H2 F2 S2 I2 => roots Q1 s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2)
+          (I2.trans fix.idleThread))) ?_
       rintro r ⟨τ, Q, writes, abs, root, rel, frame⟩
       rw [F1.wr.2.1] at root
       exact ⟨τ, Q, writes, abstractStep _ (by rw [hchoose]) abs, Or.inl root, rel, F1.trans frame rfl rfl⟩
@@ -598,7 +600,8 @@ theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       refine WP.spec_mono (candidate_refinesA H1 P ht hon fresh was notIdle
         (fun Q s2 σ2 H2 F2 S2 D2 W2 => domain Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2) (D1.trans D2)
           (W1.trans W2))
-        (fun Q s2 σ2 H2 F2 S2 => roots Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2))) ?_
+        (fun Q s2 σ2 H2 F2 S2 I2 => roots Q s2 σ2 H2 (F1.trans F2 rfl rfl) (PreO.trans S1 S2)
+          (I2.trans fix.idleThread))) ?_
       rintro r ⟨τ, Q, writes, abs, root | silent, rel, frame⟩
       · rw [F1.wr.2.1] at root
         refine ⟨τ, Q, writes, abstractStep _ (by rw [hswitch]) ?_, Or.inl root, rel, F1.trans frame rfl rfl⟩
@@ -718,7 +721,7 @@ structure ScheduleSelectionInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64)
     SchedFrameA σ σ1 → DomKeepA σ σ1 → DomWordsA (st := st) s s1 → σ1.domainTime = 0 → NdOKA (st := st) s1 σ1
   roots : ∀ Q s1 σ1,
     YieldQueueRelA (st := st) {Z with Q := Q} m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
-    SchedFrameA σ σ1 → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
+    SchedFrameA σ σ1 → σ1.idleThread = σ.idleThread → JAtZAX (L := L) AR {Z with Q := Q} s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
     L.mem s1 (affA (L.idleW s1)) = L.cpu s1
 
 /-- The phase inputs for scheduling on one core. [J] The exact timer

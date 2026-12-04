@@ -1922,3 +1922,4 @@ import Fl4ProofsA64.P3.Stage3SigBudgetA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 import Fl4ProofsA64.P3.Stage3SchedExitFrA
 import Fl4ProofsA64.P3.Stage3KEntryExitA
+import Fl4ProofsA64.P3.Stage3KEntryFiredA
