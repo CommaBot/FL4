@@ -124,7 +124,7 @@ theorem irqInactive_noHandlerA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   exact (J.j5.1.2.2 y hyG irq hc).2 hact
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat}
-  {ia ie : Nat} {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64}
+  {ia ie : Nat} {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {m : McState} {ipa : U64}
 
 set_option maxHeartbeats 2000000 in
 /-- **The loop record across an issue's IRQ-state write** (module docstring). -/
@@ -132,13 +132,13 @@ theorem DelXA6.irqSignalA {s : S} {a : A} {σ : State Unit} {G : MdbGhostA} {irq
     (hmask : ∀ a hw, AR a hw → ar.mask_irq a irq false ⦃ a' => AR a' hw ⦄)
     (hno : ∀ y ∈ OS, capA st s y ≠ .IrqHandler irq)
     (D : DStateA st Z.th OS s σ G)
-    (X : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ G) :
+    (X : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ G) :
     interrupt.set_irq_state st ar s a interrupt.IRQ_SIGNAL irq ⦃ r =>
       r.1 = L.wr s (irqWordA (L.ksb s) irq) interrupt.IRQ_SIGNAL ∧ L.ksb r.1 = L.ksb s ∧ OSKeep st OS s r.1 ∧
       DStateA st Z.th OS r.1 (irqSigPostA σ irq) G ∧
-      DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)) r.1 r.2
+      DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)) r.1 r.2
         (irqSigPostA σ irq) G ⦄ := by
-  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, Y⟩, hPA, hZT, hBH, hCT, hFx⟩ := X
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, J, Y⟩, hPA, hZT, hBH, hCT, hFx⟩ := X
   have hirqJ : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
   have hAR : AR a hw := J.j.1.ar
   have hf := J.sr.ksFit

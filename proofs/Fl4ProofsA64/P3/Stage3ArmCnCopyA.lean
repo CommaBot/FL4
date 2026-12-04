@@ -122,9 +122,11 @@ theorem J5A.insGenA {Z : XSetsA} {H : Heap} {s : S} {σ σ' : Fl4SpecA64.State U
     rw [ek y hy f1 f2]; exact J.2.2 y hy hns
 
 set_option maxHeartbeats 4000000 in
-/-- **`JStage3A` across a `cap_insert` of `nc` from `ss` into `sd`, without the Restart** (module docstring): the body
-of `cnodeCopyA` after its Restart. `SysL` / `SymL` at the final state and J7 are hypotheses. -/
-theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **`JStage3A` across a `cap_insert` of `nc` from `ss` into `sd`, without the Restart, the derivation facts as
+hypotheses** (module docstring): `hno` / `hoffN` (the new cap's object and node facts), `hub` / `hsib` / `hbeq` (the
+parent bit of the spec's `cap_insert`), `hJ5` (J5 across `insert_with_cap`). `SysL` / `SymL` at the final state and J7
+are hypotheses. -/
+theorem JStage3A.capInsertGenA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -138,21 +140,26 @@ theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
-    (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
-    (hsh1 : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
-    (hbd1 : badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∨ badgeA (capA st s (cslotAddrA ss)) = 0#u64)
-    (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
-      absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
-      Fl4SpecA64.capEpBadge (absCapA nc) = b)
-    (hirqB : ∀ i, capA st s (cslotAddrA ss) = .IrqHandler i → nc = .IrqHandler i)
-    (hirqN : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
-      ∀ y ∈ Z.G.chains.flatten, capA st s y ≠ .IrqHandler i)
-    (hirqA : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
-      (i.val < 5376 ∧ L.mem s (irqStAddrA (L.ksb s) i) ≠ 0#u64))
-    (hz : ∀ p t k, capA st s (cslotAddrA ss) ≠ .Zombie p t k)
     (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
     (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
-    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) (hsci : NoIdleCapV m n anc)
+    (hsci : NoIdleCapV m n anc) (hno : CapObjOkA Z nc) (hoffN : NodeOffA (L.ksb s) nc)
+    (hub : isUtA (capA st s (cslotAddrA ss)) = true →
+      insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true)
+    (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
+      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
+    (hbeq : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) =
+      isPFA (Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA ss)) (capA st s (cslotAddrA ss)) nc
+        (revFA nc (capA st s (cslotAddrA ss))))
+    (hJ5 : (∀ s', WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) →
+        ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i)) →
+      ∀ σ' : Fl4SpecA64.State Unit, cdt.insert_with_cap st s nc (capA st s (cslotAddrA ss)) (cslotAddrA ss)
+        (cslotAddrA sd) ⦃ s' =>
+        WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧ capA st s' (cslotAddrA sd) = nc ∧
+        FullA (capA st s' (cslotAddrA ss)) (capA st s (cslotAddrA ss)) ∧
+        (∀ y ∈ OS, y ≠ cslotAddrA ss → y ≠ cslotAddrA sd → capA st s' y = capA st s y) ∧
+        J5A st { Z with G := ⟨insG (cslotAddrA ss) (cslotAddrA sd) Z.G.chains, insParA Z.G.par (cslotAddrA ss)
+          (cslotAddrA sd) (isPFA (Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA ss)) (capA st s (cslotAddrA ss)) nc
+            (revFA nc (capA st s (cslotAddrA ss))))⟩ } H OS s' σ' m ⦄)
     (symL : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SymL st H Z.Cs s2)
     (sysl : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SysL st H Z.Cs OS ia ie s2)
     (j7 : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
@@ -180,13 +187,6 @@ theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J1.j5.2.2
   have hoff := footN_offA E1
   have hfal := FootNA.aligned J1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl
-  -- `cap_insert_dA`'s discharges
-  obtain ⟨_, -, hcr⟩ := J1.j.1.st.getAbsA hAs
-  have hov : NoOvA (capA st s (cslotAddrA ss)) := noOvA_of_wf hcr.1
-  have hsr := srA_shape hsh hov hcr.1 hsn hz
-  have hd := derivA_of _ _ hsr hbd
-  have hno : CapObjOkA Z nc := (J1.j.capObj hsS).of_shapeA hsh hcv
-  have hoffN : NodeOffA (L.ksb s) nc := (NodeOffA.of_ctOff (E1.sys.sysl.ct _ xs)).of_shapeA hsh
   have hokAnc : CapOkA σ.interruptIrqNode sd anc := by
     have h0 := capOk_insA E1.j.1.irq hdo hoffN
     cases nc with
@@ -198,36 +198,20 @@ theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         have hi := h0.1 irq hirq' hsl
         simp [IrqCapA, absCapA] at hi
     | _ => rw [← hanc]; exact h0
-  have hzb : isZbA (capA st s (cslotAddrA ss)) = false := by
-    generalize capA st s (cslotAddrA ss) = c at hz
-    cases c <;> first | rfl | exact absurd rfl (hz _ _ _)
-  -- FL4's parent bit is the spec's
-  have hss : sraA (capA st s (cslotAddrA ss)) nc = true := by
-    have h1 := J1.j5.1.1.self _ ((hTr.lk.members _).2 ⟨xs, hsn⟩) hzb
-    unfold srMA at h1
-    rw [sraA_congr rfl hsh1]; exact h1
-  have hbeq : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) =
-      isPFA (Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA ss)) (capA st s (cslotAddrA ss)) nc
-        (revFA nc (capA st s (cslotAddrA ss))) := by
-    unfold insBA
-    rw [J1.j.1.cdt.orig ss hAs]
-    exact sbp_eqA _ _ _ hsh hsr hss hk hwf
   have hIns : cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) =
       cdt.insert_with_cap st s nc (capA st s (cslotAddrA ss)) (cslotAddrA ss) (cslotAddrA sd) := by
     unfold cdt.insert; rw [capA_eq, bind_ok]
   have hst0 : ∀ s', WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) →
       ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i) :=
     fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))
-  have mJ := J5A.insGenA (σ' := σ) (m := m) (m' := m) hO J1.j5 hTr xs xd hsS hdS hsn cd0 hdc hw hsh1 hbd1 hirqB hirqN hirqA hut
-    hzb hst0
+  have mJ := hJ5 hst0 σ
   rw [← hIns] at mJ
   have mv := WP.spec_and (cap_insert_refinesA s σ Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAd
-    hsn cd0 hdc hwf hanc hw hn hal hk hut (hub_ofA E1 hAs xs hd) (hsib_ofA J1.j.1.cdt hAs hd)) mJ
+    hsn cd0 hdc hwf hanc hw hn hal hk hut hub hsib) mJ
   obtain ⟨s2, hs2, ⟨σ2, hm, hst2, hcdt2, -, HS, hcs2⟩, w, ed, hfull, ek, -⟩ := spec_existsA mv
   have j5' : J5A st { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
       (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m := by
-    have mJ2 := J5A.insGenA (σ' := σ2) (m := m) (m' := m) hO J1.j5 hTr xs xd hsS hdS hsn cd0 hdc hw hsh1 hbd1 hirqB hirqN hirqA
-      hut hzb hst0
+    have mJ2 := hJ5 hst0 σ2
     rw [← hIns] at mJ2
     obtain ⟨s2', hs2', -, -, -, -, J5'⟩ := spec_existsA mJ2
     rw [hs2] at hs2'; have e := okinj hs2'; subst e
@@ -388,6 +372,89 @@ theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh)
     (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
     bufNative unmPt bufOff j5' (j7 s2 σ2 hs2 hm)
+
+
+set_option maxHeartbeats 4000000 in
+/-- **`JStage3A` across a `cap_insert` of a cap derived from the source's, without the Restart** (module docstring): the
+body of `cnodeCopyA` after its Restart, `capInsertGenA` with the derivation facts from the shapes. -/
+theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (ss sd : Fl4SpecA64.CslotPtr) {ps pd : U64}
+    (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+    (hCd : sd.1 = specPtr pd ∧ Z.th pd = some (.cnode sd.2.length))
+    (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
+    (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
+    (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
+    (hsh1 : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+    (hbd1 : badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∨ badgeA (capA st s (cslotAddrA ss)) = 0#u64)
+    (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
+      absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
+      Fl4SpecA64.capEpBadge (absCapA nc) = b)
+    (hirqB : ∀ i, capA st s (cslotAddrA ss) = .IrqHandler i → nc = .IrqHandler i)
+    (hirqN : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
+      ∀ y ∈ Z.G.chains.flatten, capA st s y ≠ .IrqHandler i)
+    (hirqA : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
+      (i.val < 5376 ∧ L.mem s (irqStAddrA (L.ksb s) i) ≠ 0#u64))
+    (hz : ∀ p t k, capA st s (cslotAddrA ss) ≠ .Zombie p t k)
+    (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
+    (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
+    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) (hsci : NoIdleCapV m n anc)
+    (symL : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SymL st H Z.Cs s2)
+    (sysl : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SysL st H Z.Cs OS ia ie s2)
+    (j7 : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 →
+      J7A st (J7R2A st ar nA) { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+        (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m) :
+    ∃ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
+      JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+        (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+  have hAs : AbsSlotA Z.th ss := ⟨ps, hCs.1, Or.inl hCs.2⟩
+  have hAd : AbsSlotA Z.th sd := ⟨pd, hCd.1, Or.inl hCd.2⟩
+  have J1 := J
+  have hO : OSOK H.tcbs H.omega H.frame OS := J1.sys.ent.os
+  have hP := J1.j.1.place
+  have hsS := hAs.isSlot hP
+  have hdS := hAd.isSlot hP
+  have xs : cslotAddrA ss ∈ OS := J1.j5.2.1 _ hsS
+  have xd : cslotAddrA sd ∈ OS := J1.j5.2.1 _ hdS
+  have cd0 : capA st s (cslotAddrA sd) = .Null := hdn
+  have E1 := J1.toJEntA
+  have hTr : TreeA st OS Z.G.chains Z.G.par s :=
+    J1.j.1.cdt.tree.grow J1.j5.2.1 (fun x hx hn => J1.j5.2.2 x hx hn)
+  have hoff := footN_offA E1
+  have hfal := FootNA.aligned J1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl
+  obtain ⟨_, -, hcr⟩ := J1.j.1.st.getAbsA hAs
+  have hov : NoOvA (capA st s (cslotAddrA ss)) := noOvA_of_wf hcr.1
+  have hsr := srA_shape hsh hov hcr.1 hsn hz
+  have hd := derivA_of _ _ hsr hbd
+  have hno : CapObjOkA Z nc := (J1.j.capObj hsS).of_shapeA hsh hcv
+  have hoffN : NodeOffA (L.ksb s) nc := (NodeOffA.of_ctOff (E1.sys.sysl.ct _ xs)).of_shapeA hsh
+  have hzb : isZbA (capA st s (cslotAddrA ss)) = false := by
+    generalize capA st s (cslotAddrA ss) = c at hz
+    cases c <;> first | rfl | exact absurd rfl (hz _ _ _)
+  have hss : sraA (capA st s (cslotAddrA ss)) nc = true := by
+    have h1 := J1.j5.1.1.self _ ((hTr.lk.members _).2 ⟨xs, hsn⟩) hzb
+    unfold srMA at h1
+    rw [sraA_congr rfl hsh1]; exact h1
+  have hbeq : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) =
+      isPFA (Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA ss)) (capA st s (cslotAddrA ss)) nc
+        (revFA nc (capA st s (cslotAddrA ss))) := by
+    unfold insBA
+    rw [J1.j.1.cdt.orig ss hAs]
+    exact sbp_eqA _ _ _ hsh hsr hss hk hwf
+  exact JStage3A.capInsertGenA (J := J) ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hut hdo hsci hno hoffN
+    (hub_ofA E1 hAs xs hd) (hsib_ofA J1.j.1.cdt hAs hd) hbeq
+    (fun hst σ' => J5A.insGenA (σ' := σ') (m := m) (m' := m) hO J1.j5 hTr xs xd hsS hdS hsn cd0 hdc hw hsh1 hbd1 hirqB
+      hirqN hirqA hut hzb hst) symL sysl j7
 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Copy / Mint arm** (module docstring). -/

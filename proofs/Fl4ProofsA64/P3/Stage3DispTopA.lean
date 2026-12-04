@@ -5,11 +5,11 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the cache-maintenance
-group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`), the one-word reply group (`ReplyScopeA`:
+group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`, `IRQClearIRQHandler`), the one-word reply group (`ReplyScopeA`:
 `ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread),
-TCB, SchedContext, SchedControl, IRQ control / Set / Clear, CancelBadgedSends,
+TCB, SchedContext, SchedControl, IRQ control, CancelBadgedSends,
 the spec decoder's matching error of those `Err` returns.
 **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
 `par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
@@ -50,13 +50,13 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out ∨
     FlScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
-    IrqScopeA st AR OS ar s σ lbl len slot blk call don fp buf extra Out ∨
+    IrqScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s σ lbl len slot blk call don fp buf extra Out ∨
     ReplyScopeA st AR Z OS ar s σ lbl len slot blk call don fp buf extra Out ∨
     DomScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
     ErrScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
-theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -66,7 +66,7 @@ theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchP
     DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
     h.elim UtScopeA.sound fun h => h.elim (IpcScopeA.sound hA hM hPl J hfm) fun h => h.elim (FlScopeA.sound J) fun h =>
-      h.elim (IrqScopeA.sound J) fun h =>
+      h.elim (IrqScopeA.sound hA hM hPl J hfm) fun h =>
         h.elim (ReplyScopeA.sound hA hM hPl J hfm) fun h =>
           h.elim (DomScopeA.sound hA hM hPl J hfm) (ErrScopeA.sound J)
 

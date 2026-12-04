@@ -8,8 +8,7 @@ slot. The record returns to `JStage3A` after the deletion (`DelXA6.toStage3A`; `
 `JStage3A.capInsertA` (`Stage3ArmCnCopyA`, the Copy arm's body without its Restart), with the final-state `SysL` / `SymL` /
 J7 from `decodeFinA` on the Set label.
 
-* `JSyscallA.irqSetA`: the arm. As `irqClearA`, the record at the end is at some `McState` `m3` (the deletion loop's
-  record quantifies it), so this arm has no dispatch case yet.
+* `JSyscallA.irqSetA`: the arm, at the entry's `McState` `m` (as `irqClearA`).
 
 Named premises: those of `irqClearA` ([P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmb`, `hmax`, `htu`;
 [S] `h1`; [J] `hvs`, `hvc`, `DelSiteA`), and for the extra cap: [J] `hCsS` / `hss` (the spec slot of `extra[0]` is a CNode
@@ -51,26 +50,26 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (hnc : capA st s x0 = .Notification pn bg true recv)
     (ss : Fl4SpecA64.CslotPtr) {ps : U64} (hCsS : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
     (hss : cslotAddrA ss = x0) (hpn : ¬ IrqNodeA (L.ksb s) ps) :
-    ∃ s3 a3 σ1 σ3 m3,
+    ∃ s3 a3 σ1 σ3,
       syscall.decode_invocation st ar s a fl4_abi.label.IRQSetIRQHandler len slot (capA st s slot) blk call don fp
         buf extra = ok (.Ok (), s3, a3) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ3) ∈ (fl4InvokeIrqHandler (Z := Unit) (.setIRQHandler (BitVec.ofNat 13 irq.val)
         (absCapA (.Notification pn bg true recv)) ss) σ1).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m3 := by
+      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
   have hi : irq.val < 5376 := (J.toJStage3A.slotCapTy hsl).1.2.1 irq hcap
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hT : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
   obtain ⟨xt, heq, hset, D1, W1⟩ := decDel_restartA J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc hT J.j5.2.1 J.j5.2.2 site
-    (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa (fun _ _ => True) s)
+    (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa (fun _ _ => True) s)
     (fun x hkx => J.delRestartWA hPl hsl hcov hext hT trivial x hkx)
   obtain ⟨-, -, -, -, -, -, hOK, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc
   have hcore := W1.2.2.1.1
   have X6 := W1.2.2.1.2.1
   have sv := W1.2.2.1.2.2
-  obtain ⟨Q1, R1, hw1, Ac1, Bf1, stack1, m1, J1, -⟩ := X6.1
+  obtain ⟨Q1, R1, hw1, Ac1, Bf1, stack1, J1, -⟩ := X6.1
   have sv2 : ∀ y ∈ (deletingIrqHandler (Z := Unit) (BitVec.ofNat 13 irq.val)
       (stUpdA σ σ.curThread xt .restart)).1, SchedValidA y.2 :=
     deletingIrqHandler_schedValidA J1 D1 sv hi
@@ -110,7 +109,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (by simp [DecArmS1aEnt, DecArmQH, DecArmDelQ])
     (fun i h _ => by cases h; exact hi) (fun _ h => by cases h) (len := len) (blk := blk) (call := call) (don := don)
     (fp := fp) (buf := buf) (r := .Ok ()) (s3 := s2) (a3 := a2) hdecC σ2 m
-  obtain ⟨Q2, R2, hw2, Ac2, Bf2, stack2, m2, J2⟩ := X2.toStage3A sysl2 symL2 (sv2 _ hstep)
+  obtain ⟨Q2, R2, hw2, Ac2, Bf2, stack2, J2⟩ := X2.toStage3A sysl2 symL2 (sv2 _ hstep)
   -- the insertion
   have place2 : PlaceA Z.th (L.ksb s2) := J2.j.1.place
   have hAd : AbsSlotA Z.th sd := hAisl
@@ -155,11 +154,11 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (hirqA := fun i h => Or.inl (hcs2.trans h)) (hz := fun p t k => by rw [hcs2]; simp)
     (hut := fun h => by rw [hcs2] at h; simp [isUtA] at h) (hdo := Or.inr (Or.inr ⟨_, _, _, rfl⟩))
     (hcv := by rw [hcs2]; exact id) (hsci := ⟨fun c _ => by simp [absCapA], fun b => by simp [absCapA]⟩)
-    (symL := fun s3 hs3 => (F s3 hs3 σ2 m2).choose_spec.2.1)
-    (sysl := fun s3 hs3 => (F s3 hs3 σ2 m2).choose_spec.1)
-    (j7 := fun s3 σ3 hs3 _ => (F s3 hs3 σ3 m2).choose_spec.2.2.2.2)
+    (symL := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.2.1)
+    (sysl := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.1)
+    (j7 := fun s3 σ3 hs3 _ => (F s3 hs3 σ3 m).choose_spec.2.2.2.2)
   have hdec3 := hdecS s3 hs3
-  refine ⟨s3, a2, _, σ3, m2, by rw [hcap]; exact hdec3, hset, ?_, A64RelS3.ofJ J3⟩
+  refine ⟨s3, a2, _, σ3, by rw [hcap]; exact hdec3, hset, ?_, A64RelS3.ofJ J3⟩
   show ((), σ3) ∈ (invokeIrqHandler (Z := Unit) (.setIRQHandler (BitVec.ofNat 13 irq.val)
     (absCapA (.Notification pn bg true recv)) ss) (stUpdA σ σ.curThread xt .restart)).1
   unfold invokeIrqHandler

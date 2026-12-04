@@ -51,7 +51,8 @@ theorem utVsTy_clearAFA {H : Heap} {OS V Pp Tb : Set U64} {Lv : U64 → Nat} {s 
     (hA : ¬ AsW (L.ksb s) sl)
     (hP : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → wa p o ≠ sl) :
     let q := L.wr s sl (L.mem s sl &&& ~~~1024#u64)
-    VsTyR st (L.ksb q) (PoolSet st Pp q) ∅ Tb Lv q ∧ UtVsOkA st H OS V Pp Tb Lv q := by
+    VsTyR st (L.ksb q) (PoolSet st Pp q) ∅ Tb Lv q ∧ UtVsOkA st H OS V Pp Tb Lv q ∧
+      utVsPtA st Pp Tb Lv q ⊆ utVsPtA st Pp Tb Lv s := by
   intro q
   have hks : L.ksb q = L.ksb s := L.ksb_wr _ _ _
   have ne : ∀ b, Aligned b → b ≠ sl → L.mem q b = L.mem s b := fun b hb h => mem_wr_ne' hsl hb h.symm
@@ -97,7 +98,13 @@ theorem utVsTy_clearAFA {H : Heap} {OS V Pp Tb : Set U64} {Lv : U64 → Nat} {s 
       rw [(bits _ al).1] at h3
       rw [(bits _ al).2]
       exact ⟨.step ih.1 hl h1 h2 h3, (T.desc p ih.2 ih.1 hl o h1 h2 h3).1⟩
-  refine ⟨?_, ?_⟩
+  have sub : utVsPtA st Pp Tb Lv q ⊆ utVsPtA st Pp Tb Lv s := by
+    unfold utVsPtA
+    rw [hps]
+    rintro p (h | ⟨h, r⟩)
+    · exact Or.inl h
+    · exact Or.inr ⟨h, (back p r).1⟩
+  refine ⟨?_, ?_, sub⟩
   · rw [hks, hps]
     refine ⟨fun o h1 h2 h8 h => ?_, fun p hp o h1 h2 h => ?_, fun p hp r hl o h1 h2 h => ?_⟩
     · rw [asid o h1 h2 h8] at h ⊢; exact T.tbl o h1 h2 h8 h
@@ -109,12 +116,7 @@ theorem utVsTy_clearAFA {H : Heap} {OS V Pp Tb : Set U64} {Lv : U64 → Nat} {s 
       exact T.desc p hp rs hl o h1 h2 h
   · unfold UtVsOkA
     rw [hks]
-    refine VrOK.monoPtA V0 ?_
-    unfold utVsPtA
-    rw [hps]
-    rintro p (h | ⟨h, r⟩)
-    · exact Or.inl h
-    · exact Or.inr ⟨h, (back p r).1⟩
+    exact VrOK.monoPtA V0 sub
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -214,7 +216,7 @@ theorem JSyscallA.clearAFA
       rw [ep, hpt] at hpf
       cases hpf
     · exact J3.j.1.ext.ypp y hy (ep ▸ hpZ)
-  obtain ⟨vsT, vsOk'⟩ := utVsTy_clearAFA al J3.sys.ent.vs J3.vsOk hAs hPool
+  obtain ⟨vsT, vsOk', vsSub⟩ := utVsTy_clearAFA al J3.sys.ent.vs J3.vsOk hAs hPool
   have bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac q :=
     BlkOK.bxi (blk_capw_wr hB al (Or.inr ⟨W.vr.om _ (Or.inl foot), W.vr.sg _ (Or.inl foot)⟩))
   have sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie q :=
@@ -282,7 +284,7 @@ theorem JSyscallA.clearAFA
       rcases hP with hP | hP
       · exact Or.inr (Or.inl hP)
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hP)))))))
-    ⟨by cases σ; rfl, fun _ => Or.inl rfl, fun _ _ h => h⟩ (fun _ _ _ h => h) jx sys vsOk' sq poolOff unmPt j5 j7
+    ⟨by cases σ; rfl, fun _ => Or.inl rfl, fun _ _ h => h⟩ (fun _ _ _ h => h) jx sys vsOk' (bufVs_subA J3.bufVs tbl.1 vsSub) sq poolOff unmPt j5 j7
     symL J3.j5.2.1
 
 end

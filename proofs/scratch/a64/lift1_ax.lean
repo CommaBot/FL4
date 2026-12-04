@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.Stage3DispTopA
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3LiftIrqSetA
 import Fl4ProofsA64.P3.Stage3LiftIrqSigA
+import Fl4ProofsA64.P3.Stage3LiftIrqIssueA
 #print axioms Fl4ProofsA64.P3.JStage3A.replyOneA
 #print axioms Fl4ProofsA64.P3.JSyscallA.getAddrA
 #print axioms Fl4ProofsA64.P3.ReplyScopeA.sound
@@ -33,3 +34,5 @@ import Fl4ProofsA64.P3.Stage3LiftIrqSigA
 #print axioms Fl4ProofsA64.P3.JSyscallA.irqSetA
 #print axioms Fl4ProofsA64.P3.JStage3A.capInsertA
 #print axioms Fl4ProofsA64.P3.DelXA6.irqSignalA
+#print axioms Fl4ProofsA64.P3.JSyscallA.irqIssueStepA
+#print axioms Fl4ProofsA64.P3.DelXA6.machA

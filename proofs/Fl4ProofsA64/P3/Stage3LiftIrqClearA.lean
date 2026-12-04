@@ -7,9 +7,8 @@ FL4's arm is the caller's Restart and then `deleting_irq_handler` (`irq_slot`, `
 
 * `deletingIrqHandler_schedValidA`: `SchedValidA` across the spec's `deleting_irq_handler` (the argument of
   `finHookIrqSvA`, at the node slot itself).
-* `JSyscallA.irqClearA`: the arm. The record at the end is at **some** `McState` `m2`: the deletion loop's record
-  (`DelXA6`) quantifies it, while `DispPostA` keeps the entry's `m`, so this arm has no dispatch case yet (as the CNode
-  Delete / Revoke tops, `CnodeDelOutA`).
+* `JSyscallA.irqClearA`: the arm. The record at the end is at the entry's `McState` `m` (the deletion loop's records carry
+  it, delete-hooks `ba9ddb574`), so the arm enters the dispatch (`IrqScopeA.clear`).
 
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`
 (`numNodes = 1`); [J] decode-site facts of the deletion (`hvs`, `hvc`, `DelSiteA`), as the CNode Delete tops.
@@ -107,25 +106,25 @@ theorem JSyscallA.irqClearA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
     (site : DelSiteA st Z.th OS s σ Z.G.chains) :
-    ∃ s2 a2 σ1 σ2 m2,
+    ∃ s2 a2 σ1 σ2,
       syscall.decode_invocation st ar s a fl4_abi.label.IRQClearIRQHandler len slot (capA st s slot) blk call don fp
         buf extra = ok (.Ok (), s2, a2) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ2) ∈ (fl4InvokeIrqHandler (Z := Unit) (.clearIRQHandler (BitVec.ofNat 13 irq.val)) σ1).1 ∧
-      A64RelS3 st AR ar hPl.ipa s2 a2 σ2 m2 := by
+      A64RelS3 st AR ar hPl.ipa s2 a2 σ2 m := by
   have hi : irq.val < 5376 := (J.toJStage3A.slotCapTy hsl).1.2.1 irq hcap
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hT : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
   obtain ⟨x, heq, hset, D1, W1⟩ := decDel_restartA J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc hT J.j5.2.1 J.j5.2.2 site
-    (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa (fun _ _ => True) s)
+    (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa (fun _ _ => True) s)
     (fun x hkx => J.delRestartWA hPl hsl hcov hext hT trivial x hkx)
   have hcore := W1.2.2.1.1
   have X6 := W1.2.2.1.2.1
   have sv := W1.2.2.1.2.2
   have sv2 : ∀ y ∈ (deletingIrqHandler (Z := Unit) (BitVec.ofNat 13 irq.val)
       (stUpdA σ σ.curThread x .restart)).1, SchedValidA y.2 := by
-    obtain ⟨Q, R, hw, Ac', Bf', stack', m', J1, -⟩ := X6.1
+    obtain ⟨Q, R, hw, Ac', Bf', stack', J1, -⟩ := X6.1
     exact deletingIrqHandler_schedValidA J1 D1 sv hi
   obtain ⟨⟨s2, a2⟩, e2, σ2, G', y, -, hstep, -, ⟨-, X2⟩, -⟩ := spec_existsA
     (deletingIrqHandler_recA (ar := ar) (ipa := hPl.ipa) s (fun _ _ _ _ _ => True) (DelFootA.of_entA J.toJEntA) hCs hmb
@@ -143,8 +142,8 @@ theorem JSyscallA.irqClearA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (by simp [DecArmS1aEnt, DecArmQH, DecArmDelQ])
     (fun i h _ => by cases h; exact hi) (fun _ h => by cases h) (len := len) (blk := blk) (call := call) (don := don) (fp := fp) (buf := buf)
     (r := .Ok ()) (s3 := s2) (a3 := a2) (by rw [hcap] at hdec; exact hdec) σ2 m
-  obtain ⟨Q, R, hw, Ac2, Bf2, stack2, m2, J2⟩ := X2.toStage3A sysl symL (sv2 _ hstep)
-  exact ⟨s2, a2, _, σ2, m2, hdec, hset, hstep, A64RelS3.ofJ J2⟩
+  obtain ⟨Q, R, hw, Ac2, Bf2, stack2, J2⟩ := X2.toStage3A sysl symL (sv2 _ hstep)
+  exact ⟨s2, a2, _, σ2, hdec, hset, hstep, A64RelS3.ofJ J2⟩
 
 end
 

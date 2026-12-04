@@ -514,8 +514,10 @@ theorem JStage3A.replyOneA
         exact sc _ (J.schedValid.blk u y c e1 e2 e3)
     · rw [hrl] at hu
       exact tcbAct u (J.schedValid.rls u hu)
+  have Qk : QKeepA σ σ' := by
+    rw [e']; exact QKeepA.upd hk (QObjA.ofTcb rfl)
   refine ⟨σ', hmem, Q2, R2, ?_⟩
-  exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
+  exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk
     (by rw [e']; rfl) (fun _ _ => rfl) (BlkOK.bxi hbx2) sysl symL userOK
     j7 sr views.1 views.2 reply K
     (fun u hu O h h8 => tcbW u hu O (by omega) h8 (by omega) (by omega) (by omega) (by omega))
