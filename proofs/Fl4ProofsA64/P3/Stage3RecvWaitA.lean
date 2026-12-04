@@ -523,7 +523,7 @@ theorem JSyscallA.waitBlockA
     intro y hy dm pr
     rw [show y = specPtr t from hy]
     exact hRun.2.1.1 dm pr
-  have sidle0 := K0.sidle J.sidle notM
+  have sidle0 := K0.sidle J.sidle notM (J.sidle.rdyA J.sinv)
   have atp : σ'.kheap (specPtr p) = some (.notification y4) := B.atN
   have eid : σ'.idleThread = σt.idleThread := by rw [eσ]; rfl
   have etm : σ'.curTime = σt.curTime := by rw [eσ]; rfl

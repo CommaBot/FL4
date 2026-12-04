@@ -127,7 +127,7 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
-    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
     (hfr : xt.tcbFault = none)
     (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) →
@@ -458,9 +458,12 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
     · exact Or.inr hRT
     refine Or.inl ?_
     have m5 : ((), σ5) ∈ (replyTailSpecA (specPtr t) none σ4).1 := hm
-    obtain ⟨K, I5, D5, V5, Qs, Rs, U5, -, mach⟩ := replyLive_specKeepA H.toSchedSRN.place s2 hkt hst hnt hback hinv hI
+    obtain ⟨K, I5, D5, V5, Qs, Rs, U5, -, mach⟩ := replyLive_specKeepA H.toSchedSRN.place s2 hkt hst hnt hfr hback hinv hI
       hSV hD hA hsw hnq hcur m1 m2 hSt2 hV2 htr' hys hy2 hfys hcys hal2 p3 pD p4
-      (fun z hz => by rw [hx4] at hz; cases hz; exact hxr) m5
+      (fun z hz => by rw [hx4] at hz; cases hz; exact hxr)
+      (fun x' p y k hx' hp hy ha => by
+        rw [fl4RefillSufficient_eq_l4v hag]
+        exact HB.inv.suff hy ha (HB.inv.tcbScNotIdle _ x' p hx' hp hidle)) m5
     have E5 : EpStateRel Z.T E R Bf (L.mem out.1) σ5 := by
       refine E4.frame PE (fun b ha hb => w5.2.2 b ha (endpFootOffWrite HB.toSchedSRN P hb)) ⟨fun p y h => ?_,
         fun p y h => ⟨y, ?_, rfl⟩, fun p y h => ⟨y, ?_, rfl, rfl, rfl, rfl, rfl⟩, mach⟩
@@ -530,7 +533,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
-    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
     (hfr : xt.tcbFault = none) (hto : isEpCap xt.tcbTimeoutHandler = false)
     (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) →
@@ -563,7 +566,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
         EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
         (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)) ⦄ := by
   refine WP.spec_mono (do_reply_transfer_keepTA (RT := fun _ _ _ => False) H P PE HE HS hr hs ht hne hkt hkr hb hst hks hq
-    cov hsc0 hlocal unb hoff hSt hV hC hNative hfs hcaps hu hal hmb hidle hfr hback hinv hI hSV hA hsw hnq hcur hsact tailS
+    cov hsc0 hlocal unb hoff hSt hV hC hNative hfs hcaps hu hal hag hmb hidle hfr hback hinv hI hSV hA hsw hnq hcur hsact tailS
     ?_) ?_
   · intro s4 σ4 Q4 R4 stack4 x M sc y k badge _ _ _ _ he
     exfalso

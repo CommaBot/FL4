@@ -318,7 +318,7 @@ theorem JSyscallA.faultNoDonA
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wall.1
   have J2 := J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
-    P1.1 P1.2.1 userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
+    P1.1 P1.2.1 userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
   exact ⟨σ2, s2, hspec, hp2, Q, Rl, J2⟩
 

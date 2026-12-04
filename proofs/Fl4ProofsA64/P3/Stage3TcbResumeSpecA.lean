@@ -36,7 +36,7 @@ structure SvKA (σ σ' : State Unit) : Prop where
   act : σ'.schedulerAction = .resumeCurThread → σ.schedulerAction = .resumeCurThread
   tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
     y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbPriority = x.tcbPriority ∧ y.tcbDomain = x.tcbDomain ∧
-    (y.tcbState = x.tcbState ∨ BlockedTsA y.tcbState = false)
+    (y.tcbState = x.tcbState ∨ BlockedTsA y.tcbState = false) ∧ (x.tcbFault = none → y.tcbFault = none)
   tcbB : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x)
   sc : ∀ p x n, σ.kheap p = some (.schedContext x n) → ∃ y, σ'.kheap p = some (.schedContext y n) ∧
     (scActive x = true → scActive y = true) ∧ y.scTcb = x.scTcb
@@ -45,13 +45,13 @@ structure SvKA (σ σ' : State Unit) : Prop where
   cons : σ'.consumedTime = σ.consumedTime
 
 instance : PreO SvKA :=
-  ⟨fun _ => ⟨rfl, rfl, rfl, rfl, id, fun _ x h => ⟨x, h, rfl, rfl, rfl, Or.inl rfl⟩, fun _ y h => ⟨y, h⟩,
+  ⟨fun _ => ⟨rfl, rfl, rfl, rfl, id, fun _ x h => ⟨x, h, rfl, rfl, rfl, Or.inl rfl, id⟩, fun _ y h => ⟨y, h⟩,
     fun _ x _ h => ⟨x, h, id, rfl⟩, rfl, rfl⟩, fun {a b c} h1 h2 => by
     refine ⟨h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cur.trans h1.cur, h2.idle.trans h1.idle,
       fun e => h1.act (h2.act e), fun p x h => ?_, fun p z h => ?_, fun p x n h => ?_, h2.csc.trans h1.csc, h2.cons.trans h1.cons⟩
-    · obtain ⟨y, hy, s1, p1, d1, t1⟩ := h1.tcb p x h
-      obtain ⟨z, hz, s2, p2, d2, t2⟩ := h2.tcb p y hy
-      refine ⟨z, hz, s2.trans s1, p2.trans p1, d2.trans d1, ?_⟩
+    · obtain ⟨y, hy, s1, p1, d1, t1, f1⟩ := h1.tcb p x h
+      obtain ⟨z, hz, s2, p2, d2, t2, f2⟩ := h2.tcb p y hy
+      refine ⟨z, hz, s2.trans s1, p2.trans p1, d2.trans d1, ?_, fun e => f2 (f1 e)⟩
       rcases t2 with t2 | t2
       · rcases t1 with t1 | t1
         · exact Or.inl (t2.trans t1)
@@ -67,7 +67,7 @@ instance : PreO SvKA :=
 theorem SvKA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (hp : σ.kheap p = some o)
     (ht : ∀ x, o = .tcb x → ∃ y, o' = .tcb y ∧ y.tcbSchedContext = x.tcbSchedContext ∧
       y.tcbPriority = x.tcbPriority ∧ y.tcbDomain = x.tcbDomain ∧
-      (y.tcbState = x.tcbState ∨ BlockedTsA y.tcbState = false))
+      (y.tcbState = x.tcbState ∨ BlockedTsA y.tcbState = false) ∧ (x.tcbFault = none → y.tcbFault = none))
     (htb : ∀ y, o' = .tcb y → ∃ x, o = .tcb x)
     (hs : ∀ x n, o = .schedContext x n → ∃ y, o' = .schedContext y n ∧ (scActive x = true → scActive y = true) ∧
       y.scTcb = x.scTcb) :
@@ -78,7 +78,7 @@ theorem SvKA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (hp : σ.k
       obtain ⟨y, rfl, r⟩ := ht x (Option.some.inj h)
       exact ⟨y, Function.update_self _ _ _, r⟩
     · exact ⟨x, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, rfl, rfl, rfl,
-        Or.inl rfl⟩
+        Or.inl rfl, id⟩
   · change Function.update σ.kheap p (some o') q = _ at h
     by_cases e : q = p
     · subst e; rw [Function.update_self] at h
@@ -96,7 +96,8 @@ theorem eq_svkA {α : Type} {m : NonDet (State Unit) α} (h : PresR (@Eq (State 
 
 theorem threadSet_svkA (f : Tcb → Tcb) (t : ObjRef)
     (hf : ∀ x, (f x).tcbSchedContext = x.tcbSchedContext ∧ (f x).tcbPriority = x.tcbPriority ∧
-      (f x).tcbDomain = x.tcbDomain ∧ ((f x).tcbState = x.tcbState ∨ BlockedTsA (f x).tcbState = false)) :
+      (f x).tcbDomain = x.tcbDomain ∧ ((f x).tcbState = x.tcbState ∨ BlockedTsA (f x).tcbState = false) ∧
+      (x.tcbFault = none → (f x).tcbFault = none)) :
     PresR SvKA (threadSet (Z := Unit) f t) := fun σ r hr => by
   obtain ⟨x, hx, e⟩ := threadSet_memA f t hr
   rw [e]
@@ -105,14 +106,14 @@ theorem threadSet_svkA (f : Tcb → Tcb) (t : ObjRef)
 theorem setThreadState_svkA (t : ObjRef) (ts : ThreadState) (hts : BlockedTsA ts = false) :
     PresR SvKA (setThreadState (Z := Unit) t ts) := by
   unfold setThreadState
-  refine PresR.bind (threadSet_svkA _ t fun _ => ⟨rfl, rfl, rfl, Or.inr hts⟩) (fun _ σ r hr => ?_)
+  refine PresR.bind (threadSet_svkA _ t fun _ => ⟨rfl, rfl, rfl, Or.inr hts, id⟩) (fun _ σ r hr => ?_)
   rw [setThreadStateAct_eq] at hr
   have e : r = ((), stsAct σ t) := hr
   rw [e]
   show SvKA σ (stsAct σ t)
   unfold stsAct
   split_ifs
-  · exact ⟨rfl, rfl, rfl, rfl, (fun h => nomatch h), fun _ x h => ⟨x, h, rfl, rfl, rfl, Or.inl rfl⟩,
+  · exact ⟨rfl, rfl, rfl, rfl, (fun h => nomatch h), fun _ x h => ⟨x, h, rfl, rfl, rfl, Or.inl rfl, id⟩,
       fun _ y h => ⟨y, h⟩, fun _ x _ h => ⟨x, h, id, rfl⟩, rfl, rfl⟩
   · exact PreO.refl _
 
@@ -216,27 +217,49 @@ theorem replyRemoveTcb_svkA (t rp : ObjRef) : PresR SvKA (replyRemoveTcb (Z := U
     exact PresR.bind (getSimpleKo_svkA _ _) (fun _ =>
       setSimpleKo_svkA _ _ _ (fun _ _ h => by cases h) (fun _ _ _ h => by cases h))
 
+theorem blockedCancelIpc_svkA (t : ObjRef) (ts : ThreadState) (ro : Option ObjRef) :
+    PresR SvKA (blockedCancelIpc (Z := Unit) ts t ro) := by
+  unfold blockedCancelIpc getBlockingObject
+  refine PresR.bind (eq_svkA (PresR.assertOpt _)) (fun _ => ?_)
+  refine PresR.bind (tcbEpDequeue_svkA _ _) (fun _ => ?_)
+  cases ro with
+  | none =>
+    show PresR SvKA (setThreadState t .inactive)
+    exact setThreadState_svkA _ _ rfl
+  | some r =>
+    show PresR SvKA (replyUnlinkTcb t r >>= fun _ => setThreadState t .inactive)
+    exact PresR.bind (replyUnlinkTcb_svkA _ _) (fun _ => setThreadState_svkA _ _ rfl)
+
 theorem cancelIpc_svkA (t : ObjRef) : PresR SvKA (cancelIpc (Z := Unit) t) := by
-  have blk : ∀ (ts : ThreadState) (ro : Option ObjRef), PresR SvKA (blockedCancelIpc (Z := Unit) ts t ro) := by
-    intro ts ro
-    unfold blockedCancelIpc getBlockingObject
-    refine PresR.bind (eq_svkA (PresR.assertOpt _)) (fun _ => ?_)
-    refine PresR.bind (tcbEpDequeue_svkA _ _) (fun _ => ?_)
-    cases ro with
-    | none =>
-      show PresR SvKA (setThreadState t .inactive)
-      exact setThreadState_svkA _ _ rfl
-    | some r =>
-      show PresR SvKA (replyUnlinkTcb t r >>= fun _ => setThreadState t .inactive)
-      exact PresR.bind (replyUnlinkTcb_svkA _ _) (fun _ => setThreadState_svkA _ _ rfl)
   unfold cancelIpc
   refine PresR.bind (getThreadState_svkA t) (fun ts => ?_)
-  refine PresR.bind (threadSet_svkA _ t fun _ => ⟨rfl, rfl, rfl, Or.inl rfl⟩) (fun _ => ?_)
+  refine PresR.bind (threadSet_svkA _ t fun _ => ⟨rfl, rfl, rfl, Or.inl rfl, fun _ => rfl⟩) (fun _ => ?_)
   cases ts <;> dsimp only <;> try exact PresR.pure _
   all_goals first
-    | exact blk _ _
+    | exact blockedCancelIpc_svkA _ _ _
     | exact replyRemoveTcb_svkA _ _
     | exact PresR.bind (tcbNtfnDequeue_svkA _ _) (fun _ => setThreadState_svkA _ _ rfl)
+
+/-- (ruling 14:18Z item 3) **`cancel_ipc` clears the thread's fault** (`threadSet tcbFault := none` runs before the
+`match`, `ipc.rs:242-245`), and the rest keeps it none (`SvKA.tcb`). -/
+theorem cancelIpc_faultNoneA {σ σ' : State Unit} (t : ObjRef) (hr : ((), σ') ∈ (cancelIpc (Z := Unit) t σ).1) :
+    ∀ y, σ'.kheap t = some (.tcb y) → y.tcbFault = none := by
+  unfold cancelIpc at hr
+  obtain ⟨ts, -, hr⟩ := eqPres_mem (by unfold getThreadState; exact threadGet_eqPres _ t) hr
+  obtain ⟨⟨⟨⟩, σ1⟩, h1, h2⟩ := mem_bindA.1 hr
+  obtain ⟨x, -, e1⟩ := threadSet_memA _ t h1
+  have hk1 : σ1.kheap t = some (.tcb { x with tcbFault := none }) := by
+    rw [show σ1 = _ from e1]; exact Function.update_self _ _ _
+  have fin : ∀ {m : NonDet (State Unit) Unit}, PresR SvKA m → ((), σ') ∈ (m σ1).1 →
+      ∀ y, σ'.kheap t = some (.tcb y) → y.tcbFault = none := fun hm hm1 y hy => by
+    obtain ⟨y', hy', -, -, -, -, hf⟩ := (hm σ1 _ hm1).tcb t _ hk1
+    rw [hy] at hy'; cases hy'; exact hf rfl
+  cases ts <;> dsimp only at h2
+  all_goals first
+    | exact fin (PresR.pure _) h2
+    | exact fin (blockedCancelIpc_svkA _ _ _) h2
+    | exact fin (replyRemoveTcb_svkA _ _) h2
+    | exact fin (PresR.bind (tcbNtfnDequeue_svkA _ _) (fun _ => setThreadState_svkA _ _ rfl)) h2
 
 theorem SchedValidA.svkA {σ σ' : State Unit} (h : SchedValidA σ) (k : SvKA σ σ') : SchedValidA σ' := by
   have act : ∀ p, ScActiveAtA σ p → ScActiveAtA σ' p := fun p ⟨y, n, e, a⟩ => by
@@ -256,7 +279,7 @@ theorem SchedValidA.svkA {σ σ' : State Unit} (h : SchedValidA σ) (k : SvKA σ
     rw [k.cur, k.rls]
     exact ⟨tc _ x sc e es a, n⟩
   · obtain ⟨x, hx⟩ := k.tcbB t y e1
-    obtain ⟨y', hy', s, -, -, st⟩ := k.tcb t x hx
+    obtain ⟨y', hy', s, -, -, st, -⟩ := k.tcb t x hx
     rw [e1] at hy'; cases hy'
     rcases st with st | st
     · exact act _ (h.blk t x sc hx (st ▸ e2) (s ▸ e3))
@@ -535,7 +558,6 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     (hN : ∀ n', x.tcbState = .blockedOnNotification n' → ∃ z, σ.kheap n' = some (.notification z))
     (hrep : RepOKA σ t) (htc : t ≠ σ.curThread) (hti : t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ t)
     (hlink : ∀ p, x.tcbSchedContext = some p → ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scTcb = some t)
-    (hfn : x.tcbFault = none)
     (hzc : x.tcbSchedContext = some σ.curSc → σ.consumedTime = 0)
     (hr : ((), σ') ∈ (fl4TcbRestart (Z := Unit) t σ).1) : LoopInvA σ' m n := by
   obtain ⟨σ1, σ2, h1, h2, h3⟩ := restart_partsA hk hs hr
@@ -543,8 +565,7 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
   have S1 := cancelIpc_svkA t _ _ h1
   obtain ⟨y, hy, -⟩ := S1.tcb _ _ hk
   obtain ⟨I2, e2⟩ := setRestart_invA I1 hy (by rw [S1.cur]; exact htc) (by rw [S1.idle]; exact hti) hidles
-    (by obtain ⟨y', hy', -, hf'⟩ := (cancelIpc_sstepA t σ _ h1).tcb t x hk
-        rw [hy] at hy'; cases hy'; exact hf' hfn) h2
+    (cancelIpc_faultNoneA t h1 y hy) h2
   have c2 : σ2.curThread = σ.curThread := by rw [e2]; exact S1.cur
   have i2 : σ2.idleThread = σ.idleThread := by rw [e2]; exact S1.idle
   have S2 : SvKA σ σ2 := PreO.trans S1 (setThreadState_svkA t .restart rfl _ _ h2)

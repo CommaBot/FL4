@@ -426,7 +426,7 @@ theorem JStage3A.prioEp_stepA
     exact K1.trans K2
   have sinv : SInvXA σ3 m n :=
     K.sinv J.sinv (fun _ _ h => h) (fun h => h) (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) hns
-  have sidle : SIdleA σ3 m n := K.sidle J.sidle (fun _ _ h => h)
+  have sidle : SIdleA σ3 m n := K.sidle J.sidle (fun _ _ h => h) (J.sidle.rdyA J.sinv)
   have rv : RunVcpuInv st Z.T s3 := fun u hu h0 => by
     have e1 : L.mem s3 (runVcpuA u) = L.mem s (runVcpuA u) := by
       unfold runVcpuA

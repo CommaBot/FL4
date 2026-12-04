@@ -322,7 +322,7 @@ theorem JStage3A.replyTmoBlkA
     (J.ntfn_ipcRFA wAll ht K15 HE5 wk15 hMs hMs') RS5
     (fun q' hq' dead c hc' hm => J.deadExt.reply q' hq' dead c hc' (sub c hc' q' hm))
     (Fl4ProofsA64.P3.SIKXA.ipcKeepN K15) idle
-    (J.tw_ipcRFA wAll ht) sinv (K15.sidle J.sidle notM) (J.runVcpu_ipcRFA wAll ht K15 HE5 hMv)
+    (J.tw_ipcRFA wAll ht) sinv (K15.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcRFA wAll ht K15 HE5 hMv)
     (J.blkQ_blkXA ht he K15 ⟨x1, _, B.atT⟩ ⟨_, B.atE, mem_specInsA.2 (Or.inl rfl)⟩ HE5 wk15) SV5
 
 end

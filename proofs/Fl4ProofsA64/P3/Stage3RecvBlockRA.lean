@@ -332,7 +332,7 @@ theorem JSyscallA.recvBlockRA
     (B.specSched hkt hk hkr) ssz (B.qblkR J.ipcSorted hkt hk hkr hq) hrt' (fun _ _ => by rw [B.machine])
     (fun _ _ => rfl) bxi sysl
     symL userOK j7 sr2 E2 ntfn (J.toJStage3A.reply_ipcA wI K) J.deadExt.reply K.ipcKeep (J.toJStage3A.tw_ipcA wI') sinv
-    (K.sidle J.sidle notM) (J.toJStage3A.runVcpu_ipcA wI' K E2 hMv) (J.toJStage3A.blkQ_recvRA htZ hp B K E2 wk)
+    (K.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.toJStage3A.runVcpu_ipcA wI' K E2 hMv) (J.toJStage3A.blkQ_recvRA htZ hp B K E2 wk)
     (B.schedValid J.schedValid hkt hk hkr hsca)
   refine ⟨s2, a, σ', hfl, hmem, ⟨xt, xr, hkc, hkr, by rw [ct, hσ']⟩, A64RelS3.ofJ J2,
     curW_keptA J.toJStage3A J2 B.curThread, ?_⟩

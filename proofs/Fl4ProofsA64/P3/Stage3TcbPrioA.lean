@@ -116,7 +116,7 @@ theorem JStage3A.prioG_stepA
   have K : IpcKeepA σ σ' :=
     ⟨fun p z h => by
       obtain ⟨w, hw, e⟩ := fwdT p z h
-      exact ⟨w, hw, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
+      exact ⟨w, hw, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
      fun p z k h => ⟨z, k, keepO _ _ h (fun _ c => by cases c), rfl⟩,
      fun p z k h => ⟨z, k, backO _ _ h (fun _ c => by cases c), rfl⟩⟩
   have rv : RunVcpuInv st Z.T s' := fun u hu h0 => by
@@ -336,7 +336,7 @@ theorem JSyscallA.setPrioInactiveA
   have hWidth : p.val < 256 := by
     obtain ⟨x, -, hw⟩ := J.mcp auth haT
     have hv : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
-    rw [hw] at hv
+    rw [hw.1] at hv
     exact Nat.lt_of_le_of_lt hv x.tcbMcpriority.isLt
   -- the target is in no ready queue
   have hon1 : L.mem s1 (affA t) = L.cpu s1 := by

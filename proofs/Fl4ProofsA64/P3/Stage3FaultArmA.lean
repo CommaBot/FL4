@@ -304,7 +304,7 @@ theorem JSyscallA.faultRecvA
   exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
     P1.1 P1.2.1 userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep
-    (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM) (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
+    (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv)) (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
 
 set_option maxHeartbeats 2000000 in
 /-- **A user or VM fault to a waiting receiver with a reply push and donation** (module docstring). -/
@@ -617,7 +617,7 @@ theorem JSyscallA.faultDonateA
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wall.1
   have J2 := J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
-    P1.1 P1.2.1 userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
+    P1.1 P1.2.1 userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
   rw [hscs] at J2
   exact ⟨σ2, s2, hspec, hp2, Q, Rl, r, hRrp, J2⟩
@@ -777,7 +777,7 @@ theorem JSyscallA.faultNullA
     ((QKeepA.upd hkx (QObjA.ofTcb (y := x2) rfl)).trans (QKeepA.of_kheap (by rw [hσ2, stsAct_kheap]; rfl) (by rw [hσ2]; exact ⟨by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl⟩)))
     (by rw [hσ2]; unfold stsAct; split_ifs <;> rfl) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1) P1.1 P1.2.1 userOK j7 sr2 E2
     ntfn (J.reply_ipcA wI0 K) K.ipcKeep (J.tw_ipcA wI) sinv
-    (K.sidle J.sidle notM) (J.runVcpu_ipcA wI K E2 hMv) (J.blkQ_ipcA K E2 wk after) sv
+    (K.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcA wI K E2 hMv) (J.blkQ_ipcA K E2 wk after) sv
 
 end
 

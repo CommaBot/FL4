@@ -45,7 +45,7 @@ theorem JSyscallA.replyFaultA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
     {r slot lbl len buf : U64} {grant blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
@@ -306,7 +306,7 @@ theorem JSyscallA.replyFaultA
     (RT := ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n hPl.ipa m a)
     (ar := ar) (a := a) (grant := grant) (n := n) J1.sr J1.ipcPlace
     J1.iplaced.e J1.ep J1.reply hr htZ hd htd hkd hk1 hcl hstd hks hq (J1.scCov.reply _)
-    (fun sc hsc _ => J1.scNZ sc hsc) hlocal unb hoff J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hmb
+    (fun sc hsc _ => J1.scNZ sc hsc) hlocal unb hoff J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hag hmb
     hidle' hfd hokS hvcS hwords
     (fun sc hsc y k hy => by
       obtain ⟨y', k', hy', hb⟩ := J1.sr.inv.back (specPtr d) xd sc hkd hsc
@@ -401,7 +401,7 @@ theorem JSyscallA.replyFaultDispA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
     {r slot lbl len buf : U64} {grant blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
@@ -423,7 +423,7 @@ theorem JSyscallA.replyFaultDispA
         ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1) := by
   obtain ⟨-, σ1, σ2, s2, -, -, hsp, hspec, hdec, Q, Rl, stack', J2⟩ :=
     J.replyFaultA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
-      hfm hCs h1 hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok
+      hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok
   exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
 
 end

@@ -515,7 +515,7 @@ theorem JStage3A.replyTmoRecvA
     (fun _ _ => rfl) bxi sysl symL userOK j7 HQ.sched HE5
     (J.ntfn_ipcRFA wAll ht K15 HE5 wk15 hMs (fun u hu hm x' hx' => (afterM u hu hm x' hx').2)) RS5
     (fun q' hq' dead c hc hm => J.deadExt.reply q' hq' dead c hc (sub c hc q' hm)) (Fl4ProofsA64.P3.SIKXA.ipcKeepN K15) idle
-    (J.tw_ipcRFA wAll ht) sinv (K15.sidle J.sidle notM) (J.runVcpu_ipcRFA wAll ht K15 HE5 hMv)
+    (J.tw_ipcRFA wAll ht) sinv (K15.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcRFA wAll ht K15 HE5 hMv)
     (J.blkQ_ipcMXA K15 HE5 wk15 afterM) SV5
 
 end

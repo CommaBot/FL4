@@ -472,7 +472,7 @@ theorem JSyscallA.sendRecvA
     · rw [h, hkt] at hy; cases hy; cases hs
     · rw [h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
   have sinv : SInvXA σ2 m n := by
-    refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_
+    refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · intro y hy dm pr hm
       rcases hy with rfl | rfl
       · refine J1.sinv.ctQ (by show σ.schedulerAction = .resumeCurThread; rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
@@ -488,6 +488,18 @@ theorem JSyscallA.sendRecvA
       cases hy
       exact ⟨xd, hkd⟩
     · exact J.noSwitch
+    · intro y hy hr
+      rcases hy with rfl | rfl
+      · have hnr : σ1.curThread ∉ σ1.releaseQueue := J.toJStage3EntryA.curInv.notRel
+        exact hnr (by rw [show σ1.curThread = specPtr t from ct]; exact hr)
+      · obtain ⟨x, hx, hrn⟩ := J1.sinv.rlsRun _ hr
+        rw [hkd] at hx; cases hx; rw [hstd] at hrn; cases hrn
+    · exact fun h => by cases h
+    · exact J1.sidle.rdyA J1.sinv
+    · refine K.mfA J1.sinv fun p hp x hx => ?_
+      rcases hp with rfl | rfl
+      · rw [hkt] at hx; cases hx; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> simp only [hxt] at h <;> cases h
+      · rw [hkd] at hx; cases hx; rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h
   have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s1 (stA u) ≠ sched.TS_RUNNING_VM := by
     intro u _ hu h
     rcases hu with e | e <;> rw [specPtr_inj e] at h
@@ -500,7 +512,7 @@ theorem JSyscallA.sendRecvA
   refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, ?_⟩
   exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi blk2) sysl symL
-    userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
+    userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
 
 end

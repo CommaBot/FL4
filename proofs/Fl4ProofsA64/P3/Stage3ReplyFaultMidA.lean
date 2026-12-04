@@ -48,7 +48,7 @@ theorem replyFault_midA {σ σ1 σ2 σ3 σ3c σ4 : State Unit} {m : McState} {n 
     cases hx
     rw [hst] at hs
     cases hs
-  obtain ⟨S1, P1, hsc1⟩ := replyRemove_keepA (i := σ.idleThread) (t := t) rfl hI hti hkt h1
+  obtain ⟨S1, P1, hsc1, BK1⟩ := replyRemove_keepA (i := σ.idleThread) (t := t) rfl hI hti hkt h1
   have F1 : FIA σ1 := replyRemove_fia t r σ ⟨SchedValidA.toFIA hV, hD⟩ _ h1
   have B1 : BAs [t] σ1 := fun u hu x1 sc hx1 hs => by
     obtain rfl := List.mem_singleton.1 hu

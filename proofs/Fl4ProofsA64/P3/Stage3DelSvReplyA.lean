@@ -26,6 +26,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 
+set_option maxHeartbeats 1600000 in
 theorem replyArm_tmA (r : ObjRef) (final : Bool) : NdTmA (NonDet.when final (do
     let tptr ← getReplyTcb (Z := Unit) r
     match tptr with
@@ -45,6 +46,7 @@ theorem fl4FinaliseCap_reply_tmA (r : ObjRef) (rt : CapRights) (d : Bool) (cap :
   unfold finaliseCap
   exact NdTmA.bind (replyArm_tmA r d) fun _ => NdTmA.npure _
 
+set_option maxHeartbeats 1600000 in
 theorem fastFinalise_tmA (c : Cap) (d : Bool) : NdTmA (fastFinalise (Z := Unit) c d) := by
   cases c <;> unfold fastFinalise <;> try exact NdTmA.fail
   case nullCap => exact NdTmA.npure _

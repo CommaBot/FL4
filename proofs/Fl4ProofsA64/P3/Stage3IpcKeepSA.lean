@@ -1016,7 +1016,7 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
     (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
     (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
-      x.tcbSchedContext = x'.tcbSchedContext)
+      x.tcbSchedContext = x'.tcbSchedContext ∨ x'.tcbSchedContext = none)
     (hRdy : RdyA σ)
     (hMf : ∀ p, M p → ∀ x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbFault ≠ none →
       FaultStA y.tcbState) : SInvXA σ' m n := by
@@ -1090,7 +1090,8 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
         obtain ⟨x, hx0, g⟩ := R.tcbB hx
         have hr0 := R.rls t hr
         have es : x.tcbSchedContext = x'.tcbSchedContext :=
-          g.sc.elim (fun a => a.symm) (fun d => hbind d.1 t hr0 x x' hx0 hx)
+          g.sc.elim (fun a => a.symm) (fun d => (hbind d.1 t hr0 x x' hx0 hx).resolve_right
+            (by rw [e']; exact Option.some_ne_none _))
         rw [hcons]
         exact h.zc t x hx0 (by rw [es, e', hcsc]) hr0
       rlsRun := fun t ht => by
@@ -1106,6 +1107,16 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
         · have h0 := h.faultSt p x hx (fun e => hf (g.fault.trans e))
           rw [g.st.resolve_right fun b => hM b.1]
           exact h0 }
+
+/-- (item 11) `SIKA.sinv`'s `hMf` when no mover starts in a `FaultStA` state: `SIKA` keeps faults, and
+`FaultStOkA` gives such a mover none. -/
+theorem SIKA.mfA {σ σ' : State Unit} {m : McState} {n : Nat} {i : ObjRef} (R : SIKA i M N don σ σ')
+    (h : SInvXA σ m n) (hM : ∀ p, M p → ∀ x, σ.kheap p = some (.tcb x) → ¬ FaultStA x.tcbState) :
+    ∀ p, M p → ∀ x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbFault ≠ none →
+      FaultStA y.tcbState := fun p hp x y hx hy hf => by
+  obtain ⟨x0, hx0, g⟩ := R.tcbB hy
+  rw [hx] at hx0; cases hx0
+  exact absurd (g.fault.trans (FaultStOkA.none h.faultSt hx (hM p hp x hx))) hf
 
 /-- **`SIdleA`** across an `SIKA` step. -/
 theorem SIKA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idleThread M N don σ σ')

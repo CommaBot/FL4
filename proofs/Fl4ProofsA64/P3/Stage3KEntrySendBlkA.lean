@@ -576,7 +576,7 @@ theorem JStage3A.chargeSendBlkA
     (J.sys.ent.user.ksb w14.1) (J.j7_stepNUA w14N hXv7 τ4) H4.sched HE4
     (J.ntfn_ipcXMA w14I htZ K14 HE4 wk hMs hMs')
     (J.reply_ipcXA w14I htZ K14) J.deadExt.reply (SIKXA.ipcKeepN K14) idle (J.tw_ipcXA w14I htZ) sinv
-    (K14.sidle J.sidle notM) (J.runVcpu_ipcXA w14I htZ K14 HE4 hMv) (J.blkQ_blkXA htZ he K14 atT4 atE4 HE4 wk) SV4
+    (K14.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcXA w14I htZ K14 HE4 hMv) (J.blkQ_blkXA htZ he K14 atT4 atE4 HE4 wk) SV4
 
 end
 

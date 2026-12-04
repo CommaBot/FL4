@@ -220,7 +220,7 @@ theorem JStage3A.sendBlkA
     exact ⟨y, hy⟩
   exact J.of_ipcStepUSA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN (B.specSched hkt hk) hz
     (B.qblk J.ipcSorted hkt hk hq) (fun _ _ => by rw [B.machine]) (fun _ _ => rfl) bxi sysl symL userOK j7
-    sr2 E2 ntfn (J.reply_ipcA wI K) J.deadExt.reply K.ipcKeep (J.tw_ipcA wI') sinv (K.sidle J.sidle notM)
+    sr2 E2 ntfn (J.reply_ipcA wI K) J.deadExt.reply K.ipcKeep (J.tw_ipcA wI') sinv (K.sidle J.sidle notM (J.sidle.rdyA J.sinv))
     (J.runVcpu_ipcA wI' K E2 hMv) (J.blkQ_sendA ht hp B K E2 wk) (B.schedValid J.schedValid hkt hk hsc)
 
 end

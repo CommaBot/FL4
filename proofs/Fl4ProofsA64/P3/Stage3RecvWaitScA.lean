@@ -279,7 +279,7 @@ theorem JSyscallA.waitBlockScA
     intro y hy dm pr
     rw [show y = specPtr t from hy]
     exact hRun.2.1.1 dm pr
-  have sidle0 := K0.sidle J.sidle notM
+  have sidle0 := K0.sidle J.sidle notM (J.sidle.rdyA J.sinv)
   have atp : σ'.kheap (specPtr p) = some (.notification y4) := B.atN
   have eid : σ'.idleThread = σt.idleThread := by rw [eσ]; rfl
   have etm : σ'.curTime = σt.curTime := by rw [eσ]; rfl
@@ -470,7 +470,19 @@ theorem JSyscallA.waitBlockScA
   have hMq : ∀ y, M y → ∀ d p', y ∉ σ'.readyQueues d p' := fun y hy dm pr => by
     rw [show y = specPtr t from hy, B.readyQueues]; exact hRun.2.1.1 dm pr
   have sinv5 := K45.sinv sinv notM hMI hMq (fun _ h => h.elim) (fun _ h => h.elim) hns4
-  have sidle5 := K45.sidle sidle notM
+    (fun y hy hr => by
+      obtain ⟨x, hx, hrn⟩ := sinv.rlsRun y hr
+      rw [show y = specPtr t from hy, hkt4] at hx; cases hx; cases hrn)
+    (fun _ u _ x x' hx hx' => by
+      rcases unbWait_casesA hNT hx' with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, e⟩
+      · cases e; exact Or.inr rfl
+      · cases e
+      · rw [hx] at e; cases e; exact Or.inl rfl)
+    (sidle.rdyA sinv)
+    (K45.mfA sinv fun p hp x hx => by
+      rw [show p = specPtr t from hp, hkt4] at hx; cases hx
+      rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h)
+  have sidle5 := K45.sidle sidle notM (sidle.rdyA sinv)
   have HS5 := HS.trans (unbWait_specSchedA hNT hkt4 hks4)
   have ssz5 : SSzA σ (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) := fun q y k h => by
     obtain ⟨y1, h1⟩ := ssz45 q y k h

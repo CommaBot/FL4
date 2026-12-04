@@ -99,7 +99,20 @@ theorem SInvXA.ofFaultClr {m : McState} {n : Nat} (h : SInvXA σ m n) (hk : σ.k
         obtain ⟨z', e', -⟩ := tcbK _ z e
         exact ⟨z', e'⟩
       rpos := fun p y k e a => h.rpos p y k ((faultClrA_sc hk).1 e) a
-      irqN := h.irqN.updTcbA hk rfl }
+      irqN := h.irqN.updTcbA hk rfl
+      zc := fun u y e hs hr => by
+        by_cases hu : u = t
+        · subst hu; rw [faultClrA_at] at e; cases e; exact h.zc u x hk hs hr
+        · rw [faultClrA_ne hu] at e; exact h.zc u y e hs hr
+      rlsRun := fun u hr => by
+        obtain ⟨z, e, r⟩ := h.rlsRun u hr
+        obtain ⟨z', e', f, -⟩ := tcbK _ z e
+        exact ⟨z', e', by rw [f]; exact r⟩
+      curScReady := fun hc y k e ha => h.curScReady hc y k ((faultClrA_sc hk).1 e) ha
+      faultSt := fun p y e hf => by
+        by_cases hp : p = t
+        · subst hp; rw [faultClrA_at] at e; cases e; exact absurd rfl hf
+        · rw [faultClrA_ne hp] at e; exact h.faultSt p y e hf }
 
 theorem SIdleA.ofFaultClr {m : McState} {n : Nat} (h : SIdleA σ m n) (hk : σ.kheap t = some (.tcb x)) :
     SIdleA (faultClrA σ t x) m n := by
@@ -139,15 +152,16 @@ theorem SIKA.clrA {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} {σ σ' : St
       have o := R.obj p
       rw [hx, hy] at o
       have key : TcbIpcA i M don p x y → TcbIpcA i M don p { x with tcbFault := none } { y with tcbFault := none } :=
-        fun g => ⟨rfl, g.frame, g.buf, g.mcp, g.yt, g.caps, g.st, g.sc, g.vcpu⟩
+        fun g => ⟨rfl, g.frame, g.buf, g.mcp, g.yt, g.caps, g.st, g.sc, g.vcpu, g.flags⟩
       cases o with
       | same => exact .same _
       | tcb _ _ g => exact .tcb _ _ (key g)
     · rw [faultClrA_ne h, faultClrA_ne h]
       exact R.obj p
-  · have g0 : IdleRdyA σ := fun z k hz => g z k ((faultClrA_sc hx).2 hz)
-    have g1 := R.rdy g0
-    exact fun z k hz => g1 z k ((faultClrA_sc hy).1 hz)
+  · obtain ⟨g0, g0c⟩ := g
+    have g1 := R.rdy ⟨fun z k hz => g0 z k ((faultClrA_sc hx).2 hz),
+      fun hc z k hz ha => g0c hc z k ((faultClrA_sc hx).2 hz) ha⟩
+    exact ⟨fun z k hz => g1.1 z k ((faultClrA_sc hy).1 hz), fun hc z k hz ha => g1.2 hc z k ((faultClrA_sc hy).1 hz) ha⟩
 
 /-- `SInvXA` across an `SIKA` step whose new queue members or switch targets, if any, are runnable. -/
 theorem SIKA.sinvQA {σ σ' : State Unit} {M N : ObjRef → Prop} {don : Bool} {m : McState} {n : Nat}
@@ -158,7 +172,13 @@ theorem SIKA.sinvQA {σ σ' : State Unit} {M N : ObjRef → Prop} {don : Bool} {
       (((∃ d p, y ∈ σ'.readyQueues d p) ∨ σ'.schedulerAction = .switchThread y) →
         ∀ z, σ'.kheap y = some (.tcb z) → runnable z.tcbState = true))
     (hN' : ∀ y, N y → ∃ z, σ.kheap y = some (.tcb z))
-    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) : SInvXA σ' m n := by
+    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
+    (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
+      x.tcbSchedContext = x'.tcbSchedContext ∨ x'.tcbSchedContext = none)
+    (hRdy : RdyA σ)
+    (hMf : ∀ p, M p → ∀ x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbFault ≠ none →
+      FaultStA y.tcbState) : SInvXA σ' m n := by
   let N' : ObjRef → Prop := fun y => N y ∧ ((∃ d p, y ∈ σ'.readyQueues d p) ∨ σ'.schedulerAction = .switchThread y)
   have R' : SIKA σ.idleThread M N' don σ σ' := by
     refine ⟨R.frame, R.obj, fun d p y hy => ?_, R.rls, ?_, R.rdy⟩
@@ -171,7 +191,7 @@ theorem SIKA.sinvQA {σ σ' : State Unit} {M N : ObjRef → Prop} {don : Bool} {
       · exact Or.inr (Or.inl a)
       · exact Or.inr (Or.inr ⟨y, ⟨ny, Or.inr a⟩, a⟩)
   exact R'.sinv h hMi hMI hMq (fun y e => ⟨(hN y e.1).1, (hN y e.1).2.1, (hN y e.1).2.2.1, (hN y e.1).2.2.2 e.2⟩)
-    (fun y e => hN' y e.1) hsw
+    (fun y e => hN' y e.1) hsw hMrls hbind hRdy hMf
 
 /-- **The spec keeps of a Reply to a faulted caller** (module docstring). `σ1 .. σ4`: after `reply_remove`, the
 refill test, the register writes, the fault clear (`σ3c`) and the state write; `σ5`: after the tail. -/
@@ -191,6 +211,8 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
     (h4 : ((), σ4) ∈ (setThreadState (Z := Unit) t ts σ3c).1)
     (hstate : ∀ z, σ4.kheap t = some (.tcb z) → z.tcbState = ts)
     (hidle4 : ts = .inactive → (∀ d p, t ∉ σ4.readyQueues d p) ∧ σ4.schedulerAction ≠ .switchThread t)
+    (hsuf4 : ∀ x p y k, σ4.kheap t = some (.tcb x) → x.tcbSchedContext = some p →
+      σ4.kheap p = some (.schedContext y k) → scActive y = true → fl4RefillSufficient 0 (refillHd y) = true)
     {fault : Option Fault} (h5 : ((), σ5) ∈ (replyTailSpecA t fault σ4).1)
     (hto : ¬ ReplyTmoCondA σ4 t fault) :
     IpcKeepA (faultClrA σ t xt) σ5 ∧ SInvXA σ5 m n ∧ SIdleA σ5 m n ∧ SchedValidA σ5 ∧ QSendA σ σ5 ∧ RepSubA σ σ5 ∧
@@ -212,7 +234,7 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
     rw [hst] at hs
     cases hs
   -- `reply_remove`, the refill test and the register writes
-  obtain ⟨S1, P1, hsc1⟩ := replyRemove_keepA (i := σ.idleThread) (t := t) rfl hI hti hkt h1
+  obtain ⟨S1, P1, hsc1, BK1⟩ := replyRemove_keepA (i := σ.idleThread) (t := t) rfl hI hti hkt h1
   have F1 : FIA σ1 := replyRemove_fia t r σ ⟨SchedValidA.toFIA hV, hD⟩ _ h1
   have B1 : BAs [t] σ1 := fun u hu x1 sc hx1 hs => by
     obtain rfl := List.mem_singleton.1 hu
@@ -272,12 +294,33 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
   have inv0 : SInvXA (faultClrA σ t xt) m n := Sched.SInvXA.ofFaultClr hinv hkt
   have idl0 : SIdleA (faultClrA σ t xt) m n := Sched.SIdleA.ofFaultClr hI hkt
   have hqs : ∀ y, y = t → ∀ d p, y ∉ σ.readyQueues d p := fun y e => e ▸ hnq
+  have hMrls : ∀ y, y = t → y ∉ (faultClrA σ t xt).releaseQueue := fun y e hr => by
+    obtain ⟨x, hx, hrn⟩ := hinv.rlsRun y hr
+    rw [e, hkt] at hx; cases hx
+    rw [hst] at hrn; cases hrn
+  have BK4 : BindKA t (faultClrA σ t xt) σ4 :=
+    PreO.trans (BindKA.ofEqOff (fun p hp => (faultClrA_ne hp).symm) (fun _ _ => ⟨xt, hkt⟩))
+      (PreO.trans BK1 (PreO.trans (BindKA.ofSik S13) (PreO.trans
+        (BindKA.ofEqOff (fun p hp => by rw [e3]; exact faultClrA_ne hp) (fun _ _ => ⟨x3, hx3⟩)) (BindKA.ofSik S4))))
   have sinv : ∀ σ', SIKA σ.idleThread (· = t) (· = t) true (faultClrA σ t xt) σ' → σ'.kheap = σ4.kheap →
       (ts = .inactive → (∀ d p, t ∉ σ'.readyQueues d p) ∧ σ'.schedulerAction ≠ .switchThread t) →
       SInvXA σ' m n := fun σ' R hk hin => by
     refine Sched.SIKA.sinvQA (σ := faultClrA σ t xt) R inv0 (fun c hc e => hidl c hc e) (fun e => hti e.symm) hqs
       (fun y e => ⟨e ▸ hcur, e ▸ hti, fun c hc a => hidl c hc (a.trans e), fun q z hz => ?_⟩)
-      (fun y e => e ▸ ⟨_, faultClrA_at⟩) hsw
+      (fun y e => e ▸ ⟨_, faultClrA_at⟩) hsw hMrls
+      (fun _ u hu x x' hx hx' => by
+        rw [hk] at hx'
+        obtain ⟨x0, hx0, g⟩ := BK4 u x' hx'
+        rw [hx] at hx0; cases hx0
+        rcases g with g | g | g
+        · exact absurd hu (hMrls u g)
+        · exact Or.inl g.symm
+        · exact Or.inr g)
+      (idl0.rdyA inv0)
+      (fun p e x y hx hy hf => by
+        obtain ⟨x0, hx0, g⟩ := R.tcbB hy
+        rw [e, faultClrA_at] at hx0; cases hx0
+        exact absurd g.fault hf)
     rcases hts with h | h
     · rw [e, hk] at hz
       rw [hstate z hz, h]
@@ -286,7 +329,7 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
       rcases q with ⟨d, p, q⟩ | q
       · exact absurd (e ▸ q) (a d p)
       · exact absurd (e ▸ q) b
-  have sidle4 : SIdleA σ4 m n := S04c.sidle idl0 (fun c hc e => hidl c hc e)
+  have sidle4 : SIdleA σ4 m n := S04c.sidle idl0 (fun c hc e => hidl c hc e) (idl0.rdyA inv0)
   -- the caller's SC and handler at the tail
   obtain ⟨x4, hx4, g4⟩ := S04c.tcbF (faultClrA_at (σ := σ) (t := t) (x := xt))
   have link : ∀ p y k, x4.tcbSchedContext = some p → σ4.kheap p = some (.schedContext y k) →
@@ -384,7 +427,9 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
         have PQ : PostQA t σ4 σ5 := postpone_postqA hk hlink h9
         have fr := PQ.frame
         have hk5 : σ5.kheap = σ4.kheap := by rw [fr]
-        refine ⟨hk5, by rw [fr], by rw [fr], (sinv σ4 S04c rfl (notIn _)).postq PQ ⟨x4, hx4⟩, ?_,
+        refine ⟨hk5, by rw [fr], by rw [fr], (sinv σ4 S04c rfl (notIn _)).postq PQ ⟨x4, hx4, etst ▸ hg.2⟩
+          (postq_zcA (sinv σ4 S04c rfl (notIn _)) hx4 eo.symm hk (F4.2 _ (List.mem_singleton_self _) x4 p0 hx4 eo.symm)
+            hsuf4 (by rw [← enow]; exact hrf)), ?_,
           (inferInstance : QInst (postpone (Z := Unit) p0)).pres σ4 _ h9, SPresInst.pres σ4 _ h9⟩
         have hD4 : RqDomPrio σ4 := by
           intro f d q z hz hm

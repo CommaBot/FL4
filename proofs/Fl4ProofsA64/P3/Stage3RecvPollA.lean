@@ -205,7 +205,7 @@ theorem JStage3A.of_badgeA
     exact ⟨key _ (Or.inr (by simp [layout.reply.NEXT])), key _ (Or.inl (by simp [layout.reply.PREV]))⟩
   have sinv : SInvXA σ' m n :=
     K.sinv J.sinv (fun _ _ h => h) id (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) hsw
-  have sidle : SIdleA σ' m n := K.sidle J.sidle (fun _ _ h => h)
+  have sidle : SIdleA σ' m n := K.sidle J.sidle (fun _ _ h => h) (J.sidle.rdyA J.sinv)
   have rv : RunVcpuInv st Z.T s' := fun u hu h => by
     have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := tcbW u hu _ (by simp) (by simp) (by simp)
     have e2 : L.mem s' (stA u) = L.mem s (stA u) := by

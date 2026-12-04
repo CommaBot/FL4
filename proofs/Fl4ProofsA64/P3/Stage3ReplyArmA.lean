@@ -90,7 +90,7 @@ theorem JSyscallA.replyLiveA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
     {r slot lbl len buf : U64} {grant blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
@@ -307,7 +307,7 @@ theorem JSyscallA.replyLiveA
     (RT := ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n hPl.ipa m a) J1.sr J1.ipcPlace
     J1.iplaced.e J1.ep J1.reply hr htZ hd htd hkd hk1 hcl hstd hks hq (J1.scCov.reply _)
     (fun sc hsc _ => J1.scNZ sc hsc) hlocal unb hoff J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hsndx.1 hsndx.2
-    (J1.bufFrameA hd hkd true) (J1.bufAlign0A hd hkd true) hmb
+    (J1.bufFrameA hd hkd true) (J1.bufAlign0A hd hkd true) hag hmb
     hidle'
     hfd
     (fun sc hsc y k hy => by

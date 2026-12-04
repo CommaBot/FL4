@@ -251,7 +251,7 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
     (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
     (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
-      x.tcbSchedContext = x'.tcbSchedContext)
+      x.tcbSchedContext = x'.tcbSchedContext ∨ x'.tcbSchedContext = none)
     (hcons : σ'.consumedTime = σ.consumedTime ∨ σ'.consumedTime = 0) (hRdy : RdyA σ)
     (hF : FaultStOkA σ') : SInvXA σ' m n := by
   have e := R.frame
@@ -324,7 +324,8 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
         · obtain ⟨x, hx0, g⟩ := R.tcbB hx
           have hr0 := R.rls t hr
           have es : x.tcbSchedContext = x'.tcbSchedContext :=
-            g.sc.elim (fun a => a.symm) (fun d => hbind d.1 t hr0 x x' hx0 hx)
+            g.sc.elim (fun a => a.symm) (fun d => (hbind d.1 t hr0 x x' hx0 hx).resolve_right
+              (by rw [e']; exact Option.some_ne_none _))
           rw [hc]
           exact h.zc t x hx0 (by rw [es, e', hcsc]) hr0
         · exact hc
