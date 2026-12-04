@@ -1967,3 +1967,4 @@ import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3SchedTailQA
 import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
+import Fl4ProofsA64.P3.Stage3SortInsA
