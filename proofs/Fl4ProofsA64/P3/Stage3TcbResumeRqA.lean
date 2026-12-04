@@ -379,8 +379,19 @@ theorem JStage3A.restartStopped_stepA
   have K : SStepA σ σ2 := restart_sstepA hk hs hmem
   have KB : BlkOthA (specPtr t) σ σ2 := restart_blkOthA hk hs (fun e' he => (hE e' he).2)
     (fun n' he => (hN n' he).2.imp fun _ h => h.1) hmem
+  have hlink : ∀ p, x.tcbSchedContext = some p → ∃ y k, σ.kheap p = some (.schedContext y k) ∧
+      y.scTcb = some (specPtr t) := fun p ep => J.sr.inv.back _ _ _ hk ep
+  have hzc : x.tcbSchedContext = some σ.curSc → σ.consumedTime = 0 := fun e => by
+    exfalso
+    obtain ⟨y, k, hy, l⟩ := hlink _ e
+    obtain ⟨ct, hct, hsc, -⟩ := J.curInv.tcb
+    obtain ⟨y2, n2, hy2, l2⟩ := J.sr.inv.back _ _ _ hct hsc
+    rw [hy] at hy2
+    obtain ⟨e1, -⟩ := KernelObject.schedContext.inj (Option.some.inj hy2)
+    subst e1
+    exact htc (Option.some.inj (l.symm.trans l2))
   have I := restart_invA (m := m) (n := n) ⟨J.sinv, J.sidle, sact⟩ ns hk hs (fun e' he => (hE e' he).2)
-    (fun n' he => (hN n' he).2.imp fun _ h => h.1) hrep htc hti hidles hmem
+    (fun n' he => (hN n' he).2.imp fun _ h => h.1) hrep htc hti hidles hlink hzc hmem
   have V := restart_validIA J.schedValid (Sched.JStage3A.rqDomPrioA J) hk hs htc
     (fun p ep => J.sr.inv.back _ _ _ hk ep) hmem
   obtain ⟨y', hy', hys⟩ := hy hs

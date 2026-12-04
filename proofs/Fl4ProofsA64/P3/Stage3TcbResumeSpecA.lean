@@ -40,12 +40,15 @@ structure SvKA (σ σ' : State Unit) : Prop where
   tcbB : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x)
   sc : ∀ p x n, σ.kheap p = some (.schedContext x n) → ∃ y, σ'.kheap p = some (.schedContext y n) ∧
     (scActive x = true → scActive y = true) ∧ y.scTcb = x.scTcb
+  /-- (item 11, integration round 2) The current SC and the consumed time are kept. -/
+  csc : σ'.curSc = σ.curSc
+  cons : σ'.consumedTime = σ.consumedTime
 
 instance : PreO SvKA :=
   ⟨fun _ => ⟨rfl, rfl, rfl, rfl, id, fun _ x h => ⟨x, h, rfl, rfl, rfl, Or.inl rfl⟩, fun _ y h => ⟨y, h⟩,
-    fun _ x _ h => ⟨x, h, id, rfl⟩⟩, fun {a b c} h1 h2 => by
+    fun _ x _ h => ⟨x, h, id, rfl⟩, rfl, rfl⟩, fun {a b c} h1 h2 => by
     refine ⟨h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cur.trans h1.cur, h2.idle.trans h1.idle,
-      fun e => h1.act (h2.act e), fun p x h => ?_, fun p z h => ?_, fun p x n h => ?_⟩
+      fun e => h1.act (h2.act e), fun p x h => ?_, fun p z h => ?_, fun p x n h => ?_, h2.csc.trans h1.csc, h2.cons.trans h1.cons⟩
     · obtain ⟨y, hy, s1, p1, d1, t1⟩ := h1.tcb p x h
       obtain ⟨z, hz, s2, p2, d2, t2⟩ := h2.tcb p y hy
       refine ⟨z, hz, s2.trans s1, p2.trans p1, d2.trans d1, ?_⟩
@@ -69,7 +72,7 @@ theorem SvKA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (hp : σ.k
     (hs : ∀ x n, o = .schedContext x n → ∃ y, o' = .schedContext y n ∧ (scActive x = true → scActive y = true) ∧
       y.scTcb = x.scTcb) :
     SvKA σ { σ with kheap := Function.update σ.kheap p (some o') } := by
-  refine ⟨rfl, rfl, rfl, rfl, id, fun q x h => ?_, fun q y h => ?_, fun q x n h => ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, id, fun q x h => ?_, fun q y h => ?_, fun q x n h => ?_, rfl, rfl⟩
   · by_cases e : q = p
     · subst e; rw [hp] at h
       obtain ⟨y, rfl, r⟩ := ht x (Option.some.inj h)
@@ -110,7 +113,7 @@ theorem setThreadState_svkA (t : ObjRef) (ts : ThreadState) (hts : BlockedTsA ts
   unfold stsAct
   split_ifs
   · exact ⟨rfl, rfl, rfl, rfl, (fun h => nomatch h), fun _ x h => ⟨x, h, rfl, rfl, rfl, Or.inl rfl⟩,
-      fun _ y h => ⟨y, h⟩, fun _ x _ h => ⟨x, h, id, rfl⟩⟩
+      fun _ y h => ⟨y, h⟩, fun _ x _ h => ⟨x, h, id, rfl⟩, rfl, rfl⟩
   · exact PreO.refl _
 
 theorem updateSchedContext_svkA (p : ObjRef) (f : SchedContext → SchedContext)
@@ -485,6 +488,8 @@ theorem setRestart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRe
 
 /-- **`sched_context_resume` (FL4's)** keeps the loop invariants. -/
 theorem fl4SchedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
+    (hz : ∀ y k t' x', σ.kheap p = some (.schedContext y k) → y.scTcb = some t' → σ.kheap t' = some (.tcb x') →
+      x'.tcbSchedContext = some σ.curSc → σ.consumedTime = 0)
     {r : Unit × State Unit} (hr : r ∈ (fl4SchedContextResume (Z := Unit) p σ).1) : RStepA m n σ r.2 := by
   unfold fl4SchedContextResume at hr
   obtain ⟨sc, hsc, hr⟩ := eqPres_mem (getSchedContext_eqPres p) hr
@@ -516,7 +521,8 @@ theorem fl4SchedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : S
       cases hy
       rw [etp] at ht'
       cases ht'
-      exact schedulable_tcbA (by rw [← es]; exact hsch)
+      obtain ⟨-, -, x1, hx1, hrun1⟩ := schedulable_actA (by rw [← es]; exact hsch)
+      exact ⟨x1, hx1, hrun1, fun e => hz _ k' _ x1 hk etp hx1 e⟩
     · exact refl hr
   · exact refl hr
 
@@ -527,6 +533,8 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     (hE : ∀ e', epBlocked x.tcbState = some e' → ∃ z, σ.kheap e' = some (.endpoint z) ∧ t ∈ z.epQueue)
     (hN : ∀ n', x.tcbState = .blockedOnNotification n' → ∃ z, σ.kheap n' = some (.notification z))
     (hrep : RepOKA σ t) (htc : t ≠ σ.curThread) (hti : t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ t)
+    (hlink : ∀ p, x.tcbSchedContext = some p → ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scTcb = some t)
+    (hzc : x.tcbSchedContext = some σ.curSc → σ.consumedTime = 0)
     (hr : ((), σ') ∈ (fl4TcbRestart (Z := Unit) t σ).1) : LoopInvA σ' m n := by
   obtain ⟨σ1, σ2, h1, h2, h3⟩ := restart_partsA hk hs hr
   have I1 := (cancelIpc_invA h ns hk hE hN hrep h1).1
@@ -535,7 +543,14 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
   obtain ⟨I2, e2⟩ := setRestart_invA I1 hy (by rw [S1.cur]; exact htc) (by rw [S1.idle]; exact hti) hidles h2
   have c2 : σ2.curThread = σ.curThread := by rw [e2]; exact S1.cur
   have i2 : σ2.idleThread = σ.idleThread := by rw [e2]; exact S1.idle
-  obtain ⟨sc, -, h3⟩ := eqPres_mem (by unfold getTcbObjRef; exact threadGet_eqPres _ t) h3
+  have S2 : SvKA σ σ2 := PreO.trans S1 (setThreadState_svkA t .restart rfl _ _ h2)
+  obtain ⟨y2, hy2, ysc2, -⟩ := S2.tcb _ _ hk
+  obtain ⟨sc, hsc, h3⟩ := eqPres_mem (by unfold getTcbObjRef; exact threadGet_eqPres _ t) h3
+  have esc : sc = x.tcbSchedContext := by
+    have e : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext t σ2 = ({(y2.tcbSchedContext, σ2)}, False) :=
+      threadGet_eqSc _ hy2
+    rw [e] at hsc
+    exact (congrArg Prod.fst (show (sc, σ2) = (y2.tcbSchedContext, σ2) from hsc)).trans ysc2
   obtain ⟨⟨⟨⟩, σ3⟩, h4, h3⟩ := mem_bindA.1 h3
   have R3 : RefK σ2 σ3 := ifCondRefillUnblockCheck_refK _ _ _ _ _ h4
   have I3 := I2.refK R3
@@ -547,7 +562,24 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     | none =>
       have e : ((), σ4) = ((), σ3) := h5
       cases e; exact RStepA.refl I3
-    | some p => exact fl4SchedContextResume_stepA p I3 h5
+    | some p =>
+      refine fl4SchedContextResume_stepA p I3 (fun y' k' t' x' hy' ht' hx' hxs => ?_) h5
+      obtain ⟨w, k, hw, l⟩ := hlink p esc.symm
+      obtain ⟨w2, hw2, -, l2⟩ := S2.sc p w k hw
+      obtain ⟨w3, hw3, g3⟩ := (R3.2.1 p).scF hw2
+      rw [hw3] at hy'
+      cases hy'
+      have et : t' = t := Option.some.inj (ht'.symm.trans (g3.1.trans (l2.trans l)))
+      subst et
+      obtain ⟨xb, hxb, g⟩ := (R3.2.1 t').tcbB hx'
+      rw [hy2] at hxb
+      cases hxb
+      have e1 : x'.tcbSchedContext = x.tcbSchedContext := g.2.1.trans ysc2
+      have hc3 : σ3.curSc = σ.curSc := by rw [R3.1]; exact S2.csc
+      rw [hc3, e1] at hxs
+      have hn3 : σ3.consumedTime = σ.consumedTime := by rw [R3.1]; exact S2.cons
+      rw [hn3]
+      exact hzc hxs
   unfold testPossibleSwitchTo at h3
   obtain ⟨b, hb, h3⟩ := eqPres_mem (PresR.gets _) h3
   have eb : b = schedulable t σ4 := congrArg Prod.fst (show (b, σ4) = (schedulable t σ4, σ4) from hb)
