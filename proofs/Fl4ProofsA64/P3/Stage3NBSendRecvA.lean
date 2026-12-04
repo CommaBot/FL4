@@ -8,6 +8,8 @@ only). With an idle endpoint, or one holding waiting senders, the non-blocking s
 
 * **`JSyscallA.nbSendFirstA`**: the first half ends in `RecvPreA` at the sets of the entry, no switch pending, the
   caller holding the current SC.
+* **`JSyscallA.epiBridgeA`**: the general bridge: any operation ending in `JStage3A` and `BodyOKA` with the caller
+  `Restart` and unqueued continues to `RecvPreA`.
 * **`JSyscallA.nbEpiA`**: the success epilogue of a non-blocking first half that leaves the scheduler alone.
 * **`JSyscallA.nbSignalQuietFirstA`**: `NBSendRecv` / `NBSendWait` on a Notification send cap whose signal wakes no
   thread ([S] `QuietSigA`) also ends in `RecvPreA`.
@@ -35,6 +37,97 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
   {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 2000000 in
+/-- **The bridge from a body-end record to `RecvPreA`**, for the first half of a combined call whatever its operation:
+at the state after the operation (`JStage3A` and `BodyOKA`, same current thread), if the caller is still `Restart`, in
+no ready or release queue, its SC (if any) is active and the pending switch is not to it ([S] selectors), the success
+epilogue ends in `RecvPreA`. `cur ∉ readyQueues` excludes the operations that enqueue the caller itself. -/
+theorem JSyscallA.epiBridgeA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    {σ2 : State Unit} {s2 : S} {a2 : A} {Z2 : XSetsA} {H2 : Heap} {OS2 U2 Ac2 Pp2 Tb2 : Set U64}
+    {Lv2 : U64 → Nat} {ia2 ie2 : Nat} {N2 E2 Rp2 : Set U64} {Bf2 : Set (U64 × Word)} {stack2 : U64 → List U64}
+    {κ2 : U64 → U64}
+    (J2 : JStage3A st AR Z2 H2 OS2 U2 Ac2 Pp2 Tb2 Lv2 ia2 ie2 N2 E2 Rp2 Bf2 stack2 κ2 n (J5A st)
+      (J7A st (J7R2A st ar hPl.ipa)) s2 a2 σ2 m)
+    (B2 : BodyOKA σ2 m) (thr : σ2.curThread = σ.curThread)
+    {x2 : Tcb} (hk2 : σ2.kheap σ2.curThread = some (.tcb x2)) (hst : x2.tcbState = .restart)
+    (nq : ∀ d p, σ2.curThread ∉ σ2.readyQueues d p) (nrl : σ2.curThread ∉ σ2.releaseQueue)
+    (hsc : ∀ sc, x2.tcbSchedContext = some sc → ScActiveAtA σ2 sc)
+    (ns : σ2.schedulerAction ≠ .switchThread σ2.curThread) :
+    ∃ σ3 s3, ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ2).1 ∧
+      obj.Tcb.state st (L.curW s) s2 = ok sched.TS_RESTART ∧
+      sched.set_thread_state st s2 (L.curW s) sched.TS_RUNNING = ok s3 ∧
+      syscall.after_invocation st ar s3 a2 (.Ok ()) = ok (true, s3, a2) ∧
+      L.curW s3 = L.curW s ∧ σ3.curSc = σ2.curSc ∧
+      (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = x2.tcbSchedContext) ∧
+      ∃ Q Rl, RecvPreA st AR { Z2 with Q := Q, R := Rl } H2 OS2 U2 Ac2 Pp2 Tb2 Lv2 ia2 ie2 N2 E2 Rp2 Bf2 stack2 κ2 n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a2 σ3 m := by
+  set t := L.curW s with ht_def
+  have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
+  have ct2 : σ2.curThread = specPtr t := thr.trans ct
+  have k2t : σ2.kheap (specPtr t) = some (.tcb x2) := ct2 ▸ hk2
+  have hcur2 : L.curW s2 = t := curW_keptA J.toJStage3A J2 thr
+  have htZ : t ∈ Z2.T := hcur2 ▸ J2.sr.curT
+  have hw : L.mem s2 (stA (L.curW s2)) = sched.TS_RESTART := by
+    rw [hcur2]
+    have c := (J2.ep.at_tcb htZ k2t).st
+    rw [hst] at c
+    exact UScalar.eq_of_val_eq (by rw [c, ts_vals.2.1]; rfl)
+  have V : TcbIpcViewsA st Z2 m κ2 N2 E2 Rp2 Bf2 stack2 s2 σ2 :=
+    ⟨⟨_, _, J2.sr⟩, J2.ntfn, J2.ep, J2.reply, J2.mcp, J2.yieldRel⟩
+  have e0 : setObjA σ2 (specPtr t) (.tcb { x2 with tcbArch := { x2.tcbArch with tcbContext := x2.tcbArch.tcbContext } }) =
+      σ2 := by
+    show { σ2 with kheap := Function.update σ2.kheap (specPtr t) (some (.tcb x2)) } = σ2
+    rw [← k2t, Function.update_eq_self]
+  have hP1 : EpiP1A st AR ar hPl.ipa n m false := epiP1A hA hPl false
+  have fin := fun σX : State Unit =>
+    hP1 _ H2 OS2 U2 Ac2 Pp2 Tb2 Lv2 ia2 ie2 N2 E2 Rp2 Bf2 stack2 κ2 s2 a2 σ2 J2 hw s2 rfl σX
+  rw [hcur2] at fin
+  obtain ⟨eRun, σ3, hset, e3, Q3, R3, J3⟩ := J2.runRestartA (t := t) hcur2 k2t hst x2.tcbArch.tcbContext
+    (by rw [e0]; exact V) (WritesIn.refl _ _) fin
+  rw [e0] at hset
+  have e3' : σ3 = setObjA σ2 σ2.curThread
+      (.tcb { x2 with tcbArch := { x2.tcbArch with tcbContext := x2.tcbArch.tcbContext }, tcbState := .running }) := by
+    rw [ct2]; exact e3
+  have B3 : BodyOKA σ3 m := Sched.BodyOKA.runA (uc := x2.tcbArch.tcbContext) B2 hk2 hst e3'
+  set x3 : Tcb := { x2 with tcbArch := { x2.tcbArch with tcbContext := x2.tcbArch.tcbContext }, tcbState := .running }
+    with hx3
+  have hk3 : σ3.kheap (specPtr t) = some (.tcb x3) := by rw [e3]; simp [setObjA]
+  have g3 : σ3.curThread = σ2.curThread ∧ σ3.curSc = σ2.curSc ∧ σ3.readyQueues = σ2.readyQueues ∧
+      σ3.releaseQueue = σ2.releaseQueue ∧ σ3.schedulerAction = σ2.schedulerAction := by
+    rw [e3]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨g3t, g3c, g3q, g3r, g3a⟩ := g3
+  have ct3 : σ3.curThread = specPtr t := g3t.trans ct2
+  have hcur3 : L.curW (L.wr s2 (stA t) sched.TS_RUNNING) = t := curW_keptA J.toJStage3A J3 (g3t.trans thr)
+  have own3 : ∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = x2.tcbSchedContext := fun x hx => by
+    rw [ct3, hk3] at hx
+    cases hx
+    rfl
+  have act3 : ∀ sc, x2.tcbSchedContext = some sc → ScActiveAtA σ3 sc := fun sc hs => by
+    obtain ⟨y, k, hy, ha⟩ := hsc sc hs
+    have ne : sc ≠ specPtr t := fun e => by rw [e, k2t] at hy; cases hy
+    exact ⟨y, k, by rw [e3]; simp only [setObjA, Function.update_of_ne ne]; exact hy, ha⟩
+  have P3 : RecvPreA st AR { Z2 with Q := Q3, R := R3 } H2 OS2 U2 Ac2 Pp2 Tb2 Lv2 ia2 ie2 N2 E2 Rp2 Bf2 stack2 κ2 n
+      (J5A st) (J7A st (J7R2A st ar hPl.ipa)) (L.wr s2 (stA t) sched.TS_RUNNING) a2 σ3 m :=
+    { toJStage3A := J3
+      body := B3
+      running := by
+        rw [hcur3]
+        refine Or.inl ?_
+        have c := (J3.ep.at_tcb htZ hk3).st
+        exact UScalar.eq_of_val_eq (by rw [c, ts_vals.1]; rfl)
+      noQ := fun dm pr => by rw [g3q, ct3, ← ct2]; exact nq dm pr
+      notRel := by rw [g3r, ct3, ← ct2]; exact nrl
+      scAct := fun x sc hx hs => act3 sc ((own3 x hx).symm.trans hs)
+      noSelf := by rw [g3a, g3t]; exact ns }
+  have mem3 : ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ2).1 := by
+    rw [ct, hset]; exact Set.mem_singleton _
+  have hstate : obj.Tcb.state st t s2 = ok sched.TS_RESTART := by
+    have e : obj.Tcb.state st t s2 = ok (L.mem s2 (stA t)) := eq_of_spec_fd (P1.obj.Tcb.state.spec (st := st) s2 t)
+    rw [e, ← hcur2, hw]
+  exact ⟨σ3, _, mem3, hstate, eRun, rfl, hcur3, g3c, own3, Q3, R3, P3⟩
+
+set_option maxHeartbeats 1000000 in
 /-- **The success epilogue of a non-blocking first half that leaves the scheduler alone**: from the state after the
 operation (caller `Restart`, same current thread and SC, queues and scheduler action), `RUNNING` ends in `RecvPreA`. -/
 theorem JSyscallA.nbEpiA
@@ -57,88 +150,32 @@ theorem JSyscallA.nbEpiA
       (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc) ∧
       ∃ Q Rl, RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
-  set t := L.curW s with ht_def
-  have htZ : t ∈ Z.T := J.sr.curT
-  have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
-  have hkt : σ.kheap (specPtr t) = some (.tcb xc) := ct ▸ hkc
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have hkt : σ.kheap (specPtr (L.curW s)) = some (.tcb xc) := ct ▸ hkc
   have P0' := J.toRecvPreA
-  set x1 : Tcb := { xc with tcbState := .restart } with hx1
   have hxsc : xc.tcbSchedContext = some σ.curSc := by
     obtain ⟨y, hy, e, -⟩ := J.curInv.tcb
     rw [hkc] at hy
     cases hy
     exact e
-  have curne : σ.curSc ≠ specPtr t := fun e => by
+  have curne : σ.curSc ≠ specPtr (L.curW s) := fun e => by
     obtain ⟨y, k, hy⟩ := J.curInv.sc
     rw [e, hkt] at hy
     cases hy
-  have hcur1 : L.curW s1 = t := curW_keptA J.toJStage3A J1 f1t
-  have hw : L.mem s1 (stA (L.curW s1)) = sched.TS_RESTART := by
-    rw [hcur1]
-    have c := (J1.ep.at_tcb htZ k1t).st
-    exact UScalar.eq_of_val_eq (by rw [c, ts_vals.2.1]; rfl)
-  have V : TcbIpcViewsA st { Z with Q := Q1, R := R1 } m κ N E Rp Bf stack s1 σ1 :=
-    ⟨⟨_, _, J1.sr⟩, J1.ntfn, J1.ep, J1.reply, J1.mcp, J1.yieldRel⟩
-  have e0 : setObjA σ1 (specPtr t) (.tcb { x1 with tcbArch := { x1.tcbArch with tcbContext := x1.tcbArch.tcbContext } }) =
-      σ1 := by
-    show { σ1 with kheap := Function.update σ1.kheap (specPtr t) (some (.tcb x1)) } = σ1
-    rw [← k1t, Function.update_eq_self]
-  have hP1 : EpiP1A st AR ar hPl.ipa n m false := epiP1A hA hPl false
-  have fin := fun σX : State Unit => hP1 _ H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ s1 a σ1 J1 hw s1 rfl σX
-  rw [hcur1] at fin
-  obtain ⟨eRun, σ3, hset, e3, Q3, R3, J3⟩ := J1.runRestartA (t := t) hcur1 k1t rfl x1.tcbArch.tcbContext
-    (by rw [e0]; exact V) (WritesIn.refl _ _) fin
-  rw [e0] at hset
-  have hk1c : σ1.kheap σ1.curThread = some (.tcb x1) := by rw [f1t, ct]; exact k1t
-  have e3' : σ3 = setObjA σ1 σ1.curThread
-      (.tcb { x1 with tcbArch := { x1.tcbArch with tcbContext := x1.tcbArch.tcbContext }, tcbState := .running }) := by
-    rw [f1t, ct]; exact e3
-  have B3 : BodyOKA σ3 m := Sched.BodyOKA.runA (uc := x1.tcbArch.tcbContext) B1 hk1c rfl e3'
-  set x3 : Tcb := { x1 with tcbArch := { x1.tcbArch with tcbContext := x1.tcbArch.tcbContext }, tcbState := .running }
-    with hx3
-  have hk3 : σ3.kheap (specPtr t) = some (.tcb x3) := by rw [e3]; simp [setObjA]
-  have g3 : σ3.curThread = σ1.curThread ∧ σ3.curSc = σ1.curSc ∧ σ3.readyQueues = σ1.readyQueues ∧
-      σ3.releaseQueue = σ1.releaseQueue ∧ σ3.schedulerAction = σ1.schedulerAction := by
-    rw [e3]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨g3t, g3c, g3q, g3r, g3a⟩ := g3
-  have ct3 : σ3.curThread = specPtr t := g3t.trans (f1t.trans ct)
-  have c3 : σ3.curSc = σ.curSc := g3c.trans f1c
-  have hcur3 : L.curW (L.wr s1 (stA t) sched.TS_RUNNING) = t := curW_keptA J.toJStage3A J3 (g3t.trans f1t)
-  have act3 : ScActiveAtA σ3 σ.curSc := by
-    obtain ⟨y, k, hy, ha⟩ := P0'.scAct xc _ hkc hxsc
-    refine ⟨y, k, ?_, ha⟩
-    rw [e3]; simp only [setObjA, Function.update_of_ne curne]
-    rw [ksc]; exact hy
-  have own3 : ∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc := fun x hx => by
-    rw [ct3, hk3] at hx
-    cases hx
-    rw [c3]
-    exact hxsc
-  have P3 : RecvPreA st AR { Z with Q := Q3, R := R3 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
-      (J5A st) (J7A st (J7R2A st ar hPl.ipa)) (L.wr s1 (stA t) sched.TS_RUNNING) a σ3 m :=
-    { toJStage3A := J3
-      body := B3
-      running := by
-        rw [hcur3]
-        refine Or.inl ?_
-        have c := (J3.ep.at_tcb htZ hk3).st
-        exact UScalar.eq_of_val_eq (by rw [c, ts_vals.1]; rfl)
-      noQ := fun dm pr => by rw [g3q, f1q, ct3, ← ct]; exact P0'.noQ dm pr
-      notRel := by rw [g3r, f1r, ct3, ← ct]; exact P0'.notRel
-      scAct := fun x sc hx hs => by
-        have e := own3 x hx
-        rw [hs, c3] at e
-        cases e
-        exact act3
-      noSelf := by
-        rw [g3a, f1a]
-        exact J.noSwitch _ }
-  have mem3 : ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ1).1 := by
-    rw [ct, hset]; exact Set.mem_singleton _
-  have hstate : obj.Tcb.state st t s1 = ok sched.TS_RESTART := by
-    have e : obj.Tcb.state st t s1 = ok (L.mem s1 (stA t)) := eq_of_spec_fd (P1.obj.Tcb.state.spec (st := st) s1 t)
-    rw [e, ← hcur1, hw]
-  exact ⟨σ3, _, mem3, hstate, eRun, rfl, hcur3, c3, own3, Q3, R3, P3⟩
+  have hk1c : σ1.kheap σ1.curThread = some (.tcb { xc with tcbState := .restart }) := by rw [f1t, ct]; exact k1t
+  obtain ⟨σ3, s3, mem3, hstate, eRun, haft, hcur3, c3, own3, Q3, R3, P3⟩ :=
+    J.epiBridgeA hA hPl J1 B1 f1t hk1c rfl (fun d p => by rw [f1q, f1t]; exact P0'.noQ d p)
+      (by rw [f1r, f1t]; exact P0'.notRel)
+      (fun sc hs => by
+        have e : σ.curSc = sc := Option.some.inj (hxsc.symm.trans hs)
+        subst e
+        have act : ScActiveAtA σ σ.curSc := P0'.scAct xc _ hkc hxsc
+        obtain ⟨y, k, hy, ha⟩ := act
+        exact ⟨y, k, by rw [ksc]; exact hy, ha⟩)
+      (by rw [f1a]; exact J.noSwitch _)
+  refine ⟨σ3, s3, mem3, hstate, eRun, haft, hcur3, c3.trans f1c, fun x hx => ?_, Q3, R3, P3⟩
+  rw [own3 x hx, c3, f1c]
+  exact hxsc
 
 set_option maxHeartbeats 2000000 in
 /-- **The first half of `NBSendRecv` / `NBSendWait` with no receiver ends in `RecvPreA`** (module docstring). -/
