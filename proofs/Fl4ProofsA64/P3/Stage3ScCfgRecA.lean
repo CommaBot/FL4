@@ -8,10 +8,17 @@ the SC's `CORE` word is `0` before and after). The spec effect pins `commit_time
 
 Named premises:
 * [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hT` (timer agreement), `hAgree` (minimum budget);
-* [J] `hcs` (the cap's core is a kernel core), `hex` (the extra cap's spec reading), `hsize` (the spec SC has the heap
-  object's size; `JStage3A.scSize` gives only `≤`), `hbound` (the bound thread's SC is this SC);
+* [J] `hsize` (the spec SC has the heap object's size; `JStage3A.scSize` gives only `≤`: it needs the record's
+  `scSize` as an equality, see the handoff);
 * [S] `h1` (`numNodes = 1`: same core, the remote stall), `hdec` (the spec decoder accepts; the `Err` returns are not
   lifted).
+
+Derived from the record (no longer premises): the cap's core is the current one (`CapTyA`'s `SchedControl` clause,
+`numNodes = 1`), the bound thread names the SC back (`ScExtra.tsc`, l4v `sym_refs`).
+
+Decode-site case hypotheses (not record facts, as in `P3/CnodeCopyA` and the VSpace arms): `hex` (`ExtraRelA`, the
+spec's extra caps against FL4's extra slots: the front end's `ExtraOKA.rel1`), `hlen` / `hargs` (the message words),
+`hslbl` (the spec label).
 
 New module.
 -/
@@ -75,7 +82,6 @@ theorem JSyscallA.scCfgA
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedControl cpu)
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (hlbl : lbl = fl4_abi.label.SchedControlConfigureFlags)
-    (hcs : cpu ∈ Z.Cs)
     {slbl : Data} (hslbl : genInvocationType slbl = .schedControlConfigureFlags)
     {args : List U64} (hlen : len.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -85,8 +91,7 @@ theorem JSyscallA.scCfgA
     {bS pS : Ticks} {mr : Nat} {bd fl : Word}
     (hdec : (decodeFl4SchedControlInvocation (Z := Unit) slbl (args.map UScalar.bv) excaps).run σ =
       ({(.ok (.invokeSchedControlConfigureFlags (specPtr p) bS pS mr bd fl), σ)}, False))
-    (hsize : ∀ y k, σ.kheap (scNameA m p) = some (.schedContext y k) → k + minSchedContextBits = sb.val)
-    (hbound : L.mem s (scTcbA p) ≠ 0#u64 → L.mem s (scA (L.mem s (scTcbA p))) = p) :
+    (hsize : ∀ y k, σ.kheap (scNameA m p) = some (.schedContext y k) → k + minSchedContextBits = sb.val) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       invokeFl4SchedControlConfigureFlags (Z := Unit)
@@ -102,6 +107,14 @@ theorem JSyscallA.scCfgA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have T0 := J.toJStage3A.toTA J.sact J.noSwitch
+  -- the SchedControl cap's core (`CapTyA`: below `numNodes = 1`, so the current core)
+  have hcs : cpu ∈ Z.Cs := by
+    have k := (T0.capTy slot hslot).2.2.2.2 cpu hcap
+    have c0 := hCs _ J.sr.sch.cpuCs
+    rw [h1] at k c0
+    have e : cpu = L.cpu s := UScalar.eq_of_val_eq (by omega)
+    rw [e]
+    exact J.sr.sch.cpuCs
   -- the extra cap's SC
   have hxm : x0 ∈ extra.val := by
     have hl : (0#usize : Usize).val < extra.val.length := by rw [extra.property]; simp
@@ -115,6 +128,9 @@ theorem JSyscallA.scCfgA
   have hci : specPtr p ≠ m.idleScOf m.curCore := T0.ciSc x0 hxO p sb hc0
   have hname : scNameA m p = specPtr p := by unfold scNameA; rw [if_neg hci]
   have hp0 : p ≠ 0#u64 := J.scNZ p hc
+  -- the SC's bound thread names it back (`TSc`, l4v `sym_refs` for `sc_tcb` / `tcb_sched_context`)
+  have hbound : L.mem s (scTcbA p) ≠ 0#u64 → L.mem s (scA (L.mem s (scTcbA p))) = p :=
+    J.sys.ent.bxi.2.2.1.2.2.tsc p hpS hp0
   have hni : NotIdleScA m (scNameA m p) := by
     rw [hname]
     refine ⟨J.sr.sch.scOff p hc hci, fun c hcN => ?_⟩

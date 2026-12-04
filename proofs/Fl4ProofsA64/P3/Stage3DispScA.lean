@@ -8,8 +8,8 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **the SchedContext dispatch group** (`Stag
 A new arm is a constructor of `ScScopeA` and a case of `ScScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; Consumed's [P] `hmax`, `htu`; YieldTo's [P] `hmb`, [J] `hbound`, [S] `hyf`,
-`hon`, `hns` (reply arm), `hsch`, `hlt` (requeue arm) or `hsch`, `hnlt` (switch arm); [S] `h1` (`numNodes = 1`, the remote stall); ConfigureFlags' [P] `hT`, `hAgree`, [J] `hcs`, `hex`, `hsize`, `hbound`, [S] `hdec`
-(the spec decoder accepts; the `Err` returns are not lifted). The index `m` is the record's machine state (`hsize`).
+`hon`, `hns` (reply arm), `hsch`, `hlt` (requeue arm) or `hsch`, `hnlt` (switch arm); [S] `h1` (`numNodes = 1`, the remote stall); ConfigureFlags' [P] `hT`, `hAgree`, [J] `hsize`, [S] `hdec`
+(the spec decoder accepts; the `Err` returns are not lifted); its `hex` is a decode-site case hypothesis (front end). The index `m` is the record's machine state (`hsize`).
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
@@ -153,7 +153,7 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       (hT : ScCfgTimeAgreeA ar a) (hAgree : fl4MinBudget = MIN_BUDGET)
       (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedControl cpu)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-      (hlbl : lbl = fl4_abi.label.SchedControlConfigureFlags) (hcs : cpu ∈ Z.Cs)
+      (hlbl : lbl = fl4_abi.label.SchedControlConfigureFlags)
       {slbl : Data} (hslbl : genInvocationType slbl = .schedControlConfigureFlags)
       {args : List U64} (hlen : len.val = args.length)
       (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -163,8 +163,7 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       {bS pS : Ticks} {mr : Nat} {bd fl : Word}
       (hdec : (decodeFl4SchedControlInvocation (Z := Unit) slbl (args.map UScalar.bv) excaps).run σ =
         ({(.ok (.invokeSchedControlConfigureFlags (specPtr p) bS pS mr bd fl), σ)}, False))
-      (hsize : ∀ y k, σ.kheap (scNameA m p) = some (.schedContext y k) → k + minSchedContextBits = sb.val)
-      (hbound : L.mem s (scTcbA p) ≠ 0#u64 → L.mem s (scA (L.mem s (scTcbA p))) = p) :
+      (hsize : ∀ y k, σ.kheap (scNameA m p) = some (.schedContext y k) → k + minSchedContextBits = sb.val) :
       ScScopeA AR Z OS ar s a σ m lbl len slot blk call don false buf extra
         (fun σ2 => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
@@ -215,10 +214,10 @@ theorem ScScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
       J.scYieldSwitchRecA hA hM hPl hfm hCs h1 hmb hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hnlt
         hsch
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hinv⟩, A64RelS3.ofJ J2⟩
-  | configure hCs h1 hT hAgree hslot hcov hcap hext hSC hlbl hcs hslbl hlen hargs hx0 hx0n hc0 hex hdec hsize hbound =>
+  | configure hCs h1 hT hAgree hslot hcov hcap hext hSC hlbl hslbl hlen hargs hx0 hx0n hc0 hex hdec hsize =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hcons, hdec', Q, Rl, Ac', J2⟩ :=
-      J.scCfgA hA hM hPl hfm hCs h1 hT hAgree hslot hcov hcap hext hSC hlbl hcs hslbl hlen hargs hx0 hx0n hc0 hex hdec
-        hsize hbound
+      J.scCfgA hA hM hPl hfm hCs h1 hT hAgree hslot hcov hcap hext hSC hlbl hslbl hlen hargs hx0 hx0n hc0 hex hdec
+        hsize
     exact ⟨_, _, _, σ2, hdec', ⟨xc, σ1, hkc, e1, hsp, hspec, hcons⟩, A64RelS3.ofJ J2⟩
 
 end
