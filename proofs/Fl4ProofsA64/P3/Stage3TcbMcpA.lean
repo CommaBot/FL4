@@ -348,7 +348,7 @@ theorem JSyscallA.setMcpA
   have hWidth : p.val < 256 := by
     obtain ⟨x, -, hw⟩ := J.mcp auth haT
     have hv : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
-    rw [hw] at hv
+    rw [hw.1] at hv
     exact Nat.lt_of_le_of_lt hv x.tcbMcpriority.isLt
   have hr : tcb.restart_caller st s = ok s1 := by
     unfold tcb.restart_caller

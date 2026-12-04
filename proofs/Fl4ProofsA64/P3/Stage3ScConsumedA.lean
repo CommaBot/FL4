@@ -36,7 +36,7 @@ local notation "wa" => core.num.U64.wrapping_add
 theorem scConsumed_refKA {σ : State Unit} {p : ObjRef} {x : SchedContext} {k : Nat} (v : Word)
     (hs : σ.kheap p = some (.schedContext x k)) :
     RefK σ (updKSc σ p (.schedContext { x with scConsumed := v } k)) := by
-  refine ⟨rfl, fun r => ?_, fun hr => IdleRdyA.updScA hs rfl hr⟩
+  refine ⟨rfl, fun r => ?_, fun hr => RdyA.updSc hr hs rfl (fun h => h)⟩
   simp only [updKSc_kheap, Function.update_apply]
   by_cases h1 : r = p
   · subst h1

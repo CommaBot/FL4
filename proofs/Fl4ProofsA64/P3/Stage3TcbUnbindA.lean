@@ -111,14 +111,14 @@ theorem JStage3A.unbindNtfn_stepA
       · exact h
   have fwdT : ∀ q z, σ.kheap q = some (.tcb z) → ∃ w, σ'.kheap q = some (.tcb w) ∧ w.tcbState = z.tcbState ∧
       w.tcbSchedContext = z.tcbSchedContext ∧ w.tcbFault = z.tcbFault ∧ w.tcbIpcframe = z.tcbIpcframe ∧
-      w.tcbIpcBuffer = z.tcbIpcBuffer ∧ w.tcbMcpriority = z.tcbMcpriority ∧ w.tcbYieldTo = z.tcbYieldTo := by
+      w.tcbIpcBuffer = z.tcbIpcBuffer ∧ w.tcbMcpriority = z.tcbMcpriority ∧ w.tcbYieldTo = z.tcbYieldTo ∧ w.tcbFlags = z.tcbFlags := by
     intro q z h
     by_cases e : q = specPtr t
     · rw [e, hy] at h
       cases h
-      exact ⟨{ y with tcbBoundNotification := none }, by rw [key, if_pos e], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨{ y with tcbBoundNotification := none }, by rw [key, if_pos e], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have e' : q ≠ specPtr p := fun c => by rw [c, hk] at h; cases h
-      exact ⟨z, by rw [key, if_neg e, if_neg e']; exact h, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨z, by rw [key, if_neg e, if_neg e']; exact h, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have bwdT : ∀ q w, σ'.kheap q = some (.tcb w) → ∃ z, σ.kheap q = some (.tcb z) ∧ w.tcbState = z.tcbState ∧
       w.tcbSchedContext = z.tcbSchedContext := by
     intro q w h
@@ -133,8 +133,8 @@ theorem JStage3A.unbindNtfn_stepA
   have K : IpcKeepA σ σ' := by
     refine ⟨fun q z h => ?_, fun q z k h => ⟨z, k, keepO q _ h (fun _ e => by cases e) (fun _ e => by cases e), rfl⟩,
       fun q z k h => ⟨z, k, backO q _ h (fun _ e => by cases e) (fun _ e => by cases e), rfl⟩⟩
-    obtain ⟨w, hw, -, -, f, g, h', i, j⟩ := fwdT q z h
-    exact ⟨w, hw, f, g, h', i, j⟩
+    obtain ⟨w, hw, -, -, f, g, h', i, j, j'⟩ := fwdT q z h
+    exact ⟨w, hw, f, g, h', i, j, j'⟩
   have F : SchedFrameA σ σ' := tcbNtfnPair_frameA hk hy ⟨rfl, rfl, rfl⟩
   have hfit : p.val + 64 ≤ 2 ^ 64 := by
     have := hP.n.ntfn p hpN

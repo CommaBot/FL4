@@ -341,7 +341,7 @@ theorem JSyscallA.scYieldSwitchRecA
   have Ri : RefK σ1 σi := by
     refine ⟨rfl, fun q => ?_, fun hr => ?_⟩
     swap
-    · exact IdleRdyA.updOtherA (fun _ _ h => by cases h) (IdleRdyA.updScA hkk rfl hr)
+    · exact RdyA.updNs (RdyA.updSc hr hkk rfl (fun h => h)) _ _ (fun _ _ h => by cases h)
     rw [kiK]
     by_cases e1 : q = specPtr c0
     · rw [if_pos e1, e1, hcK]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩

@@ -128,7 +128,7 @@ theorem JStage3A.of_machA {ar : machine.Arch A} {nA : U64}
       (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
       (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
       (utFr_bufCoverA hw hW H2 J.bufCover hsbAl) (utCn_idleNoFaultA J.idleNoFault H2)
-      (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
+      (utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht 3440#u64 (by simp) (by simp), tAl t ht 3456#u64 (by simp) (by simp)⟩)
       (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
       (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
       (J.sidle.congr kh (by rw [e2]) (by rw [e2]; exact BitVec.le_refl _)) J.runVcpu

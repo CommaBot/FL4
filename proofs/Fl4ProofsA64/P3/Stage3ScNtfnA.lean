@@ -43,26 +43,14 @@ theorem scNtfnLink_refKA {σ : State Unit} {p q : ObjRef} {xs : SchedContext} {n
     (hs : σ.kheap p = some (.schedContext xs ns)) (hn : σ.kheap q = some (.notification xn)) (b : Bool) :
     RefK σ (scNtfnLinkStA σ p q xs ns xn b) := by
   have hpq : p ≠ q := fun e => by rw [e] at hs; rw [hs] at hn; cases hn
-  refine ⟨rfl, fun r => ?_, fun hr y n g => ?_⟩
+  refine ⟨rfl, fun r => ?_, fun hr => ?_⟩
   swap
-  · change (refillHd y).rTime ≤ σ.curTime
-    by_cases e1 : idleScPtr = p
-    · have g' : (scNtfnLinkStA σ p q xs ns xn b).kheap idleScPtr = some (.schedContext y n) := g
-      unfold scNtfnLinkStA at g'
-      rw [e1] at g'
-      simp only [updKSc_kheap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at g'
-      obtain ⟨rfl, rfl⟩ := g'
-      exact hr xs ns (by rw [e1]; exact hs)
-    · by_cases e2 : idleScPtr = q
-      · have g' : (scNtfnLinkStA σ p q xs ns xn b).kheap idleScPtr = some (.schedContext y n) := g
-        unfold scNtfnLinkStA at g'
-        rw [e2] at g'
-        simp only [updKSc_kheap, Function.update_of_ne (Ne.symm hpq), Function.update_self] at g'
-        cases g'
-      · have g' : (scNtfnLinkStA σ p q xs ns xn b).kheap idleScPtr = some (.schedContext y n) := g
-        unfold scNtfnLinkStA at g'
-        simp only [updKSc_kheap, Function.update_of_ne e1, Function.update_of_ne e2] at g'
-        exact hr y n g'
+  · have h1 := RdyA.updNs hr q (.notification { xn with ntfnSc := if b then some p else none })
+      (fun _ _ e => by cases e)
+    have hk' : (updKSc σ q (.notification { xn with ntfnSc := if b then some p else none })).kheap p =
+        some (.schedContext xs ns) := by
+      simp only [updKSc, Function.update_of_ne hpq]; exact hs
+    exact RdyA.updSc h1 hk' rfl (fun h => h)
   unfold scNtfnLinkStA
   simp only [updKSc_kheap, Function.update_apply]
   by_cases h1 : r = p
@@ -380,7 +368,7 @@ theorem JStage3A.scNtfnLink_stepA
         · exact ⟨z, k, h, rfl⟩
   have K : IpcKeepA σ σ' := by
     refine ⟨fun q z h => ⟨z, keepO q _ h (fun _ _ e => by cases e) (fun _ e => by cases e), rfl, rfl, rfl, rfl,
-      rfl⟩, fun q z k h => ?_, fun q z k h => ?_⟩
+      rfl, rfl⟩, fun q z k h => ?_, fun q z k h => ?_⟩
     · rw [key]
       split
       · rename_i e
