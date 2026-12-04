@@ -1847,6 +1847,8 @@ import Fl4ProofsA64.P3.Stage3InvSpecCnA
 import Fl4ProofsA64.P3.Stage3InvSpecFrontA
 import Fl4ProofsA64.P3.Stage3InvSpecScA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbA
+import Fl4ProofsA64.P3.Stage3InvSpecTcb2A
+import Fl4ProofsA64.P3.Stage3InvSpecTcbTopA
 import Fl4ProofsA64.P3.Stage3InvSpecTopA
 import Fl4ProofsA64.P3.Stage3InvSpecL1A
 import Fl4ProofsA64.P3.Stage3InvSpecL1FlA

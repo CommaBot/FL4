@@ -13,6 +13,8 @@ architecture's flush, sanitise and reload calls) and `hk : TcbArchKeepsA ar AR` 
 (`numNodes = 1`, the remote stall), `howner` (the target does not own the FPU; known gap: the spec's FPU owner hand-over is not
 lifted). The frame base's alignment (the spec's word loads assert it) comes from the record (J7 `FrameOK`,
 `HeapOK.align`). The decode succeeds; the `Err` returns are not lifted.
+(Lift 3d) The spec invocation names the frame at the spec's pointer `specPtr (ptr + offset)`, as the spec's decode of
+the frame cap does (`base + offset` with `base = specPtr ptr`).
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbWordsA
@@ -273,7 +275,7 @@ theorem JSyscallA.writeFpuA
     (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hfs : fs ∈ OS) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-      (.ok [], σ2) ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false (wa ptr offset).bv)).run σ1).1 ∧
+      (.ok [], σ2) ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false (specPtr (wa ptr offset)))).run σ1).1 ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a') ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
@@ -302,9 +304,13 @@ theorem JSyscallA.writeFpuA
     · exact key 12#u64 rfl (by decide)
     · exact key 21#u64 rfl (by decide)
     · exact key 30#u64 rfl (by decide)
-  have hfr : (wa ptr offset).bv.toNat % 8 = 0 := by
-    show (wa ptr offset).val % 8 = 0
-    rw [wa_valm, Nat.mod_mod_of_dvd _ (⟨2 ^ 61, by norm_num⟩ : 8 ∣ 2 ^ 64)]
+  have hfr : (specPtr (wa ptr offset)).toNat % 8 = 0 := by
+    have h8 : (wa ptr offset).bv.toNat % 8 = 0 := by
+      show (wa ptr offset).val % 8 = 0
+      rw [wa_valm, Nat.mod_mod_of_dvd _ (⟨2 ^ 61, by norm_num⟩ : 8 ∣ 2 ^ 64)]
+      omega
+    have e : (0x0000808000000000#64 : BitVec 64).toNat = 0x0000808000000000 := by decide
+    rw [specPtr_def, BitVec.toNat_add, pptrShiftA_eq, e]
     omega
   have hown1 : σ1.archState.armCurrentFpuOwner ≠ some (specPtr t) := howner
   obtain ⟨img, hspec⟩ := fpuWriteSpecA hy hown1 hfr

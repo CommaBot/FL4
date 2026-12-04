@@ -4,12 +4,12 @@ P3 (aarch64, A64-P3 Stage 3, T3): **the system-call dispatch top** over the arms
 cap returns, the spec outcome holds, and the Stage-3 record holds again.
 
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
-(`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the cache-maintenance
+(`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the TCB group (`TcbScopeA`), the cache-maintenance
 group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`, `IRQClearIRQHandler`), the one-word reply group (`ReplyScopeA`:
 `ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread),
-TCB (the `TcbScopeA` success arms have `JSyscallA.dispatchTcbA`, outside `DispScopeA` until their `InvSpecA` is lifted), the SchedContext
+TCB labels without a record arm, the SchedContext
 labels without a record arm, SchedControl, IRQ control, CancelBadgedSends,
 the spec decoder's matching error of those `Err` returns.
 **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
@@ -43,7 +43,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m) in
-/-- **Plan B's four groups** (VSpace, CNode, Untyped, IPC) and the SchedContext group (Lift 1c): the scope the
+/-- **Plan B's four groups** (VSpace, CNode, Untyped, IPC) and the SchedContext and TCB groups (Lift 1c): the scope the
 `InvSpecA` assembly of `P3/Stage3InvSpecTopA` covers. -/
 def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
@@ -53,7 +53,8 @@ def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
       Out ∨
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out ∨
-    ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
+    ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
 
 variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m) in
 /-- **The dispatch scope** (module docstring): Plan B's four groups, then one disjunct per Lift 1 group. -/
@@ -78,20 +79,9 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
       fp buf extra Out) :
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (fun h => h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
-      h.elim UtScopeA.sound fun h => h.elim (IpcScopeA.sound hA hM hPl J hfm) (ScScopeA.sound hA hM hPl J hfm))
+      h.elim UtScopeA.sound fun h => h.elim (IpcScopeA.sound hA hM hPl J hfm) fun h => h.elim (ScScopeA.sound hA hM hPl J hfm) (TcbScopeA.sound hA hM hPl J hfm))
     fun h => h.elim (FlScopeA.sound J) fun h => h.elim (IrqScopeA.sound (hCnt := hCnt) hA hM hPl J hfm) fun h =>
       h.elim (ReplyScopeA.sound hA hM hPl J hfm) fun h => h.elim (DomScopeA.sound hA hM hPl J hfm) (ErrScopeA.sound J)
-
-/-- **The TCB group's dispatch top** (Lift 3b): its `InvSpecA` (the spec decoder's correspondence at the invocation
-site) is not lifted, so it is not a member of `DispScopeA` and `hScopeA` does not accept it yet. -/
-theorem JSyscallA.dispatchTcbA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hfm : A64FrameMasks st s)
-    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    {Out : Fl4SpecA64.State Unit → Prop}
-    (h : TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
-  TcbScopeA.sound hA hM hPl J hfm h
 
 end
 
