@@ -10,8 +10,8 @@ facts carried through the loop.
   platform premises and the run's slot / decode facts, concluding `CnodeDelBodyOutA` (the body-end facts by result).
 
 Named premises: `DelPlatA` ([P]; `numNodes1` / `numDomains1` [S]), `ArchPlat` [P], `hCl` [P] (the clock relation at
-entry), `hCs` [S]; **[W] `hFrSc` / `hFrThr`** (the spec body frames of the SchedContext and Thread finalisers,
-`FinBodySpecA` from states with `DelPrA`; discharged in slice 2); run facts: the invoked slot and extra slots (`hsl`,
+entry), `hCs` [S]; no [W] remains (slice 2 proved the SchedContext and Thread finaliser frames,
+`Stage3DelFinScA` / `Stage3DelFinThrA`); run facts: the invoked slot and extra slots (`hsl`,
 `hcov`, `hext`, `hSC`) and the decode data. The entry-state facts (tree, slot set, `DelSiteA`, canonical slots, VSpace
 / VCPU words apart from the caller's state) come from the record. `PlainStore` (the Frame hook). New module.
 -/
@@ -19,6 +19,7 @@ import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelBodyLoopA
 import Fl4ProofsA64.P3.Stage3DelFinReplyA
 import Fl4ProofsA64.P3.Stage3DelFinIrqA
+import Fl4ProofsA64.P3.Stage3DelFinThrA
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3LiftBodyA
 
@@ -99,13 +100,30 @@ theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : M
     simpa [CapWfA, Fl4SpecA64.fl4IrqCount] using wf
   exact irqSlot_ntfnOrNullA J D hi
 
+/-- The SchedContext finaliser's side condition, from the loop's record: the cap names no idle SC. -/
+theorem delW_scPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
+    {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
+    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    ScPrA σ (capA st s (cslotAddrA sl)) := by
+  refine ⟨(delW_prA h).1.curSc, fun p b hc => ?_⟩
+  obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
+  have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
+  have hH : H p = some (.sc b.val) := (J.capTy _ hOSx).2.2.2.1 p b hc
+  have hni := J.ciSc _ hOSx p b hc
+  have hp : p ∈ Z.C := by
+    rw [← J.scs]
+    first
+      | exact ⟨_, hH⟩
+      | (change H p ∈ _; rw [hH]; simp)
+      | simp [Heap.scs, hH]
+  exact J.sr.sch.scOff p hp hni
+
 /-- **`DelHypsA` with the body facts** (module docstring). -/
 theorem JSyscallA.delHypsTopA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (P : DelPlatA st ar AR Clock) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hFrSc : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .schedContext σ.curThread m (DelPrA m n))
-    (hFrThr : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .thread σ.curThread m (DelPrA m n)) :
+    :
     DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
       (DelWBodyA (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
       (DelWBodyA (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s) σ.curThread m)
@@ -138,8 +156,9 @@ theorem JSyscallA.delHypsTopA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.S
       exact H1.bodyCapA finBodySpec_irqA fun _ _ _ _ _ D h hsl => delW_irqPrA D h hsl
     case vcpu =>
       exact H1.bodyA finBodySpec_vcpuA fun _ _ _ _ h => (delW_prA h).1.notRunVm
-    case thread => exact H1.bodyA hFrThr fun _ _ _ _ h => (delW_prA h).1
-    case schedContext => exact H1.bodyA hFrSc fun _ _ _ _ h => (delW_prA h).1
+    case thread =>
+      exact H1.bodyA finBodySpec_threadA fun _ _ _ _ h => ⟨(delW_prA h).1.curSc, (delW_prA h).1.notRunVm⟩
+    case schedContext => exact H1.bodyCapA finBodySpec_scA fun _ _ _ _ _ D h hsl => delW_scPrA D h hsl
     all_goals
       exact H1.bodyA (Pr := fun _ => True) (finBodySpec_vsA (by simp)) fun _ _ _ _ _ => trivial
   · intro s1 a1 σ1 G D hW
@@ -228,8 +247,6 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hFrSc : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .schedContext σ.curThread m (DelPrA m n))
-    (hFrThr : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .thread σ.curThread m (DelPrA m n))
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
     (hl : lbl.val = 22) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -244,7 +261,7 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
   have sy := J.cnodeRvDelSysA P.total hPl hsl hcov hext hcap (Or.inr hl') hdec
   have post := post_of_okA (cnode_delete_refinesWA ar J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA J.delCanA
-    (J.delHypsTopA hPl P hCs hFrSc hFrThr)
+    (J.delHypsTopA hPl P hCs)
     (fun x hkx _ => ⟨J.delRestartWA hPl hsl hcov hext hCl hCnt x hkx, J.delRestartBodyA x hkx⟩)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv excaps) hdec
   exact cnodeDelBodyOut_ofA J.bodyOKA post sy.1 sy.2
@@ -260,8 +277,6 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hFrSc : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .schedContext σ.curThread m (DelPrA m n))
-    (hFrThr : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .thread σ.curThread m (DelPrA m n))
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
     (hl : lbl.val = 21) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -276,7 +291,7 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
   have sy := J.cnodeRvDelSysA P.total hPl hsl hcov hext hcap (Or.inl hl') hdec
   have post := post_of_okA (cnode_revoke_refinesWA ar J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA J.delCanA
-    (J.delHypsTopA hPl P hCs hFrSc hFrThr)
+    (J.delHypsTopA hPl P hCs)
     (fun _ _ _ _ _ hW => hW.1.1.2.1.2.1)
     (fun x hkx _ => ⟨J.delRestartWA hPl hsl hcov hext hCl hCnt x hkx, J.delRestartBodyA x hkx⟩)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv excaps) hdec
