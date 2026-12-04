@@ -108,6 +108,7 @@ theorem JSyscallA.replyFirstA
       syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
       L.curW s3 = L.curW s ∧
       σ3.curSc = σ.curSc ∧ (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = o) ∧
+      getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
       ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
   obtain ⟨xc, σ1, σ2, s2, hkc, hσ1, hsp, hmem, hdec, Q, Rl, stack', J2, hex⟩ :=
@@ -301,8 +302,11 @@ theorem JSyscallA.replyFirstA
   have hstate : obj.Tcb.state st t s2 = ok sched.TS_RESTART := by
     have e : obj.Tcb.state st t s2 = ok (L.mem s2 (stA t)) := eq_of_spec_fd (P1.obj.Tcb.state.spec (st := st) s2 t)
     rw [e, ← hcur2, hw]
+  have get2 : getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) := by
+    rw [ct, ← hx2st]
+    exact threadGet_eqA Tcb.tcbState hk2
   exact ⟨xc, σ1, σ2, σ3, s2, _, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, rfl, hcur3, g3c.trans csc2, own3,
-    Q3, R3, stack', P3⟩
+    get2, Q3, R3, stack', P3⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The first half of `ReplyRecv` with a caller that has its own SC**: the replier keeps its SC. -/
@@ -338,6 +342,7 @@ theorem JSyscallA.replyKeepRecvPreA
       syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
       L.curW s3 = L.curW s ∧
       (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc) ∧
+      getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
       ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -417,6 +422,7 @@ theorem JSyscallA.replyPassiveRecvPreA
       syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
       L.curW s3 = L.curW s ∧
       (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = none) ∧
+      getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
       ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -520,7 +526,7 @@ theorem JSyscallA.replyRecvA
             ((), σ4) ∈ (handleRecv (Z := Unit) blocking canReply σ3).1 ∧ Out σ4 ∧
             A64RelS3 st AR ar hPl.ipa n Z.Cs s4 a4 σ4 m ∧ L.curW s4 = L.curW s ∧ BodyOKA σ4 m := by
   obtain ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, hcur3, own3,
-    Q, Rl, stack', P⟩ :=
+    -, Q, Rl, stack', P⟩ :=
     J.replyKeepRecvPreA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
       hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hnt hdsc
   refine ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, own3, Q, Rl, stack', P,
@@ -572,7 +578,7 @@ theorem JSyscallA.replyPassiveRecvA
             ((), σ4) ∈ (handleRecv (Z := Unit) blocking canReply σ3).1 ∧ Out σ4 ∧
             A64RelS3 st AR ar hPl.ipa n Z.Cs s4 a4 σ4 m ∧ L.curW s4 = L.curW s ∧ BodyOKA σ4 m := by
   obtain ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, hcur3, own3,
-    Q, Rl, stack', P⟩ :=
+    -, Q, Rl, stack', P⟩ :=
     J.replyPassiveRecvPreA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
       hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hnt hdsc hsw hhd
   refine ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, own3, Q, Rl, stack', P,
