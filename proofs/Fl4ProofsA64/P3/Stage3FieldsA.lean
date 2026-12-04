@@ -48,7 +48,7 @@ structure BufOffA (Z : XSetsA) (OS : Set U64) (s : S) (Bf : Set (U64 × Fl4SpecA
   os : ∀ b, BufW Bf b → ¬ InOS OS b
   vs : ∀ b, BufW Bf b → ¬ VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b
   page : ∀ b, BufW Bf b → ∀ p, SchedPageA st Z OS s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b ≠ wa p o
-  vcw : ∀ b, BufW Bf b → ∀ v ∈ Z.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → b ≠ wa v o
+  vcw : ∀ b, BufW Bf b → ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b ≠ wa v o
 
 variable (st) in
 /-- **[J] J13** (module docstring). -/

@@ -76,6 +76,17 @@ theorem UtCnStepA.back {σ σ' : State Unit} (H : UtCnStepA σ σ') {p : ObjRef}
   · rw [← e]; exact h
   · rw [h] at e2; exact absurd (Option.some.inj e2) (hk r cs')
 
+/-- (record edit #8) A CNode-only step keeps the queue invariants' ingredients. -/
+theorem UtCnStepA.qkeep {σ σ' : State Unit} (H : UtCnStepA σ σ') : QKeepA σ σ' := by
+  have hb : ∀ p o, (∀ r cs, o ≠ .cnode r cs) → σ'.kheap p = some o → σ.kheap p = some o := fun p o ho h => by
+    rcases H.kh p with e | ⟨r, cs, cs', e1, e2⟩
+    · rw [← e]; exact h
+    · rw [h] at e2; exact absurd (Option.some.inj e2) (ho r cs')
+  exact ⟨fun t y hy => ⟨y, hb t _ (fun _ _ e => by cases e) hy, rfl⟩,
+    fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
+    fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
+    fun p y k hp => ⟨y, k, hb p _ (fun _ _ e => by cases e) hp, id, id⟩⟩
+
 theorem UtCnStepA.sched {σ σ' : State Unit} (H : UtCnStepA σ σ') : SchedSameA σ σ' := by
   refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
   have hk : ∀ r cs, ko ≠ .cnode r cs := fun r cs e => by
@@ -114,7 +125,7 @@ theorem utCn_idleNoFaultA {m : McState} {σ σ' : State Unit} (h : IdleNoFaultA 
 
 theorem utCn_sinvA {m : McState} {n : Nat} {σ σ' : State Unit} (h : SInvXA σ m n)
     (H : UtCnStepA σ σ') (hI : SpecIrqA σ') : SInvXA σ' m n :=
-  h.of_spec H.sched hI
+  h.of_spec H.sched H.act hI
 
 /-! ## Memory-reading fields -/
 

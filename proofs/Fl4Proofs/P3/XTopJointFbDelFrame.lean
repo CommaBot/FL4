@@ -56,12 +56,10 @@ theorem cdt_delete_frame_ok (hT : P0.ArchTotal arI) {s : S} {a : A} {x : obj.Slo
   WP.spec_mono (MKD.cdt_delete_frame (AR := fun (_ : A) (_ : Unit) => True) (c₀ := ()) L.total hT
     (mrKeepD_true hT) hc hf trivial) fun _ h => h.2
 
-/-- **`FbFootK` from the relations at both states**: every TCB's registers and every mapped
-IPC-buffer word are read off the spec's state by `JAtZ` (`EpStateRel`'s `regs` and `buf`), so a
-step keeping the TCBs' arch contexts (`FbKeep`'s `CapsOnly`) and the underlying memory keeps them. -/
-theorem FbFootK.of_rel {Z1 Z2 : XSets} {H1 H2 : P1.Heap} {Cs1 Cs2 Ac1 Ac2 : Set U64}
+/-- Equal registers and buffer words follow from the shared state relation and the batch frame. -/
+theorem FbFootK.of_relB {Z1 Z2 : XSets} {H1 H2 : P1.Heap} {Cs1 Cs2 Ac1 Ac2 : Set U64}
     {Lst1 Lst2 : U64 → List U64} {D1 D2 : Set U64} {s s' : S} {a a' : A} {τ τ' : Fl4Spec.State Unit}
-    (J1 : JAtZ (L := L) arI AR Z1 H1 Cs1 Ac1 Lst1 D1 s a τ) (J2 : JAtZ (L := L) arI AR Z2 H2 Cs2 Ac2 Lst2 D2 s' a' τ')
+    (J1 : JAtZB (L := L) arI AR Z1 H1 Cs1 Ac1 Lst1 D1 s a τ) (J2 : JAtZB (L := L) arI AR Z2 H2 Cs2 Ac2 Lst2 D2 s' a' τ')
     (hT : Z2.T = Z1.T) (hB : Z2.B = Z1.B) (hK : FbKeep τ τ')
     (hum : τ'.machineState.underlyingMemory = τ.machineState.underlyingMemory) : FbFootK (L := L) Z1 s s' := by
   have hR1 := (J1.xtop.irelK J1.ks J1.buf).1.toE
@@ -79,6 +77,16 @@ theorem FbFootK.of_rel {Z1 Z2 : XSets} {H1 H2 : P1.Heap} {Cs1 Cs2 Ac1 Ac2 : Set 
     have b2 := hR2.buf wp (hB ▸ hw)
     apply P1.eq_of_bv
     rw [b1, b2, hum]
+
+/-- **`FbFootK` from the relations at both states**: every TCB's registers and every mapped
+IPC-buffer word are read off the spec's state by `JAtZ` (`EpStateRel`'s `regs` and `buf`), so a
+step keeping the TCBs' arch contexts (`FbKeep`'s `CapsOnly`) and the underlying memory keeps them. -/
+theorem FbFootK.of_rel {Z1 Z2 : XSets} {H1 H2 : P1.Heap} {Cs1 Cs2 Ac1 Ac2 : Set U64}
+    {Lst1 Lst2 : U64 → List U64} {D1 D2 : Set U64} {s s' : S} {a a' : A} {τ τ' : Fl4Spec.State Unit}
+    (J1 : JAtZ (L := L) arI AR Z1 H1 Cs1 Ac1 Lst1 D1 s a τ) (J2 : JAtZ (L := L) arI AR Z2 H2 Cs2 Ac2 Lst2 D2 s' a' τ')
+    (hT : Z2.T = Z1.T) (hB : Z2.B = Z1.B) (hK : FbKeep τ τ')
+    (hum : τ'.machineState.underlyingMemory = τ.machineState.underlyingMemory) : FbFootK (L := L) Z1 s s' :=
+  FbFootK.of_relB arI J1.toB J2.toB hT hB hK hum
 
 set_option maxHeartbeats 8000000 in
 /-- **The delete of a frame-cap slot at `J`** (module docstring). -/

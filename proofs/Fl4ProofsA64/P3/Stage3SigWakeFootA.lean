@@ -95,7 +95,10 @@ theorem set_thread_state_runningW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st
   set_thread_state_ntfnW hH hO hF hP s σ hR hSR ht hk hq .running (fun _ h => by cases h) sched.TS_RUNNING hW
     (by rw [tsVals.1]; rfl) (Endp.NoBlockE.updT hk _ (Or.inr (Or.inl ⟨rfl, hni, hcls⟩)))
 
-theorem wake_after_stateW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hF : SchedFootNA st ar N T SR DL Wr) (hP : NPlaced T N) {W : U64 → Prop} (s2 : S)
+theorem wake_after_stateW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hF : SchedFootNA st ar N T SR DL Wr) (hP : NPlaced T N) {W : U64 → Prop}
+    (hAr : ∀ s (a : A) σ (t n : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
+      n ∈ N → σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running → NotQueued σ (specPtr t) →
+      L.mem s (affA t) = L.cpu s → DL s n → rustWakeTail st ar s a t n ⦃ r => r.2 = a ⦄) (s2 : S)
     (a : A) (σ2 : Fl4SpecA64.State Unit) (hR2 : NtfnStateRel N T (L.mem s2) σ2) (hSR2 : SR s2 σ2) {t n : U64}
     (ht : t ∈ T) (hn : n ∈ N) {x : Fl4SpecA64.Tcb} (hk2 : σ2.kheap (specPtr t) = some (.tcb x))
     (hrun : x.tcbState = .running) (hNQ : NotQueued σ2 (specPtr t)) (badge : U64)
@@ -104,7 +107,7 @@ theorem wake_after_stateW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T 
     (do
       let s3 ← obj.Tcb.set_reg st t s2 layout.reg.BADGE badge
       rustWakeTail st ar s3 a t n) ⦃ r =>
-      ¬ (specWakeTail (specPtr t) (specPtr n) (updK σ2 (specPtr t) (.tcb (setReg x Fl4SpecA64.badge_register
+      r.2 = a ∧ ¬ (specWakeTail (specPtr t) (specPtr n) (updK σ2 (specPtr t) (.tcb (setReg x Fl4SpecA64.badge_register
         badge.bv)))).2 ∧
       ∃ σ', ((), σ') ∈ (specWakeTail (specPtr t) (specPtr n) (updK σ2 (specPtr t) (.tcb (setReg x
         Fl4SpecA64.badge_register badge.bv)))).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpW st Wr W σ2 s2 r.1 ⦄ := by
@@ -120,175 +123,13 @@ theorem wake_after_stateW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T 
     hK.trans (NScK.upd (fun z h => by rw [hk2] at h; cases h) _)
   have hcore := (hO.coreKeep _ _ _ _ hSR2 hSR3).onCore ht hon
   have hdl3 := hO.donLocalKeep _ _ _ _ n hn hR0 hR3 hSR0 hSR3 (nsc_word hR0 hR3 hn hK3) hdl
-  refine WP.spec_mono (WP.spec_and (hO.wakeTail _ a _ t n _ hR3 hSR3 ht hn hk3 hrun hNQ3 hcore hdl3)
-    (hF.wakeTail _ a _ t n _ hR3 hSR3 ht hn hk3 hrun hNQ3 hcore hdl3)) ?_
-  rintro r ⟨⟨hnf, σ', hmem, hf, hv, hS⟩, hw⟩
-  exact ⟨hnf, σ', hmem, hR3.frame hP hf hv, hS,
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (hO.wakeTail _ a _ t n _ hR3 hSR3 ht hn hk3 hrun hNQ3 hcore hdl3)
+    (hF.wakeTail _ a _ t n _ hR3 hSR3 ht hn hk3 hrun hNQ3 hcore hdl3)) (hAr _ a _ t n _ hR3 hSR3 ht hn hk3 hrun hNQ3 hcore hdl3)) ?_
+  rintro r ⟨⟨⟨hnf, σ', hmem, hf, hv, hS⟩, hw⟩, har⟩
+  exact ⟨har, hnf, σ', hmem, hR3.frame hP hf hv, hS,
     FpW.trans hF.back (FpW.of_w ((writesIn_wr (aligned_badgeRegA hP ht)).mono fun _ h => h ▸ hWb)) (Endp.ssz_updK_tcb σ2 _ _) (FpW.of_wr hw)⟩
 
-theorem wake_from_stateW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hF : SchedFootNA st ar N T SR DL Wr) (hP : NPlaced T N) {W : U64 → Prop} (s : S) (a : A)
-    (σ : Fl4SpecA64.State Unit) (hSR : SR s σ) {t n : U64} (ht : t ∈ T)
-    (hn : n ∈ N) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (badge : U64)
-    (hnr : Fl4SpecA64.runnable x.tcbState = false) (hon : L.mem s (affA t) = L.cpu s) {s0 : S}
-    {σ0 : Fl4SpecA64.State Unit} (hR0 : NtfnStateRel N T (L.mem s0) σ0) (hSR0 : SR s0 σ0) (hdl : DL s0 n)
-    (hK : NScK σ0 σ) (hWb : W (badgeRegA t)) (s2 : S)
-    (hR2 : NtfnStateRel N T (L.mem s2) (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running }))
-      (specPtr t)))
-    (hSR2 : SR s2 (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t))) :
-      (do
-        let s3 ← obj.Tcb.set_reg st t s2 layout.reg.BADGE badge
-        rustWakeTail st ar s3 a t n) ⦃ r =>
-      ¬ (specWakeTail (specPtr t) (specPtr n) (updK (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running }))
-        (specPtr t)) (specPtr t) (.tcb (setReg { x with tcbState := .running } Fl4SpecA64.badge_register badge.bv)))).2 ∧
-      ∃ σ', ((), σ') ∈ (specWakeTail (specPtr t) (specPtr n) (updK (stsAct (updK σ (specPtr t)
-        (.tcb { x with tcbState := .running })) (specPtr t)) (specPtr t) (.tcb (setReg { x with tcbState := .running }
-        Fl4SpecA64.badge_register badge.bv)))).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧
-        FpW st Wr W (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) s2 r.1 ⦄ := by
-  have h0 := hH.notQueued s σ t x hSR hk hnr
-  have hNQ : NotQueued (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) (specPtr t) :=
-    ⟨fun d p => by rw [stsAct_readyQueues]; exact h0.1 d p, by rw [stsAct_releaseQueue]; exact h0.2⟩
-  have hk2 : (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)).kheap (specPtr t) =
-      some (.tcb { x with tcbState := .running }) := by rw [stsAct_kheap, updK_kheap, Function.update_self]
-  exact wake_after_stateW hH hO hF hP s2 a _ hR2 hSR2 ht hn hk2 rfl hNQ badge
-    ((hO.coreKeep _ _ _ _ hSR hSR2).onCore ht hon) hR0 hSR0 hdl
-    (hK.trans ((NScK.upd (fun z h => by rw [hk] at h; cases h) _).trans (NScK.of_kheap (stsAct_kheap _ _)))) hWb
-
-theorem wake_spineW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hF : SchedFootNA st ar N T SR DL Wr) (hP : NPlaced T N) {W : U64 → Prop} (s : S) (a : A)
-    (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t n : U64} (ht : t ∈ T)
-    {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
-    (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue) (badge : U64)
-    (hcls : inClassR x.tcbState x.tcbFault ∨ RelIfBound σ (specPtr t))
-    (hni : x.tcbState ≠ .idleThreadState) (hW : W (stA t))
-    (hcut : ∀ s2, NtfnStateRel N T (L.mem s2) (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running }))
-      (specPtr t)) → SR s2 (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) →
-      (do
-        let s3 ← obj.Tcb.set_reg st t s2 layout.reg.BADGE badge
-        rustWakeTail st ar s3 a t n) ⦃ r =>
-      ¬ (specWakeTail (specPtr t) (specPtr n) (updK (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running }))
-        (specPtr t)) (specPtr t) (.tcb (setReg { x with tcbState := .running } Fl4SpecA64.badge_register badge.bv)))).2 ∧
-      ∃ σ', ((), σ') ∈ (specWakeTail (specPtr t) (specPtr n) (updK (stsAct (updK σ (specPtr t)
-        (.tcb { x with tcbState := .running })) (specPtr t)) (specPtr t) (.tcb (setReg { x with tcbState := .running }
-        Fl4SpecA64.badge_register badge.bv)))).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧
-        FpW st Wr W (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) s2 r.1 ⦄) :
-    rustWake st ar s a t n badge ⦃ r => ¬ (specWake (specPtr t) (specPtr n) badge.bv σ).2 ∧
-      ∃ σ', ((), σ') ∈ (specWake (specPtr t) (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧
-        FpW st Wr W σ s r.1 ⦄ := by
-  rw [specWake_eq hk badge.bv]
-  unfold rustWake
-  refine WP.spec_bind (set_thread_state_runningW hH hO hF hP s σ hR hSR ht hk hq hcls hni hW) ?_
-  rintro s2 ⟨hR2, hSR2, hfp2⟩
-  refine WP.spec_mono (hcut s2 hR2 hSR2) ?_
-  rintro r ⟨hnf, σ', hm, h1, h2, h3⟩
-  exact ⟨hnf, σ', hm, h1, h2,
-    FpW.trans hF.back hfp2 ((Endp.ssz_updK_tcb σ _ _).trans (Endp.ssz_stsAct _ _)) h3⟩
-
-theorem wake_refinesW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hF : SchedFootNA st ar N T SR DL Wr) (hP : NPlaced T N) {W : U64 → Prop} (s : S) (a : A)
-    (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t n : U64} (ht : t ∈ T)
-    (hn : n ∈ N) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
-    (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue) (badge : U64)
-    (hcls : inClassR x.tcbState x.tcbFault ∨ RelIfBound σ (specPtr t)) (hnr : Fl4SpecA64.runnable x.tcbState = false)
-    (hni : x.tcbState ≠ .idleThreadState) (hon : L.mem s (affA t) = L.cpu s) {s0 : S}
-    {σ0 : Fl4SpecA64.State Unit} (hR0 : NtfnStateRel N T (L.mem s0) σ0) (hSR0 : SR s0 σ0) (hdl : DL s0 n)
-    (hK : NScK σ0 σ) (hW : W (stA t)) (hWb : W (badgeRegA t)) :
-    rustWake st ar s a t n badge ⦃ r => ¬ (specWake (specPtr t) (specPtr n) badge.bv σ).2 ∧
-      ∃ σ', ((), σ') ∈ (specWake (specPtr t) (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧
-        FpW st Wr W σ s r.1 ⦄ :=
-  wake_spineW hH hO hF hP s a σ hR hSR ht hk hq badge hcls hni hW
-    (fun s2 hR2 hSR2 => wake_from_stateW hH hO hF hP s a σ hSR ht hn hk badge hnr hon hR0 hSR0 hdl hK hWb s2 hR2 hSR2)
-
 end Wake
-
-section
-open Fl4SpecA64
-variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
-  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
-  {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
-
-theorem send_signal_waitingW (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hF : SchedFootNA st ar N T SR DL Wr) (hP : NPlaced T N) (s : S) (a : A)
-    (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N)
-    {x : Fl4SpecA64.Notification} (hk : σ.kheap (specPtr n) = some (.notification x)) {q : List Fl4SpecA64.ObjRef}
-    (hw : x.ntfnObj = .waitingNtfn q) (badge : U64)
-    (hon : ∀ d ∈ T, specPtr d ∈ q → L.mem s (affA d) = L.cpu s) (hdl : DL s n)
-    {Q : Set U64} (hQs : ∀ w ∈ T, specPtr w ∈ q → w ∈ Q) :
-    notification.send_signal st ar s a n badge ⦃ r => ¬ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).2 ∧
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧
-        ∃ d ∈ T, ∃ rest : List Fl4SpecA64.ObjRef, q = specPtr d :: rest ∧
-        FpW st Wr (fun b => SigWrA Q n b ∨ b = badgeRegA d) σ s r.1 ⦄ := by
-  have hx := hR.at_ntfn hn hk
-  have hobj := hx.obj
-  rw [hw] at hobj
-  obtain ⟨hst, xs, hne, rfl, hQ, hB⟩ := hobj
-  obtain ⟨d, rest, rfl⟩ := List.exists_cons_of_ne_nil hne
-  have hd : d ∈ d :: rest := List.mem_cons_self
-  have hdT : d ∈ T := hQ.mem d hd
-  obtain ⟨xd, hkd, -⟩ := hR.tcb d hdT
-  -- the spec
-  have hmem : (specPtr d) ∈ Fl4SpecA64.ntfnQueueOf x := by
-    show (specPtr d) ∈ x.ntfnObj.ntfnQueue
-    rw [hw]; simp [Fl4SpecA64.Ntfn.ntfnQueue]
-  set σ1 := updK σ (specPtr n) (.notification (afterDequeue x d))
-  have hspec : Fl4SpecA64.sendSignal (specPtr n) badge.bv σ = specWake (specPtr d) (specPtr n) badge.bv σ1 := by
-    unfold Fl4SpecA64.sendSignal
-    rw [nd_bind_one (getNotification_eq hk)]
-    simp only [hw]
-    unfold Fl4SpecA64.updateWaitingNtfn
-    rw [nd_bind_one (assert_true (by simp) σ), nd_pure_bind', List.map_cons, the_head,
-      nd_bind_one (tcbNtfnDequeue_eq hk hmem)]
-    rfl
-  rw [hspec]
-  have hQd : d ∈ Q := hQs d hdT (by simp)
-  -- FL4
-  unfold notification.send_signal
-  step with obj.Ntfn.state.spec as ⟨nst, nst_post⟩
-  have hsw : nst = obj.NTFN_WAITING := by rw [nst_post]; exact stOf_waiting (q := _) hx.obj hw
-  simp only [hsw, ntfn_consts.1, ntfn_consts.2.1, show (1#u64 : U64) ≠ 0#u64 by decide, ↓reduceIte]
-  step with notification.get_queue.spec as ⟨q, q_post⟩
-  have hqh : q.head = d := by rw [q_post, epQ_eq, hQ.head]; rfl
-  rw [hqh]
-  refine WP.spec_bind (ntfn_dequeue_full hP s hn d _ hQ hd) ?_
-  rintro s1 ⟨h1, h2, h3⟩
-  obtain ⟨hR1, hq1⟩ := rel_after_dequeue hR hn hk hw hQ hB hd h1 h2 h3 hst
-  have hSR1 : SR s1 σ1 := hH.stable _ _ _ _ hSR h3.foot (NtfnStep.ntfnK (y := afterDequeue x d) hk rfl rfl)
-    (Endp.NoBlockE.ntfnK _ _ _)
-  have hk1 : σ1.kheap (specPtr d) = some (.tcb xd) := by
-    have : (specPtr d) ≠ (specPtr n) := by intro e; rw [e, hk] at hkd; cases hkd
-    simp [σ1, this, hkd]
-  have hcls : inClassR xd.tcbState xd.tcbFault ∨ RelIfBound σ1 (specPtr d) := by
-    left; right; left
-    have h6 := (hB d hd).1
-    have := (hR.at_tcb hdT hkd).st
-    rw [h6] at this
-    exact tsCode_six' this.symm
-  have hnr : Fl4SpecA64.runnable xd.tcbState = false := by
-    obtain ⟨m, hm⟩ : ∃ m, xd.tcbState = .blockedOnNotification m := by
-      have h6 := (hB d hd).1
-      have := (hR.at_tcb hdT hkd).st
-      rw [h6] at this
-      exact tsCode_six' this.symm
-    rw [hm]; rfl
-  have hni : xd.tcbState ≠ .idleThreadState := by
-    obtain ⟨m, hm⟩ : ∃ m, xd.tcbState = .blockedOnNotification m := by
-      have h6 := (hB d hd).1
-      have := (hR.at_tcb hdT hkd).st
-      rw [h6] at this
-      exact tsCode_six' this.symm
-    rw [hm]; exact fun h => by cases h
-  refine WP.spec_mono (wake_refinesW hH hO hF hP (W := fun b => SigWrA Q n b ∨ b = badgeRegA d) s1 a σ1 hR1 hSR1 hdT hn hk1 hq1 badge hcls hnr hni
-    ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hdT (hon d hdT (by simp))) hR hSR hdl
-    (NScK.updN hk (afterDequeue x d) rfl) (Or.inl (Or.inr ⟨d, hQd, Or.inl rfl⟩)) (Or.inr rfl)) ?_
-  rintro r ⟨hnf, σ', hm, h1', h2', h3'⟩
-  refine ⟨hnf, σ', hm, h1', h2', d, hdT, rest.map specPtr, by simp, FpW.trans hF.back (FpW.of_w ?_)
-    (ssz_updK_ntfn σ (specPtr n) (afterDequeue x d)) h3'⟩
-  refine ⟨h3.foot.1, h3.foot.2.1, fun b hb hn' => h3.agree b hb (fun w hw => ?_) (fun e => ?_) (fun e => ?_)⟩
-  · have hwQ : w ∈ Q := hQs w (hQ.mem w hw) (List.mem_map_of_mem hw)
-    exact ⟨fun e => hn' (Or.inl (Or.inr ⟨w, hwQ, Or.inr (Or.inl e)⟩)),
-      fun e => hn' (Or.inl (Or.inr ⟨w, hwQ, Or.inr (Or.inr e)⟩))⟩
-  · refine hn' (Or.inl (Or.inl ?_))
-    rw [e, epHeadA_eq, nfield_val (hP.ntfn n hn) (by simp)]; simp
-  · refine hn' (Or.inl (Or.inl ?_))
-    rw [e, epTSA_eq, nfield_val (hP.ntfn n hn) (by simp)]; simp
-
-end
 
 end
 

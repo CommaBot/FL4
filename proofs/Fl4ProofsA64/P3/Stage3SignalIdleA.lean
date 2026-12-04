@@ -273,7 +273,7 @@ theorem JStage3A.of_ntfnQuietA
         csc := rfl
         rq := rfl
         rls := rfl }
-    refine J.sinv.of_spec same' ?_
+    refine J.sinv.of_spec same' rfl ?_
     have I := J.sinv.irqN
     have capK : ∀ q ob b a', σ'.kheap q = some ob → capOf ob b = some a' →
         σ.kheap q = some ob := fun q ob b a' h hc' => by
