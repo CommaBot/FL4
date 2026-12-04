@@ -100,7 +100,20 @@ theorem LoopInvA.prioWrA (h : LoopInvA σ m n) (hy : σ.kheap t = some (.tcb y))
         by_cases e : sl.1 = t
         · rw [prioKhA, if_pos e, e, hy]
           rfl
-        · rw [prioKhA, if_neg e] }
+        · rw [prioKhA, if_neg e]
+      f7 := fun y k hq => h.sidle.f7 y k (backO _ _ hq (fun _ e => by cases e))
+      idleSlot := fun c hc => by
+        have h0 := h.sidle.idleSlot c hc
+        unfold vtCapA at h0 ⊢
+        by_cases e : m.idleThreadOf c = t
+        · rw [prioKhA, if_pos e]; rw [e, hy] at h0; exact h0
+        · rw [prioKhA, if_neg e]; exact h0
+      idleBound := fun c hc => by
+        have h0 := h.sidle.idleBound c hc
+        unfold vcpuOfA at h0 ⊢
+        by_cases e : m.idleThreadOf c = t
+        · rw [prioKhA, if_pos e]; rw [e, hy] at h0; exact h0
+        · rw [prioKhA, if_neg e]; exact h0 }
   · refine ⟨fun u eu => h.sact.f1 u eu, ?_⟩
     obtain ⟨x, hx, hs⟩ := h.sact.f2
     obtain ⟨w, hw, e⟩ := prioFwdA hy hx

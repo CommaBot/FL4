@@ -65,7 +65,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
   obtain ⟨xt, heq, hset, D1, W1⟩ := decDel_restartA J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc hT J.j5.2.1 J.j5.2.2 site
     (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa (fun _ _ => True) s)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT trivial x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext trivial x hkx)
   obtain ⟨-, -, -, -, -, -, hOK, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc
   have hcore := W1.2.2.1.1

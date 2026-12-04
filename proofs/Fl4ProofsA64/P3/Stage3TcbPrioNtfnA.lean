@@ -537,7 +537,24 @@ theorem JStage3A.prioNtfn_stepA
         · by_cases d : sl.1 = specPtr t
           · rw [key3, if_neg c, if_pos d, d, hy]
             rfl
-          · rw [key3, if_neg c, if_neg d] }
+          · rw [key3, if_neg c, if_neg d]
+      f7 := fun y k h => J.sidle.f7 y k (backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c))
+      idleSlot := fun c hc => by
+        have h0 := J.sidle.idleSlot c hc
+        unfold vtCapA at h0 ⊢
+        by_cases e1 : m.idleThreadOf c = specPtr e
+        · rw [key3, if_pos e1]; rw [e1, hk] at h0; exact h0
+        · by_cases e2 : m.idleThreadOf c = specPtr t
+          · rw [key3, if_neg e1, if_pos e2]; rw [e2, hy] at h0; exact h0
+          · rw [key3, if_neg e1, if_neg e2]; exact h0
+      idleBound := fun c hc => by
+        have h0 := J.sidle.idleBound c hc
+        unfold vcpuOfA at h0 ⊢
+        by_cases e1 : m.idleThreadOf c = specPtr e
+        · rw [key3, if_pos e1]; rw [e1, hk] at h0; exact h0
+        · by_cases e2 : m.idleThreadOf c = specPtr t
+          · rw [key3, if_neg e1, if_pos e2]; rw [e2, hy] at h0; exact h0
+          · rw [key3, if_neg e1, if_neg e2]; exact h0 }
   have rv : RunVcpuInv st Z.T s3 := fun u hu h0 => by
     have e1 : L.mem s3 (runVcpuA u) = L.mem s (runVcpuA u) := by
       unfold runVcpuA

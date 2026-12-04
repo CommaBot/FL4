@@ -309,7 +309,20 @@ theorem JStage3A.setTlsSelf_stepA
         by_cases e : sl.1 = specPtr t
         · rw [key, if_pos e, e, hy]
           rfl
-        · rw [key, if_neg e] }
+        · rw [key, if_neg e]
+      f7 := fun y k h => J.sidle.f7 y k (backO _ _ h (fun _ e => by cases e))
+      idleSlot := fun c hc => by
+        have h0 := J.sidle.idleSlot c hc
+        unfold vtCapA at h0 ⊢
+        by_cases e : m.idleThreadOf c = specPtr t
+        · rw [key, if_pos e]; rw [e, hy] at h0; exact h0
+        · rw [key, if_neg e]; exact h0
+      idleBound := fun c hc => by
+        have h0 := J.sidle.idleBound c hc
+        unfold vcpuOfA at h0 ⊢
+        by_cases e : m.idleThreadOf c = specPtr t
+        · rw [key, if_pos e]; rw [e, hy] at h0; exact h0
+        · rw [key, if_neg e]; exact h0 }
   have sactT : SActA σt := by
     refine ⟨fun u e => sact.f1 u e, ?_⟩
     obtain ⟨x, hx, hs⟩ := sact.f2

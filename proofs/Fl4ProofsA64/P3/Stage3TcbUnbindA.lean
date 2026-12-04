@@ -162,7 +162,7 @@ theorem JStage3A.unbindNtfn_stepA
       · exact ⟨o, h, QObjA.refl o⟩
   exact J.of_ipcStepA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w F.1 F.2.1 Qk F.2.2
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 T2.sr T2.ep T2.ntfn T2.reply K
-    (fun u hu O h h8 => tw u hu O (by omega) h8 (by omega))
+    (fun u hu O h h8 => tw.1 u hu O (by omega) h8 (by omega))
     T2.sinv T2.sidle T2.runVcpu T2.blkQ sv
 
 set_option maxHeartbeats 2000000 in
