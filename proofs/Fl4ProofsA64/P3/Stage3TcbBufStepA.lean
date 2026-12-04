@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Lift 3b labels): **TCB `set_ipc_buffer` of zero at the record** (the word write and the spec's
 `threadSet tcbIpcBuffer := 0` after the buffer slot was emptied).
 
-* **`bufStateA`**: the spec state after the `threadSet`.
+* **`bufStateA`** / **`bufStateVA`**: the spec state after the `threadSet` of zero / of a word.
+* **`JStage3A.setIpcBuf_stepVA`**: the step below for any 1024-aligned word (`bufAl`).
 * **`ipcBufOfA_buf_noneA`**: `ipcBufOfA` is `none` independently of the buffer field when it is `none`.
 * **`JStage3A.setIpcBuf_stepA`**: the word at `[t + 3512]` set to 0 and the spec's buffer field set to 0 keep the record
   when the target's IPC-buffer cap is not a usable frame (the emptied slot): the buffer coverage is then vacuous for
@@ -27,6 +28,10 @@ local notation "wa" => core.num.U64.wrapping_add
 def bufStateA (σ : State Unit) (t : ObjRef) (y : Tcb) : State Unit :=
   updKSc σ t (.tcb { y with tcbIpcBuffer := 0 })
 
+/-- The spec state after `thread_set (tcb_ipc_buffer := v)` (`bufStateA` is `v = 0`). -/
+def bufStateVA (σ : State Unit) (t : ObjRef) (y : Tcb) (v : U64) : State Unit :=
+  updKSc σ t (.tcb { y with tcbIpcBuffer := v.bv })
+
 theorem ipcBufOfA_buf_noneA {b : Bool} {y : Tcb} (v : Word) (h : ipcBufOfA b y = none) :
     ipcBufOfA b { y with tcbIpcBuffer := v } = none := by
   unfold ipcBufOfA at h ⊢
@@ -39,26 +44,26 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 2000000 in
-/-- **`set_ipc_buffer` of zero at the record** (module docstring). -/
-theorem JStage3A.setIpcBuf_stepA
+/-- **`set_ipc_buffer` of a 1024-aligned word at the record**, on an emptied buffer slot (module docstring). -/
+theorem JStage3A.setIpcBuf_stepVA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {t : U64} (ht : t ∈ Z.T) {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y))
-    (hnb : ∀ b, ipcBufOfA b y = none) :
-    BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac (L.wr s (wa t 3512#u64) 0#u64) ∧
-      (SysL st H Z.Cs OS ia ie (L.wr s (wa t 3512#u64) 0#u64) → SymL st H Z.Cs (L.wr s (wa t 3512#u64) 0#u64) →
-        Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U (L.wr s (wa t 3512#u64) 0#u64) →
-        J7A st (J7R2A st ar nA) Z H OS (L.wr s (wa t 3512#u64) 0#u64)
-          (bufStateA σ (specPtr t) y) m →
+    (hnb : ∀ b, ipcBufOfA b y = none) (v : U64) (hv : v.val % 1024 = 0) :
+    BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac (L.wr s (wa t 3512#u64) v) ∧
+      (SysL st H Z.Cs OS ia ie (L.wr s (wa t 3512#u64) v) → SymL st H Z.Cs (L.wr s (wa t 3512#u64) v) →
+        Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U (L.wr s (wa t 3512#u64) v) →
+        J7A st (J7R2A st ar nA) Z H OS (L.wr s (wa t 3512#u64) v)
+          (bufStateVA σ (specPtr t) y v) m →
         JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
-          (L.wr s (wa t 3512#u64) 0#u64) a (bufStateA σ (specPtr t) y) m) := by
-  set s' := L.wr s (wa t 3512#u64) 0#u64 with hs'
-  set σ' := bufStateA σ (specPtr t) y with hσ'
+          (L.wr s (wa t 3512#u64) v) a (bufStateVA σ (specPtr t) y v) m) := by
+  set s' := L.wr s (wa t 3512#u64) v with hs'
+  set σ' := bufStateVA σ (specPtr t) y v with hσ'
   have hP := J.iplaced
   have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have hta : TcbAddr t := J.sr.core.tcbs t ht
   have blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by
-    have h := Fl4ProofsA64.P1.obj.Tcb.set_ipc_buffer.blk (st := st) s t 0#u64 (BXI.blk J.sys.ent.bxi) htT
-    have e : obj.Tcb.set_ipc_buffer st t s 0#u64 = ok s' := eq_of_spec_fd (Fl4ProofsA64.P1.obj.Tcb.set_ipc_buffer.wr s t 0#u64)
+    have h := Fl4ProofsA64.P1.obj.Tcb.set_ipc_buffer.blk (st := st) s t v (BXI.blk J.sys.ent.bxi) htT
+    have e : obj.Tcb.set_ipc_buffer st t s v = ok s' := eq_of_spec_fd (Fl4ProofsA64.P1.obj.Tcb.set_ipc_buffer.wr s t v)
     rw [e, WP.spec_ok] at h
     exact h.1
   refine ⟨blk', fun sysl symL userOK j7 => ?_⟩
@@ -69,7 +74,7 @@ theorem JStage3A.setIpcBuf_stepA
   have w1 : WritesIn st s s' (fun b => b = wa t 3512#u64) := writesIn_wr aM
   have PF : PartFrA (st := st) N E Rp Z m s s' σ σ' :=
     tcbWord_partA (PartFrA.refl N E Rp Z m s σ) hP.e.tcb ht 3512#u64 (by decide) (by decide) (by decide) (by decide) aM
-      0#u64 hy (y' := { y with tcbIpcBuffer := 0 }) ⟨rfl, rfl, rfl⟩
+      v hy (y' := { y with tcbIpcBuffer := v.bv }) ⟨rfl, rfl, rfl⟩
   have F : SchedFrameA σ σ' := PF.fr
   have f0 : TcbF0WA Z.T (wa t 3512#u64) := ⟨t, ht, by omega, by omega, fun k hk => by omega⟩
   -- every TCB word but the written one
@@ -88,9 +93,9 @@ theorem JStage3A.setIpcBuf_stepA
       · have : u.val ≠ t.val := fun h => hut (UScalar.eq_of_val_eq h)
         omega
   have key : ∀ q, σ'.kheap q =
-      if q = specPtr t then some (.tcb { y with tcbIpcBuffer := 0 }) else σ.kheap q := by
+      if q = specPtr t then some (.tcb { y with tcbIpcBuffer := v.bv }) else σ.kheap q := by
     intro q
-    simp only [hσ', bufStateA, updKSc_kheap, Function.update_apply]
+    simp only [hσ', bufStateVA, updKSc_kheap, Function.update_apply]
   have keepO : ∀ q o, σ.kheap q = some o → (∀ z, o ≠ .tcb z) → σ'.kheap q = some o := fun q o h n1 => by
     rw [key, if_neg (fun e => by rw [e, hy] at h; exact n1 y (Option.some.inj h).symm)]
     exact h
@@ -105,7 +110,7 @@ theorem JStage3A.setIpcBuf_stepA
     by_cases e : q = specPtr t
     · rw [e, hy] at h
       cases h
-      exact ⟨{ y with tcbIpcBuffer := 0 }, by rw [key, if_pos e], rfl⟩
+      exact ⟨{ y with tcbIpcBuffer := v.bv }, by rw [key, if_pos e], rfl⟩
     · exact ⟨z, by rw [key, if_neg e]; exact h, rfl⟩
   have bwdT : ∀ q w, σ'.kheap q = some (.tcb w) → ∃ z, σ.kheap q = some (.tcb z) ∧
       w = { z with tcbIpcBuffer := w.tcbIpcBuffer } := by
@@ -195,12 +200,12 @@ theorem JStage3A.setIpcBuf_stepA
       exact off _ (by unfold Aligned; rw [hv]; omega) (by omega)
     exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
   have bufCover : BufCover st Z.T Bf s' σ' := by
-    intro u hu z b sb v hz hb hl
+    intro u hu z b sb w hz hb hl
     by_cases hut : u = t
     · subst hut
       rw [key, if_pos rfl] at hz
       obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
-      exact absurd hb (by rw [ipcBufOfA_buf_noneA 0 (hnb b)]; simp)
+      exact absurd hb (by rw [ipcBufOfA_buf_noneA v.bv (hnb b)]; simp)
     · have hx : σ.kheap (specPtr u) = some (.tcb z) := by
         rw [key, if_neg (fun e => hut (specPtr_inj e))] at hz; exact hz
       have hb0 := hb
@@ -210,13 +215,13 @@ theorem JStage3A.setIpcBuf_stepA
         · rw [sbWordA_eq]; exact tw u hu _ (by simp) (by simp) (fun h => absurd h hut)
         · rw [sbWordA8_eq]; exact tw u hu _ (by simp) (by simp) (fun h => absurd h hut)
       rw [lookup_ipc_buffer_sameA hib] at hl
-      exact J.bufCover u hu z b sb v hx hb0 hl
+      exact J.bufCover u hu z b sb w hx hb0 hl
   have bufAl : UtBufAlA Z.T σ' := fun u hu z hz => by
     by_cases hut : u = t
     · subst hut
       rw [key, if_pos rfl] at hz
       obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
-      rfl
+      exact hv
     · have hx : σ.kheap (specPtr u) = some (.tcb z) := by
         rw [key, if_neg (fun e => hut (specPtr_inj e))] at hz; exact hz
       exact J.bufAl u hu z hx
@@ -318,6 +323,21 @@ theorem JStage3A.setIpcBuf_stepA
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 SR ep ntfn reply bufCover bufAl idle mcp yr sinv sidle
     rv blkQ sv
 
+
+set_option maxHeartbeats 2000000 in
+/-- **`set_ipc_buffer` of zero at the record** (module docstring). -/
+theorem JStage3A.setIpcBuf_stepA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y))
+    (hnb : ∀ b, ipcBufOfA b y = none) :
+    BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac (L.wr s (wa t 3512#u64) 0#u64) ∧
+      (SysL st H Z.Cs OS ia ie (L.wr s (wa t 3512#u64) 0#u64) → SymL st H Z.Cs (L.wr s (wa t 3512#u64) 0#u64) →
+        Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U (L.wr s (wa t 3512#u64) 0#u64) →
+        J7A st (J7R2A st ar nA) Z H OS (L.wr s (wa t 3512#u64) 0#u64)
+          (bufStateA σ (specPtr t) y) m →
+        JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
+          (L.wr s (wa t 3512#u64) 0#u64) a (bufStateA σ (specPtr t) y) m) :=
+  J.setIpcBuf_stepVA ht hy hnb 0#u64 (by simp)
 
 end
 

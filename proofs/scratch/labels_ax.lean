@@ -3,6 +3,7 @@ open Fl4ProofsA64.P3
 #print axioms JSyscallA.restartDelA
 #print axioms JSyscallA.sysDelSlotA
 #print axioms JStage3A.setIpcBuf_stepA
+#print axioms JStage3A.setIpcBuf_stepVA
 #print axioms JSyscallA.setIpcBufZeroA
 #print axioms JSyscallA.setTimeoutNullA
 #print axioms JSyscallA.setTimeoutNonNullA
