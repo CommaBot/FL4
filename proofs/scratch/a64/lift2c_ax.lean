@@ -57,3 +57,13 @@ import Fl4ProofsA64.P3.Stage3RecvWaitA
 #print axioms Fl4ProofsA64.P3.completeTail_curScA
 #print axioms Fl4ProofsA64.P3.completeBodyA_curScA
 #print axioms Fl4ProofsA64.P3.JSyscallA.recvBoundActiveA
+#print axioms Fl4ProofsA64.P3.Sched.refillUnblockCheck_cells
+#print axioms Fl4ProofsA64.P3.Sched.replyPush_noDon_tmA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_stepA
+#print axioms Fl4ProofsA64.P3.Sched.recvSend_run_qbRA
+#print axioms Fl4ProofsA64.P3.Sched.replyPush_anyDonA
+#print axioms Fl4ProofsA64.P3.Endp.recvPushSporadicA
+#print axioms Fl4ProofsA64.P3.Endp.receive_from_sender_pushNoDon_fpA
+#print axioms Fl4ProofsA64.P3.recvPushFp_subA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_recvPushA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvPushA
