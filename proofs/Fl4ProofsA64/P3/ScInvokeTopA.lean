@@ -19,15 +19,17 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 theorem sc_stall_entryA (hA : P0.ArchTotal ar)
     {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s1 : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ) {a a1 : A} {t : U64}
-    (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1)) :
+    (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a)) :
     SchedSRA st Z m κ s1 σ ∧ StEqA Z.T (L.mem s1) σ ∧ MFrA (st := st) Z m s s1 σ σ := by
-  have hwp : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) ⦃ r =>
-      SchedSRA st Z m κ r.1 σ ∧ StEqA Z.T (L.mem r.1) σ ∧ MFrA (st := st) Z m s r.1 σ σ ⦄ := by
-    split
-    · exact sc_stall_schedA hA H hst a t
-    · exact (WP.spec_ok _).2 ⟨H, hst, MFrA.refl Z m s σ⟩
-  rw [he] at hwp
-  exact (WP.spec_ok (s1, a1)).1 hwp
+  by_cases ht : t != 0#u64
+  · have e := hq ht
+    rw [if_pos ht, e] at he
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj_ff he)
+    exact ⟨H, hst, MFrA.refl Z m s σ⟩
+  · rw [if_neg ht] at he
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj_ff he)
+    exact ⟨H, hst, MFrA.refl Z m s σ⟩
 
 /-- The successful local-thread UnbindObject decoder, from its entry
 state through the initial stall, Restart and the scheduling updates. -/
@@ -39,6 +41,7 @@ theorem sc_decode_unbind_object_threadA (hA : P0.ArchTotal ar)
     {xc : Tcb} (hkc : σ.kheap (specPtr ct) = some (.tcb xc)) (hr : runnable xc.tcbState = true)
     (htSc : obj.Sc.tcb st sc s = ok t)
     (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a))
     (hc' : sched.cur_thread st s1 = ok ct) (htSc' : obj.Sc.tcb st sc s1 = ok t)
     (hb : L.mem s1 (scA t) = sc) (hon : L.mem s1 (affA t) = L.cpu s1)
     {call : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -53,7 +56,7 @@ theorem sc_decode_unbind_object_threadA (hA : P0.ArchTotal ar)
           ({([], σ')}, False) ∧
         SchedSRA st { Z with Q := Q', R := R' } m κ r.2.1 σ' ∧
         WritesIn st s r.2.1 (fun b => MWrA (st := st) Z m σ s b ∨ b = stA ct) ⦄ := by
-  obtain ⟨H1, hst1, F⟩ := sc_stall_entryA hA H hst he
+  obtain ⟨H1, hst1, F⟩ := sc_stall_entryA hA H hst he hq
   have ht0 := (tcb_ne01Sc (H.core.tcbs t ht)).1
   have hd := ok_inj_ff ((eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s1 sc)).symm.trans htSc')
   have hct1 : L.curW s1 = ct := ok_inj_ff ((eq_of_spec_fd (sched.cur_thread.spec (L := L) s1)).symm.trans hc')
@@ -81,6 +84,7 @@ theorem sc_decode_ntfn_invokeA (hA : P0.ArchTotal ar)
     (hct : ct ∈ Z.T) {xc : Tcb} (hkc : σ.kheap (specPtr ct) = some (.tcb xc)) (hr : runnable xc.tcbState = true)
     (htSc : obj.Sc.tcb st sc s = ok t)
     (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a))
     (hcur : sched.cur_thread st s1 = ok ct)
     (hN : NtfnScEqA m n (L.mem s1) σ)
     (hal : Aligned (nScSc n)) (hout : ¬ SReadA st Z m s1 σ (nScSc n))
@@ -102,7 +106,7 @@ theorem sc_decode_ntfn_invokeA (hA : P0.ArchTotal ar)
         SchedSRA st Z m κ r.2.1 σ' ∧ NtfnScEqA m n (L.mem r.2.1) σ' ∧
         WritesIn st s r.2.1 (fun w => MWrA (st := st) Z m σ s w ∨ w = stA ct ∨ w = nScSc n) ⦄ := by
   intro cap iv
-  obtain ⟨H1, hst1, F⟩ := sc_stall_entryA hA H hst he
+  obtain ⟨H1, hst1, F⟩ := sc_stall_entryA hA H hst he hq
   obtain ⟨xs, ns, hks, hx⟩ := H1.scr.sc sc hc
   obtain ⟨xn, hkn, hxn⟩ := hN
   have hd : (decodeSchedContextInvocation (Z := Unit) label (scNameA m sc) (cap :: rest)).run σ =

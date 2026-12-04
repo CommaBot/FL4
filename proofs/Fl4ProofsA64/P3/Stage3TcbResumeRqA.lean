@@ -124,7 +124,7 @@ theorem JStage3A.of_stepStkA
   exact JStage3A.of_schedWrXS J (Q := Q) (Rl := Rl) (curOf := curOf) (curScOf := curScOf) (a' := a)
     (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
-      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h⟩
+      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
     (fun _ _ h => h) bufAl (w.mono fun _ h => Or.inl h) HS SSz Qk.toSend (fun x _ => by rw [hum]) J.j.1.ar hcurOf
     sys sq poolOff sr scCov ep ntfn reply hdr bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ symL
     schedValid (fun _ _ _ _ _ h => h) j5 j7

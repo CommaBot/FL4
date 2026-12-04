@@ -286,7 +286,10 @@ theorem JStage3A.fpuRead_stepA
       dom := fun b hd hx => by
         have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
         unfold DomW at hd
-        rcases ksOff b hx with h | h <;> omega }
+        rcases ksOff b hx with h | h <;> omega
+      ipi := fun o ho hx => by
+        obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+        rcases ksOff _ hx with h | h <;> omega }
   -- the scheduler relation
   have nodeOff : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → ¬ X (L.nodeAt s c o) := by
     intro c hc o ho hx

@@ -174,6 +174,7 @@ theorem utRt_recNoResetA
   rw [← eτ] at vcS
   exact ⟨vmem, utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
     (utRt_domA J2 hx hc (by omega) h2 w ((utRtBody_globA hr').domk.trans Hτ.domk))
+    (utRt_ipiA J2 hx hc (by omega) h2 w)
     (bufVs_subA J.bufVs KS.ksb hVs)⟩
 
 end

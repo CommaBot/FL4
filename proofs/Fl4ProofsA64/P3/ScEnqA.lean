@@ -154,7 +154,7 @@ theorem enqueue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
     sched.enqueue st s t ⦃ s' => ∃ σ', Fl4SpecA64.tcbSchedAction (Z := Unit) Fl4SpecA64.tcbSchedEnqueue (specPtr t) σ =
       ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧
       σ'.schedulerAction = σ.schedulerAction ∧
-      WritesIn st s s' (L.QFoot s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
+      WritesIn st s s' (L.QFootN s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
       SchedSRA st { Z with Q := enqQA st s t Z.Q } m κ s' σ' ⦄ := by
   have hc := H.core.aff t ht
   have hp := H.core.prio t ht
@@ -164,12 +164,13 @@ theorem enqueue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
     · exact ht
     · exact H.core.memT hc hp hw'
   refine WP.spec_mono (sched.enqueue.coreA s t H.core H.sch.cpuCs ht hr) ?_
-  rintro s' ⟨hcore, hw, -⟩
+  rintro s' ⟨hcore, hwS, -⟩
+  have hw := hwS.mono fun _ h => h.toQFoot
   have hspec := tcbSchedAction_eqA hk hd Fl4SpecA64.tcbSchedEnqueue
   have hpe := ofNat_prio_eqA hpr
   have hq0 := H.rest.rq _ hp
   rw [hpe] at hq0
-  refine ⟨_, hspec, rfl, rfl, rfl, hw, ?_⟩
+  refine ⟨_, hspec, rfl, rfl, rfl, hwS.qfootN_of hon, ?_⟩
   by_cases hqd : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
   · have htq := (H.core.queued t ht).1 hqd
     have e : Fl4SpecA64.tcbSchedEnqueue (specPtr t) (σ.readyQueues 0 x.tcbPriority) = σ.readyQueues 0 x.tcbPriority := by
@@ -214,7 +215,7 @@ theorem enqueue_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hoff : L.mem s (affA t) ≠ L.cpu s)
     (hr : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) :
     sched.enqueue st s t ⦃ s' =>
-      WritesIn st s s' (L.QFoot s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
+      WritesIn st s s' (L.QFootS s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
       SchedSRA st { Z with Q := enqQA st s t Z.Q } m κ s' σ ⦄ := by
   have hc := H.core.aff t ht
   have hp := H.core.prio t ht
@@ -223,12 +224,13 @@ theorem enqueue_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     · exact ht
     · exact H.core.memT hc hp hw'
   refine WP.spec_mono (sched.enqueue.coreA s t H.core H.sch.cpuCs ht hr) ?_
-  rintro s' ⟨hcore, hw, -⟩
+  rintro s' ⟨hcore, hwS, -⟩
+  have hw := hwS.mono fun _ h => h.toQFoot
   have eQ : ∀ p, enqQA st s t Z.Q (L.cpu s) p = Z.Q (L.cpu s) p := fun p => by
     unfold enqQA; split_ifs
     · rfl
     · rw [Function.update_of_ne (Ne.symm hoff)]
-  exact ⟨hw, H.qfoot hW hc ht hw rfl (SFixA.refl σ) rfl hcore (fun p hp' => by rw [eQ]; exact H.rest.rq p hp')
+  exact ⟨hwS, H.qfoot hW hc ht hw rfl (SFixA.refl σ) rfl hcore (fun p hp' => by rw [eQ]; exact H.rest.rq p hp')
     H.rest.rqDom rfl H.run⟩
 
 end

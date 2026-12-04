@@ -127,6 +127,15 @@ theorem JStage3TA.dom_offIrqA {i : U64} (hi : i.val < 5376) {b : U64} (hd : DomW
   unfold DomW at hd
   omega
 
+/-- (record edit B2) **An IPI-pair word is no IRQ-state word.** -/
+theorem JStage3TA.ipi_offIrqA {i : U64} (hi : i.val < 5376) {o : U64} (ho : o.val = 120 ∨ o.val = 128) :
+    L.nodeAt s (L.cpu s) o ≠ irqWordA (L.ksb s) i := by
+  intro e
+  have hv := irqWordA_val J.sr.ksFit hi
+  obtain ⟨hv2, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+  have := congrArg UScalar.val e
+  omega
+
 end offIrqA
 
 set_option maxHeartbeats 1000000 in
@@ -449,6 +458,7 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
       domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb (J.dom_offIrqA hi hd))
+      ipiZero := J.ipiKeepOf w fun o ho => J.ipi_offIrqA hi ho
       bufVs := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_

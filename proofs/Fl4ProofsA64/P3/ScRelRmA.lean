@@ -81,7 +81,7 @@ private theorem relRemoveLinksA {T : Set U64} (s : S) (c t : U64) (xs : List U64
       let q ← sched.q_get st s c layout.node.RELEASE_HEAD
       let (q', s') ← tcbqueue.remove st s tcbqueue.Link.Sched q t
       let s'' ← sched.q_set st s' c layout.node.RELEASE_HEAD q'
-      sched.set_flag st s'' t sched.Q_RELEASE false) ⦃ r => WritesIn st s r (L.QFoot s xs c relLinks t) ⦄ := by
+      sched.set_flag st s'' t sched.Q_RELEASE false) ⦃ r => WritesIn st s r (L.QFootN s xs c relLinks t) ⦄ := by
   refine WP.spec_bind (sched.q_get.spec s c layout.node.RELEASE_HEAD) ?_
   intro q hq
   have he : q = L.relQ s c := hq
@@ -104,7 +104,7 @@ private theorem relRemoveLinksA {T : Set U64} (s : S) (c t : U64) (xs : List U64
   rcases h with (h | h) | h
   · exact Or.inl h
   · exact Or.inr (Or.inl h)
-  · exact Or.inr (Or.inr (Or.inl h))
+  · exact Or.inr (Or.inr h)
 
 /-- If the removed thread heads its release queue, set REPROGRAM. Otherwise keep it.
 Ports x86 `release_remove_repr` and `release_remove_norepr`. -/
@@ -144,7 +144,7 @@ theorem sched.release_remove.reprogramA {T : Set U64} (s : S) (t : U64) (xs : Li
     have hNcur : NodePlaced st T s1 (L.cpu s1) := by rw [hc]; exact hN'.ksb hk
     refine WP.spec_mono (relRemoveLinksA s1 c t xs hT ht hNc hq htx) ?_
     intro r hw
-    exact node_qfoot hT hq.mem hNc hNcur ht hw hNc
+    exact node_qfoot hT hq.mem hNc hNcur ht (hw.mono fun _ h => h.toQFoot) hNc
       (by rw [hr]; omega) (by rw [hr]) (fun _ => by rw [hr]; simp [relLinks]) (fun _ => by rw [hr]; omega)
   by_cases hhead : xs.head? = some t
   · rw [if_pos (hcond.2 hhead)]
@@ -243,9 +243,10 @@ theorem release_remove_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ 
   have hm := (H.core.released t ht).1
   by_cases hb : (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64
   · refine WP.spec_mono (WP.spec_and (WP.spec_and
-      (sched.release_remove.rel s t _ hT ht hN hrel hm) (sched.release_remove.foot s t _ hT ht hN hN' hrel hm))
+      (sched.release_remove.rel s t _ hT ht hN hrel hm) (sched.release_remove.footN s t _ hT ht hN hN' hrel hm))
       (sched.release_remove.reprogramA s t _ hT ht hN hN' hrel hb (hm hb))) ?_
-    rintro s' ⟨⟨hq, hw, hinq⟩, hrep⟩
+    rintro s' ⟨⟨hq, hwN, hinq⟩, hrep⟩
+    have hw := hwN.mono fun _ h => h.toQFoot
     rw [if_pos hb] at hq hinq
     have hcore := core_release_step (tIn := False) H.core hcur ht rfl (fun _ hw => Or.inr hw)
       (fun hmem _ hc' _ hp hy => H.core.QR hc' hp hy hc hmem) hw hq
@@ -267,7 +268,9 @@ theorem release_remove_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ 
       · rw [if_neg (fun h => hh (hhead.1 h)), if_neg hh]
         exact H.rest.repr
     obtain ⟨hsc, H'⟩ := H.releaseRemoveQ ht hon hw hcore hdec
-    exact ⟨_, hsc, H', MFrA.of_sw rfl (hw.mono fun _ h => H.toSchedSRN.qfoot_swr
+    have hwN' := hwN
+    rw [hon] at hwN'
+    exact ⟨_, hsc, H', MFrA.of_sw rfl (hwN'.mono fun _ h => H.toSchedSRN.qfoot_swr
       (H.core.release _ hcur).mem hcur ht h)⟩
   · have hb0 := not_not.1 hb
     have hn := (H.relOn ht hon).1 hb0

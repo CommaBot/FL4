@@ -120,7 +120,7 @@ theorem sched.release_enqueue.coreA (t : obj.Tcb) (h : SchedCoreA st T Cs s Q R)
     (hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) :
     sched.release_enqueue st s t ⦃ s' => SchedCoreA st T Cs s' Q (Function.update R (L.mem s (affA t))
         (relIns (L.rtime s) (L.rtime s t) t (R (L.mem s (affA t))))) ∧
-      WritesIn st s s' (L.QFoot s (t :: R (L.mem s (affA t))) (L.mem s (affA t)) RelOffs t) ∧
+      WritesIn st s s' (L.QFootS s (t :: R (L.mem s (affA t))) (L.mem s (affA t)) RelOffs t) ∧
       L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ := by
   have hT := h.tcbs
   have hc := h.aff t ht
@@ -128,13 +128,14 @@ theorem sched.release_enqueue.coreA (t : obj.Tcb) (h : SchedCoreA st T Cs s Q R)
   have hN' := h.nodes _ hcur
   have hn := h.notR ht hr0 hc
   have h1 := sched.release_enqueue.rel s t _ hT ht hn hN hN' (h.release _ hc)
-  have h2 := sched.release_enqueue.foot s t _ hT ht hn hN hN' (h.release _ hc)
+  have h2 := sched.release_enqueue.footS s t _ hT ht hn hN hN' (h.release _ hc)
   refine WP.spec_mono (WP.spec_and h1 h2) ?_
-  rintro s' ⟨hRc, hw, hinq⟩
+  rintro s' ⟨hRc, hwS, hinq⟩
+  have hw := hwS.mono fun _ h => h.toQFoot
   refine ⟨core_release_step (W := t :: R _) (tIn := True) h hcur ht rfl (fun w hw => List.mem_cons.1 hw)
     (fun _ c' hc' p' hp' => h.notQ ht hq0 hc' hp') hw hRc
     (fun y => by rw [mem_relIns]; by_cases e : y = t <;> simp [e]) ?_ ?_
-    (fun _ => h.notQ ht hq0 hc (h.prio t ht)), hw, hinq⟩
+    (fun _ => h.notQ ht hq0 hc (h.prio t ht)), hwS, hinq⟩
   · rw [hinq, or_qr_qr]; simpa using qr_ne
   · rw [hinq, or_qr_qq]
 
@@ -312,7 +313,7 @@ theorem release_enqueue_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64
         ((relIns (L.rtime s) (L.rtime s t) t (Z.R (L.cpu s))).map specPtr) b)}, False) ∧
       SchedCoreA st Z.T Z.Cs s' Z.Q
         (Function.update Z.R (L.cpu s) (relIns (L.rtime s) (L.rtime s t) t (Z.R (L.cpu s)))) ∧
-      WritesIn st s s' (L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t) ∧
+      WritesIn st s s' (L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t) ∧
       L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ := by
   have hRel := H.rest.rel
   have hrt : ∀ u ∈ Z.R (L.cpu s), Fl4SpecA64.readTcbReadyTime (Z := Unit) (specPtr u) σ = some (L.rtime s u).bv :=
@@ -340,8 +341,9 @@ theorem release_enqueue_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64
     simp
   refine WP.spec_mono (sched.release_enqueue.coreA t H.core H.sch.cpuCs ht hq0 hr0) ?_
   rintro s' ⟨hc', hw, hinq⟩
-  rw [hon] at hc' hw
-  exact ⟨b, by rw [he, hq'], hc', hw, hinq⟩
+  have hwN := hw.qfootN_of hon
+  rw [hon] at hc' hwN
+  exact ⟨b, by rw [he, hq'], hc', hwN, hinq⟩
 
 end
 

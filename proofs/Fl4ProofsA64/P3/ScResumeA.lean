@@ -90,7 +90,7 @@ theorem resume_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
       (specPtr t ∈ σ'.releaseQueue → ∀ y n, σ.kheap (scNameA m sc) = some (.schedContext y n) →
         Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd y) = false) ∧
       (∀ y ∈ Z.T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧
-      WritesIn st s r.1 (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧ SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
+      WritesIn st s r.1 (fun b => L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧ SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
   have hrq : specPtr t ∉ σ.releaseQueue := (H.relOn ht hon).1 hr0
   have ht0 : t ≠ 0#u64 := fun e => (H.core.tcbs t ht).ne0 (by rw [e]; rfl)
   obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht

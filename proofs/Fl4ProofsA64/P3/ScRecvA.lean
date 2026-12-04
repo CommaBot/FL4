@@ -179,7 +179,7 @@ theorem SchedSRN.offW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {
     (H : SchedSRN st Z m κ s σ) {b sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
     (hnS : ¬ ScFootA Z.C m σ b) (hnT : ∀ u ∈ Z.T, b.val < u.val ∨ u.val + 4096 ≤ b.val)
     (hnK : b.val < (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ b.val) :
-    ¬ (b = scTcbA sc ∨ b = scA t ∨ L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+    ¬ (b = scTcbA sc ∨ b = scA t ∨ L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
         b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) := by
   obtain ⟨nn, -, hn, hcs⟩ := H.csN
   have hcp : (L.cpu s).val < 128 := by have := (hcs _).1 H.sch.cpuCs; omega
@@ -200,7 +200,7 @@ theorem SchedSRN.offW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {
     rcases List.mem_cons.1 hw with rfl | hw
     · exact ht
     · exact (H.relAct w hw).1
-  rintro (e | e | (⟨w, hw, e | e⟩ | ⟨o, -, ho, -, e⟩ | e | ⟨o, -, ho, -, e⟩) | e)
+  rintro (e | e | (⟨w, hw, e | e⟩ | ⟨o, -, ho, -, e⟩ | e) | e)
   · obtain ⟨x, n, hk, hx⟩ := H.scr.sc sc hsc
     have h24 := hx.hdr (K := 24#u64) (by simp) (by simp)
     exact hnS (by rw [e, scTcbA_eqSc]; exact ⟨sc, hsc, x, n, hk, hx.in_obj h24.2⟩)
@@ -209,7 +209,6 @@ theorem SchedSRN.offW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {
   · exact tw w (hW w hw) 3488#u64 (by simp) e
   · exact nw o ho e
   · exact tw t ht 3592#u64 (by simp) e
-  · exact nw o ho e
   · exact nw _ (by simp [layout.node.REPROGRAM]) e
 
 /-- **The receive tail, local case** (module docstring; gen 10: with the frame `MFrA`). -/

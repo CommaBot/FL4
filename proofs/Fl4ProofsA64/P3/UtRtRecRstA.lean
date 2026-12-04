@@ -193,6 +193,7 @@ theorem utRt_recRstA
   rw [← eτ] at vcS
   exact ⟨vmem, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
     (utRt_domA J2 hx hc h1' h2 w ((utRtBody_globA hr').domk.trans Hτ.domk))
+    (utRt_ipiA J2 hx hc h1' h2 w)
     (bufVs_subA J2.bufVs KSc.hks hVs)⟩
 
 set_option maxHeartbeats 4000000 in

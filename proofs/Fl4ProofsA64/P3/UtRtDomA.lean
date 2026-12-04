@@ -8,6 +8,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.UtRtFrameA
 import Fl4ProofsA64.P3.Stage3SchedWrA
+import Fl4ProofsA64.P3.UtRtKeptA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -54,6 +55,49 @@ theorem utRt_domA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac
     rw [e] at hd
     unfold DomW at hd
     unfold ksSizeA at kk
+    omega
+
+/-- (record edit B2) **The IPI pair after a RAM creation** (module docstring). -/
+theorem utRt_ipiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s2 q : S} {a : A}
+    {σ : State Unit} {m : McState} {nt aligned z : U64} {len : Nat} {slot p sb fi : U64}
+    (J2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s2 a σ m)
+    (hx : slot ∈ OS) (hc : capA st s2 slot = .Untyped p sb fi false) (h1 : p.val ≤ aligned.val)
+    (h2 : aligned.val + len * 2 ^ z.val ≤ p.val + 2 ^ sb.val)
+    (w : WritesIn st s2 q (UtCrtWA st H OS s2 nt aligned z len)) :
+    Sched.SilentScheduleIpiA (st := st) q := by
+  obtain ⟨hnodes, -⟩ := J2.sys.sysl.sys.stz.2.2 slot hx p sb fi hc
+  have hH : HeapOK H := J2.sys.ent.heap
+  refine J2.ipiKeepOf w (fun o ho h => ?_)
+  obtain ⟨hv, hcl⟩ := J2.sr.toSchedSRN.ipi_val ho
+  have hcpu := J2.sr.sch.cpuCs
+  have nc := J2.sq.nodes _ hcpu
+  have hnb := hnodes _ hcpu
+  unfold LawfulStore.nodeBase at hnb
+  have h0 : (0#u64 : U64) ∈ Z.Cs := by
+    obtain ⟨k, hk, -, h⟩ := J2.j.1.csN
+    exact (h 0#u64).2 (by simpa using hk)
+  have n0 := J2.sq.nodes 0#u64 h0
+  have d88 : layout.node.DEBUG_TCBS.val < 4288 := by rw [debug_val]; omega
+  have hv0 : (nwA st s2).val = (L.ksb s2).val + 223576 := by
+    rw [nodeAt_val n0 d88, debug_val]
+    unfold LawfulStore.nodeBase
+    simp
+  rcases h with h | ⟨-, g1, g2⟩ | h | ⟨u, hu, h⟩
+  · exact J2.ipi_capwA ho (Or.inr ⟨h, id⟩)
+  · omega
+  · have := congrArg UScalar.val h
+    omega
+  · have hfit := hH.fits u .tcb hu
+    simp only [HKind.bits] at hfit
+    have hdpv : (dpA u).val = u.val + 3584 := by
+      unfold dpA
+      rw [wa_valP, show (3584#u64 : U64).val = 3584 from rfl]
+      exact Nat.mod_eq_of_lt (by omega)
+    have ev := congrArg UScalar.val h
+    have d := nc.disj u hu
+    unfold LawfulStore.nodeBase at d
     omega
 
 end

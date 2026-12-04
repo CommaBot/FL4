@@ -43,7 +43,7 @@ theorem deq_ready_coreA {T Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U6
 theorem sched.dequeue.coreA {T Cs : Set U64} {s : S} {Q : U64 → U64 → List U64} {R : U64 → List U64}
     (H : SchedCoreA st T Cs s Q R) (hcur : L.cpu s ∈ Cs) {t : U64} (ht : t ∈ T) :
     sched.dequeue st s t ⦃ s' => SchedCoreA st T Cs s' (deqQA (st := st) s t Q) R ∧
-      WritesIn st s s' (L.QFoot s (Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ⦄ := by
+      WritesIn st s s' (L.QFootN s (Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ⦄ := by
   have hT := H.tcbs
   have hc := H.aff t ht
   have hp := H.prio t ht
@@ -52,10 +52,11 @@ theorem sched.dequeue.coreA {T Cs : Set U64} {s : S} {Q : U64 → U64 → List U
   have hR := H.ready _ hc
   have hmem := (H.queued t ht).1
   have hd := sched.dequeue.ready s t _ hT ht hp hN hR hmem
-  have hf := sched.dequeue.foot s t _ hT ht hp hN hN' (hR.1.rel _ hp) hmem
+  have hf := sched.dequeue.footN s t _ hT ht hp hN hN' (hR.1.rel _ hp) hmem
   refine WP.spec_mono (WP.spec_and hd hf) ?_
-  rintro s' ⟨hready, hw, hinq⟩
-  refine ⟨?_, hw⟩
+  rintro s' ⟨hready, hwN, hinq⟩
+  have hw := hwN.mono fun _ h => h.toQFoot
+  refine ⟨?_, hwN⟩
   unfold deqQA
   by_cases hb : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
   · rw [if_pos hb] at hready hinq ⊢

@@ -44,6 +44,7 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 private theorem decodeYieldTo_concA {s s1 : S} {a a1 : A} {sc t ct : U64}
     (ht : obj.Sc.tcb st sc s = ok t)
     (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a))
     (ht' : obj.Sc.tcb st sc s1 = ok t) (hcur : sched.cur_thread st s1 = ok ct) (ht0 : t ≠ 0#u64) (hne : t ≠ ct)
     (hp : ¬ L.mem s1 (prioA t) > L.mem s1 (mcpA ct)) (hy : L.mem s1 (yieldA ct) = 0#u64)
     (call : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize) :
@@ -102,6 +103,7 @@ theorem sc_decode_yield_to_localA (hA : P0.ArchTotal ar)
     (hx : σ.kheap (specPtr ct) = some (.tcb x)) (hr : runnable x.tcbState = true)
     (htSc : obj.Sc.tcb st sc s = ok t)
     (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a))
     (hc' : sched.cur_thread st s1 = ok ct) (htSc' : obj.Sc.tcb st sc s1 = ok t)
     (hprio : ¬ L.mem s1 (prioA t) > L.mem s1 (mcpA ct)) (hy : L.mem s1 (yieldA ct) = 0#u64)
     (hmb : sporadic.min_budget ar a1 ⦃ mb => mb.bv = MIN_BUDGET ⦄)
@@ -123,11 +125,11 @@ theorem sc_decode_yield_to_localA (hA : P0.ArchTotal ar)
         (call = true ∧ ScConsumedRegsA ct b) ∨
         (let yf := L.mem s (scYieldFromA sc); yf ≠ 0#u64 ∧ (ScConsumedRegsA yf b ∨ b = yieldA yf)))
     ⦄ := by
-  obtain ⟨H1, hs1, F0⟩ := sc_stall_entryA hA H.sched H.states he
+  obtain ⟨H1, hs1, F0⟩ := sc_stall_entryA hA H.sched H.states he hq
   obtain ⟨-, M1, Y1⟩ := yieldQueueFrameA H.sched H.states H.mcp H.links rfl F0.wr
   have H1' : YieldQueueRelA (st := st) Z m κ s1 σ := ⟨H1, hs1, M1, Y1⟩
   have ht0 := (tcb_ne01Sc (H.sched.core.tcbs t ht)).1
-  rw [decodeYieldTo_concA htSc he htSc' hc' ht0 hne hprio hy]
+  rw [decodeYieldTo_concA htSc he hq htSc' hc' ht0 hne hprio hy]
   have hcur := ok_inj_ff ((eq_of_spec_fd (sched.cur_thread.spec (L := L) s1)).symm.trans hc')
   have hwT := ok_inj_ff ((eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s1 sc)).symm.trans htSc')
   obtain ⟨y, n, hk, hyR⟩ := H1.scr.sc sc hc
