@@ -12,6 +12,7 @@ Named premises:
 
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3IdleSchedA
 import Fl4ProofsA64.P3.Stage3SchedTailQA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.Stage3SchedBindA
@@ -496,7 +497,18 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     exact ⟨x, tK _ x hx, hs⟩
   have idle : τ.idleThread = σ1.idleThread := SB.idle
   have sidle : SIdleA τ m fl4A64Platform.numNodes := by
-    refine ⟨f3, fun y k hy => ?_, fun p y k hy he => ?_, J1.sidle.f6.of_eq HS.specCapAt⟩
+    have IK : IdleScK σ1 τ := schedTail_idleScA _ _ tail
+    have vt : ∀ c < fl4A64Platform.numNodes,
+        vtCapA τ (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA τ (m.idleThreadOf c) = none := fun c hc => by
+      obtain ⟨x, hx, -⟩ := J1.sidle.f3 c hc
+      exact idleVtSameA ((tK _ x hx).trans hx.symm) (J1.sidle.idleSlot c hc) (J1.sidle.idleBound c hc)
+    refine ⟨f3, fun y k hy => ?_, fun p y k hy he => ?_, J1.sidle.f6.of_eq HS.specCapAt, fun y k hy => ?_,
+      fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
+    rotate_left 2
+    · obtain ⟨z, hz, hm⟩ := IK.rm y k hy
+      refine ⟨?_, IK.rdy (fun y k h => (J1.sidle.f7 y k h).2) y k hy⟩
+      have a := (J1.sidle.f7 z k hz).1
+      unfold scActive at a ⊢; rw [hm]; exact a
     · obtain ⟨y0, h0, r, -⟩ := SB.sc _ y k hy
       rw [r]; exact J1.sidle.f4 y0 k h0
     · obtain ⟨y0, h0, -, t⟩ := SB.sc _ y k hy

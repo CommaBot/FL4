@@ -1976,3 +1976,5 @@ import Fl4ProofsA64.P3.Stage3SendBlkA
 import Fl4ProofsA64.P3.Stage3SendBlkArmA
 import Fl4ProofsA64.P3.Stage3TimeoutSendBlkA
 import Fl4ProofsA64.P3.Stage3KEntrySendBlkA
+import Fl4ProofsA64.P3.Stage3DomIpiA
+import Fl4ProofsA64.P3.Stage3IdleSchedA

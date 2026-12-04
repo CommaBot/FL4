@@ -130,7 +130,7 @@ theorem JStage3A.of_machA {ar : machine.Arch A} {nA : U64}
       (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
       (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
       (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
-      (J.sidle.congr kh (by rw [e2])) J.runVcpu
+      (J.sidle.congr kh (by rw [e2]) (by rw [e2]; exact BitVec.le_refl _)) J.runVcpu
       (J.blkQ.keepA (fun _ _ => rfl)
         (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
         (fun _ _ h => by rw [kh]; exact h))
