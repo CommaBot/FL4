@@ -286,6 +286,10 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
       msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
       cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      -- only where the decode succeeds or is preempted; other errors are `hErr`'s
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
       ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
@@ -436,7 +440,32 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
           else ok info.length) = ok (msgLenA info buf) := by
           unfold msgLenA; split <;> (try split) <;> rfl
         rw [elen, bind_ok]
-        obtain ⟨Out, hS, hSpec⟩ := hScope info buf r1 e einfo ebuf elr er2
+        obtain ⟨⟨r0, s0, a0⟩, edec0, -⟩ := spec_existsA (P0.syscall.decode_invocation.p0 st ar s a info.label
+          (msgLenA info buf) r1.slot (capA st s r1.slot) blocking calling donate false buf e L.total hA)
+        by_cases hbad : ∃ x, r0 = .Err x ∧ x ≠ error.Exc.Preempted
+        · obtain ⟨ex, rfl, hp⟩ := hbad
+          rw [edec0, bind_ok]
+          simp only [uncurry_apply_pair]
+          have E := hErr info buf r1 e ex s0 a0 einfo ebuf elr er2 edec0 hp
+          cases ex with
+          | Preempted => exact absurd rfl hp
+          | Sys e2 =>
+            dsimp only at E ⊢
+            refine WP.spec_mono E ?_
+            rintro r ⟨e1, τ, mem, R'⟩
+            exact ⟨.ok (), τ, mem, e1, R'⟩
+          | Fault f =>
+            dsimp only at E ⊢
+            refine WP.spec_mono E ?_
+            rintro r ⟨e1, τ, mem, R'⟩
+            exact ⟨.ok (), τ, mem, e1, R'⟩
+          | Lookup f =>
+            dsimp only at E ⊢
+            refine WP.spec_mono E ?_
+            rintro r ⟨e1, τ, mem, R'⟩
+            exact ⟨.ok (), τ, mem, e1, R'⟩
+        obtain ⟨Out, hS, hSpec⟩ := hScope info buf r1 e einfo ebuf elr er2 r0 s0 a0 edec0
+          (fun x h => by_contra fun hx => hbad ⟨x, h, hx⟩)
         obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA hA hM hPl hfm hS
         rw [edec, bind_ok]
         simp only [uncurry_apply_pair]

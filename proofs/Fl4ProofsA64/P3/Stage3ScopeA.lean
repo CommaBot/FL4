@@ -7,11 +7,13 @@ P3 (aarch64, A64-P3 Stage 3, Plan B): **`hScope`'s provider**, and the first clo
 * `JSyscallA.invocationScopeA`: `invocationA` from such members, with `hP1` discharged (`epiP1A`).
 * `JSyscallA.sendBodyScopeA`: `dispatch_syscall` for Send, NBSend and Call, from `JSyscallA` to the record at a
   body's end (`A64RelS3`).
-* `JSyscallA.cnodeCopyBodyA`: that body for CNode Copy / Mint, the arm's inputs bundled (`CnCopyArmA`).
+* `JSyscallA.cnodeCopyBodyA`: that body for CNode Copy / Mint; the arm's inputs come from the run and the record
+  (`JSyscallA.cnCopy_armA`, `P3/Stage3CnArmFactsA`).
 
-Named plug-ins: `hFault`, `hErr`, `hPre` [J] (`P3/Stage3WrapA`), and the arm's inputs at each site. New module.
+Named plug-ins: `hFault`, `hErr`, `hPre` [J] (`P3/Stage3WrapA`), and for the generic bodies a scope member at each
+successful or preempted decode. New module.
 -/
-import Fl4ProofsA64.P3.Stage3ScopeArmsA
+import Fl4ProofsA64.P3.Stage3CnArmFactsA
 import Fl4ProofsA64.P3.Stage3EpiP1A
 open Aeneas Aeneas.Std Result
 
@@ -40,6 +42,9 @@ theorem JSyscallA.hScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
       cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
       ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out) :
     ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
@@ -47,6 +52,9 @@ theorem JSyscallA.hScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
       msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
       cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
       ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
@@ -65,9 +73,9 @@ theorem JSyscallA.hScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
             (lookupExtraCaps (Z := Unit) σ.curThread buffer mi).run σ = ({(.ok excaps, σ)}, False) →
             getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False) →
             InvSpecA calling blocking donate done mi.miLabel args (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer σ σ' := by
-  intro info buf r1 e einfo ebuf elr eex
+  intro info buf r1 e einfo ebuf elr eex r0 s0 a0 hdec0 hgood
   obtain ⟨mi, sl, c, excaps, buffer, argsU, Q⟩ := J.siteA einfo ebuf elr eex
-  obtain ⟨Out, h⟩ := hArm info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
+  obtain ⟨Out, h⟩ := hArm info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec0 hgood
   refine ⟨Out, h, ?_⟩
   intro r s' a' σ' hd hOut done hdone mi' sl' c' excaps' buffer' args hmi front hsl hc hok hab hBV gc eib hex gargs
   exact DispScopeA.invSpecA hA hM hPl J hfm h einfo r s' a' σ' hd hOut done hdone mi' sl' c' excaps' buffer' args hmi
@@ -87,6 +95,9 @@ theorem JSyscallA.invocationScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl 
       cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
       ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
     (hErr : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
@@ -135,6 +146,9 @@ theorem JSyscallA.sendBodyScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
       cspace.lookup_slot st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Ok r1) →
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
       ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
     (hErr : ∀ calling blocking donate,
@@ -198,19 +212,12 @@ theorem JSyscallA.cnodeCopyBodyA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
       blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
       faults.handle_fault st ar s a (L.curW s) f ⦃ r => ∃ τ, ((), τ) ∈ (handleFault (Z := Unit) σ.curThread f' σ).1 ∧
         A64RelS3 st AR ar hPl.ipa n Z.Cs r.1 r.2 τ m ⦄)
-    -- [J] the arm's inputs at the site
-    (hCopy : ∀ calling blocking donate,
-      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
-        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
-        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
-      ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
-        (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
-        (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef) (argsU : List U64),
+    -- the invoked cap is a CNode and the label is Copy or Mint (this body's case)
+    (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved),
       msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
       cspace.lookup_slot st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Ok r1) →
-      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
-      SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
-      Nonempty (CnCopyArmA st Z OS n s σ m buf r1.slot info e))
+      (info.label = fl4_abi.label.CNodeCopy ∨ info.label = fl4_abi.label.CNodeMint) ∧
+        ∃ p r gs g, capA st s r1.slot = .CNode p r gs g)
     (hErr : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
@@ -242,9 +249,16 @@ theorem JSyscallA.cnodeCopyBodyA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
   J.sendBodyScopeA hA hM hPl hfm rep call hc hFault
-    (fun calling blocking donate h info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q =>
-      let ⟨X⟩ := hCopy calling blocking donate h info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
-      J.cnodeCopyArm_scopeA hA hM hPl hfm Q X blocking calling donate)
+    (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr _ Q r0 s0 a0 hdec0 hgood => by
+      obtain ⟨hlb, p, r, gs, g, hslc⟩ := hSel info buf r1 einfo ebuf elr
+      have hr0 : r0 = .Ok () := by
+        cases r0 with
+        | Ok u => cases u; rfl
+        | Err x =>
+          exact absurd (hgood x rfl) (J.cnCopy_notPreemptedA Q hslc hlb hdec0)
+      subst hr0
+      obtain ⟨X⟩ := J.cnCopy_armA Q hslc hlb hdec0
+      exact J.cnodeCopyArm_scopeA hA hM hPl hfm Q X blocking calling donate)
     hErr hPre
 
 end
