@@ -83,25 +83,44 @@ structure UsrFaultA (st : machine.Store S) [L : LawfulStore st] (t : U64) (fe : 
   ty0 : ty ≠ 0#u64
   ty5 : ty ≠ 5#u64
   tm : ∀ b, f ≠ .timeout b
-  ok : ∀ (s : S) (snd : U64) (rbo : Option ObjRef) (x : Tcb), FaultOKA (L := L) s snd rbo x f
   rel : ∀ lt l0 l1, FaultRel' ty w0 w1 w2 lt l0 l1 (some f)
 
 theorem usrFault_userA (t number code : U64) :
     UsrFaultA st t (.UserException number code) fl4_abi.consts.fault.UserException number code 0#u64
       (.userException number.bv code.bv) := by
   have e : (fl4_abi.consts.fault.UserException : U64) = 3#u64 := by unfold fl4_abi.consts.fault.UserException; rfl
-  refine ⟨fun s => setUserFault_exactA s t number code, ?_, ?_, fun _ h => by (cases h), fun _ _ _ _ => trivial,
-    fun _ _ _ => ?_⟩
+  refine ⟨fun s => setUserFault_exactA s t number code, ?_, ?_, fun _ h => by (cases h), fun _ _ _ => ?_⟩
   · rw [e]; decide
   · rw [e]; decide
   · exact ⟨e, rfl, rfl⟩
+
+theorem setUnknownFault_exactA (s : S) (t number : U64) :
+    faults.set_fault st s t (.UnknownSyscall number) =
+      ok (faultWordsA st s t fl4_abi.consts.fault.UnknownSyscall number 0#u64 0#u64) := by
+  unfold faults.set_fault faultWordsA
+  simp only [bind_ok, uncurry_apply_pair]
+  rw [eq_of_spec_fd (P1.obj.Tcb.set_fault_type.spec (st := st) s t _), bind_ok]
+  rw [eq_of_spec_fd (P1.obj.Tcb.set_fault_w0.wr (st := st) _ t number), bind_ok]
+  rw [eq_of_spec_fd (P1.obj.Tcb.set_fault_w1.wr (st := st) _ t 0#u64), bind_ok]
+  exact eq_of_spec_fd (P1.obj.Tcb.set_fault_w2.wr _ t 0#u64)
+
+/-- **An unknown-syscall fault** (type 2, word 0 = the syscall number). Unlike a user or VM fault, its transfer needs
+`FaultOKA` (`rbo = none ∨ TRAP_SYSCALLS clear`), a fact about the state: it is a premise of the arms (`hOk`). -/
+theorem usrFault_unkA (t number : U64) :
+    UsrFaultA st t (.UnknownSyscall number) fl4_abi.consts.fault.UnknownSyscall number 0#u64 0#u64
+      (.unknownSyscallException number.bv) := by
+  have e : (fl4_abi.consts.fault.UnknownSyscall : U64) = 2#u64 := by
+    unfold fl4_abi.consts.fault.UnknownSyscall; rfl
+  refine ⟨fun s => setUnknownFault_exactA s t number, ?_, ?_, fun _ h => by (cases h), fun _ _ _ => ?_⟩
+  · rw [e]; decide
+  · rw [e]; decide
+  · exact ⟨e, rfl⟩
 
 theorem usrFault_vmA (t addr esr : U64) :
     UsrFaultA st t (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32))) fl4_abi.consts.fault.VMFault addr esr
       (if decide (((esr.bv >>> 26) &&& 63) = 32) then 1#u64 else 0#u64) (fl4VmFault addr.bv esr.bv) := by
   have e : (fl4_abi.consts.fault.VMFault : U64) = 6#u64 := by unfold fl4_abi.consts.fault.VMFault; rfl
-  refine ⟨fun s => setVmFault_exactA s t addr esr _, ?_, ?_, fun _ h => by (cases h), fun _ _ _ _ => trivial,
-    fun _ _ _ => ?_⟩
+  refine ⟨fun s => setVmFault_exactA s t addr esr _, ?_, ?_, fun _ h => by (cases h), fun _ _ _ => ?_⟩
   · rw [e]; decide
   · rw [e]; decide
   · refine ⟨e, rfl, ?_⟩
