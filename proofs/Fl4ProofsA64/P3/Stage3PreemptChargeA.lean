@@ -33,7 +33,7 @@ def CurScChargeableA (σ : State Unit) : Prop :=
     (o = σ.curThread ∧ ipcQueuedThreadState x.tcbState = false) ∨ ¬ inClassRSc x.tcbState x.tcbFault
 
 /-- A schedulable thread is runnable, outside the release queue, and bound to an active SC. -/
-theorem schedulable_tcbA {σ : State Unit} {t : ObjRef} {x : Tcb} (h : schedulable t σ = true)
+theorem schedulable_tcbExA {σ : State Unit} {t : ObjRef} {x : Tcb} (h : schedulable t σ = true)
     (hx : σ.kheap t = some (.tcb x)) : runnable x.tcbState = true ∧ t ∉ σ.releaseQueue ∧
       ∃ p y n, x.tcbSchedContext = some p ∧ σ.kheap p = some (.schedContext y n) ∧ scActive y = true := by
   refine ⟨(schedulable_partsA h).1 x hx, (schedulable_partsA h).2, ?_⟩
@@ -377,7 +377,7 @@ theorem JStage3A.chargeUnschedPreA
     have unsch : schedulable τ.curThread τ ≠ true := by
       intro h
       obtain ⟨t, ht⟩ := J.sinv.curTcb
-      obtain ⟨hr, -, q, -, -, hq, -, -⟩ := schedulable_tcbA h (x := t) ((keep _ _).2 ht)
+      obtain ⟨hr, -, q, -, -, hq, -, -⟩ := schedulable_tcbExA h (x := t) ((keep _ _).2 ht)
       rcases hsc t ht with e | e
       · rw [e] at hq; cases hq
       · exact notRun t ht e hr

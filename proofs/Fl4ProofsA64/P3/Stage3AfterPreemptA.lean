@@ -185,7 +185,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pend
   case check =>
     intro hs
     obtain ⟨t, ht⟩ := J.sinv.curTcb
-    obtain ⟨hr, -, p, yp, kp, hp, hyp, hya⟩ := schedulable_tcbA hs ht
+    obtain ⟨hr, -, p, yp, kp, hp, hyp, hya⟩ := schedulable_tcbExA hs ht
     have ep : p = σ.curSc := by
       rcases hsc t ht with e | e
       · rw [e] at hp; cases hp
