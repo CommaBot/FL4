@@ -22,7 +22,8 @@ inductive DObjA (i p : ObjRef) : Option KernelObject → Option KernelObject →
   | same (o : Option KernelObject) : DObjA i p o o
   | tcb (x y : Tcb) (hs : y.tcbState = x.tcbState) (hm : tcbCnodeMap y = tcbCnodeMap x)
       (hv : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu)
-      (hi : p = i → y.tcbSchedContext = x.tcbSchedContext) : DObjA i p (some (.tcb x)) (some (.tcb y))
+      (hi : p = i → y.tcbSchedContext = x.tcbSchedContext) (hfl : y.tcbFault = x.tcbFault) :
+      DObjA i p (some (.tcb x)) (some (.tcb y))
   | sc (x y : SchedContext) (k : Nat) (hr : y.scRefillMax = x.scRefillMax) (hf : y.scRefills = x.scRefills)
       (hi : p = idleScPtr → y.scTcb = x.scTcb ∧ y.scReplies = x.scReplies)
       (hn : y.scTcb = x.scTcb ∨ y.scTcb ≠ some i) :
@@ -70,15 +71,16 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize eb : σ'.kheap p = b at hR
     cases hR with
     | same => exact ⟨x, rfl, rfl, fun _ => rfl⟩
-    | tcb _ y hs _ _ hi => exact ⟨y, rfl, hs, hi⟩
-  have tcbB : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x) ∧ y.tcbState = x.tcbState :=
+    | tcb _ y hs _ _ hi _ => exact ⟨y, rfl, hs, hi⟩
+  have tcbB : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x) ∧ y.tcbState = x.tcbState ∧
+      y.tcbFault = x.tcbFault :=
     fun p y hp => by
     have hR := R p
     rw [hp] at hR
     generalize ea : σ.kheap p = a at hR
     cases hR with
-    | same => exact ⟨y, rfl, rfl⟩
-    | tcb x _ hs _ _ _ => exact ⟨x, rfl, hs⟩
+    | same => exact ⟨y, rfl, rfl, rfl⟩
+    | tcb x _ hs _ _ _ hf => exact ⟨x, rfl, hs, hf⟩
   have scF : ∀ p x k, σ.kheap p = some (.schedContext x k) → ∃ y, σ'.kheap p = some (.schedContext y k) ∧
       (p = idleScPtr → y.scTcb = x.scTcb ∧ y.scReplies = x.scReplies) := fun p x k hp => by
     have hR := R p
@@ -110,7 +112,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize ea : σ.kheap p = a at hR
     cases hR with
     | same => exact ⟨o', rfl, hc⟩
-    | tcb x y _ hm _ _ => exact ⟨_, rfl, by simpa [capOf, hm] using hc⟩
+    | tcb x y _ hm _ _ _ => exact ⟨_, rfl, by simpa [capOf, hm] using hc⟩
     | sc => cases hc
     | reply => cases hc
   have specCap : ∀ sl, specCapAtA σ' sl = specCapAtA σ sl := fun sl => by
@@ -120,7 +122,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize σ'.kheap sl.1 = b at hR ⊢
     cases hR with
     | same => rfl
-    | tcb x y _ hm _ _ => simp only [hm]
+    | tcb x y _ hm _ _ _ => simp only [hm]
     | sc => rfl
     | reply => rfl
   have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
@@ -131,7 +133,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize eb : σ'.kheap (m.idleThreadOf c) = b at hR
     cases hR with
     | same => exact idleVtSameA (by rw [eb, hx]) (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)
-    | tcb _ y _ hm hv _ =>
+    | tcb _ y _ hm hv _ _ =>
       exact idleVtKeepA hx eb (Option.some.inj (show some y.tcbVtable = some x.tcbVtable from
         congrFun hm (tcbCnodeIndex 1))) hv (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)
   have S := h.sinv
@@ -148,7 +150,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
             obtain ⟨y, hy, es, -⟩ := tcbF _ _ hx
             exact ⟨y, by rw [hidle]; exact hy, es.trans hs⟩
           onlyIdle := fun t y hy hs => by
-            obtain ⟨x, hx, es⟩ := tcbB t y hy
+            obtain ⟨x, hx, es, -⟩ := tcbB t y hy
             exact S.onlyIdle t x hx (es.symm.trans hs)
           idleSc := by
             obtain ⟨x, y, k, h1, h2, h3, h4⟩ := S.idleSc
@@ -194,6 +196,9 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
             have := S.curScReady hc x k hx a0
             unfold refillHd at this ⊢
             rw [ef]; exact this
+          faultSt := fun t y hy f => by
+            obtain ⟨x, hx, es, ef⟩ := tcbB t y hy
+            rw [es]; exact S.faultSt t x hx (by rw [← ef]; exact f)
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi k hk => ?_⟩, fun irq hi o b c ho hc => ?_,
@@ -303,7 +308,7 @@ theorem RStepA.tcbSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ 
     by_cases e : q = t
     · subst e
       rw [Function.update_self, hk]
-      exact .tcb _ _ rfl rfl rfl fun e => absurd e ht
+      exact .tcb _ _ rfl rfl rfl (fun e => absurd e ht) rfl
     · rw [Function.update_of_ne e]; exact .same _
   · show ∃ z, Function.update σ.kheap t _ q = some (.tcb z) ∧ _
     by_cases e : q = t
@@ -736,7 +741,7 @@ theorem replyUnlinkTcb_stepA {m : McState} {n : Nat} {t rp : ObjRef} {σ : State
   obtain ⟨y, hy, eb⟩ := threadSet_memA _ _ hbm
   rw [hka] at hy
   cases hy
-  have K := A.inv.setBlk hka hb oa (ts := .inactive) (Or.inr rfl)
+  have K := A.inv.setBlk hka hb oa (ts := .inactive) (Or.inr rfl) (fun e => by cases e)
   have ebst : b.2 = Notif.updK a.2 t (.tcb { x with tcbState := .inactive }) := eb
   have noact : Notif.stsAct b.2 t = b.2 := by
     unfold Notif.stsAct

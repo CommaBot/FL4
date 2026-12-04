@@ -880,6 +880,7 @@ theorem SInvXA.of_spec {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
   rlsRun := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
     (fun t x' e => ⟨x', H.tcb.1 e, rfl⟩) (fun t x e _ => ⟨x, H.tcb.2 e, id⟩)
     (fun y k e => ⟨y, H.sc.1 e, fun a => ⟨a, id⟩⟩)).2.1
+  faultSt t x e f := h.faultSt t x (H.tcb.1 e) f
   curScReady := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
     (fun t x' e => ⟨x', H.tcb.1 e, rfl⟩) (fun t x e _ => ⟨x, H.tcb.2 e, id⟩)
     (fun y k e => ⟨y, H.sc.1 e, fun a => ⟨a, id⟩⟩)).2.2

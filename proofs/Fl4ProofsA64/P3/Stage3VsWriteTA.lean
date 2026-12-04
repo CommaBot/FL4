@@ -335,6 +335,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         zc := CF.1
         rlsRun := CF.2.1
         curScReady := CF.2.2
+        faultSt := fun p x h f => S.faultSt p x (bT _ _ h) f
         irqN := irq }
   have bufNative : BufNativeA Z.T (L.mem s') :=
     J.bufNative.writesIn J.iplaced.e.tcb w (fun t ht K hK h => by

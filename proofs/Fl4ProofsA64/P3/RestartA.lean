@@ -484,7 +484,7 @@ theorem SpecIrqA.updTcbA {σ : State Unit} {t : ObjRef} {x x' : Tcb} (h : SpecIr
 is runnable and not `IdleThreadState`. -/
 theorem SInvXA.restartA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ m n) {t : ObjRef} {x : Tcb}
     (hk : σ.kheap t = some (.tcb x)) (hti : t ≠ σ.idleThread) {ts : ThreadState} (hr : runnable ts = true)
-    (hni : ts ≠ .idleThreadState) : SInvXA (stUpdA σ t x ts) m n := by
+    (hni : ts ≠ .idleThreadState) (hfn : x.tcbFault = none) : SInvXA (stUpdA σ t x ts) m n := by
   have hkt : (stUpdA σ t x ts).kheap t = some (.tcb { x with tcbState := ts }) := by simp [setObjA]
   have hkn : ∀ p, p ≠ t → (stUpdA σ t x ts).kheap p = σ.kheap p := fun p hp => by
     simp [setObjA, Function.update_of_ne hp]
@@ -523,6 +523,10 @@ theorem SInvXA.restartA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ
       zc := CF.1
       rlsRun := CF.2.1
       curScReady := CF.2.2
+      faultSt := fun p y e f => by
+        by_cases ep : p = t
+        · subst ep; rw [hkt] at e; cases e; exact absurd hfn f
+        · rw [hkn p ep] at e; exact h.faultSt p y e f
       irqN := h.irqN.updTcbA hk rfl }
   · obtain ⟨y, e⟩ := h.curTcb
     obtain ⟨y', e', -⟩ := tcbK _ y e
@@ -551,6 +555,14 @@ section top
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- (record edit #8b-D (b)) A TCB whose state word is runnable has no fault (`SInvXA.faultSt`). -/
+theorem faultNone_of_runA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (hI : SInvXA σ m n)
+    {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} {v : Nat} (hk : σ.kheap p = some (.tcb x))
+    (hst : v = tsCodeA x.tcbState) (hv : v = 1 ∨ v = 2 ∨ v = 8) : x.tcbFault = Option.none := by
+  refine FaultStOkA.none hI.faultSt hk fun hF => ?_
+  subst hst
+  rcases hF with ⟨_, _, e⟩ | ⟨_, e⟩ | e <;> rw [e] at hv <;> simp only [tsCodeA] at hv <;> omega
 
 /-- **The caller's restart keeps `JEntA`, over the two write facts** (`restartA`'s body): FL4's restart is the
 `STATE` write and the spec's has the single outcome `stUpdA`, however they are known. -/
@@ -630,7 +642,11 @@ theorem JEntA.restartCoreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
         exact mem_wr_ne' sA h.1 (fun e => h.2 e.symm)
       exact (utVsPt_keepA E.sys.ent.vs kb k).1
     · rw [kb]; exact E.ap
-  · refine hI.restartA hk ?_ rfl (by intro h; cases h)
+  · refine hI.restartA hk ?_ rfl (by intro h; cases h) (faultNone_of_runA hI hk hst (by
+      rcases hrun with e | e | e <;> rw [e]
+      · exact Or.inl Fl4ProofsA64.P0.Consts.sched.TS_RUNNING.val_eq
+      · exact Or.inr (Or.inl Fl4ProofsA64.P0.Consts.sched.TS_RESTART.val_eq)
+      · exact Or.inr (Or.inr Fl4ProofsA64.P0.Consts.sched.TS_RUNNING_VM.val_eq)))
     intro e
     obtain ⟨y, ey, ey2⟩ := hI.idleTcb
     rw [← e, hk] at ey

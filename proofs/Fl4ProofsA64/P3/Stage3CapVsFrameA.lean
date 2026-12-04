@@ -99,6 +99,7 @@ theorem SInvXA.vsA {m : Fl4SpecA64.McState} {n : Nat} (HS : VsSpecA σ σ') (S :
       zc := CF.1
       rlsRun := CF.2.1
       curScReady := CF.2.2
+      faultSt := fun p x h f => S.faultSt p x (bT _ _ h) f
       irqN := irq }
 
 section

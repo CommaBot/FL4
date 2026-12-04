@@ -64,6 +64,8 @@ structure UtAsmIpcInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (
   idleScOf : m'.idleScOf = m.idleScOf
   affinity : ∀ t c, m'.tcbAffinity t = some c → m.tcbAffinity t = some c ∨ c = 0
   newTcbState : ∀ x, d = .tcb x → x.tcbState ≠ .idleThreadState
+  /-- (record edit #8b-D (b)) a new TCB has no fault. -/
+  newTcbFault : ∀ x, d = .tcb x → x.tcbFault = none
   newScInactive : ∀ y k, d = .schedContext y k → Fl4SpecA64.scActive y = false
   newScNoRep : ∀ y k, d = .schedContext y k → y.scReplies = []
   newScName : ∀ p, P p → ∀ x k, d = .schedContext x k → ∃ c ∈ Cn, p = scNameA m c
@@ -207,7 +209,7 @@ theorem utRt_asmIpcA
         obtain ⟨y, g, -, -, a, b, -, -, -, -, c, d⟩ := K.newT t ht
         exact ⟨y, g, a, b, c, d⟩)
       yieldRel := yR
-      sinv := utRt_sinvA J.sinv O K.curCore K.idleThreadOf K.idleScOf K.affinity K.newTcbState K.newScInactive K.irq
+      sinv := utRt_sinvA J.sinv O K.curCore K.idleThreadOf K.idleScOf K.affinity K.newTcbState K.newScInactive K.newTcbFault K.irq
       ipcSorted := utRt_ipcSortedA O J.ipcSorted J.ep J.ntfn (fun e he => (K.newE e he).1)
         (fun r hr => (K.newN r hr).1)
       activeReplyScs := fun p y k h hr => by

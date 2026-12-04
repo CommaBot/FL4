@@ -40,7 +40,8 @@ noncomputable section
 /-! ## The scheduler frame -/
 
 /-- The TCB fields `SInvXA` reads are equal. -/
-def TcbSchedEq (x x' : Tcb) : Prop := x'.tcbState = x.tcbState ∧ x'.tcbSchedContext = x.tcbSchedContext
+def TcbSchedEq (x x' : Tcb) : Prop := x'.tcbState = x.tcbState ∧ x'.tcbSchedContext = x.tcbSchedContext ∧
+  x'.tcbFault = x.tcbFault
 
 /-- **The scheduler's view of the spec is kept** (module docstring). -/
 structure SchedFrA (σ σ' : State Unit) : Prop where
@@ -59,17 +60,17 @@ structure SchedFrA (σ σ' : State Unit) : Prop where
   cons : σ'.consumedTime = σ.consumedTime
 
 theorem SchedFrA.refl (σ : State Unit) : SchedFrA σ σ :=
-  ⟨fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ _ _ => Iff.rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨fun _ x h => ⟨x, h, rfl, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl, rfl, rfl⟩, fun _ _ _ => Iff.rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SchedFrA.trans {σ1 σ2 σ3 : State Unit} (h1 : SchedFrA σ1 σ2) (h2 : SchedFrA σ2 σ3) : SchedFrA σ1 σ3 where
   tcb p x h := by
-    obtain ⟨x2, e2, a2, b2⟩ := h1.tcb p x h
-    obtain ⟨x3, e3, a3, b3⟩ := h2.tcb p x2 e2
-    exact ⟨x3, e3, a3.trans a2, b3.trans b2⟩
+    obtain ⟨x2, e2, a2, b2, c2⟩ := h1.tcb p x h
+    obtain ⟨x3, e3, a3, b3, c3⟩ := h2.tcb p x2 e2
+    exact ⟨x3, e3, a3.trans a2, b3.trans b2, c3.trans c2⟩
   tcb' p x3 h := by
-    obtain ⟨x2, e2, a3, b3⟩ := h2.tcb' p x3 h
-    obtain ⟨x, e, a2, b2⟩ := h1.tcb' p x2 e2
-    exact ⟨x, e, a3.trans a2, b3.trans b2⟩
+    obtain ⟨x2, e2, a3, b3, c3⟩ := h2.tcb' p x3 h
+    obtain ⟨x, e, a2, b2, c2⟩ := h1.tcb' p x2 e2
+    exact ⟨x, e, a3.trans a2, b3.trans b2, c3.trans c2⟩
   sc p y k := (h2.sc p y k).trans (h1.sc p y k)
   cur := h2.cur.trans h1.cur
   idle := h2.idle.trans h1.idle
@@ -85,8 +86,8 @@ theorem SchedFrA.of_eq {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (hc : �
     (hi : σ'.idleThread = σ.idleThread) (hs : σ'.curSc = σ.curSc) (hr : σ'.readyQueues = σ.readyQueues)
     (hl : σ'.releaseQueue = σ.releaseQueue) (ha : σ'.schedulerAction = σ.schedulerAction)
     (ht : σ'.curTime = σ.curTime) (hn : σ'.consumedTime = σ.consumedTime) : SchedFrA σ σ' where
-  tcb p x h := ⟨x, by rw [hk]; exact h, rfl, rfl⟩
-  tcb' p x h := ⟨x, by rw [← hk]; exact h, rfl, rfl⟩
+  tcb p x h := ⟨x, by rw [hk]; exact h, rfl, rfl, rfl⟩
+  tcb' p x h := ⟨x, by rw [← hk]; exact h, rfl, rfl, rfl⟩
   sc p y k := by rw [hk]
   cur := hc
   idle := hi
@@ -102,8 +103,8 @@ theorem SchedSameA.fr {σ σ' : State Unit} (H : SchedSameA σ σ') (ha : σ'.sc
     SchedFrA σ σ' where
   time := H.time
   cons := H.cons
-  tcb p x h := ⟨x, H.tcb.2 h, rfl, rfl⟩
-  tcb' p x h := ⟨x, H.tcb.1 h, rfl, rfl⟩
+  tcb p x h := ⟨x, H.tcb.2 h, rfl, rfl, rfl⟩
+  tcb' p x h := ⟨x, H.tcb.1 h, rfl, rfl, rfl⟩
   sc p y k := H.sc
   cur := H.cur
   idle := H.idle
@@ -130,7 +131,7 @@ theorem SInvXA.of_fr {σ σ' : State Unit} {m : McState} {n : Nat} (h : SInvXA �
     exact h.onlyIdle t x e1 (s1.symm.trans e2)
   idleSc := by
     obtain ⟨x, y, k, e1, e2, e3, e4⟩ := h.idleSc
-    obtain ⟨x', e1', -, c'⟩ := H.tcb _ x e1
+    obtain ⟨x', e1', -, c', -⟩ := H.tcb _ x e1
     exact ⟨x', y, k, by rw [H.idle]; exact e1', c'.trans e2, (H.sc _ y k).2 e3, by rw [H.idle]; exact e4⟩
   curSc := by obtain ⟨y, k, e⟩ := h.curSc; exact ⟨y, k, by rw [H.csc]; exact (H.sc _ y k).2 e⟩
   ctQ ha d p := by rw [H.cur, H.rq]; exact h.ctQ (H.act.symm.trans ha) d p
@@ -147,17 +148,20 @@ theorem SInvXA.of_fr {σ σ' : State Unit} {m : McState} {n : Nat} (h : SInvXA �
     exact ⟨x', e'⟩
   rpos p y k e a := h.rpos p y k ((H.sc p y k).1 e) a
   zc := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
-    (fun t x' e => by obtain ⟨x, e0, -, s⟩ := H.tcb' t x' e; exact ⟨x, e0, s.symm⟩)
+    (fun t x' e => by obtain ⟨x, e0, -, s, -⟩ := H.tcb' t x' e; exact ⟨x, e0, s.symm⟩)
     (fun t x e _ => by obtain ⟨x', e', s, -⟩ := H.tcb t x e; exact ⟨x', e', fun r => by rw [s]; exact r⟩)
     (fun y k e => ⟨y, (H.sc _ y k).1 e, fun a => ⟨a, id⟩⟩)).1
   rlsRun := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
-    (fun t x' e => by obtain ⟨x, e0, -, s⟩ := H.tcb' t x' e; exact ⟨x, e0, s.symm⟩)
+    (fun t x' e => by obtain ⟨x, e0, -, s, -⟩ := H.tcb' t x' e; exact ⟨x, e0, s.symm⟩)
     (fun t x e _ => by obtain ⟨x', e', s, -⟩ := H.tcb t x e; exact ⟨x', e', fun r => by rw [s]; exact r⟩)
     (fun y k e => ⟨y, (H.sc _ y k).1 e, fun a => ⟨a, id⟩⟩)).2.1
   curScReady := (CurFactsA.back (σ := σ) (σ' := σ') ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun t ht => by rw [H.rls] at ht; exact ht) H.cons H.csc H.time
-    (fun t x' e => by obtain ⟨x, e0, -, s⟩ := H.tcb' t x' e; exact ⟨x, e0, s.symm⟩)
+    (fun t x' e => by obtain ⟨x, e0, -, s, -⟩ := H.tcb' t x' e; exact ⟨x, e0, s.symm⟩)
     (fun t x e _ => by obtain ⟨x', e', s, -⟩ := H.tcb t x e; exact ⟨x', e', fun r => by rw [s]; exact r⟩)
     (fun y k e => ⟨y, (H.sc _ y k).1 e, fun a => ⟨a, id⟩⟩)).2.2
+  faultSt t x' e f := by
+    obtain ⟨x, e0, s, -, fa⟩ := H.tcb' t x' e
+    rw [s]; exact h.faultSt t x e0 (by rw [← fa]; exact f)
   irqN := hI
 
 /-- A heap update at `p` that replaces a TCB by one with the same state and SC, or a non-scheduler object by a
@@ -175,7 +179,7 @@ theorem SchedFrA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : �
       rcases hl with ⟨x0, x', e0, rfl, hs⟩ | ⟨h1, -⟩
       · cases e0; exact ⟨x', by simp, hs⟩
       · exact absurd (Or.inl ⟨x, rfl⟩) h1
-    · exact ⟨x, by simp [Function.update_of_ne e]; exact hq, rfl, rfl⟩
+    · exact ⟨x, by simp [Function.update_of_ne e]; exact hq, rfl, rfl, rfl⟩
   tcb' q x' hq := by
     by_cases e : q = p
     · subst e
@@ -184,7 +188,7 @@ theorem SchedFrA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : �
       rcases hl with ⟨x0, x1, rfl, e1, hs⟩ | ⟨-, h2⟩
       · cases e1; exact ⟨x0, h, hs⟩
       · exact absurd (Or.inl ⟨x', rfl⟩) h2
-    · exact ⟨x', by simpa [Function.update_of_ne e] using hq, rfl, rfl⟩
+    · exact ⟨x', by simpa [Function.update_of_ne e] using hq, rfl, rfl, rfl⟩
   sc q y k := by
     by_cases e : q = p
     · subst e
@@ -339,7 +343,7 @@ theorem setCap_ndr (cap : Cap) (sl : CslotPtr) : NdRel (setCap (Z := Unit) cap s
     split_ifs at hr <;>
       first
       | exact (kfail _ hr).elim
-      | (refine key _ ?_ hr; exact Or.inl ⟨_, _, rfl, rfl, rfl, rfl⟩)
+      | (refine key _ ?_ hr; exact Or.inl ⟨_, _, rfl, rfl, rfl, rfl, rfl⟩)
   | _ =>
     try simp only at hr
     exact (kfail _ hr).elim

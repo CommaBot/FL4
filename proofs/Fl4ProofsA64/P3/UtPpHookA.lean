@@ -9,7 +9,8 @@ P3 (aarch64, A64-P3 Untyped, J8): **the preemption point's loop hook for the res
 
 Named premises (each over every state of `R`):
 * [J] `hvp`: no VSpace word of `Pp ∪ Tb`, and no ASID-table word, is a preemption-point word.
-* [P] `hC` (`CounterStepA`), `hNow` (the raw counter read is `getCurrentTime`), `hAr` (the arch relation after the
+* [P] `hC` (executor 49, ruling 13:24Z: the raw counter oracle is monotone; `CounterStepA` itself is carried in
+  `UtPpTimeA.cs`, it was an over-quantified `∀ σ, ValidMachineTimeA σ → CounterStepA σ`), `hNow` (the raw counter read is `getCurrentTime`), `hAr` (the arch relation after the
   timestamp), `hirq` (`irq_pending` is an outcome of `getActiveIRQ true`; it keeps the spec memory, the last machine
   time, the clock relation and the arch relation), `hmb` (the minimum budget), `P` (`NowAgreeA`), `hrc` (the clock
   relation across the interrupt poll's `getActiveIRQ`, inside `hirq`), `hnd` (one domain).
@@ -40,6 +41,8 @@ structure UtPpTimeA {A : Type} (Clock : A → MachineState → Prop) (a : A) (σ
   act : ActIdleA σ
   clk : Clock a σ.machineState
   scAct : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true
+  /-- (executor 49) The raw counter's next sample is not below the last one (`CounterStepA`). -/
+  cs : CounterStepA σ
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -79,7 +82,8 @@ theorem UtPpTimeA.cnStep {B : Type} {Clock : B → MachineState → Prop} {a : B
       off := fun y k h => ?_
       act := ?_
       clk := by rw [hms]; exact T.clk
-      scAct := fun y k h => ?_ }
+      scAct := fun y k h => ?_
+      cs := by unfold CounterStepA; rw [hms]; exact T.cs }
   · show σ'.curTime ≤ σ'.machineState.lastMachineTime
     rw [H.time, hms]
     exact T.valid
@@ -107,14 +111,15 @@ theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → M
     (hvp : ∀ (s : S) (a : A) (σ : State Unit),
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m →
       ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
-    (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
+    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
     (hirq : ∀ (a : A) (σ : State Unit), AR a Z.hw → Clock a σ.machineState →
       ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
         (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
         ms.underlyingMemory = σ.machineState.underlyingMemory ∧
-        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
+        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
+        Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypUtA st ar OS
       (fun s a σ => UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i ∧
@@ -129,28 +134,33 @@ theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → M
     exact ⟨⟨I1, T⟩, k⟩
   · rintro s a σ ⟨I, T⟩
     have har : AR a Z.hw := I.rec_.j.1.ar
-    refine WP.spec_mono (I.timestampA (hvp s a σ I.rec_) P T.clk hnd T.valid (hC σ T.valid) T.cur T.off T.act (hNow σ)
+    refine WP.spec_mono (I.timestampA (hvp s a σ I.rec_) P T.clk hnd T.valid T.cs T.cur T.off T.act (hNow σ)
       (hAr s a har)) ?_
     rintro r ⟨σ1, h1, I1, k, v, c, o, ac, cl⟩
-    refine ⟨σ1, h1, ⟨I1, v, c, o, ac, cl, ?_⟩, k⟩
     obtain ⟨now, -, e⟩ : ∃ now : Ticks, True ∧
-        σ1.kheap = σ.kheap ∧ σ1.curSc = σ.curSc := by
+        σ1.kheap = σ.kheap ∧ σ1.curSc = σ.curSc ∧ σ1.machineState = rawStateA σ.machineState := by
       have h2 := h1
       rw [← fl4UpdateTimestamp_eq_l4vA σ hnd (hNow σ), fl4UpdateTimestamp_eqA σ] at h2
       have e2 := (Prod.mk.inj (Set.mem_singleton_iff.1 h2)).2
-      exact ⟨0, trivial, by rw [e2]; rfl, by rw [e2]; rfl⟩
-    intro y k hk
-    rw [e.1, e.2] at hk
-    exact T.scAct y k hk
+      exact ⟨0, trivial, by rw [e2]; rfl, by rw [e2]; rfl, by rw [e2]; rfl⟩
+    refine ⟨σ1, h1, ⟨I1, v, c, o, ac, cl, fun y k hk => ?_, ?_⟩, k⟩
+    · rw [e.1, e.2.1] at hk
+      exact T.scAct y k hk
+    · unfold CounterStepA rawNextA
+      rw [e.2.2]
+      exact hC _
   · rintro s a σ ⟨I, T⟩
     have har : AR a Z.hw := I.rec_.j.1.ar
     refine WP.spec_mono (hirq a σ har T.clk) ?_
-    rintro r ⟨o, ms, h1, h2, h3, h4, h5, h6⟩
+    rintro r ⟨o, ms, h1, h2, h3, h4, h4t, h5, h6⟩
     refine ⟨o, _, h1, h2, I.machineA h3 h6, ?_⟩
-    refine ⟨?_, ⟨T.cur.tcb, T.cur.sc, T.cur.active, T.cur.notRel⟩, T.off, T.act, h5, T.scAct⟩
-    show σ.curTime ≤ ms.lastMachineTime
-    rw [h4]
-    exact T.valid
+    refine ⟨?_, ⟨T.cur.tcb, T.cur.sc, T.cur.active, T.cur.notRel⟩, T.off, T.act, h5, T.scAct, ?_⟩
+    · show σ.curTime ≤ ms.lastMachineTime
+      rw [h4]
+      exact T.valid
+    · show ms.lastMachineTime ≤ fl4RawCounterOracle (ms.timeState + 1)
+      rw [h4, h4t]
+      exact T.cs
   · rintro s a σ ⟨I, -⟩
     exact I.scActiveA
   · rintro s a σ ⟨I, T⟩

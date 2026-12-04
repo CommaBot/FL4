@@ -278,6 +278,7 @@ theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
   rw [eact] at hr
   have h2 : LoopInvA (stUpdA σ1 d xd .running) m n :=
     { sinv := h.sinv.restartA hkd tidle rfl (fun e => by cases e)
+          (FaultStOkA.none h.sinv.faultSt hkd (by rw [hs]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))
       sidle := h.sidle.stUpdA hkd tidles
       sact :=
         { f1 := fun u e => h.sact.f1 u e
@@ -293,7 +294,7 @@ theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
     by_cases e : q = d
     · subst e
       rw [Function.update_self, hx2]
-      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · rw [Function.update_of_ne e]; exact .same _
   have h3 := h2.refK R3
   set σ3 := updK (stUpdA σ1 d xd .running) d (.tcb (setReg { xd with tcbState := .running } badge_register badge))

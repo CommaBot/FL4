@@ -30,7 +30,7 @@ noncomputable section
 /-- The TCB fields the three invariants read. -/
 def TcbEqLA (x y : Tcb) : Prop :=
   y.tcbState = x.tcbState ∧ y.tcbSchedContext = x.tcbSchedContext ∧ tcbCnodeMap y = tcbCnodeMap x ∧
-    y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
+    y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧ (y.tcbFault = x.tcbFault ∨ y.tcbFault = none)
 
 /-- The SC fields the three invariants read (a non-empty refill list stays non-empty). -/
 def ScEqLA (x y : SchedContext) : Prop :=
@@ -58,7 +58,12 @@ theorem RefObjA.trans {a b c : Option KernelObject} (h1 : RefObjA a b) (h2 : Ref
     cases h2 with
     | same => exact .tcb _ _ h
     | tcb _ z h' =>
-      exact .tcb _ _ ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, h'.2.2.2.trans h.2.2.2⟩
+      exact .tcb _ _ ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, h'.2.2.2.1.trans h.2.2.2.1,
+        by rcases h'.2.2.2.2 with e1 | e1
+           · rcases h.2.2.2.2 with e2 | e2
+             · exact Or.inl (e1.trans e2)
+             · exact Or.inr (e1.trans e2)
+           · exact Or.inr e1⟩
   | sc x y k h =>
     cases h2 with
     | same => exact .sc _ _ _ h
@@ -77,7 +82,7 @@ theorem RefObjA.trans {a b c : Option KernelObject} (h1 : RefObjA a b) (h2 : Ref
 theorem RefObjA.tcbF {a b : Option KernelObject} (h : RefObjA a b) {x : Tcb} (e : a = some (.tcb x)) :
     ∃ y, b = some (.tcb y) ∧ TcbEqLA x y := by
   cases h with
-  | same => exact ⟨x, e, rfl, rfl, rfl, rfl⟩
+  | same => exact ⟨x, e, rfl, rfl, rfl, rfl, Or.inl rfl⟩
   | ntfn => cases e
   | tcb x' y h => cases e; exact ⟨y, rfl, h⟩
   | sc => cases e
@@ -87,7 +92,7 @@ theorem RefObjA.tcbF {a b : Option KernelObject} (h : RefObjA a b) {x : Tcb} (e 
 theorem RefObjA.tcbB {a b : Option KernelObject} (h : RefObjA a b) {y : Tcb} (e : b = some (.tcb y)) :
     ∃ x, a = some (.tcb x) ∧ TcbEqLA x y := by
   cases h with
-  | same => exact ⟨y, e, rfl, rfl, rfl, rfl⟩
+  | same => exact ⟨y, e, rfl, rfl, rfl, rfl, Or.inl rfl⟩
   | ntfn => cases e
   | tcb x y' h => cases e; exact ⟨x, rfl, h⟩
   | sc => cases e
@@ -607,6 +612,11 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
           rlsRun := RlsRunA.back S.rlsRun (fun t ht => by rw [hrls] at ht; exact ht)
             (fun t x hx _ => by obtain ⟨y, hy, ee⟩ := tcbF t x hx; exact ⟨y, hy, fun r => by rw [ee.1]; exact r⟩)
           curScReady := RD.2
+          faultSt := fun t x' h0 f => by
+            obtain ⟨x, hx, ee⟩ := (R.2.1 t).tcbB h0
+            rcases ee.2.2.2.2 with ef | ef
+            · rw [ee.1]; exact S.faultSt t x hx (by rw [← ef]; exact f)
+            · exact absurd ef f
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi k hk => ?_⟩, fun irq hi o b c ho hc => ?_,
@@ -644,12 +654,12 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
             obtain ⟨x, hx, -⟩ := h.sidle.f3 c hc
             obtain ⟨y, hy, e⟩ := tcbF _ _ hx
             exact (idleVtKeepA hx hy (Option.some.inj (show some y.tcbVtable = some x.tcbVtable from
-              congrFun e.2.2.1 (tcbCnodeIndex 1))) e.2.2.2 (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).1
+              congrFun e.2.2.1 (tcbCnodeIndex 1))) e.2.2.2.1 (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).1
           idleBound := fun c hc => by
             obtain ⟨x, hx, -⟩ := h.sidle.f3 c hc
             obtain ⟨y, hy, e⟩ := tcbF _ _ hx
             exact (idleVtKeepA hx hy (Option.some.inj (show some y.tcbVtable = some x.tcbVtable from
-              congrFun e.2.2.1 (tcbCnodeIndex 1))) e.2.2.2 (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).2 }
+              congrFun e.2.2.1 (tcbCnodeIndex 1))) e.2.2.2.1 (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).2 }
       sact :=
         { f1 := fun u eu => by
             rw [hact] at eu; rw [hcur, hidle]; exact h.sact.f1 u eu
@@ -738,6 +748,7 @@ theorem LoopInvA.queueE {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
             have hcc : σ'.consumedTime = σ.consumedTime := by rw [e]
             rw [htm]
             exact S.curScReady (by rw [← hcc]; exact hc) y k hy a
+          faultSt := fun t x h0 f => S.faultSt t x (by rw [hk] at h0; exact h0) f
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi k hk' => ?_⟩, fun irq hi o b c ho hc => ?_,
@@ -869,6 +880,7 @@ theorem LoopInvA.removeAndRestart {σ : State Unit} {m : McState} {n : Nat} (h :
   rw [es, eact] at hr
   have h2 : LoopInvA (stUpdA d.2 t x .restart) m n :=
     { sinv := h1.sinv.restartA hx1 tidle rfl (fun e => by cases e)
+          (FaultStOkA.none h1.sinv.faultSt hx1 (by rw [hs]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))
       sidle := h1.sidle.stUpdA hx1 tidles
       sact :=
         { f1 := fun u e => h1.sact.f1 u e
@@ -1029,7 +1041,7 @@ theorem unbindMaybeNotification_refK (p : ObjRef) : PresR RefK (unbindMaybeNotif
     show PresR RefK (doUnbindNotification (Z := Unit) p t)
     unfold doUnbindNotification
     refine PresR.bind (setNtfnObjRef_refK _ _ _) (fun _ => ?_)
-    exact threadSet_refK (tcbBoundNotificationUpdate fun _ => none) (fun _ => ⟨rfl, rfl, rfl, rfl⟩) t
+    exact threadSet_refK (tcbBoundNotificationUpdate fun _ => none) (fun _ => ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩) t
 
 theorem schedContextMaybeUnbindNtfn_refK (p : ObjRef) :
     PresR RefK (schedContextMaybeUnbindNtfn (Z := Unit) p) := by

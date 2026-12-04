@@ -304,7 +304,7 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
       refine ⟨rfl, fun q => ?_, fun g => g.updNs (specPtr t) _ fun _ _ e => by cases e⟩
       show RefObjA (σ.kheap q) (Function.update σ.kheap (specPtr t) (some (.tcb { x with tcbFault := none })) q)
       by_cases e0 : q = specPtr t
-      · subst e0; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+      · subst e0; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
       · rw [Function.update_of_ne e0]; exact .same _
     have I1 := I0.refK R1
     exact hinv m n I1 (I1.offCur hk1 (Or.inl h3))

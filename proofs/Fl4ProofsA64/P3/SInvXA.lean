@@ -117,6 +117,29 @@ theorem CurFactsA.back {σ σ' : Fl4SpecA64.State Unit} (h : ZeroConsA σ ∧ Rl
     rw [ht]
     exact fr (h.2.2 hne y0 k hy0 fa)⟩
 
+/-- (record edit #8b-D (b), ruling 13:24Z) **The thread states a faulted thread can be in**: blocked on its fault
+send, blocked on the reply to it, or inactive (`set_fault` goes straight to `send_ipc`; `cancel_ipc` and
+`do_reply_transfer` clear the fault before a thread runs again; no fault flag on `BlockedOnSend`). -/
+def FaultStA (ts : Fl4SpecA64.ThreadState) : Prop :=
+  (∃ e d, ts = .blockedOnSend e d) ∨ (∃ r, ts = .blockedOnReply r) ∨ ts = .inactive
+
+/-- (record edit #8b-D (b)) Every faulted TCB is in a `FaultStA` state. -/
+def FaultStOkA (σ : Fl4SpecA64.State Unit) : Prop :=
+  ∀ t x, σ.kheap t = some (.tcb x) → x.tcbFault ≠ none → FaultStA x.tcbState
+
+theorem FaultStA.notRun {ts : Fl4SpecA64.ThreadState} (h : FaultStA ts) : Fl4SpecA64.runnable ts = false := by
+  rcases h with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | rfl <;> rfl
+
+/-- **`faultNotRun`**: a faulted TCB is not runnable. -/
+theorem FaultStOkA.faultNotRun {σ : Fl4SpecA64.State Unit} (h : FaultStOkA σ) :
+    ∀ t x, σ.kheap t = some (.tcb x) → x.tcbFault ≠ none → Fl4SpecA64.runnable x.tcbState = false :=
+  fun t x hx hf => (h t x hx hf).notRun
+
+/-- A TCB in a state outside `FaultStA` has no fault. -/
+theorem FaultStOkA.none {σ : Fl4SpecA64.State Unit} (h : FaultStOkA σ) {t : Fl4SpecA64.ObjRef}
+    {x : Fl4SpecA64.Tcb} (hx : σ.kheap t = some (.tcb x)) (hs : ¬ FaultStA x.tcbState) : x.tcbFault = none :=
+  Classical.byContradiction fun hf => hs (h t x hx hf)
+
 /-- **The core spec invariant of the A64 refinement** (module docstring). -/
 structure SInvXA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat) : Prop where
   mc : m.WF n
@@ -141,6 +164,8 @@ structure SInvXA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat)
   rlsRun : RlsRunA σ
   /-- (item 11, ruling (C)) With time consumed the current SC's head is ready (`CurRdyA`). -/
   curScReady : CurRdyA σ
+  /-- (record edit #8b-D (b)) A faulted TCB is blocked on send / reply or inactive (`FaultStOkA`). -/
+  faultSt : FaultStOkA σ
 
 end
 
