@@ -24,15 +24,40 @@ open Fl4SpecA64 Fl4Spec fl4_core_a64 Fl4ProofsA64.P1
 
 noncomputable section
 
-/-- The scheduler action, the current thread, the release queue and every TCB object are kept. -/
+/-- The scheduler action, the current thread, the release and ready queues, the idle thread and every TCB object are
+kept, and every SC object stays an SC object of the same size and activity. -/
 def ActKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop :=
   σ'.schedulerAction = σ.schedulerAction ∧ σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
-    ∀ p x, σ'.kheap p = some (.tcb x) ↔ σ.kheap p = some (.tcb x)
+    (∀ p x, σ'.kheap p = some (.tcb x) ↔ σ.kheap p = some (.tcb x)) ∧ σ'.readyQueues = σ.readyQueues ∧
+    σ'.idleThread = σ.idleThread ∧
+    ∀ p y k, σ.kheap p = some (.schedContext y k) →
+      ∃ y', σ'.kheap p = some (.schedContext y' k) ∧ scActive y' = scActive y
 
 instance : PreO ActKeepA where
-  refl _ := ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩
+  refl _ := ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl, rfl, rfl, fun _ y _ h => ⟨y, h, rfl⟩⟩
   trans h1 h2 := ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
-    fun p x => (h2.2.2.2 p x).trans (h1.2.2.2 p x)⟩
+    fun p x => (h2.2.2.2.1 p x).trans (h1.2.2.2.1 p x), h2.2.2.2.2.1.trans h1.2.2.2.2.1,
+    h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1, fun p y k hp => by
+      obtain ⟨y1, e1, a1⟩ := h1.2.2.2.2.2.2 p y k hp
+      obtain ⟨y2, e2, a2⟩ := h2.2.2.2.2.2.2 p y1 k e1
+      exact ⟨y2, e2, a2.trans a1⟩⟩
+
+/-- A scheduling-context function keeping `scActive`. -/
+class ScActFn (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) : Prop where
+  act : ∀ y, scActive (f y) = scActive y
+
+instance (g : List Refill → List Refill) : ScActFn (scRefillsUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Ticks → Ticks) : ScActFn (scBudgetUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Ticks → Ticks) : ScActFn (scPeriodUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Ticks → Ticks) : ScActFn (scConsumedUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Option ObjRef → Option ObjRef) : ScActFn (scTcbUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Option ObjRef → Option ObjRef) : ScActFn (scNtfnUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Option ObjRef → Option ObjRef) : ScActFn (scYieldFromUpdate g) := ⟨fun _ => rfl⟩
+instance (g : List ObjRef → List ObjRef) : ScActFn (scRepliesUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Badge → Badge) : ScActFn (scBadgeUpdate g) := ⟨fun _ => rfl⟩
+instance (g : Bool → Bool) : ScActFn (scSporadicUpdate g) := ⟨fun _ => rfl⟩
+instance (c : Ticks) : ScActFn (fun sc : SchedContext => { sc with scConsumed := sc.scConsumed + c }) :=
+  ⟨fun _ => rfl⟩
 
 /-- Scheduler-action preservation of a spec computation. -/
 abbrev APres {α : Type} (m : SMonad Unit α) : Prop := PresR ActKeepA m
@@ -80,13 +105,14 @@ macro "apres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine APres.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩))
+    | (refine APres.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl, rfl, rfl, fun _ y _ h => ⟨y, h, rfl⟩⟩))
     | dsimp only
     | split))
 
 /-! ## The writing primitives -/
 
-theorem updateSchedContext_apres (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) (p : Fl4SpecA64.ObjRef) :
+theorem updateSchedContext_apres (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) [ScActFn f]
+    (p : Fl4SpecA64.ObjRef) :
     APres (updateSchedContext (Z := Unit) p f) := by
   intro σ r hr
   obtain ⟨y1, hy1, h⟩ := hr
@@ -101,13 +127,21 @@ theorem updateSchedContext_apres (f : Fl4SpecA64.SchedContext → Fl4SpecA64.Sch
     | schedContext sc n =>
       obtain ⟨ko', hko, hr2⟩ := setObject_memA h
       rw [hr2]
-      refine ⟨rfl, rfl, rfl, fun q x => ?_⟩
-      by_cases e : q = p
-      · subst e; simp [hk]
-      · simp [Function.update_of_ne e]
+      refine ⟨rfl, rfl, rfl, fun q x => ?_, rfl, rfl, fun q y' k' hq => ?_⟩
+      · by_cases e : q = p
+        · subst e; simp [hk]
+        · simp [Function.update_of_ne e]
+      · by_cases e : q = p
+        · subst e
+          rw [hk] at hq
+          have h1 := Option.some.inj hq
+          injection h1 with e1 e2
+          subst e1; subst e2
+          exact ⟨f sc, by simp, ScActFn.act sc⟩
+        · exact ⟨y', by simp [Function.update_of_ne e]; exact hq, rfl⟩
     | _ => exact absurd h (Set.notMem_empty _)
 
-instance (p : Fl4SpecA64.ObjRef) (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) :
+instance (p : Fl4SpecA64.ObjRef) (f : Fl4SpecA64.SchedContext → Fl4SpecA64.SchedContext) [ScActFn f] :
     APresInst (updateSchedContext (Z := Unit) p f) := ⟨updateSchedContext_apres f p⟩
 
 theorem doMachineOp_apres {α : Type} (mop : NonDet MachineState α) : APres (doMachineOp (Z := Unit) mop) := by
@@ -123,7 +157,7 @@ theorem doMachineOp_apres {α : Type} (mop : NonDet MachineState α) : APres (do
   subst e3
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
-  exact ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩
+  exact ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl, rfl, rfl, fun _ y _ h => ⟨y, h, rfl⟩⟩
 
 instance {α : Type} (mop : NonDet MachineState α) : APresInst (doMachineOp (Z := Unit) mop) :=
   ⟨doMachineOp_apres mop⟩
@@ -136,10 +170,6 @@ instance (f : Tcb → Option ObjRef) (r : ObjRef) : APresInst (getTcbObjRef (Z :
   ⟨by unfold getTcbObjRef; apres⟩
 instance (r : ObjRef) : APresInst (getThreadState (Z := Unit) r) := ⟨by unfold getThreadState; apres⟩
 instance (d : Domain) (p : Priority) : APresInst (getTcbQueue (Z := Unit) d p) := ⟨by unfold getTcbQueue; apres⟩
-instance (d : Domain) (p : Priority) (q : ReadyQueue) : APresInst (setTcbQueue (Z := Unit) d p q) :=
-  ⟨by unfold setTcbQueue; apres⟩
-instance (a : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) : APresInst (tcbSchedAction (Z := Unit) a t) :=
-  ⟨by unfold tcbSchedAction; apres⟩
 
 instance (p : ObjRef) : APresInst (getObject (Z := Unit) p) := ⟨by unfold getObject; apres⟩
 instance (p : ObjRef) : APresInst (getSchedContext (Z := Unit) p) := ⟨by unfold getSchedContext; apres⟩
