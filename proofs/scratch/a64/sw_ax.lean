@@ -553,3 +553,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Endp.EpStateRel.frameW
 #print axioms Fl4ProofsA64.P3.LoopInvA.wakeGenA
 #print axioms Fl4ProofsA64.P3.LoopInvA.wakeA
+#print axioms Fl4ProofsA64.P3.Endp.cancelRecv_specKA
+#print axioms Fl4ProofsA64.P3.JStage3TA.replyRecv_recFA
+#print axioms Fl4ProofsA64.P3.JStage3TA.cancelRecvAny_recA

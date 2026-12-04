@@ -158,8 +158,8 @@ theorem stsAct_noSwA (σ : State Unit) (t : ObjRef) (h : ∀ u, σ.schedulerActi
   · exact fun e => by cases e
   · exact h u
 
-/-- **The spec side of `cancel_ipc` of a receiver holding a reply object** (module docstring). -/
-theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+/-- **The spec side of `cancel_ipc` of a receiver holding a reply object** with the frame of the other objects. -/
+theorem cancelRecv_specKA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
     {z : Endpoint} (hkz : σ.kheap e = some (.endpoint z)) (hq : t ∈ z.epQueue)
     {xr : Reply} (hkr : σ.kheap r = some (.reply xr)) (hback : xr.replyTcb = some t)
     {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e (some r) d) :
@@ -168,7 +168,9 @@ theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.k
       σ'.kheap r = some (.reply { xr with replyTcb := none }) ∧
       (∀ mc n, LoopInvA (updK σ t (.tcb { x with tcbFault := none })) mc n →
         OffCurA (updK σ t (.tcb { x with tcbFault := none })) mc n t → LoopInvA σ' mc n) ∧
-      ((∀ u, σ.schedulerAction ≠ .switchThread u) → ∀ u, σ'.schedulerAction ≠ .switchThread u) := by
+      ((∀ u, σ.schedulerAction ≠ .switchThread u) → ∀ u, σ'.schedulerAction ≠ .switchThread u) ∧
+      (∀ q, q ≠ t → q ≠ e → q ≠ r → σ'.kheap q = σ.kheap q) ∧
+      σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc := by
   have het : e ≠ t := by intro h; rw [h, hk] at hkz; cases hkz
   have hrt : r ≠ t := by intro h; rw [h, hk] at hkr; cases hkr
   have hre : r ≠ e := by intro h; rw [h, hkz] at hkr; cases hkr
@@ -192,7 +194,12 @@ theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.k
     ⟨(fun n h => by rw [hs] at h; cases h), (fun n h => by rw [hs] at h; cases h)⟩
   refine ⟨_, cancelIpc_blocked hk (some r) (Or.inr ⟨e, d, hs⟩) (bci_reply (by rw [hs]; rfl) hdq hun hk4),
     ?_, ?_, ?_, fun h => stsAct_noSwA (updK σ4 t (.tcb { x1 with tcbState := .inactive })) t
-    (stsAct_noSwA (updK σ3 t (.tcb x1)) t h)⟩
+    (stsAct_noSwA (updK σ3 t (.tcb x1)) t h),
+    fun q q1 q2 q3 => by
+      simp only [σ4, σ3, σ2, σ1, stsAct_kheap, updK_kheap, Function.update_of_ne q1, Function.update_of_ne q2,
+        Function.update_of_ne q3],
+    by simp only [σ4]; unfold stsAct; split_ifs <;> rfl, by simp only [σ4]; unfold stsAct; split_ifs <;> rfl,
+    by simp only [σ4]; unfold stsAct; split_ifs <;> rfl⟩
   · have k1 : EpSpecKeepA σ1 σ2 := EpSpecKeepA.of_upd hkz1 (o' := .endpoint (epDeq z t)) ⟨_, rfl⟩
     have k2 : EpSpecKeepA σ2 σ3 := EpSpecKeepA.of_upd hkr2 (o' := .reply { xr with replyTcb := none }) ⟨_, rfl, rfl⟩
     have k3 : EpSpecKeepA σ3 σ4 := epk_sts hk3 hnn (Or.inr rfl)
@@ -209,6 +216,20 @@ theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.k
     have h4 : LoopInvA σ4 mc n := h3.setBlk hk3 (by exact hblk) o3 (Or.inr rfl)
     have o4 : OffCurA σ4 mc n t := (o3.updKA _ _).stsA _
     exact h4.setBlk hk4 rfl o4 (Or.inr rfl)
+
+/-- **The spec side of `cancel_ipc` of a receiver holding a reply object** (module docstring). -/
+theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    {z : Endpoint} (hkz : σ.kheap e = some (.endpoint z)) (hq : t ∈ z.epQueue)
+    {xr : Reply} (hkr : σ.kheap r = some (.reply xr)) (hback : xr.replyTcb = some t)
+    {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e (some r) d) :
+    ∃ σ', cancelIpc (Z := Unit) t σ = ({((), σ')}, False) ∧
+      EpSpecKeepA (updK σ t (.tcb { x with tcbFault := none })) σ' ∧
+      σ'.kheap r = some (.reply { xr with replyTcb := none }) ∧
+      (∀ mc n, LoopInvA (updK σ t (.tcb { x with tcbFault := none })) mc n →
+        OffCurA (updK σ t (.tcb { x with tcbFault := none })) mc n t → LoopInvA σ' mc n) ∧
+      ((∀ u, σ.schedulerAction ≠ .switchThread u) → ∀ u, σ'.schedulerAction ≠ .switchThread u) := by
+  obtain ⟨σ', h1, h2, h3, h4, h5, -⟩ := cancelRecv_specKA hk hkz hq hkr hback hs
+  exact ⟨σ', h1, h2, h3, h4, h5⟩
 
 end
 
