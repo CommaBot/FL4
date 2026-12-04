@@ -215,6 +215,111 @@ theorem schedContextResume_fia (scPtr : ObjRef) (R : State Unit → Prop)
   subst this
   exact hact
 
+
+theorem setScTcb_spec {σ : State Unit} {p c : ObjRef} {r : Unit × State Unit}
+    (h : r ∈ (setScObjRef (Z := Unit) scTcbUpdate p (some c) σ).1) :
+    ∃ y n, σ.kheap p = some (.schedContext y n) ∧
+      r.2 = { σ with kheap := Function.update σ.kheap p (some (.schedContext (scTcbUpdate (fun _ => some c) y) n)) } := by
+  obtain ⟨y1, hy1, h2⟩ := h
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap p) σ).1 := hy1
+  cases hk : σ.kheap p with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    cases ko with
+    | schedContext sc n =>
+      obtain ⟨ko', hko, hr2⟩ := setObject_memA h2
+      exact ⟨sc, n, rfl, hr2⟩
+    | _ => exact absurd h2 (Set.notMem_empty _)
+
+theorem threadSet_spec {σ : State Unit} {c : ObjRef} {f : Tcb → Tcb} {r : Unit × State Unit}
+    (h : r ∈ (threadSet (Z := Unit) f c σ).1) :
+    ∃ x, σ.kheap c = some (.tcb x) ∧
+      r.2 = { σ with kheap := Function.update σ.kheap c (some (.tcb (f x))) } := by
+  unfold threadSet at h
+  obtain ⟨y1, hy1, h2⟩ := mem_bindA.1 h
+  change y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) c σ) σ).1 at hy1
+  cases hg : getTcb (Z := Unit) c σ with
+  | none => rw [hg] at hy1; exact absurd hy1 (Set.notMem_empty _)
+  | some x =>
+    rw [hg] at hy1
+    have e1 : y1 = (x, σ) := hy1
+    subst e1
+    obtain ⟨ko, hko, hr2⟩ := setObject_memA h2
+    exact ⟨x, getTcb_kheapA hg, hr2⟩
+
+theorem RqDomPrio.ofTcbRepl {σ : State Unit} {p : ObjRef} {x x' : Tcb} (h : RqDomPrio σ)
+    (hx : σ.kheap p = some (.tcb x)) (hd : x'.tcbDomain = x.tcbDomain) (hp : x'.tcbPriority = x.tcbPriority) :
+    RqDomPrio { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  intro f d p' y hy hm
+  by_cases e : f = p
+  · subst e
+    have : x' = y := by simpa using hy
+    subst this
+    obtain ⟨a, b⟩ := h f d p' x hx hm
+    exact ⟨a.trans hd.symm, b.trans hp.symm⟩
+  · exact h f d p' y (by simpa [Function.update_of_ne e] using hy) hm
+
+/-- **The owner-less donate, with its post-state**: the SC's thread becomes `caller`; current thread, action and idle
+thread are kept. -/
+theorem donateNone_fia (scPtr caller : ObjRef) (R : State Unit → Prop) (F : TFrame R) (σ0 : State Unit) :
+    HT (fun σ => σ = σ0 ∧ FIA σ ∧ ScIs caller none σ ∧
+        (∀ y k, σ.kheap scPtr = some (.schedContext y k) → y.scTcb = none) ∧ R σ)
+      (schedContextDonate (Z := Unit) scPtr caller)
+      (fun _ σ => FIX (fun _ => False) (fun u => u = caller) σ ∧ R σ ∧
+        (∃ y k, σ.kheap scPtr = some (.schedContext y k) ∧ y.scTcb = some caller) ∧
+        σ.curThread = σ0.curThread ∧ σ.schedulerAction = σ0.schedulerAction ∧ σ.idleThread = σ0.idleThread ∧
+        (RqDomPrio σ0 → RqDomPrio σ)) := by
+  intro σ hσ r hr
+  obtain ⟨hσ0, hI, hS, hO, hR⟩ := hσ
+  subst hσ0
+  unfold schedContextDonate at hr
+  obtain ⟨⟨fromOpt, σ1⟩, h1, h2⟩ := mem_bindA.1 hr
+  obtain ⟨hs1, y, k, hk, hv⟩ := getScObjRef_mem h1
+  have hs1' : σ1 = σ := hs1
+  have hnone : fromOpt = none := by
+    have : fromOpt = y.scTcb := hv
+    rw [this]; exact hO y k hk
+  rw [hs1'] at h2
+  obtain ⟨⟨u, σ2⟩, h3, h4⟩ := mem_bindA.1 h2
+  have e3 : ((u, σ2) : Unit × State Unit) = ((), σ) := by
+    unfold NonDet.when at h3
+    rw [if_neg (by simp [hnone])] at h3
+    exact h3
+  have hσ2 : σ2 = σ := (Prod.mk.inj e3).2
+  obtain ⟨⟨u2, σ3⟩, h5, h6⟩ := mem_bindA.1 h4
+  have h5' : (u2, σ3) ∈ (setScObjRef (Z := Unit) scTcbUpdate scPtr (some caller) σ2).1 := h5
+  obtain ⟨y', n, hk', hσ3⟩ := setScTcb_spec h5'
+  have hσ3' : σ3 = { σ2 with kheap := Function.update σ2.kheap scPtr (some (.schedContext (scTcbUpdate (fun _ => some caller) y') n)) } := hσ3
+  have hkeep : TKeepA σ2 σ3 :=
+    (by tpres : TPres (setScObjRef (Z := Unit) scTcbUpdate scPtr (some caller))) σ2 _ h5'
+  rw [hσ2] at hkeep hσ3' hk'
+  have hcells : CellsEq σ σ3 := by
+    rw [hσ3']; exact cells_upd hk' (fun x h => by cases h) (fun x h => by cases h)
+  have pre3 : FIA σ3 ∧ ScIs caller none σ3 ∧ R σ3 := ⟨hI.ofTKeep hkeep, hS.ofTKeep hkeep, F.keep σ σ3 hkeep hR⟩
+  obtain ⟨hF, hRr⟩ := rebindR caller scPtr R (fun σ x x' hx hst h => F.repl σ caller x x' hx hst h) σ3 pre3 r h6
+  obtain ⟨x, hx, hr2⟩ := threadSet_spec (r := r) (f := tcbSchedContextUpdate fun _ => some scPtr) (c := caller) h6
+  have hne : scPtr ≠ caller := by
+    intro e
+    have h3k : σ3.kheap scPtr = some (.schedContext (scTcbUpdate (fun _ => some caller) y') n) := by
+      rw [hσ3']; simp
+    rw [e] at h3k
+    rw [hx] at h3k
+    cases h3k
+  refine ⟨hF, hRr, ⟨scTcbUpdate (fun _ => some caller) y', n, ?_, rfl⟩, ?_, ?_, ?_, fun hrq => ?_⟩
+  · rw [hr2]
+    simp only
+    rw [Function.update_of_ne hne, hσ3']
+    simp
+  · rw [hr2, hσ3']
+  · rw [hr2, hσ3']
+  · rw [hr2, hσ3']
+  · have h3 : RqDomPrio σ3 := hrq.ofCells hcells
+    rw [hr2]
+    exact h3.ofTcbRepl hx rfl rfl
+
 end
 
 end Fl4ProofsA64.P3.Sched
