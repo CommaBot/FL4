@@ -625,7 +625,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.sendBlkA
 #print axioms Fl4ProofsA64.P3.EpObjRel.canBlock_stA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendBlockA
-#print axioms Fl4ProofsA64.P3.JSyscallA.sendBlockDispA
 #print axioms Fl4ProofsA64.P3.JSyscallA.faultBlockA
 #print axioms Fl4ProofsA64.P3.handle_timeout_blockBA
 #print axioms Fl4ProofsA64.P3.JStage3A.of_schedWrXSS
@@ -660,7 +659,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Endp.replyRemoveThenUnblockQA
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_replyA
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveA
-#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveDispA
 #print axioms Fl4ProofsA64.P3.Endp.reply_push_calleeScFpA
 #print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_pushNoDon_fpA
 #print axioms Fl4ProofsA64.P3.Sched.replyPush_calleeScA

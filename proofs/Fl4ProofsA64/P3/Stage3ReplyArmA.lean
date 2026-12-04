@@ -385,32 +385,6 @@ theorem JSyscallA.replyLiveA
     (J1.runVcpu_ipcA wI K4 E4 hMv) blkQ sv
   exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack', J2⟩
 
-/-- **The arm in the dispatch top's shape** (module docstring). -/
-theorem JSyscallA.replyLiveDispA
-    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hfm : A64FrameMasks st s)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
-    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr)) {d : U64}
-    (hcl : xr.replyTcb = some (specPtr d))
-    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
-      ipcBufOfA false x = none ∨
-      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
-    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
-      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none ∧ isEpCap y.tcbTimeoutHandler = false) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra (fun σ' =>
-      ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-        ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1) := by
-  obtain ⟨-, σ1, σ2, s2, -, -, hsp, hspec, hdec, Q, Rl, stack', J2⟩ :=
-    J.replyLiveA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
-      hfm hCs h1 hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
-
 end
 
 end
