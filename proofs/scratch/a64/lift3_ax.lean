@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.Stage3DispTopA
 import Fl4ProofsA64.P3.Stage3ReplyMidA
 import Fl4ProofsA64.P3.Stage3TcbFlagsA
 import Fl4ProofsA64.P3.Stage3ScYieldA
+import Fl4ProofsA64.P3.Stage3ScYieldRqA
 open Fl4ProofsA64.P3
 #print axioms JStage3A.unbindNtfn_stepA
 #print axioms JSyscallA.unbindNtfnA
@@ -54,3 +55,6 @@ open Fl4ProofsA64.P3
 #print axioms JStage3A.setTlsSelf_stepA
 #print axioms JSyscallA.setTlsSelfA
 #print axioms TcbScopeA.sound
+
+#print axioms Fl4ProofsA64.P3.JSyscallA.scYieldRequeueA
+#print axioms Fl4ProofsA64.P3.JSyscallA.consumedMidA
