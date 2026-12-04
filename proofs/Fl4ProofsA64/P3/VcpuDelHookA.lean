@@ -646,10 +646,11 @@ theorem set_thread_state_running_stage3TA
         obtain ⟨sc, k, hsc⟩ := J.sinv.curSc
         have hneSc : σ.curSc ≠ specPtr t := fun e => by rw [e, hk] at hsc; cases hsc
         exact ⟨sc, k, by rw [hcsc, hKhOther _ hneSc]; exact hsc⟩
-      ctQ := fun hact d p => by
+      ctQ := fun ha d p => by
+        rw [hcur, hrq]
         rcases hact_cases with h | h
-        · rw [h] at hact; rw [hcur, hrq]; exact J.sinv.ctQ hact d p
-        · rw [h] at hact; cases hact
+        · exact J.sinv.ctQ (h.symm.trans ha) d p
+        · rw [h] at ha; cases ha
       idleQ := fun d p c hc => by rw [hrq]; exact J.sinv.idleQ d p c hc
       rq := fun d p q hq => by
         rw [hrq] at hq

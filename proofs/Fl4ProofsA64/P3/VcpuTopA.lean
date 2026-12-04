@@ -166,7 +166,7 @@ theorem decInv_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hCar : CarryA Z (L.mem s) σ)
     (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR)
     (hVR : VcpuVmRootA st ar AR) (hS2R : VcpuStage2RootA st ar AR) (hAR : AR a Z.hw)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
       wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     (hF : FrameMemRelA Z OS Ub (L.ksb s) (L.mem s) σ.machineState.underlyingMemory)
@@ -213,7 +213,7 @@ theorem decInv_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     {lbl length buf : U64} {args : List U64} {ex : Array obj.Slot 3#usize}
     {extras : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {xSlot : CapRef} {cte : CslotPtr}
     (hlen : length.val = args.length)

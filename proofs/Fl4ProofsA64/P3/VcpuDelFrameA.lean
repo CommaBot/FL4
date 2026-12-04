@@ -210,6 +210,30 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
     σ'.machineState.underlyingMemory a ≠ σ.machineState.underlyingMemory a →
     ∃ p bits, H p = some (.other bits) ∧ p.val ≤ (fl4Ptr a).val ∧ (fl4Ptr a).val < p.val + 2 ^ bits
 
+/-- (record edit #8c) A VCPU / TCB-register spec step keeps priorities, the IPC queues, the SCs and the replies. -/
+theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ') : QKeepA σ σ' := by
+  refine ⟨fun t y hy => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_, fun p y hp => ?_⟩
+  · rcases HS.kh t with e | ⟨x, x', h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
+    · exact ⟨y, by rw [← e]; exact hy, rfl⟩
+    · rw [hy] at h2; cases h2; exact ⟨x, h1, hkf.prio⟩
+    · rw [hy] at h2; cases h2
+  · rcases HS.kh p with e | ⟨_, _, _, h2, -⟩ | ⟨_, _, _, h2, -⟩
+    · exact ⟨x', by rw [← e]; exact hp, List.Sublist.refl _⟩
+    · rw [hp] at h2; cases h2
+    · rw [hp] at h2; cases h2
+  · rcases HS.kh p with e | ⟨_, _, _, h2, -⟩ | ⟨_, _, _, h2, -⟩
+    · exact ⟨x', by rw [← e]; exact hp, List.Sublist.refl _⟩
+    · rw [hp] at h2; cases h2
+    · rw [hp] at h2; cases h2
+  · rcases HS.kh p with e | ⟨_, _, _, h2, -⟩ | ⟨_, _, _, h2, -⟩
+    · exact ⟨y, k, by rw [← e]; exact hp, fun r => ⟨r, id⟩⟩
+    · rw [hp] at h2; cases h2
+    · rw [hp] at h2; cases h2
+  · rcases HS.kh p with e | ⟨_, _, _, h2, -⟩ | ⟨_, _, _, h2, -⟩
+    · exact ⟨y, by rw [← e]; exact hp, id⟩
+    · rw [hp] at h2; cases h2
+    · rw [hp] at h2; cases h2
+
 theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) : VcpuSpecStepA H σ σ :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
@@ -1269,7 +1293,7 @@ theorem JStage3TA.of_vcpuStepA
          · rw [ho] at h2; cases h2; simp [capOf] at hcap⟩
     refine ⟨h0.mc, by unfold Fl4SpecA64.McView; rw [HS.idle]; exact h0.view,
       ?_, ?_, ?_, ?_, ?_,
-      by rw [HS.act, HS.cur, HS.rq]; exact h0.ctQ, by rw [HS.rq]; exact h0.idleQ,
+      by rw [HS.cur, HS.rq, HS.act]; exact h0.ctQ, by rw [HS.rq]; exact h0.idleQ,
       ?_, ?_, ?_, hIrqN'⟩
     · obtain ⟨x, hx⟩ := h0.curTcb
       rw [HS.cur]
@@ -1452,8 +1476,9 @@ theorem JStage3TA.of_vcpuStepA
           asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead _ p hd)
           tvcpu := hDeadTvcpu
           vcDeadRun := hDeadVcRun
-          replyTcb := fun r hr hd x hx =>
-            J.deadExt.replyTcb r hr (dead _ r hd) x (HS.backObj hx (fun _ e => by cases e) (fun _ e => by cases e)) }
+          replyTcb := fun r hr hd x hx => by
+            obtain ⟨y, hy, k⟩ := (QKeepA.of_vcpuStepA HS).rt _ x hx
+            exact k (J.deadExt.replyTcb r hr (dead _ r hd) y hy) }
       specFree :=
         { heap := fun p h => HS.none_keep (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -1493,6 +1518,9 @@ theorem JStage3TA.of_vcpuStepA
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw' }) hk rfl rfl rfl rfl rfl rfl capE
       vsOk := vsOk'
+      ipcSorted := J.ipcSorted.of_q (QKeepA.of_vcpuStepA HS)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vcpuStepA HS)
+      bufVs := by rw [hk, utVsEq]; exact J.bufVs
       bufAl := fun t ht y hy => by
         rcases HS.kh (specPtr t) with e | ⟨x0, x1, h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
         · exact J.bufAl t ht y (by rw [← e]; exact hy)

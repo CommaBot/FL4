@@ -399,7 +399,7 @@ theorem JAtZAX.of_setUm {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a : 
     {σ : State Unit} {m : Fl4SpecA64.McState}
     (J : JAtZAX (L := L) AR Z s a σ m) (um' : Word → Word8) :
     JAtZAX (L := L) AR Z s a (setUm σ um') m :=
-  J.of_spec ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+  J.of_spec ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
     fun _ _ => rfl, fun _ _ h _ => h, rfl, rfl⟩
 
 /-- **Atomic user-frame word store on `VcpuXferStateA`**: writing `w` at `b ∈ Ub` paired with

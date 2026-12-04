@@ -81,7 +81,7 @@ theorem vcpu_run_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     {length buf : U64} {args : List U64}
     (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) (w : U64), args[i.val]? = some w → msg.syscall_arg st s (L.curW s) buf i = ok w)
