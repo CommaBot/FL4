@@ -40,6 +40,8 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   heapE : ∀ q ∈ En, H' q = some .ep
   heapR : ∀ q ∈ Rn, H' q = some .reply
   scName : ∀ c, scNameA m' c = scNameA m c
+  /-- (record edit #8b-D) the idle SCs are kept (for `scSize`'s non-idle equality). -/
+  idleSc : ∀ c, m'.idleScOf c = m.idleScOf c
   scSplit : ∀ c ∈ Z'.C, (c ∈ Z.C ∧ σ'.kheap (scNameA m' c) = σ.kheap (scNameA m c)) ∨
     ∃ u, H' c = some (.sc u) ∧ Fl4SpecA64.minSchedContextBits ≤ u ∧
       σ'.kheap (scNameA m' c) =
@@ -122,7 +124,8 @@ structure UtAsmHeapOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA
   deadExt : DeadExtA st Z' OS' Rp stack' s' σ'
   utIpc : UtIpcHeapA H' N E Rp
   scSize : ∀ c ∈ Z'.C, ∀ y k, σ'.kheap (scNameA m' c) = some (.schedContext y k) →
-    k + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c
+    k + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c ∧
+      (NotIdleScA m' (scNameA m' c) → k + Fl4SpecA64.minSchedContextBits = H'.scBits c)
   frBase : FrBaseApartA st OS' s'
   devFr : DevFrDisjA st H' OS' s' σ'
   thPos : ∀ q z, Z'.th q = some (.other z) → 0 < z
@@ -153,7 +156,10 @@ theorem utRt_asmHeapA
       utIpc := utRt_ipcHeapA J.utIpc I.heap (fun q h => h.imp id (K.heapN q)) (fun q h => h.imp id (K.heapE q))
         (fun q h => h.imp id (K.heapR q))
       scSize := utRt_scSizeA (C := Z.C) (m := m') (σ := σ) (H := H)
-        (fun c hc => by rw [K.scName c]; exact J.scSize c hc)
+        (fun c hc x n hk => by
+          rw [K.scName c] at hk ⊢
+          obtain ⟨h1, h2⟩ := J.scSize c hc x n hk
+          exact ⟨h1, fun hn => h2 ⟨hn.1, fun i hi => by rw [← K.idleSc i]; exact hn.2 i hi⟩⟩)
         (fun c hc => J.toJEntA.scs.symm ▸ hc) I.heap
         (fun c hc => (K.scSplit c hc).imp (fun g => ⟨g.1, by rw [g.2, K.scName c]⟩) id)
       frBase := utRt_frBaseA J.frBase hU I.src I.cap New hsplit huni

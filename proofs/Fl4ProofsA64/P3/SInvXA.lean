@@ -74,16 +74,6 @@ theorem refillReady_monoA {t t' : Fl4SpecA64.Time} {r : Fl4SpecA64.Refill}
   simp only [Fl4SpecA64.refillReady, Fl4SpecA64.refillReady', decide_eq_true_eq] at h ⊢
   exact BitVec.le_trans h hm
 
-/-- (item 11) **[J] The entry facts at a timestamp** with no time consumed yet: the current SC's head is ready and no
-release-queue member is bound to the current SC (`update_timestamp` makes the consumed time positive, which `ZeroConsA`
-and `CurRdyA` then talk about). Discharged from `CurInvA` / `OffReadyA` / `ScInvA.back` at the Ut reset loop
-(`CurEntryA.of_cur`), a named premise of the deletion loop's preemption point. -/
-def CurEntryA (σ : Fl4SpecA64.State Unit) : Prop :=
-  σ.consumedTime = 0 →
-    (∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → Fl4SpecA64.scActive y = true →
-      Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd y) = true) ∧
-    ∀ t x, σ.kheap t = some (.tcb x) → x.tcbSchedContext = some σ.curSc → t ∉ σ.releaseQueue
-
 /-- `ZeroConsA` across a step that keeps the consumed time and the current SC, only shrinks the release queue, and
 whose every TCB was a TCB with the same SC binding. -/
 theorem ZeroConsA.back {σ σ' : Fl4SpecA64.State Unit} (h : ZeroConsA σ)

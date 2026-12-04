@@ -330,12 +330,14 @@ theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] 
     {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (utRtBodyA srcSlot base (specPtr aligned) t us.val slots dev σ).1)
     (h : ∀ c ∈ H1.scs, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
-      n + minSchedContextBits ≤ H1.scBits c)
+      n + minSchedContextBits ≤ H1.scBits c ∧
+        (NotIdleScA m (scNameA m c) → n + minSchedContextBits = H1.scBits c))
     (hfree : ∀ j, j < win.val → H1 (bjA aligned (zA nt.val us) j) = none)
     (hanchor : ∀ j, j < win.val → specPtr (bjA aligned (zA nt.val us) j) ≠ idleScPtr)
     {c0 : U64} (hid : m.idleScOf m.curCore = specPtr c0) (hc0 : c0 ∈ H1.scs) :
     ∀ c ∈ H'.scs, ∀ x n, r.2.kheap (scNameA m c) = some (.schedContext x n) →
-      n + minSchedContextBits ≤ H'.scBits c := by
+      n + minSchedContextBits ≤ H'.scBits c ∧
+        (NotIdleScA m (scNameA m c) → n + minSchedContextBits = H'.scBits c) := by
   have hidle : ∀ j, j < win.val → specPtr (bjA aligned (zA nt.val us) j) ≠ m.idleScOf m.curCore :=
     fun j hj => utRet_idleScA hid hc0 (hfree j hj)
   have leaf : ∀ (x : SchedContext) (n : Nat), UtLeafA (some (.schedContext x n)) :=
@@ -349,7 +351,7 @@ theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] 
     · have es : H'.scBits c = H1.scBits c := by unfold Heap.scBits; rw [old, hz]
       rw [es]; exact h c ⟨z, old⟩ x n hx
     · have := (newKind_sc hk).1
-      omega
+      exfalso; omega
   obtain ⟨σ1, k1, k2⟩ := utRtBody_leafA ht hr
   rw [hlen] at k2
   obtain ⟨hold, hnew⟩ := utRetSpec_scA htt hus (len := win.val) (H1 := H1) (m := m) σ1 dev hfree hanchor hidle
@@ -369,7 +371,7 @@ theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] 
     have := U.A.sc h5
     rw [es]
     have : minSchedContextBits = 7 := rfl
-    omega
+    exact ⟨by omega, fun _ => by omega⟩
 
 /-- **`utEnd_devFrDisjA`'s spec premise** for the body: data pages off the untyped's free part are kept. -/
 theorem utInvoke_dataPageA {nt us aligned p sb fi1 : U64} {t : ApiObjectType} (htt : objTypeOfA nt.val = some t)

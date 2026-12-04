@@ -82,7 +82,7 @@ theorem JStage3A.scFoot_heapA {b : U64} (h : ScFootA Z.C m σ b) :
   have hcH : c ∈ H.scs := by rw [J.scs]; exact hc
   obtain ⟨z, hz⟩ := hcH
   refine ⟨c, hc, z, hz, h1, lt_of_lt_of_le h2 ?_⟩
-  have := J.scSize c hc x k hk
+  have := (J.scSize c hc x k hk).1
   exact Nat.add_le_add_left (Nat.pow_le_pow_right (by decide) this) _
 
 /-- A word of a heap object that is no state-block `other` region is off the 128 nodes. -/

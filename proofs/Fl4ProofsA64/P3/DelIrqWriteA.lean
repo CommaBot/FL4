@@ -105,7 +105,7 @@ theorem JStage3TA.irqWriteA [J7PpA st J7] [J7PpKA st J7]
     | sc c y k hc hk h =>
       have hcH : c ∈ H.scs := by rw [J.scs]; exact hc
       obtain ⟨z, hz⟩ := hcH
-      have hsz := J.scSize c hc y k hk
+      have hsz := (J.scSize c hc y k hk).1
       have eb : H.scBits c = z := by simp [Heap.scBits, hz]
       rw [eb] at hsz
       obtain ⟨g1, g2⟩ := h
