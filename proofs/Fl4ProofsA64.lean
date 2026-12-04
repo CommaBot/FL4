@@ -2163,3 +2163,13 @@ import Fl4ProofsA64.P3.Stage3ReplyTmoRecvA
 import Fl4ProofsA64.P3.Stage3ReplyTmoBlkA
 import Fl4ProofsA64.P3.Stage3ReplyTmoDispA
 import Fl4ProofsA64.P3.Stage3IpiKeepA
+import Fl4ProofsA64.P3.Stage3DelFrameA
+import Fl4ProofsA64.P3.Stage3DelBodyHookA
+import Fl4ProofsA64.P3.Stage3DelFinVsA
+import Fl4ProofsA64.P3.Stage3DelFinIpcA
+import Fl4ProofsA64.P3.Stage3DelFinReplyA
+import Fl4ProofsA64.P3.Stage3DelFinVcpuA
+import Fl4ProofsA64.P3.Stage3DelFinIrqA
+import Fl4ProofsA64.P3.Stage3DelFinScA
+import Fl4ProofsA64.P3.Stage3DelFinThrA
+import Fl4ProofsA64.P3.Stage3DelBodyLoopA

@@ -2,12 +2,17 @@
 P3 (aarch64, A64-P3 Stage 3, T3 dispatch): **the CNode dispatch group** (`Stage3DispBaseA`): Copy / Mint, Move /
 Mutate and Rotate on their success paths. Generated (WS/handoff/tools/gen_t3disp.py).
 
-Pending lift: CancelBadgedSends, the `Err` returns. Out of scope until the line's statement is frozen: Revoke,
-Delete.
+Also **CNode Revoke / Delete** on their `Ok` returns (`cnodeDelRv`, from `JSyscallA.cnodeRevokeAsmA` /
+`cnodeDeleteAsmA`, ending in `BodyEndA`; the `Preempted` return keeps only `BodyPreA`, `DelBodyEndA`, so it is outside
+this scope: `DispPostA` carries `BodyOKA`). The arm's platform premises (`DelPlatA` [P], `hCl` [P], `hCs` [S]) and the
+`CounterStepA` fact are inputs of the constructor; `soundOk` needs `PlainStore` (the Frame finaliser hook).
+
+Pending lift: CancelBadgedSends, the `Err` returns.
 -/
 import Fl4ProofsA64.P3.Stage3T3ArmsCnA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3T3DecEqA
+import Fl4ProofsA64.P3.Stage3DelAsmTopA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -286,12 +291,51 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
           ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) an ss ap sp (stUpdA σ σ.curThread x .restart)).1)
+  | cnodeDelRv
+      {slot : U64}
+      {p r gs g : U64}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {lbl length buf : U64}
+      {bB bC bD : Bool}
+      {Clock : A → Fl4SpecA64.MachineState → Prop}
+      {slbl : Fl4SpecA64.Data}
+      {args : List U64}
+      {ac : Fl4SpecA64.Cap}
+      {excaps : List Fl4SpecA64.Cap}
+      {inv : Fl4SpecA64.CnodeInvocation}
+      {rr : core.result.Result Unit error.Exc}
+      {s3 : S}
+      {a3 : A}
+      (hCnt : CounterStepA σ)
+      (P : DelPlatA st ar AR Clock)
+      (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+      (hslot : slot ∈ OS)
+      (hcov : SlotCov st OS s slot)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hslc : capA st s slot = .CNode p r gs g)
+      (hlb : lbl = fl4_abi.label.CNodeDelete ∨ lbl = fl4_abi.label.CNodeRevoke)
+      (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
+      (hlen : length.val = args.length)
+      (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+      (hca : CapRelA (.CNode p r gs g) ac)
+      (hcv : CapValidA Z.th (.CNode p r gs g))
+      (hdec : cnode.decode st ar s a lbl length (.CNode p r gs g) buf extra = ok (rr, s3, a3))
+      (hrr : rr = .Ok ())
+      (hspec : (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps).run σ =
+        ({(.ok inv, σ)}, False))
+      (hpin : DecPinA bC Z.th σ slot (.invokeCNode inv)) :
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+        (fun σ' => ∃ (σ1 : Fl4SpecA64.State Unit),
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)
 
 variable {st}
 
 set_option maxHeartbeats 8000000 in
 /-- **Every Cn arm in scope runs (its decode succeeds) and keeps the record.** -/
-theorem CnScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
     {m : Fl4SpecA64.McState} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -346,9 +390,30 @@ theorem CnScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
       subst hlb; refine ⟨?_, ?_⟩ <;> scalar_tac
     rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
       hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
+  | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+    subst hrr
+    have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
+        (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (.Ok (), s3, a3) := by
+      rcases hlb with hl | hl
+      · have hv : lbl.val = 22 := by rw [hl]; exact lblA_delete
+        exact JSyscallA.cnodeDeleteAsmA s a σ m hPl J hCnt hslot hcov hext hSC P hCl hCs lbl slbl hlbl hv length buf
+          args hlen hargs _ ac hca hcv hslc excaps hdec
+      · have hv : lbl.val = 21 := by rw [hl]; exact lblA_revoke
+        exact JSyscallA.cnodeRevokeAsmA s a σ m hPl J hCnt hslot hcov hext hSC P hCl hCs lbl slbl hlbl hv length buf
+          args hlen hargs _ ac hca hcv hslc excaps hdec
+    rcases out with ⟨e, e', hr', -⟩ | ⟨inv', σ1, σ3, G', hrun, hset, hres, Q, R, hw, Ac', Bf', stack', J3, hend⟩
+    · cases hr'
+    · have hinv : inv' = inv := Except.ok.inj (single_fstA (hrun.symm.trans hspec))
+      subst hinv
+      rcases hres with ⟨-, hperf⟩ | ⟨h, -⟩
+      · have hend' : BodyEndA σ σ3 m := hend
+        refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf⟩, curW_keptA J.toJStage3A J3 hend'.2, A64RelS3.ofJ J3 hend'.1⟩
+        rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
+        exact hdec
+      · cases h
 
 /-- **Every Cn arm in scope runs and keeps the record.** -/
-theorem CnScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+theorem CnScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
     {m : Fl4SpecA64.McState} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)

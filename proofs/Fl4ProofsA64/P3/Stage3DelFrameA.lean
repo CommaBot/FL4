@@ -1,0 +1,192 @@
+/-
+P3 (AArch64, A64-P3 DelBodyA, Step 0 freeze): **the body-end frame of the deletion loop** (statements only).
+
+Every dispatch arm must end in `BodyEndA`; after a generic `cdt::delete` nothing provided it. The loop carries a
+state invariant beside its record (as `DelXSV` carries `SchedValidA`):
+
+* `DelBodyInvA ct m σ`: `BodyOKA σ m`, the current thread is still `ct`, and no switch is pending (the loop's
+  steps end in `reschedule_required` or leave the action; `SwA` is then trivial).
+* `BodyPreA σ m`: `BodyOKA` less `OffOKA`. The preemption point's `Preempted` exit may leave the head insufficient
+  (the spec throws exactly then), so only `OffReadyA` can be promised there; the exit's `check_budget` /
+  `charge_budget` (`check_budget_entry_refinesA`) need `CurInvA` and `OffReadyA`, not `OffOKA`.
+* `DelOwnA σ`: the unguarded owner clause, carried by `DelWBodyA` (kept by `DelStepA` and by the clock tick).
+* `DelWBodyA W ct m` / `DelWBodyPA W ct m`: a loop invariant `W` with the body facts (the hooks' `W` / `Wx` /
+  `Wp` become `DelWBodyA (DelWTopA ..)` / `DelWBodyA (DelWxTopA ..)` / `DelWBodyPA (DelWTopA ..)`).
+* `DelBodyEndA σ σ' m r`: the exit clause by result (`BodyEndA` on `Ok`, `BodyPreA` on `Preempted`).
+* `CnodeDelBodyOutA`: `CnodeDelOutA` with that clause at the final state (and `BodyEndA σ σ m` on a decode error).
+
+No named premise. New module (definitions only).
+-/
+import Fl4ProofsA64.P3.Stage3DelTopA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Sched Fl4SpecA64
+
+noncomputable section
+
+/-- **`BodyOKA` without `OffOKA`**: what a `Preempted` exit still gives. -/
+structure BodyPreA (σ : State Unit) (m : McState) : Prop where
+  validTime : ValidMachineTimeA σ
+  ready : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
+    OffReadyA σ
+  ctAct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+    ActivateStateOKA x.tcbState
+  sw : SwA σ
+  scNotIdle : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc
+  owner : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
+    σ.consumedTime ≠ 0 → ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+
+theorem BodyOKA.toPre {σ : State Unit} {m : McState} (h : BodyOKA σ m) : BodyPreA σ m :=
+  ⟨h.validTime, fun y n hk ha => (h.budget y n hk ha).1, h.ctAct, h.sw, h.scNotIdle, h.owner⟩
+
+/-- **The per-step frame the hooks prove** (internals not frozen; see `BodyOKA.stepA`): current thread, time fields,
+consumed time and current SC kept; the release queue only shrinks; the current SC object keeps refills / max / thread
+or (for a non-idle current SC) is deactivated, or keeps refills / max and names only a thread outside the release
+queue (a reply's SC donation); the action is kept or `chooseNewThread` (never a switch); a resuming
+current thread keeps its state. Time moves only at the preemption point, which has its own step. -/
+structure DelStepA (σ σ' : State Unit) : Prop where
+  cur : σ'.curThread = σ.curThread
+  time : σ'.curTime = σ.curTime
+  last : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
+  csc : σ'.curSc = σ.curSc
+  cons : σ'.consumedTime = σ.consumedTime
+  rel : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue
+  sc : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
+    ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
+      (σ.curSc ≠ idleScPtr ∧ scActive y' = false) ∨
+      (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ ∀ o, y'.scTcb = some o → o ∉ σ'.releaseQueue))
+  act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
+  ctSt : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
+    ∃ x0, σ.kheap σ.curThread = some (.tcb x0) ∧ x.tcbState = x0.tcbState
+
+/-- **The loop's body invariant** (module docstring). -/
+def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
+  BodyOKA σ m ∧ σ.curThread = ct ∧ ∀ t, σ.schedulerAction ≠ .switchThread t
+
+/-- **The preempted exit's body facts**. -/
+def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop := BodyPreA σ m ∧ σ.curThread = ct
+
+/-- The thread bound to an active non-idle current SC is outside the release queue (`BodyOKA.owner` without its
+`consumedTime` guard: the preemption point's clock tick can make the guard true, and no recorded invariant links
+`scTcb` back to the thread's SC pointer). -/
+def DelOwnA (σ : State Unit) : Prop :=
+  ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
+    ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+
+/-- `W` with the body invariant. -/
+def DelWBodyA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA S A :=
+  fun s a σ G => W s a σ G ∧ DelBodyInvA ct m σ ∧ DelOwnA σ
+
+/-- `Wp` (the preempted exit) with the body facts. -/
+def DelWBodyPA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA S A :=
+  fun s a σ G => W s a σ G ∧ DelBodyPreA ct m σ
+
+/-- **The exit clause of a deletion**, by result. -/
+def DelBodyEndA (σ σ' : State Unit) (m : McState) (r : core.result.Result Unit error.Exc) : Prop :=
+  match r with
+  | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread
+  | _ => BodyEndA σ σ' m
+
+/-- **`BodyOKA` across one hook step** (labels: writes after the delete). -/
+theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
+    (h : DelBodyInvA ct m σ) (k : DelStepA σ σ') : DelBodyInvA ct m σ' := by
+  obtain ⟨B, hct, hns⟩ := h
+  have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
+    unfold refillHd; rw [e]
+  have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
+    unfold scActive; rw [e]
+  -- the old object behind a new one at the current SC, with the frame case
+  have key : ∀ y' n, σ'.kheap σ'.curSc = some (.schedContext y' n) →
+      ∃ y, σ.kheap σ.curSc = some (.schedContext y n) ∧
+        ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
+          (σ.curSc ≠ idleScPtr ∧ scActive y' = false) ∨
+        (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ ∀ o, y'.scTcb = some o → o ∉ σ'.releaseQueue)) := by
+    intro y' n hy'
+    rw [k.csc] at hy'
+    obtain ⟨y, hy, hc⟩ := k.sc y' n hy'
+    exact ⟨y, hy, hc⟩
+  have nsw : ∀ t, σ'.schedulerAction ≠ .switchThread t := fun t e => by
+    rcases k.act with e2 | e2
+    · exact hns t (e2.symm.trans e)
+    · rw [e2] at e; cases e
+  refine ⟨⟨⟨?_, fun y' n hk hg => ?_, fun h x hx => ?_⟩, fun t e => absurd e (nsw t), fun h => ?_, fun y' n hk hac hni hcn o ho => ?_⟩,
+    k.cur.trans hct, nsw⟩
+  · have := B.validTime
+    unfold ValidMachineTimeA at this ⊢
+    rw [k.time, k.last]; exact this
+  · obtain ⟨y, hy, hc⟩ := key y' n hk
+    rw [k.csc] at hg
+    have hc' : (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax) ∨
+        (σ.curSc ≠ idleScPtr ∧ scActive y' = false) := by
+      rcases hc with ⟨e1, e2, -⟩ | h | ⟨e1, e2, -⟩
+      exacts [Or.inl ⟨e1, e2⟩, Or.inr h, Or.inl ⟨e1, e2⟩]
+    rcases hc' with ⟨e1, e2⟩ | ⟨hni, hf⟩
+    · have hg' : σ.curSc = idleScPtr ∨ scActive y = true := by
+        rcases hg with h | h
+        · exact Or.inl h
+        · exact Or.inr (by rw [← ha _ _ e2]; exact h)
+      obtain ⟨r1, r2⟩ := B.budget y n hy hg'
+      constructor
+      · intro z j hz
+        rw [hk] at hz
+        obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+        rw [hd _ _ e1, k.cons, k.time]
+        exact r1 y n hy
+      · intro hpos z j hz hactive
+        rw [hk] at hz
+        obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+        rw [k.cons] at hpos
+        have := r2 hpos y n hy (fun h => by
+          rw [← ha _ _ e2]; exact hactive (by rw [k.csc]; exact h))
+        rw [hd _ _ e1, k.cons, k.time]
+        exact this
+    · rcases hg with h | h
+      · exact absurd (k.csc ▸ h) hni
+      · rw [hf] at h; cases h
+  · have hr := h
+    rcases k.act with e | e
+    · rw [e] at h
+      obtain ⟨x0, hx0, hs⟩ := k.ctSt hr x (by rw [k.cur] at hx; exact hx)
+      have hx0' : σ.kheap σ.curThread = some (.tcb x0) := hx0
+      rw [hs]; exact B.ctAct h x0 hx0'
+    · rw [e] at h; cases h
+  · rw [k.csc]; exact B.scNotIdle (fun e => h (k.csc.trans e))
+  · obtain ⟨y, hy, hc⟩ := key y' n hk
+    rw [k.csc] at hni
+    rcases hc with ⟨e1, e2, e3⟩ | ⟨-, hf⟩ | ⟨-, -, hn⟩
+    rotate_left
+    · rw [hf] at hac; cases hac
+    · exact hn o ho
+    · rw [e3] at ho
+      have hac' : scActive y = true := by rw [← ha _ _ e2]; exact hac
+      exact fun hm => B.owner y n hy hac' hni (by rw [← k.cons]; exact hcn) o ho (k.rel _ hm)
+  
+section
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+
+/-- **`CnodeDelOutA` with the body-end clause** (the frozen output of CNode Delete / Revoke). -/
+def CnodeDelBodyOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
+    (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64)
+    (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (msp : Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation) :
+    core.result.Result Unit error.Exc × S × A → Prop
+  | (r, s3, a3) =>
+    (∃ e e', r = .Err e ∧ s3 = s ∧ a3 = a ∧ msp.run σ = ({(.error e', σ)}, False) ∧ SysErrRelA e e' ∧
+      BodyEndA σ σ m) ∨
+    ∃ inv σ1 σ3 G', msp.run σ = ({(.ok inv, σ)}, False) ∧
+      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ((r = .Ok () ∧ (.ok (), σ3) ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1) ∨
+        (r = .Err .Preempted ∧ (.error (), σ3) ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)) ∧
+      ∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
+        (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
+        JStage3A st AR { Z with G := G', Q := Q, R := R, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
+          (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m ∧ DelBodyEndA σ σ3 m r
+
+end
+
+end
+
+end Fl4ProofsA64.P3

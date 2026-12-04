@@ -68,7 +68,7 @@ theorem JSyscallA.setRestartA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N 
   exact setThreadState_eqA σ (specPtr t) x' hk .restart (fun _ _ => hsch)
 
 /-- **`InvSpecA` over the dispatch scope** (module docstring). -/
-theorem DispScope4A.invSpecA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}

@@ -22,6 +22,7 @@ import Fl4ProofsA64.P3.Stage3RestartA
 import Fl4ProofsA64.P3.Stage3RsSiteA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3DelAsmA
+import Fl4ProofsA64.P3.Stage3DelAsmTopA
 import Fl4ProofsA64.P3.TcbInvokeDispatchA
 open Aeneas Aeneas.Std Result
 
@@ -57,7 +58,7 @@ theorem JSyscallA.tcbSuspendA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a2) ∧ a2 = a ∧
       ∃ Q Rl stack', JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, osk0, -⟩ := J.toJStage3A.of_restartCurA
@@ -108,9 +109,17 @@ theorem JSyscallA.tcbSuspendA
     rw [hcap, decodeTcb_programA, if_neg Bool.false_ne_true, hlbl,
       tcbSuspend_programA (ctx := ⟨len, buf, call, slot, extra⟩) hstall, hr, bind_ok, hsus]
     simp only [bind_ok, uncurry_apply_pair]
+  have hm : ((), σ2) ∈ ((fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ1).1 := by
+    rw [sp]; rfl
+  -- the body-end facts: the cancel and the suspension are an `RsA` step, a `DelStepA` step
+  have hBody : BodyEndA σ σ2 m := by
+    obtain ⟨⟨_, σx⟩, hc, hs⟩ := hm
+    have R1 : RsA σ1 σx := (fl4CancelRun_dlA (specPtr t) σ1 _ hc).rs
+    have R2 : RsA σx σ2 := suspend_rsA (specPtr t) σx _ hs
+    have K : DelStepA σ1 σ2 := (PreO.trans R1 R2).step JL.sinv.curSc
+    obtain ⟨hB, hcur, -⟩ := BodyOKA.stepA (J.delRestartBodyA xc hkc).1 K
+    exact ⟨hB, hcur⟩
   have hspecI : (.ok [], σ2) ∈ ((fl4InvokeTcb (.suspend (specPtr t))).run σ1).1 := by
-    have hm : ((), σ2) ∈ ((fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ1).1 := by
-      rw [sp]; rfl
     obtain ⟨⟨_, σx⟩, hc, hs⟩ := hm
     simp only [fl4InvokeTcb, invokeTcb]
     exact mem_bindE_okD (mem_liftED hc) (mem_liftED (mem_bind_ndD hs rfl))
@@ -128,7 +137,7 @@ theorem JSyscallA.tcbSuspendA
       (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := { J2 with j7 := j7 }
   exact ⟨xc, σ1, σ2, s2, a, hkc, rfl, hsp, hspecI, hdec, rfl, Q, Rl, stk',
     J3.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx2.ptCapIn symL fx2.fhOK X.zwf sv2 X.utWin X.devWin X.vcBack
-      X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
+      X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec, hBody⟩
 
 end
 
