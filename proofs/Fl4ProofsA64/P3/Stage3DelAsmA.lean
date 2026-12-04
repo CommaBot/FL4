@@ -323,7 +323,7 @@ theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m :
   have V : ValidMachineTimeA (stUpdA σ σ.curThread x' .restart) := J.validTime
   have CE : CurEntryGA (stUpdA σ σ.curThread x' .restart) :=
     (CurEntryGA.of_cur J.toJStage3EntryA.curInv J.toJStage3EntryA.offReady J.sr.inv).keepA
-      (tcbW_tmA hkx' (fun _ h => h)).2.2.2 (BitVec.le_refl _)
+      (tcbW_tmA (x' := { x' with tcbState := .restart }) hkx' (fun _ h => h)).2.2.2 (BitVec.le_refl _)
   exact ⟨⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, X, J'.schedValid⟩, V, hCl, hCnt, CE⟩
 
 end
