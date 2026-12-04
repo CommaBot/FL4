@@ -423,7 +423,8 @@ theorem end_timeslice_noSendTA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
       fl4EndTimeslice (Z := Unit) can σ = ({((), τ)}, False) ∧
       fl4EndTimeslice (Z := Unit) false σ = ({((), τ)}, False) ∧
       YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ EndTimeA Clock σ r.2 τ ∧
-      MFrA (st := st) Z m s r.1 σ τ ∧ τ.kheap = σ.kheap ⦄ := by
+      MFrA (st := st) Z m s r.1 σ τ ∧ τ.kheap = σ.kheap ∧
+      entryRequeueA (scNameA m sc) (specPtr t) σ = ({((), τ)}, False) ∧ r.2 = a ⦄ := by
   have hTC := H.sch.curThread.trans (congrArg specPtr hct)
   obtain ⟨y0, n0, hy0, R⟩ := H.scr.sc sc hc
   rw [hky] at hy0; cases hy0
@@ -499,10 +500,11 @@ theorem end_timeslice_noSendTA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
       (show ∃ τ Q' R', fl4EndTimeslice (Z := Unit) can σ = ({((), τ)}, False) ∧
           fl4EndTimeslice (Z := Unit) false σ = ({((), τ)}, False) ∧
           YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ EndTimeA Clock σ r.2 τ ∧
-            MFrA (st := st) Z m s r.1 σ τ ∧ τ.kheap = σ.kheap from
+            MFrA (st := st) Z m s r.1 σ τ ∧ τ.kheap = σ.kheap ∧
+            entryRequeueA (scNameA m sc) (specPtr t) σ = ({((), τ)}, False) ∧ r.2 = a from
         ⟨τ, Q', R', (spec can b hb').trans (by rw [if_neg hn]; exact he),
           (spec false b hb').trans (by rw [if_neg (fun h => Bool.false_ne_true h.1)]; exact he), hS,
-          ⟨by rw [ha', hm]; exact clock, ht', hm, hC, endTimeIdleA I hS.sched.run hk hI⟩, fr, hk⟩))
+          ⟨by rw [ha', hm]; exact clock, ht', hm, hC, endTimeIdleA I hS.sched.run hk hI⟩, fr, hk, he, ha'⟩))
   by_cases hCan : can = true
   · rw [if_pos hCan]
     by_cases hR : decide (y.scPeriod = 0) = true

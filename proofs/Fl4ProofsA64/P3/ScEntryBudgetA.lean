@@ -526,6 +526,17 @@ theorem charge_budget_falseFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
     rfl
 
 
+/-- The spec steps of a budget charge without the timeout send: the head charge and the consumed reset, then for a
+schedulable current thread the requeue (`entryRequeueA`) and `rescheduleRequired` with the timer flag. -/
+def ChargeStepsA (σ τ : State Unit) : Prop :=
+  ∃ y n, (∀ z k, σ.kheap σ.curSc = some (.schedContext z k) → y.scTcb = z.scTcb) ∧ ((schedulable σ.curThread { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } = true ∧
+      ∃ σ3, entryRequeueA σ.curSc σ.curThread { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } =
+          ({((), σ3)}, False) ∧
+        (do rescheduleRequired (Z := Unit)
+            NonDet.modify fun v : State Unit => { v with reprogramTimer := true }) σ3 = ({((), τ)}, False)) ∨
+    (schedulable σ.curThread { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } = false ∧
+      τ = { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 }))
+
 /-- The SC fields and TCBs a budget charge keeps (only the charged SC's refills and consumed time change). -/
 def ScChargeKeepA (σ τ : State Unit) : Prop :=
   (∀ q z k, σ.kheap q = some (.schedContext z k) → ∃ z', τ.kheap q = some (.schedContext z' k) ∧
@@ -572,7 +583,7 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
       Clock r.2 τ.machineState ∧ τ.curTime = σ.curTime ∧ τ.machineState = σ.machineState ∧
       τ.consumedTime = 0 ∧ ActIdleA τ ∧ (τ.schedulerAction = .chooseNewThread ∨
         CurInvA τ ∧ ∀ t, τ.kheap τ.curThread = some (.tcb t) → runnable t.tcbState ≠ true) ∧
-      MFrA (st := st) Z m s r.1 σ τ ∧ ScChargeKeepA σ τ ⦄ := by
+      MFrA (st := st) Z m s r.1 σ τ ∧ ScChargeKeepA σ τ ∧ ChargeStepsA σ τ ∧ r.2 = a ⦄ := by
   let H := E.sched
   let sc := L.cscW s
   let p := scNameA m sc
@@ -600,6 +611,10 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
     have hx := R1.strong (hAct.trans hA)
     have ne := refills_neL hx.wf
     simpa [hx.refills] using ne
+  have hTcbY : ∀ z k, σ.kheap σ.curSc = some (.schedContext z k) → y.scTcb = z.scTcb := fun z k hz => by
+    rw [hcur] at hz
+    have e := hz.symm.trans hk
+    cases e; exact hOwn
   have KS : ScChargeKeepA σ (updKSc σ p (.schedContext y n)) :=
     scChargeKeep_updA hk hRp hY hOwn hMx hNe rfl
   let σ1 := updKSc σ p (.schedContext y n)
@@ -678,7 +693,7 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
     refine WP.spec_bind (end_timeslice_noSendTA (σ := τ) (hCt ▸ H2) a clk A2 E2 M2 Y2 H2.curT hsc sc0 rfl hcs
       hcur H2.curOn hon own hWordS hq (fun d p => hCt ▸ P.notReady d p)
       hkt' hBack hRun h2 (hAct.trans ha) hag hMin T2 can NS) ?_
-    rintro ⟨s3, a3⟩ ⟨σ3, Q3, R3, he, heF, H3, span, fr, hk3⟩
+    rintro ⟨s3, a3⟩ ⟨σ3, Q3, R3, he, heF, H3, span, fr, hk3, hReq, ha3⟩
     simp only [uncurry_apply_pair]
     rw [← cfgResultAssocA]
     refine WP.spec_bind (entryRescheduleFrA H3) ?_
@@ -689,7 +704,7 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
       simpa only [hk4, hr4, hi4] using span.idle
     refine ⟨σ4, Q4, R3, ?_, ?_, H4, hm4.symm ▸ span.witness, ht4.trans span.time,
       hm4.trans span.machine, hc4.trans span.consumed, hIdle, Or.inl ha4,
-      (frame.trans fr rfl rfl).trans f4 rfl rfl, ⟨fun q z k hz => ?_, fun q z hz => ?_⟩⟩
+      (frame.trans fr rfl rfl).trans f4 rfl rfl, ⟨fun q z k hz => ?_, fun q z hz => ?_⟩, ⟨y, n, hTcbY, Or.inl ⟨?_, σ3, ?_, he'⟩⟩, ha3⟩
     · unfold fl4ChargeBudget
       rw [nd_gets_bindSc, nd_bind_oneSc hHead]
       rw [nd_bind_oneSc (show NonDet.modify (fun s : State Unit => { s with consumedTime := 0 }) σ1 =
@@ -708,6 +723,10 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
       exact he'
     · rw [hk4, hk3]; exact KS.1 q z k hz
     · rw [hk4, hk3]; exact KS.2 q z hz
+    · have hRun' : schedulable σ.curThread τ = true := by
+        rw [show σ.curThread = specPtr ct from hCt]; exact hRun
+      rw [hcur]; exact hRun'
+    · rw [hcur, show σ.curThread = specPtr ct from hCt]; exact hReq
   · rw [if_neg hRun, WP.spec_ok]
     have nonRun : runnable t.tcbState ≠ true := by
       intro r
@@ -728,10 +747,13 @@ theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
       rw [NonDet.when, if_neg (fun h => hRun (hCt ▸ h))]
       rfl
     refine ⟨τ, Z.Q, Z.R, spec can, spec false, ⟨H3, E2, M2, Y2⟩, clk, rfl, rfl, rfl, A2, Or.inr ⟨I2, ?_⟩, frame,
-      KS⟩
-    intro z hz
-    rw [hkt] at hz; cases hz
-    exact nonRun
+      KS, ⟨y, n, hTcbY, Or.inr ⟨?_, by rw [hcur]⟩⟩, rfl⟩
+    · intro z hz
+      rw [hkt] at hz; cases hz
+      exact nonRun
+    · have hRun' : ¬ schedulable σ.curThread τ = true := by
+        rw [show σ.curThread = specPtr ct from hCt]; exact hRun
+      rw [hcur]; exact Bool.eq_false_iff.2 hRun'
 
 end
 
