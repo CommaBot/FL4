@@ -1980,6 +1980,7 @@ import Fl4ProofsA64.P3.Stage3RecvBlockA
 import Fl4ProofsA64.P3.Stage3RecvSigKeepA
 import Fl4ProofsA64.P3.Stage3RecvWaitBlkA
 import Fl4ProofsA64.P3.Stage3RecvWaitA
+import Fl4ProofsA64.P3.Stage3RecvWaitSpecScA
 import Fl4ProofsA64.P3.Stage3RecvSendSpecA
 import Fl4ProofsA64.P3.Stage3RecvSendQA
 import Fl4ProofsA64.P3.Stage3RecvSendValidA
