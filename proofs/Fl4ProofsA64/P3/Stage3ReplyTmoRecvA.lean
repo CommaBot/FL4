@@ -479,6 +479,34 @@ theorem JStage3A.replyTmoRecvA
         cases hy'
         exact ⟨hdc, hdI, fun c hc e => notM c hc (Or.inr e), fun z hz => by rw [run5 z hz]; rfl⟩)
       (fun y' hy' => by cases hy'; exact ⟨xd1, hkd1x⟩) hsw
+      (fun y hy hr => by
+        obtain ⟨z, hz, hrn⟩ := J.sinv.rlsRun _ hr
+        rcases hy with rfl | rfl
+        · rw [hkt0] at hz; cases hz; rw [hst0] at hrn; cases hrn
+        · rw [hkd1x] at hz; cases hz; rw [hdst1] at hrn; cases hrn)
+      (Or.inl (by
+        have e1 : τ.consumedTime = σf.consumedTime := by rw [K2.frame]
+        have e2 : σf.consumedTime = σ4.consumedTime := by rw [eσf]; rfl
+        have e3 : σ4.consumedTime = σ0.consumedTime := by rw [MD.keep.frame]
+        have e4 : σ0.consumedTime = σ1.consumedTime := by
+          rcases MD.clr with h | ⟨y, -, h⟩
+          · rw [h]
+          · rw [h]; rfl
+        rw [e1, e2, e3, e4]))
+      (J.sidle.rdyA J.sinv)
+      (K15.faultStA J.sinv.faultSt
+        (fun p hp x y hx hy => by
+          obtain ⟨y', hy', e⟩ := fault5 p (fun e => hp (Or.inl e)) x hx
+          rw [hy] at hy'; cases hy'; exact e)
+        (fun p hp y hy hf => by
+          rcases hp with rfl | rfl
+          · rcases snd5 with h3 | ⟨r, h3⟩
+            · rw [h3 y hy]; exact Or.inr (Or.inr rfl)
+            · rw [h3 y hy]; exact Or.inr (Or.inl ⟨_, rfl⟩)
+          · obtain ⟨y', hy', e⟩ := fault5 _ hdt xd1 hkd1x
+            rw [hy] at hy'; cases hy'
+            exact absurd (e.trans (FaultStOkA.none J.sinv.faultSt hkd1x (by
+              rw [hdst1]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf))
   have idle : IdleNoFaultA m τ := fun c hc => by
     obtain ⟨x', hx', hf⟩ := J.idleNoFault c hc
     obtain ⟨y', hy', e⟩ := fault5 _ (fun e => hidle c hc e.symm) x' hx'

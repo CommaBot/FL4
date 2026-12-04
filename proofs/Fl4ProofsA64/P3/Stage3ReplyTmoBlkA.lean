@@ -292,6 +292,26 @@ theorem JStage3A.replyTmoBlkA
     rw [hy', hkt0] at hz'; cases hz'; rw [hst0] at hr; cases hr
   have sinv : SInvXA τ m n :=
     K15.sinv J.sinv notM (fun h => hnI h.symm) hMq (fun _ h => h.elim) (fun _ h => h.elim) hsw
+      (fun y hy hr => by
+        obtain ⟨z, hz, hrn⟩ := J.sinv.rlsRun _ hr
+        rw [show y = specPtr t from hy, hkt0] at hz; cases hz; rw [hst0] at hrn; cases hrn)
+      (Or.inl (by
+        have e1 : τ.consumedTime = σf.consumedTime := by rw [K2.frame]
+        have e2 : σf.consumedTime = σ4.consumedTime := by rw [eσf]; rfl
+        have e3 : σ4.consumedTime = σ0.consumedTime := by rw [MD.keep.frame]
+        have e4 : σ0.consumedTime = σ1.consumedTime := by
+          rcases MD.clr with h | ⟨y, -, h⟩
+          · rw [h]
+          · rw [h]; rfl
+        rw [e1, e2, e3, e4]))
+      (J.sidle.rdyA J.sinv)
+      (K15.faultStA J.sinv.faultSt
+        (fun p hp x y hx hy => by
+          obtain ⟨y', hy', e⟩ := fault5 p hp x hx
+          rw [hy] at hy'; cases hy'; exact e)
+        (fun p hp y hy hf => by
+          rw [show p = specPtr t from hp, B.atT] at hy; cases hy
+          exact Or.inl ⟨_, _, rfl⟩))
   have idle : IdleNoFaultA m τ := fun c hc' => by
     obtain ⟨x', hx', hf⟩ := J.idleNoFault c hc'
     obtain ⟨y', hy', e⟩ := fault5 _ (fun e => hidle c hc' e.symm) x' hx'
