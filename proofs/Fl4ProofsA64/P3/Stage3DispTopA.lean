@@ -3,7 +3,8 @@ P3 (aarch64, A64-P3 Stage 3, T3): **the system-call dispatch top** over the arms
 (`Stage3DispBaseA`): from `JSyscallA` and an invocation in scope, FL4's `decode_invocation` at the invoked slot's own
 cap returns, the spec outcome holds, and the Stage-3 record holds again.
 
-Scope (`DispScopeA`): the VSpace group (`VsScopeA`) or the CNode group (`CnScopeA`).
+Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`) or the Untyped group
+(`UtScopeA`, an empty slot until the Untyped line is merged).
 **Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Notification, Reply), TCB, SchedContext,
 SchedControl, IRQ, Domain, CancelBadgedSends, page / VSpace flush, GetAddress, TestAndClearAccessed, the `Err`
 returns. **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
@@ -15,6 +16,7 @@ Named premises: [J] `JSyscallA`; [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64Fram
 -/
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA
+import Fl4ProofsA64.P3.Stage3DispUtA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -34,7 +36,8 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
   VsScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
       Out ∨
     CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
-      Out
+      Out ∨
+    UtScopeA lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
 theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -45,7 +48,7 @@ theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchP
     (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa lbl len slot blk call don
       fp buf extra Out) :
     DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out :=
-  h.elim (VsScopeA.sound hA hM hPl J hfm) (CnScopeA.sound hA hM hPl J hfm)
+  h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) UtScopeA.sound
 
 end
 
