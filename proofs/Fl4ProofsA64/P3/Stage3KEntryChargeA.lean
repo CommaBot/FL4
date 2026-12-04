@@ -175,17 +175,19 @@ structure ChargeShapeA (σ τ : State Unit) : Prop where
           ∀ d p u, u ∈ τ.readyQueues d p → u ∈ σ.readyQueues d p ∨ u = σ.curThread) ∨
        ((∀ d p u, u ∈ τ.readyQueues d p → u ∈ σ.readyQueues d p ∧ u ≠ σ.curThread) ∧
         ∀ u ∈ τ.releaseQueue, u ∈ σ.releaseQueue ∨ u = σ.curThread)))
+  /-- (record edit #8b) A ready `idle_sc_ptr` head stays ready. -/
+  rdy : IdleRdyA σ → IdleRdyA τ
 
 /-- **The shape of the charge's spec steps** (module docstring). -/
 theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
     (hsc : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some σ.curThread)
     (hcs : ∃ y k, σ.kheap σ.curSc = some (.schedContext y k))
-    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p) (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) :
-    ChargeShapeA σ τ := by
-  obtain ⟨y, n, hy, hS⟩ := hS
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p) (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (ht : τ.curTime = σ.curTime) : ChargeShapeA σ τ := by
+  obtain ⟨y, n, hy, hS, hR⟩ := hS
   rcases hS with ⟨hsch, σ3, hreq, hres⟩ | ⟨-, rfl⟩
   swap
-  · exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩, fun g => hR g⟩
   have hp : ∀ z k, (updKSc σ σ.curSc (.schedContext y n)).kheap σ.curSc = some (.schedContext z k) →
       z.scTcb = some σ.curThread := by
     intro z k hz
@@ -216,8 +218,15 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
     · exact h
     · exact absurd (ha3.symm.trans e) (hsw u)
   obtain ⟨act, nrel, run⟩ := schedulable_actA hsch
+  have rdy : IdleRdyA σ → IdleRdyA { σ4 with reprogramTimer := true } := fun g z k h => by
+    show (refillHd z).rTime ≤ σ4.curTime
+    have ht' : σ4.curTime = σ.curTime := ht
+    rw [ht']
+    exact hR g z k (by
+      have h' : σ4.kheap idleScPtr = some (.schedContext z k) := h
+      rwa [k4, hk3] at h')
   refine ⟨c4.trans hc3, i4.trans hi3, s4.trans hcs3, n4.trans hn3, ⟨y, n, k4.trans hk3⟩, Or.inr ⟨ha4,
-    act.ofKh (k4.trans hk3), nrel, ?_, ?_⟩⟩
+    act.ofKh (k4.trans hk3), nrel, ?_, ?_⟩, rdy⟩
   · obtain ⟨x, hx, hr⟩ := run
     exact ⟨x, by show σ4.kheap σ.curThread = _; rw [k4, hk3]; exact hx, hr⟩
   · rcases hq3 with ⟨hr, hq⟩ | ⟨hq, hr⟩
@@ -381,6 +390,18 @@ theorem SIdleA.chargeA {σ τ : State Unit} {m : McState} {n : Nat} (h : SIdleA 
     cases e'
     exact h.f5 p z k hz (by rw [← ht, he, S.idle])
   f6 := h.f6.of_eq fun sl => F.1.specCapAt sl
+  f7 y k e := by
+    obtain ⟨z, hz⟩ := F.2.1 _ y k e
+    obtain ⟨y', hy', -, -, -, hm, -⟩ := K.1 _ z k hz
+    have e' := hy'.symm.trans e
+    cases e'
+    exact ⟨(scActive_of_maxA hm).trans (h.f7 z k hz).1, S.rdy (fun y k h' => (h.f7 y k h').2) y k e⟩
+  idleSlot c hc := by
+    obtain ⟨x, e, -⟩ := h.f3 c hc
+    exact (idleVtKeepA e (K.2 _ x e) rfl rfl (h.idleSlot c hc) (h.idleBound c hc)).1
+  idleBound c hc := by
+    obtain ⟨x, e, -⟩ := h.f3 c hc
+    exact (idleVtKeepA e (K.2 _ x e) rfl rfl (h.idleSlot c hc) (h.idleBound c hc)).2
 
 
 /-! ## The record -/
@@ -553,7 +574,7 @@ theorem JStage3A.chargeNoSendA
   have P := J.budgetPlaceA hcore hni En.act
   refine WP.spec_mono (WP.spec_and (charge_budget_noSendFrA (ar := ar) E0 I Idle P a clk T hag hMin hLimit used can hns)
     (J.chargeP1A hA En used can)) ?_
-  rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, heF, Y, hcl, -, -, hc0, hId, -, F, KS, CS, ha'⟩, sysl, symL, bxi⟩
+  rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, heF, Y, hcl, htm, -, hc0, hId, -, F, KS, CS, ha'⟩, sysl, symL, bxi⟩
   dsimp only at he heF Y hcl hc0 hId F KS CS ha' sysl symL bxi ⊢
   subst ha'
   have FR : SchedFrameA σ τ :=
@@ -563,7 +584,7 @@ theorem JStage3A.chargeNoSendA
     obtain ⟨t, hkt, hB, -⟩ := I.tcb
     obtain ⟨z, j, hz, ho⟩ := J.sr.inv.back _ _ _ hkt hB
     rw [hy] at hz; cases hz; exact ho
-  have SH := chargeSteps_shapeA CS hsc J.sinv.curSc (J.sinv.ctQ (J.resumeA En.act)) noSwitch
+  have SH := chargeSteps_shapeA CS hsc J.sinv.curSc (J.sinv.ctQ (J.resumeA En.act)) noSwitch htm
   exact ⟨τ, he, rfl, J.of_chargeStepA Y F FR KS SH sysl symL bxi, hcl, hId, hc0, SH, CS, KS⟩
 
 set_option maxHeartbeats 2000000 in
@@ -680,10 +701,23 @@ theorem ScChargeKeepA.consumedA {σ : State Unit} {p : ObjRef} {y : SchedContext
 
 /-- The charge shape across a later rewrite of the current SC object. -/
 theorem ChargeShapeA.consumedA {σ τ1 τ : State Unit} (S : ChargeShapeA σ τ1) (K : ScChargeKeepA τ1 τ)
-    {y' : SchedContext} {n' : Nat} (hτ : τ = updKSc τ1 σ.curSc (.schedContext y' n')) : ChargeShapeA σ τ := by
+    {y' : SchedContext} {n' : Nat} (hτ : τ = updKSc τ1 σ.curSc (.schedContext y' n'))
+    {x : SchedContext} {k : Nat} (hx : τ1.kheap σ.curSc = some (.schedContext x k))
+    (href : y'.scRefills = x.scRefills) : ChargeShapeA σ τ := by
   subst hτ
+  have rdy : IdleRdyA τ1 → IdleRdyA (updKSc τ1 σ.curSc (.schedContext y' n')) := fun g z j h => by
+    show (refillHd z).rTime ≤ τ1.curTime
+    rw [updKSc_kheap] at h
+    by_cases e : idleScPtr = σ.curSc
+    · rw [e, Function.update_self] at h
+      cases h
+      have := g x k (by rw [e]; exact hx)
+      unfold refillHd at this ⊢
+      rw [href]; exact this
+    · rw [Function.update_of_ne e] at h
+      exact g z j h
   obtain ⟨y, n, hkh⟩ := S.kh
-  refine ⟨S.cur, S.idle, S.csc, S.irq, ⟨y', n', ?_⟩, ?_⟩
+  refine ⟨S.cur, S.idle, S.csc, S.irq, ⟨y', n', ?_⟩, ?_, fun g => rdy (S.rdy g)⟩
   · simp only [updKSc_kheap] at hkh ⊢
     rw [hkh, Function.update_idem]
   · rcases S.q with h | ⟨h1, act, nrel, ⟨x, hx, hr⟩, h5⟩
@@ -787,11 +821,11 @@ theorem JStage3A.yieldA
     rfl
   refine WP.spec_bind (charge_budget_noSendFrA (ar := ar) E0 I Idle place a clk T hag hMin hLimit head.amount false
     (fun h => by cases h)) ?_
-  rintro ⟨s1, a1⟩ ⟨τ1, Q, Rq, -, hCharge, H1, hClock, -, -, -, -, -, F1, KS1, CS, ha1⟩
+  rintro ⟨s1, a1⟩ ⟨τ1, Q, Rq, -, hCharge, H1, hClock, htm, -, -, -, -, F1, KS1, CS, ha1⟩
   dsimp only at hClock ha1 H1 F1
   have FR1 : SchedFrameA σ τ1 :=
     frame_of_runA (inferInstance : SPresInst (fl4ChargeBudget (Z := Unit) head.amount.bv false)).pres hCharge
-  have SH1 := chargeSteps_shapeA CS hsc J.sinv.curSc (J.sinv.ctQ (J.resumeA En.act)) noSwitch
+  have SH1 := chargeSteps_shapeA CS hsc J.sinv.curSc (J.sinv.ctQ (J.resumeA En.act)) noSwitch htm
   refine WP.spec_bind (restoreConsumedFrA H1 hc total) ?_
   rintro s2 ⟨x1, n1, hk1, hRestore, H2, F2⟩
   rw [WP.spec_ok]
@@ -799,7 +833,7 @@ theorem JStage3A.yieldA
   have FR2 : SchedFrameA τ1 (updKSc τ1 (scNameA m sc) (.schedContext { x1 with scConsumed := total.bv } n1)) :=
     frame_of_runA (by unfold setScObjRef; spres) hRestore
   refine ⟨_, Q, Rq, ?_, ha1, H2, F1.trans F2 rfl rfl, PreO.trans FR1 FR2, ScChargeKeepA.trans KS1 KS2,
-    SH1.consumedA KS2 (by rw [hcur]), hClock⟩
+    SH1.consumedA KS2 (y' := { x1 with scConsumed := total.bv }) (n' := n1) (by rw [hcur]) (x := x1) (k := n1) (by rw [hcur]; exact hk1) rfl, hClock⟩
   unfold fl4HandleYield
   rw [nd_gets_bindSc, hcur, nd_bind_oneSc (Sched.getSchedContext_eqA hk), nd_gets_bindSc,
     nd_bind_oneSc (getRefillHead_eqA hk hxne), hAmount, nd_bind_oneSc hCharge, ← hTotal]

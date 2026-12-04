@@ -27,7 +27,18 @@ theorem utRt_sidleA {σ σ' : State Unit} {m m' : McState} {n : Nat} {P : ObjRef
     (hds : ∀ y k, d = .schedContext y k → y.scTcb = none)
     (hcap : ∀ sl, (∃ sl0, specCapAtA σ' sl = specCapAtA σ sl0) ∨ ∀ a, specCapAtA σ' sl = some a → NoIdleCapV m n a) :
     SIdleA σ' m' n := by
-  refine ⟨fun c hc => ?_, fun y k hy => ?_, fun p y k hy he => ?_, fun sl => ?_⟩
+  have vt : ∀ c < n, vtCapA σ' (m'.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m'.idleThreadOf c) = none := by
+    intro c hc
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    rw [hidt]
+    exact idleVtSameA (by rw [hx]; exact O.keep _ _ hx (fun _ _ e => by cases e)) (h.idleSlot c hc) (h.idleBound c hc)
+  refine ⟨fun c hc => ?_, fun y k hy => ?_, fun p y k hy he => ?_, fun sl => ?_, fun y k hy => ?_,
+    fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
+  rotate_left 4
+  · rw [O.glob.time]
+    rcases O.back _ _ hy (fun _ _ e => by cases e) with g | ⟨g, -⟩
+    · exact h.f7 y k g
+    · exact absurd g hP
   · obtain ⟨x, hx, hs⟩ := h.f3 c hc
     exact ⟨x, by rw [hidt]; exact O.keep _ _ hx (fun _ _ e => by cases e), hs⟩
   · rcases O.back _ _ hy (fun _ _ e => by cases e) with g | ⟨g, -⟩

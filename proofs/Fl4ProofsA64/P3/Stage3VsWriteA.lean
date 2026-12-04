@@ -99,6 +99,15 @@ theorem SIdleA.vsA {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n 
     have e : σ'.idleThread = σ.idleThread := by rw [HS.eq]
     exact h.f5 p y k (HS.back hy (fun _ e => by cases e)) (by rw [← e]; exact he)
   f6 := h.f6.of_eq (specCapAtA_vsA HS)
+  f7 := fun y k hy => by
+    have e : σ'.curTime = σ.curTime := by rw [HS.eq]
+    rw [e]; exact h.f7 y k (HS.back hy (fun _ e => by cases e))
+  idleSlot := fun c hc => by
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    exact (idleVtSameA (by rw [hx]; exact HS.keep hx (fun _ e => by cases e)) (h.idleSlot c hc) (h.idleBound c hc)).1
+  idleBound := fun c hc => by
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    exact (idleVtSameA (by rw [hx]; exact HS.keep hx (fun _ e => by cases e)) (h.idleSlot c hc) (h.idleBound c hc)).2
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}

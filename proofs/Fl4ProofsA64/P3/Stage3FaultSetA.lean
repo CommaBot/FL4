@@ -523,11 +523,15 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
       cases e <;> simp [runnable] at hr ⊢ <;> rfl
     | _ => rw [hs] at hr; simp [runnable] at hr ⊢
   have RK : RefK σ σ1 := by
-    refine ⟨rfl, fun p => ?_⟩
+    refine ⟨rfl, fun p => ?_, ?_⟩
     by_cases e : p = specPtr t
     · rw [e, hk, hk1]
-      exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
     · rw [far p e]; exact .same _
+    · intro g y k h
+      have e : idleScPtr ≠ specPtr t := fun e => by rw [e, hk1] at h; cases h
+      rw [far _ e] at h
+      exact g y k h
   have LI : LoopInvA σ1 m n := LoopInvA.refK ⟨J.sinv, J.sidle, sact⟩ RK
   have rvw : ∀ u ∈ Z.T, L.mem s1 (runVcpuA u) = L.mem s (runVcpuA u) :=
     fun u hu => tw u hu 3672#u64 (by simp) (by simp) (by simp)

@@ -148,27 +148,6 @@ theorem noIdle {m : Fl4SpecA64.McState} {n : Nat} (ha : NoIdleCapV m n a) :
 
 end CapMoveSpecA
 
-/-- **A related slot with a non-null FL4 cap does not hold the spec null cap.** -/
-theorem specCap_nnA {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} (hR : StateRelA th mem σ)
-    {sl : Fl4SpecA64.CslotPtr} (hA : AbsSlotA th sl) (hc : capAtA mem (cslotAddrA sl) ≠ .Null) :
-    specCapAtA σ sl ≠ some .nullCap := by
-  intro h
-  have key : ∀ c, specCapAtA σ sl = some c → CapRelA (capAtA mem (cslotAddrA sl)) c → False := by
-    intro c e hr
-    rw [h] at e; cases e
-    exact CapRelA.ne_null hr hc rfl
-  obtain ⟨o, idx⟩ := sl
-  obtain ⟨p, e1, hc' | ⟨ht, i, hi, e2⟩⟩ := hA
-  · simp only at e1 hc'; subst e1
-    obtain ⟨cs, hk2, hwf, hr⟩ := hR.cnode p _ hc'
-    obtain ⟨c, hcc, hrel⟩ := hr idx rfl
-    exact key c (by unfold specCapAtA; simp only [hk2]; rw [if_pos hwf]; exact hcc) hrel
-  · simp only at e1 e2; subst e1 e2
-    obtain ⟨y, hk2, hr⟩ := hR.tcb p ht
-    obtain ⟨c, hcc, hrel⟩ := hr i hi
-    refine key c (by unfold specCapAtA; simp only [hk2]; exact hcc) ?_
-    unfold cslotAddrA; rw [ofBl_tcbIdx i (by unfold tcbSlotsA at hi; omega)]; exact hrel
-
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
@@ -405,7 +384,23 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       (cnSlot_ne_fhA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCp.1 hCp.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
-  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh)
+  have hvt : IdleSlotNewA σ0 σ3 m n := IdleSlotNewA.of_cnodeA J1.sidle fun sl c h => by
+    have kS : sl = ss ∨ sl = sp ∨ sl = sd → ∃ r cs, σ0.kheap sl.1 = some (.cnode r cs) := by
+      rintro (e | e | e)
+      · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode ps _ hCs.2
+        exact ⟨_, cs, by rw [e, hCs.1]; exact hk1⟩
+      · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode pp _ hCp.2
+        exact ⟨_, cs, by rw [e, hCp.1]; exact hk1⟩
+      · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode pd _ hCd.2
+        exact ⟨_, cs, by rw [e, hCd.1]; exact hk1⟩
+    rcases M2.cap sl c h with h2 | ⟨e, -⟩ | ⟨e, -⟩
+    · rcases M1.cap sl c h2 with h1 | ⟨e, -⟩ | ⟨e, -⟩
+      · exact Or.inl h1
+      · exact Or.inr (kS (Or.inr (Or.inr e)))
+      · exact Or.inr (kS (Or.inr (Or.inl e)))
+    · exact Or.inr (kS (Or.inr (Or.inl e)))
+    · exact Or.inr (kS (Or.inl e))
+  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
     (symL := symL s1 s3 hs1 hs3) (G' := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd)) w F HS W hms hoff hfal
     hcdtS horig origLive nullOrig hsc (sysl s1 s3 hs1 hs3) jx sinv bufCover bufNative unmPt bufOff j5' hm'
 

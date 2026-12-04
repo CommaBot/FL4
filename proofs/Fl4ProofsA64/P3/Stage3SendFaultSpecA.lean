@@ -128,7 +128,7 @@ end
 theorem updateConsumed_sikA {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} (p : ObjRef) :
     PresR (SIKA i M N don) (schedContextUpdateConsumed (Z := Unit) p) := by
   have w : ∀ c, PresR (SIKA i M N don) (setScObjRef scConsumedUpdate p c) := fun c =>
-    updateSc_sikA p _ fun _ => ⟨rfl, rfl, id, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩
+    updateSc_sikA p _ (fun _ => ⟨rfl, rfl, id, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩) (fun _ => rfl)
   unfold schedContextUpdateConsumed
   refine PresR.bind (eqPres_sikA (getSchedContext_eqPres p)) fun _ => PresR.bind (PresR.pure _) fun _ => ?_
   exact PresR.ite' (PresR.bind (w _) fun _ => PresR.pure _) (PresR.bind (w _) fun _ => PresR.pure _)
@@ -186,7 +186,8 @@ theorem doIpcTransfer_any_sikA {i : ObjRef} {M N : ObjRef → Prop}
   refine doIpcTransfer_fault_genA hks hkr hf ep badge grant ?_
   refine doFaultTransfer_genA (fun a b e => e ▸ SIKA.refl a) (fun t g => asUser_sikA t g)
     (fun p => updateConsumed_sikA p) _ _ _ _
-    (fun s x regs hx => SIKA.upd hx (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩))
+    (fun s x regs hx => SIKA.upd hx (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩)
+      (idleRdy_nscA (by intro _ _ c; cases c)))
     (fun rb _ k _ v => ?_)
   · unfold storeWordOffs
     exact PresR.bind PresR.get fun _ => PresR.bind (PresR.assert _) fun _ => doMachineOp_sikA _

@@ -300,7 +300,7 @@ theorem JStage3TA.thrUnbind_recA
     have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s2 q := by
       refine J.vr_specA blk' (fun _ _ h => h) (fun sc _ q _ c _ _ x0 o hx0 _ => ?_) E2
         (fun c hc => tw c hc 3360#u64 (by simp) (by simp) (by simp))
-      obtain ⟨z, hz, k⟩ := (U.2 (specPtr c)).tcbF hx0
+      obtain ⟨z, hz, k⟩ := (U.2.1 (specPtr c)).tcbF hx0
       exact ⟨z, hz, k.1⟩
     have bq : BlkQueuedA Z.T E N (L.mem s2) σ2 := by
       have M := unbindMaybeNotification_blkA (specPtr p) σ _ hc2
