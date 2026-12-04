@@ -53,25 +53,22 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 2000000 in
-/-- **`check_budget` at the record on an exhausted head refill taking the timeout send to a waiting receiver.** -/
-theorem JStage3A.checkBudgetSendRecvA
+/-- **`check_budget` on an exhausted head refill, from the record across `charge_budget … true`** (`CH`, with the
+current thread blocked after it). -/
+theorem JStage3A.checkBudgetOfChargeA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
-    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
-    (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
-    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
-    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s) (hX : BufOffXA st Z H OS Pp Tb Lv Bf s)
+    (I : CurInvA σ) (hMin : Fl4MinBudgetAgreeA ar a)
     (hex : fl4GetScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False))
-    (hns : ¬ NoTimeoutA σ.consumedTime σ) (hR : TimeoutRecvA st Z E s σ) :
+    (hns : ¬ NoTimeoutA σ.consumedTime σ)
+    (CH : ∀ used : U64, ¬ NoTimeoutA used.bv σ → sched.charge_budget st ar s a used true ⦃ r => ∃ τ,
+      fl4ChargeBudget (Z := Unit) used.bv true σ = ({((), τ)}, False) ∧ r.2 = a ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
+      τ.curThread = σ.curThread ∧ ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄) :
     sched.check_budget st ar s a ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ∧ r.1 = false ∧ τ.curThread = σ.curThread ∧
       ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄ := by
-  obtain ⟨xt, slot, ep, hbg, sd, rv, g, gr, d, q, hkt, hslot, hsl, hcap, hgc, he, hk⟩ := hR
   have H0 := J.yieldQueueA
   let used := L.mem s (L.nodeA s layout.node.CONSUMED)
   have hUsed : σ.consumedTime = used.bv := H0.sched.rest.consumed
@@ -92,8 +89,7 @@ theorem JStage3A.checkBudgetSendRecvA
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [nd_gets_bindSc, hUsed]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  refine WP.spec_bind (J.chargeSendRecvA noSwitch I Idle hcore hni hCs one hag hMin hLimit hmax htu hconv hA En
-    hX used (by rw [← hUsed]; exact hns) hkt hslot hsl hcap hgc he hk) ?_
+  refine WP.spec_bind (CH used (by rw [← hUsed]; exact hns)) ?_
   rintro ⟨s1, a1⟩ ⟨τ, h, -, JQ, hc, hnr⟩
   change ok (false, s1, a1) ⦃ _ ⦄
   rw [WP.spec_ok]
@@ -102,9 +98,8 @@ theorem JStage3A.checkBudgetSendRecvA
   rfl
 
 set_option maxHeartbeats 2000000 in
-/-- **`check_budget_restart` at the record taking the timeout send to a waiting receiver**: the current thread is
-blocked after the send, so no Restart. -/
-theorem JStage3A.checkBudgetRestartSendRecvA
+/-- **`check_budget` at the record on an exhausted head refill taking the timeout send to a waiting receiver.** -/
+theorem JStage3A.checkBudgetSendRecvA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
@@ -117,12 +112,29 @@ theorem JStage3A.checkBudgetRestartSendRecvA
     (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s) (hX : BufOffXA st Z H OS Pp Tb Lv Bf s)
     (hex : fl4GetScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False))
     (hns : ¬ NoTimeoutA σ.consumedTime σ) (hR : TimeoutRecvA st Z E s σ) :
+    sched.check_budget st ar s a ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ = ({(r.1, τ)}, False) ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
+        r.2.1 r.2.2 τ ∧ r.1 = false ∧ τ.curThread = σ.curThread ∧
+      ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄ := by
+  obtain ⟨xt, slot, ep, hbg, sd, rv, g, gr, d, q, hkt, hslot, hsl, hcap, hgc, he, hk⟩ := hR
+  exact J.checkBudgetOfChargeA I hMin hex hns fun used hu =>
+    J.chargeSendRecvA noSwitch I Idle hcore hni hCs one hag hMin hLimit hmax htu hconv hA En hX used hu hkt hslot
+      hsl hcap hgc he hk
+
+set_option maxHeartbeats 2000000 in
+/-- **`check_budget_restart` from `check_budget`'s outcome with the current thread blocked** (`CB`): no Restart. -/
+theorem JStage3A.checkBudgetRestartOfCheckA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (CB : sched.check_budget st ar s a ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ = ({(r.1, τ)}, False) ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
+        r.2.1 r.2.2 τ ∧ r.1 = false ∧ τ.curThread = σ.curThread ∧
+      ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄) :
     sched.check_budget_restart st ar s a ⦃ r => ∃ τ, fl4CheckBudgetRestart (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ⦄ := by
   unfold sched.check_budget_restart
-  refine WP.spec_bind (J.checkBudgetSendRecvA noSwitch I Idle hcore hni hCs one hag hMin hLimit hmax htu hconv hA En
-    hX hex hns hR) ?_
+  refine WP.spec_bind CB ?_
   rintro ⟨r, s1, a1⟩ ⟨τ, h, ⟨Q, Rl, co, cs, J1⟩, hr, -, hnr⟩
   dsimp only at h J1 hr
   subst hr
@@ -153,6 +165,28 @@ theorem JStage3A.checkBudgetRestartSendRecvA
   unfold NonDet.when
   rw [if_neg (fun e => hrx e.2)]
   rfl
+
+set_option maxHeartbeats 2000000 in
+/-- **`check_budget_restart` at the record taking the timeout send to a waiting receiver**: the current thread is
+blocked after the send, so no Restart. -/
+theorem JStage3A.checkBudgetRestartSendRecvA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (I : CurInvA σ) (Idle : ActIdleA σ)
+    (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
+    (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s) (hX : BufOffXA st Z H OS Pp Tb Lv Bf s)
+    (hex : fl4GetScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False))
+    (hns : ¬ NoTimeoutA σ.consumedTime σ) (hR : TimeoutRecvA st Z E s σ) :
+    sched.check_budget_restart st ar s a ⦃ r => ∃ τ, fl4CheckBudgetRestart (Z := Unit) σ = ({(r.1, τ)}, False) ∧
+      JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
+        r.2.1 r.2.2 τ ⦄ :=
+  J.checkBudgetRestartOfCheckA
+    (J.checkBudgetSendRecvA noSwitch I Idle hcore hni hCs one hag hMin hLimit hmax htu hconv hA En hX hex hns hR)
 
 set_option maxHeartbeats 1000000 in
 /-- **The interrupt entry's exhausted-budget branch with the waiting-receiver timeout send** (module docstring). -/
