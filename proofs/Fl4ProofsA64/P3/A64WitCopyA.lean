@@ -48,7 +48,7 @@ theorem bstTotal : Fl4ProofsA64.P0.StoreTotal bst :=
 
 variable {r now mt sl : U64} {uw : U64 → U64}
 
-local notation "S1" => w1S KB IB 128 r now mt sl uw
+local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witS r now mt sl uw
 local notation "RT" => (bwv RTb)
 local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
@@ -68,7 +68,7 @@ theorem regW2 (i : U64) (hi : i.val < 6) :
 theorem ipb_word {k : Nat} (hk : k < 512) {b : U64} (hb : b.val = IPb + 8 * k) : bL.mem S2 b = uw b := by
   have e : bL.mem S2 b = bL.mem S1 b := ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
   rw [e]
-  change w1M KB IB 128 r now mt sl uw b = _
+  change w1M KB IB 1 r now mt sl uw b = _
   rw [w1M_root lay1 (o := 401408 + 8 * k) (by omega) (by omega)]
   unfold rootW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega)]
@@ -87,7 +87,7 @@ theorem bufGet {k : U64} (hk : k.val < 512) {b : U64} (hb : b.val = IPb + 8 * k.
   rw [e, ipb_word hk hb]
 
 /-- A root CNode slot is not changed. -/
-theorem capS2_rs {x : U64} {i : Nat} (hi : i < 8192) (hx : x.val = RRb + 32 * i) : capA bst S2 x = capOf 128 i := by
+theorem capS2_rs {x : U64} {i : Nat} (hi : i < 8192) (hx : x.val = RRb + 32 * i) : capA bst S2 x = capOf 1 i := by
   rw [← cap_root (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 hi hx]
   have h8 : (wa x 8#u64).val = RRb + 32 * i + 8 := by
     rw [wa_valm, hx]; simp; omega

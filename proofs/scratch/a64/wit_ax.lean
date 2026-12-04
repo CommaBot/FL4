@@ -1,9 +1,17 @@
 import Fl4ProofsA64.P3.A64WitTopA
+#print axioms Fl4ProofsA64.P3.w1_stage3
+#print axioms Fl4ProofsA64.P3.w1_stage3_ex
+#print axioms Fl4ProofsA64.P3.w1_stage3_conc
 #print axioms Fl4ProofsA64.P3.Wit.kbv
 #print axioms Fl4ProofsA64.P3.Wit.ibv
+#print axioms Fl4ProofsA64.P3.Wit.lay0
 #print axioms Fl4ProofsA64.P3.Wit.lay1
+#print axioms Fl4ProofsA64.P3.Wit.hsc1
+#print axioms Fl4ProofsA64.P3.Wit.hsk1
 #print axioms Fl4ProofsA64.P3.Wit.layA
 #print axioms Fl4ProofsA64.P3.Wit.layK
+#print axioms Fl4ProofsA64.P3.Wit.canon1
+#print axioms Fl4ProofsA64.P3.Wit.w1_stage3_one
 #print axioms Fl4ProofsA64.P3.Wit.witM
 #print axioms Fl4ProofsA64.P3.Wit.witS
 #print axioms Fl4ProofsA64.P3.Wit.WitW

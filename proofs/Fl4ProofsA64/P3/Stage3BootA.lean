@@ -730,39 +730,40 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
 
 /-! ## `w1` -/
 
-theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
-    (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
-    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (J5 J7 : JSlotA _)
-    (h5 : J5 (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
-      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)
-      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128))
-    (h7 : J7 (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
-      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)
-      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128)) :
-    JStage3EntryA bst AR (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
-      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) w1U (w1H 18446603337294938112#u64 18446603338368679936#u64 128).scs
-      (Fl4ProofsA64.P2.BootEpB.w1Pp 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) w1Tb w1Lv
-      (18446603338368679936#u64 : U64).val ((18446603338368679936#u64 : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
-      (w1SchedScCoreA 18446603338368679936#u64) 128 J5 J7 (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) a
-      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128) := by
-  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
-  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
-  have P : BootLay1 18446603337294938112#u64 18446603338368679936#u64 128 :=
-    ⟨bootLayC_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩
-  have hsc : 18446603336221208576 < (18446603338368679936#u64 : U64).val ∨
-      (18446603338368679936#u64 : U64).val + 128 * 8192 ≤ 18446603336221208576 := Or.inl (by rw [hi]; omega)
-  have hsk : 18446603336221208576 < (18446603337294938112#u64 : U64).val ∨
-      (18446603337294938112#u64 : U64).val + 788736 ≤ 18446603336221208576 := Or.inl (by rw [hk]; omega)
-  obtain ⟨J, SI, -, -⟩ := w1_jEntA_exU (a := a) AR r now mt sl uw none hAR
+/-- **`w1_stage3_ex` at any core count `nc`** equal to the platform's (`hnc` / `hnn`), over any layout that is
+`BootLay1`, canonical (`BootCanon`), inside the `2^44` kernel window and off the global user VSpace page. -/
+theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCanon kb ib nc)
+    (hkw : kb.val + 788736 ≤ layout.PPTR_BASE.val + 2 ^ 44) (hiw : ib.val + nc * 8192 ≤ layout.PPTR_BASE.val + 2 ^ 44)
+    (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576)
+    (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576)
+    {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
+    (hAR : AR a bootHwA) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (J5 J7 : JSlotA _)
+    (h5 : J5 (w1ZA kb ib nc) (w1H kb ib nc)
+      (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw)
+      (w1SUA kb ib nc now mt sl uw) (w1MA ib nc))
+    (h7 : J7 (w1ZA kb ib nc) (w1H kb ib nc)
+      (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw)
+      (w1SUA kb ib nc now mt sl uw) (w1MA ib nc)) :
+    JStage3EntryA bst AR (w1ZA kb ib nc) (w1H kb ib nc)
+      (w1OS kb ib nc) w1U (w1H kb ib nc).scs
+      (Fl4ProofsA64.P2.BootEpB.w1Pp kb ib nc r now mt sl uw) w1Tb w1Lv
+      (ib : U64).val ((ib : U64).val + nc * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
+      (w1SchedScCoreA ib) nc J5 J7 (w1S kb ib nc r now mt sl uw) a
+      (w1SUA kb ib nc now mt sl uw) (w1MA ib nc) := by
+  have J := JEntA_withUmA (w1_jEntA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (bootLayA_of P.w0 hsc)
+    (bootKsA_of P.w0 hsk) P (bootWordsA_w0 (r := r) (now := now) (mt := mt) P.w0 hsc hsk) AR (a := a) hAR) (userBytesA uw)
+  have SI := SInvXA_withUmA (w1_sinvXA (now := now) (mt := mt) (sl := sl) (bootLayA_of P.w0 hsc)
+    (bootKsA_of P.w0 hsk) P) (userBytesA uw)
   have hL := bootLayA_of P.w0 hsc
   have hK := bootKsA_of P.w0 hsk
   obtain ⟨SR, SC⟩ := w1_schedWitnessA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hsc hsk hnc hnn hsl
-  have TP : TcbPlaced (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128).T := fun t ht =>
+  have TP : TcbPlaced (w1ZA kb ib nc).T := fun t ht =>
     J.sys.ent.bxi.1.choose_spec.choose_spec.tcbs t (by rw [J.tcbs]; exact ht)
-  have tcbs : ∀ t ∈ (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128).T, ∃ x,
-      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw).kheap (specPtr t) = some (.tcb x) ∧
-      TcbRelE ∅ (bL.mem (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)) t x ∧
-      TcbRel1 (bL.mem (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)) t x := by
+  have tcbs : ∀ t ∈ (w1ZA kb ib nc).T, ∃ x,
+      (w1SUA kb ib nc now mt sl uw).kheap (specPtr t) = some (.tcb x) ∧
+      TcbRelE ∅ (bL.mem (w1S kb ib nc r now mt sl uw)) t x ∧
+      TcbRel1 (bL.mem (w1S kb ib nc r now mt sl uw)) t x := by
     intro t ht
     have htp := TP t ht
     change t ∈ (w1H _ _ _).tcbs at ht
@@ -772,8 +773,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       exact ⟨_, w1KA_idle hL P hc', idle_relsA _ htp W⟩
     · exact ⟨_, w1KA_rt, root_relsA htp (w1_rootWordsA P)⟩
   have C := w1SA_cs (now := now) (mt := mt) (sl := sl) hL hK P
-  have free : ∀ dev x, UtFreeA bst (w1OS 18446603337294938112#u64 18446603338368679936#u64 128)
-      (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) dev x → UTb ≤ x ∧ x < UTb + 1048576 := by
+  have free : ∀ dev x, UtFreeA bst (w1OS kb ib nc)
+      (w1S kb ib nc r now mt sl uw) dev x → UTb ≤ x ∧ x < UTb + 1048576 := by
     rintro dev x ⟨u, hu, q, b, fi, d, hc, -, h1, h2⟩
     obtain ⟨-, rfl, rfl, rfl, -⟩ := w1_ut P hu hc
     rw [vUT] at h1 h2
@@ -781,7 +782,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
     have e20 : (20#u64 : U64).val = 20 := rfl
     rw [e0] at h1; rw [e20] at h2
     exact ⟨by omega, by simpa using h2⟩
-  have cur := w1_curTimingA (kb := 18446603337294938112#u64) (now := now) (mt := mt) (sl := sl) hL P
+  have cur := w1_curTimingA (kb := kb) (now := now) (mt := mt) (sl := sl) hL P
   have yl := w1_yieldRelA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL P
   have e : ∀ x : U64, x ∈ (∅ : Set U64) → False := fun _ h => h
   refine
@@ -789,7 +790,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       sr := SR.withUmA (userBytesA uw)
       scCov := SC
       scSize := scSize_of_zeroA J.sys.ent.heap J.scs fun c hc x n hk => by
-        change w1KA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl _ = _ at hk
+        change w1KA kb ib nc now mt sl _ = _ at hk
         unfold w1KA at hk
         split_ifs at hk <;> first
           | (cases hk; rfl)
@@ -820,13 +821,13 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       tabExt := ?_
       specZero := ?_
       origLive := fun x h => by
-        change (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl).isOriginalCap x = true at h
+        change (w1SA kb ib nc now mt sl).isOriginalCap x = true at h
         rw [C.orig] at h
         unfold w1OrigA at h
         split_ifs at h with hx
         refine ⟨bwv RRb, hx.1, Or.inl ?_⟩
         rw [hx.2]
-        exact w1ThA_rr (kb := 18446603337294938112#u64) (ib := 18446603338368679936#u64) (nc := 128)
+        exact w1ThA_rr (kb := kb) (ib := ib) (nc := nc)
       nullOrig := fun x h => w1_nullOrigA C x h
       thPos := fun p z h => thPos_w1A h
       frBase := fun y hy z hz f k e => by
@@ -873,8 +874,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         rw [h] at W
         exact W.elim
       devUtOff := by
-        have nd : ∀ u ∈ w1OS 18446603337294938112#u64 18446603338368679936#u64 128, ∀ q b fi,
-            capA bst (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) u ≠ .Untyped q b fi true :=
+        have nd : ∀ u ∈ w1OS kb ib nc, ∀ q b fi,
+            capA bst (w1S kb ib nc r now mt sl uw) u ≠ .Untyped q b fi true :=
           fun u hu _ _ _ h => Bool.noConfusion (w1_ut P hu h).2.2.2.2
         exact ⟨fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim,
           fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim⟩
@@ -886,11 +887,11 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         · exact Fl4SpecA64.fl4A64Platform.numNodes_pos
         · rcases w1H_scs P hc with ⟨hb, -⟩ | ⟨hv, -⟩
           · obtain ⟨j, hj, hval, -⟩ := memS P.w0 hb
-            have e : bootSchedScCoreA 18446603338368679936#u64 c = bwv j := by
+            have e : bootSchedScCoreA ib c = bwv j := by
               unfold bootSchedScCoreA
               rw [hval]
               exact congrArg bwv (by omega)
-            rw [e, bwv_val (lt_of_lt_of_le hj (by norm_num))]
+            rw [e, bwv_val (lt_of_lt_of_le hj (le_trans P.w0.nc128 (by norm_num)))]
             omega
           · exact absurd (UScalar.eq_of_val_eq (hv.trans vSC.symm)) h
       scNZ := fun c hc e => by
@@ -903,13 +904,13 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       vcRun := ⟨fun t ht => Or.inl (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)),
         fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
         fun t ht => Or.inl (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht))⟩
-      heapWin := w1_heapWinA P bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
+      heapWin := w1_heapWinA P Q hkw hiw
       coresAll := fun k hk => ⟨bwv k, cs_mem P.w0 (lt_of_lt_of_le hk hnn),
-        bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (by norm_num))⟩
+        bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (le_trans P.w0.nc128 (by norm_num)))⟩
       ptCapIn := ptCapIn_w1A hL hK P
       symL := w1_symL P
       fhOK := fun t ht => by
-        have ht' : t ∈ (w1H 18446603337294938112#u64 18446603338368679936#u64 128).tcbs := by rw [J.tcbs]; exact ht
+        have ht' : t ∈ (w1H kb ib nc).tcbs := by rw [J.tcbs]; exact ht
         rcases w1T P ht' with h | rfl
         · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
           exact Or.inl (cap_idle P (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
@@ -944,8 +945,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       runVcpu := fun t ht h0 => absurd (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
       vcSym2 := fun _ h => (e _ h).elim
       blkQ := by
-        have nb : ∀ t ∈ (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128).T, ∀ y,
-            (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw).kheap (specPtr t) = some (.tcb y) →
+        have nb : ∀ t ∈ (w1ZA kb ib nc).T, ∀ y,
+            (w1SUA kb ib nc now mt sl uw).kheap (specPtr t) = some (.tcb y) →
             y.tcbState = .idleThreadState ∨ y.tcbState = .running := by
           intro t ht y hy
           change t ∈ (w1H _ _ _).tcbs at ht
@@ -981,7 +982,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
     obtain ⟨x, n, hk, -⟩ := SR.scr.sc c hc
     refine ⟨⟨x, n, hk, ?_⟩, fun _ h => absurd h List.not_mem_nil, List.nodup_nil,
       fun i hi => absurd hi (Nat.not_lt_zero _)⟩
-    change w1KA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl _ = _ at hk
+    change w1KA kb ib nc now mt sl _ = _ at hk
     rcases w1KA_cases hL hk with h | h | h | h | ⟨-, h⟩ | h | ⟨-, ⟨_, _, _, _, h⟩ | ⟨_, h⟩ | h⟩ <;> cases h <;> rfl
   · exact ⟨⟨TP, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩,
       ⟨TP, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
@@ -990,7 +991,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩
   · rintro b ⟨bp, hbp, k, hk', rfl⟩
     obtain rfl : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
-    refine ⟨bwv IPb, 4096, w1ThA_ip (kb := 18446603337294938112#u64) (ib := 18446603338368679936#u64) (nc := 128), ?_, ?_⟩
+    refine ⟨bwv IPb, 4096, w1ThA_ip (kb := kb) (ib := ib) (nc := nc), ?_, ?_⟩
     all_goals dsimp only; rw [bufW_ipb hk', vIP]; omega
   · refine ⟨fun p h => ?_, fun p h => ?_⟩
     · rcases h with ((h | h) | h) | h
@@ -1002,22 +1003,22 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
   · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_, fun t ht _ => ?_,
       fun v h => (e _ h).elim, fun _ h => (e _ h).elim⟩
     swap
-    · have ht' : t ∈ (w1H 18446603337294938112#u64 18446603338368679936#u64 128).tcbs := by rw [J.tcbs]; exact ht
+    · have ht' : t ∈ (w1H kb ib nc).tcbs := by rw [J.tcbs]; exact ht
       exact w1_tvcpuA P ht' (TP t ht)
     change w1AsidA i = some (specPtr p) at h
     unfold w1AsidA at h
     split_ifs at h
     have hp : p = bwv PLb := specPtr_inj (Option.some.inj h).symm
-    have h6 : rs 6 ∈ w1OS 18446603337294938112#u64 18446603338368679936#u64 128 := Or.inr ⟨6, by norm_num, rfl⟩
-    have hc : capA bst (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) (rs 6) =
+    have h6 : rs 6 ∈ w1OS kb ib nc := Or.inr ⟨6, by norm_num, rfl⟩
+    have hc : capA bst (w1S kb ib nc r now mt sl uw) (rs 6) =
         .AsidPool (bwv PLb) 0#u64 := by
       rw [cap_root P (i := 6) (by norm_num) (rs_val (by norm_num))]
       rfl
     exact hd (rs 6) h6 ⟨0#u64, by rw [hc, hp]⟩
   · refine ⟨fun p h => ?_, fun x y h p hp => ?_, fun x h p hp => ?_⟩
     · obtain ⟨h1, h2⟩ := free _ _ h
-      have ib := P.ibR; have kbR := P.kbR
-      change w1KA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl _ = none
+      have ibR := P.ibR; have kbR := P.kbR
+      change w1KA kb ib nc now mt sl _ = none
       unfold w1KA
       rw [fl4Ptr_specPtr, if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
         if_neg (by rintro (h | h | h | h) <;> omega), if_neg (by unfold FrPg; omega)]
@@ -1033,7 +1034,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         have := congrArg UScalar.val (specPtr_inj h)
         rw [idleTA_val' hL hc] at this; omega
     · have := C.cdt x
-      change (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl).cdt x = _ at h
+      change (w1SA kb ib nc now mt sl).cdt x = _ at h
       rw [this] at h
       obtain ⟨h1, -⟩ := free _ _ hp
       have nrr : specPtr (bwv RRb) ≠ specPtr p := fun heq => by
@@ -1052,7 +1053,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
             exact ⟨by rw [h2]; exact nrt, nrr⟩
           · rw [if_neg h0, if_neg h1', if_neg h2] at h; cases h
     · obtain ⟨h1, -⟩ := free _ _ hp
-      change (w1SA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl).isOriginalCap x = true at h
+      change (w1SA kb ib nc now mt sl).isOriginalCap x = true at h
       rw [C.orig] at h
       unfold w1OrigA at h
       split_ifs at h with hx
@@ -1063,8 +1064,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
   · intro u hu q b fi d hc
     obtain ⟨-, -, rfl, -⟩ := w1_ut P hu hc
     decide
-  · have no : ∀ u ∈ w1OS 18446603337294938112#u64 18446603338368679936#u64 128,
-        NoUnmCapA (capA bst (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) u) := by
+  · have no : ∀ u ∈ w1OS kb ib nc,
+        NoUnmCapA (capA bst (w1S kb ib nc r now mt sl uw) u) := by
       intro u hu
       rcases w1_capS P hu with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨i, -, -, -, h⟩ <;> rw [h]
       · nounm
@@ -1083,6 +1084,27 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
   · intro a h
     obtain ⟨h1, h2⟩ := free _ _ h
     exact userBytesA_ut uw h1 h2
+
+theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
+    (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (J5 J7 : JSlotA _)
+    (h5 : J5 (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
+      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)
+      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128))
+    (h7 : J7 (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
+      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)
+      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128)) :
+    JStage3EntryA bst AR (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
+      (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) w1U (w1H 18446603337294938112#u64 18446603338368679936#u64 128).scs
+      (Fl4ProofsA64.P2.BootEpB.w1Pp 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) w1Tb w1Lv
+      (18446603338368679936#u64 : U64).val ((18446603338368679936#u64 : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
+      (w1SchedScCoreA 18446603338368679936#u64) 128 J5 J7 (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw) a
+      (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128) := by
+  have hi : (18446603338368679936#u64 : U64).val = 18446603338368679936 := by simp
+  have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
+  exact w1_stage3 (kb := 18446603337294938112#u64) (ib := 18446603338368679936#u64) (nc := 128)
+    ⟨bootLayC_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩ bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
+    (Or.inl (by rw [hi]; omega)) (Or.inl (by rw [hk]; omega)) AR r now mt sl uw hAR hnc hnn hsl J5 J7 h5 h7
 
 end
 

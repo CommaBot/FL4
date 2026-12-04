@@ -3,10 +3,10 @@ P3 (aarch64, A64-P3 non-vacuity witness, part 3): **`wit_syscallA`: `JSyscallA` 
 
 The syscall-entry record at the post-`schedule` state `witS` (`P3/A64WitStA`) against `witSA` and `witZA`
 (`P3/A64WitJA`), with J5 / J7 concrete (`J5A`, `J7A` at `J7R2A`), the heap `KtH (w1H …) {kt}` and the arch `w1Ar ar`
-(as `w1_stage3_conc`). The record is carried from `w1_stage3_conc` across the nine changed words by
+(as `w1_stage3_one`). The record is carried from `w1_stage3_one` across the nine changed words by
 `JStage3A.of_stepFinA`; A64 P1's `BXI`, `SysL` / `SymL` (`P3/A64WitJA`) and `J7A` are carried by their frame lemmas.
 
-Hypotheses (those of `w1_stage3_conc`): `AR a bootHwA`, the platform's node count is 128, `sl ≥ MIN_BUDGET`; `ar` is
+Hypotheses (those of `w1_stage3_one`): `AR a bootHwA`, [S] `numNodes = 1`, `sl ≥ MIN_BUDGET`; `ar` is
 an arbitrary arch. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64WitJA
@@ -22,20 +22,20 @@ local notation "wa" => core.num.U64.wrapping_add
 
 variable {r now mt sl : U64} {uw : U64 → U64}
 
-local notation "S1" => w1S KB IB 128 r now mt sl uw
+local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witS r now mt sl uw
-local notation "H1" => w1H KB IB 128
-local notation "σ1" => w1SUA KB IB 128 now mt sl uw
+local notation "H1" => w1H KB IB 1
+local notation "σ1" => w1SUA KB IB 1 now mt sl uw
 local notation "σ2" => witSA now mt sl uw
-local notation "M1" => w1MA IB 128
-local notation "KTH" => KtH (w1H KB IB 128) {bwv KTb}
-local notation "OS1" => w1OS KB IB 128
+local notation "M1" => w1MA IB 1
+local notation "KTH" => KtH (w1H KB IB 1) {bwv KTb}
+local notation "OS1" => w1OS KB IB 1
 
 theorem curOf0 : witZA.curOf 0 = specPtr (bwv RTb) := by simp [witZA]
 theorem curScOf0 : witZA.curScOf 0 = specPtr (bwv SCb) := by simp [witZA]
-theorem curOfNe {k : Fl4SpecA64.CoreId} (h : k ≠ 0) : witZA.curOf k = (w1ZA KB IB 128).curOf k := by
+theorem curOfNe {k : Fl4SpecA64.CoreId} (h : k ≠ 0) : witZA.curOf k = (w1ZA KB IB 1).curOf k := by
   simp [witZA, Function.update_of_ne h]
-theorem curScOfNe {k : Fl4SpecA64.CoreId} (h : k ≠ 0) : witZA.curScOf k = (w1ZA KB IB 128).curScOf k := by
+theorem curScOfNe {k : Fl4SpecA64.CoreId} (h : k ≠ 0) : witZA.curScOf k = (w1ZA KB IB 1).curScOf k := by
   simp [witZA, Function.update_of_ne h]
 
 /-! ## Generic frames of J7 -/
@@ -73,23 +73,23 @@ section rec
 variable {A : Type} {AR : A → HwRootA → Prop} {ar : machine.Arch A} {a : A} {n : U64}
 
 variable
-  (J : JStage3EntryA bst AR (w1ZA KB IB 128) (KtH (w1H KB IB 128) {bwv KTb}) (w1OS KB IB 128) w1U
-    (w1H KB IB 128).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 128 r now mt sl uw) w1Tb w1Lv
-    (IB : U64).val ((IB : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
-    (w1SchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (w1S KB IB 128 r now mt sl uw) a
-    (w1SUA KB IB 128 now mt sl uw) (w1MA IB 128))
+  (J : JStage3EntryA bst AR (w1ZA KB IB 1) (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
+    (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv
+    (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
+    (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (w1S KB IB 1 r now mt sl uw) a
+    (w1SUA KB IB 1 now mt sl uw) (w1MA IB 1))
 include J
 
-theorem wstep : WritesIn bst S1 S2 (SchedStepNWA (st := bst) ∅ ∅ ∅ (w1ZA KB IB 128) M1 σ1 S1) := by
+theorem wstep : WritesIn bst S1 S2 (SchedStepNWA (st := bst) ∅ ∅ ∅ (w1ZA KB IB 1) M1 σ1 S1) := by
   refine writes12.mono fun b w => Or.inl ?_
   have ks : (b.val = KBn + 223488 ∨ b.val = KBn + 223504 ∨ b.val = KBn + 223512) →
-      SchedStepWA (st := bst) (w1ZA KB IB 128) M1 σ1 S1 b := fun h =>
+      SchedStepWA (st := bst) (w1ZA KB IB 1) M1 σ1 S1 b := fun h =>
     Or.inl (Or.inr (Or.inl (by unfold SKsA; rw [ksb1, kbv]; omega)))
   rcases w with w | w | w | ⟨w1, w2⟩
   · exact ks (Or.inl w)
   · exact ks (Or.inr (Or.inl w))
   · exact ks (Or.inr (Or.inr w))
-  · have rt : bwv RTb ∈ (w1ZA KB IB 128).T := rtMem1
+  · have rt : bwv RTb ∈ (w1ZA KB IB 1).T := rtMem1
     refine Or.inr ⟨bwv RTb, rt, by rw [vRT]; omega, by rw [vRT]; omega, fun e => ?_, fun e => ?_⟩
     · have := congrArg UScalar.val e
       rw [fldV rtMem1 (by simp), vRT] at this
@@ -101,7 +101,7 @@ theorem wstep : WritesIn bst S1 S2 (SchedStepNWA (st := bst) ∅ ∅ ∅ (w1ZA K
 
 theorem osk2 : OSKeep bst OS1 S1 S2 := J.toJStage3A.osKeep_stepNA (wstep J)
 
-theorem j72 : J7A bst (J7R2A bst (w1Ar ar) n) (w1ZA KB IB 128) KTH OS1 S2 σ2 M1 := by
+theorem j72 : J7A bst (J7R2A bst (w1Ar ar) n) (w1ZA KB IB 1) KTH OS1 S2 σ2 M1 := by
   have hk : bL.ksb S2 = bL.ksb S1 := rfl
   have bx := bxi2 AR ar n J
   have hΩ : ∀ b, WitW b → b ∉ (KTH).omega := fun b w hb => omega_keep AR ar n J hb w
@@ -117,13 +117,13 @@ theorem j72 : J7A bst (J7R2A bst (w1Ar ar) n) (w1ZA KB IB 128) KTH OS1 S2 σ2 M1
     have e : (wa (bL.ksb S2) (AtOff j)).val = KBn + (AtOff j).val := by
       rw [wa_valm, ksb2, kbv]; exact Nat.mod_eq_of_lt (by omega)
     omega
-  exact J7A_keepStepA (Z := w1ZA KB IB 128) (σ' := σ2) J.j7 writes12 hk hΩ hAs hAt (osk2 J) (sys2 AR ar n J)
+  exact J7A_keepStepA (Z := w1ZA KB IB 1) (σ' := σ2) J.j7 writes12 hk hΩ hAs hAt (osk2 J) (sys2 AR ar n J)
     bx.blk
 
 theorem sr2 : SchedSRA bst witZA M1 (w1SchedScCoreA IB) S2 σ2 := by
   have R := J.sr
   have h := R.sch
-  have TT : (w1ZA KB IB 128).T = (H1).tcbs := rfl
+  have TT : (w1ZA KB IB 1).T = (H1).tcbs := rfl
   have tT : ∀ t ∈ witZA.T, t ∈ (H1).tcbs := fun t ht => ht
   have cT : ∀ c ∈ witZA.C, c ∈ (H1).scs := fun c hc => hc
   have cs128 : ∀ c ∈ witZA.Cs, c.val < 128 := fun c hc => by
@@ -250,7 +250,7 @@ theorem sr2 : SchedSRA bst witZA M1 (w1SchedScCoreA IB) S2 σ2 := by
       rw [l.1, vSC] at o1 o2
       omega
   obtain ⟨⟨Q, Rq, q⟩, -⟩ := bxi2 AR ar n J
-  have q0 : SchedQueuesInv bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) S1 witZA.Q witZA.R := by
+  have q0 : SchedQueuesInv bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) S1 witZA.Q witZA.R := by
     obtain ⟨⟨Q', R', q'⟩, -⟩ := J.sys.ent.bxi
     exact SchedQueuesInv.reCoreA q' (by rw [J.tcbs]; exact R.core)
   have core : SchedCoreA bst witZA.T witZA.Cs S2 witZA.Q witZA.R := by

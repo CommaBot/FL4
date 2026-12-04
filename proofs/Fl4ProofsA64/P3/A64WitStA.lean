@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3 non-vacuity witness, part 1): **a post-`schedule` state** built from A64-Boot's `w1`
-(`P3/Stage3BootA`, concrete `kb`, `ib`, 128 cores), and its FL4 frame facts.
+(`P3/A64WitW1A`, concrete `kb`, `ib`, one core), and its FL4 frame facts.
 
 The memory `witM` is `w1`'s with nine words changed:
 * core 0's node: `CUR_THREAD` := the root TCB, `SCHED_ACTION` := 0 (`resume_cur_thread`), `CUR_SC` := the root SC
@@ -12,7 +12,7 @@ The state is built directly, not as the output of a run of `schedule` (no kernel
 
 No premise. New module; no existing statement changed.
 -/
-import Fl4ProofsA64.P3.Stage3J5A
+import Fl4ProofsA64.P3.A64WitW1A
 import Fl4ProofsA64.P3.Stage3SyscallA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 open Aeneas Aeneas.Std Result
@@ -24,28 +24,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.S
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-/-- The kernel-state block. -/
-scoped notation "KBn" => (18446603337294938112 : Nat)
-/-- The idle area. -/
-scoped notation "IBn" => (18446603338368679936 : Nat)
-scoped notation "KB" => (18446603337294938112#u64 : U64)
-scoped notation "IB" => (18446603338368679936#u64 : U64)
-
-theorem kbv : (KB : U64).val = KBn := by simp
-theorem ibv : (IB : U64).val = IBn := by simp
-
-theorem lay1 : BootLay1 KB IB 128 := ⟨bootLayC_ex, by rw [kbv]; norm_num, by rw [ibv]; norm_num⟩
-
-theorem layA : BootLayA IB 128 := by
-  have hsc : 18446603336221208576 < (IB : U64).val ∨ (IB : U64).val + 128 * 8192 ≤ 18446603336221208576 :=
-    Or.inl (by rw [ibv]; omega)
-  exact bootLayA_of bootLayC_ex hsc
-
-theorem layK : BootKsA KB IB 128 := by
-  have hsk : 18446603336221208576 < (KB : U64).val ∨ (KB : U64).val + 788736 ≤ 18446603336221208576 :=
-    Or.inl (by rw [kbv]; omega)
-  exact bootKsA_of bootLayC_ex hsk
-
 /-! ## The state -/
 
 /-- **The nine changed words** (module docstring). -/
@@ -62,7 +40,7 @@ def witM (mem : U64 → U64) (b : U64) : U64 :=
   else mem b
 
 /-- **The witness state.** -/
-def witS (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM (w1M KB IB 128 r now mt sl uw), KB, 0#u64⟩
+def witS (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM (w1M KB IB 1 r now mt sl uw), KB, 0#u64⟩
 
 /-- The words `witM` may change. -/
 def WitW (b : U64) : Prop :=
@@ -76,9 +54,9 @@ theorem witM_keep {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : witM mem b = m
 
 variable {r now mt sl : U64} {uw : U64 → U64}
 
-local notation "S1" => w1S KB IB 128 r now mt sl uw
+local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witS r now mt sl uw
-local notation "H1" => w1H KB IB 128
+local notation "H1" => w1H KB IB 1
 
 theorem mem2 {b : U64} (h : ¬ WitW b) : bL.mem S2 b = bL.mem S1 b := witM_keep h
 
@@ -93,7 +71,7 @@ theorem nodeAt21 (c o : U64) : bL.nodeAt S2 c o = bL.nodeAt S1 c o := nodeAt_of_
 
 theorem nodeV {c o : U64} (hc : c.val ≤ 128) (ho : o.val < 4288) :
     (bL.nodeAt S1 c o).val = KBn + 223488 + c.val * 4288 + o.val := by
-  have e : bL.nodeAt S1 c o = bL.nodeAt (bootS KB IB 128 r now mt) c o := nodeAt_of_ksb (by rfl) c o
+  have e : bL.nodeAt S1 c o = bL.nodeAt (bootS KB IB 1 r now mt) c o := nodeAt_of_ksb (by rfl) c o
   rw [e, nodeAt_bv (r := r) (now := now) (mt := mt) bootLayC_ex hc ho, kbv]
 
 /-- A node word other than core 0's `CUR_THREAD`, `SCHED_ACTION`, `CUR_SC`. -/
@@ -109,14 +87,14 @@ theorem node_keep {c o : U64} (hc : c.val < 128) (ho : o.val < 4288)
 
 /-- A TCB is an idle TCB or the root TCB. -/
 theorem tcbLoc {t : U64} (ht : t ∈ (H1).tcbs) :
-    (IBn ≤ t.val ∧ t.val + 4096 ≤ IBn + 128 * 8192) ∨ t.val = RTb := by
+    (IBn ≤ t.val ∧ t.val + 4096 ≤ IBn + 1 * 8192) ∨ t.val = RTb := by
   rcases w1H_tcbs lay1 ht with ⟨c, hc, e⟩ | e
   · rw [ibv] at e; exact Or.inl ⟨by omega, by omega⟩
   · exact Or.inr e
 
 /-- An SC is an idle SC or the root SC. -/
 theorem scLoc {c : U64} (hc : c ∈ (H1).scs) :
-    (IBn + 4096 ≤ c.val ∧ c.val + 4096 ≤ IBn + 128 * 8192 ∧ (H1).scBits c = 8) ∨ (c = bwv SCb ∧ (H1).scBits c = 7) := by
+    (IBn + 4096 ≤ c.val ∧ c.val + 4096 ≤ IBn + 1 * 8192 ∧ (H1).scBits c = 8) ∨ (c = bwv SCb ∧ (H1).scBits c = 7) := by
   rcases w1Sc lay1 hc with ⟨h, z⟩ | h
   · obtain ⟨j, hj, e, -⟩ := memS bootLayC_ex h
     rw [ibv] at e

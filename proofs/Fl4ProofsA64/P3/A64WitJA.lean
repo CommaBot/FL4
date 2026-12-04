@@ -4,12 +4,12 @@ P3 (aarch64, A64-P3 non-vacuity witness, part 2): **`JSyscallA` is inhabited.**
 `wit_syscallA`: the syscall-entry record at the post-`schedule` state `witS` (`P3/A64WitStA`), against the spec state
 `witSA` (`w1`'s with the current thread the root TCB, the current SC the root SC, the action `resume_cur_thread`, the
 root TCB's `x0`–`x5` the CNode Copy message) and the ghosts `witZA`, with J5 / J7 concrete (`J5A`, `J7A` at `J7R2A`),
-the heap `KtH (w1H …) {kt}` and the arch `w1Ar ar` (as `w1_stage3_conc`).
+the heap `KtH (w1H …) {kt}` and the arch `w1Ar ar` (as `w1_stage3_one`).
 
-The record is carried from `w1_stage3_conc` across the nine changed words by `JStage3A.of_stepFinA`; A64 P1's `BXI`,
+The record is carried from `w1_stage3_one` across the nine changed words by `JStage3A.of_stepFinA`; A64 P1's `BXI`,
 `SysL` / `SymL` and `J7A` are carried by their frame lemmas.
 
-Hypotheses (those of `w1_stage3_conc`): `AR a bootHwA`, the platform's node count is 128, `sl ≥ MIN_BUDGET`.
+Hypotheses (those of `w1_stage3_one`): `AR a bootHwA`, [S] `numNodes = 1`, `sl ≥ MIN_BUDGET`.
 `ar` is an arbitrary arch. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64WitStA
@@ -37,26 +37,26 @@ def witTcbA : Fl4SpecA64.Tcb :=
 
 /-- **The spec state of the witness** (module docstring). -/
 def witSA (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit :=
-  { w1SUA KB IB 128 now mt sl uw with
-    kheap := Function.update (w1KA KB IB 128 now mt sl) (specPtr (bwv RTb)) (some (.tcb witTcbA))
+  { w1SUA KB IB 1 now mt sl uw with
+    kheap := Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb witTcbA))
     curThread := specPtr (bwv RTb)
     curSc := specPtr (bwv SCb)
     schedulerAction := .resumeCurThread }
 
 /-- **The ghosts of the witness**: `w1`'s with core 0's current thread and SC. -/
 def witZA : XSetsA :=
-  { w1ZA KB IB 128 with
-    curOf := Function.update (w1ZA KB IB 128).curOf 0 (specPtr (bwv RTb))
-    curScOf := Function.update (w1ZA KB IB 128).curScOf 0 (specPtr (bwv SCb)) }
+  { w1ZA KB IB 1 with
+    curOf := Function.update (w1ZA KB IB 1).curOf 0 (specPtr (bwv RTb))
+    curScOf := Function.update (w1ZA KB IB 1).curScOf 0 (specPtr (bwv SCb)) }
 
 variable {r now mt sl : U64} {uw : U64 → U64}
 
-local notation "S1" => w1S KB IB 128 r now mt sl uw
+local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witS r now mt sl uw
-local notation "H1" => w1H KB IB 128
-local notation "σ1" => w1SUA KB IB 128 now mt sl uw
+local notation "H1" => w1H KB IB 1
+local notation "σ1" => w1SUA KB IB 1 now mt sl uw
 local notation "σ2" => witSA now mt sl uw
-local notation "M1" => w1MA IB 128
+local notation "M1" => w1MA IB 1
 
 /-- The two heaps agree off the root TCB. -/
 theorem kh_cases (p : Fl4SpecA64.ObjRef) :
@@ -138,7 +138,7 @@ end heap
 section rec
 variable {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A} (n : U64)
 
-local notation "KTH" => KtH (w1H KB IB 128) {bwv KTb}
+local notation "KTH" => KtH (w1H KB IB 1) {bwv KTb}
 
 theorem kth_kinds {q : U64} {k : HKind} (h : (KTH) q = some k) : k ≠ .ep ∧ k ≠ .ntfn ∧ k ≠ .reply := by
   by_cases c : q ∈ ({bwv KTb} : Set U64)
@@ -149,11 +149,11 @@ theorem kth_kinds {q : U64} {k : HKind} (h : (KTH) q = some k) : k ≠ .ep ∧ k
     exact w1H_kinds (e ▸ h)
 
 variable
-  (J : JStage3EntryA bst AR (w1ZA KB IB 128) (KtH (w1H KB IB 128) {bwv KTb}) (w1OS KB IB 128) w1U
-    (w1H KB IB 128).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 128 r now mt sl uw) w1Tb w1Lv
-    (IB : U64).val ((IB : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
-    (w1SchedScCoreA IB) 128 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (w1S KB IB 128 r now mt sl uw) a
-    (w1SUA KB IB 128 now mt sl uw) (w1MA IB 128))
+  (J : JStage3EntryA bst AR (w1ZA KB IB 1) (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
+    (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv
+    (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
+    (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (w1S KB IB 1 r now mt sl uw) a
+    (w1SUA KB IB 1 now mt sl uw) (w1MA IB 1))
 include J
 
 theorem hT {t : U64} (ht : t ∈ (KTH).tcbs) : t ∈ (H1).tcbs := by rw [J.tcbs] at ht; exact ht
@@ -175,7 +175,7 @@ theorem omega_keep {b : U64} (hb : b ∈ (KTH).omega) : ¬ WitW b := by
   obtain ⟨⟨Q, R, q⟩, -⟩ := J.sys.ent.bxi
   have o := q.omega b hb
   intro w
-  have c0 : (0#u64 : U64) ∈ bootCs 128 := q.cur
+  have c0 : (0#u64 : U64) ∈ bootCs 1 := q.cur
   have t := o.2.1 (bwv RTb) (hT' AR ar n J rtMem1)
   have nd := o.2.2 0#u64 c0
   have e : bL.nodeBase S1 0#u64 = KBn + 223488 := by
@@ -192,8 +192,8 @@ theorem tfld {t K : U64} (ht : t ∈ (KTH).tcbs) (h : 304 ≤ K.val) (hK : K.val
     bL.mem S2 (wa t K) = bL.mem S1 (wa t K) := fld_hi (hT AR ar n J ht) hK h
 
 theorem sqi2 {Q : U64 → U64 → List U64} {R : U64 → List U64}
-    (h : SchedQueuesInv bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) S1 Q R) :
-    SchedQueuesInv bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) S2 Q R := by
+    (h : SchedQueuesInv bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) S1 Q R) :
+    SchedQueuesInv bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) S2 Q R := by
   have hTP := h.tcbs
   have act0 : bL.actionW S2 = 0#u64 := actW2
   refine inv_of_agree h (by rfl) (by rfl) (fun y hy => ⟨?_, ?_⟩) (fun c hc o ho _ h3 => ?_)
@@ -228,9 +228,9 @@ theorem sqi2 {Q : U64 → U64 → List U64} {R : U64 → List U64}
   · rw [show bL.mem S2 (bL.nodeAt S2 (bL.cpu S2) layout.node.IDLE_THREAD) = bL.idleW S1 from idleW2]
     exact h.idleT
 
-theorem bxi2 : BXI bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) (KTH).frame (KTH).replies (KTH).scs (KTH).ntfns
+theorem bxi2 : BXI bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) (KTH).frame (KTH).replies (KTH).scs (KTH).ntfns
     (KTH).scBits (H1).scs S2 := by
-  obtain ⟨⟨Q, R, q⟩, hB, hX, hSg, hS⟩ : BXI bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) (KTH).frame (KTH).replies
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hSg, hS⟩ : BXI bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) (KTH).frame (KTH).replies
       (KTH).scs (KTH).ntfns (KTH).scBits (H1).scs S1 := J.sys.ent.bxi
   have hTP := q.tcbs
   have rtT : bwv RTb ∈ (KTH).tcbs := hT' AR ar n J rtMem1
@@ -254,7 +254,7 @@ theorem bxi2 : BXI bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) (KTH).frame (KT
     · rw [curW2, rtsc]; exact sc0
     · rw [idleW2, stA2 (hT AR ar n J idT)]; exact hB.idleNB
     · rw [scA2 (hT AR ar n J ht)] at h0 ⊢; exact scMem t ht h0
-  have X : XInv bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH).frame (KTH).replies (KTH).scs (KTH).ntfns
+  have X : XInv bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH).frame (KTH).replies (KTH).scs (KTH).ntfns
       (KTH).scBits S2 := by
     refine hX.writes hTP writes12 (fun b w hp => ?_) (by rw [cscW2]; exact scT)
       (hX.tn (TmFr.of_writes hTP q.nodes hX.1 writes12 (fun b w tm => ?_))) idleW2
@@ -335,14 +335,14 @@ theorem bxi2 : BXI bst (KTH).tcbs (bootCs 128) (KTH).omega (KTH) (KTH).frame (KT
   exact ⟨⟨Q, R, sqi2 AR ar n J q⟩, B, X, ⟨hSg.sub, hSg.ks, hSg.ksΩ⟩, SC⟩
 
 /-- `SysL` and `SymL` at the witness (A64 P1's `SysL.dfN`: no liveness word is written). -/
-theorem sys2 : SysL bst (KTH) (bootCs 128) (w1OS KB IB 128) (IB : U64).val ((IB : U64).val + 128 * 8192) S2 ∧
-    SymL bst (KTH) (bootCs 128) S2 := by
+theorem sys2 : SysL bst (KTH) (bootCs 1) (w1OS KB IB 1) (IB : U64).val ((IB : U64).val + 1 * 8192) S2 ∧
+    SymL bst (KTH) (bootCs 1) S2 := by
   have bx := J.sys.ent.bxi
   obtain ⟨⟨Q, R, q⟩, -⟩ := bx
-  have cs128 : ∀ c ∈ bootCs 128, c.val < 128 := fun c hc => by
+  have cs128 : ∀ c ∈ bootCs 1, c.val < 128 := fun c hc => by
     obtain ⟨k, -, k128, hk⟩ := J.sr.csN
     exact lt_of_lt_of_le ((hk c).1 hc) k128
-  have l : LvF bst (KTH).tcbs (bootCs 128) (KTH).replies (KTH).scs (KTH).ntfns LvX.none S1 S2 := by
+  have l : LvF bst (KTH).tcbs (bootCs 1) (KTH).replies (KTH).scs (KTH).ntfns LvX.none S1 S2 := by
     refine ⟨rfl, rfl, idleW2, fun c hc => ?_, fun y hy K hK _ => ?_, fun c hc o ho _ => ?_,
       fun k hk => ?_, fun p hp => ?_⟩
     · rw [nodeAt21]
@@ -354,10 +354,10 @@ theorem sys2 : SysL bst (KTH) (bootCs 128) (w1OS KB IB 128) (IB : U64).val ((IB 
       exact scW_keep hc' (by unfold LvSO at ho; omega)
     · exact ((kth_kinds hk).2.1 rfl).elim
     · exact ((kth_kinds hp).2.2 rfl).elim
-  have w' : WritesIn bst S1 S2 (fun b => DfW bst (KTH).tcbs (bootCs 128) (KTH).frame (KTH).scBits ∅ S1 b ∨ False) := by
+  have w' : WritesIn bst S1 S2 (fun b => DfW bst (KTH).tcbs (bootCs 1) (KTH).frame (KTH).scBits ∅ S1 b ∨ False) := by
     refine writes12.mono fun b w => Or.inl (Or.inl ?_)
     have node : ∀ o : U64, o.val < 4288 → o.val ≠ 88 → b.val = (bL.nodeAt S1 0#u64 o).val →
-        K8.KW bst (KTH).tcbs (bootCs 128) (KTH).frame ∅ (KTH).scBits ∅ S1 b := fun o h1 h2 e =>
+        K8.KW bst (KTH).tcbs (bootCs 1) (KTH).frame ∅ (KTH).scBits ∅ S1 b := fun o h1 h2 e =>
       Or.inr (Or.inl ⟨0#u64, q.cur, o, h1, h2, UScalar.eq_of_val_eq e⟩)
     have v : ∀ o : U64, o.val < 4288 → (bL.nodeAt S1 0#u64 o).val = KBn + 223488 + o.val := fun o ho => by
       rw [nodeV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (by simp) ho]; simp
@@ -370,7 +370,7 @@ theorem sys2 : SysL bst (KTH) (bootCs 128) (w1OS KB IB 128) (IB : U64).val ((IB 
         ⟨by omega, by omega, by omega, by omega⟩, UScalar.eq_of_val_eq ?_⟩
       rw [fldV rtMem1 (by omega), vRT, hk]
       omega
-  have d : DFB bst (KTH) (bootCs 128) (bL.curW S1) ∅ (fun _ => False) S1 S2 :=
+  have d : DFB bst (KTH) (bootCs 1) (bL.curW S1) ∅ (fun _ => False) S1 S2 :=
     ⟨w', l.mono ⟨fun _ _ h => h.elim, fun _ _ h => h.elim, fun _ _ h => h.elim, fun _ _ h => h.elim⟩⟩
   exact SysL.dfN J.sys.ent.heap J.sys.ent.os J.sys.ent.bxi.blk (fun _ h => h.elim) (fun _ _ _ _ _ h => h)
     J.sys.sysl J.symL d l

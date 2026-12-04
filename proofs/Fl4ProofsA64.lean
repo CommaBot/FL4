@@ -1914,6 +1914,7 @@ import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
 import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
+import Fl4ProofsA64.P3.A64WitW1A
 import Fl4ProofsA64.P3.A64WitStA
 import Fl4ProofsA64.P3.A64WitJA
 import Fl4ProofsA64.P3.A64WitRecA
