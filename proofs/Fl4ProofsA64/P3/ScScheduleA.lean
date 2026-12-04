@@ -150,6 +150,12 @@ theorem schedule_phasesA (s : S) (a : A) :
     · rw [if_neg choose, if_neg choose]
       exact candidateValueEqA s2 a1 _ was
 
+theorem reachedResultA {α : Type} {r : Result α} {P : α → Prop}
+    (step : r ⦃ P ⦄) : r ⦃ v => r = ok v ∧ P v ⦄ := by
+  obtain ⟨v, eq, post⟩ := spec_ex_fd step
+  rw [eq, WP.spec_ok]
+  exact ⟨rfl, post⟩
+
 private theorem setActionStepA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ)
     (w : U64) {act : SchedulerAction} (encode : act = actOfA w)
@@ -559,14 +565,15 @@ structure ScheduleTailInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s :
     scheduleIncomingStepA σ0 (scNameA m (L.mem s0 (scA (L.curW s0)))) σ0 = ({((), σ1)}, False) →
     σ1.reprogramTimer = true → OutgoingChargeA m σ1
   ticks : ScCfgTimeAgreeA ar a
-  timer : ∀ C σ0 s1 σ1,
+  timer : ∀ C σ0 s0 s1 σ1,
+    sched.set_action st s sched.ACTION_RESUME_CURRENT = ok s0 →
+    sched.switch_sched_context st ar s0 a = ok (s1, a) →
     fl4SwitchSchedContext (Z := Unit) σ0 = ({((), σ1)}, False) →
     σ0 = resetActionA σ → MFrA (st := st) Z m s s1 σ σ1 →
     YieldQueueRelA (st := st) {Z with curScOf := C} m κ s1 σ1 →
     σ1.reprogramTimer = true →
     ScheduleTimerInputsA (st := st) s1 σ1 view ∧ SniHypA ar timer a (L.cpu s1).val
-  silent : ∀ C s1 σ1, YieldQueueRelA (st := st) {Z with curScOf := C} m κ s1 σ1 →
-    MFrA (st := st) Z m s s1 σ σ1 → SilentScheduleIpiA (st := st) s1
+  silent : SilentScheduleIpiA (st := st) s
 
 private theorem selectResetKeepsContextA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s s1 : S} {σ : State Unit} (H1 : YieldQueueRelA (st := st) Z m κ s1 (resetActionA σ))
@@ -602,25 +609,26 @@ theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       YieldQueueRelA (st := st) {Z with curScOf := C} m κ r.1 τ ∧
       MFrA (st := st) Z m s r.1 σ τ ⦄ := by
   unfold scheduleTailA
-  refine WP.spec_bind (setActionStepA H sched.ACTION_RESUME_CURRENT resumeWordA (by intro t eq; cases eq)) ?_
-  rintro s0 ⟨H0, F0⟩
+  refine WP.spec_bind (reachedResultA (setActionStepA H sched.ACTION_RESUME_CURRENT resumeWordA
+    (by intro t eq; cases eq))) ?_
+  rintro s0 ⟨acted, H0, F0⟩
   let σ0 := resetActionA σ
   let word := L.mem s0 (scA (L.curW s0))
   have ready := selectResetKeepsContextA H0 inputs.context
   obtain ⟨t, ht, hc, link⟩ := ready.selected
   have account := switch_sched_context_refinesA H0 ht hc rfl link ready.refresh
     (fun s1 σ1 H1 F1 h => inputs.charge s0 σ0 s1 σ1 H0 rfl F0 H1 F1 h) minAgree inputs.ticks
-  refine WP.spec_bind account ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, sw, same, H1, F1⟩
+  refine WP.spec_bind (reachedResultA account) ?_
+  rintro ⟨s1, a1⟩ ⟨switched, σ1, sw, same, H1, F1⟩
   change a1 = a at same
   subst a1
   simp only [uncurry_apply_pair]
   let C := Function.update Z.curScOf m.curCore (scNameA m word)
   have F01 := F0.trans F1 rfl rfl
-  have time := inputs.timer C σ0 s1 σ1 sw rfl F01 H1
+  have time := inputs.timer C σ0 s0 s1 σ1 acted switched sw rfl F01 H1
   refine WP.spec_mono (schedule_timer_tail_refinesA H1 view domains
     (fun h => (time h).1) (fun h => (time h).2)
-    (fun s2 σ2 H2 F2 => inputs.silent C s2 σ2 H2 (F01.trans F2 rfl rfl))) ?_
+    (fun s2 σ2 _ F2 => H.sched.toSchedSRN.ipiKeepM (F01.trans F2 rfl rfl) inputs.silent)) ?_
   rintro r ⟨τ, step, H2, F2⟩
   refine ⟨τ, C, ?_, H2, F01.trans F2 rfl rfl⟩
   rw [nd_bind_oneSc (resetActionSpecA σ)]
@@ -629,12 +637,6 @@ theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   refine ⟨((), σ1), sw.symm ▸ Set.mem_singleton _, ?_⟩
   rw [nd_gets_bindSc]
   exact step
-
-theorem reachedResultA {α : Type} {r : Result α} {P : α → Prop}
-    (step : r ⦃ P ⦄) : r ⦃ v => r = ok v ∧ P v ⦄ := by
-  obtain ⟨v, eq, post⟩ := spec_ex_fd step
-  rw [eq, WP.spec_ok]
-  exact ⟨rfl, post⟩
 
 /-- [J] The frozen selection projections. Each observation is tied to
 the frame from the state following the wake step. -/

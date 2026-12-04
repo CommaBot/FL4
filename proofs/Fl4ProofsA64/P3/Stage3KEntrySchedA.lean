@@ -11,7 +11,7 @@ The schedule may advance the domain (`next_domain`): the record's `domOK` at `τ
 Named premises:
 * [P] `ArRootKeepA ar AR` (`scheduleRecA`): the root writes, `set_deadline` and `send_reschedule` keep the arch
   state `AR`-related to some hardware root (`AR` is the platform's abstract relation).
-* [J] `hC` (record edit #8, item 4: the weakened `ct_not_in_q` at the post-fire record; today `JStage3A.sinv.ctQ`).
+* [J] `hC` (the weakened `ct_not_in_q` at the post-fire record, `JStage3A.sinv.ctQ` since record edit #8a).
 
 New module.
 -/
@@ -35,13 +35,38 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-/-- **The scheduler with its post-fire state, footprint and spec frame**: `schedule_tailMemA` and `schedule_stepA`
-together, and the other cores' current threads are kept. -/
-theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+/-- **The scheduler inputs at the fired state**: `ScheduleInputsA`'s `selection` / `tail` asked only at states
+carrying the fire step's predicate `FF`, together with the frame of the release walk (and of the selection). -/
+structure ScheduleFiredInputsA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (a : A)
+    (σ : State Unit) (ar : machine.Arch A) (timer : A → Nat → DeadlineViewA) (view : State Unit → Fl4TimerView)
+    (AR : A → HwRootA → Prop) (FF : S → S → State Unit → State Unit → Prop) : Prop where
+  oneDomain : numDomains = 1
+  minAgree : fl4MinBudget = MIN_BUDGET
+  selection : ∀ (r : S × A) s1 σ1 σ2 Q R,
+    FF s s1 σ σ1 → sched.awaken st ar s a = ok r →
+    fl4TimerFires σ σ1 → awaken (Z := Unit) σ1 = ({((), σ2)}, False) →
+    YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ2 →
+    MFrA (st := st) Z m s1 r.1 σ1 σ2 →
+    ScheduleSelectionInputsA (st := st) {Z with Q := Q, R := R} m κ r.1 r.2 σ2 AR
+  tail : ∀ (start selected : S × A) s1 σ1 σ2 σ3 Q R Q',
+    FF s s1 σ σ1 → sched.awaken st ar s a = ok start →
+    scheduleSelectActionA (st := st) (ar := ar) start.1 start.2 = ok selected →
+    fl4TimerFires σ σ1 → awaken (Z := Unit) σ1 = ({((), σ2)}, False) →
+    MFrA (st := st) Z m s1 start.1 σ1 σ2 →
+    fl4SelectAction layout.NUM_DOMAIN_SCHEDULES.val σ2 = ({((), σ3)}, False) →
+    MFrDA (st := st) {Z with Q := Q, R := R} m start.1 selected.1 σ2 σ3 →
+    YieldQueueRelA (st := st) {Z with Q := Q', R := R, curOf := Function.update Z.curOf m.curCore σ3.curThread}
+      m κ selected.1 σ3 →
+    ScheduleTailInputsA (st := st) {Z with Q := Q', R := R, curOf := Function.update Z.curOf m.curCore σ3.curThread}
+      m κ selected.1 selected.2 σ3 ar timer view
+
+/-- **The scheduler with its post-fire state, footprint and spec frame**, from the inputs at the fired state:
+`schedule_tailMemA` and `schedule_stepA` together, and the other cores' current threads are kept. -/
+theorem schedule_exitFA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} {a : A} {tm : A → Nat → DeadlineViewA}
     {AR : A → HwRootA → Prop} (P : ArchSwFA st ar) (view : State Unit → Fl4TimerView)
-    (inputs : ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
     {FF : S → S → State Unit → State Unit → Prop}
+    (inputs : ScheduleFiredInputsA (st := st) Z m κ s a σ ar tm view AR FF)
     (fireF : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
       fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ∧
       FF s r.1 σ σ1 ⦄) :
@@ -55,11 +80,11 @@ theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   refine WP.spec_bind (reachedResultA (awaken_stepA fireF)) ?_
   rintro ⟨sA, aA⟩ ⟨wake, sF, σ1, σ2, Q, R, FFh, fires, waking, wakeRel, Fa, Sa⟩
   simp only [uncurry_apply_pair]
-  have steps := inputs.selection (sA, aA) σ1 σ2 Q R wake fires waking wakeRel
+  have steps := inputs.selection (sA, aA) sF σ1 σ2 Q R FFh wake fires waking wakeRel Fa
   refine WP.spec_bind (reachedResultA (select_action_refinesA wakeRel P steps.action steps.domain steps.roots)) ?_
   rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame, ndSel⟩
   simp only [uncurry_apply_pair]
-  have ready := inputs.tail (sA, aA) (s2, a2) σ1 σ2 σ3 Q R Q' wake selected fires waking selection frame H2
+  have ready := inputs.tail (sA, aA) (s2, a2) sF σ1 σ2 σ3 Q R Q' FFh wake selected fires waking Fa selection frame H2
   refine WP.spec_mono (schedule_tail_refinesA H2 view inputs.oneDomain inputs.minAgree ready) ?_
   rintro r ⟨τ, C, tail, H3, Ftail⟩
   have ndTail : ∀ Q'' R'', SchedSRN st {Z with Q := Q'', R := R''} m κ sF σ1 → NdOKA (st := st) sF σ1 →
@@ -87,6 +112,26 @@ theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       (inferInstance : SPresInst (setSchedulerAction (Z := Unit) .resumeCurThread >>= fun _ => fl4ScAndTimer view)).pres
         σ3 _ tail
     exact PreO.trans Sa (PreO.trans Sb Sc)
+
+/-- `schedule_exitFA` with the inputs asked at every post-fire state. -/
+theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} {a : A} {tm : A → Nat → DeadlineViewA}
+    {AR : A → HwRootA → Prop} (P : ArchSwFA st ar) (view : State Unit → Fl4TimerView)
+    (inputs : ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
+    {FF : S → S → State Unit → State Unit → Prop}
+    (fireF : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
+      fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ∧
+      FF s r.1 σ σ1 ⦄) :
+    sched.schedule st ar s a ⦃ r => ∃ s1 σ1 τ Q R Tcur Ccur,
+      FF s s1 σ σ1 ∧ fl4TimerFires σ σ1 ∧ ((), τ) ∈ (SchedTail kLimitA view σ1).1 ∧
+      YieldQueueRelA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur} m κ r.1 τ ∧
+      MFrDA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ∧ (∀ k, k ≠ m.curCore → Tcur k = Z.curOf k) ∧
+      (∀ Q' R', SchedSRN st {Z with Q := Q', R := R'} m κ s1 σ1 → NdOKA (st := st) s1 σ1 →
+        NdOKA (st := st) r.1 τ) ⦄ :=
+  schedule_exitFA P view ⟨inputs.oneDomain, inputs.minAgree,
+    fun r _ σ1 σ2 Q R _ wake fires waking H2 _ => inputs.selection r σ1 σ2 Q R wake fires waking H2,
+    fun start selected _ σ1 σ2 σ3 Q R Q' _ wake sel fires waking _ selection frame H3 =>
+      inputs.tail start selected σ1 σ2 σ3 Q R Q' wake sel fires waking selection frame H3⟩ fireF
 
 /-! ## Words off the scheduler write set -/
 
