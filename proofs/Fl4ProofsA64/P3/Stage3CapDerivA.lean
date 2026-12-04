@@ -343,11 +343,11 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 set_option maxHeartbeats 2000000 in
-/-- **`JStage3A` across slot writes whose caps are derived from old caps** (module docstring), with the fault-handler
-words' validity as a hypothesis instead of their being kept (`of_capDerivA` is the wrapper that keeps them). -/
-theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **`of_capDerivFhA` with the tracked-buffer set changing from `Bf` to `Bf'`** (`of_slotWBfA`). -/
+theorem JStage3A.of_capDerivBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
+    {Bf' : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S}
+    {Rj : Set U64 → JSlotA S} {s s' : S}
     {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
@@ -368,13 +368,16 @@ theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (sysl : SysL st H Z.Cs OS ia ie s')
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
     (sinv : SInvXA σ' m n)
-    (bufCover : BufCover st Z.T Bf s' σ')
+    (ep' : EpStateRel Z.T E Rp Bf' (L.mem s) σ) (iplaced' : IPlacedA N Z.T E Rp Bf')
+    (ipcPlace' : IpcSchedPlacementA Z.th N E Rp Bf')
+    (bufVs' : ∀ b, BufW Bf' b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b) (bfSpec' : ∀ bp ∈ Bf', bp.2 = specPtr bp.1)
+    (bufCover : BufCover st Z.T Bf' s' σ')
     (bufNative : BufNativeA Z.T (L.mem s'))
     (unmPt : UnmPtSpecA st { Z with G := G' } m OS s' σ')
-    (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
+    (bufOff : BufOffA st { Z with G := G' } OS s' Bf')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
-    JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m := by
+    JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf' stack κ n J5 (J7A st Rj) s' a σ' m := by
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   have hH := J.sys.ent.heap
   have wA : WritesIn st s s' (fun b => Aligned b ∧ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :=
@@ -411,7 +414,8 @@ theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   have pt2 : PtCapInA { Z with G := G' } (L.mem s') := fun y hy p a v h => by
     obtain ⟨u, hu, e⟩ := old y hy (.PageTable p true a v) trivial (by simp) h
     exact J.ptCapIn u hu p a v e
-  exact JStage3A.of_slotWA (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
+  exact JStage3A.of_slotWBfA (ep' := ep') (iplaced' := iplaced') (ipcPlace' := ipcPlace') (bufVs' := bufVs')
+    (bfSpec' := bfSpec') (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
     (ObjAllocA.derivA F (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.derivA F J.idleAnchor)
     bufCover bufNative
     (DeadExtA.derivA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw
@@ -431,6 +435,44 @@ theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
     (UtWinCapA.derivA F J.utWin) (DevWinCapA.derivA F J.devWin) (UserFrSpecA.derivA F dp J.userFr)
     j5 j7
+
+/-- **`JStage3A` across slot writes whose caps are derived from old caps** (module docstring), with the fault-handler
+words' validity as a hypothesis instead of their being kept (`of_capDerivA` is the wrapper that keeps them). -/
+theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
+    {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
+    (F : CapsFromA st OS s s')
+    (HS : SpecSlotA σ σ') (W : WfKeepA σ σ') (hms : σ'.machineState = σ.machineState)
+    (hoff : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
+    (hal : ∀ b, FootNA (L := L) Z s b → Aligned b)
+    (hcdt : ∀ x y, σ'.cdt x = some y → ∀ sl, sl = x ∨ sl = y →
+      σ.kheap sl.1 ≠ none ∨ ∃ x0 y0, σ.cdt x0 = some y0 ∧ (sl = x0 ∨ sl = y0))
+    (horig : ∀ x, σ'.isOriginalCap x = true → σ.kheap x.1 ≠ none ∨ σ.isOriginalCap x = true)
+    (origLive : ∀ sl, σ'.isOriginalCap sl = true → AbsSlotA Z.th sl)
+    (nullOrig : ∀ sl, specCapAtA σ' sl = some .nullCap → σ'.isOriginalCap sl = false)
+    (hsc : ∀ sl a, specCapAtA σ' sl = some a → (∃ sl0, specCapAtA σ sl0 = some a) ∨ NoIdleCapV m n a)
+    (hvt : IdleSlotNewA σ σ' m n)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    (fhOK' : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (symL : SymL st H Z.Cs s')
+    (sysl : SysL st H Z.Cs OS ia ie s')
+    (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
+    (sinv : SInvXA σ' m n)
+    (bufCover : BufCover st Z.T Bf s' σ')
+    (bufNative : BufNativeA Z.T (L.mem s'))
+    (unmPt : UnmPtSpecA st { Z with G := G' } m OS s' σ')
+    (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
+    (j5 : J5 { Z with G := G' } H OS s' σ' m)
+    (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
+    JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m :=
+  JStage3A.of_capDerivBfA J (w := w) (F := F) (HS := HS) (W := W) (hms := hms) (hoff := hoff) (hal := hal)
+    (hcdt := hcdt) (horig := horig) (origLive := origLive) (nullOrig := nullOrig) (hsc := hsc) (hvt := hvt)
+    (hsub := hsub) (hnul := hnul) (fhOK' := fhOK') (symL := symL) (sysl := sysl) (jx := jx) (sinv := sinv)
+    (ep' := J.ep) (iplaced' := J.iplaced) (ipcPlace' := J.ipcPlace) (bufVs' := J.bufVs) (bfSpec' := J.bfSpec)
+    (bufCover := bufCover) (bufNative := bufNative) (unmPt := unmPt) (bufOff := bufOff) (j5 := j5) (j7 := j7)
 
 /-- **`JStage3A` across slot writes whose caps are derived from old caps** (module docstring). -/
 theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
