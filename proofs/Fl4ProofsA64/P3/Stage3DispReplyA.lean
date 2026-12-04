@@ -93,7 +93,8 @@ theorem ReplyScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
         hSC args [] exs)
     rcases h with ⟨er, he⟩ | ⟨hD, -, x, σ2, σ3, w, hx, -, hp, hr, ⟨uc, hsh⟩, Q, Rl, J2⟩
     · simp only [Prod.mk.injEq] at er
-      refine ⟨r, s', a', σ, by rw [hcap]; exact eq, Or.inl ⟨rfl, he⟩, by rw [er.1], ?_⟩
+      obtain ⟨e', hDe, -⟩ := he
+      refine ⟨r, s', a', σ, by rw [hcap]; exact eq, Or.inl ⟨rfl, e', hDe⟩, by rw [er.1], ?_⟩
       rw [er.1, er.2]
       exact A64RelS3.ofJ J.toJStage3A J.bodyOKA
     · exact ⟨r, s', a', σ3, by rw [hcap]; exact eq, Or.inr ⟨hD, x, σ2, w, hx, hp, hr⟩,

@@ -1830,6 +1830,12 @@ import Fl4ProofsA64.P3.Stage3InvSpecIpcA
 import Fl4ProofsA64.P3.Stage3InvSpecVsA
 import Fl4ProofsA64.P3.Stage3InvSpecCnA
 import Fl4ProofsA64.P3.Stage3InvSpecTopA
+import Fl4ProofsA64.P3.Stage3InvSpecL1A
+import Fl4ProofsA64.P3.Stage3InvSpecL1FlA
+import Fl4ProofsA64.P3.Stage3InvSpecL1RpA
+import Fl4ProofsA64.P3.Stage3InvSpecL1IrqA
+import Fl4ProofsA64.P3.Stage3InvSpecL1CtlA
+import Fl4ProofsA64.P3.Stage3InvSpecL1IrqTopA
 import Fl4ProofsA64.P3.Stage3PinFrontA
 import Fl4ProofsA64.P3.Stage3PinCnA
 import Fl4ProofsA64.P3.Stage3PinVsA

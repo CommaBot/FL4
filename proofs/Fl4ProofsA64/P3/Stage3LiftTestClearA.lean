@@ -258,7 +258,7 @@ theorem JSyscallA.testClearA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arch
         let D := (fl4ArchDecodeInvocation (Z := Unit) call (.ext .armPageTestAndClearAccessed)
           (args.map UScalar.bv) xSlot cte
           (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ
-        (r.2 = (s, a) ∧ ∃ e', D = ({(.error e', σ)}, False)) ∨
+        (r.2 = (s, a) ∧ ∃ e', D = ({(.error e', σ)}, False) ∧ ∃ ex, r.1 = .Err ex ∧ VsErrRelA ex e') ∨
           (D = ({(.ok (.testAndClearAccessed (specPtr fp)), σ)}, False) ∧
             ReplyOutA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa m σ call
               (.testAndClearAccessed (specPtr fp)) r) ⦄ := by
@@ -279,8 +279,8 @@ theorem JSyscallA.testClearA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arch
   obtain ⟨r, s', a'⟩ := res
   cases r with
   | Err err =>
-    obtain ⟨es, ea, e', hD, -⟩ := post
-    exact Or.inl ⟨by rw [es, ea], e', hD⟩
+    obtain ⟨es, ea, e', hD, hrel⟩ := post
+    exact Or.inl ⟨by rw [es, ea], e', hD, err, rfl, hrel⟩
   | Ok u =>
   clear post
   obtain ⟨rfl, rfl, hsz, h0, hb, ea, root, k, lu, v, hfr, hme, hv01, hrep⟩ := tca_shapeA eres

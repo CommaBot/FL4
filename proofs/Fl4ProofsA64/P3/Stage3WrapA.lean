@@ -26,6 +26,7 @@ import Fl4ProofsA64.P3.Stage3EpilogueA
 import Fl4ProofsA64.P3.FrontEndExtraA
 import Fl4ProofsA64.P3.EpBufA
 import Fl4ProofsA64.P3.OuterEntryA
+import Fl4ProofsA64.P3.ReplyLiveSpecA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -54,15 +55,6 @@ def decSpecA (calling : Bool) (t : Fl4SpecA64.ObjRef) (cptr : Fl4SpecA64.CapRef)
   fun (slot, cap, extracaps, buffer) => do
     let args ← NonDetE.liftE <| getMrs t buffer mi
     fl4DecodeInvocation calling false mi.miLabel args cptr slot cap extracaps buffer
-
-/-- The success epilogue of `fl4HandleInvocationR`. -/
-def epiSpecA (calling : Bool) (t : Fl4SpecA64.ObjRef) (reply : List Fl4SpecA64.Data) : SMonad Unit Unit := do
-  let state ← getThreadState t
-  match state with
-  | .restart => do
-    NonDet.when calling <| replyFromKernel t (0, reply)
-    setThreadState t .running
-  | _ => return ()
 
 /-- The perform of `fl4HandleInvocationR`. -/
 def finSpecA (blocking calling donate : Bool) (t : Fl4SpecA64.ObjRef) (oper : Fl4Invocation) : PMonad Unit Unit := do
@@ -274,6 +266,43 @@ theorem A64RelS3.epilogueA {Cs : Set U64} (R : A64RelS3 st AR ar nA n Cs s a σ 
       rw [if_pos rfl]
       exact nd_bind_oneA (replyFromKernel_emptyA hk) _
 
+theorem getThreadState_memA {σ σ1 : State Unit} {t : ObjRef} {s0 : ThreadState}
+    (h : (s0, σ1) ∈ (getThreadState (Z := Unit) t σ).1) :
+    σ1 = σ ∧ ∃ y, σ.kheap t = some (.tcb y) ∧ y.tcbState = s0 := by
+  unfold getThreadState threadGet at h
+  obtain ⟨x, hx, h2⟩ := mem_bindA.1 h
+  change x ∈ (NonDet.assertOpt (getTcb t σ) σ).1 at hx
+  cases hg : getTcb t σ with
+  | none => rw [hg] at hx; exact absurd hx (Set.notMem_empty _)
+  | some tcb =>
+    rw [hg] at hx
+    obtain rfl : x = (tcb, σ) := hx
+    have e : (s0, σ1) = (tcb.tcbState, σ) := h2
+    obtain ⟨e1, e2⟩ := Prod.mk.inj e
+    exact ⟨e2, tcb, getTcb_kheapA hg, e1.symm⟩
+
+/-- **After the spec's epilogue the caller is no longer `Restart`.** -/
+theorem epiSpec_notRestartA {calling : Bool} {t : ObjRef} {reply : List Data} {σ2 σ' : State Unit}
+    (h : ((), σ') ∈ (epiSpecA calling t reply σ2).1) :
+    ∀ y, σ'.kheap t = some (.tcb y) → y.tcbState ≠ .restart := by
+  intro y hy
+  unfold epiSpecA at h
+  obtain ⟨⟨s0, σ1⟩, hx, h2⟩ := mem_bindA.1 h
+  obtain ⟨hx1, y0, hy0, hys⟩ := getThreadState_memA hx
+  dsimp only at h2
+  split at h2
+  · obtain ⟨z, hz, h3⟩ := mem_bindA.1 h2
+    obtain ⟨y1, hy1, hy1s⟩ := setThreadState_memA h3
+    rw [hy1] at hy
+    have e := Option.some.inj hy
+    obtain rfl : y1 = y := KernelObject.tcb.inj e
+    rw [hy1s]; intro hh; cases hh
+  · rename_i hne
+    have e : σ' = σ1 := congrArg Prod.snd h2
+    rw [e, hx1, hy0] at hy
+    obtain rfl : y0 = y := KernelObject.tcb.inj (Option.some.inj hy)
+    rw [hys]; exact hne
+
 /-- **`handle_invocation` at the record** (module docstring). -/
 theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
@@ -290,7 +319,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
           syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
@@ -466,7 +495,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
             exact ⟨.ok (), τ, mem, e1, R'⟩
         obtain ⟨Out, hS, hSpec⟩ := hScope info buf r1 e einfo ebuf elr er2 r0 s0 a0 edec0
           (fun x h => by_contra fun hx => hbad ⟨x, h, hx⟩)
-        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA hA hM hPl hfm (Or.inl hS)
+        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA hA hM hPl hfm hS
         rw [edec, bind_ok]
         simp only [uncurry_apply_pair]
         obtain ⟨args, gargs⟩ : ∃ args, getMrs (Z := Unit) (specPtr t) (ipcBufOfA false x) mi σ = ({(args, σ)}, False) :=
@@ -474,9 +503,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         -- the spec's run of a decoded operation
         have decoded : ∀ done, (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted) →
             ∃ oper σ1, setThreadState (Z := Unit) (specPtr t) .restart σ = ({((), σ1)}, False) ∧
-              (if done then ∃ reply, (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate
-                    oper).run σ1).1 ∧ ∀ y, σ'.kheap (specPtr t) = some (.tcb y) → y.tcbState = .restart → reply = []
-                else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1) ∧
+              PerfSpecA blocking calling donate done oper (specPtr t) σ1 σ' ∧
               ∀ (e : Except Unit Unit) (τ : Fl4SpecA64.State Unit),
                 (e, τ) ∈ ((do
                   let reply ← fl4PerformInvocation (Z := Unit) blocking calling donate oper
@@ -517,7 +544,10 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         cases r with
         | Ok u =>
           cases u
-          obtain ⟨oper, σ1, -, ⟨reply, perf, empty⟩, whole⟩ := decoded true (Or.inl ⟨rfl, rfl⟩)
+          obtain ⟨oper, σ1, -, perfs, whole⟩ := decoded true (Or.inl ⟨rfl, rfl⟩)
+          unfold PerfSpecA at perfs
+          rw [if_pos rfl] at perfs
+          obtain ⟨reply, hcase⟩ := perfs
           obtain ⟨Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', hCs, J', B⟩ := id R
           have htZ' : t ∈ Z'.T := by
             have h := J'.sr.curT
@@ -531,24 +561,30 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
           rw [eq_of_spec_fd (obj.Tcb.state.spec (L := L) s' t), bind_ok]
           have getSt : getThreadState (Z := Unit) (specPtr t) σ' = ({(y.tcbState, σ')}, False) :=
             threadGet_eqA Tcb.tcbState hy
-          have finish : ∀ τ, ((), τ) ∈ (epiSpecA calling (specPtr t) reply σ').1 →
+          have finish : ∀ σ0 τ, (.ok reply, σ0) ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate
+              oper).run σ1).1 → ((), τ) ∈ (epiSpecA calling (specPtr t) reply σ0).1 →
               (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
-                (Fl4SpecA64.toBl cptr.bv)).run σ).1 := fun τ h => by
+                (Fl4SpecA64.toBl cptr.bv)).run σ).1 := fun σ0 τ perf h => by
             refine whole _ _ ?_
             rw [ExceptT.run_bind]
-            exact mem_bindA.2 ⟨(.ok reply, σ'), perf, liftE_memA h⟩
+            exact mem_bindA.2 ⟨(.ok reply, σ0), perf, liftE_memA h⟩
           by_cases hR : L.mem s' (stA t) = sched.TS_RESTART
           · rw [if_pos hR]
             have yr : y.tcbState = .restart := by
               rw [hR, ts_vals.2.1] at code
               cases e : y.tcbState <;> rw [e] at code <;> first | rfl | (simp [Notif.tsCode] at code)
+            obtain ⟨perf, empty⟩ : (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate
+                oper).run σ1).1 ∧ ∀ y, σ'.kheap (specPtr t) = some (.tcb y) → y.tcbState = .restart → reply = [] := by
+              rcases hcase with h | ⟨σ2, -, hep⟩
+              · exact h
+              · exact absurd yr (epiSpec_notRestartA hep y hy)
             have er := empty y hy yr
             obtain ⟨s2, τ, e2, eRun, mem, R2⟩ := A64RelS3.epilogueA R calling hP1 (ct' ▸ hy) yr
             rw [hcw] at e2 eRun R2
             unfold epiRegsA at e2
             rw [show (if calling = true then msg.reply_success_empty st s' t else ok s') = ok s2 from e2, bind_ok,
               eRun, bind_ok, WP.spec_ok]
-            refine ⟨.ok (), τ, finish τ ?_, rfl, R2⟩
+            refine ⟨.ok (), τ, finish σ' τ perf ?_, rfl, R2⟩
             unfold epiSpecA
             rw [nd_bind_oneA getSt, yr, er]
             rw [ct'] at mem
@@ -557,14 +593,19 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
             have yr : y.tcbState ≠ .restart := fun h => by
               rw [h] at code
               exact hR (UScalar.eq_of_val_eq (by rw [code, ts_vals.2.1]; rfl))
-            refine ⟨.ok (), σ', finish σ' ?_, rfl, R⟩
-            unfold epiSpecA
-            rw [nd_bind_oneA getSt]
-            cases e : y.tcbState <;> first | exact absurd e yr | exact Set.mem_singleton _
+            refine ⟨.ok (), σ', ?_, rfl, R⟩
+            rcases hcase with ⟨perf, -⟩ | ⟨σ2, perf2, hep⟩
+            · refine finish σ' σ' perf ?_
+              unfold epiSpecA
+              rw [nd_bind_oneA getSt]
+              cases e : y.tcbState <;> first | exact absurd e yr | exact Set.mem_singleton _
+            · exact finish σ2 σ' perf2 hep
         | Err ex =>
           by_cases hp : ex = error.Exc.Preempted
           · subst hp
             obtain ⟨oper, σ1, -, perf, whole⟩ := decoded false (Or.inr ⟨rfl, rfl⟩)
+            unfold PerfSpecA at perf
+            rw [if_neg Bool.false_ne_true] at perf
             dsimp only
             rw [WP.spec_ok]
             refine ⟨.error (), σ', whole _ _ ?_, rfl, R⟩

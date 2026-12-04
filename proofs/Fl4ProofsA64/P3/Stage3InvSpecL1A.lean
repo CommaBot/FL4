@@ -1,0 +1,213 @@
+/-
+P3 (aarch64, A64-P3 Lift 1b, T3 dispatch): **`InvSpecA` for the Lift 1 groups** (the Domain, `Err`, and shared
+front-end plumbing; the other groups are in `P3/Stage3InvSpecL1{Fl,Rp,Irq}A`).
+
+Each group's theorem has the shape of `IpcScopeA.invSpecA`: from a scope member, the FL4 decode's outcome `r`, the
+scope's `Out`, and the front end's values (`FrontPinA`, `CapRelA`, `ExtraOKA`, `ArgsLabA`), the spec decode of the
+actual cap and message has the operation the arm's `Out` performs. The scope constructors' spec data are pinned by
+equations (`FrontPinA`), as Plan B's.
+
+* `ArgsLabA`, `JSyscallA.argsLabA`: the spec message info's label word is FL4's, and the spec message words are FL4's
+  `syscall_arg`s.
+* `ErrScopeA.false_of`: an `Err` group member contradicts `done` (its `Err` is not `Preempted`): `InvSpecA` is vacuous.
+* `DomScopeA.invSpecA`.
+
+Named premises: those of the arms (`DomScopeA.sound`). New module.
+-/
+import Fl4ProofsA64.P3.Stage3DispTopA
+import Fl4ProofsA64.P3.Stage3InvSpecIpcA
+import Fl4ProofsA64.P3.Stage3InvSpecTopA
+import Fl4ProofsA64.P3.DomainSetDispatchA
+import Fl4ProofsA64.P3.Stage3PinCnA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64 Classical
+
+noncomputable section
+
+/-- The spec's generic invocation label of an FL4 label whose spec label is `.genInvocationLabel g`. -/
+theorem genLabel_specA {lbl : U64} {g : GenInvocationLabels}
+    (e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel g)) :
+    genInvocationType (specLabelWord (fl4LabelOf lbl.bv)) = g := by
+  rw [e]
+  have e' : invocationType (specLabelWord (.spec (.genInvocationLabel g))) = .genInvocationLabel g :=
+    invocationType_fromEnumA _
+  unfold genInvocationType
+  rw [e']
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+/-- **The spec message info's label and words against FL4's** (module docstring). -/
+def ArgsLabA (st : machine.Store S) [L : LawfulStore st] (s : S) (info : msginfo.MessageInfo) (buf : U64)
+    (mi : MessageInfo) (args : List Data) : Prop :=
+  mi.miLabel = info.label.bv ∧ ∃ argsU : List U64, args = argsU.map UScalar.bv ∧
+    (msgLenA info buf).val = argsU.length ∧
+    ∀ (i : U64) x, argsU[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x
+
+set_option maxHeartbeats 4000000 in
+theorem JSyscallA.argsLabA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {J5 J7 : _} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {info : msginfo.MessageInfo} {buf : U64} (hinfo : msg.msg_info st s (L.curW s) = ok info)
+    {buffer : Option ObjRef} (hBV : BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer)
+    {mi : MessageInfo} (hmi : getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False))
+    {args : List Data} (hmrs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)) :
+    ArgsLabA st s info buf mi args := by
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have hT : L.curW s ∈ Z.T := J.sr.curT
+  have hRV : RegViewA (L.mem s) σ (L.curW s) := fun xs h => (J.ep.at_tcb hT h).regView
+  have hmi' : getMessageInfo (Z := Unit) (specPtr (L.curW s)) σ = ({(mi, σ)}, False) := ct ▸ hmi
+  have e : (args.map fun w => (⟨w⟩ : U64)).map UScalar.bv = args := by
+    rw [List.map_map]; exact List.map_id _
+  have hmrs' : getMrs (Z := Unit) (specPtr (L.curW s)) buffer mi σ =
+      ({((args.map fun w => (⟨w⟩ : U64)).map UScalar.bv, σ)}, False) := by
+    rw [e, ← ct]; exact hmrs
+  obtain ⟨hlen, hargs, -⟩ := J.j.1.argsJ hRV hinfo hmi' hBV hmrs'
+  obtain ⟨xs, hks, -, hmw, -⟩ := J.j.1.curViewA hRV
+  have hlab : mi.miLabel = info.label.bv := by
+    have e := single_fstA (hmi'.symm.trans (getMessageInfo_eqA hks))
+    have hm := msg_info_specA (L := L) s (L.curW s)
+    rw [hinfo, WP.spec_ok] at hm
+    rw [e, hm.1, hmw]
+    exact label_maskA _
+  exact ⟨hlab, args.map fun w => (⟨w⟩ : U64), e.symm, by simpa using hlen, hargs⟩
+
+/-- A perform whose spec step is a lifted `m` followed by the empty reply. -/
+theorem perform_liftThenNilA {m : Fl4Spec.NonDet (State Unit) Unit} {σ σ' : State Unit}
+    (h : m σ = ({((), σ')}, False)) :
+    (.ok [], σ') ∈ ((Fl4Spec.NonDetE.liftE (ε := Unit) (do m; return ([] : List Data)) :
+      PMonad Unit (List Data)).run σ).1 := by
+  refine liftE_memA ?_
+  exact mem_bindA.2 ⟨((), σ'), by rw [h]; exact Set.mem_singleton _, Set.mem_singleton _⟩
+
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- **An `Err` group member contradicts a `done` outcome** (module docstring). -/
+theorem ErrScopeA.false_of {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : State Unit → Prop}
+    (h : ErrScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out)
+    {r : core.result.Result Unit error.Exc} {s' : S} {a' : A}
+    (hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+      ok (r, s', a'))
+    {done : Bool} (hdone : (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted)) : False := by
+  have key : ∀ (e : error.Exc) (s'' : S) (a'' : A), e ≠ .Preempted →
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (.Err e, s'', a'') → False := by
+    intro e s'' a'' hne hd'
+    have := (Prod.mk.inj (okinj (hd'.symm.trans hd))).1
+    rcases hdone with ⟨-, h1⟩ | ⟨-, h1⟩
+    · rw [h1] at this; cases this
+    · rw [h1] at this
+      exact hne (core.result.Result.Err.inj this)
+  cases h with
+  | nonArch hA _ _ _ _ _ _ _ _ _ hcap hCs h1 hsl e s' a' hd' hne => exact key e s' a' hne hd'
+  | irqControl hA hM _ _ _ _ _ _ _ _ _ hcap e s' a' hd' hne => exact key e s' a' hne hd'
+
+set_option maxHeartbeats 4000000 in
+/-- **The Domain group's `InvSpecA`** (module docstring). -/
+theorem DomScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : State Unit → Prop}
+    (h : DomScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out)
+    {info : msginfo.MessageInfo} (hlI : lbl = info.label) (hlnI : len = msgLenA info buf)
+    {r : core.result.Result Unit error.Exc} {s' : S} {a' : A} {σ' : State Unit}
+    (hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+      ok (r, s', a')) (hOut : Out σ')
+    {done : Bool} (hdone : (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted))
+    {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {args : List Data} (F : FrontPinA Z.th σ slot mi sl c excaps buffer args) (hc : CapRelA (capA st s slot) c)
+    (hx : ExtraOKA Z.th (L.mem s) extra excaps) (B : ArgsLabA st s info buf mi args) (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  cases h with
+  | set slot hsl hcov hcap len buf x0 t blk call don extra hext hSC hl0 hd0 he0 hx1 hx0 hcx hCs h1 =>
+    have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hx0).1.2.2.2.2.2 t hcx
+    have T := J.toJStage3A.toTA J.sact J.noSwitch
+    have hon : L.mem s (affA t) = L.cpu s := T.onCore_single hCs h1 ht
+    have hstall := J.stallTA hCs h1 ht
+    obtain ⟨σ1, σ2, s2, -, -, hdec, -⟩ :=
+      J.setDomainA hA hM hPl hfm hsl hcov hcap hext hSC hl0 hd0 he0 hx1 hx0 hcx hon hstall
+    have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
+    have hdn : done = true := by
+      rcases hdone with ⟨h2, -⟩ | ⟨-, h2⟩
+      · exact h2
+      · rw [hr] at h2; cases h2
+    subst hdn
+    obtain ⟨σ1', e1', e2'⟩ := hOut
+    obtain ⟨hlab, argsU, hae, hlen, hargs⟩ := B
+    have hc2 : CapEqA .Domain c := by rw [← hcap]; exact hc.2
+    have ec : c = .domainCap := (show absCapA .Domain = c from hc2).symm
+    -- the message words: the domain 0
+    have hne : argsU ≠ [] := fun e => hl0 (by
+      apply UScalar.eq_of_val_eq
+      have : len.val = 0 := by rw [hlnI, hlen, e]; rfl
+      simpa using this)
+    obtain ⟨y0, rest, rfl⟩ : ∃ y0 rest, argsU = y0 :: rest := by
+      cases argsU with
+      | nil => exact absurd rfl hne
+      | cons y r => exact ⟨y, r, rfl⟩
+    have ey : y0 = 0#u64 := okinj ((hargs 0#u64 y0 rfl).symm.trans hd0)
+    subst ey
+    -- the extra thread cap
+    have ex0 : x0 = exAtA extra 0 := okinj (he0.symm.trans (exAtA_idx0 extra))
+    obtain ⟨cap0, sl0, erest, hexc, hcap0⟩ : ∃ cap0 sl0 erest, excaps = (cap0, sl0) :: erest ∧
+        cap0 = .threadCap (specPtr t) := by
+      cases hcs : excaps with
+      | nil => exact absurd (ex0.trans (hx.2.2 0 (by simp [hcs]) (by omega))) hx1
+      | cons y rest' =>
+        obtain ⟨ps, -, -, -, hrel⟩ := hx.2.1 0 (by simp [hcs])
+        refine ⟨y.1, y.2, rest', rfl, ?_⟩
+        simp only [hcs, List.getElem_cons_zero] at hrel
+        rw [← ex0, capAtA_eq (st := st), hcx] at hrel
+        exact (show absCapA (.Thread t) = y.1 from hrel.2).symm
+    subst hcap0
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .domainSetSet := by
+      rw [hlab, ← hlI]
+      refine genLabel_specA ?_
+      rw [fl4_abi.label.DomainSetSet]
+      rfl
+    have hsp : (decodeDomainInvocation (Z := Unit) (specLabelWord (fl4LabelOf mi.miLabel))
+        ((0#u64).bv :: rest.map UScalar.bv) ((.threadCap (specPtr t), sl0) :: erest)).run σ =
+        ({(.ok (.invokeDomainSet (specPtr t) 0), σ)}, False) := by
+      unfold decodeDomainInvocation
+      rw [hg]
+      dsimp only
+      rw [domainSet_specA]
+      have hnd : ¬ (0#u64).bv.toNat ≥ numDomains := by
+        have := numDomains_not_zero
+        have h0 : (0#u64).bv.toNat = 0 := rfl
+        omega
+      simp only [hnd, ↓reduceIte]
+      rfl
+    refine ⟨.invokeDomain (.invokeDomainSet (specPtr t) 0), σ1', ?_, e1', ?_⟩
+    · rw [hae, hexc, ec]
+      have : fl4DecodeInvocation (Z := Unit) call false mi.miLabel ((0#u64 :: rest).map UScalar.bv) cptr sl .domainCap
+          ((.threadCap (specPtr t), sl0) :: erest) buffer =
+          Fl4Spec.NonDetE.liftME Fl4Invocation.invokeDomain (decodeDomainInvocation
+            (specLabelWord (fl4LabelOf mi.miLabel)) ((0#u64).bv :: rest.map UScalar.bv) ((.threadCap (specPtr t), sl0) :: erest)) := rfl
+      rw [List.map_cons] at this ⊢
+      rw [this, run_liftME_okA hsp]
+      exact rfl
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeDomain (.invokeDomainSet (specPtr t) 0)) =
+          Fl4Spec.NonDetE.liftE (do invokeDomain (Z := Unit) (.invokeDomainSet (specPtr t) 0)
+                                    return ([] : List Data)) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run]
+      exact perform_liftThenNilA e2'
+
+end
+
+end
+
+end Fl4ProofsA64.P3

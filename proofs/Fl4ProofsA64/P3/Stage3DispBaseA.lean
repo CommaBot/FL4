@@ -31,6 +31,31 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
 
 noncomputable section
 
+/-- The success epilogue of `fl4HandleInvocationR` (spec side, after the perform). -/
+def epiSpecA (calling : Bool) (t : Fl4SpecA64.ObjRef) (reply : List Fl4SpecA64.Data) :
+    Fl4SpecA64.SMonad Unit Unit := do
+  let state ← Fl4SpecA64.getThreadState t
+  match state with
+  | .restart => do
+    Fl4Spec.NonDet.when calling <| Fl4SpecA64.replyFromKernel t (0, reply)
+    Fl4SpecA64.setThreadState t .running
+  | _ => return ()
+
+open Fl4Spec Fl4SpecA64 Classical in
+/-- **The spec side of the perform of a done / preempted invocation.** A done one returns `reply`, either at the
+state `σ'` the record holds at (the caller no longer `Restart` unless the reply is empty: the perform replies itself),
+or at an earlier state `σ2` from which the spec's own epilogue (`epiSpecA`: reply and resume) reaches `σ'` (arms FL4
+replies for inside its decode: `ARMPageGetAddress`, `ARMPageTestAndClearAccessed`). `done` is `false` for a preempted
+perform. -/
+def PerfSpecA (blocking calling donate done : Bool) (oper : Fl4Invocation) (t : ObjRef) (σ1 σ' : Fl4SpecA64.State Unit) :
+    Prop :=
+  if done then
+    ∃ reply, ((.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
+        ∀ x, σ'.kheap t = some (.tcb x) → x.tcbState = .restart → reply = []) ∨
+      ∃ σ2, (.ok reply, σ2) ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
+        ((), σ') ∈ (epiSpecA calling t reply σ2).1
+  else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1
+
 open Fl4Spec Fl4SpecA64 Classical in
 /-- [J] **The spec side of one invocation** (module docstring). `done` is `false` for a preempted perform. -/
 def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
@@ -40,10 +65,7 @@ def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (ar
   ∃ oper σ1, (.ok oper, σ) ∈
       ((fl4DecodeInvocation (Z := Unit) calling false label args cptr slot cap excaps buffer).run σ).1 ∧
     setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-    if done then
-      ∃ reply, (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
-        ∀ x, σ'.kheap σ.curThread = some (.tcb x) → x.tcbState = .restart → reply = []
-    else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1
+    PerfSpecA blocking calling donate done oper σ.curThread σ1 σ'
 
 /-! ## Pinning the scopes' spec data -/
 
@@ -89,8 +111,9 @@ theorem InvSpecA.ofPin {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ σ1 
   have e6 := single_fstA (F0.hargs.symm.trans F.hargs)
   subst e5 e6
   refine ⟨oper, σ1, hdec cptr, hset, ?_⟩
+  unfold PerfSpecA
   rw [if_pos rfl]
-  exact ⟨[], hperf, fun _ _ _ => rfl⟩
+  exact ⟨[], Or.inl ⟨hperf, fun _ _ _ => rfl⟩⟩
 
 /-- An invocation whose perform is a non-preemptible step and the empty reply. -/
 theorem perform_thenNilA {m : PMonad Unit Unit} {σ σ' : State Unit} (h : (.ok (), σ') ∈ (m.run σ).1) :

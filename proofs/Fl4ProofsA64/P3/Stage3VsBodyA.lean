@@ -32,7 +32,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 variable (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
   (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-  (hfm : A64FrameMasks st s) (rep : Bool) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
+  (hfm : A64FrameMasks st s) (hIP : IrqPlatA st ar) (rep : Bool) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
   (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
 variable (hFault : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
@@ -68,7 +68,7 @@ variable (hFault : ∀ calling blocking donate,
         ok (.Err error.Exc.Preempted, s', a') → A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
       syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
         r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄)
-include hA hM hPl J hfm hc hFault hErr hPre
+include hA hM hPl J hfm hIP hc hFault hErr hPre
 
 set_option maxHeartbeats 1000000
 
@@ -95,12 +95,12 @@ theorem JSyscallA.sendBodyRunA [PlainStore st]
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyScopeA hA hM hPl hfm rep call hc hFault
+  J.sendBodyScopeA hA hM hPl hfm hIP rep call hc hFault
     (fun calling blocking donate h info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec
         hgood => by
       obtain ⟨np, mem⟩ := hArm calling blocking donate h info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
         r0 s0 a0 hdec
-      refine mem ?_
+      refine DispScopeA.of4 (mem ?_)
       cases r0 with
       | Ok u => cases u; rfl
       | Err x => exact absurd (hgood x rfl) (np x rfl))
@@ -121,7 +121,7 @@ theorem JSyscallA.frameUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIp
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA hA hM hPl hfm rep call hc hFault hErr hPre
+  J.sendBodyRunA hA hM hPl hfm hIP rep call hc hFault hErr hPre
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, fp, sz, rt, dev, mp, isEpt, asid, va, hcap⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -148,7 +148,7 @@ theorem JSyscallA.ptUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA hA hM hPl hfm rep call hc hFault hErr hPre
+  J.sendBodyRunA hA hM hPl hfm hIP rep call hc hFault hErr hPre
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, ptr, mp, asid, va, hcap, hT2, hcan⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -175,7 +175,7 @@ theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA hA hM hPl hfm rep call hc hFault hErr hPre
+  J.sendBodyRunA hA hM hPl hfm hIP rep call hc hFault hErr hPre
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, ptr, mp, asid, va, hcap, hnt, hT2, hS1, hHi⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -203,7 +203,7 @@ theorem JSyscallA.frameMapBodyA [PlainStore st]    (K : ArchKeepsA ar AR)
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA hA hM hPl hfm rep call hc hFault hErr hPre
+  J.sendBodyRunA hA hM hPl hfm hIP rep call hc hFault hErr hPre
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, fp, sz, rt, dev, mp, asid, va, hcap, hdev, hS1⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -239,7 +239,7 @@ theorem JSyscallA.asidAssignBodyA [PlainStore st]    -- this body's case
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA hA hM hPl hfm rep call hc hFault hErr hPre
+  J.sendBodyRunA hA hM hPl hfm hIP rep call hc hFault hErr hPre
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, p, base, hcap, hKt⟩ := hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩

@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.Stage3DispTopA
 import Fl4ProofsA64.P3.Stage3ScopeA
+import Fl4ProofsA64.P3.Stage3InvSpecL1TopA
 import Fl4ProofsA64.P3.Stage3DelBodyA
 import Fl4ProofsA64.P3.Stage3LiftBodyA
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
@@ -52,3 +53,15 @@ import Fl4ProofsA64.P3.Stage3LiftIrqIssueA
 #print axioms Fl4ProofsA64.P3.JSyscallA.bodyOKA
 #print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
 #print axioms Fl4ProofsA64.P3.JSyscallA.invocationScopeA
+#print axioms Fl4ProofsA64.P3.DispScopeA.invSpecA
+#print axioms Fl4ProofsA64.P3.IrqScopeA.invSpecA
+#print axioms Fl4ProofsA64.P3.FlScopeA.invSpecA
+#print axioms Fl4ProofsA64.P3.ReplyScopeA.invSpecA
+#print axioms Fl4ProofsA64.P3.DomScopeA.invSpecA
+#print axioms Fl4ProofsA64.P3.ErrScopeA.false_of
+#print axioms Fl4ProofsA64.P3.JSyscallA.hScopeA
+#print axioms Fl4ProofsA64.P3.JSyscallA.cnodeCopyBodyA
+#print axioms Fl4ProofsA64.P3.layout.irq.of.bvA
+#print axioms Fl4ProofsA64.P3.JSyscallA.irqTargetA
+#print axioms Fl4ProofsA64.P3.JSyscallA.argsLabA
+#print axioms Fl4ProofsA64.P3.epiSpec_notRestartA

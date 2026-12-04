@@ -67,8 +67,9 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_⟩
     · rw [← e, decodeNotification_specA, if_pos rfl]
       exact rfl
-    · rw [if_pos rfl]
-      refine ⟨[], ?_, fun _ _ _ => rfl⟩
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
       have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeNotification (specPtr p) badge.bv) =
           (do withoutPreemption <| sendSignal (specPtr p) badge.bv
               Fl4Spec.NonDetE.returnOk []) := by
@@ -169,8 +170,9 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
           rw [ec]; rfl
         rw [dec, run_liftME_okA hrun]
         exact rfl
-      · rw [if_pos rfl]
-        refine ⟨[], ?_, fun _ _ _ => rfl⟩
+      · unfold PerfSpecA
+        rw [if_pos rfl]
+        refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
         have run : fl4PerformInvocation (Z := Unit) blk call don
             (.invokeCNode (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights))) =
             (do invokeCnode (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights))
