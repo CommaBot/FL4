@@ -40,6 +40,7 @@ structure CapVsFinGA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U
   jx : JAtZAX (L := L) AR { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } s' a' σ' m
   sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s'
   vsOk : UtVsOkA st H OS Z.V Pp Tb Lv s'
+  bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb Lv s') b
   sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R
   poolOff : PoolOff st H Z.Cs OS s'
   bufCover : BufCover st Z.T Bf s' σ'
@@ -226,7 +227,7 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       exact (J.ptCapIn y hy p0 a0' v0' h).imp (hS p0) (hT2 p0)
   have fin := JStage3A.of_capVsGA (symL := F.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (J := J) (hw := hw) (P := P) (S1' := S1') (Zl' := Zl') (T2' := T2') (Sh2' := Sh2')
     (Tb' := Tb') (Lv' := Lv') (w := wT) F.hP F.hbf HS hms' F.HS F.hasid hdp' hoff
-    F.jx F.sys F.vsOk F.sq F.poolOff sinv
+    F.jx F.sys F.vsOk F.bufVs F.sq F.poolOff sinv
     (F.objT (ObjAllocA.mapA hMs' (fun _ _ h => h) J.objAlloc)) (IdleAnchorOffA.mapA hMs' J.idleAnchor)
     F.bufCover F.bufNative
     (F.deadT (DeadExtA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' HS rfl rfl rfl tw

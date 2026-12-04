@@ -129,7 +129,7 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     {i : U64} (hi : i.val < 5376) (w : WritesIn st s s' (fun b => b = irqWordA (L.ksb s) i))
-    (HS : SpecSchedIA σ σ') (SSz : SSzA σ σ') (hirq : IrqRelA (L.mem s') (L.ksb s') σ')
+    (HS : SpecSchedIA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ') (hirq : IrqRelA (L.mem s') (L.ksb s') σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
     (ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s')
@@ -375,7 +375,10 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
             exact J.deadExt.tvcpu t ht (dead _ t hd)
           vcDeadRun := fun v hv hd => by
             rw [vcw v hv 24#u64 (Or.inr (by simp))]
-            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd)
+          replyTcb := fun r hr hd x hx => by
+            obtain ⟨y, hy, k⟩ := Qk.rt _ x hx
+            exact k (J.deadExt.replyTcb r hr (dead _ r hd) y hy) }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -436,6 +439,18 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      bufVs := by
+        have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
+          refine keep b (J.vsOk.al b hb) ?_
+          by_cases h : AsW (L.ksb s) b
+          · obtain ⟨o, o1, o2, -, e⟩ := h
+            have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+            have ev : b.val = (L.ksb s).val + o.val := by
+              rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+            exact J.asid_offIrqA hi (by omega) (by omega)
+          · exact J.vsr_offIrqA hi J.vsOk hb)).2
+        rw [show L.ksb s' = L.ksb s from hk, e]
+        exact J.bufVs
       bufAl := bufAl
       zombieBnd := J.zombieBnd.keepA capE
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
@@ -455,6 +470,8 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
       noSwitch := noSwitch
       curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q Qk
+      activeReplyScs := J.activeReplyScs.of_q Qk
       j5 := j5
       j7 := j7 }
 

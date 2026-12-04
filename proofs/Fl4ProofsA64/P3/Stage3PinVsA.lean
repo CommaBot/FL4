@@ -500,16 +500,21 @@ theorem asidAssign_pinA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSp
     (htab : ∀ hi : U64, hi.val = base.val / 512 → L.mem s (atAF (L.ksb s) hi) = p)
     (hp0 : p ≠ 0#u64) {i : U64} (hsearch : vspace.decode_loop1 st s base p 0#u64 = ok i) (hfull : i ≠ 512#u64)
     (hcov : SlotCov st OS s slot) (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    -- [J] (record edit #8) see `JStage3A.asidAssignA`
+    (hKt : k = .high → ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign (msgLenA info buf)
+        slot (.AsidPool p base) block call cd fp buf extra = ok (core.result.Result.Ok (), s3, a) →
+      ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
+      ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b) :
     DecPinA call Z.th σ slot (.invokeArchObject (assignInvA k (specPtr p) dst
       (asidOfA (core.num.U64.wrapping_add base i)))) := by
   have hsl := F.pin.hslot
-  rw [hsl] at hpool hcov
+  rw [hsl] at hpool hcov hKt
   obtain ⟨-, -, -, -, -, -, -, -, -, hmem, -⟩ := JSyscallA.asidAssignA (J := J) (hA := hA) (hM := hM) (hPl := hPl)
     (hfm := hfm) (hnvm := hnvm) (cte := sl) (hab := F.pin.habs) (p := p) (base := base) (hpool := hpool)
     (length := msgLenA info buf) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := extra)
     (dst := dst) (hd := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa)
-    (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hcov := hcov)
+    (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hKt := hKt) (hcov := hcov)
     (hext := hext) (hSC := hSC)
   have hc : c = .archObjectCap (.asidPoolCap (specPtr p) (asidOfA base)) := by
     rw [← hsl] at hpool

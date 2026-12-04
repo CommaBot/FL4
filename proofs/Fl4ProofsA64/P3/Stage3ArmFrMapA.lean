@@ -303,7 +303,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
             (core.num.U64.wrapping_mul i 8#u64) (by rw [wm8_valA hi]; omega) (by rw [wm8_valA hi]; omega)
             (by rw [h]; rfl),
           HS2, ?_, ?_, J3, ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk31]; exact J1.sys.ent.ksw⟩, hsl⟩,
-          UtVsOkA.zeroStepA hk30 vsT.2 J.vsOk,
+          UtVsOkA.zeroStepA hk30 vsT.2 J.vsOk, bufVs_subA J.bufVs hk30 vsT.2,
           W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po,
           ?_, ?_, ?_, ?_, hj7, hsy⟩, rfl, rfl, rfl, rfl⟩
       · obtain ⟨ms, h⟩ := hms

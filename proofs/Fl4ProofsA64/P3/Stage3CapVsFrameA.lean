@@ -109,6 +109,9 @@ theorem DeadExtA.vsA {Z : XSetsA} {OS Rp : Set U64} {stack : U64 → List U64} {
   asid := fun i p hh hd => h.asid i p (HS.asid _ _ hh) hd
   tvcpu := h.tvcpu
   vcDeadRun := h.vcDeadRun
+  replyTcb := fun r hr hd x hx => by
+    obtain ⟨y, hy, k⟩ := (QKeepA.of_vsA HS).rt _ x hx
+    exact k (h.replyTcb r hr hd y hy)
 
 theorem SpecFreeA.vsA {OS : Set U64} {s : S} (HS : VsSpecA σ σ') (h : SpecFreeA st OS s σ) :
     SpecFreeA st OS s σ' where
@@ -142,6 +145,7 @@ structure CapVsFinA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m
   sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s'
   vsOk : UtVsOkA st H OS Z.V Pp Tb Lv s'
+  bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb Lv s') b
   sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R
   poolOff : PoolOff st H Z.Cs OS s'
   bufCover : BufCover st Z.T Bf s' σ'
@@ -313,7 +317,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     · rw [hco y (hsub y hy) e] at h
       exact J.ptCapIn y hy p0 a0' v0' h
   have fin := JStage3A.of_capVsA (symL := F.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (J := J) (hw := hw) (P := P) (w := wT) F.hP F.hbf HS hms' F.HS F.hasid hdp' hoff
-    F.jx F.sys F.vsOk F.sq F.poolOff sinv
+    F.jx F.sys F.vsOk F.bufVs F.sq F.poolOff sinv
     (ObjAllocA.mapA hMs' (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs' J.idleAnchor)
     F.bufCover F.bufNative
     (DeadExtA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' HS rfl rfl rfl tw

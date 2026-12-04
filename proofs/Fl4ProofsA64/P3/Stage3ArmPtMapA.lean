@@ -245,7 +245,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     x0 hx0 exs hex hS1 hHi
   rw [hdec, WP.spec_ok] at hSh
   obtain ⟨ha, iv, hD, x', s2, σ2, asid1, va, p, i, v, nL, σp, σ', wv, hk', hset', hsc, hσ2, HSs, hEnc, hca, hks2, hcpu2,
-    hp, hpn, hi, hA, hn0, hn3, hs3, hreach, ⟨t', hσp⟩, ⟨t0, hk2p⟩, hms, hunq, hv0, hperf, VR, hMJ⟩ := hSh s3 a3 rfl
+    hp, hpn, hi, hA, hn0, hn3, hs3, hreach, ⟨t', hσp⟩, ⟨t0, hk2p⟩, hms, hunq, hv0, hperf, VR, hMJ, hv3, hdTab, hPtr⟩ := hSh s3 a3 rfl
   subst ha hs3
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
@@ -299,6 +299,26 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     rw [e] at hne ⊢
     exact (J.sys.ent.vs.tbl o h1 h2 h8 hne).1
   obtain ⟨T, LvR, hty, hvok⟩ := vsPost_of_j7A (S1 := insert ptr Z.S1) hj7 htbl
+  have hbv : ∀ b, BufW Bf b → ¬ VsR (L.ksb (L.wr s2 (peAF p i) v))
+      (utVsPtA st Pp (insert ptr Z.S1 ∪ T) LvR (L.wr s2 (peAF p i) v)) b := by
+    have x : L.mem (L.wr s2 (peAF p i) v) (peAF p i) = v := L.mem_wr_same alw
+    refine bufVs_leafA (x := peAF p i) (r := ptr) J.bufOff J.bufVs J.sys.ent.vs hty hks3 hAsK
+      (fun b hb ne => ?_) ?_ (fun _ h => ?_) (fun h => ?_) (fun _ => ?_) (fun j hj => ?_)
+    · have hb1 : Aligned b := vo.al b hb
+      have hns : ¬ SlotWordA (cslotAddrA cte) b := fun h => vo.os b hb (slotWord_inOS hO hx h)
+      have hvsR := RS.vs b hb
+      rw [mem_wr_ne' alw hb1 (Ne.symm ne), wS.mem_eq hb1 hns, ← hs1, mem_wr_ne' sA hb1 (Ne.symm hvsR.2)]
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+        ⟨_, hx, Or.inl ⟨_, _, _, c0⟩⟩))))))
+    · rw [x, hv3] at h
+      exact absurd h (by decide)
+    · rw [x, hv3] at h
+      exact absurd h (by decide)
+    · rw [x, ← hdTab]
+      unfold vspace.ADDR_MASK dTabA dAddrA layout.PPTR_BASE
+      rfl
+    · rw [hPtr j hj]
+      exact UP.inv j hj
   -- the wrapper's side facts
   have hN := bxi_nodes E1.sys.ent.bxi
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s1 y = .Null := J1.j5.2.2
@@ -507,11 +527,11 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
             (core.num.U64.wrapping_mul i 8#u64) (by rw [wm8_valA hi]; omega) (by rw [wm8_valA hi]; omega)
             (by rw [e]; rfl),
           HS2, ?_, ?_, J3,
-          ⟨⟨J1.sys.ent.heap, hbx, hO, hus, hty, by rw [hks3]; exact E0.sys.ent.ksw⟩, hsl⟩, hvok,
+          ⟨⟨J1.sys.ent.heap, hbx, hO, hus, hty, by rw [hks3]; exact E0.sys.ent.ksw⟩, hsl⟩, hvok, hbv,
           W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po, ?_, ?_, hunm9,
           ⟨J1.bufOff.os, fun b hb hf => ?_, fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw⟩,
           J7A.growPtMapA hx hnew (fun _ h => h) hj7,
-          fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkS1A hH12 hp0), fun h => ⟨h.vcpu, h.reply, h.asid, h.tvcpu, h.vcDeadRun⟩,
+          fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkS1A hH12 hp0), fun h => ⟨h.vcpu, h.reply, h.asid, h.tvcpu, h.vcDeadRun, h.replyTcb⟩,
           fun h => ⟨fun u hu q0 b0 fi hc p0 bytes hp0 => h.obj u hu q0 b0 fi hc p0 bytes (JointObjectA.shrinkS1A hH12 hp0),
             h.ks, h.idle, h.sep⟩,
           fun h => h,

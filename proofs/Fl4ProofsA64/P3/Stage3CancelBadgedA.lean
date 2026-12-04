@@ -192,7 +192,7 @@ theorem JStage3A.cancelBadged_stepA
     · obtain ⟨_, _, e⟩ := tsCode_four (code.symm.trans h)
       rw [e]; rfl
   refine ⟨Q', R', ?_⟩
-  exact J.of_ipcStepA (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) w F.1 F.2.1 F.2.2 (fun _ _ => rfl)
+  exact J.of_ipcStepA (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) w F.1 F.2.1 (Sched.qk_of h') F.2.2 (fun _ _ => rfl)
     (BlkOK.bxi blk') sysl symL userOK j7 H3 E' ntfn reply kc
     (fun t ht O h h8 => tw t ht O (by omega) h8 (by omega))
     inv.sinv inv.sidle rv bq sv

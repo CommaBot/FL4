@@ -320,7 +320,7 @@ theorem JStage3A.of_ntfnQuietA
     (fun t y h => ⟨y, keepK t _ h (fun _ e => by cases e), rfl⟩)
     (fun t y h => ⟨y, backK t _ h (fun _ e => by cases e), rfl, rfl⟩)
   refine ⟨Q, Rl, ?_⟩
-  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz rfl (fun _ _ => rfl)
+  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz (QKeepA.upd hk (QObjA.ofNtfn (List.nil_sublist _))) rfl (fun _ _ => rfl)
     bxi sysl symL userOK j7 sr ep R' reply K
     (fun t ht O h h8 => tcbW t ht O (by omega) h8)
     sinv sidle rv blkQ sv

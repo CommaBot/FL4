@@ -117,7 +117,7 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b))
-    (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
+    (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : ∀ x, σ'.machineState.underlyingMemory x ≠ σ.machineState.underlyingMemory x →
       ∃ p len, Z.th p = some (.other len) ∧ p.val ≤ (fl4Ptr x).val ∧ (fl4Ptr x).val < p.val + len)
     (har : AR a' Z.hw) (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -145,7 +145,7 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
-  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := hXvc) J J.bufXOffA hXvs bufAl w HS SSz (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
+  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := hXvc) J J.bufXOffA hXvs bufAl w HS SSz Qk (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
     reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7
 
 end

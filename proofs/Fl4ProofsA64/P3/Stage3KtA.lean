@@ -165,6 +165,9 @@ theorem JStage3EntryA.addKt {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       fhOK := fun t ht => (J.fhOK t ht).imp id fun ⟨ep, b0, b1, b2, b3, b4, h1, h2⟩ =>
         ⟨ep, b0, b1, b2, b3, b4, h1, hg _ _ h2⟩
       curVcpuNone := J.curVcpuNone
+      ipcSorted := J.ipcSorted
+      activeReplyScs := J.activeReplyScs
+      bufVs := J.bufVs
       j5 := h5
       j7 := h7 }
 

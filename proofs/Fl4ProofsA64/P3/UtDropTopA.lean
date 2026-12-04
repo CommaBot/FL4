@@ -548,7 +548,8 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
           vcw := fun b ⟨bp, hbp, e⟩ v hv => J.bufOff.vcw b ⟨bp, hbp.1, e⟩ v hv.1 }
       deadExt :=
         { vcpu := hde.1
-          reply := hde.2
+          reply := hde.2.1
+          replyTcb := hde.2.2
           asid := utDrop_deadAsidA J.deadExt.asid C.asidPools C.dead
           tvcpu := utDrop_deadTVcpuA J.deadExt.tvcpu C.dead
           vcDeadRun := fun v hv hd => J.deadExt.vcDeadRun v hv.1 (C.dead _ v hv.2 hd) }
@@ -563,6 +564,16 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       nullOrig := utDrop_nullOrigA J.nullOrig
       sidle := utDrop_sidleA J.sidle (fun c hc => C.idleOf c (lt_of_lt_of_le hc (Fact.out)))
       curVcpuNone := J.curVcpuNone
+      ipcSorted := (J.ipcSorted.mono (Set.image_mono (show dropSetA D E ⊆ E from fun _ h => h.1))
+        (Set.image_mono (show dropSetA D N ⊆ N from fun _ h => h.1))).of_q
+        (QKeepA.of_back fun _ _ h => (detype_someA.1 h).2)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_back fun _ _ h => (detype_someA.1 h).2)
+      bufVs := fun b ⟨bp, hbp, e⟩ => by
+        have eP : utVsPtA st (dropSetA D Pp) Tb Lv s = utVsPtA st Pp Tb Lv s := by
+          unfold utVsPtA
+          rw [hps]
+        rw [eP]
+        exact J.bufVs b ⟨bp, hbp.1, e⟩
       j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
       j7 := j7'
       ipcTh := ⟨fun q h => dropThA_someA.2 ⟨h.2, J.ipcTh.1 q h.1⟩,

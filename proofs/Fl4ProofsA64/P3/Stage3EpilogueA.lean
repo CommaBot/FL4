@@ -487,6 +487,7 @@ theorem JStage3A.runRestartA
       exact tcbAct u (J.schedValid.rls u hu)
   refine ⟨eRun, σ', hset, e', Q2, R2, ?_⟩
   exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
+    (by rw [e']; exact QKeepA.upd hk (QObjA.ofTcb rfl))
     (by rw [e']; rfl) (fun _ _ => rfl) bxi' sysl symL userOK
     j7 sr views.1 views.2 reply K
     (fun u hu O h h8 => tcbW u hu O (by omega) h8 (by omega) (by omega) (by omega) (by omega))
