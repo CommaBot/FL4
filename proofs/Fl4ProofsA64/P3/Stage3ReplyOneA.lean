@@ -11,6 +11,7 @@ it. The caller supplies the facts the heap-keeping decode arms get from `decodeF
 
 Named premises: none (those of `fin`'s producer).
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.FrReplyA
 import Fl4ProofsA64.P3.TcbRegViewA
