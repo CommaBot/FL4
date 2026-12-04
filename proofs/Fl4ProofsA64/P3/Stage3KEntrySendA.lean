@@ -601,9 +601,14 @@ theorem JStage3A.chargeSendRecvA
     have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 τ3 :=
       sendIpc_recv_ufrFA J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal true false hbg.bv g gr false
         (Or.inr ⟨_, rfl⟩) _ hmem
+    have rdy : IdleRdyA σ → IdleRdyA τ := fun g z k h => by
+      have ht : τ.curTime = σ.curTime := by rw [hτ]; rfl
+      rw [ht]
+      rw [τkh, Function.update_of_ne (Ne.symm hcsNI)] at h
+      exact g z k h
     have SH : ChargeShapeA σ τ :=
       ⟨CH.cur, by rw [hτ]; rfl, CH.csc, by rw [hτ]; rfl, ⟨yh, nh, τkh⟩,
-        Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩⟩
+        Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩, rdy⟩
     have SV1 : SchedValidA σ1 := Sched.SchedValidA.faultA (J.schedValid.chargeA SH CH.keep FR) hkτ _
     have RQ1 : RqDomPrio σ1 := rqDomPrio_faultA (fun g' d' q'' y' hy' hm =>
       rqDomPrio_of_schedA J.sr g' d' q'' y' (chargeTcbBackA CH.keep FR hy') (by rw [hτ] at hm; exact hm)) hkτ _
