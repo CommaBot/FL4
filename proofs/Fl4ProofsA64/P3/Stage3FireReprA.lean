@@ -164,7 +164,7 @@ theorem JStage3A.reprog_recA
   have buf : BufCover st Z.T Bf s' { σ with reprogramTimer := true } :=
     J.bufCover_wA w0 (fun u hu K hK htw => J.rp_tcbKA hu (by omega) htw)
       (fun q z h => ⟨z, h, rfl, rfl⟩)
-  have mcp : McpRelA Z.T (L.mem s') { σ with reprogramTimer := true } := fun u hu => by
+  have mcp : McpRelA Z.T m (L.mem s') { σ with reprogramTimer := true } := fun u hu => by
     obtain ⟨x, hx, he⟩ := J.mcp u hu
     have e : L.mem s' (mcpA u) = L.mem s (mcpA u) := tK u hu 3440#u64 (by simp) (by simp) (by simp)
     exact ⟨x, hx, by rw [e]; exact he⟩

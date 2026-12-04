@@ -52,7 +52,7 @@ theorem JStage3A.of_stepFinURSA
     {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
-    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
+    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
@@ -147,7 +147,7 @@ theorem JStage3A.of_stepFinUSA
     {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
-    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
+    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
@@ -174,7 +174,7 @@ theorem JStage3A.of_stepFinUA
     {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
-    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
+    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
@@ -243,7 +243,7 @@ theorem JStage3A.of_ipcStepURSA
     obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
     obtain ⟨y, hy, e, -⟩ := K.tcb _ _ hx
     exact ⟨y, hy, e.trans hf⟩
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
     obtain ⟨x, hx, e⟩ := J.mcp t ht
     obtain ⟨y, hy, -, -, -, hm, -⟩ := K.tcb _ _ hx
     refine ⟨y, hy, ?_⟩

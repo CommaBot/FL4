@@ -334,7 +334,7 @@ theorem JSyscallA.setFlagsA
       have hv : (wa r O).val = r.val + O.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
       exact off _ (by omega) (by unfold Aligned; rw [hv]; omega)
     exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
-  have mcpM : McpRelA Z.T (L.mem s2) σu := fun u hu => by
+  have mcpM : McpRelA Z.T m (L.mem s2) σu := fun u hu => by
     obtain ⟨z, hz, e⟩ := J1.mcp u hu
     obtain ⟨v, hv, ev⟩ := fwdT _ z hz
     refine ⟨v, hv, ?_⟩

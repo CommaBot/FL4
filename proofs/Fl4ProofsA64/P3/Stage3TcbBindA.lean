@@ -468,7 +468,9 @@ theorem JStage3A.bindNtfn_stepA
         idle := rfl
         csc := rfl
         rq := rfl
-        rls := rfl }
+        rls := rfl
+        time := rfl
+        cons := rfl }
     have I := J.sinv.irqN
     have capK : ∀ q ob b a', σa.kheap q = some ob → capOf ob b = some a' → σ.kheap q = some ob :=
       fun q ob b a' h hc' => by
@@ -522,7 +524,9 @@ theorem JStage3A.bindNtfn_stepA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl } ?_
+        act := rfl
+        time := rfl
+        cons := rfl } ?_
     rw [eσ]
     exact Ia.updTcbA hya rfl
   have sidle : SIdleA σ' m n :=

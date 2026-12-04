@@ -309,7 +309,7 @@ theorem JStage3A.capInsertGenA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
         cases asc
         all_goals first
           | exact Or.inl ⟨ss, hsAsc⟩
-          | exact Or.inr ⟨fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
+          | exact Or.inr ⟨fun _ _ h => (by cases h), fun _ h => (by cases h), fun _ _ _ h => (by cases h)⟩
   have nullOrig : ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false := fun sl h => by
     by_cases f1 : sl = sd
     · exfalso

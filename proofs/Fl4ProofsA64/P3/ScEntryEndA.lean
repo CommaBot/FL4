@@ -407,7 +407,7 @@ is allowed when the spec's send condition fails (`NoSendAtA`). Both spec outcome
 theorem end_timeslice_noSendTA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {t sc : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
     {Clock : A → MachineState → Prop} (clock : Clock a σ.machineState) (I : ActIdleA σ)
-    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (E : StEqA Z.T (L.mem s) σ) (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
     (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc)
     (hon : L.mem s (affA t) = L.cpu s) (hcore : L.mem s (scCoreA sc) = L.cpu s)

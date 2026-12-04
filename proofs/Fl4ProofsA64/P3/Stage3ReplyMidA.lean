@@ -59,7 +59,7 @@ theorem JStage3A.replyOneMidA
     (srM : SchedSRA st { Z with Q := Q0, R := R0 } m κ s σ)
     (epM : EpStateRel Z.T E Rp Bf (L.mem s) σ) (ntM : NtfnStateRel N Z.T (L.mem s) σ)
     (rpM : ReplyStackRelA (L.mem s) Rp Z.C σ (scNameA m) stack)
-    (mcpM : McpRelA Z.T (L.mem s) σ) (yM : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (mcpM : McpRelA Z.T m (L.mem s) σ) (yM : YieldRelA Z.T Z.C m (L.mem s) σ)
     (sinvM : SInvXA σ m n) (sidleM : SIdleA σ m n) (rvM : RunVcpuInv st Z.T s)
     (bqM : BlkQueuedA Z.T E N (L.mem s) σ) (svM : SchedValidA σ)
     (blkM : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)

@@ -418,7 +418,7 @@ theorem JStage3A.replyOneA
         simp [σ1, setObjA, Function.update_of_ne e]
       refine J.sinv.of_fr
         { tcb := fun p y h => ?_, tcb' := fun p y h => ?_, sc := fun p y k => ?_, cur := rfl, idle := rfl, csc := rfl,
-          rq := rfl, rls := rfl, act := rfl } (J.sinv.irqN.updTcbA hk rfl)
+          rq := rfl, rls := rfl, act := rfl, time := rfl, cons := rfl } (J.sinv.irqN.updTcbA hk rfl)
       · by_cases e : p = specPtr t
         · rw [e, hk] at h; cases h
           exact ⟨x1, e ▸ hk1, rfl, rfl⟩

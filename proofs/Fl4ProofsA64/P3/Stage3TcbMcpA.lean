@@ -223,7 +223,7 @@ theorem JStage3A.setMcp_stepA
     obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
     obtain ⟨w, hw, e⟩ := fwdT _ x hx
     exact ⟨w, hw, by rw [e]; exact hf⟩
-  have mcp : McpRelA Z.T (L.mem s') σ' := tcbMcpRel_writeA hP.e.tcb ht J.mcp hy hp
+  have mcp : McpRelA Z.T m (L.mem s') σ' := tcbMcpRel_writeA hP.e.tcb ht J.mcp hy hp
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ' := by
     have ye : ∀ u ∈ Z.T, L.mem s' (yieldA u) = L.mem s (yieldA u) := fun u hu => by
       unfold yieldA; exact tw u hu _ (by simp) (by simp) (by simp)
@@ -250,7 +250,9 @@ theorem JStage3A.setMcp_stepA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl } ?_
+        act := rfl
+        time := rfl
+        cons := rfl } ?_
     exact J.sinv.irqN.updTcbA hy rfl
   have sidle : SIdleA σ' m n :=
     { f3 := fun c hc => by

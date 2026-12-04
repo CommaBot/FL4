@@ -852,7 +852,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
-    (mcp : McpRelA Z.T (L.mem s') σ')
+    (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)

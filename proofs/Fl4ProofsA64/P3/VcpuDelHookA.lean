@@ -587,7 +587,7 @@ theorem set_thread_state_running_stage3TA
     · rw [e, hk] at hy; cases hy
       exact ⟨{ x with tcbState := .running }, by rw [e, hkh', updKSc_same], hf⟩
     · exact ⟨y, by rw [hKhOther _ e]; exact hy, hf⟩
-  have mcp' : McpRelA Z.T (L.mem s') σ' := fun u hu => by
+  have mcp' : McpRelA Z.T m (L.mem s') σ' := fun u hu => by
     obtain ⟨y, hy, hm⟩ := J.mcp u hu
     have hmeq : L.mem s' (mcpA u) = L.mem s (mcpA u) := by
       unfold mcpA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))

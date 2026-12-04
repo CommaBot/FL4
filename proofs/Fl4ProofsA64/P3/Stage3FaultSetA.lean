@@ -511,7 +511,7 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     refine ⟨y, ?_, hf⟩
     rw [far _ (by rw [hcc, ← J.sinv.view]; exact idleNe)]
     exact hy
-  have mcp : McpRelA Z.T (L.mem s1) σ1 := fun u hu => by
+  have mcp : McpRelA Z.T m (L.mem s1) σ1 := fun u hu => by
     obtain ⟨y, hy, e⟩ := J.mcp u hu
     obtain ⟨y1, h1, -, -, h2, -⟩ := kT _ y hy
     refine ⟨y1, h1, ?_⟩

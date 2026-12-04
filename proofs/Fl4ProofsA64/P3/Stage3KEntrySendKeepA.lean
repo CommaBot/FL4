@@ -632,7 +632,7 @@ theorem JStage3A.of_ipcStepUXSA
     rw [hy] at hy0
     cases hy0
     rw [hbuf]; exact J.bufAl t ht x hx
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
     obtain ⟨x, hx, e⟩ := J.mcp t ht
     obtain ⟨y, hy, -, -, -, hm, -⟩ := K.tcb _ _ hx
     refine ⟨y, hy, ?_⟩

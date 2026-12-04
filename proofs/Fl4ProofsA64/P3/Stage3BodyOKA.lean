@@ -118,6 +118,58 @@ theorem BodyOKA.ofEntry (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp B
     rw [hrel, ← Option.some.inj ho]
     exact J.curInv.notRel
 
+
+/-- **The body-end facts with `SwA` given and a release queue that may grow elsewhere** (Integration round 2):
+`ofEntry`'s proof with the pending-switch field from `SwA σ'` and the owner field from the current thread being outside
+the release queue (a `sched_context_resume` of another thread may enqueue that one). -/
+theorem BodyOKA.ofEntryHT (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsw : SwA σ') (htime : σ'.curTime = σ.curTime)
+    (hlast : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
+    (hthr : σ'.curThread = σ.curThread) (hsc : σ'.curSc = σ.curSc) (hcon : σ'.consumedTime = σ.consumedTime)
+    (hrel : σ.curThread ∉ σ'.releaseQueue)
+    (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
+      y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb)
+    (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
+      x.tcbState = .running ∨ x.tcbState = .restart) :
+    BodyOKA σ' m := by
+  have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
+    unfold refillHd; rw [e]
+  have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
+    unfold scActive; rw [e]
+  refine ⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
+  · have := J.validTime
+    unfold ValidMachineTimeA at this ⊢
+    rw [htime, hlast]; exact this
+  · rw [hsc] at hk
+    obtain ⟨y, hy, e1, e2, -⟩ := hobj y' k hk
+    constructor
+    · intro z j hz
+      rw [hsc, hk] at hz
+      obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+      rw [hd _ _ e1, hcon, htime]
+      exact J.offReady y k hy
+    · intro hpos z j hz hactive
+      rw [hsc, hk] at hz
+      obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+      rw [hd _ _ e1, hcon, htime]
+      rw [hcon] at hpos
+      refine J.offOK hpos y k hy fun h => ?_
+      rw [← ha _ _ e2]; exact hactive (hsc ▸ h)
+  · rcases hrun h x (hthr ▸ hx) with h | h <;> rw [h]
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inl rfl)
+  · rw [hsc] at h ⊢; exact J.curScNotIdle h
+  · rw [hsc] at hk
+    obtain ⟨y, hy, -, -, e3⟩ := hobj y' k hk
+    obtain ⟨x, hx, hxs, -⟩ := J.curInv.tcb
+    obtain ⟨z, j, hz, hzt⟩ := J.sr.inv.back _ x _ hx hxs
+    rw [hy] at hz
+    obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+    rw [e3, hzt] at ho
+    rw [← Option.some.inj ho]
+    exact hrel
+
+
 /-- **The body-end facts across `Restart` and a keeping step** (module docstring). -/
 theorem BodyOKA.ofKeep (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x))

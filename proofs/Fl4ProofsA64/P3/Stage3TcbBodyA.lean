@@ -191,6 +191,30 @@ theorem BodyEndA.ofChoose (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
   rw [hkh, Function.update_of_ne nep.symm] at h
   exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
 
+/-- **`BodyEndA` for any action** (Integration round 2): the pending action kept, `chooseNewThread`, or
+`switchThread t` with `SwA` all enter as `SwA σ'` (which `hrun` completes for the no-switch case). The caller is
+`Restart`ed, the clock, the current thread and SC and the consumed time are kept, the current thread stays outside
+the release queue (another thread's `sched_context_resume` may enqueue itself), and the current SC keeps its refills,
+bound and thread. -/
+theorem BodyEndA.ofRestartSw (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) (hsw : SwA σ') (htime : σ'.curTime = σ.curTime)
+    (hlast : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
+    (hcur : σ'.curThread = σ.curThread) (hcsc : σ'.curSc = σ.curSc) (hcons : σ'.consumedTime = σ.consumedTime)
+    (hrel : σ.curThread ∉ σ'.releaseQueue)
+    (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) →
+      ∃ y, (stUpdA σ σ.curThread x .restart).kheap σ.curSc = some (.schedContext y k) ∧
+        y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb)
+    (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x', σ'.kheap σ.curThread = some (.tcb x') →
+      x'.tcbState = .running ∨ x'.tcbState = .restart) : BodyEndA σ σ' m := by
+  have ne1 : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hk] at h0; cases h0
+  have e1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+    simp [stUpdA, setObjA, Function.update_of_ne ne1]
+  exact ⟨BodyOKA.ofEntryHT J hsw htime hlast hcur hcsc hcons hrel (fun y' k h => by
+    obtain ⟨y, hy, h1, h2, h3⟩ := hobj y' k h
+    exact ⟨y, by rw [← e1]; exact hy, h1, h2, h3⟩) hrun, hcur⟩
+
 /-- `BodyEndA` across `Restart` and the SC–notification link step (`scNtfnLinkStA`: the SC keeps its refills, the
 notification is no SC and no TCB). -/
 theorem BodyEndA.ofScNtfn (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)

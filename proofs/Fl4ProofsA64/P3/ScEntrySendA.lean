@@ -136,7 +136,7 @@ theorem end_timeslice_sendRecvA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N
     (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (core.num.U64.wrapping_add y 8#u64))
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (H : SchedSRB st Z m κ s σ (specPtr t)) (E0 : StEqA Z.T (L.mem s) σ) (hM : McpRelA Z.T (L.mem s) σ)
+    (H : SchedSRB st Z m κ s σ (specPtr t)) (E0 : StEqA Z.T (L.mem s) σ) (hM : McpRelA Z.T m (L.mem s) σ)
     (hY : YieldRelA Z.T Z.C m (L.mem s) σ)
     (ht : t ∈ Z.T) (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
     (hct : L.curW s = t) (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc) (hname : scNameA m sc = specPtr sc)
@@ -190,7 +190,7 @@ structure ChargeHeadA (Z : XSetsA) (m : McState) (κ : U64 → U64) (used : Tick
   frame : MFrA (st := st) Z m s s2 σ τ
   sr : SchedSRB st Z m κ s2 τ τ.curThread
   stq : StEqA Z.T (L.mem s2) τ
-  mcp : McpRelA Z.T (L.mem s2) τ
+  mcp : McpRelA Z.T m (L.mem s2) τ
   yr : YieldRelA Z.T Z.C m (L.mem s2) τ
   keep : ScChargeKeepA σ τ
   run : schedulable τ.curThread τ = true

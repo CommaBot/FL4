@@ -290,7 +290,7 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
       simp only [ObjKindA.size] at this
       omega
     exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
-  have mcpM : McpRelA Z.T (L.mem su) σu := fun u hu => by
+  have mcpM : McpRelA Z.T m (L.mem su) σu := fun u hu => by
     obtain ⟨y, hy, e⟩ := hQ.mcp u hu
     refine ⟨y, keepO _ _ hy (fun _ _ e => by cases e), ?_⟩
     unfold mcpA at e ⊢

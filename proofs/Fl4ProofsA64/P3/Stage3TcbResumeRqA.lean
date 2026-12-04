@@ -63,7 +63,7 @@ theorem JStage3A.of_stepStkA
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
-    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
+    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
