@@ -1,6 +1,6 @@
 /-
 P3 (AArch64, delete hooks, contract §78): **the Thread finaliser hook** `finHookThreadA : FinHookKA .thread` at
-`W ∧ DelPpTimeA`. A non-final cap is a no-op. A final one runs `thrFront_recA` (stall, `vcpu.detach`,
+`W ∧ DelPpTimeA ∧ SchedValidA`. A non-final cap is a no-op. A final one runs `thrFront_recA` (stall, `vcpu.detach`,
 `unbind_notification`), `thrMid_recA` (timer, SC, `suspend`), `debugRm_recA`, then `fpu_release` (`fpu_recA`). The spec
 side moves the VCPU dissociation to `prepareThreadDelete` (`hComm`).
 
@@ -10,7 +10,6 @@ Premises.
   - `hDetS`: S4's updated frozen `vcpu_detach_stage3TA` at this J7, with `VcpuStateSnapA` / `UserFrSpecA` (record
     edit #6) and `hFrOff`, and no `[J7FrA]` binder;
   - `hComm`, `hKeepB`: S4's `fl4Dissociate_comm_tcbFinA` and `fl4VcpuEndRun_keeps_bindA`;
-  - [J] `hSV`: `SchedValidA σ` at `W` (G1's F8).
 The record edit #6 facts the detach takes are `W`'s `Std6A` (`DelXA6`), carried to the post-state.
 New module.
 -/
@@ -21,6 +20,7 @@ import Fl4ProofsA64.P3.DelScHookA
 import Fl4ProofsA64.P3.DelClockA
 import Fl4ProofsA64.P3.DelRdThA
 import Fl4ProofsA64.P3.DelThrTimeA
+import Fl4ProofsA64.P3.Stage3DelSvThrA
 
 open Aeneas Aeneas.Std Result
 
@@ -285,8 +285,6 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       ((), τ2) ∈ (((do unbindNotification t; unbindFromSc t; suspend t) : SMonad Unit Unit) τ1).1 →
       ((), τ2) ∈ (((do unbindNotification t; unbindFromSc t; suspend t; dissociateVcpuTcb v t) :
         SMonad Unit Unit) τ).1)
-    (hSV : ∀ s a σ G, DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
-      (J7LA st (J7R2A st ar ipa))) s a σ G → SchedValidA σ)
     (hKeepB : ∀ (σ σc σe : State Unit) (t v : ObjRef) (xc : Fl4SpecA64.Tcb),
       (∃ xv, σ.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t) →
       ((), σc) ∈ (fl4CancelRun (Z := Unit) t σ).1 → σc.kheap t = some (.tcb xc) → xc.tcbArch.tcbVcpu = some v →
@@ -294,8 +292,8 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       (∃ xt, σe.kheap t = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) ∧
         (∃ xv, σe.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t)) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
-        (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+        (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
       (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
@@ -304,8 +302,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     cases c <;> simp [finKindA] at hk
     exact ⟨_, rfl⟩
   have eac : ac = .threadCap (specPtr t) := (show absCapA (.Thread t) = ac from hac).symm
-  obtain ⟨hW0, hTime⟩ := hW
-  have hSVσ := hSV _ _ _ _ hW0
+  obtain ⟨⟨hW0, hTime⟩, hSVσ⟩ := hW
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW0
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have unread : ¬ S1aR2Reads (capability.Cap.Thread t) := fun h => h
@@ -540,7 +537,8 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     have hmemA : ((absCapA (.Zombie t capability.ZOMBIE_TCB 7#u64), absCapA .Null), σ7) ∈
         (fl4FinaliseCap (Z := Unit) ac true σ).1 := by rw [ea]; exact hmem
     refine ⟨rfl, trivial, trivial, σ7, G, ⟨true, hf, hmemA⟩, D', hc',
-      fun y hy _ => Or.inl (caps y hy), ⟨fun _ => ⟨W', hTime'⟩, fun h => absurd h hrm⟩, fun h => absurd h hrm,
+      fun y hy _ => Or.inl (caps y hy), ⟨fun _ => ⟨⟨W', hTime'⟩, threadFin_schedValid (specPtr t) true σ ⟨hSVσ, rqDomPrio_of_schedA J.sr⟩ (_, σ7) (eac ▸ hmem)⟩,
+      fun h => absurd h hrm⟩, fun h => absurd h hrm,
       fun _ _ _ _ t' e => ?_⟩
     rw [hc'] at e
     cases e
