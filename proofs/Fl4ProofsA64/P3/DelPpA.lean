@@ -42,6 +42,7 @@ def DelPpTimeA {A : Type} (Clock : A → MachineState → Prop) (a : A) (σ : St
   ValidMachineTimeA σ ∧ Clock a σ.machineState
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S}
@@ -56,7 +57,7 @@ theorem DelXA.stepPpA {s s' : S} {a' : A} {σ σ' : State Unit} {G : MdbGhostA} 
     (D : DStateA st Z.th OS s σ G) (osk : OSKeep st OS s s') (kb : L.ksb s' = L.ksb s)
     (hPA : ParentAdjA st G.chains G.par s) (hBH : BufHold st H OS s) (hCt : CtOff st (L.ksb s) OS s)
     (hFx : DelCapFxA st Z H s) :
-    DStateA st Z.th OS s' σ' G ∧ DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s' a' σ' G := by
+    DStateA st Z.th OS s' σ' G ∧ DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s' a' σ' G := by
   have capE : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => osk.capA hy
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s' y = .Null := fun y hy hn => (capE y hy).trans (D.nul y hy hn)
   have site : DelSiteA st Z.th OS s' σ' G.chains :=
@@ -71,7 +72,7 @@ theorem DelXA.stepPpA {s s' : S} {a' : A} {σ σ' : State Unit} {G : MdbGhostA} 
   have D' : DStateA st Z.th OS s' σ' G :=
     DStateA.ofTA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J'.toJEntTA (D.mdbS.keep osk)
       (ZombiesFinal.recap D.zf fun y hy => Or.inl (capE y hy)) (D.tree.keepO osk) D.sub hnul site
-  exact ⟨D', ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, ParentAdjA.keepOS D.lk osk hPA, J'.zombieNoVcpu,
+  exact ⟨D', ⟨Q, R, hw, Ac, Bf, stack, J'⟩, ParentAdjA.keepOS D.lk osk hPA, J'.zombieNoVcpu,
     bufHold_sameA st hBH capE, ctOff_sameA st hCt kb capE,
     hFx.keepA st D.sub capE⟩
 
@@ -141,9 +142,9 @@ theorem DelXA.stepPpPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
     (D : DStateA st Z.th OS s σ G) (osk : OSKeep st OS s s') (kb : L.ksb s' = L.ksb s)
     (hPA : ParentAdjA st G.chains G.par s) (hBH : BufHold st H OS s) (hCt : CtOff st (L.ksb s) OS s)
     (hFx : DelCapFxA st Z H s) :
-    DStateA st Z.th OS s' σ' G ∧ DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s' a' σ' G := by
+    DStateA st Z.th OS s' σ' G ∧ DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s' a' σ' G := by
   obtain ⟨D1, X1⟩ := DelXA.stepPpA J' D osk kb hPA hBH hCt hFx
-  exact ⟨D1, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J', X'⟩, X1.2⟩⟩
+  exact ⟨D1, ⟨⟨Q, R, hw, Ac, Bf, stack, J', X'⟩, X1.2⟩⟩
 
 /-- **`PPHypDA` for the deletion loop** (module docstring), with `Φ`. -/
 theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
@@ -159,16 +160,16 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
         ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypDA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ) := by
   intro s a σ G D W
   refine WP.spec_mono (preemption_point_actA (st := st) (ar := ar) OS
     (fun s a σ => DStateA st Z.th OS s σ G ∧
-      (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
+      (DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ)) hnd ?_ ?_ ?_ ?_ ?_ s a σ ⟨D, W⟩) ?_
-  · rintro s a σ v s1 ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, -, hBH, hCt, hFx⟩, T⟩ h
+  · rintro s a σ v s1 ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, -, hBH, hCt, hFx⟩, T⟩ h
     have e1 : s1 = L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v := by
       have g := eq_of_spec_fd (obj.ks_set.spec (st := st) s layout.ks.WORK_UNITS v)
       exact okinj (h.symm.trans g)
@@ -192,7 +193,7 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
       exact L.mem_wr_ne al hb (fun h => off (by rw [← h, ev]; omega))) rfl
     obtain ⟨D1, X1⟩ := DelXA.stepPpPA J1 X' D osk kb hPA hBH hCt hFx
     exact ⟨⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, T⟩, fun y hy => osk.capA hy⟩
-  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
+  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
     have har : AR a hw := J.j.1.ar
     refine WP.spec_mono (WP.spec_and
       (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V (hC σ V) (hNow σ)
@@ -230,7 +231,7 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
         (L.mem_wr_ne alT hb (fun h => off' _ d48 (UScalar.eq_of_val_eq h).symm))) kh
     obtain ⟨D1, X1⟩ := DelXA.stepPpPA J1 X' D osk kb hPA hBH hCt hFx
     exact ⟨σ1, h1, ⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, V1, Cl1⟩, k⟩
-  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
+  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
     have har : AR a hw := J.j.1.ar
     refine WP.spec_mono (hirq a σ hw har Cl) ?_
     rintro r ⟨o, ms, h1, h2, h3, h4, h5, h6⟩
@@ -241,9 +242,9 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
     show σ.curTime ≤ ms.lastMachineTime
     rw [h4]
     exact V
-  · rintro s a σ ⟨-, ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, -⟩
+  · rintro s a σ ⟨-, ⟨-, ⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, -⟩
     exact J.scActiveA
-  · rintro s a σ ⟨-, ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, -⟩ hact
+  · rintro s a σ ⟨-, ⟨-, ⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, -⟩ hact
     exact J.sufficientA (hmb a) hact
   · rintro r ⟨k, σ', h | h⟩
     · exact ⟨k, σ', h.2.2.1, Or.inl ⟨h.1, h.2.1, h.2.2.2⟩⟩
@@ -262,9 +263,9 @@ theorem delPp_hookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA 
         ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypDA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7)) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7)) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ) :=
   delPp_hookPA ksKeep_std6A ar hnd P s0 hC hNow hAr hirq hmb
 

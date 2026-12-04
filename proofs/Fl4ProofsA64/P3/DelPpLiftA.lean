@@ -25,6 +25,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {Clock : A → MachineState → Prop}
 
 /-- The time facts across a spec step that keeps the current time and the machine state. -/
@@ -110,15 +111,15 @@ theorem JStage3TA.mapARA (f : ∀ a h, AR a h → AR' a h)
 
 /-- **`DelXA` at a weaker arch relation**. -/
 theorem DelXA.mapARA (f : ∀ a h, AR a h → AR' a h) {G : MdbGhostA}
-    (X : DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
-    DelXA st AR' Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := by
-  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J⟩, h⟩ := X
-  exact ⟨⟨Q, R, hw, Ac, Bf, stack, m, J.mapARA f⟩, h⟩
+    (X : DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) :
+    DelXA st AR' Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G := by
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, J⟩, h⟩ := X
+  exact ⟨⟨Q, R, hw, Ac, Bf, stack, J.mapARA f⟩, h⟩
 
 /-- The arch relation of a `DelXA` state at its (existential) hardware root. -/
-theorem DelXA.arA {G : MdbGhostA} (X : DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
+theorem DelXA.arA {G : MdbGhostA} (X : DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) :
     ∃ hw, AR a hw := by
-  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -⟩ := X
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, J⟩, -⟩ := X
   exact ⟨hw, J.j.1.ar⟩
 
 end

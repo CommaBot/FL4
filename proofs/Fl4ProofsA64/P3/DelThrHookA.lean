@@ -216,6 +216,7 @@ private theorem thrSpecA {t : ObjRef} {σ σ1 σ2 σ5 σ6 σ7 : State Unit}
     exact he
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {Clock : A → Fl4SpecA64.MachineState → Prop}
@@ -292,9 +293,9 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       (∃ xt, σe.kheap t = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) ∧
         (∃ xv, σe.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t)) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
@@ -303,7 +304,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     exact ⟨_, rfl⟩
   have eac : ac = .threadCap (specPtr t) := (show absCapA (.Thread t) = ac from hac).symm
   obtain ⟨⟨hW0, hTime⟩, hSVσ⟩ := hW
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW0
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW0
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have unread : ¬ S1aR2Reads (capability.Cap.Thread t) := fun h => h
   rw [fin_cap_eq_obj (by simp)]
@@ -323,7 +324,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hf trivial, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
-    · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
+    · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, 
         J.mapJ7A fun _ _ => trivial, X⟩, hPA, hZT, hBH, hCT, hFx⟩, hTime⟩⟩
     · exact fun _ => ⟨⟨delRdA_other (fun r g h => by rw [hc] at h; cases h) (fun r g h => by rw [hc] at h; cases h)
         (fun v h => by rw [hc] at h; cases h), rdThA_of_nonfinalA D.toFinStA hsl fun t' e h => by
@@ -519,9 +520,9 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       rw [e1, e2]; exact h0
     have Zt : ZombieTcbNoVcpuA st OS s7 := J8.zombieNoVcpu
     have hPA' : ParentAdjA st G.chains G.par s7 := ParentAdjA.keepOS D.lk osk hPA
-    have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+    have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s7 a5 σ7 G :=
-      ⟨⟨kb.trans hcore.1, (w7.2.1.trans (cpu6.trans cpu2)).trans hcore.2⟩, ⟨Q6, R6, hw2, Ac6, Bf, stack6, m, J8, X8.ghostA Z.G Z.Q Z.R Z.hw⟩, hPA', Zt,
+      ⟨⟨kb.trans hcore.1, (w7.2.1.trans (cpu6.trans cpu2)).trans hcore.2⟩, ⟨Q6, R6, hw2, Ac6, Bf, stack6, J8, X8.ghostA Z.G Z.Q Z.R Z.hw⟩, hPA', Zt,
         bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
     have hrm : ¬ RmOKA (capability.Cap.Zombie t capability.ZOMBIE_TCB 7#u64) (cslotAddrA sl) := by
       rintro (h | ⟨p, zt, k, e, h⟩)

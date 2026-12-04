@@ -19,6 +19,7 @@ local notation "wa" => core.num.U64.wrapping_add
 noncomputable section
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat}
@@ -33,7 +34,7 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
     {s : S} {a : A} {σ : State Unit} {G : MdbGhostA} {sl : CslotPtr} {p b0 : U64} {b1 b2 b3 b4 : Bool}
     {ac : Fl4SpecA64.Cap} {f : Bool}
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
+    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Endpoint p b0 b1 b2 b3 b4)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Endpoint p b0 b1 b2 b3 b4) ac)
     (hf : f = true ↔ isFinalCap' ac σ) (h1 : fl4A64Platform.numNodes = 1) :
@@ -44,13 +45,13 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
         DStateA st Z.th OS r.2.1 σ' G' ∧ capA st r.2.1 (cslotAddrA sl) = .Endpoint p b0 b1 b2 b3 b4 ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y = capA st s y ∨
           (capA st r.2.1 y = .Null ∧ ¬ IsZombieA (capA st s y))) ∧
-        WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+        WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
           r.1.1 (cslotAddrA sl) r.2.1 r.2.2 σ' G' ∧
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by
   have eac : ac = absCapA (.Endpoint p b0 b1 b2 b3 b4) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .ep := (J.capTy _ hOSx).1 p b0 b1 b2 b3 b4 hc
   have unread : ¬ S1aR2Reads (capability.Cap.Endpoint p b0 b1 b2 b3 b4) := fun h => h
@@ -79,7 +80,7 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
     have rr := rd s a σ G _ m hc J.j7
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hf, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
-    · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
+    · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, 
         J.mapJ7A fun _ _ => trivial, X⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
     · exact fun _ => ⟨rr.2.1, m, rr.2.2⟩
   · -- final
@@ -99,8 +100,8 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
       exact mem_bindA.2 ⟨((), σ3), h3, rfl⟩
     have D' : DStateA st Z.th OS s' σ3 G := DStateA.keepOSA (Z := { Z with G := G, Q := Q', R := R', hw := hw }) D J' k
     have rr := rd s' a' σ3 G _ m hc' J'.j7
-    have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s' a' σ3 G :=
-      ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial, (k6 D.sub (X.ghostA G Q R hw)).ghostA Z.G Z.Q Z.R Z.hw⟩,
+    have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s' a' σ3 G :=
+      ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac, Bf, stack, J'.mapJ7A fun _ _ => trivial, (k6 D.sub (X.ghostA G Q R hw)).ghostA Z.G Z.Q Z.R Z.hw⟩,
         ParentAdjA.keepOS D.lk k hPA,
         ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun t ht => vc t (J.tcbs ▸ ht)) hZT,
         bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
@@ -116,8 +117,8 @@ theorem finHookEpA {ipa : U64} (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .endpoint ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   obtain ⟨p, b0, b1, b2, b3, b4, rfl⟩ : ∃ p b0 b1 b2 b3 b4, c = .Endpoint p b0 b1 b2 b3 b4 := by

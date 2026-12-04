@@ -122,13 +122,15 @@ theorem DeadExtA.ofA (HS : SpecSlotA σ σ') (tw : ∀ t ∈ Z.T, L.mem r (wa t 
     (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS .pool r p)
     (ht : ∀ t ∈ Z.T, DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64)
     (vw : ∀ v ∈ Z.V, L.mem r (wa v 24#u64) = L.mem s (wa v 24#u64))
-    (hd24 : ∀ v ∈ Z.V, DeadA st OS .vcpu r v → L.mem s (wa v 24#u64) = 0#u64) :
+    (hd24 : ∀ v ∈ Z.V, DeadA st OS .vcpu r v → L.mem s (wa v 24#u64) = 0#u64)
+    (hrt : ∀ q ∈ Rp, DeadA st OS .reply r q → ∀ y, σ.kheap (specPtr q) = some (.reply y) → y.replyTcb = none) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' where
   vcpu v hvm hd x e := hv v hvm hd x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h))
   reply := hr
   asid i p e := ha i p (by rw [← HS.asid]; exact e)
   tvcpu t htm hd := (tw t htm).trans (ht t htm hd)
   vcDeadRun v hvm hd := (vw v hvm).trans (hd24 v hvm hd)
+  replyTcb q hq hd y e := hrt q hq hd y (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h))
 
 /-- No object dies (swap, zombie write). -/
 theorem DeadExtA.stepA (o : DeadExtA st Z OS Rp stack s σ) (HS : SpecSlotA σ σ')
@@ -139,6 +141,7 @@ theorem DeadExtA.stepA (o : DeadExtA st Z OS Rp stack s σ) (HS : SpecSlotA σ �
     (fun q hq hd => o.reply q hq (h _ _ hd))
     (fun i p e hd => o.asid i p e (h _ _ hd))
     (fun t ht hd => o.tvcpu t ht (h _ _ hd)) vw (fun v hv hd => o.vcDeadRun v hv (h _ _ hd))
+    (fun q hq hd => o.replyTcb q hq (h _ _ hd))
 
 /-- An object dead after the emptying of `x` was dead before, or was named by `x`'s cap. -/
 theorem DeadA.of_emptyA {x p : U64} {k : DKindA} (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
@@ -161,10 +164,12 @@ theorem DeadExtA.emptyA {x : U64} (o : DeadExtA st Z OS Rp stack s σ) (HS : Spe
     (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → NamesDA .pool p (capA st s x) →
       ¬ DeadA st OS .pool r p)
     (ht : ∀ t ∈ Z.T, NamesDA .tcb t (capA st s x) → DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64)
-    (hd24 : ∀ v ∈ Z.V, NamesDA .vcpu v (capA st s x) → DeadA st OS .vcpu r v → L.mem s (wa v 24#u64) = 0#u64) :
+    (hd24 : ∀ v ∈ Z.V, NamesDA .vcpu v (capA st s x) → DeadA st OS .vcpu r v → L.mem s (wa v 24#u64) = 0#u64)
+    (hrt : ∀ q ∈ Rp, NamesDA .reply q (capA st s x) → DeadA st OS .reply r q →
+      ∀ y, σ.kheap (specPtr q) = some (.reply y) → y.replyTcb = none) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' := by
   refine DeadExtA.ofA HS tw (fun v hvm hd => ?_) (fun q hq hd => ?_) (fun i p e hd => ?_) (fun t htm hd => ?_) vw
-    (fun v hvm hd => ?_)
+    (fun v hvm hd => ?_) (fun q hq hd => ?_)
   · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.vcpu v hvm h
     · exact hv v hvm n hd
@@ -180,6 +185,9 @@ theorem DeadExtA.emptyA {x : U64} (o : DeadExtA st Z OS Rp stack s σ) (HS : Spe
   · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.vcDeadRun v hvm h
     · exact hd24 v hvm n hd
+  · rcases DeadA.of_emptyA hcap hd with h | n
+    · exact o.replyTcb q hq h
+    · exact hrt q hq n hd
 
 /-! ## TCB zombies have no VCPU -/
 

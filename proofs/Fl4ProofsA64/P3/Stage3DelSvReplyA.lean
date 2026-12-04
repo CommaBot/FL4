@@ -232,6 +232,7 @@ theorem ntfnFin_schedValidA {S : Type} {st : machine.Store S} [L : LawfulStore s
   exact blocked_of_codeA R'.st (Or.inr (Or.inr (hall t ht).1))
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {Clock : A → MachineState → Prop} {s0 : S}
@@ -244,8 +245,8 @@ theorem finHookReplyKA (s0 : S) (hA : P0.ArchTotal ar) (h1 : fl4A64Platform.numN
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
     FinHookKA st .reply ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D W hsl hc hk hg hac hf
   obtain ⟨p, g, rfl⟩ : ∃ p g, c = .Reply p g := by
@@ -262,8 +263,8 @@ theorem finHookReplySvA (Da : DelArchA st ar AR Clock) (s0 : S) (hA : P0.ArchTot
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
     FinHookKA st .reply ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .reply → CapEqA c ac →
       ∃ p g, c = .Reply p g ∧ ac = absCapA c := by
     intro c ac hk hac
@@ -278,7 +279,7 @@ theorem finHookReplySvA (Da : DelArchA st ar AR Clock) (s0 : S) (hA : P0.ArchTot
       (finHookReplyKA s0 hA h1 Rv hCs hmb hmax htu) s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
   · intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
     obtain ⟨p, g, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, sv⟩, -⟩ := hW
+    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, sv⟩, -⟩ := hW
     have hH : H p = some .reply := (J.capTy _ (D.mem_slot hsl)).2.2.1 p g hc
     have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
     simp only [absCapA] at hmem
@@ -337,8 +338,8 @@ theorem finHookIrqSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .irqHandler ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .irqHandler → CapEqA c ac →
       ∃ irq, c = .IrqHandler irq ∧ ac = absCapA c := by
@@ -363,7 +364,7 @@ theorem finHookIrqSvA (Da : DelArchA st ar AR Clock) (s0 : S)
       (finHookIrqA s0 Rv F hCs hmb hmax htu h1) s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
   · intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
     obtain ⟨irq, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, sv⟩, -⟩ := hW
+    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, sv⟩, -⟩ := hW
     simp only [absCapA] at hmem
     rw [fl4FinaliseCap_plainA (by intro h; exact h)] at hmem
     unfold finaliseCap at hmem

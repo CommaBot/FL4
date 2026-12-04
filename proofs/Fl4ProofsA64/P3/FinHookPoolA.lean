@@ -25,6 +25,7 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
@@ -37,8 +38,8 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .asidPool ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -58,7 +59,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   simp only [CapWfA] at hwf
   obtain ⟨h16, hb0⟩ := hwf
   have eac : ac = absCapA (.AsidPool ptr base) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
@@ -109,7 +110,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
-    · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
+    · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, 
         J.mapJ7A fun _ _ => trivial, X⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
     · refine fun _ => ⟨⟨rdOther _ _ _ hc fun p b' h hfin' => ?_, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks,
         fu, ual, vcu, PoolSet st Pp2 s, Tb2, Te, Kt, Lv2, Re, bits, hdel, sep, KLv, ktK, hik.kt, fun y hy => hik.hdr y hy.1⟩
@@ -129,8 +130,8 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       simp only [absCapA]
       rw [fl4FinaliseCap_plainA (by intro h; exact h)]
       exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
-    have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
-      ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, Jx, X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
+    have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
+      ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, Jx, X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
     have hi0eq : i = i0 := UScalar.eq_of_val_eq (by omega)
     subst hi0eq
     refine ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),

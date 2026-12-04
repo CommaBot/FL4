@@ -5,7 +5,7 @@ entry**, `JSyscallA → JStage3A` (frozen text `handoff/delh-twintop-stmt.lean`)
 * **`DelWTopA`** / **`DelWxTopA`**: the deletion's `W` / `Wx`
   (the loop at `J7R2A` / at the relaxed `J7R2tA`, with the time facts `DelPpTimeA`); the Preempted outcome's `Wp` is
   `W`.
-* **`CnodeDelOutA`**: the outcome (twin of `InvPostDA`, ending at `JStage3A`).
+* **`CnodeDelOutA`**: the outcome (twin of `InvPostDA`, ending at `JStage3A` at the entry's `McState` `m`, §91).
 * **`JSyscallA.cnodeDeleteA`**, **`JSyscallA.cnodeRevokeA`**: `cnode_{delete,revoke}_refinesWA` at `W`, and A64 P1's
   whole-decode `cnode.decode.rvDelQAt` (`DelIn` from `JStage3A.delIn`, `FinKZ` from R2) for `SysL` / `SymL` at the
   final state; the final state's `W` record goes back to `JStage3A` by `DelXA6.toStage3A`.
@@ -32,6 +32,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -40,24 +41,24 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 variable (st) in
 /-- **`W`** of the deletion's `DelHypsA`: the loop at `J7R2A` with the time facts. -/
 def DelWTopA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (ar : machine.Arch A) (ipa : U64)
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64)
     (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : DelWA S A := fun s a σ G =>
-  DelJWQA st s0 (DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G ∧
+  DelJWQA st s0 (DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G ∧
     DelPpTimeA Clock a σ
 
 variable (st) in
 /-- **`Wx`**: as `W` with the relaxed R2 (`J7R2tA`), the window of the emptying. -/
 def DelWxTopA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat)
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState)
     (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : DelWA S A := fun s a σ G =>
-  DelJWQA st s0 (DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s a σ G ∧
+  DelJWQA st s0 (DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s a σ G ∧
     DelPpTimeA Clock a σ
 
 variable (st) in
 /-- **The outcome of a CNode Revoke / Delete at a syscall entry** (twin of `InvPostDA`, ending at `JStage3A`). -/
 def CnodeDelOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64)
-    (n : Nat) (ar : machine.Arch A) (ipa : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
     (msp : Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation) :
     core.result.Result Unit error.Exc × S × A → Prop
   | (r, s3, a3) =>
@@ -67,25 +68,25 @@ def CnodeDelOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp 
       ((r = .Ok () ∧ (.ok (), σ3) ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1) ∨
         (r = .Err .Preempted ∧ (.error (), σ3) ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)) ∧
       ∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
-        (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64) (m' : Fl4SpecA64.McState),
+        (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
         JStage3A st AR { Z with G := G', Q := Q, R := R, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
-          (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m'
+          (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m
 
 /-- **From the deletion's post at `W = Wp = DelWTopA` and `SysL` / `SymL` at the final state, the outcome**. -/
 theorem cnodeDelOut_ofA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {ipa : U64} {s0 : S}
     {msp : Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation} {r : core.result.Result Unit error.Exc} {s3 : S}
     {a3 : A}
-    (h : InvPostDA st AR Z OS σ msp s a (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0) (r, s3, a3))
+    (h : InvPostDA st AR Z OS σ msp s a (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0) (r, s3, a3))
     (sysl : SysL st H Z.Cs OS ia ie s3) (symL : SymL st H Z.Cs s3) :
-    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa s a σ msp (r, s3, a3) := by
+    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa s a σ msp (r, s3, a3) := by
   rcases h with ⟨e, hr, hs, ha, e', hrun, herr⟩ | ⟨inv, hinv, σ1, hset, σ', G', hres, -, hW⟩
   · exact Or.inl ⟨e, e', hr, hs, ha, hrun, herr⟩
-  · have hW' : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0 s3 a3 σ' G' := by
+  · have hW' : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s3 a3 σ' G' := by
       rcases hres with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact hW
     obtain ⟨⟨-, X, sv⟩, -⟩ := hW'
-    obtain ⟨Q, R, hw, Ac', Bf', stack', m', J'⟩ := X.toStage3A sysl symL sv
-    exact Or.inr ⟨inv, σ1, σ', G', hinv, hset, hres, Q, R, hw, Ac', Bf', stack', m', J'⟩
+    obtain ⟨Q, R, hw, Ac', Bf', stack', J'⟩ := X.toStage3A sysl symL sv
+    exact Or.inr ⟨inv, σ1, σ', G', hinv, hset, hres, Q, R, hw, Ac', Bf', stack', J'⟩
 
 /-- **`SysL` and `SymL` after `cnode::decode` at label 21 / 22** (A64 P1's `cnode.decode.rvDelQAt`, its `DelIn` /
 `FinKZ` read off the syscall entry's record). -/
@@ -128,11 +129,11 @@ theorem JSyscallA.cnodeDeleteA (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m :
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
     (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
     (Hk : DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s)
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s) Rd Rz)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) Rd Rz)
     (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-      DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s
+      DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s
         (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
     (hl : lbl.val = 22) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
@@ -141,7 +142,7 @@ theorem JSyscallA.cnodeDeleteA (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m :
     (hcap : capA st s slot = cap) (excaps : List Fl4SpecA64.Cap)
     {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
     (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
-    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa s a σ
+    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hl' : lbl = fl4_abi.label.CNodeDelete := by rw [u64_eq_iffA]; simp [hl]
@@ -165,13 +166,13 @@ theorem JSyscallA.cnodeRevokeA (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m :
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
     (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
     (Hk : DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s)
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s) Rd Rz)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) Rd Rz)
     (hPA : ∀ s' a' σ' G', DStateA st Z.th OS s' σ' G' →
-      DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s s' a' σ' G' → ParentAdjA st G'.chains G'.par s')
+      DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s s' a' σ' G' → ParentAdjA st G'.chains G'.par s')
     (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-      DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s
+      DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s
         (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
     (hl : lbl.val = 21) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
@@ -180,7 +181,7 @@ theorem JSyscallA.cnodeRevokeA (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m :
     (hcap : capA st s slot = cap) (excaps : List Fl4SpecA64.Cap)
     {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
     (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
-    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa s a σ
+    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hl' : lbl = fl4_abi.label.CNodeRevoke := by rw [u64_eq_iffA]; simp [hl]

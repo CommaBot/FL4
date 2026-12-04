@@ -14,7 +14,10 @@ the facts `JStage3TA` does not state.
 * **`JStage3TA.vcw_offStepNA`** (every VCPU word is off the scheduler / IPC-object footprint) and
   **`Std6A.schedStepA`**: `Std6A` across a scheduler or IPC-object step.
 * **`DelXA6.toStage3A`**: a loop state recovers `JStage3A`, given A64 P1's `SysL` / `SymL` at the state and
-  `SchedValidA` (neither is part of the loop record).
+  `SchedValidA` (neither is part of the loop record), at the loop's `McState` `m`.
+
+The loop records (`DelXA` / `DelXPA` / `DelXA6`) take the entry's `McState` `m` as a parameter (contract §91): deletion
+keeps it, so the record comes back at the same `m`.
 
 No named premise. New module.
 -/
@@ -58,9 +61,10 @@ structure Std6A (Z : XSetsA) (H : Heap) (OS : Set U64) (Bf : Set (U64 × Fl4Spec
 /-- **`DelXA` with a further clause `Φ`** on the buffer pairs, the store and the spec state, inside the existential. -/
 def DelXPA (Φ : Set (U64 × Fl4SpecA64.Word) → S → Fl4SpecA64.State Unit → Prop)
     (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (J5 J7 : JSlotA S) : DelWA S A :=
+    fun s a σ G =>
   (∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64),
     JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
       s a σ m ∧ Φ Bf s σ) ∧
   ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧
@@ -69,18 +73,18 @@ def DelXPA (Φ : Set (U64 × Fl4SpecA64.Word) → S → Fl4SpecA64.State Unit �
 
 /-- **The deletion loop's record with `Std6A`** (module docstring). -/
 def DelXA6 (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A :=
-  DelXPA st (Std6A st Z H OS) AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (J5 J7 : JSlotA S) : DelWA S A :=
+  DelXPA st (Std6A st Z H OS) AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7
 
 variable {st} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s s' : S} {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
   {G : MdbGhostA}
 
-theorem DelXA6.toDelXA (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
-    DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := by
-  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, rest⟩ := h
-  exact ⟨⟨Q, R, hw, Ac, Bf, stack, m, J⟩, rest⟩
+theorem DelXA6.toDelXA (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G) :
+    DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J5 J7 s a σ G := by
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, rest⟩ := h
+  exact ⟨⟨Q, R, hw, Ac, Bf, stack, J⟩, rest⟩
 
 /-- **Entry**: `JStage3A` has them all. -/
 theorem Std6A.ofJA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
@@ -359,16 +363,16 @@ def Std6KeepA (st : machine.Store S) [LawfulStore st] (Z : XSetsA) (H : Heap) (O
 
 /-- **A loop state back at `JStage3A`** (module docstring). -/
 theorem DelXA6.toStage3A {R7 : Set U64 → JSlotA S}
-    (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7) s a σ G)
+    (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st R7) s a σ G)
     (sysl : SysL st H Z.Cs OS ia ie s) (symL : SymL st H Z.Cs s) (sv : SchedValidA σ) :
     ∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64),
       JStage3A st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
         (J5A st) (J7A st R7) s a σ m := by
-  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, -, -, -, -, fx⟩ := h
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, J, X⟩, -, -, -, -, fx⟩ := h
   have J' : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
       (J5A st) (J7A st R7) s a σ m := { J with j7 := J7LA.toA J.j7 sysl.userOffFr }
-  exact ⟨Q, R, hw, Ac, Bf, stack, m, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK
+  exact ⟨Q, R, hw, Ac, Bf, stack, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK
     X.zwf sv X.utWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
 
 end

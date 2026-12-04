@@ -32,10 +32,13 @@ theorem utRt_deadExtA {Z Z' : XSetsA} {OS OS' Rp Rp' : Set U64} {stack stack' : 
       L.mem s' (wa t 3664#u64) = 0#u64)
     -- old VCPUs keep their run-caller word; new ones have none
     (hW : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) ∨
-      L.mem s' (wa v 24#u64) = 0#u64) :
+      L.mem s' (wa v 24#u64) = 0#u64)
+    -- old replies keep their object; new ones have no caller
+    (hY : ∀ r ∈ Rp', ∀ y, σ'.kheap (specPtr r) = some (.reply y) →
+      (r ∈ Rp ∧ σ.kheap (specPtr r) = some (.reply y)) ∨ y.replyTcb = none) :
     DeadExtA st Z' OS' Rp' stack' s' σ' := by
   refine ⟨fun v hv d y e => ?_, fun r hr d c hc g => ?_, fun i q e d => ?_,
-    utRt_tvcpuA h.tvcpu (fun t _ => mono .tcb t) hT, fun v hv d => ?_⟩
+    utRt_tvcpuA h.tvcpu (fun t _ => mono .tcb t) hT, fun v hv d => ?_, fun r hr d y e => ?_⟩
   · rcases hV v hv with ⟨old, k⟩ | k
     · exact h.vcpu v old (mono _ _ d) y (k.symm.trans e)
     · exact k y e
@@ -45,6 +48,9 @@ theorem utRt_deadExtA {Z Z' : XSetsA} {OS OS' Rp Rp' : Set U64} {stack stack' : 
     exact h.asid i q e (mono _ _ d)
   · rcases hW v hv with ⟨old, k⟩ | k
     · rw [k]; exact h.vcDeadRun v old (mono _ _ d)
+    · exact k
+  · rcases hY r hr y e with ⟨old, k⟩ | k
+    · exact h.replyTcb r old (mono _ _ d) y k
     · exact k
 
 /-- `bufOff`: no new buffer words. `hbw`: a tracked buffer word is off every new `OS` slot, VSpace word, table page

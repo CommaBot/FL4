@@ -198,6 +198,7 @@ theorem scFin_schedValid (p : ObjRef) (hni : p ≠ idleScPtr) (c : Word) (f : Bo
   exact HT.when (fun _ => setInactive_unbound p) (fun h => absurd rfl h)
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {Clock : A → MachineState → Prop} {s0 : S}
@@ -210,15 +211,15 @@ theorem finHookScSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .schedContext ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .schedContext → CapEqA c ac →
       ∃ p b, c = .SchedContext p b ∧ ac = absCapA c := by
     intro c ac hk hac
     cases c <;> simp [finKindA] at hk
     exact ⟨_, _, rfl, hac.symm⟩
   have H0 := finHookScA (st := st) (ar := ar) (AR := AR) (Z := Z) (H := H) (OS := OS) (U := U) (Pp := Pp)
-    (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie) (N := N) (E := E) (Rp := Rp) (κ := κ) (n := n) (ipa := ipa)
+    (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie) (N := N) (E := E) (Rp := Rp) (κ := κ) (n := n) (m := m) (ipa := ipa)
     s0 Rv hA hCs hmax htu h1
   refine FinHookKA.topA (FinHookKA.timeA H0 ?_ Da.clockFr ?_) ?_
   · intro c ac d σ x σ' hck hac hmem
@@ -234,10 +235,10 @@ theorem finHookScSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     simp only [absCapA] at t
     exact t σ (x, σ') hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
-    exact FinHookKA.clockOfA (C := fun a => Clock a σ.machineState) (finHookScA (ipa := ipa) s0 Rv hA hCs hmax htu h1) s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
+    exact FinHookKA.clockOfA (C := fun a => Clock a σ.machineState) (finHookScA (m := m) (ipa := ipa) s0 Rv hA hCs hmax htu h1) s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
   · intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
     obtain ⟨p, b, rfl, rfl⟩ := cap c ac hk hac
-    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩, sv⟩, -⟩ := hW
+    obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac, Bf, stack, J, -⟩, -⟩, sv⟩, -⟩ := hW
     have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
     have hH : H p = some (.sc b.val) := (J.capTy _ hOSx).2.2.2.1 p b hc
     have hni := J.ciSc _ hOSx p b hc
