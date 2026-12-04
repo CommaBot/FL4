@@ -43,7 +43,7 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
       Out ∨
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out ∨
-    TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out ∨
     ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
