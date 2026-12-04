@@ -10,8 +10,8 @@ come from `receive_ipc.rpw`.
 * **`JSyscallA.recvPushA`**: `HRecvPostA`.
 
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
-`FaultOKA` (`hsndF`; so no timeout fault, the sender holding an SC), holds an SC and is a call or faulted sender with
-grant or grant-reply (`hsnd`); the REPLY register names a reply object `rr` linked to no thread
+`FaultOKA`, or a timeout fault (`hsndF`; the timeout sender holds an SC, nothing is donated: `can_donate = false`),
+holds an SC and is a call or faulted sender with grant or grant-reply (`hsnd`); the REPLY register names a reply object `rr` linked to no thread
 (`hcapR`, `hunl`); `can_reply = true`; no bound notification, or one that is not
 active and (when blocking) whose SC is not the receiver's (`BndOKA`); `numNodes = 1`.
 The receiver, the current thread, always holds an SC (`CurInvA.tcb`), so a reply push in `handle_recv` never donates.
@@ -19,6 +19,7 @@ The receiver, the current thread, always holds an SC (`CurInvA.tcb`), so a reply
 -/
 import Fl4ProofsA64.P3.Stage3RecvSendA
 import Fl4ProofsA64.P3.Stage3RecvPushFpA
+import Fl4ProofsA64.P3.Stage3RecvTmoPushFpA
 import Fl4ProofsA64.P3.Stage3RecvPollA
 import Fl4ProofsA64.P3.Stage3IpcGlueUA
 open Aeneas Aeneas.Std Result
@@ -140,7 +141,8 @@ theorem JSyscallA.recvPushA
       (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
         ipcBufOfA false y = none ∨
         unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
-      ∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) :
+      (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
+      ∃ b, y.tcbFault = some (.timeout b)) :
     HRecvPostA st AR ar hPl.ipa s a m blk true σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -182,13 +184,11 @@ theorem JSyscallA.recvPushA
   obtain ⟨e', dd, hsst⟩ := tsCode_four (rs.st.symm.trans hs4)
   obtain ⟨hssc, hsnd'⟩ := hsnd xs xt hks hkc
   obtain ⟨hcall, hgr⟩ := hsnd' e' dd hsst
-  have hcaseF : ∀ e'' dd', xs.tcbState = .blockedOnSend e'' dd' →
-      (xs.tcbFault = none ∧ (dd'.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
-      ∃ f, xs.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f :=
-    fun e'' dd' h => (hsndF xs xt hks hkc).imp (fun g => ⟨g.1, g.2 e'' dd' h⟩) id
-  have hX : XferCaseA xs dd.senderCanGrant :=
-    (hcaseF _ _ hsst).imp id fun ⟨f, hf, _⟩ => ⟨f, hf⟩
+  have hX : XferCaseA xs dd.senderCanGrant := by
+    rcases hsndF xs xt hks hkc with g | ⟨f, hf, -⟩ | ⟨b, hb⟩
+    · exact Or.inl ⟨g.1, g.2 e' dd hsst⟩
+    · exact Or.inr ⟨f, hf⟩
+    · exact Or.inr ⟨_, hb⟩
   have htsc : xt.tcbSchedContext ≠ none := by
     -- the receiver is the current thread, which holds the current SC: a reply push to it never donates
     obtain ⟨x, hx, hxs, -⟩ := J.curInv.tcb
@@ -216,10 +216,45 @@ theorem JSyscallA.recvPushA
   have hal := J.toJStage3A.bufAlign0A htZ hkt true
   have hoff := J.toJStage3A.slotOffEwA
   -- FL4 and the spec: `receive_from_sender`
-  have push := receive_from_sender_pushNoDon_fpA (st := st) (ar := ar) a J.sr J.ipcPlace J.iplaced.e J.ep J.reply
-    J.sr.place J.j.1.st J.j.1.cv J.bufCover J.bufNative hoff htZ hkt hnb htsc hp hk hsdT hks hssc hu
-    hcaseF hrr hsnd'
-    (fun u e => absurd e (J.noSwitch u)) hsdi
+  have push : endpoint.receive_from_sender st ar s a t p rr ⦃ out => out.2 = a ∧
+      ∃ σ', specRecvSendA (specPtr t) (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ = ({((), σ')}, False) ∧
+        EpStateRel Z.T E Rp Bf (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
+        ReplyStackRelA (L.mem out.1) Rp Z.C σ' (scNameA m) stack ∧
+        WritesIn st s out.1 (RecvPushFpA st Z m Rp Bf σ s t p sd) ⦄ := by
+    by_cases htm : ∃ b, xs.tcbFault = some (.timeout b)
+    · -- a timeout fault of a sender with an SC: `update_consumed` writes the SC, nothing is donated
+      obtain ⟨bd, hf⟩ := htm
+      have hTO : TimeoutScOpA st ar Z.T E Rp Bf (IpcSchedRelA st Z m κ)
+          (fun u => ∀ c < fl4A64Platform.numNodes, specPtr u ≠ m.idleThreadOf c) :=
+        (ipcSchedOpsA (ar := ar) J.iplaced J.ipcPlace hcm hmb hmax htu).2.2.2.1
+      have hni := J.toJStage3A.idleNoFault.notIdle hks hf
+      obtain ⟨x0, hx0, hp0⟩ := J.sr.sch.tcb sd hsdT
+      have hscT : xs.tcbSchedContext = optScA m (L.mem s (scA sd)) :=
+        (congrArg Tcb.tcbSchedContext (KernelObject.tcb.inj (Option.some.inj (hks.symm.trans hx0)))).trans hp0
+      have hsc0 : L.mem s (scA sd) ≠ 0#u64 := fun h => hssc (by rw [hscT, h, optScA, if_pos rfl])
+      have hname := J.sr.scName_of_notIdle hsdT hsc0 hni
+      have hsc' : xs.tcbSchedContext = some (specPtr (L.mem s (scA sd))) := by
+        rw [hscT, optScA, if_neg hsc0]
+        exact congrArg some hname
+      obtain ⟨y, k, hy, -⟩ := J.sr.inv.back _ xs _ hks hsc'
+      have hscW : ∀ b : U64, (L.mem s (scA sd)).val ≤ b.val ∧
+          b.val < (L.mem s (scA sd)).val + 2 ^ (k + minSchedContextBits) → MWrA (st := st) Z m σ s b :=
+        fun b hb => Or.inl ⟨_, J.sr.rest.scMem sd hsdT hsc0, y, k, by rw [hname]; exact hy, hb⟩
+      exact receive_from_sender_pushTmoFpA (st := st) (ar := ar) a J.sr J.ipcPlace J.iplaced.e J.ep J.reply
+        J.sr.place J.j.1.st J.j.1.cv J.bufCover J.bufNative hoff htZ hkt hnb htsc hal hp hk hsdT hks hf hTO hni hsc0
+        hsc' hy hscW hrr (fun e'' dd' h => (hsnd' e'' dd' h).2)
+    · have hcaseF : ∀ e'' dd', xs.tcbState = .blockedOnSend e'' dd' →
+          (xs.tcbFault = none ∧ (dd'.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+            unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
+          ∃ f, xs.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f :=
+        fun e'' dd' h => by
+          rcases hsndF xs xt hks hkc with g | g | g
+          · exact Or.inl ⟨g.1, g.2 e'' dd' h⟩
+          · exact Or.inr g
+          · exact absurd g htm
+      exact receive_from_sender_pushNoDon_fpA (st := st) (ar := ar) a J.sr J.ipcPlace J.iplaced.e J.ep J.reply
+        J.sr.place J.j.1.st J.j.1.cv J.bufCover J.bufNative hoff htZ hkt hnb htsc hp hk hsdT hks hssc hu
+        hcaseF hrr hsnd' (fun u e => absurd e (J.noSwitch u)) hsdi
   obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, heq, E2, ⟨Q, Rl, sr2⟩, reply2, wn⟩ := exists_of_specA push
   simp only at ha2 E2 sr2 reply2 wn
   subst ha2
