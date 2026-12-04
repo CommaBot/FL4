@@ -5,6 +5,7 @@ labels, MSI and foreign labels).
 * `irqTailA`: the target part FL4's four issue paths share (`is_irq_active`, `lookup_target_slot`,
   `ensure_empty_slot`, then the continuation); **`irqTail_errA`**: an `Err` of it is either the spec's
   `fl4IrqTarget` error or the spec target succeeds and the error is the continuation's.
+* `issueHead_errA`, `issueRange_errA`, `issueEnd_errA`, `issueSpec_errA`: the parts the three issue labels share.
 * **`DecErrSpecPA.irqControl`**.
 
 Named premises: [P] `MaxSpi`, [P] `IrqPlatA`. New module.
@@ -20,6 +21,10 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 Fl4Pro
   Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.OuterEntry Fl4Spec Fl4SpecA64 Classical
 
 noncomputable section
+
+/-- The conclusion of `DecErrSpecPA` for a spec decode `msp`. -/
+def DecErrConclA {α : Type} (σ : Fl4SpecA64.State Unit) (x : error.Exc) (msp : Fl4SpecA64.SEMonad Unit α) : Prop :=
+  ∃ (e2 : error.SysError) (e' : Fl4SpecA64.SyscallError), x = .Sys e2 ∧ VsErrRelA x e' ∧ (.error e', σ) ∈ (msp.run σ).1
 
 /-- The IRQControl caps. -/
 def IrqCtlCapA : capability.Cap → Prop
@@ -195,6 +200,129 @@ theorem irqTail_errA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
         rw [pre, run_bind_okD hlt, run_bind_okD hee]
         rfl
 
+/-- The checks of the spec issue decode that fail, in order. -/
+def IssueFailA (σ : State Unit) (kind : Nat) (irqW cpu index depth : Data) (cp : Cap) (e' : SyscallError) : Prop :=
+  (irqW > fl4A64Platform.maxSpi ∧ e' = .rangeError 0 fl4A64Platform.maxSpi) ∨
+    (¬ irqW > fl4A64Platform.maxSpi ∧
+      ((kind = 2 ∧ cpu.toNat ≥ fl4A64Platform.numNodes ∧ e' = .invalidArgument 4) ∨
+        (¬ (kind = 2 ∧ cpu.toNat ≥ fl4A64Platform.numNodes) ∧
+          ((kind = 1 ∧ irqW < 32 ∧ e' = .illegalOperation) ∨
+            (¬ (kind = 1 ∧ irqW < 32) ∧
+              (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf irqW cpu)) cp index depth).run σ =
+                ({(.error e', σ)}, False))))))
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a a' : A} {s' : S} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+  {x : error.Exc}
+
+/-- **The shared head of an issue path**: the extra cap and the length check. -/
+theorem issueHead_errA {extra : Aeneas.Std.Array obj.Slot 3#usize} {excaps : List (Cap × CslotPtr)}
+    (hok : ExtraOKA Z.th (L.mem s) extra excaps) (hPl : PlaceA Z.th (L.ksb s)) {len minLen : U64}
+    {Q : capability.Cap → Result (core.result.Result Unit error.Exc × S × A)}
+    (hd : (do
+      let o ← interrupt.extra0 st s extra
+      match o with
+      | none => do
+        let r ← error.truncated Unit
+        ok (r, s, a)
+      | some c =>
+        if len ≥ minLen then Q c
+        else do
+          let r ← error.truncated Unit
+          ok (r, s, a)) = ok (.Err x, s', a')) :
+    (x = .Sys .TruncatedMessage ∧ ¬ (minLen.val ≤ len.val ∧ 1 ≤ excaps.length)) ∨
+      ∃ root cp sl0 erest, interrupt.extra0 st s extra = ok (some root) ∧ minLen.val ≤ len.val ∧
+        excaps = (cp, sl0) :: erest ∧ Q root = ok (.Err x, s', a') := by
+  have tr : ∀ {s1 : S} {a1 : A}, (do
+      let r ← error.truncated Unit
+      ok (r, s1, a1)) = (ok (.Err x, s', a') : Result _) → x = .Sys .TruncatedMessage := by
+    intro s1 a1 h
+    simp only [error.truncated, bind_ok] at h
+    have := (Prod.mk.inj (okinj h)).1
+    injection this with h'
+    exact h'.symm
+  obtain ⟨o, ho, hd⟩ := bind_eq_ok hd
+  cases o with
+  | none =>
+    refine Or.inl ⟨tr hd, fun h => ?_⟩
+    obtain ⟨-, hs, -⟩ := hok
+    cases excaps with
+    | nil => exact absurd h.2 (by simp)
+    | cons y rest =>
+      obtain ⟨hne0, -⟩ := srcOK_factsA hPl (hs 0 (by simp))
+      unfold interrupt.extra0 at ho
+      rw [exAtA_idx0, bind_ok] at ho
+      simp only [obj.Slot.is_null, hne0, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok, capA_eq] at ho
+      cases okinj ho
+  | some root =>
+    dsimp only at hd
+    by_cases hl : len ≥ minLen
+    · rw [if_pos hl] at hd
+      obtain ⟨cp, sl0, erest, hexc, -⟩ := exCap0A hok (exAtA_idx0 extra) (extra0_exA ho).1
+      exact Or.inr ⟨root, cp, sl0, erest, ho, by scalar_tac, hexc, hd⟩
+    · rw [if_neg hl] at hd
+      exact Or.inl ⟨tr hd, fun h => hl (by have := h.1; scalar_tac)⟩
+
+/-- **The shared range check** of an issue path. -/
+theorem issueRange_errA {ar : machine.Arch A} (hM : MaxSpi ar) (hP : IrqPlatA st ar) {irqW : U64}
+    {R : Result (core.result.Result Unit error.Exc × S × A)}
+    (hd : (do
+      let max ← ar.max_spi a
+      if irqW > max then do
+        let r ← error.range Unit 0#u64 max
+        ok (r, s, a)
+      else R) = ok (.Err x, s', a')) :
+    (irqW.bv > fl4A64Platform.maxSpi ∧ SysErrRelA x (.rangeError 0 fl4A64Platform.maxSpi)) ∨
+      (¬ irqW.bv > fl4A64Platform.maxSpi ∧ irqW.val ≤ 1019 ∧
+        (∀ cpu irq, layout.irq.of irqW cpu = ok irq → irq.val < 5376) ∧ R = ok (.Err x, s', a')) := by
+  obtain ⟨max, hm, hd⟩ := bind_eq_ok hd
+  have hmx : max.bv = fl4A64Platform.maxSpi :=
+    post_of_okA (P := fun m : U64 => m.bv = fl4A64Platform.maxSpi) (hP.maxSpi a) hm
+  by_cases hi : irqW > max
+  · rw [if_pos hi] at hd
+    simp only [error.range, bind_ok] at hd
+    have hx := (Prod.mk.inj (okinj hd)).1
+    injection hx with hx
+    refine Or.inl ⟨?_, by rw [← hx]; exact ⟨rfl, hmx.symm⟩⟩
+    rw [← hmx]
+    show max.bv < irqW.bv
+    have : max.val < irqW.val := by scalar_tac
+    exact BitVec.lt_def.2 this
+  · rw [if_neg hi] at hd
+    exact Or.inr ⟨not_gt_bvA hmx hi,
+      le1019_of hi (post_of_okA (P := fun m : U64 => m.val ≤ 1019) (hM a) hm),
+      fun _ _ h => irqOf_ltA hM hm hi h, hd⟩
+
+/-- **The shared end of an issue path**: the IRQ number and the target part, whose continuation never errs. -/
+theorem issueEnd_errA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {cp : Cap} {sl0 : CslotPtr} {erest : List (Cap × CslotPtr)}
+    (hok : ExtraOKA Z.th (L.mem s) extra ((cp, sl0) :: erest)) (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+    {root : capability.Cap} (ho : interrupt.extra0 st s extra = ok (some root))
+    {irqW cpu index depth : U64} (hle : irqW.val ≤ 1019)
+    (hlt : ∀ cpu irq, layout.irq.of irqW cpu = ok irq → irq.val < 5376)
+    {K : U64 → obj.Slot → Result (core.result.Result Unit error.Exc × S × A)}
+    (hd : (do
+      let irq ← layout.irq.of irqW cpu
+      irqTailA st s a irq root index depth (K irq)) = ok (.Err x, s', a'))
+    (hK : ∀ irq dest, K irq dest ≠ ok (.Err x, s', a')) :
+    ∃ e', SysErrRelA x e' ∧
+      (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf irqW.bv cpu.bv)) cp index.bv depth.bv).run σ =
+        ({(.error e', σ)}, False) := by
+  obtain ⟨irq, hnum, hd⟩ := bind_eq_ok hd
+  have hu := ucast_irqA (post_of_okA (P := fun i : U64 => i.bv = fl4IrqOf irqW.bv cpu.bv)
+    (layout.irq.of.bvA cpu hle) hnum)
+  obtain ⟨cp', sl1, er1, hexc, h⟩ := irqTail_errA J hok hext ho (hlt _ _ hnum) hd
+  have ecp : cp' = cp := by injection hexc with h1 _; injection h1 with h1 _; exact h1.symm
+  subst ecp
+  rcases h with ⟨e', hrun, hrel⟩ | ⟨sd, dest, -, h⟩
+  · exact ⟨e', hrel, by rw [hu]; exact hrun⟩
+  · exact absurd h (hK _ _)
+
+end
+
 /-- The spec issue decode's `Err` cases (the argument values named). -/
 theorem issueSpec_errA {σ : State Unit} (kind : Nat) (args : List Data) (src : CslotPtr) (cps : List Cap)
     {cnode : Cap} {irqW index depth cpu : Data} {e' : SyscallError}
@@ -203,14 +331,7 @@ theorem issueSpec_errA {σ : State Unit} (kind : Nat) (args : List Data) (src : 
     (hindex : (if kind = 0 then args[1]? else args[2]?) = some index)
     (hdepth : the (if kind = 0 then args[2]? else if kind = 2 then some (Fl4SpecA64.the args[3]? &&& 0xff) else args[3]?) = depth)
     (hcpu : (if kind = 2 then Fl4SpecA64.the args[4]? else 0) = cpu)
-    (h : (irqW > fl4A64Platform.maxSpi ∧ e' = .rangeError 0 fl4A64Platform.maxSpi) ∨
-      (¬ irqW > fl4A64Platform.maxSpi ∧
-        ((kind = 2 ∧ cpu.toNat ≥ fl4A64Platform.numNodes ∧ e' = .invalidArgument 4) ∨
-          (¬ (kind = 2 ∧ cpu.toNat ≥ fl4A64Platform.numNodes) ∧
-            ((kind = 1 ∧ irqW < 32 ∧ e' = .illegalOperation) ∨
-              (¬ (kind = 1 ∧ irqW < 32) ∧
-                (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf irqW cpu)) cnode index depth).run σ =
-                  ({(.error e', σ)}, False))))))) :
+    (h : IssueFailA σ kind irqW cpu index depth cnode e') :
     (decodeFl4IrqIssue (Z := Unit) kind args src cps).run σ = ({(.error e', σ)}, False) := by
   have hdepth' : (if kind = 0 then Fl4SpecA64.the args[2]? else if kind = 2 then Fl4SpecA64.the args[3]? &&& 0xff else Fl4SpecA64.the args[3]?) =
       depth := by
@@ -227,6 +348,7 @@ theorem issueSpec_errA {σ : State Unit} (kind : Nat) (args : List Data) (src : 
   rw [if_pos hlen]
   simp only [Fl4Spec.NonDetE.whenE]
   simp only [e0, ec, hdepth', hindex', hcpu]
+  unfold IssueFailA at h
   rcases h with ⟨h1, rfl⟩ | ⟨h1, ⟨h2, h3, rfl⟩ | ⟨h2, ⟨h3, h4, rfl⟩ | ⟨h3, h4⟩⟩⟩
   · simp only [if_pos h1, Fl4Spec.NonDetE.throwError, ndE_throw_bindD]; rfl
   · simp only [if_neg h1, if_pos (And.intro h2 h3), ndE_pure_bindD,
@@ -513,93 +635,43 @@ theorem DecErrSpecPA.irqControl {ar : machine.Arch A} (hM : MaxSpi ar) (hP : Irq
   have n3 : fl4_abi.label.ARMIRQIssueIRQHandlerTrigger ≠ fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore := by
     intro h; have := congrArg UScalar.val h; simp at this
   have n4 : fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore ≠ fl4_abi.label.IRQIssueIRQHandler := n1.symm
+  have trunc : ∀ (kind : Nat) {args : List Data} {goal : Prop}, x = .Sys .TruncatedMessage →
+      (∀ e', SysErrRelA x e' → (decodeFl4IrqIssue (Z := Unit) kind args sl (excaps.map Prod.fst)).run σ =
+        ({(.error e', σ)}, False) → goal) →
+      ¬ (args.length ≥ (if kind = 0 then 3 else if kind = 2 then 5 else 4) ∧ (excaps.map Prod.fst).length ≥ 1) →
+      goal := by
+    intro kind args goal hx w hn
+    refine w .truncatedMessage (by rw [hx]; trivial) ?_
+    unfold decodeFl4IrqIssue
+    dsimp only
+    rw [if_neg hn]; rfl
   by_cases hP0 : info.label = fl4_abi.label.IRQIssueIRQHandler
   · simp only [hP0, n1, ↓reduceIte] at hd
-    have hl : fl4LabelOf info.label.bv = labNA 29 := by
-      rw [fl4LabelOf_bvA, hP0, Fl4ProofsA64.P0.Consts.fl4_abi.label.IRQIssueIRQHandler.val_eq]
-    have dm := kinds 0 (by omega) (by simpa using hl)
+    have dm := kinds 0 (by omega) (by rw [fl4LabelOf_bvA, hP0, Fl4ProofsA64.P0.Consts.fl4_abi.label.IRQIssueIRQHandler.val_eq]; rfl)
     rw [dm] at wrap
     simp only [bind_ok] at hd
-    obtain ⟨o, ho, hd⟩ := bind_eq_ok hd
-    have trunc : x = .Sys .TruncatedMessage →
-        ¬ ((argsU.map UScalar.bv).length ≥ 3 ∧ (excaps.map Prod.fst).length ≥ 1) →
-        ∃ (e2 : error.SysError) (e'' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e'' ∧
-          (.error e'', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel (argsU.map UScalar.bv)
-            (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1 := by
-      intro hx hn
-      refine wrap .truncatedMessage (by rw [hx]; trivial) ?_
-      unfold decodeFl4IrqIssue
-      dsimp only
-      rw [if_neg (by simpa using hn)]; rfl
-    cases o with
-    | none =>
-      simp only [error.truncated, bind_ok] at hd
-      exact trunc (errOf hd) (by rw [noEx ho]; simp)
-    | some root =>
-      dsimp only at hd
-      by_cases hlenN : msgLenA info buf ≥ 3#u64
-      swap
-      · rw [if_neg hlenN] at hd
-        simp only [error.truncated, bind_ok] at hd
-        refine trunc (errOf hd) (fun h => hlenN ?_)
-        have := h.1
-        rw [lenN] at this
-        show (3#u64 : U64) ≤ _
-        rw [UScalar.le_equiv]; simpa using this
-      rw [if_pos hlenN] at hd
-      have hk : 3 ≤ argsU.length := by
-        have : (3#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
-        rw [← hlen]; simpa using this
-      obtain ⟨y0, y1, y2, rest, rfl⟩ : ∃ y0 y1 y2 rest, argsU = y0 :: y1 :: y2 :: rest := by
-        match argsU, hk with
-        | y0 :: y1 :: y2 :: rest, _ => exact ⟨y0, y1, y2, rest, rfl⟩
-      simp only [show msg.syscall_arg st s (L.curW s) buf 0#u64 = ok y0 from hargs 0#u64 y0 rfl,
+    rcases issueHead_errA hok J.j.1.place hd with ⟨hx, hn⟩ | ⟨root, cp, sl0, erest, ho, hlenN, hexc, hd⟩
+    · exact trunc 0 hx wrap (fun h => hn ⟨by rw [hlen]; simpa using h.1, by simpa using h.2⟩)
+    have hk : 3 ≤ argsU.length := by rw [← hlen]; simpa using hlenN
+    obtain ⟨y0, y1, y2, rest, rfl⟩ : ∃ y0 y1 y2 rest, argsU = y0 :: y1 :: y2 :: rest := by
+      match argsU, hk with
+      | y0 :: y1 :: y2 :: rest, _ => exact ⟨y0, y1, y2, rest, rfl⟩
+    simp only [show msg.syscall_arg st s (L.curW s) buf 0#u64 = ok y0 from hargs 0#u64 y0 rfl,
         show msg.syscall_arg st s (L.curW s) buf 1#u64 = ok y1 from hargs 1#u64 y1 rfl,
         show msg.syscall_arg st s (L.curW s) buf 2#u64 = ok y2 from hargs 2#u64 y2 rfl,
-        bind_ok] at hd
-      obtain ⟨cp, sl0, erest, hexc, -⟩ := exCap0A hok (exAtA_idx0 e) (extra0_exA ho).1
-      have go : ∀ (e' : SyscallError), SysErrRelA x e' →
-          ((y0.bv > fl4A64Platform.maxSpi ∧ e' = .rangeError 0 fl4A64Platform.maxSpi) ∨
-            (¬ y0.bv > fl4A64Platform.maxSpi ∧
-              ((0 = 2 ∧ (0#u64).bv.toNat ≥ fl4A64Platform.numNodes ∧ e' = .invalidArgument 4) ∨
-                (¬ (0 = 2 ∧ (0#u64).bv.toNat ≥ fl4A64Platform.numNodes) ∧
-                  ((0 = 1 ∧ y0.bv < 32 ∧ e' = .illegalOperation) ∨
-                    (¬ (0 = 1 ∧ y0.bv < 32) ∧
-                      (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf y0.bv (0#u64).bv)) cp (y1).bv
-                        (y2).bv).run σ = ({(.error e', σ)}, False))))))) →
-          ∃ (e2 : error.SysError) (e'' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e'' ∧
-            (.error e'', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel
-              ((y0 :: y1 :: y2 :: rest).map UScalar.bv)
-              (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1 := by
-        intro e' hrel h
-        refine wrap e' hrel (issueSpec_errA 0 _ _ _ (cnode := cp) (irqW := y0.bv) (index := (y1).bv)
-          (depth := (y2).bv) (cpu := (0#u64).bv) ⟨by simp, by rw [hexc]; simp⟩ (by rw [hexc]; rfl) rfl rfl rfl rfl h)
-      obtain ⟨max, hm, hd⟩ := bind_eq_ok hd
-      have hmx : max.bv = fl4A64Platform.maxSpi :=
-        post_of_okA (P := fun m : U64 => m.bv = fl4A64Platform.maxSpi) (hP.maxSpi a) hm
-      by_cases hi : y0 > max
-      · rw [if_pos hi] at hd
-        simp only [error.range, bind_ok] at hd
-        have hgt : y0.bv > fl4A64Platform.maxSpi := by
-          rw [← hmx]
-          show max.bv < y0.bv
-          have : max.val < y0.val := by scalar_tac
-          exact BitVec.lt_def.2 this
-        exact go (.rangeError 0 fl4A64Platform.maxSpi) (by rw [errOf hd]; exact ⟨rfl, hmx.symm⟩) (Or.inl ⟨hgt, rfl⟩)
-      rw [if_neg hi] at hd
-      have hmax : ¬ y0.bv > fl4A64Platform.maxSpi := not_gt_bvA hmx hi
-      have hle : y0.val ≤ 1019 := le1019_of hi (post_of_okA (P := fun m : U64 => m.val ≤ 1019) (hM a) hm)
-      have hnc : ¬ (0 = 2 ∧ (0#u64 : U64).bv.toNat ≥ fl4A64Platform.numNodes) := fun h => by omega
-      have hns : ¬ (0 = 1 ∧ y0.bv < 32) := fun h => by omega
-      obtain ⟨irq, hnum, hd⟩ := bind_eq_ok hd
-      have hu := ucast_irqA (post_of_okA (P := fun i : U64 => i.bv = fl4IrqOf y0.bv (0#u64).bv)
-        (layout.irq.of.bvA (0#u64) hle) hnum)
-      obtain ⟨cp', sl1, er1, hexc', h⟩ := irqTail_errA J hok hext ho (irqOf_ltA hM hm hi hnum) hd
-      have ecp : cp' = cp := by
-        rw [hexc] at hexc'; injection hexc' with h1 _; injection h1 with h1 _; exact h1.symm
-      subst ecp
-      rcases h with ⟨e', hrun, hrel⟩ | ⟨sd, dest, -, hK⟩
-      · exact go e' hrel (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inr ⟨hns, by rw [hu]; exact hrun⟩⟩⟩)
+      bind_ok] at hd
+    have go : ∀ (e' : SyscallError), SysErrRelA x e' →
+        IssueFailA σ 0 y0.bv (0#u64).bv (y1).bv (y2).bv cp e' → DecErrConclA σ x
+          (fl4DecodeInvocation (Z := Unit) calling false mi.miLabel ((y0 :: y1 :: y2 :: rest).map UScalar.bv)
+            (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer) := fun e' hrel h =>
+      wrap e' hrel (issueSpec_errA 0 _ _ _ (cnode := cp) ⟨by simp, by rw [hexc]; simp⟩ (by rw [hexc]; rfl) rfl rfl rfl
+        rfl h)
+    rcases issueRange_errA hM hP hd with ⟨hgt, hrel⟩ | ⟨hmax, hle, hlt, hd⟩
+    · exact go _ hrel (Or.inl ⟨hgt, rfl⟩)
+    have hnc : ¬ (0 = 2 ∧ (0#u64 : U64).bv.toNat ≥ fl4A64Platform.numNodes) := fun h => by omega
+    have hns : ¬ (0 = 1 ∧ y0.bv < 32) := fun h => by omega
+    rw [hexc] at hok
+    obtain ⟨e', hrel, hrun⟩ := issueEnd_errA J hok hext ho hle hlt hd (fun irq dest hK => by
       first
         | exact absurd hK noOk
         | (obtain ⟨p1, -, hK⟩ := bind_eq_ok hK
@@ -612,107 +684,48 @@ theorem DecErrSpecPA.irqControl {ar : machine.Arch A} (hM : MaxSpi ar) (hP : Irq
                   | exact absurd hK noOk
                   | (obtain ⟨p3, -, hK⟩ := bind_eq_ok hK
                      try cases p3
-                     exact absurd hK noOk)))
+                     exact absurd hK noOk))))
+    exact go e' hrel (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inr ⟨hns, hrun⟩⟩⟩)
   rw [if_neg hP0] at hd
   by_cases hC : info.label = fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore
   · simp only [hC, n4, ↓reduceIte] at hd
-    have hl : fl4LabelOf info.label.bv = labNA 66 := by
-      rw [fl4LabelOf_bvA, hC, Fl4ProofsA64.P0.Consts.fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore.val_eq]
-    have dm := kinds 2 (by omega) (by simpa using hl)
+    have dm := kinds 2 (by omega) (by rw [fl4LabelOf_bvA, hC, Fl4ProofsA64.P0.Consts.fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore.val_eq]; rfl)
     rw [dm] at wrap
     simp only [bind_ok] at hd
-    obtain ⟨o, ho, hd⟩ := bind_eq_ok hd
-    have trunc : x = .Sys .TruncatedMessage →
-        ¬ ((argsU.map UScalar.bv).length ≥ 5 ∧ (excaps.map Prod.fst).length ≥ 1) →
-        ∃ (e2 : error.SysError) (e'' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e'' ∧
-          (.error e'', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel (argsU.map UScalar.bv)
-            (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1 := by
-      intro hx hn
-      refine wrap .truncatedMessage (by rw [hx]; trivial) ?_
-      unfold decodeFl4IrqIssue
-      dsimp only
-      rw [if_neg (by simpa using hn)]; rfl
-    cases o with
-    | none =>
-      simp only [error.truncated, bind_ok] at hd
-      exact trunc (errOf hd) (by rw [noEx ho]; simp)
-    | some root =>
-      dsimp only at hd
-      by_cases hlenN : msgLenA info buf ≥ 5#u64
-      swap
-      · rw [if_neg hlenN] at hd
-        simp only [error.truncated, bind_ok] at hd
-        refine trunc (errOf hd) (fun h => hlenN ?_)
-        have := h.1
-        rw [lenN] at this
-        show (5#u64 : U64) ≤ _
-        rw [UScalar.le_equiv]; simpa using this
-      rw [if_pos hlenN] at hd
-      have hk : 5 ≤ argsU.length := by
-        have : (5#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
-        rw [← hlen]; simpa using this
-      obtain ⟨y0, y1, y2, y3, y4, rest, rfl⟩ : ∃ y0 y1 y2 y3 y4 rest, argsU = y0 :: y1 :: y2 :: y3 :: y4 :: rest := by
-        match argsU, hk with
-        | y0 :: y1 :: y2 :: y3 :: y4 :: rest, _ => exact ⟨y0, y1, y2, y3, y4, rest, rfl⟩
-      simp only [show msg.syscall_arg st s (L.curW s) buf 0#u64 = ok y0 from hargs 0#u64 y0 rfl,
+    rcases issueHead_errA hok J.j.1.place hd with ⟨hx, hn⟩ | ⟨root, cp, sl0, erest, ho, hlenN, hexc, hd⟩
+    · exact trunc 2 hx wrap (fun h => hn ⟨by rw [hlen]; simpa using h.1, by simpa using h.2⟩)
+    have hk : 5 ≤ argsU.length := by rw [← hlen]; simpa using hlenN
+    obtain ⟨y0, y1, y2, y3, y4, rest, rfl⟩ : ∃ y0 y1 y2 y3 y4 rest, argsU = y0 :: y1 :: y2 :: y3 :: y4 :: rest := by
+      match argsU, hk with
+      | y0 :: y1 :: y2 :: y3 :: y4 :: rest, _ => exact ⟨y0, y1, y2, y3, y4, rest, rfl⟩
+    simp only [show msg.syscall_arg st s (L.curW s) buf 0#u64 = ok y0 from hargs 0#u64 y0 rfl,
         show msg.syscall_arg st s (L.curW s) buf 1#u64 = ok y1 from hargs 1#u64 y1 rfl,
         show msg.syscall_arg st s (L.curW s) buf 2#u64 = ok y2 from hargs 2#u64 y2 rfl,
         show msg.syscall_arg st s (L.curW s) buf 3#u64 = ok y3 from hargs 3#u64 y3 rfl,
         show msg.syscall_arg st s (L.curW s) buf 4#u64 = ok y4 from hargs 4#u64 y4 rfl,
-        bind_ok] at hd
-      obtain ⟨cp, sl0, erest, hexc, -⟩ := exCap0A hok (exAtA_idx0 e) (extra0_exA ho).1
-      have go : ∀ (e' : SyscallError), SysErrRelA x e' →
-          ((y0.bv > fl4A64Platform.maxSpi ∧ e' = .rangeError 0 fl4A64Platform.maxSpi) ∨
-            (¬ y0.bv > fl4A64Platform.maxSpi ∧
-              ((2 = 2 ∧ (y4).bv.toNat ≥ fl4A64Platform.numNodes ∧ e' = .invalidArgument 4) ∨
-                (¬ (2 = 2 ∧ (y4).bv.toNat ≥ fl4A64Platform.numNodes) ∧
-                  ((2 = 1 ∧ y0.bv < 32 ∧ e' = .illegalOperation) ∨
-                    (¬ (2 = 1 ∧ y0.bv < 32) ∧
-                      (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf y0.bv (y4).bv)) cp (y2).bv
-                        ((y3 &&& 255#u64)).bv).run σ = ({(.error e', σ)}, False))))))) →
-          ∃ (e2 : error.SysError) (e'' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e'' ∧
-            (.error e'', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel
-              ((y0 :: y1 :: y2 :: y3 :: y4 :: rest).map UScalar.bv)
-              (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1 := by
-        intro e' hrel h
-        refine wrap e' hrel (issueSpec_errA 2 _ _ _ (cnode := cp) (irqW := y0.bv) (index := (y2).bv)
-          (depth := ((y3 &&& 255#u64)).bv) (cpu := (y4).bv) ⟨by simp, by rw [hexc]; simp⟩ (by rw [hexc]; rfl) rfl rfl rfl rfl h)
-      obtain ⟨max, hm, hd⟩ := bind_eq_ok hd
-      have hmx : max.bv = fl4A64Platform.maxSpi :=
-        post_of_okA (P := fun m : U64 => m.bv = fl4A64Platform.maxSpi) (hP.maxSpi a) hm
-      by_cases hi : y0 > max
-      · rw [if_pos hi] at hd
-        simp only [error.range, bind_ok] at hd
-        have hgt : y0.bv > fl4A64Platform.maxSpi := by
-          rw [← hmx]
-          show max.bv < y0.bv
-          have : max.val < y0.val := by scalar_tac
-          exact BitVec.lt_def.2 this
-        exact go (.rangeError 0 fl4A64Platform.maxSpi) (by rw [errOf hd]; exact ⟨rfl, hmx.symm⟩) (Or.inl ⟨hgt, rfl⟩)
-      rw [if_neg hi] at hd
-      have hmax : ¬ y0.bv > fl4A64Platform.maxSpi := not_gt_bvA hmx hi
-      have hle : y0.val ≤ 1019 := le1019_of hi (post_of_okA (P := fun m : U64 => m.val ≤ 1019) (hM a) hm)
-      obtain ⟨nodes, hks, hd⟩ := bind_eq_ok hd
-      have hnodes := hP.nodes s nodes hks
-      by_cases hcpu : y4 ≥ nodes
-      · rw [if_pos hcpu] at hd
-        have hc' : y4.bv.toNat ≥ fl4A64Platform.numNodes := by
-          rw [← hnodes]; show nodes.val ≤ y4.val; scalar_tac
-        exact go (.invalidArgument 4) (by rw [errOf hd]; rfl) (Or.inr ⟨hmax, Or.inl ⟨rfl, hc', rfl⟩⟩)
-      rw [if_neg hcpu] at hd
-      have hnc : ¬ (2 = 2 ∧ y4.bv.toNat ≥ fl4A64Platform.numNodes) := by
-        intro h; apply hcpu; show nodes ≤ y4
-        rw [UScalar.le_equiv, hnodes]; exact h.2
-      have hns : ¬ (2 = 1 ∧ y0.bv < 32) := fun h => by omega
-      obtain ⟨irq, hnum, hd⟩ := bind_eq_ok hd
-      have hu := ucast_irqA (post_of_okA (P := fun i : U64 => i.bv = fl4IrqOf y0.bv (y4).bv)
-        (layout.irq.of.bvA (y4) hle) hnum)
-      obtain ⟨cp', sl1, er1, hexc', h⟩ := irqTail_errA J hok hext ho (irqOf_ltA hM hm hi hnum) hd
-      have ecp : cp' = cp := by
-        rw [hexc] at hexc'; injection hexc' with h1 _; injection h1 with h1 _; exact h1.symm
-      subst ecp
-      rcases h with ⟨e', hrun, hrel⟩ | ⟨sd, dest, -, hK⟩
-      · exact go e' hrel (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inr ⟨hns, by rw [hu]; exact hrun⟩⟩⟩)
+      bind_ok] at hd
+    have go : ∀ (e' : SyscallError), SysErrRelA x e' →
+        IssueFailA σ 2 y0.bv (y4).bv (y2).bv ((y3 &&& 255#u64)).bv cp e' → DecErrConclA σ x
+          (fl4DecodeInvocation (Z := Unit) calling false mi.miLabel ((y0 :: y1 :: y2 :: y3 :: y4 :: rest).map UScalar.bv)
+            (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer) := fun e' hrel h =>
+      wrap e' hrel (issueSpec_errA 2 _ _ _ (cnode := cp) ⟨by simp, by rw [hexc]; simp⟩ (by rw [hexc]; rfl) rfl rfl rfl
+        rfl h)
+    rcases issueRange_errA hM hP hd with ⟨hgt, hrel⟩ | ⟨hmax, hle, hlt, hd⟩
+    · exact go _ hrel (Or.inl ⟨hgt, rfl⟩)
+    obtain ⟨nodes, hks, hd⟩ := bind_eq_ok hd
+    have hnodes := hP.nodes s nodes hks
+    by_cases hcpu : y4 ≥ nodes
+    · rw [if_pos hcpu] at hd
+      have hc' : y4.bv.toNat ≥ fl4A64Platform.numNodes := by
+        rw [← hnodes]; show nodes.val ≤ y4.val; scalar_tac
+      exact go (.invalidArgument 4) (by rw [errOf hd]; rfl) (Or.inr ⟨hmax, Or.inl ⟨rfl, hc', rfl⟩⟩)
+    rw [if_neg hcpu] at hd
+    have hnc : ¬ (2 = 2 ∧ y4.bv.toNat ≥ fl4A64Platform.numNodes) := by
+      intro h; apply hcpu; show nodes ≤ y4
+      rw [UScalar.le_equiv, hnodes]; exact h.2
+    have hns : ¬ (2 = 1 ∧ y0.bv < 32) := fun h => by omega
+    rw [hexc] at hok
+    obtain ⟨e', hrel, hrun⟩ := issueEnd_errA J hok hext ho hle hlt hd (fun irq dest hK => by
       first
         | exact absurd hK noOk
         | (obtain ⟨p1, -, hK⟩ := bind_eq_ok hK
@@ -725,106 +738,47 @@ theorem DecErrSpecPA.irqControl {ar : machine.Arch A} (hM : MaxSpi ar) (hP : Irq
                   | exact absurd hK noOk
                   | (obtain ⟨p3, -, hK⟩ := bind_eq_ok hK
                      try cases p3
-                     exact absurd hK noOk)))
+                     exact absurd hK noOk))))
+    exact go e' hrel (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inr ⟨hns, hrun⟩⟩⟩)
   rw [if_neg hC] at hd
   by_cases hT : info.label = fl4_abi.label.ARMIRQIssueIRQHandlerTrigger
   · simp only [hT, n2, n3, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hd
-    have hl : fl4LabelOf info.label.bv = labNA 65 := by
-      rw [fl4LabelOf_bvA, hT, Fl4ProofsA64.P0.Consts.fl4_abi.label.ARMIRQIssueIRQHandlerTrigger.val_eq]
-    have dm := kinds 1 (by omega) (by simpa using hl)
+    have dm := kinds 1 (by omega) (by rw [fl4LabelOf_bvA, hT, Fl4ProofsA64.P0.Consts.fl4_abi.label.ARMIRQIssueIRQHandlerTrigger.val_eq]; rfl)
     rw [dm] at wrap
     simp only [bind_ok] at hd
-    obtain ⟨o, ho, hd⟩ := bind_eq_ok hd
-    have trunc : x = .Sys .TruncatedMessage →
-        ¬ ((argsU.map UScalar.bv).length ≥ 4 ∧ (excaps.map Prod.fst).length ≥ 1) →
-        ∃ (e2 : error.SysError) (e'' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e'' ∧
-          (.error e'', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel (argsU.map UScalar.bv)
-            (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1 := by
-      intro hx hn
-      refine wrap .truncatedMessage (by rw [hx]; trivial) ?_
-      unfold decodeFl4IrqIssue
-      dsimp only
-      rw [if_neg (by simpa using hn)]; rfl
-    cases o with
-    | none =>
-      simp only [error.truncated, bind_ok] at hd
-      exact trunc (errOf hd) (by rw [noEx ho]; simp)
-    | some root =>
-      dsimp only at hd
-      by_cases hlenN : msgLenA info buf ≥ 4#u64
-      swap
-      · rw [if_neg hlenN] at hd
-        simp only [error.truncated, bind_ok] at hd
-        refine trunc (errOf hd) (fun h => hlenN ?_)
-        have := h.1
-        rw [lenN] at this
-        show (4#u64 : U64) ≤ _
-        rw [UScalar.le_equiv]; simpa using this
-      rw [if_pos hlenN] at hd
-      have hk : 4 ≤ argsU.length := by
-        have : (4#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
-        rw [← hlen]; simpa using this
-      obtain ⟨y0, y1, y2, y3, rest, rfl⟩ : ∃ y0 y1 y2 y3 rest, argsU = y0 :: y1 :: y2 :: y3 :: rest := by
-        match argsU, hk with
-        | y0 :: y1 :: y2 :: y3 :: rest, _ => exact ⟨y0, y1, y2, y3, rest, rfl⟩
-      simp only [show msg.syscall_arg st s (L.curW s) buf 0#u64 = ok y0 from hargs 0#u64 y0 rfl,
+    rcases issueHead_errA hok J.j.1.place hd with ⟨hx, hn⟩ | ⟨root, cp, sl0, erest, ho, hlenN, hexc, hd⟩
+    · exact trunc 1 hx wrap (fun h => hn ⟨by rw [hlen]; simpa using h.1, by simpa using h.2⟩)
+    have hk : 4 ≤ argsU.length := by rw [← hlen]; simpa using hlenN
+    obtain ⟨y0, y1, y2, y3, rest, rfl⟩ : ∃ y0 y1 y2 y3 rest, argsU = y0 :: y1 :: y2 :: y3 :: rest := by
+      match argsU, hk with
+      | y0 :: y1 :: y2 :: y3 :: rest, _ => exact ⟨y0, y1, y2, y3, rest, rfl⟩
+    simp only [show msg.syscall_arg st s (L.curW s) buf 0#u64 = ok y0 from hargs 0#u64 y0 rfl,
         show msg.syscall_arg st s (L.curW s) buf 1#u64 = ok y1 from hargs 1#u64 y1 rfl,
         show msg.syscall_arg st s (L.curW s) buf 2#u64 = ok y2 from hargs 2#u64 y2 rfl,
         show msg.syscall_arg st s (L.curW s) buf 3#u64 = ok y3 from hargs 3#u64 y3 rfl,
-        bind_ok] at hd
-      obtain ⟨cp, sl0, erest, hexc, -⟩ := exCap0A hok (exAtA_idx0 e) (extra0_exA ho).1
-      have go : ∀ (e' : SyscallError), SysErrRelA x e' →
-          ((y0.bv > fl4A64Platform.maxSpi ∧ e' = .rangeError 0 fl4A64Platform.maxSpi) ∨
-            (¬ y0.bv > fl4A64Platform.maxSpi ∧
-              ((1 = 2 ∧ (0#u64).bv.toNat ≥ fl4A64Platform.numNodes ∧ e' = .invalidArgument 4) ∨
-                (¬ (1 = 2 ∧ (0#u64).bv.toNat ≥ fl4A64Platform.numNodes) ∧
-                  ((1 = 1 ∧ y0.bv < 32 ∧ e' = .illegalOperation) ∨
-                    (¬ (1 = 1 ∧ y0.bv < 32) ∧
-                      (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf y0.bv (0#u64).bv)) cp (y2).bv
-                        (y3).bv).run σ = ({(.error e', σ)}, False))))))) →
-          ∃ (e2 : error.SysError) (e'' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e'' ∧
-            (.error e'', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel
-              ((y0 :: y1 :: y2 :: y3 :: rest).map UScalar.bv)
-              (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1 := by
-        intro e' hrel h
-        refine wrap e' hrel (issueSpec_errA 1 _ _ _ (cnode := cp) (irqW := y0.bv) (index := (y2).bv)
-          (depth := (y3).bv) (cpu := (0#u64).bv) ⟨by simp, by rw [hexc]; simp⟩ (by rw [hexc]; rfl) rfl rfl rfl rfl h)
-      obtain ⟨max, hm, hd⟩ := bind_eq_ok hd
-      have hmx : max.bv = fl4A64Platform.maxSpi :=
-        post_of_okA (P := fun m : U64 => m.bv = fl4A64Platform.maxSpi) (hP.maxSpi a) hm
-      by_cases hi : y0 > max
-      · rw [if_pos hi] at hd
-        simp only [error.range, bind_ok] at hd
-        have hgt : y0.bv > fl4A64Platform.maxSpi := by
-          rw [← hmx]
-          show max.bv < y0.bv
-          have : max.val < y0.val := by scalar_tac
-          exact BitVec.lt_def.2 this
-        exact go (.rangeError 0 fl4A64Platform.maxSpi) (by rw [errOf hd]; exact ⟨rfl, hmx.symm⟩) (Or.inl ⟨hgt, rfl⟩)
-      rw [if_neg hi] at hd
-      have hmax : ¬ y0.bv > fl4A64Platform.maxSpi := not_gt_bvA hmx hi
-      have hle : y0.val ≤ 1019 := le1019_of hi (post_of_okA (P := fun m : U64 => m.val ≤ 1019) (hM a) hm)
-      have hnc : ¬ (1 = 2 ∧ (0#u64 : U64).bv.toNat ≥ fl4A64Platform.numNodes) := fun h => by omega
-      by_cases hspi : y0 < layout.irq.SPI_MIN
-      · rw [if_pos hspi] at hd
-        simp only [fl4_abi.config.ENABLE_SMP_SUPPORT, ↓reduceIte, error.illegal, bind_ok] at hd
-        have h32 : y0.bv < 32 := by
-          have : y0.val < 32 := by simp only [layout.irq.SPI_MIN] at hspi; scalar_tac
-          exact BitVec.lt_def.2 this
-        exact go .illegalOperation (by rw [errOf hd]; trivial) (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inl ⟨rfl, h32, rfl⟩⟩⟩)
-      rw [if_neg hspi] at hd
-      have hns : ¬ (1 = 1 ∧ y0.bv < 32) := by
-        intro h; apply hspi; show y0 < layout.irq.SPI_MIN
-        rw [UScalar.lt_equiv]; simp only [layout.irq.SPI_MIN]; exact BitVec.lt_def.1 h.2
-      obtain ⟨irq, hnum, hd⟩ := bind_eq_ok hd
-      have hu := ucast_irqA (post_of_okA (P := fun i : U64 => i.bv = fl4IrqOf y0.bv (0#u64).bv)
-        (layout.irq.of.bvA (0#u64) hle) hnum)
-      obtain ⟨cp', sl1, er1, hexc', h⟩ := irqTail_errA J hok hext ho (irqOf_ltA hM hm hi hnum) hd
-      have ecp : cp' = cp := by
-        rw [hexc] at hexc'; injection hexc' with h1 _; injection h1 with h1 _; exact h1.symm
-      subst ecp
-      rcases h with ⟨e', hrun, hrel⟩ | ⟨sd, dest, -, hK⟩
-      · exact go e' hrel (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inr ⟨hns, by rw [hu]; exact hrun⟩⟩⟩)
+      bind_ok] at hd
+    have go : ∀ (e' : SyscallError), SysErrRelA x e' →
+        IssueFailA σ 1 y0.bv (0#u64).bv (y2).bv (y3).bv cp e' → DecErrConclA σ x
+          (fl4DecodeInvocation (Z := Unit) calling false mi.miLabel ((y0 :: y1 :: y2 :: y3 :: rest).map UScalar.bv)
+            (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer) := fun e' hrel h =>
+      wrap e' hrel (issueSpec_errA 1 _ _ _ (cnode := cp) ⟨by simp, by rw [hexc]; simp⟩ (by rw [hexc]; rfl) rfl rfl rfl
+        rfl h)
+    rcases issueRange_errA hM hP hd with ⟨hgt, hrel⟩ | ⟨hmax, hle, hlt, hd⟩
+    · exact go _ hrel (Or.inl ⟨hgt, rfl⟩)
+    have hnc : ¬ (1 = 2 ∧ (0#u64 : U64).bv.toNat ≥ fl4A64Platform.numNodes) := fun h => by omega
+    by_cases hspi : y0 < layout.irq.SPI_MIN
+    · rw [if_pos hspi] at hd
+      simp only [fl4_abi.config.ENABLE_SMP_SUPPORT, ↓reduceIte, error.illegal, bind_ok] at hd
+      have h32 : y0.bv < 32 := by
+        have : y0.val < 32 := by simp only [layout.irq.SPI_MIN] at hspi; scalar_tac
+        exact BitVec.lt_def.2 this
+      exact go .illegalOperation (by rw [errOf hd]; trivial) (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inl ⟨rfl, h32, rfl⟩⟩⟩)
+    rw [if_neg hspi] at hd
+    have hns : ¬ (1 = 1 ∧ y0.bv < 32) := by
+      intro h; apply hspi; show y0 < layout.irq.SPI_MIN
+      rw [UScalar.lt_equiv]; simp only [layout.irq.SPI_MIN]; exact BitVec.lt_def.1 h.2
+    rw [hexc] at hok
+    obtain ⟨e', hrel, hrun⟩ := issueEnd_errA J hok hext ho hle hlt hd (fun irq dest hK => by
       first
         | exact absurd hK noOk
         | (obtain ⟨p1, -, hK⟩ := bind_eq_ok hK
@@ -837,7 +791,8 @@ theorem DecErrSpecPA.irqControl {ar : machine.Arch A} (hM : MaxSpi ar) (hP : Irq
                   | exact absurd hK noOk
                   | (obtain ⟨p3, -, hK⟩ := bind_eq_ok hK
                      try cases p3
-                     exact absurd hK noOk)))
+                     exact absurd hK noOk))))
+    exact go e' hrel (Or.inr ⟨hmax, Or.inr ⟨hnc, Or.inr ⟨hns, hrun⟩⟩⟩)
   rw [if_pos (bne_iff_ne.2 hT)] at hd
   simp only [error.illegal, bind_ok] at hd
   refine wrap .illegalOperation (by rw [errOf hd]; trivial) ?_
