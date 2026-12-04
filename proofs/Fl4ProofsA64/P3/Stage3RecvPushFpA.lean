@@ -78,13 +78,15 @@ theorem receive_from_sender_pushNoDon_fpA {s : S} {σ : State Unit} (a : A) {sta
     {e f : U64} (he : e ∈ E) {q : List ObjRef}
     (hk : σ.kheap (specPtr e) = some (.endpoint (.sendEP (specPtr f :: q))))
     (hf : f ∈ Z.T) {xs : Tcb} (hks : σ.kheap (specPtr f) = some (.tcb xs))
-    (hfs : xs.tcbFault = none) (hssc : xs.tcbSchedContext ≠ none)
+    (hssc : xs.tcbSchedContext ≠ none)
     (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
-    (hcaps : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    (hcase : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (xs.tcbFault = none ∧ (dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
+      ∃ g, xs.tcbFault = some g ∧ FaultOKA (L := L) s f (ipcBufOfA true xt) xs g)
     {r : U64} (hr : r ∈ R)
     (hbranch : ∀ e' d, xs.tcbState = .blockedOnSend e' d →
-      d.senderIsCall = true ∧ (d.senderCanGrant = true ∨ d.senderCanGrantReply = true))
+      (d.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧ (d.senderCanGrant = true ∨ d.senderCanGrantReply = true))
     (hAct : ∀ u, σ.schedulerAction = .switchThread u → u ≠ specPtr f) (hIdle : specPtr f ≠ σ.idleThread) :
     endpoint.receive_from_sender st ar s a t e r ⦃ out => out.2 = a ∧
       ∃ σ', specRecvSendA (specPtr t) (specPtr e) (some (specPtr r)) (specPtr f :: q) σ = ({((), σ')}, False) ∧
@@ -96,7 +98,7 @@ theorem receive_from_sender_pushNoDon_fpA {s : S} {σ : State Unit} (a : A) {sta
     schedFootEA_of_sched
   refine receive_from_senderCont2A O PE hPl s a σ HE ⟨Z.Q, Z.R, H⟩ hSt hVld hC hNative hoff ht
     ((H.thT t).2 ht) hkt hnb he hk ((H.thT f).2 hf) hks hu r
-    (fun e' dd h => Or.inl ⟨hfs, hcaps e' dd h⟩) ?_
+    hcase ?_
   intro s2 σ2 dd _ htf hfe hst E2 hS2 hW hE hk2 hq2 hT hfp
   obtain ⟨Q2, R2, H2⟩ := hS2
   obtain ⟨xt2, hkt2, _⟩ := E2.tcb t ht
@@ -105,7 +107,12 @@ theorem receive_from_sender_pushNoDon_fpA {s : S} {σ : State Unit} (a : A) {sta
   obtain ⟨hcall, hgrant⟩ := hbranch _ dd hst
   have hnr : runnable xs.tcbState = false := by rw [hst]; rfl
   have hr0 : r ≠ 0#u64 := fun eq => (PE.rep r hr).2.1 (by rw [eq]; rfl)
-  have htmo : ∀ b, xs.tcbFault ≠ some (.timeout b) := fun b h => by rw [hfs] at h; cases h
+  have htmo : ∀ b, xs.tcbFault ≠ some (.timeout b) := fun b h => by
+    rcases hcase _ _ hst with ⟨hn, -⟩ | ⟨g, hg, hok⟩
+    · rw [hn] at h; cases h
+    · rw [h] at hg
+      cases hg
+      exact hssc (show xs.tcbSchedContext = none ∧ _ from hok).1
   unfold recvSendAfterTransferA
   refine WP.spec_bind (recvPushSporadicA H2 P PE E2 HS2 hf hk2 hnr) ?_
   rintro s1 ⟨σ1, hA, H1, E1, S1, w1, keep, hact, hidle⟩
@@ -118,11 +125,11 @@ theorem receive_from_sender_pushNoDon_fpA {s : S} {σ : State Unit} (a : A) {sta
     have hEq := KernelObject.endpoint.inj (Option.some.inj (hz.symm.trans hx'))
     exact hq2 e' he' z (hEq.symm ▸ hx)
   have hE1 := E1.at_tcb hf hk1
-  have hfnull : L.mem s1 (tFaultA f) = fl4_abi.consts.fault.NullFault := by
-    unfold fl4_abi.consts.fault.NullFault
-    exact hE1.fault0.mpr hfs
-  have hftT : L.mem s1 (tFaultA f) ≠ fl4_abi.consts.fault.Timeout := by
-    rw [hfnull]; unfold fl4_abi.consts.fault.NullFault fl4_abi.consts.fault.Timeout; decide
+  have hftT : L.mem s1 (tFaultA f) ≠ fl4_abi.consts.fault.Timeout := fun c => by
+    obtain ⟨b, hb⟩ := hE1.faultT.1 (c.trans (by unfold fl4_abi.consts.fault.Timeout; rfl))
+    exact htmo b hb
+  have hcf : dd.senderIsCall = true ∨ L.mem s1 (tFaultA f) ≠ fl4_abi.consts.fault.NullFault :=
+    hcall.imp id fun h c => h (hE1.fault0.1 (c.trans (by unfold fl4_abi.consts.fault.NullFault; rfl)))
   have hword : L.mem s1 (scA f) ≠ 0#u64 := fun h0 => by
     have h := schedTcbScA H1 hf hk1
     rw [h0, optScA, if_pos rfl] at h
@@ -131,7 +138,7 @@ theorem receive_from_sender_pushNoDon_fpA {s : S} {σ : State Unit} (a : A) {sta
     have eq := congrArg AbstractState.schedulerAction hE.2.1
     exact eq
   have idle2 : σ2.idleThread = σ.idleThread := (SchedKeepA.step hE).2.2.1
-  rw [recvSendSelectedDonateA (ar := ar) s1 a t f r dd hr0 hgrant (Or.inl hcall) hword hftT]
+  rw [recvSendSelectedDonateA (ar := ar) s1 a t f r dd hr0 hgrant hcf hword hftT]
   have hRB : RelIfBound σ1 (specPtr f) :=
     H1.rd _ _ hk1 (Or.inr (Or.inr (Or.inl ⟨_, _, hst, htmo⟩)))
   refine WP.spec_mono (reply_push_calleeScFpA a H1 P PE E1 S1 (sc := L.mem s1 (scA f)) hword hr hf ht htf.symm rfl
@@ -139,9 +146,15 @@ theorem receive_from_sender_pushNoDon_fpA {s : S} {σ : State Unit} (a : A) {sta
     (fun h => hIdle (h.trans (hidle.trans idle2)))) ?_
   rintro out ⟨ha, σ', hD, H', E', S', -, w2⟩
   have hflag : decide (xs.tcbSchedContext ≠ none ∧ ¬ (xs.tcbFault.elim false isTimeoutFault = true)) = true :=
-    decide_eq_true ⟨hssc, by rw [hfs]; exact Bool.false_ne_true⟩
+    decide_eq_true ⟨hssc, by
+      cases h : xs.tcbFault with
+      | none => exact Bool.false_ne_true
+      | some g =>
+        cases g
+        case timeout b => exact absurd h (htmo b)
+        all_goals exact Bool.false_ne_true⟩
   have hspec : specRecvSendA (specPtr t) (specPtr e) (some (specPtr r)) (specPtr f :: q) σ = ({((), σ')}, False) := by
-    rw [recvSend_pushSpecA hk hks hfe hst hT hk2 hA hk1 (Or.inl hcall) hgrant, hflag]
+    rw [recvSend_pushSpecA hk hks hfe hst hT hk2 hA hk1 hcall hgrant, hflag]
     exact hD
   refine ⟨ha, σ', hspec, E', H', S', ?_⟩
   have hz2 : SSzA σ σ2 := ssz_of_epStep hE
