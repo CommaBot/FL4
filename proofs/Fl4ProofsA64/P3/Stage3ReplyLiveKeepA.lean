@@ -14,6 +14,7 @@ facts at the entry (`hback`, `hinv`, `hI`, `hSV`, `hA`, `hsw`, `hnq`, `hcur`, `h
 import Fl4ProofsA64.P3.Stage3ReplyKeepSpecA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
 import Fl4ProofsA64.P3.Stage3ReplyRemQA
+import Fl4ProofsA64.P3.Stage3ReplyTmoMidA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -96,8 +97,8 @@ theorem epRel_runningA {s s' : S} {σ σ' : State Unit} (H : SchedSRN st Z m κ 
   · rw [hm]; rfl
 
 set_option maxHeartbeats 1000000 in
-/-- **The live Reply with the record's exports** (module docstring). -/
-theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 → List U64} {n : Nat}
+/-- **The live Reply with the record's exports, the timeout send handed to `tmo`** (module docstring). -/
+theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 → List U64} {n : Nat}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
     (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
@@ -128,12 +129,12 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
-    (hfr : xt.tcbFault = none) (hto : isEpCap xt.tcbTimeoutHandler = false)
+    (hfr : xt.tcbFault = none)
     (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) →
       y.scTcb = some (specPtr t))
     (hinv : SInvXA σ m n) (hI : SIdleA σ m n) (hSV : SchedValidA σ) (hA : ActRepA σ)
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) (hnq : ∀ d p, specPtr t ∉ σ.readyQueues d p)
-    (hcur : specPtr t ≠ σ.curThread)
+    (hcur : specPtr t ≠ σ.curThread) (hsact : SActA σ)
     (tailS : ∀ (s4 : S) (σ4 : State Unit) Q4 R4 (x : Tcb),
       SchedSRB st { Z with Q := Q4, R := R4 } m κ s4 σ4 (specPtr t) →
       σ4.kheap (specPtr t) = some (.tcb x) → BoundActive (specPtr t) σ4 →
@@ -143,9 +144,17 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       (L.mem s4 (scA t) ≠ 0#u64 → L.mem s4 (scCoreA (L.mem s4 (scA t))) = L.cpu s4) ∧
       (∀ sc y n, L.mem s4 (scA t) = sc → sc ≠ 0#u64 →
         σ4.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true) ∧
-      faults.valid_timeout_handler st s4 t = ok (isEpCap x.tcbTimeoutHandler)) :
-    ipc.do_reply_transfer st ar s a sender r grant ⦃ out => ∃ σ5 stack',
-      ((), σ5) ∈ (fl4DoReplyTransfer (Z := Unit) (specPtr sender) (specPtr r) grant σ).1 ∧ out.2 = a ∧
+      faults.valid_timeout_handler st s4 t = ok (isEpCap x.tcbTimeoutHandler))
+    {RT : S → A → State Unit → Prop}
+    (tmo : ∀ (s4 : S) (σ4 : State Unit) Q4 R4 stack4 (x : Tcb),
+      ReplyTmoMidA st Z m κ E R Bf s σ σ t (ReplyNwA (st := st) Z m σ s R r t Bf) s4 σ4 Q4 R4 stack4 x →
+      ∀ sc y k (badge : U64), L.mem s4 (scA t) = sc → sc ≠ 0#u64 →
+      σ4.kheap (scNameA m sc) = some (.schedContext y k) → badge.bv = y.scBadge →
+      isEpCap x.tcbTimeoutHandler = true →
+      faults.handle_timeout st ar s4 a t (.Timeout badge) ⦃ o =>
+        ∃ σ', ((), σ') ∈ (fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ4).1 ∧ RT o.1 o.2 σ' ⦄) :
+    ipc.do_reply_transfer st ar s a sender r grant ⦃ out => ∃ σ5,
+      ((), σ5) ∈ (fl4DoReplyTransfer (Z := Unit) (specPtr sender) (specPtr r) grant σ).1 ∧ ((∃ stack', out.2 = a ∧
       IpcSchedRelA st Z m κ out.1 σ5 ∧
       WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ5 ∧
       EpStateRel Z.T E R Bf (L.mem out.1) σ5 ∧
@@ -157,7 +166,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       WritesIn st s out.1 (ReplyNwA (st := st) Z m σ s R r t Bf) ∧
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ5.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
-        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)) ⦄ := by
+        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running))) ∨ RT out.1 out.2 σ5) ⦄ := by
   have hrt : xr.replyTcb = optRef (L.mem s (Endp.rTcbA r)) := by
     obtain ⟨x, hx, h⟩ := HE.reply r hr
     rw [hkr] at hx
@@ -210,7 +219,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
         EpStateRel Z.T E R Bf (L.mem s4) σ4 ∧ ReplyStackRelA (L.mem s4) R Z.C σ4 (scNameA m) stack' ∧
         WritesIn st s s4 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ4 ∧
         WritesIn st s s4 (ReplyNwA (st := st) Z m σ s R r t Bf))
-    (R := fun s' a' σ' => ∃ stack', a' = a ∧ IpcSchedRelA st Z m κ s' σ' ∧
+    (R := fun s' a' σ' => (∃ stack', a' = a ∧ IpcSchedRelA st Z m κ s' σ' ∧
       WritesIn st s s' (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ' ∧
       EpStateRel Z.T E R Bf (L.mem s') σ' ∧ ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack' ∧
       (∀ c ∈ Z.C, ∀ q ∈ stack' c, q ∈ stack c) ∧
@@ -220,10 +229,8 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       WritesIn st s s' (ReplyNwA (st := st) Z m σ s R r t Bf) ∧
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ'.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem s') σ4 ∧
-        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)))
-    hkr hb hkt hst htr hn hsr ?_ ?_ ?_ ?_ |> fun main => WP.spec_mono main (by
-      rintro out ⟨σ5, hm, stack', rest⟩
-      exact ⟨σ5, stack', hm, rest⟩)
+        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running))) ∨ RT s' a' σ')
+    hkr hb hkt hst htr hn hsr ?_ ?_ ?_ ?_
   · refine WP.spec_mono (replyRemoveThenUnblockQA (ar := ar) a H P PE HE HS hr ht hkt hkr hb hst hq cov hsc0 hlocal
       unb hoff hSt hV hC hNative) ?_
     rintro out ⟨σ1, h1, ha, hU⟩
@@ -415,36 +422,43 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
         ifSporadicCurScTestRefillUnblockCheck) σ1).1 := by
       rw [h2]; exact Set.mem_singleton _
     have htr' : Z.th t = some .tcb := (H.toSchedSRN.thT t).2 ht
-    obtain ⟨S14, -, B4⟩ := replyLive_midA H.toSchedSRN.place s2 hkt hst hinv hI hSV hD hA m1 m2 hSt2 hV2 htr' hys hy2
+    obtain ⟨S14, F4, B4⟩ := replyLive_midA H.toSchedSRN.place s2 hkt hst hinv hI hSV hD hA m1 m2 hSt2 hV2 htr' hys hy2
       hfys hcys hal2 p3 p4
+    obtain ⟨RS4, QS4, D4, U4, SW4⟩ := replyLive_midXA H.toSchedSRN.place s2 hkt hst hI hinv ⟨hinv, hI, hsact⟩ hsw m1 m2 hSt2 hV2 htr' hys hy2
+      hfys hcys hal2 p3 pD p4
     obtain ⟨hon, hcpu, hact, hv⟩ := tailS s4 σ4 Q R' x HB hx4 B4 S14 w04
     have hcls : runnable x.tcbState = true ∨ ¬ inClassRSc x.tcbState x.tcbFault := Or.inl (by rw [hxr]; rfl)
-    have htox : isEpCap x.tcbTimeoutHandler = false := by
-      obtain ⟨z, hz, g⟩ := S14.tcbF hkt
-      rw [hx4] at hz
-      cases hz
-      have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
-        simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
-      rw [Option.some.inj ((one x).symm.trans ((congrFun g.caps (tcbCnodeIndex 4)).trans (one xt)))]
-      exact hto
-    have key := replyTailExA (st := st) (ar := ar) (a := a4) (ft := fl4_abi.consts.fault.NullFault)
-      (R := fun s' a' σ' => a' = a4 ∧ (∃ Q'' R'', SchedSRA st { Z with Q := Q'', R := R'' } m κ s' σ') ∧
-        σ'.kheap = σ4.kheap ∧ WritesIn st s4 s' (MWrA (st := st) { Z with Q := Q, R := R' } m σ4 s4))
+    have hbuf : ipcBufOfA true y2 = ipcBufOfA true xt := by unfold ipcBufOfA; rw [hif, hib]
+    have MID : ReplyTmoMidA st Z m κ E R Bf s σ σ t (ReplyNwA (st := st) Z m σ s R r t Bf) s4 σ4 Q R' stack' x :=
+      { sr := HB, stq := hst4, kx := hx4, run := by rw [hxr]; rfl, nq := hnqs, nrel := hnrel, ep := E4, rs := S4,
+        w := w04, wn := w04n, sz := sz04, clr := Or.inl rfl, keep := S14, fia := F4, bnd := B4, dom := D4, qs := QS4,
+        rsub := RS4, ufr := ⟨xt, hkt, hbuf ▸ U4⟩, nsw := SW4 }
+    have tmo4 := tmo s4 σ4 Q R' stack' x MID
+    rw [← ha4] at tmo4
+    have key := replyTailExTA (st := st) (ar := ar) (a := a4) (ft := fl4_abi.consts.fault.NullFault)
+      (R := fun s' a' σ' => (¬ ReplyTmoCondA σ4 (specPtr t) none ∧ a' = a4 ∧
+        (∃ Q'' R'', SchedSRA st { Z with Q := Q'', R := R'' } m κ s' σ') ∧
+        σ'.kheap = σ4.kheap ∧ WritesIn st s4 s' (MWrA (st := st) { Z with Q := Q, R := R' } m σ4 s4)) ∨ RT s' a' σ')
       HB hst4 ht hon (hmb a4) none hx4 hcls hidle hact hv
       (by unfold fl4_abi.consts.fault.NullFault fl4_abi.consts.fault.Timeout; decide) hcpu hnqs hnrel
-      (fun H' => ⟨rfl, ⟨_, _, H'⟩, rfl, WritesIn.refl _ _⟩)
-      (fun _ _ Q' H' hk w => ⟨rfl, ⟨Q', R', H'⟩, hk, w.mono fun _ hb => Or.inr hb⟩)
-      (fun _ _ R'' H' hk _ w => ⟨rfl, ⟨Q, R'', H'⟩, hk, w.mono fun b hb => Or.inr (by
+      (fun hnt H' => Or.inl ⟨hnt, rfl, ⟨_, _, H'⟩, rfl, WritesIn.refl _ _⟩)
+      (fun hnt _ _ Q' H' hk w => Or.inl ⟨hnt, rfl, ⟨Q', R', H'⟩, hk, w.mono fun _ hb => Or.inr hb⟩)
+      (fun hnt _ _ R'' H' hk _ w => Or.inl ⟨hnt, rfl, ⟨Q, R'', H'⟩, hk, w.mono fun b hb => Or.inr (by
         rcases hb with hb | hb
         · exact HB.toSchedSRN.qfoot_swr (fun v hv => (List.mem_cons.1 hv).elim (· ▸ ht)
             (fun e => (HB.toSchedSRN.relAct v e).1)) HB.toSchedSRN.sch.cpuCs ht hb
         · rw [hb]; exact HB.toSchedSRN.repr_swr)⟩)
-      (fun _ _ _ _ _ _ _ _ h _ => by rw [htox] at h; cases h)
+      (fun sc y k badge h1 h2 h3 h4 h5 _ _ => WP.spec_mono (tmo4 sc y k badge h1 h2 h3 h4 h5)
+        fun _ ⟨σ', hm, hR⟩ => ⟨σ', hm, Or.inr hR⟩)
     refine WP.spec_mono key ?_
-    rintro out ⟨σ5, hm, ha5, ⟨Q5, R5, H5⟩, hk5, w5⟩
+    rintro out ⟨σ5, hm, hR⟩
     refine ⟨σ5, hm, ?_⟩
+    rcases hR with ⟨hnt, ha5, ⟨Q5, R5, H5⟩, hk5, w5⟩ | hRT
+    swap
+    · exact Or.inr hRT
+    refine Or.inl ?_
     have m5 : ((), σ5) ∈ (replyTailSpecA (specPtr t) none σ4).1 := hm
-    obtain ⟨K, I5, D5, V5, Qs, Rs, U5, -, mach⟩ := replyLive_specKeepA H.toSchedSRN.place s2 hkt hst hto hback hinv hI
+    obtain ⟨K, I5, D5, V5, Qs, Rs, U5, -, mach⟩ := replyLive_specKeepA H.toSchedSRN.place s2 hkt hst hnt hback hinv hI
       hSV hD hA hsw hnq hcur m1 m2 hSt2 hV2 htr' hys hy2 hfys hcys hal2 p3 pD p4
       (fun z hz => by rw [hx4] at hz; cases hz; exact hxr) m5
     have E5 : EpStateRel Z.T E R Bf (L.mem out.1) σ5 := by
@@ -484,6 +498,85 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
         ⟨fun _ _ h => h, fun _ y h => ⟨y, h, rfl⟩, fun _ y h => ⟨y, h, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩,
       fun z hz => by rw [hx4] at hz; cases hz; exact hxr⟩
 
+
+set_option maxHeartbeats 1000000 in
+/-- **The live Reply with the record's exports** (module docstring). -/
+theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 → List U64} {n : Nat}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {sender r t : U64} {grant : Bool} (hr : r ∈ R) (hs : sender ∈ Z.T) (ht : t ∈ Z.T)
+    (hne : sender ≠ t)
+    {xt xs : Tcb} {xr : Reply} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hkr : σ.kheap (specPtr r) = some (.reply xr)) (hb : xr.replyTcb = some (specPtr t))
+    (hst : xt.tcbState = .blockedOnReply (specPtr r))
+    (hks : σ.kheap (specPtr sender) = some (.tcb xs))
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (cov : ScReplyCovA Z.C m σ (specPtr r))
+    (hsc0 : ∀ sc ∈ Z.C, (stack sc).head? = some r → sc ≠ 0#u64)
+    (hlocal : ∀ sc ∈ Z.C, (stack sc).head? = some r → xt.tcbSchedContext = none →
+      ReplyPopLocalQA (st := st) (ar := ar) (Z := Z) (m := m) a s σ sc t r)
+    (unb : ∀ s1 σ1 Q1 R1, SchedSRA st { Z with Q := Q1, R := R1 } m κ s1 σ1 → RemKeepA σ σ1 →
+      replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ1)}, False) →
+      (L.mem s1 (scA t) ≠ 0#u64 → L.mem s1 (scCoreA (L.mem s1 (scA t))) = L.cpu s1) ∧
+      (specPtr t ∈ σ1.releaseQueue → ∀ y n,
+        σ1.kheap (scNameA m (L.mem s1 (scA t))) = some (.schedContext y n) →
+        refillReady σ1.curTime (refillHd y) = false))
+    (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (wa y 8#u64))
+    (hSt : StateRelA Z.th (L.mem s) σ) (hV : SlotsValidA Z.th (L.mem s))
+    (hC : BufCover st Z.T Bf s σ) (hNative : BufNativeA Z.T (L.mem s))
+    (hfs : xs.tcbFault = none)
+    (hcaps : grant = false ∨ ipcBufOfA false xs = none ∨
+      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
+    (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
+    (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
+    (hfr : xt.tcbFault = none) (hto : isEpCap xt.tcbTimeoutHandler = false)
+    (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) →
+      y.scTcb = some (specPtr t))
+    (hinv : SInvXA σ m n) (hI : SIdleA σ m n) (hSV : SchedValidA σ) (hA : ActRepA σ)
+    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) (hnq : ∀ d p, specPtr t ∉ σ.readyQueues d p)
+    (hcur : specPtr t ≠ σ.curThread) (hsact : SActA σ)
+    (tailS : ∀ (s4 : S) (σ4 : State Unit) Q4 R4 (x : Tcb),
+      SchedSRB st { Z with Q := Q4, R := R4 } m κ s4 σ4 (specPtr t) →
+      σ4.kheap (specPtr t) = some (.tcb x) → BoundActive (specPtr t) σ4 →
+      SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 →
+      WritesIn st s s4 (ReplyFootW (st := st) Z m σ s E R Bf) →
+      L.mem s4 (affA t) = L.cpu s4 ∧
+      (L.mem s4 (scA t) ≠ 0#u64 → L.mem s4 (scCoreA (L.mem s4 (scA t))) = L.cpu s4) ∧
+      (∀ sc y n, L.mem s4 (scA t) = sc → sc ≠ 0#u64 →
+        σ4.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true) ∧
+      faults.valid_timeout_handler st s4 t = ok (isEpCap x.tcbTimeoutHandler)) :
+    ipc.do_reply_transfer st ar s a sender r grant ⦃ out => ∃ σ5 stack',
+      ((), σ5) ∈ (fl4DoReplyTransfer (Z := Unit) (specPtr sender) (specPtr r) grant σ).1 ∧ out.2 = a ∧
+      IpcSchedRelA st Z m κ out.1 σ5 ∧
+      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ5 ∧
+      EpStateRel Z.T E R Bf (L.mem out.1) σ5 ∧
+      ReplyStackRelA (L.mem out.1) R Z.C σ5 (scNameA m) stack' ∧
+      (∀ c ∈ Z.C, ∀ q ∈ stack' c, q ∈ stack c) ∧
+      IpcKeepA σ σ5 ∧ SInvXA σ5 m n ∧ SIdleA σ5 m n ∧ SchedValidA σ5 ∧ QSendA σ σ5 ∧
+      (∃ y2 : Tcb, y2.tcbIpcframe = xt.tcbIpcframe ∧ y2.tcbIpcBuffer = xt.tcbIpcBuffer ∧
+        UFrA (BufBytesA (ipcBufOfA true y2)) σ σ5) ∧
+      WritesIn st s out.1 (ReplyNwA (st := st) Z m σ s R r t Bf) ∧
+      (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ5.kheap = σ4.kheap ∧
+        EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
+        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)) ⦄ := by
+  refine WP.spec_mono (do_reply_transfer_keepTA (RT := fun _ _ _ => False) H P PE HE HS hr hs ht hne hkt hkr hb hst hks hq
+    cov hsc0 hlocal unb hoff hSt hV hC hNative hfs hcaps hu hal hmb hidle hfr hback hinv hI hSV hA hsw hnq hcur hsact tailS
+    ?_) ?_
+  · intro s4 σ4 Q4 R4 stack4 x M sc y k badge _ _ _ _ he
+    exfalso
+    obtain ⟨z, hz, g⟩ := M.keep.tcbF hkt
+    rw [M.kx] at hz
+    cases hz
+    have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
+      simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+    rw [Option.some.inj ((one x).symm.trans ((congrFun g.caps (tcbCnodeIndex 4)).trans (one xt))), hto] at he
+    cases he
+  · rintro out ⟨σ5, hm, ⟨stack', rest⟩ | h⟩
+    · exact ⟨σ5, stack', hm, rest⟩
+    · exact h.elim
 end Store
 
 end
