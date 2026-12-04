@@ -42,3 +42,10 @@ import Fl4ProofsA64.P3.Stage3LiftIrqIssueA
 #print axioms Fl4ProofsA64.P3.irqMsi_acceptA
 #print axioms Fl4ProofsA64.P3.IrqScopeA.sound
 #print axioms Fl4ProofsA64.P3.irqMsi_mapA
+#print axioms Fl4ProofsA64.P3.Sched.deletingIrqHandler_bodyA
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofDel
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofReply
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofRqAct
+#print axioms Fl4ProofsA64.P3.JSyscallA.bodyOKA
+#print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
+#print axioms Fl4ProofsA64.P3.JSyscallA.invocationScopeA
