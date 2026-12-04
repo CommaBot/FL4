@@ -3,6 +3,7 @@ P3 (aarch64, A64-P3 Stage 3, T3 step 2): **the extended frame-map core at a sysc
 
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`; the arm's; `hinv` (decode site).
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3RsSiteA
@@ -102,7 +103,8 @@ theorem JSyscallA.frameMapExtCoreA
       (([] : List Fl4SpecA64.Data), extSlotWriteX σ2 sl pte) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit)
         (.map newSC cte pte sl) (stUpdA σ σ.curThread x .restart)).1 ∧
       ∃ Ac' : Set U64, JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s3 a3 (extSlotWriteX σ2 sl pte) m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a3 (extSlotWriteX σ2 sl pte) m ∧
+        Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) (extSlotWriteX σ2 sl pte) := by
   have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},

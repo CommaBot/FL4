@@ -12,6 +12,7 @@ page word (a Stage-2 page, a window's level-1 page, or a Stage-1 table) or nothi
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3ArmFrUnmZA
 import Fl4ProofsA64.P3.Stage3UnmapExtSpecA
 import Fl4ProofsA64.P3.ExtVsPerfA
@@ -193,7 +194,8 @@ theorem JStage3A.frameUnmapXA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.pageUnmap k
         (absFrameE isEpt (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-      JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a' σ3 m := by
+      JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a' σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   have E0 := J.toJEntA
@@ -411,9 +413,10 @@ theorem JStage3A.frameUnmapXA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
           link hk3 hcpu3 IU (fun q' ao h => HSu.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J1.unmPt
       · exact ⟨J1.bufOff.os, fun b hb => by rw [hk3]; exact J1.bufOff.vs b hb,
           fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw⟩)
-  obtain ⟨s2, σ2, s3, a3, σ3, hw, P, Ac', hs2, hσ2, HSs, HS2, HSc, wT, Jf, hdec, hperf, hhw⟩ := main
+  obtain ⟨s2, σ2, s3, a3, σ3, hw, P, Ac', hs2, hσk, HSsk, HSvk, HSc, wT, Jf, hdec, hperf, hhw⟩ := main
   subst hhw
-  exact ⟨x, s3, a3, σ3, Ac', hk, hset, hdec, hperf, Jf⟩
+  exact ⟨x, s3, a3, σ3, Ac', hk, hset, hdec, hperf, Jf,
+    (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩
 
 end
 

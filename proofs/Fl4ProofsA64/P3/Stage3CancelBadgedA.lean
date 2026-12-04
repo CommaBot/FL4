@@ -11,6 +11,7 @@ Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `
 (`numNodes = 1`: the queued threads are local, `JStage3TA.onCore_single`).
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3CancelBodyA
 import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.DelEpRecA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
@@ -229,6 +230,7 @@ theorem JSyscallA.cancelBadgedA
         (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights))).run σ1).1 ∧
       syscall.decode_invocation st ar s a lbl length slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
+      (Sched.BodyOKA σ2 m ∧ σ2.curThread = σ.curThread) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
@@ -287,7 +289,7 @@ theorem JSyscallA.cancelBadgedA
   by_cases hb : b = 0#u64
   · have h2 : (b = 0#u64 ∧ s1 = s1) ∨ (b ≠ 0#u64 ∧ endpoint.cancel_badged_sends st s1 p b = ok s1) :=
       Or.inl ⟨hb, rfl⟩
-    refine ⟨xc, σ1, σ1, s1, hkc, rfl, hsp, ?_, hdec s1 h2, Z.Q, Z.R, J1⟩
+    refine ⟨xc, σ1, σ1, s1, hkc, rfl, hsp, ?_, hdec s1 h2, Sched.BodyOKA.ofRestart J hkc hσ1, Z.Q, Z.R, J1⟩
     subst hb
     show _ ∈ ((invokeCnode (Z := Unit) (.cancelBadgedSendsCall
       (.endpointCap (specPtr p) 0 Fl4SpecA64.allRights))).run σ1).1
@@ -301,7 +303,9 @@ theorem JSyscallA.cancelBadgedA
       Or.inr ⟨hb, eb⟩
     obtain ⟨sysl, symL, userOK, j7⟩ := fin s2 h2 σ2
     obtain ⟨Q, Rl, J2⟩ := K sysl symL userOK j7
-    refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, ?_, hdec s2 h2, Q, Rl, J2⟩
+    have hm' : ((), σ2) ∈ (cancelBadgedSends (Z := Unit) (specPtr p) b.bv (stUpdA σ σ.curThread xc .restart)).1 := by
+      rw [← hσ1]; exact hm
+    refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, ?_, hdec s2 h2, Sched.BodyOKA.ofCancel J hkc hm', Q, Rl, J2⟩
     rw [invokeCnode_cancel_nzA _ _ hbv]
     exact liftE_memA hm
 

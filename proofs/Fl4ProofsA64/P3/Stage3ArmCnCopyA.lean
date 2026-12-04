@@ -10,6 +10,7 @@ keeps `JStage3A`.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3CnInsA
 import Fl4ProofsA64.P3.IpcXferLoopA
 open Aeneas Aeneas.Std Result
@@ -69,7 +70,8 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA (stUpdA σ σ.curThread x .restart) ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
-        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have hAs : AbsSlotA Z.th ss := ⟨ps, hCs.1, Or.inl hCs.2⟩
   have hAd : AbsSlotA Z.th sd := ⟨pd, hCd.1, Or.inl hCd.2⟩
   obtain ⟨x, hk0, heq, -, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -304,6 +306,7 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       (cnSlot_ne_fhA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
   rw [hσ0]
+  refine ⟨?_, Sched.BodyKeepA.ofSlot HS hms⟩
   exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh)
     (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
     bufNative unmPt bufOff j5' (by rw [← hσ0]; exact hm')

@@ -13,6 +13,7 @@ The relation's ghost sets are kept; the record's tables / depths become those of
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.VsAssignA
 import Fl4ProofsA64.P3.Stage3CapVsFrameGA
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
@@ -205,7 +206,8 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           ((.archObjectCap (assignRootCapA k (specPtr root) none), dst) :: rest)).run σ).1) ∧
       (.ok ([] : List Fl4SpecA64.Data), σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit)
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x .restart)).1 ∧
-      JStage3A st AR Z H OS U Ac' Pp Tb' Lv' ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
+      JStage3A st AR Z H OS U Ac' Pp Tb' Lv' ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have E0 := J.toJEntA
   have hA := hd.isSlot E0.j.1.place
   have hx : cslotAddrA dst ∈ OS := RS.sub _ hA
@@ -619,9 +621,10 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
             have hn := J1.bufNative t ht'
             rw [bufSlot_eqA, capAtA_eq (st := st), h] at hn
             exact hn))
-  obtain ⟨s2'', σ2'', s3, a3, σ3, hw, P, Ac'', hs2, hσ2, HSs, HS2, HSc, wT, Jf, e3, ea, hperf, hhw⟩ := main
+  obtain ⟨s2'', σ2'', s3, a3, σ3, hw, P, Ac'', hs2, hσk, HSsk, HSvk, HSc, wT, Jf, e3, ea, hperf, hhw⟩ := main
   subst hhw e3 ea
-  refine ⟨x', _, σ3, Ac'', Z.S1 ∪ T, Lv', hkx, hset, hdec, fun calling args xSlot c0 rest => ?_, hperf, Jf⟩
+  refine ⟨x', _, σ3, Ac'', Z.S1 ∪ T, Lv', hkx, hset, hdec, fun calling args xSlot c0 rest => ?_, hperf, Jf,
+    (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩
   rw [specDecodeAssignA]
   exact hDec
 

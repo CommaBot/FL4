@@ -5,6 +5,7 @@ P3 (AArch64, merge line, D8 step 5 (ii), the map arms): **`JStage3A` across a su
 hypotheses: the mapped `ArmHighVSpace` extra cap in an `OS` slot, `DecPre` (T3 adapter), [P] `P0.ArchTotal`. The
 final-state facts owed at T3 are `fin`. No named [J]. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 open Aeneas Aeneas.Std Result
 
@@ -133,7 +134,8 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       (.ok (.extVSpace iv), σ) ∈ D.1 ∧
       (([] : List Fl4SpecA64.Data), σ3) ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1 ∧
-      JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a3 σ3 m := by
+      JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a3 σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have E0 := J.toJEntA
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hTr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
@@ -364,7 +366,8 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       ⟨_, _, _, _, rfl, Or.inl rfl⟩ hEnc hca hok hq hj hal (extLookupSlot σ highGeom (specPtr p1) vaddr.bv).slot pte
       hk hsc hσ2 hW' hJ3 hExtOk ev hunm fin'
   have done : (∃ Ac' : Set U64, JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s3 a3 (extSlotWriteX σ2 (extLookupSlot σ highGeom (specPtr p1) vaddr.bv).slot pte) m) ∧
+        (J7A st (J7R2A st ar nA)) s3 a3 (extSlotWriteX σ2 (extLookupSlot σ highGeom (specPtr p1) vaddr.bv).slot pte) m ∧
+        Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) (extSlotWriteX σ2 (extLookupSlot σ highGeom (specPtr p1) vaddr.bv).slot pte)) ∧
       (([] : List Fl4SpecA64.Data), extSlotWriteX σ2 (extLookupSlot σ highGeom (specPtr p1) vaddr.bv).slot pte) ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1 := by
     rw [einv']
@@ -472,8 +475,8 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
             rw [waWin_valA (R1.yal p hpY), waWin_valA (R1.yal y hy)] at this
             omega)
       exact ⟨main.2.2, main.2.1⟩
-  obtain ⟨⟨Ac', Jf⟩, hperf⟩ := done
-  exact ⟨x, iv, _, Ac', hk, hset, einv ▸ hmem0, hperf, Jf⟩
+  obtain ⟨⟨Ac', Jf, Kf⟩, hperf⟩ := done
+  exact ⟨x, iv, _, Ac', hk, hset, einv ▸ hmem0, hperf, Jf, Kf⟩
 
 end
 

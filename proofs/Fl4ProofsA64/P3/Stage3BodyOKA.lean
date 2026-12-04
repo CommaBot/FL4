@@ -18,14 +18,17 @@ across `timer::fire` (kernel-entry Plan A's structure, same name and fields; `Bo
 `SwA` is not derivable from `JStage3A`: its only fact on a pending switch target is `SchedSRN.actOn` (a TCB of this
 core); `actIdle` is a field of the entry record `JStage3EntryA` only.
 
-* `BodyOKA.ofEntry`: from the syscall-entry record, across a spec step that keeps the scheduler action, the clock, the
-  current thread and SC, the consumed time, the release queue and the current SC's refills / bound / thread, and leaves
-  the current thread running or restarting.
+* `BodyOKA.ofEntry`: from the syscall-entry record, across a spec step that keeps the clock, the current thread and SC,
+  the consumed time, the release queue and the current SC's refills / bound / thread, keeps the scheduler action or
+  leaves `chooseNewThread`, and when resuming leaves the current thread running or restarting.
+* `BodyOKA.ofKeep`: `ofEntry` across `Restart` of the current thread and a `BodyKeepA` step.
+* `curW_keptA`: two records whose spec states have the same current thread have the same `CUR_THREAD` word.
 * `BodyOKA.charge`: with the record, the conclusion of `OutgoingChargeA` at the body state.
 
 Named premises: none (the fields are [J] facts each body proves).
 -/
 import Fl4ProofsA64.P3.Stage3SyscallA
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3SchedSelectA
 import Fl4ProofsA64.P3.ScActivateA
 import Fl4ProofsA64.P3.ScTimeA
@@ -63,22 +66,23 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ σ' : State Unit} {m : McState}
 
-/-- **The body-end facts from the syscall-entry record**, across a spec step that keeps what they read (module
-docstring). -/
+/-- **The body-end facts from the syscall-entry record**, across a spec step that keeps what they read, the
+scheduler action kept or left at `chooseNewThread` (module docstring). -/
 theorem BodyOKA.ofEntry (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (hact : σ'.schedulerAction = σ.schedulerAction) (htime : σ'.curTime = σ.curTime)
+    (hact : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread) (htime : σ'.curTime = σ.curTime)
     (hlast : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
     (hthr : σ'.curThread = σ.curThread) (hsc : σ'.curSc = σ.curSc) (hcon : σ'.consumedTime = σ.consumedTime)
     (hrel : σ'.releaseQueue = σ.releaseQueue)
     (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
       y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb)
-    (hrun : ∀ x, σ'.kheap σ.curThread = some (.tcb x) → x.tcbState = .running ∨ x.tcbState = .restart) :
+    (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
+      x.tcbState = .running ∨ x.tcbState = .restart) :
     BodyOKA σ' m := by
   have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
     unfold scActive; rw [e]
-  refine ⟨⟨?_, fun y' k hk _ => ?_, fun _ x hx => ?_⟩, fun t e => ?_, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
+  refine ⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, fun t e => ?_, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
   · have := J.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this
@@ -97,10 +101,12 @@ theorem BodyOKA.ofEntry (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp B
       rw [hcon] at hpos
       refine J.offOK hpos y k hy fun h => ?_
       rw [← ha _ _ e2]; exact hactive (hsc ▸ h)
-  · rcases hrun x (hthr ▸ hx) with h | h <;> rw [h]
+  · rcases hrun h x (hthr ▸ hx) with h | h <;> rw [h]
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
-  · rw [hact, J.act] at e; cases e
+  · rcases hact with h | h
+    · rw [h, J.act] at e; cases e
+    · rw [h] at e; cases e
   · rw [hsc] at h ⊢; exact J.curScNotIdle h
   · rw [hsc] at hk
     obtain ⟨y, hy, -, -, e3⟩ := hobj y' k hk
@@ -111,6 +117,41 @@ theorem BodyOKA.ofEntry (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp B
     rw [e3, hzt] at ho
     rw [hrel, ← Option.some.inj ho]
     exact J.curInv.notRel
+
+/-- **The body-end facts across `Restart` and a keeping step** (module docstring). -/
+theorem BodyOKA.ofKeep (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x))
+    (K : BodyKeepA (stUpdA σ σ.curThread x .restart) σ') : BodyOKA σ' m := by
+  refine BodyOKA.ofEntry J (Or.inl K.act) K.time K.last K.cur K.csc K.cons K.rel (fun y' k h => ?_)
+    (fun _ y h => ?_)
+  · have h1 := K.sc _ _ _ h
+    have ne : σ.curSc ≠ σ.curThread := fun e => by
+      rw [e] at h1; simp [stUpdA, setObjA] at h1
+    simp only [stUpdA, setObjA, Function.update_of_ne ne] at h1
+    exact ⟨y', h1, rfl, rfl, rfl⟩
+  · obtain ⟨z, hz, e⟩ := K.tcb _ _ h
+    simp only [stUpdA, setObjA, Function.update_self] at hz
+    obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
+    exact Or.inr e
+
+/-- **The body-end facts after `Restart` alone.** -/
+theorem BodyOKA.ofRestart (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {τ : State Unit}
+    (h : τ = stUpdA σ σ.curThread x .restart) : BodyOKA τ m ∧ τ.curThread = σ.curThread := by
+  subst h
+  exact ⟨BodyOKA.ofKeep J hk (BodyKeepA.refl _), rfl⟩
+
+/-- **The `CUR_THREAD` word from the spec current thread** (module docstring). -/
+theorem curW_keptA {Z' : XSetsA} {H' : Heap} {OS' U' Ac' Pp' Tb' : Set U64} {Lv' : U64 → Nat} {ia' ie' : Nat}
+    {N' E' Rp' : Set U64} {Bf' : Set (U64 × Fl4SpecA64.Word)} {stack' : U64 → List U64} {κ' : U64 → U64} {n' : Nat}
+    {AR' : A → HwRootA → Prop} {J5' J7' : JSlotA S} {s' : S} {a' : A}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (J' : JStage3A st AR' Z' H' OS' U' Ac' Pp' Tb' Lv' ia' ie' N' E' Rp' Bf' stack' κ' n' J5' J7' s' a' σ' m)
+    (h : σ'.curThread = σ.curThread) : L.curW s' = L.curW s := by
+  have e := J.sr.sch.curThread
+  have e' := J'.sr.sch.curThread
+  rw [h, e] at e'
+  exact (specPtr_inj e').symm
 
 /-- **`OutgoingChargeA`'s conclusion at the body state**, from the record and the body-end facts. -/
 theorem BodyOKA.charge (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
