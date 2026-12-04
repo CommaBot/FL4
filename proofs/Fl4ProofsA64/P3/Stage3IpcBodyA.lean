@@ -5,6 +5,8 @@ P3 (aarch64, A64-P3 Stage 3, Integration round 2): **the IPC arms in the dispatc
 * `JSyscallA.sendNoblockDispA`: `sendNoblockA`; `JSyscallA.replyDetachedDispA`: `replyDetachedA`. Both end at the
   caller's `Restart`, so `BodyEndA` is `BodyEndA.ofKeep` with `BodyKeepA.refl`.
 
+* `JSyscallA.sendBlockDispA`: `sendBlockA` (blocking send / call with no receiver; its body end is the arm's).
+
 * The woken-receiver sends (`JSyscallA.sendRecvDispA`, `sendDonateDispA`, `sendNoDonDispA`,
   `faultNoDonRelA` for the fault delivery) and the waking Replies (`replyLiveDispA`, `replyFaultDispA`): the arm exports `Sched.WakeEndA` and `BodyEndA.ofWakeA` closes the body
   end from the end record.
@@ -20,6 +22,7 @@ import Fl4ProofsA64.P3.Stage3SendNoDonArmA
 import Fl4ProofsA64.P3.Stage3FaultNoDonArmA
 import Fl4ProofsA64.P3.Stage3ReplyArmA
 import Fl4ProofsA64.P3.Stage3ReplyFaultArmA
+import Fl4ProofsA64.P3.Stage3SendBlkArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -69,6 +72,30 @@ theorem JSyscallA.replyDetachedDispA
       hcov hcap hext hr hk hdet
   have B : BodyEndA σ σ1 m := BodyEndA.ofKeep J hkc (e1 ▸ BodyKeepA.refl _)
   exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, curW_keptA J.toJStage3A J1 B.2, A64RelS3.ofJ J1 B.1⟩
+
+/-- **Blocking send / call with no receiver waiting, in the dispatch top's shape.** -/
+theorem JSyscallA.sendBlockDispA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot lbl len buf : U64} {recv grant grantReply call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hc : CanBlockA false x) :
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot true call don fp buf extra (fun σ' =>
+      ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+        ((), σ') ∈ (sendIpc (Z := Unit) true call badge.bv grant grantReply don σ.curThread (specPtr p) σ1).1) := by
+  obtain ⟨-, σ1, σ2, s2, -, -, hsp, hspec, hdec, Q, Rl, J2, B⟩ :=
+    J.sendBlockA (lbl := lbl) (len := len) (buf := buf) (call := call) (don := don) (fp := fp) hA hM hPl hfm hCs h1
+      hmb hmax htu hslot hcov hcap hext hSC hp hk hc
+  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, by rw [hspec]; exact Set.mem_singleton _⟩, curW_keptA J.toJStage3A J2 B.2,
+    A64RelS3.ofJ J2 B.1⟩
 
 /-- **Send to a waiting receiver (plain, or a call without grant) in the dispatch top's shape.** -/
 theorem JSyscallA.sendRecvDispA
