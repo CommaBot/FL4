@@ -280,6 +280,32 @@ theorem BodyEndA.ofConsumedReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie
     cases hx'
     exact Or.inl rfl
 
+/-- `BodyEndA` across `Restart`, one TCB replaced by one with the same state, and the caller's one-word reply. -/
+theorem BodyEndA.ofTcbReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {σu σ3 : State Unit} {p : ObjRef} {y y' : Tcb} {x1 : Tcb}
+    (hy : (stUpdA σ σ.curThread x .restart).kheap p = some (.tcb y))
+    (hσu : σu = updKSc (stUpdA σ σ.curThread x .restart) p (.tcb y'))
+    (hS : ReplyShapeA σu σ3 x1) : BodyEndA σ σ3 m := by
+  obtain ⟨uc, e3⟩ := hS
+  subst hσu
+  subst e3
+  have ne1 : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hk] at h0; cases h0
+  have e1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+    simp [stUpdA, setObjA, Function.update_of_ne ne1]
+  have nep : p ≠ σ.curSc := fun e => by
+    subst e
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e1, h0] at hy; cases hy
+  refine ⟨BodyOKA.ofEntry J (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y2 k2 h => ?_) (fun _ x' hx' => ?_), rfl⟩
+  · simp only [setObjA, updKSc_kheap] at h
+    rw [Function.update_of_ne ne1, Function.update_of_ne nep.symm] at h
+    exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
+  · simp only [setObjA, updKSc_kheap, Function.update_self] at hx'
+    cases hx'
+    exact Or.inl rfl
+
 end
 
 end

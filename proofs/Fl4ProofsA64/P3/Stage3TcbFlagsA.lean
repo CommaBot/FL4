@@ -23,6 +23,7 @@ import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.TcbInvokeFlagsA
 import Fl4ProofsA64.P3.ScConsumeOpA
 import Fl4ProofsA64.P1.FastFault
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -161,7 +162,7 @@ theorem JSyscallA.setFlagsA
         ok (.Ok (), s3, a') ∧
       (∀ y, σ2.kheap (specPtr t) = some (.tcb y) → wordToTcbFlags (L.mem s3 (tTflA t)).bv = y.tcbFlags) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s3 a' σ3 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a' σ3 m ∧ Sched.BodyEndA σ σ3 m := by
   -- the entry: restart, the target, the stall
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
@@ -502,7 +503,7 @@ theorem JSyscallA.setFlagsA
         (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σX m
       exact ⟨sysl, symL, userOK, j7⟩)
   rw [hcurU] at R
-  obtain ⟨s3, e3, σ3, hrun, Q, Rl, J2⟩ := exists_of_specA R
+  obtain ⟨s3, e3, σ3, hrun, hsh, Q, Rl, J2⟩ := exists_of_specA R
   have har : AR a' Z.hw := by
     have h0 : AR a Z.hw := J.toJStage3A.j.1.ar
     by_cases h : fl4TcbFlagsWord old.bv clear.bv set.bv &&& 1 ≠ 0
@@ -592,7 +593,7 @@ theorem JSyscallA.setFlagsA
     rw [e]
     rfl
   refine ⟨xc, σ1, σu, [nw.bv], σ3, s3, hkc, rfl, hsp, hspec, hrun, ?_, hlast, Q, Rl,
-    { J2 with j := ⟨{ J2.j.1 with ar := har }, J2.j.2⟩ }⟩
+    { J2 with j := ⟨{ J2.j.1 with ar := har }, J2.j.2⟩ }, Sched.BodyEndA.ofTcbReply J hkc hy hσu hsh⟩
   rw [hprog, e3, bind_ok]
 
 end
