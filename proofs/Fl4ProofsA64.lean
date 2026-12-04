@@ -1820,6 +1820,9 @@ import Fl4ProofsA64.P3.Stage3InvSpecTopA
 import Fl4ProofsA64.P3.Stage3PinFrontA
 import Fl4ProofsA64.P3.Stage3PinCnA
 import Fl4ProofsA64.P3.Stage3PinVsA
+import Fl4ProofsA64.P3.Stage3SiteA
+import Fl4ProofsA64.P3.Stage3ScopeArmsA
+import Fl4ProofsA64.P3.Stage3ScopeA
 import Fl4ProofsA64.P3.Stage3EpiP1A
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
