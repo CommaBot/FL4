@@ -1999,3 +1999,5 @@ import Fl4ProofsA64.P3.Stage3SendBlkArmA
 import Fl4ProofsA64.P3.Stage3TimeoutSendBlkA
 import Fl4ProofsA64.P3.Stage3PrioReorderA
 import Fl4ProofsA64.P3.Stage3PrioSchedA
+import Fl4ProofsA64.P3.Stage3PrioIpcA
+import Fl4ProofsA64.P3.Stage3TcbPrioA
