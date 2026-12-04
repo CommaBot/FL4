@@ -171,8 +171,8 @@ theorem Std6A.stepA (h : Std6A st Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
         · exact h.utWin z hz p sb fi (c.symm.trans e)
       devWin := fun u hu => by
         rcases caps u hu with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
-        · exact ⟨fun p sb fi e => by rw [c] at e; cases e, fun p sz r m e a v e' => by rw [c] at e'; cases e'⟩
-        · exact ⟨fun p sb fi e => by rw [c] at e; cases e, fun p sz r m e a v e' => by rw [c] at e'; cases e'⟩
+        · exact ⟨fun p sb fi e => (by rw [c] at e; cases e), fun p sz r m e a v e' => (by rw [c] at e'; cases e')⟩
+        · exact ⟨fun p sb fi e => (by rw [c] at e; cases e), fun p sz r m e a v e' => (by rw [c] at e'; cases e')⟩
         · exact ⟨fun p sb fi e => (h.devWin z hz).1 p sb fi (c.symm.trans e),
             fun p sz r m e a v e' => (h.devWin z hz).2 p sz r m e a v (c.symm.trans e')⟩
       vcBack := vcBack_keepA R.vtcb h0 ht h.vcBack

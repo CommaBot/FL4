@@ -1080,7 +1080,7 @@ private theorem vcpu_clear_run_pair_stage3TA
       unfold capAtA at hc; rw [(osk y hyOS).1, (osk y hyOS).2.1] at hc
       exact J.j.2.1.cap y hy p hc
   have hVcRun : VcRunA st Z.T Z.V s2 := by
-    refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_⟩
+    refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_, fun u hu h => ?_⟩
     · rw [hmem_other _ (al_tcb u hu 3664#u64 (by decide) (by decide))
         (hdisj_tcb_vc u hu 3664#u64 (by decide)) (hdisj_tcb_t u hu 3664#u64 (by decide) (Or.inr (by decide)))]
       exact J.vcRun.tcb u hu
@@ -1099,6 +1099,14 @@ private theorem vcpu_clear_run_pair_stage3TA
         rw [hmem_other _ (al_tcb u hu 3672#u64 (by decide) (by decide))
           (hdisj_tcb_vc u hu 3672#u64 (by decide)) (hdisj_tcb_t u hu 3672#u64 (by decide) (Or.inl eu))]
         exact J.vcRun.run u hu
+    · by_cases eu : u = ct
+      · subst eu; exact hmem_rt
+      · rw [hmem_other _ (al_tcb u hu 3664#u64 (by decide) (by decide))
+          (hdisj_tcb_vc u hu 3664#u64 (by decide)) (hdisj_tcb_t u hu 3664#u64 (by decide) (Or.inr (by decide)))] at h
+        unfold runVcpuA
+        rw [hmem_other _ (al_tcb u hu 3672#u64 (by decide) (by decide))
+          (hdisj_tcb_vc u hu 3672#u64 (by decide)) (hdisj_tcb_t u hu 3672#u64 (by decide) (Or.inl eu))]
+        exact J.vcRun.disj u hu h
   have hRunVcpu : RunVcpuInv st Z.T s2 := fun u hu => by
     have hst_eq : L.mem s2 (stA u) = L.mem s (stA u) := by
       rw [stA_eq]
@@ -1369,7 +1377,11 @@ private theorem vcpu_tcb_reg_wr_stage3TA
     ⟨fun u hu => by rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]; exact J.vcRun.tcb u hu,
      fun vc hvc => by rw [hVcEq vc hvc 24#u64 (by decide) (by decide)]; exact J.vcRun.vcpu vc hvc,
      fun vc hvc => by have h0 := hVcEq vc hvc 0#u64 (by decide) (by decide); rw [wa_zeroH] at h0; rw [h0]; exact J.vcRun.vtcb vc hvc,
-     fun u hu => by unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]; exact J.vcRun.run u hu⟩
+     fun u hu => by unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]; exact J.vcRun.run u hu,
+     fun u hu h => by
+       rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))] at h
+       unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]
+       exact J.vcRun.disj u hu h⟩
   have hRunVcpu : RunVcpuInv st Z.T s' := fun u hu => by
     rw [stA_eq, hTcbEq u hu 3328#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide))), ← stA_eq]
     unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]
@@ -1737,7 +1749,7 @@ private theorem vcpu_dissoc_bind_stage3TA
       unfold capAtA at hc; rw [(osk y hyOS).1, (osk y hyOS).2.1] at hc
       exact J.j.2.1.cap y hy p hc
   have hVcRun : VcRunA st Z.T Z.V s4 := by
-    refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_⟩
+    refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_, fun u hu h => ?_⟩
     · by_cases eu : u = t
       · subst eu; exact Or.inl hmem_t3664
       · rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inl eu)]; exact J.vcRun.tcb u hu
@@ -1747,6 +1759,11 @@ private theorem vcpu_dissoc_bind_stage3TA
       · have h0 := hVcEq v hv 0#u64 (by decide) (by decide) (Or.inl ev); rw [wa_zeroH] at h0; rw [h0]; exact J.vcRun.vtcb v hv
     · unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr ⟨by decide, Or.inr (by decide)⟩)]
       exact J.vcRun.run u hu
+    · by_cases eu : u = t
+      · subst eu; exact absurd hmem_t3664 h
+      · rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inl eu)] at h
+        unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr ⟨by decide, Or.inr (by decide)⟩)]
+        exact J.vcRun.disj u hu h
   have hRunVcpu : RunVcpuInv st Z.T s4 := fun u hu => by
     rw [stA_eq, hTcbEq u hu 3328#u64 (by decide) (by decide) (Or.inr ⟨by decide, Or.inr (by decide)⟩), ← stA_eq]
     unfold runVcpuA; rw [hTcbEq u hu 3672#u64 (by decide) (by decide) (Or.inr ⟨by decide, Or.inr (by decide)⟩)]

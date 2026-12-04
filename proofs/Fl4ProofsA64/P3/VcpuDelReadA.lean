@@ -987,7 +987,12 @@ theorem vcpu_read_state_to_frame_stage3TA
         fun t ht => by
           unfold runVcpuA
           rw [hTcbEq t ht 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)]
-          exact J.vcRun.run t ht⟩
+          exact J.vcRun.run t ht,
+        fun t ht h => by
+          rw [hTcbEq t ht 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)] at h
+          unfold runVcpuA
+          rw [hTcbEq t ht 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)]
+          exact J.vcRun.disj t ht h⟩
     have hRunVcpu : RunVcpuInv st Z.T s' := fun t ht => by
       have hst := hTcbEq t ht 3328#u64 (by change 3328 < 4096; omega) (by change 3328 % 8 = 0; omega)
       have hrv := hTcbEq t ht 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)

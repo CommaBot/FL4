@@ -358,7 +358,7 @@ theorem vcpu_cancel_run_stage3TA
         unfold capAtA at hc; rw [(osk y hyOS).1, (osk y hyOS).2.1] at hc
         exact J.j.2.1.cap y hy p hc
     have hVcRun : VcRunA st Z.T Z.V s2 := by
-      refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_⟩
+      refine ⟨fun u hu => ?_, fun v hv => ?_, fun v hv => ?_, fun u hu => ?_, fun u hu h => ?_⟩
       · have hal : Aligned (wa u 3664#u64) := al_tcb u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)
         rw [hmem_other _ hal (hdisj_tcb_vc u hu 3664#u64 (by change 3664 < 4096; omega))
           (hdisj_tcb_t u hu 3664#u64 (by change 3664 < 4096; omega) (Or.inr (by change 3664 ≠ 3672; omega)))]
@@ -380,6 +380,15 @@ theorem vcpu_cancel_run_stage3TA
           rw [hmem_other _ hal (hdisj_tcb_vc u hu 3672#u64 (by change 3672 < 4096; omega))
             (hdisj_tcb_t u hu 3672#u64 (by change 3672 < 4096; omega) (Or.inl eu))]
           exact J.vcRun.run u hu
+      · by_cases eu : u = t
+        · subst eu; exact hmem_rt
+        · have hal : Aligned (wa u 3664#u64) := al_tcb u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)
+          rw [hmem_other _ hal (hdisj_tcb_vc u hu 3664#u64 (by change 3664 < 4096; omega))
+            (hdisj_tcb_t u hu 3664#u64 (by change 3664 < 4096; omega) (Or.inr (by change 3664 ≠ 3672; omega)))] at h
+          have hal2 : Aligned (runVcpuA u) := al_tcb u hu 3672#u64 (by change 3672 < 4096; omega) (by change 3672 % 8 = 0; omega)
+          rw [hmem_other _ hal2 (hdisj_tcb_vc u hu 3672#u64 (by change 3672 < 4096; omega))
+            (hdisj_tcb_t u hu 3672#u64 (by change 3672 < 4096; omega) (Or.inl eu))]
+          exact J.vcRun.disj u hu h
     have hRunVcpu : RunVcpuInv st Z.T s2 := fun u hu => by
       have hst_eq : L.mem s2 (stA u) = L.mem s (stA u) := by
         rw [stA_eq]
