@@ -1,0 +1,138 @@
+/-
+P3 (AArch64, delete hooks, contract §81; Architect option A, 2026-12-04): **`DelXA6`**, the deletion loop's record with
+the facts `JStage3TA` does not state.
+
+* **`Std6A`**: the record edit #6 facts (`utWin`, `vcBack`, `runBack`, `vcSnap`, `vcOS`, `userFr`, `bfSpec`), the VCPU
+  symmetries, the static `heapWin` / `coresAll`, `zwf`, and A64 P1's `FrOff` (the detach reads it at hook states).
+* **`DelXA6`**: `DelXA` with `Std6A` at the same buffer pairs `Bf` inside the existential; `DelXA6.toDelXA`.
+* **`Std6A.ofJA`** (entry), **`Std6A.keepA`** (a step keeping the `OS` caps, the VCPU objects and the TCBs' VCPU words).
+* **`DelXA6.toStage3A`**: a loop state recovers `JStage3A`, given A64 P1's `SysL` / `SymL` at the state and
+  `SchedValidA` (neither is part of the loop record).
+
+No named premise. New module.
+-/
+import Fl4ProofsA64.P3.DelRecA
+import Fl4ProofsA64.P3.DelJ7LA
+import Fl4ProofsA64.P3.Stage3J5A
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+
+/-- **[J] The facts of a loop state beyond `JStage3TA`** (module docstring). -/
+structure Std6A (Z : XSetsA) (H : Heap) (OS : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (s : S)
+    (σ : Fl4SpecA64.State Unit) : Prop where
+  utWin : UtWinCapA st OS s
+  vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v
+  runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t
+  vcSnap : VcpuStateSnapA Z.V (L.mem s) σ
+  vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b
+  userFr : UserFrSpecA st OS s σ
+  bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
+  vcSym1 : VcSym1A st Z.T s
+  vcSym2 : VcSym2A st Z.V s
+  heapWin : ∀ p k, H p = some k →
+    layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ layout.PPTR_BASE.val + 2 ^ 44
+  coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k
+  zwf : DelInvA st Z.th s
+  frOff : FrOff st Z.Cs OS (L.ksb s) s
+
+/-- **The deletion loop's record with `Std6A`** (module docstring). -/
+def DelXA6 (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
+  (∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
+    JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
+      s a σ m ∧ Std6A st Z H OS Bf s σ) ∧
+  ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧
+  Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s ∧ Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s) OS s ∧
+  DelCapFxA st Z H s
+
+variable {st} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s s' : S} {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+  {G : MdbGhostA}
+
+theorem DelXA6.toDelXA (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
+    DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := by
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, rest⟩ := h
+  exact ⟨⟨Q, R, hw, Ac, Bf, stack, m, J⟩, rest⟩
+
+/-- **Entry**: `JStage3A` has them all. -/
+theorem Std6A.ofJA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    Std6A st Z H OS Bf s σ where
+  utWin := J.utWin
+  vcBack := J.vcBack
+  runBack := J.runBack
+  vcSnap := J.vcSnap
+  vcOS := J.vcOS
+  userFr := J.userFr
+  bfSpec := J.bfSpec
+  vcSym1 := J.vcSym1
+  vcSym2 := J.vcSym2
+  heapWin := J.heapWin
+  coresAll := J.coresAll
+  zwf := J.zwf
+  frOff := J.sys.sysl.fo
+
+/-- **`Std6A` across a step** keeping the `OS` slots, the state-block base, the VCPUs' words, the TCBs' `VCPU` /
+`RUN_VCPU` words, the spec's VCPU objects (backward) and data pages (forward). -/
+theorem Std6A.keepA (h : Std6A st Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
+    (sub : ∀ y, IsSlotA Z.th y → y ∈ OS) (k : OSKeep st OS s s') (kb : L.ksb s' = L.ksb s)
+    (hv : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o))
+    (ht : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (hr : ∀ t ∈ Z.T, L.mem s' (runVcpuA t) = L.mem s (runVcpuA t))
+    (hk : ∀ v ∈ Z.V, ∀ x, σ'.kheap (specPtr v) = some (.archObj (.vcpu x)) →
+      σ.kheap (specPtr v) = some (.archObj (.vcpu x)))
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg))) :
+    Std6A st Z H OS Bf s' σ' := by
+  have capE : ∀ u ∈ OS, capA st s' u = capA st s u := fun u hu => k.capA hu
+  have h0 : ∀ v ∈ Z.V, L.mem s' v = L.mem s v := fun v m => by
+    have := hv v m 0#u64 (by simp) (by simp)
+    rwa [wa_zeroVcA] at this
+  have h24 : ∀ v ∈ Z.V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64) :=
+    fun v m => hv v m 24#u64 (by simp) (by simp)
+  exact
+    { utWin := h.utWin.keepA capE
+      vcBack := vcBack_keepA R.vtcb h0 ht h.vcBack
+      runBack := runBack_keepA R.run hr h24 h.runBack
+      vcSnap := h.vcSnap.keepA hv hk
+      vcOS := h.vcOS
+      userFr := UserFrSpecA.keepA capE dp h.userFr
+      bfSpec := h.bfSpec
+      vcSym1 := h.vcSym1.keepA R ht h0
+      vcSym2 := h.vcSym2.keepA R h24 hr
+      heapWin := h.heapWin
+      coresAll := h.coresAll
+      zwf := fun y hy p zt c e => h.zwf y hy p zt c ((capE y (sub y hy)).symm.trans e)
+      frOff := FrOff.ks kb (CapInv.keepO h.frOff k) }
+
+/-- **A loop state back at `JStage3A`** (module docstring). -/
+theorem DelXA6.toStage3A {R7 : Set U64 → JSlotA S}
+    (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7) s a σ G)
+    (sysl : SysL st H Z.Cs OS ia ie s) (symL : SymL st H Z.Cs s) (sv : SchedValidA σ) :
+    ∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
+      JStage3A st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+        (J5A st) (J7A st R7) s a σ m := by
+  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, -, -, -, -, fx⟩ := h
+  have J' : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+      (J5A st) (J7A st R7) s a σ m := { J with j7 := J7LA.toA J.j7 sysl.userOffFr }
+  exact ⟨Q, R, hw, Ac, Bf, stack, m, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK
+    X.zwf sv X.utWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
+
+end
+
+end
+
+end Fl4ProofsA64.P3

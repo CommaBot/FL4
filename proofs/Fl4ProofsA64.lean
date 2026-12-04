@@ -1768,6 +1768,7 @@ import Fl4ProofsA64.P3.DelThrScA
 import Fl4ProofsA64.P3.DelThrSusA
 import Fl4ProofsA64.P3.DelThrFpuA
 import Fl4ProofsA64.P3.DelThrHookA
+import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.DelThrTimeA
 import Fl4ProofsA64.P3.Stage3DelInA
 import Fl4ProofsA64.P3.Stage3SysPlaceA
