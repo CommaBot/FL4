@@ -7,7 +7,8 @@ capability lookup, IPC buffer, extra caps, message words) is that of `JSyscallA.
 
 * **`JSyscallA.frontOkA`**: FL4's `handle_invocation` and the spec's, from a first half: a spec decode, perform and
   epilogue, and FL4's decode and epilogue.
-* **`JSyscallA.replyRecvEntryA`**, **`replyPassiveRecvEntryA`**, **`nbSendRecvEntryA`**: the three first halves from
+* **`JSyscallA.replyRecvEntryA`**, **`replyPassiveRecvEntryA`**, **`nbSendRecvEntryA`**,
+  **`nbSignalRecvEntryA`** (quiet signal): the first halves from
   the entry, ending in `RecvPreA`; the slot facts come from the site.
 * **`JSyscallA.combinedDispatchA`**: `dispatch_syscall` and `fl4DispatchSyscall` from a first half and the receive's
   outcome.
@@ -250,6 +251,54 @@ theorem JSyscallA.nbSendRecvEntryA
       rw [← ec, decodeEndpoint_specA, if_pos rfl]
       exact Set.mem_singleton _)
     hsp perf get1 mem3 hdec hstate eRun
+  exact ⟨s3, σ3, F.1, F.2, haft, hcur3, own3, Q, Rl, P⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **`NBSendRecv` / `NBSendWait` as a quiet signal, from the syscall entry to `handle_recv`** (module docstring). -/
+theorem JSyscallA.nbSignalRecvEntryA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hcore : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (rep : Bool) {cptr : U64} {info : msginfo.MessageInfo} {buf : U64} {r1 : cspace.Resolved}
+    {e : Aeneas.Std.Array obj.Slot 3#usize}
+    (einfo : msg.msg_info st s (L.curW s) = ok info)
+    (ebuf : msg.lookup_ipc_buffer st s false (L.curW s) = ok buf)
+    (elr : cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1))
+    (eex : ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e))
+    {p badge : U64} {recv : Bool} (hcap : capA st s r1.slot = .Notification p badge true recv)
+    (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hq : QuietSigA σ x) :
+    ∃ s3 σ3, syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s3, a) ∧
+      (.ok (), σ3) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
+        (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
+      syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧ L.curW s3 = L.curW s ∧
+      (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc) ∧
+      ∃ Q Rl, RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+  obtain ⟨mi, sl, c, excaps, buffer, argsU, T⟩ := J.siteA einfo ebuf elr eex
+  obtain ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hsig, get2, mem3, hdec, hstate, eRun, haft, hcur3, own3, Q, Rl, P⟩ :=
+    J.nbSignalQuietFirstA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := false) (call := false)
+      (don := true) (fp := true) hA hM hPl hfm hcore hmb hmax htu T.hOS T.cov hcap T.hext T.hSC hp hk hq
+  have perf : (.ok [], σ2) ∈ ((fl4PerformInvocation (Z := Unit) false false true
+      (.invokeNotification (specPtr p) badge.bv)).run σ1).1 := by
+    have run : fl4PerformInvocation (Z := Unit) false false true (.invokeNotification (specPtr p) badge.bv) =
+        (do withoutPreemption <| sendSignal (specPtr p) badge.bv
+            Fl4Spec.NonDetE.returnOk []) := rfl
+    rw [run, ExceptT.run_bind]
+    refine mem_bindA.2 ⟨(.ok (), σ2), liftE_memA ?_, Set.mem_singleton _⟩
+    rw [hsig]
+    exact Set.mem_singleton _
+  have F := J.frontOkA rep einfo ebuf elr eex (oper := .invokeNotification (specPtr p) badge.bv)
+    (σ1 := σ1) (σ2 := σ2) (σ3 := σ3) (s2 := s2) (s3 := s3) (fun c hcr lbl args ci sl excaps buffer => by
+      have h2 : CapEqA (.Notification p badge true recv) c := hcap ▸ hcr.2
+      have ec : absCapA (.Notification p badge true recv) = c := h2
+      rw [← ec, decodeNotification_specA, if_pos rfl]
+      exact Set.mem_singleton _)
+    hsp perf get2 mem3 hdec hstate eRun
   exact ⟨s3, σ3, F.1, F.2, haft, hcur3, own3, Q, Rl, P⟩
 
 set_option maxHeartbeats 1000000 in
