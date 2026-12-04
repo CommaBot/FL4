@@ -564,7 +564,7 @@ theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
       DeadA st OS k s' p → False := fun k p y hy ne n d => d y hy (by rw [hcap y hy ne]; exact n)
   refine J.deadExt.emptyA (G' := remGA G (cslotAddrA sl)) HS tw (vcRunW_keptA J.toJEntTA w) hcap
     (fun v _ n d y e => ?_) (fun q _ n d c hc => ?_)
-    (fun i p e n d => ?_) (fun t ht n d => ?_) (fun v _ n d => ?_)
+    (fun i p e n d => ?_) (fun t ht n d => ?_) (fun v _ n d => ?_) (fun q hq n d y e => ?_)
   · have n' : capA st s (cslotAddrA sl) = .Vcpu v := n
     rcases (hRd.2.2 v n').1 v n' with h | ⟨z, hz, ne, ez⟩
     · exact h.1 y e
@@ -594,6 +594,18 @@ theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
     rcases (hRd.2.2 v n').1 v n' with h | ⟨z, hz, ne, ez⟩
     · exact h.2
     · exact (surv .vcpu v z hz ne ez d).elim
+  · obtain ⟨g, n⟩ := n
+    by_cases hf : isFinalCap' (absCapA (capA st s (cslotAddrA sl))) σ
+    · have clean := (hRd.1 q g n hf).2
+      obtain ⟨x, hk, er⟩ := J.ep.reply q hq
+      rw [e] at hk
+      cases hk
+      rw [er, clean]
+      rfl
+    · obtain ⟨z, hz, ne, -, pz, kz⟩ := other_of_nonfinalA D.toFinStA hA n (rngKey_replyA q g) (n ▸ hf)
+      obtain ⟨q', g', ez⟩ := of_kindA_replyA (kz.trans rfl)
+      rw [ez, ptrA_replyA, ptrA_replyA] at pz
+      exact (surv .reply q z hz ne ⟨g', by rw [ez, pz]⟩ d).elim
 
 set_option maxHeartbeats 1000000 in
 /-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/

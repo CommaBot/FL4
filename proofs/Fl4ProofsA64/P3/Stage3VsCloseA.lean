@@ -50,6 +50,7 @@ theorem JStage3A.of_leafWriteA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (jx : JAtZAX (L := L) AR { Z with hw := hw } (L.wr s x v) a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie (L.wr s x v))
     (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv (L.wr s x v))
+    (bufVs' : ∀ b, BufW Bf b → ¬ VsR (L.ksb (L.wr s x v)) (utVsPtA st Pp Tb Lv (L.wr s x v)) b)
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s x v) Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS (L.wr s x v))
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS (L.wr s x v) σ')
@@ -58,7 +59,8 @@ theorem JStage3A.of_leafWriteA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (symL : SymL st H Z.Cs (L.wr s x v)) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) :
     JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) (L.wr s x v) a' σ'
       m :=
-  J.of_vsWordsA (P := (· = x)) (writesIn_wr hx) (fun b hb => hb ▸ hv) HS hdp jx sys vsOk' sq poolOff unmPt j5 j7 symL hsub
+  J.of_vsWordsA (P := (· = x)) (writesIn_wr hx) (fun b hb => hb ▸ hv) HS hdp jx sys vsOk' bufVs' sq poolOff unmPt
+    j5 j7 symL hsub
 
 /-- **The `ARMPageUnmap` arm of `decode_frame`, composed**: after the Restart, one unmap walk's leaf entry (a stage-2
 or stage-1 lookup result, or nothing) and the invoked cap slot. -/

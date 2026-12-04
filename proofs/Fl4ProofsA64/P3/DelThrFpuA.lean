@@ -62,6 +62,16 @@ theorem tcbBack {p : ObjRef} {y : Fl4SpecA64.Tcb} (h : σ'.kheap p = some (.tcb 
   · exact ⟨y, by rw [← e]; exact h, Or.inl rfl⟩
   · rw [h] at e2; cases e2; exact ⟨x, e1, Or.inr ⟨f, rfl⟩⟩
 
+theorem qkeep : QKeepA σ σ' := by
+  refine ⟨fun p y h => ?_, fun _ x h => ⟨x, F.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
+    fun _ x h => ⟨x, F.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
+    fun _ y k h => ⟨y, k, F.back h (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
+    fun _ y h => ⟨y, F.back h (fun _ e => by cases e), id⟩⟩
+  obtain ⟨x, hx, e⟩ := F.tcbBack h
+  rcases e with rfl | ⟨f, rfl⟩
+  · exact ⟨_, hx, rfl⟩
+  · exact ⟨x, hx, rfl⟩
+
 theorem sched : SpecSchedA σ σ' where
   kh p := by
     rcases F.kh p with e | ⟨x, f, e1, e2⟩
@@ -353,7 +363,7 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
       obtain ⟨h1, z, q, h2, h3⟩ := J.blkQ.ntfn t ht x hx p (es ▸ hp)
       exact ⟨h1, z, q, ntcb h2 (fun _ e => by cases e), h3⟩
   exact JStage3TA.of_schedWrSN J (stack' := stack) (fun _ _ h => h) (Ac' := Ac) (Q := Z.Q) (Rl := Z.R)
-    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s) (a' := a') (σ' := σ') (WritesIn.refl _ _) HS F.ssz F.um har
+    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s) (a' := a') (σ' := σ') (WritesIn.refl _ _) HS F.ssz F.qkeep F.um har
     (fun _ _ => rfl) bufAl J.ent J.sq J.poolOff sr scCov ep ntfn reply buf idle mcp yr sinv sidle J.runVcpu J.vr
     (fun u => by rw [eact]; exact J.noSwitch u) sact (blkQ := blkQ) J.j5 j7
 

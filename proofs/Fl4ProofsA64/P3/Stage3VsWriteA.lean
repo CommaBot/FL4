@@ -69,10 +69,11 @@ theorem VsSpecA.back {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') {p : 
 /-- (record edit #8) A VSpace word write keeps the queue invariants' ingredients. -/
 theorem QKeepA.of_vsA {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') : QKeepA σ σ' := by
   refine ⟨fun t x hx => ⟨x, H.back hx (fun _ e => by cases e), rfl⟩, fun p x' hp => ?_,
-    fun p x' hp => ?_, fun p y k hp => ?_⟩
+    fun p x' hp => ?_, fun p y k hp => ?_,
+    fun p y hp => ⟨y, H.back hp (fun _ e => by cases e), id⟩⟩
   · exact ⟨x', H.back hp (fun _ e => by cases e), List.Sublist.refl _⟩
   · exact ⟨x', H.back hp (fun _ e => by cases e), List.Sublist.refl _⟩
-  · exact ⟨y, k, H.back hp (fun _ e => by cases e), id, id⟩
+  · exact ⟨y, k, H.back hp (fun _ e => by cases e), fun r => ⟨r, id⟩⟩
 
 theorem VsSpecA.none {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') {p : Fl4SpecA64.ObjRef}
     (h : σ.kheap p = .none) : σ'.kheap p = .none := by
@@ -167,6 +168,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
     (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
+    (bufVs' : ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb Lv s') b)
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
@@ -454,7 +456,10 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
             exact J.deadExt.tvcpu t ht (dead _ t hd)
           vcDeadRun := fun v hv hd => by
             rw [keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)]
-            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd)
+          replyTcb := fun r hr hd x hx => by
+            obtain ⟨y, hy, k⟩ := (QKeepA.of_vsA HS).rt _ x hx
+            exact k (J.deadExt.replyTcb r hr (dead _ r hd) y hy) }
       specFree :=
         { heap := fun p h => HS.none (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [hcdt] at h; exact h) p (free _ _ hf)
@@ -543,6 +548,9 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       userFr := J.userFr.keepA capE hdp
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)
+      bufVs := bufVs'
       j5 := j5
       j7 := j7 }
 

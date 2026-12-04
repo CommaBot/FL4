@@ -220,7 +220,7 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ X b)) (HS : SpecSchedA σ σ')
-    (SSz : SSzA σ σ')
+    (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -511,7 +511,10 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
             exact J.deadExt.tvcpu t ht (dead _ t hd)
           vcDeadRun := fun v hv hd => by
             rw [vcw v hv 24#u64 (Or.inr (by simp))]
-            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd)
+          replyTcb := fun r hr hd x hx => by
+            obtain ⟨y, hy, k⟩ := Qk.rt _ x hx
+            exact k (J.deadExt.replyTcb r hr (dead _ r hd) y hy) }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -572,6 +575,18 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      bufVs := by
+        have e := (utVsPt_keepA J.sys.ent.vs hk (fun b hb => by
+          refine keep b (J.vsOk.al b hb) ?_ (hXvs b hb)
+          by_cases h : AsW (L.ksb s) b
+          · obtain ⟨o, o1, o2, -, e⟩ := h
+            have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+            have ev : b.val = (L.ksb s).val + o.val := by
+              rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+            exact J.asid_offStepNA (by omega) (by omega)
+          · exact J.vsr_offStepNA J.vsOk hb h)).2
+        rw [show L.ksb s' = L.ksb s from hk, e]
+        exact J.bufVs
       bufAl := bufAl
       zombieBnd := J.zombieBnd.keepA capE
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
@@ -620,6 +635,8 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q Qk
+      activeReplyScs := J.activeReplyScs.of_q Qk
       j5 := j5
       j7 := j7 }
 
@@ -674,7 +691,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
-    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
@@ -703,7 +720,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
     (fun _ _ h => h) bufAl
-    (w.mono fun _ h => Or.inl h) HS SSz (fun x _ => by rw [hum]) har hcurOf sys sq poolOff sr scCov ep ntfn reply
+    (w.mono fun _ h => Or.inl h) HS SSz Qk (fun x _ => by rw [hum]) har hcurOf sys sq poolOff sr scCov ep ntfn reply
     bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7
 
 end

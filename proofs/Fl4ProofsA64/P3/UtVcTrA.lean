@@ -111,6 +111,13 @@ theorem specCapAt (H : UtVcStepA σ τ) (sl : CslotPtr) : specCapAtA τ sl = spe
   · rw [e]
   · rw [e1, e2]
 
+theorem qkeep (H : UtVcStepA σ τ) : QKeepA σ τ :=
+  ⟨fun _ y h => ⟨y, H.back h (fun _ e => by cases e), rfl⟩,
+    fun _ x h => ⟨x, H.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
+    fun _ x h => ⟨x, H.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
+    fun _ y k h => ⟨y, k, H.back h (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
+    fun _ y h => ⟨y, H.back h (fun _ e => by cases e), id⟩⟩
+
 end UtVcStepA
 
 section fields
@@ -239,7 +246,8 @@ theorem utVc_deadExtA {OS Rp : Set U64} {stack : U64 → List U64} (h : DeadExtA
     vcpu := fun v hv d y e => by
       obtain ⟨x, g, g1, -⟩ := H.vcpuBack e
       rw [g1]; exact h.vcpu v hv d x g
-    asid := by rw [H.arch]; exact h.asid }
+    asid := by rw [H.arch]; exact h.asid
+    replyTcb := fun r hr d x e => h.replyTcb r hr d x (H.back e (fun _ e => by cases e)) }
 
 theorem utVc_specFreeA {OS : Set U64} (h : SpecFreeA st OS s σ) : SpecFreeA st OS s τ :=
   ⟨fun p hp => H.none (h.heap p hp), by rw [H.cdt]; exact h.cdt, by rw [H.orig]; exact h.orig⟩

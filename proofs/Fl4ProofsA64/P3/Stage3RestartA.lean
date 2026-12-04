@@ -33,7 +33,8 @@ theorem QKeepA.of_stUpdA {σ : Fl4SpecA64.State Unit} {t : ObjRef} {x : Tcb} {ts
     (hk : σ.kheap t = some (.tcb x)) : QKeepA σ (stUpdA σ t x ts) := by
   refine ⟨fun p y hy => ?_, fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
-    fun p y k hp => ⟨y, k, stUpd_back hp (fun _ e => by cases e), id, id⟩⟩
+    fun p y k hp => ⟨y, k, stUpd_back hp (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
+    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), id⟩⟩
   by_cases e : p = t
   · subst e
     have h2 : (stUpdA σ p x ts).kheap p = some (.tcb { x with tcbState := ts }) := by simp [setObjA]
@@ -339,7 +340,7 @@ theorem JStage3A.of_restartCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
         simp [BlockedTsA] at e2
       · rw [same t h] at e1
         exact sc _ (J.schedValid.blk t x' c e1 e2 e3)
-  exact JStage3A.of_schedWr (symL := Y1) (schedValid := sv') J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
+  exact JStage3A.of_schedWr (symL := Y1) (schedValid := sv') J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz (QKeepA.of_stUpdA hk) rfl
     J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
     yieldRel (hinv n J.sinv) sidle runVcpu blkQ j5 j7
 
