@@ -2,11 +2,10 @@
 P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, Plan A, item 4): **the record across `activate_thread`**
 (`hExit`), and `syscall.finish` at the record with it discharged.
 
-* `JStage3A.curScNotIdleA`: under [S] one node, a current SC that is not the idle SC's name is no idle SC.
 * `JStage3A.activateA`: from the record at the schedule exit and `exitFactsA`'s facts there, `activate_thread` returns
   and the entry record `JStage3EntryA` holds at the activated state: the system invariants by A64 P1's walk
   (`activate_thread.sw`), the state relations from the exact outcome (`activate_thread_exactA`).
-* `JStage3A.finishEA`: `finishFA` with `hExit` proved; left: `SchedGapA`, `BodyExitA`, `idleHead`, `hSig` (Lift 2a),
+* `JStage3A.finishEA`: `finishFA` with `hExit` proved; left: `SchedGapA`, `BodyExitA`, `hSig` (Lift 2a),
   [P] `ArRootKeepA`, `Fl4TicksToUsAgreeA`, [S4] `hNative`, [S] `numNodes = 1`.
 
 Named premises of `activateA`: [P] `Fl4TicksToUsAgreeA`; [S4] `hNative` (the activated thread runs no guest);
@@ -28,26 +27,6 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
-
-/-- **The current SC is no core's idle SC** unless it is the idle SC's own name ([S] one node). -/
-theorem JStage3A.curScNotIdleA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
-    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit}
-    {m : McState} (h1 : fl4A64Platform.numNodes = 1)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s a σ m)
-    (h : σ.curSc ≠ idleScPtr) : NotIdleScA m σ.curSc := by
-  refine ⟨h, fun c hc e => ?_⟩
-  have c0 : c = m.curCore := by
-    have lt : m.curCore < fl4A64Platform.numNodes := J.sinv.mc.curCore_lt
-    exact (Nat.lt_one_iff.1 (lt_of_lt_of_eq hc h1)).trans (Nat.lt_one_iff.1 (lt_of_lt_of_eq lt h1)).symm
-  have w := J.sr.sch.curScOfW _ J.sr.sch.cpuCs
-  rw [← J.sr.sch.core, J.sr.sch.csc] at w
-  rw [c0] at e
-  unfold scRenA at w
-  split at w
-  · exact h w
-  · rename_i ne
-    exact ne (w.symm.trans e)
 
 set_option maxHeartbeats 4000000 in
 /-- **The entry record across `activate_thread`** (module docstring). -/
@@ -816,15 +795,13 @@ theorem JStage3A.finishEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           JStage3A st AR { Z with Q := Q', R := Rl' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
             fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ⦄)
     (G : SchedGapA (st := st) Z m κ s a σ ar tm view) (arK : ArRootKeepA ar AR)
-    (idleHead : ∀ τ, ((), τ) ∈ (fl4Schedule kLimitA view σ).1 →
-      ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true)
     (toUs : ∀ a', Fl4TicksToUsAgreeA ar a')
     (hNative : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
     syscall.finish st ar s a ⦃ r =>
       StepPostA (KExitA st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
-  refine JStage3A.finishFA hA hPl arch hCs h1 J hSw B hSig G arK idleHead toUs hNative ?_
+  refine JStage3A.finishFA hA hPl arch hCs h1 J hSw B hSig G arK toUs hNative ?_
   intro f out σ1 τ1 τ2 Q Rl ef eout J1 hf tail hact facts atExit
   obtain ⟨s1, a1, Q', Rl', Tcur, Ccur, hw, sch, J2⟩ := atExit
   have step := fl4Schedule_of_tail kLimitA view hf tail

@@ -51,26 +51,6 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ σ' : State Unit} {m : McState}
 
-/-- **The SC's thread is bound to it** at the record (module docstring). -/
-theorem _root_.Fl4ProofsA64.P3.JStage3A.scBoundA {nA : U64}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {c : U64} (hc : c ∈ Z.C) {y : SchedContext} {k : Nat} {o : ObjRef}
-    (hk : σ.kheap (scRenA m c) = some (.schedContext y k)) (ho : y.scTcb = some o) :
-    ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbSchedContext = some (scRenA m c) := by
-  obtain ⟨y', k', hy', ht⟩ := J.sr.sch.sc c hc
-  rw [hk] at hy'
-  obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hy')
-  obtain ⟨hz0, e0⟩ := optRef_some (ht.symm.trans ho)
-  have hz : L.mem s (scTcbA c) ≠ 0#u64 := by simpa [scTcbA, layout.sc.TCB] using hz0
-  have e : specPtr (L.mem s (scTcbA c)) = o := by simpa [scTcbA, layout.sc.TCB] using e0
-  have hscH : c ∈ H.scs := J.scs.symm ▸ hc
-  have hX := J.blkA.2.2.1.2.2
-  have hT : L.mem s (scTcbA c) ∈ Z.T := J.tcbs ▸ hX.yt.1 c hscH hz
-  have hb := hX.tsc c hscH (J.scNZ c hc) hz
-  obtain ⟨x, hx, hxs⟩ := J.sr.sch.tcb _ hT
-  refine ⟨x, e ▸ hx, ?_⟩
-  rw [hxs, hb, optScA, if_neg (J.scNZ c hc)]
-
 /-- **`BodyEndA` from `WakeEndA`** (module docstring). -/
 theorem _root_.Fl4ProofsA64.P3.Sched.BodyEndA.ofWakeA {nA : U64} {Q : U64 → U64 → List U64}
     {Rl : U64 → List U64} {stack' : U64 → List U64} {s' : S} {a' : A}

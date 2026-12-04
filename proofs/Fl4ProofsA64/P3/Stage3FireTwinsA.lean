@@ -478,6 +478,27 @@ theorem JStage3A.timerRm_recA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E
     · exact Or.inl ⟨y, hy, K, k1, by omega, e⟩
     · exact Or.inr ⟨c, hc, o, by omega, e⟩) hs.1 hs.2
 
+-- from `P3/Stage3IpcWakeA.lean`
+/-- **The SC's thread is bound to it** at the record (moved from `P3/Stage3IpcWakeA`). -/
+theorem JStage3A.scBoundA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {c : U64} (hc : c ∈ Z.C) {y : SchedContext} {k : Nat} {o : ObjRef}
+    (hk : σ.kheap (scRenA m c) = some (.schedContext y k)) (ho : y.scTcb = some o) :
+    ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbSchedContext = some (scRenA m c) := by
+  obtain ⟨y', k', hy', ht⟩ := J.sr.sch.sc c hc
+  rw [hk] at hy'
+  obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hy')
+  obtain ⟨hz0, e0⟩ := optRef_some (ht.symm.trans ho)
+  have hz : L.mem s (scTcbA c) ≠ 0#u64 := by simpa [scTcbA, layout.sc.TCB] using hz0
+  have e : specPtr (L.mem s (scTcbA c)) = o := by simpa [scTcbA, layout.sc.TCB] using e0
+  have hscH : c ∈ H.scs := J.scs.symm ▸ hc
+  have hX := J.blkA.2.2.1.2.2
+  have hT : L.mem s (scTcbA c) ∈ Z.T := J.tcbs ▸ hX.yt.1 c hscH hz
+  have hb := hX.tsc c hscH (J.scNZ c hc) hz
+  obtain ⟨x, hx, hxs⟩ := J.sr.sch.tcb _ hT
+  refine ⟨x, e ▸ hx, ?_⟩
+  rw [hxs, hb, optScA, if_neg (J.scNZ c hc)]
+
 end
 
 end

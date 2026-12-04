@@ -8,7 +8,7 @@ activation inputs derived (`finishInputsA` at the record at the schedule exit; t
 schedule exit, so what is left of it is the record across `activate_thread` (discharged in
 `P3/Stage3KEntryActRecA`).
 
-Named premises: `SchedGapA`, `BodyExitA`, `idleHead`, `hSig` (Lift 2a), [P] `ArRootKeepA`,
+Named premises: `SchedGapA`, `BodyExitA`, `hSig` (Lift 2a), [P] `ArRootKeepA`,
 `Fl4TicksToUsAgreeA`, [S4] `hNative`, [J] `hExit`, [S] `numNodes = 1`.
 
 New module.
@@ -46,8 +46,6 @@ theorem JStage3A.finishFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           JStage3A st AR { Z with Q := Q', R := Rl' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
             fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ⦄)
     (G : SchedGapA (st := st) Z m κ s a σ ar tm view) (arK : ArRootKeepA ar AR)
-    (idleHead : ∀ τ, ((), τ) ∈ (fl4Schedule kLimitA view σ).1 →
-      ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true)
     (toUs : ∀ a', Fl4TicksToUsAgreeA ar a')
     (hNative : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
@@ -98,7 +96,7 @@ theorem JStage3A.finishFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     simp only [uncurry_apply_pair]
     dsimp only at J2 H3 scheduled
     have step := fl4Schedule_of_tail kLimitA view hf tail
-    have facts := exitFactsA h1 J1 J2 R1 B1 tail (idleHead τ1 step)
+    have facts := exitFactsA h1 J1 J2 R1 B1 tail
     have noGuest : ∀ σ2 y, fl4ActivateThread (Z := Unit) τ1 = ({((), σ2)}, False) →
         σ2.kheap σ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM := fun σ2 y e hy => by
       have mem : ((), σ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 := by rw [e]; exact Set.mem_singleton _

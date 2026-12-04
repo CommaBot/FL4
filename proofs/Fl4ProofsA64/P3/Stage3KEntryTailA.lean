@@ -9,10 +9,9 @@ record with `hSched` derived**.
 * `JStage3A.scheduleExitFA`: `JStage3A.scheduleExitA` with `hSched` replaced by `SchedGapA`.
 
 Named premises (`SchedGapA`, each asked only at states reached by the executed steps):
-* [J] `idleSlot`, `idleBound`: the idle thread's vtable slot 1 is null and it has no bound VCPU at the post-fire
-  state (record edit #8b `SIdleA`; the rest of `IdleVtA` and `VsRootOKA` are derived, `P3/Stage3KEntryRootA`);
-* [J] `idleActive`: the idle SC is active (record edit #8b);
-* [J] `own`: the charged current SC is no idle SC and its owner is not in the release queue;
+* (integration exec 8) the idle facts (`idleSlot`, `idleBound`, `idleActive`) come from the record's `SIdleA` at the
+  post-fire state (`JStage3A.idleGapA`); the charged SC's owner (was `own`) is out of the release queue by `ZeroConsA`
+  and the SC binding (`JStage3A.scBoundA`), and it is no idle SC by `JStage3A.curScNotIdleA` ([S] one node);
 * [P] `ticks`, `timer`: the platform's time constants and timer-queue view;
 * `oneDomain`, `minAgree`: the build's domain count and minimum budget;
 * [S] `numNodes = 1`.
@@ -45,29 +44,52 @@ theorem incomingStep_onlyA (target : ObjRef) {σ σ' : State Unit} (ne : target 
   rw [if_pos ne] at h
   exact P σ ((), σ') (by rw [h]; exact Set.mem_singleton _)
 
-/-- [J] The part of the outgoing charge that the record and the body's exports do not give. -/
-def ChargeOwnerA (m : McState) (σ : State Unit) : Prop :=
-  ∀ target t σ', σ.kheap σ.curThread = some (.tcb t) → t.tcbSchedContext = some target →
-    scheduleIncomingStepA { σ with schedulerAction := .resumeCurThread } target
-      { σ with schedulerAction := .resumeCurThread } = ({((), σ')}, False) →
-    ∀ x n, σ'.kheap σ'.curSc = some (.schedContext x n) → scActive x = true → σ'.curSc ≠ idleScPtr →
-      σ'.consumedTime ≠ 0 →
-      NotIdleScA m σ'.curSc ∧ ∃ owner, (x.scTcb = none ∨ x.scTcb = some owner) ∧ owner ∉ σ'.releaseQueue
+/-- The incoming unblock check keeps the release queue. -/
+theorem incomingStep_rlsA (target : ObjRef) {σ σ' : State Unit}
+    (h : scheduleIncomingStepA σ target σ = ({((), σ')}, False)) : σ'.releaseQueue = σ.releaseQueue := by
+  have P : PresR ActKeepA (do
+      NonDet.modify fun r : State Unit => {r with reprogramTimer := true}
+      ifConstantBandwidthRefillUnblockCheck (some target)) := by
+    unfold ifConstantBandwidthRefillUnblockCheck ifCondRefillUnblockCheck NonDet.maybeM
+    apres
+  unfold scheduleIncomingStepA NonDet.when at h
+  split at h
+  · exact (P σ ((), σ') (by rw [h]; exact Set.mem_singleton _)).2.2.1
+  · rw [((Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst h))).2)]
+
+/-- **The current SC is no core's idle SC** unless it is the idle SC's own name ([S] one node). -/
+theorem JStage3A.curScNotIdleA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit}
+    {m : McState} (h1 : fl4A64Platform.numNodes = 1)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s a σ m)
+    (h : σ.curSc ≠ idleScPtr) : NotIdleScA m σ.curSc := by
+  refine ⟨h, fun c hc e => ?_⟩
+  have c0 : c = m.curCore := by
+    have lt : m.curCore < fl4A64Platform.numNodes := J.sinv.mc.curCore_lt
+    exact (Nat.lt_one_iff.1 (lt_of_lt_of_eq hc h1)).trans (Nat.lt_one_iff.1 (lt_of_lt_of_eq lt h1)).symm
+  have w := J.sr.sch.curScOfW _ J.sr.sch.cpuCs
+  rw [← J.sr.sch.core, J.sr.sch.csc] at w
+  rw [c0] at e
+  unfold scRenA at w
+  split at w
+  · exact h w
+  · rename_i ne
+    exact ne (w.symm.trans e)
 
 /-- **`ScheduleTailInputsA` from the record at the post-fire state** (module docstring). `σ3` is the selection's
 outcome. -/
 theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s1 s3 : S} {a1 a3 : A}
+    {stack : U64 → List U64} {κ : U64 → U64} {nA : U64} {s1 s3 : S} {a1 a3 : A}
     {σ1 σ2 σ3 : State Unit} {m : McState} {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     {limit : Nat}
-    (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s1 a1 σ1 m)
-    (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (oneDomain : numDomains = 1)
+    (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s1 a1 σ1 m)
+    (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (h1 : fl4A64Platform.numNodes = 1) (oneDomain : numDomains = 1)
     (waking : awaken (Z := Unit) σ1 = ({((), σ2)}, False))
     (selection : fl4SelectAction limit σ2 = ({((), σ3)}, False))
     {Z3 : XSetsA} (H3 : YieldQueueRelA (st := st) Z3 m κ s3 σ3)
-    (idleActive : ∀ y k, σ1.kheap idleScPtr = some (.schedContext y k) → scActive y = true)
-    (own : ChargeOwnerA m σ3)
     (ticks : ScCfgTimeAgreeA ar a3)
     (timer : ∀ C σ0 s0 s4 σ4, sched.set_action st s3 sched.ACTION_RESUME_CURRENT = ok s0 →
       sched.switch_sched_context st ar s0 a3 = ok (s4, a3) →
@@ -104,7 +126,7 @@ theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     · obtain ⟨x, y, k, hx, es, hy, -⟩ := J1.sinv.idleSc
       rw [← idle, ← e, ht1] at hx
       obtain rfl := KernelObject.tcb.inj (Option.some.inj hx)
-      refine ⟨_, y, k, es, hy, idleActive y k hy, fun hm => ?_⟩
+      refine ⟨_, y, k, es, hy, (J1.idleGapA.2.2 y k hy).1, fun hm => ?_⟩
       obtain ⟨u, hu, hr⟩ := H3.sched.run.2 _ hm
       obtain ⟨z, hz, hs⟩ := J1.sinv.idleTcb
       rw [e, idle, kh] at hu
@@ -157,7 +179,6 @@ theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     · exact (Option.some.inj link0).symm
   rw [word] at step
   subst e0
-  obtain ⟨nI, owner⟩ := own p t σ4 ht es step x j hx hax ni hu
   have same : σ4.curSc = σ1.curSc ∧ σ4.consumedTime = σ1.consumedTime ∧ σ4.curTime = σ1.curTime ∧
       σ4.kheap σ4.curSc = σ1.kheap σ1.curSc := by
     by_cases c : p = σ3.curSc
@@ -177,6 +198,28 @@ theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
       rw [kh, csc]
   obtain ⟨c1, u1, t1, k1⟩ := same
   have hx1 : σ1.kheap σ1.curSc = some (.schedContext x j) := by rw [← k1]; exact hx
+  -- the charged SC: no idle SC ([S] one node), and its owner is out of the release queue (`ZeroConsA`)
+  have nI : NotIdleScA m σ4.curSc := by
+    rw [c1]; exact JStage3A.curScNotIdleA h1 J1 (by rw [← c1]; exact ni)
+  have rls4 : ∀ u ∈ σ4.releaseQueue, u ∈ σ1.releaseQueue := fun u hm =>
+    q.rls u (by rw [incomingStep_rlsA p step] at hm; exact hm)
+  have hcs : σ1.curSc = scRenA m (L.cscW s1) := by
+    have := J1.sr.sch
+    rw [← this.csc, this.core]; exact this.curScOfW _ this.cpuCs
+  have owner : ∃ owner, (x.scTcb = none ∨ x.scTcb = some owner) ∧ owner ∉ σ4.releaseQueue := by
+    cases ho : x.scTcb with
+    | none =>
+      refine ⟨σ1.idleThread, Or.inl rfl, fun hm => ?_⟩
+      obtain ⟨z, hz, hr⟩ := J1.sinv.rlsRun _ (rls4 _ hm)
+      obtain ⟨z', hz', hs⟩ := J1.sinv.idleTcb
+      rw [hz'] at hz
+      obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
+      rw [hs] at hr; cases hr
+    | some o =>
+      refine ⟨o, Or.inr rfl, fun hm => ?_⟩
+      rw [hcs] at hx1
+      obtain ⟨z, hz, hzs⟩ := J1.scBoundA J1.sr.cscC hx1 ho
+      exact hu (by rw [u1]; exact J1.sinv.zc o z hz (hzs.trans (congrArg some hcs.symm)) (rls4 o hm))
   have budget := B1.budget x j hx1 (Or.inr hax) (Or.inl (by rw [← u1]; exact hu))
   have ready : OffReadyA σ4 := fun y' k' hy' => by
     rw [k1] at hy'
@@ -204,11 +247,6 @@ structure SchedGapA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (a : A
     (ar : machine.Arch A) (tm : A → Nat → DeadlineViewA) (view : State Unit → Fl4TimerView) : Prop where
   oneDomain : numDomains = 1
   minAgree : fl4MinBudget = MIN_BUDGET
-  idleSlot : ∀ σ1, fl4TimerFires σ σ1 → vtCapA σ1 σ1.idleThread = some .nullCap
-  idleBound : ∀ σ1, fl4TimerFires σ σ1 → vcpuOfA σ1 σ1.idleThread = none
-  idleActive : ∀ σ1, fl4TimerFires σ σ1 → ∀ y k, σ1.kheap idleScPtr = some (.schedContext y k) → scActive y = true
-  own : ∀ σ1 σ2 σ3, fl4TimerFires σ σ1 → awaken (Z := Unit) σ1 = ({((), σ2)}, False) →
-    fl4SelectAction layout.NUM_DOMAIN_SCHEDULES.val σ2 = ({((), σ3)}, False) → ChargeOwnerA m σ3
   ticks : ∀ a', ScCfgTimeAgreeA ar a'
   timer : ∀ (start selected : S × A) (Z3 : XSetsA) σ3, sched.awaken st ar s a = ok start →
     scheduleSelectActionA (st := st) (ar := ar) start.1 start.2 = ok selected →
@@ -222,26 +260,26 @@ structure SchedGapA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (a : A
 /-- **`ScheduleFiredInputsA` from the record at the fired state** (module docstring). -/
 theorem JStage3A.schedFiredA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S}
+    {stack : U64 → List U64} {κ : U64 → U64} {nA : U64}
     {s : S} {a : A} {σ : State Unit} {m : McState} {tm : A → Nat → DeadlineViewA}
     {view : State Unit → Fl4TimerView}
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (G : SchedGapA (st := st) Z m κ s a σ ar tm view) :
     ScheduleFiredInputsA (st := st) Z m κ s a σ ar tm view AR
       (fun _ s1 σ0 σ1 => σ0 = σ → fl4TimerFires σ σ1 →
-        FiredFFA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) m s a BodyExitA s1 σ1) := by
+        FiredFFA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+          (J7A st (J7R2A st ar nA)) m s a BodyExitA s1 σ1) := by
   refine ⟨G.oneDomain, G.minAgree, ?_, ?_⟩
   · intro r s1 σ1 σ2 Q R FF wake fires waking H2 F
     obtain ⟨a1, Qf, Rf, ef, J1, R1, -⟩ := FF rfl fires
     have SF : SchedFrameA σ1 σ2 :=
       (inferInstance : SPresInst (awaken (Z := Unit))).pres σ1 ((), σ2) (by rw [waking]; exact Set.mem_singleton _)
     exact JStage3A.selectionA (Z := Z) (Q := Qf) (R := Rf) J1 hCs h1 R1 waking H2 ⟨F.wr, F.keep, F.sz⟩ SF
-      (awaken_archA ef wake) (JStage3A.vsRootOK J1) (JStage3A.idleVtOf J1 (G.idleSlot σ1 fires) (G.idleBound σ1 fires))
+      (awaken_archA ef wake) (JStage3A.vsRootOK J1) (JStage3A.idleVtOf J1 J1.idleGapA.1 J1.idleGapA.2.1)
   · intro start selected s1 σ1 σ2 σ3 Q R Q' FF wake sel fires waking Fa selection Fs H3
     obtain ⟨a1, Qf, Rf, -, J1, R1, B1⟩ := FF rfl fires
     have Fa' : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 start.1 σ1 σ2 := ⟨Fa.wr, Fa.keep, Fa.sz⟩
-    exact JStage3A.tailA J1 R1 B1 G.oneDomain waking selection H3 (G.idleActive σ1 fires)
-      (G.own σ1 σ2 σ3 fires waking selection) (G.ticks _) (G.timer start selected _ σ3 wake sel)
+    exact JStage3A.tailA J1 R1 B1 h1 G.oneDomain waking selection H3 (G.ticks _) (G.timer start selected _ σ3 wake sel)
       (J1.sr.toSchedSRN.ipiKeepMD (Fa'.transD Fs rfl rfl) J1.ipiZero)
 
 set_option maxHeartbeats 1000000 in
@@ -285,7 +323,7 @@ theorem JStage3A.scheduleRecFFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     rw [hs]; rfl
   have inputs := JStage3A.schedFiredA (AR := AR) (H := H) (OS := OS) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb)
     (Lv := Lv) (ia := ia) (ie := ie) (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack)
-    (n := fl4A64Platform.numNodes) (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) hCs h1 G
+    (nA := hPl.ipa) hCs h1 G
   have T := schedule_exitFA arch view inputs F0
   refine WP.spec_mono (reachedResultA T) ?_
   rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, FF, hf, tail, H3, F, SF, hcur, nd⟩
@@ -317,9 +355,7 @@ theorem JStage3A.scheduleExitFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
           JStage3A st AR { Z with Q := Q', R := Rl' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
             fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ⦄)
     (G : SchedGapA (st := st) Z m κ s a σ ar tm view)
-    (arK : ArRootKeepA ar AR)
-    (idleHead : ∀ τ, ((), τ) ∈ (fl4Schedule kLimitA view σ).1 →
-      ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true) :
+    (arK : ArRootKeepA ar AR) :
     sched.schedule st ar s a ⦃ r => ∃ (τ : State Unit) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
       ((), τ) ∈ (fl4Schedule kLimitA view σ).1 ∧
@@ -333,7 +369,7 @@ theorem JStage3A.scheduleExitFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   refine WP.spec_mono (JStage3A.scheduleRecFFA hA hPl arch hCs h1 J
     (JStage3A.fire_budgetA hA hPl J hcore hSw B hSig) G arK) ?_
   rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, -, J1, R1, B1, -, tail, sch, -, J2⟩
-  exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA h1 J1 J2 R1 B1 tail (idleHead τ sch)⟩
+  exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA h1 J1 J2 R1 B1 tail⟩
 
 end
 

@@ -12,8 +12,8 @@ exit**.
   `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`, the non-idle current SC, `ValidMachineTimeA` and an activatable current
   thread.
 
-Named premises: [J] `BodyExitA σ` at the body's state (`fire_budgetA` carries it to `σ1`); [J] `idleHead` (record edit #8 item 7 at `τ`: the
-idle SC's refill head is ready); [S] `numNodes = 1` (the only idle thread is this core's); `scheduleExitA` keeps `hSig` [J], `hSched` [J] and `ArRootKeepA` [P].
+Named premises: [J] `BodyExitA σ` at the body's state (`fire_budgetA` carries it to `σ1`); the idle SC's ready head at
+`τ` is the record's (`JStage3A.idleGapA`, record edit #8b `SIdleA.f7`); [S] `numNodes = 1` (the only idle thread is this core's); `scheduleExitA` keeps `hSig` [J], `hSched` [J] and `ArRootKeepA` [P].
 
 New module.
 -/
@@ -314,6 +314,25 @@ theorem fl4SwitchSchedContext_usedA (σ0 : State Unit) :
 
 /-! ## The exit facts -/
 
+/-- **The idle facts of record edit #8b (`SIdleA`) at the record's own state**: the idle thread's slot-1 cap is null and
+it has no VCPU; the idle SC is active and its head refill is ready. -/
+theorem _root_.Fl4ProofsA64.P3.JStage3A.idleGapA {S A : Type} {st : machine.Store S} [L : LawfulStore st]
+    {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
+    {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s a σ m) :
+    vtCapA σ σ.idleThread = some .nullCap ∧ vcpuOfA σ σ.idleThread = none ∧
+      ∀ y k, σ.kheap idleScPtr = some (.schedContext y k) →
+        scActive y = true ∧ refillReady σ.curTime (refillHd y) = true := by
+  have hc : m.curCore < fl4A64Platform.numNodes := J.sinv.mc.curCore_lt
+  have v : σ.idleThread = m.idleThreadOf m.curCore := J.sinv.view
+  refine ⟨by rw [v]; exact J.sidle.idleSlot _ hc, by rw [v]; exact J.sidle.idleBound _ hc, fun y k hy => ?_⟩
+  obtain ⟨ha, hr⟩ := J.sidle.f7 y k hy
+  refine ⟨ha, ?_⟩
+  have h0 : (refillHd y).rTime + (0 : Ticks) = (refillHd y).rTime := by bv_omega
+  show decide ((refillHd y).rTime + (0 : Ticks) ≤ σ.curTime) = true
+  rw [h0]; exact decide_eq_true hr
+
 /-- **`JStage3EntryA`'s facts at the schedule exit** (module docstring). -/
 theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR : A → HwRootA → Prop}
     {Z Z' : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
@@ -322,8 +341,7 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
     (h1 : fl4A64Platform.numNodes = 1)
     (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s1 a1 σ1 m)
     (J2 : JStage3A st AR Z' H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s' a' τ m)
-    (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (tail : ((), τ) ∈ (SchedTail limit view σ1).1)
-    (idleHead : ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true) :
+    (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (tail : ((), τ) ∈ (SchedTail limit view σ1).1) :
     CurInvA τ ∧ OffOKA τ ∧ OffReadyA τ ∧ ActIdleA τ ∧ (τ.curSc ≠ idleScPtr → NotIdleScA m τ.curSc) ∧
       ValidMachineTimeA τ ∧ τ.schedulerAction = .resumeCurThread ∧
       (∀ x, τ.kheap τ.curThread = some (.tcb x) → ActivateStateOKA x.tcbState) := by
@@ -468,7 +486,7 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
       · rw [z'] at h; exact (BitVec.lt_irrefl _ h).elim
       · have rdy : refillReady τ.curTime (refillHd y) = true := by
           by_cases ni : τ.curSc = idleScPtr
-          · rw [ni] at hy; exact idleHead y k hy
+          · rw [ni] at hy; exact (J2.idleGapA.2.2 y k hy).2
           · obtain ⟨ne, ac, nr⟩ := active ni
             exact (J2.sr.rd τ.curThread xc hxc (Or.inl (run ne)) xc τ.curSc y k hxc hsc hy (ac y k hy) nr).1
         have h0 : (refillHd y).rTime + (0 : Ticks) = (refillHd y).rTime := by bv_omega
@@ -537,9 +555,7 @@ theorem JStage3A.scheduleExitA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arK : ArRootKeepA ar AR)
-    (idleHead : ∀ τ, ((), τ) ∈ (fl4Schedule kLimitA view σ).1 →
-      ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true) :
+    (arK : ArRootKeepA ar AR) :
     sched.schedule st ar s a ⦃ r => ∃ (τ : State Unit) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
       ((), τ) ∈ (fl4Schedule kLimitA view σ).1 ∧
@@ -553,7 +569,7 @@ theorem JStage3A.scheduleExitA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J
     (JStage3A.fire_budgetA hA hPl J hcore hSw B hSig) hSched arK) ?_
   rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, -, J1, R1, B1, -, tail, sch, -, J2⟩
-  exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA h1 J1 J2 R1 B1 tail (idleHead τ sch)⟩
+  exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA h1 J1 J2 R1 B1 tail⟩
 
 end
 
