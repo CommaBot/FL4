@@ -1933,3 +1933,7 @@ import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
 import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
+import Fl4ProofsA64.P3.Stage3VsArmFactsA
+import Fl4ProofsA64.P3.Stage3VsNoPreA
+import Fl4ProofsA64.P3.Stage3VsRunA
+import Fl4ProofsA64.P3.Stage3VsBodyA
