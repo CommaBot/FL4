@@ -204,7 +204,7 @@ theorem RcvStepA.qblk (S : RcvStepA σ σ' t e x xt) {E N : Set ObjRef} (h : Ipc
       · cases ho; exact ⟨xt, hkt, rfl⟩
       · cases ho
       · exact ⟨y, h0, rfl⟩
-  refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_, fun p y hy => ?_⟩
+  refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_, fun p y hy => ?_, ⟨by rw [S.frame], by rw [S.frame], by rw [S.frame]⟩⟩
   · rcases S.cases hz with ⟨-, ho⟩ | ⟨ep, ho⟩ | ⟨-, -, h0⟩
     · cases ho
     · cases ho

@@ -129,8 +129,8 @@ theorem qblk_recvBlockA {E N : Set ObjRef} {σ σ' : State Unit} (hs : IpcSorted
     {xt x1 : Tcb} {x x' : Endpoint} (hkt : σ.kheap t = some (.tcb xt)) (hk : σ.kheap p = some (.endpoint x))
     (hpr : x1.tcbPriority = xt.tcbPriority) (hmem : ∀ a ∈ x.epQueue, ∃ y, σ.kheap a = some (.tcb y))
     (hq : x'.epQueue = specIns x.epQueue (prioOf σ) xt.tcbPriority t)
-    (hk' : σ'.kheap = Function.update (Function.update σ.kheap t (some (.tcb x1))) p (some (.endpoint x'))) :
-    QBlkA E N σ σ' := by
+    (hk' : σ'.kheap = Function.update (Function.update σ.kheap t (some (.tcb x1))) p (some (.endpoint x')))
+    (hd : DomKeepA σ σ') : QBlkA E N σ σ' := by
   have hpt : p ≠ t := fun e => by rw [e, hkt] at hk; cases hk
   have atp : σ'.kheap p = some (.endpoint x') := by rw [hk', Function.update_self]
   have att : σ'.kheap t = some (.tcb x1) := by
@@ -142,7 +142,7 @@ theorem qblk_recvBlockA {E N : Set ObjRef} {σ σ' : State Unit} (hs : IpcSorted
     have h1 : a ≠ p := fun e => by rw [e, atp] at h; exact n2 _ (Option.some.inj h).symm
     have h2 : a ≠ t := fun e => by rw [e, att] at h; exact n1 _ (Option.some.inj h).symm
     rwa [same a h1 h2] at h
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, hd⟩
   · refine hs.of_ins hkt ?_ ?_ ?_ ?_
     · intro a z hz
       by_cases c : a = t
