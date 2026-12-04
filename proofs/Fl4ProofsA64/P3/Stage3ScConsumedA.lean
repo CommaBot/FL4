@@ -11,6 +11,7 @@ The reply part is `JSyscallA.consumedReplyA`, shared with YieldTo's reply arm.
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmax`, `htu`; [S] `h1`
 (`numNodes = 1`, the remote stall). New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3ReplyMidA
 import Fl4ProofsA64.P3.Stage3ScNtfnA
 import Fl4ProofsA64.P3.ScConsumeOpA
@@ -286,7 +287,14 @@ theorem JSyscallA.consumedReplyA (hA : P0.ArchTotal ar)
     have haf := J.sq.inR _ J.sq.cur _ hq
     exact ((J.sq.released _ (by rw [J.tcbs]; exact htZ)).2 (by rw [haf]; exact hq)) RS.cur.1
   -- the reply
-  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb
+  have Qb : QKeepA σ1 σu := QKeepA.ofBwd fun q o h => by
+    simp only [hσu, updKSc_kheap, Function.update_apply] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.schedContext x n0, by rw [e]; exact hk, QObjA.ofSc fun hr => ⟨hr, id⟩⟩
+    · exact ⟨o, h, QObjA.refl o⟩
+  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb Qb
     (fun u hu O h h8 => tcbW u hu O (by omega) h8) srU epM ntM rpM mcpM yM LI.sinv LI.sidle rvM bqM (J1.schedValid.refKA RK) blkM
     srU.sch.curThread hx1 rfl (by rw [hcurU, hscU]; exact hsc) (by rw [hcurU, hscU]; exact RS.cur.2.2)
     (by rw [hcurU, hiqU]; exact RS.cur.1) hrq (by rw [hcurU, hscU]; exact hwC)

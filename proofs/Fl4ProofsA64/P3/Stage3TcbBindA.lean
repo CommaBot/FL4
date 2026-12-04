@@ -11,6 +11,7 @@ Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `
 not lifted.
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -488,7 +489,7 @@ theorem JStage3A.bindNtfn_stepA
         exact ⟨⟨inj, fun irq h => (ct _ _).2 (tab irq h)⟩, fun irq h k c => dom irq h k ((ct _ _).1 c)⟩
       · exact I.slot irq hi ob b a' (capK _ _ _ _ h hc') hc'
       · exact I.ref q ob b a' (capK _ _ _ _ h hc') hc'
-    have Sa : SInvXA σa m n := J.sinv.of_spec same' Ia
+    have Sa : SInvXA σa m n := J.sinv.of_spec same' rfl Ia
     have eσ : σ' = setObjA σa (specPtr t) (.tcb { y with tcbBoundNotification := some (specPtr p) }) := rfl
     have kb : ∀ q, σ'.kheap q = if q = specPtr t then some (.tcb { y with tcbBoundNotification := some (specPtr p) })
         else σa.kheap q := fun q => by rw [key, ka]
@@ -519,7 +520,8 @@ theorem JStage3A.bindNtfn_stepA
         idle := rfl
         csc := rfl
         rq := rfl
-        rls := rfl } ?_
+        rls := rfl
+        act := rfl } ?_
     rw [eσ]
     exact Ia.updTcbA hya rfl
   have sidle : SIdleA σ' m n :=
@@ -567,7 +569,18 @@ theorem JStage3A.bindNtfn_stepA
       obtain ⟨z, hz, e⟩ := bwdT u w h
       exact ⟨z, hz, by rw [e], by rw [e]⟩)
   refine ⟨Q, Rl, ?_⟩
-  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) PF.wr F.1 F.2.1 F.2.2
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.tcb y, by rw [e]; exact hy, QObjA.ofTcb rfl⟩
+    · split at h
+      · rename_i e
+        cases h
+        exact ⟨.notification x, by rw [e]; exact hk, QObjA.ofNtfn (List.Sublist.refl _)⟩
+      · exact ⟨o, h, QObjA.refl o⟩
+  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) PF.wr F.1 F.2.1 Qk F.2.2
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 sr ep ntfn reply K
     (fun u hu O h h8 => tw u hu O (by omega) h8 (by omega))
     sinv sidle rv blkQ sv

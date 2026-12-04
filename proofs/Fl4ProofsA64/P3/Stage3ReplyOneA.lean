@@ -10,6 +10,7 @@ it. The caller supplies the facts the heap-keeping decode arms get from `decodeF
 
 Named premises: none (those of `fin`'s producer).
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.FrReplyA
 import Fl4ProofsA64.P3.TcbRegViewA
@@ -418,7 +419,7 @@ theorem JStage3A.replyOneA
         simp [σ1, setObjA, Function.update_of_ne e]
       refine J.sinv.of_fr
         { tcb := fun p y h => ?_, tcb' := fun p y h => ?_, sc := fun p y k => ?_, cur := rfl, idle := rfl, csc := rfl,
-          rq := rfl, rls := rfl } (J.sinv.irqN.updTcbA hk rfl)
+          rq := rfl, rls := rfl, act := rfl } (J.sinv.irqN.updTcbA hk rfl)
       · by_cases e : p = specPtr t
         · rw [e, hk] at h; cases h
           exact ⟨x1, e ▸ hk1, rfl, rfl⟩
@@ -516,8 +517,15 @@ theorem JStage3A.replyOneA
         exact sc _ (J.schedValid.blk u y c e1 e2 e3)
     · rw [hrl] at hu
       exact tcbAct u (J.schedValid.rls u hu)
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun p o h => by
+    by_cases e : p = specPtr t
+    · rw [e, atT] at h
+      cases h
+      exact ⟨.tcb x, by rw [e]; exact hk, QObjA.ofTcb rfl⟩
+    · rw [same p e] at h
+      exact ⟨o, h, QObjA.refl o⟩
   refine ⟨σ', hmem, Q2, R2, ?_⟩
-  exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
+  exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk
     (by rw [e']; rfl) (fun _ _ => rfl) (BlkOK.bxi hbx2) sysl symL userOK
     j7 sr views.1 views.2 reply K
     (fun u hu O h h8 => tcbW u hu O (by omega) h8 (by omega) (by omega) (by omega) (by omega))

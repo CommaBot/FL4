@@ -11,6 +11,7 @@ SetFlags and YieldTo's reply arm are its other intended users.
 
 No named premise (those of `fin`'s producer). New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3ReplyOneA
 import Fl4ProofsA64.P3.Stage3PartialA
 open Aeneas Aeneas.Std Result
@@ -51,7 +52,7 @@ set_option maxHeartbeats 2000000 in
 theorem JStage3A.replyOneMidA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s0 a σ0 m)
     (wb : WritesIn st s0 s (SchedStepNWA (st := st) N E Rp Z m σ0 s0)) (Fb : SchedFrameA σ0 σ)
-    (Kb : IpcKeepA σ0 σ)
+    (Kb : IpcKeepA σ0 σ) (Qb : QKeepA σ0 σ)
     (twb : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
       L.mem s (wa t O) = L.mem s0 (wa t O))
     {Q0 : U64 → U64 → List U64} {R0 : U64 → List U64}
@@ -317,7 +318,7 @@ theorem JStage3A.replyOneMidA
         simp [σ1, setObjA, Function.update_of_ne e]
       refine sinvM.of_fr
         { tcb := fun p y h => ?_, tcb' := fun p y h => ?_, sc := fun p y k => ?_, cur := rfl, idle := rfl, csc := rfl,
-          rq := rfl, rls := rfl } (sinvM.irqN.updTcbA hk rfl)
+          rq := rfl, rls := rfl, act := rfl } (sinvM.irqN.updTcbA hk rfl)
       · by_cases e : p = specPtr t
         · rw [e, hk] at h; cases h
           exact ⟨x1, e ▸ hk1, rfl, rfl⟩
@@ -417,9 +418,16 @@ theorem JStage3A.replyOneMidA
       exact tcbAct u (svM.rls u hu)
   have wN0 : WritesIn st s0 s' (SchedStepNWA (st := st) N E Rp Z m σ0 s0) :=
     (wb.trans wN).mono fun b h => h.elim id (schedStepN_backA Fb.2.1 wb.1)
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun p o h => by
+    by_cases e : p = specPtr t
+    · rw [e, atT] at h
+      cases h
+      exact ⟨.tcb x, by rw [e]; exact hk, QObjA.ofTcb rfl⟩
+    · rw [same p e] at h
+      exact ⟨o, h, QObjA.refl o⟩
   refine ⟨σ', hmem, Q2, R2, ?_⟩
   exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN0 (Fb.1.trans HS)
-    (SSzA.trans Fb.2.1 SSz) ((show σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory by
+    (SSzA.trans Fb.2.1 SSz) (Qb.trans Qk) ((show σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory by
       rw [e']; rfl).trans Fb.2.2) (fun _ _ => rfl) (BlkOK.bxi hbx2) sysl symL userOK
     j7 sr views.1 views.2 reply (Kb.transA K)
     (fun u hu O h h8 => (tcbW u hu O (by omega) h8 (by omega) (by omega) (by omega) (by omega)).trans

@@ -10,6 +10,7 @@ Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [
 stall). The thread has a bound notification (`hb`; the other case is an `Err` return, not lifted).
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -147,7 +148,18 @@ theorem JStage3A.unbindNtfn_stepA
       obtain ⟨w, hw, -, e, -⟩ := fwdT u z h
       exact ⟨w, hw, e⟩)
     (fun u w h => bwdT u w h)
-  exact J.of_ipcStepA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w F.1 F.2.1 F.2.2
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.tcb y, by rw [e]; exact hy, QObjA.ofTcb rfl⟩
+    · split at h
+      · rename_i e
+        cases h
+        exact ⟨.notification x, by rw [e]; exact hk, QObjA.ofNtfn (List.Sublist.refl _)⟩
+      · exact ⟨o, h, QObjA.refl o⟩
+  exact J.of_ipcStepA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w F.1 F.2.1 Qk F.2.2
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 T2.sr T2.ep T2.ntfn T2.reply K
     (fun u hu O h h8 => tw u hu O (by omega) h8 (by omega))
     T2.sinv T2.sidle T2.runVcpu T2.blkQ sv

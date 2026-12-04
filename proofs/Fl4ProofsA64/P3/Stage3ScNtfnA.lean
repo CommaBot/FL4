@@ -12,6 +12,7 @@ Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [
 stall). The decode succeeds (`he`, `hn`, `hn'`); the `Err` returns are not lifted.
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -413,7 +414,18 @@ theorem JStage3A.scNtfnLink_stepA
     · rw [e]; exact nScSc_stepNA hpN hna.fits
     · rw [e]; exact Or.inl (Or.inl mw40)
   refine ⟨Z.Q, Z.R, ?_⟩
-  exact J.of_ipcStepA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wr F.1 F.2.1 F.2.2
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.schedContext xs ns, by rw [e]; exact hks, QObjA.ofSc fun hr => ⟨hr, id⟩⟩
+    · split at h
+      · rename_i e
+        cases h
+        exact ⟨.notification xn, by rw [e]; exact hkn, QObjA.ofNtfn (List.Sublist.refl _)⟩
+      · exact ⟨o, h, QObjA.refl o⟩
+  exact J.of_ipcStepA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wr F.1 F.2.1 Qk F.2.2
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 SR ep ntfn reply K
     (fun u hu O h h8 => tw u hu O (by omega) h8) LI.sinv LI.sidle rv blkQ (J.schedValid.refKA RK)
 

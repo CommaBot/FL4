@@ -8,6 +8,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **a step writing only register-range words
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3TcbMcpA
 import Fl4ProofsA64.P3.Stage3TcbF0A
 open Aeneas Aeneas.Std Result
@@ -146,7 +147,8 @@ theorem JStage3A.of_plainTcbA
         idle := rfl
         csc := rfl
         rq := rfl
-        rls := rfl } ?_
+        rls := rfl
+        act := rfl } ?_
     exact J.sinv.irqN.updTcbA hy rfl
   have sidle : SIdleA σ' m n :=
     { f3 := fun c hc => by
@@ -183,8 +185,15 @@ theorem JStage3A.of_plainTcbA
     (fun u v h => by
       obtain ⟨z, hz, e⟩ := bwdT u v h
       exact ⟨z, hz, by rw [e], by rw [e]⟩)
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.tcb y, by rw [e]; exact hy, QObjA.ofTcb rfl⟩
+    · exact ⟨o, h, QObjA.refl o⟩
   exact J.of_ipcStepA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-    (w.mono fun b hb => hb.f0.stepN hT) F.1 F.2.1 F.2.2
+    (w.mono fun b hb => hb.f0.stepN hT) F.1 F.2.1 Qk F.2.2
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 SR ep ntfn reply K
     (fun u hu O h h8 => plainReg_keepA hT w hu O (by omega) h8 (by omega))
     sinv sidle rv blkQ sv

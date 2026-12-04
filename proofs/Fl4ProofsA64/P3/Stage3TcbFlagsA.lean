@@ -17,6 +17,7 @@ Named premises:
 
 The decode succeeds; the `Err` returns are not lifted. New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3ReplyMidA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.TcbInvokeFlagsA
@@ -365,7 +366,8 @@ theorem JSyscallA.setFlagsA
         idle := rfl
         csc := rfl
         rq := rfl
-        rls := rfl } ?_
+        rls := rfl
+        act := rfl } ?_
     exact J1.sinv.irqN.updTcbA hy rfl
   have sidleM : SIdleA σu m n :=
     { f3 := fun c hc => by
@@ -478,7 +480,14 @@ theorem JSyscallA.setFlagsA
     obtain ⟨b0, hb0, -⟩ := spec_existsA (P0.msg.lookup_ipc_buffer.p0 st s2 true c0 L.total)
     cases call <;> simp only [hb0, bind_tc_ok, bind_ok, Bool.false_eq_true, ↓reduceIte]
   -- the reply
-  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb
+  have Qb : QKeepA σ1 σu := QKeepA.ofBwd fun q o h => by
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.tcb y, by rw [e]; exact hy, QObjA.ofTcb rfl⟩
+    · exact ⟨o, h, QObjA.refl o⟩
+  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb Qb
     (fun u hu O h h8 => tcbW u hu O (by omega) h8 (by omega)) srM epM ntM rpM mcpM yM sinvM sidleM rvM bqM svM blkM
     srM.sch.curThread hx1 (by rw [exu]) (by rw [hcurU, hscU]; exact hsc) (by rw [hcurU, hscU]; exact RS.cur.2.2)
     (by rw [hcurU, hiqU]; exact RS.cur.1) hrq (by rw [hcurU, hscU]; exact hwC)

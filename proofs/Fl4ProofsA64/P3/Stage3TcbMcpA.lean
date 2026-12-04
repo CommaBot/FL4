@@ -9,6 +9,7 @@ Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [
 stall). The decode succeeds (`he`, `hp`, `hac`, `hle`); the `Err` returns are not lifted.
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -247,7 +248,8 @@ theorem JStage3A.setMcp_stepA
         idle := rfl
         csc := rfl
         rq := rfl
-        rls := rfl } ?_
+        rls := rfl
+        act := rfl } ?_
     exact J.sinv.irqN.updTcbA hy rfl
   have sidle : SIdleA σ' m n :=
     { f3 := fun c hc => by
@@ -284,7 +286,14 @@ theorem JStage3A.setMcp_stepA
     (fun u w h => by
       obtain ⟨z, hz, e⟩ := bwdT u w h
       exact ⟨z, hz, by rw [e], by rw [e]⟩)
-  exact J.of_stepFinA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) PF.wr F.1 F.2.1 F.2.2
+  have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨.tcb y, by rw [e]; exact hy, QObjA.ofTcb rfl⟩
+    · exact ⟨o, h, QObjA.refl o⟩
+  exact J.of_stepFinA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) PF.wr F.1 F.2.1 Qk F.2.2
     (fun _ _ => rfl) (BlkOK.bxi blk') sysl symL userOK j7 SR ep ntfn reply bufCover bufAl idle mcp yr sinv sidle
     rv blkQ sv
 
