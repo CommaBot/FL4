@@ -154,6 +154,7 @@ theorem utZeroSpec_stageA
           vs := fun b hb => J.bufOff.vs b (bw b hb)
           page := fun b hb => J.bufOff.page b (bw b hb)
           vcw := fun b hb => J.bufOff.vcw b (bw b hb) }
+      curVcpuNone := J.curVcpuNone
       j5 := J.j5
       j7 := J.j7
       ipcTh := J.ipcTh }
