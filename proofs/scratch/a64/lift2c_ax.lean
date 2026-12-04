@@ -49,3 +49,8 @@ import Fl4ProofsA64.P3.Stage3RecvWaitA
 #print axioms Fl4ProofsA64.P3.blkWait_specRetA
 #print axioms Fl4ProofsA64.P3.blkWaitSc_specA
 #print axioms Fl4ProofsA64.P3.receive_signal_waitScA
+#print axioms Fl4ProofsA64.P3.blkWait_retA
+#print axioms Fl4ProofsA64.P3.unbWait_sikaA
+#print axioms Fl4ProofsA64.P3.unbWait_schedValidA
+#print axioms Fl4ProofsA64.P3.BodyOKA.ofEntryUnbA
+#print axioms Fl4ProofsA64.P3.JSyscallA.waitBlockScA

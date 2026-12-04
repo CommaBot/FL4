@@ -137,6 +137,9 @@ theorem JSyscallA.waitBlockScA
   have hret := blkWait_retA hk hkt hsn hst0 hks0 ct.symm J.noSwitch
   rw [hσ'] at hret
   have hσ5 : σ5 = blkWaitScA σ (specPtr t) (specPtr p) x xt sc xs0 ns0 := single_outA (hmr.symm.trans hret)
+  have hNT : sc ≠ specPtr t := fun e => by rw [e, hkt] at hks0; cases hks0
+  have hσ5' : σ5 = unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p)) := by
+    rw [hσ5]; unfold blkWaitScA; rw [hσ']
   have eσ : σ' = updK σt (specPtr p) (.notification y4) := hσ'.symm.trans eσ0
   have B : WaitStepA σ σ' (specPtr t) (specPtr p) y4 xt := by
     rw [← hσ', ← hy4]; exact blkWait_stepA htp
@@ -434,7 +437,7 @@ theorem JSyscallA.waitBlockScA
         cases hy
         cases hq'
         obtain ⟨y1, hy1, r'⟩ := N2.tcb t htZ
-        rw [B.atT] at hy1; cases hy1
+        rw [hσ5', unbWait_atTA hNT] at hy1; cases hy1
         have eb : L.mem s2 (Notif.tBlockA t) = p := specPtr_inj (r'.blk (specPtr p) rfl)
         exact ⟨by rw [eb]; exact hp, _, _, atp, hyq, mem_specInsA.2 (Or.inl rfl)⟩
       · obtain ⟨hN, z, l, hz, ho, hm⟩ := J.blkQ.ntfn u hu y (old u hu y hy c) q hq'
@@ -453,7 +456,6 @@ theorem JSyscallA.waitBlockScA
   -- across the unbinding of `maybe_return_sc`
   have hkt4 : σ'.kheap (specPtr t) = some (.tcb (waitTcbA xt (specPtr p))) := B.atT
   have hks4 : σ'.kheap sc = some (.schedContext xs0 ns0) := (keepS sc xs0 ns0).1 hks0
-  have hNT : sc ≠ specPtr t := fun e => by rw [e, hkt] at hks0; cases hks0
   have hsi : sc ≠ idleScPtr := fun e => J.sr.inv.ntfnIdle (specPtr p) x hk (by rw [hsn, e])
   have hns4 : ∀ u, σ'.schedulerAction ≠ .switchThread u := fun u e => by
     rcases B.act with h | h
@@ -463,8 +465,6 @@ theorem JSyscallA.waitBlockScA
   have K45 : SIKA σ'.idleThread M (fun _ => False) true σ'
       (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
     unbWait_sikaA hNT hkt4 hks4 hti hsi hns4
-  have hσ5' : σ5 = unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p)) := by
-    rw [hσ5]; unfold blkWaitScA; rw [hσ']
   subst hσ5'
   have hMI : ¬ M σ'.idleThread := fun h => hti h.symm
   have hMq : ∀ y, M y → ∀ d p', y ∉ σ'.readyQueues d p' := fun y hy dm pr => by
