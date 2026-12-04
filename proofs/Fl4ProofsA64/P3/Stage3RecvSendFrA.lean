@@ -58,15 +58,14 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t sd : U64}
     (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
-    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
-    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
+    (hcase : XferCaseA xs dd.senderCanGrant) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
       UFrA (BufBytesA (ipcBufOfA true xt)) σ x.2 ∧
-        (dd.senderIsCall = false → StIs (specPtr sd) .running x.2) ∧
-        (dd.senderIsCall = true → ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none →
+        (dd.senderIsCall = false → xs.tcbFault = none → StIs (specPtr sd) .running x.2) ∧
+        (dd.senderIsCall = true ∨ xs.tcbFault ≠ none → ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none →
           ∀ r, rep = some r → StIs (specPtr sd) (.blockedOnReply r) x.2) ∧
           (¬ ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none) →
             StIs (specPtr sd) .inactive x.2)) := by
@@ -77,8 +76,8 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   revert x hx
   refine HT.atA (P := fun σ' => σ' = σ)
     (Q := fun s => UFrA (BufBytesA (ipcBufOfA true xt)) σ s ∧
-      (dd.senderIsCall = false → StIs (specPtr sd) .running s) ∧
-      (dd.senderIsCall = true → ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none →
+      (dd.senderIsCall = false → xs.tcbFault = none → StIs (specPtr sd) .running s) ∧
+      (dd.senderIsCall = true ∨ xs.tcbFault ≠ none → ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none →
           ∀ r, rep = some r → StIs (specPtr sd) (.blockedOnReply r) s) ∧
           (¬ ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none) →
             StIs (specPtr sd) .inactive s))) ?_ rfl
@@ -104,22 +103,22 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   obtain ⟨u, hu, hz2⟩ := mem_bindA.1 hz1
   clear hz1
   have hU : UFrA (BufBytesA (ipcBufOfA true xt)) σ' u.2 :=
-    doIpcTransfer_ufrA hPl sf (hR.specSchedA h.2.1.1) hV htr (h.1 _ _ hks) (h.1 _ _ hkt) hf hal _ _ _ hcaps
+    doIpcTransfer_any_ufrA hPl sf (hR.specSchedA h.2.1.1) hV htr (h.1 _ _ hks) (h.1 _ _ hkt) hal _ _ _ hcase
       σ' rfl u hu
   have hS : SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ' u.2 :=
-    doIpcTransfer_sikA hPl sf (hR.specSchedA h.2.1.1) hV htr (h.1 _ _ hks)
-      (h.1 _ _ hkt) hf hal _ _ _ hcaps σ' rfl u hu
-  have hNF : NoFaultA (specPtr sd) u.2 := NoFaultA.sik (fun x hx => by
+    doIpcTransfer_any_sikA hPl sf (hR.specSchedA h.2.1.1) hV htr (h.1 _ _ hks)
+      (h.1 _ _ hkt) hal _ _ _ hcase σ' rfl u hu
+  have hNF : FaultIsA (specPtr sd) xs.tcbFault u.2 := FaultIsA.sik (fun x hx => by
     rw [h.1 _ _ hks] at hx
     have : xs = x := KernelObject.tcb.inj (Option.some.inj hx)
-    rw [← this]; exact hf) hS
+    rw [← this]) hS
   revert z hz2
   let K : State Unit → Prop := fun s1 => UFrA (BufBytesA (ipcBufOfA true xt)) σ s1 ∧
-    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ NoFaultA (specPtr sd) s1
+    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ FaultIsA (specPtr sd) xs.tcbFault s1
   refine HT.atA (P := K)
     (Q := fun s => UFrA (BufBytesA (ipcBufOfA true xt)) σ s ∧
-      (dd.senderIsCall = false → StIs (specPtr sd) .running s) ∧
-      (dd.senderIsCall = true → ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none →
+      (dd.senderIsCall = false → xs.tcbFault = none → StIs (specPtr sd) .running s) ∧
+      (dd.senderIsCall = true ∨ xs.tcbFault ≠ none → ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none →
           ∀ r, rep = some r → StIs (specPtr sd) (.blockedOnReply r) s) ∧
           (¬ ((dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none) →
             StIs (specPtr sd) .inactive s))) ?_ ⟨PreO.trans h.2.1 hU, h.2.2.trans hS, hNF⟩
@@ -133,17 +132,20 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
       (by unfold ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck; spres) s1 z hz
     exact ⟨PreO.trans h.1 a, h.2.1.trans b, h.2.2.sik b⟩
   refine HT.bind (Q := fun fault s1 => (UFrA (BufBytesA (ipcBufOfA true xt)) σ s1 ∧
-      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = none)
+      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = xs.tcbFault)
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨h.1, h.2.1⟩, h.2.2 x hx⟩) fun fault => ?_
   intro s1 ⟨⟨hU1, hK1⟩, ef⟩ z hz
   subst ef
-  cases hcl : dd.senderIsCall with
-  | false =>
-    rw [if_neg (by simp [hcl])] at hz
+  by_cases hrun : dd.senderIsCall = false ∧ xs.tcbFault = none
+  · rw [if_neg (by simp [hrun.1, hrun.2])] at hz
     have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by spres) s1 z hz
-    exact ⟨PreO.trans hU1 a, fun _ => recvTail_runningA (specPtr sd) s1 trivial z hz, (fun h => by cases h)⟩
-  | true =>
-    rw [if_pos (by simp [hcl])] at hz
+    exact ⟨PreO.trans hU1 a, fun _ _ => recvTail_runningA (specPtr sd) s1 trivial z hz,
+      fun h => absurd h (by simp [hrun.1, hrun.2])⟩
+  · have hcf : dd.senderIsCall = true ∨ xs.tcbFault ≠ none := by
+      cases h : dd.senderIsCall
+      · exact Or.inr fun c => hrun ⟨h, c⟩
+      · exact Or.inl rfl
+    rw [if_pos hcf] at hz
     by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
     · rw [if_pos hg] at hz
       obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2
@@ -153,12 +155,12 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
         replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hz
       have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by unfold replyPush; spres) s1 z hz
-      exact ⟨PreO.trans hU1 a, (fun h => by cases h), fun _ =>
+      exact ⟨PreO.trans hU1 a, fun h1 h2 => absurd ⟨h1, h2⟩ hrun, fun _ =>
         ⟨fun _ r' hr' => by cases hr'; exact replyPush_noDon_stIsA _ _ _ s1 trivial z hz,
           fun hn => absurd hg hn⟩⟩
     · rw [if_neg hg] at hz
       have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by spres) s1 z hz
-      exact ⟨PreO.trans hU1 a, (fun h => by cases h), fun _ =>
+      exact ⟨PreO.trans hU1 a, fun h1 h2 => absurd ⟨h1, h2⟩ hrun, fun _ =>
         ⟨fun h => absurd h hg, fun _ => recvTailI_inactiveA (specPtr sd) s1 trivial z hz⟩⟩
 
 end

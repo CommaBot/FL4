@@ -340,23 +340,23 @@ theorem JSyscallA.recvPushA
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr sd with hMdef
   set Nq : ObjRef → Prop := fun o => o = specPtr sd ∧ dd.senderIsCall = false with hNdef
   have K : SIKA σ.idleThread M Nq false σ σ2 :=
-    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal (some (specPtr rr)) hsst
-      (fun _ => htsc) hcaps (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
+    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal (some (specPtr rr)) hsst
+      (fun _ => htsc) (Or.inl ⟨hfs, hcaps⟩) (Or.inl rfl) (Or.inr rfl) (fun h _ => ⟨rfl, h⟩) _ hmem
   have Qr : QBlkRA (specPtr '' E) (specPtr '' N) σ σ2 ∧ QStepA (some (specPtr rr)) none σ σ2 :=
-    recvSend_run_qbRA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal
-      (some (specPtr rr)) hsst (fun _ => htsc) hcaps (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) J.ipcSorted _ hmem
-  obtain ⟨U2, -, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hfs hal (some (specPtr rr)) hsst
-    (fun _ => htsc) hcaps _ hmem
+    recvSend_run_qbRA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal
+      (some (specPtr rr)) hsst (fun _ => htsc) (Or.inl ⟨hfs, hcaps⟩) (Or.inl rfl) (Or.inr rfl) (fun h _ => ⟨rfl, h⟩) J.ipcSorted _ hmem
+  obtain ⟨U2, -, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hal (some (specPtr rr)) hsst
+    (fun _ => htsc) (Or.inl ⟨hfs, hcaps⟩) _ hmem
   have run' : ∀ z, σ2.kheap (specPtr sd) = some (.tcb z) → z.tcbState = .blockedOnReply (specPtr rr) :=
-    (run'' hcall).1 ⟨hgr, Option.some_ne_none _⟩ _ rfl
+    (run'' (Or.inl hcall)).1 ⟨hgr, Option.some_ne_none _⟩ _ rfl
   have hBt : BoundActive (specPtr t) σ :=
     BoundActive.ofAct (ct ▸ ((SchedValidA.toFIA J.schedValid).1.act J.act (by rw [ct]; exact hidle)).1)
   have sv : SchedValidA σ2 :=
-    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal (some (specPtr rr)) hsst (fun _ => htsc)
-      (fun _ => Option.ne_none_iff_exists'.1 hssc) hBt hts hcaps J.schedValid J.toJStage3A.rqDomPrioA _ hmem
-  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hfs hal (some (specPtr rr)) hsst
-    (fun _ => htsc) hcaps J.schedValid J.toJStage3A.rqDomPrioA (fun u e => by rw [J.act] at e; cases e) _ hmem
-  have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hfs hal (some (specPtr rr)) hsst hcaps _ hmem
+    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hal (some (specPtr rr)) hsst (fun _ => htsc)
+      (fun _ => Option.ne_none_iff_exists'.1 hssc) hBt hts (Or.inl ⟨hfs, hcaps⟩) J.schedValid J.toJStage3A.rqDomPrioA _ hmem
+  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hal (some (specPtr rr)) hsst
+    (fun _ => htsc) (Or.inl ⟨hfs, hcaps⟩) J.schedValid J.toJStage3A.rqDomPrioA (fun u e => by rw [J.act] at e; cases e) _ hmem
+  have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hal (some (specPtr rr)) hsst (Or.inl ⟨hfs, hcaps⟩) _ hmem
   have hrt : ∀ r' ∈ Rp, DeadA st OS .reply s r' → ∀ y, σ2.kheap (specPtr r') = some (.reply y) → y.replyTcb = none := by
     intro r' hr' hd y hy
     obtain ⟨x, hx, keep⟩ := Qr.2.rt (specPtr r') y hy

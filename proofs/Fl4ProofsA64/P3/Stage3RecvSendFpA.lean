@@ -1,13 +1,13 @@
 /-
-P3 (aarch64, A64-P3 Stage 3, Lift 2c): **the narrow write set of `receive_ipc` from a waiting non-call sender without a
-fault**, the twin of `EpSendFpA.send_ipc_recv_fpA` (`receive_from_senderA`'s `FpA` covers the links and block word of
+P3 (aarch64, A64-P3 Stage 3, Lift 2c): **the narrow write set of `receive_ipc` from a waiting sender without a reply push**, the twin of `EpSendFpA.send_ipc_recv_fpA` (`receive_from_senderA`'s `FpA` covers the links and block word of
 every TCB).
 
 * `receive_from_senderCont2A`: `receive_from_senderContA` passing on the narrow write set of the dequeue and the
   transfer (a new declaration; the old one is unchanged).
 * **`receive_from_sender_fpA`**: FL4 writes only `RecvSFpA`: the dequeue's and the transfer's words (`RecvFpA` with
-  the receiver `t`), the sender's state word and scheduler words. The sender is a non-call sender on the current core
-  (it runs and is switched to), or a call sender and `rv = 0` (it becomes `Inactive`).
+  the receiver `t`), the sender's state word and scheduler words. The sender is a non-call sender without a fault on the
+  current core (it runs and is switched to), or a call or faulted sender (`FaultOKA`) and `rv = 0` (it becomes
+  `Inactive`).
 
 No named premise. New module.
 -/
@@ -156,7 +156,8 @@ theorem receive_from_senderCont2A (hO : SchedOpsEA st T E R Bf SR)
 
 
 open Fl4SpecA64 in
-/-- **The narrow write set of `receive_from_sender` for a non-call sender without a fault** (module docstring). -/
+/-- **The narrow write set of `receive_from_sender`** without a reply push (module docstring): a non-call sender
+without a fault, or a call / faulted sender and `rv = 0`. -/
 theorem receive_from_sender_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
@@ -170,13 +171,16 @@ theorem receive_from_sender_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFoot
     (hsh : th sd = some .tcb) {xs : Tcb} (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
     (rv : U64)
-    (hcaps : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
-    (hfs : xs.tcbFault = none) (hbr : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
-      (dd.senderIsCall = false ∧ L.mem s (affA sd) = L.cpu s) ∨ (dd.senderIsCall = true ∧ rv = 0#u64)) :
+    (hcase : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (xs.tcbFault = none ∧ (dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
+      ∃ f, xs.tcbFault = some f ∧ FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f)
+    (hbr : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (dd.senderIsCall = false ∧ xs.tcbFault = none ∧ L.mem s (affA sd) = L.cpu s) ∨
+      ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧ rv = 0#u64)) :
     endpoint.receive_from_sender st ar s a t e rv ⦃ r => WritesIn st s r.1 (RecvSFpA st T Bf Wr σ s t e sd) ⦄ := by
   refine receive_from_senderCont2A hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb
-    he hk hsh hks hu rv (fun e' dd h => Or.inl ⟨hfs, hcaps e' dd h⟩) ?_
+    he hk hsh hks hu rv hcase ?_
   intro s2 σ2 dd hsT hts hse hstd hR2 hS2 hWf hE hks2 hq2 hT hfp
   unfold recvSendAfterTransferA recvSendAfterCheckA
   have hnr : runnable xs.tcbState = false := by rw [hstd]; rfl
@@ -200,19 +204,35 @@ theorem receive_from_sender_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFoot
   have hxs3 := hR3.at_tcb hsT hks3
   have hst3 : xs3.tcbState = .blockedOnSend (specPtr e) dd := hs3st.trans hstd
   step with obj.Tcb.fault_type.spec as ⟨ft, hft⟩
-  have hf3' : xs3.tcbFault = none := hs3f.trans hfs
-  have hft0 : ft = fl4_abi.consts.fault.NullFault := by
-    rw [hft, hxs3.fault0.2 hf3']; unfold fl4_abi.consts.fault.NullFault; rfl
-  rcases hbr _ _ hstd with ⟨hc0, hon⟩ | ⟨hc1, hrv0⟩
+  rcases hbr _ _ hstd with ⟨hc0, hfn, hon⟩ | ⟨hcf, hrv0⟩
   swap
-  · -- a call sender without a reply object becomes inactive
-    simp only [hc1, hrv0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
+  · -- a call or faulted sender without a reply object becomes inactive
+    have htail : (dd.senderIsCall || (ft != fl4_abi.consts.fault.NullFault)) = true := by
+      rcases hcf with h | h
+      · rw [h]; rfl
+      · have hne : (ft != fl4_abi.consts.fault.NullFault) = true := by
+          rw [bne_iff_ne, hft]
+          intro c
+          exact h (hs3f.symm.trans (hxs3.fault0.1 (c.trans (by unfold fl4_abi.consts.fault.NullFault; rfl))))
+        rw [hne, Bool.or_true]
+    have hred : ∀ {α : Type} (x y : α), (if dd.senderIsCall = true then x
+        else if (ft != fl4_abi.consts.fault.NullFault) = true then x else y) = x := by
+      intro α x y
+      rcases Bool.or_eq_true_iff.1 htail with h | h
+      · rw [if_pos h]
+      · by_cases c : dd.senderIsCall = true
+        · rw [if_pos c]
+        · rw [if_neg c, if_pos h]
+    simp only [hred, hrv0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
     have hNBI := NoBlockE.updT hks3 { xs3 with tcbState := .inactive }
       (Or.inr (Or.inr ⟨rfl, (by rw [hst3]; rfl), (by rw [hst3]; exact fun h => by cases h)⟩))
     refine WP.spec_bind (set_thread_state_fpA hO.to0 hF.to0 hP hS3 s3 σ3 hR3 (WritesIn.refl _ _) (EpStep.refl _) hsT
       hks3 hq3 .inactive (by decide) sched.TS_INACTIVE (by unfold sched.TS_INACTIVE; rfl) hNBI) fun s4 hw4 => ?_
     rw [WP.spec_ok]
     exact WritesIn.schedA hF h3 hz3 hw4 (fun _ h => Or.inr (Or.inl h)) (fun _ h => Or.inr (Or.inr h))
+  have hf3' : xs3.tcbFault = none := hs3f.trans hfn
+  have hft0 : ft = fl4_abi.consts.fault.NullFault := by
+    rw [hft, hxs3.fault0.2 hf3']; unfold fl4_abi.consts.fault.NullFault; rfl
   simp only [hc0, hft0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   have hcls : inClassR xs3.tcbState xs3.tcbFault :=
     Or.inr (Or.inr (Or.inl ⟨specPtr e, dd, hst3, fun b h => by rw [hf3'] at h; cases h⟩))

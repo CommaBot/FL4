@@ -1,8 +1,9 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Lift 2c): **`Recv` with a sender waiting, at the record**: `handle_recv` with
 `can_reply = false` on an endpoint holding waiting senders whose head sender has no fault and transfers no extra caps.
-The message is transferred to the receiver. A non-call sender runs and may become the pending switch target; a call
-sender, without a reply object to push, becomes `Inactive` and no switch target. P1's facts come from
+The message (or, for a faulted sender, the fault message) is transferred to the receiver. A non-call sender without a
+fault runs and may become the pending switch target; a call or faulted sender, without a reply object to push, becomes
+`Inactive` and no switch target. P1's facts come from
 `receive_ipc.rpw`.
 
 * `BodyOKA.ofEntrySwA`: `BodyOKA.ofEntry` allowing a pending switch to a `schedulable` thread and a release queue
@@ -10,8 +11,8 @@ sender, without a reply object to push, becomes `Inactive` and no switch target.
 * `JStage3A.ntfnWait_recvSA`: the notification waiters across `receive_from_sender_fpA`'s write set.
 * **`JSyscallA.recvSendA`**: `HRecvPostA`.
 
-[S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps (`hsnd`; a call or
-a non-call sender); `can_reply = false`; no bound notification, or one that is not active and (when blocking) whose SC is not the
+[S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
+`FaultOKA` (`hsnd`; a call or a non-call sender); `can_reply = false`; no bound notification, or one that is not active and (when blocking) whose SC is not the
 receiver's (`BndOKA`); `numNodes = 1`.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
@@ -161,10 +162,11 @@ theorem JSyscallA.recvSendA
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
-    (hsnd : ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → y.tcbFault = none ∧ ∀ e' dd,
-      y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+    (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
         ipcBufOfA false y = none ∨
-        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
+        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+      ∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) :
     HRecvPostA st AR ar hPl.ipa s a m blk false σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (optRef 0#u64) (specPtr sd :: q) σ).1) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -204,8 +206,14 @@ theorem JSyscallA.recvSendA
   have hsb : L.mem s (Notif.tBlockA sd) = p := (hB sd hsdx).2
   obtain ⟨xs, hks, rs⟩ := J.ep.tcb sd hsdT
   obtain ⟨e', dd, hsst⟩ := tsCode_four (rs.st.symm.trans hs4)
-  obtain ⟨hfs, hsnd'⟩ := hsnd xs hks
-  have hcaps := hsnd' e' dd hsst
+  have hsnd' := hsnd xs xt hks hkc
+  have hcaseF : ∀ e'' dd', xs.tcbState = .blockedOnSend e'' dd' →
+      (xs.tcbFault = none ∧ (dd'.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
+      ∃ f, xs.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f :=
+    fun e'' dd' h => hsnd'.imp (fun g => ⟨g.1, g.2 e'' dd' h⟩) id
+  have hX : XferCaseA xs dd.senderCanGrant :=
+    (hcaseF _ _ hsst).imp id fun ⟨f, hf, _⟩ => ⟨f, hf⟩
   have hrep : (optRef 0#u64 : Option ObjRef) = none := optRef_zero
   have hts : specPtr t ≠ specPtr sd := fun h => by
     rw [h, hks] at hkt
@@ -229,18 +237,23 @@ theorem JSyscallA.recvSendA
   have hoff := J.toJStage3A.slotOffEwA
   -- FL4 and the spec: `receive_from_sender`
   have body := receive_from_senderA (ar := ar) hO hF J.iplaced.e J.sr.place s a σ J.ep hSR J.j.1.st J.j.1.cv J.bufCover
-    J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 rfl
-    (fun e'' dd' h => Or.inl ⟨hfs, hsnd' e'' dd' h⟩)
+    J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 rfl hcaseF
     (fun e'' dd' h => by
-      cases hc : dd'.senderIsCall
-      · exact Or.inl ⟨rfl, hfs, hon⟩
-      · exact Or.inr ⟨Or.inl rfl, Or.inr hrep⟩)
+      by_cases hr : dd'.senderIsCall = false ∧ xs.tcbFault = none
+      · exact Or.inl ⟨hr.1, hr.2, hon⟩
+      · refine Or.inr ⟨?_, Or.inr hrep⟩
+        cases hc : dd'.senderIsCall
+        · exact Or.inr fun c => hr ⟨hc, c⟩
+        · exact Or.inl rfl)
   have narrow := receive_from_sender_fpA (ar := ar) hO hF J.iplaced.e J.sr.place s a σ J.ep hSR J.j.1.st J.j.1.cv J.bufCover
-    J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 (fun e'' dd' h => hsnd' e'' dd' h) hfs
+    J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 hcaseF
     (fun e'' dd' h => by
-      cases hc : dd'.senderIsCall
-      · exact Or.inl ⟨rfl, hon⟩
-      · exact Or.inr ⟨rfl, rfl⟩)
+      by_cases hr : dd'.senderIsCall = false ∧ xs.tcbFault = none
+      · exact Or.inl ⟨hr.1, hr.2, hon⟩
+      · refine Or.inr ⟨?_, rfl⟩
+        cases hc : dd'.senderIsCall
+        · exact Or.inr fun c => hr ⟨hc, c⟩
+        · exact Or.inl rfl)
   obtain ⟨⟨s2, a2⟩, eb, ⟨ha2, -, σ2, hmem, E2, ⟨Q, Rl, sr2⟩, w⟩, wn⟩ := exists_of_specA (WP.spec_and body narrow)
   simp only at ha2 eb E2 sr2 w wn
   subst ha2
@@ -342,23 +355,27 @@ theorem JSyscallA.recvSendA
   obtain ⟨bxi, sysl, symL, userOK, j7⟩ := J.toJStage3A.finRpA hA hPl rfl regs σ2
   -- the spec outcome's facts
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr sd with hMdef
-  set Nq : ObjRef → Prop := fun o => o = specPtr sd ∧ dd.senderIsCall = false with hNdef
+  set Nq : ObjRef → Prop := fun o => o = specPtr sd ∧ dd.senderIsCall = false ∧ xs.tcbFault = none with hNdef
   have K : SIKA σ.idleThread M Nq false σ σ2 :=
-    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst (fun h => absurd hrep h) hcaps
-      (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
+    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal _ hsst (fun h => absurd hrep h) hX
+      (Or.inl rfl) (Or.inr rfl) (fun h h' => ⟨rfl, h, h'⟩) _ hmem
   have Qs : QSendA σ σ2 :=
-    recvSend_run_qsA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst
-      hrep hcaps (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
-  obtain ⟨U2, run, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst (fun h => absurd hrep h) hcaps _ hmem
-  have run' : dd.senderIsCall = true → ∀ z, σ2.kheap (specPtr sd) = some (.tcb z) → z.tcbState = .inactive := fun hcl =>
-    (run'' hcl).2 (fun h => h.2 hrep)
+    recvSend_run_qsA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hal _ hsst
+      hrep hX (Or.inl rfl) (Or.inr rfl) (fun h h' => ⟨rfl, h, h'⟩) _ hmem
+  obtain ⟨U2, run, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hal _ hsst (fun h => absurd hrep h) hX _ hmem
+  have run' : ¬ (dd.senderIsCall = false ∧ xs.tcbFault = none) → ∀ z, σ2.kheap (specPtr sd) = some (.tcb z) →
+      z.tcbState = .inactive := fun hr => by
+    refine (run'' ?_).2 (fun h => h.2 hrep)
+    cases hc : dd.senderIsCall
+    · exact Or.inr fun c => hr ⟨hc, c⟩
+    · exact Or.inl rfl
   have sv : SchedValidA σ2 :=
-    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst (fun h => absurd hrep h)
+    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hal _ hsst (fun h => absurd hrep h)
       (fun h => absurd hrep h) (BoundActive.ofAct (ct ▸ (SchedValidA.toFIA J.schedValid).1.act J.act
-        (by rw [ct]; exact hidle)).1) hts hcaps J.schedValid J.toJStage3A.rqDomPrioA _ hmem
-  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst (fun h => absurd hrep h) hcaps J.schedValid
+        (by rw [ct]; exact hidle)).1) hts hX J.schedValid J.toJStage3A.rqDomPrioA _ hmem
+  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hal _ hsst (fun h => absurd hrep h) hX J.schedValid
     J.toJStage3A.rqDomPrioA (fun u e => by rw [J.act] at e; cases e) _ hmem
-  have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst hcaps _ hmem
+  have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hal _ hsst hX _ hmem
   -- the receiver's state word is kept
   have hst2 : L.mem s2 (stA t) = L.mem s (stA t) := by
     have hta := J.sr.core.tcbs t htZ
@@ -401,9 +418,9 @@ theorem JSyscallA.recvSendA
     · rw [specPtr_inj h] at hx
       rcases hxst x hx with e | e <;> rw [e] <;> exact ⟨rfl, fun _ h => by cases h⟩
     · rw [h] at hx
-      cases hcl : dd.senderIsCall
-      · rw [run hcl x hx]; exact ⟨rfl, fun _ h => by cases h⟩
-      · rw [run' hcl x hx]; exact ⟨rfl, fun _ h => by cases h⟩
+      by_cases hr : dd.senderIsCall = false ∧ xs.tcbFault = none
+      · rw [run hr.1 hr.2 x hx]; exact ⟨rfl, fun _ h => by cases h⟩
+      · rw [run' hr x hx]; exact ⟨rfl, fun _ h => by cases h⟩
   have wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s2) := J.toJStage3A.ntfnWait_recvSA htZ hp hsdT hsb wn
   have wI : WritesIn st s s2 (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b) := WritesIn.mono w fun _ => Or.inl
   have wN : WritesIn st s s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) :=
@@ -422,9 +439,9 @@ theorem JSyscallA.recvSendA
       · obtain ⟨x, hx, hr⟩ := J.sinv.rq dm pr _ hm
         rw [hks] at hx; cases hx; rw [hsst] at hr; cases hr
     · intro y hy
-      obtain ⟨rfl, hcl⟩ := hy
+      obtain ⟨rfl, hcl, hfn⟩ := hy
       exact ⟨fun h => hts (h.trans ct).symm, hsdi, fun c hc' h => notM c hc' (Or.inr h),
-        fun z hz => by rw [run hcl z hz]; rfl⟩
+        fun z hz => by rw [run hcl hfn z hz]; rfl⟩
     · intro y hy
       obtain ⟨rfl, -⟩ := hy
       exact ⟨xs, hks⟩

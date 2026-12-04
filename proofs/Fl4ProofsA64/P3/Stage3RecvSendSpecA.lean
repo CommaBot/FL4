@@ -12,6 +12,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.Stage3IpcKeepSA
 import Fl4ProofsA64.P3.EpRecvSendA
 import Fl4ProofsA64.P3.Stage3SendNoDonKeepA
+import Fl4ProofsA64.P3.Stage3SendFaultValidA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -69,12 +70,11 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
     (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
     (hk : σ.kheap e = some (.endpoint (.sendEP (specPtr sd :: q))))
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
-    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
-    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
-    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → N (specPtr sd)) :
+    (hcase : XferCaseA xs dd.senderCanGrant)
+    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → xs.tcbFault = none → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SIKA i M N false σ x.2 := by
   suffices H : PresRC (SIKA i M N false) (· = σ) (specRecvSendA (specPtr t) e rep (specPtr sd :: q))
     from fun x hx => H σ rfl x hx
@@ -103,24 +103,26 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
   intro s hs x hx
   obtain ⟨y, hy, hx⟩ := hx
   have hT : SIKA i M N false s y.2 :=
-    doIpcTransfer_sikA hPl sf (hR.specSchedA hs.2.1.1) hV htr (hs.1 _ _ hks) (hs.1 _ _ hkt) hf hal _ _ _ hcaps
+    doIpcTransfer_any_sikA hPl sf (hR.specSchedA hs.2.1.1) hV htr (hs.1 _ _ hks) (hs.1 _ _ hkt) hal _ _ _ hcase
       s rfl y hy
   refine SIKA.trans hT ?_
   refine (?_ : PresRC (SIKA i M N false) (SIKA i M N false σ) _) y.2 (hs.2.2.trans hT) x hx
   refine PresRC.sik_stepA (eqPres_sikA (threadGet_eqPres _ _)) (fun scOpt => ?_)
   refine PresRC.sik_stepA (refillCheckAssert_sikA _) (fun _ => ?_)
-  refine PresRC.bind_valA (Q := fun fault => fault = none) (fun s hs x hx => ?_) (fun fault hfault => ?_)
+  refine PresRC.bind_valA (Q := fun fault => fault = xs.tcbFault) (fun s hs x hx => ?_) (fun fault hfault => ?_)
   · obtain ⟨y, hy, g⟩ := SIKA.tcbF hs hks
     have hz := threadGet_valA Tcb.tcbFault hy hx
     subst hz
-    exact ⟨SIKA.refl s, hs, g.fault.trans hf⟩
-  cases hcl : dd.senderIsCall with
-  | false =>
-    rw [if_neg (by simp [hfault, hcl])]
+    exact ⟨SIKA.refl s, hs, g.fault⟩
+  by_cases hrun : dd.senderIsCall = false ∧ xs.tcbFault = none
+  · rw [if_neg (by simp [hfault, hrun.1, hrun.2])]
     exact PresRC.of_pres (PresR.bind (setThreadState_sikA _ hMs _ (by intro h; cases h)) fun _ =>
-      possibleSwitchTo_sikA _ (hNs hcl))
-  | true =>
-    rw [if_pos (by simp [hcl])]
+      possibleSwitchTo_sikA _ (hNs hrun.1 hrun.2))
+  · have hcf : dd.senderIsCall = true ∨ fault ≠ none := by
+      cases h : dd.senderIsCall
+      · exact Or.inr fun c => hrun ⟨h, hfault.symm.trans c⟩
+      · exact Or.inl rfl
+    rw [if_pos hcf]
     by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
     · rw [if_pos hg]
       obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2

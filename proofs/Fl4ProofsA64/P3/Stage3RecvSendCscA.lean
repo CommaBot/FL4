@@ -114,15 +114,48 @@ open fl4_core_a64 Fl4ProofsA64.P1
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 set_option maxHeartbeats 1000000 in
+/-- `sched_context_update_consumed` keeps the current SC's budget. -/
+theorem updateConsumed_cscA (p : ObjRef) : PresR CscKA (schedContextUpdateConsumed (Z := Unit) p) := by
+  have w : ∀ c, PresR CscKA (setScObjRef scConsumedUpdate p c) := fun c s r hr => by
+    obtain ⟨z, n, hk, e⟩ := updateSchedContext_memA p _ hr
+    rw [e]
+    refine ⟨rfl, fun y' k h => ?_⟩
+    by_cases hp : s.curSc = p
+    · subst hp
+      simp only [Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨z, hk, rfl, rfl⟩
+    · exact ⟨y', by simpa only [Function.update_of_ne hp] using h, rfl, rfl⟩
+  unfold schedContextUpdateConsumed
+  refine PresR.bind (fun s x hx => by rw [← getSchedContext_eqPres p s x hx]; exact PreO.refl s) fun _ =>
+    PresR.bind (PresR.pure _) fun _ => ?_
+  exact PresR.ite' (PresR.bind (w _) fun _ => PresR.pure _) (PresR.bind (w _) fun _ => PresR.pure _)
+
+/-- The fault branch of `do_ipc_transfer` keeps the current SC's budget. -/
+theorem doIpcTransfer_fault_cscA {σ : State Unit} {snd rcv : ObjRef} {xs xr : Tcb}
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) {f : Fault}
+    (hf : xs.tcbFault = some f) (ep : Option ObjRef) (badge : Badge) (grant : Bool) :
+    ∀ x ∈ (doIpcTransfer (Z := Unit) snd ep badge grant rcv σ).1, CscKA σ x.2 := by
+  have h : PresRC CscKA (· = σ) (doIpcTransfer (Z := Unit) snd ep badge grant rcv) := by
+    refine doIpcTransfer_fault_genA hks hkr hf ep badge grant ?_
+    refine doFaultTransfer_genA (fun a b e => e ▸ PreO.refl a)
+      (fun t g σ0 r hr => ((KPresBInst.pres : KPresB (asUser (Z := Unit) t g)) σ0 r hr).toCsc)
+      (fun p => updateConsumed_cscA p) _ _ _ _ (fun s x regs hx => ?_)
+      (fun rb _ k _ v => storeWordOffs_cscA rb k v)
+    refine ⟨rfl, fun y' k h => ?_⟩
+    by_cases hp : s.curSc = rcv
+    · simp only [hp, Function.update_self, Option.some.injEq, reduceCtorEq] at h
+    · exact ⟨y', by simpa only [Function.update_of_ne hp] using h, rfl, rfl⟩
+  exact fun x hx => h σ rfl x hx
+
 /-- **The current SC's budget across the `SendEP` arm of `receive_ipc`** (module docstring). -/
 theorem recvSend_run_cscA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
     (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t sd : U64}
     (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
-    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
+    (hcase : XferCaseA xs dd.senderCanGrant) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, CscKA σ x.2 := by
   suffices H : PresRC CscKA (· = σ) (specRecvSendA (specPtr t) e rep (specPtr sd :: q))
     from fun x hx => H σ rfl x hx
@@ -149,6 +182,11 @@ theorem recvSend_run_cscA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
   refine PresRC.bind_pureA dd ?_
   intro s hs x hx
   obtain ⟨y, hy, hx⟩ := hx
+  rcases hcase with ⟨hf, hcaps⟩ | ⟨f, hf⟩
+  swap
+  · refine PreO.trans (doIpcTransfer_fault_cscA (hs.1 _ _ hks) (hs.1 _ _ hkt) hf _ _ _ y hy)
+      ((?_ : KPresB _) y.2 x hx).toCsc
+    kbres
   have hS : ∀ rb, ipcBufOfA true xt = some rb → ∀ x < 128, ∀ v,
       PresR (UCscA (BufBytesA (ipcBufOfA true xt))) (storeWordOffs (Z := Unit) rb x v) := by
     intro rb erb x hx v σ0 r hr

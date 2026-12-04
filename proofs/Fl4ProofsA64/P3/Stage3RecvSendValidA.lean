@@ -66,12 +66,11 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
     (hk : σ.kheap e = some (.endpoint (.sendEP (specPtr sd :: q))))
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
-    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : rep ≠ none → xt.tcbSchedContext ≠ none) (hsdSc : rep ≠ none → ∃ sc, xs.tcbSchedContext = some sc)
     (hBt : BoundActive (specPtr t) σ) (hts : specPtr t ≠ specPtr sd)
-    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    (hcase : XferCaseA xs dd.senderCanGrant)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SchedValidA x.2 := by
   suffices H : ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, FIA x.2 from
@@ -115,19 +114,18 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
   subst ew
   obtain ⟨u, hu, hz2⟩ := mem_bindA.1 hz1
   clear hz1
-  have hcase : XferCaseA xs dd.senderCanGrant := Or.inl ⟨hf, hcaps⟩
-  have hT := doIpcTransfer_tkA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
-    (h.2.2.2.1 _ _ hkt) hf hal _ _ _ hcaps u hu
+  have hT := doIpcTransfer_any_tkA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
+    (h.2.2.2.1 _ _ hkt) hal _ _ _ hcase u hu
   have hS : SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ' u.2 :=
-    doIpcTransfer_sikA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
-      (h.2.2.2.1 _ _ hkt) hf hal _ _ _ hcaps σ' rfl u hu
-  have hNF : NoFaultA (specPtr sd) u.2 := NoFaultA.sik (fun x hx => by
+    doIpcTransfer_any_sikA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
+      (h.2.2.2.1 _ _ hkt) hal _ _ _ hcase σ' rfl u hu
+  have hNF : FaultIsA (specPtr sd) xs.tcbFault u.2 := FaultIsA.sik (fun x hx => by
     rw [h.2.2.2.1 _ _ hks] at hx
     have : xs = x := KernelObject.tcb.inj (Option.some.inj hx)
-    rw [← this]; exact hf) hS
+    rw [← this]) hS
   revert z hz2
   let K : State Unit → Prop := fun s1 => (FIA s1 ∧ BAs [specPtr sd, specPtr t] s1) ∧
-    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ NoFaultA (specPtr sd) s1 ∧ RqDomPrio s1
+    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ FaultIsA (specPtr sd) xs.tcbFault s1 ∧ RqDomPrio s1
   refine HT.atA (P := K) ?_
     ⟨⟨h.1.ofTKeep hT.1, h.2.2.1.ofTKeep hT.1⟩, h.2.2.2.2.2.trans hS, hNF, hT.2 h.2.1⟩
   refine HT.bind (Q := fun _ s1 => K s1) (fun s1 h z hz => by
@@ -143,18 +141,20 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
       ((show CPres (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt) by
         unfold ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck Fl4Spec.NonDet.maybeM; cpres) s1 z hz)⟩
   refine HT.bind (Q := fun fault s1 => (((FIA s1 ∧ BAs [specPtr sd, specPtr t] s1) ∧ RqDomPrio s1) ∧
-      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = none)
+      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = xs.tcbFault)
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨⟨h.1, h.2.2.2⟩, h.2.1⟩, h.2.2.1 x hx⟩) fun fault => ?_
   intro s1 ⟨⟨⟨hFB, hRq⟩, hK1⟩, ef⟩ z hz
   subst ef
   have hFB' : FIA s1 ∧ BAs [specPtr sd] s1 :=
     ⟨hFB.1, fun u hu => hFB.2 u (List.mem_cons.2 (Or.inl (List.mem_singleton.1 hu)))⟩
-  cases hcl : dd.senderIsCall with
-  | false =>
-    rw [if_neg (by simp [hcl])] at hz
+  by_cases hrun : dd.senderIsCall = false ∧ xs.tcbFault = none
+  · rw [if_neg (by simp [hrun.1, hrun.2])] at hz
     exact recvTail_fia (specPtr sd) s1 hFB' z hz
-  | true =>
-    rw [if_pos (by simp [hcl])] at hz
+  · have hcf : dd.senderIsCall = true ∨ xs.tcbFault ≠ none := by
+      cases h : dd.senderIsCall
+      · exact Or.inr fun c => hrun ⟨h, c⟩
+      · exact Or.inl rfl
+    rw [if_pos hcf] at hz
     by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
     · rw [if_pos hg] at hz
       obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2

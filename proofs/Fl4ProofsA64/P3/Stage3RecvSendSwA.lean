@@ -151,17 +151,32 @@ open fl4_core_a64 Fl4ProofsA64.P1
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 set_option maxHeartbeats 1000000 in
+/-- **`do_ipc_transfer`** (both cases) keeps the last machine time (the fault branch). -/
+theorem doIpcTransfer_fault_lmA {σ : State Unit} {snd rcv : ObjRef} {xs xr : Tcb}
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) {f : Fault}
+    (hf : xs.tcbFault = some f) (ep : Option ObjRef) (badge : Badge) (grant : Bool) :
+    ∀ x ∈ (doIpcTransfer (Z := Unit) snd ep badge grant rcv σ).1, LmKA σ x.2 := by
+  have h : PresRC LmKA (· = σ) (doIpcTransfer (Z := Unit) snd ep badge grant rcv) := by
+    refine doIpcTransfer_fault_genA hks hkr hf ep badge grant ?_
+    refine doFaultTransfer_genA (fun a b e => e ▸ PreO.refl a)
+      (fun t g σ0 r hr => (asUser_tmA t g σ0 r hr).2.1) (fun p σ0 r hr => ?_) _ _ _ _
+      (fun _ _ _ _ => rfl) (fun rb _ k _ v σ0 r hr =>
+        ((show NdTmA (storeWordOffs (Z := Unit) rb k v) by unfold storeWordOffs; tm) σ0 r hr).2.1)
+    have tm : TmPresA (schedContextUpdateConsumed (Z := Unit) p) := by
+      unfold schedContextUpdateConsumed; tmres
+    exact (tm σ0 r hr).lmt
+  exact fun x hx => h σ rfl x hx
+
 /-- **`SwA` and the last machine time across the `SendEP` arm of `receive_ipc`** (module docstring). -/
 theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
     (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t sd : U64}
     (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
     (hk : σ.kheap e = some (.endpoint (.sendEP (specPtr sd :: q))))
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
-    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
-    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
-      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    (hcase : XferCaseA xs dd.senderCanGrant)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
       SwA x.2 ∧ x.2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
@@ -210,30 +225,34 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   subst ew
   obtain ⟨u, hu, hz2⟩ := mem_bindA.1 hz1
   clear hz1
-  have hT := doIpcTransfer_tkA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
-    (h.2.2.2.1 _ _ hkt) hf hal _ _ _ hcaps u hu
+  have hT := doIpcTransfer_any_tkA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
+    (h.2.2.2.1 _ _ hkt) hal _ _ _ hcase u hu
   have hS : SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ' u.2 :=
-    doIpcTransfer_sikA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
-      (h.2.2.2.1 _ _ hkt) hf hal _ _ _ hcaps σ' rfl u hu
+    doIpcTransfer_any_sikA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
+      (h.2.2.2.1 _ _ hkt) hal _ _ _ hcase σ' rfl u hu
   have hSt : ∀ rb, ipcBufOfA true xt = some rb → ∀ x < 128, ∀ v,
       PresR (UTmA (BufBytesA (ipcBufOfA true xt))) (storeWordOffs (Z := Unit) rb x v) := by
     intro rb erb x hx v σ0 r hr
     have a : UFrA (BufBytesA (ipcBufOfA true xt)) σ0 r.2 := by
       rw [erb]; exact storeWordOffs_ufrA rb hx v σ0 r hr
     exact ⟨a, (show NdTmA (storeWordOffs (Z := Unit) rb x v) by unfold storeWordOffs; tm) σ0 r hr⟩
-  have hLm : LmKA σ' u.2 := (doIpcTransfer_genA (R := UTmA (BufBytesA (ipcBufOfA true xt))) (fun _ _ h => h.1)
+  have hLm : LmKA σ' u.2 := by
+   rcases hcase with ⟨hf, hcaps⟩ | ⟨f, hf⟩
+   swap
+   · exact doIpcTransfer_fault_lmA (h.2.2.2.1 _ _ hks) (h.2.2.2.1 _ _ hkt) hf _ _ _ u hu
+   exact (doIpcTransfer_genA (R := UTmA (BufBytesA (ipcBufOfA true xt))) (fun _ _ h => h.1)
     (fun t f σ0 r hr => ⟨PresR.ufrA (asUser_presA t f) σ0 r hr, asUser_tmA t f σ0 r hr⟩)
     (fun a σ0 r hr => ⟨PresR.ufrA (doMachineOp_presA _ (loadWord_keepA a)) σ0 r hr,
       doMachineOp_mtmA (loadWord_mtmA a) σ0 r hr⟩)
     (rbo := ipcBufOfA true xt) hSt hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
     (h.2.2.2.1 _ _ hkt) rfl hf hal _ _ _ hcaps σ' rfl u hu).2.2.1
-  have hNF : NoFaultA (specPtr sd) u.2 := NoFaultA.sik (fun x hx => by
+  have hNF : FaultIsA (specPtr sd) xs.tcbFault u.2 := FaultIsA.sik (fun x hx => by
     rw [h.2.2.2.1 _ _ hks] at hx
     have : xs = x := KernelObject.tcb.inj (Option.some.inj hx)
-    rw [← this]; exact hf) hS
+    rw [← this]) hS
   revert z hz2
   let K : State Unit → Prop := fun s1 => (FIA s1 ∧ BAs [specPtr sd] s1) ∧
-    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ NoFaultA (specPtr sd) s1 ∧ LmKA σ s1
+    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ FaultIsA (specPtr sd) xs.tcbFault s1 ∧ LmKA σ s1
   refine HT.atA (P := K)
     (Q := fun s => SwA s ∧ s.machineState.lastMachineTime = σ.machineState.lastMachineTime) ?_
     ⟨⟨h.1.ofTKeep hT.1, h.2.2.1.ofTKeep hT.1⟩, h.2.2.2.2.2.1.trans hS, hNF, PreO.trans h.2.2.2.2.2.2 hLm⟩
@@ -251,21 +270,23 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     exact ⟨⟨a.1, a.2⟩, h.2.1.trans b, h.2.2.1.sik b, PreO.trans h.2.2.2 c⟩
   refine HT.bind (Q := fun fault s1 => (((FIA s1 ∧ BAs [specPtr sd] s1) ∧
       (∀ u, s1.schedulerAction ≠ .switchThread u) ∧ LmKA σ s1) ∧
-      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = none)
+      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = xs.tcbFault)
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨⟨h.1, nsw s1 h.2.1, h.2.2.2⟩, h.2.1⟩, h.2.2.1 x hx⟩) fun fault => ?_
   intro s1 ⟨⟨hFB, hK1⟩, ef⟩ z hz
   subst ef
-  cases hcl : dd.senderIsCall with
-  | false =>
-    rw [if_neg (by simp [hcl])] at hz
+  by_cases hrun : dd.senderIsCall = false ∧ xs.tcbFault = none
+  · rw [if_neg (by simp [hrun.1, hrun.2])] at hz
     have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .running >>= fun _ =>
         possibleSwitchTo (specPtr sd)) :=
       PresR.bind (fun σ0 r hr => ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .running) by
         unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres) σ0 r hr).lmt)
         (fun _ σ0 r hr => ((TmInst.pres : TmPresA (possibleSwitchTo (Z := Unit) (specPtr sd))) σ0 r hr).lmt)
     exact ⟨recvTail_swA (specPtr sd) s1 ⟨hFB.1, hFB.2.1⟩ z hz, (tl s1 z hz).trans hFB.2.2⟩
-  | true =>
-    rw [if_pos (by simp [hcl])] at hz
+  · have hcf : dd.senderIsCall = true ∨ xs.tcbFault ≠ none := by
+      cases h : dd.senderIsCall
+      · exact Or.inr fun c => hrun ⟨h, c⟩
+      · exact Or.inl rfl
+    rw [if_pos hcf] at hz
     by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
     · rw [if_pos hg] at hz
       obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2
