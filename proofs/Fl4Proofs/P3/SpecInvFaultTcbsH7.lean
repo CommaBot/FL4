@@ -145,7 +145,7 @@ theorem b_fbMap (b : Fl4FrameBatchInvocation) (sl : CslotPtr) (v : Data) : BKE L
   b_of_gfE fun _ _ => by unfold fbMap; fg_auto
 
 theorem b_fbDelete (sl : CslotPtr) : BKE L E K C (fbDelete (Z := Unit) sl) := by
-  unfold fbDelete; exact ike_handleE (b_capDelete sl) fun _ => ike_throw _
+  unfold fbDelete fbDeleteWith; exact ike_handleE (b_capDelete sl) fun _ => ike_throw _
 
 macro_rules | `(tactic| b_leaf) => `(tactic| with_reducible exact b_fbDelete _)
 
@@ -155,7 +155,7 @@ theorem b_unmapPageUnflushed (sz : VMPageSize) (vs : ObjRef) (v : VSpaceRef) (p 
 macro_rules | `(tactic| b_leaf) => `(tactic| with_reducible exact b_unmapPageUnflushed _ _ _ _)
 
 theorem b_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : BKE L E K C (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry
+  unfold fbEntry fbEntryWith fbDeferDelete
   split
   · refine ike_bind (b_fbCode (b_of_gfE fun _ _ => by fg_auto)) fun dest => ?_
     refine ike_bind (b_fbCode (b_of_gfE fun _ _ => by fg_auto)) fun _ => ?_

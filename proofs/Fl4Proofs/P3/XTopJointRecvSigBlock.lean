@@ -2,8 +2,8 @@
 P3 (DESIGN.md §9), IPC: **`receive_signal`'s blocking receive at `J`**
 (KENTRY-PLAN.md item 5, the former `JRecvSigBlockHyp` of XTopJointRecvSig): the
 current thread, runnable, resumed and in no ready queue, blocks receiving on
-an idle or waiting notification (`JAtZ.recvSigBlockJ`), from `JAtZ` before to
-`JAtZ` after. The notification analogue of XTopJointSendBlock's
+an idle or waiting notification (`JAtZB.recvSigBlockB`), with the shared joint relation and native footprint.
+`JAtZ.recvSigBlockJ` gives the same receive at the native relation. The notification analogue of XTopJointSendBlock's
 `JAtZ.sendBlockJ`.
 
 * FL4's side: `receive_signal_blockF`, IpcNtfnBlock's `receive_signal_blockI`
@@ -26,6 +26,7 @@ an idle or waiting notification (`JAtZ.recvSigBlockJ`), from `JAtZ` before to
 * The blocking receive that gives the SC back, `jRecvSigHyp_of` and
   `dispatch_recvJS` are in XTopJointRecvSigRet.
 -/
+import Fl4Proofs.P3.NatFoot
 import Fl4Proofs.P3.XTopJointRecvSig
 import Fl4Proofs.P3.XTopJointSendBlock
 open Aeneas Aeneas.Std Result
@@ -703,7 +704,7 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 /-- `RBW` misses core 0's debug word: no TCB or notification word, and the
 action word is another node word (`JKern.dwNe`). -/
-theorem JAtZ.rbw_dbg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+theorem JAtZB.rbw_dbg (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     (hW : P1.WritesIn st s s' (RBW st Z.N Z.T s)) :
     L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) := by
   have hT := J.xtop.fin.1.1.1.placed.tcb
@@ -728,7 +729,7 @@ theorem JAtZ.rbw_dbg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
 /-- **`RBW` keeps every debug word** (KENTRY-PLAN g2i; `rbw_dbg`'s `DbgKeep`):
 a notification step's word (`nwrite_notDbg`) or the current node's action
 word (apart from the TCBs, `JKern.hnd`; another offset than the debug head). -/
-theorem JAtZ.rbw_dbgKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+theorem JAtZB.rbw_dbgKeep (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     (hW : P1.WritesIn st s s' (RBW st Z.N Z.T s)) : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s' :=
   dbgKeep_of_writes J.blk hW fun b hb => by
     rcases hb with hb | rfl
@@ -748,12 +749,40 @@ theorem JAtZ.rbw_dbgKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' :
         rw [hv, hnb, hnb]
         omega
 
+/-- The native instance of the core-zero debug-word frame. -/
+theorem JAtZ.rbw_dbg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+    (hW : P1.WritesIn st s s' (RBW st Z.N Z.T s)) :
+    L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) :=
+  J.toB.rbw_dbg hW
+
+/-- The native instance of the debug-word frame. -/
+theorem JAtZ.rbw_dbgKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+    (hW : P1.WritesIn st s s' (RBW st Z.N Z.T s)) : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s' :=
+  J.toB.rbw_dbgKeep hW
+
+/-- Removing the notification from the dead set keeps every TCB zombie in the dead set. -/
+theorem JAtZB.zD_diffN (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N) :
+    ∀ p ∈ ZTcb (L := L) Z.th s, p ∈ D \ {n} := fun p hp =>
+  ⟨J.zD p hp, fun e => by
+    have h : H p = some .tcb := J.zH.1 p (J.thT p (J.ztcb_tcb hp))
+    rw [Set.mem_singleton_iff.1 e, J.zH.2.2.2 n hn] at h
+    cases h⟩
+
+/-- The blocking receive touches only the notification and the thread that enters its wait queue. -/
+theorem _root_.Fl4Proofs.P3.Sched.BFrN.natK {t n : Fl4Spec.ObjRef} {σ σ' : Fl4Spec.State Unit}
+    (F : BFrN t n σ σ') : NatK σ σ' :=
+  natK_kh (R := BChgN t n) (by
+    intro p o o' h
+    rcases h with ⟨x, m, rfl, rfl, -, -⟩ | ⟨x, y, rfl, rfl, -, -, -⟩
+    · exact zvChg_tcb fun h => by cases h
+    · exact zvChg_ntfn) F.kh
+
 set_option maxHeartbeats 16000000 in
 /-- **The blocking receive at `J`** (module docstring): the current thread
 `t`, resumed and in no ready queue, blocks receiving on the idle or waiting
 notification `n`, covered by a cap (`hcov`), whose SC is not the current SC
 (`hnr`; otherwise `maybe_return_sched_context` gives it back). -/
-theorem JAtZ.recvSigBlockJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+theorem JAtZB.recvSigBlockB (hAT : P0.ArchTotal arI) (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {t : U64} (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv) (hni : Entered σ)
     (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification} (hk : σ.kheap n.bv = some (.notification x))
@@ -763,7 +792,8 @@ theorem JAtZ.recvSigBlockJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z 
     (cb : Fl4Spec.Badge) (rt : Fl4Spec.CapRights) :
     notification.receive_signal st arI s a t n true ⦃ r =>
       ∃ z ∈ (Fl4Spec.receiveSignal (Z := Unit) t.bv (.notificationCap n.bv cb rt) true σ).1,
-        RJ (L := L) arI AR r.1 r.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G Z.vs) H Cs Ac Lst (D \ {n}) r.1 r.2 z.2 ∧
+        NatFoot (L := L) Z s σ r.1 z.2 ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hS := J.xtop.fin.1.1.1
   have hC : CurInv σ := J.curInv (by rw [hni.2]; intro e; cases e)
@@ -786,7 +816,7 @@ theorem JAtZ.recvSigBlockJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z 
   obtain ⟨σ', heq, F, hik, -, hcn, hsrt⟩ := recvSigBlock_eq hkt hk hna hnqN hq hr (J.isorted.2 _ _ hk) hnr' cb rt
   have hcn' : σ'.schedulerAction = .chooseNewThread := hcn hcur.symm hres
   -- P1's `BlkOK` after
-  have hcb := J.canBlockCur ht hcur hkt hr hni hnq
+  have hcb := (J.faultEntryBlock hni ht hcur hkt hr (by rw [← hcur]; exact hnq)).1
   obtain ⟨⟨Q0, R0, h0⟩, hB0, hX0, hS0, hSg0⟩ := J.blk
   have hx := hI.1.toN.at_ntfn hn hk
   have hst0 : stOf (L.mem s) n = obj.NTFN_IDLE ∨ stOf (L.mem s) n = obj.NTFN_WAITING := by
@@ -802,8 +832,9 @@ theorem JAtZ.recvSigBlockJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z 
     · rw [h, ntfn_consts.2.1]; decide
   have p1 := P1.notification.receive_signal.ipc hAT s a t n true Q0 R0 h0 hB0 hX0 hS0 hSg0 hcb
     (J.zH.2.2.2 n hn) (J.zH.2.2.2 n hn) h3
+  have hsort := Sched.qSorted_of_spec (L := L) hI.1.toE hI.1.toN J.ip.e.tcb J.isorted
   refine WP.spec_mono (WP.spec_and (receive_signal_blockF (ar := arI) J.ip s a σ hI ht hkt hnn hqE hn hk hna
-    (J.qsortedN n hn) hnr' cb rt) p1) ?_
+    (hsort n (Or.inr hn)) hnr' cb rt) p1) ?_
   rintro ⟨s', a'⟩ ⟨⟨ea, σ0, h0eq, hIR, hRB⟩, hbk⟩
   simp only [WP.uncurry'_pair] at ea hbk hIR hRB
   subst a'
@@ -892,13 +923,32 @@ theorem JAtZ.recvSigBlockJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z 
       J.apart.sc_frame hks F.szKeep, hjpl, hjcov, hkern,
       J.cnW_utc hW hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, F.bsa J.bsa hscA, F.isorted J.isorted hsrt, hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hCs : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
-  have J3 := J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) F.sk.arch
-    (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hCs R
-    (J.rbw_dbgKeep hRB) F.sk.orig (XTopAt.idleW_eqS J.xtop hX3 F.sk.idle) (J.zD_diffN hn)
+  have J3 : JAtZB (L := L) arI AR (Z.mv Z.G Z.vs) H Cs Ac Lst (D \ {n}) s' a σ' :=
+    J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj hS hb) (fun b hb => J.cnW_nv hb) F.sk.arch
+      (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hCs R
+      (J.rbw_dbgKeep hRB) F.sk.orig (XTopAt.idleW_eqS J.xtop hX3 F.sk.idle) (J.zD_diffN hn)
   rw [heq]
-  exact ⟨_, Set.mem_singleton _, J3.xtop.relTop, _, _, _, _, _, _, J3, inferInstance⟩
+  exact ⟨_, Set.mem_singleton _, J3, NatFoot.ofWS hF.1 hW
+    (fun b hb => Or.inl (Ipc.CnW.oobj hS hb)) (fun b hb => J.cnW_nv hb)
+    (fun b hb => J.cnW_nh hb) F.natK⟩
+
+/-- The blocking notification receive at the native relation. -/
+theorem JAtZ.recvSigBlockJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+    {t : U64} (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv) (hni : Entered σ)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification} (hk : σ.kheap n.bv = some (.notification x))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) (hnr : x.ntfnSc ≠ some σ.curSc)
+    (hcov : (∀ k, Z.th n = some k → Covered (L.mem s) Z.G n.val (n.val + max (objSize k) 1)) ∧
+      (∀ k, H n = some k → Covered (L.mem s) Z.G n.val (n.val + 2 ^ k.bits)))
+    (cb : Fl4Spec.Badge) (rt : Fl4Spec.CapRights) :
+    notification.receive_signal st arI s a t n true ⦃ r =>
+      ∃ z ∈ (Fl4Spec.receiveSignal (Z := Unit) t.bv (.notificationCap n.bv cb rt) true σ).1,
+        RJ (L := L) arI AR r.1 r.2 z.2 ⦄ :=
+  WP.spec_mono (J.toB.recvSigBlockB hAT ht hcur hni hnq hn hk hna hnr hcov cb rt) fun _ ⟨z, hz, B', F⟩ => by
+    have J' := B'.toJN J F
+    exact ⟨z, hz, J'.xtop.relTop, _, _, _, _, _, _, J', inferInstance⟩
 
 
 end
