@@ -1,0 +1,183 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, Plan B): **the IPC group's spec side** (`InvSpecA`): for each arm of `IpcScopeA`, the
+spec decode at the looked-up cap and the perform, from the arm's own outcome.
+
+The shape every group follows: `<Group>.invSpecA` takes the group's scope, FL4's decode at the invoked slot, the
+outcome `Out σ'`, and the front-end facts (message info, the looked-up slot and cap, the message words), and gives
+`InvSpecA`. `done = false` (preemption) is excluded by the arm's own decode result.
+
+Named premises: those of `IpcScopeA`'s arms. New module.
+-/
+import Fl4ProofsA64.P3.Stage3DispIpcA
+import Fl4ProofsA64.P3.IpcInvokeDispatchA
+import Fl4ProofsA64.P3.CnodeCancelA
+import Fl4ProofsA64.P3.VsTopPtA
+import Fl4ProofsA64.P3.FrontEndExtraA
+import Fl4ProofsA64.P3.UtDecodeA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64 Classical
+
+noncomputable section
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+set_option maxHeartbeats 4000000 in
+/-- **The IPC group's `InvSpecA`** (module docstring). -/
+theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : State Unit → Prop}
+    (h : IpcScopeA st Z OS N ar s σ m info.label (msgLenA info buf) slot blk call don fp buf extra Out)
+    (hinfo : msg.msg_info st s (L.curW s) = ok info)
+    {buffer : Option ObjRef} (hBV : BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer)
+    {r : core.result.Result Unit error.Exc} {s' : S} {a' : A} {σ' : State Unit}
+    (hd : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) blk call don fp buf
+      extra = ok (r, s', a')) (hOut : Out σ')
+    {done : Bool} (hdone : (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted))
+    {mi : MessageInfo} (hmi : getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False))
+    {cptr : CapRef} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)}
+    (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl) (hc : CapRelA (capA st s slot) c)
+    {args : List Data} (hmrs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have done_of : r = .Ok () → done = true := fun e => by
+    rcases hdone with ⟨h, -⟩ | ⟨-, h⟩
+    · exact h
+    · rw [e] at h; cases h
+  cases h with
+  | @signalQuiet p badge _ _ _ _ recv _ _ _ _ _ x hcc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
+    obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
+      J.signalQuietA hA hM hPl hfm hcc hmb hmax htu (blk := blk) (call := call) (don := don) (fp := fp)
+        (lbl := info.label) (len := msgLenA info buf) (buf := buf) hslot hcov hcap hext hSC hp hk hq
+    have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
+    obtain ⟨xc', σ1', -, -, hsp, hspec⟩ := hOut
+    rw [done_of hr]
+    have hc2 : CapEqA (.Notification p badge true recv) c := hcap ▸ hc.2
+    have e : absCapA (.Notification p badge true recv) = c := hc2
+    refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_⟩
+    · rw [← e, decodeNotification_specA, if_pos rfl]
+    · rw [if_pos rfl]
+      refine ⟨[], ?_, fun _ _ _ => rfl⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeNotification (specPtr p) badge.bv) =
+          (do withoutPreemption <| sendSignal (specPtr p) badge.bv
+              Fl4Spec.NonDetE.returnOk []) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run, ExceptT.run_bind]
+      refine mem_bindA.2 ⟨(.ok (), σ'), liftE_memA ?_, Set.mem_singleton _⟩
+      rw [hspec]
+      exact Set.mem_singleton _
+  | @cancelBadged _ _ _ _ index depth dest p b c0 cr cgs cg _ _ _ _ hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl
+      hl2 hi hdp hres hdc hdOS =>
+    obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
+      J.cancelBadgedA hA hM hPl hfm hCs h1 hmb hmax htu (blk := blk) (call := call) (don := don)
+        (lbl := info.label) (length := msgLenA info buf) (buf := buf) hslot hcov hcap hext hSC hlbl hl2 hi hdp hres hdc
+        hdOS
+    have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
+    obtain ⟨xc', σ1', -, -, hsp, hspec⟩ := hOut
+    rw [done_of hr]
+    -- the message words
+    have hT : L.curW s ∈ Z.T := J.sr.curT
+    have hRV : RegViewA (L.mem s) σ (L.curW s) := fun xs h => (J.ep.at_tcb hT h).regView
+    have hmi' : getMessageInfo (Z := Unit) (specPtr (L.curW s)) σ = ({(mi, σ)}, False) := ct ▸ hmi
+    have hmrs' : getMrs (Z := Unit) (specPtr (L.curW s)) buffer mi σ =
+        ({((args.map fun w => (⟨w⟩ : U64)).map UScalar.bv, σ)}, False) := by
+      have e : (args.map fun w => (⟨w⟩ : U64)).map UScalar.bv = args := by
+        rw [List.map_map]; exact List.map_id _
+      rw [e, ← ct]; exact hmrs
+    obtain ⟨hlen, hargs, -⟩ := J.j.1.argsJ hRV hinfo hmi' hBV hmrs'
+    obtain ⟨xs, hks, -, hmw, -⟩ := J.j.1.curViewA hRV
+    have hlab : mi.miLabel = info.label.bv := by
+      have e := single_fstA (hmi'.symm.trans (getMessageInfo_eqA hks))
+      have hm := msg_info_specA (L := L) s (L.curW s)
+      rw [hinfo, WP.spec_ok] at hm
+      rw [e, hm.1, hmw]
+      exact label_maskA _
+    have h2 : 2 ≤ args.length := by
+      have : (2#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
+      rw [hlen, List.length_map] at this
+      simpa using this
+    obtain ⟨y0, y1, rest, rfl⟩ : ∃ y0 y1 rest, args = y0 :: y1 :: rest := by
+      match args, h2 with
+      | y0 :: y1 :: rest, _ => exact ⟨y0, y1, rest, rfl⟩
+    have e0 : (⟨y0⟩ : U64) = index := okinj ((hargs 0#u64 ⟨y0⟩ rfl).symm.trans hi)
+    have e1 : (⟨y1⟩ : U64) = depth := okinj ((hargs 1#u64 ⟨y1⟩ rfl).symm.trans hdp)
+    -- the target lookup
+    have hP := J.j.1.place
+    have hca : CapRelA (.CNode c0 cr cgs cg) c := hcap ▸ hc
+    have hcv : CapValidA Z.th (.CNode c0 cr cgs cg) := by
+      have h := J.j.1.cv _ (hab.isSlot hP)
+      rw [capAtA_eq, ← hsl, hcap] at h
+      exact h
+    obtain ⟨r1, hr1, e2, he1, hrel1⟩ := spec_existsA
+      (lookup_slot_for_cnode_op_refinesA Z.th s σ J.j.1.st J.j.1.cv false _ c hca hcv index depth)
+    unfold cspace.lookup_target_slot at hres
+    rw [hr1] at hres
+    have er : r1 = .Ok dest := okinj hres
+    subst er
+    cases e2 with
+    | error _ => exact hrel1.elim
+    | ok dsl =>
+      obtain ⟨hdsl, pd, hpd1, hpd, -⟩ := hrel1
+      obtain ⟨ad, hcad, hgd⟩ := J.j.1.st.slot_capA hpd1 hpd
+      have hcdest : capA st s (cslotAddrA dsl) = .Endpoint p b true true true true := by
+        rw [← hdsl]; exact hdc
+      have hadE : ad = .endpointCap (specPtr p) b.bv Fl4SpecA64.allRights := by
+        have hcad' : CapRelA (capA st s (cslotAddrA dsl)) ad := hcad
+        rw [hcdest] at hcad'
+        have h : absCapA (.Endpoint p b true true true true) = ad := hcad'.2
+        rw [← h]
+        show Fl4SpecA64.Cap.endpointCap _ _ _ = _
+        rw [(rightsOfA_all _ _ _ _).2 ⟨rfl, rfl, rfl, rfl⟩]
+      have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .cnodeCancelBadgedSends := by
+        rw [hlab, hlbl, fl4LabelOf_bvA]
+        have e : labNA (fl4_abi.label.CNodeCancelBadgedSends).val =
+            .spec (.genInvocationLabel .cnodeCancelBadgedSends) := by
+          rw [show (fl4_abi.label.CNodeCancelBadgedSends).val = 23 by simp [fl4_abi.label.CNodeCancelBadgedSends]]
+          decide
+        rw [e]
+        have e' : invocationType (specLabelWord (.spec (.genInvocationLabel .cnodeCancelBadgedSends))) =
+            .genInvocationLabel .cnodeCancelBadgedSends := invocationType_fromEnumA _
+        unfold genInvocationType
+        rw [e']
+      have hlk : (lookupTargetSlot (Z := Unit) c (dataToCptr y0) (dataToNat y1)).run σ = ({(.ok dsl, σ)}, False) := by
+        rw [← e0, ← e1] at he1
+        exact he1
+      have hrun := (dec_cancel_okA (excaps := excaps.map Prod.fst) (rest := rest) hg hlk).trans
+        (cancelArm_runA (σ := σ) dsl hgd)
+      have hy : hasCancelSendRights ad := by rw [hadE]; rfl
+      rw [if_pos hy, hadE] at hrun
+      have ec : c = .cnodeCap (specPtr c0) cr.val (bitsOfA cg.val cgs.val) := by
+        have h : absCapA (.CNode c0 cr cgs cg) = c := hca.2
+        exact h.symm
+      refine ⟨.invokeCNode (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights)), σ1',
+        ?_, hsp, ?_⟩
+      · have dec : fl4DecodeInvocation (Z := Unit) call false mi.miLabel (y0 :: y1 :: rest) cptr sl c excaps buffer =
+            Fl4Spec.NonDetE.liftME Fl4Invocation.invokeCNode
+              (decodeCnodeInvocation (specLabelWord (fl4LabelOf mi.miLabel)) (y0 :: y1 :: rest) c
+                (excaps.map Prod.fst)) := by
+          rw [ec]; rfl
+        rw [dec]
+        exact run_liftME_okA hrun
+      · rw [if_pos rfl]
+        refine ⟨[], ?_, fun _ _ _ => rfl⟩
+        have run : fl4PerformInvocation (Z := Unit) blk call don
+            (.invokeCNode (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights))) =
+            (do invokeCnode (.cancelBadgedSendsCall (.endpointCap (specPtr p) b.bv Fl4SpecA64.allRights))
+                Fl4Spec.NonDetE.returnOk []) := by
+          cases blk <;> cases call <;> cases don <;> rfl
+        rw [run, ExceptT.run_bind]
+        exact mem_bindA.2 ⟨(.ok (), σ'), hspec, Set.mem_singleton _⟩
+
+end
+
+end
+
+end Fl4ProofsA64.P3

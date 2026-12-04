@@ -7,7 +7,7 @@ the record at a body's end (`A64RelS3`) holds. The prefix (message info, capabil
 message words) is proved here; the decode and perform come from the dispatch top (`Stage3DispTopA`).
 
 * `BodyOKA.ofSame`: the body-end facts of the unchanged entry state.
-* `InvSpecA`: [J] the spec side of one invocation: the spec decode at the looked-up cap returns an operation, and the
+* `InvSpecA` (`Stage3DispBaseA`): [J] the spec side of one invocation: the spec decode at the looked-up cap returns an operation, and the
   perform from the restarted state reaches the arm's state (with empty reply data if the caller is still restarting),
   or is preempted there.
 * `EpiP1A`: [P1] the P1 invariants after the success epilogue's writes.
@@ -35,19 +35,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-/-- [J] **The spec side of one invocation** (module docstring). `done` is `false` for a preempted perform. -/
-def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
-    (cptr : Fl4SpecA64.CapRef) (slot : Fl4SpecA64.CslotPtr) (cap : Fl4SpecA64.Cap)
-    (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef)
-    (σ σ' : Fl4SpecA64.State Unit) : Prop :=
-  ∃ oper σ1, (fl4DecodeInvocation (Z := Unit) calling false label args cptr slot cap excaps buffer).run σ =
-      ({(.ok oper, σ)}, False) ∧
-    setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-    if done then
-      ∃ reply, (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
-        ∀ x, σ'.kheap σ.curThread = some (.tcb x) → x.tcbState = .restart → reply = []
-    else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1
 
 /-! ## The spec's `handle_invocation`, in named pieces -/
 
@@ -124,6 +111,7 @@ def EpiP1A {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (AR
     L.mem s (stA (L.curW s)) = sched.TS_RESTART →
     ∀ s2, epiRegsA st calling s (L.curW s) = ok s2 → ∀ σX : Fl4SpecA64.State Unit,
       let s' := L.wr s2 (stA (L.curW s)) sched.TS_RUNNING
+      sched.set_thread_state st s2 (L.curW s) sched.TS_RUNNING = ok s' →
       SysL st H Z.Cs OS ia ie s' ∧ SymL st H Z.Cs s' ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' ∧ J7A st (J7R2A st ar nA) Z H OS s' σX m
@@ -298,6 +286,7 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
             getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False) →
             (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv) mi).run σ = ({(.ok (sl, c, excaps, buffer), σ)}, False) →
             r1.slot = cslotAddrA sl → CapRelA (capA st s r1.slot) c → ExtraOKA Z.th (L.mem s) e excaps →
+            AbsSlotA Z.th sl → BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer →
             getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False) →
             InvSpecA calling blocking donate done mi.miLabel args (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer σ σ')
     (hErr : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
@@ -465,7 +454,7 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
           have front' : (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv) mi).run σ =
               ({(.ok (sl, c, excaps, ipcBufOfA false x), σ)}, False) := by rw [ct]; exact front
           obtain ⟨oper, σ1, dec, set1, perf⟩ := hSpec r s' a' σ' edec hOut done hd mi sl c excaps (ipcBufOfA false x)
-            args gmi' front' hsl hcr' hok gargs'
+            args gmi' front' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV gargs'
           rw [ct] at set1 perf
           refine ⟨oper, σ1, set1, perf, fun e τ h => specHead e τ ?_⟩
           have decRun : (decSpecA calling (specPtr t) (Fl4SpecA64.toBl cptr.bv) mi

@@ -130,6 +130,7 @@ theorem JStage3A.runRestartA
     (w2 : WritesIn st s s2 (ScConsumedRegsA t))
     (fin : ∀ σX : Fl4SpecA64.State Unit,
       let s' := L.wr s2 (stA t) sched.TS_RUNNING
+      sched.set_thread_state st s2 t sched.TS_RUNNING = ok s' →
       SysL st H Z.Cs OS ia ie s' ∧ SymL st H Z.Cs s' ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' ∧ J7A st (J7R2A st ar nA) Z H OS s' σX m) :
@@ -297,7 +298,7 @@ theorem JStage3A.runRestartA
         exact ⟨y', h', f, g1, g2, g3, g4⟩,
       fun p y k h => ⟨y, k, keepK p _ h (fun _ e => by cases e), rfl⟩,
       fun p y k h => ⟨y, k, backK p _ h (fun _ e => by cases e), rfl⟩⟩
-  obtain ⟨sysl, symL, bxi', userOK, j7⟩ := fin σ'
+  obtain ⟨sysl, symL, bxi', userOK, j7⟩ := fin σ' eRun
   have T2 : StEqA Z.T (L.mem s2) σ1 := fun u hu y hy => (V2.ep.at_tcb hu hy).st
   obtain ⟨Q2, R2, H2⟩ := id V2.rel
   have sr : SchedSRA st { Z with Q := Q2, R := R2 } m κ s' σ' := by
@@ -386,7 +387,7 @@ theorem JStage3A.runRestartA
         simp [σ1, setObjA, Function.update_of_ne e]
       refine J.sinv.of_fr
         { tcb := fun p y h => ?_, tcb' := fun p y h => ?_, sc := fun p y k => ?_, cur := rfl, idle := rfl, csc := rfl,
-          rq := rfl, rls := rfl } (J.sinv.irqN.updTcbA hk rfl)
+          rq := rfl, rls := rfl, act := rfl } (J.sinv.irqN.updTcbA hk rfl)
       · by_cases e : p = specPtr t
         · rw [e, hk] at h; cases h
           exact ⟨x1, e ▸ hk1, rfl, rfl⟩

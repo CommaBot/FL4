@@ -13,16 +13,34 @@ A group of lifted arms is an inductive scope predicate (`VsScopeA`, `CnScopeA`) 
 
 The post does not re-establish `JSyscallA`: `syscall.finish` does, from `A64RelS3`.
 
+`InvSpecA` is the spec side of one invocation, the shape each group discharges from its arms (`<Group>.invSpecA`,
+e.g. `Stage3InvSpecIpcA`).
+
 Named premises: none here.
 -/
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3BodyOKA
+import Fl4SpecA64.Ext.Invocation
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
 
 noncomputable section
+
+open Fl4Spec Fl4SpecA64 Classical in
+/-- [J] **The spec side of one invocation** (module docstring). `done` is `false` for a preempted perform. -/
+def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
+    (cptr : Fl4SpecA64.CapRef) (slot : Fl4SpecA64.CslotPtr) (cap : Fl4SpecA64.Cap)
+    (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef)
+    (σ σ' : Fl4SpecA64.State Unit) : Prop :=
+  ∃ oper σ1, (fl4DecodeInvocation (Z := Unit) calling false label args cptr slot cap excaps buffer).run σ =
+      ({(.ok oper, σ)}, False) ∧
+    setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+    if done then
+      ∃ reply, (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
+        ∀ x, σ'.kheap σ.curThread = some (.tcb x) → x.tcbState = .restart → reply = []
+    else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1
 
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
