@@ -1,6 +1,6 @@
 /-
 P3 (AArch64, delete hooks W2): **the VSpace-root finaliser hooks** `finHookPml4A`, `finHookHighA`, `finHookEptA`
-(`FinHookKA .pml4 / .highVSpace / .ept`) at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7LA st (J7R2A st ar ipa)))`.
+(`FinHookKA .pml4 / .highVSpace / .ept`) at the loop record `DelJWQA s0 (DelXA6 … (J5A st) (J7LA st (J7R2A st ar ipa)))`.
 
 A non-final or unassigned root changes nothing on either side. A final assigned root's `delete_asid` (the pool entry
 `ptr ||| tag`, tag `ROOT_S1` / `ROOT_S2` / `ROOT_HIGH`) is `P3/DelRootA`'s `delete_asid_recA`; the pool entry that names
@@ -8,7 +8,7 @@ the root is told from the others' by `EntKindA` and the apartness of the Stage-1
 (`ExtVsRelA.pgd` / `ypg`).
 
 * `untagA_eq`, `rootOrA`, `rootSplitA`: the entry `ptr ||| tag` and which entries name `ptr`;
-* **`finRoot_runA`**: `delete_asid` of `ptr ||| tag` at the loop record.
+* **`finRoot_runA`**: `delete_asid` of `ptr ||| tag` at the loop record, with `Std6KeepA`.
 
 Named premises as `P3/FinHookPtA`'s plus [P] `DelArchA` (E7): `BufOffTabA` [J] (through `DelBufOffA`), `ArchKeepsA`,
 `ArchPlat`, `P0.ArchTotal`. Decode-site hypotheses (state-independent): `OffAsE`, the VSpace words' alignment. New module.
@@ -129,7 +129,7 @@ theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
         (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → VsZ st (L.ksb s) Pt s r.1) ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
-      J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
+      J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ∧ Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
   have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
     rw [and_maskA asid 9 _ rfl]; rfl
   have hlo : (asid &&& 511#u64).val < 512 := by omega

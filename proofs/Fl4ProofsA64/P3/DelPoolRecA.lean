@@ -8,7 +8,7 @@ window invariant's relaxed J7 slot.
 * `VsSpecA.of_dropVmA`, `ClrViewA.of_kheapA`: the spec's `delete_asid_pool` outcome (an ASID-table entry removed, up
   to `VmA`) is a VSpace-word step;
 * **`delete_asid_pool_recA`**: `vspace.delete_asid_pool` at `JStage3TA` with the relaxed J7 slot, `DStateA`,
-  `ParentAdjA`, `ZombieTcbNoVcpuA`, and J7 for any R2 slot the caller can reach (A64 P1's `S1aR2.poolClearedA`).
+  `ParentAdjA`, `ZombieTcbNoVcpuA`, `Std6KeepA`, and J7 for any R2 slot the caller can reach (A64 P1's `S1aR2.poolClearedA`).
 
 Named premises as `P3/FinHookRootA`'s. New module.
 -/
@@ -66,6 +66,7 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
         (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m →
         Rj' Pt { Z with hw := hw } H OS r.1 σ' m) → J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ∧
+      Std6KeepA st Z H OS Bf s σ r.1 σ' ∧
       (∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧ r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
         σ'.archState.armAsidTable = Function.update σ.archState.armAsidTable (BitVec.ofNat 7 i.val) none) ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
@@ -79,7 +80,8 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
   obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delTab_zeroKeepHwA Jt J.j7 D hPA hZT hi hYAs jx
     (VsSpecA.of_dropVmA hvm) (ClrViewA.of_kheapA hvm.kheap) (fun _ _ _ _ _ => trivial)
   exact ⟨σ', hw', hmem, D', fun y hy => osk.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
-    J7f, ⟨i, hi, hbi, rfl, hvm.asidTable⟩⟩
+    J7f, fun sub h => Std6A.vsZeroA J h sub (fun _ _ _ _ => vsW_asidA hi) (VsSpecA.of_dropVmA hvm)
+      (fun _ _ _ h' => (ClrViewA.of_kheapA hvm.kheap).data h'), ⟨i, hi, hbi, rfl, hvm.asidTable⟩⟩
 
 end
 

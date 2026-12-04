@@ -107,7 +107,8 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
           (J7LA st (J7R2A st ar ipa)) r.1 a σ' m ∧
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
         (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
-        L.mem r.1 (Endp.rTcbA p) = 0#u64 ⦄ := by
+        L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧
+        Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
   have rvi : objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r => RunVcpuInv st H.tcbs r.2.1 ⦄ :=
     Fl4ProofsA64.P1.fin_reply.rvi hA s a p false true J.blkA (show p ∈ H.replies from hH) (J.tcbs ▸ J.runVcpu)
   obtain ⟨t, et⟩ : ∃ t, L.mem s (Endp.rTcbA p) = t := ⟨_, rfl⟩
@@ -341,7 +342,8 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     rw [optRef_ne hne] at hrb'
     cases hrb'
   exact ⟨ha, σ2, Q', R', hsp, ha ▸ J', J.sigW_osKeepA w, kb, w.2.1, F,
-    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz⟩
+    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz,
+    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
 
 end
 

@@ -1798,7 +1798,17 @@ import Fl4ProofsA64.P3.DelThrScA
 import Fl4ProofsA64.P3.DelThrSusA
 import Fl4ProofsA64.P3.DelThrFpuA
 import Fl4ProofsA64.P3.DelThrHookA
+import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.DelThrTimeA
+import Fl4ProofsA64.P3.Stage3DelTopA
+import Fl4ProofsA64.P3.Stage3DelSvAkA
+import Fl4ProofsA64.P3.Stage3DelSvLiftA
+import Fl4ProofsA64.P3.Stage3DelSvReplyA
+import Fl4ProofsA64.P3.Stage3DelSvSuspendA
+import Fl4ProofsA64.P3.Stage3DelSvIpcA
+import Fl4ProofsA64.P3.Stage3DelSvScA
+import Fl4ProofsA64.P3.Stage3DelSvThrA
+import Fl4ProofsA64.P3.Stage3DelAsmA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA

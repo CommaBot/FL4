@@ -13,6 +13,7 @@ import Fl4ProofsA64.P3.DelEpLoopA
 import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.DelRvVrA
+import Fl4ProofsA64.P3.DelRec6A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -367,7 +368,8 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ' ⦄ := by
   have hp : p ∈ E := J.ipcHeapCov.ep p hH
   have hc := J.curCore_lt hCs
   have hP := J.iplaced
@@ -383,7 +385,8 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64))) ⦄)) ?_
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ') ⦄)) ?_
   case main =>
     simp only [objects.finalise_cap_object, ↓reduceIte]
     let Q : Set U64 := {q | q ∈ Z.T ∧ L.mem s (Notif.tBlockA q) = p}
@@ -491,7 +494,8 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr
       (cancelAllIpc_noSwA (specPtr p) J.noSwitch h') inv.sact j.1 j.2
     exact ⟨σ', Q', R', h', J', J.sigW_osKeepA w, kb, w.2.1,
-      F, fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)⟩
+      F, fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp),
+      fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
   · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
     exact ⟨h1, h2, h3 b rv⟩
 

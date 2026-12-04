@@ -1,5 +1,6 @@
 /-
-P3 (AArch64, delete hooks, contract §37 item 4 / §39): **the six VSpace finaliser hooks at `W ∧ DelPpTimeA`**.
+P3 (AArch64, delete hooks, contract §37 item 4 / §39): **the six VSpace finaliser hooks at `W ∧ DelPpTimeA`**
+(`W` the `DelXA6` loop record).
 
 The concrete finaliser keeps the clock relation (`FinHookKA.timeA`'s `hA`) by the hook itself, run at the arch relation
 `AR' a h := AR a h ∧ Clock a σ.machineState` for the entry's `σ`: `ArchKeepsA` at `AR'` is `ArchKeepsA.andA K
@@ -39,10 +40,10 @@ theorem JStage3TA.setArA {AR' : A → HwRootA → Prop}
 
 /-- **The loop invariant with a fact about the arch state added to the arch relation.** -/
 theorem DelJWQA.andArA {C : A → Prop} {s0 : S} {G : MdbGhostA}
-    (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7) s a σ G) (hC : C a) :
-    DelJWQA st s0 (DelXA st (fun a h => AR a h ∧ C a) Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7) s a σ G := by
-  obtain ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, h⟩ := W
-  exact ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J.setArA ⟨J.j.1.ar, hC⟩⟩, h⟩
+    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7) s a σ G) (hC : C a) :
+    DelJWQA st s0 (DelXA6 st (fun a h => AR a h ∧ C a) Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7) s a σ G := by
+  obtain ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, h⟩ := W
+  exact ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J.setArA ⟨J.j.1.ar, hC⟩, X⟩, h⟩
 
 /-- `DelBufOffA` at a stronger arch relation. -/
 theorem DelBufOffA.andArA {C : A → Prop}
@@ -67,19 +68,19 @@ docstring). -/
 theorem FinHookKA.clockOfA {ar : machine.Arch A} {k : FinKindA} {Fn : FinFnA} {C : A → Prop} {s0 : S}
     {J7x : JSlotA S} {Rd Rz : S → A → State Unit → MdbGhostA → U64 → Prop}
     (H' : FinHookKA st k ar Z.th OS Fn
-      (DelJWQA st s0 (DelXA st (fun a h => AR a h ∧ C a) Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7))
-      (DelJWQA st s0 (DelXA st (fun a h => AR a h ∧ C a) Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7x)) Rd Rz)
+      (DelJWQA st s0 (DelXA6 st (fun a h => AR a h ∧ C a) Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7))
+      (DelJWQA st s0 (DelXA6 st (fun a h => AR a h ∧ C a) Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7x)) Rd Rz)
     (s : S) (a : A) (σ : State Unit) (G : MdbGhostA) (sl : CslotPtr) (c : capability.Cap) (ac : Cap) (f : Bool)
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7) s a σ G) (hsl : AbsSlotA Z.th sl)
+    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7) s a σ G) (hsl : AbsSlotA Z.th sl)
     (hc : capA st s (cslotAddrA sl) = c) (hk : finKindA c = some k) (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False))
     (hac : CapEqA c ac) (hf : NeedsFinCA c → (f = true ↔ isFinalCap' ac σ)) (hC : C a) :
     objects.finalise_cap st ar s a c f false ⦃ r => C r.2.2 ⦄ := by
   refine WP.spec_mono (H' s a σ G sl c ac f D (W.andArA hC) hsl hc hk hg hac hf) ?_
   rintro r ⟨-, -, -, σ', G', -, -, -, -, ⟨hn, hx⟩, -, -⟩
   by_cases hr : RmOKA r.1.1 (cslotAddrA sl)
-  · obtain ⟨_, h⟩ := (hx hr).2.arA; exact h.2
-  · obtain ⟨_, h⟩ := (hn hr).2.arA; exact h.2
+  · obtain ⟨_, h⟩ := (hx hr).2.toDelXA.arA; exact h.2
+  · obtain ⟨_, h⟩ := (hn hr).2.toDelXA.arA; exact h.2
 
 variable {ar : machine.Arch A} {Clock : A → MachineState → Prop}
 
@@ -90,9 +91,9 @@ theorem finHookFrameTA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : ArchPlat ar
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .frame ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar hPl.ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   refine FinHookKA.timeA (finHookFrameA hA hPl K hIpa s0 hT hbf Rv) (finTimeSpec_vsA (by simp)) Da.clockFr ?_
@@ -108,9 +109,9 @@ theorem finHookPtTA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA a
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pageTable ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar hPl.ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   refine FinHookKA.timeA (finHookPtA hA hPl K hIpa s0 hT hbf Rv) (finTimeSpec_vsA (by simp)) Da.clockFr ?_
@@ -126,9 +127,9 @@ theorem finHookPml4TA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pml4 ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar hPl.ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   refine FinHookKA.timeA (finHookPml4A hA hPl K Da s0 hT hbf Rv) (finTimeSpec_vsA (by simp)) Da.clockFr ?_
@@ -144,9 +145,9 @@ theorem finHookHighTA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .highVSpace ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar hPl.ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   refine FinHookKA.timeA (finHookHighA hA hPl K Da s0 hT hbf Rv) (finTimeSpec_vsA (by simp)) Da.clockFr ?_
@@ -162,9 +163,9 @@ theorem finHookEptTA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA 
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .ept ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar hPl.ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   refine FinHookKA.timeA (finHookEptA hA hPl K Da s0 hT hbf Rv) (finTimeSpec_vsA (by simp)) Da.clockFr ?_
@@ -179,9 +180,9 @@ theorem finHookPoolTA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .asidPool ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar hPl.ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   refine FinHookKA.timeA (finHookPoolA hA hPl K Da s0 hT hYAs Rv) (finTimeSpec_vsA (by simp)) Da.clockFr ?_

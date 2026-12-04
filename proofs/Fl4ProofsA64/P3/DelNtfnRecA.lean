@@ -10,6 +10,7 @@ P3 (AArch64, delete hooks W3, contract §53): **the record across the final Noti
 Premises: `H p = some .ntfn` (the cap's typing, taken as a hypothesis here); [P] `hCs` / `hmb` / `hmax` / `htu`;
 [S] `hon` (the waiters are local, as in `P3/IrqInvokeSlotsA`).
 -/
+import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.DelNtfnUnlinkA
 import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelRvVrA
@@ -505,7 +506,8 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ3 m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ3 ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ3 ⦄ := by
   have hp : p ∈ N := J.ipcHeapCov.ntfn p hH
   have hc := J.curCore_lt hCs
   have hP := J.iplaced
@@ -523,7 +525,8 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ3 m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ3 ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64))) ⦄)) ?_
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ3) ⦄)) ?_
   case main =>
     simp only [objects.finalise_cap_object, ↓reduceIte]
     refine WP.spec_bind (J.ntfnScUnlinkA hp hH hp0 hc) ?_
@@ -749,7 +752,8 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
       (a' := a) (σ' := σ3) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk3) sq poolOff H3
       scCov ep R3 reply buf idle mcp yr inv.1 inv.2.1 (J.tcbs ▸ rv3) hvr nsw inv.2.2 j.1 j.2
     exact ⟨σ1, σ2, σ3, Q', R', h1, h2, h3, J', J.sigW_osKeepA w, kb3, w03.2.1, F,
-      fun t ht => tw s3 w03 t ht 3664#u64 (by simp) (by simp) (by simp)⟩
+      fun t ht => tw s3 w03 t ht 3664#u64 (by simp) (by simp) (by simp),
+      fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
   · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
     exact ⟨h1, h2, h3 b.2.2 rv⟩
 

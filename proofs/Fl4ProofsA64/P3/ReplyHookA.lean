@@ -29,7 +29,7 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     {G : MdbGhostA} {sl : CslotPtr} {p : U64} {g : Bool} {ac : Fl4SpecA64.Cap} {f : Bool}
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
+    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Reply p g)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
     (hf : f = true ↔ isFinalCap' ac σ) (hft : f = true)
@@ -42,14 +42,14 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
         DStateA st Z.th OS r.2.1 σ' G' ∧ capA st r.2.1 (cslotAddrA sl) = .Reply p g ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y = capA st s y ∨
           (capA st r.2.1 y = .Null ∧ ¬ IsZombieA (capA st s y))) ∧
-        WFA (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-          (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+        WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
           r.1.1 (cslotAddrA sl) r.2.1 r.2.2 σ' G' ∧
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by
   subst hft
   have eac : ac = absCapA (.Reply p g) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .reply := (J.capTy _ hOSx).2.2.1 p g hc
   have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
@@ -78,8 +78,8 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
     simp only [objects.finalise_cap_object, ↓reduceIte, et, en, es, bind_ok, Bool.false_eq_true]
   rw [eprog]
   refine WP.spec_bind (J.replyRemove_recA (ar := ar) hA hH h0 hrply hCs h1) ?_
-  rintro ⟨s', a'⟩ ⟨ha, σ', Q', R', stack', hsp, J', k, kb, cpu, F, vc, hz, off⟩
-  dsimp only at ha J' k kb cpu vc hz ⊢
+  rintro ⟨s', a'⟩ ⟨ha, σ', Q', R', stack', hsp, J', k, kb, cpu, F, vc, hz, off, k6⟩
+  dsimp only at ha J' k kb cpu vc hz k6 ⊢
   subst ha
   refine (WP.spec_ok ((capability.Cap.Null, capability.Cap.Null), s', a')).2 ?_
   have caps : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => k.capA hy
@@ -117,8 +117,8 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
     rw [hc'] at h
     cases h
     exact ⟨hdet', hz⟩
-  have W' : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s' a' σ' G :=
-    ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac, Bf, stack', m, J'.mapJ7A fun _ _ => trivial⟩,
+  have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s' a' σ' G :=
+    ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac, Bf, stack', m, J'.mapJ7A fun _ _ => trivial, (k6 D.sub (X.ghostA G Q R hw)).ghostA Z.G Z.Q Z.R Z.hw⟩,
       ParentAdjA.keepOS D.lk k hPA,
       ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun t ht => vc t (J.tcbs ▸ ht)) hZT,
       bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
@@ -135,7 +135,7 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {G : MdbGhostA} {sl : CslotPtr} {p : U64} {g : Bool} {ac : Fl4SpecA64.Cap} {f : Bool}
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
+    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Reply p g)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
     (hf : f = true ↔ isFinalCap' ac σ) :
@@ -146,15 +146,15 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
         DStateA st Z.th OS r.2.1 σ' G' ∧ capA st r.2.1 (cslotAddrA sl) = .Reply p g ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y = capA st s y ∨
           (capA st r.2.1 y = .Null ∧ ¬ IsZombieA (capA st s y))) ∧
-        WFA (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-          (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+        WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
           r.1.1 (cslotAddrA sl) r.2.1 r.2.2 σ' G' ∧
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   by_cases hno : f = false ∨ L.mem s (Endp.rTcbA p) = 0#u64
   · refine finHookReplyA_noopA (ar := ar) (AR := AR) (Z := Z) s0 Rv D W hsl hc hg hac hf hno fun ft => ?_
-    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -⟩ := W
+    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩ := W
     refine J.reply_offStacksA J.vr fun h => ?_
     rcases hno with h0 | h0
     · rw [ft] at h0; cases h0
@@ -167,7 +167,7 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
   have two : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_REPLY ∨
       L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_RECV := by
     have W' := W
-    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -⟩ := W'
+    obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J, -⟩, -⟩ := W'
     exact (J.replyCallerA ((J.capTy _ hOSx).2.2.1 p g hc) h0).2
   rcases two with hr | hr
   · exact finHookReplyA_removeA (ar := ar) (AR := AR) (Z := Z) s0 hA h1 Rv hCs D W hsl hc hg hac hf hft h0 hr

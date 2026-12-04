@@ -8,7 +8,7 @@ side keeps the arch relation and the clock relation by `DelArchA`'s `arIrqMask` 
 `clockIrqFree` (the two time fields are untouched by the IRQ mask, `clockFr`).
 
 * **`setIrqInactive_refinesA`**: the concrete IRQ-state write and its spec step.
-* **`postDelHookA`**: `PostDelHypA` at `W = DelJWQA s0 (DelXA …) ∧ DelPpTimeA`.
+* **`postDelHookA`**: `PostDelHypA` at `W = DelJWQA s0 (DelXA6 …) ∧ DelPpTimeA`.
 
 Named premises: [P] `DelArchA` (its IRQ fields). No new premise. New module.
 -/
@@ -121,16 +121,17 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
   {ia ie : Nat} {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {Clock : A → MachineState → Prop}
 
 set_option maxHeartbeats 2000000 in
-/-- **`PostDelHypA` for the deletion loop** (module docstring). -/
-theorem postDelHookA [J7PpA st J7] [J7PpKA st J7] (Da : DelArchA st ar AR Clock) (s0 : S) :
+/-- **`PostDelHypA` for the deletion loop** (module docstring), with `Φ`. -/
+theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
+    (hΦ : KsKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J7 Φ) (Da : DelArchA st ar AR Clock) (s0 : S) :
     PostDelHypA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXPA st Φ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ) := by
   intro s a σ G cl D W hcl hnn hwf hno
   have hirq : ∃ irq, cl = .IrqHandler irq := by
     cases cl <;> first | exact ⟨_, rfl⟩ | exact absurd rfl hnn | (simp only [CleanCapA] at hcl)
   obtain ⟨irq, rfl⟩ := hirq
-  obtain ⟨⟨hkc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, hT⟩ := W
+  obtain ⟨⟨hkc, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, -, hBH, hCt, hFx⟩, hT⟩ := W
   have hi : irq.val < 5376 := hwf
   have hno' := hno irq rfl
   have hirqJ : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
@@ -149,9 +150,21 @@ theorem postDelHookA [J7PpA st J7] [J7PpKA st J7] (Da : DelArchA st ar AR Clock)
   have w : WritesIn st s r.1 (fun b => b = irqWordA (L.ksb s) irq) := by
     rw [hr1]; exact writesIn_wr (hal' irq hi)
   obtain ⟨J', osk⟩ := J.irqWriteA hi w hno' (U' := irqInactiveStA σ irq) (ms := irqMaskedMsA σ.machineState irq) rfl hIrq2 hA2
-  have D' := DelXA.stepPpA J' D osk w.1 hPA hBH hCt hFx
+  have X' : Φ Bf r.1 (irqPostStA σ irq) := hΦ J X D.sub osk w.1 (fun b hb off => w.mem_eq hb (fun e => off (by
+    have v := irqWordA_val hf hi
+    have ksz : ksSizeA = 788736 := rfl
+    rw [e, v]; omega))) rfl
+  have D' := DelXA.stepPpPA J' X' D osk w.1 hPA hBH hCt hFx
   exact ⟨fun y hy => osk.capA hy, _, setIrqInactive_specA σ irq, D'.1,
     ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2⟩⟩
+
+/-- **`PostDelHypA` for the deletion loop** (module docstring). -/
+theorem postDelHookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA st (J7LA st R7)]
+    (Da : DelArchA st ar AR Clock) (s0 : S) :
+    PostDelHypA st ar Z.th OS
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7)) s a σ G ∧
+        DelPpTimeA Clock a σ) :=
+  postDelHookPA ksKeep_std6A Da s0
 
 end
 
