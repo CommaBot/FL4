@@ -7,14 +7,15 @@ P3 (AArch64, delete hooks, contract §90): **the assembly** of the CNode Delete 
   (`finHookThreadA`'s `hDetS` / `hComm` / `hKeepB`, copied verbatim).
 * **`j7FrA_j7LA`**, **`DelVcpuHookA`**, **`DelS4A.ofHookA`** (§93): `DelS4A` from the VCPU hook alone (`detach` /
   `comm` / `keepB` are S4's `vcpu_detach_stage3TA` / `fl4Dissociate_comm_tcbFinA` / `fl4VcpuEndRun_keeps_bindA`).
-* **`delHypsA_topA`**: `DelHypsA` at `DelWTopA` / `DelWxTopA` / `DelWTopA`.
+* **`delHypsA_topA`**: `DelHypsA` at `DelWTopA` / `DelWxTopA` / `DelWTopA`, from the S4 plug-ins `DelS4A`.
 * **`JSyscallA.delRestartWA`**: `DelWTopA` at the restarted state (the tops' `hXr`).
-* **`JSyscallA.cnodeDeleteAsmA`** / **`JSyscallA.cnodeRevokeAsmA`**: the twin tops from the syscall record, the
-  platform premises, the plug-ins and the decode-site facts.
 
-Named premises: `DelPlatA` ([P]; `numNodes1` / `numDomains1` [S]); `hVc : DelVcpuHookA` (S4 deliverable 2); `hCs` [S]; [J] decode-site facts:
-those of the twin tops; `PlainStore` (the Frame hook). The MDB parent adjacency comes from the record
-(`J.j5.1.1.parentAdj`) and the caller not running a VCPU from `JStage3EntryA.curNotVmA` (§91). New module.
+The twin tops (`JSyscallA.delHypsTopA` / `cnodeDeleteAsmA` / `cnodeRevokeAsmA`) are in `P3/Stage3DelAsmTopA`, which has
+the VCPU hook (`Vcpu.vcpuHookA`).
+
+Named premises: `DelPlatA` ([P]; `numNodes1` / `numDomains1` [S]); `hCs` [S]; `DelS4A` (discharged downstream);
+`PlainStore` (the Frame hook). The MDB parent adjacency comes from the record (`J.j5.1.1.parentAdj`) and the caller not
+running a VCPU from `JStage3EntryA.curNotVmA` (§91). New module.
 -/
 import Fl4ProofsA64.P3.Stage3DelSvScA
 import Fl4ProofsA64.P3.Stage3DelSvThrA
@@ -258,25 +259,6 @@ theorem delHypsA_topA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR
       empty := emptyHyp_topA F
       wx := delWx_topA }
 
-/-- **`DelHypsA` at a syscall entry's own state.** -/
-theorem JSyscallA.delHypsTopA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (P : DelPlatA st ar AR Clock) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hVc : DelVcpuHookA st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m hPl.ipa Clock s) :
-    DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s)
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
-      (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
-  have hY : PtHA H Z.Y := by
-    intro y hy
-    obtain ⟨q', z, hq', h1, h2⟩ := J.setsInH.roots y (Or.inr hy)
-    obtain ⟨g1, g2, -, -⟩ := root_pageA J.sys.ent.heap hq' h1 h2 (Or.inl rfl)
-    exact ⟨q', z, hq', g1, g2⟩
-  exact delHypsA_topA hPl P s (DelFootA.of_entA J.toJEntA) J.toJStage3A.offAsE
-    (fun y hy j hj => ptHA_not_asW J.sys.ent.heap J.ko J.sys.ent.ksw hY hy hj) hCs (DelS4A.ofHookA hVc)
-
 /-- **`DelWTopA` at the caller's restarted state** (the twin tops' `hXr`). -/
 theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (hPl : ArchPlat ar)
@@ -318,67 +300,6 @@ theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m :
       J'.sys.sysl.bh, J'.sys.sysl.ct, fx⟩
   have V : ValidMachineTimeA (stUpdA σ σ.curThread x' .restart) := J.validTime
   exact ⟨⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, X, J'.schedValid⟩, V, hCl⟩
-
-set_option maxHeartbeats 4000000 in
-/-- **CNode Delete at a syscall entry**, from the platform premises and the S4 plug-ins. -/
-theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState)
-    (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
-    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x)
-    (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hVc : DelVcpuHookA st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m hPl.ipa Clock s)
-    (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
-    (hl : lbl.val = 22) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
-    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-    (cap : capability.Cap) (ac : Fl4SpecA64.Cap) (hca : CapRelA cap ac) (hcv : CapValidA Z.th cap)
-    (hcap : capA st s slot = cap) (excaps : List Fl4SpecA64.Cap)
-    {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
-    (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
-    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
-      (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) :=
-  JSyscallA.cnodeDeleteA s a σ m P.total hPl J hsl hcov hext hSC hvs hvc hT hsub hnul site hCan
-    (J.delHypsTopA hPl P hCs hVc)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hCl x hkx)
-    lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
-
-set_option maxHeartbeats 4000000 in
-/-- **CNode Revoke at a syscall entry**, from the platform premises and the S4 plug-ins. -/
-theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState)
-    (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
-    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x)
-    (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hVc : DelVcpuHookA st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m hPl.ipa Clock s)
-    (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
-    (hl : lbl.val = 21) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
-    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-    (cap : capability.Cap) (ac : Fl4SpecA64.Cap) (hca : CapRelA cap ac) (hcv : CapValidA Z.th cap)
-    (hcap : capA st s slot = cap) (excaps : List Fl4SpecA64.Cap)
-    {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
-    (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
-    CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
-      (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) :=
-  JSyscallA.cnodeRevokeA s a σ m P.total hPl J hsl hcov hext hSC hvs hvc hT hsub hnul site hCan
-    (J.delHypsTopA hPl P hCs hVc)
-    (fun _ _ _ _ _ hW => hW.1.2.1.2.1)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hCl x hkx)
-    lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 end
 
