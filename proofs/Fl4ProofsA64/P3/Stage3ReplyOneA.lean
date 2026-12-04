@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Lift 1a): **the one-word reply at record level** (reusable: `ARMPageGetAddress`,
 `ARMPageTestAndClearAccessed`, and every other one-result reply such as SC `Consumed` and the TCB reads).
 
-`vspace.reply1` on the current thread, restarted: for a call, the three register words (badge `x0 := 0`,
+`vspace.reply1` on the current thread, runnable (restarted, or still running as in
+`ARMPageTestAndClearAccessed`): for a call, the three register words (badge `x0 := 0`,
 `MR0 := v`, the message info), then `set_thread_state Running`. **`JStage3A.replyOneA`**: the spec's
 `when call (replyFromKernel ct (0, [v]))` then `set_thread_state ct Running` has that outcome and `JStage3A` holds at
 it. The caller supplies the facts the heap-keeping decode arms get from `decodeFinA` at the final state (`SysL`,
@@ -157,7 +158,7 @@ theorem reply1_regs_viewsA {s : S} {σ : Fl4SpecA64.State Unit}
 /-- **The one-word reply at record level** (module docstring). -/
 theorem JStage3A.replyOneA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {x : Fl4SpecA64.Tcb} (hx : σ.kheap σ.curThread = some (.tcb x)) (hr : x.tcbState = .restart)
+    {x : Fl4SpecA64.Tcb} (hx : σ.kheap σ.curThread = some (.tcb x)) (hxs : x.tcbState = .restart ∨ x.tcbState = .running)
     (hsc : L.mem s (scA (L.curW s)) ≠ 0#u64) (hac : L.mem s (scA (L.curW s)) ∈ Ac)
     (hiq : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64)
     (hrq : σ.curThread ∉ σ.releaseQueue)
@@ -177,6 +178,9 @@ theorem JStage3A.replyOneA
   have hta : TcbAddr t := J.sr.core.tcbs t htZ
   have hk : σ.kheap (specPtr t) = some (.tcb x) := ct ▸ hx
   have PE := J.iplaced
+  have hr : runnable x.tcbState = true := by rcases hxs with e0 | e0 <;> rw [e0] <;> rfl
+  have hrun0 : Runnable (L.mem s (stA t)) :=
+    (runnable_iffA (show (L.mem s (stA t)).val = tsCodeA x.tcbState from (J.ep.at_tcb htZ hk).st)).2 hr
   have hbx := J.sys.ent.bxi
   obtain ⟨-, -, hX, -, hS⟩ := hbx
   have q := J.sq
@@ -321,11 +325,7 @@ theorem JStage3A.replyOneA
       fun p y k h => ⟨y, k, keepK p _ h (fun _ e => by cases e), rfl⟩,
       fun p y k h => ⟨y, k, backK p _ h (fun _ e => by cases e), rfl⟩⟩
   have hbx2 : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by
-    have hnb : ¬ BlockedR (L.mem s (stA t)) := by
-      have code := (J.ep.at_tcb htZ hk).st
-      rw [hr] at code
-      have ev : L.mem s (stA t) = sched.TS_RESTART := UScalar.eq_of_val_eq (by rw [code, ts_vals.2.1]; rfl)
-      rw [ev]; exact nbr_restart
+    have hnb : ¬ BlockedR (L.mem s (stA t)) := nbr_runnable hrun0
     have h0 := Fl4ProofsA64.P1.W7.R.ST.vcpu.reply1.dfKn (Ko := ∅) (BXI.blk J.sys.ent.bxi) hct hnb call v
     rw [← vspace.reply1_eq, eProg, WP.spec_ok] at h0
     exact h0.2
@@ -335,7 +335,7 @@ theorem JStage3A.replyOneA
   have sr : SchedSRA st { Z with Q := Q2, R := R2 } m κ s' σ' := by
     have hvn : sched.TS_RUNNING.val = tsCodeA .running := by rw [ts_vals.1]; rfl
     have h := sc_set_runnable_stateA (Z := { Z with Q := Q2, R := R2 }) H2 T2 htZ hk1
-      (show runnable x1.tcbState = true by simp [x1, hr, runnable]) (ts := .running) rfl hvn
+      (show runnable x1.tcbState = true from hr) (ts := .running) rfl hvn
     rw [eRun, WP.spec_ok] at h
     obtain ⟨τ, hτ, Hs, -, -, -⟩ := h
     have e : τ = σ' := by
@@ -357,8 +357,7 @@ theorem JStage3A.replyOneA
       subst u
       have state := (members t hu).2
       rw [(V2.ep.at_tcb htZ hk1).st] at state
-      simp [x1, hr] at state
-      exact absurd state (by decide)
+      rcases hxs with e0 | e0 <;> simp [x1, e0] at state <;> exact absurd state (by decide)
     have code : sched.TS_RUNNING.val = Notif.tsCode .running := by rw [ts_vals.1]; rfl
     have eσ : Notif.updK σ1 (specPtr t) (.tcb { x1 with tcbState := .running }) = σ' := rfl
     refine ⟨?_, ?_⟩
@@ -376,8 +375,7 @@ theorem JStage3A.replyOneA
           obtain rfl := KernelObject.notification.inj (Option.some.inj hz')
           have blocked := (rel.obj.blocked hm).2.1
           rw [nt.st] at blocked
-          simp [x1, hr] at blocked
-          exact absurd blocked (by decide)
+          rcases hxs with e0 | e0 <;> simp [x1, e0] at blocked <;> exact absurd blocked (by decide)
         · refine ⟨?_, (fun _ h => by cases h), ?_, ?_⟩
           · rw [L.mem_wr_same (Notif.foot_st J.iplaced.n htZ).1]; exact code
           · show (L.mem s' (Notif.badgeRegA t)).bv = Notif.badgeOf x1
@@ -411,7 +409,7 @@ theorem JStage3A.replyOneA
   have hni : specPtr t ≠ σ.idleThread := fun e => by
     obtain ⟨y, hy, hs⟩ := J.sinv.idleTcb
     rw [← e, hk] at hy; cases hy
-    rw [hr] at hs; cases hs
+    rcases hxs with e0 | e0 <;> rw [e0] at hs <;> cases hs
   have sinv : SInvXA σ' m n := by
     have h1 : SInvXA σ1 m n := by
       have same1 : ∀ p, p ≠ specPtr t → σ1.kheap p = σ.kheap p := fun p e => by
@@ -436,7 +434,7 @@ theorem JStage3A.replyOneA
     have hidle : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc e => by
       obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc
       rw [e, hk] at hy; cases hy
-      rw [hr] at hs; cases hs
+      rcases hxs with e0 | e0 <;> rw [e0] at hs <;> cases hs
     refine
       { f3 := fun c hc => by
           obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc
@@ -456,11 +454,11 @@ theorem JStage3A.replyOneA
     have ne : u ≠ t := fun e => by
       have h1 := J.runVcpu u hu h0
       have code := (J.ep.at_tcb htZ hk).st
-      rw [hr] at code
       rw [e] at h1
       rw [h1] at code
-      simp [sched.TS_RUNNING_VM] at code
-      exact absurd code (by decide)
+      have h8 : (sched.TS_RUNNING_VM : U64).val = 8 := by unfold sched.TS_RUNNING_VM; rfl
+      rw [h8] at code
+      rcases hxs with e0 | e0 <;> rw [e0] at code <;> exact absurd code (by decide)
     have hs : L.mem s' (stA u) = L.mem s (stA u) := by
       have hua := J.sr.core.tcbs u hu
       rw [stA_eq]

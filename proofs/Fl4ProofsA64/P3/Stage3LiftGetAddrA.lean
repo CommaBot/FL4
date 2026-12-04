@@ -109,7 +109,7 @@ theorem JSyscallA.getAddrA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
     rw [decInv_frameA, decode_frame_getAddrA, hst, bind_ok, show layout.paddr fp = ok pa from rfl, bind_ok]
   have hx1 : σ1.kheap σ1.curThread = some (.tcb { x with tcbState := .restart }) := by
     simp [σ1, stUpdA, setObjA]
-  have R := J1.replyOneA (ar := ar) (nA := hPl.ipa) hx1 rfl (by rw [hcur1, hsc1]; exact RS.cur.2.1)
+  have R := J1.replyOneA (ar := ar) (nA := hPl.ipa) hx1 (Or.inl rfl) (by rw [hcur1, hsc1]; exact RS.cur.2.1)
     (by rw [hcur1, hsc1]; exact RS.cur.2.2) (by rw [hcur1, hiq1]; exact RS.cur.1) hrq1 call pa
     (fun s2 h2 σX => by
       have hd : syscall.decode_invocation st ar s a fl4_abi.label.ARMPageGetAddress len (cslotAddrA cte)

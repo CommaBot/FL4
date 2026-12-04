@@ -1,10 +1,11 @@
 /-
 P3 (aarch64, A64-P3 Lift 1a, T3 dispatch): **the one-word-reply dispatch group** (`Stage3DispBaseA`):
-`ARMPageGetAddress` (`P3/Stage3LiftGetAddrA`).
+`ARMPageGetAddress` (`P3/Stage3LiftGetAddrA`) and `ARMPageTestAndClearAccessed` (`P3/Stage3LiftTestClearA`).
 
-Named premises: those of `getAddrA`.
+Named premises: those of `getAddrA` and `testClearA` ([P] `ArchKeepsA` for the latter).
 -/
 import Fl4ProofsA64.P3.Stage3LiftGetAddrA
+import Fl4ProofsA64.P3.Stage3LiftTestClearA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 open Aeneas Aeneas.Std Result
 
@@ -26,6 +27,13 @@ def ReplySpecA (σ : Fl4SpecA64.State Unit) (call : Bool) (inv : Fl4ArchInvocati
       Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, [w]))
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1
 
+/-- The spec outcome of `ARMPageTestAndClearAccessed` with decoder result `D`: rejected, or the one-word reply. -/
+def TestClearOutA (σ : Fl4SpecA64.State Unit) (call : Bool) (p : Fl4SpecA64.ObjRef)
+    (D : Set (Except Fl4SpecA64.SyscallError Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop)
+    (σ' : Fl4SpecA64.State Unit) : Prop :=
+  (σ' = σ ∧ ∃ e', D = ({(.error e', σ)}, False)) ∨
+    (D = ({(.ok (.testAndClearAccessed p), σ)}, False) ∧ ReplySpecA σ call (.testAndClearAccessed p) σ')
+
 /-- **The one-word reply arms in scope** (module docstring). -/
 inductive ReplyScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar : machine.Arch A) (s : S)
     (σ : Fl4SpecA64.State Unit) :
@@ -39,6 +47,17 @@ inductive ReplyScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) 
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
       ReplyScopeA AR Z OS ar s σ fl4_abi.label.ARMPageGetAddress len (cslotAddrA cte) blk call don fp buf extra
         (ReplySpecA σ call (.spec (.invokePage (.pageGetAddr (specPtr fpa)))))
+  | testClear
+      (K : ArchKeepsA ar AR) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
+      (hcov : SlotCov st OS s (cslotAddrA cte)) (fpa rt asid va : U64) (sz : capability.FrameSize) (dev mp e : Bool)
+      (hcap : capA st s (cslotAddrA cte) = .Frame fpa sz rt dev mp e asid va)
+      (len buf : U64) (blk call don fp : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (args : List U64) (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
+      ReplyScopeA AR Z OS ar s σ fl4_abi.label.ARMPageTestAndClearAccessed len (cslotAddrA cte) blk call don fp buf
+        extra (TestClearOutA σ call (specPtr fpa) ((fl4ArchDecodeInvocation (Z := Unit) call
+          (.ext .armPageTestAndClearAccessed) (args.map UScalar.bv) xSlot cte
+          (absFrameE e (specPtr fpa) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ))
 
 variable {st}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -61,6 +80,16 @@ theorem ReplyScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
         [] [] [])
     refine ⟨r, s', a', σ3, ?_, ⟨x, σ2, w, hx, hp, hr⟩, A64RelS3.ofJ J2⟩
     rw [hcap]; exact eq
+  | testClear K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext hSC args xSlot exs =>
+    obtain ⟨⟨r, s', a'⟩, eq, h⟩ := spec_existsA
+      (J.testClearA hA hM hPl hfm K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext
+        hSC args xSlot exs)
+    rcases h with ⟨er, he⟩ | ⟨hD, -, x, σ2, σ3, w, hx, -, hp, hr, Q, Rl, J2⟩
+    · simp only [Prod.mk.injEq] at er
+      refine ⟨r, s', a', σ, by rw [hcap]; exact eq, Or.inl ⟨rfl, he⟩, ?_⟩
+      rw [er.1, er.2]
+      exact A64RelS3.ofJ J.toJStage3A
+    · exact ⟨r, s', a', σ3, by rw [hcap]; exact eq, Or.inr ⟨hD, x, σ2, w, hx, hp, hr⟩, A64RelS3.ofJ J2⟩
 
 end
 

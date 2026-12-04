@@ -1806,4 +1806,6 @@ import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
 import Fl4ProofsA64.P3.Stage3ReplyOneA
 import Fl4ProofsA64.P3.Stage3LiftGetAddrA
+import Fl4ProofsA64.P3.Stage3ClearAfA
+import Fl4ProofsA64.P3.Stage3LiftTestClearA
 import Fl4ProofsA64.P3.Stage3DispReplyA
