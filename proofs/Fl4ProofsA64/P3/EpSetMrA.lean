@@ -166,7 +166,7 @@ variable {T E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {SR : S → Fl4Sp
 /-- **`set_mr` of the next message word** (x86 `set_mr_rel`): from `mrState … ms` to `mrState … (ms ++ [v])`, both
 branches (inline register for `|ms| < 4`, buffer word `|ms| + 1` after), `SR` kept, only the receiver's registers and
 the buffer words written. -/
-theorem set_mr_step (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ0 : Fl4SpecA64.State Unit)
+theorem set_mr_step (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ0 : Fl4SpecA64.State Unit)
     {rcv : U64} (hr : rcv ∈ T) (x0 : Fl4SpecA64.Tcb) {bp : U64 × Fl4SpecA64.Word} (hb : bp ∈ Bf) (hb0 : bp.1 ≠ 0#u64)
     (ms : List Fl4SpecA64.Word) (hR : EpStateRel T E R Bf (L.mem s) (mrState σ0 (specPtr rcv) x0 bp.2 ms))
     (hSR : SR s (mrState σ0 (specPtr rcv) x0 bp.2 ms)) (i : U64) (hi : i.val = ms.length) (hi' : i.val < 120)
@@ -210,7 +210,7 @@ def MrInvA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → Fl4
     Agree (L.mem s0) (L.mem s) (fun b => ¬ RcvRegA rcv b ∧ ¬ BufW Bf b)
 
 /-- `set_mr` keeps `MrInvA` with one more word (x86 `set_mr_inv`). -/
-theorem set_mr_inv (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S} {σ0 : Fl4SpecA64.State Unit}
+theorem set_mr_inv (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S} {σ0 : Fl4SpecA64.State Unit}
     {rcv : U64} (hr : rcv ∈ T) {x0 : Fl4SpecA64.Tcb} {bp : U64 × Fl4SpecA64.Word} (hb : bp ∈ Bf)
     (hb0 : bp.1 ≠ 0#u64) {s : S} {ms : List Fl4SpecA64.Word}
     (hI : MrInvA (L := L) T E R Bf SR s0 σ0 rcv x0 bp.2 s ms) (i : U64) (hi : i.val = ms.length)

@@ -160,7 +160,7 @@ theorem pushPrefixRelA (O : SchedOpsEA st Z.T E R Bf (IpcSchedRelA st Z m κ))
         · simp [σ1, e] at hy
         · simpa [σ1, e] using hy)
   unfold pushPrefixProgramA
-  refine WP.spec_bind (linkReplyA O PE HE H hf hr hkr) ?_
+  refine WP.spec_bind (linkReplyA O.to0 PE HE H hf hr hkr) ?_
   rintro s1 ⟨E1, H1⟩
   exact blockOnReplyA O PE E1 H1 hf r hf1 hEp1 hQ hRB1 hAct hIdle
 
