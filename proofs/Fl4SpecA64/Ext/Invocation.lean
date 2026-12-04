@@ -61,6 +61,7 @@ import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.TcbSize
 import Fl4SpecA64.Ext.UntypedVirt
 import Fl4SpecA64.Ext.IrqControl
+import Fl4SpecA64.Ext.IrqSignal
 import Fl4SpecA64.Ext.VSpace
 import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.ArmHighVSpace
@@ -373,7 +374,7 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
     invokeFl4IrqControl i
     NonDetE.returnOk []
   | _, _, _, .invokeIRQHandler i => do
-    NonDetE.liftE <| invokeIrqHandler i
+    NonDetE.liftE <| fl4InvokeIrqHandler i
     NonDetE.returnOk []
   | _, _, _, .invokeSchedContext i =>
     withoutPreemption (invokeSchedContext i)

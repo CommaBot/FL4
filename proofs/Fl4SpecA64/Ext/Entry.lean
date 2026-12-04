@@ -1,4 +1,5 @@
 import Fl4SpecA64.Ext.SchedTail
+import Fl4SpecA64.Ext.IrqSignal
 /-
 FL4 difference (Fl4SpecA64/PORTING.md, "Ext boundary"): **the kernel entry with
 FL4's AArch64 dispatcher**, the x86 port's `Fl4Spec/Ext/Entry.lean` over the
@@ -15,7 +16,9 @@ AArch64 dispatcher, with AArch64's 4-byte `svc` in the `FaultIP` write.
   timestamp, budget bounds and timeout conversion agree
   (`fl4HandleEvent_other`).
 * `fl4CallKernel limit timer rep` is l4v's `call_kernel` (`callKernel`) with
-  `fl4HandleEvent rep` for `handleEvent` and FL4's local scheduler
+  `fl4HandleEvent rep` for `handleEvent`, `fl4PreemptionPathIrq` for
+  `preemption_path` (the interrupt handling of `Ext/IrqSignal`, as
+  `fl4HandleEvent`'s interrupt event) and FL4's local scheduler
   `fl4Schedule limit timer` (Ext/SchedTail, as `fl4Finish`) for `schedule`:
   FL4's `sched::schedule` fires the expired TCB timers (`fl4Awaken`) before
   the release-queue `awaken`, and never switches the VCPU on a thread switch.
@@ -152,7 +155,7 @@ def fl4HandleEvent (rep : Bool) : Event → PMonad Z Unit
   | .interrupt => withoutPreemption <| do
     fl4UpdateTimestamp
     let _ ← fl4CheckBudget
-    maybeHandleInterrupt false
+    fl4MaybeHandleInterrupt false
   | .vmFaultEvent faultType => withoutPreemption <| do
     fl4UpdateTimestamp
     let restart ← fl4CheckBudgetRestart
@@ -166,14 +169,18 @@ def fl4HandleEvent (rep : Bool) : Event → PMonad Z Unit
       let thread ← NonDet.gets fun s : State Z => s.curThread
       handleHypervisorFault thread hypfaultType
 
-/-- The non-syscall events agree with l4v under timer-limit agreement. -/
+/-- The non-syscall events agree with l4v under timer-limit agreement (and, for
+the interrupt event, without GICv3: `Ext/IrqSignal`). -/
 theorem fl4HandleEvent_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEvent c)
     (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET)
     (htime : fl4UpdateTimestamp (Z := Z) = updateTimeStamp)
-    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree)
+    (hgic : ev = .interrupt → config_ARM_GIC_V3 = false) :
     fl4HandleEvent (Z := Z) rep ev = handleEvent ev := by
   cases ev with
   | syscallEvent c => exact absurd rfl (h c)
+  | interrupt => simp only [fl4HandleEvent, handleEvent, htime, fl4CheckBudget_eq_l4v hlimit hmin hcap hconv,
+      fl4MaybeHandleInterrupt_eq_l4v (hgic rfl)]
   | _ => simp only [fl4HandleEvent, handleEvent, htime, fl4CheckBudgetRestart_eq_l4v hlimit hmin hcap hconv,
       fl4CheckBudget_eq_l4v hlimit hmin hcap hconv]
 
@@ -287,10 +294,33 @@ def fl4AcceptedIrqBody (service : SMonad Z Unit) : SMonad Z Unit := do
   let _ ← fl4CheckBudget
   service
 
-/-- l4v's `call_kernel` with `fl4HandleEvent rep`, and FL4's local scheduler
-(`fl4Schedule`, Ext/SchedTail) for `schedule`. -/
+/-- l4v's `preemption_path` with `fl4MaybeHandleInterrupt` (`Ext/IrqSignal`). -/
+def fl4PreemptionPathIrq : SMonad Z Unit := do
+  let ct ← NonDet.gets fun s : State Z => s.curThread
+  let sched ← NonDet.gets (schedulable ct)
+  if sched then do
+    let _ ← checkBudget
+    pure ()
+  else do
+    let csc ← NonDet.gets fun s : State Z => s.curSc
+    let active ← getScActive csc
+    if active
+    then do
+      let consumed ← NonDet.gets fun s : State Z => s.consumedTime
+      chargeBudget consumed false
+    else NonDet.modify fun s : State Z => { s with consumedTime := 0 }
+  fl4MaybeHandleInterrupt true
+
+theorem fl4PreemptionPathIrq_eq_l4v (v2 : config_ARM_GIC_V3 = false) :
+    fl4PreemptionPathIrq (Z := Z) = preemptionPath := by
+  unfold fl4PreemptionPathIrq preemptionPath
+  simp only [fl4MaybeHandleInterrupt_eq_l4v v2]
+
+/-- l4v's `call_kernel` with `fl4HandleEvent rep`, `fl4PreemptionPathIrq` for
+`preemption_path`, and FL4's local scheduler (`fl4Schedule`, Ext/SchedTail) for
+`schedule`. -/
 def fl4CallKernel (limit : Nat) (timer : State Z → Fl4TimerView) (rep : Bool) (ev : Event) : SMonad Z Unit := do
-  let _ ← ExceptT.run <| NonDetE.handleE (fl4HandleEvent rep ev) (fun _ => withoutPreemption preemptionPath)
+  let _ ← ExceptT.run <| NonDetE.handleE (fl4HandleEvent rep ev) (fun _ => withoutPreemption fl4PreemptionPathIrq)
   fl4Schedule limit timer
   fl4FinishAfterSchedule
 

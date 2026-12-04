@@ -482,6 +482,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/Invocation` | the dispatcher: `fl4DecodeInvocation`, `fl4PerformInvocation`, `fl4HandleInvocation` | `Ext/Invocation`, `Ext/VirtDispatch` |
 | `Ext/Reply` | FL4 Reply refill sufficiency and timeout consumed-time IPC | `Ipc_A.do_reply_transfer` |
 | `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
+| `Ext/IrqSignal` | A signalled IRQ is masked and Ack unmasks it whatever the GIC version (`fl4ArchMaskIrqSignal`, `fl4HandleInterrupt`, `fl4MaybeHandleInterrupt`, `fl4InvokeIrqHandler`; `crates/fl4-core/src/interrupt.rs` `handle_interrupt` and `IRQAckIRQ`). l4v masks only without GICv3. `Ext/Invocation` and `Ext/Entry` (the interrupt event and `fl4PreemptionPathIrq`) use them | `ArchInterrupt_A.arch_mask_irq_signal` (in-port, unchanged) |
 | `Ext/Entry` | FL4 event and guest-exit entry, syscall `FaultIP := NextIP - 4`, activation with YieldTo completion before the state dispatch, and the post-activation VCPU check | `Ext/Entry` |
 | `Ext/SchedTail` | Local scheduler model. TCB timers fire before release-queue processing. The domain advance uses the bounded schedule and duration sentinel. Root writes are observed at execution and FPU/VCPU changes at return. The timer compares the computed deadline with the armed and custom timer words. | `Schedule_A` |
 | `Ext/Timer`, `Ext/Tick`, `Ext/TcbSize`, `Ext/IrqNode` | TCB timers, the clock tick, 4 KiB TCBs and FL4's object type numbers (`fl4DataToObjType`), the 5376-IRQ node | copies (gen 2) |
@@ -656,6 +657,10 @@ Resolved in generation 5 (Architect's rulings of generation 4):
 - **`Ext/Timer`**: an armed TCB timer (`Fl4TcbTimer`: deadline, badge) and
   FL4's timer step `fl4Awaken` (fired timers signal through l4v's
   `send_signal`), as on x86; `Ext/SchedTail`'s `fl4Schedule` runs it first.
+- **`Ext/IrqSignal`**: FL4 always masks a signalled IRQ and unmasks it on
+  `IRQAckIRQ`, GICv3 included, where l4v's `arch_mask_irq_signal` does nothing
+  and `arch_invoke_irq_handler` deactivates. `fl4HandleEvent_other` takes
+  `config_ARM_GIC_V3 = false` for the interrupt event.
 - **`Ext/Entry` exits** (`fl4CallKernel`, `fl4CallKernelRunExit`,
   `fl4KernelEntrySyscall`): they schedule with `fl4Schedule limit timer`
   instead of the ported `schedule`, whose `arch_switch_to_thread` runs

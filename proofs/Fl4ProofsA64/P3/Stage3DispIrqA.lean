@@ -7,6 +7,7 @@ Named premises: [P] `VcpuArchKeepsA` (`mask_irq` keeps `AR`).
 -/
 import Fl4ProofsA64.P3.Stage3LiftMachA
 import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.IrqInvokePerformA
 import Fl4ProofsA64.P3.IrqInvokeDispatchA
 open Aeneas Aeneas.Std Result
 
@@ -30,9 +31,15 @@ inductive IrqScopeA (AR : A → HwRootA → Prop) (OS : Set U64) (ar : machine.A
       IrqScopeA AR OS ar s σ fl4_abi.label.IRQAckIRQ len slot blk call don fp buf extra
         (fun σ' => ∃ σ1,
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-          ((), σ') ∈ (Fl4SpecA64.invokeIrqHandler (Z := Unit) (.aCKIrq (BitVec.ofNat 13 irq.val)) σ1).1)
+          ((), σ') ∈ (Fl4SpecA64.fl4InvokeIrqHandler (Z := Unit) (.aCKIrq (BitVec.ofNat 13 irq.val)) σ1).1)
 
 variable {st}
+
+/-- FL4's Ack (`Ext/IrqSignal`, the unmask on every GIC version) has the ported Ack's outcomes. -/
+theorem fl4InvokeIrqHandler_ackA (irq : Fl4SpecA64.Irq) :
+    Fl4SpecA64.fl4InvokeIrqHandler (Z := Unit) (.aCKIrq irq) = Fl4SpecA64.invokeIrqHandler (.aCKIrq irq) :=
+  (archInvokeIrqHandler_ackA irq).symm
+
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -47,7 +54,7 @@ theorem IrqScopeA.sound
   cases h with
   | ack hv _ irq hsl hcov hcap _ _ _ _ _ _ _ hext =>
     obtain ⟨⟨r, s', a'⟩, e, -, σ1, σ2, h1, h2, J2⟩ := spec_existsA (J.irqAckA hv hsl hcov irq extra hext)
-    refine ⟨r, s', a', σ2, ?_, ⟨σ1, h1, h2⟩, A64RelS3.ofJ J2⟩
+    refine ⟨r, s', a', σ2, ?_, ⟨σ1, h1, (congrArg (fun f => ((), σ2) ∈ (f σ1).1) (fl4InvokeIrqHandler_ackA (BitVec.ofNat 13 irq.val))).mpr h2⟩, A64RelS3.ofJ J2⟩
     rw [hcap, decodeIrqHandler_programA]
     exact e
 
