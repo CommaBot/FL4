@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.OuterEntryA
 import Fl4ProofsA64.P3.EpRecvTopA
 import Fl4ProofsA64.P3.NtfnRecvA
+import Fl4ProofsA64.P3.Stage3WakeInvA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -414,6 +415,128 @@ theorem JSyscallA.nbRecvIdleA
         rfl
       rw [run_bind_okA hReply]
       exact lift hspec
+  have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
+  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeZeroA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt
+  refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
+  have := J.bodyOK_badgeA hkc
+  rwa [ct] at this
+
+set_option maxHeartbeats 2000000 in
+/-- **`NBWait` on a notification that is not active** (module docstring). -/
+theorem JSyscallA.nbWaitIdleA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge : U64} {send canReply : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Notification p badge send true)))
+    (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b)
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    HRecvPostA st AR ar hPl.ipa s a m false canReply σ
+      (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
+        σ' = updK σ σ.curThread (.tcb (setReg y badge_register 0))) := by
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  set t := L.curW s with ht_def
+  have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
+  obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
+  have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
+  have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
+  set s' := L.wr s (Endp.regA t layout.reg.BADGE) 0#u64 with hs'
+  set σ' := updK σ (specPtr t) (.tcb (setReg xt badge_register 0)) with hσ'
+  have hx := J.ntfn.at_ntfn hp hk
+  have hst : stOf (L.mem s) p = obj.NTFN_IDLE ∨ stOf (L.mem s) p = obj.NTFN_WAITING := by
+    have h := hx.obj
+    cases ho : x.ntfnObj with
+    | idleNtfn => rw [ho] at h; exact Or.inl (h.1.trans ntfn_consts.1.symm)
+    | waitingNtfn q => rw [ho] at h; exact Or.inr (h.1.trans ntfn_consts.2.1.symm)
+    | activeNtfn b => exact absurd ho (hna b)
+  have hsig : notification.receive_signal st ar s a t p false = ok (s', a) := by
+    have h : notification.receive_signal st ar s a t p false ⦃ q => q = (s', a) ⦄ := by
+      unfold notification.receive_signal
+      step with obj.Ntfn.state.spec as ⟨st0, hst0⟩
+      rw [epState_eq] at hst0
+      have poll : (do
+          let s1 ← obj.Tcb.set_reg st t s layout.reg.BADGE 0#u64
+          ok (s1, a)) ⦃ q => q = (s', a) ⦄ := by
+        refine WP.spec_bind (obj.Tcb.set_reg.spec s t _ _) ?_
+        rintro s1 rfl
+        rw [WP.spec_ok]
+      rcases hst with h | h <;> rw [h] at hst0 <;> subst hst0
+      · rw [if_pos rfl]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact poll
+      · rw [if_neg (by rw [ntfn_consts.1, ntfn_consts.2.1]; decide), if_pos rfl]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact poll
+    obtain ⟨q, hq, e⟩ := spec_existsA h
+    rw [hq, e]
+  -- the bound-thread check
+  have hb : L.mem s (Notif.nBoundA p) = t ∨ L.mem s (Notif.nBoundA p) = 0#u64 := by
+    by_cases h0 : L.mem s (Notif.nBoundA p) = 0#u64
+    · exact Or.inr h0
+    · rcases hbt with h | h
+      · rw [hx.bound, optRef, if_neg h0, ct] at h
+        exact Or.inl (specPtr_inj (Option.some.inj h))
+      · rw [hx.bound, optRef, if_neg h0] at h
+        cases h
+  have hfl : syscall.handle_recv st ar s a false canReply = ok (s', a) := by
+    unfold syscall.handle_recv
+    rw [cur_thread_ok, bind_ok, tcb_reg_eqA, bind_ok]
+    rw [show L.curW s = t from rfl, hcap]
+    simp only [bind_ok, ↓reduceIte]
+    obtain ⟨v, hv, e⟩ := spec_existsA (Notif.obj.Ntfn.bound_tcb.spec (st := st) s p)
+    rw [hv, bind_ok, e]
+    rcases hb with h | h
+    · simp only [h, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
+      exact hsig
+    · simp only [h, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      exact hsig
+  -- the spec
+  have hmem : ((), σ') ∈ (handleRecv (Z := Unit) false canReply σ).1 := by
+    have capReg : (L.mem s (regWA t layout.reg.CAP)).bv = xt.tcbArch.tcbContext.userRegs cap_register := by
+      rw [← r.regs cap_register, regIdxA_capA]; rfl
+    have capRead : NonDet.liftM dataToCptr (asUser (Z := Unit) (specPtr t) (getRegister cap_register)) σ =
+        ({(toBl (L.mem s (regWA t layout.reg.CAP)).bv, σ)}, False) := by
+      unfold NonDet.liftM
+      rw [nd_bind_singleA' (asUser_getRegister_eqA hkt _), ← capReg]
+      rfl
+    have hc0 : (lookupCap (Z := Unit) (specPtr t) (toBl (L.mem s (regWA t layout.reg.CAP)).bv)).run σ =
+        ({(.ok (absCapA (.Notification p badge send true)), σ)}, False) := by
+      have l := post_of_okA (lookup_cap_recv_refinesA (st := st) _ s σ J.j.1.st J.j.1.cv t hthT _) hcap
+      obtain ⟨e, he, hrel⟩ := l
+      cases e with
+      | error _ => exact hrel.elim
+      | ok ac =>
+        obtain rfl : absCapA (.Notification p badge send true) = ac := hrel.2
+        exact he
+    have hc1 : (capFaultOnFailure (ofBl (toBl (L.mem s (regWA t layout.reg.CAP)).bv)) true
+        (lookupCap (Z := Unit) (specPtr t) (toBl (L.mem s (regWA t layout.reg.CAP)).bv))).run σ =
+        ({(.ok (absCapA (.Notification p badge send true)), σ)}, False) := run_handleE_okA hc0
+    have hrecv : ((), σ') ∈ (receiveSignal (Z := Unit) (specPtr t)
+        (absCapA (.Notification p badge send true)) false σ).1 := by
+      rw [show absCapA (.Notification p badge send true) =
+        .notificationCap (specPtr p) badge.bv (rightsOfA send true false false) from rfl,
+        receiveSignal_notActive hk hna]
+      unfold receiveSignalBlocked doNbrecvFailedTransfer
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [nd_bind_one (asUser_setRegister_eq _ _ hkt)]
+      exact Set.mem_singleton _
+    rw [handleRecv, nd_gets_bindSc, ct, nd_bind_oneSc capRead]
+    apply mem_bindA.2
+    refine ⟨(.ok (), σ'), ?_, rfl⟩
+    rw [run_bind_okA hc1]
+    dsimp only [absCapA]
+    have boundRead : (NonDetE.liftE (ε := Fault)
+        (getNtfnObjRef (Z := Unit) Notification.ntfnBoundTcb (specPtr p))).run σ =
+        ({(.ok x.ntfnBoundTcb, σ)}, False) := run_liftEA (getNtfnObjRef_eqA hk _)
+    rw [if_pos (by simp [AllowRecv, rightsOfA]), run_bind_okA boundRead, if_pos (by rwa [ct] at hbt)]
+    unfold NonDetE.liftE
+    rw [ExceptT.run_lift]
+    exact mem_bindA.2 ⟨((), σ'), hrecv, rfl⟩
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeZeroA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt
   refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
