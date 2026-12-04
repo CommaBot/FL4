@@ -158,7 +158,7 @@ theorem J7A.ofUnmFrA {ar : machine.Arch A} {nA : U64} {Z : XSetsA} {H : Heap} {O
     (vk : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       VsKeep st (L.ksb s) Pt s s')
     (h : J7A st (J7R2A st ar nA) Z H OS s σ m) : J7A st (J7R2A st ar nA) Z H OS s' σ' m := by
-  obtain ⟨Pt, Ub, vr, pn, col, cc, vc, da, -, link, vcw, fu, ual, vcu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt, ktab,
+  obtain ⟨Pt, Ub, vr, pn, col, cc, vc, da, -, link, vcw, fu, ual, vcu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt,
     KLv, ktK, hik⟩ := h
   have mem := vk Pt Ub vr
   have tw : ∀ j, L.mem s' (wa (L.ksb s') (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) := fun j => by
@@ -174,7 +174,7 @@ theorem J7A.ofUnmFrA {ar : machine.Arch A} {nA : U64} {Z : XSetsA} {H : Heap} {O
     fun q hq => link q (W.schedPage hq), by rw [W.ksb]; exact vcw, ci ?_ fu, ual, vcu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits,
     R2,
     S1aKtUt.ofRanges kt (fun y hy q b i dv hc => ⟨y, hy, q, b, i, dv,
-      W.back hy hc (fun _ _ _ _ _ _ _ f => by cases f), le_refl _, le_refl _⟩), ktab, KLv, ktK,
+      W.back hy hc (fun _ _ _ _ _ _ _ f => by cases f), le_refl _, le_refl _⟩), KLv, ktK,
     S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep r2 mem, fun y hy R m a c => by
       have c' : capA st s' y = capA st s y := by
         by_cases e' : y = x

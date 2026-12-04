@@ -3,25 +3,24 @@ P3 (aarch64, A64-P3 Stage-3 T3 item G3, part 1): **the `JStage3A → DelIn` adap
 of `handoff/a64-t3-gate1.md`, D rows; the F rows are record fields since record edit #5 and are projected here).
 
 * **`J7UnpA`** / **`J7A.unp`**: the concrete J7 slot `J7A (J7R2A ar n)` unpacked into one named record (`Pt`, `Ub`,
-  the R2 sets and level functions, `KTab` at both level functions, `S1aHiK`).
+  the R2 sets and level functions, `KTab` at the kernel-table level function, `S1aHiK`; record edit #6's `J7R2K`).
 * The state-free rows of `DelS`: `heapWin_p1A` (F1 → A64 P1's `HeapWin`, hence `WinOK`), `JStage3A.winOK`,
   `JStage3A.dcan` (`DCan (OSN OS ksb)` by `OSOK.canon`), `JStage3A.wuApart` (`SysL.ly.kslo` at `WORK_UNITS = 40`),
   `JStage3A.irqOK` (`PlaceA.irq` → `IsSlotA` → J5's `IsSlotA → OS`).
 * `VcOK`: `JStage3A.vcOK` — every field but `os` is derived (`sc`, `fit`, `disj` from `VcH` and `HeapOK`; `ubos` by
-  `UbFr.offOS`; `ubv` from F2; `bcov` from `S1aCase.ts`). **`VcOK.os` (no `OS` slot covers a VCPU word) is NOT
-  derivable from the record** (G3 stop-first, see `JStage3A.vcOK`): `SlotApA.vc` places only the VCPU's `TCB` and
-  `RUN_CALLER` words, and an `OS` slot that is no `IsSlotA` slot (J5: then null) may lie in any `other` object,
-  a VCPU's included (`SlotPlaced`). It is taken as the named hypothesis `hvos` [J-open, ruling requested].
+  `UbFr.offOS`; `ubv` from F2; `bcov` from `S1aCase.ts`). `VcOK.os` (no `OS` slot covers a VCPU word) was not
+  derivable from the record (G3 stop-first: `SlotApA.vc` places only the VCPU's `TCB` and `RUN_CALLER` words, and an
+  `OS` slot that is no `IsSlotA` slot may lie in any `other` object); it is record edit #6's field `vcOS`.
 * `VcTy`: `JStage3A.vcTy` (`obj` from `VcH` + `VcRunA.vtcb` / `.vcpu`, `bnd` / `run` from `VcRunA`, `usr` by
   `UbFr.usrW`, `buf` from F2's `FrUb` (`runBuf_ofFrUbA`), `ks` from J7's `schedApart`).
 * `IrqN`: `JStage3A.irqN` (`IrqRelA.node`, the IRQ slot's one-slot CNode (`PlaceA.irq`, `StateRelA.cnode`) and
   `SInvXA.irqN.slot`: the spec slot is null or a notification cap, so the related FL4 cap is).
 * **`JStage3A.delIn`**: A64 P1's `DelIn` at the record's heap, `OS`, `Z.V`, J7's `Ub` / `Pt`, `K := S2Q` and the
   R2 typing `VsTyR … ∧ S2TyR …` at the active pool set (as `w0_delIn` / `w1_delIn`), from the record, J5A / J7A,
-  [P] `P0.ArchTotal ar`, [P] `ArchPlat ar` (`n = hPl.ipa`) and `hvos`.
+  [P] `P0.ArchTotal ar` and [P] `ArchPlat ar` (`n = hPl.ipa`).
 
-Named premises: [P] `P0.ArchTotal`, [P] `ArchPlat` (as the boot witnesses); **`hvos` (open, G3 stop-first)**. New
-module; no existing statement changed.
+Named premises: [P] `P0.ArchTotal`, [P] `ArchPlat` (as the boot witnesses). New module; no existing statement
+changed.
 -/
 import Fl4ProofsA64.P3.Stage3J5A
 import Fl4ProofsA64.P3.Stage3Rec5A
@@ -64,7 +63,6 @@ structure J7UnpA {A : Type} (ar : machine.Arch A) (n : U64) (Z : XSetsA) (H : He
   vu : ∀ b, VcW Z.V b → b ∉ Ub
   r2 : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s
   sep : S1aKtUt st OS Kt s
-  kt : KTab ar Kt Lv
   ktK : KTab ar Kt KLv
   hiK : S1aHiK st OS Kt KLv s
 
@@ -73,10 +71,10 @@ theorem J7A.unp {A : Type} {ar : machine.Arch A} {n : U64} {Z : XSetsA} {H : Hea
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (h : J7A st (J7R2A st ar n) Z H OS s σ m) :
     ∃ Pt Ub Pp Tb Hr Te Kt : Set U64, ∃ Lv Re bits KLv : U64 → Nat,
       J7UnpA st ar n Z H OS s Pt Ub Pp Tb Hr Te Kt Lv Re bits KLv := by
-  obtain ⟨Pt, Ub, vr, pn, col, cc, vcc, df, h511, sp, ks, fu, al, vu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, sep, kt,
+  obtain ⟨Pt, Ub, vr, pn, col, cc, vcc, df, h511, sp, ks, fu, al, vu, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, sep,
     KLv, ktK, hiK⟩ := h
   exact ⟨Pt, Ub, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, KLv,
-    ⟨vr, pn, col, cc, vcc, df, h511, sp, ks, fu, al, vu, r2, sep, kt, ktK, hiK⟩⟩
+    ⟨vr, pn, col, cc, vcc, df, h511, sp, ks, fu, al, vu, r2, sep, ktK, hiK⟩⟩
 
 /-! ## Generic lemmas -/
 
@@ -270,14 +268,13 @@ theorem JStage3A.irqN (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
 theorem JStage3A.delIn {ar : machine.Arch A} {Pt Ub Pp' Tb' Hr Te Kt : Set U64} {Lv' Re bits KLv : U64 → Nat}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (W : J7UnpA st ar hPl.ipa Z H OS s Pt Ub Pp' Tb' Hr Te Kt Lv' Re bits KLv)
-    (hvos : ∀ b, VcW Z.V b → ¬ InOS OS b) :
+    (W : J7UnpA st ar hPl.ipa Z H OS s Pt Ub Pp' Tb' Hr Te Kt Lv' Re bits KLv) :
     DelIn st ar H Z.Cs OS Z.V Ub Pt S2Q
       (fun q => VsTyR st (L.ksb s) (PoolSet st Pp' s) ∅ Tb' Lv' q ∧
         S2TyR st hPl.ipa (PoolSet st Pp' s) Hr Te Re bits q) s :=
   have R := HiDelTyR.ofR2 W.r2
   have hH := J.sys.ent.heap
-  have V := J.vcOK W hvos
+  have V := J.vcOK W J.vcOS
   { del := ⟨hA, hH, J.sys.ent.os, J.ap.sca, V, fun _ hy => hy.1, J.dcan,
       fun b hb => (UbFr.omega hH W.cc.fo W.cc.uf W.al b hb).1, W.vr, J.wuApart, J.irqOK, J.ap.irqSt⟩
     fin := finKT_s2R hA hPl W.vr R.pools R.tables R.granules R.high R.stage2

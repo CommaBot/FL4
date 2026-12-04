@@ -316,7 +316,7 @@ theorem smp.remote_tcb_stall.dfS (hA : P0.ArchTotal ar) (s : S) (a : A) (t : obj
   rintro ⟨s', a'⟩ hr
   simp only [WP.uncurry'_pair] at hr ⊢
   obtain ⟨⟨h1, -, ec, -, -, f, -, w⟩, -, l⟩ := hr
-  exact ⟨h1, ec, f, w.mono fun b ⟨o, ho, h88, e⟩ => Or.inr (Or.inl ⟨_, q.cur, o, ho, h88, e⟩), l⟩
+  exact ⟨h1, ec, f, w.mono fun b ⟨o, ho, h88, _, e⟩ => Or.inr (Or.inl ⟨_, q.cur, o, ho, h88, e⟩), l⟩
 
 /-- **The restart** `set_thread_state t TS_RESTART` of a runnable thread: `BlkOK`, a `K8` footprint with no SC, and
 the frame `tc t 3328`. -/

@@ -96,7 +96,7 @@ theorem schedcontext.bind_ntfn.ko (s : S) (c n : U64) (h : BlkOK st T Cs Ω H Sg
 
 /-- The current node's words (but its debug head) are `KO` words. -/
 theorem NodeW.ko {s : S} {b : U64} (hc : L.cpu s ∈ Cs) (h : NodeW st s b) : KO st T Cs Ω H Sg Scs Z s b := by
-  obtain ⟨o, ho, h88, rfl⟩ := h
+  obtain ⟨o, ho, h88, -, rfl⟩ := h
   exact Or.inl (kw_node hc ho h88)
 
 /-- **`bind_ntfn`** of an SC and a notification bound to nothing. -/
@@ -284,7 +284,7 @@ theorem IpiW.nodeW {s s1 s' : S} (hN : NodePlaced st T s (L.cpu s)) (hk : L.ksb 
   rcases h with rfl | ⟨o, v, ho, rfl⟩
   · exact WritesIn.refl _ _
   · rw [hc, nodeAt_of_ksb hk]
-    exact (writesIn_wr (nodeAt_aligned hN (by omega) (by omega))).mono fun b e => ⟨o, by omega, by omega, e⟩
+    exact (writesIn_wr (nodeAt_aligned hN (by omega) (by omega))).mono fun b e => ⟨o, by omega, by omega, by omega, e⟩
 
 /-- `remote_tcb_stall` from `BXI`. -/
 theorem smp.remote_tcb_stall.bxi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)

@@ -28,10 +28,13 @@ structure SchedValidA (σ : Fl4SpecA64.State Unit) : Prop where
   /-- When resuming a non-idle current thread, the current SC is active and the thread is not in the release queue
   (`ct_not_in_release_q`). -/
   act : σ.schedulerAction = .resumeCurThread → σ.curThread ≠ σ.idleThread →
-    ScActiveAtA σ σ.curSc ∧ σ.curThread ∉ σ.releaseQueue
+    (∃ x sc, σ.kheap σ.curThread = some (.tcb x) ∧ x.tcbSchedContext = some sc ∧ ScActiveAtA σ sc) ∧
+      σ.curThread ∉ σ.releaseQueue
   /-- A blocked thread's bound SC is active. -/
   blk : ∀ t x sc, σ.kheap t = some (.tcb x) → BlockedTsA x.tcbState = true → x.tcbSchedContext = some sc →
     ScActiveAtA σ sc
+  /-- (record edit #6, F8(d)) Release-queue threads have an active SC (`valid_release_q`). -/
+  rls : ∀ t ∈ σ.releaseQueue, ∃ x sc, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = some sc ∧ ScActiveAtA σ sc
 
 /-- `SchedValidA` across a step keeping the scheduler globals, the SC objects, and every TCB's state and SC. -/
 theorem SchedValidA.congr {σ σ' : Fl4SpecA64.State Unit} (h : SchedValidA σ)
@@ -45,18 +48,23 @@ theorem SchedValidA.congr {σ σ' : Fl4SpecA64.State Unit} (h : SchedValidA σ)
       x'.tcbSchedContext = x.tcbSchedContext) :
     SchedValidA σ' := by
   have act : ∀ p, ScActiveAtA σ p → ScActiveAtA σ' p := fun p ⟨y, k, e, a⟩ => ⟨y, k, hsc p y k e, a⟩
-  refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x' sc e1 e2 e3 => ?_⟩
+  refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x' sc e1 e2 e3 => ?_, fun t ht => ?_⟩
   · rw [hq] at hm
     obtain ⟨⟨x, sc, e, es, a⟩, n⟩ := h.rq d p t hm
     obtain ⟨x', e', es'⟩ := hf t x e
     exact ⟨⟨x', sc, e', es'.trans es, act _ a⟩, by rw [hr]; exact n⟩
   · rw [ha] at e1
     rw [hc, hi] at e2
-    obtain ⟨a, n⟩ := h.act e1 e2
-    rw [hs, hc, hr]
-    exact ⟨act _ a, n⟩
+    obtain ⟨⟨x, sc, e, es, a⟩, n⟩ := h.act e1 e2
+    obtain ⟨x', e', es'⟩ := hf _ x e
+    rw [hc, hr]
+    exact ⟨⟨x', sc, e', es'.trans es, act _ a⟩, n⟩
   · obtain ⟨x, e, es, ec⟩ := ht t x' e1
     exact act _ (h.blk t x sc e (es ▸ e2) (ec ▸ e3))
+  · rw [hr] at ht
+    obtain ⟨x, sc, e, es, a⟩ := h.rls t ht
+    obtain ⟨x', e', es'⟩ := hf t x e
+    exact ⟨x', sc, e', es'.trans es, act _ a⟩
 
 theorem SchedValidA.ofSlot {σ σ' : Fl4SpecA64.State Unit} (h : SchedValidA σ) (HS : SpecSlotA σ σ') :
     SchedValidA σ' := by

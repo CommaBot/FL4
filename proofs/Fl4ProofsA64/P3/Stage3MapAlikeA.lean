@@ -151,6 +151,9 @@ theorem IdleAnchorOffA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA s
 theorem UtBlk39A.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : UtBlk39A st OS s) :
     UtBlk39A st OS s' := fun u hu q b fi d hc => o u hu q b fi d ((hM u hu).back_eq (e := .Untyped q b fi d) trivial hc)
 
+theorem UtWinCapA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : UtWinCapA st OS s) :
+    UtWinCapA st OS s' := fun u hu q b fi hc => o u hu q b fi ((hM u hu).back_eq (e := .Untyped q b fi false) trivial hc)
+
 theorem UtZombieA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : UtZombieA st OS s) :
     UtZombieA st OS s' := fun u hu p t n hc => o u hu p t n ((hM u hu).back_eq (e := .Zombie p t n) trivial hc)
 
@@ -196,6 +199,13 @@ theorem DevFrDisjA.mapA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u 
   obtain ⟨h1, dev, pg, h2⟩ := h y hy p size rights m0 e0 a0 v0 hc0 k hk
   exact ⟨h1, dev, pg, dp _ _ _ h2⟩
 
+theorem UserFrSpecA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
+    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := by
+  intro y hy p size rights mapped ept asid va hc
+  obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
+  exact dp _ _ _ (h y hy p size rights m0 e0 a0 v0 hc0)
+
 theorem SpecZeroFreeA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (h : SpecZeroFreeA st OS s σ) :
     SpecZeroFreeA st OS s' σ' := fun a hf => by rw [um]; exact h a (UtFreeA.mapBack hM hf)
@@ -228,7 +238,8 @@ theorem DeadA.mapBack {k : DKindA} {p : U64} (hM : ∀ u ∈ OS, MapAlikeA (capA
 theorem DeadExtA.mapA {Z Z' : XSetsA} {Rp : Set U64} {stack : U64 → List U64} {σ σ' : Fl4SpecA64.State Unit}
     (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (HS : SpecSlotA σ σ') (eV : Z'.V = Z.V)
     (eC : Z'.C = Z.C) (eT : Z'.T = Z.T)
-    (tw : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) (h : DeadExtA st Z OS Rp stack s σ) :
+    (tw : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (vw : ∀ v ∈ Z.V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) (h : DeadExtA st Z OS Rp stack s σ) :
     DeadExtA st Z' OS Rp stack s' σ' where
   vcpu := fun v hv hd x hx => by
     rw [eV] at hv
@@ -242,6 +253,10 @@ theorem DeadExtA.mapA {Z Z' : XSetsA} {Rp : Set U64} {stack : U64 → List U64} 
     rw [eT] at ht
     rw [tw t ht]
     exact h.tvcpu t ht (DeadA.mapBack hM hd)
+  vcDeadRun := fun v hv hd => by
+    rw [eV] at hv
+    rw [vw v hv]
+    exact h.vcDeadRun v hv (DeadA.mapBack hM hd)
 
 theorem SpecFreeA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (HS : SpecSlotA σ σ') (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)

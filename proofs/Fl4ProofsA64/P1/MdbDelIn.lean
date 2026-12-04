@@ -134,7 +134,7 @@ theorem vsk_sts {kb : U64} (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s s' : S}
 /-- **The current core's node words keep every `VsR` word** (off `Ω`). -/
 theorem vsk_node {kb : U64} (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s s' : S}
     (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) (hw : WritesIn st s s' (NodeW st s)) : VsKeep st kb Pt s s' :=
-  VsKeep.of_w hR.al hw fun b hb ⟨o, ho, _, e⟩ =>
+  VsKeep.of_w hR.al hw fun b hb ⟨o, ho, _, _, e⟩ =>
     out_ne_node (q.omega _ (hR.om b hb)) q.cur (q.nodes _ q.cur) ho (by rw [e])
 
 end st

@@ -436,9 +436,19 @@ theorem w1_heapWinA {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCa
   · rw [show (2 : Nat) ^ (HKind.sc 7).bits = 128 by simp [HKind.bits]]; omega
   · rw [show (2 : Nat) ^ (HKind.other 12).bits = 4096 by simp [HKind.bits]]; omega
 
+/-- (record edit #6, item 12) A root frame page of `w1` is a spec non-device small data page. -/
+theorem w1KA_frA {kb ib now mt sl : U64} {nc : Nat} {p : U64} (hp : FrPg p.val) :
+    w1KA kb ib nc now mt sl (specPtr p) = some (.archObj (.dataPage false .armSmallPage)) := by
+  have hT : p ∉ w1Tb := fun h => by have := w1Tb_val h; unfold FrPg at hp; omega
+  unfold w1KA
+  rw [fl4Ptr_specPtr, if_neg (by unfold FrPg at hp; omega), if_neg (by unfold FrPg at hp; omega),
+    if_neg (by unfold FrPg at hp; omega), if_neg (by unfold FrPg at hp; omega), if_neg hT, if_pos hp]
+
 /-- **F8 at `w0`** (vacuous: empty queues, the idle thread current, no blocked thread). -/
 theorem boot_schedValidA (kb ib : U64) (nc : Nat) (now mt : U64) : SchedValidA (bootSA kb ib nc now mt) := by
-  refine ⟨fun d p t h => ?_, fun _ h => absurd rfl h, fun t x c e1 e2 _ => ?_⟩
+  refine ⟨fun d p t h => ?_, fun _ h => absurd rfl h, fun t x c e1 e2 _ => ?_, fun t h => ?_⟩
+  rotate_right
+  · change t ∈ ([] : List _) at h; cases h
   · change t ∈ ([] : List _) at h; cases h
   · change bootKA kb ib nc now mt t = _ at e1
     unfold bootKA at e1
@@ -448,7 +458,9 @@ theorem boot_schedValidA (kb ib : U64) (nc : Nat) (now mt : U64) : SchedValidA (
 /-- **F8 at `w1`** (vacuous: empty queues, a switch pending, no blocked thread). -/
 theorem w1_schedValidA (kb ib : U64) (nc : Nat) (now mt sl : U64) (uw : U64 → U64) :
     SchedValidA (w1SUA kb ib nc now mt sl uw) := by
-  refine ⟨fun d p t h => ?_, fun e _ => ?_, fun t x c e1 e2 _ => ?_⟩
+  refine ⟨fun d p t h => ?_, fun e _ => ?_, fun t x c e1 e2 _ => ?_, fun t h => ?_⟩
+  rotate_right
+  · change t ∈ ([] : List _) at h; cases h
   · change t ∈ ([] : List _) at h; cases h
   · change Fl4SpecA64.SchedulerAction.switchThread _ = .resumeCurThread at e
     cases e
@@ -612,6 +624,16 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       zwf := fun y hy p zt n h => by
         rw [nul y ((Set.ext_iff.1 (bootOS_eq hL hK) y).1 hy)] at h; cases h
       schedValid := boot_schedValidA _ _ _ _ _
+      utWin := fun u hu q b fi hc => by rw [nul u hu] at hc; cases hc
+      vcBack := fun v h => absurd h (Set.notMem_empty _)
+      runBack := fun t ht h0 => by
+        obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+        exact absurd ((W (runVcpuA t) 3672 (by norm_num) (by norm_num)
+          (field_val (TP t ht) (K := 3672#u64) (by decide))).trans (by simp [tcbW])) h0
+      vcSnap := VcpuStateSnapA.empty _ _
+      vcOS := fun b ⟨v, hv, _⟩ => absurd hv (Set.notMem_empty _)
+      userFr := fun u hu _ _ _ _ _ _ _ h => by rw [nul u hu] at h; cases h
+      bfSpec := fun _ h => absurd h (Set.notMem_empty _)
       vcSym1 := fun t ht h0 => by
         obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
         exact absurd ((W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
@@ -663,7 +685,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
     · rcases h with ((h | h) | h) | h <;> exact absurd h (Set.notMem_empty _)
     · rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
   · refine ⟨fun v h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _), fun i p h => ?_,
-      fun t ht _ => ?_⟩
+      fun t ht _ => ?_, fun v h => absurd h (Set.notMem_empty _)⟩
     · simp [bootSA, Fl4SpecA64.initASt] at h
       cases h
     · obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
@@ -868,6 +890,24 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       zwf := fun y hy p zt n h =>
         absurd h (w1_no_zombie P ((Set.ext_iff.1 (w1OS_eqA hL hK P) y).1 hy) p zt n)
       schedValid := w1_schedValidA _ _ _ _ _ _ _
+      utWin := fun u hu q b fi hc => by
+        obtain ⟨-, rfl, rfl, -, -⟩ := w1_ut P hu hc
+        have e1 := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+        have e2 : (bwv 18446605535244451840).val = 18446605535244451840 := bwv_val (by norm_num)
+        have e3 : (20#u64 : U64).val = 20 := rfl
+        rw [e1, e2, e3]; norm_num
+      vcBack := fun _ h => (e _ h).elim
+      runBack := fun t ht h0 => absurd (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
+      vcSnap := ⟨fun _ h => (e _ h).elim⟩
+      vcOS := fun b ⟨v, hv, _⟩ => (e _ hv).elim
+      userFr := fun y hy p size rights mapped ept asid va hc => by
+        obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
+        exact w1KA_frA hF
+      bfSpec := fun bp h => by
+        change bp ∈ ({(bwv 18446604435733225472, specPtr (bwv 18446604435733225472))} :
+          Set (U64 × Fl4SpecA64.Word)) at h
+        rw [Set.mem_singleton_iff] at h
+        subst h; rfl
       vcSym1 := fun t ht h0 => absurd (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
       runVcpu := fun t ht h0 => absurd (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
       vcSym2 := fun _ h => (e _ h).elim
@@ -923,7 +963,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       · exact (e _ h).elim
       · exact (e _ h).elim
     · rcases h with h | h <;> exact (e _ h).elim
-  · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_, fun t ht _ => ?_⟩
+  · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_, fun t ht _ => ?_,
+      fun v h => (e _ h).elim⟩
     swap
     · have ht' : t ∈ (w1H 18446603337294938112#u64 18446603338368679936#u64 128).tcbs := by rw [J.tcbs]; exact ht
       exact w1_tvcpuA P ht' (TP t ht)

@@ -295,7 +295,8 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   exact JStage3A.of_slotWA (symL := ar.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := Z.G) J w HS hms hoff ar.sysl jx sinv
     (ObjAllocA.mapA hMs (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs J.idleAnchor)
     ar.bufCover ar.bufNative
-    (DeadExtA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs HS rfl rfl rfl tw J.deadExt)
+    (DeadExtA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs HS rfl rfl rfl tw
+      (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl)))) J.deadExt)
     (SpecFreeA.mapA hMs HS hcdt horig J.specFree) (UtBlk39A.mapA hMs J.utBlk) ar.unmPt
     (SpecZeroFreeA.mapA hMs um J.specZero) (fun sl h => J.origLive sl (by rw [← horig]; exact h)) nul
     (FrBaseApartA.mapA hMs J.frBase)
@@ -312,6 +313,8 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
+    (UtWinCapA.mapA hMs J.utWin)
+    (UserFrSpecA.mapA hMs (fun p dev pg h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J.userFr)
     j5 ar.j7
 
 end

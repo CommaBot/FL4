@@ -38,11 +38,12 @@ section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 
 /-- **The `S1aR2` / `S1aKtUt` / `KTab` part of J7** at the page-table pages `Pt`, the platform's address width `n` and
-the machine arch `ar` (Architect 14:07Z): `KTab ar Kt Lv` is A64 P1's [P] fact that the kernel TTBR1 level-0 table
+the machine arch `ar` (Architect 14:07Z; record edit #6: `J7R2K`, the conjunct `KTab ar Kt Lv` at R2's own level
+function dropped, the P1 step does not re-establish it): `KTab ar Kt KLv` is A64 P1's [P] fact that the kernel TTBR1 level-0 table
 descriptors name tables of `Kt`. -/
 def J7R2A {A : Type} (ar : machine.Arch A) (n : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
-    S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv ∧
+    S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s ∧
     ∃ KLv : U64 → Nat, KTab ar Kt KLv ∧ S1aHiK st OS Kt KLv s
 
 /-- **The boot-arch condition of the boot witnesses** (`KTab.empty`'s hypothesis): no kernel TTBR1 level-0 entry is a
@@ -135,7 +136,7 @@ theorem w0_J7A {A : Type} (ar : machine.Arch A) (hKT : NoKtDescA ar) (P : BootLa
     CapInv.empty (fun v h => by cases h) nul, CapInv.empty (fun _ _ _ _ _ _ _ h => by cases h) nul,
     HiCap511.ofNoHv (fun y hy p mp a h => by rw [nul y hy] at h; cases h), ?_,
     fun b hb => ?_, CapInv.empty (FrUbP.null _) nul, fun _ h => h.elim, fun _ _ h => h.elim,
-    Pp, ∅, ∅, ∅, ∅, _, _, _, R2, sep, KTab.empty (fun _ => 0) hKT, fun _ => 0, KTab.empty _ hKT,
+    Pp, ∅, ∅, ∅, ∅, _, _, _, R2, sep, fun _ => 0, KTab.empty _ hKT,
     ⟨fun _ h => h.elim, fun y hy _ _ _ c => by rw [nul y hy] at c; cases c⟩⟩
   · exact ⟨S1aCase.boot hZ (boot_slotPlaced P) boot_tcbSlots,
       KsBridge.boot (bootH_ksOff P) (boot_slotKs P) vr, NtOffU.empty _, fun _ _ _ h => h.elim, VcH.empty _⟩
@@ -223,11 +224,7 @@ theorem w1_J7A_full {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n 
       (w1S kb ib nc r now mt sl uw) σ m := by
   obtain ⟨Pp, R2, sep, hik⟩ := w1K_s1aStepEntryK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
     (fun _ => 0) (fun _ => 0) (fun _ => 1) n
-  have kt : KTab (w1Ar ar) {bwv KTb} (Function.update w1Lv (bwv KTb) 1) := by
-    refine ⟨fun a i e hi he h3 => ?_⟩
-    obtain ⟨h1, -⟩ := (w1Ar_ktab ar).l0 a i e hi he h3
-    exact ⟨h1, by rw [Set.mem_singleton_iff.1 h1]; simp⟩
-  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep, kt, _, w1Ar_ktab ar, hik⟩
+  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep, _, w1Ar_ktab ar, hik⟩
 
 end boot
 

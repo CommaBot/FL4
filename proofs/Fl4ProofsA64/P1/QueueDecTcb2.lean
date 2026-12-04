@@ -382,9 +382,9 @@ theorem Stalled.stall {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) 
   refine ⟨hb2, ea.trans h1.act, ec.trans h1.cur, ecs.trans h1.csc,
     fun z hz K hK hK8 => (fld z hz K hK hK8).trans (h1.fld z hz K hK hK8), ?_⟩
   refine (h1.node.trans wn).mono fun b hb => ?_
-  rcases hb with hb | ⟨o, ho, h88, e⟩
+  rcases hb with hb | ⟨o, ho, h88, h8, e⟩
   · exact hb
-  · exact ⟨o, ho, h88, by rw [e, h1.node.2.1, nodeAt_of_ksb h1.node.1]⟩
+  · exact ⟨o, ho, h88, h8, by rw [e, h1.node.2.1, nodeAt_of_ksb h1.node.1]⟩
 
 set_option maxHeartbeats 2000000 in
 theorem tcb.copy_registers.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {s : S} {a : A}

@@ -107,6 +107,7 @@ theorem DeadExtA.vsA {Z : XSetsA} {OS Rp : Set U64} {stack : U64 → List U64} {
   reply := h.reply
   asid := fun i p hh hd => h.asid i p (HS.asid _ _ hh) hd
   tvcpu := h.tvcpu
+  vcDeadRun := h.vcDeadRun
 
 theorem SpecFreeA.vsA {OS : Set U64} {s : S} (HS : VsSpecA σ σ') (h : SpecFreeA st OS s σ) :
     SpecFreeA st OS s σ' where
@@ -314,7 +315,9 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     F.jx F.sys F.vsOk F.sq F.poolOff sinv
     (ObjAllocA.mapA hMs' (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs' J.idleAnchor)
     F.bufCover F.bufNative
-    (DeadExtA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' HS rfl rfl rfl tw J.deadExt |>.vsA F.HS)
+    (DeadExtA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' HS rfl rfl rfl tw
+      (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
+        (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))) J.deadExt |>.vsA F.HS)
     ((SpecFreeA.mapA hMs' HS hcdt horig J.specFree).vsA F.HS) (UtBlk39A.mapA hMs' J.utBlk) F.unmPt
     (SpecZeroFreeA.mapA hMs' um2 J.specZero) (fun sl h => J.origLive sl (by rw [← horig']; exact h)) nul
     (FrBaseApartA.mapA hMs' J.frBase) (DevFrDisjA.mapA hMs' hdp' J.devFr)
@@ -333,6 +336,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       (hoff _ (.vcpu v _ hv (Or.inl rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩)))
     (J.vcSym2.keepA J.vcRun (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
       (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))) twR)
+    (UtWinCapA.mapA hMs' J.utWin) (UserFrSpecA.mapA hMs' hdp' J.userFr)
     j5 F.j7
   exact ⟨s2, σ2, s', a', σ', hw, P, Ac', hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin, hQ⟩
 

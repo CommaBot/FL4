@@ -25,7 +25,7 @@ is in `QueueFinal`. -/
 
 /-- The current node's words (but its debug head) are `Cur0W` words. -/
 theorem NodeW.cur0w {s : S} {b : U64} (hc : L.cpu s ∈ Cs) (h : NodeW st s b) : Cur0W st T Cs Ω H Sg Scs Z s b := by
-  obtain ⟨o, ho, h88, rfl⟩ := h
+  obtain ⟨o, ho, h88, -, rfl⟩ := h
   exact Or.inl (kw_node hc ho h88)
 
 /-- The CDT placement facts (P3's: cap slots, `valid_caps`, `valid_mdb`). -/

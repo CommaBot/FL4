@@ -194,9 +194,10 @@ def CapOK (st : machine.Store S) [L : LawfulStore st] (T Rp Scs Nt : Set U64) (H
   CapTyped H Rp Nt c ∧ (∀ p, c = .Thread p → p ∈ T) ∧
     (∀ p b, c = .SchedContext p b → p ∈ Scs ∧ p ≠ 0#u64 ∧ L.mem s (scTcbA p) ≠ L.idleW s)
 
-/-- The words of the current core's node (where `remote_tcb_stall` writes). -/
+/-- The words of the current core's node (where `remote_tcb_stall` writes). (A64-P3 record edit #6, approved merged-
+statement edit: `IDLE_THREAD` (offset 8, never written after boot) excluded; the stall writes offsets 120 / 128 only.) -/
 def NodeW (st : machine.Store S) [L : LawfulStore st] (s : S) (b : U64) : Prop :=
-  ∃ o : U64, o.val < 4288 ∧ o.val ≠ 88 ∧ b = L.nodeAt s (L.cpu s) o
+  ∃ o : U64, o.val < 4288 ∧ o.val ≠ 88 ∧ o.val ≠ 8 ∧ b = L.nodeAt s (L.cpu s) o
 
 /-- What `decode_invocation` may assume: the invariants, the current SC is
 active, the invoked and the extra caps are typed (the extra caps also after writes

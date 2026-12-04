@@ -188,6 +188,10 @@ theorem UtBlk39A.derivA (o : UtBlk39A st OS s) : UtBlk39A st OS s' := fun u hu q
   obtain ⟨v, hv, fi0, e, -⟩ := F.untyped hu hc
   exact o v hv q b fi0 d e
 
+theorem UtWinCapA.derivA (o : UtWinCapA st OS s) : UtWinCapA st OS s' := fun u hu q b fi hc => by
+  obtain ⟨v, hv, fi0, e, -⟩ := F.untyped hu hc
+  exact o v hv q b fi0 e
+
 theorem UtZombieA.derivA (o : UtZombieA st OS s) : UtZombieA st OS s' := fun u hu p t n hc => by
   obtain ⟨v, hv, e⟩ := F.fixed hu (e := .Zombie p t n) trivial (by simp) hc
   exact o v hv p t n e
@@ -243,6 +247,14 @@ theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :
   rw [dz.ptr, dy.ptr]
   exact h y0 hy0 z0 hz0 fy (dz.rngKey.1 kz)
 
+theorem UserFrSpecA.derivA {σ σ' : Fl4SpecA64.State Unit}
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
+    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := by
+  intro y hy p size rights mapped ept asid va hc
+  obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
+  obtain ⟨r0, m0, e0, a0, v0, e⟩ := d.frame_back rfl
+  exact dp _ _ _ (h v hv p size r0 m0 e0 a0 v0 e)
+
 theorem DevFrDisjA.derivA {H : Heap} {σ σ' : Fl4SpecA64.State Unit}
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (h : DevFrDisjA st H OS s σ) : DevFrDisjA st H OS s' σ' := by
@@ -263,7 +275,8 @@ theorem DeadA.derivBack {k : DKindA} {p : U64} (hd : DeadA st OS k s' p) : DeadA
 
 theorem DeadExtA.derivA {Z Z' : XSetsA} {Rp : Set U64} {stack : U64 → List U64} {σ σ' : Fl4SpecA64.State Unit}
     (HS : SpecSlotA σ σ') (eV : Z'.V = Z.V) (eC : Z'.C = Z.C) (eT : Z'.T = Z.T)
-    (tw : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) (h : DeadExtA st Z OS Rp stack s σ) :
+    (tw : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (vw : ∀ v ∈ Z.V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) (h : DeadExtA st Z OS Rp stack s σ) :
     DeadExtA st Z' OS Rp stack s' σ' where
   vcpu := fun v hv hd x hx => by
     rw [eV] at hv
@@ -277,6 +290,10 @@ theorem DeadExtA.derivA {Z Z' : XSetsA} {Rp : Set U64} {stack : U64 → List U64
     rw [eT] at ht
     rw [tw t ht]
     exact h.tvcpu t ht (DeadA.derivBack F hd)
+  vcDeadRun := fun v hv hd => by
+    rw [eV] at hv
+    rw [vw v hv]
+    exact h.vcDeadRun v hv (DeadA.derivBack F hd)
 
 /-- **J3 across a derivation.** The new CDT edges and original flags are old ones or sit at slots of existing
 objects. -/
@@ -382,7 +399,8 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   exact JStage3A.of_slotWA (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
     (ObjAllocA.derivA F (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.derivA F J.idleAnchor)
     bufCover bufNative
-    (DeadExtA.derivA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw J.deadExt)
+    (DeadExtA.derivA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw
+      (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl)))) J.deadExt)
     (SpecFreeA.derivA F HS hcdt horig J.specFree) (UtBlk39A.derivA F J.utBlk) unmPt
     (SpecZeroFreeA.derivA F um J.specZero) origLive nullOrig
     (FrBaseApartA.derivA F J.frBase) (DevFrDisjA.derivA F dp J.devFr) (FinCovA.ofWfA J.finCov HS W)
@@ -396,6 +414,7 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
+    (UtWinCapA.derivA F J.utWin) (UserFrSpecA.derivA F dp J.userFr)
     j5 j7
 
 end

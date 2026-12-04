@@ -122,6 +122,8 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
       ∃ p len, Z.th p = some (.other len) ∧ p.val ≤ (fl4Ptr x).val ∧ (fl4Ptr x).val < p.val + len)
     (har : AR a' Z.hw) (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b) (bufAl : UtBufAlA Z.T σ')
+    (hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      ¬ BufW Bf (core.num.U64.wrapping_add v o))
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
@@ -143,7 +145,7 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
-  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) J J.bufXOffA hXvs bufAl w HS SSz (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
+  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := hXvc) J J.bufXOffA hXvs bufAl w HS SSz (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
     reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7
 
 end

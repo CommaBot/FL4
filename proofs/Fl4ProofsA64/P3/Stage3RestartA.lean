@@ -221,7 +221,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       subst hb; exact Or.inr (stA_tcbStepWA (fun t ht => J.sr.core.tcbs t ht) htZ)
   have j7 : J7A st (J7R2A st ar nA) Z H OS (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (stUpdA σ σ.curThread x .restart) m := by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut, KT,
+    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut,
       KLv, ktK, hik⟩ := J.j7
     have vsr : VsKeep st (L.ksb s) Pt s (L.wr s (stA (L.curW s)) sched.TS_RESTART) := fun b hb => by
       refine w.mem_eq (vr.al _ hb) ?_
@@ -238,7 +238,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
       HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p ?_,
       by rw [kb]; exact vcw, FrUb.keepO fu osk, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KT, KLv, ktK,
+      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk, KLv, ktK,
       S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep R2 vsr, fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
     · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
       exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)
@@ -297,17 +297,22 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       simp [stUpdA, setObjA]
     have sc : ∀ p, ScActiveAtA σ p → ScActiveAtA (stUpdA σ σ.curThread x .restart) p := fun p ⟨y, k, e, act⟩ =>
       ⟨y, k, by rw [same p fun h => (by rw [h, hk] at e; cases e)]; exact e, act⟩
-    refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x' c e1 e2 e3 => ?_⟩
-    · obtain ⟨⟨y, c, e, es, act⟩, nr⟩ := J.schedValid.rq d p t hm
-      refine ⟨?_, nr⟩
+    have tcbAct : ∀ t, (∃ y c, σ.kheap t = some (.tcb y) ∧ y.tcbSchedContext = some c ∧ ScActiveAtA σ c) →
+        ∃ y c, (stUpdA σ σ.curThread x .restart).kheap t = some (.tcb y) ∧ y.tcbSchedContext = some c ∧
+          ScActiveAtA (stUpdA σ σ.curThread x .restart) c := fun t ⟨y, c, e, es, act⟩ => by
       by_cases h : t = σ.curThread
       · subst h
         rw [hk] at e
         obtain rfl := KernelObject.tcb.inj (Option.some.inj e)
         exact ⟨_, c, atct, es, sc _ act⟩
       · exact ⟨y, c, by rw [same t h]; exact e, es, sc _ act⟩
+    refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x' c e1 e2 e3 => ?_, fun t ht => ?_⟩
+    · obtain ⟨a, nr⟩ := J.schedValid.rq d p t hm
+      exact ⟨tcbAct t a, nr⟩
     · obtain ⟨act, nr⟩ := J.schedValid.act e1 e2
-      exact ⟨sc _ act, nr⟩
+      exact ⟨tcbAct _ act, nr⟩
+    rotate_left
+    · exact tcbAct t (J.schedValid.rls t ht)
     · by_cases h : t = σ.curThread
       · subst h
         rw [atct] at e1

@@ -186,6 +186,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } (L.mem s'))
+    (utWin : UtWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
     (j5 : J5 { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
     (ap' : SlotApA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS (L.ksb s'))
@@ -198,6 +199,12 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     JStage3A st AR { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS U Ac' Pp Tb' Lv' ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
   have HS : CapVsSpecA σ σ' := CapVsSpecA.of_steps HS1 HS2 hasid hm1
   have hk := w.1
+  have vk : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (core.num.U64.wrapping_add v o) = L.mem s (core.num.U64.wrapping_add v o) := by
+    obtain ⟨Pt7, Ub7, vr7, -, arm7, -, -, -, -, link7, -⟩ := J.j7
+    intro v hv o h1 h2
+    obtain ⟨al, nw⟩ := vcw_notCapWA J.sys.ent.heap arm7.vh J.vcOS hv h1 h2
+    exact w.mem_eq al (fun hb => hb.elim nw (fun hp => vr7.vc _ (hP Pt7 Ub7 vr7 link7 _ hp) ⟨v, hv, o, h1, h2, rfl⟩))
   have hc := w.2.1
   have hH := J.sys.ent.heap
   have hO := J.sys.ent.os
@@ -443,6 +450,21 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       fhOK := fhOK
       zwf := zwf
       schedValid := (J.schedValid.ofSlot HS1).ofVs HS2
+      utWin := utWin
+      vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => by
+          have h0 := vk v hv 0#u64 (by simp) (by simp)
+          rwa [wa_zeroVcA] at h0) (fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)) J.vcBack
+      runBack := runBack_keepA J.vcRun.run (fun t ht => tw t ht 3672#u64 (by simp) (by simp) (by simp))
+        (fun v hv => vk v hv 24#u64 (by simp) (by simp)) J.runBack
+      vcSnap := J.vcSnap.keepA vk (fun v _ x hx => by
+        rcases HS.kh (specPtr v) with e | ⟨_, _, _, -, e2⟩ | ⟨_, _, -, e2, -⟩ | ⟨_, a2, -, e2, -, nv⟩
+        · rw [← e]; exact hx
+        · rw [hx] at e2; cases e2
+        · rw [hx] at e2; cases e2
+        · rw [hx] at e2; cases e2; exact absurd rfl (nv x))
+      vcOS := J.vcOS
+      userFr := userFr
+      bfSpec := J.bfSpec
       j5 := j5
       j7 := j7 }
 
@@ -498,6 +520,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with hw := hw } (L.mem s'))
+    (utWin : UtWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
     JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
@@ -544,7 +567,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (vcRun := vcRun)
     (vcSym1 := vcSym1)
     (vcSym2 := vcSym2)
-    (symL := symL) (zwf := zwf) (fhOK := fhOK) (ptCapIn := ptCapIn)
+    (symL := symL) (zwf := zwf) (fhOK := fhOK) (ptCapIn := ptCapIn) (utWin := utWin) (userFr := userFr)
     (j5 := j5)
     (j7 := j7)
     (ap' := by rw [show L.ksb s' = L.ksb s from hk]; exact { J.ap with })

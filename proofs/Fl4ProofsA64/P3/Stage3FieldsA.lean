@@ -125,6 +125,20 @@ theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h 
   rw [capE y hy, capE z hz]
   exact h y hy z hz fy kz
 
+variable (st) in
+/-- **[J] (record edit #6, item 12) `UserFrSpecA`**, the non-device twin of `DevFrDisjA`: every `OS` non-device frame
+cap's page is a spec non-device data page of the cap's size. -/
+def UserFrSpecA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
+  ∀ y ∈ OS, ∀ p size rights mapped ept asid va,
+    capA st s y = .Frame p size rights false mapped ept asid va →
+      σ.kheap (specPtr p) = some (.archObj (.dataPage false (frameSizeOfA size)))
+
+theorem UserFrSpecA.keepA {σ σ' : Fl4SpecA64.State Unit} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg)))
+    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := fun y hy p size rights mapped ept asid va hc =>
+  dp _ _ _ (h y hy p size rights mapped ept asid va ((capE y hy).symm.trans hc))
+
 theorem DevFrDisjA.keepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
