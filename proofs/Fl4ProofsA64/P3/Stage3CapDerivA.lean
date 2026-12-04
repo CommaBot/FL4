@@ -34,6 +34,8 @@ inductive DerivA : capability.Cap → capability.Cap → Prop
   | frame (p : U64) (sz : capability.FrameSize) (r : U64) (dv m e : Bool) (a v r' : U64) (m' e' : Bool)
       (a' v' : U64) : DerivA (.Frame p sz r' dv m' e' a' v') (.Frame p sz r dv m e a v)
   | ut (p b i i' : U64) (dv : Bool) (h : i.val ≤ i'.val) : DerivA (.Untyped p b i' dv) (.Untyped p b i dv)
+  /-- (Lift 1b) `IRQControl` issue's handler cap is derived from the control cap. -/
+  | irqH (i : U64) : DerivA (.IrqHandler i) .IrqControl
 
 /-- The cap kinds a derivation may change. -/
 def FixedCapA : capability.Cap → Prop
@@ -41,6 +43,8 @@ def FixedCapA : capability.Cap → Prop
   | .Notification .. => False
   | .Reply .. => False
   | .CNode .. => False
+  | .IrqHandler _ => False
+  | .IrqControl => False
   | .Frame .. => False
   | .Untyped .. => False
   | _ => True

@@ -73,7 +73,7 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
     (D : DStateA st Z.th OS s σ G)
     (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G) :
     interrupt.deleting_irq_handler st ar s a irq ⦃ r =>
-      ∃ σ' G' x, ((), σ') ∈ (deletingIrqHandler (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
+      ∃ σ' G' x, x = irqSlotA (L.ksb s) irq ∧ ((), σ') ∈ (deletingIrqHandler (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
         DStateA st Z.th OS r.1 σ' G' ∧
         DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))
           r.1 r.2 σ' G' ∧
@@ -99,7 +99,7 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
   · obtain ⟨run, post⟩ := irqDeleteNullA (st := st) (ar := ar) (a := a) D.rel hA
       (by rw [capAtA_eq (st := st)]; exact hcn)
     rw [run, WP.spec_ok]
-    exact ⟨σ, G, cslotAddrA sl, lift sl esl.symm σ post, D, W0, hcn, fun _ _ _ => rfl, Or.inl hcn⟩
+    exact ⟨σ, G, cslotAddrA sl, rfl, lift sl esl.symm σ post, D, W0, hcn, fun _ _ _ => rfl, Or.inl hcn⟩
   have hirqc : IrqCapA ac := irqSlot_capA D.rel irqRel place J.sinv.irqN hi (by rw [esl]; exact hg)
   obtain ⟨p, b0, b1, b2, hc⟩ : ∃ p b0 b1 b2, capA st s (cslotAddrA sl) = .Notification p b0 b1 b2 := by
     have hne := hace.ne_null hcn (D.wf hxO)
@@ -168,7 +168,7 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
   refine WP.spec_mono (irqDeleteNotificationA (ar := ar) (a := a) D.rel hA
     (by rw [capAtA_eq (st := st)]; exact hc) hbf1 finish empty) ?_
   rintro r ⟨σ2, step, D2, W2, hx2, hoth⟩
-  exact ⟨σ2, _, cslotAddrA sl, lift sl esl.symm σ2 step, D2, W2, hx2, hoth, Or.inr ⟨p, b0, b1, b2, hc⟩⟩
+  exact ⟨σ2, _, cslotAddrA sl, rfl, lift sl esl.symm σ2 step, D2, W2, hx2, hoth, Or.inr ⟨p, b0, b1, b2, hc⟩⟩
 
 /-- **The IrqHandler finaliser hook** (module docstring). -/
 theorem finHookIrqA {ipa : U64} (s0 : S)
@@ -225,7 +225,7 @@ theorem finHookIrqA {ipa : U64} (s0 : S)
       fun _ _ _ h => by cases h⟩
   · simp only [↓reduceIte]
     refine WP.spec_bind (deletingIrqHandler_recA s0 Rv F hCs hmb hmax htu h1 hi D W) ?_
-    rintro ⟨s', a'⟩ ⟨σ', G', x, step, D', W', hx, hoth, hxc⟩
+    rintro ⟨s', a'⟩ ⟨σ', G', x, -, step, D', W', hx, hoth, hxc⟩
     dsimp only at D' W' hx hoth ⊢
     simp only [uncurry_apply_pair]
     have ne : cslotAddrA sl ≠ x := fun e => by

@@ -127,7 +127,7 @@ theorem JSyscallA.irqClearA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
       (stUpdA σ σ.curThread x .restart)).1, SchedValidA y.2 := by
     obtain ⟨Q, R, hw, Ac', Bf', stack', m', J1, -⟩ := X6.1
     exact deletingIrqHandler_schedValidA J1 D1 sv hi
-  obtain ⟨⟨s2, a2⟩, e2, σ2, G', y, hstep, -, ⟨-, X2⟩, -⟩ := spec_existsA
+  obtain ⟨⟨s2, a2⟩, e2, σ2, G', y, -, hstep, -, ⟨-, X2⟩, -⟩ := spec_existsA
     (deletingIrqHandler_recA (ar := ar) (ipa := hPl.ipa) s (fun _ _ _ _ _ => True) (DelFootA.of_entA J.toJEntA) hCs hmb
       hmax htu h1 hi D1 ⟨hcore, X6⟩)
   have hdec : syscall.decode_invocation st ar s a fl4_abi.label.IRQClearIRQHandler len slot (capA st s slot) blk call
