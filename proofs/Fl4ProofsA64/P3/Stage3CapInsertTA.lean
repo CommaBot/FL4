@@ -7,10 +7,13 @@ and idle-slot relations differ per slot. So this module proves the common part a
 
 * **`CapInsPartsA`**: the slot-write facts `of_capDerivA` takes (writes, caps from, spec slot frame, CDT / original-flag
   liveness, the null-original and no-idle-cap facts, `JAtZAX`, `SInvXA`, J5), the other slots kept and the new cap.
-* **`JStage3A.capInsertTcbSlotA`**: the whole `JStage3A` for slot `i ∉ {1, 2, 3}` of a TCB (the timeout handler, the CSpace
-  root), whose buffer, fault-handler and idle-slot relations are kept (`of_capDerivA`).
+* **`JStage3A.capInsertTcbSlotA`**: the whole `JStage3A` for slot `i ∉ {1, 2}` of a TCB (the CSpace root, the fault
+  handler, the timeout handler), whose buffer and idle-slot relations are kept; for the fault-handler slot 3 the new cap
+  is `Null` or an endpoint cap (`hfh3`, `of_capDerivFhA`).
 * **`JStage3A.capInsertPartsTA`**: the parts across `cdt::insert nc ss sd` against `cap_insert`, `sd` any typed slot of
   the heap (`AbsSlotA`) whose spec object exists (`hkd`), `ss` a CNode slot; the derivation facts as `capInsertGenA`.
+
+* **`nullOrEp_validFhA`**: a decode-site valid fault handler is `NullOrEp`.
 
 No named premise (those of `capInsertGenA`). New module.
 -/
@@ -50,6 +53,18 @@ structure CapInsPartsA {S : Type} (st : machine.Store S) [L : LawfulStore st] {A
   ek : ∀ y ∈ OS, y ≠ src → y ≠ dest → capA st s2 y = capA st s y
   ed : capA st s2 dest = nc
   hfull : FullA (capA st s2 src) (capA st s src)
+
+/-- **A decode-site valid fault handler is `Null` or an endpoint of the heap** (the `NullOrEp` the fault-handler slot
+needs), from the cap typing `CapTyA` of its source slot. -/
+theorem nullOrEp_validFhA {S : Type} {st : machine.Store S} [L : LawfulStore st] {H : Heap} {OS : Set U64} {s : S}
+    {src : U64} (hT : CapTyA st H OS s) (hsrc : src ∈ OS)
+    (hv : faults.valid_fault_handler (capA st s src) = ok true) : NullOrEp H (capA st s src) := by
+  have k := hT src hsrc
+  generalize capA st s src = c at hv k ⊢
+  cases c with
+  | Null => exact Or.inl rfl
+  | Endpoint p b x y z w => exact Or.inr ⟨p, b, x, y, z, w, rfl, k.1 _ _ _ _ _ _ rfl⟩
+  | _ => exact absurd (okinj hv) Bool.false_ne_true
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -358,8 +373,9 @@ theorem JStage3A.capInsertPartsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
 
 
 set_option maxHeartbeats 4000000 in
-/-- **`JStage3A` across a `cap_insert` of a derived cap into slot `i ∉ {1, 2, 3}` of a TCB** (the timeout handler, the
-CSpace root): the buffer, fault-handler and idle-slot relations are kept, so `of_capDerivA` finishes (module docstring). -/
+/-- **`JStage3A` across a `cap_insert` of a derived cap into slot `i ∉ {1, 2}` of a TCB** (the CSpace root, the fault
+handler, the timeout handler): the buffer and idle-slot relations are kept and the fault-handler slots stay `Null` or
+endpoint (`hfh3`), so `of_capDerivFhA` finishes (module docstring). -/
 theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
@@ -367,11 +383,11 @@ theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (ss sd : Fl4SpecA64.CslotPtr) {ps : U64}
     (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
-    {t0 : U64} (ht0 : Z.th t0 = some .tcb) {i : Nat} (hi : i < tcbSlotsA) (hi1 : i ≠ 1) (hi2 : i ≠ 2) (hi3 : i ≠ 3)
+    {t0 : U64} (ht0 : Z.th t0 = some .tcb) {i : Nat} (hi : i < tcbSlotsA) (hi1 : i ≠ 1) (hi2 : i ≠ 2)
     (hsd : sd = (specPtr t0, tcbCnodeIndex i))
     (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
@@ -468,12 +484,27 @@ theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
     ⟨J.bufOff.os, fun b hb => by rw [w.1]; exact J.bufOff.vs b hb,
       fun b hb q hq => J.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J.bufOff.vcw,
       fun bp hbp => (J.bufOff.pin bp hbp).keepC rfl rfl fun t ht _ => sbK t ht⟩
-  have hfh : ∀ t ∈ Z.T, capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
-      capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := fun t ht =>
-    ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
-      (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht))
-      (by rw [← eaF t]; exact hneT t ((J.j.1.thT t).2 ht) 3 (by unfold tcbSlotsA; omega) (fun e => hi3 e.symm))
-  exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (hfh := hfh) (hvt := hvt)
+  have hfh : ∀ t ∈ Z.T, NullOrEp H (capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := fun t ht => by
+    by_cases h3 : i = 3 ∧ t = t0
+    · have e : slotIdx t layout.tcb.SLOT_FAULT_HANDLER = cslotAddrA sd := by
+        rw [← eaF t, hsd, h3.1, h3.2]
+      rw [e, ed]
+      exact hfh3 h3.1
+    · have ne : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ≠ cslotAddrA sd := fun e => by
+        rw [← eaF t] at e
+        have hA : AbsSlotA Z.th (specPtr t, tcbCnodeIndex 3) :=
+          ⟨t, rfl, Or.inr ⟨(J.j.1.thT t).2 ht, 3, by unfold tcbSlotsA; omega, rfl⟩⟩
+        have e2 := cslotAddrA_inj hP hA hAd e
+        rw [hsd] at e2
+        have e1 : specPtr t = specPtr t0 := congrArg Prod.fst e2
+        have e3 : tcbCnodeIndex 3 = tcbCnodeIndex i := congrArg Prod.snd e2
+        have : (3 : Nat) = i :=
+          (tcbIdx_eq (by omega) (by unfold tcbSlotsA at hi; omega)).1 e3
+        exact h3 ⟨this.symm, specPtr_inj e1⟩
+      rw [ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
+        (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne]
+      exact J.fhOK t ht
+  exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivFhA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (hvt := hvt)
     (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
     bufNative unmPt bufOff j5' (j7 s2 σ2 hs2 hm)⟩
 

@@ -347,9 +347,9 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
       (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmDelQ])
       (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σ3 m
   obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbSlotA (J := Jd) κsrc sl (ps := ps) ⟨hss1, hss2⟩
-    (t0 := t) hthT (i := 4) (by decide) (by decide) (by decide) (by decide) hsl
+    (t0 := t) hthT (i := 4) (by decide) (by decide) (by decide) hsl
     (by rw [hS']; simp) (by exact hnull) (J.delCanA _ hdOS)
-    (nc := .Endpoint p b sn rv g gr) (anc := absCapA (.Endpoint p b sn rv g gr)) hwf (CapEqA.of_abs rfl) hw' (by simp)
+    (nc := .Endpoint p b sn rv g gr) (anc := absCapA (.Endpoint p b sn rv g gr)) (fun h => by cases h) hwf (CapEqA.of_abs rfl) hw' (by simp)
     (by rw [hS']; exact .refl _) (by rw [hS']; exact UA.refl _) (by rw [hS']; trivial) (by rw [hS'])
     (by rw [hS']) (by rw [hS']; exact Or.inl rfl)
     (fun r b' rs h hb => by
