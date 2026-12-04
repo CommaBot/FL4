@@ -8,6 +8,7 @@ P3 (AArch64, delete hooks W3): `EntryInvA3` across the Notification finaliser.
 
 No premise.
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P1.QueueFinal
 import Fl4ProofsA64.P3.DelNtfnLoopFrA
 import Fl4ProofsA64.P3.DelNtfnBoundA
@@ -28,11 +29,17 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {J5 J7 : JSlotA S} {s s' : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} [J7PpA st J7]
 
 /-- The record's `BXI` as `BlkOK`. -/
-theorem JStage3TA.blkA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+theorem JStage3BA.blkA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s := by
   obtain ⟨b1, b2, b3, b4, b5⟩ := J.ent.bxi
   exact ⟨b1, b2, b3, b5, b4⟩
+
+/-- `JStage3BA.blkA` at `JStage3TA`. -/
+theorem JStage3TA.blkA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s :=
+  J.toBA.blkA
 
 /-- **`EntryInvA3` across a scheduler / IPC-object write step** that re-establishes `BlkOK`. -/
 theorem JStage3TA.ent_stepNWA

@@ -200,7 +200,7 @@ theorem JEntTA.vsLeafA (J : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) :
   · exact ptHA_not_asW J.ent.heap J.ko J.ent.ksw J.ptH (Or.inl hp) hi
 
 /-- The reply words from an SC's `reply` word along its stack are blocked replies. -/
-private theorem stackBlkA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+theorem stackBlkA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s r := by
   intro sc hc r hr
   obtain ⟨x, k, hk, hrel⟩ := J.sr.scr.sc sc hc
@@ -250,7 +250,7 @@ private theorem stackBlkA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
   exact e ▸ all i hi
 
 /-- The SC half of `SysL.ci` at the current core's idle SC. -/
-private theorem ciScA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+theorem ciScA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     ∀ u ∈ OS, ∀ p b, capA st s u = .SchedContext p b → specPtr p ≠ m.idleScOf m.curCore := by
   intro u hu p b hc hp
   obtain ⟨x, y, k, hx, hsc, -, -⟩ := J.sinv.idleSc
