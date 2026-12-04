@@ -328,7 +328,7 @@ theorem JStage3TA.rec_tdwA [J7PpA st J7] [J7PpKA st J7]
       (fun u hu x' hx' => Or.inr ⟨x', hx', rfl⟩) (fun _ _ h => h) (fun _ _ h => h)
   have j := J.j57_stepNWA w σ
   exact ⟨JStage3TA.of_schedWrN (blkQ := bq) J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (s' := s') (a' := a) (σ' := σ) w (SpecSchedA.refl _) (SSzA.refl _) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
+      (s' := s') (a' := a) (σ' := σ) w (SpecSchedA.refl _) (SSzA.refl _) (QKeepA.refl _) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
       (J.ent_stepNWA w blk') sq poolOff H2 J.scCov ep ntfn reply buf J.idleNoFault mcp yr J.sinv J.sidle rv' hvr
       J.noSwitch J.sact j.1 j.2,
     w, J.sigW_osKeepA w, tK⟩

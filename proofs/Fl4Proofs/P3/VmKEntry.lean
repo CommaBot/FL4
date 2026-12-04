@@ -559,6 +559,63 @@ private theorem finishGuardedVF
   simp only [he, bind_ok, uncurry_apply_pair, pre] at h
   simpa only [he, bind_ok, uncurry_apply_pair, Fl4Spec.fl4CallKernelVF] using h
 
+private theorem VmEptState.budgetRestartFramesV
+    {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
+    {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (r : Bool) :
+    (do
+      let ct ← sched.cur_thread st s
+      if r then ok (r, s, a)
+      else
+        let b ← sched.is_runnable st s ct
+        if b then
+          let s' ← sched.set_thread_state st s ct sched.TS_RESTART
+          ok (r, s', a)
+        else ok (r, s, a)) ⦃ res =>
+      ∃ σ', (res.1, σ') ∈ ((do
+        let cur ← Fl4Spec.NonDet.gets fun z : Fl4Spec.State Unit => z.curThread
+        let ts ← Fl4Spec.getThreadState cur
+        Fl4Spec.NonDet.when (¬r ∧ Fl4Spec.runnable ts) <| Fl4Spec.setThreadState cur .restart
+        pure r) σ).1 ∧ ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+          VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D' res.2.1 res.2.2 σ' ∧
+          NatFoot (L := L) Z s σ res.2.1 σ' ⦄ := by
+  obtain ⟨ct, hct, -⟩ := spec_exists (sched.cur_thread.spec' (L := L) s)
+  obtain ⟨hcur, x, hk⟩ := J.1.1.curEq hct
+  have ht := J.1.1.thT ct (J.1.1.xtop.curTcb hcur).1
+  have hk' : σ.kheap σ.curThread = some (.tcb x) := by rwa [hcur]
+  rw [hct, bind_ok, nd_gets_bind, Notif.nd_bind_one (getThreadState_eq hk')]
+  cases r
+  · simp only [Bool.false_eq_true, ↓reduceIte, not_false_eq_true, true_and]
+    obtain ⟨b, he, hr⟩ := spec_exists (P1.sched.is_runnable.spec (L := L) s ct)
+    have hr' := runnable_iff (J.1.1.xtop.fin.1.1.2.2.1.at_tcb ht hk).st
+    have heb : b = Fl4Spec.runnable x.tcbState := by
+      rw [hr, Bool.eq_iff_iff, decide_eq_true_iff]
+      exact hr'
+    rw [he, bind_ok, heb]
+    by_cases hr : Fl4Spec.runnable x.tcbState = true
+    · rw [if_pos hr]
+      obtain ⟨s1, σ1, hst, -, hs, Ac1, Lst1, D1, B1, F1⟩ := J.1.1.restartRunJ hct hk hr
+      rw [hs, bind_ok, WP.spec_ok]
+      refine ⟨σ1, ?_, Ac1, Lst1, D1, J.ofNat (V' := Z.vs) B1 F1, F1⟩
+      unfold Fl4Spec.NonDet.when
+      rw [if_pos (show ¬false = true ∧ Fl4Spec.runnable x.tcbState = true from ⟨by decide, hr⟩),
+        Notif.nd_bind_one hst]
+      exact Set.mem_singleton _
+    · rw [if_neg hr, WP.spec_ok]
+      refine ⟨σ, ?_, Ac, Lst, D, J, NatFoot.refl Z s σ⟩
+      unfold Fl4Spec.NonDet.when
+      rw [if_neg (show ¬ (¬false = true ∧ Fl4Spec.runnable x.tcbState = true) from fun h => hr h.2)]
+      rw [Notif.nd_bind_one (rfl : Fl4Spec.NonDet.pure () σ = ({((), σ)}, False))]
+      exact Set.mem_singleton _
+  · simp only [↓reduceIte, WP.spec_ok]
+    refine ⟨σ, ?_, Ac, Lst, D, J, NatFoot.refl Z s σ⟩
+    unfold Fl4Spec.NonDet.when
+    rw [if_neg (by simp)]
+    rw [Notif.nd_bind_one (rfl : Fl4Spec.NonDet.pure () σ = ({((), σ)}, False))]
+    exact Set.mem_singleton _
+
+/-- The merged statement of `budgetRestartV`, from `budgetRestartFramesV`. -/
 private theorem VmEptState.budgetRestartV
     {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
     {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
@@ -577,45 +634,14 @@ private theorem VmEptState.budgetRestartV
         let cur ← Fl4Spec.NonDet.gets fun z : Fl4Spec.State Unit => z.curThread
         let ts ← Fl4Spec.getThreadState cur
         Fl4Spec.NonDet.when (¬r ∧ Fl4Spec.runnable ts) <| Fl4Spec.setThreadState cur .restart
-        pure r) σ).1 ∧ VEAny (L := L) arI AR res.2.1 res.2.2 σ' ⦄ := by
-  obtain ⟨ct, hct, -⟩ := spec_exists (sched.cur_thread.spec' (L := L) s)
-  obtain ⟨hcur, x, hk⟩ := J.1.1.curEq hct
-  have ht := J.1.1.thT ct (J.1.1.xtop.curTcb hcur).1
-  have hk' : σ.kheap σ.curThread = some (.tcb x) := by rwa [hcur]
-  rw [hct, bind_ok, nd_gets_bind, Notif.nd_bind_one (getThreadState_eq hk')]
-  cases r
-  · simp only [Bool.false_eq_true, ↓reduceIte, not_false_eq_true, true_and]
-    obtain ⟨b, he, hr⟩ := spec_exists (P1.sched.is_runnable.spec (L := L) s ct)
-    have hr' := runnable_iff (J.1.1.xtop.fin.1.1.2.2.1.at_tcb ht hk).st
-    have heb : b = Fl4Spec.runnable x.tcbState := by
-      rw [hr, Bool.eq_iff_iff, decide_eq_true_iff]
-      exact hr'
-    rw [he, bind_ok, heb]
-    by_cases hr : Fl4Spec.runnable x.tcbState = true
-    · rw [if_pos hr]
-      obtain ⟨s1, σ1, hst, -, hs, Ac1, Lst1, D1, B1, F1⟩ := J.1.1.restartRunJ hct hk hr
-      rw [hs, bind_ok, WP.spec_ok]
-      refine ⟨σ1, ?_, (J.ofNat (V' := Z.vs) B1 F1).any arI⟩
-      unfold Fl4Spec.NonDet.when
-      rw [if_pos (show ¬false = true ∧ Fl4Spec.runnable x.tcbState = true from ⟨by decide, hr⟩),
-        Notif.nd_bind_one hst]
-      exact Set.mem_singleton _
-    · rw [if_neg hr, WP.spec_ok]
-      refine ⟨σ, ?_, J.any arI⟩
-      unfold Fl4Spec.NonDet.when
-      rw [if_neg (show ¬ (¬false = true ∧ Fl4Spec.runnable x.tcbState = true) from fun h => hr h.2)]
-      rw [Notif.nd_bind_one (rfl : Fl4Spec.NonDet.pure () σ = ({((), σ)}, False))]
-      exact Set.mem_singleton _
-  · simp only [↓reduceIte, WP.spec_ok]
-    refine ⟨σ, ?_, J.any arI⟩
-    unfold Fl4Spec.NonDet.when
-    rw [if_neg (by simp)]
-    rw [Notif.nd_bind_one (rfl : Fl4Spec.NonDet.pure () σ = ({((), σ)}, False))]
-    exact Set.mem_singleton _
+        pure r) σ).1 ∧ VEAny (L := L) arI AR res.2.1 res.2.2 σ' ⦄ :=
+  WP.spec_mono (J.budgetRestartFramesV r) fun _ ⟨σ', hm, _, _, _, J', _⟩ => ⟨σ', hm, J'.any arI⟩
 
-/-- The VM budget guard, using the native entry's spec invariants
-`ValidMachineTime` [J] and `Sched.OffReady` [J]. -/
-theorem VmEptState.budgetV
+/-- The VM budget guard with the native footprint at its matched outcome,
+including the insufficient verdict and the possible restart write.
+[J] `ValidMachineTime`, `Sched.OffReady`, `Entered`, and the current thread
+outside the ready queues. -/
+theorem VmEptState.budgetFramesV
     {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
     {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -629,7 +655,10 @@ theorem VmEptState.budgetV
     (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) :
     syscall.budget_ok st arI s a ⦃ r =>
-      ∃ σ', (r.1, σ') ∈ (specBudget σ).1 ∧ VEAny (L := L) arI AR r.2.1 r.2.2 σ' ⦄ := by
+      ∃ σ', (r.1, σ') ∈ (specBudget σ).1 ∧
+        ∃ (V' : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+          VmEptState (L := L) arI V X XL AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.2.1 r.2.2 σ' ∧
+          NatFoot (L := L) Z s σ r.2.1 σ' ⦄ := by
   have hC : CurInv σ := J.1.1.cur.resolve_left (by rw [hni.2]; intro e; cases e)
   have hB : KBudgetB arI a σ := ⟨hM.nowAgree hMR hVM, hC, hOff, Or.inr hnq⟩
   obtain ⟨⟨su, au⟩, huEq, _⟩ := spec_exists (J.1.1.timestampJH hK hAT hnd hB.now)
@@ -649,13 +678,33 @@ theorem VmEptState.budgetV
         ok (run, sr, a')
       else ok (run, s', a')) ⦃ _ ⦄
   rw [hbEq, bind_ok]
-  refine WP.spec_mono ((J.ofNat (V' := V') J' F').budgetRestartV r) ?_
-  rintro res ⟨σ', hr, hVE⟩
+  refine WP.spec_mono ((J.ofNat (V' := V') J' F').budgetRestartFramesV r) ?_
+  rintro res ⟨σ', hr, Ac2, Lst2, D2, J2, F2⟩
   obtain ⟨u, hu, hb⟩ := mem_bind_elim hz
   unfold specBudget Fl4Spec.checkBudgetRestart
-  refine ⟨σ', mem_bind_nd hu (mem_bind_nd hb ?_), hVE⟩
+  refine ⟨σ', mem_bind_nd hu (mem_bind_nd hb ?_), V', Ac2, Lst2, D2, J2, J.1.1.natTrans F' F2.cast⟩
   rw [he]
   exact hr
+
+/-- The VM budget guard, using the native entry's spec invariants
+`ValidMachineTime` [J] and `Sched.OffReady` [J]. -/
+theorem VmEptState.budgetV
+    {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
+    {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    (hni : Entered σ) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (hM : MachPlat arI MR) (hMR : MR a σ.machineState)
+    (hVM : ValidMachineTime σ) (hOff : OffReady σ)
+    (hK : ARKeep arI AR) (hAT : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1)
+    (hmrt : ∀ a, sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : ∀ a, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) :
+    syscall.budget_ok st arI s a ⦃ r =>
+      ∃ σ', (r.1, σ') ∈ (specBudget σ).1 ∧ VEAny (L := L) arI AR r.2.1 r.2.2 σ' ⦄ :=
+  WP.spec_mono (J.budgetFramesV hni hnq hM hMR hVM hOff hK hAT hnd hmrt hmb hmax htu)
+    fun _ ⟨σ', hm, _, _, _, _, J', _⟩ => ⟨σ', hm, J'.any arI⟩
 
 section
 variable {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
@@ -871,9 +920,10 @@ private theorem JHole.idleBudgetClockFrame
   · simp only [↓reduceIte, is_cur_domain_expired_eq, bind_ok, WP.spec_ok]
     exact P1.WritesIn.refl s _
 
-/-- Carry the VM signal oracles through the timestamp and either budget
-path, including a charge in the native idle case. -/
-private theorem VmEptState.entryBudgetOracles
+/-- The timestamp and budget check preserve the VM signal oracles and
+return the native footprint at the same matched state, including for an
+idle-thread charge. -/
+theorem VmEptState.entryBudgetFrames
     {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
     {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -888,7 +938,9 @@ private theorem VmEptState.entryBudgetOracles
     (htu : ∀ a v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) :
     (do let (s1, a1) ← sched.update_timestamp st arI s a; sched.check_budget st arI s1 a1) ⦃ r =>
       ∃ z ∈ ((Fl4Spec.updateTimeStamp (Z := Unit) >>= fun _ => Fl4Spec.checkBudget) σ).1,
-        VEAny (L := L) arI AR r.2.1 r.2.2 z.2 ∧ VmOrc st on rc r.2.1 z.2 ⦄ := by
+        ∃ (V' : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+          VmEptState (L := L) arI V X XL AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.2.1 r.2.2 z.2 ∧
+          NatFoot (L := L) Z s σ r.2.1 z.2 ∧ VmOrc st on rc r.2.1 z.2 ⦄ := by
   have B := J.1.1
   have hc : CurInv σ := B.cur.resolve_left (by rw [hres]; intro e; cases e)
   have hb : KBudgetB arI a σ := ⟨hNow, hc, hOff, Or.inr hnq⟩
@@ -932,10 +984,31 @@ private theorem VmEptState.entryBudgetOracles
         P1.IpcFootN.trans (P1.FootN.ipc fp) f
   refine WP.spec_mono (WP.spec_and hCharge hConcrete) ?_
   rintro r ⟨⟨z, hz, V', Ac', Lst', D', B', F'⟩, f⟩
-  refine ⟨z, hz, (J.ofNat B' F').any arI, IpcFootN.vmOrc h0 hO f F'.fk.1.2.2.1 ?_⟩
+  refine ⟨z, hz, V', Ac', Lst', D', J.ofNat B' F', F', IpcFootN.vmOrc h0 hO f F'.fk.1.2.2.1 ?_⟩
   intro t y hy
   obtain ⟨u, hu, he⟩ := B'.obj.tcb t y hy
   exact ⟨u, B'.zH.1 u hu, he.symm⟩
+
+/-- Carry the VM signal oracles through the timestamp and either budget
+path, including a charge in the native idle case. -/
+private theorem VmEptState.entryBudgetOracles
+    {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
+    {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {on rc : Fl4Spec.ObjRef → Bool} (hO : VmOrc st on rc s σ)
+    (hNow : NowAgree arI a σ) (hOff : OffReady σ)
+    (hres : σ.schedulerAction = .resumeCurThread) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (hAK : ARKeep arI AR) (hAT : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1)
+    (hmrt : ∀ a, sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : ∀ a, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) :
+    (do let (s1, a1) ← sched.update_timestamp st arI s a; sched.check_budget st arI s1 a1) ⦃ r =>
+      ∃ z ∈ ((Fl4Spec.updateTimeStamp (Z := Unit) >>= fun _ => Fl4Spec.checkBudget) σ).1,
+        VEAny (L := L) arI AR r.2.1 r.2.2 z.2 ∧ VmOrc st on rc r.2.1 z.2 ⦄ :=
+  WP.spec_mono (J.entryBudgetFrames hO hNow hOff hres hnq hAK hAT hnd hmrt hmb hmax htu)
+    fun _ ⟨z, hz, _, _, _, _, J', _, hO'⟩ => ⟨z, hz, J'.any arI, hO'⟩
 
 /-- The unstalled guest exit checks the VCPU between the timestamp and the
 budget charge, then delivers the saved IRQ before finishing. The timestamp
@@ -1337,7 +1410,7 @@ private theorem vcpuAt_nonArch {σ : State Unit} {o : ObjRef} {ko : KernelObject
 
 /-- The active notification branch of VMEnter, after both saved-exit
 flags have been cleared. -/
-private theorem VmEptState.enterSignalTail (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
+private theorem VmEptState.enterSignalTailF (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
     (hni : Entered σ) {t n v : U64} (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv) (hn : n ∈ Z.N)
     {x : Tcb} (hkt : σ.kheap t.bv = some (.tcb x)) (hrun : x.tcbState = .running)
@@ -1354,7 +1427,7 @@ private theorem VmEptState.enterSignalTail (hAT : P0.ArchTotal arI) (hVA : ZvVir
         ok (s2, a1)
       else
         let s2 ← obj.Tcb.set_reg st t s1 layout.reg.MSG_INFO 0#u64
-        ok (s2, a1)) ⦃ r => ∃ σ',
+        ok (s2, a1)) ⦃ r => ∃ σ' Ac' Lst',
       ((do
         completeSignal n.bv t.bv
         let full ← vmFullReply t.bv
@@ -1362,7 +1435,7 @@ private theorem VmEptState.enterSignalTail (hAT : P0.ArchTotal arI) (hVA : ZvVir
           let b ← asUser t.bv (getRegister badge_register)
           vmReportF t.bv b
         else asUser t.bv (setRegister msg_info_register 0)) σ) = ({((), σ')}, False) ∧
-        VEAny (L := L) arI AR r.1 r.2 σ' ⦄ := by
+        VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
   refine WP.spec_bind (J.completeEnterSignal hni ht hcur hn hkt hkn hact) ?_
   rintro ⟨s1, a1⟩ ⟨σ1, hSig, ⟨Ac1, Lst1, J1⟩, e1⟩
   rw [nd_bind_one hSig]
@@ -1402,8 +1475,8 @@ private theorem VmEptState.enterSignalTail (hAT : P0.ArchTotal arI) (hVA : ZvVir
       (Or.inr ⟨hrun, hfX, v.bv, vs, hvo1, hkv1, hp⟩) (L.mem s1 (regA t layout.reg.BADGE))
     refine WP.spec_bind (WP.spec_and hRep (J1.toF.reportFoot hAT (J1.1.1.thTcb ht) _)) ?_
     rintro s2 ⟨⟨σ2, Lst2, hSpec, J2⟩, _, hFoot⟩
-    refine (WP.spec_ok _).2 ⟨σ2, ?_, (J1.ofF J2
-      (fun v hv _ => hFoot _ (Or.inr (Or.inr ⟨v, hv, rfl⟩)))).any arI⟩
+    refine (WP.spec_ok _).2 ⟨σ2, Ac1, Lst2, ?_, J1.ofF J2
+      (fun v hv _ => hFoot _ (Or.inr (Or.inr ⟨v, hv, rfl⟩)))⟩
     rw [nd_bind_one (Endp.asUser_getRegister_eq hk1 badge_register), ← heB]
     exact hSpec
   · have hfX : Fl4Proofs.P3.repFull x1 ≠ true := fun h => hFull (eF.trans h)
@@ -1418,29 +1491,60 @@ private theorem VmEptState.enterSignalTail (hAT : P0.ArchTotal arI) (hVA : ZvVir
         have ne : u.bv ≠ t.bv := fun e => by rw [e, hk1] at ho; cases ho
         simp [σ2, updK, ne, ho] at hn'
         simp [hn']
-    exact (WP.spec_ok _).2 ⟨σ2, Notif.asUser_setRegister_eq _ _ hk1, JV.any arI⟩
+    exact (WP.spec_ok _).2 ⟨σ2, Ac1, Lst1, Notif.asUser_setRegister_eq _ _ hk1, JV⟩
 
-private theorem VmEptState.enterTailJ (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
+/-- The merged statement of `enterSignalTail`, from `enterSignalTailF`. -/
+private theorem VmEptState.enterSignalTail (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    (hni : Entered σ) {t n v : U64} (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv) (hn : n ∈ Z.N)
+    {x : Tcb} (hkt : σ.kheap t.bv = some (.tcb x)) (hrun : x.tcbState = .running)
+    {y : Notification} (hkn : σ.kheap n.bv = some (.notification y))
+    {badge : Badge} (hact : y.ntfnObj = .activeNtfn badge)
+    {vs : VcpuState} (hkv : σ.kheap v.bv = some (.archObj (.vcpu vs)))
+    (hvo : tcbVcpuOf σ t.bv = some v.bv) (hp : vs.exit.pending = false) :
+    (do
+      let (s1, a1) ← notification.complete_signal st arI s a n t
+      let full ← vcpu.full_reply st s1 t
+      if full then
+        let b ← obj.Tcb.reg st t s1 layout.reg.BADGE
+        let s2 ← vcpu.report st arI s1 a1 t b
+        ok (s2, a1)
+      else
+        let s2 ← obj.Tcb.set_reg st t s1 layout.reg.MSG_INFO 0#u64
+        ok (s2, a1)) ⦃ r => ∃ σ',
+      ((do
+        completeSignal n.bv t.bv
+        let full ← vmFullReply t.bv
+        if full then do
+          let b ← asUser t.bv (getRegister badge_register)
+          vmReportF t.bv b
+        else asUser t.bv (setRegister msg_info_register 0)) σ) = ({((), σ')}, False) ∧
+        VEAny (L := L) arI AR r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.enterSignalTailF hAT hVA hni ht hcur hn hkt hrun hkn hact hkv hvo hp)
+    fun _ ⟨σ', _, _, h, J'⟩ => ⟨σ', h, J'.any arI⟩
+
+private theorem VmEptState.enterTailF (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
     (hni : Entered σ) {t v : U64} (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv)
     {x : Tcb} (hkt : σ.kheap t.bv = some (.tcb x)) (hrun : x.tcbState = .running)
     {vs : VcpuState} (hkv : σ.kheap v.bv = some (.archObj (.vcpu vs)))
     (hvo : tcbVcpuOf σ t.bv = some v.bv) (hp : vs.exit.pending = false)
     (hBound : L.mem s (tVcpuA t) ≠ 0#u64) :
-    vcpuEnterTail st arI s a t ⦃ r => ∃ σ',
-      enterSpecTail t.bv σ = ({((), σ')}, False) ∧ VEAny (L := L) arI AR r.1 r.2 σ' ⦄ := by
+    vcpuEnterTail st arI s a t ⦃ r => ∃ σ' Ac' Lst',
+      enterSpecTail t.bv σ = ({((), σ')}, False) ∧
+      VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
   have B := J.1.1
   have hI := B.xtop.irelK B.ks B.buf
   have hb := (hI.1.toE.at_tcb ht hkt).bound
   have hRun := J.enterRunning ht hkt hrun hBound
   have noAct : (do
       let s1 ← sched.set_thread_state st s t sched.TS_RUNNING_VM
-      ok (s1, a)) ⦃ r => ∃ σ',
+      ok (s1, a)) ⦃ r => ∃ σ' Lst',
         setThreadState (Z := Unit) t.bv .runningVM σ = ({((), σ')}, False) ∧
-          VEAny (L := L) arI AR r.1 r.2 σ' ⦄ := by
+          VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst' D r.1 r.2 σ' ⦄ := by
     refine WP.spec_bind hRun ?_
     rintro s1 ⟨σ', Lst1, he, J1⟩
-    exact (WP.spec_ok _).2 ⟨σ', he, J1.any arI⟩
+    exact (WP.spec_ok _).2 ⟨σ', Lst1, he, J1⟩
   unfold vcpuEnterTail
   refine WP.spec_bind (P1.obj.Tcb.bound_ntfn.val s t) fun n en => ?_
   have en' : n = L.mem s (tBoundA t) := en
@@ -1448,8 +1552,8 @@ private theorem VmEptState.enterTailJ (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgre
   · rw [if_neg (by simp [hn0])]
     have hN : x.tcbBoundNotification = none := by rw [hb, ← en', hn0] <;> rfl
     refine WP.spec_mono noAct ?_
-    rintro r ⟨σ', hR, hVE⟩
-    refine ⟨σ', ?_, hVE⟩
+    rintro r ⟨σ', Lst', hR, J'⟩
+    refine ⟨σ', Ac, Lst', ?_, J'⟩
     unfold enterSpecTail
     rw [nd_bind_one (getTcbObjRef_eq _ hkt), hN]
     dsimp only
@@ -1484,27 +1588,41 @@ private theorem VmEptState.enterTailJ (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgre
   cases hact : y.ntfnObj with
   | activeNtfn badge =>
     rw [if_pos (ens.trans (stOf_active hNt.obj hact)), hTail, hact]
-    exact J.enterSignalTail hAT hVA hni ht hcur hnN hkt hrun hkn hact hkv hvo hp
+    exact J.enterSignalTailF hAT hVA hni ht hcur hnN hkt hrun hkn hact hkv hvo hp
   | idleNtfn =>
     rw [if_neg (by rw [ens, stOf_idle hNt.obj hact]; unfold obj.NTFN_IDLE obj.NTFN_ACTIVE; decide),
       hTail, hact]
-    exact noAct
+    exact WP.spec_mono noAct fun _ ⟨σ', Lst', he, J'⟩ => ⟨σ', Ac, Lst', he, J'⟩
   | waitingNtfn q =>
     rw [if_neg (by rw [ens, stOf_waiting hNt.obj hact]; unfold obj.NTFN_WAITING obj.NTFN_ACTIVE; decide),
       hTail, hact]
-    exact noAct
+    exact WP.spec_mono noAct fun _ ⟨σ', Lst', he, J'⟩ => ⟨σ', Ac, Lst', he, J'⟩
+
+/-- The merged statement of `enterTailJ`, from `enterTailF`. -/
+private theorem VmEptState.enterTailJ (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    (hni : Entered σ) {t v : U64} (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv)
+    {x : Tcb} (hkt : σ.kheap t.bv = some (.tcb x)) (hrun : x.tcbState = .running)
+    {vs : VcpuState} (hkv : σ.kheap v.bv = some (.archObj (.vcpu vs)))
+    (hvo : tcbVcpuOf σ t.bv = some v.bv) (hp : vs.exit.pending = false)
+    (hBound : L.mem s (tVcpuA t) ≠ 0#u64) :
+    vcpuEnterTail st arI s a t ⦃ r => ∃ σ',
+      enterSpecTail t.bv σ = ({((), σ')}, False) ∧ VEAny (L := L) arI AR r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.enterTailF hAT hVA hni ht hcur hkt hrun hkv hvo hp hBound)
+    fun _ ⟨σ', _, _, h, J'⟩ => ⟨σ', h, J'.any arI⟩
 
 /-- An accepted VMEnter against the extended spec, including either
-the pending notification or the transition to RunningVM. -/
-private theorem VmEptState.vcpuEnterJ
+the pending notification or the transition to RunningVM, retaining the
+matched state with the same scheduler TCB set. -/
+theorem VmEptState.vcpuEnterStableJ
     (hK : ARKeep arI AR) (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
     (hCap : ∀ a', VirtSanEq.CapAgree arI a')
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
     (hni : Entered σ) {t : U64} (hcur : σ.curThread = t.bv)
     {x : Tcb} (hkt : σ.kheap t.bv = some (.tcb x)) (hrun : x.tcbState = .running)
     (hSome : (tcbVcpuOf σ t.bv).isSome) :
-    vcpu.enter st arI s a t ⦃ r => ∃ σ', vmEnterF t.bv σ = ({((), σ')}, False) ∧
-      VEAny (L := L) arI AR r.1 r.2 σ' ⦄ := by
+    vcpu.enter st arI s a t ⦃ r => ∃ σ' Ac' Lst', vmEnterF t.bv σ = ({((), σ')}, False) ∧
+      VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
   have B := J.1.1
   have ht : t ∈ Z.T := TopSR.cur_mem B.xtop.fin.1 hcur.symm
   have htyped := B.thTcb ht
@@ -1549,8 +1667,8 @@ private theorem VmEptState.vcpuEnterJ
           let s0 ← Fl4Proofs.P2.enterBlk st arI s a1 v ip ctl intr i t
           let s2 ← vcpu.set st s0 v vcpu.VALID 0#u64
           vcpu.set st s2 v vcpu.PENDING 0#u64)
-        vcpuEnterTail st arI s1 a1 t) ⦃ r => ∃ σ', vmEnterF t.bv σ = ({((), σ')}, False) ∧
-          VEAny (L := L) arI AR r.1 r.2 σ' ⦄ := by
+        vcpuEnterTail st arI s1 a1 t) ⦃ r => ∃ σ' Ac' Lst', vmEnterF t.bv σ = ({((), σ')}, False) ∧
+          VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
       refine WP.spec_bind hRes ?_
       intro s3 J3
       have hKeep : ∀ u ∈ V, ∀ old new, σ.kheap u.bv = some (.archObj (.vcpu old)) →
@@ -1585,10 +1703,23 @@ private theorem VmEptState.vcpuEnterJ
         unfold vf VcpuState.enterF VcpuState.enter
         rfl
       rw [hF]
-      exact JR.enterTailJ hAT hVA hni ht hcur hkt' hrun hkv' hvo' hPend eBound
+      exact JR.enterTailF hAT hVA hni ht hcur hkt' hrun hkv' hvo' hPend eBound
     simpa only [Fl4Proofs.P2.enterFin, vcpuEnterTail, Std.bind_assoc] using hTail
 
-private theorem vmEnterEventGuard {on rc : ObjRef → Bool} {σ : State Unit} {n : Nat}
+/-- VMEnter's deterministic spec outcome retains a matching state. -/
+theorem VmEptState.vcpuEnterJ
+    (hK : ARKeep arI AR) (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI)
+    (hCap : ∀ a', VirtSanEq.CapAgree arI a')
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    (hni : Entered σ) {t : U64} (hcur : σ.curThread = t.bv)
+    {x : Tcb} (hkt : σ.kheap t.bv = some (.tcb x)) (hrun : x.tcbState = .running)
+    (hSome : (tcbVcpuOf σ t.bv).isSome) :
+    vcpu.enter st arI s a t ⦃ r => ∃ σ', vmEnterF t.bv σ = ({((), σ')}, False) ∧
+      VEAny (L := L) arI AR r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.vcpuEnterStableJ hK hAT hVA hCap hni hcur hkt hrun hSome)
+    fun _ ⟨σ', _, _, he, J'⟩ => ⟨σ', he, J'.any arI⟩
+
+theorem vmEnterEventGuard {on rc : ObjRef → Bool} {σ : State Unit} {n : Nat}
     (h : isVmEnterCall n σ = true) :
     (fl4HandleEventVF (Z := Unit) on rc true (.unknownSyscall n)).run σ =
       (withoutPreemption (do
@@ -1751,7 +1882,7 @@ private theorem VmEptState.unknownFaultAfterFip
     (B := brK (st := st) (arI := arI) num) (G := brKS num.val) hEv hBud
     (fun _ _ _ _ hb hv => unknownFaultArmVF hAT hnd (s := s) (a := a) hni hnq hvfh num hb hv) hFin
 
-private theorem VmEptState.faultIPEntry
+theorem VmEptState.faultIPEntry
     {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap}
     {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ : Fl4Spec.State Unit}

@@ -1917,3 +1917,10 @@ import Fl4ProofsA64.P3.UtApRec6A
 import Fl4ProofsA64.P3.UtVcTrA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.Stage3WkKeepA
+import Fl4ProofsA64.P3.Stage3EpWakeFrA
+import Fl4ProofsA64.P3.Stage3WakeInvA
+import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
+import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
+import Fl4ProofsA64.P3.Stage3SortA
+import Fl4ProofsA64.P3.Stage3QKeepPresA

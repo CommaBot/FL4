@@ -22,6 +22,10 @@ executable-spec types these import (`spec/design/skel`, `spec/haskell`).
   IO page tables (`IOPageTable`, `IOSpace`, VT-d contexts), no VCPUs or
   EPT, no non-MCS definitions. Keep IO ports. Where an omission removes a
   case of a datatype, say so in a comment at the datatype.
+- **No early `return`.** Never write a non-tail `return ()` inside a `do`
+  `match`/`if`; always use `pure ()`. Lean's `return` exits the whole `do`
+  block and so skips what follows, while in the seL4 source (pinned
+  `c98d70ad`) leaving such a branch continues with the next statement.
 - **FL4 differences** (per-core state, l4h extensions such as TCB timers,
   trapSyscalls, subframes) never go into ported modules. They go into
   `Fl4Spec/Ext/` later, on top of the port.
@@ -487,6 +491,18 @@ details.
   Where the owner decided (2026-11-21) that FL4 should follow seL4 and the
   kernel does not yet, the spec states seL4's behaviour and the place is
   marked `-- FL4 code differs until V1/V2/V3` (VIRT-PLAN.md §12).
+- **VM FrameBatch DELETE** (`Ext/FrameBatch`, `Ext/VirtDispatch`,
+  `Ext/VirtKernelF`). A native PML4 selects the batch, and each
+  DELETE resolves its own frame slot. FL4's `frame_batch_entry` uses
+  `cdt::delete`, which invokes `ept::unmap` for a mapped EPT frame
+  with a nonzero ASID. The shared batch uses `capDelete` for native
+  dispatch, `capDeleteV` for V and `capDeleteVF` for VF. The deferred
+  native unmap and COPY_MAP rollback retain their existing semantics.
+  The VM batch agrees with the native batch when both unmaps succeed
+  without changing the state at every reached mapped-EPT DELETE.
+  If a stale EPT cap's ASID now names a native root, the native unmap
+  can clear a matching native entry. The equality also compares the
+  abstract failure flag.
 - **Saved host IRQs at VCPU exit** (`Ext/VirtExitIrqF`). The x86
   exit path captures or polls the host vector before taking the gate
   (`crates/fl4-kernel/src/entry.rs:774–812`). By the time the

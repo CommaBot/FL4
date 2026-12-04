@@ -15,6 +15,7 @@ Caller premises: `hQ7` (J7 does not read the ghost queues; `rfl` for the concret
 `cancel_run` arm is not handled). The scheduler action word is not `t` by the
 record's `noSwitch`. [S] and [P] platform premises are `suspend_refinesA`'s.
 -/
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelSuspendSpecA
 import Fl4ProofsA64.P3.IpcScReplyA
 import Fl4ProofsA64.P1.MdbIpcAl
@@ -115,7 +116,8 @@ theorem JStage3TA.bufXOffA
     omega
   vs := fun b h hw => J.bufOff.vs b hw h
   page := fun p hp o o1 o2 hw => J.bufOff.page _ hw p hp o o1 o2 rfl
-  vcw := fun v hv o ho hw => J.bufOff.vcw _ hw v hv o ho rfl
+  vcw := fun v hv o ho hw => J.bufOff.vcw _ hw v hv o (by rcases ho with h | h <;> omega)
+    (by rcases ho with h | h <;> omega) rfl
 
 /-- **(D12) J10 across a step changing user memory only inside typed `other` objects**: such an object is off every
 free untyped part (`ObjAllocA`). -/
@@ -494,7 +496,7 @@ theorem JStage3TA.suspend_recA [J7PpA st J7] [J7PpKA st J7]
     obtain ⟨y', hy'⟩ := SSz r y k h
     exact J.scCov r y' k hy'
   have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stk) hsub (Ac' := Ac) (Q := Q) (Rl := Rl)
-    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w HS SSz hum J.j.1.ar (fun _ _ => rfl)
+    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w HS SSz (Sched.qk_of hsus) hum J.j.1.ar (fun _ _ => rfl)
     bufAl ent sq poolOff sr scCov ep rn rs buf idle mcp yr sinv sidle rv hvr nsw sact j.1 (by rw [hQ7]; exact j.2)
   exact ⟨rfl, σ', stk, Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, J'⟩
 

@@ -92,7 +92,7 @@ theorem utCnI_idleNoFaultA {m : McState} {σ σ' : State Unit} (h : IdleNoFaultA
 
 theorem utCnI_sinvA {m : McState} {n : Nat} {σ σ' : State Unit} (h : SInvXA σ m n)
     (H : UtCnStepIA σ σ') (hI : SpecIrqA σ') : SInvXA σ' m n :=
-  h.of_spec H.sched hI
+  h.of_spec H.sched H.act hI
 
 
 section fr

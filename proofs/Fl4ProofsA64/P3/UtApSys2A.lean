@@ -16,6 +16,7 @@ No named premise. New theorems only.
 import Fl4ProofsA64.P3.UtApSysA
 import Fl4ProofsA64.P3.UtApHeap2A
 import Fl4ProofsA64.P3.UtFullJ7A
+import Fl4ProofsA64.P3.DelVsKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -177,6 +178,16 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H H' : Heap} {OS OS1 U0 Ac0
   {m m' : Fl4SpecA64.McState} {ia ie lo hi : Nat} {slot p sb fi aligned nt us dest off win : U64}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {G' : MdbGhostA} {P : ObjRef → Prop} {d : KernelObject}
 
+/-- (record edit #8) A creation that keeps or zeroes the reachable VSpace words and grows `Tb` shrinks the reachable
+set. -/
+theorem utVsPtA_retypeA {Pp Tb Tb' : Set U64} {Lv : U64 → Nat} {s q : S}
+    (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (hk : L.ksb q = L.ksb s)
+    (k : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s q) (sub : Tb ⊆ Tb') :
+    utVsPtA st Pp Tb' Lv q ⊆ utVsPtA st Pp Tb Lv s := by
+  obtain ⟨ty, le⟩ := utVsZero_keepA h hk k
+  rw [utVsPtA_growA ty sub]
+  exact le
+
 set_option maxHeartbeats 2000000 in
 /-- **The entry-invariant bundle of a RAM creation without a reset** (module docstring). -/
 theorem utRt_sysAllA
@@ -208,11 +219,12 @@ theorem utRt_sysAllA
     (Sch : UtAsmSchedInA st Z (utRtZA Z G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val)
       (UtOfTyA 5 nt us aligned win.val) (UtOfTyA 12 nt us aligned win.val)) s2 q σ2 σ' m m'
       (UtOfTyA 1 nt us aligned win.val) (UtOfTyA 5 nt us aligned win.val) P d n') :
-    UtAsmSysInA st ar nA Z (utRtZA Z G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val)
+    (UtAsmSysInA st ar nA Z (utRtZA Z G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val)
         (UtOfTyA 5 nt us aligned win.val) (UtOfTyA 12 nt us aligned win.val)) H H' OS
       (s1aRtSlots OS1 false nt us aligned win) Vn (utUserA H' U) Pp
       (Tb ∪ UtSchedNewA nt us aligned win.val) Lv ia ie s q σ' m' slot p sb nt us aligned win.val
-      (Tb := Tb) := by
+      (Tb := Tb)) ∧
+    utVsPtA st Pp (Tb ∪ UtSchedNewA nt us aligned win.val) Lv q ⊆ utVsPtA st Pp Tb Lv s := by
   have ksq : L.ksb q = L.ksb s := E.ksb
   have ks2 : L.ksb s2 = L.ksb s := by rw [← Sch.hks]; exact ksq
   -- the split
@@ -225,6 +237,7 @@ theorem utRt_sysAllA
       (fun r h => h) (fun e r h => ⟨e, h⟩)
   -- the reachable VSpace words
   obtain ⟨vsk, hps⟩ := utRt_vsRestartA J.sys.ent.vs hvs ks2 hr (utRt_vsCrtKeptA J2 hx hc h1 h2 w) ksq
+  refine ⟨?_, utVsPtA_retypeA J.sys.ent.vs ksq vsk Set.subset_union_left⟩
   -- the grown heap's TCBs
   have eT : H'.tcbs = Z.T ∪ UtOfTyA 1 nt us aligned win.val := utRt_tcbsNewA J.tcbs hgrow hex hnew
   have eC : H'.scs = Z.C ∪ UtOfTyA 5 nt us aligned win.val := utRt_scsNewA J.scs hgrow hex hnew

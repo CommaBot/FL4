@@ -188,12 +188,31 @@ def fbCode {α : Type} (m : SEMonad Z α) : NonDetE (State Z) Data α :=
 
 /-- `cteDelete(slot, true)` in an entry: a preemption (never reached for a
 frame cap) is FL4's `Err(_)`, `IllegalOperation`. -/
-def fbDelete (slot : CslotPtr) : NonDetE (State Z) Data Unit :=
-  NonDetE.handleE (capDelete slot) fun _ => NonDetE.throwError (msgFromSyscallError .illegalOperation).1
+def fbDeleteWith (del : CslotPtr → PMonad Z Unit) (slot : CslotPtr) : NonDetE (State Z) Data Unit :=
+  NonDetE.handleE (del slot) fun _ => NonDetE.throwError (msgFromSyscallError .illegalOperation).1
+
+/-- The native DELETE finaliser with the batch error convention. -/
+abbrev fbDelete (slot : CslotPtr) : NonDetE (State Z) Data Unit :=
+  fbDeleteWith capDelete slot
+
+/-- The optional native unmap before deleting a frame slot. -/
+abbrev fbDeferDelete (b : Fl4FrameBatchInvocation) (slot : CslotPtr) (dev : Bool)
+    (p : ObjRef) (R : CapRights) (mt : VMMapType) (sz : VMPageSize)
+    (m : Option (Asid × VSpaceRef)) : NonDetE (State Z) Data Bool :=
+  match m with
+  | some (asid', vaddr) =>
+    if b.deferDelete ∧ mt = .vmVSpaceMap ∧ dev = false ∧ asid' = b.asid then
+      NonDetE.liftE (do
+        let r ← unmapPageUnflushed sz b.vspace vaddr p
+        setCap (.archObjectCap (.pageCap dev p R .vmNoMap sz none)) slot
+        return r)
+    else NonDetE.returnOk false
+  | none => NonDetE.returnOk false
 
 /-- **One entry** (`frame_batch_entry`), its error the reply's error code;
 `true` when a deferred delete cleared an entry. -/
-def fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : NonDetE (State Z) Data Bool :=
+def fbEntryWith (del : CslotPtr → PMonad Z Unit) (b : Fl4FrameBatchInvocation)
+    (w : Data × Data × Data) : NonDetE (State Z) Data Bool :=
   match b.op with
   | .copyMap => do
       let dest ← fbCode <| lookupTargetSlot b.destCnode (dataToCptr w.2.1) b.depth
@@ -218,38 +237,44 @@ def fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : NonDetE (
       match c with
       | .nullCap => NonDetE.returnOk false
       | .archObjectCap (.pageCap dev p R mt sz m) => do
-          let cleared ← match m with
-            | some (asid', vaddr) =>
-              if b.deferDelete ∧ mt = .vmVSpaceMap ∧ dev = false ∧ asid' = b.asid then
-                NonDetE.liftE (do
-                  let r ← unmapPageUnflushed sz b.vspace vaddr p
-                  setCap (.archObjectCap (.pageCap dev p R .vmNoMap sz none)) slot
-                  return r)
-              else NonDetE.returnOk false
-            | none => NonDetE.returnOk false
-          fbDelete slot
+          let cleared ← fbDeferDelete b slot dev p R mt sz m
+          fbDeleteWith del slot
           NonDetE.returnOk cleared
       | _ => NonDetE.throwError (msgFromSyscallError .illegalOperation).1
+
+/-- One entry of the native batch. -/
+abbrev fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : NonDetE (State Z) Data Bool :=
+  fbEntryWith capDelete b w
 
 /-- The loop (`decode_frame_batch`'s `while`): the entries in order, up to
 the first that fails; (entries done, error code or 0, whether a deferred
 delete cleared an entry). -/
-def fbRun (b : Fl4FrameBatchInvocation) : List (Data × Data × Data) → Nat → Bool → SMonad Z (Nat × Data × Bool)
+def fbRunWith (del : CslotPtr → PMonad Z Unit) (b : Fl4FrameBatchInvocation) :
+    List (Data × Data × Data) → Nat → Bool → SMonad Z (Nat × Data × Bool)
   | [], done, d => return (done, 0, d)
   | w :: ws, done, d => do
-      let r ← (fbEntry b w).run
+      let r ← (fbEntryWith del b w).run
       match r with
-      | .ok d' => fbRun b ws (done + 1) (d || d')
+      | .ok d' => fbRunWith del b ws (done + 1) (d || d')
       | .error c => return (done, c, d)
+
+/-- The native batch loop. -/
+abbrev fbRun (b : Fl4FrameBatchInvocation) : List (Data × Data × Data) → Nat → Bool → SMonad Z (Nat × Data × Bool) :=
+  fbRunWith capDelete b
 
 /-- **The batch**: the loop, then one invalidation of the address space if a
 deferred delete cleared an entry (FL4's `invalidate_asid`, l4v's
 `flush_all`, as `performPml4Flush`); the reply is (entries done, error code
 or 0). -/
-def performFrameBatch (b : Fl4FrameBatchInvocation) : SMonad Z (List Data) := do
-  let (done, err, d) ← fbRun b b.entries 0 false
+def performFrameBatchWith (del : CslotPtr → PMonad Z Unit) (b : Fl4FrameBatchInvocation) :
+    SMonad Z (List Data) := do
+  let (done, err, d) ← fbRunWith del b b.entries 0 false
   NonDet.when (d = true) <| flushAll b.vspace b.asid
   return [BitVec.ofNat 64 done, err]
+
+/-- The native batch uses the ported cap deletion. -/
+abbrev performFrameBatch (b : Fl4FrameBatchInvocation) : SMonad Z (List Data) :=
+  performFrameBatchWith capDelete b
 
 end
 

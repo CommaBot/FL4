@@ -6,6 +6,7 @@ The receiver is in its endpoint's spec queue by the record's `blkQ`.
 
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.ReplyCancelFootA
 import Fl4ProofsA64.P3.ReplyCallerA
 import Fl4ProofsA64.P3.DelEpHookA
@@ -329,7 +330,8 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     · rw [hkz] at hy; cases hy; exact dq r hr
     · rw [hkz] at hn; cases hn
   have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
-    (a' := a) (σ' := σ2) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
+    (a' := a) (σ' := σ2) w F.1 F.2.1
+    (Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _)) F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
     scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr (hns J.noSwitch) inv.sact j.1 j.2
   have hz : L.mem s' (Endp.rTcbA p) = 0#u64 := by
     obtain ⟨xr', hkr', hrb'⟩ := E'.reply p hp

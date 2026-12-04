@@ -714,6 +714,9 @@ theorem utRt_ipcInA
       newScInactive := fun y k e => by
         rw [(utNewDA_scA e).2]
         rfl
+      newScNoRep := fun y k e => by
+        rw [(utNewDA_scA e).2]
+        rfl
       newScName := fun q g y k e => by
         obtain ⟨-, j, hj, rfl⟩ := g
         have et := (utNewDA_scA e).1

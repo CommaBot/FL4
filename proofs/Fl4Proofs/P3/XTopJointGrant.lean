@@ -265,7 +265,7 @@ set_option maxHeartbeats 16000000 in
 /-- **`cdt::insert` of a derived cap between two CNode slots at `J`**
 (module docstring): the spec's `cap_insert`, `KeepCV`, FL4's slots after
 (`insert_trace`), and `JAtZ` after at a new MDB ghost. -/
-theorem JAtZ.insDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZ.insDJX (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {ps pd : U64} {rs rd : Nat} (hps : Z.th ps = some (.cnode rs)) (hpd : Z.th pd = some (.cnode rd))
     {idxs idxd : List Bool} (hls : idxs.length = rs) (hld : idxd.length = rd)
     {srcC : capability.Cap} (hsrcC : capAt (L.mem s) (cslotAddr (ps.bv, idxs)) = ok srcC)
@@ -286,7 +286,10 @@ theorem JAtZ.insDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
         capV (L.mem s') y = capV (L.mem s) y) ∧
       capV (L.mem s') (cslotAddr (pd.bv, idxd)) = cc ∧
       capV (L.mem s') (cslotAddr (ps.bv, idxs)) = (fullF srcC cc).getD srcC ∧
-      ∃ G' : MdbGhost, JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac Lst D s' a σ' ⦄ := by
+      ∃ G' : MdbGhost, JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac Lst D s' a σ' ∧
+        MdbStep (L.mem s) Z.G (L.mem s') G' ∧ P1.WritesIn st s s' (Sched.SlotWd Z.th) ∧
+        (∀ n, n < tcbSlots → ∀ t, Z.th t = some .tcb →
+          capAt (L.mem s') (slotOf t n) = capAt (L.mem s) (slotOf t n)) ⦄ := by
   have hX := J.xtop
   obtain ⟨hPl, ⟨hSt, hV, hM, hC, hI⟩, hFI, -, hMO, -, -⟩ := hX.rel
   have hAs : AbsSlot Z.th (ps.bv, idxs) := ⟨ps, rfl, Or.inl (by simpa [hls] using hps)⟩
@@ -406,14 +409,41 @@ theorem JAtZ.insDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
       · subst eS
         exact ⟨_, hAd.isSlot, by rw [hdc]; exact hcnn, by rw [hdc, hsv]; exact hsh⟩
       · exact ⟨y0, hy0, by rw [hoth y0 hy0 eS eD]; exact hn, by rw [hoth y0 hy0 eS eD]⟩)
-  exact ⟨σ', hci, hcn.keepCV hkc, hcn, hw.1, hoth, hdc, hsc, G',
+  refine ⟨σ', hci, hcn.keepCV hkc, hcn, hw.1, hoth, hdc, hsc, G', ?_, hstep huc, hw', hTS⟩
+  exact
     J.cs_frameV (hvn := J.vsShr hX1' hw.1
         (Vs.vsKeep_insert hAs.isSlot hoth hdc (by rw [hsv]; exact hsc) (by rw [hdv]; rfl) (by rw [hsv]; exact hkr) hnt)
         (Vs.ArchShr.of_objCn hcn.2 (by have e := congrArg Fl4Spec.AbstractState.archState hcn.1; exact e)))
       hw.1 hX1' (KBack.of_keepCT hkcT)
       (J.bfK (J.slot2Fr hkcT hX1'.rel.2.1.1 fun q hq => Or.inl (hTS 2 (by decide) q hq)) hvT) hJC R
       (J.vsc.step hvT) (J.ext.step hvT (J.vkeep_slot hw)) hLv' (fun p hp => J.zD p (ZTcb.of_zombies hZf hp)) (J.carry.of_objCn hkcT)
-      (devFrom_kept J.mdbL hM' J.ut hCU.2) (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hw.1 (ArchFwd.of_objCn hkcT)) (ArchFwd.of_objCn hkcT)⟩
+      (devFrom_kept J.mdbL hM' J.ut hCU.2) (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hw.1 (ArchFwd.of_objCn hkcT)) (ArchFwd.of_objCn hkcT)
+
+/-- `JAtZ.insDJX` without the step data (the statement of the original `JAtZ.insDJ`). -/
+theorem JAtZ.insDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {ps pd : U64} {rs rd : Nat} (hps : Z.th ps = some (.cnode rs)) (hpd : Z.th pd = some (.cnode rd))
+    {idxs idxd : List Bool} (hls : idxs.length = rs) (hld : idxd.length = rd)
+    {srcC : capability.Cap} (hsrcC : capAt (L.mem s) (cslotAddr (ps.bv, idxs)) = ok srcC)
+    (hsnn : srcC ≠ .Null)
+    (hdst : capAt (L.mem s) (cslotAddr (pd.bv, idxd)) = ok .Null)
+    (cc : capability.Cap) (ac : Fl4Spec.Cap) (hca : CapRel cc ac) (hcv : CapValid Z.th cc) (he : EncWf cc)
+    (hcnn : cc ≠ .Null) (hsh : shape cc = shape srcC) (hbd : badgeF cc = badgeF srcC ∨ badgeF srcC = 0#u64)
+    (hut : isUt srcC = true → ∀ y, ¬ Mdb.Desc Z.G.par y (cslotAddr (ps.bv, idxs))) (hzb : isZb srcC = false)
+    (hkey : okey cc = okey srcC)
+    (hv : ∀ P L4 L3 L2 L1 : Set U64, Vs.VCapOK P L4 L3 L2 L1 srcC → Vs.VCapOK P L4 L3 L2 L1 cc)
+    (htu : Vs.TabUn cc → Vs.TabUn srcC) (hkr : Vs.Keyed2 cc srcC → cc = srcC) (hnt : ¬ Vs.TabUn cc)
+    (huc : isUt srcC = true → cc = srcC) (hnat : Vs.NativeCap srcC → Vs.NativeCap cc)
+    (hDs : DestCap Z.th (L.mem s) ps) (hDd : DestCap Z.th (L.mem s) pd) :
+    cdt.insert st s cc (cslotAddr (ps.bv, idxs)) (cslotAddr (pd.bv, idxd)) ⦃ s' => ∃ σ',
+      Fl4Spec.capInsert (Z := Unit) ac (ps.bv, idxs) (pd.bv, idxd) σ = ({((), σ')}, False) ∧
+      KeepCV σ σ' ∧ Ipc.CnK σ σ' ∧ L.ksb s' = L.ksb s ∧
+      (∀ y, IsSlot Z.th y → y ≠ cslotAddr (ps.bv, idxs) → y ≠ cslotAddr (pd.bv, idxd) →
+        capV (L.mem s') y = capV (L.mem s) y) ∧
+      capV (L.mem s') (cslotAddr (pd.bv, idxd)) = cc ∧
+      capV (L.mem s') (cslotAddr (ps.bv, idxs)) = (fullF srcC cc).getD srcC ∧
+      ∃ G' : MdbGhost, JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac Lst D s' a σ' ⦄ :=
+  WP.spec_mono (J.insDJX hps hpd hls hld hsrcC hsnn hdst cc ac hca hcv he hcnn hsh hbd hut hzb hkey hv htu hkr hnt
+    huc hnat hDs hDd) fun _ ⟨σ', h1, h2, h3, h4, h5, h6, h7, G', J'⟩ => ⟨σ', h1, h2, h3, h4, h5, h6, h7, G', J'.1⟩
 
 
 /-! ## The transfer loop at `J` -/

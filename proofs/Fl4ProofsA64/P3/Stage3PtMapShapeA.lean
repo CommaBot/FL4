@@ -46,7 +46,9 @@ def PtMapShapeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (sl pt
     ((), σ') ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1 ∧
     VsRelA Z.Pp (insert ptr Z.S1) (Function.update Z.Lv ptr n) Z.X Z.Y (L.mem s') (L.ksb s') σ' ∧
     MapJA (L := L) AR Z OS m s (ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
-      { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr n } s' a σ' sl (.PageTable ptr true asid va)
+      { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr n } s' a σ' sl (.PageTable ptr true asid va) ∧
+    -- (record edit #8) the written descriptor is a table descriptor of `ptr`, whose words are kept
+    (v &&& 3#u64) = 3#u64 ∧ dTabA v = ptr ∧ (∀ j : U64, j.val < 512 → L.mem s' (peAF ptr j) = L.mem s (peAF ptr j))
 
 set_option maxHeartbeats 4000000 in
 /-- **The success path of the Stage-1 `ARMPageTableMap`** (module docstring). -/
@@ -304,7 +306,10 @@ theorem pt_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac P
     refine ⟨rfl, _, rfl, xc, s2, σ2, asid1, base, p, idxA a0 lu.shift, v, Z.Lv p + 1, σ3, σ4, _, hkx, hset, hsc, hσ2,
       HS, hEnc, hca, hksb, hcpu2, hp, hpn.symm, hidx, hA, by omega, hn3, rfl, hreachP, ⟨t', hσ3⟩, ⟨tq2, hkq2⟩, hms, doMachineOp_unQ _ σ3 _ h4,
       (fun h => by rw [h] at hv3; exact absurd hv3 (by decide)),
-      ?_, R4.of_msA hms, hMJ⟩
+      ?_, R4.of_msA hms, hMJ, hv3, hdTab, fun j hj => by
+        have ne : peAF p (idxA a0 lu.shift) ≠ peAF ptr j := fun e =>
+          hpn (peAF_injA (R.al_mod hp) hpal hidx hj e).1
+        rw [mem_wr_ne' (peAF_alignedA (R.al_mod hp) hidx) (peAF_alignedA hpal hj) ne, hmem2 j hj]⟩
     simp only [Fl4SpecA64.performPageTableInvocation, Fl4SpecA64.performPtInvMap, nd_bind_applyA,
       Set.mem_setOf_eq]
     refine ⟨((), _), hσ2, ?_⟩

@@ -784,9 +784,22 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
       bufOs := fun b hb h => ?_
       bufVs := fun b hb h => ?_
       bufPg := fun b hb q hq o ho o8 e => ?_
-      bufVc := fun b hb v hv o ho e => ?_
+      bufVc := fun b hb v hv o ho ho8 e => ?_
       deadV := fun v hv => ?_
       deadR := fun q hq c hc' hs => ?_
+      deadY := fun q hq y e => by
+        rcases hq with hq | hq
+        · obtain ⟨x, hk, -⟩ := J.ep.reply q hq
+          have := (specKeep _ _ hk (fun _ _ e => by cases e)).symm.trans e
+          cases this
+          exact Or.inl ⟨hq, hk⟩
+        · obtain ⟨e6, j, hj, rfl⟩ := ofT _ _ hq
+          have et : t = .replyObject := by
+            rw [e6] at htt; simpa [objTypeOfA, eq_comm] using htt
+          have o := specNew j hj (by rw [et]; simp)
+          rw [e, et] at o
+          simp only [defaultObject, Option.some.injEq, KernelObject.reply.injEq] at o
+          exact Or.inr (by rw [o]; rfl)
       asid := utRtBody_asidA hr
       deadT := fun u hu => ?_
       deadW := Sch.vcw
@@ -1076,8 +1089,8 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
     have gq := base v g
     have ezgq := z12 (by omega)
     have ev : b.val = v.val + o.val := by
-      rw [e]; exact utWa_valA (by rcases ho with h | h <;> omega)
-    exact absurd ⟨by rcases ho with h | h <;> omega, by rcases ho with h | h <;> omega⟩ (bufOff b hb)
+      rw [e]; exact utWa_valA (by omega)
+    exact absurd ⟨by omega, by omega⟩ (bufOff b hb)
   · -- deadV
     rw [eV] at hv
     rcases hv with hv | hv

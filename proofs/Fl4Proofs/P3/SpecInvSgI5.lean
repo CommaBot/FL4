@@ -290,7 +290,7 @@ macro_rules | `(tactic| idk_leaf) => `(tactic| with_reducible exact idk_performT
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem idk_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : IdKE N (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; idk_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; idk_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem idk_performFrameBatch (b : Fl4FrameBatchInvocation) : IdK N (performFrameBatch (Z := Unit) b) :=

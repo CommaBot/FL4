@@ -7,6 +7,7 @@ notification loses its SC and a pending yielder is told the consumed time.
 Premises: [P] `hA`, `hCs`, `hmax`, `htu`; [S] `h1`. New module.
 -/
 import Fl4ProofsA64.P3.DelRec6A
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelScChainA
 import Fl4ProofsA64.P3.DelRvVrA
 import Fl4ProofsA64.P3.IpcCancelA
@@ -244,7 +245,7 @@ theorem JStage3TA.rec_scEndA {J7 : JSlotA S} [J7PpA st J7] [J7PpKA st J7]
     {q h yf : U64} {d : Fl4SpecA64.Data}
     (bk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
     (H5 : SchedSRA st { Z with Q := Q', R := R' } m κ s' σ') (inv : LoopInvA σ' m n) (nsw : NoSwA σ')
-    (F : SchedFrameA σ σ') (END : ScEndGA st Z N Rp m s s' σ σ' q h yf d)
+    (F : SchedFrameA σ σ') (Qk : QKeepA σ σ') (END : ScEndGA st Z N Rp m s s' σ σ' q h yf d)
     {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     {P : Fl4SpecA64.ObjRef} (hpk : ∃ xh kh, σ.kheap P = some (.schedContext xh kh))
@@ -697,7 +698,7 @@ theorem JStage3TA.rec_scEndA {J7 : JSlotA S} [J7PpA st J7] [J7PpKA st J7]
     · rw [hxh] at hy; cases hy
     · rw [hxh] at hn; cases hn
   have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stack') hsub (Q := Q') (Rl := R')
-    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w F.1 F.2.1 F.2.2 J.j.1.ar
+    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w F.1 F.2.1 Qk F.2.2 J.j.1.ar
     (fun _ _ => rfl) bufAl (J.ent_stepAcA w bk) sq poolOff H5 scCov E' ntfn reply buf idle END.mcp END.yield
     inv.sinv inv.sidle rv hvr nsw inv.sact j.1 (by rw [hQ7]; exact j.2)
   exact ⟨J', w, J.sigW_osKeepA w, twS⟩
@@ -812,7 +813,15 @@ theorem JStage3TA.scFin_recA {ipa : U64}
       exact ⟨x', hx'⟩
     · exact END.re _ _ hx'
   obtain ⟨xh, kh, hxh, -⟩ := END.head
-  obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA bk H5 inv nsw F END.toG hsub reply ⟨xh, kh, hxh⟩ (fun _ _ => rfl)
+  have Qk : QKeepA σ σ' := by
+    refine ((((Sched.qk_of m1).trans (Sched.qk_of m2)).trans (Sched.qk_of m3)).trans (Sched.qk_of m4)).trans
+      (Sched.setInactive_qA m5 fun y k e => ?_)
+    obtain ⟨⟨x', n', hx', hl⟩, -⟩ := reply.stackRel p hp
+    rw [hnm, e] at hx'
+    cases hx'
+    rw [hl, Function.update_self]
+    rfl
+  obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA bk H5 inv nsw F Qk END.toG hsub reply ⟨xh, kh, hxh⟩ (fun _ _ => rfl)
   exact ⟨e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', Ac', _, m1, m2, m3, m4, m5, J', osk, w.1, w.2.1, F,
     fun t ht => twS t ht 3664#u64 (by simp) (by simp) (by simp),
     fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩

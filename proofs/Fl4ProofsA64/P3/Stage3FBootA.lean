@@ -70,6 +70,13 @@ theorem boot_sidleA : SIdleA (bootSA kb ib nc now mt) (bootMA ib nc) nc where
       exact bootKA_null hL hK ho hc
     exact ⟨fun c _ e => (by have := key _ e; cases this), fun b e => (by have := key _ e; cases this)⟩
 
+/-- (record edit #8) No SC of `w0` has a reply. -/
+theorem boot_actRepA : ActRepA (bootSA kb ib nc now mt) := fun p y k hy hr => by
+  refine absurd ?_ hr
+  change bootKA kb ib nc now mt p = _ at hy
+  unfold bootKA at hy
+  split_ifs at hy <;> cases hy <;> rfl
+
 /-- **F1–F2 at `w0`**: the action is the initial one, the current thread is core 0's idle thread. -/
 theorem boot_sactA : SActA (bootSA kb ib nc now mt) where
   f1 := fun u h => by simp [bootSA, Fl4SpecA64.initASt] at h
@@ -155,6 +162,21 @@ theorem w1_sidleA : SIdleA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
         rw [this]
         exact NoIdleCapV.null
     exact ⟨fun c hc e => (key _ e).1 c hc rfl, fun b e => (key _ e).2 b rfl⟩
+
+/-- (record edit #8) No SC of `w1` has a reply. -/
+theorem w1_actRepA : ActRepA (w1SA kb ib nc now mt sl) := fun p y k hy hr => by
+  refine absurd ?_ hr
+  change w1KA kb ib nc now mt sl p = _ at hy
+  rcases w1KA_cases hL hy with e | e | e | e | ⟨-, e⟩ | e | ⟨hb, e⟩
+  · cases e
+  · cases e
+  · cases e; rfl
+  · cases e
+  · cases e
+  · cases e
+  · exact Classical.byContradiction fun h => h ((by
+      unfold bootKA at hb
+      split_ifs at hb <;> cases hb <;> rfl))
 
 /-- **F1–F2 at `w1`**: the pending `switchThread` target is the root TCB, the current thread is core 0's idle thread. -/
 theorem w1_sactA : SActA (w1SA kb ib nc now mt sl) where

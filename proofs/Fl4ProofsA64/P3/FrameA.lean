@@ -47,6 +47,7 @@ moved here from `MoveA`.
 No named premise.
 -/
 import Fl4ProofsA64.P3.JointA
+import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.SInvXA
 open Aeneas Aeneas.Std Result
 
@@ -526,6 +527,19 @@ theorem SpecSlotA.tcb (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {x : Fl4Spe
     obtain rfl : x = y := by injection e1 with e1; injection e1
     exact ⟨y', e2, hy⟩
 
+/-- (record edit #8) **A slot-only spec step keeps the queue invariants' ingredients.** -/
+theorem QKeepA.of_slotA (H : SpecSlotA σ σ') : QKeepA σ σ' := by
+  refine ⟨fun t x hx => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_,
+    fun p y hp => ⟨y, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), id⟩⟩
+  · rcases H.kh t with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', e1, e2, e3⟩
+    · exact ⟨x, by rw [← e]; exact hx, rfl⟩
+    · rw [hx] at e2; cases e2
+    · rw [hx] at e2; cases e2
+      exact ⟨x, e1, (tcbNcA_eq e3).2.2.2.1⟩
+  · exact ⟨x', H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩
+  · exact ⟨x', H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩
+  · exact ⟨y, k, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), fun r => ⟨r, id⟩⟩
+
 /-- (VS gen 1, in `P3/VsRelA`; gen 12: moved here with `SpecSlotA`'s TCB case) **`VsRelA` across a slot-only spec
 step** (`SpecSlotA`: every object kept, a CNode or a TCB up to its caps before and after) with the ASID table kept. -/
 theorem VsRelA.of_specSlot {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {ksb : U64} {mem : U64 → U64}
@@ -834,7 +848,7 @@ theorem SchedSameA.sc {σ σ' : Fl4SpecA64.State Unit} (H : SchedSameA σ σ') {
 /-- **`SInvXA` kept by a spec update that keeps every TCB and SC** (module docstring; gen 4: given the IRQ node's
 `SpecIrqA` after). -/
 theorem SInvXA.of_spec {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SInvXA σ m n)
-    (H : SchedSameA σ σ') (hI : SpecIrqA σ') : SInvXA σ' m n where
+    (H : SchedSameA σ σ') (hac : σ'.schedulerAction = σ.schedulerAction) (hI : SpecIrqA σ') : SInvXA σ' m n where
   mc := h.mc
   view := by unfold Fl4SpecA64.McView; rw [H.idle]; exact h.view
   curTcb := by obtain ⟨x, e⟩ := h.curTcb; exact ⟨x, by rw [H.cur]; exact H.tcb.2 e⟩
@@ -844,7 +858,7 @@ theorem SInvXA.of_spec {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     obtain ⟨x, y, k, e1, e2, e3, e4⟩ := h.idleSc
     exact ⟨x, y, k, by rw [H.idle]; exact H.tcb.2 e1, e2, H.sc.2 e3, by rw [H.idle]; exact e4⟩
   curSc := by obtain ⟨y, k, e⟩ := h.curSc; exact ⟨y, k, by rw [H.csc]; exact H.sc.2 e⟩
-  ctQ d p := by rw [H.cur, H.rq]; exact h.ctQ d p
+  ctQ ha d p := by rw [H.cur, H.rq]; exact h.ctQ (hac.symm.trans ha) d p
   idleQ d p := by rw [H.rq]; exact h.idleQ d p
   rq d p t ht := by
     rw [H.rq] at ht

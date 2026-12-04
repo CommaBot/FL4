@@ -54,7 +54,7 @@ set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across an operation body** (module docstring). -/
 theorem JStage3A.of_stepFinA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
     (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
@@ -124,7 +124,7 @@ theorem JStage3A.of_stepFinA
         rw [eI]
         exact w.mem_eq hal (J.irq_offStepNA hi))⟩, J.j5.2.1,
       fun y hy hn => by rw [osk.capA hy]; exact J.j5.2.2 y hy hn⟩
-  exact JStage3A.of_schedWrN J (Q := Q) (Rl := Rl) (curOf := curOf) (curScOf := curScOf) (a' := a) w HS SSz hum
+  exact JStage3A.of_schedWrN J (Q := Q) (Rl := Rl) (curOf := curOf) (curScOf := curScOf) (a' := a) w HS SSz Qk hum
     J.j.1.ar hcurOf bufAl sys sq poolOff sr scCov ep ntfn reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu
     blkQ symL schedValid j5 j7
 
@@ -151,7 +151,7 @@ set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across an IPC body** (module docstring). -/
 theorem JStage3A.of_ipcStepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
     (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
@@ -220,7 +220,7 @@ theorem JStage3A.of_ipcStepA
     · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
       obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
       exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
-  exact J.of_stepFinA w HS SSz hum hcurOf bxi sysl symL userOK j7 sr ep ntfn reply bufCover bufAl idle mcp yr sinv
+  exact J.of_stepFinA w HS SSz Qk hum hcurOf bxi sysl symL userOK j7 sr ep ntfn reply bufCover bufAl idle mcp yr sinv
     sidle runVcpu blkQ schedValid
 
 end
