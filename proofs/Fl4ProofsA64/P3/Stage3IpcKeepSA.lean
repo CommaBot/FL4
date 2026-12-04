@@ -41,6 +41,7 @@ structure ScIpcA (i : ObjRef) (don : Bool) (p : ObjRef) (x y : SchedContext) : P
   ne : x.scRefills ≠ [] → y.scRefills ≠ []
   idle : p = idleScPtr → y.scTcb = x.scTcb ∧ y.scReplies = x.scReplies
   th : y.scTcb = x.scTcb ∨ (don = true ∧ y.scTcb ≠ some i)
+  reps : don = false → y.scReplies = x.scReplies
 
 inductive ObjIpcA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) :
     Option KernelObject → Option KernelObject → Prop
@@ -48,9 +49,10 @@ inductive ObjIpcA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) :
   | tcb (x y : Tcb) (h : TcbIpcA i M don p x y) : ObjIpcA i M don p (some (.tcb x)) (some (.tcb y))
   | sc (x y : SchedContext) (k : Nat) (h : ScIpcA i don p x y) :
       ObjIpcA i M don p (some (.schedContext x k)) (some (.schedContext y k))
-  | ep (a b : Endpoint) : ObjIpcA i M don p (some (.endpoint a)) (some (.endpoint b))
-  | ntfn (a b : Notification) : ObjIpcA i M don p (some (.notification a)) (some (.notification b))
-  | reply (a b : Reply) : ObjIpcA i M don p (some (.reply a)) (some (.reply b))
+  | ep (a b : Endpoint) (h : ∀ u ∈ a.epQueue, ¬ M u → u ∈ b.epQueue) :
+      ObjIpcA i M don p (some (.endpoint a)) (some (.endpoint b))
+  | reply (a b : Reply) (h : don = false → b.replySc = a.replySc) :
+      ObjIpcA i M don p (some (.reply a)) (some (.reply b))
 
 structure SIKA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : State Unit) : Prop where
   frame : σ' = { σ with kheap := σ'.kheap, readyQueues := σ'.readyQueues, releaseQueue := σ'.releaseQueue,
@@ -86,22 +88,19 @@ theorem ObjIpcA.trans {p : ObjRef} {a b c : Option KernelObject} (h1 : ObjIpcA i
     | same => exact .sc _ _ _ h
     | sc _ z _ h' =>
       refine .sc _ _ _ ⟨h'.yf.trans h.yf, h'.rm.trans h.rm, fun e => h'.ne (h.ne e),
-        fun e => ⟨(h'.idle e).1.trans (h.idle e).1, (h'.idle e).2.trans (h.idle e).2⟩, ?_⟩
+        fun e => ⟨(h'.idle e).1.trans (h.idle e).1, (h'.idle e).2.trans (h.idle e).2⟩, ?_,
+        fun e => (h'.reps e).trans (h.reps e)⟩
       rcases h'.th with e | e
       · rw [e]; exact h.th
       · exact Or.inr e
-  | ep a b =>
+  | ep a b h =>
     cases h2 with
-    | same => exact .ep _ _
-    | ep _ z => exact .ep _ _
-  | ntfn a b =>
+    | same => exact .ep _ _ h
+    | ep _ z h' => exact .ep _ _ fun u hu n => h' u (h u hu n) n
+  | reply a b h =>
     cases h2 with
-    | same => exact .ntfn _ _
-    | ntfn _ z => exact .ntfn _ _
-  | reply a b =>
-    cases h2 with
-    | same => exact .reply _ _
-    | reply _ z => exact .reply _ _
+    | same => exact .reply _ _ h
+    | reply _ z h' => exact .reply _ _ fun e => (h' e).trans (h e)
 
 theorem SIKA.refl (σ : State Unit) : SIKA i M N don σ σ :=
   ⟨rfl, fun _ => .same _, fun _ _ _ h => Or.inl h, fun _ h => h, Or.inl rfl⟩
@@ -137,10 +136,14 @@ theorem SIKA.up {σ σ' : State Unit} (h : SIKA i M N false σ σ') : SIKA i M N
   | tcb x y h =>
     exact .tcb _ _ ⟨h.fault, h.frame, h.buf, h.mcp, h.yt, h.caps, h.st,
       h.sc.imp id fun e => by cases e.1⟩
-  | sc x y k h => exact .sc _ _ _ ⟨h.yf, h.rm, h.ne, h.idle, h.th.imp id fun e => by cases e.1⟩
-  | ep => exact .ep _ _
-  | ntfn => exact .ntfn _ _
-  | reply => exact .reply _ _
+  | sc x y k h => exact .sc _ _ _ ⟨h.yf, h.rm, h.ne, h.idle, h.th.imp id fun e => (by cases e.1), fun e => by cases e⟩
+  | ep a b h => exact .ep _ _ h
+  | reply a b h => exact .reply _ _ fun e => by cases e
+
+theorem SIKA.upTo {σ σ' : State Unit} (h : SIKA i M N false σ σ') : SIKA i M N don σ σ' := by
+  cases don
+  · exact h
+  · exact h.up
 
 /-! ## State leaves -/
 
@@ -171,27 +174,51 @@ theorem SIKA.ofQueueE {P : ObjRef → Prop} {σ σ' : State Unit} (Q : QueueE P 
 theorem eqPres_sikA {α : Type} {m : SMonad Unit α} (h : PresR (@Eq (State Unit)) m) : PresR (SIKA i M N don) m :=
   fun s x hx => by rw [← h s x hx]; exact SIKA.refl s
 
-theorem setSimpleKo_sikA {α : Type} [Nonempty α] (C : α → KernelObject)
-    (hC : ∀ p a b, ObjIpcA i M don p (some (C a)) (some (C b))) (ptr : ObjRef) (a : α) :
-    PresR (SIKA i M N don) (setSimpleKo (Z := Unit) C ptr a) := by
-  intro σ r hr
-  obtain ⟨y, hk, hr2⟩ := setSimpleKo_memA C ptr a hr
-  rw [hr2]
-  exact SIKA.upd hk (hC _ _ _)
-
 theorem getSimpleKo_eqPres {α : Type} [Nonempty α] (C : α → KernelObject) (p : ObjRef) :
     PresR (@Eq (State Unit)) (getSimpleKo (Z := Unit) C p) := by
   unfold getSimpleKo
   exact PresR.bind (getObject_eqPres p) (fun _ => by eqpres)
 
-theorem setEndpoint_sikA (p : ObjRef) (a : Endpoint) : PresR (SIKA i M N don) (setEndpoint (Z := Unit) p a) :=
-  setSimpleKo_sikA _ (fun _ a b => .ep a b) p a
+theorem getReplyKo_memA {σ : State Unit} {p : ObjRef} {r : Reply × State Unit}
+    (h : r ∈ (getSimpleKo (Z := Unit) KernelObject.reply p σ).1) : σ.kheap p = some (.reply r.1) := by
+  unfold getSimpleKo at h
+  obtain ⟨y1, hy1, h1⟩ := mem_bindA.1 h
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap p) σ).1 := hy1
+  cases hk : σ.kheap p with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    obtain ⟨y2, hy2, h2⟩ := mem_bindA.1 h1
+    obtain ⟨hP2, rfl⟩ := hy2
+    cases hp : partialInv KernelObject.reply ko with
+    | none => rw [hp] at h2; exact absurd h2 (Set.notMem_empty _)
+    | some e =>
+      rw [hp] at h2
+      have e2 : r = (e, σ) := h2
+      subst e2
+      unfold partialInv at hp
+      by_cases hu : ∃! y, KernelObject.reply y = ko
+      · rw [if_pos hu] at hp
+        have := Option.some.inj hp
+        unfold The at this
+        rw [dif_pos hu] at this
+        rw [← this]; exact congrArg some (Classical.choose_spec hu).1.symm
+      · rw [if_neg hu] at hp; cases hp
 
-theorem setReplyObjRef_sikA (f : (Option ObjRef → Option ObjRef) → Reply → Reply) (p : ObjRef) (v : Option ObjRef) :
+theorem setReplyObjRef_sikA (f : (Option ObjRef → Option ObjRef) → Reply → Reply) (p : ObjRef) (v : Option ObjRef)
+    (hf : don = false → ∀ g a, (f g a).replySc = a.replySc) :
     PresR (SIKA i M N don) (setReplyObjRef (Z := Unit) f p v) := by
-  unfold setReplyObjRef updateSkObjRef
-  exact PresR.bind (eqPres_sikA (getSimpleKo_eqPres _ p))
-    (fun _ => setSimpleKo_sikA _ (fun _ a b => .reply a b) p _)
+  intro σ r hr
+  unfold setReplyObjRef updateSkObjRef at hr
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  have ex : σ = x.2 := getSimpleKo_eqPres _ p σ x hx
+  rw [← ex] at hr
+  have hk := getReplyKo_memA hx
+  obtain ⟨-, -, hr2⟩ := setSimpleKo_memA _ _ _ hr
+  rw [hr2]
+  exact SIKA.upd hk (.reply _ _ fun e => hf e _ _)
 
 theorem asUser_sikA {α : Type} (t : ObjRef) (f : UserMonad α) : PresR (SIKA i M N don) (asUser (Z := Unit) t f) := by
   intro σ r hr
@@ -318,23 +345,51 @@ theorem testReschedule_sikA (t : ObjRef) : PresR (SIKA i M N don) (testReschedul
   refine PresR.bind (PresR.gets _) (fun _ => PresR.bind (PresR.gets _) (fun _ => ?_))
   exact PresR.bind (PresR.pure _) (fun _ => PresR.when rescheduleRequired_sikA)
 
-theorem tcbEpDequeue_sikA (t e : ObjRef) : PresR (SIKA i M N don) (tcbEpDequeue (Z := Unit) t e) := by
-  unfold tcbEpDequeue
-  refine PresR.bind (eqPres_sikA (getSimpleKo_eqPres _ e)) (fun _ => ?_)
-  refine PresR.bind (PresR.pure _) (fun _ => PresR.bind (PresR.assert _) (fun _ => ?_))
-  exact PresR.bind (PresR.pure _) (fun _ => PresR.bind (PresR.pure _) (fun _ => setEndpoint_sikA _ _))
+theorem tcbEpDequeue_sikA (t e : ObjRef) (hM : M t) : PresR (SIKA i M N don) (tcbEpDequeue (Z := Unit) t e) := by
+  intro σ r hr
+  unfold tcbEpDequeue at hr
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  obtain ⟨hk, hs⟩ := getEndpoint_mem hx
+  rw [hs] at hr
+  obtain ⟨q, hq, hr⟩ := eqPres_mem (PresR.pure _) hr
+  obtain ⟨_, -, hr⟩ := eqPres_mem (PresR.assert _) hr
+  obtain ⟨q', hq', hr⟩ := eqPres_mem (PresR.pure _) hr
+  obtain ⟨ep', hep, hr⟩ := eqPres_mem (PresR.pure _) hr
+  have e1 : q = x.1.epQueue := congrArg Prod.fst hq
+  have e2 : q' = removeAll t q := congrArg Prod.fst hq'
+  have e3 := congrArg Prod.fst hep
+  dsimp only at e3
+  obtain ⟨y, hy, hr2⟩ := setSimpleKo_memA KernelObject.endpoint e ep' hr
+  have ey : x.1 = y := by
+    rw [hk] at hy
+    exact KernelObject.endpoint.inj (Option.some.inj hy)
+  rw [hr2]
+  refine SIKA.upd hy (.ep _ _ fun u hu hn => ?_)
+  have hu' : u ∈ q' := by
+    rw [e2, e1, ey]
+    unfold removeAll
+    exact List.mem_filter.2 ⟨hu, decide_eq_true fun (c : t = u) => hn (c ▸ hM)⟩
+  rw [e3, ey]
+  cases q' with
+  | nil => cases hu'
+  | cons a l =>
+    dsimp only
+    cases y with
+    | idleEP => cases hu
+    | sendEP _ => exact hu'
+    | recvEP _ => exact hu'
 
 theorem replyUnlinkTcb_sikA (t r : ObjRef) (hM : M t) : PresR (SIKA i M N don) (replyUnlinkTcb (Z := Unit) t r) := by
   unfold replyUnlinkTcb
   refine PresR.bind (eqPres_sikA (getReply_eqPres r)) (fun _ => PresR.bind (PresR.assert _) (fun _ => ?_))
   refine PresR.bind (eqPres_sikA ?_) (fun _ => PresR.bind (PresR.assert _) (fun _ => ?_))
   · unfold getThreadState; exact threadGet_eqPres _ _
-  exact PresR.bind (setReplyObjRef_sikA _ _ _) (fun _ => setThreadState_sikA t hM _ (by intro h; cases h))
+  exact PresR.bind (setReplyObjRef_sikA _ _ _ fun _ _ _ => rfl) (fun _ => setThreadState_sikA t hM _ (by intro h; cases h))
 
 /-! ## The refill check -/
 
 theorem updateRefillHd_sikA (p : ObjRef) (f : Refill → Refill) : PresR (SIKA i M N don) (updateRefillHd (Z := Unit) p f) :=
-  updateSc_sikA p _ fun _ => ⟨rfl, rfl, fun _ => List.cons_ne_nil _ _, fun _ => ⟨rfl, rfl⟩, Or.inl rfl⟩
+  updateSc_sikA p _ fun _ => ⟨rfl, rfl, fun _ => List.cons_ne_nil _ _, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩
 
 theorem mergeOverlappingRefills_sikA (p : ObjRef) :
     PresR (SIKA i M N don) (mergeOverlappingRefills (Z := Unit) p) := by
@@ -363,7 +418,7 @@ theorem mergeOverlappingRefills_sikA (p : ObjRef) :
   rw [e2]
   simp only [Function.update_idem]
   rw [← hy]
-  exact SIKA.upd hk (.sc _ _ _ ⟨rfl, rfl, fun _ => List.cons_ne_nil _ _, fun _ => ⟨rfl, rfl⟩, Or.inl rfl⟩)
+  exact SIKA.upd hk (.sc _ _ _ ⟨rfl, rfl, fun _ => List.cons_ne_nil _ _, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩)
 
 theorem refillCheck_sikA (o : Option ObjRef) :
     PresR (SIKA i M N don) (ifSporadicCurScTestRefillUnblockCheck (Z := Unit) o) := by
@@ -406,7 +461,7 @@ theorem schedContextDonate_sikA (sc d t : ObjRef) (hsc : sc ≠ idleScPtr) (hd :
       setTcbObjRef (Z := Unit) tcbSchedContextUpdate d (some sc)) := by
     refine PresR.bind ?_ (fun _ => threadSetSc_sikA d hd _)
     exact updateSc_sikA sc _ fun _ => ⟨rfl, rfl, id, fun e => absurd e hsc,
-      Or.inr ⟨rfl, fun e => hd (Option.some.inj e)⟩⟩
+      Or.inr ⟨rfl, fun e => hd (Option.some.inj e)⟩, fun e => by cases e⟩
   obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
   refine SIKA.trans ?_ (tail _ _ hr)
   unfold NonDet.when at hu
@@ -420,27 +475,92 @@ theorem schedContextDonate_sikA (sc d t : ObjRef) (hsc : sc ≠ idleScPtr) (hd :
       PresR.bind (threadSetSc_sikA _ ht _) fun _ => testReschedule_sikA _
   exact PresR.bind_pure t _ body s1 u hu
 
+/-- SC thread links are kept (backwards). -/
+def ScThA (σ σ' : State Unit) : Prop :=
+  ∀ p y k, σ'.kheap p = some (.schedContext y k) → ∃ x, σ.kheap p = some (.schedContext x k) ∧ y.scTcb = x.scTcb
+
+instance : PreO ScThA :=
+  ⟨fun _ _ y _ h => ⟨y, h, rfl⟩, fun h1 h2 p y k h => by
+    obtain ⟨x, hx, e⟩ := h2 p y k h
+    obtain ⟨w, hw, e'⟩ := h1 p x k hx
+    exact ⟨w, hw, e.trans e'⟩⟩
+
 theorem bindScReply_sikA (sc r : ObjRef) (hsc : sc ≠ idleScPtr) :
-    PresR (SIKA i M N don) (bindScReply (Z := Unit) sc r) := by
+    PresR (SIKA i M N true) (bindScReply (Z := Unit) sc r) := by
   unfold bindScReply
   refine PresR.bind (eqPres_sikA ?_) (fun l => ?_)
   · show PresR (@Eq (State Unit)) (NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc))
     unfold NonDet.liftM
     exact PresR.bind (getSchedContext_eqPres sc) (fun _ => PresR.pure _)
-  have rest : PresR (SIKA i M N don) (do
+  have rest : PresR (SIKA i M N true) (do
       setScObjRef scRepliesUpdate sc (r :: l)
       setReplyObjRef (Z := Unit) replyScUpdate r (some sc)) := by
-    refine PresR.bind ?_ (fun _ => setReplyObjRef_sikA _ _ _)
-    exact updateSc_sikA sc _ fun _ => ⟨rfl, rfl, id, fun e => absurd e hsc, Or.inl rfl⟩
+    refine PresR.bind ?_ (fun _ => setReplyObjRef_sikA _ _ _ fun e => by cases e)
+    exact updateSc_sikA sc _ fun _ => ⟨rfl, rfl, id, fun e => absurd e hsc, Or.inl rfl, fun e => by cases e⟩
   cases l with
   | nil => exact rest
-  | cons a l => exact PresR.bind (setReplyObjRef_sikA _ _ _) (fun _ => rest)
+  | cons a l => exact PresR.bind (setReplyObjRef_sikA _ _ _ fun e => by cases e) (fun _ => rest)
+
+theorem setReplyObjRef_scThA (f : (Option ObjRef → Option ObjRef) → Reply → Reply) (p : ObjRef) (v : Option ObjRef) :
+    PresR ScThA (setReplyObjRef (Z := Unit) f p v) := by
+  unfold setReplyObjRef updateSkObjRef
+  refine PresR.bind (fun s x hx => ?_) (fun _ => fun s x hx => ?_)
+  · rw [← getSimpleKo_eqPres _ p s x hx]; exact PreO.refl s
+  · obtain ⟨y, hk, e⟩ := setSimpleKo_memA _ _ _ hx
+    intro q z k hz
+    rw [e] at hz
+    change Function.update s.kheap p _ q = _ at hz
+    by_cases c : q = p
+    · rw [c, Function.update_self] at hz; cases hz
+    · rw [Function.update_of_ne c] at hz; exact ⟨z, hz, rfl⟩
+
+theorem bindScReply_scThA (sc r : ObjRef) : PresR ScThA (bindScReply (Z := Unit) sc r) := by
+  have ro : ∀ {α : Type} {m : SMonad Unit α}, PresR (@Eq (State Unit)) m → PresR ScThA m :=
+    fun h s x hx => by rw [← h s x hx]; exact PreO.refl s
+  unfold bindScReply
+  refine PresR.bind (ro ?_) (fun l => ?_)
+  · show PresR (@Eq (State Unit)) (NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc))
+    unfold NonDet.liftM
+    exact PresR.bind (getSchedContext_eqPres sc) (fun _ => PresR.pure _)
+  have rest : PresR ScThA (do
+      setScObjRef scRepliesUpdate sc (r :: l)
+      setReplyObjRef (Z := Unit) replyScUpdate r (some sc)) := by
+    refine PresR.bind (fun s x hx => ?_) (fun _ => setReplyObjRef_scThA _ _ _)
+    obtain ⟨y, n, hk, e⟩ := updateSchedContext_memA sc _ hx
+    intro q z k hz
+    rw [e] at hz
+    change Function.update s.kheap sc _ q = _ at hz
+    by_cases c : q = sc
+    · subst c
+      rw [Function.update_self] at hz
+      cases hz
+      exact ⟨y, hk, rfl⟩
+    · rw [Function.update_of_ne c] at hz; exact ⟨z, hz, rfl⟩
+  cases l with
+  | nil => exact rest
+  | cons a l => exact PresR.bind (setReplyObjRef_scThA _ _ _) (fun _ => rest)
 
 /-- A step of the donation-free prefix, along "reached from `σ0` without donation". -/
 theorem PresRC.sik_stepA {α β : Type} {σ0 : State Unit} {m : SMonad Unit α} {f : α → SMonad Unit β}
-    (hm : PresR (SIKA i M N false) m) (hf : ∀ a, PresRC (SIKA i M N true) (SIKA i M N false σ0) (f a)) :
-    PresRC (SIKA i M N true) (SIKA i M N false σ0) (NonDet.bind m f) :=
-  PresRC.bind_inv (fun s hs x hx => ⟨(hm s x hx).up, hs.trans (hm s x hx)⟩) hf
+    (hm : PresR (SIKA i M N false) m) (hf : ∀ a, PresRC (SIKA i M N don) (SIKA i M N false σ0) (f a)) :
+    PresRC (SIKA i M N don) (SIKA i M N false σ0) (NonDet.bind m f) :=
+  PresRC.bind_inv (fun s hs x hx => ⟨(hm s x hx).upTo, hs.trans (hm s x hx)⟩) hf
+
+theorem PresRC.bind_valA {σ α β : Type} {R : σ → σ → Prop} [PreO R] {P : σ → Prop} {Q : α → Prop} {m : NonDet σ α}
+    {f : α → NonDet σ β} (hm : ∀ s, P s → ∀ x ∈ (m s).1, R s x.2 ∧ P x.2 ∧ Q x.1) (hf : ∀ a, Q a → PresRC R P (f a)) :
+    PresRC R P (NonDet.bind m f) := fun s hs x hx => by
+  obtain ⟨y, hy, hx'⟩ := hx
+  obtain ⟨h1, h2, h3⟩ := hm s hs y hy
+  exact PreO.trans h1 (hf y.1 h3 y.2 h2 x hx')
+
+theorem SIKA.tcbF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {x : Tcb} (h : σ.kheap p = some (.tcb x)) :
+    ∃ y, σ'.kheap p = some (.tcb y) ∧ TcbIpcA i M don p x y := by
+  have o := R.obj p
+  rw [h] at o
+  generalize eb : σ'.kheap p = b at o
+  cases o with
+  | same => exact ⟨x, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+  | tcb _ y g => exact ⟨y, rfl, g⟩
 
 /-- The facts a donation of `t`'s SC needs at the start state. -/
 def DonA (σ : State Unit) (t : ObjRef) (x : Tcb) : Prop :=
@@ -486,7 +606,7 @@ theorem replyPush_sikA {σ : State Unit} {t d r : ObjRef} {x : Tcb} (hk : σ.khe
   rw [ey] at ec
   subst ec
   refine PresRC.sik_stepA (σ0 := σ) (eqPres_sikA (threadGet_eqPres _ d)) (fun cc => ?_) s1 hs z hz
-  refine PresRC.sik_stepA (setReplyObjRef_sikA _ _ _) (fun _ => ?_)
+  refine PresRC.sik_stepA (setReplyObjRef_sikA _ _ _ fun _ _ _ => rfl) (fun _ => ?_)
   refine PresRC.sik_stepA (setThreadState_sikA t hM _ (by intro h; cases h)) (fun _ => ?_)
   intro s2 hs2 w hw
   unfold NonDet.when at hw
@@ -498,9 +618,11 @@ theorem replyPush_sikA {σ : State Unit} {t d r : ObjRef} {x : Tcb} (hk : σ.khe
   | none => exact absurd hsc hg.1
   | some sc =>
     rw [hsc] at hw
-    refine PresRC.sik_stepA (σ0 := σ) (bindScReply_sikA sc r (hD sc hsc).1) (fun _ => ?_) s2 hs2 w hw
-    intro s3 hs3 w3 hw3
-    exact schedContextDonate_sikA sc d t (hD sc hsc).1 hdi hti s3 (hD.keep hsc hs3) w3 hw3
+    obtain ⟨u, hu, hw⟩ := mem_bindA.1 hw
+    refine (bindScReply_sikA sc r (hD sc hsc).1 s2 u hu).trans
+      (schedContextDonate_sikA sc d t (hD sc hsc).1 hdi hti u.2 (fun y k e => ?_) w hw)
+    obtain ⟨x0, e0, th⟩ := bindScReply_scThA sc r s2 u hu sc y k e
+    rw [th]; exact hD.keep hsc hs2 x0 k e0
 
 /-! ## `send_ipc` -/
 
@@ -546,9 +668,11 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
       unat (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hMt : M (specPtr t)) (hMd : M (specPtr d)) (hNd : N (specPtr d))
     (hti : specPtr t ≠ i) (hdi : specPtr d ≠ i) (hD : DonA σ (specPtr t) xt)
-    (hcd : cd = true → xt.tcbSchedContext ≠ none) :
-    ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SIKA i M N true σ x.2 := by
-  suffices H : PresRC (SIKA i M N true) (· = σ)
+    (hcd : cd = true → xt.tcbSchedContext ≠ none) {don : Bool}
+    (hdon : don = false → cd = false ∧ (call = false ∨ (g = false ∧ gr = false) ∨
+      ∀ e' r dd, xd.tcbState ≠ .blockedOnReceive e' (some r) dd)) :
+    ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SIKA i M N don σ x.2 := by
+  suffices H : PresRC (SIKA i M N don) (· = σ)
       (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e) from fun x hx => H σ rfl x hx
   unfold sendIpc
   refine PresRC.bind_oneA (getEndpoint_eq hk) ?_
@@ -557,13 +681,15 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
   cases blk <;> dsimp only
   all_goals
     refine PresRC.bind_inv (fun s hs x hx => ?_) (fun _ => ?_)
-    · have h1 := tcbEpDequeue_sikA (i := i) (M := M) (N := N) (don := false) _ _ s x hx
+    · have h1 := tcbEpDequeue_sikA (i := i) (M := M) (N := N) (don := false) _ e hMd s x hx
       have h2 : SchedFrameA s x.2 := SPresInst.pres s x hx
-      exact ⟨h1.up, PreO.trans hs.1 (TKInst.pres s x hx), PreO.trans hs.2.1 h2, hs.2.2.trans h1⟩
-    refine PresRC.bind_inv (fun s hs x hx => ?_) (fun recvState => ?_)
-    · have h0 : PresR (@Eq (State Unit)) (getThreadState (Z := Unit) (specPtr d)) := by
-        unfold getThreadState; exact threadGet_eqPres _ _
-      rw [← h0 s x hx]; exact ⟨SIKA.refl s, hs⟩
+      exact ⟨h1.upTo, PreO.trans hs.1 (TKInst.pres s x hx), PreO.trans hs.2.1 h2, hs.2.2.trans h1⟩
+    refine PresRC.bind_valA (P := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s)
+      (Q := fun rs => rs = xd.tcbState) (fun s hs x hx => ?_) (fun recvState hrs => ?_)
+    · have hz : x = (xd.tcbState, s) := by
+        unfold getThreadState at hx
+        exact threadGet_valA _ (hs.1 _ _ hkd) hx
+      subst hz; exact ⟨SIKA.refl s, hs, rfl⟩
     cases recvState
     case blockedOnReceive a r dd =>
       dsimp only
@@ -574,15 +700,19 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
       have hT : SIKA i M N false s y.2 :=
         doIpcTransfer_sikA hPl sf (hR.specSchedA hs.2.1.1) hV htr (hs.1 _ _ hkt) (hs.1 _ _ hkd) hf hal _ _ _ hcaps
           s rfl y hy
-      refine SIKA.trans hT.up ?_
-      refine (?_ : PresRC (SIKA i M N true) (SIKA i M N false σ) _) y.2 (hs.2.2.trans hT) x hx
+      refine SIKA.trans hT.upTo ?_
+      refine (?_ : PresRC (SIKA i M N don) (SIKA i M N false σ) _) y.2 (hs.2.2.trans hT) x hx
       refine PresRC.sik_stepA ?_ (fun _ => ?_)
       · cases r with
         | none => exact PresR.pure _
         | some r => exact replyUnlinkTcb_sikA _ _ hMd
       refine PresRC.sik_stepA (eqPres_sikA (threadGet_eqPres _ _)) (fun scOpt => ?_)
-      refine PresRC.sik_stepA (eqPres_sikA (threadGet_eqPres _ _)) (fun fault => ?_)
-      have tail : PresR (SIKA i M N true) (do
+      refine PresRC.bind_valA (Q := fun fault => fault = none) (fun s hs x hx => ?_) (fun fault hfault => ?_)
+      · obtain ⟨y, hy, g⟩ := SIKA.tcbF hs hkt
+        have hz := threadGet_valA Tcb.tcbFault hy hx
+        subst hz
+        exact ⟨SIKA.refl s, hs, g.fault.trans hf⟩
+      have tail : PresR (SIKA i M N don) (do
           setThreadState (specPtr d) .running
           let destSc ← getTcbObjRef Tcb.tcbSchedContext (specPtr d)
           ifSporadicCurScTestRefillUnblockCheck destSc
@@ -590,13 +720,20 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
         PresR.bind (setThreadState_sikA _ hMd _ (by intro h; cases h)) fun _ =>
           PresR.bind (eqPres_sikA (threadGet_eqPres _ _)) fun _ =>
             PresR.bind (refillCheck_sikA _) fun _ => possibleSwitchTo_sikA _ hNd
-      have inact : PresRC (SIKA i M N true) (SIKA i M N false σ) (setThreadState (Z := Unit) (specPtr t) .inactive) :=
-        PresRC.of_pres fun s x hx => (setThreadState_sikA (don := false) _ hMt _ (by intro h; cases h) s x hx).up
+      have inact : PresRC (SIKA i M N don) (SIKA i M N false σ) (setThreadState (Z := Unit) (specPtr t) .inactive) :=
+        PresRC.of_pres fun s x hx => (setThreadState_sikA (don := false) _ hMt _ (by intro h; cases h) s x hx).upTo
       split_ifs with c1 c2
       · refine PresRC.bind_last ?_ (fun _ => tail)
         cases r with
         | none => exact absurd rfl c2.2
-        | some r => exact replyPush_sikA hkt hD hMt hti hdi _
+        | some r =>
+          cases don with
+          | true => exact replyPush_sikA hkt hD hMt hti hdi _
+          | false =>
+            rcases (hdon rfl).2 with rfl | ⟨rfl, rfl⟩ | hr
+            · exact absurd c1 (by simp [hfault])
+            · exact absurd c2.1 (by simp)
+            · exact absurd hrs.symm (hr _ _ _)
       · exact PresRC.bind_last inact (fun _ => tail)
       · refine PresRC.bind_last ?_ (fun _ => tail)
         intro s hs x hx
@@ -605,18 +742,21 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
         swap
         · have : x = ((), s) := hx
           rw [this]; exact SIKA.refl _
-        obtain ⟨⟨c, s1⟩, h1, hx⟩ := mem_bindA.1 hx
-        unfold getTcbObjRef at h1
-        obtain ⟨y, hy, ey⟩ := SIKA.tcbScA hs hkt
-        obtain ⟨ec, es⟩ := Prod.mk.inj (threadGet_valA Tcb.tcbSchedContext hy h1)
-        subst es
-        rw [ey] at ec
-        subst ec
-        cases hsc : xt.tcbSchedContext with
-        | none => exact absurd hsc (hcd hg.1)
-        | some sc =>
-          rw [hsc] at hx
-          exact schedContextDonate_sikA sc (specPtr d) (specPtr t) (hD sc hsc).1 hdi hti s1 (hD.keep hsc hs) x hx
+        cases don with
+        | false => rw [(hdon rfl).1] at hg; exact absurd hg.1 (by simp)
+        | true =>
+          obtain ⟨⟨c, s1⟩, h1, hx⟩ := mem_bindA.1 hx
+          unfold getTcbObjRef at h1
+          obtain ⟨y, hy, ey⟩ := SIKA.tcbScA hs hkt
+          obtain ⟨ec, es⟩ := Prod.mk.inj (threadGet_valA Tcb.tcbSchedContext hy h1)
+          subst es
+          rw [ey] at ec
+          subst ec
+          cases hsc : xt.tcbSchedContext with
+          | none => exact absurd hsc (hcd hg.1)
+          | some sc =>
+            rw [hsc] at hx
+            exact schedContextDonate_sikA sc (specPtr d) (specPtr t) (hD sc hsc).1 hdi hti s1 (hD.keep hsc hs) x hx
     all_goals (dsimp only; exact PresRC.bind_fail)
 
 end
@@ -684,15 +824,6 @@ theorem sendIpc_recv_runningA {σ : State Unit} {t d e : ObjRef} {q : List ObjRe
 
 /-! ## Transports -/
 
-theorem SIKA.tcbF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {x : Tcb} (h : σ.kheap p = some (.tcb x)) :
-    ∃ y, σ'.kheap p = some (.tcb y) ∧ TcbIpcA i M don p x y := by
-  have o := R.obj p
-  rw [h] at o
-  generalize eb : σ'.kheap p = b at o
-  cases o with
-  | same => exact ⟨x, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
-  | tcb _ y g => exact ⟨y, rfl, g⟩
-
 theorem SIKA.tcbB {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {y : Tcb} (h : σ'.kheap p = some (.tcb y)) :
     ∃ x, σ.kheap p = some (.tcb x) ∧ TcbIpcA i M don p x y := by
   have o := R.obj p
@@ -709,7 +840,7 @@ theorem SIKA.scF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} 
   rw [h] at o
   generalize eb : σ'.kheap p = b at o
   cases o with
-  | same => exact ⟨x, rfl, rfl, rfl, id, fun _ => ⟨rfl, rfl⟩, Or.inl rfl⟩
+  | same => exact ⟨x, rfl, rfl, rfl, id, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩
   | sc _ y _ g => exact ⟨y, rfl, g⟩
 
 theorem SIKA.scB {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {y : SchedContext} {k : Nat}
@@ -719,7 +850,7 @@ theorem SIKA.scB {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} 
   rw [h] at o
   generalize ea : σ.kheap p = a at o
   cases o with
-  | same => exact ⟨y, rfl, rfl, rfl, id, fun _ => ⟨rfl, rfl⟩, Or.inl rfl⟩
+  | same => exact ⟨y, rfl, rfl, rfl, id, fun _ => ⟨rfl, rfl⟩, Or.inl rfl, fun _ => rfl⟩
   | sc x _ _ g => exact ⟨x, rfl, g⟩
 
 theorem SIKA.ipcKeep {σ σ' : State Unit} (R : SIKA i M N don σ σ') : IpcKeepA σ σ' :=
@@ -733,6 +864,33 @@ theorem SIKA.ipcKeep {σ σ' : State Unit} (R : SIKA i M N don σ σ') : IpcKeep
       obtain ⟨x, e, g⟩ := R.scB h
       exact ⟨x, _, e, g.yf⟩⟩
 
+theorem SIKA.ntfnF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {x : Notification}
+    (h : σ.kheap p = some (.notification x)) : σ'.kheap p = some (.notification x) := by
+  have o := R.obj p
+  rw [h] at o
+  generalize eb : σ'.kheap p = b at o
+  cases o with
+  | same => rfl
+
+theorem SIKA.epF {σ σ' : State Unit} (R : SIKA i M N don σ σ') {p : ObjRef} {x : Endpoint}
+    (h : σ.kheap p = some (.endpoint x)) :
+    ∃ y, σ'.kheap p = some (.endpoint y) ∧ ∀ u ∈ x.epQueue, ¬ M u → u ∈ y.epQueue := by
+  have o := R.obj p
+  rw [h] at o
+  generalize eb : σ'.kheap p = b at o
+  cases o with
+  | same => exact ⟨x, rfl, fun _ h _ => h⟩
+  | ep _ y g => exact ⟨y, rfl, g⟩
+
+theorem SIKA.replyB {σ σ' : State Unit} (R : SIKA i M N false σ σ') {p : ObjRef} {y : Reply}
+    (h : σ'.kheap p = some (.reply y)) : ∃ x, σ.kheap p = some (.reply x) ∧ y.replySc = x.replySc := by
+  have o := R.obj p
+  rw [h] at o
+  generalize ea : σ.kheap p = a at o
+  cases o with
+  | same => exact ⟨y, rfl, rfl⟩
+  | reply x _ g => exact ⟨x, rfl, g rfl⟩
+
 /-- A cap of an object of the new state is a cap of the old object. -/
 theorem SIKA.capOfA {σ σ' : State Unit} (R : SIKA i M N don σ σ') (p : ObjRef) (b : CnodeIndex) :
     (σ'.kheap p).bind (fun o => capOf o b) = (σ.kheap p).bind (fun o => capOf o b) := by
@@ -744,7 +902,6 @@ theorem SIKA.capOfA {σ σ' : State Unit} (R : SIKA i M N don σ σ') (p : ObjRe
   | tcb x y g => simp [capOf, g.caps]
   | sc => rfl
   | ep => rfl
-  | ntfn => rfl
   | reply => rfl
 
 theorem SIKA.specCap {σ σ' : State Unit} (R : SIKA i M N don σ σ') (sl : CslotPtr) :
@@ -758,7 +915,6 @@ theorem SIKA.specCap {σ σ' : State Unit} (R : SIKA i M N don σ σ') (sl : Csl
   | tcb x y g => simp only [g.caps]
   | sc => rfl
   | ep => rfl
-  | ntfn => rfl
   | reply => rfl
 
 theorem SIKA.irqA {σ σ' : State Unit} (R : SIKA i M N don σ σ') (h : SpecIrqA σ) : SpecIrqA σ' := by

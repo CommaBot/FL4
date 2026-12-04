@@ -320,7 +320,7 @@ theorem sendIpc_recv_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
       have h1 := (HT.ofTC' (by unfold tcbEpDequeue; tpres) (by unfold tcbEpDequeue; cpres) (BAs [specPtr d])
         (fun _ _ k h => h.ofTKeep k) :
         HT _ (tcbEpDequeue (Z := Unit) (specPtr d) e) _) σ' ⟨hFI, hD, hBA⟩ z hz
-      exact ⟨h1.1, h1.2.1, h1.2.2, TKInst.pres σ' z hz, SPresInst.pres σ' z hz, tcbEpDequeue_sikA _ _ σ' z hz⟩
+      exact ⟨h1.1, h1.2.1, h1.2.2, TKInst.pres σ' z hz, SPresInst.pres σ' z hz, tcbEpDequeue_sikA _ _ trivial σ' z hz⟩
     refine HT.bind (Q := fun rs s1 => (FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr d] s1 ∧ TcbKeepA s s1 ∧
         SchedFrameA s s1 ∧ SIKA s.idleThread (fun _ => True) (fun _ => False) false s s1) ∧
         rs = .blockedOnReceive e' rep dd) (fun σ' h z hz => ?_) fun rs => ?_
