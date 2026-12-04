@@ -1,6 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Plan B): **the Cn group's `InvSpecA`**, from the constructors' pins (`DecPinA`) and
-the arm's outcome.
+the arm's outcome, for a decode that is not preempted (the preempted `cnodeDelRvPre` is `CnScopeA.soundOk`'s second
+case, `Stage3InvSpecTopA`).
 
 Named premises: those of the scope's arms. New module.
 -/
@@ -31,7 +32,9 @@ theorem CnScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False))
     {σ' : State Unit} (hOut : Out σ')
     {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
-    {args' : List Data} (F : FrontPinA Z.th σ slot mi sl c excaps buffer args') (cptr : CapRef) :
+    {args' : List Data} (F : FrontPinA Z.th σ slot mi sl c excaps buffer args') (cptr : CapRef)
+    (hnp : ∀ s' a', syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra ≠
+      ok (.Err .Preempted, s', a')) :
     InvSpecA call blk don true mi.miLabel args' cptr sl c excaps buffer σ σ' := by
   have flags : ∀ (i : Fl4ArchInvocation),
       fl4PerformInvocation (Z := Unit) blk call don (.invokeArchObject i) = fl4ArchPerformInvocation i := fun _ => by
@@ -80,6 +83,11 @@ theorem CnScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP hpin F cptr (σ1 := σ1) hset ?_
     rw [cn]
     exact perform_thenNilA hperf
+  | @cnodeDelRvPre slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+    subst hrr
+    refine absurd ?_ (hnp s3 a3)
+    rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
+    exact hdec
 
 end
 

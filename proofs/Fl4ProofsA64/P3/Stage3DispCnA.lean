@@ -3,11 +3,12 @@ P3 (aarch64, A64-P3 Stage 3, T3 dispatch): **the CNode dispatch group** (`Stage3
 Mutate and Rotate on their success paths. Generated (WS/handoff/tools/gen_t3disp.py).
 
 Also **CNode Revoke / Delete** on their `Ok` returns (`cnodeDelRv`, from `JSyscallA.cnodeRevokeAsmA` /
-`cnodeDeleteAsmA`, ending in `BodyEndA`; the `Preempted` return keeps only `BodyPreA`, `DelBodyEndA`, so it is outside
-this scope: `DispPostA` carries `BodyOKA`). The arm's platform premises (`DelPlatA` [P], `hCl` [P], `hCs` [S]) and the
+`cnodeDeleteAsmA`, ending in `BodyEndA`) and on their `Preempted` returns (`cnodeDelRvPre`: `DelBodyEndA` keeps only
+`BodyPreA`, so the arm ends in `A64RelPS3` via `BodyPreA.toPP`; `CnScopeA.sound` gives the record by result,
+`DispPostRA`). The arm's platform premises (`DelPlatA` [P], `hCl` [P], `hCs` [S]) and the
 `CounterStepA` fact are inputs of the constructor; `soundOk` needs `PlainStore` (the Frame finaliser hook).
 
-Pending lift: CancelBadgedSends, the `Err` returns.
+Pending lift: CancelBadgedSends, the other `Err` returns.
 -/
 import Fl4ProofsA64.P3.Stage3T3ArmsCnA
 import Fl4ProofsA64.P3.Stage3DispBaseA
@@ -22,6 +23,9 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
+
+theorem BodyPreA.toPP {σ : State Unit} {m : McState} (h : BodyPreA σ m) : BodyPPA σ m :=
+  ⟨h.validTime, fun y n hk ha _ => h.ready y n hk ha, h.ctAct, h.sw, h.scNotIdle, h.owner⟩
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
@@ -331,10 +335,51 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)
 
+  | cnodeDelRvPre
+      {slot : U64}
+      {p r gs g : U64}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {lbl length buf : U64}
+      {bB bC bD : Bool}
+      {Clock : A → Fl4SpecA64.MachineState → Prop}
+      {slbl : Fl4SpecA64.Data}
+      {args : List U64}
+      {ac : Fl4SpecA64.Cap}
+      {excaps : List Fl4SpecA64.Cap}
+      {inv : Fl4SpecA64.CnodeInvocation}
+      {rr : core.result.Result Unit error.Exc}
+      {s3 : S}
+      {a3 : A}
+      (hCnt : CounterStepA σ)
+      (P : DelPlatA st ar AR Clock)
+      (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+      (hslot : slot ∈ OS)
+      (hcov : SlotCov st OS s slot)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hslc : capA st s slot = .CNode p r gs g)
+      (hlb : lbl = fl4_abi.label.CNodeDelete ∨ lbl = fl4_abi.label.CNodeRevoke)
+      (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
+      (hlen : length.val = args.length)
+      (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+      (hca : CapRelA (.CNode p r gs g) ac)
+      (hcv : CapValidA Z.th (.CNode p r gs g))
+      (hdec : cnode.decode st ar s a lbl length (.CNode p r gs g) buf extra = ok (rr, s3, a3))
+      (hrr : rr = .Err .Preempted)
+      (hspec : (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps).run σ =
+        ({(.ok inv, σ)}, False))
+      (hpin : DecPinA bC Z.th σ slot (.invokeCNode inv)) :
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+        (fun σ' => ∃ (σ1 : Fl4SpecA64.State Unit),
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.error (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)
+
 variable {st}
 
 set_option maxHeartbeats 8000000 in
-/-- **Every Cn arm in scope runs (its decode succeeds) and keeps the record.** -/
+/-- **Every Cn arm in scope runs and keeps the record**: its decode succeeds, or (`cnodeDelRvPre`) is preempted with
+`A64RelPS3` and the spec's preempted perform of the pinned operation. -/
 theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
@@ -345,9 +390,16 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
     {Out : Fl4SpecA64.State Unit → Prop}
     (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m lbl len slot blk call don fp buf
       extra Out) :
-    DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out ∨
+      ∃ (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
+        syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+          ok (.Err .Preempted, s', a') ∧ Out σ' ∧ L.curW s' = L.curW s ∧ A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' σ' m ∧
+        ∃ inv, DecPinA call Z.th σ slot (.invokeCNode inv) ∧ ∀ σ'', Out σ'' → ∃ σ1,
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.error (), σ'') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1 := by
   induction h with
   | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
+    left
     obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3, K3⟩ := JSyscallA.cnodeCopyA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hwf) (hanc := hanc) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := hsci) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate ∧
@@ -365,6 +417,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
     rw [hslc, decCnode_copyA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlbl.1 hlbl.2.1 hlbl.2.2.1
       hlbl.2.2.2 hl2 hl4 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn, hset, bind_ok, if_neg Bool.false_ne_true, ← e, hcdt0, bind_ok]
   | @cnodeMove ps pd nc ac slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hca hw hn hD hal hsh hbd hirq hno hok hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
+    left
     obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3, K3⟩ := JSyscallA.cnodeMoveA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hca := hca) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hsh := hsh) (hbd := hbd) (hirq := hirq) (hno := hno) (hok := hok) (hsci := hsci) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate ∧
@@ -375,6 +428,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
     rw [hslc, decCnode_copyA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlbl.1 hlbl.2.1 hlbl.2.2.1
       hlbl.2.2.2 hl2 hl4 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
   | @cnodeRotate ps pp pd np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp sd hCs hCp hCd hsp hsd hsn hpn hdn hpc hdc hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC hpin =>
+    left
     obtain ⟨x, s1, s3, σ1, σ3, hc0, hset, hcdt0, hcdt1, hc4, hc5, J3, K3⟩ := JSyscallA.cnodeRotateA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sp := sp) (sd := sd) (hCs := hCs) (hCp := hCp) (hCd := hCd) (hsp := hsp) (hsd := hsd) (hsn := hsn) (hpn := hpn) (hdn := hdn) (hpc := hpc) (hdc := hdc) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := hokp) (hscp := hscp) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := hoks) (hscs := hscs) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a, σ3, ?_, ⟨x, σ1, hc0, hc4, hc5⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate := by
@@ -383,6 +437,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
     rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
       hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_neg hsd, hcdt0, bind_ok, hcdt1, bind_ok]
   | @cnodeRotateSw ps pp np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp hCs hCp hsp hsn hpn hsx hpx hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC hpin =>
+    left
     obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3, K3⟩ := JSyscallA.cnodeRotateSwA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sp := sp) (hCs := hCs) (hCp := hCp) (hsp := hsp) (hsn := hsn) (hpn := hpn) (hsx := hsx) (hpx := hpx) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := hokp) (hscp := hscp) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := hoks) (hscs := hscs) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate := by
@@ -391,6 +446,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
     rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
       hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
   | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+    left
     subst hrr
     have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
         (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (.Ok (), s3, a3) := by
@@ -411,8 +467,32 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
         rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
         exact hdec
       · cases h
+  | @cnodeDelRvPre slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+    right
+    subst hrr
+    have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
+        (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (.Err .Preempted, s3, a3) := by
+      rcases hlb with hl | hl
+      · have hv : lbl.val = 22 := by rw [hl]; exact lblA_delete
+        exact JSyscallA.cnodeDeleteAsmA s a σ m hPl J hCnt hslot hcov hext hSC P hCl hCs lbl slbl hlbl hv length buf
+          args hlen hargs _ ac hca hcv hslc excaps hdec
+      · have hv : lbl.val = 21 := by rw [hl]; exact lblA_revoke
+        exact JSyscallA.cnodeRevokeAsmA s a σ m hPl J hCnt hslot hcov hext hSC P hCl hCs lbl slbl hlbl hv length buf
+          args hlen hargs _ ac hca hcv hslc excaps hdec
+    rcases out with ⟨e, e', hr', -, -, hrun, -⟩ | ⟨inv', σ1, σ3, G', hrun, hset, hres, Q, R, hw, Ac', Bf', stack', J3, hend⟩
+    · cases single_fstA (hrun.symm.trans hspec)
+    · have hinv : inv' = inv := Except.ok.inj (single_fstA (hrun.symm.trans hspec))
+      subst hinv
+      rcases hres with ⟨h, -⟩ | ⟨-, hperf⟩
+      · cases h
+      · obtain ⟨hpp, hcur⟩ : BodyPreA σ3 m ∧ σ3.curThread = σ.curThread := hend
+        refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf⟩, curW_keptA J.toJStage3A J3 hcur,
+          ⟨{ Z with G := G', Q := Q, R := R, hw := hw }, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, J3,
+            hpp.toPP⟩, inv', hpin, fun _ h => h⟩
+        rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
+        exact hdec
 
-/-- **Every Cn arm in scope runs and keeps the record.** -/
+/-- **Every Cn arm in scope runs and keeps the record** (by result: `A64RelPS3` after the preempted deletion). -/
 theorem CnScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
@@ -423,8 +503,9 @@ theorem CnScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA
     {Out : Fl4SpecA64.State Unit → Prop}
     (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m lbl len slot blk call don fp buf
       extra Out) :
-    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
-  (CnScopeA.soundOk hA hM hPl J hfm h).post
+    DispPostRA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
+  (CnScopeA.soundOk hA hM hPl J hfm h).elim (fun h => h.post.toR)
+    fun ⟨s', a', σ', e, o, c, R, _⟩ => ⟨_, s', a', σ', e, o, c, R⟩
 
 end
 

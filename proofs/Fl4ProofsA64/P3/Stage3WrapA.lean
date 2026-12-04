@@ -16,7 +16,7 @@ message words) is proved here; the decode and perform come from the dispatch top
 
 Named plug-ins: `hFault` [J] (a lookup fault of a blocking invocation: `handle_fault` against `handle_fault`);
 `hErr` [J] (the code after a decode that returned an `Err` other than preemption: Lift 1b's error lemma); `hPre` [J]
-(`after_invocation` after a preempted invocation); the `InvSpecA` clause of `hScope` [J] (the spec's decode and
+(`after_invocation` after a preempted invocation, from `A64RelPS3` to `A64RelS3`); the `InvSpecA` clause of `hScope` [J] (the spec's decode and
 perform, at the spec prefix's own outcome); `hP1` [P1] (`EpiP1A`).
 
 New module.
@@ -358,7 +358,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
       ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
         r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
-        A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄ := by
+        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m ⦄ := by
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   have hth : Z.th (L.curW s) = some .tcb := (J.j.1.thT _).2 htZ
@@ -409,7 +409,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
             (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
           r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
-          A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄ := by
+          A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m ⦄ := by
     intro f f' corr run
     have go : ∀ τ, ((), τ) ∈ ((NonDet.when blocking <| handleFault (Z := Unit) (specPtr t) f') σ).1 →
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
@@ -545,6 +545,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         cases r with
         | Ok u =>
           cases u
+          replace R : A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' σ' m := R
           obtain ⟨oper, σ1, -, perfs, whole⟩ := decoded true (Or.inl ⟨rfl, rfl⟩)
           unfold PerfSpecA at perfs
           rw [if_pos rfl] at perfs
@@ -632,9 +633,10 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
               exact ⟨.ok (), τ, mem, e1, R'⟩
 
 /-- **Send, NBSend and Call** (module docstring): `dispatch_syscall` with `after_invocation`, from the invocation
-wrapper's outcome. -/
+wrapper's outcome, whose relation `InvRel e` depends on the spec outcome (`A64RelES3`: `A64RelPS3` after a preemption);
+`hPre` runs from `InvRel (.error ())`. -/
 theorem sendBody_of_invocationA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {ar : machine.Arch A}
-    {Rel : S → A → Fl4SpecA64.State Unit → Prop} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {rep : Bool}
+    {InvRel : Except Unit Unit → S → A → Fl4SpecA64.State Unit → Prop} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {rep : Bool}
     {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) {t : U64} {x : Fl4SpecA64.Tcb}
     (hct : sched.cur_thread st s = ok t) (hcur : σ.curThread = specPtr t) (hk : σ.kheap (specPtr t) = some (.tcb x))
@@ -648,24 +650,24 @@ theorem sendBody_of_invocationA {S A : Type} {st : machine.Store S} [L : LawfulS
       syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA t layout.reg.CAP)) ⦃ r =>
         ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
             (Fl4SpecA64.toBl (L.mem s (regWA t layout.reg.CAP)).bv)).run σ).1 ∧
-          r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧ Rel r.2.1 r.2.2 τ ⦄)
+          r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧ InvRel e r.2.1 r.2.2 τ ⦄)
     (hPre : ∀ calling blocking donate s' a' τ,
       DispatchInvokeAtA (L.mem s (regWA t layout.reg.CAP)) (L.mem s (regWA t layout.reg.REPLY))
         (L.mem s (regWA t layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
         (L.mem s (regWA t layout.reg.CAP)) →
       syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA t layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → Rel s' a' τ →
+        ok (.Err error.Exc.Preempted, s', a') → InvRel (.error ()) s' a' τ →
       syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
-        r.1 = false ∧ StepPostA Rel (fl4PreemptionPath pending) τ r.2 ⦄) :
+        r.1 = false ∧ StepPostA (InvRel (.ok ())) (fl4PreemptionPath pending) τ r.2 ⦄) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
-      StepPostA Rel (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ := by
+      StepPostA (InvRel (.ok ())) (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ := by
   have same : ∀ calling blocking donate first (cptr : U64),
       DispatchInvokeAtA (L.mem s (regWA t layout.reg.CAP)) (L.mem s (regWA t layout.reg.REPLY))
         (L.mem s (regWA t layout.reg.NBSEND_RECV_DEST)) call calling blocking donate first cptr →
       first = false ∧ cptr = L.mem s (regWA t layout.reg.CAP) := by
     intro calling blocking donate first cptr h
     rcases hc with rfl | rfl | rfl <;> cases h <;> exact ⟨rfl, rfl⟩
-  refine dispatchSyscall_refinesA (InvRel := fun _ s' a' τ => Rel s' a' τ) call hct ?_ hcur hk cap reply dest
+  refine dispatchSyscall_refinesA (InvRel := InvRel) call hct ?_ hcur hk cap reply dest
   refine { inv := ?_, done := ?_, preempt := ?_, combined := ?_, recv := ?_, yield := ?_ }
   · intro calling blocking donate first cptr h
     obtain ⟨rfl, rfl⟩ := same _ _ _ _ _ h

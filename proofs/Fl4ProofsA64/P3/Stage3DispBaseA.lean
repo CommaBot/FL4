@@ -11,6 +11,11 @@ P3 (aarch64, A64-P3 Stage 3, T3 dispatch): **the shape of the dispatch top** (af
 A group of lifted arms is an inductive scope predicate (`VsScopeA`, `CnScopeA`) with a `sound` theorem into
 `DispPostA`; the top (`Stage3DispTopA`) is their disjunction. A new group adds a module and a disjunct.
 
+* `A64RelPS3` (integration): the record at a **preempted** invocation's end, with `Sched.BodyPPA` (`BodyOKA` less
+  `OffOKA`, head readiness under `BodyExitA.budget`'s guard) for `BodyOKA`; `A64RelS3.toPS`. `A64RelRS3 r` /
+  `A64RelES3 e` pick it by FL4's result / the spec's outcome; `DispPostRA` is `DispPostA` with `A64RelRS3`
+  (`DispPostA.toR`), what the dispatch top gives.
+
 The post does not re-establish `JSyscallA`: `syscall.finish` does, from `A64RelS3`.
 
 `InvSpecA` is the spec side of one invocation, the shape each group discharges from its arms (`<Group>.invSpecA`,
@@ -115,6 +120,30 @@ theorem InvSpecA.ofPin {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ σ1 
   rw [if_pos rfl]
   exact ⟨[], Or.inl ⟨hperf, fun _ _ _ => rfl⟩⟩
 
+/-- `InvSpecA.ofPin` for a preempted perform (`done = false`). -/
+theorem InvSpecA.ofPinPre {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ σ1 σ' : State Unit} {slot : U64}
+    {call blk don : Bool} {oper : Fl4Invocation} (pin : DecPinA call th σ slot oper)
+    {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {args : List Data} (F : FrontPinA th σ slot mi sl c excaps buffer args) (cptr : CapRef)
+    (hset : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blk call don oper).run σ1).1) :
+    InvSpecA call blk don false mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  obtain ⟨mi0, sl0, c0, ex0, b0, a0, F0, hdec⟩ := pin
+  have e1 := single_fstA (F0.hmi.symm.trans F.hmi)
+  subst e1
+  have e2 := cslotAddrA_inj hP F0.habs F.habs (F0.hslot.symm.trans F.hslot)
+  subst e2
+  have e3 := single_fstA (F0.hcap.symm.trans F.hcap)
+  have e4 := single_fstA (F0.hbuf.symm.trans F.hbuf)
+  subst e3 e4
+  have e5 := Except.ok.inj (single_fstA (F0.hex.symm.trans F.hex))
+  have e6 := single_fstA (F0.hargs.symm.trans F.hargs)
+  subst e5 e6
+  refine ⟨oper, σ1, hdec cptr, hset, ?_⟩
+  unfold PerfSpecA
+  rw [if_neg Bool.false_ne_true]
+  exact hperf
+
 /-- An invocation whose perform is a non-preemptible step and the empty reply. -/
 theorem perform_thenNilA {m : PMonad Unit Unit} {σ σ' : State Unit} (h : (.ok (), σ') ∈ (m.run σ).1) :
     (.ok [], σ') ∈ ((do m; Fl4Spec.NonDetE.returnOk ([] : List Data) : PMonad Unit (List Data)).run σ).1 := by
@@ -122,6 +151,25 @@ theorem perform_thenNilA {m : PMonad Unit Unit} {σ σ' : State Unit} (h : (.ok 
   exact mem_bindA.2 ⟨(.ok (), σ'), h, Set.mem_singleton _⟩
 
 end pin
+
+open Fl4SpecA64 in
+/-- [J] **What a preempted invocation leaves for `after_invocation`'s preemption path** (integration): `BodyOKA` with
+the head facts weakened to `OffReadyA` under `BodyExitA.budget`'s guard. Both a body end (`BodyOKA.toPP`) and the
+deletion loop's `Preempted` exit (`BodyPreA.toPP`) give it. -/
+structure Sched.BodyPPA (σ : State Unit) (m : McState) : Prop where
+  validTime : ValidMachineTimeA σ
+  ready : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
+    σ.consumedTime ≠ 0 ∨ σ.schedulerAction = .resumeCurThread → OffReadyA σ
+  ctAct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+    ActivateStateOKA x.tcbState
+  sw : SwA σ
+  scNotIdle : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc
+  owner : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
+    σ.consumedTime ≠ 0 → ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+
+open Fl4SpecA64 in
+theorem Sched.BodyOKA.toPP {σ : State Unit} {m : McState} (B : Sched.BodyOKA σ m) : Sched.BodyPPA σ m :=
+  ⟨B.validTime, fun y n hk hg hc => (B.budget y n hk hg hc).1, B.ctAct, B.sw, B.scNotIdle, B.owner⟩
 
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
@@ -134,6 +182,38 @@ def A64RelS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n :
     Z.Cs = Cs ∧
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m ∧
     Sched.BodyOKA σ m
+
+/-- **The record at a preempted invocation's end** (integration): `A64RelS3` with `BodyPPA` for `BodyOKA`. -/
+def A64RelPS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
+    (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
+  ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
+    (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
+    Z.Cs = Cs ∧
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m ∧
+    Sched.BodyPPA σ m
+
+/-- The record by FL4's invocation result: `A64RelPS3` after `Preempted`, `A64RelS3` otherwise. -/
+def A64RelRS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64)
+    (r : core.result.Result Unit error.Exc) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
+    Prop :=
+  match r with
+  | .Err .Preempted => A64RelPS3 st AR ar nA n Cs s a σ m
+  | _ => A64RelS3 st AR ar nA n Cs s a σ m
+
+/-- The record by the spec's invocation outcome: `A64RelPS3` after a preemption, `A64RelS3` otherwise. -/
+def A64RelES3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64)
+    (e : Except Unit Unit) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
+  match e with
+  | .ok _ => A64RelS3 st AR ar nA n Cs s a σ m
+  | .error _ => A64RelPS3 st AR ar nA n Cs s a σ m
+
+/-- **`DispPostA` with the record by result** (integration: what the dispatch top gives). -/
+def DispPostRA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
+    (m : Fl4SpecA64.McState) (lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
+  ∃ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
+    syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra = ok (r, s', a') ∧
+      Out σ' ∧ L.curW s' = L.curW s ∧ A64RelRS3 st AR ar nA n Cs r s' a' σ' m
 
 /-- **`DispPostA` with a successful decode** (every arm of the VSpace and CNode groups). -/
 def DispPostOkA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
@@ -161,6 +241,25 @@ theorem DispPostOkA.post {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA
     DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out :=
   let ⟨s', a', σ', h⟩ := h
   ⟨_, s', a', σ', h⟩
+
+theorem A64RelS3.toPS {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
+    {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m) :
+    A64RelPS3 st AR ar nA n Cs s a σ m :=
+  let ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B⟩ := R
+  ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B.toPP⟩
+
+theorem A64RelS3.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
+    {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m)
+    (r : core.result.Result Unit error.Exc) : A64RelRS3 st AR ar nA n Cs r s a σ m := by
+  rcases r with _ | (_ | _ | _ | _) <;> first | exact R | exact R.toPS
+
+theorem DispPostA.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
+    {a : A} {m : Fl4SpecA64.McState} {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : Fl4SpecA64.State Unit → Prop}
+    (h : DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out) :
+    DispPostRA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out :=
+  let ⟨r, s', a', σ', e, o, c, R⟩ := h
+  ⟨r, s', a', σ', e, o, c, R.toR r⟩
 
 theorem A64RelS3.ofJ {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}

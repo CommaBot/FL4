@@ -123,7 +123,7 @@ theorem JSyscallA.invocationScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
       ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
         r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
-        A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄ :=
+        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m ⦄ :=
   J.invocationA (hCnt := hCnt) hA hM hPl hfm rep calling blocking donate cptr hFault
     (J.hScopeA (hCnt := hCnt) hA hM hPl hfm hIP calling blocking donate cptr hArm) hErr (epiP1A hA hPl calling)
 
@@ -180,7 +180,7 @@ theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
         (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
       syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
+        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
       syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
         r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
@@ -197,7 +197,8 @@ theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
       Endp.regA (L.curW s) (regIdxA r) = regWA (L.curW s) o := fun r o e => by
     unfold Endp.regA regWA
     rw [UScalar.eq_of_val_eq e]
-  refine sendBody_of_invocationA (st := st) (ar := ar) (a := a) call hc (cur_thread_ok s) J.j.1.sch.curThread hk
+  refine sendBody_of_invocationA (st := st) (ar := ar) (a := a)
+    (InvRel := fun e s' a' τ => A64RelES3 st AR ar hPl.ipa n Z.Cs e s' a' τ m) call hc (cur_thread_ok s) J.j.1.sch.curThread hk
     (reg cap_register layout.reg.CAP (off _ _ (by simp [cap_register, capRegister, regIdxA, layout.reg.CAP, layout.reg.X0])))
     (reg replyRegister layout.reg.REPLY (off _ _ (by simp [replyRegister, regIdxA, layout.reg.REPLY, layout.reg.X6])))
     (reg nbsendRecvDest layout.reg.NBSEND_RECV_DEST (off _ _ (by simp [nbsendRecvDest, regIdxA, layout.reg.NBSEND_RECV_DEST, layout.reg.X8])))
@@ -247,7 +248,7 @@ theorem JSyscallA.cnodeCopyBodyA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
         (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
       syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
+        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m →
       syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
         r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>

@@ -102,9 +102,25 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
   · obtain ⟨s0, a0, σ0, e0, -⟩ := VsScopeA.soundOk hA hM hPl J hfm h
     rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
     exact VsScopeA.invSpecA J.j.1.place h hst hOut F cptr
-  · obtain ⟨s0, a0, σ0, e0, -⟩ := CnScopeA.soundOk hA hM hPl J hfm h
-    rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
-    exact CnScopeA.invSpecA J.j.1.place h hst hOut F cptr
+  · rcases CnScopeA.soundOk hA hM hPl J hfm h with ⟨s0, a0, σ0, e0, -⟩ | ⟨s0, a0, σ0, e0, -, -, -, inv, hpin, hO⟩
+    · have er := (Prod.mk.inj (okinj (hd.symm.trans e0))).1
+      rw [done_of er]
+      refine CnScopeA.invSpecA J.j.1.place h hst hOut F cptr fun s2 a2 e2 => ?_
+      rw [e2, er] at hd
+      cases (Prod.mk.inj (okinj hd)).1
+    · have er := (Prod.mk.inj (okinj (hd.symm.trans e0))).1
+      have hdf : done = false := by
+        rcases hdone with ⟨-, h⟩ | ⟨h, -⟩
+        · rw [er] at h; cases h
+        · exact h
+      subst hdf
+      obtain ⟨σ1, hset, hperf⟩ := hO σ' hOut
+      refine InvSpecA.ofPinPre J.j.1.place hpin F cptr hset ?_
+      have cn : fl4PerformInvocation (Z := Unit) blk call don (.invokeCNode inv) =
+          (do fl4InvokeCnode inv; Fl4Spec.NonDetE.returnOk []) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [cn, ExceptT.run_bind]
+      exact mem_bindA.2 ⟨(.error (), σ'), hperf, Set.mem_singleton _⟩
   · cases h
   · exact IpcScopeA.invSpecA hA hM hPl J hfm h hinfo hBV hd hOut hdone F hc cptr
 
