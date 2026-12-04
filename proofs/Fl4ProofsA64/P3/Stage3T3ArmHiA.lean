@@ -4,6 +4,7 @@ P3 (aarch64, A64-P3 Stage 3, T3 step 2): **the high-window frame map at a syscal
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`; the arm's; `hinv` (decode site).
 -/
 import Fl4ProofsA64.P3.Stage3ArmFrMapHiA
+import Fl4ProofsA64.P3.Stage3T3DecEqA
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3RsSiteA
 open Aeneas Aeneas.Std Result
@@ -22,7 +23,7 @@ section
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4Spec Fl4SpecA64 Classical
 
 set_option maxHeartbeats 4000000 in
-/-- **Frame map into the high window**, at a syscall entry; `hinv`: the decode-site equation of the invocation. -/
+/-- **Frame map into the high window**, at a syscall entry (the invocation equation from the decode-site results). -/
 theorem JSyscallA.frameMapHiA
     {AR : A → HwRootA → Prop}
     {Z : XSetsA}
@@ -80,9 +81,13 @@ theorem JSyscallA.frameMapHiA
       (.HighVSpace p1 mp1 asid1) vaddr vm attr = ok (core.result.Result.Ok (), s3, a3))
     (hcov : SlotCov st OS s (cslotAddrA cte))
     (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
-    {blk callD don fp1 : Bool} {lenD bufD : U64}
-    (hinv : syscall.decode_invocation st ar s a fl4_abi.label.ARMPageMap lenD (cslotAddrA cte)
-      (.Frame fp sz rt dev mp false asid va) blk callD don fp1 bufD ex = ok (core.result.Result.Ok (), s3, a3)) :
+    {callD : Bool} {lenD bufD : U64}
+    (hx : vspace.extra ex 0#usize = ok (some x0)) (hlen : lenD ≥ 3#u64)
+    (h0 : msg.syscall_arg st s (L.curW s) bufD 0#u64 = ok vaddr)
+    (h1 : msg.syscall_arg st s (L.curW s) bufD 1#u64 = ok rightsMask)
+    (h2 : msg.syscall_arg st s (L.curW s) bufD 2#u64 = ok attr)
+    {rr : capability.Rights} (hr : capability.Rights.from_word rightsMask = ok rr)
+    (hvm : capability.mask_vm_rights rt rr = ok vm) :
     ∃ (x : Fl4SpecA64.Tcb) (iv : ExtVSpaceInvocation) (σ3 : Fl4SpecA64.State Unit) (Ac' : Set U64),
       σ.kheap σ.curThread = some (.tcb x) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -91,16 +96,21 @@ theorem JSyscallA.frameMapHiA
       (([] : List Fl4SpecA64.Data), σ3) ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageMap len (cslotAddrA cte) (.Frame fp sz rt dev mp false asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageMap len (cslotAddrA cte) (.Frame fp sz rt dev mp false asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov ((capAtA_eq (st := st) _ _).symm.trans hcap) hext hSC (lbl := fl4_abi.label.ARMPageMap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov ((capAtA_eq (st := st) _ _).symm.trans hcap) hext hSC (lbl := fl4_abi.label.ARMPageMap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
+  have hinv : syscall.decode_invocation st ar s a fl4_abi.label.ARMPageMap lenD (cslotAddrA cte)
+      (.Frame fp sz rt dev mp false asid va) false callD false false bufD ex = ok (core.result.Result.Ok (), s3, a3) := by
+    rw [decInv_frameA ar s a _ lenD _ fp sz rt dev mp false asid va false callD false false bufD ex,
+      decFrame_hiA hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c])]
+    exact hres
   refine JStage3A.frameMapHiA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hA := hA) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (hcap := hcap) (FP := FP) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0 := hx0) (hx0c := hx0c) (vaddr := vaddr) (rightsMask := rightsMask) (vm := vm) (attr := attr) (hvmEq := hvmEq) (hD := hD) (d := d) (hres := hres)
     (fin := fun _ _ σ3 _ _ _ => D hinv σ3)
 
