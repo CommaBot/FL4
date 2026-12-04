@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, T3 G4b / F8, delete hooks): **the record's `SchedValidA` across the cancel hooks**, and
-`DelXA.schedValid`.
+`DelXSV`.
 
 Record edit #6 made `SchedValidA` (`P3/Stage3SchedValidA`) carry F8 (a) `rq`, (b) `act` on the current thread's own SC,
 (c) `blk` and (d) `rls`; these are the four clauses of the temporary `FIA` of `P3/Stage3SchedValidStepA`
@@ -11,7 +11,8 @@ templates of items 1–4 keep working on the engineering form `FIA`; every state
 * `cancelAllSignals_schedValid`, `cancelAllIpc_schedValid`, `cancelBadgedSends_schedValid`: from `SchedValidA` and the
   one side premise `BAs queue σ` (the waiting queue's bound SCs are active), `SchedValidA` after the hook.
   `BAs.ofBlockedV` discharges the premise from F8(c) and "the queue's threads are blocked".
-* `DelXA.schedValid`: the delete-hooks record's `SchedValidA` is the entry record's (`JStage3A.schedValid`).
+* `DelXSV`: `DelXA` with `SchedValidA` carried. `DelXA` (`JStage3TA`) does not state F8: `JStage3TA.toJA` takes
+  `schedValid` as a separate input, so the delete loop carries it (this module's hook lemmas maintain it).
 
 No premise; new module.
 -/
@@ -81,11 +82,20 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {AR :
   {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
   {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA}
 
-/-- **The delete-hooks record carries F8**: `DelXA`'s `JStage3TA` is the entry record's, whose `schedValid` field is the
-record's `SchedValidA`. -/
-theorem DelXA.schedValid (h : DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) : SchedValidA σ := by
-  obtain ⟨⟨Q, R, hw, Ac, Bf, stack, m, hJ⟩, -⟩ := h
-  exact hJ.schedValid
+/-- **`DelXA` with F8 carried**: the delete-hooks record does not state `SchedValidA` (`JStage3TA` has no `schedValid`
+field: `JStage3TA.toJA` takes it as the separate input `schedValid`), so the loop must carry it alongside. -/
+def DelXSV {S : Type} (st : machine.Store S) [LawfulStore st] {A : Type} (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64)
+    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) :
+    DelWA S A := fun s a σ G => DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G ∧ SchedValidA σ
+
+theorem DelXSV.schedValid (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) : SchedValidA σ := h.2
+
+theorem DelXSV.delXA (h : DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) :
+    DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := h.1
+
+/-- The record is rebuilt from `DelXA` and a `SchedValidA` post-state fact (what the hook lemmas above supply). -/
+theorem DelXSV.mk' (h : DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G) (v : SchedValidA σ) :
+    DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G := ⟨h, v⟩
 
 end
 
