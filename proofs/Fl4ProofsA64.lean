@@ -1991,6 +1991,8 @@ import Fl4ProofsA64.P3.Stage3RecvWaitBlkA
 import Fl4ProofsA64.P3.Stage3RecvWaitA
 import Fl4ProofsA64.P3.Stage3RecvWaitSpecScA
 import Fl4ProofsA64.P3.Stage3RecvWaitScBodyA
+import Fl4ProofsA64.P3.Stage3RecvWaitUnbA
+import Fl4ProofsA64.P3.Stage3RecvWaitScA
 import Fl4ProofsA64.P3.Stage3RecvSendSpecA
 import Fl4ProofsA64.P3.Stage3RecvSendQA
 import Fl4ProofsA64.P3.Stage3RecvSendValidA
