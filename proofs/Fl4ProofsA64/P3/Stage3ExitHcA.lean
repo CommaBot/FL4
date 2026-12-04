@@ -136,7 +136,7 @@ instance (priority := 900) {P : Prop} {d : Decidable P} {m : SMonad Unit Unit} [
 instance (priority := 900) {α : Type} {P : Prop} {d : Decidable P} {a b : SMonad Unit α} [ha : QPresInst a]
     [hb : QPresInst b] : QPresInst (@ite _ P d a b) := ⟨PresR.ite' ha.pres hb.pres⟩
 
-macro "qpres" : tactic => `(tactic|
+macro "qpresHc" : tactic => `(tactic|
   repeat' (first
     | exact QPresInst.pres
     | refine PresR.bind_pure _ _ ?_
@@ -164,11 +164,11 @@ instance (r : ObjRef) (ts : ThreadState) : QPresInst (setThreadState (Z := Unit)
         exact ⟨x0, e ▸ hx0, rfl⟩
       · rw [Function.update_of_ne e] at hx''
         exact ⟨x', hx'', rfl⟩
-    · qpres⟩
+    · qpresHc⟩
 
 theorem activate_cc : PresR CcEq (fl4ActivateThread (Z := Unit)) := by
   unfold fl4ActivateThread fl4ActivateState getTcbObjRef
-  qpres
+  qpresHc
 
 theorem HcA.ofCc {σ σ' : State Unit} (h : HcA σ) (c : CcEq σ σ') : HcA σ' := by
   intro x hx

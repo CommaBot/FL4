@@ -8,8 +8,7 @@ current thread after the budget prefix), wired to Lift 2b's `JSyscallA.faultRecv
   result is `false` (`fl4CheckBudgetRestart_falseA`).
 * `JSyscallA.deliverFaultA`: `handle_fault` of the current thread for a fault of `UsrFaultA` (user, VM and unknown
   syscall faults), by the handler cap's scope `FaultNullCaseA` / `FaultRecvCaseA` / `FaultDonateCaseA`, or by the named
-  `FaultDeliverA` of the no-receiver case. The IPC buffers are off the VSpace and VCPU words by the record
-  (`bufVs` at the state after `set_fault`, `BufOffA.vcw`): `hXvs` / `hXvc` of the arms are discharged here.
+  `FaultDeliverA` of the no-receiver case (the arms no longer take `hXvs` / `hXvc`: Lift 2b reads them off the record).
 * `userException_recFA`, `vmFault_recFA`, `unknownSyscall_recFA`: the three entries at `FaultRelA` (the record, with the
   reply stack free: the donating arm pushes a reply).
 
@@ -73,7 +72,7 @@ def FaultRecvCaseA (E : Set U64) (s : S) (σ : State Unit) : Prop :=
 variable (st) in
 /-- [S] The handler endpoint holds a waiting receiver with a reply object and no SC; the reply is pushed
 (`JSyscallA.faultDonateA`). -/
-def FaultDonateCaseA (E Rp OS : Set U64) (s : S) (σ : State Unit) : Prop :=
+def FaultDonateCaseA (E : Set U64) (s : S) (σ : State Unit) : Prop :=
   ∃ (p badge : U64) (sd rv g gr : Bool) (d : U64) (q : List ObjRef),
     capA st s (slotIdx (L.curW s) layout.tcb.SLOT_FAULT_HANDLER) = .Endpoint p badge sd rv g gr ∧
     getCap (Z := Unit) (getTcbFaultHandlerPtr σ.curThread) σ =
@@ -81,8 +80,7 @@ def FaultDonateCaseA (E Rp OS : Set U64) (s : S) (σ : State Unit) : Prop :=
     p ∈ E ∧ σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))) ∧ (g = true ∨ gr = true) ∧
     (∀ y, σ.kheap (specPtr d) = some (.tcb y) →
       y.tcbSchedContext = none ∧ ∃ e r dd, y.tcbState = .blockedOnReceive e (some r) dd) ∧
-    L.mem s (wa (L.curW s) 3664#u64) = 0#u64 ∧
-    (∀ r ∈ Rp, ∀ x, σ.kheap (specPtr r) = some (.reply x) → x.replyTcb ≠ none → ¬ DeadA st OS .reply s r)
+    L.mem s (wa (L.curW s) 3664#u64) = 0#u64
 
 /-- **The record after a fault delivery**: the entry record, with the reply stack free (a donated reply is pushed). -/
 def FaultRelA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch A) (AR : A → HwRootA → Prop)
@@ -115,20 +113,11 @@ theorem JSyscallA.deliverFaultA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
     {fe : error.Fault} {ty w0 w1 w2 : U64} {f : Fl4SpecA64.Fault} (F : UsrFaultA st (L.curW s) fe ty w0 w1 w2 f)
     (hOk : ∀ (rbo : Option ObjRef) (x : Tcb),
       FaultOKA (L := L) (faultWordsA st s (L.curW s) ty w0 w1 w2) (L.curW s) rbo x f)
-    (hcase : FaultNullCaseA st s σ ∨ FaultRecvCaseA st E s σ ∨ FaultDonateCaseA st E Rp OS s σ ∨
+    (hcase : FaultNullCaseA st s σ ∨ FaultRecvCaseA st E s σ ∨ FaultDonateCaseA st E s σ ∨
       FaultDeliverA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m fe f s a σ) :
     FaultDeliverA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m fe f s a σ := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   obtain ⟨x, hkx, -⟩ := J.ep.tcb _ htZ
-  have hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o) :=
-    fun v hv o h1 h2 hb => J.bufOff.vcw _ hb v hv o h1 h2 rfl
-  have hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv (faultWordsA st s (L.curW s) ty w0 w1 w2)) b →
-      ¬ BufW Bf b := by
-    have J1 := J.of_setFaultA Env.hA hPl Env.hCs Env.h1 F hkx
-    have kb : L.ksb (faultWordsA st s (L.curW s) ty w0 w1 w2) = L.ksb s :=
-      (faultWords_wrG (st := st) J.sr.core.tcbs htZ s ty w0 w1 w2).1
-    intro b hv hb
-    exact J1.bufVs b hb (by rw [kb]; exact hv)
   have fin : ∀ (σ2 : State Unit) (s2 : S) (stack' : U64 → List U64),
       ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 →
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) →
@@ -146,14 +135,14 @@ theorem JSyscallA.deliverFaultA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
     rw [nd_gets_bindSc]
     exact hm
   rcases hcase with ⟨hcap, hgc⟩ | ⟨p, badge, sd, rv, g, gr, d, q, hcap, hgc, hp, hk, hnp⟩ |
-    ⟨p, badge, sd, rv, g, gr, d, q, hcap, hgc, hp, hk, hg, hrcv, hV, hrLive⟩ | h
+    ⟨p, badge, sd, rv, g, gr, d, q, hcap, hgc, hp, hk, hg, hrcv, hV⟩ | h
   · obtain ⟨σ2, s2, hm, hf, J2⟩ := J.faultNullA Env.hA hPl Env.hCs Env.h1 fe f hcap hgc
     exact fin σ2 s2 stack hm hf J2
   · obtain ⟨σ2, s2, hm, hf, J2⟩ := J.faultRecvA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu F hOk hcap hgc
-      hp hk hnp hXvs hXvc
+      hp hk hnp
     exact fin σ2 s2 stack hm hf J2
   · obtain ⟨σ2, s2, hm, hf, Q, Rl, r, -, J2⟩ := J.faultDonateA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu F
-      hOk hcap hgc hp hk hg hrcv hV hrLive hXvs hXvc
+      hOk hcap hgc hp hk hg hrcv hV
     exact fin σ2 s2 _ hm hf ⟨Q, Rl, J2⟩
   · exact h
 
@@ -205,7 +194,7 @@ theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numbe
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
     (hcase : ∀ s' a' τ, JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' a' τ m →
-      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E Rp OS s' τ ∨
+      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E s' τ ∨
         FaultDeliverA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m (.UserException number code)
           (.userException number.bv code.bv) s' a' τ)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.userException number.bv code.bv) σ).1 →
@@ -228,7 +217,7 @@ theorem vmFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr : 
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
     (hcase : ∀ s' a' τ, JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' a' τ m →
-      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E Rp OS s' τ ∨
+      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E s' τ ∨
         FaultDeliverA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m
           (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32))) (fl4VmFault addr.bv esr.bv) s' a' τ)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (fl4VmFault addr.bv esr.bv) σ).1 →
@@ -256,7 +245,7 @@ theorem unknownSyscall_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numb
       (L.mem s' (tTflA (L.curW s')) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64)
     (hcase : ∀ s' a' τ, JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' a' τ m →
-      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E Rp OS s' τ ∨
+      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E s' τ ∨
         FaultDeliverA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m (.UnknownSyscall number)
           (.unknownSyscallException number.bv) s' a' τ)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.unknownSyscallException number.bv) σ).1 →

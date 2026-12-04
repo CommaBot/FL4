@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, Plan A, item 2): **two frames of the schedule tail**.
 
-* `QKeepA`: the heap, current SC, clocks, consumed time and idle thread are kept: `awaken`, `checkDomainTime`,
+* `SfKeepA`: the heap, current SC, clocks, consumed time and idle thread are kept: `awaken`, `checkDomainTime`,
   `fl4SelectThread` (queues, action, current thread, domain only) and `fl4SetNextInterrupt`.
 * `TmKeepA`: the clock `cur_time` and the last machine time are kept: `fl4SwitchSchedContext` (refills included).
 
@@ -16,7 +16,7 @@ open Fl4SpecA64 Fl4Spec Classical
 
 noncomputable section
 
-structure QKeepA (σ σ' : State Unit) : Prop where
+structure SfKeepA (σ σ' : State Unit) : Prop where
   kh : σ'.kheap = σ.kheap
   csc : σ'.curSc = σ.curSc
   time : σ'.curTime = σ.curTime
@@ -24,7 +24,7 @@ structure QKeepA (σ σ' : State Unit) : Prop where
   idle : σ'.idleThread = σ.idleThread
   lmt : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
 
-instance : PreO QKeepA :=
+instance : PreO SfKeepA :=
   ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun a b => ⟨b.kh.trans a.kh, b.csc.trans a.csc, b.time.trans a.time,
     b.used.trans a.used, b.idle.trans a.idle, b.lmt.trans a.lmt⟩⟩
 
@@ -36,58 +36,58 @@ structure TmKeepA (σ σ' : State Unit) : Prop where
 instance : PreO TmKeepA :=
   ⟨fun _ => ⟨rfl, fun h => h, rfl⟩, fun a b => ⟨b.time.trans a.time, fun h => b.rep (a.rep h), b.lmt.trans a.lmt⟩⟩
 
-abbrev QPresA {α : Type} (m : SMonad Unit α) : Prop := PresR QKeepA m
+abbrev SfPresA {α : Type} (m : SMonad Unit α) : Prop := PresR SfKeepA m
 
-class QKInst {α : Type} (m : SMonad Unit α) : Prop where
-  pres : QPresA m
+class SfKInst {α : Type} (m : SMonad Unit α) : Prop where
+  pres : SfPresA m
 
 section
-instance {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} [hm : QKInst m]
-    [hf : ∀ a, QKInst (f a)] : QKInst (m >>= f) :=
+instance {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} [hm : SfKInst m]
+    [hf : ∀ a, SfKInst (f a)] : SfKInst (m >>= f) :=
   ⟨PresR.bind hm.pres fun a => (hf a).pres⟩
 
-instance {α : Type} (a : α) : QKInst (pure a : SMonad Unit α) := ⟨PresR.pure a⟩
+instance {α : Type} (a : α) : SfKInst (pure a : SMonad Unit α) := ⟨PresR.pure a⟩
 
-instance {α : Type} (f : State Unit → α) : QKInst (NonDet.gets f : SMonad Unit α) := ⟨PresR.gets f⟩
+instance {α : Type} (f : State Unit → α) : SfKInst (NonDet.gets f : SMonad Unit α) := ⟨PresR.gets f⟩
 
-instance : QKInst (NonDet.get : SMonad Unit (State Unit)) := ⟨PresR.get⟩
+instance : SfKInst (NonDet.get : SMonad Unit (State Unit)) := ⟨PresR.get⟩
 
-instance {α : Type} (f : State Unit → Option α) : QKInst (NonDet.getsThe f : SMonad Unit α) :=
+instance {α : Type} (f : State Unit → Option α) : SfKInst (NonDet.getsThe f : SMonad Unit α) :=
   ⟨PresR.getsThe f⟩
 
-instance {α : Type} (o : Option α) : QKInst (NonDet.assertOpt o : SMonad Unit α) := ⟨PresR.assertOpt o⟩
+instance {α : Type} (o : Option α) : SfKInst (NonDet.assertOpt o : SMonad Unit α) := ⟨PresR.assertOpt o⟩
 
-instance (P : Prop) : QKInst (NonDet.assert P : SMonad Unit Unit) := ⟨PresR.assert P⟩
+instance (P : Prop) : SfKInst (NonDet.assert P : SMonad Unit Unit) := ⟨PresR.assert P⟩
 
-instance {α : Type} : QKInst (NonDet.fail : SMonad Unit α) := ⟨PresR.fail⟩
+instance {α : Type} : SfKInst (NonDet.fail : SMonad Unit α) := ⟨PresR.fail⟩
 
-instance {P : Prop} {d : Decidable P} {m : SMonad Unit Unit} [h : QKInst m] :
-    QKInst (@NonDet.when (State Unit) P d m) := ⟨PresR.when h.pres⟩
+instance {P : Prop} {d : Decidable P} {m : SMonad Unit Unit} [h : SfKInst m] :
+    SfKInst (@NonDet.when (State Unit) P d m) := ⟨PresR.when h.pres⟩
 
-instance {P : Prop} {d : Decidable P} {m : SMonad Unit Unit} [h : QKInst m] :
-    QKInst (@NonDet.unless (State Unit) P d m) := ⟨PresR.unless' h.pres⟩
+instance {P : Prop} {d : Decidable P} {m : SMonad Unit Unit} [h : SfKInst m] :
+    SfKInst (@NonDet.unless (State Unit) P d m) := ⟨PresR.unless' h.pres⟩
 
-instance {α : Type} {P : Prop} {d : Decidable P} {a b : SMonad Unit α} [ha : QKInst a] [hb : QKInst b] :
-    QKInst (@ite _ P d a b) := ⟨PresR.ite' ha.pres hb.pres⟩
+instance {α : Type} {P : Prop} {d : Decidable P} {a b : SMonad Unit α} [ha : SfKInst a] [hb : SfKInst b] :
+    SfKInst (@ite _ P d a b) := ⟨PresR.ite' ha.pres hb.pres⟩
 
-instance {β γ : Type} {f : γ → SMonad Unit β} [hf : ∀ a, QKInst (f a)] (l : List γ) :
-    QKInst (NonDet.mapM f l) := ⟨PresR.mapM (fun a => (hf a).pres) l⟩
+instance {β γ : Type} {f : γ → SMonad Unit β} [hf : ∀ a, SfKInst (f a)] (l : List γ) :
+    SfKInst (NonDet.mapM f l) := ⟨PresR.mapM (fun a => (hf a).pres) l⟩
 
-instance {α : Type} {C : α → State Unit → Prop} {B : α → SMonad Unit α} [hB : ∀ a, QKInst (B a)] (r : α) :
-    QKInst (NonDet.whileLoop C B r) := ⟨PresR.whileLoop (fun a => (hB a).pres) r⟩
+instance {α : Type} {C : α → State Unit → Prop} {B : α → SMonad Unit α} [hB : ∀ a, SfKInst (B a)] (r : α) :
+    SfKInst (NonDet.whileLoop C B r) := ⟨PresR.whileLoop (fun a => (hB a).pres) r⟩
 
-instance {α : Type} (S : Set α × Prop) : QKInst (NonDet.selectF S : SMonad Unit α) := ⟨PresR.selectF S⟩
+instance {α : Type} (S : Set α × Prop) : SfKInst (NonDet.selectF S : SMonad Unit α) := ⟨PresR.selectF S⟩
 
-instance {α : Type} {f : α → SMonad Unit Unit} [hf : ∀ a, QKInst (f a)] (o : Option α) :
-    QKInst (NonDet.maybeM f o) := by
+instance {α : Type} {f : α → SMonad Unit Unit} [hf : ∀ a, SfKInst (f a)] (o : Option α) :
+    SfKInst (NonDet.maybeM f o) := by
   cases o
   · exact ⟨PresR.pure _⟩
   · exact hf _
 
 
-macro "qkres" : tactic => `(tactic|
+macro "sfkres" : tactic => `(tactic|
   repeat' (first
-    | exact QKInst.pres
+    | exact SfKInst.pres
     | refine PresR.bind_pure _ _ ?_
     | refine PresR.bind ?_ (fun _ => ?_)
     | refine PresR.when ?_
@@ -111,14 +111,14 @@ theorem machineRestLift_lmtA {α : Type} (f : MachineRestMonad α) (ms : Machine
   have e4 : x = (a, { s2 with machineStateRest := mr' }) := hx
   rw [e4]
 
-theorem doExtendedOp_qkA (eop : DetExtMonad Unit) : QPresA (doExtendedOp (Z := Unit) eop) := by
+theorem doExtendedOp_qkA (eop : DetExtMonad Unit) : SfPresA (doExtendedOp (Z := Unit) eop) := by
   unfold doExtendedOp
   refine PresR.bind PresR.get fun _ => PresR.bind (PresR.selectF _) fun _ => ?_
   exact PresR.modify _ fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-instance (eop : DetExtMonad Unit) : QKInst (doExtendedOp (Z := Unit) eop) := ⟨doExtendedOp_qkA eop⟩
+instance (eop : DetExtMonad Unit) : SfKInst (doExtendedOp (Z := Unit) eop) := ⟨doExtendedOp_qkA eop⟩
 
-theorem setDeadline_qkA (w : Word64) : QPresA (doMachineOp (Z := Unit) (setDeadline w)) := by
+theorem setDeadline_qkA (w : Word64) : SfPresA (doMachineOp (Z := Unit) (setDeadline w)) := by
   intro σ r hr
   obtain ⟨y1, hy1, hr⟩ := hr
   have e1 : y1 = (σ.machineState, σ) := hy1
@@ -136,72 +136,72 @@ theorem setDeadline_qkA (w : Word64) : QPresA (doMachineOp (Z := Unit) (setDeadl
   unfold setDeadline machineOpLift at hm
   exact machineRestLift_lmtA _ _ _ hm
 
-instance (w : Word64) : QKInst (doMachineOp (Z := Unit) (setDeadline w)) := ⟨setDeadline_qkA w⟩
+instance (w : Word64) : SfKInst (doMachineOp (Z := Unit) (setDeadline w)) := ⟨setDeadline_qkA w⟩
 
 /-! ## Readers and small writers -/
 
-instance {α : Type} (f : Tcb → α) (t : ObjRef) : QKInst (threadGet (Z := Unit) f t) :=
-  ⟨by unfold threadGet; qkres⟩
-instance (f : Tcb → Option ObjRef) (r : ObjRef) : QKInst (getTcbObjRef (Z := Unit) f r) :=
-  ⟨by unfold getTcbObjRef; qkres⟩
-instance (r : ObjRef) : QKInst (getThreadState (Z := Unit) r) := ⟨by unfold getThreadState; qkres⟩
-instance (d : Domain) (p : Priority) : QKInst (getTcbQueue (Z := Unit) d p) := ⟨by unfold getTcbQueue; qkres⟩
-instance (d : Domain) (p : Priority) (q : ReadyQueue) : QKInst (setTcbQueue (Z := Unit) d p q) :=
-  ⟨by unfold setTcbQueue; qkres⟩
-instance (a : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) : QKInst (tcbSchedAction (Z := Unit) a t) :=
-  ⟨by unfold tcbSchedAction; qkres⟩
-instance (a : SchedulerAction) : QKInst (setSchedulerAction (Z := Unit) a) :=
-  ⟨by unfold setSchedulerAction; qkres⟩
-instance (t : ObjRef) : QKInst (tcbReleaseRemove (Z := Unit) t) := ⟨by unfold tcbReleaseRemove; qkres⟩
+instance {α : Type} (f : Tcb → α) (t : ObjRef) : SfKInst (threadGet (Z := Unit) f t) :=
+  ⟨by unfold threadGet; sfkres⟩
+instance (f : Tcb → Option ObjRef) (r : ObjRef) : SfKInst (getTcbObjRef (Z := Unit) f r) :=
+  ⟨by unfold getTcbObjRef; sfkres⟩
+instance (r : ObjRef) : SfKInst (getThreadState (Z := Unit) r) := ⟨by unfold getThreadState; sfkres⟩
+instance (d : Domain) (p : Priority) : SfKInst (getTcbQueue (Z := Unit) d p) := ⟨by unfold getTcbQueue; sfkres⟩
+instance (d : Domain) (p : Priority) (q : ReadyQueue) : SfKInst (setTcbQueue (Z := Unit) d p q) :=
+  ⟨by unfold setTcbQueue; sfkres⟩
+instance (a : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) : SfKInst (tcbSchedAction (Z := Unit) a t) :=
+  ⟨by unfold tcbSchedAction; sfkres⟩
+instance (a : SchedulerAction) : SfKInst (setSchedulerAction (Z := Unit) a) :=
+  ⟨by unfold setSchedulerAction; sfkres⟩
+instance (t : ObjRef) : SfKInst (tcbReleaseRemove (Z := Unit) t) := ⟨by unfold tcbReleaseRemove; sfkres⟩
 
-instance (p : ObjRef) : QKInst (getObject (Z := Unit) p) := ⟨by unfold getObject; qkres⟩
-instance (p : ObjRef) : QKInst (getSchedContext (Z := Unit) p) := ⟨by unfold getSchedContext; qkres⟩
-instance (f : SchedContext → Option ObjRef) (p : ObjRef) : QKInst (getScObjRef (Z := Unit) f p) :=
-  ⟨by unfold getScObjRef; qkres⟩
-instance (p : ObjRef) : QKInst (getRefills (Z := Unit) p) := ⟨by unfold getRefills; qkres⟩
-instance (p : ObjRef) : QKInst (getRefillHead (Z := Unit) p) := ⟨by unfold getRefillHead; qkres⟩
-instance (p : ObjRef) : QKInst (getRefillTail (Z := Unit) p) := ⟨by unfold getRefillTail; qkres⟩
-instance (p : ObjRef) : QKInst (getScRefillReady (Z := Unit) p) := ⟨by unfold getScRefillReady; qkres⟩
-instance (p : ObjRef) (u : Ticks) : QKInst (getScRefillSufficient (Z := Unit) p u) :=
-  ⟨by unfold getScRefillSufficient; qkres⟩
-instance (p : ObjRef) (u : Ticks) : QKInst (fl4GetScRefillSufficient (Z := Unit) p u) :=
-  ⟨by unfold fl4GetScRefillSufficient; qkres⟩
-instance (p : ObjRef) : QKInst (getScActive (Z := Unit) p) := ⟨by unfold getScActive; qkres⟩
-instance (p : ObjRef) : QKInst (isRoundRobin (Z := Unit) p) := ⟨by unfold isRoundRobin; qkres⟩
+instance (p : ObjRef) : SfKInst (getObject (Z := Unit) p) := ⟨by unfold getObject; sfkres⟩
+instance (p : ObjRef) : SfKInst (getSchedContext (Z := Unit) p) := ⟨by unfold getSchedContext; sfkres⟩
+instance (f : SchedContext → Option ObjRef) (p : ObjRef) : SfKInst (getScObjRef (Z := Unit) f p) :=
+  ⟨by unfold getScObjRef; sfkres⟩
+instance (p : ObjRef) : SfKInst (getRefills (Z := Unit) p) := ⟨by unfold getRefills; sfkres⟩
+instance (p : ObjRef) : SfKInst (getRefillHead (Z := Unit) p) := ⟨by unfold getRefillHead; sfkres⟩
+instance (p : ObjRef) : SfKInst (getRefillTail (Z := Unit) p) := ⟨by unfold getRefillTail; sfkres⟩
+instance (p : ObjRef) : SfKInst (getScRefillReady (Z := Unit) p) := ⟨by unfold getScRefillReady; sfkres⟩
+instance (p : ObjRef) (u : Ticks) : SfKInst (getScRefillSufficient (Z := Unit) p u) :=
+  ⟨by unfold getScRefillSufficient; sfkres⟩
+instance (p : ObjRef) (u : Ticks) : SfKInst (fl4GetScRefillSufficient (Z := Unit) p u) :=
+  ⟨by unfold fl4GetScRefillSufficient; sfkres⟩
+instance (p : ObjRef) : SfKInst (getScActive (Z := Unit) p) := ⟨by unfold getScActive; sfkres⟩
+instance (p : ObjRef) : SfKInst (isRoundRobin (Z := Unit) p) := ⟨by unfold isRoundRobin; sfkres⟩
 
 /-! ## Scheduler queues -/
 
-instance : QKInst (rescheduleRequired (Z := Unit)) := ⟨by unfold rescheduleRequired; qkres⟩
-instance (t : ObjRef) : QKInst (possibleSwitchTo (Z := Unit) t) := ⟨by unfold possibleSwitchTo; qkres⟩
+instance : SfKInst (rescheduleRequired (Z := Unit)) := ⟨by unfold rescheduleRequired; sfkres⟩
+instance (t : ObjRef) : SfKInst (possibleSwitchTo (Z := Unit) t) := ⟨by unfold possibleSwitchTo; sfkres⟩
 
 
 /-! ## Tops -/
 
-instance : QKInst (fl4ChooseThread (Z := Unit)) := ⟨by unfold fl4ChooseThread; qkres⟩
-instance (t : ObjRef) : QKInst (fl4SwitchToThread (Z := Unit) t) := ⟨by unfold fl4SwitchToThread; qkres⟩
-instance (limit : Nat) : QKInst (fl4NextDomain (Z := Unit) limit) := ⟨by unfold fl4NextDomain; qkres⟩
-instance (limit : Nat) : QKInst (fl4ChooseNewThread (Z := Unit) limit) := ⟨by unfold fl4ChooseNewThread; qkres⟩
+instance : SfKInst (fl4ChooseThread (Z := Unit)) := ⟨by unfold fl4ChooseThread; sfkres⟩
+instance (t : ObjRef) : SfKInst (fl4SwitchToThread (Z := Unit) t) := ⟨by unfold fl4SwitchToThread; sfkres⟩
+instance (limit : Nat) : SfKInst (fl4NextDomain (Z := Unit) limit) := ⟨by unfold fl4NextDomain; sfkres⟩
+instance (limit : Nat) : SfKInst (fl4ChooseNewThread (Z := Unit) limit) := ⟨by unfold fl4ChooseNewThread; sfkres⟩
 instance (limit : Nat) (c cu i : ObjRef) (d : Domain) (w : Bool) :
-    QKInst (fl4SelectCandidate (Z := Unit) limit c cu i d w) := ⟨by unfold fl4SelectCandidate; qkres⟩
+    SfKInst (fl4SelectCandidate (Z := Unit) limit c cu i d w) := ⟨by unfold fl4SelectCandidate; sfkres⟩
 
-instance (p : CslotPtr) : QKInst (getCap (Z := Unit) p) := ⟨by unfold getCap; qkres⟩
+instance (p : CslotPtr) : SfKInst (getCap (Z := Unit) p) := ⟨by unfold getCap; sfkres⟩
 
 
-instance (q : List ObjRef) : QKInst (fl4ReleaseDeadline (Z := Unit) q) := ⟨by unfold fl4ReleaseDeadline; qkres⟩
-instance (timer : State Unit → Fl4TimerView) : QKInst (fl4SetNextInterrupt (Z := Unit) timer) :=
-  ⟨by unfold fl4SetNextInterrupt; qkres⟩
-instance : QKInst (tcbReleaseDequeue (Z := Unit)) := ⟨by unfold tcbReleaseDequeue; qkres⟩
-instance : QKInst (awaken (Z := Unit)) := ⟨by unfold awaken; qkres⟩
-instance : QKInst (checkDomainTime (Z := Unit)) := ⟨by unfold checkDomainTime; qkres⟩
+instance (q : List ObjRef) : SfKInst (fl4ReleaseDeadline (Z := Unit) q) := ⟨by unfold fl4ReleaseDeadline; sfkres⟩
+instance (timer : State Unit → Fl4TimerView) : SfKInst (fl4SetNextInterrupt (Z := Unit) timer) :=
+  ⟨by unfold fl4SetNextInterrupt; sfkres⟩
+instance : SfKInst (tcbReleaseDequeue (Z := Unit)) := ⟨by unfold tcbReleaseDequeue; sfkres⟩
+instance : SfKInst (awaken (Z := Unit)) := ⟨by unfold awaken; sfkres⟩
+instance : SfKInst (checkDomainTime (Z := Unit)) := ⟨by unfold checkDomainTime; sfkres⟩
 
-theorem awaken_qkA : QPresA (awaken (Z := Unit)) := (inferInstance : QKInst (awaken (Z := Unit))).pres
-theorem checkDomainTime_qkA : QPresA (checkDomainTime (Z := Unit)) :=
-  (inferInstance : QKInst (checkDomainTime (Z := Unit))).pres
-theorem fl4SelectThread_qkA (limit : Nat) : QPresA (fl4SelectThread (Z := Unit) limit) := by
-  unfold fl4SelectThread fl4SelectAction; qkres
+theorem awaken_qkA : SfPresA (awaken (Z := Unit)) := (inferInstance : SfKInst (awaken (Z := Unit))).pres
+theorem checkDomainTime_qkA : SfPresA (checkDomainTime (Z := Unit)) :=
+  (inferInstance : SfKInst (checkDomainTime (Z := Unit))).pres
+theorem fl4SelectThread_qkA (limit : Nat) : SfPresA (fl4SelectThread (Z := Unit) limit) := by
+  unfold fl4SelectThread fl4SelectAction; sfkres
 theorem fl4SetNextInterrupt_qkA (timer : State Unit → Fl4TimerView) :
-    QPresA (fl4SetNextInterrupt (Z := Unit) timer) :=
-  (inferInstance : QKInst (fl4SetNextInterrupt (Z := Unit) timer)).pres
+    SfPresA (fl4SetNextInterrupt (Z := Unit) timer) :=
+  (inferInstance : SfKInst (fl4SetNextInterrupt (Z := Unit) timer)).pres
 end
 
 abbrev TmPresA {α : Type} (m : SMonad Unit α) : Prop := PresR TmKeepA m

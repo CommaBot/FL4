@@ -8,9 +8,8 @@ receiver's buffer words and user memory).
   `buf_ksA`.
 * **`JStage3A.of_ipcStepUA`**: `of_ipcStepA` over it.
 
-Both take the reply stacks after the step (`stack'`) with the dead reply objects off them (`hdr`). As
-`of_schedWrU`, both take `hXvs` (buffer words off the VSpace words) and `hXvc` (off the VCPU words): no record
-field gives them (reported for record edit #8). New module.
+Both take the reply stacks after the step (`stack'`) with the dead reply objects off them (`hdr`). The
+buffer words are off the VSpace and VCPU words by `bufVs` / `bufOff.vcw`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3BufWrA
@@ -37,11 +36,9 @@ set_option maxHeartbeats 1000000 in
 /-- **`of_stepFinA` across a body that also writes buffer words and user memory** (module docstring). -/
 theorem JStage3A.of_stepFinUA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QSendA σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b)
-    (hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o))
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
     (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
@@ -77,7 +74,7 @@ theorem JStage3A.of_stepFinUA
     exact ⟨by have := key 0#u64 (by simp) (by simp); rwa [e0] at this, key 8#u64 (by simp) (by simp),
       key 16#u64 (by simp) (by simp), key 24#u64 (by simp) (by simp)⟩
   have vsr : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b := fun b hb => by
-    refine w.mem_eq (J.vsOk.al b hb) (fun h => h.elim ?_ (hXvs b hb))
+    refine w.mem_eq (J.vsOk.al b hb) (fun h => h.elim ?_ (fun h => J.bufVs b h hb))
     by_cases h : AsW (L.ksb s) b
     · obtain ⟨o, o1, o2, -, e⟩ := h
       have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
@@ -126,19 +123,17 @@ theorem JStage3A.of_stepFinUA
         have hksz : ksSizeA = 788736 := rfl
         exact w.mem_eq hal (fun h => h.elim (J.irq_offStepNA hi) (bks _ (by omega) (by omega))))⟩, J.j5.2.1,
       fun y hy hn => by rw [osk.capA hy]; exact J.j5.2.2 y hy hn⟩
-  exact JStage3A.of_schedWrXS (hdr := hdr) (symL := symL) (schedValid := schedValid) (vcX := hXvc) (Q := Q) (Rl := Rl)
-    (curOf := curOf) (curScOf := curScOf) (a' := a) J J.bufXOffA hXvs bufAl w HS SSz Qk hz J.j.1.ar hcurOf sys sq poolOff
+  exact JStage3A.of_schedWrXS (hdr := hdr) (symL := symL) (schedValid := schedValid) (vcX := fun v hv o a b hb => J.bufOff.vcw _ hb v hv o a b rfl) (Q := Q) (Rl := Rl)
+    (curOf := curOf) (curScOf := curScOf) (a' := a) J J.bufXOffA (fun b hv hb => J.bufVs b hb hv) bufAl w HS SSz Qk hz J.j.1.ar hcurOf sys sq poolOff
     sr scCov ep ntfn reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7
 
 set_option maxHeartbeats 1000000 in
 /-- **`of_ipcStepA` across a body that also writes buffer words and user memory** (module docstring). -/
 theorem JStage3A.of_ipcStepUA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QSendA σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b)
-    (hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o))
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
     (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
@@ -207,7 +202,7 @@ theorem JStage3A.of_ipcStepUA
     · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
       obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
       exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
-  exact J.of_stepFinUA w HS SSz Qk hz hXvs hXvc hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
+  exact J.of_stepFinUA w HS SSz Qk hz hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
     sidle runVcpu blkQ schedValid
 
 end

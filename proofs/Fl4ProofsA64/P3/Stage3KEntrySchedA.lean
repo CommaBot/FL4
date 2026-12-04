@@ -12,6 +12,7 @@ Named premises:
 
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3SchedTailQA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.Stage3SchedBindA
 import Fl4ProofsA64.P3.Stage3SchedCtQA
@@ -151,7 +152,7 @@ theorem JStage3A.of_hwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, False → VsR (L.ksb s) Pt b := fun _ _ _ _ _ h => h.elim
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J.j7
   exact JStage3A.of_vsWrite (hw := hw) (a' := a') J w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h)
-    (JAtZAX.of_hwA J.j har) J.sys J.vsOk J.sq J.poolOff J.unmPt.hwA J.j5
+    (JAtZAX.of_hwA J.j har) J.sys J.vsOk J.bufVs J.sq J.poolOff J.unmPt.hwA J.j5
     ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ J.symL J.j5.2.1
 
 /-! ## The arch relation across `schedule` -/
@@ -622,7 +623,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         exact J1.sinv.irqN.ref p o0 b c h0 c0
   have j := J1.j57_stepNWA wN τ
   have J2 := JStage3A.of_schedWr (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) J1 (Q := Q) (Rl := Rl) (curOf := Tcur)
-    (curScOf := Ccur) (s' := s') (a' := a1) (σ' := τ) w HS SSz hum J1.j.1.ar hcurOf
+    (curScOf := Ccur) (s' := s') (a' := a1) (σ' := τ) w HS SSz (schedTail_qkA _ _ tail) hum J1.j.1.ar hcurOf
     (fun t ht y hy => J1.bufAl t ht y (tB _ y hy))
     ⟨J1.ent_stepNWA wN W.1.blk, W.1.sys⟩ sq poolOff H3.sched scCov ep ntfn reply bufCover
     (J1.idleNoFault.of_skeep SK) H3.mcp H3.links sinv sidle rv bq W.1.sym (SchedValidB.toA fia.1 fia.2) j.1 j.2

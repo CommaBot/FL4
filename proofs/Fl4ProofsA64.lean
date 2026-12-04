@@ -1966,3 +1966,5 @@ import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3FaultSetA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
 import Fl4ProofsA64.P3.Stage3FaultArmA
+import Fl4ProofsA64.P3.Stage3SendQA
+import Fl4ProofsA64.P3.Stage3SchedTailQA

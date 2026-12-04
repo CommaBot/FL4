@@ -3,7 +3,7 @@ P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, step 2): **the entries' e
 timeout send to a waiting receiver** (`hSend` of `kentryChargeIrqA` / `kentryChargeRestartA`, waiting-receiver case).
 
 * `TimeoutRecvA`: the case selector (the current thread's timeout handler slot holds an endpoint cap whose endpoint
-  has a waiting receiver); `BufOffXA`: the buffer words off the VSpace / VCPU / J7 words.
+  has a waiting receiver); `BufOffXA`: the buffer words off the J7 VSpace words.
 * **`JStage3A.checkBudgetSendRecvA`** (`check_budget`) and **`JStage3A.checkBudgetRestartSendRecvA`**
   (`check_budget_restart`: the current thread is blocked after the send, so no Restart).
 * **`kentryChargeIrqSendA`**, **`kentryChargeRestartSendA`**: `kentryChargeIrqA` / `kentryChargeRestartA` with
@@ -11,8 +11,7 @@ timeout send to a waiting receiver** (`hSend` of `kentryChargeIrqA` / `kentryCha
   `hSendO`.
 
 Named premises: `kentryChargeIrqA`'s [J] `T`, `hni`; [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`; lift 2b's [P]
-`hmax`, `htu`, `hconv`; [J] `hX` (`BufOffXA` at every record state: record edit #8's `bufVs` / `bufVc`, as lift 2b's
-arms' `hXvs` / `hXvc`, and the same for J7's VSpace words); [J] `hSendO` (the timeout send without a waiting
+`hmax`, `htu`, `hconv`; [J] `hX` (`BufOffXA` at every record state: the J7 VSpace words are off the IPC buffers); [J] `hSendO` (the timeout send without a waiting
 receiver). New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntrySendA
@@ -40,11 +39,9 @@ def TimeoutRecvA (Z : XSetsA) (E : Set U64) (s : S) (σ : State Unit) : Prop :=
     ep ∈ E ∧ σ.kheap (specPtr ep) = some (.endpoint (.recvEP (specPtr d :: q)))
 
 variable (st) in
-/-- [J] The IPC buffer words are off the VSpace, VCPU and J7 VSpace words (record edit #8's `bufVs` / `bufVc`). -/
+/-- [J] The IPC buffer words are off the J7 VSpace words. -/
 def BufOffXA (Z : XSetsA) (H : Heap) (OS Pp Tb : Set U64) (Lv : U64 → Nat) (Bf : Set (U64 × Word)) (s : S) :
     Prop :=
-  (∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b) ∧
-  (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o)) ∧
   (∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
 
 end
@@ -75,7 +72,6 @@ theorem JStage3A.checkBudgetSendRecvA
         r.2.1 r.2.2 τ ∧ r.1 = false ∧ τ.curThread = σ.curThread ∧
       ∀ x, τ.kheap τ.curThread = some (.tcb x) → runnable x.tcbState = false ⦄ := by
   obtain ⟨xt, slot, ep, hbg, sd, rv, g, gr, d, q, hkt, hslot, hsl, hcap, hgc, he, hk⟩ := hR
-  obtain ⟨hXvs, hXvc, hXv7⟩ := hX
   have H0 := J.yieldQueueA
   let used := L.mem s (L.nodeA s layout.node.CONSUMED)
   have hUsed : σ.consumedTime = used.bv := H0.sched.rest.consumed
@@ -97,7 +93,7 @@ theorem JStage3A.checkBudgetSendRecvA
     rw [nd_gets_bindSc, hUsed]
   simp only [Bool.false_eq_true, ↓reduceIte]
   refine WP.spec_bind (J.chargeSendRecvA noSwitch I Idle hcore hni hCs one hag hMin hLimit hmax htu hconv hA En
-    hXvs hXvc hXv7 used (by rw [← hUsed]; exact hns) hkt hslot hsl hcap hgc he hk) ?_
+    hX used (by rw [← hUsed]; exact hns) hkt hslot hsl hcap hgc he hk) ?_
   rintro ⟨s1, a1⟩ ⟨τ, h, -, JQ, hc, hnr⟩
   change ok (false, s1, a1) ⦃ _ ⦄
   rw [WP.spec_ok]
