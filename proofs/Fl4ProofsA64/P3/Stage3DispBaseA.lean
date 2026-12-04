@@ -21,6 +21,9 @@ Named premises: none here.
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4SpecA64.Ext.Invocation
+import Fl4ProofsA64.P3.FrontEndExtraA
+import Fl4ProofsA64.P3.EmptyA
+import Fl4ProofsA64.P3.CnodeCopyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -41,6 +44,60 @@ def InvSpecA (calling blocking donate done : Bool) (label : Fl4SpecA64.Data) (ar
       ∃ reply, (.ok reply, σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1 ∧
         ∀ x, σ'.kheap σ.curThread = some (.tcb x) → x.tcbState = .restart → reply = []
     else (.error (), σ') ∈ ((fl4PerformInvocation (Z := Unit) blocking calling donate oper).run σ1).1
+
+/-! ## Pinning the scopes' spec data -/
+
+section pin
+open Fl4Spec Fl4SpecA64 Classical
+
+/-- **The front end's outcomes** of the current thread's invocation at the FL4 slot `slot`: message info, the spec
+slot and its cap, the extra caps, the IPC buffer and the message words. Each is determined (`σ`, `slot`). -/
+structure FrontPinA (th : TypedHeapA) (σ : State Unit) (slot : U64) (mi : MessageInfo) (sl : CslotPtr) (c : Cap)
+    (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) (args : List Data) : Prop where
+  hmi : getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False)
+  hslot : slot = cslotAddrA sl
+  habs : AbsSlotA th sl
+  hcap : getCap (Z := Unit) sl σ = ({(c, σ)}, False)
+  hbuf : lookupIpcBuffer (Z := Unit) false σ.curThread σ = ({(buffer, σ)}, False)
+  hex : (lookupExtraCaps (Z := Unit) σ.curThread buffer mi).run σ = ({(.ok excaps, σ)}, False)
+  hargs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)
+
+/-- **[J] The pin of an arm's spec operation**: the spec decode of the actual cap and message returns `oper`. -/
+def DecPinA (calling : Bool) (th : TypedHeapA) (σ : State Unit) (slot : U64) (oper : Fl4Invocation) : Prop :=
+  ∃ mi sl c excaps buffer args, FrontPinA th σ slot mi sl c excaps buffer args ∧
+    ∀ cptr : CapRef, (fl4DecodeInvocation (Z := Unit) calling false mi.miLabel args cptr sl c excaps buffer).run σ =
+      ({(.ok oper, σ)}, False)
+
+/-- **`InvSpecA` from a pinned operation** and its perform from the restarted state. -/
+theorem InvSpecA.ofPin {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {σ σ1 σ' : State Unit} {slot : U64}
+    {call blk don : Bool} {oper : Fl4Invocation} (pin : DecPinA call th σ slot oper)
+    {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {args : List Data} (F : FrontPinA th σ slot mi sl c excaps buffer args) (cptr : CapRef)
+    (hset : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (.ok [], σ') ∈ ((fl4PerformInvocation (Z := Unit) blk call don oper).run σ1).1) :
+    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  obtain ⟨mi0, sl0, c0, ex0, b0, a0, F0, hdec⟩ := pin
+  have e1 := single_fstA (F0.hmi.symm.trans F.hmi)
+  subst e1
+  have e2 := cslotAddrA_inj hP F0.habs F.habs (F0.hslot.symm.trans F.hslot)
+  subst e2
+  have e3 := single_fstA (F0.hcap.symm.trans F.hcap)
+  have e4 := single_fstA (F0.hbuf.symm.trans F.hbuf)
+  subst e3 e4
+  have e5 := Except.ok.inj (single_fstA (F0.hex.symm.trans F.hex))
+  have e6 := single_fstA (F0.hargs.symm.trans F.hargs)
+  subst e5 e6
+  refine ⟨oper, σ1, hdec cptr, hset, ?_⟩
+  rw [if_pos rfl]
+  exact ⟨[], hperf, fun _ _ _ => rfl⟩
+
+/-- An invocation whose perform is a non-preemptible step and the empty reply. -/
+theorem perform_thenNilA {m : PMonad Unit Unit} {σ σ' : State Unit} (h : (.ok (), σ') ∈ (m.run σ).1) :
+    (.ok [], σ') ∈ ((do m; Fl4Spec.NonDetE.returnOk ([] : List Data) : PMonad Unit (List Data)).run σ).1 := by
+  rw [ExceptT.run_bind]
+  exact mem_bindA.2 ⟨(.ok (), σ'), h, Set.mem_singleton _⟩
+
+end pin
 
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 

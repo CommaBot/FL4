@@ -287,6 +287,9 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
             (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv) mi).run σ = ({(.ok (sl, c, excaps, buffer), σ)}, False) →
             r1.slot = cslotAddrA sl → CapRelA (capA st s r1.slot) c → ExtraOKA Z.th (L.mem s) e excaps →
             AbsSlotA Z.th sl → BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer →
+            getCap (Z := Unit) sl σ = ({(c, σ)}, False) →
+            lookupIpcBuffer (Z := Unit) false σ.curThread σ = ({(buffer, σ)}, False) →
+            (lookupExtraCaps (Z := Unit) σ.curThread buffer mi).run σ = ({(.ok excaps, σ)}, False) →
             getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False) →
             InvSpecA calling blocking donate done mi.miLabel args (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer σ σ')
     (hErr : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
@@ -454,7 +457,7 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
           have front' : (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv) mi).run σ =
               ({(.ok (sl, c, excaps, ipcBufOfA false x), σ)}, False) := by rw [ct]; exact front
           obtain ⟨oper, σ1, dec, set1, perf⟩ := hSpec r s' a' σ' edec hOut done hd mi sl c excaps (ipcBufOfA false x)
-            args gmi' front' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV gargs'
+            args gmi' front' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV hgc (by rw [ct]; exact eIB) (by rw [ct]; exact hrun) gargs'
           rw [ct] at set1 perf
           refine ⟨oper, σ1, set1, perf, fun e τ h => specHead e τ ?_⟩
           have decRun : (decSpecA calling (specPtr t) (Fl4SpecA64.toBl cptr.bv) mi

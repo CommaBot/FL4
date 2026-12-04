@@ -85,7 +85,8 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hcop : cnode.copied_cap st s lbl length buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, false)))
       (hcov : SlotCov st OS s slot)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.insertCall anc ss sd))) :
       CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
@@ -137,7 +138,8 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hcop : cnode.copied_cap st s lbl length buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, true)))
       (hcov : SlotCov st OS s slot)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.moveCall ac ss sd))) :
       CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
@@ -208,7 +210,8 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np)
       (hcov : SlotCov st OS s slot)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.rotateCall an ap ss sp sd))) :
       CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb) (σ1 : Fl4SpecA64.State Unit),
           σ.kheap σ.curThread = some (.tcb x) ∧
@@ -277,7 +280,8 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np)
       (hcov : SlotCov st OS s slot)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.rotateCall an ap ss sp ss))) :
       CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
@@ -299,7 +303,7 @@ theorem CnScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
       extra Out) :
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   induction h with
-  | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC =>
+  | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
     obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3, K3⟩ := JSyscallA.cnodeCopyA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hwf) (hanc := hanc) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := hsci) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate ∧
@@ -316,7 +320,7 @@ theorem CnScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
           (cslotAddrA ss) (cslotAddrA sd) := by unfold cdt.insert; rw [capA_eq, bind_ok, hOS1.capA xs]
     rw [hslc, decCnode_copyA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlbl.1 hlbl.2.1 hlbl.2.2.1
       hlbl.2.2.2 hl2 hl4 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn, hset, bind_ok, if_neg Bool.false_ne_true, ← e, hcdt0, bind_ok]
-  | @cnodeMove ps pd nc ac slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hca hw hn hD hal hsh hbd hirq hno hok hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC =>
+  | @cnodeMove ps pd nc ac slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hca hw hn hD hal hsh hbd hirq hno hok hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
     obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3, K3⟩ := JSyscallA.cnodeMoveA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hca := hca) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hsh := hsh) (hbd := hbd) (hirq := hirq) (hno := hno) (hok := hok) (hsci := hsci) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate ∧
@@ -326,7 +330,7 @@ theorem CnScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
       rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_, ?_, ?_⟩ <;> scalar_tac
     rw [hslc, decCnode_copyA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlbl.1 hlbl.2.1 hlbl.2.2.1
       hlbl.2.2.2 hl2 hl4 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
-  | @cnodeRotate ps pp pd np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp sd hCs hCp hCd hsp hsd hsn hpn hdn hpc hdc hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC =>
+  | @cnodeRotate ps pp pd np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp sd hCs hCp hCd hsp hsd hsn hpn hdn hpc hdc hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC hpin =>
     obtain ⟨x, s1, s3, σ1, σ3, hc0, hset, hcdt0, hcdt1, hc4, hc5, J3, K3⟩ := JSyscallA.cnodeRotateA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sp := sp) (sd := sd) (hCs := hCs) (hCp := hCp) (hCd := hCd) (hsp := hsp) (hsd := hsd) (hsn := hsn) (hpn := hpn) (hdn := hdn) (hpc := hpc) (hdc := hdc) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := hokp) (hscp := hscp) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := hoks) (hscs := hscs) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨core.result.Result.Ok (), s3, a, σ3, ?_, ⟨x, σ1, hc0, hc4, hc5⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate := by
@@ -334,7 +338,7 @@ theorem CnScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
       subst hlb; refine ⟨?_, ?_⟩ <;> scalar_tac
     rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
       hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_neg hsd, hcdt0, bind_ok, hcdt1, bind_ok]
-  | @cnodeRotateSw ps pp np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp hCs hCp hsp hsn hpn hsx hpx hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC =>
+  | @cnodeRotateSw ps pp np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp hCs hCp hsp hsn hpn hsx hpx hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC hpin =>
     obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3, K3⟩ := JSyscallA.cnodeRotateSwA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sp := sp) (hCs := hCs) (hCp := hCp) (hsp := hsp) (hsn := hsn) (hpn := hpn) (hsx := hsx) (hpx := hpx) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := hokp) (hscp := hscp) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := hoks) (hscs := hscs) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate := by
