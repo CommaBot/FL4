@@ -311,7 +311,9 @@ theorem JSyscallA.waitBlockScA
         idle := by rw [eσ]; rfl
         csc := by rw [eσ]; rfl
         rq := by rw [eσ]; rfl
-        rls := by rw [eσ]; rfl }
+        rls := by rw [eσ]; rfl
+        time := by rw [eσ]; rfl
+        cons := by rw [eσ]; rfl }
     refine sinv0.of_spec same' (by rw [eσ]; rfl) ?_
     have I := sinv0.irqN
     have kk : ∀ q ob b a', (updK σt (specPtr p) (.notification y4)).kheap q = some ob → capOf ob b = some a' →
@@ -394,12 +396,12 @@ theorem JSyscallA.waitBlockScA
       one _ (by simp [layout.reply.PREV]) (by simp [layout.reply.PREV]) (by simp [layout.reply.PREV])⟩
   have tcbF : ∀ q y, σ.kheap q = some (.tcb y) → ∃ y', σ'.kheap q = some (.tcb y') ∧ y'.tcbFault = y.tcbFault ∧
       y'.tcbIpcframe = y.tcbIpcframe ∧ y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧
-      y'.tcbYieldTo = y.tcbYieldTo := fun q y hy => by
+      y'.tcbYieldTo = y.tcbYieldTo ∧ y'.tcbFlags = y.tcbFlags := fun q y hy => by
     by_cases e : q = specPtr t
     · subst e
       rw [hkt] at hy; cases hy
-      exact ⟨_, B.atT, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨y, by rw [B.far q e (fun c => by rw [c, hk] at hy; cases hy)]; exact hy, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨_, B.atT, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨y, by rw [B.far q e (fun c => by rw [c, hk] at hy; cases hy)]; exact hy, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have Kk : IpcKeepA σ σ' := ⟨tcbF, fun q y k h => ⟨y, k, (keepS _ _ _).1 h, rfl⟩,
     fun q y k h => ⟨y, k, (keepS _ _ _).2 h, rfl⟩⟩
   have twr : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
@@ -498,9 +500,9 @@ theorem JSyscallA.waitBlockScA
   have K45k := K45.ipcKeep
   have Kk5 : IpcKeepA σ (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
     ⟨fun q y hy => by
-        obtain ⟨y1, h1, a1, b1, c1, d1, e1⟩ := Kk.tcb q y hy
-        obtain ⟨y2, h2, a2, b2, c2, d2, e2⟩ := K45k.tcb q y1 h1
-        exact ⟨y2, h2, a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1, e2.trans e1⟩,
+        obtain ⟨y1, h1, a1, b1, c1, d1, e1, f1⟩ := Kk.tcb q y hy
+        obtain ⟨y2, h2, a2, b2, c2, d2, e2, f2⟩ := K45k.tcb q y1 h1
+        exact ⟨y2, h2, a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1, e2.trans e1, f2.trans f1⟩,
       fun q y k hy => by
         obtain ⟨y1, k1, h1, a1⟩ := Kk.scF q y k hy
         obtain ⟨y2, k2, h2, a2⟩ := K45k.scF q y1 k1 h1
