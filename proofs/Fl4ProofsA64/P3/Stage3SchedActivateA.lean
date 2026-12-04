@@ -333,6 +333,125 @@ theorem FIA.ofTKeep {σ σ' : State Unit} (h : FIA σ) (k : TKeepA σ σ') : FIA
   · rw [kr] at ht
     exact actT t (h.2 t ht)
 
+/-! ## The restart arm by hand: `setThreadState ct .running` and the activation's action -/
+
+theorem ActTcbA.ofTKeep {σ σ' : State Unit} {t : ObjRef} (h : ActTcbA σ t) (k : TKeepA σ σ') : ActTcbA σ' t := by
+  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks⟩ := k
+  obtain ⟨x, sc, e, es, y, n, ey, ea⟩ := h
+  obtain ⟨x', e', sc'⟩ := kf t x e
+  obtain ⟨y', ey', ea'⟩ := ks sc y n ey
+  exact ⟨x', sc, e', sc'.trans es, y', n, ey', ea'.trans ea⟩
+
+theorem TgtA.ofTKeep {σ σ' : State Unit} {t : ObjRef} (h : TgtA t σ) (k : TKeepA σ σ') : TgtA t σ' :=
+  ⟨h.1.ofTKeep k, by rw [k.2.1]; exact h.2⟩
+
+theorem schedulable_of_act {σ : State Unit} {t : ObjRef} (a : ActTcbA σ t) (n : t ∉ σ.releaseQueue)
+    (hr : ∃ x, σ.kheap t = some (.tcb x) ∧ runnable x.tcbState = true) : schedulable t σ = true := by
+  obtain ⟨x, sc, e, es, y, k, ey, ea⟩ := a
+  obtain ⟨x', e', hrun⟩ := hr
+  rw [e] at e'
+  have hx : x = x' := by injection e' with h; injection h
+  subst hx
+  unfold schedulable
+  apply decide_eq_true
+  refine ⟨?_, ?_, n⟩
+  · simp [optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, tcbOf, e, hrun]
+  · have hs : scsOf σ sc = some y := by unfold scsOf scsOfKh optMap; rw [ey]; rfl
+    simp [optPred, optMap, tcbsOf, tcbsOfKh, tcbOf, e, es, hs, ea]
+
+/-- `FIA` across the replacement of one TCB by one with the same SC (a blocked state only if it was already there). -/
+theorem FIA.ofTcbUpd {σ : State Unit} {p : ObjRef} {x x' : Tcb} (h : FIA σ) (hx : σ.kheap p = some (.tcb x))
+    (h1 : x'.tcbSchedContext = x.tcbSchedContext) (h2 : BlockedTsA x'.tcbState = true → x'.tcbState = x.tcbState) :
+    FIA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  have scK : ∀ q y k, σ.kheap q = some (.schedContext y k) →
+      Function.update σ.kheap p (some (.tcb x')) q = some (.schedContext y k) := fun q y k e => by
+    by_cases hq : q = p
+    · subst hq; rw [hx] at e; cases e
+    · simpa [Function.update_of_ne hq] using e
+  have act : ∀ q, ScActiveAtA σ q → ScActiveAtA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } q :=
+    fun q ⟨y, k, e, a⟩ => ⟨y, k, scK q y k e, a⟩
+  have actT : ∀ t, ActTcbA σ t → ActTcbA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } t :=
+    fun t ⟨z, sc, e, es, a⟩ => by
+      by_cases hq : t = p
+      · subst hq
+        rw [hx] at e
+        have hz := Option.some.inj e
+        injection hz with hz
+        subst hz
+        exact ⟨x', sc, by simp, h1.trans es, act sc a⟩
+      · exact ⟨z, sc, by simpa [Function.update_of_ne hq] using e, es, act sc a⟩
+  refine ⟨⟨fun d p' t hm => ?_, fun e1 e2 => ?_, fun t z sc e1 e2 e3 => ?_⟩, fun t ht => ?_⟩
+  · obtain ⟨a, n⟩ := h.1.rq d p' t hm
+    exact ⟨actT t a, n⟩
+  · obtain ⟨a, n⟩ := h.1.act e1 e2
+    exact ⟨actT _ a, n⟩
+  · by_cases hq : t = p
+    · subst hq
+      have hz : x' = z := by simpa using e1
+      subst hz
+      exact act sc (h.1.blk t x sc hx (by rw [← h2 e2]; exact e2) (by rw [← h1]; exact e3))
+    · exact act sc (h.1.blk t z sc (by simpa [Function.update_of_ne hq] using e1) e2 e3)
+  · exact actT t (h.2 t ht)
+
+/-- The pre-state facts about the thread `ct` the restart arm uses. -/
+def XA (ct : ObjRef) (σ : State Unit) : Prop :=
+  ct = σ.curThread ∧ TgtA ct σ ∧ ∃ x, σ.kheap ct = some (.tcb x)
+
+theorem XA.ofTKeep {ct : ObjRef} {σ σ' : State Unit} (h : XA ct σ) (k : TKeepA σ σ') : XA ct σ' := by
+  obtain ⟨hc, ht, x, e⟩ := h
+  obtain ⟨x', e', -⟩ := k.2.2.2.2.2.2.1 ct x e
+  exact ⟨hc.trans k.1.symm, ht.ofTKeep k, x', e'⟩
+
+theorem HT.fail {α : Type} {P : State Unit → Prop} {Q : α → State Unit → Prop} :
+    HT P (NonDet.fail : SMonad Unit α) Q := fun σ _ r hr => absurd hr (Set.notMem_empty _)
+
+/-- **`setThreadState ct .running` keeps `FIA` and, when `ct` is the current schedulable thread, the action.** -/
+theorem setThreadStateRun_ht (ct : ObjRef) :
+    HT (fun σ => FIA σ ∧ σ.schedulerAction = .resumeCurThread ∧ XA ct σ)
+      (setThreadState (Z := Unit) ct .running) (fun _ τ => FIA τ ∧ τ.schedulerAction = .resumeCurThread) := by
+  unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct
+  refine HT.bind (Q := fun _ τ => FIA τ ∧ τ.schedulerAction = .resumeCurThread ∧ XA ct τ ∧
+      ∃ x, τ.kheap ct = some (.tcb x) ∧ x.tcbState = .running) ?_ fun _ => ?_
+  · intro σ hσ r hr
+    obtain ⟨hI, hA, hct, hT, x0, e0⟩ := hσ
+    unfold Fl4SpecA64.threadSet at hr
+    obtain ⟨y1, hy1, h⟩ := mem_bindA.1 hr
+    change y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) ct σ) σ).1 at hy1
+    cases hg : getTcb (Z := Unit) ct σ with
+    | none => rw [hg] at hy1; exact absurd hy1 (Set.notMem_empty _)
+    | some x =>
+      rw [hg] at hy1
+      have e1 : y1 = (x, σ) := hy1
+      subst e1
+      obtain ⟨ko, hko, hr2⟩ := setObject_memA h
+      rw [hr2]
+      have hx := getTcb_kheapA hg
+      have hF := hI.ofTcbUpd hx (x' := { x with tcbState := .running }) rfl (fun hb => by cases hb)
+      refine ⟨hF, hA, ⟨hct, ?_, ⟨{ x with tcbState := .running }, by simp⟩⟩, { x with tcbState := .running }, by simp, rfl⟩
+      obtain ⟨⟨z, sc, ez, esz, a⟩, n⟩ := hT
+      rw [hx] at ez
+      have hz := Option.some.inj ez
+      injection hz with hz
+      subst hz
+      obtain ⟨y, k, ey, ea⟩ := a
+      refine ⟨⟨{ x with tcbState := .running }, sc, by simp, esz, y, k, ?_, ea⟩, n⟩
+      by_cases hq : sc = ct
+      · subst hq; rw [hx] at ey; cases ey
+      · simpa [Function.update_of_ne hq] using ey
+  · refine HT.bind (Q := fun _ τ => FIA τ ∧ τ.schedulerAction = .resumeCurThread ∧ XA ct τ ∧
+        ∃ x, τ.kheap ct = some (.tcb x) ∧ x.tcbState = .running) (HT.gets _ fun σ hσ => hσ) fun cur => ?_
+    refine HT.bind (Q := fun _ τ => FIA τ ∧ τ.schedulerAction = .resumeCurThread ∧ XA ct τ ∧
+        ∃ x, τ.kheap ct = some (.tcb x) ∧ x.tcbState = .running) (HT.gets _ fun σ hσ => hσ) fun act => ?_
+    refine HT.bind (Q := fun b τ => (FIA τ ∧ τ.schedulerAction = .resumeCurThread ∧ XA ct τ ∧
+        ∃ x, τ.kheap ct = some (.tcb x) ∧ x.tcbState = .running) ∧ b = schedulable ct τ)
+      (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun sched => ?_
+    refine HT.when (fun hc σ hσ r hr => ?_) (fun hn σ hσ => ⟨hσ.1.1, hσ.1.2.1⟩)
+    exfalso
+    obtain ⟨⟨hI, hA, hX, x, ex, hrun⟩, hb⟩ := hσ
+    apply hc.2.2
+    rw [hb]
+    exact schedulable_of_act hX.2.1.1 hX.2.1.2 ⟨x, ex, by rw [hrun]; rfl⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
