@@ -1,0 +1,37 @@
+import Fl4ProofsA64
+open Fl4ProofsA64.P3
+#print axioms Fl4ProofsA64.P3.Sched.BodyKeepA.ofTcbUpd
+#print axioms Fl4ProofsA64.P3.Sched.BodyKeepA.ofKh
+#print axioms Fl4ProofsA64.P3.Sched.BodyKeepA.ofNtfnTcb
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofKeep
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofTcbUpdChoose
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofChoose
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofScNtfn
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofConsumedReply
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofTcbReply
+#print axioms Fl4ProofsA64.P3.Sched.IdleRdyA.updScA
+#print axioms Fl4ProofsA64.P3.Sched.IdleRdyA.updOtherA
+#print axioms Fl4ProofsA64.P3.Vcpu.JStage3TA.ownLeA
+#print axioms Fl4ProofsA64.P3.Vcpu.VcpuStateSnapA.of_vcpuStepA
+#print axioms Fl4ProofsA64.P3.JSyscallA.unbindNtfnA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setMcpA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setPrioInactiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setPrioPlainA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setPrioEpA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setPrioNtfnA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setPrioQueuedA
+#print axioms Fl4ProofsA64.P3.JSyscallA.bindNtfnA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setTlsA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setTlsSelfA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setPacKeysA
+#print axioms Fl4ProofsA64.P3.JSyscallA.resumeRunnableA
+#print axioms Fl4ProofsA64.P3.JSyscallA.writeFpuA
+#print axioms Fl4ProofsA64.P3.JSyscallA.setFlagsA
+#print axioms Fl4ProofsA64.P3.JSyscallA.scBindNtfnA
+#print axioms Fl4ProofsA64.P3.JSyscallA.scUnbindNtfnA
+#print axioms Fl4ProofsA64.P3.JSyscallA.scConsumedA
+#print axioms Fl4ProofsA64.P3.JSyscallA.scYieldReplyA
+#print axioms Fl4ProofsA64.P3.JSyscallA.scYieldRequeueA
+#print axioms Fl4ProofsA64.P3.TcbScopeA.sound
+#print axioms Fl4ProofsA64.P3.ScScopeA.sound
+#print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
