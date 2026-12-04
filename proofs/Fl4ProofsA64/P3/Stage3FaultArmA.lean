@@ -16,7 +16,7 @@ fault (`UsrFaultA`), the arm the kernel-entry fault paths consume.
 [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SendQA
-import Fl4ProofsA64.P3.Stage3FaultSetA
+import Fl4ProofsA64.P3.Stage3FaultTailA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
 open Aeneas Aeneas.Std Result
 
@@ -95,36 +95,29 @@ theorem JSyscallA.faultRecvA
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   obtain ⟨x, hkx, -⟩ := J.ep.tcb _ htZ
-  have J1 := J.of_setFaultA hA hPl hCs h1 F hkx
-  have w1' : WritesIn st s (faultWordsA st s (L.curW s) ty w0 w1 w2) (FaultWA (L.curW s)) :=
-    faultWords_wrG (st := st) J.sr.core.tcbs htZ s ty w0 w1 w2
-  have hsc0 : L.mem s (scA (L.curW s)) ≠ 0#u64 := J.cur.2
-  have hprog := handle_fault_sendProgA (ar := ar) s a (L.curW s) F hcap hsc0
+  have P := J.faultPcA F hkx
+  have hscW : L.mem s (scA (L.curW s)) ≠ 0#u64 := J.cur.2
+  have hprog := handle_fault_sendProgA (ar := ar) s a (L.curW s) F hcap hscW
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   have hr : runnable x.tcbState = true :=
     (runnable_iffA ((J.ep.at_tcb htZ hkx).st)).1 J.running
-  generalize hs1 : faultWordsA st s (L.curW s) ty w0 w1 w2 = s1 at J1 w1' hprog hOk
   set t := L.curW s with ht_def
+  set s1 := faultWordsA st s t ty w0 w1 w2 with hs1
   set x1 : Tcb := { x with tcbFault := some f } with hx1
   set σ1 := updK σ (specPtr t) (.tcb x1) with hσ1
-  have kb1 : L.ksb s1 = L.ksb s := w1'.1
+  have w1' : WritesIn st s s1 (FaultWA t) := faultWords_wrG (st := st) J.sr.core.tcbs htZ s ty w0 w1 w2
   have hta : TcbAddr t := J.sr.core.tcbs _ htZ
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3376 ∧ K.val ≠ 3384 ∧ K.val ≠ 3392 ∧ K.val ≠ 3400) → L.mem s1 (wa u K) = L.mem s (wa u K) :=
     fun u hu K k1 k2 k3 => w1'.mem_eq (field_aligned (J.sr.core.tcbs u hu) k1 k2)
       (not_faultWA hta (J.sr.core.tcbs u hu) k1 k3)
-  have wS : WritesIn st s s1 (SchedStepNWA (st := st) N E Rp Z m σ s) := w1'.mono fun b hb => by
-    obtain ⟨K, hK, rfl⟩ := faultWA_eq hb
-    refine Or.inl (Or.inr (tcbStepWA_of_off J.sr.core.tcbs htZ K.val ?_ ?_ ?_ ?_
-      (field_val hta (by rcases hK with rfl | rfl | rfl | rfl <;> simp)))) <;>
-      rcases hK with rfl | rfl | rfl | rfl <;> simp
   have hkt : σ1.kheap (specPtr t) = some (.tcb x1) := by simp [hσ1]
+  have far : ∀ p, p ≠ specPtr t → σ1.kheap p = σ.kheap p := fun p hp => by simp [hσ1, hp]
   have hft : x1.tcbFault = some f := rfl
   have ne1 : specPtr p ≠ specPtr t := fun e => by rw [e, hkx] at hk; cases hk
-  have hk1 : σ1.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))) := by
-    rw [hσ1, updK_kheap, Function.update_of_ne ne1]; exact hk
+  have hk1 : σ1.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))) := by rw [far _ ne1]; exact hk
   -- the receiver
-  obtain ⟨hep2, xs, -, hq, hQ, hB⟩ := J1.ep.at_ep hp hk1
+  obtain ⟨hep2, xs, -, hq, hQ, hB⟩ := P.ep.at_ep hp hk1
   have hdx : d ∈ xs := by
     have : specPtr d ∈ xs.map specPtr := by rw [← hq]; exact List.mem_cons_self
     obtain ⟨y, hy, e⟩ := List.mem_map.1 this
@@ -132,7 +125,10 @@ theorem JSyscallA.faultRecvA
   have hd : d ∈ Z.T := hQ.mem d hdx
   have hdst : (L.mem s1 (stA d)).val = 3 := (hB d hdx).1
   have hdb : L.mem s1 (Notif.tBlockA d) = p := (hB d hdx).2
-  obtain ⟨xd, hkd, rd⟩ := J1.ep.tcb d hd
+  have hdb0 : L.mem s (Notif.tBlockA d) = p := by rw [← hdb]; exact (tw d hd 3336#u64 (by simp) (by simp) (by simp)).symm
+  have hst0 : L.mem s (stA d) = L.mem s1 (stA d) := by
+    rw [stA_eq]; exact (tw d hd _ (by simp) (by simp) (by simp)).symm
+  obtain ⟨xd, hkd, rd⟩ := P.ep.tcb d hd
   obtain ⟨e', rep, dd, hstd⟩ := tsCode_three (rd.st.symm.trans hdst)
   have hnb : tsCode x1.tcbState ≠ 3 := (runnable_codeA (show runnable x1.tcbState = true from hr)).1
   have htd : t ≠ d := fun h => by
@@ -140,8 +136,7 @@ theorem JSyscallA.faultRecvA
     cases hkd
     exact hnb (by rw [hstd]; rfl)
   have hdt : specPtr d ≠ specPtr t := fun h => htd (specPtr_inj h).symm
-  have hkdσ : σ.kheap (specPtr d) = some (.tcb xd) := by
-    rw [← hkd, hσ1, updK_kheap, Function.update_of_ne hdt]
+  have hkdσ : σ.kheap (specPtr d) = some (.tcb xd) := by rw [← far _ hdt]; exact hkd
   have hnp' : (g = false ∧ gr = false) ∨ ∀ e r dd, xd.tcbState ≠ .blockedOnReceive e (some r) dd :=
     hnp.imp id fun h => h xd hkdσ
   have hnp2 : (g = false ∧ gr = false) ∨ rep = none := hnp'.imp id fun h => by
@@ -153,28 +148,29 @@ theorem JSyscallA.faultRecvA
     rcases hnp2 with ⟨rfl, rfl⟩ | h
     · simp at c1
     · exact c2 h
-  have hc : m.curCore < fl4A64Platform.numNodes := by rw [J1.j.1.sch.core]; exact hCs _ J1.j.1.sch.cpuCs
+  have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   have hO : SchedOpsEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) :=
-    (ipcSchedOpsA (ar := ar) J1.iplaced J1.ipcPlace hc hmb hmax htu).2.2.1
+    (ipcSchedOpsA (ar := ar) J.iplaced J.ipcPlace hc hmb hmax htu).2.2.1
   have hF : SchedFootEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
     schedFootEA_of_sched
-  have hSR : IpcSchedRelA st Z m κ s1 σ1 := ⟨Z.Q, Z.R, J1.sr⟩
-  have hdth : Z.th d = some .tcb := (J1.sr.thT d).2 hd
+  have hSR : IpcSchedRelA st Z m κ s1 σ1 := ⟨Z.Q, Z.R, P.sr⟩
+  have hdth : Z.th d = some .tcb := (P.sr.thT d).2 hd
   have hon : L.mem s1 (affA d) = L.cpu s1 := by
-    have x := hCs _ (J1.sr.core.aff d hd)
-    have y := hCs _ J1.j.1.sch.cpuCs
+    have x := hCs _ (P.sr.core.aff d hd)
+    have y := hCs _ J.j.1.sch.cpuCs
     exact UScalar.eq_of_val_eq (by omega)
-  have hu := J1.bufFrameA hd hkd true
-  have hrep := J1.repOKA hd
-  have hoff := J1.slotOffEwA
-  have hidle : specPtr t ≠ σ1.idleThread ∧ specPtr d ≠ σ1.idleThread := by
-    obtain ⟨y, hy, hs⟩ := J1.sinv.idleTcb
+  have hu : ∀ rp, ipcBufOfA true xd = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ1 :=
+    fun rp h k hk => inUserFrame_updTcbA hkx _ (J.toJStage3A.bufFrameA hd hkdσ true rp h k hk)
+  have hrep := J.toJStage3A.repOK_faultA hd hdt hkx (some f)
+  have hoff := J.toJStage3A.slotOffEwA
+  have hidle : specPtr t ≠ σ.idleThread ∧ specPtr d ≠ σ.idleThread := by
+    obtain ⟨y, hy, hs⟩ := J.sinv.idleTcb
     refine ⟨fun h => ?_, fun h => ?_⟩
-    · rw [← h, hkt] at hy
+    · rw [← h, hkx] at hy
       cases hy
       rw [show x.tcbState = .idleThreadState from hs] at hr
       exact absurd hr (by decide)
-    · rw [← h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
+    · rw [← h, hkdσ] at hy; cases hy; rw [hstd] at hs; cases hs
   have hRun : SndRunA σ1 (specPtr t) x1 :=
     J.sndRunA hCs h1 (show runnable x1.tcbState = true from hr) (fun dm pr hm => by
       refine J.sinv.ctQ J.act dm pr ?_
@@ -183,19 +179,18 @@ theorem JSyscallA.faultRecvA
   have hbr : (false = true ∨ x1.tcbFault ≠ none) ∧
       ((g = false ∧ gr = false) ∨ ∀ e r dd, xd.tcbState ≠ .blockedOnReceive e (some r) dd) ∧
       SndRunA σ1 (specPtr t) x1 := ⟨Or.inr (by rw [hft]; simp), hnp', hRun⟩
-  have body := send_ipc_recvA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
-    J1.j.1.cv J1.bufCover J1.bufNative hoff htZ ((J1.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge g
+  have body := send_ipc_recvA (st := st) (ar := ar) hO hF J.iplaced.e P.sr.place s1 a σ1 P.ep hSR P.rel
+    P.cv P.bufCover P.bufNative hoff htZ ((P.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge g
     gr true false true (Or.inr ⟨f, hft, hOk _ _⟩) (Or.inr hbr)
-  have fpw := send_ipc_recv_fpA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
-    J1.j.1.cv J1.bufCover J1.bufNative hoff htZ ((J1.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge g
+  have fpw := send_ipc_recv_fpA (st := st) (ar := ar) hO hF J.iplaced.e P.sr.place s1 a σ1 P.ep hSR P.rel
+    P.cv P.bufCover P.bufNative hoff htZ ((P.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge g
     gr true false true (Or.inr ⟨f, hft, hOk _ _⟩) (Or.inr hbr)
   obtain ⟨⟨s2, a2⟩, eb, ⟨⟨ha2, -, σ2, hmem, E2, ⟨Q, Rl, sr2⟩, w⟩, wn⟩⟩ := exists_of_specA (WP.spec_and body fpw)
   simp only at ha2 eb E2 sr2 w wn
   subst ha2
   have hp2 := hprog eb
-  have P1 := J.faultRpA hA hPl hp2
   have hxsc : x.tcbSchedContext ≠ none := by
-    rw [Endp.schedTcbScA J.sr htZ hkx, optScA, if_neg hsc0]
+    rw [Endp.schedTcbScA J.sr htZ hkx, optScA, if_neg hscW]
     simp
   have hspec : ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 := by
     rw [ct]
@@ -203,24 +198,24 @@ theorem JSyscallA.faultRecvA
   -- the spec outcome's record facts
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr d with hMdef
   set Nq : ObjRef → Prop := fun o => o = specPtr d with hNdef
-  have hal := J1.bufAlign0A hd hkd true
-  have KB := sendIpc_recv_faultBlockA (i := σ1.idleThread) (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth
+  have hal := J.toJStage3A.bufAlign0A hd hkdσ true
+  have KB := sendIpc_recv_faultBlockA (i := σ.idleThread) (M := M) (N := Nq) P.sr.place s1 P.rel P.cv hdth
     hk1 hkt hkd hal true false badge.bv g gr true hft (Or.inl rfl) (Or.inr rfl) rfl hdt.symm hstd hn _ hmem
   have K := KB.1
   have hDon : DonA σ1 (specPtr t) x1 := by
     intro sc hsc
-    obtain ⟨y, k, hy, hb⟩ := J1.sr.inv.back (specPtr t) x1 sc hkt hsc
+    obtain ⟨y, k, hy, hb⟩ := P.sr.inv.back (specPtr t) x1 sc hkt hsc
     refine ⟨fun h => ?_, fun y' k' hy' => by rw [hy] at hy'; cases hy'; exact hb⟩
-    obtain ⟨x', yi, ki, -, -, hyi, hti⟩ := J1.sinv.idleSc
-    rw [h, hyi] at hy
+    obtain ⟨x', yi, ki, -, -, hyi, hti⟩ := J.sinv.idleSc
+    rw [h, far _ (fun e => by rw [e, hkx] at hyi; cases hyi), hyi] at hy
     cases hy
     exact hidle.1 (Option.some.inj (hb.symm.trans hti))
   have hact : ActTcbA σ1 (specPtr t) := by
-    have h := (J1.schedValid.act J.act (fun c => hidle.1 (ct ▸ c))).1
+    have h := (P.sv.act J.act (fun c => hidle.1 (ct ▸ c))).1
     obtain ⟨y, sc', ex, es, a'⟩ := h
     exact ⟨y, sc', ct ▸ ex, es, a'⟩
   have Qs : QSendA σ1 σ2 :=
-    sendIpc_recv_qsA (i := σ1.idleThread) (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal
+    sendIpc_recv_qsA (i := σ.idleThread) (M := M) (N := Nq) P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal
       true false badge.bv g gr true (Or.inr ⟨f, hft⟩) (Or.inl rfl) (Or.inr rfl) rfl hidle.1 hidle.2 hDon
       (fun _ => by
         have h := hact
@@ -229,20 +224,16 @@ theorem JSyscallA.faultRecvA
         cases ex
         rw [es]; simp) (fun _ => scActive_of_actTcbA hact hkt)
       (fun e' r dd h => by
-        obtain ⟨xr, k, b⟩ := J1.repOKA hd xd hkd e' r dd h
+        obtain ⟨xr, k, b⟩ := hrep xd hkd e' r dd h
         exact ⟨xr, k, by rw [b]; simp⟩) _ hmem
   have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 σ2 :=
-    sendIpc_recv_ufrFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+    sendIpc_recv_ufrFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) _ hmem
   have sv : SchedValidA σ2 :=
-    sendIpc_recv_schedValidFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
-      (Or.inr ⟨f, hft⟩) hstd (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hnp2⟩)) J1.schedValid J1.rqDomPrioA _ hmem
+    sendIpc_recv_schedValidFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+      (Or.inr ⟨f, hft⟩) hstd (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hnp2⟩)) P.sv (rqDomPrio_of_schedA P.sr)
+      _ hmem
   have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 true false badge.bv g gr true _ hmem
-  have hMs : ∀ u ∈ Z.T, M (specPtr u) → ∀ y, σ1.kheap (specPtr u) = some (.tcb y) → (y = x1 ∨ y = xd) := by
-    intro u _ hu y hy
-    rcases hu with h | h
-    · rw [h, hkt] at hy; cases hy; exact Or.inl rfl
-    · rw [h, hkd] at hy; cases hy; exact Or.inr rfl
   have after : ∀ u ∈ Z.T, M (specPtr u) → ∀ y, σ2.kheap (specPtr u) = some (.tcb y) →
       epBlocked y.tcbState = none ∧ ∀ p, y.tcbState ≠ .blockedOnNotification p := by
     intro u _ hu y hy
@@ -253,70 +244,58 @@ theorem JSyscallA.faultRecvA
     · rw [h] at hy
       rw [run y hy]
       exact ⟨rfl, fun _ h => by cases h⟩
-  have wk : NtfnWaitKeepA Z.T N (L.mem s1) (L.mem s2) :=
-    J1.ntfnWait_sendA htZ hp hd hdb (wn.mono fun _ h => Or.inl h)
+  have wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s2) :=
+    J.toJStage3A.ntfnWait_sendXA htZ htZ hp hd hdb0 ((w1'.trans wn).mono fun _ h =>
+      h.elim Or.inr fun h => Or.inl (Or.inl (J.toJStage3A.sendFp_faultA htZ _ ty w0 w1 w2 h)))
   have wI : WritesIn st s1 s2 (fun b => IpcFpA st Z E Rp Bf m σ1 s1 b ∨ RepWA Rp b) := WritesIn.mono w fun _ => Or.inl
-  have wN : WritesIn st s1 s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ1 s1 b ∨ BufW Bf b) :=
-    w.mono fun _ h => h.elim (ewrite_stepNA_buf J1.sr.core.tcbs) fun h => Or.inl (Or.inl (Or.inl h))
+  have wF : WritesIn st s s2 (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA t b) :=
+    (w1'.trans w).mono fun _ h => h.elim Or.inr fun h => Or.inl (h.imp id (mwr_back rfl rfl (ssz_updK_tcb σ _ _) w1'.1))
   have notM : ∀ c < n, ¬ M (m.idleThreadOf c) := by
     intro c hc' h
-    obtain ⟨y, hy, hs⟩ := J1.sidle.f3 c hc'
+    obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc'
     rcases h with h | h
-    · rw [h, hkt] at hy
+    · rw [h, hkx] at hy
       cases hy
       rw [show x.tcbState = .idleThreadState from hs] at hr
       exact absurd hr (by decide)
-    · rw [h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
-  have sinv : SInvXA σ2 m n := by
-    refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_
-      (fun y hy hr => by
-        rcases hy with rfl | rfl
-        · exact hRun.2.1.2 hr
-        · obtain ⟨x, hx, hrn⟩ := J1.sinv.rlsRun _ hr; rw [hkd] at hx; cases hx; rw [hstd] at hrn; cases hrn)
-      (J1.sidle.rdyA J1.sinv)
-      (fun q hq x y hx hy hf => by
-        rcases hq with rfl | rfl
-        · rw [KB.2 y hy]; exact Or.inr (Or.inr rfl)
-        · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
-          rw [hkd] at hx0; cases hx0
-          exact absurd (g.fault.trans (FaultStOkA.none J1.sinv.faultSt hkd (by
-            rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
-    · intro y hy dm pr hm
-      rcases hy with rfl | rfl
-      · refine J.sinv.ctQ J.act dm pr ?_
-        rw [ct]
-        exact hm
-      · obtain ⟨z, hz, hr'⟩ := J1.sinv.rq dm pr _ hm
-        rw [hkd] at hz; cases hz; rw [hstd] at hr'; cases hr'
-    · intro y hy
-      cases hy
-      refine ⟨fun h => hdt (h.trans ct), hidle.2, fun c hc' h => notM c hc' (Or.inr h),
-        fun z hz => by rw [run z hz]; rfl⟩
-    · intro y hy
-      cases hy
-      exact ⟨xd, hkd⟩
-    · exact J.noSwitch
-  have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s1 (stA u) ≠ sched.TS_RUNNING_VM := by
+    · rw [h, hkdσ] at hy; cases hy; rw [hstd] at hs; cases hs
+  have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s (stA u) ≠ sched.TS_RUNNING_VM := by
     intro u _ hu h
     rcases hu with e | e <;> rw [specPtr_inj e] at h
-    · rw [stA_eq, tw t htZ _ (by simp) (by simp) (by simp), ← stA_eq] at h
-      exact hnvm h
-    · rw [h] at hdst; revert hdst; unfold sched.TS_RUNNING_VM; decide
-  have ntfn := J1.ntfn_ipcA wI K E2 wk (fun u hu hm y hy p h => by
-    rcases hMs u hu hm y hy with rfl | rfl
-    · rw [show x.tcbState = .blockedOnNotification p from h] at hr
-      exact absurd hr (by simp [runnable])
-    · rw [hstd] at h; cases h) (fun u hu hm y hy => (after u hu hm y hy).2)
-  have wall : WritesIn st s s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) :=
-    (wS.trans wN).mono fun b h => h.elim Or.inl fun h => h.imp (fun h => h.imp
-      (Or.imp (mwr_back rfl rfl (ssz_updK_tcb σ _ _) w1'.1) id) id) id
-  have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s2 σ2 m := J7A.of_rpPostA hA hPl J.toJStage3A P1 wall
-  have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wall.1
+    · exact hnvm h
+    · rw [hst0] at h; rw [h] at hdst; revert hdst; unfold sched.TS_RUNNING_VM; decide
   refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
-  exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
-    (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
-    P1.1 P1.2.1 userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep
-    (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv)) (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
+  exact J.faultTailA hA hPl hCs h1 hkx hp2 wI K (Or.inl rfl) U2.1 U2.2.1 (fun h => QSendA.toBlk h Qs)
+    (J.toJStage3A.specZero_of_recvBufA hd hkdσ U2.2.2) sr2 E2 (fun K13 => J.toJStage3A.reply_ipcXA wF htZ K13)
+    J.deadExt.reply (NtfnWaitKeepA.toM wk)
+    (fun u _ hu y hy p h => by
+      rcases hu with e | e <;> rw [e] at hy
+      · rw [hkx] at hy; cases hy; rw [h] at hr; exact absurd hr (by simp [runnable])
+      · rw [hkdσ] at hy; cases hy; rw [hstd] at h; cases h)
+    (fun u hu hm y hy => (after u hu hm y hy).2) (fun K13 => J.toJStage3A.blkQ_ipcXA K13 E2 wk after) sv notM
+    (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm)
+    (fun y hy dm pr hm => by
+      rcases hy with rfl | rfl
+      · exact J.sinv.ctQ J.act dm pr (ct ▸ hm)
+      · obtain ⟨z, hz, hr'⟩ := J.sinv.rq dm pr _ hm
+        rw [hkdσ] at hz; cases hz; rw [hstd] at hr'; cases hr')
+    (fun y hy => by
+      cases hy
+      exact ⟨fun h => hdt (h.trans ct), hidle.2, fun c hc' h => notM c hc' (Or.inr h),
+        fun z hz => by rw [run z hz]; rfl⟩)
+    (fun y hy => by cases hy; exact ⟨xd, hkdσ⟩)
+    (fun y hy hr' => by
+      rcases hy with rfl | rfl
+      · exact hRun.2.1.2 hr'
+      · obtain ⟨x', hx, hrn⟩ := J.sinv.rlsRun _ hr'; rw [hkdσ] at hx; cases hx; rw [hstd] at hrn; cases hrn)
+    (fun q hq y hy hf => by
+      rcases hq with rfl | rfl
+      · rw [KB.2 y hy]; exact Or.inr (Or.inr rfl)
+      · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
+        rw [hkd] at hx0; cases hx0
+        exact absurd (g.fault.trans (FaultStOkA.none J.sinv.faultSt hkdσ (by
+          rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
+    hMv
 
 set_option maxHeartbeats 2000000 in
 /-- **A user or VM fault to a waiting receiver with a reply push and donation** (module docstring). -/
@@ -348,37 +327,29 @@ theorem JSyscallA.faultDonateA
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   obtain ⟨x, hkx, -⟩ := J.ep.tcb _ htZ
-  have J1 := J.of_setFaultA hA hPl hCs h1 F hkx
-  have w1' : WritesIn st s (faultWordsA st s (L.curW s) ty w0 w1 w2) (FaultWA (L.curW s)) :=
-    faultWords_wrG (st := st) J.sr.core.tcbs htZ s ty w0 w1 w2
-  have hsc0' : L.mem s (scA (L.curW s)) ≠ 0#u64 := J.cur.2
-  have hprog := handle_fault_sendProgA (ar := ar) s a (L.curW s) F hcap hsc0'
+  have P := J.faultPcA F hkx
+  have hscW : L.mem s (scA (L.curW s)) ≠ 0#u64 := J.cur.2
+  have hprog := handle_fault_sendProgA (ar := ar) s a (L.curW s) F hcap hscW
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   have hr : runnable x.tcbState = true :=
     (runnable_iffA ((J.ep.at_tcb htZ hkx).st)).1 J.running
-  generalize hs1 : faultWordsA st s (L.curW s) ty w0 w1 w2 = s1 at J1 w1' hprog hOk
   set t := L.curW s with ht_def
+  set s1 := faultWordsA st s t ty w0 w1 w2 with hs1
   set x1 : Tcb := { x with tcbFault := some f } with hx1
   set σ1 := updK σ (specPtr t) (.tcb x1) with hσ1
-  have kb1 : L.ksb s1 = L.ksb s := w1'.1
+  have w1' : WritesIn st s s1 (FaultWA t) := faultWords_wrG (st := st) J.sr.core.tcbs htZ s ty w0 w1 w2
   have hta : TcbAddr t := J.sr.core.tcbs _ htZ
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3376 ∧ K.val ≠ 3384 ∧ K.val ≠ 3392 ∧ K.val ≠ 3400) → L.mem s1 (wa u K) = L.mem s (wa u K) :=
     fun u hu K k1 k2 k3 => w1'.mem_eq (field_aligned (J.sr.core.tcbs u hu) k1 k2)
       (not_faultWA hta (J.sr.core.tcbs u hu) k1 k3)
-  have wS : WritesIn st s s1 (SchedStepNWA (st := st) N E Rp Z m σ s) := w1'.mono fun b hb => by
-    obtain ⟨K, hK, rfl⟩ := faultWA_eq hb
-    refine Or.inl (Or.inr (tcbStepWA_of_off J.sr.core.tcbs htZ K.val ?_ ?_ ?_ ?_
-      (field_val hta (by rcases hK with rfl | rfl | rfl | rfl <;> simp)))) <;>
-      rcases hK with rfl | rfl | rfl | rfl <;> simp
-  have osk1 : OSKeep st OS s s1 := J.toJStage3A.osKeep_stepNA wS
   have hkt : σ1.kheap (specPtr t) = some (.tcb x1) := by simp [hσ1]
+  have far : ∀ p, p ≠ specPtr t → σ1.kheap p = σ.kheap p := fun p hp => by simp [hσ1, hp]
   have hft : x1.tcbFault = some f := rfl
   have ne1 : specPtr p ≠ specPtr t := fun e => by rw [e, hkx] at hk; cases hk
-  have hk1 : σ1.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))) := by
-    rw [hσ1, updK_kheap, Function.update_of_ne ne1]; exact hk
+  have hk1 : σ1.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))) := by rw [far _ ne1]; exact hk
   -- the receiver
-  obtain ⟨hep2, xs, -, hq, hQ, hB⟩ := J1.ep.at_ep hp hk1
+  obtain ⟨hep2, xs, -, hq, hQ, hB⟩ := P.ep.at_ep hp hk1
   have hdx : d ∈ xs := by
     have : specPtr d ∈ xs.map specPtr := by rw [← hq]; exact List.mem_cons_self
     obtain ⟨y, hy, e⟩ := List.mem_map.1 this
@@ -386,7 +357,10 @@ theorem JSyscallA.faultDonateA
   have hd : d ∈ Z.T := hQ.mem d hdx
   have hdst : (L.mem s1 (stA d)).val = 3 := (hB d hdx).1
   have hdb : L.mem s1 (Notif.tBlockA d) = p := (hB d hdx).2
-  obtain ⟨xd, hkd, rd⟩ := J1.ep.tcb d hd
+  have hdb0 : L.mem s (Notif.tBlockA d) = p := by rw [← hdb]; exact (tw d hd 3336#u64 (by simp) (by simp) (by simp)).symm
+  have hst0 : L.mem s (stA d) = L.mem s1 (stA d) := by
+    rw [stA_eq]; exact (tw d hd _ (by simp) (by simp) (by simp)).symm
+  obtain ⟨xd, hkd, rd⟩ := P.ep.tcb d hd
   obtain ⟨e', rep, dd, hstd⟩ := tsCode_three (rd.st.symm.trans hdst)
   have hnb : tsCode x1.tcbState ≠ 3 := (runnable_codeA (show runnable x1.tcbState = true from hr)).1
   have htd : t ≠ d := fun h => by
@@ -394,23 +368,24 @@ theorem JSyscallA.faultDonateA
     cases hkd
     exact hnb (by rw [hstd]; rfl)
   have hdt : specPtr d ≠ specPtr t := fun h => htd (specPtr_inj h).symm
-  have hkdσ : σ.kheap (specPtr d) = some (.tcb xd) := by
-    rw [← hkd, hσ1, updK_kheap, Function.update_of_ne hdt]
-  have hc : m.curCore < fl4A64Platform.numNodes := by rw [J1.j.1.sch.core]; exact hCs _ J1.j.1.sch.cpuCs
-  have hdth : Z.th d = some .tcb := (J1.sr.thT d).2 hd
-  have hu := J1.bufFrameA hd hkd true
-  have hrep := J1.repOKA hd
-  have hoff := J1.slotOffEwA
-  have hidle : specPtr t ≠ σ1.idleThread ∧ specPtr d ≠ σ1.idleThread := by
-    obtain ⟨y, hy, hs⟩ := J1.sinv.idleTcb
+  have hkdσ : σ.kheap (specPtr d) = some (.tcb xd) := by rw [← far _ hdt]; exact hkd
+  have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
+  have hdth : Z.th d = some .tcb := (P.sr.thT d).2 hd
+  have hu : ∀ rp, ipcBufOfA true xd = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ1 :=
+    fun rp h k hk => inUserFrame_updTcbA hkx _ (J.toJStage3A.bufFrameA hd hkdσ true rp h k hk)
+  have hrep := J.toJStage3A.repOK_faultA hd hdt hkx (some f)
+  have hoff := J.toJStage3A.slotOffEwA
+  have RW := J.toJStage3A.faultRepA htZ ty w0 w1 w2
+  have hidle : specPtr t ≠ σ.idleThread ∧ specPtr d ≠ σ.idleThread := by
+    obtain ⟨y, hy, hs⟩ := J.sinv.idleTcb
     refine ⟨fun h => ?_, fun h => ?_⟩
-    · rw [← h, hkt] at hy
+    · rw [← h, hkx] at hy
       cases hy
       rw [show x.tcbState = .idleThreadState from hs] at hr
       exact absurd hr (by decide)
-    · rw [← h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
-  -- the receiver's reply object, the sender's SC, the donation's side conditions
-  obtain ⟨hd0, er, rr, edd, hsr⟩ := hrcv xd hkdσ
+    · rw [← h, hkdσ] at hy; cases hy; rw [hstd] at hs; cases hs
+  -- the receiver's reply object, the sender's SC
+  obtain ⟨HRCV, er, rr, edd, hsr⟩ := hrcv xd hkdσ
   have hrep0 : rep = some rr := by
     have h := hstd.symm.trans hsr
     injection h
@@ -425,31 +400,38 @@ theorem JSyscallA.faultDonateA
     rw [← h, hdb]
   subst he'
   obtain ⟨xr, hkr, hback⟩ := hrep xd hkd _ _ _ hstd
-  have hnbr : L.mem s1 (stA (L.mem s1 (Endp.rTcbA r))) ≠ sched.TS_BLOCKED_ON_REPLY := by
-    obtain ⟨yr, hyr, er⟩ := J1.ep.reply r hRrp
+  have hnbr0 : L.mem s (stA (L.mem s (Endp.rTcbA r))) ≠ sched.TS_BLOCKED_ON_REPLY := by
+    obtain ⟨yr, hyr, er⟩ := P.ep.reply r hRrp
     rw [hkr] at hyr
     cases hyr
     rw [hback] at er
-    rw [specPtr_inj (optRef_some er.symm).2]
+    have eT : L.mem s (Endp.rTcbA r) = d := by
+      rw [show Endp.rTcbA r = wa r layout.reply.TCB from rfl,
+        ← RW r hRrp layout.reply.TCB (by simp [layout.reply.TCB]) (by simp [layout.reply.TCB])]
+      exact specPtr_inj (optRef_some er.symm).2
+    rw [eT, hst0]
     intro h
     rw [h] at hdst
     revert hdst
     unfold sched.TS_BLOCKED_ON_REPLY
     simp
-  have hri := J1.replyIsolatedA hRrp hnbr
+  have hri : ReplyIsolatedA (L.mem s1) Z.C stack r := by
+    obtain ⟨i1, i2, i3⟩ := J.toJStage3A.replyIsolatedA hRrp hnbr0
+    exact ⟨i1, (RW r hRrp layout.reply.NEXT (by simp [layout.reply.NEXT]) (by simp [layout.reply.NEXT])).trans i2,
+      (RW r hRrp layout.reply.PREV (by simp [layout.reply.PREV]) (by simp [layout.reply.PREV])).trans i3⟩
   set sc : U64 := L.mem s1 (scA t) with hsc_def
   have hscs : sc = L.mem s (scA t) := by rw [hsc_def, scA_eq]; exact tw t htZ _ (by simp) (by simp) (by simp)
-  have hsc0 : sc ≠ 0#u64 := by rw [hscs]; exact hsc0'
-  have hscC : sc ∈ Z.C := J1.sr.rest.scMem t htZ hsc0
+  have hsc0 : sc ≠ 0#u64 := by rw [hscs]; exact hscW
+  have hscC : sc ∈ Z.C := P.sr.rest.scMem t htZ hsc0
   have htSc : x1.tcbSchedContext = some (scNameA m sc) := by
-    rw [Endp.schedTcbScA J1.sr htZ hkt, ← hsc_def, optScA, if_neg hsc0]
+    rw [Endp.schedTcbScA P.sr htZ hkt, ← hsc_def, optScA, if_neg hsc0]
     rfl
   have hDon : DonA σ1 (specPtr t) x1 := by
     intro sc' hsc'
-    obtain ⟨y, k, hy, hb⟩ := J1.sr.inv.back (specPtr t) x1 sc' hkt hsc'
+    obtain ⟨y, k, hy, hb⟩ := P.sr.inv.back (specPtr t) x1 sc' hkt hsc'
     refine ⟨fun h => ?_, fun y' k' hy' => by rw [hy] at hy'; cases hy'; exact hb⟩
-    obtain ⟨x0, yi, ki, -, -, hyi, hti⟩ := J1.sinv.idleSc
-    rw [h, hyi] at hy
+    obtain ⟨x0, yi, ki, -, -, hyi, hti⟩ := J.sinv.idleSc
+    rw [h, far _ (fun e => by rw [e, hkx] at hyi; cases hyi), hyi] at hy
     cases hy
     exact hidle.1 (Option.some.inj (hb.symm.trans hti))
   have hni : NotIdleScA m (scNameA m sc) := by
@@ -465,33 +447,34 @@ theorem JSyscallA.faultDonateA
     · exact h1' rfl
     · exact g e
   have affE : ∀ u ∈ Z.T, L.mem s1 (affA u) = L.cpu s1 := fun u hu => by
-    have x := hCs _ (J1.sr.core.aff u hu)
-    have y := hCs _ J1.j.1.sch.cpuCs
+    have x := hCs _ (P.sr.core.aff u hu)
+    have y := hCs _ J.j.1.sch.cpuCs
     exact UScalar.eq_of_val_eq (by omega)
-  have hmig : L.mem s1 (affA d) = L.mem s1 (scCoreA sc) := by
-    have x := hCs _ (J1.sr.core.aff d hd)
-    have y := J1.scCpu sc hscC
-    refine UScalar.eq_of_val_eq ?_
-    rw [J1.sr.scCore sc hscC]
-    omega
-  have hV1 : L.mem s1 (wa t 3664#u64) = 0#u64 := by
-    rw [tw t htZ _ (by simp) (by simp) (by simp)]; exact hV
   have hRun : SndRunA σ1 (specPtr t) x1 :=
     J.sndRunA hCs h1 (show runnable x1.tcbState = true from hr) (fun dm pr hm => by
       refine J.sinv.ctQ J.act dm pr ?_
       rw [ct]
       exact hm) rfl rfl hidle.1
-  have hal := J1.bufAlign0A hd hkd true
-  have hRB : RelIfBound σ1 (specPtr t) := J1.sr.rd _ _ hkt (Or.inl hRun.1)
-  have hRel := relIfBoundSc_donPushFA (st := st) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1
+  have hal := J.toJStage3A.bufAlign0A hd hkdσ true
+  have hd0 := HRCV
+  have hmig : L.mem s1 (affA d) = L.mem s1 (scCoreA sc) := by
+    have x := hCs _ (P.sr.core.aff d hd)
+    have y := J.scCpu sc hscC
+    refine UScalar.eq_of_val_eq ?_
+    rw [P.sr.scCore sc hscC]
+    omega
+  have hV1 : L.mem s1 (wa t 3664#u64) = 0#u64 := by
+    rw [tw t htZ _ (by simp) (by simp) (by simp)]; exact hV
+  have hRB : RelIfBound σ1 (specPtr t) := P.sr.rd _ _ hkt (Or.inl hRun.1)
+  have hRel := relIfBoundSc_donPushFA (st := st) P.sr.place s1 P.rel P.cv hdth hk1
     (epDeq (.recvEP (specPtr d :: q)) (specPtr d)) hkt hkd hft hal hdt.symm hd0 htSc hDon hidle.1 hidle.2
     hRun.2.1.2 hRB badge.bv g (specPtr r)
-  have pd := send_ipc_recv_pushDonate_fpA (st := st) (ar := ar) a J1.sr J1.ipcPlace J1.iplaced.e J1.ep J1.reply
-    J1.sr.place J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hoff htZ hkt hRun hp hk1 hd hkd hu hrep badge g
+  have pd := send_ipc_recv_pushDonate_fpA (st := st) (ar := ar) a P.sr J.ipcPlace J.iplaced.e P.ep P.reply
+    P.sr.place P.rel P.cv P.bufCover P.bufNative hoff htZ hkt hRun hp hk1 hd hkd hu hrep badge g
     gr true false (Or.inr ⟨f, hft, hOk _ _⟩) (sc := sc) (r := r) hscC hsc0 hRrp hri rfl
     (by
       refine UScalar.eq_of_val_eq ?_
-      have h := Endp.schedTcbScA J1.sr hd hkd
+      have h := Endp.schedTcbScA P.sr hd hkd
       rw [hd0] at h
       unfold optScA at h
       split_ifs at h with c
@@ -503,7 +486,6 @@ theorem JSyscallA.faultDonateA
   have hmem : ((), σ2) ∈ (sendIpc (Z := Unit) true false badge.bv g gr true (specPtr t) (specPtr p) σ1).1 := by
     rw [hspecI]; exact Set.mem_singleton _
   have hp2 := hprog eb
-  have P1 := J.faultRpA hA hPl hp2
   have hxsc : x.tcbSchedContext ≠ none := by
     rw [show x.tcbSchedContext = x1.tcbSchedContext from rfl, htSc]
     simp
@@ -513,16 +495,16 @@ theorem JSyscallA.faultDonateA
   -- the spec outcome's record facts
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr d with hMdef
   set Nq : ObjRef → Prop := fun o => o = specPtr d with hNdef
-  have K : SIKA σ1.idleThread M Nq true σ1 σ2 :=
-    sendIpc_recv_sikFA (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false
+  have K : SIKA σ.idleThread M Nq true σ1 σ2 :=
+    sendIpc_recv_sikFA (M := M) (N := Nq) P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false
       badge.bv g gr true (Or.inr ⟨f, hft⟩) (Or.inl rfl) (Or.inr rfl) rfl hidle.1 hidle.2 hDon
       (fun _ => by rw [htSc]; simp) (fun c => by cases c) _ hmem
   have hact : ActTcbA σ1 (specPtr t) := by
-    have h := (J1.schedValid.act J.act (fun c => hidle.1 (ct ▸ c))).1
+    have h := (P.sv.act J.act (fun c => hidle.1 (ct ▸ c))).1
     obtain ⟨y, sc', ex, es, a'⟩ := h
     exact ⟨y, sc', ct ▸ ex, es, a'⟩
   have Qs : QSendA σ1 σ2 :=
-    sendIpc_recv_qsA (i := σ1.idleThread) (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal
+    sendIpc_recv_qsA (i := σ.idleThread) (M := M) (N := Nq) P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal
       true false badge.bv g gr true (Or.inr ⟨f, hft⟩) (Or.inl rfl) (Or.inr rfl) rfl hidle.1 hidle.2 hDon
       (fun _ => by
         have h := hact
@@ -531,29 +513,20 @@ theorem JSyscallA.faultDonateA
         cases ex
         rw [es]; simp) (fun _ => scActive_of_actTcbA hact hkt)
       (fun e' r dd h => by
-        obtain ⟨xr, k, b⟩ := J1.repOKA hd xd hkd e' r dd h
+        obtain ⟨xr, k, b⟩ := hrep xd hkd e' r dd h
         exact ⟨xr, k, by rw [b]; simp⟩) _ hmem
   have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 σ2 :=
-    sendIpc_recv_ufrFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+    sendIpc_recv_ufrFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) _ hmem
-  have hact : ActTcbA σ1 (specPtr t) := by
-    have h := (J1.schedValid.act J.act (fun c => hidle.1 (ct ▸ c))).1
-    obtain ⟨y, sc', ex, es, a'⟩ := h
-    exact ⟨y, sc', ct ▸ ex, es, a'⟩
   have sv : SchedValidA σ2 :=
-    sendIpc_recv_schedValidFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+    sendIpc_recv_schedValidFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) hstd
-      (Or.inr (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hg, by simp, hdt.symm, hact, fun _ => hd0⟩))) J1.schedValid
-      J1.rqDomPrioA _ hmem
+      (Or.inr (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hg, by simp, hdt.symm, hact, fun _ => hd0⟩))) P.sv
+      (rqDomPrio_of_schedA P.sr) _ hmem
   have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 true false badge.bv g gr true _ hmem
   have snt : StIs (specPtr t) (.blockedOnReply (specPtr r)) σ2 :=
-    sendIpc_recv_faultPushA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true hft
+    sendIpc_recv_faultPushA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true hft
       (M := fun _ => True) trivial hdt.symm hstd hg _ hmem
-  have hMs : ∀ u ∈ Z.T, M (specPtr u) → ∀ y, σ1.kheap (specPtr u) = some (.tcb y) → (y = x1 ∨ y = xd) := by
-    intro u _ hu y hy
-    rcases hu with h | h
-    · rw [h, hkt] at hy; cases hy; exact Or.inl rfl
-    · rw [h, hkd] at hy; cases hy; exact Or.inr rfl
   have after : ∀ u ∈ Z.T, M (specPtr u) → ∀ y, σ2.kheap (specPtr u) = some (.tcb y) →
       epBlocked y.tcbState = none ∧ ∀ p, y.tcbState ≠ .blockedOnNotification p := by
     intro u _ hu y hy
@@ -564,85 +537,70 @@ theorem JSyscallA.faultDonateA
     · rw [h] at hy
       rw [run y hy]
       exact ⟨rfl, fun _ h => by cases h⟩
-  have wk : NtfnWaitKeepA Z.T N (L.mem s1) (L.mem s2) :=
-    J1.ntfnWait_sendA (W := True) htZ hp hd hdb (wD.mono fun _ h => h.imp id (Or.imp id fun c => ⟨t, htZ, c⟩))
+  have wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s2) :=
+    J.toJStage3A.ntfnWait_sendXA (W := True) htZ htZ hp hd hdb0 ((w1'.trans wD).mono fun _ h =>
+      h.elim Or.inr fun h => Or.inl (h.imp (J.toJStage3A.sendFp_faultA htZ _ ty w0 w1 w2)
+        (Or.imp id fun c => ⟨t, htZ, c⟩)))
   have wI : WritesIn st s1 s2 (fun b => IpcFpA st Z E Rp Bf m σ1 s1 b ∨ RepWA Rp b) :=
-    wD.mono fun _ h => donFpA_splitA J1.sr.core.tcbs htZ hp hd h
-  have wN : WritesIn st s1 s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ1 s1 b ∨ BufW Bf b) :=
-    wI.mono fun _ h => h.elim
-      (fun h => h.elim (ewrite_stepNA_buf J1.sr.core.tcbs) fun h => Or.inl (Or.inl (Or.inl h)))
-      fun h => Or.inl (Or.inr (Or.inr (Or.inr h)))
+    wD.mono fun _ h => donFpA_splitA J.sr.core.tcbs htZ hp hd h
   have notM : ∀ c < n, ¬ M (m.idleThreadOf c) := by
     intro c hc' h
-    obtain ⟨y, hy, hs⟩ := J1.sidle.f3 c hc'
+    obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc'
     rcases h with h | h
-    · rw [h, hkt] at hy
+    · rw [h, hkx] at hy
       cases hy
       rw [show x.tcbState = .idleThreadState from hs] at hr
       exact absurd hr (by decide)
-    · rw [h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
-  have sinv : SInvXA σ2 m n := by
-    refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_
-      (fun y hy hr => by
-        rcases hy with rfl | rfl
-        · exact hRun.2.1.2 hr
-        · obtain ⟨x, hx, hrn⟩ := J1.sinv.rlsRun _ hr; rw [hkd] at hx; cases hx; rw [hstd] at hrn; cases hrn)
-      (J1.sidle.rdyA J1.sinv)
-      (fun q hq x y hx hy hf => by
-        rcases hq with rfl | rfl
-        · rw [snt y hy]; exact Or.inr (Or.inl ⟨_, rfl⟩)
-        · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
-          rw [hkd] at hx0; cases hx0
-          exact absurd (g.fault.trans (FaultStOkA.none J1.sinv.faultSt hkd (by
-            rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
-    · intro y hy dm pr hm
-      rcases hy with rfl | rfl
-      · refine J.sinv.ctQ J.act dm pr ?_
-        rw [ct]
-        exact hm
-      · obtain ⟨z, hz, hr'⟩ := J1.sinv.rq dm pr _ hm
-        rw [hkd] at hz; cases hz; rw [hstd] at hr'; cases hr'
-    · intro y hy
-      cases hy
-      refine ⟨fun h => hdt (h.trans ct), hidle.2, fun c hc' h => notM c hc' (Or.inr h),
-        fun z hz => by rw [run z hz]; rfl⟩
-    · intro y hy
-      cases hy
-      exact ⟨xd, hkd⟩
-    · exact J.noSwitch
-  have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s1 (stA u) ≠ sched.TS_RUNNING_VM := by
+    · rw [h, hkdσ] at hy; cases hy; rw [hstd] at hs; cases hs
+  have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s (stA u) ≠ sched.TS_RUNNING_VM := by
     intro u _ hu h
     rcases hu with e | e <;> rw [specPtr_inj e] at h
-    · rw [stA_eq, tw t htZ _ (by simp) (by simp) (by simp), ← stA_eq] at h
-      exact hnvm h
-    · rw [h] at hdst; revert hdst; unfold sched.TS_RUNNING_VM; decide
-  have ntfn := J1.ntfn_ipcA wI K E2 wk (fun u hu hm y hy p h => by
-    rcases hMs u hu hm y hy with rfl | rfl
-    · rw [show x.tcbState = .blockedOnNotification p from h] at hr
-      exact absurd hr (by simp [runnable])
-    · rw [hstd] at h; cases h) (fun u hu hm y hy => (after u hu hm y hy).2)
-  have hdr : ∀ q' ∈ Rp, DeadA st OS .reply s1 q' → ∀ c ∈ Z.C,
-      q' ∉ Function.update stack sc (r :: stack sc) c := by
+    · exact hnvm h
+    · rw [hst0] at h; rw [h] at hdst; revert hdst; unfold sched.TS_RUNNING_VM; decide
+  have hkrσ : σ.kheap (specPtr r) = some (.reply xr) := by
+    rw [← far _ (fun e => by rw [e, hkt] at hkr; cases hkr)]; exact hkr
+  have HDR : ∀ q' ∈ Rp, DeadA st OS .reply s q' → ∀ c ∈ Z.C, q' ∉ Function.update stack sc (r :: stack sc) c := by
     intro q' hq' hdead c hc' hm
-    have old : q' ∈ stack c → False := fun h => J1.deadExt.reply q' hq' hdead c hc' h
+    have old : q' ∈ stack c → False := fun h => J.deadExt.reply q' hq' hdead c hc' h
     by_cases ec : c = sc
     · subst ec
       rw [Function.update_self] at hm
       rcases List.mem_cons.1 hm with e | h
       · subst e
-        exact absurd (J1.deadExt.replyTcb r hRrp hdead xr hkr) (by rw [hback]; simp)
+        exact absurd (J.deadExt.replyTcb r hRrp hdead xr hkrσ) (by rw [hback]; simp)
       · exact old h
     · rw [Function.update_of_ne ec] at hm
       exact old hm
-  have wall : WritesIn st s s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) :=
-    (wS.trans wN).mono fun b h => h.elim Or.inl fun h => h.imp (fun h => h.imp
-      (Or.imp (mwr_back rfl rfl (ssz_updK_tcb σ _ _) w1'.1) id) id) id
-  have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s2 σ2 m := J7A.of_rpPostA hA hPl J.toJStage3A P1 wall
-  have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wall.1
-  have J2 := J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
-    (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
-    P1.1 P1.2.1 userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))
-    (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
+  have J2 := J.faultTailA hA hPl hCs h1 hkx hp2 wI K (Or.inl rfl) U2.1 U2.2.1 (fun h => QSendA.toBlk h Qs)
+    (J.toJStage3A.specZero_of_recvBufA hd hkdσ U2.2.2) sr2 E2 (fun _ => rs2) HDR (NtfnWaitKeepA.toM wk)
+    (fun u _ hu y hy p h => by
+      rcases hu with e | e <;> rw [e] at hy
+      · rw [hkx] at hy; cases hy; rw [h] at hr; exact absurd hr (by simp [runnable])
+      · rw [hkdσ] at hy; cases hy; rw [hstd] at h; cases h)
+    (fun u hu hm y hy => (after u hu hm y hy).2) (fun K13 => J.toJStage3A.blkQ_ipcXA K13 E2 wk after) sv notM
+    (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm)
+    (fun y hy dm pr hm => by
+      rcases hy with rfl | rfl
+      · exact J.sinv.ctQ J.act dm pr (ct ▸ hm)
+      · obtain ⟨z, hz, hr'⟩ := J.sinv.rq dm pr _ hm
+        rw [hkdσ] at hz; cases hz; rw [hstd] at hr'; cases hr')
+    (fun y hy => by
+      cases hy
+      exact ⟨fun h => hdt (h.trans ct), hidle.2, fun c hc' h => notM c hc' (Or.inr h),
+        fun z hz => by rw [run z hz]; rfl⟩)
+    (fun y hy => by cases hy; exact ⟨xd, hkdσ⟩)
+    (fun y hy hr' => by
+      rcases hy with rfl | rfl
+      · exact hRun.2.1.2 hr'
+      · obtain ⟨x', hx, hrn⟩ := J.sinv.rlsRun _ hr'; rw [hkdσ] at hx; cases hx; rw [hstd] at hrn; cases hrn)
+    (fun q hq y hy hf => by
+      rcases hq with rfl | rfl
+      · rw [snt y hy]; exact Or.inr (Or.inl ⟨_, rfl⟩)
+      · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
+        rw [hkd] at hx0; cases hx0
+        exact absurd (g.fault.trans (FaultStOkA.none J.sinv.faultSt hkdσ (by
+          rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
+    hMv
   rw [hscs] at J2
   exact ⟨σ2, s2, hspec, hp2, Q, Rl, r, hRrp, J2⟩
 

@@ -110,7 +110,7 @@ private theorem fl4VcpuUnbind_curTimeA {v : ObjRef} {σ σ' : State Unit}
 
 set_option maxHeartbeats 1600000 in
 /-- (integration round 2) `fl4VcpuUnbind` keeps `TmA` (no SC binding or SC is written). -/
-theorem fl4VcpuUnbind_tmA (v : ObjRef) : NdTmA (fl4VcpuUnbind (Z := Unit) v) := by
+theorem fl4VcpuUnbind_tmA (v : ObjRef) : NdTmA (fl4VcpuUnbind v) := by
   unfold fl4VcpuUnbind
   tm
 

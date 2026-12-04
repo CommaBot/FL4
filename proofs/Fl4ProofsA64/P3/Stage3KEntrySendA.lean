@@ -774,9 +774,9 @@ theorem JStage3A.chargeSendRecvA
   exact J.of_ipcStepUXA (Q := Q4) (Rl := R3) (curOf := Z.curOf) (curScOf := Z.curScOf) w14N U14.1 U14.2.1 Q14
     (J.specZero_of_recvBufA hd hkd U14.2.2) (fun _ _ => rfl) bxi sysl symL
     (J.sys.ent.user.ksb w14.1) (J.j7_stepNUA w14N hXv7 τ4) H4.sched HE4
-    (J.ntfn_ipcXA w14I htZ K14 HE4 wk hMs (fun u hu hm x hx => (afterM u hu hm x hx).2))
-    (J.reply_ipcXA w14I htZ K14) J.deadExt.reply (SIKXA.ipcKeepN K14) idle (J.tw_ipcXA w14I htZ) sinv
-    (K14.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcXA w14I htZ K14 HE4 hMv) (J.blkQ_ipcXA K14 HE4 wk afterM) SV4
+    (J.ntfn_ipcXA (w14I.mono fun _ h => h.imp id Or.inl) htZ K14 HE4 wk hMs (fun u hu hm x hx => (afterM u hu hm x hx).2))
+    (J.reply_ipcXA w14I htZ K14) J.deadExt.reply (SIKXA.ipcKeepN K14) idle (J.tw_ipcXA (w14I.mono fun _ h => h.imp id Or.inl) htZ) sinv
+    (K14.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.runVcpu_ipcXA (w14I.mono fun _ h => h.imp id Or.inl) htZ K14 HE4 hMv) (J.blkQ_ipcXA K14 HE4 wk afterM) SV4
 
 end
 

@@ -425,18 +425,22 @@ variable (J : JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5
 include J
 
 /-- `tcbKept_ipcA` over the write set with the fault words of `tf`. -/
-theorem JStage3A.tcbKept_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T)
+theorem JStage3A.tcbKept_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b ∨ RepWA Rp b)) (htf : tf ∈ Z.T)
     {t K : U64} (ht : t ∈ Z.T)
     (hK : K.val < 4096) (h8 : K.val % 8 = 0) (hw : ¬ TWOffN K.val)
     (h : K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592)
     (hF : K.val ≠ 3376 ∧ K.val ≠ 3384 ∧ K.val ≠ 3392 ∧ K.val ≠ 3400) :
     L.mem s' (wa t K) = L.mem s (wa t K) :=
   w.mem_eq (field_aligned (J.sr.core.tcbs t ht) hK h8) fun c => c.elim
-    (J.tcbWord_offIpcA ht hK hw h)
-    (not_faultWA (J.sr.core.tcbs tf htf) (J.sr.core.tcbs t ht) hK hF)
+    (J.tcbWord_offIpcA ht hK hw h) fun c => c.elim
+    (not_faultWA (J.sr.core.tcbs tf htf) (J.sr.core.tcbs t ht) hK hF) fun ⟨r, hr, c⟩ => by
+      have hfit := (J.sr.core.tcbs t ht).fits
+      have hv : (wa t K).val = t.val + K.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+      have := J.iplaced.e.rt r hr t ht
+      omega
 
 /-- **`of_ipcStepUXA`'s `tw`.** -/
-theorem JStage3A.tw_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) :
+theorem JStage3A.tw_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b ∨ RepWA Rp b)) (htf : tf ∈ Z.T) :
     ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O) := fun t ht O h h8 =>
   J.tcbKept_ipcXA w htf ht (by omega) h8 (by unfold TWOffN; omega) (by omega) (by omega)
@@ -454,7 +458,7 @@ theorem JStage3A.stKept_ipcXA (K : SIKXA i M Nq don σ σ') (E' : EpStateRel Z.T
   rw [r'.st, r.st, g.st.resolve_right fun c => hM c.1]
 
 /-- **`RunVcpuInv`** across the send: the movers run no VCPU. -/
-theorem JStage3A.runVcpu_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
+theorem JStage3A.runVcpu_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b ∨ RepWA Rp b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (hMv : ∀ t ∈ Z.T, M (specPtr t) → L.mem s (Fl4ProofsA64.P1.stA t) ≠ sched.TS_RUNNING_VM) :
     RunVcpuInv st Z.T s' := fun t ht h0 => by
@@ -468,7 +472,7 @@ theorem JStage3A.runVcpu_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp 
 
 /-- **`NtfnStateRel` at the new state** (module docstring): `hMs` the movers wait on no notification before, `hMs'`
 nor after. -/
-theorem JStage3A.ntfn_ipcXMA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
+theorem JStage3A.ntfn_ipcXMA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b ∨ RepWA Rp b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepMA M Z.T N (L.mem s) (L.mem s'))
     (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
       ∀ p, x.tcbState ≠ .blockedOnNotification p)
@@ -482,9 +486,15 @@ theorem JStage3A.ntfn_ipcXMA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf
     have hv : (wa q O).val = q.val + O.val := Notif.nfield_val hna (by omega)
     refine w.mem_eq (Notif.nfield_aligned hna (by omega) h2) ?_
     have hw : IpcObjWA N E Rp (wa q O) := Or.inl ⟨q, hq, by omega, by omega⟩
-    rintro ((c | c) | c)
+    rintro ((c | c) | c | ⟨r, hr, c⟩)
     · exact nw_not_efoot hP hq (by omega) (by omega) c.foot
     · exact J.ipc_offMwrA hw c
+    rotate_left
+    · have hqH : H q = some .ntfn := J.utIpc.ntfn q hq
+      have hrH : H r = some .reply := J.utIpc.reply r hr
+      have := J.sys.ent.heap.disj q _ r _ hqH hrH (fun e => by rw [e, hrH] at hqH; cases hqH)
+      simp only [HKind.bits] at this
+      omega
     · obtain ⟨K, hK, e⟩ := faultWA_eq c
       have hKv : K.val < 4096 ∧ 3376 ≤ K.val := by rcases hK with rfl | rfl | rfl | rfl <;> simp
       have hf := field_val (J.sr.core.tcbs tf htf) hKv.1
@@ -527,7 +537,7 @@ theorem JStage3A.ntfn_ipcXMA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf
       exact r'.regs _
 
 /-- `ntfn_ipcXMA` with every notification waiter kept. -/
-theorem JStage3A.ntfn_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
+theorem JStage3A.ntfn_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b ∨ RepWA Rp b)) (htf : tf ∈ Z.T) (K : SIKXA i M Nq don σ σ')
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
     (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
       ∀ p, x.tcbState ≠ .blockedOnNotification p)

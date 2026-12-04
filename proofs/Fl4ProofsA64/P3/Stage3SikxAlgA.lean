@@ -3,8 +3,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2b): **`SIKXA` algebra** for composing a Reply
 
 * `TcbIpcNA.trans`, `TcbIpcNA.mono`, `ScIpcA.mono`, `ObjIpcA.mono`, **`SIKXA.mono`** (the mover sets `M`, `N` and the
   donation flag widened), **`SIKXA.transX`** (two `SIKXA` steps), **`SIKXA.narrowN`** (a pending-queue set `N` whose
-  members end neither queued nor switch targets is dropped), **`SIKXA.updFault`** (a TCB's fault rewritten),
-  `SIKXA.ofClr` (`SIKA` from `σ` or from `σ` with a fault cleared).
+  members end neither queued nor switch targets is dropped), `SIKXA.ofClr` (`SIKA` from `σ` or from `σ` with a fault cleared).
 
 No named premise. New module.
 -/
@@ -118,23 +117,6 @@ theorem SIKXA.narrowN {σ σ' : State Unit} (h : SIKXA i M N don σ σ')
     · exact Or.inl a
     · exact Or.inr (Or.inl a)
     · exact absurd a (hs y ny)
-
-/-- A TCB's fault rewritten. -/
-theorem SIKXA.updFault {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (f : Option Fault) :
-    SIKXA i M N don σ (updK σ t (.tcb { x with tcbFault := f })) := by
-  have rdy : IdleRdyA σ → IdleRdyA (updK σ t (.tcb { x with tcbFault := f })) := fun g z k hz => by
-    have e1 : idleScPtr ≠ t := fun e => by
-      rw [← e] at hz; simp [updK] at hz
-    exact g z k (by simpa [updK, e1] using hz)
-  refine ⟨rfl, fun p => ?_, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl, rdy⟩
-  by_cases e1 : p = t
-  · subst e1
-    exact Or.inr ⟨x, { x with tcbFault := f }, hk, by simp [updK], rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
-      Or.inl rfl, rfl⟩
-  · refine Or.inl ?_
-    have e : (updK σ t (.tcb { x with tcbFault := f })).kheap p = σ.kheap p := by simp [updK, e1]
-    rw [e]
-    exact .same _
 
 /-- `SIKA` from `σ` or from `σ` with `t`'s fault cleared, as `SIKXA` from `σ`. -/
 theorem SIKXA.ofClr {σ σ0 σ' : State Unit} {t : ObjRef} (h : SIKA i M N don σ0 σ')
