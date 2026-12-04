@@ -172,7 +172,7 @@ theorem JSyscallA.deliverFaultA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
   · obtain ⟨σ2, s2, hm, hf, Q, Rl, r, -, J2⟩ := J.faultDonateA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu F
       hOk hcap hgc hp hk hg hrcv hV
     exact fin σ2 s2 _ hm hf ⟨Q, Rl, J2⟩
-  · obtain ⟨σ2, s2, hm, hf, Q, Rl, J2⟩ := J.faultNoDonA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu F
+  · obtain ⟨σ2, s2, hm, hf, -, Q, Rl, J2⟩ := J.faultNoDonA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu F
       hOk hcap hgc hp hk hg hrcv
     exact fin σ2 s2 stack hm hf ⟨Q, Rl, J2⟩
   · obtain ⟨σ2, s2, hm, hf, J2⟩ := J.faultBlockA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu F hcap hgc

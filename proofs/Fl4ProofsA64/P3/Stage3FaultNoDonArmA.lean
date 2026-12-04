@@ -14,6 +14,7 @@ import Fl4ProofsA64.P3.Stage3FaultArmA
 import Fl4ProofsA64.P3.Stage3SendNoDonKeepA
 import Fl4ProofsA64.P3.Stage3FaultNoDonKeepA
 import Fl4ProofsA64.P3.Stage3SendFaultValidA
+import Fl4ProofsA64.P3.Stage3IpcWakeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -53,6 +54,7 @@ theorem JSyscallA.faultNoDonA
       y.tcbSchedContext ≠ none ∧ ∃ e r dd, y.tcbState = .blockedOnReceive e (some r) dd) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
         stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -313,7 +315,16 @@ theorem JSyscallA.faultNoDonA
         exact absurd (g.fault.trans (FaultStOkA.none J.sinv.faultSt hkdσ (by
           rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
     hMv
-  exact ⟨σ2, s2, hspec, hp2, Q, Rl, J2⟩
+  have hwake : Sched.WakeEndA σ σ2 := by
+    have E3 := Sched.sendIpc_recv_endA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+      (Or.inr ⟨f, hft⟩) hstd
+      (Or.inr (Or.inr (Or.inr ⟨Or.inr (by rw [hft]; simp), hg, by simp, rfl, hdt.symm, hdsc, hact⟩)))
+      P.sv (rqDomPrio_of_schedA P.sr) J.noSwitch (show σ1.curThread = specPtr t from ct) hDon hidle.1 hidle.2 _ hmem
+    have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false
+      badge.bv g gr true (Or.inr ⟨f, hft⟩) _ hmem
+    have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkx
+    refine ⟨PreO.trans B0 B, E3.1, fun hres => absurd hres (E3.2 (Or.inr (by rw [hft]; simp)))⟩
+  exact ⟨σ2, s2, hspec, hp2, hwake, Q, Rl, J2⟩
 
 end
 
