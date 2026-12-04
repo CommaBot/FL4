@@ -1766,3 +1766,5 @@ import Fl4ProofsA64.P3.DelSuspendA
 import Fl4ProofsA64.P3.DelThrTimerA
 import Fl4ProofsA64.P3.DelThrScA
 import Fl4ProofsA64.P3.DelThrSusA
+import Fl4ProofsA64.P3.DelThrFpuA
+import Fl4ProofsA64.P3.DelThrHookA

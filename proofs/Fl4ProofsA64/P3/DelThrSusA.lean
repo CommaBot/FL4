@@ -109,7 +109,7 @@ theorem JStage3TA.thrMid_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
       sched.suspend st ar r.1 r.2 t) ⦃ r =>
       r.2 = a ∧ ∃ (σ5 σ6 : Fl4SpecA64.State Unit) (Q : U64 → U64 → List U64) (R : U64 → List U64)
         (Ac' : Set U64) (stack' : U64 → List U64),
-        ((), σ5) ∈ (unbindFromSc (Z := Unit) (specPtr t) σ).1 ∧
+        ((), σ5) ∈ (unbindFromSc (Z := Unit) (specPtr t) σ).1 ∧ SchedFrameA σ σ5 ∧
         (fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ5 =
           ({((), σ6)}, False) ∧
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
@@ -136,7 +136,7 @@ theorem JStage3TA.thrMid_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
   rintro ⟨s6, a6⟩ ⟨ea6, σ6, stack', Q', Rl', sp6, w6, F6, osk6, hy6, J6⟩
   dsimp only at ea6 sp6 w6 F6 osk6 hy6 J6 ⊢
   rw [ea6] at J6
-  refine ⟨ea6, σ5, σ6, Q', Rl', Ac', stack', m5, sp6, J6, OSKeep.transA osk4 (OSKeep.transA osk5 osk6),
+  refine ⟨ea6, σ5, σ6, Q', Rl', Ac', stack', m5, F5, sp6, J6, OSKeep.transA osk4 (OSKeep.transA osk5 osk6),
     w6.1.trans (w5.1.trans w4.1), w6.2.1.trans (w5.2.1.trans w4.2.1), PreO.trans F5 F6, hy6, fun u hu => ?_⟩
   rw [J5'.stepNW_vcA w6 hu, tw5 u hu 3664#u64 (by simp) (by simp) (by simp),
     tk4 u hu 3664#u64 (by simp) (by simp) (Or.inr (by simp))]
