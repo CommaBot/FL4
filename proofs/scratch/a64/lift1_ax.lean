@@ -9,3 +9,10 @@ import Fl4ProofsA64.P3.Stage3DispTopA
 #print axioms Fl4ProofsA64.P3.JStage3A.setDomain_stepA
 #print axioms Fl4ProofsA64.P3.JSyscallA.setDomainA
 #print axioms Fl4ProofsA64.P3.DomScopeA.sound
+#print axioms Fl4ProofsA64.P3.cdt.delete.preA
+#print axioms Fl4ProofsA64.P3.cdt.revoke.preA
+#print axioms Fl4ProofsA64.P3.cnode.decode.errKA
+#print axioms Fl4ProofsA64.P3.tcb.decode.errKA
+#print axioms Fl4ProofsA64.P3.untyped.decode.errKA
+#print axioms Fl4ProofsA64.P3.syscall.decode_invocation.errKA
+#print axioms Fl4ProofsA64.P3.ErrScopeA.sound
