@@ -72,7 +72,12 @@ theorem unbindAllTcbs_stepA {σ : State Unit} {m : McState} {n : Nat} (h : LoopI
 theorem scNtfnUnlink_refKA {σ : State Unit} {p q : ObjRef} {xs : SchedContext} {ns : Nat} {xn : Notification}
     (hs : σ.kheap p = some (.schedContext xs ns)) (hn : σ.kheap q = some (.notification xn)) (b : Bool) :
     RefK σ (scNtfnLinkStA σ p q xs ns xn b) := by
-  refine ⟨rfl, fun r => ?_⟩
+  refine ⟨rfl, fun r => ?_, fun g => ?_⟩
+  rotate_left
+  · have g1 := g.updA q (.notification { xn with ntfnSc := if b then some p else none }) (fun _ _ _ e => by cases e)
+    refine g1.updA p _ fun ep z k e => ?_
+    cases e
+    exact g xs ns (by rw [← ep]; exact hs)
   show RefObjA (σ.kheap r) (Function.update (Function.update σ.kheap q (some (.notification
     { xn with ntfnSc := if b then some p else none }))) p (some (.schedContext
     { xs with scNtfn := if b then some q else none } ns)) r)
@@ -96,7 +101,7 @@ theorem scUnbRep_invA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ
     have ne : p ≠ R := fun e => by rw [e, hr] at hk; cases hk
     rw [unbRepStA_cons hl, rscA_of hr]
     have h1 : LoopInvA (updKSc σ R (.reply { xr with replySc := none })) m n := by
-      refine h.refK ⟨rfl, fun q => ?_⟩
+      refine h.refK ⟨rfl, fun q => ?_, fun g => g.updA R _ fun _ _ _ e => by cases e⟩
       show RefObjA (σ.kheap q) (Function.update σ.kheap R (some (.reply { xr with replySc := none })) q)
       by_cases e : q = R
       · subst e; rw [Function.update_self, hr]; exact .reply _ _
@@ -117,7 +122,7 @@ theorem updateConsumed_refKA (p : ObjRef) {σ : State Unit} {r : Time × State U
     unfold setScObjRef at hw
     obtain ⟨y, j, hy, ey⟩ := updateSchedContext_memA _ _ hw
     rw [ey]
-    exact RefK.updSc hy ⟨rfl, rfl, rfl, id⟩
+    exact RefK.updSc hy ⟨rfl, rfl, rfl, id⟩ id
   split_ifs at hr
   all_goals
     obtain ⟨a, ha, hr⟩ := mem_bindA.1 hr
@@ -146,15 +151,15 @@ theorem cancelYieldTo_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State Un
       unfold setScObjRef at ha
       obtain ⟨y, j, hy, ey⟩ := updateSchedContext_memA _ _ ha
       rw [ey]
-      exact RefK.updSc hy ⟨rfl, rfl, rfl, id⟩
+      exact RefK.updSc hy ⟨rfl, rfl, rfl, id⟩ id
     unfold setTcbObjRef at hr
     obtain ⟨z, hz, ez⟩ := threadSet_memA _ _ hr
     refine A.trans ?_
     rw [ez]
-    refine ⟨rfl, fun q => ?_⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
     show RefObjA (a.2.kheap q) (Function.update a.2.kheap t _ q)
     by_cases e : q = t
-    · subst e; rw [Function.update_self, hz]; exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+    · subst e; rw [Function.update_self, hz]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
     · rw [Function.update_of_ne e]; exact .same _
 
 /-- **`complete_yield_to`** of a thread yielding to `p`: only the consumed time, the thread's reply registers and the
@@ -181,10 +186,10 @@ theorem completeYieldTo_refKA {σ : State Unit} {p q : ObjRef} {x : Tcb} {y : Sc
       replyFromKernel (Z := Unit) q (0, wordsFromTime tm) (updKSc σ p (.schedContext y' n)) =
         ({((), updKSc (updKSc σ p (.schedContext y' n)) q (.tcb z))}, False) :=
     ⟨yieldRegA (yieldRegA (yieldRegA x badge_register 0) .x2 (ucast 64 tm)) msg_info_register
-      (messageInfoToData ⟨natToLen 1, 0, 0, 0⟩), ⟨rfl, rfl, rfl⟩, yield_reply_wordA hz _⟩
+      (messageInfoToData ⟨natToLen 1, 0, 0, 0⟩), ⟨rfl, rfl, rfl, rfl⟩, yield_reply_wordA hz _⟩
   rw [nd_bind_oneSc hrep] at hr
   refine C.trans (RefK.trans ?_ (cancelYieldTo_refKA q hr))
-  refine ⟨rfl, fun u => ?_⟩
+  refine ⟨rfl, fun u => ?_, fun g => g.updA q _ fun _ _ _ e => by cases e⟩
   show RefObjA ((updKSc σ p (.schedContext y' n)).kheap u)
     (Function.update (updKSc σ p (.schedContext y' n)).kheap q (some (.tcb z)) u)
   by_cases e : u = q
@@ -194,7 +199,7 @@ theorem completeYieldTo_refKA {σ : State Unit} {p q : ObjRef} {x : Tcb} {y : Sc
 /-- **The invariants across `sched_context_set_inactive`**: the SC at `p` keeps its thread and replies and is no
 longer active. -/
 theorem LoopInvA.inactScA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n) {p : ObjRef}
-    {x : SchedContext} {k : Nat} (hk : σ.kheap p = some (.schedContext x k)) :
+    {x : SchedContext} {k : Nat} (hk : σ.kheap p = some (.schedContext x k)) (hpi : p ≠ idleScPtr) :
     LoopInvA (updKSc σ p (.schedContext (inactScA x) k)) m n := by
   obtain ⟨σ', eσ'⟩ : ∃ σ', σ' = updKSc σ p (.schedContext (Sched.inactScA x) k) := ⟨_, rfl⟩
   rw [← eσ']
@@ -300,7 +305,17 @@ theorem LoopInvA.inactScA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInv
             obtain ⟨a, ha, et, -⟩ := scB q y j hy
             rw [hidle, et] at he
             exact h.sidle.f5 q a j ha he
-          f6 := h.sidle.f6.of_eq specCap }
+          f6 := h.sidle.f6.of_eq specCap
+          f7 := fun y j hy => by
+            rw [far _ (Ne.symm hpi)] at hy
+            rw [show σ'.curTime = σ.curTime by rw [eσ']; rfl]
+            exact h.sidle.f7 y j hy
+          idleSlot := fun c hc => by
+            obtain ⟨a, ha, -⟩ := h.sidle.f3 c hc
+            exact (idleVtSameA (by rw [ha]; exact tcbF _ _ ha) (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).1
+          idleBound := fun c hc => by
+            obtain ⟨a, ha, -⟩ := h.sidle.f3 c hc
+            exact (idleVtSameA (by rw [ha]; exact tcbF _ _ ha) (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).2 }
       sact :=
         { f1 := fun u eu => by
             rw [hact] at eu; rw [hcur, hidle]; exact h.sact.f1 u eu

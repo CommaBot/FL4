@@ -62,7 +62,8 @@ theorem JStage3TA.thrUnbind_recA
       WritesIn st s s' (fun b => b = ntfnBtA (L.mem s (boundA t)) ∨ b = boundA t) ∧
       (L.mem s (boundA t) ≠ 0#u64 → L.mem s (boundA t) ∈ N) ∧
       OSKeep st OS s s' ∧ SchedFrameA σ σ' ∧ TcbFinKeepA σ σ' ∧ RefK σ σ' ∧
-      (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3368 → L.mem s' (wa u K) = L.mem s (wa u K)) ⦄ := by
+      (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3368 → L.mem s' (wa u K) = L.mem s (wa u K)) ∧
+      (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → Std6KeepA st Z H OS Bf s σ s' σ') ⦄ := by
   have hP := J.iplaced
   have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have blk := J.blkA
@@ -89,7 +90,7 @@ theorem JStage3TA.thrUnbind_recA
       rfl
     rw [e, WP.spec_ok]
     exact ⟨σ, sp, J, WritesIn.refl _ _, bnd', OSKeep.reflA _, ⟨SpecSchedA.refl _, SSzA.refl _, rfl⟩,
-      fun _ z h => ⟨z, h, rfl, rfl, rfl⟩, RefK.refl _, fun _ _ _ _ _ _ => rfl⟩
+      fun _ z h => ⟨z, h, rfl, rfl, rfl⟩, RefK.refl _, fun _ _ _ _ _ _ => rfl, fun _ _ _ h => h⟩
   · set p := L.mem s (boundA t) with hpdef
     have hpN : p ∈ N := bnd' h0
     have hpH : p ∈ H.ntfns := bnd h0
@@ -135,7 +136,8 @@ theorem JStage3TA.thrUnbind_recA
         wF.mono fun _ h => J.finW_stepNA hpN (Set.empty_subset _) h
     swap
     · refine ⟨J.sigW_osKeepA w, F2, T2, unbindMaybeNotification_refK (specPtr p) σ ((), σ2) hc2,
-        fun u hu K k1 k2 k3 => w'.mem_eq (field_aligned (J.sr.core.tcbs u hu) k1 k2) ?_⟩
+        fun u hu K k1 k2 k3 => w'.mem_eq (field_aligned (J.sr.core.tcbs u hu) k1 k2) ?_,
+        fun R7 e => by subst e; exact fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F2.1⟩
       have hfu := (J.sr.core.tcbs u hu).fits
       have hft := (J.sr.core.tcbs t ht).fits
       have hv : (wa u K).val = u.val + K.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
@@ -300,7 +302,7 @@ theorem JStage3TA.thrUnbind_recA
     have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s2 q := by
       refine J.vr_specA blk' (fun _ _ h => h) (fun sc _ q _ c _ _ x0 o hx0 _ => ?_) E2
         (fun c hc => tw c hc 3360#u64 (by simp) (by simp) (by simp))
-      obtain ⟨z, hz, k⟩ := (U.2 (specPtr c)).tcbF hx0
+      obtain ⟨z, hz, k⟩ := (U.2.1 (specPtr c)).tcbF hx0
       exact ⟨z, hz, k.1⟩
     have bq : BlkQueuedA Z.T E N (L.mem s2) σ2 := by
       have M := unbindMaybeNotification_blkA (specPtr p) σ _ hc2

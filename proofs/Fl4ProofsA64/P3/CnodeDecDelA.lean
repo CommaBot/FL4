@@ -12,7 +12,9 @@ against l4v's `decode_cnode_invocation`, then `set_thread_state Restart` and the
   `ZOKA`, R2). **`DelSiteA.restartA`** carries them across the caller's restart (`OSKeep`).
 * **`DStateA.ofEntA`**: the deletion's related states at an entry record: `JEntA`'s relation, placement and CDT
   relation, A64 P1's MDB part of `SysInvA` (`MdbST`, `ZombiesFinal`) on the decode-site tree `hT`, the slot set facts.
-* **`cnode_revoke_refinesDA`**, **`cnode_delete_refinesDA`**.
+* **`cnode_revoke_refinesWA`**, **`cnode_delete_refinesWA`** (and `decDel_restartWA`): the hooks at any loop
+  invariant `W`, `hXr` giving `W` at the restarted state from its `JAtZAX`; **`cnode_revoke_refinesDA`**,
+  **`cnode_delete_refinesDA`** are their instances at `W = DelJWA ... X`.
 
 Named premises: `DelSiteA` ([J]); `hCan` (P1 `DCan OS`); `DelHypsA`'s hooks at `DelJWA ... X`; `hPA` (`ParentAdjA`
 from `W`, R1); `hXr` (`X` across the caller's restart, a `DelJWA` `X` obligation; Stage-3 ledger). New module.
@@ -131,7 +133,36 @@ theorem DStateA.ofEntA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
 variable {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
 
 /-- The caller's restart at the decode site, as the deletion loops need it: the post-restart state and ghost with
-`DStateA`, `W = DelJWA ... X`, and the spec's restart outcome (shared by Revoke and Delete). -/
+`DStateA`, `W` (given from the restart's `JAtZAX` by `hXr`), and the spec's restart outcome (shared by Revoke and
+Delete). -/
+theorem decDel_restartWA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+      L.mem s (scA (L.curW s)) ∈ Ac)
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
+    {W : DelWA S A}
+    (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      (∃ m', JAtZAX (L := L) AR { Z with G := Z.G } (L.wr s (stA (L.curW s)) sched.TS_RESTART) a
+        (stUpdA σ σ.curThread x .restart) m') →
+      W (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G) :
+    ∃ x, sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+      DStateA st Z.th OS (L.wr s (stA (L.curW s)) sched.TS_RESTART) (stUpdA σ σ.curThread x .restart) Z.G ∧
+      W (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G := by
+  obtain ⟨x, hkx, heq, hset, E2, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
+  have hT2 := hT.keepO hOK
+  have hnul2 : ∀ y ∈ OS, ¬ IsSlotA Z.th y →
+      capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) y = .Null :=
+    fun y hy hn => by rw [hOK.capA hy]; exact hnul y hy hn
+  refine ⟨x, heq, hset, DStateA.ofEntA E2 hT2 hsub hnul2
+    (site.restartA hT hsub hOK (site.cov.stUpdA hkx)), hXr x hkx ⟨m, E2.j⟩⟩
+
+/-- `decDel_restartWA` at `W = DelJWA ... X`. -/
 theorem decDel_restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
@@ -148,15 +179,9 @@ theorem decDel_restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
       DStateA st Z.th OS (L.wr s (stA (L.curW s)) sched.TS_RESTART) (stUpdA σ σ.curThread x .restart) Z.G ∧
-      DelJWA (st := st) AR Z s X (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G := by
-  obtain ⟨x, hkx, heq, hset, E2, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
-  have hT2 := hT.keepO hOK
-  have hnul2 : ∀ y ∈ OS, ¬ IsSlotA Z.th y →
-      capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) y = .Null :=
-    fun y hy hn => by rw [hOK.capA hy]; exact hnul y hy hn
-  refine ⟨x, heq, hset, DStateA.ofEntA E2 hT2 hsub hnul2
-    (site.restartA hT hsub hOK (site.cov.stUpdA hkx)), ⟨⟨L.ksb_wr _ _ _, ?_⟩, ⟨m, E2.j⟩, hXr x hkx⟩⟩
-  rw [LawfulStore.cpu_wr]
+      DelJWA (st := st) AR Z s X (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G :=
+  decDel_restartWA E P Y hrun hcur hvs hvc hT hsub hnul site fun x hkx hj =>
+    ⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, hj, hXr x hkx⟩
 
 theorem dec_revoke_errA {slbl : Fl4SpecA64.Data} {ac : Fl4SpecA64.Cap} {excaps : List Fl4SpecA64.Cap}
     {y0 y1 : Fl4SpecA64.Data} {rest : List Fl4SpecA64.Data} {σ : Fl4SpecA64.State Unit}
@@ -201,8 +226,8 @@ theorem dec_delete_okA {slbl : Fl4SpecA64.Data} {ac : Fl4SpecA64.Cap} {excaps : 
 set_option maxHeartbeats 4000000 in
 /-- **CNode Revoke**, decode and invoke (x86 `cnode_revoke_refinesW`; module docstring): FL4's `cnode::decode` at label
 21 against l4v's `decode_cnode_invocation`, then `set_thread_state Restart` and `fl4_invoke_cnode`
-(`fl4CapRevoke`), over the deletion's hooks `Hk` at `DelJWA ... X`. -/
-theorem cnode_revoke_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+(`fl4CapRevoke`), over the deletion's hooks `Hk` at any `W`. -/
+theorem cnode_revoke_refinesWA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
@@ -211,14 +236,16 @@ theorem cnode_revoke_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) {X Xx Xp : DelWA S A}
+    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) {W Wx Wp : DelWA S A}
     {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
-    (Hk : DelHypsA st arI H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap (DelJWA (st := st) AR Z s X)
-      (DelJWA (st := st) AR Z s Xx) (DelJWA (st := st) AR Z s Xp) Rd Rz)
-    (hPA : ∀ s' a' σ' G', DStateA st Z.th OS s' σ' G' → DelJWA (st := st) AR Z s X s' a' σ' G' →
+    (Hk : DelHypsA st arI H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap W
+      Wx Wp Rd Rz)
+    (hPA : ∀ s' a' σ' G', DStateA st Z.th OS s' σ' G' → W s' a' σ' G' →
       ParentAdjA st G'.chains G'.par s')
     (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-      X (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
+      (∃ m', JAtZAX (L := L) AR { Z with G := Z.G } (L.wr s (stA (L.curW s)) sched.TS_RESTART) a
+        (stUpdA σ σ.curThread x .restart) m') →
+      W (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
     (hl : lbl.val = 21) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -226,7 +253,7 @@ theorem cnode_revoke_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
     (excaps : List Fl4SpecA64.Cap) :
     cnode.decode st arI s a lbl length cap buf extra ⦃ res =>
       InvPostDA st AR Z OS σ (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) s a
-        (DelJWA (st := st) AR Z s X) (DelJWA (st := st) AR Z s Xp) res ⦄ := by
+        W Wp res ⦄ := by
   have hg : Fl4SpecA64.genInvocationType slbl = .cnodeRevoke := by rw [hlbl]; simp [cnodeLabelOfA, hl]
   have hin : Fl4SpecA64.genInvocationType slbl ∈
       Fl4SpecA64.GenInvocationLabels.uptoEnum .cnodeRevoke .cnodeRotate := by rw [hg]; decide
@@ -274,7 +301,7 @@ theorem cnode_revoke_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
         have := lblA_copy; have := lblA_revoke; scalar_tac
 
       simp only [g1, ↓reduceIte, bind_ok]
-      obtain ⟨x, heq, hset, D1, hW1⟩ := decDel_restartA E P Y hrun hcur hvs hvc hT hsub hnul site hXr
+      obtain ⟨x, heq, hset, D1, hW1⟩ := decDel_restartWA E P Y hrun hcur hvs hvc hT hsub hnul site hXr
       have hAd : AbsSlotA Z.th dsl := ⟨pd, hpd1, Or.inl hpd⟩
       rw [heq]; simp only [bind_ok]
       refine WP.spec_mono (revoke_refinesGA E.sys.ent.os hCan Hk hPA dsl hAd _ a _ Z.G D1 hW1) ?_
@@ -284,11 +311,11 @@ theorem cnode_revoke_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
       rw [fl4InvokeCnode_revokeA]
       exact hres
 
-set_option maxHeartbeats 4000000 in
-/-- **CNode Delete**, decode and invoke (x86 `cnode_delete_refinesW`; module docstring): FL4's `cnode::decode` at label
-22 against l4v's `decode_cnode_invocation`, then `set_thread_state Restart` and `fl4_invoke_cnode`
-(`fl4CapDelete`), over the deletion's hooks `Hk` at `DelJWA ... X`. -/
-theorem cnode_delete_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+/-- **CNode Revoke**, decode and invoke (x86 `cnode_revoke_refinesW`; module docstring): FL4's `cnode::decode` at label
+21 against l4v's `decode_cnode_invocation`, then `set_thread_state Restart` and `fl4_invoke_cnode`
+(`fl4CapRevoke`), over the deletion's hooks `Hk` at `DelJWA ... X`
+(`cnode_revoke_refinesWA`). -/
+theorem cnode_revoke_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
@@ -301,8 +328,43 @@ theorem cnode_delete_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
     {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
     (Hk : DelHypsA st arI H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap (DelJWA (st := st) AR Z s X)
       (DelJWA (st := st) AR Z s Xx) (DelJWA (st := st) AR Z s Xp) Rd Rz)
+    (hPA : ∀ s' a' σ' G', DStateA st Z.th OS s' σ' G' → DelJWA (st := st) AR Z s X s' a' σ' G' →
+      ParentAdjA st G'.chains G'.par s')
     (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       X (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
+    (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
+    (hl : lbl.val = 21) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+    (cap : capability.Cap) (ac : Fl4SpecA64.Cap) (hca : CapRelA cap ac) (hcv : CapValidA Z.th cap)
+    (excaps : List Fl4SpecA64.Cap) :
+    cnode.decode st arI s a lbl length cap buf extra ⦃ res =>
+      InvPostDA st AR Z OS σ (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) s a
+        (DelJWA (st := st) AR Z s X) (DelJWA (st := st) AR Z s Xp) res ⦄ :=
+  cnode_revoke_refinesWA arI E P Y hrun hcur hvs hvc hT hsub hnul site hCan Hk hPA
+    (fun x hkx hj => ⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, hj, hXr x hkx⟩)
+    lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv excaps
+
+set_option maxHeartbeats 4000000 in
+/-- **CNode Delete**, decode and invoke (x86 `cnode_delete_refinesW`; module docstring): FL4's `cnode::decode` at label
+22 against l4v's `decode_cnode_invocation`, then `set_thread_state Restart` and `fl4_invoke_cnode`
+(`fl4CapDelete`), over the deletion's hooks `Hk` at any `W`. -/
+theorem cnode_delete_refinesWA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+      L.mem s (scA (L.curW s)) ∈ Ac)
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
+    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) {W Wx Wp : DelWA S A}
+    {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
+    (Hk : DelHypsA st arI H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap W
+      Wx Wp Rd Rz)
+    (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      (∃ m', JAtZAX (L := L) AR { Z with G := Z.G } (L.wr s (stA (L.curW s)) sched.TS_RESTART) a
+        (stUpdA σ σ.curThread x .restart) m') →
+      W (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
     (hl : lbl.val = 22) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -310,7 +372,7 @@ theorem cnode_delete_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
     (excaps : List Fl4SpecA64.Cap) :
     cnode.decode st arI s a lbl length cap buf extra ⦃ res =>
       InvPostDA st AR Z OS σ (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) s a
-        (DelJWA (st := st) AR Z s X) (DelJWA (st := st) AR Z s Xp) res ⦄ := by
+        W Wp res ⦄ := by
   have hg : Fl4SpecA64.genInvocationType slbl = .cnodeDelete := by rw [hlbl]; simp [cnodeLabelOfA, hl]
   have hin : Fl4SpecA64.genInvocationType slbl ∈
       Fl4SpecA64.GenInvocationLabels.uptoEnum .cnodeRevoke .cnodeRotate := by rw [hg]; decide
@@ -359,7 +421,7 @@ theorem cnode_delete_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
       have k1 : ¬ fl4_abi.label.CNodeDelete = fl4_abi.label.CNodeRevoke := by
         rw [u64_eq_iffA]; simp
       simp only [g1, k1, ↓reduceIte, bind_ok]
-      obtain ⟨x, heq, hset, D1, hW1⟩ := decDel_restartA E P Y hrun hcur hvs hvc hT hsub hnul site hXr
+      obtain ⟨x, heq, hset, D1, hW1⟩ := decDel_restartWA E P Y hrun hcur hvs hvc hT hsub hnul site hXr
       have hAd : AbsSlotA Z.th dsl := ⟨pd, hpd1, Or.inl hpd⟩
       rw [heq]; simp only [bind_ok]
       refine WP.spec_mono (delete_exposed_capDeleteA E.sys.ent.os hCan Hk dsl hAd _ a _ Z.G D1 hW1) ?_
@@ -368,6 +430,37 @@ theorem cnode_delete_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H
         _, hset, σ', G', ?_, D', hW'⟩
       rw [fl4InvokeCnode_deleteA]
       exact hres
+
+/-- **CNode Delete**, decode and invoke (x86 `cnode_delete_refinesW`; module docstring): FL4's `cnode::decode` at label
+22 against l4v's `decode_cnode_invocation`, then `set_thread_state Restart` and `fl4_invoke_cnode`
+(`fl4CapDelete`), over the deletion's hooks `Hk` at `DelJWA ... X`
+(`cnode_delete_refinesWA`). -/
+theorem cnode_delete_refinesDA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+      L.mem s (scA (L.curW s)) ∈ Ac)
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
+    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) {X Xx Xp : DelWA S A}
+    {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
+    (Hk : DelHypsA st arI H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap (DelJWA (st := st) AR Z s X)
+      (DelJWA (st := st) AR Z s Xx) (DelJWA (st := st) AR Z s Xp) Rd Rz)
+    (hXr : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      X (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G)
+    (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
+    (hl : lbl.val = 22) (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+    (cap : capability.Cap) (ac : Fl4SpecA64.Cap) (hca : CapRelA cap ac) (hcv : CapValidA Z.th cap)
+    (excaps : List Fl4SpecA64.Cap) :
+    cnode.decode st arI s a lbl length cap buf extra ⦃ res =>
+      InvPostDA st AR Z OS σ (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) s a
+        (DelJWA (st := st) AR Z s X) (DelJWA (st := st) AR Z s Xp) res ⦄ :=
+  cnode_delete_refinesWA arI E P Y hrun hcur hvs hvc hT hsub hnul site hCan Hk
+    (fun x hkx hj => ⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, hj, hXr x hkx⟩)
+    lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv excaps
 
 end
 

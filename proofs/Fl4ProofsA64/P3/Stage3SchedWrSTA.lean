@@ -362,6 +362,7 @@ theorem JStage3TA.of_schedWrSX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb fun h => h.elim (J.dom_offStepNA hd) (XO.dom b hd))
       bufVs := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_ (hXvs b hb)
@@ -433,7 +434,7 @@ theorem JStage3TA.of_schedWrSN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
       Bf stack' κ n J5 J7 s' a' σ' m  :=
   JStage3TA.of_schedWrSX J hsub (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
-      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
+      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h⟩
     (fun _ _ h => h) bufAl
     (w.mono fun _ h => Or.inl h) HS SSz Qk (fun x _ => by rw [hum]) har hcurOf ent sq poolOff sr scCov ep ntfn reply
     bufCover idleNoFault mcp yieldRel sinv sidle runVcpu hvr noSwitch sact (blkQ := blkQ) j5 j7

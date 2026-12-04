@@ -20,6 +20,7 @@ local notation "wa" => core.num.U64.wrapping_add
 noncomputable section
 
 section
+variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat}
@@ -30,7 +31,7 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
     {s : S} {a : A} {σ : State Unit} {G : MdbGhostA} {sl : CslotPtr} {p : U64} {g : Bool}
     {ac : Fl4SpecA64.Cap} {f : Bool}
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
+    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Reply p g)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
     (hf : f = true ↔ isFinalCap' ac σ) (hno : f = false ∨ L.mem s (Endp.rTcbA p) = 0#u64)
@@ -42,13 +43,13 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
         DStateA st Z.th OS r.2.1 σ' G' ∧ capA st r.2.1 (cslotAddrA sl) = .Reply p g ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y = capA st s y ∨
           (capA st r.2.1 y = .Null ∧ ¬ IsZombieA (capA st s y))) ∧
-        WFA (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-          (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+        WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
           r.1.1 (cslotAddrA sl) r.2.1 r.2.2 σ' G' ∧
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by
   have eac : ac = absCapA (.Reply p g) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .reply := (J.capTy _ hOSx).2.2.1 p g hc
   have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
@@ -95,8 +96,8 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
   rw [e, WP.spec_ok]
   refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hf, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
     fun _ _ _ h => by cases h⟩
-  · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-      J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
+  · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, 
+      J.mapJ7A fun _ _ => trivial, X⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
   · exact fun _ => ⟨rd, m, j7x⟩
 
 end

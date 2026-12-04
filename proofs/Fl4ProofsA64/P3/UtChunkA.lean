@@ -90,7 +90,7 @@ theorem JAtZAX.of_lowerA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
   have hSR := StateRelA.setCn (σ' := setObjA σ (specPtr q) (.cnode idx.length (Function.update cs idx (some sc))))
     J.1.st hP1 hth hk rfl hca' hcapo rfl
   have HS : SpecSlotA σ (setObjA σ (specPtr q) (.cnode idx.length (Function.update cs idx (some sc)))) :=
-    SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
   have C1 := J.1.cdt
   have hC : CdtRelA st Z.th (L.wr (L.wr s (cslotAddrA (specPtr q, idx)) w0) (wa (cslotAddrA (specPtr q, idx)) 8#u64) w1)
       (setObjA σ (specPtr q) (.cnode idx.length (Function.update cs idx (some sc)))) Z.G :=
@@ -176,9 +176,14 @@ theorem utCn_sidleA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ
     · rw [← e]; exact g
     · rw [g] at e2
       exact absurd (Option.some.inj e2) (ne _ _)
+  have vt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc'
+    obtain ⟨x, hx, -⟩ := h.f3 c hc'
+    exact idleVtSameA (by rw [hx]; exact H.keep hx (fun _ _ e => by cases e)) (h.idleSlot c hc') (h.idleBound c hc')
   refine ⟨fun c hc' => ?_, fun y k hy => h.f4 y k (back _ _ (fun _ _ e => by cases e) hy),
     fun p y k hy he => h.f5 p y k (back _ _ (fun _ _ e => by cases e) hy) (by rw [← H.idle]; exact he),
-    h.f6.of_new hc⟩
+    h.f6.of_new hc, fun y k hy => by rw [H.time]; exact h.f7 y k (back _ _ (fun _ _ e => by cases e) hy),
+    fun c hc' => (vt c hc').1, fun c hc' => (vt c hc').2⟩
   obtain ⟨x, hx, hs⟩ := h.f3 c hc'
   exact ⟨x, H.keep hx (fun _ _ e => by cases e), hs⟩
 
@@ -292,6 +297,10 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
   -- the whole write set
   have a0x := hO.al0 hx
   have a8x := hO.al hx (k := 8#u64) (by simp) (by simp)
+  have osd : ∀ b : U64, x.val ≤ b.val → b.val < x.val + 32 → DomW (L.ksb s) b → False :=
+    fun b h1 h2 hd => by
+      obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit
+      exact J.sys.sysl.ly.kslo o ho x hx (by rw [eo]; exact ⟨h1, h2⟩)
   have hw : WritesIn st s s2 (fun b => (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) ∨ b = x ∨ b = wa x 8#u64) := by
     obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hEnc
     have es2 : s2 = L.wr (L.wr s1 x w0) (wa x 8#u64) w1 := okinj (hset.symm.trans (set_cap_eq hen))
@@ -1003,6 +1012,15 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
         exact fAl t ht _ (by simp) (by simp)
       bufOff := bufOff2
       curVcpuNone := H2.vcur.trans J.curVcpuNone
+      domOK := J.domOK.keepS J.sr.toSchedSRN H2.domk hks hcpu (fun b hb hd => hw.mem_eq hb (fun h => by
+        rcases h with h | e | e
+        · unfold DomW at hd; rcases C.ks with g | g <;> omega
+        · rw [e] at hd; exact osd x (le_refl _) (by omega) hd
+        · rw [e] at hd
+          have v : (wa x 8#u64).val = x.val + (8#u64 : U64).val := by
+            rw [wa_valP]; exact Nat.mod_eq_of_lt (by have := hO.fit x hx; have e8 : (8#u64 : U64).val = 8 := rfl; omega)
+          have e8 : (8#u64 : U64).val = 8 := rfl
+          exact osd _ (by omega) (by omega) hd))
       ipcSorted := J.ipcSorted.of_q H2.qkeep
       activeReplyScs := J.activeReplyScs.of_q H2.qkeep
       bufVs := by

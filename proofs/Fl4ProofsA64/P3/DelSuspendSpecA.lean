@@ -263,10 +263,10 @@ theorem updateRestartPc_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State 
   unfold updateRestartPc at hr
   obtain ⟨x, uc, hx, e⟩ := asUser_memA t _ hr
   rw [e]
-  refine ⟨rfl, fun q => ?_⟩
+  refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap t _ q)
   by_cases e : q = t
-  · subst e; rw [Function.update_self, hx]; exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+  · subst e; rw [Function.update_self, hx]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
   · rw [Function.update_of_ne e]; exact .same _
 
 theorem tcbSchedAction_sstepA (f : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) :
@@ -841,10 +841,10 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
   have hk1 : σ1.kheap t = some (.tcb { x with tcbFault := none }) := by
     simp only [σ1, updK_kheap, Function.update_self]
   have R1 : RefK σ σ1 := by
-    refine ⟨rfl, fun q => ?_⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap t (some (.tcb { x with tcbFault := none })) q)
     by_cases e : q = t
-    · subst e; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+    · subst e; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
     · rw [Function.update_of_ne e]; exact .same _
   have h1 := h.refK R1
   have ns1 : NoSwA σ1 := ns
@@ -910,7 +910,7 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
     obtain ⟨y', e1⟩ := tcbNtfnDequeue_memA hy hd
     have R2 : RefK σ1 d.2 := by
       rw [e1]
-      refine ⟨rfl, fun q => ?_⟩
+      refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
       show RefObjA (σ1.kheap q) (Function.update σ1.kheap p (some (.notification y')) q)
       by_cases c : q = p
       · subst c; rw [Function.update_self, hy]; exact .ntfn _ _

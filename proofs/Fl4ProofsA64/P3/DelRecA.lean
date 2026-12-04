@@ -137,9 +137,10 @@ theorem DelCapFxA.keepA {Z : XSetsA} {H : Heap} {OS : Set U64} {s r : S} (h : De
 
 /-- **The deletion loop's record** (module docstring). -/
 def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (J5 J7 : JSlotA S) : DelWA S A :=
+    fun s a σ G =>
   (∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64),
     JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
       s a σ m) ∧
   ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧

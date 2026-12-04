@@ -111,7 +111,7 @@ theorem utZeroSpec_stageA
   exact
     { J with
       j := JAtZAX_withUmA J.j um
-      sidle := J.sidle.congr rfl rfl
+      sidle := J.sidle.congr rfl rfl (BitVec.le_refl _)
       schedValid := ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk, J.schedValid.rls⟩
       vcSnap := ⟨J.vcSnap.snap⟩
       bfSpec := fun bp h => J.bfSpec bp h.1
@@ -155,6 +155,7 @@ theorem utZeroSpec_stageA
           page := fun b hb => J.bufOff.page b (bw b hb)
           vcw := fun b hb => J.bufOff.vcw b (bw b hb) }
       curVcpuNone := J.curVcpuNone
+      domOK := { J.domOK with }
       ipcSorted := J.ipcSorted
       activeReplyScs := J.activeReplyScs
       bufVs := fun b hb => J.bufVs b (bw b hb)

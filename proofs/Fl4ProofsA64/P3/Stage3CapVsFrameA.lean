@@ -330,7 +330,8 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (ZombieTcbNoVcpuA.mapA hMs' J.zombieTcb twH' J.zombieNoVcpu) (ZombieTcbTA.mapA hMs' J.zombieTcb) F.bufOff
     (UtZombieA.mapA hMs' J.zombieBnd)
     (DevUtOffA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' wT.1 (fun _ _ h => h) rfl J.devUtOff)
-    ((J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci).vsA F.HS)
+    ((J.sidle.slotA HS (fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci)
+      (IdleSlotNewA.of_inplaceA J.sidle J.j.1.st hab hc0 hσ2 HS W)).vsA F.HS)
     (CapTyA.mapA hMs' J.capTy)
     (J.vcRun.keepA tw (fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
       (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)))

@@ -116,7 +116,8 @@ theorem JStage3TA.thrMid_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
           r.1 a σ6 m ∧
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ6 ∧
         (∃ y, σ6.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive) ∧
-        (∀ u ∈ Z.T, L.mem r.1 (wa u 3664#u64) = L.mem s (wa u 3664#u64)) ⦄ := by
+        (∀ u ∈ Z.T, L.mem r.1 (wa u 3664#u64) = L.mem s (wa u 3664#u64)) ∧
+        (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → Std6KeepA st Z H OS Bf s σ r.1 σ6) ⦄ := by
   refine WP.spec_bind (J.timerRm_recA ht) ?_
   rintro s4 ⟨J4, w4, osk4, tk4⟩
   refine WP.spec_bind (J4.thrSc_recA hQ7 hA hCs h1 hmax htu ht hti) ?_
@@ -137,7 +138,10 @@ theorem JStage3TA.thrMid_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
   dsimp only at ea6 sp6 w6 F6 osk6 hy6 J6 ⊢
   rw [ea6] at J6
   refine ⟨ea6, σ5, σ6, Q', Rl', Ac', stack', m5, F5, sp6, J6, OSKeep.transA osk4 (OSKeep.transA osk5 osk6),
-    w6.1.trans (w5.1.trans w4.1), w6.2.1.trans (w5.2.1.trans w4.2.1), PreO.trans F5 F6, hy6, fun u hu => ?_⟩
+    w6.1.trans (w5.1.trans w4.1), w6.2.1.trans (w5.2.1.trans w4.2.1), PreO.trans F5 F6, hy6, fun u hu => ?_, fun R7 e => by
+      subst e
+      exact fun sub h => (Std6A.schedStepA J5' ((Std6A.schedStepA J4 (Std6A.schedStepA J h sub w4 osk4
+        (SpecSchedA.refl _)) sub w5 osk5 F5.1).ghostA Z.G Q R Z.hw) sub w6 osk6 F6.1).ghostA Z.G Z.Q Z.R Z.hw⟩
   rw [J5'.stepNW_vcA w6 hu, tw5 u hu 3664#u64 (by simp) (by simp) (by simp),
     tk4 u hu 3664#u64 (by simp) (by simp) (Or.inr (by simp))]
 

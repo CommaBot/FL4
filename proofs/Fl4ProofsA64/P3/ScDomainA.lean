@@ -2,7 +2,6 @@ import Fl4ProofsA64.P3.ScBudgetTopA
 import Fl4SpecA64.Ext.SchedTail
 import Fl4SpecA64.Init
 import Fl4ProofsA64.P3.ScChooseA
-import Fl4ProofsA64.P3.SpecFrameSchedA
 
 /-!
 Local next-domain writes and silent IPI dispatch. [J] `NdOKA` relates
@@ -242,7 +241,7 @@ theorem writeDomainGlobalA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     let τ := {σ with
       domainIndex := index
       domainTime := if o = 16#u64 then v.bv else σ.domainTime}
-    YieldQueueRelA (st := st) Z m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ := by
+    YieldQueueRelA (st := st) Z m κ s' τ ∧ MFrDA (st := st) Z m s s' σ τ := by
   let addr := wa (L.ksb s) o
   let s' := L.wr s addr v
   let τ := {σ with
@@ -255,10 +254,12 @@ theorem writeDomainGlobalA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [value]
     have : 224 ≤ ksSizeA := by unfold ksSizeA; decide
     omega
-  have insideN : SKsA (L.ksb s) addr := by
-    unfold SKsA; rw [value]; left; omega
-  have W : WritesIn st s s' (SWrA (st := st) Z s) :=
-    (writesIn_wr align).mono fun _ e => Or.inl (e ▸ insideN)
+  have insideN : SKsA (L.ksb s) addr ∨ DomW (L.ksb s) addr := by
+    unfold SKsA DomW; rw [value]; omega
+  have W : WritesIn st s s' (MWrDA (st := st) Z m σ s) :=
+    (writesIn_wr align).mono fun _ e => by
+      subst e
+      exact insideN.elim (fun h => Or.inl (Or.inr (Or.inl h))) Or.inr
   have nK (c : U64) (hc : c ∈ Z.Cs) (k : U64) (hk : k.val < 4288) (ha : k.val % 8 = 0) :
       L.mem s' (L.nodeAt s c k) = L.mem s (L.nodeAt s c k) := by
     have cl : c.val < 128 := by
@@ -336,9 +337,8 @@ theorem writeDomainGlobalA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         have outside := hold.scp.ks_out (hold.scCoreFoot hc).2
         change addr.val = (scCoreA c).val at eq
         rcases outside with h | h <;> omega)).trans (hold.scCore c hc)
-  obtain ⟨states, mcp, links⟩ := yieldQueueFrameA (σ' := τ) H.sched H.states H.mcp H.links rfl
-    (W.mono fun _ w => Or.inr w)
-  exact ⟨⟨⟨R, RdA.of_eq H.sched.rd rfl rfl rfl⟩, states, mcp, links⟩, MFrA.of_sw rfl W⟩
+  obtain ⟨states, mcp, links⟩ := yieldQueueFrameDA (σ' := τ) H.sched H.states H.mcp H.links rfl W
+  exact ⟨⟨⟨R, RdA.of_eq H.sched.rd rfl rfl rfl⟩, states, mcp, links⟩, ⟨W, SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩⟩
 
 
 
@@ -349,7 +349,7 @@ theorem next_domain_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ) (N : NdOKA (st := st) s σ) :
     sched.next_domain st s ⦃ s' => ∃ τ,
       fl4NextDomain (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
-      YieldQueueRelA (st := st) Z m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ ⦄ := by
+      YieldQueueRelA (st := st) Z m κ s' τ ∧ MFrDA (st := st) Z m s s' σ τ ⦄ := by
   refine WP.spec_mono (next_domain_wordsA N) ?_
   rintro s' ⟨i, d, w, index, ⟨p, hp, p0, rfl, hw⟩, rfl⟩
   have aIdx : layout.ks.DOM_SCHED_IDX = 24#u64 := by unfold layout.ks.DOM_SCHED_IDX; rfl
@@ -365,7 +365,7 @@ theorem next_domain_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (by rw [aDom]; decide) (by rw [aDom]; decide) 0#u64 (by intro; rfl) i.val
   obtain ⟨R5, F5⟩ := writeDomainGlobalA R4 (o := layout.ks.DOMAIN_TIME)
     (by rw [aTime]; decide) (by rw [aTime]; decide) w (fun e => ((by decide : (16#u64 : U64) ≠ 8#u64) (aTime.symm.trans e)).elim) i.val
-  refine ⟨_, ?_, R5, (((F1.trans F2 rfl rfl).trans F3 rfl rfl).trans F4 rfl rfl).trans F5 rfl rfl⟩
+  refine ⟨_, ?_, R5, (((F1.transA F2 rfl rfl).trans F3 rfl rfl).trans F4 rfl rfl).trans F5 rfl rfl⟩
   rw [fl4NextDomain_unitA]
   dsimp only
   rw [hp, ← index]
@@ -417,17 +417,203 @@ theorem choose_new_thread_stepsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     exact stay (fun hz => zero (eq.2 hz))
 
 
-/-- The spec's domain-schedule position and table are kept (with `SchedFrameA`, what the `domain` premises of the
-selector may assume of the state they are asked at). -/
-structure DomKeepA (σ σ' : State Unit) : Prop where
-  index : σ'.domainIndex = σ.domainIndex
-  start : σ'.domainStartIndex = σ.domainStartIndex
-  table : σ'.domainList = σ.domainList
+/-- The concrete domain-schedule words (position, start and table, all in the kernel-state header after
+`DOMAIN_TIME`) are kept: what the `domain` premises of the selector may also assume. -/
+structure DomWordsA (s s' : S) : Prop where
+  ksb : L.ksb s' = L.ksb s
+  cpu : L.cpu s' = L.cpu s
+  word : ∀ b : U64, Aligned b → (L.ksb s).val + 24 ≤ b.val → b.val < (L.ksb s).val + 224 → L.mem s' b = L.mem s b
 
-theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := ⟨rfl, rfl, rfl⟩
+theorem DomWordsA.refl (s : S) : DomWordsA (st := st) s s := ⟨rfl, rfl, fun _ _ _ _ => rfl⟩
 
-theorem DomKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : DomKeepA σ1 σ2) (h2 : DomKeepA σ2 σ3) : DomKeepA σ1 σ3 :=
-  ⟨h2.index.trans h1.index, h2.start.trans h1.start, h2.table.trans h1.table⟩
+theorem DomWordsA.trans {s s1 s2 : S} (h1 : DomWordsA (st := st) s s1) (h2 : DomWordsA (st := st) s1 s2) :
+    DomWordsA (st := st) s s2 :=
+  ⟨h2.ksb.trans h1.ksb, h2.cpu.trans h1.cpu,
+    fun b a lo hi => (h2.word b a (by rw [h1.ksb]; exact lo) (by rw [h1.ksb]; exact hi)).trans (h1.word b a lo hi)⟩
+
+private theorem domKsValA {k off : U64} (fit : k.val + ksSizeA ≤ 2 ^ 64) (h : off.val < 224) :
+    (core.num.U64.wrapping_add k off).val = k.val + off.val := by
+  unfold ksSizeA at fit
+  rw [wa_valm]
+  omega
+
+/-- The domain-advance prefix writes leave the table words alone. -/
+private theorem domPrefixTableA {s : S} (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0)
+    (cpu : (L.cpu s).val < 128) (i : U64) {b : U64} (ba : b.val % 8 = 0)
+    (lo : (L.ksb s).val + 192 ≤ b.val) (hi : b.val < (L.ksb s).val + 224) :
+    L.mem (nextDomainPrefixA (st := st) s i) b = L.mem s b := by
+  have v24 := domKsValA (off := layout.ks.DOM_SCHED_IDX) fit (by simp [layout.ks.DOM_SCHED_IDX])
+  have v40 := domKsValA (off := layout.ks.WORK_UNITS) fit (by simp [layout.ks.WORK_UNITS])
+  have e24 : (layout.ks.DOM_SCHED_IDX).val = 24 := by simp [layout.ks.DOM_SCHED_IDX]
+  have e40 : (layout.ks.WORK_UNITS).val = 40 := by simp [layout.ks.WORK_UNITS]
+  have vn := nodeAt_valSc (s := s) (c := L.cpu s) (o := layout.node.REPROGRAM) fit cpu
+    (by simp [layout.node.REPROGRAM])
+  have er : (layout.node.REPROGRAM).val = 56 := by simp [layout.node.REPROGRAM]
+  unfold nextDomainPrefixA domainWriteA
+  dsimp only
+  simp only [LawfulStore.nodeA, L.cpu_wr, L.ksb_wr, nodeAt_of_ksb (L.ksb_wr _ _ _)]
+  rw [L.mem_wr_ne, L.mem_wr_ne, L.mem_wr_ne]
+  all_goals first
+    | (unfold Aligned; omega)
+    | omega
+
+private theorem domReadsA {x y : S}
+    (h : ∀ off : U64, 192 ≤ off.val → off.val < 224 → off.val % 8 = 0 →
+      L.mem x (core.num.U64.wrapping_add (L.ksb x) off) = L.mem y (core.num.U64.wrapping_add (L.ksb y) off))
+    {i : U64} (hi : i < layout.NUM_DOMAIN_SCHEDULES) :
+    sched.dom_sched_duration st x i = sched.dom_sched_duration st y i ∧
+    sched.dom_sched_domain st x i = sched.dom_sched_domain st y i := by
+  have two : (layout.NUM_DOMAIN_SCHEDULES).val = 2 := by
+    simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
+  have : i.val = 0 ∨ i.val = 1 := by
+    have : i.val < layout.NUM_DOMAIN_SCHEDULES.val := hi
+    omega
+  have cases : i = 0#u64 ∨ i = 1#u64 := by
+    rcases this with e | e
+    · exact Or.inl (UScalar.eq_of_val_eq (by simp [e]))
+    · exact Or.inr (UScalar.eq_of_val_eq (by simp [e]))
+  have table : layout.ks.DOM_SCHEDULE = ok 192#u64 := by
+    unfold layout.ks.DOM_SCHEDULE layout.WORD
+    rfl
+  have get (z : S) (off : U64) : obj.ks_get st z off = ok (L.mem z (core.num.U64.wrapping_add (L.ksb z) off)) :=
+    eq_of_spec_fd (obj.ks_get.spec z off)
+  rcases cases with rfl | rfl <;>
+    refine ⟨?_, ?_⟩ <;>
+    simp only [sched.dom_sched_duration, sched.dom_sched_domain, table, lift, bind_ok, get] <;>
+    exact congrArg ok (h _ (by decide) (by decide) (by decide))
+
+/-- `NdOKA.keep` asking only for the words `NdOKA` reads: the schedule position (24), start (32) and table
+`[192, 224)`; `WORK_UNITS` (40) and the other global words may change. -/
+theorem NdOKA.keepR {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
+    (D : DomKeepA σ σ1) (hk : L.ksb s1 = L.ksb s) (hc : L.cpu s1 = L.cpu s)
+    (hw : ∀ b : U64, Aligned b → DomW (L.ksb s) b → L.mem s1 b = L.mem s b) (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64)
+    (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) : NdOKA (st := st) s1 σ1 := by
+  have head (off : U64) (lo : off.val = 24 ∨ off.val = 32 ∨ 192 ≤ off.val) (hi : off.val < 224)
+      (a8 : off.val % 8 = 0) :
+      L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) off) = L.mem s (core.num.U64.wrapping_add (L.ksb s) off) := by
+    rw [hk]
+    have v := domKsValA fit hi
+    exact hw _ (by unfold Aligned; omega) (by unfold DomW; omega)
+  have index : domIndexWordA (st := st) s1 = domIndexWordA (st := st) s :=
+    head _ (by simp [layout.ks.DOM_SCHED_IDX]) (by simp [layout.ks.DOM_SCHED_IDX]) (by simp [layout.ks.DOM_SCHED_IDX])
+  have start : domStartWordA (st := st) s1 = domStartWordA (st := st) s :=
+    head _ (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
+  refine ⟨by rw [index, D.index]; exact H.index, by rw [start, D.start]; exact H.start, ?_,
+    by rw [start]; exact H.startBound, by rw [D.table]; exact H.dom⟩
+  intro i hi
+  obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
+  have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
+  have al1 : (L.ksb s1).val % 8 = 0 := by rw [hk]; exact al
+  have cpu1 : (L.cpu s1).val < 128 := by rw [hc]; exact cpu
+  have now := domReadsA (st := st) (x := s1) (y := s) (fun off lo h a => head off (Or.inr (Or.inr lo)) h a) hi
+  have pk (z : S) (j : U64) : L.ksb (nextDomainPrefixA (st := st) z j) = L.ksb z := by
+    unfold nextDomainPrefixA domainWriteA
+    simp only [L.ksb_wr]
+  have pre := domReadsA (st := st) (x := nextDomainPrefixA (st := st) s1 i)
+    (y := nextDomainPrefixA (st := st) s i) (fun off lo h a => by
+      rw [pk, pk]
+      have v := domKsValA fit h
+      have v1 := domKsValA fit1 h
+      rw [domPrefixTableA fit1 al1 cpu1 i (by rw [v1]; omega) (by rw [v1]; omega) (by rw [v1]; omega),
+        domPrefixTableA fit al cpu i (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)]
+      exact head off (Or.inr (Or.inr lo)) h a) hi
+  exact ⟨p, d, w, by rw [D.table]; exact hp, hd, hw, now.1.trans r1, pre.2.trans r2, pre.1.trans r3⟩
+
+
+/-- (record edit #8b-B1) A domain-schedule word is a header word `wa k o` (`o < 224`) of its block. -/
+theorem DomW.wa_exists {k b : U64} (fit : k.val + ksSizeA ≤ 2 ^ 64) (h : DomW k b) :
+    ∃ o : U64, o.val < 224 ∧ core.num.U64.wrapping_add k o = b := by
+  have hksz : ksSizeA = 788736 := rfl
+  unfold DomW at h
+  have e : (⟨BitVec.ofNat 64 (b.val - k.val)⟩ : U64).val = b.val - k.val := by
+    show (BitVec.ofNat 64 _).toNat = _
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  refine ⟨⟨BitVec.ofNat 64 (b.val - k.val)⟩, by rw [e]; omega, ?_⟩
+  exact UScalar.eq_of_val_eq (by rw [wa_valm, e]; rw [Nat.mod_eq_of_lt (by omega)]; omega)
+
+/-- (record edit #8b-B1) `NdOKA.keepR` from the scheduler relation at the earlier state (its block base is aligned and
+fits, its core is a kernel core): what a step off the domain-schedule words (`DomW`) keeps. -/
+theorem NdOKA.keepS {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s1 : S} {σ σ1 : State Unit}
+    (H : SchedSRN st Z m κ s σ) (N : NdOKA (st := st) s σ) (D : DomKeepA σ σ1) (hk : L.ksb s1 = L.ksb s)
+    (hc : L.cpu s1 = L.cpu s) (hw : ∀ b : U64, Aligned b → DomW (L.ksb s) b → L.mem s1 b = L.mem s b) :
+    NdOKA (st := st) s1 σ1 := by
+  obtain ⟨n, -, hn, hcs⟩ := H.csN
+  exact N.keepR D hk hc hw H.ksFit H.ksb_al (lt_of_lt_of_le ((hcs _).1 H.sch.cpuCs) hn)
+
+/-- `NdOKA` follows from `NdOKA` at an earlier state when the spec position and table and the concrete domain
+words are kept. -/
+theorem NdOKA.keep {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
+    (D : DomKeepA σ σ1) (W : DomWordsA (st := st) s s1) (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64)
+    (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) : NdOKA (st := st) s1 σ1 :=
+  H.keepR D W.ksb W.cpu (fun b a h => W.word b a (by unfold DomW at h; omega) (by unfold DomW at h; omega)) fit al cpu
+
+/-- (record edit #8b-B) **`NdOKA` from the boot schedule words**: position and start `0`, entry 0 =
+`(0, 2^56 - 1)`, entry 1 = `(0, 0)`, the spec at `initASt`'s schedule. -/
+theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
+    (hi : σ.domainIndex = 0) (hst : σ.domainStartIndex = 0) (hl : σ.domainList = [(0, -1), (0, 0)])
+    (w24 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 24#u64) = 0#u64)
+    (w32 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 32#u64) = 0#u64)
+    (w192 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 192#u64) = 0#u64)
+    (w200 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 200#u64) = 72057594037927935#u64)
+    (w208 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 208#u64) = 0#u64)
+    (w216 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 216#u64) = 0#u64)
+    (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) :
+    NdOKA (st := st) s σ := by
+  have a24 : layout.ks.DOM_SCHED_IDX = 24#u64 := by unfold layout.ks.DOM_SCHED_IDX; rfl
+  have a32 : layout.ks.DOM_SCHED_START = 32#u64 := by unfold layout.ks.DOM_SCHED_START; rfl
+  have idx : domIndexWordA (st := st) s = 0#u64 := by unfold domIndexWordA; rw [a24]; exact w24
+  have start : domStartWordA (st := st) s = 0#u64 := by unfold domStartWordA; rw [a32]; exact w32
+  have two : (layout.NUM_DOMAIN_SCHEDULES).val = 2 := by
+    simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
+  refine ⟨by rw [idx, hi]; rfl, by rw [start, hst]; rfl, ?_, ?_, ?_⟩
+  rotate_left
+  · rw [start]
+    show (0#u64 : U64).val < layout.NUM_DOMAIN_SCHEDULES.val
+    rw [two]; decide
+  · intro e he
+    rw [hl] at he
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl <;> rfl
+  intro i hlt
+  have table : layout.ks.DOM_SCHEDULE = ok 192#u64 := by
+    unfold layout.ks.DOM_SCHEDULE layout.WORD
+    rfl
+  have get (z : S) (off : U64) : obj.ks_get st z off = ok (L.mem z (core.num.U64.wrapping_add (L.ksb z) off)) :=
+    eq_of_spec_fd (obj.ks_get.spec z off)
+  have pk (j : U64) : L.ksb (nextDomainPrefixA (st := st) s j) = L.ksb s := by
+    unfold nextDomainPrefixA domainWriteA
+    simp only [L.ksb_wr]
+  have pre (j : U64) (off : U64) (lo : 192 ≤ off.val) (h : off.val < 224) (a8 : off.val % 8 = 0) :
+      L.mem (nextDomainPrefixA (st := st) s j)
+        (core.num.U64.wrapping_add (L.ksb (nextDomainPrefixA (st := st) s j)) off) =
+      L.mem s (core.num.U64.wrapping_add (L.ksb s) off) := by
+    rw [pk]
+    have v := domKsValA fit h
+    exact domPrefixTableA fit al cpu j (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
+  have : i.val = 0 ∨ i.val = 1 := by
+    have : i.val < layout.NUM_DOMAIN_SCHEDULES.val := hlt
+    omega
+  have cases : i = 0#u64 ∨ i = 1#u64 := by
+    rcases this with e | e
+    · exact Or.inl (UScalar.eq_of_val_eq (by simp [e]))
+    · exact Or.inr (UScalar.eq_of_val_eq (by simp [e]))
+  have o00 : core.num.U64.wrapping_add 192#u64 (core.num.U64.wrapping_mul 0#u64 16#u64) = 192#u64 := by decide
+  have o01 : core.num.U64.wrapping_add (192#u64 : U64) 8#u64 = 200#u64 := by decide
+  have o10 : core.num.U64.wrapping_add 192#u64 (core.num.U64.wrapping_mul 1#u64 16#u64) = 208#u64 := by decide
+  have o11 : core.num.U64.wrapping_add (208#u64 : U64) 8#u64 = 216#u64 := by decide
+  rcases cases with rfl | rfl
+  · refine ⟨(0, -1), 0#u64, 72057594037927935#u64, by rw [hl]; rfl, by decide, by decide, ?_, ?_, ?_⟩
+    · simp only [sched.dom_sched_duration, table, lift, bind_ok, get, o00, o01, w200]
+    · simp only [sched.dom_sched_domain, table, lift, bind_ok, get, o00]
+      rw [pre _ 192#u64 (by decide) (by decide) (by decide), w192]
+    · simp only [sched.dom_sched_duration, table, lift, bind_ok, get, o00, o01]
+      rw [pre _ 200#u64 (by decide) (by decide) (by decide), w200]
+  · refine ⟨(0, 0), 0#u64, 0#u64, by rw [hl]; rfl, by decide, by decide, ?_, ?_, ?_⟩
+    · simp only [sched.dom_sched_duration, table, lift, bind_ok, get, o10, o11, w216]
+    · simp only [sched.dom_sched_domain, table, lift, bind_ok, get, o10]
+      rw [pre _ 208#u64 (by decide) (by decide) (by decide), w208]
+    · simp only [sched.dom_sched_duration, table, lift, bind_ok, get, o10, o11]
+      rw [pre _ 216#u64 (by decide) (by decide) (by decide), w216]
 
 /-- The domain row and architecture reads are consumed at the actual
 choose-new phase. If domain time is zero, root selection sees the domain
@@ -437,14 +623,14 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar)
     (N : σ.domainTime = 0 → NdOKA (st := st) s σ)
     (roots : ∀ s1 σ1,
-      YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 → SchedFrameA σ σ1 →
+      YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrDA (st := st) Z m s s1 σ σ1 →
       JAtZAX (L := L) AR Z s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     sched.schedule_choose_new_thread st ar s a ⦃ r => ∃ τ Q writes,
       fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
       P.rootWrites a r.2 (L.cpu s).val writes ∧
       YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
-        m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+        m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ ⦄ := by
   unfold sched.schedule_choose_new_thread sched.domain_time
   rw [eq_of_spec_fd (obj.ks_get.spec s _), bind_ok,
     show layout.ks.DOMAIN_TIME = 16#u64 from by unfold layout.ks.DOMAIN_TIME; rfl]
@@ -455,29 +641,19 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
   change (Std.bind (if word = 0#u64 then sched.next_domain st s else ok s)
     (fun s' => sched.choose_thread st ar s' a)) ⦃ _ ⦄
   have choose (s1 : S) (σ1 : State Unit) (R : YieldQueueRelA (st := st) Z m κ s1 σ1)
-      (frame : MFrA (st := st) Z m s s1 σ σ1)
+      (frame : MFrDA (st := st) Z m s s1 σ σ1)
       (domain : (NonDet.when (σ.domainTime = 0) (fl4NextDomain layout.NUM_DOMAIN_SCHEDULES.val)) σ =
         ({((), σ1)}, False)) :
       sched.choose_thread st ar s1 a ⦃ r => ∃ τ Q writes,
         fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
         P.rootWrites a r.2 (L.cpu s).val writes ∧
         YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
-          m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
-    have stepped : SchedFrameA σ σ1 := by
-      by_cases z : σ.domainTime = 0
-      · rw [NonDet.when, if_pos z] at domain
-        exact (inferInstance : SPresInst (fl4NextDomain (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val)).pres σ ((), σ1)
-          (by rw [domain]; exact Set.mem_singleton _)
-      · rw [NonDet.when, if_neg z] at domain
-        have e : σ1 = σ :=
-          (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst domain))).2.symm
-        rw [e]
-        exact PreO.refl σ
-    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame stepped
+          m κ r.1 τ ∧ MFrDA (st := st) Z m s r.1 σ τ ⦄ := by
+    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame
     refine WP.spec_mono (choose_thread_refinesA R J P V I (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
     rintro r ⟨τ, Q, abs, trace, related, after⟩
     rw [frame.wr.2.1] at trace
-    refine ⟨τ, Q, _, ?_, trace, related, frame.trans after rfl rfl⟩
+    refine ⟨τ, Q, _, ?_, trace, related, frame.transA after rfl rfl⟩
     unfold fl4ChooseNewThread
     rw [nd_gets_bindSc, nd_bind_oneSc domain]
     exact abs
@@ -487,7 +663,7 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     rintro s1 ⟨σ1, abs, R, frame⟩
     exact choose s1 σ1 R frame (by rw [NonDet.when, if_pos (wordEq.1 h)]; exact abs)
   · rw [if_neg h, bind_ok]
-    exact choose s σ H (MFrA.refl _ _ _ _) (by rw [NonDet.when, if_neg (mt wordEq.2 h)]; rfl)
+    exact choose s σ H (MFrDA.refl _ _ _ _) (by rw [NonDet.when, if_neg (mt wordEq.2 h)]; rfl)
 
 theorem send_pending_silentA (s : S) (a : A)
     (lo : L.mem s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING) = 0#u64)

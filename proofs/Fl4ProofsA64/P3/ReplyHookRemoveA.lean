@@ -4,6 +4,7 @@ is blocked on this reply). The reply stack shrinks (`of_schedWrSN`); the donatio
 
 [P] `hA`, `hCs`; [S] `h1`. New module.
 -/
+import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.ReplyHookRecvA
 import Fl4ProofsA64.P3.ReplyHookStallA
@@ -229,7 +230,8 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
           (J7LA st (J7R2A st ar ipa)) r.1 a σ' m ∧
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
         (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
-        L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧ (∀ c ∈ Z.C, p ∉ stack' c) ⦄ := by
+        L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧ (∀ c ∈ Z.C, p ∉ stack' c) ∧
+        Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
   have blk := J.replyRemove_blkA (ar := ar) hA hH
   have rvi : objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r => RunVcpuInv st H.tcbs r.2.1 ⦄ :=
     Fl4ProofsA64.P1.fin_reply.rvi hA s a p false true J.blkA (show p ∈ H.replies from hH) (J.tcbs ▸ J.runVcpu)
@@ -462,7 +464,8 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     rw [optRef_ne hne] at hrb'
     cases hrb'
   exact ⟨ha, σ1, Q', R', stack', hsp, ha ▸ J', J.sigW_osKeepA w, kb, w.2.1, F,
-    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp), hz, iso.1⟩
+    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp), hz, iso.1,
+    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
 
 end
 

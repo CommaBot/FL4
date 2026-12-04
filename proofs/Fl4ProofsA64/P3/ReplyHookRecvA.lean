@@ -108,7 +108,8 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
           (J7LA st (J7R2A st ar ipa)) r.1 a σ' m ∧
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
         (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
-        L.mem r.1 (Endp.rTcbA p) = 0#u64 ⦄ := by
+        L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧
+        Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
   have rvi : objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r => RunVcpuInv st H.tcbs r.2.1 ⦄ :=
     Fl4ProofsA64.P1.fin_reply.rvi hA s a p false true J.blkA (show p ∈ H.replies from hH) (J.tcbs ▸ J.runVcpu)
   obtain ⟨t, et⟩ : ∃ t, L.mem s (Endp.rTcbA p) = t := ⟨_, rfl⟩
@@ -298,10 +299,10 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
   have inv : LoopInvA σ2 m n := by
     have I0 : LoopInvA σ m n := ⟨J.sinv, J.sidle, J.sact⟩
     have R1 : RefK σ (updK σ (specPtr t) (.tcb { x with tcbFault := none })) := by
-      refine ⟨rfl, fun q => ?_⟩
+      refine ⟨rfl, fun q => ?_, fun g => g.updA (specPtr t) _ fun _ _ _ e => by cases e⟩
       show RefObjA (σ.kheap q) (Function.update σ.kheap (specPtr t) (some (.tcb { x with tcbFault := none })) q)
       by_cases e0 : q = specPtr t
-      · subst e0; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+      · subst e0; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
       · rw [Function.update_of_ne e0]; exact .same _
     have I1 := I0.refK R1
     exact hinv m n I1 (I1.offCur hk1 (Or.inl h3))
@@ -343,7 +344,8 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     rw [optRef_ne hne] at hrb'
     cases hrb'
   exact ⟨ha, σ2, Q', R', hsp, ha ▸ J', J.sigW_osKeepA w, kb, w.2.1, F,
-    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz⟩
+    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz,
+    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
 
 end
 

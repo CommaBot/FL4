@@ -34,7 +34,7 @@ theorem QKeepA.of_stUpdA {σ : Fl4SpecA64.State Unit} {t : ObjRef} {x : Tcb} {ts
   refine ⟨fun p y hy => ?_, fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun p y k hp => ⟨y, k, stUpd_back hp (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
-    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), id⟩⟩
+    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), id⟩, ⟨rfl, rfl, rfl⟩⟩
   by_cases e : p = t
   · subst e
     have h2 : (stUpdA σ p x ts).kheap p = some (.tcb { x with tcbState := ts }) := by simp [setObjA]
@@ -60,6 +60,11 @@ theorem SIdleA.stUpdA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n :
       rw [hk]
       try rfl
     · simp only [stUpdA, setObjA, Function.update_of_ne e]
+  f7 := fun y k hy => h.f7 y k (stUpd_back hy (fun _ e => by cases e))
+  idleSlot := fun c hc => (idleVtSameA (by simp [stUpdA, setObjA, Function.update_of_ne (hne c hc)])
+    (h.idleSlot c hc) (h.idleBound c hc)).1
+  idleBound := fun c hc => (idleVtSameA (by simp [stUpdA, setObjA, Function.update_of_ne (hne c hc)])
+    (h.idleSlot c hc) (h.idleBound c hc)).2
 
 /-- **`of_restartCurA`'s `hnvm` at a kernel entry** (no [J]): `SActA.f2` (the current thread is running, restarting,
 inactive or idle) and `EpStateRel`'s state code. -/

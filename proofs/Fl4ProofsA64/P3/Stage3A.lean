@@ -47,6 +47,7 @@ import Fl4ProofsA64.P3.EpReplyStackA
 import Fl4ProofsA64.P3.FinVsXA
 import Fl4ProofsA64.P3.ScTimeA
 import Fl4ProofsA64.P1.S1aR2Contract
+import Fl4ProofsA64.P3.ScDomainA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -227,6 +228,13 @@ structure SIdleA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat)
   f4 : ∀ y k, σ.kheap Fl4SpecA64.idleScPtr = some (.schedContext y k) → y.scReplies = []
   f5 : ∀ p y k, σ.kheap p = some (.schedContext y k) → y.scTcb = some σ.idleThread → p = Fl4SpecA64.idleScPtr
   f6 : NoIdleCapA σ m n
+  /-- (record edit #8b) [J] `idle_sc_ptr`'s SC is active and its head refill is ready. -/
+  f7 : ∀ y k, σ.kheap Fl4SpecA64.idleScPtr = some (.schedContext y k) →
+    Fl4SpecA64.scActive y = true ∧ (Fl4SpecA64.refillHd y).rTime ≤ σ.curTime
+  /-- (record edit #8b) [J] Every core's idle thread has the null cap in slot 1 (`tcb_vtable`). -/
+  idleSlot : ∀ c < n, vtCapA σ (m.idleThreadOf c) = some .nullCap
+  /-- (record edit #8b) [J] Every core's idle thread has no VCPU. -/
+  idleBound : ∀ c < n, vcpuOfA σ (m.idleThreadOf c) = none
 
 /-- **F1–F2** [J] (Architect 15:06Z, widened; delete-hooks contract §47): a pending `switchThread u` names neither the
 current nor the idle thread (F1), and the current thread is a TCB running, restarting, inactive or idle (F2).
@@ -237,13 +245,42 @@ structure SActA (σ : Fl4SpecA64.State Unit) : Prop where
   f2 : ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
     (x.tcbState = .running ∨ x.tcbState = .restart ∨ x.tcbState = .inactive ∨ x.tcbState = .idleThreadState)
 
-/-- `SIdleA` depends on the heap and the idle thread only. -/
+theorem vtCapA_tcbI {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : σ.kheap t = some (.tcb x)) : vtCapA σ t = some x.tcbVtable := by
+  unfold vtCapA; rw [h]; rfl
+
+theorem vcpuOfA_tcbI {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : σ.kheap t = some (.tcb x)) : vcpuOfA σ t = x.tcbArch.tcbVcpu := by
+  unfold vcpuOfA; rw [h]
+
+/-- (record edit #8b) The idle slot-1 / VCPU facts of one thread across a step that keeps its vtable cap and VCPU. -/
+theorem idleVtKeepA {σ σ' : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x y : Fl4SpecA64.Tcb}
+    (hx : σ.kheap t = some (.tcb x)) (hy : σ'.kheap t = some (.tcb y)) (ev : y.tcbVtable = x.tcbVtable)
+    (ec : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu) (h : vtCapA σ t = some .nullCap) (b : vcpuOfA σ t = none) :
+    vtCapA σ' t = some .nullCap ∧ vcpuOfA σ' t = none := by
+  rw [vtCapA_tcbI hx] at h; rw [vcpuOfA_tcbI hx] at b
+  rw [vtCapA_tcbI hy, vcpuOfA_tcbI hy, ev, ec]
+  exact ⟨h, b⟩
+
+/-- (record edit #8b) The same for a thread whose heap object is unchanged. -/
+theorem idleVtSameA {σ σ' : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} (e : σ'.kheap t = σ.kheap t)
+    (h : vtCapA σ t = some .nullCap) (b : vcpuOfA σ t = none) :
+    vtCapA σ' t = some .nullCap ∧ vcpuOfA σ' t = none := by
+  unfold vtCapA vcpuOfA at *; rw [e]; exact ⟨h, b⟩
+
+/-- `SIdleA` depends on the heap and the idle thread only, and on a current time that does not go back. -/
 theorem SIdleA.congr {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SIdleA σ m n)
-    (hk : σ'.kheap = σ.kheap) (hi : σ'.idleThread = σ.idleThread) : SIdleA σ' m n where
+    (hk : σ'.kheap = σ.kheap) (hi : σ'.idleThread = σ.idleThread) (ht : σ.curTime ≤ σ'.curTime) :
+    SIdleA σ' m n where
   f3 := fun c hc => by rw [hk]; exact h.f3 c hc
   f4 := fun y k hy => h.f4 y k (by rw [← hk]; exact hy)
   f5 := fun p y k hy he => h.f5 p y k (by rw [← hk]; exact hy) (by rw [← hi]; exact he)
   f6 := h.f6.of_eq fun sl => by unfold specCapAtA; rw [hk]
+  f7 := fun y k hy => by
+    obtain ⟨a, b⟩ := h.f7 y k (by rw [← hk]; exact hy)
+    exact ⟨a, BitVec.le_trans b ht⟩
+  idleSlot := fun c hc => (idleVtSameA (by rw [hk]) (h.idleSlot c hc) (h.idleBound c hc)).1
+  idleBound := fun c hc => (idleVtSameA (by rw [hk]) (h.idleSlot c hc) (h.idleBound c hc)).2
 
 /-- `SActA` depends on the heap, the action and the two threads only. -/
 theorem SActA.congr {σ σ' : Fl4SpecA64.State Unit} (h : SActA σ) (hk : σ'.kheap = σ.kheap)
@@ -405,6 +442,11 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   activeReplyScs : ActRepA σ
   /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
   bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
+  /-- [J] (record edit #8b-B1, Architect 04:04Z item 5) The concrete domain-schedule words (position, start and the
+  two-entry table in the kernel-state block) match the spec's `domainIndex`, `domainStartIndex` and `domainList`:
+  `NdOKA` (`P3/ScDomainA`), entries in domain `0`. Kept by every step off the words `DomW` with the spec's schedule
+  kept (`NdOKA.keepS`; `QKeepA.dom`); the domain advance of `schedule` (`next_domain`, frame `MFrDA`) re-establishes it. -/
+  domOK : Sched.NdOKA (st := st) s σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -751,6 +793,26 @@ theorem VcpuStateSnapA.empty (m : U64 → U64) (σ : Fl4SpecA64.State Unit) : Vc
   ⟨fun _ h => h.elim⟩
 
 end rec6
+
+/-- (record edit #8b) The current idle thread has the null cap in slot 1. -/
+theorem JStage3A.idleSlot_curA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) (hc : m.curCore < n) :
+    vtCapA σ σ.idleThread = some .nullCap := by
+  rw [show σ.idleThread = m.idleThreadOf m.curCore from J.sinv.view]
+  exact J.sidle.idleSlot _ hc
+
+/-- (record edit #8b) The current idle thread has no VCPU. -/
+theorem JStage3A.idleBound_curA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) (hc : m.curCore < n) :
+    vcpuOfA σ σ.idleThread = none := by
+  rw [show σ.idleThread = m.idleThreadOf m.curCore from J.sinv.view]
+  exact J.sidle.idleBound _ hc
 
 end
 

@@ -66,7 +66,8 @@ theorem qkeep : QKeepA σ σ' := by
   refine ⟨fun p y h => ?_, fun _ x h => ⟨x, F.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ x h => ⟨x, F.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ y k h => ⟨y, k, F.back h (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
-    fun _ y h => ⟨y, F.back h (fun _ e => by cases e), id⟩⟩
+    fun _ y h => ⟨y, F.back h (fun _ e => by cases e), id⟩,
+    ⟨congrArg (·.domainIndex) F.eq, congrArg (·.domainStartIndex) F.eq, congrArg (·.domainList) F.eq⟩⟩
   obtain ⟨x, hx, e⟩ := F.tcbBack h
   rcases e with rfl | ⟨f, rfl⟩
   · exact ⟨_, hx, rfl⟩
@@ -340,6 +341,11 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
         exact ⟨y, hy⟩
       rpos := fun p y k hy => J.sinv.rpos p y k (F.back hy (fun _ e => by cases e))
       irqN := F.irqA J.sinv.irqN }
+  have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc
+    obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc
+    obtain ⟨y, hy, e | ⟨f, e⟩⟩ := F.tcb hx <;> subst y <;>
+      exact idleVtKeepA hx hy rfl rfl (J.sidle.idleSlot c hc) (J.sidle.idleBound c hc)
   have sidle : SIdleA σ' m n :=
     { f3 := fun c hc => by
         obtain ⟨x, hx, h⟩ := J.sidle.f3 c hc
@@ -347,7 +353,12 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
         exact ⟨y, hy, e.trans h⟩
       f4 := fun y k hy => J.sidle.f4 y k (F.back hy (fun _ e => by cases e))
       f5 := fun p y k hy h => J.sidle.f5 p y k (F.back hy (fun _ e => by cases e)) (by rw [← eidle]; exact h)
-      f6 := J.sidle.f6.of_eq HS.specCapAt }
+      f6 := J.sidle.f6.of_eq HS.specCapAt
+      f7 := fun y k hy => by
+        rw [show σ'.curTime = σ.curTime by rw [F.eq]]
+        exact J.sidle.f7 y k (F.back hy (fun _ e => by cases e))
+      idleSlot := fun c hc => (idleVt c hc).1
+      idleBound := fun c hc => (idleVt c hc).2 }
   have sact : SActA σ' :=
     { f1 := fun u hu => by rw [ecur, eidle]; exact J.sact.f1 u (eact ▸ hu)
       f2 := by

@@ -5,13 +5,14 @@ P3 (AArch64, delete hooks W2): **`delete_asid` at the loop record** and the VSpa
   `VsSpecA` / `ClrViewA` step;
 * `poolZeroR2A`: A64 P1's R2 part of `J7` across FL4's zero of an active pool word (`S1aR2.clearing`);
 * **`delete_asid_recA`**: `vspace.delete_asid` at `JStage3TA` (the unified record at the loop's ghosts, a new hardware
-  root), `DStateA`, `ParentAdjA` and `ZombieTcbNoVcpuA`.
+  root), `DStateA`, `ParentAdjA`, `ZombieTcbNoVcpuA` and `Std6KeepA` (`Std6A.vsZeroA`).
 
 Named premises as `P3/FinHookPtA`'s (`BufOffTabA` [J] through `hbf`, `ArchKeepsA`, `ArchPlat`, `DelArchA` [P]). New module.
 -/
 import Fl4ProofsA64.P3.DelPoolKeepA
 import Fl4ProofsA64.P3.FinHookFrameA
 import Fl4ProofsA64.P1.S1aR2FinRoot
+import Fl4ProofsA64.P3.DelRec6A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -91,7 +92,7 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
         (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → VsZ st (L.ksb s) Pt s r.1) ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
-      J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
+      J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ∧ Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
   refine WP.spec_mono (delete_asid_jA hA K Da J.toJEntTA D.sub h16 hroot hcur hsplit) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
@@ -101,7 +102,8 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     subst eσ
     exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl, fun _ _ _ _ => VsZ.refl _, fun Rj' h => by
         obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J.j7
-        exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, h Pt Ub vr link R⟩⟩
+        exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, h Pt Ub vr link R⟩,
+      fun _ h => h⟩
   · subst e
     have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
       rw [and_maskA asid 9 _ rfl]; rfl
@@ -140,7 +142,9 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     obtain ⟨D', J', hPA', hZT', osk', J7f⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) jx
       (VsSpecA.of_poolVmA hk hvm) (ClrViewA.of_poolVmA hk hvm) hdr R'
     exact ⟨σ', hw', hmem, D', fun y hy => osk'.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
-      fun _ _ vr link => VsZ.wr0 vr.al (vr.al _ (vsW_pageA link hpS hi)), J7f⟩
+      fun _ _ vr link => VsZ.wr0 vr.al (vr.al _ (vsW_pageA link hpS hi)), J7f,
+      fun sub h => Std6A.vsZeroA J h sub (fun _ _ _ link => vsW_pageA link hpS hi) (VsSpecA.of_poolVmA hk hvm)
+        (fun _ _ _ h' => (ClrViewA.of_poolVmA hk hvm).data h')⟩
 
 end
 

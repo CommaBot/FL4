@@ -144,7 +144,7 @@ theorem LoopInvA.restartTailA {σ : State Unit} {m : McState} {n : Nat} (h : Loo
   obtain ⟨c, hc, hm⟩ := mem_bindA.1 hm
   have R3 : RefK σ c.2 := ifCondRefillUnblockCheck_refK _ _ _ _ c hc
   have h3 := h.refK R3
-  obtain ⟨x3, hx3, ex3⟩ := (R3.2 t).tcbF hk
+  obtain ⟨x3, hx3, ex3⟩ := (R3.2.1 t).tcbF hk
   have cur3 : c.2.curThread = σ.curThread := by rw [R3.1]
   have idle3 : c.2.idleThread = σ.idleThread := by rw [R3.1]
   have ok3 : EnqOkA c.2 m n t := ⟨by rw [cur3]; exact o.cur, o.idles, x3, hx3, by rw [ex3.1, hr]; rfl⟩
@@ -153,7 +153,7 @@ theorem LoopInvA.restartTailA {σ : State Unit} {m : McState} {n : Nat} (h : Loo
 /-- Replacing an endpoint keeps the invariants. -/
 theorem LoopInvA.updEp {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n) {p : ObjRef} {y y' : Endpoint}
     (hk : σ.kheap p = some (.endpoint y)) : LoopInvA (Notif.updK σ p (.endpoint y')) m n := by
-  refine h.refK ⟨rfl, fun q => ?_⟩
+  refine h.refK ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.endpoint y')) q)
   by_cases e : q = p
   · subst e; rw [Function.update_self, hk]; exact .ep _ _
@@ -162,7 +162,7 @@ theorem LoopInvA.updEp {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA �
 /-- Replacing a reply object keeps the invariants. -/
 theorem LoopInvA.updReply {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n) {p : ObjRef} {y y' : Reply}
     (hk : σ.kheap p = some (.reply y)) : LoopInvA (Notif.updK σ p (.reply y')) m n := by
-  refine h.refK ⟨rfl, fun q => ?_⟩
+  refine h.refK ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.reply y')) q)
   by_cases e : q = p
   · subst e; rw [Function.update_self, hk]; exact .reply _ _

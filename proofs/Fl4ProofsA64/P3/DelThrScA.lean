@@ -383,7 +383,7 @@ theorem JStage3TA.thrSc_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
           have p8 : (layout.reply.PREV).val = 8 := by unfold layout.reply.PREV; rfl
           exact ⟨one _ (by omega) (by omega), one _ (by omega) (by omega)⟩
         · obtain ⟨y, hy, e⟩ := Rp1 _ _ _ hz
-          obtain ⟨y', hy', e'⟩ := (K2.2 _).scF hy
+          obtain ⟨y', hy', e'⟩ := (K2.2.1 _).scF hy
           exact ⟨y', k, hy', e'.2.1.trans e⟩
         · obtain ⟨z0, hz0, -⟩ := J.ep.reply r hr
           obtain ⟨o, ho, -, o2⟩ := END.re _ _ hz0

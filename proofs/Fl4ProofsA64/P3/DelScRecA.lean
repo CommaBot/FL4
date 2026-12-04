@@ -6,6 +6,7 @@ notification loses its SC and a pending yielder is told the consumed time.
 
 Premises: [P] `hA`, `hCs`, `hmax`, `htu`; [S] `h1`. New module.
 -/
+import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelScChainA
 import Fl4ProofsA64.P3.DelRvVrA
@@ -720,7 +721,8 @@ theorem JStage3TA.scFin_recA {ipa : U64}
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
         OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        Std6KeepA st Z H OS Bf s σ r.2.1 σ' ⦄ := by
   have hpS : p ∈ H.scs := by rw [J.scs]; exact hp
   have hp0 := J.scNZ p hp
   have hcc := J.curCore_lt hCs
@@ -821,7 +823,8 @@ theorem JStage3TA.scFin_recA {ipa : U64}
     rfl
   obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA bk H5 inv nsw F Qk END.toG hsub reply ⟨xh, kh, hxh⟩ (fun _ _ => rfl)
   exact ⟨e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', Ac', _, m1, m2, m3, m4, m5, J', osk, w.1, w.2.1, F,
-    fun t ht => twS t ht 3664#u64 (by simp) (by simp) (by simp)⟩
+    fun t ht => twS t ht 3664#u64 (by simp) (by simp) (by simp),
+    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
 
 end
 

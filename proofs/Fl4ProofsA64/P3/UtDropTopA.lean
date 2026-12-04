@@ -162,8 +162,11 @@ theorem utDrop_sidleA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n :
     split at g
     case isTrue => cases g
     case isFalse => exact g
+  have vt : ∀ c < n, vtCapA (Fl4SpecA64.detype D σ) (m.idleThreadOf c) = some .nullCap ∧
+      vcpuOfA (Fl4SpecA64.detype D σ) (m.idleThreadOf c) = none := fun c hc =>
+    idleVtSameA (detype_keptA σ (hi c hc)) (h.idleSlot c hc) (h.idleBound c hc)
   refine ⟨fun c hc => ?_, fun y k hy => h.f4 y k (kept _ _ hy), fun p y k hy he => h.f5 p y k (kept _ _ hy) he,
-    fun sl => ?_⟩
+    fun sl => ?_, fun y k hy => h.f7 y k (kept _ _ hy), fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
   · show ∃ x, (Fl4SpecA64.detype D σ).kheap (m.idleThreadOf c) = some (.tcb x) ∧ x.tcbState = .idleThreadState
     rw [detype_keptA σ (hi c hc)]
     exact h.f3 c hc
@@ -564,10 +567,11 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       nullOrig := utDrop_nullOrigA J.nullOrig
       sidle := utDrop_sidleA J.sidle (fun c hc => C.idleOf c (lt_of_lt_of_le hc (Fact.out)))
       curVcpuNone := J.curVcpuNone
+      domOK := { J.domOK with }
       ipcSorted := (J.ipcSorted.mono (Set.image_mono (show dropSetA D E ⊆ E from fun _ h => h.1))
         (Set.image_mono (show dropSetA D N ⊆ N from fun _ h => h.1))).of_q
-        (QKeepA.of_back fun _ _ h => (detype_someA.1 h).2)
-      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_back fun _ _ h => (detype_someA.1 h).2)
+        (QKeepA.of_back (fun _ _ h => (detype_someA.1 h).2) ⟨rfl, rfl, rfl⟩)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_back (fun _ _ h => (detype_someA.1 h).2) ⟨rfl, rfl, rfl⟩)
       bufVs := fun b ⟨bp, hbp, e⟩ => by
         have eP : utVsPtA st (dropSetA D Pp) Tb Lv s = utVsPtA st Pp Tb Lv s := by
           unfold utVsPtA

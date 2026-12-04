@@ -54,14 +54,16 @@ theorem setCap_provA' {P : Cap → Prop} {c : Cap} (hc : P c) (cte : CslotPtr) {
     · rw [k2, Function.update_of_ne e] at hq
       exact Or.inr ⟨x, hq, ha⟩
 
-/-- **F3–F6 across a slot-only spec step** with cap provenance. -/
-theorem SIdleA.provA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (HS : SpecSlotA σ σ')
-    (C : CapProvA (NoIdleCapV m n) σ σ') : SIdleA σ' m n := by
-  refine h.slotA HS fun sl a hs => ?_
+/-- **A spec cap of a slot after a slot-only step**: `P`, or the slot's old cap, given that provenance for the slot's
+object. -/
+theorem specCapAtA_provAtA {σ σ' : State Unit} (HS : SpecSlotA σ σ') (W : WfKeepA σ σ') {P : Prop} {sl : CslotPtr}
+    {a : Cap} (C : ∀ o', σ'.kheap sl.1 = some o' → capOf o' sl.2 = some a →
+      P ∨ ∃ o, σ.kheap sl.1 = some o ∧ capOf o sl.2 = some a)
+    (hs : specCapAtA σ' sl = some a) : P ∨ specCapAtA σ sl = some a := by
   obtain ⟨o', k1, hc⟩ := specCapAtA_of_capOf hs
-  rcases C.2 sl.1 o' k1 sl.2 a hc with hp | ⟨o, k0, h0⟩
-  · exact Or.inr hp
-  left
+  rcases C o' k1 hc with hp | ⟨o, k0, h0⟩
+  · exact Or.inl hp
+  right
   rcases HS.kh sl.1 with e' | ⟨r, cs, cs', e1, e2⟩ | ⟨y, y', e1, e2, -⟩
   · unfold specCapAtA at hs ⊢; rwa [← e']
   · rw [k0] at e1; rw [k1] at e2; cases e1; cases e2
@@ -71,7 +73,7 @@ theorem SIdleA.provA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA �
     split at hs
     case isFalse => cases hs
     case isTrue hwf =>
-      obtain ⟨cs2, e3, w3⟩ := (C.1 sl.1 r).1 ⟨cs', k1, hwf⟩
+      obtain ⟨cs2, e3, w3⟩ := (W sl.1 r).1 ⟨cs', k1, hwf⟩
       rw [k0] at e3; cases e3
       rw [if_pos w3]
       exact h0
@@ -80,6 +82,69 @@ theorem SIdleA.provA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA �
     rw [k0]
     exact h0
 
+/-- **F3–F6 across a slot-only spec step** with cap provenance. -/
+theorem SIdleA.provA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (HS : SpecSlotA σ σ')
+    (C : CapProvA (NoIdleCapV m n) σ σ') (hv : IdleSlotNewA σ σ' m n) : SIdleA σ' m n := by
+  refine h.slotA HS (fun sl a hs => ?_) hv
+  rcases specCapAtA_provAtA HS C.1 (P := NoIdleCapV m n a) (fun o' k1 hc => C.2 sl.1 o' k1 sl.2 a hc) hs with g | g
+  · exact Or.inr g
+  · exact Or.inl g
+
+/-- The cap of one slot after a step is the slot's old one; CNode well-formedness is kept. -/
+def SlotProvA (S : CslotPtr) (σ σ' : State Unit) : Prop :=
+  WfKeepA σ σ' ∧ ∀ o', σ'.kheap S.1 = some o' → ∀ a, capOf o' S.2 = some a →
+    ∃ o, σ.kheap S.1 = some o ∧ capOf o S.2 = some a
+
+theorem SlotProvA.of_kheap {S : CslotPtr} {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : SlotProvA S σ σ' :=
+  ⟨WfKeepA.of_kheap h, fun o' hq a hc => ⟨o', by rw [← h]; exact hq, hc⟩⟩
+
+theorem SlotProvA.trans {S : CslotPtr} {σ1 σ2 σ3 : State Unit} (h1 : SlotProvA S σ1 σ2) (h2 : SlotProvA S σ2 σ3) :
+    SlotProvA S σ1 σ3 :=
+  ⟨h1.1.trans h2.1, fun o3 hq a hc => by
+    obtain ⟨o2, hq2, hc2⟩ := h2.2 o3 hq a hc
+    exact h1.2 o2 hq2 a hc2⟩
+
+theorem setCap_slotProvA {S cte : CslotPtr} (ne : cte ≠ S) {c : Cap} {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (setCap (Z := Unit) c cte σ).1) : SlotProvA S σ r.2 := by
+  refine ⟨(setCap_provA' (P := fun _ => True) trivial cte hr).1, fun x hq a ha => ?_⟩
+  obtain ⟨o, o', hk, hσ, hcap, -⟩ := setCap_memA (p := cte.1) (cref := cte.2) hr
+  have k2 : r.2.kheap = Function.update σ.kheap cte.1 (some o') := by rw [hσ]
+  by_cases e : S.1 = cte.1
+  · rw [k2, e, Function.update_self] at hq
+    cases hq
+    rcases hcap _ _ ha with ⟨eb, -⟩ | g
+    · exact absurd (Prod.ext e eb).symm ne
+    · exact ⟨o, by rw [e]; exact hk, g⟩
+  · rw [k2, Function.update_of_ne e] at hq
+    exact ⟨x, hq, ha⟩
+
+theorem IdleSlotNewA.of_slotProvA {σ σ' : State Unit} {m : McState} {n : Nat} (HS : SpecSlotA σ σ')
+    (C : ∀ c < n, SlotProvA (m.idleThreadOf c, tcbCnodeIndex 1) σ σ') : IdleSlotNewA σ σ' m n := fun c hc a ha => by
+  rcases specCapAtA_provAtA HS (C c hc).1 (P := False) (fun o' k1 h => Or.inr ((C c hc).2 o' k1 a h)) ha with g | g
+  · exact g.elim
+  · exact Or.inl g
+
+/-- A slot at a list of `false` bits is no thread's slot 1. -/
+theorem replicate_ne_idx1A (q t : ObjRef) (k : Nat) : (q, List.replicate k false) ≠ ((t, tcbCnodeIndex 1) : CslotPtr) := by
+  intro e
+  have e2 : List.replicate k false = tcbCnodeIndex 1 := congrArg Prod.snd e
+  have h : true ∈ tcbCnodeIndex 1 := by decide
+  rw [← e2] at h
+  simp at h
+
+/-- A slot holding a non-null FL4 cap is no idle thread's slot 1. -/
+theorem SIdleA.neIdleSlotA {σ : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) {th : TypedHeapA}
+    {mem : U64 → U64} (hR : StateRelA th mem σ) {sl : CslotPtr} (hA : AbsSlotA th sl)
+    (hc : capAtA mem (cslotAddrA sl) ≠ .Null) : ∀ c < n, sl ≠ (m.idleThreadOf c, tcbCnodeIndex 1) :=
+  fun c hc' e => specCap_nnA hR hA hc (by rw [e]; exact h.idleSlotCapA hc')
+
+/-- `SIdleA.neIdleSlotA` at the FL4 state's slot read. -/
+theorem SIdleA.neIdleSlotCapA {S : Type} {st : fl4_core_a64.machine.Store S} [L : Fl4ProofsA64.P1.LawfulStore st] {s : S}
+    {σ : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) {th : TypedHeapA} (hR : StateRelA th (L.mem s) σ)
+    {sl : CslotPtr} (hA : AbsSlotA th sl) (hc : Fl4ProofsA64.P1.W7.R.ST.capA st s (cslotAddrA sl) ≠ .Null) :
+    ∀ c < n, sl ≠ (m.idleThreadOf c, tcbCnodeIndex 1) :=
+  h.neIdleSlotA hR hA hc
+
 /-- A cap read from a slot is not an idle cap. -/
 theorem SIdleA.readA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) {sl : CslotPtr} {c : Cap}
     (hr : (c, σ') ∈ (getCap (Z := Unit) sl σ).1) : NoIdleCapV m n c := by
@@ -87,12 +152,16 @@ theorem SIdleA.readA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA �
   exact ⟨fun i hi ec => (h.f6 sl).1 i hi (ec ▸ e), fun b ec => (h.f6 sl).2 b (ec ▸ e)⟩
 
 theorem SIdleA.swapForDeleteA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (HS : SpecSlotA σ σ')
-    {s1 s2 : CslotPtr} (hr : ((), σ') ∈ (capSwapForDelete (Z := Unit) s1 s2 σ).1) : SIdleA σ' m n := by
-  refine h.provA HS ?_
+    {s1 s2 : CslotPtr} (n1' : ∀ c < n, s1 ≠ (m.idleThreadOf c, tcbCnodeIndex 1))
+    (n2' : ∀ c < n, s2 ≠ (m.idleThreadOf c, tcbCnodeIndex 1))
+    (hr : ((), σ') ∈ (capSwapForDelete (Z := Unit) s1 s2 σ).1) : SIdleA σ' m n := by
+  suffices g : CapProvA (NoIdleCapV m n) σ σ' ∧ ∀ c < n, SlotProvA (m.idleThreadOf c, tcbCnodeIndex 1) σ σ' from
+    h.provA HS g.1 (IdleSlotNewA.of_slotProvA HS g.2)
   unfold capSwapForDelete NonDet.when at hr
   split_ifs at hr with hne
   swap
-  · exact CapProvA.of_kheap (by rw [show σ' = σ from congrArg Prod.snd (show ((), σ') = ((), σ) from hr)])
+  · have e : σ'.kheap = σ.kheap := by rw [show σ' = σ from congrArg Prod.snd (show ((), σ') = ((), σ) from hr)]
+    exact ⟨CapProvA.of_kheap e, fun _ _ => SlotProvA.of_kheap e⟩
   obtain ⟨x1, hx1, hr⟩ := mem_bindA.1 hr
   have e1 : x1.2 = σ := getCap_stateA s1 σ x1 hx1
   obtain ⟨x2, hx2, hr⟩ := mem_bindA.1 hr
@@ -107,7 +176,10 @@ theorem SIdleA.swapForDeleteA {σ σ' : State Unit} {m : McState} {n : Nat} (h :
   have pa := setCap_provA' (P := NoIdleCapV m n) n2 _ ha
   obtain ⟨b, hb, hr⟩ := mem_bindA.1 hr
   have pb := setCap_provA' (P := NoIdleCapV m n) n1 _ hb
-  refine (pa.trans pb).trans (CapProvA.of_kheap ?_)
+  suffices k : σ'.kheap = b.2.kheap from
+    ⟨(pa.trans pb).trans (CapProvA.of_kheap k), fun c hc => by
+      refine ((setCap_slotProvA ?_ ha).trans (setCap_slotProvA ?_ hb)).trans (SlotProvA.of_kheap k)
+      all_goals first | exact n1' c hc | exact n2' c hc⟩
   have key : NdK (do
       let slot1P ← NonDet.gets fun s : State Unit => s.cdt s1
       let slot2P ← NonDet.gets fun s : State Unit => s.cdt s2
@@ -127,7 +199,12 @@ theorem SIdleA.swapForDeleteA {σ σ' : State Unit} {m : McState} {n : Nat} (h :
 
 theorem SIdleA.emptySlotA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (HS : SpecSlotA σ σ')
     {sl : CslotPtr} (hr : ((), σ') ∈ (emptySlot (Z := Unit) sl .nullCap σ).1) : SIdleA σ' m n := by
-  refine h.provA HS ?_
+  suffices g : CapProvA (· = .nullCap) σ σ' by
+    refine h.provA HS ⟨g.1, fun q o' hq b a hc => (g.2 q o' hq b a hc).imp_left fun (e : a = .nullCap) => by
+      rw [e]; exact NoIdleCapV.null⟩ fun c _ a ha => ?_
+    rcases specCapAtA_provAtA HS g.1 (P := a = .nullCap) (fun o' k1 hc => g.2 _ o' k1 _ a hc) ha with e | e
+    · exact Or.inr e
+    · exact Or.inl e
   unfold emptySlot at hr
   obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
   have ex : x.2 = σ := getCap_stateA sl σ x hx
@@ -148,14 +225,14 @@ theorem SIdleA.emptySlotA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SId
   obtain ⟨z5, k5, hr⟩ := step (ndk_doExtendedOp _) hr
   obtain ⟨z6, k6, hr⟩ := step (ndk_setOriginal _ _) hr
   obtain ⟨z7, hz7, hr⟩ := mem_bindA.1 hr
-  have p7 := setCap_provA' (P := NoIdleCapV m n) NoIdleCapV.null _ hz7
+  have p7 := setCap_provA' (P := (· = .nullCap)) rfl _ hz7
   have k8 := (ndk_postCapDeletion _ _ _ hr).1
   have k0 : z6.2.kheap = σ.kheap := k6.trans (k5.trans (k4.trans (k3.trans (k2.trans k1))))
   exact (CapProvA.of_kheap k0).trans (p7.trans (CapProvA.of_kheap k8))
 
 theorem SIdleA.setCapZombieA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (HS : SpecSlotA σ σ')
-    {sl : CslotPtr} {c : Cap} (hc : NoIdleCapV m n c) (hr : ((), σ') ∈ (setCap (Z := Unit) c sl σ).1) :
-    SIdleA σ' m n :=
-  h.provA HS (setCap_provA' hc sl hr)
+    {sl : CslotPtr} {c : Cap} (hc : NoIdleCapV m n c) (ne : ∀ i < n, sl ≠ (m.idleThreadOf i, tcbCnodeIndex 1))
+    (hr : ((), σ') ∈ (setCap (Z := Unit) c sl σ).1) : SIdleA σ' m n :=
+  h.provA HS (setCap_provA' hc sl hr) (IdleSlotNewA.of_slotProvA HS fun i hi => setCap_slotProvA (ne i hi) hr)
 
 end Fl4ProofsA64.P3
