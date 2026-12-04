@@ -576,7 +576,9 @@ theorem JStage3TA.scFin_schedA
   -- the relations of the yield step, back from the start
   have Y1 : ScKeepYA σ σ1 := ⟨fun q z h => by
     obtain ⟨y, hy, o, rfl⟩ := F1.keep.tcb q z h
-    exact ⟨_, hy, rfl, rfl, rfl, rfl⟩, S1.sc⟩
+    exact ⟨_, hy, rfl, rfl, rfl, rfl⟩, fun q x k hx => by
+      obtain ⟨y, hy, e, -⟩ := S1.sc q x k hx
+      exact ⟨y, hy, e⟩⟩
   have Y03 : ScKeepYA σ σ3 := Y1.trans (Y2.trans Y3)
   have words : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem s3 (wa t K) = L.mem s (wa t K) := by

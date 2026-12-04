@@ -61,7 +61,7 @@ theorem UtCnStepIA.back {σ σ' : State Unit} (H : UtCnStepIA σ σ') {p : ObjRe
   · rw [h] at e2; exact absurd (Option.some.inj e2) (hk r cs')
 
 theorem UtCnStepIA.sched {σ σ' : State Unit} (H : UtCnStepIA σ σ') : SchedSameA σ σ' := by
-  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
+  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls, H.time, H.cons⟩
   have hk : ∀ r cs, ko ≠ .cnode r cs := fun r cs e => by
     rcases hko with ⟨x, e'⟩ | ⟨y, k, e'⟩ <;> rw [e'] at e <;> cases e
   exact ⟨fun h => H.back h hk, fun h => H.keep h hk⟩

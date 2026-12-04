@@ -306,6 +306,13 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
     obtain ⟨y, hy, e | ⟨f, e⟩⟩ := F.tcb hx <;> subst y <;> exact ⟨_, hy, rfl, rfl⟩
   have tcbB : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x) ∧ y.tcbState = x.tcbState :=
     fun p y hy => by obtain ⟨x, hx, e | ⟨f, e⟩⟩ := F.tcbBack hy <;> subst y <;> exact ⟨_, hx, rfl⟩
+  have CF := CurFactsA.back (σ := σ) (σ' := σ') ⟨J.sinv.zc, J.sinv.rlsRun, J.sinv.curScReady⟩
+    (fun t ht => by rw [erl] at ht; exact ht) (by rw [F.eq]) ecsc (by rw [F.eq])
+    (fun p y hy => by obtain ⟨x, hx, e | ⟨f, e⟩⟩ := F.tcbBack hy <;> subst y <;> exact ⟨x, hx, rfl⟩)
+    (fun p x hx _ => by
+      obtain ⟨y, hy, e, -⟩ := tcbS p x hx
+      exact ⟨y, hy, fun r => by rw [e]; exact r⟩)
+    (fun y k hy => ⟨y, F.back hy (fun _ e => by cases e), fun a => ⟨a, id⟩⟩)
   have sinv : SInvXA σ' m n :=
     { mc := J.sinv.mc
       view := by unfold McView; rw [eidle]; exact J.sinv.view
@@ -340,6 +347,9 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
         obtain ⟨y, hy, -⟩ := tcbS _ x hx
         exact ⟨y, hy⟩
       rpos := fun p y k hy => J.sinv.rpos p y k (F.back hy (fun _ e => by cases e))
+      zc := CF.1
+      rlsRun := CF.2.1
+      curScReady := CF.2.2
       irqN := F.irqA J.sinv.irqN }
   have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
     intro c hc

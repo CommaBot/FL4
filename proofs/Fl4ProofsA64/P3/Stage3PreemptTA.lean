@@ -736,7 +736,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ)
-    (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
+    (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (hE : CurEntryA σ)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
       JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
@@ -768,13 +768,15 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       vcur := by rw [eτ']; rfl
       cdt := cdt
       orig := orig }
-  have SSm : SchedSameA σ τ :=
-    { kh := fun q ko _ => by rw [kh]
+  have SSm : SchedSameA σ { τ with curTime := σ.curTime, consumedTime := σ.consumedTime } :=
+    { kh := fun q ko _ => by show τ.kheap q = some ko ↔ σ.kheap q = some ko; rw [kh]
       cur := by rw [eτ']; rfl
       idle := by rw [eτ']; rfl
       csc := by rw [eτ']; rfl
       rq := by rw [eτ']; rfl
-      rls := by rw [eτ']; rfl }
+      rls := by rw [eτ']; rfl
+      time := rfl
+      cons := rfl }
   have SSz : SSzA σ τ := fun q y k h => ⟨y, by rw [← kh]; exact h⟩
   -- the two node words
   have hc0 := J.sq.cur
@@ -930,7 +932,30 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
   have idle : IdleNoFaultA m τ := fun c hc => by
     obtain ⟨y, hy, hf⟩ := J.idleNoFault c hc
     exact ⟨y, by rw [kh]; exact hy, hf⟩
-  have sinv : SInvXA τ m n := J.sinv.of_spec SSm (by rw [eτ']; rfl) (SpecIrqA.of_eq J.sinv.irqN kh irqN)
+  have ecs : τ.curSc = σ.curSc := by rw [eτ']; rfl
+  have ers : τ.releaseQueue = σ.releaseQueue := by rw [eτ']; rfl
+  have hmono : σ.curTime ≤ τ.curTime := by rw [eτ']; exact BitVec.le_trans V C
+  have sinv0 : SInvXA { τ with curTime := σ.curTime, consumedTime := σ.consumedTime } m n :=
+    J.sinv.of_spec SSm (by rw [eτ']; rfl) (SpecIrqA.of_eq J.sinv.irqN kh irqN)
+  have sinv : SInvXA τ m n :=
+    { sinv0 with
+      zc := fun t x hx e hr => by
+        rw [kh] at hx
+        rw [ecs] at e
+        rw [ers] at hr
+        by_cases hc0 : σ.consumedTime = 0
+        · exact absurd hr ((hE hc0).2 t x hx e)
+        · exact absurd (J.sinv.zc t x hx e hr) hc0
+      rlsRun := fun t ht => by
+        rw [ers] at ht
+        obtain ⟨x, hx, hr⟩ := J.sinv.rlsRun t ht
+        exact ⟨x, by rw [kh]; exact hx, hr⟩
+      curScReady := fun hc y k hy a => by
+        rw [ecs, kh] at hy
+        by_cases hc0 : σ.consumedTime = 0
+        · exact refillReady_monoA ((hE hc0).1 y k hy a) hmono
+        · exact refillReady_monoA (J.sinv.curScReady hc0 y k hy a) hmono
+      irqN := SpecIrqA.of_eq J.sinv.irqN kh irqN }
   have hirqW : ∀ j : U64, j.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) j) = L.mem s (irqStAddrA (L.ksb s) j) := by
     intro j hj
     have eI : irqStAddrA (L.ksb s) j = irqWordA (L.ksb s) j := rfl

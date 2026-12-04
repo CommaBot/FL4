@@ -89,7 +89,7 @@ theorem UtCnStepA.qkeep {σ σ' : State Unit} (H : UtCnStepA σ σ') : QKeepA σ
     fun p y hp => ⟨y, hb p _ (fun _ _ e => by cases e) hp, id⟩, H.domk⟩
 
 theorem UtCnStepA.sched {σ σ' : State Unit} (H : UtCnStepA σ σ') : SchedSameA σ σ' := by
-  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
+  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls, H.time, H.cons⟩
   have hk : ∀ r cs, ko ≠ .cnode r cs := fun r cs e => by
     rcases hko with ⟨x, e'⟩ | ⟨y, k, e'⟩ <;> rw [e'] at e <;> cases e
   exact ⟨fun h => H.back h hk, fun h => H.keep h hk⟩

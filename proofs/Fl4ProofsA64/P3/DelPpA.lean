@@ -113,6 +113,7 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (s0 : S)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
+    (hE : ∀ σ : State Unit, ValidMachineTimeA σ → CurEntryA σ)
     (hAr : ∀ (s : S) (a : A) (hw : HwRootA), AR a hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 hw ⦄)
     (hirq : ∀ (a : A) (σ : State Unit) (hw : HwRootA), AR a hw → Clock a σ.machineState →
       ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
@@ -144,7 +145,7 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     exact ⟨⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, T⟩, fun y hy => osk.capA hy⟩
   · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
     have har : AR a hw := J.j.1.ar
-    refine WP.spec_mono (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V (hC σ V) (hNow σ) (hAr s a hw har)) ?_
+    refine WP.spec_mono (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V (hC σ V) (hNow σ) (hE σ V) (hAr s a hw har)) ?_
     rintro ⟨s', a'⟩ ⟨σ1, h1, J1, k, V1, Cl1, osk, kb, cpu⟩
     obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt hFx
     exact ⟨σ1, h1, ⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, V1, Cl1⟩, k⟩

@@ -130,11 +130,49 @@ theorem IdleRdyA.updA {σ : State Unit} (h : IdleRdyA σ) (p : ObjRef) (o : Kern
   · rw [Function.update_of_ne e] at g
     exact h y n g
 
+theorem refillReady_iffA {t : Time} {r : Refill} : refillReady t r = true ↔ r.rTime ≤ t := by
+  simp [refillReady, refillReady']
+
+/-- (record edit #8b-C2, item 11) Both ready-head facts: `idle_sc_ptr`'s and the current SC's (`CurRdyA`). -/
+def RdyA (σ : State Unit) : Prop := IdleRdyA σ ∧ CurRdyA σ
+
+/-- An update of an object to a non-SC object keeps both. -/
+theorem RdyA.updNs {σ : State Unit} (h : RdyA σ) (p : ObjRef) (o : KernelObject)
+    (hn : ∀ y n, o ≠ .schedContext y n) : RdyA { σ with kheap := Function.update σ.kheap p (some o) } := by
+  refine ⟨h.1.updA p o (fun _ y n e => absurd e (hn y n)), fun hc y k hy a => ?_⟩
+  change Function.update σ.kheap p (some o) σ.curSc = _ at hy
+  by_cases e : σ.curSc = p
+  · rw [e, Function.update_self] at hy
+    exact absurd (Option.some.inj hy) (hn y k)
+  · rw [Function.update_of_ne e] at hy
+    exact h.2 hc y k hy a
+
+/-- An update of an SC that keeps its activity and keeps a ready head ready keeps both. -/
+theorem RdyA.updSc {σ : State Unit} (h : RdyA σ) {p : ObjRef} {y y' : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext y n)) (hm : y'.scRefillMax = y.scRefillMax)
+    (hr : (refillHd y).rTime ≤ σ.curTime → (refillHd y').rTime ≤ σ.curTime) :
+    RdyA { σ with kheap := Function.update σ.kheap p (some (.schedContext y' n)) } := by
+  refine ⟨h.1.updA p _ fun ep z k e => by cases e; exact hr (h.1 y n (by rw [← ep]; exact hk)), fun hc y1 k hy a => ?_⟩
+  change Function.update σ.kheap p (some (.schedContext y' n)) σ.curSc = _ at hy
+  by_cases e : σ.curSc = p
+  · rw [e, Function.update_self] at hy
+    obtain ⟨rfl, rfl⟩ : y' = y1 ∧ n = k := by
+      have := Option.some.inj hy
+      injection this with h1 h2
+      exact ⟨h1, h2⟩
+    have a0 : scActive y = true := by
+      have : scActive y' = scActive y := by show activeSc _ = activeSc _; rw [hm]
+      rw [← this]; exact a
+    have h0 := h.2 hc y n (by rw [e]; exact hk) a0
+    exact refillReady_iffA.2 (hr (refillReady_iffA.1 h0))
+  · rw [Function.update_of_ne e] at hy
+    exact h.2 hc y1 k hy a
+
 /-- Only notifications and refill lists change (and the timer flag); (record edit #8b) a ready `idle_sc_ptr` head
-stays ready. -/
+stays ready; (item 11) so does the current SC's, with time consumed. -/
 def RefK (σ σ' : State Unit) : Prop :=
   σ' = { σ with kheap := σ'.kheap, reprogramTimer := σ'.reprogramTimer } ∧ (∀ p, RefObjA (σ.kheap p) (σ'.kheap p)) ∧
-    (IdleRdyA σ → IdleRdyA σ')
+    (RdyA σ → RdyA σ')
 
 theorem RefK.refl (σ : State Unit) : RefK σ σ := ⟨rfl, fun _ => .same _, id⟩
 
@@ -221,8 +259,7 @@ theorem RefK.updSc {σ : State Unit} {p : ObjRef} {y y' : SchedContext} {n : Nat
     (hk : σ.kheap p = some (.schedContext y n)) (h : ScEqLA y y')
     (hr : (refillHd y).rTime ≤ σ.curTime → (refillHd y').rTime ≤ σ.curTime) :
     RefK σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y' n)) } := by
-  refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun ep z k e => by
-    cases e; exact hr (g y n (by rw [← ep]; exact hk))⟩
+  refine ⟨rfl, fun q => ?_, fun g => g.updSc hk h.2.2.1 hr⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.schedContext y' n)) q)
   by_cases e : q = p
   · subst e; rw [Function.update_self, hk]; exact .sc _ _ _ h
@@ -514,6 +551,8 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
     | sc => rfl
     | ep => rfl
     | reply => rfl
+  have RD : RdyA σ' := R.2.2 ⟨fun z j g => (h.sidle.f7 z j g).2, h.sinv.curScReady⟩
+  have hcons : σ'.consumedTime = σ.consumedTime := by rw [e]
   have S := h.sinv
   refine
     { sinv :=
@@ -554,6 +593,11 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
           rpos := fun p y k hy a => by
             obtain ⟨y0, hy0, e⟩ := scB p y k hy
             exact e.2.2.2 (S.rpos p y0 k hy0 (by unfold scActive at a ⊢; rw [← e.2.2.1]; exact a))
+          zc := ZeroConsA.back S.zc (fun t ht => by rw [hrls] at ht; exact ht) hcons hcsc
+            (fun t x' h0 => by obtain ⟨x, hx, ee⟩ := (R.2.1 t).tcbB h0; exact ⟨x, hx, ee.2.1.symm⟩)
+          rlsRun := RlsRunA.back S.rlsRun (fun t ht => by rw [hrls] at ht; exact ht)
+            (fun t x hx _ => by obtain ⟨y, hy, ee⟩ := tcbF t x hx; exact ⟨y, hy, fun r => by rw [ee.1]; exact r⟩)
+          curScReady := RD.2
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi k hk => ?_⟩, fun irq hi o b c ho hc => ?_,
@@ -583,7 +627,7 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
           f7 := fun y k hy => by
             obtain ⟨y0, hy0, e⟩ := scB _ y k hy
             have a := h.sidle.f7 y0 k hy0
-            refine ⟨?_, R.2.2 (fun z j g => (h.sidle.f7 z j g).2) y k hy⟩
+            refine ⟨?_, (RD.1) y k hy⟩
             have a1 := a.1
             unfold scActive at a1 ⊢
             rw [e.2.2.1]; exact a1
@@ -675,6 +719,16 @@ theorem LoopInvA.queueE {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
             · exact (hP _ a).2.2
           rls := fun t ht => by rw [hrls] at ht; rw [hk]; exact S.rls t ht
           rpos := by rw [hk]; exact S.rpos
+          zc := ZeroConsA.back S.zc (fun t ht => by rw [hrls] at ht; exact ht) (by rw [e]) hcsc
+            (fun t x' h0 => ⟨x', by rw [hk] at h0; exact h0, rfl⟩)
+          rlsRun := RlsRunA.back S.rlsRun (fun t ht => by rw [hrls] at ht; exact ht)
+            (fun t x hx _ => ⟨x, by rw [hk]; exact hx, id⟩)
+          curScReady := fun hc y k hy a => by
+            rw [hk, hcsc] at hy
+            have htm : σ'.curTime = σ.curTime := by rw [e]
+            have hcc : σ'.consumedTime = σ.consumedTime := by rw [e]
+            rw [htm]
+            exact S.curScReady (by rw [← hcc]; exact hc) y k hy a
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi k hk' => ?_⟩, fun irq hi o b c ho hc => ?_,
@@ -761,7 +815,7 @@ theorem LoopInvA.removeAndRestart {σ : State Unit} {m : McState} {n : Nat} (h :
   obtain ⟨y', e1⟩ := tcbNtfnDequeue_memA hk hd
   have R1 : RefK σ d.2 := by
     rw [e1]
-    refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updNs p _ fun _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.notification y')) q)
     by_cases e : q = p
     · subst e; rw [Function.update_self, hk]; exact .ntfn _ _
@@ -898,7 +952,7 @@ theorem threadSet_refK (f : Tcb → Tcb) (hf : ∀ x, TcbEqLA x (f x)) (t : ObjR
     obtain ⟨ko, hko, hr2⟩ := setObject_memA h
     have hx := getTcb_kheapA hg
     rw [hr2]
-    refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap t (some (.tcb (f x))) q)
     by_cases e : q = t
     · subst e; rw [Function.update_self, hx]; exact .tcb _ _ (hf x)
@@ -937,7 +991,7 @@ theorem setNotification_refK (p : ObjRef) (y' : Notification) :
     · exact absurd rfl h1
   obtain ⟨a, ea⟩ := hn
   rw [e]
-  refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
+  refine ⟨rfl, fun q => ?_, fun g => g.updNs p _ fun _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.notification y')) q)
   by_cases eq : q = p
   · subst eq; rw [Function.update_self, hgo, ea]; exact .ntfn _ _

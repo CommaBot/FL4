@@ -852,6 +852,18 @@ theorem utDrop_sinvA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : 
     rw [detype_keptA σ (hc.rls t ht)]
     exact h.rls t ht
   rpos := fun p y k hp => h.rpos p y k (detype_someA.1 hp).2
+  zc := (CurFactsA.back (σ := σ) (σ' := Fl4SpecA64.detype D σ) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
+    (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
+    (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).1
+  rlsRun := (CurFactsA.back (σ := σ) (σ' := Fl4SpecA64.detype D σ) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
+    (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
+    (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).2.1
+  curScReady := (CurFactsA.back (σ := σ) (σ' := Fl4SpecA64.detype D σ) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
+    (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
+    (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).2.2
   irqN :=
     { node := by
         refine ⟨⟨h.irqN.node.1.1, fun irq hi => ?_⟩, fun irq hi n' => ?_⟩

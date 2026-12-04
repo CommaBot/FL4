@@ -62,7 +62,7 @@ theorem unbindAllTcbs_stepA {σ : State Unit} {m : McState} {n : Nat} (h : LoopI
     unfold setTcbObjRef at hd
     obtain ⟨z, hz, ez⟩ := threadSet_memA _ _ hd
     rw [ez]
-    exact C.trans (RStepA.tcbSc C.inv hz (by rw [C.idle]; exact hti) none)
+    exact C.trans (RStepA.tcbSc C.inv hz (by rw [C.idle]; exact hti) none (fun h0 => by cases h0))
   unfold setScObjRef at hr
   obtain ⟨y, j, hy, ey⟩ := updateSchedContext_memA _ _ hr
   rw [ey]
@@ -74,10 +74,10 @@ theorem scNtfnUnlink_refKA {σ : State Unit} {p q : ObjRef} {xs : SchedContext} 
     RefK σ (scNtfnLinkStA σ p q xs ns xn b) := by
   refine ⟨rfl, fun r => ?_, fun g => ?_⟩
   rotate_left
-  · have g1 := g.updA q (.notification { xn with ntfnSc := if b then some p else none }) (fun _ _ _ e => by cases e)
-    refine g1.updA p _ fun ep z k e => ?_
-    cases e
-    exact g xs ns (by rw [← ep]; exact hs)
+  · have g1 := g.updNs q (.notification { xn with ntfnSc := if b then some p else none }) (fun _ _ e => by cases e)
+    have pq : p ≠ q := fun e => by rw [e] at hs; rw [hs] at hn; cases hn
+    exact g1.updSc (p := p) (y := xs) (y' := { xs with scNtfn := if b then some q else none }) (n := ns)
+      (by show Function.update σ.kheap q _ p = _; rw [Function.update_of_ne pq]; exact hs) rfl id
   show RefObjA (σ.kheap r) (Function.update (Function.update σ.kheap q (some (.notification
     { xn with ntfnSc := if b then some p else none }))) p (some (.schedContext
     { xs with scNtfn := if b then some q else none } ns)) r)
@@ -101,7 +101,7 @@ theorem scUnbRep_invA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ
     have ne : p ≠ R := fun e => by rw [e, hr] at hk; cases hk
     rw [unbRepStA_cons hl, rscA_of hr]
     have h1 : LoopInvA (updKSc σ R (.reply { xr with replySc := none })) m n := by
-      refine h.refK ⟨rfl, fun q => ?_, fun g => g.updA R _ fun _ _ _ e => by cases e⟩
+      refine h.refK ⟨rfl, fun q => ?_, fun g => g.updNs R _ fun _ _ e => by cases e⟩
       show RefObjA (σ.kheap q) (Function.update σ.kheap R (some (.reply { xr with replySc := none })) q)
       by_cases e : q = R
       · subst e; rw [Function.update_self, hr]; exact .reply _ _
@@ -156,7 +156,7 @@ theorem cancelYieldTo_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State Un
     obtain ⟨z, hz, ez⟩ := threadSet_memA _ _ hr
     refine A.trans ?_
     rw [ez]
-    refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
     show RefObjA (a.2.kheap q) (Function.update a.2.kheap t _ q)
     by_cases e : q = t
     · subst e; rw [Function.update_self, hz]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
@@ -189,7 +189,7 @@ theorem completeYieldTo_refKA {σ : State Unit} {p q : ObjRef} {x : Tcb} {y : Sc
       (messageInfoToData ⟨natToLen 1, 0, 0, 0⟩), ⟨rfl, rfl, rfl, rfl⟩, yield_reply_wordA hz _⟩
   rw [nd_bind_oneSc hrep] at hr
   refine C.trans (RefK.trans ?_ (cancelYieldTo_refKA q hr))
-  refine ⟨rfl, fun u => ?_, fun g => g.updA q _ fun _ _ _ e => by cases e⟩
+  refine ⟨rfl, fun u => ?_, fun g => g.updNs q _ fun _ _ e => by cases e⟩
   show RefObjA ((updKSc σ p (.schedContext y' n)).kheap u)
     (Function.update (updKSc σ p (.schedContext y' n)).kheap q (some (.tcb z)) u)
   by_cases e : u = q
@@ -246,6 +246,16 @@ theorem LoopInvA.inactScA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInv
     by_cases c : sl.1 = p
     · rw [c, here, hk]
     · rw [far _ c]
+  have CF := CurFactsA.back (σ := σ) (σ' := σ') ⟨h.sinv.zc, h.sinv.rlsRun, h.sinv.curScReady⟩
+    (fun t ht => by rw [hrls] at ht; exact ht) (by rw [eσ']; rfl) hcsc (by rw [eσ']; rfl)
+    (fun q y e => ⟨y, tcbB _ _ e, rfl⟩)
+    (fun q x e _ => ⟨x, tcbF _ _ e, id⟩)
+    (fun y k e => by
+      obtain ⟨a, ha, -, -, fa⟩ := scB _ y k e
+      refine ⟨a, ha, fun act => ?_⟩
+      have := fa act
+      subst this
+      exact ⟨act, id⟩)
   have S := h.sinv
   refine
     { sinv :=
@@ -281,6 +291,9 @@ theorem LoopInvA.inactScA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInv
             have e' := e a
             subst e'
             exact S.rpos q y j hy0 a
+          zc := CF.1
+          rlsRun := CF.2.1
+          curScReady := CF.2.2
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi j hj => ?_⟩, fun irq hi o b c ho hc => ?_,

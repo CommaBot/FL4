@@ -56,7 +56,7 @@ theorem unbindTcb_stepA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
     unfold setTcbObjRef at hd
     obtain ⟨z, hz, ez⟩ := threadSet_memA _ _ hd
     rw [ez]
-    exact C.trans (RStepA.tcbSc C.inv hz (by rw [C.idle]; exact hti) none)
+    exact C.trans (RStepA.tcbSc C.inv hz (by rw [C.idle]; exact hti) none (fun h0 => by cases h0))
   unfold setScObjRef at hr
   obtain ⟨y, j, hy, ey⟩ := updateSchedContext_memA _ _ hr
   rw [ey]
@@ -242,7 +242,7 @@ theorem JStage3TA.thrSc_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
         exact ⟨_, hy, rfl, rfl, rfl⟩)
       (fun c hc => by
         obtain ⟨z, k, hz, -⟩ := J.sr.scr.sc c hc
-        obtain ⟨y, hy, e⟩ := S1.sc _ _ _ hz
+        obtain ⟨y, hy, e, -⟩ := S1.sc _ _ _ hz
         exact ⟨z, k, y, hz, hy, e⟩)
     obtain ⟨x1, n1, hk1, hx1⟩ := H1.scr.sc c hc
     have hyw : x1.scYieldFrom = optRefS (L.mem s1 (scYieldFromA c)) := by

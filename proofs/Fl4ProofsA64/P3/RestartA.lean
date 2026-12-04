@@ -495,6 +495,18 @@ theorem SInvXA.restartA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ
     · exact ⟨y, by rw [hkn p ep]; exact e, rfl, fun _ => rfl, fun h => absurd h ep⟩
   have scK : ∀ p y k, (stUpdA σ t x ts).kheap p = some (.schedContext y k) ↔ σ.kheap p = some (.schedContext y k) :=
     fun p y k => ⟨fun e => stUpd_back e (fun _ h => by cases h), fun e => stUpd_keep hk e (fun _ h => by cases h)⟩
+  have CF := CurFactsA.back (σ := σ) (σ' := stUpdA σ t x ts) ⟨h.zc, h.rlsRun, h.curScReady⟩ (fun _ hq => hq) rfl rfl rfl
+    (fun p x' e => by
+      by_cases ep : p = t
+      · subst ep; rw [hkt] at e; cases e; exact ⟨x, hk, rfl⟩
+      · rw [hkn p ep] at e; exact ⟨x', e, rfl⟩)
+    (fun p y e hm => by
+      obtain ⟨y', e', -, f, g⟩ := tcbK p y e
+      refine ⟨y', e', fun hy => ?_⟩
+      by_cases ep : p = t
+      · rw [g ep]; exact hr
+      · rw [f ep]; exact hy)
+    (fun y k e => ⟨y, (scK _ y k).1 (by exact e), fun a => ⟨a, id⟩⟩)
   refine
     { mc := h.mc
       view := h.view
@@ -508,6 +520,9 @@ theorem SInvXA.restartA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ
       rq := fun d p y hy => ?_
       rls := fun y hy => ?_
       rpos := fun p y k e a => h.rpos p y k ((scK p y k).1 e) a
+      zc := CF.1
+      rlsRun := CF.2.1
+      curScReady := CF.2.2
       irqN := h.irqN.updTcbA hk rfl }
   · obtain ⟨y, e⟩ := h.curTcb
     obtain ⟨y', e', -⟩ := tcbK _ y e

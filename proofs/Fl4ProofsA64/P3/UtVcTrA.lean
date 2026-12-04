@@ -86,7 +86,7 @@ theorem vcpuKeep (H : UtVcStepA σ τ) {p : ObjRef} {x : Vcpu} (h : σ.kheap p =
     exact ⟨_, e2, rfl, rfl⟩
 
 theorem sched (H : UtVcStepA σ τ) : SchedSameA σ τ := by
-  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
+  refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls, H.time, H.cons⟩
   have hk : ∀ x, ko ≠ .archObj (.vcpu x) := fun x e => by
     rcases hko with ⟨y, e'⟩ | ⟨y, k, e'⟩ <;> rw [e'] at e <;> cases e
   exact ⟨fun h => H.back h hk, fun h => H.keep h hk⟩
