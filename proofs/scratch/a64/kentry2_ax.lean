@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P3.Stage3KEntryArmsA
 import Fl4ProofsA64.P3.Stage3KEntryChargeA
 import Fl4ProofsA64.P3.Stage3KEntryRestartA
+import Fl4ProofsA64.P3.Stage3KEntryIrqA
 #print axioms Fl4ProofsA64.P3.JStage3A.timestampA
 #print axioms Fl4ProofsA64.P3.budgetSuffA
 #print axioms Fl4ProofsA64.P3.JStage3A.budgetOkA
@@ -41,3 +42,13 @@ import Fl4ProofsA64.P3.Stage3KEntryRestartA
 #print axioms Fl4ProofsA64.P3.JStage3A.of_restartQueuedCurA
 #print axioms Fl4ProofsA64.P3.JStage3A.checkBudgetRestartNoSendA
 #print axioms Fl4ProofsA64.P3.kentryChargeRestartA
+#print axioms Fl4ProofsA64.P3.JStage3A.timerIrq_recA
+#print axioms Fl4ProofsA64.P3.JStage3A.irqP1A
+#print axioms Fl4ProofsA64.P3.JStage3A.irqSignalQuietA
+#print axioms Fl4ProofsA64.P3.JStage3A.irqMsA
+#print axioms Fl4ProofsA64.P3.JStage3A.handleInterruptA
+#print axioms Fl4ProofsA64.P3.Sched.interrupt_serviceA
+#print axioms Fl4ProofsA64.P3.ChargeEntryA.ofExitA
+#print axioms Fl4ProofsA64.P3.ChargeEntryA.ofSchedExitA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.fire_recA
+#print axioms Fl4ProofsA64.P3.JStage3A.resumeA
