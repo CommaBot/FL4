@@ -1956,6 +1956,7 @@ import Fl4ProofsA64.P3.Stage3TimeoutSenderA
 import Fl4ProofsA64.P3.Stage3KEntrySendA
 import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetSysA
+import Fl4ProofsA64.P3.Stage3KEntryFaultA
 import Fl4ProofsA64.P3.Stage3WkKeepA
 import Fl4ProofsA64.P3.Stage3EpWakeFrA
 import Fl4ProofsA64.P3.Stage3WakeInvA

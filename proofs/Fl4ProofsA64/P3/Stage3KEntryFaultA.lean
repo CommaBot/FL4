@@ -183,8 +183,9 @@ private theorem faultBudgetA (hPl : ArchPlat ar)
     syscall.budget_ok st ar s a ⦃ r => ∃ τ, fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m r.2.1 r.2.2 τ ⦄ :=
   WP.spec_mono (I.J.budgetOkSysA I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb
-    (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf)) fun r ⟨τ, h, Q, -⟩ =>
-    ⟨τ, h, stack, Q⟩
+    (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf)) fun r h => by
+    obtain ⟨τ, e, Q, -⟩ := h
+    exact ⟨τ, e, stack, Q⟩
 
 /-- **User exception entry at the record, with `handle_fault` wired** (module docstring). -/
 theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number code : U64) (limit : Nat)
