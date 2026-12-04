@@ -1,5 +1,6 @@
 import Fl4ProofsA64
 import Fl4ProofsA64.P3.Stage3RecvWaitA
+import Fl4ProofsA64.P3.Stage3RecvTmoPushFpA
 
 #print axioms Fl4ProofsA64.P3.regIdxA_capA
 #print axioms Fl4ProofsA64.P3.regIdxA_replyA
@@ -71,3 +72,10 @@ import Fl4ProofsA64.P3.Stage3RecvWaitA
 #print axioms Fl4ProofsA64.P3.Sched.updateConsumed_cscA
 #print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_fault_cscA
 #print axioms Fl4ProofsA64.P3.Endp.receive_from_sender_tmoScA
+#print axioms Fl4ProofsA64.P3.Sched.SchedSRA.blockOutA
+#print axioms Fl4ProofsA64.P3.Endp.blockOnReplyOutA
+#print axioms Fl4ProofsA64.P3.Endp.pushPrefixRelOutA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_noDonFpA
+#print axioms Fl4ProofsA64.P3.Endp.recvSendSelectedNoDonateA
+#print axioms Fl4ProofsA64.P3.Endp.receive_from_senderContTmoA
+#print axioms Fl4ProofsA64.P3.Endp.receive_from_sender_pushTmoFpA
