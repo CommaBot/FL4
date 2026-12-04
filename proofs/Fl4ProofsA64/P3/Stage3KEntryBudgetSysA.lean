@@ -184,6 +184,13 @@ theorem JSyscallA.budgetOkTrueA
   subst this
   exact hs rfl
 
+/-- **`hXv7` from record edit #8b-C's `bufOffOmega`** (`∀ b, BufW Bf b → b ∉ H.omega`): `VrOK.om` puts every word of
+J7's `Pt` (and of `Kt`) inside `H.omega`. Until #8b-C lands, `hXv7` stays a named premise. -/
+theorem hXv7_of_omegaA {H : Heap} {OS : Set U64} {V Ub : Set U64} {kb : U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    (hω : ∀ b, BufW Bf b → b ∉ H.omega) :
+    ∀ Pt, VrOK H.omega H.frame H.scs H.scBits OS V Ub kb Pt → ∀ b, VsR kb Pt b → ¬ BufW Bf b :=
+  fun _ vr b hv hb => hω b hb (vr.om b hv)
+
 end budget
 
 end
