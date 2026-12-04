@@ -6,11 +6,10 @@ the front end's `lookup_extra_caps`, `scExtraHeadA`) has the invocation the arm'
 the spec's epilogue (`epiSpecA`) reach the arm's final state. The spec data are the FL4 data the arm's constructor
 pins (the SC of the invoked cap, the notification of the extra cap, the SC's bound thread).
 
-Also `genLabel_specA` (moved here from `P3/Stage3InvSpecL1A`, statement unchanged).
-
 Named premises: those of the arms (`ScScopeA.sound`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3DispScA
+import Fl4ProofsA64.P3.Stage3InvSpecFrontA
 import Fl4ProofsA64.P3.Stage3InvSpecIpcA
 import Fl4ProofsA64.P3.IpcInvokeDispatchA
 import Fl4ProofsA64.P3.ScDecodeOpA
@@ -23,16 +22,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
   Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64 Classical
 
 noncomputable section
-
-/-- The spec's generic invocation label of an FL4 label whose spec label is `.genInvocationLabel g`. -/
-theorem genLabel_specA {lbl : U64} {g : GenInvocationLabels}
-    (e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel g)) :
-    genInvocationType (specLabelWord (fl4LabelOf lbl.bv)) = g := by
-  rw [e]
-  have e' : invocationType (specLabelWord (.spec (.genInvocationLabel g))) = .genInvocationLabel g :=
-    invocationType_fromEnumA _
-  unfold genInvocationType
-  rw [e']
 
 /-- An SC invocation's perform. -/
 theorem perfSc_memA {blk call don : Bool} {i : SchedContextInvocation} {σ1 σ2 : State Unit} {d : List Data}
