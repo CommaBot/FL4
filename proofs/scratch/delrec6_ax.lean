@@ -8,6 +8,7 @@ import Fl4ProofsA64.P3.DelIrqPostA
 import Fl4ProofsA64.P3.DelStepAsmA
 import Fl4ProofsA64.P3.DelClockA
 import Fl4ProofsA64.P3.Stage3DelTopA
+import Fl4ProofsA64.P3.Stage3DelXSchedValidA
 #print axioms Fl4ProofsA64.P3.Std6A.ksStepA
 #print axioms Fl4ProofsA64.P3.slotKeep_std6A
 #print axioms Fl4ProofsA64.P3.swapHyp_delPA
@@ -70,3 +71,6 @@ import Fl4ProofsA64.P3.Stage3DelTopA
 #print axioms Fl4ProofsA64.P3.JSyscallA.cnodeRvDelSysA
 #print axioms Fl4ProofsA64.P3.JSyscallA.cnodeDeleteA
 #print axioms Fl4ProofsA64.P3.JSyscallA.cnodeRevokeA
+#print axioms Fl4ProofsA64.P3.DelXSV.delXA
+#print axioms Fl4ProofsA64.P3.Sched.replyRemove_schedValid
+#print axioms Fl4ProofsA64.P3.Sched.cancelAllIpc_schedValid

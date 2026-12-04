@@ -2,7 +2,7 @@
 P3 (AArch64, delete hooks, the twin top; contract §84, Architect ruling 03:53Z): **CNode Delete / Revoke at a syscall
 entry**, `JSyscallA → JStage3A` (frozen text `handoff/delh-twintop-stmt.lean`).
 
-* **`DelXSV`**: the loop record `DelXA6` with `SchedValidA`; **`DelWTopA`** / **`DelWxTopA`**: the deletion's `W` / `Wx`
+* **`DelWTopA`** / **`DelWxTopA`**: the deletion's `W` / `Wx`
   (the loop at `J7R2A` / at the relaxed `J7R2tA`, with the time facts `DelPpTimeA`); the Preempted outcome's `Wp` is
   `W`.
 * **`CnodeDelOutA`**: the outcome (twin of `InvPostDA`, ending at `JStage3A`).
@@ -19,6 +19,7 @@ import Fl4ProofsA64.P3.DelPpA
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3RsSiteA
 import Fl4ProofsA64.P3.Stage3SchedValidA
+import Fl4ProofsA64.P3.Stage3DelXSchedValidA
 import Fl4ProofsA64.P1.MdbCnDelArm
 import Fl4ProofsA64.P1.S1aHiDelR
 
@@ -35,12 +36,6 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {Clock : A → Fl4SpecA64.MachineState → Prop}
-
-variable (st) in
-/-- **The loop invariant plus `SchedValidA`** (`DelXSV`; G1's F8 lemmas keep it across the loop's steps). -/
-def DelXSV (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
-  DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s a σ G ∧ SchedValidA σ
 
 variable (st) in
 /-- **`W`** of the deletion's `DelHypsA`: the loop at `J7R2A` with the time facts. -/
