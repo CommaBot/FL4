@@ -326,7 +326,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
   have SSz : SSzA σ σ' := fun p y k h => ⟨y, backK p _ h (fun _ e => by cases e)⟩
   have Qk : QKeepA σ σ' := by
     have h := QKeepA.upd (o' := .tcb x') hk (QObjA.ofTcb rfl)
-    rw [hσ']; exact ⟨h.prio, h.ep, h.ntfn, h.sc, h.rt⟩
+    rw [hσ']; exact ⟨h.prio, h.ep, h.ntfn, h.sc, h.rt, h.dom⟩
   have K : IpcKeepA σ σ' :=
     ⟨fun p y h => by
         obtain ⟨y', h', e⟩ := tcbF p y h
@@ -389,7 +389,23 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
         by_cases e : sl.1 = specPtr t
         · rw [e, atT, hk]
           try rfl
-        · rw [same _ e] }
+        · rw [same _ e]
+      f7 := fun y k h => by
+        have h7 := J'.sidle.f7 y k (backK _ _ h (fun _ e => by cases e))
+        have hT : σ'.curTime = σ.curTime := by rw [hσ']; rfl
+        rw [hT]; exact h7
+      idleSlot := fun c hc => by
+        have h0 := J'.sidle.idleSlot c hc
+        unfold vtCapA at h0 ⊢
+        by_cases e : m.idleThreadOf c = specPtr t
+        · rw [e, atT]; rw [e, hk] at h0; exact h0
+        · rw [same _ e]; exact h0
+      idleBound := fun c hc => by
+        have h0 := J'.sidle.idleBound c hc
+        unfold vcpuOfA at h0 ⊢
+        by_cases e : m.idleThreadOf c = specPtr t
+        · rw [e, atT]; rw [e, hk] at h0; exact h0
+        · rw [same _ e]; exact h0 }
   have runVcpu : RunVcpuInv st Z.T s' := fun u hu h0 => by
     have rvw : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) :=
       tw u hu 3672#u64 (by simp) (by simp) (by simp)
