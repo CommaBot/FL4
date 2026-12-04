@@ -62,9 +62,9 @@ theorem JStage3A.tcbWord_offMwrA {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096
 /-- **`NtfnWaitKeepA`** from `send_ipc_recv_fpA`'s write set: the threads waiting on a notification are not on the
 endpoint (`hdb`: the receiver is), so no `Ep` link or block word of theirs is written. The write set may further
 have reply objects' words and TCB reply words (the reply push of a donating call). -/
-theorem JStage3A.ntfnWait_sendA {t e d : U64} (ht : t ∈ Z.T) (he : e ∈ E) (hd : d ∈ Z.T)
+theorem JStage3A.ntfnWait_sendA {W : Prop} {t e d : U64} (ht : t ∈ Z.T) (he : e ∈ E) (hd : d ∈ Z.T)
     (hdb : L.mem s (Notif.tBlockA d) = e)
-    (w : WritesIn st s s' (fun b => SendFpA st Z.T Rp Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d b ∨
+    (w : WritesIn st s s' (fun b => SendFpA st Z.T Rp Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d W b ∨
       (∃ r ∈ Rp, r.val ≤ b.val ∧ b.val < r.val + 32) ∨ ∃ u ∈ Z.T, b = tReplyA u)) :
     NtfnWaitKeepA Z.T N (L.mem s) (L.mem s') := by
   intro y hy hN
@@ -85,7 +85,7 @@ theorem JStage3A.ntfnWait_sendA {t e d : U64} (ht : t ∈ Z.T) (he : e ∈ E) (h
       have hsz : ObjKindA.size .tcb = 4096 := rfl
       omega
     refine w.mem_eq hal ?_
-    rintro ((c | ⟨r, hr, c⟩ | c | c | c) | ⟨r, hr, c⟩ | ⟨u, hu, c⟩)
+    rintro ((c | ⟨r, hr, c⟩ | ⟨-, c⟩ | c | c) | ⟨r, hr, c⟩ | ⟨u, hu, c⟩)
     · rcases c with c | ⟨u, hu, hub, c⟩ | ⟨r, c⟩ | c
       · have := hP.e.et e he y hy; unfold EW at c; omega
       · have := apart u hu (notE u hu hub)

@@ -24,9 +24,10 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
   {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 variable (st T R Bf Wr) in
-/-- The write set of `send_ipc` from `t` to the waiting receiver `d` of the endpoint `e` (module docstring). -/
-def SendFpA (σ : Fl4SpecA64.State Unit) (s : S) (t e d b : U64) : Prop :=
-  RecvFpA st T Bf s e d b ∨ (∃ r ∈ R, b = rTcbA r) ∨ b = stA t ∨ b = stA d ∨ Wr σ s b
+/-- The write set of `send_ipc` from `t` to the waiting receiver `d` of the endpoint `e` (module docstring); the
+sender's state word only if it may block (`W`: a call or a faulted sender). -/
+def SendFpA (σ : Fl4SpecA64.State Unit) (s : S) (t e d : U64) (W : Prop) (b : U64) : Prop :=
+  RecvFpA st T Bf s e d b ∨ (∃ r ∈ R, b = rTcbA r) ∨ (W ∧ b = stA t) ∨ b = stA d ∨ Wr σ s b
 
 /-- A later segment (its scheduler words taken at its own entry state) stays inside an earlier write set. -/
 theorem WritesIn.schedA (F : SchedFootEA st T E R Bf SR Wr) {σ σ1 : Fl4SpecA64.State Unit} {s s1 s2 : S}
@@ -256,13 +257,14 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
         ((g = false ∧ gr = false) ∨ ∀ e' r dd, xd.tcbState ≠ .blockedOnReceive e' (some r) dd) ∧
         SndRunA σ (specPtr t) xt)) :
     endpoint.send_ipc st ar s a blk call badge g gr cd t e
-      ⦃ r => WritesIn st s r.1 (SendFpA st T R Bf Wr σ s t e d) ⦄ := by
+      ⦃ r => WritesIn st s r.1 (SendFpA st T R Bf Wr σ s t e d (call = true ∨ xt.tcbFault ≠ none)) ⦄ := by
   refine send_ipc_recvContA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb
     he hk hdh hkd hu hrep badge g gr blk call cd hcase ?_
   intro s1 s2 σ2 x2 rep dd σ1 hdT htd hde hS1 hR2 hS2 hWf hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT hfp
   have htd' : specPtr t ≠ specPtr d := fun h => htd (specPtr_inj h)
   have hK2 := SchedKeepA.step hE
-  have h2 : WritesIn st s s2 (SendFpA st T R Bf Wr σ s t e d) := hfp.mono fun _ h => Or.inl h
+  generalize hW : (call = true ∨ xt.tcbFault ≠ none) = W
+  have h2 : WritesIn st s s2 (SendFpA st T R Bf Wr σ s t e d W) := hfp.mono fun _ h => Or.inl h
   have hz2 : SSzA σ σ2 := ssz_of_epStep hE
   unfold sendRecvAfterTransferA sendRecvAfterUnlinkA
   step with obj.Tcb.reply_obj.spec as ⟨i, hi⟩
@@ -273,7 +275,7 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
     (send_recv_reply_fpA hO hF hP hS1 hR2 hW2 hE2 hdT hfr2 htd' hkd1 hkd2 hstd hst2' hrr hq2 i hi)) ?_
   rintro s3 ⟨⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, -⟩, hw3⟩
   have hzσ3 : SSzA σ σ3 := (ssz_of_epStep hE).trans hz3
-  have h3 : WritesIn st s s3 (SendFpA st T R Bf Wr σ s t e d) :=
+  have h3 : WritesIn st s s3 (SendFpA st T R Bf Wr σ s t e d W) :=
     WritesIn.schedA hF h2 hz2 (B := fun b => (∃ r ∈ R, b = rTcbA r) ∨ b = stA d)
       (hw3.mono fun _ h => or_assoc.mpr h)
       (fun _ h => h.elim (fun h => Or.inr (Or.inl h)) fun h => Or.inr (Or.inr (Or.inr (Or.inl h))))
@@ -293,7 +295,7 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
       (set_thread_state_fpA hO hF hP hS3 s3 σ3 hR3 (WritesIn.refl _ _) (EpStep.refl _) hdT hkd3 hq3 .running
         (by decide) sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) hNB)) ?_
     rintro s5 ⟨⟨hR5, hS5, -⟩, hw5⟩
-    have h5 : WritesIn st s s5 (SendFpA st T R Bf Wr σ s t e d) :=
+    have h5 : WritesIn st s s5 (SendFpA st T R Bf Wr σ s t e d W) :=
       WritesIn.schedA hF h3 hzσ3 hw5 (fun _ h => Or.inr (Or.inr (Or.inr (Or.inl h))))
         (fun _ h => Or.inr (Or.inr (Or.inr (Or.inr h))))
     refine WP.spec_mono (send_tail_fpA hO hF a hSR hdT hon hS3 hkd3 hnr3 hq3 hR5 hS5) fun r hr => ?_
@@ -305,6 +307,7 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
       cases rep with
       | none => rfl
       | some r => exact absurd hstd (h _ r dd)
+    have hw : W := hW ▸ hcf
     have htail : (do
         let (s4, a1) ← (do
           let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
@@ -312,12 +315,12 @@ theorem send_ipc_recv_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
         let s5 ← sched.set_thread_state st s4 d sched.TS_RUNNING
         let s6 ← endpoint.unblock_sporadic st s5 d
         let s7 ← sched.possible_switch_to st s6 d
-        ok (s7, a1)) ⦃ r => WritesIn st s r.1 (SendFpA st T R Bf Wr σ s t e d) ⦄ := by
+        ok (s7, a1)) ⦃ r => WritesIn st s r.1 (SendFpA st T R Bf Wr σ s t e d W) ⦄ := by
       refine WP.spec_mono (send_block_tail_fpA hO hF hP a hSR ht hdT htd hon hR3 hS3 hkt3 hsr3 hkd3 hnr3 hni3
         hcls3 hq3) fun r hr => ?_
       refine WritesIn.schedA hF h3 hzσ3 (B := fun b => b = stA t ∨ b = stA d)
         (hr.mono fun _ h => or_assoc.mpr h)
-        (fun _ h => h.elim (fun h => Or.inr (Or.inr (Or.inl h))) fun h => Or.inr (Or.inr (Or.inr (Or.inl h))))
+        (fun _ h => h.elim (fun h => Or.inr (Or.inr (Or.inl ⟨hw, h⟩))) fun h => Or.inr (Or.inr (Or.inr (Or.inl h))))
         (fun _ h => Or.inr (Or.inr (Or.inr (Or.inr h))))
     cases call with
     | true =>

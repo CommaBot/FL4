@@ -5,6 +5,7 @@ import Fl4ProofsA64.P3.Stage3SendNoblockA
 import Fl4ProofsA64.P3.Stage3IpcGlueUA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
+import Fl4ProofsA64.P3.Stage3SendRecvArmA
 open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.ept_map_invA
 #print axioms Fl4ProofsA64.P3.hi_map_invA
@@ -455,3 +456,26 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfn_ipcA
 #print axioms Fl4ProofsA64.P3.JStage3A.blkQ_ipcA
 #print axioms Fl4ProofsA64.P3.JStage3A.reply_ipcA
+#print axioms Fl4ProofsA64.P3.Endp.WritesIn.schedA
+#print axioms Fl4ProofsA64.P3.Endp.set_thread_state_fpA
+#print axioms Fl4ProofsA64.P3.Endp.set_thread_state_block_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_recv_reply_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_tail_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_block_tail_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recvContA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recvA
+#print axioms Fl4ProofsA64.P3.Endp.bindReplyLinksFpA
+#print axioms Fl4ProofsA64.P3.Endp.bindReplyLinksA
+#print axioms Fl4ProofsA64.P3.Endp.replyPushDonateTailFpA
+#print axioms Fl4ProofsA64.P3.Endp.replyPushDonateTailViewA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_donateFpA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_donateViewA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_donateA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_pushDonate_fpA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_pushDonateA
+#print axioms Fl4ProofsA64.P3.JStage3A.tcbWord_offMwrA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_sendA
+#print axioms Fl4ProofsA64.P3.JStage3A.slotOffEwA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendRecvDispA

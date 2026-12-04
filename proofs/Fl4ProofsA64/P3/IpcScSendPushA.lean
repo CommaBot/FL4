@@ -134,7 +134,7 @@ variable (st Z m R Bf) in
 /-- The write set of the donating send: `send_ipc_recv_fpA`'s (`SendFpA`), reply objects' words and the sender's
 reply word. -/
 def DonFpA (σ : State Unit) (s : S) (t e d b : U64) : Prop :=
-  SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d b ∨
+  SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d True b ∨
     (∃ r ∈ R, r.val ≤ b.val ∧ b.val < r.val + 32) ∨ b = tReplyA t
 
 set_option maxHeartbeats 400000 in
@@ -241,7 +241,7 @@ theorem send_ipc_recv_pushDonate_fpA {s : S} {σ : State Unit} (a : A) {stack : 
   rcases h with h | (h | h | h | h | h)
   · exact h
   · exact Or.inr (Or.inl h)
-  · exact Or.inl (Or.inr (Or.inr (Or.inl h)))
+  · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨trivial, h⟩)))
   · exact Or.inr (Or.inr h)
   · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inl h))))
   · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (mwr_back rfl rfl hz3 w03.1 h)))))
