@@ -11,8 +11,8 @@ P3 (AArch64, delete hooks, contract §90): **the assembly** of the CNode Delete 
   platform premises, the plug-ins and the decode-site facts.
 
 Named premises: `DelPlatA` ([P]; `numNodes1` / `numDomains1` [S]); `DelS4A` (S4); `hCs` [S]; [J] decode-site facts:
-those of the twin tops, the MDB parent adjacency `hPar` and the caller not running a VCPU `hnvm`; `PlainStore`
-(the Frame hook). New module.
+those of the twin tops; `PlainStore` (the Frame hook). The MDB parent adjacency comes from the record
+(`J.j5.1.1.parentAdj`) and the caller not running a VCPU from `JStage3EntryA.curNotVmA` (§91). New module.
 -/
 import Fl4ProofsA64.P3.Stage3DelSvScA
 import Fl4ProofsA64.P3.Stage3DelSvThrA
@@ -227,12 +227,13 @@ theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m :
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hPar : ParentAdjA st Z.G.chains Z.G.par s)
-    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hCl : Clock a σ.machineState)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hCl : Clock a σ.machineState)
     (x : Fl4SpecA64.Tcb) (hkx : σ.kheap σ.curThread = some (.tcb x)) :
     DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ar hPl.ipa Clock s
       (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
+  have hPar : ParentAdjA st Z.G.chains Z.G.par s := J.j5.1.1.parentAdj
+  have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨x', hkx', -, -, J', -, hOK, -⟩ := J.toJStage3A.of_restartCurA (J.toJStage3A.sysPlace hext hsl hcov)
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   obtain rfl : x' = x := by
@@ -273,8 +274,7 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) (hPar : ParentAdjA st Z.G.chains Z.G.par s)
-    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (S4 : DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n hPl.ipa Clock s)
@@ -289,7 +289,7 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) :=
   JSyscallA.cnodeDeleteA s a σ m P.total hPl J hsl hcov hext hSC hvs hvc hT hsub hnul site hCan
     (J.delHypsTopA hPl P hCs S4)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hPar hnvm hCl x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hCl x hkx)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 set_option maxHeartbeats 4000000 in
@@ -304,8 +304,7 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x) (hPar : ParentAdjA st Z.G.chains Z.G.par s)
-    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (S4 : DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n hPl.ipa Clock s)
@@ -321,7 +320,7 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
   JSyscallA.cnodeRevokeA s a σ m P.total hPl J hsl hcov hext hSC hvs hvc hT hsub hnul site hCan
     (J.delHypsTopA hPl P hCs S4)
     (fun _ _ _ _ _ hW => hW.1.2.1.2.1)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hPar hnvm hCl x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hCl x hkx)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 end
