@@ -5,20 +5,20 @@ thread running no VCPU (`RUN_VCPU = 0`). Shared by `finHookThreadA` and the `TCB
 * `JStage3TA.bufXOffA`: the buffer words are extra words off the footprint (`JStage3A.bufXOffA` over the per-step
   record).
 * `suspend_stepA`: `suspend_refinesA` and `suspend_footA` at one outcome.
-* `JStage3TA.suspend_recA`: the record rebuilt after `suspend`. The relations, entry invariant, queue invariant,
-  ASID pool words, J5 and `RunVcpuInv` are proved here. The conclusion is a function of the facts NOT proved here.
+* `JStage3TA.suspend_recA`: the record rebuilt after `suspend` (every field). The spec-side facts come from
+  `DelSuspendSpecA`; `BufCover`, `BlkQueuedA`, `RBlk` on the stacks, J5 and J7 are proved here. `suspend` writes no
+  buffer word (`suspend_footA` at `Bf = ∅`).
+* `JStage3TA.notIdle_of_capA`: the caller premises `hti` / `hidles` from a thread cap (`NoIdleCapA`).
 
-The spec-side post-state facts (`sinv`, `sidle`, `sact`, `noSwitch`, `bufAl`, `idleNoFault`, the new reply stacks
-being sub-lists of the old) are proved from `DelSuspendSpecA`, for a thread that is not any core's idle thread
-(`hti`, `hidles`, caller premises).
-
-[P] (OPEN, not discharged anywhere yet; each is a premise of the record continuation): `bufCover`, `blkQ`, `vr`,
-`j7` at the post-state. The `DelXA` fields are
-not carried. The scheduler action word is not `t` by the record's `noSwitch`.
-`hXvs` (the buffer words are off the VSpace words, as `of_schedWrX` takes it) and `X.runW` (`RUN_VCPU = 0`; the live `cancel_run` arm is not handled) are caller premises. [S] and [P]
-platform premises are `suspend_refinesA`'s.
+Caller premises: `hQ7` (J7 does not read the ghost queues; `rfl` for the concrete slots), `hti`, `hidles` (a thread that is no core's idle thread) and `X.runW` (`RUN_VCPU = 0`; the live
+`cancel_run` arm is not handled). The `DelXA` fields are not carried. The scheduler action word is not `t` by the
+record's `noSwitch`. [S] and [P] platform premises are `suspend_refinesA`'s.
 -/
 import Fl4ProofsA64.P3.DelSuspendSpecA
+import Fl4ProofsA64.P3.IpcScReplyA
+import Fl4ProofsA64.P1.MdbIpcAl
+import Fl4ProofsA64.P1.MdbRegRL
+import Fl4ProofsA64.P1.QueueFoot8T
 import Fl4ProofsA64.P3.Stage3TcbSuspFrA
 import Fl4ProofsA64.P3.TcbRegsContA
 import Fl4ProofsA64.P3.DelNtfnRecA
@@ -149,23 +149,188 @@ theorem suspend_stepA {S A : Type} {st : machine.Store S} {ar : machine.Arch A} 
     sched.suspend st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack',
       (fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ =
         ({((), σ')}, False) ∧
-      WritesIn st s out.1 (fun b => SchedStepNWA (st := st) N E R Z m σ s b ∨ BufW Bf b) ∧
+      WritesIn st s out.1 (SchedStepNWA (st := st) N E R Z m σ s) ∧
       SchedFrameA σ σ' ∧
       NtfnStateRel N Z.T (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
       EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
       ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) stack' ∧
       McpRelA Z.T (L.mem out.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem out.1) σ' ∧
       ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive ⦄ := by
+  have PE0 : EPlaced Z.T E R (∅ : Set (U64 × Fl4SpecA64.Word)) :=
+    { hP.e with
+      balign := fun _ ⟨_, h, _⟩ => h.elim
+      bt := fun _ ⟨_, h, _⟩ => h.elim
+      be := fun _ ⟨_, h, _⟩ => h.elim
+      br := fun _ ⟨_, h, _⟩ => h.elim
+      binj := fun _ h => h.elim }
+  have hP0 : IPlacedA N Z.T E R (∅ : Set (U64 × Fl4SpecA64.Word)) :=
+    ⟨hP.n, PE0, hP.ne, hP.nr, fun _ _ _ ⟨_, h, _⟩ => h.elim⟩
+  have P0' : IpcSchedPlacementA Z.th N E R (∅ : Set (U64 × Fl4SpecA64.Word)) :=
+    ⟨P.notification, P.endpoint, P.reply, fun _ ⟨_, h, _⟩ => h.elim⟩
+  have HE0 : EpStateRel Z.T E R (∅ : Set (U64 × Fl4SpecA64.Word)) (L.mem s) σ :=
+    ⟨HE.ep, HE.reply, HE.tcb, fun _ h => h.elim⟩
   refine WP.spec_mono (WP.spec_and
     (suspend_refinesA (st := st) (ar := ar) hP P hc hmb hmax htu s a σ H RN HE HS M Y hC0 ht X.tcb X.reply X.ep
       X.ntfn X.rep X.runW X.runS X.on)
-    (suspend_footA (st := st) (ar := ar) hP P hc hmb hmax htu s a σ H RN HE HS M Y hC0 ht X.tcb X.reply X.ep
+    (suspend_footA (st := st) (ar := ar) hP0 P0' hc hmb hmax htu s a σ H RN HE0 HS M Y hC0 ht X.tcb X.reply X.ep
       X.ntfn X.rep X.runW X.runS X.on)) ?_
   rintro out ⟨⟨ha, σ1, stk, h1, rn, rel, ep, rs, mcp, yr, -, hy⟩, σ2, h2, w, F⟩
   have e : σ2 = σ1 :=
     congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (h2.symm.trans h1)))
   subst e
-  exact ⟨ha, σ2, stk, h1, w, F, rn, rel, ep, rs, mcp, yr, hy⟩
+  exact ⟨ha, σ2, stk, h1, w.mono fun _ h => h.resolve_right fun ⟨_, h, _⟩ => h.elim, F, rn, rel, ep, rs, mcp, yr, hy⟩
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s s' : S} {a : A} {σ σ' : Fl4SpecA64.State Unit}
+  {m : Fl4SpecA64.McState}
+
+/-- A thread a slot names by a thread cap is no core's idle thread (`NoIdleCapA`, F6): `suspend_recA`'s `hti` and
+`hidles`. -/
+theorem JStage3TA.notIdle_of_capA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hcur : m.curCore < n) {t : U64} {sl : Fl4SpecA64.CslotPtr}
+    (h : specCapAtA σ sl = some (.threadCap (specPtr t))) :
+    specPtr t ≠ σ.idleThread ∧ ∀ c < n, m.idleThreadOf c ≠ specPtr t := by
+  have hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc e => (J.sidle.f6 sl).1 c hc (e ▸ h)
+  refine ⟨fun e => hidles m.curCore hcur ?_, hidles⟩
+  rw [e, J.sr.sch.idle, J.sr.sch.core, J.sr.sch.idleOf _ J.sr.sch.cpuCs]
+  rfl
+
+/-- **`BufCover` across `suspend`**: the slot words by the scheduler write set, the `IPC_BUFFER` words by A64 P1's
+footprint. -/
+theorem JStage3TA.bufCover_susA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s))
+    (f : Fl4ProofsA64.P1.K8.FootD st H.tcbs Z.Cs H.frame H.scs H.scBits (EH H) s s')
+    (K : SStepA σ σ') : BufCover st Z.T Bf s' σ' := by
+  refine J.bufCover_wA (w.and f) (fun u hu K0 hK h => ?_) (fun p x hx => ?_)
+  swap
+  · obtain ⟨y, hy, e, -⟩ := K.tcb p x hx
+    exact ⟨y, hy, e.2, e.1⟩
+  have htH : u ∈ H.tcbs := by rw [J.tcbs]; exact hu
+  rcases hK with hK | hK
+  swap
+  · have eK : K0 = 3512#u64 := UScalar.eq_of_val_eq (by rw [hK]; rfl)
+    subst eK
+    exact Fl4ProofsA64.P1.ib_not_blk J.blkA htH h.2
+  have hfit := (J.sr.core.tcbs u hu).fits
+  have hv : (wa u K0).val = u.val + K0.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+  rcases h.1 with (hm | ⟨v, hv', h1, h2, -⟩) | hipc
+  · exact J.tcbWord_offMA hu (by omega) (by omega) hm
+  · by_cases e : v = u
+    · subst e; omega
+    · have := J.sr.place.apart v u .tcb .tcb ((J.sr.thT v).2 hv') ((J.sr.thT u).2 hu) e
+      have hsz : ObjKindA.size .tcb = 4096 := rfl
+      omega
+  · exact J.ipc_off_hobjA (v := u) (kv := .tcb) htH (by simp) ⟨by omega, by simp only [HKind.bits]; omega⟩ hipc
+
+/-- **`vr` after `suspend`**: a reply left on a stack is not `t`'s (it was unlinked), and every other thread keeps
+its state and `TCB.REPLY` word. -/
+theorem JStage3TA.vr_susA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    {t : U64} {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (hsus : ((), σ') ∈ (Fl4SpecA64.suspend (Z := Unit) (specPtr t) σ).1)
+    (K : BlkOthA (specPtr t) σ σ') (oth : Fl4ProofsA64.P1.OthF st H.tcbs t s s')
+    {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
+    (rs : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') :
+    ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st s' r := by
+  intro sc hc r h
+  have hr := hsub sc r h
+  have mR : r ∈ Rp := (J.reply.stackRel sc hc).2.1 r hr
+  have old := J.vr sc hc r hr
+  have back := J.blkA.2.2.1.2.1.back r (J.utIpc.reply r mR) old.tcb
+  obtain ⟨c, ec⟩ : ∃ c, L.mem s (Fl4ProofsA64.P1.rTcbA r) = c := ⟨_, rfl⟩
+  have hcH : c ∈ H.tcbs := ec ▸ back.2.1
+  have cT : c ∈ Z.T := J.tcbs ▸ hcH
+  have h5 : (L.mem s (Fl4ProofsA64.P1.stA c)).val = 5 := by
+    have e := old.blk
+    rw [ec] at e
+    rw [e]; unfold sched.TS_BLOCKED_ON_REPLY; rfl
+  obtain ⟨y, hy, rel⟩ := J.ep.tcb c cT
+  have h5x : Notif.tsCode y.tcbState = 5 := by rw [← rel.st]; exact h5
+  obtain ⟨q, hq⟩ := tsCode_five h5x
+  have eA : Fl4ProofsA64.P1.replyA c = tReplyA c := by
+    unfold Fl4ProofsA64.P1.replyA tReplyA; rfl
+  have er0 : L.mem s (tReplyA c) = r := by rw [← eA, ← ec]; exact back.2.2.1
+  have eq : q = specPtr r := by rw [← rel.reply q hq, er0]
+  have ne : c ≠ t := by
+    intro e
+    rw [e] at hy
+    rw [hk] at hy
+    cases hy
+    rw [eq] at hq
+    obtain ⟨⟨z, k, hz, -⟩, -⟩ := J.reply.stackRel sc hc
+    have hsw := J.reply.scWithReply_some hc hr (J.scCov.reply _)
+    obtain ⟨⟨z', k', hz', hl⟩, -⟩ := rs.stackRel sc hc
+    exact suspend_unlinkedA hk hq hz hsw hsus z' k' hz' (by rw [hl]; exact List.mem_map_of_mem h)
+  obtain ⟨y1, hy1, ey⟩ := K.tcb _ _ (fun h => ne (specPtr_inj h)) hy
+  obtain ⟨y', hy', rel'⟩ := E'.tcb c cT
+  rw [hy1] at hy'
+  cases hy'
+  have e5 : L.mem s' (Fl4ProofsA64.P1.stA c) = sched.TS_BLOCKED_ON_REPLY := by
+    apply UScalar.eq_of_val_eq
+    have : (L.mem s' (Fl4ProofsA64.P1.stA c)).val = 5 := by
+      have := rel'.st
+      rw [ey, h5x] at this
+      exact this
+    rw [this]; unfold sched.TS_BLOCKED_ON_REPLY; rfl
+  have R' := blk'.2.2.1.2.1.reply c hcH e5
+  have er : L.mem s' (Fl4ProofsA64.P1.replyA c) = r := by
+    rw [eA, show tReplyA c = wa c 3360#u64 from rfl,
+      oth c hcH ne 3360#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    exact er0
+  have et : L.mem s' (Fl4ProofsA64.P1.rTcbA r) = c := by
+    have := R'.2
+    rwa [er] at this
+  exact ⟨by rw [et, ← ec]; exact old.tcb, by rw [et]; exact e5⟩
+
+/-- **`BlkQueuedA` after `suspend`**. -/
+theorem JStage3TA.blkQ_susA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {t : U64} (hy : ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive)
+    (K : BlkOthA (specPtr t) σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (rn : NtfnStateRel N Z.T (L.mem s') σ') : BlkQueuedA Z.T E N (L.mem s') σ' where
+  ep := fun u hu x' hk e hb => by
+    have ne : specPtr u ≠ specPtr t := fun h => by
+      obtain ⟨y, h1, h2⟩ := hy
+      rw [h, h1] at hk; cases hk
+      rw [h2] at hb; cases hb
+    obtain ⟨x, hx, rel⟩ := J.ep.tcb u hu
+    obtain ⟨z, hz, es⟩ := K.tcb _ _ ne hx
+    rw [hk] at hz; cases hz
+    have hb0 : Fl4SpecA64.epBlocked x.tcbState = some e := es ▸ hb
+    obtain ⟨mE, y, h1, h2⟩ := J.blkQ.ep u hu x hx e hb0
+    obtain ⟨y', h1', h2'⟩ := K.ep _ _ _ ne h1 h2
+    obtain ⟨x2, hx2, rel'⟩ := E'.tcb u hu
+    rw [hk] at hx2; cases hx2
+    have em : L.mem s' (tBlockA u) = L.mem s (tBlockA u) :=
+      specPtr_inj ((rel'.blk e hb).trans (rel.blk e hb0).symm)
+    refine ⟨?_, y', h1', h2'⟩
+    show L.mem s' (tBlockA u) ∈ E
+    rw [em]; exact mE
+  ntfn := fun u hu x' hk p hb => by
+    have ne : specPtr u ≠ specPtr t := fun h => by
+      obtain ⟨y, h1, h2⟩ := hy
+      rw [h, h1] at hk; cases hk
+      rw [h2] at hb; cases hb
+    obtain ⟨x, hx, rel⟩ := J.ntfn.tcb u hu
+    obtain ⟨z, hz, es⟩ := K.tcb _ _ ne hx
+    rw [hk] at hz; cases hz
+    have hb0 : x.tcbState = .blockedOnNotification p := es.symm.trans hb
+    obtain ⟨mN, y, q, h1, h2, h3⟩ := J.blkQ.ntfn u hu x hx p hb0
+    obtain ⟨y', q', h1', h2', h3'⟩ := K.ntfn _ _ _ _ ne h1 h2 h3
+    obtain ⟨x2, hx2, rel'⟩ := rn.tcb u hu
+    rw [hk] at hx2; cases hx2
+    have em : L.mem s' (Notif.tBlockA u) = L.mem s (Notif.tBlockA u) :=
+      specPtr_inj ((rel'.blk p hb).trans (rel.blk p hb0).symm)
+    exact ⟨by rw [em]; exact mN, y', q', h1', h2', h3'⟩
+
+end
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
@@ -175,26 +340,23 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 set_option maxHeartbeats 2000000 in
 /-- **`sched.suspend` at the Stage-3 record** (module docstring). -/
-theorem JStage3TA.suspend_recA [J7PpA st J7]
+theorem JStage3TA.suspend_recA [J7PpA st J7] [J7PpKA st J7]
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (X : TcbSuspendReadyA st Z m N E Rp s σ t x)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b)
+    (hQ7 : ∀ Q Rl, J7 { Z with Q := Q, R := Rl } = J7 Z)
     (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t) :
     sched.suspend st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack' Q Rl,
       (fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ =
         ({((), σ')}, False) ∧
-      WritesIn st s out.1 (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) ∧
+      WritesIn st s out.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
       SchedFrameA σ σ' ∧ OSKeep st OS s out.1 ∧
       (∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive) ∧
-      (BufCover st Z.T Bf out.1 σ' → BlkQueuedA Z.T E N (L.mem out.1) σ' →
-        (∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st out.1 r) →
-        J7 { Z with Q := Q, R := Rl } H OS out.1 σ' m →
-        JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
-          out.1 out.2 σ' m) ⦄ := by
+      JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
+        out.1 out.2 σ' m ⦄ := by
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have hna : L.actionW s ≠ t := by
     intro e
@@ -207,45 +369,19 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
     (suspend_stepA (st := st) (ar := ar) (κ := κ) J.iplaced J.ipcPlace hc hmb hmax htu s a σ ⟨Z.Q, Z.R, J.sr⟩
       J.ntfn J.ep J.reply J.mcp J.yieldRel J.scNZ ht X)
     (WP.spec_and
-      (Fl4ProofsA64.P1.sched.suspend.blk (st := st) (ar := ar) s a t J.blkA htH hna X.runW)
-      (Fl4ProofsA64.P1.sched.suspend.rvi (st := st) (ar := ar) s a t J.blkA htH X.runW
-        (by rw [J.tcbs]; exact J.runVcpu)))) ?_
-  rintro ⟨s', a'⟩ ⟨⟨ha, σ', stk', hspec, w, F, rn, rel, ep, rs, mcp, yr, hy⟩, ⟨blk, -⟩, rv⟩
+      (Fl4ProofsA64.P1.K8.sched.suspend.blk (st := st) (ar := ar) s a t J.blkA htH hna X.runW)
+      (WP.spec_and
+        (Fl4ProofsA64.P1.sched.suspend.rvi (st := st) (ar := ar) s a t J.blkA htH X.runW
+          (by rw [J.tcbs]; exact J.runVcpu))
+        (Fl4ProofsA64.P1.sched.suspend.othF (st := st) (ar := ar) s a t J.blkA htH X.runW)))) ?_
+  rintro ⟨s', a'⟩ ⟨⟨ha, σ', stk', hspec, w, F, rn, rel, ep, rs, mcp, yr, hy⟩, ⟨blk, foot⟩, rv, oth⟩
   simp only at ha
   subst a'
   rw [J.tcbs] at rv
-  have XO := J.bufXOffA
   have kb : L.ksb s' = L.ksb s := w.1
-  have osk : OSKeep st OS s s' := OSKeep.of_off J.ent.os w fun y hy o o1 o2 h => by
-    have hv : (wa y o).val = y.val + o.val := by
-      have := J.ent.os.fit y hy
-      rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-    have hin : InOS OS (wa y o) := ⟨y, hy, by omega, by omega⟩
-    exact h.elim (J.os_offStepNA (J.ent.os.al hy o1 o2) hin) fun hx => XO.os _ hx hin
-  have irqW : ∀ i : U64, i.val < 5376 →
-      L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i) := fun i hi => by
-    have hv := irqWordA_val J.sr.ksFit hi
-    have hkb := J.sr.toSchedSRN.ksb_al
-    refine w.mem_eq ?_ (fun h => h.elim (J.irq_offStepNA hi) (XO.irq i hi))
-    show (irqWordA (L.ksb s) i).val % 8 = 0
-    unfold Aligned at hkb
-    omega
-  have vsW : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b) → ∀ b, VsR (L.ksb s) Pt b → L.mem s' b = L.mem s b := by
-    intro Pt Ub vr hX b hb
-    refine w.mem_eq (vr.al _ hb) (fun hw => hw.elim ?_ (hX b hb))
-    intro hw
-    by_cases h : AsW (L.ksb s) b
-    · obtain ⟨o, o1, o2, -, e⟩ := h
-      have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
-      have ev : b.val = (L.ksb s).val + o.val := by
-        rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-      exact J.asid_offStepNA (by omega) (by omega) hw
-    · exact J.vsr_offStepNA vr hb h hw
+  have osk : OSKeep st OS s s' := J.sigW_osKeepA w
   obtain ⟨Q, Rl, sr⟩ := rel
-  have ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s' :=
-    ppEntA3 J.ent blk kb (utVsPt_keepA J.ent.vs kb fun b hb =>
-      vsW _ _ J.vsOk hXvs b hb).1
+  have ent := J.ent_stepNWA w blk
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl := by
     obtain ⟨Q0, R0, h0⟩ := blk.1
     exact SchedQueuesInv.reQA h0 (by rw [J.tcbs]; exact sr.core)
@@ -258,10 +394,7 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
       rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     have e : L.mem s' (wa (L.ksb s') (AtOff i)) = L.mem s (wa (L.ksb s) (AtOff i)) := by
       rw [kb]
-      have hksz : ksSizeA = 788736 := rfl
-      refine w.mem_eq ?_ (fun hw => hw.elim (J.asid_offStepNA (by omega) (by omega)) fun hx => by
-        have := J.buf_ksA hx
-        omega)
+      refine w.mem_eq ?_ (J.asid_offStepNA (by omega) (by omega))
       have h32 := J.j.1.ksbAl
       show (wa (L.ksb s) (AtOff i)).val % 8 = 0
       omega
@@ -269,7 +402,7 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
     refine (WP.spec_ok _).2 fun hne asid => ?_
     have q := (WP.spec_ok _).1 h0 hne asid
     exact ⟨q.al, q.om, q.sg, q.os, RegionOffNodes.ksb kb q.ks⟩
-  have j5 := J.j5_keepA osk kb irqW σ'
+  have j := J.j57_stepNWA w σ'
   obtain ⟨HS, SSz, hum⟩ := F
   classical
   -- the stacks off `C` are unconstrained by the relation; take them empty
@@ -289,7 +422,6 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
           exact ⟨m1, fun c hc => by rw [eC c hc]; exact m2 c hc, m3⟩
         · obtain ⟨m1, m2, m3⟩ := d ne
           exact ⟨m1, fun c hc => by rw [eC c hc]; exact m2 c hc, m3⟩ }
-  refine ⟨rfl, σ', stk, Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, ?_⟩
   have hsus : ((), σ') ∈ (Fl4SpecA64.suspend (Z := Unit) (specPtr t) σ).1 := by
     have h0 : ((), σ') ∈ ((fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ).1 := by
       rw [hspec]; exact rfl
@@ -318,14 +450,19 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
   have sidle := inv.1.sidle
   have sact := inv.1.sact
   have nsw := inv.2
-  intro buf bq hvr j7
+  have KB : BlkOthA (specPtr t) σ σ' := suspend_blkOthA X.tcb (fun e' he => (X.ep e' he).2)
+    (fun n' he => (X.ntfn n' he).2.imp fun _ h => h.1) hsus
+  have buf : BufCover st Z.T Bf s' σ' := J.bufCover_susA w (Fl4ProofsA64.P1.K8.Foot.d foot) K
+  have bq : BlkQueuedA Z.T E N (L.mem s') σ' := J.blkQ_susA hy KB ep rn
+  have hvr : ∀ sc ∈ Z.C, ∀ r ∈ stk sc, RBlk st s' r :=
+    J.vr_susA blk X.tcb hsus KB oth hsub rs ep
   have scCov : ScCovA Z.C m σ' := fun r y k h => by
     obtain ⟨y', hy'⟩ := SSz r y k h
     exact J.scCov r y' k hy'
-  exact JStage3TA.of_schedWrSX (blkQ := bq) J (stack' := stk) hsub (Ac' := Ac) (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf)
-    (s' := s') (a' := a) (σ' := σ') (X := BufW Bf) XO hXvs bufAl w HS SSz
-    (fun _ _ => by rw [hum]) J.j.1.ar (fun _ _ => rfl) ent sq poolOff sr scCov ep rn rs buf idle mcp yr sinv sidle
-    rv hvr nsw sact j5 j7
+  have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stk) hsub (Ac' := Ac) (Q := Q) (Rl := Rl)
+    (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w HS SSz hum J.j.1.ar (fun _ _ => rfl)
+    bufAl ent sq poolOff sr scCov ep rn rs buf idle mcp yr sinv sidle rv hvr nsw sact j.1 (by rw [hQ7]; exact j.2)
+  exact ⟨rfl, σ', stk, Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, J'⟩
 
 end
 
