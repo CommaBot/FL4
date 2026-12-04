@@ -81,12 +81,13 @@ theorem schedule_refresh_incomingA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     exact runIncomingUnblockA shk (by rw [NonDet.when, if_neg bw]; rfl)
 
 /-- [J] The outgoing-SC offset and owner at the actual charging
-boundary. Selection may have changed the current TCB already. -/
+boundary, asked only when the current SC is charged (active, not the
+idle SC, with consumed time): an arm that unbinds or deactivates the
+current SC owes nothing. Selection may have changed the current TCB. -/
 def OutgoingChargeA (m : McState) (σ : State Unit) : Prop :=
-  OffOKA σ ∧ OffReadyA σ ∧
   ∀ x n, σ.kheap σ.curSc = some (.schedContext x n) →
     scActive x = true → σ.curSc ≠ idleScPtr → σ.consumedTime ≠ 0 →
-    NotIdleScA m σ.curSc ∧
+    OffOKA σ ∧ OffReadyA σ ∧ NotIdleScA m σ.curSc ∧
     ∃ owner, (x.scTcb = none ∨ x.scTcb = some owner) ∧ owner ∉ σ.releaseQueue
 
 private theorem schedule_outgoingA {Z : XSetsA} {m : McState} {κ : U64 → U64}
@@ -108,7 +109,6 @@ private theorem schedule_outgoingA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   rw [read]
   by_cases prog : σ.reprogramTimer = true
   · rw [if_pos prog]
-    obtain ⟨O, R, owner⟩ := charge prog
     obtain ⟨x, n, hk, _⟩ := H.sched.scr.sc (L.cscW s) H.sched.cscC
     rw [← H.sched.toSchedSRN.currentScA] at hk
     by_cases quiet : scActive x = false ∨ σ.curSc = idleScPtr ∨ σ.consumedTime = 0
@@ -121,7 +121,7 @@ private theorem schedule_outgoingA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         · rfl
       have notIdle : σ.curSc ≠ idleScPtr := fun h => quiet (Or.inr (Or.inl h))
       have used : σ.consumedTime ≠ 0 := fun h => quiet (Or.inr (Or.inr h))
-      obtain ⟨ordinary, t, own, nonrelease⟩ := owner x n hk active notIdle used
+      obtain ⟨O, R, ordinary, t, own, nonrelease⟩ := charge prog x n hk active notIdle used
       refine WP.spec_mono (commit_time_activeA H hk active ordinary own nonrelease O R agree ticks) ?_
       rintro s' ⟨τ, he, H1, F⟩
       exact ⟨τ, by rw [NonDet.when, if_pos prog]; exact he, H1, F⟩

@@ -6,9 +6,9 @@ the post-fire state `σ1`, the schedule tail `σ1 → τ` with its footprint (`M
 `YieldQueueRelA` at `τ`, the record holds at `τ`, at a hardware root related to the new arch state.
 
 Named premises:
-* [P] `arR`: after `schedule`'s root switch the new arch state is `AR`-related to some hardware root (`AR` is the
-  platform's abstract relation).
-* `hC` (record edit #8, item 4: the weakened `ct_not_in_q` at the post-fire record; today `JStage3A.sinv.ctQ`).
+* [P] `ArRootKeepA ar AR` (`scheduleRecA`): the root writes, `set_deadline` and `send_reschedule` keep the arch
+  state `AR`-related to some hardware root (`AR` is the platform's abstract relation).
+* [J] `hC` (record edit #8, item 4: the weakened `ct_not_in_q` at the post-fire record; today `JStage3A.sinv.ctQ`).
 
 New module.
 -/
@@ -153,6 +153,183 @@ theorem JStage3A.of_hwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
   exact JStage3A.of_vsWrite (hw := hw) (a' := a') J w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h)
     (JAtZAX.of_hwA J.j har) J.sys J.vsOk J.sq J.poolOff J.unmPt.hwA J.j5
     ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ J.symL J.j5.2.1
+
+/-! ## The arch relation across `schedule` -/
+
+/-- **[P] The arch operations of `schedule` after the timer pass keep the arch state related** to some hardware root
+(`MRKeepA` style, over every arch state; `AR` is the platform's abstract relation). -/
+structure ArRootKeepA {A C : Type} (arI : machine.Arch A) (AR : A → C → Prop) : Prop where
+  set_vspace : ∀ a x y c, AR a c → arI.set_vspace a x y ⦃ a' => ∃ c', AR a' c' ⦄
+  set_stage2_vspace : ∀ a x y c, AR a c → arI.set_stage2_vspace a x y ⦃ a' => ∃ c', AR a' c' ⦄
+  set_high_vspace : ∀ a x y c, AR a c → arI.set_high_vspace a x y ⦃ a' => ∃ c', AR a' c' ⦄
+  set_deadline : ∀ a d c, AR a c → arI.set_deadline a d ⦃ a' => ∃ c', AR a' c' ⦄
+  send_reschedule : ∀ a x c, AR a c → arI.send_reschedule a x ⦃ a' => ∃ c', AR a' c' ⦄
+
+/-- Every returning run of `r` ends in an arch state satisfying `P`. -/
+def AKA {S A : Type} (P : A → Prop) (r : Result (S × A)) : Prop := ∀ v, r = ok v → P v.2
+
+namespace AKA
+variable {S A : Type} {P : A → Prop}
+
+theorem ret (s : S) {a : A} (h : P a) : AKA P (ok (s, a)) := fun v e => by
+  rw [← ok_inj_ff e]; exact h
+
+theorem bind {α : Type} {m : Result α} {f : α → Result (S × A)} (h : ∀ x, AKA P (f x)) :
+    AKA P (Std.bind m f) := fun v e => by
+  obtain ⟨x, -, e⟩ := bind_eq_ok e
+  exact h x v e
+
+theorem arch {m : Result A} {f : A → Result (S × A)} (h : ∀ a, m = ok a → P a) (k : ∀ a, P a → AKA P (f a)) :
+    AKA P (Std.bind m f) := fun v e => by
+  obtain ⟨x, ex, e⟩ := bind_eq_ok e
+  exact k x (h x ex) v e
+
+theorem step {S' : Type} {m : Result (S' × A)} {f : S' × A → Result (S × A)} (h : AKA P m)
+    (k : ∀ s a, P a → AKA P (f (s, a))) : AKA P (Std.bind m f) := fun v e => by
+  obtain ⟨⟨s, a⟩, ex, e⟩ := bind_eq_ok e
+  exact k s a (h _ ex) v e
+
+end AKA
+
+theorem reachedA_of_specA {α : Type} {r : Result α} {Q : α → Prop} (h : r ⦃ Q ⦄) : ∀ v, r = ok v → Q v :=
+  fun v e => by rw [e, WP.spec_ok] at h; exact h
+
+section walk
+variable {S A C : Type} (st : machine.Store S) {ar : machine.Arch A} {AR : A → C → Prop} (K : ArRootKeepA ar AR)
+include K
+
+local notation "P" => fun a => ∃ c, AR a c
+
+theorem ArRootKeepA.vs {a : A} {x y : U64} (h : ∃ c, AR a c) : ∀ a', ar.set_vspace a x y = ok a' → ∃ c, AR a' c :=
+  let ⟨c, h⟩ := h; reachedA_of_specA (K.set_vspace a x y c h)
+
+theorem ArRootKeepA.s2 {a : A} {x y : U64} (h : ∃ c, AR a c) :
+    ∀ a', ar.set_stage2_vspace a x y = ok a' → ∃ c, AR a' c :=
+  let ⟨c, h⟩ := h; reachedA_of_specA (K.set_stage2_vspace a x y c h)
+
+theorem ArRootKeepA.hi {a : A} {x y : U64} (h : ∃ c, AR a c) :
+    ∀ a', ar.set_high_vspace a x y = ok a' → ∃ c, AR a' c :=
+  let ⟨c, h⟩ := h; reachedA_of_specA (K.set_high_vspace a x y c h)
+
+theorem ArRootKeepA.pair {a : A} {x y z : U64} {q : Prop} [Decidable q] (h : ∃ c, AR a c) :
+    ∀ a', (if q then (do let a2 ← ar.set_high_vspace a 0#u64 y; ar.set_vspace a2 x y)
+      else (do let a2 ← ar.set_vspace a x y; ar.set_high_vspace a2 z y)) = ok a' → ∃ c, AR a' c := by
+  intro a' e
+  split at e
+  · obtain ⟨a2, e2, e⟩ := bind_eq_ok e
+    exact K.vs (K.hi h _ e2) _ e
+  · obtain ⟨a2, e2, e⟩ := bind_eq_ok e
+    exact K.hi (K.vs h _ e2) _ e
+
+theorem ArRootKeepA.kroot (s : S) {a : A} (h : ∃ c, AR a c) : AKA P (vspace.set_kernel_vm_root st ar s a) := by
+  unfold vspace.set_kernel_vm_root
+  exact AKA.bind fun _ => AKA.arch (K.hi h) fun _ h => AKA.arch (K.vs h) fun _ h => AKA.ret _ h
+
+theorem ArRootKeepA.stage2 (s : S) {a : A} (t : U64) (h : ∃ c, AR a c) :
+    AKA P (vspace.set_stage2_root st ar s a t) := by
+  unfold vspace.set_stage2_root
+  refine AKA.bind fun _ => AKA.bind fun c => ?_
+  cases c
+  all_goals
+    repeat' (first
+      | exact AKA.ret _ h
+      | exact AKA.arch (K.s2 h) fun _ h' => AKA.ret _ h'
+      | refine AKA.bind fun _ => ?_
+      | split)
+
+theorem ArRootKeepA.vmRoot (s : S) {a : A} (t : U64) (h : ∃ c, AR a c) :
+    AKA P (vspace.set_vm_root st ar s a t) := by
+  unfold vspace.set_vm_root
+  refine AKA.bind fun i => ?_
+  split
+  · exact AKA.step (K.kroot st _ h) fun s1 a1 h1 => K.stage2 st _ _ h1
+  refine AKA.bind fun _ => AKA.bind fun c => ?_
+  refine AKA.step ?_ fun s2 a1 h1 => ?_
+  · cases c
+    all_goals
+      repeat' (first
+        | exact K.kroot st _ h
+        | exact AKA.ret _ h
+        | refine AKA.arch (K.pair h) fun _ h' => AKA.ret _ h'
+        | refine AKA.arch (K.hi h) fun _ h' => AKA.arch (K.vs h') fun _ h'' => AKA.ret _ h''
+        | refine AKA.bind fun _ => ?_
+        | split)
+  · try simp only [uncurry_apply_pair]
+    repeat' (first
+      | exact AKA.ret _ h1
+      | exact K.stage2 st _ _ h1
+      | refine AKA.bind fun _ => ?_
+      | split)
+
+theorem ArRootKeepA.switchT (s : S) {a : A} (t : U64) (h : ∃ c, AR a c) :
+    AKA P (sched.switch_to_thread st ar s a t) := by
+  unfold sched.switch_to_thread
+  exact AKA.step (K.vmRoot st _ _ h) fun _ _ h => AKA.bind fun _ => AKA.bind fun _ => AKA.ret _ h
+
+theorem ArRootKeepA.chooseNew (s : S) {a : A} (h : ∃ c, AR a c) :
+    AKA P (sched.schedule_choose_new_thread st ar s a) := by
+  unfold sched.schedule_choose_new_thread sched.choose_thread
+  refine AKA.bind fun _ => AKA.bind fun _ => AKA.bind fun _ => AKA.bind fun _ => AKA.bind fun _ =>
+    AKA.bind fun _ => AKA.bind fun _ => ?_
+  split
+  · exact AKA.bind fun _ => AKA.bind fun _ => AKA.bind fun _ => K.switchT st _ _ h
+  · unfold sched.switch_to_idle_thread
+    exact AKA.bind fun _ => AKA.step (K.kroot st _ h) fun _ _ h => AKA.bind fun _ => AKA.ret _ h
+
+theorem ArRootKeepA.nextIrq (s : S) {a : A} (h : ∃ c, AR a c) : AKA P (sched.set_next_interrupt st ar s a) := by
+  unfold sched.set_next_interrupt
+  have dl : ∀ d a', ar.set_deadline a d = ok a' → ∃ c, AR a' c := fun d =>
+    let ⟨c, h⟩ := h; reachedA_of_specA (K.set_deadline a d c h)
+  repeat' (first
+    | exact AKA.ret _ h
+    | exact AKA.arch (dl _) fun _ h' => AKA.ret _ h'
+    | refine AKA.bind fun _ => ?_
+    | split)
+
+theorem ArRootKeepA.pending (s : S) {a : A} (h : ∃ c, AR a c) : AKA P (smp.send_pending st ar s a) := by
+  unfold smp.send_pending
+  have sr : ∀ x a', ar.send_reschedule a x = ok a' → ∃ c, AR a' c := fun x =>
+    let ⟨c, h⟩ := h; reachedA_of_specA (K.send_reschedule a x c h)
+  repeat' (first
+    | exact AKA.ret _ h
+    | exact AKA.arch (sr _) fun _ h' => AKA.ret _ h'
+    | refine AKA.bind fun _ => ?_
+    | split)
+
+/-- **`schedule` after the timer pass keeps the arch state related.** -/
+theorem ArRootKeepA.schedule {s : S} {a : A} {f v : S × A} (fire : timer.fire st ar s a = ok f)
+    (h : ∃ c, AR f.2 c) (run : sched.schedule st ar s a = ok v) : ∃ c, AR v.2 c := by
+  refine (?_ : AKA P (sched.schedule st ar s a)) v run
+  unfold sched.schedule sched.awaken
+  rw [fire]
+  simp only [bind_ok]
+  obtain ⟨s1, a1⟩ := f
+  try simp only [uncurry_apply_pair]
+  refine AKA.step (AKA.bind fun _ => AKA.ret _ h) fun s2 a2 h2 => ?_
+  try simp only [uncurry_apply_pair]
+  refine AKA.bind fun _ => AKA.bind fun act => ?_
+  refine AKA.step ?_ fun s3 a3 h3 => ?_
+  · repeat' (first
+      | exact AKA.ret _ h2
+      | exact K.chooseNew st _ h2
+      | exact K.switchT st _ _ h2
+      | refine AKA.bind fun _ => ?_
+      | split)
+  · try simp only [uncurry_apply_pair]
+    refine AKA.bind fun _ => AKA.step ?_ fun s5 a5 h5 => ?_
+    · unfold sched.switch_sched_context
+      repeat' (first
+        | exact AKA.ret _ h3
+        | refine AKA.bind fun _ => ?_)
+    try simp only [uncurry_apply_pair]
+    refine AKA.bind fun _ => AKA.bind fun _ => AKA.step ?_ fun _ _ h6 => ?_
+    · split
+      · exact AKA.step (K.nextIrq st _ h5) fun _ _ h => AKA.bind fun _ => AKA.ret _ h
+      · exact AKA.ret _ h5
+    try simp only [uncurry_apply_pair]
+    exact K.pending st _ h6
+
+end walk
 
 /-! ## The record across `schedule` -/
 
@@ -475,7 +652,7 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arR : sched.schedule st ar s a ⦃ r => ∃ hw, AR r.2 hw ⦄) :
+    (arK : ArRootKeepA ar AR) :
     sched.schedule st ar s a ⦃ r => ∃ (f : S × A) (σ1 τ : State Unit) (Qf : U64 → U64 → List U64)
       (Rf : U64 → List U64) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
@@ -509,8 +686,9 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       JStage3A st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
         fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m ∧ FireRecA σ1)
     (WP.spec_mono F0 fun r ⟨σ1, Q, R, h1, h2, h3, ef, J1, R1⟩ => ⟨σ1, Q, R, h1, h2, h3, r.2, Q, R, ef, J1, R1⟩)
-  refine WP.spec_mono (WP.spec_and (reachedResultA T) arR) ?_
-  rintro r ⟨⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1⟩, hf, tail, H3, F, SF, hcur⟩, hw, har⟩
+  refine WP.spec_mono (reachedResultA T) ?_
+  rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1⟩, hf, tail, H3, F, SF, hcur⟩
+  obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
   have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 (fun _ => J1.sinv.ctQ) run tail H3
     ⟨F.wr, F.keep, F.sz⟩ SF hcur har
   exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, hf, tail,
