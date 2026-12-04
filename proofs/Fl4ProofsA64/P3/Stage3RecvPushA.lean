@@ -143,7 +143,7 @@ theorem JSyscallA.recvPushA
         unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
       (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
       ∃ b, y.tcbFault = some (.timeout b)) :
-    HRecvPostA st AR ar hPl.ipa s a m blk true σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk true σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   set t := L.curW s with ht_def

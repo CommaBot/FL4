@@ -143,7 +143,7 @@ theorem JSyscallA.recvBlockA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y true) :
-    HRecvPostA st AR ar hPl.ipa s a m true false σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true false σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = blkRecvA σ σ.curThread (specPtr p) x y) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

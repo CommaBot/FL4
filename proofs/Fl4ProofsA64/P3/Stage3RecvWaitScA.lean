@@ -49,7 +49,7 @@ theorem JSyscallA.waitBlockScA
     (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) {sc : ObjRef} (hsn : x.ntfnSc = some sc)
     (hsct : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = some sc)
     (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
-    HRecvPostA st AR ar hPl.ipa s a m true canReply σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
       (fun σ' => ∃ y xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap sc = some (.schedContext xs ns) ∧
         σ' = blkWaitScA σ σ.curThread (specPtr p) x y sc xs ns) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

@@ -417,15 +417,16 @@ theorem JStage3A.prioEp_stepA
     have K1 : SIKA σ.idleThread (fun _ => False) (fun _ => False) false σ σ2 :=
       SIKA.upd hy (ObjIpcA.tcb y y'
         { fault := rfl, frame := rfl, buf := rfl, mcp := rfl, yt := rfl, caps := rfl, st := Or.inl rfl,
-          sc := Or.inl rfl, vcpu := rfl })
-        (fun hr => IdleRdyA.updOtherA (fun _ _ h => by cases h) hr)
+          sc := Or.inl rfl, vcpu := rfl, flags := rfl })
+        (fun hr => hr.updNs _ _ (fun _ _ h => by cases h))
     have K2 : SIKA σ.idleThread (fun _ => False) (fun _ => False) false σ2 σ3 := by
       rw [eσ3]
       exact SIKA.upd hk2 (ObjIpcA.ep x yn fun u hu _ => (hmemn u).2 hu)
-        (fun hr => IdleRdyA.updOtherA (fun _ _ h => by cases h) hr)
+        (fun hr => hr.updNs _ _ (fun _ _ h => by cases h))
     exact K1.trans K2
   have sinv : SInvXA σ3 m n :=
     K.sinv J.sinv (fun _ _ h => h) (fun h => h) (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) hns
+      (fun _ h => h.elim) (J.sidle.rdyA J.sinv) (fun _ h => h.elim)
   have sidle : SIdleA σ3 m n := K.sidle J.sidle (fun _ _ h => h) (J.sidle.rdyA J.sinv)
   have rv : RunVcpuInv st Z.T s3 := fun u hu h0 => by
     have e1 : L.mem s3 (runVcpuA u) = L.mem s (runVcpuA u) := by

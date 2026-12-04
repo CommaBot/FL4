@@ -142,7 +142,7 @@ theorem JStage3A.replyTmoBlkA
   have hY4 : YieldRelA Z.T Z.C m (L.mem s4) σ4 := by
     refine ⟨fun u hu => ?_, fun u hu h => ?_, fun c hc' y' k' h p hp => ?_⟩
     · obtain ⟨x', hx', e⟩ := J.yieldRel.tcb u hu
-      obtain ⟨y', hy', -, -, -, -, hyt⟩ := KN4.tcb _ _ hx'
+      obtain ⟨y', hy', -, -, -, -, hyt, -⟩ := KN4.tcb _ _ hx'
       exact ⟨y', hy', by rw [ye u hu, hyt]; exact e⟩
     · rw [ye u hu] at h ⊢
       obtain ⟨hC, y', k', hy', e⟩ := J.yieldRel.toSc u hu h

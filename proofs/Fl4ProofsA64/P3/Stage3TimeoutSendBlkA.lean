@@ -115,16 +115,16 @@ theorem handle_timeout_blockBA {s : S} {σ : State Unit} (a : A)
   have KI := K.ipcKeep
   have htcb : ∀ u ∈ Z.T, ∀ y, σ.kheap (specPtr u) = some (.tcb y) →
       ∃ y', τ.kheap (specPtr u) = some (.tcb y') ∧ y'.tcbMcpriority = y.tcbMcpriority ∧
-        y'.tcbYieldTo = y.tcbYieldTo := by
+        y'.tcbYieldTo = y.tcbYieldTo ∧ y'.tcbFlags = y.tcbFlags := by
     intro u _ y hy
     by_cases e : specPtr u = specPtr t
     · rw [e, hkt] at hy
       cases hy
-      obtain ⟨y', hy', -, -, -, m2, y2⟩ := KI.tcb _ _ hkt1
-      exact ⟨y', by rw [e]; exact hy', m2, y2⟩
-    · obtain ⟨y', hy', -, -, -, m2, y2⟩ := KI.tcb _ _ (show σ1.kheap (specPtr u) = some (.tcb y) by
+      obtain ⟨y', hy', -, -, -, m2, y2, f2⟩ := KI.tcb _ _ hkt1
+      exact ⟨y', by rw [e]; exact hy', m2, y2, f2⟩
+    · obtain ⟨y', hy', -, -, -, m2, y2, f2⟩ := KI.tcb _ _ (show σ1.kheap (specPtr u) = some (.tcb y) by
         rw [far _ e]; exact hy)
-      exact ⟨y', hy', m2, y2⟩
+      exact ⟨y', hy', m2, y2, f2⟩
   have hscY : ∀ c ∈ Z.C, ∃ y n y', σ.kheap (scNameA m c) = some (.schedContext y n) ∧
       τ.kheap (scNameA m c) = some (.schedContext y' n) ∧ y'.scYieldFrom = y.scYieldFrom := by
     intro c hc'
@@ -133,16 +133,16 @@ theorem handle_timeout_blockBA {s : S} {σ : State Unit} (a : A)
     obtain ⟨y', hy', hs'⟩ := K.scF (show σ1.kheap (scNameA m c) = some (.schedContext y0 n0) by
       rw [far _ hne']; exact hy0)
     exact ⟨y0, n0, y', hy0, hy', hs'.yf⟩
-  have wk : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64) → L.mem s' (wa u K) = L.mem s (wa u K) := by
+  have wk : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3456#u64) → L.mem s' (wa u K) = L.mem s (wa u K) := by
     intro u hu K hK
     have hua := PE.tcb u hu
-    have hK1 : K.val < 4096 := by rcases hK with rfl | rfl <;> simp
-    refine wall.mem_eq (field_aligned hua hK1 (by rcases hK with rfl | rfl <;> simp)) ?_
+    have hK1 : K.val < 4096 := by rcases hK with rfl | rfl | rfl <;> simp
+    refine wall.mem_eq (field_aligned hua hK1 (by rcases hK with rfl | rfl | rfl <;> simp)) ?_
     rintro (c | c)
-    · exact not_faultWA hta hua hK1 (by rcases hK with rfl | rfl <;> simp) c
+    · exact not_faultWA hta hua hK1 (by rcases hK with rfl | rfl | rfl <;> simp) c
     have notE : ¬ EWrite Z.T E R Bf (wa u K) := not_ew_offA PE hu hK1
-      (by rcases hK with rfl | rfl <;> (unfold TWOffN; simp))
-      (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp)
+      (by rcases hK with rfl | rfl | rfl <;> (unfold TWOffN; simp))
+      (by rcases hK with rfl | rfl | rfl <;> simp) (by rcases hK with rfl | rfl | rfl <;> simp)
     have tf : ∀ (b : U64) (k : Nat), wa u K = b → b.val = t.val + k → TWOffN k → False := fun b k e hv hk' =>
       notE (e ▸ Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inl (twf_ofA k hv hk')⟩)))
     rcases c with c | c | c | c | c | ⟨v, hv, c⟩ | c
@@ -156,8 +156,12 @@ theorem handle_timeout_blockBA {s : S} {σ : State Unit} (a : A)
         · exact ht
         · exact hv.1
       exact notE (Or.inr (Or.inr (Or.inl ⟨v, hvT, Or.inr c⟩)))
-    · exact yieldTcbNotMWrA H.toSchedSRN hu (by rcases hK with rfl | rfl <;> simp) c
-  obtain ⟨Mc, Yl⟩ := yieldFrameA hM hY (fun u hu => wk u hu _ (Or.inl rfl)) (fun u hu => wk u hu _ (Or.inr rfl))
+    · rcases hK with rfl | rfl | rfl
+      · exact yieldTcbNotMWrA H.toSchedSRN hu (by simp) c
+      · exact yieldTcbNotMWrA H.toSchedSRN hu (by simp) c
+      · exact yieldFlagsNotMWrA H.toSchedSRN hu c
+  obtain ⟨Mc, Yl⟩ := yieldFrameA hM hY (fun u hu => ⟨wk u hu _ (Or.inl rfl), wk u hu _ (Or.inr (Or.inr rfl))⟩)
+    (fun u hu => wk u hu _ (Or.inr (Or.inl rfl)))
     htcb hscY
   have hcapT : fl4MaxConsumedTicks = maxTicksToUs :=
     (show fl4MaxConsumedTicks = core.num.U64.MAX.bv from rfl).trans hmax.symm

@@ -384,7 +384,7 @@ local notation "wa" => core.num.U64.wrapping_add
 structure IpcKeepNA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ True ∧
     y.tcbIpcframe = x.tcbIpcframe ∧ y.tcbIpcBuffer = x.tcbIpcBuffer ∧ y.tcbMcpriority = x.tcbMcpriority ∧
-    y.tcbYieldTo = x.tcbYieldTo
+    y.tcbYieldTo = x.tcbYieldTo ∧ y.tcbFlags = x.tcbFlags
   scF : ∀ p y k, σ.kheap p = some (.schedContext y k) →
     ∃ y' k', σ'.kheap p = some (.schedContext y' k') ∧ y'.scYieldFrom = y.scYieldFrom
   scB : ∀ p y' k', σ'.kheap p = some (.schedContext y' k') →
@@ -394,7 +394,7 @@ theorem SIKXA.ipcKeepN {i : Fl4SpecA64.ObjRef} {M N : Fl4SpecA64.ObjRef → Prop
     {σ σ' : Fl4SpecA64.State Unit} (R : SIKXA i M N don σ σ') : IpcKeepNA σ σ' :=
   ⟨fun _ _ h => by
       obtain ⟨y, e, g⟩ := R.tcbF h
-      exact ⟨y, e, trivial, g.frame, g.buf, g.mcp, g.yt⟩,
+      exact ⟨y, e, trivial, g.frame, g.buf, g.mcp, g.yt, g.flags⟩,
    fun _ _ _ h => by
       obtain ⟨y, e, g⟩ := R.scF h
       exact ⟨y, _, e, g.yf⟩,
@@ -653,19 +653,16 @@ theorem JStage3A.of_ipcStepUXSA
     rw [hy] at hy0
     cases hy0
     rw [hbuf]; exact J.bufAl t ht x hx
-  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    obtain ⟨y, hy, -, -, -, hm, -⟩ := K.tcb _ _ hx
-    refine ⟨y, hy, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp), hm]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' :=
+    J.mcp.congrA (fun t ht => ⟨tw t ht _ (by simp) (by simp), tw t ht _ (by simp) (by simp)⟩) fun t ht x hx => by
+      obtain ⟨y, hy, -, -, -, hm, -, hf⟩ := K.tcb _ _ hx
+      exact ⟨y, hy, hm, hf⟩
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ' := by
     refine ⟨fun t ht => ?_, fun t ht h => ?_, fun c hc y k h p hp => ?_⟩
     · obtain ⟨x, hx, e⟩ := J.yieldRel.tcb t ht
-      obtain ⟨y, hy, -, -, -, -, hyt⟩ := K.tcb _ _ hx
+      obtain ⟨y, hy, -, -, -, -, hyt, -⟩ := K.tcb _ _ hx
       exact ⟨y, hy, by rw [ye t ht, hyt]; exact e⟩
     · rw [ye t ht] at h ⊢
       obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc t ht h

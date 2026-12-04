@@ -52,16 +52,17 @@ theorem IpcKeepNA.ofClr {σ σ' : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kh
     (K : IpcKeepA (faultClrA σ t x) σ') : IpcKeepNA σ σ' := by
   refine ⟨fun p y h => ?_, fun p y k h => ?_, fun p y k h => ?_⟩
   · have e : ∃ y', (faultClrA σ t x).kheap p = some (.tcb y') ∧ y'.tcbIpcframe = y.tcbIpcframe ∧
-        y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo := by
+        y'.tcbIpcBuffer = y.tcbIpcBuffer ∧ y'.tcbMcpriority = y.tcbMcpriority ∧ y'.tcbYieldTo = y.tcbYieldTo ∧
+        y'.tcbFlags = y.tcbFlags := by
       by_cases hp : p = t
       · subst hp
         rw [hk] at h
         cases h
-        exact ⟨_, faultClrA_at, rfl, rfl, rfl, rfl⟩
-      · exact ⟨y, by rw [faultClrA_ne hp]; exact h, rfl, rfl, rfl, rfl⟩
-    obtain ⟨y', e', f1, f2, f3, f4⟩ := e
-    obtain ⟨z, hz, -, a1, a2, a3, a4⟩ := K.tcb p y' e'
-    exact ⟨z, hz, trivial, a1.trans f1, a2.trans f2, a3.trans f3, a4.trans f4⟩
+        exact ⟨_, faultClrA_at, rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨y, by rw [faultClrA_ne hp]; exact h, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨y', e', f1, f2, f3, f4, f5⟩ := e
+    obtain ⟨z, hz, -, a1, a2, a3, a4, a5⟩ := K.tcb p y' e'
+    exact ⟨z, hz, trivial, a1.trans f1, a2.trans f2, a3.trans f3, a4.trans f4, a5.trans f5⟩
   · obtain ⟨y', k', hy, e⟩ := K.scF p y k ((faultClrA_sc hk).2 h)
     exact ⟨y', k', hy, e⟩
   · obtain ⟨y0, k0, hy, e⟩ := K.scB p y k h

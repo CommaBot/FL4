@@ -35,12 +35,12 @@ local notation "wa" => core.num.U64.wrapping_add
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
 /-- **What a `handle_recv` arm exports** (module docstring). -/
-def HRecvPostA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (s : S) (a : A) (m : McState)
+def HRecvPostA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A) (m : McState)
     (blocking canReply : Bool) (σ : State Unit) (Out : State Unit → Prop) : Prop :=
   ∃ (s' : S) (a' : A) (σ' : State Unit),
     syscall.handle_recv st ar s a blocking canReply = ok (s', a') ∧
       ((), σ') ∈ (handleRecv (Z := Unit) blocking canReply σ).1 ∧ Out σ' ∧
-      A64RelS3 st AR ar nA s' a' σ' m ∧ L.curW s' = L.curW s ∧ BodyOKA σ' m
+      A64RelS3 st AR ar nA n Cs s' a' σ' m ∧ L.curW s' = L.curW s ∧ BodyOKA σ' m
 
 variable {st} {ar : machine.Arch A}
   {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -205,6 +205,7 @@ theorem JStage3A.of_badgeA
     exact ⟨key _ (Or.inr (by simp [layout.reply.NEXT])), key _ (Or.inl (by simp [layout.reply.PREV]))⟩
   have sinv : SInvXA σ' m n :=
     K.sinv J.sinv (fun _ _ h => h) id (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) hsw
+      (fun _ h => h.elim) (J.sidle.rdyA J.sinv) (fun _ h => h.elim)
   have sidle : SIdleA σ' m n := K.sidle J.sidle (fun _ _ h => h) (J.sidle.rdyA J.sinv)
   have rv : RunVcpuInv st Z.T s' := fun u hu h => by
     have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := tcbW u hu _ (by simp) (by simp) (by simp)
@@ -298,7 +299,7 @@ theorem JSyscallA.nbRecvIdleA
     (hrp : RecvReplyPinA (st := st) s (L.curW s) Rp canReply rc)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
-    HRecvPostA st AR ar hPl.ipa s a m false canReply σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m false canReply σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = updK σ σ.curThread (.tcb (setReg y badge_register 0))) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -469,7 +470,7 @@ theorem JSyscallA.nbWaitIdleA
     (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b)
     (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
-    HRecvPostA st AR ar hPl.ipa s a m false canReply σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m false canReply σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = updK σ σ.curThread (.tcb (setReg y badge_register 0))) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

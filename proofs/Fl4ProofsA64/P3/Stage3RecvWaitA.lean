@@ -304,7 +304,7 @@ theorem JSyscallA.waitBlockA
     (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) (hnsc : x.ntfnSc = none)
     (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
-    HRecvPostA st AR ar hPl.ipa s a m true canReply σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = blkWaitA σ σ.curThread (specPtr p) x y) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

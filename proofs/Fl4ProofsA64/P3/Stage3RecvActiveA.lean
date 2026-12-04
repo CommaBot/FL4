@@ -74,7 +74,7 @@ theorem JSyscallA.waitActiveA
     (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     {b0 : Badge} (hact : x.ntfnObj = .activeNtfn b0)
     (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
-    HRecvPostA st AR ar hPl.ipa s a m blk canReply σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk canReply σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = rsPreσA σ σ.curThread (specPtr p) y x b0) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

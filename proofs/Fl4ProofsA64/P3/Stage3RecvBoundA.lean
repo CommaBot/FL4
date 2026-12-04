@@ -102,7 +102,7 @@ theorem JSyscallA.recvBoundActiveA
     {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     {b0 : Badge} (hact : x.ntfnObj = .activeNtfn b0)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbBoundNotification = some (specPtr p)) :
-    HRecvPostA st AR ar hPl.ipa s a m blk false σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk false σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = rsPreσA σ σ.curThread (specPtr p) y x b0) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

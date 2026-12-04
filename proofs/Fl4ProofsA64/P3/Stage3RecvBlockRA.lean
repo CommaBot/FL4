@@ -48,7 +48,7 @@ theorem JSyscallA.recvBlockRA
     (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y true) :
-    HRecvPostA st AR ar hPl.ipa s a m true true σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
       (fun σ' => ∃ y xr, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
         σ' = blkRecvRA σ σ.curThread (specPtr p) (specPtr rr) x xr y) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT

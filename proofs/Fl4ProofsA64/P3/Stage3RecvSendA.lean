@@ -174,7 +174,7 @@ theorem JSyscallA.recvSendA
       ∃ b, y.tcbFault = some (.timeout b) ∧ y.tcbSchedContext ≠ none)
     (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
       (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
-    HRecvPostA st AR ar hPl.ipa s a m blk canReply σ
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk canReply σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (optRef rv) (specPtr sd :: q) σ).1) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   set t := L.curW s with ht_def

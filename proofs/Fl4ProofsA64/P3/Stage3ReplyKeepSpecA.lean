@@ -109,7 +109,7 @@ private theorem donate_krA {sc : ObjRef} (hsc : sc ≠ idleScPtr) (ht : t ≠ i)
     · exact updateSc_sikA sc (scTcbUpdate fun _ => some t) (fun _ => ⟨rfl, rfl, id, fun e => absurd e hsc,
         Or.inr ⟨rfl, fun e => ht (Option.some.inj e)⟩, fun e => by cases e⟩) (fun _ => rfl) s x hx
     · exact updSc_repSub sc (scTcbUpdate fun _ => some t) (fun _ _ a => a) s x hx
-    · exact threadSetSc_sikA t ht _ (Or.inl rfl) s x hx
+    · exact threadSetSc_sikA (M := Mv t) (N := Mv t) t ht _ (Or.inl rfl) s x hx
     · obtain ⟨z, -, e⟩ := threadSet_memA _ t hx
       rw [e]
       exact repSub_upd (by intro _ _ c; cases c)
@@ -135,7 +135,7 @@ private theorem donate_krA {sc : ObjRef} (hsc : sc ≠ idleScPtr) (ht : t ≠ i)
       have of0 : ∀ {α : Type} {mm : SMonad Unit α}, PresR (SIKA i (Mv t) (Mv t) false) mm → PresR (KR i t) mm :=
         fun h s x hx => ⟨(h s x hx).up, RepSubA.of_sik (h s x hx)⟩
       refine PresR.bind (of0 (tcbSchedDeq_sikA _)) fun _ => PresR.bind (of0 (tcbReleaseRemove_sikA _)) fun _ =>
-        PresR.bind (fun s x hx => ⟨threadSetSc_sikA _ hfi _ (Or.inr rfl) s x hx, ?_⟩) fun _ => of0 (testReschedule_sikA _)
+        PresR.bind (fun s x hx => ⟨threadSetSc_sikA (M := Mv t) (N := Mv t) _ hfi _ (Or.inr rfl) s x hx, ?_⟩) fun _ => of0 (testReschedule_sikA _)
       obtain ⟨z, -, e⟩ := threadSet_memA _ f hx
       rw [e]
       exact repSub_upd (by intro _ _ c; cases c)
