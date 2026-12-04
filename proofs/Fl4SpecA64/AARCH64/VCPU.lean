@@ -174,7 +174,7 @@ def disableVirtTimer (vcpuPtrOpt : Option ObjRef) : SMonad Z Unit := do
       vcpuSaveReg vcpuPtr .vcpuRegCNTV_CVAL
       vcpuSaveReg vcpuPtr .vcpuRegCNTVOFF
       vcpuSaveReg vcpuPtr .vcpuRegCNTKCTL_EL1
-  | none => return ()
+  | none => pure ()
   -- with or without VCPU, turn off the timer and return to user-mode timer config
   doMachineOp (writeVCPUHardwareReg .vcpuRegCNTV_CTL 0)
   doMachineOp checkExportArchTimer
@@ -211,7 +211,7 @@ def vcpuDisable (vcpuPtrOpt : Option ObjRef) : SMonad Z Unit := do
       vcpuSaveReg vr .vcpuRegSCTLR
       vcpuSaveReg vr .vcpuRegCPACR -- since FPU enabled
       vcpuSaveReg vr .vcpuRegTCR
-  | none => return ()
+  | none => pure ()
   doMachineOp do
     setGicVcpuCtrlHcr 0 -- turn VGIC off
     dsb -- for GIC memory-mapped register
@@ -243,7 +243,7 @@ def vcpuInvalidateActive : SMonad Z Unit := do
   let curV ← NonDet.gets fun s : State Z => s.archState.armCurrentVcpu
   match curV with
   | some (_, true) => vcpuDisable none
-  | _ => return ()
+  | _ => pure ()
   NonDet.modify fun s : State Z =>
     { s with archState := { s.archState with armCurrentVcpu := none } }
 
@@ -370,11 +370,11 @@ def associateVcpuTcb (vcpuPtr t : ObjRef) : SMonad Z Unit := do
   let tVcpu ← archThreadGet ArchTcb.tcbVcpu t
   match tVcpu with
   | some p => dissociateVcpuTcb p t
-  | _ => return ()
+  | _ => pure ()
   let v ← getVcpu vcpuPtr
   match v.vcpuTcb with
   | some p => dissociateVcpuTcb vcpuPtr p
-  | _ => return ()
+  | _ => pure ()
   archThreadSet (fun x => { x with tcbVcpu := some vcpuPtr }) t
   setVcpu vcpuPtr { v with vcpuTcb := some t }
   let ct ← NonDet.gets fun s : State Z => s.curThread
