@@ -6,12 +6,14 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **TCB SetPACKeys at the record**.
 * **`JSyscallA.setPacKeysA`**: `decode_invocation` on a Thread cap with the SetPACKeys label at a syscall entry.
 
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hprobe`, `hsupported`, `hepoch`
-(the architecture's PAC probe and epoch call) and `har` (the epoch call keeps the hardware-root relation `AR`);
+(the architecture's PAC probe and epoch call) and `hk : TcbArchKeepsA ar AR` (the epoch call keeps the
+hardware-root relation `AR`, quantified over the call);
 `hbuf` (the argument words in the IPC buffer are not the words the caller's `Restart` writes); [S] `h1`
 (`numNodes = 1`, the remote stall). The decode succeeds; the `Err` returns are not lifted.
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbWordsA
+import Fl4ProofsA64.P3.TcbArchKeepsA
 import Fl4ProofsA64.P3.TcbInvokePacSelectA
 import Fl4ProofsA64.P1.QueueDecTcb2
 import Fl4ProofsA64.P1.QueueTcbInv
@@ -141,7 +143,7 @@ theorem JSyscallA.setPacKeysA
     (hmask : flags &&& ~~~fl4_abi.consts.pac_flag.MASK = 0#u64)
     (hprobe : flags ≠ 0#u64 → ar.has_pauth a = ok fl4A64Platform.hasPauth)
     (hsupported : flags ≠ 0#u64 → fl4A64Platform.hasPauth = true)
-    (hepoch : ar.next_pac_epoch a = ok (epoch, a')) (har : AR a' Z.hw)
+    (hepoch : ar.next_pac_epoch a = ok (epoch, a')) (hk : TcbArchKeepsA ar AR)
     (hbuf : ∀ i : U64, i.val < 11 → ¬ i < msg.N_MSG_REGISTERS → buf ≠ 0#u64 →
       let b := bufWA buf (wa i 1#u64)
       Aligned b ∧ b ≠ stA (L.curW s) ∧ b ≠ L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)
@@ -190,6 +192,10 @@ theorem JSyscallA.setPacKeysA
     (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
     (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, capFam])
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec σ1 m
+  have har : AR a' Z.hw := by
+    have h := hk.next_pac_epoch a Z.hw J.toJStage3A.j.1.ar
+    rw [hepoch, WP.spec_ok] at h
+    exact h
   have J2 := K a' har sysl symL userOK j7
   exact ⟨xc, σ1, _, hkc, rfl, hsp, fun f ks => tcbSetPacKeys_specPostA σ1 _ f ks, hdec, Z.Q, Z.R, J2⟩
 

@@ -7,7 +7,7 @@ thread (`JSyscallA.resumeRunnableA`).
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hmb`, `hmax`, `htu`; [P] SetPACKeys' `hprobe`,
-`hsupported`, `hepoch`, `har`, `hbuf`; [S] `h1` (`numNodes = 1`, the remote
+`hsupported`, `hepoch`, `hk` (`TcbArchKeepsA`), `hbuf`; [S] `h1` (`numNodes = 1`, the remote
 stall).
 New module.
 -/
@@ -98,7 +98,7 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
       (hmask : flags &&& ~~~fl4_abi.consts.pac_flag.MASK = 0#u64)
       (hprobe : flags ≠ 0#u64 → ar.has_pauth a = ok fl4A64Platform.hasPauth)
       (hsupported : flags ≠ 0#u64 → fl4A64Platform.hasPauth = true)
-      (hepoch : ar.next_pac_epoch a = ok (epoch, a')) (har : AR a' Z.hw)
+      (hepoch : ar.next_pac_epoch a = ok (epoch, a')) (hk : TcbArchKeepsA ar AR)
       (hbuf : ∀ i : U64, i.val < 11 → ¬ i < msg.N_MSG_REGISTERS → buf ≠ 0#u64 →
         let b := bufWA buf (core.num.U64.wrapping_add i 1#u64)
         Aligned b ∧ b ≠ stA (L.curW s) ∧ b ≠ L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)
@@ -159,10 +159,10 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       J.setTlsA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
   | setPacKeys hCs h1 hslot hcov hcap hext hSC hlbl k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 hlen hflags hmask hprobe hsupported
-      hepoch har hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
+      hepoch hk hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
     obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.setPacKeysA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 hlen hflags hmask
-        hprobe hsupported hepoch har hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9
+        hprobe hsupported hepoch hk hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9
     exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
   | resumeRunnable hCs h1 hslot hcov hcap hext hlbl hy hrun =>
     obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
