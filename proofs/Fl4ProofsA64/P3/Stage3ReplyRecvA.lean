@@ -111,7 +111,7 @@ theorem JSyscallA.replyFirstA
       getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
       ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
-  obtain ⟨xc, σ1, σ2, s2, hkc, hσ1, hsp, hmem, hdec, Q, Rl, stack', J2, hex⟩ :=
+  obtain ⟨xc, σ1, σ2, s2, hkc, hσ1, hsp, hmem, hdec, _, Q, Rl, stack', J2, hex⟩ :=
     J.replyLiveXA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
       hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv
       (fun y hy p b rs e => by

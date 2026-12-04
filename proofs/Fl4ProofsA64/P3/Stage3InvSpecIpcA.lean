@@ -54,7 +54,43 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     rcases hdone with ⟨h, -⟩ | ⟨-, h⟩
     · exact h
     · rw [e] at h; cases h
+  have sigTail : ∀ (p badge : U64) (recv : Bool) (σ1' : State Unit),
+      capA st s slot = .Notification p badge true recv → r = .Ok () →
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1')}, False) →
+      ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1').1 →
+      InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    intro p badge recv σ1' hcap hr hsp hspec
+    rw [done_of hr]
+    have hc2 : CapEqA (.Notification p badge true recv) c := hcap ▸ hc.2
+    have e : absCapA (.Notification p badge true recv) = c := hc2
+    refine ⟨.invokeNotification (specPtr p) badge.bv, σ1', ?_, hsp, ?_⟩
+    · rw [← e, decodeNotification_specA, if_pos rfl]
+      exact rfl
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeNotification (specPtr p) badge.bv) =
+          (do withoutPreemption <| sendSignal (specPtr p) badge.bv
+              Fl4Spec.NonDetE.returnOk []) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run, ExceptT.run_bind]
+      exact mem_bindA.2 ⟨(.ok (), σ'), liftE_memA hspec, Set.mem_singleton _⟩
+  have hn : fl4A64Platform.numNodes = 1 → fl4A64Platform.numNodes ≤ n := fun h1 =>
+    h1.symm ▸ Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) J.sinv.mc.curCore_lt)
   cases h with
+  | @signalWaiting p badge _ _ _ _ recv _ _ _ _ _ x q hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hw =>
+    obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
+      J.signalWaitingA hA hM hPl hfm hCs h1 (hn h1) hmb hmax htu (blk := blk) (call := call) (don := don) (fp := fp)
+        (lbl := info.label) (len := msgLenA info buf) (buf := buf) hslot hcov hcap hext hSC hp hk hw
+    obtain ⟨xc', σ1', -, -, hsp, hspec⟩ := hOut
+    exact sigTail p badge recv σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @signalBoundRecv p badge _ _ _ _ recv _ _ _ _ _ x t e' xt ro d0 hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk
+      hidle hb hkt hs =>
+    obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
+      J.signalBoundRecvA hA hM hPl hfm hCs h1 (hn h1) hmb hmax htu (blk := blk) (call := call) (don := don) (fp := fp)
+        (lbl := info.label) (len := msgLenA info buf) (buf := buf) hslot hcov hcap hext hSC hp hk hidle hb hkt hs
+    obtain ⟨xc', σ1', -, -, hsp, hspec⟩ := hOut
+    exact sigTail p badge recv σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
   | @signalQuiet p badge _ _ _ _ recv _ _ _ _ _ x hcc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
     obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
       J.signalQuietA hA hM hPl hfm hcc hmb hmax htu (blk := blk) (call := call) (don := don) (fp := fp)

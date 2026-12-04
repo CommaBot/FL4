@@ -29,13 +29,12 @@ theorem activate_not_blockedA {ts : ThreadState} (h : ActivateStateOKA ts) :
     BlockedTsA ts = false ∧ receiveBlocked ts = false := by
   rcases h with h | h | h | h <;> rw [h] <;> exact ⟨rfl, rfl⟩
 
-/-- A signal keeps the state of a thread in a state `activate_thread` accepts. -/
-theorem sendSignal_ctStA (n : ObjRef) (badge : Badge) (σ0 : State Unit) {c : ObjRef} {x0 : Tcb}
+/-- A signal keeps the state of a thread in a state `activate_thread` accepts (any outcome). -/
+theorem sendSignal_ctStMA (n : ObjRef) (badge : Badge) (σ0 : State Unit) {c : ObjRef} {x0 : Tcb}
     (hc : σ0.kheap c = some (.tcb x0)) (ok0 : ActivateStateOKA x0.tcbState)
     (hI : FIA σ0) (hD : RqDomPrio σ0) (hid : IdleSt σ0) (hQ : SigQ n σ0)
-    {σ : State Unit} (h : sendSignal (Z := Unit) n badge σ0 = ({((), σ)}, False)) :
+    {σ : State Unit} (mem : ((), σ) ∈ (sendSignal (Z := Unit) n badge σ0).1) :
     ∀ x, σ.kheap c = some (.tcb x) → x.tcbState = x0.tcbState := by
-  have mem : ((), σ) ∈ (sendSignal (Z := Unit) n badge σ0).1 := by rw [h]; exact Set.mem_singleton _
   have T : HT (fun s => s = σ0) (sendSignal (Z := Unit) n badge)
       (fun _ s => ∀ x, s.kheap c = some (.tcb x) → x.tcbState = x0.tcbState) := by
     have same : ∀ (s : State Unit), (∀ p y, s.kheap p = some (.tcb y) → ∃ x, σ0.kheap p = some (.tcb x) ∧
@@ -135,6 +134,14 @@ theorem sendSignal_ctStA (n : ObjRef) (badge : Badge) (σ0 : State Unit) {c : Ob
         exact other hd _ hKI ne
     | activeNtfn b => exact ns _
   exact T σ0 rfl _ mem
+
+/-- A signal keeps the state of a thread in a state `activate_thread` accepts. -/
+theorem sendSignal_ctStA (n : ObjRef) (badge : Badge) (σ0 : State Unit) {c : ObjRef} {x0 : Tcb}
+    (hc : σ0.kheap c = some (.tcb x0)) (ok0 : ActivateStateOKA x0.tcbState)
+    (hI : FIA σ0) (hD : RqDomPrio σ0) (hid : IdleSt σ0) (hQ : SigQ n σ0)
+    {σ : State Unit} (h : sendSignal (Z := Unit) n badge σ0 = ({((), σ)}, False)) :
+    ∀ x, σ.kheap c = some (.tcb x) → x.tcbState = x0.tcbState :=
+  sendSignal_ctStMA n badge σ0 hc ok0 hI hD hid hQ (by rw [h]; exact Set.mem_singleton _)
 
 /-- **One `send_signal` keeps `BodyExitA`.** -/
 theorem BodyExitA.signal {n : ObjRef} {badge : Badge} {σ σ' : State Unit} (B : BodyExitA σ)

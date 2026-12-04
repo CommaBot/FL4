@@ -15,7 +15,15 @@ target. A switch to another thread may be pending.
 
 Named premises: none (the fields are [J] facts the first half proves). New module.
 -/
-import Fl4ProofsA64.P3.Stage3SendRecvArmA
+import Fl4ProofsA64.P3.Stage3SendQA
+import Fl4ProofsA64.P3.Stage3SendNarrowA
+import Fl4ProofsA64.P3.Stage3SendRecvFactsA
+import Fl4ProofsA64.P3.Stage3RecvBufA
+import Fl4ProofsA64.P3.Stage3RqDomPrioA
+import Fl4ProofsA64.P3.Stage3SchedOpsTA
+import Fl4ProofsA64.P3.Stage3SignalFootA
+import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.Stage3IpcKeepSA
 import Fl4ProofsA64.P3.Stage3RestartA

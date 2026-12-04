@@ -167,7 +167,7 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ5.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
         (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running) ∧
-        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ5)) ∨ RT out.1 out.2 σ5) ⦄ := by
+        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ5) ∧ RepEndA σ σ5) ∨ RT out.1 out.2 σ5) ⦄ := by
   have hrt : xr.replyTcb = optRef (L.mem s (Endp.rTcbA r)) := by
     obtain ⟨x, hx, h⟩ := HE.reply r hr
     rw [hkr] at hx
@@ -231,7 +231,7 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ'.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem s') σ4 ∧
         (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running) ∧
-        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ')) ∨ RT s' a' σ')
+        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ') ∧ RepEndA σ σ') ∨ RT s' a' σ')
     hkr hb hkt hst htr hn hsr ?_ ?_ ?_ ?_
   · refine WP.spec_mono (replyRemoveThenUnblockQA (ar := ar) a H P PE HE HS hr ht hkt hkr hb hst hq cov hsc0 hlocal
       unb hoff hSt hV hC hNative) ?_
@@ -434,7 +434,8 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
     have MID : ReplyTmoMidA st Z m κ E R Bf s σ σ t (ReplyNwA (st := st) Z m σ s R r t Bf) s4 σ4 Q R' stack' x :=
       { sr := HB, stq := hst4, kx := hx4, run := by rw [hxr]; rfl, nq := hnqs, nrel := hnrel, ep := E4, rs := S4,
         w := w04, wn := w04n, sz := sz04, clr := Or.inl rfl, keep := S14, fia := F4, bnd := B4, dom := D4, qs := QS4,
-        rsub := RS4, ufr := ⟨xt, hkt, hbuf ▸ U4⟩, nsw := SW4 }
+        rsub := RS4, ufr := ⟨xt, hkt, hbuf ▸ U4⟩, nsw := SW4,
+        bl := replyLive_blA H.toSchedSRN.place s2 m1 m2 hSt2 hV2 htr' hys hy2 hfys hcys hal2 p3 p4 }
     have tmo4 := tmo s4 σ4 Q R' stack' x MID
     rw [← ha4] at tmo4
     have key := replyTailExTA (st := st) (ar := ar) (a := a4) (ft := fl4_abi.consts.fault.NullFault)
@@ -498,7 +499,7 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
       (w04n.trans w5).mono fun b hb => hb.elim id fun h => Or.inl (Or.inr (Or.inr (Or.inr
         (mwr_back (Z := Z) (Z' := { Z with Q := Q, R := R' }) rfl rfl sz04 w04.1 h))))
     exact ⟨stack', ha5.trans ha4, ⟨Q5, R5, H5⟩, w05, sz04.trans sz45, E5, S5, sub, K, I5, D5, V5, Qs,
-      ⟨y2, hif, hib, U5⟩, w05n, σ4, S14, hk5,
+      ⟨y2, hif, hib, U5⟩, w05n, ⟨σ4, S14, hk5,
       E4.frame PE (fun b ha hb => w5.2.2 b ha (endpFootOffWrite HB.toSchedSRN P hb))
         ⟨fun _ _ h => h, fun _ y h => ⟨y, h, rfl⟩, fun _ y h => ⟨y, h, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩,
       fun z hz => by rw [hx4] at hz; cases hz; exact hxr,
@@ -507,7 +508,9 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
         · exact hsw u (c.symm.trans e)
         · rw [c] at e; cases e
         · rw [c] at e; cases e; exact (SW4 _ c).2 hy,
-      X5⟩
+      X5⟩,
+      RepEndA.ofTail S14 rfl rfl hcur hsw (fun u e => (SW4 u e).2)
+        (replyLive_blA H.toSchedSRN.place s2 m1 m2 hSt2 hV2 htr' hys hy2 hfys hcys hal2 p3 p4) hx4 B4 hnt m5 hk5⟩
 
 
 set_option maxHeartbeats 1000000 in
@@ -572,7 +575,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       WritesIn st s out.1 (ReplyNwA (st := st) Z m σ s R r t Bf) ∧
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ5.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
-        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)) ⦄ := by
+        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)) ∧ RepEndA σ σ5 ⦄ := by
   refine WP.spec_mono (do_reply_transfer_keepTA (RT := fun _ _ _ => False) H P PE HE HS hr hs ht hne hkt hkr hb hst hks hq
     cov hsc0 hlocal unb hoff hSt hV hC hNative hfs hcaps hu hal hag hmb hidle hfr hback hinv hI hSV hA hsw hnq hcur hsact tailS
     ?_) ?_
@@ -586,8 +589,8 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
     rw [Option.some.inj ((one x).symm.trans ((congrFun g.caps (tcbCnodeIndex 4)).trans (one xt))), hto] at he
     cases he
   · rintro out ⟨σ5, hm, ⟨stack', rest⟩ | h⟩
-    · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, σ4, k1, k2, k3, k4, -, -⟩ := rest
-      exact ⟨σ5, stack', hm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, σ4, k1, k2, k3, k4⟩
+    · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, ⟨σ4, k1, k2, k3, k4, -, -⟩, hre⟩ := rest
+      exact ⟨σ5, stack', hm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, ⟨σ4, k1, k2, k3, k4⟩, hre⟩
     · exact h.elim
 end Store
 

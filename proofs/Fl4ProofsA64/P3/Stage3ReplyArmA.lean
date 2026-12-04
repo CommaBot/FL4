@@ -112,6 +112,7 @@ theorem JSyscallA.replyLiveXA
       ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl stack', JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧
       ((∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false) →
@@ -310,6 +311,7 @@ theorem JSyscallA.replyLiveXA
     cases hs
   have keepA := do_reply_transfer_keepTA (st := st) (ar := ar) (a := a) (grant := grant) (n := n)
     (RT := fun s' a' σ' => ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n hPl.ipa m a s' a' σ' ∧
+      Sched.RepEndA σ1 σ' ∧
       ∃ y, σ.kheap (specPtr d) = some (.tcb y) ∧ isEpCap y.tcbTimeoutHandler = true) J1.sr J1.ipcPlace
     J1.iplaced.e J1.ep J1.reply hr htZ hd htd hkd hk1 hcl hstd hks hq (J1.scCov.reply _)
     (fun sc hsc _ => J1.scNZ sc hsc) hlocal unb hoff J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hsndx.1 hsndx.2
@@ -336,7 +338,7 @@ theorem JSyscallA.replyLiveXA
       refine WP.spec_mono (J1.replyTmoA hmax htu hconv hCs h1 J.noSwitch (fun z hz => by rw [ct1, hks] at hz; cases hz; rfl) hd
         (by rw [ct1]; exact hdt) hidle' hkd hstd (hte xd hkdσ) MD (J1.ntfnWait_replyA hr hd MD.wn)
         (J1.replyTmoRtA hr hd hw.2 (MD.wn.mono fun _ h => Or.inl h)) badge hsc h0 hy hep)
-        fun _ ⟨σ', hm, hr'⟩ => ⟨σ', hm, hr', htm⟩)
+        fun _ ⟨σ', hm, hr', hre⟩ => ⟨σ', hm, hr', hre, htm⟩)
   -- P1's invariants after the transfer
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J1.j7.unp
   have I := J1.delIn hA hPl W
@@ -366,9 +368,10 @@ theorem JSyscallA.replyLiveXA
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec σ2 m
   obtain ⟨-, -, -, -, -, userOK, j7⟩ := F
   rcases hor with ⟨stack', -, ⟨Q, Rl, sr2⟩, wD, -, E2, rs2, sub, K, sinv, sidle, sv, Qs,
-    ⟨y2, hif, hib, U2⟩, wN, σ4, K4, hk4, E4, run4, ns4, X4⟩ | ⟨⟨-, Q, Rl, stack', kT⟩, yt, hyt, htm⟩
+    ⟨y2, hif, hib, U2⟩, wN, ⟨σ4, K4, hk4, E4, run4, ns4, X4⟩, hrepK⟩ |
+    ⟨⟨-, Q, Rl, stack', kT⟩, hrepT, yt, hyt, htm⟩
   swap
-  · exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack',
+  · exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Sched.WakeEndA.ofRep hkc hrepT, Q, Rl, stack',
       kT (BlkOK.bxi p1post.2.2.1) p1post.1 p1post.2.1 userOK j7,
       fun hnt => by rw [hnt yt hyt] at htm; cases htm⟩
   have wI : WritesIn st s1 s2 (fun b => IpcFpA st Z E Rp Bf m σ1 s1 b ∨ RepWA Rp b) := wD.mono fun b h => by
@@ -412,8 +415,8 @@ theorem JSyscallA.replyLiveXA
     p1post.1 p1post.2.1 userOK j7 sr2 E2 ntfn rs2
     (fun q hq dead c hc hm => J1.deadExt.reply q hq dead c hc (sub c hc q hm)) K (J1.tw_ipcA wI) sinv sidle
     (J1.runVcpu_ipcA wI K4 E4 hMv) blkQ sv
-  exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack', J2,
-    fun _ => ⟨σ4, K4, hk4, run4, ns4, X4⟩⟩
+  exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Sched.WakeEndA.ofRep hkc hrepK, Q, Rl,
+    stack', J2, fun _ => ⟨σ4, K4, hk4, run4, ns4, X4⟩⟩
 
 /-- **`replyLiveXA` without the exit facts** (module docstring). -/
 theorem JSyscallA.replyLiveA
@@ -442,12 +445,13 @@ theorem JSyscallA.replyLiveA
       ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl stack', JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
-  obtain ⟨xc, σ1, σ2, s2, h1, h2, h3, h4, h5, Q, Rl, stack', J2, -⟩ :=
+  obtain ⟨xc, σ1, σ2, s2, h1, h2, h3, h4, h5, hW, Q, Rl, stack', J2, -⟩ :=
     J.replyLiveXA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
       hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte
-  exact ⟨xc, σ1, σ2, s2, h1, h2, h3, h4, h5, Q, Rl, stack', J2⟩
+  exact ⟨xc, σ1, σ2, s2, h1, h2, h3, h4, h5, hW, Q, Rl, stack', J2⟩
 
 end
 
