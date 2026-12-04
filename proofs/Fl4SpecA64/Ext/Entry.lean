@@ -14,11 +14,11 @@ AArch64 dispatcher, with AArch64's 4-byte `svc` in the `FaultIP` write.
   Other events use the FL4 timer guards and agree with l4v when the
   timestamp, budget bounds and timeout conversion agree
   (`fl4HandleEvent_other`).
-* `fl4CallKernel rep` is l4v's `call_kernel` (`callKernel`) with
-  `fl4HandleEvent rep` for `handleEvent` and FL4's TCB timer step
-  `fl4Awaken` (Ext/Timer, l4h 0003) before `schedule`: FL4's
-  `sched::schedule` first runs `sched::awaken`, which fires the expired TCB
-  timers (`timer::fire`) before l4v's release-queue `awaken`.
+* `fl4CallKernel limit timer rep` is l4v's `call_kernel` (`callKernel`) with
+  `fl4HandleEvent rep` for `handleEvent` and FL4's local scheduler
+  `fl4Schedule limit timer` (Ext/SchedTail, as `fl4Finish`) for `schedule`:
+  FL4's `sched::schedule` fires the expired TCB timers (`fl4Awaken`) before
+  the release-queue `awaken`, and never switches the VCPU on a thread switch.
 * `fl4ActivateThread` completes a live YieldTo before inspecting the
   thread state, including `TS_RUNNING_VM`. Both finish paths then call
   `fl4VcpuCheck` on the current thread.
@@ -287,12 +287,11 @@ def fl4AcceptedIrqBody (service : SMonad Z Unit) : SMonad Z Unit := do
   let _ ← fl4CheckBudget
   service
 
-/-- l4v's `call_kernel` with `fl4HandleEvent rep`, and FL4's TCB timers
-(`fl4Awaken`, Ext/Timer) before `schedule`. -/
-def fl4CallKernel (rep : Bool) (ev : Event) : SMonad Z Unit := do
+/-- l4v's `call_kernel` with `fl4HandleEvent rep`, and FL4's local scheduler
+(`fl4Schedule`, Ext/SchedTail) for `schedule`. -/
+def fl4CallKernel (limit : Nat) (timer : State Z → Fl4TimerView) (rep : Bool) (ev : Event) : SMonad Z Unit := do
   let _ ← ExceptT.run <| NonDetE.handleE (fl4HandleEvent rep ev) (fun _ => withoutPreemption preemptionPath)
-  fl4Awaken
-  schedule
+  fl4Schedule limit timer
   fl4FinishAfterSchedule
 
 /-- The `FaultIP := NextIP - 4` write of FL4's `handle_syscall` on a thread
@@ -312,19 +311,19 @@ def fl4SerialSyscallEntry (limit : Nat) (timer : State Z → Fl4TimerView)
 
 /-- **A guest exit of an `ARMVCPURun`** (FL4's AArch64 entry, the current
 thread in `TS_RUNNING_VM`): `fl4HandleVcpuRunExit` (Ext/ARMVCPURun), then
-FL4's `finish` (`fl4Awaken`, `schedule`, the activation). -/
-def fl4CallKernelRunExit (e : RunExit) : SMonad Z Unit := do
+FL4's `finish` (`fl4Schedule`, the activation). -/
+def fl4CallKernelRunExit (limit : Nat) (timer : State Z → Fl4TimerView) (e : RunExit) : SMonad Z Unit := do
   fl4HandleVcpuRunExit e
-  fl4Awaken
-  schedule
+  fl4Schedule limit timer
   fl4FinishAfterSchedule
 
 /-- **The syscall entry** (the module docstring): the `FaultIP` write on the
 current thread, then `fl4CallKernel rep (.syscallEvent c)`. -/
-def fl4KernelEntrySyscall (rep : Bool) (c : Syscall) : SMonad Z Unit := do
+def fl4KernelEntrySyscall (limit : Nat) (timer : State Z → Fl4TimerView) (rep : Bool) (c : Syscall) :
+    SMonad Z Unit := do
   let ct ← NonDet.gets fun s : State Z => s.curThread
   fl4SyscallFaultIP ct
-  fl4CallKernel rep (.syscallEvent c)
+  fl4CallKernel limit timer rep (.syscallEvent c)
 
 end
 

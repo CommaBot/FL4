@@ -1,0 +1,29 @@
+import Fl4ProofsA64.P3.UtApHeap2A
+import Fl4ProofsA64.P3.UtRtAsidA
+#print axioms Fl4ProofsA64.P3.utPe_val2A
+#print axioms Fl4ProofsA64.P3.utWa_valA
+#print axioms Fl4ProofsA64.P3.utRt_capExtA
+#print axioms Fl4ProofsA64.P3.utRt_omegaNeA
+#print axioms Fl4ProofsA64.P3.utRt_pgKeptA
+#print axioms Fl4ProofsA64.P3.utRt_relNewA
+#print axioms Fl4ProofsA64.P3.utRelS1_monoA
+#print axioms Fl4ProofsA64.P3.utRt_heapAllA
+#print axioms Fl4ProofsA64.P3.UtAsA.bind
+#print axioms Fl4ProofsA64.P3.UtAsA.state
+#print axioms Fl4ProofsA64.P3.UtAsA.pure
+#print axioms Fl4ProofsA64.P3.UtAsA.gets
+#print axioms Fl4ProofsA64.P3.UtAsA.fail
+#print axioms Fl4ProofsA64.P3.UtAsA.assert
+#print axioms Fl4ProofsA64.P3.UtAsA.assertOpt
+#print axioms Fl4ProofsA64.P3.ut_getCap_asA
+#print axioms Fl4ProofsA64.P3.ut_setCap_asA
+#print axioms Fl4ProofsA64.P3.ut_setCdt_asA
+#print axioms Fl4ProofsA64.P3.ut_modify_asA
+#print axioms Fl4ProofsA64.P3.ut_setOriginal_asA
+#print axioms Fl4ProofsA64.P3.ut_doExtendedOp_asA
+#print axioms Fl4ProofsA64.P3.ut_createCap_asA
+#print axioms Fl4ProofsA64.P3.ut_mapMx_asA
+#print axioms Fl4ProofsA64.P3.ut_doMachineOp_asA
+#print axioms Fl4ProofsA64.P3.ut_initArch_asA
+#print axioms Fl4ProofsA64.P3.ut_retRegion_asA
+#print axioms Fl4ProofsA64.P3.utRtBody_asidA

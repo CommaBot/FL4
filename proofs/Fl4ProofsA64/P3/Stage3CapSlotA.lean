@@ -403,6 +403,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       vcOS := J.vcOS
       userFr := userFr
       bfSpec := J.bfSpec
+      curVcpuNone := HS.vcur.trans J.curVcpuNone
       j5 := j5
       j7 := j7 }
 

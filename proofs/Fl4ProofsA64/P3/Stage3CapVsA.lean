@@ -29,7 +29,7 @@ theorem CapVsSpecA.of_steps {σ σc σ' : Fl4SpecA64.State Unit} (h1 : SpecSlotA
     (ha : σ'.archState.armAsidTable = σc.archState.armAsidTable) (hm : σc.machineState = σ.machineState) :
     CapVsSpecA σ σ' := by
   have e := h2.eq
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun p => ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun p => ?_, ?_⟩
   · rw [e]; exact h1.cur
   · rw [e]; exact h1.idle
   · rw [e]; exact h1.csc
@@ -44,6 +44,7 @@ theorem CapVsSpecA.of_steps {σ σc σ' : Fl4SpecA64.State Unit} (h1 : SpecSlotA
   · rw [e]; exact h1.dom
   · rw [e]; exact h1.domT
   · exact ha.trans h1.asid
+  · exact h2.vcur.trans h1.vcur
   · rcases h2.kh p with e2 | ⟨a, a', e1, e2, n1, n2⟩
     · rcases h1.kh p with e1 | ⟨r, cs, cs', f1, f2⟩ | ⟨x, x', f1, f2, g1⟩
       · exact Or.inl (e2.trans e1)
@@ -465,6 +466,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       vcOS := J.vcOS
       userFr := userFr
       bfSpec := J.bfSpec
+      curVcpuNone := HS.vcur.trans J.curVcpuNone
       j5 := j5
       j7 := j7 }
 

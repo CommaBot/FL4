@@ -367,6 +367,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   userFr : UserFrSpecA st OS s σ
   /-- [J] (record edit #6, item 13) A tracked buffer's spec name is its FL4 address's. -/
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
+  /-- [J] (record edit #7) No VCPU is loaded in the spec's `arm_current_vcpu` (FL4 switches VCPU registers lazily). -/
+  curVcpuNone : σ.archState.armCurrentVcpu = none
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

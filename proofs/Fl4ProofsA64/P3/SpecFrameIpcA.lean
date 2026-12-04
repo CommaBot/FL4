@@ -37,7 +37,7 @@ theorem SchedFrameA.upd_simple {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjR
     {o o' : Fl4SpecA64.KernelObject} (h : σ.kheap p = some o) (f : FrameStepA o o')
     (hn : ∀ y n, o' ≠ .schedContext y n) :
     SchedFrameA σ { σ with kheap := Function.update σ.kheap p (some o') } := by
-  refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl⟩, fun q y n hq => ?_, rfl⟩
+  refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q y n hq => ?_, rfl⟩
   · by_cases e : q = p
     · subst e
       exact Or.inr (Or.inr ⟨o, o', h, by simp, f⟩)

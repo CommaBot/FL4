@@ -59,7 +59,7 @@ theorem UtCnStepA.refl (σ : State Unit) : UtCnStepA σ σ := ⟨SpecGlobA.refl 
 /-- Rewriting one CNode's slots. -/
 theorem UtCnStepA.set {σ : State Unit} {p : ObjRef} {r : Nat} {cs cs' : CnodeContents}
     (h : σ.kheap p = some (.cnode r cs)) : UtCnStepA σ (setObjA σ p (.cnode r cs')) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_, rfl⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_, rfl⟩
   by_cases e : q = p
   · subst e; exact Or.inr ⟨r, cs, cs', h, Function.update_self ..⟩
   · exact Or.inl (Function.update_of_ne e ..)
@@ -375,9 +375,9 @@ theorem utFr_syslA {H : Heap} {Cs Ac Rp Nt OS : Set U64} {s s' : S} {extra : Aen
 
 /-- **`sys.ent` but `vs` across a chunk step**, from the block invariants after (`utFr_syslA`). -/
 theorem utFr_entA {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s s' : S}
-    (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s)
+    (h : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') (hk : L.ksb s' = L.ksb s)
-    (hvs : VsTy st (L.ksb s') Pp Tb Lv s') : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s' := by
+    (hvs : VsTyR st (L.ksb s') (PoolSet st Pp s') ∅ Tb Lv s') : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s' := by
   obtain ⟨b1, b2, b3, b4, b5⟩ := hb
   exact ⟨h.heap, ⟨b1, b2, b3, b5, b4⟩, h.os, h.user.ksb hk, hvs, by rw [hk]; exact h.ksw⟩
 
