@@ -252,7 +252,8 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
     (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
     (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
       x.tcbSchedContext = x'.tcbSchedContext)
-    (hcons : σ'.consumedTime = σ.consumedTime ∨ σ'.consumedTime = 0) (hRdy : RdyA σ) : SInvXA σ' m n := by
+    (hcons : σ'.consumedTime = σ.consumedTime ∨ σ'.consumedTime = 0) (hRdy : RdyA σ)
+    (hF : FaultStOkA σ') : SInvXA σ' m n := by
   have e := R.frame
   have hcur : σ'.curThread = σ.curThread := by rw [e]
   have hidle : σ'.idleThread = σ.idleThread := by rw [e]
@@ -332,7 +333,8 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
         obtain ⟨x, hx, hr⟩ := h.rlsRun t hr0
         obtain ⟨y, hy, g⟩ := R.tcbF hx
         exact ⟨y, hy, by rw [g.st.resolve_right fun b => hMrls t b.1 hr0]; exact hr⟩
-      curScReady := (R.rdy hRdy).2 }
+      curScReady := (R.rdy hRdy).2
+      faultSt := hF }
 
 /-- **`SIdleA`** across an `SIKXA` step (`SIKA.sidle`). -/
 theorem SIKXA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.idleThread M N don σ σ')

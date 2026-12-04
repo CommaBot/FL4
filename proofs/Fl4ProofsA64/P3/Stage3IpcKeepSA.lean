@@ -1021,7 +1021,9 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
     (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
     (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
       x.tcbSchedContext = x'.tcbSchedContext)
-    (hRdy : RdyA σ) : SInvXA σ' m n := by
+    (hRdy : RdyA σ)
+    (hMf : ∀ p, M p → ∀ x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbFault ≠ none →
+      FaultStA y.tcbState) : SInvXA σ' m n := by
   have e := R.frame
   have hcons : σ'.consumedTime = σ.consumedTime := by rw [e]
   have hcur : σ'.curThread = σ.curThread := by rw [e]
@@ -1100,7 +1102,14 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
         obtain ⟨x, hx, hr⟩ := h.rlsRun t hr0
         obtain ⟨y, hy, g⟩ := R.tcbF hx
         exact ⟨y, hy, by rw [g.st.resolve_right fun b => hMrls t b.1 hr0]; exact hr⟩
-      curScReady := (R.rdy hRdy).2 }
+      curScReady := (R.rdy hRdy).2
+      faultSt := fun p y hy hf => by
+        obtain ⟨x, hx, g⟩ := R.tcbB hy
+        by_cases hM : M p
+        · exact hMf p hM x y hx hy hf
+        · have h0 := h.faultSt p x hx (fun e => hf (g.fault.trans e))
+          rw [g.st.resolve_right fun b => hM b.1]
+          exact h0 }
 
 /-- **`SIdleA`** across an `SIKA` step. -/
 theorem SIKA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idleThread M N don σ σ')

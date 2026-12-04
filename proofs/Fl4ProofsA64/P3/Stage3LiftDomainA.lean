@@ -101,6 +101,7 @@ theorem SInvXA.rqA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ m n)
   zc := h.zc
   rlsRun := h.rlsRun
   curScReady := h.curScReady
+  faultSt := h.faultSt
 
 /-- **`SchedValidA` across a ready-queue replacement** (module docstring). -/
 theorem SchedValidA.rqA {σ : State Unit} (h : SchedValidA σ) (f : Domain → Priority → List ObjRef)
@@ -137,6 +138,7 @@ theorem SInvXA.chooseRqA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA �
   zc := h.zc
   rlsRun := h.rlsRun
   curScReady := h.curScReady
+  faultSt := h.faultSt
 
 /-- **`SchedValidA` across the same step.** -/
 theorem SchedValidA.chooseRqA {σ : State Unit} (h : SchedValidA σ) (f : Domain → Priority → List ObjRef)
