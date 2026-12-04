@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.Stage3ReplyFaultKeepSpecA
 import Fl4ProofsA64.P3.Stage3SikxAlgA
 import Fl4ProofsA64.P3.Stage3ReplyTmoRecvA
 import Fl4ProofsA64.P3.Stage3ReplyTmoBlkA
+import Fl4ProofsA64.P3.Stage3ReplyTmoDispA
 import Fl4ProofsA64.P3.Stage3ReplyTmoMidA
 import Fl4ProofsA64.P3.Stage3ReplyLiveKeepFA
 import Fl4ProofsA64.P3.ReplyTailExA
@@ -780,3 +781,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_blkGA
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_blkFA
 #print axioms Fl4ProofsA64.P3.JStage3A.blkQ_blkXA
+#print axioms Fl4ProofsA64.P3.JStage3A.replyTmoRtA
+#print axioms Fl4ProofsA64.P3.JStage3A.replyTmoA
+#print axioms Fl4ProofsA64.P3.validTimeoutHandler_relA
