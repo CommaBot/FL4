@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 2b): **the timeout fault send of the current thread after the charge head**
 (`SchedSRB … t`: `released_ipc_queues` at every TCB but the sender, whose SC is exhausted).
 
-`send_ipc_recv_tmoA`'s twin from `SchedSRB` instead of `SchedSRA` (lead ruling, option A):
+The send of a timeout fault of a sender with an SC (`EpFaultXferA.FaultOKA` excludes it: the transfer also writes
+the sender's SC, `update_consumed`), from `SchedSRB` (lead ruling, option A):
 
 * `RdExA.stepA`, `SchedSRB.blockExA`: `RdA.step` / `SchedSRA.block` for the relation excepting `p`; blocking `p`
   itself (a state outside `inClassR`) closes back to `SchedSRA`.
@@ -11,11 +12,19 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2b): **the timeout fault send of the current t
   `SchedFootE0A`, `TimeoutScOpA`).
 * `set_thread_state_blockBA` (the `Inactive` branch) and `reply_push_noDonate_BA` (the push branch): the sender
   blocked, from `SRBtA` to `IpcSchedRelA`.
-* **`send_ipc_recv_tmoBA`**: `send_ipc_recv_tmoA` from `SchedSRB … t`.
+* `doIpcTransfer_tmo_msA`, `specSendTailA_msA`: the timeout message goes to registers only.
+* **`send_ipc_recv_tmoBA`**: the send to a waiting receiver (reply push or `Inactive`): one spec outcome, the
+  relations, the write set, and the spec's machine state kept.
 
 Named premises: [P] `hmax`, `htu` (as `ipcSchedOpsA`). New module.
 -/
-import Fl4ProofsA64.P3.EpSendTmoA
+import Fl4ProofsA64.P3.EpFaultTmoA
+import Fl4ProofsA64.P3.EpReplyPushA
+import Fl4ProofsA64.P3.IpcScSendPushA
+import Fl4ProofsA64.P3.IpcScEndpointPushSpecA
+import Fl4ProofsA64.P3.IpcScEndpointPushProgramA
+import Fl4ProofsA64.P3.IpcXferLoopA
+import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P3.ScCancelYieldBA
 import Fl4ProofsA64.P3.TcbRestartTailA
 import Fl4ProofsA64.P3.SpecDetA
@@ -78,6 +87,107 @@ noncomputable section
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
   {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64} {Bf : Set (U64 × Word)}
+
+/-! ## The spec's machine state: the timeout message goes to registers only -/
+
+section Machine
+open Fl4Spec
+
+theorem getsThe_msA {α : Type} (f : State Unit → Option α) :
+    NdMsA (Fl4Spec.NonDet.getsThe f : Fl4Spec.NonDet (State Unit) α) :=
+  NdMsA.ro fun σ r h => (PresR.getsThe (R := @Eq (State Unit)) f σ r h).symm
+
+theorem NdMsA.bpureA {α β : Type} {a : α} {f : α → Fl4Spec.NonDet (State Unit) β} (h : NdMsA (f a)) :
+    NdMsA (Pure.pure a >>= f) := fun σ r hr => by
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  obtain rfl : x = (a, σ) := hx
+  exact h σ r hr
+
+theorem asUser_msA {α : Type} (t : ObjRef) (f : UserMonad α) : NdMsA (asUser (Z := Unit) t f) := by
+  unfold asUser
+  refine NdMsA.bind (getsThe_msA _) fun tcb => NdMsA.bpureA (NdMsA.bind (NdMsA.selectF _) fun x => ?_)
+  obtain ⟨a, uc⟩ := x
+  exact NdMsA.bpureA (NdMsA.bind (setObject_msA _ _) fun _ => NdMsA.pure _)
+
+/-- `set_mrs` of a message that fits in the message registers writes no user memory. -/
+theorem setMrs_short_msA (t : ObjRef) (buf : Option ObjRef) {msgs : List Message}
+    (h : msgs.length ≤ msg_registers.length) : NdMsA (setMrs (Z := Unit) t buf msgs) := by
+  unfold setMrs
+  refine NdMsA.bind (getsThe_msA _) fun tcb =>
+    NdMsA.bpureA (NdMsA.bpureA (NdMsA.bind (setObject_msA _ _) fun _ => NdMsA.bpureA ?_))
+  rw [List.drop_eq_nil_of_le h]
+  cases buf with
+  | none => exact NdMsA.pure _
+  | some p =>
+    refine NdMsA.bind ?_ (fun _ => NdMsA.pure _)
+    cases List.range' (msg_registers.length + 1) (msgMaxLength + 1 - (msg_registers.length + 1)) <;>
+      exact NdMsA.pure _
+
+theorem schedContextUpdateConsumed_msA (sc : ObjRef) : NdMsA (schedContextUpdateConsumed (Z := Unit) sc) := by
+  have w : ∀ v, NdMsA (updateSchedContext (Z := Unit) sc v) := fun v σ r hr => by
+    obtain ⟨y, n, -, e⟩ := updateSchedContext_memA sc v hr
+    rw [e]
+  unfold schedContextUpdateConsumed
+  refine NdMsA.bind (fun σ r hr => by rw [← getSchedContext_eqPres sc σ r hr]) fun y => NdMsA.bpureA ?_
+  split_ifs <;> exact NdMsA.bind (w _) fun _ => NdMsA.pure _
+
+theorem makeFaultMsg_tmo_msA (b : Data) (t : ObjRef) (σ : State Unit) (r : (Data × List Data) × State Unit)
+    (hr : r ∈ (makeFaultMsg (Z := Unit) (.timeout b) t σ).1) :
+    r.2.machineState = σ.machineState ∧ r.1.2.length ≤ 2 := by
+  simp only [makeFaultMsg] at hr
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  have e : σ = x.2 := PresR.getsThe (R := @Eq (State Unit)) _ σ x hx
+  cases hs : x.1.tcbSchedContext with
+  | none =>
+    rw [hs] at hr
+    obtain rfl : r = ((5, [b]), x.2) := hr
+    exact ⟨by rw [← e], by simp⟩
+  | some sc =>
+    rw [hs] at hr
+    obtain ⟨c, hc, hr⟩ := mem_bindA.1 hr
+    obtain rfl : r = ((5, b :: wordsFromTime c.1), c.2) := hr
+    exact ⟨(schedContextUpdateConsumed_msA sc x.2 c hc).trans (by rw [← e]), by simp [wordsFromTime]⟩
+
+/-- The transfer of a timeout fault keeps the spec's machine state. -/
+theorem doIpcTransfer_tmo_msA {σ τ : State Unit} {t d : ObjRef} {x xd : Tcb} {b : Data}
+    (hk : σ.kheap t = some (.tcb x)) (hkd : σ.kheap d = some (.tcb xd)) (hf : x.tcbFault = some (.timeout b))
+    {ep : Option ObjRef} {badge : Badge} {g : Bool}
+    (hT : doIpcTransfer (Z := Unit) t ep badge g d σ = ({((), τ)}, False)) : τ.machineState = σ.machineState := by
+  have e : doIpcTransfer (Z := Unit) t ep badge g d σ =
+      doFaultTransfer (Z := Unit) badge t d (ipcBufOfA true xd) σ := by
+    unfold doIpcTransfer
+    rw [nd_bind_one (lookupIpcBuffer_eqA hkd true), nd_bind_one (threadGet_eq _ hk), hf]
+  have hr : ((), τ) ∈ (doFaultTransfer (Z := Unit) badge t d (ipcBufOfA true xd) σ).1 := by
+    rw [← e, hT]; exact Set.mem_singleton _
+  unfold doFaultTransfer at hr
+  rw [nd_bind_one (threadGet_eq _ hk), hf] at hr
+  dsimp only at hr
+  rw [nd_pure_bind'] at hr
+  obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+  obtain ⟨m1, l1⟩ := makeFaultMsg_tmo_msA b t σ y hy
+  obtain ⟨⟨label, msg⟩, σy⟩ := y
+  have rest : NdMsA (setMrs (Z := Unit) d (ipcBufOfA true xd) msg >>= fun sent =>
+      setMessageInfo (Z := Unit) d ⟨sent, 0, 0, label⟩ >>= fun _ =>
+        asUser (Z := Unit) d (setRegister badge_register badge)) :=
+    NdMsA.bind (setMrs_short_msA d _ (le_trans l1 (by decide))) fun _ =>
+      NdMsA.bind (asUser_msA _ _) fun _ => asUser_msA _ _
+  exact (rest σy _ hr).trans m1
+
+theorem specSendTailA_msA (d : ObjRef) : NdMsA (specSendTailA d) := by
+  have sw : NdMsA (possibleSwitchTo (Z := Unit) d) := fun σ r hr => by
+    have h := (possibleSwitchTo_memA d hr).1.1
+    have h' := congrArg (fun k : State Unit => k.machineState) h
+    exact h'.trans rfl
+  have rc : ∀ o, NdMsA (ifCondRefillUnblockCheck (Z := Unit) o (some false) (some true)) := fun o σ r hr => by
+    have h := (ifCondRefillUnblockCheck_refK o (some false) (some true) σ r hr).1
+    have h' := congrArg (fun k : State Unit => k.machineState) h
+    exact h'.trans rfl
+  unfold specSendTailA getTcbObjRef
+  refine NdMsA.bind (fun σ r hr => by rw [← threadGet_eqPres _ d σ r hr]) fun o => NdMsA.bind ?_ fun _ => sw
+  rw [test_eq_assertA]
+  exact rc o
+
+end Machine
 
 /-- One outcome and no failure: the outcome set is that outcome. -/
 theorem nd_singleton_of_detA {σ α : Type} {m : Fl4Spec.NonDet σ α} {s : σ} {x : α × σ} (hd : Det.DetAt m s)
@@ -214,7 +324,7 @@ theorem set_thread_state_blockBA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EP
   exact ⟨hR1.frame PE hf (KView.stsAct' _ _), hS,
     (WritesIn.trans (st := st) hw1 hw).mono fun b h => h.imp id (F.back (ssz_updK_tcb σ _ _) hw1.1)⟩
 
-/-- `reply_push_noDonate_fpA` of the excepted thread `t`: the reply linked, `t` blocked on it, from `SRBtA … t` to
+/-- The non-donating `reply_push` of the excepted thread `t`: the reply linked, `t` blocked on it, from `SRBtA … t` to
 `IpcSchedRelA`. -/
 theorem reply_push_noDonate_BA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf) (s : S) (a : A)
     (σ : State Unit) (hR : EpStateRel Z.T E R Bf (L.mem s) σ) {t d r : U64} (hSR : SRBtA st Z m κ t s σ)
@@ -339,10 +449,11 @@ theorem reply_push_noDonate_BA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPla
   · exact (WP.spec_ok _).2 (done _ rfl)
 
 set_option maxHeartbeats 1000000 in
-/-- **`send_ipc_recv_tmoA` from `SchedSRB … t`** (module docstring): the timeout fault sender `t` is excepted from
+/-- **The timeout fault send to a waiting receiver, from `SchedSRB … t`** (module docstring): the timeout fault sender `t` is excepted from
 `released_ipc_queues` until it blocks (reply push or `Inactive`).
 
-Case selectors as `send_ipc_recv_tmoA`; [P] `hmax`, `htu`. -/
+Case selectors: `hf` / `hsc0` (a timeout fault and an SC), `hni` (the SC is not an idle SC), `hon` (the receiver is
+on the current core). [P] `hmax`, `htu`. -/
 theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
     (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
@@ -366,7 +477,7 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
     endpoint.send_ipc st ar s a blk false badge g gr false t e ⦃ out => out.2 = a ∧
       ∃ σ', sendIpc (Z := Unit) blk false badge.bv g gr false (specPtr t) (specPtr e) σ = ({((), σ')}, False) ∧
         EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
-        WritesIn st s out.1 (DonFpA st Z m R Bf σ s t e d) ⦄ := by
+        WritesIn st s out.1 (DonFpA st Z m R Bf σ s t e d) ∧ σ'.machineState = σ.machineState ⦄ := by
   let O := schedOpsEAOfPlacementA (st := st) (m := m) (κ := κ) P
   have F : SchedFootEA st Z.T E R Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
     schedFootEA_of_sched
@@ -474,6 +585,10 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
   refine WP.spec_bind htr ?_
   rintro s2 ⟨σ2, hT, hR2, hS2, ⟨s0, -, hW2, hWsc, hAg⟩, ⟨hq1', hq2', hq3', hq4'⟩, ⟨y', hky2⟩, hfr2, x2, hkd2, hx2⟩
   rw [hsc1] at hky2 hfr2 hWsc
+  have hm2 : σ2.machineState = σ.machineState := by
+    have h := doIpcTransfer_tmo_msA (σ := σ1) (τ := σ2) (t := specPtr t) (d := specPtr d) hkt1 hkd1 hf hT
+    have e : σ1.machineState = σ.machineState := by rw [hσ1]; rfl
+    exact h.trans e
   have hscF : ∀ b : U64, (L.mem s (scA t)).val ≤ b.val ∧
       b.val < (L.mem s (scA t)).val + 2 ^ (n + minSchedContextBits) → MWrA (st := st) Z m σ s b := by
     intro b hb
@@ -536,6 +651,23 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
       hst2' hst2' hrr hq2 i hi)) ?_
   rintro s3 ⟨⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, -⟩, hw3⟩
   have hzσ3 : SSzA σ σ3 := hz2.trans hz3
+  have hm3 : σ3.machineState = σ.machineState := by
+    refine Eq.trans ?_ hm2
+    cases hr : rep with
+    | none =>
+      rw [hr] at hU
+      have e : σ3 = σ2 := (nd_one_injA (hU.symm.trans
+        (show Fl4Spec.NonDet.maybeM (replyUnlinkTcb (Z := Unit) (specPtr d)) none σ2 = ({((), σ2)}, False) from rfl))).2
+      rw [e]
+    | some r =>
+      obtain ⟨xr, hkr, hb⟩ := hrr r hr
+      rw [hr] at hU hst2'
+      have e := (nd_one_injA ((show replyUnlinkTcb (Z := Unit) (specPtr d) r σ2 = ({((), σ3)}, False) from hU).symm.trans
+        (replyUnlinkTcb_eq hkr hb hkd2 hst2'))).2
+      have e5 : ∀ (τ : State Unit) (p p' : ObjRef) (o o' : KernelObject),
+          (stsAct (updK (updK τ p o) p' o') p').machineState = τ.machineState := fun τ p p' o o' => by
+        rw [stsAct_ms]; rfl
+      rw [e, e5]
   have hw03 : WritesIn st s s3 (DonFpA st Z m R Bf σ s t e d) :=
     (WritesIn.trans (st := st) hfp hw3).mono fun b h => by
       rcases h with h | h | h | h
@@ -634,7 +766,15 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
           (specPtr d)) := by
       rw [sendIpc_recv_pushSpecA hk hkd hde hstd blk false badge.bv g gr false hT hU' hkt3 hkd3 (Or.inr hfne) hg,
         nd_bind_one hp, nd_bind_one (setThreadState_eq _ hk4)]
-    refine ⟨ha, σ', by rw [spec]; exact nd_singleton_of_detA ((det_specSendTailA _).at _) hnf hm, hR', hS', ?_⟩
+    have hm' : σ'.machineState = σ.machineState := by
+      have h := specSendTailA_msA _ _ _ hm
+      have e5 : ∀ (τ : State Unit) (p : ObjRef) (o : KernelObject),
+          (stsAct (updK τ p o) p).machineState = τ.machineState := fun τ p o => by rw [stsAct_ms]; rfl
+      have e6 : σ4.machineState = σ3.machineState := by rw [e4, stsAct_ms]; rfl
+      dsimp only at h
+      rw [e5, e6] at h
+      exact h.trans hm3
+    refine ⟨ha, σ', by rw [spec]; exact nd_singleton_of_detA ((det_specSendTailA _).at _) hnf hm, hR', hS', ?_, hm'⟩
     have w4 : WritesIn st s s4 (DonFpA st Z m R Bf σ s t e d) :=
       (WritesIn.trans (st := st) hw03 hw4).mono fun b h => by
         rcases h with h | h | h | h | h
@@ -676,7 +816,7 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
         ok (s7, a1)) ⦃ out => out.2 = a ∧
         ∃ σ', sendIpc (Z := Unit) blk false badge.bv g gr false (specPtr t) (specPtr e) σ = ({((), σ')}, False) ∧
           EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
-          WritesIn st s out.1 (DonFpA st Z m R Bf σ s t e d) ⦄ := by
+          WritesIn st s out.1 (DonFpA st Z m R Bf σ s t e d) ∧ σ'.machineState = σ.machineState ⦄ := by
       rw [spec]
       have hdt' : specPtr d ≠ specPtr t := htd'.symm
       have hqt := not_queued_codeA hR3 ht hkt3 (runnable_codeA hRun3.1)
@@ -730,7 +870,14 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
         (send_tail_fromA O F PE a1 hS4 hd hon4 hS4 hk4 hnr3 hq4 hR5 hS5 (FpA.refl _ _) hz5)
         (send_tail_fpA O F a1 hS4 hd hon4 hS4 hk4 hnr3 hq4 hR5 hS5)) ?_
       rintro out ⟨⟨ha, hnf, σ', hm, hR', hS', -⟩, hw6⟩
-      refine ⟨ha, σ', nd_singleton_of_detA ((det_specSendTailA _).at _) hnf hm, hR', hS', ?_⟩
+      have hm' : σ'.machineState = σ.machineState := by
+        have h := specSendTailA_msA _ _ _ hm
+        have e5 : ∀ (τ : State Unit) (p : ObjRef) (o : KernelObject),
+            (stsAct (updK τ p o) p).machineState = τ.machineState := fun τ p o => by rw [stsAct_ms]; rfl
+        dsimp only at h
+        rw [e5, e5] at h
+        exact h.trans hm3
+      refine ⟨ha, σ', nd_singleton_of_detA ((det_specSendTailA _).at _) hnf hm, hR', hS', ?_, hm'⟩
       have w4 : WritesIn st s s4 (DonFpA st Z m R Bf σ s t e d) :=
         (WritesIn.trans (st := st) hw03 hw4).mono fun b h => by
           rcases h with h | h | h

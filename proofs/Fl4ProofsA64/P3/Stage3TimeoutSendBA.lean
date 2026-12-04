@@ -11,10 +11,13 @@ IPC placement carried from the record.
   `EpStateRel` to the faulted TCB.
 * `fl4HandleTimeout_sendA`: the spec's `handle_timeout` is the faulted `send_ipc` (one outcome).
 * **`handle_timeout_recvBA`**: the program, one spec outcome of `fl4HandleTimeout`, `YieldQueueRelA` (queues
-  existential), `EpStateRel`, the write set (fault words, `IpcFpA` of the entry state, reply objects) and `SSzA`.
+  existential), `EpStateRel`, the write set (fault words, `IpcFpA` of the entry state, reply objects), `SSzA`, and the
+  spec's machine state, current time and consumed time kept (`EndTimeA`'s `machine`, `time`, `consumed`).
 
-Named premises: [P] `hmax`, `htu`, `hconv` (`ipcSchedOpsA`'s and `fl4SendIpc_eq_l4v`'s). Case selectors: the handler
-cap (`hslot`, `hcap`, `hgc`) and a receiver `d` waiting on its endpoint on the current core (`hk`, `hon`), the sender's
+Named premises: [P] `hmax`, `htu`, `hconv` (`ipcSchedOpsA`'s and `fl4SendIpc_eq_l4v`'s), `hCs` (the cores of `Z.Cs`
+are below `numNodes`); [S] `h1` (`numNodes = 1`: the receiver is on the current core, as
+`JStage3TA.onCore_single`). Case selectors: the handler
+cap (`hslot`, `hcap`, `hgc`) and a receiver `d` waiting on its endpoint (`hk`), the sender's
 SC (`hsc0`, `hsc`, `hky`). Record inputs: `hV` (`SlotsValidA`), `hal` (the receiver's buffer alignment), `hD`
 (`DonA`). New module.
 -/
@@ -291,7 +294,7 @@ set_option maxHeartbeats 2000000 in
 has the receiver `d` waiting; the timeout sender `t` (excepted from `released_ipc_queues`, `H`) is blocked by the
 send (reply push or `Inactive`), so `SchedSRA` (in `YieldQueueRelA`) holds after.
 
-[P] `hmax`, `htu`, `hconv`. -/
+[P] `hmax`, `htu`, `hconv`, `hCs`; [S] `h1`. -/
 theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
     (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
@@ -314,7 +317,8 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
     (hd : d ∈ Z.T) {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd))
     (hu : ∀ rp, ipcBufOfA true xd = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
     (hal : ∀ rb, ipcBufOfA true xd = some rb → (bufAddr rb 0).toNat % 8 = 0)
-    (hrep : RepOKA σ (specPtr d)) (hon : L.mem s (affA d) = L.cpu s)
+    (hrep : RepOKA σ (specPtr d))
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hni : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) (hsc0 : L.mem s (scA t) ≠ 0#u64)
     (hsc : xt.tcbSchedContext = some (specPtr (L.mem s (scA t)))) {y : SchedContext} {n : Nat}
     (hky : σ.kheap (specPtr (L.mem s (scA t))) = some (.schedContext y n)) (badge : U64) :
@@ -322,7 +326,12 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
       fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ = ({((), τ)}, False) ∧
       (∃ Q' R', YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ) ∧
       EpStateRel Z.T E R Bf (L.mem r.1) τ ∧
-      WritesIn st s r.1 (fun b => FaultWA t b ∨ IpcFpA st Z E R Bf m σ s b ∨ RepWA R b) ∧ SSzA σ τ ⦄ := by
+      WritesIn st s r.1 (fun b => FaultWA t b ∨ IpcFpA st Z E R Bf m σ s b ∨ RepWA R b) ∧ SSzA σ τ ∧
+      τ.machineState = σ.machineState ∧ τ.curTime = σ.curTime ∧ τ.consumedTime = σ.consumedTime ⦄ := by
+  have hon : L.mem s (affA d) = L.cpu s := by
+    have x := hCs _ (H.core.aff d hd)
+    have y := hCs _ H.sch.cpuCs
+    exact UScalar.eq_of_val_eq (by omega)
   have hta := PE.tcb t ht
   have hth : Z.th t = some .tcb := (H.thT t).2 ht
   have w1 := faultWords_wrA (st := st) PE.tcb ht s badge
@@ -423,7 +432,7 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
     (show SndRunA σ1 (specPtr t) x1 from hRun) he hk1 hd hkd1 hu1 hrep1 hon1 hb g gr true
     (show x1.tcbFault = some (.timeout badge.bv) from rfl) hni (by rw [hscw]; exact hsc0)
     (by rw [hscw]; exact hsc) hky1) ?_
-  rintro ⟨s', a'⟩ ⟨ha, τ, hsp, HE', ⟨Q', R', H'⟩, hw⟩
+  rintro ⟨s', a'⟩ ⟨ha, τ, hsp, HE', ⟨Q', R', H'⟩, hw, hms⟩
   simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
   -- the write set
   have wall : WritesIn st s s' (fun b => FaultWA t b ∨ IpcFpA st Z E R Bf m σ s b ∨ RepWA R b) :=
@@ -483,7 +492,10 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
   have hcapT : fl4MaxConsumedTicks = maxTicksToUs :=
     (show fl4MaxConsumedTicks = core.num.U64.MAX.bv from rfl).trans hmax.symm
   exact ⟨ha, τ, fl4HandleTimeout_sendA hcapT hconv hkt hgc hsp,
-    ⟨Q', R', H', fun u hu x hx => (HE'.at_tcb hu hx).st, Mc, Yl⟩, HE', wall, hz1.trans hzτ⟩
+    ⟨Q', R', H', fun u hu x hx => (HE'.at_tcb hu hx).st, Mc, Yl⟩, HE', wall, hz1.trans hzτ,
+    hms.trans (show σ1.machineState = σ.machineState from rfl),
+    (congrArg (fun k : State Unit => k.curTime) K.frame).trans (show σ1.curTime = σ.curTime from rfl),
+    (congrArg (fun k : State Unit => k.consumedTime) K.frame).trans (show σ1.consumedTime = σ.consumedTime from rfl)⟩
 
 end Main
 
