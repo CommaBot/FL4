@@ -7,7 +7,7 @@ P3 (aarch64, A64-P3 Stage 3, T3 steps 2–5): **the arms' final-state facts, onc
 * **`JSyscallA.decodeFinA`** (step 2): from `decode_invocation st ar s … = ok (r, s3, a3)`, the arms' `fin` bundle at
   `s3` and any spec state: `SysL`, `SymL`, `BXI` at some `Ac'`, `UserOK U` and `J7A st (J7R2A st ar hPl.ipa)` (and
   `ksb s3 = ksb s`). The arm supplies the decode-site facts (the invoked slot and its `SlotCov`, the extra slots,
-  `hIq`, `hScC`) and `hback`: no new scheduler page at `s3` (`SchedPageA.back*A`).
+  `hIq`, `hScC`). New scheduler pages at `s3` are covered by R2 at `s3` (`schedPage_ptA`).
 * Step 5: `J7R2A`'s Stage-2 width is instantiated at `hPl.ipa` ([P] `ArchPlat`; the arm tie is `hPl.ipa_eq a`).
   `S2IpaE` stays its own [P] (Architect ruling, T3 Gate-1 (v)).
 * **`Sched.exit_noSwitch`** (step 4): after `schedule` and `activate_thread` (`exit_spec`) no thread switch is pending,
@@ -43,6 +43,27 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
+/-- **Scheduler pages after an S1a step lie in `Pt`**: the record's table sets do (`hZ`, the entry's `J7A` link), and
+R2 at the post state places every table cap of `OS`. -/
+theorem schedPage_ptA {Z : XSetsA} {H : Heap} {OS Pt Pp' Tb' Hr Te Kt : Set U64} {Lv' Re bits : U64 → Nat} {n : U64}
+    {s s' : S} (R : S1aR2 st H OS Pt Pp' Tb' Hr Te Kt Lv' Re bits n s')
+    (link : ∀ p, SchedPageA st Z OS s p → p ∈ Pt) : ∀ p, SchedPageA st Z OS s' p → p ∈ Pt := by
+  intro p hp
+  rcases hp with h | h | h | h | h | h | h | ⟨u, hu, h⟩
+  · exact link p (Or.inl h)
+  · exact link p (Or.inr (Or.inl h))
+  · exact link p (Or.inr (Or.inr (Or.inl h)))
+  · exact link p (Or.inr (Or.inr (Or.inr (Or.inl h))))
+  · exact link p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+  · exact link p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+  · exact link p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))
+  · rcases h with ⟨m, a, v, h⟩ | ⟨m, a, h⟩ | ⟨a, v, h⟩ | ⟨q, a, v, h, e⟩ | ⟨y, a, h, e⟩
+    · exact R.pageTables u hu p m a v h
+    · exact (R.nativeRoots u hu p m a h).2
+    · exact (R.eptRoots u hu p _ _ _ _ h).2 ⟨p, rfl, Or.inl rfl⟩
+    · exact (R.eptRoots u hu q _ _ _ _ h).2 ⟨q, rfl, Or.inr ⟨rfl, e⟩⟩
+    · exact R.highFootprint ⟨y, by rw [R.highRoots]; exact ⟨u, hu, false, a, h⟩, Or.inr ⟨rfl, e⟩⟩
+
 /-- **`DecPre` at a syscall entry** (module docstring). -/
 theorem JSyscallA.decPreA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
@@ -66,7 +87,6 @@ theorem JSyscallA.decodeFinA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : 
       ∀ x ∈ extra.val, x ≠ 0#u64 → ∀ p sz, capA st s x = .SchedContext p sz → sz.val = H.scBits p)
     {len : U64} {blk call don fp : Bool} {buf : U64} {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
     (hd : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra = ok (r, s3, a3))
-    (hback : ∀ p, SchedPageA st Z OS s3 p → SchedPageA st Z OS s p)
     (σ3 : Fl4SpecA64.State Unit) (m3 : Fl4SpecA64.McState) :
     L.ksb s3 = L.ksb s ∧ ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
       BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
@@ -95,12 +115,15 @@ theorem JSyscallA.decodeFinA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : 
   have hk : L.ksb s3 = L.ksb s := e3.2.2
   obtain ⟨-, S1, -, ⟨Ac', bx⟩, -, us, -, -⟩ := e1
   have Fx : S1aStepFix st H Z.Cs OS Z.V Ub Pt Kt KLv ia ie hPl.ipa s3 := e2
+  have hsp : ∀ p, SchedPageA st Z OS s3 p → p ∈ Pt := by
+    obtain ⟨_, -, -, -, ⟨_, _, _, _, _, _, _, R'⟩, -⟩ := Fx
+    exact schedPage_ptA R' W.sp
   have e4' : PoolNamed st OS s3 := e4
   have sym : SymL st H Z.Cs s3 := by
     obtain ⟨_, i, _⟩ := Fx
     exact i.2.1
   exact ⟨hk, Ac', S1, sym, bx, us,
-    J7A.of_stepFixedA Fx W.vr hk W.al W.vu e4' (fun p h => W.sp p (hback p h))
+    J7A.of_stepFixedA Fx W.vr hk W.al W.vu e4' hsp
       (fun b hb o ho => by rw [hk]; exact W.ks b hb o ho) (J7R2K.of_stepFixedA (σ' := σ3) (m := m3) Fx W.ktK)⟩
 
 end
