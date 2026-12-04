@@ -7,13 +7,14 @@ P3 (aarch64, A64-P3 Stage 3, Plan B): **`hScope`'s provider**, and the first clo
 * `JSyscallA.invocationScopeA`: `invocationA` from such members, with `hP1` discharged (`epiP1A`).
 * `JSyscallA.sendBodyScopeA`: `dispatch_syscall` for Send, NBSend and Call, from `JSyscallA` to the record at a
   body's end (`A64RelS3`).
-* `JSyscallA.cnodeCopyBodyA`: that body for CNode Copy / Mint / Move / Mutate; the arm's inputs come from the run
-  and the record (`JSyscallA.cnCopy_armA`, `JSyscallA.cnodeMove_runA`, `P3/Stage3CnArmFactsA`).
+* `JSyscallA.cnodeCopyBodyA`: that body for CNode Copy / Mint / Move / Mutate / Rotate; the arm's inputs come from
+  the run and the record (`JSyscallA.cnCopy_armA`, `JSyscallA.cnodeMove_runA`, `P3/Stage3CnArmFactsA`;
+  `JSyscallA.cnodeRotate_runA`, `P3/Stage3CnRotFactsA`).
 
 Named plug-ins: `hFault`, `hErr`, `hPre` [J] (`P3/Stage3WrapA`), and for the generic bodies a scope member at each
 successful or preempted decode. New module.
 -/
-import Fl4ProofsA64.P3.Stage3CnArmFactsA
+import Fl4ProofsA64.P3.Stage3CnRotFactsA
 import Fl4ProofsA64.P3.Stage3EpiP1A
 open Aeneas Aeneas.Std Result
 
@@ -200,7 +201,7 @@ theorem JSyscallA.sendBodyScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
   exact J.invocationScopeA hA hM hPl hfm rep calling blocking donate _ (hFault calling blocking donate h)
     (hArm calling blocking donate h) (hErr calling blocking donate h)
 
-/-- **CNode Copy / Mint / Move / Mutate end to end** (module docstring). -/
+/-- **CNode Copy / Mint / Move / Mutate / Rotate end to end** (module docstring). -/
 theorem JSyscallA.cnodeCopyBodyA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (rep : Bool) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
@@ -212,11 +213,11 @@ theorem JSyscallA.cnodeCopyBodyA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
       blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
       faults.handle_fault st ar s a (L.curW s) f ⦃ r => ∃ τ, ((), τ) ∈ (handleFault (Z := Unit) σ.curThread f' σ).1 ∧
         A64RelS3 st AR ar hPl.ipa n Z.Cs r.1 r.2 τ m ⦄)
-    -- the invoked cap is a CNode and the label is Copy, Mint, Move or Mutate (this body's case)
+    -- the invoked cap is a CNode and the label is Copy, Mint, Move, Mutate or Rotate (24..28; this body's case)
     (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved),
       msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
       cspace.lookup_slot st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Ok r1) →
-      (24 ≤ info.label.val ∧ info.label.val ≤ 27) ∧ ∃ p r gs g, capA st s r1.slot = .CNode p r gs g)
+      (24 ≤ info.label.val ∧ info.label.val ≤ 28) ∧ ∃ p r gs g, capA st s r1.slot = .CNode p r gs g)
     (hErr : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
@@ -257,10 +258,14 @@ theorem JSyscallA.cnodeCopyBodyA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
           exact absurd (hgood x rfl) (J.cnCopy_notPreemptedA Q hslc hlb hdec0)
       subst hr0
       have h21 := lblA_copy; have h25 := lblA_mint; have h26 := lblA_move; have h27 := lblA_mutate
+      have h28 := lblA_rotate
+      by_cases hrt : info.label = fl4_abi.label.CNodeRotate
+      · exact J.cnodeRotate_runA hA hM hPl hfm Q hslc hrt hdec0
       by_cases hcm : info.label = fl4_abi.label.CNodeCopy ∨ info.label = fl4_abi.label.CNodeMint
       · obtain ⟨X⟩ := J.cnCopy_armA Q hslc hcm hdec0
         exact J.cnodeCopyArm_scopeA hA hM hPl hfm Q X blocking calling donate
       · have hmm : info.label = fl4_abi.label.CNodeMove ∨ info.label = fl4_abi.label.CNodeMutate := by
+          rw [u64_eq_iffA] at hrt
           rw [u64_eq_iffA, u64_eq_iffA] at hcm ⊢
           omega
         exact J.cnodeMove_runA hA hM hPl hfm Q hslc hmm hdec0)

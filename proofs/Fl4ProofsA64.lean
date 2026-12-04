@@ -1823,6 +1823,8 @@ import Fl4ProofsA64.P3.Stage3PinVsA
 import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3ScopeA
+import Fl4ProofsA64.P3.Stage3CnArmFactsA
+import Fl4ProofsA64.P3.Stage3CnRotFactsA
 import Fl4ProofsA64.P3.Stage3EpiP1A
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA

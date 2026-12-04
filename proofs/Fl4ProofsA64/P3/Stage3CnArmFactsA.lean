@@ -696,7 +696,7 @@ theorem JSyscallA.cnCopy_armA
     hemp := hemp, hsrc := hsrc, hcop := hcop, hsci := hsci }⟩
 
 set_option maxHeartbeats 2000000 in
-/-- **CNode Copy / Mint's decode is never preempted**: every error is a system error (`cnode_decode_refinesA`). -/
+/-- **CNode Copy / Mint / Move / Mutate / Rotate's decode is never preempted**: every error is a system error (`cnode_decode_refinesA`). -/
 theorem JSyscallA.cnCopy_notPreemptedA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
     {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -704,7 +704,7 @@ theorem JSyscallA.cnCopy_notPreemptedA
     {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {buffer : Option Fl4SpecA64.ObjRef} {argsU : List U64}
     (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
     {p r gs g : U64} (hslc : capA st s slot = .CNode p r gs g)
-    (hlb : 24 ≤ info.label.val ∧ info.label.val ≤ 27)
+    (hlb : 24 ≤ info.label.val ∧ info.label.val ≤ 28)
     {bB bC bD : Bool} {x : error.Exc} {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Err x, s', a')) : x ≠ error.Exc.Preempted := by
