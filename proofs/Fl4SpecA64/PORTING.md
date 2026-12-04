@@ -655,8 +655,11 @@ Resolved in generation 5 (Architect's rulings of generation 4):
 
 - **`Ext/Timer`**: an armed TCB timer (`Fl4TcbTimer`: deadline, badge) and
   FL4's timer step `fl4Awaken` (fired timers signal through l4v's
-  `send_signal`), as on x86; `Ext/Entry`'s `fl4CallKernel` runs it before
-  `schedule`.
+  `send_signal`), as on x86; `Ext/SchedTail`'s `fl4Schedule` runs it first.
+- **`Ext/Entry` exits** (`fl4CallKernel`, `fl4CallKernelRunExit`,
+  `fl4KernelEntrySyscall`): they schedule with `fl4Schedule limit timer`
+  instead of the ported `schedule`, whose `arch_switch_to_thread` runs
+  `vcpu_switch`; FL4's `sched::schedule` never calls `vcpu_switch`.
 - **`Ext/Tick`**: one clock-oracle reading as an environment step
   (`fl4ClockTick`; a declined fl4-sync local entry), as on x86.
 - **`Ext/TcbSize`**: 4 KiB TCBs (`fl4TcbBits = 12`; l4v AARCH64 `tcb_bits =

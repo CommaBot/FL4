@@ -19,7 +19,7 @@ theorem tcbNtfnPair_frameA {σ : State Unit} {n t : ObjRef} {x x' : Notification
       if p = t then some (.tcb y') else if p = n then some (.notification x') else σ.kheap p := by
     intro p
     simp only [updKSc_kheap, Function.update_apply]
-  refine ⟨⟨fun p => ?_, rfl, rfl, rfl, rfl, rfl⟩, fun p z k hp => ?_, rfl⟩
+  refine ⟨⟨fun p => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p z k hp => ?_, rfl⟩
   · rw [key p]
     by_cases e1 : p = t
     · subst e1

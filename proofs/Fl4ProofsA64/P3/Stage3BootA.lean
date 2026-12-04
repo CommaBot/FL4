@@ -653,6 +653,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
           rw [hk'] at hx
           cases hx
           simp [idleTcbA] at hb⟩
+      curVcpuNone := rfl
       j5 := h5
       j7 := h7
       sact := boot_sactA hL hK
@@ -931,6 +932,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         refine ⟨fun t ht x hx p hb => ?_, fun t ht x hx p hb => ?_⟩
         · rcases nb t ht x hx with h | h <;> rw [h] at hb <;> simp [Fl4SpecA64.epBlocked] at hb
         · rcases nb t ht x hx with h | h <;> rw [h] at hb <;> cases hb
+      curVcpuNone := rfl
       j5 := h5
       j7 := h7
       sact := (w1_sactA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl rfl rfl
