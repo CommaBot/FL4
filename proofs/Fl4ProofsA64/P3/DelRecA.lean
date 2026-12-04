@@ -4,7 +4,8 @@ P3 (AArch64, delete hooks W0; Architect freeze E1/E2/E7, 2026-12-03 04:50Z): **t
 `P3/CnodeDelWA`'s `DelJWA` pins the ready / release queue ghosts and the hardware root (`JAtZAX` at `Z` but for `G`),
 which the finalisers change. So the delete hooks are stated at:
 
-* **`DelXA`** (E2): the unified record `JStage3A` at the loop's MDB ghost `G`, with the queue ghosts `Q` / `R`, the
+* **`DelXA`** (E2; Option T, Architect 08:39Z): the per-step record `JStage3TA` (`P3/Stage3TA`: `JStage3A` without A64
+  P1's `SysL`, which the deletion's twin top restores from P1's whole-function deletion tops) at the loop's MDB ghost `G`, with the queue ghosts `Q` / `R`, the
   hardware root `hw`, the active SCs `Ac`, the IPC buffers `Bf`, the reply `stack` and the view `m` existential, and
   `ParentAdjA` (revoke's [J]);
 * **`DelJWQA`** (E1): `DelXA` at the entry state's kernel-state base and CPU;
@@ -13,17 +14,20 @@ which the finalisers change. So the delete hooks are stated at:
 * **`DelRzA`** (E2): the TCB of a Thread cap (about to become a zombie) has no VCPU.
 
 `IpcHeapCovA` and `ZombieTcbNoVcpuA` are the record's D1 clauses (`P3/Stage3FieldsA`); `DelXA` still states the
-latter as a conjunct.
+latter as a conjunct, and A64 P1's `BufHold` (G3; at loop entry part of P1's `BufInv`), and P1's `CtOff` (at loop entry `SysL.ct`).
 
 **[P] `DelArchA`** (E7): the arch facts the finalisers need beyond `ArchKeepsA` (TLB and cache maintenance) and
-`ArchSwFA.execThread` (the store side of `set_vm_root`).
+`ArchSwFA.execThread` (the store side of `set_vm_root`); and the IRQ cleanup's `mask_irq` / `irq_free` keeps.
 
 No existing statement changed (the two clause definitions moved to `P3/Stage3FieldsA`, unchanged).
 -/
 import Fl4ProofsA64.P3.DelHookKindA
 import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeRevokeA
-import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3TA
+import Fl4ProofsA64.P3.DelCtOffA
+import Fl4ProofsA64.P3.Stage3Rec5A
+import Fl4ProofsA64.P3.VsMapJA
 
 open Aeneas Aeneas.Std Result
 
@@ -35,21 +39,108 @@ noncomputable section
 
 /-- **[P] The arch facts of the finalisers beyond `ArchKeepsA`** (module docstring): `fpu_release` keeps the arch
 relation, and `set_vm_root` leaves it at some hardware root. -/
-structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
+structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR : A → HwRootA → Prop)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) : Prop where
   fpuRelease : ∀ a h (t : U64), AR a h → ar.fpu_release a t ⦃ a' => AR a' h ⦄
   vmRoot : ∀ s a h (t : U64), AR a h → vspace.set_vm_root st ar s a t ⦃ r => ∃ h', AR r.2 h' ⦄
+  /-- (§36/§39) The clock relation of the preemption point (`DelPpTimeA`) is kept by the TLB / cache maintenance
+  steps (`ArchKeepsA`'s), -/
+  clockK : ∀ ms, ArchKeepsA ar (fun a _ => Clock a ms)
+  /-- by `fpu_release`, -/
+  clockFpu : ∀ a ms (t : U64), Clock a ms → ar.fpu_release a t ⦃ a' => Clock a' ms ⦄
+  /-- by `set_vm_root`, -/
+  clockVm : ∀ s a ms (t : U64), Clock a ms → vspace.set_vm_root st ar s a t ⦃ r => Clock r.2 ms ⦄
+  /-- and reads only the machine's time fields (`MachPlatCA.frame`'s shape). -/
+  clockFr : ∀ a ms ms', Clock a ms → ms'.timeState = ms.timeState → ms'.lastMachineTime = ms.lastMachineTime →
+    Clock a ms'
+  /-- [P] (Architect, 2026-12-04) The IRQ cleanup's `mask_irq` and `irq_free` keep the arch relation -/
+  arIrqMask : ∀ a h (i : U64) (b : Bool), AR a h → ar.mask_irq a i b ⦃ a' => AR a' h ⦄
+  arIrqFree : ∀ a h (i : U64), AR a h → ar.irq_free a i ⦃ a' => AR a' h ⦄
+  /-- [P] and the clock relation. -/
+  clockIrqMask : ∀ a ms (i : U64) (b : Bool), Clock a ms → ar.mask_irq a i b ⦃ a' => Clock a' ms ⦄
+  clockIrqFree : ∀ a ms (i : U64), Clock a ms → ar.irq_free a i ⦃ a' => Clock a' ms ⦄
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+
+/-- `BufHold` across a step that keeps every slot's cap. -/
+theorem bufHold_sameA {H : Heap} {OS : Set U64} {s r : S} (h : Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s)
+    (k : ∀ y ∈ OS, Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y) :
+    Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS r := fun y hy hb => by rw [k y hy]; exact h y hy hb
+
+/-- **The record's slot-cap fields across the loop** (record edit #5, `fhOK` and `ptCapIn`): every TCB's fault-handler
+slot holds `Null` or an endpoint cap, and every mapped page-table cap names a page table of the ghost. `fhSlot` is
+static. -/
+structure DelCapFxA (Z : XSetsA) (H : Heap) (s : S) : Prop where
+  fhSlot : ∀ t ∈ Z.T, IsSlotA Z.th (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)
+  fhOK : ∀ t ∈ Z.T, NullOrEp H (Fl4ProofsA64.P1.W7.R.ST.capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  ptCapIn : PtCapInA Z (L.mem s)
+
+/-- A slot whose cap is neither `Null` nor an endpoint is no fault-handler slot. -/
+theorem DelCapFxA.ne_fhA {Z : XSetsA} {H : Heap} {s : S} (h : DelCapFxA st Z H s) {y : U64}
+    (c : ¬ NullOrEp H (Fl4ProofsA64.P1.W7.R.ST.capA st s y)) :
+    ∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
+  fun t ht e => c (e ▸ h.fhOK t ht)
+
+/-- The base of an object of `th` is no TCB's fault-handler slot. -/
+theorem base_ne_fhA {th : TypedHeapA} {kb p t : U64} {k : ObjKindA} (P : PlaceA th kb) (ht : th t = some .tcb)
+    (hp : th p = some k) : p ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER := by
+  intro e
+  have hf := P.fit t _ ht
+  have hsz : ObjKindA.tcb.size = 4096 := by first | rfl | decide | simp [ObjKindA.size]
+  rw [hsz] at hf
+  have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+  have hv : (slotIdx t layout.tcb.SLOT_FAULT_HANDLER).val = t.val + 96 := by
+    rw [slotIdx_valm t _ (by rw [e3]; omega), e3]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hpv : p.val = t.val + 96 := by rw [e]; exact hv
+  have ne : p ≠ t := fun q => by rw [q] at hpv; omega
+  rcases P.apart p t _ _ hp ht ne with a | a
+  · omega
+  · rw [hsz] at a; omega
+
+/-- `DelCapFxA` across a step in which a typed slot's cap is kept, nulled, or (off the fault-handler slots) replaced by
+a cap some typed slot held or by no mapped page-table cap. -/
+theorem DelCapFxA.stepA {Z : XSetsA} {H : Heap} {s r : S} (h : DelCapFxA st Z H s)
+    (e : ∀ y, IsSlotA Z.th y →
+      Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y ∨
+      Fl4ProofsA64.P1.W7.R.ST.capA st r y = .Null ∨
+      ((∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER) ∧
+        ((∃ z, IsSlotA Z.th z ∧
+            Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s z) ∨
+          ∀ ptr asid va, Fl4ProofsA64.P1.W7.R.ST.capA st r y ≠ .PageTable ptr true asid va))) :
+    DelCapFxA st Z H r where
+  fhSlot := h.fhSlot
+  fhOK := fun t ht => by
+    rcases e _ (h.fhSlot t ht) with k | k | ⟨k, -⟩
+    · rw [k]; exact h.fhOK t ht
+    · rw [k]; exact Or.inl rfl
+    · exact absurd rfl (k t ht)
+  ptCapIn := fun y hy ptr asid va c => by
+    rw [capAtA_eq] at c
+    rcases e y hy with k | k | ⟨-, ⟨z, hz, k⟩ | k⟩
+    · exact h.ptCapIn y hy ptr asid va (by rw [capAtA_eq, ← k]; exact c)
+    · rw [k] at c; cases c
+    · exact h.ptCapIn z hz ptr asid va (by rw [capAtA_eq, ← k]; exact c)
+    · exact absurd c (k ptr asid va)
+
+/-- `DelCapFxA` across a step that keeps every `OS` slot's cap. -/
+theorem DelCapFxA.keepA {Z : XSetsA} {H : Heap} {OS : Set U64} {s r : S} (h : DelCapFxA st Z H s)
+    (sub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (k : ∀ y ∈ OS, Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y) :
+    DelCapFxA st Z H r :=
+  h.stepA st fun y hy => Or.inl (k y (sub y hy))
 
 /-- **The deletion loop's record** (module docstring). -/
 def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
   (∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
-    JStage3A st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
+    JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
       s a σ m) ∧
-  ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s
+  ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧
+  Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s ∧ Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s) OS s ∧
+  DelCapFxA st Z H s
 
 /-- **The loop invariant at the relation, queues and hardware root free** (module docstring). -/
 def DelJWQA (s0 : S) (X : DelWA S A) : DelWA S A := fun s a σ G => SameCoreA st s0 s ∧ X s a σ G

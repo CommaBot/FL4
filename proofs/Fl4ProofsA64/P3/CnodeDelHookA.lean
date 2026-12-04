@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.CnodeDelInvA
 import Fl4ProofsA64.P3.DelSpecA
 import Fl4ProofsA64.P3.SwapA
 import Fl4ProofsA64.P3.FinDefsA
+import Fl4ProofsA64.P3.DelStepMdbA
 
 open Aeneas Aeneas.Std Result
 
@@ -104,10 +105,13 @@ def PPHypDA (ar : machine.Arch A) (th : TypedHeapA) (OS : Set U64) (W Wp : DelWA
             Wp r.2.1 r.2.2 σ' G)) ⦄
 
 variable (st) in
-/-- **The cleanup of a deleted cap** (producer the IRQ line; x86 `PostDelHypW`). -/
+/-- **The cleanup of a deleted cap** (producer the IRQ line; x86 `PostDelHypW`). No slot still holds the cleanup's IRQ
+handler (the deleted cap was the final one, seL4 `isFinalCap`; Architect, 2026-12-04): the cleanup makes the IRQ
+inactive, and `HandlersActiveA` asks every handler cap's IRQ active. -/
 def PostDelHypA (ar : machine.Arch A) (th : TypedHeapA) (OS : Set U64) (W : DelWA S A) : Prop :=
   ∀ (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (G : MdbGhostA) (cl : capability.Cap),
     DStateA st th OS s σ G → W s a σ G → CleanCapA cl → cl ≠ .Null → CapWfA cl →
+    (∀ i, cl = .IrqHandler i → ∀ y ∈ OS, capA st s y ≠ .IrqHandler i) →
     objects.post_cap_deletion st ar s a cl ⦃ r =>
       (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ∃ σ',
         ((), σ') ∈ (postCapDeletion (Z := Unit) (absCapA cl) σ).1 ∧ DStateA st th OS r.1 σ' G ∧ W r.1 r.2 σ' G ⦄
@@ -139,6 +143,7 @@ def ZombieHypA (T : Set U64) (th : TypedHeapA) (OS : Set U64) (W : DelWA S A)
     setCap (Z := Unit) (absCapA (.Zombie p zt n)) sl σ = ({((), σ')}, False) → AbsSlotA th sl →
     capA st s (cslotAddrA sl) ≠ .Null → capA st s' (cslotAddrA sl) = .Zombie p zt n →
     (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) →
+    ZombMdbA st G.chains (cslotAddrA sl) s s' →
     W s' a σ' G
 
 variable (st) in
@@ -151,6 +156,7 @@ def SwapHypA (T : Set U64) (th : TypedHeapA) (OS : Set U64) (W : DelWA S A) : Pr
     capA st s (cslotAddrA sl) = .Zombie p zt n → p ≠ cslotAddrA sl →
     (∀ y ∈ OS, capA st s' y = if y = cslotAddrA sl then capA st s p
       else if y = p then capA st s (cslotAddrA sl) else capA st s y) →
+    SwapMdbA st G.chains p (cslotAddrA sl) s s' →
     W s' a σ' (swGA G p (cslotAddrA sl))
 
 variable (st) in
@@ -164,6 +170,7 @@ def EmptyHypA (T : Set U64) (th : TypedHeapA) (OS : Set U64) (W Wx : DelWA S A)
     ((), σ') ∈ (emptySlot (Z := Unit) sl .nullCap σ).1 → AbsSlotA th sl →
     capA st s (cslotAddrA sl) ≠ .Null → capA st s' (cslotAddrA sl) = .Null →
     (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) →
+    EmpMdbA st G.chains (cslotAddrA sl) s s' →
     W s' a σ' (remGA G (cslotAddrA sl))
 
 variable (st) in

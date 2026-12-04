@@ -550,7 +550,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
 theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hvw : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
+    (hvw : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
     JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7
         (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) a σ m ∧
       OSKeep st OS s (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) := by
@@ -570,7 +570,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
   -- the system invariants
   have blk2 := blk_capw_wr (st := st) (v := v) hblk ha (Or.inr ⟨hΩ, hnS⟩)
   have hvsT := (utVsPt_keepA (s' := L.wr s wu v) J.ent.vs kb (fun b hb => by
-    have h := hvw b (hb.imp (ptw_mono utVsPtA_sub) id)
+    have h := hvw b hb
     rw [← ewu] at h
     exact memk b h.1 h.2)).1
   -- heap objects other than `other` ones are off the state block
@@ -730,14 +730,15 @@ set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
 theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ)
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
       JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
-      (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ⦄ := by
+      (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ∧
+      OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ⦄ := by
   have E0 : YieldQueueRelA (st := st) Z m κ s σ :=
     ⟨J.sr, fun _ ht _ hx => (J.ep.at_tcb ht hx).st, J.mcp, J.yieldRel⟩
   refine WP.spec_mono (WP.spec_and (WP.spec_and (update_timestamp_refinesTA E0 a P hClock hnd V C)
@@ -866,9 +867,9 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rintro b (e | e)
     · exact Or.inr (Or.inl (e.trans etA))
     · exact Or.inr (Or.inr (e.trans ecA))
-  have vsk : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → L.mem s' b = L.mem s b := fun b hb =>
+  have vsk : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b := fun b hb =>
     offW b (hvp b hb).1 (fun h => (hvp b hb).2 (ppw b h))
-  have hvsT := (utVsPt_keepA (s' := s') J.ent.vs kb (fun b hb => vsk b (hb.imp (ptw_mono utVsPtA_sub) id))).1
+  have hvsT := (utVsPt_keepA (s' := s') J.ent.vs kb vsk).1
   have hTable (j : U64) : L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) :=
     vsk _ (.inr (asW_at _ j))
   -- the IPC relations
@@ -958,7 +959,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       runVcpu vr' noSwitch
       (J.sact.congr kh (by rw [eτ']; rfl) SSm.cur SSm.idle) (pp_j5A J osk kb hirqW τ)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ τ _ J.j7 kb osk (J.pp_vsrA wS))
-  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl⟩
+  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl, osk, kb, cpu⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The invariant across a machine-state change that keeps the memory** (module docstring). -/
