@@ -174,7 +174,7 @@ theorem JStage3A.of_plainTcbA
         have h0 := J.sidle.idleBound c hc
         unfold vcpuOfA at h0 ⊢
         by_cases e : m.idleThreadOf c = specPtr t
-        · rw [key, if_pos e]; rw [e, hy] at h0; exact h0
+        · rw [key, if_pos e]; rw [e, hy] at h0; show g.tcbVcpu = none; rw [hg]; exact h0
         · rw [key, if_neg e]; exact h0 }
   have rv : RunVcpuInv st Z.T s' := fun u hu h0 => by
     have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := by

@@ -543,7 +543,7 @@ theorem JStage3A.prioNtfn_stepA
         have h0 := J.sidle.idleSlot c hc
         unfold vtCapA at h0 ⊢
         by_cases e1 : m.idleThreadOf c = specPtr e
-        · rw [key3, if_pos e1]; rw [e1, hk] at h0; exact h0
+        · rw [key3, if_pos e1]; rw [e1, hk] at h0 <;> exact h0
         · by_cases e2 : m.idleThreadOf c = specPtr t
           · rw [key3, if_neg e1, if_pos e2]; rw [e2, hy] at h0; exact h0
           · rw [key3, if_neg e1, if_neg e2]; exact h0
@@ -551,7 +551,7 @@ theorem JStage3A.prioNtfn_stepA
         have h0 := J.sidle.idleBound c hc
         unfold vcpuOfA at h0 ⊢
         by_cases e1 : m.idleThreadOf c = specPtr e
-        · rw [key3, if_pos e1]; rw [e1, hk] at h0; exact h0
+        · rw [key3, if_pos e1]; rw [e1, hk] at h0 <;> exact h0
         · by_cases e2 : m.idleThreadOf c = specPtr t
           · rw [key3, if_neg e1, if_pos e2]; rw [e2, hy] at h0; exact h0
           · rw [key3, if_neg e1, if_neg e2]; exact h0 }

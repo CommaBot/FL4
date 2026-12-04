@@ -103,7 +103,7 @@ theorem JStage3A.prioG_stepA
     refine ⟨J.ipcSorted.of_reorder (t := specPtr t) (yt := y') (by rw [key, if_pos rfl])
       (fun q z e h => ?_) (fun q w e h => ?_) (fun p hp x' h => ?_) (fun p hp x' h => ?_),
       fun hA p z k h ne => hA p z k (backO _ _ h (fun _ c => by cases c)) ne,
-      fun p z h => ⟨z, backO _ _ h (fun _ c => by cases c), id⟩⟩
+      fun p z h => ⟨z, backO _ _ h (fun _ c => by cases c), id⟩, ⟨rfl, rfl, rfl⟩⟩
     · exact ⟨z, by rw [key, if_neg e]; exact h, rfl⟩
     · rw [key, if_neg e] at h
       exact ⟨w, h, rfl⟩
