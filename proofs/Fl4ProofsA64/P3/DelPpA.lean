@@ -8,7 +8,7 @@ shared closure `P3/Stage3PreemptTA`.
 * **`DelXA.stepPpA`**: `DStateA` and `DelXA` across a step that gives back the per-step record `JStage3TA` and keeps
   every `OS` slot word and the kernel-state base (`ParentAdjA`, `BufHold`, `CtOff` by their keep lemmas;
   `ZombieTcbNoVcpuA` from the record).
-* **`delPp_hookA`**: `PPHypDA` at `W = Wp = DelJWQA s0 (DelXA …) ∧ DelPpTimeA`, through `preemption_point_actA`
+* **`delPp_hookA`**: `PPHypDA` at `W = Wp = DelJWQA s0 (DelXA6 …) ∧ DelPpTimeA`, through `preemption_point_actA`
   (`hSuf` only at an active current SC, §36 ruling).
 
 Named premises (the shared preemption-platform set with the Untyped line's `utPp_hookA`):
@@ -121,9 +121,6 @@ def KsKeepPA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb :
       (J5A st) J7 s a σ m → Φ Bf s σ → (∀ y, IsSlotA Z.th y → y ∈ OS) → OSKeep st OS s s' → L.ksb s' = L.ksb s →
     (∀ b : U64, Aligned b → ¬ ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + 772352) → L.mem s' b = L.mem s b) →
     σ'.kheap = σ.kheap → Φ Bf s' σ'
-
-theorem ksKeep_trueA : KsKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J7 (fun _ _ _ => True) :=
-  fun _ _ _ _ _ _ _ => trivial
 
 /-- `Std6A` is kept by the loop's preemption point and IRQ cleanup. -/
 theorem ksKeep_std6A {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] :
@@ -253,7 +250,7 @@ theorem delPp_hookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.W
     · exact ⟨k, σ', h.2.2.1, Or.inr ⟨h.1, h.2.1, h.2.2.2⟩⟩
 
 /-- **`PPHypDA` for the deletion loop** (module docstring). -/
-theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : numDomains = 1)
+theorem delPp_hookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA st (J7LA st R7)] (ar : machine.Arch A) (hnd : numDomains = 1)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (s0 : S)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
@@ -265,12 +262,11 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
         ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypDA st ar Z.th OS
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7)) s a σ G ∧
         DelPpTimeA Clock a σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
-        DelPpTimeA Clock a σ) := by
-  rw [← delXPA_trueA]
-  exact delPp_hookPA ksKeep_trueA ar hnd P s0 hC hNow hAr hirq hmb
+      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st R7)) s a σ G ∧
+        DelPpTimeA Clock a σ) :=
+  delPp_hookPA ksKeep_std6A ar hnd P s0 hC hNow hAr hirq hmb
 
 end
 

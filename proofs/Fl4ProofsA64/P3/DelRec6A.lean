@@ -9,6 +9,8 @@ the facts `JStage3TA` does not state.
 * **`Std6A.stepA`**: as `keepA` for a step that moves caps (each `OS` slot gets `Null`, a `Zombie`, or a cap an `OS`
   slot held), the new `zwf` given; **`Std6A.slotStepA`**: its instance for the loop's slot-word steps (swap, zombie
   reduction, emptying).
+* **`Std6A.vsZeroA`**: `Std6A` across a page-table / ASID-table word zero (the VSpace finalisers' writes);
+  `Std6A.unghostA` drops the loop's ghost updates from the sets.
 * **`JStage3TA.vcw_offStepNA`** (every VCPU word is off the scheduler / IPC-object footprint) and
   **`Std6A.schedStepA`**: `Std6A` across a scheduler or IPC-object step.
 * **`DelXA6.toStage3A`**: a loop state recovers `JStage3A`, given A64 P1's `SysL` / `SymL` at the state and
@@ -64,24 +66,6 @@ def DelXPA (Φ : Set (U64 × Fl4SpecA64.Word) → S → Fl4SpecA64.State Unit �
   ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧
   Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s ∧ Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s) OS s ∧
   DelCapFxA st Z H s
-
-/-- `DelXPA` with the trivial clause is `DelXA`. -/
-theorem delXPA_trueA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
-    (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) :
-    DelXPA st (fun _ _ _ => True) AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 =
-      DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 := by
-  funext s a σ G
-  unfold DelXPA DelXA
-  simp only [and_true]
-
-/-- `DelXPA` with a clause guarded by `False` is `DelXA`. -/
-theorem delXPA_falseA (Φ : Set (U64 × Fl4SpecA64.Word) → S → Fl4SpecA64.State Unit → Prop)
-    (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
-    (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) :
-    DelXPA st (fun Bf s σ => False → Φ Bf s σ) AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 =
-      DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 := by
-  rw [← delXPA_trueA]
-  simp only [false_implies]
 
 /-- **The deletion loop's record with `Std6A`** (module docstring). -/
 def DelXA6 (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
@@ -317,6 +301,55 @@ theorem Std6A.ksStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S} [J7PpA st (J7L
   exact h.keepA J.vcRun sub k kb vw (fun t ht => tw t ht _ (by simp) (by simp))
     (fun t ht => tw t ht 3672#u64 (by simp) (by simp))
     (fun v _ x e => by rwa [kh] at e) (fun p dev pg e => by rw [kh]; exact e)
+
+/-- `Std6A` at the loop's ghost-updated sets is `Std6A` at the base sets. -/
+theorem Std6A.unghostA {G : MdbGhostA} {Q : U64 → U64 → List U64} {R : U64 → List U64} {hw : HwRootA}
+    (h : Std6A st { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf s σ) : Std6A st Z H OS Bf s σ :=
+  ⟨h.utWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
+    h.zwf, h.frOff⟩
+
+/-- **`Std6A` across a VSpace-word zero** (a page-table word or an ASID-table word: the arch finalisers' writes), with
+a `VsSpecA` spec step keeping the data pages. -/
+theorem Std6A.vsZeroA {R7 : Set U64 → JSlotA S}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R7) s a σ m)
+    (h : Std6A st Z H OS Bf s σ) (sub : ∀ y, IsSlotA Z.th y → y ∈ OS) {b : U64}
+    (hb : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → VsR (L.ksb s) Pt b)
+    (HS : VsSpecA σ σ')
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg))) :
+    Std6A st Z H OS Bf (L.wr s b 0#u64) σ' := by
+  obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -⟩ := J.j7
+  have vsr := hb Pt Ub vr link
+  have hal : Aligned b := vr.al _ vsr
+  have om : b ∈ H.omega := vr.om _ vsr
+  have osk : OSKeep st OS s (L.wr s b 0#u64) :=
+    OSKeep.of_in J.ent.os (writesIn_wr hal) fun x hx b' _ h1 h2 hF => vr.os b' (hF ▸ vsr) ⟨x, hx, h1, h2⟩
+  have tw : ∀ t ∈ Z.T, ∀ K : U64, 3664 ≤ K.val → K.val + 8 ≤ 4096 → K.val % 8 = 0 →
+      L.mem (L.wr s b 0#u64) (wa t K) = L.mem s (wa t K) := fun t ht K k1 k2 k3 => by
+    have hta := J.sr.core.tcbs t ht
+    have hv : (wa t K).val = t.val + K.val := field_val hta (K := K) (by omega)
+    have hH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
+    obtain ⟨Qb, Rb, qq⟩ := J.ent.bxi.1
+    have off := (qq.omega _ om).2.1 t hH
+    exact L.mem_wr_ne hal (field_aligned (K := K) hta (by omega) k3) (by omega)
+  refine h.keepA J.vcRun sub osk (L.ksb_wr _ _ _) ?_ (fun t ht => tw t ht _ (by simp) (by simp) (by simp))
+    (fun t ht => tw t ht 3672#u64 (by simp) (by simp) (by simp)) ?_ dp
+  · intro v hv o ho h8
+    have hH := arm.vh v hv
+    have hfit := J.ent.heap.fits v _ hH
+    have hal' := J.ent.heap.align v _ hH
+    simp only [HKind.bits] at hfit hal'
+    have ev : (wa v o).val = v.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+    exact L.mem_wr_ne hal (show _ % 8 = 0 by rw [ev]; omega)
+      (fun e => vr.vc b vsr ⟨v, hv, o, ho, h8, UScalar.eq_of_val_eq e⟩)
+  · intro v _ x e
+    rcases HS.kh (specPtr v) with e' | ⟨_, a2, -, e2, -, n2⟩
+    · rw [← e']; exact e
+    · rw [e] at e2
+      have e3 := Option.some.inj e2
+      injection e3 with e4
+      exact absurd e4.symm (n2 x)
 
 /-- **`Std6A` carried across a step**, given the typed slots are `OS` slots (the finalisers' export). -/
 def Std6KeepA (st : machine.Store S) [LawfulStore st] (Z : XSetsA) (H : Heap) (OS : Set U64)

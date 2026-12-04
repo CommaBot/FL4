@@ -1,7 +1,7 @@
 /-
-P3 (AArch64, delete hooks E4): **the deletion loop's three slot-step hooks for the loop record `DelXA`**.
+P3 (AArch64, delete hooks E4): **the deletion loop's three slot-step hooks for the loop record `DelXA6`**.
 
-* **`swapHyp_delA`**: `SwapHypA` at `DelJWQA s0 (DelXA … (J5A) (J7LA (J7R2A ipa)))`.
+* **`swapHyp_delA`**: `SwapHypA` at `DelJWQA s0 (DelXA6 … (J5A) (J7LA (J7R2A ipa)))`.
 * **`zombieHyp_delA`**: `ZombieHypA` at the same invariant, with `Rz := DelRzA`.
 * **`emptyHyp_delA`**: `EmptyHypA`, from `Wx` (`J7LA J7R2tA`) and `Rd := DelRdXA … (RvVcA OS Rv)`
   (**`emptyDead_delA`**: the dead-object clauses after the emptying, typed namers; `RvVcA` is the VCPU clause S4's
@@ -107,9 +107,6 @@ def SlotKeepPA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb
     (∀ y ∈ OS, capA st s' y = .Null ∨ (∃ p t c, capA st s' y = .Zombie p t c) ∨
       ∃ z ∈ OS, capA st s' y = capA st s z) →
     DelInvA st Z.th s' → Φ Bf s' σ'
-
-theorem slotKeep_trueA : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (fun _ _ _ => True) :=
-  fun _ _ _ _ _ _ => trivial
 
 /-- `Std6A` is kept by the loop's slot-word steps. -/
 theorem slotKeep_std6A : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (Std6A st Z H OS) :=
@@ -280,9 +277,8 @@ set_option maxHeartbeats 1000000 in
 /-- **A zombie swapped into its first slot keeps the loop invariant.** -/
 theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     SwapHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) := by
-  rw [← delXPA_trueA]
-  exact swapHyp_delPA slotKeep_trueA F
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) :=
+  swapHyp_delPA slotKeep_std6A F
 
 /-- **A zombie written over the slot keeps the loop invariant** (with `Φ`). -/
 theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit → Prop}
@@ -499,10 +495,9 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
 /-- **A zombie written over the slot keeps the loop invariant.** -/
 theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     ZombieHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelRzA st) := by
-  rw [← delXPA_trueA]
-  exact zombieHyp_delPA slotKeep_trueA F
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelRzA st) :=
+  zombieHyp_delPA slotKeep_std6A F
 
 /-! ## The emptying -/
 
@@ -752,11 +747,10 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
 theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     EmptyHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
-      (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) := by
-  rw [← delXPA_trueA, ← delXPA_trueA]
-  exact emptyHyp_delPA slotKeep_trueA F
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) :=
+  emptyHyp_delPA slotKeep_std6A F
 
 end
 

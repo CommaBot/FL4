@@ -37,8 +37,8 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .asidPool ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -58,7 +58,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   simp only [CapWfA] at hwf
   obtain ⟨h16, hb0⟩ := hwf
   have eac : ac = absCapA (.AsidPool ptr base) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
@@ -110,7 +110,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hfin, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-        J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
+        J.mapJ7A fun _ _ => trivial, X⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
     · refine fun _ => ⟨⟨rdOther _ _ _ hc fun p b' h hfin' => ?_, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks,
         fu, ual, vcu, PoolSet st Pp2 s, Tb2, Te, Kt, Lv2, Re, bits, hdel, sep, KLv, ktK, hik.kt, fun y hy => hik.hdr y hy.1⟩
       rw [hc, ← eac] at hfin'
@@ -119,8 +119,9 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     unfold objects.finalise_cap_object
     simp only [↓reduceIte]
     refine WP.spec_bind (delete_asid_pool_recA hA hPl K Da J D hPA hZT hT' hY' h16 hb0 hptr0 hin) ?_
-    rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, Jx, hPA', hZT', hk1, hc1, J7f, i, hi, hbi, e, htab⟩
-    dsimp only at hmem D' caps Jx hPA' hZT' hk1 hc1 J7f e htab ⊢
+    rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, Jx, hPA', hZT', hk1, hc1, J7f, K6, i, hi, hbi, e, htab⟩
+    dsimp only at hmem D' caps Jx hPA' hZT' hk1 hc1 J7f K6 e htab ⊢
+    have X' : Std6A st Z H OS Bf s1 σ' := (K6 D.sub (X.ghostA G Q R hw)).unghostA
     refine (WP.spec_ok _).2 ?_
     have hc' : capA st s1 (cslotAddrA sl) = .AsidPool ptr base := (caps _ hOSx).trans hc
     have hmem' : ((Cap.nullCap, Cap.nullCap), σ') ∈ (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
@@ -128,8 +129,8 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       simp only [absCapA]
       rw [fl4FinaliseCap_plainA (by intro h; exact h)]
       exact mem_bindA.2 ⟨((), σ'), hmem, rfl⟩
-    have hW' : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
-      ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, Jx⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
+    have hW' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s1 a1 σ' G :=
+      ⟨⟨hk1.trans hcore.1, hc1.trans hcore.2⟩, ⟨Q, R, hw', Ac, Bf, stack, m, Jx, X'⟩, hPA', hZT', bufHold_sameA st hBH caps, ctOff_sameA st hCT hk1 caps, hFx.keepA st D.sub caps⟩
     have hi0eq : i = i0 := UScalar.eq_of_val_eq (by omega)
     subst hi0eq
     refine ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
