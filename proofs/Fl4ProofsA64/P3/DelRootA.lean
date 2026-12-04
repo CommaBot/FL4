@@ -126,9 +126,9 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     have R' : ∀ Pt' Ub' : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub' (L.ksb s) Pt' →
         (∀ q, SchedPageA st Z OS s q → q ∈ Pt') → J7R2A st ar hPl.ipa Pt' Z H OS s σ m →
         J7R2A st ar hPl.ipa Pt' Z H OS (L.wr s (peAF p (asid &&& 511#u64)) 0#u64) σ' m := by
-      rintro Pt' Ub' vr' link' ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt, KLv, ktK, hik⟩
+      rintro Pt' Ub' vr' link' ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, KLv, ktK, hik⟩
       exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits,
-        (poolZeroR2A vr' R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).2, sep.keep osk, kt, KLv, ktK,
+        (poolZeroR2A vr' R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).2, sep.keep osk, KLv, ktK,
         S1aHiK.keep hik ⟨EdgeKeepOn.ofVsZ R2 (VsZ.wr0 vr'.al (vr'.al _ (vsW_pageA link' hpS hi))),
           fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
     have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →

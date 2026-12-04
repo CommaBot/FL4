@@ -171,7 +171,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
           (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
           J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
           J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS (L.wr s (peAF p i) 0#u64) σ' m := by
-        rintro Pt Ub vr link ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt, KLv, ktK, hik⟩
+        rintro Pt Ub vr link ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, KLv, ktK, hik⟩
         obtain ⟨words, headers⟩ := p1 Pt Ub vr Pp2 Tb2 Hr Te Kt Lv2 Re bits R2
         have hal : Aligned (peAF p i) := vr.al _ (vsW_pageA link hp' hi)
         have ht := tab_of_w vr (writesIn_wr (v := 0#u64) hal) (fun b hb => hb ▸ hp.notAsA hT' hi)
@@ -179,7 +179,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
           OSKeep.of_in J.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
             vr.os b (hF ▸ vsW_pageA link hp' hi) ⟨x, hx, h1, h2⟩
         exact ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits, S1aR2.clearing (S1aR2.activePools R2) J.ent.heap D.kind
-          R2.place ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy), sep.keep osk, kt, KLv, ktK,
+          R2.place ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy), sep.keep osk, KLv, ktK,
           S1aHiK.keep hik ⟨EdgeKeepOn.ofVsZ R2 words, fun y hy R m a c => ⟨y, hy, m, a, by rwa [osk.capA hy] at c⟩⟩⟩
       have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
           L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by

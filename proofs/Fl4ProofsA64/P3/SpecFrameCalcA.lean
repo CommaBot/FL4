@@ -134,7 +134,7 @@ theorem TcbSlotKeepA.trans {x y z : Fl4SpecA64.Tcb} (h1 : TcbSlotKeepA x y) (h2 
     TcbSlotKeepA x z := ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
 theorem SpecSchedA.refl (σ : Fl4SpecA64.State Unit) : SpecSchedA σ σ :=
-  ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SpecSchedA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSchedA σ1 σ2) (h2 : SpecSchedA σ2 σ3) :
     SpecSchedA σ1 σ3 where
@@ -158,6 +158,7 @@ theorem SpecSchedA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSchedA 
   irqS := h2.irqS.trans h1.irqS
   irqN := h2.irqN.trans h1.irqN
   asid := h2.asid.trans h1.asid
+  vcur := h2.vcur.trans h1.vcur
   cdt := h2.cdt.trans h1.cdt
   orig := h2.orig.trans h1.orig
 
@@ -173,15 +174,15 @@ instance : PreO SchedFrameA where
 theorem SchedFrameA.of_eq {σ σ' : Fl4SpecA64.State Unit} (hk : σ'.kheap = σ.kheap)
     (h1 : σ'.interruptStates = σ.interruptStates) (h2 : σ'.interruptIrqNode = σ.interruptIrqNode)
     (h3 : σ'.archState.armAsidTable = σ.archState.armAsidTable) (h4 : σ'.cdt = σ.cdt)
-    (h5 : σ'.isOriginalCap = σ.isOriginalCap) (h6 : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) :
-    SchedFrameA σ σ' :=
-  ⟨⟨fun p => Or.inl (by rw [hk]), h1, h2, h3, h4, h5⟩, SSzA.of_kheap hk, h6⟩
+    (h5 : σ'.isOriginalCap = σ.isOriginalCap) (h6 : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
+    (h7 : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu) : SchedFrameA σ σ' :=
+  ⟨⟨fun p => Or.inl (by rw [hk]), h1, h2, h3, h7, h4, h5⟩, SSzA.of_kheap hk, h6⟩
 
 /-- Replace a TCB by one with the same cap slots and VCPU links. -/
 theorem SchedFrameA.upd_tcb {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x x' : Fl4SpecA64.Tcb}
     (h : σ.kheap p = some (.tcb x)) (k : TcbSlotKeepA x x') :
     SchedFrameA σ { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
-  refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl⟩, fun q y n hq => ?_, rfl⟩
+  refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q y n hq => ?_, rfl⟩
   · by_cases e : q = p
     · subst e
       exact Or.inr (Or.inl ⟨x, x', h, by simp, k⟩)
@@ -195,7 +196,7 @@ theorem SchedFrameA.upd_tcb {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef}
 theorem SchedFrameA.upd_sc {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {y y' : Fl4SpecA64.SchedContext}
     {n : Nat} (h : σ.kheap p = some (.schedContext y n)) :
     SchedFrameA σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y' n)) } := by
-  refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl⟩, fun q z m hq => ?_, rfl⟩
+  refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q z m hq => ?_, rfl⟩
   · by_cases e : q = p
     · subst e
       exact Or.inr (Or.inr ⟨.schedContext y n, .schedContext y' n, h, by simp, Or.inl ⟨y, n, y', n, rfl, rfl⟩⟩)
@@ -265,9 +266,10 @@ theorem SPresA.modify_fix (f : State Unit → State Unit) (hk : ∀ σ, (f σ).k
     (h1 : ∀ σ, (f σ).interruptStates = σ.interruptStates) (h2 : ∀ σ, (f σ).interruptIrqNode = σ.interruptIrqNode)
     (h3 : ∀ σ, (f σ).archState.armAsidTable = σ.archState.armAsidTable) (h4 : ∀ σ, (f σ).cdt = σ.cdt)
     (h5 : ∀ σ, (f σ).isOriginalCap = σ.isOriginalCap)
-    (h6 : ∀ σ, (f σ).machineState.underlyingMemory = σ.machineState.underlyingMemory) :
+    (h6 : ∀ σ, (f σ).machineState.underlyingMemory = σ.machineState.underlyingMemory)
+    (h7 : ∀ σ, (f σ).archState.armCurrentVcpu = σ.archState.armCurrentVcpu) :
     SPresA (NonDet.modify f : SMonad Unit Unit) :=
-  PresR.modify f fun σ => SchedFrameA.of_eq (hk σ) (h1 σ) (h2 σ) (h3 σ) (h4 σ) (h5 σ) (h6 σ)
+  PresR.modify f fun σ => SchedFrameA.of_eq (hk σ) (h1 σ) (h2 σ) (h3 σ) (h4 σ) (h5 σ) (h6 σ) (h7 σ)
 
 /-- **The structural tactic**: unfold the binds / conditionals of a spec computation and close the leaves by
 type-class search (`SPresInst`) or by `SPresA.modify_fix` (a record update off the frame fields). -/
@@ -280,7 +282,7 @@ macro "spres" : tactic => `(tactic|
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
     | (refine SPresA.modify_fix _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-        (fun _ => rfl) (fun _ => rfl))
+        (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
     | dsimp only
     | split))
 
@@ -409,7 +411,7 @@ theorem doMachineOp_presA {α : Type} (mop : NonDet MachineState α)
   subst e3
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
-  exact SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl (h _ _ hm)
+  exact SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl (h _ _ hm) rfl
 
 end prims
 

@@ -60,7 +60,7 @@ theorem utRt_capValid_newA (hn : nt.val < 15) (hram : nt.val = 1 ∨ nt.val = 4 
       (newCapA nt.val (bjA aligned (zA nt.val us) j) us dev) := by
   have new : nt.val = 1 ∨ nt.val = 4 →
       utRtThA th dev nt us aligned len (bjA aligned (zA nt.val us) j) = some (utKindA nt us) := fun h =>
-    utRtTh_newA ⟨hram h, by omega, j, hj, rfl⟩
+    utRtTh_newA ⟨hram h, by omega, by omega, j, hj, rfl⟩
   generalize hb : bjA aligned (zA nt.val us) j = b at new ⊢
   by_cases h1 : nt.val = 1
   · have e := new (Or.inl h1)
@@ -135,7 +135,7 @@ theorem utRt_stateRelA {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (h
     have : capAtA mem' y = capAtA mem y := by unfold capAtA; rw [k0, k8]
     rw [this]; exact hr
   refine ⟨fun p r hp => ?_, fun q hq => ?_⟩
-  · rcases utRtTh_splitA hp with ⟨-, old⟩ | ⟨⟨hd, h0, j, hj, rfl⟩, hk⟩
+  · rcases utRtTh_splitA hp with ⟨-, old⟩ | ⟨⟨hd, h0, -, j, hj, rfl⟩, hk⟩
     · obtain ⟨cs, hk, hwf, hs⟩ := h.cnode p r old
       refine ⟨cs, (oldH p _ old).trans hk, hwf, fun idx hl => slot _ ?_ _ (hs idx hl)⟩
       refine ⟨p, Or.inl ⟨r, old, blvA idx, hl ▸ blvA_lt idx, ?_⟩⟩
@@ -181,7 +181,7 @@ theorem utRt_stateRelA {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (h
       obtain ⟨hwf, hs⟩ := ut_cnodeSlotsA mem' (bjA aligned (zA nt.val us) j) us.val hz
       refine ⟨emptyCnode us.val, ?_, hwf, hs⟩
       rw [newH j hj, ht]; rfl
-  · rcases utRtTh_splitA hq with ⟨-, old⟩ | ⟨⟨hd, h0, j, hj, rfl⟩, hk⟩
+  · rcases utRtTh_splitA hq with ⟨-, old⟩ | ⟨⟨hd, h0, -, j, hj, rfl⟩, hk⟩
     · obtain ⟨x, hk, hs⟩ := h.tcb q old
       exact ⟨x, (oldH q _ old).trans hk, fun i hi => slot _ ⟨q, Or.inr ⟨old, i, hi, rfl⟩⟩ _ (hs i hi)⟩
     · have h1 : nt.val = 1 := by

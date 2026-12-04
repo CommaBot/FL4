@@ -120,21 +120,25 @@ theorem DeadExtA.ofA (HS : SpecSlotA σ σ') (tw : ∀ t ∈ Z.T, L.mem r (wa t 
     (hv : ∀ v ∈ Z.V, DeadA st OS .vcpu r v → ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none)
     (hr : ∀ q ∈ Rp, DeadA st OS .reply r q → ∀ c ∈ Z.C, q ∉ stack c)
     (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS .pool r p)
-    (ht : ∀ t ∈ Z.T, DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64) :
+    (ht : ∀ t ∈ Z.T, DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64)
+    (vw : ∀ v ∈ Z.V, L.mem r (wa v 24#u64) = L.mem s (wa v 24#u64))
+    (hd24 : ∀ v ∈ Z.V, DeadA st OS .vcpu r v → L.mem s (wa v 24#u64) = 0#u64) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' where
   vcpu v hvm hd x e := hv v hvm hd x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h))
   reply := hr
   asid i p e := ha i p (by rw [← HS.asid]; exact e)
   tvcpu t htm hd := (tw t htm).trans (ht t htm hd)
+  vcDeadRun v hvm hd := (vw v hvm).trans (hd24 v hvm hd)
 
 /-- No object dies (swap, zombie write). -/
 theorem DeadExtA.stepA (o : DeadExtA st Z OS Rp stack s σ) (HS : SpecSlotA σ σ')
-    (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64)) (h : DeadBackA st OS s r) :
+    (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (vw : ∀ v ∈ Z.V, L.mem r (wa v 24#u64) = L.mem s (wa v 24#u64)) (h : DeadBackA st OS s r) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' :=
   DeadExtA.ofA HS tw (fun v hv hd => o.vcpu v hv (h _ _ hd))
     (fun q hq hd => o.reply q hq (h _ _ hd))
     (fun i p e hd => o.asid i p e (h _ _ hd))
-    (fun t ht hd => o.tvcpu t ht (h _ _ hd))
+    (fun t ht hd => o.tvcpu t ht (h _ _ hd)) vw (fun v hv hd => o.vcDeadRun v hv (h _ _ hd))
 
 /-- An object dead after the emptying of `x` was dead before, or was named by `x`'s cap. -/
 theorem DeadA.of_emptyA {x p : U64} {k : DKindA} (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
@@ -149,15 +153,18 @@ theorem DeadA.of_emptyA {x p : U64} {k : DKindA} (hcap : ∀ y ∈ OS, y ≠ x �
 /-- **`deadExt` at the emptying of `x`**: only an object `x`'s cap names can die. -/
 theorem DeadExtA.emptyA {x : U64} (o : DeadExtA st Z OS Rp stack s σ) (HS : SpecSlotA σ σ')
     (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (vw : ∀ v ∈ Z.V, L.mem r (wa v 24#u64) = L.mem s (wa v 24#u64))
     (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
     (hv : ∀ v ∈ Z.V, NamesDA .vcpu v (capA st s x) → DeadA st OS .vcpu r v →
       ∀ y, σ.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none)
     (hr : ∀ q ∈ Rp, NamesDA .reply q (capA st s x) → DeadA st OS .reply r q → ∀ c ∈ Z.C, q ∉ stack c)
     (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → NamesDA .pool p (capA st s x) →
       ¬ DeadA st OS .pool r p)
-    (ht : ∀ t ∈ Z.T, NamesDA .tcb t (capA st s x) → DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64) :
+    (ht : ∀ t ∈ Z.T, NamesDA .tcb t (capA st s x) → DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64)
+    (hd24 : ∀ v ∈ Z.V, NamesDA .vcpu v (capA st s x) → DeadA st OS .vcpu r v → L.mem s (wa v 24#u64) = 0#u64) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' := by
-  refine DeadExtA.ofA HS tw (fun v hvm hd => ?_) (fun q hq hd => ?_) (fun i p e hd => ?_) (fun t htm hd => ?_)
+  refine DeadExtA.ofA HS tw (fun v hvm hd => ?_) (fun q hq hd => ?_) (fun i p e hd => ?_) (fun t htm hd => ?_) vw
+    (fun v hvm hd => ?_)
   · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.vcpu v hvm h
     · exact hv v hvm n hd
@@ -170,6 +177,9 @@ theorem DeadExtA.emptyA {x : U64} (o : DeadExtA st Z OS Rp stack s σ) (HS : Spe
   · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.tvcpu t htm h
     · exact ht t htm n hd
+  · rcases DeadA.of_emptyA hcap hd with h | n
+    · exact o.vcDeadRun v hvm h
+    · exact hd24 v hvm n hd
 
 /-! ## TCB zombies have no VCPU -/
 
@@ -206,6 +216,13 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {s r : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- The VCPU `RUN_CALLER` words are kept by a write into the slot words (`SlotApA.vc`). -/
+theorem vcRunW_keptA (J : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (w : WritesIn st s r (W7.CapW H.tcbs {b | InOS OS b} ∅)) :
+    ∀ v ∈ Z.V, L.mem r (wa v 24#u64) = L.mem s (wa v 24#u64) := fun v hv =>
+  w.mem_eq (vcAl24A (J.ap.vcAl v hv)) (fun hp => hp.elim (J.ap.vc v hv _ (Or.inr rfl)).2
+    (fun hp => (J.ap.vc v hv _ (Or.inr rfl)).1 hp.1))
 
 /-- The TCB fields from 224 are kept by a write into the slot words. -/
 theorem tcbFld_keptA (J : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)

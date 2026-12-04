@@ -73,7 +73,7 @@ theorem thrFront_recA
         unbindNotification (Z := Unit) (specPtr t) σ1 = ({((), σ2)}, False) ∧
         JStage3TA st AR { Z with Q := Q', R := R', hw := hw' } H OS U Ac Pp Tb Lv ia ie
           N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ2 m ∧
-        SchedValidA σ1 ∧ Clock r.2 σ2.machineState ∧
+        SchedValidA σ1 ∧ Clock r.2 σ2.machineState ∧ σ2.machineState = σ1.machineState ∧
         L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
         (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
         L.mem r.1 (wa t 3664#u64) = 0#u64 ∧ L.mem r.1 (runVcpuA t) = 0#u64 ∧
@@ -95,7 +95,7 @@ theorem thrFront_recA
     have h : stA t = wa t 3328#u64 := by rw [stA_eq]
     rw [h]; exact tw t ht _ (by simp) (by simp) (by simp)
   have em : σ2.machineState = σ1.machineState := by rw [rk.1]
-  exact ⟨Q', R', hw', σ1, σ2, m1, sp, J2, sv, em ▸ cl, w.1.trans kb, w.2.1.trans cpu,
+  exact ⟨Q', R', hw', σ1, σ2, m1, sp, J2, sv, em ▸ cl, em, w.1.trans kb, w.2.1.trans cpu,
     fun y hy => (osk.capA hy).trans (caps y hy), e3664.trans v0, erv.trans rv0, esc.trans sc, est.trans sta⟩
 
 end

@@ -33,34 +33,34 @@ noncomputable section
 /-- What `suspend` keeps of TCBs and SCs (module docstring). -/
 structure SStepA (σ σ' : State Unit) : Prop where
   idle : σ'.idleThread = σ.idleThread
-  tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbIpcBuffer = x.tcbIpcBuffer ∧
+  tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ (y.tcbIpcBuffer = x.tcbIpcBuffer ∧ y.tcbIpcframe = x.tcbIpcframe) ∧
     (x.tcbFault = none → y.tcbFault = none)
   sc : ∀ p x n, σ.kheap p = some (.schedContext x n) → ∃ y, σ'.kheap p = some (.schedContext y n) ∧
     ∀ r ∈ y.scReplies, r ∈ x.scReplies
 
 theorem SStepA.of_kheap {σ σ' : State Unit} (hi : σ'.idleThread = σ.idleThread) (hk : σ'.kheap = σ.kheap) :
     SStepA σ σ' :=
-  ⟨hi, fun _ x h => ⟨x, by rw [hk]; exact h, rfl, id⟩, fun _ x _ h => ⟨x, by rw [hk]; exact h, fun _ a => a⟩⟩
+  ⟨hi, fun _ x h => ⟨x, by rw [hk]; exact h, ⟨rfl, rfl⟩, id⟩, fun _ x _ h => ⟨x, by rw [hk]; exact h, fun _ a => a⟩⟩
 
 instance : PreO SStepA :=
   ⟨fun _ => SStepA.of_kheap rfl rfl, fun {a b c} h1 h2 => by
     refine ⟨h2.idle.trans h1.idle, fun p x h => ?_, fun p x n h => ?_⟩
     · obtain ⟨y, hy, e, f⟩ := h1.tcb p x h
       obtain ⟨z, hz, e', f'⟩ := h2.tcb p y hy
-      exact ⟨z, hz, e'.trans e, fun g => f' (f g)⟩
+      exact ⟨z, hz, ⟨e'.1.trans e.1, e'.2.trans e.2⟩, fun g => f' (f g)⟩
     · obtain ⟨y, hy, s⟩ := h1.sc p x n h
       obtain ⟨z, hz, s'⟩ := h2.sc p y n hy
       exact ⟨z, hz, fun r hr => s r (s' r hr)⟩⟩
 
 theorem SStepA.updTcb {σ : State Unit} {p : ObjRef} {x y : Tcb} (hk : σ.kheap p = some (.tcb x))
-    (hb : y.tcbIpcBuffer = x.tcbIpcBuffer) (hf : x.tcbFault = none → y.tcbFault = none) :
+    (hb : y.tcbIpcBuffer = x.tcbIpcBuffer ∧ y.tcbIpcframe = x.tcbIpcframe) (hf : x.tcbFault = none → y.tcbFault = none) :
     SStepA σ { σ with kheap := Function.update σ.kheap p (some (.tcb y)) } := by
   refine ⟨rfl, fun q z h => ?_, fun q z n h => ?_⟩
   · by_cases e : q = p
     · subst e
       rw [hk] at h; cases h
       exact ⟨y, Function.update_self _ _ _, hb, hf⟩
-    · exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, rfl, id⟩
+    · exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, ⟨rfl, rfl⟩, id⟩
   · have e : q ≠ p := fun e => by rw [e, hk] at h; cases h
     exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, fun _ a => a⟩
 
@@ -69,7 +69,7 @@ theorem SStepA.updSc {σ : State Unit} {p : ObjRef} {x y : SchedContext} {k : Na
     SStepA σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y k)) } := by
   refine ⟨rfl, fun q z h => ?_, fun q z n h => ?_⟩
   · have e : q ≠ p := fun e => by rw [e, hk] at h; cases h
-    exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, rfl, id⟩
+    exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, ⟨rfl, rfl⟩, id⟩
   · by_cases e : q = p
     · subst e
       rw [hk] at h; cases h
@@ -81,7 +81,7 @@ theorem SStepA.updOther {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (hk
     SStepA σ { σ with kheap := Function.update σ.kheap p (some o') } := by
   refine ⟨rfl, fun q z h => ?_, fun q z n h => ?_⟩
   · have e : q ≠ p := fun e => by rw [e, hk] at h; exact ht z (Option.some.inj h)
-    exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, rfl, id⟩
+    exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, ⟨rfl, rfl⟩, id⟩
   · have e : q ≠ p := fun e => by rw [e, hk] at h; exact hs z n (Option.some.inj h)
     exact ⟨z, by show Function.update σ.kheap p _ q = _; rw [Function.update_of_ne e]; exact h, fun _ a => a⟩
 
@@ -91,7 +91,8 @@ theorem eq_sstepA {α : Type} {m : NonDet (State Unit) α} (h : PresR (@Eq (Stat
   fun σ r hr => by rw [← h σ r hr]; exact PreO.refl σ
 
 theorem threadSet_sstepA (f : Tcb → Tcb) (t : ObjRef)
-    (hf : ∀ x, (f x).tcbIpcBuffer = x.tcbIpcBuffer ∧ (x.tcbFault = none → (f x).tcbFault = none)) :
+    (hf : ∀ x, ((f x).tcbIpcBuffer = x.tcbIpcBuffer ∧ (f x).tcbIpcframe = x.tcbIpcframe) ∧
+      (x.tcbFault = none → (f x).tcbFault = none)) :
     PresR SStepA (threadSet (Z := Unit) f t) := fun σ r hr => by
   obtain ⟨x, hx, e⟩ := threadSet_memA f t hr
   rw [e]
@@ -145,7 +146,7 @@ theorem getThreadState_sstepA (t : ObjRef) : PresR SStepA (getThreadState (Z := 
 theorem setThreadState_sstepA (t : ObjRef) (ts : ThreadState) :
     PresR SStepA (setThreadState (Z := Unit) t ts) := by
   unfold setThreadState
-  refine PresR.bind (threadSet_sstepA _ t fun _ => ⟨rfl, id⟩) (fun _ σ r hr => ?_)
+  refine PresR.bind (threadSet_sstepA _ t fun _ => ⟨⟨rfl, rfl⟩, id⟩) (fun _ σ r hr => ?_)
   rw [setThreadStateAct_eq] at hr
   have e : r = ((), stsAct σ t) := hr
   rw [e]
@@ -220,7 +221,7 @@ theorem cancelIpc_sstepA (t : ObjRef) : PresR SStepA (cancelIpc (Z := Unit) t) :
       exact PresR.bind (replyUnlinkTcb_sstepA _ _) (fun _ => setThreadState_sstepA _ _)
   unfold cancelIpc
   refine PresR.bind (getThreadState_sstepA t) (fun ts => ?_)
-  refine PresR.bind (threadSet_sstepA _ t fun _ => ⟨rfl, fun _ => rfl⟩) (fun _ => ?_)
+  refine PresR.bind (threadSet_sstepA _ t fun _ => ⟨⟨rfl, rfl⟩, fun _ => rfl⟩) (fun _ => ?_)
   cases ts <;> dsimp only <;> try exact PresR.pure _
   all_goals first
     | exact blk _ _
@@ -255,7 +256,7 @@ theorem updateRestartPc_sstepA (t : ObjRef) : PresR SStepA (updateRestartPc (Z :
   unfold updateRestartPc at hr
   obtain ⟨x, uc, hx, e⟩ := asUser_memA t _ hr
   rw [e]
-  exact SStepA.updTcb hx rfl id
+  exact SStepA.updTcb hx ⟨rfl, rfl⟩ id
 
 theorem updateRestartPc_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (updateRestartPc (Z := Unit) t σ).1) : RefK σ r.2 := by
@@ -305,7 +306,7 @@ theorem cancelYieldTo_sstepA (t : ObjRef) : PresR SStepA (schedContextCancelYiel
     · unfold setScObjRef
       exact updateSchedContext_sstepA _ _ fun _ _ h => h
     · unfold setTcbObjRef
-      exact threadSet_sstepA _ t fun _ => ⟨rfl, id⟩
+      exact threadSet_sstepA _ t fun _ => ⟨⟨rfl, rfl⟩, id⟩
 
 /-- **`suspend` is an `SStepA` step**, at every outcome. -/
 theorem suspend_sstepA (t : ObjRef) : PresR SStepA (Fl4SpecA64.suspend (Z := Unit) t) := by
@@ -322,6 +323,364 @@ theorem suspend_sstepA (t : ObjRef) : PresR SStepA (Fl4SpecA64.suspend (Z := Uni
   refine PresR.bind (tcbReleaseRemove_sstepA t) (fun _ => ?_)
   exact PresR.bind (cancelYieldTo_sstepA t) (fun _ => setThreadState_sstepA t _)
 
+/-! ## What `suspend` keeps of the other threads' queueing -/
+
+/-- Every TCB other than `t` keeps its state, and stays queued on the endpoints and notifications it was queued on. -/
+structure BlkOthA (t : ObjRef) (σ σ' : State Unit) : Prop where
+  tcb : ∀ u x, u ≠ t → σ.kheap u = some (.tcb x) → ∃ y, σ'.kheap u = some (.tcb y) ∧ y.tcbState = x.tcbState
+  ep : ∀ r y u, u ≠ t → σ.kheap r = some (.endpoint y) → u ∈ y.epQueue →
+    ∃ y', σ'.kheap r = some (.endpoint y') ∧ u ∈ y'.epQueue
+  ntfn : ∀ r y q u, u ≠ t → σ.kheap r = some (.notification y) → y.ntfnObj = .waitingNtfn q → u ∈ q →
+    ∃ y' q', σ'.kheap r = some (.notification y') ∧ y'.ntfnObj = .waitingNtfn q' ∧ u ∈ q'
+
+theorem BlkOthA.of_kheap {t : ObjRef} {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) : BlkOthA t σ σ' :=
+  ⟨fun _ x _ h => ⟨x, by rw [hk]; exact h, rfl⟩, fun _ y _ _ h m => ⟨y, by rw [hk]; exact h, m⟩,
+    fun _ y q _ _ h e m => ⟨y, q, by rw [hk]; exact h, e, m⟩⟩
+
+instance (t : ObjRef) : PreO (BlkOthA t) :=
+  ⟨fun _ => BlkOthA.of_kheap rfl, fun {a b c} h1 h2 => by
+    refine ⟨fun u x ne h => ?_, fun r y u ne h m => ?_, fun r y q u ne h e m => ?_⟩
+    · obtain ⟨y, hy, e⟩ := h1.tcb u x ne h
+      obtain ⟨z, hz, e'⟩ := h2.tcb u y ne hy
+      exact ⟨z, hz, e'.trans e⟩
+    · obtain ⟨y1, hy1, m1⟩ := h1.ep r y u ne h m
+      exact h2.ep r y1 u ne hy1 m1
+    · obtain ⟨y1, q1, hy1, e1, m1⟩ := h1.ntfn r y q u ne h e m
+      exact h2.ntfn r y1 q1 u ne hy1 e1 m1⟩
+
+/-- One object replaced. -/
+theorem BlkOthA.updA {t p : ObjRef} {σ : State Unit} {o0 o : KernelObject} (hp : σ.kheap p = some o0)
+    (ht : ∀ x, o0 = .tcb x → p = t)
+    (he : ∀ y, o0 = .endpoint y → ∃ y', o = .endpoint y' ∧ ∀ u, u ≠ t → u ∈ y.epQueue → u ∈ y'.epQueue)
+    (hn : ∀ y, o0 = .notification y → ∃ y', o = .notification y' ∧ ∀ q u, u ≠ t → y.ntfnObj = .waitingNtfn q →
+      u ∈ q → ∃ q', y'.ntfnObj = .waitingNtfn q' ∧ u ∈ q') :
+    BlkOthA t σ { σ with kheap := Function.update σ.kheap p (some o) } := by
+  refine ⟨fun u x ne h => ?_, fun r y u ne h m => ?_, fun r y q u ne h e m => ?_⟩
+  · have c : u ≠ p := fun c => ne (c.trans (ht x (Option.some.inj ((c ▸ hp).symm.trans h))))
+    exact ⟨x, (Function.update_of_ne c _ _).trans h, rfl⟩
+  · by_cases c : r = p
+    · subst c
+      obtain ⟨y', rfl, f⟩ := he y (Option.some.inj (hp.symm.trans h))
+      exact ⟨y', Function.update_self _ _ _, f u ne m⟩
+    · exact ⟨y, (Function.update_of_ne c _ _).trans h, m⟩
+  · by_cases c : r = p
+    · subst c
+      obtain ⟨y', rfl, f⟩ := hn y (Option.some.inj (hp.symm.trans h))
+      obtain ⟨q', e', m'⟩ := f q u ne e m
+      exact ⟨y', q', Function.update_self _ _ _, e', m'⟩
+    · exact ⟨y, q, (Function.update_of_ne c _ _).trans h, e, m⟩
+
+theorem eq_blkOthA {t : ObjRef} {α : Type} {m : NonDet (State Unit) α} (h : PresR (@Eq (State Unit)) m) :
+    PresR (BlkOthA t) m := fun σ r hr => by rw [← h σ r hr]; exact PreO.refl σ
+
+theorem threadSet_blkOthA (t : ObjRef) (f : Tcb → Tcb) : PresR (BlkOthA t) (threadSet (Z := Unit) f t) :=
+  fun σ r hr => by
+  obtain ⟨x, hx, e⟩ := threadSet_memA f t hr
+  rw [e]
+  exact BlkOthA.updA hx (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h)
+
+theorem setThreadState_blkOthA (t : ObjRef) (ts : ThreadState) :
+    PresR (BlkOthA t) (setThreadState (Z := Unit) t ts) := by
+  unfold setThreadState
+  refine PresR.bind (threadSet_blkOthA t _) (fun _ σ r hr => ?_)
+  rw [setThreadStateAct_eq] at hr
+  have e : r = ((), stsAct σ t) := hr
+  rw [e]
+  exact BlkOthA.of_kheap (stsAct_kheap σ t)
+
+theorem setReply_blkOthA (t p : ObjRef) (z : Reply) :
+    PresR (BlkOthA t) (setSimpleKo (Z := Unit) KernelObject.reply p z) := fun σ r hr => by
+  obtain ⟨y, hy, e⟩ := setSimpleKo_memA _ _ _ hr
+  rw [e]
+  exact BlkOthA.updA hy (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+
+theorem updateSchedContext_blkOthA (t p : ObjRef) (f : SchedContext → SchedContext) :
+    PresR (BlkOthA t) (updateSchedContext (Z := Unit) p f) := fun σ r hr => by
+  obtain ⟨y, n, hy, e⟩ := updateSchedContext_memA p f hr
+  rw [e]
+  exact BlkOthA.updA hy (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+
+theorem setReplyObjRef_blkOthA (t rp : ObjRef) (f : (Option ObjRef → Option ObjRef) → Reply → Reply)
+    (o : Option ObjRef) : PresR (BlkOthA t) (setReplyObjRef (Z := Unit) f rp o) := by
+  unfold setReplyObjRef updateSkObjRef
+  refine PresR.bind (eq_blkOthA ?_) (fun _ => setReply_blkOthA _ _ _)
+  unfold getSimpleKo
+  refine PresR.bind (getObject_eqPres _) (fun _ => ?_)
+  eqpres
+
+theorem replyUnlinkTcb_blkOthA (t rp : ObjRef) : PresR (BlkOthA t) (replyUnlinkTcb (Z := Unit) t rp) := by
+  unfold replyUnlinkTcb
+  refine PresR.bind (eq_blkOthA (getReply_eqPres rp)) (fun _ => ?_)
+  refine PresR.bind (eq_blkOthA (PresR.assert _)) (fun _ => ?_)
+  refine PresR.bind (eq_blkOthA (by unfold getThreadState; exact threadGet_eqPres _ t)) (fun _ => ?_)
+  refine PresR.bind (eq_blkOthA (PresR.assert _)) (fun _ => ?_)
+  exact PresR.bind (setReplyObjRef_blkOthA _ _ _ _) (fun _ => setThreadState_blkOthA _ _)
+
+theorem replyRemoveTcb_blkOthA (t rp : ObjRef) : PresR (BlkOthA t) (replyRemoveTcb (Z := Unit) t rp) := by
+  unfold replyRemoveTcb
+  refine PresR.bind (eq_blkOthA (by unfold getThreadState; exact threadGet_eqPres _ t)) (fun _ => ?_)
+  refine PresR.bind (eq_blkOthA (PresR.assert _)) (fun _ => ?_)
+  refine PresR.bind (eq_blkOthA (PresR.gets _)) (fun so => ?_)
+  cases so with
+  | none => exact replyUnlinkTcb_blkOthA _ _
+  | some p =>
+    dsimp only
+    refine PresR.bind (eq_blkOthA ?_) (fun _ => ?_)
+    · unfold NonDet.liftM
+      refine PresR.bind (getSchedContext_eqPres p) (fun _ => ?_)
+      eqpres
+    refine PresR.bind (eq_blkOthA ?_) (fun _ => ?_)
+    · unfold getReplyObjRef getSkObjRef getSimpleKo
+      refine PresR.bind (PresR.bind (getObject_eqPres _) (fun _ => by eqpres)) (fun _ => ?_)
+      eqpres
+    refine PresR.bind (eq_blkOthA (PresR.assert _)) (fun _ => ?_)
+    refine PresR.bind (updateSchedContext_blkOthA _ _ _) (fun _ => ?_)
+    exact PresR.bind (setReplyObjRef_blkOthA _ _ _ _) (fun _ => replyUnlinkTcb_blkOthA _ _)
+
+theorem cancelIpc_blkOthA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    (hE : ∀ e', epBlocked x.tcbState = some e' → ∃ z, σ.kheap e' = some (.endpoint z) ∧ t ∈ z.epQueue)
+    (hN : ∀ n', x.tcbState = .blockedOnNotification n' → ∃ z, σ.kheap n' = some (.notification z))
+    {r : Unit × State Unit} (hr : r ∈ (cancelIpc (Z := Unit) t σ).1) : BlkOthA t σ r.2 := by
+  have hf : BlkOthA t σ (updK σ t (.tcb { x with tcbFault := none })) :=
+    BlkOthA.updA hk (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h)
+  unfold cancelIpc at hr
+  rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (threadSet_eq _ hk)] at hr
+  have far : ∀ q, q ≠ t → (updK σ t (.tcb { x with tcbFault := none })).kheap q = σ.kheap q := fun q c => by
+    rw [updK_kheap, Function.update_of_ne c]
+  generalize updK σ t (.tcb { x with tcbFault := none }) = σ1 at hr hf far
+  refine PreO.trans hf ?_
+  have ep : ∀ e (ts : ThreadState) (ro : Option ObjRef), epBlocked x.tcbState = some e →
+      (∀ y, y ∈ (getBlockingObject (Z := Unit) ts σ1).1 → y = (e, σ1)) →
+      r ∈ (blockedCancelIpc (Z := Unit) ts t ro σ1).1 → BlkOthA t σ1 r.2 := by
+    intro e ts ro hb hg h
+    obtain ⟨z, hz, hq⟩ := hE e hb
+    have het : e ≠ t := fun c => by rw [c, hk] at hz; cases hz
+    have hz1 : σ1.kheap e = some (.endpoint z) := (far e het).trans hz
+    unfold blockedCancelIpc at h
+    obtain ⟨y1, hy1, h⟩ := mem_bindA.1 h
+    have e1 := hg y1 hy1
+    subst e1
+    obtain ⟨y2, hy2, h⟩ := mem_bindA.1 h
+    rw [tcbEpDequeue_eq (Z := Unit) hz1 hq] at hy2
+    have e2 : y2 = ((), updK σ1 e (.endpoint (epDeq z t))) := hy2
+    subst e2
+    have d : BlkOthA t σ1 (updK σ1 e (.endpoint (epDeq z t))) :=
+      BlkOthA.updA hz1 (fun _ h => by cases h) (fun y h => by
+        cases h
+        refine ⟨_, rfl, fun u ne m => ?_⟩
+        rw [epDeq_queue]
+        unfold removeAll
+        exact List.mem_filter.2 ⟨m, decide_eq_true (Ne.symm ne)⟩) (fun _ h => by cases h)
+    refine PreO.trans d ?_
+    cases ro with
+    | none => exact setThreadState_blkOthA t _ _ _ h
+    | some rp => exact (PresR.bind (replyUnlinkTcb_blkOthA t rp) fun _ => setThreadState_blkOthA t _) _ _ h
+  cases hs : x.tcbState with
+  | blockedOnSend e d =>
+    rw [hs] at hr
+    dsimp only at hr
+    exact ep e (.blockedOnSend e d) none (by rw [hs]; rfl) (fun _ h => h) hr
+  | blockedOnReceive e ro d =>
+    rw [hs] at hr
+    dsimp only at hr
+    exact ep e (.blockedOnReceive e ro d) ro (by rw [hs]; rfl) (fun _ h => h) hr
+  | blockedOnNotification p =>
+    rw [hs] at hr
+    change r ∈ (cancelSignal (Z := Unit) t p σ1).1 at hr
+    unfold cancelSignal at hr
+    obtain ⟨d, hd, hr⟩ := mem_bindA.1 hr
+    obtain ⟨z, hz⟩ := hN p hs
+    have pt : p ≠ t := fun c => by rw [c, hk] at hz; cases hz
+    have hz1 : σ1.kheap p = some (.notification z) := (far p pt).trans hz
+    refine PreO.trans ?_ (setThreadState_blkOthA t _ _ _ hr)
+    unfold tcbNtfnDequeue at hd
+    rw [Notif.nd_bind_one (Notif.getNotification_eq hz1)] at hd
+    obtain ⟨q, hq, hd⟩ := mem_bindA.1 hd
+    have eq : q = (ntfnQueueOf z, σ1) := hq
+    subst eq
+    obtain ⟨_, -, hd⟩ := eqPres_mem (PresR.assert _) hd
+    obtain ⟨q', hq', hd⟩ := mem_bindA.1 hd
+    have eq' : q' = (removeAll t (ntfnQueueOf z), σ1) := hq'
+    subst eq'
+    obtain ⟨n', hn', hd⟩ := mem_bindA.1 hd
+    have en : n' = (ntfnObjUpdate (fun _ => match removeAll t (ntfnQueueOf z) with
+        | [] => Ntfn.idleNtfn
+        | _ => Ntfn.waitingNtfn (removeAll t (ntfnQueueOf z))) z, σ1) := hn'
+    subst en
+    obtain ⟨y0, -, e⟩ := setSimpleKo_memA _ _ _ hd
+    rw [e]
+    refine BlkOthA.updA hz1 (fun _ h => by cases h) (fun _ h => by cases h) (fun y h => ?_)
+    cases h
+    refine ⟨_, rfl, fun q u ne hw m => ?_⟩
+    have eq : ntfnQueueOf z = q := by unfold ntfnQueueOf; rw [hw]; rfl
+    have mm : u ∈ removeAll t (ntfnQueueOf z) := by
+      rw [eq]; unfold removeAll
+      exact List.mem_filter.2 ⟨m, decide_eq_true (Ne.symm ne)⟩
+    refine ⟨removeAll t (ntfnQueueOf z), ?_, mm⟩
+    show (match removeAll t (ntfnQueueOf z) with
+      | [] => Ntfn.idleNtfn
+      | _ => Ntfn.waitingNtfn (removeAll t (ntfnQueueOf z))) = _
+    split
+    · next c => rw [c] at mm; cases mm
+    · rfl
+  | blockedOnReply rp =>
+    rw [hs] at hr
+    exact replyRemoveTcb_blkOthA t rp _ _ hr
+  | _ =>
+    rw [hs] at hr
+    have er : r = ((), σ1) := hr
+    rw [er]; exact PreO.refl σ1
+
+/-- The steps of `suspend` after `cancel_ipc`. -/
+def suspendTailA (t : ObjRef) : SMonad Unit Unit := do
+  let state ← getThreadState (Z := Unit) t
+  NonDet.when (state = .running) (updateRestartPc t)
+  tcbSchedAction Fl4SpecA64.tcbSchedDequeue t
+  tcbReleaseRemove t
+  schedContextCancelYieldTo t
+  setThreadState t .inactive
+
+theorem suspend_tailEqA (t : ObjRef) :
+    Fl4SpecA64.suspend (Z := Unit) t = (cancelIpc t >>= fun _ => suspendTailA t) := rfl
+
+theorem suspendTail_sstepA (t : ObjRef) : PresR SStepA (suspendTailA t) := by
+  unfold suspendTailA
+  refine PresR.bind (getThreadState_sstepA t) (fun _ => ?_)
+  refine PresR.bind (fun σ r hr => ?_) (fun _ => ?_)
+  · unfold NonDet.when at hr
+    split_ifs at hr
+    · exact updateRestartPc_sstepA t σ r hr
+    · have e : r = ((), σ) := hr
+      rw [e]; exact PreO.refl σ
+  refine PresR.bind (tcbSchedAction_sstepA _ t) (fun _ => ?_)
+  refine PresR.bind (tcbReleaseRemove_sstepA t) (fun _ => ?_)
+  exact PresR.bind (cancelYieldTo_sstepA t) (fun _ => setThreadState_sstepA t _)
+
+theorem suspendTail_blkOthA (t : ObjRef) : PresR (BlkOthA t) (suspendTailA t) := by
+  unfold suspendTailA
+  refine PresR.bind (eq_blkOthA (by unfold getThreadState; exact threadGet_eqPres _ t)) (fun _ => ?_)
+  refine PresR.bind (fun σ r hr => ?_) (fun _ => ?_)
+  · unfold NonDet.when at hr
+    split_ifs at hr
+    · unfold updateRestartPc at hr
+      obtain ⟨x, uc, hx, e⟩ := asUser_memA t _ hr
+      rw [e]
+      exact BlkOthA.updA hx (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h)
+    · have e : r = ((), σ) := hr
+      rw [e]; exact PreO.refl σ
+  refine PresR.bind ?_ (fun _ => ?_)
+  · show PresR (BlkOthA t) (tcbSchedAction (Z := Unit) _ t)
+    unfold tcbSchedAction
+    refine PresR.bind (eq_blkOthA (threadGet_eqPres _ t)) (fun _ => ?_)
+    refine PresR.bind (eq_blkOthA (threadGet_eqPres _ t)) (fun _ => ?_)
+    refine PresR.bind (eq_blkOthA (by unfold getTcbQueue; eqpres)) (fun _ => ?_)
+    refine PresR.bind (eq_blkOthA (PresR.pure _)) (fun _ σ r hr => ?_)
+    have e : r = ((), _) := hr
+    rw [e]
+    exact BlkOthA.of_kheap rfl
+  refine PresR.bind ?_ (fun _ => ?_)
+  · unfold tcbReleaseRemove
+    refine PresR.bind (eq_blkOthA (PresR.gets _)) (fun _ => ?_)
+    refine PresR.bind (fun σ r hr => ?_) (fun _ => ?_)
+    · unfold NonDet.when at hr
+      split_ifs at hr
+      · have e : r = ((), { σ with reprogramTimer := true }) := hr
+        rw [e]; exact BlkOthA.of_kheap rfl
+      · have e : r = ((), σ) := hr
+        rw [e]; exact PreO.refl σ
+    refine PresR.bind (eq_blkOthA (PresR.pure _)) (fun _ σ r hr => ?_)
+    have e : r = ((), _) := hr
+    rw [e]
+    exact BlkOthA.of_kheap rfl
+  refine PresR.bind ?_ (fun _ => setThreadState_blkOthA t _)
+  unfold schedContextCancelYieldTo
+  refine PresR.bind (eq_blkOthA (by unfold getTcbObjRef; exact threadGet_eqPres _ t)) (fun yt => ?_)
+  cases yt with
+  | none => exact PresR.pure _
+  | some p =>
+    show PresR (BlkOthA t) (setScObjRef scYieldFromUpdate p none >>= fun _ => setTcbObjRef tcbYieldToUpdate t none)
+    refine PresR.bind ?_ (fun _ => ?_)
+    · unfold setScObjRef
+      exact updateSchedContext_blkOthA _ _ _
+    · unfold setTcbObjRef
+      exact threadSet_blkOthA t _
+
+theorem suspend_blkOthA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    (hE : ∀ e', epBlocked x.tcbState = some e' → ∃ z, σ.kheap e' = some (.endpoint z) ∧ t ∈ z.epQueue)
+    (hN : ∀ n', x.tcbState = .blockedOnNotification n' → ∃ z, σ.kheap n' = some (.notification z))
+    {r : Unit × State Unit} (hr : r ∈ (Fl4SpecA64.suspend (Z := Unit) t σ).1) : BlkOthA t σ r.2 := by
+  rw [suspend_tailEqA] at hr
+  obtain ⟨a, ha, hr⟩ := mem_bindA.1 hr
+  exact PreO.trans (cancelIpc_blkOthA hk hE hN ha) (suspendTail_blkOthA t _ _ hr)
+
+/-- **The reply of a thread blocked on reply is off its SC's reply list after `suspend`** (`p` the SC
+`sc_with_reply` finds). -/
+theorem suspend_unlinkedA {σ : State Unit} {t rp p : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    (hs : x.tcbState = .blockedOnReply rp) {y : SchedContext} {n : Nat}
+    (hp : σ.kheap p = some (.schedContext y n)) (hsw : scWithReply rp σ = some p)
+    {r : Unit × State Unit} (hr : r ∈ (Fl4SpecA64.suspend (Z := Unit) t σ).1) :
+    ∀ y' k, r.2.kheap p = some (.schedContext y' k) → rp ∉ y'.scReplies := by
+  rw [suspend_tailEqA] at hr
+  obtain ⟨a, ha, hr⟩ := mem_bindA.1 hr
+  have K := suspendTail_sstepA t _ _ hr
+  have pt : p ≠ t := fun c => by rw [c, hk] at hp; cases hp
+  unfold cancelIpc at ha
+  rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (threadSet_eq _ hk)] at ha
+  have hk1 : (updK σ t (.tcb { x with tcbFault := none })).kheap t = some (.tcb { x with tcbFault := none }) := by
+    rw [updK_kheap, Function.update_self]
+  have hsw1 : scWithReply rp (updK σ t (.tcb { x with tcbFault := none })) = some p := by
+    have e : ∀ q (z : SchedContext) k, (updK σ t (.tcb { x with tcbFault := none })).kheap q =
+        some (.schedContext z k) ↔ σ.kheap q = some (.schedContext z k) := fun q z k => by
+      by_cases c : q = t
+      · subst c
+        rw [hk1, hk]
+        exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
+      · rw [updK_kheap, Function.update_of_ne c]
+    rw [← hsw]
+    exact congrArg (fun f => partialInv f true) (funext fun q => decide_eq_decide.2
+      (exists_congr fun z => exists_congr fun k => and_congr_left' (e q z k)))
+  generalize updK σ t (.tcb { x with tcbFault := none }) = σ1 at ha hk1 hsw1
+  rw [hs] at ha
+  change a ∈ (replyRemoveTcb (Z := Unit) t rp σ1).1 at ha
+  have hs1 : ({ x with tcbFault := none } : Tcb).tcbState = .blockedOnReply rp := hs
+  unfold replyRemoveTcb at ha
+  rw [nd_bind_one (getThreadState_eq hk1)] at ha
+  obtain ⟨_, -, ha⟩ := eqPres_mem (PresR.assert _) ha
+  obtain ⟨so, hso, ha⟩ := mem_bindA.1 ha
+  have eso : so = (scWithReply rp σ1, σ1) := hso
+  subst eso
+  rw [hsw1] at ha
+  dsimp only at ha
+  obtain ⟨l, -, ha⟩ := eqPres_mem (show PresR (@Eq (State Unit))
+      (NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) p)) by
+    unfold NonDet.liftM
+    refine PresR.bind (getSchedContext_eqPres p) (fun _ => ?_)
+    eqpres) ha
+  obtain ⟨rs, -, ha⟩ := eqPres_mem (show PresR (@Eq (State Unit))
+      (getReplyObjRef (Z := Unit) Reply.replySc rp) by
+    unfold getReplyObjRef getSkObjRef getSimpleKo
+    refine PresR.bind (PresR.bind (getObject_eqPres _) (fun _ => by eqpres)) (fun _ => ?_)
+    eqpres) ha
+  obtain ⟨_, -, ha⟩ := eqPres_mem (PresR.assert _) ha
+  obtain ⟨b, hb, ha⟩ := mem_bindA.1 ha
+  obtain ⟨z, k, -, eb⟩ := updateSchedContext_memA _ _ hb
+  have K2 : SStepA b.2 a.2 := by
+    refine (PresR.bind ?_ fun _ => replyUnlinkTcb_sstepA t rp) _ _ ha
+    unfold setReplyObjRef updateSkObjRef
+    exact PresR.bind (getSimpleKo_sstepA _ _) (fun _ =>
+      setSimpleKo_sstepA _ _ _ (fun _ _ h => by cases h) (fun _ _ _ h => by cases h))
+  have K3 : SStepA b.2 r.2 := PreO.trans K2 K
+  have hb2 : b.2.kheap p = some (.schedContext
+      (scRepliesUpdate (List.takeWhile fun d => decide (d ≠ rp)) z) k) := by
+    rw [eb]; exact Function.update_self _ _ _
+  obtain ⟨w, hw, sub⟩ := K3.sc _ _ _ hb2
+  intro y' k' hy' hm
+  rw [hw] at hy'
+  cases hy'
+  have h2 : rp ∈ List.takeWhile (fun d => decide (d ≠ rp)) z.scReplies := sub _ hm
+  have h3 := List.mem_takeWhile_imp h2
+  simp at h3
+
 /-! ## The record facts read off the step -/
 
 theorem SStepA.utBufAlA {σ σ' : State Unit} (K : SStepA σ σ') {T : Set U64} (h : UtBufAlA T σ)
@@ -329,7 +688,7 @@ theorem SStepA.utBufAlA {σ σ' : State Unit} (K : SStepA σ σ') {T : Set U64} 
   obtain ⟨x, hx⟩ := htcb t ht
   obtain ⟨y', hy', e, -⟩ := K.tcb _ _ hx
   rw [hy] at hy'; cases hy'
-  rw [e]; exact h t ht x hx
+  rw [e.1]; exact h t ht x hx
 
 theorem SStepA.idleNoFaultA {σ σ' : State Unit} (K : SStepA σ σ') {m : McState} (h : IdleNoFaultA m σ) :
     IdleNoFaultA m σ' := fun c hc => by

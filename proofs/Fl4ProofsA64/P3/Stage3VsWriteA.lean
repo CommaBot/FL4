@@ -43,6 +43,12 @@ structure VsSpecA (σ σ' : Fl4SpecA64.State Unit) : Prop where
     (∀ v, a ≠ .vcpu v) ∧ (∀ v, a' ≠ .vcpu v)
   asid : ∀ i p, σ'.archState.armAsidTable i = some p → σ.archState.armAsidTable i = some p
 
+/-- A `VsSpecA` step keeps `arm_current_vcpu`. -/
+theorem VsSpecA.vcur {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') :
+    σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu := by
+  have e := congrArg (fun τ => τ.archState.armCurrentVcpu) H.eq
+  exact e
+
 /-- A `VmA` step is a `VsSpecA` step. -/
 theorem VsSpecA.of_vmA {σ σ' : Fl4SpecA64.State Unit} (h : VmA σ σ') : VsSpecA σ σ' := by
   obtain ⟨mr, am, vt, nv, rfl⟩ := h
@@ -528,6 +534,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       vcOS := J.vcOS
       userFr := J.userFr.keepA capE hdp
       bfSpec := J.bfSpec
+      curVcpuNone := HS.vcur.trans J.curVcpuNone
       j5 := j5
       j7 := j7 }
 
