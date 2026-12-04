@@ -1,0 +1,19 @@
+import Fl4ProofsA64.P3.Stage3DelSvLiftA
+#print axioms Fl4ProofsA64.P3.SchedValidA.ofAk
+#print axioms Fl4ProofsA64.P3.fl4FinaliseCap_akA
+#print axioms Fl4ProofsA64.P3.preemptionPoint_akA
+#print axioms Fl4ProofsA64.P3.postCapDeletionIrq_akA
+#print axioms Fl4ProofsA64.P3.FinHookKA.topA
+#print axioms Fl4ProofsA64.P3.delWx_topA
+#print axioms Fl4ProofsA64.P3.swapHyp_topA
+#print axioms Fl4ProofsA64.P3.zombieHyp_topA
+#print axioms Fl4ProofsA64.P3.emptyHyp_topA
+#print axioms Fl4ProofsA64.P3.delPp_topA
+#print axioms Fl4ProofsA64.P3.postDel_topA
+#print axioms Fl4ProofsA64.P3.finSv_vsA
+#print axioms Fl4ProofsA64.P3.finHookFrameSvA
+#print axioms Fl4ProofsA64.P3.finHookPtSvA
+#print axioms Fl4ProofsA64.P3.finHookPml4SvA
+#print axioms Fl4ProofsA64.P3.finHookHighSvA
+#print axioms Fl4ProofsA64.P3.finHookEptSvA
+#print axioms Fl4ProofsA64.P3.finHookPoolSvA
