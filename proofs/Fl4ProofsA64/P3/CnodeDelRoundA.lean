@@ -10,6 +10,7 @@ P3 (AArch64, A64-P3 CNode wave 2): **one finalisation round** (x86 `P3/DelRound`
 No named premise.
 -/
 import Fl4ProofsA64.P3.CnodeDelHookA
+import Fl4ProofsA64.P1.FastFault
 import Fl4ProofsA64.P1.MdbFin
 import Fl4ProofsA64.P1.QueueZombieEnc
 
@@ -141,8 +142,54 @@ theorem zombie_factsA (D : DStateA st th OS s σ G) {sl : CslotPtr} (hsl : AbsSl
       kc, pc, by rw [← e1, ← e2, ← e3], Or.inr ⟨m, by rw [e1, e2]⟩⟩
   | _ => simp [finRemA] at hr
 
-/-- **One finalisation round** (module docstring): the shape of `FinHookA`'s conclusion, for every kind. -/
-theorem fin_stepA {ar : machine.Arch A} {T : Set U64} {Fn : FinFnA} {W Wx Wp : DelWA S A}
+/-- What `finalise_cap`'s outcome says of an IRQ-handler cleanup: it is the final handler cap's own. -/
+def ClIrqOKA (c : capability.Cap) (f : Bool) {T : Type} (m : Result ((capability.Cap × capability.Cap) × T)) : Prop :=
+  ∀ r, m = ok r → ∀ i, r.1.2 = .IrqHandler i → c = .IrqHandler i ∧ f = true
+
+theorem ClIrqOKA.ret {c : capability.Cap} {f : Bool} {T : Type} {x : (capability.Cap × capability.Cap) × T}
+    (h : ∀ i, x.1.2 = .IrqHandler i → c = .IrqHandler i ∧ f = true) : ClIrqOKA c f (ok x) := by
+  intro r e
+  cases ok_inj_ff e
+  exact h
+
+theorem ClIrqOKA.bind {c : capability.Cap} {f : Bool} {T V : Type} {m : Result V}
+    {g : V → Result ((capability.Cap × capability.Cap) × T)} (h : ∀ v, ClIrqOKA c f (g v)) :
+    ClIrqOKA c f (Std.bind m g) := by
+  intro r e
+  obtain ⟨x, -, hx⟩ := bind_eq_ok e
+  exact h x r hx
+
+theorem ClIrqOKA.ite {c : capability.Cap} {f : Bool} {T : Type} {p : Prop} [Decidable p]
+    {m n : Result ((capability.Cap × capability.Cap) × T)} (h : p → ClIrqOKA c f m) (h' : ClIrqOKA c f n) :
+    ClIrqOKA c f (if p then m else n) := by
+  split
+  · next hp => exact h hp
+  · exact h'
+
+/-- **`finalise_cap`'s IRQ-handler cleanup is the final handler cap's own** (`objects.rs` `finalise_cap`'s
+`IrqHandler` arm; `ioport` cleanups are of another kind). -/
+theorem finalise_cap_clA {ar : machine.Arch A} (s : S) (a : A) (c : capability.Cap) (f e : Bool) :
+    ClIrqOKA c f (objects.finalise_cap st ar s a c f e) := by
+  unfold objects.finalise_cap
+  refine ClIrqOKA.bind fun ⟨s1, a1⟩ => ?_
+  unfold objects.finalise_cap_object
+  cases c <;> dsimp only <;>
+    repeat' first
+      | exact ClIrqOKA.ret (fun _ h => by first | (cases h; done) | (cases h; exact ⟨rfl, by assumption⟩))
+      | refine ClIrqOKA.ite (fun _ => ?_) ?_
+      | refine ClIrqOKA.bind (fun _ => ?_)
+
+/-- A total-correctness post with a fact of every `ok` outcome. -/
+theorem spec_and_okA {T : Type} {m : Result T} {P Q : T → Prop} (h : m ⦃ r => P r ⦄) (h' : ∀ r, m = ok r → Q r) :
+    m ⦃ r => P r ∧ Q r ⦄ := by
+  obtain ⟨v, e, hv⟩ : ∃ v, m = ok v ∧ P v := by
+    revert h; cases m <;> simp [WP.spec_vis, WP.spec_div, WP.spec_ok]
+  rw [e, WP.spec_ok]
+  exact ⟨hv, h' v e⟩
+
+/-- **One finalisation round** (module docstring): the shape of `FinHookA`'s conclusion, for every kind; and an
+IRQ-handler cleanup leaves no other slot with that handler (`finalHypA`: the cap was final). -/
+theorem fin_stepA0 {ar : machine.Arch A} {T : Set U64} {Fn : FinFnA} {W Wx Wp : DelWA S A}
     {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
     (H : DelHypsA st ar T th OS Fn W Wx Wp Rd Rz) (D : DStateA st th OS s σ G) {a : A} (hW : W s a σ G)
     {sl : CslotPtr} (hsl : AbsSlotA th sl) {c : capability.Cap} (hc : capA st s (cslotAddrA sl) = c)
@@ -201,6 +248,42 @@ theorem fin_stepA {ar : machine.Arch A} {T : Set U64} {Fn : FinFnA} {W Wx Wp : D
         · cases h
         · cases h; exact h'
     · subst hq; exact (hk trivial).elim
+
+
+theorem fin_stepA {ar : machine.Arch A} {T : Set U64} {Fn : FinFnA} {W Wx Wp : DelWA S A}
+    {Rd Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop}
+    (H : DelHypsA st ar T th OS Fn W Wx Wp Rd Rz) (D : DStateA st th OS s σ G) {a : A} (hW : W s a σ G)
+    {sl : CslotPtr} (hsl : AbsSlotA th sl) {c : capability.Cap} (hc : capA st s (cslotAddrA sl) = c)
+    (hcn : c ≠ .Null) {ac : Fl4SpecA64.Cap} (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False))
+    (hac : CapEqA c ac) {f : Bool} (hf : NeedsFinCA c → (f = true ↔ isFinalCap' ac σ)) :
+    objects.finalise_cap st ar s a c f false ⦃ r =>
+      r.1.1 = finRemA c f ∧ CleanCapA r.1.2 ∧ CapWfA r.1.2 ∧
+      ∃ σ' G', (∃ d : Bool, (d = true ↔ isFinalCap' ac σ) ∧
+          ((absCapA r.1.1, absCapA r.1.2), σ') ∈ (Fn ac d σ).1) ∧
+        DStateA st th OS r.2.1 σ' G' ∧ capA st r.2.1 (cslotAddrA sl) = c ∧
+        (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y = capA st s y ∨
+          (capA st r.2.1 y = .Null ∧ ¬ IsZombieA (capA st s y))) ∧
+        WFA W Wx r.1.1 (cslotAddrA sl) r.2.1 r.2.2 σ' G' ∧
+        (RmOKA r.1.1 (cslotAddrA sl) → Rd r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
+        (∀ q, c = .Thread q → ∀ p zt n, r.1.1 = .Zombie p zt n → Rz r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
+        (∀ i, r.1.2 = .IrqHandler i → ∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y ≠ .IrqHandler i) ⦄ := by
+  refine WP.spec_mono (spec_and_okA (fin_stepA0 H D hW hsl hc hcn hg hac hf) (finalise_cap_clA (st := st) s a c f false)) ?_
+  rintro r ⟨⟨h1, h2, h3, σ', G', h4, h5, h6, h7, h8, h9, h10⟩, hcl⟩
+  refine ⟨h1, h2, h3, σ', G', h4, h5, h6, h7, h8, h9, h10, fun i hi y hy hne => ?_⟩
+  obtain ⟨ec, ef⟩ := hcl i hi
+  subst ec
+  have hxO : cslotAddrA sl ∈ OS := D.mem_slot hsl
+  have hwf : CapWfA (.IrqHandler i) := hc ▸ D.wf hxO
+  have hae : absCapA (.IrqHandler i) = ac := hac.eq_abs fun p asid va e => by cases e
+  have fin : isFinalCap' (absCapA (.IrqHandler i)) σ := hae ▸ (hf trivial).1 ef
+  have F := D.toFinStA
+  have others : ∀ w ∈ OS, w ≠ cslotAddrA sl → capA st s w ≠ .IrqHandler i := by
+    refine (isFinalCap_iffA F hsl hc (fun d => d = .IrqHandler i) (fun z hz => ?_) rfl (by simp)).1 fin
+    rw [genRefs_irqA]
+    exact overlap_irqA hwf (F.wf hz)
+  rcases h7 y hy hne with e | ⟨e, -⟩
+  · rw [e]; exact others y hy hne
+  · rw [e]; simp
 
 end
 
