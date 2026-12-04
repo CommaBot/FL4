@@ -366,7 +366,7 @@ theorem FIX.toA' {σ : State Unit} {t : ObjRef} (h : FIX (fun u => u = t) (fun _
   ⟨⟨h.1.rq, fun e1 e2 => h.1.act e1 e2 hne, fun t x sc e1 e2 e3 => h.1.blk t x sc e1 e2 e3 id⟩, h.2⟩
 
 theorem setScNoneD (t : ObjRef) (R : State Unit → Prop)
-    (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → R σ →
+    (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → x'.tcbState = x.tcbState → R σ →
       R { σ with kheap := Function.update σ.kheap t (some (.tcb x')) }) :
     HT (fun σ => FIA σ ∧ R σ ∧ NoQ t σ ∧ t ∉ σ.releaseQueue)
       (setTcbObjRef tcbSchedContextUpdate t none)
@@ -386,7 +386,7 @@ theorem setScNoneD (t : ObjRef) (R : State Unit → Prop)
     rw [hr2]
     have hx := getTcb_kheapA hg
     exact ⟨FIX.ofScNone hσ.1 hx hσ.2.2.1 hσ.2.2.2 (x' := tcbSchedContextUpdate (fun _ => none) x) rfl,
-      hS σ x _ hx rfl hσ.2.1⟩
+      hS σ x _ hx rfl rfl hσ.2.1⟩
 
 theorem reschedX (ea eb : ObjRef → Prop) (R : State Unit → Prop) (hq : ∀ σ f, R σ → R { σ with readyQueues := f })
     (ha : ∀ σ a, R σ → R { σ with schedulerAction := a }) :
@@ -448,7 +448,7 @@ theorem testRescheduleD (t : ObjRef) (R : State Unit → Prop) (hq : ∀ σ f, R
 /-- **The detach block of `schedContextDonate`** keeps `FIA`: dequeue, release-remove, SC := none, `testReschedule`. -/
 theorem detach_fia (t : ObjRef) (R : State Unit → Prop)
     (hK : ∀ σ σ', σ'.kheap = σ.kheap → R σ → R σ')
-    (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → R σ →
+    (hS : ∀ σ x x', σ.kheap t = some (.tcb x) → x'.tcbSchedContext = none → x'.tcbState = x.tcbState → R σ →
       R { σ with kheap := Function.update σ.kheap t (some (.tcb x')) }) :
     HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ)
       (do tcbSchedAction (Z := Unit) tcbSchedDequeue t
@@ -630,6 +630,123 @@ theorem replyUnlinkTcbX (t r : ObjRef) :
 
 /-! ## `schedContextDonate` and `replyRemove` -/
 
+/-! ## The general donate (frame `R`, owner-less SC) -/
+
+/-- A frame predicate for the transient SC moves: closed under `TKeepA`, heap-equal updates and state-keeping TCB
+replacement. -/
+structure TFrame (R : State Unit → Prop) : Prop where
+  keep : ∀ σ σ', TKeepA σ σ' → R σ → R σ'
+  kh : ∀ σ σ', σ'.kheap = σ.kheap → R σ → R σ'
+  repl : ∀ σ p x x', σ.kheap p = some (.tcb x) → x'.tcbState = x.tcbState → R σ →
+    R { σ with kheap := Function.update σ.kheap p (some (.tcb x')) }
+
+/-- The thread's TCB, if any, is in the state `ts`. -/
+def StIs (c : ObjRef) (ts : ThreadState) (σ : State Unit) : Prop :=
+  ∀ x, σ.kheap c = some (.tcb x) → x.tcbState = ts
+
+theorem StIs.frame (c : ObjRef) (ts : ThreadState) : TFrame (StIs c ts) :=
+  ⟨fun σ σ' k h x hx => by
+    obtain ⟨x0, e0, -, st0⟩ := k.2.2.2.2.2.1 c x hx
+    exact st0.trans (h x0 e0),
+   fun σ σ' hk h x hx => h x (by rw [hk] at hx; exact hx),
+   fun σ p x x' hx hst h y hy => by
+    by_cases e : c = p
+    · subst e
+      have : x' = y := by simpa using hy
+      subst this
+      exact hst.trans (h x hx)
+    · exact h y (by simpa [Function.update_of_ne e] using hy)⟩
+
+def DonOK (scPtr : ObjRef) (σ : State Unit) : Prop :=
+  RqDomPrio σ ∨ ∀ y k, σ.kheap scPtr = some (.schedContext y k) → y.scTcb = none
+
+theorem getScObjRef_mem {σ : State Unit} {f : SchedContext → Option ObjRef} {p : ObjRef}
+    {r : Option ObjRef × State Unit} (h : r ∈ (getScObjRef (Z := Unit) f p σ).1) :
+    r.2 = σ ∧ ∃ y k, σ.kheap p = some (.schedContext y k) ∧ r.1 = f y := by
+  unfold getScObjRef at h
+  obtain ⟨⟨sc, σ2⟩, hx, hr⟩ := mem_bindA.1 h
+  have hr' : r = (f sc, σ2) := hr
+  unfold getSchedContext at hx
+  obtain ⟨y1, hy1, hx2⟩ := mem_bindA.1 hx
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap p) σ).1 := hy1
+  cases hk : σ.kheap p with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    cases ko with
+    | schedContext sc' n =>
+      have e3 : (sc, σ2) = (sc', σ) := hx2
+      have e4 := Prod.mk.inj e3
+      subst hr'
+      obtain ⟨e5, e6⟩ := e4
+      subst e5
+      exact ⟨e6, sc, n, rfl, rfl⟩
+    | _ => exact absurd hx2 (Set.notMem_empty _)
+
+theorem rebindR (c scPtr : ObjRef) (R : State Unit → Prop)
+    (hS : ∀ σ x x', σ.kheap c = some (.tcb x) → x'.tcbState = x.tcbState → R σ →
+      R { σ with kheap := Function.update σ.kheap c (some (.tcb x')) }) :
+    HT (fun σ => FIA σ ∧ ScIs c none σ ∧ R σ) (setTcbObjRef tcbSchedContextUpdate c (some scPtr))
+      (fun _ σ => FIX (fun _ => False) (fun u => u = c) σ ∧ R σ) := by
+  show HT _ (threadSet (Z := Unit) (tcbSchedContextUpdate fun _ => some scPtr) c) _
+  unfold Fl4SpecA64.threadSet
+  intro σ hσ r hr
+  obtain ⟨y1, hy1, h⟩ := mem_bindA.1 hr
+  change y1 ∈ (NonDet.assertOpt (getTcb (Z := Unit) c σ) σ).1 at hy1
+  cases hg : getTcb (Z := Unit) c σ with
+  | none => rw [hg] at hy1; exact absurd hy1 (Set.notMem_empty _)
+  | some x =>
+    rw [hg] at hy1
+    have e1 : y1 = (x, σ) := hy1
+    subst e1
+    obtain ⟨ko, hko, hr2⟩ := setObject_memA h
+    rw [hr2]
+    have hx := getTcb_kheapA hg
+    exact ⟨FIX.ofScSome hσ.1 hx (hσ.2.1 x hx) (x' := tcbSchedContextUpdate (fun _ => some scPtr) x) rfl,
+      hS σ x _ hx rfl hσ.2.2⟩
+
+/-- **The general donate**: frame `R`, and the SC's old owner either absent or covered by `RqDomPrio`. -/
+theorem donateR_fia (scPtr caller : ObjRef) (R : State Unit → Prop) (F : TFrame R) :
+    HT (fun σ => FIA σ ∧ ScIs caller none σ ∧ DonOK scPtr σ ∧ R σ) (schedContextDonate (Z := Unit) scPtr caller)
+      (fun _ σ => FIX (fun _ => False) (fun u => u = caller) σ ∧ R σ) := by
+  unfold schedContextDonate
+  have keep : ∀ σ σ', TKeepA σ σ' → ScIs caller none σ → ScIs caller none σ' := fun _ _ k h => h.ofTKeep k
+  refine HT.bind (Q := fun fromOpt σ => FIA σ ∧ ScIs caller none σ ∧ R σ ∧ (RqDomPrio σ ∨ fromOpt = none)) ?_
+    fun fromOpt => ?_
+  · intro σ hσ r hr
+    obtain ⟨hs, y, k, hk, hv⟩ := getScObjRef_mem hr
+    obtain ⟨a, s'⟩ := r
+    simp only at hs hv ⊢
+    subst hs
+    refine ⟨hσ.1, hσ.2.1, hσ.2.2.2, ?_⟩
+    rcases hσ.2.2.1 with h | h
+    · exact Or.inl h
+    · exact Or.inr (by rw [hv]; exact h y k hk)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ ScIs caller none σ ∧ R σ) ?_ fun _ => ?_
+  · refine HT.when (fun hne => ?_) (fun _ σ h => ⟨h.1, h.2.1, h.2.2.1⟩)
+    refine HT.bind (Q := fun fromT σ => FIA σ ∧ RqDomPrio σ ∧ ScIs caller none σ ∧ R σ)
+      (HT.assertOpt _ fun a ha σ hσ => ⟨hσ.1, ?_, hσ.2.1, hσ.2.2.1⟩) fun fromT => ?_
+    · rcases hσ.2.2.2 with h | h
+      · exact h
+      · exact absurd h hne
+    · exact HT.mono (detach_fia fromT (fun σ => ScIs caller none σ ∧ R σ)
+        (fun σ σ' hk h => ⟨fun x hx => h.1 x (by rw [hk] at hx; exact hx), F.kh σ σ' hk h.2⟩)
+        (fun σ x x' hx h1 hst h => ⟨fun y hy => by
+            by_cases e : caller = fromT
+            · subst e
+              have : x' = y := by simpa using hy
+              subst this; exact h1
+            · exact h.1 y (by simpa [Function.update_of_ne e] using hy), F.repl σ fromT x x' hx hst h.2⟩))
+        (fun σ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩) (fun _ σ h => ⟨h.1, h.2.1, h.2.2⟩)
+  · refine HT.bind (Q := fun _ σ => FIA σ ∧ ScIs caller none σ ∧ R σ)
+      (HT.mono (HT.ofTPres (R := fun σ => ScIs caller none σ ∧ R σ) (by tpres)
+        (fun σ σ' k h => ⟨h.1.ofTKeep k, F.keep σ σ' k h.2⟩)) (fun σ h => ⟨h.1, h.2.1, h.2.2⟩)
+        (fun _ σ h => ⟨h.1, h.2.1, h.2.2⟩)) fun _ => ?_
+    exact rebindR caller scPtr R (fun σ x x' hx hst h => F.repl σ caller x x' hx hst h)
+
+
 theorem donate_fia (scPtr caller : ObjRef) :
     HT (fun σ => FIA σ ∧ ScIs caller none σ ∧ RqDomPrio σ) (schedContextDonate (Z := Unit) scPtr caller)
       (fun _ σ => FIX (fun _ => False) (fun u => u = caller) σ) := by
@@ -643,7 +760,7 @@ theorem donate_fia (scPtr caller : ObjRef) :
       (HT.assertOpt _ fun a _ σ hσ => hσ) fun fromT => ?_
     exact HT.mono (detach_fia fromT (ScIs caller none)
       (fun σ σ' hk h x hx => h x (by rw [hk] at hx; exact hx))
-      (fun σ x x' hx h1 h y hy => by
+      (fun σ x x' hx h1 _ h y hy => by
         by_cases e : caller = fromT
         · subst e
           have : x' = y := by simpa using hy
