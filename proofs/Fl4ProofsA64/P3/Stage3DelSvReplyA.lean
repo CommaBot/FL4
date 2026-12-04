@@ -11,6 +11,7 @@ a notification cap (the notification argument of `finHookNtfnSvA`, then `empty_s
 Named premises: the hooks' own, and [P] `DelArchA`'s `clockFr` / `clockK`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3DelSvIpcA
+import Fl4ProofsA64.P3.Stage3RqDomPrioA
 import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.ReplyHookA
 import Fl4ProofsA64.P3.DelIrqHookA
@@ -24,41 +25,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
-
-/-- **`RqDomPrio` from the scheduler relation.** -/
-theorem rqDomPrio_of_schedA {S : Type} {st : machine.Store S} [L : LawfulStore st] {Z : XSetsA} {m : McState}
-    {κ : U64 → U64} {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s σ) : RqDomPrio σ := by
-  intro f d p x hx hm
-  by_cases hd : d = 0
-  swap
-  · rw [H.rest.rqDom d p hd] at hm
-    simp at hm
-  subst hd
-  have hp8 : p.toNat < 256 := p.isLt
-  obtain ⟨pw, hpw⟩ : ∃ pw : U64, pw.val = p.toNat :=
-    ⟨⟨BitVec.ofNat 64 p.toNat⟩, by
-      show (BitVec.ofNat 64 p.toNat).toNat = p.toNat
-      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)⟩
-  have hlt : pw.val < 256 := by omega
-  have e8 : BitVec.ofNat 8 pw.val = p := by
-    apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_ofNat, hpw]
-    exact Nat.mod_eq_of_lt hp8
-  have hq := H.rest.rq pw hlt
-  rw [e8] at hq
-  rw [hq] at hm
-  obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hm
-  have htT : t ∈ Z.T := ((H.core.ready (L.cpu s) H.sch.cpuCs).1.rel pw hlt).mem t ht
-  have hinq : L.mem s (prioA t) = pw := (H.core.inQ (L.cpu s) H.sch.cpuCs pw hlt t ht).2
-  obtain ⟨y, hy, hd0, -, hpr⟩ := H.rest.prio t htT
-  rw [hy] at hx
-  obtain rfl := KernelObject.tcb.inj (Option.some.inj hx)
-  refine ⟨hd0.symm, ?_⟩
-  apply BitVec.eq_of_toNat_eq
-  rw [← hpw, ← hinq]
-  exact hpr
-
-/-! ## The time facts -/
 
 theorem replyArm_tmA (r : ObjRef) (final : Bool) : NdTmA (NonDet.when final (do
     let tptr ← getReplyTcb (Z := Unit) r
