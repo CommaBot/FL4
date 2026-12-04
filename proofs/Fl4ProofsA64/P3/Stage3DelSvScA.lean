@@ -231,7 +231,8 @@ theorem finHookScSvA (Da : DelArchA st ar AR Clock) (s0 : S)
       unfold finaliseCap schedContextUnbindAllTcbs schedContextUnbindNtfn schedContextUnbindReply
         schedContextUnbindYieldFrom schedContextSetInactive doUnbindNtfnSc NonDet.unless NonDet.liftM
       tm
-      all_goals (simp only [getScObjRef, getSkObjRef]; tm)
+      all_goals (try simp only [getScObjRef, getSkObjRef])
+      all_goals tm
     simp only [absCapA] at t
     exact t σ (x, σ') hmem
   · intro s a σ G sl c ac f D hW hsl hc hk hg hac hf hCl
