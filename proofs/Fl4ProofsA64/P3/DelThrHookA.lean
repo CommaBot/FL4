@@ -14,7 +14,7 @@ Premises.
   - [J] `hSV`: `SchedValidA σ` at `W` (G1's F8);
   - [J] `hLink`: ending the VCPU's run keeps the TCB / VCPU back links;
   - [J] `hOsk`: `vcpu.detach` keeps every `OS` slot's four words (the frozen text exports only the caps);
-  - [J] `hS`, `hTd`: the spec finaliser and `fl4VcpuDetach` keep the time fields.
+  - [J] `hTd`: `fl4VcpuDetach` keeps the time fields (the spec finaliser's is `finTimeSpec_threadA`).
 New module.
 -/
 import Fl4ProofsA64.P3.DelThrFrontA
@@ -23,6 +23,7 @@ import Fl4ProofsA64.P3.DelThrFpuA
 import Fl4ProofsA64.P3.DelScHookA
 import Fl4ProofsA64.P3.DelClockA
 import Fl4ProofsA64.P3.DelRdThA
+import Fl4ProofsA64.P3.DelThrTimeA
 
 open Aeneas Aeneas.Std Result
 
@@ -239,7 +240,6 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     (hOsk : ∀ s a σ G, DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
       (J7LA st (J7R2A st ar ipa))) s a σ G → ∀ t ∈ Z.T,
       vcpu.detach st ar s a t ⦃ r => OSKeep st OS s r.1 ⦄)
-    (hS : FinTimeSpecA fl4FinaliseCap .thread)
     (hTd : ∀ (t : ObjRef) (σ σ1 : State Unit), ((), σ1) ∈ (fl4VcpuDetach t σ).1 →
       σ1.machineState.timeState = σ.machineState.timeState ∧
         σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime) :
@@ -396,7 +396,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
         capability.Cap.Zombie t capability.ZOMBIE_TCB 7#u64 := by
       unfold layout.tcb.NUM_SLOTS; rfl
     have hTime' : DelPpTimeA Clock a5 σ7 := by
-      obtain ⟨e1, e2, e3⟩ := hS (.Thread t) ac true σ _ σ7 rfl hac hmem
+      obtain ⟨e1, e2, e3⟩ := finTimeSpec_threadA (.Thread t) ac true σ _ σ7 rfl hac hmem
       obtain ⟨d1, d2⟩ := hTd _ _ _ m1
       have em : σ2.machineState.timeState = σ.machineState.timeState ∧
           σ2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
