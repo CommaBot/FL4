@@ -213,6 +213,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 /-- **The IRQ group is sound.** -/
 theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -227,13 +228,13 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     rw [hcap, decodeIrqHandler_programA]
     exact e
   | clear hCs h1 hmb hmax htu _ irq hsl hcov hcap _ _ _ _ _ _ _ hext hSC hvs hvc site =>
-    obtain ⟨s2, a2, σ1, σ2, hdec, hset, hstep, hcur, hR⟩ := J.irqClearA hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap hext hSC
+    obtain ⟨s2, a2, σ1, σ2, hdec, hset, hstep, hcur, hR⟩ := J.irqClearA (hCnt := hCnt) hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap hext hSC
       hvs hvc site
     exact ⟨.Ok (), s2, a2, σ2, hdec, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
   | set hCs h1 hmb hmax htu _ irq hsl hcov hcap _ _ _ _ _ _ _ hext hSC hvs hvc site x0 pn bg recv hx0 hx hnc ss hAs
       hss =>
     obtain ⟨ps, hCsS, hpn⟩ := J.toJStage3A.cnAbs_ofA (hSC x0 (extra_memA hx0) hx) hAs hss
-    obtain ⟨s3, a3, σ1, σ3, hdec, hset, hstep, hcur, hR⟩ := J.irqSetA hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap hext hSC
+    obtain ⟨s3, a3, σ1, σ3, hdec, hset, hstep, hcur, hR⟩ := J.irqSetA (hCnt := hCnt) hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap hext hSC
       hvs hvc site hx0 hx hnc ss hCsS hss hpn
     exact ⟨.Ok (), s3, a3, σ3, hdec, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
   | issuePlain hv hvs hvc site _ hsl hcov hcap _ _ _ _ _ _ _ hext hSC root id index depth max irq dest he hlen h0 h1
@@ -242,7 +243,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     obtain ⟨sd', pd, d1, d2, d3, hdn, hpdn⟩ := J.toJStage3A.irqDest_ofA hext he hslot hempty
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
-    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssuePlainA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssuePlainA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn
       (irqIssuePlain_acceptA he hlen h0 h1 h2 hm hi hnum hactive hslot hempty)
@@ -254,7 +255,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
     obtain ⟨a1, hcfg, -⟩ := spec_existsA (hA.configure_irq a irq (trigger != 0#u64) 0#u64)
-    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssueRoutedA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssueRoutedA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn hK hcfg
       (irqTrigger_acceptA he hlen h0 h1 h2 h3 hm hi hspi hnum hactive hslot hempty)
@@ -266,7 +267,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
     obtain ⟨a1, hcfg, -⟩ := spec_existsA (hA.configure_irq a irq (trigger != 0#u64) cpu)
-    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssueRoutedA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssueRoutedA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn hK hcfg
       (irqTriggerCore_acceptA he hlen h0 h1 h2 h3 h4 hm hi hnodes hcpu hnum hactive hslot hempty)
@@ -277,7 +278,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     obtain ⟨sd', pd, d1, d2, d3, hdn, hpdn⟩ := J.toJStage3A.irqDest_ofA hext he hslot hempty
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
-    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssueMsiA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd, hset, hstep, hcur, hR⟩ := J.irqIssueMsiA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOfLpi_ltA hn hbase hirq)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn hK hmsi
       (irqMsi_acceptA he hlen h0 h1 h2 h3 h4 h5 hn hnodes hcpu hbase hirq hactive hslot hempty hmsi)

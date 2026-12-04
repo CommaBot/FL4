@@ -28,6 +28,7 @@ set_option maxHeartbeats 8000000 in
 /-- **The IRQ group's `InvSpecA`** (module docstring). -/
 theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (hP : IrqPlatA st ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -46,7 +47,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   by_cases hH : lbl = fl4_abi.label.IRQAckIRQ ∨ lbl = fl4_abi.label.IRQClearIRQHandler ∨
       lbl = fl4_abi.label.IRQSetIRQHandler
-  · exact IrqScopeA.handlerInvSpecA hA hM hPl J hfm h hH hlI hd hOut hdone F hc hx B cptr
+  · exact IrqScopeA.handlerInvSpecA (hCnt := hCnt) hA hM hPl J hfm h hH hlI hd hOut hdone F hc hx B cptr
   have hdn : r = .Ok () → done = true := fun e => by
     rcases hdone with ⟨h2, -⟩ | ⟨-, h2⟩
     · exact h2
@@ -61,7 +62,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨sd', pd, d1, d2, d3, hdn0, hpdn⟩ := J.toJStage3A.irqDest_ofA hext he hslot hempty
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
-    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssuePlainA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssuePlainA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn0 hpdn
       (irqIssuePlain_acceptA he hlen h0 h1 h2 hm hi hnum hactive hslot hempty)
@@ -113,7 +114,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
     obtain ⟨a1, hcfg, -⟩ := spec_existsA (hA.configure_irq a irq (trigger != 0#u64) 0#u64)
-    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssueRoutedA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssueRoutedA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn0 hpdn hK hcfg
       (irqTrigger_acceptA he hlen h0 h1 h2 h3 hm hi hspi hnum hactive hslot hempty)
@@ -177,7 +178,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
     obtain ⟨a1, hcfg, -⟩ := spec_existsA (hA.configure_irq a irq (trigger != 0#u64) cpu)
-    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssueRoutedA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssueRoutedA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn0 hpdn hK hcfg
       (irqTriggerCore_acceptA he hlen h0 h1 h2 h3 h4 hm hi hnodes hcpu hnum hactive hslot hempty)
@@ -240,7 +241,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨sd', pd, d1, d2, d3, hdn0, hpdn⟩ := J.toJStage3A.irqDest_ofA hext he hslot hempty
     have e : sd = sd' := cslotAddrA_inj J.j.1.place hAd ⟨pd, d1, Or.inl d2⟩ (hsd.trans d3.symm)
     subst e
-    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssueMsiA hA hM hPl hfm (irq := irq)
+    obtain ⟨s3, a3, σ1, σ3, hd', -, -, -, -⟩ := J.irqIssueMsiA (hCnt := hCnt) hA hM hPl hfm (irq := irq)
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOfLpi_ltA hn hbase hirq)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn0 hpdn hK hmsi
       (irqMsi_acceptA he hlen h0 h1 h2 h3 h4 h5 hn hnodes hcpu hbase hirq hactive hslot hempty hmsi)

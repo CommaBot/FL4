@@ -279,6 +279,7 @@ set_option maxHeartbeats 4000000 in
 /-- **An `IRQControl` issue arm** (module docstring): `irqIssueStepA` with its final-state facts from `decodeFinA` on the
 arm's label; `hprog`: the decode's program ends in `invoke_irq_control` at the restarted state. -/
 theorem JSyscallA.irqIssueArmA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -307,7 +308,7 @@ theorem JSyscallA.irqIssueArmA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
       ((), σ3) ∈ ((setIrqState (Z := Unit) .irqSignal (BitVec.ofNat 13 irq.val) >>= fun _ =>
         capInsert (absCapA (.IrqHandler irq)) ss sd) { stUpdA σ σ.curThread xt .restart with machineState := ms0 }).1 ∧
       σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
-  obtain ⟨s3, a3, xt, σ3, -, hinv, hset, hmem, hcur, hR⟩ := J.irqIssueStepA hA hPl hmask hsl hcov hcap hext hvs hvc site hi
+  obtain ⟨s3, a3, xt, σ3, -, hinv, hset, hmem, hcur, hR⟩ := J.irqIssueStepA (hCnt := hCnt) hA hPl hmask hsl hcov hcap hext hvs hvc site hi
     hact ss sd hCs hCd hss hsd hdn hpdn hm0 hl0 ha1 (fun s3 a3 hinv σX mX =>
       (J.decodeFinA hA hM hPl hfm hsl hcov hcap hext hSC (lbl := lbl) (decArmIrqCtlA lbl)
         (fun _ h _ => by cases h) (fun _ h => by cases h) (len := len) (blk := blk) (call := call) (don := don)
@@ -317,6 +318,7 @@ theorem JSyscallA.irqIssueArmA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
 set_option maxHeartbeats 4000000 in
 /-- **`IRQIssueIRQHandler`** (label 29) at a syscall entry. -/
 theorem JSyscallA.irqIssuePlainA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -344,7 +346,7 @@ theorem JSyscallA.irqIssuePlainA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   obtain ⟨-, -, heq0, -, -, -, -, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur hvs hvc
-  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA hA hM hPl hfm (lbl := fl4_abi.label.IRQIssueIRQHandler)
+  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA (hCnt := hCnt) hA hM hPl hfm (lbl := fl4_abi.label.IRQIssueIRQHandler)
     (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hmask hsl hcov hcap hext hSC hvs hvc
     site hi hact ss sd hCs hCd hss hsd hdn hpdn (a1 := a) (ms0 := σ.machineState) rfl rfl (fun _ h => h)
     (fun s3 a3 hinv => by
@@ -362,6 +364,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`ARMIRQIssueIRQHandlerTrigger` / `TriggerCore`** (labels 65, 66) at a syscall entry: `configure_irq`, then the
 issue. -/
 theorem JSyscallA.irqIssueRoutedA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -401,7 +404,7 @@ theorem JSyscallA.irqIssueRoutedA [PlainStore st] (hA : P0.ArchTotal ar) (hM : M
   have hl0 : ms0.lastMachineTime = σ.machineState.lastMachineTime := by
     have e0' : ms0 = { σ.machineState with machineStateRest := mr } := e0
     rw [e0']
-  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA hA hM hPl hfm (lbl := lbl) (len := len) (buf := buf)
+  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA (hCnt := hCnt) hA hM hPl hfm (lbl := lbl) (len := len) (buf := buf)
     (blk := blk) (call := call) (don := don) (fp := fp) hmask hsl hcov hcap hext hSC hvs hvc site hi hact ss sd hCs hCd
     hss hsd hdn hpdn (a1 := a1) (ms0 := ms0) hm0 hl0 (fun hw h => post_of_okA (P := fun a' => AR a' hw) (hK.configure_irq a irq edge cpu hw h) hcfg)
     (fun s3 a3 hinv => by
@@ -416,6 +419,7 @@ theorem JSyscallA.irqIssueRoutedA [PlainStore st] (hA : P0.ArchTotal ar) (hM : M
 set_option maxHeartbeats 4000000 in
 /-- **`ARMIRQIssueIRQHandlerMSI`** (label 67) at a syscall entry: `msi_map` (before the Restart), then the issue. -/
 theorem JSyscallA.irqIssueMsiA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -458,7 +462,7 @@ theorem JSyscallA.irqIssueMsiA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
   have hl0 : ms0.lastMachineTime = σ.machineState.lastMachineTime := by
     have e0' : ms0 = { σ.machineState with machineStateRest := mr } := e0
     rw [e0']
-  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA hA hM hPl hfm
+  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA (hCnt := hCnt) hA hM hPl hfm
     (lbl := fl4_abi.label.ARMIRQIssueIRQHandlerMSI) (len := len) (buf := buf) (blk := blk) (call := call) (don := don)
     (fp := fp) hmask hsl hcov hcap hext hSC hvs hvc site hi hact ss sd hCs hCd hss hsd hdn hpdn (a1 := a1)
     (ms0 := ms0) hm0 hl0 (fun hw h => post_of_okA (P := fun r => AR r.2 hw) (hK.msi_map a irq device event cpu hw h) hmsi)

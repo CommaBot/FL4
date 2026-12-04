@@ -205,6 +205,8 @@ structure KEntryFaultInA (st : machine.Store S) [L : LawfulStore st] (ar : machi
   hClock : Clock a σ.machineState
   hnd : numDomains = 1
   C : CounterStepA σ
+  /-- [P] (ruling (c)) The raw counter oracle is monotone. -/
+  hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
   hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState
   hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄
   hmb : ∀ a', Fl4MinBudgetAgreeA ar a'
@@ -216,7 +218,7 @@ private theorem faultBudgetA (hPl : ArchPlat ar)
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart) :
     syscall.budget_ok st ar s a ⦃ r => ∃ τ, fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m r.2.1 r.2.2 τ ⦄ :=
-  WP.spec_mono (I.J.budgetOkSysA I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb
+  WP.spec_mono (I.J.budgetOkSysA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
     (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf)) fun r h => by
     obtain ⟨τ, e, Q, -⟩ := h
     exact ⟨τ, e, stack, Q⟩
@@ -239,8 +241,8 @@ theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numbe
       StepPostA Final (fl4BudgetFault (.userException number.bv code.bv) >>= fun _ => fl4Finish limit view) σ r ⦄ :=
   userExceptionEntry_refinesA number code limit view (faultBudgetA hPl I hCharge)
     (fun s' a' τ eq bspec _ => by
-      have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb
-        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec
+      have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
+        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
       exact JS.deliverFaultA hPl Env (usrFault_userA (L.curW s') number code) (fun _ _ => trivial) (hcase s' a' τ JS))
     finish
 
@@ -262,8 +264,8 @@ theorem vmFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr : 
       StepPostA Final (fl4BudgetFault (fl4VmFault addr.bv esr.bv) >>= fun _ => fl4Finish limit view) σ r ⦄ :=
   vmFaultEntry_refinesA addr esr limit view (faultBudgetA hPl I hCharge)
     (fun s' a' τ eq bspec _ => by
-      have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb
-        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec
+      have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
+        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
       exact JS.deliverFaultA hPl Env (usrFault_vmA (L.curW s') addr esr) (fun _ _ => trivial) (hcase s' a' τ JS))
     finish
 
@@ -290,8 +292,8 @@ theorem unknownSyscall_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numb
       StepPostA Final (fl4BudgetFault (.unknownSyscallException number.bv) >>= fun _ => fl4Finish limit view) σ r.2 ⦄ :=
   unknownSyscallFault_refinesA number limit view (faultBudgetA hPl I hCharge)
     (fun s' a' τ eq bspec _ => by
-      have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb
-        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec
+      have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
+        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
       refine JS.deliverFaultA hPl Env (usrFault_unkA (L.curW s') number) (fun rbo x => Or.inr ?_)
         (hcase s' a' τ JS)
       rw [faultWords_tflA JS.sr.core.tcbs JS.sr.curT]

@@ -32,6 +32,7 @@ theorem DispScopeA.of4 {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
 /-- **`InvSpecA` over the dispatch scope** (module docstring). -/
 theorem DispScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (hIP : IrqPlatA st ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}
@@ -60,7 +61,7 @@ theorem DispScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
   · exact DispScope4A.invSpecA hA hM hPl J hfm h hinfo r s' a' σ' hd hOut done hdone mi sl c excaps buffer args hmi
       front hsl hc hok hab hBV gc eib hex gargs
   · exact FlScopeA.invSpecA J h rfl hd hOut hdone F hc B cptr
-  · exact IrqScopeA.invSpecA hA hM hPl hIP J hfm h rfl rfl hd hOut hdone F hc hok B cptr
+  · exact IrqScopeA.invSpecA (hCnt := hCnt) hA hM hPl hIP J hfm h rfl rfl hd hOut hdone F hc hok B cptr
   · exact ReplyScopeA.invSpecA hA hM hPl J hfm h rfl hd hOut hdone F hc B cptr
   · exact DomScopeA.invSpecA hA hM hPl J hfm h rfl rfl hd hOut hdone F hc hok B cptr
   · exact (ErrScopeA.false_of h hd hdone).elim

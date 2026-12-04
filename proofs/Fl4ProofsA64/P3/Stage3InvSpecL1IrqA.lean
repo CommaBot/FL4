@@ -70,6 +70,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 4000000 in
 /-- **The IRQ handler arms' `InvSpecA`** (module docstring). -/
 theorem IrqScopeA.handlerInvSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -109,7 +110,7 @@ theorem IrqScopeA.handlerInvSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : M
     refine (irqHandler_specA _).trans ?_
     rw [hgt]
   | clear hCs h1 hmb hmax htu _ irq hsl hcov hcap _ _ _ _ _ _ _ hext hSC hvs hvc site =>
-    obtain ⟨s2, a2, σ1, σ2, hdec, hset, hstep, hcur, hR⟩ := J.irqClearA hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap
+    obtain ⟨s2, a2, σ1, σ2, hdec, hset, hstep, hcur, hR⟩ := J.irqClearA (hCnt := hCnt) hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap
       hext hSC hvs hvc site
     have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
     rw [hdn hr]
@@ -126,7 +127,7 @@ theorem IrqScopeA.handlerInvSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : M
   | set hCs h1 hmb hmax htu _ irq hsl hcov hcap _ _ _ _ _ _ _ hext hSC hvs hvc site x0 pn bg recv hx0 hx1 hnc ss hAs
       hss =>
     obtain ⟨ps, hCsS, hpn⟩ := J.toJStage3A.cnAbs_ofA (hSC x0 (extra_memA hx0) hx1) hAs hss
-    obtain ⟨s3, a3, σ1, σ3, hdec, hset, hstep, hcur, hR⟩ := J.irqSetA hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap
+    obtain ⟨s3, a3, σ1, σ3, hdec, hset, hstep, hcur, hR⟩ := J.irqSetA (hCnt := hCnt) hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap
       hext hSC hvs hvc site hx0 hx1 hnc ss hCsS hss hpn
     have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
     rw [hdn hr]

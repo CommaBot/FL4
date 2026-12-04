@@ -66,6 +66,7 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
 
 /-- **The dispatch top** (module docstring). -/
 theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -75,11 +76,11 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (fun h => h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
       h.elim UtScopeA.sound (IpcScopeA.sound hA hM hPl J hfm))
-    fun h => h.elim (FlScopeA.sound J) fun h => h.elim (IrqScopeA.sound hA hM hPl J hfm) fun h =>
+    fun h => h.elim (FlScopeA.sound J) fun h => h.elim (IrqScopeA.sound (hCnt := hCnt) hA hM hPl J hfm) fun h =>
       h.elim (ReplyScopeA.sound hA hM hPl J hfm) fun h => h.elim (DomScopeA.sound hA hM hPl J hfm) (ErrScopeA.sound J)
 
 /-- **The TCB and SchedContext groups' dispatch top** (Lift 3b): their `InvSpecA` (the spec decoder's correspondence at
-the invocation site) is not lifted, so they are not members of `DispScopeA` and `hScopeA` does not accept them yet. -/
+the invocation site) is not lifted, so they are not members of `DispScopeA` and `hScopeA (hCnt := hCnt)` does not accept them yet. -/
 theorem JSyscallA.dispatchTcbScA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)

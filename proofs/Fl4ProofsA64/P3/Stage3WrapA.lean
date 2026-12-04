@@ -305,6 +305,7 @@ theorem epiSpec_notRestartA {calling : Bool} {t : ObjRef} {reply : List Data} {�
 
 /-- **`handle_invocation` at the record** (module docstring). -/
 theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (rep calling blocking donate : Bool) (cptr : U64)
     (hFault : blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
@@ -495,7 +496,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
             exact ⟨.ok (), τ, mem, e1, R'⟩
         obtain ⟨Out, hS, hSpec⟩ := hScope info buf r1 e einfo ebuf elr er2 r0 s0 a0 edec0
           (fun x h => by_contra fun hx => hbad ⟨x, h, hx⟩)
-        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA hA hM hPl hfm hS
+        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA (hCnt := hCnt) hA hM hPl hfm hS
         rw [edec, bind_ok]
         simp only [uncurry_apply_pair]
         obtain ⟨args, gargs⟩ : ∃ args, getMrs (Z := Unit) (specPtr t) (ipcBufOfA false x) mi σ = ({(args, σ)}, False) :=

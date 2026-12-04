@@ -5,8 +5,10 @@ P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, step 2): **`syscall.budge
   the action, the current thread and its SC; `OffOKA` from the sufficient head). The `false` branch is `hCharge` as
   before and its result is `false` (`fl4CheckBudgetRestart_falseA`).
 * `JSyscallA.budgetOkTrueA`: the same at a reached `true` outcome.
+* (ruling (c)) Both also give `CounterStepA` at the `true` outcome (`fl4UpdateTimestamp_cntA`, from [P] `hC`, the raw
+  counter oracle is monotone); the decode tops take it as `hCnt`.
 
-Named premises: those of `budgetOkA` (`hvp`, the clock, `hCharge`). New module.
+Named premises: those of `budgetOkA` (`hvp`, the clock, `hCharge`); [P] `hC`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryArmsA
 import Fl4ProofsA64.P3.Stage3KEntryP1A
@@ -36,6 +38,18 @@ theorem fl4UpdateTimestamp_fieldsA {σ σ1 : State Unit}
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eτ))).2
   rw [h]
   exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- (ruling (c), 2026-12-04) After the timestamp the counter step holds, from the oracle's monotonicity ([P] `hC`). -/
+theorem fl4UpdateTimestamp_cntA {σ σ1 : State Unit}
+    (e : fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False))
+    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)) : CounterStepA σ1 := by
+  have eτ := fl4UpdateTimestamp_eqA σ
+  rw [e] at eτ
+  have h : σ1 = fl4TimestampState (rawNextA σ.machineState)
+      { σ with machineState := rawStateA σ.machineState } :=
+    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eτ))).2
+  rw [h]
+  exact hC _
 
 theorem mem_bind_pureA {α β : Type} {m : Fl4Spec.NonDet (State Unit) α} {b : β} {σ : State Unit}
     {r : β × State Unit} (h : r ∈ ((m >>= fun _ => (pure b : Fl4Spec.NonDet (State Unit) β)) σ).1) :
@@ -78,6 +92,7 @@ theorem JSyscallA.budgetOkSysA
     (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (C : CounterStepA σ)
+    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
     (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
@@ -94,7 +109,7 @@ theorem JSyscallA.budgetOkSysA
       JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ∧
       (r.1 = true → JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar nA)) r.2.1 r.2.2 τ m) ⦄ := by
+        (J5A st) (J7A st (J7R2A st ar nA)) r.2.1 r.2.2 τ m ∧ CounterStepA τ) ⦄ := by
   unfold syscall.budget_ok
   refine WP.spec_bind (J.toJStage3A.timestampA J.sact J.noSwitch hvp P hClock hnd J.validTime C J.curInv
     J.offReady J.actIdle hNow hAr) ?_
@@ -139,6 +154,7 @@ theorem JSyscallA.budgetOkSysA
       have run1 : Runnable (L.mem s1 (stA (L.curW s1))) :=
         (runnable_iffA ((J1.ep.at_tcb htZ hk1).st)).2 hr0
       have En1 := (Ent1 J.chargeEntryA).run run1
+      refine ⟨?_, fl4UpdateTimestamp_cntA e1 hC⟩
       exact
         { toJStage3A := J1
           curInv := CI1
@@ -160,6 +176,7 @@ theorem JSyscallA.budgetOkTrueA
     (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (C : CounterStepA σ)
+    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
     (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
@@ -175,8 +192,8 @@ theorem JSyscallA.budgetOkTrueA
     {s' : S} {a' : A} {τ : State Unit} (eq : syscall.budget_ok st ar s a = ok (true, s', a'))
     (bspec : fl4BudgetOk (Z := Unit) σ = ({(true, τ)}, False)) :
     JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-      (J7A st (J7R2A st ar nA)) s' a' τ m := by
-  have h := J.budgetOkSysA hvp P hClock hnd C hNow hAr hmb hCharge
+      (J7A st (J7R2A st ar nA)) s' a' τ m ∧ CounterStepA τ := by
+  have h := J.budgetOkSysA hvp P hClock hnd C hC hNow hAr hmb hCharge
   rw [eq, WP.spec_ok] at h
   obtain ⟨τ', e, -, hs⟩ := h
   have : τ' = τ := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1

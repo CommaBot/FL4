@@ -653,6 +653,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.hErrA (hA : P0.ArchTotal ar) (hPl : Arc
 
 /-- **Send, NBSend and Call with the decode errors closed**: `sendBodyScopeA` with `hErr` from `hErrA`. -/
 theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (hIP : IrqPlatA st ar) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
@@ -694,7 +695,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrA [PlainStore st] (hA : P0.A
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) true) call)) σ r ⦄ :=
-  J.sendBodyScopeA hA hM hPl hfm hIP true call hc hFault hArm
+  J.sendBodyScopeA (hCnt := hCnt) hA hM hPl hfm hIP true call hc hFault hArm
     (fun calling blocking donate _ => J.hErrA hA hPl calling blocking donate _ (hSpec calling blocking donate)
       (hKeep calling blocking donate)) hPre
 
