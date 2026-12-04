@@ -1799,6 +1799,7 @@ import Fl4ProofsA64.P3.DelThrSusA
 import Fl4ProofsA64.P3.DelThrFpuA
 import Fl4ProofsA64.P3.DelThrHookA
 import Fl4ProofsA64.P3.DelThrTimeA
+import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA
