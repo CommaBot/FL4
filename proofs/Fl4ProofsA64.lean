@@ -1806,6 +1806,7 @@ import Fl4ProofsA64.P3.Stage3DispUtA
 import Fl4ProofsA64.P3.Stage3DispIpcA
 import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
+import Fl4ProofsA64.P3.Stage3SigWakeFootA
 import Fl4ProofsA64.P3.Stage3DispTopA
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
