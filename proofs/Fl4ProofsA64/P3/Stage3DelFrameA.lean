@@ -131,22 +131,33 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
   ctSc : CtScKA σ.curThread σ σ'
 
-/-- **What the preemption point's charge needs of the current thread** (G2): `ct` is in no ready queue, and its
-TCB (if any) has no scheduling context or the current one. With `CurInvA`'s bound split off, this gives
+/-- **What the preemption point's charge needs of the current thread** (G2): `ct` is in no ready queue, its
+TCB (if any) has no scheduling context or the current one, it is outside the release queue, and while the action is
+still `resume_cur_thread` it is runnable. With `CurInvA`'s bound split off, this gives
 `CurInvA ∨ ¬schedulable` at the preempted exit; the idle thread's facts (`ActIdleA`'s second half) come from the
 record (`sr.run`, `sinv`), the switch half from `noSwitch`. -/
 def DelPreSchedA (ct : ObjRef) (σ : State Unit) : Prop :=
   (∀ d p, ct ∉ σ.readyQueues d p) ∧
-    ∀ x, σ.kheap ct = some (.tcb x) → x.tcbSchedContext = none ∨ x.tcbSchedContext = some σ.curSc
+    (∀ x, σ.kheap ct = some (.tcb x) → x.tcbSchedContext = none ∨ x.tcbSchedContext = some σ.curSc) ∧
+    ct ∉ σ.releaseQueue ∧
+    (σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap ct = some (.tcb x) → runnable x.tcbState = true)
 
 /-- `DelPreSchedA` across a hook step, given the body's no-switch fact. -/
 theorem DelPreSchedA.stepA {ct : ObjRef} {σ σ' : State Unit} (h : DelPreSchedA ct σ) (hct : σ.curThread = ct)
     (hns : ∀ t, σ.schedulerAction ≠ .switchThread t) (k : DelStepA σ σ') : DelPreSchedA ct σ' := by
   subst hct
-  refine ⟨(k.off ⟨h.1, fun t e => absurd e (hns t)⟩).1, fun x' hx' => ?_⟩
+  refine ⟨(k.off ⟨h.1, fun t e => absurd e (hns t)⟩).1, fun x' hx' => ?_, fun hm => h.2.2.1 (k.rel _ hm),
+    fun hr x' hx' => ?_⟩
+  swap
+  · have hr0 : σ.schedulerAction = .resumeCurThread := by
+      rcases k.act with e | e
+      · exact e ▸ hr
+      · rw [e] at hr; cases hr
+    obtain ⟨x0, hx0, hs⟩ := k.ctSt hr x' hx'
+    rw [hs]; exact h.2.2.2 hr0 x0 hx0
   obtain ⟨x, hx, e⟩ := k.ctSc x' hx'
   rw [k.csc]
-  rcases h.2 x hx with e0 | e0
+  rcases h.2.1 x hx with e0 | e0
   · rcases e with e | e
     · exact Or.inl (e.trans e0)
     · exact Or.inl e
@@ -158,16 +169,16 @@ theorem DelPreSchedA.stepA {ct : ObjRef} {σ σ' : State Unit} (h : DelPreSchedA
 def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
   BodyOKA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelBudA σ ∧ DelPreSchedA ct σ
 
-/-- **The preempted exit's body facts** (no switch is pending, as in the loop). -/
-def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
-  BodyPreA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelPreSchedA ct σ
-
 /-- The thread bound to an active non-idle current SC is outside the release queue (`BodyOKA.owner` without its
 `consumedTime` guard: the preemption point's clock tick can make the guard true, and no recorded invariant links
 `scTcb` back to the thread's SC pointer). -/
 def DelOwnA (σ : State Unit) : Prop :=
   ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
     ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+
+/-- **The preempted exit's body facts** (no switch is pending, as in the loop). -/
+def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
+  BodyPreA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelPreSchedA ct σ ∧ DelOwnA σ
 
 /-- `W` with the body invariant. -/
 def DelWBodyA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA S A :=
@@ -181,7 +192,7 @@ def DelWBodyPA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA 
 def DelBodyEndA (σ σ' : State Unit) (m : McState) (r : core.result.Result Unit error.Exc) : Prop :=
   match r with
   | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ (∀ t, σ'.schedulerAction ≠ .switchThread t) ∧
-      DelPreSchedA σ.curThread σ'
+      DelPreSchedA σ.curThread σ' ∧ DelOwnA σ'
   | _ => BodyEndA σ σ' m
 
 /-- **`BodyOKA` across one hook step** (labels: writes after the delete). -/

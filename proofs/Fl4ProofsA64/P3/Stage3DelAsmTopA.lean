@@ -250,7 +250,12 @@ theorem JSyscallA.delRestartBodyA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {
     · change (stUpdA σ σ.curThread x .restart).kheap σ.curSc = _ at hy
       rw [eK] at hy; exact hy
   have PS : DelPreSchedA σ.curThread (stUpdA σ σ.curThread x .restart) := by
-    refine ⟨fun d p => J.toJStage3A.sinv.ctQ J.act d p, fun x' hx' => ?_⟩
+    refine ⟨fun d p => J.toJStage3A.sinv.ctQ J.act d p, fun x' hx' => ?_, J.curInv.notRel, fun _ x' hx' => ?_⟩
+    swap
+    · change Function.update σ.kheap σ.curThread _ σ.curThread = _ at hx'
+      rw [Function.update_self] at hx'
+      obtain rfl := Fl4SpecA64.KernelObject.tcb.inj (Option.some.inj hx')
+      rfl
     obtain ⟨t, hkt, hsc, -⟩ := J.curInv.tcb
     change Function.update σ.kheap σ.curThread _ σ.curThread = _ at hx'
     rw [Function.update_self] at hx'
