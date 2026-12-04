@@ -27,6 +27,7 @@ import Fl4ProofsA64.P3.ScDecodeOpA
 import Fl4ProofsA64.P3.ScNtfnLinkA
 import Fl4ProofsA64.P3.IpcInvokeDispatchA
 import Fl4ProofsA64.P3.ScIdleA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -136,6 +137,8 @@ theorem JStage3A.scNtfnLink_stepA
       else L.mem s (scWA sc 40#u64) = p) :
     ∃ s' σ', scLinkProgA st s sc p b = ok s' ∧
       scLinkSpecA (scNameA m sc) (specPtr p) b σ = ({((), σ')}, False) ∧
+      (∃ xs ns xn, σ.kheap (scNameA m sc) = some (.schedContext xs ns) ∧ σ.kheap (specPtr p) = some (.notification xn) ∧
+        σ' = scNtfnLinkStA σ (scNameA m sc) (specPtr p) xs ns xn b) ∧
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
       (SysL st H Z.Cs OS ia ie s' → SymL st H Z.Cs s' → Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' →
         J7A st (J7R2A st ar nA) Z H OS s' σ' m →
@@ -237,7 +240,7 @@ theorem JStage3A.scNtfnLink_stepA
       have q := schedcontext.bind_ntfn.blk (st := st) s sc p hb hcH sc0 hpH hw.1 (e40 ▸ hw.2)
       rw [h, WP.spec_ok] at q
       exact q
-  refine ⟨s', σ', prog, spec, blk', fun sysl symL userOK j7 => ?_⟩
+  refine ⟨s', σ', prog, spec, ⟨xs, ns, xn, hks, hkn, rfl⟩, blk', fun sysl symL userOK j7 => ?_⟩
   -- the footprint
   have w12 : WritesIn st s s' (fun c => c = nScSc p ∨ c = scWA sc 40#u64) :=
     ((writesIn_wr aN).trans (writesIn_wr h40.1)).mono fun _ h => h
@@ -551,7 +554,7 @@ theorem JSyscallA.scBindNtfnA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   obtain ⟨xc, hkc, hst, hsp, J1, sact1, nsw1, hc, hpN, hname, hni, htSc, hstall, eN, e40⟩ :=
     J.scLinkEntryA hCs h1 hslot hcov hcap hext he
   have w1 : L.mem s (nScSc p) = 0#u64 := by
@@ -562,7 +565,7 @@ theorem JSyscallA.scBindNtfnA
     have h := eq_of_spec_fd (obj.Sc.ntfn.valA (L := L) s sc)
     rw [hn] at h
     exact (ok_inj_ff h).symm
-  obtain ⟨s', σ', prog, spec, -, K⟩ := J1.scNtfnLink_stepA sact1 nsw1 hc hpN true (fun _ => hni)
+  obtain ⟨s', σ', prog, spec, EE, -, K⟩ := J1.scNtfnLink_stepA sact1 nsw1 hc hpN true (fun _ => hni)
     (by simp only [↓reduceIte]; exact ⟨eN.trans w1, e40.trans w2⟩)
   unfold scLinkProgA at prog
   unfold scLinkSpecA at spec
@@ -577,7 +580,8 @@ theorem JSyscallA.scBindNtfnA
     (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ, DecArmS1aC, capFam])
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec σ' m
   obtain ⟨Q, Rl, J2⟩ := K sysl symL userOK j7
-  refine ⟨xc, _, σ', s', hkc, rfl, hsp, ?_, hdec, Q, Rl, J2⟩
+  obtain ⟨xs0, ns0, xn0, hks0, hkn0, hσ'⟩ := EE
+  refine ⟨xc, _, σ', s', hkc, rfl, hsp, ?_, hdec, Q, Rl, J2, (by rw [hσ']; exact Sched.BodyEndA.ofScNtfn J hkc hks0 hkn0)⟩
   change (do schedContextBindNtfn (Z := Unit) (specPtr sc) (specPtr p); pure ([] : List Data)) _ = _
   rw [nd_bind_oneSc spec]
   rfl
@@ -603,14 +607,14 @@ theorem JSyscallA.scUnbindNtfnA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   obtain ⟨xc, hkc, hst, hsp, J1, sact1, nsw1, hc, hpN, hname, hni, htSc, hstall, -, e40⟩ :=
     J.scLinkEntryA hCs h1 hslot hcov hcap hext he
   have w2 : L.mem s (scWA sc 40#u64) = p := by
     have h := eq_of_spec_fd (obj.Sc.ntfn.valA (L := L) s sc)
     rw [hn] at h
     exact (ok_inj_ff h).symm
-  obtain ⟨s', σ', prog, spec, -, K⟩ := J1.scNtfnLink_stepA sact1 nsw1 hc hpN false (fun h => by cases h)
+  obtain ⟨s', σ', prog, spec, EE, -, K⟩ := J1.scNtfnLink_stepA sact1 nsw1 hc hpN false (fun h => by cases h)
     (by simp only [Bool.false_eq_true, ↓reduceIte]; exact e40.trans w2)
   unfold scLinkProgA at prog
   unfold scLinkSpecA at spec
@@ -625,7 +629,8 @@ theorem JSyscallA.scUnbindNtfnA
     (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ, DecArmS1aC, capFam])
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec σ' m
   obtain ⟨Q, Rl, J2⟩ := K sysl symL userOK j7
-  refine ⟨xc, _, σ', s', hkc, rfl, hsp, ?_, hdec, Q, Rl, J2⟩
+  obtain ⟨xs0, ns0, xn0, hks0, hkn0, hσ'⟩ := EE
+  refine ⟨xc, _, σ', s', hkc, rfl, hsp, ?_, hdec, Q, Rl, J2, (by rw [hσ']; exact Sched.BodyEndA.ofScNtfn J hkc hks0 hkn0)⟩
   change (do schedContextUnbindNtfn (Z := Unit) (specPtr sc); pure ([] : List Data)) _ = _
   rw [nd_bind_oneSc spec]
   rfl

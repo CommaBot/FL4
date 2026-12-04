@@ -11,6 +11,7 @@ Named premises: none. New module.
 import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.ScRelA
 import Fl4ProofsA64.P3.DelSinvLoopA
+import Fl4ProofsA64.P3.ScNtfnLinkA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -188,6 +189,45 @@ theorem BodyEndA.ofChoose (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
     rw [e1, h0] at hy; cases hy
   rw [hkh, Function.update_of_ne nep.symm] at h
   exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
+
+/-- `BodyEndA` across `Restart` and the SC–notification link step (`scNtfnLinkStA`: the SC keeps its refills, the
+notification is no SC and no TCB). -/
+theorem BodyEndA.ofScNtfn (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {p q : ObjRef} {xs : SchedContext} {ns : Nat}
+    {xn : Notification} {b : Bool}
+    (hp : (stUpdA σ σ.curThread x .restart).kheap p = some (.schedContext xs ns))
+    (hq : (stUpdA σ σ.curThread x .restart).kheap q = some (.notification xn)) :
+    BodyEndA σ (scNtfnLinkStA (stUpdA σ σ.curThread x .restart) p q xs ns xn b) m := by
+  have hct : (stUpdA σ σ.curThread x .restart).kheap σ.curThread = some (.tcb { x with tcbState := .restart }) := by
+    simp [stUpdA, setObjA]
+  have hpq : p ≠ q := fun e => by rw [e, hq] at hp; cases hp
+  have hpc : p ≠ σ.curThread := fun e => by rw [e, hct] at hp; cases hp
+  have hqc : q ≠ σ.curThread := fun e => by rw [e, hct] at hq; cases hq
+  have ne1 : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hk] at h0; cases h0
+  have e1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+    simp [stUpdA, setObjA, Function.update_of_ne ne1]
+  refine ⟨BodyOKA.ofEntry J (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y2 k h => ?_) (fun _ x' hx' => ?_), rfl⟩
+  · by_cases e : σ.curSc = p
+    · have h' : (scNtfnLinkStA (stUpdA σ σ.curThread x .restart) p q xs ns xn b).kheap p =
+          some (.schedContext y2 k) := by rw [← e]; exact h
+      simp only [scNtfnLinkStA, updKSc_kheap, Function.update_self, Option.some.injEq,
+        KernelObject.schedContext.injEq] at h'
+      obtain ⟨rfl, rfl⟩ := h'
+      refine ⟨xs, ?_, rfl, rfl, rfl⟩
+      rw [e, ← e1, e]; exact hp
+    · by_cases e2 : σ.curSc = q
+      · have h' : (scNtfnLinkStA (stUpdA σ σ.curThread x .restart) p q xs ns xn b).kheap q =
+            some (.schedContext y2 k) := by rw [← e2]; exact h
+        simp only [scNtfnLinkStA, updKSc_kheap, Function.update_of_ne (Ne.symm hpq), Function.update_self] at h'
+        cases h'
+      · simp only [scNtfnLinkStA, updKSc_kheap, Function.update_of_ne e, Function.update_of_ne e2] at h
+        exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
+  · simp only [scNtfnLinkStA, updKSc_kheap, Function.update_of_ne hpc.symm, Function.update_of_ne hqc.symm] at hx'
+    rw [hct] at hx'
+    cases hx'
+    exact Or.inr (Or.inl rfl)
 
 end
 
