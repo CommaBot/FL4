@@ -26,12 +26,14 @@ structure BScalA (σ σ' : State Unit) : Prop where
   time : σ'.curTime = σ.curTime
   used : σ'.consumedTime = σ.consumedTime
   ms : σ'.machineState = σ.machineState
+  idle : σ'.idleThread = σ.idleThread
   act : σ'.schedulerAction = .resumeCurThread → σ.schedulerAction = .resumeCurThread
 
-theorem BScalA.refl (σ : State Unit) : BScalA σ σ := ⟨rfl, rfl, rfl, rfl, rfl, fun h => h⟩
+theorem BScalA.refl (σ : State Unit) : BScalA σ σ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩
 
 theorem BScalA.trans {a b c : State Unit} (h1 : BScalA a b) (h2 : BScalA b c) : BScalA a c :=
   ⟨h2.ct.trans h1.ct, h2.csc.trans h1.csc, h2.time.trans h1.time, h2.used.trans h1.used, h2.ms.trans h1.ms,
+    h2.idle.trans h1.idle,
     fun h => h1.act (h2.act h)⟩
 
 /-- The budget frame (module docstring). -/
@@ -55,7 +57,7 @@ theorem BKeepA.upd {σ : State Unit} {p : ObjRef} {o : KernelObject}
     (h : ∀ y' n, o = .schedContext y' n → ∃ y, σ.kheap p = some (.schedContext y n) ∧
       y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax) :
     BKeepA σ { σ with kheap := Function.update σ.kheap p (some o) } := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun y' n hq => ?_⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun y' n hq => ?_⟩
   by_cases c : σ.curSc = p
   · simp only [c, Function.update_self, Option.some.injEq] at hq
     rw [c]
@@ -132,7 +134,7 @@ macro "kbres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine KPresB.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, fun h => h⟩) (fun _ => rfl))
+    | (refine KPresB.modify_fix _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩) (fun _ => rfl))
     | dsimp only
     | split))
 
@@ -208,7 +210,7 @@ theorem setSimpleKo_bkA {α : Type} [Nonempty α] (C : α → KernelObject) [Sim
 theorem setSchedulerAction_bkA (a : SchedulerAction) (h : a ≠ .resumeCurThread) :
     KPresB (setSchedulerAction (Z := Unit) a) := by
   unfold setSchedulerAction
-  exact PresR.modify _ fun σ => BKeepA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, fun e => absurd e h⟩ rfl
+  exact PresR.modify _ fun σ => BKeepA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun e => absurd e h⟩ rfl
 
 instance : KPresBInst (setSchedulerAction (Z := Unit) .chooseNewThread) :=
   ⟨setSchedulerAction_bkA _ (by intro e; cases e)⟩
@@ -300,7 +302,7 @@ macro "opres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine PresR.modify _ (fun _ => ⟨⟨rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun _ _ => rfl⟩))
+    | (refine PresR.modify _ (fun _ => ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun _ _ => rfl⟩))
     | dsimp only
     | split))
 
@@ -318,7 +320,7 @@ theorem updateSchedContext_onlyA (f : SchedContext → SchedContext) : PresR (On
     | schedContext sc n =>
       obtain ⟨ko', hko, hr2⟩ := setObject_memA h
       rw [hr2]
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun q e => Function.update_of_ne e _ _⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun q e => Function.update_of_ne e _ _⟩
     | _ => exact absurd h (Set.notMem_empty _)
 
 instance (f : SchedContext → SchedContext) : OPresInst p (updateSchedContext (Z := Unit) p f) :=

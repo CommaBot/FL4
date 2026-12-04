@@ -3,7 +3,8 @@ P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, Plan A, item 2): **the bo
 
 `BodyExitA σ` is what a kernel body owes `syscall.finish` besides the record and `SwA` (Architect, 2026-12-04: G-A,
 G-C; to become exports of `DispPostA`, Plan B): the clock bound `ValidMachineTimeA`, the current SC's `OffReadyA` /
-`OffOKA` when it is the idle SC or active, and, when resuming, a current thread in a state `activate_thread` accepts.
+`OffOKA` when it is the idle SC or active, and, when resuming, a current thread in a state `activate_thread` accepts,
+in `idleThreadState` only if it is this core's idle thread.
 
 * `sendSignal_ctStA`: a signal keeps the current thread's state when it is one `activate_thread` accepts (the woken
   thread was blocked, so it is another one).
@@ -30,7 +31,7 @@ structure BodyExitA (σ : State Unit) : Prop where
   budget : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
     OffReadyA σ ∧ OffOKA σ
   ctAct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-    ActivateStateOKA x.tcbState
+    ActivateStateOKA x.tcbState ∧ (x.tcbState = .idleThreadState → σ.curThread = σ.idleThread)
 
 theorem activate_not_blockedA {ts : ThreadState} (h : ActivateStateOKA ts) :
     BlockedTsA ts = false ∧ receiveBlocked ts = false := by
@@ -170,10 +171,10 @@ theorem BodyExitA.signal {n : ObjRef} {badge : Badge} {σ σ' : State Unit} (B :
       rw [hd, K.time]
       exact O hu y k h0 fun ne => act.resolve_left ne
   · obtain ⟨x0, h0⟩ := hct
-    have ok0 := B.ctAct (K.act ha) x0 h0
-    rw [K.ct] at hx
-    rw [sendSignal_ctStA n badge σ h0 ok0 hI hD hid hQ h x hx]
-    exact ok0
+    obtain ⟨ok0, own⟩ := B.ctAct (K.act ha) x0 h0
+    rw [K.ct] at hx ⊢
+    rw [sendSignal_ctStA n badge σ h0 ok0 hI hD hid hQ h x hx, K.idle]
+    exact ⟨ok0, own⟩
 
 /-- A reprogram request changes nothing `BodyExitA` reads. -/
 theorem BodyExitA.repr {σ : State Unit} (B : BodyExitA σ) : BodyExitA { σ with reprogramTimer := true } :=
