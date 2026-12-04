@@ -539,7 +539,10 @@ theorem JStage3A.prioNtfn_stepA
           · rw [key3, if_neg c, if_pos d, d, hy]
             rfl
           · rw [key3, if_neg c, if_neg d]
-      f7 := fun y k h => J.sidle.f7 y k (backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c))
+      f7 := fun y k h => by
+        have h7 := J.sidle.f7 y k (backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c))
+        have hT : σ3.curTime = σ.curTime := by rw [eσ3]; rfl
+        rw [hT]; exact h7
       idleSlot := fun c hc => by
         have h0 := J.sidle.idleSlot c hc
         unfold vtCapA at h0 ⊢
