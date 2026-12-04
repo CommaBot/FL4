@@ -4,9 +4,9 @@ P3 (aarch64, A64-P3 Stage 3, T3): **the system-call dispatch top** over the arms
 cap returns, the spec outcome holds, and the Stage-3 record holds again.
 
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
-(`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`) or the TCB group
-(`TcbScopeA`).
-**Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread), TCB (other than the `TcbScopeA` success arms), SchedContext,
+(`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the TCB group
+(`TcbScopeA`) or the SchedContext group (`ScScopeA`).
+**Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread), TCB (other than the `TcbScopeA` success arms), SchedContext (other than `ScScopeA`),
 SchedControl, IRQ, Domain, CancelBadgedSends, page / VSpace flush, GetAddress, TestAndClearAccessed, the `Err`
 returns. **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
 `par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.Stage3DispTcbA
 import Fl4ProofsA64.P3.Stage3DispCnA
 import Fl4ProofsA64.P3.Stage3DispUtA
 import Fl4ProofsA64.P3.Stage3DispIpcA
+import Fl4ProofsA64.P3.Stage3DispScA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -42,7 +43,8 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
       Out ∨
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out ∨
-    TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
+    TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring). -/
 theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -55,7 +57,7 @@ theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchP
     DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
     h.elim UtScopeA.sound fun h => h.elim (IpcScopeA.sound hA hM hPl J hfm)
-      (TcbScopeA.sound hA hM hPl J hfm)
+      fun h => h.elim (TcbScopeA.sound hA hM hPl J hfm) (ScScopeA.sound hA hM hPl J hfm)
 
 end
 
