@@ -1928,6 +1928,7 @@ import Fl4ProofsA64.P3.Stage3SendDonateArmA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
 import Fl4ProofsA64.P3.Stage3SendFaultValidA
 import Fl4ProofsA64.P3.EpSendTmoA
+import Fl4ProofsA64.P3.EpSendTmoBA
 import Fl4ProofsA64.P3.MachKeepA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 import Fl4ProofsA64.P3.Stage3KEntryArmsA

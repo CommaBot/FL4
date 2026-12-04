@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.EpSendTmoBA
 import Fl4ProofsA64.P3.EpSendTmoA
 import Fl4ProofsA64.P3.Stage3SendDonateKeepA
 import Fl4ProofsA64.P3.Stage3SendDonateArmA
@@ -537,3 +538,16 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Endp.reply_push_noDonate_fpA
 #print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_tmoA
 #print axioms Fl4ProofsA64.P3.Endp.do_fault_transfer_timeoutScA
+#print axioms Fl4ProofsA64.P3.Endp.SchedOpsEA.to0
+#print axioms Fl4ProofsA64.P3.Endp.SchedFootEA.to0
+#print axioms Fl4ProofsA64.P3.Sched.updateConsumedWith_genA
+#print axioms Fl4ProofsA64.P3.Sched.RdExA.stepA
+#print axioms Fl4ProofsA64.P3.Sched.SchedSRB.blockExA
+#print axioms Fl4ProofsA64.P3.Endp.schedOpsE0_srbA
+#print axioms Fl4ProofsA64.P3.Endp.schedFootE0_srbA
+#print axioms Fl4ProofsA64.P3.Endp.timeoutScOp_srbA
+#print axioms Fl4ProofsA64.P3.Endp.set_thread_state_blockBA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_noDonate_BA
+#print axioms Fl4ProofsA64.P3.Endp.nd_singleton_of_detA
+#print axioms Fl4ProofsA64.P3.Endp.det_specSendTailA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_tmoBA
