@@ -405,7 +405,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
-    (UtWinCapA.mapA hMs J.utWin)
+    (UtWinCapA.mapA hMs J.utWin) (DevWinCapA.mapA hMs J.devWin)
     (UserFrSpecA.mapA hMs (fun p dev pg h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J.userFr)
     j5 ar.j7
 

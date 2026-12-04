@@ -91,6 +91,8 @@ structure VcRunA (T V : Set U64) (s : S) : Prop where
   vtcb : ∀ v ∈ V, L.mem s v = 0#u64 ∨ L.mem s v ∈ T
   /-- (record edit #5) A TCB's `RUN_VCPU` word is null or a VCPU. -/
   run : ∀ t ∈ T, L.mem s (runVcpuA t) = 0#u64 ∨ L.mem s (runVcpuA t) ∈ V
+  /-- (record edit #8b-C, item 18, `bind_run_disj`) A TCB bound to a VCPU (`+3664`) is not running one. -/
+  disj : ∀ t ∈ T, L.mem s (wa t 3664#u64) ≠ 0#u64 → L.mem s (runVcpuA t) = 0#u64
 
 variable (st) in
 /-- **[J] N2** (module docstring). -/
@@ -212,7 +214,8 @@ theorem VcRunA.keepA {T V : Set U64} (h : VcRunA st T V s)
     (hv0 : ∀ v ∈ V, L.mem s' v = L.mem s v)
     (hr : ∀ t ∈ T, L.mem s' (runVcpuA t) = L.mem s (runVcpuA t)) : VcRunA st T V s' :=
   ⟨fun t h1 => by rw [ht t h1]; exact h.tcb t h1, fun v h1 => by rw [hv v h1]; exact h.vcpu v h1,
-    fun v h1 => by rw [hv0 v h1]; exact h.vtcb v h1, fun t h1 => by rw [hr t h1]; exact h.run t h1⟩
+    fun v h1 => by rw [hv0 v h1]; exact h.vtcb v h1, fun t h1 => by rw [hr t h1]; exact h.run t h1,
+    fun t h1 h0 => by rw [ht t h1] at h0; rw [hr t h1]; exact h.disj t h1 h0⟩
 
 variable (st) in
 /-- **[J] TCB → VCPU symmetry** (record edit #4, Architect 20:21Z): a TCB's VCPU names it back (word `0`). -/

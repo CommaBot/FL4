@@ -948,6 +948,16 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
           exact J.utWin x hx p sb _ (e4 ▸ hcx)
         · rw [kc u hu h] at e
           exact J.utWin u hu q b f e
+      devWin := fun u hu => by
+        by_cases h : u = x
+        · subst h
+          refine ⟨fun q b f e => ?_, fun p' sz r m e a v c => by rw [hcx'] at c; cases c⟩
+          rw [hcx'] at e
+          obtain ⟨e1, e2, -, e4⟩ := capability.Cap.Untyped.inj e
+          rw [← e1, ← e2]
+          exact (J.devWin u hx).1 p sb _ (e4 ▸ hcx)
+        · rw [kc u hu h]
+          exact J.devWin u hu
       vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => footN _ (.vcpu v v hv (Or.inl rfl))) tv J.vcBack
       runBack := runBack_keepA J.vcRun.run
         (fun t ht => footN _ (.tcb t _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))

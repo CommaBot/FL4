@@ -128,6 +128,13 @@ def UtWinCapA (OS : Set U64) (s : S) : Prop :=
   ∀ u ∈ OS, ∀ p sb fi, capA st s u = .Untyped p sb fi false →
     layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
+/-- (record edit #8b-C, item 14) Every device `Untyped` and device `Frame` cap of `OS` lies in the `2^44` device window:
+the device twin of `UtWinCapA`. -/
+def DevWinCapA (OS : Set U64) (s : S) : Prop :=
+  ∀ u ∈ OS, (∀ p sb fi, capA st s u = .Untyped p sb fi true → p.val + 2 ^ sb.val ≤ 2 ^ 44) ∧
+    ∀ p sz r m e a v, capA st s u = .Frame p sz r true m e a v →
+      ∀ bits : U64, sz.bits = ok bits → p.val + 2 ^ bits.val ≤ 2 ^ 44
+
 /-- (record edit #6) Narrow VCPU state snapshot read by `vcpu::complete_run`'s `read_state_to_frame`
 (`out_mask ≠ 0`): the 64 VCPU register words, `VPPI_MASKED` (exact `0`/`1`), `RUN_OFFSET`,
 and `RUN_OUT_MASK`. Vacuous at boot (`V = ∅`), zeroed by Untyped (`vcpu::init`), framed in
@@ -140,6 +147,9 @@ structure VcpuStateSnapA (V : Set U64) (m : U64 → U64) (σ : Fl4SpecA64.State 
       (if x.vcpuVppiMasked .vppiEventIRQ_VTimer then 1#u64 else 0#u64) ∧
     (m (core.num.U64.wrapping_add v 32#u64)).bv = x.vcpuExt.runOffset ∧
     (m (core.num.U64.wrapping_add v 40#u64)).bv = x.vcpuExt.runOutMask
+  /-- (record edit #8b-C, item 17) The run-out mask is within `vcpu_state_mask::ALL`. -/
+  mask : ∀ v ∈ V, ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) →
+    x.vcpuExt.runOutMask &&& ~~~Fl4SpecA64.smAll = 0
 
 /-- **J3** (module docstring). -/
 structure SpecFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
@@ -420,6 +430,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   schedValid : SchedValidA σ
   /-- [J] (record edit #6) Every RAM untyped of `OS` lies in the kernel window. -/
   utWin : UtWinCapA st OS s
+  /-- [J] (record edit #8b-C, item 14) Every device untyped and device frame of `OS` lies in the `2^44` window. -/
+  devWin : DevWinCapA st OS s
   /-- [J] (record edit #6) A bound VCPU's TCB names it back (`vcpu.rs`). -/
   vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (core.num.U64.wrapping_add (L.mem s v) 3664#u64) = v
   /-- [J] (record edit #6) A running VCPU's `RUN_CALLER` names its runner back. -/
@@ -710,6 +722,11 @@ theorem UtWinCapA.keepA {OS : Set U64} {s s' : S} (capE : ∀ u ∈ OS, capA st 
     (h : UtWinCapA st OS s) : UtWinCapA st OS s' :=
   fun u hu p sb fi e => h u hu p sb fi ((capE u hu).symm.trans e)
 
+theorem DevWinCapA.keepA {OS : Set U64} {s s' : S} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (h : DevWinCapA st OS s) : DevWinCapA st OS s' := fun u hu =>
+  ⟨fun p sb fi e => (h u hu).1 p sb fi ((capE u hu).symm.trans e),
+    fun p sz r m e a v c => (h u hu).2 p sz r m e a v ((capE u hu).symm.trans c)⟩
+
 /-- `vcBack` across a step keeping the VCPUs' `TCB` words and the TCBs' VCPU words. -/
 theorem vcBack_keepA {V T : Set U64} {s s' : S}
     (hR : ∀ v ∈ V, L.mem s v = 0#u64 ∨ L.mem s v ∈ T) (hv : ∀ v ∈ V, L.mem s' v = L.mem s v)
@@ -752,7 +769,7 @@ theorem VcpuStateSnapA.keepA {V : Set U64} {m m' : U64 → U64} {σ σ' : Fl4Spe
     (hk : ∀ v ∈ V, ∀ x, σ'.kheap (specPtr v) = some (.archObj (.vcpu x)) →
       σ.kheap (specPtr v) = some (.archObj (.vcpu x)))
     (h : VcpuStateSnapA V m σ) : VcpuStateSnapA V m' σ' := by
-  refine ⟨fun v hv x hx => ?_⟩
+  refine ⟨fun v hv x hx => ?_, fun v hv x hx => h.mask v hv x (hk v hv x hx)⟩
   obtain ⟨h1, h2, h3, h4⟩ := h.snap v hv x (hk v hv x hx)
   refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
   · obtain ⟨o1, o2⟩ := snapOffA i hi
@@ -790,7 +807,7 @@ theorem vcw_notCapWA {H : Heap} (hH : HeapOK H) {V OS : Set U64} (vh : VcH H V)
 
 /-- `VcpuStateSnapA` with no VCPU. -/
 theorem VcpuStateSnapA.empty (m : U64 → U64) (σ : Fl4SpecA64.State Unit) : VcpuStateSnapA ∅ m σ :=
-  ⟨fun _ h => h.elim⟩
+  ⟨fun _ h => h.elim, fun _ h => h.elim⟩
 
 end rec6
 

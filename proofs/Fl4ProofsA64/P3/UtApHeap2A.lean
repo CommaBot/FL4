@@ -679,7 +679,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
     exact utRt_newZeroA J hx hc W h1 h2 Ec wk hj h3 (by omega) ib ev
   have dbit0 : dBitA (0#u64) 0 = false := by decide
   have newS1 : ∀ q ∈ utS1NewA nt aligned (zA nt.val us) win.val,
-      (nt.val = 8 ∨ nt.val = 11) ∧ q ∈ utBasesA aligned (zA nt.val us) win.val := fun _ h => h
+      nt.val = 8 ∧ q ∈ utBasesA aligned (zA nt.val us) win.val := fun _ h => h
   refine
     { nt15 := hn
       ksb := ksb'
@@ -830,14 +830,14 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
     · exact Or.inl (Or.inl hq)
     · exact Or.inl (Or.inr hq)
     obtain ⟨ty, j, hj, rfl⟩ := newS1 q hq
-    refine Or.inr ⟨_, 12, hnew j hj _ (by rcases ty with e | e <;> rw [e] <;> rfl), le_rfl, by norm_num⟩
+    refine Or.inr ⟨_, 12, hnew j hj _ (by rw [ty]; rfl), le_rfl, by norm_num⟩
   · -- pagesNew
     rw [ePp, eS, eT2, eV] at hq
     rcases hq with ((hq | hq | hq) | hq) | hq | hq
     · exact Or.inl (Or.inl (Or.inl (Or.inl hq)))
     · exact Or.inl (Or.inl (Or.inl (Or.inr hq)))
     · obtain ⟨ty, j, hj, rfl⟩ := newS1 q hq
-      exact Or.inr ⟨_, 12, hnew j hj _ (by rcases ty with e | e <;> rw [e] <;> rfl), le_rfl, by norm_num⟩
+      exact Or.inr ⟨_, 12, hnew j hj _ (by rw [ty]; rfl), le_rfl, by norm_num⟩
     · exact Or.inl (Or.inl (Or.inr hq))
     · exact Or.inl (Or.inr hq)
     · obtain ⟨e12, j, hj, rfl⟩ := ofT _ _ hq
@@ -1058,7 +1058,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
           rcases h with h | h
           · exact Or.inl h
           obtain ⟨ty, j, hj, e⟩ := newS1 p h |>.imp id id
-          exact Or.inr ⟨j, hj, Or.inl ⟨ty, e⟩⟩,
+          exact Or.inr ⟨j, hj, Or.inl ⟨Or.inl ty, e⟩⟩,
         fun p h => by rw [eT2] at h; exact Or.inl h,
         fun v h => by
           rw [eX] at h
