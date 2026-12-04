@@ -4,7 +4,8 @@ writes the receiver's IPC buffer, so `SchedFrameA`'s "user memory kept" does not
 
 * `BufBytesA rb`: the bytes of the 128 words of the buffer `rb`. **`UFrA B`**: `SpecSchedA`, SC sizes kept, user memory
   kept outside `B`; a preorder, implied by `SchedFrameA` (`PresR.ufrA`).
-* `storeWordOffs_ufrA`, `copyMrs_ufrA` (any state; the message length at most 127).
+* `storeWordOffs_ufrA`, `copyMrs_ufrA` (any state; the message length at most 127). `copyMrs_genA`,
+  `doIpcTransfer_genA`: the same along any frame `R` under `UFrA`.
 * `StateRelA.specSchedA`: the CSpace relation across a `SpecSchedA` step (the CNodes and the TCBs' cap slots kept).
 * **`doIpcTransfer_ufrA`** (a sender without fault, no extra caps: `hcaps` as `do_ipc_transfer_relA`'s) and
   **`sendIpc_recv_ufrA`**: every outcome of the spec's `send_ipc` to a waiting receiver `d` is `UFrA` of the receiver's
@@ -120,23 +121,34 @@ theorem storeWordOffs_ufrA (p : ObjRef) {x : Nat} (hx : x < 128) (v : Word) :
   rw [hmem]
   exact storeMem_other _ _ _ _ fun y hy e => hb ⟨p, rfl, x, hx, y, hy, e⟩
 
-/-- **`copy_mrs`** writes only the receive buffer's words. -/
-theorem copyMrs_ufrA (snd : ObjRef) (sbuf : Option ObjRef) (rcv : ObjRef) (rbuf : Option ObjRef) (n : LengthType)
-    (hn : n.toNat ≤ 127) : PresR (UFrA (BufBytesA rbuf)) (copyMrs (Z := Unit) snd sbuf rcv rbuf n) := by
+/-- **`copy_mrs`** along any frame of the user registers, the word loads and the receive buffer's word stores. -/
+theorem copyMrs_genA {R : State Unit → State Unit → Prop} [PreO R]
+    (hU : ∀ {α : Type} (t : ObjRef) (f : UserMonad α), PresR R (asUser (Z := Unit) t f))
+    (hL : ∀ a, PresR R (doMachineOp (Z := Unit) (loadWord a)))
+    (snd : ObjRef) (sbuf : Option ObjRef) (rcv : ObjRef) (rbuf : Option ObjRef)
+    (hS : ∀ rb, rbuf = some rb → ∀ x < 128, ∀ v, PresR R (storeWordOffs (Z := Unit) rb x v))
+    (n : LengthType) (hn : n.toNat ≤ 127) : PresR R (copyMrs (Z := Unit) snd sbuf rcv rbuf n) := by
   unfold copyMrs
   refine PresR.bind_pure _ _ ?_
-  refine PresR.bind (PresR.ufrA (by spres)) (fun _ => ?_)
+  refine PresR.bind (PresR.mapM_memA _ fun x _ => PresR.bind (hU _ _) fun _ => hU _ _) (fun _ => ?_)
   rcases sbuf with _ | sb <;> rcases rbuf with _ | rb <;> dsimp only
-  · exact PresR.ufrA (by spres)
-  · exact PresR.ufrA (by spres)
-  · exact PresR.ufrA (by spres)
-  · refine PresR.bind (PresR.mapM_memA _ fun x hx => ?_) fun _ => PresR.ufrA (by spres)
+  · exact PresR.bind (PresR.pure _) fun _ => PresR.pure _
+  · exact PresR.bind (PresR.pure _) fun _ => PresR.pure _
+  · exact PresR.bind (PresR.pure _) fun _ => PresR.pure _
+  · refine PresR.bind (PresR.mapM_memA _ fun x hx => ?_) fun _ => PresR.pure _
     have hx' : x < 128 := by
       simp only [unat, List.mem_range'_1] at hx
       omega
-    refine PresR.bind (PresR.ufrA ?_) fun v => storeWordOffs_ufrA rb hx' v
+    refine PresR.bind ?_ fun v => hS rb rfl x hx' v
     unfold loadWordOffs
-    exact doMachineOp_presA _ (loadWord_keepA _)
+    exact hL _
+
+/-- **`copy_mrs`** writes only the receive buffer's words. -/
+theorem copyMrs_ufrA (snd : ObjRef) (sbuf : Option ObjRef) (rcv : ObjRef) (rbuf : Option ObjRef) (n : LengthType)
+    (hn : n.toNat ≤ 127) : PresR (UFrA (BufBytesA rbuf)) (copyMrs (Z := Unit) snd sbuf rcv rbuf n) :=
+  copyMrs_genA (fun t f => PresR.ufrA (asUser_presA t f))
+    (fun a => PresR.ufrA (doMachineOp_presA _ (loadWord_keepA a))) snd sbuf rcv rbuf
+    (fun rb e x hx v => e ▸ storeWordOffs_ufrA rb hx v) n hn
 
 theorem miLength_leA (w : Data) : (dataToMessageInfo w).miLength.toNat ≤ 120 := by
   unfold dataToMessageInfo
@@ -165,6 +177,52 @@ open fl4_core_a64 Fl4ProofsA64.P1
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 set_option maxHeartbeats 1000000 in
+/-- **`do_ipc_transfer` without fault and extra caps** along any frame `R` under `UFrA` of the receiver's buffer. -/
+theorem doIpcTransfer_genA {R : State Unit → State Unit → Prop} [PreO R] {B : Word → Prop}
+    (hUF : ∀ a b, R a b → UFrA B a b)
+    (hU : ∀ {α : Type} (t : ObjRef) (f : UserMonad α), PresR R (asUser (Z := Unit) t f))
+    (hL : ∀ a, PresR R (doMachineOp (Z := Unit) (loadWord a))) {rbo : Option ObjRef}
+    (hS : ∀ rb, rbo = some rb → ∀ x < 128, ∀ v, PresR R (storeWordOffs (Z := Unit) rb x v))
+    {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
+    (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {snd rcv : U64}
+    (htr : th rcv = some .tcb) {xs xr : Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs))
+    (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) (hrbo : ipcBufOfA true xr = rbo) (hf : xs.tcbFault = none)
+    (hal : ∀ rb, ipcBufOfA true xr = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (ep : Option ObjRef) (badge : Badge) (grant : Bool)
+    (hcaps : grant = false ∨ ipcBufOfA false xs = none ∨
+      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
+    PresRC R (· = σ)
+      (doIpcTransfer (Z := Unit) (specPtr snd) ep badge grant (specPtr rcv)) := by
+  have reach : ∀ s, R σ s → StateRelA th (L.mem sf) s := fun s h => hR.specSchedA (hUF _ _ h).1
+  unfold doIpcTransfer
+  refine PresRC.bind_oneA (lookupIpcBuffer_eqA hkr true) ?_
+  refine PresRC.bind_oneA (threadGet_eq _ hks) ?_
+  simp only [hf]
+  refine PresRC.bind_oneA (lookupIpcBuffer_eqA hks false) ?_
+  unfold doNormalTransfer
+  refine PresRC.bind_oneA (getMessageInfo_eqA hks) ?_
+  cases grant <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+    first
+    | refine PresRC.bind_pureA (R := R) [] ?_
+    | refine PresRC.bind_oneA (catch_lookupExtraCaps_nilA
+        (by rcases hcaps with h | h | h <;> first | exact Or.inl h | exact Or.inr h | cases h)) ?_
+  all_goals
+    refine PresRC.monoPA (P' := fun s => R σ s)
+      (fun s h => h ▸ PreO.refl s) ?_
+    refine PresRC.bind_inv (fun s hs x hx => ?_) (fun _ => ?_)
+    · have h := copyMrs_genA (R := R) hU hL (specPtr snd) (ipcBufOfA false xs) (specPtr rcv) (ipcBufOfA true xr)
+        (fun rb e => hS rb (hrbo ▸ e)) _
+        (by have := miLength_leA (xs.tcbArch.tcbContext.userRegs msg_info_register); omega) s x hx
+      exact ⟨h, PreO.trans hs h⟩
+    refine PresRC.bind_inv (fun s hs x hx => ?_)
+      (fun _ => PresRC.of_pres (by unfold setMessageInfo; exact PresR.bind (hU _ _) fun _ => hU _ _))
+    have hsl : ∀ rb, ipcBufOfA true xr = some rb →
+        ∃ sl, getReceiveSlots (Z := Unit) (specPtr rcv) (some rb) s = ({(sl, s)}, False) :=
+      fun rb hrb => getReceiveSlots_oneA hPl sf s (reach s hs) hV htr (hal rb hrb)
+    rw [transferCaps_nilA _ ep _ _ hsl] at hx
+    have e : x.2 = s := by rw [Set.mem_singleton_iff.mp hx]
+    exact ⟨by rw [e]; exact PreO.refl s, by rw [e]; exact hs⟩
+
 /-- **`do_ipc_transfer` without fault and extra caps** writes only the receiver's buffer (module docstring). -/
 theorem doIpcTransfer_ufrA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
     (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {snd rcv : U64}
@@ -175,35 +233,11 @@ theorem doIpcTransfer_ufrA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf
     (hcaps : grant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
     PresRC (UFrA (BufBytesA (ipcBufOfA true xr))) (· = σ)
-      (doIpcTransfer (Z := Unit) (specPtr snd) ep badge grant (specPtr rcv)) := by
-  have reach : ∀ s, UFrA (BufBytesA (ipcBufOfA true xr)) σ s → StateRelA th (L.mem sf) s := fun s h =>
-    hR.specSchedA h.1
-  unfold doIpcTransfer
-  refine PresRC.bind_oneA (lookupIpcBuffer_eqA hkr true) ?_
-  refine PresRC.bind_oneA (threadGet_eq _ hks) ?_
-  simp only [hf]
-  refine PresRC.bind_oneA (lookupIpcBuffer_eqA hks false) ?_
-  unfold doNormalTransfer
-  refine PresRC.bind_oneA (getMessageInfo_eqA hks) ?_
-  cases grant <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-    first
-    | refine PresRC.bind_pureA (R := UFrA (BufBytesA (ipcBufOfA true xr))) [] ?_
-    | refine PresRC.bind_oneA (catch_lookupExtraCaps_nilA
-        (by rcases hcaps with h | h | h <;> first | exact Or.inl h | exact Or.inr h | cases h)) ?_
-  all_goals
-    refine PresRC.monoPA (P' := fun s => UFrA (BufBytesA (ipcBufOfA true xr)) σ s)
-      (fun s h => h ▸ PreO.refl s) ?_
-    refine PresRC.bind_inv (fun s hs x hx => ?_) (fun _ => ?_)
-    · have h := copyMrs_ufrA (specPtr snd) (ipcBufOfA false xs) (specPtr rcv) (ipcBufOfA true xr) _
-        (by have := miLength_leA (xs.tcbArch.tcbContext.userRegs msg_info_register); omega) s x hx
-      exact ⟨h, PreO.trans hs h⟩
-    refine PresRC.bind_inv (fun s hs x hx => ?_) (fun _ => PresRC.of_pres (PresR.ufrA (by spres)))
-    have hsl : ∀ rb, ipcBufOfA true xr = some rb →
-        ∃ sl, getReceiveSlots (Z := Unit) (specPtr rcv) (some rb) s = ({(sl, s)}, False) :=
-      fun rb hrb => getReceiveSlots_oneA hPl sf s (reach s hs) hV htr (hal rb hrb)
-    rw [transferCaps_nilA _ ep _ _ hsl] at hx
-    have e : x.2 = s := by rw [Set.mem_singleton_iff.mp hx]
-    exact ⟨by rw [e]; exact PreO.refl s, by rw [e]; exact hs⟩
+      (doIpcTransfer (Z := Unit) (specPtr snd) ep badge grant (specPtr rcv)) :=
+  doIpcTransfer_genA (R := UFrA (BufBytesA (ipcBufOfA true xr))) (fun _ _ h => h)
+    (fun t f => PresR.ufrA (asUser_presA t f)) (fun a => PresR.ufrA (doMachineOp_presA _ (loadWord_keepA a)))
+    (rbo := ipcBufOfA true xr) (fun rb e x hx v => e ▸ storeWordOffs_ufrA rb hx v)
+    hPl sf hR hV htr hks hkr rfl hf hal ep badge grant hcaps
 
 /-- One step keeping the scheduler frame and every TCB, along the reachability predicate. -/
 theorem stepKA {B : Word → Prop} {σ0 : State Unit} {α : Type} (m : SMonad Unit α) [hs : SPresInst m]
