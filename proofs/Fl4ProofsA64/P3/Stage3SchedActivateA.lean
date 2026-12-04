@@ -452,6 +452,66 @@ theorem setThreadStateRun_ht (ct : ObjRef) :
     rw [hb]
     exact schedulable_of_act hX.2.1.1 hX.2.1.2 ⟨x, ex, by rw [hrun]; rfl⟩
 
+theorem liftX {α : Type} {m : SMonad Unit α} (σ0 : State Unit) (ct : ObjRef) (h : TPres m) :
+    HT (fun σ => (TKeepA σ0 σ ∧ FIA σ) ∧ XA ct σ) m (fun _ τ => (TKeepA σ0 τ ∧ FIA τ) ∧ XA ct τ) :=
+  fun σ hσ r hr =>
+    let k := h σ r hr
+    ⟨⟨PreO.trans hσ.1.1 k, FIA.ofTKeep hσ.1.2 k⟩, XA.ofTKeep hσ.2 k⟩
+
+/-- **`activate_thread` keeps `FIA` and the action `resumeCurThread`** from a state at `resumeCurThread` whose current
+thread, if it is restarting, has an active SC and is outside the release queue (`hrs`: F8's `act` clause gives it). -/
+theorem activate_act (σ0 : State Unit) (hres : σ0.schedulerAction = .resumeCurThread)
+    (hrs : ∀ x, σ0.kheap σ0.curThread = some (.tcb x) → x.tcbState = .restart → TgtA σ0.curThread σ0) :
+    HT (fun σ => σ = σ0 ∧ FIA σ) (fl4ActivateThread (Z := Unit))
+      (fun _ τ => FIA τ ∧ τ.schedulerAction = .resumeCurThread) := by
+  unfold Fl4SpecA64.fl4ActivateThread Fl4SpecA64.getTcbObjRef
+  have fin : ∀ σ, (TKeepA σ0 σ ∧ FIA σ) → FIA σ ∧ σ.schedulerAction = .resumeCurThread :=
+    fun σ h => ⟨h.2, h.1.2.2.2.2.1.trans hres⟩
+  refine HT.bind (Q := fun ct σ => (TKeepA σ0 σ ∧ FIA σ) ∧ ct = σ.curThread)
+    (HT.gets _ fun σ hσ => ⟨by obtain ⟨rfl, h⟩ := hσ; exact ⟨PreO.refl _, h⟩, rfl⟩) fun ct => ?_
+  refine HT.bind (Q := fun _ σ => (TKeepA σ0 σ ∧ FIA σ) ∧ ct = σ.curThread)
+    (HT.threadGet _ _ fun σ hσ x hx => hσ) fun yt => ?_
+  refine HT.bind (Q := fun _ σ => (TKeepA σ0 σ ∧ FIA σ) ∧ ct = σ.curThread)
+    (HT.when (fun _ σ hσ r hr => ?_) (fun _ σ hσ => hσ)) fun _ => ?_
+  · have k := (inferInstance : TPresInst (fl4CompleteYieldTo (Z := Unit) ct)).pres σ r hr
+    exact ⟨⟨PreO.trans hσ.1.1 k, FIA.ofTKeep hσ.1.2 k⟩, hσ.2.trans k.1.symm⟩
+  unfold Fl4SpecA64.fl4ActivateState
+  refine HT.bind (Q := fun st σ => ((TKeepA σ0 σ ∧ FIA σ) ∧ ct = σ.curThread) ∧
+      ∃ x, σ.kheap ct = some (.tcb x) ∧ x.tcbState = st) ?_ fun st => ?_
+  · unfold Fl4SpecA64.getThreadState
+    exact HT.threadGet _ ct fun σ hσ x hx => ⟨hσ, x, hx, rfl⟩
+  have restartCase : HT (fun σ => ((TKeepA σ0 σ ∧ FIA σ) ∧ ct = σ.curThread) ∧
+      ∃ x, σ.kheap ct = some (.tcb x) ∧ x.tcbState = .restart)
+      (show SMonad Unit Unit from do
+        let pc ← asUser (Z := Unit) ct getRestartPC
+        asUser (Z := Unit) ct (setNextPC pc)
+        setThreadState (Z := Unit) ct .running)
+      (fun _ τ => FIA τ ∧ τ.schedulerAction = .resumeCurThread) := by
+    have pre : ∀ σ, (((TKeepA σ0 σ ∧ FIA σ) ∧ ct = σ.curThread) ∧
+        ∃ x, σ.kheap ct = some (.tcb x) ∧ x.tcbState = .restart) → (TKeepA σ0 σ ∧ FIA σ) ∧ XA ct σ := by
+      intro σ hσ
+      obtain ⟨⟨hI, hct⟩, x, ex, hst⟩ := hσ
+      obtain ⟨x0, e0, sc0, st0⟩ := hI.1.2.2.2.2.2.1 ct x ex
+      have hc0 : ct = σ0.curThread := hct.trans hI.1.1
+      have hT0 : TgtA σ0.curThread σ0 := hrs x0 (by rw [← hc0]; exact e0) (st0.symm.trans hst)
+      have hT : TgtA ct σ := by rw [hc0]; exact hT0.ofTKeep hI.1
+      exact ⟨hI, hct, hT, x, ex⟩
+    refine HT.bind (Q := fun _ σ => (TKeepA σ0 σ ∧ FIA σ) ∧ XA ct σ)
+      (HT.mono (liftX σ0 ct (inferInstance : TPresInst (asUser (Z := Unit) ct getRestartPC)).pres) pre
+        (fun _ _ h => h)) fun pc => ?_
+    refine HT.bind (Q := fun _ σ => (TKeepA σ0 σ ∧ FIA σ) ∧ XA ct σ)
+      (liftX σ0 ct (inferInstance : TPresInst (asUser (Z := Unit) ct (setNextPC pc))).pres) fun _ => ?_
+    exact HT.mono (setThreadStateRun_ht ct) (fun σ hσ => ⟨hσ.1.2, hσ.1.1.2.2.2.2.1.trans hres, hσ.2⟩)
+      (fun _ _ h => h)
+  cases st
+  all_goals dsimp only
+  all_goals first
+    | exact HT.fail
+    | exact restartCase
+    | exact HT.pure () (fun σ hσ => fin σ hσ.1.1)
+    | (unfold Fl4SpecA64.archActivateIdleThread; exact HT.pure () fun σ hσ => fin σ hσ.1.1)
+    | (rename_i e; cases e; exact HT.pure () fun σ hσ => fin σ hσ.1.1)
+
 end
 
 end Fl4ProofsA64.P3.Sched
