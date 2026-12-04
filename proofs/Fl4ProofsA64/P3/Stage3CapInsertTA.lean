@@ -7,12 +7,15 @@ and idle-slot relations differ per slot. So this module proves the common part a
 
 * **`CapInsPartsA`**: the slot-write facts `of_capDerivA` takes (writes, caps from, spec slot frame, CDT / original-flag
   liveness, the null-original and no-idle-cap facts, `JAtZAX`, `SInvXA`, J5), the other slots kept and the new cap.
+* **`JStage3A.capInsertTcbSlotA`**: the whole `JStage3A` for slot `i ∉ {1, 2, 3}` of a TCB (the timeout handler, the CSpace
+  root), whose buffer, fault-handler and idle-slot relations are kept (`of_capDerivA`).
 * **`JStage3A.capInsertPartsTA`**: the parts across `cdt::insert nc ss sd` against `cap_insert`, `sd` any typed slot of
   the heap (`AbsSlotA`) whose spec object exists (`hkd`), `ss` a CNode slot; the derivation facts as `capInsertGenA`.
 
 No named premise (those of `capInsertGenA`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmCnCopyA
+import Fl4ProofsA64.P3.CnSlotSbA
 
 open Aeneas Aeneas.Std Result
 
@@ -353,6 +356,126 @@ theorem JStage3A.capInsertPartsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (fun hst σ' => J5A.insGenA (σ' := σ') (m := m) (m' := m) hO J1.j5 hTr xs xd hsS hdS hsn cd0 hdc hw hsh1 hbd1 hirqB
       hirqN hirqA hut hzb hst) symL sysl j7
 
+
+set_option maxHeartbeats 4000000 in
+/-- **`JStage3A` across a `cap_insert` of a derived cap into slot `i ∉ {1, 2, 3}` of a TCB** (the timeout handler, the
+CSpace root): the buffer, fault-handler and idle-slot relations are kept, so `of_capDerivA` finishes (module docstring). -/
+theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (ss sd : Fl4SpecA64.CslotPtr) {ps : U64}
+    (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+    {t0 : U64} (ht0 : Z.th t0 = some .tcb) {i : Nat} (hi : i < tcbSlotsA) (hi1 : i ≠ 1) (hi2 : i ≠ 2) (hi3 : i ≠ 3)
+    (hsd : sd = (specPtr t0, tcbCnodeIndex i))
+    (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
+    (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
+    (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
+    (hsh1 : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+    (hbd1 : badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∨ badgeA (capA st s (cslotAddrA ss)) = 0#u64)
+    (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
+      absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
+      Fl4SpecA64.capEpBadge (absCapA nc) = b)
+    (hirqB : ∀ i, capA st s (cslotAddrA ss) = .IrqHandler i → nc = .IrqHandler i)
+    (hirqN : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
+      ∀ y ∈ Z.G.chains.flatten, capA st s y ≠ .IrqHandler i)
+    (hirqA : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
+      (i.val < 5376 ∧ L.mem s (irqStAddrA (L.ksb s) i) ≠ 0#u64))
+    (hz : ∀ p t k, capA st s (cslotAddrA ss) ≠ .Zombie p t k)
+    (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
+    (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
+    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) (hsci : NoIdleCapV m n anc)
+    (symL : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SymL st H Z.Cs s2)
+    (sysl : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SysL st H Z.Cs OS ia ie s2)
+    (j7 : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 →
+      J7A st (J7R2A st ar nA) { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+        (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m) :
+    ∃ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧ Sched.BodyKeepA σ σ2 ∧
+      (∀ p y k, σ.kheap p = some (.schedContext y k) → σ2.kheap p = some (.schedContext y k)) ∧
+      JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+        (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+  have hAd : AbsSlotA Z.th sd := by subst hsd; exact ⟨t0, rfl, Or.inr ⟨ht0, i, hi, rfl⟩⟩
+  have hkd : σ.kheap sd.1 ≠ none := by
+    obtain ⟨x', hk', -⟩ := J.j.1.st.tcb t0 ht0
+    rw [hsd]; simp [hk']
+  have hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e =>
+    hi1 ((tcbIdx_eq (by unfold tcbSlotsA at hi; omega) (by omega)).1 (by rw [hsd] at e; exact congrArg Prod.snd e))
+  obtain ⟨s2, σ2, hs2, hm, hbk, scF, P⟩ := JStage3A.capInsertPartsA (J := J) ss sd hCs hAd hkd hsd1 hsn hdn hdc hwf hanc
+    hw hn hD hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
+  obtain ⟨w, F, HS, W, hms, hcdtS, horig, origLive, nullOrig, hsc, jx, sinv, j5', hvt, ek, ed, hfull⟩ := P
+  have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
+  have hP := J.j.1.place
+  have E1 := J.toJEntA
+  have hoff := footN_offA E1
+  have hfal := FootNA.aligned J.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl
+  -- the destination slot is no TCB's slot 2 or 3
+  have hneT : ∀ u, Z.th u = some .tcb → ∀ j : Nat, j < tcbSlotsA → j ≠ i →
+      cslotAddrA (specPtr u, tcbCnodeIndex j) ≠ cslotAddrA sd := fun u hu j hj hji e => by
+    have hA : AbsSlotA Z.th (specPtr u, tcbCnodeIndex j) := ⟨u, rfl, Or.inr ⟨hu, j, hj, rfl⟩⟩
+    have e2 := cslotAddrA_inj hP hA hAd e
+    rw [hsd] at e2
+    have e3 : tcbCnodeIndex j = tcbCnodeIndex i := congrArg Prod.snd e2
+    exact hji ((tcbIdx_eq (by unfold tcbSlotsA at hj; omega) (by unfold tcbSlotsA at hi; omega)).1 e3)
+  have eaB : ∀ t, cslotAddrA (specPtr t, tcbCnodeIndex 2) = sbWordA t := fun t => by
+    unfold cslotAddrA
+    rw [ofBl_tcbIdx 2 (by omega)]
+    exact Endp.bufSlot_eqA t
+  have eaF : ∀ t, cslotAddrA (specPtr t, tcbCnodeIndex 3) = slotIdx t layout.tcb.SLOT_FAULT_HANDLER := fun t => by
+    unfold cslotAddrA
+    rw [ofBl_tcbIdx 3 (by omega)]
+    exact (slotIdx_fhA t).symm
+  -- the buffer slots, the tables
+  have wA : WritesIn st s s2 (fun b => Aligned b ∧ W7.CapW H.tcbs {b | InOS OS b} ∅ b) := writesIn_alAG w
+  have hB : ∀ b, (Aligned b ∧ W7.CapW H.tcbs {b | InOS OS b} ∅ b) → W7.CapW H.tcbs H.omega H.frame b :=
+    fun b hb => os_capw hO hb.1 hb.2
+  obtain ⟨-, -, -, -, -, fld, -, -⟩ := W7.blk_of_capw (BXI.blk J.sys.ent.bxi) wA hB
+  have sbS : ∀ t ∈ Z.T, sbWordA t ∈ OS := fun t ht =>
+    J.j5.2.1 _ ⟨t, Or.inr ⟨(J.j.1.thT t).2 ht, 2, by simp [tcbSlotsA], (bufSlot_eqA t).symm⟩⟩
+  have sbK : ∀ t ∈ Z.T, capA st s2 (sbWordA t) = capA st s (sbWordA t) := fun t ht =>
+    ek _ (sbS t ht) (cnSlot_ne_sbA hP hCs.1 hCs.2 ((J.j.1.thT t).2 ht))
+      (by rw [← eaB t]; exact hneT t ((J.j.1.thT t).2 ht) 2 (by unfold tcbSlotsA; omega) (fun e => hi2 e.symm))
+  have ib : ∀ t ∈ Z.T, L.mem s2 (ibWordA t) = L.mem s (ibWordA t) :=
+    fun t ht => fld t (by rw [J.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
+  have bufCover : BufCover st Z.T Bf s2 σ2 := BufCover.mapA J.bufCover J.bufNative J.j.1.st jx.1.st
+    (fun t ht => (J.j.1.thT t).2 ht) HS ib (fun t ht => by rw [sbK t ht]; exact .refl _)
+  have bufNative : BufNativeA Z.T (L.mem s2) := BufNativeA.mapA J.bufNative (fun t ht q sz' rr dv m' e' a' v' h => by
+    rw [sbK t ht] at h
+    have hb := J.bufNative t ht
+    rw [bufSlot_eqA, capAtA_eq (st := st), h] at hb
+    exact hb)
+  have vk : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      VsKeep st (L.ksb s) Pt s s2 := fun Pt Ub vr =>
+    VsKeep.of_w vr.al w (fun b hb => J.vsr_offCapWA vr hb)
+  have unmPt : UnmPtSpecA st { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+      (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } m OS s2 σ2 := by
+    obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J.j7
+    exact UnmPtSpecA.derivA F HS w.1 w.2.1 (vk Pt Ub vr) link
+      (fun p h => ⟨fun i hi hf => h.mem i hi (FootA.monoA
+        (Z := { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+          (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))), S1 := ∅ }) rfl rfl
+        (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h)
+        (fun _ h => h) (FootA.of_ksA w.1.symm w.2.1.symm hf)), h.obj⟩) J.unmPt
+  have bufOff : BufOffA st { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+      (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } OS s2 Bf :=
+    ⟨J.bufOff.os, fun b hb => by rw [w.1]; exact J.bufOff.vs b hb,
+      fun b hb q hq => J.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J.bufOff.vcw,
+      fun bp hbp => (J.bufOff.pin bp hbp).keepC rfl rfl fun t ht _ => sbK t ht⟩
+  have hfh : ∀ t ∈ Z.T, capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
+      capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := fun t ht =>
+    ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
+      (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht))
+      (by rw [← eaF t]; exact hneT t ((J.j.1.thT t).2 ht) 3 (by unfold tcbSlotsA; omega) (fun e => hi3 e.symm))
+  exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (hfh := hfh) (hvt := hvt)
+    (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
+    bufNative unmPt bufOff j5' (j7 s2 σ2 hs2 hm)⟩
 
 end
 
