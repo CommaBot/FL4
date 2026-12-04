@@ -8,10 +8,11 @@ thread running no VCPU (`RUN_VCPU = 0`). Shared by `finHookThreadA` and the `TCB
 * `JStage3TA.suspend_recA`: the record rebuilt after `suspend` (every field). The spec-side facts come from
   `DelSuspendSpecA`; `BufCover`, `BlkQueuedA`, `RBlk` on the stacks, J5 and J7 are proved here. `suspend` writes no
   buffer word (`suspend_footA` at `Bf = ∅`).
+* `JStage3TA.susX_keepA`: the `DelXA` fields besides the record, across `suspend`.
 * `JStage3TA.notIdle_of_capA`: the caller premises `hti` / `hidles` from a thread cap (`NoIdleCapA`).
 
 Caller premises: `hQ7` (J7 does not read the ghost queues; `rfl` for the concrete slots), `hti`, `hidles` (a thread that is no core's idle thread) and `X.runW` (`RUN_VCPU = 0`; the live
-`cancel_run` arm is not handled). The `DelXA` fields are not carried. The scheduler action word is not `t` by the
+`cancel_run` arm is not handled). The scheduler action word is not `t` by the
 record's `noSwitch`. [S] and [P] platform premises are `suspend_refinesA`'s.
 -/
 import Fl4ProofsA64.P3.DelSuspendSpecA
@@ -22,6 +23,8 @@ import Fl4ProofsA64.P1.QueueFoot8T
 import Fl4ProofsA64.P3.Stage3TcbSuspFrA
 import Fl4ProofsA64.P3.TcbRegsContA
 import Fl4ProofsA64.P3.DelNtfnRecA
+import Fl4ProofsA64.P3.DelRecA
+import Fl4ProofsA64.P3.DelCtOffA
 import Fl4ProofsA64.P3.Stage3SchedWrSTA
 import Fl4ProofsA64.P3.Stage3BufWrA
 import Fl4ProofsA64.P3.Stage3SchedWrNTA
@@ -198,6 +201,37 @@ theorem JStage3TA.notIdle_of_capA
   refine ⟨fun e => hidles m.curCore hcur ?_, hidles⟩
   rw [e, J.sr.sch.idle, J.sr.sch.core, J.sr.sch.idleOf _ J.sr.sch.cpuCs]
   rfl
+
+/-- **The deletion loop's other record fields across `suspend`** (`DelXA`'s `ParentAdjA`, `ZombieTcbNoVcpuA`,
+`BufHold`, `CtOff`, `DelCapFxA`; `blkQ` is a record field), from `suspend_recA`'s write set and `OSKeep`. `lk` is the
+loop state's `DStateA.lk`. -/
+theorem JStage3TA.susX_keepA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {G : MdbGhostA} (lk : MdbLk st OS G.chains s)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (osk : OSKeep st OS s s')
+    (hPA : ParentAdjA st G.chains G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
+    (hBH : Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s)
+    (hCT : Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s) OS s) (hFx : DelCapFxA st Z H s) :
+    ParentAdjA st G.chains G.par s' ∧ ZombieTcbNoVcpuA st OS s' ∧ Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s' ∧
+      Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s') OS s' ∧ DelCapFxA st Z H s' := by
+  have caps : ∀ y ∈ OS, Fl4ProofsA64.P1.W7.R.ST.capA st s' y = Fl4ProofsA64.P1.W7.R.ST.capA st s y :=
+    fun y hy => osk.capA hy
+  refine ⟨ParentAdjA.keepOS lk osk hPA, ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun u hu => ?_) hZT,
+    bufHold_sameA st hBH caps, ctOff_sameA st hCT w.1 caps, hFx.keepA st J.j5.2.1 caps⟩
+  have huT : u ∈ Z.T := J.tcbs ▸ hu
+  have hfit := (J.sr.core.tcbs u huT).fits
+  have hv : (wa u 3664#u64).val = u.val + 3664 := by
+    rw [wa_valm]; exact Nat.mod_eq_of_lt (by simp; omega)
+  refine w.mem_eq (field_aligned (J.sr.core.tcbs u huT) (by simp) (by simp)) (fun h => ?_)
+  rcases h with (hm | ⟨v, hv', h1, h2, h3, -⟩) | hipc
+  · exact J.tcbWord_offMA huT (by simp) (by simp) hm
+  · by_cases e : v = u
+    · subst e; exact h3 rfl
+    · have := J.sr.place.apart v u .tcb .tcb ((J.sr.thT v).2 hv') ((J.sr.thT u).2 huT) e
+      have hsz : ObjKindA.size .tcb = 4096 := rfl
+      omega
+  · exact J.ipc_off_hobjA (v := u) (kv := .tcb) hu (by simp)
+      ⟨by omega, by simp only [HKind.bits]; omega⟩ hipc
 
 /-- **`BufCover` across `suspend`**: the slot words by the scheduler write set, the `IPC_BUFFER` words by A64 P1's
 footprint. -/
