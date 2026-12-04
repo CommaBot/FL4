@@ -178,6 +178,7 @@ theorem JSyscallA.faultNoDonA
     · exact h1' rfl
     · exact g e
   have affE : ∀ u ∈ Z.T, L.mem s1 (affA u) = L.cpu s1 := fun u hu => by
+    rw [show L.cpu s1 = L.cpu s from w1'.2.1]
     have x := hCs _ (P.sr.core.aff u hu)
     have y := hCs _ J.j.1.sch.cpuCs
     exact UScalar.eq_of_val_eq (by omega)

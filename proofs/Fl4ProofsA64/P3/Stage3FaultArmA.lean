@@ -156,6 +156,7 @@ theorem JSyscallA.faultRecvA
   have hSR : IpcSchedRelA st Z m κ s1 σ1 := ⟨Z.Q, Z.R, P.sr⟩
   have hdth : Z.th d = some .tcb := (P.sr.thT d).2 hd
   have hon : L.mem s1 (affA d) = L.cpu s1 := by
+    rw [show L.cpu s1 = L.cpu s from w1'.2.1]
     have x := hCs _ (P.sr.core.aff d hd)
     have y := hCs _ J.j.1.sch.cpuCs
     exact UScalar.eq_of_val_eq (by omega)
@@ -447,6 +448,7 @@ theorem JSyscallA.faultDonateA
     · exact h1' rfl
     · exact g e
   have affE : ∀ u ∈ Z.T, L.mem s1 (affA u) = L.cpu s1 := fun u hu => by
+    rw [show L.cpu s1 = L.cpu s from w1'.2.1]
     have x := hCs _ (P.sr.core.aff u hu)
     have y := hCs _ J.j.1.sch.cpuCs
     exact UScalar.eq_of_val_eq (by omega)
