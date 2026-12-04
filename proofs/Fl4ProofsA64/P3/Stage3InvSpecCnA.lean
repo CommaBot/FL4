@@ -75,6 +75,11 @@ theorem CnScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine liftE_memA ?_
     rw [if_pos rfl]
     exact hperf
+  | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+    obtain ⟨σ1, hset, hperf⟩ := hOut
+    refine InvSpecA.ofPin hP hpin F cptr (σ1 := σ1) hset ?_
+    rw [cn]
+    exact perform_thenNilA hperf
 
 end
 

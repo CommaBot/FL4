@@ -29,22 +29,26 @@ structure DlA (σ σ' : State Unit) : Prop where
   act : σ'.schedulerAction = σ.schedulerAction
   tcb : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbState = x.tcbState
   sc : ∀ p y k, σ'.kheap p = some (.schedContext y k) → σ.kheap p = some (.schedContext y k)
+  /-- (slice 2) forward: every SC of `σ` is still the same object in `σ'` (no step of the closure replaces or erases an SC). -/
+  scf : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)
 
 theorem dlA_refl (σ : State Unit) : DlA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ _ _ h => h⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ _ _ h => h, fun _ _ _ h => h⟩
 
 theorem dlA_trans {a b c : State Unit} (h1 : DlA a b) (h2 : DlA b c) : DlA a c :=
   ⟨h2.cur.trans h1.cur, h2.time.trans h1.time, h2.last.trans h1.last, h2.csc.trans h1.csc, h2.cons.trans h1.cons,
     h2.rel.trans h1.rel, h2.act.trans h1.act, fun p x h => by
       obtain ⟨y, hy, e⟩ := h2.tcb p x h
       obtain ⟨z, hz, f⟩ := h1.tcb p y hy
-      exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h)⟩
+      exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h),
+    fun p y k h => h2.scf p y k (h1.scf p y k h)⟩
 
 theorem dlA_eqA {σ σ' : State Unit} (h1 : σ'.curThread = σ.curThread) (h2 : σ'.curTime = σ.curTime)
     (h3 : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime) (h4 : σ'.curSc = σ.curSc)
     (h5 : σ'.consumedTime = σ.consumedTime) (h6 : σ'.releaseQueue = σ.releaseQueue)
     (h7 : σ'.schedulerAction = σ.schedulerAction) (hk : σ'.kheap = σ.kheap) : DlA σ σ' :=
-  ⟨h1, h2, h3, h4, h5, h6, h7, fun p x h => ⟨x, hk ▸ h, rfl⟩, fun p y k h => hk ▸ h⟩
+  ⟨h1, h2, h3, h4, h5, h6, h7, fun p x h => ⟨x, hk ▸ h, rfl⟩, fun p y k h => hk ▸ h,
+    fun p y k h => by rw [hk]; exact h⟩
 
 /-- A `DlA` step is a `DelStepA` step. -/
 theorem DlA.step {σ σ' : State Unit} (h : DlA σ σ') : DelStepA σ σ' :=
@@ -173,11 +177,30 @@ end
 
 theorem getObject_dlA (p : ObjRef) : NdDlA (getObject (Z := Unit) p) := NdDlA.ro fun _ _ h => (getObject_mem h).1
 
-/-- A write of no TCB and no SC. -/
-theorem setObject_dlA (p : ObjRef) (o : KernelObject) (ht : ∀ x, o ≠ .tcb x) (hs : ∀ y n, o ≠ .schedContext y n) :
+/-- `set_object`'s outcome with its type check: the old object at `p` has the new one's `a_type`. -/
+theorem setObject_memT {p : ObjRef} {o : KernelObject} {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (setObject (Z := Unit) p o σ).1) :
+    ∃ o0, σ.kheap p = some o0 ∧ aType o0 = aType o ∧ r.2 = { σ with kheap := Function.update σ.kheap p (some o) } := by
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  obtain ⟨e1, e2⟩ := getObject_mem hx
+  obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+  obtain ⟨hT, hy⟩ := hy
+  rw [hy] at hr
+  obtain ⟨z, hz, hr⟩ := mem_bindA.1 hr
+  obtain rfl : z = (x.2, x.2) := hz
+  obtain rfl : r = ((), { x.2 with kheap := Function.update x.2.kheap p (some o) }) := hr
+  rw [e1]
+  exact ⟨x.1, e2, hT, rfl⟩
+
+theorem aType_scA {o : KernelObject} {k : Nat} (h : aType o = .aSchedContext k) : ∃ y n, o = .schedContext y n := by
+  cases o <;> simp only [aType] at h <;> first | exact ⟨_, _, rfl⟩ | (split at h <;> cases h) | cases h
+
+/-- A write of no TCB and no SC (and no garbage type, so the replaced object was no SC either). -/
+theorem setObject_dlA (p : ObjRef) (o : KernelObject) (ht : ∀ x, o ≠ .tcb x) (hs : ∀ y n, o ≠ .schedContext y n)
+    (hg : ∀ g, aType o ≠ .aGarbage g) :
     NdDlA (setObject (Z := Unit) p o) := fun σ r hr => by
-  obtain ⟨_, -, h⟩ := setObject_mem hr; rw [h]
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q x hq => ?_, fun q y k hq => ?_⟩
+  obtain ⟨o0, h0, hT, h⟩ := setObject_memT hr; rw [h]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q x hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_⟩
   · dsimp only at hq
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq; exact absurd (Option.some.inj hq) (ht x)
@@ -186,11 +209,23 @@ theorem setObject_dlA (p : ObjRef) (o : KernelObject) (ht : ∀ x, o ≠ .tcb x)
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq; exact absurd (Option.some.inj hq) (hs y k)
     · rw [Function.update_of_ne e] at hq; exact hq
+  · dsimp only
+    by_cases e : q = p
+    · exfalso
+      subst e
+      rw [hq] at h0
+      obtain rfl := Option.some.inj h0
+      simp only [aType] at hT
+      split at hT
+      · obtain ⟨y', n', rfl⟩ := aType_scA hT.symm
+        exact hs y' n' rfl
+      · exact hg _ hT.symm
+    · rw [Function.update_of_ne e]; exact hq
 
 macro "dl_auto" : tactic => `(tactic| repeat' first
   | exact NdDlA.pure _ | exact NdDlA.npure _ | exact NdDlA.gets _ | exact NdDlA.get | exact NdDlA.assert _
   | exact NdDlA.assertOpt _ | exact NdDlA.getsThe _ | exact NdDlA.getsMap _ _ | exact NdDlA.selectF _
-  | exact NdDlA.fail | exact getObject_dlA _ | exact setObject_dlA _ _ (fun _ h => nomatch h) (fun _ _ h => nomatch h)
+  | exact NdDlA.fail | exact getObject_dlA _ | exact setObject_dlA _ _ (fun _ h => nomatch h) (fun _ _ h => nomatch h) (fun _ h => nomatch h)
   | exact NdDlA.runPure _ | exact NdDlA.returnOk _ | exact NdDlA.throwError _ | exact NdDlA.throwOpt _ _
   | exact NdDlA.modify (fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl)
   | refine NdDlA.liftE ?_ | refine NdDlA.unlessE ?_ | refine NdDlA.whenE ?_ | refine NdDlA.when ?_

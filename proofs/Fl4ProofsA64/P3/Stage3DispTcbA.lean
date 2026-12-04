@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 3): **the TCB dispatch group** (`Stage3DispBaseA`): UnbindNotification on a bound
 thread (`JSyscallA.unbindNtfnA`), SetMCPriority (`JSyscallA.setMcpA`), SetPriority of an inactive thread (`JSyscallA.setPrioInactiveA`), SetPriority writing only the priority word (`JSyscallA.setPrioPlainA`), of an endpoint-blocked thread (`JSyscallA.setPrioEpA`), of a notification-blocked thread (`JSyscallA.setPrioNtfnA`), of a runnable queued or current thread (`JSyscallA.setPrioQueuedA`), BindNotification (`JSyscallA.bindNtfnA`),
 SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPacKeysA`), Resume of a runnable
-thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.resumeStoppedA`), WriteFPU (`JSyscallA.writeFpuA`), SetFlags (`JSyscallA.setFlagsA`).
+thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.resumeStoppedA`), WriteFPU (`JSyscallA.writeFpuA`), SetFlags (`JSyscallA.setFlagsA`), Suspend with a live VCPU run (`JSyscallA.tcbSuspendA`,
+ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
@@ -29,6 +30,7 @@ import Fl4ProofsA64.P3.Stage3TcbResumeNoopA
 import Fl4ProofsA64.P3.Stage3TcbResumeRqA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.Stage3TcbFlagsA
+import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -285,6 +287,20 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
             Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
             Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
 
+  | suspend
+      {slot lbl len buf t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSuspend) :
+      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.suspend (specPtr t))).run σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -360,6 +376,11 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hspec, hrun, hdec, -, Q, Rl, J2⟩ :=
       J.setFlagsA hA hM hPl hfm hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner
     exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hspec, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | suspend hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl =>
+    obtain ⟨xc, σ1, σ2, s2, a2, hkc, e1, hsp, hspec, hdec, ea, Q, Rl, stk', J2, B2⟩ :=
+      J.tcbSuspendA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl
+    subst ea
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B2.2, A64RelS3.ofJ J2 B2.1⟩
 
 end
 

@@ -110,7 +110,7 @@ theorem archThreadGet_dlA {α : Type} (f : ArchTcb → α) (t : ObjRef) : NdDlA 
 /-- A TCB replaced by one with the same state. -/
 theorem dlA_updTcbA {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p = some (.tcb x))
     (hs : x'.tcbState = x.tcbState) : DlA σ { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q z hq => ?_, fun q y k hq => ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q z hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_⟩
   · dsimp only at hq
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq
@@ -120,6 +120,10 @@ theorem dlA_updTcbA {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq; cases hq
     · rw [Function.update_of_ne e] at hq; exact hq
+  · dsimp only
+    by_cases e : q = p
+    · subst e; rw [hx] at hq; cases hq
+    · rw [Function.update_of_ne e]; exact hq
 
 theorem threadSet_dlA (f : Tcb → Tcb) (hf : ∀ x, (f x).tcbState = x.tcbState) (t : ObjRef) :
     NdDlA (threadSet (Z := Unit) f t) := fun σ r hr => by
@@ -159,7 +163,7 @@ theorem getVcpu_dlA (p : ObjRef) : NdDlA (getVcpu (Z := Unit) p) := by
   unfold getVcpu; exact NdDlA.getsMap _ _
 
 theorem setVcpu_dlA (p : ObjRef) (v : Vcpu) : NdDlA (setVcpu (Z := Unit) p v) := by
-  unfold setVcpu; exact setObject_dlA _ _ (fun _ h => nomatch h) (fun _ _ h => nomatch h)
+  unfold setVcpu; exact setObject_dlA _ _ (fun _ h => nomatch h) (fun _ _ h => nomatch h) (fun _ h => nomatch h)
 
 macro "vc_auto" : tactic => `(tactic| repeat' first
   | exact NdDlA.pure _ | exact NdDlA.npure _ | exact NdDlA.gets _ | exact NdDlA.get | exact NdDlA.assert _
@@ -296,9 +300,10 @@ structure DcA (σ σ' : State Unit) : Prop where
   act : σ'.schedulerAction = σ.schedulerAction
   ct : ∀ x', σ'.kheap σ.curThread = some (.tcb x') → ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x'.tcbState = x.tcbState
   sc : ∀ p y k, σ'.kheap p = some (.schedContext y k) → σ.kheap p = some (.schedContext y k)
+  scf : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)
 
 theorem DlA.toDc {σ σ' : State Unit} (h : DlA σ σ') : DcA σ σ' :=
-  ⟨h.cur, h.time, h.last, h.csc, h.cons, h.rel, h.act, fun x hx => h.tcb _ x hx, h.sc⟩
+  ⟨h.cur, h.time, h.last, h.csc, h.cons, h.rel, h.act, fun x hx => h.tcb _ x hx, h.sc, h.scf⟩
 
 theorem DcA.trans {a b c : State Unit} (h1 : DcA a b) (h2 : DcA b c) : DcA a c :=
   ⟨h2.cur.trans h1.cur, h2.time.trans h1.time, h2.last.trans h1.last, h2.csc.trans h1.csc, h2.cons.trans h1.cons,
@@ -306,7 +311,8 @@ theorem DcA.trans {a b c : State Unit} (h1 : DcA a b) (h2 : DcA b c) : DcA a c :
       obtain ⟨y, hy, e⟩ := h2.ct x (by rw [h1.cur]; exact hx)
       rw [h1.cur] at hy
       obtain ⟨z, hz, f⟩ := h1.ct y hy
-      exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h)⟩
+      exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h),
+    fun p y k h => h2.scf p y k (h1.scf p y k h)⟩
 
 /-- A `DcA` step is a `DelStepA` step. -/
 theorem DcA.step {σ σ' : State Unit} (h : DcA σ σ') : DelStepA σ σ' :=
@@ -333,7 +339,7 @@ theorem setRunning_dcA (c : ObjRef) {σ : State Unit} (hc : c ≠ σ.curThread) 
   · obtain rfl : r = ((), a.2) := h2
     show DcA σ a.2
     rw [ea]
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun z hz => ?_, fun p y k hp => ?_⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun z hz => ?_, fun p y k hp => ?_, fun p y k hp => ?_⟩
     · change Function.update σ.kheap c _ σ.curThread = _ at hz
       rw [Function.update_of_ne hc.symm] at hz
       exact ⟨z, hz, rfl⟩
@@ -341,6 +347,10 @@ theorem setRunning_dcA (c : ObjRef) {σ : State Unit} (hc : c ≠ σ.curThread) 
       by_cases e : p = c
       · subst e; rw [Function.update_self] at hp; cases hp
       · rwa [Function.update_of_ne e] at hp
+    · change Function.update σ.kheap c _ p = _
+      by_cases e : p = c
+      · subst e; rw [hx] at hp; cases hp
+      · rwa [Function.update_of_ne e]
 
 /-- A `DlA` computation before a `DcA` one that needs `c` not to be the current thread. -/
 theorem dc_bindA {α β : Type} {c : ObjRef} {m : NonDet (State Unit) α} {f : α → NonDet (State Unit) β} (hm : NdDlA m)
