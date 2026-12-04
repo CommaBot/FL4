@@ -67,7 +67,7 @@ theorem utRtBody_capsNewA
       base) := ⟨_, rfl⟩
   rw [← hidx] at hCn hK
   intro sl
-  have nullOk : NoIdleCapV m n .nullCap := ⟨fun c _ h => (by cases h), fun b h => (by cases h)⟩
+  have nullOk : NoIdleCapV m n .nullCap := ⟨fun c _ h => (by cases h), fun b h => (by cases h), fun _ _ _ h => (by cases h)⟩
   by_cases g : t ≠ .untyped ∧ sl.1 ∈ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t
   · refine Or.inr (fun c hc => ?_)
     rw [utDefaultObject_specCapA g.1 (hNew g.1 _ g.2) rfl hc]
@@ -117,7 +117,7 @@ theorem utRtBody_capsNewA
     obtain rfl := Option.some.inj hc
     have m2 : y.2 ∈ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t :=
       (List.of_mem_zip (show (y.1, y.2) ∈ _ from hy)).2
-    refine ⟨fun c hc' e' => ?_, fun b e' => ?_⟩
+    refine ⟨fun c hc' e' => ?_, fun b e' => ?_, fun p' a' v' e' => ?_⟩
     · have : t = .tcbObject ∧ y.2 = m.idleThreadOf c := by
         cases t with
         | tcbObject => injection e' with e1; exact ⟨rfl, e1⟩
@@ -128,6 +128,9 @@ theorem utRtBody_capsNewA
         | schedContextObject => injection e' with e1; exact ⟨rfl, e1⟩
         | _ => exact Fl4SpecA64.Cap.noConfusion e'
       exact (idle (by rw [this.1]; simp) _ m2).2 this.2
+    · cases t with
+      | archObject aobj => cases aobj <;> cases e'
+      | _ => exact Fl4SpecA64.Cap.noConfusion e'
   rw [h] at eR
   by_cases es : sl.1 = srcSlot.1
   · have k' : (setObjA σ srcSlot.1 (.cnode rS (Function.update csS srcSlot.2
@@ -140,7 +143,7 @@ theorem utRtBody_capsNewA
     · refine Or.inr (fun c hc => ?_)
       rw [eR, ei, Function.update_self] at hc
       obtain rfl := Option.some.inj hc
-      exact ⟨fun c _ h => (by cases h), fun b h => (by cases h)⟩
+      exact ⟨fun c _ h => (by cases h), fun b h => (by cases h), fun _ _ _ h => (by cases h)⟩
     · rw [Function.update_of_ne ei] at eR
       refine Or.inl ⟨sl, ?_⟩
       have dm' : dom (Function.update csS srcSlot.2 (some (.untypedCap dev base (bitsOf capS) idx'))) = dom csS := by

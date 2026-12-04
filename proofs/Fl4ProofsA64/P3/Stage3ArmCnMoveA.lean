@@ -424,7 +424,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       rcases capE sl c h with h | ⟨-, e⟩ | ⟨-, e⟩
       · exact Or.inl ⟨sl, h⟩
       · exact Or.inr (e ▸ hsci)
-      · exact Or.inr (by rw [e]; exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h)⟩)
+      · exact Or.inr (by rw [e]; exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h), fun _ _ _ h => (by cases h)⟩)
   have nullOrig : ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false := fun sl h => by
     by_cases es' : sl = ss
     · rw [orig2, es', Function.update_self]

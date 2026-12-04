@@ -144,7 +144,7 @@ theorem noIdle {m : Fl4SpecA64.McState} {n : Nat} (ha : NoIdleCapV m n a) :
     rcases M.cap sl c h with h | ⟨-, e⟩ | ⟨-, e⟩
     · exact Or.inl ⟨sl, h⟩
     · exact Or.inr (e ▸ ha)
-    · exact Or.inr (by rw [e]; exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h)⟩)
+    · exact Or.inr (by rw [e]; exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h), fun _ _ _ h => (by cases h)⟩)
 
 end CapMoveSpecA
 

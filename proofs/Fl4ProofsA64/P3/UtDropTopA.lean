@@ -171,7 +171,8 @@ theorem utDrop_sidleA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n :
     rw [detype_keptA σ (hi c hc)]
     exact h.f3 c hc
   · exact ⟨fun c hc e => (h.f6 sl).1 c hc (utSpecCap_dropA e).2,
-      fun b e => (h.f6 sl).2 b (utSpecCap_dropA e).2⟩
+      fun b e => (h.f6 sl).2.1 b (utSpecCap_dropA e).2,
+      fun a e => (h.f6 sl).2.2 a (utSpecCap_dropA e).2⟩
 
 /-- **`vcRun` across the drop** (record edit #4): a retained TCB's VCPU is retained (else it is dead, so unbound,
 against `vcSym1`), and a retained VCPU's `RUN_CALLER` is retained (`vcSym2` and `runVcpu` put it in

@@ -389,9 +389,9 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have sidle : SIdleA σ' m n := by
     refine J.sidle.slotA HS (fun sl a h => ?_) hvt
     rcases hsc sl a h with ⟨sl0, h0⟩ | h1
-    · refine Or.inr ⟨fun c hc e => ?_, fun b e => ?_⟩
+    · refine Or.inr ⟨fun c hc e => ?_, fun b e => ?_, (J.sidle.f6 sl0).2.2 a h0⟩
       · exact (J.sidle.f6 sl0).1 c hc (e ▸ h0)
-      · exact (J.sidle.f6 sl0).2 b (e ▸ h0)
+      · exact (J.sidle.f6 sl0).2.1 b (e ▸ h0)
     · exact Or.inr h1
   -- a new cap of a kind derivation does not change is the cap of an old typed slot
   have old : ∀ u, IsSlotA Z.th u → ∀ e : capability.Cap, FixedCapA e → e ≠ .Null → capA st s' u = e →

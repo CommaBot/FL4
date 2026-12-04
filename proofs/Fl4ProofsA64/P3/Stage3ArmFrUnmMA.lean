@@ -338,7 +338,7 @@ theorem JStage3A.frameUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     · cases hrel.2
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
-    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
+    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
   have main := J1.of_capVsFrameA (hpt := fun _ _ _ h => by cases h)
     (Q := fun s' a' σ' hw => vspace.decode_frame st ar s a fl4_abi.label.ARMPageUnmap length (cslotAddrA cte)
         (.Frame fp sz rt dev true false asid va) call buf ex = ok (core.result.Result.Ok (), s', a') ∧

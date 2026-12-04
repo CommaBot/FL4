@@ -131,7 +131,11 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     · cases e0 <;> cases hrel.2
     · cases e0 <;> cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap newSC) :=
-    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
+    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun pp aa vv e => by
+      subst ec
+      have h2 : absCapA (.Frame fp sz rt dev mp' e' a' v') = .archObjectCap newSC := hca.2
+      cases e
+      cases e' <;> simp [absCapA, absFrameE] at h2⟩
   have al_x : Aligned (cslotAddrA cte) := hO.al0 hx
   have al_x8 : Aligned (wa (cslotAddrA cte) 8#u64) := hO.al hx (k := 8#u64) (by simp) (by simp)
   have wS := writesIn_setCapA al_x al_x8 hsc

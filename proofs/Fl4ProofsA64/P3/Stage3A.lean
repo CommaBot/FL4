@@ -202,15 +202,23 @@ def SpecZeroFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
 def IpcThA (th : TypedHeapA) (N E Rp : Set U64) : Prop :=
   (∀ n ∈ N, th n = some (.other 64)) ∧ (∀ e ∈ E, th e = some (.other 16)) ∧ (∀ r ∈ Rp, th r = some (.other 32))
 
+/-- (record edit #8b-C2, item 13) A spec cap that is no mapped Stage-1 page-table cap whose address lies in the
+Stage-2 window `[2^47, 2^48)` (the only values where `CapEqA`'s second disjunct, `unpack48A`, differs from the plain one). -/
+def NoHiPtV (a : Fl4SpecA64.Cap) : Prop :=
+  ∀ p asid' va', a = .archObjectCap (.pageTableCap p .normalPtT (some (asid', va'))) →
+    ¬ (2 ^ 47 ≤ va'.toNat ∧ va'.toNat < 2 ^ 48)
+
 /-- **F6** (Architect 15:06Z; delete-hooks contract §47): no spec cap is a thread cap to one of the `n` cores' idle threads
 or an SC cap to `idle_sc_ptr` (`SysL.ci` covers only the current core's idle word). -/
 def NoIdleCapA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat) : Prop :=
   ∀ sl, (∀ c < n, specCapAtA σ sl ≠ some (.threadCap (m.idleThreadOf c))) ∧
-    ∀ b, specCapAtA σ sl ≠ some (.schedContextCap Fl4SpecA64.idleScPtr b)
+    (∀ b, specCapAtA σ sl ≠ some (.schedContextCap Fl4SpecA64.idleScPtr b)) ∧
+    ∀ a, specCapAtA σ sl = some a → NoHiPtV a
 
-/-- A spec cap that is no idle-thread cap and no idle-SC cap (what a cap-writing arm owes for the cap it installs). -/
+/-- A spec cap that is no idle-thread cap and no idle-SC cap (what a cap-writing arm owes for the cap it installs),
+and no mapped page-table cap in the window `[2^47, 2^48)` (`NoHiPtV`). -/
 def NoIdleCapV (m : Fl4SpecA64.McState) (n : Nat) (a : Fl4SpecA64.Cap) : Prop :=
-  (∀ c < n, a ≠ .threadCap (m.idleThreadOf c)) ∧ ∀ b, a ≠ .schedContextCap Fl4SpecA64.idleScPtr b
+  (∀ c < n, a ≠ .threadCap (m.idleThreadOf c)) ∧ (∀ b, a ≠ .schedContextCap Fl4SpecA64.idleScPtr b) ∧ NoHiPtV a
 
 /-- A spec step that keeps every `SIdleA` cap fact. -/
 theorem NoIdleCapA.of_eq {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat}
@@ -226,9 +234,40 @@ theorem NoIdleCapA.of_new {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McSta
       · exact (h sl).1 c hc' e0
       · exact hh c hc' rfl,
     fun b e => by
-      rcases hc sl _ e with e0 | ⟨-, hh⟩
-      · exact (h sl).2 b e0
-      · exact hh b rfl⟩
+      rcases hc sl _ e with e0 | ⟨-, hh, -⟩
+      · exact (h sl).2.1 b e0
+      · exact hh b rfl,
+    fun a e => by
+      rcases hc sl _ e with e0 | ⟨-, -, hh⟩
+      · exact (h sl).2.2 a e0
+      · exact hh⟩
+
+/-- **`PtCanonA`** (record edit #8b-C2, item 13; Architect ruling 13'): a mapped Stage-1 page-table cap whose abstract
+cap is `NoHiPtV` has `CapEqA`'s plain address (the `unpack48A` disjunct needs the address in `[2^47, 2^48)`). -/
+theorem NoHiPtV.canonA {p asid va : U64} {p' : Fl4SpecA64.ObjRef} {asid' : Fl4SpecA64.Asid}
+    {va' : Fl4SpecA64.VSpaceRef}
+    (hn : NoHiPtV (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va')))))
+    (h : CapEqA (.PageTable p true asid va) (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va'))))) :
+    va.bv = va' := by
+  by_cases h47 : va'.toNat < 2 ^ 47
+  · exact CapEqA.pt_va_eq_of_lt47 h h47
+  · rcases h.2.2 with hv | ⟨_, h48⟩
+    · exact hv
+    · exact absurd ⟨by omega, h48⟩ (hn _ _ _ rfl)
+
+/-- **`PtCanonA`, in the joint relation's vocabulary**: a slot related by `SlotRelA` whose concrete cap is a mapped
+`PageTable` and whose spec cap is a mapped Stage-1 page-table cap in a `NoIdleCapA` state has `va.bv = va'`. -/
+theorem NoIdleCapA.ptCanonA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : NoIdleCapA σ m n)
+    {sl : Fl4SpecA64.CslotPtr} {mem : U64 → U64} {u ptr asid va : U64} {p' : Fl4SpecA64.ObjRef}
+    {asid' : Fl4SpecA64.Asid} {va' : Fl4SpecA64.VSpaceRef}
+    (hr : SlotRelA mem u (specCapAtA σ sl)) (hc : capAtA mem u = .PageTable ptr true asid va)
+    (hs : specCapAtA σ sl = some (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va'))))) :
+    va.bv = va' := by
+  obtain ⟨ac, e, hrel⟩ := hr
+  rw [hs] at e
+  cases e
+  rw [hc] at hrel
+  exact (h sl).2.2 _ hs |> fun hn => NoHiPtV.canonA hn hrel.2
 
 /-- **F3–F6** [J] (Architect 15:06Z, delete-hooks contract §47; the idle objects of all `n` cores): every core's idle
 thread is a TCB in `idleThreadState` (F3), `idle_sc_ptr`'s SC has no replies (F4), an SC bound to the current idle

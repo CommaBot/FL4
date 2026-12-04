@@ -851,7 +851,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       simp only [wf_updA _ hwf rfl, ↓reduceIte, Function.update_self] at h
       rw [eabs] at h
       cases h
-      exact ⟨(fun _ _ e => by cases e), (fun _ e => by cases e)⟩
+      exact ⟨(fun _ _ e => by cases e), (fun _ e => by cases e), (fun _ _ _ e => by cases e)⟩
     · left
       rw [← h]
       unfold specCapAtA

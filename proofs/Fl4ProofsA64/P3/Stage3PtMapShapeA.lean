@@ -48,7 +48,9 @@ def PtMapShapeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (sl pt
     MapJA (L := L) AR Z OS m s (ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
       { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr n } s' a σ' sl (.PageTable ptr true asid va) ∧
     -- (record edit #8) the written descriptor is a table descriptor of `ptr`, whose words are kept
-    (v &&& 3#u64) = 3#u64 ∧ dTabA v = ptr ∧ (∀ j : U64, j.val < 512 → L.mem s' (peAF ptr j) = L.mem s (peAF ptr j))
+    (v &&& 3#u64) = 3#u64 ∧ dTabA v = ptr ∧ (∀ j : U64, j.val < 512 → L.mem s' (peAF ptr j) = L.mem s (peAF ptr j)) ∧
+    -- (record edit #8b-C2, item 13) the mapped address is a Stage-1 user address (`≤ USER_TOP < 2^47`)
+    w.toNat < 2 ^ 47
 
 set_option maxHeartbeats 4000000 in
 /-- **The success path of the Stage-1 `ARMPageTableMap`** (module docstring). -/
@@ -309,7 +311,8 @@ theorem pt_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac P
       ?_, R4.of_msA hms, hMJ, hv3, hdTab, fun j hj => by
         have ne : peAF p (idxA a0 lu.shift) ≠ peAF ptr j := fun e =>
           hpn (peAF_injA (R.al_mod hp) hpal hidx hj e).1
-        rw [mem_wr_ne' (peAF_alignedA (R.al_mod hp) hidx) (peAF_alignedA hpal hj) ne, hmem2 j hj]⟩
+        rw [mem_wr_ne' (peAF_alignedA (R.al_mod hp) hidx) (peAF_alignedA hpal hj) ne, hmem2 j hj],
+      by rw [← hbv]; exact hbl⟩
     simp only [Fl4SpecA64.performPageTableInvocation, Fl4SpecA64.performPtInvMap, nd_bind_applyA,
       Set.mem_setOf_eq]
     refine ⟨((), _), hσ2, ?_⟩
