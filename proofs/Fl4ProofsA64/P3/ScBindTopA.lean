@@ -73,7 +73,7 @@ private theorem bind_restart_eqA {σ : State Unit} {p : ObjRef} {x : Tcb}
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-private theorem bind_isBlockedA {s : S} {t : U64} {ts : ThreadState}
+theorem bind_isBlockedA {s : S} {t : U64} {ts : ThreadState}
     (hst : (L.mem s (stA t)).val = tsCodeA ts) :
     sched.is_blocked st s t = ok (ipcQueuedThreadState ts) := by
   unfold sched.is_blocked
@@ -85,7 +85,7 @@ private theorem bind_isBlockedA {s : S} {t : U64} {ts : ThreadState}
   simp only [e, h3, h4, h6, e5]
   cases ts <;> simp [tsCodeA, ipcQueuedThreadState]
 
-private theorem bind_scReleasedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+theorem bind_scReleasedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRN st Z m κ s σ) {sc : U64} (hc : sc ∈ Z.C) {x : SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) :
     sporadic.sc_released st s sc = ok (scReleased σ.curTime x) := by
@@ -108,7 +108,7 @@ private theorem bind_scReleasedA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
   · have h0 : scActive x = false := (Bool.not_eq_true _) ▸ h
     rw [if_neg h, scReleased, h0, Bool.false_and]
 
-private theorem bind_decode_bodyA {s : S} {a : A} {sc ct t : U64}
+theorem bind_decode_bodyA {s : S} {a : A} {sc ct t : U64}
     {call : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize} {b : Bool}
     (hs : obj.Sc.tcb st sc s = ok 0#u64) (hc : sched.cur_thread st s = ok ct)
     (hcap : schedcontext.extra_cap st s extra 0#usize = ok (some (.Thread t)))

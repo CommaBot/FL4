@@ -3,13 +3,16 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **the SchedContext dispatch group** (`Stag
 (`JSyscallA.scBindNtfnA`), UnbindObject of the SC's notification (`JSyscallA.scUnbindNtfnA`) Consumed
 (`JSyscallA.scConsumedA`), YieldTo's reply arm (`JSyscallA.scYieldReplyA`) its requeue arm
 (`JSyscallA.scYieldRequeueA`), its switch arm (`JSyscallA.scYieldSwitchRecA`) and SchedControl ConfigureFlags
-(`JSyscallA.scCfgA`).
+(`JSyscallA.scCfgA`), Bind of a thread (`JSyscallA.scBindTcbArmA`) and UnbindObject of the SC's thread
+(`JSyscallA.scUnbindTcbArmA`).
 
 A new arm is a constructor of `ScScopeA` and a case of `ScScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; Consumed's [P] `hmax`, `htu`; YieldTo's [P] `hmb`, [J] `hbound`, [S] `hyf`,
 `hon`, `hns` (reply arm), `hsch`, `hlt` (requeue arm) or `hsch`, `hnlt` (switch arm); [S] `h1` (`numNodes = 1`, the remote stall); ConfigureFlags' [P] `hT`, `hAgree`, [S] `hdec`
-(the spec decoder accepts; the `Err` returns are not lifted); its `hex` is a decode-site case hypothesis (front end). The index `m` is the record's machine state.
+(the spec decoder accepts; the `Err` returns are not lifted); its `hex` is a decode-site case hypothesis (front end).
+Thread Bind's [P] `hmb`; the thread arms' decode-site case hypotheses: the decoder's checks and `hsl` (the target's spec
+thread cap at a slot). The index `m` is the record's machine state.
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
@@ -17,6 +20,7 @@ import Fl4ProofsA64.P3.Stage3ScNtfnA
 import Fl4ProofsA64.P3.Stage3ScConsumedA
 import Fl4ProofsA64.P3.Stage3ScYieldSwA
 import Fl4ProofsA64.P3.Stage3ScCfgRecA
+import Fl4ProofsA64.P3.Stage3ScBindArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -171,6 +175,36 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
           (∃ y k, σ1.kheap (specPtr p) = some (.schedContext y k) ∧
             σ2.consumedTime = if y.scTcb ≠ none ∧ σ1.curSc = specPtr p then 0 else σ1.consumedTime))
 
+  | bindTcb
+      {slot lbl len buf sc sz t : U64} {blk call don b : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.SchedContextBind)
+      (he : schedcontext.extra_cap st s extra 0#usize = ok (some (.Thread t)))
+      {sl : CslotPtr} (hsl : specCapAtA σ sl = some (.threadCap (specPtr t)))
+      (hn : obj.Sc.tcb st sc s = ok 0#u64) (ht0 : obj.Tcb.sc st t s = ok 0#u64)
+      (hbl : sched.is_blocked st s t = ok b) (hrel : b = true → sporadic.sc_released st s sc = ok true) :
+      ScScopeA AR Z OS ar s a σ m lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          invokeSchedContext (Z := Unit) (.invokeSchedContextBind (specPtr sc) (.threadCap (specPtr t))) σ1 =
+            ({([], σ')}, False))
+  | unbindTcb
+      {slot lbl len buf sc sz t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.SchedContextUnbindObject)
+      (he : schedcontext.extra_cap st s extra 0#usize = ok (some (.Thread t)))
+      (htw : obj.Sc.tcb st sc s = ok t) (hne : t ≠ L.curW s) :
+      ScScopeA AR Z OS ar s a σ m lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          invokeSchedContext (Z := Unit) (.invokeSchedContextUnbindObject (specPtr sc) (.threadCap (specPtr t))) σ1 =
+            ({([], σ')}, False))
+
 variable {st}
 
 /-- **The SchedContext group is sound** (module docstring). -/
@@ -219,6 +253,16 @@ theorem ScScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
       J.scYieldSwitchRecA hA hM hPl hfm hCs h1 hmb hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hnlt
         hsch
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hinv⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2,
+      A64RelS3.ofJ J2.1 J2.2.1⟩
+  | bindTcb hCs h1 hmb hslot hcov hcap hext hSC hlbl he hsl hn ht0 hbl hrel =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, Ac', J2⟩ :=
+      J.scBindTcbArmA hA hM hPl hfm hCs h1 hmb hslot hcov hcap hext hSC hlbl he hsl hn ht0 hbl hrel
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2,
+      A64RelS3.ofJ J2.1 J2.2.1⟩
+  | unbindTcb hCs h1 hslot hcov hcap hext hSC hlbl he htw hne =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, Ac', J2⟩ :=
+      J.scUnbindTcbArmA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he htw hne
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2,
       A64RelS3.ofJ J2.1 J2.2.1⟩
 end
 
