@@ -1033,7 +1033,7 @@ private theorem vcpu_clear_run_pair_stage3TA
     · subst ept
       exact Or.inr (Or.inl ⟨xt, { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } }, hkt,
         by simp [σ', updKSc, Function.update],
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩)
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => id⟩⟩)
     · by_cases epv : p = specPtr vc
       · subst epv
         exact Or.inr (Or.inr ⟨xv, { xv with vcpuExt := { xv.vcpuExt with runCaller := none } }, hkv,
@@ -1323,7 +1323,7 @@ private theorem vcpu_tcb_reg_wr_stage3TA
     by_cases ep : p = specPtr ct
     · subst ep
       exact Or.inr (Or.inl ⟨x, x', hkt, by simp [σ', updKSc, Function.update],
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩)
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => id⟩⟩)
     · exact Or.inl (by simp [σ', updKSc, Function.update, ep])
   have osk := osKeep_of_vcpuWrA J R6.vcOS R6.frOff hw
   have capE : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => by
@@ -1711,7 +1711,7 @@ private theorem vcpu_dissoc_bind_stage3TA
     · by_cases ept : p = specPtr t
       · subst ept
         exact Or.inr (Or.inl ⟨xt, dissociateTcbA xt, hkt, by simp [σ', updKSc, Function.update, epv],
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩⟩)
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩)
       · exact Or.inl (by simp [σ', updKSc, Function.update, epv, ept])
   have osk := osKeep_of_vcpuWrA J R6.vcOS R6.frOff hw
   have capE : ∀ y ∈ OS, capA st s4 y = capA st s y := fun y hy => by

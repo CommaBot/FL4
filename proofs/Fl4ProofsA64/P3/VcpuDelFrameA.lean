@@ -174,7 +174,7 @@ structure TcbKeepFieldsA (x x' : Fl4SpecA64.Tcb) : Prop where
   flags : x'.tcbFlags = x.tcbFlags
   state : x'.tcbState = x.tcbState
   yield : x'.tcbYieldTo = x.tcbYieldTo
-  vcpuNone : x.tcbArch.tcbVcpu = none → x'.tcbArch.tcbVcpu = none
+  vcpuNone : x.tcbState = .idleThreadState → x.tcbArch.tcbVcpu = none → x'.tcbArch.tcbVcpu = none
 
 /-- Spec-side relation for a VCPU link/reg/frame step (does not alter queues, cur/idle/sc,
 action, CDT, origCaps, IRQ, domains, ASID table, time, or non-TCB/non-VCPU objects). -/
@@ -900,7 +900,7 @@ theorem JStage3TA.of_vcpuStepA
     · obtain ⟨x, hx, hsl⟩ := J.j.1.st.tcb t ht
       have ⟨x', hx', hk⟩ : ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧ TcbKeepFieldsA x x' := by
         rcases HS.kh (specPtr t) with e | ⟨y, y', h1, h2, hk⟩ | ⟨_, _, h1, -⟩
-        · exact ⟨x, by rw [e]; exact hx, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩
+        · exact ⟨x, by rw [e]; exact hx, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => id⟩⟩
         · rw [hx] at h1; cases h1; exact ⟨y', h2, hk⟩
         · rw [hx] at h1; cases h1
       refine ⟨x', hx', fun i hi => ?_⟩
@@ -1364,7 +1364,8 @@ theorem JStage3TA.of_vcpuStepA
       unfold vcpuOfA at h0 ⊢
       rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
       · rwa [e]
-      · rw [h1] at h0; rw [h2]; exact hkf.vcpuNone h0
+      · obtain ⟨xi, hxi, hst_i⟩ := J.sidle.f3 c hc'
+        rw [h1] at h0 hxi; cases hxi; rw [h2]; exact hkf.vcpuNone hst_i h0
       · obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc'; rw [hx] at h1; cases h1
   have sact' : SActA σ' := by
     refine ⟨fun u hu => by rw [HS.act] at hu; rw [HS.cur, HS.idle]; exact J.sact.f1 u hu, ?_⟩
