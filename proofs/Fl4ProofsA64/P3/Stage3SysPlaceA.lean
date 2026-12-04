@@ -15,10 +15,8 @@ typing** (G3 freeze table, D rows `SlotTy`, `slotw`, `WinOK`, `WuApart`, `CapOK`
 * **`CanBlock`** of the current thread and `DecPre` (`JStage3EntryA.canBlock`, `JStage3EntryA.decPre`) from the
   record and the syscall-entry facts of G4 (`JSyscallA`'s `act` as `L.actionW s = 0`, `running`, `curSc`, `cur`,
   taken as hypotheses until `JSyscallA` lands on this branch). `CanBlock.nq` is PTU's `precut_nq`.
-  **`DecPre.extra` is taken as a hypothesis (G3 stop-first):** it asks `CapOK` at every state that differs from the
-  decode's only in the current core's node words (all but `DEBUG_TCBS`), `IDLE_THREAD` included, so an extra SC cap
-  whose SC is bound to a thread `t` fails it at the state that writes `t` into `IDLE_THREAD`; `JStage3A.capOK` gives
-  the decode-state half.
+  `DecPre.extra` is a hypothesis here; with record edit #6's narrowed `NodeW` (no `IDLE_THREAD`) it is discharged by
+  `P3/Stage3DecExtraA` (`JStage3A.decExtra`, `JStage3EntryA.decPreA`).
 
 Named premises: none new (the G4 facts and `DecPre.extra` are hypotheses of the assembly lemma, listed above). New
 module; no existing statement changed.
