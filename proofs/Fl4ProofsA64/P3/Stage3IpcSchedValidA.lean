@@ -224,7 +224,7 @@ theorem replyPushDon_fia {t d r sc : ObjRef} (htd : d ≠ t) :
 
 /-- **The reply push of a blocked-on-reply caller to a receiver that has its own SC** (`canDonate` set, nothing
 donated) keeps `FIA` and the receiver's bound SC active. -/
-theorem replyPushNoDon_fia {t d r c : ObjRef} (htd : d ≠ t) :
+theorem replyPushCalleeSc_fia {t d r c : ObjRef} (htd : d ≠ t) :
     HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ ActTcbA σ t ∧ ScIs d (some c) σ ∧ BAs [d] σ)
       (replyPush (Z := Unit) t d r true) (fun _ σ => FIA σ ∧ BAs [d] σ) := by
   unfold replyPush
@@ -270,7 +270,7 @@ theorem replyPushNoDon_fia {t d r c : ObjRef} (htd : d ≠ t) :
   rw [if_neg (by simp)] at hz
   have e : z = ((), σ) := hz
   subst e
-  exact ⟨h.1, h.2.2⟩
+  exact ⟨h.1, h.2.2.2⟩
 
 section
 open fl4_core_a64 Fl4ProofsA64.P1
@@ -461,7 +461,7 @@ theorem sendIpc_recv_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
         obtain ⟨x, sc, ex, es, y, n, ey, ea⟩ := hact
         have hx : x = xt := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hkt))
         subst hx
-        refine HT.mono (replyPushNoDon_fia (c := c) (Ne.symm htd)) (fun s2 h => ?_) (fun _ _ h => h)
+        refine HT.mono (replyPushCalleeSc_fia (c := c) (Ne.symm htd)) (fun s2 h => ?_) (fun _ _ h => h)
         obtain ⟨⟨f, rq, hba⟩, e⟩ := h
         subst e
         obtain ⟨xt', hxt', exs⟩ := hk.tcbScA ex
@@ -477,6 +477,7 @@ theorem sendIpc_recv_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
         (HT.when (fun hg => ?_) (fun _ _ h => ⟨h.1.1, h.1.2.2⟩)) fun _ => sendTail_fia _
       rcases hbr with ⟨-, rfl⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
       · exact absurd hg.1 (by simp)
+      · exact absurd (Or.inl rfl) c1
       · exact absurd (Or.inl rfl) c1
       · exact absurd (Or.inl rfl) c1
 

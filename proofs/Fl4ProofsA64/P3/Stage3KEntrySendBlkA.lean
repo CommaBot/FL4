@@ -411,7 +411,8 @@ theorem JStage3A.chargeSendBlkA
       exact g z k h
     have SH : ChargeShapeA σ τ :=
       ⟨CH.cur, by rw [hτ]; rfl, CH.csc, by rw [hτ]; rfl, ⟨yh, nh, τkh⟩,
-        Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩, rdy⟩
+        Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩, rdy,
+        ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩⟩
     have SV1 : SchedValidA σ1 := Sched.SchedValidA.faultA (J.schedValid.chargeA SH CH.keep FR) hkτ _
     have actT1 : ScActiveAtA σ1 σ.curSc :=
       ⟨yh, nh, by rw [far1 _ hctcs.symm]; exact τcsc, (scActive_of_maxA hrm').trans hact0⟩
@@ -421,8 +422,8 @@ theorem JStage3A.chargeSendBlkA
     have Qs : QBlkA (specPtr '' E) (specPtr '' N) σ τ3 := by
       have Qh : QKeepA σ τ :=
         (QKeepA.upd hx0 (QObjA.ofSc (y := yh) fun h =>
-          ⟨by rwa [hrep'] at h, fun a => (scActive_of_maxA hrm').trans a⟩)).trans (QKeepA.of_kheap τkh)
-      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl)
+          ⟨by rwa [hrep'] at h, fun a => (scActive_of_maxA hrm').trans a⟩)).trans (QKeepA.of_kheap τkh ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩)
+      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl⟩)
       have Q01 : QBlkA (specPtr '' E) (specPtr '' N) σ σ1 := QSendA.toBlk J.ipcSorted (Qh.trans Qf).toSend
       have hq1 : ∀ a ∈ xe.epQueue, ∃ y, σ1.kheap a = some (.tcb y) := fun a ha => by
         by_cases e : a = specPtr t

@@ -673,3 +673,8 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonDispA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_schedWrD
+#print axioms Fl4ProofsA64.P3.Sched.schedTail_qnA
+#print axioms Fl4ProofsA64.P3.Sched.replyPushCalleeSc_fia
+#print axioms Fl4ProofsA64.P3.JStage3A.acrossSchedA
+#print axioms Fl4ProofsA64.P3.JStage3A.scheduleRecFA
