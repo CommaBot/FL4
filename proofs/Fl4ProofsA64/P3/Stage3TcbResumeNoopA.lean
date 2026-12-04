@@ -8,7 +8,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **TCB Resume of a runnable thread at the r
   target running or restarting.
 
 Named premises: [P] `ArchPlat`, `hCs`; [S] `h1` (`numNodes = 1`, the remote stall). Resume of a stopped thread
-(inactive or blocked) is not lifted.
+(inactive or blocked) is `P3/Stage3TcbResumeRqA`.
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbMcpA

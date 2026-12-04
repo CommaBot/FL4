@@ -4,6 +4,7 @@ facts the record glue takes when a queue grows.
 
 * `pairwise_specInsA` / **`prioSorted_specInsA`**: ordered insertion (`tcb_append`, P3/NtfnBlockA's `specIns`) into a
   sorted queue of TCBs gives a sorted queue.
+* **`IpcSortedA.of_reorder`**: a queue reorder (remove, then ordered insert at the new priority) keeps `IpcSortedA`.
 * **`prioSorted_of_specA`**: the FL4 queue of a related endpoint whose spec queue is sorted is `PrioSorted` over memory
   (`send_ipc_blockA`'s `hsort`).
 * `QBlkA`: what the IPC glue needs for `ipcSorted`, `activeReplyScs` and `DeadExtA.replyTcb`, with `IpcSortedA σ'`
@@ -135,6 +136,47 @@ theorem IpcSortedA.of_ins {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSorte
     rcases c with c | ⟨rfl, hq⟩
     · exact mono _ (List.Pairwise.sublist c hs)
     · exact prioSorted_specInsA hkt hq hs hp
+  refine ⟨fun p hE x' hx' => ?_, fun p hN x' hx' => ?_⟩
+  · obtain ⟨x, hx, c⟩ := he p hE x' hx'
+    exact key _ _ (h.1 p hE x hx) c
+  · obtain ⟨x, hx, c⟩ := hn p hN x' hx'
+    exact key _ _ (h.2 p hN x hx) c
+
+/-- **A reorder keeps `IpcSortedA`** (`set_priority` of a blocked thread: `reorder_ep` / `reorder_ntfn`, a remove and
+an insert at the new priority): a step keeping every other TCB's priority, whose queues either shrink to sublists
+without `t`, or are the old queue (of TCBs) with `t` removed and inserted again at its new priority. -/
+theorem IpcSortedA.of_reorder {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSortedA E N σ) {t : ObjRef} {yt : Tcb}
+    (hkt : σ'.kheap t = some (.tcb yt))
+    (hp : ∀ a x, a ≠ t → σ.kheap a = some (.tcb x) → ∃ y, σ'.kheap a = some (.tcb y) ∧ y.tcbPriority = x.tcbPriority)
+    (hb : ∀ a y, a ≠ t → σ'.kheap a = some (.tcb y) → ∃ x, σ.kheap a = some (.tcb x) ∧ y.tcbPriority = x.tcbPriority)
+    (he : ∀ p ∈ E, ∀ x', σ'.kheap p = some (.endpoint x') → ∃ x, σ.kheap p = some (.endpoint x) ∧
+      ((x'.epQueue.Sublist x.epQueue ∧ t ∉ x'.epQueue) ∨
+        (x'.epQueue = specIns (removeAll t x.epQueue) (prioOf σ') yt.tcbPriority t ∧
+          ∀ a ∈ x.epQueue, ∃ y, σ.kheap a = some (.tcb y))))
+    (hn : ∀ p ∈ N, ∀ x', σ'.kheap p = some (.notification x') → ∃ x, σ.kheap p = some (.notification x) ∧
+      ((x'.ntfnObj.ntfnQueue.Sublist x.ntfnObj.ntfnQueue ∧ t ∉ x'.ntfnObj.ntfnQueue) ∨
+        (x'.ntfnObj.ntfnQueue = specIns (removeAll t x.ntfnObj.ntfnQueue) (prioOf σ') yt.tcbPriority t ∧
+          ∀ a ∈ x.ntfnObj.ntfnQueue, ∃ y, σ.kheap a = some (.tcb y)))) :
+    IpcSortedA E N σ' := by
+  have mono : ∀ q q' : List ObjRef, PrioSortedA σ q → q'.Sublist q → t ∉ q' → PrioSortedA σ' q' :=
+    fun q q' hs c nt => (List.Pairwise.sublist c hs).imp_of_mem fun {a b} ha hb' hab ya yb ea eb => by
+      obtain ⟨xa, hxa, ka⟩ := hb a ya (fun e => nt (e ▸ ha)) ea
+      obtain ⟨xb, hxb, kb⟩ := hb b yb (fun e => nt (e ▸ hb')) eb
+      rw [ka, kb]
+      exact hab xa xb hxa hxb
+  have key : ∀ q q' : List ObjRef, PrioSortedA σ q →
+      ((q'.Sublist q ∧ t ∉ q') ∨ (q' = specIns (removeAll t q) (prioOf σ') yt.tcbPriority t ∧
+        ∀ a ∈ q, ∃ y, σ.kheap a = some (.tcb y))) → PrioSortedA σ' q' := fun q q' hs c => by
+    rcases c with ⟨c, nt⟩ | ⟨rfl, hq⟩
+    · exact mono q q' hs c nt
+    · have nt : t ∉ removeAll t q := fun m => by
+        have := (List.mem_filter.1 m).2
+        simp at this
+      have base := mono q _ hs List.filter_sublist nt
+      refine prioSorted_specInsA hkt (fun a ha => ?_) base (fun a x hx => ⟨x, hx, rfl⟩)
+      obtain ⟨x, hx⟩ := hq a (List.mem_filter.1 ha).1
+      obtain ⟨y, hy, -⟩ := hp a x (fun e => nt (e ▸ ha)) hx
+      exact ⟨y, hy⟩
   refine ⟨fun p hE x' hx' => ?_, fun p hN x' hx' => ?_⟩
   · obtain ⟨x, hx, c⟩ := he p hE x' hx'
     exact key _ _ (h.1 p hE x hx) c

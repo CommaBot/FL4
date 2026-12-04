@@ -1933,6 +1933,8 @@ import Fl4ProofsA64.P3.Stage3ScYieldA
 import Fl4ProofsA64.P3.Stage3ScYieldRqA
 import Fl4ProofsA64.P3.Stage3ScYieldSwA
 import Fl4ProofsA64.P3.Stage3TcbResumeNoopA
+import Fl4ProofsA64.P3.Stage3TcbResumeSpecA
+import Fl4ProofsA64.P3.Stage3TcbResumeRqA
 import Fl4ProofsA64.P3.Stage3Lift3QA
 import Fl4ProofsA64.P3.Stage3TcbTlsSelfA
 import Fl4ProofsA64.P3.Stage3SendNoblockA

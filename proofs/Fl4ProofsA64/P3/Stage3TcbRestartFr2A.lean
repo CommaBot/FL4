@@ -28,8 +28,8 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 variable {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64} {Bf : Set (U64 × Word)}
 
 set_option maxHeartbeats 4000000 in
-/-- **`sched.restart`'s write footprint and spec frame** (module docstring). -/
-theorem restart_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th N E R Bf)
+/-- `restart_footA` with the two spec steps that reach the post-`Restart` state handed to `tailS`. -/
+theorem restart_footAtA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th N E R Bf)
     (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmbF : ∀ a, Fl4MinBudgetAgreeA ar a)
@@ -49,9 +49,11 @@ theorem restart_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     (hrep : RepOKA σ (specPtr t))
     (hon : L.mem s (affA t) = L.cpu s)
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
-    (tailS : ∀ (s2 : S) (σ2 : State Unit) (Q : U64 → U64 → List U64) (RR : U64 → List U64),
+    (tailS : ∀ (s2 : S) (σ2 : State Unit) (Q : U64 → U64 → List U64) (RR : U64 → List U64) (σc : State Unit),
       SchedSRB st { Z with Q := Q, R := RR } m κ s2 σ2 (specPtr t) →
       (∃ y, σ2.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .restart) →
+      cancelIpc (Z := Unit) (specPtr t) σ = ({((), σc)}, False) →
+      setThreadState (Z := Unit) (specPtr t) .restart σc = ({((), σ2)}, False) →
       (∀ sc y n, L.mem s2 (scA t) = sc → sc ≠ 0#u64 →
         σ2.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true) ∧
       (L.mem s2 (scA t) ≠ 0#u64 → L.mem s2 (scCoreA (L.mem s2 (scA t))) = L.cpu s2)) :
@@ -196,7 +198,7 @@ theorem restart_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
       H2.toSchedSRN.notReady_bitA ht (by rw [hq2]; exact hq0)
     have hnrel2 : specPtr t ∉ σ2.releaseQueue :=
       (H2.toSchedSRN.relOn ht hon2).1 (by rw [hq2]; exact hr0)
-    obtain ⟨hact, hcpu⟩ := tailS s2 σ2 Q1 R1 H2 ⟨_, h2t, rfl⟩
+    obtain ⟨hact, hcpu⟩ := tailS s2 σ2 Q1 R1 σ1 H2 ⟨_, h2t, rfl⟩ hc1 hsts
     rw [ha]
     refine WP.spec_mono (restartTailA (ar := ar) (a1 := a) H2 T2 ht h2t rfl hon2 (hmbF a) hidle hnqs2 hnrel2
       hact hcpu) ?_
@@ -229,6 +231,40 @@ theorem restart_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
     exact ⟨σ3, hS3, (g1.trans1 g2).trans1 g3,
       frame_of_runA (inferInstance : SPresInst (fl4TcbRestart (Z := Unit) (specPtr t))).pres hS3⟩
 
+
+set_option maxHeartbeats 4000000 in
+/-- **`sched.restart`'s write footprint and spec frame** (module docstring). -/
+theorem restart_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th N E R Bf)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmbF : ∀ a, Fl4MinBudgetAgreeA ar a)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (s : S) (a : A) (σ : State Unit) {stack : U64 → List U64}
+    (H : IpcSchedRelA st Z m κ s σ) (RN : NtfnStateRel N Z.T (L.mem s) σ)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
+    {t : U64} (ht : t ∈ Z.T) {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (hReply : ∀ r', x.tcbState = .blockedOnReply r' → ∃ r ∈ R, specPtr r = r' ∧
+      ∃ xr, σ.kheap r' = some (.reply xr) ∧ xr.replyTcb = some (specPtr t) ∧ ScReplyCovA Z.C m σ r')
+    (hE : ∀ e', epBlocked x.tcbState = some e' → L.mem s (tBlockA t) ∈ E ∧
+      ∃ z, σ.kheap e' = some (.endpoint z) ∧ specPtr t ∈ z.epQueue)
+    (hN : ∀ n', x.tcbState = .blockedOnNotification n' → L.mem s (tBlockA t) ∈ N ∧
+      ∃ z, σ.kheap n' = some (.notification z) ∧ specPtr t ∈ z.ntfnObj.ntfnQueue)
+    (hrep : RepOKA σ (specPtr t))
+    (hon : L.mem s (affA t) = L.cpu s)
+    (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
+    (tailS : ∀ (s2 : S) (σ2 : State Unit) (Q : U64 → U64 → List U64) (RR : U64 → List U64),
+      SchedSRB st { Z with Q := Q, R := RR } m κ s2 σ2 (specPtr t) →
+      (∃ y, σ2.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .restart) →
+      (∀ sc y n, L.mem s2 (scA t) = sc → sc ≠ 0#u64 →
+        σ2.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true) ∧
+      (L.mem s2 (scA t) ≠ 0#u64 → L.mem s2 (scCoreA (L.mem s2 (scA t))) = L.cpu s2)) :
+    sched.restart st ar s a t ⦃ out => ∃ σ',
+      fl4TcbRestart (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
+      WritesIn st s out.1 (fun b => SchedStepNWA (st := st) N E R Z m σ s b ∨ BufW Bf b) ∧
+      SchedFrameA σ σ' ⦄ :=
+  restart_footAtA (st := st) (ar := ar) (κ := κ) hP P hc hmb hmbF hmax htu s a σ H RN HE HS M Y hC0 ht hk hReply hE hN hrep hon hidle (fun s2 σ2 Q RR _ h h' _ _ => tailS s2 σ2 Q RR h h')
 
 end
 end
