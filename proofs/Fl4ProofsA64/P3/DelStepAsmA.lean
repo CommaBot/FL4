@@ -172,7 +172,7 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
     (BufNativeA.stepA J.bufNative bufk)
-    (J.deadExt.stepA HS tw (DeadBackA.of_capTo tc))
+    (J.deadExt.stepA HS tw (vcRunW_keptA J.toJEntTA w) (DeadBackA.of_capTo tc))
     (specFree_stepA J.specFree P D.rel hQ fr HS)
     (J.utBlk.fromA fr)
     (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
@@ -413,7 +413,7 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
     (BufNativeA.stepA J.bufNative bufk)
-    (J.deadExt.stepA HS tw (DeadBackA.of_zombie cov hcap))
+    (J.deadExt.stepA HS tw (vcRunW_keptA J.toJEntTA w) (DeadBackA.of_zombie cov hcap))
     (specFree_stepA J.specFree P D.rel hQ fr HS)
     (J.utBlk.fromA fr)
     (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
@@ -527,7 +527,8 @@ VCPU slot the spec VCPU has no TCB, or another `OS` slot holds a cap naming it. 
 def RvVcA (OS : Set U64) (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     S → A → State Unit → MdbGhostA → U64 → Prop := fun s a σ G x =>
   (∀ v, capA st s x = .Vcpu v →
-    (∀ y, σ.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none) ∨
+    ((∀ y, σ.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none) ∧
+      L.mem s (wa v 24#u64) = 0#u64) ∨
       ∃ w ∈ OS, w ≠ x ∧ capA st s w = .Vcpu v) ∧ Rv s a σ G x
 
 theorem rngKey_replyA (p : U64) (g : Bool) : RngKeyA (.Reply p g) := by
@@ -561,11 +562,12 @@ theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
   have surv : ∀ (k : DKindA) (p y : U64), y ∈ OS → y ≠ cslotAddrA sl → NamesDA k p (capA st s y) →
       DeadA st OS k s' p → False := fun k p y hy ne n d => d y hy (by rw [hcap y hy ne]; exact n)
-  refine J.deadExt.emptyA (G' := remGA G (cslotAddrA sl)) HS tw hcap (fun v _ n d y e => ?_) (fun q _ n d c hc => ?_)
-    (fun i p e n d => ?_) (fun t ht n d => ?_)
+  refine J.deadExt.emptyA (G' := remGA G (cslotAddrA sl)) HS tw (vcRunW_keptA J.toJEntTA w) hcap
+    (fun v _ n d y e => ?_) (fun q _ n d c hc => ?_)
+    (fun i p e n d => ?_) (fun t ht n d => ?_) (fun v _ n d => ?_)
   · have n' : capA st s (cslotAddrA sl) = .Vcpu v := n
     rcases (hRd.2.2 v n').1 v n' with h | ⟨z, hz, ne, ez⟩
-    · exact h y e
+    · exact h.1 y e
     · exact (surv .vcpu v z hz ne ez d).elim
   · obtain ⟨g, n⟩ := n
     by_cases hf : isFinalCap' (absCapA (capA st s (cslotAddrA sl))) σ
@@ -588,6 +590,10 @@ theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
     · obtain ⟨z, hz, ne, nz⟩ := hTh t n
       exact (surv .tcb t z hz ne nz d).elim
     · exact hZT _ hx t j n
+  · have n' : capA st s (cslotAddrA sl) = .Vcpu v := n
+    rcases (hRd.2.2 v n').1 v n' with h | ⟨z, hz, ne, ez⟩
+    · exact h.2
+    · exact (surv .vcpu v z hz ne ez d).elim
 
 set_option maxHeartbeats 1000000 in
 /-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/

@@ -31,7 +31,7 @@ variable (st) in
 /-- **R2 over the slots other than `x`** (A64 P1's `S1aDelPn`), with the key/untyped separation over all slots. -/
 def J7R2xA {A : Type} (ar : machine.Arch A) (n x : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat),
-    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv ∧
+    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s ∧
     ∃ KLv : U64 → Nat, KTab ar Kt KLv ∧ S1aHiK st (OS \ {x}) Kt KLv s
 
 theorem J7LA.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlotA S} {s : S}
@@ -91,9 +91,9 @@ theorem rdXA_of_J7A {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s q
       S1aDelPn st H OS Pt (PoolSet st Pp s) Tb Te Kt Lv Re bits ipa q x) :
     J7LA st (J7R2xA st ar ipa x) Z' H OS q σ' m := by
   refine J7f _ fun Pt Ub vr link R => ?_
-  obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt, KLv, ktK, hik⟩ := R
+  obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, KLv, ktK, hik⟩ := R
   exact ⟨PoolSet st Pp s, Tb, Te, Kt, Lv, Re, bits, pn Pt Ub Pp Tb Hr Te Kt Lv Re bits vr R2,
-    sep.slots fun y hy => Or.inl (caps y hy), kt, KLv, ktK,
+    sep.slots fun y hy => Or.inl (caps y hy), KLv, ktK,
     S1aHiK.keep hik ⟨EdgeKeepOn.ofVsZ R2 (vz Pt Ub Pp Tb Hr Te Kt Lv Re bits vr link R2),
       fun y hy R m a c => ⟨y, hy.1, m, a, by rwa [caps y hy.1] at c⟩⟩⟩
 
