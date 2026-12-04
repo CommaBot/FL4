@@ -161,8 +161,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s s' : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 1000000 in
-/-- `of_ntfnQuietA` for any new notification object with an empty queue. -/
-theorem JStage3A.of_ntfnObjA
+/-- **What a write of a notification object keeps**, before the P1 facts at the end state. -/
+theorem JStage3A.ntfnObj_factsA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
@@ -172,14 +172,17 @@ theorem JStage3A.of_ntfnObjA
     (hq : ∀ q, x.ntfnObj ≠ .waitingNtfn q) {x' : Notification} (hsub : x'.ntfnObj.ntfnQueue = [])
     (hbt : x'.ntfnBoundTcb = x.ntfnBoundTcb) (hsc : x'.ntfnSc = x.ntfnSc)
     (w : WritesIn st s s' (NObjW p))
-    (R' : NtfnStateRel N Z.T (L.mem s') (updK σ (specPtr p) (.notification x')))
-    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
-    (rv : RunVcpuInv st Z.T s')
-    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
-    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
-    (j7 : J7A st (J7R2A st ar nA) Z H OS s' (updK σ (specPtr p) (.notification x')) m) :
-    ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-      (J7A st (J7R2A st ar nA)) s' a (updK σ (specPtr p) (.notification x')) m := by
+    (R' : NtfnStateRel N Z.T (L.mem s') (updK σ (specPtr p) (.notification x'))) :
+    (∃ Q Rl, SchedSRA st { Z with Q := Q, R := Rl } m κ s' (updK σ (specPtr p) (.notification x'))) ∧
+    SpecSchedA σ (updK σ (specPtr p) (.notification x')) ∧ SSzA σ (updK σ (specPtr p) (.notification x')) ∧
+    QKeepA σ (updK σ (specPtr p) (.notification x')) ∧
+    EpStateRel Z.T E Rp Bf (L.mem s') (updK σ (specPtr p) (.notification x')) ∧
+    ReplyStackRelA (L.mem s') Rp Z.C (updK σ (specPtr p) (.notification x')) (scNameA m) stack ∧
+    IpcKeepA σ (updK σ (specPtr p) (.notification x')) ∧
+    (∀ t ∈ Z.T, ∀ O : U64, O.val < 4096 → O.val % 8 = 0 → L.mem s' (wa t O) = L.mem s (wa t O)) ∧
+    SInvXA (updK σ (specPtr p) (.notification x')) m n ∧ SIdleA (updK σ (specPtr p) (.notification x')) m n ∧
+    BlkQueuedA Z.T E N (L.mem s') (updK σ (specPtr p) (.notification x')) ∧
+    SchedValidA (updK σ (specPtr p) (.notification x')) := by
   set o : KernelObject := .notification x' with ho
   set σ' := updK σ (specPtr p) o with hσ'
   have P := J.iplaced
@@ -198,8 +201,6 @@ theorem JStage3A.of_ntfnObjA
         exact absurd (Option.some.inj h).symm (ne _)
       · rwa [same q e] at h
   have inP : ∀ b : U64, NObjW p b → p.val ≤ b.val ∧ b.val < p.val + 64 := fun b h => ⟨h.1, by unfold NObjW at h; omega⟩
-  have wN : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) :=
-    w.mono fun b h => Or.inr (Or.inl ⟨p, hp, inP b h⟩)
   have HS : SpecSchedA σ σ' :=
     { kh := fun q => by
         by_cases e : q = specPtr p
@@ -330,8 +331,35 @@ theorem JStage3A.of_ntfnObjA
     (fun q y k h => keepK q _ h (fun _ e => by cases e))
     (fun t y h => ⟨y, keepK t _ h (fun _ e => by cases e), rfl⟩)
     (fun t y h => ⟨y, backK t _ h (fun _ e => by cases e), rfl, rfl⟩)
+  exact ⟨⟨Q, Rl, sr⟩, HS, SSz, QKeepA.upd hk (QObjA.ofNtfn (hsub ▸ List.nil_sublist _)), ep, reply, K, tcbW, sinv,
+    sidle, blkQ, sv⟩
+
+set_option maxHeartbeats 1000000 in
+/-- `of_ntfnQuietA` for any new notification object with an empty queue. -/
+theorem JStage3A.of_ntfnObjA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hq : ∀ q, x.ntfnObj ≠ .waitingNtfn q) {x' : Notification} (hsub : x'.ntfnObj.ntfnQueue = [])
+    (hbt : x'.ntfnBoundTcb = x.ntfnBoundTcb) (hsc : x'.ntfnSc = x.ntfnSc)
+    (w : WritesIn st s s' (NObjW p))
+    (R' : NtfnStateRel N Z.T (L.mem s') (updK σ (specPtr p) (.notification x')))
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (rv : RunVcpuInv st Z.T s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' (updK σ (specPtr p) (.notification x')) m) :
+    ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s' a (updK σ (specPtr p) (.notification x')) m := by
+  obtain ⟨⟨Q, Rl, sr⟩, HS, SSz, Qk, ep, reply, K, tcbW, sinv, sidle, blkQ, sv⟩ :=
+    J.ntfnObj_factsA hc hmb hmax htu hp hk hq hsub hbt hsc w R'
+  have wN : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) :=
+    w.mono fun b h => Or.inr (Or.inl ⟨p, hp, h.1, by unfold NObjW at h; omega⟩)
   refine ⟨Q, Rl, ?_⟩
-  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz (QKeepA.upd hk (QObjA.ofNtfn (hsub ▸ List.nil_sublist _))) rfl (fun _ _ => rfl)
+  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk rfl (fun _ _ => rfl)
     bxi sysl symL userOK j7 sr ep R' reply K
     (fun t ht O h h8 => tcbW t ht O (by omega) h8)
     sinv sidle rv blkQ sv
