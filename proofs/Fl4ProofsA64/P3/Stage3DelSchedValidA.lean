@@ -332,6 +332,167 @@ theorem cancelAllSignals_fia (n : ObjRef) :
     | idleNtfn => exact HT.pure () (fun σ h => h.1)
     | activeNtfn _ => exact HT.pure () (fun σ h => h.1)
 
+
+/-! ## The IPC restarts and the endpoint hooks -/
+
+structure FrameOK (R : State Unit → Prop) : Prop where
+  keep : ∀ σ σ', TKeepA σ σ' → R σ → R σ'
+  tcb : ∀ σ p x x', σ.kheap p = some (.tcb x) → x'.tcbSchedContext = x.tcbSchedContext → R σ →
+    R { σ with kheap := Function.update σ.kheap p (some (.tcb x')) }
+  act : ∀ σ a, R σ → R { σ with schedulerAction := a }
+
+theorem FrameOK.bas (S : List ObjRef) : FrameOK (BAs S) :=
+  ⟨fun _ _ k h => h.ofTKeep k, fun _ _ _ _ hx h1 h => h.tcbUpd hx h1, fun _ a h => h.act a⟩
+
+instance (r : ObjRef) (u : (Option ObjRef → Option ObjRef) → Reply → Reply) (v : Option ObjRef) :
+    TPresInst (setReplyObjRef (Z := Unit) u r v) :=
+  ⟨by
+    unfold setReplyObjRef updateSkObjRef
+    exact PresR.bind (getSimpleKo_tpres _ _) fun _ => setSimpleKo_tpres _ nsko_reply _ _⟩
+
+theorem replyUnlinkTcb_fia (t r : ObjRef) (R : State Unit → Prop) (F : FrameOK R) :
+    HT (fun σ => FIA σ ∧ R σ) (replyUnlinkTcb (Z := Unit) t r) (fun _ σ => FIA σ ∧ R σ) := by
+  unfold replyUnlinkTcb
+  have tp : ∀ {β : Type} {m : SMonad Unit β}, TPres m →
+      HT (fun σ => FIA σ ∧ R σ) m (fun _ σ => FIA σ ∧ R σ) := fun h => HT.ofTPres h R F.keep
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ) (tp (by tpres)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ) (tp (by tpres)) fun _ => ?_
+  exact setThreadState_fia t .inactive rfl R F.tcb F.act
+
+/-- The restart sequence of `restart_thread_if_no_fault`'s fault-free arm. -/
+theorem restartSeq_fia (t : ObjRef) (S : List ObjRef) :
+    HT (fun σ => FIA σ ∧ BAs (t :: S) σ)
+      (do setThreadState (Z := Unit) t .restart
+          let scOpt ← getTcbObjRef Tcb.tcbSchedContext t
+          ifSporadicCurScAssertRefillUnblockCheck scOpt
+          possibleSwitchTo t)
+      (fun _ σ => FIA σ ∧ BAs S σ) := by
+  have hR : ∀ σ σ', TKeepA σ σ' → BAs (t :: S) σ → BAs (t :: S) σ' := fun _ _ k h => h.ofTKeep k
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ)
+    (setThreadState_fia t .restart rfl (BAs (t :: S)) (fun σ p x x' hx h1 h => h.tcbUpd hx h1)
+      (fun σ a h => h.act a)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ)
+    (HT.ofTPres (by unfold getTcbObjRef; tpres) _ hR) fun scOpt => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (refillCheck_fia scOpt _ hR) fun _ => ?_
+  exact HT.mono (possibleSwitchTo_fia' t (BAs S) (fun σ f h => h.queue f) (fun σ a h => h.act a))
+    (fun σ h => ⟨h.1, fun x sc hx hs => h.2 t (List.mem_cons_self ..) x sc hx hs, h.2.tail⟩) (fun _ _ h => h)
+
+theorem restartThreadIfNoFault_fia (t : ObjRef) (S : List ObjRef) :
+    HT (fun σ => FIA σ ∧ BAs (t :: S) σ) (restartThreadIfNoFault (Z := Unit) t)
+      (fun _ σ => FIA σ ∧ BAs S σ) := by
+  unfold restartThreadIfNoFault
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ)
+    (HT.ofTPres (by tpres) _ (FrameOK.bas _).keep) fun fault => ?_
+  refine HT.ite (fun _ => restartSeq_fia t S) (fun _ => ?_)
+  exact HT.mono (setThreadState_fia t .inactive rfl (BAs (t :: S)) (FrameOK.bas _).tcb (FrameOK.bas _).act)
+    (fun σ h => h) (fun _ σ h => ⟨h.1, h.2.tail⟩)
+
+theorem removeEp_fia (t ep : ObjRef) (S : List ObjRef) :
+    HT (fun σ => FIA σ ∧ BAs (t :: S) σ) (removeAndRestartEpQueuedThread (Z := Unit) t ep)
+      (fun _ σ => FIA σ ∧ BAs S σ) := by
+  unfold removeAndRestartEpQueuedThread
+  have F := FrameOK.bas (t :: S)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (tcbEpDequeue_fia t ep _ F.keep) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (HT.ofTPres (by tpres) _ F.keep) fun st => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (HT.ofTPres (by tpres) _ F.keep) fun replyOpt => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) ?_ fun _ => restartThreadIfNoFault_fia t S
+  cases replyOpt with
+  | none => exact HT.ofTPres (PresR.pure _) _ F.keep
+  | some r => exact replyUnlinkTcb_fia t r _ F
+
+
+
+theorem partialInv_ep {kobj : KernelObject} {e : Endpoint}
+    (he : partialInv KernelObject.endpoint kobj = some e) : KernelObject.endpoint e = kobj := by
+  unfold partialInv at he
+  by_cases hu : ∃! y, KernelObject.endpoint y = kobj
+  · rw [if_pos hu] at he
+    have := Option.some.inj he
+    unfold The at this
+    rw [dif_pos hu] at this
+    rw [← this]; exact (Classical.choose_spec hu).1
+  · rw [if_neg hu] at he; cases he
+
+theorem getEndpoint_mem {σ : State Unit} {n : ObjRef} {r : Endpoint × State Unit}
+    (h : r ∈ (getEndpoint (Z := Unit) n σ).1) : σ.kheap n = some (.endpoint r.1) ∧ r.2 = σ := by
+  unfold getEndpoint getSimpleKo at h
+  obtain ⟨y1, hy1, h1⟩ := mem_bindA.1 h
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap n) σ).1 := hy1
+  cases hk : σ.kheap n with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    obtain ⟨y2, hy2, h2⟩ := mem_bindA.1 h1
+    obtain ⟨hP2, rfl⟩ := hy2
+    cases hp : partialInv KernelObject.endpoint ko with
+    | none => rw [hp] at h2; exact absurd h2 (Set.notMem_empty _)
+    | some e =>
+      rw [hp] at h2
+      have e2 : r = (e, σ) := h2
+      subst e2
+      exact ⟨by rw [partialInv_ep hp], rfl⟩
+
+/-- **`cancelAllIpc` keeps `FIA`**, given that the bound SCs of the endpoint's queue are active. -/
+theorem cancelAllIpc_fia (ep : ObjRef) :
+    HT (fun σ => FIA σ ∧ ∀ x, σ.kheap ep = some (.endpoint x) → BAs x.epQueue σ)
+      (cancelAllIpc (Z := Unit) ep) (fun _ σ => FIA σ) := by
+  unfold cancelAllIpc
+  refine HT.bind (Q := fun e σ => FIA σ ∧ BAs e.epQueue σ) ?_ fun e => ?_
+  · intro σ hσ r hr
+    obtain ⟨hk, hs⟩ := getEndpoint_mem hr
+    obtain ⟨a, s'⟩ := r
+    simp only at hk hs ⊢
+    subst hs
+    exact ⟨hσ.1, hσ.2 a hk⟩
+  · have main : ∀ q : List ObjRef, HT (fun σ => FIA σ ∧ BAs q σ)
+        (do let queue ← (pure q : SMonad Unit (List ObjRef))
+            NonDet.mapMx (fun t => removeAndRestartEpQueuedThread (Z := Unit) t ep) queue
+            rescheduleRequired) (fun _ σ => FIA σ) := fun q =>
+      HT.bind (Q := fun r σ => FIA σ ∧ BAs r σ) (HT.pure q fun σ h => h) fun queue =>
+      HT.bind (Q := fun _ σ => FIA σ ∧ BAs [] σ)
+        (HT.mapMx (fun l σ => FIA σ ∧ BAs l σ) (fun a l => removeEp_fia a ep l) queue) fun _ =>
+        HT.mono (resched_fia (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial))
+          (fun σ h => ⟨h.1, trivial⟩) (fun _ _ h => h.1)
+    cases e with
+    | idleEP => exact HT.pure () (fun σ h => h.1)
+    | sendEP q => exact HT.mono (main q) (fun σ h => h) (fun _ _ h => h)
+    | recvEP q => exact HT.mono (main q) (fun σ h => h) (fun _ _ h => h)
+
+theorem removeBadged_fia (t ep : ObjRef) (badge : Badge) (S : List ObjRef) :
+    HT (fun σ => FIA σ ∧ BAs (t :: S) σ) (removeAndRestartBadgedThread (Z := Unit) t ep badge)
+      (fun _ σ => FIA σ ∧ BAs S σ) := by
+  unfold removeAndRestartBadgedThread
+  have F := FrameOK.bas (t :: S)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (HT.ofTPres (by tpres) _ F.keep) fun st => ?_
+  refine HT.when (fun _ => ?_) (fun _ σ h => ⟨h.1, h.2.tail⟩)
+  exact HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (tcbEpDequeue_fia t ep _ F.keep) fun _ =>
+    restartThreadIfNoFault_fia t S
+
+theorem cancelBadgedSends_fia (ep : ObjRef) (badge : Badge) :
+    HT (fun σ => FIA σ ∧ ∀ x, σ.kheap ep = some (.endpoint x) → BAs x.epQueue σ)
+      (cancelBadgedSends (Z := Unit) ep badge) (fun _ σ => FIA σ) := by
+  unfold cancelBadgedSends
+  refine HT.bind (Q := fun e σ => FIA σ ∧ BAs e.epQueue σ) ?_ fun e => ?_
+  · intro σ hσ r hr
+    obtain ⟨hk, hs⟩ := getEndpoint_mem hr
+    obtain ⟨a, s'⟩ := r
+    simp only at hk hs ⊢
+    subst hs
+    exact ⟨hσ.1, hσ.2 a hk⟩
+  · cases e with
+    | sendEP q =>
+      exact HT.bind (Q := fun _ σ => FIA σ ∧ BAs [] σ)
+        (HT.mapMx (fun l σ => FIA σ ∧ BAs l σ) (fun a l => removeBadged_fia a ep badge l) q) fun _ =>
+        HT.mono (resched_fia (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial))
+          (fun σ h => ⟨h.1, trivial⟩) (fun _ _ h => h.1)
+    | idleEP => exact HT.pure () (fun σ h => h.1)
+    | recvEP q => exact HT.pure () (fun σ h => h.1)
+
 end
 
 end Fl4ProofsA64.P3.Sched
