@@ -763,7 +763,7 @@ theorem VcpuXferStateA.enter_run_vm {AR : A → HwRootA → Prop} {Z : XSetsA}
       (fun e => X.vcpu.place.disj_ub _ (hvc_page 32#u64 (by decide) (by decide)) (e ▸ hb))
       (fun e => X.vcpu.place.disj_ub _ (hvc_page 40#u64 (by decide) (by decide)) (e ▸ hb))
       (fun e => X.fmem.disj_tcb b hb ct hct 3672#u64 (by decide) (by rw [← runVcpuA_eq]; exact e)))
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     rfl rfl ⟨rfl, rfl⟩
     (fun p hpv hpt => by rw [updKSc_other _ (hpt ct hct).symm, updKSc_other _ (hpv vc hvc).symm])
     (fun t ht x hkx => by
@@ -912,7 +912,7 @@ theorem VcpuXferStateA.enter_run_vm {AR : A → HwRootA → Prop} {Z : XSetsA}
       scOff := h0.scOff }
   have hIrq5 : IrqRelA (L.mem s5) (L.ksb s5) σ5 := by
     have h0 : IrqRelA (L.mem s4) (L.ksb s4) σ5 :=
-      hJ4.irq.of_spec ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      hJ4.irq.of_spec ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     exact {
       st := fun i hi => by
         rw [hksb5, ← hksb4]

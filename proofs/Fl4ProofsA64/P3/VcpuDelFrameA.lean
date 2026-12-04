@@ -201,6 +201,8 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
   vcur : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu
   timeS : σ'.machineState.timeState = σ.machineState.timeState
   lastT : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
+  /-- (record edit #8b-B1) -/
+  domS : σ'.domainStartIndex = σ.domainStartIndex
   kh : ∀ p, σ'.kheap p = σ.kheap p ∨
     (∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ TcbKeepFieldsA x x') ∨
     (∃ v v', σ.kheap p = some (.archObj (.vcpu v)) ∧ σ'.kheap p = some (.archObj (.vcpu v')) ∧
@@ -212,9 +214,12 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
     σ'.machineState.underlyingMemory a ≠ σ.machineState.underlyingMemory a →
     ∃ p bits, H p = some (.other bits) ∧ p.val ≤ (fl4Ptr a).val ∧ (fl4Ptr a).val < p.val + 2 ^ bits
 
+theorem VcpuSpecStepA.domk {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ') : DomKeepA σ σ' :=
+  ⟨HS.domI, HS.domS, HS.domL⟩
+
 /-- (record edit #8c) A VCPU / TCB-register spec step keeps priorities, the IPC queues, the SCs and the replies. -/
 theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ') : QKeepA σ σ' := by
-  refine ⟨fun t y hy => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_, fun p y hp => ?_⟩
+  refine ⟨fun t y hy => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_, fun p y hp => ?_, HS.domk⟩
   · rcases HS.kh t with e | ⟨x, x', h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
     · exact ⟨y, by rw [← e]; exact hy, rfl⟩
     · rw [hy] at h2; cases h2; exact ⟨x, h1, hkf.prio⟩
@@ -237,7 +242,7 @@ theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : Vc
     · rw [hp] at h2; cases h2
 
 theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) : VcpuSpecStepA H σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
 
 theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
@@ -1536,6 +1541,16 @@ theorem JStage3TA.of_vcpuStepA
       vsOk := vsOk'
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vcpuStepA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vcpuStepA HS)
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hal hd => by
+        obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit
+        have h8 : o.val % 8 = 0 := by
+          have hka := J.j.1.ksbAl
+          have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+          have ev : (wa (L.ksb s) o).val = (L.ksb s).val + o.val := by
+            rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+          have hb : b.val % 8 = 0 := hal
+          rw [← eo, ev] at hb; omega
+        rw [← eo]; exact ksK o (by omega) h8)
       bufVs := by rw [hk, utVsEq]; exact J.bufVs
       bufAl := fun t ht y hy => by
         rcases HS.kh (specPtr t) with e | ⟨x0, x1, h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
