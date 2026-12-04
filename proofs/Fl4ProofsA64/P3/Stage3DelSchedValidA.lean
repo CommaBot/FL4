@@ -145,6 +145,193 @@ theorem setThreadState_fia (r : ObjRef) (ts : ThreadState) (hts : BlockedTsA ts 
     refine HT.bind (Q := fun _ σ => FIA σ ∧ R σ) (HT.gets _ fun σ hσ => hσ) fun sched => ?_
     exact HT.when (fun _ => HT.setAct .chooseNewThread (by intro e; cases e) R hA) (fun _ σ hσ => hσ)
 
+
+/-! ## Endpoint/notification/reply writes and reads keep `TKeepA` -/
+
+theorem nsko_ntfn (e : Notification) : NSKo (.notification e) := by
+  unfold NSKo; exact ⟨fun x h => (by cases h), fun y n h => (by cases h)⟩
+theorem nsko_ep (e : Endpoint) : NSKo (.endpoint e) := by
+  unfold NSKo; exact ⟨fun x h => (by cases h), fun y n h => (by cases h)⟩
+theorem nsko_reply (e : Reply) : NSKo (.reply e) := by
+  unfold NSKo; exact ⟨fun x h => (by cases h), fun y n h => (by cases h)⟩
+
+theorem setSimpleKo_tpres {α : Type} [Nonempty α] (f : α → KernelObject) (hf : ∀ e, NSKo (f e)) (p : ObjRef)
+    (e : α) : TPres (setSimpleKo (Z := Unit) f p e) := by
+  intro σ r hr
+  unfold setSimpleKo at hr
+  obtain ⟨y1, hy1, h1⟩ := mem_bindA.1 hr
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap p) σ).1 := hy1
+  cases hk : σ.kheap p with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    obtain ⟨y2, hy2, h2⟩ := mem_bindA.1 h1
+    obtain ⟨hP2, rfl⟩ := hy2
+    obtain ⟨y3, hy3, h3⟩ := mem_bindA.1 h2
+    obtain ⟨hP3, rfl⟩ := hy3
+    obtain ⟨ko', hko, hr2⟩ := setObject_memA h3
+    have hns : NSKo ko := by
+      unfold partialInv at hP3
+      by_cases hu : ∃! y, f y = ko
+      · obtain ⟨y, hy, _⟩ := hu
+        rw [← hy]; exact hf y
+      · rw [if_neg hu] at hP3; exact absurd rfl hP3
+    rw [hr2]
+    exact setNS_tkeep hk hns (hf e)
+
+theorem getSimpleKo_tpres {α : Type} [Nonempty α] (f : α → KernelObject) (p : ObjRef) :
+    TPres (getSimpleKo (Z := Unit) f p) := by
+  unfold getSimpleKo
+  refine PresR.bind TPresInst.pres (fun kobj => ?_)
+  refine PresR.bind TPresInst.pres (fun _ => ?_)
+  cases partialInv f kobj with
+  | some e => exact PresR.pure e
+  | none => exact PresR.fail
+
+instance (p : ObjRef) : TPresInst (getNotification (Z := Unit) p) := ⟨getSimpleKo_tpres _ p⟩
+instance (p : ObjRef) : TPresInst (getEndpoint (Z := Unit) p) := ⟨getSimpleKo_tpres _ p⟩
+instance (p : ObjRef) : TPresInst (getReply (Z := Unit) p) := ⟨getSimpleKo_tpres _ p⟩
+instance (p : ObjRef) (e : Notification) : TPresInst (setNotification (Z := Unit) p e) :=
+  ⟨setSimpleKo_tpres _ nsko_ntfn p e⟩
+instance (p : ObjRef) (e : Endpoint) : TPresInst (setEndpoint (Z := Unit) p e) :=
+  ⟨setSimpleKo_tpres _ nsko_ep p e⟩
+instance (p : ObjRef) (e : Reply) : TPresInst (setReply (Z := Unit) p e) :=
+  ⟨setSimpleKo_tpres _ nsko_reply p e⟩
+
+theorem HT.ofTPres {α : Type} {m : SMonad Unit α} (h : TPres m) (R : State Unit → Prop)
+    (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ R σ) m (fun _ σ => FIA σ ∧ R σ) :=
+  fun σ hσ r hr => ⟨hσ.1.ofTKeep (h σ r hr), hR _ _ (h σ r hr) hσ.2⟩
+
+theorem tcbNtfnDequeue_fia (t n : ObjRef) (R : State Unit → Prop) (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ R σ) (tcbNtfnDequeue (Z := Unit) t n) (fun _ σ => FIA σ ∧ R σ) :=
+  HT.ofTPres (by unfold tcbNtfnDequeue; tpres) R hR
+
+theorem tcbEpDequeue_fia (t n : ObjRef) (R : State Unit → Prop) (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ R σ) (tcbEpDequeue (Z := Unit) t n) (fun _ σ => FIA σ ∧ R σ) :=
+  HT.ofTPres (by unfold tcbEpDequeue; tpres) R hR
+
+instance (p : ObjRef) : TPresInst (refillPopHead (Z := Unit) p) := ⟨by unfold refillPopHead; tpres⟩
+instance (p : ObjRef) (f : Refill → Refill) : TPresInst (updateRefillHd (Z := Unit) p f) :=
+  ⟨by unfold updateRefillHd; tpres⟩
+instance (p : ObjRef) : TPresInst (mergeOverlappingRefills (Z := Unit) p) :=
+  ⟨by unfold mergeOverlappingRefills; tpres⟩
+instance (p : ObjRef) : TPresInst (refillHeadOverlappingLoop (Z := Unit) p) :=
+  ⟨by unfold refillHeadOverlappingLoop; tpres⟩
+instance (p : ObjRef) : TPresInst (refillUnblockCheck (Z := Unit) p) :=
+  ⟨by unfold refillUnblockCheck; tpres⟩
+
+theorem refillCheck_fia (scOpt : Option ObjRef) (R : State Unit → Prop) (hR : ∀ σ σ', TKeepA σ σ' → R σ → R σ') :
+    HT (fun σ => FIA σ ∧ R σ) (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt)
+      (fun _ σ => FIA σ ∧ R σ) :=
+  HT.ofTPres (by unfold ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck; tpres) R hR
+
+/-! ## `BAs` across a TCB replacement with the same SC -/
+
+theorem actTcb_upd {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p = some (.tcb x))
+    (h1 : x'.tcbSchedContext = x.tcbSchedContext) {u : ObjRef} (h : ActTcbA σ u) :
+    ActTcbA { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } u := by
+  obtain ⟨z, sc, e, es, y, k, ey, ea⟩ := h
+  have hne : sc ≠ p := fun h => by subst h; rw [hx] at ey; cases ey
+  by_cases hu : u = p
+  · subst hu
+    rw [hx] at e
+    have hz := Option.some.inj e
+    injection hz with hz
+    subst hz
+    exact ⟨x', sc, by simp, h1.trans es, y, k, by simp [Function.update_of_ne hne, ey], ea⟩
+  · exact ⟨z, sc, by simp [Function.update_of_ne hu, e], es, y, k, by simp [Function.update_of_ne hne, ey], ea⟩
+
+theorem BAs.tcbUpd {S : List ObjRef} {σ : State Unit} {p : ObjRef} {x x' : Tcb} (h : BAs S σ)
+    (hx : σ.kheap p = some (.tcb x)) (h1 : x'.tcbSchedContext = x.tcbSchedContext) :
+    BAs S { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  intro u hu z sc e hs
+  by_cases hup : u = p
+  · subst hup
+    have hz : x' = z := by simpa using e
+    subst hz
+    exact actTcb_upd hx h1 (h u hu x sc hx (by rw [← h1]; exact hs))
+  · have e' : σ.kheap u = some (.tcb z) := by simpa [Function.update_of_ne hup] using e
+    exact actTcb_upd hx h1 (h u hu z sc e' hs)
+
+/-- `removeAndRestartNtfnQueuedThread`'s per-thread step keeps `FIA` and the bound-SC activity of the rest. -/
+theorem removeNtfn_fia (t n : ObjRef) (S : List ObjRef) :
+    HT (fun σ => FIA σ ∧ BAs (t :: S) σ) (removeAndRestartNtfnQueuedThread (Z := Unit) t n)
+      (fun _ σ => FIA σ ∧ BAs S σ) := by
+  unfold removeAndRestartNtfnQueuedThread
+  have hR : ∀ σ σ', TKeepA σ σ' → BAs (t :: S) σ → BAs (t :: S) σ' := fun _ _ k h => h.ofTKeep k
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (tcbNtfnDequeue_fia t n _ hR) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ)
+    (setThreadState_fia t .restart rfl (BAs (t :: S)) (fun σ p x x' hx h1 h => h.tcbUpd hx h1)
+      (fun σ a h => h.act a)) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ)
+    (HT.mono (P := fun σ => FIA σ ∧ BAs (t :: S) σ) (m := getTcbObjRef (Z := Unit) Tcb.tcbSchedContext t)
+      (HT.ofTPres (by unfold getTcbObjRef; tpres) _ hR) (fun σ h => h) (fun _ _ h => h)) fun scOpt => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs (t :: S) σ) (refillCheck_fia scOpt _ hR) fun _ => ?_
+  exact HT.mono (possibleSwitchTo_fia' t (BAs S) (fun σ f h => h.queue f) (fun σ a h => h.act a))
+    (fun σ h => ⟨h.1, fun x sc hx hs => h.2 t (List.mem_cons_self ..) x sc hx hs, h.2.tail⟩) (fun _ _ h => h)
+
+
+
+theorem partialInv_ntfn {kobj : KernelObject} {e : Notification}
+    (he : partialInv KernelObject.notification kobj = some e) : KernelObject.notification e = kobj := by
+  unfold partialInv at he
+  by_cases hu : ∃! y, KernelObject.notification y = kobj
+  · rw [if_pos hu] at he
+    have := Option.some.inj he
+    unfold The at this
+    rw [dif_pos hu] at this
+    rw [← this]; exact (Classical.choose_spec hu).1
+  · rw [if_neg hu] at he; cases he
+
+/-- `getNotification` returns the stored notification and leaves the state alone. -/
+theorem getNotification_mem {σ : State Unit} {n : ObjRef} {r : Notification × State Unit}
+    (h : r ∈ (getNotification (Z := Unit) n σ).1) : σ.kheap n = some (.notification r.1) ∧ r.2 = σ := by
+  unfold getNotification getSimpleKo at h
+  obtain ⟨y1, hy1, h1⟩ := mem_bindA.1 h
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap n) σ).1 := hy1
+  cases hk : σ.kheap n with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    obtain ⟨y2, hy2, h2⟩ := mem_bindA.1 h1
+    obtain ⟨hP2, rfl⟩ := hy2
+    cases hp : partialInv KernelObject.notification ko with
+    | none => rw [hp] at h2; exact absurd h2 (Set.notMem_empty _)
+    | some e =>
+      rw [hp] at h2
+      have e2 : r = (e, σ) := h2
+      subst e2
+      exact ⟨by rw [partialInv_ntfn hp], rfl⟩
+
+/-- **`cancelAllSignals` keeps `FIA`**, given that the bound SCs of the waiting queue are active. -/
+theorem cancelAllSignals_fia (n : ObjRef) :
+    HT (fun σ => FIA σ ∧ ∀ x q, σ.kheap n = some (.notification x) → x.ntfnObj = .waitingNtfn q → BAs q σ)
+      (cancelAllSignals (Z := Unit) n) (fun _ σ => FIA σ) := by
+  unfold cancelAllSignals
+  refine HT.bind (Q := fun nt σ => FIA σ ∧ ∀ q, nt.ntfnObj = .waitingNtfn q → BAs q σ) ?_ fun nt => ?_
+  · intro σ hσ r hr
+    obtain ⟨hk, hs⟩ := getNotification_mem hr
+    obtain ⟨a, s'⟩ := r
+    simp only at hk hs ⊢
+    subst hs
+    exact ⟨hσ.1, fun q hq => hσ.2 a q hk hq⟩
+  · rcases nt with ⟨o, b, s⟩
+    cases o with
+    | waitingNtfn q =>
+      dsimp only
+      refine HT.bind (Q := fun _ σ => FIA σ ∧ BAs [] σ)
+        (HT.mono (HT.mapMx (fun l σ => FIA σ ∧ BAs l σ) (fun a l => removeNtfn_fia a n l) q)
+          (fun σ h => ⟨h.1, h.2 q rfl⟩) (fun _ _ h => h)) fun _ => ?_
+      exact HT.mono (resched_fia (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial))
+        (fun σ h => ⟨h.1, trivial⟩) (fun _ _ h => h.1)
+    | idleNtfn => exact HT.pure () (fun σ h => h.1)
+    | activeNtfn _ => exact HT.pure () (fun σ h => h.1)
+
 end
 
 end Fl4ProofsA64.P3.Sched
