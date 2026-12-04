@@ -157,6 +157,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (jx : JAtZAX (L := L) AR { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } s' a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb' Lv' ia ie s')
     (vsOk' : UtVsOkA st H OS Z.V Pp Tb' Lv' s')
+    (bufVs' : ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb' Lv' s') b)
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sinv : SInvXA σ' m n)
@@ -467,6 +468,9 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       userFr := userFr
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q ((QKeepA.of_slotA HS1).trans (QKeepA.of_vsA HS2))
+      activeReplyScs := J.activeReplyScs.of_q ((QKeepA.of_slotA HS1).trans (QKeepA.of_vsA HS2))
+      bufVs := bufVs'
       j5 := j5
       j7 := j7 }
 
@@ -492,6 +496,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s')
     (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
+    (bufVs' : ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb Lv s') b)
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sinv : SInvXA σ' m n)
@@ -541,7 +546,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hN := hN)
     (jx := jx)
     (sys := sys)
-    (vsOk' := vsOk')
+    (vsOk' := vsOk') (bufVs' := bufVs')
     (sq := sq)
     (poolOff := poolOff)
     (sinv := sinv)

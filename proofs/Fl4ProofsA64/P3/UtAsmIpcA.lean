@@ -64,6 +64,7 @@ structure UtAsmIpcInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (
   affinity : ∀ t c, m'.tcbAffinity t = some c → m.tcbAffinity t = some c ∨ c = 0
   newTcbState : ∀ x, d = .tcb x → x.tcbState ≠ .idleThreadState
   newScInactive : ∀ y k, d = .schedContext y k → Fl4SpecA64.scActive y = false
+  newScNoRep : ∀ y k, d = .schedContext y k → y.scReplies = []
   newScName : ∀ p, P p → ∀ x k, d = .schedContext x k → ∃ c ∈ Cn, p = scNameA m c
   irq : SpecIrqA σ'
   heapN : ∀ q, H' q = some .ntfn → H q = some .ntfn ∨ q ∈ Nn
@@ -89,6 +90,61 @@ structure UtAsmIpcOutA (st : machine.Store S) [L : LawfulStore st] (T C : Set U6
   mcp : McpRelA T (L.mem s') σ'
   yieldRel : YieldRelA T C m' (L.mem s') σ'
   sinv : SInvXA σ' m' n
+  ipcSorted : IpcSortedA (specPtr '' E) (specPtr '' N) σ'
+  activeReplyScs : ActRepA σ'
+
+/-- **`ipcSorted` across a creation**: the old queues hold old threads, the new endpoints and notifications are
+idle. -/
+theorem utRt_ipcSortedA {T : Set U64} (O : UtNewObjA σ σ' P d) (h : IpcSortedA (specPtr '' E) (specPtr '' N) σ)
+    (He : EpStateRel T E Rp Bf (L.mem s) σ) (Hn : NtfnStateRel N T (L.mem s) σ) {En Nn : Set U64}
+    (nE : ∀ e ∈ En, σ'.kheap (specPtr e) = some (.endpoint defaultEp))
+    (nN : ∀ r ∈ Nn, σ'.kheap (specPtr r) = some (.notification defaultNotification)) :
+    IpcSortedA (specPtr '' (E ∪ En)) (specPtr '' (N ∪ Nn)) σ' := by
+  have mono : ∀ q : List ObjRef, (∀ a ∈ q, ∃ t ∈ T, a = specPtr t) → PrioSortedA σ q → PrioSortedA σ' q := by
+    intro q hm hq
+    refine hq.imp_of_mem fun {a b} ha hb hab x y hx hy => ?_
+    have old : ∀ c ∈ q, ∀ w, σ'.kheap c = some (.tcb w) → σ.kheap c = some (.tcb w) := fun c hc w hw => by
+      obtain ⟨t, ht, rfl⟩ := hm c hc
+      obtain ⟨z, hz, -⟩ := He.tcb t ht
+      rw [(O.keep _ _ hz (fun _ _ e => by cases e)).symm.trans hw] at hz
+      exact hz
+    exact hab x y (old a ha x hx) (old b hb y hy)
+  have mm : ∀ xs : List U64, (∀ t ∈ xs, t ∈ T) → ∀ a ∈ xs.map specPtr, ∃ t ∈ T, a = specPtr t := fun xs h a ha => by
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 ha
+    exact ⟨t, h t ht, rfl⟩
+  refine ⟨?_, ?_⟩
+  · rintro p ⟨e, he | he, rfl⟩ x' hx'
+    · obtain ⟨x, hx, rel⟩ := He.ep e he
+      have := (O.keep _ _ hx (fun _ _ e => by cases e)).symm.trans hx'
+      cases this
+      refine mono _ ?_ (h.1 _ ⟨e, he, rfl⟩ _ hx)
+      cases x' with
+      | idleEP => exact fun _ ha => absurd ha (by simp [Endpoint.epQueue])
+      | sendEP q =>
+        obtain ⟨-, xs, -, rfl, hq, -⟩ := rel
+        exact mm xs hq.mem
+      | recvEP q =>
+        obtain ⟨-, xs, -, rfl, hq, -⟩ := rel
+        exact mm xs hq.mem
+    · rw [nE e he] at hx'
+      cases hx'
+      exact List.Pairwise.nil
+  · rintro p ⟨r, hr | hr, rfl⟩ x' hx'
+    · obtain ⟨x, hx, rel⟩ := Hn.ntfn r hr
+      have := (O.keep _ _ hx (fun _ _ e => by cases e)).symm.trans hx'
+      cases this
+      refine mono _ ?_ (h.2 _ ⟨r, hr, rfl⟩ _ hx)
+      have o := rel.obj
+      cases ho : x'.ntfnObj with
+      | idleNtfn => exact fun _ ha => absurd ha (by simp [Ntfn.ntfnQueue])
+      | activeNtfn b => exact fun _ ha => absurd ha (by simp [Ntfn.ntfnQueue])
+      | waitingNtfn q =>
+        rw [ho] at o
+        obtain ⟨-, xs, -, rfl, hq, -⟩ := o
+        exact mm xs hq.mem
+    · rw [nN r hr] at hx'
+      cases hx'
+      exact List.Pairwise.nil
 
 theorem utRt_asmIpcA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
@@ -150,7 +206,13 @@ theorem utRt_asmIpcA
         obtain ⟨y, g, -, -, a, b, -⟩ := K.newT t ht
         exact ⟨y, g, a, b⟩)
       yieldRel := yR
-      sinv := utRt_sinvA J.sinv O K.curCore K.idleThreadOf K.idleScOf K.affinity K.newTcbState K.newScInactive K.irq }
+      sinv := utRt_sinvA J.sinv O K.curCore K.idleThreadOf K.idleScOf K.affinity K.newTcbState K.newScInactive K.irq
+      ipcSorted := utRt_ipcSortedA O J.ipcSorted J.ep J.ntfn (fun e he => (K.newE e he).1)
+        (fun r hr => (K.newN r hr).1)
+      activeReplyScs := fun p y k h hr => by
+        rcases O.back p _ h (fun _ _ e => by cases e) with g | ⟨-, e⟩
+        · exact J.activeReplyScs p y k g hr
+        · exact absurd (K.newScNoRep y k e.symm) hr }
 
 end
 

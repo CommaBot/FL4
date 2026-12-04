@@ -446,9 +446,12 @@ theorem utDrop_deadExtA {Z : XSetsA} {OS Rp : Set U64} {stack : U64 → List U64
     (hdead : ∀ k p, specPtr p ∉ D → DeadA st (dropSetA D OS) k s p → DeadA st OS k s p) :
     (∀ v ∈ (dropZA D Z).V, DeadA st (dropSetA D OS) .vcpu s v → ∀ x,
       (Fl4SpecA64.detype D σ).kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none) ∧
-    (∀ r ∈ dropSetA D Rp, DeadA st (dropSetA D OS) .reply s r → ∀ c ∈ (dropZA D Z).C, r ∉ stack c) :=
+    (∀ r ∈ dropSetA D Rp, DeadA st (dropSetA D OS) .reply s r → ∀ c ∈ (dropZA D Z).C, r ∉ stack c) ∧
+    (∀ r ∈ dropSetA D Rp, DeadA st (dropSetA D OS) .reply s r → ∀ x,
+      (Fl4SpecA64.detype D σ).kheap (specPtr r) = some (.reply x) → x.replyTcb = none) :=
   ⟨fun v hv hd x hx => h.vcpu v hv.1 (hdead _ v hv.2 hd) x (detype_someA.1 hx).2,
-    fun r hr hd c hc => h.reply r hr.1 (hdead _ r hr.2 hd) c hc.1⟩
+    fun r hr hd c hc => h.reply r hr.1 (hdead _ r hr.2 hd) c hc.1,
+    fun r hr hd x hx => h.replyTcb r hr.1 (hdead _ r hr.2 hd) x (detype_someA.1 hx).2⟩
 
 /-! ## The scheduler -/
 

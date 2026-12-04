@@ -335,7 +335,12 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hfull : i ≠ 512#u64)
       (hcov : SlotCov st OS s (cslotAddrA cte))
       (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
-      (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
+      -- [J] (record edit #8) see `JStage3A.asidAssignA`
+      (hKt : k = .high → ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign length
+          (cslotAddrA cte) (.AsidPool p base) block call cd fp buf ex = ok (core.result.Result.Ok (), s3, a) →
+        ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
+        ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b) :
       VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMASIDPoolAssign length (cslotAddrA cte) block call cd fp buf ex
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
@@ -470,8 +475,8 @@ theorem VsScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc1, hc3⟩, A64RelS3.ofJ J3⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr false asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr false asid va bB bC bD bF buf ex).trans hdec1
-  | @asidAssign hnvm cte hab p base hpool length buf block call cd fp ex dst hd0 hex k root oldAsid oldVa hcap htab hp0 i hsearch hfull hcov hext hSC =>
-    obtain ⟨x, s3, σ3, Ac', Tb', Lv', hc0, hc1, hdec1, hc3, hc4, J3⟩ := JSyscallA.asidAssignA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (cte := cte) (hab := hab) (p := p) (base := base) (hpool := hpool) (length := length) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := ex) (dst := dst) (hd := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hcov := hcov) (hext := hext) (hSC := hSC)
+  | @asidAssign hnvm cte hab p base hpool length buf block call cd fp ex dst hd0 hex k root oldAsid oldVa hcap htab hp0 i hsearch hfull hcov hext hSC hKt =>
+    obtain ⟨x, s3, σ3, Ac', Tb', Lv', hc0, hc1, hdec1, hc3, hc4, J3⟩ := JSyscallA.asidAssignA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (cte := cte) (hab := hab) (p := p) (base := base) (hpool := hpool) (length := length) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := ex) (dst := dst) (hd := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hKt := hKt) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨core.result.Result.Ok (), s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3, hc4⟩, A64RelS3.ofJ J3⟩
     rw [show capA st s (cslotAddrA cte) = .AsidPool p base from hpool]
     exact hdec1

@@ -294,6 +294,8 @@ theorem DeadExtA.derivA {Z Z' : XSetsA} {Rp : Set U64} {stack : U64 → List U64
     rw [eV] at hv
     rw [vw v hv]
     exact h.vcDeadRun v hv (DeadA.derivBack F hd)
+  replyTcb := fun r hr hd x hx =>
+    h.replyTcb r hr (DeadA.derivBack F hd) x (HS.back hx (fun _ _ e => by cases e) (fun _ e => by cases e))
 
 /-- **J3 across a derivation.** The new CDT edges and original flags are old ones or sit at slots of existing
 objects. -/

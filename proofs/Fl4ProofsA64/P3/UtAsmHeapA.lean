@@ -83,12 +83,14 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   bufVs : ∀ b, BufW Bf b → VsFootA Z'.Pp Z'.S1 Z'.Y (L.ksb s') b → VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b
   bufPg : ∀ b, BufW Bf b → ∀ q, SchedPageA st Z' OS' s' q → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa q o →
     SchedPageA st Z OS s q
-  bufVc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → b = wa v o → v ∈ Z.V
+  bufVc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa v o → v ∈ Z.V
   /- dead objects -/
   deadV : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ σ'.kheap (specPtr v) = σ.kheap (specPtr v)) ∨
     ∀ y, σ'.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none
   deadR : ∀ r ∈ Rp ∪ Rn, ∀ c ∈ Z'.C, r ∈ stack' c → r ∈ Rp ∧ c ∈ Z.C ∧ r ∈ stack c
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  deadY : ∀ r ∈ Rp ∪ Rn, ∀ y, σ'.kheap (specPtr r) = some (.reply y) →
+    (r ∈ Rp ∧ σ.kheap (specPtr r) = some (.reply y)) ∨ y.replyTcb = none
   deadT : ∀ t ∈ Z'.T, (t ∈ Z.T ∧ L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∨
     L.mem s' (wa t 3664#u64) = 0#u64
   deadW : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) ∨ L.mem s' (wa v 24#u64) = 0#u64
@@ -147,7 +149,7 @@ theorem utRt_asmHeapA
       ptH := utRt_ptHA J.ptH I.heap K.ptNew
       setsInH := utRt_setsInHA J.setsInH I.heap K.pagesNew K.rootsNew
       bufOff := utRt_bufOffA J.bufOff K.bufOs K.bufVs K.bufPg K.bufVc
-      deadExt := utRt_deadExtA J.deadExt mono K.deadV K.deadR K.asid K.deadT K.deadW
+      deadExt := utRt_deadExtA J.deadExt mono K.deadV K.deadR K.asid K.deadT K.deadW K.deadY
       utIpc := utRt_ipcHeapA J.utIpc I.heap (fun q h => h.imp id (K.heapN q)) (fun q h => h.imp id (K.heapE q))
         (fun q h => h.imp id (K.heapR q))
       scSize := utRt_scSizeA (C := Z.C) (m := m') (σ := σ) (H := H)

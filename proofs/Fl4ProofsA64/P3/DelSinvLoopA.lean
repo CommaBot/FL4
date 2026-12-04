@@ -491,7 +491,7 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
             obtain ⟨y, k, hy⟩ := S.curSc
             obtain ⟨y', h', -⟩ := scF _ _ _ hy
             exact ⟨y', k, by rw [hcsc]; exact h'⟩
-          ctQ := fun d p => by rw [hcur, hrq]; exact S.ctQ d p
+          ctQ := fun ha d p => by rw [hcur, hrq]; exact S.ctQ (hact.symm.trans ha) d p
           idleQ := fun d p => by rw [hrq]; exact S.idleQ d p
           rq := fun d p t ht => by
             rw [hrq] at ht
@@ -573,7 +573,8 @@ theorem LoopInvA.pendOk {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
 theorem LoopInvA.queueE {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n)
     (Q : QueueE P σ σ') (hP : ∀ y, P y → EnqOkA σ m n y)
     (hA : ∀ u, σ'.schedulerAction = .switchThread u →
-      σ.schedulerAction = .switchThread u ∨ (u ≠ σ.curThread ∧ u ≠ σ.idleThread)) : LoopInvA σ' m n := by
+      σ.schedulerAction = .switchThread u ∨ (u ≠ σ.curThread ∧ u ≠ σ.idleThread))
+    (hR : σ'.schedulerAction = .resumeCurThread → σ.schedulerAction = .resumeCurThread) : LoopInvA σ' m n := by
   have e := Q.1
   have hk : σ'.kheap = σ.kheap := by rw [e]
   have hcur : σ'.curThread = σ.curThread := by rw [e]
@@ -593,10 +594,10 @@ theorem LoopInvA.queueE {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
           onlyIdle := by rw [hk]; exact S.onlyIdle
           idleSc := by rw [hk, hidle]; exact S.idleSc
           curSc := by rw [hk, hcsc]; exact S.curSc
-          ctQ := fun d p hm => by
+          ctQ := fun hres d p hm => by
             rw [hcur] at hm
             rcases Q.2 d p _ hm with a | a
-            · exact S.ctQ d p a
+            · exact S.ctQ (hR hres) d p a
             · exact (hP _ a).1 rfl
           idleQ := fun d p c hc hm => by
             rcases Q.2 d p _ hm with a | a
@@ -630,15 +631,16 @@ theorem LoopInvA.queueE {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
 theorem LoopInvA.reschedule {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n)
     {r : Unit × State Unit} (hr : r ∈ (rescheduleRequired (Z := Unit) σ).1) : LoopInvA r.2 m n := by
   obtain ⟨q, e⟩ := rescheduleRequired_memA hr
-  refine h.queueE q (fun y p => h.pendOk p) fun u eu => ?_
-  rw [e] at eu; cases eu
+  refine h.queueE q (fun y p => h.pendOk p) (fun u eu => ?_) (fun ha => ?_)
+  · rw [e] at eu; cases eu
+  · rw [e] at ha; cases ha
 
 theorem LoopInvA.possibleSwitch {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n) {t : ObjRef}
     (ht : EnqOkA σ m n t) (hti : t ≠ σ.idleThread)
     {r : Unit × State Unit} (hr : r ∈ (possibleSwitchTo (Z := Unit) t σ).1) :
     LoopInvA r.2 m n ∧ r.2.kheap = σ.kheap := by
   obtain ⟨q, e⟩ := possibleSwitchTo_memA t hr
-  refine ⟨h.queueE q (fun y p => ?_) fun u eu => ?_, by rw [q.1]⟩
+  refine ⟨h.queueE q (fun y p => ?_) (fun u eu => ?_) (fun ha => ?_), by rw [q.1]⟩
   · rcases p with p | p
     · rw [p]; exact ht
     · exact h.pendOk p
@@ -646,6 +648,10 @@ theorem LoopInvA.possibleSwitch {σ : State Unit} {m : McState} {n : Nat} (h : L
     · exact Or.inl (e.symm.trans eu)
     · rw [e] at eu; cases eu
     · rw [e] at eu; cases eu; exact Or.inr ⟨ht.1, hti⟩
+  · rcases e with e | e | e
+    · exact e.symm.trans ha
+    · rw [e] at ha; cases ha
+    · rw [e] at ha; cases ha
 
 /-! ## One dequeue-and-restart, and the loop -/
 

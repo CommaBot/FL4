@@ -52,9 +52,11 @@ structure SchedFrA (σ σ' : State Unit) : Prop where
   csc : σ'.curSc = σ.curSc
   rq : σ'.readyQueues = σ.readyQueues
   rls : σ'.releaseQueue = σ.releaseQueue
+  /-- (record edit #8) The scheduler action is kept (`SInvXA.ctQ` is guarded by it). -/
+  act : σ'.schedulerAction = σ.schedulerAction
 
 theorem SchedFrA.refl (σ : State Unit) : SchedFrA σ σ :=
-  ⟨fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ _ _ => Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ x h => ⟨x, h, rfl, rfl⟩, fun _ _ _ => Iff.rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SchedFrA.trans {σ1 σ2 σ3 : State Unit} (h1 : SchedFrA σ1 σ2) (h2 : SchedFrA σ2 σ3) : SchedFrA σ1 σ3 where
   tcb p x h := by
@@ -71,11 +73,12 @@ theorem SchedFrA.trans {σ1 σ2 σ3 : State Unit} (h1 : SchedFrA σ1 σ2) (h2 : 
   csc := h2.csc.trans h1.csc
   rq := h2.rq.trans h1.rq
   rls := h2.rls.trans h1.rls
+  act := h2.act.trans h1.act
 
 /-- A state with the same heap and scheduler fields. -/
 theorem SchedFrA.of_eq {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (hc : σ'.curThread = σ.curThread)
     (hi : σ'.idleThread = σ.idleThread) (hs : σ'.curSc = σ.curSc) (hr : σ'.readyQueues = σ.readyQueues)
-    (hl : σ'.releaseQueue = σ.releaseQueue) : SchedFrA σ σ' where
+    (hl : σ'.releaseQueue = σ.releaseQueue) (ha : σ'.schedulerAction = σ.schedulerAction) : SchedFrA σ σ' where
   tcb p x h := ⟨x, by rw [hk]; exact h, rfl, rfl⟩
   tcb' p x h := ⟨x, by rw [← hk]; exact h, rfl, rfl⟩
   sc p y k := by rw [hk]
@@ -84,9 +87,11 @@ theorem SchedFrA.of_eq {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (hc : �
   csc := hs
   rq := hr
   rls := hl
+  act := ha
 
 /-- Gen 2's `SchedSameA` is a `SchedFrA`. -/
-theorem SchedSameA.fr {σ σ' : State Unit} (H : SchedSameA σ σ') : SchedFrA σ σ' where
+theorem SchedSameA.fr {σ σ' : State Unit} (H : SchedSameA σ σ') (ha : σ'.schedulerAction = σ.schedulerAction) :
+    SchedFrA σ σ' where
   tcb p x h := ⟨x, H.tcb.2 h, rfl, rfl⟩
   tcb' p x h := ⟨x, H.tcb.1 h, rfl, rfl⟩
   sc p y k := H.sc
@@ -95,6 +100,7 @@ theorem SchedSameA.fr {σ σ' : State Unit} (H : SchedSameA σ σ') : SchedFrA �
   csc := H.csc
   rq := H.rq
   rls := H.rls
+  act := ha
 
 /-- **`SInvXA` kept by the scheduler frame** (module docstring; gen 4: given the IRQ node's `SpecIrqA` after). -/
 theorem SInvXA.of_fr {σ σ' : State Unit} {m : McState} {n : Nat} (h : SInvXA σ m n) (H : SchedFrA σ σ')
@@ -117,7 +123,7 @@ theorem SInvXA.of_fr {σ σ' : State Unit} {m : McState} {n : Nat} (h : SInvXA �
     obtain ⟨x', e1', -, c'⟩ := H.tcb _ x e1
     exact ⟨x', y, k, by rw [H.idle]; exact e1', c'.trans e2, (H.sc _ y k).2 e3, by rw [H.idle]; exact e4⟩
   curSc := by obtain ⟨y, k, e⟩ := h.curSc; exact ⟨y, k, by rw [H.csc]; exact (H.sc _ y k).2 e⟩
-  ctQ d p := by rw [H.cur, H.rq]; exact h.ctQ d p
+  ctQ ha d p := by rw [H.cur, H.rq]; exact h.ctQ (H.act.symm.trans ha) d p
   idleQ d p := by rw [H.rq]; exact h.idleQ d p
   rq d p t ht := by
     rw [H.rq] at ht
@@ -173,6 +179,7 @@ theorem SchedFrA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : �
   csc := rfl
   rq := rfl
   rls := rfl
+  act := rfl
 
 /-! ## Spec computations that keep the frame -/
 
@@ -314,22 +321,22 @@ theorem setCap_ndr (cap : Cap) (sl : CslotPtr) : NdRel (setCap (Z := Unit) cap s
     exact (kfail _ hr).elim
 
 theorem setCdt_ndr (t : Cdt) : NdRel (setCdt (Z := Unit) t) :=
-  NdRel.getPut fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl
+  NdRel.getPut fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl rfl
 
 theorem updateCdt_ndr (g : Cdt → Cdt) : NdRel (updateCdt (Z := Unit) g) :=
   NdRel.bind (NdRel.gets _) fun _ => setCdt_ndr _
 
 theorem setOriginal_ndr (sl : CslotPtr) (v : Bool) : NdRel (setOriginal (Z := Unit) sl v) :=
-  NdRel.bind (NdRel.gets _) fun _ => NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl
+  NdRel.bind (NdRel.gets _) fun _ => NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl rfl
 
 theorem doExtendedOp_ndr (eop : DetExtMonad Unit) : NdRel (doExtendedOp (Z := Unit) eop) :=
   NdRel.bind NdRel.get fun _ => NdRel.bind (NdRel.selectF _) fun x =>
-    NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl
+    NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl rfl
 
 theorem setIrqState_ndr (sti : IrqState) (irq : Irq) : NdRel (setIrqState (Z := Unit) sti irq) :=
-  NdRel.bind (NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl) fun _ =>
+  NdRel.bind (NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl rfl) fun _ =>
     NdRel.bind (NdRel.gets _) fun _ => NdRel.bind (NdRel.selectF _) fun x =>
-      NdRel.bind (NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl) fun _ => NdRel.pure _
+      NdRel.bind (NdRel.modify fun σ => SchedFrA.of_eq rfl rfl rfl rfl rfl rfl rfl) fun _ => NdRel.pure _
 
 theorem postCapDeletion_ndr (cap : Cap) : NdRel (postCapDeletion (Z := Unit) cap) := by
   cases cap <;> first | exact NdRel.pure _ | exact setIrqState_ndr _ _

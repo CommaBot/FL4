@@ -4,6 +4,7 @@ is blocked on this reply). The reply stack shrinks (`of_schedWrSN`); the donatio
 
 [P] `hA`, `hCs`; [S] `h1`. New module.
 -/
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.ReplyHookRecvA
 import Fl4ProofsA64.P3.ReplyHookStallA
 import Fl4ProofsA64.P3.ReplyNotIdleA
@@ -448,7 +449,7 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     · rw [hkr] at hy; cases hy
     · rw [hkr] at hn; cases hn
   have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stack') hsub (Q := Q') (Rl := R') (curOf := Z.curOf)
-    (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ1) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl
+    (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ1) w F.1 F.2.1 (Sched.qk_of hm) F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl
     (J.ent_stepNWA w bk) sq poolOff H3 scCov E' ntfn S' buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv) hvr (nsw J.noSwitch)
     inv.sact j.1 j.2
   have hz : L.mem s' (Endp.rTcbA p) = 0#u64 := by

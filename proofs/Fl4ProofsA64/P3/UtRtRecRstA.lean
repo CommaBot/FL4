@@ -169,7 +169,8 @@ theorem utRt_recRstA
     (Cn := UtOfTyA 5 nt us aligned win.val) (Vn := UtOfTyA 12 nt us aligned win.val) (s' := q)
     J2 hx hc W h1' h2 w htt hus hxc hsrcS hlen hdst0 hr'
   have KH := utRt_heapAllA J2 hx hc W h1' h2 Ec w dstNull hgrow hex hnew HW htt hus hsc hr' IC KSc
-  have KS := utRt_sysRstA J ER hb0 arm ko j7at cs pp s1' t2 x y v offr offr2 vc0 J2 hx hc h1 h2 w hgrow hex hnew KSc
+  obtain ⟨KS, hVs⟩ := utRt_sysRstA J ER hb0 arm ko j7at cs pp s1' t2 x y v offr offr2 vc0 J2 hx hc h1 h2 w hgrow
+    hex hnew KSc
   -- `J5A`
   have hfree : ∀ q, UtNewA false nt us aligned win.val q → Z0.th q = none := utRt_ipcFreeA J2 hx hc W h1' h2
   have hirq := utRt_irqKeptA J2 hx hc h1' h2 w
@@ -189,7 +190,8 @@ theorem utRt_recRstA
   have vcS := utRt_vcSnapA J2 hx hc W h1' h2 hn hus w VW htt KI.spec
   obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
   rw [← eτ] at vcS
-  exact ⟨vmem, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS⟩
+  exact ⟨vmem, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
+    (bufVs_subA J2.bufVs KSc.hks hVs)⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The creation after a reset with the whole record after it** (module docstring). -/

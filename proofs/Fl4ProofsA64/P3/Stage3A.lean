@@ -34,6 +34,7 @@ Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. Ne
 import Fl4ProofsA64.P3.JEntW1A
 import Fl4ProofsA64.P3.UtIpcHeapA
 import Fl4ProofsA64.P3.Stage3FieldsA
+import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA
 import Fl4ProofsA64.P3.IpcScGlueA
@@ -118,6 +119,8 @@ structure DeadExtA (Z : XSetsA) (OS Rp : Set U64) (stack : U64 → List U64) (s 
   tvcpu : ∀ t ∈ Z.T, DeadA st OS .tcb s t → L.mem s (core.num.U64.wrapping_add t 3664#u64) = 0#u64
   /-- (record edit #6) A dead VCPU has no runner (its `RUN_CALLER` word is 0). -/
   vcDeadRun : ∀ v ∈ Z.V, DeadA st OS .vcpu s v → L.mem s (core.num.U64.wrapping_add v 24#u64) = 0#u64
+  /-- (record edit #8) A dead reply object has no caller. -/
+  replyTcb : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ x, σ.kheap (specPtr r) = some (.reply x) → x.replyTcb = none
 
 /-- (record edit #6) Every RAM untyped of `OS` lies in the kernel window `[PPTR_BASE, PPTR_BASE + 2^44)`. -/
 def UtWinCapA (OS : Set U64) (s : S) : Prop :=
@@ -253,6 +256,32 @@ theorem SActA.congr {σ σ' : Fl4SpecA64.State Unit} (h : SActA σ) (hk : σ'.kh
 abbrev JSlotA (S : Type) : Type :=
   XSetsA → Heap → Set U64 → S → Fl4SpecA64.State Unit → Fl4SpecA64.McState → Prop
 
+variable {st} in
+/-- (record edit #8) **`bufVs` across a step that shrinks the reachable set.** -/
+theorem bufVs_subA {Bf : Set (U64 × Fl4SpecA64.Word)} {Pp Tb Pp' Tb' : Set U64} {Lv Lv' : U64 → Nat} {s s' : S}
+    (h : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b) (hk : L.ksb s' = L.ksb s)
+    (sub : utVsPtA st Pp' Tb' Lv' s' ⊆ utVsPtA st Pp Tb Lv s) :
+    ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp' Tb' Lv' s') b := fun b hb hv => by
+  rw [hk] at hv
+  rcases hv with ⟨p, hp, o⟩ | hv
+  · exact h b hb (Or.inl ⟨p, sub hp, o⟩)
+  · exact h b hb (Or.inr hv)
+
+variable {st} in
+/-- (record edit #8) **`bufVs` across a step whose new reachable pages are scheduler pages** (`BufOffA.page` keeps the
+buffers off them): a pool assign's root, a page-table map's table. -/
+theorem bufVs_growA {Z : XSetsA} {OS : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {Pp Tb Pp' Tb' : Set U64}
+    {Lv Lv' : U64 → Nat} {s s' : S} (B : BufOffA st Z OS s Bf)
+    (h : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b) (hk : L.ksb s' = L.ksb s)
+    (grow : ∀ p ∈ utVsPtA st Pp' Tb' Lv' s', p ∈ utVsPtA st Pp Tb Lv s ∨ SchedPageA st Z OS s p) :
+    ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp' Tb' Lv' s') b := fun b hb hv => by
+  rw [hk] at hv
+  rcases hv with ⟨p, hp, o, h1, h2, e⟩ | hv
+  · rcases grow p hp with g | g
+    · exact h b hb (Or.inl ⟨p, g, o, h1, h2, e⟩)
+    · exact B.page b hb p g o h1 h2 e
+  · exact h b hb (Or.inr hv)
+
 /-- **The unified Stage-3 record** (module docstring). -/
 structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64)
@@ -369,6 +398,13 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
   /-- [J] (record edit #7) No VCPU is loaded in the spec's `arm_current_vcpu` (FL4 switches VCPU registers lazily). -/
   curVcpuNone : σ.archState.armCurrentVcpu = none
+  /-- [J] (record edit #8) The tracked endpoints' queues and notifications' wait queues are priority sorted
+  (`IpcSortedA`). -/
+  ipcSorted : IpcSortedA (specPtr '' E) (specPtr '' N) σ
+  /-- [J] (record edit #8) An SC with replies is active (l4v `active_reply_scs`). -/
+  activeReplyScs : ActRepA σ
+  /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
+  bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -406,6 +442,39 @@ private theorem peAF_of_off8A (t o : U64) (ho : o.val < 8192) (h8 : o.val % 8 = 
       exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
     simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, hv]
     omega
+
+variable {st} in
+/-- (record edit #8) **`bufVs` across one descriptor write that links a table with no valid descriptor** (a page-table
+map's table, a Stage-1 pool assign's root): the written word `x` points only at `r`, `r` is a scheduler page, so
+`BufOffA.page` keeps the buffers off it. -/
+theorem bufVs_leafA {Z : XSetsA} {OS : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {Pp Tb Tb' : Set U64}
+    {Lv Lv' : U64 → Nat} {s s' : S} {x r : U64} (B : BufOffA st Z OS s Bf)
+    (h : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b)
+    (ty : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s)
+    (ty' : VsTyR st (L.ksb s') (PoolSet st Pp s') ∅ Tb' Lv' s') (hk : L.ksb s' = L.ksb s)
+    (kA : ∀ b, AsW (L.ksb s) b → L.mem s' b = L.mem s b)
+    (same : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → b ≠ x → L.mem s' b = L.mem s b)
+    (hr : SchedPageA st Z OS s r)
+    (x0 : L.mem s' x ≠ 0#u64 → (L.mem s' x &&& 3#u64) = 0#u64 → L.mem s' x = r)
+    (x2 : (L.mem s' x &&& 3#u64) = 2#u64 → (L.mem s' x &&& ~~~3#u64) = r)
+    (x3 : (L.mem s' x &&& 3#u64) = 3#u64 →
+      core.num.U64.wrapping_add (L.mem s' x &&& vspace.ADDR_MASK) layout.PPTR_BASE = r)
+    (leaf : ∀ j : U64, j.val < 512 → dBitA (L.mem s' (peAF r j)) 0 = false) :
+    ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb' Lv' s') b := by
+  refine bufVs_growA B h hk fun q hq => ?_
+  have g := utVsPtA_wrA (N := {r}) (x := x) ty ty' (poolSet_asidA hk kA) same x0 x2 x3 (fun p hp o h1 h8 h3 => by
+    rw [Set.mem_singleton_iff] at hp
+    subst hp
+    obtain ⟨j, hj, e⟩ := peAF_of_off8A p o (by omega) h8
+    have b0 : dBitA (L.mem s' (core.num.U64.wrapping_add p o)) 0 = true := by
+      have c := congrArg (fun v : U64 => v.bv.getLsbD 0) h3
+      simpa [dBitA] using c
+    rw [← e, leaf j (by omega)] at b0
+    cases b0) hq
+  rcases g with g | g
+  · exact Or.inl g
+  · rw [Set.mem_singleton_iff] at g
+    exact Or.inr (g ▸ hr)
 
 /-- P1's `ActiveAsidRoot` implies `VsRelA`'s pure `ActiveAsidRootA`. -/
 theorem ActiveAsidRootA.of_p1 {Pp : Set U64} {s : S} {asid raw : U64}

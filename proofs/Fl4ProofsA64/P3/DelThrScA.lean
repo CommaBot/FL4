@@ -296,7 +296,7 @@ theorem JStage3TA.thrSc_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
           rw [hz] at this; cases this
           exact ⟨_, hz0, rfl⟩
       have nsw : NoSwA σ1 := S1.ns fun u c => J.noSwitch u c
-      obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA blk1 H1 S1.inv nsw F1' END (fun _ _ h => h) reply
+      obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA blk1 H1 S1.inv nsw F1' (Sched.qk_of mem) END (fun _ _ h => h) reply
         ⟨xs, ns, hk⟩ hQ7
       exact ⟨rfl, σ1, Q1, R1, _, 0#u64, 0, mem, J', w, osk, F1', S1.idle, END, twS⟩
     · -- `complete_yield_to` of the yielder
@@ -390,7 +390,7 @@ theorem JStage3TA.thrSc_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
           rw [hz] at ho
           simp only [Option.some.injEq, KernelObject.reply.injEq] at ho
           exact ⟨z0, hz0, by rw [ho]; exact o2 (fun c => c.1 rfl)⟩
-      obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA blk2 H2 inv2 nsw F2 END (fun _ _ h => h) reply
+      obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA blk2 H2 inv2 nsw F2 (Sched.qk_of mem) END (fun _ _ h => h) reply
         ⟨xs, ns, hk⟩ hQ7
       exact ⟨rfl, σ2, Q1, R1, _, u, d, mem, J', w, osk, F2, (congrArg (fun τ : Fl4SpecA64.State Unit => τ.idleThread) K2.1).trans S1.idle, END, twS⟩
 
