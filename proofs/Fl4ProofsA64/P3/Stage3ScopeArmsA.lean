@@ -595,7 +595,7 @@ theorem JSyscallA.signalQuiet_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalQuiet (slot := slot) (len := (msgLenA info buf)) (buf := buf) (p := p) (badge := badge) (lbl := lbl) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hc := hc) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := hp) (hk := hk) (hq := hq))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.signalQuiet (slot := slot) (len := (msgLenA info buf)) (buf := buf) (p := p) (badge := badge) (lbl := lbl) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hc := hc) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := hp) (hk := hk) (hq := hq)))))⟩
 
 /-- `IpcScopeA.cancelBadged` at the invocation site. -/
 theorem JSyscallA.cancelBadged_scopeA
@@ -620,7 +620,7 @@ theorem JSyscallA.cancelBadged_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don false buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.cancelBadged (slot := slot) (len := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (dest := dest) (p := p) (b := b) (c0 := c0) (cr := cr) (cgs := cgs) (cg := cg) (blk := blk) (call := call) (don := don) (extra := extra) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hlbl := hlbl) (hl2 := hl2) (hi := hi) (hd := hd) (hres := hres) (hdc := hdc) (hdOS := hdOS))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.cancelBadged (slot := slot) (len := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (dest := dest) (p := p) (b := b) (c0 := c0) (cr := cr) (cgs := cgs) (cg := cg) (blk := blk) (call := call) (don := don) (extra := extra) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hlbl := hlbl) (hl2 := hl2) (hi := hi) (hd := hd) (hres := hres) (hdc := hdc) (hdOS := hdOS)))))⟩
 
 /-- **CNode Copy's arm inputs** at one invocation site: `JSyscallA.cnodeCopy_scopeA`'s hypotheses past `hlab`. -/
 structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (OS : Set U64) (n : Nat) (s : S)

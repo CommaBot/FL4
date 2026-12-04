@@ -27,16 +27,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
-/-- The spec's generic invocation label of an FL4 label whose spec label is `.genInvocationLabel g`. -/
-theorem genLabel_specA {lbl : U64} {g : GenInvocationLabels}
-    (e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel g)) :
-    genInvocationType (specLabelWord (fl4LabelOf lbl.bv)) = g := by
-  rw [e]
-  have e' : invocationType (specLabelWord (.spec (.genInvocationLabel g))) = .genInvocationLabel g :=
-    invocationType_fromEnumA _
-  unfold genInvocationType
-  rw [e']
-
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 

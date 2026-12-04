@@ -156,6 +156,7 @@ theorem JSyscallA.scYieldReplyA
     ∃ xc σ1 σ2 d σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       invokeSchedContext (Z := Unit) (.invokeSchedContextYieldTo (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+      getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
       ((), σ3) ∈ ((do
         Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
@@ -264,7 +265,10 @@ theorem JSyscallA.scYieldReplyA
   rw [← hσ1] at hret
   have hf0 : y0.scYieldFrom = none := by rw [hy0.yieldFrom, ← a56, hyf, optRefS_zero]
   have htb : y0.scTcb = some (specPtr t) := by rw [hy0.tcb, ← scTcbA_eqSc, ← htd, optRefS_ne ht0]
-  refine ⟨xc, σ1, σ2, wordsFromTime c.bv, σ3, s3, hkc, hσ1, hsp, ?_, hrun, ?_, Q, Rl, J2⟩
+  have hst2 : getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) :=
+    returnConsumed_stateA hkk (x := { xc with tcbState := .restart })
+      (by rw [hσ1]; simp only [stUpdA, setObjA, Function.update_self]) rfl hret
+  refine ⟨xc, σ1, σ2, wordsFromTime c.bv, σ3, s3, hkc, hσ1, hsp, ?_, hst2, hrun, ?_, Q, Rl, J2⟩
   · rw [← hname]
     exact yieldTo_notReady_specA hkk hf0 htb hsched hres hret
   · rw [hprog c su hu, e3, bind_ok]

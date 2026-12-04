@@ -71,6 +71,7 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
         (fun σ3 => ∃ xc σ1 σ2 d, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+          getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
           ((), σ3) ∈ ((do
             Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
             Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
@@ -95,6 +96,7 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
         (fun σ3 => ∃ xc σ1 σ2 d, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           invokeSchedContext (Z := Unit) (.invokeSchedContextYieldTo (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+          getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
           ((), σ3) ∈ ((do
             Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
             Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
@@ -120,12 +122,49 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
         (fun σ3 => ∃ xc σ1 σ2 d, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           invokeSchedContext (Z := Unit) (.invokeSchedContextYieldTo (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+          getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
           ((), σ3) ∈ ((do
             Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
             Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
 
 
 variable {st}
+
+/-- **The SchedContext group is sound** with a successful decode (module docstring). -/
+theorem ScScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : State Unit → Prop}
+    (h : ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
+    DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
+  cases h with
+  | bindNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hn hn' =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.scBindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hn hn'
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | unbindNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hn =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.scUnbindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hn
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+
+  | consumed hCs h1 hmax htu hslot hcov hcap hext hSC hlbl =>
+    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hst2, hrun, hdec, Q, Rl, J2⟩ :=
+      J.scConsumedA hA hM hPl hfm hCs h1 hmax htu hslot hcov hcap hext hSC hlbl
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hst2, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | yieldReply hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hprio hy hyf hon hbound hns =>
+    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hst2, hrun, hdec, Q, Rl, J2⟩ :=
+      J.scYieldReplyA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hprio hy hyf hon hbound
+        hns
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hst2, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | yieldRequeue hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hlt hsch =>
+    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hst2, hrun, hdec, Q, Rl, J2⟩ :=
+      J.scYieldRequeueA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio
+        hlt hsch
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hst2, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
 
 /-- **The SchedContext group is sound** (module docstring). -/
 theorem ScScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -137,31 +176,8 @@ theorem ScScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
     (h : ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
-  cases h with
-  | bindNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hn hn' =>
-    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
-      J.scBindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hn hn'
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
-  | unbindNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hn =>
-    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
-      J.scUnbindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hn
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
-
-  | consumed hCs h1 hmax htu hslot hcov hcap hext hSC hlbl =>
-    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hrun, hdec, Q, Rl, J2⟩ :=
-      J.scConsumedA hA hM hPl hfm hCs h1 hmax htu hslot hcov hcap hext hSC hlbl
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
-  | yieldReply hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hprio hy hyf hon hbound hns =>
-    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hrun, hdec, Q, Rl, J2⟩ :=
-      J.scYieldReplyA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hprio hy hyf hon hbound
-        hns
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
-  | yieldRequeue hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hlt hsch =>
-    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hinv, hrun, hdec, Q, Rl, J2⟩ :=
-      J.scYieldRequeueA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio
-        hlt hsch
-    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hinv, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
+  (ScScopeA.soundOk hA hM hPl J hfm h).post
 
 end
 

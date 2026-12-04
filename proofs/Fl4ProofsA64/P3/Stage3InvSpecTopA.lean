@@ -9,6 +9,7 @@ import Fl4ProofsA64.P3.Stage3WrapA
 import Fl4ProofsA64.P3.Stage3InvSpecVsA
 import Fl4ProofsA64.P3.Stage3InvSpecCnA
 import Fl4ProofsA64.P3.Stage3InvSpecIpcA
+import Fl4ProofsA64.P3.Stage3InvSpecScA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -67,6 +68,22 @@ theorem JSyscallA.setRestartA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N 
   rw [hcT]
   exact setThreadState_eqA σ (specPtr t) x' hk .restart (fun _ _ => hsch)
 
+/-- The spec message info's label word is FL4's. -/
+theorem JSyscallA.miLabelA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {info : msginfo.MessageInfo} (hinfo : msg.msg_info st s (L.curW s) = ok info)
+    {mi : MessageInfo} (hmi : getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False)) :
+    mi.miLabel = info.label.bv := by
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have hT : L.curW s ∈ Z.T := J.sr.curT
+  have hRV : RegViewA (L.mem s) σ (L.curW s) := fun xs h => (J.ep.at_tcb hT h).regView
+  have hmi' : getMessageInfo (Z := Unit) (specPtr (L.curW s)) σ = ({(mi, σ)}, False) := ct ▸ hmi
+  obtain ⟨xs, hks, -, hmw, -⟩ := J.j.1.curViewA hRV
+  have e := single_fstA (hmi'.symm.trans (getMessageInfo_eqA hks))
+  have hm := msg_info_specA (L := L) s (L.curW s)
+  rw [hinfo, WP.spec_ok] at hm
+  rw [e, hm.1, hmw]
+  exact label_maskA _
+
 /-- **`InvSpecA` over the dispatch scope** (module docstring). -/
 theorem DispScope4A.invSpecA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
@@ -98,7 +115,7 @@ theorem DispScope4A.invSpecA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : 
     rcases hdone with ⟨h, -⟩ | ⟨-, h⟩
     · exact h
     · rw [e] at h; cases h
-  rcases h with h | h | h | h
+  rcases h with h | h | h | h | h
   · obtain ⟨s0, a0, σ0, e0, -⟩ := VsScopeA.soundOk hA hM hPl J hfm h
     rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
     exact VsScopeA.invSpecA J.j.1.place h hst hOut F cptr
@@ -107,6 +124,7 @@ theorem DispScope4A.invSpecA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : 
     exact CnScopeA.invSpecA J.j.1.place h hst hOut F cptr
   · cases h
   · exact IpcScopeA.invSpecA hA hM hPl J hfm h hinfo hBV hd hOut hdone F hc cptr
+  · exact ScScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone (J.miLabelA hinfo hmi) hc _hok cptr
 
 end
 
