@@ -4,12 +4,15 @@ fault** (the twin of `sendIpc_recv_schedValidA`).
 
 * `recvTail_fia`: the tail of the arm (`set_thread_state sender Running`, `possible_switch_to sender`) keeps `FIA`.
 * `recvTailI_fia`: the tail for a call sender without a reply object (`set_thread_state sender Inactive`).
-* **`recvSend_run_schedValidA`**: every outcome of `specRecvSendA` without a reply object is `SchedValidA`.
+* `refillUnblockCheck_cells`: `refill_unblock_check` keeps the ready queues and every TCB cell.
+* **`recvSend_run_schedValidA`**: every outcome of `specRecvSendA` is `SchedValidA`; with a reply object (`rep ≠ none`,
+  the push arm) the sender holds an SC and the receiver has one, so nothing is donated.
 
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3IpcSchedValidA
 import Fl4ProofsA64.P3.Stage3RecvSendSpecA
+import Fl4ProofsA64.P3.Stage3SendFaultValidA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
 open Aeneas Aeneas.Std Result
 
@@ -17,6 +20,22 @@ namespace Fl4ProofsA64.P3.Sched
 open Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Classical
 
 noncomputable section
+
+instance {α : Type} (a : α) : CPresInst (NonDet.pure a : SMonad Unit α) := ⟨PresR.pure a⟩
+
+/-- `refill_unblock_check` writes only the SC's refills and `reprogramTimer`. -/
+theorem refillUnblockCheck_cells (p : ObjRef) : CPres (refillUnblockCheck (Z := Unit) p) := by
+  have merge : CPres (mergeOverlappingRefills (Z := Unit) p) := by
+    unfold mergeOverlappingRefills refillPopHead updateRefillHd getRefillHead; cpres
+  unfold refillUnblockCheck
+  refine PresR.bind (by unfold isRoundRobin; cpres) (fun _ => PresR.bind (by unfold getScRefillReady; cpres)
+    fun _ => PresR.when ?_)
+  refine PresR.bind (PresR.gets _) (fun _ => PresR.bind (by unfold updateRefillHd; cpres) fun _ =>
+    PresR.bind (PresR.modify _ fun _ => ⟨rfl, fun _ _ => Iff.rfl⟩) fun _ => ?_)
+  unfold refillHeadOverlappingLoop
+  exact PresR.whileLoop (fun _ => merge) _
+
+instance (p : ObjRef) : CPresInst (refillUnblockCheck (Z := Unit) p) := ⟨refillUnblockCheck_cells p⟩
 
 /-- The tail of the `SendEP` arm after the sender's wait ends. -/
 theorem recvTail_fia (d : ObjRef) :
@@ -49,35 +68,37 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hrep : rep = none)
+    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none) (hsdSc : rep ≠ none → ∃ sc, xs.tcbSchedContext = some sc)
+    (hBt : BoundActive (specPtr t) σ) (hts : specPtr t ≠ specPtr sd)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SchedValidA x.2 := by
   suffices H : ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, FIA x.2 from
     fun x hx => SchedValidB.toA (H x hx).1 (H x hx).2
-  subst hrep
   have hFI : FIA σ := SchedValidA.toFIA hI
-  have hBA : BAs [specPtr sd] σ := fun u hu x sc ex hs' => by
-    obtain rfl := List.mem_singleton.1 hu
-    have : x = xs := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hks))
-    subst this
-    exact ⟨x, sc, ex, hs', hFI.1.blk _ x sc ex (by rw [hst]; rfl) hs'⟩
+  have hBA : BAs [specPtr sd, specPtr t] σ := fun u hu x sc ex hs' => by
+    rcases List.mem_cons.1 hu with rfl | hu'
+    · have : x = xs := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hks))
+      subst this
+      exact ⟨x, sc, ex, hs', hFI.1.blk _ x sc ex (by rw [hst]; rfl) hs'⟩
+    · obtain rfl := List.mem_singleton.1 hu'
+      exact hBt x sc ex hs'
   intro x hx
   unfold specRecvSendA at hx
   rw [nd_bind_one (assert_true (by simp) σ), nd_pure_bind'] at hx
   rw [show the (specPtr sd :: q).head? = specPtr sd from rfl] at hx
   revert x hx
   refine HT.atA (P := fun σ' => σ' = σ) ?_ rfl
-  refine HT.bind (Q := fun _ s1 => FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr sd] s1 ∧ TcbKeepA σ s1 ∧
+  refine HT.bind (Q := fun _ s1 => FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr sd, specPtr t] s1 ∧ TcbKeepA σ s1 ∧
       SchedFrameA σ s1 ∧ SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) (fun σ' h z hz => ?_)
     fun _ => ?_
   · subst σ'
-    have h1 := (HT.ofTC' (by unfold tcbEpDequeue; tpres) (by unfold tcbEpDequeue; cpres) (BAs [specPtr sd])
+    have h1 := (HT.ofTC' (by unfold tcbEpDequeue; tpres) (by unfold tcbEpDequeue; cpres) (BAs [specPtr sd, specPtr t])
       (fun _ _ k h => h.ofTKeep k) :
       HT _ (tcbEpDequeue (Z := Unit) (specPtr sd) e) _) σ ⟨hFI, hD, hBA⟩ z hz
     exact ⟨h1.1, h1.2.1, h1.2.2, TKInst.pres σ z hz, SPresInst.pres σ z hz, tcbEpDequeue_sikA _ _ trivial σ z hz⟩
-  refine HT.bind (Q := fun rs s1 => (FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr sd] s1 ∧ TcbKeepA σ s1 ∧
+  refine HT.bind (Q := fun rs s1 => (FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr sd, specPtr t] s1 ∧ TcbKeepA σ s1 ∧
       SchedFrameA σ s1 ∧ SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧
       rs = .blockedOnSend e' dd) (fun σ' h z hz => ?_) fun rs => ?_
   · have hz' : z = (xs.tcbState, σ') := by
@@ -105,31 +126,50 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     have : xs = x := KernelObject.tcb.inj (Option.some.inj hx)
     rw [← this]; exact hf) hS
   revert z hz2
-  let K : State Unit → Prop := fun s1 => (FIA s1 ∧ BAs [specPtr sd] s1) ∧
-    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ NoFaultA (specPtr sd) s1
+  let K : State Unit → Prop := fun s1 => (FIA s1 ∧ BAs [specPtr sd, specPtr t] s1) ∧
+    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ NoFaultA (specPtr sd) s1 ∧ RqDomPrio s1
   refine HT.atA (P := K) ?_
-    ⟨⟨h.1.ofTKeep hT.1, h.2.2.1.ofTKeep hT.1⟩, h.2.2.2.2.2.trans hS, hNF⟩
+    ⟨⟨h.1.ofTKeep hT.1, h.2.2.1.ofTKeep hT.1⟩, h.2.2.2.2.2.trans hS, hNF, hT.2 h.2.1⟩
   refine HT.bind (Q := fun _ s1 => K s1) (fun s1 h z hz => by
       have e : z.2 = s1 := ((threadGet_eqPres _ _) s1 z hz).symm
       rw [e]; exact h) fun scOpt => ?_
   refine HT.bind (Q := fun _ s1 => K s1) (fun s1 h z hz => ?_) fun _ => ?_
   · have a := (HT.ofTPres (by unfold ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck; tpres)
-      (BAs [specPtr sd]) (fun _ _ k h => h.ofTKeep k) :
+      (BAs [specPtr sd, specPtr t]) (fun _ _ k h => h.ofTKeep k) :
       HT _ (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt) _) s1 ⟨h.1.1, h.1.2⟩ z hz
     have b := refillCheckAssert_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) (don := false)
       scOpt s1 z hz
-    exact ⟨⟨a.1, a.2⟩, h.2.1.trans b, h.2.2.sik b⟩
-  refine HT.bind (Q := fun fault s1 => (FIA s1 ∧ BAs [specPtr sd] s1) ∧ fault = none)
-    (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨h.1, h.2.2 x hx⟩) fun fault => ?_
-  intro s1 ⟨hFB, ef⟩ z hz
+    exact ⟨⟨a.1, a.2⟩, h.2.1.trans b, h.2.2.1.sik b, h.2.2.2.ofCells
+      ((show CPres (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt) by
+        unfold ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck Fl4Spec.NonDet.maybeM; cpres) s1 z hz)⟩
+  refine HT.bind (Q := fun fault s1 => (((FIA s1 ∧ BAs [specPtr sd, specPtr t] s1) ∧ RqDomPrio s1) ∧
+      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = none)
+    (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨⟨h.1, h.2.2.2⟩, h.2.1⟩, h.2.2.1 x hx⟩) fun fault => ?_
+  intro s1 ⟨⟨⟨hFB, hRq⟩, hK1⟩, ef⟩ z hz
   subst ef
+  have hFB' : FIA s1 ∧ BAs [specPtr sd] s1 :=
+    ⟨hFB.1, fun u hu => hFB.2 u (List.mem_cons.2 (Or.inl (List.mem_singleton.1 hu)))⟩
   cases hcl : dd.senderIsCall with
   | false =>
     rw [if_neg (by simp [hcl])] at hz
-    exact recvTail_fia (specPtr sd) s1 hFB z hz
+    exact recvTail_fia (specPtr sd) s1 hFB' z hz
   | true =>
-    rw [if_pos (by simp [hcl]), if_neg (by simp)] at hz
-    exact recvTailI_fia (specPtr sd) s1 hFB z hz
+    rw [if_pos (by simp [hcl])] at hz
+    by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
+    · rw [if_pos hg] at hz
+      obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2
+      subst hr
+      obtain ⟨yt, hyt, eyt⟩ := hK1.tcbScA hkt
+      obtain ⟨ys, hys, eys⟩ := hK1.tcbScA hks
+      obtain ⟨sc, hsc⟩ := hsdSc hg.2
+      have hAct : ActTcbA s1 (specPtr sd) :=
+        hFB.2 (specPtr sd) (List.mem_cons_self) ys sc hys (by rw [eys]; exact hsc)
+      rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
+        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hz
+      exact (replyPushNoDon_fia (d := specPtr t) (t := specPtr sd) hts s1
+        ⟨hFB.1, hRq, hAct, fun u hu => hFB.2 u (List.mem_cons_of_mem _ hu)⟩ z hz).1
+    · rw [if_neg hg] at hz
+      exact recvTailI_fia (specPtr sd) s1 hFB' z hz
 
 end
 

@@ -353,9 +353,10 @@ theorem JSyscallA.recvSendA
   have run' : dd.senderIsCall = true → ∀ z, σ2.kheap (specPtr sd) = some (.tcb z) → z.tcbState = .inactive := fun hcl =>
     (run'' hcl).2 (fun h => h.2 hrep)
   have sv : SchedValidA σ2 :=
-    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps J.schedValid
-      J.toJStage3A.rqDomPrioA _ hmem
-  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps J.schedValid
+    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst (fun h => absurd hrep h)
+      (fun h => absurd hrep h) (BoundActive.ofAct (ct ▸ (SchedValidA.toFIA J.schedValid).1.act J.act
+        (by rw [ct]; exact hidle)).1) hts hcaps J.schedValid J.toJStage3A.rqDomPrioA _ hmem
+  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst (fun h => absurd hrep h) hcaps J.schedValid
     J.toJStage3A.rqDomPrioA (fun u e => by rw [J.act] at e; cases e) _ hmem
   have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst hcaps _ hmem
   -- the receiver's state word is kept

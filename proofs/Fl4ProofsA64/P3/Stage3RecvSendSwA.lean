@@ -7,8 +7,8 @@ time is kept.
 * `recvTail_swA`: the arm's tail (`set_thread_state sender Running`, `possible_switch_to sender`) from a state with no
   pending switch leaves `SwA`.
 * `recvTailI_swA`: the tail for a call sender without a reply object (`set_thread_state sender Inactive`).
-* **`recvSend_run_swA`**: every outcome of `specRecvSendA` without a reply object is `SwA` and keeps
-  `lastMachineTime`.
+* **`recvSend_run_swA`**: every outcome of `specRecvSendA` is `SwA` and keeps `lastMachineTime`; with a reply object
+  (`rep ≠ none`) the receiver has an SC, so nothing is donated.
 
 No named premise. New module.
 -/
@@ -58,6 +58,29 @@ theorem possibleSwitchTo_swRunA (target : ObjRef) :
       injection h with e
       subst e
       exact hσ.2
+
+/-- A non-donating `reply_push` keeps the times. -/
+theorem replyPush_noDon_tmA (a b r : ObjRef) : TmPresA (replyPush (Z := Unit) a b r false) := by
+  unfold replyPush
+  refine PresR.bind (by tmres) (fun _ => PresR.bind (by tmres) fun _ => ?_)
+  refine PresR.bind ?_ (fun _ => PresR.bind ?_ fun _ => ?_)
+  · intro σ r' hr
+    unfold setReplyObjRef updateSkObjRef setSimpleKo at hr
+    obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+    have e1 : σ = y.2 := (getSimpleKo_eqPres _ _ : PresR (@Eq (State Unit)) (getSimpleKo KernelObject.reply r)) σ y hy
+    obtain ⟨z, hz, hr⟩ := mem_bindA.1 hr
+    have e2 : y.2 = z.2 := (show PresR (@Eq (State Unit)) (getObject (Z := Unit) r) by
+      unfold getObject; exact PresR.getsThe _) y.2 z hz
+    obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
+    have e3 : z.2 = u.2 := (PresR.assert _ : PresR (@Eq (State Unit)) (NonDet.assert _)) z.2 u hu
+    obtain ⟨v, hv, hr⟩ := mem_bindA.1 hr
+    have e4 : u.2 = v.2 := (PresR.assert _ : PresR (@Eq (State Unit)) (NonDet.assert _)) u.2 v hv
+    rw [e1, e2, e3, e4]
+    exact setObject_tmA hr
+  · unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres
+  · unfold Fl4Spec.NonDet.when
+    rw [if_neg (by simp)]
+    exact PresR.pure _
 
 /-- **The arm's tail leaves `SwA`** from a state with no pending switch. -/
 theorem recvTail_swA (d : ObjRef) :
@@ -136,13 +159,12 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hrep : rep = none)
+    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
       SwA x.2 ∧ x.2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
-  subst hrep
   have hFI : FIA σ := SchedValidA.toFIA hI
   have hBA : BAs [specPtr sd] σ := fun u hu x sc ex hs' => by
     obtain rfl := List.mem_singleton.1 hu
@@ -227,10 +249,11 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     have c : LmKA s1 z.2 :=
       ((TmInst.pres : TmPresA (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt)) s1 z hz).lmt
     exact ⟨⟨a.1, a.2⟩, h.2.1.trans b, h.2.2.1.sik b, PreO.trans h.2.2.2 c⟩
-  refine HT.bind (Q := fun fault s1 => ((FIA s1 ∧ BAs [specPtr sd] s1) ∧
-      (∀ u, s1.schedulerAction ≠ .switchThread u) ∧ LmKA σ s1) ∧ fault = none)
-    (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨h.1, nsw s1 h.2.1, h.2.2.2⟩, h.2.2.1 x hx⟩) fun fault => ?_
-  intro s1 ⟨hFB, ef⟩ z hz
+  refine HT.bind (Q := fun fault s1 => (((FIA s1 ∧ BAs [specPtr sd] s1) ∧
+      (∀ u, s1.schedulerAction ≠ .switchThread u) ∧ LmKA σ s1) ∧
+      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = none)
+    (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨⟨h.1, nsw s1 h.2.1, h.2.2.2⟩, h.2.1⟩, h.2.2.1 x hx⟩) fun fault => ?_
+  intro s1 ⟨⟨hFB, hK1⟩, ef⟩ z hz
   subst ef
   cases hcl : dd.senderIsCall with
   | false =>
@@ -242,11 +265,26 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
         (fun _ σ0 r hr => ((TmInst.pres : TmPresA (possibleSwitchTo (Z := Unit) (specPtr sd))) σ0 r hr).lmt)
     exact ⟨recvTail_swA (specPtr sd) s1 ⟨hFB.1, hFB.2.1⟩ z hz, (tl s1 z hz).trans hFB.2.2⟩
   | true =>
-    rw [if_pos (by simp [hcl]), if_neg (by simp)] at hz
-    have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .inactive) := fun σ0 r hr =>
-      ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .inactive) by
-        unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres) σ0 r hr).lmt
-    exact ⟨recvTailI_swA (specPtr sd) s1 hFB.2.1 z hz, (tl s1 z hz).trans hFB.2.2⟩
+    rw [if_pos (by simp [hcl])] at hz
+    by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
+    · rw [if_pos hg] at hz
+      obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2
+      subst hr
+      obtain ⟨yt, hyt, eyt⟩ := hK1.tcbScA hkt
+      obtain ⟨ys, hys, -⟩ := SIKA.tcbF hK1 hks
+      rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
+        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hz
+      have K2 : SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ z.2 :=
+        hK1.trans (replyPush_noDon_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) _ _ _ trivial
+          s1 z hz)
+      have tm : TmPresA (replyPush (Z := Unit) (specPtr sd) (specPtr t) r false) := replyPush_noDon_tmA _ _ _
+      have tl : LmKA s1 z.2 := (tm s1 z hz).lmt
+      exact ⟨fun u e => absurd e (nsw z.2 K2 u), tl.trans hFB.2.2⟩
+    · rw [if_neg hg] at hz
+      have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .inactive) := fun σ0 r hr =>
+        ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .inactive) by
+          unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres) σ0 r hr).lmt
+      exact ⟨recvTailI_swA (specPtr sd) s1 hFB.2.1 z hz, (tl s1 z hz).trans hFB.2.2⟩
 
 end
 
