@@ -652,3 +652,13 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.SIKXA.headFaultA
 #print axioms Fl4ProofsA64.P3.Sched.charge_budget_noSendFrA
 #print axioms Fl4ProofsA64.P3.JStage3A.chargeNoSendA
+-- live Reply sibling (executor 13)
+#print axioms Fl4ProofsA64.P3.Sched.RepSubA.of_sik
+#print axioms Fl4ProofsA64.P3.Sched.scWithReply_memA
+#print axioms Fl4ProofsA64.P3.Sched.replyRemove_keepA
+#print axioms Fl4ProofsA64.P3.Sched.postpone_postqA
+#print axioms Fl4ProofsA64.P3.SInvXA.postq
+#print axioms Fl4ProofsA64.P3.Sched.replyLive_midA
+#print axioms Fl4ProofsA64.P3.Sched.replyLive_specKeepA
+#print axioms Fl4ProofsA64.P3.Sched.epRel_runningA
+#print axioms Fl4ProofsA64.P3.Sched.do_reply_transfer_keepA
