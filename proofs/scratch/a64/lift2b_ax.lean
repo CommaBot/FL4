@@ -21,6 +21,8 @@ import Fl4ProofsA64.P3.Stage3IpcGlueUA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
+import Fl4ProofsA64.P3.Stage3FaultNoDonArmA
+import Fl4ProofsA64.P3.Stage3KEntryFaultA
 open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.ept_map_invA
 #print axioms Fl4ProofsA64.P3.hi_map_invA
@@ -689,3 +691,9 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.j57_stepDA
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.ent_stepDA
 #print axioms Fl4ProofsA64.P3.Sched.efoot_domA
+#print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_noDonPushFA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultNoDonA
+#print axioms Fl4ProofsA64.P3.JSyscallA.deliverFaultA
+#print axioms Fl4ProofsA64.P3.userException_recFA
+#print axioms Fl4ProofsA64.P3.vmFault_recFA
+#print axioms Fl4ProofsA64.P3.unknownSyscall_recFA

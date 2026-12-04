@@ -531,7 +531,7 @@ theorem JSyscallA.faultDonateA
   have sv : SchedValidA σ2 :=
     sendIpc_recv_schedValidFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) hstd
-      (Or.inr (Or.inr ⟨Or.inr (by rw [hft]; simp), hg, by simp, hdt.symm, hact, fun _ => hd0⟩)) J1.schedValid
+      (Or.inr (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hg, by simp, hdt.symm, hact, fun _ => hd0⟩))) J1.schedValid
       J1.rqDomPrioA _ hmem
   have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 true false badge.bv g gr true _ hmem
   have snt : StIs (specPtr t) (.blockedOnReply (specPtr r)) σ2 :=

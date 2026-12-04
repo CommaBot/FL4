@@ -619,11 +619,13 @@ theorem JStage3A.chargeSendRecvA
     have hbr : (false = false ∧ false = false ∧ x1.tcbFault = none) ∨
         ((false = true ∨ x1.tcbFault ≠ none) ∧ ((g = false ∧ gr = false) ∨ rep = none)) ∨
         ((false = true ∨ x1.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ specPtr t ≠ specPtr d ∧
-          ActTcbA σ1 (specPtr t) ∧ (false = true → xd.tcbSchedContext = none)) := by
+          ActTcbA σ1 (specPtr t) ∧ (false = true → xd.tcbSchedContext = none)) ∨
+        ((false = true ∨ x1.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ false = true ∧
+          specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ1 (specPtr t)) := by
       by_cases hg' : g = true ∨ gr = true
       · by_cases hr : rep = none
         · exact Or.inr (Or.inl ⟨Or.inr (by simp [x1]), Or.inr hr⟩)
-        · exact Or.inr (Or.inr ⟨Or.inr (by simp [x1]), hg', hr, hdt.symm, actT1, fun h => by cases h⟩)
+        · exact Or.inr (Or.inr (Or.inl ⟨Or.inr (by simp [x1]), hg', hr, hdt.symm, actT1, fun h => by cases h⟩))
       · refine Or.inr (Or.inl ⟨Or.inr (by simp [x1]), Or.inl ?_⟩)
         simp only [not_or, Bool.not_eq_true] at hg'
         exact hg'

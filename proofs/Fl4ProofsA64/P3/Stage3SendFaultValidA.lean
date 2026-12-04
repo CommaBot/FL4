@@ -4,7 +4,8 @@ receiver**, the sibling of `sendIpc_recv_schedValidA`.
 
 * `doIpcTransfer_any_tkA`: `do_ipc_transfer` with or without a fault keeps the scheduler's data and `RqDomPrio`.
 * `replyPushNoDon_fia`: a reply push without donation keeps `FIA` (the caller, with an active SC, blocks).
-* **`sendIpc_recv_schedValidFA`**: every outcome keeps `SchedValidA`.
+* **`sendIpc_recv_schedValidFA`**: every outcome keeps `SchedValidA` (no donation, an inactive sender, a reply push to a
+  receiver without SC, or a reply push to a receiver that has its own SC).
 
 No named premise. New module.
 -/
@@ -119,7 +120,9 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
     (hbr : (call = false ∧ cd = false ∧ xt.tcbFault = none) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧ ((g = false ∧ gr = false) ∨ rep = none)) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ specPtr t ≠ specPtr d ∧
-        ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)))
+        ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)) ∨
+      ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
+        specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)))
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
     ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SchedValidA x.2 := by
   suffices H : HT (fun s => s = σ) (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e) (fun _ s => FIA s) from
@@ -210,7 +213,7 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
         (fun σ a h => h.act a)) (fun _ h => h.1) (fun _ _ h => ⟨h.1, h.2.2.1⟩)
     split_ifs with c1 c2
     · refine HT.bind (Q := fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2) ?_ fun _ => sendTail_fia _
-      rcases hbr with ⟨rfl, -, hf⟩ | ⟨-, hn⟩ | ⟨-, -, hr, htd, hact, hd0⟩
+      rcases hbr with ⟨rfl, -, hf⟩ | ⟨-, hn⟩ | ⟨-, -, hr, htd, hact, hd0⟩ | ⟨-, -, -, rfl, htd, hdc, hact⟩
       · simp [hf] at c1
       · refine absurd c2 (fun c => ?_)
         rcases hn with ⟨rfl, rfl⟩ | rfl
@@ -243,11 +246,27 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
           · rw [hxd'] at hw
             obtain rfl : xd' = w := KernelObject.tcb.inj (Option.some.inj hw)
             exact exd.trans (hd0 rfl)
+      · obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 hdc
+        obtain ⟨x, sc, ex, es, y, n, ey, ea⟩ := hact
+        have hx : x = xt := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hkt))
+        subst hx
+        refine HT.mono (replyPushCalleeSc_fia (c := c) (Ne.symm htd)) (fun s2 h => ?_) (fun _ _ h => h)
+        obtain ⟨⟨f, rq, hba⟩, e⟩ := h
+        subst e
+        obtain ⟨xt', hxt', exs⟩ := hk.tcbScA ex
+        obtain ⟨xd', hxd', exd⟩ := hk.tcbScA hkd
+        obtain ⟨y', ey', gy⟩ := hk.scF ey
+        refine ⟨f, rq, ⟨xt', sc, hxt', exs.trans es, y', n, ey', by unfold scActive at ea ⊢; rw [gy.rm]; exact ea⟩,
+          fun w hw => ?_, hba⟩
+        rw [hxd'] at hw
+        obtain rfl : xd' = w := KernelObject.tcb.inj (Option.some.inj hw)
+        exact exd.trans hc
     · exact HT.bind inact fun _ => sendTail_fia _
     · refine HT.bind (Q := fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2)
         (HT.when (fun hg => ?_) (fun _ _ h => ⟨h.1.1, h.1.2.2⟩)) fun _ => sendTail_fia _
-      rcases hbr with ⟨-, rfl, -⟩ | ⟨c, -⟩ | ⟨c, -⟩
+      rcases hbr with ⟨-, rfl, -⟩ | ⟨c, -⟩ | ⟨c, -⟩ | ⟨c, -⟩
       · exact absurd hg.1 (by simp)
+      · exact absurd c c1
       · exact absurd c c1
       · exact absurd c c1
 
