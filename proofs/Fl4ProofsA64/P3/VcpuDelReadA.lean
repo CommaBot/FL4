@@ -1025,7 +1025,8 @@ theorem vcpu_read_state_to_frame_stage3TA
       (fun b hb => hw.mem_eq (J.vsOk.al b hb) (utVs_off_vcpuWrA J hb))
       hVcCore hVcRun hRunVcpu hEpTcb I'.buf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
     have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS
+    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
+      rw [hVcEq v hv 8#u64 (by change 8 < 4096; omega) (by change 8 % 8 = 0; omega)]; exact J.ownLeA R6.snap v hv)
     have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
       rw [hw.1]
       intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0

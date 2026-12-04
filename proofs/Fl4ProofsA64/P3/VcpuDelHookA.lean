@@ -1185,7 +1185,10 @@ private theorem vcpu_clear_run_pair_stage3TA
   have J' := JStage3TA.of_vcpuStepA J R6 hw hHS J.j.1.ar hUtVs hVcCore hVcRun hRunVcpu
     hEpTcb hEpBuf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
   have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-  have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS
+  have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
+    rw [hmem_other _ (al_vc v hv 8#u64 (by decide) (by decide))
+      (hdisj_vc_vc v hv 8#u64 (by decide) (Or.inr (by decide))) (hdisj_vc_t v hv 8#u64 (by decide))]
+    exact J.ownLeA R6.snap v hv)
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s2) s2 := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
@@ -1457,7 +1460,8 @@ private theorem vcpu_tcb_reg_wr_stage3TA
   have J' := JStage3TA.of_vcpuStepA J R6 hw hHS J.j.1.ar hUtVs hVcCore hVcRun hRunVcpu
     hEpTcb hEpBuf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
   have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-  have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS
+  have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
+    rw [hVcEq v hv 8#u64 (by decide) (by decide)]; exact J.ownLeA R6.snap v hv)
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
@@ -1656,6 +1660,14 @@ private theorem vcpu_dissoc_bind_stage3TA
     have hv3 : (wa t 3664#u64).val = t.val + 3664 := by rw [wa_valm]; change (t.val + 3664) % _ = _; exact Nat.mod_eq_of_lt (by omega)
     rw [L.mem_wr_ne hal_spsr hal_v0 (by omega), L.mem_wr_ne hal_t3664 hal_v0 (by omega),
         L.mem_wr_ne hal_v8 hal_v0 (by omega), L.mem_wr_same hal_v0]
+  have hmem_v8 : L.mem s4 (wa vc 8#u64) = 0#u64 := by
+    have hfvc := J.ent.heap.fits vc _ hvH; simp only [HKind.bits] at hfvc
+    have hne_vt : vc ≠ t := fun e => by rw [e, htH] at hvH; cases hvH
+    have hdt := J.ent.heap.disj vc (.other 12) t .tcb hvH htH hne_vt
+    change vc.val + 4096 ≤ t.val ∨ t.val + 4096 ≤ vc.val at hdt
+    have hv8 : (wa vc 8#u64).val = vc.val + 8 := by rw [wa_valm]; change (vc.val + 8) % _ = _; exact Nat.mod_eq_of_lt (by omega)
+    have hv3 : (wa t 3664#u64).val = t.val + 3664 := by rw [wa_valm]; change (t.val + 3664) % _ = _; exact Nat.mod_eq_of_lt (by omega)
+    rw [L.mem_wr_ne hal_spsr hal_v8 (by omega), L.mem_wr_ne hal_t3664 hal_v8 (by omega), L.mem_wr_same hal_v8]
   have hmem_t3664 : L.mem s4 (wa t 3664#u64) = 0#u64 := by
     have hv3 : (wa t 3664#u64).val = t.val + 3664 := by rw [wa_valm]; change (t.val + 3664) % _ = _; exact Nat.mod_eq_of_lt (by omega)
     rw [L.mem_wr_ne hal_spsr hal_t3664 (by omega), L.mem_wr_same hal_t3664]
@@ -1899,7 +1911,10 @@ private theorem vcpu_dissoc_bind_stage3TA
   have J' := JStage3TA.of_vcpuStepA J R6 hw hHS J.j.1.ar hUtVs hVcCore hVcRun hRunVcpu
     hEpTcb hEpBuf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
   have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-  have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS
+  have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
+    by_cases ev : v = vc
+    · subst ev; rw [hmem_v8]; simp
+    · rw [hVcEq v hv 8#u64 (by decide) (by decide) (Or.inl ev)]; exact J.ownLeA R6.snap v hv)
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s4) s4 := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0

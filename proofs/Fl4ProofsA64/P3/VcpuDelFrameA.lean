@@ -727,15 +727,29 @@ theorem SchedValidA.of_vcpuStepA {σ σ' : Fl4SpecA64.State Unit}
     · rw [h] at h2; cases h2; exact ⟨y, h1, hk.state, hk.sc⟩
     · rw [h] at h2; cases h2
 
+/-- (record edit #8b-C, item 17) A bound VCPU's `OWNER_CPU` word is `≤ 128`, from the snapshot at the state. -/
+theorem JStage3TA.ownLeA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (hSnap : VcpuStateSnapA Z.V (L.mem s) σ) : ∀ v ∈ Z.V, (L.mem s (wa v 8#u64)).val ≤ 128 := fun v hv => by
+  obtain ⟨x, hx, -⟩ := J.j.2.1.obj v hv
+  exact (hSnap.snap v hv x hx).2.2.2.2
+
 /-- `VcpuStateSnapA` is preserved across any `VcpuWrNoStA` + `VcpuSpecStepA` step. -/
 theorem VcpuStateSnapA.of_vcpuStepA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSnap : VcpuStateSnapA Z.V (L.mem s) σ)
     (w : WritesIn st s s' (VcpuWrNoStA st Z OS s))
-    (HS : VcpuSpecStepA H σ σ') :
+    (HS : VcpuSpecStepA H σ σ')
+    (hown : ∀ v ∈ Z.V, (L.mem s' (wa v 8#u64)).val ≤ 128) :
     VcpuStateSnapA Z.V (L.mem s') σ' := by
   obtain ⟨_, _, -, arm, -, -, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  refine ⟨fun v hv x' hkx' => ?_⟩
+  have hmask : ∀ v ∈ Z.V, ∀ x, σ'.kheap (specPtr v) = some (.archObj (.vcpu x)) →
+      x.vcpuExt.runOutMask &&& ~~~Fl4SpecA64.smAll = 0 := fun v hv x hx => by
+    rcases HS.kh (specPtr v) with e | ⟨_, _, _, h2, -⟩ | ⟨x0, x1, h1, h2, -, -, -, -, -, hout⟩
+    · exact hSnap.mask v hv x (by rw [← e]; exact hx)
+    · rw [hx] at h2; cases h2
+    · rw [hx] at h2; cases h2; rw [hout]; exact hSnap.mask v hv x0 h1
+  refine ⟨fun v hv x' hkx' => ?_, hmask⟩
   have hH := arm.vh v hv
   have hfit := J.ent.heap.fits v _ hH; have hal := J.ent.heap.align v _ hH
   simp only [HKind.bits] at hfit hal
@@ -745,24 +759,24 @@ theorem VcpuStateSnapA.of_vcpuStepA
     exact w.mem_eq (by show (wa v o).val % 8 = 0; rw [ev]; omega) (vcpuSnap_off_vcpuWrA J hv h1 h2 h24)
   rcases HS.kh (specPtr v) with e | ⟨_, _, _, h2, -⟩ | ⟨x0, x1, h1, h2, hreg, hvppi, hvgic, her, hoff, hout⟩
   · have h0 := hSnap.snap v hv x' (by rw [← e]; exact hkx')
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
+    refine ⟨fun i hi => ?_, ?_, ?_, ?_, hown v hv⟩
     · have ho : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := by
         show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
       rw [keepO _ (by omega) (by omega) (by omega) (by omega)]; exact h0.1 i hi
     · rw [keepO 16#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.1
     · rw [keepO 32#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.1
-    · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.2
+    · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.2.1
   · rw [hkx'] at h2; cases h2
   · rw [hkx'] at h2; cases h2
     have h0 := hSnap.snap v hv x0 h1
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
+    refine ⟨fun i hi => ?_, ?_, ?_, ?_, hown v hv⟩
     · have ho : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := by
         show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
       rw [keepO _ (by omega) (by omega) (by omega) (by omega), h0.1 i hi]
       unfold fl4VcpuRegGet; rw [hreg, hvgic, her]
     · rw [keepO 16#u64 (by simp) (by simp) (by simp) (by simp), hvppi]; exact h0.2.1
     · rw [keepO 32#u64 (by simp) (by simp) (by simp) (by simp), hoff]; exact h0.2.2.1
-    · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp), hout]; exact h0.2.2.2
+    · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp), hout]; exact h0.2.2.2.1
 
 set_option maxHeartbeats 1600000 in
 /-- **Master `JStage3TA` transport across any `VcpuWrNoStA` + `VcpuSpecStepA` step**
