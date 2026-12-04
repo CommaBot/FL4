@@ -148,8 +148,8 @@ set_option maxHeartbeats 4000000 in
 /-- **The issue's restart, machine step, IRQ-state write and insertion** (module docstring). -/
 theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
-    (hCnt : CounterStepA σ)
       s a σ m)
+    (hCnt : CounterStepA σ)
     {slot irq dest : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hmask : ∀ a hw, AR a hw → ar.mask_irq a irq false ⦃ a' => AR a' hw ⦄)
     (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .IrqControl)
