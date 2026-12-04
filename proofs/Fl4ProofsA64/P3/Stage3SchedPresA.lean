@@ -84,6 +84,8 @@ structure SpecSchedA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   irqS : σ'.interruptStates = σ.interruptStates
   irqN : σ'.interruptIrqNode = σ.interruptIrqNode
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  /-- (record edit #7) The current VCPU is kept. -/
+  vcur : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu
   cdt : σ'.cdt = σ.cdt
   orig : σ'.isOriginalCap = σ.isOriginalCap
 

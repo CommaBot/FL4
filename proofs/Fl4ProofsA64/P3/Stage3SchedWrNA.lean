@@ -617,6 +617,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       userFr := J.userFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       bfSpec := J.bfSpec
+      curVcpuNone := HS.vcur.trans J.curVcpuNone
       j5 := j5
       j7 := j7 }
 

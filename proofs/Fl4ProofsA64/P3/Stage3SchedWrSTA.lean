@@ -375,6 +375,7 @@ theorem JStage3TA.of_schedWrSX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
       blkQ := blkQ
       ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
       noSwitch := noSwitch
+      curVcpuNone := HS.vcur.trans J.curVcpuNone
       j5 := j5
       j7 := j7 }
 

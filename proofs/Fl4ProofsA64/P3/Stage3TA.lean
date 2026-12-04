@@ -139,6 +139,8 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`): carried by the loop, not by
   `JStage3A`. -/
   sact : SActA σ
+  /-- [J] (record edit #7) `arm_current_vcpu` is empty. -/
+  curVcpuNone : σ.archState.armCurrentVcpu = none
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -330,6 +332,7 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   ciSc := ciScA J
   noSwitch := noSwitch
   sact := sact
+  curVcpuNone := J.curVcpuNone
   j5 := J.j5
   j7 := J.j7
 
@@ -426,6 +429,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   vcOS := vcOS
   userFr := userFr
   bfSpec := bfSpec
+  curVcpuNone := J.curVcpuNone
   j5 := J.j5
   j7 := J.j7
 

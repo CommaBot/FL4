@@ -453,6 +453,8 @@ structure SpecGlobA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   domT : σ'.domainTime = σ.domainTime
   /-- (gen 12, ruling 15:01Z item 3) The ASID table is kept (`VsRelA.table`). -/
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  /-- (record edit #7) The current VCPU is kept. -/
+  vcur : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu
 
 /-- **A spec update outside the related objects** (module docstring; gen 5: the globals as `SpecGlobA`). -/
 structure SpecSameA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ σ' : Fl4SpecA64.State Unit) : Prop
@@ -494,7 +496,7 @@ section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 theorem SpecGlobA.refl (σ : Fl4SpecA64.State Unit) : SpecGlobA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SpecSlotA.refl (σ : Fl4SpecA64.State Unit) : SpecSlotA σ σ := ⟨SpecGlobA.refl σ, fun _ => Or.inl rfl⟩
 
@@ -555,7 +557,7 @@ theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ
     SpecGlobA σ1 σ3 :=
   ⟨h2.cur.trans h1.cur, h2.idle.trans h1.idle, h2.csc.trans h1.csc, h2.act.trans h1.act, h2.time.trans h1.time,
     h2.irqS.trans h1.irqS, h2.irqN.trans h1.irqN, h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cons.trans h1.cons,
-    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT, h2.asid.trans h1.asid⟩
+    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT, h2.asid.trans h1.asid, h2.vcur.trans h1.vcur⟩
 
 /-- Slot-only spec steps compose (gen 5, `MoveA`; gen 8: moved here, with the TCB case). -/
 theorem SpecSlotA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSlotA σ1 σ2) (h2 : SpecSlotA σ2 σ3) :

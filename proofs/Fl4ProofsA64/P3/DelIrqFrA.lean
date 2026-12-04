@@ -178,6 +178,7 @@ structure SpecSchedIA (σ σ' : Fl4SpecA64.State Unit) : Prop where
     ∃ o o', σ.kheap p = some o ∧ σ'.kheap p = some o' ∧ FrameStepA o o'
   irqN : σ'.interruptIrqNode = σ.interruptIrqNode
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  vcur : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu
   cdt : σ'.cdt = σ.cdt
   orig : σ'.isOriginalCap = σ.isOriginalCap
 

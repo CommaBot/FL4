@@ -268,7 +268,7 @@ theorem utSite_relsA {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' sd : S} {p
     exact ⟨⟨_, cs, hk⟩, newOff q' _ hq'⟩
   obtain ⟨-, -, -, -, hcdt, horig, -⟩ := utRtBody_invA hr hkS hcapS (eq ▸ newOff q _ hq) hdc
   have hfree' : ∀ q, UtNewA dev nt us aligned win.val q → th q = none := by
-    rintro q ⟨-, -, j, hj, rfl⟩
+    rintro q ⟨-, -, -, j, hj, rfl⟩
     exact hfree j hj
   exact utEnd_cdtRelA U P' P hfree' hn hus hc47 hal hsub hsn hnul C hrev htree hr1 hr2 hlen rfl
     ⟨q, eq, Or.inl hq⟩

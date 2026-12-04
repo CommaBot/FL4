@@ -70,6 +70,7 @@ theorem sched : SpecSchedA σ σ' where
   irqS := by rw [F.eq]
   irqN := by rw [F.eq]
   asid := by rw [F.arch]
+  vcur := by rw [F.arch]
   cdt := by rw [F.eq]
   orig := by rw [F.eq]
 

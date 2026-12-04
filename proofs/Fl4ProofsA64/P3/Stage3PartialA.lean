@@ -106,7 +106,7 @@ theorem afterInvocationPreempt_stepA {N E Rp : Set U64} {Z : XSetsA} {m : McStat
   · intro hs ha
     refine WP.spec_mono (spec_andA (clear hs ha) (clearConsumedWriteA (st := st) s a)) ?_
     rintro r ⟨rel, hr, -⟩
-    refine ⟨rel, ?_, SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl rfl⟩
+    refine ⟨rel, ?_, SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl rfl rfl⟩
     rw [hr]
     refine H.clearConsumedA.2.mono fun b hb => Or.inl (Or.inl (Or.inr (Or.inl ?_)))
     rw [hb]
