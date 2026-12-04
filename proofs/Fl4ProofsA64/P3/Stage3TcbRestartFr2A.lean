@@ -54,8 +54,6 @@ theorem restart_footAtA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.t
       (∃ y, σ2.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .restart) →
       cancelIpc (Z := Unit) (specPtr t) σ = ({((), σc)}, False) →
       setThreadState (Z := Unit) (specPtr t) .restart σc = ({((), σ2)}, False) →
-      (∀ sc y n, L.mem s2 (scA t) = sc → sc ≠ 0#u64 →
-        σ2.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true) ∧
       (L.mem s2 (scA t) ≠ 0#u64 → L.mem s2 (scCoreA (L.mem s2 (scA t))) = L.cpu s2)) :
     sched.restart st ar s a t ⦃ out => ∃ σ',
       fl4TcbRestart (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
@@ -198,10 +196,10 @@ theorem restart_footAtA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.t
       H2.toSchedSRN.notReady_bitA ht (by rw [hq2]; exact hq0)
     have hnrel2 : specPtr t ∉ σ2.releaseQueue :=
       (H2.toSchedSRN.relOn ht hon2).1 (by rw [hq2]; exact hr0)
-    obtain ⟨hact, hcpu⟩ := tailS s2 σ2 Q1 R1 σ1 H2 ⟨_, h2t, rfl⟩ hc1 hsts
+    have hcpu := tailS s2 σ2 Q1 R1 σ1 H2 ⟨_, h2t, rfl⟩ hc1 hsts
     rw [ha]
-    refine WP.spec_mono (restartTailA (ar := ar) (a1 := a) H2 T2 ht h2t rfl hon2 (hmbF a) hidle hnqs2 hnrel2
-      hact hcpu) ?_
+    refine WP.spec_mono (restartTailAnyA (ar := ar) (a1 := a) H2 T2 ht h2t rfl hon2 (hmbF a) hidle hnqs2 hnrel2
+      hcpu) ?_
     rintro out ⟨ho, σ3, Q', R', htail, H3, T3, F⟩
     obtain ⟨RN3, E3, S3, M3, Y3, -⟩ := mcsStepFramesA (Z := { Z with Q := Q1, R := R1 }) hP P
       H2.toSchedSRN F.fr F.mem F.sc RN2 E2 S2 M2 Y2
@@ -264,7 +262,7 @@ theorem restart_footA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.th 
       fl4TcbRestart (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
       WritesIn st s out.1 (fun b => SchedStepNWA (st := st) N E R Z m σ s b ∨ BufW Bf b) ∧
       SchedFrameA σ σ' ⦄ :=
-  restart_footAtA (st := st) (ar := ar) (κ := κ) hP P hc hmb hmbF hmax htu s a σ H RN HE HS M Y hC0 ht hk hReply hE hN hrep hon hidle (fun s2 σ2 Q RR _ h h' _ _ => tailS s2 σ2 Q RR h h')
+  restart_footAtA (st := st) (ar := ar) (κ := κ) hP P hc hmb hmbF hmax htu s a σ H RN HE HS M Y hC0 ht hk hReply hE hN hrep hon hidle (fun s2 σ2 Q RR _ h h' _ _ => (tailS s2 σ2 Q RR h h').2)
 
 end
 end

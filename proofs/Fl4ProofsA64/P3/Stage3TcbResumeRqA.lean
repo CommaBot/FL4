@@ -13,8 +13,8 @@ has no "bound SC is active" clause), so this uses the siblings `restart_refinesA
 
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmb`, `hmbF`, `hmax`, `htu`;
 [S] `h1` (`numNodes = 1`); `hsl` pins the spec cap at a slot to the target's thread cap (so the target is no core's
-idle thread); [J] `hact` (an **inactive** target's bound SC, if any, is active: **missing record fact**; a blocked
-target's follows from `SchedValidA.blk`). `restartStopped_stepA` takes the fact for any stopped target. The decode
+idle thread). No [J]: a bound SC that is inactive (`SchedContextBind` may bind one to an inactive thread) leaves the
+target unschedulable, and the resume and switch do nothing (`restartTailAnyA`, `restart_validIA`). The decode
 succeeds; the `Err` returns are not lifted. New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbResumeSpecA
@@ -191,6 +191,91 @@ theorem JStage3A.blkQ_restartA
       specPtr_inj ((rel'.blk p hb).trans (rel.blk p hb0).symm)
     exact ⟨by rw [em]; exact mN, y', q', h1', h2', h3'⟩
 
+/-- **`SchedValidA` across `fl4TcbRestart` of a stopped thread, any bound SC** (`restart_validA` without `hact`):
+when the bound SC is inactive after the sporadic unblock, the thread is not schedulable and the resume and the
+switch test do nothing. -/
+theorem restart_validIA {σ σ' : State Unit} {t : ObjRef} {x : Tcb} (h : SchedValidA σ) (D : RqDomPrio σ)
+    (hk : σ.kheap t = some (.tcb x)) (hs : ¬ runnable x.tcbState = true ∧ ¬ idle x.tcbState) (htc : t ≠ σ.curThread)
+    (hlink : ∀ p, x.tcbSchedContext = some p → ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scTcb = some t)
+    (hr : ((), σ') ∈ (fl4TcbRestart (Z := Unit) t σ).1) : SchedValidA σ' := by
+  obtain ⟨σ1, σ2, h1, h2, h3⟩ := restart_partsA hk hs hr
+  have S2 : SvKA σ σ2 := PreO.trans (cancelIpc_svkA t _ _ h1) (setThreadState_svkA t .restart rfl _ _ h2)
+  have V2 := h.svkA S2
+  have D2 : RqDomPrio σ2 := RqDomPrio.svkA D S2
+  obtain ⟨y, hy, ysc, -⟩ := S2.tcb _ _ hk
+  obtain ⟨sc, hsc, h3⟩ := eqPres_mem (by unfold getTcbObjRef; exact threadGet_eqPres _ t) h3
+  have esc : sc = x.tcbSchedContext := by
+    have e : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext t σ2 = ({(y.tcbSchedContext, σ2)}, False) :=
+      threadGet_eqSc _ hy
+    rw [e] at hsc
+    exact (congrArg Prod.fst (show (sc, σ2) = (y.tcbSchedContext, σ2) from hsc)).trans ysc
+  obtain ⟨⟨⟨⟩, σ3⟩, h4, h3⟩ := mem_bindA.1 h3
+  have R3 : RefK σ2 σ3 := ifCondRefillUnblockCheck_refK _ _ _ _ _ h4
+  have T3 : TailSA σ2 σ3 := ifCondRefillUnblockCheck_tailSA _ _ _ _ _ h4
+  have V3 := V2.refKA R3
+  have D3 : RqDomPrio σ3 := fun f d p z hz hm => by
+    rw [show σ3.readyQueues = σ2.readyQueues by rw [R3.1]] at hm
+    obtain ⟨w, hw, -⟩ := (R3.2 f).tcbB hz
+    have e := T3.obj f _ hw (fun _ _ c => by cases c)
+    rw [hz] at e; cases e
+    exact D2 f d p z hw hm
+  have link3 : ∀ p, x.tcbSchedContext = some p → ∃ w k, σ3.kheap p = some (.schedContext w k) ∧
+      w.scTcb = some t := fun p ex => by
+    obtain ⟨w, k, hw, l⟩ := hlink p ex
+    obtain ⟨w2, hw2, -, l2⟩ := S2.sc p w k hw
+    obtain ⟨w3, hw3, -, -, l3⟩ := T3.sc p w2 k hw2
+    exact ⟨w3, k, hw3, l3.trans (l2.trans l)⟩
+  have hy3 : σ3.kheap t = some (.tcb y) := T3.obj t _ hy (fun _ _ c => by cases c)
+  obtain ⟨⟨⟨⟩, σ4⟩, h5, h6⟩ := mem_bindA.1 h3
+  by_cases B3 : BoundActive t σ3
+  · have F4 : FIA σ4 ∧ BoundActive t σ4 := by
+      cases sc with
+      | none =>
+        have e : ((), σ4) = ((), σ3) := h5
+        cases e; exact ⟨Sched.FIA.ofValid V3, B3⟩
+      | some p =>
+        refine fl4SchedContextResume_fiaA p t (Sched.FIA.ofValid V3) D3 B3 (fun w k t' hw ht' => Or.inl ?_) h5
+        obtain ⟨v, kv, hv, l⟩ := link3 p esc.symm
+        rw [hv] at hw; cases hw
+        rw [l] at ht'
+        rw [← Option.some.inj ht', show σ3.curThread = σ2.curThread by rw [R3.1], S2.cur]
+        exact htc.symm
+    unfold testPossibleSwitchTo at h6
+    obtain ⟨b, -, h6⟩ := eqPres_mem (PresR.gets _) h6
+    unfold NonDet.when at h6
+    split_ifs at h6
+    · exact (possibleSwitchTo_fia' t (fun _ => True) (fun _ _ h => h) (fun _ _ h => h) σ4
+        ⟨F4.1, F4.2, trivial⟩ _ h6).1.toValid
+    · have e : ((), σ') = ((), σ4) := h6
+      cases e; exact F4.1.toValid
+  · -- the bound SC is inactive: `t` is not schedulable, so the resume and the switch test do nothing
+    have hns : ¬ schedulable t σ3 = true := fun hb => B3 fun _ _ _ _ => (schedulable_actA hb).1
+    have e4 : σ4 = σ3 := by
+      cases sc with
+      | none =>
+        have e : ((), σ4) = ((), σ3) := h5
+        cases e; rfl
+      | some p =>
+        obtain ⟨w, k, hw, l⟩ := link3 p esc.symm
+        have eR : fl4SchedContextResume (Z := Unit) p σ3 = ({((), σ3)}, False) := by
+          unfold fl4SchedContextResume fl4GetScRefillSufficient
+          rw [nd_bind_oneSc (Sched.getSchedContext_eqA hw), l,
+            nd_bind_oneSc (show NonDet.assertOpt (σ := State Unit) (some t) σ3 = ({(t, σ3)}, False) from rfl),
+            nd_gets_bindSc]
+          unfold NonDet.when
+          rw [if_neg hns]
+          rfl
+        have h5' : ((), σ4) ∈ (fl4SchedContextResume (Z := Unit) p σ3).1 := h5
+        rw [eR] at h5'
+        exact congrArg Prod.snd h5'
+    subst e4
+    unfold testPossibleSwitchTo at h6
+    rw [nd_gets_bindSc] at h6
+    unfold NonDet.when at h6
+    rw [if_neg hns] at h6
+    have e : ((), σ') = ((), σ4) := h6
+    cases e; exact V3
+
 set_option maxHeartbeats 4000000 in
 /-- **`sched.restart` of a stopped thread at the record** (module docstring). -/
 theorem JStage3A.restartStopped_stepA
@@ -203,8 +288,7 @@ theorem JStage3A.restartStopped_stepA
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {t : U64} (ht : t ∈ Z.T) {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hs : ¬ runnable x.tcbState = true ∧ ¬ idle x.tcbState) (htc : specPtr t ≠ σ.curThread)
-    (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t)
-    (hact : ∀ p y k, x.tcbSchedContext = some p → σ.kheap p = some (.schedContext y k) → scActive y = true) :
+    (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t) :
     sched.restart st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack' Q Rl,
       fl4TcbRestart (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
       (SysL st H Z.Cs OS ia ie out.1 → SymL st H Z.Cs out.1 →
@@ -255,28 +339,14 @@ theorem JStage3A.restartStopped_stepA
       (∃ y, σ2.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .restart) →
       cancelIpc (Z := Unit) (specPtr t) σ = ({((), σc)}, False) →
       setThreadState (Z := Unit) (specPtr t) .restart σc = ({((), σ2)}, False) →
-      (∀ sc y n, L.mem s2 (scA t) = sc → sc ≠ 0#u64 →
-        σ2.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true) ∧
       (L.mem s2 (scA t) ≠ 0#u64 → L.mem s2 (scCoreA (L.mem s2 (scA t))) = L.cpu s2) := by
-    intro s2 σ2 Q RR σc H2 _ hc1 hs1
-    have S2 : SvKA σ σ2 := PreO.trans (cancelIpc_svkA _ _ _ (by rw [hc1]; exact rfl))
-      (setThreadState_svkA _ .restart rfl _ _ (by rw [hs1]; exact rfl))
-    refine ⟨fun sc y k e h0 hy => ?_, fun h0 => ?_⟩
-    · obtain ⟨w, hw, wsc⟩ := H2.sch.tcb t ht
-      obtain ⟨w2, hw2, esc, -⟩ := S2.tcb _ _ hk
-      rw [hw] at hw2; cases hw2
-      have ep : x0.tcbSchedContext = some (scNameA m sc) := by
-        rw [← esc, wsc, e, optScA, if_neg h0, scNameA_eq]
-      obtain ⟨z, kz, hz, -⟩ := J.sr.inv.back _ _ _ hk ep
-      obtain ⟨z2, hz2, f, -⟩ := S2.sc _ _ _ hz
-      rw [hy] at hz2; cases hz2
-      exact f (hact _ _ _ ep hz)
-    · have hC := H2.rest.scMem t ht h0
-      rw [H2.scCore _ hC]
-      have a1 := J.scCpu _ hC
-      have a2 := hCs _ H2.sch.cpuCs
-      rw [h1] at a1 a2
-      exact UScalar.eq_of_val_eq (by omega)
+    intro s2 σ2 Q RR σc H2 _ _ _ h0
+    have hC := H2.rest.scMem t ht h0
+    rw [H2.scCore _ hC]
+    have a1 := J.scCpu _ hC
+    have a2 := hCs _ H2.sch.cpuCs
+    rw [h1] at a1 a2
+    exact UScalar.eq_of_val_eq (by omega)
   have PE0 : EPlaced Z.T E Rp (∅ : Set (U64 × Fl4SpecA64.Word)) :=
     { J.iplaced.e with
       balign := fun _ ⟨_, h, _⟩ => h.elim
@@ -311,7 +381,7 @@ theorem JStage3A.restartStopped_stepA
     (fun n' he => (hN n' he).2.imp fun _ h => h.1) hmem
   have I := restart_invA (m := m) (n := n) ⟨J.sinv, J.sidle, sact⟩ ns hk hs (fun e' he => (hE e' he).2)
     (fun n' he => (hN n' he).2.imp fun _ h => h.1) hrep htc hti hidles hmem
-  have V := restart_validA J.schedValid (Sched.JStage3A.rqDomPrioA J) hk hs htc hact
+  have V := restart_validIA J.schedValid (Sched.JStage3A.rqDomPrioA J) hk hs htc
     (fun p ep => J.sr.inv.back _ _ _ hk ep) hmem
   obtain ⟨y', hy', hys⟩ := hy hs
   obtain ⟨Q, Rl, sr⟩ := rel
@@ -373,9 +443,7 @@ theorem JSyscallA.resumeStoppedA
     (hlbl : lbl = fl4_abi.label.TCBResume)
     {sl : CslotPtr} (hsl : specCapAtA σ sl = some (.threadCap (specPtr t)))
     {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y))
-    (hstop : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState)
-    (hact : y.tcbState = .inactive →
-      ∀ p z k, y.tcbSchedContext = some p → σ.kheap p = some (.schedContext z k) → scActive z = true) :
+    (hstop : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok [], σ2) ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ1).1 ∧
@@ -414,22 +482,8 @@ theorem JSyscallA.resumeStoppedA
     ⟨fun u h => J.sact.f1 u h, ⟨{ xc with tcbState := .restart }, by simp only [hσ1, stUpdA, setObjA,
       Function.update_self], Or.inr (Or.inl rfl)⟩⟩
   have hy1 : σ1.kheap (specPtr t) = some (.tcb y) := (far _ htc).trans hy
-  -- a blocked target's SC is active by `SchedValidA.blk`; only an inactive one needs `hact`
-  have hact0 : ∀ p z k, y.tcbSchedContext = some p → σ.kheap p = some (.schedContext z k) → scActive z = true := by
-    intro p z k e h
-    by_cases hi : y.tcbState = .inactive
-    · exact hact hi p z k e h
-    have hb : BlockedTsA y.tcbState = true := by
-      revert hstop hi
-      cases y.tcbState with
-      | ext q => cases q; simp [BlockedTsA, runnable, idle, ExtThreadState.runnable]
-      | _ => simp [BlockedTsA, runnable, idle]
-    obtain ⟨w, j, hw, ha⟩ := J.schedValid.blk _ _ _ hy hb e
-    rw [h] at hw; cases hw; exact ha
-  have hact1 : ∀ p z k, y.tcbSchedContext = some p → σ1.kheap p = some (.schedContext z k) → scActive z = true :=
-    fun p z k e h => hact0 p z k e (stUpd_back h (fun _ c => by cases c))
   have R := J1.restartStopped_stepA sact1 (fun u h => J.noSwitch u h) hA hCs h1 hmb hmbF hmax htu ht hy1 hstop
-    htc hni.1 hni.2 hact1
+    htc hni.1 hni.2
   obtain ⟨⟨s2, a2⟩, hrs, ha, σ2, stk', Q, Rl, hspec, fin⟩ := Fl4ProofsA64.P1.W7.R.ST.ok_of_spec R
   simp only at ha
   subst a2
