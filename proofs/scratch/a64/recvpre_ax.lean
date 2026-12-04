@@ -1,0 +1,30 @@
+import Fl4ProofsA64
+
+#print axioms Fl4ProofsA64.P3.Sched.SIKA.sinvSw
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.step
+#print axioms Fl4ProofsA64.P3.JSyscallA.toRecvPreA
+#print axioms Fl4ProofsA64.P3.RecvPreA.canBlock
+#print axioms Fl4ProofsA64.P3.RecvPreA.recvBlockA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockA
+#print axioms Fl4ProofsA64.P3.RecvPreA.recvBlockRA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockRA
+#print axioms Fl4ProofsA64.P3.RecvPreA.recvSendA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvSendA
+#print axioms Fl4ProofsA64.P3.RecvPreA.recvPushA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvPushA
+#print axioms Fl4ProofsA64.P3.RecvPreA.nbRecvIdleA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbRecvIdleA
+#print axioms Fl4ProofsA64.P3.RecvPreA.nbWaitIdleA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbWaitIdleA
+#print axioms Fl4ProofsA64.P3.RecvPreA.waitBlockA
+#print axioms Fl4ProofsA64.P3.JSyscallA.waitBlockA
+#print axioms Fl4ProofsA64.P3.RecvPreA.waitBlockScA
+#print axioms Fl4ProofsA64.P3.JSyscallA.waitBlockScA
+#print axioms Fl4ProofsA64.P3.RecvPreA.waitActiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.waitActiveA
+#print axioms Fl4ProofsA64.P3.RecvPreA.recvBoundActiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBoundActiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveXA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyKeepRecvPreA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyRecvA

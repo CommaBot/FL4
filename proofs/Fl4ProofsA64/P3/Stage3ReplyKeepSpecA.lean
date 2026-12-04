@@ -14,6 +14,7 @@ import Fl4ProofsA64.P3.Stage3IpcSchedValidA
 import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3DelXSchedValidA
 import Fl4ProofsA64.P3.IpcScReplyTransferA
+import Fl4ProofsA64.P3.Stage3ReplyExitA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -669,7 +670,7 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
     (h5 : ((), σ5) ∈ (replyTailSpecA (specPtr t) none σ4).1) :
     IpcKeepA σ σ5 ∧ SInvXA σ5 m n ∧ SIdleA σ5 m n ∧ SchedValidA σ5 ∧ QSendA σ σ5 ∧ RepSubA σ σ5 ∧
       UFrA (BufBytesA (ipcBufOfA true y2)) σ σ5 ∧ σ5.kheap = σ4.kheap ∧
-      σ5.machineState.underlyingMemory = σ4.machineState.underlyingMemory := by
+      σ5.machineState.underlyingMemory = σ4.machineState.underlyingMemory ∧ ReplyExitA (specPtr t) σ σ4 σ5 := by
   -- the idle thread
   have hidl : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc e => by
     obtain ⟨x, hx, hs⟩ := hI.f3 c hc
@@ -733,11 +734,14 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
     · exact b y1 k4 hy1
   -- the tail
   have tail : σ5.kheap = σ4.kheap ∧ σ5.idleThread = σ4.idleThread ∧ σ5.curTime = σ4.curTime ∧
-      SInvXA σ5 m n ∧ SchedValidA σ5 ∧ QKeepA σ4 σ5 ∧ SchedFrameA σ4 σ5 := by
+      SInvXA σ5 m n ∧ SchedValidA σ5 ∧ QKeepA σ4 σ5 ∧ SchedFrameA σ4 σ5 ∧ CsLmA σ4 σ5 ∧
+      ReplyTailXA (specPtr t) σ4 σ5 := by
     have refl : σ5 = σ4 → _ := fun e => (show σ5.kheap = σ4.kheap ∧ σ5.idleThread = σ4.idleThread ∧
-        σ5.curTime = σ4.curTime ∧ SInvXA σ5 m n ∧ SchedValidA σ5 ∧ QKeepA σ4 σ5 ∧ SchedFrameA σ4 σ5 by
+        σ5.curTime = σ4.curTime ∧ SInvXA σ5 m n ∧ SchedValidA σ5 ∧ QKeepA σ4 σ5 ∧ SchedFrameA σ4 σ5 ∧
+        CsLmA σ4 σ5 ∧ ReplyTailXA (specPtr t) σ4 σ5 by
       rw [e]
-      exact ⟨rfl, rfl, rfl, sinv σ4 S14 rfl, F4a.1.toA F4a.2, QKeepA.refl _, PreO.refl _⟩)
+      exact ⟨rfl, rfl, rfl, sinv σ4 S14 rfl, F4a.1.toA F4a.2, QKeepA.refl _, PreO.refl _, PreO.refl _,
+        ReplyTailXA.refl _ _⟩)
     unfold replyTailSpecA at h5
     obtain ⟨⟨o, s1⟩, a1, h5⟩ := mem_bindA.1 h5
     unfold getTcbObjRef at a1
@@ -781,7 +785,19 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
           have e : σ5 = _ := q.1
           rw [e]
         have fr := S5.frame
-        refine ⟨hk5, by rw [fr], by rw [fr], sinv σ5 (S14.trans S5.up) hk5, ?_, Q5, M5⟩
+        have X5 : ReplyTailXA (specPtr t) σ4 σ5 := by
+          obtain ⟨q, -⟩ := possibleSwitchTo_memA (specPtr t) h8
+          have e : σ5 = { σ4 with readyQueues := σ5.readyQueues, schedulerAction := σ5.schedulerAction } := q.1
+          refine ⟨?_, fun ns d p y hy => ?_, fun y hy => Or.inr (S5.rls y hy),
+            S5.act.imp_right (Or.imp_right fun ⟨_, c, a⟩ => by rw [← c]; exact a), fun ns => ?_⟩
+          · refine e.trans ?_
+            rw [show σ5.releaseQueue = σ4.releaseQueue by rw [e], show σ5.reprogramTimer = σ4.reprogramTimer by rw [e]]
+          · rcases S5.rq d p y hy with a | a | a
+            exacts [Or.inl a, Or.inr a, absurd a (ns y)]
+          · exact possibleSwitchTo_swRunA (specPtr t) σ4
+              ⟨fun u c => absurd c (ns u), fun z hz => by rw [hrun z hz]; rfl, B4⟩ _ h8
+        refine ⟨hk5, by rw [fr], by rw [fr], sinv σ5 (S14.trans S5.up) hk5, ?_, Q5, M5,
+          csLm_of_kpA (possibleSwitchTo (Z := Unit) (specPtr t)) h8, X5⟩
         have F5 := possibleSwitchTo_fia' (specPtr t) (fun _ => True) (fun _ _ h => h) (fun _ _ h => h) σ4
           ⟨F4a, B4, trivial⟩ _ h8
         exact F5.1.1.toA F5.1.2
@@ -803,7 +819,14 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
         have hk5 : σ5.kheap = σ4.kheap := by rw [fr]
         refine ⟨hk5, by rw [fr], by rw [fr], (sinv σ4 S14 rfl).postq PQ ⟨x4, hx4, etst ▸ hg.2⟩
           (postq_zcA (sinv σ4 S14 rfl) hx4 eo.symm hk (B4 x4 p0 hx4 eo.symm) hsuf4 (by rw [← enow]; exact hr)), ?_,
-          (inferInstance : QInst (postpone (Z := Unit) p0)).pres σ4 _ h9, SPresInst.pres σ4 _ h9⟩
+          (inferInstance : QInst (postpone (Z := Unit) p0)).pres σ4 _ h9, SPresInst.pres σ4 _ h9,
+          csLm_of_kpA (postpone (Z := Unit) p0) h9, ?xx⟩
+        case xx =>
+          have ea : σ5.schedulerAction = σ4.schedulerAction := by rw [PQ.frame]
+          refine ⟨?_, fun _ d p y hy => Or.inl (PQ.rq d p y hy), PQ.rls, Or.inl ea,
+            fun ns u c => absurd (ea ▸ c) (ns u)⟩
+          refine PQ.frame.trans ?_
+          rw [ea]
         have hD4 : RqDomPrio σ4 := by
           intro f d q z hz hm
           rw [setThreadState_rqA h4] at hm
@@ -826,12 +849,24 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
               have : σ4.curThread = σ.curThread := by rw [S14.frame]
               rw [this]; exact Ne.symm hcur)⟩ _ h9
         exact P5.1.1.toA P5.1.2
-  obtain ⟨hk5, hi5, ht5, sinv5, valid5, Q5, M5⟩ := tail
+  obtain ⟨hk5, hi5, ht5, sinv5, valid5, Q5, M5, C5, X5⟩ := tail
   have K : IpcKeepA σ σ5 := by
     have K4 := S14.ipcKeep
     exact ⟨fun p x h => by rw [hk5]; exact K4.tcb p x h, fun p y k h => by rw [hk5]; exact K4.scF p y k h,
       fun p y k h => K4.scB p y k (by rw [← hk5]; exact h)⟩
-  refine ⟨K, sinv5, sidle4.congr hk5 hi5 (by rw [ht5]; exact BitVec.le_refl _), valid5, ?_, ?_, ?_, hk5, M5.2.2⟩
+  have exit : ReplyExitA (specPtr t) σ σ4 σ5 := by
+    have c1 : CsLmA σ σ1 := csLm_of_kpA (replyRemove (Z := Unit) (specPtr t) (specPtr r)) h1
+    have c2 : CsLmA σ1 σ2 := BKeepA.toCsLm ((show KPresB (getTcbObjRef (Z := Unit) Tcb.tcbSchedContext (specPtr t) >>=
+        ifSporadicCurScTestRefillUnblockCheck) by unfold ifSporadicCurScTestRefillUnblockCheck; kbres) σ1 _ h2)
+    have c3 : CsLmA σ2 σ3 :=
+      doIpcTransfer_normal_exA hPl sf hSt hSV htr hks hky hfs hal none 0 grant hcaps _ h3
+    have c4 : CsLmA σ3 σ4 := csLm_of_kpA (setThreadState (Z := Unit) (specPtr t) .running) h4
+    have c : CsLmA σ σ5 := PreO.trans c1 (PreO.trans c2 (PreO.trans c3 (PreO.trans c4 C5)))
+    refine ⟨c.1, c.2, X5, fun hx p x h => ?_⟩
+    have a1 : AllScA σ σ1 := replyRemove_keepScA (i := σ.idleThread) hkt (hx xt hkt) h1
+    obtain ⟨y, hy, e⟩ := AllScA.trans a1 (AllScA.of_sik S24) p x h
+    exact ⟨y, by rw [hk5]; exact hy, e⟩
+  refine ⟨K, sinv5, sidle4.congr hk5 hi5 (by rw [ht5]; exact BitVec.le_refl _), valid5, ?_, ?_, ?_, hk5, M5.2.2, exit⟩
   · have Q1 : QKeepA σ σ1 := (inferInstance : QInst (replyRemove (Z := Unit) (specPtr t) (specPtr r))).pres σ _ h1
     have Q2 : QKeepA σ1 σ2 := by
       refine (show PresR QKeepA (getTcbObjRef (Z := Unit) Tcb.tcbSchedContext (specPtr t) >>=

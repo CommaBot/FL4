@@ -13,6 +13,7 @@ time is kept.
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvSendValidA
+import Fl4ProofsA64.P3.Stage3RecvPreA
 import Fl4ProofsA64.P3.Stage3ExitAtA
 import Fl4ProofsA64.P3.Stage3SchedExitFrA
 import Fl4ProofsA64.P3.DelThrTimeA
@@ -82,46 +83,56 @@ theorem replyPush_noDon_tmA (a b r : ObjRef) : TmPresA (replyPush (Z := Unit) a 
     rw [if_neg (by simp)]
     exact PresR.pure _
 
-/-- **The arm's tail leaves `SwA`** from a state with no pending switch. -/
+/-- **`SwA` across a non-donating step that wakes nobody**: the pending target does not move. -/
+theorem swStepNDA {i : ObjRef} {M : ObjRef → Prop} {a b : State Unit} (R : SIKA i M (fun _ => False) false a b)
+    (h : SwA a) (hp : ∀ u, a.schedulerAction = .switchThread u → ¬ M u) :
+    SwA b ∧ ∀ u, b.schedulerAction = .switchThread u → a.schedulerAction = .switchThread u := by
+  refine ⟨R.swA h hp (fun c => by cases c) (fun _ c => c.elim), fun u e => ?_⟩
+  rcases R.act with c | c | ⟨_, c, -⟩
+  · rw [← c]; exact e
+  · rw [c] at e; cases e
+  · exact c.elim
+
+/-- **The arm's tail leaves `SwA`** from a state whose pending switch target is not the sender. -/
 theorem recvTail_swA (d : ObjRef) :
-    HT (fun σ => (FIA σ ∧ BAs [d] σ) ∧ ∀ u, σ.schedulerAction ≠ .switchThread u)
+    HT (fun σ => (FIA σ ∧ BAs [d] σ) ∧ (SwA σ ∧ ∀ u, σ.schedulerAction = .switchThread u → u ≠ d))
       (do setThreadState (Z := Unit) d .running
           possibleSwitchTo d)
       (fun _ σ => SwA σ) := by
-  refine HT.bind (Q := fun _ σ => (FIA σ ∧ BAs [d] σ) ∧ ((∀ u, σ.schedulerAction ≠ .switchThread u) ∧
-      StIs d .running σ)) (HT.and (HT.mono (setThreadState_fia d .running rfl (BAs [d])
+  refine HT.bind (Q := fun _ σ => (FIA σ ∧ BAs [d] σ) ∧ (SwA σ ∧ StIs d .running σ))
+    (HT.and (HT.mono (setThreadState_fia d .running rfl (BAs [d])
         (fun σ p x x' hx h1 h => h.tcbUpd hx h1) (fun σ a h => h.act a)) (fun _ h => h.1) (fun _ _ h => h)) ?_)
     fun _ => ?_
-  · unfold Fl4SpecA64.setThreadState
-    refine HT.bind (Q := fun _ σ => (∀ u, σ.schedulerAction ≠ .switchThread u) ∧ StIs d .running σ)
-      (fun σ h r hr => ?_) fun _ σ h r hr => ?_
-    · obtain ⟨x, -, e⟩ := threadSet_memA _ d hr
+  · intro σ h r hr
+    have R : SIKA σ.idleThread (· = d) (fun _ => False) false σ r.2 :=
+      setThreadState_sikA (i := σ.idleThread) (M := (· = d)) (N := fun _ => False) (don := false) d rfl .running
+        (fun c => by cases c) σ r hr
+    refine ⟨(swStepNDA R h.2.1 h.2.2).1, ?_⟩
+    unfold Fl4SpecA64.setThreadState at hr
+    obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+    obtain ⟨x, -, e⟩ := threadSet_memA _ d hy
+    have s : StIs d .running y.2 := by
       rw [e]
-      refine ⟨fun u => h.2 u, fun y hy => ?_⟩
-      have : ({ x with tcbState := .running } : Tcb) = y := by simpa using hy
+      intro z hz
+      have : ({ x with tcbState := .running } : Tcb) = z := by simpa using hz
       rw [← this]
-    · rw [setThreadStateAct_eq] at hr
-      have e : r = ((), stsAct σ d) := hr
-      rw [e]
-      exact ⟨stsAct_noSwA σ d h.1, fun y hy => h.2 y (by rwa [stsAct_kheap] at hy)⟩
+    rw [setThreadStateAct_eq] at hr
+    have e : r = ((), stsAct y.2 d) := hr
+    rw [e]
+    exact fun z hz => s z (by rwa [stsAct_kheap] at hz)
   exact HT.mono (possibleSwitchTo_swRunA d)
-    (fun σ h => ⟨fun u e => absurd e (h.2.1 u), fun x hx => by rw [h.2.2 x hx]; rfl,
+    (fun σ h => ⟨h.2.1, fun x hx => by rw [h.2.2 x hx]; rfl,
       h.1.2 d (List.mem_singleton_self d)⟩) (fun _ _ h => h)
 
-/-- **The tail for a call sender without a reply object leaves `SwA`** from a state with no pending switch. -/
+/-- **The tail for a call sender without a reply object leaves `SwA`**. -/
 theorem recvTailI_swA (d : ObjRef) :
-    HT (fun σ => ∀ u, σ.schedulerAction ≠ .switchThread u) (setThreadState (Z := Unit) d .inactive)
+    HT (fun σ => SwA σ ∧ ∀ u, σ.schedulerAction = .switchThread u → u ≠ d) (setThreadState (Z := Unit) d .inactive)
       (fun _ σ => SwA σ) := by
-  unfold Fl4SpecA64.setThreadState
-  refine HT.bind (Q := fun _ σ => ∀ u, σ.schedulerAction ≠ .switchThread u) (fun σ h r hr => ?_)
-    fun _ σ h r hr => ?_
-  · obtain ⟨x, -, e⟩ := threadSet_memA _ d hr
-    rw [e]
-    exact fun u => h u
-  · rw [setThreadStateAct_eq] at hr
-    have e : r = ((), stsAct σ d) := hr
-    rw [e]
-    exact fun u e' => absurd e' (stsAct_noSwA σ d h u)
+  intro σ h r hr
+  have R : SIKA σ.idleThread (· = d) (fun _ => False) false σ r.2 :=
+    setThreadState_sikA (i := σ.idleThread) (M := (· = d)) (N := fun _ => False) (don := false) d rfl .inactive
+      (fun c => by cases c) σ r hr
+  exact (swStepNDA R h.1 h.2).1
 
 /-- The last machine time is kept. -/
 def LmKA (a b : State Unit) : Prop := b.machineState.lastMachineTime = a.machineState.lastMachineTime
@@ -177,7 +188,8 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
     (hcase : XferCaseA xs dd.senderCanGrant)
-    (hI : SchedValidA σ) (hD : RqDomPrio σ) (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
+    (hI : SchedValidA σ) (hD : RqDomPrio σ) (hsw : SwA σ)
+    (hpt : ∀ u, σ.schedulerAction = .switchThread u → u ≠ specPtr t ∧ u ≠ specPtr sd) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
       SwA x.2 ∧ x.2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
   have hFI : FIA σ := SchedValidA.toFIA hI
@@ -186,12 +198,10 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     have : x = xs := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hks))
     subst this
     exact ⟨x, sc, ex, hs', hFI.1.blk _ x sc ex (by rw [hst]; rfl) hs'⟩
-  have nsw : ∀ s1, SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 →
-      ∀ u, s1.schedulerAction ≠ .switchThread u := fun s1 k u e => by
-    rcases k.act with a | a | ⟨y, hy, -⟩
-    · rw [a] at e; exact hns u e
-    · rw [a] at e; cases e
-    · exact hy
+  have nsw : ∀ s1, SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ s1 →
+      SwA s1 ∧ ∀ u, s1.schedulerAction = .switchThread u → u ≠ specPtr sd := fun s1 k => by
+    have g := swStepNDA k hsw (fun u e c => by rcases c with c | c; exacts [(hpt u e).1 c, (hpt u e).2 c])
+    exact ⟨g.1, fun u e => (hpt u (g.2 u e)).2⟩
   intro x hx
   unfold specRecvSendA at hx
   rw [nd_bind_one (assert_true (by simp) σ), nd_pure_bind'] at hx
@@ -200,16 +210,16 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   refine HT.atA (P := fun σ' => σ' = σ)
     (Q := fun s => SwA s ∧ s.machineState.lastMachineTime = σ.machineState.lastMachineTime) ?_ rfl
   refine HT.bind (Q := fun _ s1 => FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr sd] s1 ∧ TcbKeepA σ s1 ∧
-      SchedFrameA σ s1 ∧ SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ LmKA σ s1)
+      SchedFrameA σ s1 ∧ SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ s1 ∧ LmKA σ s1)
     (fun σ' h z hz => ?_) fun _ => ?_
   · subst σ'
     have h1 := (HT.ofTC' (by unfold tcbEpDequeue; tpres) (by unfold tcbEpDequeue; cpres) (BAs [specPtr sd])
       (fun _ _ k h => h.ofTKeep k) :
       HT _ (tcbEpDequeue (Z := Unit) (specPtr sd) e) _) σ ⟨hFI, hD, hBA⟩ z hz
-    exact ⟨h1.1, h1.2.1, h1.2.2, TKInst.pres σ z hz, SPresInst.pres σ z hz, tcbEpDequeue_sikA _ _ trivial σ z hz,
+    exact ⟨h1.1, h1.2.1, h1.2.2, TKInst.pres σ z hz, SPresInst.pres σ z hz, tcbEpDequeue_sikA _ _ (Or.inr rfl) σ z hz,
       ((show NdTmA (tcbEpDequeue (Z := Unit) (specPtr sd) e) by unfold tcbEpDequeue; tm) σ z hz).2.1⟩
   refine HT.bind (Q := fun rs s1 => (FIA s1 ∧ RqDomPrio s1 ∧ BAs [specPtr sd] s1 ∧ TcbKeepA σ s1 ∧
-      SchedFrameA σ s1 ∧ SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ LmKA σ s1) ∧
+      SchedFrameA σ s1 ∧ SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ s1 ∧ LmKA σ s1) ∧
       rs = .blockedOnSend e' dd) (fun σ' h z hz => ?_) fun rs => ?_
   · have hz' : z = (xs.tcbState, σ') := by
       unfold getThreadState at hz
@@ -227,7 +237,7 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   clear hz1
   have hT := doIpcTransfer_any_tkA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
     (h.2.2.2.1 _ _ hkt) hal _ _ _ hcase u hu
-  have hS : SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ' u.2 :=
+  have hS : SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ' u.2 :=
     doIpcTransfer_any_sikA hPl sf (hR.specSchedA h.2.2.2.2.1.1) hV htr (h.2.2.2.1 _ _ hks)
       (h.2.2.2.1 _ _ hkt) hal _ _ _ hcase σ' rfl u hu
   have hSt : ∀ rb, ipcBufOfA true xt = some rb → ∀ x < 128, ∀ v,
@@ -252,7 +262,7 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     rw [← this]) hS
   revert z hz2
   let K : State Unit → Prop := fun s1 => (FIA s1 ∧ BAs [specPtr sd] s1) ∧
-    SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ FaultIsA (specPtr sd) xs.tcbFault s1 ∧ LmKA σ s1
+    SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ s1 ∧ FaultIsA (specPtr sd) xs.tcbFault s1 ∧ LmKA σ s1
   refine HT.atA (P := K)
     (Q := fun s => SwA s ∧ s.machineState.lastMachineTime = σ.machineState.lastMachineTime) ?_
     ⟨⟨h.1.ofTKeep hT.1, h.2.2.1.ofTKeep hT.1⟩, h.2.2.2.2.2.1.trans hS, hNF, PreO.trans h.2.2.2.2.2.2 hLm⟩
@@ -263,14 +273,14 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   · have a := (HT.ofTPres (by unfold ifSporadicCurScAssertRefillUnblockCheck ifCondRefillUnblockCheck; tpres)
       (BAs [specPtr sd]) (fun _ _ k h => h.ofTKeep k) :
       HT _ (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt) _) s1 ⟨h.1.1, h.1.2⟩ z hz
-    have b := refillCheckAssert_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) (don := false)
+    have b := refillCheckAssert_sikA (i := σ.idleThread) (M := fun o => o = specPtr t ∨ o = specPtr sd) (N := fun _ => False) (don := false)
       scOpt s1 z hz
     have c : LmKA s1 z.2 :=
       ((TmInst.pres : TmPresA (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) scOpt)) s1 z hz).lmt
     exact ⟨⟨a.1, a.2⟩, h.2.1.trans b, h.2.2.1.sik b, PreO.trans h.2.2.2 c⟩
   refine HT.bind (Q := fun fault s1 => (((FIA s1 ∧ BAs [specPtr sd] s1) ∧
-      (∀ u, s1.schedulerAction ≠ .switchThread u) ∧ LmKA σ s1) ∧
-      SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) ∧ fault = xs.tcbFault)
+      (SwA s1 ∧ ∀ u, s1.schedulerAction = .switchThread u → u ≠ specPtr sd) ∧ LmKA σ s1) ∧
+      SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ s1) ∧ fault = xs.tcbFault)
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨⟨h.1, nsw s1 h.2.1, h.2.2.2⟩, h.2.1⟩, h.2.2.1 x hx⟩) fun fault => ?_
   intro s1 ⟨⟨hFB, hK1⟩, ef⟩ z hz
   subst ef
@@ -295,12 +305,12 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
       obtain ⟨ys, hys, -⟩ := SIKA.tcbF hK1 hks
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
         replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hz
-      have K2 : SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ z.2 :=
-        hK1.trans (replyPush_noDon_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) _ _ _ trivial
+      have K2 : SIKA σ.idleThread (fun o => o = specPtr t ∨ o = specPtr sd) (fun _ => False) false σ z.2 :=
+        hK1.trans (replyPush_noDon_sikA (i := σ.idleThread) (M := fun o => o = specPtr t ∨ o = specPtr sd) (N := fun _ => False) _ _ _ (Or.inr rfl)
           s1 z hz)
       have tm : TmPresA (replyPush (Z := Unit) (specPtr sd) (specPtr t) r false) := replyPush_noDon_tmA _ _ _
       have tl : LmKA s1 z.2 := (tm s1 z hz).lmt
-      exact ⟨fun u e => absurd e (nsw z.2 K2 u), tl.trans hFB.2.2⟩
+      exact ⟨(nsw z.2 K2).1, tl.trans hFB.2.2⟩
     · rw [if_neg hg] at hz
       have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .inactive) := fun σ0 r hr =>
         ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .inactive) by

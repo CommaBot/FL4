@@ -16,6 +16,7 @@ and has no fault); `h1` (`numNodes = 1`: the SC holder is local). The caller's t
 [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmb` (`Fl4MinBudgetAgreeA`), `hmax`, `htu`, `hconv`.
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3ReplyExitA
 import Fl4ProofsA64.P3.Stage3ReplyLiveKeepA
 import Fl4ProofsA64.P3.Stage3ReplyTmoDispA
 import Fl4ProofsA64.P3.Stage3SendBlkArmA
@@ -85,7 +86,7 @@ theorem JStage3A.ntfnWait_replyA
 
 set_option maxHeartbeats 2000000 in
 /-- **Reply to a caller blocked on the reply object, at a syscall entry** (module docstring). -/
-theorem JSyscallA.replyLiveA
+theorem JSyscallA.replyLiveXA
     (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
@@ -112,7 +113,11 @@ theorem JSyscallA.replyLiveA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl stack', JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧
+      ((∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false) →
+        ∃ σ4, Sched.SIKA σ1.idleThread (· = specPtr d) (· = specPtr d) true σ1 σ4 ∧ σ2.kheap = σ4.kheap ∧
+          (∀ x, σ4.kheap (specPtr d) = some (.tcb x) → x.tcbState = .running) ∧
+          (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ Sched.ReplyExitA (specPtr d) σ1 σ4 σ2) := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, hOS1, -⟩ := J.toJStage3A.of_restartCurA
@@ -304,7 +309,8 @@ theorem JSyscallA.replyLiveA
     rw [hstd] at hs
     cases hs
   have keepA := do_reply_transfer_keepTA (st := st) (ar := ar) (a := a) (grant := grant) (n := n)
-    (RT := ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n hPl.ipa m a) J1.sr J1.ipcPlace
+    (RT := fun s' a' σ' => ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n hPl.ipa m a s' a' σ' ∧
+      ∃ y, σ.kheap (specPtr d) = some (.tcb y) ∧ isEpCap y.tcbTimeoutHandler = true) J1.sr J1.ipcPlace
     J1.iplaced.e J1.ep J1.reply hr htZ hd htd hkd hk1 hcl hstd hks hq (J1.scCov.reply _)
     (fun sc hsc _ => J1.scNZ sc hsc) hlocal unb hoff J1.j.1.st J1.j.1.cv J1.bufCover J1.bufNative hsndx.1 hsndx.2
     (J1.bufFrameA hd hkd true) (J1.bufAlign0A hd hkd true) hag hmb
@@ -317,10 +323,20 @@ theorem JSyscallA.replyLiveA
       exact hb)
     J1.sinv J1.sidle J1.schedValid J1.activeReplyScs J.noSwitch hnq.1 (by rw [ct1]; exact hdt)
     ⟨fun u e => J.sact.f1 u e, ⟨xs, by rw [ct1]; exact hks, Or.inr (Or.inl rfl)⟩⟩ tailS
-    (fun s4 σ4 Q4 R4 stack4 x MD sc y k badge hsc h0 hy _ hep =>
-      J1.replyTmoA hmax htu hconv hCs h1 J.noSwitch (fun z hz => by rw [ct1, hks] at hz; cases hz; rfl) hd
+    (fun s4 σ4 Q4 R4 stack4 x MD sc y k badge hsc h0 hy _ hep => by
+      have htm : ∃ y, σ.kheap (specPtr d) = some (.tcb y) ∧ isEpCap y.tcbTimeoutHandler = true := by
+        obtain ⟨z, hz, g⟩ := MD.keep.tcbF hkd
+        rw [MD.kx] at hz
+        cases hz
+        have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
+          simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+        refine ⟨xd, hkdσ, ?_⟩
+        rw [← Option.some.inj ((one x).symm.trans ((congrFun g.caps (tcbCnodeIndex 4)).trans (one xd)))]
+        exact hep
+      refine WP.spec_mono (J1.replyTmoA hmax htu hconv hCs h1 J.noSwitch (fun z hz => by rw [ct1, hks] at hz; cases hz; rfl) hd
         (by rw [ct1]; exact hdt) hidle' hkd hstd (hte xd hkdσ) MD (J1.ntfnWait_replyA hr hd MD.wn)
         (J1.replyTmoRtA hr hd hw.2 (MD.wn.mono fun _ h => Or.inl h)) badge hsc h0 hy hep)
+        fun _ ⟨σ', hm, hr'⟩ => ⟨σ', hm, hr', htm⟩)
   -- P1's invariants after the transfer
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J1.j7.unp
   have I := J1.delIn hA hPl W
@@ -336,7 +352,7 @@ theorem JSyscallA.replyLiveA
   obtain ⟨⟨s2, a2⟩, eb, ⟨⟨σ2, hmem, hor⟩, p1post⟩⟩ := exists_of_specA (WP.spec_and keepA p1)
   simp only [WP.uncurry'_pair] at eb hor p1post
   have ha2 : a2 = a := by
-    rcases hor with ⟨_, h, _⟩ | ⟨h, _⟩ <;> exact h
+    rcases hor with ⟨_, h, _⟩ | ⟨⟨h, _⟩, _⟩ <;> exact h
   subst a2
   have hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
       ok (.Ok (), s2, a) := by
@@ -350,10 +366,11 @@ theorem JSyscallA.replyLiveA
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec σ2 m
   obtain ⟨-, -, -, -, -, userOK, j7⟩ := F
   rcases hor with ⟨stack', -, ⟨Q, Rl, sr2⟩, wD, -, E2, rs2, sub, K, sinv, sidle, sv, Qs,
-    ⟨y2, hif, hib, U2⟩, wN, σ4, K4, hk4, E4, run4⟩ | ⟨-, Q, Rl, stack', kT⟩
+    ⟨y2, hif, hib, U2⟩, wN, σ4, K4, hk4, E4, run4, ns4, X4⟩ | ⟨⟨-, Q, Rl, stack', kT⟩, yt, hyt, htm⟩
   swap
   · exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack',
-      kT (BlkOK.bxi p1post.2.2.1) p1post.1 p1post.2.1 userOK j7⟩
+      kT (BlkOK.bxi p1post.2.2.1) p1post.1 p1post.2.1 userOK j7,
+      fun hnt => by rw [hnt yt hyt] at htm; cases htm⟩
   have wI : WritesIn st s1 s2 (fun b => IpcFpA st Z E Rp Bf m σ1 s1 b ∨ RepWA Rp b) := wD.mono fun b h => by
     rcases h with h | h | ⟨q, hq, h⟩
     · exact Or.inl (Or.inl h)
@@ -395,7 +412,42 @@ theorem JSyscallA.replyLiveA
     p1post.1 p1post.2.1 userOK j7 sr2 E2 ntfn rs2
     (fun q hq dead c hc hm => J1.deadExt.reply q hq dead c hc (sub c hc q hm)) K (J1.tw_ipcA wI) sinv sidle
     (J1.runVcpu_ipcA wI K4 E4 hMv) blkQ sv
-  exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack', J2⟩
+  exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack', J2,
+    fun _ => ⟨σ4, K4, hk4, run4, ns4, X4⟩⟩
+
+/-- **`replyLiveXA` without the exit facts** (module docstring). -/
+theorem JSyscallA.replyLiveA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr)) {d : U64}
+    (hcl : xr.replyTcb = some (specPtr d))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+      ipcBufOfA false x = none ∨
+      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
+      ∃ ep ∈ E, p = specPtr ep) :
+    ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (.Ok (), s2, a) ∧
+      ∃ Q Rl stack', JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+  obtain ⟨xc, σ1, σ2, s2, h1, h2, h3, h4, h5, Q, Rl, stack', J2, -⟩ :=
+    J.replyLiveXA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
+      hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte
+  exact ⟨xc, σ1, σ2, s2, h1, h2, h3, h4, h5, Q, Rl, stack', J2⟩
 
 end
 

@@ -34,9 +34,9 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 
 set_option maxHeartbeats 4000000 in
 /-- **Blocking `Wait` on a notification whose SC is the waiter's** (module docstring). -/
-theorem JSyscallA.waitBlockScA
+theorem RecvPreA.waitBlockScA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -48,7 +48,8 @@ theorem JSyscallA.waitBlockScA
     (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) {sc : ObjRef} (hsn : x.ntfnSc = some sc)
     (hsct : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = some sc)
-    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none)
+    (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
       (fun σ' => ∃ y xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap sc = some (.schedContext xs ns) ∧
         σ' = blkWaitScA σ σ.curThread (specPtr p) x y sc xs ns) := by
@@ -57,13 +58,8 @@ theorem JSyscallA.waitBlockScA
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
   obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
-  have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
-  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := by
-    have h1 := r.st
-    have h2 := hnvm
-    rcases J.running with e | e | e <;> [skip; skip; exact absurd e h2] <;> rw [e] at h1 <;>
-      (rcases hs : xt.tcbState with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> rw [hs] at h1 <;>
-        simp [tsCode, sched.TS_RUNNING, sched.TS_RESTART] at h1 ⊢)
+  have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.nvm
+  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := J.state hkt
   have hr : runnable xt.tcbState = true := by rcases hrunS with e | e <;> rw [e] <;> rfl
   have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
   have hidle : specPtr t ≠ σ.idleThread := by
@@ -72,19 +68,8 @@ theorem JSyscallA.waitBlockScA
     rw [← h, hkt] at hy
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
-  have hRun : SndRunA σ (specPtr t) xt :=
-    J.sndRunA hCs h1 hr (fun dm pr hm => by
-      refine J.sinv.ctQ (by rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
-      rw [ct]
-      exact hm) rfl rfl hidle
-  have hsca : ∀ sc, xt.tcbSchedContext = some sc → ScActiveAtA σ sc := by
-    intro sc hs
-    obtain ⟨y, sc', ex, es, a'⟩ := (J.schedValid.act J.act (fun c => hidle (ct ▸ c))).1
-    rw [ct, hkt] at ex
-    cases ex
-    rw [hs] at es
-    cases es
-    exact a'
+  have hRun : SndRunA σ (specPtr t) xt := J.sndRun hkt
+  have hsca : ∀ sc, xt.tcbSchedContext = some sc → ScActiveAtA σ sc := fun sc hs => J.scAct xt sc hkc hs
   have hcm : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   have hSOps := ipcSchedOpsA (st := st) (ar := ar) (κ := κ) J.iplaced J.ipcPlace hcm hmb hmax htu
   have hF : SchedFootNA st ar N Z.T (IpcSchedRelA st Z m κ) (DonLocalA (st := st) Z.C)
@@ -134,7 +119,7 @@ theorem JSyscallA.waitBlockScA
     obtain ⟨z, j, hz, -⟩ := J.sr.inv.back (specPtr t) xt sc hkt (hsct xt hkc)
     exact ⟨z, j, hz⟩
   have hst0 : xt.tcbSchedContext = some sc := hsct xt hkc
-  have hret := blkWait_retA hk hkt hsn hst0 hks0 ct.symm J.noSwitch
+  have hret := blkWait_retA hk hkt hsn hst0 hks0 ct.symm hns
   rw [hσ'] at hret
   have hσ5 : σ5 = blkWaitScA σ (specPtr t) (specPtr p) x xt sc xs0 ns0 := single_outA (hmr.symm.trans hret)
   have hNT : sc ≠ specPtr t := fun e => by rw [e, hkt] at hks0; cases hks0
@@ -171,7 +156,7 @@ theorem JSyscallA.waitBlockScA
       (absCapA (.Notification p badge send true)) true σ).1 := by
     rw [show absCapA (.Notification p badge send true) =
       .notificationCap (specPtr p) badge.bv (rightsOfA send true false false) from rfl,
-      blkWaitSc_specA hk hkt hna hsn hst0 hks0 ct.symm J.noSwitch htq hmq, hσ5]
+      blkWaitSc_specA hk hkt hna hsn hst0 hks0 ct.symm hns htq hmq, hσ5]
     exact Set.mem_singleton _
   have hmem : ((), σ5) ∈ (handleRecv (Z := Unit) true canReply σ).1 := by
     have capReg : (L.mem s (regWA t layout.reg.CAP)).bv = xt.tcbArch.tcbContext.userRegs cap_register := by
@@ -217,7 +202,7 @@ theorem JSyscallA.waitBlockScA
   have regs : RpPost st H Z.Cs OS Z.V ia ie Ac s s2 := by
     have walk := Fl4ProofsA64.P1.W7.R.ST.receive_signal.sw (st := st) hA a t p true I J.core0 J.ko
       (SW.start J.sys.sysl J.symL h) D.cb
-      (by rcases J.running with e | e | e <;> rw [e] <;>
+      (by rcases J.runW with e | e | e <;> rw [e] <;>
             simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_INACTIVE])
       (show p ∈ H.ntfns from hH) hH
       (by
@@ -275,7 +260,7 @@ theorem JSyscallA.waitBlockScA
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
   have sinv0 : SInvXA σt m n := by
-    refine K0.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) J.noSwitch
+    refine K0.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) hns
       (fun y hy => by rw [show y = specPtr t from hy]; exact hRun.2.1.2) (J.sidle.rdyA J.sinv)
       (K0.mfA J.sinv fun q hq x hx => by
         rw [show q = specPtr t from hq, hkt] at hx; cases hx
@@ -465,7 +450,7 @@ theorem JSyscallA.waitBlockScA
   have hsi : sc ≠ idleScPtr := fun e => J.sr.inv.ntfnIdle (specPtr p) x hk (by rw [hsn, e])
   have hns4 : ∀ u, σ'.schedulerAction ≠ .switchThread u := fun u e => by
     rcases B.act with h | h
-    · exact J.noSwitch u (h.symm.trans e)
+    · exact hns u (h.symm.trans e)
     · rw [h] at e; cases e
   have hti : specPtr t ≠ σ'.idleThread := by rw [B.idleThread]; exact hidle
   have K45 : SIKA σ'.idleThread M (fun _ => False) true σ'
@@ -553,9 +538,9 @@ theorem JSyscallA.waitBlockScA
     B.curThread
   refine ⟨s2, a, _, hfl, hmem, ⟨xt, xs0, ns0, hkc, hks0, by rw [ct]; exact hσ5⟩, A64RelS3.ofJ J2 ?bo,
     curW_keptA J.toJStage3A J2 hcur5, ?bo⟩
-  refine BodyOKA.ofEntryUnbA J (Or.inr rfl) (by show σ'.curTime = _; rw [B.frame])
+  refine J.body.step (fun u e => by cases e) (by show σ'.curTime = _; rw [B.frame])
     (by show σ'.machineState.lastMachineTime = _; rw [B.frame]) hcur5 (by show σ'.curSc = _; rw [B.frame])
-    (by show σ'.consumedTime = _; rw [B.frame]) B.releaseQueue (fun y' k' hz => ?_) (fun h => ?_)
+    (by show σ'.consumedTime = _; rw [B.frame]) (fun _ _ _ _ _ h => B.releaseQueue ▸ h) (fun y' k' hz => ?_) (fun h => ?_)
   · rcases unbWait_casesA hNT hz with ⟨-, h⟩ | ⟨e, h⟩ | ⟨-, -, h0⟩
     · cases h
     · cases h
@@ -563,6 +548,28 @@ theorem JSyscallA.waitBlockScA
     · exact ⟨y', (keepS _ _ _).2 h0, rfl, rfl, Or.inl rfl⟩
   · have e : (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).schedulerAction = .chooseNewThread := rfl
     rw [e] at h; cases h
+
+set_option maxHeartbeats 1000000 in
+/-- **`RecvPreA.waitBlockScA` at a syscall entry.** -/
+theorem JSyscallA.waitBlockScA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot : U64} {send canReply : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Notification p badge send true)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hsc : capA st s slot = .Notification p badge send true)
+    (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) {sc : ObjRef} (hsn : x.ntfnSc = some sc)
+    (hsct : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = some sc)
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
+      (fun σ' => ∃ y xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap sc = some (.schedContext xs ns) ∧
+        σ' = blkWaitScA σ σ.curThread (specPtr p) x y sc xs ns) :=
+  RecvPreA.waitBlockScA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hp hk hna hsn hsct hbt J.noSwitch
 
 end
 

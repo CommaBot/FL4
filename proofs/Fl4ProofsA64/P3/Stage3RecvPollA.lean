@@ -13,6 +13,7 @@ Every spec datum is pinned by the lookup equations and the spec heap at the entr
 [S] the caller has no bound notification, or one that is not active (`BndOKA`; endpoint arm); the reply object (if any) is unlinked.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
+import Fl4ProofsA64.P3.Stage3RecvPreA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
 import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.Stage3DispBaseA
@@ -88,14 +89,14 @@ theorem JStage3A.finRpA
   exact ⟨bxi, regs.1, regs.2.1, J.sys.ent.user.ksb hk, j7⟩
 
 /-- **The record across a write into thread `t`'s badge register** (module docstring). -/
-theorem JStage3A.of_badgeA
+theorem JStage3A.of_badgeSwA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (hnA : nA = hPl.ipa)
     (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hsw : SwA σ) (hns : σ.schedulerAction ≠ .switchThread σ.curThread)
     {t : U64} (ht : t ∈ Z.T) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (v : U64) :
     ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) (L.wr s (Endp.regA t layout.reg.BADGE) v) a
@@ -204,8 +205,8 @@ theorem JStage3A.of_badgeA
       exact off _ (by unfold Aligned; rw [hv]; omega) (by omega)
     exact ⟨key _ (Or.inr (by simp [layout.reply.NEXT])), key _ (Or.inl (by simp [layout.reply.PREV]))⟩
   have sinv : SInvXA σ' m n :=
-    K.sinv J.sinv (fun _ _ h => h) id (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) hsw
-      (fun _ h => h.elim) (J.sidle.rdyA J.sinv) (fun _ h => h.elim)
+    K.sinvSw J.sinv J.sidle hsw hns (fun _ _ h => h) (fun _ _ h => h) id (fun _ h => h.elim) (fun _ h => h.elim)
+      (fun _ h => h.elim) (fun _ h => h.elim) (J.sidle.rdyA J.sinv) (fun _ h => h.elim)
   have sidle : SIdleA σ' m n := K.sidle J.sidle (fun _ _ h => h) (J.sidle.rdyA J.sinv)
   have rv : RunVcpuInv st Z.T s' := fun u hu h => by
     have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := tcbW u hu _ (by simp) (by simp) (by simp)
@@ -254,22 +255,46 @@ theorem JStage3A.of_badgeA
     (fun u hu O h1 h2 => tcbW u hu O (by omega) h2 (by omega))
     sinv sidle rv blkQ sv
 
+/-- `of_badgeSwA` with no switch pending. -/
+theorem JStage3A.of_badgeA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (hnA : nA = hPl.ipa)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    {t : U64} (ht : t ∈ Z.T) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (v : U64) :
+    ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) (L.wr s (Endp.regA t layout.reg.BADGE) v) a
+      (updK σ (specPtr t) (.tcb (setReg xt badge_register v.bv))) m :=
+  J.of_badgeSwA hA hPl hnA hc hmb hmax htu (fun u e => absurd e (hsw u)) (hsw _) ht hkt v
+
+/-- `SwA` across a badge-register write of the current thread. -/
+theorem RecvPreA.swBadgeA
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {xt : Tcb} (hkt : σ.kheap (specPtr (L.curW s)) = some (.tcb xt)) (v : Fl4SpecA64.Word) :
+    SwA (updK σ (specPtr (L.curW s)) (.tcb (setReg xt badge_register v))) := by
+  have mem : ((), updK σ (specPtr (L.curW s)) (.tcb (setReg xt badge_register v))) ∈
+      (asUser (Z := Unit) (specPtr (L.curW s)) (setRegister badge_register v) σ).1 := by
+    rw [asUser_setRegister_eq _ _ hkt]; rfl
+  have K : SIKA σ.idleThread (fun _ => False) (fun _ => False) false σ
+      (updK σ (specPtr (L.curW s)) (.tcb (setReg xt badge_register v))) := asUser_sikA _ _ σ _ mem
+  exact K.swA J.body.sw (fun _ _ h => h) (fun c => by cases c) (fun _ h => h.elim)
+
 /-- **`BodyOKA` after a badge-register write of the current thread at a syscall entry.** -/
-theorem JSyscallA.bodyOK_badgeA
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+theorem RecvPreA.bodyOK_badgeA
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt)) :
     BodyOKA (updK σ σ.curThread (.tcb (setReg xt badge_register 0))) m := by
   have ct : σ.curThread = specPtr (L.curW s) := J.sr.sch.curThread
   obtain ⟨y, hy, r⟩ := J.ep.tcb (L.curW s) J.sr.curT
   rw [← ct, hkt] at hy
   cases hy
-  have hrun : xt.tcbState = .running ∨ xt.tcbState = .restart := by
-    have h1 := r.st
-    have h2 := J.toJStage3EntryA.curNotVmA
-    rcases J.running with e | e | e <;> [skip; skip; exact absurd e h2] <;> rw [e] at h1 <;>
-      (rcases hs : xt.tcbState with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> rw [hs] at h1 <;>
-        simp [tsCode, sched.TS_RUNNING, sched.TS_RESTART] at h1 ⊢)
-  refine BodyOKA.ofEntry J (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y' k h => ?_) (fun _ z hz => ?_)
+  have hrun : xt.tcbState = .running ∨ xt.tcbState = .restart := J.state (ct ▸ hkt)
+  have sw : SwA (updK σ σ.curThread (.tcb (setReg xt badge_register 0))) := by
+    rw [ct]; exact J.swBadgeA (ct ▸ hkt) 0
+  refine J.body.stepEq sw rfl rfl rfl rfl rfl rfl (fun y' k h => ?_) (fun _ z hz => ?_)
   · have ne : σ.curSc ≠ σ.curThread := fun e => by
       rw [e, updK_kheap, Function.update_self] at h; cases h
     rw [updK_kheap, Function.update_of_ne ne] at h
@@ -277,6 +302,13 @@ theorem JSyscallA.bodyOK_badgeA
   · rw [updK_kheap, Function.update_self] at hz
     cases hz
     exact hrun
+
+/-- `RecvPreA.bodyOK_badgeA` at a syscall entry. -/
+theorem JSyscallA.bodyOK_badgeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt)) :
+    BodyOKA (updK σ σ.curThread (.tcb (setReg xt badge_register 0))) m :=
+  J.toRecvPreA.bodyOK_badgeA hkt
 
 /-- The reply argument of a receive: none, or the looked-up reply cap of an unlinked reply object. -/
 def RecvReplyPinA (s : S) (t : U64) (Rp : Set U64) (canReply : Bool) (rc : capability.Cap) : Prop :=
@@ -286,9 +318,9 @@ def RecvReplyPinA (s : S) (t : U64) (Rp : Set U64) (canReply : Bool) (rc : capab
 
 set_option maxHeartbeats 2000000 in
 /-- **`NBRecv` on an endpoint with no waiting sender** (module docstring). -/
-theorem JSyscallA.nbRecvIdleA
+theorem RecvPreA.nbRecvIdleA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -450,16 +482,36 @@ theorem JSyscallA.nbRecvIdleA
       rw [run_bind_okA hReply]
       exact lift hspec
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
-  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt 0#u64
+  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeSwA hA hPl rfl hc hmb hmax htu J.body.sw J.noSelf htZ hkt 0#u64
   refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 rfl, ?bo⟩
   have := J.bodyOK_badgeA hkc
   rwa [ct] at this
 
-set_option maxHeartbeats 2000000 in
-/-- **`NBWait` on a notification that is not active** (module docstring). -/
-theorem JSyscallA.nbWaitIdleA
+set_option maxHeartbeats 1000000 in
+/-- **`RecvPreA.nbRecvIdleA` at a syscall entry.** -/
+theorem JSyscallA.nbRecvIdleA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge : U64} {send grant grantReply canReply : Bool} {rc : capability.Cap}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hrp : RecvReplyPinA (st := st) s (L.curW s) Rp canReply rc)
+    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m false canReply σ
+      (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
+        σ' = updK σ σ.curThread (.tcb (setReg y badge_register 0))) :=
+  RecvPreA.nbRecvIdleA hA hPl J.toRecvPreA hCs hmb hmax htu hcap hrp hp hk hcb hbn
+
+set_option maxHeartbeats 2000000 in
+/-- **`NBWait` on a notification that is not active** (module docstring). -/
+theorem RecvPreA.nbWaitIdleA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -572,10 +624,30 @@ theorem JSyscallA.nbWaitIdleA
     rw [ExceptT.run_lift]
     exact mem_bindA.2 ⟨((), σ'), hrecv, rfl⟩
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
-  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt 0#u64
+  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeSwA hA hPl rfl hc hmb hmax htu J.body.sw J.noSelf htZ hkt 0#u64
   refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 rfl, ?bo⟩
   have := J.bodyOK_badgeA hkc
   rwa [ct] at this
+
+set_option maxHeartbeats 1000000 in
+/-- **`RecvPreA.nbWaitIdleA` at a syscall entry.** -/
+theorem JSyscallA.nbWaitIdleA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge : U64} {send canReply : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Notification p badge send true)))
+    (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b)
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m false canReply σ
+      (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
+        σ' = updK σ σ.curThread (.tcb (setReg y badge_register 0))) :=
+  RecvPreA.nbWaitIdleA hA hPl J.toRecvPreA hCs hmb hmax htu hcap hp hk hna hbt
 
 end
 

@@ -298,9 +298,9 @@ theorem JStage3A.tcbKept_waitA
 
 set_option maxHeartbeats 4000000 in
 /-- **Blocking `Wait`** (module docstring). -/
-theorem JSyscallA.waitBlockA
+theorem RecvPreA.waitBlockA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -320,13 +320,8 @@ theorem JSyscallA.waitBlockA
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
   obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
-  have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
-  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := by
-    have h1 := r.st
-    have h2 := hnvm
-    rcases J.running with e | e | e <;> [skip; skip; exact absurd e h2] <;> rw [e] at h1 <;>
-      (rcases hs : xt.tcbState with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> rw [hs] at h1 <;>
-        simp [tsCode, sched.TS_RUNNING, sched.TS_RESTART] at h1 ⊢)
+  have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.nvm
+  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := J.state hkt
   have hr : runnable xt.tcbState = true := by rcases hrunS with e | e <;> rw [e] <;> rfl
   have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
   have hidle : specPtr t ≠ σ.idleThread := by
@@ -335,19 +330,8 @@ theorem JSyscallA.waitBlockA
     rw [← h, hkt] at hy
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
-  have hRun : SndRunA σ (specPtr t) xt :=
-    J.sndRunA hCs h1 hr (fun dm pr hm => by
-      refine J.sinv.ctQ (by rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
-      rw [ct]
-      exact hm) rfl rfl hidle
-  have hsca : ∀ sc, xt.tcbSchedContext = some sc → ScActiveAtA σ sc := by
-    intro sc hs
-    obtain ⟨y, sc', ex, es, a'⟩ := (J.schedValid.act J.act (fun c => hidle (ct ▸ c))).1
-    rw [ct, hkt] at ex
-    cases ex
-    rw [hs] at es
-    cases es
-    exact a'
+  have hRun : SndRunA σ (specPtr t) xt := J.sndRun hkt
+  have hsca : ∀ sc, xt.tcbSchedContext = some sc → ScActiveAtA σ sc := fun sc hs => J.scAct xt sc hkc hs
   have hcm : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   have hSOps := ipcSchedOpsA (st := st) (ar := ar) (κ := κ) J.iplaced J.ipcPlace hcm hmb hmax htu
   have hF : SchedFootNA st ar N Z.T (IpcSchedRelA st Z m κ) (DonLocalA (st := st) Z.C)
@@ -469,7 +453,7 @@ theorem JSyscallA.waitBlockA
   have regs : RpPost st H Z.Cs OS Z.V ia ie Ac s s2 := by
     have walk := Fl4ProofsA64.P1.W7.R.ST.receive_signal.sw (st := st) hA a t p true I J.core0 J.ko
       (SW.start J.sys.sysl J.symL h) D.cb
-      (by rcases J.running with e | e | e <;> rw [e] <;>
+      (by rcases J.runW with e | e | e <;> rw [e] <;>
             simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_INACTIVE])
       (show p ∈ H.ntfns from hH) hH
       (by
@@ -527,7 +511,7 @@ theorem JSyscallA.waitBlockA
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
   have sinv0 : SInvXA σt m n := by
-    refine K0.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) J.noSwitch
+    refine K0.sinvSw J.sinv J.sidle J.body.sw J.noSelf (fun u hu h => J.swCur u hu h) notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim)
       (fun y hy => by rw [show y = specPtr t from hy]; exact hRun.2.1.2) (J.sidle.rdyA J.sinv)
       (K0.mfA J.sinv fun q hq x hx => by
         rw [show q = specPtr t from hq, hkt] at hx; cases hx
@@ -716,10 +700,34 @@ theorem JSyscallA.waitBlockA
     symL userOK j7 sr2 E2 N2 reply J.deadExt.reply Kk twr sinv sidle rv blkQ (B.schedValid J.schedValid hkt hk hsca)
   refine ⟨s2, a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]; exact hσ'.symm⟩, A64RelS3.ofJ J2 ?bo,
     curW_keptA J.toJStage3A J2 B.curThread, ?bo⟩
-  refine BodyOKA.ofEntry J (σ' := σ') (by exact B.act) (by rw [B.frame]) (by rw [B.frame]) B.curThread
+  refine J.body.stepEq (σ' := σ') (by
+    rw [eσ]
+    exact (K0.swA J.body.sw (fun u hu h => J.swCur u hu h) (fun c => by cases c) (fun _ h _ => h.elim)).updOther ktp
+      (fun _ c => by cases c) (fun _ _ c => by cases c)) (by rw [B.frame]) (by rw [B.frame]) B.curThread
     (by rw [B.frame]) (by rw [B.frame]) B.releaseQueue (fun y' k' hz => ?_) (fun h => ?_)
   · exact ⟨y', (keepS _ _ _).2 hz, rfl, rfl, rfl⟩
   · exact absurd ct.symm (B.cur h)
+
+set_option maxHeartbeats 1000000 in
+/-- **`RecvPreA.waitBlockA` at a syscall entry.** -/
+theorem JSyscallA.waitBlockA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot : U64} {send canReply : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Notification p badge send true)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hsc : capA st s slot = .Notification p badge send true)
+    (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) (hnsc : x.ntfnSc = none)
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
+      (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
+        σ' = blkWaitA σ σ.curThread (specPtr p) x y) :=
+  RecvPreA.waitBlockA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hp hk hna hnsc hbt
 
 end
 
