@@ -6,7 +6,7 @@ charge and after Yield, at the record** (the former named premise `hP1` of `P3/S
   are state-block words, so cap-slot words). `charge_budget`'s timeout send takes a `SysPlace` and there is no invoked
   slot at a budget check.
 * `JStage3A.chargeP1A`: `sched.charge_budget.rpwC` (`P1/S1aCBudget`) from the record and the entry facts
-  `ChargeEntryA` (`P3/Stage3KEntryBudgetA`): `hna` from the `resume` action, `hcsc` / `CanBlock` (G3's
+  `ChargeEntryA` (`P3/Stage3KEntryBudgetRecA`): `hna` from the `resume` action, `hcsc` / `CanBlock` (G3's
   `JStage3A.canBlock`) for a runnable current thread only, `hcA` from the entry facts; everything else is the record's.
 * `JStage3A.yieldP1A`: `syscall.handle_yield.rpw` (`P1/S1aCYield`) the same way, for the runnable current thread.
 * `JSyscallA.chargeEntryA`: the entry facts from the syscall-entry record (`act`, `running`, `curSc`, `cur`).
@@ -14,7 +14,7 @@ charge and after Yield, at the record** (the former named premise `hP1` of `P3/S
 Named premises: [P] `P0.ArchTotal`. New module.
 -/
 import Fl4ProofsA64.P1.S1aCYield
-import Fl4ProofsA64.P3.Stage3KEntryBudgetA
+import Fl4ProofsA64.P3.Stage3KEntryBudgetRecA
 import Fl4ProofsA64.P3.Stage3RsSiteA
 import Fl4ProofsA64.P3.Stage3SyscallA
 

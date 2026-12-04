@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, step 2): **user fault, VM fault, unknown syscall and interrupt
 entry at the record**. Each is the `P3/OuterEntryA` theorem at `Rel := JStage3QA`, with the budget prefix from
-`P3/Stage3KEntryBudgetA`.
+`P3/Stage3KEntryBudgetRecA`.
 
 Named premises:
 * `KEntryBudgetInA`: the record and the [J]/[P] premises of `JStage3A.budgetOkA` / `irqBudgetA`;
@@ -10,7 +10,7 @@ Named premises:
 * [J] `handle` (open): `interrupt.handle_interrupt` keeps the record (IRQ service and the timer's fires loop);
 * [J] `finish` (open): `syscall.finish`.
 -/
-import Fl4ProofsA64.P3.Stage3KEntryBudgetA
+import Fl4ProofsA64.P3.Stage3KEntryBudgetRecA
 import Fl4ProofsA64.P3.OuterEntryA
 
 open Aeneas Aeneas.Std Result
@@ -23,7 +23,7 @@ noncomputable section
 section
 variable {S : Type} {A : Type}
 
-/-- The record at kernel entry with the premises of the budget prefix (`P3/Stage3KEntryBudgetA`). -/
+/-- The record at kernel entry with the premises of the budget prefix (`P3/Stage3KEntryBudgetRecA`). -/
 structure KEntryBudgetInA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
     (AR AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64)
