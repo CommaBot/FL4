@@ -2159,3 +2159,8 @@ import Fl4ProofsA64.P3.Stage3ReplyTmoFootA
 import Fl4ProofsA64.P3.Stage3ReplyTmoRecvA
 import Fl4ProofsA64.P3.Stage3ReplyTmoBlkA
 import Fl4ProofsA64.P3.Stage3ReplyTmoDispA
+import Fl4ProofsA64.P3.Stage3SigWakeRecA
+import Fl4ProofsA64.P3.Stage3SigBoundCancelA
+import Fl4ProofsA64.P3.Stage3SigBoundRecA
+import Fl4ProofsA64.P3.Stage3BodyCurA
+import Fl4ProofsA64.P3.Stage3IpcBodyA

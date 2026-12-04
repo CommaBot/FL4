@@ -6,7 +6,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **the spec side of Resume of a stopped thr
   `cancelIpc_svkA`.
 * `TailSA`: what the tail keeps of the heap (everything but SC refills); `tail_tailSA`.
 * `restart_sstepA`, `restart_blkOthA`: `SStepA` and `BlkOthA` of the whole `fl4TcbRestart`.
-* `restart_invA`: `SInvXA` / `SIdleA` across `fl4TcbRestart` (`LoopInvA`).
+* `restart_invA`: `SInvXA` / `SIdleA` across `fl4TcbRestart` (`LoopInvA`), and `SwA` after it (dispatch restore).
 * `restart_validA`: `SchedValidA` across `fl4TcbRestart`.
 
 No named premise. New module.
@@ -18,6 +18,7 @@ import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3McsFrA
 import Fl4ProofsA64.P3.Stage3DelXSchedValidA
 import Fl4ProofsA64.P3.Stage3ScNtfnA
+import Fl4ProofsA64.P3.Stage3ExitAtA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -559,14 +560,15 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     (hrep : RepOKA σ t) (htc : t ≠ σ.curThread) (hti : t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ t)
     (hlink : ∀ p, x.tcbSchedContext = some p → ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scTcb = some t)
     (hzc : x.tcbSchedContext = some σ.curSc → σ.consumedTime = 0)
-    (hr : ((), σ') ∈ (fl4TcbRestart (Z := Unit) t σ).1) : LoopInvA σ' m n := by
+    (hr : ((), σ') ∈ (fl4TcbRestart (Z := Unit) t σ).1) : LoopInvA σ' m n ∧ Sched.SwA σ' := by
   obtain ⟨σ1, σ2, h1, h2, h3⟩ := restart_partsA hk hs hr
-  have I1 := (cancelIpc_invA h ns hk hE hN hrep h1).1
+  obtain ⟨I1, N1⟩ := cancelIpc_invA h ns hk hE hN hrep h1
   have S1 := cancelIpc_svkA t _ _ h1
   obtain ⟨y, hy, -⟩ := S1.tcb _ _ hk
   obtain ⟨I2, e2⟩ := setRestart_invA I1 hy (by rw [S1.cur]; exact htc) (by rw [S1.idle]; exact hti) hidles
     (cancelIpc_faultNoneA t h1 y hy) h2
   have c2 : σ2.curThread = σ.curThread := by rw [e2]; exact S1.cur
+  have N2 : NoSwA σ2 := fun u => by rw [e2]; exact N1 u
   have i2 : σ2.idleThread = σ.idleThread := by rw [e2]; exact S1.idle
   have S2 : SvKA σ σ2 := PreO.trans S1 (setThreadState_svkA t .restart rfl _ _ h2)
   obtain ⟨y2, hy2, ysc2, -⟩ := S2.tcb _ _ hk
@@ -621,9 +623,11 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
       rw [ev, ew.1]; rfl
     have c4 : σ4.curThread = σ.curThread := R4.cur.trans (c3.trans c2)
     have i4 : σ4.idleThread = σ.idleThread := R4.idle.trans (i3.trans i2)
-    exact (R4.inv.possibleSwitch ⟨by rw [c4]; exact htc, hidles, z, hz, hz'⟩ (by rw [i4]; exact hti) h3).1
+    have N4 : NoSwA σ4 := R4.ns (R3.noSwA N2)
+    exact ⟨(R4.inv.possibleSwitch ⟨by rw [c4]; exact htc, hidles, z, hz, hz'⟩ (by rw [i4]; exact hti) h3).1,
+      Sched.possibleSwitchTo_swa t σ4 ⟨fun u e => absurd e (N4 u), hsc⟩ _ h3⟩
   · have e : ((), σ') = ((), σ4) := h3
-    cases e; exact R4.inv
+    cases e; exact ⟨R4.inv, fun u e => absurd e (R4.ns (R3.noSwA N2) u)⟩
 
 /-- **`sched_context_resume` (FL4's) keeps `FIA`** when its thread is not the current one and `t`'s bound SC is
 active before it; `BoundActive t` is kept. -/

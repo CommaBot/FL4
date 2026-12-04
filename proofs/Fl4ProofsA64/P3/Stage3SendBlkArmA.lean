@@ -5,6 +5,9 @@ on it, inserted by priority (`Stage3SendBlkA.sendBlkA`).
 
 * **`JSyscallA.sendBlockA`** / **`sendBlockDispA`**: `decode_invocation` on an Endpoint send cap with
   `blocking = true` (any call / donate / grant flags, any sender: faulted or with extra caps too).
+* **`BodyEndA.ofBlkSendA`** (the blocked-caller shape): the caller's `Restart` and its blocking on an endpoint end in
+  `BodyEndA` (only the caller and the endpoint change; the action is kept or `chooseNewThread`, never resuming a
+  blocked caller).
 * **`JSyscallA.faultBlockA`**: `handle_fault` of the current thread (user or VM fault, `UsrFaultA`) whose fault
   handler is an endpoint with no waiting receiver.
 
@@ -18,6 +21,7 @@ import Fl4ProofsA64.P3.Stage3SendBlkA
 import Fl4ProofsA64.P3.Stage3FaultArmA
 import Fl4ProofsA64.P3.Stage3KEntrySendBlkA
 import Fl4ProofsA64.P1.MdbSendE
+import Fl4ProofsA64.P3.Stage3BodyCurA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -42,6 +46,35 @@ theorem EpObjRel.canBlock_stA {m : U64 → U64} {T : Set U64} {p : U64} {x : End
   | sendEP q => exact Or.inr h.1
   | recvEP q => simp [CanBlockA] at hc
 
+/-- **The blocked-caller shape** (module docstring). -/
+theorem Sched.BodyEndA.ofBlkSendA {J5 J7 : JSlotA S}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {xc : Tcb} (hkc : σ.kheap σ.curThread = some (.tcb xc)) {t e : ObjRef} (ht : σ.curThread = t) {x : Endpoint}
+    (hk : σ.kheap e = some (.endpoint x)) (pl : SenderPayload) :
+    BodyEndA σ (blkSendA (stUpdA σ σ.curThread xc .restart) t e x { xc with tcbState := .restart } pl) m := by
+  subst ht
+  have ne : σ.curSc ≠ σ.curThread := fun h => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [h, hkc] at h0; cases h0
+  have nee : σ.curSc ≠ e := fun h => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [h, hk] at h0; cases h0
+  unfold blkSendA
+  refine ⟨BodyOKA.ofEntry J ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun y' k h => ?_) (fun h => ?_), ?_⟩
+  all_goals first
+    | (unfold stsAct; split_ifs <;> first | exact Or.inl rfl | exact Or.inr rfl)
+    | (unfold stsAct; split_ifs <;> rfl)
+    | skip
+  · simp only [updK_kheap, stsAct_kheap, Function.update_of_ne nee, Function.update_of_ne ne, stUpdA, setObjA] at h
+    exact ⟨y', h, rfl, rfl, rfl⟩
+  · unfold stsAct at h
+    split_ifs at h with hc
+    · cases h
+    · exfalso
+      refine hc ⟨rfl, h, fun hs => ?_⟩
+      have := (schedulable_partsA hs).1 (blkTcbA { xc with tcbState := .restart } e pl) (by simp [updK_kheap])
+      simp [runnable, blkTcbA] at this
+
 set_option maxHeartbeats 2000000 in
 /-- **Blocking send or call with no receiver waiting, at a syscall entry** (module docstring). -/
 theorem JSyscallA.sendBlockA
@@ -65,7 +98,7 @@ theorem JSyscallA.sendBlockA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) true call don fp buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, hOS1, -⟩ := J.toJStage3A.of_restartCurA
@@ -142,7 +175,7 @@ theorem JSyscallA.sendBlockA
     (blkSendA σ1 (specPtr t) (specPtr p) x xt (sndPlA badge.bv grant grantReply call)) m
   obtain ⟨-, -, -, -, -, userOK, j7⟩ := F
   exact ⟨xc, σ1, _, s2, hkc, rfl, hsp, by rw [ct]; exact hspec, hdec, Q, Rl,
-    K (BlkOK.bxi p1'.2.2) p1'.1 p1'.2.1 userOK j7⟩
+    K (BlkOK.bxi p1'.2.2) p1'.1 p1'.2.1 userOK j7, Sched.BodyEndA.ofBlkSendA J hkc ct hk _⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **A user or VM fault with no receiver waiting on the handler endpoint** (module docstring): the faulted thread

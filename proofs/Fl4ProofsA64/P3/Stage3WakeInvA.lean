@@ -241,36 +241,15 @@ theorem maybeDonateSc_stepA {m : McState} {n : Nat} (t np : ObjRef) {σ : State 
 
 set_option maxHeartbeats 2000000 in
 /-- **The three invariants across the spec's wake of a notification waiter** (module docstring). -/
-theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ1 m n) {np d : ObjRef}
+theorem LoopInvA.wakeGenA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ1 m n) {np d : ObjRef}
     {y : Notification} {xd : Tcb} (hkn : σ1.kheap np = some (.notification y))
     (hsc : ∀ sc, y.ntfnSc = some sc → sc ≠ idleScPtr) (hkd : σ1.kheap d = some (.tcb xd))
-    (hst : ∃ o, xd.tcbState = .blockedOnNotification o) (badge : Word)
+    (hs : runnable xd.tcbState = false) (hfn : xd.tcbFault = none) (tcur : d ≠ σ1.curThread)
+    (tidle : d ≠ σ1.idleThread) (tidles : ∀ c < n, m.idleThreadOf c ≠ d) (badge : Word)
     (hsuf : ∀ y k, σ1.kheap σ1.curSc = some (.schedContext y k) → scActive y = true →
       refillSufficient 0 (refillHd y) = true)
     {r : Unit × State Unit} (hr : r ∈ (specWake d np badge σ1).1) : LoopInvA r.2 m n := by
-  obtain ⟨o, hs⟩ := hst
   rw [specWake_eq hkd] at hr
-  have tcur : d ≠ σ1.curThread := fun e => by
-    obtain ⟨z, hz, hz'⟩ := h.sact.f2
-    rw [← e, hkd] at hz
-    have := KernelObject.tcb.inj (Option.some.inj hz)
-    subst this
-    rw [hs] at hz'
-    simp at hz'
-  have tidle : d ≠ σ1.idleThread := fun e => by
-    obtain ⟨z, hz, hz'⟩ := h.sinv.idleTcb
-    rw [← e, hkd] at hz
-    have := KernelObject.tcb.inj (Option.some.inj hz)
-    subst this
-    rw [hs] at hz'
-    cases hz'
-  have tidles : ∀ c < n, m.idleThreadOf c ≠ d := fun c hc e => by
-    obtain ⟨z, hz, hz'⟩ := h.sidle.f3 c hc
-    rw [e, hkd] at hz
-    have := KernelObject.tcb.inj (Option.some.inj hz)
-    subst this
-    rw [hs] at hz'
-    cases hz'
   have eact : stsAct (updK σ1 d (.tcb { xd with tcbState := .running })) d = stUpdA σ1 d xd .running := by
     unfold stsAct
     rw [if_neg (fun h => tcur h.1)]
@@ -278,7 +257,7 @@ theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
   rw [eact] at hr
   have h2 : LoopInvA (stUpdA σ1 d xd .running) m n :=
     { sinv := h.sinv.restartA hkd tidle rfl (fun e => by cases e)
-          (FaultStOkA.none h.sinv.faultSt hkd (by rw [hs]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))
+          hfn
       sidle := h.sidle.stUpdA hkd tidles
       sact :=
         { f1 := fun u e => h.sact.f1 u e
@@ -346,6 +325,43 @@ theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
       rw [this]; exact D.inv
   obtain ⟨scopt, -, hr⟩ := eqPres_mem (threadGet_eqPres _ d) hr
   exact K2.refK (ifCondRefillUnblockCheck_refK _ _ _ _ r hr)
+
+
+set_option maxHeartbeats 2000000 in
+/-- **The three invariants across the spec's wake of a notification waiter** (module docstring). -/
+theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ1 m n) {np d : ObjRef}
+    {y : Notification} {xd : Tcb} (hkn : σ1.kheap np = some (.notification y))
+    (hsc : ∀ sc, y.ntfnSc = some sc → sc ≠ idleScPtr) (hkd : σ1.kheap d = some (.tcb xd))
+    (hst : ∃ o, xd.tcbState = .blockedOnNotification o) (badge : Word)
+    (hsuf : ∀ y k, σ1.kheap σ1.curSc = some (.schedContext y k) → scActive y = true →
+      refillSufficient 0 (refillHd y) = true)
+    {r : Unit × State Unit} (hr : r ∈ (specWake d np badge σ1).1) : LoopInvA r.2 m n := by
+  obtain ⟨o, hs⟩ := hst
+  have tcur : d ≠ σ1.curThread := fun e => by
+    obtain ⟨z, hz, hz'⟩ := h.sact.f2
+    rw [← e, hkd] at hz
+    have := KernelObject.tcb.inj (Option.some.inj hz)
+    subst this
+    rw [hs] at hz'
+    simp at hz'
+  have tidle : d ≠ σ1.idleThread := fun e => by
+    obtain ⟨z, hz, hz'⟩ := h.sinv.idleTcb
+    rw [← e, hkd] at hz
+    have := KernelObject.tcb.inj (Option.some.inj hz)
+    subst this
+    rw [hs] at hz'
+    cases hz'
+  have tidles : ∀ c < n, m.idleThreadOf c ≠ d := fun c hc e => by
+    obtain ⟨z, hz, hz'⟩ := h.sidle.f3 c hc
+    rw [e, hkd] at hz
+    have := KernelObject.tcb.inj (Option.some.inj hz)
+    subst this
+    rw [hs] at hz'
+    cases hz'
+  exact h.wakeGenA hkn hsc hkd (by rw [hs]; rfl)
+    (FaultStOkA.none h.sinv.faultSt hkd (by rw [hs]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h)) tcur tidle tidles
+    badge hsuf hr
+
 
 end
 

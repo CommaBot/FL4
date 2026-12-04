@@ -91,10 +91,13 @@ theorem JStage3TA.recvW_stepNA
     simp only [e1, hv 3672#u64 (by simp)] at this
     simp at this
 
-set_option maxHeartbeats 1000000 in
-/-- **The record across the final Reply finaliser, receive arm** (module docstring). -/
-theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.ArchTotal ar)
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
+set_option maxHeartbeats 2000000 in
+/-- **The record across the final Reply finaliser, receive arm** with the write set,
+the TCB frames and the spec facts a following wake needs. -/
+theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (h7 : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (s : S) (σ : Fl4SpecA64.State Unit),
+      J7 Z H OS s σ m → J7 { Z with Q := Q, R := R } H OS s σ m)
     {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
     (hrecv : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_RECV)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
@@ -105,11 +108,21 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
       r.2 = a ∧ ∃ σ' Q R,
         cancelIpc (Z := Unit) (specPtr (L.mem s (Endp.rTcbA p))) σ = ({((), σ')}, False) ∧
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-          (J7LA st (J7R2A st ar ipa)) r.1 a σ' m ∧
+          J7 r.1 a σ' m ∧
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
         (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
         L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧
-        Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
+        IpcSchedRelA st Z m κ r.1 σ' ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
+        (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+          (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+            K.val ≠ 3592) → K.val ≠ 3376 → L.mem r.1 (wa u K) = L.mem s (wa u K)) ∧
+        QKeepA σ σ' ∧
+        (∃ x', σ'.kheap (specPtr (L.mem s (Endp.rTcbA p))) = some (.tcb x') ∧ x'.tcbState = .inactive) ∧
+        RelIfBound σ' (specPtr (L.mem s (Endp.rTcbA p))) ∧
+        (∀ q, q ≠ specPtr (L.mem s (Endp.rTcbA p)) → (∀ z, σ.kheap q ≠ some (.endpoint z)) →
+          (∀ y, σ.kheap q ≠ some (.reply y)) → σ'.kheap q = σ.kheap q) ∧
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
   have rvi : objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r => RunVcpuInv st H.tcbs r.2.1 ⦄ :=
     Fl4ProofsA64.P1.fin_reply.rvi hA s a p false true J.blkA (show p ∈ H.replies from hH) (J.tcbs ▸ J.runVcpu)
   obtain ⟨t, et⟩ : ∃ t, L.mem s (Endp.rTcbA p) = t := ⟨_, rfl⟩
@@ -166,20 +179,29 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     (fun n' h => by rw [hs] at h; cases h) hrep
   have fp := cancel_ipc_recvF (ar := ar) (Z := Z) (m := m) rfl (J.schedOpsEA (ar := ar) hc hmb hmax htu) J.schedFootEA
     hP.e s a σ J.ep J.ipcSchedA ht hk heE hkz hq ee hp hkr hs (Q := Q) htQ (fun w hw h => ⟨hw, h⟩)
-  obtain ⟨σ', hsp, K, hrn, hinv, hns⟩ := cancelRecv_specA hk hkz hq hkr hback hs
+  obtain ⟨σ', hsp, K, hrn, hinv, hns, hoth, hct, hit, hcs⟩ := cancelRecv_specKA hk hkz hq hkr hback hs
+  have of := cancelIpc_of_rel (ar := ar) ops.1 hSched ops.2.2.1 hP s a σ J.ntfn J.ep J.ipcSchedA ht hk
+    (by rw [hs]; rfl) hrep (by rw [ee]; exact heE) (fun e1 h => by
+      rw [hb] at h
+      cases h
+      exact ⟨z, hkz, hq⟩)
   have blk := J.cancelRecv_blkA (ar := ar) htH hrecv
   have rv : ipc.cancel_ipc st ar s a t ⦃ r => RunVcpuInv st H.tcbs r.1 ⦄ := by
     obtain ⟨⟨s1, a1⟩, hr, -⟩ := spec_existsA rel
     rw [hr, bind_ok] at rvi
     rw [hr]
     exact (WP.spec_ok _).2 ((WP.spec_ok ((capability.Cap.Null, capability.Cap.Null), s1, a1)).1 rvi)
-  refine WP.spec_mono (WP.spec_and (WP.spec_and blk rv) (WP.spec_and rel fp)) ?_
-  rintro ⟨s', a'⟩ ⟨⟨blk', rv'⟩, ⟨ha, σ2, hsp2, ntfn, E', SR'⟩, wF⟩
-  dsimp only at blk' rv' ha E' SR' ntfn wF ⊢
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and blk rv) of) (WP.spec_and rel fp)) ?_
+  rintro ⟨s', a'⟩ ⟨⟨⟨blk', rv'⟩, σ3, x3, hsp3, -, -, -, hk3, hin3, hrb3⟩, ⟨ha, σ2, hsp2, ntfn, E', SR'⟩, wF⟩
+  dsimp only at blk' rv' ha E' SR' ntfn wF hk3 ⊢
   have e2 : σ2 = σ' := by
     have := hsp2.symm.trans hsp
     simpa using congrArg Prod.fst this
   subst e2
+  have e3 : σ3 = σ2 := by
+    have := hsp3.symm.trans hsp
+    simpa using congrArg Prod.fst this
+  rw [e3] at hk3 hrb3
   have F : SchedFrameA σ σ2 :=
     cancelIpc_presA (specPtr t) σ ((), σ2) (by rw [hsp]; exact Set.mem_singleton _)
   -- the spec state after the fault clear
@@ -334,7 +356,7 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
   have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
     (a' := a) (σ' := σ2) w F.1 F.2.1
     (Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _)) F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
-    scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr (hns J.noSwitch) inv.sact j.1 j.2
+    scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr (hns J.noSwitch) inv.sact j.1 (h7 Q' R' _ _ j.2)
   have hz : L.mem s' (Endp.rTcbA p) = 0#u64 := by
     obtain ⟨xr', hkr', hrb'⟩ := E'.reply p hp
     obtain ⟨y2, hy2⟩ : ∃ y : Fl4SpecA64.Reply, y.replyTcb = none ∧ σ2.kheap (specPtr p) = some (.reply y) :=
@@ -346,8 +368,33 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     rw [optRef_ne hne] at hrb'
     cases hrb'
   exact ⟨ha, σ2, Q', R', hsp, ha ▸ J', J.sigW_osKeepA w, kb, w.2.1, F,
-    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz,
-    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
+    fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz, ⟨Q', R', H3⟩, w, tw,
+    Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _),
+    ⟨x3, hk3, hin3⟩, hrb3,
+    fun q q1 q2 q3 => hoth q q1 (fun c => q2 z (c ▸ hkz)) (fun c => q3 xr (c ▸ hkr)), hct, hit, hcs⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The record across the final Reply finaliser, receive arm** (module docstring). -/
+theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.ArchTotal ar)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
+    {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
+    (hrecv : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_RECV)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    ipc.cancel_ipc st ar s a (L.mem s (Endp.rTcbA p)) ⦃ r =>
+      r.2 = a ∧ ∃ σ' Q R,
+        cancelIpc (Z := Unit) (specPtr (L.mem s (Endp.rTcbA p))) σ = ({((), σ')}, False) ∧
+        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+          (J7LA st (J7R2A st ar ipa)) r.1 a σ' m ∧
+        OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
+        (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧
+        Std6KeepA st Z H OS Bf s σ r.1 σ' ⦄ := by
+  refine WP.spec_mono (J.replyRecv_recFA (ar := ar) hA (fun _ _ _ _ h => h) hH h0 hrecv hCs hmb hmax htu) ?_
+  rintro r ⟨ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7, h8, -, w, -⟩
+  exact ⟨ha, σ', Q, R, h1, h2, h3, h4, h5, h6, h7, h8, fun sub h => Std6A.schedStepA J h sub w h3 h6.1⟩
 
 end
 
