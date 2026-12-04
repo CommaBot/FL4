@@ -49,16 +49,24 @@ theorem yieldRunnableA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ
     · rw [stA_eq] at hm
       rcases hK with rfl | rfl <;>
         exact field_ne (H.sched.core.tcbs t h) (H.sched.core.tcbs ct ht) (by decide) (by decide) (fun _ => by decide) hm
+  have keepF {t : U64} (h : t ∈ Z.T) : L.mem s' (flagsA t) = L.mem s (flagsA t) := by
+    refine w.mem_eq (field_aligned (H.sched.core.tcbs t h) (K := 3456#u64) (by decide) (by decide)) ?_
+    rintro (hm | hm)
+    · exact yieldFlagsNotMWrA H.sched.toSchedSRN h (Or.inr hm)
+    · rw [stA_eq] at hm
+      exact field_ne (H.sched.core.tcbs t h) (H.sched.core.tcbs ct ht) (K1 := 3456#u64) (by decide) (by decide)
+        (fun _ => by decide) hm
   have tview : ∀ t ∈ Z.T, ∀ z, σ.kheap (specPtr t) = some (.tcb z) →
-      ∃ z', σ'.kheap (specPtr t) = some (.tcb z') ∧ z'.tcbMcpriority = z.tcbMcpriority ∧ z'.tcbYieldTo = z.tcbYieldTo := by
+      ∃ z', σ'.kheap (specPtr t) = some (.tcb z') ∧ z'.tcbMcpriority = z.tcbMcpriority ∧ z'.tcbYieldTo = z.tcbYieldTo ∧
+        z'.tcbFlags = z.tcbFlags := by
     intro t ht' z hz
     by_cases e : t = ct
     · subst t
       rw [hk] at hz
       cases hz
-      exact ⟨{x with tcbState := ts}, by rw [hheap, updKSc_same], rfl, rfl⟩
-    · exact ⟨z, by rwa [hheap, updKSc_kheap, Function.update_of_ne (fun h => e (specPtr_inj h))], rfl, rfl⟩
-  obtain ⟨M', Y'⟩ := yieldFrameA H.mcp H.links (fun t ht' => keep ht' (Or.inl rfl))
+      exact ⟨{x with tcbState := ts}, by rw [hheap, updKSc_same], rfl, rfl, rfl⟩
+    · exact ⟨z, by rwa [hheap, updKSc_kheap, Function.update_of_ne (fun h => e (specPtr_inj h))], rfl, rfl, rfl⟩
+  obtain ⟨M', Y'⟩ := yieldFrameA H.mcp H.links (fun t ht' => ⟨keep ht' (Or.inl rfl), keepF ht'⟩)
     (fun t ht' => keep ht' (Or.inr rfl)) tview (fun c hc => by
       obtain ⟨y, n, k, -⟩ := H.sched.scr.sc c hc
       have hn : scNameA m c ≠ specPtr ct := fun e => by rw [e, hk] at k; cases k
@@ -113,9 +121,10 @@ theorem yieldReturnA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ :
   have w1' : WritesIn st s s1 (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA ct b) :=
     w1.mono fun _ h => h.elim Or.inl (fun h => Or.inr h.2)
   obtain ⟨M1, Y1⟩ := yieldFrameA H.mcp H.links
-    (fun t ht => yieldWordKeepA H.sched.toSchedSRN hct w1' ht (Or.inr (Or.inl rfl)))
+    (fun t ht => ⟨yieldWordKeepA H.sched.toSchedSRN hct w1' ht (Or.inr (Or.inl rfl)),
+      yieldFlagsKeepA H.sched.toSchedSRN hct w1' ht⟩)
     (fun t ht => yieldWordKeepA H.sched.toSchedSRN hct w1' ht (Or.inr (Or.inr rfl)))
-    (fun t _ x hx => ⟨x, k1 t x hx, rfl, rfl⟩) (fun c hd => by
+    (fun t _ x hx => ⟨x, k1 t x hx, rfl, rfl, rfl⟩) (fun c hd => by
       by_cases e : c = sc
       · subst c
         exact ⟨y, n, y', hk, updKSc_same _ _ _, hf _ (Or.inl rfl)⟩
@@ -139,17 +148,18 @@ theorem yieldReturnA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ :
         H1.stable (WritesIn.refl _ (fun _ => False)) (fun _ h => h.elim) hstep.1 hstep.2
       have tview : ∀ t ∈ Z.T, ∀ v, σ1.kheap (specPtr t) = some (.tcb v) →
           ∃ v', σ2.kheap (specPtr t) = some (.tcb v') ∧ v'.tcbState = v.tcbState ∧
-            v'.tcbMcpriority = v.tcbMcpriority ∧ v'.tcbYieldTo = v.tcbYieldTo := by
+            v'.tcbMcpriority = v.tcbMcpriority ∧ v'.tcbYieldTo = v.tcbYieldTo ∧ v'.tcbFlags = v.tcbFlags := by
         intro t ht v hv
         by_cases eq : t = ct
         · subst t; rw [hq1] at hv; cases hv
-          exact ⟨z, hz, rfl, rfl, rfl⟩
+          exact ⟨z, hz, rfl, rfl, rfl, rfl⟩
         · have ne : specPtr t ≠ q := fun e => eq (specPtr_inj e)
-          refine ⟨v, ?_, rfl, rfl, rfl⟩
+          refine ⟨v, ?_, rfl, rfl, rfl, rfl⟩
           change (updKSc σ1 q (.tcb z)).kheap (specPtr t) = _
           rwa [updKSc_kheap, Function.update_of_ne ne]
-      obtain ⟨M2, Y2⟩ := yieldFrameA M1 Y1 (fun _ _ => rfl) (fun _ _ => rfl)
-        (fun t ht v hv => by obtain ⟨v', hv', _, hmp, hyt⟩ := tview t ht v hv; exact ⟨v', hv', hmp, hyt⟩)
+      obtain ⟨M2, Y2⟩ := yieldFrameA M1 Y1 (fun _ _ => ⟨rfl, rfl⟩) (fun _ _ => rfl)
+        (fun t ht v hv => by
+          obtain ⟨v', hv', _, hmp, hyt, hfl⟩ := tview t ht v hv; exact ⟨v', hv', hmp, hyt, hfl⟩)
         (fun c hd => by
           obtain ⟨v, k, hv, -⟩ := H1.scr.sc c hd
           exact ⟨v, k, v, hv, (hstep.1.sc _ _ _ hv).trans hv, rfl⟩)

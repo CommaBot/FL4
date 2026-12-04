@@ -43,6 +43,10 @@ structure VsSpecA (σ σ' : Fl4SpecA64.State Unit) : Prop where
     (∀ v, a ≠ .vcpu v) ∧ (∀ v, a' ≠ .vcpu v)
   asid : ∀ i p, σ'.archState.armAsidTable i = some p → σ.archState.armAsidTable i = some p
 
+/-- (record edit #8b-B1) A `VsSpecA` step keeps the domain schedule. -/
+theorem VsSpecA.domk {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') : DomKeepA σ σ' :=
+  ⟨congrArg (·.domainIndex) H.eq, congrArg (·.domainStartIndex) H.eq, congrArg (·.domainList) H.eq⟩
+
 /-- A `VsSpecA` step keeps `arm_current_vcpu`. -/
 theorem VsSpecA.vcur {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') :
     σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu := by
@@ -70,7 +74,8 @@ theorem VsSpecA.back {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') {p : 
 theorem QKeepA.of_vsA {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') : QKeepA σ σ' := by
   refine ⟨fun t x hx => ⟨x, H.back hx (fun _ e => by cases e), rfl⟩, fun p x' hp => ?_,
     fun p x' hp => ?_, fun p y k hp => ?_,
-    fun p y hp => ⟨y, H.back hp (fun _ e => by cases e), id⟩⟩
+    fun p y hp => ⟨y, H.back hp (fun _ e => by cases e), id⟩,
+    H.domk⟩
   · exact ⟨x', H.back hp (fun _ e => by cases e), List.Sublist.refl _⟩
   · exact ⟨x', H.back hp (fun _ e => by cases e), List.Sublist.refl _⟩
   · exact ⟨y, k, H.back hp (fun _ e => by cases e), fun r => ⟨r, id⟩⟩
@@ -329,12 +334,14 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       · rw [sbWordA8_eq]; exact tw t ht _ (by simp) (by simp)
     rw [lookup_ipc_buffer_sameA hib] at hl
     exact J.bufCover t ht x b sb v (bT _ _ hx) hb hl
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    refine ⟨x, kT _ _ hx, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp)]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
+    refine ⟨x, kT _ _ hx, ?_, fun g => (hf g).keep ?_ rfl⟩
+    · unfold mcpA at e ⊢
+      rw [tw t ht _ (by simp) (by simp)]
+      exact e
+    · unfold flagsA
+      exact tw t ht _ (by simp) (by simp)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ' := by
@@ -538,6 +545,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       zwf := DelInvA.keepW J.zwf fun y hy => capE y (hsub y hy)
       schedValid := J.schedValid.ofVs HS
       utWin := J.utWin.keepA capE
+      devWin := J.devWin.keepA capE
       vcBack := vcBack_keepA J.vcRun.vtcb
         (fun v hv => keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
         (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) J.vcBack
@@ -559,6 +567,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun hp => by obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit; exact vr.ks b (V b hp) o (by omega) eo))
       bufVs := bufVs'
       j5 := j5
       j7 := j7 }

@@ -42,7 +42,8 @@ structure UtAsmIpcInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (
     L.mem s' (rNextA r) = 0#u64 ∧ L.mem s' (rPrevA r) = 0#u64
   newT : ∀ t ∈ Tn, ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ TcbRelE (Rp ∪ Rn) (L.mem s') t y ∧
     TcbRel1 (L.mem s') t y ∧ y.tcbMcpriority = 0 ∧ L.mem s' (mcpA t) = 0#u64 ∧ y.tcbYieldTo = none ∧
-    L.mem s' (yieldA t) = 0#u64 ∧ y.tcbIpcframe = .nullCap ∧ y.tcbIpcBuffer = 0
+    L.mem s' (yieldA t) = 0#u64 ∧ y.tcbIpcframe = .nullCap ∧ y.tcbIpcBuffer = 0 ∧
+    L.mem s' (flagsA t) = 0#u64 ∧ y.tcbFlags = ∅
   newTslot : ∀ t ∈ Tn, capAtA (L.mem s') (slotAddrA (specPtr t) (BitVec.ofNat 64 2)) = .Null
   newC : ∀ c ∈ Cn, ∃ k, σ'.kheap (scNameA m c) = some (.schedContext defaultSchedContext k)
   newRfresh : ∀ r ∈ Rn, r ∉ Rp
@@ -50,7 +51,7 @@ structure UtAsmIpcInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (
   /-- old reply and old words. -/
   oldReply : ∀ r ∈ Rp, ∃ x, σ.kheap (specPtr r) = some (.reply x)
   link : ∀ r ∈ Rp, L.mem s' (rNextA r) = L.mem s (rNextA r) ∧ L.mem s' (rPrevA r) = L.mem s (rPrevA r)
-  mcpW : ∀ t ∈ Z.T, L.mem s' (mcpA t) = L.mem s (mcpA t)
+  mcpW : ∀ t ∈ Z.T, L.mem s' (mcpA t) = L.mem s (mcpA t) ∧ L.mem s' (flagsA t) = L.mem s (flagsA t)
   yieldW : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t)
   bufW : ∀ t ∈ Z.T, L.mem s' (wa t 3512#u64) = L.mem s (wa t 3512#u64) ∧ capA st s' (sbWordA t) = capA st s (sbWordA t)
   bufSlot : ∀ t ∈ Z.T, capAtA (L.mem s') (slotAddrA (specPtr t) (BitVec.ofNat 64 2)) =
@@ -87,7 +88,7 @@ structure UtAsmIpcOutA (st : machine.Store S) [L : LawfulStore st] (T C : Set U6
   ipcHeapCov : IpcHeapCovA H' N E Rp
   scCov : ScCovA C m' σ'
   idleNoFault : IdleNoFaultA m' σ'
-  mcp : McpRelA T (L.mem s') σ'
+  mcp : McpRelA T m' (L.mem s') σ'
   yieldRel : YieldRelA T C m' (L.mem s') σ'
   sinv : SInvXA σ' m' n
   ipcSorted : IpcSortedA (specPtr '' E) (specPtr '' N) σ'
@@ -194,7 +195,7 @@ theorem utRt_asmIpcA
           exact ⟨y, g, a⟩)
       bufNative := utRt_bufNativeA J.bufNative K.bufSlot K.newTslot
       bufAl := utRt_bufAlA J.bufAl tb (fun t ht => by
-        obtain ⟨y, g, -, -, -, -, -, -, -, a⟩ := K.newT t ht
+        obtain ⟨y, g, -, -, -, -, -, -, -, a, -⟩ := K.newT t ht
         exact ⟨y, g, a⟩)
       iplaced := utRt_iplacedA K.grow J.ipcPlace K.place J.iplaced
       ipcPlace := utRt_ipcPlaceA K.grow J.ipcPlace
@@ -202,9 +203,9 @@ theorem utRt_asmIpcA
       ipcHeapCov := utRt_ipcHeapCovA J.ipcHeapCov K.heapN K.heapE K.heapR
       scCov := utRt_scCovA J.scCov O K.scName K.newScName
       idleNoFault := utRt_idleNoFaultA J.idleNoFault (fun c => by rw [K.idleThreadOf]) kt
-      mcp := utRt_mcpA J.mcp K.mcpW O.epView kt (fun t ht => by
-        obtain ⟨y, g, -, -, a, b, -⟩ := K.newT t ht
-        exact ⟨y, g, a, b⟩)
+      mcp := utRt_mcpA J.mcp K.idleThreadOf K.mcpW O.epView kt (fun t ht => by
+        obtain ⟨y, g, -, -, a, b, -, -, -, -, c, d⟩ := K.newT t ht
+        exact ⟨y, g, a, b, c, d⟩)
       yieldRel := yR
       sinv := utRt_sinvA J.sinv O K.curCore K.idleThreadOf K.idleScOf K.affinity K.newTcbState K.newScInactive K.irq
       ipcSorted := utRt_ipcSortedA O J.ipcSorted J.ep J.ntfn (fun e he => (K.newE e he).1)

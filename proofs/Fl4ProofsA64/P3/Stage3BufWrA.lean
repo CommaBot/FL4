@@ -94,6 +94,11 @@ theorem JStage3A.bufXOffA
   vs := fun b h hw => J.bufOff.vs b hw h
   page := fun p hp o o1 o2 hw => J.bufOff.page _ hw p hp o o1 o2 rfl
   vcw := fun v hv o ho hw => J.bufOff.vcw _ hw v hv o (by rcases ho with h | h <;> omega) (by rcases ho with h | h <;> omega) rfl
+  dom := fun b hd hw => by
+    have hksz : ksSizeA = 788736 := rfl
+    have := J.buf_ksA hw
+    unfold DomW at hd
+    omega
 
 /-- **(D12) J10 across a step changing user memory only inside typed `other` objects**: such an object is off every
 free untyped part (`ObjAllocA`). -/
@@ -134,7 +139,7 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
-    (mcp : McpRelA Z.T (L.mem s') σ')
+    (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)

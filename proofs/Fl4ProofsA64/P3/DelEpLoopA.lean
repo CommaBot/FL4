@@ -306,7 +306,7 @@ theorem epk_sts {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x : Fl4Spe
     {ts : Fl4SpecA64.ThreadState} (hts : ts = .restart ∨ ts = .inactive) :
     EpSpecKeepA σ (stsAct (updK σ t (.tcb { x with tcbState := ts })) t) :=
   (EpSpecKeepA.of_upd hk (o' := .tcb { x with tcbState := ts })
-    ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hn, hts⟩⟩).trans
+    ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hn, hts⟩⟩).trans
     (EpSpecKeepA.of_kheap (stsAct_kheap _ _))
 
 /-- **`restart_thread_if_no_fault`** (`restart_relO`) with the footprint, the keep and the invariants. -/

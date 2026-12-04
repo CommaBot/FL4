@@ -243,7 +243,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     x0 hx0 exs hex hS1 hHi
   rw [hdec, WP.spec_ok] at hSh
   obtain ⟨ha, iv, hD, x', s2, σ2, asid1, va, p, i, v, nL, σp, σ', wv, hk', hset', hsc, hσ2, HSs, hEnc, hca, hks2, hcpu2,
-    hp, hpn, hi, hA, hn0, hn3, hs3, hreach, ⟨t', hσp⟩, ⟨t0, hk2p⟩, hms, hunq, hv0, hperf, VR, hMJ, hv3, hdTab, hPtr⟩ := hSh s3 a3 rfl
+    hp, hpn, hi, hA, hn0, hn3, hs3, hreach, ⟨t', hσp⟩, ⟨t0, hk2p⟩, hms, hunq, hv0, hperf, VR, hMJ, hv3, hdTab, hPtr, hwlt⟩ := hSh s3 a3 rfl
   subst ha hs3
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
@@ -353,7 +353,9 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     · cases hrel.2
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
-      (some (asidOfA asid1, wv)))) := ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
+      (some (asidOfA asid1, wv)))) :=
+    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e),
+      fun _ _ _ e => by cases e; exact fun h => absurd hwlt (not_lt.2 h.1)⟩
   have main := JStage3A.of_capVsFrameGA (J := J1)
     (hS := fun q0 hq => by
       refine ⟨Set.mem_insert_of_mem _ hq.1, ?_⟩

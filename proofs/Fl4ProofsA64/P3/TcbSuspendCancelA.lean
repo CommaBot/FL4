@@ -57,14 +57,12 @@ theorem replyBlockOffMWrA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ
   omega
 
 /-- The cancellation misses the TCBs' MCP, yield-target and affinity words. -/
-theorem suspendOffTcbA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
+theorem suspendOffTcbNatA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
     (hP : IPlacedA N Z.T E R Bf) {u K : U64} (hu : u ∈ Z.T)
-    (hK : K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3520#u64) :
+    (hKv : K.val = 3440 ∨ K.val = 3472 ∨ K.val = 3520 ∨ K.val = 3456) :
     ¬ CancelReplyWA N Z.T Z.C E R Bf (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) (wa u K) := by
   have PE := hP.e
   have hua := H.core.tcbs u hu
-  have hKv : K.val = 3440 ∨ K.val = 3472 ∨ K.val = 3520 := by
-    rcases hK with rfl | rfl | rfl <;> simp
   have hv : (wa u K).val = u.val + K.val := Notif.tfield_val hua (by omega)
   have hty := (H.thT u).2 hu
   -- a word of a TCB of `T` at one of these offsets
@@ -135,6 +133,18 @@ theorem suspendOffTcbA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
     have hd := H.scp.th_out hfoot hty
     change (wa u K).val < u.val ∨ u.val + 4096 ≤ (wa u K).val at hd
     omega
+
+theorem suspendOffTcbA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
+    (hP : IPlacedA N Z.T E R Bf) {u K : U64} (hu : u ∈ Z.T)
+    (hK : K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3520#u64) :
+    ¬ CancelReplyWA N Z.T Z.C E R Bf (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) (wa u K) :=
+  suspendOffTcbNatA H hP hu (by rcases hK with rfl | rfl | rfl <;> simp)
+
+/-- (item 9) The cancellation misses the TCBs' flags words. -/
+theorem suspendOffFlagsA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
+    (hP : IPlacedA N Z.T E R Bf) {u : U64} (hu : u ∈ Z.T) :
+    ¬ CancelReplyWA N Z.T Z.C E R Bf (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) (wa u 3456#u64) :=
+  suspendOffTcbNatA (K := 3456#u64) H hP hu (Or.inr (Or.inr (Or.inr (by decide))))
 
 /-- What the cancellation prefix of `suspend` establishes. -/
 def SuspendCancelPostA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (m : McState)

@@ -59,7 +59,7 @@ theorem UtCnStepA.refl (σ : State Unit) : UtCnStepA σ σ := ⟨SpecGlobA.refl 
 /-- Rewriting one CNode's slots. -/
 theorem UtCnStepA.set {σ : State Unit} {p : ObjRef} {r : Nat} {cs cs' : CnodeContents}
     (h : σ.kheap p = some (.cnode r cs)) : UtCnStepA σ (setObjA σ p (.cnode r cs')) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_, rfl⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩, fun q => ?_, rfl⟩
   by_cases e : q = p
   · subst e; exact Or.inr ⟨r, cs, cs', h, Function.update_self ..⟩
   · exact Or.inl (Function.update_of_ne e ..)
@@ -86,7 +86,7 @@ theorem UtCnStepA.qkeep {σ σ' : State Unit} (H : UtCnStepA σ σ') : QKeepA σ
     fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
     fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
     fun p y k hp => ⟨y, k, hb p _ (fun _ _ e => by cases e) hp, fun r => ⟨r, id⟩⟩,
-    fun p y hp => ⟨y, hb p _ (fun _ _ e => by cases e) hp, id⟩⟩
+    fun p y hp => ⟨y, hb p _ (fun _ _ e => by cases e) hp, id⟩, H.domk⟩
 
 theorem UtCnStepA.sched {σ σ' : State Unit} (H : UtCnStepA σ σ') : SchedSameA σ σ' := by
   refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
@@ -135,7 +135,7 @@ def UtRdA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (N E Rp : Set
     (m : McState) (s : S) (σ : State Unit) (a : U64) : Prop :=
   SReadA st Z m s σ a ∨ EFoot Z.T E Rp Bf a ∨ NFoot N Z.T a ∨ (∃ r ∈ Rp, a = rNextA r ∨ a = rPrevA r) ∨
     ∃ t ∈ Z.T, a = mcpA t ∨ a = yieldA t ∨ a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 ∨ a = wa t 3512#u64 ∨
-      a = wa t 3664#u64
+      a = wa t 3664#u64 ∨ a = flagsA t
 
 /-- Writes off the record's words keep each of them. -/
 theorem ut_rd_keepA {Z : XSetsA} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {m : McState} {s s' : S}
@@ -179,7 +179,7 @@ set_option linter.unusedSectionVars false in
 /-- A TCB word of `UtRdA`'s last disjunct is kept. -/
 theorem ut_rd_tcbA {t a : U64} (ht : t ∈ Z.T) (hal : Aligned a)
     (ha : a = mcpA t ∨ a = yieldA t ∨ a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 ∨ a = wa t 3512#u64 ∨
-      a = wa t 3664#u64) : L.mem s' a = L.mem s a :=
+      a = wa t 3664#u64 ∨ a = flagsA t) : L.mem s' a = L.mem s a :=
   ut_rd_keepA hw hW hal (Or.inr (Or.inr (Or.inr (Or.inr ⟨t, ht, ha⟩))))
 
 theorem ut_ibSameA {t : U64} (ht : t ∈ Z.T) (h1 : Aligned (wa t 3512#u64)) (h2 : Aligned (sbWordA t))
@@ -201,11 +201,12 @@ theorem utFr_bufNativeA (h : BufNativeA Z.T (L.mem s))
   h.frame fun t ht => ⟨ut_rd_tcbA hw hW H ht (hal t ht).1 (Or.inr (Or.inr (Or.inl rfl))),
     ut_rd_tcbA hw hW H ht (hal t ht).2 (Or.inr (Or.inr (Or.inr (Or.inl rfl))))⟩
 
-theorem utFr_mcpA (h : McpRelA Z.T (L.mem s) σ) (hal : ∀ t ∈ Z.T, Aligned (mcpA t)) :
-    McpRelA Z.T (L.mem s') σ' := fun t ht => by
-  obtain ⟨x, hx, he⟩ := h t ht
-  refine ⟨x, H.keep hx (fun _ _ e => by cases e), ?_⟩
-  rw [ut_rd_tcbA hw hW H ht (hal t ht) (Or.inl rfl)]; exact he
+theorem utFr_mcpA (h : McpRelA Z.T m (L.mem s) σ) (hal : ∀ t ∈ Z.T, Aligned (mcpA t) ∧ Aligned (flagsA t)) :
+    McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+  obtain ⟨x, hx, he, hf⟩ := h t ht
+  refine ⟨x, H.keep hx (fun _ _ e => by cases e), ?_, fun g => (hf g).keep ?_ rfl⟩
+  · rw [ut_rd_tcbA hw hW H ht (hal t ht).1 (Or.inl rfl)]; exact he
+  · exact ut_rd_tcbA hw hW H ht (hal t ht).2 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
 
 theorem utFr_yieldA {C : Set U64} (h : YieldRelA Z.T C m (L.mem s) σ) (hal : ∀ t ∈ Z.T, Aligned (yieldA t)) :
     YieldRelA Z.T C m (L.mem s') σ' := by
@@ -222,7 +223,7 @@ theorem utFr_yieldA {C : Set U64} (h : YieldRelA Z.T C m (L.mem s) σ) (hal : �
 
 /-- Closure item E's reading: a TCB's VCPU word is kept. -/
 theorem utFr_tvcpuA {t : U64} (ht : t ∈ Z.T) (hal : Aligned (wa t 3664#u64)) (h : L.mem s (wa t 3664#u64) = 0#u64) :
-    L.mem s' (wa t 3664#u64) = 0#u64 := by rw [ut_rd_tcbA hw hW H ht hal (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))]; exact h
+    L.mem s' (wa t 3664#u64) = 0#u64 := by rw [ut_rd_tcbA hw hW H ht hal (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))]; exact h
 
 end fr
 

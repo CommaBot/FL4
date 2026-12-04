@@ -152,13 +152,14 @@ theorem ut_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : UtWhereA st
     rcases h with e | e <;> rw [e]
     · exact other r _ hth _ (by omega) (by omega)
     · exact other r _ hth _ (by omega) (by omega)
-  · rcases h with e | e | e | e | e | e
+  · rcases h with e | e | e | e | e | e | e
     · rw [e]; exact tf t ht 3440#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3472#u64 (by simp) (by simp)
     · exact .ibuf t ht (Or.inl e)
     · exact .ibuf t ht (Or.inr e)
     · rw [e]; exact tf t ht 3512#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
+    · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
 
 theorem ut_sbValA {t : U64} (ht : t ∈ Z.T) :
     (sbWordA t).val = t.val + 64 ∧ (wa (sbWordA t) 8#u64).val = t.val + 72 := by

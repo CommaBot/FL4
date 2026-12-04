@@ -138,7 +138,7 @@ private theorem yieldPairRelA {T C : Set U64} {m : McState} {s s' : S} {σ : Sta
 relations. The SCs have nonnull bases, as in P1's ObjsOK.sc0. -/
 theorem yield_pair_wordsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     {sc t : U64} (hc : sc ∈ Z.C) (ht : t ∈ Z.T) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     {x : Tcb} {y : SchedContext} {n : Nat}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
@@ -149,7 +149,7 @@ theorem yield_pair_wordsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} 
       (yieldA t) (if link then sc else 0#u64)
     let σ' := yieldPairStA σ (scNameA m sc) (specPtr t) x y n link
     SchedSRA st Z m κ s' σ' ∧ StEqA Z.T (L.mem s') σ' ∧
-    McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' ∧
+    McpRelA Z.T m (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' ∧
     SSzA σ σ' ∧ WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ b = yieldA t) := by
   intro s' σ'
   let p := scNameA m sc
@@ -194,16 +194,17 @@ theorem yield_pair_wordsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} 
     · exact keep1 d hd K (by omega) ha
     · exact field_ne (H1.core.tcbs d hd) htAddr hb (by decide) he
   have tcbFrames : ∀ d ∈ Z.T, ∀ z, σ.kheap (specPtr d) = some (.tcb z) →
-      ∃ z', σ'.kheap (specPtr d) = some (.tcb z') ∧ z'.tcbState = z.tcbState ∧ z'.tcbMcpriority = z.tcbMcpriority := by
+      ∃ z', σ'.kheap (specPtr d) = some (.tcb z') ∧ z'.tcbState = z.tcbState ∧ z'.tcbMcpriority = z.tcbMcpriority ∧
+        z'.tcbFlags = z.tcbFlags := by
     intro d hd z hz
     by_cases e : d = t
     · subst d
       rw [hk] at hz
       cases hz
-      exact ⟨x', updKSc_same _ _ _, rfl, rfl⟩
+      exact ⟨x', updKSc_same _ _ _, rfl, rfl, rfl⟩
     · have hn : specPtr d ≠ p := fun e' => by rw [e', hs] at hz; cases hz
       have hq : specPtr d ≠ q := fun e' => e (specPtr_inj e')
-      refine ⟨z, ?_, rfl, rfl⟩
+      refine ⟨z, ?_, rfl, rfl, rfl⟩
       change (updKSc σ1 q (.tcb x')).kheap (specPtr d) = _
       rw [updKSc_kheap, Function.update_of_ne hq]
       change (updKSc σ p (.schedContext y' n)).kheap (specPtr d) = _
@@ -217,9 +218,10 @@ theorem yield_pair_wordsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} 
     rw [he, stA_eq, keep2 hd (by decide) (by decide) (fun _ => by decide), ← stA_eq]
     exact hst d hd z0 hk0
   · intro d hd
-    obtain ⟨z, hz, hm⟩ := M d hd
-    obtain ⟨z', hz', _, he⟩ := tcbFrames d hd z hz
-    exact ⟨z', hz', by rw [he, mcpA, keep2 hd (by decide) (by decide) (fun _ => by decide), ← mcpA]; exact hm⟩
+    obtain ⟨z, hz, hm, hf⟩ := M d hd
+    obtain ⟨z', hz', _, he, hfl⟩ := tcbFrames d hd z hz
+    exact ⟨z', hz', by rw [he, mcpA, keep2 hd (by decide) (by decide) (fun _ => by decide), ← mcpA]; exact hm,
+      fun g => (hf g).keep (by unfold flagsA; exact keep2 hd (by decide) (by decide) (fun _ => by decide)) hfl⟩
   · exact yieldPairRelA Y hc ht hC0 hk hs (fun c h => H.scp.inj c h sc hc) old link
       (L.mem_wr_same hal) (fun d hd hd' => keep2 hd (by decide) (by decide) (fun h => (hd' h).elim))
   · intro d z k h

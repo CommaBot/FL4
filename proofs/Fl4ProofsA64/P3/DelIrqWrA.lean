@@ -118,6 +118,15 @@ theorem JStage3TA.asid_offIrqA {i : U64} (hi : i.val < 5376) {b : U64} (h1 : (L.
   rw [e] at h1 h2
   omega
 
+/-- (record edit #8b-B1) **A domain-schedule word is no IRQ-state word.** -/
+theorem JStage3TA.dom_offIrqA {i : U64} (hi : i.val < 5376) {b : U64} (hd : DomW (L.ksb s) b) :
+    b ≠ irqWordA (L.ksb s) i := by
+  intro e
+  have hv := irqWordA_val J.sr.ksFit hi
+  rw [e] at hd
+  unfold DomW at hd
+  omega
+
 end offIrqA
 
 set_option maxHeartbeats 1000000 in
@@ -142,7 +151,7 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
-    (mcp : McpRelA Z.T (L.mem s') σ')
+    (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
@@ -439,6 +448,7 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb (J.dom_offIrqA hi hd))
       bufVs := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_

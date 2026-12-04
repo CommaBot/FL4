@@ -17,9 +17,27 @@ local notation "wa" => core.num.U64.wrapping_add
 /-- The MCP word of TCB `t` (AArch64 `layout::tcb::MCP`). -/
 def mcpA (t : U64) : U64 := wa t 3440#u64
 
-/-- The concrete MCP word represents the abstract maximum controlled priority. -/
-def McpRelA (T : Set U64) (mem : U64 → U64) (σ : State Unit) : Prop :=
-  ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ (mem (mcpA t)).val = x.tcbMcpriority.toNat
+/-- The TCB flags word of `t` (`tcb::FLAGS`, `+3456`). -/
+def flagsA (t : U64) : U64 := wa t 3456#u64
+
+/-- (record edit #8b-C2, item 9 `hfl`) The flags word represents the spec flags: its flag bits decode to `tcbFlags` (the
+raw word may also carry FL4's TRAP_SYSCALLS bit, which the ported projection forgets). -/
+def FlagsOkA (mem : U64 → U64) (t : U64) (x : Tcb) : Prop :=
+  wordToTcbFlags (mem (flagsA t)).bv = x.tcbFlags
+
+/-- `FlagsOkA` across a step keeping the flags word and the TCB's flags. -/
+theorem FlagsOkA.keep {mem mem' : U64 → U64} {t : U64} {x y : Tcb} (h : FlagsOkA mem t x)
+    (hw : mem' (flagsA t) = mem (flagsA t)) (hf : y.tcbFlags = x.tcbFlags) : FlagsOkA mem' t y := by
+  unfold FlagsOkA at h ⊢
+  rw [hw, hf]
+  exact h
+
+/-- The concrete MCP word represents the abstract maximum controlled priority, and (item 9) the flags word of a TCB that
+is no core's idle thread its flags. Guarded by idle identity (lead ruling): `boot.rs:691` sets `FPU_DISABLED` on the idle
+threads. -/
+def McpRelA (T : Set U64) (m : McState) (mem : U64 → U64) (σ : State Unit) : Prop :=
+  ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ (mem (mcpA t)).val = x.tcbMcpriority.toNat ∧
+    ((∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) → FlagsOkA mem t x)
 
 /-- The TCB word represents its yield target, and the TCB and SC yield
 links point back to each other. The SC-side concrete word is in `ScRelWA`. -/
@@ -49,13 +67,15 @@ private theorem bootM_mcpA (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH k
   tz P ht (K := 3440#u64) (k := 3440) (by simp) (by omega) (by unfold TZ; decide)
 
 /-- Every idle thread has MCP zero at `w0`. -/
-theorem w0_mcpRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
-    McpRelA (bootZA kb ib nc).T (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now mt) := by
+theorem w0_mcpRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc)
+    (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) :
+    McpRelA (bootZA kb ib nc).T (bootMA ib nc) (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now mt) := by
   intro t ht
   change t ∈ bootTA ib nc at ht
   have hm : t ∈ (bootH kb ib nc).tcbs := by rwa [bootTA_eq hL] at ht
   obtain ⟨c, hc, rfl⟩ := ht
-  exact ⟨_, bootKA_tcb hL hc, by rw [bootM_mcpA P hm]; rfl⟩
+  exact ⟨_, bootKA_tcb hL hc, by rw [bootM_mcpA P hm]; rfl,
+    fun hg => absurd rfl (hg c (lt_of_lt_of_le hc hnc))⟩
 
 /-- The idle TCBs and SCs have no yield links at `w0`. -/
 theorem w0_yieldRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
@@ -77,24 +97,35 @@ theorem w0_yieldRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
     · cases e
 
 /-- The idle threads keep MCP zero, and the root thread has MCP 255 at `w1`. -/
-theorem w1_mcpRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
-    McpRelA (w1ZA kb ib nc).T (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now mt sl) := by
+theorem w1_mcpRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc)
+    (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) :
+    McpRelA (w1ZA kb ib nc).T (w1MA ib nc) (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now mt sl) := by
   intro t ht
   change t ∈ (w1H kb ib nc).tcbs at ht
   rcases w1T P ht with hi | rfl
   · obtain ⟨c, hc, rfl⟩ := bootT_of hL hi
-    refine ⟨_, w1KA_idle hL P hc, ?_⟩
+    refine ⟨_, w1KA_idle hL P hc, ?_, fun hg => absurd rfl (hg c (lt_of_lt_of_le hc hnc))⟩
     have hm := w1_tI (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
       P hi (K := 3440#u64) (by simp) (fun _ => by simp)
     change bL.mem (w1S kb ib nc r now mt sl uw) (mcpA (idleTA ib c)) = _ at hm
     rw [hm]
     exact congrArg UScalar.val (bootM_mcpA (r := r) (now := now) (mt := mt) P.w0 hi)
-  · refine ⟨_, w1KA_rt, ?_⟩
-    have hm := w1_tR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
-      P (K := 3440#u64) (by simp)
-    change bL.mem (w1S kb ib nc r now mt sl uw) (mcpA (bwv RTb)) = _ at hm
-    rw [hm]
-    rfl
+  · refine ⟨_, w1KA_rt, ?_, fun _ => ?_⟩
+    · have hm := w1_tR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+        P (K := 3440#u64) (by simp)
+      change bL.mem (w1S kb ib nc r now mt sl uw) (mcpA (bwv RTb)) = _ at hm
+      rw [hm]
+      rfl
+    · have hm := w1_tR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+        P (K := 3456#u64) (by simp)
+      change bL.mem (w1S kb ib nc r now mt sl uw) (flagsA (bwv RTb)) = _ at hm
+      unfold FlagsOkA
+      rw [hm]
+      have h0 : rtW ib (3456#u64).val = 0#u64 := by unfold rtW; simp (config := {decide := true})
+      rw [h0]
+      change wordToTcbFlags 0#u64.bv = (Fl4SpecA64.defaultTcb 0).tcbFlags
+      ext f
+      simp [wordToTcbFlags, Fl4SpecA64.defaultTcb]
 
 /-- Neither the idle threads nor the root task have a yield link at `w1`. -/
 theorem w1_yieldRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :

@@ -192,6 +192,15 @@ theorem UtWinCapA.derivA (o : UtWinCapA st OS s) : UtWinCapA st OS s' := fun u h
   obtain ⟨v, hv, fi0, e, -⟩ := F.untyped hu hc
   exact o v hv q b fi0 e
 
+theorem DevWinCapA.derivA (o : DevWinCapA st OS s) : DevWinCapA st OS s' := fun u hu =>
+  ⟨fun q b fi hc => by
+    obtain ⟨v, hv, fi0, e, -⟩ := F.untyped hu hc
+    exact (o v hv).1 q b fi0 e,
+   fun p sz r m e a v hc bits hb => by
+    obtain ⟨w, hw, d⟩ := F.src hu hc (by simp)
+    obtain ⟨r0, m0, e0, a0, v0, e1⟩ := d.frame_back rfl
+    exact (o w hw).2 p sz r0 m0 e0 a0 v0 e1 bits hb⟩
+
 theorem UtZombieA.derivA (o : UtZombieA st OS s) : UtZombieA st OS s' := fun u hu p t n hc => by
   obtain ⟨v, hv, e⟩ := F.fixed hu (e := .Zombie p t n) trivial (by simp) hc
   exact o v hv p t n e
@@ -380,9 +389,9 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have sidle : SIdleA σ' m n := by
     refine J.sidle.slotA HS (fun sl a h => ?_) hvt
     rcases hsc sl a h with ⟨sl0, h0⟩ | h1
-    · refine Or.inr ⟨fun c hc e => ?_, fun b e => ?_⟩
+    · refine Or.inr ⟨fun c hc e => ?_, fun b e => ?_, (J.sidle.f6 sl0).2.2 a h0⟩
       · exact (J.sidle.f6 sl0).1 c hc (e ▸ h0)
-      · exact (J.sidle.f6 sl0).2 b (e ▸ h0)
+      · exact (J.sidle.f6 sl0).2.1 b (e ▸ h0)
     · exact Or.inr h1
   -- a new cap of a kind derivation does not change is the cap of an old typed slot
   have old : ∀ u, IsSlotA Z.th u → ∀ e : capability.Cap, FixedCapA e → e ≠ .Null → capA st s' u = e →
@@ -417,7 +426,7 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
-    (UtWinCapA.derivA F J.utWin) (UserFrSpecA.derivA F dp J.userFr)
+    (UtWinCapA.derivA F J.utWin) (DevWinCapA.derivA F J.devWin) (UserFrSpecA.derivA F dp J.userFr)
     j5 j7
 
 end

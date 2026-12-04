@@ -804,7 +804,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
     -- Construct JAtZAX at Z' directly from J2's components
     obtain ⟨J, V, X0, Y0⟩ := J2
-    have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := by constructor <;> rfl
+    have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl⟩)
     have hT' : TcbKeepA Z.T σ2 (extSlotWriteX σ2 pos.slot pte) :=
       TcbKeepA.of_eq fun t h => hkh _ (Or.inr (Or.inl ⟨t, h, rfl⟩))
     have hC' : ∀ c ∈ Z.C, (extSlotWriteX σ2 pos.slot pte).kheap (scRenA m c) = σ2.kheap (scRenA m c) :=
@@ -1210,7 +1210,7 @@ theorem hi_map_pt_jA
       by_cases hp : p = extSlotObjX pos.slot
       · subst hp; obtain ⟨_, -, r, hr, hreq⟩ := hobj _ e (Or.inr (Or.inr ⟨l1, rfl⟩)); exact ⟨r, hr, hreq⟩
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
-    exact J2.of_sameXA hSame (by constructor <;> rfl) hkh rfl rfl hv' hx' hy'
+    exact J2.of_sameXA hSame (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl⟩) hkh rfl rfl hv' hx' hy'
       (fun q hq hl => ⟨Set.mem_insert_of_mem _ hq, by
         have hne : q ≠ ptr := fun e => UP.nt (e ▸ hq)
         show Function.update Z.Lv ptr n q = 0

@@ -456,6 +456,8 @@ structure SpecGlobA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
   /-- (record edit #7) The current VCPU is kept. -/
   vcur : σ'.archState.armCurrentVcpu = σ.archState.armCurrentVcpu
+  /-- (record edit #8b-B1, `domOK`) The domain-schedule position, start and table are kept. -/
+  domk : DomKeepA σ σ'
 
 /-- **A spec update outside the related objects** (module docstring; gen 5: the globals as `SpecGlobA`). -/
 structure SpecSameA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ σ' : Fl4SpecA64.State Unit) : Prop
@@ -497,7 +499,7 @@ section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 theorem SpecGlobA.refl (σ : Fl4SpecA64.State Unit) : SpecGlobA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
 
 theorem SpecSlotA.refl (σ : Fl4SpecA64.State Unit) : SpecSlotA σ σ := ⟨SpecGlobA.refl σ, fun _ => Or.inl rfl⟩
 
@@ -530,7 +532,7 @@ theorem SpecSlotA.tcb (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {x : Fl4Spe
 /-- (record edit #8) **A slot-only spec step keeps the queue invariants' ingredients.** -/
 theorem QKeepA.of_slotA (H : SpecSlotA σ σ') : QKeepA σ σ' := by
   refine ⟨fun t x hx => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_,
-    fun p y hp => ⟨y, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), id⟩⟩
+    fun p y hp => ⟨y, H.back hp (fun _ _ e => by cases e) (fun _ e => by cases e), id⟩, H.domk⟩
   · rcases H.kh t with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', e1, e2, e3⟩
     · exact ⟨x, by rw [← e]; exact hx, rfl⟩
     · rw [hx] at e2; cases e2
@@ -571,7 +573,7 @@ theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ
     SpecGlobA σ1 σ3 :=
   ⟨h2.cur.trans h1.cur, h2.idle.trans h1.idle, h2.csc.trans h1.csc, h2.act.trans h1.act, h2.time.trans h1.time,
     h2.irqS.trans h1.irqS, h2.irqN.trans h1.irqN, h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cons.trans h1.cons,
-    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT, h2.asid.trans h1.asid, h2.vcur.trans h1.vcur⟩
+    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT, h2.asid.trans h1.asid, h2.vcur.trans h1.vcur, h1.domk.trans h2.domk⟩
 
 /-- Slot-only spec steps compose (gen 5, `MoveA`; gen 8: moved here, with the TCB case). -/
 theorem SpecSlotA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSlotA σ1 σ2) (h2 : SpecSlotA σ2 σ3) :

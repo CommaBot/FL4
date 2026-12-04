@@ -203,7 +203,7 @@ theorem JStage3A.ptUnmapXA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     · cases hrel.2
     · cases hrel.2
   have hsci : NoIdleCapV m n (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none)) :=
-    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e)⟩
+    ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
   have main := J1.of_capVsFrameA (hpt := fun _ _ _ h => by cases h)
     (Q := fun s' a' σ' hw => vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length
         (cslotAddrA cte) (.PageTable ptr true asid va) buf ex = ok (core.result.Result.Ok (), s', a') ∧

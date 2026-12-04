@@ -257,12 +257,14 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       · rw [sbWordA8_eq]; exact tw t ht _ (by simp) (by simp)
     rw [lookup_ipc_buffer_sameA hib] at hl
     exact J.bufCover t ht x b sb v (bT _ _ hx) hb hl
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    refine ⟨x, kT _ _ hx, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp)]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
+    refine ⟨x, kT _ _ hx, ?_, fun g => (hf g).keep ?_ rfl⟩
+    · unfold mcpA at e ⊢
+      rw [tw t ht _ (by simp) (by simp)]
+      exact e
+    · unfold flagsA
+      exact tw t ht _ (by simp) (by simp)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ' := by
@@ -461,6 +463,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)
+      domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun hp => by obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit; exact vr.ks b (V b hp) o (by omega) eo))
       bufVs := bufVs'
       j5 := j5
       j7 := j7 }

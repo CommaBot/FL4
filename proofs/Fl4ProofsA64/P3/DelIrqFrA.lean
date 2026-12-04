@@ -130,7 +130,7 @@ set_option linter.unusedSectionVars false in
 /-- A TCB word of `UtRdA`'s last disjunct is kept. -/
 theorem ut_rd_tcbIA {t a : U64} (ht : t ∈ Z.T) (hal : Aligned a)
     (ha : a = mcpA t ∨ a = yieldA t ∨ a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 ∨ a = wa t 3512#u64 ∨
-      a = wa t 3664#u64) : L.mem s' a = L.mem s a :=
+      a = wa t 3664#u64 ∨ a = flagsA t) : L.mem s' a = L.mem s a :=
   ut_rd_keepA hw hW hal (Or.inr (Or.inr (Or.inr (Or.inr ⟨t, ht, ha⟩))))
 
 theorem ut_ibSameIA {t : U64} (ht : t ∈ Z.T) (h1 : Aligned (wa t 3512#u64)) (h2 : Aligned (sbWordA t))
@@ -147,11 +147,12 @@ theorem utFrI_bufCoverA (h : BufCover st Z.T Bf s σ)
   rw [lookup_ipc_buffer_sameA (ut_ibSameIA hw hW H ht h1 h2 h3)] at hl
   exact h t ht x b sb w (H.back hx (fun _ _ e => by cases e)) hb hl
 
-theorem utFrI_mcpA (h : McpRelA Z.T (L.mem s) σ) (hal : ∀ t ∈ Z.T, Aligned (mcpA t)) :
-    McpRelA Z.T (L.mem s') σ' := fun t ht => by
-  obtain ⟨x, hx, he⟩ := h t ht
-  refine ⟨x, H.keep hx (fun _ _ e => by cases e), ?_⟩
-  rw [ut_rd_tcbIA hw hW H ht (hal t ht) (Or.inl rfl)]; exact he
+theorem utFrI_mcpA (h : McpRelA Z.T m (L.mem s) σ) (hal : ∀ t ∈ Z.T, Aligned (mcpA t) ∧ Aligned (flagsA t)) :
+    McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+  obtain ⟨x, hx, he, hf⟩ := h t ht
+  refine ⟨x, H.keep hx (fun _ _ e => by cases e), ?_, fun g => (hf g).keep ?_ rfl⟩
+  · rw [ut_rd_tcbIA hw hW H ht (hal t ht).1 (Or.inl rfl)]; exact he
+  · exact ut_rd_tcbIA hw hW H ht (hal t ht).2 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
 
 theorem utFrI_yieldA {C : Set U64} (h : YieldRelA Z.T C m (L.mem s) σ) (hal : ∀ t ∈ Z.T, Aligned (yieldA t)) :
     YieldRelA Z.T C m (L.mem s') σ' := by

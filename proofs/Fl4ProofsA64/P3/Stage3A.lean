@@ -47,6 +47,7 @@ import Fl4ProofsA64.P3.EpReplyStackA
 import Fl4ProofsA64.P3.FinVsXA
 import Fl4ProofsA64.P3.ScTimeA
 import Fl4ProofsA64.P1.S1aR2Contract
+import Fl4ProofsA64.P3.ScDomainA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -127,6 +128,13 @@ def UtWinCapA (OS : Set U64) (s : S) : Prop :=
   ∀ u ∈ OS, ∀ p sb fi, capA st s u = .Untyped p sb fi false →
     layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
+/-- (record edit #8b-C, item 14) Every device `Untyped` and device `Frame` cap of `OS` lies in the `2^44` device window:
+the device twin of `UtWinCapA`. -/
+def DevWinCapA (OS : Set U64) (s : S) : Prop :=
+  ∀ u ∈ OS, (∀ p sb fi, capA st s u = .Untyped p sb fi true → p.val + 2 ^ sb.val ≤ 2 ^ 44) ∧
+    ∀ p sz r m e a v, capA st s u = .Frame p sz r true m e a v →
+      ∀ bits : U64, sz.bits = ok bits → p.val + 2 ^ bits.val ≤ 2 ^ 44
+
 /-- (record edit #6) Narrow VCPU state snapshot read by `vcpu::complete_run`'s `read_state_to_frame`
 (`out_mask ≠ 0`): the 64 VCPU register words, `VPPI_MASKED` (exact `0`/`1`), `RUN_OFFSET`,
 and `RUN_OUT_MASK`. Vacuous at boot (`V = ∅`), zeroed by Untyped (`vcpu::init`), framed in
@@ -138,7 +146,11 @@ structure VcpuStateSnapA (V : Set U64) (m : U64 → U64) (σ : Fl4SpecA64.State 
     m (core.num.U64.wrapping_add v 16#u64) =
       (if x.vcpuVppiMasked .vppiEventIRQ_VTimer then 1#u64 else 0#u64) ∧
     (m (core.num.U64.wrapping_add v 32#u64)).bv = x.vcpuExt.runOffset ∧
-    (m (core.num.U64.wrapping_add v 40#u64)).bv = x.vcpuExt.runOutMask
+    (m (core.num.U64.wrapping_add v 40#u64)).bv = x.vcpuExt.runOutMask ∧
+    (m (core.num.U64.wrapping_add v 8#u64)).val ≤ 128
+  /-- (record edit #8b-C, item 17) The run-out mask is within `vcpu_state_mask::ALL`. -/
+  mask : ∀ v ∈ V, ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) →
+    x.vcpuExt.runOutMask &&& ~~~Fl4SpecA64.smAll = 0
 
 /-- **J3** (module docstring). -/
 structure SpecFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
@@ -190,15 +202,23 @@ def SpecZeroFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
 def IpcThA (th : TypedHeapA) (N E Rp : Set U64) : Prop :=
   (∀ n ∈ N, th n = some (.other 64)) ∧ (∀ e ∈ E, th e = some (.other 16)) ∧ (∀ r ∈ Rp, th r = some (.other 32))
 
+/-- (record edit #8b-C2, item 13) A spec cap that is no mapped Stage-1 page-table cap whose address lies in the
+Stage-2 window `[2^47, 2^48)` (the only values where `CapEqA`'s second disjunct, `unpack48A`, differs from the plain one). -/
+def NoHiPtV (a : Fl4SpecA64.Cap) : Prop :=
+  ∀ p asid' va', a = .archObjectCap (.pageTableCap p .normalPtT (some (asid', va'))) →
+    ¬ (2 ^ 47 ≤ va'.toNat ∧ va'.toNat < 2 ^ 48)
+
 /-- **F6** (Architect 15:06Z; delete-hooks contract §47): no spec cap is a thread cap to one of the `n` cores' idle threads
 or an SC cap to `idle_sc_ptr` (`SysL.ci` covers only the current core's idle word). -/
 def NoIdleCapA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat) : Prop :=
   ∀ sl, (∀ c < n, specCapAtA σ sl ≠ some (.threadCap (m.idleThreadOf c))) ∧
-    ∀ b, specCapAtA σ sl ≠ some (.schedContextCap Fl4SpecA64.idleScPtr b)
+    (∀ b, specCapAtA σ sl ≠ some (.schedContextCap Fl4SpecA64.idleScPtr b)) ∧
+    ∀ a, specCapAtA σ sl = some a → NoHiPtV a
 
-/-- A spec cap that is no idle-thread cap and no idle-SC cap (what a cap-writing arm owes for the cap it installs). -/
+/-- A spec cap that is no idle-thread cap and no idle-SC cap (what a cap-writing arm owes for the cap it installs),
+and no mapped page-table cap in the window `[2^47, 2^48)` (`NoHiPtV`). -/
 def NoIdleCapV (m : Fl4SpecA64.McState) (n : Nat) (a : Fl4SpecA64.Cap) : Prop :=
-  (∀ c < n, a ≠ .threadCap (m.idleThreadOf c)) ∧ ∀ b, a ≠ .schedContextCap Fl4SpecA64.idleScPtr b
+  (∀ c < n, a ≠ .threadCap (m.idleThreadOf c)) ∧ (∀ b, a ≠ .schedContextCap Fl4SpecA64.idleScPtr b) ∧ NoHiPtV a
 
 /-- A spec step that keeps every `SIdleA` cap fact. -/
 theorem NoIdleCapA.of_eq {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat}
@@ -214,9 +234,40 @@ theorem NoIdleCapA.of_new {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McSta
       · exact (h sl).1 c hc' e0
       · exact hh c hc' rfl,
     fun b e => by
-      rcases hc sl _ e with e0 | ⟨-, hh⟩
-      · exact (h sl).2 b e0
-      · exact hh b rfl⟩
+      rcases hc sl _ e with e0 | ⟨-, hh, -⟩
+      · exact (h sl).2.1 b e0
+      · exact hh b rfl,
+    fun a e => by
+      rcases hc sl _ e with e0 | ⟨-, -, hh⟩
+      · exact (h sl).2.2 a e0
+      · exact hh⟩
+
+/-- **`PtCanonA`** (record edit #8b-C2, item 13; Architect ruling 13'): a mapped Stage-1 page-table cap whose abstract
+cap is `NoHiPtV` has `CapEqA`'s plain address (the `unpack48A` disjunct needs the address in `[2^47, 2^48)`). -/
+theorem NoHiPtV.canonA {p asid va : U64} {p' : Fl4SpecA64.ObjRef} {asid' : Fl4SpecA64.Asid}
+    {va' : Fl4SpecA64.VSpaceRef}
+    (hn : NoHiPtV (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va')))))
+    (h : CapEqA (.PageTable p true asid va) (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va'))))) :
+    va.bv = va' := by
+  by_cases h47 : va'.toNat < 2 ^ 47
+  · exact CapEqA.pt_va_eq_of_lt47 h h47
+  · rcases h.2.2 with hv | ⟨_, h48⟩
+    · exact hv
+    · exact absurd ⟨by omega, h48⟩ (hn _ _ _ rfl)
+
+/-- **`PtCanonA`, in the joint relation's vocabulary**: a slot related by `SlotRelA` whose concrete cap is a mapped
+`PageTable` and whose spec cap is a mapped Stage-1 page-table cap in a `NoIdleCapA` state has `va.bv = va'`. -/
+theorem NoIdleCapA.ptCanonA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : NoIdleCapA σ m n)
+    {sl : Fl4SpecA64.CslotPtr} {mem : U64 → U64} {u ptr asid va : U64} {p' : Fl4SpecA64.ObjRef}
+    {asid' : Fl4SpecA64.Asid} {va' : Fl4SpecA64.VSpaceRef}
+    (hr : SlotRelA mem u (specCapAtA σ sl)) (hc : capAtA mem u = .PageTable ptr true asid va)
+    (hs : specCapAtA σ sl = some (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va'))))) :
+    va.bv = va' := by
+  obtain ⟨ac, e, hrel⟩ := hr
+  rw [hs] at e
+  cases e
+  rw [hc] at hrel
+  exact (h sl).2.2 _ hs |> fun hn => NoHiPtV.canonA hn hrel.2
 
 /-- **F3–F6** [J] (Architect 15:06Z, delete-hooks contract §47; the idle objects of all `n` cores): every core's idle
 thread is a TCB in `idleThreadState` (F3), `idle_sc_ptr`'s SC has no replies (F4), an SC bound to the current idle
@@ -337,7 +388,7 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   iplaced : IPlacedA N Z.T E Rp Bf
   ipcPlace : IpcSchedPlacementA Z.th N E Rp Bf
   idleNoFault : IdleNoFaultA m σ
-  mcp : McpRelA Z.T (L.mem s) σ
+  mcp : McpRelA Z.T m (L.mem s) σ
   yieldRel : YieldRelA Z.T Z.C m (L.mem s) σ
   sinv : SInvXA σ m n
   setsInH : SetsInHA Z H
@@ -419,6 +470,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   schedValid : SchedValidA σ
   /-- [J] (record edit #6) Every RAM untyped of `OS` lies in the kernel window. -/
   utWin : UtWinCapA st OS s
+  /-- [J] (record edit #8b-C, item 14) Every device untyped and device frame of `OS` lies in the `2^44` window. -/
+  devWin : DevWinCapA st OS s
   /-- [J] (record edit #6) A bound VCPU's TCB names it back (`vcpu.rs`). -/
   vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (core.num.U64.wrapping_add (L.mem s v) 3664#u64) = v
   /-- [J] (record edit #6) A running VCPU's `RUN_CALLER` names its runner back. -/
@@ -441,6 +494,11 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   activeReplyScs : ActRepA σ
   /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
   bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
+  /-- [J] (record edit #8b-B1, Architect 04:04Z item 5) The concrete domain-schedule words (position, start and the
+  two-entry table in the kernel-state block) match the spec's `domainIndex`, `domainStartIndex` and `domainList`:
+  `NdOKA` (`P3/ScDomainA`), entries in domain `0`. Kept by every step off the words `DomW` with the spec's schedule
+  kept (`NdOKA.keepS`; `QKeepA.dom`); the domain advance of `schedule` (`next_domain`, frame `MFrDA`) re-establishes it. -/
+  domOK : Sched.NdOKA (st := st) s σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -704,6 +762,11 @@ theorem UtWinCapA.keepA {OS : Set U64} {s s' : S} (capE : ∀ u ∈ OS, capA st 
     (h : UtWinCapA st OS s) : UtWinCapA st OS s' :=
   fun u hu p sb fi e => h u hu p sb fi ((capE u hu).symm.trans e)
 
+theorem DevWinCapA.keepA {OS : Set U64} {s s' : S} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (h : DevWinCapA st OS s) : DevWinCapA st OS s' := fun u hu =>
+  ⟨fun p sb fi e => (h u hu).1 p sb fi ((capE u hu).symm.trans e),
+    fun p sz r m e a v c => (h u hu).2 p sz r m e a v ((capE u hu).symm.trans c)⟩
+
 /-- `vcBack` across a step keeping the VCPUs' `TCB` words and the TCBs' VCPU words. -/
 theorem vcBack_keepA {V T : Set U64} {s s' : S}
     (hR : ∀ v ∈ V, L.mem s v = 0#u64 ∨ L.mem s v ∈ T) (hv : ∀ v ∈ V, L.mem s' v = L.mem s v)
@@ -746,14 +809,15 @@ theorem VcpuStateSnapA.keepA {V : Set U64} {m m' : U64 → U64} {σ σ' : Fl4Spe
     (hk : ∀ v ∈ V, ∀ x, σ'.kheap (specPtr v) = some (.archObj (.vcpu x)) →
       σ.kheap (specPtr v) = some (.archObj (.vcpu x)))
     (h : VcpuStateSnapA V m σ) : VcpuStateSnapA V m' σ' := by
-  refine ⟨fun v hv x hx => ?_⟩
-  obtain ⟨h1, h2, h3, h4⟩ := h.snap v hv x (hk v hv x hx)
-  refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
+  refine ⟨fun v hv x hx => ?_, fun v hv x hx => h.mask v hv x (hk v hv x hx)⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h.snap v hv x (hk v hv x hx)
+  refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨o1, o2⟩ := snapOffA i hi
     rw [hw v hv _ o1 o2]; exact h1 i hi
   · rw [hw v hv 16#u64 (by simp) (by simp)]; exact h2
   · rw [hw v hv 32#u64 (by simp) (by simp)]; exact h3
   · rw [hw v hv 40#u64 (by simp) (by simp)]; exact h4
+  · rw [hw v hv 8#u64 (by simp) (by simp)]; exact h5
 
 /-- **A VCPU word is no slot-write word**: aligned, in no `OS` slot (`vcOS`) and no TCB's low words (the VCPU is
 an `other 12` heap object, apart from every TCB). -/
@@ -784,7 +848,7 @@ theorem vcw_notCapWA {H : Heap} (hH : HeapOK H) {V OS : Set U64} (vh : VcH H V)
 
 /-- `VcpuStateSnapA` with no VCPU. -/
 theorem VcpuStateSnapA.empty (m : U64 → U64) (σ : Fl4SpecA64.State Unit) : VcpuStateSnapA ∅ m σ :=
-  ⟨fun _ h => h.elim⟩
+  ⟨fun _ h => h.elim, fun _ h => h.elim⟩
 
 end rec6
 

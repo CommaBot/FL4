@@ -52,7 +52,7 @@ theorem utRt_sidleA {σ σ' : State Unit} {m m' : McState} {n : Nat} {P : ObjRef
     · rw [e, hidt]
       exact h.f6 sl0
     · rw [hidt]
-      exact ⟨fun c hc e => (g _ e).1 c hc rfl, fun b e => (g _ e).2 b rfl⟩
+      exact ⟨fun c hc e => (g _ e).1 c hc rfl, fun b e => (g _ e).2.1 b rfl, fun a e => (g _ e).2.2⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -230,6 +230,13 @@ theorem utRt_asmSchedA
       · rw [K.runk t old]
         exact (J.vcRun.run t old).imp id (fun g => K.subV g)
       · exact Or.inl (K.runn t new)
+    · intro t ht h0
+      rw [K.eT] at ht
+      rcases ht with old | new
+      · rw [K.tvk t old] at h0
+        rw [K.runk t old]
+        exact J.vcRun.disj t old h0
+      · exact absurd (K.tvn t new) h0
   case sidle => exact utRt_sidleA J.sidle K.spec K.hidt K.idle K.idleSc (fun y k e => (K.hds y k e).2) K.newCap
 
 end

@@ -34,7 +34,7 @@ structure UtVcStepA (σ τ : State Unit) : Prop extends SpecGlobA σ τ where
 
 theorem utVcStepA_of {Q : ObjRef → Prop} {σ : State Unit}
     (h : ∀ p, Q p → σ.kheap p = some (.archObj (.vcpu defaultVcpu))) : UtVcStepA σ (utVcInitA Q σ) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p => ?_, rfl, rfl, rfl, rfl⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩, fun p => ?_, rfl, rfl, rfl, rfl⟩
   by_cases q : Q p
   · exact Or.inr ⟨h p q, utVcInit_vcpuA q (h p q)⟩
   · exact Or.inl (utVcInit_offA q)
@@ -116,7 +116,7 @@ theorem qkeep (H : UtVcStepA σ τ) : QKeepA σ τ :=
     fun _ x h => ⟨x, H.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ x h => ⟨x, H.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ y k h => ⟨y, k, H.back h (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
-    fun _ y h => ⟨y, H.back h (fun _ e => by cases e), id⟩⟩
+    fun _ y h => ⟨y, H.back h (fun _ e => by cases e), id⟩, H.domk⟩
 
 end UtVcStepA
 
@@ -211,9 +211,9 @@ theorem utVc_idleNoFaultA (h : IdleNoFaultA m σ) : IdleNoFaultA m τ := fun c h
   obtain ⟨x, hx, hf⟩ := h c hc
   exact ⟨x, H.keep hx (fun _ e => by cases e), hf⟩
 
-theorem utVc_mcpA {T : Set U64} (h : McpRelA T (L.mem s) σ) : McpRelA T (L.mem s) τ := fun t ht => by
-  obtain ⟨x, hx, he⟩ := h t ht
-  exact ⟨x, H.keep hx (fun _ e => by cases e), he⟩
+theorem utVc_mcpA {T : Set U64} (h : McpRelA T m (L.mem s) σ) : McpRelA T m (L.mem s) τ := fun t ht => by
+  obtain ⟨x, hx, he, hf⟩ := h t ht
+  exact ⟨x, H.keep hx (fun _ e => by cases e), he, hf⟩
 
 theorem utVc_yieldA {T C : Set U64} (h : YieldRelA T C m (L.mem s) σ) : YieldRelA T C m (L.mem s) τ := by
   refine ⟨fun t ht => ?_, fun t ht hnz => ?_, fun c hc y n hy p hp => ?_⟩

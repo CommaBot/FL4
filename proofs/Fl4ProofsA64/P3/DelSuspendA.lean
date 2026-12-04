@@ -118,6 +118,11 @@ theorem JStage3TA.bufXOffA
   page := fun p hp o o1 o2 hw => J.bufOff.page _ hw p hp o o1 o2 rfl
   vcw := fun v hv o ho hw => J.bufOff.vcw _ hw v hv o (by rcases ho with h | h <;> omega)
     (by rcases ho with h | h <;> omega) rfl
+  dom := fun b hd hw => by
+    have hksz : ksSizeA = 788736 := rfl
+    have := J.buf_ksA hw
+    unfold DomW at hd
+    omega
 
 /-- **(D12) J10 across a step changing user memory only inside typed `other` objects**: such an object is off every
 free untyped part (`ObjAllocA`). -/
@@ -149,7 +154,7 @@ theorem suspend_stepA {S A : Type} {st : machine.Store S} {ar : machine.Arch A} 
     (s : S) (a : A) (σ : State Unit) {stack : U64 → List U64}
     (H : IpcSchedRelA st Z m κ s σ) (RN : NtfnStateRel N Z.T (L.mem s) σ)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (X : TcbSuspendReadyA st Z m N E R s σ t x) :
     sched.suspend st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack',
       (fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ =
@@ -159,7 +164,7 @@ theorem suspend_stepA {S A : Type} {st : machine.Store S} {ar : machine.Arch A} 
       NtfnStateRel N Z.T (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
       EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
       ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) stack' ∧
-      McpRelA Z.T (L.mem out.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem out.1) σ' ∧
+      McpRelA Z.T m (L.mem out.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem out.1) σ' ∧
       ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive ⦄ := by
   have PE0 : EPlaced Z.T E R (∅ : Set (U64 × Fl4SpecA64.Word)) :=
     { hP.e with

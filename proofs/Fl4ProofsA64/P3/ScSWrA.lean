@@ -104,11 +104,19 @@ theorem SKeepA.two {σ σ' : State Unit} {N T : ObjRef} {xs ys : SchedContext} {
 
 end Spec
 
-/-- **The kernel-state words a scheduler step may write** (Architect 23:50Z, G1): the global words `[0, 224)`
-(domain, time, schedule index) and the 128 per-core node blocks `[223488, 772352)` (ready / release queues, action,
-reprogram); strictly off the IRQ-node slots `[43232, 215264)`, `OS`, VSpace and frames and the ASID table. -/
+/-- The words `NdOKA` reads: the schedule position and start `[24, 40)` and the table `[192, 224)` of the
+kernel-state block `k` (record edit #8b-B1: moved here from `P3/ScDomainA`). -/
+def DomW (k b : U64) : Prop :=
+  (k.val + 24 ≤ b.val ∧ b.val < k.val + 40) ∨ (k.val + 192 ≤ b.val ∧ b.val < k.val + 224)
+
+/-- **The kernel-state words a scheduler step may write** (Architect 23:50Z, G1; record edit #8b-B1 drops the
+domain-schedule words `DomW`): the global words `[0, 24)` and `[40, 192)` (domain, time, work counter) and the 128
+per-core node blocks `[223488, 772352)` (ready / release queues, action, reprogram); strictly off the IRQ-node slots
+`[43232, 215264)`, `OS`, VSpace and frames, the ASID table and the domain-schedule words `DomW` (`NdOKA`'s).
+`next_domain` writes the latter and uses the broader `MWrDA` / `MFrDA`. -/
 def SKsA (k b : U64) : Prop :=
-  (k.val ≤ b.val ∧ b.val < k.val + 224) ∨ (k.val + 223488 ≤ b.val ∧ b.val < k.val + 772352)
+  (k.val ≤ b.val ∧ b.val < k.val + 24) ∨ (k.val + 40 ≤ b.val ∧ b.val < k.val + 192) ∨
+    (k.val + 223488 ≤ b.val ∧ b.val < k.val + 772352)
 
 theorem SKsA.ks {k b : U64} (h : SKsA k b) : k.val ≤ b.val ∧ b.val < k.val + ksSizeA := by
   unfold ksSizeA; unfold SKsA at h; omega
@@ -163,6 +171,48 @@ theorem MFrA.trans {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s1 s2 : S} {σ σ
 theorem MFrA.of_sw {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (hk : σ'.kheap = σ.kheap) (hw : WritesIn st s s' (SWrA (st := st) Z s)) : MFrA (st := st) Z m s s' σ σ' :=
   ⟨hw.mono fun _ h => Or.inr h, SKeepA.of_kheap hk, SSzA.of_kheap hk⟩
+
+/-- **The write set of a scheduler step that advances the domain schedule** (`MWrA` and the words `DomW`). -/
+def MWrDA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ : Fl4SpecA64.State Unit) (s : S) (b : U64) : Prop :=
+  MWrA (st := st) Z m σ s b ∨ DomW (L.ksb s) b
+
+/-- **The frame bundle with the domain-schedule words** (sibling of `MFrA`, record edit #8b-B1). -/
+structure MFrDA (Z : XSetsA) (m : Fl4SpecA64.McState) (s s' : S) (σ σ' : Fl4SpecA64.State Unit) : Prop where
+  wr : WritesIn st s s' (MWrDA (st := st) Z m σ s)
+  keep : SKeepA σ σ'
+  sz : SSzA σ σ'
+
+theorem MFrA.toD {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (F : MFrA (st := st) Z m s s' σ σ') : MFrDA (st := st) Z m s s' σ σ' :=
+  ⟨F.wr.mono fun _ h => Or.inl h, F.keep, F.sz⟩
+
+theorem MFrDA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) :
+    MFrDA (st := st) Z m s s σ σ :=
+  (MFrA.refl Z m s σ).toD
+
+/-- An `MWrDA` word of a later state of the same `C` / `T` is one of the earlier state. -/
+theorem mwrd_back {Z Z' : XSetsA} (hC : Z'.C = Z.C) (hT : Z'.T = Z.T) {m : Fl4SpecA64.McState}
+    {σ σ1 : Fl4SpecA64.State Unit} {s s1 : S} (hz : SSzA σ σ1) (hk : L.ksb s1 = L.ksb s) {b : U64}
+    (h : MWrDA (st := st) Z' m σ1 s1 b) : MWrDA (st := st) Z m σ s b :=
+  h.elim (fun h => Or.inl (mwr_back hC hT hz hk h)) (fun h => Or.inr (by rw [← hk]; exact h))
+
+theorem MFrDA.trans {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s1 s2 : S} {σ σ1 σ2 : Fl4SpecA64.State Unit}
+    (F1 : MFrDA (st := st) Z m s s1 σ σ1) (F2 : MFrDA (st := st) Z' m s1 s2 σ1 σ2) (hC : Z'.C = Z.C)
+    (hT : Z'.T = Z.T) : MFrDA (st := st) Z m s s2 σ σ2 :=
+  ⟨(F1.wr.trans F2.wr).mono fun _ hb => hb.elim id (mwrd_back hC hT F1.sz F1.wr.1), F1.keep.trans F2.keep,
+    F1.sz.trans F2.sz⟩
+
+/-- A step of the broader frame followed by a step of `MFrA`. -/
+theorem MFrDA.transA {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s1 s2 : S} {σ σ1 σ2 : Fl4SpecA64.State Unit}
+    (F1 : MFrDA (st := st) Z m s s1 σ σ1) (F2 : MFrA (st := st) Z' m s1 s2 σ1 σ2) (hC : Z'.C = Z.C)
+    (hT : Z'.T = Z.T) : MFrDA (st := st) Z m s s2 σ σ2 :=
+  F1.trans F2.toD hC hT
+
+/-- An `MFrA` step followed by a step of the broader frame. -/
+theorem MFrA.transD {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s1 s2 : S} {σ σ1 σ2 : Fl4SpecA64.State Unit}
+    (F1 : MFrA (st := st) Z m s s1 σ σ1) (F2 : MFrDA (st := st) Z' m s1 s2 σ1 σ2) (hC : Z'.C = Z.C)
+    (hT : Z'.T = Z.T) : MFrDA (st := st) Z m s s2 σ σ2 :=
+  F1.toD.trans F2 hC hT
 
 /-- The kernel-state block holds every node word of the cores of `Z.Cs` (gen 9, moved from `P3/ScFrameA`). -/
 theorem SchedSRN.node_in {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}

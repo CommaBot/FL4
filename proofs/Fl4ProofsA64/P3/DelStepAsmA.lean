@@ -445,7 +445,7 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
     (G' := G) jx
     (sinv_zombieA J.sinv D.place D.rel J.j.1.irq hA cont hr)
-    (J.sidle.setCapZombieA HS ⟨fun _ _ e => (by simp [absCapA] at e), fun _ e => (by simp [absCapA] at e)⟩
+    (J.sidle.setCapZombieA HS ⟨fun _ _ e => (by simp [absCapA] at e), fun _ e => (by simp [absCapA] at e), fun _ _ _ e => (by simp [absCapA] at e)⟩
       (J.sidle.neIdleSlotCapA (st := st) J.j.1.st hA (by
         rcases cont with ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;> (rw [h]; exact fun e => by cases e))) hr)
     (J.objAlloc.fromA fr (fun _ _ h => h))

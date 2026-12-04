@@ -437,13 +437,14 @@ theorem pp_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st
     rcases h with e | e <;> rw [e]
     · exact other r _ hth _ (by omega) (by omega)
     · exact other r _ hth _ (by omega) (by omega)
-  · rcases h with e | e | e | e | e | e
+  · rcases h with e | e | e | e | e | e | e
     · rw [e]; exact tf t ht 3440#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3472#u64 (by simp) (by simp)
     · exact .ibuf t ht (Or.inl e)
     · exact .ibuf t ht (Or.inr e)
     · rw [e]; exact tf t ht 3512#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
+    · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
 
 theorem pp_sbValA {t : U64} (ht : t ∈ Z.T) :
     (sbWordA t).val = t.val + 64 ∧ (wa (sbWordA t) 8#u64).val = t.val + 72 := by
@@ -479,7 +480,7 @@ theorem pp_objA
     {b : U64}
     (h : EFoot Z.T E Rp Bf b ∨ NFoot N Z.T b ∨ (∃ r ∈ Rp, b = rNextA r ∨ b = rPrevA r) ∨
       ∃ t ∈ Z.T, b = mcpA t ∨ b = yieldA t ∨ b = sbWordA t ∨ b = wa (sbWordA t) 8#u64 ∨ b = wa t 3512#u64 ∨
-        b = wa t 3664#u64) :
+        b = wa t 3664#u64 ∨ b = flagsA t) :
     (∃ t ∈ Z.T, t.val ≤ b.val ∧ b.val < t.val + 4096) ∨
       ∃ q len, Z.th q = some (.other len) ∧ q.val ≤ b.val ∧ b.val < q.val + len := by
   have tcb : ∀ t ∈ Z.T, ∀ {c : U64}, t.val + 224 ≤ c.val → c.val < t.val + 4096 →
@@ -539,13 +540,14 @@ theorem pp_objA
     rcases h with e | e <;> rw [e]
     · exact other r _ hth _ (by omega) (by omega)
     · exact other r _ hth _ (by omega) (by omega)
-  · rcases h with e | e | e | e | e | e
+  · rcases h with e | e | e | e | e | e | e
     · rw [e]; exact tf t ht 3440#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3472#u64 (by simp) (by simp)
     · exact ibuf t ht (Or.inl e)
     · exact ibuf t ht (Or.inr e)
     · rw [e]; exact tf t ht 3512#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
+    · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
@@ -620,7 +622,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
       omega
   have H2 : UtCnStepA σ σ := UtCnStepA.refl σ
   have wS : WritesIn st s (L.wr s wu v) (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b e => Or.inl (Or.inr (Or.inl (Or.inl (by rw [e, wv]; omega))))
+    hw.mono fun b e => Or.inl (Or.inr (Or.inl (Or.inr (Or.inl (by rw [e, wv]; omega)))))
   have osk : OSKeep st OS s (L.wr s wu v) := J.osKeep_stepA wS
   -- the scheduler queues
   have sq2 : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s wu v) Z.Q Z.R := by
@@ -724,7 +726,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (utFr_schedSRA hw hW H2 J.sr) J.scCov (utFr_epA hw hW H2 J.ep J.iplaced.e)
     (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
     (utFr_bufCoverA hw hW H2 J.bufCover sbAl) J.idleNoFault
-    (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
+    (utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht _ (by simp) (by simp), tAl t ht _ (by simp) (by simp)⟩)
     (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv J.sidle runVcpu vr' J.noSwitch J.sact j5 j7
 
 set_option maxHeartbeats 2000000 in
@@ -827,7 +829,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rcases J.ko.1 q k hq ne with g' | g' <;> omega
   have offW : ∀ b : U64, Aligned b → ¬ (b = tA ∨ b = cA) → L.mem s' b = L.mem s b := fun b hb n => hw.mem_eq hb n
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (inKs b hb))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKs b hb)))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have tcbK : ∀ t ∈ Z.T, ∀ b : U64, Aligned b → t.val ≤ b.val → b.val < t.val + 4096 → L.mem s' b = L.mem s b := by
     intro t ht b hb h1 h2
@@ -974,7 +976,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])
@@ -1010,12 +1012,12 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
       (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
       (fun _ _ h => by rw [kh]; exact h))
       J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (WritesIn.refl _ _) HS SSz (QKeepA.of_kheap (by rw [e2])) um har (fun _ _ => rfl)
+      (WritesIn.refl _ _) HS SSz (QKeepA.of_kheap (by rw [e2]) H2.domk) um har (fun _ _ => rfl)
       (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy)) J.ent J.sq J.poolOff
       (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
       (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
       (utFr_bufCoverA hw hW H2 J.bufCover hsbAl) (utCn_idleNoFaultA J.idleNoFault H2)
-      (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
+      (utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht _ (by simp) (by simp), tAl t ht _ (by simp) (by simp)⟩)
       (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
       (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
       (J.sidle.congr kh (by rw [e2]) (by rw [e2]; exact BitVec.le_refl _)) J.runVcpu J.vr (fun u => by rw [e2]; exact J.noSwitch u) (J.sact.congr kh (by rw [e2]) (by rw [e2]) (by rw [e2])) (by rw [e2]; exact J.j5)

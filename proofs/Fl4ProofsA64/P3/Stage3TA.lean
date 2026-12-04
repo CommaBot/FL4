@@ -72,7 +72,7 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   iplaced : IPlacedA N Z.T E Rp Bf
   ipcPlace : IpcSchedPlacementA Z.th N E Rp Bf
   idleNoFault : IdleNoFaultA m σ
-  mcp : McpRelA Z.T (L.mem s) σ
+  mcp : McpRelA Z.T m (L.mem s) σ
   yieldRel : YieldRelA Z.T Z.C m (L.mem s) σ
   sinv : SInvXA σ m n
   setsInH : SetsInHA Z H
@@ -147,6 +147,8 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   activeReplyScs : ActRepA σ
   /-- [J] (record edit #8) No tracked IPC-buffer word is a reachable VSpace word. -/
   bufVs : ∀ b, BufW Bf b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b
+  /-- [J] (record edit #8b-B1) The concrete domain-schedule words match the spec's (`NdOKA`). -/
+  domOK : Sched.NdOKA (st := st) s σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
@@ -342,6 +344,7 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   ipcSorted := J.ipcSorted
   activeReplyScs := J.activeReplyScs
   bufVs := J.bufVs
+  domOK := J.domOK
   j5 := J.j5
   j7 := J.j7
 
@@ -354,7 +357,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
     (ptCapIn : PtCapInA Z (L.mem s)) (symL : SymL st H Z.Cs s)
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (zwf : DelInvA st Z.th s) (schedValid : SchedValidA σ)
-    (utWin : UtWinCapA st OS s)
+    (utWin : UtWinCapA st OS s) (devWin : DevWinCapA st OS s)
     (vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (core.num.U64.wrapping_add (L.mem s v) 3664#u64) = v)
     (runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 →
       L.mem s (core.num.U64.wrapping_add (L.mem s (runVcpuA t)) 24#u64) = t)
@@ -432,6 +435,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   zwf := zwf
   schedValid := schedValid
   utWin := utWin
+  devWin := devWin
   vcBack := vcBack
   runBack := runBack
   vcSnap := vcSnap
@@ -442,6 +446,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   ipcSorted := J.ipcSorted
   activeReplyScs := J.activeReplyScs
   bufVs := J.bufVs
+  domOK := J.domOK
   j5 := J.j5
   j7 := J.j7
 

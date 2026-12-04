@@ -38,7 +38,7 @@ structure TcbIpcViewsA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) 
   ntfn : NtfnStateRel N Z.T (L.mem s) σ
   ep : EpStateRel Z.T E R Bf (L.mem s) σ
   stk : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack
-  mcp : McpRelA Z.T (L.mem s) σ
+  mcp : McpRelA Z.T m (L.mem s) σ
   yld : YieldRelA Z.T Z.C m (L.mem s) σ
 
 /-- **The caller's `Restart` keeps every merged view.** -/
@@ -76,12 +76,13 @@ theorem restartCaller_mcsA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA 
     rw [hkh, updKSc_same]
   have h1far : ∀ q, q ≠ specPtr (L.curW s) → σ1.kheap q = σ.kheap q := fun q hq => by
     rw [hkh, updKSc_kheap, Function.update_of_ne hq]
-  have off : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64) → L.mem s1 (wa u K) = L.mem s (wa u K) := by
+  have off : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3456#u64) →
+      L.mem s1 (wa u K) = L.mem s (wa u K) := by
     intro u hu K hK
     have hua := PE.tcb u hu
-    have hKv : K.val = 3440 ∨ K.val = 3472 := by rcases hK with rfl | rfl <;> simp
+    have hKv : K.val = 3440 ∨ K.val = 3472 ∨ K.val = 3456 := by rcases hK with rfl | rfl | rfl <;> simp
     have hv' : (wa u K).val = u.val + K.val := Notif.tfield_val hua (by omega)
-    refine w.mem_eq (field_aligned (H0.core.tcbs u hu) (by omega) (by rcases hK with rfl | rfl <;> simp))
+    refine w.mem_eq (field_aligned (H0.core.tcbs u hu) (by omega) (by rcases hK with rfl | rfl | rfl <;> simp))
       (fun h => ?_)
     rcases h with h | h
     · have h' := congrArg UScalar.val h
@@ -100,13 +101,14 @@ theorem restartCaller_mcsA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA 
       rw [h] at hK'
       omega
   obtain ⟨M1, Y1⟩ := yieldFrameA (mem' := L.mem s1) (σ' := σ1) V.mcp V.yld
-    (fun u hu => off u hu 3440#u64 (Or.inl rfl)) (fun u hu => off u hu 3472#u64 (Or.inr rfl))
+    (fun u hu => ⟨off u hu 3440#u64 (Or.inl rfl), off u hu 3456#u64 (Or.inr (Or.inr rfl))⟩)
+    (fun u hu => off u hu 3472#u64 (Or.inr (Or.inl rfl)))
     (fun u _ y hy => by
       by_cases e : specPtr u = specPtr (L.curW s)
       · rw [e, hx] at hy
         cases hy
-        exact ⟨{ x with tcbState := .restart }, by rw [e]; exact h1t, rfl, rfl⟩
-      · exact ⟨y, by rw [h1far _ e]; exact hy, rfl, rfl⟩)
+        exact ⟨{ x with tcbState := .restart }, by rw [e]; exact h1t, rfl, rfl, rfl⟩
+      · exact ⟨y, by rw [h1far _ e]; exact hy, rfl, rfl, rfl⟩)
     (fun c hc' => by
       obtain ⟨y, n, hy, -⟩ := H0.scr.sc c hc'
       exact ⟨y, n, y, hy, by rw [h1far _ (fun h => by rw [h, hx] at hy; cases hy)]; exact hy, rfl⟩)

@@ -1843,6 +1843,7 @@ import Fl4ProofsA64.P3.UtRtResetCrtA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.UtRtSchedA
 import Fl4ProofsA64.P3.UtRtFrameA
+import Fl4ProofsA64.P3.UtRtDomA
 import Fl4ProofsA64.P3.UtRtKeptA
 import Fl4ProofsA64.P3.UtRtRdA
 import Fl4ProofsA64.P3.UtFullIpcA
@@ -1926,6 +1927,7 @@ import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
 import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
+import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.VcpuSpecA
 import Fl4ProofsA64.P3.VcpuRelA
 import Fl4ProofsA64.P3.VcpuFrameMemA

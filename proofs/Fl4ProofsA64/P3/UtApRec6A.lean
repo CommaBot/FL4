@@ -43,6 +43,7 @@ theorem utNewFrame_objA {nt us b p rights x3 x4 : U64} {size : capability.FrameS
 structure UtRec6OutA {S : Type} (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (OS' : Set U64) (s' : S)
     (σ' : State Unit) : Prop where
   utWin : UtWinCapA st OS' s'
+  devWin : DevWinCapA st OS' s'
   vcBack : ∀ v ∈ Z'.V, L.mem s' v ≠ 0#u64 → L.mem s' (wa (L.mem s' v) 3664#u64) = v
   runBack : ∀ t ∈ Z'.T, L.mem s' (runVcpuA t) ≠ 0#u64 → L.mem s' (wa (L.mem s' (runVcpuA t)) 24#u64) = t
   vcOS : ∀ b, VcW Z'.V b → ¬ InOS OS' b
@@ -160,7 +161,7 @@ theorem utRt_rec6A
     have b := bjv j hj
     rw [z12] at b ⊢
     exact ⟨e12, j, hj, rfl, b.1, by omega⟩
-  refine ⟨?win, ?back, ?run, ?os, ?fr⟩
+  refine ⟨?win, ?dev, ?back, ?run, ?os, ?fr⟩
   case win =>
     intro u hu q b f hcu
     rcases caps u hu with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨uO, g⟩
@@ -178,6 +179,27 @@ theorem utRt_rec6A
       exact J.utWin slot hx p sb fi hc
     · rw [g] at hcu
       exact J.utWin u uO q b f hcu
+  case dev =>
+    intro u hu
+    refine ⟨fun q b f hcu => ?_, fun p' sz r m e' a' v' hcu bits hb => ?_⟩
+    · rcases caps u hu with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨uO, g⟩
+      · rw [g] at hcu; cases hcu
+      · rw [g] at hcu
+        obtain ⟨-, -, -, -, ed⟩ := utNewCap_untypedA hcu
+        cases ed
+      · rw [g] at hcu
+        obtain ⟨-, -, -, e4⟩ := capability.Cap.Untyped.inj hcu
+        cases e4
+      · rw [g] at hcu
+        exact (J.devWin u uO).1 q b f hcu
+    · rcases caps u hu with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨uO, g⟩
+      · rw [g] at hcu; cases hcu
+      · rw [g] at hcu
+        generalize nt.val = k at hcu hn
+        interval_cases k <;> simp [newCapA] at hcu
+      · rw [g] at hcu; cases hcu
+      · rw [g] at hcu
+        exact (J.devWin u uO).2 p' sz r m e' a' v' hcu bits hb
   case back =>
     intro v hv hne
     rcases hv with old | new
@@ -258,7 +280,34 @@ theorem utRt_vcSnapA
     utRt_winClrA J hx hc h1 h2
   have hH : HeapOK H := J.sys.ent.heap
   have thFree : ∀ q, UtNewA false nt us aligned win.val q → Z.th q = none := utRt_ipcFreeA J hx hc W h1 h2
-  refine ⟨fun v hv x hk => ?_⟩
+  refine ⟨fun v hv x hk => ?_, fun v hv x hk => ?_⟩
+  rotate_left
+  · by_cases new : v ∈ UtOfTyA 12 nt us aligned win.val
+    · obtain ⟨e12, j, hj, rfl⟩ := new
+      have et : t = .archObject .vcpuObj := by
+        have h := e12 ▸ htt
+        simp [objTypeOfA, archDataToObjType, eq_comm] at h
+        exact h
+      have tn : t ≠ .untyped := by rw [et]; simp
+      have o := O.new (specPtr (bjA aligned (zA nt.val us) j)) ⟨tn, j, hj, rfl⟩
+      rw [utNewDA_ne tn, et] at o
+      change σ'.kheap _ = some (.archObj (.vcpu defaultVcpu)) at o
+      have hq : UtVcSpA (UtOfTyA 12 nt us aligned win.val) (specPtr (bjA aligned (zA nt.val us) j)) :=
+        ⟨_, ⟨e12, j, hj, rfl⟩, rfl⟩
+      rw [utVcInit_vcpuA hq o] at hk
+      obtain rfl : fl4VcpuInit defaultVcpu = x := by
+        injection hk with hk; injection hk with hk; injection hk
+      obtain ⟨-, -, -, -, -, hmk⟩ := utVcpu_headerA
+      rw [hmk]; simp
+    · have old : v ∈ Z.V := hv.resolve_right new
+      have nq : ¬ UtVcSpA (UtOfTyA 12 nt us aligned win.val) (specPtr v) := by
+        rintro ⟨u, hu, e⟩
+        exact new (specPtr_inj e ▸ hu)
+      rw [utVcInit_offA nq] at hk
+      obtain ⟨y, hy, -⟩ := J.j.2.1.obj v old
+      have kp := O.keep _ _ hy (fun _ _ e => by cases e)
+      have exy : σ.kheap (specPtr v) = some (.archObj (.vcpu x)) := by rw [hy, ← kp, hk]
+      exact J.vcSnap.mask v old x exy
   by_cases new : v ∈ UtOfTyA 12 nt us aligned win.val
   · obtain ⟨e12, j, hj, rfl⟩ := new
     have et : t = .archObject .vcpuObj := by
@@ -276,10 +325,11 @@ theorem utRt_vcSnapA
       injection hk with hk; injection hk with hk; injection hk
     obtain ⟨-, rz, rr⟩ := VW e12 j hj
     obtain ⟨-, -, hm, -, ho, hmk⟩ := utVcpu_headerA
-    refine ⟨rr, ?_, ?_, ?_⟩
+    refine ⟨rr, ?_, ?_, ?_, ?_⟩
     · rw [rz _ (Or.inl rfl), hm]; rfl
     · rw [rz _ (Or.inr (Or.inl rfl)), ho]; rfl
-    · rw [rz _ (Or.inr (Or.inr rfl)), hmk]; rfl
+    · rw [rz _ (Or.inr (Or.inr (Or.inl rfl))), hmk]; rfl
+    · rw [rz _ (Or.inr (Or.inr (Or.inr rfl)))]; simp
   · have old : v ∈ Z.V := hv.resolve_right new
     have nq : ¬ UtVcSpA (UtOfTyA 12 nt us aligned win.val) (specPtr v) := by
       rintro ⟨u, hu, e⟩
@@ -320,13 +370,14 @@ theorem utRt_vcSnapA
         simp only [show (HKind.other 12).bits = 12 from rfl, show HKind.tcb.bits = 12 from rfl, Nat.reducePow] at d
         rw [h, eu] at ev
         omega
-    obtain ⟨g1, g2, g3, g4⟩ := J.vcSnap.snap v old x exy
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
+    obtain ⟨g1, g2, g3, g4, g5⟩ := J.vcSnap.snap v old x exy
+    refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨o1, o2⟩ := snapOffA i hi
       rw [words _ o1 o2]; exact g1 i hi
     · rw [words 16#u64 (by simp) (by simp)]; exact g2
     · rw [words 32#u64 (by simp) (by simp)]; exact g3
     · rw [words 40#u64 (by simp) (by simp)]; exact g4
+    · rw [words 8#u64 (by simp) (by simp)]; exact g5
 
 /-- Every outcome of the generic invocation ending in `σ'` extends to one of `fl4InvokeUntypedA64` ending in
 `utInvStA` of `σ'`. -/

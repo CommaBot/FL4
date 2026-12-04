@@ -150,6 +150,7 @@ theorem utRt_asmAll0A
     -- the spec's `vcpu::init` step and the record-edit-#6 fields
     {τ : State Unit} (Hτ : UtVcStepA σ' τ) (R6 : UtRec6OutA st Z' OS' s' σ')
     (vcS : VcpuStateSnapA Z'.V (L.mem s') τ)
+    (hdom : Sched.NdOKA (st := st) s' τ)
     (hbv : ∀ b, Endp.BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp' Tb' Lv' s') b) :
     ∃ Ac', JStage3A st AR Z' H' OS' U' Ac' Pp' Tb' Lv' ia ie (N ∪ Nn) (E ∪ En) (Rp ∪ Rn) Bf
       (fun c => if c ∈ Cn then [] else stack c) (fun c => if c ∈ Cn then 0#u64 else κ c) n (J5A st)
@@ -234,6 +235,7 @@ theorem utRt_asmAll0A
       zwf := R5.zwf
       schedValid := utVc_schedValidA Hτ R5.schedValid
       utWin := R6.utWin
+      devWin := R6.devWin
       vcBack := R6.vcBack
       runBack := R6.runBack
       vcSnap := vcS
@@ -243,6 +245,7 @@ theorem utRt_asmAll0A
       curVcpuNone := Hτ.vcur.trans (KSp.vcur.trans J.curVcpuNone)
       ipcSorted := IO.ipcSorted.of_q Hτ.qkeep
       activeReplyScs := IO.activeReplyScs.of_q Hτ.qkeep
+      domOK := hdom
       bufVs := hbv
       j5 := j5
       j7 := SO.j7 }

@@ -409,7 +409,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     · obtain ⟨-, h2⟩ := hrel0
       cases k <;> simp [assignUnmappedA, CapEqA, absCapA] at h2
   have hsci : NoIdleCapV m n (.archObjectCap (assignRootCapA k (specPtr root) (some (asidOfA (wa base i))))) :=
-    ⟨fun _ _ e => (by cases k <;> cases e), fun _ e => (by cases k <;> cases e)⟩
+    ⟨fun _ _ e => (by cases k <;> cases e), fun _ e => (by cases k <;> cases e), fun _ _ _ e => (by cases k <;> cases e)⟩
   have hM : MapAlikeA (assignMappedA k root (wa base i)) (capA st s1 (cslotAddrA dst)) := by
     rw [c1]
     cases k with

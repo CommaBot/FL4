@@ -499,7 +499,7 @@ theorem utRt_ipcInA
   have newT : ∀ tt ∈ UtOfTyA 1 nt us aligned win.val, ∃ y, r.2.kheap (specPtr tt) = some (.tcb y) ∧
       TcbRelE (Rp ∪ UtOfTyA 6 nt us aligned win.val) (L.mem s') tt y ∧ TcbRel1 (L.mem s') tt y ∧
       y.tcbMcpriority = 0 ∧ L.mem s' (mcpA tt) = 0#u64 ∧ y.tcbYieldTo = none ∧ L.mem s' (yieldA tt) = 0#u64 ∧
-      y.tcbIpcframe = .nullCap ∧ y.tcbIpcBuffer = 0 := by
+      y.tcbIpcframe = .nullCap ∧ y.tcbIpcBuffer = 0 ∧ L.mem s' (flagsA tt) = 0#u64 ∧ y.tcbFlags = ∅ := by
     rintro tt ⟨e1, j, hj, rfl⟩
     have et : t = .tcbObject := by
       have h := tyOf 1 e1
@@ -552,7 +552,8 @@ theorem utRt_ipcInA
       exact ite_eq_right (by decide)
     exact ⟨_, o, ut_tcbRelA _ _ _ _ hst regs hprio hfault hbound, ut_tcbNtfnRelA _ _ _ hst hbadge hprio,
       rfl, wz 3440#u64 3440 rfl (by omega) (by omega) (by unfold TcbInitK; omega), rfl,
-      wz 3472#u64 3472 rfl (by omega) (by omega) (by unfold TcbInitK; omega), rfl, rfl⟩
+      wz 3472#u64 3472 rfl (by omega) (by omega) (by unfold TcbInitK; omega), rfl, rfl,
+      wz 3456#u64 3456 rfl (by omega) (by omega) (by unfold TcbInitK; omega), rfl⟩
   have newTslot : ∀ tt ∈ UtOfTyA 1 nt us aligned win.val,
       capAtA (L.mem s') (slotAddrA (specPtr tt) (BitVec.ofNat 64 2)) = .Null := by
     rintro tt htt1
@@ -685,8 +686,9 @@ theorem utRt_ipcInA
         have e8 : rPrevA rr = wa rr 8#u64 := by unfold rPrevA layout.reply.PREV; rfl
         rw [e16, e8]
         exact ⟨linkW rr h _ (Or.inr rfl) (Or.inl e16.symm), linkW rr h _ (Or.inl rfl) (Or.inr e8.symm)⟩
-      mcpW := fun u h => tcbW u h 3440#u64 (by simp) (by simp) (by simp)
-        (Or.inr (Or.inr (Or.inr ⟨u, h, Or.inl rfl⟩)))
+      mcpW := fun u h => ⟨tcbW u h 3440#u64 (by simp) (by simp) (by simp)
+        (Or.inr (Or.inr (Or.inr ⟨u, h, Or.inl rfl⟩))), tcbW u h 3456#u64 (by simp) (by simp) (by simp)
+        (Or.inr (Or.inr (Or.inr ⟨u, h, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))⟩)))⟩
       yieldW := fun u h => tcbW u h 3472#u64 (by simp) (by simp) (by simp)
         (Or.inr (Or.inr (Or.inr ⟨u, h, Or.inr (Or.inl rfl)⟩)))
       bufW := fun u h => ⟨tcbW u h 3512#u64 (by simp) (by simp) (by simp)

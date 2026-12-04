@@ -149,7 +149,7 @@ theorem SIdleA.neIdleSlotCapA {S : Type} {st : fl4_core_a64.machine.Store S} [L 
 theorem SIdleA.readA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) {sl : CslotPtr} {c : Cap}
     (hr : (c, σ') ∈ (getCap (Z := Unit) sl σ).1) : NoIdleCapV m n c := by
   have e := getCap_specAtA hr
-  exact ⟨fun i hi ec => (h.f6 sl).1 i hi (ec ▸ e), fun b ec => (h.f6 sl).2 b (ec ▸ e)⟩
+  exact ⟨fun i hi ec => (h.f6 sl).1 i hi (ec ▸ e), fun b ec => (h.f6 sl).2.1 b (ec ▸ e), (h.f6 sl).2.2 c e⟩
 
 theorem SIdleA.swapForDeleteA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (HS : SpecSlotA σ σ')
     {s1 s2 : CslotPtr} (n1' : ∀ c < n, s1 ≠ (m.idleThreadOf c, tcbCnodeIndex 1))

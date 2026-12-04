@@ -40,22 +40,35 @@ private theorem mcpField_neA (hP : TcbPlaced T) {t y : U64} (ht : t ∈ T) (hy :
   exact field_ne (K1 := 3440#u64) (K2 := 3440#u64) (hP t ht) (hP y hy)
     (by decide) (by decide) (fun h => (hne h.symm).elim) (UScalar.eq_of_val_eq e)
 
+private theorem flagsAlignedA (hP : TcbPlaced T) {t : U64} (ht : t ∈ T) : Aligned (flagsA t) :=
+  field_aligned (hP t ht) (K := 3456#u64) (by decide) (by decide)
+
+private theorem mcpFlags_neA (hP : TcbPlaced T) {t y : U64} (ht : t ∈ T) (hy : y ∈ T) :
+    (mcpA t).val ≠ (flagsA y).val := by
+  intro e
+  exact field_ne (K1 := 3440#u64) (K2 := 3456#u64) (hP t ht) (hP y hy)
+    (by decide) (by decide) (fun _ => by decide) (UScalar.eq_of_val_eq e)
+
 /-- The one-word update has the same 8-bit value in the abstract target,
 and leaves the MCP of every other placed TCB intact. -/
 theorem tcbMcpRel_writeA {s : S} {σ : State Unit} {t p : U64} {x : Tcb}
-    (hP : TcbPlaced T) (ht : t ∈ T) (hM : McpRelA T (L.mem s) σ)
+    (hP : TcbPlaced T) (ht : t ∈ T) (hM : McpRelA T m (L.mem s) σ)
     (hk : σ.kheap (specPtr t) = some (.tcb x)) (hp : p.val < 256) :
-    McpRelA T (L.mem (L.wr s (mcpA t) p))
+    McpRelA T m (L.mem (L.wr s (mcpA t) p))
       (updKSc σ (specPtr t) (.tcb {x with tcbMcpriority := BitVec.ofNat 8 p.val})) := by
   intro y hy
+  obtain ⟨old, hOld, hWord, hFl⟩ := hM y hy
+  have hfw : L.mem (L.wr s (mcpA t) p) (flagsA y) = L.mem s (flagsA y) :=
+    L.mem_wr_ne (mcpAlignedA hP ht) (flagsAlignedA hP hy) (mcpFlags_neA hP ht hy)
   by_cases he : y = t
   · subst y
-    refine ⟨{x with tcbMcpriority := BitVec.ofNat 8 p.val}, ?_, ?_⟩
+    obtain rfl : x = old := by
+      rw [hk] at hOld; exact KernelObject.tcb.inj (Option.some.inj hOld)
+    refine ⟨{x with tcbMcpriority := BitVec.ofNat 8 p.val}, ?_, ?_, fun g => (hFl g).keep hfw rfl⟩
     · rw [updKSc_kheap, Function.update_self]
     · rw [L.mem_wr_same (mcpAlignedA hP ht)]
       exact (Nat.mod_eq_of_lt hp).symm
-  · obtain ⟨old, hOld, hWord⟩ := hM y hy
-    refine ⟨old, ?_, ?_⟩
+  · refine ⟨old, ?_, ?_, fun g => (hFl g).keep hfw rfl⟩
     · rw [updKSc_kheap, Function.update_of_ne (fun e => he (specPtr_inj e)), hOld]
     · rw [L.mem_wr_ne (mcpAlignedA hP ht) (mcpAlignedA hP hy) (mcpField_neA hP ht hy he)]
       exact hWord
@@ -69,15 +82,15 @@ theorem tcbSetMCPriority_performA {ar : machine.Arch A} {s sRestart : S} {a : A}
     (hp : tcb.arg st s ctx 0#u64 = ok p)
     (ha : tcb.thread_arg st s argSlot 1#u64 = ok (.Ok auth))
     (hle : ¬L.mem s (mcpA auth) < p) (hr : tcb.restart_caller st s = ok sRestart)
-    (hPre : McpRelA T (L.mem s) σ) (haT : auth ∈ T)
-    (hP : TcbPlaced T) (ht : t ∈ T) (hM : McpRelA T (L.mem sRestart) σRestart) :
+    (hPre : McpRelA T m (L.mem s) σ) (haT : auth ∈ T)
+    (hP : TcbPlaced T) (ht : t ∈ T) (hM : McpRelA T m (L.mem sRestart) σRestart) :
     tcb.decode st ar s a fl4_abi.label.TCBSetMCPriority t ctx ⦃ r =>
       r.1 = .Ok () ∧ r.2.2 = a ∧ ∃ σFinal,
         (.ok [], σFinal) ∈
           ((fl4InvokeTcb (.threadControlSched (specPtr t) κ none
             (some (BitVec.ofNat 8 p.val, specPtr auth)) none none)).run σRestart).1 ∧
-        McpRelA T (L.mem r.2.1) σFinal ⦄ := by
-  obtain ⟨authority, _, hw⟩ := hPre auth haT
+        McpRelA T m (L.mem r.2.1) σFinal ⦄ := by
+  obtain ⟨authority, _, hw, -⟩ := hPre auth haT
   have hb : authority.tcbMcpriority.toNat < 256 := authority.tcbMcpriority.isLt
   have hv : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
   have hWidth : p.val < 256 := by rw [hw] at hv; exact Nat.lt_of_le_of_lt hv hb

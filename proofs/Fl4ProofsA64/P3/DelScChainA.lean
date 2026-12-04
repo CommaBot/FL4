@@ -37,18 +37,18 @@ private theorem scBindAssocA {α β γ : Type} (r : Result α) (f : α → Resul
 yielder. -/
 structure ScKeepYA (σ σ' : State Unit) : Prop where
   tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbState = x.tcbState ∧
-    y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbYieldTo = x.tcbYieldTo
+    y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbYieldTo = x.tcbYieldTo ∧ y.tcbFlags = x.tcbFlags
   sc : ∀ p x k, σ.kheap p = some (.schedContext x k) →
     ∃ y, σ'.kheap p = some (.schedContext y k) ∧ y.scYieldFrom = x.scYieldFrom
 
 theorem ScKeepYA.refl (σ : State Unit) : ScKeepYA σ σ :=
-  ⟨fun _ x h => ⟨x, h, rfl, rfl, rfl⟩, fun _ x _ h => ⟨x, h, rfl⟩⟩
+  ⟨fun _ x h => ⟨x, h, rfl, rfl, rfl, rfl⟩, fun _ x _ h => ⟨x, h, rfl⟩⟩
 
 theorem ScKeepYA.trans {σ1 σ2 σ3 : State Unit} (h1 : ScKeepYA σ1 σ2) (h2 : ScKeepYA σ2 σ3) : ScKeepYA σ1 σ3 := by
   refine ⟨fun p x h => ?_, fun p x k h => ?_⟩
-  · obtain ⟨y, hy, a, b, c⟩ := h1.tcb p x h
-    obtain ⟨z, hz, a', b', c'⟩ := h2.tcb p y hy
-    exact ⟨z, hz, a'.trans a, b'.trans b, c'.trans c⟩
+  · obtain ⟨y, hy, a, b, c, d⟩ := h1.tcb p x h
+    obtain ⟨z, hz, a', b', c', d'⟩ := h2.tcb p y hy
+    exact ⟨z, hz, a'.trans a, b'.trans b, c'.trans c, d'.trans d⟩
   · obtain ⟨y, hy, a⟩ := h1.sc p x k h
     obtain ⟨z, hz, a'⟩ := h2.sc p y k hy
     exact ⟨z, hz, a'.trans a⟩
@@ -56,14 +56,14 @@ theorem ScKeepYA.trans {σ1 σ2 σ3 : State Unit} (h1 : ScKeepYA σ1 σ2) (h2 : 
 /-- A notification replaced by a notification. -/
 theorem ScKeepYA.updNtfn {σ : State Unit} {p : ObjRef} {x y : Notification}
     (h : σ.kheap p = some (.notification x)) : ScKeepYA σ (updKSc σ p (.notification y)) := by
-  refine ⟨fun q z hz => ⟨z, ?_, rfl, rfl, rfl⟩, fun q z k hz => ⟨z, ?_, rfl⟩⟩ <;>
+  refine ⟨fun q z hz => ⟨z, ?_, rfl, rfl, rfl, rfl⟩, fun q z k hz => ⟨z, ?_, rfl⟩⟩ <;>
     (have e : q ≠ p := fun e => by rw [e, h] at hz; cases hz
      rw [updKSc_kheap, Function.update_of_ne e]; exact hz)
 
 /-- A reply replaced by a reply. -/
 theorem ScKeepYA.updReply {σ : State Unit} {p : ObjRef} {x y : Reply}
     (h : σ.kheap p = some (.reply x)) : ScKeepYA σ (updKSc σ p (.reply y)) := by
-  refine ⟨fun q z hz => ⟨z, ?_, rfl, rfl, rfl⟩, fun q z k hz => ⟨z, ?_, rfl⟩⟩ <;>
+  refine ⟨fun q z hz => ⟨z, ?_, rfl, rfl, rfl, rfl⟩, fun q z k hz => ⟨z, ?_, rfl⟩⟩ <;>
     (have e : q ≠ p := fun e => by rw [e, h] at hz; cases hz
      rw [updKSc_kheap, Function.update_of_ne e]; exact hz)
 
@@ -71,7 +71,7 @@ theorem ScKeepYA.updReply {σ : State Unit} {p : ObjRef} {x y : Reply}
 theorem ScKeepYA.updSc {σ : State Unit} {p : ObjRef} {x y : SchedContext} {k : Nat}
     (h : σ.kheap p = some (.schedContext x k)) (e : y.scYieldFrom = x.scYieldFrom) :
     ScKeepYA σ (updKSc σ p (.schedContext y k)) := by
-  refine ⟨fun q z hz => ⟨z, ?_, rfl, rfl, rfl⟩, fun q z j hz => ?_⟩
+  refine ⟨fun q z hz => ⟨z, ?_, rfl, rfl, rfl, rfl⟩, fun q z j hz => ?_⟩
   · have e : q ≠ p := fun e => by rw [e, h] at hz; cases hz
     rw [updKSc_kheap, Function.update_of_ne e]; exact hz
   · by_cases c : q = p
@@ -276,7 +276,7 @@ structure ScFinEndA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (N 
     (h ≠ 0#u64 ∧ r = specPtr h → o = none) ∧ (¬ (h ≠ 0#u64 ∧ r = specPtr h) → o = x.replySc)
   sc : ∀ r x n, σ.kheap r = some (.schedContext x n) → ∃ y, σ'.kheap r = some (.schedContext y n) ∧
     (r = scNameA m p → y.scReplies = []) ∧ (r ≠ scNameA m p → y.scReplies = x.scReplies)
-  mcp : McpRelA Z.T (L.mem s') σ'
+  mcp : McpRelA Z.T m (L.mem s') σ'
   yield : YieldRelA Z.T Z.C m (L.mem s') σ'
 
 set_option maxHeartbeats 3200000 in
@@ -576,7 +576,7 @@ theorem JStage3TA.scFin_schedA
   -- the relations of the yield step, back from the start
   have Y1 : ScKeepYA σ σ1 := ⟨fun q z h => by
     obtain ⟨y, hy, o, rfl⟩ := F1.keep.tcb q z h
-    exact ⟨_, hy, rfl, rfl, rfl⟩, S1.sc⟩
+    exact ⟨_, hy, rfl, rfl, rfl, rfl⟩, S1.sc⟩
   have Y03 : ScKeepYA σ σ3 := Y1.trans (Y2.trans Y3)
   have words : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem s3 (wa t K) = L.mem s (wa t K) := by
@@ -599,11 +599,11 @@ theorem JStage3TA.scFin_schedA
     rw [e, words t ht 3328#u64 (by simp) (by simp) (by simp), ← e, es]
     exact hst t ht z0 hz0
   obtain ⟨M3, R3⟩ := yieldFrameA (mem' := L.mem s3) (σ' := σ3) J.mcp J.yieldRel
-    (fun t ht => words t ht 3440#u64 (by simp) (by simp) (by simp))
+    (fun t ht => ⟨words t ht 3440#u64 (by simp) (by simp) (by simp), words t ht 3456#u64 (by simp) (by simp) (by simp)⟩)
     (fun t ht => words t ht 3472#u64 (by simp) (by simp) (by simp))
     (fun t _ z hz => by
-      obtain ⟨y, hy, -, b, c⟩ := Y03.tcb _ _ hz
-      exact ⟨y, hy, b, c⟩)
+      obtain ⟨y, hy, -, b, c, d⟩ := Y03.tcb _ _ hz
+      exact ⟨y, hy, b, c, d⟩)
     (fun c hc => by
       obtain ⟨z, k, hz, -⟩ := J.sr.scr.sc c hc
       obtain ⟨y, hy, e⟩ := Y03.sc _ _ _ hz
@@ -624,7 +624,7 @@ theorem JStage3TA.scFin_schedA
       ((), σ4) ∈ (schedContextUnbindYieldFrom (Z := Unit) (scNameA m p) σ3).1 ∧
       SchedSRA st { Z with Q := Q1, R := R1 } m κ r.1 σ4 ∧
       σ4.kheap (scNameA m p) = some (.schedContext x4 n1) ∧ x4.scTcb = none ∧ RefK σ3 σ4 ∧ r.2 = a1 ∧
-      McpRelA Z.T (L.mem r.1) σ4 ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ4 ∧
+      McpRelA Z.T m (L.mem r.1) σ4 ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ4 ∧
       WritesIn st s3 r.1 (fun b => MWrA (st := st) { Z with Q := Q1, R := R1 } m σ3 s3 b ∨
         (i ≠ 0#u64 ∧ (ScConsumedRegsA i b ∨ b = yieldA i))) ∧
       (i = 0#u64 ∧ σ4 = σ3 ∨ i ≠ 0#u64 ∧ i ∈ Z.T ∧
@@ -956,12 +956,14 @@ theorem JStage3TA.scFin_schedA
       obtain ⟨y4, h4, e4⟩ := h4
       exact ⟨y4, (e5 r c).trans h4, fun c' => absurd c' c, fun _ => e4.trans ((b3 c).trans (e2.trans e1))⟩
   -- MCP and yield across `set_inactive`
-  have words6 : ∀ t ∈ Z.T, ∀ K : U64, K = 3440#u64 ∨ K = 3472#u64 → L.mem s6 (wa t K) = L.mem s4 (wa t K) := by
+  have words6 : ∀ t ∈ Z.T, ∀ K : U64, K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3456#u64 →
+      L.mem s6 (wa t K) = L.mem s4 (wa t K) := by
     intro t ht K hK
-    rcases hK with rfl | rfl <;> exact offT t ht _ (by simp) (by simp) (by simp) s4 s6 F6.wr
+    rcases hK with rfl | rfl | rfl <;> exact offT t ht _ (by simp) (by simp) (by simp) s4 s6 F6.wr
   obtain ⟨M6, R6⟩ := yieldFrameA (mem' := L.mem s6) (σ' := updKSc σ4 (scNameA m p) (.schedContext (inactScA x4) n1))
-    M4 R4 (fun t ht => words6 t ht _ (Or.inl rfl)) (fun t ht => words6 t ht _ (Or.inr rfl))
-    (fun t _ z hz => ⟨z, (e5 _ (ne5 _ _ hz (fun _ _ e => by cases e))).trans hz, rfl, rfl⟩)
+    M4 R4 (fun t ht => ⟨words6 t ht _ (Or.inl rfl), words6 t ht _ (Or.inr (Or.inr rfl))⟩)
+    (fun t ht => words6 t ht _ (Or.inr (Or.inl rfl)))
+    (fun t _ z hz => ⟨z, (e5 _ (ne5 _ _ hz (fun _ _ e => by cases e))).trans hz, rfl, rfl, rfl⟩)
     (fun c hc => by
       obtain ⟨z, k, hz, -⟩ := H4.scr.sc c hc
       by_cases e : scNameA m c = scNameA m p

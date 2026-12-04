@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Stage-3 integration; queue item 1): **the schedule footprint**. `schedule_stepA` is a sibling of
 `schedule_refinesA` (`P3/ScScheduleA`, statement unchanged). After the timer pass (whose frame `FF` the [J] `timer.fire`
 premise supplies: ledger G2, producer "JOIN ntfn signal"), the rest of the local scheduler exports
-`MFrA Z m s1 s' σ1 τ` (release walk, select, switch-context / timer tail chained by `MFrA.trans`) and `SchedFrameA σ1 τ`
+`MFrDA Z m s1 s' σ1 τ` (release walk, select, switch-context / timer tail chained by `MFrA.trans`) and `SchedFrameA σ1 τ`
 (`P3/SpecFrameSchedA`: `awaken_presA`, `fl4SelectAction_presA`, `fl4ScAndTimer_presA`).
 
 Edit to `P3/ScScheduleA`: `selectResultA`, `select_action_refinesA`, `scheduleTailA`, `schedule_tail_refinesA` and
@@ -33,7 +33,7 @@ theorem schedule_stepA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       FF s s1 σ σ1 ∧ fl4TimerFires σ σ1 ∧
       ((), τ) ∈ (fl4Schedule layout.NUM_DOMAIN_SCHEDULES.val view σ).1 ∧
       YieldQueueRelA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur} m κ r.1 τ ∧
-      MFrA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ⦄ := by
+      MFrDA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ⦄ := by
   rw [schedule_phasesA]
   refine WP.spec_bind (reachedResultA (awaken_stepA fireF)) ?_
   rintro ⟨sA, aA⟩ ⟨wake, sF, σ1, σ2, Q, R, FFh, fires, waking, wakeRel, Fa, Sa⟩
@@ -53,7 +53,7 @@ theorem schedule_stepA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     unfold fl4SelectThread
     rw [nd_bind_assocSc, nd_bind_oneSc selection]
     exact tail
-  · exact (Fa.trans frame rfl rfl).trans Ftail rfl rfl
+  · exact (Fa.transD frame rfl rfl).transA Ftail rfl rfl
   · have Sb : SchedFrameA σ2 σ3 := by
       have hm : ((), σ3) ∈ (fl4SelectAction (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ2).1 := by
         rw [selection]; exact Set.mem_singleton _
