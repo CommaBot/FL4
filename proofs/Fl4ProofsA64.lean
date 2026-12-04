@@ -1770,6 +1770,7 @@ import Fl4ProofsA64.P3.Stage3FiresA
 import Fl4ProofsA64.P3.Stage3FireTwinsA
 import Fl4ProofsA64.P3.Stage3FireReprA
 import Fl4ProofsA64.P3.Stage3FireRecordA
+import Fl4ProofsA64.P3.Stage3SigSwA
 import Fl4ProofsA64.P3.DelUnmapSpecA
 import Fl4ProofsA64.P3.DelVsKeepA
 import Fl4ProofsA64.P3.DelSysKeepA
