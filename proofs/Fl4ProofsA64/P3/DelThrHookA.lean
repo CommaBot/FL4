@@ -7,14 +7,12 @@ side moves the VCPU dissociation to `prepareThreadDelete` (`hComm`).
 Premises.
 * [P] `hA`, `hCs`, `hmb`, `hmax`, `htu`, `Da`, `hP`, `hAK`, `hVR`; [S] `h1`.
 * Temporary, from other lines (stated, not proved here):
-  - `hDetS`: S4's frozen `vcpu_detach_stage3TA` at this J7 (its `[J7FrA]` instance is discharged when wiring);
-  - `hComm`: S4's frozen `fl4Dissociate_comm_tcbFinA`;
-  - [S] `hStall`: the frozen detach text asks for the stall no-op at every store, which the record only gives at its
-    own state (`stall_singleA`);
+  - `hDetS`: S4's updated frozen `vcpu_detach_stage3TA` at this J7, with `VcpuStateSnapA` / `UserFrSpecA` (record
+    edit #6, not on this branch) abstract as `Snap` / `UserFr`, and no `[J7FrA]` binder;
+  - `hComm`, `hKeepB`: S4's `fl4Dissociate_comm_tcbFinA` and `fl4VcpuEndRun_keeps_bindA`;
   - [J] `hSV`: `SchedValidA σ` at `W` (G1's F8);
-  - [J] `hLink`: ending the VCPU's run keeps the TCB / VCPU back links;
-  - [J] `hOsk`: `vcpu.detach` keeps every `OS` slot's four words (the frozen text exports only the caps);
-  - [J] `hTd`: `fl4VcpuDetach` keeps the time fields (the spec finaliser's is `finTimeSpec_threadA`).
+  - [J] `hStand`: the record edit #6 facts the detach takes (snapshot, VCPU symmetry, `vcBack`, `runBack`,
+    VCPU words off `OS`, user frames, buffer pairs) at `W`'s record.
 New module.
 -/
 import Fl4ProofsA64.P3.DelThrFrontA
@@ -70,6 +68,55 @@ private theorem archGet_ofA {α : Type} (f : ArchTcb → α) {t : ObjRef} {σ : 
 private theorem whenT_memA {f : SMonad Unit Unit} {τ τ' : State Unit} (h : ((), τ') ∈ (f τ).1) :
     ((), τ') ∈ (NonDet.when (true = true) f τ).1 := by
   unfold NonDet.when; rw [if_pos rfl]; exact h
+
+/-- `fl4CancelRun t` keeps `t`'s arch TCB. -/
+private theorem cancelRun_archA {t : ObjRef} {σ σ' : State Unit} {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap t = some (.tcb x)) (h : ((), σ') ∈ (fl4CancelRun (Z := Unit) t σ).1) :
+    ∃ x', σ'.kheap t = some (.tcb x') ∧ x'.tcbArch = x.tcbArch := by
+  cases hr : x.tcbExt.tcbRunVcpu with
+  | none =>
+    rw [fl4CancelRun_quietA hk hr] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (show ((), σ') = ((), σ) from h)
+    exact ⟨x, hk, rfl⟩
+  | some vc =>
+    unfold fl4CancelRun getRunVcpu at h
+    rw [nd_bind_oneSc (threadGet_eqSc _ hk), hr] at h
+    obtain ⟨⟨_, σ1⟩, h1, h2⟩ := mem_bindA.1 h
+    unfold fl4VcpuExtUpdate at h1
+    obtain ⟨⟨v, σg⟩, hg, h3⟩ := mem_bindA.1 h1
+    have hg' : (v, σg) ∈ (NonDet.assertOpt (vcpusOf (Z := Unit) σ vc) σ).1 := by
+      unfold getVcpu NonDet.getsMap at hg
+      rwa [Fl4ProofsA64.P3.Notif.nd_bind_one' (show NonDet.gets (vcpusOf (Z := Unit)) σ =
+        ({(vcpusOf σ, σ)}, False) from rfl)] at hg
+    cases hv : vcpusOf (Z := Unit) σ vc with
+    | none => rw [hv] at hg'; exact absurd hg' (Set.notMem_empty _)
+    | some y =>
+      rw [hv] at hg'
+      obtain ⟨-, e⟩ := Prod.mk.inj (show (v, σg) = (y, σ) from hg')
+      rw [e] at h3
+      have hne : t ≠ vc := fun e' => by
+        subst e'
+        simp [vcpusOf, optMap, aobjsOf, aobjOf, hk] at hv
+      obtain ⟨_, -, e1⟩ := setObject_mem h3
+      have hk1 : σ1.kheap t = some (.tcb x) := by
+        rw [show σ1 = _ from e1]; exact (Function.update_of_ne hne _ _).trans hk
+      obtain ⟨x1, hx1, e2⟩ := threadSet_memA _ _ h2
+      rw [hk1] at hx1
+      cases hx1
+      rw [show σ' = _ from e2]
+      exact ⟨_, Function.update_self _ _ _, rfl⟩
+
+/-- `fl4VcpuDetach` keeps the time fields. -/
+private theorem detach_tmA (t : ObjRef) : NdTmA (fl4VcpuDetach t) := by
+  unfold fl4VcpuDetach fl4VcpuUnbind
+  refine NdTmA.bind (fl4CancelRun_tmA t) fun _ => NdTmA.bind (by unfold archThreadGet; tm) fun o => ?_
+  cases o with
+  | none => exact NdTmA.pure _
+  | some v =>
+    refine NdTmA.bind (fl4VcpuEndRun_tmA v) fun _ => NdTmA.bind (by unfold getVcpu; tm) fun x => ?_
+    cases x.vcpuTcb with
+    | none => exact NdTmA.pure _
+    | some u => unfold dissociateVcpuTcb; tm
 
 /-- **The spec side of the final Thread finaliser** (module docstring). -/
 private theorem thrSpecA {t : ObjRef} {σ σ1 σ2 σ5 σ6 σ7 : State Unit}
@@ -178,6 +225,7 @@ set_option maxHeartbeats 3200000 in
 /-- **The Thread finaliser hook** (module docstring). -/
 theorem finHookThreadA {ipa : U64} (s0 : S)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop)
+    (Snap : Set U64 → (U64 → U64) → State Unit → Prop) (UserFr : S → State Unit → Prop)
     (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
@@ -188,14 +236,18 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     (hDetS : ∀ {Z' : XSetsA} {Ac : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
       {s : S} {a : A} {σ : State Unit} {m : McState}
       (_ : JStage3TA st AR Z' H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
-      (_ : SchedValidA σ) (_ : Clock a σ.machineState)
+      (_ : SchedValidA σ) (_ : Snap Z'.V (L.mem s) σ) (_ : VcSym1A st Z'.T s) (_ : VcSym2A st Z'.V s)
+      (_ : ∀ v ∈ Z'.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
+      (_ : ∀ u ∈ Z'.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u)
+      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : UserFr s σ) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
+      (_ : Clock a σ.machineState)
       (_ : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
       (_ : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
       (_ : ∀ a' ms (vc om : U64), Clock a' ms → ar.vcpu_flush_state a' vc om ⦃ a'' => Clock a'' ms ⦄)
       (_ : ∀ a' ms ms', Clock a' ms → ms'.timeState = ms.timeState →
         ms'.lastMachineTime = ms.lastMachineTime → Clock a' ms')
       (_ : VcpuPlatAgreeA ar) (_ : VcpuArchKeepsA ar AR) (_ : VcpuVmRootA st ar AR)
-      (_ : ∀ u ∈ Z'.T, ∀ s' a', smp.remote_tcb_stall st ar s' a' u = ok (s', a'))
+      (_ : ∀ c ∈ Z'.Cs, c.val < fl4A64Platform.numNodes) (_ : fl4A64Platform.numNodes = 1)
       {t : U64} (_ : t ∈ Z'.T),
       vcpu.detach st ar s a t ⦃ res =>
         ∃ (Q' : U64 → U64 → List U64) (R' : U64 → List U64) (hw' : HwRootA) (σ' : State Unit),
@@ -203,14 +255,21 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
           JStage3TA st AR { Z' with Q := Q', R := R', hw := hw' } H OS U Ac Pp Tb Lv ia ie
             N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) res.1 res.2 σ' m ∧
           SchedValidA σ' ∧
+          Snap Z'.V (L.mem res.1) σ' ∧
           VcSym1A st Z'.T res.1 ∧ VcSym2A st Z'.V res.1 ∧
+          (∀ v ∈ Z'.V, L.mem res.1 v ≠ 0#u64 → L.mem res.1 (wa (L.mem res.1 v) 3664#u64) = v) ∧
+          (∀ u ∈ Z'.T, L.mem res.1 (runVcpuA u) ≠ 0#u64 →
+            L.mem res.1 (wa (L.mem res.1 (runVcpuA u)) 24#u64) = u) ∧
+          UserFr res.1 σ' ∧
           Clock res.2 σ'.machineState ∧
+          σ'.machineState.timeState = σ.machineState.timeState ∧
+          σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
           L.mem res.1 (wa t 3664#u64) = 0#u64 ∧
           L.mem res.1 (runVcpuA t) = 0#u64 ∧
           (L.mem s (wa t 3664#u64) ≠ 0#u64 →
             L.mem res.1 (L.mem s (wa t 3664#u64)) = 0#u64 ∧
             L.mem res.1 (wa (L.mem s (wa t 3664#u64)) 24#u64) = 0#u64) ∧
-          L.ksb res.1 = L.ksb s ∧ L.cpu res.1 = L.cpu s ∧
+          L.ksb res.1 = L.ksb s ∧ L.cpu res.1 = L.cpu s ∧ OSKeep st OS s res.1 ∧
           (∀ y ∈ OS, capA st res.1 y = capA st s y) ∧
           L.mem res.1 (boundA t) = L.mem s (boundA t) ∧
           L.mem res.1 (scA t) = L.mem s (scA t) ∧
@@ -228,21 +287,22 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       ((), τ2) ∈ (((do unbindNotification t; unbindFromSc t; suspend t) : SMonad Unit Unit) τ1).1 →
       ((), τ2) ∈ (((do unbindNotification t; unbindFromSc t; suspend t; dissociateVcpuTcb v t) :
         SMonad Unit Unit) τ).1)
-    (hStall : ∀ u ∈ Z.T, ∀ s' a', smp.remote_tcb_stall st ar s' a' u = ok (s', a'))
     (hSV : ∀ s a σ G, DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
       (J7LA st (J7R2A st ar ipa))) s a σ G → SchedValidA σ)
-    (hLink : ∀ s a σ G, DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
-      (J7LA st (J7R2A st ar ipa))) s a σ G → ∀ t ∈ Z.T, ∀ v σc σe xc,
-      ((), σc) ∈ (fl4CancelRun (Z := Unit) (specPtr t) σ).1 → σc.kheap (specPtr t) = some (.tcb xc) →
-      xc.tcbArch.tcbVcpu = some v → ((), σe) ∈ (fl4VcpuEndRun (Z := Unit) v σc).1 →
-      (∃ xt, σe.kheap (specPtr t) = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) ∧
-        ∃ xv, σe.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some (specPtr t))
-    (hOsk : ∀ s a σ G, DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
-      (J7LA st (J7R2A st ar ipa))) s a σ G → ∀ t ∈ Z.T,
-      vcpu.detach st ar s a t ⦃ r => OSKeep st OS s r.1 ⦄)
-    (hTd : ∀ (t : ObjRef) (σ σ1 : State Unit), ((), σ1) ∈ (fl4VcpuDetach t σ).1 →
-      σ1.machineState.timeState = σ.machineState.timeState ∧
-        σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime) :
+    (hKeepB : ∀ (σ σc σe : State Unit) (t v : ObjRef) (xc : Fl4SpecA64.Tcb),
+      (∃ xv, σ.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t) →
+      ((), σc) ∈ (fl4CancelRun (Z := Unit) t σ).1 → σc.kheap t = some (.tcb xc) → xc.tcbArch.tcbVcpu = some v →
+      ((), σe) ∈ (fl4VcpuEndRun (Z := Unit) v σc).1 →
+      (∃ xt, σe.kheap t = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) ∧
+        (∃ xv, σe.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t))
+    (hStand : ∀ s a σ G, DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
+      (J7LA st (J7R2A st ar ipa))) s a σ G → ∀ Q R hw Ac Bf stack m,
+      JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+        (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m →
+      Snap Z.V (L.mem s) σ ∧ VcSym1A st Z.T s ∧ VcSym2A st Z.V s ∧
+        (∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v) ∧
+        (∀ u ∈ Z.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u) ∧
+        (∀ b, VcW Z.V b → ¬ InOS OS b) ∧ UserFr s σ ∧ (∀ bp ∈ Bf, bp.2 = specPtr bp.1)) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
       (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ)
@@ -256,8 +316,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
   have eac : ac = .threadCap (specPtr t) := (show absCapA (.Thread t) = ac from hac).symm
   obtain ⟨hW0, hTime⟩ := hW
   have hSVσ := hSV _ _ _ _ hW0
-  have hLinkσ := hLink _ _ _ _ hW0
-  have hOskσ := hOsk _ _ _ _ hW0
+  have hStandσ := hStand _ _ _ _ hW0
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW0
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have unread : ¬ S1aR2Reads (capability.Cap.Thread t) := fun h => h
@@ -303,8 +362,39 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     have hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc' e =>
       (J.sidle.f6 sl).1 c hc' (e ▸ hcap)
     have hCl := hTime.2
-    have hDet := hDetS J hSVσ hCl (fun s' a' ms u h => Da.clockVm s' a' ms u h) Da.clockVcpuFlush
-      Da.clockVcpuFlushState Da.clockFr hP hAK hVR hStall ht
+    obtain ⟨hSnap, hSym1, hSym2, hVcB, hRunB, hVcOS, hUF, hBf⟩ := hStandσ _ _ _ _ _ _ _ J
+    have hDetN := hDetS J hSVσ hSnap hSym1 hSym2 hVcB hRunB hVcOS hUF hBf hCl
+      (fun s' a' ms u h => Da.clockVm s' a' ms u h) Da.clockVcpuFlush Da.clockVcpuFlushState Da.clockFr hP hAK hVR
+      hCs h1 ht
+    have hDet : vcpu.detach st ar s a t ⦃ res =>
+      ∃ (Q' : U64 → U64 → List U64) (R' : U64 → List U64) (hw' : HwRootA) (σ' : State Unit),
+        ((), σ') ∈ (fl4VcpuDetach (specPtr t) σ).1 ∧
+        JStage3TA st AR { ({ Z with G := G, Q := Q, R := R, hw := hw } : XSetsA) with Q := Q', R := R', hw := hw' }
+          H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) res.1 res.2 σ' m ∧
+        SchedValidA σ' ∧
+        VcSym1A st Z.T res.1 ∧ VcSym2A st Z.V res.1 ∧
+        Clock res.2 σ'.machineState ∧
+        L.mem res.1 (wa t 3664#u64) = 0#u64 ∧
+        L.mem res.1 (runVcpuA t) = 0#u64 ∧
+        (L.mem s (wa t 3664#u64) ≠ 0#u64 →
+          L.mem res.1 (L.mem s (wa t 3664#u64)) = 0#u64 ∧
+          L.mem res.1 (wa (L.mem s (wa t 3664#u64)) 24#u64) = 0#u64) ∧
+        L.ksb res.1 = L.ksb s ∧ L.cpu res.1 = L.cpu s ∧
+        (∀ y ∈ OS, capA st res.1 y = capA st s y) ∧
+        L.mem res.1 (boundA t) = L.mem s (boundA t) ∧
+        L.mem res.1 (scA t) = L.mem s (scA t) ∧
+        L.mem res.1 (stA t) = L.mem s (stA t) ∧
+        (∀ x, σ.kheap (specPtr t) = some (.tcb x) →
+          ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧
+            x'.tcbArch.tcbVcpu = none ∧ x'.tcbExt.tcbRunVcpu = none ∧
+            x'.tcbBoundNotification = x.tcbBoundNotification ∧
+            x'.tcbSchedContext = x.tcbSchedContext ∧
+            x'.tcbState = x.tcbState) ⦄ := WP.spec_mono hDetN (by
+      rintro res ⟨Q', R', hw', σ', m1, J1, sv, -, v1, v2, -, -, -, cl, -, -, c1, c2, c3, kb, cp, -, rest⟩
+      exact ⟨Q', R', hw', σ', m1, J1, sv, v1, v2, cl, c1, c2, c3, kb, cp, rest⟩)
+    have hOskD : vcpu.detach st ar s a t ⦃ r => OSKeep st OS s r.1 ⦄ := WP.spec_mono hDetN (by
+      rintro res ⟨_, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, k, -⟩
+      exact k)
     have prog : objects.finalise_cap_object st ar s a (.Thread t) true =
         Std.bind (do
           let (s1, a1) ← smp.remote_tcb_stall st ar s a t
@@ -342,7 +432,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
         let s3 ← notification.unbind_notification st s2 t
         ok (s3, a2)) ⦃ p => OSKeep st OS s p.1 ⦄ by
       rw [J.stall_singleA hCs h1 ht, bind_ok]
-      refine WP.spec_bind (WP.spec_and hDet (hOskσ t ht)) ?_
+      refine WP.spec_bind (WP.spec_and hDet hOskD) ?_
       rintro ⟨s2, a2⟩ ⟨⟨Q', R', hw', σ1, -, J1, -⟩, k1⟩
       refine WP.spec_bind (J1.thrUnbind_recA (t := t) ht) ?_
       rintro s3 ⟨σ2, -, -, -, -, k2, -⟩
@@ -388,7 +478,32 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     have hmem : ((Fl4SpecA64.Cap.zombie (specPtr t) none fl4TcbSlotCount, Fl4SpecA64.Cap.nullCap), σ7) ∈
         (fl4FinaliseCap (Z := Unit) ac true σ).1 := by
       rw [eac]
-      refine thrSpecA m1 sp2 m5 hsus hfpu (fun σc xc _ _ _ => ?_) (fun v σc σe xc => hLinkσ t ht v σc σe xc) hComm
+      have hLinkσ : ∀ v σc σe xc, ((), σc) ∈ (fl4CancelRun (Z := Unit) (specPtr t) σ).1 →
+          σc.kheap (specPtr t) = some (.tcb xc) → xc.tcbArch.tcbVcpu = some v →
+          ((), σe) ∈ (fl4VcpuEndRun (Z := Unit) v σc).1 →
+          (∃ xt, σe.kheap (specPtr t) = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) ∧
+            ∃ xv, σe.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some (specPtr t) := by
+        intro v σc σe xc hc1 hk1 hv1 he1
+        refine hKeepB _ _ _ _ _ _ ?_ hc1 hk1 hv1 he1
+        -- the record's back link: `t`'s VCPU names `t`
+        obtain ⟨x0, hx0, hb0, -⟩ := J.j.2.1.tcb t ht
+        obtain ⟨x', hx', ea⟩ := cancelRun_archA hx0 hc1
+        rw [hk1] at hx'
+        cases hx'
+        rw [ea, hb0] at hv1
+        have hne : L.mem s (wa t 3664#u64) ≠ 0#u64 := fun e => by rw [e] at hv1; simp [optRefA] at hv1
+        have ev : v = specPtr (L.mem s (wa t 3664#u64)) := by
+          rw [show optRefA (L.mem s (wa t 3664#u64)) = some (specPtr (L.mem s (wa t 3664#u64))) by
+            simp [optRefA, hne]] at hv1
+          exact (Option.some.inj hv1).symm
+        have hV : L.mem s (wa t 3664#u64) ∈ Z.V := (J.vcRun.tcb t ht).resolve_left hne
+        obtain ⟨y, hy, hyt, -⟩ := J.j.2.1.obj _ hV
+        have e0 : L.mem s (L.mem s (wa t 3664#u64)) = t := hSym1 t ht hne
+        refine ⟨y, ev ▸ hy, ?_⟩
+        have ht0 : t ≠ 0#u64 := J.sr.place.nz t _ ((J.sr.thT t).2 ht)
+        rw [hyt, e0]
+        simp [optRefA, ht0]
+      refine thrSpecA m1 sp2 m5 hsus hfpu (fun σc xc _ _ _ => ?_) hLinkσ hComm
       obtain ⟨x6, hx6, hv6, -⟩ := J6.j.2.1.tcb t ht
       exact ⟨x6, hx6, by rw [hv6, z6]; simp [optRefA]⟩
     have D' : DStateA st Z.th OS s7 σ7 G := DStateA.keepOSA (Z := { Z with G := G, Q := Q6, R := R6, hw := hw2 }) D J8 osk
@@ -397,7 +512,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       unfold layout.tcb.NUM_SLOTS; rfl
     have hTime' : DelPpTimeA Clock a5 σ7 := by
       obtain ⟨e1, e2, e3⟩ := finTimeSpec_threadA (.Thread t) ac true σ _ σ7 rfl hac hmem
-      obtain ⟨d1, d2⟩ := hTd _ _ _ m1
+      obtain ⟨-, d2, d1⟩ := detach_tmA _ _ _ m1
       have em : σ2.machineState.timeState = σ.machineState.timeState ∧
           σ2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
         rw [ems]; exact ⟨d1, d2⟩
