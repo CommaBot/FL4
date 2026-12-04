@@ -13,11 +13,11 @@ timeout send to a waiting receiver** (`kentryChargeIrqA` / `kentryChargeRestartA
   rebuilt by `JStage3A.of_ipcStepUXA` (`P3/Stage3KEntrySendKeepA`).
 
 Named premises: [P] `hmax`, `htu`, `hconv` (lift 2b's), clock / budget as `chargeNoSendA`, `hCs`, `one`
-(`numNodes = 1`: the receiver is on the current core). [J] `hXvs` / `hXvc` (as lift 2b's arms: record edit #8's
-`bufVs` / `bufVc`) and `hXv7` (the J7 VSpace words are off the IPC buffers, the same edit for J7's `Pt`). Case
+(`numNodes = 1`: the receiver is on the current core). [J] `hXv7` (the J7 VSpace words are off the IPC buffers: `bufVs` for J7's `Pt`). Case
 selectors: the current thread's timeout handler slot holds an endpoint cap (`hslot`, `hsl`, `hcap`, `hgc`) whose
 endpoint has a waiting receiver (`he`, `hk`); the send condition (`hns : ¬ NoTimeoutA`). New module.
 -/
+import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3KEntrySendKeepA
 import Fl4ProofsA64.P3.ScEntrySendA
 import Fl4ProofsA64.P3.Stage3TimeoutSenderA
@@ -321,8 +321,6 @@ theorem JStage3A.chargeSendRecvA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b)
-    (hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o))
     (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
     (used : U64) (hns : ¬ NoTimeoutA used.bv σ)
@@ -392,7 +390,7 @@ theorem JStage3A.chargeSendRecvA
       y.tcbFault = x.tcbFault) ∧
     EpStateRel Z.T E Rp Bf (L.mem s3) τ3 ∧
     WritesIn st s s3 (fun b => TmoFpA st Z m Rp Bf σ s t ep d b ∨ FaultWA t b) ∧
-    runnable xt.tcbState = true
+    runnable xt.tcbState = true ∧ QSendA σ τ3
   have SEND : ∀ s2 τ (sc : U64) (x : Tcb) (y : SchedContext) (n : Nat), ChargeHeadA st Z m κ used.bv s σ s2 τ →
       sc ∈ Z.C → L.cscW s2 = sc → σ.curSc = scNameA m sc → sc ≠ 0#u64 → L.mem s2 (scA (L.curW s2)) = sc →
       τ.kheap (specPtr (L.curW s2)) = some (.tcb x) → x.tcbSchedContext = some (scNameA m sc) →
@@ -580,6 +578,19 @@ theorem JStage3A.chargeSendRecvA
       sendIpc_recv_sikFA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal
         true false hbg.bv g gr false (Or.inr ⟨_, rfl⟩) (Or.inl rfl) (Or.inr rfl) rfl hnI hdI hD1
         (fun h => by cases h) (fun _ => rfl) _ hmem
+    have Qs : QSendA σ τ3 := by
+      have Qh : QKeepA σ τ :=
+        (QKeepA.upd hx0 (QObjA.ofSc (y := yh) fun h =>
+          ⟨by rwa [hrep'] at h, fun a => (scActive_of_maxA hrm').trans a⟩)).trans (QKeepA.of_kheap τkh)
+      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl)
+      have Q2 : QSendA σ1 τ3 :=
+        sendIpc_recv_qsA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal
+          true false hbg.bv g gr false (Or.inr ⟨_, rfl⟩) (Or.inl rfl) (Or.inr rfl) rfl hnI hdI hD1
+          (fun h => by cases h) (fun h => by cases h)
+          (fun e' r dd h => by
+            obtain ⟨xr, k, b⟩ := hrep2 xd hkdτ e' r dd h
+            exact ⟨xr, by rw [far1 _ (fun e => by rw [e, hkτ] at k; cases k)]; exact k, by rw [b]; simp⟩) _ hmem
+      exact ((Qh.trans Qf).toSend).trans Q2
     have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 τ3 :=
       sendIpc_recv_ufrFA J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal true false hbg.bv g gr false
         (Or.inr ⟨_, rfl⟩) _ hmem
@@ -636,15 +647,17 @@ theorem JStage3A.chargeSendRecvA
       (CH.frame.wr.trans hw).mono fun b h => h.elim
         (fun h => Or.inl (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h))))))
         (fun h => h.elim Or.inr (fun h => Or.inl (tmoBack b h)))
-    exact ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunr⟩
+    exact ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunr, Qs⟩
   refine WP.spec_mono (WP.spec_and (charge_budget_sendFrA (ar := ar) E0 I Idle P a hag hMin hLimit used hsch
     (Post := Post) SEND) (J.chargeP1A hA En used true)) ?_
   rintro ⟨s4, a4⟩ ⟨⟨ha4, s2, τ, s3, τ3, τ4, Q3, R3, Q4, -, -, H3, hP3, hres, hcb, H4, hk4, -, -, hm4, -, -, -, f4⟩,
     sysl, symL, bxi⟩
   dsimp only at ha4 H4 sysl symL bxi f4
   subst ha4
-  obtain ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunx⟩ := hP3
+  obtain ⟨K13, U13, SV3, run3, snd3, fault3, HE3, w13, hrunx, Q13⟩ := hP3
   have hmem4 : ((), τ4) ∈ (reschedReprogA τ3).1 := by rw [hres]; exact Set.mem_singleton _
+  have Q14 : QSendA σ τ4 :=
+    Q13.trans ((show PresR QKeepA reschedReprogA by unfold reschedReprogA; qpres) τ3 _ hmem4).toSend
   have K14 : SIKXA σ.idleThread M Nq false σ τ4 := K13.transS (reschedReprog_sikA hmem4)
   have U14 : UFrA (BufBytesA (ipcBufOfA true xd)) σ τ4 := PreO.trans U13 (UFrA.of_fr (reschedReprog_frameA hmem4))
   have SV4 := reschedReprog_svA SV3 hmem4
@@ -723,8 +736,8 @@ theorem JStage3A.chargeSendRecvA
     rw [cur4, hσct, hk4] at hx
     rcases snd3 with h3 | ⟨r, h3⟩ <;> rw [h3 x hx] <;> rfl
   refine ⟨τ4, hcb, rfl, ⟨Q4, R3, Z.curOf, Z.curScOf, ?_⟩, cur4, nr4⟩
-  exact J.of_ipcStepUXA (Q := Q4) (Rl := R3) (curOf := Z.curOf) (curScOf := Z.curScOf) w14N U14.1 U14.2.1
-    (J.specZero_of_recvBufA hd hkd U14.2.2) hXvs hXvc (fun _ _ => rfl) bxi sysl symL
+  exact J.of_ipcStepUXA (Q := Q4) (Rl := R3) (curOf := Z.curOf) (curScOf := Z.curScOf) w14N U14.1 U14.2.1 Q14
+    (J.specZero_of_recvBufA hd hkd U14.2.2) (fun _ _ => rfl) bxi sysl symL
     (J.sys.ent.user.ksb w14.1) (J.j7_stepNUA w14N hXv7 τ4) H4.sched HE4
     (J.ntfn_ipcXA w14I htZ K14 HE4 wk hMs (fun u hu hm x hx => (afterM u hu hm x hx).2))
     (J.reply_ipcXA w14I htZ K14) J.deadExt.reply (SIKXA.ipcKeepN K14) idle (J.tw_ipcXA w14I htZ) sinv

@@ -220,7 +220,7 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ X b)) (HS : SpecSchedA σ σ')
-    (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
+    (SSz : SSzA σ σ') (Qk : QSendA σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -635,8 +635,8 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone
-      ipcSorted := J.ipcSorted.of_q Qk
-      activeReplyScs := J.activeReplyScs.of_q Qk
+      ipcSorted := J.ipcSorted.of_qs Qk
+      activeReplyScs := Qk.act J.activeReplyScs
       j5 := j5
       j7 := j7 }
 
@@ -651,7 +651,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ X b)) (HS : SpecSchedA σ σ')
-    (SSz : SSzA σ σ')
+    (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -678,7 +678,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
   JStage3A.of_schedWrXS (J := J) (XO := XO) (reply := reply) (hdr := J.deadExt.reply) (hXvs := hXvs) (bufAl := bufAl)
-    (w := w) (HS := HS) (SSz := SSz) (hz := hz) (har := har) (hcurOf := hcurOf) (sys := sys) (sq := sq)
+    (w := w) (HS := HS) (SSz := SSz) (Qk := Qk.toSend) (hz := hz) (har := har) (hcurOf := hcurOf) (sys := sys) (sq := sq)
     (poolOff := poolOff) (sr := sr) (scCov := scCov) (ep := ep) (ntfn := ntfn) (bufCover := bufCover)
     (idleNoFault := idleNoFault) (mcp := mcp) (yieldRel := yieldRel) (sinv := sinv) (sidle := sidle)
     (runVcpu := runVcpu) (blkQ := blkQ) (symL := symL) (schedValid := schedValid) (vcX := vcX) (j5 := j5) (j7 := j7)

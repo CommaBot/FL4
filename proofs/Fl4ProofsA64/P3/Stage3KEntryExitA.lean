@@ -331,10 +331,10 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
   obtain ⟨⟨⟨⟩, σ2⟩, h21, h⟩ := mem_bindA.1 tail
   obtain ⟨⟨⟨⟩, σ3⟩, h31, h⟩ := mem_bindA.1 h
   obtain ⟨⟨⟨⟩, σ4⟩, h41, h5⟩ := mem_bindA.1 h
-  have q2 : QKeepA σ1 σ2 := awaken_qkA σ1 _ h21
-  have q3 : QKeepA σ2 σ3 := checkDomainTime_qkA σ2 _ h31
-  have q4 : QKeepA σ3 σ4 := fl4SelectThread_qkA limit σ3 _ h41
-  have q : QKeepA σ1 σ4 := PreO.trans q2 (PreO.trans q3 q4)
+  have q2 : SfKeepA σ1 σ2 := awaken_qkA σ1 _ h21
+  have q3 : SfKeepA σ2 σ3 := checkDomainTime_qkA σ2 _ h31
+  have q4 : SfKeepA σ3 σ4 := fl4SelectThread_qkA limit σ3 _ h41
+  have q : SfKeepA σ1 σ4 := PreO.trans q2 (PreO.trans q3 q4)
   have r1 : RunS σ1.kheap σ1 := by
     refine ⟨fun d p t ht => J1.sr.run.1 d p t ht, J1.sr.run.2, fun t e => ?_, fun e => ?_⟩
     · obtain ⟨-, -, x, ex, hr⟩ := schedulable_actA (R1.2.2.1 t e)
@@ -450,12 +450,12 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
   obtain ⟨⟨⟨⟩, σ5⟩, h51, h⟩ := mem_bindA.1 h5
   have tm : TmKeepA σ4 σ5 := fl4SwitchSchedContext_tmA σ4 _ h51
   have used := fl4SwitchSchedContext_usedA σ4 σ4 rfl _ h51
-  have after : QKeepA σ5 τ := by
-    have P : QPresA (do
+  have after : SfKeepA σ5 τ := by
+    have P : SfPresA (do
         let reprogram ← NonDet.gets fun s : State Unit => s.reprogramTimer
         NonDet.when reprogram do
           fl4SetNextInterrupt (Z := Unit) view
-          NonDet.modify fun s => { s with reprogramTimer := false }) := by qkres
+          NonDet.modify fun s => { s with reprogramTimer := false }) := by sfkres
     exact P σ5 _ h
   have time : τ.curTime = σ1.curTime := after.time.trans (tm.time.trans q.time)
   have valid : ValidMachineTimeA τ := by

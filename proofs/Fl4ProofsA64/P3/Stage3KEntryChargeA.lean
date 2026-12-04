@@ -452,6 +452,28 @@ theorem JStage3A.resumeA
   unfold actOfA
   rw [if_pos h]
 
+/-- A charge-shaped step keeps the queues: only the current SC changes, keeping its replies and refill maximum. -/
+theorem qk_chargeA {σ τ : State Unit} (KS : ScChargeKeepA σ τ) (SH : ChargeShapeA σ τ) (FR : SchedFrameA σ τ) :
+    QKeepA σ τ := by
+  obtain ⟨y, n, hk⟩ := SH.kh
+  have other : ∀ q o, τ.kheap q = some o → (∀ z k, o ≠ .schedContext z k) → σ.kheap q = some o := by
+    intro q o h ne
+    rw [hk, updKSc_kheap] at h
+    by_cases e : q = σ.curSc
+    · subst e
+      rw [Function.update_self] at h
+      exact absurd (Option.some.inj h).symm (ne _ _)
+    · rwa [Function.update_of_ne e] at h
+  refine ⟨fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), rfl⟩,
+    fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), List.Sublist.refl _⟩,
+    fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), List.Sublist.refl _⟩,
+    fun q z k h => ?_, fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), id⟩⟩
+  obtain ⟨z0, h0⟩ := FR.2.1 q z k h
+  obtain ⟨z', hz', hrep, -, -, hrm, -⟩ := KS.1 q z0 k h0
+  rw [h] at hz'
+  cases hz'
+  exact ⟨z0, k, h0, fun r => ⟨by rwa [hrep] at r, fun a => (scActive_of_maxA hrm).trans a⟩⟩
+
 /-- **The record across a charge-shaped scheduler step** (`MFrA`, the spec frame, the SC keep and the queue shape;
 the back half of `JStage3A.chargeNoSendA`, shared with the yield). -/
 theorem JStage3A.of_chargeStepA
@@ -506,7 +528,7 @@ theorem JStage3A.of_chargeStepA
   have si := J.sinv.chargeA J.sidle SH KS FR Y.sched.run
   have sid := J.sidle.chargeA SH KS FR
   exact ⟨Q', R', Z.curOf, Z.curScOf, J.of_ipcStepA (Q := Q') (Rl := R') (curOf := Z.curOf)
-    (curScOf := Z.curScOf) wN FR.1 FR.2.1 FR.2.2 (fun _ _ => rfl) bxi sysl symL userOK j7 Y.sched HE RN HS K tw
+    (curScOf := Z.curScOf) wN FR.1 FR.2.1 (qk_chargeA KS SH FR) FR.2.2 (fun _ _ => rfl) bxi sysl symL userOK j7 Y.sched HE RN HS K tw
     si sid rv bq sv⟩
 
 set_option maxHeartbeats 4000000 in

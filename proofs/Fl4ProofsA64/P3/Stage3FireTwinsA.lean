@@ -445,7 +445,7 @@ theorem JStage3A.rec_tdwA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp 
       (fun u hu x' hx' => Or.inr ⟨x', hx', rfl⟩) (fun _ _ h => h) (fun _ _ h => h)
   have j := J.j57_stepNWA w σ
   exact ⟨JStage3A.of_schedWrN (blkQ := bq) (symL := symL) (schedValid := J.schedValid) J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (s' := s') (a' := a) (σ' := σ) w (SpecSchedA.refl _) (SSzA.refl _) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
+      (s' := s') (a' := a) (σ' := σ) w (SpecSchedA.refl _) (SSzA.refl _) (QKeepA.refl _) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
       ⟨J.ent_stepNWA w blk', sysl⟩ sq poolOff H2 J.scCov ep ntfn reply buf J.idleNoFault mcp yr J.sinv J.sidle rv'
       j.1 j.2,
     w, J.sigW_osKeepA w, tK⟩

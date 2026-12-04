@@ -1,3 +1,6 @@
+import Fl4ProofsA64.P3.Stage3SendQA
+import Fl4ProofsA64.P3.Stage3SchedTailQA
+import Fl4ProofsA64.P3.Stage3KEntryChargeA
 import Fl4ProofsA64.P3.Stage3FaultSetA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
 import Fl4ProofsA64.P3.Stage3FaultArmA
@@ -591,3 +594,8 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JSyscallA.faultNullA
 #print axioms Fl4ProofsA64.P3.Sched.faultBlockStA
 #print axioms Fl4ProofsA64.P3.Sched.faultPushStA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_qsA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_stepA
+#print axioms Fl4ProofsA64.P3.Sched.schedTail_qkA
+#print axioms Fl4ProofsA64.P3.qk_chargeA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_schedWrXS

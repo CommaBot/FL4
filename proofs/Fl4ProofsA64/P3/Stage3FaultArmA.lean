@@ -13,10 +13,9 @@ fault (`UsrFaultA`), the arm the kernel-entry fault paths consume.
 [S] (scope selectors) the handler cap and the endpoint's state as above; `h1` (`numNodes = 1`); in the donating arm
 `hrcv` (receiver with a reply object and no SC), `hV` (the sender's VCPU word is 0). Not covered: no waiting receiver
 (the blocking send, record edit #8c `IpcSortedA`); a reply push to a receiver that has its own SC.
-[J] candidate `hrLive` (as `sendDonateA`).
-[P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. `hXvs` / `hXvc` (the IPC buffers are off the VSpace
-and VCPU words, at the state after `set_fault`), as `sendRecvA`'s. New module.
+[P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
+import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3FaultSetA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
 open Aeneas Aeneas.Std Result
@@ -86,9 +85,7 @@ theorem JSyscallA.faultRecvA
     (hp : p ∈ E) {d : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))))
     (hnp : (g = false ∧ gr = false) ∨ ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
-      ∀ e r dd, y.tcbState ≠ .blockedOnReceive e (some r) dd)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv (faultWordsA st s (L.curW s) ty w0 w1 w2)) b → ¬ BufW Bf b)
-    (hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o)) :
+      ∀ e r dd, y.tcbState ≠ .blockedOnReceive e (some r) dd) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
@@ -104,7 +101,7 @@ theorem JSyscallA.faultRecvA
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   have hr : runnable x.tcbState = true :=
     (runnable_iffA ((J.ep.at_tcb htZ hkx).st)).1 J.running
-  generalize hs1 : faultWordsA st s (L.curW s) ty w0 w1 w2 = s1 at J1 w1' hprog hXvs
+  generalize hs1 : faultWordsA st s (L.curW s) ty w0 w1 w2 = s1 at J1 w1' hprog
   set t := L.curW s with ht_def
   set x1 : Tcb := { x with tcbFault := some f } with hx1
   set σ1 := updK σ (specPtr t) (.tcb x1) with hσ1
@@ -208,6 +205,30 @@ theorem JSyscallA.faultRecvA
   have KB := sendIpc_recv_faultBlockA (i := σ1.idleThread) (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth
     hk1 hkt hkd hal true false badge.bv g gr true hft (Or.inl rfl) (Or.inr rfl) rfl hdt.symm hstd hn _ hmem
   have K := KB.1
+  have hDon : DonA σ1 (specPtr t) x1 := by
+    intro sc hsc
+    obtain ⟨y, k, hy, hb⟩ := J1.sr.inv.back (specPtr t) x1 sc hkt hsc
+    refine ⟨fun h => ?_, fun y' k' hy' => by rw [hy] at hy'; cases hy'; exact hb⟩
+    obtain ⟨x', yi, ki, -, -, hyi, hti⟩ := J1.sinv.idleSc
+    rw [h, hyi] at hy
+    cases hy
+    exact hidle.1 (Option.some.inj (hb.symm.trans hti))
+  have hact : ActTcbA σ1 (specPtr t) := by
+    have h := (J1.schedValid.act J.act (fun c => hidle.1 (ct ▸ c))).1
+    obtain ⟨y, sc', ex, es, a'⟩ := h
+    exact ⟨y, sc', ct ▸ ex, es, a'⟩
+  have Qs : QSendA σ1 σ2 :=
+    sendIpc_recv_qsA (i := σ1.idleThread) (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal
+      true false badge.bv g gr true (Or.inr ⟨f, hft⟩) (Or.inl rfl) (Or.inr rfl) rfl hidle.1 hidle.2 hDon
+      (fun _ => by
+        have h := hact
+        obtain ⟨y, sc', ex, es, -⟩ := h
+        rw [hkt] at ex
+        cases ex
+        rw [es]; simp) (fun _ => scActive_of_actTcbA hact hkt)
+      (fun e' r dd h => by
+        obtain ⟨xr, k, b⟩ := J1.repOKA hd xd hkd e' r dd h
+        exact ⟨xr, k, by rw [b]; simp⟩) _ hmem
   have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 σ2 :=
     sendIpc_recv_ufrFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) _ hmem
@@ -278,8 +299,8 @@ theorem JSyscallA.faultRecvA
   have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s2 σ2 m := J7A.of_rpPostA hA hPl J.toJStage3A P1 wall
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wall.1
   refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
-  exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1
-    (J1.specZero_of_recvBufA hd hkd U2.2.2) (by rw [kb1]; exact hXvs) hXvc (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
+  exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
+    (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
     P1.1 P1.2.1 userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep
     (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM) (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
 
@@ -302,10 +323,7 @@ theorem JSyscallA.faultDonateA
     (hg : g = true ∨ gr = true)
     (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
       y.tcbSchedContext = none ∧ ∃ e r dd, y.tcbState = .blockedOnReceive e (some r) dd)
-    (hV : L.mem s (wa (L.curW s) 3664#u64) = 0#u64)
-    (hrLive : ∀ r ∈ Rp, ∀ x, σ.kheap (specPtr r) = some (.reply x) → x.replyTcb ≠ none → ¬ DeadA st OS .reply s r)
-    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv (faultWordsA st s (L.curW s) ty w0 w1 w2)) b → ¬ BufW Bf b)
-    (hXvc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ BufW Bf (wa v o)) :
+    (hV : L.mem s (wa (L.curW s) 3664#u64) = 0#u64) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
       ∃ Q Rl, ∃ r ∈ Rp, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
@@ -322,7 +340,7 @@ theorem JSyscallA.faultDonateA
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   have hr : runnable x.tcbState = true :=
     (runnable_iffA ((J.ep.at_tcb htZ hkx).st)).1 J.running
-  generalize hs1 : faultWordsA st s (L.curW s) ty w0 w1 w2 = s1 at J1 w1' hprog hXvs
+  generalize hs1 : faultWordsA st s (L.curW s) ty w0 w1 w2 = s1 at J1 w1' hprog
   set t := L.curW s with ht_def
   set x1 : Tcb := { x with tcbFault := some f } with hx1
   set σ1 := updK σ (specPtr t) (.tcb x1) with hσ1
@@ -483,6 +501,22 @@ theorem JSyscallA.faultDonateA
     sendIpc_recv_sikFA (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false
       badge.bv g gr true (Or.inr ⟨f, hft⟩) (Or.inl rfl) (Or.inr rfl) rfl hidle.1 hidle.2 hDon
       (fun _ => by rw [htSc]; simp) (fun c => by cases c) _ hmem
+  have hact : ActTcbA σ1 (specPtr t) := by
+    have h := (J1.schedValid.act J.act (fun c => hidle.1 (ct ▸ c))).1
+    obtain ⟨y, sc', ex, es, a'⟩ := h
+    exact ⟨y, sc', ct ▸ ex, es, a'⟩
+  have Qs : QSendA σ1 σ2 :=
+    sendIpc_recv_qsA (i := σ1.idleThread) (M := M) (N := Nq) J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal
+      true false badge.bv g gr true (Or.inr ⟨f, hft⟩) (Or.inl rfl) (Or.inr rfl) rfl hidle.1 hidle.2 hDon
+      (fun _ => by
+        have h := hact
+        obtain ⟨y, sc', ex, es, -⟩ := h
+        rw [hkt] at ex
+        cases ex
+        rw [es]; simp) (fun _ => scActive_of_actTcbA hact hkt)
+      (fun e' r dd h => by
+        obtain ⟨xr, k, b⟩ := J1.repOKA hd xd hkd e' r dd h
+        exact ⟨xr, k, by rw [b]; simp⟩) _ hmem
   have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 σ2 :=
     sendIpc_recv_ufrFA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) _ hmem
@@ -568,11 +602,7 @@ theorem JSyscallA.faultDonateA
       rw [Function.update_self] at hm
       rcases List.mem_cons.1 hm with e | h
       · subst e
-        have hkrσ : σ.kheap (specPtr r) = some (.reply xr) := by
-          have ne : specPtr r ≠ specPtr t := fun h => by rw [h, hkt] at hkr; cases hkr
-          rw [← hkr, hσ1, updK_kheap, Function.update_of_ne ne]
-        refine hrLive r hRrp xr hkrσ (by rw [hback]; simp) fun u hu h => ?_
-        exact hdead u hu (by rw [osk1.capA hu]; exact h)
+        exact absurd (J1.deadExt.replyTcb r hRrp hdead xr hkr) (by rw [hback]; simp)
       · exact old h
     · rw [Function.update_of_ne ec] at hm
       exact old hm
@@ -581,8 +611,8 @@ theorem JSyscallA.faultDonateA
       (Or.imp (mwr_back rfl rfl (ssz_updK_tcb σ _ _) w1'.1) id) id) id
   have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s2 σ2 m := J7A.of_rpPostA hA hPl J.toJStage3A P1 wall
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wall.1
-  have J2 := J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1
-    (J1.specZero_of_recvBufA hd hkd U2.2.2) (by rw [kb1]; exact hXvs) hXvc (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
+  have J2 := J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
+    (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1)
     P1.1 P1.2.1 userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM)
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
   rw [hscs] at J2
@@ -740,6 +770,7 @@ theorem JSyscallA.faultNullA
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wN.1
   refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
   exact J.toJStage3A.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
+    ((QKeepA.upd hkx (QObjA.ofTcb (y := x2) rfl)).trans (QKeepA.of_kheap (by rw [hσ2, stsAct_kheap]; rfl)))
     (by rw [hσ2]; unfold stsAct; split_ifs <;> rfl) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1) P1.1 P1.2.1 userOK j7 sr2 E2
     ntfn (J.reply_ipcA wI0 K) K.ipcKeep (J.tw_ipcA wI) sinv
     (K.sidle J.sidle notM) (J.runVcpu_ipcA wI K E2 hMv) (J.blkQ_ipcA K E2 wk after) sv
