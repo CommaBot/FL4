@@ -5,3 +5,5 @@ import Fl4ProofsA64.P3.DelThrHookA
 #print axioms Fl4ProofsA64.P3.Std6A.ofJA
 #print axioms Fl4ProofsA64.P3.Std6A.keepA
 #print axioms Fl4ProofsA64.P3.DelXA6.toStage3A
+#print axioms Fl4ProofsA64.P3.Std6A.stepA
+#print axioms Fl4ProofsA64.P3.Std6A.slotStepA

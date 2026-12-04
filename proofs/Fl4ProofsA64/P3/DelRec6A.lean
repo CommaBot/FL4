@@ -6,6 +6,9 @@ the facts `JStage3TA` does not state.
   symmetries, the static `heapWin` / `coresAll`, `zwf`, and A64 P1's `FrOff` (the detach reads it at hook states).
 * **`DelXA6`**: `DelXA` with `Std6A` at the same buffer pairs `Bf` inside the existential; `DelXA6.toDelXA`.
 * **`Std6A.ofJA`** (entry), **`Std6A.keepA`** (a step keeping the `OS` caps, the VCPU objects and the TCBs' VCPU words).
+* **`Std6A.stepA`**: as `keepA` for a step that moves caps (each `OS` slot gets `Null`, a `Zombie`, or a cap an `OS`
+  slot held), the new `zwf` given; **`Std6A.slotStepA`**: its instance for the loop's slot-word steps (swap, zombie
+  reduction, emptying).
 * **`DelXA6.toStage3A`**: a loop state recovers `JStage3A`, given A64 P1's `SysL` / `SymL` at the state and
   `SchedValidA` (neither is part of the loop record).
 
@@ -14,6 +17,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.DelRecA
 import Fl4ProofsA64.P3.DelJ7LA
 import Fl4ProofsA64.P3.Stage3J5A
+import Fl4ProofsA64.P3.DelStepKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -116,6 +120,74 @@ theorem Std6A.keepA (h : Std6A st Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
       coresAll := h.coresAll
       zwf := fun y hy p zt c e => h.zwf y hy p zt c ((capE y (sub y hy)).symm.trans e)
       frOff := FrOff.ks kb (CapInv.keepO h.frOff k) }
+
+/-- **`Std6A` across a step moving caps** (module docstring). -/
+theorem Std6A.stepA (h : Std6A st Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
+    (caps : ∀ y ∈ OS, capA st s' y = .Null ∨ (∃ p t c, capA st s' y = .Zombie p t c) ∨
+      ∃ z ∈ OS, capA st s' y = capA st s z)
+    (zwf : DelInvA st Z.th s') (kb : L.ksb s' = L.ksb s)
+    (hv : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o))
+    (ht : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (hr : ∀ t ∈ Z.T, L.mem s' (runVcpuA t) = L.mem s (runVcpuA t))
+    (hk : ∀ v ∈ Z.V, ∀ x, σ'.kheap (specPtr v) = some (.archObj (.vcpu x)) →
+      σ.kheap (specPtr v) = some (.archObj (.vcpu x)))
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg))) :
+    Std6A st Z H OS Bf s' σ' := by
+  have h0 : ∀ v ∈ Z.V, L.mem s' v = L.mem s v := fun v m => by
+    have := hv v m 0#u64 (by simp) (by simp)
+    rwa [wa_zeroVcA] at this
+  have h24 : ∀ v ∈ Z.V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64) :=
+    fun v m => hv v m 24#u64 (by simp) (by simp)
+  exact
+    { utWin := fun u hu p sb fi e => by
+        rcases caps u hu with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
+        · rw [c] at e; cases e
+        · rw [c] at e; cases e
+        · exact h.utWin z hz p sb fi (c.symm.trans e)
+      vcBack := vcBack_keepA R.vtcb h0 ht h.vcBack
+      runBack := runBack_keepA R.run hr h24 h.runBack
+      vcSnap := h.vcSnap.keepA hv hk
+      vcOS := h.vcOS
+      userFr := fun y hy p size rights mapped ept asid va e => by
+        rcases caps y hy with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
+        · rw [c] at e; cases e
+        · rw [c] at e; cases e
+        · exact dp _ _ _ (h.userFr z hz p size rights mapped ept asid va (c.symm.trans e))
+      bfSpec := h.bfSpec
+      vcSym1 := h.vcSym1.keepA R ht h0
+      vcSym2 := h.vcSym2.keepA R h24 hr
+      heapWin := h.heapWin
+      coresAll := h.coresAll
+      zwf := zwf
+      frOff := fun y hy => by
+        rw [kb]
+        rcases caps y hy with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
+        · rw [c]; exact FrOffP.null _ _ _
+        · rw [c]; exact FrOffP.zombie _ _ _ _ _ _
+        · rw [c]; exact h.frOff z hz }
+
+/-- **`Std6A` across a slot-word step of the loop** (swap, zombie reduction, emptying). -/
+theorem Std6A.slotStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st R7) s a σ m)
+    (h : Std6A st Z H OS Bf s σ)
+    (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅)) (HS : SpecSlotA σ σ')
+    (caps : ∀ y ∈ OS, capA st s' y = .Null ∨ (∃ p t c, capA st s' y = .Zombie p t c) ∨
+      ∃ z ∈ OS, capA st s' y = capA st s z)
+    (zwf : DelInvA st Z.th s') :
+    Std6A st Z H OS Bf s' σ' := by
+  obtain ⟨Pt, Ub, -, -, armc, -⟩ := J.j7
+  have vw : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o) :=
+    fun v hv o ho h8 => by
+      obtain ⟨al, off⟩ := vcw_notCapWA J.ent.heap armc.vh h.vcOS hv ho h8
+      exact w.mem_eq al off
+  have tw : ∀ t ∈ Z.T, ∀ K : U64, 224 ≤ K.val → K.val + 8 ≤ 4096 → K.val % 8 = 0 →
+      L.mem s' (wa t K) = L.mem s (wa t K) := fun t ht =>
+    tcbFld_keptA J.toJEntTA w t (J.tcbs ▸ ht)
+  exact h.stepA J.vcRun caps zwf w.1 vw (fun t ht => tw t ht _ (by simp) (by simp) (by simp))
+    (fun t ht => tw t ht 3672#u64 (by simp) (by simp) (by simp))
+    (fun v _ x e => HS.back e (fun _ _ c => by cases c) (fun _ c => by cases c))
+    (fun p dev pg e => HS.keep e (fun _ _ c => by cases c) (fun _ c => by cases c))
 
 /-- **A loop state back at `JStage3A`** (module docstring). -/
 theorem DelXA6.toStage3A {R7 : Set U64 → JSlotA S}
