@@ -137,21 +137,6 @@ theorem RcvStepRA.sika (S : RcvStepRA σ σ' t e r x xr xt) (hkt : σ.kheap t = 
     SIKA i M N don σ σ' := by
   refine ⟨?_, fun p => ?_, fun d pr y h => Or.inl (by rwa [S.readyQueues] at h),
     fun y h => by rwa [S.releaseQueue] at h, S.act.imp_right Or.inl, fun g => ?_⟩
-  · have ht : σ'.curTime = σ.curTime := by rw [S.frame]
-    have hc' : σ'.consumedTime = σ.consumedTime := by rw [S.frame]
-    have hs : σ'.curSc = σ.curSc := by rw [S.frame]
-    refine ⟨fun y n h => ?_, fun hne y k hy a => ?_⟩
-    · rcases S.cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, -, c⟩
-      · cases c
-      · cases c
-      · cases c
-      · rw [ht]; exact g.1 y n c
-    · rw [hs] at hy; rw [hc'] at hne; rw [ht]
-      rcases S.cases hy with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, -, c⟩
-      · cases c
-      · cases c
-      · cases c
-      · exact g.2 hne y k c a
   · exact S.frame.trans (by rw [S.frame])
   · by_cases h1 : p = t
     · subst h1
@@ -167,6 +152,21 @@ theorem RcvStepRA.sika (S : RcvStepRA σ σ' t e r x xr xt) (hkt : σ.kheap t = 
           exact .ep _ _ fun u hu _ => mem_specInsA.2 (Or.inr hu)
         · rw [S.far p h1 h2 h3]
           exact .same _
+  · have ht : σ'.curTime = σ.curTime := by rw [S.frame]
+    have hc' : σ'.consumedTime = σ.consumedTime := by rw [S.frame]
+    have hs : σ'.curSc = σ.curSc := by rw [S.frame]
+    refine ⟨fun y n h => ?_, fun hne y k hy a => ?_⟩
+    · rcases S.cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, -, c⟩
+      · cases c
+      · cases c
+      · cases c
+      · rw [ht]; exact g.1 y n c
+    · rw [hs] at hy; rw [hc'] at hne; rw [ht]
+      rcases S.cases hy with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, -, c⟩
+      · cases c
+      · cases c
+      · cases c
+      · exact g.2 hne y k c a
 
 theorem RcvStepRA.specSched (S : RcvStepRA σ σ' t e r x xr xt) (hkt : σ.kheap t = some (.tcb xt))
     (hk : σ.kheap e = some (.endpoint x)) (hkr : σ.kheap r = some (.reply xr)) : SpecSchedA σ σ' := by

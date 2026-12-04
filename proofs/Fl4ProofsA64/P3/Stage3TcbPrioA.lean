@@ -50,7 +50,7 @@ theorem JStage3A.prioG_stepA
     (eσ : σ' = { prioStateA σ (specPtr t) y (BitVec.ofNat 8 v.val) with
       readyQueues := σ'.readyQueues, schedulerAction := σ'.schedulerAction })
     (wN : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b))
-    (tw : ∀ u ∈ Z.T, ∀ O : U64, (O.val < 224 ∨ O.val ∈ [3328, 3336, 3440, 3472, 3512, 3672]) → O.val % 8 = 0 →
+    (tw : ∀ u ∈ Z.T, ∀ O : U64, (O.val < 224 ∨ O.val ∈ [3328, 3336, 3440, 3456, 3472, 3512, 3672]) → O.val % 8 = 0 →
       L.mem s' (wa u O) = L.mem s (wa u O))
     (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
@@ -136,8 +136,9 @@ theorem JStage3A.prioG_stepA
   exact J.of_ipcStepUSA (Q := Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk
     (fun _ _ => by rw [um]) (fun _ _ => rfl) bxi sysl symL userOK j7 SR ep ntfn reply J.deadExt.reply K
     (fun u hu O h1 h2 => tw u hu O (by
-      rcases h1 with h | h | h | h
+      rcases h1 with h | h | h | h | h
       · exact Or.inl h
+      · exact Or.inr (by simp [h])
       · exact Or.inr (by simp [h])
       · exact Or.inr (by simp [h])
       · exact Or.inr (by simp [h])) h2) sinv sidle rv blkQ sv
@@ -272,7 +273,7 @@ theorem JStage3A.prioWr_stepA
       exact ⟨z, hz, by rw [e], by rw [e]⟩)
   exact J.prioG_stepA (Q := Z.Q) ht hy hcq hnb key rfl wN
     (fun u hu O h1 h2 => by
-      have h1' : O.val < 224 ∨ O.val = 3328 ∨ O.val = 3336 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨
+      have h1' : O.val < 224 ∨ O.val = 3328 ∨ O.val = 3336 ∨ O.val = 3440 ∨ O.val = 3456 ∨ O.val = 3472 ∨ O.val = 3512 ∨
           O.val = 3672 := by simpa using h1
       exact tw u hu O (by omega) h2 (by omega))
     bxi sysl symL userOK j7 SR ep ntfn reply sinv sidle sv

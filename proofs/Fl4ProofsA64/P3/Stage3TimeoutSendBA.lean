@@ -509,7 +509,10 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
       rcases c with c | c
       · exact not_ew_offA PE hu hK1 (by rcases hK with rfl | rfl | rfl <;> (unfold TWOffN; simp))
           (by rcases hK with rfl | rfl | rfl <;> simp) (by rcases hK with rfl | rfl | rfl <;> simp) c
-      · exact yieldTcbNotMWrA H.toSchedSRN hu (by rcases hK with rfl | rfl | rfl <;> simp) c
+      · rcases hK with rfl | rfl | rfl
+        · exact yieldTcbNotMWrA H.toSchedSRN hu (by simp) c
+        · exact yieldTcbNotMWrA H.toSchedSRN hu (by simp) c
+        · exact yieldFlagsNotMWrA H.toSchedSRN hu c
   obtain ⟨Mc, Yl⟩ := yieldFrameA hM hY (fun u hu => ⟨wk u hu _ (Or.inl rfl), wk u hu _ (Or.inr (Or.inr rfl))⟩) (fun u hu => wk u hu _ (Or.inr (Or.inl rfl)))
     htcb hscY
   have hzτ : SSzA σ1 τ := fun p x k hp => let ⟨x0, h0, _⟩ := K.scB hp; ⟨x0, h0⟩

@@ -197,7 +197,7 @@ theorem JStage3A.of_plainTcbA
       exact ⟨v, hv, by rw [e]⟩)
     (fun u v h => by
       obtain ⟨z, hz, e⟩ := bwdT u v h
-      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e]⟩)
   have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
     rw [key] at h
     split at h

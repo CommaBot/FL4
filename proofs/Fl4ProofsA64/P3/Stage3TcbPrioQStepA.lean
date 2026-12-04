@@ -125,9 +125,9 @@ theorem JStage3A.prioQ_stepA
     wF.mono fun b hb => hb.elim (fun h => Or.inl (Or.inl (Or.inl h))) fun h =>
       Or.inl (Or.inl (Or.inr (Endp.tcbStepWA_of_off hP.e.tcb ht 3448 (by norm_num) (by norm_num) (by norm_num)
         (by norm_num) (by rw [h]; exact vP))))
-  have tw : ∀ u ∈ Z.T, ∀ O : U64, (O.val < 224 ∨ O.val ∈ [3328, 3336, 3440, 3472, 3512, 3672]) → O.val % 8 = 0 →
+  have tw : ∀ u ∈ Z.T, ∀ O : U64, (O.val < 224 ∨ O.val ∈ [3328, 3336, 3440, 3456, 3472, 3512, 3672]) → O.val % 8 = 0 →
       L.mem sr (wa u O) = L.mem s (wa u O) := fun u hu O h1 h2 => by
-    have h1' : O.val < 224 ∨ O.val = 3328 ∨ O.val = 3336 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨
+    have h1' : O.val < 224 ∨ O.val = 3328 ∨ O.val = 3336 ∨ O.val = 3440 ∨ O.val = 3456 ∨ O.val = 3472 ∨ O.val = 3512 ∨
         O.val = 3672 := by simpa using h1
     have hua : TcbAddr u := J.sr.core.tcbs u hu
     refine wF.mem_eq (field_aligned hua (by omega) h2) fun h => h.elim
