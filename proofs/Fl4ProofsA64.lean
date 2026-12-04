@@ -1992,5 +1992,6 @@ import Fl4ProofsA64.P3.Stage3DecErrCnA
 import Fl4ProofsA64.P3.Stage3DecErrKeepA
 import Fl4ProofsA64.P3.Stage3DecErrMiscA
 import Fl4ProofsA64.P3.Stage3DecErrScA
+import Fl4ProofsA64.P3.Stage3DecErrScCapA
 import Fl4ProofsA64.P3.Stage3DecErrUtA
 import Fl4ProofsA64.P3.Stage3DecErrVsA
