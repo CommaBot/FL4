@@ -41,7 +41,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (K : ArchKeepsA ar AR)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     {fp asid0 va0 rt : U64} {sz : capability.FrameSize} {dev mp : Bool}
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp false asid0 va0)
@@ -175,11 +175,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     intro b hb hne
     have hbal := vo.al b hb
     have hns : ¬ SlotWordA (cslotAddrA cte) b := fun h => vo.os b hb (slotWord_inOS hO hx h)
-    have hnst : b ≠ stA (L.curW s) := by
-      refine (RS.vs b (hb.imp_left fun ⟨q, hq, r⟩ => ⟨q, ?_, r⟩)).2
-      rcases hq with hq | hq
-      · exact Or.inl hq.1
-      · exact Or.inr hq.1
+    have hnst : b ≠ stA (L.curW s) := (RS.vs b hb).2
     exact ((wP.mem_eq hbal hne).trans (wS.mem_eq hbal hns)).trans (hs1m b hbal hnst)
   have nPool : ∀ q ∈ PoolSet st Z.Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → wa q o ≠ peAF p i := by
     intro q hq o ho h8

@@ -553,7 +553,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 /-- P1 placement, the heap relation, and the VCPU frame place a pool word off the non-VSpace footprint. -/
 theorem JEntA.poolWord_offA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {p i : U64} (hp : p ∈ Z.Pp) (hi : i.val < 512)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {p i : U64} (hp : p ∈ Z.Pp) (hi : i.val < 512)
     (w : PoolW st H Z.Cs OS s (peAF p i)) :
     ¬ FootA (L := L) { extZA Z with Pp := ∅ } s (peAF p i) := by
   have hpf := E.ap.vs _ (.pool p i hp hi)
@@ -674,7 +674,7 @@ theorem JEntA.poolWord_offA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
 
 /-- The physical and abstract pool writes preserve the joint relation and the existing CDT. -/
 theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (J : JAtZAX (L := L) AR Z s2 a σ2 m) (hks : L.ksb s2 = L.ksb s) (hc : L.cpu s2 = L.cpu s)
     {p i word : U64} (hp : p ∈ Z.Pp) (hi : i.val < 512) (w : PoolW st H Z.Cs OS s (peAF p i))
     {f : Fl4SpecA64.AsidPool} (hk : σ2.kheap (specPtr p) = some (.archObj (.asidPool f)))
@@ -1061,7 +1061,7 @@ theorem assignBankZeroA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ
   rfl
 
 private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (T : TreeA st OS Z.G.chains Z.G.par s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (T : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (k : ExtRootKind) (dst : CslotPtr) (hab : AbsSlotA Z.th dst) {root oldAsid oldVa p base hi i : U64}
     (hcap : capA st s (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa)
@@ -1210,7 +1210,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 private theorem assignRootRelA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (T : TreeA st OS Z.G.chains Z.G.par s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (T : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (k : ExtRootKind) (dst : CslotPtr) (hab : AbsSlotA Z.th dst) {root oldAsid oldVa p base : U64}
     (hcap : capA st s (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa)
@@ -1370,7 +1370,7 @@ private theorem rejectAssignSpecA (calling : Bool) (args : List Data) (xSlot : C
 set_option maxHeartbeats 2000000 in
 /-- ARMASIDPoolAssign refines l4v for Stage-1, Stage-2 and high-window root caps. -/
 theorem decInv_asidPool_assign_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (T : TreeA st OS Z.G.chains Z.G.par s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (T : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (cte : CslotPtr) (hab : AbsSlotA Z.th cte) {p base : U64}
     (hpool : capA st s (cslotAddrA cte) = .AsidPool p base)
@@ -1451,7 +1451,7 @@ theorem decInv_asidPool_assign_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z
 
 /-- The ASID-pool cap kind, including Assign and the illegal-label fallthrough. -/
 theorem decInv_asidPool_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (T : TreeA st OS Z.G.chains Z.G.par s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (T : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (cte : CslotPtr) (hab : AbsSlotA Z.th cte) {p base : U64}
     (hpool : capA st s (cslotAddrA cte) = .AsidPool p base)

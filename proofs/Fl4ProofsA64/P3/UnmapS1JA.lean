@@ -212,7 +212,7 @@ set_option maxHeartbeats 1000000 in
 /-- **The cap write after a step that keeps the slots** (module docstring): the invoked slot's abstract cap is
 `getCap`'s value, and the in-place write keeps `JAtZAX` and the tree. -/
 theorem setcap_coreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (J2 : JAtZAX (L := L) AR Z s2 a σ2 m) (hk : OSKeep st OS s s2) (hks : L.ksb s2 = L.ksb s)
     (hcpu : L.cpu s2 = L.cpu s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {c0 c : capability.Cap}
     {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)

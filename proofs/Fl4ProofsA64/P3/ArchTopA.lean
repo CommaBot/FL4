@@ -106,7 +106,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 47–59, and illegal labels). `Cap::Vcpu` is excluded (`IsArchVsCapA`). -/
 theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
       wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)

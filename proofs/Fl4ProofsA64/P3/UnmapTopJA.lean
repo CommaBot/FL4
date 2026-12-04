@@ -110,7 +110,7 @@ set_option maxHeartbeats 2000000 in
 unmap (`P3/ExtVsPerfA`'s `perform_pgUnmapXA`) and the cap write of the unmapped frame, with `JAtZAX` and the tree
 after (for every root kind `k` the decoder's `extKindOfAsid` gives, at the restart's state). -/
 theorem page_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s) (hpOS : VsPgOffOSA Z OS)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
     (length buf : U64) (call : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
@@ -207,7 +207,7 @@ set_option maxHeartbeats 4000000 in
 unmap (`P3/ExtVsPerfA`'s `perform_tabUnmapXA`), the zeroing of the table (`zero_relA`, `JAtZAX.of_zeroA`) and the
 cap write of the unmapped table cap, with `JAtZAX` and the tree after. -/
 theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s) (hpOS : VsPgOffOSA Z OS)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
     (length buf : U64) (ex : Aeneas.Std.Array obj.Slot 3#usize) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)

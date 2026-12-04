@@ -47,7 +47,7 @@ set_option maxHeartbeats 2000000 in
 write), the slot's abstract cap at the restart state, the spec's write of the unmapped plain frame cap, `JAtZAX` and
 the tree after. -/
 theorem page_unmapU_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {ar : machine.Arch A} (length buf : U64) (call : Bool)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {ar : machine.Arch A} (length buf : U64) (call : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt asid va : U64) (sz : capability.FrameSize) (dev isEpt : Bool)
     (hcap : capA st s (cslotAddrA cte) = .Frame fp sz rt dev false isEpt asid va) :
@@ -110,7 +110,7 @@ theorem page_unmapU_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
 /-- **`ARMPageUnmap` of an unmapped plain frame cap** (item 1): l4v's `PageUnmap` at the decoder, FL4's decode
 against l4v's `perform_pg_inv_unmap`, `JAtZAX` and the tree after. -/
 theorem page_unmapU_decJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {ar : machine.Arch A} (length buf : U64) (call calling : Bool)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {ar : machine.Arch A} (length buf : U64) (call calling : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data) (xSlot : Fl4SpecA64.CapRef)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt asid va : U64) (sz : capability.FrameSize) (dev : Bool)
@@ -142,7 +142,7 @@ theorem page_unmapU_decJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a 
 /-- **`ARMPageUnmap` of an unmapped Stage-2 frame cap** (item 3): the Ext `.pageUnmap .stage2` at the decoder, FL4's
 decode against `performExtVSpace` (the cap left a plain unmapped frame), `JAtZAX` and the tree after. -/
 theorem page_unmapS2U_decJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {ar : machine.Arch A} (length buf : U64) (call calling : Bool)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {ar : machine.Arch A} (length buf : U64) (call calling : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data) (xSlot : Fl4SpecA64.CapRef)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt asid va : U64) (sz : capability.FrameSize) (dev : Bool)
@@ -174,7 +174,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`ARMPageTableUnmap` of a final unmapped page-table cap** (item 1): l4v's `PageTableUnmap` at the decoder (the
 spec's finality from `FinInvA`), FL4's decode against l4v's `perform_pt_inv_unmap`, `JAtZAX` and the tree after. -/
 theorem pt_unmapU_decJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) {ar : machine.Arch A} (length buf : U64) (calling : Bool)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {ar : machine.Arch A} (length buf : U64) (calling : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data) (xSlot : Fl4SpecA64.CapRef)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (ptr asid va : U64) (hcap : capA st s (cslotAddrA cte) = .PageTable ptr false asid va)
@@ -239,7 +239,7 @@ set_option maxHeartbeats 4000000 in
 decoder; FL4's `unmap_page` (`unmap_pageA`, `unmap_postS1JA`) and the cap write against l4v's `perform_pg_inv_unmap`
 (`unmap_page`, the cap read, the write); `JAtZAX` at FL4's returned arch state (`ArchKeepsA.invPage`) and the tree. -/
 theorem page_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (length buf : U64) (call calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)

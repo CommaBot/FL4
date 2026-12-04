@@ -86,7 +86,7 @@ set_option maxHeartbeats 4000000 in
 FL4's returned arch state (`ArchKeepsA.invAsid`) and the tree; the table's membership from `PtCapInA` (as
 `pt_unmap_decJA`); `CarryA` kept. -/
 theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (length buf : U64) (calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)
@@ -205,7 +205,7 @@ decoder (no root names ASID 0); FL4 skips the unmap (`f.asid != 0`) and writes t
 fails `find_vspace_for_asid` and catches (`unmapPage_zeroA`), then reads and rewrites the cap; `JAtZAX` and the tree
 after. Strictly stronger than excluding ASID 0 (`FrPlA.mz`): no hypothesis on callers. -/
 theorem page_unmapZ_decJA {ar : machine.Arch A}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (length buf : U64) (call calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)
     (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)

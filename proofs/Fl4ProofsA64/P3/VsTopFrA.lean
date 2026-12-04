@@ -248,7 +248,7 @@ set_option maxHeartbeats 2000000 in
 spec's `ept::unmap` of ASID 0 is a no-op (`extUnmapPage_zeroA`) and it writes the plain unmapped frame
 (`extUnmappedFrame`); `JAtZAX`, the tree and `CarryA` after. -/
 theorem page_unmapS2Z_decJA {ar : machine.Arch A}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (length buf : U64) (call calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)
     (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)

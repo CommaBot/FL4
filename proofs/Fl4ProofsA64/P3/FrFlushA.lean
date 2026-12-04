@@ -1056,7 +1056,7 @@ variable {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
 set_option maxHeartbeats 4000000 in
 /-- **No root or a Stage-1 root** (module docstring). -/
 theorem fl_s1JA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (lbl : U64) (hl : 51 ≤ lbl.val ∧ lbl.val ≤ 54)
     (f : vspace.FrameCap) (hfe : f.is_ept = false) (h16 : f.asid.val < 65536)
     (hk : Fl4SpecA64.asidRootKind σ (asidOfA f.asid) = none ∨
@@ -1137,7 +1137,7 @@ theorem fl_s1JA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
 set_option maxHeartbeats 4000000 in
 /-- **A high window** (module docstring). -/
 theorem fl_hiJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (lbl : U64) (hl : 51 ≤ lbl.val ∧ lbl.val ≤ 54)
     (f : vspace.FrameCap) (hfe : f.is_ept = false) (h16 : f.asid.val < 65536)
     (hk : Fl4SpecA64.asidRootKind σ (asidOfA f.asid) = some .high) (hva : VaOkE f.vaddr) (a0 a1 : U64)
@@ -1245,7 +1245,7 @@ theorem fl_hiS2JA {ar : machine.Arch A} (E : JEntA (L := L) AR Z H OS U Ac Pp Tb
 set_option maxHeartbeats 4000000 in
 /-- **A Stage-2 frame** (module docstring). -/
 theorem fl_s2JA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (hIpa : S2IpaE ar a) (lbl : U64) (hl : 51 ≤ lbl.val ∧ lbl.val ≤ 54)
     (f : vspace.FrameCap) (hfe : f.is_ept = true) (h16 : f.asid.val < 65536) (a0 a1 : U64) (h3 : ¬ a1 ≤ a0) :
     flTailF st ar s a lbl f (L.curW s) a0 a1 ⦃ res => VsTopPostA (L := L) AR Z OS m σ
@@ -1377,7 +1377,7 @@ theorem fl_s2JA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
 set_option maxHeartbeats 2000000 in
 /-- **`decode_page_flush` against the dispatcher at the frame cache labels** (module docstring). -/
 theorem fr_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (hIpa : S2IpaE ar a) (cte : Fl4SpecA64.CslotPtr)
     (hab : AbsSlotA Z.th cte) (fp rt asid va : U64) (sz : capability.FrameSize) (dev mp e : Bool)
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va)
@@ -1442,7 +1442,7 @@ set_option maxHeartbeats 4000000 in
 labels 51..54 (`fr_flushJA`) and every label outside 49..57, against `fl4ArchDecodeInvocation` at FL4's label, with
 `VsTopPostA`; the case selectors `hLbl` (not 55..57) and `hMap` (`FrPlA`). -/
 theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)

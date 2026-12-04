@@ -260,7 +260,7 @@ variable {H : Heap} {U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
 set_option maxHeartbeats 4000000 in
 private theorem s2_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hTr : TreeA st OS Z.G.chains Z.G.par s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hTr : TreeA st OS Z.G.chains Z.G.par s)
     (hIpa : S2IpaE ar a) (ptr asid va : U64) (mp : Bool) (h16 : asid.val < 65536)
     (lbl op length buf : U64) (hl : 42 ≤ lbl.val ∧ lbl.val ≤ 45)
     (args : List U64) (hlen : length.val = args.length)
@@ -487,7 +487,7 @@ set_option maxHeartbeats 2000000 in
 /-- The level-zero Stage-2 root decoder at every label, including the illegal fallback. -/
 theorem decInv_s2Vspace_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hTr : TreeA st OS Z.G.chains Z.G.par s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hTr : TreeA st OS Z.G.chains Z.G.par s)
     (hIpa : S2IpaE ar a) (cte : CslotPtr) (hab : AbsSlotA Z.th cte)
     (ptr asid va : U64) (mp : Bool) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Ept ptr 0#u64 mp asid va)
     (lbl length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
