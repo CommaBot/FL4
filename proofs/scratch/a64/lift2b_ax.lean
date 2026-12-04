@@ -369,3 +369,15 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.replyIsolatedA
 #print axioms Fl4ProofsA64.P3.JSyscallA.cancelBadgedA
 #print axioms Fl4ProofsA64.P3.IpcScopeA.sound
+#print axioms Fl4ProofsA64.P3.bufAddr_pageA
+#print axioms Fl4ProofsA64.P3.JStage3A.bufFrameObjA
+#print axioms Fl4ProofsA64.P3.JStage3A.bufFrameA
+#print axioms Fl4ProofsA64.P3.JStage3A.bufAlign0A
+#print axioms Fl4ProofsA64.P3.fl4Ptr_bufA
+#print axioms Fl4ProofsA64.P3.JStage3A.specZero_of_recvBufA
+#print axioms Fl4ProofsA64.P3.StateRelA.specSchedA
+#print axioms Fl4ProofsA64.P3.Sched.storeWordOffs_ufrA
+#print axioms Fl4ProofsA64.P3.Sched.copyMrs_ufrA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_ufrA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_ufrA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_stepFinUA
