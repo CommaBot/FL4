@@ -34,7 +34,7 @@ structure UtVcStepA (σ τ : State Unit) : Prop extends SpecGlobA σ τ where
 
 theorem utVcStepA_of {Q : ObjRef → Prop} {σ : State Unit}
     (h : ∀ p, Q p → σ.kheap p = some (.archObj (.vcpu defaultVcpu))) : UtVcStepA σ (utVcInitA Q σ) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p => ?_, rfl, rfl, rfl, rfl⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩, fun p => ?_, rfl, rfl, rfl, rfl⟩
   by_cases q : Q p
   · exact Or.inr ⟨h p q, utVcInit_vcpuA q (h p q)⟩
   · exact Or.inl (utVcInit_offA q)
@@ -116,7 +116,7 @@ theorem qkeep (H : UtVcStepA σ τ) : QKeepA σ τ :=
     fun _ x h => ⟨x, H.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ x h => ⟨x, H.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ y k h => ⟨y, k, H.back h (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
-    fun _ y h => ⟨y, H.back h (fun _ e => by cases e), id⟩⟩
+    fun _ y h => ⟨y, H.back h (fun _ e => by cases e), id⟩, H.domk⟩
 
 end UtVcStepA
 

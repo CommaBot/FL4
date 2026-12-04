@@ -194,7 +194,7 @@ theorem utDrop_vcRunA
   have vh : ∀ v ∈ Z.V, H v = some (.other 12) := by
     obtain ⟨Pt, Ub, -, -, armc, -⟩ := J.j7
     exact armc.vh
-  refine ⟨fun t ht => ?_, fun v hv => ?_, fun v hv => ?_, fun t ht => ?_⟩
+  refine ⟨fun t ht => ?_, fun v hv => ?_, fun v hv => ?_, fun t ht => ?_, fun t ht h0 => J.vcRun.disj t ht.1 h0⟩
   · rcases J.vcRun.tcb t ht.1 with e | mem
     · exact Or.inl e
     by_cases hw : L.mem s (wa t 3664#u64) = 0#u64
@@ -505,9 +505,11 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
           obtain ⟨x, sc, e, es, g⟩ := J.schedValid.rls t hm
           exact ⟨x, sc, by rw [detype_keptA σ tD]; exact e, es, act _ (C.spec.tcbSc t x sc tD e es) g⟩
       utWin := fun u hu => J.utWin u hu.1
+      devWin := fun u hu => J.devWin u hu.1
       vcBack := fun v hv h => J.vcBack v hv.1 h
       runBack := fun t ht h => J.runBack t ht.1 h
-      vcSnap := ⟨fun v hv x hx => J.vcSnap.snap v hv.1 x (detype_someA.1 hx).2⟩
+      vcSnap := ⟨fun v hv x hx => J.vcSnap.snap v hv.1 x (detype_someA.1 hx).2,
+        fun v hv x hx => J.vcSnap.mask v hv.1 x (detype_someA.1 hx).2⟩
       vcOS := fun b ⟨v, hv, r⟩ ⟨y, hy, g⟩ => J.vcOS b ⟨v, hv.1, r⟩ ⟨y, hy.1, g⟩
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
@@ -567,10 +569,11 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       nullOrig := utDrop_nullOrigA J.nullOrig
       sidle := utDrop_sidleA J.sidle (fun c hc => C.idleOf c (lt_of_lt_of_le hc (Fact.out)))
       curVcpuNone := J.curVcpuNone
+      domOK := { J.domOK with }
       ipcSorted := (J.ipcSorted.mono (Set.image_mono (show dropSetA D E ⊆ E from fun _ h => h.1))
         (Set.image_mono (show dropSetA D N ⊆ N from fun _ h => h.1))).of_q
-        (QKeepA.of_back fun _ _ h => (detype_someA.1 h).2)
-      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_back fun _ _ h => (detype_someA.1 h).2)
+        (QKeepA.of_back (fun _ _ h => (detype_someA.1 h).2) ⟨rfl, rfl, rfl⟩)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_back (fun _ _ h => (detype_someA.1 h).2) ⟨rfl, rfl, rfl⟩)
       bufVs := fun b ⟨bp, hbp, e⟩ => by
         have eP : utVsPtA st (dropSetA D Pp) Tb Lv s = utVsPtA st Pp Tb Lv s := by
           unfold utVsPtA

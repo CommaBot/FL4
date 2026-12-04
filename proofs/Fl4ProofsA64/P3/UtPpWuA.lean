@@ -92,7 +92,7 @@ theorem JStage3A.of_workUnitsA
       rw [e, wv] at out
       omega)
   refine ⟨T.1.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
-    (utWin := K6.1) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
+    (utWin := K6.1) (devWin := J.devWin.keepA (fun u hu => T.2.capA hu)) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
     (userFr := K6.2.2.2.2) (bfSpec := J.bfSpec)
     (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((T.2.capA (J.j5.2.1 y hy)).symm.trans h))
     (symL := Y2)

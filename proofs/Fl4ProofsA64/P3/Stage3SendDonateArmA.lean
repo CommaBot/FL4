@@ -288,7 +288,7 @@ theorem JSyscallA.sendDonateA
   have sv : SchedValidA σ2 :=
     sendIpc_recv_schedValidA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal blk true badge.bv grant
       grantReply true hcaps hstd
-      (Or.inr (Or.inr ⟨rfl, hg, by simp, rfl, hdt.symm, hd0, hact⟩)) J1.schedValid J1.rqDomPrioA _ hmem
+      (Or.inr (Or.inr (Or.inl ⟨rfl, hg, by simp, rfl, hdt.symm, hd0, hact⟩))) J1.schedValid J1.rqDomPrioA _ hmem
   have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 blk true badge.bv grant grantReply true _ hmem
   have snt : StIs (specPtr t) (.blockedOnReply (specPtr r)) σ2 :=
     sendIpc_push_senderA hk1 hkd hstd hdt.symm blk badge.bv grant grantReply true hg _ hmem

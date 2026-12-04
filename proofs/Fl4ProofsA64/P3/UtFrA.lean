@@ -59,7 +59,7 @@ theorem UtCnStepA.refl (σ : State Unit) : UtCnStepA σ σ := ⟨SpecGlobA.refl 
 /-- Rewriting one CNode's slots. -/
 theorem UtCnStepA.set {σ : State Unit} {p : ObjRef} {r : Nat} {cs cs' : CnodeContents}
     (h : σ.kheap p = some (.cnode r cs)) : UtCnStepA σ (setObjA σ p (.cnode r cs')) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_, rfl⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩, fun q => ?_, rfl⟩
   by_cases e : q = p
   · subst e; exact Or.inr ⟨r, cs, cs', h, Function.update_self ..⟩
   · exact Or.inl (Function.update_of_ne e ..)
@@ -86,7 +86,7 @@ theorem UtCnStepA.qkeep {σ σ' : State Unit} (H : UtCnStepA σ σ') : QKeepA σ
     fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
     fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
     fun p y k hp => ⟨y, k, hb p _ (fun _ _ e => by cases e) hp, fun r => ⟨r, id⟩⟩,
-    fun p y hp => ⟨y, hb p _ (fun _ _ e => by cases e) hp, id⟩⟩
+    fun p y hp => ⟨y, hb p _ (fun _ _ e => by cases e) hp, id⟩, H.domk⟩
 
 theorem UtCnStepA.sched {σ σ' : State Unit} (H : UtCnStepA σ σ') : SchedSameA σ σ' := by
   refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩

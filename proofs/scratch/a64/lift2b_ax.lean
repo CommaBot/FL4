@@ -666,3 +666,10 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_replyA
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveA
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveDispA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_calleeScFpA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_pushNoDon_fpA
+#print axioms Fl4ProofsA64.P3.Sched.replyPush_calleeScA
+#print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_noDonPushA
+#print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonDispA

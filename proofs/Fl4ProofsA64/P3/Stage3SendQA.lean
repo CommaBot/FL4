@@ -322,6 +322,10 @@ theorem scActive_of_actTcbA {σ : State Unit} {t : ObjRef} (h : ActTcbA σ t) {x
   cases e0
   exact a
 
+theorem SIKA.domk {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} {σ σ' : State Unit} (K : SIKA i M N don σ σ') :
+    DomKeepA σ σ' :=
+  ⟨congrArg (·.domainIndex) K.frame, congrArg (·.domainStartIndex) K.frame, congrArg (·.domainList) K.frame⟩
+
 /-- **Every outcome of `send_ipc` to a waiting receiver is `QSendA`** (module docstring). The receiver's reply object
 has a caller; a donating send's SC is active. -/
 theorem sendIpc_recv_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
@@ -355,7 +359,7 @@ theorem sendIpc_recv_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} 
   have Q : QStepA ex (if cd then xt.tcbSchedContext else none) σ x.2 :=
     sendIpc_recv_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hkd hal blk call badge g gr cd hcase hMt hMd
       h1 x hx
-  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_⟩
+  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_, K.domk⟩
   · obtain ⟨y, k0, hy, a⟩ := Q.sc p y' k hp
     obtain ⟨y1, hy1, s⟩ := SIKA.scF K hy
     have rm : y'.scRefillMax = y.scRefillMax := by

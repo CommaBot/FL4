@@ -173,7 +173,8 @@ theorem BlkStepA.qblk (S : BlkStepA σ σ' t e x xt pl) {E N : Set ObjRef} (h : 
       · cases ho; exact ⟨xt, hkt, rfl⟩
       · cases ho
       · exact ⟨y, h0, rfl⟩
-  refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_, fun p y hy => ?_⟩
+  refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_, fun p y hy => ?_,
+    ⟨congrArg (·.domainIndex) S.frame, congrArg (·.domainStartIndex) S.frame, congrArg (·.domainList) S.frame⟩⟩
   · rcases S.cases hz with ⟨-, ho⟩ | ⟨ep, ho⟩ | ⟨-, -, h0⟩
     · cases ho
     · cases ho

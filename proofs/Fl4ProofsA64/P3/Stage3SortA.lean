@@ -60,9 +60,23 @@ theorem ActRepA.of_keep {σ σ' : State Unit} (h : ActRepA σ)
   obtain ⟨y, k0, hy, h1⟩ := hs p y' k hp
   exact (h1 hr).2 (h p y k0 hy (h1 hr).1)
 
+/-- The spec's domain-schedule position and table are kept (with `SchedFrameA`, what the `domain` premises of the
+selector may assume of the state they are asked at). (Record edit #8b-B1: moved here from `P3/ScDomainA` so that
+`QKeepA` can carry it.) -/
+structure DomKeepA (σ σ' : State Unit) : Prop where
+  index : σ'.domainIndex = σ.domainIndex
+  start : σ'.domainStartIndex = σ.domainStartIndex
+  table : σ'.domainList = σ.domainList
+
+theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := ⟨rfl, rfl, rfl⟩
+
+theorem DomKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : DomKeepA σ1 σ2) (h2 : DomKeepA σ2 σ3) : DomKeepA σ1 σ3 :=
+  ⟨h2.index.trans h1.index, h2.start.trans h1.start, h2.table.trans h1.table⟩
+
 /-- **What a step must show for the record's two queue invariants** (`IpcSortedA`, `ActRepA`): TCB priorities kept,
-endpoint and notification queues shrunk to sublists, SC reply stacks not grown and SC activity kept; and, for
-`DeadExtA.replyTcb`, a reply object with no caller gets none. -/
+endpoint and notification queues shrunk to sublists, SC reply stacks not grown and SC activity kept; for
+`DeadExtA.replyTcb`, a reply object with no caller gets none; and (record edit #8b-B1, `domOK`) the domain-schedule
+position and table kept. -/
 structure QKeepA (σ σ' : State Unit) : Prop where
   prio : ∀ t y, σ'.kheap t = some (.tcb y) → ∃ x, σ.kheap t = some (.tcb x) ∧ y.tcbPriority = x.tcbPriority
   ep : ∀ p x', σ'.kheap p = some (.endpoint x') →
@@ -73,18 +87,19 @@ structure QKeepA (σ σ' : State Unit) : Prop where
     ∃ y k0, σ.kheap p = some (.schedContext y k0) ∧
       (y'.scReplies ≠ [] → y.scReplies ≠ [] ∧ (scActive y = true → scActive y' = true))
   rt : ∀ p y, σ'.kheap p = some (.reply y) → ∃ x, σ.kheap p = some (.reply x) ∧ (x.replyTcb = none → y.replyTcb = none)
+  dom : DomKeepA σ σ'
 
 theorem QKeepA.refl (σ : State Unit) : QKeepA σ σ :=
   ⟨fun _ x h => ⟨x, h, rfl⟩, fun _ x h => ⟨x, h, List.Sublist.refl _⟩, fun _ x h => ⟨x, h, List.Sublist.refl _⟩,
-    fun _ y k h => ⟨y, k, h, fun r => ⟨r, id⟩⟩, fun _ y h => ⟨y, h, id⟩⟩
+    fun _ y k h => ⟨y, k, h, fun r => ⟨r, id⟩⟩, fun _ y h => ⟨y, h, id⟩, DomKeepA.refl σ⟩
 
-theorem QKeepA.of_kheap {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : QKeepA σ σ' := by
+theorem QKeepA.of_kheap {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) (D : DomKeepA σ σ') : QKeepA σ σ' := by
   refine ⟨fun t x hx => ⟨x, by rw [← h]; exact hx, rfl⟩, fun p x hx => ⟨x, by rw [← h]; exact hx, List.Sublist.refl _⟩,
     fun p x hx => ⟨x, by rw [← h]; exact hx, List.Sublist.refl _⟩, fun p y k hy => ⟨y, k, by rw [← h]; exact hy, fun r => ⟨r, id⟩⟩,
-    fun p y hy => ⟨y, by rw [← h]; exact hy, id⟩⟩
+    fun p y hy => ⟨y, by rw [← h]; exact hy, id⟩, D⟩
 
 theorem QKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : QKeepA σ1 σ2) (h2 : QKeepA σ2 σ3) : QKeepA σ1 σ3 := by
-  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun p y k hy => ?_, fun p y hy => ?_⟩
+  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun p y k hy => ?_, fun p y hy => ?_, h1.dom.trans h2.dom⟩
   · obtain ⟨y, hy, ey⟩ := h2.prio t x hx
     obtain ⟨z, hz, ez⟩ := h1.prio t y hy
     exact ⟨z, hz, ey.trans ez⟩
@@ -102,10 +117,11 @@ theorem QKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : QKeepA σ1 σ2) (h2 : QKee
     exact ⟨y1, hy1, fun h => a2 (a1 h)⟩
 
 /-- A step all of whose objects were there (a detype). -/
-theorem QKeepA.of_back {σ σ' : State Unit} (h : ∀ p o, σ'.kheap p = some o → σ.kheap p = some o) : QKeepA σ σ' :=
+theorem QKeepA.of_back {σ σ' : State Unit} (h : ∀ p o, σ'.kheap p = some o → σ.kheap p = some o)
+    (D : DomKeepA σ σ') : QKeepA σ σ' :=
   ⟨fun _ y e => ⟨y, h _ _ e, rfl⟩, fun _ x e => ⟨x, h _ _ e, List.Sublist.refl _⟩,
     fun _ x e => ⟨x, h _ _ e, List.Sublist.refl _⟩, fun _ y k e => ⟨y, k, h _ _ e, fun r => ⟨r, id⟩⟩,
-    fun _ y e => ⟨y, h _ _ e, id⟩⟩
+    fun _ y e => ⟨y, h _ _ e, id⟩, D⟩
 
 theorem IpcSortedA.mono {E E' N N' : Set ObjRef} {σ : State Unit} (h : IpcSortedA E N σ) (e : E' ⊆ E) (n : N' ⊆ N) :
     IpcSortedA E' N' σ :=
@@ -158,7 +174,7 @@ theorem QKeepA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : σ.
     by_cases hq : q = p
     · subst hq; rw [Function.update_self] at e; exact Or.inl ⟨rfl, (Option.some.inj e).symm⟩
     · rw [Function.update_of_ne hq] at e; exact Or.inr ⟨hq, e⟩
-  refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_⟩
+  refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_, ⟨rfl, rfl, rfl⟩⟩
   · rcases key q _ e with ⟨rfl, ho⟩ | ⟨-, e'⟩
     · obtain ⟨x, hx, k⟩ := R.prio y ho.symm; exact ⟨x, by rw [h, hx], k⟩
     · exact ⟨y, e', rfl⟩
@@ -185,16 +201,17 @@ structure QSendA (σ σ' : State Unit) : Prop where
     ∃ x, σ.kheap p = some (.notification x) ∧ x'.ntfnObj.ntfnQueue.Sublist x.ntfnObj.ntfnQueue
   act : ActRepA σ → ActRepA σ'
   rt : ∀ p y, σ'.kheap p = some (.reply y) → ∃ x, σ.kheap p = some (.reply x) ∧ (x.replyTcb = none → y.replyTcb = none)
+  dom : DomKeepA σ σ'
 
 theorem QKeepA.toSend {σ σ' : State Unit} (Q : QKeepA σ σ') : QSendA σ σ' :=
-  ⟨Q.prio, Q.ep, Q.ntfn, fun h => h.of_q Q, Q.rt⟩
+  ⟨Q.prio, Q.ep, Q.ntfn, fun h => h.of_q Q, Q.rt, Q.dom⟩
 
 theorem IpcSortedA.of_qs {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSortedA E N σ) (Q : QSendA σ σ') :
     IpcSortedA E N σ' :=
   h.of_sub Q.prio Q.ep Q.ntfn
 
 theorem QSendA.trans {σ1 σ2 σ3 : State Unit} (h1 : QSendA σ1 σ2) (h2 : QSendA σ2 σ3) : QSendA σ1 σ3 := by
-  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun a => h2.act (h1.act a), fun p y hy => ?_⟩
+  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun a => h2.act (h1.act a), fun p y hy => ?_, h1.dom.trans h2.dom⟩
   · obtain ⟨y, hy, ey⟩ := h2.prio t x hx
     obtain ⟨z, hz, ez⟩ := h1.prio t y hy
     exact ⟨z, hz, ey.trans ez⟩

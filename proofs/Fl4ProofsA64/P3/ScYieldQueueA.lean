@@ -93,6 +93,50 @@ theorem yieldRescheduleA (H : YieldQueueRelA (st := st) Z m κ s σ) :
 
 end
 
+section
+local notation "wa" => core.num.U64.wrapping_add
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- (record edit #8b-B1) A TCB's state, MCP and yield words are off the domain-schedule words. -/
+theorem yieldTcbNotMWrDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) {t K : U64} (ht : t ∈ Z.T)
+    (hK : K = 3328#u64 ∨ K = 3440#u64 ∨ K = 3472#u64) :
+    ¬ MWrDA (st := st) Z m σ s (wa t K) := by
+  rintro (h | h)
+  · exact yieldTcbNotMWrA H ht hK h
+  · have hb : K.val < 4096 := by rcases hK with rfl | rfl | rfl <;> decide
+    obtain ⟨hks, -⟩ := yieldTcbOffA H ht hb
+    unfold DomW at h
+    unfold ksSizeA at hks
+    omega
+
+/-- `yieldQueueFrameNA` across a write that may include the domain-schedule words. -/
+theorem yieldQueueFrameNDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
+    (H : SchedSRN st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
+    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrDA (st := st) Z m σ s)) :
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' := by
+  have keep {t K : U64} (ht : t ∈ Z.T) (h : K = 3328#u64 ∨ K = 3440#u64 ∨ K = 3472#u64) :
+      L.mem s' (wa t K) = L.mem s (wa t K) := by
+    refine W.mem_eq (field_aligned (H.core.tcbs t ht) ?_ ?_) (yieldTcbNotMWrDA H ht h)
+    · rcases h with rfl | rfl | rfl <;> decide
+    · rcases h with rfl | rfl | rfl <;> decide
+  refine ⟨S0.keep (fun t h => by rw [stA_eq]; exact keep h (Or.inl rfl))
+      (fun t x h => ⟨x, hk ▸ h, rfl⟩), ?_⟩
+  exact yieldFrameA M Y (fun t h => keep h (Or.inr (Or.inl rfl))) (fun t h => keep h (Or.inr (Or.inr rfl)))
+    (fun _ _ x h => ⟨x, hk.symm ▸ h, rfl, rfl⟩) (fun c hc => by
+      obtain ⟨y, n, h, -⟩ := H.scr.sc c hc
+      exact ⟨y, n, y, h, hk.symm ▸ h, rfl⟩)
+
+theorem yieldQueueFrameDA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
+    (H : SchedSRA st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
+    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrDA (st := st) Z m σ s)) :
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' :=
+  yieldQueueFrameNDA H.toSchedSRN S0 M Y hk W
+
+end
+
 end
 
 end Fl4ProofsA64.P3.Sched

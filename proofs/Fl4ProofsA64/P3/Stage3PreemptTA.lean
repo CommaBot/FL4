@@ -620,7 +620,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
       omega
   have H2 : UtCnStepA σ σ := UtCnStepA.refl σ
   have wS : WritesIn st s (L.wr s wu v) (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b e => Or.inl (Or.inr (Or.inl (Or.inl (by rw [e, wv]; omega))))
+    hw.mono fun b e => Or.inl (Or.inr (Or.inl (Or.inr (Or.inl (by rw [e, wv]; omega)))))
   have osk : OSKeep st OS s (L.wr s wu v) := J.osKeep_stepA wS
   -- the scheduler queues
   have sq2 : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s wu v) Z.Q Z.R := by
@@ -827,7 +827,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rcases J.ko.1 q k hq ne with g' | g' <;> omega
   have offW : ∀ b : U64, Aligned b → ¬ (b = tA ∨ b = cA) → L.mem s' b = L.mem s b := fun b hb n => hw.mem_eq hb n
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (inKs b hb))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKs b hb)))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have tcbK : ∀ t ∈ Z.T, ∀ b : U64, Aligned b → t.val ≤ b.val → b.val < t.val + 4096 → L.mem s' b = L.mem s b := by
     intro t ht b hb h1 h2
@@ -974,7 +974,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])
@@ -1010,7 +1010,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
       (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
       (fun _ _ h => by rw [kh]; exact h))
       J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (WritesIn.refl _ _) HS SSz (QKeepA.of_kheap (by rw [e2])) um har (fun _ _ => rfl)
+      (WritesIn.refl _ _) HS SSz (QKeepA.of_kheap (by rw [e2]) H2.domk) um har (fun _ _ => rfl)
       (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy)) J.ent J.sq J.poolOff
       (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
       (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
