@@ -205,54 +205,54 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
+/-- **`ScFinEndA` without the finalised SC's reply stack**: the end state of a chain of SC steps (`q` the unbound
+notification, `h` the head reply detached, `yf` the yielder told the consumed time `d`), against the state before it.
+`DelScRecA.scFin_recA` and the Thread finaliser's SC unbinding (`DelThrScA`) rebuild the record from it. -/
+structure ScEndGA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (N Rp : Set U64) (m : Fl4SpecA64.McState)
+    (s s' : S) (σ σ' : Fl4SpecA64.State Unit) (q h yf : U64) (d : Fl4SpecA64.Data) : Prop where
+  wr : WritesIn st s s' (ScFinWA st Z m σ s q h yf)
+  ntf : q ≠ 0#u64 → q ∈ N ∧ L.mem s' (nScSc q) = 0#u64
+  rep : h ≠ 0#u64 → h ∈ Rp ∧ L.mem s' (rNextA h) = 0#u64
+  yT : yf ≠ 0#u64 → yf ∈ Z.T ∧ L.mem s' (wa yf 256#u64) = 0#u64 ∧
+    (L.mem s' (wa yf 264#u64)).bv = Fl4SpecA64.messageInfoToData ⟨Fl4SpecA64.natToLen 1, 0, 0, 0⟩ ∧
+    (L.mem s' (wa yf 272#u64)).bv = d
+  tcb : ∀ r x, σ.kheap r = some (.tcb x) → ∃ y o, σ'.kheap r = some (.tcb y) ∧
+    ((yf ≠ 0#u64 ∧ r = specPtr yf → y = { yieldDoneA x d with tcbSchedContext := o }) ∧
+      (¬ (yf ≠ 0#u64 ∧ r = specPtr yf) → y = { x with tcbSchedContext := o }))
+  ep : ∀ r x, σ.kheap r = some (.endpoint x) → σ'.kheap r = some (.endpoint x)
+  nt : ∀ r x, σ.kheap r = some (.notification x) → ∃ o, σ'.kheap r = some (.notification { x with ntfnSc := o }) ∧
+    (q ≠ 0#u64 ∧ r = specPtr q → o = none) ∧ (¬ (q ≠ 0#u64 ∧ r = specPtr q) → o = x.ntfnSc)
+  re : ∀ r x, σ.kheap r = some (.reply x) → ∃ o, σ'.kheap r = some (.reply { x with replySc := o }) ∧
+    (h ≠ 0#u64 ∧ r = specPtr h → o = none) ∧ (¬ (h ≠ 0#u64 ∧ r = specPtr h) → o = x.replySc)
+  mcp : McpRelA Z.T (L.mem s') σ'
+  yield : YieldRelA Z.T Z.C m (L.mem s') σ'
+
+theorem ScFinEndA.toG {Z : XSetsA} {N Rp : Set U64} {m : Fl4SpecA64.McState} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} {p q h yf : U64} {d : Fl4SpecA64.Data}
+    (E : ScFinEndA st Z N Rp m s s' σ σ' p q h yf d) : ScEndGA st Z N Rp m s s' σ σ' q h yf d :=
+  ⟨E.wr, E.ntf, E.rep, E.yT, E.tcb, E.ep, E.nt, E.re, E.mcp, E.yield⟩
+
 set_option maxHeartbeats 3200000 in
-/-- **The record across the final SC finaliser** (module docstring). -/
-theorem JStage3TA.scFin_recA {ipa : U64}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
-    {p b : U64} (hp : p ∈ Z.C) (hni : specPtr p ≠ m.idleScOf m.curCore)
-    (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (h1 : fl4A64Platform.numNodes = 1) (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
-    objects.finalise_cap_object st ar s a (.SchedContext p b) true ⦃ r =>
-      r.1 = (.Null, .Null) ∧ r.2.2 = a ∧ ∃ σ1 σ2 σ3 σ4 σ' Q R Ac' stack',
-        ((), σ1) ∈ (schedContextUnbindAllTcbs (Z := Unit) (specPtr p) σ).1 ∧
-        ((), σ2) ∈ (schedContextUnbindNtfn (Z := Unit) (specPtr p) σ1).1 ∧
-        ((), σ3) ∈ (schedContextUnbindReply (Z := Unit) (specPtr p) σ2).1 ∧
-        ((), σ4) ∈ (schedContextUnbindYieldFrom (Z := Unit) (specPtr p) σ3).1 ∧
-        ((), σ') ∈ (schedContextSetInactive (Z := Unit) (specPtr p) σ4).1 ∧
-        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st)
-          (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
-        OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
-        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
-  have hpS : p ∈ H.scs := by rw [J.scs]; exact hp
-  have hp0 := J.scNZ p hp
-  have hcc := J.curCore_lt hCs
-  have hnm : scNameA m p = specPtr p := if_neg hni
-  have hni' : scNameA m p ≠ idleScPtr := by rw [hnm]; exact J.sr.sch.scOff p hp hni
-  obtain ⟨xs, ns, hk, hx⟩ := J.sr.scr.sc p hp
-  have hna : L.mem s (scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (scTcbA p) := by
-    intro h0 e
-    have ht : L.mem s (scTcbA p) ∈ Z.T := by rw [← J.tcbs]; exact J.blkA.2.2.1.2.2.yt.1 p hpS h0
-    refine J.noSwitch (specPtr (L.mem s (scTcbA p))) ?_
-    rw [J.sr.sch.act, e]
-    unfold actOfA
-    rw [if_neg h0, if_neg]
-    intro c
-    have := (J.sr.core.tcbs _ ht).align
-    rw [c] at this
-    simp at this
-  have hidle : L.mem s (scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (scTcbA p) := by
-    intro h0 e
-    have hxT : xs.scTcb = some σ.idleThread := by
-      rw [J.sr.sch.idle, e, ← optRefS_ne h0, scTcbA_eqSc]
-      exact hx.tcb
-    exact hni' (J.sidle.f5 _ xs ns hk hxT)
-  refine WP.spec_mono (WP.spec_and
-    (Fl4ProofsA64.P1.K7.fin_sc.blk (ar := ar) hA s a p b true J.blkA hpS hp0 hna hidle)
-    (J.scFin_schedA (b := b) hp hni hA hCs h1 hmax htu)) ?_
-  rintro ⟨caps, s', a'⟩ ⟨⟨Ac', -, bk, -⟩, e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', m1, m2, m3, m4, m5, H5, inv, nsw, F,
-    q, h, yf, d, END⟩
-  dsimp only at e0 ha H5 bk END ⊢
+/-- **The record rebuilt at the end of a chain of SC steps** (`ScEndGA`): the caller supplies P1's `BlkOK`, the
+scheduler relation, the loop invariant, no pending switch and the spec frame at the end state, the reply-stack relation
+with a sub-stack, an SC object `P` at the start (the anchor of `BlkMonoA`), and `hQ7` (J7 does not read the ghost queues; `rfl` for
+the concrete slots). -/
+theorem JStage3TA.rec_scEndA {J7 : JSlotA S} [J7PpA st J7] [J7PpKA st J7]
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {s' : S} {σ' : Fl4SpecA64.State Unit} {Q' : U64 → U64 → List U64} {R' : U64 → List U64} {Ac' : Set U64}
+    {q h yf : U64} {d : Fl4SpecA64.Data}
+    (bk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
+    (H5 : SchedSRA st { Z with Q := Q', R := R' } m κ s' σ') (inv : LoopInvA σ' m n) (nsw : NoSwA σ')
+    (F : SchedFrameA σ σ') (END : ScEndGA st Z N Rp m s s' σ σ' q h yf d)
+    {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    {P : Fl4SpecA64.ObjRef} (hpk : ∃ xh kh, σ.kheap P = some (.schedContext xh kh))
+    (hQ7 : ∀ Q Rl, J7 { Z with Q := Q, R := Rl } = J7 Z) :
+    JStage3TA st AR { Z with Q := Q', R := R' } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7 s' a σ' m ∧
+      WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) ∧ OSKeep st OS s s' ∧
+      (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+        (K.val ≠ 256 ∧ K.val ≠ 264 ∧ K.val ≠ 272 ∧ K.val ≠ 3464 ∧ K.val ≠ 3472 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+          K.val ≠ 3592) → L.mem s' (wa u K) = L.mem s (wa u K)) := by
   have hP := J.iplaced
   have tH : ∀ t ∈ Z.T, TcbAddr t := fun t ht => J.sr.core.tcbs t ht
   have hRp : h ≠ 0#u64 → h ∈ Rp := fun c => (END.rep c).1
@@ -619,59 +619,6 @@ theorem JStage3TA.scFin_recA {ipa : U64}
           rw [badgeRegA_eq]
           exact tw u hu 256#u64 (by simp) (by simp) (by simp) (fun h0 e => absurd ⟨h0, by rw [e]⟩ c)
         rw [c2 c, keep]; exact rel.badge
-  have hsub : ∀ c, ∀ r ∈ Function.update stack p [] c, r ∈ stack c := by
-    intro c r hr
-    by_cases e : c = p
-    · subst e; rw [Function.update_self] at hr; cases hr
-    · rwa [Function.update_of_ne e] at hr
-  have reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) (Function.update stack p []) := by
-    have rw8 : ∀ r ∈ Rp, ∀ c : U64, c.val = r.val + 8 ∨ (c.val = r.val + 16 ∧ ¬ (h ≠ 0#u64 ∧ r = h)) →
-        Aligned c → L.mem s' c = L.mem s c := by
-      intro r hr c hc al
-      obtain ⟨r32, -, -⟩ := hP.e.rep r hr
-      have hw : IpcObjWA N E Rp c := Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩)
-      refine END.wr.mem_eq al ?_
-      rintro (x | ⟨c0, x⟩ | ⟨c0, x⟩ | ⟨c0, x⟩)
-      · exact J.ipc_offMA hw x
-      · have v : c.val = q.val + 32 := by rw [x, vq c0]
-        have := hP.nr q (END.ntf c0).1 r hr
-        omega
-      · have v : c.val = h.val + 16 := by rw [x, vnext _ (hRp c0)]
-        obtain ⟨h32, -, -⟩ := hP.e.rep h (hRp c0)
-        rcases hc with hc | ⟨hc, hn⟩
-        · omega
-        · exact hn ⟨c0, UScalar.eq_of_val_eq (by omega)⟩
-      · have hy := (END.yT c0).1
-        rcases x with (x | x | x) | x
-        · exact J.ipc_ne_tcbA hy (K := 256#u64) (by simp) hw x.symm
-        · exact J.ipc_ne_tcbA hy (K := 264#u64) (by simp) hw x.symm
-        · exact J.ipc_ne_tcbA hy (K := 272#u64) (by simp) hw x.symm
-        · exact J.ipc_ne_tcbA hy (K := 3472#u64) (by simp) hw x.symm
-    have al : ∀ r ∈ Rp, ∀ c : U64, c.val = r.val + 8 ∨ c.val = r.val + 16 → Aligned c := by
-      intro r hr c hc
-      obtain ⟨r32, -, -⟩ := hP.e.rep r hr
-      show c.val % 8 = 0
-      omega
-    have vprev : ∀ r ∈ Rp, (rPrevA r).val = r.val + 8 := fun r hr => (replyPrevPlaceA (Z := Z) hP.e hr).2
-    obtain ⟨x, k, hxk, hhd⟩ := END.head
-    have hh : (stack p).head?.map specPtr = optRefS h := by
-      obtain ⟨⟨y, k', hy, hl⟩, -⟩ := J.reply.stackRel p hp
-      rw [hxk] at hy
-      cases hy
-      rw [← hhd, hl, List.head?_map]
-    refine ReplyStackRelA.unbindHeadA J.reply (fun d hd => replyPointerNonzeroA (Z := Z) hP.e hd)
-      (fun d hd => by have := (hP.e.rep d hd).1; omega) hp hh
-      (fun d hd => rw8 d hd _ (Or.inl (vprev d hd)) (al d hd _ (Or.inl (vprev d hd))))
-      (fun d hd c => rw8 d hd _ (Or.inr ⟨vnext d hd, c⟩) (al d hd _ (Or.inr (vnext d hd))))
-      (fun c => (END.rep c).2) ?_ ?_ (fun d hd => ?_) (fun d hd x' hx' => ?_)
-    · obtain ⟨y, hy, e, -⟩ := END.sc _ _ _ hxk
-      exact ⟨y, k, hy, e rfl⟩
-    · intro c hc ne x' k' hx'
-      obtain ⟨y, hy, -, e⟩ := END.sc _ _ _ hx'
-      exact ⟨y, k', hy, e fun x => ne (J.sr.scp.inj c hc p hp x)⟩
-    · obtain ⟨x', hx', -⟩ := J.ep.reply d hd
-      exact ⟨x', hx'⟩
-    · exact END.re _ _ hx'
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q' R' := by
     obtain ⟨Q0, R0, h0'⟩ := bk.1
     exact SchedQueuesInv.reQA h0' (by rw [J.tcbs]; exact H5.core)
@@ -727,7 +674,7 @@ theorem JStage3TA.scFin_recA {ipa : U64}
     ⟨by rw [show stA y = wa y 3328#u64 from by rw [stA_eq]]
         exact twS y hy _ (by simp) (by simp) (by simp),
       twS y hy 3672#u64 (by simp) (by simp) (by simp)⟩
-  have hvr : ∀ sc ∈ Z.C, ∀ r ∈ Function.update stack p [] sc, RBlk st s' r := by
+  have hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st s' r := by
     refine J.vr_specA bk hsub (fun sc _ r _ c _ _ x o hx' _ => ?_) E' (fun c hc => ?_)
     · obtain ⟨y, hy, es, -⟩ := TK _ _ hx'
       exact ⟨y, hy, es⟩
@@ -735,8 +682,8 @@ theorem JStage3TA.scFin_recA {ipa : U64}
       exact twS c hc _ (by simp) (by simp) (by simp)
   have j := J.j57_stepNWA w σ'
   have bq : BlkQueuedA Z.T E N (L.mem s') σ' := by
-    obtain ⟨xh, kh, hxh, -⟩ := END.head
-    have M : BlkMonoA (scNameA m p) σ σ' := by
+    obtain ⟨xh, kh, hxh⟩ := hpk
+    have M : BlkMonoA P σ σ' := by
       refine ⟨fun u x hx => ?_, fun r y _ hy => END.ep r y hy, fun r y _ hy => ?_⟩
       · obtain ⟨y, hy, es, -⟩ := TK u x hx
         exact ⟨y, hy, Or.inl es⟩
@@ -748,11 +695,123 @@ theorem JStage3TA.scFin_recA {ipa : U64}
     · rw [Notif.tBlockA_eq]; exact twS u hu _ (by simp) (by simp) (by simp)
     · rw [hxh] at hy; cases hy
     · rw [hxh] at hn; cases hn
-  have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := Function.update stack p []) hsub (Q := Q') (Rl := R')
+  have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stack') hsub (Q := Q') (Rl := R')
     (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w F.1 F.2.1 F.2.2 J.j.1.ar
     (fun _ _ => rfl) bufAl (J.ent_stepAcA w bk) sq poolOff H5 scCov E' ntfn reply buf idle END.mcp END.yield
-    inv.sinv inv.sidle rv hvr nsw inv.sact j.1 j.2
-  exact ⟨e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', Ac', _, m1, m2, m3, m4, m5, J', J.sigW_osKeepA w, kb, w.2.1, F,
+    inv.sinv inv.sidle rv hvr nsw inv.sact j.1 (by rw [hQ7]; exact j.2)
+  exact ⟨J', w, J.sigW_osKeepA w, twS⟩
+
+set_option maxHeartbeats 3200000 in
+/-- **The record across the final SC finaliser** (module docstring). -/
+theorem JStage3TA.scFin_recA {ipa : U64}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
+    {p b : U64} (hp : p ∈ Z.C) (hni : specPtr p ≠ m.idleScOf m.curCore)
+    (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1) (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    objects.finalise_cap_object st ar s a (.SchedContext p b) true ⦃ r =>
+      r.1 = (.Null, .Null) ∧ r.2.2 = a ∧ ∃ σ1 σ2 σ3 σ4 σ' Q R Ac' stack',
+        ((), σ1) ∈ (schedContextUnbindAllTcbs (Z := Unit) (specPtr p) σ).1 ∧
+        ((), σ2) ∈ (schedContextUnbindNtfn (Z := Unit) (specPtr p) σ1).1 ∧
+        ((), σ3) ∈ (schedContextUnbindReply (Z := Unit) (specPtr p) σ2).1 ∧
+        ((), σ4) ∈ (schedContextUnbindYieldFrom (Z := Unit) (specPtr p) σ3).1 ∧
+        ((), σ') ∈ (schedContextSetInactive (Z := Unit) (specPtr p) σ4).1 ∧
+        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st)
+          (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
+        OSKeep st OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧ L.cpu r.2.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
+        (∀ t ∈ Z.T, L.mem r.2.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ⦄ := by
+  have hpS : p ∈ H.scs := by rw [J.scs]; exact hp
+  have hp0 := J.scNZ p hp
+  have hcc := J.curCore_lt hCs
+  have hnm : scNameA m p = specPtr p := if_neg hni
+  have hni' : scNameA m p ≠ idleScPtr := by rw [hnm]; exact J.sr.sch.scOff p hp hni
+  obtain ⟨xs, ns, hk, hx⟩ := J.sr.scr.sc p hp
+  have hna : L.mem s (scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (scTcbA p) := by
+    intro h0 e
+    have ht : L.mem s (scTcbA p) ∈ Z.T := by rw [← J.tcbs]; exact J.blkA.2.2.1.2.2.yt.1 p hpS h0
+    refine J.noSwitch (specPtr (L.mem s (scTcbA p))) ?_
+    rw [J.sr.sch.act, e]
+    unfold actOfA
+    rw [if_neg h0, if_neg]
+    intro c
+    have := (J.sr.core.tcbs _ ht).align
+    rw [c] at this
+    simp at this
+  have hidle : L.mem s (scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (scTcbA p) := by
+    intro h0 e
+    have hxT : xs.scTcb = some σ.idleThread := by
+      rw [J.sr.sch.idle, e, ← optRefS_ne h0, scTcbA_eqSc]
+      exact hx.tcb
+    exact hni' (J.sidle.f5 _ xs ns hk hxT)
+  refine WP.spec_mono (WP.spec_and
+    (Fl4ProofsA64.P1.K7.fin_sc.blk (ar := ar) hA s a p b true J.blkA hpS hp0 hna hidle)
+    (J.scFin_schedA (b := b) hp hni hA hCs h1 hmax htu)) ?_
+  rintro ⟨caps, s', a'⟩ ⟨⟨Ac', -, bk, -⟩, e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', m1, m2, m3, m4, m5, H5, inv, nsw, F,
+    q, h, yf, d, END⟩
+  dsimp only at e0 ha H5 bk END ⊢
+  have hP := J.iplaced
+  have tH : ∀ t ∈ Z.T, TcbAddr t := fun t ht => J.sr.core.tcbs t ht
+  have hRp : h ≠ 0#u64 → h ∈ Rp := fun c => (END.rep c).1
+  have vnext : ∀ r ∈ Rp, (rNextA r).val = r.val + 16 := fun r hr => (replyNextPlaceA (Z := Z) hP.e hr).2
+  have vq : q ≠ 0#u64 → (nScSc q).val = q.val + 32 := fun c => by
+    have e : nScSc q = Notif.nScA q := rfl
+    rw [e, Notif.nScA_eq, Notif.nfield_val (hP.n.ntfn q (END.ntf c).1) (by simp)]; simp
+  have hsub : ∀ c, ∀ r ∈ Function.update stack p [] c, r ∈ stack c := by
+    intro c r hr
+    by_cases e : c = p
+    · subst e; rw [Function.update_self] at hr; cases hr
+    · rwa [Function.update_of_ne e] at hr
+  have reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) (Function.update stack p []) := by
+    have rw8 : ∀ r ∈ Rp, ∀ c : U64, c.val = r.val + 8 ∨ (c.val = r.val + 16 ∧ ¬ (h ≠ 0#u64 ∧ r = h)) →
+        Aligned c → L.mem s' c = L.mem s c := by
+      intro r hr c hc al
+      obtain ⟨r32, -, -⟩ := hP.e.rep r hr
+      have hw : IpcObjWA N E Rp c := Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩)
+      refine END.wr.mem_eq al ?_
+      rintro (x | ⟨c0, x⟩ | ⟨c0, x⟩ | ⟨c0, x⟩)
+      · exact J.ipc_offMA hw x
+      · have v : c.val = q.val + 32 := by rw [x, vq c0]
+        have := hP.nr q (END.ntf c0).1 r hr
+        omega
+      · have v : c.val = h.val + 16 := by rw [x, vnext _ (hRp c0)]
+        obtain ⟨h32, -, -⟩ := hP.e.rep h (hRp c0)
+        rcases hc with hc | ⟨hc, hn⟩
+        · omega
+        · exact hn ⟨c0, UScalar.eq_of_val_eq (by omega)⟩
+      · have hy := (END.yT c0).1
+        rcases x with (x | x | x) | x
+        · exact J.ipc_ne_tcbA hy (K := 256#u64) (by simp) hw x.symm
+        · exact J.ipc_ne_tcbA hy (K := 264#u64) (by simp) hw x.symm
+        · exact J.ipc_ne_tcbA hy (K := 272#u64) (by simp) hw x.symm
+        · exact J.ipc_ne_tcbA hy (K := 3472#u64) (by simp) hw x.symm
+    have al : ∀ r ∈ Rp, ∀ c : U64, c.val = r.val + 8 ∨ c.val = r.val + 16 → Aligned c := by
+      intro r hr c hc
+      obtain ⟨r32, -, -⟩ := hP.e.rep r hr
+      show c.val % 8 = 0
+      omega
+    have vprev : ∀ r ∈ Rp, (rPrevA r).val = r.val + 8 := fun r hr => (replyPrevPlaceA (Z := Z) hP.e hr).2
+    obtain ⟨x, k, hxk, hhd⟩ := END.head
+    have hh : (stack p).head?.map specPtr = optRefS h := by
+      obtain ⟨⟨y, k', hy, hl⟩, -⟩ := J.reply.stackRel p hp
+      rw [hxk] at hy
+      cases hy
+      rw [← hhd, hl, List.head?_map]
+    refine ReplyStackRelA.unbindHeadA J.reply (fun d hd => replyPointerNonzeroA (Z := Z) hP.e hd)
+      (fun d hd => by have := (hP.e.rep d hd).1; omega) hp hh
+      (fun d hd => rw8 d hd _ (Or.inl (vprev d hd)) (al d hd _ (Or.inl (vprev d hd))))
+      (fun d hd c => rw8 d hd _ (Or.inr ⟨vnext d hd, c⟩) (al d hd _ (Or.inr (vnext d hd))))
+      (fun c => (END.rep c).2) ?_ ?_ (fun d hd => ?_) (fun d hd x' hx' => ?_)
+    · obtain ⟨y, hy, e, -⟩ := END.sc _ _ _ hxk
+      exact ⟨y, k, hy, e rfl⟩
+    · intro c hc ne x' k' hx'
+      obtain ⟨y, hy, -, e⟩ := END.sc _ _ _ hx'
+      exact ⟨y, k', hy, e fun x => ne (J.sr.scp.inj c hc p hp x)⟩
+    · obtain ⟨x', hx', -⟩ := J.ep.reply d hd
+      exact ⟨x', hx'⟩
+    · exact END.re _ _ hx'
+  obtain ⟨xh, kh, hxh, -⟩ := END.head
+  obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA bk H5 inv nsw F END.toG hsub reply ⟨xh, kh, hxh⟩ (fun _ _ => rfl)
+  exact ⟨e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', Ac', _, m1, m2, m3, m4, m5, J', osk, w.1, w.2.1, F,
     fun t ht => twS t ht 3664#u64 (by simp) (by simp) (by simp)⟩
 
 end
