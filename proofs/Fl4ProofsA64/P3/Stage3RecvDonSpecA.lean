@@ -8,7 +8,6 @@ P3 (aarch64, A64-P3 line RecvPreA): **the spec tail of an active receive that do
 
 Used by `waitActiveA` (`specRecvTail`) and `recvBoundActiveA` (`specCompleteTailA`). No named premise. New module.
 -/
-import Fl4ProofsA64.P3.Stage3RecvActiveA
 import Fl4ProofsA64.P3.Stage3WakeInvA
 import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.Stage3NBSignalWakeA
@@ -196,7 +195,7 @@ theorem donTail_loopA {m : McState} {n : Nat} (t np : ObjRef) {k : Option ObjRef
     (hk : ∀ o, PresR RefK (k o)) {σ σ' : State Unit} (h : LoopInvA σ m n)
     (ht : t ≠ σ.idleThread) {y : Notification} (hkn : σ.kheap np = some (.notification y))
     (hsc : ∀ sc, y.ntfnSc = some sc → sc ≠ idleScPtr) (hnr : t ∉ σ.releaseQueue)
-    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
+    (hsuf : y.ntfnSc = some σ.curSc → ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
       refillSufficient 0 (refillHd y) = true)
     (hr : ((), σ') ∈ (donTailA t np k σ).1) : LoopInvA σ' m n := by
   unfold donTailA at hr
@@ -206,12 +205,13 @@ theorem donTail_loopA {m : McState} {n : Nat} (t np : ObjRef) {k : Option ObjRef
   exact D.inv.refK (hk o u.2 _ hr)
 
 theorem donTail_fiaA (t np : ObjRef) {k : Option ObjRef → SMonad Unit Unit} (hk : ∀ o, TPres (k o))
-    {σ σ' : State Unit} (h : FIA σ) (hq : RqDomPrio σ) (hst : StIs t .running σ)
+    {σ σ' : State Unit} (h : FIA σ) (hq : RqDomPrio σ) {ts : ThreadState} (hts : BlockedTsA ts = false)
+    (hst : StIs t ts σ)
     (hr : ((), σ') ∈ (donTailA t np k σ).1) : FIA σ' := by
-  have T : HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ True ∧ StIs t .running σ) (donTailA t np k)
+  have T : HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ True ∧ StIs t ts σ) (donTailA t np k)
       (fun _ σ => FIA σ ∧ True) := by
     unfold donTailA
-    refine HT.bind (maybeDonateSc_fia t np (fun _ => True)
+    refine HT.bind (maybeDonateSc_fia t np hts (fun _ => True)
       ⟨fun _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ _ _ _ _ _ => trivial⟩) fun _ => ?_
     refine HT.ofTPres (PresR.bind (by unfold getTcbObjRef; tpres) hk) (fun _ => True) (fun _ _ _ h => h)
   exact (T σ ⟨h, hq, trivial, hst⟩ _ hr).1
