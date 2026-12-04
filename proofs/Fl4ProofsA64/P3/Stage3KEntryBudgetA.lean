@@ -16,6 +16,7 @@ New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntrySchedA
 import Fl4ProofsA64.P3.Stage3SigBudgetA
+import Fl4ProofsA64.P3.Stage3BodyOKA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -23,14 +24,6 @@ open Fl4SpecA64 Fl4Spec fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4
   Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Classical
 
 noncomputable section
-
-/-- [J] **What a kernel body owes the exit** besides the record and `SwA` (module docstring). -/
-structure BodyExitA (σ : State Unit) : Prop where
-  validTime : ValidMachineTimeA σ
-  budget : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
-    OffReadyA σ ∧ OffOKA σ
-  ctAct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-    ActivateStateOKA x.tcbState
 
 theorem activate_not_blockedA {ts : ThreadState} (h : ActivateStateOKA ts) :
     BlockedTsA ts = false ∧ receiveBlocked ts = false := by

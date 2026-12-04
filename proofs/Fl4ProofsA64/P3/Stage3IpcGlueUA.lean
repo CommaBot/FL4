@@ -33,10 +33,12 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
 
 set_option maxHeartbeats 1000000 in
-/-- **`of_stepFinA` across a body that also writes buffer words and user memory** (module docstring). -/
-theorem JStage3A.of_stepFinUSA
+/-- **`of_stepFinUSA` with `QBlkRA` and the dead replies' `replyTcb` as a hypothesis** (Lift 2c: a step that links a
+reply object that no thread was blocked on). -/
+theorem JStage3A.of_stepFinURSA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ')
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkRA (specPtr '' E) (specPtr '' N) σ σ')
+    (hrt : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ x, σ'.kheap (specPtr r) = some (.reply x) → x.replyTcb = none)
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -124,8 +126,35 @@ theorem JStage3A.of_stepFinUSA
         exact w.mem_eq hal (fun h => h.elim (J.irq_offStepNA hi) (bks _ (by omega) (by omega))))⟩, J.j5.2.1,
       fun y hy hn => by rw [osk.capA hy]; exact J.j5.2.2 y hy hn⟩
   exact JStage3A.of_schedWrXSS (hdr := hdr) (symL := symL) (schedValid := schedValid) (vcX := fun v hv o a b hb => J.bufOff.vcw _ hb v hv o a b rfl) (Q := Q) (Rl := Rl)
-    (curOf := curOf) (curScOf := curScOf) (a' := a) J J.bufXOffA (fun b hv hb => J.bufVs b hb hv) bufAl w HS SSz Qk hz J.j.1.ar hcurOf sys sq poolOff
+    (curOf := curOf) (curScOf := curScOf) (a' := a) J J.bufXOffA (fun b hv hb => J.bufVs b hb hv) bufAl w HS SSz Qk hrt hz J.j.1.ar hcurOf sys sq poolOff
     sr scCov ep ntfn reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7
+
+set_option maxHeartbeats 1000000 in
+/-- **`of_stepFinA` across a body that also writes buffer words and user memory** (module docstring). -/
+theorem JStage3A.of_stepFinUSA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ')
+    (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
+      σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
+    (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
+    (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
+    {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
+    (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
+    (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T (L.mem s') σ')
+    (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
+    (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
+    (schedValid : SchedValidA σ') :
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+      Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m :=
+  JStage3A.of_stepFinURSA (J := J) (w := w) (HS := HS) (SSz := SSz) (hz := hz) (hcurOf := hcurOf) (bxi := bxi) (sysl := sysl) (symL := symL) (userOK := userOK) (j7 := j7) (sr := sr) (ep := ep) (ntfn := ntfn) (reply := reply) (hdr := hdr) (bufCover := bufCover) (bufAl := bufAl) (idleNoFault := idleNoFault) (mcp := mcp) (yieldRel := yieldRel) (sinv := sinv) (sidle := sidle) (runVcpu := runVcpu) (blkQ := blkQ) (schedValid := schedValid) (stack' := stack') (Qk := Qk.toR) (hrt := J.hrt_qblkA Qk)
 
 set_option maxHeartbeats 1000000 in
 /-- `of_stepFinUSA` for a step shrinking the endpoint and notification queues (`QSendA`). -/
@@ -160,10 +189,11 @@ theorem JStage3A.of_stepFinUA
     (Qk := QSendA.toBlk J.ipcSorted Qk)
 
 set_option maxHeartbeats 1000000 in
-/-- **`of_ipcStepA` across a body that also writes buffer words and user memory** (module docstring). -/
-theorem JStage3A.of_ipcStepUSA
+/-- **`of_ipcStepUSA` with `QBlkRA` and the dead replies' `replyTcb` as a hypothesis** (Lift 2c). -/
+theorem JStage3A.of_ipcStepURSA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ')
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkRA (specPtr '' E) (specPtr '' N) σ σ')
+    (hrt : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ x, σ'.kheap (specPtr r) = some (.reply x) → x.replyTcb = none)
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -234,8 +264,35 @@ theorem JStage3A.of_ipcStepUSA
     · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
       obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
       exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
-  exact J.of_stepFinUSA w HS SSz Qk hz hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
+  exact J.of_stepFinURSA w HS SSz Qk hrt hz hcurOf bxi sysl symL userOK j7 sr ep ntfn reply hdr bufCover bufAl idle mcp yr sinv
     sidle runVcpu blkQ schedValid
+
+set_option maxHeartbeats 1000000 in
+/-- **`of_ipcStepA` across a body that also writes buffer words and user memory** (module docstring). -/
+theorem JStage3A.of_ipcStepUSA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ')
+    (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
+      σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
+    (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
+    (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
+    {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
+    (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
+    (K : IpcKeepA σ σ')
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+      L.mem s' (wa t O) = L.mem s (wa t O))
+    (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
+    (schedValid : SchedValidA σ') :
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+      Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m :=
+  JStage3A.of_ipcStepURSA (J := J) (w := w) (HS := HS) (SSz := SSz) (hz := hz) (hcurOf := hcurOf) (bxi := bxi) (sysl := sysl) (symL := symL) (userOK := userOK) (j7 := j7) (sr := sr) (ep := ep) (ntfn := ntfn) (reply := reply) (hdr := hdr) (K := K) (tw := tw) (sinv := sinv) (sidle := sidle) (runVcpu := runVcpu) (blkQ := blkQ) (schedValid := schedValid) (stack' := stack') (Qk := Qk.toR) (hrt := J.hrt_qblkA Qk)
 
 set_option maxHeartbeats 1000000 in
 /-- `of_ipcStepUSA` for a step shrinking the endpoint and notification queues (`QSendA`). -/

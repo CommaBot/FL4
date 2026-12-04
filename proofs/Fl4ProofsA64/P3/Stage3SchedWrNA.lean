@@ -222,6 +222,18 @@ structure XOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (s : S) (X : U64 → Prop
   dom : ∀ b, DomW (L.ksb s) b → ¬ X b
 
 set_option maxHeartbeats 1000000 in
+/-- The dead reply objects stay unlinked across a step with `QBlkA`'s `rt`. -/
+theorem JStage3A.hrt_qblkA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s : S}
+    {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {E' N' : Set Fl4SpecA64.ObjRef}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    (Qk : QBlkA E' N' σ σ') :
+    ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ x, σ'.kheap (specPtr r) = some (.reply x) → x.replyTcb = none :=
+  fun r hr hd x hx => by
+    obtain ⟨y, hy, k⟩ := Qk.rt _ x hx
+    exact k (J.deadExt.replyTcb r hr hd y hy)
+
 /-- **`JStage3A` across a scheduler or IPC-object step that may also write words `X`** off the footprint (`XOffA`),
 with user memory kept on the free untyped (J10): `of_schedWrN`'s body. The reply stacks may change (`stack'`), the
 dead reply objects staying off them (`hdr`). -/
@@ -234,7 +246,8 @@ theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ X b)) (HS : SpecSchedA σ σ')
-    (SSz : SSzA σ σ') (Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ')
+    (SSz : SSzA σ σ') (Qk : QBlkRA (specPtr '' E) (specPtr '' N) σ σ')
+    (hrt : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ x, σ'.kheap (specPtr r) = some (.reply x) → x.replyTcb = none)
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -526,9 +539,7 @@ theorem JStage3A.of_schedWrXSS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
           vcDeadRun := fun v hv hd => by
             rw [vcw v hv 24#u64 (Or.inr (by simp))]
             exact J.deadExt.vcDeadRun v hv (dead _ v hd)
-          replyTcb := fun r hr hd x hx => by
-            obtain ⟨y, hy, k⟩ := Qk.rt _ x hx
-            exact k (J.deadExt.replyTcb r hr (dead _ r hd) y hy) }
+          replyTcb := fun r hr hd x hx => hrt r hr (dead _ r hd) x hx }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -701,7 +712,7 @@ theorem JStage3A.of_schedWrXS {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (idleNoFault := idleNoFault) (mcp := mcp) (yieldRel := yieldRel) (sinv := sinv) (sidle := sidle)
     (runVcpu := runVcpu) (blkQ := blkQ) (symL := symL) (schedValid := schedValid) (vcX := vcX) (j5 := j5)
     (j7 := j7)
-    (Qk := QSendA.toBlk J.ipcSorted Qk)
+    (Qk := (QSendA.toBlk J.ipcSorted Qk).toR) (hrt := J.hrt_qblkA (QSendA.toBlk J.ipcSorted Qk))
 
 /-- `of_schedWrXS` with the reply stacks kept. -/
 theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}

@@ -195,6 +195,17 @@ theorem QSendA.toBlk {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSortedA E 
     QBlkA E N σ σ' :=
   ⟨h.of_qs Q, Q.act, Q.rt, Q.dom⟩
 
+/-- **`QBlkA` without `rt`** (Lift 2c): the step may link a reply object that no thread was blocked on (a `Recv`
+pushing the caller onto the receiver's unlinked reply); the glue then takes the dead replies' `replyTcb` as a separate
+hypothesis (`hrt`). -/
+structure QBlkRA (E N : Set ObjRef) (σ σ' : State Unit) : Prop where
+  sorted : IpcSortedA E N σ'
+  act : ActRepA σ → ActRepA σ'
+  dom : DomKeepA σ σ'
+
+theorem QBlkA.toR {E N : Set ObjRef} {σ σ' : State Unit} (Q : QBlkA E N σ σ') : QBlkRA E N σ σ' :=
+  ⟨Q.sorted, Q.act, Q.dom⟩
+
 section
 variable {T : Set U64}
 
