@@ -855,11 +855,13 @@ theorem set_thread_state_running_stage3TA
     · have hko := J.heap_offNodesPA hvH (b := wa v o) (by omega) (by change (wa v o).val < v.val + 4096; omega)
       rw [h] at hko; exact hko ⟨by omega, by omega⟩
   have hSnap' : VcpuStateSnapA Z.V (L.mem s') σ' := by
-    refine ⟨fun v hv xv hkv => ?_⟩
-    have hkv0 : σ.kheap (specPtr v) = some (.archObj (.vcpu xv)) := by
+    have hkv0f : ∀ v xv, σ'.kheap (specPtr v) = some (.archObj (.vcpu xv)) →
+        σ.kheap (specPtr v) = some (.archObj (.vcpu xv)) := fun v xv hkv => by
       by_cases e : specPtr v = specPtr t
       · rw [e, hkh', updKSc_same] at hkv; cases hkv
       · rwa [hKhOther _ e] at hkv
+    refine ⟨fun v hv xv hkv => ?_, fun v hv xv hkv => R6.snap.mask v hv xv (hkv0f v xv hkv)⟩
+    have hkv0 := hkv0f v xv hkv
     have h0 := R6.snap.snap v hv xv hkv0
     exact ⟨fun r hr => by
              have hdv : (⟨BitVec.ofNat 64 (64 + 8 * r)⟩ : U64).val = 64 + 8 * r := by
@@ -867,7 +869,8 @@ theorem set_thread_state_running_stage3TA
              rw [hVcEq v hv _ (by omega) (by omega)]; exact h0.1 r hr,
            by rw [hVcEq v hv 16#u64 (by decide) (by decide)]; exact h0.2.1,
            by rw [hVcEq v hv 32#u64 (by decide) (by decide)]; exact h0.2.2.1,
-           by rw [hVcEq v hv 40#u64 (by decide) (by decide)]; exact h0.2.2.2⟩
+           by rw [hVcEq v hv 40#u64 (by decide) (by decide)]; exact h0.2.2.2.1,
+           by rw [hVcEq v hv 8#u64 (by decide) (by decide)]; exact h0.2.2.2.2⟩
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
     rw [kb]
     intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
@@ -2298,7 +2301,7 @@ theorem vcpu_complete_run_stage3TA
     obtain ⟨xv, hkv, -, hrc_spec⟩ := J.j.2.1.obj vc hvcV
     have hsnap_vc := R6.snap.snap vc hvcV xv hkv
     have hro_eq : (L.mem s (wa vc 32#u64)).bv = xv.vcpuExt.runOffset := hsnap_vc.2.2.1
-    have hrm_eq : (L.mem s (wa vc 40#u64)).bv = xv.vcpuExt.runOutMask := hsnap_vc.2.2.2
+    have hrm_eq : (L.mem s (wa vc 40#u64)).bv = xv.vcpuExt.runOutMask := hsnap_vc.2.2.2.1
     have hst_ct_vm : L.mem s (stA ct) = sched.TS_RUNNING_VM := J.runVcpu ct hct hvc0
     have hct_st_spec : xct.tcbState = .ext .runningVM := by
       have hcode := (J.ep.at_tcb hct hkc).st

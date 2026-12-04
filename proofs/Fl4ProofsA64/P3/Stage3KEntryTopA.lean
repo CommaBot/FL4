@@ -159,7 +159,7 @@ def kOpA : KEventA → SMonad Unit Unit
     let ct ← NonDet.gets fun k : State Unit => k.curThread
     fl4SyscallFaultIP ct
     let _ ← ExceptT.run <| NonDetE.handleE (fl4HandleEvent rep (.syscallEvent call))
-      (fun _ => withoutPreemption preemptionPath)
+      (fun _ => withoutPreemption fl4PreemptionPathIrq)
     pure ()
   | .userException number code => fl4BudgetFault (.userException number.bv code.bv)
   | .vmFault addr esr => fl4BudgetFault (fl4VmFault addr.bv esr.bv)

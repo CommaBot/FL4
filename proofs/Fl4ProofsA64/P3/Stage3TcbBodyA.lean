@@ -298,8 +298,18 @@ theorem BodyEndA.ofTcbReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E 
     (hσu : σu = updKSc (stUpdA σ σ.curThread x .restart) p (.tcb y'))
     (hS : ReplyShapeA σu σ3 x1) : BodyEndA σ σ3 m := by
   obtain ⟨uc, e3⟩ := hS
-  subst hσu
-  subst e3
+  have hcu : σu.curThread = σ.curThread := by rw [hσu]; rfl
+  have hku : ∀ q, σu.kheap q = Function.update (stUpdA σ σ.curThread x .restart).kheap p (some (.tcb y')) q :=
+    fun q => by rw [hσu]; rfl
+  have k3 : ∀ q, σ3.kheap q = Function.update σu.kheap σ.curThread (some (.tcb (replyTcbA x1 uc))) q := fun q => by
+    rw [e3]; show Function.update σu.kheap σu.curThread _ q = _; rw [hcu]
+  have a3 : σ3.schedulerAction = σ.schedulerAction := by rw [e3, hσu]; rfl
+  have t3 : σ3.curTime = σ.curTime := by rw [e3, hσu]; rfl
+  have l3 : σ3.machineState.lastMachineTime = σ.machineState.lastMachineTime := by rw [e3, hσu]; rfl
+  have c3 : σ3.curThread = σ.curThread := by rw [e3, hσu]; rfl
+  have s3 : σ3.curSc = σ.curSc := by rw [e3, hσu]; rfl
+  have n3 : σ3.consumedTime = σ.consumedTime := by rw [e3, hσu]; rfl
+  have r3 : σ3.releaseQueue = σ.releaseQueue := by rw [e3, hσu]; rfl
   have ne1 : σ.curSc ≠ σ.curThread := fun e => by
     obtain ⟨y0, j, h0⟩ := J.curInv.sc
     rw [e, hk] at h0; cases h0
@@ -309,11 +319,10 @@ theorem BodyEndA.ofTcbReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E 
     subst e
     obtain ⟨y0, j, h0⟩ := J.curInv.sc
     rw [e1, h0] at hy; cases hy
-  refine ⟨BodyOKA.ofEntry J (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y2 k2 h => ?_) (fun _ x' hx' => ?_), rfl⟩
-  · simp only [setObjA, updKSc_kheap] at h
-    rw [Function.update_of_ne ne1, Function.update_of_ne nep.symm] at h
+  refine ⟨BodyOKA.ofEntry J (Or.inl a3) t3 l3 c3 s3 n3 r3 (fun y2 k2 h => ?_) (fun _ x' hx' => ?_), c3⟩
+  · rw [k3, Function.update_of_ne ne1, hku, Function.update_of_ne nep.symm] at h
     exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
-  · simp only [setObjA, updKSc_kheap, Function.update_self] at hx'
+  · rw [k3, Function.update_self] at hx'
     cases hx'
     exact Or.inl rfl
 

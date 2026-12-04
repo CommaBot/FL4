@@ -494,7 +494,8 @@ theorem JStage3A.setDomain_stepA
     (F.wr.mono fun _ h => Or.inl (Or.inl h)) O (SSzA.of_kheap hk)
     (QKeepA.of_kheap hk (by obtain ⟨f, h | h⟩ := hra <;> (subst h; exact ⟨rfl, rfl, rfl⟩))) hum (fun _ _ => rfl)
     (BlkOK.bxi blk') sysl symL userOK j7 E'.sched ep ntfn reply bufCover bufAl idle E'.mcp E'.links SI'
-    (J.sidle.congr hk hidle) rv blkQ V'
+    (J.sidle.congr hk hidle
+      (by obtain ⟨f, h | h⟩ := hra <;> (subst h; exact le_refl _))) rv blkQ V'
 
 set_option maxHeartbeats 2000000 in
 /-- **`DomainSetSet` at a syscall entry**, the caller included (module docstring). -/
