@@ -1671,3 +1671,6 @@ import Fl4ProofsA64.P3.Stage3ArmCnCopyA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA
 import Fl4ProofsA64.P3.VcpuPremisesA
+import Fl4ProofsA64.P3.Stage3DelInA
+import Fl4ProofsA64.P3.Stage3SysPlaceA
+import Fl4ProofsA64.P3.Stage3OffAsEA
