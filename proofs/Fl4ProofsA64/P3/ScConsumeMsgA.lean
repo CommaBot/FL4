@@ -5,6 +5,7 @@ reply frame has three caller-register words and no IPC-buffer writes.
 -/
 import Fl4ProofsA64.P3.ScConsumeOpA
 import Fl4ProofsA64.P3.ScInvokeTopA
+import Fl4ProofsA64.P3.EpXferA
 import Fl4ProofsA64.P1.QueueFinal
 open Aeneas Aeneas.Std Result
 
@@ -55,6 +56,12 @@ theorem tcbLowOffA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       simp only [ObjKindA.size] at hn
       rw [haddr] at hn
       omega⟩
+
+theorem setRegEqA (s : S) {t r K v : U64} (ht : TcbAddr t)
+    (hK : K.val = 256 + 8 * r.val) (hr : r.val < 384) :
+    obj.Tcb.set_reg st t s r v ⦃ s' => s' = L.wr s (wa t K) v ⦄ :=
+  WP.spec_mono (obj.Tcb.set_reg.wrK s t r v ht hr) fun _ ⟨k, hk, e⟩ => by
+    rw [e, show k = K from UScalar.eq_of_val_eq (hk.trans hK.symm)]
 
 theorem setRegFrameA (s : S) {t r K v : U64} (ht : TcbAddr t)
     (hK : K.val = 256 + 8 * r.val) (hr : r.val < 384) (ha : Aligned (wa t K)) :
@@ -122,7 +129,10 @@ theorem sc_consumed_msg_frameWithA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         ({(wordsFromTime tm, σ')}, False) ∧
       SchedSRA st Z m κ s' σ' ∧ StEqA Z.T (L.mem s') σ' ∧ SSzA σ σ' ∧
       (∀ u x, σ.kheap (specPtr u) = some (.tcb x) → σ'.kheap (specPtr u) = some (.tcb x)) ∧
-      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ (call = true ∧ ScConsumedRegsA t b)) ⦄ := by
+      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ (call = true ∧ ScConsumedRegsA t b)) ∧
+      (call = true → L.mem s' (wa t 256#u64) = 0#u64 ∧
+        (L.mem s' (wa t 264#u64)).bv = messageInfoToData ⟨natToLen 1, 0, 0, 0⟩ ∧
+        (L.mem s' (wa t 272#u64)).bv = ucast 64 tm) ⦄ := by
   unfold schedcontext.set_consumed
   refine WP.spec_bind (updateConsumedWith_refinesA H a hc cap toUs hmax htu) ?_
   rintro ⟨time, s1⟩ ⟨xs, n, v, hks, hc', -, hw, H1⟩
@@ -149,25 +159,32 @@ theorem sc_consumed_msg_frameWithA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have htA := H.core.tcbs t ht
     have hal : ∀ k : U64, k.val < 4096 → k.val % 8 = 0 → Aligned (wa t k) :=
       fun _ hk ha => field_aligned htA hk ha
-    refine WP.spec_bind (setRegFrameA (K := 256#u64) s1 htA
-      (by simp [layout.reg.BADGE, layout.reg.X0]) (by simp [layout.reg.BADGE, layout.reg.X0])
-      (hal _ (by simp) (by simp))) fun s2 w0 => ?_
+    refine WP.spec_bind (setRegEqA (K := 256#u64) s1 htA
+      (by simp [layout.reg.BADGE, layout.reg.X0]) (by simp [layout.reg.BADGE, layout.reg.X0])) fun s2 e0 => ?_
+    have w0 : WritesIn st s1 s2 (· = wa t 256#u64) := by
+      rw [e0]; exact writesIn_wr (hal _ (by simp) (by simp))
     unfold msg.set_mr
     simp only [show (0#u64 < msg.N_MSG_REGISTERS) = True from by simp [msg.N_MSG_REGISTERS],
       if_true, msg.msg_register, Aeneas.Std.bind_ok]
-    refine WP.spec_bind (Pₘ := fun r : U64 × S => WritesIn st s2 r.2 (· = wa t 272#u64)) ?_ ?_
-    · refine WP.spec_bind (setRegFrameA (K := 272#u64) s2 htA
-          (by simp [layout.reg.X2]) (by simp [layout.reg.X2]) (hal _ (by simp) (by simp))) fun s3 w2 => ?_
+    refine WP.spec_bind (Pₘ := fun r : U64 × S => r.1 = core.num.U64.wrapping_add 0#u64 1#u64 ∧
+      r.2 = L.wr s2 (wa t 272#u64) time) ?_ ?_
+    · refine WP.spec_bind (setRegEqA (K := 272#u64) s2 htA
+          (by simp [layout.reg.X2]) (by simp [layout.reg.X2])) fun s3 e2 => ?_
       simp only [lift, Aeneas.Std.bind_ok, WP.spec_ok]
-      exact w2
-    rintro ⟨len, s3⟩ w2
+      exact ⟨trivial, e2⟩
+    rintro ⟨len, s3⟩ ⟨elen, e2⟩
     try simp only [WP.uncurry'_pair]
+    dsimp only at elen e2
+    have w2 : WritesIn st s2 s3 (· = wa t 272#u64) := by
+      rw [e2]; exact writesIn_wr (hal _ (by simp) (by simp))
     unfold msginfo.MessageInfo.new msg.set_msg_info
     simp only [Aeneas.Std.bind_ok]
-    refine WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ => ?_
-    refine WP.spec_mono (setRegFrameA (K := 264#u64) s3 htA
-      (by simp [layout.reg.MSG_INFO, layout.reg.X1]) (by simp [layout.reg.MSG_INFO, layout.reg.X1])
-      (hal _ (by simp) (by simp))) fun s4 w1 => ?_
+    have hlen : len.val = 1 := by rw [elen]; rfl
+    refine WP.spec_bind (Endp.to_word_specA 0#u64 len (by omega)) fun w hw => ?_
+    refine WP.spec_mono (setRegEqA (K := 264#u64) s3 htA
+      (by simp [layout.reg.MSG_INFO, layout.reg.X1]) (by simp [layout.reg.MSG_INFO, layout.reg.X1])) fun s4 e1 => ?_
+    have w1 : WritesIn st s3 s4 (· = wa t 264#u64) := by
+      rw [e1]; exact writesIn_wr (hal _ (by simp) (by simp))
     have wr : WritesIn st s1 s4 (ScConsumedRegsA t) :=
       (w0.trans (w2.trans w1)).mono fun _ h => by
         rcases h with e | e | e
@@ -175,9 +192,34 @@ theorem sc_consumed_msg_frameWithA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         · exact Or.inr (Or.inr e)
         · exact Or.inr (Or.inl e)
     obtain ⟨H4, hst4⟩ := consumedRegsKeepA H1 hs1 ht wr
-    exact ⟨time.bv, σ1, hi, H4, hst4, F.sz, hk,
-      (F.wr.trans wr).mono fun _ h => h.imp id (fun e => ⟨hcall, e⟩)⟩
-  · exact (WP.spec_ok _).2 ⟨time.bv, σ1, hi, H1, hs1, F.sz, hk, F.wr.mono fun _ h => Or.inl h⟩
+    have a256 : Aligned (wa t 256#u64) := hal _ (by simp) (by simp)
+    have a264 : Aligned (wa t 264#u64) := hal _ (by simp) (by simp)
+    have a272 : Aligned (wa t 272#u64) := hal _ (by simp) (by simp)
+    have ne : ∀ i j : U64, i.val < 4096 → j.val < 4096 → i.val ≠ j.val → wa t i ≠ wa t j := fun i j hi' hj h e => by
+      have := congrArg UScalar.val e
+      rw [tcb_wadd_val htA hi', tcb_wadd_val htA hj] at this
+      omega
+    have v256 : L.mem s4 (wa t 256#u64) = 0#u64 := by
+      rw [w1.mem_eq a256 (ne _ _ (by simp) (by simp) (by simp)),
+        w2.mem_eq a256 (ne _ _ (by simp) (by simp) (by simp)), e0]
+      exact L.mem_wr_same a256
+    have v272 : L.mem s4 (wa t 272#u64) = time := by
+      rw [w1.mem_eq a272 (ne _ _ (by simp) (by simp) (by simp)), e2]
+      exact L.mem_wr_same a272
+    have v264 : L.mem s4 (wa t 264#u64) = w := by
+      rw [e1]; exact L.mem_wr_same a264
+    refine ⟨time.bv, σ1, hi, H4, hst4, F.sz, hk,
+      (F.wr.trans wr).mono fun _ h => h.imp id (fun e => ⟨hcall, e⟩), fun _ => ⟨v256, ?_, ?_⟩⟩
+    · have e1' : len.bv = natToLen 1 := by
+        rw [show len = 1#u64 from UScalar.eq_of_val_eq (by rw [hlen]; rfl)]; rfl
+      have z0 : (0#u64 : U64).bv &&& Fl4SpecA64.mask Fl4SpecA64.msgLabelBits = 0 := by
+        rw [show (0#u64 : U64).bv = 0#64 from rfl, BitVec.zero_and]; rfl
+      rw [v264, hw, e1', z0]
+    · rw [v272]
+      exact (BitVec.setWidth_eq _).symm
+  · rename_i hcall
+    exact (WP.spec_ok _).2 ⟨time.bv, σ1, hi, H1, hs1, F.sz, hk, F.wr.mono fun _ h => Or.inl h,
+      fun h => absurd h hcall⟩
 
 /-- The legacy Consumed invocation uses the port's cap and conversion. -/
 theorem sc_consumed_msg_frameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
@@ -192,7 +234,7 @@ theorem sc_consumed_msg_frameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
       (∀ u x, σ.kheap (specPtr u) = some (.tcb x) → σ'.kheap (specPtr u) = some (.tcb x)) ∧
       WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ (call = true ∧ ScConsumedRegsA t b)) ⦄ := by
   refine WP.spec_mono (sc_consumed_msg_frameWithA H hst a hc ht call _ _ hmax htu) ?_
-  rintro s' ⟨tm, τ, he, hs, hSt, sz, k, w⟩
+  rintro s' ⟨tm, τ, he, hs, hSt, sz, k, w, _⟩
   rw [returnConsumedWith_eq_l4v] at he
   refine ⟨tm, τ, ?_, hs, hSt, sz, k, w⟩
   change returnConsumed (Z := Unit) (scNameA m sc) σ = _

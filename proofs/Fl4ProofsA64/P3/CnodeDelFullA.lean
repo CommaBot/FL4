@@ -47,10 +47,10 @@ theorem delete_exposedGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   apply WP.spec_bind (finalise_slot_immediate_refinesGA hO hCan H sl hA s a σ G D hW)
   rintro ⟨r1, s1, a1⟩ ⟨σ1, G1, D1, hcd1, hps1, hnul1, hres, hW1⟩
   simp only [uncurry_apply_pair] at D1 hcd1 hps1 hnul1 hres hW1 ⊢
-  rcases hres with ⟨f, rfl, hcl, hclw, hrd, hcz1, hRd1, hWn1⟩ | ⟨rfl, hrd⟩
+  rcases hres with ⟨f, rfl, hcl, hclw, hclu, hrd, hcz1, hRd1, hWn1⟩ | ⟨rfl, hrd⟩
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     have hWx1 : Wx s1 a1 σ1 G1 := hW1
-    apply WP.spec_bind (empty_slot_clA hO H.empty H.post D1 hWx1 hWn1 hA hRd1 hcl hclw)
+    apply WP.spec_bind (empty_slot_clA hO H.empty H.post D1 hWx1 hWn1 hA hRd1 hcl hclw hclu)
     rintro ⟨s2, a2⟩ ⟨σ2, G2, hes, D2, hx2, hoth2, hps2, hcd2, hlt2, hW2⟩
     simp only [uncurry_apply_pair] at hes D2 hx2 hoth2 hps2 hcd2 hlt2 hW2 ⊢
     refine let_pairDA s2 a2 (fun s2 a2 => ok (core.result.Result.Ok (), s2, a2)) _ ?_

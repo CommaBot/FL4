@@ -23,7 +23,7 @@ theorem yield_local_target_of_scAffA {T : Set U64} {s : S}
     L.mem s (affA t) = L.cpu s := by
   rw [H.core_eq ht (fun h => h0 (hsc.symm.trans h)), hsc, hc]
 
-private theorem yieldTcbOffA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+theorem yieldTcbOffA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRN st Z m κ s σ) {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096) :
     ((wa t K).val < (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ (wa t K).val) ∧
       ¬ ScFootA Z.C m σ (wa t K) := by

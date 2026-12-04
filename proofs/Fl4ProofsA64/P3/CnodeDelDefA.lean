@@ -304,6 +304,7 @@ def DefPostGA (Fn : FinFnA) (W Wx Wp : DelWA S A) (Rd : S → A → Fl4SpecA64.S
     (∀ y ∈ OS, y ≠ cslotAddrA sl → ChgOKA st s0 res.2.1 y) ∧
     StrictChgA st OS s0 res.2.1 G0 G' (cslotAddrA sl) ∧
     ((∃ f, res.1 = .Ok f ∧ CleanCapA f.cleanup ∧ CapWfA f.cleanup ∧
+        (∀ i, f.cleanup = .IrqHandler i → ∀ y ∈ OS, y ≠ cslotAddrA sl → capA st res.2.1 y ≠ .IrqHandler i) ∧
         (f.success = false → HomeZA st res.2.1 (cslotAddrA sl)) ∧
         (f.success = true → capA st res.2.1 (cslotAddrA sl) ≠ .Null →
           Rd res.2.1 res.2.2 σ' G' (cslotAddrA sl)) ∧
@@ -388,7 +389,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
     have hacn : ac = Fl4SpecA64.Cap.nullCap := (hace.eq_abs fun _ _ _ e => by cases e).symm
     rw [hacn] at hg
     rw [cap_is_null_nullA]; simp only [bind_ok, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ, G, hDS, hcd, hps, hch, hsc, Or.inl ⟨_, rfl, trivial, trivial, fun h => by simp at h,
+    exact ⟨σ, G, hDS, hcd, hps, hch, hsc, Or.inl ⟨_, rfl, trivial, trivial, (fun _ h => by cases h), fun h => by simp at h,
       fun _ h => absurd hc h, fun _ => hW, htr _ (rd_fin_nullGA hg)⟩, H.wx _ _ _ _ hW⟩
   rw [cap_is_null_neA hcn]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   have hcan : ac ≠ .nullCap := hace.ne_null hcn (hc ▸ hDS.wf hxO)
@@ -402,7 +403,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   rw [hbf1]; simp only [bind_ok]
   have hbf2 : NeedsFinCA c → (bf = true ↔ isFinalCap' ac σ) := fun h => (hbf2a h).trans (isFinalCap'_eqA hace σ).symm
   apply WP.spec_bind (fin_stepA H hDS hW hA hc hcn hg hace hbf2)
-  rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨hrem, hcl, hclw, σ1, G1, ⟨d, hd, hfc⟩, D1, hx1, hch1, hWF, hRd1, hRz1⟩
+  rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨hrem, hcl, hclw, σ1, G1, ⟨d, hd, hfc⟩, D1, hx1, hch1, hWF, hRd1, hRz1, hirq1⟩
   try simp only [uncurry_apply_pair] at hrem hcl hclw hx1 hch1 hWF hRd1 hRz1 hfc D1 ⊢
   try dsimp only at hrem hcl hclw hx1 hch1 hWF hRd1 hRz1 hfc D1 ⊢
   have hdd : d = decide (isFinalCap' ac σ) := Bool.eq_iff_iff.2 (hd.trans decide_eq_true_iff.symm)
@@ -419,7 +420,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   · have hN' : rem = .Null := hrem.trans hN
     subst hN'
     simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hch1', hsc1, Or.inl ⟨_, rfl, hcl, hclw,
+    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hch1', hsc1, Or.inl ⟨_, rfl, hcl, hclw, hirq1,
       fun h => by simp at h, fun _ _ => hRd1 (Or.inl rfl),
       fun h => h.elim (fun e => by simp at e) (fun e => absurd (hx1.symm.trans e) hcn),
       htr _ (rd_fin_removableGA hg hcan hfc' trivial)⟩, hWF.2 (Or.inl rfl)⟩
@@ -435,7 +436,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   · rw [if_pos hb]
     simp only [WP.spec_ok]
     have hrmv : n.val = 0 ∨ (n.val = 1 ∧ p = cslotAddrA sl) := hrmv'.1 (hrmS.1 hb)
-    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hch1', hsc1, Or.inl ⟨_, rfl, hcl, hclw,
+    exact ⟨σ1, G1, D1, le_trans hcd1 hcd, le_trans hps1 hps, hch1', hsc1, Or.inl ⟨_, rfl, hcl, hclw, hirq1,
       fun h => by simp at h, fun _ _ => hRd1 (Or.inr ⟨p, zt, n, rfl, hrmv⟩),
       fun h => h.elim (fun e => by simp at e) (fun e => absurd (hx1.symm.trans e) hcn),
       htr _ (rd_fin_removableGA hg hcan hfc' (hrmv'.2 hrmv))⟩, hWF.2 (Or.inr ⟨p, zt, n, rfl, hrmv⟩)⟩
@@ -470,9 +471,9 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
     · exact absurd ⟨p, zt, m, by rw [hx1, hq]⟩ hnz
   apply WP.spec_bind (set_zombie_sA hO D1 hA hcanp hwfz hzok (by rw [hx1]; exact hRk) (by rw [hx1]; exact hpc)
     (by rw [hx1]; exact hcls) (hu.imp_right fun ⟨n0, h⟩ => ⟨n0, by rw [hx1]; exact h⟩))
-  rintro s2 ⟨hwp, cx, co, σ2, hset, hSS2, D2⟩
+  rintro s2 ⟨hwp, cx, co, σ2, hset, hSS2, D2, hZm⟩
   have hW2 : W s2 a1 σ2 G1 := H.zomb s1 s2 a1 σ1 σ2 G1 sl p zt n hW1
-    (fun q hq => hRz1 q (hx1.symm.trans hq) p zt n rfl) hshape hnz D1 D2 hwp hSS2 hset hA hxn1 cx co
+    (fun q hq => hRz1 q (hx1.symm.trans hq) p zt n rfl) hshape hnz D1 D2 hwp hSS2 hset hA hxn1 cx co hZm
   have hps2 : psiDA st s2 G1 ≤ psiDA st s1 G1 := by
     refine psiDA_le D1.lk D2.lk (fun y hy h => ?_) (fun y hy _ hh => ?_)
     · by_cases e : y = cslotAddrA sl
@@ -503,7 +504,8 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   · rw [if_pos (decide_eq_true hpx)]
     simp only [WP.spec_ok]
     exact ⟨σ2, G1, D2, le_trans hcd1 hcd, le_trans hps2 (le_trans hps1 hps), hch2, hsc2,
-      Or.inl ⟨_, rfl, hcl, hclw, fun _ => ⟨zt, n, by rw [cx, hpx]⟩, fun h => by simp at h, fun _ => hW2,
+      Or.inl ⟨_, rfl, hcl, hclw,
+        fun i hi y hy hne => by rw [co y hy hne]; exact hirq1 i hi y hy hne, fun _ => ⟨zt, n, by rw [cx, hpx]⟩, fun h => by simp at h, fun _ => hW2,
         htr _ (rd_fin_cyclicGA hg hcan hfc' hnrm (hcyS.2 hpx) hset)⟩, H.wx _ _ _ _ hW2⟩
   rw [if_neg (by simp [hpx])]
   -- swap the zombie into its first slot
@@ -517,7 +519,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   have hsw := cap_swap_for_delete_hsA hO D2 (sa := homeSlA p zt) hzok.absSlot hA hne' hxn2 hs1 hsl
   rw [hzok.addr] at hsw
   apply WP.spec_bind hsw
-  rintro s3 ⟨hw3, hcap3, σ3, hsw3, hSS3, D3⟩
+  rintro s3 ⟨hw3, hcap3, σ3, hsw3, hSS3, D3, hSw⟩
   have hcap3' : ∀ y ∈ OS, capA st s3 y = if y = cslotAddrA sl then capA st s2 p
       else if y = p then capA st s2 (cslotAddrA sl) else capA st s2 y :=
     fun y hy => (hcap3 y hy).trans (swp_capA hpx (capA st s2) y)
@@ -527,7 +529,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   obtain ⟨hlt3, hcd3⟩ := psi_swapA D2.lk D3.lk hcap3' hxO hpx cx hnh
   have hn1 : 1 ≤ n.val := by
     by_contra h; exact hrmv (Or.inl (by omega))
-  have hW3 := H.swap s2 s3 a1 σ2 σ3 G1 sl p zt n hW2 hn1 D2 D3 hw3 hSS3 hsw3 hA cx hpx hcap3'
+  have hW3 := H.swap s2 s3 a1 σ2 σ3 G1 sl p zt n hW2 hn1 D2 D3 hw3 hSS3 hsw3 hA cx hpx hcap3' hSw
   have hsc3 : StrictChgA st OS s0 s3 G0 (swGA G1 p (cslotAddrA sl)) (cslotAddrA sl) :=
     hsc2.trans (StrictChgA.of_lt hlt3) (le_trans hps2 (le_trans hps1 hps)) hlt3.le
   have hch3 : ∀ y ∈ OS, y ≠ cslotAddrA sl → ChgOKA st s2 s3 y := by

@@ -78,6 +78,12 @@ theorem completeScYielderWith_eq_l4vA (p : ObjRef) :
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
+/-- The yielder after the reply: `X0` the zero badge, `X1` the one-word message info, `X2` the consumed time, and
+no yield target. -/
+def yieldDoneA (x : Tcb) (d : Data) : Tcb :=
+  { yieldRegA (yieldRegA (yieldRegA x badge_register 0) .x2 d) msg_info_register
+      (messageInfoToData ⟨natToLen 1, 0, 0, 0⟩) with tcbYieldTo := none }
+
 /-- At a live previous yielder, the reply only extends the scheduler's
 write footprint by that TCB's X0, X1 and X2 and its own yield word. -/
 theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
@@ -98,7 +104,13 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
       (∀ y n, σ.kheap (scNameA m sc) = some (.schedContext y n) →
         ∃ y', σ'.kheap (scNameA m sc) = some (.schedContext y' n) ∧ y'.scTcb = y.scTcb ∧ y'.scYieldFrom = none) ∧
       WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA yf b ∨ b = yieldA yf) ∧
-      completeYieldToWith (Z := Unit) cap toUs (specPtr yf) σ = ({((), σ')}, False)
+      completeYieldToWith (Z := Unit) cap toUs (specPtr yf) σ = ({((), σ')}, False) ∧
+      (∀ q, q ≠ scNameA m sc → q ≠ specPtr yf → σ'.kheap q = σ.kheap q) ∧
+      (∃ d : Data, (∀ x, σ.kheap (specPtr yf) = some (.tcb x) →
+          σ'.kheap (specPtr yf) = some (.tcb (yieldDoneA x d))) ∧
+        L.mem r.1 (wa yf 256#u64) = 0#u64 ∧
+        (L.mem r.1 (wa yf 264#u64)).bv = messageInfoToData ⟨natToLen 1, 0, 0, 0⟩ ∧
+        (L.mem r.1 (wa yf 272#u64)).bv = d)
     ⦄ := by
   let p := scNameA m sc
   let q := specPtr yf
@@ -128,7 +140,7 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [eq_of_spec_fd (obj.Tcb.yield_to.spec s yf), bind_ok, hyt, if_pos (bne_iff_ne.2 hcn)]
   refine WP.spec_bind (sc_consumed_msg_frameWithA H hst a hc ht true cap toUs hmax htu) ?_
-  rintro s1 ⟨time, σc, hret, H1, S1, hz1, ht1, W1⟩
+  rintro s1 ⟨time, σc, hret, H1, S1, hz1, ht1, W1, V1⟩
   change returnConsumedWith (Z := Unit) cap toUs p σ = _ at hret
   rw [hinv] at hret
   have eqpost := Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hret))
@@ -208,7 +220,37 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     change (((schedContextUpdateConsumedWith cap toUs p >>= fun c => replyFromKernel q (0, wordsFromTime c)) >>= _) σ) = _
     rw [nd_bind_assocSc, nd_bind_oneSc hup, nd_bind_oneSc hreply]
     exact cancel
-  refine ⟨rfl, σ3, ?_, H3, S3, M3, Y3, (hz1.trans sz2).trans hz3, rfl, rfl, ?_, ?_, ?_, he⟩
+  have far : ∀ r, r ≠ p → r ≠ q → σ3.kheap r = σ.kheap r := fun r hp' hq' => by
+    change (updKSc (updKSc σ2 p (.schedContext {y' with scYieldFrom := none} n))
+      q (.tcb {z with tcbYieldTo := none})).kheap r = _
+    simp only [σ2, σ1, updKSc_kheap, Function.update_of_ne hq', Function.update_of_ne hp']
+  have done : ∀ x0, σ.kheap q = some (.tcb x0) → σ3.kheap q = some (.tcb (yieldDoneA x0 (ucast 64 tm))) := by
+    intro x0 h0
+    rw [hx] at h0
+    cases h0
+    exact updKSc_same _ _ _
+  have regs : ∀ K : U64, K = 256#u64 ∨ K = 264#u64 ∨ K = 272#u64 →
+      L.mem (L.wr (L.wr s1 (scYieldFromA sc) (if false then yf else 0#u64)) (yieldA yf) (if false then sc else 0#u64))
+        (wa yf K) = L.mem s1 (wa yf K) := by
+    intro K hK
+    have htA := H.core.tcbs yf ht
+    have hb : K.val < 4096 := by rcases hK with rfl | rfl | rfl <;> decide
+    have h8 : K.val % 8 = 0 := by rcases hK with rfl | rfl | rfl <;> decide
+    refine W3.mem_eq (field_aligned htA hb h8) ?_
+    rintro (h | h)
+    · obtain ⟨hks, hsc'⟩ := yieldTcbOffA H2.toSchedSRN ht hb
+      refine not_mwrA hsc' (fun u hu => ?_) hks h
+      have field {k : U64} (hk4 : k.val < 4096) (hne' : K.val ≠ k.val) :
+          wa yf K ≠ wa u k := field_ne htA (H.core.tcbs u hu) hb hk4 (fun _ => hne')
+      refine ⟨field (by decide) ?_, field (by decide) ?_, field (by decide) ?_, field (by decide) ?_⟩ <;>
+        rcases hK with rfl | rfl | rfl <;> decide
+    · exact field_ne htA htA hb (K2 := 3472#u64) (by decide) (fun _ => by rcases hK with rfl | rfl | rfl <;> decide) h
+  obtain ⟨v256, v264, v272⟩ := V1 rfl
+  refine ⟨rfl, σ3, ?_, H3, S3, M3, Y3, (hz1.trans sz2).trans hz3, rfl, rfl, ?_, ?_, ?_, he, far, ucast 64 tm, done,
+    (regs _ (Or.inl rfl)).trans v256,
+    (congrArg (fun w : U64 => w.bv) (regs _ (Or.inr (Or.inl rfl)))).trans v264,
+    (congrArg (fun w : U64 => w.bv) (regs _ (Or.inr (Or.inr rfl)))).trans (v272.trans (show ucast 64 time = ucast 64 tm by
+      simpa [wordsFromTime] using eqpost.1.symm))⟩
   · unfold completeScYielderWithA
     rw [nd_bind_oneSc (getScYieldFrom_eqA hk), hYF, NonDet.when, if_pos (by simp)]
     rw [show the (some q) = q from rfl, nd_bind_oneSc he, nd_bind_oneSc (getScYieldFrom_eqA he3)]
