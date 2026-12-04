@@ -1917,3 +1917,5 @@ import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.Stage3SigWakeRecA
+import Fl4ProofsA64.P3.Stage3SigBoundCancelA
+import Fl4ProofsA64.P3.Stage3SigBoundRecA
