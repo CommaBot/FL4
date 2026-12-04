@@ -1915,6 +1915,7 @@ import Fl4ProofsA64.P3.Stage3SigWakeFoot2A
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
 import Fl4ProofsA64.P3.MachKeepA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
+import Fl4ProofsA64.P3.Stage3FrontPinA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
 import Fl4ProofsA64.P3.Stage3ReplyOneA

@@ -3,9 +3,13 @@ P3 (aarch64, A64-P3 Lift 1, T3 dispatch): **the cache-maintenance dispatch group
 VSpace-root, Stage-2 root and frame flushes (`P3/Stage3LiftFlushA`).
 
 Named premises: [P] `ArchKeepsA`, `S2IpaE` (Stage-2 and frame constructors).
+
+Pinning: each constructor's extra caps and message words are the front end's (`FrontPinA`); the spec decode's
+`CapRef` argument is `[]` (the cache-maintenance decoders do not read it).
 -/
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3FrontPinA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -39,9 +43,11 @@ inductive FlScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       (extra : Aeneas.Std.Array obj.Slot 3#usize) (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
       (args : List U64) (hlen : length.val = args.length)
       (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-      (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
+      (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (mi : Fl4SpecA64.MessageInfo) (c : Fl4SpecA64.Cap)
+      (buffer : Option Fl4SpecA64.ObjRef)
+      (hF : FrontPinA Z.th σ (cslotAddrA cte) mi cte c exs buffer (args.map UScalar.bv)) :
       FlScopeA AR Z OS ar s a σ lbl length (cslotAddrA cte) blk call don fp buf extra
-        (FlushOutA σ ((fl4ArchDecodeInvocation (Z := Unit) call (fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
+        (FlushOutA σ ((fl4ArchDecodeInvocation (Z := Unit) call (fl4LabelOf lbl.bv) (args.map UScalar.bv) [] cte
           (.pageTableCap (specPtr ptr) .vsRootPtT (mapDataA mp asid 0#u64)) exs).run σ))
   | s2Root
       (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
@@ -51,9 +57,11 @@ inductive FlScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       (extra : Aeneas.Std.Array obj.Slot 3#usize) (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
       (args : List U64) (hlen : length.val = args.length)
       (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-      (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
+      (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (mi : Fl4SpecA64.MessageInfo) (c : Fl4SpecA64.Cap)
+      (buffer : Option Fl4SpecA64.ObjRef)
+      (hF : FrontPinA Z.th σ (cslotAddrA cte) mi cte c exs buffer (args.map UScalar.bv)) :
       FlScopeA AR Z OS ar s a σ lbl length (cslotAddrA cte) blk call don fp buf extra
-        (FlushOutA σ ((fl4ArchDecodeInvocation (Z := Unit) call (fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
+        (FlushOutA σ ((fl4ArchDecodeInvocation (Z := Unit) call (fl4LabelOf lbl.bv) (args.map UScalar.bv) [] cte
           (.ext (.stage2VSpaceCap (specPtr ptr) (asidDataA mp asid))) exs).run σ))
   | frame
       (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
@@ -64,10 +72,12 @@ inductive FlScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       (args : List U64) (hlen : length.val = args.length)
       (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
       (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
-      (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
-      (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst)) :
+      (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
+      (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst)) (mi : Fl4SpecA64.MessageInfo) (c : Fl4SpecA64.Cap)
+      (buffer : Option Fl4SpecA64.ObjRef)
+      (hF : FrontPinA Z.th σ (cslotAddrA cte) mi cte c exs buffer (args.map UScalar.bv)) :
       FlScopeA AR Z OS ar s a σ lbl length (cslotAddrA cte) blk call don fp buf extra
-        (FlushOutA σ ((fl4ArchDecodeInvocation (Z := Unit) call (fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
+        (FlushOutA σ ((fl4ArchDecodeInvocation (Z := Unit) call (fl4LabelOf lbl.bv) (args.map UScalar.bv) [] cte
           (absFrameE e (specPtr fpa) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ))
 
 variable {st}
@@ -100,26 +110,25 @@ theorem FlScopeA.sound
     (h : FlScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
     DispPostA st AR ar nA s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
-  | vsRoot K cte hab hcov ptr asid mp hcap lbl length buf hl blk call don fp extra hext args hlen hargs xSlot exs =>
+  | vsRoot K cte hab hcov ptr asid mp hcap lbl length buf hl blk call don fp extra hext args hlen hargs exs =>
     refine FlushPostA.dispA (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
       (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack) (κ := κ) (n := n) (Z := Z) (OS := OS) ?_
     rw [hcap]
     exact J.vsFlushA K cte hab hcov ptr asid mp hcap lbl len buf hl blk call don fp extra hext args hlen hargs
-      xSlot exs
-  | s2Root K hIpa cte hab hcov ptr asid va mp hcap lbl length buf blk call don fp extra hext args hlen hargs xSlot
-      exs =>
+      [] exs
+  | s2Root K hIpa cte hab hcov ptr asid va mp hcap lbl length buf blk call don fp extra hext args hlen hargs exs =>
     refine FlushPostA.dispA (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
       (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack) (κ := κ) (n := n) (Z := Z) (OS := OS) ?_
     rw [hcap]
     exact J.s2FlushA K hIpa cte hab hcov ptr asid va mp hcap lbl len buf blk call don fp extra hext args hlen
-      hargs xSlot exs
+      hargs [] exs
   | frame K hIpa cte hab hcov fpa rt asid va sz dev mp e hcap lbl length buf hl blk call don fp extra hext args hlen
-      hargs x0 hx0 xSlot exs hex =>
+      hargs x0 hx0 exs hex =>
     refine FlushPostA.dispA (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
       (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack) (κ := κ) (n := n) (Z := Z) (OS := OS) ?_
     rw [hcap]
     exact J.frFlushA K hIpa cte hab hcov fpa rt asid va sz dev mp e hcap lbl len buf hl blk call don fp extra hext
-      args hlen hargs x0 hx0 xSlot exs hex
+      args hlen hargs x0 hx0 [] exs hex
 
 end
 

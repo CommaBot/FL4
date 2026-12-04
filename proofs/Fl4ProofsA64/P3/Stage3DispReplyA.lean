@@ -3,10 +3,14 @@ P3 (aarch64, A64-P3 Lift 1a, T3 dispatch): **the one-word-reply dispatch group**
 `ARMPageGetAddress` (`P3/Stage3LiftGetAddrA`) and `ARMPageTestAndClearAccessed` (`P3/Stage3LiftTestClearA`).
 
 Named premises: those of `getAddrA` and `testClearA` ([P] `ArchKeepsA` for the latter).
+
+Pinning: `testClear`'s message words and extra caps are the front end's (`FrontPinA`); the spec decode's `CapRef`
+argument is `[]`.
 -/
 import Fl4ProofsA64.P3.Stage3LiftGetAddrA
 import Fl4ProofsA64.P3.Stage3LiftTestClearA
 import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3FrontPinA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -53,10 +57,12 @@ inductive ReplyScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) 
       (hcap : capA st s (cslotAddrA cte) = .Frame fpa sz rt dev mp e asid va)
       (len buf : U64) (blk call don fp : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize)
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-      (args : List U64) (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
+      (args : List U64) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (mi : Fl4SpecA64.MessageInfo)
+      (c : Fl4SpecA64.Cap) (buffer : Option Fl4SpecA64.ObjRef)
+      (hF : FrontPinA Z.th σ (cslotAddrA cte) mi cte c exs buffer (args.map UScalar.bv)) :
       ReplyScopeA AR Z OS ar s σ fl4_abi.label.ARMPageTestAndClearAccessed len (cslotAddrA cte) blk call don fp buf
         extra (TestClearOutA σ call (specPtr fpa) ((fl4ArchDecodeInvocation (Z := Unit) call
-          (.ext .armPageTestAndClearAccessed) (args.map UScalar.bv) xSlot cte
+          (.ext .armPageTestAndClearAccessed) (args.map UScalar.bv) [] cte
           (absFrameE e (specPtr fpa) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ))
 
 variable {st}
@@ -80,10 +86,10 @@ theorem ReplyScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
         [] [] [])
     refine ⟨r, s', a', σ3, ?_, ⟨x, σ2, w, hx, hp, hr⟩, A64RelS3.ofJ J2⟩
     rw [hcap]; exact eq
-  | testClear K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext hSC args xSlot exs =>
+  | testClear K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext hSC args exs =>
     obtain ⟨⟨r, s', a'⟩, eq, h⟩ := spec_existsA
       (J.testClearA hA hM hPl hfm K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext
-        hSC args xSlot exs)
+        hSC args [] exs)
     rcases h with ⟨er, he⟩ | ⟨hD, -, x, σ2, σ3, w, hx, -, hp, hr, Q, Rl, J2⟩
     · simp only [Prod.mk.injEq] at er
       refine ⟨r, s', a', σ, by rw [hcap]; exact eq, Or.inl ⟨rfl, he⟩, ?_⟩
