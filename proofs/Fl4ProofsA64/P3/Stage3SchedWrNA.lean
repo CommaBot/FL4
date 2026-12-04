@@ -190,6 +190,17 @@ theorem JStage3A.dom_offStepNA {b : U64} (hd : DomW (L.ksb s) b) :
     unfold DomW at hd
     omega
 
+/-- (record edit B2) The current core's IPI-pair words are not written (widened write set). -/
+theorem JStage3A.ipi_offStepNA {o : U64} (ho : o.val = 120 ∨ o.val = 128) :
+    ¬ SchedStepNWA (st := st) N E Rp Z m σ s (L.nodeAt s (L.cpu s) o) := by
+  intro hw
+  rcases hw with hw | hw
+  · exact J.ipi_offStepA ho hw
+  · have hksz : ksSizeA = 788736 := rfl
+    obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+    have := J.ipc_ksA hw
+    omega
+
 /-- `OSKeep` across a scheduler step that may write IPC objects. -/
 theorem JStage3A.osKeep_stepNA {s' : S} (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) :
     OSKeep st OS s s' := by
@@ -219,6 +230,8 @@ structure XOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (s : S) (X : U64 → Prop
   vcw : ∀ v ∈ Z.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → ¬ X (wa v o)
   /-- (record edit #8b-B1) The domain-schedule words. -/
   dom : ∀ b, DomW (L.ksb s) b → ¬ X b
+  /-- (record edit B2) The current core's IPI-pair words. -/
+  ipi : ∀ o : U64, (o.val = 120 ∨ o.val = 128) → ¬ X (L.nodeAt s (L.cpu s) o)
 
 set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across a scheduler or IPC-object step that may also write words `X`** off the footprint (`XOffA`),
@@ -587,6 +600,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
       domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb fun h => h.elim (J.dom_offStepNA hd) (XO.dom b hd))
+      ipiZero := J.ipiKeepOf w fun o ho h => h.elim (J.ipi_offStepNA ho) (XO.ipi o ho)
       bufVs := by
         have e := (utVsPt_keepA J.sys.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_ (hXvs b hb)
@@ -689,7 +703,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := fun _ _ _ _ _ h => h) J
     (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
-      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h⟩
+      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
     (fun _ _ h => h) bufAl
     (w.mono fun _ h => Or.inl h) HS SSz Qk (fun x _ => by rw [hum]) har hcurOf sys sq poolOff sr scCov ep ntfn reply
     bufCover idleNoFault mcp yieldRel sinv sidle runVcpu blkQ j5 j7

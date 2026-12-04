@@ -67,6 +67,7 @@ theorem scConsumed_localA (hA : P0.ArchTotal ar)
     (htu : ∀ v, ar.ticks_to_us a1 v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (ht : obj.Sc.tcb st sc s = ok target)
     (he : (if target != 0#u64 then smp.remote_tcb_stall st ar s a target else ok (s, a)) = ok (s1, a1))
+    (hq : target != 0#u64 → smp.remote_tcb_stall st ar s a target = ok (s, a))
     (hcur : sched.cur_thread st s1 = ok ct)
     {block call donate : Bool} {extra : Array obj.Slot 3#usize} {label : Data}
     (hl : genInvocationType label = .schedContextConsumed) (caps : List Cap) :
@@ -78,7 +79,7 @@ theorem scConsumed_localA (hA : P0.ArchTotal ar)
           obj.Tcb.state st ct s' = ok sched.TS_RUNNING)
         block call donate (.invokeSchedContext (.invokeSchedContextConsumed (scNameA m sc))) σ ⦄ := by
   apply sc_local_performA
-  refine WP.spec_mono (sc_decode_consumed_callA hA H hst hc hct hkc hr hmax htu ht he hcur call extra hl caps) ?_
+  refine WP.spec_mono (sc_decode_consumed_callA hA H hst hc hct hkc hr hmax htu ht he hq hcur call extra hl caps) ?_
   rintro r ⟨hr', ha, tm, σ2, σ3, σ4, _, pre, inv, run, H4, states, _⟩
   refine ⟨hr', σ2, σ3, wordsFromTime tm, by rw [ctEq]; exact pre, ?_, ha, σ4, run, H4, states,
     (scEarlyReplyGuardA (σ := σ3) hct states ?_).1⟩

@@ -110,7 +110,7 @@ theorem bind_enqueueA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ 
         exact field_qfoot H.core.tcbs
           (fun q hq => (List.mem_cons.1 hq).elim (fun e => e.symm ▸ ht)
             (H.core.memT (H.core.aff t ht) (H.core.prio t ht)))
-          (H.core.nodes _ (H.core.aff t ht)) (H.core.nodes _ H.sch.cpuCs) ht w
+          (H.core.nodes _ (H.core.aff t ht)) (H.core.nodes _ H.sch.cpuCs) ht (w.mono fun _ h => h.toQFoot)
           hu (by simp) (by simp) (by simp) (by simp)
     refine WP.spec_mono (reschedule_required_refinesA H1 hst1) ?_
     rintro s2 ⟨σ2, Q', hres, hk2, -, w2, H2⟩

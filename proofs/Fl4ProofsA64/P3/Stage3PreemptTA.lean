@@ -899,6 +899,11 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rintro b (e | e) <;> rw [e]
     · rw [tv, hnb]; omega
     · rw [cv, hnb]; omega
+  have inKsS : ∀ b : U64, (b = tA ∨ b = cA) → (L.ksb s).val + 223488 ≤ b.val ∧ b.val < (L.ksb s).val + 772352 ∧
+      (b.val - (L.ksb s).val - 223488) % 4288 ≠ 120 ∧ (b.val - (L.ksb s).val - 223488) % 4288 ≠ 128 := by
+    rintro b (e | e) <;> rw [e]
+    · rw [tv, hnb]; omega
+    · rw [cv, hnb]; omega
   have offT : ∀ b : U64, (b = tA ∨ b = cA) → ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val := by
     intro b hb t ht
     have d := nd.disj t ht
@@ -913,7 +918,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rcases J.ko.1 q k hq ne with g' | g' <;> omega
   have offW : ∀ b : U64, Aligned b → ¬ (b = tA ∨ b = cA) → L.mem s' b = L.mem s b := fun b hb n => hw.mem_eq hb n
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKs b hb)))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKsS b hb)))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have tcbK : ∀ t ∈ Z.T, ∀ b : U64, Aligned b → t.val ≤ b.val → b.val < t.val + 4096 → L.mem s' b = L.mem s b := by
     intro t ht b hb h1 h2

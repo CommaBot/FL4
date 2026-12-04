@@ -63,6 +63,7 @@ theorem JStage3TA.scFoot_heapPA {b : U64} (h : ScFootA Z.C m σ b) :
   have := (J.scSize c hc x k hk).1
   exact Nat.add_le_add_left (Nat.pow_le_pow_right (by decide) this) _
 
+omit [J7PpA st J7] in
 /-- A word of a heap object that is no state-block `other` region is off the 128 nodes. -/
 theorem JStage3TA.heap_offNodesPA {p b : U64} {k : HKind} (hp : H p = some k) (h1 : p.val ≤ b.val)
     (h2 : b.val < p.val + 2 ^ k.bits) :
@@ -286,6 +287,43 @@ theorem JStage3TA.dom_offStepA {b : U64} (hd : DomW (L.ksb s) b) : ¬ SchedStepW
   · unfold SKsA at h; omega
   · have := J.sr.tcb_ks ht
     omega
+
+/-- (record edit B2) The current core's IPI-pair words are not written. -/
+theorem JStage3TA.ipi_offStepA {o : U64} (ho : o.val = 120 ∨ o.val = 128) :
+    ¬ SchedStepWA (st := st) Z m σ s (L.nodeAt s (L.cpu s) o) := by
+  intro hw
+  have hksz : ksSizeA = 788736 := rfl
+  obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+  rcases stepW_casesA J.sr.toSchedSRN hw with h | h | ⟨t, ht, t1, t2, -⟩
+  · obtain ⟨c, hc, x, n', hx, ha⟩ := h
+    have := (J.sr.scp.out c hc x n' hx _ ha).2
+    omega
+  · unfold SKsA at h; omega
+  · have := J.sr.tcb_ks ht
+    omega
+
+/-- (record edit B2) An IPI-pair word is no cap-slot word. -/
+theorem JStage3TA.ipi_capwA {o : U64} (ho : o.val = 120 ∨ o.val = 128)
+    (h : W7.CapW H.tcbs {b | InOS OS b} ∅ (L.nodeAt s (L.cpu s) o)) : False := by
+  obtain ⟨Q, R', q⟩ := J.ent.bxi.1
+  have hal : Aligned (L.nodeAt s (L.cpu s) o) := nodeAt_aligned (J.sr.core.nodes _ J.sr.sch.cpuCs) (by omega) (by omega)
+  exact capw_ne_node q (os_capw J.ent.os hal h) J.sr.sch.cpuCs (show o.val < 4288 by omega) rfl
+
+omit [J7PpA st J7] in
+/-- (record edit B2) An IPI-pair word is no word of a heap object. -/
+theorem JStage3TA.ipi_omegaA {o : U64} (ho : o.val = 120 ∨ o.val = 128)
+    (hΩ : L.nodeAt s (L.cpu s) o ∈ H.omega) : False := by
+  obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+  obtain ⟨-, p, k, hp, -, hin⟩ := hΩ
+  exact J.heap_offNodesPA hp hin.1 hin.2 (by omega)
+
+omit [J7PpA st J7] in
+/-- (record edit B2) **`ipiZero` across a write off the IPI-pair words.** -/
+theorem JStage3TA.ipiKeepOf {s' : S} {W : U64 → Prop} (w : WritesIn st s s' W)
+    (hW : ∀ o : U64, (o.val = 120 ∨ o.val = 128) → ¬ W (L.nodeAt s (L.cpu s) o)) :
+    Sched.SilentScheduleIpiA (st := st) s' :=
+  J.ipiZero.keepW w.1 w.2.1 fun o ho =>
+    w.mem_eq (nodeAt_aligned (J.sr.core.nodes _ J.sr.sch.cpuCs) (by omega) (by omega)) (hW o ho)
 
 end offTA
 
@@ -621,6 +659,7 @@ theorem JStage3TA.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
       domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb (J.dom_offStepA hd))
+      ipiZero := J.ipiKeepOf w fun o ho => J.ipi_offStepA ho
       bufVs := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_

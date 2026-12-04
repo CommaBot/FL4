@@ -93,7 +93,7 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       σ'.kheap = σ.kheap → WritesIn st s s' (SWrA (st := st) Z s) → R s' a σ')
     (afterPostpone : ∀ s' σ' R', SchedSRA st { Z with R := R' } m κ s' σ' →
       σ'.kheap = σ.kheap → specPtr t ∈ σ'.releaseQueue →
-      WritesIn st s s' (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+      WritesIn st s s' (fun b => L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
         b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) → R s' a σ')
     (timeout : ∀ sc y n (badge : U64), L.mem s (scA t) = sc → sc ≠ 0#u64 →
       σ.kheap (scNameA m sc) = some (.schedContext y n) → badge.bv = y.scBadge →

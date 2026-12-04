@@ -395,7 +395,7 @@ theorem possible_switch_to_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U
         intro w hw'; rcases List.mem_cons.1 hw' with rfl | hw'
         · exact ht
         · exact H.core.memT hc hp hw'
-      have := node_qfoot hT hW (H.core.nodes _ hc) (H.core.nodes _ H.sch.cpuCs) ht hw (H.core.nodes _ H.sch.cpuCs)
+      have := node_qfoot hT hW (H.core.nodes _ hc) (H.core.nodes _ H.sch.cpuCs) ht (hw.mono fun _ h => h.toQFoot) (H.core.nodes _ H.sch.cpuCs)
         (o := layout.node.SCHED_ACTION) (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])
         (fun _ => show ¬ 136 ≤ layout.node.SCHED_ACTION.val by simp [layout.node.SCHED_ACTION])
         (fun _ => by simp [layout.node.SCHED_ACTION])

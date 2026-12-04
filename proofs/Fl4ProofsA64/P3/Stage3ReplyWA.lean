@@ -119,7 +119,7 @@ theorem replySWrA_wA {σ : Fl4SpecA64.State Unit} {s : S} {b : U64} (h : SWrA (s
 /-- The release-queue footprint of a postponed receiver (and the reprogram word) is in `SWrA`. -/
 theorem replyPostponeW_wA {κ : U64 → U64} {σ : Fl4SpecA64.State Unit} {s : S} (H : SchedSRN st Z m κ s σ)
     {t : U64} (ht : t ∈ Z.T) {b : U64}
-    (h : L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :
+    (h : L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :
     ReplyW (st := st) N E R Bf Z m σ s b := by
   refine replySWrA_wA ?_
   rcases h with h | rfl

@@ -157,6 +157,7 @@ theorem utZeroSpec_stageA
           pin := fun bp h => J.bufOff.pin bp (sub h) }
       curVcpuNone := J.curVcpuNone
       domOK := { J.domOK with }
+      ipiZero := J.ipiZero
       ipcSorted := J.ipcSorted
       activeReplyScs := J.activeReplyScs
       bufVs := fun b hb => J.bufVs b (bw b hb)

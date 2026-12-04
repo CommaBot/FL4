@@ -726,6 +726,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := boot_actRepA hL hK
       domOK := Sched.boot_ndOKA (r := r) (now := now) (mt := mt) (by rw [hk]; norm_num) (by rw [hk])
+      ipiZero := Sched.boot_ipiZeroA (r := r) (now := now) (mt := mt) (by rw [hk]; norm_num) (by norm_num)
       bufVs := fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)
       j5 := h5
       j7 := h7
@@ -1032,6 +1033,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := (w1_actRepA (now := now) (mt := mt) (sl := sl) hL hK P)
       domOK := { Sched.w1_ndOKA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by rw [hk]) with }
+      ipiZero := Sched.w1_ipiZeroA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by norm_num)
       bufVs := w1_bufVsA P
       j5 := h5
       j7 := h7
