@@ -68,7 +68,8 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none) (hsdSc : rep ≠ none → ∃ sc, xs.tcbSchedContext = some sc)
+    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none) (hsdSc : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none → ∃ sc, xs.tcbSchedContext = some sc)
     (hBt : BoundActive (specPtr t) σ) (hts : specPtr t ≠ specPtr sd)
     (hcase : XferCaseA xs dd.senderCanGrant)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
@@ -161,7 +162,7 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
       subst hr
       obtain ⟨yt, hyt, eyt⟩ := hK1.tcbScA hkt
       obtain ⟨ys, hys, eys⟩ := hK1.tcbScA hks
-      obtain ⟨sc, hsc⟩ := hsdSc hg.2
+      obtain ⟨sc, hsc⟩ := hsdSc hcf hg.1 hg.2
       have hAct : ActTcbA s1 (specPtr sd) :=
         hFB.2 (specPtr sd) (List.mem_cons_self) ys sc hys (by rw [eys]; exact hsc)
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',

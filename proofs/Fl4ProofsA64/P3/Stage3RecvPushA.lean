@@ -407,7 +407,7 @@ theorem JSyscallA.recvPushA
     BoundActive.ofAct (ct ▸ ((SchedValidA.toFIA J.schedValid).1.act J.act (by rw [ct]; exact hidle)).1)
   have sv : SchedValidA σ2 :=
     recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hal (some (specPtr rr)) hsst (fun _ => htsc)
-      (fun _ => Option.ne_none_iff_exists'.1 hssc) hBt hts hX J.schedValid J.toJStage3A.rqDomPrioA _ hmem
+      (fun _ _ _ => Option.ne_none_iff_exists'.1 hssc) hBt hts hX J.schedValid J.toJStage3A.rqDomPrioA _ hmem
   obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hal (some (specPtr rr)) hsst
     (fun _ => htsc) hX J.schedValid J.toJStage3A.rqDomPrioA (fun u e => by rw [J.act] at e; cases e) _ hmem
   have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hal (some (specPtr rr)) hsst hX _ hmem

@@ -157,7 +157,7 @@ theorem receive_from_senderCont2A (hO : SchedOpsEA st T E R Bf SR)
 
 open Fl4SpecA64 in
 /-- **The narrow write set of `receive_from_sender`** without a reply push (module docstring): a non-call sender
-without a fault, or a call / faulted sender and `rv = 0`. -/
+without a fault, or a call / faulted sender and `rv = 0` or no grant and no grant-reply. -/
 theorem receive_from_sender_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
@@ -177,7 +177,8 @@ theorem receive_from_sender_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFoot
       ∃ f, xs.tcbFault = some f ∧ FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f)
     (hbr : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
       (dd.senderIsCall = false ∧ xs.tcbFault = none ∧ L.mem s (affA sd) = L.cpu s) ∨
-      ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧ rv = 0#u64)) :
+      ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧
+        (rv = 0#u64 ∨ (dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false)))) :
     endpoint.receive_from_sender st ar s a t e rv ⦃ r => WritesIn st s r.1 (RecvSFpA st T Bf Wr σ s t e sd) ⦄ := by
   refine receive_from_senderCont2A hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb
     he hk hsh hks hu rv hcase ?_
@@ -223,13 +224,16 @@ theorem receive_from_sender_fpA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFoot
       · by_cases c : dd.senderIsCall = true
         · rw [if_pos c]
         · rw [if_neg c, if_pos h]
-    simp only [hred, hrv0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
-    have hNBI := NoBlockE.updT hks3 { xs3 with tcbState := .inactive }
-      (Or.inr (Or.inr ⟨rfl, (by rw [hst3]; rfl), (by rw [hst3]; exact fun h => by cases h)⟩))
-    refine WP.spec_bind (set_thread_state_fpA hO.to0 hF.to0 hP hS3 s3 σ3 hR3 (WritesIn.refl _ _) (EpStep.refl _) hsT
-      hks3 hq3 .inactive (by decide) sched.TS_INACTIVE (by unfold sched.TS_INACTIVE; rfl) hNBI) fun s4 hw4 => ?_
-    rw [WP.spec_ok]
-    exact WritesIn.schedA hF h3 hz3 hw4 (fun _ h => Or.inr (Or.inl h)) (fun _ h => Or.inr (Or.inr h))
+    rcases hrv0 with hrv0 | ⟨hng, hngr⟩ <;>
+      [simp only [hred, show (rv != 0#u64) = false by rw [hrv0]; simp, Bool.false_eq_true, ↓reduceIte, ite_self];
+       simp only [hred, hng, hngr, Bool.false_eq_true, ↓reduceIte, ite_self]]
+    all_goals
+      have hNBI := NoBlockE.updT hks3 { xs3 with tcbState := .inactive }
+        (Or.inr (Or.inr ⟨rfl, (by rw [hst3]; rfl), (by rw [hst3]; exact fun h => by cases h)⟩))
+      refine WP.spec_bind (set_thread_state_fpA hO.to0 hF.to0 hP hS3 s3 σ3 hR3 (WritesIn.refl _ _) (EpStep.refl _) hsT
+        hks3 hq3 .inactive (by decide) sched.TS_INACTIVE (by unfold sched.TS_INACTIVE; rfl) hNBI) fun s4 hw4 => ?_
+      rw [WP.spec_ok]
+      exact WritesIn.schedA hF h3 hz3 hw4 (fun _ h => Or.inr (Or.inl h)) (fun _ h => Or.inr (Or.inr h))
   have hf3' : xs3.tcbFault = none := hs3f.trans hfn
   have hft0 : ft = fl4_abi.consts.fault.NullFault := by
     rw [hft, hxs3.fault0.2 hf3']; unfold fl4_abi.consts.fault.NullFault; rfl

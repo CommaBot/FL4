@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Lift 2c): **`receive_from_sender` from a waiting sender with a timeout fault and an SC**,
-without a reply push (`rv = 0`): the transfer is `do_fault_transfer`'s timeout arm (`EpFaultTmoA`), which also writes
+without a reply push (`rv = 0`, or no grant and no grant-reply): the transfer is `do_fault_transfer`'s timeout arm (`EpFaultTmoA`), which also writes
 the sender's SC (`update_consumed`); the sender then becomes `Inactive`.
 
 `EpFaultXferA.FaultOKA` excludes this fault, so `receive_from_senderA` / `receive_from_sender_fpA` do not cover it.
@@ -10,7 +10,7 @@ The SC words are in the scheduler write footprint `Wr` (`hscW`), so both of thei
   write set `RecvSFpA`.
 
 Case selectors / placement: the sender's timeout fault `hf`, its SC (`hsc`, `hsc0`, the SC object `hky`), `hni` (not an
-idle thread), `rv = 0`. No named premise beyond `hTO` (discharged by `ipcSchedOpsA`). New module.
+idle thread), `rv = 0` or the sender cannot grant. No named premise beyond `hTO` (discharged by `ipcSchedOpsA`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvSendFpA
 import Fl4ProofsA64.P3.EpFaultTmoA
@@ -28,7 +28,7 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 
 open Fl4SpecA64 in
 set_option maxHeartbeats 1000000 in
-/-- **`receive_from_sender` from a sender with a timeout fault and an SC, `rv = 0`** (module docstring). -/
+/-- **`receive_from_sender` from a sender with a timeout fault and an SC, without a reply push** (module docstring). -/
 theorem receive_from_sender_tmoScA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
     (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
@@ -41,15 +41,17 @@ theorem receive_from_sender_tmoScA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedF
     {e sd : U64} (he : e ∈ E) {q : List ObjRef}
     (hk : σ.kheap (specPtr e) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hsh : th sd = some .tcb) {xs : Tcb} (hks : σ.kheap (specPtr sd) = some (.tcb xs))
-    {bd : Word} (hf : xs.tcbFault = some (.timeout bd))
+    {bd : Word} (hf : xs.tcbFault = some (.timeout bd)) (rv : U64)
+    (hnp : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      rv = 0#u64 ∨ (dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false))
     (hni : NotIdle sd) (hsc0 : L.mem s (scA sd) ≠ 0#u64)
     (hsc : xs.tcbSchedContext = some (specPtr (L.mem s (scA sd))))
     {y : SchedContext} {n : Nat} (hky : σ.kheap (specPtr (L.mem s (scA sd))) = some (.schedContext y n))
     (hscW : ∀ b : U64, (L.mem s (scA sd)).val ≤ b.val ∧
       b.val < (L.mem s (scA sd)).val + 2 ^ (n + minSchedContextBits) → Wr σ s b) :
-    endpoint.receive_from_sender st ar s a t e 0#u64 ⦃ r => r.2 = a ∧
-      ¬ (specRecvSendA (specPtr t) (specPtr e) none (specPtr sd :: q) σ).2 ∧
-      (∃ σ', ((), σ') ∈ (specRecvSendA (specPtr t) (specPtr e) none (specPtr sd :: q) σ).1 ∧
+    endpoint.receive_from_sender st ar s a t e rv ⦃ r => r.2 = a ∧
+      ¬ (specRecvSendA (specPtr t) (specPtr e) (optRef rv) (specPtr sd :: q) σ).2 ∧
+      (∃ σ', ((), σ') ∈ (specRecvSendA (specPtr t) (specPtr e) (optRef rv) (specPtr sd :: q) σ).1 ∧
         EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpA st T E R Bf Wr σ s r.1) ∧
       WritesIn st s r.1 (RecvSFpA st T Bf Wr σ s t e sd) ⦄ := by
   obtain ⟨hst1, xs0, hxs0, hq, hQ, hB⟩ := hR.at_ep he hk
@@ -217,19 +219,23 @@ theorem receive_from_sender_tmoScA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedF
     by_cases c : dd.senderIsCall = true
     · rw [if_pos c]
     · rw [if_neg c, if_pos hne]
-  simp only [hred, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
-  have hNBI := NoBlockE.updT hks3 { xs3 with tcbState := .inactive }
-    (Or.inr (Or.inr ⟨rfl, (by rw [hst3]; rfl), (by rw [hst3]; exact fun h => by cases h)⟩))
-  have hI := set_thread_state_relF hO hF hP s3 σ3 hR3 hS3 hsT hks3 hq3 .inactive (by decide) sched.TS_INACTIVE
-    (by unfold sched.TS_INACTIVE; rfl) hNBI
-  refine WP.spec_bind (WP.spec_and hI (set_thread_state_fpA hO.to0 hF.to0 hP hS3 s3 σ3 hR3 (WritesIn.refl _ _)
-    (EpStep.refl _) hsT hks3 hq3 .inactive (by decide) sched.TS_INACTIVE (by unfold sched.TS_INACTIVE; rfl) hNBI)) ?_
-  rintro s4 ⟨⟨h4a, h4b, h4c⟩, hw4⟩
-  rw [WP.spec_ok]
-  have hrun := recvSend_inactA none hk hks hse hstd hT hks2 hA hks3 (Or.inr hf3') (Or.inr rfl)
-  refine ⟨rfl, by rw [hrun]; exact not_false, ⟨_, by rw [hrun]; exact Set.mem_singleton _, h4a, h4b,
-    FpA.trans hF hpre3 hz3 h4c⟩, ?_⟩
-  exact WritesIn.schedA hF h3 hz3 hw4 (fun _ h => Or.inr (Or.inl h)) (fun _ h => Or.inr (Or.inr h))
+  rcases hnp _ _ hstd with hrv0 | ⟨hng, hngr⟩ <;>
+    [simp only [hred, show (rv != 0#u64) = false by rw [hrv0]; simp, Bool.false_eq_true, ↓reduceIte, ite_self];
+     simp only [hred, hng, hngr, Bool.false_eq_true, ↓reduceIte, ite_self]]
+  all_goals
+    have hNBI := NoBlockE.updT hks3 { xs3 with tcbState := .inactive }
+      (Or.inr (Or.inr ⟨rfl, (by rw [hst3]; rfl), (by rw [hst3]; exact fun h => by cases h)⟩))
+    have hI := set_thread_state_relF hO hF hP s3 σ3 hR3 hS3 hsT hks3 hq3 .inactive (by decide) sched.TS_INACTIVE
+      (by unfold sched.TS_INACTIVE; rfl) hNBI
+    refine WP.spec_bind (WP.spec_and hI (set_thread_state_fpA hO.to0 hF.to0 hP hS3 s3 σ3 hR3 (WritesIn.refl _ _)
+      (EpStep.refl _) hsT hks3 hq3 .inactive (by decide) sched.TS_INACTIVE (by unfold sched.TS_INACTIVE; rfl) hNBI)) ?_
+    rintro s4 ⟨⟨h4a, h4b, h4c⟩, hw4⟩
+    rw [WP.spec_ok]
+    have hrun := recvSend_inactA (optRef rv) hk hks hse hstd hT hks2 hA hks3 (Or.inr hf3')
+      (Or.imp id (fun h => by rw [h]; exact optRef_zero) (hnp _ _ hstd).symm)
+    refine ⟨rfl, by rw [hrun]; exact not_false, ⟨_, by rw [hrun]; exact Set.mem_singleton _, h4a, h4b,
+      FpA.trans hF hpre3 hz3 h4c⟩, ?_⟩
+    exact WritesIn.schedA hF h3 hz3 hw4 (fun _ h => Or.inr (Or.inl h)) (fun _ h => Or.inr (Or.inr h))
 
 end
 
