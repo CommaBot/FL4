@@ -670,7 +670,7 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
     (h5 : ((), σ5) ∈ (replyTailSpecA (specPtr t) none σ4).1) :
     IpcKeepA σ σ5 ∧ SInvXA σ5 m n ∧ SIdleA σ5 m n ∧ SchedValidA σ5 ∧ QSendA σ σ5 ∧ RepSubA σ σ5 ∧
       UFrA (BufBytesA (ipcBufOfA true y2)) σ σ5 ∧ σ5.kheap = σ4.kheap ∧
-      σ5.machineState.underlyingMemory = σ4.machineState.underlyingMemory ∧ ReplyExitA (specPtr t) σ σ4 σ5 := by
+      σ5.machineState.underlyingMemory = σ4.machineState.underlyingMemory ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ5 := by
   -- the idle thread
   have hidl : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc e => by
     obtain ⟨x, hx, hs⟩ := hI.f3 c hc
@@ -854,7 +854,7 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
     have K4 := S14.ipcKeep
     exact ⟨fun p x h => by rw [hk5]; exact K4.tcb p x h, fun p y k h => by rw [hk5]; exact K4.scF p y k h,
       fun p y k h => K4.scB p y k (by rw [← hk5]; exact h)⟩
-  have exit : ReplyExitA (specPtr t) σ σ4 σ5 := by
+  have exit : ReplyExitA (specPtr t) (specPtr r) σ σ4 σ5 := by
     have c1 : CsLmA σ σ1 := csLm_of_kpA (replyRemove (Z := Unit) (specPtr t) (specPtr r)) h1
     have c2 : CsLmA σ1 σ2 := BKeepA.toCsLm ((show KPresB (getTcbObjRef (Z := Unit) Tcb.tcbSchedContext (specPtr t) >>=
         ifSporadicCurScTestRefillUnblockCheck) by unfold ifSporadicCurScTestRefillUnblockCheck; kbres) σ1 _ h2)
@@ -862,9 +862,11 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
       doIpcTransfer_normal_exA hPl sf hSt hSV htr hks hky hfs hal none 0 grant hcaps _ h3
     have c4 : CsLmA σ3 σ4 := csLm_of_kpA (setThreadState (Z := Unit) (specPtr t) .running) h4
     have c : CsLmA σ σ5 := PreO.trans c1 (PreO.trans c2 (PreO.trans c3 (PreO.trans c4 C5)))
-    refine ⟨c.1, c.2, X5, fun hx p x h => ?_⟩
+    refine ⟨c.1, c.2, X5, fun hx p x h => ?_, ⟨σ1, h1, fun p x h => ?_⟩⟩
     have a1 : AllScA σ σ1 := replyRemove_keepScA (i := σ.idleThread) hkt (hx xt hkt) h1
     obtain ⟨y, hy, e⟩ := AllScA.trans a1 (AllScA.of_sik S24) p x h
+    exact ⟨y, by rw [hk5]; exact hy, e⟩
+    obtain ⟨y, hy, e⟩ := AllScA.of_sik S24 p x h
     exact ⟨y, by rw [hk5]; exact hy, e⟩
   refine ⟨K, sinv5, sidle4.congr hk5 hi5 (by rw [ht5]; exact BitVec.le_refl _), valid5, ?_, ?_, ?_, hk5, M5.2.2, exit⟩
   · have Q1 : QKeepA σ σ1 := (inferInstance : QInst (replyRemove (Z := Unit) (specPtr t) (specPtr r))).pres σ _ h1

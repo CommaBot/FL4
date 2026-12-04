@@ -167,7 +167,7 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ5.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
         (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running) ∧
-        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) σ σ4 σ5)) ∨ RT out.1 out.2 σ5) ⦄ := by
+        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ5)) ∨ RT out.1 out.2 σ5) ⦄ := by
   have hrt : xr.replyTcb = optRef (L.mem s (Endp.rTcbA r)) := by
     obtain ⟨x, hx, h⟩ := HE.reply r hr
     rw [hkr] at hx
@@ -231,7 +231,7 @@ theorem do_reply_transfer_keepTA {s : S} {a : A} {σ : State Unit} {stack : U64 
       (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ'.kheap = σ4.kheap ∧
         EpStateRel Z.T E R Bf (L.mem s') σ4 ∧
         (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running) ∧
-        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) σ σ4 σ')) ∨ RT s' a' σ')
+        (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ ReplyExitA (specPtr t) (specPtr r) σ σ4 σ')) ∨ RT s' a' σ')
     hkr hb hkt hst htr hn hsr ?_ ?_ ?_ ?_
   · refine WP.spec_mono (replyRemoveThenUnblockQA (ar := ar) a H P PE HE HS hr ht hkt hkr hb hst hq cov hsc0 hlocal
       unb hoff hSt hV hC hNative) ?_

@@ -6,14 +6,17 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2c): **blocking `Wait` on a notification whose
 `reschedule_required` leaves `choose_new_thread` (`blkWaitScA`). The transport across the unbinding is
 `Stage3RecvWaitUnbA` (`SIKA` with donation, `SpecSchedA`, `QKeepA`, `SchedValidA`, `BodyOKA.ofEntryUnbA`).
 
-* **`JSyscallA.waitBlockScA`**: `HRecvPostA`.
+* **`RecvPreA.waitBlockScA`**: `HRecvPostA`, a switch to another thread possibly pending: `reschedule_required`
+  then enqueues the pending target (`preschedA`, `Stage3PreSchedA`), and the post is at that state.
+* **`JSyscallA.waitBlockScA`**: its syscall-entry form (no switch pending, post `blkWaitScA`).
 
 [S] the notification idle or waiting, bound to the caller or to no thread, with SC `sc`, the caller's SC;
 `numNodes = 1`. [P] as `waitBlockA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvWaitA
 import Fl4ProofsA64.P3.Stage3RecvWaitScBodyA
-import Fl4ProofsA64.P3.Stage3RecvWaitUnbA
+import Fl4ProofsA64.P3.Stage3PreSchedA
+import Fl4ProofsA64.P3.Stage3ReplyMidA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -48,11 +51,11 @@ theorem RecvPreA.waitBlockScA
     (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b) {sc : ObjRef} (hsn : x.ntfnSc = some sc)
     (hsct : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = some sc)
-    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none)
-    (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
       (fun σ' => ∃ y xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap sc = some (.schedContext xs ns) ∧
-        σ' = blkWaitScA σ σ.curThread (specPtr p) x y sc xs ns) := by
+        σ' = unbWaitA (preschedA (blkWaitA σ σ.curThread (specPtr p) x y)) σ.curThread sc xs ns
+          (waitTcbA y (specPtr p))) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   set t := L.curW s with ht_def
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
@@ -119,15 +122,58 @@ theorem RecvPreA.waitBlockScA
     obtain ⟨z, j, hz, -⟩ := J.sr.inv.back (specPtr t) xt sc hkt (hsct xt hkc)
     exact ⟨z, j, hz⟩
   have hst0 : xt.tcbSchedContext = some sc := hsct xt hkc
-  have hret := blkWait_retA hk hkt hsn hst0 hks0 ct.symm hns
-  rw [hσ'] at hret
-  have hσ5 : σ5 = blkWaitScA σ (specPtr t) (specPtr p) x xt sc xs0 ns0 := single_outA (hmr.symm.trans hret)
   have hNT : sc ≠ specPtr t := fun e => by rw [e, hkt] at hks0; cases hks0
-  have hσ5' : σ5 = unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p)) := by
-    rw [hσ5]; unfold blkWaitScA; rw [hσ']
   have eσ : σ' = updK σt (specPtr p) (.notification y4) := hσ'.symm.trans eσ0
   have B : WaitStepA σ σ' (specPtr t) (specPtr p) y4 xt := by
     rw [← hσ', ← hy4]; exact blkWait_stepA htp
+  -- a pending switch target across the block
+  have hSn : sc ≠ specPtr p := fun e => by rw [e, hk] at hks0; cases hks0
+  have pend : ∀ u, σ.schedulerAction = .switchThread u → u ≠ specPtr t ∧ u ≠ specPtr p ∧ σ'.kheap u = σ.kheap u ∧
+      ∀ x1 sc1, σ.kheap u = some (.tcb x1) → x1.tcbSchedContext = some sc1 →
+        sc1 ≠ sc ∧ σ'.kheap sc1 = σ.kheap sc1 := fun u e => by
+    obtain ⟨u1, -, z, hz, -⟩ := J.pending e
+    have u2 : u ≠ specPtr p := fun h => by rw [h, hk] at hz; cases hz
+    refine ⟨u1, u2, B.far u u1 u2, fun x1 sc1 hx hs => ?_⟩
+    obtain ⟨y1, j, hy1, hb1⟩ := J.sr.inv.back u x1 sc1 hx hs
+    have c1 : sc1 ≠ specPtr t := fun h => by rw [h, hkt] at hy1; cases hy1
+    have c2 : sc1 ≠ specPtr p := fun h => by rw [h, hk] at hy1; cases hy1
+    refine ⟨fun h => ?_, B.far sc1 c1 c2⟩
+    obtain ⟨y2, j2, hy2, hb2⟩ := J.sr.inv.back _ xt sc hkt hst0
+    rw [h, hy2] at hy1; cases hy1
+    exact u1 (Option.some.inj (hb1.symm.trans hb2))
+  have hns' : ∀ u, σ'.schedulerAction = .switchThread u → σ.schedulerAction = .switchThread u := fun u e => by
+    rcases B.act with h | h
+    · exact h.symm.trans e
+    · rw [h] at e; cases e
+  have hr' : ActReadyA σ' := by
+    rcases B.act with h | h
+    swap
+    · intro u e; rw [h] at e; cases e
+    refine ActReadyA.congr J.sr.actReady h (by show σ'.curTime = _; rw [B.frame]) B.releaseQueue (fun u e => ?_)
+    obtain ⟨-, -, k1, k2⟩ := pend u e
+    exact ⟨k1, fun x1 sc1 hx hs => (k2 x1 sc1 hx hs).2⟩
+  have hct' : specPtr t = σ'.curThread := by rw [B.curThread]; exact ct.symm
+  have kk : σ'.kheap sc = some (.schedContext xs0 ns0) :=
+    B.keep hkt hk (fun _ e => by cases e) (fun _ e => by cases e) |>.1 hks0
+  have hsw' : SwA σ' := fun u e => by
+    have e0 := hns' u e
+    obtain ⟨u1, u2, k1, k2⟩ := pend u e0
+    obtain ⟨⟨x1, c, hx, hxs, y1, k, hy, act⟩, hnr, z, hz, hrun⟩ := schedulable_actA (J.body.sw u e0)
+    rw [hx] at hz; cases hz
+    refine schedulable_ofA (by rw [k1]; exact hx) hrun hxs (by rw [(k2 x1 c hx hxs).2]; exact hy) ?_
+      (by rw [B.releaseQueue]; exact hnr)
+    simpa [scActive, activeSc] using act
+  have hret : maybeReturnSc (Z := Unit) (specPtr p) (specPtr t) σ' =
+      ({((), unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p)))}, False) := by
+    have kn : σ'.kheap (specPtr p) = some (.notification y4) := B.atN
+    have kt : σ'.kheap (specPtr t) = some (.tcb (waitTcbA xt (specPtr p))) := B.atT
+    refine maybeReturnSc_unbSwA kn kt (by rw [← hy4]; exact hsn) hst0 kk hNT hct' hr' (fun u e => ?_)
+    obtain ⟨u1, -, k1, k2⟩ := pend u (hns' u e)
+    exact ⟨u1, fun x1 hx h => (k2 x1 sc (k1 ▸ hx) h).1 rfl⟩
+  have hσ5' : σ5 = unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p)) :=
+    single_outA (hmr.symm.trans hret)
+  have hσ5 := hσ5'
+  rw [← hσ'] at hσ5
   have hyq : y4.ntfnObj = .waitingNtfn (specIns (ntfnQueueOf x) (prioOf σ) xt.tcbPriority (specPtr t)) := by
     rw [← hy4]; unfold waitNtfnA; rfl
   -- FL4: `handle_recv`
@@ -156,7 +202,7 @@ theorem RecvPreA.waitBlockScA
       (absCapA (.Notification p badge send true)) true σ).1 := by
     rw [show absCapA (.Notification p badge send true) =
       .notificationCap (specPtr p) badge.bv (rightsOfA send true false false) from rfl,
-      blkWaitSc_specA hk hkt hna hsn hst0 hks0 ct.symm hns htq hmq, hσ5]
+      blkWait_specRetA hk hkt hna htq hmq, hσ', hret, hσ5']
     exact Set.mem_singleton _
   have hmem : ((), σ5) ∈ (handleRecv (Z := Unit) true canReply σ).1 := by
     have capReg : (L.mem s (regWA t layout.reg.CAP)).bv = xt.tcbArch.tcbContext.userRegs cap_register := by
@@ -260,7 +306,8 @@ theorem RecvPreA.waitBlockScA
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
   have sinv0 : SInvXA σt m n := by
-    refine K0.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) hns
+    refine K0.sinvSw J.sinv J.sidle J.body.sw J.noSelf (fun u hu h => J.swCur u hu h) notM
+      (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim)
       (fun y hy => by rw [show y = specPtr t from hy]; exact hRun.2.1.2) (J.sidle.rdyA J.sinv)
       (K0.mfA J.sinv fun q hq x hx => by
         rw [show q = specPtr t from hq, hkt] at hx; cases hx
@@ -444,46 +491,67 @@ theorem RecvPreA.waitBlockScA
         · refine ⟨z, l, ?_, ho, hm⟩
           rw [B.far q (fun d => by rw [d, hkt] at hz; cases hz) e]
           exact hz
+  -- `reschedule_required`'s enqueue of a pending switch target
+  obtain ⟨qp, ap, epre, hqp, hnap, -⟩ := preschedA_casesA σ'
+  have kh_p : (preschedA σ').kheap = σ'.kheap := by rw [epre]
+  have Kp : SIKA σ'.idleThread (fun _ => False) (fun _ => False) true σ' (preschedA σ') := preschedA_sikaA hr'
+  have hcs' : σ'.schedulerAction ≠ .switchThread σ'.curThread := fun e => by
+    rw [← hct'] at e
+    exact J.noSelf (by rw [← ct] at e; exact hns' _ e)
+  have sinvp : SInvXA (preschedA σ') m n :=
+    Kp.sinvSw sinv sidle hsw' hcs' (fun _ _ h => h) (fun _ _ h => h) (fun h => h) (fun _ h => h.elim)
+      (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) (sidle.rdyA sinv)
+      (Kp.mfA sinv fun _ h => h.elim)
+  have sidlep := Kp.sidle sidle (fun _ _ h => h) (sidle.rdyA sinv)
   -- across the unbinding of `maybe_return_sc`
-  have hkt4 : σ'.kheap (specPtr t) = some (.tcb (waitTcbA xt (specPtr p))) := B.atT
-  have hks4 : σ'.kheap sc = some (.schedContext xs0 ns0) := (keepS sc xs0 ns0).1 hks0
+  have hkt4 : (preschedA σ').kheap (specPtr t) = some (.tcb (waitTcbA xt (specPtr p))) := by rw [kh_p]; exact B.atT
+  have hks4 : (preschedA σ').kheap sc = some (.schedContext xs0 ns0) := by rw [kh_p]; exact kk
   have hsi : sc ≠ idleScPtr := fun e => J.sr.inv.ntfnIdle (specPtr p) x hk (by rw [hsn, e])
-  have hns4 : ∀ u, σ'.schedulerAction ≠ .switchThread u := fun u e => by
-    rcases B.act with h | h
-    · exact hns u (h.symm.trans e)
-    · rw [h] at e; cases e
-  have hti : specPtr t ≠ σ'.idleThread := by rw [B.idleThread]; exact hidle
-  have K45 : SIKA σ'.idleThread M (fun _ => False) true σ'
-      (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
+  have hns4 : ∀ u, (preschedA σ').schedulerAction ≠ .switchThread u := fun u e => by
+    rw [epre] at e; exact hnap u e
+  have hti : specPtr t ≠ (preschedA σ').idleThread := by
+    rw [epre]; show specPtr t ≠ σ'.idleThread; rw [B.idleThread]; exact hidle
+  have K45 : SIKA (preschedA σ').idleThread M (fun _ => False) true (preschedA σ')
+      (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
     unbWait_sikaA hNT hkt4 hks4 hti hsi hns4
   subst hσ5'
-  have hMI : ¬ M σ'.idleThread := fun h => hti h.symm
-  have hMq : ∀ y, M y → ∀ d p', y ∉ σ'.readyQueues d p' := fun y hy dm pr => by
-    rw [show y = specPtr t from hy, B.readyQueues]; exact hRun.2.1.1 dm pr
-  have sinv5 := K45.sinv sinv notM hMI hMq (fun _ h => h.elim) (fun _ h => h.elim) hns4
+  have hMI : ¬ M (preschedA σ').idleThread := fun h => hti h.symm
+  have hrqt : ∀ d p', specPtr t ∉ (preschedA σ').readyQueues d p' := fun dm pr hm => by
+    rw [epre] at hm
+    rcases hqp dm pr _ hm with h | ⟨h, -⟩
+    · rw [B.readyQueues] at h; exact hRun.2.1.1 dm pr h
+    · exact J.noSelf (by rw [← ct] at h; exact hns' _ h)
+  have hMq : ∀ y, M y → ∀ d p', y ∉ (preschedA σ').readyQueues d p' := fun y hy dm pr => by
+    rw [show y = specPtr t from hy]; exact hrqt dm pr
+  have sinv5 := K45.sinv sinvp (m := m) (n := n) (fun c hc h => by
+      have e : (preschedA σ').idleThread = σ'.idleThread := by rw [epre]
+      exact notM c hc h) hMI hMq (fun _ h => h.elim) (fun _ h => h.elim) hns4
     (fun y hy hr => by
-      obtain ⟨x, hx, hrn⟩ := sinv.rlsRun y hr
+      obtain ⟨x, hx, hrn⟩ := sinvp.rlsRun y hr
       rw [show y = specPtr t from hy, hkt4] at hx; cases hx; cases hrn)
-    (sidle.rdyA sinv)
-    (K45.mfA sinv fun p hp x hx => by
+    (sidlep.rdyA sinvp)
+    (K45.mfA sinvp fun p hp x hx => by
       rw [show p = specPtr t from hp, hkt4] at hx; cases hx
       rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h)
-  have sidle5 := K45.sidle sidle notM (sidle.rdyA sinv)
-  have HS5 := HS.trans (unbWait_specSchedA hNT hkt4 hks4)
-  have ssz5 : SSzA σ (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) := fun q y k h => by
+  have sidle5 := K45.sidle sidlep notM (sidlep.rdyA sinvp)
+  have HSp : SpecSchedA σ' (preschedA σ') := by
+    rw [epre]; exact ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have HS5 := (HS.trans HSp).trans (unbWait_specSchedA hNT hkt4 hks4)
+  have ssz5 : SSzA σ (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) := fun q y k h => by
     obtain ⟨y1, h1⟩ := ssz45 q y k h
     obtain ⟨y2, h2⟩ := ssz q y1 k h1
     exact ⟨y2, h2⟩
-  have Q45 := unbWait_qkeepA hNT hkt4 hks4
+  have Qp : QKeepA σ' (preschedA σ') := QKeepA.of_kheap kh_p (by rw [epre]; exact ⟨rfl, rfl, rfl⟩)
+  have Q45 := Qp.trans (unbWait_qkeepA hNT hkt4 hks4)
   have Qb04 := B.qblk J.ipcSorted hkt hk (by rw [hyq]; rfl) hq
   have Qb45 := QSendA.toBlk Qb04.sorted Q45.toSend
-  have Qk5 : QBlkA (specPtr '' E) (specPtr '' N) σ (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
+  have Qk5 : QBlkA (specPtr '' E) (specPtr '' N) σ (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
     ⟨Qb45.sorted, fun h => Qb45.act (Qb04.act h), fun p' y hp' => by
       obtain ⟨x4, h4, a4⟩ := Qb45.rt p' y hp'
       obtain ⟨x0, h0, a0⟩ := Qb04.rt p' x4 h4
       exact ⟨x0, h0, fun h => a4 (a0 h)⟩, Qb04.dom.trans Qb45.dom⟩
-  have K45k := K45.ipcKeep
-  have Kk5 : IpcKeepA σ (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
+  have K45k := IpcKeepA.transA Kp.ipcKeep K45.ipcKeep
+  have Kk5 : IpcKeepA σ (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
     ⟨fun q y hy => by
         obtain ⟨y1, h1, a1, b1, c1, d1, e1, f1⟩ := Kk.tcb q y hy
         obtain ⟨y2, h2, a2, b2, c2, d2, e2, f2⟩ := K45k.tcb q y1 h1
@@ -497,22 +565,26 @@ theorem RecvPreA.waitBlockScA
         obtain ⟨y0, k0, h0, a0⟩ := Kk.scB q y1 k1 h1
         exact ⟨y0, k0, h0, a1.trans a0⟩⟩
   have reply5 : ReplyStackRelA (L.mem s2) Rp Z.C
-      (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) (scNameA m) stack :=
+      (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) (scNameA m) stack :=
     reply.frame (fun _ _ => ⟨rfl, rfl⟩) (fun c _ x' k h => by
+      rw [← kh_p] at h
       by_cases e : scNameA m c = sc
       · rw [e] at h ⊢
         rw [hks4] at h
         cases h
         exact ⟨{ xs0 with scTcb := none }, ns0, unbWait_atSA hNT, rfl⟩
-      · have e2 : scNameA m c ≠ specPtr t := fun e' => by rw [e', B.atT] at h; cases h
+      · have e2 : scNameA m c ≠ specPtr t := fun e' => by rw [e', kh_p, B.atT] at h; cases h
         exact ⟨x', k, by rw [unbWait_keepA hNT e2 e]; exact h, rfl⟩)
       (fun r _ x' hx' => by
         rcases unbWait_casesA hNT hx' with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, -, h⟩
         · cases h
         · cases h
-        · exact ⟨x', h, rfl⟩)
-  have blkQ5 : BlkQueuedA Z.T E N (L.mem s2) (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
-    blkQ.keepA (fun _ _ => rfl) (fun u _ x' hx' => by
+        · exact ⟨x', kh_p ▸ h, rfl⟩)
+  have blkQp : BlkQueuedA Z.T E N (L.mem s2) (preschedA σ') :=
+    blkQ.keepA (fun _ _ => rfl) (fun u _ x' hx' => Or.inr ⟨x', by rw [kh_p] at hx'; exact hx', rfl⟩)
+      (fun q y h => by rw [kh_p]; exact h) (fun q y h => by rw [kh_p]; exact h)
+  have blkQ5 : BlkQueuedA Z.T E N (L.mem s2) (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))) :=
+    blkQp.keepA (fun _ _ => rfl) (fun u _ x' hx' => by
         rcases unbWait_casesA hNT hx' with ⟨e, h⟩ | ⟨-, h⟩ | ⟨-, -, h0⟩
         · cases h
           rw [e]
@@ -527,26 +599,32 @@ theorem RecvPreA.waitBlockScA
         have h1 : q ≠ specPtr t := fun e => by rw [e, hkt4] at h; cases h
         have h2 : q ≠ sc := fun e => by rw [e, hks4] at h; cases h
         rw [unbWait_keepA hNT h1 h2]; exact h)
-  have sv5 := unbWait_schedValidA hNT hkt4 hks4 (B.schedValid J.schedValid hkt hk hsca)
-    (fun d p' => by rw [B.readyQueues]; exact hRun.2.1.1 d p') (by rw [B.releaseQueue]; exact hRun.2.1.2)
+  have sv5 := unbWait_schedValidA hNT hkt4 hks4 (preschedA_schedValidA (B.schedValid J.schedValid hkt hk hsca))
+    hrqt (by rw [epre]; show _ ∉ σ'.releaseQueue; rw [B.releaseQueue]; exact hRun.2.1.2)
   have J2 := J.toJStage3A.of_ipcStepUSA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN
     HS5 ssz5 Qk5 (fun _ _ => by
-      show σ'.machineState.underlyingMemory _ = σ.machineState.underlyingMemory _
-      rw [B.frame]) (fun _ _ => rfl) bxi sysl symL userOK j7 sr2 E2 N2 reply5 J.deadExt.reply Kk5 twr sinv5 sidle5 rv
+      show (preschedA σ').machineState.underlyingMemory _ = σ.machineState.underlyingMemory _
+      rw [epre]; show σ'.machineState.underlyingMemory _ = _; rw [B.frame]) (fun _ _ => rfl) bxi sysl symL userOK j7 sr2 E2 N2 reply5 J.deadExt.reply Kk5 twr sinv5 sidle5 rv
     blkQ5 sv5
-  have hcur5 : (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).curThread = σ.curThread :=
-    B.curThread
+  have hcur5 : (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).curThread = σ.curThread := by
+    show (preschedA σ').curThread = _
+    rw [epre]; exact B.curThread
   refine ⟨s2, a, _, hfl, hmem, ⟨xt, xs0, ns0, hkc, hks0, by rw [ct]; exact hσ5⟩, A64RelS3.ofJ J2 ?bo,
     curW_keptA J.toJStage3A J2 hcur5, ?bo⟩
-  refine J.body.step (fun u e => by cases e) (by show σ'.curTime = _; rw [B.frame])
-    (by show σ'.machineState.lastMachineTime = _; rw [B.frame]) hcur5 (by show σ'.curSc = _; rw [B.frame])
-    (by show σ'.consumedTime = _; rw [B.frame]) (fun _ _ _ _ _ h => B.releaseQueue ▸ h) (fun y' k' hz => ?_) (fun h => ?_)
+  have ft : (preschedA σ').curTime = σ.curTime ∧ (preschedA σ').machineState = σ.machineState ∧
+      (preschedA σ').curSc = σ.curSc ∧ (preschedA σ').consumedTime = σ.consumedTime ∧
+      (preschedA σ').releaseQueue = σ.releaseQueue := by
+    have P := preschedA_keepA σ'
+    refine ⟨P.time.trans ?_, P.mach.trans ?_, P.csc.trans ?_, P.con.trans ?_, P.rls.trans B.releaseQueue⟩
+    all_goals rw [B.frame]
+  refine J.body.step (fun u e => by cases e) ft.1 (congrArg (fun z => z.lastMachineTime) ft.2.1) hcur5 ft.2.2.1
+    ft.2.2.2.1 (fun _ _ _ _ _ h => ft.2.2.2.2 ▸ h) (fun y' k' hz => ?_) (fun h => ?_)
   · rcases unbWait_casesA hNT hz with ⟨-, h⟩ | ⟨e, h⟩ | ⟨-, -, h0⟩
     · cases h
     · cases h
       exact ⟨xs0, by rw [e]; exact hks0, rfl, rfl, Or.inr rfl⟩
-    · exact ⟨y', (keepS _ _ _).2 h0, rfl, rfl, Or.inl rfl⟩
-  · have e : (unbWaitA σ' (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).schedulerAction = .chooseNewThread := rfl
+    · exact ⟨y', (keepS _ _ _).2 (by rw [kh_p] at h0; exact h0), rfl, rfl, Or.inl rfl⟩
+  · have e : (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).schedulerAction = .chooseNewThread := rfl
     rw [e] at h; cases h
 
 set_option maxHeartbeats 1000000 in
@@ -569,7 +647,17 @@ theorem JSyscallA.waitBlockScA
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true canReply σ
       (fun σ' => ∃ y xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap sc = some (.schedContext xs ns) ∧
         σ' = blkWaitScA σ σ.curThread (specPtr p) x y sc xs ns) :=
-  RecvPreA.waitBlockScA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hp hk hna hsn hsct hbt J.noSwitch
+  by
+  obtain ⟨s1, a1, σ1, r1, r2, ⟨y, xs, ns, k1, k2, e⟩, r4, r5, r6⟩ :=
+    RecvPreA.waitBlockScA (canReply := canReply) hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hp hk
+      hna hsn hsct hbt
+  refine ⟨s1, a1, σ1, r1, r2, ⟨y, xs, ns, k1, k2, ?_⟩, r4, r5, r6⟩
+  have htp : σ.curThread ≠ specPtr p := fun h => by rw [h, hk] at k1; cases k1
+  rw [e, preschedA_noswitchA (fun u c => ?_)]
+  · rfl
+  rcases (blkWait_stepA (σ := σ) (x := x) (xt := y) htp).act with h | h
+  · exact J.noSwitch u (h.symm.trans c)
+  · rw [h] at c; cases c
 
 end
 

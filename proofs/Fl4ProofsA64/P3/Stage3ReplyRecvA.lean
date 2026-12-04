@@ -1,24 +1,26 @@
 /-
-P3 (aarch64, A64-P3 line RecvPreA): **`ReplyRecv`, first combination: a live Reply in which the replier keeps its SC,
-followed by any `Recv` arm.**
+P3 (aarch64, A64-P3 line RecvPreA): **`ReplyRecv`: a live Reply followed by any `Recv` arm**.
 
 Both halves run inside one kernel-entry body (`dispatch_syscall`: `handle_invocation`, `after_invocation`,
 `handle_recv`). The first half here is `decode_invocation` on the Reply cap, the success epilogue of
 `handle_invocation` (the replier goes from `Restart` to `Running`) and `after_invocation` on `Ok`.
 
-* **`JSyscallA.replyKeepRecvPreA`**: the first half ends in `RecvPreA`, at the sets of the Reply arm, with the replier
-  still holding the current SC. A switch to the woken caller may be pending.
-* **`JSyscallA.replyRecvA`**: any `HRecvPostA` from that state composes with the first half.
+* `JSyscallA.replyFirstA`: the first half ends in `RecvPreA` at the sets of the Reply arm, given what the replier's SC
+  is after the reply (`o`) and the owner of the current SC staying out of the release queue.
+* **`JSyscallA.replyKeepRecvPreA`** / **`replyRecvA`**: the caller has its own SC; the replier keeps its SC.
+* **`JSyscallA.replyPassiveRecvPreA`** / **`replyPassiveRecvA`**: the caller has no SC and the reply heads the current
+  SC's stack (the passive-server pattern); the replier ends with no SC. The arms that need no SC of the receiver
+  compose (`recvBlockA`, `recvBlockRA`, `nbRecvIdleA`, `nbWaitIdleA`, `waitBlockA`).
 
-[S] those of `JSyscallA.replyLiveA`; the woken caller has its own SC (so `reply_remove` donates nothing and the replier
-keeps its SC) and no endpoint timeout handler (so the SC tail sends no timeout fault).
-[P1] `EpiP1A` (the P1 invariants after the success epilogue, as for `handle_invocation`).
+[S] those of `JSyscallA.replyLiveA`; the woken caller has no endpoint timeout handler (so the SC tail sends no
+timeout fault). The P1 invariants after the success epilogue are `epiP1A` (no premise).
 Not here: `handle_invocation`'s front end (cap and buffer lookup), which the dispatch top owns. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ReplyArmA
 import Fl4ProofsA64.P3.Stage3RecvPreA
 import Fl4ProofsA64.P3.Stage3RecvPollA
 import Fl4ProofsA64.P3.Stage3WrapA
+import Fl4ProofsA64.P3.Stage3EpiP1A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -33,9 +35,39 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
 
+/-- The caller named by a live reply object is a TCB. -/
+theorem JSyscallA.callerTcbA {nA : U64}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {r d : U64} (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr))
+    (hcl : xr.replyTcb = some (specPtr d)) : ∃ xd, σ.kheap (specPtr d) = some (.tcb xd) := by
+  obtain ⟨yr, hyr, her⟩ := J.ep.reply r hr
+  rw [hk] at hyr
+  cases hyr
+  obtain ⟨h0, e⟩ := optRef_some (her.symm.trans hcl)
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  obtain ⟨xc, hkc, hrunc⟩ : ∃ xc, σ.kheap σ.curThread = some (.tcb xc) ∧
+      (xc.tcbState = .running ∨ xc.tcbState = .restart) := by
+    obtain ⟨xc, hkc, -⟩ := J.ep.tcb (L.curW s) J.sr.curT
+    exact ⟨xc, by rw [ct]; exact hkc, J.toRecvPreA.state hkc⟩
+  have J1T := J.toTA ⟨fun u h => absurd h (J.noSwitch u), ⟨xc, hkc, hrunc.imp id Or.inl⟩⟩ J.noSwitch
+  have hH : H r = some .reply := J.utIpc.reply r hr
+  have hd := (J1T.replyCallerA hH h0).1
+  rw [specPtr_inj e] at hd
+  obtain ⟨xd, h, -⟩ := J.ep.tcb d hd
+  exact ⟨xd, h⟩
+
+/-- The caller blocked on the reply is not the current thread. -/
+theorem JSyscallA.callerNeCurA {nA : U64}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {r d : U64} (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
+    {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd)) : specPtr d ≠ specPtr (L.curW s) := fun e => by
+  have h := (hrcv xd hkd).1
+  rcases J.toRecvPreA.state (e ▸ hkd) with c | c <;> rw [c] at h <;> cases h
+
 set_option maxHeartbeats 2000000 in
 /-- **The first half of `ReplyRecv` ends in `RecvPreA`** (module docstring). -/
-theorem JSyscallA.replyKeepRecvPreA
+theorem JSyscallA.replyFirstA
     (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
@@ -54,9 +86,17 @@ theorem JSyscallA.replyKeepRecvPreA
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hdsc : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext ≠ none)
     (hnt : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false)
-    (hP1 : EpiP1A st AR ar hPl.ipa n m false) :
+    {o : Option ObjRef} (ho : o = none ∨ o = some σ.curSc)
+    (hrep : ∀ (σ1 σ2 σ4 : State Unit) (s2 : S) (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (stack' : U64 → List U64) (xc : Tcb),
+      σ.kheap σ.curThread = some (.tcb xc) → σ1 = stUpdA σ σ.curThread xc .restart →
+      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m →
+      Sched.ReplyExitA (specPtr d) (specPtr r) σ1 σ4 σ2 → σ2.curSc = σ.curSc → σ2.consumedTime = σ.consumedTime →
+      (∀ y ∈ σ2.releaseQueue, y = specPtr d ∨ y ∈ σ.releaseQueue) →
+      (∀ x2, σ2.kheap (specPtr (L.curW s)) = some (.tcb x2) → x2.tcbSchedContext = o) ∧
+      (∀ y k, σ2.kheap σ.curSc = some (.schedContext y k) → scActive y = true → σ.curSc ≠ idleScPtr →
+        σ.consumedTime ≠ 0 → ∀ ow, y.scTcb = some ow → ow ∉ σ2.releaseQueue)) :
     ∃ xc σ1 σ2 σ3 s2 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
@@ -67,7 +107,7 @@ theorem JSyscallA.replyKeepRecvPreA
       sched.set_thread_state st s2 (L.curW s) sched.TS_RUNNING = ok s3 ∧
       syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
       L.curW s3 = L.curW s ∧
-      (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc) ∧
+      σ3.curSc = σ.curSc ∧ (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = o) ∧
       ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
   obtain ⟨xc, σ1, σ2, s2, hkc, hσ1, hsp, hmem, hdec, Q, Rl, stack', J2, hex⟩ :=
@@ -156,52 +196,34 @@ theorem JSyscallA.replyKeepRecvPreA
     · intro c; cases c
     · intro c; injection c with c; exact hdt c
   have sw2 : SwA σ2 := X.tail.sw ns4
-  -- the replier keeps its SC
+  -- the replier's SC after the reply
   have hxsc : xc.tcbSchedContext = some σ.curSc := by
     obtain ⟨y, hy, e, -⟩ := J.curInv.tcb
     rw [hkc] at hy
     cases hy
     exact e
-  have keep := X.keepSc (fun x hx => by rw [k1 _ hdt, hkd] at hx; cases hx; exact hdsc xd hkd)
-  obtain ⟨x2, hk2, e2⟩ := keep _ _ k1t
-  have hx2sc : x2.tcbSchedContext = some σ.curSc := e2.trans hxsc
-  have hx2st : x2.tcbState = .restart := by
+  obtain ⟨x2, hk2, hx2st⟩ : ∃ x2, σ2.kheap (specPtr t) = some (.tcb x2) ∧ x2.tcbState = .restart := by
     obtain ⟨y4, hy4, g⟩ := K4.tcbF k1t
-    rw [← hk4, hk2] at hy4
-    cases hy4
-    exact g.st.resolve_right fun c => htd c.1
+    rw [← hk4] at hy4
+    exact ⟨y4, hy4, g.st.resolve_right fun c => htd c.1⟩
   have hkc2 : σ2.kheap σ2.curThread = some (.tcb x2) := by rw [thr2, ct]; exact hk2
-  -- the current SC
-  have back0 : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some (specPtr t) := fun y k hy => by
-    obtain ⟨z, j, hz, hzt⟩ := J.sr.inv.back _ xc _ hkt hxsc
-    rw [hy] at hz
-    cases hz
-    exact hzt
-  have back2 : ∀ y k, σ2.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some (specPtr t) := fun y k hy => by
-    obtain ⟨z, j, hz, hzt⟩ := J2.sr.inv.back _ x2 _ hk2 hx2sc
-    rw [hy] at hz
-    cases hz
-    exact hzt
+  have rep := hrep σ1 σ2 σ4 s2 Q Rl stack' xc hkc hσ1 J2 X csc2 cons2 rl2
+  have hx2sc : x2.tcbSchedContext = o := rep.1 x2 hk2
+  have curne : σ.curSc ≠ specPtr t := fun e => by
+    obtain ⟨y, k, hy⟩ := J.curInv.sc
+    rw [e, hkt] at hy
+    cases hy
   have obj2 : ∀ y' k, σ2.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
       y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax := fun y' k hy => by
     obtain ⟨y, h, a, b⟩ := X.csc.sc y' k (by rw [f1c]; exact hy)
     rw [f1c] at h
-    have ne : σ.curSc ≠ specPtr t := fun e => by rw [e, k1t] at h; cases h
-    rw [k1 _ ne] at h
+    rw [k1 _ curne] at h
     exact ⟨y, h, a, b⟩
-  have B2 : BodyOKA σ2 m := by
-    refine P0'.body.step sw2 time2 lmt2 thr2 csc2 cons2 (fun y k hy o ho hm => ?_) (fun y' k hy => ?_)
-      (fun _ x hx => ?_)
-    · rw [back0 y k hy] at ho
-      cases ho
-      rcases rl2 _ hm with h | h
-      · exact absurd h htd
-      · exact h
-    · obtain ⟨y, h, a, b⟩ := obj2 y' k hy
-      exact ⟨y, h, a, b, Or.inl ((back2 y' k hy).trans (back0 y k h).symm)⟩
-    · rw [ct, hk2] at hx
+  have B2 : BodyOKA σ2 m :=
+    P0'.body.stepOwn sw2 time2 lmt2 thr2 csc2 cons2 obj2 rep.2 (fun _ x hx => by
+      rw [ct, hk2] at hx
       cases hx
-      exact Or.inr hx2st
+      exact Or.inr hx2st)
   -- the success epilogue
   have hcur2 : L.curW s2 = t := curW_keptA J.toJStage3A J2 thr2
   have htZ2 : t ∈ Z.T := htZ
@@ -216,6 +238,7 @@ theorem JSyscallA.replyKeepRecvPreA
       σ2 := by
     show { σ2 with kheap := Function.update σ2.kheap (specPtr t) (some (.tcb x2)) } = σ2
     rw [← hk2, Function.update_eq_self]
+  have hP1 : EpiP1A st AR ar hPl.ipa n m false := epiP1A hA hPl false
   have fin := fun σX : State Unit =>
     hP1 _ H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ s2 a σ2 J2 hw s2 rfl σX
   rw [hcur2] at fin
@@ -238,10 +261,6 @@ theorem JSyscallA.replyKeepRecvPreA
     curW_keptA J.toJStage3A J3 (g3t.trans thr2)
   have far3 : ∀ p, p ≠ specPtr t → σ3.kheap p = σ2.kheap p := fun p h => by
     rw [e3]; simp only [setObjA, Function.update_of_ne h]
-  have curne : σ.curSc ≠ specPtr t := fun e => by
-    obtain ⟨y, k, hy⟩ := J.curInv.sc
-    rw [e, hkt] at hy
-    cases hy
   have act3 : ScActiveAtA σ3 σ.curSc := by
     obtain ⟨y2, k, hy2⟩ := J2.sinv.curSc
     rw [csc2] at hy2
@@ -253,10 +272,9 @@ theorem JSyscallA.replyKeepRecvPreA
     refine ⟨y2, k, by rw [far3 _ curne]; exact hy2, ?_⟩
     unfold scActive at ha ⊢
     rw [em]; exact ha
-  have own3 : ∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc := fun x hx => by
+  have own3 : ∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = o := fun x hx => by
     rw [ct3, hk3] at hx
     cases hx
-    rw [g3c, csc2]
     exact hx2sc
   have P3 : RecvPreA st AR { Z with Q := Q3, R := R3 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
       (J5A st) (J7A st (J7R2A st ar hPl.ipa)) (L.wr s2 (stA t) sched.TS_RUNNING) a σ3 m :=
@@ -272,17 +290,194 @@ theorem JSyscallA.replyKeepRecvPreA
       scAct := fun x sc hx hs => by
         have e := own3 x hx
         rw [hs] at e
-        cases e
-        rw [g3c, csc2]
-        exact act3
+        rcases ho with c | c
+        · rw [c] at e; cases e
+        · rw [c] at e
+          cases e
+          exact act3
       noSelf := by rw [g3a, ct3]; exact ns2 }
   have mem3 : ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ2).1 := by
     rw [ct, hset]; exact Set.mem_singleton _
   have hstate : obj.Tcb.state st t s2 = ok sched.TS_RESTART := by
     have e : obj.Tcb.state st t s2 = ok (L.mem s2 (stA t)) := eq_of_spec_fd (P1.obj.Tcb.state.spec (st := st) s2 t)
     rw [e, ← hcur2, hw]
-  exact ⟨xc, σ1, σ2, σ3, s2, _, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, rfl, hcur3, own3,
+  exact ⟨xc, σ1, σ2, σ3, s2, _, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, rfl, hcur3, g3c.trans csc2, own3,
     Q3, R3, stack', P3⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The first half of `ReplyRecv` with a caller that has its own SC**: the replier keeps its SC. -/
+theorem JSyscallA.replyKeepRecvPreA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr)) {d : U64}
+    (hcl : xr.replyTcb = some (specPtr d))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+      ipcBufOfA false x = none ∨
+      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (hnt : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false)
+    (hdsc : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext ≠ none) :
+    ∃ xc σ1 σ2 σ3 s2 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
+      ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ2).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (.Ok (), s2, a) ∧
+      obj.Tcb.state st (L.curW s) s2 = ok sched.TS_RESTART ∧
+      sched.set_thread_state st s2 (L.curW s) sched.TS_RUNNING = ok s3 ∧
+      syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
+      L.curW s3 = L.curW s ∧
+      (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = some σ3.curSc) ∧
+      ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  obtain ⟨xd, hkd⟩ := J.callerTcbA hr hk hcl
+  have hdt : specPtr d ≠ specPtr (L.curW s) := J.callerNeCurA hrcv hkd
+  obtain ⟨xc, σ1, σ2, σ3, s2, s3, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, csc3, own3, rest⟩ :=
+    J.replyFirstA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
+      hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hnt (o := some σ.curSc) (Or.inr rfl)
+      (fun σ1 σ2 σ4 s2 Q Rl stack' xc hkc hσ1 J2 X csc2 cons2 rl2 => by
+        have k1 : ∀ p, p ≠ specPtr (L.curW s) → σ1.kheap p = σ.kheap p := fun p h => by
+          rw [hσ1, ct]; simp only [stUpdA, setObjA, Function.update_of_ne h]
+        have k1t : σ1.kheap (specPtr (L.curW s)) = some (.tcb { xc with tcbState := .restart }) := by
+          rw [hσ1, ct]; simp only [stUpdA, setObjA, Function.update_self]
+        have hkt : σ.kheap (specPtr (L.curW s)) = some (.tcb xc) := ct ▸ hkc
+        have hxsc : xc.tcbSchedContext = some σ.curSc := by
+          obtain ⟨y, hy, e, -⟩ := J.curInv.tcb
+          rw [hkc] at hy
+          cases hy
+          exact e
+        have keep := X.keepSc (fun x hx => by rw [k1 _ hdt, hkd] at hx; cases hx; exact hdsc xd hkd)
+        obtain ⟨x2, hk2, e2⟩ := keep _ _ k1t
+        have hx2sc : x2.tcbSchedContext = some σ.curSc := e2.trans hxsc
+        have back0 : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scTcb = some (specPtr (L.curW s)) :=
+          fun y k hy => by
+            obtain ⟨z, j, hz, hzt⟩ := J.sr.inv.back _ xc _ hkt hxsc
+            rw [hy] at hz
+            cases hz
+            exact hzt
+        refine ⟨fun x hx => ?_, fun y k hy act hni hcon ow how hm => ?_⟩
+        · rw [hk2] at hx; cases hx; exact hx2sc
+        · obtain ⟨z, j, hz, hzt⟩ := J2.sr.inv.back _ x2 _ hk2 hx2sc
+          rw [hy] at hz
+          cases hz
+          rw [hzt] at how
+          cases how
+          rcases rl2 _ hm with h | h
+          · exact hdt h.symm
+          · exact J.toRecvPreA.notRel (ct ▸ h))
+  exact ⟨xc, σ1, σ2, σ3, s2, s3, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10,
+    fun x hx => by rw [csc3]; exact own3 x hx, rest⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The first half of a passive server's `ReplyRecv`**: the caller has no SC and the reply heads the current SC's
+stack, so `reply_remove` returns the SC to the caller; the replier ends with no SC. -/
+theorem JSyscallA.replyPassiveRecvPreA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr)) {d : U64}
+    (hcl : xr.replyTcb = some (specPtr d))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+      ipcBufOfA false x = none ∨
+      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (hnt : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false)
+    (hdsc : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext = none)
+    (hsw : scWithReply (specPtr r) σ = some σ.curSc)
+    (hhd : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scReplies.head? = some (specPtr r)) :
+    ∃ xc σ1 σ2 σ3 s2 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
+      ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ2).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (.Ok (), s2, a) ∧
+      obj.Tcb.state st (L.curW s) s2 = ok sched.TS_RESTART ∧
+      sched.set_thread_state st s2 (L.curW s) sched.TS_RUNNING = ok s3 ∧
+      syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
+      L.curW s3 = L.curW s ∧
+      (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = none) ∧
+      ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  obtain ⟨xd, hkd⟩ := J.callerTcbA hr hk hcl
+  have hdt : specPtr d ≠ specPtr (L.curW s) := J.callerNeCurA hrcv hkd
+  obtain ⟨xc, σ1, σ2, σ3, s2, s3, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, -, own3, rest⟩ :=
+    J.replyFirstA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
+      hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hnt (o := none) (Or.inl rfl)
+      (fun σ1 σ2 σ4 s2 Q Rl stack' xc hkc hσ1 J2 X csc2 cons2 rl2 => by
+        have k1 : ∀ p, p ≠ specPtr (L.curW s) → σ1.kheap p = σ.kheap p := fun p h => by
+          rw [hσ1, ct]; simp only [stUpdA, setObjA, Function.update_of_ne h]
+        have k1t : σ1.kheap (specPtr (L.curW s)) = some (.tcb { xc with tcbState := .restart }) := by
+          rw [hσ1, ct]; simp only [stUpdA, setObjA, Function.update_self]
+        have hkt : σ.kheap (specPtr (L.curW s)) = some (.tcb xc) := ct ▸ hkc
+        have hxsc : xc.tcbSchedContext = some σ.curSc := by
+          obtain ⟨y, hy, e, -⟩ := J.curInv.tcb
+          rw [hkc] at hy
+          cases hy
+          exact e
+        obtain ⟨ys, ks, hys⟩ := J.curInv.sc
+        have curne : σ.curSc ≠ specPtr (L.curW s) := fun e => by rw [e, hkt] at hys; cases hys
+        have hys1 : σ1.kheap σ.curSc = some (.schedContext ys ks) := by rw [k1 _ curne]; exact hys
+        have hsw1 : scWithReply (specPtr r) σ1 = some σ.curSc := by
+          rw [← hsw]
+          unfold scWithReply
+          congr 1
+          funext p
+          refine decide_eq_decide.2 ?_
+          by_cases e : p = specPtr (L.curW s)
+          · rw [e, k1t, hkt]
+            constructor <;> rintro ⟨_, _, h, -⟩ <;> cases h
+          · rw [k1 p e]
+        have hkd1 : σ1.kheap (specPtr d) = some (.tcb xd) := by rw [k1 _ hdt]; exact hkd
+        obtain ⟨σr, hrm, hall⟩ := X.afterRm
+        obtain ⟨⟨zd, hzd, esd⟩, oth⟩ := Sched.replyRemove_donateScA (i := σ.idleThread) hkd1 (hdsc xd hkd) hsw1 hys1
+          (hhd ys ks hys) hrm
+        obtain ⟨zt, hzt, est⟩ := oth _ _ hdt.symm k1t
+        obtain ⟨yd, hyd, eyd⟩ := hall _ _ hzd
+        obtain ⟨yt, hyt, eyt⟩ := hall _ _ hzt
+        have hdsc2 : yd.tcbSchedContext = some σ2.curSc := by rw [eyd, esd, csc2]
+        obtain ⟨z, j, hz, hzo⟩ := J2.sr.inv.back _ yd _ hyd hdsc2
+        have hnone : yt.tcbSchedContext = none := by
+          rw [eyt]
+          rcases est with e | e
+          · exfalso
+            have e' : yt.tcbSchedContext = some σ2.curSc := by rw [eyt, e, csc2]; exact hxsc
+            obtain ⟨z', j', hz', hzo'⟩ := J2.sr.inv.back _ yt _ hyt e'
+            rw [hz] at hz'
+            cases hz'
+            exact hdt (Option.some.inj (hzo.symm.trans hzo'))
+          · exact e
+        refine ⟨fun x hx => ?_, fun y k hy _ _ hcon ow how hm => ?_⟩
+        · rw [hyt] at hx; cases hx; exact hnone
+        · rw [csc2] at hz
+          rw [hy] at hz
+          cases hz
+          rw [hzo] at how
+          cases how
+          exact hcon (cons2 ▸ J2.sinv.zc _ yd hyd hdsc2 hm))
+  exact ⟨xc, σ1, σ2, σ3, s2, s3, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, own3, rest⟩
 
 /-- **`ReplyRecv`: a live Reply in which the replier keeps its SC, followed by any `Recv` arm** (module docstring).
 The arm is applied at the `RecvPreA` state; its `HRecvPostA` composes with the first half. -/
@@ -306,8 +501,7 @@ theorem JSyscallA.replyRecvA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hdsc : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext ≠ none)
-    (hnt : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false)
-    (hP1 : EpiP1A st AR ar hPl.ipa n m false) :
+    (hnt : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false) :
     ∃ xc σ1 σ2 σ3 s2 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
@@ -328,7 +522,59 @@ theorem JSyscallA.replyRecvA
   obtain ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, hcur3, own3,
     Q, Rl, stack', P⟩ :=
     J.replyKeepRecvPreA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
-      hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hdsc hnt hP1
+      hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hnt hdsc
+  refine ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, own3, Q, Rl, stack', P,
+    fun blocking canReply Out h => ?_⟩
+  obtain ⟨s4, a4, σ4, h1, h2, h3, h4, h5, h6⟩ := h
+  exact ⟨s4, a4, σ4, h1, h2, h3, h4, h5.trans hcur3, h6⟩
+
+
+set_option maxHeartbeats 1000000 in
+/-- **A passive server's `ReplyRecv`**: the SC goes back to the caller, then any `Recv` arm needing no SC. -/
+theorem JSyscallA.replyPassiveRecvA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
+    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr)) {d : U64}
+    (hcl : xr.replyTcb = some (specPtr d))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+      ipcBufOfA false x = none ∨
+      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
+      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (hdsc : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext = none)
+    (hsw : scWithReply (specPtr r) σ = some σ.curSc)
+    (hhd : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → y.scReplies.head? = some (specPtr r))
+    (hnt : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false) :
+    ∃ xc σ1 σ2 σ3 s2 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ((), σ2) ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1 ∧
+      ((), σ3) ∈ (setThreadState (Z := Unit) σ.curThread .running σ2).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (.Ok (), s2, a) ∧
+      obj.Tcb.state st (L.curW s) s2 = ok sched.TS_RESTART ∧
+      sched.set_thread_state st s2 (L.curW s) sched.TS_RUNNING = ok s3 ∧
+      syscall.after_invocation st ar s3 a (.Ok ()) = ok (true, s3, a) ∧
+      (∀ x, σ3.kheap σ3.curThread = some (.tcb x) → x.tcbSchedContext = none) ∧
+      ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
+          (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m ∧
+        ∀ (blocking canReply : Bool) (Out : State Unit → Prop),
+          HRecvPostA st AR ar hPl.ipa n Z.Cs s3 a m blocking canReply σ3 Out →
+          ∃ s4 a4 σ4, syscall.handle_recv st ar s3 a blocking canReply = ok (s4, a4) ∧
+            ((), σ4) ∈ (handleRecv (Z := Unit) blocking canReply σ3).1 ∧ Out σ4 ∧
+            A64RelS3 st AR ar hPl.ipa n Z.Cs s4 a4 σ4 m ∧ L.curW s4 = L.curW s ∧ BodyOKA σ4 m := by
+  obtain ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, hcur3, own3,
+    Q, Rl, stack', P⟩ :=
+    J.replyPassiveRecvPreA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp)
+      hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hnt hdsc hsw hhd
   refine ⟨xc, σ1, σ2, σ3, s2, s3, hkc, hσ1, hsp, hmem, mem3, hdec, hstate, eRun, haft, own3, Q, Rl, stack', P,
     fun blocking canReply Out h => ?_⟩
   obtain ⟨s4, a4, σ4, h1, h2, h3, h4, h5, h6⟩ := h

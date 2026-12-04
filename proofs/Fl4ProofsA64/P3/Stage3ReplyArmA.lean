@@ -117,7 +117,7 @@ theorem JSyscallA.replyLiveXA
       ((∀ y, σ.kheap (specPtr d) = some (.tcb y) → isEpCap y.tcbTimeoutHandler = false) →
         ∃ σ4, Sched.SIKA σ1.idleThread (· = specPtr d) (· = specPtr d) true σ1 σ4 ∧ σ2.kheap = σ4.kheap ∧
           (∀ x, σ4.kheap (specPtr d) = some (.tcb x) → x.tcbState = .running) ∧
-          (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ Sched.ReplyExitA (specPtr d) σ1 σ4 σ2) := by
+          (∀ u, σ4.schedulerAction ≠ .switchThread u) ∧ Sched.ReplyExitA (specPtr d) (specPtr r) σ1 σ4 σ2) := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, hOS1, -⟩ := J.toJStage3A.of_restartCurA

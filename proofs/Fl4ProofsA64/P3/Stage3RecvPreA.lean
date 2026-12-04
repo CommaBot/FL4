@@ -10,7 +10,8 @@ target. A switch to another thread may be pending.
 * `RecvPreA`, **`JSyscallA.toRecvPreA`**.
 * `SIKA.swKeep`, `SIKA.swA`: `schedulable` / `SwA` across a `SIKA` step.
 * **`SIKA.sinvSw`**: `SIKA.sinv` with a pending switch allowed.
-* **`BodyOKA.step`**: the body-end facts across a step that keeps what they read.
+* **`BodyOKA.stepOwn`** / **`BodyOKA.step`**: the body-end facts across a step that keeps what they read (`stepOwn`
+  takes the owner clause at the end state).
 
 Named premises: none (the fields are [J] facts the first half proves). New module.
 -/
@@ -132,17 +133,17 @@ theorem SIKA.sinvSw {m : McState} {n : Nat} (R : SIKA σ.idleThread M N don σ �
 
 end
 
-/-- **The body-end facts across a step that keeps what they read**: the clock, the current thread and SC, the
-consumed time and the current SC's refills and bound; the current SC's thread does not enter the release queue,
-the current SC may lose its bound thread, `SwA` holds at the end, and when resuming the current thread is running or restarting. -/
-theorem BodyOKA.step {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (hsw : SwA σ')
+/-- **The body-end facts across a step**, with the owner clause given at the end: the clock, the current thread and
+SC, the consumed time and the current SC's refills and bound are kept; `SwA` holds at the end, and when resuming the
+current thread is running or restarting. -/
+theorem BodyOKA.stepOwn {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (hsw : SwA σ')
     (htime : σ'.curTime = σ.curTime)
     (hlast : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
     (hthr : σ'.curThread = σ.curThread) (hsc : σ'.curSc = σ.curSc) (hcon : σ'.consumedTime = σ.consumedTime)
-    (hrel : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → ∀ o, y.scTcb = some o → o ∈ σ'.releaseQueue →
-      o ∈ σ.releaseQueue)
     (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
-      y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ (y'.scTcb = y.scTcb ∨ y'.scTcb = none))
+      y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax)
+    (hown : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → scActive y' = true → σ.curSc ≠ idleScPtr →
+      σ.consumedTime ≠ 0 → ∀ o, y'.scTcb = some o → o ∉ σ'.releaseQueue)
     (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
       x.tcbState = .running ∨ x.tcbState = .restart) :
     BodyOKA σ' m := by
@@ -155,7 +156,7 @@ theorem BodyOKA.step {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (hsw
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this
   · rw [hsc] at hk
-    obtain ⟨y, hy, e1, e2, -⟩ := hobj y' k hk
+    obtain ⟨y, hy, e1, e2⟩ := hobj y' k hk
     have b := B.budget y k hy (by rw [hsc, ha _ _ e2] at hc; exact hc)
     constructor
     · intro z j hz
@@ -174,13 +175,33 @@ theorem BodyOKA.step {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (hsw
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
   · rw [hsc] at h ⊢; exact B.scNotIdle h
-  · rw [hsc] at hk
-    obtain ⟨y, hy, -, e2, e3⟩ := hobj y' k hk
+  · rw [hsc] at hk hni
+    rw [hcon] at hpos
+    exact hown y' k hk act hni hpos o ho
+
+/-- **The body-end facts across a step that keeps what they read**: the clock, the current thread and SC, the
+consumed time and the current SC's refills and bound; the current SC's thread does not enter the release queue,
+the current SC may lose its bound thread, `SwA` holds at the end, and when resuming the current thread is running or restarting. -/
+theorem BodyOKA.step {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (hsw : SwA σ')
+    (htime : σ'.curTime = σ.curTime)
+    (hlast : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
+    (hthr : σ'.curThread = σ.curThread) (hsc : σ'.curSc = σ.curSc) (hcon : σ'.consumedTime = σ.consumedTime)
+    (hrel : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → ∀ o, y.scTcb = some o → o ∈ σ'.releaseQueue →
+      o ∈ σ.releaseQueue)
+    (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
+      y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ (y'.scTcb = y.scTcb ∨ y'.scTcb = none))
+    (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
+      x.tcbState = .running ∨ x.tcbState = .restart) :
+    BodyOKA σ' m := by
+  refine B.stepOwn hsw htime hlast hthr hsc hcon (fun y' k h => ?_) (fun y' k hk act hni hpos o ho => ?_) hrun
+  · obtain ⟨y, a, b, c, -⟩ := hobj y' k h
+    exact ⟨y, a, b, c⟩
+  · obtain ⟨y, hy, -, e2, e3⟩ := hobj y' k hk
     rcases e3 with e3 | e3
     · rw [e3] at ho
-      rw [hsc] at hni
-      rw [hcon] at hpos
-      exact fun hm => B.owner y k hy (by rw [← ha _ _ e2]; exact act) hni hpos o ho (hrel y k hy o ho hm)
+      have : scActive y = true := by
+        rw [show scActive y = scActive y' by unfold scActive; rw [e2]]; exact act
+      exact fun hm => B.owner y k hy this hni hpos o ho (hrel y k hy o ho hm)
     · rw [e3] at ho; cases ho
 
 end
