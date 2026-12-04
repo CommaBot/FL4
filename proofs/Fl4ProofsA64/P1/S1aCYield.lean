@@ -26,17 +26,17 @@ local notation "wa" => core.num.U64.wrapping_add
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
 
 set_option maxHeartbeats 8000000 in
-/-- **`Yield` keeps the S1a step post** (module docstring). -/
-theorem syscall.handle_yield.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A)
-    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (h : BK s) (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+/-- **`Yield` to the Reply-walk post** (`charge_budget.rpw`, then the current SC's consumed word). -/
+theorem syscall.handle_yield.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BK s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hSA : ScApart H.scs H.scBits OS) (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
-    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s)
-    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
-    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
-    syscall.handle_yield st ar s a ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := by
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) :
+    syscall.handle_yield st ar s a ⦃ s' _ => RpPost st H Cs OS Vc ia ie Ac s s' ⦄ := by
   have h0 := B.ly.h0
   obtain ⟨⟨Q, Rq, q⟩, hB, hX, hS, hSg⟩ := id h
   have hcS : L.cscW s ∈ H.scs := hX.2.2.cur
@@ -48,8 +48,8 @@ theorem syscall.handle_yield.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arra
   step with sched.consumed.spec as ⟨i1⟩
   step as ⟨total, _⟩
   step with sporadic.head.spec as ⟨hd, ehd⟩
-  refine WP.spec_bind (sched.charge_budget.rpw (Vc := Vc) hA a hd.amount false B Y h Pz I.del.sca I.ts hks
-    I.del.vr hcsc hna hcA hcb hRV) ?_
+  refine WP.spec_bind (sched.charge_budget.rpw (Vc := Vc) hA a hd.amount false B Y h Pz hSA hTS hks
+    hvr hcsc hna hcA hcb hRV) ?_
   rintro ⟨s1, a1⟩ P1
   simp only [WP.uncurry'_pair] at P1 ⊢
   step with obj.Sc.set_consumed.spec as ⟨s2, e2⟩
@@ -70,8 +70,25 @@ theorem syscall.handle_yield.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arra
     scw_dmd P1.2.2.1 h0 P1.2.1 P1.1.vr hcS (by simp [layout.sc.CONSUMED]) (by simp [layout.sc.CONSUMED])
       ⟨by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED],
         by simp [layout.sc.CONSUMED], fun e => absurd e (by simp [layout.sc.CONSUMED])⟩
-  exact S1aStepR2K.ofRpPost I (P1.dmdK Pz.heap Pz.os I.del.sca Pz.core0 I.del.vr hks
-    (fun k hk => by rw [h0] at hk; cases hk) d2 b2).1 C Df R sep KC
+  exact (P1.dmdK Pz.heap Pz.os hSA Pz.core0 hvr hks (fun k hk => by rw [h0] at hk; cases hk) d2 b2).1
+
+set_option maxHeartbeats 8000000 in
+/-- **`Yield` keeps the S1a step post** (module docstring). -/
+theorem syscall.handle_yield.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BK s) (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    syscall.handle_yield st ar s a ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (syscall.handle_yield.rpw (Vc := Vc) hA a B Y h Pz I.del.sca I.ts hks I.del.vr hcsc hna hcA hcb hRV)
+    fun r P => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at P ⊢
+      exact S1aStepR2K.ofRpPost I P C Df R sep KC
 
 set_option maxHeartbeats 8000000 in
 /-- **`check_budget` to the Reply-walk post** (S1aCBudget's `check_budget_restart.rpw`, its first part). -/

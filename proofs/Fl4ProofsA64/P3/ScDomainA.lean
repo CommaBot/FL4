@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.ScBudgetTopA
 import Fl4SpecA64.Ext.SchedTail
 import Fl4SpecA64.Init
 import Fl4ProofsA64.P3.ScChooseA
+import Fl4ProofsA64.P3.SpecFrameSchedA
 
 /-!
 Local next-domain writes and silent IPI dispatch. [J] `NdOKA` relates
@@ -416,6 +417,18 @@ theorem choose_new_thread_stepsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     exact stay (fun hz => zero (eq.2 hz))
 
 
+/-- The spec's domain-schedule position and table are kept (with `SchedFrameA`, what the `domain` premises of the
+selector may assume of the state they are asked at). -/
+structure DomKeepA (σ σ' : State Unit) : Prop where
+  index : σ'.domainIndex = σ.domainIndex
+  start : σ'.domainStartIndex = σ.domainStartIndex
+  table : σ'.domainList = σ.domainList
+
+theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := ⟨rfl, rfl, rfl⟩
+
+theorem DomKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : DomKeepA σ1 σ2) (h2 : DomKeepA σ2 σ3) : DomKeepA σ1 σ3 :=
+  ⟨h2.index.trans h1.index, h2.start.trans h1.start, h2.table.trans h1.table⟩
+
 /-- The domain row and architecture reads are consumed at the actual
 choose-new phase. If domain time is zero, root selection sees the domain
 successor, including its updated time and timer request. -/
@@ -424,7 +437,7 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar)
     (N : σ.domainTime = 0 → NdOKA (st := st) s σ)
     (roots : ∀ s1 σ1,
-      YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
+      YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 → SchedFrameA σ σ1 →
       JAtZAX (L := L) AR Z s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
       L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
     sched.schedule_choose_new_thread st ar s a ⦃ r => ∃ τ Q writes,
@@ -450,7 +463,17 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
         P.rootWrites a r.2 (L.cpu s).val writes ∧
         YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
           m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
-    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame
+    have stepped : SchedFrameA σ σ1 := by
+      by_cases z : σ.domainTime = 0
+      · rw [NonDet.when, if_pos z] at domain
+        exact (inferInstance : SPresInst (fl4NextDomain (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val)).pres σ ((), σ1)
+          (by rw [domain]; exact Set.mem_singleton _)
+      · rw [NonDet.when, if_neg z] at domain
+        have e : σ1 = σ :=
+          (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst domain))).2.symm
+        rw [e]
+        exact PreO.refl σ
+    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame stepped
     refine WP.spec_mono (choose_thread_refinesA R J P V I (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
     rintro r ⟨τ, Q, abs, trace, related, after⟩
     rw [frame.wr.2.1] at trace
