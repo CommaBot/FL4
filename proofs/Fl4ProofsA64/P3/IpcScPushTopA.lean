@@ -69,6 +69,11 @@ private theorem replyPushDonateProgramA (s : S) (a : A) (f d r sc : U64)
   rw [h, bind_ok]
   simp only [pushPrefixProgramA, pushDonationBranchA, replyBindProgramA, Std.bind_tc_eq, Std.bind_assoc, ↓reduceIte]
 
+variable (st Z m R) in
+/-- The write set of a donating reply push by `f`: reply objects' words, `f`'s state and reply words, MCS words. -/
+def PushFpA (σ : State Unit) (s : S) (f b : U64) : Prop :=
+  (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨ b = stA f ∨ b = tReplyA f ∨ MWrA (st := st) Z m σ s b
+
 /-- The receiver's state and the endpoint queues survive a push by another thread. -/
 structure ReplyPushViewA (f : ObjRef) (σ σ' : State Unit) : Prop where
   ep : ∀ q x, σ.kheap q = some (.endpoint x) → σ'.kheap q = some (.endpoint x)
@@ -119,15 +124,17 @@ private theorem replyPushAfterBlockA {s s2 : S} {σ post : State Unit} (a : A) {
       replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
       IpcSchedRelA st Z' m κ out.1 σ' ∧ EpStateRel Z'.T E R Bf (L.mem out.1) σ' ∧
       ReplyStackRelA (L.mem out.1) R Z'.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧
-        ReplyPushViewA (specPtr f) σ σ' ⦄ := by
+        ReplyPushViewA (specPtr f) σ σ' ∧
+        WritesIn st s2 out.1 (fun b => (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨
+          MWrA (st := st) Z' m post s2 b) ⦄ := by
   have hon2 : L.mem s2 (affA f) = L.cpu s2 := by rw [H.aff_eq H2 hf hf2, H.cpu_eq H2, hfon]
   have hmig2 : L.mem s2 (affA d) = L.mem s2 (scCoreA sc) := by
     rw [H.aff_eq H2 hd hd2, H2.scCore sc hc, ← H.scCore sc hc0, hmig]
   rw [pushDonationBranchEqA (ar := ar) s2 a sc r d hsc0 hd02]
   exact WP.spec_mono
-    (replyPushDonateTailViewA a H2 P PE E2 HS2 hc hsc0 hr hi2 hf2 hd2 hfd hfs2 hd02 hon2 hmig2
-      hV2 hni hQ2 (fun σ' h => hpost σ' (hSpec.trans h))) (fun _ ⟨ha, σ', hs, H', E', S', V⟩ =>
-        ⟨ha, σ', hSpec.trans hs, H', E', S', hFrame.transView V⟩)
+    (replyPushDonateTailFpA a H2 P PE E2 HS2 hc hsc0 hr hi2 hf2 hd2 hfd hfs2 hd02 hon2 hmig2
+      hV2 hni hQ2 (fun σ' h => hpost σ' (hSpec.trans h))) (fun _ ⟨ha, σ', hs, H', E', S', V, w⟩ =>
+        ⟨ha, σ', hSpec.trans hs, H', E', S', hFrame.transView V, w⟩)
 
 set_option maxHeartbeats 20000 in
 private theorem replyPushCallerContA {s s2 : S} {σ post : State Unit} (a : A) {stack : U64 → List U64}
@@ -162,7 +169,8 @@ private theorem replyPushCallerContA {s s2 : S} {σ post : State Unit} (a : A) {
       replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
       IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
       ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧
-        ReplyPushViewA (specPtr f) σ σ' ⦄ := by
+        ReplyPushViewA (specPtr f) σ σ' ∧
+        WritesIn st s out.1 (PushFpA st Z m R σ s f) ⦄ := by
   obtain ⟨V, links⟩ := pushPrefixVcpuAndLinks H P PE hf hr w2
   have HS2 : ReplyStackRelA (L.mem s2) R Z.C post (scNameA m) stack :=
     pushFrameAfterBlockA HS HE hkf hkr keep linked links
@@ -170,8 +178,22 @@ private theorem replyPushCallerContA {s s2 : S} {σ post : State Unit} (a : A) {
     ⟨hi.1, (links r hr).1.trans hi.2.1, (links r hr).2.trans hi.2.2⟩
   obtain ⟨hfs2, hd02⟩ := pushAfterBlockScWordsA H2 hf hd hsc0 hni hf2 hd2
     (show { xf with tcbState := .blockedOnReply (specPtr r) }.tcbSchedContext = _ from hSCf) hSCd
-  exact replyPushAfterBlockA a H H2 P PE E2 HS2 hc hc hsc0 hr hi2 hf hd hf hd hfd
-    hfs2 hd02 hfon hmig (V.trans hV) hni hQ2 (pushBlockedRecvViewA hkf hkr keep) hSpec hpost
+  have hz : SSzA σ post := fun p x n h => by
+    have pr : p ≠ specPtr r := fun e => by rw [e, linked] at h; cases h
+    have pf : p ≠ specPtr f := fun e => by rw [e, hf2] at h; cases h
+    exact ⟨x, (keep p pr pf).symm.trans h⟩
+  refine WP.spec_mono (replyPushAfterBlockA a H H2 P PE E2 HS2 hc hc hsc0 hr hi2 hf hd hf hd hfd
+    hfs2 hd02 hfon hmig (V.trans hV) hni hQ2 (pushBlockedRecvViewA hkf hkr keep) hSpec hpost)
+    fun out ⟨ha, σ', hs, H', E', S', V', w⟩ => ⟨ha, σ', hs, H', E', S', V', ?_⟩
+  refine (WritesIn.trans (st := st) w2 w).mono fun b h => ?_
+  rcases h with (h | h | h | h) | (h | h)
+  · exact Or.inl ⟨r, hr, by rw [h, rTcbA_val], by rw [h, rTcbA_val]; omega⟩
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ?_))))
+    rw [h]; exact H.node_sks H.sch.cpuCs (by simp [layout.node.SCHED_ACTION])
+  · exact Or.inl h
+  · exact Or.inr (Or.inr (Or.inr (mwr_back rfl rfl hz w2.1 h)))
 
 /-- The endpoint scheduler bundle with disjointness from the typed placement. -/
 theorem schedOpsEAOfPlacementA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64}
@@ -199,7 +221,7 @@ See FL4 `endpoint.rs:167–182`, `ipc.rs:167–181`, `schedcontext.rs:65–78` a
 seL4 `schedcontext.c:320`. The joint caller supplies the post-donation
 `RelIfBoundSc` fact for the destination.
 -/
-theorem reply_push_donateViewA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+theorem reply_push_donateFpA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
     {sc r f d : U64}
@@ -217,7 +239,7 @@ theorem reply_push_donateViewA {s : S} {σ : State Unit} (a : A) {stack : U64 �
       replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
       IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
       ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧
-        ReplyPushViewA (specPtr f) σ σ' ⦄ := by
+        ReplyPushViewA (specPtr f) σ σ' ∧ WritesIn st s out.1 (PushFpA st Z m R σ s f) ⦄ := by
   obtain ⟨xf, hkf, hxf⟩ := H.sch.tcb f hf
   obtain ⟨xd, hkd, hxd⟩ := H.sch.tcb d hd
   obtain ⟨xr, hkr, _⟩ := HE.reply r hr
@@ -240,6 +262,29 @@ theorem reply_push_donateViewA {s : S} {σ : State Unit} (a : A) {stack : U64 �
   rintro s2 ⟨⟨E2, Q2, R2, H2⟩, w2⟩
   exact replyPushCallerContA a H H2 P PE HE E2 HS hc hsc0 hr hi hf hd hfd hfon hmig hV hni hQ2
     hkf hkr keep linked hf2 hd2 hSCf hSCd w2 hSpec hpost
+
+/-- `reply_push_donateFpA` without the write set. -/
+theorem reply_push_donateViewA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {sc r f d : U64}
+    (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hfd : f ≠ d) (hfs : L.mem s (scA f) = sc)
+    (hd0 : L.mem s (scA d) = 0#u64) (hfon : L.mem s (affA f) = L.cpu s)
+    (hmig : L.mem s (affA d) = L.mem s (scCoreA sc)) (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hni : NotIdleScA m (scNameA m sc))
+    (hEp : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr f ∉ z.epQueue)
+    (hQ : NotQueued σ (specPtr f)) (hRB : RelIfBound σ (specPtr f))
+    (hAct : ∀ u, σ.schedulerAction = .switchThread u → u ≠ specPtr f) (hIdle : specPtr f ≠ σ.idleThread)
+    (hpost : ∀ σ', replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) →
+      RelIfBoundSc σ' (specPtr d)) :
+    ipc.reply_push st ar s a f d r true ⦃ out => out.2 = a ∧ ∃ σ',
+      replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
+      IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
+      ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧
+        ReplyPushViewA (specPtr f) σ σ' ⦄ :=
+  WP.spec_mono (reply_push_donateFpA a H P PE HE HS hc hsc0 hr hi hf hd hfd hfs hd0 hfon hmig hV hni hEp hQ hRB
+    hAct hIdle hpost) fun _ ⟨ha, σ', hs, H', E', S', V, _⟩ => ⟨ha, σ', hs, H', E', S', V⟩
 
 /-- Full donating reply push at the fixed, migration-free scheduler view. -/
 theorem reply_push_donateA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}

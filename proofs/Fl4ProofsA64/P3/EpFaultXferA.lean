@@ -78,7 +78,7 @@ variable {A : Type} {ar : machine.Arch A}
 open Fl4SpecA64 in
 /-- **The tail of `do_fault_transfer`** (x86 `do_fault_transfer_full`): after `set_mrs_fault` has written `ms`
 (length `n`) under the spec state `σm`, the label and the badge. -/
-theorem do_fault_transfer_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
+theorem do_fault_transfer_tailA (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
     {snd rcv : U64} (hs : snd ∈ T) (hr : rcv ∈ T) (hne : snd ≠ rcv) {Q : S → Prop} {σm : State Unit} {xr : Tcb}
     {ms : List Word}
     (hkσm : σm.kheap (specPtr rcv) = some (.tcb (withRegs xr (mrRegs xr.tcbArch.tcbContext.userRegs ms))))
@@ -159,8 +159,8 @@ theorem do_fault_transfer_msgA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
       doFaultTransfer (Z := Unit) badge.bv (specPtr snd) (specPtr rcv) rbo σ = ({((), σ')}, False) ∧
       XferPostA (L := L) T E R Bf SR s σ rcv xr s' σ' ⦄ := by
   rcases hrw with ⟨rfl, rfl⟩ | ⟨br, hbr, rfl, rfl, hbr0⟩
-  · have hM := (msgLaw_nobuf (L := L) hO hP hR hSR hr hkr).withW hP hr (Or.inl rfl)
-    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s0 => s0 = s) (σm := mrStateNA σ (specPtr rcv) xr ms) hO hP s a hs hr hne
+  · have hM := (msgLaw_nobuf (L := L) hO.to0 hP hR hSR hr hkr).withW hP hr (Or.inl rfl)
+    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s0 => s0 = s) (σm := mrStateNA σ (specPtr rcv) xr ms) hO.to0 hP s a hs hr hne
       (mrStateNA_kheap _ _ _ _) hlab (n := min ms.length 4) (by omega)
       (WP.spec_mono (harm _ _ hM) fun r ⟨h1, h2, h3⟩ => ⟨h1, h2.1, h2.2.1, s, rfl, rfl, h2.2.2, h3⟩) badge) ?_
     rintro s' ⟨h1, h2, ⟨_, rfl, h3, h4⟩, h5⟩
@@ -168,13 +168,13 @@ theorem do_fault_transfer_msgA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
       _, by rw [updK_kheap, Function.update_self], faultTcbA_with _ _ _ _ _⟩
     · rw [doFaultTransfer_eqNA hks hkr hf hmsg badge.bv, Nat.min_comm]; rfl
     · rw [updK_kheap, Function.update_of_ne hq]; unfold mrStateNA; rw [updK_kheap, Function.update_of_ne hq]
-  · have hM := (msgLaw_buf (L := L) hO hP hR hSR hr hkr hbr hbr0).withW hP hr (Or.inr ⟨br, hbr, rfl⟩)
+  · have hM := (msgLaw_buf (L := L) hO.to0 hP hR hSR hr hkr hbr hbr0).withW hP hr (Or.inr ⟨br, hbr, rfl⟩)
     have hal : ∀ q ∈ mrPairs ms, (bufAddr br.2 q.1).toNat % 8 = 0 ∧ inUserFrame (bufAddr br.2 q.1) σ := by
       intro q hq
       have := (List.of_mem_zip hq).1
       simp at this
       exact ⟨bufAddr_align (hR.buf br hbr 0#u64 (by decide)).2 _ (by omega), hu _ rfl _ (by omega)⟩
-    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s0 => s0 = s) (σm := mrState σ (specPtr rcv) xr br.2 ms) hO hP s a hs hr hne
+    refine WP.spec_mono (do_fault_transfer_tailA (Q := fun s0 => s0 = s) (σm := mrState σ (specPtr rcv) xr br.2 ms) hO.to0 hP s a hs hr hne
       (mrState_kheap _ _ _ _ _) hlab (n := ms.length) (by omega)
       (WP.spec_mono (harm _ _ hM) fun r ⟨h1, h2, h3⟩ => ⟨h1, h2.1, h2.2.1, s, rfl, rfl, h2.2.2, h3⟩) badge) ?_
     rintro s' ⟨h1, h2, ⟨_, rfl, h3, h4⟩, h5⟩

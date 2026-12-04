@@ -332,7 +332,7 @@ def SendMidA (t d : U64) (xt : Fl4SpecA64.Tcb) (rep : Option Fl4SpecA64.ObjRef) 
 open Fl4SpecA64 in
 /-- **The reply step of `send_ipc`**: FL4's reply word of the receiver against its `BlockedOnReceive` reply, and the
 unlink if any (`reply_unlink_rel`, one `stable` step from the dequeued state `(s1, σ1)`). -/
-theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem send_recv_replyA (hO : SchedOpsE0A st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s1 s2 : S}
     {σ1 σ2 : State Unit} (hS1 : SR s1 σ1) (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hS2 : SR s2 σ2)
     (hW2 : WritesIn st s1 s2 (EWrite T E R Bf)) (hE2 : EpStep σ1 σ2) {t d : U64} (hdT : d ∈ T)
@@ -352,7 +352,7 @@ theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T
     rw [hfr2 q hq, h1] at h2; injection h2 with h2; injection h2 with h2; exact h2.symm
   have hblk : runnable xd.tcbState = false ∧ xd.tcbState ≠ .idleThreadState := by
     rw [hst1]; exact ⟨rfl, fun h => by cases h⟩
-  have hrel2 : RelIfBound σ2 (specPtr d) := hO.rd _ _ _ _ hS2 hkd2 (Or.inr (Or.inr (Or.inr ⟨_, _, _, hst2⟩)))
+  have hrel2 : RelIfBound σ2 (specPtr d) := hO.rdRecv _ _ _ _ _ _ _ hS2 hkd2 hst2
   cases rep with
   | none =>
     have h0 : L.mem s2 (tReplyA d) = 0#u64 := optRef_none hrw
@@ -607,6 +607,12 @@ def sendRecvAfterTransferA (s2 : S) (a : A) (t d : U64) (call g gr cd : Bool) : 
     else ok s2
   sendRecvAfterUnlinkA (st := st) (ar := ar) s3 a t d i call g gr cd
 
+variable (st T Bf) in
+/-- What the dequeue and the IPC transfer of a send to the waiting receiver `d` may write: `e`'s two words, the `Ep`
+links of the threads blocked on `e` (at the entry state `s`), `d`'s registers and the IPC buffers. -/
+def RecvFpA (s : S) (e d b : U64) : Prop :=
+  EW e b ∨ (∃ w ∈ T, L.mem s (tBlockA w) = e ∧ TL w b) ∨ RcvRegA d b ∨ BufW Bf b
+
 open Fl4SpecA64 in
 /-- Share the dequeue, transfer and reply-word setup with the endpoint reply-push proof. -/
 theorem send_ipc_recvContA (hO : SchedOpsEA st T E R Bf SR)
@@ -641,6 +647,7 @@ theorem send_ipc_recvContA (hO : SchedOpsEA st T E R Bf SR)
       (∀ e' ∈ E, ∀ z, σ2.kheap (specPtr e') = some (.endpoint z) → specPtr d ∉ z.epQueue) →
       (doIpcTransfer (Z := Unit) (specPtr t) (some (specPtr e)) badge.bv g (specPtr d) σ1 =
         ({((), σ2)}, False)) →
+      WritesIn st s s2 (RecvFpA st T Bf s e d) →
       sendRecvAfterTransferA (st := st) (ar := ar) s2 a t d call g gr cd ⦃ Post ⦄) :
     endpoint.send_ipc st ar s a blk call badge g gr cd t e ⦃ Post ⦄ := by
   obtain ⟨hst2, xs, hxs0, hq, hQ, hB⟩ := hR.at_ep he hk
@@ -674,8 +681,9 @@ theorem send_ipc_recvContA (hO : SchedOpsEA st T E R Bf SR)
   rw [hhead]
   -- the dequeue
   have hd : specPtr d ∈ (Endpoint.recvEP (specPtr d :: q)).epQueue := by simp [Endpoint.epQueue]
-  refine WP.spec_bind (ep_dequeue_raw hP s σ hR he hk hd) ?_
-  rintro s1 ⟨-, hR1, hW1, hE1, hA1⟩
+  refine WP.spec_bind (WP.spec_and (ep_dequeue_raw hP s σ hR he hk hd)
+    (ep_dequeue_full hP s he d (d :: xs') hQ (by simp))) ?_
+  rintro s1 ⟨⟨-, hR1, hW1, hE1, hA1⟩, -, -, hQA, -⟩
   have hS1 := hO.stable _ _ _ _ hSR hW1 hE1 (NoBlockE.updO _ _ fun _ h => by cases h)
   have hkt1 : (updK σ (specPtr e) (.endpoint (epDeq (.recvEP (specPtr d :: q)) (specPtr d)))).kheap (specPtr t) =
       some (.tcb xt) := by rw [updK_kheap, Function.update_of_ne hte, hkt]
@@ -702,7 +710,12 @@ theorem send_ipc_recvContA (hO : SchedOpsEA st T E R Bf SR)
     hu1 hoff e badge g (hcase.imp id fun ⟨f, hf, hok⟩ => ⟨f, hf, FaultOKA.ewA hP hW1 ht hok⟩)
     (some (specPtr e))) ?_
   rintro s2 ⟨σ2, hT, hpost⟩
-  obtain ⟨hR2, hS2, -, hW2, hE2, hfr2, x2, hkd2, hx2⟩ := hpost
+  obtain ⟨hR2, hS2, hag2, hW2, hE2, hfr2, x2, hkd2, hx2⟩ := hpost
+  have hfp : WritesIn st s s2 (RecvFpA st T Bf s e d) :=
+    ⟨hW2.1.trans hW1.1, hW2.2.1.trans hW1.2.1, fun b hb hn =>
+      (hag2 b hb ⟨fun h => hn (Or.inr (Or.inr (Or.inl h))), fun h => hn (Or.inr (Or.inr (Or.inr h)))⟩).trans
+        (hQA b hb ⟨fun h => hn (Or.inl h), fun ⟨w, hw, hl⟩ =>
+          hn (Or.inr (Or.inl ⟨w, hQ.mem w hw, (hB w hw).2, hl⟩))⟩)⟩
   have hkt2 : σ2.kheap (specPtr t) = some (.tcb xt) := by rw [hfr2 _ htd', hkt1]
   have hst2' : x2.tcbState = .blockedOnReceive (specPtr e) rep dd := by rw [hx2]; exact hstd
   have hk1e : (updK σ (specPtr e) (.endpoint (epDeq (.recvEP (specPtr d :: q)) (specPtr d)))).kheap (specPtr e) =
@@ -721,7 +734,7 @@ theorem send_ipc_recvContA (hO : SchedOpsEA st T E R Bf SR)
     have hrd : r ≠ specPtr d := fun h => by rw [h, hkd] at hkr; cases hkr
     exact ⟨xr, by rw [hfr2 _ hrd, updK_kheap, Function.update_of_ne hre, hkr], hb⟩
   exact hFinish hdT htd hde hS1 hR2 hS2 (WritesIn.ew hW1 hW2) (hE1.trans hE2)
-    hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT
+    hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT hfp
 
 open Fl4SpecA64 in
 /-- **`send_ipc` to a waiting receiver refines l4v `send_ipc`** (x86 `send_ipc_recv_gen`): one spec outcome related
@@ -756,7 +769,7 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E
         EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpA st T E R Bf Wr σ s r.1 ⦄ := by
   refine send_ipc_recvContA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb
     he hk hdh hkd hu hrep badge g gr blk call cd hcase ?_
-  intro s1 s2 σ2 x2 rep dd σ1 hdT htd hde hS1 hR2 hS2 hWf hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT
+  intro s1 s2 σ2 x2 rep dd σ1 hdT htd hde hS1 hR2 hS2 hWf hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT _
   have htd' : specPtr t ≠ specPtr d := fun h => htd (specPtr_inj h)
   have hK2 := SchedKeepA.step hE
   unfold sendRecvAfterTransferA sendRecvAfterUnlinkA
@@ -764,7 +777,7 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E
   step with obj.Tcb.reply_obj.spec as ⟨i, hi⟩
   have hi0 : rep = none → i = 0#u64 := fun h => by
     rw [hi]; exact optRef_none (((hR2.at_tcb hdT hkd2).recv _ _ _ hst2').1.trans h)
-  refine WP.spec_bind (send_recv_replyA hO hF hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
+  refine WP.spec_bind (send_recv_replyA hO.to0 hF.to0 hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
     ?_
   rintro s3 ⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, hfp3⟩
   have hzσ3 : SSzA σ σ3 := (ssz_of_epStep hE).trans hz3

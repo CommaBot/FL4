@@ -79,20 +79,24 @@ theorem JStage3EntryA.curNotVmA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   rcases hs with h | h | h | h <;> rw [h] at code <;> exact absurd code (by decide)
 
 set_option maxHeartbeats 2000000 in
-/-- **`JStage3A` across the caller's Restart write** (module docstring). -/
-theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **`JStage3A` across a Restart write of the current thread, from `JEntA.restartCoreA`'s outcome**. -/
+theorem JStage3A.of_restartCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
     {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {Rq Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
-      L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64) :
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
+    (hres : ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+      JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie (L.wr s (stA (L.curW s)) sched.TS_RESTART) a
+        (stUpdA σ σ.curThread x .restart) m ∧
+      SymL st H Z.Cs (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      OSKeep st OS s (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      (∀ y, SlotWA Z.th y → capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) y = capAtA (L.mem s) y) ∧
+      (∀ n, SInvXA σ m n → SInvXA (stUpdA σ σ.curThread x .restart) m n)) :
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
@@ -102,7 +106,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       OSKeep st OS s (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       (∀ y, SlotWA Z.th y → capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) y = capAtA (L.mem s) y) := by
   have Je := J.toJEntA
-  obtain ⟨x, hk, heq, hset, E1, Y1, hOS1, hcap, hinv⟩ := Je.restartA P Y hrun hcur hvs hvc
+  obtain ⟨x, hk, heq, hset, E1, Y1, hOS1, hcap, hinv⟩ := hres
   refine ⟨x, hk, heq, hset, ?_, Y1, hOS1, hcap⟩
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -340,6 +344,29 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
     yieldRel (hinv n J.sinv) sidle runVcpu blkQ j5 j7
 
+/-- **`JStage3A` across the caller's Restart write** (module docstring). -/
+theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+    {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {Rq Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s extra slot) (Y : SymL st H Z.Cs s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+      L.mem s (scA (L.curW s)) ∈ Ac)
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64) :
+    ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
+        (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) m ∧
+      SymL st H Z.Cs (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      OSKeep st OS s (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      (∀ y, SlotWA Z.th y → capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) y = capAtA (L.mem s) y) :=
+  J.of_restartCoreA hrun hnvm hvc (J.toJEntA.restartA P Y hrun hcur hvs hvc)
 
 end
 

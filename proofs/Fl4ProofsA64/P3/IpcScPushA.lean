@@ -606,7 +606,8 @@ private theorem replyHeadBeforePush {s : S} {σ : State Unit} {stack : U64 → L
       (∀ d ∈ R, (stack sc).head? ≠ some d → L.mem s' (rNextA d) = L.mem s (rNextA d)) ∧
       (∀ d, (stack sc).head? = some d → L.mem s' (rNextA d) = r) ∧
       (∀ t ∈ Z.T, L.mem s' (core.num.U64.wrapping_add t 3664#u64) =
-        L.mem s (core.num.U64.wrapping_add t 3664#u64)) ⦄ := by
+        L.mem s (core.num.U64.wrapping_add t 3664#u64)) ∧
+      WritesIn st s s' (fun b => ∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ⦄ := by
   intro old
   obtain ⟨-, hm, -, -⟩ := HS.stackRel sc hc
   have hrEven : r.val % 2 = 0 := by have := (PE.rep r hr).1; omega
@@ -614,7 +615,8 @@ private theorem replyHeadBeforePush {s : S} {σ : State Unit} {stack : U64 → L
   | nil =>
     have ho : old = 0#u64 := by simp [old, eq]
     simp only [ho, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    exact ⟨H, Agree.rfl', fun _ _ => trivial, fun _ _ _ => trivial, (fun d e => by simp at e), fun _ _ => trivial⟩
+    exact ⟨H, Agree.rfl', fun _ _ => trivial, fun _ _ _ => trivial, (fun d e => by simp at e), fun _ _ => trivial,
+      WritesIn.refl _ _⟩
   | cons q tail =>
     have ho : old = q := by simp [old, eq]
     have hq := hm q (by simp [eq])
@@ -629,7 +631,8 @@ private theorem replyHeadBeforePush {s : S} {σ : State Unit} {stack : U64 → L
     rw [val0]
     obtain ⟨ha, hv⟩ := replyNextPlaceA (Z := Z) PE hq
     obtain ⟨H1, F1⟩ := writeLinkFrames (v := r) H P PE hq ha (by omega) (by omega)
-    refine ⟨H1, F1, ?_, ?_, ?_, fun t ht => replyWriteKeepsVcpu PE hq (by omega) (by omega) ha ht⟩
+    refine ⟨H1, F1, ?_, ?_, ?_, fun t ht => replyWriteKeepsVcpu PE hq (by omega) (by omega) ha ht,
+      (writesIn_wr ha).mono fun b hb => ⟨q, hq, by rw [hb]; omega, by rw [hb]; omega⟩⟩
     · intro d hd
       obtain ⟨hpa, hpv⟩ := replyPrevPlaceA (Z := Z) PE hd
       apply L.mem_wr_ne ha hpa
@@ -654,8 +657,8 @@ def replyBindProgramA (s : S) (sc r : U64) : Result S := do
   let s3 ← obj.Sc.set_reply st sc s2 r
   obj.Reply.set_next st r s3 sc true
 
-/-- The three IPC link writes and the SC's REPLY write implement `bindScReply`. -/
-theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
+/-- `bindReplyLinksA` with its write set: reply objects' words and MCS words. -/
+theorem bindReplyLinksFpA {s : S} {σ : State Unit} {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
     (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
@@ -667,7 +670,9 @@ theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
         SchedSRA st Z m κ s' σ' ∧ EpStateRel Z.T E R Bf (L.mem s') σ' ∧
         ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧
         (∀ t ∈ Z.T, L.mem s' (core.num.U64.wrapping_add t 3664#u64) =
-          L.mem s (core.num.U64.wrapping_add t 3664#u64)) ⦄ := by
+          L.mem s (core.num.U64.wrapping_add t 3664#u64)) ∧ SSzA σ σ' ∧
+        WritesIn st s s' (fun b => (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨
+          MWrA (st := st) Z m σ s b) ⦄ := by
   have hR0 : ∀ q ∈ R, q ≠ 0#u64 := fun q hq e => (PE.rep q hq).2.1 (by rw [e]; rfl)
   obtain ⟨x, n, hk, hsc⟩ := H.scr.sc sc hc
   obtain ⟨xr, hkr, _⟩ := HE.reply r hr
@@ -706,7 +711,7 @@ theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
   rintro v rfl
   rw [oldHeadWord H HS hc]
   refine WP.spec_bind (replyHeadBeforePush H P PE HS hc hr) ?_
-  rintro s1 ⟨H1, F1, hP1, hN1, hH1, hV1⟩
+  rintro s1 ⟨H1, F1, hP1, hN1, hH1, hV1, wh⟩
   refine WP.spec_bind (obj.Reply.set_prev.val s1 r old) ?_
   rintro s2 rfl
   rw [mask1_of_even hEven]
@@ -728,7 +733,7 @@ theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
   have ws (d : U64) (hd : d ∈ R) (b : U64) (ha : Aligned b) (hl : d.val ≤ b.val) (hh : b.val < d.val + 32) :
       L.mem s3 b = L.mem (L.wr s1 (rPrevA r) old) b :=
     w3.mem_eq ha (replyWordOffSchedA H2.toSchedSRN P hd hl hh).2
-  refine ⟨x, n, hk, hB, H4, HE.frame PE (F1.trans (F2.trans (F3.trans F4))) (bindStA_epView hk _), ?_, ?_⟩
+  refine ⟨x, n, hk, hB, H4, HE.frame PE (F1.trans (F2.trans (F3.trans F4))) (bindStA_epView hk _), ?_, ?_, z3, ?_⟩
   · refine bindStA_pushStack HS hc hr hR0 hi (fun q hq hne hn => hne (H.scp.inj q hq sc hc hn))
       ?_ ?_ ?_ ?_ (L.mem_wr_same na) hk hkr hRep
     · intro d hd hne
@@ -754,15 +759,45 @@ theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
     rw [replyWriteKeepsVcpu PE hr (by omega) (by omega) na ht,
       w3.mem_eq ha (vcpuWordOffMcsA H2.toSchedSRN ht),
       replyWriteKeepsVcpu PE hr (by omega) (by omega) pa ht, hV1 t ht]
+  · have inR : ∀ (a : U64), a.val = r.val + 8 ∨ a.val = r.val + 16 → ∀ b : U64, b = a →
+        (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨ MWrA (st := st) Z m σ s b := fun a ha b hb =>
+      Or.inl ⟨r, hr, by rw [hb]; omega, by rw [hb]; omega⟩
+    have w1 : WritesIn st s (L.wr s1 (rPrevA r) old)
+        (fun b => (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨ MWrA (st := st) Z m σ s b) :=
+      (WritesIn.trans (st := st) wh (writesIn_wr (v := old) pa)).mono fun b h =>
+        h.elim Or.inl (inR _ (Or.inl pv) b)
+    have w2 : WritesIn st s s3
+        (fun b => (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨ MWrA (st := st) Z m σ s b) :=
+      (WritesIn.trans (st := st) w1 w3).mono fun b h =>
+        h.elim id fun h => Or.inr (mwr_back rfl rfl (SSzA.refl σ) w1.1 h)
+    exact (WritesIn.trans (st := st) w2 (writesIn_wr na)).mono fun b h => h.elim id (inR _ (Or.inr nv) b)
+
+/-- The three IPC link writes and the SC's REPLY write implement `bindScReply`. -/
+theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {sc r : U64} (hc : sc ∈ Z.C) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r) :
+    replyBindProgramA (st := st) s sc r ⦃ s' =>
+      ∃ x n, σ.kheap (scNameA m sc) = some (.schedContext x n) ∧
+        let σ' := bindStA σ (scNameA m sc) x n (specPtr r)
+        bindScReply (Z := Unit) (scNameA m sc) (specPtr r) σ = ({((), σ')}, False) ∧
+        SchedSRA st Z m κ s' σ' ∧ EpStateRel Z.T E R Bf (L.mem s') σ' ∧
+        ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧
+        (∀ t ∈ Z.T, L.mem s' (core.num.U64.wrapping_add t 3664#u64) =
+          L.mem s (core.num.U64.wrapping_add t 3664#u64)) ⦄ :=
+  WP.spec_mono (bindReplyLinksFpA H P PE HE HS hc hr hi) fun _ ⟨x, n, hk, hB, H', E', S', V, _, _⟩ =>
+    ⟨x, n, hk, hB, H', E', S', V⟩
 
 
-/-- The donation suffix of `reply_push`, following the caller block.
+/-- The donation suffix of `reply_push`, following the caller block, with its write set (reply objects' words and
+MCS words).
 
 [S] The donor is on the current core and the destination already has the SC's
 affinity. This makes migration a no-op. See `endpoint.rs:167–182`,
 `ipc.rs:167–181`, `schedcontext.rs:65–78` and seL4 `schedcontext.c:320`.
 -/
-theorem replyPushDonateTailViewA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+theorem replyPushDonateTailFpA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
     {sc r f d : U64}
@@ -778,9 +813,11 @@ theorem replyPushDonateTailViewA {s : S} {σ : State Unit} (a : A) {stack : U64 
         ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
           schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) ∧
         IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
-        ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧ KView σ σ' ⦄ := by
-  refine WP.spec_bind (bindReplyLinksA H P PE HE HS hc hr hi) ?_
-  rintro s1 ⟨x, n, hk, hbind, H1, E1, S1, V1⟩
+        ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧ KView σ σ' ∧
+        WritesIn st s out.1 (fun b => (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨
+          MWrA (st := st) Z m σ s b) ⦄ := by
+  refine WP.spec_bind (bindReplyLinksFpA H P PE HE HS hc hr hi) ?_
+  rintro s1 ⟨x, n, hk, hbind, H1, E1, S1, V1, zb, wb⟩
   obtain ⟨xf, hxf, ef⟩ := H.sch.tcb f hf
   obtain ⟨xd, hxd, ed⟩ := H.sch.tcb d hd
   have hf1 := bindStA_keepTcb (r := specPtr r) hk hxf
@@ -842,7 +879,11 @@ theorem replyPushDonateTailViewA {s : S} {σ : State Unit} (a : A) {stack : U64 
       (bindStA σ (scNameA m sc) x n (specPtr r))).1 := by rw [hD]; exact Set.mem_singleton _
   obtain ⟨FW, KW⟩ := epFrameOfMcsA H1.toSchedSRN P F
     (schedContextDonateKeepsUserMemory _ _ _ _ hRes)
-  refine ⟨hArch, σ', specAll, ⟨Q', Z.R, HB.toA (hpost σ' specAll)⟩, E1.frame PE FW KW, ?_, (bindStA_epView hk (specPtr r)).trans KW⟩
+  have wd : WritesIn st s out.1 (fun b => (∃ q ∈ R, q.val ≤ b.val ∧ b.val < q.val + 32) ∨
+      MWrA (st := st) Z m σ s b) :=
+    (WritesIn.trans (st := st) wb F.wr).mono fun b h => h.elim id fun h => Or.inr (mwr_back rfl rfl zb wb.1 h)
+  refine ⟨hArch, σ', specAll, ⟨Q', Z.R, HB.toA (hpost σ' specAll)⟩, E1.frame PE FW KW, ?_,
+    (bindStA_epView hk (specPtr r)).trans KW, wd⟩
   refine S1.frame ?_ (fun q _ y k hq => ?_) ?_
   · intro q hq
     have hn := replyNextPlaceA (Z := Z) PE hq
@@ -860,6 +901,28 @@ theorem replyPushDonateTailViewA {s : S} {σ : State Unit} (a : A) {stack : U64 
     cases hky
     exact ⟨_, hkq, rfl⟩
 
+
+/-- The donation suffix of `reply_push`, following the caller block (`replyPushDonateTailFpA` without the write
+set). -/
+theorem replyPushDonateTailViewA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {sc r f d : U64}
+    (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hfd : f ≠ d) (hfs : L.mem s (scA f) = sc)
+    (hd0 : L.mem s (scA d) = 0#u64) (hfon : L.mem s (affA f) = L.cpu s)
+    (hmig : L.mem s (affA d) = L.mem s (scCoreA sc)) (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hni : NotIdleScA m (scNameA m sc)) (hQ : NotQueued σ (specPtr f))
+    (hpost : ∀ σ', ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
+      schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) → RelIfBoundSc σ' (specPtr d)) :
+    (do let s1 ← replyBindProgramA (st := st) s sc r; schedcontext.donate st ar s1 a sc d) ⦃ out =>
+      out.2 = a ∧ ∃ σ',
+        ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
+          schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) ∧
+        IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
+        ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧ KView σ σ' ⦄ :=
+  WP.spec_mono (replyPushDonateTailFpA a H P PE HE HS hc hsc0 hr hi hf hd hfd hfs hd0 hfon hmig hV hni hQ hpost)
+    fun _ ⟨ha, σ', h, H', E', S', V, _⟩ => ⟨ha, σ', h, H', E', S', V⟩
 
 /-- Finish a migration-free donating reply push after the caller block. -/
 theorem replyPushDonateTailA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
