@@ -42,6 +42,11 @@ theorem SchedValidB.toA {σ : State Unit} (h : SchedValidB σ) (hr : ∀ t ∈ �
     SchedValidA σ :=
   ⟨h.rq, h.act, h.blk, hr⟩
 
+/-- **The record's F8 gives `FIA`** (the converse of `SchedValidB.toA`): `exit_spec`'s start premise from
+`JStage3A.schedValid`. -/
+theorem SchedValidA.toFIA {σ : State Unit} (h : SchedValidA σ) : FIA σ :=
+  ⟨⟨h.rq, h.act, h.blk⟩, h.rls⟩
+
 theorem ActTcbA.ofKh {σ σ' : State Unit} {t : ObjRef} (hk : σ'.kheap = σ.kheap) (h : ActTcbA σ t) : ActTcbA σ' t :=
   let ⟨x, sc, e1, e2, y, k, e3, e4⟩ := h
   ⟨x, sc, by rw [hk]; exact e1, e2, y, k, by rw [hk]; exact e3, e4⟩
