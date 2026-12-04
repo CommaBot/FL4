@@ -290,7 +290,7 @@ macro_rules | `(tactic| gpk_leaf) => `(tactic| with_reducible exact gpk_performT
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem gpk_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : GpKE N (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; gpk_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; gpk_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem gpk_performFrameBatch (b : Fl4FrameBatchInvocation) : GpK N (performFrameBatch (Z := Unit) b) :=

@@ -143,6 +143,7 @@ theorem fl4PerformInvocationVF_base (onCore remoteCur : ObjRef → Bool) (block 
   | invokeNotification _ _ => exact absurd trivial h
   | invokeTCB _ => exact absurd trivial h
   | invokeCNode _ => exact absurd trivial h
+  | invokeArchObject i => cases i <;> first | exact absurd trivial h | rfl
   | _ => rfl
 
 /-! ## The exit (VirtR7d's twins) -/
@@ -474,6 +475,11 @@ theorem fl4PerformInvocationVF_eqNR (onCore remoteCur : ObjRef → Bool) (blk ca
       ExceptT.run (fl4PerformInvocation blk call don i) s := by
   by_cases hp : PerformSubst i
   · cases i with
+    | invokeArchObject i =>
+      cases i with
+      | frameBatch b =>
+        exact run_liftE_congr (performFrameBatchWith_eqNV b hs.1 fun sl _ h => capDeleteVF_eq sl h)
+      | _ => exact (hp : False).elim
     | invokeUntyped ui =>
       obtain ⟨src, reset, base, rb, t, sz, slots, dev⟩ := ui
       show ExceptT.run (fl4InvokeUntypedV (Z := Unit) (.retype src reset base rb t sz slots dev) >>= fun _ =>

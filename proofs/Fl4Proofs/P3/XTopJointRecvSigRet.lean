@@ -27,6 +27,7 @@ server waiting again on the notification that lent it its SC).
   `maybeReturnJ`; `jRecvSigHyp_of` (every case, no premise) and
   `dispatch_recvJS` (moved here from XTopJointRecvSigBlock).
 -/
+import Fl4Proofs.P3.NatFoot
 import Fl4Proofs.P3.XTopJointRecvSigBlock
 import Fl4Proofs.P3.XTopJointFinThreadSc
 open Aeneas Aeneas.Std Result
@@ -724,7 +725,7 @@ set_option maxHeartbeats 8000000 in
 `t` in no queue (spec `hnq`, FL4 `hout`: not runnable, or the running current
 thread of a receive, XTopJointRecvIpcRet), neither the idle thread nor the
 switch target, whose SC `i` is the notification `n`'s. -/
-theorem JAtZ.maybeReturnJQ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t n i : U64} {x : Fl4Spec.Tcb}
+theorem JAtZB.maybeReturnBQ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t n i : U64} {x : Fl4Spec.Tcb}
     {xn : Fl4Spec.Notification} (ht : t ∈ Z.T) (hn : n ∈ Z.N) (hiC : i ∈ Z.C)
     (hk : σ.kheap t.bv = some (.tcb x)) (hkn : σ.kheap n.bv = some (.notification xn))
     (hsp : x.tcbSchedContext = some i.bv) (hxn : xn.ntfnSc = some i.bv) (hnq : NotQueued σ t.bv)
@@ -734,7 +735,7 @@ theorem JAtZ.maybeReturnJQ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t 
     notification.maybe_return_sched_context st s n t ⦃ s' =>
       P1.WritesIn st s s' (Sched.TFoot st Z.T Z.N Z.C Z.c s σ) ∧ ∃ σ',
       Fl4Spec.maybeReturnSc (Z := Unit) n.bv t.bv σ = ({((), σ')}, False) ∧
-      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ⦄ := by
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   have hX := J.xtop
   have hS := hX.fin.1.1.1
   have hR := hX.fin.1.1.2.2.1
@@ -783,11 +784,48 @@ theorem JAtZ.maybeReturnJQ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t 
       ((((pres_maybeReturnSc (true, true) _ _).of_eq he).ykeep rfl).dk q.bv) (fun h => h) (J.jcov.dead q hq)
   have hDbg := J.kw_dbg hfoot
   have hKd := J.kw_dbgKeep hfoot
-  exact ⟨hW, σ2, he, Ac, Lst', J.sc_frame hW hK hX' hCR' hRF' hY' hM' (J.sc_buf hW hK) hRP' (J.sc_apart hW hK)
-    (J.sc_jpl hW hK (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).2)
-    (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2) hKd subset_rfl)
-    (J.sc_kern hW hK hF hX' hDbg fun _ h => h)
-    (J.sc_utc hW hK hDbg) hN' hI' hcur' hown' hoff' hact' hB' hcr' hblk hKd (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).1 J.zD⟩
+  have B2 : JAtZB (L := L) arI AR Z H Cs Ac Lst' D s' a σ2 :=
+    J.sc_frame hW hK hX' hCR' hRF' hY' hM' (J.sc_buf hW hK) hRP' (J.sc_apart hW hK)
+      (J.sc_jpl hW hK (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).2)
+      (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2) hKd subset_rfl)
+      (J.sc_kern hW hK hF hX' hDbg fun _ h => h)
+      (J.sc_utc hW hK hDbg) hN' hI' hcur' hown' hoff' hact' hB' hcr' hblk hKd (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).1 J.zD
+  have hO (b : U64) (h : Sched.TFoot st Z.T Z.N Z.C Z.c s σ b) :
+      Vs.OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b := Sched.tfoot_oobj hS h
+  exact ⟨hW, σ2, he, Ac, Lst', B2, NatFoot.ofWS (J.xtop.slotsSame_of hW hO) hW
+    (fun b hb => Or.inl (hO b hb)) (fun _ hb => tfoot_nv hS hb)
+    (fun _ hb => J.tfoot_nh hb) (natK_tk hK)⟩
+
+/-- Native stable-ghost return with its concrete footprint. -/
+theorem JAtZ.maybeReturnJQ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t n i : U64} {x : Fl4Spec.Tcb}
+    {xn : Fl4Spec.Notification} (ht : t ∈ Z.T) (hn : n ∈ Z.N) (hiC : i ∈ Z.C)
+    (hk : σ.kheap t.bv = some (.tcb x)) (hkn : σ.kheap n.bv = some (.notification xn))
+    (hsp : x.tcbSchedContext = some i.bv) (hxn : xn.ntfnSc = some i.bv) (hnq : NotQueued σ t.bv)
+    (hout : (L.mem s (P1.inqA t) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (P1.inqA t) &&& sched.Q_RELEASE) = 0#u64 ∧
+      L.actionW s ≠ t)
+    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+    notification.maybe_return_sched_context st s n t ⦃ s' =>
+      P1.WritesIn st s s' (Sched.TFoot st Z.T Z.N Z.C Z.c s σ) ∧ ∃ σ',
+      Fl4Spec.maybeReturnSc (Z := Unit) n.bv t.bv σ = ({((), σ')}, False) ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.maybeReturnBQ ht hn hiC hk hkn hsp hxn hnq hout hsa hid)
+    fun _ ⟨hW, σ', he, Ac', Lst', B', F⟩ => ⟨hW, σ', he, Ac', Lst', B'.toJN J F⟩
+
+/-- Return the matching scheduling context of a blocked receiver at the shared joint relation. -/
+theorem JAtZB.maybeReturnB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t n i : U64} {x : Fl4Spec.Tcb}
+    {xn : Fl4Spec.Notification} (ht : t ∈ Z.T) (hn : n ∈ Z.N) (hiC : i ∈ Z.C)
+    (hk : σ.kheap t.bv = some (.tcb x)) (hkn : σ.kheap n.bv = some (.notification xn))
+    (hsp : x.tcbSchedContext = some i.bv) (hxn : xn.ntfnSc = some i.bv) (hnr : Fl4Spec.runnable x.tcbState = false)
+    (hnrw : ¬ P1.Runnable (L.mem s (P1.stA t)))
+    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+    notification.maybe_return_sched_context st s n t ⦃ s' => ∃ σ',
+      Fl4Spec.maybeReturnSc (Z := Unit) n.bv t.bv σ = ({((), σ')}, False) ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
+  have htP : t ∈ P1.Heap.tcbs H := by rw [← J.tcbs_eq.1]; exact ht
+  obtain ⟨⟨Q0, R0, h0⟩, -⟩ := J.blk
+  exact WP.spec_mono (J.maybeReturnBQ ht hn hiC hk hkn hsp hxn (J.inv.notQueued hk hnr) (P1.blocked_out h0 htP hnrw)
+    hsa hid) fun _ h => h.2
 
 /-- **`maybe_return_sched_context` at `J`** (module docstring): a thread
 `t`, not runnable, neither the idle thread nor the switch target, whose SC
@@ -807,10 +845,10 @@ theorem JAtZ.maybeReturnJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t n
     hsa hid) fun _ h => h.2
 
 set_option maxHeartbeats 16000000 in
-/-- **The blocking receive at `J` up to `maybe_return_sched_context`** (as
-`JAtZ.recvSigBlockJ`, for any SC of the notification): `JAtZ` at the state
-after `rsPre`, the thread blocked, a reschedule pending. -/
-theorem JAtZ.recvSigBlockPreJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+/-- The blocking receive up to `maybe_return_sched_context` for any notification
+scheduling context. The thread is blocked, with a reschedule pending at the
+shared joint state after `rsPre`. -/
+theorem JAtZB.recvSigBlockPreB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {t : U64} {xt : Fl4Spec.Tcb} (hkt : σ.kheap t.bv = some (.tcb xt)) (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv) (hni : Entered σ)
     (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification} (hk : σ.kheap n.bv = some (.notification x))
@@ -824,7 +862,8 @@ theorem JAtZ.recvSigBlockPreJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR
       σ3.kheap t.bv = some (.tcb { xt with tcbState := .blockedOnNotification n.bv }) ∧
       (∃ q, σ3.kheap n.bv = some (.notification { x with ntfnObj := .waitingNtfn q })) ∧
       σ3.schedulerAction = .chooseNewThread ∧ σ3.curThread = σ.curThread ∧ σ3.idleThread = σ.idleThread ∧
-      ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst (D \ {n}) s4 a σ3 ⦄ := by
+      JAtZB (L := L) arI AR (Z.mv Z.G Z.vs) H Cs Ac Lst (D \ {n}) s4 a σ3 ∧
+      NatFoot (L := L) Z s σ s4 σ3 ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hS := J.xtop.fin.1.1.1
   have hC : CurInv σ := J.curInv (by rw [hni.2]; intro e; cases e)
@@ -845,7 +884,7 @@ theorem JAtZ.recvSigBlockPreJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR
   obtain ⟨σ', heq, F, hik, -, hcn, hsrt⟩ := recvSigBlockPre_eq hkt hk hna hnqN hq hr (J.isorted.2 _ _ hk)
   have hcn' : σ'.schedulerAction = .chooseNewThread := hcn hcur.symm hres
   -- P1's `BlkOK` after
-  have hcb := J.canBlockCur ht hcur hkt hr hni hnq
+  have hcb := (J.faultEntryBlock hni ht hcur hkt hr (by rw [← hcur]; exact hnq)).1
   obtain ⟨⟨Q0, R0, h0⟩, hB0, hX0, hS0, hSg0⟩ := J.blk
   have hx := hI.1.toN.at_ntfn hn hk
   have hst0 : stOf (L.mem s) n = obj.NTFN_IDLE ∨ stOf (L.mem s) n = obj.NTFN_WAITING := by
@@ -867,8 +906,9 @@ theorem JAtZ.recvSigBlockPreJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR
     · exact Or.inl (by rw [h, ntfn_consts.1])
     · exact Or.inr (by rw [h, ntfn_consts.2.1])
   have p1 := P1.ntfn_blockPre s t n Q0 R0 h0 hB0 hX0 hS0 hSg0 hcb hidW (J.zH.2.2.2 n hn) h01
+  have hsort := Sched.qSorted_of_spec (L := L) hI.1.toE hI.1.toN J.ip.e.tcb J.isorted
   refine WP.spec_mono (WP.spec_and (receive_signal_preF J.ip s σ hI ht hkt hnn hqE hn hk hna
-    (J.qsortedN n hn) cb rt) p1) ?_
+    (hsort n (Or.inr hn)) cb rt) p1) ?_
   rintro s' ⟨⟨σ0, h0eq, hspec, hIR, hRB, hkn3, hkt3⟩, hbk⟩
   obtain rfl : σ' = σ0 := by
     have e1 := (Prod.mk.inj (h0eq.symm.trans heq)).1
@@ -957,13 +997,35 @@ theorem JAtZ.recvSigBlockPreJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR
       J.apart.sc_frame hks F.szKeep, hjpl, hjcov, hkern,
       J.cnW_utc hW hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, F.bsa J.bsa hscA, F.isorted J.isorted hsrt, hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hCs : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
-  have J3 := J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) F.sk.arch
-    (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hCs R
-    (J.rbw_dbgKeep hRB) F.sk.orig (XTopAt.idleW_eqS J.xtop hX3 F.sk.idle) (J.zD_diffN hn)
-  exact ⟨σ', hspec, hbk.2.2.2.2.2.1, hkt3, hkn3, hcn', F.sk.ct, F.sk.idle, _, J3⟩
+  have B' : JAtZB (L := L) arI AR (Z.mv Z.G Z.vs) H Cs Ac Lst (D \ {n}) s' a σ' :=
+    J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj hS hb) (fun b hb => J.cnW_nv hb) F.sk.arch
+      (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hCs R
+      (J.rbw_dbgKeep hRB) F.sk.orig (XTopAt.idleW_eqS J.xtop hX3 F.sk.idle) (J.zD_diffN hn)
+  exact ⟨σ', hspec, hbk.2.2.2.2.2.1, hkt3, hkn3, hcn', F.sk.ct, F.sk.idle, B',
+    NatFoot.ofWS hF.1 hW (fun _ hb => Or.inl (Ipc.CnW.oobj hS hb)) (fun _ hb => J.cnW_nv hb)
+      (fun _ hb => J.cnW_nh hb) F.natK⟩
 
+
+/-- Native blocking receive prefix, ending immediately before the possible SC return. -/
+theorem JAtZ.recvSigBlockPreJ (hAT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {t : U64} {xt : Fl4Spec.Tcb} (hkt : σ.kheap t.bv = some (.tcb xt)) (ht : t ∈ Z.T) (hcur : σ.curThread = t.bv) (hni : Entered σ)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification} (hk : σ.kheap n.bv = some (.notification x))
+    (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b)
+    (hcov : (∀ k, Z.th n = some k → Covered (L.mem s) Z.G n.val (n.val + max (objSize k) 1)) ∧
+      (∀ k, H n = some k → Covered (L.mem s) Z.G n.val (n.val + 2 ^ k.bits)))
+    (cb : Fl4Spec.Badge) (rt : Fl4Spec.CapRights) :
+    Ipc.rsPre st s t n ⦃ s4 => ∃ σ3,
+      Fl4Spec.receiveSignal (Z := Unit) t.bv (.notificationCap n.bv cb rt) true σ = Fl4Spec.maybeReturnSc n.bv t.bv σ3 ∧
+      ¬ P1.Runnable (L.mem s4 (P1.stA t)) ∧
+      σ3.kheap t.bv = some (.tcb { xt with tcbState := .blockedOnNotification n.bv }) ∧
+      (∃ q, σ3.kheap n.bv = some (.notification { x with ntfnObj := .waitingNtfn q })) ∧
+      σ3.schedulerAction = .chooseNewThread ∧ σ3.curThread = σ.curThread ∧ σ3.idleThread = σ.idleThread ∧
+      ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst (D \ {n}) s4 a σ3 ⦄ :=
+  WP.spec_mono (J.toB.recvSigBlockPreB hkt ht hcur hni hnq hn hk hna hcov cb rt)
+    fun _ ⟨σ', he, hnr, hkT, hkN, hact, hc, hi, B', F⟩ => ⟨σ', he, hnr, hkT, hkN, hact, hc, hi, _, B'.toJN J F⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The blocking receive at `J` that gives the SC back** (the former
