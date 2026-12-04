@@ -144,14 +144,14 @@ theorem postDelHookA [J7PpA st J7] [J7PpKA st J7] (Da : DelArchA st ar AR Clock)
   have e : objects.post_cap_deletion st ar s a (.IrqHandler irq) = interrupt.deleted_irq_handler st ar s a irq := by
     unfold objects.post_cap_deletion; rfl
   rw [e]
-  refine WP.spec_mono (deletedIrqHandler_refinesA Da s a σ irq hi hirqJ hAR hT.2 hf hal') ?_
+  refine WP.spec_mono (deletedIrqHandler_refinesA Da s a σ irq hi hirqJ hAR hT.2.1 hf hal') ?_
   rintro r ⟨hr1, hA2, hC2, hIrq2⟩
   have w : WritesIn st s r.1 (fun b => b = irqWordA (L.ksb s) irq) := by
     rw [hr1]; exact writesIn_wr (hal' irq hi)
   obtain ⟨J', osk⟩ := J.irqWriteA hi w hno' (U' := irqInactiveStA σ irq) (ms := irqMaskedMsA σ.machineState irq) rfl hIrq2 hA2
   have D' := DelXA.stepPpA J' D osk w.1 hPA hBH hCt hFx
   exact ⟨fun y hy => osk.capA hy, _, setIrqInactive_specA σ irq, D'.1,
-    ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2⟩⟩
+    ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2, hT.2.2.1, hT.2.2.2⟩⟩
 
 end
 

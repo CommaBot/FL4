@@ -2,7 +2,9 @@
 P3 (AArch64, delete hooks, contract §39): **the VSpace finalisers keep the spec's time** (`FinTimeSpecA` for the six
 VSpace kinds; `FinHookKA.timeA`'s spec side).
 
-* `TmA σ σ'`: the current time and the machine's last time and time-oracle position are kept; **`NdTmA m`**: every
+* `TmA σ σ'`: the current time and the machine's last time and time-oracle position are kept, and (Task 0) the
+  current SC's entry facts (`CurKeepA`: a written object is no TCB or SC, or a TCB / SC write that keeps the SC
+  binding / activity and head refill, `setObject_tmA`, `tcbW_tmA`); **`NdTmA m`**: every
   outcome of `m` is a `TmA` step (no failure claim, unlike `NdOkA`), with its closure lemmas (`bind`, the `NonDetE`
   `run` forms, `catch`, `mapM`) and `NdTmA.ofOk` from an `NdOkA` relation that implies `TmA` (`VmA`).
 * `NdTmA` of the spec's VSpace operations (`unmapPage`, `unmapPageTable`, `deleteAsid`, `deleteAsidPool`,
@@ -24,12 +26,54 @@ noncomputable section
 /-- **A step keeping the spec's time** (module docstring). -/
 def TmA (σ σ' : State Unit) : Prop :=
   σ'.curTime = σ.curTime ∧ σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
-    σ'.machineState.timeState = σ.machineState.timeState
+    σ'.machineState.timeState = σ.machineState.timeState ∧ CurKeepA σ σ'
 
-theorem tmA_refl (σ : State Unit) : TmA σ σ := ⟨rfl, rfl, rfl⟩
+theorem tmA_refl (σ : State Unit) : TmA σ σ := ⟨rfl, rfl, rfl, CurKeepA.refl σ⟩
 
 theorem tmA_trans {a b c : State Unit} (h1 : TmA a b) (h2 : TmA b c) : TmA a c :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h1.2.2.2.trans h2.2.2.2⟩
+
+/-- A step keeping the time fields, the heap, the current SC, the consumed time and the release queue. -/
+theorem tmA_eqA {σ σ' : State Unit} (h1 : σ'.curTime = σ.curTime)
+    (h2 : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime)
+    (h3 : σ'.machineState.timeState = σ.machineState.timeState) (hk : σ'.kheap = σ.kheap)
+    (hc : σ'.curSc = σ.curSc) (hn : σ'.consumedTime = σ.consumedTime) (hr : σ'.releaseQueue = σ.releaseQueue) :
+    TmA σ σ' := ⟨h1, h2, h3, CurKeepA.of_eq hk hc hn hr⟩
+
+/-- (Task 0) **A heap write of a TCB** whose SC binding, if any, was the old TCB's. -/
+theorem tcbW_tmA {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p = some (.tcb x))
+    (hf : ∀ c, x'.tcbSchedContext = some c → x.tcbSchedContext = some c) :
+    TmA σ { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
+  refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, fun _ h => h, fun y k h a => ?_, fun t x1 h e _ => ?_⟩⟩
+  · dsimp only at h
+    by_cases e : σ.curSc = p
+    · rw [e, Function.update_self] at h; cases h
+    · rw [Function.update_of_ne e] at h; exact ⟨y, k, h, a, rfl⟩
+  · dsimp only at h
+    by_cases e' : t = p
+    · subst e'
+      rw [Function.update_self] at h
+      cases h
+      exact ⟨x, hx, hf _ e⟩
+    · rw [Function.update_of_ne e'] at h; exact ⟨x1, h, e⟩
+
+/-- (Task 0) **A heap write of an SC** whose activity, if active, and head refill were the old SC's. -/
+theorem scW_tmA {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : Nat} {y' : SchedContext}
+    (hy : σ.kheap p = some (.schedContext y n))
+    (hf : scActive y' = true → scActive y = true ∧ refillHd y = refillHd y') :
+    TmA σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y' n)) } := by
+  refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, fun _ h => h, fun y1 k h a => ?_, fun t x1 h e _ => ?_⟩⟩
+  · dsimp only at h
+    by_cases e : σ.curSc = p
+    · rw [e, Function.update_self] at h
+      cases h
+      rw [e]
+      exact ⟨y, n, hy, (hf a).1, (hf a).2⟩
+    · rw [Function.update_of_ne e] at h; exact ⟨y1, k, h, a, rfl⟩
+  · dsimp only at h
+    by_cases e' : t = p
+    · subst e'; rw [Function.update_self] at h; cases h
+    · rw [Function.update_of_ne e'] at h; exact ⟨x1, h, e⟩
 
 /-- **Every outcome keeps the time** (module docstring). -/
 def NdTmA {α : Type} (m : NonDet (State Unit) α) : Prop := ∀ σ r, r ∈ (m σ).1 → TmA σ r.2
@@ -95,7 +139,7 @@ theorem NdTmA.ofOk {Q : State Unit → State Unit → Prop} (hQ : ∀ a b, Q a b
     {m : NonDet (State Unit) α} (h : NdOkA Q m) : NdTmA m := fun σ r hr => hQ _ _ ((h σ).2.2 r hr)
 
 theorem VmA.tmA {σ σ' : State Unit} (h : VmA σ σ') : TmA σ σ' := by
-  obtain ⟨mr, am, vt, nv, rfl⟩ := h; exact tmA_refl σ
+  obtain ⟨mr, am, vt, nv, rfl⟩ := h; exact tmA_eqA rfl rfl rfl rfl rfl rfl rfl
 
 /-! ### The `NonDetE` forms (on `run`) -/
 
@@ -153,15 +197,26 @@ end
 
 theorem getObject_tmA (p : ObjRef) : NdTmA (getObject (Z := Unit) p) := NdTmA.ro fun _ _ h => (getObject_mem h).1
 
-theorem setObject_tmA (p : ObjRef) (o : KernelObject) : NdTmA (setObject (Z := Unit) p o) := fun σ r hr => by
-  obtain ⟨_, -, h⟩ := setObject_mem hr; rw [h]; exact tmA_refl σ
+/-- (Task 0: a write of no TCB and no SC.) -/
+theorem setObject_tmA (p : ObjRef) (o : KernelObject) (ht : ∀ x, o ≠ .tcb x) (hs : ∀ y n, o ≠ .schedContext y n) :
+    NdTmA (setObject (Z := Unit) p o) := fun σ r hr => by
+  obtain ⟨_, -, h⟩ := setObject_mem hr; rw [h]
+  refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, fun _ h => h, fun y k h a => ?_, fun t x1 h e _ => ?_⟩⟩
+  · dsimp only at h
+    by_cases e : σ.curSc = p
+    · rw [e, Function.update_self] at h; exact absurd (Option.some.inj h) (hs y k)
+    · rw [Function.update_of_ne e] at h; exact ⟨y, k, h, a, rfl⟩
+  · dsimp only at h
+    by_cases e' : t = p
+    · subst e'; rw [Function.update_self] at h; exact absurd (Option.some.inj h) (ht x1)
+    · rw [Function.update_of_ne e'] at h; exact ⟨x1, h, e⟩
 
 macro "tm_auto" : tactic => `(tactic| repeat' first
   | exact NdTmA.pure _ | exact NdTmA.npure _ | exact NdTmA.gets _ | exact NdTmA.get | exact NdTmA.assert _
   | exact NdTmA.assertOpt _ | exact NdTmA.getsThe _ | exact NdTmA.getsMap _ _ | exact NdTmA.selectF _
-  | exact NdTmA.fail | exact getObject_tmA _ | exact setObject_tmA _ _
+  | exact NdTmA.fail | exact getObject_tmA _ | exact setObject_tmA _ _ (fun _ h => nomatch h) (fun _ _ h => nomatch h)
   | exact NdTmA.runPure _ | exact NdTmA.returnOk _ | exact NdTmA.throwError _ | exact NdTmA.throwOpt _ _
-  | exact NdTmA.modify (fun _ => tmA_refl _)
+  | exact NdTmA.modify (fun _ => tmA_eqA rfl rfl rfl rfl rfl rfl rfl)
   | refine NdTmA.liftE ?_ | refine NdTmA.unlessE ?_ | refine NdTmA.whenE ?_ | refine NdTmA.when ?_
   | refine NdTmA.catch ?_ (fun _ => ?_)
   | refine NdTmA.runBind ?_ (fun _ => ?_)
@@ -230,7 +285,7 @@ theorem deleteAsidPool_tmA (base : Asid) (ptr : ObjRef) : NdTmA (deleteAsidPool 
   unfold deleteAsidPool
   refine NdTmA.bind (NdTmA.assert _) fun _ => NdTmA.bind (NdTmA.gets _) fun _ => NdTmA.when ?_
   refine NdTmA.bind (NdTmA.getsMap _ _) fun _ => NdTmA.bind (NdTmA.mapM (fun _ => NdTmA.when ?_) _) fun _ =>
-    NdTmA.bind (NdTmA.pure _) fun _ => NdTmA.bind (NdTmA.modify fun _ => tmA_refl _) fun _ =>
+    NdTmA.bind (NdTmA.pure _) fun _ => NdTmA.bind (NdTmA.modify fun _ => tmA_eqA rfl rfl rfl rfl rfl rfl rfl) fun _ =>
       NdTmA.bind (NdTmA.gets _) fun _ => setVmRoot_tmA _
   exact NdTmA.bind (invalidateTlbByAsid_tmA _) fun _ => invalidateAsidEntry_tmA _
 

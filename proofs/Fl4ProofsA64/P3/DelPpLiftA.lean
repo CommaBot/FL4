@@ -27,12 +27,29 @@ noncomputable section
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {Clock : A → MachineState → Prop}
 
-/-- The time facts across a spec step that keeps the current time and the machine state. -/
+/-- The time facts across a spec step that keeps the current time and the machine state (Task 0: and `CurEntryGA`'s
+facts, `CurKeepA`). -/
 theorem DelPpTimeA.keepA {a : A} {σ σ' : State Unit} (T : DelPpTimeA Clock a σ) (ht : σ'.curTime = σ.curTime)
-    (hm : σ'.machineState = σ.machineState) : DelPpTimeA Clock a σ' := by
-  unfold DelPpTimeA ValidMachineTimeA at *
-  rw [ht, hm]
-  exact T
+    (hm : σ'.machineState = σ.machineState) (hk : CurKeepA σ σ') : DelPpTimeA Clock a σ' := by
+  obtain ⟨V, Cl, C, E⟩ := T
+  refine ⟨?_, ?_, ?_, E.keepA hk (by rw [ht]; exact BitVec.le_refl _)⟩
+  · unfold ValidMachineTimeA; rw [ht, hm]; exact V
+  · rw [hm]; exact Cl
+  · unfold CounterStepA; rw [hm]; exact C
+
+/-- (Task 0) **A slot-only spec step keeps `CurEntryGA`'s facts**: SCs are kept, and a TCB's SC binding is kept. -/
+theorem SpecSlotA.curKeepA {σ σ' : State Unit} (H : SpecSlotA σ σ') : CurKeepA σ σ' := by
+  refine ⟨H.csc, H.cons, fun t h => by rw [← H.rls]; exact h, fun y k h a => ?_, fun t x' h e _ => ?_⟩
+  · rcases H.kh σ.curSc with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', -, e2, -⟩
+    · exact ⟨y, k, e.symm.trans h, a, rfl⟩
+    · rw [e2] at h; cases h
+    · rw [e2] at h; cases h
+  · rcases H.kh t with ek | ⟨r, cs, cs', -, e2⟩ | ⟨x, x0, e1, e2, en⟩
+    · exact ⟨x', ek.symm.trans h, e⟩
+    · rw [e2] at h; cases h
+    · rw [e2] at h
+      cases h
+      exact ⟨x, e1, by rw [← (tcbNcA_eq en).2.1]; exact e⟩
 
 variable {T : Set U64} {th : TypedHeapA} {OS : Set U64} {W Wx : DelWA S A}
   {Rd Rz : S → A → State Unit → MdbGhostA → U64 → Prop}
@@ -42,14 +59,14 @@ theorem swapHyp_timeA (h : SwapHypA st T th OS W) :
     SwapHypA st T th OS (fun s a σ G => W s a σ G ∧ DelPpTimeA Clock a σ) := by
   intro s s' a σ σ' G sl p zt n hW h1 D D' w HS hm hA hz hne hcap M
   exact ⟨h s s' a σ σ' G sl p zt n hW.1 h1 D D' w HS hm hA hz hne hcap M,
-    hW.2.keepA HS.time (capSwapForDelete_msA _ _ σ _ hm)⟩
+    hW.2.keepA HS.time (capSwapForDelete_msA _ _ σ _ hm) HS.curKeepA⟩
 
 /-- **`ZombieHypA` at `W ∧ DelPpTimeA`**. -/
 theorem zombieHyp_timeA (h : ZombieHypA st T th OS W Rz) :
     ZombieHypA st T th OS (fun s a σ G => W s a σ G ∧ DelPpTimeA Clock a σ) Rz := by
   intro s s' a σ σ' G sl p zt n hW hRz hZ hNZ D D' w HS hset hA hne hz hcap M
   exact ⟨h s s' a σ σ' G sl p zt n hW.1 hRz hZ hNZ D D' w HS hset hA hne hz hcap M,
-    hW.2.keepA HS.time (setCap_msA _ _ σ ((), σ') (by rw [hset]; exact Set.mem_singleton _))⟩
+    hW.2.keepA HS.time (setCap_msA _ _ σ ((), σ') (by rw [hset]; exact Set.mem_singleton _)) HS.curKeepA⟩
 
 /-- **`EmptyHypA` at `W ∧ DelPpTimeA` / `Wx ∧ DelPpTimeA`**. -/
 theorem emptyHyp_timeA (h : EmptyHypA st T th OS W Wx Rd) :
@@ -57,7 +74,7 @@ theorem emptyHyp_timeA (h : EmptyHypA st T th OS W Wx Rd) :
       (fun s a σ G => Wx s a σ G ∧ DelPpTimeA Clock a σ) Rd := by
   intro s s' a σ σ' G sl hW hRd D D' w HS hm hA hn h0 hcap M
   exact ⟨h s s' a σ σ' G sl hW.1 hRd D D' w HS hm hA hn h0 hcap M,
-    hW.2.keepA HS.time (emptySlot_msA _ σ _ hm)⟩
+    hW.2.keepA HS.time (emptySlot_msA _ σ _ hm) HS.curKeepA⟩
 
 /-- **`RdTrivHypA` at `W ∧ DelPpTimeA`**. -/
 theorem rdTriv_timeA (h : RdTrivHypA st th OS W Rd) :
@@ -65,12 +82,13 @@ theorem rdTriv_timeA (h : RdTrivHypA st th OS W Rd) :
   intro s a σ G sl c D hW
   exact h s a σ G sl c D hW.1
 
-/-- **The spec finaliser keeps the current time and the machine's time fields** on the caps of kind `k`. -/
+/-- **The spec finaliser keeps the current time and the machine's time fields** on the caps of kind `k` (Task 0: and
+`CurEntryGA`'s facts, `CurKeepA`). -/
 def FinTimeSpecA (Fn : FinFnA) (k : FinKindA) : Prop :=
   ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
     finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 →
     σ'.curTime = σ.curTime ∧ σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
-      σ'.machineState.timeState = σ.machineState.timeState
+      σ'.machineState.timeState = σ.machineState.timeState ∧ CurKeepA σ σ'
 
 /-- **A finaliser hook keeps `DelPpTimeA`** (module docstring). -/
 theorem FinHookKA.timeA {ar : machine.Arch A} {k : FinKindA} {Fn : FinFnA}
@@ -86,14 +104,17 @@ theorem FinHookKA.timeA {ar : machine.Arch A} {k : FinKindA} {Fn : FinFnA}
       (fun s a σ G => Wx s a σ G ∧ DelPpTimeA Clock a σ) Rd Rz := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   refine WP.spec_mono (WP.spec_and (H s a σ G sl c ac f D hW.1 hsl hc hk hg hac hf)
-    (hA s a σ G sl c ac f D hW.1 hsl hc hk hg hac hf hW.2.2)) ?_
+    (hA s a σ G sl c ac f D hW.1 hsl hc hk hg hac hf hW.2.2.1)) ?_
   rintro r ⟨⟨h1, h2, h3, σ', G', ⟨d, hd, hmem⟩, D', hc', hoth, ⟨hWn, hWx⟩, hRd, hRz⟩, hCl⟩
-  obtain ⟨e1, e2, e3⟩ := hS c ac d σ _ σ' hk hac hmem
+  obtain ⟨e1, e2, e3, ek⟩ := hS c ac d σ _ σ' hk hac hmem
   have T' : DelPpTimeA Clock r.2.2 σ' := by
-    refine ⟨?_, hFr _ _ _ hCl e3 e2⟩
-    unfold ValidMachineTimeA
-    rw [e1, e2]
-    exact hW.2.1
+    refine ⟨?_, hFr _ _ _ hCl e3 e2, ?_, hW.2.2.2.2.keepA ek (by rw [e1]; exact BitVec.le_refl _)⟩
+    · unfold ValidMachineTimeA
+      rw [e1, e2]
+      exact hW.2.1
+    · unfold CounterStepA rawNextA
+      rw [e2, e3]
+      exact hW.2.2.2.1
   exact ⟨h1, h2, h3, σ', G', ⟨d, hd, hmem⟩, D', hc', hoth, ⟨fun h => ⟨hWn h, T'⟩, fun h => ⟨hWx h, T'⟩⟩, hRd, hRz⟩
 
 /-! ## The record at a weaker arch relation (the arch route, §39) -/

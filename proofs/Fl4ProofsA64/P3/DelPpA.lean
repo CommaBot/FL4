@@ -2,9 +2,12 @@
 P3 (AArch64, delete hooks, contract §36/§37 item 4): **the deletion loop's preemption point** (`PPHypDA`) from the
 shared closure `P3/Stage3PreemptTA`.
 
-* **`DelPpTimeA`** (§36 ruling): what the loop carries beside `DelXA` for the preemption point, kept minimal: the
-  spec's current time is at most the last machine time (`ValidMachineTimeA`) and the clock relation. These are the only
-  `update_timestamp` facts `JStage3TA.timestampA` reads.
+* **`DelPpTimeA`** (§36 ruling; Task 0, Architect 12:42Z): what the loop carries beside `DelXA` for the preemption
+  point: the spec's current time is at most the last machine time (`ValidMachineTimeA`), the clock relation, the
+  counter step (`CounterStepA`) and the entry facts at a timestamp (`CurEntryGA`, guarded by an active current SC).
+  These are the `update_timestamp` facts `JStage3TA.timestampA` reads; the last two were over-quantified premises
+  (`∀ σ, ValidMachineTimeA σ → …`) before Task 0. **`DelPpTimeA.of_entryA`**: they hold at kernel entry
+  (`JStage3EntryA`'s `validTime` / `curInv` / `offReady` and `ScInvA.back`; the counter step is the entry's).
 * **`DelXA.stepPpA`**: `DStateA` and `DelXA` across a step that gives back the per-step record `JStage3TA` and keeps
   every `OS` slot word and the kernel-state base (`ParentAdjA`, `BufHold`, `CtOff` by their keep lemmas;
   `ZombieTcbNoVcpuA` from the record).
@@ -14,9 +17,10 @@ shared closure `P3/Stage3PreemptTA`.
 Named premises (the shared preemption-platform set with the Untyped line's `utPp_hookA`):
 * No [J] `hvp`: no reachable VSpace word, and no ASID-table word, is a preemption-point word
   (`JStage3TA.vsr_offPPWA`, from `vsOk` over the narrowed `ent.vs`).
-* [P] `P` (`NowAgreeA`), `hC` (`CounterStepA`), `hNow`, `hAr` (the arch relation after the timestamp), `hirq`
-  (`irq_pending` is an outcome of `getActiveIRQ true` keeping the spec memory, the last machine time, the clock and
-  the arch relation), `hmb` (the minimum budget), `hnd` (one domain). `hAr` / `hirq` are stated at every hardware
+* [P] `P` (`NowAgreeA`), `hC` (Task 0: the raw counter oracle is monotone, so the counter step holds again after
+  the timestamp's read), `hNow`, `hAr` (the arch relation after the timestamp), `hirq` (`irq_pending` is an outcome
+  of `getActiveIRQ true` keeping the spec memory, the last machine time, the time-oracle position, the clock and the
+  arch relation), `hmb` (the minimum budget), `hnd` (one domain). `hAr` / `hirq` are stated at every hardware
   root: `DelXA`'s `hw` is existential (the finalisers move it).
 
 New module.
@@ -38,7 +42,16 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-- **What the deletion loop carries beside `DelXA` for the preemption point** (module docstring). -/
 def DelPpTimeA {A : Type} (Clock : A → MachineState → Prop) (a : A) (σ : State Unit) : Prop :=
-  ValidMachineTimeA σ ∧ Clock a σ.machineState
+  ValidMachineTimeA σ ∧ Clock a σ.machineState ∧ CounterStepA σ ∧ CurEntryGA σ
+
+/-- (Task 0) **`DelPpTimeA` at kernel entry** (module docstring). -/
+theorem DelPpTimeA.of_entryA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR : A → HwRootA → Prop}
+    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S}
+    {s : S} {a : A} {σ : State Unit} {m : McState} {Clock : A → MachineState → Prop}
+    (J : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCl : Clock a σ.machineState) (C : CounterStepA σ) : DelPpTimeA Clock a σ :=
+  ⟨J.validTime, hCl, C, CurEntryGA.of_cur J.curInv J.offReady J.sr.inv⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -111,15 +124,15 @@ theorem JStage3TA.vsr_offPPWA [J7PpA st J7] {Ac : Set U64} {Bf : Set (U64 × Fl4
 /-- **`PPHypDA` for the deletion loop** (module docstring). -/
 theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : numDomains = 1)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (s0 : S)
-    (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
+    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
-    (hE : ∀ σ : State Unit, ValidMachineTimeA σ → CurEntryA σ)
     (hAr : ∀ (s : S) (a : A) (hw : HwRootA), AR a hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 hw ⦄)
     (hirq : ∀ (a : A) (σ : State Unit) (hw : HwRootA), AR a hw → Clock a σ.machineState →
       ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
         (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
         ms.underlyingMemory = σ.machineState.underlyingMemory ∧
-        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 hw ⦄)
+        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
+        Clock r.2 ms ∧ AR r.2 hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
     PPHypDA st ar Z.th OS
       (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
@@ -143,21 +156,28 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     have cpu : L.cpu s1 = L.cpu s := by rw [e1]; exact L.cpu_wr _ _ _
     obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt hFx
     exact ⟨⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, T⟩, fun y hy => osk.capA hy⟩
-  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
+  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl, C, hE⟩
     have har : AR a hw := J.j.1.ar
-    refine WP.spec_mono (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V (hC σ V) (hNow σ) (hE σ V) (hAr s a hw har)) ?_
-    rintro ⟨s', a'⟩ ⟨σ1, h1, J1, k, V1, Cl1, osk, kb, cpu⟩
+    refine WP.spec_mono (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V C (hNow σ) hE (hAr s a hw har)) ?_
+    rintro ⟨s', a'⟩ ⟨σ1, h1, J1, k, V1, Cl1, osk, kb, cpu, E1, ems⟩
     obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt hFx
-    exact ⟨σ1, h1, ⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, V1, Cl1⟩, k⟩
-  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
+    have C1 : CounterStepA σ1 := by
+      unfold CounterStepA rawNextA
+      rw [ems]
+      exact hC _
+    exact ⟨σ1, h1, ⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, V1, Cl1, C1, E1⟩, k⟩
+  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl, C, hE⟩
     have har : AR a hw := J.j.1.ar
     refine WP.spec_mono (hirq a σ hw har Cl) ?_
-    rintro r ⟨o, ms, h1, h2, h3, h4, h5, h6⟩
+    rintro r ⟨o, ms, h1, h2, h3, h4, h4t, h5, h6⟩
     obtain ⟨D1, X1⟩ := DelXA.stepPpA (J.machineA h3 h6) D (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) rfl hPA hBH hCt hFx
-    refine ⟨o, _, h1, h2, D1, ⟨sc, X1⟩, ?_, h5⟩
-    show σ.curTime ≤ ms.lastMachineTime
-    rw [h4]
-    exact V
+    refine ⟨o, _, h1, h2, D1, ⟨sc, X1⟩, ?_, h5, ?_, hE⟩
+    · show σ.curTime ≤ ms.lastMachineTime
+      rw [h4]
+      exact V
+    · show ms.lastMachineTime ≤ fl4RawCounterOracle (ms.timeState + 1)
+      rw [h4, h4t]
+      exact C
   · rintro s a σ ⟨-, ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -⟩, -⟩
     exact J.scActiveA
   · rintro s a σ ⟨-, ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -⟩, -⟩ hact
