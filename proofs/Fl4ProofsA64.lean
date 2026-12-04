@@ -1856,6 +1856,8 @@ import Fl4ProofsA64.P3.Stage3PinCnA
 import Fl4ProofsA64.P3.Stage3PinVsA
 import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
+import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
+import Fl4ProofsA64.P3.Stage3BudgetFalseA
 import Fl4ProofsA64.P3.Stage3ScopeA
 import Fl4ProofsA64.P3.Stage3CnArmFactsA
 import Fl4ProofsA64.P3.Stage3CnRotFactsA
@@ -2173,3 +2175,11 @@ import Fl4ProofsA64.P3.Stage3DelFinIrqA
 import Fl4ProofsA64.P3.Stage3DelFinScA
 import Fl4ProofsA64.P3.Stage3DelFinThrA
 import Fl4ProofsA64.P3.Stage3DelBodyLoopA
+import Fl4ProofsA64.P3.Stage3SigWakeRecA
+import Fl4ProofsA64.P3.Stage3SigBoundCancelA
+import Fl4ProofsA64.P3.Stage3SigBoundRecA
+import Fl4ProofsA64.P3.Stage3BodyCurA
+import Fl4ProofsA64.P3.Stage3IpcBodyA
+import Fl4ProofsA64.P3.Stage3SendBudgetA
+import Fl4ProofsA64.P3.Stage3IpcWakeA
+import Fl4ProofsA64.P3.Stage3ReplyWakeA

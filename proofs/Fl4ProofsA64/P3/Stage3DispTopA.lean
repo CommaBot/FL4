@@ -50,7 +50,7 @@ def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
       Out ∨
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
-    IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out
+    IpcScopeA st Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra Out
 
 variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m) in
 /-- **The dispatch scope** (module docstring): Plan B's four groups, then one disjunct per Lift 1 group. -/

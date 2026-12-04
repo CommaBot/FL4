@@ -27,6 +27,11 @@ theorem FaultIsA.sik {t i : ObjRef} {M N : ObjRef → Prop} {don : Bool} {f : Op
   obtain ⟨x, hx, g⟩ := R.tcbB hy
   rw [g.fault]; exact h x hx
 
+/-- Two triples with one precondition (`HT.and` lives downstream). -/
+theorem htAnd {α : Type} {m : SMonad Unit α} {P : State Unit → Prop} {Q1 Q2 : α → State Unit → Prop}
+    (h1 : HT P m Q1) (h2 : HT P m Q2) : HT P m (fun a σ => Q1 a σ ∧ Q2 a σ) :=
+  fun σ hσ r hr => ⟨h1 σ hσ r hr, h2 σ hσ r hr⟩
+
 /-- **A reply push without donation** keeps `FIA`. -/
 theorem replyPushNoDon_fia {t d r : ObjRef} (htd : d ≠ t) :
     HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ ActTcbA σ t ∧ BAs [d] σ)
@@ -107,9 +112,8 @@ theorem doIpcTransfer_any_tkA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) 
       exact PresR.bind (R := R) PresR.get fun _ => PresR.bind (PresR.assert _) fun _ => hM _
   exact fun x hx => key σ rfl x hx
 
-/-- **`SchedValidA` across `send_ipc` to a waiting receiver**, faulted senders included (module docstring): no
-donation, an inactive sender, or a reply push (`cd = true`: donating, to a receiver without SC). -/
-theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
+/-- **`send_ipc` to a waiting receiver from a possibly faulted sender, generically** (as `sendIpc_recv_gA`). -/
+theorem sendIpc_recv_gFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
     (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t d : U64} {e : ObjRef} {q : List ObjRef}
     (htr : th d = some .tcb) (hk : σ.kheap e = some (.endpoint (.recvEP (specPtr d :: q))))
     {xt xd : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hkd : σ.kheap (specPtr d) = some (.tcb xd))
@@ -123,10 +127,25 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
         ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
         specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)))
-    (hI : SchedValidA σ) (hD : RqDomPrio σ) :
-    ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SchedValidA x.2 := by
-  suffices H : HT (fun s => s = σ) (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e) (fun _ s => FIA s) from
-    fun x hx => SchedValidB.toA (H σ rfl x hx).1 (H σ rfl x hx).2
+    (hI : SchedValidA σ) (hD : RqDomPrio σ)
+    {Mid Post : State Unit → Prop}
+    (htail : HT (fun σ => (FIA σ ∧ BAs [specPtr d] σ) ∧ Mid σ)
+      (do setThreadState (Z := Unit) (specPtr d) .running
+          let destSc ← getTcbObjRef Tcb.tcbSchedContext (specPtr d)
+          ifSporadicCurScTestRefillUnblockCheck destSc
+          possibleSwitchTo (specPtr d))
+      (fun _ σ => Post σ))
+    (hmid1 : ∀ s1, SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 →
+      (call = true ∨ xt.tcbFault ≠ none) → ¬ ((g = true ∨ gr = true) ∧ rep ≠ none) →
+      ∀ x ∈ (setThreadState (Z := Unit) (specPtr t) .inactive s1).1, Mid x.2)
+    (hmid2 : ∀ s1, SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 →
+      (call = true ∨ xt.tcbFault ≠ none) → (g = true ∨ gr = true) → rep ≠ none →
+      ∀ x ∈ (replyPush (Z := Unit) (specPtr t) (specPtr d) (the rep) cd s1).1, Mid x.2)
+    (hmid3 : ∀ s1, SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 →
+      ¬ (call = true ∨ xt.tcbFault ≠ none) → Mid s1) :
+    ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, Post x.2 := by
+  suffices H : HT (fun s => s = σ) (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e) (fun _ s => Post s) from
+    fun x hx => H σ rfl x hx
   have hFI : FIA σ := SchedValidA.toFIA hI
   have hBA : BAs [specPtr d] σ := fun u hu x sc ex hs => by
     obtain rfl := List.mem_singleton.1 hu
@@ -211,8 +230,12 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
         (setThreadState (Z := Unit) (specPtr t) .inactive) (fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2) :=
       HT.mono (setThreadStateD (specPtr t) .inactive rfl (BAs [specPtr d]) (fun σ x hx h => h.tcbUpd hx rfl)
         (fun σ a h => h.act a)) (fun _ h => h.1) (fun _ _ h => ⟨h.1, h.2.2.1⟩)
+    have mid : ∀ {m : SMonad Unit Unit}, (∀ x ∈ (m s1).1, Mid x.2) →
+        HT (fun s2 => (FIA s2 ∧ RqDomPrio s2 ∧ BAs [specPtr d] s2) ∧ s2 = s1) m (fun _ s2 => Mid s2) :=
+      fun h s2 e x hx => h x (e.2 ▸ hx)
     split_ifs with c1 c2
-    · refine HT.bind (Q := fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2) ?_ fun _ => sendTail_fia _
+    · refine HT.bind (Q := fun _ s2 => (FIA s2 ∧ BAs [specPtr d] s2) ∧ Mid s2)
+        (htAnd ?_ (mid (hmid2 s1 hk c1 c2.1 c2.2))) fun _ => htail
       rcases hbr with ⟨rfl, -, hf⟩ | ⟨-, hn⟩ | ⟨-, -, hr, htd, hact, hd0⟩ | ⟨-, -, -, rfl, htd, hdc, hact⟩
       · simp [hf] at c1
       · refine absurd c2 (fun c => ?_)
@@ -261,14 +284,37 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
         rw [hxd'] at hw
         obtain rfl : xd' = w := KernelObject.tcb.inj (Option.some.inj hw)
         exact exd.trans hc
-    · exact HT.bind inact fun _ => sendTail_fia _
-    · refine HT.bind (Q := fun _ s2 => FIA s2 ∧ BAs [specPtr d] s2)
-        (HT.when (fun hg => ?_) (fun _ _ h => ⟨h.1.1, h.1.2.2⟩)) fun _ => sendTail_fia _
+    · exact HT.bind (htAnd inact (mid (hmid1 s1 hk c1 c2))) fun _ => htail
+    · refine HT.bind (Q := fun _ s2 => (FIA s2 ∧ BAs [specPtr d] s2) ∧ Mid s2)
+        (HT.when (fun hg => ?_) (fun _ _ h => ⟨⟨h.1.1, h.1.2.2⟩, h.2 ▸ hmid3 s1 hk c1⟩)) fun _ => htail
       rcases hbr with ⟨-, rfl, -⟩ | ⟨c, -⟩ | ⟨c, -⟩ | ⟨c, -⟩
       · exact absurd hg.1 (by simp)
       · exact absurd c c1
       · exact absurd c c1
       · exact absurd c c1
+
+/-- **`SchedValidA` across `send_ipc` to a waiting receiver**, faulted senders included (module docstring): no
+donation, an inactive sender, or a reply push (`cd = true`: donating, to a receiver without SC). -/
+theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S) {σ : State Unit}
+    (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t d : U64} {e : ObjRef} {q : List ObjRef}
+    (htr : th d = some .tcb) (hk : σ.kheap e = some (.endpoint (.recvEP (specPtr d :: q))))
+    {xt xd : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hkd : σ.kheap (specPtr d) = some (.tcb xd))
+    (hal : ∀ rb, ipcBufOfA true xd = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (blk call : Bool) (badge : Badge) (g gr cd : Bool)
+    (hcase : XferCaseA xt g)
+    {e' : ObjRef} {rep : Option ObjRef} {dd : ReceiverPayload} (hst : xd.tcbState = .blockedOnReceive e' rep dd)
+    (hbr : (call = false ∧ cd = false ∧ xt.tcbFault = none) ∨
+      ((call = true ∨ xt.tcbFault ≠ none) ∧ ((g = false ∧ gr = false) ∨ rep = none)) ∨
+      ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ specPtr t ≠ specPtr d ∧
+        ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)) ∨
+      ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
+        specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)))
+    (hI : SchedValidA σ) (hD : RqDomPrio σ) :
+    ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SchedValidA x.2 := by
+  have H := sendIpc_recv_gFA hPl sf hR hV htr hk hkt hkd hal blk call badge g gr cd hcase hst hbr hI hD
+    (Mid := fun _ => True) (Post := FIA) (HT.mono (sendTail_fia (specPtr d)) (fun _ h => h.1) (fun _ _ h => h))
+    (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ => trivial)
+  exact fun x hx => SchedValidB.toA (H x hx).1 (H x hx).2
 
 end
 

@@ -218,7 +218,7 @@ theorem JSyscallA.scYieldSwitchRecA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -672,7 +672,24 @@ theorem JSyscallA.scYieldSwitchRecA
   have J2 := J1.of_stepFinA (Q := Q') (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wb F.1 F.2.1 Qk um
     (fun _ _ => rfl) (BlkOK.bxi blkq) sysl symL userOK j7 Hq.sched epq ntq rpq bufCover bufAl idle Hq.mcp Hq.links
     Lq.sinv Lq.sidle rvq bqq svq
-  refine ⟨xc, σ1, σq, sq, hkc, hσ1, hsp, ?_, hdec, Q', Z.R, J2⟩
+  have B : Sched.BodyEndA σ σq m := by
+    have ne : σ.curSc ≠ σ.curThread := fun e => by
+      obtain ⟨y2, j2, h2⟩ := J.curInv.sc
+      rw [e, hkc] at h2; cases h2
+    have e1 : σ1.kheap σ.curSc = σ.kheap σ.curSc := by
+      rw [hσ1]; simp [stUpdA, setObjA, Function.update_of_ne ne]
+    have ne0 : σ.curSc ≠ specPtr c0 := by rw [← ccur, hσ1]; exact ne
+    refine ⟨Sched.BodyOKA.ofEntry J (Or.inr (by rw [eqq])) (by rw [eqq, hσi, hσ1]; rfl) (by rw [eqq, hσi, hσ1]; rfl)
+      (by rw [eqq, hσi, hσ1]; rfl) (by rw [eqq, hσi, hσ1]; rfl) (by rw [eqq, hσi, hσ1]; rfl)
+      (by rw [eqq, hσi, hσ1]; rfl) (fun y' k h => ?_) (fun e => by rw [eqq] at e; cases e),
+      by rw [eqq, hσi, hσ1]; rfl⟩
+    rw [kqK, if_neg ne0] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨y0, by rw [← e1, e]; exact hkk, rfl, rfl, rfl⟩
+    · exact ⟨y', by rw [← e1]; exact h, rfl, rfl, rfl⟩
+  refine ⟨xc, σ1, σq, sq, hkc, hσ1, hsp, ?_, hdec, Q', Z.R, J2, B⟩
   rw [← hname]
   exact yieldTo_noReturn_specA hkk hf0 hres hspecSw
 

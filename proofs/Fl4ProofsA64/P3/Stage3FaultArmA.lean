@@ -18,6 +18,7 @@ fault (`UsrFaultA`), the arm the kernel-entry fault paths consume.
 import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3FaultTailA
 import Fl4ProofsA64.P3.Stage3FaultSpecA
+import Fl4ProofsA64.P3.Stage3IpcWakeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -30,6 +31,35 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+
+/-- **The current thread written to a state that is not runnable**, and `set_thread_state_act` on it: the body end
+(only the current thread's TCB changes; the action is kept or `chooseNewThread`, never resuming). -/
+theorem Sched.BodyEndA.ofStopA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState} {J5 J7 : JSlotA S}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x2 : Tcb} (hns : runnable x2.tcbState = false) :
+    BodyEndA σ (stsAct (updK σ σ.curThread (.tcb x2)) σ.curThread) m := by
+  have ne : σ.curSc ≠ σ.curThread := fun h => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    obtain ⟨x, hx, -⟩ := J.curInv.tcb
+    rw [h, hx] at h0; cases h0
+  refine ⟨BodyOKA.ofEntry J ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun y' k h => ?_) (fun h => ?_), ?_⟩
+  all_goals first
+    | (unfold stsAct; split_ifs <;> first | exact Or.inl rfl | exact Or.inr rfl)
+    | (unfold stsAct; split_ifs <;> rfl)
+    | skip
+  · simp only [stsAct_kheap, updK_kheap, Function.update_of_ne ne] at h
+    exact ⟨y', h, rfl, rfl, rfl⟩
+  · unfold stsAct at h
+    split_ifs at h with hc
+    all_goals first
+      | cases h
+      | (exfalso
+         refine hc ⟨rfl, h, fun hs => ?_⟩
+         have := (schedulable_partsA hs).1 x2 (by rw [updK_kheap, Function.update_self])
+         rw [hns] at this
+         cases this)
 
 theorem faultSlot_progA (t : U64) :
     obj.Tcb.slot t layout.tcb.SLOT_FAULT_HANDLER = ok (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := by
@@ -90,6 +120,7 @@ theorem JSyscallA.faultRecvA
       ∀ e r dd, y.tcbState ≠ .blockedOnReceive e (some r) dd) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -265,7 +296,17 @@ theorem JSyscallA.faultRecvA
     rcases hu with e | e <;> rw [specPtr_inj e] at h
     · exact hnvm h
     · rw [hst0] at h; rw [h] at hdst; revert hdst; unfold sched.TS_RUNNING_VM; decide
-  refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
+  have hwake : Sched.WakeEndA σ σ2 := by
+    have E3 := Sched.sendIpc_recv_endA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+      (Or.inr ⟨f, hft⟩) hstd
+      (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hnp2⟩))
+      P.sv (rqDomPrio_of_schedA P.sr) J.noSwitch hDon hidle.1 hidle.2 _ hmem
+    have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false
+      badge.bv g gr true (Or.inr ⟨f, hft⟩) _ hmem
+    have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkx
+    exact ⟨PreO.trans B0 B, E3.1,
+      fun hres => absurd hres (E3.2 ⟨show σ1.curThread = specPtr t from ct, Or.inr (by rw [hft]; simp)⟩)⟩
+  refine ⟨σ2, s2, hspec, hp2, hwake, Q, Rl, ?_⟩
   exact J.faultTailA hA hPl hCs h1 hkx hp2 wI K (Or.inl rfl) U2.1 U2.2.1 (fun h => QSendA.toBlk h Qs)
     (J.toJStage3A.specZero_of_recvBufA hd hkdσ U2.2.2) sr2 E2 (fun K13 => J.toJStage3A.reply_ipcXA wF htZ K13)
     J.deadExt.reply (NtfnWaitKeepA.toM wk)
@@ -322,6 +363,7 @@ theorem JSyscallA.faultDonateA
     (hV : L.mem s (wa (L.curW s) 3664#u64) = 0#u64) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl, ∃ r ∈ Rp, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
         (Function.update stack (L.mem s (scA (L.curW s))) (r :: stack (L.mem s (scA (L.curW s))))) κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
@@ -603,8 +645,18 @@ theorem JSyscallA.faultDonateA
         exact absurd (g.fault.trans (FaultStOkA.none J.sinv.faultSt hkdσ (by
           rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
     hMv
+  have hwake : Sched.WakeEndA σ σ2 := by
+    have E3 := Sched.sendIpc_recv_endA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
+      (Or.inr ⟨f, hft⟩) hstd
+      (Or.inr (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hg, by simp, hdt.symm, hact, fun _ => HRCV⟩)))
+      P.sv (rqDomPrio_of_schedA P.sr) J.noSwitch hDon hidle.1 hidle.2 _ hmem
+    have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false
+      badge.bv g gr true (Or.inr ⟨f, hft⟩) _ hmem
+    have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkx
+    exact ⟨PreO.trans B0 B, E3.1,
+      fun hres => absurd hres (E3.2 ⟨show σ1.curThread = specPtr t from ct, Or.inr (by rw [hft]; simp)⟩)⟩
   rw [hscs] at J2
-  exact ⟨σ2, s2, hspec, hp2, Q, Rl, r, hRrp, J2⟩
+  exact ⟨σ2, s2, hspec, hp2, hwake, Q, Rl, r, hRrp, J2⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **A fault with no handler**: the thread becomes `Inactive` (module docstring). -/
@@ -617,6 +669,7 @@ theorem JSyscallA.faultNullA
     (hgc : getCap (Z := Unit) (getTcbFaultHandlerPtr σ.curThread) σ = ({(.nullCap, σ)}, False)) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
+      Sched.BodyEndA σ σ2 m ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -759,7 +812,10 @@ theorem JSyscallA.faultNullA
   have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s2 σ2 m :=
     J7A.of_rpPostA hA hPl J.toJStage3A P1 (wN.mono fun _ h => Or.inl h)
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wN.1
-  refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
+  have hend : Sched.BodyEndA σ σ2 m := by
+    rw [hσ2, ← ct]
+    exact Sched.BodyEndA.ofStopA J (x2 := x2) rfl
+  refine ⟨σ2, s2, hspec, hp2, hend, Q, Rl, ?_⟩
   exact J.toJStage3A.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
     ((QKeepA.upd hkx (QObjA.ofTcb (y := x2) rfl)).trans (QKeepA.of_kheap (by rw [hσ2, stsAct_kheap]; rfl) (by rw [hσ2]; exact ⟨by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl⟩)))
     (by rw [hσ2]; unfold stsAct; split_ifs <;> rfl) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1) P1.1 P1.2.1 userOK j7 sr2 E2

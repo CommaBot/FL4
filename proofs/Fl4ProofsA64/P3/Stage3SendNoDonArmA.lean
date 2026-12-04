@@ -16,6 +16,7 @@ import Fl4ProofsA64.P3.Stage3SendQA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
 import Fl4ProofsA64.P3.Stage3SendDonateKeepA
 import Fl4ProofsA64.P3.Stage3SendNoDonKeepA
+import Fl4ProofsA64.P3.Stage3IpcWakeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -60,6 +61,7 @@ theorem JSyscallA.sendNoDonA
       ((), σ2) ∈ (sendIpc (Z := Unit) blk true badge.bv grant grantReply true σ.curThread (specPtr p) σ1).1 ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk true true fp buf extra =
         ok (.Ok (), s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
         stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
@@ -348,7 +350,16 @@ theorem JSyscallA.sendNoDonA
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi blk2) sysl symL
     userOK j7 sr2 E2 ntfn rs2 hdr K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
-  exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, J2⟩
+  have hwake : Sched.WakeEndA σ σ2 := by
+    have E3 := Sched.sendIpc_recv_endA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal blk true badge.bv
+      grant grantReply true (Or.inl ⟨hft, hcaps⟩) hstd
+      (Or.inr (Or.inr (Or.inr ⟨Or.inl rfl, hg, by simp, rfl, hdt.symm, hdsc, hact⟩)))
+      J1.schedValid J1.rqDomPrioA J.noSwitch hDon hidle.1 hidle.2 _ hmem
+    have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal
+      blk true badge.bv grant grantReply true hcaps _ hmem
+    have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkc
+    refine ⟨PreO.trans B0 B, E3.1, fun hres => absurd hres (E3.2 ⟨show σ1.curThread = specPtr t from ct, Or.inl rfl⟩)⟩
+  exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, hwake, Q, Rl, J2⟩
 
 end
 

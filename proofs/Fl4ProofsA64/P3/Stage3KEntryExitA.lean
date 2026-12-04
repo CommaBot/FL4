@@ -463,8 +463,7 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
     rw [time, after.lmt, tm.lmt, q.lmt]
     exact B1.validTime
   have off : OffOKA τ ∧ OffReadyA τ := by
-    rcases used with z | ⟨ecs, ek, eu⟩
-    · have z' : τ.consumedTime = 0 := after.used.trans z
+    have unused : τ.consumedTime = 0 → OffOKA τ ∧ OffReadyA τ := fun z' => by
       refine ⟨fun h => ?_, fun y k hy => ?_⟩
       · rw [z'] at h; exact (BitVec.lt_irrefl _ h).elim
       · have rdy : refillReady τ.curTime (refillHd y) = true := by
@@ -479,26 +478,31 @@ theorem exitFactsA {S A : Type} {st : machine.Store S} [L : LawfulStore st] {AR 
         rw [BitVec.le_def] at this
         rw [z']
         simpa using this
+    rcases used with z | ⟨ecs, ek, eu⟩
+    · exact unused (after.used.trans z)
+    by_cases hz : σ1.consumedTime = 0
+    · exact unused (after.used.trans (eu.trans (q.used.trans hz)))
     · have csc : τ.curSc = σ1.curSc := after.csc.trans (ecs.trans q.csc)
       have kh : τ.kheap = σ1.kheap := after.kh.trans (ek.trans q.kh)
       have us : τ.consumedTime = σ1.consumedTime := after.used.trans (eu.trans q.used)
-      have bud : ∀ y k, τ.kheap τ.curSc = some (.schedContext y k) → OffReadyA σ1 ∧ OffOKA σ1 := fun y k hy => by
+      have bud : σ1.consumedTime ≠ 0 → ∀ y k, τ.kheap τ.curSc = some (.schedContext y k) → OffReadyA σ1 ∧ OffOKA σ1 :=
+          fun hne y k hy => by
         have c : τ.curSc = idleScPtr ∨ scActive y = true := by
           by_cases ni : τ.curSc = idleScPtr
           · exact Or.inl ni
           · exact Or.inr ((active ni).2.1 y k hy)
         rw [csc] at c
         rw [kh, csc] at hy
-        exact B1.budget y k hy c
+        exact B1.budget y k hy c (Or.inl hne)
       refine ⟨fun hu y k hy _ => ?_, fun y k hy => ?_⟩
-      · obtain ⟨-, O⟩ := bud y k hy
+      · obtain ⟨-, O⟩ := bud hz y k hy
         rw [us] at hu ⊢
         rw [time]
         rw [kh, csc] at hy
         refine O hu y k hy fun ne => ?_
         have ne' : τ.curSc ≠ idleScPtr := by rw [csc]; exact ne
         exact (active ne').2.1 y k (by rw [kh, csc]; exact hy)
-      · obtain ⟨R, -⟩ := bud y k hy
+      · obtain ⟨R, -⟩ := bud hz y k hy
         rw [us, time]
         rw [kh, csc] at hy
         exact R y k hy
