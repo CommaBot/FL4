@@ -1,0 +1,122 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, Lift 2c): **the queue invariants' spec side across `receive_ipc` from a waiting
+non-call sender without a fault** (the twin of `sendIpc_recv_stepA` / `sendIpc_recv_qsA`).
+
+* **`recvSend_run_stepA`**: every outcome is `QStepA none none` (no reply gains a caller, no SC gains replies).
+* **`recvSend_run_qsA`**: every outcome is `QSendA`.
+
+No named premise. New module.
+-/
+import Fl4ProofsA64.P3.Stage3SendQA
+import Fl4ProofsA64.P3.Stage3RecvSendSpecA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Sched
+open Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Classical
+
+noncomputable section
+
+section
+open fl4_core_a64 Fl4ProofsA64.P1
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- **Every outcome of the `SendEP` arm for a non-call sender without a fault is `QStepA none none`.** -/
+theorem recvSend_run_stepA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
+    (sf : S) {σ : State Unit} (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t sd : U64}
+    (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
+    (hk : σ.kheap e = some (.endpoint (.sendEP (specPtr sd :: q))))
+    {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
+    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
+    (hcall : dd.senderIsCall = false)
+    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : N (specPtr sd)) :
+    ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, QStepA none none σ x.2 := by
+  suffices H : PresRC (QStepA none none) (· = σ) (specRecvSendA (specPtr t) e rep (specPtr sd :: q))
+    from fun x hx => H σ rfl x hx
+  refine PresRC.monoPA (P' := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s)
+    (fun s h => h ▸ ⟨fun _ _ h => h, PreO.refl s, SIKA.refl s⟩) ?_
+  unfold specRecvSendA
+  refine PresRC.bind_inv (fun s hs x hx => ?_) (fun _ => ?_)
+  · have e0 : s = x.2 := (PresR.assert _ : PresR (@Eq (State Unit)) (NonDet.assert _)) s x hx
+    rw [← e0]
+    exact ⟨PreO.refl s, hs⟩
+  refine PresRC.bind_pureA (specPtr sd) ?_
+  refine PresRC.bind_inv (fun s hs x hx => ?_) (fun _ => ?_)
+  · have h1 := tcbEpDequeue_sikA (i := i) (M := M) (N := N) (don := false) _ e hMs s x hx
+    have h2 : SchedFrameA s x.2 := SPresInst.pres s x hx
+    exact ⟨(tcbEpDequeue_qA _ e s x hx).toStep, PreO.trans hs.1 (TKInst.pres s x hx), PreO.trans hs.2.1 h2,
+      hs.2.2.trans h1⟩
+  refine PresRC.bind_valA (P := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s)
+    (Q := fun rs => rs = xs.tcbState) (fun s hs x hx => ?_) (fun senderState hrs => ?_)
+  · have hz : x = (xs.tcbState, s) := by
+      unfold getThreadState at hx
+      exact threadGet_valA _ (hs.1 _ _ hks) hx
+    subst hz; exact ⟨PreO.refl s, hs, rfl⟩
+  rw [hrs, hst]
+  dsimp only
+  refine PresRC.bind_pureA dd ?_
+  refine PresRC.monoPA (P' := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s) (fun _ h => h) ?_
+  intro s hs x hx
+  obtain ⟨y, hy, hx⟩ := hx
+  have hcase : XferCaseA xs dd.senderCanGrant := Or.inl ⟨hf, hcaps⟩
+  have hT : SIKA i M N false s y.2 :=
+    doIpcTransfer_any_sikA hPl sf (hR.specSchedA hs.2.1.1) hV htr (hs.1 _ _ hks) (hs.1 _ _ hkt) hal _ _ _ hcase
+      s rfl y hy
+  have hQ : QKeepA s y.2 :=
+    doIpcTransfer_any_qA hPl sf (hR.specSchedA hs.2.1.1) hV htr (hs.1 _ _ hks) (hs.1 _ _ hkt) hal _ _ _ hcase
+      s rfl y hy
+  refine PreO.trans hQ.toStep ?_
+  refine (?_ : PresRC (QStepA none none) (SIKA i M N false σ) _) y.2 (hs.2.2.trans hT) x hx
+  have step : ∀ {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β}, PresR (SIKA i M N false) m →
+      PresR QKeepA m → (∀ a, PresRC (QStepA none none) (SIKA i M N false σ) (f a)) →
+      PresRC (QStepA none none) (SIKA i M N false σ) (NonDet.bind m f) :=
+    fun h1 h2 hf => PresRC.bind_inv (fun s hs x hx => ⟨(h2 s x hx).toStep, hs.trans (h1 s x hx)⟩) hf
+  refine step (eqPres_sikA (threadGet_eqPres _ _)) (fun s x hx => ?_) (fun scOpt => ?_)
+  · rw [← threadGet_eqPres _ _ s x hx]; exact QKeepA.refl s
+  refine step (refillCheckAssert_sikA _) (by unfold ifSporadicCurScAssertRefillUnblockCheck; qpres) (fun _ => ?_)
+  refine PresRC.bind_valA (Q := fun fault => fault = none) (fun s hs x hx => ?_) (fun fault hfault => ?_)
+  · obtain ⟨y, hy, g⟩ := SIKA.tcbF hs hks
+    have hz := threadGet_valA Tcb.tcbFault hy hx
+    subst hz
+    exact ⟨PreO.refl s, hs, g.fault.trans hf⟩
+  rw [if_neg (by simp [hfault, hcall])]
+  exact PresRC.of_pres (qk_stepA (by qpres))
+
+/-- **Every outcome of the `SendEP` arm for a non-call sender without a fault is `QSendA`.** -/
+theorem recvSend_run_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
+    (sf : S) {σ : State Unit} (hR : StateRelA th (L.mem sf) σ) (hV : SlotsValidA th (L.mem sf)) {t sd : U64}
+    (htr : th t = some .tcb) {e : ObjRef} {q : List ObjRef}
+    (hk : σ.kheap e = some (.endpoint (.sendEP (specPtr sd :: q))))
+    {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
+    (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
+    (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
+    (hcall : dd.senderIsCall = false)
+    (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : N (specPtr sd)) :
+    ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, QSendA σ x.2 := by
+  intro x hx
+  have K : SIKA i M N false σ x.2 :=
+    recvSend_run_sikA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hf hal rep hst hcall hcaps hMt hMs hNs x hx
+  have Q : QStepA none none σ x.2 :=
+    recvSend_run_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hf hal rep hst hcall hcaps hMt hMs hNs x hx
+  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_⟩
+  · obtain ⟨y, k0, hy, a⟩ := Q.sc p y' k hp
+    obtain ⟨y1, hy1, s⟩ := SIKA.scF K hy
+    have rm : y'.scRefillMax = y.scRefillMax := by
+      rw [hp] at hy1
+      cases hy1
+      exact s.rm
+    have act : scActive y = true := (a hr).elim (A p y k0 hy) fun h => by cases h
+    unfold scActive at act ⊢
+    rw [rm]; exact act
+  · obtain ⟨z, hz, a⟩ := Q.rt p y hp
+    exact ⟨z, hz, fun n => a (fun h => by cases h) n⟩
+
+end
+
+end
+
+end Fl4ProofsA64.P3.Sched
