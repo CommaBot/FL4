@@ -623,15 +623,18 @@ theorem JSyscallA.faultDonateA
   exact ⟨σ2, s2, hspec, hp2, Q, Rl, r, hRrp, J2⟩
 
 set_option maxHeartbeats 1000000 in
-/-- **A fault with no handler**: the thread becomes `Inactive` (module docstring). -/
-theorem JSyscallA.faultNullA
+/-- **A fault with no handler, with the post state** (module docstring): the thread becomes `Inactive` and the
+scheduler action `chooseNewThread`; `JSyscallA.faultNullA` is its projection. -/
+theorem JSyscallA.faultNullExA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (fe : error.Fault) (f : Fl4SpecA64.Fault)
     (hcap : capA st s (slotIdx (L.curW s) layout.tcb.SLOT_FAULT_HANDLER) = .Null)
     (hgc : getCap (Z := Unit) (getTcbFaultHandlerPtr σ.curThread) σ = ({(.nullCap, σ)}, False)) :
-    ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
+    ∃ σ2 s2, ∃ x : Tcb, σ.kheap σ.curThread = some (.tcb x) ∧
+      σ2 = stsAct (updK σ σ.curThread (.tcb { x with tcbState := .inactive })) σ.curThread ∧
+      σ2.schedulerAction = .chooseNewThread ∧ ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
@@ -772,12 +775,27 @@ theorem JSyscallA.faultNullA
   have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s2 σ2 m :=
     J7A.of_rpPostA hA hPl J.toJStage3A P1 (wN.mono fun _ h => Or.inl h)
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wN.1
-  refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
+  refine ⟨σ2, s2, x, by rw [ct]; exact hkx, by rw [ct], act2, hspec, hp2, Q, Rl, ?_⟩
   exact J.toJStage3A.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
     ((QKeepA.upd hkx (QObjA.ofTcb (y := x2) rfl)).trans (QKeepA.of_kheap (by rw [hσ2, stsAct_kheap]; rfl) (by rw [hσ2]; exact ⟨by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl⟩)))
     (by rw [hσ2]; unfold stsAct; split_ifs <;> rfl) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1) P1.1 P1.2.1 userOK j7 sr2 E2
     ntfn (J.reply_ipcA wI0 K) K.ipcKeep (J.tw_ipcA wI) sinv
     (K.sidle J.sidle notM) (J.runVcpu_ipcA wI K E2 hMv) (J.blkQ_ipcA K E2 wk after) sv
+
+/-- **A fault with no handler**: the thread becomes `Inactive` (module docstring). Statement unchanged. -/
+theorem JSyscallA.faultNullA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (fe : error.Fault) (f : Fl4SpecA64.Fault)
+    (hcap : capA st s (slotIdx (L.curW s) layout.tcb.SLOT_FAULT_HANDLER) = .Null)
+    (hgc : getCap (Z := Unit) (getTcbFaultHandlerPtr σ.curThread) σ = ({(.nullCap, σ)}, False)) :
+    ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
+      faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
+      ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+  obtain ⟨σ2, s2, -, -, -, -, hm, hf, hJ⟩ := J.faultNullExA hA hPl hCs h1 fe f hcap hgc
+  exact ⟨σ2, s2, hm, hf, hJ⟩
 
 end
 
