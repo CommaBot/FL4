@@ -107,13 +107,15 @@ theorem utEnd_heapA {q : U64} {k : HKind} (h : H' q = some k) :
 /-- **`scSize` at the grown heap.** `hold` / `hnew` are the spec objects' split. -/
 theorem utEnd_scSizeA {m : Fl4SpecA64.McState} {σ σ' : Fl4SpecA64.State Unit}
     (h : ∀ c ∈ H1.scs, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
-      n + Fl4SpecA64.minSchedContextBits ≤ H1.scBits c)
+      n + Fl4SpecA64.minSchedContextBits ≤ H1.scBits c ∧
+        (NotIdleScA m (scNameA m c) → n + Fl4SpecA64.minSchedContextBits = H1.scBits c))
     (hold : ∀ c ∈ H1.scs, σ'.kheap (scNameA m c) = σ.kheap (scNameA m c))
     (hnew : dev = false → nt.val = 5 → ∀ j, j < win.val →
       σ'.kheap (scNameA m (bjA aligned (zA nt.val us) j)) =
         some (.schedContext Fl4SpecA64.defaultSchedContext (us.val - Fl4SpecA64.minSchedContextBits))) :
     ∀ c ∈ H'.scs, ∀ x n, σ'.kheap (scNameA m c) = some (.schedContext x n) →
-      n + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c := by
+      n + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c ∧
+        (NotIdleScA m (scNameA m c) → n + Fl4SpecA64.minSchedContextBits = H'.scBits c) := by
   refine utRt_scSizeA h (C := H1.scs) (subset_refl _) U.grow (fun c hc => ?_)
   obtain ⟨z, hz⟩ := hc
   rcases U.ex c _ hz with old | ⟨hd, j, hj, e, hk⟩

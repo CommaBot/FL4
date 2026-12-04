@@ -114,9 +114,11 @@ theorem utCn_scCovA {C : Set U64} {m : McState} {σ σ' : State Unit} (h : ScCov
     ScCovA C m σ' := fun p x n hk => h p x n (H.back hk (fun _ _ e => by cases e))
 
 theorem utCn_scSizeA {C : Set U64} {m : McState} {σ σ' : State Unit} {f : U64 → Nat}
-    (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c)
+    (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c ∧
+      (NotIdleScA m (scNameA m c) → n + minSchedContextBits = f c))
     (H : UtCnStepA σ σ') :
-    ∀ c ∈ C, ∀ x n, σ'.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c :=
+    ∀ c ∈ C, ∀ x n, σ'.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c ∧
+      (NotIdleScA m (scNameA m c) → n + minSchedContextBits = f c) :=
   fun c hc x n hk => h c hc x n (H.back hk (fun _ _ e => by cases e))
 
 theorem utCn_idleNoFaultA {m : McState} {σ σ' : State Unit} (h : IdleNoFaultA m σ) (H : UtCnStepA σ σ') :

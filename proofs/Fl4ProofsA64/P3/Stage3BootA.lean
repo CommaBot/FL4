@@ -50,13 +50,23 @@ theorem Sched.SchedSRA.withUmA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
 
 end Um
 
-/-- Boot SC objects of size exponent 0 fit their heap objects (`HeapOK.scmin`). -/
+/-- (record edit #8b-D) No `w1` heap object reached through the boot heap is a non-idle SC (`bootKA_scA` at `w1MA`,
+which has `bootMA`'s idle SCs). -/
+private theorem w1_bootKA_idleA {kb ib now mt : U64} {nc : Nat} (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    {p : Fl4SpecA64.ObjRef} {y : Fl4SpecA64.SchedContext} {n : Nat}
+    (h : bootKA kb ib nc now mt p = some (.schedContext y n)) : ¬ Sched.NotIdleScA (w1MA ib nc) p :=
+  fun hn => (Sched.bootKA_scA hnc h).2.2 ⟨hn.1, fun c hc => hn.2 c hc⟩
+
+/-- Boot SC objects of size exponent 0 fit their heap objects (`HeapOK.scmin`); (record edit #8b-D) a non-idle one
+(`NI`) fills a 128-byte object (`h7`). -/
 private theorem scSize_of_zeroA {H : Heap} (hH : HeapOK H) {C : Set U64} (hs : H.scs = C)
-    {k : Fl4SpecA64.ObjRef → Option Fl4SpecA64.KernelObject} {nm : U64 → Fl4SpecA64.ObjRef}
-    (h0 : ∀ c ∈ C, ∀ x n, k (nm c) = some (.schedContext x n) → n = 0) :
+    {k : Fl4SpecA64.ObjRef → Option Fl4SpecA64.KernelObject} {nm : U64 → Fl4SpecA64.ObjRef} {NI : U64 → Prop}
+    (h0 : ∀ c ∈ C, ∀ x n, k (nm c) = some (.schedContext x n) → n = 0)
+    (h7 : ∀ c ∈ C, ∀ x n, k (nm c) = some (.schedContext x n) → NI c → H.scBits c = 7) :
     ∀ c ∈ C, ∀ x n, k (nm c) = some (.schedContext x n) →
-      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c := by
+      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c ∧ (NI c → n + Fl4SpecA64.minSchedContextBits = H.scBits c) := by
   intro c hc x n hk
+  refine ⟨?_, fun hn => by rw [h0 c hc x n hk, h7 c hc x n hk hn]; rfl⟩
   rw [h0 c hc x n hk]
   rw [← hs] at hc
   obtain ⟨z, hz⟩ := hc
@@ -551,10 +561,13 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
     { toJEntA := J
       sr := SR
       scCov := SC
-      scSize := scSize_of_zeroA J.sys.ent.heap J.scs fun c hc x n hk => by
-        change bootKA 18446603337294938112#u64 18446603338368679936#u64 128 now mt _ = _ at hk
-        unfold bootKA at hk
-        split_ifs at hk <;> cases hk <;> rfl
+      scSize := scSize_of_zeroA J.sys.ent.heap J.scs (fun c hc x n hk => by
+          change bootKA 18446603337294938112#u64 18446603338368679936#u64 128 now mt _ = _ at hk
+          unfold bootKA at hk
+          split_ifs at hk <;> cases hk <;> rfl)
+        fun c hc x n hk hni => by
+          change bootKA 18446603337294938112#u64 18446603338368679936#u64 128 now mt _ = _ at hk
+          exact absurd hni (Sched.bootKA_scA hnc hk).2.2
       ep := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
         fun t ht => let ⟨_, hk, h, _⟩ := idle t ht; ⟨_, hk, h⟩, fun _ h => absurd h (Set.notMem_empty _)⟩
       ntfn := ⟨fun _ h => absurd h (Set.notMem_empty _), fun t ht => let ⟨_, hk, _, h⟩ := idle t ht; ⟨_, hk, h⟩⟩
@@ -797,13 +810,33 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
     { toJEntA := J
       sr := SR.withUmA (userBytesA uw)
       scCov := SC
-      scSize := scSize_of_zeroA J.sys.ent.heap J.scs fun c hc x n hk => by
-        change w1KA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl _ = _ at hk
-        unfold w1KA at hk
-        split_ifs at hk <;> first
-          | (cases hk; rfl)
-          | (cases hk)
-          | (unfold bootKA at hk; split_ifs at hk <;> cases hk <;> rfl)
+      scSize := scSize_of_zeroA J.sys.ent.heap J.scs (fun c hc x n hk => by
+          change w1KA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl _ = _ at hk
+          unfold w1KA at hk
+          split_ifs at hk <;> first
+            | (cases hk; rfl)
+            | (cases hk)
+            | (unfold bootKA at hk; split_ifs at hk <;> cases hk <;> rfl))
+        fun c hc x n hk hni => by
+          change w1KA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl _ = _ at hk
+          unfold w1KA at hk
+          split_ifs at hk with g1 g2 g3
+          · cases hk
+          · cases hk
+          · -- the root SC: `c` is `SCb`, a 128-byte object
+            have hn : scNameA (w1MA 18446603338368679936#u64 128) c = specPtr c := by
+              unfold scNameA
+              split_ifs with e
+              · exact absurd (show scNameA (w1MA 18446603338368679936#u64 128) c = Fl4SpecA64.idleScPtr by
+                  unfold scNameA; rw [if_pos e]) hni.1
+              · rfl
+            rw [hn, fl4Ptr_specPtr] at g3
+            have ec : c = bwv SCb := UScalar.eq_of_val_eq (by rw [g3, vSC])
+            rw [ec]
+            exact Heap.scBits_eq w1H_sc
+          all_goals first
+            | (cases hk)
+            | exact absurd hni (w1_bootKA_idleA hnc hk)
       ep := ⟨fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
         fun t ht => let ⟨_, hk, h, _⟩ := tcbs t ht; ⟨_, hk, h⟩, w1_bufRelA P⟩
       ntfn := ⟨fun _ h => (e _ h).elim, fun t ht => let ⟨_, hk, _, h⟩ := tcbs t ht; ⟨_, hk, h⟩⟩

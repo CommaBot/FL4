@@ -343,7 +343,7 @@ theorem utRt_schedInA
   have scOld : ∀ c' ∈ Z.C, ∀ y k, σ.kheap (scNameA m c') = some (.schedContext y k) → ∀ b, ScObjA c' k b →
       b.val < aligned.val ∨ aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ b.val := by
     intro c' hc' y k hk b hb
-    have sz := J.scSize c' hc' y k hk
+    have sz := (J.scSize c' hc' y k hk).1
     have hcs : c' ∈ H.scs := by rw [J.scs]; exact hc'
     have d := Cl.obj c' _ (JointObjectA.of_sc hcs)
     have : 2 ^ (k + minSchedContextBits) ≤ 2 ^ H.scBits c' := Nat.pow_le_pow_right (by norm_num) sz

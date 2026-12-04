@@ -188,7 +188,7 @@ theorem ut_where_regionA {lo hi : Nat} (C : UtClrA st Z H s lo hi) {b : U64} (h 
     · simp only [ObjKindA.size]; rcases e with e | e <;> rw [e] <;> omega
   | other q len hq h1 h2 => exact C.inObj (tj q _ hq) h1 h2
   | sc c x k hc hk ha =>
-    have hsz := J.scSize c hc x k hk
+    have hsz := (J.scSize c hc x k hk).1
     have hcH : c ∈ H.scs := by rw [J.scs]; exact hc
     obtain ⟨h1, h2⟩ := ha
     refine C.inObj (JointObjectA.of_sc hcH) h1 (lt_of_lt_of_le h2 ?_)

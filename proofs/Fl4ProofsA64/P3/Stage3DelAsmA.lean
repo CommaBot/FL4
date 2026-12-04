@@ -66,16 +66,16 @@ structure DelPlatA (ar : machine.Arch A) (AR : A → HwRootA → Prop)
   /-- [S] -/
   numDomains1 : numDomains = 1
   now : NowAgreeA ar Clock
-  counter : ∀ σ : Fl4SpecA64.State Unit, ValidMachineTimeA σ → CounterStepA σ
+  /-- [P] (Task 0) the raw counter oracle is monotone. -/
+  counter : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
   rawNow : ∀ σ : Fl4SpecA64.State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState
-  /-- [J] (#8b-C2 item 11) the entry facts at the deletion loop's timestamp. -/
-  curEntry : ∀ σ : Fl4SpecA64.State Unit, ValidMachineTimeA σ → CurEntryA σ
   arStamp : ∀ (s : S) (a : A) (hw : HwRootA), AR a hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 hw ⦄
   irqPending : ∀ (a : A) (σ : Fl4SpecA64.State Unit) (hw : HwRootA), AR a hw → Clock a σ.machineState →
     ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
       (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
       ms.underlyingMemory = σ.machineState.underlyingMemory ∧
-      ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 hw ⦄
+      ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
+      Clock r.2 ms ∧ AR r.2 hw ⦄
 
 variable (st) in
 /-- **The S4 plug-ins** (VCPU line): the VCPU finaliser hook and the Thread hook's detach premises. -/
@@ -254,7 +254,7 @@ theorem delHypsA_topA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR
     { agree := finAgreeA_fl4
       fin := finHookA_of_kinds fin
       triv := rdTrivHyp_topA
-      pp := delPp_topA (delPp_hookA ar P.numDomains1 P.now s0 P.counter P.rawNow P.curEntry P.arStamp P.irqPending P.minBudget)
+      pp := delPp_topA (delPp_hookA ar P.numDomains1 P.now s0 P.counter P.rawNow P.arStamp P.irqPending P.minBudget)
       post := postDel_topA (postDelHookA P.del s0)
       zomb := zombieHyp_topA F
       swap := swapHyp_topA F

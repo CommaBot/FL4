@@ -605,7 +605,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     | sc c y k hc hk h =>
       have hcH : c ∈ H.scs := by rw [J.scs]; exact hc
       obtain ⟨z, hz⟩ := hcH
-      have hsz := J.scSize c hc y k hk
+      have hsz := (J.scSize c hc y k hk).1
       have eb : H.scBits c = z := by simp [Heap.scBits, hz]
       rw [eb] at hsz
       obtain ⟨g1, g2⟩ := h
@@ -729,6 +729,87 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht _ (by simp) (by simp), tAl t ht _ (by simp) (by simp)⟩)
     (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv J.sidle runVcpu vr' J.noSwitch J.sact j5 j7
 
+/-- (Task 0, Architect 12:42Z; replaces item 11's unguarded `CurEntryA`) **The entry facts at a timestamp** with no time consumed yet, **at an
+active current SC**: its head is ready and no release-queue member is bound to it (`update_timestamp` makes the
+consumed time positive, which `ZeroConsA` and `CurRdyA` then talk about). The guard makes a step that deactivates the
+current SC (its deletion) keep it trivially; an inactive current SC has no queued TCB (`ScInvA.relSc`). Established at
+entry from `CurInvA` / `OffReadyA` / `ScInvA.back` (`CurEntryGA.of_cur`) and carried by the Ut reset loop and the
+deletion loop (`DelPpTimeA`, kept by `CurKeepA` steps). -/
+def CurEntryGA (σ : Fl4SpecA64.State Unit) : Prop :=
+  σ.consumedTime = 0 → ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → Fl4SpecA64.scActive y = true →
+    Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd y) = true ∧
+      ∀ t x, σ.kheap t = some (.tcb x) → x.tcbSchedContext = some σ.curSc → t ∉ σ.releaseQueue
+
+/-- (Task 0) **A step keeping `CurEntryGA`'s facts** (time apart): the current SC and consumed time are kept, the
+release queue only shrinks, an active current SC was active with the same head refill, and a queued TCB bound to the
+current SC was bound to it. -/
+structure CurKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop where
+  csc : σ'.curSc = σ.curSc
+  cons : σ'.consumedTime = σ.consumedTime
+  rls : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue
+  sc : ∀ y' k', σ'.kheap σ.curSc = some (.schedContext y' k') → Fl4SpecA64.scActive y' = true →
+    ∃ y k, σ.kheap σ.curSc = some (.schedContext y k) ∧ Fl4SpecA64.scActive y = true ∧
+      Fl4SpecA64.refillHd y = Fl4SpecA64.refillHd y'
+  tcb : ∀ t x', σ'.kheap t = some (.tcb x') → x'.tcbSchedContext = some σ.curSc → t ∈ σ'.releaseQueue →
+    ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = some σ.curSc
+
+theorem CurKeepA.refl (σ : Fl4SpecA64.State Unit) : CurKeepA σ σ :=
+  ⟨rfl, rfl, fun _ h => h, fun y k h a => ⟨y, k, h, a, rfl⟩, fun _ x h e _ => ⟨x, h, e⟩⟩
+
+/-- A step keeping the heap, the current SC, the consumed time and the release queue. -/
+theorem CurKeepA.of_eq {σ σ' : Fl4SpecA64.State Unit} (hk : σ'.kheap = σ.kheap) (hc : σ'.curSc = σ.curSc)
+    (hn : σ'.consumedTime = σ.consumedTime) (hr : σ'.releaseQueue = σ.releaseQueue) : CurKeepA σ σ' :=
+  ⟨hc, hn, fun _ h => hr ▸ h, fun y k h a => ⟨y, k, hk ▸ h, a, rfl⟩,
+    fun _ x h e r => ⟨x, hk ▸ h, e⟩⟩
+
+theorem CurKeepA.trans {σ σ' σ'' : Fl4SpecA64.State Unit} (h1 : CurKeepA σ σ') (h2 : CurKeepA σ' σ'') :
+    CurKeepA σ σ'' := by
+  refine ⟨h2.csc.trans h1.csc, h2.cons.trans h1.cons, fun t h => h1.rls t (h2.rls t h), fun y k h a => ?_,
+    fun t x h e r => ?_⟩
+  · rw [← h1.csc] at h
+    obtain ⟨y1, k1, h1', a1, e1⟩ := h2.sc y k h a
+    rw [h1.csc] at h1'
+    obtain ⟨y0, k0, h0, a0, e0⟩ := h1.sc y1 k1 h1' a1
+    exact ⟨y0, k0, h0, a0, e0.trans e1⟩
+  · rw [← h1.csc] at e
+    obtain ⟨x1, hx1, e1⟩ := h2.tcb t x h e r
+    rw [h1.csc] at e1
+    exact h1.tcb t x1 hx1 e1 (h2.rls t r)
+
+/-- **`CurEntryGA` across a `CurKeepA` step that does not move the time back.** -/
+theorem CurEntryGA.keepA {σ σ' : Fl4SpecA64.State Unit} (h : CurEntryGA σ) (k : CurKeepA σ σ')
+    (ht : σ.curTime ≤ σ'.curTime) : CurEntryGA σ' := fun hc y k' hy a => by
+  rw [k.csc] at hy
+  obtain ⟨y0, k0, hy0, a0, e0⟩ := k.sc y k' hy a
+  obtain ⟨r0, q0⟩ := h (k.cons ▸ hc) y0 k0 hy0 a0
+  refine ⟨?_, fun t x hx e hr => ?_⟩
+  · rw [← e0]; exact refillReady_monoA r0 ht
+  · rw [k.csc] at e
+    obtain ⟨x0, hx0, e1⟩ := k.tcb t x hx e hr
+    exact q0 t x0 hx0 e1 (k.rls t hr)
+
+/-- **`CurEntryGA` from the current-SC facts the reset loop carries**: the current TCB is bound to the current SC and
+outside the release queue (`CurInvA`), the current head is ready with its consumption (`OffReadyA`), and a TCB bound
+to an SC is that SC's thread (`ScInvA.back`). -/
+theorem CurEntryGA.of_cur {m : Fl4SpecA64.McState} {σ : State Unit} (CI : CurInvA σ) (R : OffReadyA σ)
+    (inv : ScInvA m σ) : CurEntryGA σ := fun _ y k hk _ => by
+  refine ⟨?_, fun t x hx hs hrq => ?_⟩
+  · have h := R y k hk
+    have e0 : ((Fl4SpecA64.refillHd y).rTime + 0).toNat = (Fl4SpecA64.refillHd y).rTime.toNat := by simp
+    simp only [Fl4SpecA64.refillReady, Fl4SpecA64.refillReady', decide_eq_true_eq, BitVec.le_def]
+    omega
+  · obtain ⟨ct, hct, hsc, -⟩ := CI.tcb
+    obtain ⟨y, n, hy, hyt⟩ := inv.back t x _ hx hs
+    obtain ⟨y2, n2, hy2, hyt2⟩ := inv.back σ.curThread ct σ.curSc hct hsc
+    rw [hy] at hy2
+    have e := KernelObject.schedContext.inj (Option.some.inj hy2)
+    obtain ⟨e1, -⟩ := e
+    subst e1
+    rw [hyt2] at hyt
+    have := Option.some.inj hyt
+    subst this
+    exact CI.notRel hrq
+
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
 theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
@@ -736,12 +817,13 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ)
-    (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (hE : CurEntryA σ)
+    (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (hE : CurEntryGA σ)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
       JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
       (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ∧
-      OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ⦄ := by
+      OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ CurEntryGA σ1 ∧
+      σ1.machineState = rawStateA σ.machineState ⦄ := by
   have E0 : YieldQueueRelA (st := st) Z m κ s σ :=
     ⟨J.sr, fun _ ht _ hx => (J.ep.at_tcb ht hx).st, J.mcp, J.yieldRel⟩
   refine WP.spec_mono (WP.spec_and (WP.spec_and (update_timestamp_refinesTA E0 a P hClock hnd V C)
@@ -944,7 +1026,12 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
         rw [ecs] at e
         rw [ers] at hr
         by_cases hc0 : σ.consumedTime = 0
-        · exact absurd hr ((hE hc0).2 t x hx e)
+        · obtain ⟨x', p, y, k, hx', hp, hy, a⟩ := J.sr.inv.relSc t hr
+          rw [hx] at hx'
+          obtain rfl := KernelObject.tcb.inj (Option.some.inj hx')
+          rw [e] at hp
+          obtain rfl := Option.some.inj hp
+          exact absurd hr ((hE hc0 y k hy a).2 t x hx e)
         · exact absurd (J.sinv.zc t x hx e hr) hc0
       rlsRun := fun t ht => by
         rw [ers] at ht
@@ -953,7 +1040,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       curScReady := fun hc y k hy a => by
         rw [ecs, kh] at hy
         by_cases hc0 : σ.consumedTime = 0
-        · exact refillReady_monoA ((hE hc0).1 y k hy a) hmono
+        · exact refillReady_monoA ((hE hc0 y k hy a).1) hmono
         · exact refillReady_monoA (J.sinv.curScReady hc0 y k hy a) hmono
       irqN := SpecIrqA.of_eq J.sinv.irqN kh irqN }
   have hirqW : ∀ j : U64, j.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) j) = L.mem s (irqStAddrA (L.ksb s) j) := by
@@ -988,7 +1075,18 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       runVcpu vr' noSwitch
       (J.sact.congr kh (by rw [eτ']; rfl) SSm.cur SSm.idle) (pp_j5A J osk kb hirqW τ)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ τ _ J.j7 kb osk (J.pp_vsrA wS))
-  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl, osk, kb, cpu⟩
+  have cE : CurEntryGA τ := fun _ y k hy a => by
+    rw [ecs, kh] at hy
+    by_cases hc0 : σ.consumedTime = 0
+    · obtain ⟨r0, q0⟩ := hE hc0 y k hy a
+      refine ⟨refillReady_monoA r0 hmono, fun t x hx e hr => ?_⟩
+      rw [kh] at hx; rw [ecs] at e; rw [ers] at hr
+      exact q0 t x hx e hr
+    · refine ⟨refillReady_monoA (J.sinv.curScReady hc0 y k hy a) hmono, fun t x hx e hr => ?_⟩
+      rw [kh] at hx; rw [ecs] at e; rw [ers] at hr
+      exact hc0 (J.sinv.zc t x hx e hr)
+  have ems : τ.machineState = rawStateA σ.machineState := by rw [eτ']; rfl
+  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl, osk, kb, cpu, cE, ems⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The invariant across a machine-state change that keeps the memory** (module docstring). -/

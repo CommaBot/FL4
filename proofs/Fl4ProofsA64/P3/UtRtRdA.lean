@@ -208,7 +208,7 @@ theorem utRt_rdOffA {b : U64} (hal : Aligned b)
     · exact utRt_globOffA J (Or.inr rfl) e hal
     · refine tf t ht K ?_ ?_ ?_ e <;> rcases hK with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
     · obtain ⟨c, hc, x, k, hk, ha⟩ := h
-      have hsz := J.scSize c hc x k hk
+      have hsz := (J.scSize c hc x k hk).1
       have hcH : c ∈ H.scs := by rw [J.scs]; exact hc
       obtain ⟨y, hy⟩ := hcH
       have ey : H.scBits c = y := by unfold Heap.scBits; rw [hy]

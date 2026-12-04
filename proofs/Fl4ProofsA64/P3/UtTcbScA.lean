@@ -71,7 +71,7 @@ theorem ut_scSizeA {H : Heap} {c : U64} {us : Nat} {m : Fl4SpecA64.McState} {σ 
     (hk : σ.kheap (scNameA m c) =
       some (.schedContext Fl4SpecA64.defaultSchedContext (us - Fl4SpecA64.minSchedContextBits))) :
     ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
-      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c := by
+      n + Fl4SpecA64.minSchedContextBits = H.scBits c := by
   intro x n h
   rw [hk] at h
   cases h

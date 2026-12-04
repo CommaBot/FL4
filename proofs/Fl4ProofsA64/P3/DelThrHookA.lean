@@ -348,7 +348,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       rw [← eac]; exact (getCap_outA (c := ac) (σ' := σ) (by rw [hg]; exact rfl)).2
     have hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc' e =>
       (J.sidle.f6 sl).1 c hc' (e ▸ hcap)
-    have hCl := hTime.2
+    have hCl := hTime.2.1
     have hSym1 := X.vcSym1
     have hDetN := hDetS J hSVσ X.vcSnap X.vcSym1 X.vcSym2 X.vcBack X.runBack X.vcOS X.frOff X.userFr X.bfSpec hCl
       (fun s' a' ms u h => Da.clockVm s' a' ms u h) Da.clockVcpuFlush Da.clockVcpuFlushState Da.clockFr hP hAK hVR
@@ -510,15 +510,18 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
         capability.Cap.Zombie t capability.ZOMBIE_TCB 7#u64 := by
       unfold layout.tcb.NUM_SLOTS; rfl
     have hTime' : DelPpTimeA Clock a5 σ7 := by
-      obtain ⟨e1, e2, e3⟩ := finTimeSpec_threadA (.Thread t) ac true σ _ σ7 rfl hac hmem
-      obtain ⟨-, d2, d1⟩ := detach_tmA _ _ _ m1
+      obtain ⟨e1, e2, e3, ek⟩ := finTimeSpec_threadA (.Thread t) ac true σ _ σ7 rfl hac hmem
+      obtain ⟨-, d2, d1, -⟩ := detach_tmA _ _ _ m1
       have em : σ2.machineState.timeState = σ.machineState.timeState ∧
           σ2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
         rw [ems]; exact ⟨d1, d2⟩
-      refine ⟨?_, Da.clockFr _ _ _ hcl5 (e3.trans em.1.symm) (e2.trans em.2.symm)⟩
-      have h0 := hTime.1
-      unfold ValidMachineTimeA at h0 ⊢
-      rw [e1, e2]; exact h0
+      refine ⟨?_, Da.clockFr _ _ _ hcl5 (e3.trans em.1.symm) (e2.trans em.2.symm), ?_,
+        hTime.2.2.2.keepA ek (by rw [e1]; exact BitVec.le_refl _)⟩
+      · have h0 := hTime.1
+        unfold ValidMachineTimeA at h0 ⊢
+        rw [e1, e2]; exact h0
+      · unfold CounterStepA rawNextA
+        rw [e2, e3]; exact hTime.2.2.1
     have Zt : ZombieTcbNoVcpuA st OS s7 := J8.zombieNoVcpu
     have hPA' : ParentAdjA st G.chains G.par s7 := ParentAdjA.keepOS D.lk osk hPA
     have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)

@@ -146,7 +146,7 @@ theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.
   have e : objects.post_cap_deletion st ar s a (.IrqHandler irq) = interrupt.deleted_irq_handler st ar s a irq := by
     unfold objects.post_cap_deletion; rfl
   rw [e]
-  refine WP.spec_mono (deletedIrqHandler_refinesA Da s a σ irq hi hirqJ hAR hT.2 hf hal') ?_
+  refine WP.spec_mono (deletedIrqHandler_refinesA Da s a σ irq hi hirqJ hAR hT.2.1 hf hal') ?_
   rintro r ⟨hr1, hA2, hC2, hIrq2⟩
   have w : WritesIn st s r.1 (fun b => b = irqWordA (L.ksb s) irq) := by
     rw [hr1]; exact writesIn_wr (hal' irq hi)
@@ -157,7 +157,7 @@ theorem postDelHookPA [J7PpA st J7] [J7PpKA st J7] {Φ : Set (U64 × Fl4SpecA64.
     rw [e, v]; omega))) rfl
   have D' := DelXA.stepPpPA J' X' D osk w.1 hPA hBH hCt hFx
   exact ⟨fun y hy => osk.capA hy, _, setIrqInactive_specA σ irq, D'.1,
-    ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2⟩⟩
+    ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2, hT.2.2.1, hT.2.2.2⟩⟩
 
 /-- **`PostDelHypA` for the deletion loop** (module docstring). -/
 theorem postDelHookA {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] [J7PpKA st (J7LA st R7)]

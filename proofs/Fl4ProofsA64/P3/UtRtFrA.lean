@@ -38,14 +38,16 @@ local notation "wa" => core.num.U64.wrapping_add
 in a heap object of the user size. -/
 theorem utRt_scSizeA {C C' : Set U64} {m : Fl4SpecA64.McState} {σ σ' : Fl4SpecA64.State Unit} {H H' : Heap}
     (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
-      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c)
+      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c ∧
+        (NotIdleScA m (scNameA m c) → n + Fl4SpecA64.minSchedContextBits = H.scBits c))
     (hC : C ⊆ H.scs) (hg : ∀ c k, H c = some k → H' c = some k)
     (hsplit : ∀ c ∈ C', (c ∈ C ∧ σ'.kheap (scNameA m c) = σ.kheap (scNameA m c)) ∨
       ∃ us, H' c = some (.sc us) ∧ Fl4SpecA64.minSchedContextBits ≤ us ∧
         σ'.kheap (scNameA m c) =
           some (.schedContext Fl4SpecA64.defaultSchedContext (us - Fl4SpecA64.minSchedContextBits))) :
     ∀ c ∈ C', ∀ x n, σ'.kheap (scNameA m c) = some (.schedContext x n) →
-      n + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c := by
+      n + Fl4SpecA64.minSchedContextBits ≤ H'.scBits c ∧
+        (NotIdleScA m (scNameA m c) → n + Fl4SpecA64.minSchedContextBits = H'.scBits c) := by
   intro c hc
   rcases hsplit c hc with ⟨hold, hk⟩ | ⟨us, hH, hus, hk⟩
   · obtain ⟨z, hz⟩ := hC hold
@@ -53,7 +55,9 @@ theorem utRt_scSizeA {C C' : Set U64} {m : Fl4SpecA64.McState} {σ σ' : Fl4Spec
     intro x n hx
     rw [hk] at hx
     rw [e]; exact h c hold x n hx
-  · exact ut_scSizeA hH hus hk
+  · intro x n hx
+    have e := ut_scSizeA hH hus hk x n hx
+    exact ⟨e.le, fun _ => e⟩
 
 /-- A new SC of a RAM Retype is in the grown heap at the user size (`UtEnd.hn`'s shape). -/
 theorem utRt_scSize_newA {H' : Heap} {nt us : Nat} {win : Nat} {at_ : Nat → U64}

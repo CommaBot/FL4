@@ -200,8 +200,10 @@ theorem utVc_scCovA {C : Set U64} (h : ScCovA C m σ) : ScCovA C m τ :=
   fun p x n hk => h p x n (H.back hk (fun _ e => by cases e))
 
 theorem utVc_scSizeA {C : Set U64} {f : U64 → Nat}
-    (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c) :
-    ∀ c ∈ C, ∀ x n, τ.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c :=
+    (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c ∧
+      (NotIdleScA m (scNameA m c) → n + minSchedContextBits = f c)) :
+    ∀ c ∈ C, ∀ x n, τ.kheap (scNameA m c) = some (.schedContext x n) → n + minSchedContextBits ≤ f c ∧
+      (NotIdleScA m (scNameA m c) → n + minSchedContextBits = f c) :=
   fun c hc x n hk => h c hc x n (H.back hk (fun _ e => by cases e))
 
 theorem utVc_bufCoverA {T : Set U64} {Bf : Set (U64 × Word)} (h : BufCover st T Bf s σ) : BufCover st T Bf s τ :=

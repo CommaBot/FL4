@@ -696,6 +696,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
         obtain ⟨e, j, hj, rfl⟩ := ofT _ _ hq
         exact hnew j hj _ (by rw [e]; rfl)
       scName := fun _ => rfl
+      idleSc := fun _ => rfl
       scSplit := fun c hc' => ?_
       thSplit := fun q z h => Or.inr (utRtTh_posA J.thPos q z (by rw [eth] at h; exact h))
       ptNew := fun q hq => ?_
