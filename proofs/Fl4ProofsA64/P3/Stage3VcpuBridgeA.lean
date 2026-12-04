@@ -45,16 +45,6 @@ local notation "wa" => core.num.U64.wrapping_add
 section bridge
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-/-! ### Record edit `#8b-C` named premises (3 fields) -/
-
-/-- The 3 residual `#8b-C` facts kept as explicit named premises until record edit #8b-C lands. -/
-structure Vcpu8bCA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (s : S)
-    (σ : Fl4SpecA64.State Unit) : Prop where
-  vcOwner : ∀ v ∈ Z.V, (L.mem s (wa v 8#u64)).val ≤ 128
-  runOutMask : ∀ v ∈ Z.V, ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) →
-    (x.vcpuExt.runOutMask &&& ~~~Fl4SpecA64.smAll = 0)
-  bind_run_disj : ∀ t ∈ Z.T, L.mem s (wa t 3664#u64) ≠ 0#u64 → L.mem s (runVcpuA t) = 0#u64
-
 /-! ### Derived lemmas from `JStage3A` (zero new record fields) -/
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -327,19 +317,21 @@ theorem JStage3A.vcPlacedA {ar : machine.Arch A} {nA : U64}
     exact W.vr.vc b hvsr hb
   disj_ub := fun b hb => W.vu b hb
 
-/-- Full `VcpuRelA` assembled from `JStage3A` + `J7UnpA` + `#8b-C` (`Vcpu8bCA`). -/
+/-- Full `VcpuRelA` assembled from `JStage3A` + `J7UnpA` (all `#8b-C` fields discharged from record). -/
 theorem JStage3A.vcpuRelA {ar : machine.Arch A} {nA : U64}
     {Pt Ub Pp7 Tb7 Hr Te Kt : Set U64} {Lv7 Re bits KLv : U64 → Nat}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (W : J7UnpA st ar nA Z H OS s Pt Ub Pp7 Tb7 Hr Te Kt Lv7 Re bits KLv)
-    (C8 : Vcpu8bCA st Z s σ) (hCsN : ∀ c ∈ Z.Cs, c.val < n) :
+    (hCsN : ∀ c ∈ Z.Cs, c.val < n) :
     VcpuRelA (L := L) Z OS Ub s σ where
   core := J.j.2.1
-  owner := C8.vcOwner
+  owner := fun v hv => by
+    obtain ⟨x, hkx, -, -⟩ := J.j.2.1.obj v hv
+    exact (J.vcSnap.snap v hv x hkx).2.2.2.2
   vppi := fun v hv x hkx => (J.vcSnap.snap v hv x hkx).2.1
   runOff := fun v hv x hkx => (J.vcSnap.snap v hv x hkx).2.2.1
-  runOut := fun v hv x hkx => ⟨(J.vcSnap.snap v hv x hkx).2.2.2, C8.runOutMask v hv x hkx⟩
+  runOut := fun v hv x hkx => ⟨(J.vcSnap.snap v hv x hkx).2.2.2.1, J.vcSnap.mask v hv x hkx⟩
   regs := fun v hv x hkx i hi => (J.vcSnap.snap v hv x hkx).1 i hi
   bind_v2t := fun v hv _ ht hne =>
     ⟨(J.vcRun.vtcb v hv).resolve_left (ht ▸ hne) |> fun h => ht ▸ h, ht ▸ J.vcBack v hv (ht ▸ hne)⟩
@@ -350,7 +342,7 @@ theorem JStage3A.vcpuRelA {ar : machine.Arch A} {nA : U64}
   run_c2v := fun c hc _ hv hne =>
     ⟨(J.vcRun.run c hc).resolve_left (hv ▸ hne) |> fun h => hv ▸ h, hv ▸ J.runBack c hc (hv ▸ hne)⟩
   run_state := J.runVcpu
-  bind_run_disj := C8.bind_run_disj
+  bind_run_disj := J.vcRun.disj
   idle_no_vcpu := J.idleNoVcpuA hCsN
   live := J.vcpuLiveCapA
   arch := J.curVcpuNone
@@ -529,18 +521,17 @@ theorem JStage3A.footAlignedA {ar : machine.Arch A} {nA : U64}
       | wl0 y hy => exact hword y (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hy)))))) _ (by simp)
       | wlo y i hy hi => exact hword y (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hy)))))) i (by omega)
 
-/-- Assemble `VcpuDecCtxA` from `JSyscallA` + `J7UnpA` + `#8b-C` (`Vcpu8bCA`) + `[P]/[S]` stall. -/
+/-- Assemble `VcpuDecCtxA` from `JSyscallA` + `J7UnpA` + `[P]/[S]` stall (no `Vcpu8bCA`). -/
 theorem JSyscallA.vcpuDecCtxA {ar : machine.Arch A} {nA : U64}
     {Pt Ub Pp7 Tb7 Hr Te Kt : Set U64} {Lv7 Re bits KLv : U64 → Nat} {vc : U64}
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (W : J7UnpA st ar nA Z H OS s Pt Ub Pp7 Tb7 Hr Te Kt Lv7 Re bits KLv)
-    (C8 : Vcpu8bCA st Z s σ)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
     (h1 : fl4A64Platform.numNodes = 1) (hvc : vc ∈ Z.V) :
     VcpuDecCtxA (L := L) (ar := ar) AR Z H OS U Ac Pp Tb Ub Lv ia ie s a σ m vc where
   E := J.toJEntA
-  hV := J.toJStage3A.vcpuRelA W C8 hCsN
+  hV := J.toJStage3A.vcpuRelA W hCsN
   hTr := J.toJStage3A.treeA
   hvc := hvc
   hExt := J.toJStage3A.vcOffExtA W
@@ -731,7 +722,7 @@ private theorem vcNl_ipcA {ar : machine.Arch A} {nA : U64}
     NtfnStateRel N Z.T (L.mem s') (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) ∧
     ReplyStackRelA (L.mem s') Rp Z.C (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) (scNameA m) stack ∧
     BufCover st Z.T Bf s' (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) ∧
-    McpRelA Z.T (L.mem s') (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) ∧
+    McpRelA Z.T m (L.mem s') (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) ∧
     YieldRelA Z.T Z.C m (L.mem s') (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) := by
   have hRepW : ∀ r ∈ Rp, L.mem s' (rPrevA r) = L.mem s (rPrevA r) ∧ L.mem s' (rNextA r) = L.mem s (rNextA r) := fun r hr => by
     have hrH : H r = some .reply := J.utIpc.reply r hr
@@ -864,8 +855,12 @@ private theorem vcNl_ipcA {ar : machine.Arch A} {nA : U64}
         lift, bind_ok, L.read_eq, h184, hipc, hcap] using hlu
     exact J.bufCover t ht x' b sb w0 hx hib hlu0
   · intro t ht
-    obtain ⟨x, hx, hm⟩ := J.mcp t ht
-    exact ⟨x, Eq.khNe _ _ hx (fun _ h => by cases h), by unfold mcpA; rw [Eq.tcb t ht _ (by decide) (by decide)]; exact hm⟩
+    obtain ⟨x, hx, hm, hfl⟩ := J.mcp t ht
+    exact ⟨x, Eq.khNe _ _ hx (fun _ h => by cases h),
+      by unfold mcpA; rw [Eq.tcb t ht _ (by decide) (by decide)]; exact hm,
+      fun hni => by
+        have hf := hfl hni; unfold FlagsOkA flagsA at hf ⊢
+        rw [Eq.tcb t ht _ (by decide) (by decide)]; exact hf⟩
   · exact
       { tcb := fun t ht => by
           obtain ⟨x, hx, hy⟩ := J.yieldRel.tcb t ht
@@ -1242,7 +1237,10 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
         { tcb := fun t ht => by rw [Eq.tcb t ht 3664#u64 (by decide) (by decide)]; exact J.vcRun.tcb t ht
           vcpu := fun u hu => by rw [(Eq.vcLink u hu).2]; exact J.vcRun.vcpu u hu
           vtcb := fun u hu => by rw [(Eq.vcLink u hu).1]; exact J.vcRun.vtcb u hu
-          run := fun t ht => by unfold runVcpuA; rw [Eq.tcb t ht 3672#u64 (by decide) (by decide)]; exact J.vcRun.run t ht }
+          run := fun t ht => by unfold runVcpuA; rw [Eq.tcb t ht 3672#u64 (by decide) (by decide)]; exact J.vcRun.run t ht
+          disj := fun t ht hne => by
+            rw [Eq.tcb t ht 3664#u64 (by decide) (by decide)] at hne
+            unfold runVcpuA; rw [Eq.tcb t ht 3672#u64 (by decide) (by decide)]; exact J.vcRun.disj t ht hne }
       vcSym1 := fun t ht hne => by
         rw [Eq.tcb t ht 3664#u64 (by decide) (by decide)] at hne ⊢
         rw [(Eq.vcLink _ ((J.vcRun.tcb t ht).resolve_left hne)).1]; exact J.vcSym1 t ht hne
@@ -1263,6 +1261,9 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
       fhOK := fun t ht => by rw [Eq.capE _ (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]; exact J.fhOK t ht
       zwf := fun y hy p zt n hc' => J.zwf y hy p zt n ((Eq.capE y (J.j5.2.1 y hy)).symm.trans hc')
       schedValid := hValid', utWin := J.utWin.keepA Eq.capE
+      devWin := fun u hu =>
+        ⟨fun p sb fi h => (J.devWin u hu).1 p sb fi ((Eq.capE u hu).symm.trans h),
+         fun p sz r m e a v h => (J.devWin u hu).2 p sz r m e a v ((Eq.capE u hu).symm.trans h)⟩
       vcBack := fun u hu hne => by
         rw [(Eq.vcLink u hu).1] at hne ⊢
         rw [Eq.tcb _ ((J.vcRun.vtcb u hu).resolve_left hne) 3664#u64 (by decide) (by decide)]; exact J.vcBack u hu hne
@@ -1280,6 +1281,13 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
       activeReplyScs := ActRepA.of_keep J.activeReplyScs
         (fun p y k hy => ⟨y, k, Eq.khBack _ _ hy (fun _ e => by cases e), fun h => ⟨h, id⟩⟩)
       bufVs := fun b hb => by rw [Eq.hk, utVsEq]; exact J.bufVs b hb
+      domOK := J.domOK.keepS J.sr.toSchedSRN ⟨rfl, rfl, rfl⟩ Eq.hk Eq.hc fun b ha hb => by
+        obtain ⟨o, ho, rfl⟩ := Sched.DomW.wa_exists J.j.1.ksFit hb
+        have ho8 : o.val % 8 = 0 := by
+          have hk8 := J.sr.toSchedSRN.ksb_al; have hb8 : (wa (L.ksb s) o).val % 8 = 0 := ha; rw [wa_valm] at hb8
+          have hfit : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.j.1.ksFit
+          rw [Nat.mod_eq_of_lt (b := 2 ^ 64) (by omega)] at hb8; omega
+        exact Eq.ks o (by unfold ksSizeA; omega) ho8
       j5 := hJ5', j7 := j7' }
 
 end bridge

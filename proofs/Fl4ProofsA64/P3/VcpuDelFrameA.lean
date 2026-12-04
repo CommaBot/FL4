@@ -192,6 +192,7 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
   dom : σ'.curDomain = σ.curDomain
   domT : σ'.domainTime = σ.domainTime
   domI : σ'.domainIndex = σ.domainIndex
+  domS : σ'.domainStartIndex = σ.domainStartIndex
   domL : σ'.domainList = σ.domainList
   curT : σ'.curTime = σ.curTime
   consT : σ'.consumedTime = σ.consumedTime
@@ -213,7 +214,8 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
 
 /-- (record edit #8c) A VCPU / TCB-register spec step keeps priorities, the IPC queues, the SCs and the replies. -/
 theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ') : QKeepA σ σ' := by
-  refine ⟨fun t y hy => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_, fun p y hp => ?_⟩
+  refine ⟨fun t y hy => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_, fun p y hp => ?_,
+    ⟨HS.domI, HS.domS, HS.domL⟩⟩
   · rcases HS.kh t with e | ⟨x, x', h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
     · exact ⟨y, by rw [← e]; exact hy, rfl⟩
     · rw [hy] at h2; cases h2; exact ⟨x, h1, hkf.prio⟩
@@ -236,7 +238,7 @@ theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : Vc
     · rw [hp] at h2; cases h2
 
 theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) : VcpuSpecStepA H σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
 
 theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
@@ -726,37 +728,42 @@ theorem VcpuStateSnapA.of_vcpuStepA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSnap : VcpuStateSnapA Z.V (L.mem s) σ)
     (w : WritesIn st s s' (VcpuWrNoStA st Z OS s))
-    (HS : VcpuSpecStepA H σ σ') :
+    (HS : VcpuSpecStepA H σ σ')
+    (hOwn : ∀ v ∈ Z.V, (L.mem s' (wa v 8#u64)).val ≤ 128) :
     VcpuStateSnapA Z.V (L.mem s') σ' := by
   obtain ⟨_, _, -, arm, -, -, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  refine ⟨fun v hv x' hkx' => ?_⟩
-  have hH := arm.vh v hv
-  have hfit := J.ent.heap.fits v _ hH; have hal := J.ent.heap.align v _ hH
-  simp only [HKind.bits] at hfit hal
-  have keepO : ∀ o : U64, 16 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → o.val ≠ 24 →
-      L.mem s' (wa v o) = L.mem s (wa v o) := fun o h1 h2 h8 h24 => by
-    have ev : (wa v o).val = v.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-    exact w.mem_eq (by show (wa v o).val % 8 = 0; rw [ev]; omega) (vcpuSnap_off_vcpuWrA J hv h1 h2 h24)
-  rcases HS.kh (specPtr v) with e | ⟨_, _, _, h2, -⟩ | ⟨x0, x1, h1, h2, hreg, hvppi, hvgic, her, hoff, hout⟩
-  · have h0 := hSnap.snap v hv x' (by rw [← e]; exact hkx')
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
-    · have ho : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := by
-        show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-      rw [keepO _ (by omega) (by omega) (by omega) (by omega)]; exact h0.1 i hi
-    · rw [keepO 16#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.1
-    · rw [keepO 32#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.1
-    · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.2
-  · rw [hkx'] at h2; cases h2
-  · rw [hkx'] at h2; cases h2
-    have h0 := hSnap.snap v hv x0 h1
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
-    · have ho : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := by
-        show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-      rw [keepO _ (by omega) (by omega) (by omega) (by omega), h0.1 i hi]
-      unfold fl4VcpuRegGet; rw [hreg, hvgic, her]
-    · rw [keepO 16#u64 (by simp) (by simp) (by simp) (by simp), hvppi]; exact h0.2.1
-    · rw [keepO 32#u64 (by simp) (by simp) (by simp) (by simp), hoff]; exact h0.2.2.1
-    · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp), hout]; exact h0.2.2.2
+  refine ⟨fun v hv x' hkx' => ?_, fun v hv x' hkx' => ?_⟩
+  · have hH := arm.vh v hv
+    have hfit := J.ent.heap.fits v _ hH; have hal := J.ent.heap.align v _ hH
+    simp only [HKind.bits] at hfit hal
+    have keepO : ∀ o : U64, 16 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → o.val ≠ 24 →
+        L.mem s' (wa v o) = L.mem s (wa v o) := fun o h1 h2 h8 h24 => by
+      have ev : (wa v o).val = v.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+      exact w.mem_eq (by show (wa v o).val % 8 = 0; rw [ev]; omega) (vcpuSnap_off_vcpuWrA J hv h1 h2 h24)
+    rcases HS.kh (specPtr v) with e | ⟨_, _, _, h2, -⟩ | ⟨x0, x1, h1, h2, hreg, hvppi, hvgic, her, hoff, hout⟩
+    · have h0 := hSnap.snap v hv x' (by rw [← e]; exact hkx')
+      refine ⟨fun i hi => ?_, ?_, ?_, ?_, hOwn v hv⟩
+      · have ho : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := by
+          show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+        rw [keepO _ (by omega) (by omega) (by omega) (by omega)]; exact h0.1 i hi
+      · rw [keepO 16#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.1
+      · rw [keepO 32#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.1
+      · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp)]; exact h0.2.2.2.1
+    · rw [hkx'] at h2; cases h2
+    · rw [hkx'] at h2; cases h2
+      have h0 := hSnap.snap v hv x0 h1
+      refine ⟨fun i hi => ?_, ?_, ?_, ?_, hOwn v hv⟩
+      · have ho : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := by
+          show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+        rw [keepO _ (by omega) (by omega) (by omega) (by omega), h0.1 i hi]
+        unfold fl4VcpuRegGet; rw [hreg, hvgic, her]
+      · rw [keepO 16#u64 (by simp) (by simp) (by simp) (by simp), hvppi]; exact h0.2.1
+      · rw [keepO 32#u64 (by simp) (by simp) (by simp) (by simp), hoff]; exact h0.2.2.1
+      · rw [keepO 40#u64 (by simp) (by simp) (by simp) (by simp), hout]; exact h0.2.2.2.1
+  · rcases HS.kh (specPtr v) with e | ⟨_, _, _, h2, -⟩ | ⟨x0, x1, h1, h2, -, -, -, -, -, hout⟩
+    · exact hSnap.mask v hv x' (by rw [← e]; exact hkx')
+    · rw [hkx'] at h2; cases h2
+    · rw [hkx'] at h2; cases h2; rw [hout]; exact hSnap.mask v hv x0 h1
 
 set_option maxHeartbeats 1600000 in
 /-- **Master `JStage3TA` transport across any `VcpuWrNoStA` + `VcpuSpecStepA` step**
@@ -1462,12 +1469,16 @@ theorem JStage3TA.of_vcpuStepA
         · rw [hx] at h1; cases h1; exact ⟨y1, h2, hkf.fault.trans hf⟩
         · rw [hx] at h1; cases h1
       mcp := fun t ht => by
-        obtain ⟨x, hx, hm⟩ := J.mcp t ht
+        obtain ⟨x, hx, hm, hfl⟩ := J.mcp t ht
         have hm' : L.mem s' (mcpA t) = L.mem s (mcpA t) := by
           unfold mcpA; exact tcbS t ht _ (by decide) (by decide) (by decide)
+        have hfl' : L.mem s' (flagsA t) = L.mem s (flagsA t) := by
+          unfold flagsA; exact tcbS t ht _ (by decide) (by decide) (by decide)
         rcases HS.kh (specPtr t) with e | ⟨y, y1, h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
-        · exact ⟨x, by rw [e]; exact hx, hm' ▸ hm⟩
-        · rw [hx] at h1; cases h1; exact ⟨y1, h2, by rw [hm', hkf.mcp]; exact hm⟩
+        · exact ⟨x, by rw [e]; exact hx, hm' ▸ hm, fun hni => by have hf := hfl hni; unfold FlagsOkA at hf ⊢; rwa [hfl']⟩
+        · rw [hx] at h1; cases h1
+          exact ⟨y1, h2, by rw [hm', hkf.mcp]; exact hm,
+            fun hni => by have hf := hfl hni; unfold FlagsOkA at hf ⊢; rw [hfl', hkf.flags]; exact hf⟩
         · rw [hx] at h1; cases h1
       yieldRel := by
         have hy : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
@@ -1566,6 +1577,13 @@ theorem JStage3TA.of_vcpuStepA
       ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
       noSwitch := fun u => by rw [HS.act]; exact J.noSwitch u
       sact := sact', curVcpuNone := HS.vcur.trans J.curVcpuNone
+      domOK := J.domOK.keepS J.sr.toSchedSRN ⟨HS.domI, HS.domS, HS.domL⟩ hk hc fun b ha hb => by
+        obtain ⟨o, ho, rfl⟩ := Sched.DomW.wa_exists J.j.1.ksFit hb
+        have ho8 : o.val % 8 = 0 := by
+          have hk8 := J.sr.toSchedSRN.ksb_al; have hb8 : (wa (L.ksb s) o).val % 8 = 0 := ha; rw [wa_valm] at hb8
+          have hfit : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.j.1.ksFit
+          rw [Nat.mod_eq_of_lt (b := 2 ^ 64) (by omega)] at hb8; omega
+        exact ksK o (by omega) ho8
       j5 := j5', j7 := j7' }
 
 end transport

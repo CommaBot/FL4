@@ -88,7 +88,8 @@ private theorem ndE_liftE_bindA {α β : Type} (m : SMonad Unit α) (f : α → 
 
 private theorem vcpuRelA_toSnapA {Ub : Set U64} {s' : S} {σ' : State Unit}
     (hV : VcpuRelA (L := L) Z OS Ub s' σ') : VcpuStateSnapA Z.V (L.mem s') σ' :=
-  ⟨fun v hv x hkx => ⟨hV.regs v hv x hkx, hV.vppi v hv x hkx, hV.runOff v hv x hkx, (hV.runOut v hv x hkx).1⟩⟩
+  ⟨fun v hv x hkx => ⟨hV.regs v hv x hkx, hV.vppi v hv x hkx, hV.runOff v hv x hkx, (hV.runOut v hv x hkx).1, hV.owner v hv⟩,
+   fun v hv x hkx => (hV.runOut v hv x hkx).2⟩
 
 private theorem vcPage_nonLink_of_regA {Ub : Set U64} {ksb : U64}
     (hP : VcPlacedA Z OS Ub ksb) {vc : U64} (hvc : vc ∈ Z.V) {i : Nat} (hi : i < 64) :
@@ -180,39 +181,6 @@ private theorem vcpu_reg_sync_wrA {Ub : Set U64} {s2 : S} {σ1 : State Unit} {vc
     · exact vcPage_nonLink_of_regA hV2.place hvc (by unfold vrVgicElrsr; omega) _ rfl
     · exact vcPage_nonLink_of_regA hV2.place hvc (by unfold vrVgicEisr; omega) _ rfl
     · exact vcPage_nonLink_of_regA hV2.place hvc (by unfold vrVgicMisr; omega) _ rfl
-
-private theorem vcpu8bCA_of_restartA {xct : Fl4SpecA64.Tcb} {J7 : JSlotA S}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    {Ub : Set U64} (hpl : VcPlacedA Z OS Ub (L.ksb s))
-    (C8 : Vcpu8bCA st Z s σ) (hkct : σ.kheap σ.curThread = some (.tcb xct)) :
-    Vcpu8bCA st Z (L.wr s (stA (L.curW s)) sched.TS_RESTART) (stUpdA σ σ.curThread xct .restart) := by
-  have hcurT : L.curW s ∈ Z.T := J.sr.curT
-  have hst_al : Aligned (stA (L.curW s)) := by
-    rw [stA_eq_wa]; exact aligned_wa (hpl.al_t _ hcurT) 3328#u64 (by decide)
-  refine ⟨fun v hv => ?_, fun v hv x hkx => ?_, fun t ht hne => ?_⟩
-  · have hne : stA (L.curW s) ≠ wa v 8#u64 := by
-      rw [stA_eq_wa]; exact (hpl.disj_tcb v hv _ hcurT 8#u64 3328#u64 (by decide) (by decide)).symm
-    rw [mem_wr_neA hst_al (aligned_wa (hpl.vc_al hv) 8#u64 (by decide)) hne]
-    exact C8.vcOwner v hv
-  · have hne_ct : specPtr v ≠ σ.curThread := fun h => by
-      rw [h] at hkx; unfold stUpdA setObjA at hkx; simp [Function.update] at hkx
-    unfold stUpdA setObjA at hkx; simp [Function.update, hne_ct] at hkx
-    exact C8.runOutMask v hv x hkx
-  · have hne1 : stA (L.curW s) ≠ wa t 3664#u64 := by
-      rw [stA_eq_wa]; intro h
-      have h1 := J.sr.core.tcbs _ hcurT; have h2 := J.sr.core.tcbs t ht
-      have he := congrArg UScalar.val h
-      rw [Notif.tfield_val h1 (by decide), Notif.tfield_val h2 (by decide)] at he
-      have := h1.align; have := h2.align; simp at he; omega
-    have hne2 : stA (L.curW s) ≠ runVcpuA t := by
-      rw [stA_eq_wa, runVcpuA]; intro h
-      have h1 := J.sr.core.tcbs _ hcurT; have h2 := J.sr.core.tcbs t ht
-      have he := congrArg UScalar.val h
-      rw [Notif.tfield_val h1 (by decide), Notif.tfield_val h2 (by decide)] at he
-      have := h1.align; have := h2.align; simp at he; omega
-    rw [mem_wr_neA hst_al (aligned_wa (hpl.al_t t ht) 3664#u64 (by decide)) hne1] at hne
-    rw [mem_wr_neA hst_al (by unfold runVcpuA; exact aligned_wa (hpl.al_t t ht) 3672#u64 (by decide)) hne2]
-    exact C8.bind_run_disj t ht hne
 
 private theorem sanitizeVgicHcr_u32A (v : Fl4SpecA64.Word) (gicV3 : Bool) :
     ucast 64 (ucast 32 (sanitizeVgicHcr v gicV3)) = sanitizeVgicHcr v gicV3 := by
@@ -599,12 +567,13 @@ private theorem JStage3A.of_reply1A {ar : machine.Arch A} {nA : U64}
       rt := fun p r h => by
         by_cases e : p = σ1.curThread
         · subst e; rw [hkh_ct] at h; cases h
-        · rw [hne_ct_other p e] at h; exact ⟨r, h, id⟩ }
+        · rw [hne_ct_other p e] at h; exact ⟨r, h, id⟩
+      dom := ⟨rfl, rfl, rfl⟩ }
   have hK : IpcKeepA σ1 σ3 :=
     { tcb := fun p x hx => by
         by_cases e : p = σ1.curThread
-        · subst e; rw [hk1] at hx; cases hx; exact ⟨x3, hkh_ct, rfl, rfl, rfl, rfl, rfl⟩
-        · exact ⟨x, by rw [hne_ct_other p e]; exact hx, rfl, rfl, rfl, rfl, rfl⟩
+        · subst e; rw [hk1] at hx; cases hx; exact ⟨x3, hkh_ct, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · exact ⟨x, by rw [hne_ct_other p e]; exact hx, rfl, rfl, rfl, rfl, rfl, rfl⟩
       scF := fun p y k h => by
         have hne : p ≠ σ1.curThread := fun e => by rw [e, hk1] at h; cases h
         exact ⟨y, k, by rw [hne_ct_other p hne]; exact h, rfl⟩
@@ -1224,8 +1193,8 @@ private theorem JStage3A.of_reply1A {ar : machine.Arch A} {nA : U64}
   refine ⟨σ3, hspec, ?_⟩
   exact JStage3A.of_ipcStepA J1 wAll hHS hSSz hQk rfl (fun _ _ => rfl)
     hbxi_Ac sysl symL us' (j7' σ3) hsr3 hEp3 hNtfn3 hRep3 hK
-    (fun u hu O hO hO8 => hmem_tcb u hu O (by rcases hO with h | h | h | h <;> omega) hO8
-      (by rcases hO with h | h | h | h <;> [exact Or.inr (Or.inl (by omega)); exact Or.inr (Or.inr (by omega)); exact Or.inr (Or.inr (by omega)); exact Or.inr (Or.inr (by omega))]))
+    (fun u hu O hO hO8 => hmem_tcb u hu O (by rcases hO with h | h | h | h | h <;> omega) hO8
+      (by rcases hO with h | h | h | h | h <;> [exact Or.inr (Or.inl (by omega)); exact Or.inr (Or.inr (by omega)); exact Or.inr (Or.inr (by omega)); exact Or.inr (Or.inr (by omega)); exact Or.inr (Or.inr (by omega))]))
     hSinv3 hSidle3 hRunVcpu3 hBlkQ3 hValid3
 
 /-! ### Phase 1 Arms (4 reg/IRQ labels): `JSyscallA → JStage3A` -/
@@ -1236,7 +1205,7 @@ theorem JSyscallA.vcpuAckVppiA {ar : machine.Arch A}
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (hAK : VcpuArchKeepsA ar AR)
-    (C8 : Vcpu8bCA st Z s σ) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
+    (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
     (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     {slot vc length buf : U64} {blk call don fp : Bool}
@@ -1263,7 +1232,7 @@ theorem JSyscallA.vcpuAckVppiA {ar : machine.Arch A}
   have J3 := J.toJStage3A
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J3.j7
   have hpl := J3.vcPlacedA W
-  have C := J.vcpuDecCtxA W C8 hCs hCsN h1 hvc
+  have C := J.vcpuDecCtxA W hCs hCsN h1 hvc
   have RS := J3.rsSiteA hext hslot hcov J.actW J.running J.cur
   -- Unfold `syscall.decode_invocation` → `vcpu.decode_ack_vppi`
   have hdec0 := hdec
@@ -1342,39 +1311,46 @@ theorem JSyscallA.vcpuAckVppiA {ar : machine.Arch A}
           (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) (wa vc 16#u64) &&& ~~~1#u64))) σ3 := by
         set s2 := L.wr s (stA (L.curW s)) sched.TS_RESTART
         set w16 := L.mem s2 (wa vc 16#u64) &&& ~~~1#u64
-        refine ⟨fun u hu xu hkxu => ?_⟩
-        by_cases heq : u = vc
-        · subst heq
-          rw [updKSc_same] at hkxu; cases hkxu
-          have h1 := J1.vcSnap.snap u hu v hkv1
-          refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
-          · have hne : wa u 16#u64 ≠ wa u ⟨BitVec.ofNat 64 (64 + 8 * i)⟩ :=
-              hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := ⟨BitVec.ofNat 64 (64 + 8 * i)⟩) hu (by decide)
+        refine ⟨fun u hu xu hkxu => ?_, fun u hu xu hkxu => ?_⟩
+        · by_cases heq : u = vc
+          · subst heq
+            rw [updKSc_same] at hkxu; cases hkxu
+            have h1 := J1.vcSnap.snap u hu v hkv1
+            refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
+            · have hne : wa u 16#u64 ≠ wa u ⟨BitVec.ofNat 64 (64 + 8 * i)⟩ :=
+                hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := ⟨BitVec.ofNat 64 (64 + 8 * i)⟩) hu (by decide)
+                  (by change (BitVec.ofNat 64 _).toNat < 4096; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega)
+                  (fun e => by have hv := congrArg UScalar.val e; change 16 = (BitVec.ofNat 64 _).toNat at hv; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hv; omega)
+              rw [show wa u ⟨BitVec.ofNat 64 (64 + 8 * i)⟩ = vcpuRegWA u i from rfl,
+                  mem_wr_neA h16_al (hpl.vcPage_al (vcpuRegWA_in_vcPage hu hi)) hne]; exact h1.1 i hi
+            · rw [L.mem_wr_same h16_al]
+              simp only [v', Function.update_self, Bool.false_eq_true, ↓reduceIte]
+              dsimp only [w16]; have hv0 := h1.2.1; rw [hv0]
+              cases v.vcpuVppiMasked .vppiEventIRQ_VTimer <;> decide
+            · have hne := hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := 32#u64) hu (by decide) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 32#u64 (by decide)) hne]; exact h1.2.2.1
+            · have hne := hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := 40#u64) hu (by decide) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 40#u64 (by decide)) hne]; exact h1.2.2.2.1
+            · have hne := hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := 8#u64) hu (by decide) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 8#u64 (by decide)) hne]; exact h1.2.2.2.2
+          · rw [updKSc_other _ (fun h => heq (specPtr_inj h))] at hkxu
+            have h1 := J1.vcSnap.snap u hu xu hkxu
+            refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
+            · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := ⟨BitVec.ofNat 64 (64 + 8 * i)⟩) hvc hu (Ne.symm heq) (by decide)
                 (by change (BitVec.ofNat 64 _).toNat < 4096; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega)
-                (fun e => by have hv := congrArg UScalar.val e; change 16 = (BitVec.ofNat 64 _).toNat at hv; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hv; omega)
-            rw [show wa u ⟨BitVec.ofNat 64 (64 + 8 * i)⟩ = vcpuRegWA u i from rfl,
-                mem_wr_neA h16_al (hpl.vcPage_al (vcpuRegWA_in_vcPage hu hi)) hne]; exact h1.1 i hi
-          · rw [L.mem_wr_same h16_al]
-            simp only [v', Function.update_self, Bool.false_eq_true, ↓reduceIte]
-            dsimp only [w16]; have hv0 := h1.2.1; rw [hv0]
-            cases v.vcpuVppiMasked .vppiEventIRQ_VTimer <;> decide
-          · have hne := hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := 32#u64) hu (by decide) (by decide) (by decide)
-            rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 32#u64 (by decide)) hne]; exact h1.2.2.1
-          · have hne := hpl.same_vcpu_ne (o₁ := 16#u64) (o₂ := 40#u64) hu (by decide) (by decide) (by decide)
-            rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 40#u64 (by decide)) hne]; exact h1.2.2.2
-        · rw [updKSc_other _ (fun h => heq (specPtr_inj h))] at hkxu
-          have h1 := J1.vcSnap.snap u hu xu hkxu
-          refine ⟨fun i hi => ?_, ?_, ?_, ?_⟩
-          · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := ⟨BitVec.ofNat 64 (64 + 8 * i)⟩) hvc hu (Ne.symm heq) (by decide)
-              (by change (BitVec.ofNat 64 _).toNat < 4096; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega)
-            rw [show wa u ⟨BitVec.ofNat 64 (64 + 8 * i)⟩ = vcpuRegWA u i from rfl,
-                mem_wr_neA h16_al (hpl.vcPage_al (vcpuRegWA_in_vcPage hu hi)) hne]; exact h1.1 i hi
-          · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 16#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
-            rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 16#u64 (by decide)) hne]; exact h1.2.1
-          · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 32#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
-            rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 32#u64 (by decide)) hne]; exact h1.2.2.1
-          · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 40#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
-            rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 40#u64 (by decide)) hne]; exact h1.2.2.2
+              rw [show wa u ⟨BitVec.ofNat 64 (64 + 8 * i)⟩ = vcpuRegWA u i from rfl,
+                  mem_wr_neA h16_al (hpl.vcPage_al (vcpuRegWA_in_vcPage hu hi)) hne]; exact h1.1 i hi
+            · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 16#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 16#u64 (by decide)) hne]; exact h1.2.1
+            · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 32#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 32#u64 (by decide)) hne]; exact h1.2.2.1
+            · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 40#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 40#u64 (by decide)) hne]; exact h1.2.2.2.1
+            · have hne := hpl.disj_vcpu (ov₁ := 16#u64) (ov₂ := 8#u64) hvc hu (Ne.symm heq) (by decide) (by decide)
+              rw [mem_wr_neA h16_al (aligned_wa (hpl.vc_al hu) 8#u64 (by decide)) hne]; exact h1.2.2.2.2
+        · by_cases heq : u = vc
+          · subst heq; rw [updKSc_same] at hkxu; cases hkxu; exact J1.vcSnap.mask u hu v hkv1
+          · rw [updKSc_other _ (fun h => heq (specPtr_inj h))] at hkxu; exact J1.vcSnap.mask u hu xu hkxu
       exact ⟨x, σ3, Ac', hkx, hpin, hst_spec, hperf,
         J1.of_vcpuNonLinkWrA hvc hkv1 rfl rfl ((writesIn_wr h16_al).mono hWvc) hAR1 hsnap3 sysl' symL' bxi' us' j7'⟩
     · rw [if_pos (bne_iff_ne.2 h27)] at hdec; unfold error.invalid_arg at hdec; simp [bind_ok] at hdec
@@ -1385,7 +1361,7 @@ theorem JSyscallA.vcpuReadRegA {ar : machine.Arch A}
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR)
-    (C8 : Vcpu8bCA st Z s σ) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
+    (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
     (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     {slot vc length buf : U64} {blk call don fp : Bool}
@@ -1415,7 +1391,7 @@ theorem JSyscallA.vcpuReadRegA {ar : machine.Arch A}
   have J3 := J.toJStage3A
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J3.j7
   have hpl := J3.vcPlacedA W
-  have C := J.vcpuDecCtxA W C8 hCs hCsN h1 hvc
+  have C := J.vcpuDecCtxA W hCs hCsN h1 hvc
   have RS := J3.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hdec0 := hdec
   unfold syscall.decode_invocation at hdec
@@ -1617,7 +1593,7 @@ theorem JSyscallA.vcpuWriteRegA {ar : machine.Arch A}
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR)
-    (C8 : Vcpu8bCA st Z s σ) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
+    (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
     (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     {slot vc length buf : U64} {blk call don fp : Bool}
@@ -1644,7 +1620,7 @@ theorem JSyscallA.vcpuWriteRegA {ar : machine.Arch A}
   have J3 := J.toJStage3A
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J3.j7
   have hpl := J3.vcPlacedA W
-  have C := J.vcpuDecCtxA W C8 hCs hCsN h1 hvc
+  have C := J.vcpuDecCtxA W hCs hCsN h1 hvc
   have RS := J3.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hCs128 : ∀ c ∈ Z.Cs, c.val < 128 := by
     obtain ⟨n0, -, hn128, hcn⟩ := J3.j.1.csN; intro c hc; have := (hcn c).1 hc; omega
@@ -1688,7 +1664,7 @@ theorem JSyscallA.vcpuWriteRegA {ar : machine.Arch A}
       obtain ⟨x, hkx, hst_ok, hst_spec, J1, -, -, -⟩ :=
         J3.of_restartCurA hpl_rs J3.symL RS.run hnvm RS.cur RS.vs hvc_st
       obtain ⟨Pt1, Ub1, Pp1, Tb1, Hr1, Te1, Kt1, Lv1, Re1, bits1, KLv1, W1⟩ := J7A.unp J1.j7
-      have hV1 := J1.vcpuRelA W1 (vcpu8bCA_of_restartA J3 hpl C8 hkx) hCsN
+      have hV1 := J1.vcpuRelA W1 hCsN
       have hksFit1 : (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)).val + ksSizeA ≤ 2 ^ 64 := J1.j.1.ksFit
       have hIdle1 : ∀ c ∈ Z.Cs, L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
           (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.IDLE_THREAD) ∈ Z.T := fun c hc =>
@@ -1930,7 +1906,7 @@ theorem JSyscallA.vcpuInjectIrqA {ar : machine.Arch A}
   (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
     (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
   (hfm : A64FrameMasks st s) (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR)
-  (C8 : Vcpu8bCA st Z s σ) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
+  (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hCsN : ∀ c ∈ Z.Cs, c.val < n)
   (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
   (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
   {slot vc length buf : U64} {blk call don fp : Bool}
@@ -1957,7 +1933,7 @@ theorem JSyscallA.vcpuInjectIrqA {ar : machine.Arch A}
   have J3 := J.toJStage3A
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J3.j7
   have hpl := J3.vcPlacedA W
-  have C := J.vcpuDecCtxA W C8 hCs hCsN h1 hvc
+  have C := J.vcpuDecCtxA W hCs hCsN h1 hvc
   have RS := J3.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hCs128 : ∀ c ∈ Z.Cs, c.val < 128 := by
     obtain ⟨n0, -, hn128, hcn⟩ := J3.j.1.csN; intro c hc; have := (hcn c).1 hc; omega
@@ -2066,7 +2042,7 @@ theorem JSyscallA.vcpuInjectIrqA {ar : machine.Arch A}
       obtain ⟨x, hkx, hst_ok, hst_spec, J1, -, -, -⟩ :=
         J3.of_restartCurA hpl_rs J3.symL RS.run hnvm RS.cur RS.vs hvc_st
       obtain ⟨Pt1, Ub1, Pp1, Tb1, Hr1, Te1, Kt1, Lv1, Re1, bits1, KLv1, W1⟩ := J7A.unp J1.j7
-      have hV1 := J1.vcpuRelA W1 (vcpu8bCA_of_restartA J3 hpl C8 hkx) hCsN
+      have hV1 := J1.vcpuRelA W1 hCsN
       have hksFit1 : (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)).val + ksSizeA ≤ 2 ^ 64 := J1.j.1.ksFit
       have hIdle1 : ∀ c ∈ Z.Cs, L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
           (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.IDLE_THREAD) ∈ Z.T := fun c hc =>
