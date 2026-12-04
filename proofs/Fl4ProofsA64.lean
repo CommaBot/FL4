@@ -1923,6 +1923,7 @@ import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 import Fl4ProofsA64.P3.Stage3SchedExitFrA
 import Fl4ProofsA64.P3.Stage3KEntryExitA
 import Fl4ProofsA64.P3.Stage3KEntryFiredA
+import Fl4ProofsA64.P3.Stage3KEntryRootA
 import Fl4ProofsA64.P3.Stage3KEntryTailA
 import Fl4ProofsA64.P3.Stage3KEntryFinishFA
 import Fl4ProofsA64.P3.Stage3WkKeepA

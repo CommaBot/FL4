@@ -10,7 +10,8 @@ record with `hSched` derived**.
 
 Named premises (`SchedGapA`, each asked only at states reached by the executed steps):
 * [J] `dom`: `NdOKA` at the release walk's outcome (record edit #8b `domOK`, not carried across the walk);
-* [J] `roots`, `idleVt`: `VsRootOKA`, `IdleVtA` at the post-fire state;
+* [J] `idleSlot`, `idleBound`: the idle thread's vtable slot 1 is null and it has no bound VCPU at the post-fire
+  state (record edit #8b `SIdleA`; the rest of `IdleVtA` and `VsRootOKA` are derived, `P3/Stage3KEntryRootA`);
 * [J] `idleActive`: the idle SC is active (record edit #8b);
 * [J] `own`: the charged current SC is no idle SC and its owner is not in the release queue;
 * [J] `silent`: the pending-IPI words are zero after the context switch (record edit #8b `ipiZero`, not carried
@@ -21,7 +22,7 @@ Named premises (`SchedGapA`, each asked only at states reached by the executed s
 
 New module.
 -/
-import Fl4ProofsA64.P3.Stage3KEntryFiredA
+import Fl4ProofsA64.P3.Stage3KEntryRootA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -209,8 +210,8 @@ structure SchedGapA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (a : A
   minAgree : fl4MinBudget = MIN_BUDGET
   dom : ∀ (r : S × A) σ1 σ2, sched.awaken st ar s a = ok r → fl4TimerFires σ σ1 →
     awaken (Z := Unit) σ1 = ({((), σ2)}, False) → NdOKA (st := st) r.1 σ2
-  roots : ∀ σ1, fl4TimerFires σ σ1 → VsRootOKA σ1
-  idleVt : ∀ σ1, fl4TimerFires σ σ1 → IdleVtA σ1
+  idleSlot : ∀ σ1, fl4TimerFires σ σ1 → vtCapA σ1 σ1.idleThread = some .nullCap
+  idleBound : ∀ σ1, fl4TimerFires σ σ1 → vcpuOfA σ1 σ1.idleThread = none
   idleActive : ∀ σ1, fl4TimerFires σ σ1 → ∀ y k, σ1.kheap idleScPtr = some (.schedContext y k) → scActive y = true
   own : ∀ σ1 σ2 σ3, fl4TimerFires σ σ1 → awaken (Z := Unit) σ1 = ({((), σ2)}, False) →
     fl4SelectAction layout.NUM_DOMAIN_SCHEDULES.val σ2 = ({((), σ3)}, False) → ChargeOwnerA m σ3
@@ -245,7 +246,7 @@ theorem JStage3A.schedFiredA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     have SF : SchedFrameA σ1 σ2 :=
       (inferInstance : SPresInst (awaken (Z := Unit))).pres σ1 ((), σ2) (by rw [waking]; exact Set.mem_singleton _)
     exact JStage3A.selectionA (Z := Z) (Q := Qf) (R := Rf) J1 hCs h1 R1 waking H2 ⟨F.wr, F.keep, F.sz⟩ SF
-      (awaken_archA ef wake) (G.dom r σ1 σ2 wake fires waking) (G.roots σ1 fires) (G.idleVt σ1 fires)
+      (awaken_archA ef wake) (G.dom r σ1 σ2 wake fires waking) (JStage3A.vsRootOK J1) (JStage3A.idleVtOf J1 (G.idleSlot σ1 fires) (G.idleBound σ1 fires))
   · intro start selected s1 σ1 σ2 σ3 Q R Q' FF wake sel fires waking _ selection _ H3
     obtain ⟨a1, Qf, Rf, -, J1, R1, B1⟩ := FF rfl fires
     exact JStage3A.tailA J1 R1 B1 G.oneDomain waking selection H3 (G.idleActive σ1 fires)

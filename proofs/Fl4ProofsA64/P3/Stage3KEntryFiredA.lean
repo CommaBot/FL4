@@ -11,7 +11,7 @@ predicate `FF`, together with the frame of the release walk; `schedule_exitFA` i
 
 Named premises of `selectionA`:
 * [J] `dom`: `NdOKA` at the release walk's outcome (record edit #8b `domOK`, not yet carried across the walk);
-* [J] `roots`, `idleVt`: `VsRootOKA`, `IdleVtA` at the post-fire state (`VsRootOKA` and `.tcb`/`.run` are derivable
+* [J] `roots`, `idleVt`: `VsRootOKA`, `IdleVtA` at the post-fire state (`VsRootOKA` and `.tcb`/`.run` are derived in `P3/Stage3KEntryRootA`
   from the record; `.slot`/`.bound` are record edit #8b);
 * [S] `numNodes = 1` (every TCB is on this core).
 
