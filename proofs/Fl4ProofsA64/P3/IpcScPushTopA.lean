@@ -373,7 +373,9 @@ theorem reply_push_calleeScFpA {s : S} {σ : State Unit} (a : A) {stack : U64 �
   obtain ⟨Q2, R2, H2⟩ := S2
   have hd02 : L.mem s2 (scA d) ≠ 0#u64 := by
     intro h0
-    have h := schedTcbScA H2 hd hd2
+    obtain ⟨yd, hyd, ed⟩ := H2.sch.tcb d hd
+    have h : xd.tcbSchedContext = optScA m (L.mem s2 (scA d)) :=
+      (congrArg Tcb.tcbSchedContext (KernelObject.tcb.inj (Option.some.inj (hd2.symm.trans hyd)))).trans ed
     rw [h0, optScA, if_pos rfl] at h
     exact hdsc h
   rw [pushDonationBranchSkipA (ar := ar) s2 a sc r d hsc0 hd02]

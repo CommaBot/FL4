@@ -433,7 +433,7 @@ theorem JStage3A.chargeSendBlkA
       exact ⟨Q13.sorted, fun h => Q13.act (Q01.act h), fun p y h => by
         obtain ⟨x, hx, f⟩ := Q13.rt p y h
         obtain ⟨x0', hx0', f0⟩ := Q01.rt p x hx
-        exact ⟨x0', hx0', fun h => f (f0 h)⟩⟩
+        exact ⟨x0', hx0', fun h => f (f0 h)⟩, Q01.dom.trans Q13.dom⟩
     have atE3 : ∃ q, τ3.kheap (specPtr ep) = some (.endpoint (.sendEP q)) ∧ specPtr t ∈ q :=
       ⟨_, B.atE, mem_specInsA.2 (Or.inl rfl)⟩
     have fault3 : ∀ p, p ≠ specPtr t → ∀ x', σ.kheap p = some (.tcb x') → ∃ y', τ3.kheap p = some (.tcb y') ∧
@@ -477,7 +477,7 @@ theorem JStage3A.chargeSendBlkA
     exact ⟨Q34.sorted, fun h => Q34.act (Q13.act h), fun p y h => by
       obtain ⟨x, hx, f⟩ := Q34.rt p y h
       obtain ⟨x0', hx0', f0⟩ := Q13.rt p x hx
-      exact ⟨x0', hx0', fun h => f (f0 h)⟩⟩
+      exact ⟨x0', hx0', fun h => f (f0 h)⟩, Q13.dom.trans Q34.dom⟩
   have K14 : SIKXA σ.idleThread M Nq false σ τ4 := K13.transS (reschedReprog_sikA hmem4)
   have SS4 : SpecSchedA σ τ4 := SS3.trans FR4.1
   have SZ4 : SSzA σ τ4 := SSzA.trans SZ3 FR4.2.1
