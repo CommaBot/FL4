@@ -45,3 +45,6 @@ import Fl4ProofsA64.P3.Stage3RecvWaitA
 #print axioms Fl4ProofsA64.P3.BodyOKA.ofEntrySwA
 #print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_recvSA
 #print axioms Fl4ProofsA64.P3.JSyscallA.recvSendA
+#print axioms Fl4ProofsA64.P3.maybeReturnSc_unbA
+#print axioms Fl4ProofsA64.P3.blkWait_specRetA
+#print axioms Fl4ProofsA64.P3.blkWaitSc_specA
