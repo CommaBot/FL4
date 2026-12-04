@@ -10,7 +10,7 @@ P3 (aarch64, A64-P3 Stage 3, T3 G4b / F8): **F8 across the schedule exit, templa
   The `awaken` loop, `checkDomainTime`, selection and `fl4ScAndTimer` are proved
   (`P3/Stage3SchedValidStepA`, `P3/Stage3SchedSelectA`).
 
-Named premises: the temporary F8(d) inside `FIA`; `hAwk`; `hSw`.
+Named premises: F8(d) inside `FIA`; `hAwk`; `hSw`.
 -/
 import Fl4ProofsA64.P3.Stage3SchedSelectA
 import Fl4ProofsA64.P3.Stage3SchedActResA

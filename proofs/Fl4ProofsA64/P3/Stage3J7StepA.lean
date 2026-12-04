@@ -8,12 +8,8 @@ it into the concrete J7 slot at the post state.
   `Ub' ⊆ Ub` shrink and `ksb s' = ksb s`), the entry's aligned / VCPU-apart `Ub`, and the post-state facts the step does
   not export: `PoolNamed`, the `SchedPageA ⊆ Pt` link (the per-arm `SchedPageA.back*A`), `schedApart`; the remaining slot
   part `R` at `Pt` is a hypothesis.
-* **`J7R2K`**: `J7R2A` without its first `KTab ar Kt Lv` conjunct (the one at R2's own level function), and
-  **`J7R2K.of_stepFixedA`**: `J7R2K` at the post state from `S1aStepFix` and the entry's `KTab ar Kt KLv`.
-  **`J7R2A.toK`**: `J7R2A` gives `J7R2K`. The dropped conjunct is not re-established by the P1 step: its `Lv` is the
-  `S1aR2` level function the step returns existentially, and `KTab` constrains that function's value at the kernel
-  L1 table. Nothing outside `P3/Stage3J7A` reads it; see the report for the proposed record edit
-  (`J7R2A := J7R2K`).
+* **`J7R2K`**: `J7R2A`'s body (equal to it since record edit #6), and **`J7R2K.of_stepFixedA`**: `J7R2K` at the post
+  state from `S1aStepFix` and the entry's `KTab ar Kt KLv`. **`J7R2A.toK`**: `J7R2A` gives `J7R2K`.
 
 Named premises: none beyond the hypotheses above (decode / post-state facts owed by the arms).
 -/
@@ -56,7 +52,7 @@ end
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 
-/-- **`J7R2A` without its first `KTab` conjunct** (module docstring). -/
+/-- **`J7R2A`'s body** (module docstring). -/
 def J7R2K {A : Type} (ar : machine.Arch A) (n : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
     S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s ∧ S1aKtUt st OS Kt s ∧
@@ -65,7 +61,7 @@ def J7R2K {A : Type} (ar : machine.Arch A) (n : U64) (Pt : Set U64) : JSlotA S :
 theorem J7R2A.toK {A : Type} {ar : machine.Arch A} {n : U64} {Pt : Set U64} {Z : XSetsA} {H : Heap} {OS : Set U64}
     {s : S} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (h : J7R2A st ar n Pt Z H OS s σ m) :
     J7R2K st ar n Pt Z H OS s σ m :=
-  let ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, ku, _, KLv, kt, col⟩ := h
+  let ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, ku, KLv, kt, col⟩ := h
   ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, ku, KLv, kt, col⟩
 
 variable {st}

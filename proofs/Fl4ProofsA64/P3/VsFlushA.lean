@@ -335,7 +335,7 @@ theorem CarryA.of_tyA {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (C : Car
 
 /-- **The caller's restart alone, with `JAtZAX`, the tree and `CarryA` after it** (module docstring). -/
 theorem restart_onlyJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hTr : TreeA st OS Z.G.chains Z.G.par s) :
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hTr : TreeA st OS Z.G.chains Z.G.par s) :
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -358,7 +358,7 @@ theorem restart_onlyJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
 set_option maxHeartbeats 4000000 in
 /-- **`decode_vspace_flush` at the VSpace cache labels against the spec's EL1 decoder** (module docstring). -/
 theorem vs_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (ptr asid : U64) (mp : Bool) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Pml4 ptr mp asid)
     (lbl : U64) (hl : 42 ≤ lbl.val ∧ lbl.val ≤ 45) (length buf : U64) (args : List U64)
@@ -578,7 +578,7 @@ set_option maxHeartbeats 1000000 in
 /-- **The VSpace-root cap-kind top, total** (module docstring; ruling 02:15Z item 1): `decode_invocation` on a
 `Cap::Pml4` against `fl4ArchDecodeInvocation` at FL4's label, with `VsTopPostA`, every label. -/
 theorem decInv_vspace_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (ptr asid : U64) (mp : Bool) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Pml4 ptr mp asid)
     (lbl length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)

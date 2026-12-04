@@ -992,7 +992,7 @@ set_option maxHeartbeats 2000000 in
 `performAsidControlInvocation (.makePool (specPtr frame) dest parent (asidOfA base))`,
 preserving `JAtZAX` at `Z' = { Z with Pp := insert frame Z.Pp, G := G' }`, `TreeA` on `OS`, and `CarryA`. -/
 theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
     (hTr : TreeA st OS Z.G.chains Z.G.par s)
@@ -2526,7 +2526,7 @@ set_option maxHeartbeats 2000000 in
 at `syscall.decode_invocation` against `fl4ArchDecodeInvocation` on `ArchTopPostA`. -/
 theorem decInv_asidControl_all_jA (ar : machine.Arch A)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
     (hTr : TreeA st OS Z.G.chains Z.G.par s)

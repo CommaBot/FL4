@@ -2,8 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, T3 G4b / F8): **F8 across the schedule exit, template, step 1: the leaves, `awaken`,
 `checkDomainTime`**.
 
-`FIA σ` is `SchedValidA σ` with F8(d) (a **temporary hypothesis** until record edit #6: every release-queue thread has
-an active SC). Hoare triples (`P3/Stage3SchedHoareA`) show that `FIA` is kept by the queue primitives and by the first
+`FIA σ` is `SchedValidA σ` split as `SchedValidB σ` and F8(d) (every release-queue thread has
+an active SC; `SchedValidA.rls` since record edit #6). Hoare triples (`P3/Stage3SchedHoareA`) show that `FIA` is kept by the queue primitives and by the first
 steps of `fl4Schedule`:
 
 * `HT.tcbSchedAction_ready`: a ready-queue write adds only a thread with an active SC outside the release queue
@@ -12,7 +12,7 @@ steps of `fl4Schedule`:
   guard leaves the release queue and the SC is `schedulable`-free: the caller supplies `ActTcbA`);
 * `tcbReleaseDequeue_fia`, `awaken_fia` (the loop), `checkDomainTime_fia`.
 
-Named premises: the temporary F8(d) inside `FIA`; the active SC of a `possibleSwitchTo` target is a hypothesis of the
+Named premises: the active SC of a `possibleSwitchTo` target is a hypothesis of the
 caller (F8(c) captured before the state write for the IPC lines; F8(d) for the release queue).
 -/
 import Fl4ProofsA64.P3.Stage3SchedHoareA
@@ -25,7 +25,7 @@ noncomputable section
 
 /-- **F8 stated on the current thread's own SC** (an invariant across the schedule's intermediate states, where
 `σ.curSc` lags the current thread): `SchedValidA` with `act` about `cur`'s bound SC. At the end of the schedule
-`curSc` is that SC (`SchedValidB.toA`). -/
+`curSc` is that SC. `SchedValidB.toA` gives the record's form. -/
 structure SchedValidB (σ : State Unit) : Prop where
   rq : ∀ d p t, t ∈ σ.readyQueues d p → ActTcbA σ t ∧ t ∉ σ.releaseQueue
   act : σ.schedulerAction = .resumeCurThread → σ.curThread ≠ σ.idleThread →
@@ -33,21 +33,14 @@ structure SchedValidB (σ : State Unit) : Prop where
   blk : ∀ t x sc, σ.kheap t = some (.tcb x) → BlockedTsA x.tcbState = true → x.tcbSchedContext = some sc →
     ScActiveAtA σ sc
 
-/-- **F8 with the temporary F8(d)**. -/
+/-- **F8 with F8(d)**. -/
 def FIA (σ : State Unit) : Prop := SchedValidB σ ∧ ∀ t ∈ σ.releaseQueue, ActTcbA σ t
 
-/-- `SchedValidB` gives the frozen F8 once `curSc` is the current thread's SC. -/
-theorem SchedValidB.toA {σ : State Unit} (h : SchedValidB σ)
-    (hc : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) : SchedValidA σ :=
-  ⟨fun d p t hm => by
-    obtain ⟨⟨x, sc, e, es, a⟩, n⟩ := h.rq d p t hm
-    exact ⟨⟨x, sc, e, es, a⟩, n⟩,
-   fun e1 e2 => by
-    obtain ⟨⟨x, sc, e, es, y, k, ey, ea⟩, n⟩ := h.act e1 e2
-    have := (hc x e).symm.trans es
-    cases this
-    exact ⟨⟨y, k, ey, ea⟩, n⟩,
-   h.blk⟩
+/-- `SchedValidB` with the release-queue clause (F8(d), `FIA`'s second part) is the record's F8 (`SchedValidA`,
+record edit #6: `act` is on the current thread's own SC). -/
+theorem SchedValidB.toA {σ : State Unit} (h : SchedValidB σ) (hr : ∀ t ∈ σ.releaseQueue, ActTcbA σ t) :
+    SchedValidA σ :=
+  ⟨h.rq, h.act, h.blk, hr⟩
 
 theorem ActTcbA.ofKh {σ σ' : State Unit} {t : ObjRef} (hk : σ'.kheap = σ.kheap) (h : ActTcbA σ t) : ActTcbA σ' t :=
   let ⟨x, sc, e1, e2, y, k, e3, e4⟩ := h

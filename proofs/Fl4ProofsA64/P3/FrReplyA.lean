@@ -601,7 +601,7 @@ theorem reply1_regs_wrA {s : S} {t v : U64} (hta : TcbAddr t) (call : Bool) :
 /-- **`vspace.reply1` refines `NonDet.when call (replyFromKernel …) >>= setThreadState .running`**, preserving
 `JAtZAX`, `TreeA`, `CarryA` from any state `s1` that has `JAtZAX` at `σ2` (e.g. after restart or after `fetch_and`). -/
 theorem reply1_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     {s1 : S} {σ2 : Fl4SpecA64.State Unit} {x2 : Fl4SpecA64.Tcb}
     (J1 : JAtZAX (L := L) AR Z s1 a σ2 m)
@@ -796,7 +796,7 @@ theorem decode_frame_getAddrA (ar : machine.Arch A) (length : U64) (slot : obj.S
 /-- **Label 57 (`ARMPageGetAddress`) on `ArchTopPostA`** (module docstring): both plain and Stage-2 frames. -/
 theorem page_get_addr_jA {ar : machine.Arch A}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     (hTr : TreeA st OS Z.G.chains Z.G.par s)
     (cte : Fl4SpecA64.CslotPtr) (fp rt asid va : U64) (sz : capability.FrameSize) (dev mp e : Bool)
@@ -986,7 +986,7 @@ theorem pteRelA_clearAF {Tb : Set U64} {Lv : U64 → Nat} {k : Nat} {w : U64} {p
 /-- Clearing `D_AF` on a Stage-1 table word or high-window L1 word keeps `VsRelA`, `ExtVsRelA`, `JAtZAX`, `TreeA`,
 and `CarryA` with unchanged spec state `σ`. -/
 theorem jat_clearAF (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s)
     {P j : U64} (hP : P ∈ Z.S1 ∨ ∃ y ∈ Z.Y, P = wa y 4096#u64) (hj : j.val < 512) :
@@ -1449,7 +1449,7 @@ set_option maxHeartbeats 4000000 in
 /-- **Label 56 (`ARMPageTestAndClearAccessed`) on `ArchTopPostA`** (module docstring). -/
 theorem test_clear_accessed_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 → wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
     (hTr : TreeA st OS Z.G.chains Z.G.par s)

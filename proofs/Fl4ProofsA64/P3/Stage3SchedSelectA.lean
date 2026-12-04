@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Stage 3, T3 G4b / F8): **F8 across the schedule exit, template step 2: thread selection**
 (`fl4SelectThread`).
 
-On `FIA` (`P3/Stage3SchedValidStepA`: F8 stated on the current thread's own SC, with the temporary F8(d)):
+On `FIA` (`P3/Stage3SchedValidStepA`: F8 stated on the current thread's own SC, with F8(d)):
 
 * `maxNonEmptyQueue_mem`: with a non-empty ready queue, `maxNonEmptyQueue` is one of them (`setMax` on the finite
   priority set);
@@ -14,7 +14,7 @@ On `FIA` (`P3/Stage3SchedValidStepA`: F8 stated on the current thread's own SC, 
 * `selectThread_fia`: after the final `setSchedulerAction .resumeCurThread` the current thread's `act` clause holds
   (`CurOKA`).
 
-Named premises: the temporary F8(d) inside `FIA`; `SwA` (the record's `ActIdleA.1` at the start).
+Named premises: F8(d) inside `FIA`; `SwA` (the record's `ActIdleA.1` at the start).
 -/
 import Fl4ProofsA64.P3.Stage3SchedValidStepA
 open Aeneas Aeneas.Std Result

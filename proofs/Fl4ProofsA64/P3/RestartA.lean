@@ -546,7 +546,7 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64) :
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
@@ -639,7 +639,7 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
       E.objAlloc.keep hOS, E.idleAnchor.keep hOS, by rw [kb]; exact E.vsVc⟩
     · have k : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b →
           L.mem (L.wr s (stA t) sched.TS_RESTART) b = L.mem s b := fun b hb => by
-        have h := hvs b (hb.imp (ptw_mono utVsPtA_sub) id)
+        have h := hvs b hb
         exact mem_wr_ne' sA h.1 (fun e => h.2 e.symm)
       exact (utVsPt_keepA E.sys.ent.vs kb k).1
     · rw [kb]; exact E.ap

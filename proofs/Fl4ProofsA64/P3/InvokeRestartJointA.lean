@@ -133,7 +133,7 @@ theorem invokeRestart_jointA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧
       L.mem s (scA (L.curW s)) ≠ 0#u64 ∧ L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧
       stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
     (SR : SchedSRA st Z m κ s σ) (states : StEqA Z.T (L.mem s) σ)
