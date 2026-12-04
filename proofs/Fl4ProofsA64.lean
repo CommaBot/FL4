@@ -1814,6 +1814,7 @@ import Fl4ProofsA64.P3.Stage3DispTopA
 import Fl4ProofsA64.P3.Stage3EpilogueA
 import Fl4ProofsA64.P3.Stage3WrapA
 import Fl4ProofsA64.P3.Stage3InvSpecIpcA
+import Fl4ProofsA64.P3.Stage3InvSpecArmsA
 import Fl4ProofsA64.P3.Stage3EpiP1A
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
