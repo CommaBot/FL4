@@ -96,3 +96,4 @@ import Fl4ProofsA64.P3.Stage3ReplyErrTopA
 #print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.cnode
 #print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.simple
 #print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.irqHandler
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.rest_of

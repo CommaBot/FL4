@@ -8,7 +8,9 @@ P3 (aarch64, A64-P3 Lift 1b, batch a): **`DecErrSpecPA` for the simple caps of t
   send) and on a foreign label; the spec's `decodeIrqHandlerInvocation` returns the same error
   (**`DecErrSpecPA.irqHandler`**). No deletion premise: the arms that delete return `Ok`.
 
-No named premise (the record's `PlaceA` only, `irqHandler`). New module.
+* **`DecErrSpecPA.rest_of`**: the Rest group from the caps still open.
+
+No named premise (the record's `PlaceA` only, `irqHandler` / `rest_of`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3DecErrBaseA
 import Fl4ProofsA64.P3.IrqInvokeDispatchA
@@ -249,6 +251,18 @@ theorem DecErrSpecPA.irqHandler {kb : U64} (hPl : PlaceA th kb) :
   have n3 := mt gC.1 hC
   revert n1 n2 n3
   cases genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) <;> simp
+
+/-- **The Rest group from its open part**: the simple caps and the IRQ handler caps are discharged here. -/
+theorem DecErrSpecPA.rest_of {kb : U64} (hPl : PlaceA th kb)
+    (hO : DecErrSpecPA st ar th s a σ calling blocking donate cptr
+      (fun c => RestCapA c ∧ ¬ SimpleCapA c ∧ ¬ IrqHandlerCapA c)) :
+    DecErrSpecPA st ar th s a σ calling blocking donate cptr RestCapA := by
+  intro info buf r1 e x s' a' mi sl c excaps buffer args h1 h2 h3 h4 hd hne hP
+  by_cases hs : SimpleCapA (capA st s r1.slot)
+  · exact DecErrSpecPA.simple info buf r1 e x s' a' mi sl c excaps buffer args h1 h2 h3 h4 hd hne hs
+  by_cases hi : IrqHandlerCapA (capA st s r1.slot)
+  · exact DecErrSpecPA.irqHandler hPl info buf r1 e x s' a' mi sl c excaps buffer args h1 h2 h3 h4 hd hne hi
+  exact hO info buf r1 e x s' a' mi sl c excaps buffer args h1 h2 h3 h4 hd hne ⟨hP, hs, hi⟩
 
 end
 
