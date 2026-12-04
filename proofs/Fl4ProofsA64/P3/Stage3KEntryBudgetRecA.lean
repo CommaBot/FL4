@@ -71,6 +71,7 @@ theorem JStage3A.timestampA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
     (update_timestamp_wordsA E0.sched.toSchedSRN a P hClock)) hAr)
     ((J0.toTA sact noSwitch).timestampA (fun b hb => hvp b (hb.imp (ptw_mono utVsPtA_sub) id)) P hClock hnd V C hNow
+      (CurEntryGA.of_cur CI R J.sr.inv)
       (by
         refine WP.spec_mono (WP.spec_and hAr hAr) ?_
         intro _ _; trivial))) ?_

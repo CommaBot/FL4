@@ -476,7 +476,7 @@ theorem setRestart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRe
     rfl
   rw [e'] at e
   subst e
-  refine ⟨{ sinv := h.sinv.stateA hk hti (Or.inl rfl) (fun c => by cases c)
+  refine ⟨{ sinv := h.sinv.stateA hk hti (Or.inl rfl) (Or.inl rfl) (fun c => by cases c)
             sidle := h.sidle.stUpdA hk hidles
             sact := { f1 := fun u c => h.sact.f1 u c
                       f2 := by
