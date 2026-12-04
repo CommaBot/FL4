@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.Stage3DecErrBaseA
+import Fl4ProofsA64.P3.Stage3DecErrCnA
 import Fl4ProofsA64.P3.Stage3DecErrKeepA
 import Fl4ProofsA64.P3.Stage3DecErrScA
 import Fl4ProofsA64.P3.Stage3DecErrUtA
@@ -90,3 +91,5 @@ import Fl4ProofsA64.P3.Stage3ReplyErrTopA
 #print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.schedCtl
 #print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.archVs
 #print axioms Fl4ProofsA64.P3.vspace.decode.errKA
+#print axioms Fl4ProofsA64.P3.ReplyErr.cnode.decode.errSpecDRCA
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.cnode

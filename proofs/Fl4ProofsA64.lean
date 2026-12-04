@@ -1988,6 +1988,7 @@ import Fl4ProofsA64.P3.Stage3ErrKeepVsPoolA
 import Fl4ProofsA64.P3.Stage3ErrKeepVsDecA
 import Fl4ProofsA64.P3.Stage3ErrKeepVcpuA
 import Fl4ProofsA64.P3.Stage3DecErrBaseA
+import Fl4ProofsA64.P3.Stage3DecErrCnA
 import Fl4ProofsA64.P3.Stage3DecErrKeepA
 import Fl4ProofsA64.P3.Stage3DecErrScA
 import Fl4ProofsA64.P3.Stage3DecErrUtA
