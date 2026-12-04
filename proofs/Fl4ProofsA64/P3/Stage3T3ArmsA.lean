@@ -98,15 +98,15 @@ theorem JSyscallA.frameMapS1A
       (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performPageInvocation (Z := Unit) ivp
         (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageMap len (cslotAddrA cte) (.Frame fp sz rt dev mp false asid0 va0) bB bC bD bF buf' extra = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageMap len (cslotAddrA cte) (.Frame fp sz rt dev mp false asid0 va0) bB bC bD bF buf' extra = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov ((capAtA_eq (st := st) _ _).symm.trans hcap) hext hSC (lbl := fl4_abi.label.ARMPageMap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov ((capAtA_eq (st := st) _ _).symm.trans hcap) hext hSC (lbl := fl4_abi.label.ARMPageMap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.frameMapS1A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (cte := cte) (hab := hab) (hcap := hcap) (FP := FP) (slbl := slbl) (hl := hl) (length := length) (buf := buf) (args := args) (hlen := hlen) (hargs := hargs) (call := call) (extra := extra) (x0 := x0) (hx0 := hx0) (exs := exs) (hex := hex) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
     (fin := fun _ σ3 _ _ _ _ _ _ => D (bB := false) (bD := false) (bF := false)
@@ -170,15 +170,15 @@ theorem JSyscallA.frameUnmapS1A
         (.pageUnmap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a' σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true false asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true false asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.frameUnmapS1A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hK := hK) (hT := hT) (length := length) (buf := buf) (call := call) (ex := ex) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (h0 := h0) (hcap := hcap) (hS1 := hS1)
     (fin := fun _ _ σ3 _ _ hd _ => D (bB := false) (bD := false) (bF := false)
@@ -244,15 +244,15 @@ theorem JSyscallA.frameUnmapXA
         (absFrameE isEpt (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a' σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true isEpt asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true isEpt asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.frameUnmapXA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (hIpa := hIpa) (length := length) (buf := buf) (call := call) (ex := ex) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (isEpt := isEpt) (h0 := h0) (hcap := hcap) (k := k) (hkA := hkA)
     (fin := fun _ _ σ3 _ _ hd _ => D (bB := false) (bD := false) (bF := false)
@@ -308,15 +308,15 @@ theorem JSyscallA.frameUnmapZA
         (.pageUnmap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 (0#u64 : U64).val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true false 0#u64 va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true false 0#u64 va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.frameUnmapZA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (length := length) (buf := buf) (call := call) (ex := ex) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (va := va) (sz := sz) (dev := dev) (hcap := hcap)
     (fin := fun _ s3 σ3 _ hset _ => ?_)
@@ -379,15 +379,15 @@ theorem JSyscallA.frameUnmapS2ZA
         (.pageUnmap .stage2 (.ext (.stage2FrameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 (0#u64 : U64).val, va.bv)))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true true 0#u64 va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev true true 0#u64 va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.frameUnmapS2ZA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (length := length) (buf := buf) (call := call) (ex := ex) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (va := va) (sz := sz) (dev := dev) (hcap := hcap)
     (fin := fun _ s3 σ3 _ hset _ => ?_)
@@ -447,15 +447,15 @@ theorem JSyscallA.frameUnmapUA
       ((), σ2) ∈ (setCap (Z := Unit) (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt)
         (frameSizeOfA sz) dev none)) cte (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev false isEpt asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageUnmap len (cslotAddrA cte) (.Frame fp sz rt dev false isEpt asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.frameUnmapUA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (length := length) (buf := buf) (call := call) (ex := ex) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (isEpt := isEpt) (hcap := hcap)
     (symL := fun s2 hs2 => ?_) (sysl := fun s2 hs2 => ?_)
@@ -536,15 +536,15 @@ theorem JSyscallA.ptMapS1A
       ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) ivp (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr nL } H OS U Ac' Pp Tb' Lv' ia ie N E
         Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableMap len (cslotAddrA cte) (.PageTable ptr false asid0 va0) bB bC bD bF buf' extra = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableMap len (cslotAddrA cte) (.PageTable ptr false asid0 va0) bB bC bD bF buf' extra = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov ((capAtA_eq (st := st) _ _).symm.trans hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableMap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov ((capAtA_eq (st := st) _ _).symm.trans hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableMap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.ptMapS1A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (cte := cte) (hab := hab) (hcap := hcap) (UP := UP) (hS2 := hS2) (hY := hY) (slbl := slbl) (hl := hl) (length := length) (buf := buf) (args := args) (hlen := hlen) (hargs := hargs) (extra := extra) (x0 := x0) (hx0 := hx0) (exs := exs) (hex := hex) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
     (fin := fun _ σ3 _ _ _ _ => D (bB := false) (bC := false) (bD := false) (bF := false)
@@ -606,15 +606,15 @@ theorem JSyscallA.ptUnmapS1A
       ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) (.pageTableUnmap (.pageTableCap (specPtr ptr)
         .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a' σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len (cslotAddrA cte) (.PageTable ptr true asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len (cslotAddrA cte) (.PageTable ptr true asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.ptUnmapS1A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hS1 := hS1)
     (fin := fun _ _ σ3 _ _ hd _ => D (bB := false) (bC := false) (bD := false) (bF := false)
@@ -678,15 +678,15 @@ theorem JSyscallA.ptUnmapXA
       (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k (.pageTableCap
         (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a' σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len (cslotAddrA cte) (.PageTable ptr true asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len (cslotAddrA cte) (.PageTable ptr true asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.ptUnmapXA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1)
     (fin := fun _ _ σ3 _ _ hd _ => D (bB := false) (bC := false) (bD := false) (bF := false)
@@ -739,15 +739,15 @@ theorem JSyscallA.ptUnmapUA
       ((), σ2) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit)
         (.pageTableUnmap (.pageTableCap (specPtr ptr) .normalPtT none) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len (cslotAddrA cte) (.PageTable ptr false asid va) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len (cslotAddrA cte) (.PageTable ptr false asid va) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.ptUnmapUA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hcap := hcap) (hf := hf)
     (fin := fun s2 σ2 hs2 => ?_)
@@ -824,15 +824,15 @@ theorem JSyscallA.asidAssignA
       (.ok ([] : List Fl4SpecA64.Data), σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit)
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac' Pp Tb' Lv' ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
-  have hsl : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
-  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
-  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {r : core.result.Result Unit error.Exc} {sX : S} {aX : A},
-      syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign len (cslotAddrA cte) (.AsidPool p base) bB bC bD bF buf' ex = ok (r, sX, aX) →
+  have hslot : (cslotAddrA cte) ∈ OS := J.j5.2.1 _ (hab.isSlot J.j.1.place)
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have D : ∀ {bB bC bD bF : Bool} {len buf' : U64} {rX : core.result.Result Unit error.Exc} {sX : S} {aX : A},
+      syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign len (cslotAddrA cte) (.AsidPool p base) bB bC bD bF buf' ex = ok (rX, sX, aX) →
       ∀ σX : Fl4SpecA64.State Unit, ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie sX ∧ SymL st H Z.Cs sX ∧
         BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' sX ∧
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U sX ∧
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
-    (J.decodeFinA hA hM hPl hfm hsl hcov (hpool) hext hSC (lbl := fl4_abi.label.ARMASIDPoolAssign) (Or.inr (Or.inr (Or.inl ⟨p, base, rfl, rfl⟩)))
+    (J.decodeFinA hA hM hPl hfm hslot hcov (hpool) hext hSC (lbl := fl4_abi.label.ARMASIDPoolAssign) (Or.inr (Or.inr (Or.inl ⟨p, base, rfl, rfl⟩)))
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
   refine JStage3A.asidAssignA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (cte := cte) (hab := hab) (p := p) (base := base) (hpool := hpool) (length := length) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := ex) (dst := dst) (hd := hd) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull)
     (fin := fun _ _ σ3 _ hd _ => D hd σ3)
