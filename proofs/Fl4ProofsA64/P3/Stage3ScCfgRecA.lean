@@ -479,7 +479,7 @@ theorem JSyscallA.scCfgA
   have ct : τ.curThread = σ.curThread := hCt2.trans (by rw [hσ1]; rfl)
   have cs : τ.curSc = σ.curSc := hCs2.trans (by rw [hσ1]; rfl)
   have BE : Sched.BodyEndA σ τ m := by
-    refine ⟨⟨⟨?_, fun _ _ _ _ => ⟨R2, O2⟩, ?_⟩, A2.1, ?_, ?_⟩, ct⟩
+    refine ⟨⟨⟨?_, fun _ _ _ _ _ => ⟨R2, O2⟩, ?_⟩, A2.1, ?_, ?_⟩, ct⟩
     · have v := J.validTime
       unfold ValidMachineTimeA at v ⊢
       rw [Tm.time, Tm.lmt, hσ1]

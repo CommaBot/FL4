@@ -142,7 +142,7 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       (hnlt : ¬ L.mem s (prioA (L.mem s (scTcbA sc))) < L.mem s (prioA (L.curW s)))
       (hsch : ∀ xc, σ.kheap σ.curThread = some (.tcb xc) →
         schedulable (specPtr (L.mem s (scTcbA sc))) (stUpdA σ σ.curThread xc .restart) = true) :
-      ScScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+      ScScopeA AR Z OS ar s a σ m lbl len slot blk call don false buf extra
         (fun σ2 => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           invokeSchedContext (Z := Unit) (.invokeSchedContextYieldTo (specPtr sc)) σ1 = ({([], σ2)}, False))

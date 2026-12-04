@@ -236,15 +236,13 @@ theorem JSyscallA.replyLiveDispA
     (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-      ∃ ep ∈ E, p = specPtr ep) :
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree) :
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra (fun σ' =>
       ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
         ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1) := by
   obtain ⟨-, σ1, σ2, s2, -, -, hsp, hspec, hdec, W, Q, Rl, stack', J2⟩ :=
     J.replyLiveA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
-      hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte
+      hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv
   have B := Sched.BodyEndA.ofWakeA J J2 W
   exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
 
@@ -266,8 +264,6 @@ theorem JSyscallA.replyFaultDispA
       y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-      ∃ ep ∈ E, p = specPtr ep)
     (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       FaultReplyOKA (L := L) s d
         (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f) :
@@ -276,7 +272,7 @@ theorem JSyscallA.replyFaultDispA
         ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1) := by
   obtain ⟨-, σ1, σ2, s2, -, -, hsp, hspec, hdec, W, Q, Rl, stack', J2⟩ :=
     J.replyFaultA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
-      hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok
+      hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hok
   have B := Sched.BodyEndA.ofWakeA J J2 W
   exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
 

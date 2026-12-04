@@ -208,9 +208,7 @@ inductive IpcScopeA (Z : XSetsA) (OS N E Rp : Set U64) (ar : machine.Arch A) (s 
       (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
         y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = none)
       (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-      (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-        ∃ ep ∈ E, p = specPtr ep) :
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree) :
       IpcScopeA Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra
         (fun σ' => ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1)
@@ -226,8 +224,6 @@ inductive IpcScopeA (Z : XSetsA) (OS N E Rp : Set U64) (ar : machine.Arch A) (s 
         y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
       (hmax : maxTicksToUs = core.num.U64.MAX.bv)
       (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-      (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-        ∃ ep ∈ E, p = specPtr ep)
       (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
         FaultReplyOKA (L := L) s d
           (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f) :
@@ -261,10 +257,10 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     exact J.sendNoDonDispA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hg hrcv
   | replyDetached hslot hcov hcap hext hr hk hdet =>
     exact J.replyDetachedDispA hslot hcov hcap hext hr hk hdet
-  | replyLive hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte =>
-    exact J.replyLiveDispA hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte
-  | replyFault hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok =>
-    exact J.replyFaultDispA hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok
+  | replyLive hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv =>
+    exact J.replyLiveDispA hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv
+  | replyFault hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hok =>
+    exact J.replyFaultDispA hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hok
   | signalQuiet hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
       J.signalQuietA hA hM hPl hfm hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq

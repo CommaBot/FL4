@@ -4,8 +4,9 @@ P3 (AArch64, A64-P3 DelBodyA, Step 0 freeze): **the body-end frame of the deleti
 Every dispatch arm must end in `BodyEndA`; after a generic `cdt::delete` nothing provided it. The loop carries a
 state invariant beside its record (as `DelXSV` carries `SchedValidA`):
 
-* `DelBodyInvA ct m σ`: `BodyOKA σ m`, the current thread is still `ct`, and no switch is pending (the loop's
-  steps end in `reschedule_required` or leave the action; `SwA` is then trivial).
+* `DelBodyInvA ct m σ`: `BodyOKA σ m`, the current thread is still `ct`, no switch is pending (the loop's
+  steps end in `reschedule_required` or leave the action; `SwA` is then trivial), and `DelBudA σ` (integration:
+  the unguarded head facts, `BodyExitA.budget` before the restore line's guard, which the preemption tick needs).
 * `BodyPreA σ m`: `BodyOKA` less `OffOKA`. The preemption point's `Preempted` exit may leave the head insufficient
   (the spec throws exactly then), so only `OffReadyA` can be promised there; the exit's `check_budget` /
   `charge_budget` (`check_budget_entry_refinesA`) need `CurInvA` and `OffReadyA`, not `OffOKA`.
@@ -39,8 +40,14 @@ structure BodyPreA (σ : State Unit) (m : McState) : Prop where
   owner : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
     σ.consumedTime ≠ 0 → ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
 
-theorem BodyOKA.toPre {σ : State Unit} {m : McState} (h : BodyOKA σ m) : BodyPreA σ m :=
-  ⟨h.validTime, fun y n hk ha => (h.budget y n hk ha).1, h.ctAct, h.sw, h.scNotIdle, h.owner⟩
+/-- (integration) The current SC's head facts without `BodyExitA.budget`'s guard (the restore line's
+`consumedTime ≠ 0 ∨ resumeCurThread`): the deletion loop keeps them from the entry record. -/
+def DelBudA (σ : State Unit) : Prop :=
+  ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
+    OffReadyA σ ∧ OffOKA σ
+
+theorem BodyOKA.toPre {σ : State Unit} {m : McState} (h : BodyOKA σ m) (hb : DelBudA σ) : BodyPreA σ m :=
+  ⟨h.validTime, fun y n hk ha => (hb y n hk ha).1, h.ctAct, h.sw, h.scNotIdle, h.owner⟩
 
 /-- **The per-step frame the hooks prove** (internals not frozen; see `BodyOKA.stepA`): current thread, time fields,
 consumed time and current SC kept; the release queue only shrinks; the current SC object keeps refills / max / thread
@@ -64,7 +71,7 @@ structure DelStepA (σ σ' : State Unit) : Prop where
 
 /-- **The loop's body invariant** (module docstring). -/
 def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
-  BodyOKA σ m ∧ σ.curThread = ct ∧ ∀ t, σ.schedulerAction ≠ .switchThread t
+  BodyOKA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelBudA σ
 
 /-- **The preempted exit's body facts**. -/
 def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop := BodyPreA σ m ∧ σ.curThread = ct
@@ -93,7 +100,7 @@ def DelBodyEndA (σ σ' : State Unit) (m : McState) (r : core.result.Result Unit
 /-- **`BodyOKA` across one hook step** (labels: writes after the delete). -/
 theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
     (h : DelBodyInvA ct m σ) (k : DelStepA σ σ') : DelBodyInvA ct m σ' := by
-  obtain ⟨B, hct, hns⟩ := h
+  obtain ⟨B, hct, hns, BB⟩ := h
   have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
@@ -112,12 +119,9 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
     rcases k.act with e2 | e2
     · exact hns t (e2.symm.trans e)
     · rw [e2] at e; cases e
-  refine ⟨⟨⟨?_, fun y' n hk hg => ?_, fun h x hx => ?_⟩, fun t e => absurd e (nsw t), fun h => ?_, fun y' n hk hac hni hcn o ho => ?_⟩,
-    k.cur.trans hct, nsw⟩
-  · have := B.validTime
-    unfold ValidMachineTimeA at this ⊢
-    rw [k.time, k.last]; exact this
-  · obtain ⟨y, hy, hc⟩ := key y' n hk
+  have BB' : DelBudA σ' := by
+    intro y' n hk hg
+    obtain ⟨y, hy, hc⟩ := key y' n hk
     rw [k.csc] at hg
     have hc' : (y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax) ∨
         (σ.curSc ≠ idleScPtr ∧ scActive y' = false) := by
@@ -128,7 +132,7 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
         rcases hg with h | h
         · exact Or.inl h
         · exact Or.inr (by rw [← ha _ _ e2]; exact h)
-      obtain ⟨r1, r2⟩ := B.budget y n hy hg'
+      obtain ⟨r1, r2⟩ := BB y n hy hg'
       constructor
       · intro z j hz
         rw [hk] at hz
@@ -146,6 +150,11 @@ theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
     · rcases hg with h | h
       · exact absurd (k.csc ▸ h) hni
       · rw [hf] at h; cases h
+  refine ⟨⟨⟨?_, fun y' n hk hg _ => BB' y' n hk hg, fun h x hx => ?_⟩, fun t e => absurd e (nsw t), fun h => ?_,
+    fun y' n hk hac hni hcn o ho => ?_⟩, k.cur.trans hct, nsw, BB'⟩
+  · have := B.validTime
+    unfold ValidMachineTimeA at this ⊢
+    rw [k.time, k.last]; exact this
   · have hr := h
     rcases k.act with e | e
     · rw [e] at h

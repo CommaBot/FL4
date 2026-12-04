@@ -800,13 +800,11 @@ theorem JSyscallA.replyLive_scopeA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-        ∃ ep ∈ E, p = specPtr ep)
     (hlab : info.label = lbl) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyLive (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hsnd := hsnd) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hte := hte))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyLive (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hsnd := hsnd) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv))))⟩
 
 /-- `IpcScopeA.replyFault` at the invocation site. -/
 theorem JSyscallA.replyFault_scopeA
@@ -828,8 +826,6 @@ theorem JSyscallA.replyFault_scopeA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-        ∃ ep ∈ E, p = specPtr ep)
     (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
         FaultReplyOKA (L := L) s d
           (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f)
@@ -837,7 +833,7 @@ theorem JSyscallA.replyFault_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyFault (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (f := f) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hte := hte) (hok := hok))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyFault (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (f := f) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hok := hok))))⟩
 
 /-- `IpcScopeA.signalWaiting` at the invocation site. -/
 theorem JSyscallA.signalWaiting_scopeA

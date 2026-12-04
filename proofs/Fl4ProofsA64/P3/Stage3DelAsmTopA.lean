@@ -202,7 +202,20 @@ theorem JSyscallA.delRestartBodyA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {
     (x : Fl4SpecA64.Tcb) (hkx : σ.kheap σ.curThread = some (.tcb x)) :
     DelBodyInvA σ.curThread m (stUpdA σ σ.curThread x .restart) ∧ DelOwnA (stUpdA σ σ.curThread x .restart) := by
   have B := (BodyOKA.ofRestart J hkx rfl).1
-  refine ⟨⟨B, rfl, fun u h => ?_⟩, fun y k hk _ _ o ho => ?_⟩
+  have BB : DelBudA (stUpdA σ σ.curThread x .restart) := by
+    obtain ⟨z, hz, hzs, -⟩ := J.curInv.tcb
+    obtain ⟨w, j, hw, -⟩ := J.sr.inv.back _ z _ hz hzs
+    have ne : σ.curSc ≠ σ.curThread := fun e => by rw [e, hz] at hw; cases hw
+    have eK : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+      change Function.update σ.kheap σ.curThread _ σ.curSc = _
+      rw [Function.update_of_ne ne]
+    intro _ _ _ _
+    refine ⟨fun y k hy => J.offReady y k ?_, fun hpos y k hy ha => J.offOK hpos y k ?_ ha⟩
+    · change (stUpdA σ σ.curThread x .restart).kheap σ.curSc = _ at hy
+      rw [eK] at hy; exact hy
+    · change (stUpdA σ σ.curThread x .restart).kheap σ.curSc = _ at hy
+      rw [eK] at hy; exact hy
+  refine ⟨⟨B, rfl, fun u h => ?_, BB⟩, fun y k hk _ _ o ho => ?_⟩
   · have h' : σ.schedulerAction = .switchThread u := h
     exact J.noSwitch u h'
   · obtain ⟨z, hz, hzs, -⟩ := J.curInv.tcb

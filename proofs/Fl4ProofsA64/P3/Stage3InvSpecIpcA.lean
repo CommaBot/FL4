@@ -193,18 +193,18 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     refine repTail q g σ' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp ?_
     rw [fl4ReplyTransfer_detached_specA (grant := g) (t := σ.curThread) hk1 hdet]
     exact Set.mem_singleton _
-  | @replyLive q _ _ _ _ _ g _ _ _ _ _ _ hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte =>
+  | @replyLive q _ _ _ _ _ g _ _ _ _ _ _ hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv =>
     obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
       J.replyLiveA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (call := call)
         (don := don) (fp := fp) hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu
-        hconv hte
+        hconv
     obtain ⟨σ1', hsp, hspec⟩ := hOut
     exact repTail q g σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
-  | @replyFault q _ _ _ _ _ g _ _ _ _ _ _ _ hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok =>
+  | @replyFault q _ _ _ _ _ g _ _ _ _ _ _ _ hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hok =>
     obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
       J.replyFaultA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (call := call)
         (don := don) (fp := fp) hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu
-        hconv hte hok
+        hconv hok
     obtain ⟨σ1', hsp, hspec⟩ := hOut
     exact repTail q g σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
   | @signalWaiting p badge _ _ _ _ recv _ _ _ _ _ x q hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hw =>
