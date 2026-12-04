@@ -191,29 +191,42 @@ and by the proof extractions (`proofs/Fl4Core` for x86_64,
 `proofs/Fl4CoreA64` for AArch64). P0 (no failure) covers both builds;
 P3 is about the x86_64 build, one serial kernel entry at a time; P1 covers
 the x86_64 entries and, on AArch64, the decode step of the capability
-invocations in `DecArmS1aH` (`syscall.decode_invocation.s1aStepR2K`; DESIGN.md
-§9): from the reachable VSpace record `S1aR2`, the kernel-table / Untyped
-separation and the kernel-table level column `S1aHiK` it returns all three
-with the syscall-level bundle, and the boot witnesses give them at entry. The
-arms covered are Null and Zombie caps, Endpoint and Notification sends, Domain,
+invocations in `DecArmS1aAll` (`syscall.decode_invocation.s1aStepR2All`, a
+sibling of `s1aStepR2K` over `DecArmS1aH`; DESIGN.md §9): from the reachable
+VSpace record `S1aR2`, the kernel-table / Untyped separation and the
+kernel-table level column `S1aHiK` it returns all three with the
+syscall-level bundle, and the boot witnesses give them at entry. The arms
+covered are Null and Zombie caps, Endpoint and Notification sends, Domain,
 Untyped, IrqControl, IRQ handler Ack / Clear / Set, CNode Copy / Mint / Move /
-Mutate / Rotate / Revoke / Delete, the TCB labels SetSpace, SetHighVSpace,
-SetIPCBuffer, Configure, SetEPTRoot, SetTimeoutEndpoint, SetSchedParams,
-SetPriority, SetMCPriority, Suspend, ReadRegisters, SetTLSBase, SetPACKeys,
-SetFlags, ReadFPU and UnbindNotification, SchedContext Unbind /
-UnbindObject / Consumed, every VCPU label, every Stage-2 (`Ept`) invocation,
-Frame Map / Unmap / GetAddress / TestAndClearAccessed and the four cache
-operations, PageTable Map / Unmap, the `Pml4`, `PageDirectory` and `Pdpt`
-invocations, ASIDPool Assign and ASIDControl MakePool. Not covered on AArch64:
-Reply and SchedControl caps, direct `HighVSpace` invocations, CNode
-CancelBadgedSends, the TCB labels WriteRegisters, CopyRegisters, Resume,
-BindNotification, ConfigureSingleStepping, Set / Get / UnsetBreakpoint,
-SetTimer and WriteFPU, SchedContext Bind and YieldTo, Frame DeriveSubframe,
-and the unknown-label error branches. `IoPortControl`, `IoPort` and
-`TdxControl` are x86_64 only (not applicable on AArch64). The step still
+Mutate / Rotate / Revoke / Delete / CancelBadgedSends, every TCB label
+(SetSpace, SetHighVSpace, SetIPCBuffer, Configure, SetEPTRoot,
+SetTimeoutEndpoint, SetSchedParams, SetPriority, SetMCPriority, Suspend,
+Resume, ReadRegisters, WriteRegisters, CopyRegisters, SetTLSBase,
+SetPACKeys, SetFlags, ReadFPU, WriteFPU, SetTimer, BindNotification and
+UnbindNotification; ConfigureSingleStepping and Set / Get / UnsetBreakpoint
+share SetEPTRoot's label `U64::MAX` on AArch64 and decode as it), SchedContext
+Unbind / UnbindObject / Consumed / Bind / YieldTo, SchedControl
+ConfigureFlags (with two cap well-formedness case facts: the core and the SC
+cap's size), the Reply cap (its transfer and timeout fault), every VCPU label, every
+Stage-2 (`Ept`) invocation, Frame Map / Unmap / GetAddress /
+TestAndClearAccessed and the four cache operations, PageTable Map / Unmap,
+the `Pml4`, `PageDirectory` and `Pdpt` invocations, ASIDPool Assign and
+ASIDControl MakePool, direct `HighVSpace` invocations and every unknown-label
+error branch (all rejected), and the `IoPortControl`, `IoPort` and
+`TdxControl` caps, which AArch64 rejects. Not covered on AArch64: Frame
+DeriveSubframe (`FrameOK`'s exact-size frame objects, which a subframe beside
+its source violates; generalising them is a backlog item). The step still
 takes entry-layer inputs its post does not return (`DelIn`, `DecPre`,
-`SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`), so it is not yet an induction
+`SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`, and `s1aStepR2All`'s `hScC`), so it is not yet an induction
 over `kernel_entry`.
+Outside the decode, the time and budget functions, `schedule`,
+`activate_thread`, `vcpu::check`, `syscall::finish`, the fault handlers,
+yield, the MCS preemption point, `handle_recv`, `handle_interrupt` and
+the VCPU completion / VGIC / vPPI events, `reply_error` and `reply_success_empty` each have a theorem
+from the same inputs to the same post; the entry wrappers around them are
+composed at entry level. On the decode arms that keep the heap, a sibling
+post also gives the entry facts (`S1aStepEnt`: `HeapOK`, `BXI`, `OSOK`,
+`UserOK`, `VsTy`, `SysL`).
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
 the serial gate and the local paths that run SMP today
