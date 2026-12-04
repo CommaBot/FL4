@@ -11,7 +11,7 @@ fault runs and may become the pending switch target; a call or faulted sender, w
 * **`JSyscallA.recvSendA`**: `HRecvPostA`.
 
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
-`FaultOKA`, or has a timeout fault and an SC (`hsnd`; a call or a non-call sender); `can_reply` with an unlinked reply object named by the REPLY register (`hrp`, `hrcap`) or without one; a call or faulted sender then cannot grant (`hng`: it becomes `Inactive`, nothing is pushed; the push is `recvPushA`); no bound notification, or one that is not active and (when blocking) whose SC is not the
+`FaultOKA`, or has any timeout fault (`hsnd`; `tmoSelA` splits it by the sender's SC; a call or a non-call sender); `can_reply` with an unlinked reply object named by the REPLY register (`hrp`, `hrcap`) or without one; a call or faulted sender then cannot grant (`hng`: it becomes `Inactive`, nothing is pushed; the push is `recvPushA`); no bound notification, or one that is not active and (when blocking) whose SC is not the
 receiver's (`BndOKA`); `numNodes = 1`.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
@@ -25,6 +25,7 @@ import Fl4ProofsA64.P3.Stage3RecvSendSwA
 import Fl4ProofsA64.P3.Stage3RecvSendCscA
 import Fl4ProofsA64.P3.Stage3RecvTmoFpA
 import Fl4ProofsA64.P3.Stage3RecvReplyPinA
+import Fl4ProofsA64.P3.Stage3RecvTmoSelA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -170,8 +171,7 @@ theorem JSyscallA.recvSendA
       (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
         ipcBufOfA false y = none ∨
         unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
-      (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
-      ∃ b, y.tcbFault = some (.timeout b) ∧ y.tcbSchedContext ≠ none)
+      ∃ f, y.tcbFault = some f ∧ ((∀ b, f ≠ .timeout b) → Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f))
     (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
       (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
     HRecvPostA st AR ar hPl.ipa s a m blk canReply σ
@@ -213,7 +213,12 @@ theorem JSyscallA.recvSendA
   have hsb : L.mem s (Notif.tBlockA sd) = p := (hB sd hsdx).2
   obtain ⟨xs, hks, rs⟩ := J.ep.tcb sd hsdT
   obtain ⟨e', dd, hsst⟩ := tsCode_four (rs.st.symm.trans hs4)
-  have hsnd' := hsnd xs xt hks hkc
+  have hsnd' : (xs.tcbFault = none ∧ ∀ e' dd, xs.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+        ipcBufOfA false xs = none ∨
+        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+      (∃ f, xs.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f) ∨
+      ∃ b, xs.tcbFault = some (.timeout b) ∧ xs.tcbSchedContext ≠ none :=
+    (hsnd xs xt hks hkc).imp_right fun ⟨_, hf, hok⟩ => J.toJStage3A.sndFaultSelA hsdT hks _ hf hok
   have hX : XferCaseA xs dd.senderCanGrant := by
     rcases hsnd' with g | ⟨f, hf, -⟩ | ⟨b, hf, -⟩
     · exact Or.inl ⟨g.1, g.2 e' dd hsst⟩

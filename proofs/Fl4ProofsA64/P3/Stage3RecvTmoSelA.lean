@@ -9,10 +9,12 @@ without an SC is `FaultOKA` and one with an SC is the `tcbSchedContext ≠ none`
 * `JStage3A.tmoSelA`: any timeout fault of a thread of `Z.T` is `FaultOKA` or has an SC.
 * `JStage3A.sndFaultSelA`: for a fault `f`, the `hsnd` disjunct of `recvSendA` from `FaultOKA` of the non-timeout faults only.
 
+Used by `recvSendA`, whose `hsnd` asks `FaultOKA` of the non-timeout faults only.
 No new premise: the selector `timeout of a sender without SC needs mem scA = 0` of Executors 10/11 is gone.
 [P] none. New module.
 -/
-import Fl4ProofsA64.P3.Stage3RecvSendA
+import Fl4ProofsA64.P3.Stage3RecvBlockA
+import Fl4ProofsA64.P3.EpFaultXferA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
