@@ -9,6 +9,7 @@ No new named premise.
 -/
 import Fl4ProofsA64.P3.VcpuDelFrameA
 import Fl4ProofsA64.P3.VcpuFrameMemA
+import Fl4ProofsA64.P3.FrAgDefA
 
 open Aeneas Aeneas.Std Result fl4_core_a64
 
@@ -130,6 +131,8 @@ private structure ReadInvA (s0 : S) (σ0 : Fl4SpecA64.State Unit) (frame : U64)
   buf : ∀ bp ∈ Bf, ∀ j : U64, j.val < 128 →
     (L.mem s1 (bufW bp.1 j)).bv = loadWordAt σ1.machineState.underlyingMemory (bufAddr bp.2 j.val) ∧
     (bufAddr bp.2 j.val).toNat % 8 = 0
+  ag : ∀ c : U64, Aligned c → (L.mem s0 c).bv = loadWordAt σ0.machineState.underlyingMemory (specPtr c) →
+    (L.mem s1 c).bv = loadWordAt σ1.machineState.underlyingMemory (specPtr c)
 
 private theorem ReadInvA.refl {s0 : S} {σ0 : Fl4SpecA64.State Unit} {frame : U64}
     {Bf : Set (U64 × Fl4SpecA64.Word)}
@@ -137,7 +140,7 @@ private theorem ReadInvA.refl {s0 : S} {σ0 : Fl4SpecA64.State Unit} {frame : U6
       (L.mem s0 (bufW bp.1 j)).bv = loadWordAt σ0.machineState.underlyingMemory (bufAddr bp.2 j.val) ∧
       (bufAddr bp.2 j.val).toNat % 8 = 0) :
     ReadInvA (L := L) s0 σ0 frame Bf s0 σ0 :=
-  ⟨⟨rfl, rfl, fun _ _ _ => rfl⟩, rfl, fun _ _ => rfl, hBuf⟩
+  ⟨⟨rfl, rfl, fun _ _ _ => rfl⟩, rfl, fun _ _ => rfl, hBuf, fun _ _ h => h⟩
 
 private theorem ReadInvA.kheap {s0 s1 : S} {σ0 σ1 : Fl4SpecA64.State Unit} {frame : U64}
     {Bf : Set (U64 × Fl4SpecA64.Word)} (I : ReadInvA (L := L) s0 σ0 frame Bf s1 σ1) :
@@ -228,7 +231,21 @@ private theorem ReadInvA.step {s0 s1 : S} {σ0 σ1 : Fl4SpecA64.State Unit} {fra
   have hal3 : bufAddr (specPtr frame) k &&& mask 3 = 0 := frame_bufAddr_al3A hfit hal hk
   have huf1 : inUserFrame (bufAddr (specPtr frame) k) σ1 := inUserFrame_of_kheapR I.kheap (huf k hk)
   refine ⟨storeWordOffs_eqR (specPtr frame) k w.bv σ1 hal3 huf1, ?_⟩
-  refine ⟨(I.wr.trans (writesIn_wr hba)).mono fun _ h => h.elim id fun e => e ▸ ⟨k, hk, rfl⟩, ?_, ?_, ?_⟩
+  have ag : ∀ c : U64, Aligned c → (L.mem s0 c).bv = loadWordAt σ0.machineState.underlyingMemory (specPtr c) →
+      (L.mem (L.wr s1 b w) c).bv =
+        loadWordAt (storeMem σ1.machineState.underlyingMemory (bufAddr (specPtr frame) k) w.bv) (specPtr c) := by
+    intro c cal h0
+    by_cases heq : c = b
+    · rw [heq, L.mem_wr_same hba, hsp, load_store_same]
+    · rw [L.mem_wr_ne hba cal (fun e => heq (UScalar.eq_of_val_eq e).symm)]
+      have al8 : ∀ x : U64, Aligned x → (specPtr x).toNat % 8 = 0 := fun x hx => by
+        unfold specPtr; rw [BitVec.toNat_add]
+        have hsh8 : pptrShiftA.toNat % 8 = 0 := by decide
+        have hb8 : x.bv.toNat % 8 = 0 := hx
+        omega
+      rw [load_store_other _ _ (hsp ▸ al8 b hba) (al8 c cal) (fun e => heq (specPtr_inj (e.trans hsp.symm)))]
+      exact I.ag c cal h0
+  refine ⟨(I.wr.trans (writesIn_wr hba)).mono fun _ h => h.elim id fun e => e ▸ ⟨k, hk, rfl⟩, ?_, ?_, ?_, ag⟩
   · dsimp only [σ2]; rw [I.eqUm]; rfl
   · intro p hp
     change storeMem σ1.machineState.underlyingMemory (bufAddr (specPtr frame) k) w.bv p = _
@@ -712,7 +729,8 @@ theorem vcpu_read_state_to_frame_stage3TA
         WritesIn st s s' (VcpuWrNoStA st Z OS s) ∧
         VcpuSpecStepA H σ σ' ∧
         (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o)) ∧
-        (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa u o) = L.mem s (wa u o)) ⦄ := by
+        (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa u o) = L.mem s (wa u o)) ∧
+        FrKeepA st OS s σ s' σ' ⦄ := by
   dsimp only
   set frame := wa ptr offset
   obtain ⟨Pt, Ub, vr, arm, -, fo, -, frub, ubal, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
@@ -916,7 +934,8 @@ theorem vcpu_read_state_to_frame_stage3TA
         WritesIn st s s' (VcpuWrNoStA st Z OS s) ∧
         VcpuSpecStepA H σ σ' ∧
         (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o)) ∧
-        (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa u o) = L.mem s (wa u o)) := by
+        (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa u o) = L.mem s (wa u o)) ∧
+        FrKeepA st OS s σ s' σ' := by
     intro s' σ' hsp I'
     have hw : WritesIn st s s' (VcpuWrNoStA st Z OS s) := I'.wr.mono hFwWr
     have hHS : VcpuSpecStepA H σ σ' := by
@@ -1066,7 +1085,8 @@ theorem vcpu_read_state_to_frame_stage3TA
     have hts : σ'.machineState.timeState = σ.machineState.timeState := by rw [I'.eqUm]; rfl
     have hlm : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime := by rw [I'.eqUm]; rfl
     exact ⟨σ', hsp, J', hSV', hR6', hClFr a σ.machineState σ'.machineState hCl hts hlm,
-      hts, hlm, I'.kheap, hw.1, hw.2.1, osk, hw, hHS, hVcEq, hTcbEq⟩
+      hts, hlm, I'.kheap, hw.1, hw.2.1, osk, hw, hHS, hVcEq, hTcbEq,
+      capE, fun c cal _ h => I'.ag c cal h⟩
   -- Now run `vcpu.read_state_to_frame` under `ReadInvA`!
   have I0 : ReadInvA (L := L) s σ frame Bf s σ := ReadInvA.refl J.ep.buf
   refine WP.spec_mono (P₀ := fun s' =>

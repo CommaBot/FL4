@@ -24,7 +24,7 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 
 /-- **The Thread finaliser's front** (module docstring). -/
-theorem thrFront_recA
+theorem thrFront_recA {Ag : Set Aeneas.Std.U64}
     {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
     {AR : A → HwRootA → Prop} {Clock : A → Fl4SpecA64.MachineState → Prop}
     {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -63,7 +63,7 @@ theorem thrFront_recA
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
             x'.tcbState = x.tcbState) ∧
-        Std6A st Z H OS Bf res.1 σ' ⦄) :
+        Std6GA st Ag Z H OS Bf res.1 σ' ⦄) :
     (do
       let (s1, a1) ← smp.remote_tcb_stall st ar s a t
       let (s2, a2) ← vcpu.detach st ar s1 a1 t
@@ -79,7 +79,7 @@ theorem thrFront_recA
         (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
         L.mem r.1 (wa t 3664#u64) = 0#u64 ∧ L.mem r.1 (runVcpuA t) = 0#u64 ∧
         L.mem r.1 (scA t) = L.mem s (scA t) ∧ L.mem r.1 (stA t) = L.mem s (stA t) ∧
-        (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → (∀ y, IsSlotA Z.th y → y ∈ OS) → Std6A st Z H OS Bf r.1 σ2) ⦄ := by
+        (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → (∀ y, IsSlotA Z.th y → y ∈ OS) → Std6GA st Ag Z H OS Bf r.1 σ2) ⦄ := by
   rw [J.stall_singleA hCs h1 ht, bind_ok]
   refine WP.spec_bind hDet ?_
   rintro ⟨s2, a2⟩ ⟨Q', R', hw', σ1, m1, J1, sv, -, -, cl, v0, rv0, -, kb, cpu, caps, -, sc, sta, -, h6⟩

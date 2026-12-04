@@ -165,7 +165,8 @@ theorem vcpu_cancel_run_stage3TA
         L.ksb res.1 = L.ksb s ∧ L.cpu res.1 = L.cpu s ∧
         OSKeep st OS s res.1 ∧
         WritesIn st s res.1 (VcpuWrNoStA st Z OS s) ∧
-        VcpuSpecStepA H σ σ' ⦄ := by
+        VcpuSpecStepA H σ σ' ∧
+      FrKeepA st OS s σ res.1 σ' ⦄ := by
   unfold vcpu.cancel_run
   have hrun_off : layout.tcb.RUN_VCPU = ok 3672#u64 :=
     eq_of_spec_fd Fl4ProofsA64.P0.Consts.layout.tcb.RUN_VCPU.spec
@@ -182,7 +183,7 @@ theorem vcpu_cancel_run_stage3TA
       rw [fl4CancelRun_noneA hkt hnone]; simp
     exact ⟨σ, rfl, hspec, J, hSV, R6, hCl, rfl, rfl, hr0, fun h => absurd hr0 h,
       rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩,
-      ⟨rfl, rfl, fun _ _ _ => rfl⟩, VcpuSpecStepA.refl H σ⟩
+      ⟨rfl, rfl, fun _ _ _ => rfl⟩, VcpuSpecStepA.refl H σ, FrKeepA.refl⟩
   · have hne0 : (L.mem s (runVcpuA t) != 0#u64) = true := bne_iff_ne.mpr hr0
     rw [hne0]; simp only [↓reduceIte]
     set vc := L.mem s (runVcpuA t) with hvc_def
@@ -551,7 +552,8 @@ theorem vcpu_cancel_run_stage3TA
             (hdisj_vc_t _ hvV' 24#u64 (by change 24 < 4096; omega))]
           exact R6.runBack u hu hu0
     exact ⟨σ', True.intro, hspec, J', hSV', hR6', hCl, rfl, rfl, hmem_rt, fun _ => hmem_vc24,
-      hw.1, hw.2.1, osk, hw, hHS⟩
+      hw.1, hw.2.1, osk, hw, hHS, FrKeepA.kerA J osk rfl fun b al nv nt =>
+        hmem_other b al (fun e => nv ⟨vc, hvcV, 24#u64, by decide, by decide, e⟩) (nt t ht 3672#u64 (by decide))⟩
 
 end steps
 end

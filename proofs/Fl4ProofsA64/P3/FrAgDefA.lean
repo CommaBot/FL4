@@ -62,6 +62,33 @@ theorem FrameWordLive.fromA
   · rw [c] at hc; cases hc
   · exact ⟨z, hz, ptr, size, rights, x1, x2, x3, x4, bits, c.symm.trans hc, r⟩
 
+/-- **Agreement kept pointwise** by a step that keeps the `OS` caps: every aligned live frame word that agreed still
+agrees (VCPU steps; `read_state_to_frame` writes the same word on both sides). -/
+def FrKeepA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) (s' : S)
+    (σ' : Fl4SpecA64.State Unit) : Prop :=
+  (∀ u ∈ OS, capA st s' u = capA st s u) ∧
+  ∀ b, Aligned b → FrameWordLive st OS s b →
+    (L.mem s b).bv = loadWordAt σ.machineState.underlyingMemory (specPtr b) →
+    (L.mem s' b).bv = loadWordAt σ'.machineState.underlyingMemory (specPtr b)
+
+theorem FrKeepA.refl : FrKeepA st OS s σ s σ := ⟨fun _ _ => rfl, fun _ _ _ h => h⟩
+
+theorem FrKeepA.trans {s'' : S} {σ'' : Fl4SpecA64.State Unit} (h : FrKeepA st OS s σ s' σ')
+    (k : FrKeepA st OS s' σ' s'' σ'') : FrKeepA st OS s σ s'' σ'' :=
+  ⟨fun u hu => (k.1 u hu).trans (h.1 u hu), fun b al lv e =>
+    k.2 b al (FrameWordLive.keepA (fun u hu => (h.1 u hu).symm) lv) (h.2 b al lv e)⟩
+
+/-- A step keeping the live words and the spec's user memory. -/
+theorem FrKeepA.of_off (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (fm : ∀ b, Aligned b → FrameWordLive st OS s b → L.mem s' b = L.mem s b)
+    (um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) : FrKeepA st OS s σ s' σ' :=
+  ⟨capE, fun b al lv e => by rw [um, fm b al lv]; exact e⟩
+
+theorem FrAgA.keepP (h : FrAgA st OS Ag s σ) (k : FrKeepA st OS s σ s' σ') : FrAgA st OS Ag s' σ' :=
+  fun b hb al lv => by
+    have lv0 := FrameWordLive.keepA k.1 lv
+    exact k.2 b al lv0 (h b hb al lv0)
+
 end
 
 end

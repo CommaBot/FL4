@@ -250,7 +250,8 @@ theorem set_thread_state_running_stage3TA
         σ'.machineState = σ.machineState ∧
         L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
         OSKeep st OS s s' ∧
-        WritesIn st s s' (fun b => b = stA t ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ⦄ := by
+        WritesIn st s s' (fun b => b = stA t ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ∧
+      FrKeepA st OS s σ s' σ' ⦄ := by
   have hst : StEqA Z.T (L.mem s) σ := fun u hu y hy => (J.ep.at_tcb hu hy).st
   have hv : sched.TS_RUNNING.val = tsCodeA .running := by unfold sched.TS_RUNNING; rfl
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
@@ -928,7 +929,25 @@ theorem set_thread_state_running_stage3TA
       have hvV : L.mem s (wa u 3672#u64) ∈ Z.V := (J.vcRun.run u hu).resolve_left hu0
       rw [hVcEq _ hvV 24#u64 (by decide) (by decide)]
       exact R6.runBack u hu hu0
-  exact ⟨σ', hsts, hkh', J', hSV', hR6', by rw [hms]; exact hCl, hms, kb, hc, osk, w2⟩
+  exact ⟨σ', hsts, hkh', J', hSV', hR6', by rw [hms]; exact hCl, hms, kb, hc, osk, w2,
+    FrKeepA.of_off (fun u hu => by unfold capA; rw [(osk u hu).1, (osk u hu).2.1])
+      (fun b al lv => by
+        obtain ⟨-, nt, p, k, hpH, lo, hi⟩ := J.liveOffKerA al lv
+        refine w2.mem_eq al fun h => ?_
+        rcases h with h | h
+        · exact nt t ht 3328#u64 (by decide) (h.trans (stA_eq t))
+        · have hcpu_lt : (L.cpu s).val < 128 := by
+            obtain ⟨nn, -, hkn, pcs⟩ := J.sr.toSchedSRN.csN
+            have := (pcs (L.cpu s)).1 J.sr.sch.cpuCs; omega
+          have hksFit : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+          have hnode : (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val =
+              (L.ksb s).val + 223488 + (L.cpu s).val * 4288 + 16 := by
+            have h16 : (layout.node.SCHED_ACTION : U64).val = 16 := by unfold layout.node.SCHED_ACTION; rfl
+            have hna := nodeAt_val (J.sq.nodes _ J.sr.sch.cpuCs) (by rw [h16]; omega)
+            rw [hna, h16]; rfl
+          have hko := J.heap_offNodesPA hpH (b := b) lo hi
+          rw [h] at hko; exact hko ⟨by omega, by omega⟩)
+      (by rw [hms])⟩
 
 /-! ## Section 1b: Reusable `JStage3TA` micro-steps (clear run-link, single TCB reg write, dissoc, vm_root) -/
 
@@ -965,7 +984,8 @@ private theorem vcpu_clear_run_pair_stage3TA
     (∀ u ∈ Z.T, L.mem s2 (wa u 3664#u64) = L.mem s (wa u 3664#u64)) ∧
     (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → (u ≠ ct ∨ o ≠ 3672#u64) → L.mem s2 (wa u o) = L.mem s (wa u o)) ∧
     L.ksb s2 = L.ksb s ∧ L.cpu s2 = L.cpu s ∧
-    OSKeep st OS s s2 := by
+    OSKeep st OS s s2 ∧
+      FrKeepA st OS s σ s2 σ' := by
   dsimp only
   set s1 := L.wr s (wa vc 24#u64) 0#u64
   set s2 := L.wr s1 (runVcpuA ct) 0#u64
@@ -1275,7 +1295,8 @@ private theorem vcpu_clear_run_pair_stage3TA
         rw [hmem_other _ (al_vc _ hvV' 24#u64 (by decide) (by decide))
           (hdisj_vc_vc _ hvV' 24#u64 (by decide) (Or.inl hne_v)) (hdisj_vc_t _ hvV' 24#u64 (by decide))]
         exact R6.runBack u hu hu0
-  refine ⟨J', hSV', hR6', hCl, hmem_vc24, hmem_rt, ?_, ?_, ?_, hw.1, hw.2.1, osk⟩
+  refine ⟨J', hSV', hR6', hCl, hmem_vc24, hmem_rt, ?_, ?_, ?_, hw.1, hw.2.1, osk, FrKeepA.kerA J osk rfl fun b al nv nt =>
+      hmem_other b al (fun e => nv ⟨vc, hvc, 24#u64, by decide, by decide, e⟩) (nt ct hct 3672#u64 (by decide))⟩
   · intro v hv
     have hal0 : Aligned v := by have := al_vc v hv 0#u64 (by decide) (by decide); rwa [wa_zeroH] at this
     have h1 := hdisj_vc_vc v hv 0#u64 (by decide) (Or.inr (by decide))
@@ -1318,7 +1339,8 @@ private theorem vcpu_tcb_reg_wr_stage3TA
     (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
       (u ≠ ct ∨ o.val < 256 ∨ 3328 ≤ o.val) → L.mem s' (wa u o) = L.mem s (wa u o)) ∧
     L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
-    OSKeep st OS s s' := by
+    OSKeep st OS s s' ∧
+      FrKeepA st OS s σ s' σ' := by
   dsimp only
   set s' := L.wr s (Endp.regA ct (regIdxA r)) v
   set uc := x.tcbArch.tcbContext
@@ -1532,7 +1554,9 @@ private theorem vcpu_tcb_reg_wr_stage3TA
       have hvV' : L.mem s (wa u 3672#u64) ∈ Z.V := (J.vcRun.run u hu).resolve_left hu0
       rw [hVcEq _ hvV' 24#u64 (by decide) (by decide)]
       exact R6.runBack u hu hu0
-  exact ⟨hsp, J', hSV', hR6', hCl, hVcEq, hTcbEq, hw.1, hw.2.1, osk⟩
+  exact ⟨hsp, J', hSV', hR6', hCl, hVcEq, hTcbEq, hw.1, hw.2.1, osk,
+    FrKeepA.kerA J osk rfl fun b al _ nt => (writesIn_wr hal_reg).mem_eq al fun e =>
+      nt ct hct ⟨BitVec.ofNat 64 (256 + 8 * (regIdxA r).val)⟩ (by rw [hdv]; omega) (e.trans hreg_eq)⟩
 
 set_option maxHeartbeats 800000 in
 /-- Lockstep dissociation of `(vc, t)`: clearing `vc.TCB := 0`, `vc.OWNER_CPU := 0`,
@@ -1572,7 +1596,8 @@ private theorem vcpu_dissoc_bind_stage3TA
     (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
       (u ≠ t ∨ (o ≠ 3664#u64 ∧ (o.val < 256 ∨ 3328 ≤ o.val))) → L.mem s4 (wa u o) = L.mem s (wa u o)) ∧
     L.ksb s4 = L.ksb s ∧ L.cpu s4 = L.cpu s ∧
-    OSKeep st OS s s4 := by
+    OSKeep st OS s s4 ∧
+      FrKeepA st OS s σ s4 σ' := by
   dsimp only
   set s1 := L.wr s vc 0#u64
   set s2 := L.wr s1 (wa vc 8#u64) 0#u64
@@ -1999,7 +2024,17 @@ private theorem vcpu_dissoc_bind_stage3TA
       rw [hVcEq _ hvV' 24#u64 (by decide) (by decide) (Or.inr ⟨by decide, by decide⟩)]
       exact R6.runBack u hu hu0
   exact ⟨hsp, J', hSV', hR6', hCl, hmem_v0, hmem_t3664,
-    hVcEq vc hvc 24#u64 (by decide) (by decide) (Or.inr ⟨by decide, by decide⟩), hTcbEq, hw.1, hw.2.1, osk⟩
+    hVcEq vc hvc 24#u64 (by decide) (by decide) (Or.inr ⟨by decide, by decide⟩), hTcbEq, hw.1, hw.2.1, osk,
+    FrKeepA.kerA J osk rfl fun b al nv nt => by
+      refine ((((writesIn_wr hal_v0).trans (writesIn_wr hal_v8)).trans (writesIn_wr hal_t3664)).trans
+        (writesIn_wr hal_spsr)).mem_eq al fun h => ?_
+      rcases h with ((h | h) | h) | h
+      · exact nv ⟨vc, hvc, 0#u64, by decide, by decide, h.trans (wa_zeroH vc).symm⟩
+      · exact nv ⟨vc, hvc, 8#u64, by decide, by decide, h⟩
+      · exact nt t ht 3664#u64 (by decide) h
+      · exact nt t ht ⟨BitVec.ofNat 64 (256 + 8 * (regIdxA .spsrEl1).val)⟩
+          (by change (BitVec.ofNat 64 _).toNat < 4096; rw [BitVec.toNat_ofNat]; omega)
+          (h.trans (tcb_reg_addr_eqH hr_spsr hft))⟩
 
 /-- Optional `vspace.set_vm_root` when `t = cur_thread`: leaves store and spec state unchanged,
 updating only `Z.hw` and preserving `Clock`. -/
@@ -2072,13 +2107,14 @@ private theorem vcpu_tcb_reg_wr_step_stage3TA
         L.mem (L.wr s (Endp.regA t (regIdxA r)) v) (wa u o) = L.mem s (wa u o)) ∧
       L.ksb (L.wr s (Endp.regA t (regIdxA r)) v) = L.ksb s ∧
       L.cpu (L.wr s (Endp.regA t (regIdxA r)) v) = L.cpu s ∧
-      OSKeep st OS s (L.wr s (Endp.regA t (regIdxA r)) v) := by
-  obtain ⟨hsp, J', hSV', R6', hCl', hvc, htcb, hksb, hcpu, osk⟩ :=
+      OSKeep st OS s (L.wr s (Endp.regA t (regIdxA r)) v) ∧
+      FrKeepA st OS s σ (L.wr s (Endp.regA t (regIdxA r)) v) σ' := by
+  obtain ⟨hsp, J', hSV', R6', hCl', hvc, htcb, hksb, hcpu, osk, fk⟩ :=
     vcpu_tcb_reg_wr_stage3TA J hSV R6 hCl ht hkt r v
   let x' : Fl4SpecA64.Tcb := { xt with tcbArch := { xt.tcbArch with tcbContext :=
     ⟨xt.tcbArch.tcbContext.userFpuState, Function.update xt.tcbArch.tcbContext.userRegs r v.bv⟩ } }
   exact ⟨updKSc σ (specPtr t) (.tcb x'), x', hsp, updKSc_same _ _ _, fun p hp => updKSc_other _ hp,
-    rfl, rfl, rfl, rfl, J', hSV', R6', hCl', rfl, hvc, htcb, hksb, hcpu, osk⟩
+    rfl, rfl, rfl, rfl, J', hSV', R6', hCl', rfl, hvc, htcb, hksb, hcpu, osk, fk⟩
 
 /-- The 4-register payload write (`X2 := stop`, `X3 := w1`, `X4 := w2`, `X5 := w3`). -/
 private theorem vcpu_complete_run_4regs_stage3TA
@@ -2113,18 +2149,19 @@ private theorem vcpu_complete_run_4regs_stage3TA
       (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s8 (wa v o) = L.mem s4 (wa v o)) ∧
       (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
         (u ≠ ct ∨ o.val < 256 ∨ 3328 ≤ o.val) → L.mem s8 (wa u o) = L.mem s4 (wa u o)) ∧
-      L.ksb s8 = L.ksb s4 ∧ L.cpu s8 = L.cpu s4 ∧ OSKeep st OS s4 s8 := by
+      L.ksb s8 = L.ksb s4 ∧ L.cpu s8 = L.cpu s4 ∧ OSKeep st OS s4 s8 ∧
+      FrKeepA st OS s4 σ4 s8 σ8 := by
   dsimp only
   have hOskT : ∀ {a b c : S}, OSKeep st OS a b → OSKeep st OS b c → OSKeep st OS a c := fun h1 h2 y hy =>
     ⟨(h2 y hy).1.trans (h1 y hy).1, (h2 y hy).2.1.trans (h1 y hy).2.1,
      (h2 y hy).2.2.1.trans (h1 y hy).2.2.1, (h2 y hy).2.2.2.trans (h1 y hy).2.2.2⟩
-  obtain ⟨σ5, x5, hsp5, hkc5, hne5, hst5, hv5, hb5, hsc5, J5, hSV5, R6_5, hCl5, hms5, hvc5, htcb5, hksb5, hcpu5, osk5⟩ :=
+  obtain ⟨σ5, x5, hsp5, hkc5, hne5, hst5, hv5, hb5, hsc5, J5, hSV5, R6_5, hCl5, hms5, hvc5, htcb5, hksb5, hcpu5, osk5, fk5⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J4 hSV4 R6_4 hCl4 hct hkc4 .x2 stop
-  obtain ⟨σ6, x6, hsp6, hkc6, hne6, hst6, hv6, hb6, hsc6, J6, hSV6, R6_6, hCl6, hms6, hvc6, htcb6, hksb6, hcpu6, osk6⟩ :=
+  obtain ⟨σ6, x6, hsp6, hkc6, hne6, hst6, hv6, hb6, hsc6, J6, hSV6, R6_6, hCl6, hms6, hvc6, htcb6, hksb6, hcpu6, osk6, fk6⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J5 hSV5 R6_5 hCl5 hct hkc5 .x3 w1
-  obtain ⟨σ7, x7, hsp7, hkc7, hne7, hst7, hv7, hb7, hsc7, J7', hSV7, R6_7, hCl7, hms7, hvc7, htcb7, hksb7, hcpu7, osk7⟩ :=
+  obtain ⟨σ7, x7, hsp7, hkc7, hne7, hst7, hv7, hb7, hsc7, J7', hSV7, R6_7, hCl7, hms7, hvc7, htcb7, hksb7, hcpu7, osk7, fk7⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J6 hSV6 R6_6 hCl6 hct hkc6 .x4 w2
-  obtain ⟨σ8, x8, hsp8, hkc8, hne8, hst8, hv8, hb8, hsc8, J8, hSV8, R6_8, hCl8, hms8, hvc8, htcb8, hksb8, hcpu8, osk8⟩ :=
+  obtain ⟨σ8, x8, hsp8, hkc8, hne8, hst8, hv8, hb8, hsc8, J8, hSV8, R6_8, hCl8, hms8, hvc8, htcb8, hksb8, hcpu8, osk8, fk8⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J7' hSV7 R6_7 hCl7 hct hkc7 .x5 w3
   have hsp78 : asUser (Z := Unit) (specPtr ct) (do setRegister .x4 w2.bv; setRegister .x5 w3.bv) σ6 = ({((), σ8)}, False) :=
     asUser_seqH hkc6 rfl rfl hsp7 hsp8
@@ -2140,7 +2177,8 @@ private theorem vcpu_complete_run_4regs_stage3TA
     fun v hv o h1 h8 => (hvc8 v hv o h1 h8).trans ((hvc7 v hv o h1 h8).trans ((hvc6 v hv o h1 h8).trans (hvc5 v hv o h1 h8))),
     fun u hu o h1 h8 hn => (htcb8 u hu o h1 h8 hn).trans ((htcb7 u hu o h1 h8 hn).trans ((htcb6 u hu o h1 h8 hn).trans (htcb5 u hu o h1 h8 hn))),
     hksb8.trans (hksb7.trans (hksb6.trans hksb5)), hcpu8.trans (hcpu7.trans (hcpu6.trans hcpu5)),
-    hOskT (hOskT (hOskT osk5 osk6) osk7) osk8⟩
+    hOskT (hOskT (hOskT osk5 osk6) osk7) osk8,
+    ((fk5.trans fk6).trans fk7).trans fk8⟩
 
 /-- The 7-register reply sequence of `vcpu.complete_run` (`BADGE := 0`, `X2 := stop`,
 `X3 := w1`, `X4 := w2`, `X5 := w3`, `MSG_INFO := 4`, `FAULT_IP := NEXT_IP`) packaged
@@ -2194,22 +2232,23 @@ private theorem vcpu_complete_run_7regs_stage3TA
       (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
         (u ≠ ct ∨ o.val < 256 ∨ 3328 ≤ o.val) → L.mem s10 (wa u o) = L.mem s3 (wa u o)) ∧
       L.ksb s10 = L.ksb s3 ∧ L.cpu s10 = L.cpu s3 ∧
-      OSKeep st OS s3 s10 := by
+      OSKeep st OS s3 s10 ∧
+      FrKeepA st OS s3 σ3 s10 σ10 := by
   dsimp only
   have hmi := msginfo_4_eqH
   have hOskT : ∀ {a b c : S}, OSKeep st OS a b → OSKeep st OS b c → OSKeep st OS a c := fun h1 h2 y hy =>
     ⟨(h2 y hy).1.trans (h1 y hy).1, (h2 y hy).2.1.trans (h1 y hy).2.1,
      (h2 y hy).2.2.1.trans (h1 y hy).2.2.1, (h2 y hy).2.2.2.trans (h1 y hy).2.2.2⟩
-  obtain ⟨σ4, x4, hsp4, hkc4, hne4, hst4, hv4, hb4, hsc4, J4, hSV4, R6_4, hCl4, hms4, hvc4, htcb4, hksb4, hcpu4, osk4⟩ :=
+  obtain ⟨σ4, x4, hsp4, hkc4, hne4, hst4, hv4, hb4, hsc4, J4, hSV4, R6_4, hCl4, hms4, hvc4, htcb4, hksb4, hcpu4, osk4, fk4⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J3 hSV3 R6_3 hCl3 hct hkc3 .x0 0#u64
-  obtain ⟨σ8, x8, hsp58, hkc8, hne8, hst8, hv8, hb8, hsc8, J8, hSV8, R6_8, hCl8, hms8, hvc8, htcb8, hksb8, hcpu8, osk8⟩ :=
+  obtain ⟨σ8, x8, hsp58, hkc8, hne8, hst8, hv8, hb8, hsc8, J8, hSV8, R6_8, hCl8, hms8, hvc8, htcb8, hksb8, hcpu8, osk8, fk8⟩ :=
     vcpu_complete_run_4regs_stage3TA J4 hSV4 R6_4 hCl4 hct hkc4 hstop w1 w2 w3
-  obtain ⟨σ9, x9, hsp9, hkc9, hne9, hst9, hv9, hb9, hsc9, J9, hSV9, R6_9, hCl9, hms9, hvc9, htcb9, hksb9, hcpu9, osk9⟩ :=
+  obtain ⟨σ9, x9, hsp9, hkc9, hne9, hst9, hv9, hb9, hsc9, J9, hSV9, R6_9, hCl9, hms9, hvc9, htcb9, hksb9, hcpu9, osk9, fk9⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J8 hSV8 R6_8 hCl8 hct hkc8 .x1 4#u64
   set s9 := L.wr (L.wr (L.wr (L.wr (L.wr (L.wr s3 (Endp.regA ct (regIdxA .x0)) 0#u64)
     (Endp.regA ct (regIdxA .x2)) stop) (Endp.regA ct (regIdxA .x3)) w1)
     (Endp.regA ct (regIdxA .x4)) w2) (Endp.regA ct (regIdxA .x5)) w3) (Endp.regA ct (regIdxA .x1)) 4#u64
-  obtain ⟨σ10, x10, hsp10, hkc10, hne10, hst10, hv10, hb10, hsc10, J10, hSV10, R6_10, hCl10, hms10, hvc10, htcb10, hksb10, hcpu10, osk10⟩ :=
+  obtain ⟨σ10, x10, hsp10, hkc10, hne10, hst10, hv10, hb10, hsc10, J10, hSV10, R6_10, hCl10, hms10, hvc10, htcb10, hksb10, hcpu10, osk10, fk10⟩ :=
     vcpu_tcb_reg_wr_step_stage3TA J9 hSV9 R6_9 hCl9 hct hkc9 .faultIP (L.mem s9 (Endp.regA ct (regIdxA .nextIP)))
   have hsp : ∀ {α : Type} (k : Unit → NonDet (Fl4SpecA64.State Unit) α), (do
         asUser (Z := Unit) (specPtr ct) (setRegister badge_register 0)
@@ -2257,7 +2296,8 @@ private theorem vcpu_complete_run_7regs_stage3TA
     fun v hv o h1 h8 => (hvc10 v hv o h1 h8).trans ((hvc9 v hv o h1 h8).trans ((hvc8 v hv o h1 h8).trans (hvc4 v hv o h1 h8))),
     fun u hu o h1 h8 hn => (htcb10 u hu o h1 h8 hn).trans ((htcb9 u hu o h1 h8 hn).trans ((htcb8 u hu o h1 h8 hn).trans (htcb4 u hu o h1 h8 hn))),
     hksb10.trans (hksb9.trans (hksb8.trans hksb4)), hcpu10.trans (hcpu9.trans (hcpu8.trans hcpu4)),
-    hOskT (hOskT (hOskT osk4 osk8) osk9) osk10⟩
+    hOskT (hOskT (hOskT osk4 osk8) osk9) osk10,
+    ((fk4.trans fk8).trans fk9).trans fk10⟩
 
 /-! ## Section 2: `vcpu.complete_run` on `JStage3TA` -/
 
@@ -2306,7 +2346,8 @@ theorem vcpu_complete_run_stage3TA
             x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
-            (u ≠ ct → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ⦄ := by
+            (u ≠ ct → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ∧
+      FrKeepA st OS s σ res.1 σ' ⦄ := by
   unfold vcpu.complete_run
   have hrv_const : layout.tcb.RUN_VCPU = ok 3672#u64 :=
     eq_of_spec_fd Fl4ProofsA64.P0.Consts.layout.tcb.RUN_VCPU.spec
@@ -2320,7 +2361,7 @@ theorem vcpu_complete_run_stage3TA
       rw [nd_bind_oneSc (getRunVcpu_eqA hkc), hrv_spec, hvc0]; rfl
     exact ⟨Z.hw, σ, hsp, J, hSV, R6, hCl, rfl, rfl, hvc0, fun h => absurd hvc0 h,
       fun _ _ => rfl, fun _ _ => rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => ⟨rfl, rfl⟩,
-      fun _ _ _ => rfl, fun _ _ x hx => ⟨x, hx, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩⟩
+      fun _ _ _ => rfl, fun _ _ x hx => ⟨x, hx, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩, FrKeepA.refl⟩
   · rw [if_neg hvc0]
     set vc := L.mem s (runVcpuA ct)
     have hvcV : vc ∈ Z.V := (J.vcRun.run ct hct).resolve_left hvc0
@@ -2415,7 +2456,8 @@ theorem vcpu_complete_run_stage3TA
           L.ksb s1 = L.ksb s ∧ L.cpu s1 = L.cpu s ∧
           OSKeep st OS s s1 ∧
           (∀ v ∈ Z.V, L.mem s1 v = L.mem s v) ∧
-          (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s1 (wa u o) = L.mem s (wa u o)) ⦄ := by
+          (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s1 (wa u o) = L.mem s (wa u o)) ∧
+          FrKeepA st OS s σ s1 σ1 ⦄ := by
       by_cases hm0 : (out_mask != 0#u64) = true
       · have hmb : xv.vcpuExt.runOutMask ≠ 0 := by
           rw [← hrm_eq]; intro e
@@ -2453,9 +2495,10 @@ theorem vcpu_complete_run_stage3TA
               σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
               σ1.kheap = σ.kheap ∧ L.ksb s1 = L.ksb s ∧ L.cpu s1 = L.cpu s ∧
               OSKeep st OS s s1 ∧ (∀ v ∈ Z.V, L.mem s1 v = L.mem s v) ∧
-              (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s1 (wa u o) = L.mem s (wa u o)) ⦄ := fun hsp => by
+              (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s1 (wa u o) = L.mem s (wa u o)) ∧
+              FrKeepA st OS s σ s1 σ1 ⦄ := fun hsp => by
           rw [WP.spec_ok]
-          refine ⟨σ, ?_, J1, hSV, R6, hCl1, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ _ => rfl⟩
+          refine ⟨σ, ?_, J1, hSV, R6, hCl1, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ _ => rfl, FrKeepA.refl⟩
           unfold NonDet.when; rw [if_pos hmb, nd_bind_oneSc hgetCap]; exact hsp
         rw [hsbuf, bind_ok, hcap_ok, bind_ok]
         rcases hcapRel with ⟨hwf, habs⟩
@@ -2535,7 +2578,7 @@ theorem vcpu_complete_run_stage3TA
                       rwa [hrw, hdevf] at hc_eq
                     refine WP.spec_mono (vcpu_read_state_to_frame_stage3TA J1 hSV R6 hCl1 hClFr hP hvcV hos_buf
                       hcap_rw hbits_ok hal64 (by rw [hbits_val]; omega) (by rw [hbits_val]; omega) out_mask) ?_
-                    rintro s1 ⟨σ1, hsp_rd, J1', hSV1, R6_1, hCl1', ht1, hl1, hkh1, hksb1, hcpu1, osk1, -, -, hVcEq1, hTcbEq1⟩
+                    rintro s1 ⟨σ1, hsp_rd, J1', hSV1, R6_1, hCl1', ht1, hl1, hkh1, hksb1, hcpu1, osk1, -, -, hVcEq1, hTcbEq1, fkr⟩
                     have hsw : stateWindow xct.tcbIpcframe xv.vcpuExt.runOffset = some (some (specPtr (wa ptr offset))) := by
                       rw [hbuf_eq, ← hro_eq]; unfold stateWindow; dsimp only
                       have hcond : ¬ (offset.bv &&& 63 ≠ 0 ∨ offset.bv ≥ (1 : Word) <<< pageBitsForSize (frameSizeOfA size) ∨
@@ -2559,7 +2602,7 @@ theorem vcpu_complete_run_stage3TA
                         change (wa ptr offset).val = (ptr.bv + offset.bv).toNat
                         rw [wa_valm, BitVec.toNat_add]; rfl
                       rw [hwa_bv, BitVec.add_assoc, BitVec.add_comm pptrShiftA offset.bv, ← BitVec.add_assoc]
-                    refine ⟨σ1, ?_, J1', hSV1, R6_1, hCl1', ht1, hl1, hkh1, hksb1, hcpu1, osk1, ?_, hTcbEq1⟩
+                    refine ⟨σ1, ?_, J1', hSV1, R6_1, hCl1', ht1, hl1, hkh1, hksb1, hcpu1, osk1, ?_, hTcbEq1, fkr⟩
                     · unfold NonDet.when; rw [if_pos hmb, nd_bind_oneSc hgetCap, hfrd, hdevf, hsw]
                       dsimp only; rw [if_pos (hrw_iff.1 hrw), ← hrm_eq]; exact hsp_rd
                     · intro v hv; simpa [wa_zeroH] using hVcEq1 v hv 0#u64 (by decide) (by decide)
@@ -2623,9 +2666,9 @@ theorem vcpu_complete_run_stage3TA
           rw [← hrm_eq]; intro hne; exact hm0 (bne_iff_ne.2 fun e => hne (congrArg UScalar.bv e))
         rw [if_neg hm0, WP.spec_ok]
         exact ⟨σ, by unfold NonDet.when; rw [if_neg hmb]; rfl, J1, hSV, R6, hCl1, rfl, rfl, rfl, rfl, rfl,
-          fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ _ => rfl⟩
+          fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ _ => rfl, FrKeepA.refl⟩
     refine WP.spec_bind hReadStep ?_
-    rintro s1 ⟨σ1, hsp_rd, J1', hSV1, R6_1, hCl1', ht1, hl1, hkh1, hksb1, hcpu1, osk1, hvc1, htcb1⟩
+    rintro s1 ⟨σ1, hsp_rd, J1', hSV1, R6_1, hCl1', ht1, hl1, hkh1, hksb1, hcpu1, osk1, hvc1, htcb1, fkr⟩
     have hkv1 : σ1.kheap (specPtr vc) = some (.archObj (.vcpu xv)) := by rw [hkh1]; exact hkv
     have hkc1 : σ1.kheap (specPtr ct) = some (.tcb xct) := by rw [hkh1]; exact hkc
     have hback1 : L.mem s1 (runVcpuA ct) = vc := by
@@ -2636,7 +2679,7 @@ theorem vcpu_complete_run_stage3TA
     -- Step A: clear `vc.RUN_CALLER` and `ct.RUN_VCPU`
     have hrc_off : vcpu.RUN_CALLER = 24#u64 := by simp [vcpu.RUN_CALLER]
     rw [hrc_off, lift_okH, bind_ok, L.write_eq, bind_ok, bind_ok, L.write_eq, bind_ok]
-    obtain ⟨J3, hSV3, R6_3, hCl3, hvc24_3, hrt_3, hvc0_3, h3664_3, htcb3, hksb3, hcpu3, osk3⟩ :=
+    obtain ⟨J3, hSV3, R6_3, hCl3, hvc24_3, hrt_3, hvc0_3, h3664_3, htcb3, hksb3, hcpu3, osk3, fk3⟩ :=
       vcpu_clear_run_pair_stage3TA J1' hSV1 R6_1 hCl1' hvcV hct hlink1 hback1 hkv1 hkc1
     set s3 := L.wr (L.wr s1 (wa vc 24#u64) 0#u64) (runVcpuA ct) 0#u64
     set σ3 := updKSc (updKSc σ1 (specPtr vc) (.archObj (.vcpu { xv with vcpuExt := { xv.vcpuExt with runCaller := none } })))
@@ -2668,7 +2711,7 @@ theorem vcpu_complete_run_stage3TA
     rw [hsmi_eq, bind_ok, tcb_reg_eqH, bind_ok, tcb_set_reg_eqH, bind_ok]
     rw [hbad_idx, hx2_idx, hx3_idx, hx4_idx, hx5_idx, hmi_idx, hnip_idx, hfip_idx]
     obtain ⟨σ10, x10, hsp7r, hkc10, hkh10_ne, hst10_eq, hv10_eq, hb10_eq, hsc10_eq,
-      J10, hSV10, R6_10, hCl10, hms10, hvc10, htcb10, hksb10, hcpu10, osk10⟩ :=
+      J10, hSV10, R6_10, hCl10, hms10, hvc10, htcb10, hksb10, hcpu10, osk10, fk10⟩ :=
       vcpu_complete_run_7regs_stage3TA J3 hSV3 R6_3 hCl3 hct hkc3 hstop w1 w2 w3
     set s10 := L.wr (L.wr (L.wr (L.wr (L.wr (L.wr (L.wr s3 (Endp.regA ct (regIdxA .x0)) 0#u64)
       (Endp.regA ct (regIdxA .x2)) stop) (Endp.regA ct (regIdxA .x3)) w1)
@@ -2686,7 +2729,7 @@ theorem vcpu_complete_run_stage3TA
       rw [hst10_eq]; show runnable xct.tcbState = true; rw [hct_st_spec]; rfl
     -- Step C: `sched.set_thread_state ... TS_RUNNING`
     refine WP.spec_bind (set_thread_state_running_stage3TA J10 hSV10 R6_10 hCl10 hct hkc10 hrun10 hrt10) ?_
-    rintro s11 ⟨σ11, hsts11, hkh11, J11, hSV11, R6_11, hCl11, hms11, hksb11, hcpu11, osk11, hw11⟩
+    rintro s11 ⟨σ11, hsts11, hkh11, J11, hSV11, R6_11, hCl11, hms11, hksb11, hcpu11, osk11, hw11, fk11⟩
     -- Step D: optional `vspace.set_vm_root`
     refine WP.spec_mono (vcpu_set_vm_root_if_cur_stage3TA J11 R6_11 hCl11 hClVm hVR ct) ?_
     rintro ⟨sf, af⟩ ⟨hsf, hw', Jf, hClf⟩
@@ -2787,7 +2830,8 @@ theorem vcpu_complete_run_stage3TA
        (h2 y hy).2.2.1.trans (h1 y hy).2.2.1, (h2 y hy).2.2.2.trans (h1 y hy).2.2.2⟩
     have hOskF : OSKeep st OS s s11 := hOskT (hOskT (hOskT osk1 osk3) osk10) osk11
     refine ⟨hw', σ11, hsp_full, Jf, hSV11, R6_11.with_hw hw', hClf, by rw [hms11, hms10]; exact ht1, by rw [hms11, hms10]; exact hl1,
-      ?_, ?_, ?_, ?_, ?_, ?_, hOskF, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, hOskF, ?_, ?_, ?_,
+      ((fkr.trans fk3).trans fk10).trans fk11⟩
     · unfold runVcpuA; rw [hTcb11 ct hct 3672#u64 (by simp) (by simp) (Or.inr (fun e => by have := congrArg UScalar.val e; simp at this))]; exact hrt10
     · intro _; rw [hVc11 vc hvcV 24#u64 (by simp) (by simp), hvc10 vc hvcV 24#u64 (by simp) (by simp)]; exact hvc24_3
     · intro v hv
@@ -2868,7 +2912,8 @@ private theorem vcpu_unbind_phaseA_vm_stage3TA
             x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
-            (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ⦄ := by
+            (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ∧
+      FrKeepA st OS s σ r1.1 σ1 ⦄ := by
   have hvm_spec : xc.tcbState = .ext .runningVM := by
     have hcode := (J.ep.at_tcb hcT hkc).st; rw [hvm] at hcode
     have h8 : sched.TS_RUNNING_VM.val = 8 := by unfold sched.TS_RUNNING_VM; rfl
@@ -2879,11 +2924,11 @@ private theorem vcpu_unbind_phaseA_vm_stage3TA
   have hint : (fl4_abi.consts.vcpu_run_stop.INTERRUPT : U64).bv = RunStop.interrupt.word := by
     unfold fl4_abi.consts.vcpu_run_stop.INTERRUPT RunStop.word; rfl
   refine WP.spec_mono (vcpu_complete_run_stage3TA J hSV R6 hCl hClVm hClFlushState hClFr hP hAK hVR hcT hint 0#u64 0#u64 0#u64) ?_
-  rintro r1 ⟨hw1, σ1, hsp_cr, J1, hSV1, R6_1, hCl1, ht1, hl1, -, hvc24_1, hvc0_1, -, hksb1, hcpu1, osk1, hbs1, hst1, hkh1⟩
+  rintro r1 ⟨hw1, σ1, hsp_cr, J1, hSV1, R6_1, hCl1, ht1, hl1, -, hvc24_1, hvc0_1, -, hksb1, hcpu1, osk1, hbs1, hst1, hkh1, fk⟩
   have hvc_ne0 : L.mem s (runVcpuA (L.mem s (wa vc 24#u64))) ≠ 0#u64 := by rw [hback]; exact hvc_nz
   refine ⟨hw1, σ1, (fl4VcpuEndRun_runningVmA hkv hkc hrc_some hvm_spec).trans hsp_cr,
     J1, hSV1, R6_1, hCl1, ht1, hl1, by rw [← hback]; exact hvc24_1 hvc_ne0, hvc0_1 vc hvc,
-    hksb1, hcpu1, osk1, hbs1, fun u hu hne => ⟨hst1 u hu hne, ?_⟩, hkh1⟩
+    hksb1, hcpu1, osk1, hbs1, fun u hu hne => ⟨hst1 u hu hne, ?_⟩, hkh1, fk⟩
   obtain ⟨x0, hku0, -, hrv0⟩ := J.j.2.1.tcb u hu
   obtain ⟨x1, hku1, -, hrv1⟩ := J1.j.2.1.tcb u hu
   obtain ⟨x1', hku1', -, -, -, hne_sp⟩ := hkh1 u hu x0 hku0
@@ -2937,7 +2982,8 @@ private theorem vcpu_unbind_phaseA_stale_stage3TA
             x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
-            (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ⦄ := by
+            (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ∧
+      FrKeepA st OS s σ r1.1 σ1 ⦄ := by
   have hnvm_spec : xc.tcbState ≠ .ext .runningVM := fun e => by
     have hcode := (J.ep.at_tcb hcT hkc).st; rw [e] at hcode
     have h8 : sched.TS_RUNNING_VM.val = 8 := by unfold sched.TS_RUNNING_VM; rfl
@@ -2946,10 +2992,10 @@ private theorem vcpu_unbind_phaseA_stale_stage3TA
     eq_of_spec_fd Fl4ProofsA64.P0.Consts.layout.tcb.RUN_VCPU.spec
   have hrun_eq : wa (L.mem s (wa vc 24#u64)) 3672#u64 = runVcpuA (L.mem s (wa vc 24#u64)) := rfl
   rw [lift_okH, bind_ok, L.write_eq, bind_ok, hrv_const, bind_ok, lift_okH, bind_ok, hrun_eq, L.write_eq, bind_ok, WP.spec_ok]
-  obtain ⟨J1, hSV1, R6_1, hCl1, hvc24_1, -, hvc0_1, -, htcb1, hksb1, hcpu1, osk1⟩ :=
+  obtain ⟨J1, hSV1, R6_1, hCl1, hvc24_1, -, hvc0_1, -, htcb1, hksb1, hcpu1, osk1, fk⟩ :=
     vcpu_clear_run_pair_stage3TA J hSV R6 hCl hvc hcT rfl hback hkv hkc
   refine ⟨Z.hw, _, fl4VcpuEndRun_staleA hkv hkc hrc_some hnvm_spec, J1, hSV1, R6_1, hCl1,
-    rfl, rfl, hvc24_1, hvc0_1 vc hvc, hksb1, hcpu1, osk1, ?_, ?_, ?_⟩
+    rfl, rfl, hvc24_1, hvc0_1 vc hvc, hksb1, hcpu1, osk1, ?_, ?_, ?_, fk⟩
   · intro u hu
     refine ⟨?_, ?_⟩
     · unfold boundA
@@ -3024,7 +3070,8 @@ private theorem vcpu_unbind_phaseA_stage3TA
             x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
-            (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ⦄ := by
+            (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu)) ∧
+      FrKeepA st OS s σ r1.1 σ1 ⦄ := by
   set caller_ptr := L.mem s (wa vc 24#u64)
   obtain ⟨xv, hkv, hvt_spec, hrc_spec⟩ := J.j.2.1.obj vc hvc
   by_cases hc0 : caller_ptr = 0#u64
@@ -3033,7 +3080,7 @@ private theorem vcpu_unbind_phaseA_stage3TA
     have hrc_none : xv.vcpuExt.runCaller = none := by rw [hrc_spec]; change optRefA caller_ptr = none; unfold optRefA; simp [hc0]
     exact ⟨Z.hw, σ, fl4VcpuEndRun_noneA hkv hrc_none, J, hSV, R6, hCl, rfl, rfl, hc0, rfl,
       rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => ⟨rfl, rfl⟩,
-      fun _ _ x hx => ⟨x, hx, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩⟩
+      fun _ _ x hx => ⟨x, hx, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩, FrKeepA.refl⟩
   · have hbn : (caller_ptr != 0#u64) = true := bne_iff_ne.mpr hc0
     rw [if_pos hbn]
     have hcT : caller_ptr ∈ Z.T := (J.vcRun.vcpu vc hvc).resolve_left hc0
@@ -3112,7 +3159,8 @@ private theorem vcpu_unbind_phaseB_stage3TA
             x'.tcbSchedContext = x1.tcbSchedContext ∧
             x'.tcbState = x1.tcbState ∧
             x'.tcbExt.tcbRunVcpu = x1.tcbExt.tcbRunVcpu ∧
-            (u = L.mem s1 vc → x'.tcbArch.tcbVcpu = none)) ⦄ := by
+            (u = L.mem s1 vc → x'.tcbArch.tcbVcpu = none)) ∧
+      FrKeepA st OS s1 σ1 res.1 σ' ⦄ := by
   have htcb_off : vcpu.TCB = 0#u64 := by simp [vcpu.TCB]
   rw [htcb_off, lift_okH, bind_ok, wa_zeroH, L.read_eq, bind_ok]
   set t_ptr := L.mem s1 vc
@@ -3123,7 +3171,7 @@ private theorem vcpu_unbind_phaseB_stage3TA
     refine ⟨Z.hw, σ1, by rw [nd_bind_oneSc (getVcpu_eqA hkv1), hvt_none]; rfl,
       J1, hSV1, R6_1, hCl1, rfl, rfl, ht0, rfl,
       fun h => absurd ht0 h, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => ⟨rfl, rfl⟩, fun u hu x1 hx1 => ?_⟩
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => ⟨rfl, rfl⟩, fun u hu x1 hx1 => ?_, FrKeepA.refl⟩
     refine ⟨x1, hx1, rfl, rfl, rfl, rfl, fun eu => ?_⟩
     exfalso; have hu0 : u ≠ 0#u64 := fun e => (J1.sr.core.tcbs u hu).ne0 (by rw [e]; rfl)
     exact hu0 (eu.trans ht0)
@@ -3151,7 +3199,7 @@ private theorem vcpu_unbind_phaseB_stage3TA
         hset_bound, bind_ok, tcb_reg_eqH, bind_ok, regs_sanitise_spsr_eqH, bind_ok,
         tcb_set_reg_eqH, bind_ok]
     rw [hspsr_idx]
-    obtain ⟨hspB, J6, hSV6, R6_6, hCl6, hvc0_6, ht3664_6, hvc24_6, htcb6, hksb6, hcpu6, osk6⟩ :=
+    obtain ⟨hspB, J6, hSV6, R6_6, hCl6, hvc0_6, ht3664_6, hvc24_6, htcb6, hksb6, hcpu6, osk6, fk⟩ :=
       vcpu_dissoc_bind_stage3TA J1' hSV1 R6_1 hCl3 hvc hvc_nz htT rfl hback1 hkv1 hkt1
     refine WP.spec_mono (vcpu_set_vm_root_if_cur_stage3TA J6 R6_6 hCl6 hClVm hVR t_ptr) ?_
     rintro ⟨sf, af⟩ ⟨hsf, hw', Jf, hClf⟩
@@ -3160,7 +3208,7 @@ private theorem vcpu_unbind_phaseB_stage3TA
       (.archObj (.vcpu { xv1 with vcpuTcb := none }))
     refine ⟨hw', σ', by rw [nd_bind_oneSc (getVcpu_eqA hkv1), hvt_some]; exact hspB,
       Jf, hSV6, R6_6.with_hw hw', hClf, rfl, rfl, hvc0_6, hvc24_6,
-      fun _ => ht3664_6, hksb6, hcpu6, osk6, ?_, ?_, ?_⟩
+      fun _ => ht3664_6, hksb6, hcpu6, osk6, ?_, ?_, ?_, fk⟩
     · intro u hu
       exact ⟨by unfold boundA; exact htcb6 u hu _ (by simp) (by simp) (Or.inr ⟨fun e => by have := congrArg UScalar.val e; simp at this, Or.inr (by simp)⟩),
              by unfold scA; exact htcb6 u hu _ (by simp) (by simp) (Or.inr ⟨fun e => by have := congrArg UScalar.val e; simp at this, Or.inr (by simp)⟩)⟩
@@ -3223,15 +3271,16 @@ theorem vcpu_unbind_stage3TA
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
             (u ≠ L.mem s (wa vc 24#u64) → x'.tcbState = x.tcbState ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu) ∧
-            (u = L.mem s vc → x'.tcbArch.tcbVcpu = none)) ⦄ := by
+            (u = L.mem s vc → x'.tcbArch.tcbVcpu = none)) ∧
+      FrKeepA st OS s σ res.1 σ' ⦄ := by
   unfold vcpu.unbind
   have hrc_off : vcpu.RUN_CALLER = 24#u64 := by simp [vcpu.RUN_CALLER]
   rw [hrc_off, lift_okH, bind_ok, L.read_eq, bind_ok]
   refine WP.spec_bind (vcpu_unbind_phaseA_stage3TA J hSV R6 hCl hClVm hClFlushState hClFr hP hAK hVR hCs h1 hvc hvc_nz) ?_
-  rintro ⟨s1, a1⟩ ⟨hw1, σ1, hspA, J1, hSV1, R6_1, hCl1, ht1, hl1, hvc24_1, hvc0_1, hksb1, hcpu1, osk1, hbs1, hst1, hkh1⟩
+  rintro ⟨s1, a1⟩ ⟨hw1, σ1, hspA, J1, hSV1, R6_1, hCl1, ht1, hl1, hvc24_1, hvc0_1, hksb1, hcpu1, osk1, hbs1, hst1, hkh1, fk1⟩
   dsimp only at J1 hSV1 R6_1 hCl1 ht1 hl1 hvc24_1 hvc0_1 hksb1 hcpu1 osk1 hbs1 hst1 hkh1 ⊢
   refine WP.spec_mono (vcpu_unbind_phaseB_stage3TA J1 hSV1 R6_1 hCl1 hClVm hClFlush hAK hVR hCs h1 hvc hvc_nz) ?_
-  rintro ⟨sf, af⟩ ⟨hw', σ', hspB, Jf, hSVf, R6_f, hClf, htf, hlf, hvc0_f, hvc24_f, ht3664_f, hksbf, hcpuf, oskf, hbsf, hstf, hkhf⟩
+  rintro ⟨sf, af⟩ ⟨hw', σ', hspB, Jf, hSVf, R6_f, hClf, htf, hlf, hvc0_f, hvc24_f, ht3664_f, hksbf, hcpuf, oskf, hbsf, hstf, hkhf, fk2⟩
   dsimp only at Jf hSVf R6_f hClf htf hlf hvc0_f hvc24_f ht3664_f hksbf hcpuf oskf hbsf hstf hkhf ⊢
   refine ⟨hw', σ', by unfold fl4VcpuUnbind; rw [nd_bind_oneSc hspA]; exact hspB,
     Jf, hSVf, R6_f, hClf, htf.trans ht1, hlf.trans hl1, hvc0_f, hvc24_f.trans hvc24_1,
@@ -3241,7 +3290,7 @@ theorem vcpu_unbind_stage3TA
       (oskf y hy).2.2.1.trans (osk1 y hy).2.2.1, (oskf y hy).2.2.2.trans (osk1 y hy).2.2.2⟩,
     fun u hu => ⟨(hbsf u hu).1.trans (hbs1 u hu).1, (hbsf u hu).2.trans (hbs1 u hu).2⟩,
     fun u hu hne => ⟨(hstf u hu).1.trans (hst1 u hu hne).1, (hstf u hu).2.trans (hst1 u hu hne).2⟩,
-    fun u hu x hx => ?_⟩
+    fun u hu x hx => ?_, fk1.trans fk2⟩
   obtain ⟨x1, hx1, -, hb1, hsc1, hne1⟩ := hkh1 u hu x hx
   obtain ⟨x', hx', hbf, hscf, hstf_sp, hrvf_sp, htvf_sp⟩ := hkhf u hu x1 hx1
   exact ⟨x', hx', hbf.trans hb1, hscf.trans hsc1,
@@ -3285,10 +3334,11 @@ theorem vcpu_finalise_stage3TA
         L.mem res.1 vc = 0#u64 ∧
         L.mem res.1 (wa vc 24#u64) = 0#u64 ∧
         L.ksb res.1 = L.ksb s ∧ L.cpu res.1 = L.cpu s ∧
-        OSKeep st OS s res.1 ⦄ := by
+        OSKeep st OS s res.1 ∧
+      FrKeepA st OS s σ res.1 σ' ⦄ := by
   unfold vcpu.finalise
   refine WP.spec_bind (vcpu_unbind_stage3TA J hSV R6 hCl hClVm hClFlush hClFlushState hClFr hP hAK hVR hCs h1 hvc hvc_nz) ?_
-  rintro ⟨s1, a1⟩ ⟨hw1, σ1, hsp, J1, hSV1, R6_1, hCl1, ht1, hl1, hvc0, hvc24, -, hksb1, hcpu1, osk1, -, -, -⟩
+  rintro ⟨s1, a1⟩ ⟨hw1, σ1, hsp, J1, hSV1, R6_1, hCl1, ht1, hl1, hvc0, hvc24, -, hksb1, hcpu1, osk1, -, -, -, fk⟩
   dsimp only at J1 hSV1 R6_1 hCl1 ht1 hl1 hvc0 hvc24 hksb1 hcpu1 osk1 ⊢
   refine WP.spec_bind (WP.spec_and (hAK.vcpu_flush a1 hw1 vc J1.j.1.ar) (hClFlush a1 σ1.machineState vc hCl1)) ?_
   rintro a2 ⟨har2, hCl2⟩
@@ -3297,9 +3347,9 @@ theorem vcpu_finalise_stage3TA
     JStage3TA.of_vcpuStepA J1 R6_1 (WritesIn.refl s1 _) (VcpuSpecStepA.refl H σ1) har2
       (fun _ _ => rfl) J1.j.2.1 J1.vcRun J1.runVcpu J1.ep.tcb J1.ep.buf
       J1.deadExt.vcpu J1.deadExt.tvcpu J1.deadExt.vcDeadRun J1.zombieNoVcpu
-  exact ⟨hw1, σ1, hsp, J2, hSV1, R6_1, hCl2, ht1, hl1, hvc0, hvc24, hksb1, hcpu1, osk1⟩
+  exact ⟨hw1, σ1, hsp, J2, hSV1, R6_1, hCl2, ht1, hl1, hvc0, hvc24, hksb1, hcpu1, osk1, fk⟩
 
-/-! ## Section 5: `vcpu.detach` on `JStage3TA` (exact `WS/handoff/s4-detach-stmt.lean` / `DelS4A.detach`) -/
+/-! ## Section 5: `vcpu.detach` on `JStage3TA` (`DelS4A.detach` plus `FrKeepA`) -/
 
 /-- `JStage3TA`-level effect of `vcpu.detach` for the TCB finaliser (`par/a64-delhooks`).
 Clears `t`'s VCPU binding (`t + 3664`), `t`'s `RUN_VCPU` (`t + 3672`), and (when `t` was bound
@@ -3309,7 +3359,7 @@ to `v₀ ≠ 0`) `v₀`'s `TCB` (`v₀ + 0`) and `RUN_CALLER` (`v₀ + 24`); pre
 and all non-VCPU/non-runner-wake TCB fields of `t`.
 
 Both internal `smp.remote_tcb_stall` calls are discharged from `[S] numNodes = 1` + `[P] hCs`. -/
-theorem vcpu_detach_stage3TA
+theorem vcpu_detach_stage3GA
     {AR : A → HwRootA → Prop} {Clock : A → Fl4SpecA64.MachineState → Prop}
     {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
@@ -3366,12 +3416,13 @@ theorem vcpu_detach_stage3TA
             x'.tcbArch.tcbVcpu = none ∧ x'.tcbExt.tcbRunVcpu = none ∧
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
-            x'.tcbState = x.tcbState) ⦄ := by
+            x'.tcbState = x.tcbState) ∧
+      FrKeepA st OS s σ res.1 σ' ⦄ := by
   let R6 : VcpuRec6A st Z OS Bf s σ :=
     ⟨hSnap, hVcSym1, hVcSym2, hVcBack, hRunBack, hVcOS, hFrOff, hUserFr, hBfSpec⟩
   unfold vcpu.detach
   refine WP.spec_bind (vcpu_cancel_run_stage3TA J hSV R6 hCl ht) ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, ha1, hsp_can, J1, hSV1, R6_1, hCl1, ht1, hl1, hrt1, -, hksb1, hcpu1, osk1, hw1, hHS1⟩
+  rintro ⟨s1, a1⟩ ⟨σ1, ha1, hsp_can, J1, hSV1, R6_1, hCl1, ht1, hl1, hrt1, -, hksb1, hcpu1, osk1, hw1, hHS1, fk1⟩
   dsimp only at ha1 J1 hSV1 R6_1 hCl1 ht1 hl1 hrt1 hksb1 hcpu1 osk1 hw1 hHS1 ⊢
   rcases ha1 with rfl
   have hv_off : layout.tcb.VCPU = ok 3664#u64 := eq_of_spec_fd Fl4ProofsA64.P0.Consts.layout.tcb.VCPU.spec
@@ -3459,7 +3510,7 @@ theorem vcpu_detach_stage3TA
     refine ⟨Z.Q, Z.R, Z.hw, σ1, hsp, J1, hSV1, R6_1.snap, R6_1.vcSym1, R6_1.vcSym2, R6_1.vcBack,
       R6_1.runBack, R6_1.userFr, hCl1, ht1, hl1, hv0, hrt1, fun h => absurd (h3664_1.symm.trans hv0) h,
       hksb1, hcpu1, osk1, fun y hy => by unfold capA; rw [(osk1 y hy).1, (osk1 y hy).2.1],
-      hBnd1, hSc1, hSt1, fun x hx => ?_⟩
+      hBnd1, hSc1, hSt1, fun x hx => ?_, fk1⟩
     obtain ⟨x1, hx1, -, hrv1, hb1, hsc1, hst1⟩ := hkh1_t x hx
     rw [hkt1] at hx1; cases hx1
     exact ⟨xt1, hkt1, htv_none, hrv1, hb1, hsc1, hst1⟩
@@ -3477,7 +3528,7 @@ theorem vcpu_detach_stage3TA
     have htv_some : xt1.tcbArch.tcbVcpu = some (specPtr v) := by
       rw [htv1_spec]; change optRefA v = some (specPtr v); unfold optRefA; simp [hv0]
     refine WP.spec_mono (vcpu_unbind_stage3TA J1 hSV1 R6_1 hCl1 hClVm hClFlush hClFlushState hClFr hP hAK hVR hCs h1 hvV hv0) ?_
-    rintro res ⟨hw', σ', hsp_ub, J2, hSV2, R6_2, hCl2, ht2, hl2, hv0_2, hv24_2, ht3664_2, hksb2, hcpu2, osk2, hbs2, hst2, hkh2⟩
+    rintro res ⟨hw', σ', hsp_ub, J2, hSV2, R6_2, hCl2, ht2, hl2, hv0_2, hv24_2, ht3664_2, hksb2, hcpu2, osk2, hbs2, hst2, hkh2, fk2⟩
     have hsp : ((), σ') ∈ (fl4VcpuDetach (specPtr t) σ).1 := by
       unfold fl4VcpuDetach
       rw [nd_bind_mem_iffH]
@@ -3495,7 +3546,7 @@ theorem vcpu_detach_stage3TA
       (hst2 t ht hrc_ne_t).2.trans hrt1, fun _ => ⟨by rw [← h3664_1]; exact hv0_2, by rw [← h3664_1]; exact hv24_2⟩,
       hksb2.trans hksb1, hcpu2.trans hcpu1, hOskF,
       fun y hy => by unfold capA; rw [(hOskF y hy).1, (hOskF y hy).2.1],
-      (hbs2 t ht).1.trans hBnd1, (hbs2 t ht).2.trans hSc1, (hst2 t ht hrc_ne_t).1.trans hSt1, fun x hx => ?_⟩
+      (hbs2 t ht).1.trans hBnd1, (hbs2 t ht).2.trans hSc1, (hst2 t ht hrc_ne_t).1.trans hSt1, fun x hx => ?_, fk1.trans fk2⟩
     obtain ⟨x1, hx1, -, hrv1, hb1, hsc1, hst1⟩ := hkh1_t x hx
     obtain ⟨x', hx', hb2, hsc2, hne2, hv2⟩ := hkh2 t ht x1 hx1
     exact ⟨x', hx', hv2 hv_t.symm, (hne2 hrc_ne_t).2.trans hrv1, hb2.trans hb1, hsc2.trans hsc1, (hne2 hrc_ne_t).1.trans hst1⟩

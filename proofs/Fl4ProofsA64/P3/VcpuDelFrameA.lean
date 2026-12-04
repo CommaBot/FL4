@@ -16,6 +16,7 @@ Provides (rebased on record edit #6 `b2265caf8`):
 No new named premise.
 -/
 import Fl4ProofsA64.P3.Stage3TA
+import Fl4ProofsA64.P3.FrAgDefA
 import Fl4ProofsA64.P3.Stage3J5A
 import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.Stage3SchedValidA
@@ -1627,4 +1628,42 @@ theorem JStage3TA.of_vcpuStepA
 end transport
 end frame
 end
+/-! ## Live frame words are off the VCPU steps' kernel words -/
+
+section frlive
+variable {S A : Type} {st : machine.Store S} [L : LawfulStore st] {ar : machine.Arch A}
+  {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+  {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} [J7FrA st J7]
+  {s s' : S} {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+
+/-- A live frame word is no VCPU word and no TCB word, and lies in a non-TCB heap object. -/
+theorem _root_.Fl4ProofsA64.P3.JStage3TA.liveOffKerA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {b : U64} (al : Aligned b) (lv : FrameWordLive st OS s b) :
+    ¬ VcW Z.V b ∧ (∀ t ∈ Z.T, ∀ o : U64, o.val < 4096 → b ≠ core.num.U64.wrapping_add t o) ∧
+    ∃ p k, H p = some k ∧ p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits := by
+  obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, lo, hi⟩ := lv
+  obtain ⟨_, Ub, -, -, -, fo, -, frub, -, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
+  have hpH : H ptr = some (.other bits.val) := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  refine ⟨fun h => vcub b h (frub u hu ptr size rights x1 x2 x3 x4 hc bits hb b al lo hi),
+    fun t ht o ho e => ?_, ptr, .other bits.val, hpH, lo, hi⟩
+  have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
+  have hft := J.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
+  have hne : t ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
+  have hd := J.ent.heap.disj t .tcb ptr (.other bits.val) htH hpH hne
+  change t.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ t.val at hd
+  have ev : (core.num.U64.wrapping_add t o).val = t.val + o.val := by
+    rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+  have := congrArg UScalar.val e; omega
+
+/-- A step writing only VCPU / TCB words, keeping the `OS` slots and the spec's user memory. -/
+theorem _root_.Fl4ProofsA64.P3.FrKeepA.kerA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (osk : OSKeep st OS s s') (um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
+    (fm : ∀ b, Aligned b → ¬ VcW Z.V b → (∀ t ∈ Z.T, ∀ o : U64, o.val < 4096 → b ≠ core.num.U64.wrapping_add t o) →
+      L.mem s' b = L.mem s b) : FrKeepA st OS s σ s' σ' :=
+  FrKeepA.of_off (fun u hu => by unfold capA; rw [(osk u hu).1, (osk u hu).2.1])
+    (fun b al lv => fm b al (J.liveOffKerA al lv).1 (J.liveOffKerA al lv).2.1) um
+
+end frlive
+
 end Fl4ProofsA64.P3.Vcpu

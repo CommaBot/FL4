@@ -147,13 +147,15 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
   {ia ie : Nat} {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {m : McState}
   {Clock : A → Fl4SpecA64.MachineState → Prop}
 
+variable {Ag : Set U64}
+
 /-- **The VCPU finaliser hook** (`DelS4A.vcpuHook` in `Stage3DelAsmA`). -/
 theorem vcpuHookA {ipa : U64} (s0 : S)
     (P : DelPlatA st ar AR Clock)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) :
     FinHookKA st .vcpu ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
       (DelRdXA st ar Z H OS ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   obtain ⟨vc, rfl⟩ : ∃ vc, c = .Vcpu vc := by
@@ -219,14 +221,14 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
     refine WP.spec_bind (vcpu_finalise_stage3TA J hSV R6 hCl
       P.del.clockVm P.del.clockVcpuFlush P.del.clockVcpuFlushState P.del.clockFr
       P.vcpuAgree P.vcpuKeeps P.vcpuVmRoot hCs P.numNodes1 hvcV hvc_nz) ?_
-    rintro ⟨s', a'⟩ ⟨hw', σ', hsp, J', hSV', R6', hCl', hts, hlmt, hvc0, hvc24, hksb, hcpu, osk⟩
+    rintro ⟨s', a'⟩ ⟨hw', σ', hsp, J', hSV', R6', hCl', hts, hlmt, hvc0, hvc24, hksb, hcpu, osk, fk⟩
     change WP.spec (ok ((capability.Cap.Null, capability.Cap.Null), s', a')) _
     rw [WP.spec_ok]
     have caps : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => osk.capA hy
     have hc' : capA st s' (cslotAddrA sl) = .Vcpu vc := (caps _ hOSx).trans hc
     have hD' : DStateA st Z.th OS s' σ' G :=
       DStateA.keepOSA (Z := { Z with G := G, Q := Q, R := R, hw := hw' }) D J' osk
-    have hX' : Std6A st Z H OS Bf s' σ' :=
+    have hX' : Std6GA st Ag Z H OS Bf s' σ' :=
       { utWin := X.utWin.keepA caps
         devWin := X.devWin.keepA caps
         vcBack := R6'.vcBack
@@ -241,7 +243,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
         coresAll := X.coresAll
         zwf := fun y hy p zt k e0 => X.zwf y hy p zt k ((caps y (D.sub y hy)).symm.trans e0)
         frOff := FrOff.ks hksb (CapInv.keepO X.frOff osk)
-        frAg := FrAgA.nilA }
+        frAg := FrAgA.keepP X.frAg fk }
     have T : TmA σ σ' := fl4VcpuUnbind_tmA _ σ ((), σ') (by rw [hsp]; exact Set.mem_singleton _)
     have hVT' : ValidMachineTimeA σ' := by
       unfold ValidMachineTimeA at hVT ⊢
@@ -258,7 +260,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
       ⟨fun _ _ h => (by rw [hc'] at h; cases h),
        fun _ _ h => (by rw [hc'] at h; cases h),
        fun _ _ => hRv⟩
-    have hWx' : DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0 s' a' σ' G :=
+    have hWx' : DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0 s' a' σ' G :=
       ⟨⟨⟨hksb.trans hcore.1, hcpu.trans hcore.2⟩,
         ⟨⟨Q, R, hw', Ac, Bf, stack, J'.mapJ7A fun _ _ => trivial, hX'⟩,
           ParentAdjA.keepOS D.lk osk hPA,

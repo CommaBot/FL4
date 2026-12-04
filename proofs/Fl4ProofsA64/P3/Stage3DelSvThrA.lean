@@ -339,21 +339,23 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {Clock : A → MachineState → Prop} {s0 : S}
   {Rd Rz : S → A → State Unit → MdbGhostA → U64 → Prop}
 
+variable {Ag : Set U64}
+
 /-- **`FinHookKA.topA` for a hook whose window carries `SchedValidA`**. -/
 theorem FinHookKA.topSvA {k : FinKindA}
     (H' : FinHookKA st k ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ) Rd Rz)
     (hS : ∀ (s : S) (a : A) (σ : State Unit) (G : MdbGhostA) (sl : CslotPtr) (c : capability.Cap) (ac : Cap),
-      DStateA st Z.th OS s σ G → DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G →
+      DStateA st Z.th OS s σ G → DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G →
       AbsSlotA Z.th sl → capA st s (cslotAddrA sl) = c → finKindA c = some k → CapEqA c ac →
       ∀ (d : Bool) (x : Cap × Cap) (σ' : State Unit), (d = true ↔ isFinalCap' ac σ) →
         (x, σ') ∈ (fl4FinaliseCap (Z := Unit) ac d σ).1 → SchedValidA σ') :
     FinHookKA st k ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) Rd Rz := by
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) Rd Rz := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hW0 := hW
   obtain ⟨⟨sc, X, sv⟩, T⟩ := hW0
@@ -368,13 +370,13 @@ theorem FinHookKA.topSvA {k : FinKindA}
 /-- **The Thread hook at `DelWTopA`**, from `finHookThreadA`. -/
 theorem finHookThreadSvA
     (H' : FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ) Rd Rz) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) Rd Rz := by
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) Rd Rz := by
   refine FinHookKA.topSvA H' ?_
   intro s a σ G sl c ac D hW hsl hc hk hac d x σ' hd hmem
   obtain ⟨t, rfl⟩ : ∃ t, c = .Thread t := by
