@@ -268,7 +268,7 @@ theorem JStage3A.prioNtfn_stepA
     · refine Or.inr (Or.inr fun o ho => ?_)
       rw [key3, if_pos c1] at ho
       cases ho
-      exact ⟨fun _ _ h => by cases h, fun _ h => by cases h⟩
+      exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
     · by_cases c2 : q = specPtr t
       · subst c2
         exact Or.inr (Or.inl ⟨y, y', hy, hy3, rfl⟩)
@@ -417,7 +417,8 @@ theorem JStage3A.prioNtfn_stepA
     refine ⟨J.ipcSorted.of_reorder (t := specPtr t) (yt := y') hy3
       (fun q z c h => ?_) (fun q w c h => ?_) (fun q hq x' h => ?_) (fun q hq x' h => ?_),
       fun hA q z k h ne => hA q z k (backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c)) ne,
-      fun q z h => ⟨z, backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), id⟩⟩
+      fun q z h => ⟨z, backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), id⟩,
+      by rw [eσ3]; exact ⟨rfl, rfl, rfl⟩⟩
     · have ne : q ≠ specPtr e := fun d => by rw [d, hk] at h; cases h
       exact ⟨z, by rw [key3, if_neg ne, if_neg c]; exact h, rfl⟩
     · have ne : q ≠ specPtr e := fun d => by rw [d, hE3] at h; cases h

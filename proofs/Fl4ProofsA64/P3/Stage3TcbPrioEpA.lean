@@ -120,7 +120,7 @@ theorem JStage3A.prioEp_stepA
     · refine Or.inr (Or.inr fun o ho => ?_)
       rw [key3, if_pos c1] at ho
       cases ho
-      exact ⟨fun _ _ h => by cases h, fun _ h => by cases h⟩
+      exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
     · by_cases c2 : q = specPtr t
       · subst c2
         exact Or.inr (Or.inl ⟨y, y', hy, hy3, rfl⟩)
@@ -282,7 +282,8 @@ theorem JStage3A.prioEp_stepA
     refine ⟨J.ipcSorted.of_reorder (t := specPtr t) (yt := y') hy3
       (fun q z c h => ?_) (fun q w c h => ?_) (fun q hq x' h => ?_) (fun q hq x' h => ?_),
       fun hA q z k h ne => hA q z k (backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c)) ne,
-      fun q z h => ⟨z, backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), id⟩⟩
+      fun q z h => ⟨z, backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), id⟩,
+      by rw [eσ3]; exact ⟨rfl, rfl, rfl⟩⟩
     · have ne : q ≠ specPtr e := fun d => by rw [d, hk] at h; cases h
       exact ⟨z, by rw [key3, if_neg ne, if_neg c]; exact h, rfl⟩
     · have ne : q ≠ specPtr e := fun d => by rw [d, hE3] at h; cases h
@@ -416,10 +417,12 @@ theorem JStage3A.prioEp_stepA
     have K1 : SIKA σ.idleThread (fun _ => False) (fun _ => False) false σ σ2 :=
       SIKA.upd hy (ObjIpcA.tcb y y'
         { fault := rfl, frame := rfl, buf := rfl, mcp := rfl, yt := rfl, caps := rfl, st := Or.inl rfl,
-          sc := Or.inl rfl })
+          sc := Or.inl rfl, vcpu := rfl })
+        (fun hr => IdleRdyA.updOtherA (fun _ _ h => by cases h) hr)
     have K2 : SIKA σ.idleThread (fun _ => False) (fun _ => False) false σ2 σ3 := by
       rw [eσ3]
       exact SIKA.upd hk2 (ObjIpcA.ep x yn fun u hu _ => (hmemn u).2 hu)
+        (fun hr => IdleRdyA.updOtherA (fun _ _ h => by cases h) hr)
     exact K1.trans K2
   have sinv : SInvXA σ3 m n :=
     K.sinv J.sinv (fun _ _ h => h) (fun h => h) (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) hns

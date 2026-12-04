@@ -74,7 +74,7 @@ theorem LoopInvA.queueC {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
             · rw [hnode] at hk'; exact hdom irq hi k ((hct _ _).1 hk')
             · rw [hk, hnode] at ho; exact hsl irq hi o b c ho hc
             · rw [hnode]; rw [hk] at ho; exact href p o b c ho hc }
-      sidle := h.sidle.congr hk hidle
+      sidle := h.sidle.congr hk hidle (by rw [show σ'.curTime = σ.curTime by rw [e]]; exact Nat.le_refl _)
       sact :=
         { f1 := fun u eu => by rw [hA] at eu; cases eu
           f2 := by rw [hk, hcur]; exact h.sact.f2 } }
@@ -344,7 +344,7 @@ theorem JSyscallA.scYieldSwitchRecA
     · exact IdleRdyA.updOtherA (fun _ _ h => by cases h) (IdleRdyA.updScA hkk rfl hr)
     rw [kiK]
     by_cases e1 : q = specPtr c0
-    · rw [if_pos e1, e1, hcK]; exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+    · rw [if_pos e1, e1, hcK]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
     rw [if_neg e1]
     by_cases e2 : q = scNameA m sc
     · rw [if_pos e2, e2, hkk]; exact .sc _ _ _ ⟨rfl, rfl, rfl, id⟩
@@ -472,7 +472,8 @@ theorem JSyscallA.scYieldSwitchRecA
       (congrArg (fun z => z.machineState.underlyingMemory) eqq)
       (congrArg (fun z => z.archState.armCurrentVcpu) eqq)
     exact PreO.trans e1 (PreO.trans e2 e3)
-  have Qk : QKeepA σ1 σq := QKeepA.ofBwd fun q o h => by
+  have Qk : QKeepA σ1 σq := QKeepA.ofBwd (D := ⟨congrArg (fun z => z.domainIndex) eqq,
+      congrArg (fun z => z.domainStartIndex) eqq, congrArg (fun z => z.domainList) eqq⟩) fun q o h => by
     rw [kqK] at h
     split at h
     · rename_i e

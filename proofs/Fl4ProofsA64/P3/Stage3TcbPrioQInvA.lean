@@ -165,7 +165,7 @@ theorem LoopInvA.queueEn {P : ObjRef → Prop} {σ σ' : State Unit} {m : McStat
             · rw [hnode] at hk'; exact hdom irq hi k ((hct _ _).1 hk')
             · rw [hk, hnode] at ho; exact hsl irq hi o b c ho hc
             · rw [hnode]; rw [hk] at ho; exact href p o b c ho hc }
-      sidle := h.sidle.congr hk hidle
+      sidle := h.sidle.congr hk hidle (by rw [show σ'.curTime = σ.curTime by rw [e]]; exact Nat.le_refl _)
       sact :=
         { f1 := fun u eu => by
             rw [hcur, hidle]
