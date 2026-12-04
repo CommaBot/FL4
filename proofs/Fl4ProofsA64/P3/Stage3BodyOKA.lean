@@ -32,23 +32,13 @@ import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3SchedSelectA
 import Fl4ProofsA64.P3.ScActivateA
 import Fl4ProofsA64.P3.ScTimeA
+import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
 open Fl4SpecA64 Fl4Spec fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3
 
 noncomputable section
-
-/-- [J] **What `timer::fire` and the exit read** at a body's end (module docstring). -/
-structure BodyExitA (σ : State Unit) : Prop where
-  /-- (G-A) The current time is bounded by the last counter observation. -/
-  validTime : ValidMachineTimeA σ
-  /-- (G-A) A current SC that is the idle SC or active has its head ready before and after the consumed time. -/
-  budget : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
-    OffReadyA σ ∧ OffOKA σ
-  /-- (G-C) With no switch pending, the current thread's state is one activation accepts. -/
-  ctAct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-    ActivateStateOKA x.tcbState
 
 /-- [J] **The body-end facts** (module docstring). -/
 structure BodyOKA (σ : State Unit) (m : McState) : Prop extends BodyExitA σ where

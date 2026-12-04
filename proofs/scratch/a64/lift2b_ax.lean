@@ -525,7 +525,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.sendIpc_push_senderA
 #print axioms Fl4ProofsA64.P3.donFpA_splitA
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendDonateA
-#print axioms Fl4ProofsA64.P3.JSyscallA.sendDonateDispA
 #print axioms Fl4ProofsA64.P3.Sched.PresR.zipWithMx_memA
 #print axioms Fl4ProofsA64.P3.Sched.setMrs_genA
 #print axioms Fl4ProofsA64.P3.Sched.makeFaultMsg_genA
@@ -668,7 +667,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_noDonPushA
 #print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonA
-#print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonDispA
 #print axioms Fl4ProofsA64.P3.JStage3A.of_schedWrD
 #print axioms Fl4ProofsA64.P3.Sched.schedTail_qnA
 #print axioms Fl4ProofsA64.P3.Sched.replyPushCalleeSc_fia

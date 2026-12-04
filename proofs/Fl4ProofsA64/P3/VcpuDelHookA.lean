@@ -1196,7 +1196,7 @@ private theorem vcpu_clear_run_pair_stage3TA
   have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
     rw [hmem_other _ (al_vc v hv 8#u64 (by decide) (by decide))
       (hdisj_vc_vc v hv 8#u64 (by decide) (Or.inr (by decide))) (hdisj_vc_t v hv 8#u64 (by decide))]
-    exact J.ownLeA R6.snap v hv)
+    exact JStage3TA.ownLeA J R6.snap v hv)
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s2) s2 := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
@@ -1473,7 +1473,7 @@ private theorem vcpu_tcb_reg_wr_stage3TA
     hEpTcb hEpBuf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
   have hSV' := SchedValidA.of_vcpuStepA hSV hHS
   have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
-    rw [hVcEq v hv 8#u64 (by decide) (by decide)]; exact J.ownLeA R6.snap v hv)
+    rw [hVcEq v hv 8#u64 (by decide) (by decide)]; exact JStage3TA.ownLeA J R6.snap v hv)
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
@@ -1931,7 +1931,7 @@ private theorem vcpu_dissoc_bind_stage3TA
   have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
     by_cases ev : v = vc
     · subst ev; rw [hmem_v8]; simp
-    · rw [hVcEq v hv 8#u64 (by decide) (by decide) (Or.inl ev)]; exact J.ownLeA R6.snap v hv)
+    · rw [hVcEq v hv 8#u64 (by decide) (by decide) (Or.inl ev)]; exact JStage3TA.ownLeA J R6.snap v hv)
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s4) s4 := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0

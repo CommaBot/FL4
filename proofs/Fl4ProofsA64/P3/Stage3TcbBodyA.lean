@@ -241,18 +241,30 @@ theorem BodyEndA.ofConsumedReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie
     (hy : σq.kheap p = some (.schedContext y k))
     (hσu : σu = updKSc σq p (.schedContext { y with scConsumed := v } k))
     (hS : ReplyShapeA σu σ3 x1) : BodyEndA σ σ3 m := by
-  have cT := congrArg (fun z => z.curTime) eqσ
-  have cL := congrArg (fun z => z.machineState.lastMachineTime) eqσ
-  have cC := congrArg (fun z => z.curThread) eqσ
-  have cS := congrArg (fun z => z.curSc) eqσ
-  have cK := congrArg (fun z => z.consumedTime) eqσ
-  have cR := congrArg (fun z => z.releaseQueue) eqσ
-  have cA := congrArg (fun z => z.schedulerAction) eqσ
-  have cH := congrArg (fun z => z.kheap) eqσ
-  simp only at cT cL cC cS cK cR cA cH
+  have cT : σq.curTime = σ.curTime := congrArg (fun z => z.curTime) eqσ
+  have cL : σq.machineState.lastMachineTime = σ.machineState.lastMachineTime :=
+    congrArg (fun z => z.machineState.lastMachineTime) eqσ
+  have cC : σq.curThread = σ.curThread := congrArg (fun z => z.curThread) eqσ
+  have cS : σq.curSc = σ.curSc := congrArg (fun z => z.curSc) eqσ
+  have cK : σq.consumedTime = σ.consumedTime := congrArg (fun z => z.consumedTime) eqσ
+  have cR : σq.releaseQueue = σ.releaseQueue := congrArg (fun z => z.releaseQueue) eqσ
+  have cA : σq.schedulerAction = σ.schedulerAction := congrArg (fun z => z.schedulerAction) eqσ
+  have cH : σq.kheap = (stUpdA σ σ.curThread x .restart).kheap := congrArg (fun z => z.kheap) eqσ
   obtain ⟨uc, e3⟩ := hS
-  subst hσu
-  subst e3
+  have hcu : σu.curThread = σ.curThread := by rw [hσu]; exact cC
+  have hku : ∀ q, σu.kheap q = Function.update σq.kheap p (some (.schedContext { y with scConsumed := v } k)) q :=
+    fun q => by rw [hσu]; rfl
+  have k3 : ∀ q, σ3.kheap q = Function.update σu.kheap σ.curThread (some (.tcb (replyTcbA x1 uc))) q := fun q => by
+    rw [e3]; show Function.update σu.kheap σu.curThread _ q = _; rw [hcu]
+  have a3 : σ3.schedulerAction = σ.schedulerAction := by
+    rw [e3]; show σu.schedulerAction = _; rw [hσu]; exact cA
+  have t3 : σ3.curTime = σ.curTime := by rw [e3]; show σu.curTime = _; rw [hσu]; exact cT
+  have l3 : σ3.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
+    rw [e3]; show σu.machineState.lastMachineTime = _; rw [hσu]; exact cL
+  have c3 : σ3.curThread = σ.curThread := by rw [e3]; exact hcu
+  have s3 : σ3.curSc = σ.curSc := by rw [e3]; show σu.curSc = _; rw [hσu]; exact cS
+  have n3 : σ3.consumedTime = σ.consumedTime := by rw [e3]; show σu.consumedTime = _; rw [hσu]; exact cK
+  have r3 : σ3.releaseQueue = σ.releaseQueue := by rw [e3]; show σu.releaseQueue = _; rw [hσu]; exact cR
   have ne1 : σ.curSc ≠ σ.curThread := fun e => by
     obtain ⟨y0, j, h0⟩ := J.curInv.sc
     rw [e, hk] at h0; cases h0
@@ -264,19 +276,18 @@ theorem BodyEndA.ofConsumedReply (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie
     rw [e, cH, hct] at hy; cases hy
   have e2 : (stUpdA σ σ.curThread x .restart).kheap p = σ.kheap p := by
     simp [stUpdA, setObjA, Function.update_of_ne hpc]
-  refine ⟨BodyOKA.ofEntry J (Or.inl cA) cT cL cC cS cK cR (fun y2 k2 h => ?_) (fun _ x' hx' => ?_), cC⟩
-  · simp only [setObjA, updKSc_kheap] at h
-    rw [Function.update_of_ne (by rw [cC]; exact ne1)] at h
+  refine ⟨BodyOKA.ofEntry J (Or.inl a3) t3 l3 c3 s3 n3 r3 (fun y2 k2 h => ?_) (fun _ x' hx' => ?_), c3⟩
+  · rw [k3, Function.update_of_ne ne1, hku] at h
     by_cases e : σ.curSc = p
     · rw [e, Function.update_self] at h
       simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
-      obtain ⟨h1, -⟩ := h
+      obtain ⟨h1, h2⟩ := h
+      subst h2
       refine ⟨y, ?_, by rw [← h1], by rw [← h1], by rw [← h1]⟩
       rw [e, ← e2, ← cH]; exact hy
-    · rw [Function.update_of_ne e] at h
-      exact ⟨y2, by rw [← e1, ← cH]; exact h, rfl, rfl, rfl⟩
-  · simp only [setObjA, updKSc_kheap] at hx'
-    rw [cC, Function.update_self] at hx'
+    · rw [Function.update_of_ne e, cH, e1] at h
+      exact ⟨y2, h, rfl, rfl, rfl⟩
+  · rw [k3, Function.update_self] at hx'
     cases hx'
     exact Or.inl rfl
 

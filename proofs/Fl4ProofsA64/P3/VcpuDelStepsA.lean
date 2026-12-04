@@ -492,7 +492,7 @@ theorem vcpu_cancel_run_stage3TA
       rw [hmem_other _ (al_vc v hv 8#u64 (by change 8 < 4096; omega) (by change 8 % 8 = 0; omega))
         (hdisj_vc_vc v hv 8#u64 (by change 8 < 4096; omega) (Or.inr (by change (8 : Nat) ≠ 24; omega)))
         (hdisj_vc_t v hv 8#u64 (by change 8 < 4096; omega))]
-      exact J.ownLeA R6.snap v hv)
+      exact JStage3TA.ownLeA J R6.snap v hv)
     have hFrOff' : FrOff st Z.Cs OS (L.ksb s2) s2 := by
       rw [hw.1]
       intro u hu ptr sz r mp ept asid va hc bits hbits
