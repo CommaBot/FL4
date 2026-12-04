@@ -11,6 +11,7 @@ Premises: [S] `h1` (`numNodes = 1`), [P] `hCs`; [P] `hDet`, the conclusion of S4
 (`handoff/s4-detach-stmt.lean`) at `(s, a, σ, t)`, verbatim. Its own premises (among them `SchedValidA σ`, G1's F8)
 are the caller's.
 -/
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.DelScStallA
 import Fl4ProofsA64.P3.TcbInvokeNtfnA
@@ -312,7 +313,7 @@ theorem JStage3TA.thrUnbind_recA
         obtain ⟨x', hx', e⟩ := q2 x hk
         exact Or.inr ⟨x', q, hx', e.trans ho, hr⟩
     exact JStage3TA.of_schedWrN (blkQ := bq) J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (s' := s2) (a' := a) (σ' := σ2) w F2.1 F2.2.1 F2.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk')
+      (s' := s2) (a' := a) (σ' := σ2) w F2.1 F2.2.1 (Sched.qk_of hc2) F2.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk')
       sq poolOff H2 scCov E2 R2 reply buf idle mcp yr inv.sinv inv.sidle rv' hvr nsw inv.sact j.1 j.2
 
 end

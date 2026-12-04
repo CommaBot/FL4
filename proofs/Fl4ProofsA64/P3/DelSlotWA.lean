@@ -388,6 +388,9 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
         exact J.vsOk
+      bufVs := by
+        rw [show L.ksb s' = L.ksb s from hk, vsT.2]
+        exact J.bufVs
       bufAl := fun t ht y h => by
         obtain ⟨x, hx, e⟩ := bT _ y h
         have h0 : y.tcbIpcBuffer = x.tcbIpcBuffer := by
@@ -420,6 +423,8 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
         (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
       curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q (QKeepA.of_slotA HS)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_slotA HS)
       j5 := j5
       j7 := j7 }
 

@@ -70,6 +70,95 @@ theorem utVsTyR_keepA (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (hk
   have hT : VsRt st (PoolSet st Pp s) ∅ Tb Lv s ⊆ utVsPtA st Pp Tb Lv s := Set.subset_union_right
   exact (h.sub.keepZ hP hT k).toRsub VsRt_sub (hr_rt (Set.empty_subset _))
 
+/-- Every reachable table of a typing is one of its tables. -/
+theorem vsReach_memA {kb : U64} {Pt : Set U64} (h : VsTyR st kb Pt ∅ Tb Lv s) {p : U64}
+    (r : VsReach st Pt ∅ Lv s p) : p ∈ Tb := by
+  induction r with
+  | hr h => exact absurd h (Set.notMem_empty _)
+  | root0 hp h1 h2 h0 h3 => exact ((h.pool _ hp _ h1 h2 h0).1 h3).1
+  | root2 hp h1 h2 h3 =>
+    refine ((h.pool _ hp _ h1 h2 fun e => ?_).2 h3).1
+    rw [e] at h3
+    exact absurd (congrArg (fun w : U64 => w.val) h3) (by simp)
+  | step r hl h1 h2 h3 ih => exact (h.desc _ ih r hl _ h1 h2 h3).1
+
+/-- (record edit #8) **Tables beyond the typed ones are not reached**: the typing closes the reachable set inside
+`Tb`, so growing `Tb` (Retype's new tables) keeps it. -/
+theorem utVsPtA_growA {Tb' : Set U64} (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (sub : Tb ⊆ Tb') :
+    utVsPtA st Pp Tb' Lv s = utVsPtA st Pp Tb Lv s := by
+  unfold utVsPtA
+  congr 1
+  ext p
+  exact ⟨fun g => ⟨vsReach_memA h g.2, g.2⟩, fun g => ⟨sub g.1, g.2⟩⟩
+
+/-- (record edit #8) **One descriptor written into the reachable tables grows the reachable set only by the new
+tables** `N` (a pool assign's root, a mapped page table): the written word `x` points into `N`, `N` is closed under its
+own table descriptors, every other reachable word is kept, and the installed pools are the same. The depths of the old
+tables agree, because both typings fix them along every path. -/
+theorem utVsPtA_wrA {Tb' : Set U64} {Lv' : U64 → Nat} {N : Set U64} {x : U64} {s' : S}
+    (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (h' : VsTyR st (L.ksb s') (PoolSet st Pp s') ∅ Tb' Lv' s')
+    (hP : PoolSet st Pp s' = PoolSet st Pp s)
+    (same : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → b ≠ x → L.mem s' b = L.mem s b)
+    (x0 : L.mem s' x ≠ 0#u64 → (L.mem s' x &&& 3#u64) = 0#u64 → L.mem s' x ∈ N)
+    (x2 : (L.mem s' x &&& 3#u64) = 2#u64 → (L.mem s' x &&& ~~~3#u64) ∈ N)
+    (x3 : (L.mem s' x &&& 3#u64) = 3#u64 → wa (L.mem s' x &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ N)
+    (cl : ∀ q ∈ N, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → (L.mem s' (wa q o) &&& 3#u64) = 3#u64 →
+      wa (L.mem s' (wa q o) &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ N) :
+    utVsPtA st Pp Tb' Lv' s' ⊆ utVsPtA st Pp Tb Lv s ∪ N := by
+  rw [hP] at h'
+  have key : ∀ q, VsReach st (PoolSet st Pp s) ∅ Lv' s' q →
+      (VsReach st (PoolSet st Pp s) ∅ Lv s q ∧ Lv' q = Lv q) ∨ q ∈ N := fun q r => by
+    induction r with
+    | hr g => exact absurd g (Set.notMem_empty _)
+    | @root0 p o hp h1 h2 h0 h3 =>
+      by_cases e : wa p o = x
+      · rw [e] at h0 h3 ⊢; exact Or.inr (x0 h0 h3)
+      have m := same _ (Or.inl ⟨p, Or.inl hp, o, h1, h2, rfl⟩) e
+      have a := (h'.pool p hp o h1 h2 h0).1 h3
+      rw [m] at h0 h3 a ⊢
+      exact Or.inl ⟨.root0 hp h1 h2 h0 h3, a.2.trans ((h.pool p hp o h1 h2 h0).1 h3).2.symm⟩
+    | @root2 p o hp h1 h2 h3 =>
+      by_cases e : wa p o = x
+      · rw [e] at h3 ⊢; exact Or.inr (x2 h3)
+      have m := same _ (Or.inl ⟨p, Or.inl hp, o, h1, h2, rfl⟩) e
+      have nz : L.mem s' (wa p o) ≠ 0#u64 := fun z => by
+        rw [z] at h3
+        exact absurd (congrArg (fun w : U64 => w.val) h3) (by simp)
+      have a := (h'.pool p hp o h1 h2 nz).2 h3
+      rw [m] at h3 nz a ⊢
+      exact Or.inl ⟨.root2 hp h1 h2 h3, a.2.trans ((h.pool p hp o h1 h2 nz).2 h3).2.symm⟩
+    | @step p o r hl h1 h2 h3 ih =>
+      rcases ih with ⟨r0, el⟩ | n
+      swap
+      · exact Or.inr (cl p n o h1 h2 h3)
+      by_cases e : wa p o = x
+      · rw [e] at h3 ⊢; exact Or.inr (x3 h3)
+      have pT := vsReach_memA h r0
+      have m := same _ (Or.inl ⟨p, Or.inr ⟨pT, r0⟩, o, h1, h2, rfl⟩) e
+      have pT' : p ∈ Tb' := vsReach_memA h' r
+      have a := (h'.desc p pT' r hl o h1 h2 h3).2
+      rw [m] at h3 a ⊢
+      have l0 : Lv p < 3 := el ▸ hl
+      exact Or.inl ⟨.step r0 l0 h1 h2 h3, by rw [a, el, (h.desc p pT r0 l0 o h1 h2 h3).2]⟩
+  rintro q (hq | ⟨-, hr⟩)
+  · rw [hP] at hq
+    exact Or.inl (Or.inl hq)
+  · rw [hP] at hr
+    rcases key q hr with ⟨r0, -⟩ | n
+    · exact Or.inl (Or.inr ⟨vsReach_memA h r0, r0⟩)
+    · exact Or.inr n
+
+/-- (record edit #8) The installed pools stay across a step keeping the ASID table. -/
+theorem poolSet_asidA (hk : L.ksb s' = L.ksb s) (k : ∀ b, AsW (L.ksb s) b → L.mem s' b = L.mem s b) :
+    PoolSet st Pp s' = PoolSet st Pp s := by
+  have e : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 →
+      L.mem s' (wa (L.ksb s') o) = L.mem s (wa (L.ksb s) o) := fun o h1 h2 h8 => by
+    rw [hk]; exact k _ ⟨o, h1, h2, h8, rfl⟩
+  ext p
+  constructor <;> rintro ⟨hp, o, h1, h2, h8, hm, hn⟩
+  · exact ⟨hp, o, h1, h2, h8, (e o h1 h2 h8).symm.trans hm, hn⟩
+  · exact ⟨hp, o, h1, h2, h8, (e o h1 h2 h8).trans hm, hn⟩
+
 /-- The installed pools only read the ASID table. -/
 theorem poolSet_keepA (hk : L.ksb s' = L.ksb s)
     (k : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b) :

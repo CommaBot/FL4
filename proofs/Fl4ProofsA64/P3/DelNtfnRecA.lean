@@ -10,6 +10,7 @@ P3 (AArch64, delete hooks W3, contract §53): **the record across the final Noti
 Premises: `H p = some .ntfn` (the cap's typing, taken as a hypothesis here); [P] `hCs` / `hmb` / `hmax` / `htu`;
 [S] `hon` (the waiters are local, as in `P3/IrqInvokeSlotsA`).
 -/
+import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelNtfnUnlinkA
 import Fl4ProofsA64.P3.DelBlkKeepA
 import Fl4ProofsA64.P3.DelRvVrA
@@ -746,7 +747,8 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
       · rw [hx] at hy; cases hy
         exact Or.inl (d q (by rw [o2, o1]; exact ho) r hr)
     have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s3)
-      (a' := a) (σ' := σ3) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk3) sq poolOff H3
+      (a' := a) (σ' := σ3) w F.1 F.2.1 (((Sched.qk_of h1).trans (Sched.qk_of h2)).trans (Sched.qk_of h3)) F.2.2
+      J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk3) sq poolOff H3
       scCov ep R3 reply buf idle mcp yr inv.1 inv.2.1 (J.tcbs ▸ rv3) hvr nsw inv.2.2 j.1 j.2
     exact ⟨σ1, σ2, σ3, Q', R', h1, h2, h3, J', J.sigW_osKeepA w, kb3, w03.2.1, F,
       fun t ht => tw s3 w03 t ht 3664#u64 (by simp) (by simp) (by simp)⟩

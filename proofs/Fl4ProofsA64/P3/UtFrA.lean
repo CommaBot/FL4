@@ -85,7 +85,8 @@ theorem UtCnStepA.qkeep {σ σ' : State Unit} (H : UtCnStepA σ σ') : QKeepA σ
   exact ⟨fun t y hy => ⟨y, hb t _ (fun _ _ e => by cases e) hy, rfl⟩,
     fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
     fun p x hp => ⟨x, hb p _ (fun _ _ e => by cases e) hp, List.Sublist.refl _⟩,
-    fun p y k hp => ⟨y, k, hb p _ (fun _ _ e => by cases e) hp, id, id⟩⟩
+    fun p y k hp => ⟨y, k, hb p _ (fun _ _ e => by cases e) hp, fun r => ⟨r, id⟩⟩,
+    fun p y hp => ⟨y, hb p _ (fun _ _ e => by cases e) hp, id⟩⟩
 
 theorem UtCnStepA.sched {σ σ' : State Unit} (H : UtCnStepA σ σ') : SchedSameA σ σ' := by
   refine ⟨fun p ko hko => ?_, H.cur, H.idle, H.csc, H.rq, H.rls⟩
@@ -329,7 +330,8 @@ theorem utFi_deadExtA (hx : x ∈ OS) {Z : XSetsA} {Rp : Set U64} {stack : U64 �
     (hv24 : ∀ v ∈ Z.V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) :
     DeadExtA st Z OS Rp stack s' σ' := by
   refine ⟨fun v hv hd y hy => ?_, fun r hr hd => h.reply r hr ((utFi_deadA F hx).1 hd), fun j q hq hd => ?_,
-    fun t htt hd => ?_, fun v hv hd => by rw [hv24 v hv]; exact h.vcDeadRun v hv ((utFi_deadA F hx).1 hd)⟩
+    fun t htt hd => ?_, fun v hv hd => by rw [hv24 v hv]; exact h.vcDeadRun v hv ((utFi_deadA F hx).1 hd),
+    fun r hr hd y hy => h.replyTcb r hr ((utFi_deadA F hx).1 hd) y (H.back hy (fun _ _ e => by cases e))⟩
   · exact h.vcpu v hv ((utFi_deadA F hx).1 hd) y (H.back hy (fun _ _ e => by cases e))
   · rw [H.asid] at hq
     exact h.asid j q hq ((utFi_deadA F hx).1 hd)

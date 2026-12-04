@@ -236,7 +236,7 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
           fun b h hbuf => J1.bufOff.page b hbuf q hq.sched (core.num.U64.wrapping_mul j 8#u64)
             (by rw [wm8_valA hj]; omega) (by rw [wm8_valA hj]; omega) (by rw [h]; rfl),
           HS2, rfl, hdp, J3, ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk31]; exact J1.sys.ent.ksw⟩, hsys⟩,
-          UtVsOkA.zeroStepA hk30 vsT.2 J.vsOk, W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po,
+          UtVsOkA.zeroStepA hk30 vsT.2 J.vsOk, bufVs_subA J.bufVs hk30 vsT.2, W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po,
           ?_, ?_, ?_, ?_, hj7, hsy⟩, rfl, rfl, rfl, rfl⟩
       · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st (fun t ht => (J1.j.1.thT t).2 ht)
           HSs ib (fun t ht => hMs2 _ (sbS t ht))) HS2 hib

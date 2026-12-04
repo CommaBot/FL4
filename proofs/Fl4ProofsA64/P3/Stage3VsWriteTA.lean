@@ -106,6 +106,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
     (ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s')
     (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
+    (bufVs' : ∀ b, BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp Tb Lv s') b)
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
@@ -402,7 +403,10 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
             exact J.deadExt.tvcpu t ht (dead _ t hd)
           vcDeadRun := fun v hv hd => by
             rw [keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)]
-            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd)
+          replyTcb := fun r hr hd x hx => by
+            obtain ⟨y, hy, k⟩ := (QKeepA.of_vsA HS).rt _ x hx
+            exact k (J.deadExt.replyTcb r hr (dead _ r hd) y hy) }
       specFree :=
         { heap := fun p h => HS.none (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [hcdt] at h; exact h) p (free _ _ hf)
@@ -455,6 +459,9 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw })
         hk rfl rfl rfl rfl rfl rfl capE
       curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
+      activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)
+      bufVs := bufVs'
       j5 := j5
       j7 := j7 }
 
