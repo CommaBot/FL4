@@ -11,7 +11,7 @@ The schedule may advance the domain (`next_domain`): the record's `domOK` at `τ
 Named premises:
 * [P] `ArRootKeepA ar AR` (`scheduleRecA`): the root writes, `set_deadline` and `send_reschedule` keep the arch
   state `AR`-related to some hardware root (`AR` is the platform's abstract relation).
-* [J] `hC` (record edit #8, item 4: the weakened `ct_not_in_q` at the post-fire record; today `JStage3A.sinv.ctQ`).
+* [J] `hC` (the weakened `ct_not_in_q` at the post-fire record, `JStage3A.sinv.ctQ` since record edit #8a).
 
 New module.
 -/

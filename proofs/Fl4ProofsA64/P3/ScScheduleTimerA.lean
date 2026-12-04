@@ -113,7 +113,8 @@ theorem set_next_interrupt_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64
     (active : scActive y = true) :
     sched.set_next_interrupt st ar s a ⦃ r => ∃ τ,
       ((), τ) ∈ (fl4SetNextInterrupt view σ).1 ∧
-      YieldQueueRelA (st := st) Z m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+      YieldQueueRelA (st := st) Z m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ∧
+      (r.1 = s ∨ ∃ v, r.1 = L.wr s (L.nodeA s layout.node.ARMED) v) ⦄ := by
   let scWord := L.mem s (scA (L.curW s))
   have cur : σ.curThread = specPtr (L.curW s) := by
     rw [← H.sched.sch.cur, H.sched.sch.core]
@@ -164,7 +165,7 @@ theorem set_next_interrupt_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64
   by_cases kept : keep
   · rw [if_pos kept] at h
     subst r
-    exact ⟨σ, by rw [abs, if_pos kept]; exact Set.mem_singleton _, H, MFrA.refl _ _ _ _⟩
+    exact ⟨σ, by rw [abs, if_pos kept]; exact Set.mem_singleton _, H, MFrA.refl _ _ _ _, Or.inl rfl⟩
   · rw [if_neg kept] at h
     obtain ⟨value, _, hw, _⟩ := h
     obtain ⟨ms, mem⟩ := setDeadline_chooseA σ d
@@ -173,7 +174,7 @@ theorem set_next_interrupt_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64
     have noRepr : layout.node.ARMED ≠ layout.node.REPROGRAM := by
       unfold layout.node.ARMED layout.node.REPROGRAM; decide
     have out := writeSchedulerTimerA base (o := layout.node.ARMED) (Or.inr rfl) value
-    refine ⟨τ, by rw [abs, if_neg kept]; exact mem, ?_, ?_⟩
+    refine ⟨τ, by rw [abs, if_neg kept]; exact mem, ?_, ?_, Or.inr ⟨value, hw⟩⟩
     · rw [hw]
       let repr : Bool :=
         if layout.node.ARMED = layout.node.REPROGRAM then decide (value ≠ 0#u64) else τ.reprogramTimer
@@ -195,6 +196,29 @@ def SilentScheduleIpiA (s : S) : Prop :=
   L.mem s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING) = 0#u64 ∧
     L.mem s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI) = 0#u64
 
+/-- A write of the local `ARMED` or `REPROGRAM` word keeps both pending-IPI words. -/
+theorem SilentScheduleIpiA.wr_timer {s : S} (H : SilentScheduleIpiA (st := st) s)
+    (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128)
+    {o : U64} (ho : o = layout.node.ARMED ∨ o = layout.node.REPROGRAM) (v : U64) :
+    SilentScheduleIpiA (st := st) (L.wr s (L.nodeA s o) v) := by
+  have ov : o.val = 80 ∨ o.val = 56 := by
+    rcases ho with rfl | rfl
+    · exact Or.inl (by simp [layout.node.ARMED])
+    · exact Or.inr (by simp [layout.node.REPROGRAM])
+  have vo := nodeAt_valSc (s := s) (c := L.cpu s) (o := o) fit cpu (by omega)
+  have keep (k : U64) (hk : k.val = 120 ∨ k.val = 128) :
+      L.mem (L.wr s (L.nodeA s o) v) (L.nodeAt s (L.cpu s) k) = L.mem s (L.nodeAt s (L.cpu s) k) := by
+    have vk := nodeAt_valSc (s := s) (c := L.cpu s) (o := k) fit cpu (by omega)
+    unfold LawfulStore.nodeA
+    apply L.mem_wr_ne
+    · unfold Aligned; omega
+    · unfold Aligned; omega
+    · omega
+  unfold SilentScheduleIpiA at H ⊢
+  rw [L.cpu_wr, nodeAt_of_ksb (L.ksb_wr _ _ _), nodeAt_of_ksb (L.ksb_wr _ _ _),
+    keep _ (Or.inl (by simp [layout.node.IPI_PENDING])), keep _ (Or.inr (by simp [layout.node.IPI_PENDING_HI]))]
+  exact H
+
 /-- The armed-deadline decision followed by reprogram-bit clearing and
 the local silent send. In the quiet branch the timer is untouched. -/
 theorem schedule_timer_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
@@ -202,8 +226,7 @@ theorem schedule_timer_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     {timer : A → Nat → DeadlineViewA} (view : State Unit → Fl4TimerView) (domains : numDomains = 1)
     (input : σ.reprogramTimer = true → ScheduleTimerInputsA (st := st) s σ view)
     (platform : σ.reprogramTimer = true → SniHypA ar timer a (L.cpu s).val)
-    (silent : ∀ s' τ, YieldQueueRelA (st := st) Z m κ s' τ → MFrA (st := st) Z m s s' σ τ →
-      SilentScheduleIpiA (st := st) s') :
+    (silent : SilentScheduleIpiA (st := st) s) :
     (do
       let cpu ← st.cur_cpu s
       let prog ← obj.node_get st s cpu layout.node.REPROGRAM
@@ -228,7 +251,7 @@ theorem schedule_timer_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
   · rw [if_pos h, cfgResultAssocA]
     obtain ⟨earliest, obs, eq, armed, x, y, n, ht, link, hs, alive⟩ := input h
     refine WP.spec_bind (set_next_interrupt_refinesA H domains (platform h) view obs eq armed ht link hs alive) ?_
-    rintro ⟨s2, a2⟩ ⟨ρ, abs, rel, frame⟩
+    rintro ⟨s2, a2⟩ ⟨ρ, abs, rel, frame, shape⟩
     simp only [uncurry_apply_pair]
     rw [← frame.wr.2.1, eq_of_spec_fd (obj.node_set.spec s2 _ _ _), bind_ok, bind_ok]
     let s3 := L.wr s2 (L.nodeA s2 layout.node.REPROGRAM) 0#u64
@@ -237,14 +260,28 @@ theorem schedule_timer_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     simp only [if_pos rfl, ne_eq, not_true_eq_false, decide_false] at out
     have hs3 : YieldQueueRelA (st := st) Z m κ s3 τ := out.1
     have fm : MFrA (st := st) Z m s s3 σ τ := frame.trans out.2 rfl rfl
-    obtain ⟨lo, hi⟩ := silent s3 τ hs3 fm
+    have cpuLt (z : S) (c : (L.cpu z) ∈ Z.Cs) (n : ∃ n, 0 < n ∧ n ≤ 128 ∧ ∀ c : U64, c ∈ Z.Cs ↔ c.val < n) :
+        (L.cpu z).val < 128 := by
+      obtain ⟨n, _, hn, cs⟩ := n
+      have := (cs _).1 c
+      omega
+    have quiet2 : SilentScheduleIpiA (st := st) s2 := by
+      change (s2 = s ∨ ∃ v, s2 = L.wr s (L.nodeA s layout.node.ARMED) v) at shape
+      rcases shape with e | ⟨v, e⟩
+      · rw [e]; exact silent
+      · rw [e]
+        exact silent.wr_timer H.sched.ksFit H.sched.toSchedSRN.ksb_al (cpuLt s H.sched.sch.cpuCs H.sched.csN)
+          (Or.inl rfl) v
+    obtain ⟨lo, hi⟩ : SilentScheduleIpiA (st := st) s3 :=
+      quiet2.wr_timer rel.sched.ksFit rel.sched.toSchedSRN.ksb_al (cpuLt s2 rel.sched.sch.cpuCs rel.sched.csN)
+        (Or.inr rfl) 0#u64
     change smp.send_pending st ar s3 a2 ⦃ _ ⦄
     rw [send_pending_silentA (ar := ar) s3 a2 lo hi, WP.spec_ok]
     refine ⟨τ, ?_, hs3, fm⟩
     rw [NonDet.when, if_pos h]
     exact mem_bindA.2 ⟨((), ρ), abs, Set.mem_singleton _⟩
   · rw [if_neg h, bind_ok]
-    obtain ⟨lo, hi⟩ := silent s σ H (MFrA.refl _ _ _ _)
+    obtain ⟨lo, hi⟩ := silent
     change smp.send_pending st ar s a ⦃ _ ⦄
     rw [send_pending_silentA (ar := ar) s a lo hi, WP.spec_ok]
     refine ⟨σ, ?_, H, MFrA.refl _ _ _ _⟩
