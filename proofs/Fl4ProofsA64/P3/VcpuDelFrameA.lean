@@ -144,9 +144,9 @@ theorem VcHdrWrA.in_vcW {V : Set U64} {b : U64} (h : VcHdrWrA V b) : VcW V b := 
 - VCPU header words (`v+0`, `v+8`, `v+24`),
 - TCB user register words (`256 ≤ K < 3328`) and VCPU link words (`K = 3664` or `K = 3672`),
 - Non-device user frame words from `OS` caps. -/
-def VcpuWrNoStA (st : machine.Store S) [L : LawfulStore st]
-    (Z : XSetsA) (OS : Set U64) (s : S) (b : U64) : Prop :=
-  VcHdrWrA Z.V b ∨
+def VcpuWrFootA (st : machine.Store S) [L : LawfulStore st]
+    (regWr : Bool) (Z : XSetsA) (OS : Set U64) (s : S) (b : U64) : Prop :=
+  (if regWr then VcW Z.V b else VcHdrWrA Z.V b) ∨
   (∃ t ∈ Z.T, ∃ K : U64, K.val % 8 = 0 ∧
     ((256 ≤ K.val ∧ K.val < 3328) ∨ K = 3664#u64 ∨ K = 3672#u64) ∧
     b = wa t K) ∨
@@ -154,6 +154,10 @@ def VcpuWrNoStA (st : machine.Store S) [L : LawfulStore st]
     capA st s y = .Frame ptr size rights false mapped ept asid va ∧
     size.bits = ok bits ∧
     Aligned b ∧ ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val)
+
+abbrev VcpuWrNoStA (st : machine.Store S) [L : LawfulStore st]
+    (Z : XSetsA) (OS : Set U64) (s : S) (b : U64) : Prop :=
+  VcpuWrFootA st false Z OS s b
 
 /-- Non-VCPU, non-context TCB fields kept by any `VcpuSpecStepA` step. -/
 structure TcbKeepFieldsA (x x' : Fl4SpecA64.Tcb) : Prop where
@@ -178,7 +182,7 @@ structure TcbKeepFieldsA (x x' : Fl4SpecA64.Tcb) : Prop where
 
 /-- Spec-side relation for a VCPU link/reg/frame step (does not alter queues, cur/idle/sc,
 action, CDT, origCaps, IRQ, domains, ASID table, time, or non-TCB/non-VCPU objects). -/
-structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
+structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) (regWr : Bool := false) : Prop where
   rq : σ'.readyQueues = σ.readyQueues
   rls : σ'.releaseQueue = σ.releaseQueue
   cur : σ'.curThread = σ.curThread
@@ -204,16 +208,17 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) : Prop where
   kh : ∀ p, σ'.kheap p = σ.kheap p ∨
     (∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ TcbKeepFieldsA x x') ∨
     (∃ v v', σ.kheap p = some (.archObj (.vcpu v)) ∧ σ'.kheap p = some (.archObj (.vcpu v')) ∧
-      v'.vcpuRegs = v.vcpuRegs ∧ v'.vcpuVppiMasked = v.vcpuVppiMasked ∧
-      v'.vcpuVgic = v.vcpuVgic ∧ v'.vcpuExt.regs = v.vcpuExt.regs ∧
-      v'.vcpuExt.runOffset = v.vcpuExt.runOffset ∧
-      v'.vcpuExt.runOutMask = v.vcpuExt.runOutMask)
+      (if regWr then True else
+        v'.vcpuRegs = v.vcpuRegs ∧ v'.vcpuVppiMasked = v.vcpuVppiMasked ∧
+        v'.vcpuVgic = v.vcpuVgic ∧ v'.vcpuExt.regs = v.vcpuExt.regs ∧
+        v'.vcpuExt.runOffset = v.vcpuExt.runOffset ∧
+        v'.vcpuExt.runOutMask = v.vcpuExt.runOutMask))
   umOff : ∀ a : Fl4SpecA64.Word,
     σ'.machineState.underlyingMemory a ≠ σ.machineState.underlyingMemory a →
     ∃ p bits, H p = some (.other bits) ∧ p.val ≤ (fl4Ptr a).val ∧ (fl4Ptr a).val < p.val + 2 ^ bits
 
 /-- (record edit #8c) A VCPU / TCB-register spec step keeps priorities, the IPC queues, the SCs and the replies. -/
-theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ') : QKeepA σ σ' := by
+theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr) : QKeepA σ σ' := by
   refine ⟨fun t y hy => ?_, fun p x' hp => ?_, fun p x' hp => ?_, fun p y k hp => ?_, fun p y hp => ?_,
     ⟨HS.domI, HS.domS, HS.domL⟩⟩
   · rcases HS.kh t with e | ⟨x, x', h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
@@ -237,11 +242,11 @@ theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : Vc
     · rw [hp] at h2; cases h2
     · rw [hp] at h2; cases h2
 
-theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) : VcpuSpecStepA H σ σ :=
+theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) (regWr : Bool := false) : VcpuSpecStepA H σ σ regWr :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
 
-theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
+theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr)
     {p : ObjRef} {o : KernelObject} (h : σ.kheap p = some o)
     (hnt : ∀ x, o ≠ .tcb x) (hnv : ∀ v, o ≠ .archObj (.vcpu v)) :
     σ'.kheap p = some o := by
@@ -250,7 +255,7 @@ theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : 
   · rw [h] at h1; exact absurd (Option.some.inj h1) (hnt x)
   · rw [h] at h1; exact absurd (Option.some.inj h1) (hnv v)
 
-theorem VcpuSpecStepA.backObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
+theorem VcpuSpecStepA.backObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr)
     {p : ObjRef} {o : KernelObject} (h : σ'.kheap p = some o)
     (hnt : ∀ x, o ≠ .tcb x) (hnv : ∀ v, o ≠ .archObj (.vcpu v)) :
     σ.kheap p = some o := by
@@ -259,7 +264,7 @@ theorem VcpuSpecStepA.backObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : 
   · rw [h] at h2; exact absurd (Option.some.inj h2) (hnt x')
   · rw [h] at h2; exact absurd (Option.some.inj h2) (hnv v')
 
-theorem VcpuSpecStepA.specCapAt {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
+theorem VcpuSpecStepA.specCapAt {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr)
     (sl : CslotPtr) : specCapAtA σ' sl = specCapAtA σ sl := by
   unfold specCapAtA
   rcases HS.kh sl.1 with e | ⟨x, x', h1, h2, hk⟩ | ⟨v, v', h1, h2, -⟩
@@ -267,7 +272,7 @@ theorem VcpuSpecStepA.specCapAt {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS 
   · rw [h1, h2]; simp only [tcbCnodeMap, hk.ctable, hk.vtable, hk.ipcfr, hk.fh, hk.th, hk.s2, hk.hv]
   · rw [h1, h2]
 
-theorem VcpuSpecStepA.none_keep {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (HS : VcpuSpecStepA H σ σ')
+theorem VcpuSpecStepA.none_keep {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr)
     {p : ObjRef} (h : σ.kheap p = none) : σ'.kheap p = none := by
   rcases HS.kh p with e | ⟨_, _, h1, -⟩ | ⟨_, _, h1, -⟩
   · rw [e]; exact h
@@ -283,7 +288,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 omit [J7PpA st J7] in
 private theorem vcpuWr_inHeapA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {b : U64} (hb : VcpuWrNoStA st Z OS s b) :
+    {regWr : Bool} {b : U64} (hb : VcpuWrFootA st regWr Z OS s b) :
     (∃ v ∈ Z.V, H v = some (.other 12) ∧ v.val ≤ b.val ∧ b.val < v.val + 4096) ∨
     (∃ t ∈ Z.T, H t = some .tcb ∧ ∃ K : U64,
       ((256 ≤ K.val ∧ K.val < 3328) ∨ K.val = 3664 ∨ K.val = 3672) ∧
@@ -291,7 +296,8 @@ private theorem vcpuWr_inHeapA
     (∃ ptr bits, H ptr = some (.other bits) ∧ ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits) := by
   obtain ⟨_, _, -, arm, -, fo, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
   rcases hb with hvc | ⟨t, ht, K, -, hK, rfl⟩ | ⟨y, hy, ptr, sz, r, mp, ept, asid, va, bits, hc, hbits, -, h1, h2⟩
-  · obtain ⟨v, hv, o, ho, -, rfl⟩ := hvc.in_vcW
+  · have hvcW : VcW Z.V b := by cases regWr <;> [exact hvc.in_vcW; exact hvc]
+    obtain ⟨v, hv, o, ho, -, rfl⟩ := hvcW
     have hH := arm.vh v hv
     have hfit := J.ent.heap.fits v _ hH
     simp only [HKind.bits, Nat.reducePow] at hfit
@@ -314,12 +320,12 @@ theorem os_off_vcpuWrA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hVcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
     (hFrOff : FrOff st Z.Cs OS (L.ksb s) s)
-    {y b : U64} (hy : y ∈ OS) (h1 : y.val ≤ b.val) (h2 : b.val < y.val + 32) :
-    ¬ VcpuWrNoStA st Z OS s b := by
+    {regWr : Bool} {y b : U64} (hy : y ∈ OS) (h1 : y.val ≤ b.val) (h2 : b.val < y.val + 32) :
+    ¬ VcpuWrFootA st regWr Z OS s b := by
   intro hw
   obtain ⟨_, _, -, arm, -, -, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
   rcases hw with hvc | ⟨t, ht, K, -, hK, rfl⟩ | ⟨u, hu, ptr, sz, r, mp, ept, asid, va, bits, hc, hbits, -, hb1, hb2⟩
-  · exact hVcOS b hvc.in_vcW ⟨y, hy, h1, h2⟩
+  · exact hVcOS b (by cases regWr <;> [exact hvc.in_vcW; exact hvc]) ⟨y, hy, h1, h2⟩
   · have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
     have hfit := J.ent.heap.fits t .tcb htH
     simp only [HKind.bits, Nat.reducePow] at hfit
@@ -344,7 +350,7 @@ theorem osKeep_of_vcpuWrA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hVcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
     (hFrOff : FrOff st Z.Cs OS (L.ksb s) s)
-    (w : WritesIn st s s' (VcpuWrNoStA st Z OS s)) : OSKeep st OS s s' := by
+    {regWr : Bool} (w : WritesIn st s s' (VcpuWrFootA st regWr Z OS s)) : OSKeep st OS s s' := by
   obtain ⟨_, _, -, arm, -, -, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
   intro y hy
   have hal := (arm.case.slot y hy).1
@@ -360,10 +366,10 @@ theorem osKeep_of_vcpuWrA
 /-- Any word in a non-TCB, non-`.other` heap object (`ep`, `ntfn`, `reply`, `sc`) is off `VcpuWrNoStA`. -/
 theorem heapObj_off_vcpuWrA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {p b : U64} {k : HKind} (hp : H p = some k)
+    {regWr : Bool} {p b : U64} {k : HKind} (hp : H p = some k)
     (hnt : k ≠ .tcb) (hno : ∀ bits, k ≠ .other bits)
     (h1 : p.val ≤ b.val) (h2 : b.val < p.val + 2 ^ k.bits) :
-    ¬ VcpuWrNoStA st Z OS s b := by
+    ¬ VcpuWrFootA st regWr Z OS s b := by
   intro hw
   rcases vcpuWr_inHeapA J hw with ⟨v, -, hvH, hv1, hv2⟩ | ⟨t, -, htH, K, hK, ev⟩ | ⟨ptr, bits, hpH, hp1, hp2⟩
   · have hne : p ≠ v := fun e => by rw [e, hvH] at hp; exact hno 12 (Option.some.inj hp).symm
@@ -383,8 +389,8 @@ theorem heapObj_off_vcpuWrA
 /-- Any TCB scheduler word (`3328 ≤ K < 3664`) is off `VcpuWrNoStA`. -/
 theorem tcbSched_off_vcpuWrA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {t K : U64} (ht : t ∈ Z.T) (h1 : 3328 ≤ K.val) (h2 : K.val < 3664) :
-    ¬ VcpuWrNoStA st Z OS s (wa t K) := by
+    {regWr : Bool} {t K : U64} (ht : t ∈ Z.T) (h1 : 3328 ≤ K.val) (h2 : K.val < 3664) :
+    ¬ VcpuWrFootA st regWr Z OS s (wa t K) := by
   intro hw
   have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
   have hfit := J.ent.heap.fits t .tcb htH
@@ -409,14 +415,15 @@ theorem tcbSched_off_vcpuWrA
 /-- Every `VcpuWrNoStA` word is completely off the kernel-state block `[ksb, ksb + 788736)`. -/
 theorem ks_off_vcpuWrA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {b : U64} (h1 : (L.ksb s).val ≤ b.val) (h2 : b.val < (L.ksb s).val + 788736) :
-    ¬ VcpuWrNoStA st Z OS s b := by
+    {regWr : Bool} {b : U64} (h1 : (L.ksb s).val ≤ b.val) (h2 : b.val < (L.ksb s).val + 788736) :
+    ¬ VcpuWrFootA st regWr Z OS s b := by
   intro hw
   obtain ⟨_, _, -, -, -, apart⟩ := J7PpA.core (st := st) _ _ _ _ _ _ J.j7
   obtain ⟨_, Ub, -, arm, -, -, -, frub, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
   have hksw := J.ent.ksw
   rcases hw with hvc | ⟨t, ht, K, -, hK, rfl⟩ | ⟨u, hu, ptr, sz, r, mp, ept, asid, va, bits, hc, hbits, hal, hb1, hb2⟩
-  · obtain ⟨v, hv, o, ho, -, rfl⟩ := hvc.in_vcW
+  · have hvcW : VcW Z.V b := by cases regWr <;> [exact hvc.in_vcW; exact hvc]
+    obtain ⟨v, hv, o, ho, -, rfl⟩ := hvcW
     have hH := arm.vh v hv
     have hfit := J.ent.heap.fits v _ hH
     change v.val + 4096 ≤ 2 ^ 64 at hfit
@@ -453,11 +460,11 @@ theorem vsr_off_vcpuWrA
     {Pt Ub' : Set U64}
     (vr : VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub' (L.ksb s) Pt)
     (hFrUb : FrUb st Ub' OS s)
-    {b : U64} (hb : VsR (L.ksb s) Pt b) :
-    ¬ VcpuWrNoStA st Z OS s b := by
+    {regWr : Bool} {b : U64} (hb : VsR (L.ksb s) Pt b) :
+    ¬ VcpuWrFootA st regWr Z OS s b := by
   intro hw
   rcases hw with hvc | ⟨t, ht, K, -, hK, rfl⟩ | ⟨u, hu, ptr, sz, r, mp, ept, asid, va, bits, hc, hbits, hal, hb1, hb2⟩
-  · exact vr.vc b hb hvc.in_vcW
+  · exact vr.vc b hb (by cases regWr <;> [exact hvc.in_vcW; exact hvc])
   · have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
     have hfit := J.ent.heap.fits t .tcb htH
     change t.val + 4096 ≤ 2 ^ 64 at hfit
@@ -479,8 +486,8 @@ theorem vsr_off_vcpuWrA
 /-- Every `VsR (L.ksb s) (utVsPtA st Pp Tb Lv s)` word is off `VcpuWrNoStA` (via `J7FrA.fr`). -/
 theorem utVs_off_vcpuWrA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {b : U64} (hb : VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b) :
-    ¬ VcpuWrNoStA st Z OS s b := by
+    {regWr : Bool} {b : U64} (hb : VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b) :
+    ¬ VcpuWrFootA st regWr Z OS s b := by
   obtain ⟨Pt, Ub, vr, -, -, -, -, frub, -, -, hut⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
   have hsub := hut Pp Tb Lv J.ent.vs
   have hbPt : VsR (L.ksb s) Pt b := by
@@ -559,7 +566,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 private theorem blkOK_of_vcpuWrNoStA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (w : WritesIn st s s' (VcpuWrNoStA st Z OS s)) :
+    {regWr : Bool} (w : WritesIn st s s' (VcpuWrFootA st regWr Z OS s)) :
     SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R ∧
     BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by
   have hsq := J.sq
@@ -709,8 +716,8 @@ private theorem blkOK_of_vcpuWrNoStA
   exact ⟨sq', ⟨Z.Q, Z.R, sq'⟩, hB', hX', hSg', hS'⟩
 
 /-- `SchedValidA` is preserved by any `VcpuSpecStepA` step. -/
-theorem SchedValidA.of_vcpuStepA {σ σ' : Fl4SpecA64.State Unit}
-    (hSV : SchedValidA σ) (HS : VcpuSpecStepA H σ σ') : SchedValidA σ' := by
+theorem SchedValidA.of_vcpuStepA {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool}
+    (hSV : SchedValidA σ) (HS : VcpuSpecStepA H σ σ' regWr) : SchedValidA σ' := by
   refine hSV.congr HS.rq HS.rls HS.act HS.cur HS.idle HS.csc
     (fun p y k h => HS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e))
     (fun t x h => ?_) (fun t x' h => ?_)
@@ -772,9 +779,9 @@ and `vcpu.unbind` `dissoc_bind` in one shot). -/
 theorem JStage3TA.of_vcpuStepA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (R6 : VcpuRec6A st Z OS Bf s σ)
-    {hw' : HwRootA}
-    (w : WritesIn st s s' (VcpuWrNoStA st Z OS s))
-    (HS : VcpuSpecStepA H σ σ')
+    {hw' : HwRootA} {regWr : Bool}
+    (w : WritesIn st s s' (VcpuWrFootA st regWr Z OS s))
+    (HS : VcpuSpecStepA H σ σ' regWr)
     (har : AR a' hw')
     (hUtVs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b)
     (hVcCore : VcpuCoreA (L := L) { Z with hw := hw' } s' σ')
