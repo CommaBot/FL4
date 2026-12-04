@@ -59,3 +59,15 @@ run_cmd do
 #print axioms Fl4ProofsA64.P3.JSyscallA.faultNoDonRelA
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveDispA
 #print axioms Fl4ProofsA64.P3.JSyscallA.replyFaultDispA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendBlockDispA
+#print axioms Fl4ProofsA64.P3.DispScope4A.invSpecA
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofStopA
+#print axioms Fl4ProofsA64.P3.Sched.BodyEndA.ofBlkFaultA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultRecvA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultDonateA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultNullA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultBlockA
+#print axioms Fl4ProofsA64.P3.JSyscallA.deliverFaultA
+#print axioms Fl4ProofsA64.P3.userException_recFA
+#print axioms Fl4ProofsA64.P3.vmFault_recFA
+#print axioms Fl4ProofsA64.P3.unknownSyscall_recFA

@@ -75,6 +75,36 @@ theorem Sched.BodyEndA.ofBlkSendA {J5 J7 : JSlotA S}
       have := (schedulable_partsA hs).1 (blkTcbA { xc with tcbState := .restart } e pl) (by simp [updK_kheap])
       simp [runnable, blkTcbA] at this
 
+/-- **The blocked-caller shape from a faulted caller**: the caller's TCB write (its fault) and its blocking on an
+endpoint end in `BodyEndA`. -/
+theorem Sched.BodyEndA.ofBlkFaultA {J5 J7 : JSlotA S}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x1 : Tcb} {t e : ObjRef} (ht : σ.curThread = t) {x : Endpoint} (hk : σ.kheap e = some (.endpoint x))
+    (pl : SenderPayload) : BodyEndA σ (blkSendA (updK σ t (.tcb x1)) t e x x1 pl) m := by
+  subst ht
+  have ne : σ.curSc ≠ σ.curThread := fun h => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    obtain ⟨x, hx, -⟩ := J.curInv.tcb
+    rw [h, hx] at h0; cases h0
+  have nee : σ.curSc ≠ e := fun h => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [h, hk] at h0; cases h0
+  unfold blkSendA
+  refine ⟨BodyOKA.ofEntry J ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun y' k h => ?_) (fun h => ?_), ?_⟩
+  all_goals first
+    | (unfold stsAct; split_ifs <;> first | exact Or.inl rfl | exact Or.inr rfl)
+    | (unfold stsAct; split_ifs <;> rfl)
+    | skip
+  · simp only [updK_kheap, stsAct_kheap, Function.update_of_ne nee, Function.update_of_ne ne] at h
+    exact ⟨y', h, rfl, rfl, rfl⟩
+  · unfold stsAct at h
+    split_ifs at h with hc
+    · cases h
+    · exfalso
+      refine hc ⟨rfl, h, fun hs => ?_⟩
+      have := (schedulable_partsA hs).1 (blkTcbA x1 e pl) (by simp [updK_kheap])
+      simp [runnable, blkTcbA] at this
+
 set_option maxHeartbeats 2000000 in
 /-- **Blocking send or call with no receiver waiting, at a syscall entry** (module docstring). -/
 theorem JSyscallA.sendBlockA
@@ -195,6 +225,7 @@ theorem JSyscallA.faultBlockA
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hc : CanBlockA false x) :
     ∃ σ2 s2, ((), σ2) ∈ (handleFault (Z := Unit) σ.curThread f σ).1 ∧
       faults.handle_fault st ar s a (L.curW s) fe = ok (s2, a) ∧
+      Sched.BodyEndA σ σ2 m ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -319,7 +350,10 @@ theorem JSyscallA.faultBlockA
     cases hz
     rw [hs] at hr
     exact absurd hr (by decide)
-  refine ⟨σ2, s2, hsp, hp2, Q, Rl, ?_⟩
+  have hend : Sched.BodyEndA σ σ2 m := by
+    rw [hσ2, hσ1]
+    exact Sched.BodyEndA.ofBlkFaultA J ct hk _
+  refine ⟨σ2, s2, hsp, hp2, hend, Q, Rl, ?_⟩
   exact J.faultTailA hA hPl hCs h1 hky hp2 (wI.mono fun _ => Or.inl) K rfl (B.specSched hkt hk1) hz
     (fun h => B.qblk h hkt hk1 hq1) (fun _ _ => by rw [B.machine] <;> rfl) sr2 E2
     (fun K13 => J.toJStage3A.reply_ipcXA wF htZ K13) J.deadExt.reply wk
