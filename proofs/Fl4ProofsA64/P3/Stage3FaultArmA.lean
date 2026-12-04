@@ -774,7 +774,7 @@ theorem JSyscallA.faultNullA
   have userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 := J.sys.ent.user.ksb wN.1
   refine ⟨σ2, s2, hspec, hp2, Q, Rl, ?_⟩
   exact J.toJStage3A.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz
-    ((QKeepA.upd hkx (QObjA.ofTcb (y := x2) rfl)).trans (QKeepA.of_kheap (by rw [hσ2, stsAct_kheap]; rfl)))
+    ((QKeepA.upd hkx (QObjA.ofTcb (y := x2) rfl)).trans (QKeepA.of_kheap (by rw [hσ2, stsAct_kheap]; rfl) (by rw [hσ2]; exact ⟨by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl, by unfold stsAct updK; split_ifs <;> rfl⟩)))
     (by rw [hσ2]; unfold stsAct; split_ifs <;> rfl) (fun _ _ => rfl) (BlkOK.bxi P1.2.2.1) P1.1 P1.2.1 userOK j7 sr2 E2
     ntfn (J.reply_ipcA wI0 K) K.ipcKeep (J.tw_ipcA wI) sinv
     (K.sidle J.sidle notM) (J.runVcpu_ipcA wI K E2 hMv) (J.blkQ_ipcA K E2 wk after) sv

@@ -145,7 +145,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     rcases J.ko.1 q k hq ne with g' | g' <;> omega
   have offW : ∀ b : U64, Aligned b → ¬ (b = tA ∨ b = cA) → L.mem s' b = L.mem s b := fun b hb n => hw.mem_eq hb n
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (inKs b hb))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKs b hb)))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have tcbK : ∀ t ∈ Z.T, ∀ b : U64, Aligned b → t.val ≤ b.val → b.val < t.val + 4096 → L.mem s' b = L.mem s b := by
     intro t ht b hb h1 h2
@@ -219,7 +219,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     (fun t ht K hK => by
       rcases hK with rfl | rfl <;> exact tK t ht _ (by simp) (by simp))
   have J2 := JT.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
-    (utWin := K6.1) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
+    (utWin := K6.1) (devWin := J.devWin.keepA (fun u hu => osk.capA hu)) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
     (userFr := K6.2.2.2.2) (bfSpec := J.bfSpec)
     (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((osk.capA (J.j5.2.1 y hy)).symm.trans h))
     (symL := Y2)

@@ -14,6 +14,7 @@ Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`). New t
 -/
 import Fl4ProofsA64.P3.UtApRstA
 import Fl4ProofsA64.P3.UtRtRecTopA
+import Fl4ProofsA64.P3.UtRtDomA
 
 open Aeneas Aeneas.Std Result
 
@@ -191,6 +192,7 @@ theorem utRt_recRstA
   obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
   rw [← eτ] at vcS
   exact ⟨vmem, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
+    (utRt_domA J2 hx hc h1' h2 w ((utRtBody_globA hr').domk.trans Hτ.domk))
     (bufVs_subA J2.bufVs KSc.hks hVs)⟩
 
 set_option maxHeartbeats 4000000 in

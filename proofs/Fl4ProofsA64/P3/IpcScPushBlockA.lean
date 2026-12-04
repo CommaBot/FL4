@@ -305,5 +305,19 @@ theorem pushFrameAfterBlockA {σ post : State Unit} {T C : Set U64} {stack : U64
       obtain ⟨y, hy, _⟩ := HE.reply q hq
       exact pushBlockedStackReplyA hkf hkr keep linked (specPtr q) y hy x hx)
 
+set_option maxHeartbeats 300000 in
+/-- The caller's SC word after the block, for a caller whose TCB names the SC (the callee not mentioned). -/
+theorem pushAfterBlockScWordFA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
+    {post : State Unit} (H : SchedSRA st Z m κ s post)
+    {f sc : U64} (hf : f ∈ Z.T) (h0 : sc ≠ 0#u64)
+    (hni : NotIdleScA m (scNameA m sc)) {xf : Tcb}
+    (hkf : post.kheap (specPtr f) = some (.tcb xf)) (hSCf : xf.tcbSchedContext = some (scNameA m sc)) :
+    L.mem s (scA f) = sc := by
+  obtain ⟨yf, hyf, ef⟩ := H.sch.tcb f hf
+  have eqf := congrArg Tcb.tcbSchedContext (KernelObject.tcb.inj (Option.some.inj (hyf.symm.trans hkf)))
+  clear H hkf hyf
+  have hsc : optScA m sc = some (scNameA m sc) := by rw [optScA, if_neg h0]; rfl
+  exact optScA_eq_of (ef.symm.trans (eqf.trans (hSCf.trans hsc.symm))) fun e => hni.1 (Option.some.inj (hsc.symm.trans e))
+
 end
 end Fl4ProofsA64.P3.Endp

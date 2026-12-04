@@ -1311,6 +1311,7 @@ import Fl4ProofsA64.P3.ScActivateA
 import Fl4ProofsA64.P3.ScArchSwA
 import Fl4ProofsA64.P3.ScDeadlineA
 import Fl4ProofsA64.P3.ScDomainA
+import Fl4ProofsA64.P3.ScDomainChooseA
 import Fl4ProofsA64.P3.ScSchedCtxA
 import Fl4ProofsA64.P3.ScFinishVcpuA
 import Fl4ProofsA64.P3.ScAwakenA
@@ -1838,6 +1839,7 @@ import Fl4ProofsA64.P3.UtRtResetCrtA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.UtRtSchedA
 import Fl4ProofsA64.P3.UtRtFrameA
+import Fl4ProofsA64.P3.UtRtDomA
 import Fl4ProofsA64.P3.UtRtKeptA
 import Fl4ProofsA64.P3.UtRtRdA
 import Fl4ProofsA64.P3.UtFullIpcA
@@ -1916,6 +1918,10 @@ import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3SendNoblockA
 import Fl4ProofsA64.P3.Stage3ReplyDetachedA
+import Fl4ProofsA64.P3.Stage3ReplyKeepSpecA
+import Fl4ProofsA64.P3.Stage3ReplyLiveKeepA
+import Fl4ProofsA64.P3.Stage3ReplyRemQA
+import Fl4ProofsA64.P3.Stage3ReplyArmA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
 import Fl4ProofsA64.P3.Stage3IpcGlueUA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA
@@ -1929,6 +1935,8 @@ import Fl4ProofsA64.P3.Stage3SendNarrowA
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
 import Fl4ProofsA64.P3.Stage3SendDonateKeepA
 import Fl4ProofsA64.P3.Stage3SendDonateArmA
+import Fl4ProofsA64.P3.Stage3SendNoDonKeepA
+import Fl4ProofsA64.P3.Stage3SendNoDonArmA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
 import Fl4ProofsA64.P3.Stage3SendFaultValidA
 import Fl4ProofsA64.P3.EpSendTmoBA

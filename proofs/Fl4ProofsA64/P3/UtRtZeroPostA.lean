@@ -271,21 +271,13 @@ theorem utRt_zeroPostA
     rw [et] at o
     exact ⟨_, _, o, rfl, rfl⟩
   · obtain ⟨g, j, hj, rfl⟩ := h
-    rcases g with g | g
-    · have et : t = .archObject .vspaceObj := by
-        rw [g] at htt
-        simpa [objTypeOfA, archDataToObjType, eq_comm] using htt
-      have o := newObj (by rw [et]; simp) j hj
-      rw [et] at o
-      rw [ite_eq_left g]
-      exact ⟨_, o, rfl⟩
-    · have et : t = .archObject .pageTableObj := by
-        rw [g] at htt
-        simpa [objTypeOfA, archDataToObjType, eq_comm] using htt
-      have o := newObj (by rw [et]; simp) j hj
-      rw [et] at o
-      rw [ite_eq_right (by omega)]
-      exact ⟨_, o, rfl⟩
+    have et : t = .archObject .vspaceObj := by
+      rw [g] at htt
+      simpa [objTypeOfA, archDataToObjType, eq_comm] using htt
+    have o := newObj (by rw [et]; simp) j hj
+    rw [et] at o
+    rw [ite_eq_left g]
+    exact ⟨_, o, rfl⟩
   · obtain ⟨g, j, hj, rfl⟩ := h
     have et : t = .archObject (.ext .stage2VSpaceObj) := by
       rw [g] at htt

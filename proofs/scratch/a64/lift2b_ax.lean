@@ -599,7 +599,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.faultPushStA
 #print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_qsA
 #print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_stepA
-#print axioms Fl4ProofsA64.P3.Sched.schedTail_qkA
 #print axioms Fl4ProofsA64.P3.qk_chargeA
 #print axioms Fl4ProofsA64.P3.JStage3A.of_schedWrXS
 #print axioms Fl4ProofsA64.P3.mem_specInsA
@@ -652,3 +651,29 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.SIKXA.headFaultA
 #print axioms Fl4ProofsA64.P3.Sched.charge_budget_noSendFrA
 #print axioms Fl4ProofsA64.P3.JStage3A.chargeNoSendA
+-- live Reply sibling (executor 13)
+#print axioms Fl4ProofsA64.P3.Sched.RepSubA.of_sik
+#print axioms Fl4ProofsA64.P3.Sched.scWithReply_memA
+#print axioms Fl4ProofsA64.P3.Sched.replyRemove_keepA
+#print axioms Fl4ProofsA64.P3.Sched.postpone_postqA
+#print axioms Fl4ProofsA64.P3.SInvXA.postq
+#print axioms Fl4ProofsA64.P3.Sched.replyLive_midA
+#print axioms Fl4ProofsA64.P3.Sched.replyLive_specKeepA
+#print axioms Fl4ProofsA64.P3.Sched.epRel_runningA
+#print axioms Fl4ProofsA64.P3.Sched.do_reply_transfer_keepA
+#print axioms Fl4ProofsA64.P3.Endp.replyRemoveThenUnblockQA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_replyA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveDispA
+#print axioms Fl4ProofsA64.P3.Endp.reply_push_calleeScFpA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_pushNoDon_fpA
+#print axioms Fl4ProofsA64.P3.Sched.replyPush_calleeScA
+#print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_noDonPushA
+#print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonA
+#print axioms Fl4ProofsA64.P3.JSyscallA.sendNoDonDispA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_schedWrD
+#print axioms Fl4ProofsA64.P3.Sched.schedTail_qnA
+#print axioms Fl4ProofsA64.P3.Sched.replyPushCalleeSc_fia
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.acrossSchedA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.scheduleRecFA

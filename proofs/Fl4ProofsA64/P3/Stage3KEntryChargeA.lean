@@ -61,6 +61,15 @@ theorem tcbSchedAction_anyMemA (f : ObjRef → List ObjRef → List ObjRef) (t :
   refine ⟨d, pr, ?_⟩
   rw [er, ← eq]
 
+instance (p : ObjRef) : QInst (getScRefillReady (Z := Unit) p) :=
+  ⟨fun s x hx => by rw [← getScRefillReady_eqPres p s x hx]; exact QKeepA.refl _⟩
+instance (p : ObjRef) (u : Ticks) : QInst (fl4GetScRefillSufficient (Z := Unit) p u) :=
+  ⟨fun s x hx => by
+    have h : PresR (@Eq (State Unit)) (fl4GetScRefillSufficient (Z := Unit) p u) := by
+      unfold fl4GetScRefillSufficient; eqpres
+    rw [← h s x hx]; exact QKeepA.refl _⟩
+instance (p t : ObjRef) : QInst (entryRequeueA p t) := ⟨by unfold entryRequeueA; qpres⟩
+
 /-- **The queue shape of `entryRequeueA p t`** for the owner `t` of `p` in no ready queue: append (the ready queues gain
 at most `t`, the release queue is kept) or postpone (the ready queues keep only others, the release queue gains at most
 `t`). The heap and the scheduler globals are kept. -/
@@ -177,6 +186,8 @@ structure ChargeShapeA (σ τ : State Unit) : Prop where
         ∀ u ∈ τ.releaseQueue, u ∈ σ.releaseQueue ∨ u = σ.curThread)))
   /-- (record edit #8b) A ready `idle_sc_ptr` head stays ready. -/
   rdy : IdleRdyA σ → IdleRdyA τ
+  /-- (record edit #8b-B1) The domain schedule is kept. -/
+  dom : DomKeepA σ τ
 
 /-- **The shape of the charge's spec steps** (module docstring). -/
 theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
@@ -187,7 +198,7 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
   obtain ⟨y, n, hy, hS, hR⟩ := hS
   rcases hS with ⟨hsch, σ3, hreq, hres⟩ | ⟨-, rfl⟩
   swap
-  · exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩, fun g => hR g⟩
+  · exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩, fun g => hR g, ⟨rfl, rfl, rfl⟩⟩
   have hp : ∀ z k, (updKSc σ σ.curSc (.schedContext y n)).kheap σ.curSc = some (.schedContext z k) →
       z.scTcb = some σ.curThread := by
     intro z k hz
@@ -200,12 +211,20 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
     (.schedContext y n) with consumedTime := 0 }) hp hnq (by rw [hreq]; exact Set.mem_singleton _)
   have hmem : ((), τ) ∈ (reschedReprogA σ3).1 := by
     rw [hres]; exact Set.mem_singleton _
+  have hmem0 := hmem
   unfold reschedReprogA at hmem
   obtain ⟨⟨u4, σ4⟩, h4, h5⟩ := mem_bindA.1 hmem
   obtain ⟨hQ, ha4⟩ := rescheduleRequired_memA h4
   have eτ : τ = { σ4 with reprogramTimer := true } :=
     (Prod.mk.inj (show (((), τ) : Unit × State Unit) = ((), { σ4 with reprogramTimer := true }) from h5)).2
   subst eτ
+  have Q3 : QKeepA { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 } σ3 :=
+    (inferInstance : QInst (entryRequeueA σ.curSc σ.curThread)).pres _ _ (by rw [hreq]; exact Set.mem_singleton _)
+  have Q4 : QKeepA σ3 { σ4 with reprogramTimer := true } :=
+    (show PresR QKeepA reschedReprogA by unfold reschedReprogA; qpres) σ3 _ hmem0
+  have hD : DomKeepA σ { σ4 with reprogramTimer := true } :=
+    (⟨rfl, rfl, rfl⟩ : DomKeepA σ { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 }).trans
+      (Q3.dom.trans Q4.dom)
   have hQ1 : σ4 = { σ3 with readyQueues := σ4.readyQueues, schedulerAction := σ4.schedulerAction } := hQ.1
   have k4 : σ4.kheap = σ3.kheap := by rw [hQ1]
   have c4 : σ4.curThread = σ3.curThread := by rw [hQ1]
@@ -226,7 +245,7 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
       have h' : σ4.kheap idleScPtr = some (.schedContext z k) := h
       rwa [k4, hk3] at h')
   refine ⟨c4.trans hc3, i4.trans hi3, s4.trans hcs3, n4.trans hn3, ⟨y, n, k4.trans hk3⟩, Or.inr ⟨ha4,
-    act.ofKh (k4.trans hk3), nrel, ?_, ?_⟩, rdy⟩
+    act.ofKh (k4.trans hk3), nrel, ?_, ?_⟩, rdy, hD⟩
   · obtain ⟨x, hx, hr⟩ := run
     exact ⟨x, by show σ4.kheap σ.curThread = _; rw [k4, hk3]; exact hx, hr⟩
   · rcases hq3 with ⟨hr, hq⟩ | ⟨hq, hr⟩
@@ -488,7 +507,8 @@ theorem qk_chargeA {σ τ : State Unit} (KS : ScChargeKeepA σ τ) (SH : ChargeS
   refine ⟨fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), rfl⟩,
     fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), List.Sublist.refl _⟩,
     fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), List.Sublist.refl _⟩,
-    fun q z k h => ?_, fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), id⟩⟩
+    fun q z k h => ?_, fun q z h => ⟨z, other q _ h (fun _ _ e => by cases e), id⟩,
+    SH.dom⟩
   obtain ⟨z0, h0⟩ := FR.2.1 q z k h
   obtain ⟨z', hz', hrep, -, -, hrm, -⟩ := KS.1 q z0 k h0
   rw [h] at hz'
@@ -717,7 +737,8 @@ theorem ChargeShapeA.consumedA {σ τ1 τ : State Unit} (S : ChargeShapeA σ τ1
     · rw [Function.update_of_ne e] at h
       exact g z j h
   obtain ⟨y, n, hkh⟩ := S.kh
-  refine ⟨S.cur, S.idle, S.csc, S.irq, ⟨y', n', ?_⟩, ?_, fun g => rdy (S.rdy g)⟩
+  refine ⟨S.cur, S.idle, S.csc, S.irq, ⟨y', n', ?_⟩, ?_, fun g => rdy (S.rdy g),
+    ⟨S.dom.index, S.dom.start, S.dom.table⟩⟩
   · simp only [updKSc_kheap] at hkh ⊢
     rw [hkh, Function.update_idem]
   · rcases S.q with h | ⟨h1, act, nrel, ⟨x, hx, hr⟩, h5⟩

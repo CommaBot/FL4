@@ -622,7 +622,7 @@ theorem utRt_j7SplitA {Z Z0 : XSetsA} {G' : MdbGhostA} {Tn Cn Vn : Set U64}
   s1 r h := by
     rcases h with h | ⟨t, j, hj, e⟩
     · exact Or.inl ⟨s1' h, off r (Or.inr (Or.inl h))⟩
-    · exact Or.inr ⟨j, hj, Or.inl ⟨t, e⟩⟩
+    · exact Or.inr ⟨j, hj, Or.inl ⟨Or.inl t, e⟩⟩
   t2 r h := Or.inl ⟨t2 h, off r (Or.inr (Or.inr (Or.inl h)))⟩
   x r h := by
     rcases h with h | ⟨t, j, hj, e⟩

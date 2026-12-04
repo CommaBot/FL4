@@ -582,7 +582,7 @@ theorem JSyscallA.of_setFaultA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     · obtain ⟨y, hy, hs, hsc, -⟩ := kB _ x' e1
       exact sc _ (J.schedValid.blk u y c hy (hs ▸ e2) (hsc.symm.trans e3))
   exact JStage3A.of_stepFinA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) J.toJStage3A wS HS SSz
-    ((QKeepA.upd hk (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap (by rw [hσ1]; rfl))) rfl
+    ((QKeepA.upd hk (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap (by rw [hσ1]; rfl) (by rw [hσ1]; exact ⟨rfl, rfl, rfl⟩))) rfl
     (fun _ _ => rfl) (BlkOK.bxi blk.1) R1.sys R1.sym userOK j7 sr ep ntfn reply bufCover bufAl idleNoFault mcp yieldRel
     LI.sinv LI.sidle runVcpu blkQ sv
 

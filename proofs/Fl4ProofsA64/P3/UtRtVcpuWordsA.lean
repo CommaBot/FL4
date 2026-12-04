@@ -31,14 +31,14 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 /-- The snapshot words of a new VCPU (record edit #6, `VcpuStateSnapA`): `VPPI_MASKED`, `RUN_OFFSET` and
 `RUN_OUT_MASK` are zero, and register word `i` is register `i` of `fl4_vcpu_init default_vcpu`. -/
 def UtVcRegsW (m : U64 → U64) (b : U64) : Prop :=
-  (∀ K : U64, K = 16#u64 ∨ K = 32#u64 ∨ K = 40#u64 → m (wa b K) = 0#u64) ∧
+  (∀ K : U64, K = 16#u64 ∨ K = 32#u64 ∨ K = 40#u64 ∨ K = 8#u64 → m (wa b K) = 0#u64) ∧
     ∀ i < 64, (m (wa b ⟨BitVec.ofNat 64 (64 + 8 * i)⟩)).bv = fl4VcpuRegGet (fl4VcpuInit defaultVcpu) i
 
 theorem UtVcRegsW.congr {m m' : U64 → U64} {b : U64}
     (h : ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → m' (wa b o) = m (wa b o)) (r : UtVcRegsW m b) :
     UtVcRegsW m' b := by
   refine ⟨fun K hK => ?_, fun i hi => ?_⟩
-  · have k : K.val < 4096 ∧ K.val % 8 = 0 := by rcases hK with rfl | rfl | rfl <;> simp
+  · have k : K.val < 4096 ∧ K.val % 8 = 0 := by rcases hK with rfl | rfl | rfl | rfl <;> simp
     rw [h K k.1 k.2]; exact r.1 K hK
   · obtain ⟨o1, o2⟩ := snapOffA i hi
     rw [h _ o1 o2]; exact r.2 i hi
@@ -79,10 +79,11 @@ theorem ut_createVcpuObjA (s : S) (a : A) (nt base us : U64) (dev : Bool) (hn : 
   refine (WP.spec_ok _).2 ⟨rfl, rfl, wp, ?_, ?_, ⟨fun K hK => ?_, hregs⟩⟩
   · exact hh 0 (Or.inl rfl)
   · exact hh 24 (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
-  · rcases hK with rfl | rfl | rfl
+  · rcases hK with rfl | rfl | rfl | rfl
     · exact hh 16 (Or.inr (Or.inr (Or.inl rfl)))
     · exact hh 32 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
     · exact hh 40 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+    · exact hh 8 (Or.inr (Or.inl rfl))
 
 /-- Every window's `TCB` and `RUN_CALLER` words are zero, and its snapshot words are a new VCPU's. -/
 def UtVcpuZW (st : machine.Store S) [L : LawfulStore st] (aligned z : U64) (len : Nat) (s : S) : Prop :=

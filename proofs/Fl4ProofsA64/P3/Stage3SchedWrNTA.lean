@@ -159,6 +159,17 @@ theorem JStage3TA.asid_offStepNA {b : U64} (h1 : (L.ksb s).val + 772352 ≤ b.va
     have := J.ipc_ksA hw
     omega
 
+/-- (record edit #8b-B1) A domain-schedule word is not written (widened write set). -/
+theorem JStage3TA.dom_offStepNA {b : U64} (hd : DomW (L.ksb s) b) :
+    ¬ SchedStepNWA (st := st) N E Rp Z m σ s b := by
+  intro hw
+  rcases hw with hw | hw
+  · exact J.dom_offStepA hd hw
+  · have hksz : ksSizeA = 788736 := rfl
+    have := J.ipc_ksA hw
+    unfold DomW at hd
+    omega
+
 /-- `OSKeep` across a scheduler step that may write IPC objects. -/
 theorem JStage3TA.osKeep_stepNA {s' : S} (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) :
     OSKeep st OS s s' := by
@@ -520,6 +531,7 @@ theorem JStage3TA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      domOK := J.domOK.keepS J.sr.toSchedSRN Qk.dom hk hc (fun b hb hd => w.mem_eq hb fun h => h.elim (J.dom_offStepNA hd) (XO.dom b hd))
       bufVs := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_ (hXvs b hb)
@@ -589,7 +601,7 @@ theorem JStage3TA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       Bf stack κ n J5 J7 s' a' σ' m  :=
   JStage3TA.of_schedWrX J (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
-      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
+      fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h⟩
     (fun _ _ h => h) bufAl
     (w.mono fun _ h => Or.inl h) HS SSz Qk (fun x _ => by rw [hum]) har hcurOf ent sq poolOff sr scCov ep ntfn reply
     bufCover idleNoFault mcp yieldRel sinv sidle runVcpu hvr noSwitch sact (blkQ := blkQ) j5 j7

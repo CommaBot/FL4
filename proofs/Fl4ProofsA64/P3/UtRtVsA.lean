@@ -31,9 +31,10 @@ set_option maxRecDepth 100000
 /-- The bases of a creation's window. -/
 def utBasesA (aligned z : U64) (win : Nat) : Set U64 := {p | ∃ j < win, p = bjA aligned z j}
 
-/-- The new Stage-1 tables and roots. -/
+/-- The new Stage-1 roots. A retyped page table (type 11) is *not* in `Z.S1` until it is mapped
+(record edit #8b-C item 15), so `ARMPageTable_Map` applies to it. -/
 def utS1NewA (nt aligned z : U64) (win : Nat) : Set U64 :=
-  {p | (nt.val = 8 ∨ nt.val = 11) ∧ p ∈ utBasesA aligned z win}
+  {p | nt.val = 8 ∧ p ∈ utBasesA aligned z win}
 
 /-- The new Stage-2 roots. -/
 def utXNewA (nt aligned z : U64) (win : Nat) : Set U64 := {p | nt.val = 13 ∧ p ∈ utBasesA aligned z win}
@@ -163,7 +164,7 @@ theorem utRt_vsGrowA (W : UtWinZA nt aligned z win)
     obtain ⟨-, -, hal⟩ := utBase_inA W hn.2
     have d : 4096 ∣ 2 ^ z.val := by
       rw [show (4096 : Nat) = 2 ^ 12 by norm_num]
-      exact Nat.pow_dvd_pow 2 (W.pg hn.1)
+      exact Nat.pow_dvd_pow 2 (W.pg (Or.inl hn.1))
     have e : utLvNewA Lv nt aligned z win p = if nt.val = 8 then 0 else 1 := ite_eq_left hn
     refine ⟨fun y hy e' => baseW p hn.2 (by rw [e']; exact oY2 y hy), by rw [e]; split <;> omega,
       d.trans (Nat.dvd_of_mod_eq_zero hal), ?_⟩
@@ -180,7 +181,7 @@ theorem utRt_vsGrowA (W : UtWinZA nt aligned z win)
     · obtain ⟨-, e, h1, h2⟩ := utBase_bigA W (Or.inr hy.1) hy.2
       rintro (g | g)
       · exact win_notOld _ (by rw [e]; exact h1) (by rw [e]; exact h2) (oS1 _ g)
-      · rcases g.1 with g' | g' <;> rw [hy.1] at g' <;> omega
+      · have g' := g.1; rw [hy.1] at g'; omega
   · have old : q ∈ S2PgE X T2 → q ∉ VsPtA Pp (S1 ∪ utS1NewA nt aligned z win) (Y ∪ utYNewA nt aligned z win) ∧
         q ∉ Y ∪ utYNewA nt aligned z win := by
       intro g
@@ -207,7 +208,7 @@ theorem utRt_vsGrowA (W : UtWinZA nt aligned z win)
         · obtain ⟨-, e, h1, h2⟩ := utBase_bigA W (Or.inl hr.1) hr.2
           exact win_notOld _ (by rw [e]; exact h1) (by rw [e]; exact h2)
       have noS : q ∉ utS1NewA nt aligned z win := fun g => by
-        rcases g.1 with g' | g' <;> rw [hr.1] at g' <;> omega
+        have g' := g.1; rw [hr.1] at g'; omega
       have noY : q ∉ utYNewA nt aligned z win := fun g => by
         have := g.1; rw [hr.1] at this; omega
       refine ⟨?_, ?_⟩
@@ -238,7 +239,7 @@ theorem utRt_vsGrowA (W : UtWinZA nt aligned z win)
     · rintro (h | (h | h) | ⟨y', (hy' | hy'), e⟩)
       · exact baseW y hy.2 (oPp y h)
       · exact baseW y hy.2 (oS1 y h)
-      · rcases h.1 with g | g <;> rw [hy.1] at g <;> omega
+      · have g := h.1; rw [hy.1] at g; omega
       · exact baseW y hy.2 (by rw [e]; exact oY2 y' hy')
       · have a := (utBase_bigA W (Or.inr hy.1) hy.2).1
         obtain ⟨b, e', -, -⟩ := utBase_bigA W (Or.inr hy'.1) hy'.2
@@ -272,7 +273,7 @@ theorem utRt_pmlA {Z Z' : XSetsA} {s s' : S}
   rcases hcap y hy p mp asid h with ⟨y0, hy0, h0⟩ | ⟨h8, hb⟩
   · obtain ⟨a, b⟩ := old y0 hy0 p mp asid h0
     exact ⟨Or.inl a, (ite_eq_right (hfresh p a)).trans b⟩
-  · have hn : p ∈ utS1NewA nt aligned z win := ⟨Or.inl h8, hb⟩
+  · have hn : p ∈ utS1NewA nt aligned z win := ⟨h8, hb⟩
     exact ⟨Or.inr hn, (ite_eq_left hn).trans (ite_eq_left h8)⟩
 
 /-- **`Stage2CoreA` after the creation.** -/

@@ -107,7 +107,10 @@ theorem JStage3A.omega_offStepA {b : U64} (hΩ : b ∈ H.omega)
   rcases stepW_casesA J.sr.toSchedSRN hw with h | h | ⟨t, ht, h1, h2, -⟩
   · obtain ⟨c, hc, z, hz, hin⟩ := J.scFoot_heapA h
     exact hsc c ⟨z, hz⟩ hin
-  · rcases h with ⟨h1, h2⟩ | h
+  · have h' : ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + 224) ∨
+        ((L.ksb s).val + 223488 ≤ b.val ∧ b.val < (L.ksb s).val + 772352) := by
+      unfold SKsA at h; omega
+    rcases h' with ⟨h1, h2⟩ | h
     · refine hg ⟨BitVec.ofNat 64 (b.val - (L.ksb s).val)⟩ ?_ ?_
       all_goals
         have e : (⟨BitVec.ofNat 64 (b.val - (L.ksb s).val)⟩ : U64).val = b.val - (L.ksb s).val := by
@@ -127,6 +130,24 @@ theorem JStage3A.vsr_offStepA {Pt Ub : Set U64}
     (hna : ¬ AsW (L.ksb s) b) : ¬ SchedStepWA (st := st) Z m σ s b :=
   J.omega_offStepA (vr.om b h) (vr.sc b h) (vr.ks b h)
 
+/-- (record edit #8b-B1) An `OS` slot word is off the domain-schedule words. -/
+theorem JStage3A.os_domA {y b : U64} (hy : y ∈ OS) (h1 : y.val ≤ b.val) (h2 : b.val < y.val + 32)
+    (hd : DomW (L.ksb s) b) : False := by
+  obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit
+  exact J.sys.sysl.ly.kslo o ho y hy (by rw [eo]; exact ⟨h1, h2⟩)
+
+/-- (record edit #8b-B1) **A cap-slot word is off the domain-schedule words**. -/
+theorem JStage3A.capw_domA {b : U64} (hc : W7.CapW H.tcbs {b | InOS OS b} ∅ b) (hd : DomW (L.ksb s) b) : False := by
+  obtain ⟨Q, R', q⟩ := J.sys.ent.bxi.1
+  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+  rcases hc with ⟨t, ht, K, hK, e⟩ | ⟨⟨y, hy, y1, y2⟩, -⟩
+  · have ev : b.val = t.val + K.val := by rw [e]; exact field_val (q.tcbs t ht) (K := K) (by omega)
+    have := J.sr.tcb_ks (show t ∈ Z.T by rw [← J.tcbs]; exact ht)
+    unfold DomW at hd
+    unfold ksSizeA at this
+    omega
+  · exact J.os_domA hy y1 y2 hd
+
 /-- **An `OS` slot word is not written.** -/
 theorem JStage3A.os_offStepA {b : U64} (hb : Aligned b) (h : InOS OS b) : ¬ SchedStepWA (st := st) Z m σ s b := by
   intro hw
@@ -138,7 +159,10 @@ theorem JStage3A.os_offStepA {b : U64} (hb : Aligned b) (h : InOS OS b) : ¬ Sch
   · obtain ⟨c, hc, z, hz, c1, c2⟩ := J.scFoot_heapA h
     have := J.ap.sca y hy c ⟨z, hz⟩
     omega
-  · rcases h with ⟨h1, h2⟩ | h
+  · have h' : ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + 224) ∨
+        ((L.ksb s).val + 223488 ≤ b.val ∧ b.val < (L.ksb s).val + 772352) := by
+      unfold SKsA at h; omega
+    rcases h' with ⟨h1, h2⟩ | h
     · have e : (⟨BitVec.ofNat 64 (b.val - (L.ksb s).val)⟩ : U64).val = b.val - (L.ksb s).val := by
         show (BitVec.ofNat 64 _).toNat = _
         rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
@@ -272,6 +296,19 @@ theorem JStage3A.asid_offStepA {b : U64} (h1 : (L.ksb s).val + 772352 ≤ b.val)
   · have := J.sr.tcb_ks ht
     omega
 
+/-- (record edit #8b-B1) A domain-schedule word is not written. -/
+theorem JStage3A.dom_offStepA {b : U64} (hd : DomW (L.ksb s) b) : ¬ SchedStepWA (st := st) Z m σ s b := by
+  intro hw
+  have hksz : ksSizeA = 788736 := rfl
+  unfold DomW at hd
+  rcases stepW_casesA J.sr.toSchedSRN hw with h | h | ⟨t, ht, t1, t2, -⟩
+  · obtain ⟨c, hc, x, n', hx, ha⟩ := h
+    have := (J.sr.scp.out c hc x n' hx _ ha).2
+    omega
+  · unfold SKsA at h; omega
+  · have := J.sr.tcb_ks ht
+    omega
+
 end off
 
 /-- The footprint reads `Z`'s scheduler ghosts and the state's block base and core only. -/
@@ -300,14 +337,15 @@ theorem footA_schedA {Z : XSetsA} {Q : U64 → U64 → List U64} {Rl : U64 → L
     | ext _ hb => exact .ext _ hb
 
 set_option maxHeartbeats 1000000 in
-/-- **`JStage3A` across a scheduler step** (module docstring). -/
-theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **`JStage3A` across a scheduler step that may advance the domain schedule**: `of_schedWr` with the queue relation
+without its `dom` field and `domOK` at the new state as a hypothesis. -/
+theorem JStage3A.of_schedWrD {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
-    (w : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
+    (w : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepN σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
@@ -328,7 +366,8 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (symL : SymL st H Z.Cs s')
     (schedValid : SchedValidA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
+    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
+    (hdom : Sched.NdOKA (st := st) s' σ') :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
   have hk := w.1
@@ -649,6 +688,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         unfold UtVsOkA
         rw [show L.ksb s' = L.ksb s from hk, e]
         exact J.vsOk
+      domOK := hdom
       bufVs := by
         have e := (utVsPt_keepA J.sys.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_
@@ -696,6 +736,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         unfold capA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]
       schedValid := schedValid
       utWin := J.utWin.keepA capE
+      devWin := J.devWin.keepA capE
       vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => by
           have h0 := vcw v hv 0#u64 (Or.inl (by simp))
           rwa [wa_zeroVcA] at h0) (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) J.vcBack
@@ -709,10 +750,46 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone
-      ipcSorted := J.ipcSorted.of_q Qk
-      activeReplyScs := J.activeReplyScs.of_q Qk
+      ipcSorted := J.ipcSorted.of_sub Qk.prio Qk.ep Qk.ntfn
+      activeReplyScs := J.activeReplyScs.of_keep Qk.sc
       j5 := j5
       j7 := j7 }
+
+set_option maxHeartbeats 1000000 in
+/-- **`JStage3A` across a scheduler step** (module docstring). -/
+theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
+    {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
+    (w : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
+    (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
+    (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
+    (poolOff : PoolOff st H Z.Cs OS s')
+    (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
+    (scCov : ScCovA Z.C m σ')
+    (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (bufCover : BufCover st Z.T Bf s' σ')
+    (idleNoFault : IdleNoFaultA m σ')
+    (mcp : McpRelA Z.T (L.mem s') σ')
+    (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
+    (sinv : SInvXA σ' m n)
+    (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
+    (symL : SymL st H Z.Cs s')
+    (schedValid : SchedValidA σ')
+    (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
+    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+      Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
+  JStage3A.of_schedWrD J w HS SSz Qk.toN hum har hcurOf bufAl sys sq poolOff sr scCov ep ntfn reply bufCover idleNoFault
+    mcp yieldRel sinv sidle runVcpu blkQ symL schedValid j5 j7
+    (J.domOK.keepS J.sr.toSchedSRN Qk.dom w.1 w.2.1 (fun b hb hd => w.mem_eq hb (J.dom_offStepA hd)))
 
 end
 
