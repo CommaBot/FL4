@@ -29,7 +29,8 @@ noncomputable section
 
 /-- The TCB fields the three invariants read. -/
 def TcbEqLA (x y : Tcb) : Prop :=
-  y.tcbState = x.tcbState ∧ y.tcbSchedContext = x.tcbSchedContext ∧ tcbCnodeMap y = tcbCnodeMap x
+  y.tcbState = x.tcbState ∧ y.tcbSchedContext = x.tcbSchedContext ∧ tcbCnodeMap y = tcbCnodeMap x ∧
+    y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
 
 /-- The SC fields the three invariants read (a non-empty refill list stays non-empty). -/
 def ScEqLA (x y : SchedContext) : Prop :=
@@ -56,7 +57,8 @@ theorem RefObjA.trans {a b c : Option KernelObject} (h1 : RefObjA a b) (h2 : Ref
   | tcb x y h =>
     cases h2 with
     | same => exact .tcb _ _ h
-    | tcb _ z h' => exact .tcb _ _ ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.trans h.2.2⟩
+    | tcb _ z h' =>
+      exact .tcb _ _ ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, h'.2.2.2.trans h.2.2.2⟩
   | sc x y k h =>
     cases h2 with
     | same => exact .sc _ _ _ h
@@ -75,7 +77,7 @@ theorem RefObjA.trans {a b c : Option KernelObject} (h1 : RefObjA a b) (h2 : Ref
 theorem RefObjA.tcbF {a b : Option KernelObject} (h : RefObjA a b) {x : Tcb} (e : a = some (.tcb x)) :
     ∃ y, b = some (.tcb y) ∧ TcbEqLA x y := by
   cases h with
-  | same => exact ⟨x, e, rfl, rfl, rfl⟩
+  | same => exact ⟨x, e, rfl, rfl, rfl, rfl⟩
   | ntfn => cases e
   | tcb x' y h => cases e; exact ⟨y, rfl, h⟩
   | sc => cases e
@@ -85,7 +87,7 @@ theorem RefObjA.tcbF {a b : Option KernelObject} (h : RefObjA a b) {x : Tcb} (e 
 theorem RefObjA.tcbB {a b : Option KernelObject} (h : RefObjA a b) {y : Tcb} (e : b = some (.tcb y)) :
     ∃ x, a = some (.tcb x) ∧ TcbEqLA x y := by
   cases h with
-  | same => exact ⟨y, e, rfl, rfl, rfl⟩
+  | same => exact ⟨y, e, rfl, rfl, rfl, rfl⟩
   | ntfn => cases e
   | tcb x y' h => cases e; exact ⟨x, rfl, h⟩
   | sc => cases e
@@ -112,14 +114,32 @@ theorem RefObjA.scB {a b : Option KernelObject} (h : RefObjA a b) {y : SchedCont
   | ep => cases e
   | reply => cases e
 
-/-- Only notifications and refill lists change (and the timer flag). -/
-def RefK (σ σ' : State Unit) : Prop :=
-  σ' = { σ with kheap := σ'.kheap, reprogramTimer := σ'.reprogramTimer } ∧ ∀ p, RefObjA (σ.kheap p) (σ'.kheap p)
+/-- (record edit #8b) `idle_sc_ptr`'s head refill is ready. -/
+def IdleRdyA (σ : State Unit) : Prop :=
+  ∀ y n, σ.kheap idleScPtr = some (.schedContext y n) → (refillHd y).rTime ≤ σ.curTime
 
-theorem RefK.refl (σ : State Unit) : RefK σ σ := ⟨rfl, fun _ => .same _⟩
+/-- An update of an object that leaves an SC with an unready head nowhere new at `idle_sc_ptr`. -/
+theorem IdleRdyA.updA {σ : State Unit} (h : IdleRdyA σ) (p : ObjRef) (o : KernelObject)
+    (ho : p = idleScPtr → ∀ y n, o = .schedContext y n → (refillHd y).rTime ≤ σ.curTime) :
+    IdleRdyA { σ with kheap := Function.update σ.kheap p (some o) } := fun y n g => by
+  change Function.update σ.kheap p (some o) idleScPtr = _ at g
+  change (refillHd y).rTime ≤ σ.curTime
+  by_cases e : idleScPtr = p
+  · rw [e, Function.update_self] at g
+    exact ho e.symm y n (Option.some.inj g)
+  · rw [Function.update_of_ne e] at g
+    exact h y n g
+
+/-- Only notifications and refill lists change (and the timer flag); (record edit #8b) a ready `idle_sc_ptr` head
+stays ready. -/
+def RefK (σ σ' : State Unit) : Prop :=
+  σ' = { σ with kheap := σ'.kheap, reprogramTimer := σ'.reprogramTimer } ∧ (∀ p, RefObjA (σ.kheap p) (σ'.kheap p)) ∧
+    (IdleRdyA σ → IdleRdyA σ')
+
+theorem RefK.refl (σ : State Unit) : RefK σ σ := ⟨rfl, fun _ => .same _, id⟩
 
 theorem RefK.trans {σ1 σ2 σ3 : State Unit} (h1 : RefK σ1 σ2) (h2 : RefK σ2 σ3) : RefK σ1 σ3 := by
-  refine ⟨?_, fun p => (h1.2 p).trans (h2.2 p)⟩
+  refine ⟨?_, fun p => (h1.2.1 p).trans (h2.2.1 p), fun g => h2.2.2 (h1.2.2 g)⟩
   have a := h1.1
   have b := h2.1
   rw [a] at b
@@ -198,20 +218,23 @@ theorem eqPres_mem {α β : Type} {m : NonDet (State Unit) α} (h : PresR (@Eq (
 /-! ## The refill check -/
 
 theorem RefK.updSc {σ : State Unit} {p : ObjRef} {y y' : SchedContext} {n : Nat}
-    (hk : σ.kheap p = some (.schedContext y n)) (h : ScEqLA y y') :
+    (hk : σ.kheap p = some (.schedContext y n)) (h : ScEqLA y y')
+    (hr : (refillHd y).rTime ≤ σ.curTime → (refillHd y').rTime ≤ σ.curTime) :
     RefK σ { σ with kheap := Function.update σ.kheap p (some (.schedContext y' n)) } := by
-  refine ⟨rfl, fun q => ?_⟩
+  refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun ep z k e => by
+    cases e; exact hr (g y n (by rw [← ep]; exact hk))⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.schedContext y' n)) q)
   by_cases e : q = p
   · subst e; rw [Function.update_self, hk]; exact .sc _ _ _ h
   · rw [Function.update_of_ne e]; exact .same _
 
-theorem updateRefillHd_refK (p : ObjRef) (f : Refill → Refill) : PresR RefK (updateRefillHd (Z := Unit) p f) := by
-  intro σ r hr
+theorem updateRefillHd_refK (p : ObjRef) (f : Refill → Refill) {σ : State Unit}
+    (hf : ∀ x : Refill, x.rTime ≤ σ.curTime → (f x).rTime ≤ σ.curTime) {r : Unit × State Unit}
+    (hr : r ∈ (updateRefillHd (Z := Unit) p f σ).1) : RefK σ r.2 := by
   unfold updateRefillHd at hr
   obtain ⟨y, n, hk, e⟩ := updateSchedContext_memA p _ hr
   rw [e]
-  exact RefK.updSc hk ⟨rfl, rfl, rfl, fun _ => List.cons_ne_nil _ _⟩
+  exact RefK.updSc hk ⟨rfl, rfl, rfl, fun _ => List.cons_ne_nil _ _⟩ (hf _)
 
 /-- Popping the head and rewriting the new head keeps a non-empty refill list (it ends non-empty). -/
 theorem mergeOverlappingRefills_refK (p : ObjRef) : PresR RefK (mergeOverlappingRefills (Z := Unit) p) := by
@@ -240,7 +263,25 @@ theorem mergeOverlappingRefills_refK (p : ObjRef) : PresR RefK (mergeOverlapping
   rw [e2]
   simp only [Function.update_idem]
   rw [← hy]
-  exact RefK.updSc hk ⟨rfl, rfl, rfl, fun _ => List.cons_ne_nil _ _⟩
+  have ehv : hd.1 = refillHd y := by
+    by_cases ne : y.scRefills = []
+    · exfalso
+      have rn : readRefillHead (Z := Unit) p σ = none := by
+        show Option.bind (readSchedContext p σ) (fun sc => Option.bind (Fl4Spec.Lookup.oassert (sc.scRefills ≠ []) σ)
+          (fun _ => Fl4Spec.Lookup.oreturn (refillHd sc) σ)) = _
+        rw [Sched.readSchedContext_eqA hk]
+        simp [Fl4Spec.Lookup.oassert, ne, Fl4Spec.Lookup.ofail]
+      have g := hhd
+      simp [getRefillHead, Fl4Spec.NonDet.getsThe, rn, Fl4Spec.NonDet.assertOpt, Fl4Spec.NonDet.fail] at g
+    · have g := hhd
+      rw [Sched.getRefillHead_eqA hk ne] at g
+      exact congrArg Prod.fst g
+  have ex1 : x.1 = hd.1 := by
+    have t : x = (hd.1, u.2) := hx
+    rw [t]
+  refine RefK.updSc hk ⟨rfl, rfl, rfl, fun _ => List.cons_ne_nil _ _⟩ (fun g => ?_)
+  show x.1.rTime ≤ σ.curTime
+  rw [ex1, ehv]; exact g
 
 theorem refillHeadOverlappingLoop_refK (p : ObjRef) :
     PresR RefK (refillHeadOverlappingLoop (Z := Unit) p) := by
@@ -256,9 +297,15 @@ theorem refillUnblockCheck_refK (p : ObjRef) : PresR RefK (refillUnblockCheck (Z
   · unfold isRoundRobin
     exact PresR.bind (getSchedContext_eqPres p) (fun _ => PresR.pure _)
   refine PresR.when ?_
-  refine PresR.bind (PresR.gets _) (fun _ => PresR.bind (updateRefillHd_refK _ _) (fun _ => ?_))
-  refine PresR.bind (PresR.modify _ (fun σ => ⟨rfl, fun _ => .same _⟩))
-    (fun _ => refillHeadOverlappingLoop_refK p)
+  intro σ r hr
+  obtain ⟨ct, hct, hr⟩ := eqPres_mem (PresR.gets _) hr
+  have ect : ct = σ.curTime := congrArg Prod.fst (show (ct, σ) = (σ.curTime, σ) from hct)
+  obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
+  have R1 : RefK σ u.2 := updateRefillHd_refK _ _ (fun _ _ => by rw [ect]; exact BitVec.le_refl _) hu
+  have rest : PresR RefK (NonDet.modify (fun s : State Unit => { s with reprogramTimer := true }) >>= fun _ =>
+      refillHeadOverlappingLoop (Z := Unit) p) :=
+    PresR.bind (PresR.modify _ (fun σ => ⟨rfl, fun _ => .same _, id⟩)) (fun _ => refillHeadOverlappingLoop_refK p)
+  exact R1.trans (rest u.2 r hr)
 
 theorem ifCondRefillUnblockCheck_refK (o : Option ObjRef) (a b : Option Bool) :
     PresR RefK (ifCondRefillUnblockCheck (Z := Unit) o a b) := by
@@ -430,39 +477,40 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
   have hrls : σ'.releaseQueue = σ.releaseQueue := by rw [e]
   have hact : σ'.schedulerAction = σ.schedulerAction := by rw [e]
   have hnode : σ'.interruptIrqNode = σ.interruptIrqNode := by rw [e]
+  have htime : σ'.curTime = σ.curTime := by rw [e]
   have tcbF : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ TcbEqLA x y :=
-    fun p x hp => (R.2 p).tcbF hp
+    fun p x hp => (R.2.1 p).tcbF hp
   have scF : ∀ p y k, σ.kheap p = some (.schedContext y k) →
-      ∃ y', σ'.kheap p = some (.schedContext y' k) ∧ ScEqLA y y' := fun p y k hp => (R.2 p).scF hp
+      ∃ y', σ'.kheap p = some (.schedContext y' k) ∧ ScEqLA y y' := fun p y k hp => (R.2.1 p).scF hp
   have scB : ∀ p y' k, σ'.kheap p = some (.schedContext y' k) → ∃ y, σ.kheap p = some (.schedContext y k) ∧
-      ScEqLA y y' := fun p y' k hp => (R.2 p).scB hp
+      ScEqLA y y' := fun p y' k hp => (R.2.1 p).scB hp
   have hct : ∀ k p, capTableAt k p σ' ↔ capTableAt k p σ := fun k p => by
-    have hR := R.2 p
+    have hR := R.2.1 p
     unfold capTableAt
     generalize σ.kheap p = a at hR ⊢
     generalize σ'.kheap p = b at hR ⊢
     cases hR <;> simp
   have capB : ∀ p o' b c, σ'.kheap p = some o' → capOf o' b = some c →
       ∃ o, σ.kheap p = some o ∧ capOf o b = some c := fun p o' b c hp hc => by
-    have hR := R.2 p
+    have hR := R.2.1 p
     rw [hp] at hR
     generalize e : σ.kheap p = a at hR
     cases hR with
     | same => exact ⟨o', rfl, hc⟩
     | ntfn => cases hc
-    | tcb x y h => exact ⟨_, rfl, by simpa [capOf, h.2.2] using hc⟩
+    | tcb x y h => exact ⟨_, rfl, by simpa [capOf, h.2.2.1] using hc⟩
     | sc => cases hc
     | ep => cases hc
     | reply => cases hc
   have specCap : ∀ sl, specCapAtA σ' sl = specCapAtA σ sl := fun sl => by
-    have hR := R.2 sl.1
+    have hR := R.2.1 sl.1
     unfold specCapAtA
     generalize σ.kheap sl.1 = a at hR ⊢
     generalize σ'.kheap sl.1 = b at hR ⊢
     cases hR with
     | same => rfl
     | ntfn => rfl
-    | tcb x y h => simp only [h.2.2]
+    | tcb x y h => simp only [h.2.2.1]
     | sc => rfl
     | ep => rfl
     | reply => rfl
@@ -480,7 +528,7 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
             obtain ⟨y, hy, e⟩ := tcbF _ _ hx
             exact ⟨y, by rw [hidle]; exact hy, e.1.trans hs⟩
           onlyIdle := fun t y hy hs => by
-            obtain ⟨x, hx, e⟩ := (R.2 t).tcbB hy
+            obtain ⟨x, hx, e⟩ := (R.2.1 t).tcbB hy
             exact S.onlyIdle t x hx (e.1.symm.trans hs)
           idleSc := by
             obtain ⟨x, y, k, h1, h2, h3, h4⟩ := S.idleSc
@@ -531,7 +579,24 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
             obtain ⟨y0, hy0, e⟩ := scB p y k hy
             rw [e.1, hidle] at he
             exact h.sidle.f5 p y0 k hy0 he
-          f6 := h.sidle.f6.of_eq specCap }
+          f6 := h.sidle.f6.of_eq specCap
+          f7 := fun y k hy => by
+            obtain ⟨y0, hy0, e⟩ := scB _ y k hy
+            have a := h.sidle.f7 y0 k hy0
+            refine ⟨?_, R.2.2 (fun z j g => (h.sidle.f7 z j g).2) y k hy⟩
+            have a1 := a.1
+            unfold scActive at a1 ⊢
+            rw [e.2.2.1]; exact a1
+          idleSlot := fun c hc => by
+            obtain ⟨x, hx, -⟩ := h.sidle.f3 c hc
+            obtain ⟨y, hy, e⟩ := tcbF _ _ hx
+            exact (idleVtKeepA hx hy (Option.some.inj (show some y.tcbVtable = some x.tcbVtable from
+              congrFun e.2.2.1 (tcbCnodeIndex 1))) e.2.2.2 (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).1
+          idleBound := fun c hc => by
+            obtain ⟨x, hx, -⟩ := h.sidle.f3 c hc
+            obtain ⟨y, hy, e⟩ := tcbF _ _ hx
+            exact (idleVtKeepA hx hy (Option.some.inj (show some y.tcbVtable = some x.tcbVtable from
+              congrFun e.2.2.1 (tcbCnodeIndex 1))) e.2.2.2 (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)).2 }
       sact :=
         { f1 := fun u eu => by
             rw [hact] at eu; rw [hcur, hidle]; exact h.sact.f1 u eu
@@ -619,7 +684,7 @@ theorem LoopInvA.queueE {P : ObjRef → Prop} {σ σ' : State Unit} {m : McState
             · rw [hnode] at hk'; exact hdom irq hi k ((hct _ _).1 hk')
             · rw [hk, hnode] at ho; exact hsl irq hi o b c ho hc
             · rw [hnode]; rw [hk] at ho; exact href p o b c ho hc }
-      sidle := h.sidle.congr hk hidle
+      sidle := h.sidle.congr hk hidle (by rw [e]; exact BitVec.le_refl _)
       sact :=
         { f1 := fun u eu => by
             rw [hcur, hidle]
@@ -696,7 +761,7 @@ theorem LoopInvA.removeAndRestart {σ : State Unit} {m : McState} {n : Nat} (h :
   obtain ⟨y', e1⟩ := tcbNtfnDequeue_memA hk hd
   have R1 : RefK σ d.2 := by
     rw [e1]
-    refine ⟨rfl, fun q => ?_⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.notification y')) q)
     by_cases e : q = p
     · subst e; rw [Function.update_self, hk]; exact .ntfn _ _
@@ -760,14 +825,14 @@ theorem LoopInvA.removeAndRestart {σ : State Unit} {m : McState} {n : Nat} (h :
   have R3 : RefK (stUpdA d.2 t x .restart) c.2 := ifCondRefillUnblockCheck_refK _ _ _ _ c hc
   have h3 := h2.refK R3
   have tcbKeep : ∀ u z, (stUpdA d.2 t x .restart).kheap u = some (.tcb z) →
-      ∃ z', c.2.kheap u = some (.tcb z') ∧ TcbEqLA z z' := fun u z hu => (R3.2 u).tcbF hu
+      ∃ z', c.2.kheap u = some (.tcb z') ∧ TcbEqLA z z' := fun u z hu => (R3.2.1 u).tcbF hu
   obtain ⟨x3, hx3, ex3⟩ := tcbKeep _ _ hx2
   have cur3 : c.2.curThread = d.2.curThread := by rw [R3.1]; rfl
   have idle3 : c.2.idleThread = d.2.idleThread := by rw [R3.1]; rfl
   have ok3 : EnqOkA c.2 m n t := ⟨by rw [cur3]; exact tcur, tidles, x3, hx3, by rw [ex3.1]; rfl⟩
   obtain ⟨h4, hk4⟩ := h3.possibleSwitch ok3 (by rw [idle3]; exact tidle) hr
   have hk3 : ∃ y'', c.2.kheap p = some (.notification y'') := by
-    have hR := R3.2 p
+    have hR := R3.2.1 p
     rw [hk2] at hR
     generalize c.2.kheap p = b at hR ⊢
     cases hR with
@@ -833,18 +898,19 @@ theorem threadSet_refK (f : Tcb → Tcb) (hf : ∀ x, TcbEqLA x (f x)) (t : ObjR
     obtain ⟨ko, hko, hr2⟩ := setObject_memA h
     have hx := getTcb_kheapA hg
     rw [hr2]
-    refine ⟨rfl, fun q => ?_⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updA t _ fun _ _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap t (some (.tcb (f x))) q)
     by_cases e : q = t
     · subst e; rw [Function.update_self, hx]; exact .tcb _ _ (hf x)
     · rw [Function.update_of_ne e]; exact .same _
 
-theorem updateSchedContext_refK (f : SchedContext → SchedContext) (hf : ∀ x, ScEqLA x (f x)) (p : ObjRef) :
+theorem updateSchedContext_refK (f : SchedContext → SchedContext) (hf : ∀ x, ScEqLA x (f x))
+    (hrf : ∀ x, (f x).scRefills = x.scRefills) (p : ObjRef) :
     PresR RefK (updateSchedContext (Z := Unit) p f) := by
   intro σ r hr
   obtain ⟨y, n, hk, e⟩ := updateSchedContext_memA p f hr
   rw [e]
-  exact RefK.updSc hk (hf y)
+  exact RefK.updSc hk (hf y) (fun g => by unfold refillHd at g ⊢; rw [hrf]; exact g)
 
 theorem setNotification_refK (p : ObjRef) (y' : Notification) :
     PresR RefK (setSimpleKo (Z := Unit) KernelObject.notification p y') := by
@@ -871,7 +937,7 @@ theorem setNotification_refK (p : ObjRef) (y' : Notification) :
     · exact absurd rfl h1
   obtain ⟨a, ea⟩ := hn
   rw [e]
-  refine ⟨rfl, fun q => ?_⟩
+  refine ⟨rfl, fun q => ?_, fun g => g.updA p _ fun _ _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap p (some (.notification y')) q)
   by_cases eq : q = p
   · subst eq; rw [Function.update_self, hgo, ea]; exact .ntfn _ _
@@ -900,7 +966,7 @@ theorem unbindMaybeNotification_refK (p : ObjRef) : PresR RefK (unbindMaybeNotif
     show PresR RefK (doUnbindNotification (Z := Unit) p t)
     unfold doUnbindNotification
     refine PresR.bind (setNtfnObjRef_refK _ _ _) (fun _ => ?_)
-    exact threadSet_refK (tcbBoundNotificationUpdate fun _ => none) (fun _ => ⟨rfl, rfl, rfl⟩) t
+    exact threadSet_refK (tcbBoundNotificationUpdate fun _ => none) (fun _ => ⟨rfl, rfl, rfl, rfl⟩) t
 
 theorem schedContextMaybeUnbindNtfn_refK (p : ObjRef) :
     PresR RefK (schedContextMaybeUnbindNtfn (Z := Unit) p) := by
@@ -912,7 +978,7 @@ theorem schedContextMaybeUnbindNtfn_refK (p : ObjRef) :
     show PresR RefK (doUnbindNtfnSc (Z := Unit) p sc)
     unfold doUnbindNtfnSc
     refine PresR.bind (setNtfnObjRef_refK _ _ _) (fun _ => ?_)
-    exact updateSchedContext_refK (scNtfnUpdate fun _ => none) (fun _ => ⟨rfl, rfl, rfl, id⟩) sc
+    exact updateSchedContext_refK (scNtfnUpdate fun _ => none) (fun _ => ⟨rfl, rfl, rfl, id⟩) (fun _ => rfl) sc
 
 /-- The queued threads of a related notification are distinct TCBs blocked on a notification. -/
 theorem ntfnQueue_blockedA {N T : Set U64} {mem : U64 → U64} {σ : State Unit}
