@@ -1998,3 +1998,5 @@ import Fl4ProofsA64.P3.Stage3ReplyFaultGlueA
 import Fl4ProofsA64.P3.Stage3ReplyFaultArmA
 import Fl4ProofsA64.P3.Stage3ReplyTmoMidA
 import Fl4ProofsA64.P3.Stage3SikxAlgA
+import Fl4ProofsA64.P3.Stage3ReplyTmoFootA
+import Fl4ProofsA64.P3.Stage3ReplyTmoRecvA
