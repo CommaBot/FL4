@@ -1997,3 +1997,6 @@ import Fl4ProofsA64.P3.Stage3DecErrVsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbRegsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbAuthA
 import Fl4ProofsA64.P3.Stage3DecErrTcbA
+import Fl4ProofsA64.P3.Stage3DecErrTcbObjA
+import Fl4ProofsA64.P3.Stage3DecErrTcbHighA
+import Fl4ProofsA64.P3.Stage3DecErrTcbSchedA

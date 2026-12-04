@@ -1,15 +1,14 @@
 /-
 P3 (aarch64, A64-P3 Lift 1b, part C): **`DecErrSpecPA` for Thread caps, closed labels**.
 
-* `TcbOpenLabelA`: the labels still open: Configure (5), SetSchedParams (8), SetIPCBuffer (10), SetSpace (11),
-  BindNotification (14), UnbindNotification (15), ReadFPU (18), WriteFPU (19), SetPACKeys (72), SetHighVSpace (73).
+* `TcbOpenLabelA`: the labels still open: Configure (5), SetIPCBuffer (10), SetSpace (11), SetPACKeys (72).
 * `DecErrSpecPA.thread_closed`: `DecErrSpecPA`'s statement for Thread caps at every other label, unknown ones included.
 * `DecErrSpecPA.thread_of_open`: the Thread group from the open labels' piece (`TcbDecErrOpenA`, not discharged here:
   the remaining work of this part, not a premise to accept).
 
 Premises: P0 `ArchTotal`; [S] `h1` (`numNodes = 1`); [P] `hCs` (the cores are below `numNodes`). New module.
 -/
-import Fl4ProofsA64.P3.Stage3DecErrTcbAuthA
+import Fl4ProofsA64.P3.Stage3DecErrTcbSchedA
 import Fl4ProofsA64.P3.Stage3StallA
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P3.Stage3DecErrMiscA
@@ -29,7 +28,7 @@ def ThreadCapA : capability.Cap → Prop
 
 /-- The Thread-cap label numbers still open (module docstring). -/
 def TcbOpenLabelA (n : Nat) : Prop :=
-  n = 5 ∨ n = 8 ∨ n = 10 ∨ n = 11 ∨ n = 14 ∨ n = 15 ∨ n = 18 ∨ n = 19 ∨ n = 72 ∨ n = 73
+  n = 5 ∨ n = 10 ∨ n = 11 ∨ n = 72
 
 /-- A message label has 52 bits. -/
 theorem msg_info_label_ltA {S : Type} {st : machine.Store S} {s : S} {t : U64} {info : msginfo.MessageInfo}
@@ -155,11 +154,13 @@ theorem DecErrSpecPA.thread_closed (hA : P0.ArchTotal ar)
   have is : ∀ k : U64, info.label.val = k.val → info.label = k := fun k h => UScalar.eq_of_val_eq h
   have cases11 : info.label.val = 2 ∨ info.label.val = 3 ∨ info.label.val = 4 ∨ info.label.val = 6 ∨
       info.label.val = 7 ∨ info.label.val = 9 ∨ info.label.val = 12 ∨ info.label.val = 13 ∨
-      info.label.val = 16 ∨ info.label.val = 17 ∨ info.label.val = 20 := by
+      info.label.val = 16 ∨ info.label.val = 17 ∨ info.label.val = 20 ∨ info.label.val = 8 ∨
+      info.label.val = 14 ∨ info.label.val = 15 ∨ info.label.val = 18 ∨ info.label.val = 19 ∨
+      info.label.val = 73 := by
     unfold tcbLabelNumberA at hknown
     unfold TcbOpenLabelA at hcl
     omega
-  rcases cases11 with h | h | h | h | h | h | h | h | h | h | h
+  rcases cases11 with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
   · have e0 := is fl4_abi.label.TCBReadRegisters (by rw [fl4_abi.label.TCBReadRegisters]; exact h)
     rw [e0] at hd0
     refine done _ (lab _ e0) ?_
@@ -242,6 +243,78 @@ theorem DecErrSpecPA.thread_closed (hA : P0.ArchTotal ar)
     refine done _ (lab _ e0) ?_
     rw [fl4_abi.label.TCBSetTimer]
     exact lift (tcbSetTimer.decErrA hst hAr hd0)
+  · have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy Q.hOS).1.2.2.2.2.2 t hc
+    have e0 := is fl4_abi.label.TCBSetSchedParams (by rw [fl4_abi.label.TCBSetSchedParams]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBSetSchedParams]
+    refine lift (d := decodeTcbInvocation _ _ _ _ _) ?_
+    rw [show decodeTcbInvocation (Z := Unit) (specLabelWord (labNA (8#u64 : U64).val)) (argsU.map UScalar.bv)
+        (.threadCap (specPtr t)) sl excaps = decodeSetSchedParams (argsU.map UScalar.bv) (.threadCap (specPtr t)) sl
+          excaps by
+      unfold decodeTcbInvocation; rw [gen_specWordA]; rfl]
+    obtain ⟨u, hk, hks⟩ := J.sr.sch.tcb t htT
+    obtain ⟨u', hk', hr⟩ := J.ep.tcb t htT
+    obtain rfl : u = u' := Fl4SpecA64.KernelObject.tcb.inj (Option.some.inj (hk.symm.trans hk'))
+    have hbl := isBlockedWordA (st := st) (s := s) (t := t) (ts := u.tcbState) (by rw [← Notif.tsCode_eqA]; exact hr.st)
+    refine tcbSchedParams.decErrA hA hne hst hAr hPl hX hth hM hk hks hbl hcur ?_ sl hd0
+    intro p b h0 hcap
+    have hm : exAtA e 1 ∈ e.val := by
+      have hl : e.val.length = 3 := by simpa using e.property
+      have : exAtA e 1 = e.val[1]'(by omega) := by
+        simp [exAtA, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 1 < e.val.length by omega)]
+      rw [this]; exact List.getElem_mem _
+    have hx := Q.hext _ hm h0
+    have hH : H p = some (.sc b.val) := (J.capTy _ hx).2.2.2.1 p b hcap
+    have hp : p ∈ Z.C := by
+      rw [← J.scs]; exact ⟨_, hH⟩
+    exact tcbScViewA_of J.sr.toSchedSRN hp (J.scNZ p hp)
+      ((J.toJStage3A.toTA J.sact J.noSwitch).ciSc _ hx p b hcap)
+  · have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy Q.hOS).1.2.2.2.2.2 t hc
+    have e0 := is fl4_abi.label.TCBBindNotification (by rw [fl4_abi.label.TCBBindNotification]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBBindNotification]
+    refine lift (d := decodeTcbInvocation _ _ _ _ _) ?_
+    rw [show decodeTcbInvocation (Z := Unit) (specLabelWord (labNA (14#u64 : U64).val)) (argsU.map UScalar.bv)
+        (.threadCap (specPtr t)) sl excaps = decodeBindNotification (.threadCap (specPtr t)) excaps by
+      unfold decodeTcbInvocation; rw [gen_specWordA]; rfl]
+    obtain ⟨y, hk, hr⟩ := J.ep.tcb t htT
+    refine tcbBind.decErrA hst hPl hX hk hr.bound J.ntfn ?_ hd0
+    intro p b sd rc h0 hcap
+    have hm : exAtA e 0 ∈ e.val := by
+      have hl : e.val.length = 3 := by simpa using e.property
+      have : exAtA e 0 = e.val[0]'(by omega) := by
+        simp [exAtA, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 0 < e.val.length by omega)]
+      rw [this]; exact List.getElem_mem _
+    exact J.ipcHeapCov.ntfn p ((J.capTy _ (Q.hext _ hm h0)).2.1 p b sd rc hcap)
+  · have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy Q.hOS).1.2.2.2.2.2 t hc
+    have e0 := is fl4_abi.label.TCBUnbindNotification (by rw [fl4_abi.label.TCBUnbindNotification]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBUnbindNotification]
+    refine lift (d := decodeTcbInvocation _ _ _ _ _) ?_
+    rw [show decodeTcbInvocation (Z := Unit) (specLabelWord (labNA (15#u64 : U64).val)) (argsU.map UScalar.bv)
+        (.threadCap (specPtr t)) sl excaps = decodeUnbindNotification (.threadCap (specPtr t)) by
+      unfold decodeTcbInvocation; rw [gen_specWordA]; rfl]
+    obtain ⟨y, hk, hr⟩ := J.ep.tcb t htT
+    exact tcbUnbind.decErrA hst hk hr.bound hd0
+  · have e0 := is fl4_abi.label.TCBReadFPU (by rw [fl4_abi.label.TCBReadFPU]; exact h)
+    rw [e0, tcbReadFPU_programA hst] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBReadFPU]
+    exact lift (tcbFpu.decErrA true hAr hPl hX _ hd0)
+  · have e0 := is fl4_abi.label.TCBWriteFPU (by rw [fl4_abi.label.TCBWriteFPU]; exact h)
+    rw [e0, tcbWriteFPU_programA hst] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBWriteFPU]
+    exact lift (tcbFpu.decErrA false hAr hPl hX _ hd0)
+  · have e0 := is fl4_abi.label.TCBSetHighVSpace (by rw [fl4_abi.label.TCBSetHighVSpace]; exact h)
+    rw [e0] at hd0
+    refine done _ (lab _ e0) ?_
+    rw [fl4_abi.label.TCBSetHighVSpace]
+    exact lift (tcbHigh.decErrA hA hne hst hPl hX J.j.1.vs
+      (fun r hr => let ⟨es, hk, _⟩ := J.j.1.ext.s2root r hr; ⟨es, hk⟩) _ _ hd0)
 
 /-- **The Thread group from the open labels' piece** (module docstring). -/
 theorem DecErrSpecPA.thread_of_open (hA : P0.ArchTotal ar)
