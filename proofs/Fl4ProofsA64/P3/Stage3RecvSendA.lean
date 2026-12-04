@@ -233,7 +233,8 @@ theorem RecvPreA.recvSendA
   -- no reply push happens, so the receiver needs no SC (a passive replier)
   have hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
       (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → optRef rv ≠ none →
-      xt.tcbSchedContext ≠ none := fun hcf hg hne => by
+      ¬ (xs.tcbFault.elim false isTimeoutFault = true) →
+      xt.tcbSchedContext ≠ none := fun hcf hg hne _ => by
     rcases hrnp e' dd hsst hcf with h0 | h0
     · exact absurd (by rw [h0]; exact optRef_zero) hne
     · rcases hg with c | c

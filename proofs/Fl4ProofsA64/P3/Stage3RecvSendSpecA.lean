@@ -28,6 +28,14 @@ theorem replyPush_anyDonA {σ : State Unit} {t d r : ObjRef} {x y : Tcb} (ht : �
   · rfl
   · exact replyPush_calleeScA ht hd hsc
 
+/-- `replyPush_anyDonA` where the callee needs an SC only if the flag asks to donate. -/
+theorem replyPush_anyDonTA {σ : State Unit} {t d r : ObjRef} {x y : Tcb} (ht : σ.kheap t = some (.tcb x))
+    (hd : σ.kheap d = some (.tcb y)) (cd : Bool) (hsc : cd = true → y.tcbSchedContext ≠ none) :
+    replyPush (Z := Unit) t d r cd σ = replyPush (Z := Unit) t d r false σ := by
+  cases cd
+  · rfl
+  · exact replyPush_calleeScA ht hd (hsc rfl)
+
 section
 variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
 
@@ -73,7 +81,8 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
-      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none → xt.tcbSchedContext ≠ none)
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none →
+      ¬ (xs.tcbFault.elim false isTimeoutFault = true) → xt.tcbSchedContext ≠ none)
     (hcase : XferCaseA xs dd.senderCanGrant)
     (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → xs.tcbFault = none → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SIKA i M N false σ x.2 := by
@@ -132,7 +141,8 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
       obtain ⟨yt, hyt, eyt⟩ := hs.tcbScA hkt
       obtain ⟨ys, hys, -⟩ := SIKA.tcbF hs hks
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
-        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct (by rw [← hfault]; exact hcf) hg.1 hg.2)] at hx
+        replyPush_anyDonTA hys hyt _ (fun hcd => by
+          rw [eyt]; exact hsct (by rw [← hfault]; exact hcf) hg.1 hg.2 (by rw [← hfault]; exact (of_decide_eq_true hcd).2))] at hx
       exact replyPush_noDon_sikA _ _ _ hMs s x hx
     · rw [if_neg hg]
       exact PresRC.of_pres (setThreadState_sikA _ hMs _ (by intro h; cases h))

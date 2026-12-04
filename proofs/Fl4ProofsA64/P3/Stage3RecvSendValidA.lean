@@ -69,7 +69,8 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
     (hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
-      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none → xt.tcbSchedContext ≠ none) (hsdSc : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none →
+      ¬ (xs.tcbFault.elim false isTimeoutFault = true) → xt.tcbSchedContext ≠ none) (hsdSc : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
       (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none → ∃ sc, xs.tcbSchedContext = some sc)
     (hBt : BoundActive (specPtr t) σ) (hts : specPtr t ≠ specPtr sd)
     (hcase : XferCaseA xs dd.senderCanGrant)
@@ -167,7 +168,8 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
       have hAct : ActTcbA s1 (specPtr sd) :=
         hFB.2 (specPtr sd) (List.mem_cons_self) ys sc hys (by rw [eys]; exact hsc)
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
-        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hcf hg.1 hg.2)] at hz
+        replyPush_anyDonTA hys hyt _ (fun hcd => by
+          rw [eyt]; exact hsct hcf hg.1 hg.2 (of_decide_eq_true hcd).2)] at hz
       exact (replyPushNoDon_fia (d := specPtr t) (t := specPtr sd) hts s1
         ⟨hFB.1, hRq, hAct, fun u hu => hFB.2 u (List.mem_cons_of_mem _ hu)⟩ z hz).1
     · rw [if_neg hg] at hz

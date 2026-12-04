@@ -498,7 +498,7 @@ theorem receive_from_sender_pushTmoFpA {s : S} {σ : State Unit} (a : A) {stack 
     (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧
       ¬ EWrite Z.T E R Bf (core.num.U64.wrapping_add y 8#u64))
     {t : U64} (ht : t ∈ Z.T) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
-    (hnb : tsCode xt.tcbState ≠ 4) (htsc : xt.tcbSchedContext ≠ none)
+    (hnb : tsCode xt.tcbState ≠ 4)
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     {e f : U64} (he : e ∈ E) {q : List ObjRef}
     (hk : σ.kheap (specPtr e) = some (.endpoint (.sendEP (specPtr f :: q))))
@@ -525,7 +525,6 @@ theorem receive_from_sender_pushTmoFpA {s : S} {σ : State Unit} (a : A) {stack 
     hSt hVld hC hNative hoff ht ((H.thT t).2 ht) hkt hnb hal he hk ((H.thT f).2 hf) hks hft hni hsc0 hsc hky hscW r ?_
   intro s2 σ2 dd hsT htf hfe hst E2 hS2 hk2 hq2 hT hfp hz2 act2 idle2 ⟨y2, hy2, hrep2⟩ hfr2 ⟨x2, hkt2, hx2⟩
   obtain ⟨Q2, R2, H2⟩ := hS2
-  have htsc2 : x2.tcbSchedContext ≠ none := by rw [hx2]; exact htsc
   have HS2 : ReplyStackRelA (L.mem s2) R Z.C σ2 (scNameA m) stack := by
     refine HS.frame (fun r' hr' => ?_) (fun c _ x kk' hkx => ?_) (fun r' hr' x' hx' => ?_)
     · obtain ⟨na, nv⟩ := replyNextPlaceA (Z := Z) PE hr'
