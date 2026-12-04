@@ -1982,3 +1982,13 @@ import Fl4ProofsA64.P3.Stage3ReplyErrBufA
 import Fl4ProofsA64.P3.Stage3ReplyErrGlueA
 import Fl4ProofsA64.P3.Stage3ReplyErrA
 import Fl4ProofsA64.P3.Stage3ReplyErrTopA
+import Fl4ProofsA64.P3.Stage3ErrKeepMacA
+import Fl4ProofsA64.P3.Stage3ErrKeepVsA
+import Fl4ProofsA64.P3.Stage3ErrKeepVsPoolA
+import Fl4ProofsA64.P3.Stage3ErrKeepVsDecA
+import Fl4ProofsA64.P3.Stage3ErrKeepVcpuA
+import Fl4ProofsA64.P3.Stage3DecErrBaseA
+import Fl4ProofsA64.P3.Stage3DecErrKeepA
+import Fl4ProofsA64.P3.Stage3DecErrScA
+import Fl4ProofsA64.P3.Stage3DecErrUtA
+import Fl4ProofsA64.P3.Stage3DecErrVsA

@@ -24,13 +24,13 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-  {n : Nat} {J7 : JSlotA S} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+  {n : Nat} {nA : U64} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState}
 
 set_option maxHeartbeats 8000000 in
 /-- **`DecErrSpecPA` for the VSpace / ASID / Frame caps** (module docstring). -/
 theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hvcR : ∀ v ∈ Z.V, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
       wa (L.curW s) K ≠ v ∧ wa (L.curW s) K ≠ wa v 24#u64)
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
@@ -38,17 +38,18 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : ∀ cap lbl ptr mp asid va, cap = .PageTable ptr mp asid va → lbl = fl4_abi.label.ARMPageTableMap →
+    (hPtMap : ∀ (cap : capability.Cap) (lbl ptr : U64) (mp : Bool) (asid va : U64), cap = .PageTable ptr mp asid va → lbl = fl4_abi.label.ARMPageTableMap →
       UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
-    (hFrMap : ∀ cap lbl fp sz rt dev mp e asid va, cap = .Frame fp sz rt dev mp e asid va →
+    (hFrMap : ∀ (cap : capability.Cap) (lbl fp : U64) (sz : capability.FrameSize) (rt : U64) (dev mp e : Bool) (asid va : U64), cap = .Frame fp sz rt dev mp e asid va →
       lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid)
-    (hFrSub : ∀ cap lbl cte fp sz rt dev mp e asid va, cap = .Frame fp sz rt dev mp e asid va →
-      lbl = fl4_abi.label.ARMPageDeriveSubframe → sz = .Large → dev = false →
+    (hFrSub : ∀ (cap : capability.Cap) (lbl : U64) (cte : CslotPtr) (fp : U64) (sz : capability.FrameSize) (rt : U64)
+      (dev mp e : Bool) (asid va : U64), cap = .Frame fp sz rt dev mp e asid va →
+      lbl = fl4_abi.label.ARMPageDeriveSubframe → sz = capability.FrameSize.Large → dev = false →
       (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
       ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
         OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
         isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch)
-    (hAsidAssign : ∀ cap lbl p base, cap = .AsidPool p base → lbl = fl4_abi.label.ARMASIDPoolAssign →
+    (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base → lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →
         UnmRootAssignA k (L.mem s) σ root)
     {calling blocking donate : Bool} {cptr : U64} :

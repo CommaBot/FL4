@@ -49,10 +49,10 @@ theorem syscall.decode_invocation.errKArchA (hA : P0.ArchTotal ar) (s : S) (a : 
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ VKeepA AR hw s ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have h_vs := fun lbl len slot cap call buf ex => WP.spec_mono
-    (@vspace.decode.errKA S A st ar L hA s a lbl len slot cap call buf ex) (VKeepA.of_keep hAR0)
+    (@vspace.decode.errKA S A st ar L hA s a lbl len slot cap call buf ex) (fun _ h => VKeepA.of_keep hAR0 h)
   have h_vc := @vcpu.decode.vkA S A st ar L Hw AR hw hA s a hAR0 hst
   have h_ep := fun lbl len cap slot buf ex => WP.spec_mono
-    (@ept.decode.errKA S A st ar L hA s a lbl len cap slot buf ex) (VKeepA.of_keep hAR0)
+    (@ept.decode.errKA S A st ar L hA s a lbl len cap slot buf ex) (fun _ h => VKeepA.of_keep hAR0 h)
   unfold syscall.decode_invocation
   cases cap
   all_goals (simp only [ArchKCapA] at hcap <;> (try exact hcap.elim) <;> errk_steps <;> vk_close)
@@ -80,6 +80,15 @@ theorem DecErrKeepA.arch (hA : P0.ArchTotal ar)
     (capA st s r1.slot) blocking calling donate false buf e hk
   rw [hd, WP.spec_ok] at k
   exact k x rfl hne
+
+/-- **`DecErrKeepA` for every cap**: the non-arch caps and IRQ control (`DecErrKeepA.of_arch`) and the arch caps
+(`DecErrKeepA.arch`). Named premises: [J] `VcpuStallA`, [P] `MsiKeepA`, [S] `hCs`, `numNodes = 1`. -/
+theorem DecErrKeepA.allA (hA : P0.ArchTotal ar) (hM : MsiKeepA ar AR)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
+    (hSt : VcpuStallA st ar AR Z.hw s a) {blocking calling donate : Bool} {cptr : U64} :
+    DecErrKeepA st ar AR Z s a blocking calling donate cptr (fun _ => True) :=
+  DecErrKeepA.of_arch hA hM J hCs h1 (DecErrKeepA.arch hA J hSt)
 
 end
 
