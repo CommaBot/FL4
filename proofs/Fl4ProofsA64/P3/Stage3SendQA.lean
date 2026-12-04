@@ -28,6 +28,7 @@ structure QStepA (ex sc0 : Option ObjRef) (σ σ' : State Unit) : Prop where
     ∃ y k0, σ.kheap p = some (.schedContext y k0) ∧ (y'.scReplies ≠ [] → y.scReplies ≠ [] ∨ some p = sc0)
   rt : ∀ p y, σ'.kheap p = some (.reply y) →
     ∃ x, σ.kheap p = some (.reply x) ∧ (some p ≠ ex → x.replyTcb = none → y.replyTcb = none)
+  dom : DomKeepA σ σ'
 
 variable {ex sc0 : Option ObjRef}
 
@@ -37,11 +38,11 @@ theorem _root_.Fl4ProofsA64.P3.QKeepA.toStep {σ σ' : State Unit} (Q : QKeepA �
     exact ⟨y0, k0, h0, fun r => Or.inl (a r).1⟩,
    fun p y h => by
     obtain ⟨x, hx, a⟩ := Q.rt p y h
-    exact ⟨x, hx, fun _ => a⟩⟩
+    exact ⟨x, hx, fun _ => a⟩, Q.dom⟩
 
 theorem QStepA.trans {σ1 σ2 σ3 : State Unit} (h1 : QStepA ex sc0 σ1 σ2) (h2 : QStepA ex sc0 σ2 σ3) :
     QStepA ex sc0 σ1 σ3 := by
-  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun p y k hy => ?_, fun p y hy => ?_⟩
+  refine ⟨fun t x hx => ?_, fun p x hx => ?_, fun p x hx => ?_, fun p y k hy => ?_, fun p y hy => ?_, h1.dom.trans h2.dom⟩
   · obtain ⟨y, hy, ey⟩ := h2.prio t x hx
     obtain ⟨z, hz, ez⟩ := h1.prio t y hy
     exact ⟨z, hz, ey.trans ez⟩
@@ -117,7 +118,7 @@ theorem bindScReply_stepA (sc r : ObjRef) : PresR (QStepA ex (some sc)) (bindScR
       by_cases hq : q = sc
       · subst hq; rw [Function.update_self] at h; exact Or.inl ⟨rfl, (Option.some.inj h).symm⟩
       · rw [Function.update_of_ne hq] at h; exact Or.inr ⟨hq, h⟩
-    refine ⟨fun q z h => ?_, fun q z h => ?_, fun q z h => ?_, fun q z k h => ?_, fun q z h => ?_⟩
+    refine ⟨fun q z h => ?_, fun q z h => ?_, fun q z h => ?_, fun q z k h => ?_, fun q z h => ?_, ⟨rfl, rfl, rfl⟩⟩
     · rcases key q _ h with ⟨-, c⟩ | ⟨-, h'⟩
       · cases c
       · exact ⟨z, h', rfl⟩
@@ -159,7 +160,7 @@ theorem setReplyTcb_stepA (r c : ObjRef) :
     by_cases hq : q = r
     · subst hq; rw [Function.update_self] at h; exact Or.inl ⟨rfl, (Option.some.inj h).symm⟩
     · rw [Function.update_of_ne hq] at h; exact Or.inr ⟨hq, h⟩
-  refine ⟨fun q z h => ?_, fun q z h => ?_, fun q z h => ?_, fun q z k h => ?_, fun q z h => ?_⟩
+  refine ⟨fun q z h => ?_, fun q z h => ?_, fun q z h => ?_, fun q z k h => ?_, fun q z h => ?_, ⟨rfl, rfl, rfl⟩⟩
   · rcases key _ q _ h with ⟨-, c⟩ | ⟨-, h'⟩
     · cases c
     · exact ⟨z, h', rfl⟩
@@ -355,7 +356,7 @@ theorem sendIpc_recv_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} 
   have Q : QStepA ex (if cd then xt.tcbSchedContext else none) σ x.2 :=
     sendIpc_recv_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hkd hal blk call badge g gr cd hcase hMt hMd
       h1 x hx
-  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_⟩
+  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_, Q.dom⟩
   · obtain ⟨y, k0, hy, a⟩ := Q.sc p y' k hp
     obtain ⟨y1, hy1, s⟩ := SIKA.scF K hy
     have rm : y'.scRefillMax = y.scRefillMax := by

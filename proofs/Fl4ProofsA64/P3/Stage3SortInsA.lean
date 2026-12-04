@@ -147,10 +147,11 @@ structure QBlkA (E N : Set ObjRef) (σ σ' : State Unit) : Prop where
   sorted : IpcSortedA E N σ'
   act : ActRepA σ → ActRepA σ'
   rt : ∀ p y, σ'.kheap p = some (.reply y) → ∃ x, σ.kheap p = some (.reply x) ∧ (x.replyTcb = none → y.replyTcb = none)
+  dom : DomKeepA σ σ'
 
 theorem QSendA.toBlk {E N : Set ObjRef} {σ σ' : State Unit} (h : IpcSortedA E N σ) (Q : QSendA σ σ') :
     QBlkA E N σ σ' :=
-  ⟨h.of_qs Q, Q.act, Q.rt⟩
+  ⟨h.of_qs Q, Q.act, Q.rt, Q.dom⟩
 
 section
 variable {T : Set U64}
