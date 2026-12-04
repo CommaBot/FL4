@@ -4,7 +4,7 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **the SchedContext dispatch group** (`Stag
 (`JSyscallA.scConsumedA`), YieldTo's reply arm (`JSyscallA.scYieldReplyA`) its requeue arm
 (`JSyscallA.scYieldRequeueA`), its switch arm (`JSyscallA.scYieldSwitchRecA`) and SchedControl ConfigureFlags
 (`JSyscallA.scCfgA`), Bind of a thread (`JSyscallA.scBindTcbArmA`) and UnbindObject of the SC's thread
-(`JSyscallA.scUnbindTcbArmA`).
+(`JSyscallA.scUnbindTcbArmA`), and Unbind (`JSyscallA.scUnbindArmA`).
 
 A new arm is a constructor of `ScScopeA` and a case of `ScScopeA.sound`.
 
@@ -21,6 +21,7 @@ import Fl4ProofsA64.P3.Stage3ScConsumedA
 import Fl4ProofsA64.P3.Stage3ScYieldSwA
 import Fl4ProofsA64.P3.Stage3ScCfgRecA
 import Fl4ProofsA64.P3.Stage3ScBindArmA
+import Fl4ProofsA64.P3.Stage3ScUnbA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -204,6 +205,17 @@ inductive ScScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           invokeSchedContext (Z := Unit) (.invokeSchedContextUnbindObject (specPtr sc) (.threadCap (specPtr t))) σ1 =
             ({([], σ')}, False))
+  | unbind
+      {slot lbl len buf sc sz t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.SchedContextUnbind)
+      (htw : obj.Sc.tcb st sc s = ok t) (hne : t ≠ L.curW s) :
+      ScScopeA AR Z OS ar s a σ m lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          invokeSchedContext (Z := Unit) (.invokeSchedContextUnbind (specPtr sc)) σ1 = ({([], σ')}, False))
 
 variable {st}
 
@@ -262,6 +274,11 @@ theorem ScScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
   | unbindTcb hCs h1 hslot hcov hcap hext hSC hlbl he htw hne =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, Ac', J2⟩ :=
       J.scUnbindTcbArmA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he htw hne
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2,
+      A64RelS3.ofJ J2.1 J2.2.1⟩
+  | unbind hCs h1 hslot hcov hcap hext hSC hlbl htw hne =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, Ac', stack', J2⟩ :=
+      J.scUnbindArmA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl htw hne
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2,
       A64RelS3.ofJ J2.1 J2.2.1⟩
 end
