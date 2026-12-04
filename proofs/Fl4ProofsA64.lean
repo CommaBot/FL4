@@ -1812,3 +1812,9 @@ import Fl4ProofsA64.P3.VcpuRunJA
 import Fl4ProofsA64.P3.VcpuTimestampA
 import Fl4ProofsA64.P3.VcpuExitJA
 import Fl4ProofsA64.P3.VcpuTopA
+import Fl4ProofsA64.P3.VcpuDelCommA
+import Fl4ProofsA64.P3.VcpuDelSpecA
+import Fl4ProofsA64.P3.VcpuDelFrameA
+import Fl4ProofsA64.P3.VcpuDelStepsA
+import Fl4ProofsA64.P3.VcpuDelReadA
+import Fl4ProofsA64.P3.VcpuDelHookA
