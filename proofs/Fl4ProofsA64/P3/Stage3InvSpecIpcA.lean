@@ -25,6 +25,18 @@ noncomputable section
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
+/-- A detached Reply executes no transfer (FL4's `fl4DoReplyTransfer`). -/
+theorem fl4ReplyTransfer_detached_specA {σ : State Unit} {t r : ObjRef} {grant : Bool} {x : Reply}
+    (hk : σ.kheap r = some (.reply x)) (h : x.replyTcb = none) :
+    fl4DoReplyTransfer (Z := Unit) t r grant σ = ({((), σ)}, False) := by
+  unfold fl4DoReplyTransfer
+  rw [Sched.nd_bind_oneSc (Endp.getReplyTcb_eq hk), h]
+  rfl
+
+theorem single_fstA_pair {σ σ' : State Unit}
+    (h : (({((), σ)} : Set (Unit × State Unit)), False) = ({((), σ')}, False)) : σ = σ' :=
+  (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (Prod.mk.inj h).1)).2
+
 set_option maxHeartbeats 4000000 in
 /-- **The IPC group's `InvSpecA`** (module docstring). -/
 theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -35,7 +47,7 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : State Unit → Prop}
-    (h : IpcScopeA st Z OS N ar s σ m info.label (msgLenA info buf) slot blk call don fp buf extra Out)
+    (h : IpcScopeA st Z OS N E Rp ar s σ m info.label (msgLenA info buf) slot blk call don fp buf extra Out)
     (hinfo : msg.msg_info st s (L.curW s) = ok info)
     {buffer : Option ObjRef} (hBV : BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer)
     {r : core.result.Result Unit error.Exc} {s' : S} {a' : A} {σ' : State Unit}
@@ -75,9 +87,126 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         cases blk <;> cases call <;> cases don <;> rfl
       rw [run, ExceptT.run_bind]
       exact mem_bindA.2 ⟨(.ok (), σ'), liftE_memA hspec, Set.mem_singleton _⟩
+  have ctk : ∀ σ1', setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1')}, False) →
+      σ1'.curThread = σ.curThread := fun σ1' h =>
+    ((KPresBInst.pres : KPresB (setThreadState (Z := Unit) σ.curThread .restart)) σ ((), σ1')
+      (by rw [h]; exact Set.mem_singleton _)).ct
+  have one : ∀ σ1 σ1' : State Unit, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) →
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1')}, False) → σ1' = σ1 := fun _ _ h h' =>
+    (single_fstA_pair (h'.symm.trans h))
+  have epTail : ∀ (p badge : U64) (recv g gr : Bool) (σ1' : State Unit),
+      capA st s slot = .Endpoint p badge true recv g gr → r = .Ok () →
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1')}, False) →
+      ((), σ') ∈ (sendIpc (Z := Unit) blk call badge.bv g gr don σ.curThread (specPtr p) σ1').1 →
+      InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    intro p badge recv g gr σ1' hcap hr hsp hspec
+    rw [done_of hr]
+    have hc2 : CapEqA (.Endpoint p badge true recv g gr) c := hcap ▸ hc.2
+    have e : absCapA (.Endpoint p badge true recv g gr) = c := hc2
+    refine ⟨.invokeEndpoint (specPtr p) badge.bv g gr, σ1', ?_, hsp, ?_⟩
+    · rw [← e, decodeEndpoint_specA, if_pos rfl]
+      exact rfl
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeEndpoint (specPtr p) badge.bv g gr) =
+          withoutPreemption (do
+            let thread ← Fl4Spec.NonDet.gets fun s : State Unit => s.curThread
+            sendIpc blk call badge.bv g gr don thread (specPtr p)
+            return []) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run]
+      refine liftE_memA ?_
+      rw [nd_gets_bindSc, ctk _ hsp]
+      exact mem_bindA.2 ⟨((), σ'), hspec, Set.mem_singleton _⟩
+  have repTail : ∀ (q : U64) (g : Bool) (σ1' : State Unit),
+      capA st s slot = .Reply q g → r = .Ok () →
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1')}, False) →
+      ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr q) g σ1').1 →
+      InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    intro q g σ1' hcap hr hsp hspec
+    rw [done_of hr]
+    have hc2 : CapEqA (.Reply q g) c := hcap ▸ hc.2
+    have e : absCapA (.Reply q g) = c := hc2
+    refine ⟨.invokeReply (specPtr q) g, σ1', ?_, hsp, ?_⟩
+    · rw [← e, decodeReply_specA]
+      exact rfl
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeReply (specPtr q) g) =
+          Fl4Spec.NonDetE.liftE (do
+            let sender ← Fl4Spec.NonDet.gets fun s : State Unit => s.curThread
+            fl4DoReplyTransfer sender (specPtr q) g
+            return []) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run]
+      refine liftE_memA ?_
+      rw [nd_gets_bindSc, ctk _ hsp]
+      exact mem_bindA.2 ⟨((), σ'), hspec, Set.mem_singleton _⟩
   have hn : fl4A64Platform.numNodes = 1 → fl4A64Platform.numNodes ≤ n := fun h1 =>
     h1.symm ▸ Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) J.sinv.mc.curCore_lt)
   cases h with
+  | @sendNoblock p badge _ _ _ _ recv g gr _ _ _ _ x hslot hcov hcap hext hp hk hc0 =>
+    obtain ⟨xc, σ1, s1, -, -, -, -, hdec, -⟩ :=
+      J.sendNoblockA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (call := call) (don := don) (fp := fp)
+        hslot hcov hcap hext hp hk hc0
+    obtain ⟨hsp, hspec⟩ := hOut
+    exact epTail p badge recv g gr σ' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp
+      (by rw [hspec]; exact Set.mem_singleton _)
+  | @sendBlock p badge _ _ _ _ recv g gr _ _ _ _ x hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hc0 =>
+    obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
+      J.sendBlockA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (call := call) (don := don) (fp := fp)
+        hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hc0
+    obtain ⟨σ1', hsp, hspec⟩ := hOut
+    exact epTail p badge recv g gr σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @sendRecv p badge _ _ _ _ recv g gr _ _ _ _ _ d q hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hbr0 =>
+    obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
+      J.sendRecvA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (fp := fp)
+        hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hbr0
+    obtain ⟨σ1', hsp, hspec⟩ := hOut
+    exact epTail p badge recv g gr σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @sendDonate p badge _ _ _ _ recv g gr _ _ _ d q hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hg hrcv hV =>
+    obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
+      J.sendDonateA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (fp := fp)
+        hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hg hrcv hV
+    obtain ⟨σ1', hsp, hspec⟩ := hOut
+    exact epTail p badge recv g gr σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @sendNoDon p badge _ _ _ _ recv g gr _ _ _ d q hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hg hrcv =>
+    obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
+      J.sendNoDonA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (fp := fp)
+        hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hsnd hg hrcv
+    obtain ⟨σ1', hsp, hspec⟩ := hOut
+    exact epTail p badge recv g gr σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @replyDetached q _ _ _ _ g _ _ _ _ _ x hslot hcov hcap hext hr hk hdet =>
+    obtain ⟨xc, σ1, s1, hkc, e1, -, -, hdec, -⟩ :=
+      J.replyDetachedA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (call := call)
+        (don := don) (fp := fp) hslot hcov hcap hext hr hk hdet
+    obtain ⟨hsp, -⟩ := hOut
+    have ne : specPtr q ≠ σ.curThread := fun e => by rw [e, hkc] at hk; cases hk
+    obtain ⟨xc2, σ12, s12, hkc2, e2, hsp2, -⟩ :=
+      J.replyDetachedA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (call := call)
+        (don := don) (fp := fp) hslot hcov hcap hext hr hk hdet
+    have es : σ' = σ12 := one _ _ hsp2 hsp
+    have hk1 : σ'.kheap (specPtr q) = some (.reply x) := by
+      rw [es, e2]; simp only [stUpdA, setObjA, Function.update_of_ne ne]; exact hk
+    refine repTail q g σ' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp ?_
+    rw [fl4ReplyTransfer_detached_specA (grant := g) (t := σ.curThread) hk1 hdet]
+    exact Set.mem_singleton _
+  | @replyLive q _ _ _ _ _ g _ _ _ _ _ _ hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv hte =>
+    obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
+      J.replyLiveA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (call := call)
+        (don := don) (fp := fp) hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu
+        hconv hte
+    obtain ⟨σ1', hsp, hspec⟩ := hOut
+    exact repTail q g σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @replyFault q _ _ _ _ _ g _ _ _ _ _ _ _ hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok =>
+    obtain ⟨_, _, _, _, _, _, _, _, hdec, -⟩ :=
+      J.replyFaultA (lbl := info.label) (len := msgLenA info buf) (buf := buf) (blk := blk) (call := call)
+        (don := don) (fp := fp) hA hM hPl hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu
+        hconv hte hok
+    obtain ⟨σ1', hsp, hspec⟩ := hOut
+    exact repTail q g σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
   | @signalWaiting p badge _ _ _ _ recv _ _ _ _ _ x q hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hw =>
     obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
       J.signalWaitingA hA hM hPl hfm hCs h1 (hn h1) hmb hmax htu (blk := blk) (call := call) (don := don) (fp := fp)
