@@ -160,25 +160,26 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s s' : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 1000000 in
-/-- **The record across a quiet signal** (module docstring). -/
-theorem JStage3A.of_ntfnQuietA
+/-- `of_ntfnQuietA` for any new notification object with an empty queue. -/
+theorem JStage3A.of_ntfnObjA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
-    (hq : ∀ q, x.ntfnObj ≠ .waitingNtfn q) (b : Badge)
+    (hq : ∀ q, x.ntfnObj ≠ .waitingNtfn q) {x' : Notification} (hsub : x'.ntfnObj.ntfnQueue = [])
+    (hbt : x'.ntfnBoundTcb = x.ntfnBoundTcb) (hsc : x'.ntfnSc = x.ntfnSc)
     (w : WritesIn st s s' (NObjW p))
-    (R' : NtfnStateRel N Z.T (L.mem s') (updK σ (specPtr p) (.notification (quietNtfnA x b))))
+    (R' : NtfnStateRel N Z.T (L.mem s') (updK σ (specPtr p) (.notification x')))
     (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
     (rv : RunVcpuInv st Z.T s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
     (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
-    (j7 : J7A st (J7R2A st ar nA) Z H OS s' (updK σ (specPtr p) (.notification (quietNtfnA x b))) m) :
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' (updK σ (specPtr p) (.notification x')) m) :
     ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-      (J7A st (J7R2A st ar nA)) s' a (updK σ (specPtr p) (.notification (quietNtfnA x b))) m := by
-  set o : KernelObject := .notification (quietNtfnA x b) with ho
+      (J7A st (J7R2A st ar nA)) s' a (updK σ (specPtr p) (.notification x')) m := by
+  set o : KernelObject := .notification x' with ho
   set σ' := updK σ (specPtr p) o with hσ'
   have P := J.iplaced
   have pH : H p = some .ntfn := J.utIpc.ntfn p hp
@@ -210,7 +211,7 @@ theorem JStage3A.of_ntfnQuietA
       cdt := rfl
       orig := rfl }
   have SSz : SSzA σ σ' := fun q y k h => ⟨y, backK q _ h (fun _ e => by cases e)⟩
-  have step : NtfnStep σ σ' := NtfnStep.ntfn hk rfl rfl
+  have step : NtfnStep σ σ' := NtfnStep.ntfn hk hbt hsc
   have noE : NoBlockE σ σ' := fun q y z hy hz => by
     have e := backK q _ hz (fun _ e => by cases e)
     rw [hy] at e
@@ -319,10 +320,31 @@ theorem JStage3A.of_ntfnQuietA
     (fun t y h => ⟨y, keepK t _ h (fun _ e => by cases e), rfl⟩)
     (fun t y h => ⟨y, backK t _ h (fun _ e => by cases e), rfl, rfl⟩)
   refine ⟨Q, Rl, ?_⟩
-  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz (QKeepA.upd hk (QObjA.ofNtfn (List.nil_sublist _))) rfl (fun _ _ => rfl)
+  exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz (QKeepA.upd hk (QObjA.ofNtfn (hsub ▸ List.nil_sublist _))) rfl (fun _ _ => rfl)
     bxi sysl symL userOK j7 sr ep R' reply K
     (fun t ht O h h8 => tcbW t ht O (by omega) h8)
     sinv sidle rv blkQ sv
+
+set_option maxHeartbeats 1000000 in
+/-- **The record across a quiet signal** (module docstring). -/
+theorem JStage3A.of_ntfnQuietA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hq : ∀ q, x.ntfnObj ≠ .waitingNtfn q) (b : Badge)
+    (w : WritesIn st s s' (NObjW p))
+    (R' : NtfnStateRel N Z.T (L.mem s') (updK σ (specPtr p) (.notification (quietNtfnA x b))))
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (rv : RunVcpuInv st Z.T s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' (updK σ (specPtr p) (.notification (quietNtfnA x b))) m) :
+    ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s' a (updK σ (specPtr p) (.notification (quietNtfnA x b))) m :=
+  JStage3A.of_ntfnObjA J hc hmb hmax htu hp hk hq (x' := quietNtfnA x b) rfl rfl rfl w R' bxi rv sysl symL userOK j7
 
 set_option maxHeartbeats 2000000 in
 /-- **Notification send, quiet arms, at a syscall entry** (module docstring). -/

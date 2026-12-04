@@ -5,7 +5,7 @@ badge register (0); the spec is `do_nbrecv_failed_transfer`.
 
 * `HRecvPostA`: what a `handle_recv` arm exports: FL4's outcome, a spec outcome of `handleRecv` with the arm's `Out`,
   the record there, `CUR_THREAD` kept, and `BodyOKA` (Plan B).
-* `JStage3A.of_badgeZeroA`: the record across the badge-register write of a thread.
+* `JStage3A.of_badgeA`: the record across the badge-register write of a thread.
 * **`JSyscallA.nbRecvIdleA`**, **`JSyscallA.nbWaitIdleA`**.
 
 Every spec datum is pinned by the lookup equations and the spec heap at the entry state.
@@ -53,8 +53,41 @@ theorem regIdxA_capA : regIdxA cap_register = layout.reg.CAP := by
 theorem regIdxA_replyA : regIdxA replyRegister = layout.reg.REPLY := by
   unfold layout.reg.REPLY layout.reg.X6; rfl
 
-/-- **The record across the write of 0 into thread `t`'s badge register** (module docstring). -/
-theorem JStage3A.of_badgeZeroA
+set_option maxHeartbeats 2000000 in
+/-- **P1's invariants and J7 at a state reached by an `RpPost` walk** from the record's state, for any spec
+successor. -/
+theorem JStage3A.finRpA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (hnA : nA = hPl.ipa) {s' : S}
+    (regs : RpPost st H Z.Cs OS Z.V ia ie Ac s s') (σ' : State Unit) :
+    BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ SysL st H Z.Cs OS ia ie s' ∧
+      SymL st H Z.Cs s' ∧ Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' ∧
+      J7A st (J7R2A st ar nA) Z H OS s' σ' m := by
+  subst hnA
+  obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
+  have I := J.delIn hA hPl W
+  have d3 := (fun q => ⟨q.1, q.2, regs.2.2.2.2.1.1, regs.2.2.2.2.2⟩ :
+      ArmQIAt st H Z.Cs OS Z.V ia ie s s' ∧ TabKeepOrZero st s s' →
+        ArmQIAt st H Z.Cs OS Z.V ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Z.V s s' ∧
+          XferSlots2 st H OS Z.V s s')
+    (ArmQIAt.ofXC (Vc := Z.V) ⟨regs.1, regs.2.1⟩ ⟨Ac, regs.2.2.1⟩ regs.2.2.2.1 regs.2.2.2.2.1.1.toVs)
+  have Fx := S1aStepFix.ofXfer2 (n := hPl.ipa) d3 I.del.vr I.fu I.vcc W.col W.df W.r2 W.sep W.hiK
+  have hk : L.ksb s' = L.ksb s := regs.2.2.2.2.1.1.1
+  have hPN : PoolNamed st OS s' := d3.1.2.2.2.2.2.1 W.pn
+  have hsp : ∀ p, SchedPageA st Z OS s' p → p ∈ Pt := by
+    have Fx' := Fx
+    obtain ⟨_, -, -, -, ⟨_, _, _, _, _, _, _, R'⟩, -⟩ := Fx'
+    exact schedPage_ptA R' W.sp
+  have bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by
+    obtain ⟨q, b, x, sc, sg⟩ := regs.2.2.1
+    exact ⟨q, b, x, sg, sc⟩
+  have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s' σ' m :=
+    J7A.of_stepFixedA Fx W.vr hk W.al W.vu hPN hsp (fun b hb o ho => by rw [hk]; exact W.ks b hb o ho)
+      (J7R2K.of_stepFixedA (σ' := σ') (m := m) Fx W.ktK)
+  exact ⟨bxi, regs.1, regs.2.1, J.sys.ent.user.ksb hk, j7⟩
+
+/-- **The record across a write into thread `t`'s badge register** (module docstring). -/
+theorem JStage3A.of_badgeA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (hnA : nA = hPl.ipa)
     (hc : m.curCore < fl4A64Platform.numNodes)
@@ -62,13 +95,13 @@ theorem JStage3A.of_badgeZeroA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    {t : U64} (ht : t ∈ Z.T) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) :
+    {t : U64} (ht : t ∈ Z.T) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (v : U64) :
     ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-      (J7A st (J7R2A st ar nA)) (L.wr s (Endp.regA t layout.reg.BADGE) 0#u64) a
-      (updK σ (specPtr t) (.tcb (setReg xt badge_register 0))) m := by
+      (J7A st (J7R2A st ar nA)) (L.wr s (Endp.regA t layout.reg.BADGE) v) a
+      (updK σ (specPtr t) (.tcb (setReg xt badge_register v.bv))) m := by
   subst hnA
-  set s' := L.wr s (Endp.regA t layout.reg.BADGE) 0#u64 with hs'
-  set x' := setReg xt badge_register 0 with hx'
+  set s' := L.wr s (Endp.regA t layout.reg.BADGE) v with hs'
+  set x' := setReg xt badge_register v.bv with hx'
   set σ' := updK σ (specPtr t) (.tcb x') with hσ'
   have hP := J.iplaced
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
@@ -98,7 +131,7 @@ theorem JStage3A.of_badgeZeroA
       have hsz : ObjKindA.size .tcb = 4096 := rfl
       omega
   -- the spec step
-  have mem : ((), σ') ∈ (asUser (Z := Unit) (specPtr t) (setRegister badge_register 0) σ).1 := by
+  have mem : ((), σ') ∈ (asUser (Z := Unit) (specPtr t) (setRegister badge_register v.bv) σ).1 := by
     rw [asUser_setRegister_eq _ _ hkt]; rfl
   have K : SIKA σ.idleThread (fun _ => False) (fun _ => False) false σ σ' := asUser_sikA _ _ σ _ mem
   have Qk : QKeepA σ σ' := asUser_qA _ _ σ _ mem
@@ -137,13 +170,13 @@ theorem JStage3A.of_badgeZeroA
       orig := rfl }
   have SSz : SSzA σ σ' := ssz_updK_tcb σ _ _
   -- FL4 / spec relations
-  obtain ⟨ep, wE, hE⟩ := write_reg_rel hP.e s σ J.ep ht hkt badge_register 0#u64
+  obtain ⟨ep, wE, hE⟩ := write_reg_rel hP.e s σ J.ep ht hkt badge_register v
   rw [regIdxA_badge] at ep wE
   have hbn : badgeRegA t = Endp.regA t layout.reg.BADGE := by
     apply UScalar.eq_of_val_eq
     have := hta.fits
     rw [badgeRegA_eq, hbv, wa_valm, Nat.mod_eq_of_lt (by simp; omega)]; simp
-  have ntfn := (set_badge_reg_rel hP.n J.ntfn ht hkt 0#u64).1
+  have ntfn := (set_badge_reg_rel hP.n J.ntfn ht hkt v).1
   rw [hbn] at ntfn
   have ops := (ipcSchedOpsA (st := st) (ar := ar) (κ := κ) hP J.ipcPlace hc hmb hmax htu).2.2.1
   obtain ⟨Q, Rl, sr⟩ := ops.stable s s' σ σ' ⟨Z.Q, Z.R, J.sr⟩ wE hE (NoBlockE.tcbK hkt x' rfl rfl)
@@ -202,37 +235,20 @@ theorem JStage3A.of_badgeZeroA
   have regs : RpPost st H Z.Cs OS Z.V ia ie Ac s s' := by
     have i0 : XKoQ st H Z.Cs OS ia ie Ac ∅ s s ∧ XV st H OS Z.V s s :=
       ⟨⟨⟨XJX.start B Y h, OSKeep.rfl' _⟩, TabKeep.refl s⟩, XV.refl s⟩
-    have walk : obj.Tcb.set_reg st t s layout.reg.BADGE 0#u64 ⦃ q => RpPost st H Z.Cs OS Z.V ia ie Ac s q ⦄ := by
+    have walk : obj.Tcb.set_reg st t s layout.reg.BADGE v ⦃ q => RpPost st H Z.Cs OS Z.V ia ie Ac s q ⦄ := by
       have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt := I.del.vr
       refine WP.spec_mono (XJX.regT (Vc := Z.V) hH hO hc0 i0.1.1.1 hvr1 htH
         (by simp [layout.reg.BADGE, layout.reg.X0])) fun q ⟨h3, k3, t3, a3⟩ => ?_
       exact RpW.post ⟨h3.sys, h3.sym, h3.blk, XC.keep (OSKeep.trans' i0.1.1.2 k3) (i0.1.2.trans t3),
         i0.2.trans (XV.keep a3 k3), (XferSlots.refl s).keep fun z hz => (OSKeep.trans' i0.1.1.2 k3).capA hz⟩
-    have e : obj.Tcb.set_reg st t s layout.reg.BADGE 0#u64 = ok s' := by
-      obtain ⟨q, hq, e⟩ := spec_existsA (obj.Tcb.set_reg.spec (st := st) s t layout.reg.BADGE 0#u64)
+    have e : obj.Tcb.set_reg st t s layout.reg.BADGE v = ok s' := by
+      obtain ⟨q, hq, e⟩ := spec_existsA (obj.Tcb.set_reg.spec (st := st) s t layout.reg.BADGE v)
       rw [hq, e]
     exact post_of_okA (P := fun q => RpPost st H Z.Cs OS Z.V ia ie Ac s q) walk e
-  have d3 := (fun q => ⟨q.1, q.2, regs.2.2.2.2.1.1, regs.2.2.2.2.2⟩ :
-      ArmQIAt st H Z.Cs OS Z.V ia ie s s' ∧ TabKeepOrZero st s s' →
-        ArmQIAt st H Z.Cs OS Z.V ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Z.V s s' ∧
-          XferSlots2 st H OS Z.V s s')
-    (ArmQIAt.ofXC (Vc := Z.V) ⟨regs.1, regs.2.1⟩ ⟨Ac, regs.2.2.1⟩ regs.2.2.2.1 regs.2.2.2.2.1.1.toVs)
-  have Fx := S1aStepFix.ofXfer2 (n := hPl.ipa) d3 I.del.vr I.fu I.vcc W.col W.df W.r2 W.sep W.hiK
-  have hk : L.ksb s' = L.ksb s := regs.2.2.2.2.1.1.1
-  have hPN : PoolNamed st OS s' := d3.1.2.2.2.2.2.1 W.pn
-  have hsp : ∀ p, SchedPageA st Z OS s' p → p ∈ Pt := by
-    have Fx' := Fx
-    obtain ⟨_, -, -, -, ⟨_, _, _, _, _, _, _, R'⟩, -⟩ := Fx'
-    exact schedPage_ptA R' W.sp
-  have bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by
-    obtain ⟨q, b, x, sc, sg⟩ := regs.2.2.1
-    exact ⟨q, b, x, sg, sc⟩
-  have j7 : J7A st (J7R2A st ar hPl.ipa) Z H OS s' σ' m :=
-    J7A.of_stepFixedA Fx W.vr hk W.al W.vu hPN hsp (fun b hb o ho => by rw [hk]; exact W.ks b hb o ho)
-      (J7R2K.of_stepFixedA (σ' := σ') (m := m) Fx W.ktK)
+  obtain ⟨bxi, sysl, symL, userOK, j7⟩ := J.finRpA hA hPl rfl regs σ'
   refine ⟨Q, Rl, ?_⟩
   exact J.of_ipcStepA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk rfl (fun _ _ => rfl)
-    bxi regs.1 regs.2.1 (J.sys.ent.user.ksb hk) j7 sr ep ntfn reply K.ipcKeep
+    bxi sysl symL userOK j7 sr ep ntfn reply K.ipcKeep
     (fun u hu O h1 h2 => tcbW u hu O (by omega) h2 (by omega))
     sinv sidle rv blkQ sv
 
@@ -416,7 +432,7 @@ theorem JSyscallA.nbRecvIdleA
       rw [run_bind_okA hReply]
       exact lift hspec
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
-  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeZeroA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt
+  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt 0#u64
   refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
   have := J.bodyOK_badgeA hkc
   rwa [ct] at this
@@ -538,7 +554,7 @@ theorem JSyscallA.nbWaitIdleA
     rw [ExceptT.run_lift]
     exact mem_bindA.2 ⟨((), σ'), hrecv, rfl⟩
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
-  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeZeroA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt
+  obtain ⟨Q, Rl, J2⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt 0#u64
   refine ⟨s', a, σ', hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2, curW_keptA J.toJStage3A J2 rfl, ?_⟩
   have := J.bodyOK_badgeA hkc
   rwa [ct] at this
