@@ -9,6 +9,7 @@ inactive, blocked on a reply, or runnable but neither queued nor current.
 Named premises as `JSyscallA.setPrioInactiveA`. The decode succeeds; the `Err` returns are not lifted. New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbPrioA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -127,7 +128,7 @@ theorem JSyscallA.setPrioPlainA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -203,7 +204,7 @@ theorem JSyscallA.setPrioPlainA
   have J2 := J1.prioWr_stepA (st := st) ht hWidth hy1 hq0
     hcq hnb
     (BlkOK.bxi blk) sysl symL userOK j7
-  refine ⟨xc, σ1, _, _, hkc, rfl, hsp, fun κs => ?_, hdec, J2⟩
+  refine ⟨xc, σ1, _, _, hkc, rfl, hsp, fun κs => ?_, hdec, J2, Sched.BodyEndA.ofTcbUpd J hkc hy1 rfl⟩
   rw [tcbPriority_plainSpecA _ hy1 hpl (fun e => htc e) hnq]
   rfl
 

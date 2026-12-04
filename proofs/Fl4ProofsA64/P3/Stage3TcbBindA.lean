@@ -23,6 +23,7 @@ import Fl4ProofsA64.P3.Stage3TcbF0A
 import Fl4ProofsA64.P3.IpcScGlueA
 import Fl4ProofsA64.P3.DelNtfnBoundA
 import Fl4ProofsA64.P3.DelScStallA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Endp
@@ -609,7 +610,7 @@ theorem JSyscallA.bindNtfnA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -680,7 +681,7 @@ theorem JSyscallA.bindNtfnA
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec
     (bindStateA σ1 (specPtr p) (specPtr t) x y) m
   obtain ⟨Q, Rl, J2⟩ := K sysl symL userOK j7
-  exact ⟨xc, σ1, _, _, hkc, rfl, hsp, hmem, hdec, Q, Rl, J2⟩
+  exact ⟨xc, σ1, _, _, hkc, rfl, hsp, hmem, hdec, Q, Rl, J2, Sched.BodyEndA.ofNtfnTcb J hkc hk hy rfl⟩
 
 end
 

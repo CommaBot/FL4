@@ -16,6 +16,7 @@ import Fl4ProofsA64.P3.Stage3PrioSchedA
 import Fl4ProofsA64.P3.Stage3PrioIpcA
 import Fl4ProofsA64.P3.Stage3TcbMcpA
 import Fl4ProofsA64.P3.Stage3IpcGlueUA
+import Fl4ProofsA64.P3.Stage3TcbBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -285,7 +286,7 @@ theorem JSyscallA.setPrioInactiveA
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s2, a) ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m ∧ Sched.BodyEndA σ σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -367,7 +368,7 @@ theorem JSyscallA.setPrioInactiveA
   have J2 := J1.prioWr_stepA (st := st) ht hWidth hy1 hq0
     (by rw [hin]; simp [Notif.tsCode]) (fun q h => by rw [hin] at h; cases h)
     (BlkOK.bxi blk) sysl symL userOK j7
-  refine ⟨xc, σ1, _, _, hkc, rfl, hsp, fun κs => ?_, hdec, J2⟩
+  refine ⟨xc, σ1, _, _, hkc, rfl, hsp, fun κs => ?_, hdec, J2, Sched.BodyEndA.ofTcbUpd J hkc hy1 rfl⟩
   have e := (P κs).2.1
   rw [e]
   rfl

@@ -67,6 +67,23 @@ theorem BodyKeepA.ofKh {σ σ' : State Unit} (act : σ'.schedulerAction = σ.sch
     · rw [h] at e2; cases e2; exact ⟨x, e1, f⟩
     · exact absurd rfl ((f _ h).2 x')
 
+/-- A notification and a TCB replaced; the TCB keeps its state. -/
+theorem BodyKeepA.ofNtfnTcb {σ : State Unit} {p t : ObjRef} {x x' : Notification} {y y' : Tcb}
+    (hp : σ.kheap p = some (.notification x)) (hy : σ.kheap t = some (.tcb y)) (hs : y'.tcbState = y.tcbState) :
+    BodyKeepA σ (updKSc (updKSc σ p (.notification x')) t (.tcb y')) := by
+  have hpt : p ≠ t := fun e => by subst e; rw [hp] at hy; cases hy
+  refine BodyKeepA.ofKh rfl rfl rfl rfl rfl rfl rfl (fun q => ?_)
+  by_cases e1 : q = t
+  · subst e1
+    exact Or.inr (Or.inl ⟨y, y', hy, by simp [updKSc], hs⟩)
+  · by_cases e2 : q = p
+    · subst e2
+      refine Or.inr (Or.inr fun o ho => ?_)
+      simp only [updKSc, Function.update_of_ne hpt, Function.update_self, Option.some.injEq] at ho
+      subst ho
+      exact ⟨fun _ _ h => by cases h, fun _ h => by cases h⟩
+    · exact Or.inl (by simp [updKSc, Function.update_of_ne e1, Function.update_of_ne e2])
+
 /-- **What a dispatch arm leaves at its end state** (`DispPostA`): the body-end facts and the unchanged current thread. -/
 def BodyEndA (σ σ' : State Unit) (m : McState) : Prop := BodyOKA σ' m ∧ σ'.curThread = σ.curThread
 
@@ -88,6 +105,33 @@ theorem BodyEndA.ofTcbUpd (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
     (hy : (stUpdA σ σ.curThread x .restart).kheap p = some (.tcb y)) (hs : y'.tcbState = y.tcbState) :
     BodyEndA σ (updKSc (stUpdA σ σ.curThread x .restart) p (.tcb y')) m :=
   BodyEndA.ofKeep J hk (BodyKeepA.ofTcbUpd hy hs)
+
+/-- `BodyEndA` across `Restart` and one notification and one TCB replaced (the TCB keeps its state). -/
+theorem BodyEndA.ofNtfnTcb (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {p t : ObjRef} {nx nx' : Notification} {y y' : Tcb}
+    (hp : (stUpdA σ σ.curThread x .restart).kheap p = some (.notification nx))
+    (hy : (stUpdA σ σ.curThread x .restart).kheap t = some (.tcb y)) (hs : y'.tcbState = y.tcbState) :
+    BodyEndA σ (updKSc (updKSc (stUpdA σ σ.curThread x .restart) p (.notification nx')) t (.tcb y')) m :=
+  BodyEndA.ofKeep J hk (BodyKeepA.ofNtfnTcb hp hy hs)
+
+/-- `BodyEndA` across `Restart` and one TCB replaced by one with the same state, with the scheduler action then
+`chooseNewThread` (a `reschedule_required` of the current thread). -/
+theorem BodyEndA.ofTcbUpdChoose (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) {p : ObjRef} {y y' : Tcb}
+    (hy : (stUpdA σ σ.curThread x .restart).kheap p = some (.tcb y)) :
+    BodyEndA σ { updKSc (stUpdA σ σ.curThread x .restart) p (.tcb y') with schedulerAction := .chooseNewThread } m := by
+  refine ⟨BodyOKA.ofEntry J (Or.inr rfl) rfl rfl rfl rfl rfl rfl (fun y2 k h => ?_) (fun e => by cases e), rfl⟩
+  have ne1 : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hk] at h0; cases h0
+  have e1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = σ.kheap σ.curSc := by
+    simp [stUpdA, setObjA, Function.update_of_ne ne1]
+  have nep : p ≠ σ.curSc := fun e => by
+    subst e
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e1, h0] at hy; cases hy
+  simp only [updKSc, Function.update_of_ne nep.symm] at h
+  exact ⟨y2, by rw [← e1]; exact h, rfl, rfl, rfl⟩
 
 end
 
