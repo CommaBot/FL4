@@ -9,7 +9,9 @@ their step-keeping lemmas. A leaf module upstream of the record.
 * **[J] `ZombieTcbTA`**: every `OS` TCB zombie's base is a heap TCB (the TCB arm of A64 P1's `DelInvP1`). It is what
   keeps `ZombieTcbNoVcpuA` across a step: `CnOmega` only places the base in `Ω` or the TCBs.
 * **[J] `BufOffA`**: the tracked IPC-buffer words are off the `OS` slots, the VSpace relation's words, the table pages
-  and the VCPU words.
+  and the VCPU words; and (record edit #8b-C2, 12′) each tracked buffer is pinned (**`BufPinA`**) inside the non-device
+  Frame cap of a live TCB's `SLOT_BUFFER` slot, so the tracked words are frame words (`BufOffA.frameWordsA`,
+  `BufOffA.ubA`).
 * `SchedPageA` moved here from `P3/Stage3J7A` (unchanged).
 
 The other new fields reuse `FrBaseApartA` / `FinCovA` (`P3/CnodeFinalA`) and `DevFrDisjA` (`P3/DevFrDisjA`).
@@ -21,6 +23,8 @@ import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P3.EpRelA
 import Fl4ProofsA64.P1.QueueVcTy
 import Fl4ProofsA64.P1.RunVcpu
+import Fl4ProofsA64.P1.MdbFrK
+import Fl4ProofsA64.P1.MdbFrUb
 
 open Aeneas Aeneas.Std Result
 
@@ -43,12 +47,55 @@ def SchedPageA (Z : XSetsA) (OS : Set U64) (s : S) (p : U64) : Prop :=
       ∃ y a, capA st s u = .HighVSpace y false a ∧ p = wa y 4096#u64
 
 variable (st) in
+/-- **The pin of a tracked buffer** (12′): the 128 words of the 1 KiB buffer at `b` are aligned words of the
+non-device Frame cap in the `SLOT_BUFFER` slot of a TCB of `T`. -/
+def BufPinA (T OS : Set U64) (s : S) (b : U64) : Prop :=
+  ∃ t ∈ T, sbWordA t ∈ OS ∧ ∃ ptr size rights x1 x2 x3 x4 bits,
+    capA st s (sbWordA t) = .Frame ptr size rights false x1 x2 x3 x4 ∧ size.bits = ok bits ∧
+    ∀ k : U64, k.val < 128 → Aligned (bufW b k) ∧ ptr.val ≤ (bufW b k).val ∧ (bufW b k).val < ptr.val + 2 ^ bits.val
+
+/-- `BufPinA` along a step keeping each pinning slot's frame (its pointer and size; rights and mapping may change). -/
+theorem BufPinA.keepF {T T' OS OS' : Set U64} {s s' : S} {b : U64} (h : BufPinA st T OS s b)
+    (hk : ∀ t ∈ T, sbWordA t ∈ OS → ∀ ptr size rights x1 x2 x3 x4,
+      capA st s (sbWordA t) = .Frame ptr size rights false x1 x2 x3 x4 →
+      t ∈ T' ∧ sbWordA t ∈ OS' ∧
+        ∃ r y1 y2 y3 y4, capA st s' (sbWordA t) = .Frame ptr size r false y1 y2 y3 y4) :
+    BufPinA st T' OS' s' b := by
+  obtain ⟨t, ht, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := h
+  obtain ⟨ht', hO', r, y1, y2, y3, y4, hc'⟩ := hk t ht hO ptr size rights x1 x2 x3 x4 hc
+  exact ⟨t, ht', hO', ptr, size, r, y1, y2, y3, y4, bits, hc', hs, hw⟩
+
+/-- `BufPinA` along a step keeping every pinning slot's cap. -/
+theorem BufPinA.keepC {T T' OS OS' : Set U64} {s s' : S} {b : U64} (h : BufPinA st T OS s b)
+    (eT : T' = T) (eO : OS' = OS) (hc : ∀ t ∈ T, sbWordA t ∈ OS → capA st s' (sbWordA t) = capA st s (sbWordA t)) :
+    BufPinA st T' OS' s' b :=
+  h.keepF fun t ht hO _ _ _ _ _ _ _ e => ⟨eT ▸ ht, eO ▸ hO, _, _, _, _, _, (hc t ht hO).trans e⟩
+
+variable (st) in
 /-- **[J]** The buffer words' placement (module docstring). -/
 structure BufOffA (Z : XSetsA) (OS : Set U64) (s : S) (Bf : Set (U64 × Fl4SpecA64.Word)) : Prop where
   os : ∀ b, BufW Bf b → ¬ InOS OS b
   vs : ∀ b, BufW Bf b → ¬ VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b
   page : ∀ b, BufW Bf b → ∀ p, SchedPageA st Z OS s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b ≠ wa p o
   vcw : ∀ b, BufW Bf b → ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b ≠ wa v o
+  /-- (record edit #8b-C2, 12′) Every tracked buffer is pinned in a live TCB's `SLOT_BUFFER` frame. -/
+  pin : ∀ bp ∈ Bf, BufPinA st Z.T OS s bp.1
+
+/-- (12′) **The tracked buffer words are frame words of `OS`.** -/
+theorem BufOffA.frameWordsA {Z : XSetsA} {OS : Set U64} {s : S} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    (B : BufOffA st Z OS s Bf) {b : U64} (hb : BufW Bf b) :
+    b ∈ Fl4ProofsA64.P1.W7.R.ST.FrameWords st OS s := by
+  obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
+  obtain ⟨t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := B.pin bp hbp
+  obtain ⟨al, h1, h2⟩ := hw k hk
+  exact ⟨al, _, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, h1, h2⟩
+
+/-- (12′) **The tracked buffer words are in every user-frame set `Ub` bounding the live frames.** -/
+theorem BufOffA.ubA {Z : XSetsA} {OS Ub : Set U64} {s : S} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    (B : BufOffA st Z OS s Bf) (hF : Fl4ProofsA64.P1.W7.R.ST.FrUb st Ub OS s) {b : U64} (hb : BufW Bf b) :
+    b ∈ Ub := by
+  obtain ⟨al, y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, h1, h2⟩ := B.frameWordsA hb
+  exact hF y hy ptr size rights x1 x2 x3 x4 hc bits hs b al h1 h2
 
 variable (st) in
 /-- **[J] J13** (module docstring). -/
@@ -186,9 +233,11 @@ theorem ZombieTcbNoVcpuA.keepA {H : Heap} (capE : ∀ u ∈ OS, capA st s' u = c
 
 theorem BufOffA.keepA {Z Z' : XSetsA} {Bf : Set (U64 × Fl4SpecA64.Word)} (hk : L.ksb s' = L.ksb s)
     (e1 : Z'.Pp = Z.Pp) (e2 : Z'.S1 = Z.S1) (e3 : Z'.T2 = Z.T2) (e4 : Z'.X = Z.X) (e5 : Z'.Y = Z.Y) (e6 : Z'.V = Z.V)
-    (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : BufOffA st Z OS s Bf) : BufOffA st Z' OS s' Bf := by
+    (e7 : Z'.T = Z.T) (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : BufOffA st Z OS s Bf) :
+    BufOffA st Z' OS s' Bf := by
   refine ⟨h.os, fun b hb => by rw [e1, e2, e5, hk]; exact h.vs b hb, fun b hb p hp => ?_,
-    fun b hb => by rw [e6]; exact h.vcw b hb⟩
+    fun b hb => by rw [e6]; exact h.vcw b hb,
+    fun bp hbp => (h.pin bp hbp).keepC e7 rfl fun _ _ hO => capE _ hO⟩
   refine h.page b hb p ?_
   unfold SchedPageA at hp ⊢
   rw [e1, e2, e3, e4, e5] at hp

@@ -541,7 +541,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         fun t ht => tw t (J.tcbs ▸ ht) 3664#u64 (by simp) (by simp)
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw })
-        hk rfl rfl rfl rfl rfl rfl capE
+        hk rfl rfl rfl rfl rfl rfl rfl capE
       heapWin := J.heapWin
       coresAll := J.coresAll
       ptCapIn := PtCapInA.of_capsA J.ptCapIn rfl (fun _ h => h) (fun _ h => h)

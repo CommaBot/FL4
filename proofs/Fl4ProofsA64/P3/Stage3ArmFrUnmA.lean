@@ -372,7 +372,11 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
               exact hn)
           j7 := J7A.ofUnmFrA W vk J1.j7 }
       exact ⟨J1.bufOff.os, fun b hb => by rw [W.ksb]; exact J1.bufOff.vs b hb,
-        fun b hb q hq => J1.bufOff.page b hb q (W.schedPage hq), J1.bufOff.vcw⟩)
+        fun b hb q hq => J1.bufOff.page b hb q (W.schedPage hq), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepF fun t ht hO _ _ r x1 x2 x3 x4 e => ⟨ht, hO, by
+            by_cases e1 : sbWordA t = cslotAddrA cte
+            · rw [e1, c1] at e; cases e; exact ⟨_, _, _, _, _, by rw [e1]; exact hcx⟩
+            · exact ⟨r, x1, x2, x3, x4, by rw [hco _ hO e1]; exact e⟩⟩⟩)
   refine ⟨x, s2, σ2, hk, ?_, hσ2, J2⟩
   rw [page_unmapU_eqA ar s a length (cslotAddrA cte) fp rt asid va sz dev isEpt call buf ex, heq, bind_ok, hs2,
     bind_ok]

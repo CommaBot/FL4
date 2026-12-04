@@ -825,7 +825,9 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
     rw [tv q hq]
     exact J.zombieNoVcpu u hu q k hc0
   have bufOff2 : BufOffA st Z OS s2 Bf := by
-    refine ⟨J.bufOff.os, fun b hb => by rw [hks]; exact J.bufOff.vs b hb, fun b hb q hq => ?_, J.bufOff.vcw⟩
+    refine ⟨J.bufOff.os, fun b hb => by rw [hks]; exact J.bufOff.vs b hb, fun b hb q hq => ?_, J.bufOff.vcw,
+      fun bp hbp => (J.bufOff.pin bp hbp).keepF fun t ht hO _ _ r x1 x2 x3 x4 e => ⟨ht, hO, r, x1, x2, x3, x4, by
+        rw [capK _ hO (fun e1 => by rw [e1, hcx] at e; cases e)]; exact e⟩⟩
     refine J.bufOff.page b hb q ?_
     unfold SchedPageA at hq ⊢
     rcases hq with hq | hq | hq | hq | hq | hq | hq | ⟨u, hu, hq⟩

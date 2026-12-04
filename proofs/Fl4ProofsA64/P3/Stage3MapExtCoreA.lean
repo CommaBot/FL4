@@ -255,7 +255,8 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
             exact hn)
       · exact hunm s1 hOS1 hks hcpu J1 Pt link hbk hword hk31 hcpu31 hset'
       · exact ⟨J1.bufOff.os, fun b hb => by rw [hk31]; exact J1.bufOff.vs b hb,
-          fun b hb p hp => J1.bufOff.page b hb p (hsp p hp), J1.bufOff.vcw⟩)
+          fun b hb p hp => J1.bufOff.page b hb p (hsp p hp), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepM fun u hu => by rw [capE3 u hu]; exact hMs2 u hu⟩)
   obtain ⟨_, _, s3', a3', σ3', hw, P, Ac', -, -, -, -, -, -, Jf, e1, e2, e3, e4⟩ := main
   subst e1 e2 e3 e4
   exact ⟨Ac', Jf⟩

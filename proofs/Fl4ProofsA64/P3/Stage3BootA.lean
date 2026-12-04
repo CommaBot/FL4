@@ -372,7 +372,8 @@ private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
     rw [bufW_ipb hk]; omega
   have kbR := P.kbR
   have ibR := P.ibR
-  refine ⟨fun b hb => ?_, fun b hb h => ?_, fun b hb p hp o o1 _ e => ?_, fun _ _ v hv => absurd hv (Set.notMem_empty v)⟩
+  refine ⟨fun b hb => ?_, fun b hb h => ?_, fun b hb p hp o o1 _ e => ?_, fun _ _ v hv => absurd hv (Set.notMem_empty v),
+    fun bp hbp => ?_⟩
   · rintro ⟨y, hy, h1, h2⟩
     obtain ⟨b1, b2⟩ := bv b hb
     rcases hy with (hy | ⟨i, hi, rfl⟩) | ⟨i, hi, e⟩
@@ -414,6 +415,25 @@ private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
     have ev : (core.num.U64.wrapping_add p o).val = p.val + o.val := waV (by omega)
     rw [e, ev] at b1 b2
     omega
+  · obtain rfl : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
+    have hsO : sbWordA (bwv RTb) ∈ w1OS kb ib nc := by
+      refine Or.inl (Or.inr ⟨2#u64, by decide, ?_⟩)
+      unfold sbWordA slotIdx layout.tcb.SLOT_BUFFER layout.cte.SIZE
+      rfl
+    have hc : capA bst (w1S kb ib nc r now mt sl uw) (sbWordA (bwv RTb)) = rtCapA 2 := by
+      rw [← bufSlot_eqA, ← capAtA_eq (st := bst)]
+      exact rt_capA P (by decide)
+    have e2 : rtCapA 2 = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) := by simp [rtCapA]
+    refine ⟨bwv RTb, w1H_rt, hsO, bwv IPb, .Small, 3#u64, false, false, 0#u64, bwv 0, 12#u64, hc.trans e2,
+      by simp [capability.FrameSize.bits], fun k hk => ?_⟩
+    have v := bufW_ipb hk
+    have e12 : (12#u64 : U64).val = 12 := rfl
+    refine ⟨?_, by rw [v, vIP]; omega, by rw [v, vIP, e12]; omega⟩
+    unfold Aligned
+    rw [v]
+    have : IPb % 8 = 0 := by decide
+    omega
+
 
 /-- (record edit #8) **`bufVs` at `w1`**: the root IPC buffer is off the installed pool, its tables and the ASID
 table. -/
@@ -612,7 +632,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       bufOff := by
         have bw : ∀ a, ¬ BufW (∅ : Set (U64 × Fl4SpecA64.Word)) a := fun a ⟨_, h, _⟩ => h
         exact ⟨fun a h => (bw a h).elim, fun a h => (bw a h).elim, fun a h => (bw a h).elim,
-          fun a h => (bw a h).elim⟩
+          fun a h => (bw a h).elim, fun _ h => h.elim⟩
       vsOk := vrOK_monoPtA (boot_vrOK P) (utVsPtA_sub.trans (by rw [Set.union_empty]))
       bufAl := fun t ht y hy => by
         obtain ⟨sc, hk, -⟩ := idle t ht

@@ -529,7 +529,9 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           HS2, ?_, ?_, J3,
           ⟨⟨J1.sys.ent.heap, hbx, hO, hus, hty, by rw [hks3]; exact E0.sys.ent.ksw⟩, hsl⟩, hvok, hbv,
           W7.inv_of_capw J1.sq (wS.trans wP) hBw, ac'.case.po, ?_, ?_, hunm9,
-          ⟨J1.bufOff.os, fun b hb hf => ?_, fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw⟩,
+          ⟨J1.bufOff.os, fun b hb hf => ?_, fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepF fun t ht hO _ _ r x1 x2 x3 x4 e =>
+            ⟨ht, hO, r, x1, x2, x3, x4, by rw [hkeep _ hO (fun e1 => by rw [e1, c1] at e; cases e)]; exact e⟩⟩,
           J7A.growPtMapA hx hnew (fun _ h => h) hj7,
           fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkS1A hH12 hp0), fun h => ⟨h.vcpu, h.reply, h.asid, h.tvcpu, h.vcDeadRun, h.replyTcb⟩,
           fun h => ⟨fun u hu q0 b0 fi hc p0 bytes hp0 => h.obj u hu q0 b0 fi hc p0 bytes (JointObjectA.shrinkS1A hH12 hp0),

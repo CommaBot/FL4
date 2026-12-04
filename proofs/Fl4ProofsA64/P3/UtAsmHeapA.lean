@@ -35,6 +35,8 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   /-- the source stays, and every other non-null slot keeps its cap. -/
   src' : x ∈ OS'
   kept : ∀ u ∈ OS, u ≠ x → capA st s u ≠ .Null → u ∈ OS' ∧ capA st s' u = capA st s u
+  /-- (12′) the old TCBs stay. -/
+  tcbSub : ∀ t ∈ Z.T, t ∈ Z'.T
   /- new IPC objects and SCs in the grown heap -/
   heapN : ∀ q ∈ Nn, H' q = some .ntfn
   heapE : ∀ q ∈ En, H' q = some .ep
@@ -151,7 +153,10 @@ theorem utRt_asmHeapA
       vsVc := utRt_vsVcA J.vsVc K.ksb K.vsVcSplit
       ptH := utRt_ptHA J.ptH I.heap K.ptNew
       setsInH := utRt_setsInHA J.setsInH I.heap K.pagesNew K.rootsNew
-      bufOff := utRt_bufOffA J.bufOff K.bufOs K.bufVs K.bufPg K.bufVc
+      bufOff := utRt_bufOffA J.bufOff K.bufOs K.bufVs K.bufPg K.bufVc fun bp hbp =>
+        (J.bufOff.pin bp hbp).keepF fun t ht hO _ _ r x1 x2 x3 x4 e => by
+          obtain ⟨h1, h2⟩ := K.kept _ hO (fun e' => by rw [e', I.cap] at e; cases e) (by rw [e]; exact fun h => by cases h)
+          exact ⟨K.tcbSub t ht, h1, r, x1, x2, x3, x4, h2.trans e⟩
       deadExt := utRt_deadExtA J.deadExt mono K.deadV K.deadR K.asid K.deadT K.deadW K.deadY
       utIpc := utRt_ipcHeapA J.utIpc I.heap (fun q h => h.imp id (K.heapN q)) (fun q h => h.imp id (K.heapE q))
         (fun q h => h.imp id (K.heapR q))

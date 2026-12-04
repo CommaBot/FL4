@@ -43,19 +43,6 @@ theorem ut_jointA {Z : XSetsA} {H : Heap} {OS : Set U64} {s : S} (hA : ObjAllocA
   have hb' := (hD b).1 hb
   rcases hA q bytes hj x hx p sb fi dev hc with o | o | o <;> omega
 
-/-- A slot of a (sub-)typed heap lies in its object. -/
-theorem ut_ownerA {th th' : TypedHeapA} {kb : U64} (P : PlaceA th kb) (sub : ∀ q k, th' q = some k → th q = some k)
-    {y : U64} (h : IsSlotA th' y) : ∃ q k, th' q = some k ∧ q.val ≤ y.val ∧ y.val + 32 ≤ q.val + k.size := by
-  obtain ⟨q, ⟨r, hr, i, hi, rfl⟩ | ⟨ht, i, hi, rfl⟩⟩ := h
-  · obtain ⟨k, hk, hj, hv⟩ := slotVA_of P (sub _ _ hr) (j := i) (by rw [cnode_size]; omega)
-    have e : k = .cnode r := Option.some.inj (hk.symm.trans (sub _ _ hr))
-    subst e
-    exact ⟨q, _, hr, by omega, by omega⟩
-  · obtain ⟨k, hk, hj, hv⟩ := tcb_slotV P (sub _ _ ht) hi
-    have e : k = .tcb := Option.some.inj (hk.symm.trans (sub _ _ ht))
-    subst e
-    exact ⟨q, _, ht, by omega, by omega⟩
-
 /-- A retained slot address is a slot of the dropped typed heap, when its owner is kept. -/
 theorem ut_slotKeepA {th : TypedHeapA} {D : Set ObjRef} {y : U64} (h : IsSlotA th y)
     (keep : ∀ q k, th q = some k → q.val ≤ y.val → y.val + 32 ≤ q.val + k.size → specPtr q ∉ D)

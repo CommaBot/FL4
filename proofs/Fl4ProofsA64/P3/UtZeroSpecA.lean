@@ -153,7 +153,8 @@ theorem utZeroSpec_stageA
         { os := fun b hb => J.bufOff.os b (bw b hb)
           vs := fun b hb => J.bufOff.vs b (bw b hb)
           page := fun b hb => J.bufOff.page b (bw b hb)
-          vcw := fun b hb => J.bufOff.vcw b (bw b hb) }
+          vcw := fun b hb => J.bufOff.vcw b (bw b hb)
+          pin := fun bp h => J.bufOff.pin bp (sub h) }
       curVcpuNone := J.curVcpuNone
       domOK := { J.domOK with }
       ipcSorted := J.ipcSorted

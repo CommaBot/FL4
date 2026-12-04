@@ -434,7 +434,7 @@ theorem JStage3TA.of_irqWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         fun t ht => tcbl t (J.tcbs ▸ ht) 3664#u64 (Or.inl rfl)
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf })
-        hk rfl rfl rfl rfl rfl rfl capE
+        hk rfl rfl rfl rfl rfl rfl rfl capE
       vsOk := by
         have e := (utVsPt_keepA J.ent.vs hk (fun b hb => by
           refine keep b (J.vsOk.al b hb) ?_

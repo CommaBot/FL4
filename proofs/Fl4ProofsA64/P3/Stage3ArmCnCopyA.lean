@@ -292,7 +292,8 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have bufOff : BufOffA st { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
       (insBA σ0 ss (absCapA nc) (absCapA (capA st s0 (cslotAddrA ss))))) } OS s2 Bf :=
     ⟨J1.bufOff.os, fun b hb => by rw [w.1]; exact J1.bufOff.vs b hb,
-      fun b hb q hq => J1.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J1.bufOff.vcw⟩
+      fun b hb q hq => J1.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepC rfl rfl fun t ht _ => sbK t ht⟩
   have sinv : SInvXA σ2 m n := J1.sinv.capInsert hokAnc hm
   have hm0 : ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd (stUpdA σ σ.curThread x .restart)).1 := by
     rw [hσ0]; exact hm

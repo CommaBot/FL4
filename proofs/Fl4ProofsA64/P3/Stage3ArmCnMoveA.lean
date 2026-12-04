@@ -484,7 +484,8 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         (FootA.of_ksA w.1.symm w.2.1.symm hf)), h.obj⟩) J1.unmPt
   have bufOff : BufOffA st { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } OS s2 Bf :=
     ⟨J1.bufOff.os, fun b hb => by rw [w.1]; exact J1.bufOff.vs b hb,
-      fun b hb q hq => J1.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J1.bufOff.vcw⟩
+      fun b hb q hq => J1.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepC rfl rfl fun t ht _ => sbK t ht⟩
   have sinv : SInvXA σ2 m n := J1.sinv.capMove (by rw [hirqN]; exact hok) hm
   have hm0 : ((), σ2) ∈ (capMove (Z := Unit) ac ss sd (stUpdA σ σ.curThread x .restart)).1 := by rw [hσ1]; exact hm
   have hm' := j7 x s2 σ2 hk hs2 hm0

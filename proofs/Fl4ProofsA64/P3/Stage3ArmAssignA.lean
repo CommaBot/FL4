@@ -670,7 +670,8 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           ⟨⟨J1.sys.ent.heap, hbx, hO, hus, hty, by rw [hks3]; exact E0.sys.ent.ksw⟩, hsl⟩, hvok, hbv,
           W7.inv_of_capw J1.sq (wS'.trans wP) hBw, ac'.case.po, ?_, ?_, hunm9,
           ⟨J1.bufOff.os, fun b hb => by rw [hks31]; exact J1.bufOff.vs b hb,
-            fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw⟩,
+            fun b hb q' hq' => J1.bufOff.page b hb q' (hsp q' hq'), J1.bufOff.vcw,
+          fun bp hbp => (J1.bufOff.pin bp hbp).keepM fun u hu => by rw [osk3.capA hu]; exact hMs2 u hu⟩,
           hj7, fun h => h, fun h => h, fun h => h, fun h => h,
           G.1, Set.subset_union_left, G.2.1, G.2.2.1, G.2.2.2.1, G.2.2.2.2.1, G.2.2.2.2.2, hsy⟩,
         rfl, rfl, hperf, rfl⟩
