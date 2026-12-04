@@ -47,6 +47,15 @@ def NtfnWaitKeepA (T N : Set U64) (m m' : U64 → U64) : Prop :=
     m' (Notif.tBlockA y) = m (Notif.tBlockA y) ∧ m' (prevA .Ep y) = m (prevA .Ep y) ∧
       m' (nextA .Ep y) = m (nextA .Ep y)
 
+/-- `NtfnWaitKeepA` at the waiters outside the movers `M`. -/
+def NtfnWaitKeepMA (M : Fl4SpecA64.ObjRef → Prop) (T N : Set U64) (m m' : U64 → U64) : Prop :=
+  ∀ y ∈ T, ¬ M (specPtr y) → m (Notif.tBlockA y) ∈ N →
+    m' (Notif.tBlockA y) = m (Notif.tBlockA y) ∧ m' (prevA .Ep y) = m (prevA .Ep y) ∧
+      m' (nextA .Ep y) = m (nextA .Ep y)
+
+theorem NtfnWaitKeepA.toM {M : Fl4SpecA64.ObjRef → Prop} {T N : Set U64} {m m' : U64 → U64}
+    (h : NtfnWaitKeepA T N m m') : NtfnWaitKeepMA M T N m m' := fun y hy _ hN => h y hy hN
+
 variable (J : JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
 include J
 
@@ -142,8 +151,8 @@ theorem JStage3A.runVcpu_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp B
 
 /-- **`NtfnStateRel` at the new state** (module docstring): `hMs` the movers wait on no notification before, `hMs'`
 nor after. -/
-theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) (K : SIKA i M Nq don σ σ')
-    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
+theorem JStage3A.ntfn_ipcMA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) (K : SIKA i M Nq don σ σ')
+    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepMA M Z.T N (L.mem s) (L.mem s'))
     (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
       ∀ p, x.tcbState ≠ .blockedOnNotification p)
     (hMs' : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ'.kheap (specPtr t) = some (.tcb x) →
@@ -183,7 +192,7 @@ theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m
         | blockedOnNotification p => exact hMs y hyT c z hz p hs
         | ext e => rw [hs] at h6; cases e <;> simp [tsCode] at h6
         | _ => rw [hs] at h6; simp [tsCode] at h6
-      obtain ⟨k1, k2, k3⟩ := wk y hyT (by rw [hyb]; exact hq)
+      obtain ⟨k1, k2, k3⟩ := wk y hyT hM (by rw [hyb]; exact hq)
       exact ⟨J.stKept_ipcA K E' hyT hM, k1, k2, k3⟩
   · obtain ⟨x, hx, r⟩ := J.ntfn.tcb t ht
     obtain ⟨y, hy, r'⟩ := E'.tcb t ht
@@ -196,13 +205,13 @@ theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m
         rw [← g.st.resolve_right fun c => hM c.1]; exact hp
       have hb := r.blk p hs
       have hN : L.mem s (Notif.tBlockA t) ∈ N := (J.blkQ.ntfn t ht x hx p hs).1
-      rw [(wk t ht hN).1]; exact hb
+      rw [(wk t ht hM hN).1]; exact hb
     · rw [badgeRegA_eq_regA]
       exact r'.regs _
 
 /-- **`BlkQueuedA` at the new state**: the movers end blocked on neither an endpoint nor a notification. -/
-theorem JStage3A.blkQ_ipcA (K : SIKA i M Nq don σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
-    (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
+theorem JStage3A.blkQ_ipcMA (K : SIKA i M Nq don σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (wk : NtfnWaitKeepMA M Z.T N (L.mem s) (L.mem s'))
     (hMs' : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ'.kheap (specPtr t) = some (.tcb x) →
       Fl4SpecA64.epBlocked x.tcbState = none ∧ ∀ p, x.tcbState ≠ .blockedOnNotification p) :
     BlkQueuedA Z.T E N (L.mem s') σ' := by
@@ -225,7 +234,25 @@ theorem JStage3A.blkQ_ipcA (K : SIKA i M Nq don σ σ') (E' : EpStateRel Z.T E R
   · have hM : ¬ M (specPtr t) := fun c => (hMs' t ht c y hy).2 p hp
     obtain ⟨x, hx, es⟩ := kept t ht y hy hM
     obtain ⟨hN, z, q, hz, ho, hm⟩ := J.blkQ.ntfn t ht x hx p (es.trans hp)
-    exact ⟨by rw [(wk t ht hN).1]; exact hN, z, q, K.ntfnF hz, ho, hm⟩
+    exact ⟨by rw [(wk t ht hM hN).1]; exact hN, z, q, K.ntfnF hz, ho, hm⟩
+
+/-- `ntfn_ipcMA` with every notification waiter kept. -/
+theorem JStage3A.ntfn_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) (K : SIKA i M Nq don σ σ')
+    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
+    (hMs : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ.kheap (specPtr t) = some (.tcb x) →
+      ∀ p, x.tcbState ≠ .blockedOnNotification p)
+    (hMs' : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ'.kheap (specPtr t) = some (.tcb x) →
+      ∀ p, x.tcbState ≠ .blockedOnNotification p) :
+    NtfnStateRel N Z.T (L.mem s') σ' :=
+  J.ntfn_ipcMA w K E' (NtfnWaitKeepA.toM wk) hMs hMs'
+
+/-- `blkQ_ipcMA` with every notification waiter kept. -/
+theorem JStage3A.blkQ_ipcA (K : SIKA i M Nq don σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s'))
+    (hMs' : ∀ t ∈ Z.T, M (specPtr t) → ∀ x, σ'.kheap (specPtr t) = some (.tcb x) →
+      Fl4SpecA64.epBlocked x.tcbState = none ∧ ∀ p, x.tcbState ≠ .blockedOnNotification p) :
+    BlkQueuedA Z.T E N (L.mem s') σ' :=
+  J.blkQ_ipcMA K E' (NtfnWaitKeepA.toM wk) hMs'
 
 /-- **`ReplyStackRelA`** across a send without donation and reply push. -/
 theorem JStage3A.reply_ipcA (w : WritesIn st s s' (IpcFpA st Z E Rp Bf m σ s)) (K : SIKA i M Nq false σ σ') :
