@@ -1918,3 +1918,5 @@ import Fl4ProofsA64.P3.A64WitStA
 import Fl4ProofsA64.P3.A64WitJA
 import Fl4ProofsA64.P3.A64WitRecA
 import Fl4ProofsA64.P3.A64WitSyscA
+import Fl4ProofsA64.P3.A64WitCopyA
+import Fl4ProofsA64.P3.A64WitTopA
