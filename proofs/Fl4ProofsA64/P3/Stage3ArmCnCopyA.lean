@@ -12,6 +12,7 @@ keeps `JStage3A`.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3CnInsA
 import Fl4ProofsA64.P3.IpcXferLoopA
 open Aeneas Aeneas.Std Result
@@ -167,7 +168,8 @@ theorem JStage3A.capInsertGenA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
       J7A st (J7R2A st ar nA) { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m) :
     ∃ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
-      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧ Sched.BodyKeepA σ σ2 ∧
+      (∀ p y k, σ.kheap p = some (.schedContext y k) → σ2.kheap p = some (.schedContext y k)) ∧
       JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
         H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
@@ -363,7 +365,8 @@ theorem JStage3A.capInsertGenA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     ⟨J1.bufOff.os, fun b hb => by rw [w.1]; exact J1.bufOff.vs b hb,
       fun b hb q hq => J1.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J1.bufOff.vcw⟩
   have sinv : SInvXA σ2 m n := J1.sinv.capInsert hokAnc hm
-  refine ⟨s2, σ2, hs2, hm, ?_⟩
+  refine ⟨s2, σ2, hs2, hm, Sched.BodyKeepA.ofSlot HS hms,
+    fun p y k h => HS.keep h (fun r cs e => by cases e) (fun x e => by cases e), ?_⟩
   have hfh : ∀ t ∈ Z.T, capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
       capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := fun t ht =>
     ek _ (J1.j5.2.1 _ (isSlot_fhA ((J1.j.1.thT t).2 ht)))
@@ -413,7 +416,8 @@ theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       J7A st (J7R2A st ar nA) { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m) :
     ∃ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
-      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧ Sched.BodyKeepA σ σ2 ∧
+      (∀ p y k, σ.kheap p = some (.schedContext y k) → σ2.kheap p = some (.schedContext y k)) ∧
       JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
         H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
@@ -500,7 +504,8 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA (stUpdA σ σ.curThread x .restart) ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
-        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   have hAs : AbsSlotA Z.th ss := ⟨ps, hCs.1, Or.inl hCs.2⟩
   have hAd : AbsSlotA Z.th sd := ⟨pd, hCd.1, Or.inl hCd.2⟩
   obtain ⟨x, hk0, heq, -, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
@@ -519,13 +524,13 @@ theorem JStage3A.cnodeCopyA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   generalize hσ0 : stUpdA σ σ.curThread x .restart = σ0 at J1 j7 ⊢
   have hdo0 : ¬ IrqNodeA (L.ksb s0) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc) := by
     rw [← hs0, L.ksb_wr]; exact hdo
-  obtain ⟨s2, σ2, hs2, hm, J3⟩ := JStage3A.capInsertA (J := J1) ss sd hCs hCd hsn cd0 hdc hwf hanc hw hn hD hal hk hsh
+  obtain ⟨s2, σ2, hs2, hm, hbk, -, J3⟩ := JStage3A.capInsertA (J := J1) ss sd hCs hCd hsn cd0 hdc hwf hanc hw hn hD hal hk hsh
     hsh1 hbd1 hbd (fun i h => (hirq i).2 h) (fun i h => Or.inl ((hirq i).1 h)) (fun i h => Or.inl ((hirq i).1 h)) hz hut
     hdo0 hcv hsci symL sysl (fun s2 σ2 h1 h2 => by
       have h3 := j7 x s2 σ2 hk0 h1 (by rw [hσ0]; exact h2)
       rw [hσ0] at h3; exact h3)
   refine ⟨x, s2, σ2, hk0, heq, hs2, by rw [hσ0]; exact hm, ?_⟩
-  rw [hσ0]; exact J3
+  rw [hσ0]; exact ⟨J3, hbk⟩
 
 end
 

@@ -17,6 +17,7 @@ covered here.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3PtMapShapeA
 import Fl4ProofsA64.P3.Stage3ArmAssignA
 import Fl4ProofsA64.P3.Stage3ArmFrMapA
@@ -235,7 +236,8 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         ({(.ok (.invokePageTable ivp), σ)}, False) ∧
       ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) ivp (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr nL } H OS U Ac' Pp Tb' Lv' ia ie N E
-        Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a3 σ3 m := by
+        Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a3 σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have E0 := J.toJEntA
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
@@ -592,9 +594,9 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       · rcases Set.mem_insert_iff.1 hq0 with e | hq0
         · rw [e]; exact TabOffA.regrowA hks3 hcpu3 ((J.unmPt.pt _ hx ptr asid0 va0 c0).off)
         · exact TabOffA.regrowA hks31 hcpu31 (J1.tabS1 q0 hq0))
-  obtain ⟨_, _, s3', a3', σ3', hw, P, Ac'', -, -, -, -, -, -, Jf, e1, e2, e3, e4⟩ := main
+  obtain ⟨_, _, s3', a3', σ3', hw, P, Ac'', -, hσk, HSsk, HSvk, -, -, Jf, e1, e2, e3, e4⟩ := main
   subst e1 e2 e3 e4
-  exact ⟨x', iv, _, Ac'', insert ptr Z.S1 ∪ T, LvR, nL, hk, hset', hD, hperf, Jf⟩
+  exact ⟨x', iv, _, Ac'', insert ptr Z.S1 ∪ T, LvR, nL, hk, hset', hD, hperf, Jf, (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩
 
 end
 

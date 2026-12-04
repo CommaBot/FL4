@@ -8,6 +8,7 @@ Named premises: [P] `hCs`; [S] `h1` (`numNodes = 1`: the target is on this core 
 import Fl4ProofsA64.P3.Stage3LiftDomainA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3StallA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 import Fl4ProofsA64.P3.DelNtfnRecA
 open Aeneas Aeneas.Std Result
 
@@ -49,16 +50,19 @@ theorem DomScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat 
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
     (h : DomScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | set slot hsl hcov hcap len buf x0 t blk call don extra hext hSC hl hd he hx hx0 hcx hCs h1 =>
     have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hx0).1.2.2.2.2.2 t hcx
     have T := J.toJStage3A.toTA J.sact J.noSwitch
     have hon : L.mem s (affA t) = L.cpu s := T.onCore_single hCs h1 ht
     have hstall := J.stallTA hCs h1 ht
-    obtain ⟨σ1, σ2, s2, h1, h2, hdec, Q, J2⟩ :=
+    obtain ⟨σ1, σ2, s2, h1, h2, hdec, ⟨xc, hxc, hra⟩, Q, J2⟩ :=
       J.setDomainA hA hM hPl hfm hsl hcov hcap hext hSC hl hd he hx hx0 hcx hon hstall
-    exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, A64RelS3.ofJ J2⟩
+    have hcur : σ2.curThread = σ.curThread := by
+      obtain ⟨f, h | h⟩ := hra <;> rw [h] <;> rfl
+    exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, Sched.curW_keptA J.toJStage3A J2 hcur,
+      A64RelS3.ofJ J2 (Sched.BodyOKA.ofRqAct J hxc hra)⟩
 
 end
 

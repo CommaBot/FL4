@@ -9,7 +9,6 @@ Pinning: each constructor's extra caps and message words are the front end's (`F
 -/
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispBaseA
-import Fl4ProofsA64.P3.Stage3FrontPinA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -86,21 +85,24 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 /-- `FlushPostA` gives the dispatch post. -/
-theorem FlushPostA.dispA {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
+theorem FlushPostA.dispA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {D : Set (Except Fl4SpecA64.SyscallError Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop}
     (h : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra
       ⦃ r => FlushPostA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA m σ D r ⦄) :
-    DispPostA st AR ar nA s a m lbl len slot blk call don fp buf extra (FlushOutA σ D) := by
+    DispPostA st AR ar nA n Z.Cs s a m lbl len slot blk call don fp buf extra (FlushOutA σ D) := by
   obtain ⟨⟨r, s', a'⟩, e, p⟩ := spec_existsA h
   cases r with
   | Err er =>
-    obtain ⟨J, e', hD, -⟩ := p
-    exact ⟨_, s', a', σ, e, Or.inl ⟨rfl, e', hD⟩, A64RelS3.ofJ J⟩
+    obtain ⟨J', e', hD, -⟩ := p
+    exact ⟨_, s', a', σ, e, Or.inl ⟨rfl, e', hD⟩, Sched.curW_keptA J.toJStage3A J' rfl, A64RelS3.ofJ J' J.bodyOKA⟩
   | Ok u =>
     cases u
-    obtain ⟨inv, x, σ', rv, h1, h2, h3, h4, h5, J⟩ := p
-    exact ⟨_, s', a', σ', e, Or.inr ⟨inv, x, rv, h1, h2, h3, h4, h5⟩, A64RelS3.ofJ J⟩
+    obtain ⟨inv, x, σ', rv, h1, h2, h3, h4, h5, BK, J'⟩ := p
+    exact ⟨_, s', a', σ', e, Or.inr ⟨inv, x, rv, h1, h2, h3, h4, h5⟩, Sched.curW_keptA J.toJStage3A J' BK.cur,
+      A64RelS3.ofJ J' (Sched.BodyOKA.ofKeep J h3 BK)⟩
 
 /-- **The cache-maintenance group is sound.** -/
 theorem FlScopeA.sound
@@ -108,23 +110,23 @@ theorem FlScopeA.sound
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
     (h : FlScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar nA s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar nA n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | vsRoot K cte hab hcov ptr asid mp hcap lbl length buf hl blk call don fp extra hext args hlen hargs exs =>
-    refine FlushPostA.dispA (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
+    refine FlushPostA.dispA J (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
       (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack) (κ := κ) (n := n) (Z := Z) (OS := OS) ?_
     rw [hcap]
     exact J.vsFlushA K cte hab hcov ptr asid mp hcap lbl len buf hl blk call don fp extra hext args hlen hargs
       [] exs
   | s2Root K hIpa cte hab hcov ptr asid va mp hcap lbl length buf blk call don fp extra hext args hlen hargs exs =>
-    refine FlushPostA.dispA (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
+    refine FlushPostA.dispA J (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
       (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack) (κ := κ) (n := n) (Z := Z) (OS := OS) ?_
     rw [hcap]
     exact J.s2FlushA K hIpa cte hab hcov ptr asid va mp hcap lbl len buf blk call don fp extra hext args hlen
       hargs [] exs
   | frame K hIpa cte hab hcov fpa rt asid va sz dev mp e hcap lbl length buf hl blk call don fp extra hext args hlen
       hargs x0 hx0 exs hex =>
-    refine FlushPostA.dispA (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
+    refine FlushPostA.dispA J (H := H) (U := U) (Ac := Ac) (Pp := Pp) (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie)
       (N := N) (E := E) (Rp := Rp) (Bf := Bf) (stack := stack) (κ := κ) (n := n) (Z := Z) (OS := OS) ?_
     rw [hcap]
     exact J.frFlushA K hIpa cte hab hcov fpa rt asid va sz dev mp e hcap lbl len buf hl blk call don fp extra hext

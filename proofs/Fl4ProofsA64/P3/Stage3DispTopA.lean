@@ -63,7 +63,7 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     {Out : Fl4SpecA64.State Unit → Prop}
     (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa lbl len slot blk call don
       fp buf extra Out) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out :=
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
   h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
     h.elim UtScopeA.sound fun h => h.elim (IpcScopeA.sound hA hM hPl J hfm) fun h => h.elim (FlScopeA.sound J) fun h =>
       h.elim (IrqScopeA.sound hA hM hPl J hfm) fun h =>

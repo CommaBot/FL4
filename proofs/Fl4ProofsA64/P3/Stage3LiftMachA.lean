@@ -25,6 +25,7 @@ import Fl4ProofsA64.P3.IrqInvokePerformA
 import Fl4ProofsA64.P3.VcpuPremisesA
 import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.MachKeepA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -167,9 +168,10 @@ theorem JSyscallA.irqAckA {ar : machine.Arch A} {nA : U64} (hv : VcpuArchKeepsA 
       r.1 = .Ok () ∧ ∃ σ1 σ2,
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
         ((), σ2) ∈ (Fl4SpecA64.invokeIrqHandler (Z := Unit) (.aCKIrq (BitVec.ofNat 13 irq.val)) σ1).1 ∧
+        (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2) ∧
         JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
           r.2.1 r.2.2 σ2 m ⦄ := by
-  obtain ⟨x, -, hst, hset, k⟩ := J.restartMachA hsl hcov hext
+  obtain ⟨x, hx, hst, hset, k⟩ := J.restartMachA hsl hcov hext
   rw [irqAck_programA, hst]
   simp only [bind_ok]
   refine WP.spec_bind (hv.mask_irq a _ irq false J.j.1.ar) ?_
@@ -177,7 +179,8 @@ theorem JSyscallA.irqAckA {ar : machine.Arch A} {nA : U64} (hv : VcpuArchKeepsA 
   set σ1 := stUpdA σ σ.curThread x .restart
   set ms : Fl4SpecA64.MachineState :=
     { σ1.machineState with irqMasks := Function.update σ1.machineState.irqMasks (BitVec.ofNat 13 irq.val) false }
-  refine (WP.spec_ok _).2 ⟨rfl, σ1, { σ1 with machineState := ms }, hset, ?_, k a' har ms rfl⟩
+  refine (WP.spec_ok _).2 ⟨rfl, σ1, { σ1 with machineState := ms }, hset, ?_, ⟨x, hx, Sched.BodyKeepA.ofMach σ1 ms rfl⟩,
+    k a' har ms rfl⟩
   have e := archInvokeIrqHandler_ackA (BitVec.ofNat 13 irq.val)
   exact (congrArg (fun f => ((), ({ σ1 with machineState := ms } : Fl4SpecA64.State Unit)) ∈ (f σ1).1) e).mpr
     (irqMachine_memA _ σ1 rfl)

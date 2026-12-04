@@ -51,7 +51,7 @@ def ReplyOutA (ar : machine.Arch A) (nA : U64) (m : Fl4SpecA64.McState) (σ : Fl
     (.ok [w], σ2) ∈ ((fl4ArchPerformInvocation (Z := Unit) inv).run (stUpdA σ σ.curThread x .restart)).1 ∧
     ((), σ3) ∈ ((do
       Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, [w]))
-      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
+      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧ ReplyShapeA σ σ3 x ∧
     ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) r.2.1 r.2.2 σ3 m
 
@@ -120,9 +120,10 @@ theorem JSyscallA.getAddrA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
         (fun _ h => by cases h) (fun _ h => by cases h) hd σX m
       exact ⟨sysl, symL, userOK, j7⟩)
   rw [hcur1] at R
-  obtain ⟨s2, e2, σ3, hrun, Q, Rl, J2⟩ := spec_existsA R
+  obtain ⟨s2, e2, σ3, hrun, ⟨uc, hshape⟩, Q, Rl, J2⟩ := spec_existsA R
   rw [hprog, e2, bind_ok, WP.spec_ok]
-  refine ⟨dec_pageGetAddrA _ _ _ _ _ _ _ _ _ _ _, rfl, x, σ1, σ3, pa.bv, hx, hset, ?_, hrun, Q, Rl, J2⟩
+  refine ⟨dec_pageGetAddrA _ _ _ _ _ _ _ _ _ _ _, rfl, x, σ1, σ3, pa.bv, hx, hset, ?_, hrun,
+    ⟨uc, by rw [hshape]; simp only [σ1, stUpdA, setObjA, Function.update_idem, replyTcbA]⟩, Q, Rl, J2⟩
   rw [show pa.bv = Fl4SpecA64.addrFromPPtr (specPtr fp) from paddr_specA fp]
   exact mem_archPgA (by unfold Fl4SpecA64.performPageInvocation; exact Set.mem_singleton _)
 

@@ -162,6 +162,7 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
     (hss : cslotAddrA ss = slot) (hsd : cslotAddrA sd = dest) (hdn : capA st s dest = .Null)
     (hpdn : ¬ IrqNodeA (L.ksb s) pd)
     {a1 : A} {ms0 : MachineState} (hm0 : ms0.underlyingMemory = σ.machineState.underlyingMemory)
+    (hl0 : ms0.lastMachineTime = σ.machineState.lastMachineTime)
     (ha1 : ∀ hw, AR a hw → AR a1 hw)
     (F : ∀ s3 a3, interrupt.invoke_irq_control st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a1 irq dest slot =
         ok (s3, a3) → ∀ (σX : State Unit) (mX : McState), ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧
@@ -173,7 +174,7 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread xt .restart)}, False) ∧
       ((), σ3) ∈ ((setIrqState (Z := Unit) .irqSignal (BitVec.ofNat 13 irq.val) >>= fun _ =>
         capInsert (absCapA (.IrqHandler irq)) ss sd) { stUpdA σ σ.curThread xt .restart with machineState := ms0 }).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
+      σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hT : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
   obtain ⟨xt, heq, hset, D1, W1⟩ := decDel_restartA J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
@@ -230,7 +231,7 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
   have hfr1 : ∀ y ∈ Z.G.chains.flatten, capA st s1 y ≠ .IrqHandler irq := fun y hy hc => by
     have hyO := ((hTr2.lk.members y).1 hy).1
     exact hno1 y hyO ((osk1.capA hyO).symm.trans hc)
-  obtain ⟨s3, σ3, hs3, hm3, J3⟩ := JStage3A.capInsertGenA (J := J2) (nc := .IrqHandler irq)
+  obtain ⟨s3, σ3, hs3, hm3, hbk3, -, J3⟩ := JStage3A.capInsertGenA (J := J2) (nc := .IrqHandler irq)
     (anc := absCapA (.IrqHandler irq)) ss sd (hCs := hCs) (hCd := hCd) (hsn := by rw [hcs1]; simp) (hdn := hdn1)
     (hdc := OSOK.canon J2.sys.ent.os J2.winOK (hsd ▸ hdO)) (hwf := hi) (hanc := CapEqA.of_abs rfl)
     (hw := trivial) (hn := by simp) (hD := by rw [hcs1]; exact DerivA.irqH irq)
@@ -258,7 +259,16 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
     (symL := fun s3 hs3 => (F s3 a1' (hinv s3 hs3) σ m).choose_spec.2.1)
     (sysl := fun s3 hs3 => (F s3 a1' (hinv s3 hs3) σ m).choose_spec.1)
     (j7 := fun s3 σ3 hs3 _ => (F s3 a1' (hinv s3 hs3) σ3 m).choose_spec.2.2.2.2)
-  refine ⟨s3, a1', xt, σ3, heq, hinv s3 hs3, hset, ?_, A64RelS3.ofJ J3⟩
+  obtain ⟨x, hx, -, hset', -⟩ := J.restartMachA hsl hcov hext
+  have e1 : stUpdA σ σ.curThread xt .restart = stUpdA σ σ.curThread x .restart := by
+    have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))
+    exact (Prod.mk.inj this).2
+  have K : Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
+    rw [← e1]
+    exact (Sched.BodyKeepA.ofMach (stUpdA σ σ.curThread xt .restart) ms0 hl0).trans
+      ((show Sched.BodyKeepA { stUpdA σ σ.curThread xt .restart with machineState := ms0 } (irqSigPostA { stUpdA σ σ.curThread xt .restart with machineState := ms0 } irq) from
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ _ h => h, fun _ x h => ⟨x, h, rfl⟩⟩).trans hbk3)
+  refine ⟨s3, a1', xt, σ3, heq, hinv s3 hs3, hset, ?_, K.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hx K)⟩
   exact mem_bind_ndD (setIrqSignal_specA { stUpdA σ σ.curThread xt .restart with machineState := ms0 } irq) hm3
 
 theorem decArmIrqCtlA (lbl : U64) : DecArmS1aEnt .IrqControl lbl := by
@@ -284,6 +294,7 @@ theorem JSyscallA.irqIssueArmA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
     (hss : cslotAddrA ss = slot) (hsd : cslotAddrA sd = dest) (hdn : capA st s dest = .Null)
     (hpdn : ¬ IrqNodeA (L.ksb s) pd)
     {a1 : A} {ms0 : MachineState} (hm0 : ms0.underlyingMemory = σ.machineState.underlyingMemory)
+    (hl0 : ms0.lastMachineTime = σ.machineState.lastMachineTime)
     (ha1 : ∀ hw, AR a hw → AR a1 hw)
     (hprog : ∀ s3 a3, interrupt.invoke_irq_control st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a1 irq dest slot =
         ok (s3, a3) →
@@ -294,13 +305,13 @@ theorem JSyscallA.irqIssueArmA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread xt .restart)}, False) ∧
       ((), σ3) ∈ ((setIrqState (Z := Unit) .irqSignal (BitVec.ofNat 13 irq.val) >>= fun _ =>
         capInsert (absCapA (.IrqHandler irq)) ss sd) { stUpdA σ σ.curThread xt .restart with machineState := ms0 }).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
-  obtain ⟨s3, a3, xt, σ3, -, hinv, hset, hmem, hR⟩ := J.irqIssueStepA hA hPl hmask hsl hcov hcap hext hvs hvc site hi
-    hact ss sd hCs hCd hss hsd hdn hpdn hm0 ha1 (fun s3 a3 hinv σX mX =>
+      σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
+  obtain ⟨s3, a3, xt, σ3, -, hinv, hset, hmem, hcur, hR⟩ := J.irqIssueStepA hA hPl hmask hsl hcov hcap hext hvs hvc site hi
+    hact ss sd hCs hCd hss hsd hdn hpdn hm0 hl0 ha1 (fun s3 a3 hinv σX mX =>
       (J.decodeFinA hA hM hPl hfm hsl hcov hcap hext hSC (lbl := lbl) (decArmIrqCtlA lbl)
         (fun _ h _ => by cases h) (fun _ h => by cases h) (len := len) (blk := blk) (call := call) (don := don)
         (fp := fp) (buf := buf) (r := .Ok ()) (s3 := s3) (a3 := a3) (hprog s3 a3 hinv) σX mX).2)
-  exact ⟨s3, a3, xt, σ3, by rw [hcap]; exact hprog s3 a3 hinv, hset, hmem, hR⟩
+  exact ⟨s3, a3, xt, σ3, by rw [hcap]; exact hprog s3 a3 hinv, hset, hmem, hcur, hR⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`IRQIssueIRQHandler`** (label 29) at a syscall entry. -/
@@ -328,19 +339,19 @@ theorem JSyscallA.irqIssuePlainA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok (), σ3) ∈ ((invokeFl4IrqControl (Z := Unit)
         (.spec (.irqControl (BitVec.ofNat 13 irq.val) sd ss))).run σ1).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
+      σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   obtain ⟨-, -, heq0, -, -, -, -, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur hvs hvc
-  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hR⟩ := J.irqIssueArmA hA hM hPl hfm (lbl := fl4_abi.label.IRQIssueIRQHandler)
+  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA hA hM hPl hfm (lbl := fl4_abi.label.IRQIssueIRQHandler)
     (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hmask hsl hcov hcap hext hSC hvs hvc
-    site hi hact ss sd hCs hCd hss hsd hdn hpdn (a1 := a) (ms0 := σ.machineState) rfl (fun _ h => h)
+    site hi hact ss sd hCs hCd hss hsd hdn hpdn (a1 := a) (ms0 := σ.machineState) rfl rfl (fun _ h => h)
     (fun s3 a3 hinv => by
       rw [decodeIrqControl_programA, hdec]
       unfold irqIssuePlainProgramA
       rw [heq0, bind_ok, hinv]
       exact bind_ok _ _)
-  exact ⟨s3, a3, _, σ3, hd, hset, mem_liftED hmem, hR⟩
+  exact ⟨s3, a3, _, σ3, hd, hset, mem_liftED hmem, hcur, hR⟩
 
 /-- **[P] `configure_irq` keeps `AR`** (the routed issues' arch step; `msi_map`'s is `MsiKeepA`). -/
 structure IrqCfgKeepA {A C : Type} (arI : machine.Arch A) (AR : A → C → Prop) : Prop where
@@ -375,7 +386,7 @@ theorem JSyscallA.irqIssueRoutedA [PlainStore st] (hA : P0.ArchTotal ar) (hM : M
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok (), σ3) ∈ ((invokeFl4IrqControl (Z := Unit)
         (.triggerCore (BitVec.ofNat 13 irq.val) sd ss edge cpu.bv)).run σ1).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
+      σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   obtain ⟨-, -, heq0, -, -, -, -, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur hvs hvc
@@ -386,15 +397,18 @@ theorem JSyscallA.irqIssueRoutedA [PlainStore st] (hA : P0.ArchTotal ar) (hM : M
   have hm0 : ms0.underlyingMemory = σ.machineState.underlyingMemory := by
     have e0' : ms0 = { σ.machineState with machineStateRest := mr } := e0
     rw [e0']
-  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hR⟩ := J.irqIssueArmA hA hM hPl hfm (lbl := lbl) (len := len) (buf := buf)
+  have hl0 : ms0.lastMachineTime = σ.machineState.lastMachineTime := by
+    have e0' : ms0 = { σ.machineState with machineStateRest := mr } := e0
+    rw [e0']
+  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA hA hM hPl hfm (lbl := lbl) (len := len) (buf := buf)
     (blk := blk) (call := call) (don := don) (fp := fp) hmask hsl hcov hcap hext hSC hvs hvc site hi hact ss sd hCs hCd
-    hss hsd hdn hpdn (a1 := a1) (ms0 := ms0) hm0 (fun hw h => post_of_okA (P := fun a' => AR a' hw) (hK.configure_irq a irq edge cpu hw h) hcfg)
+    hss hsd hdn hpdn (a1 := a1) (ms0 := ms0) hm0 hl0 (fun hw h => post_of_okA (P := fun a' => AR a' hw) (hK.configure_irq a irq edge cpu hw h) hcfg)
     (fun s3 a3 hinv => by
       rw [decodeIrqControl_programA, hdec]
       unfold irqIssueProgramA
       rw [heq0, bind_ok, hcfg, bind_ok, hinv]
       exact bind_ok _ _)
-  refine ⟨s3, a3, _, σ3, hd, hset, ?_, hR⟩
+  refine ⟨s3, a3, _, σ3, hd, hset, ?_, hcur, hR⟩
   apply mem_liftED
   exact mem_bind_ndD (irqMachine_memA (setIRQTriggerCore (BitVec.ofNat 13 irq.val) edge cpu.bv) (stUpdA σ σ.curThread xt .restart) hms) hmem
 
@@ -429,7 +443,7 @@ theorem JSyscallA.irqIssueMsiA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok (), σ3) ∈ ((invokeFl4IrqControl (Z := Unit)
         (.msi (BitVec.ofNat 13 irq.val) sd ss device.bv event.bv cpu.bv)).run σ1).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
+      σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   obtain ⟨-, -, heq0, -, -, -, -, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur hvs hvc
@@ -440,14 +454,17 @@ theorem JSyscallA.irqIssueMsiA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxS
   have hm0 : ms0.underlyingMemory = σ.machineState.underlyingMemory := by
     have e0' : ms0 = { σ.machineState with machineStateRest := mr } := e0
     rw [e0']
-  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hR⟩ := J.irqIssueArmA hA hM hPl hfm
+  have hl0 : ms0.lastMachineTime = σ.machineState.lastMachineTime := by
+    have e0' : ms0 = { σ.machineState with machineStateRest := mr } := e0
+    rw [e0']
+  obtain ⟨s3, a3, xt, σ3, hd, hset, hmem, hcur, hR⟩ := J.irqIssueArmA hA hM hPl hfm
     (lbl := fl4_abi.label.ARMIRQIssueIRQHandlerMSI) (len := len) (buf := buf) (blk := blk) (call := call) (don := don)
     (fp := fp) hmask hsl hcov hcap hext hSC hvs hvc site hi hact ss sd hCs hCd hss hsd hdn hpdn (a1 := a1)
-    (ms0 := ms0) hm0 (fun hw h => post_of_okA (P := fun r => AR r.2 hw) (hK.msi_map a irq device event cpu hw h) hmsi)
+    (ms0 := ms0) hm0 hl0 (fun hw h => post_of_okA (P := fun r => AR r.2 hw) (hK.msi_map a irq device event cpu hw h) hmsi)
     (fun s3 a3 hinv => by
       rw [decodeIrqControl_programA, hdec, heq0, bind_ok, hinv]
       exact bind_ok _ _)
-  refine ⟨s3, a3, _, σ3, hd, hset, ?_, hR⟩
+  refine ⟨s3, a3, _, σ3, hd, hset, ?_, hcur, hR⟩
   apply mem_liftED
   exact mem_bind_ndD (irqMachine_memA (msiMap (BitVec.ofNat 13 irq.val) device.bv event.bv cpu.bv) (stUpdA σ σ.curThread xt .restart) hms) hmem
 

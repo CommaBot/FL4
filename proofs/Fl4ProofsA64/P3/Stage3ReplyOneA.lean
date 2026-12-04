@@ -22,6 +22,7 @@ import Fl4ProofsA64.P1.MdbVsMapA
 import Fl4ProofsA64.P1.MdbVsGaQ
 import Fl4ProofsA64.P1.QueueDecDel
 import Fl4ProofsA64.P3.Stage3McsFrA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -169,7 +170,7 @@ theorem JStage3A.replyOneA
     vspace.reply1 st s (L.curW s) call v ⦃ s' => ∃ σ',
       ((), σ') ∈ ((do
         Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, [v.bv]))
-        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ).1 ∧
+        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ).1 ∧ ReplyShapeA σ σ' x ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s' a σ' m ⦄ := by
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
@@ -516,7 +517,7 @@ theorem JStage3A.replyOneA
       exact tcbAct u (J.schedValid.rls u hu)
   have Qk : QKeepA σ σ' := by
     rw [e']; exact QKeepA.upd hk (QObjA.ofTcb rfl)
-  refine ⟨σ', hmem, Q2, R2, ?_⟩
+  refine ⟨σ', hmem, ⟨replyUcA call x v, by rw [ct]; exact e'⟩, Q2, R2, ?_⟩
   exact J.of_ipcStepA (Q := Q2) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk
     (by rw [e']; rfl) (fun _ _ => rfl) (BlkOK.bxi hbx2) sysl symL userOK
     j7 sr views.1 views.2 reply K

@@ -11,6 +11,7 @@ changes only the machine state and keeps `underlyingMemory` (`UmA`). So the reco
 Named premises: [P] `ArchKeepsA`.
 -/
 import Fl4ProofsA64.P3.Stage3LiftMachA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 import Fl4ProofsA64.P3.Stage3VsFootFlushA
 import Fl4ProofsA64.P3.Stage3VsFootA
 import Fl4ProofsA64.P3.Stage3OffAsEA
@@ -85,23 +86,25 @@ def FlushInvA : Fl4ArchInvocation → Prop
   | .extVSpace (.flush _) => True
   | _ => False
 
-/-- A step of the spec state changing only the machine state, `underlyingMemory` kept. -/
+/-- A step of the spec state changing only the machine state, `underlyingMemory` and `lastMachineTime` kept. -/
 def UmA (σ σ' : Fl4SpecA64.State Unit) : Prop :=
-  ∃ ms, σ' = { σ with machineState := ms } ∧ ms.underlyingMemory = σ.machineState.underlyingMemory
+  ∃ ms, σ' = { σ with machineState := ms } ∧ ms.underlyingMemory = σ.machineState.underlyingMemory ∧
+    ms.lastMachineTime = σ.machineState.lastMachineTime
 
-theorem umA_refl (σ : Fl4SpecA64.State Unit) : UmA σ σ := ⟨σ.machineState, rfl, rfl⟩
+theorem umA_refl (σ : Fl4SpecA64.State Unit) : UmA σ σ := ⟨σ.machineState, rfl, rfl, rfl⟩
 
 theorem umA_trans : ∀ a b c : Fl4SpecA64.State Unit, UmA a b → UmA b c → UmA a c := by
-  rintro a b c ⟨m1, rfl, h1⟩ ⟨m2, rfl, h2⟩
-  exact ⟨m2, rfl, h2.trans h1⟩
+  rintro a b c ⟨m1, rfl, h1, l1⟩ ⟨m2, rfl, h2, l2⟩
+  exact ⟨m2, rfl, h2.trans h1, l2.trans l1⟩
 
-/-- A machine operation keeping `underlyingMemory`. -/
-def MUmA (m m' : Fl4SpecA64.MachineState) : Prop := m'.underlyingMemory = m.underlyingMemory
+/-- A machine operation keeping `underlyingMemory` and `lastMachineTime`. -/
+def MUmA (m m' : Fl4SpecA64.MachineState) : Prop :=
+  m'.underlyingMemory = m.underlyingMemory ∧ m'.lastMachineTime = m.lastMachineTime
 
 theorem mumA_trans : ∀ a b c : Fl4SpecA64.MachineState, MUmA a b → MUmA b c → MUmA a c :=
-  fun _ _ _ h1 h2 => Eq.trans h2 h1
+  fun _ _ _ h1 h2 => ⟨Eq.trans h2.1 h1.1, Eq.trans h2.2 h1.2⟩
 
-theorem mumA_refl (m : Fl4SpecA64.MachineState) : MUmA m m := rfl
+theorem mumA_refl (m : Fl4SpecA64.MachineState) : MUmA m m := ⟨rfl, rfl⟩
 
 theorem machineOpLift_umA (g : MachineRestMonad Unit) : NdOkA MUmA (machineOpLift g) := by
   unfold machineOpLift machineRestLift
@@ -109,7 +112,7 @@ theorem machineOpLift_umA (g : MachineRestMonad Unit) : NdOkA MUmA (machineOpLif
     NdOkA.bind mumA_trans (NdOkA.selectF mumA_refl ((ignoreFailure_okA g) mr).1
       ((ignoreFailure_okA g) mr).2.1) fun x => ?_
   rcases x with ⟨r, mr'⟩
-  exact NdOkA.bind mumA_trans (NdOkA.modify (Q := MUmA) fun _ => rfl) fun _ => NdOkA.pure mumA_refl r
+  exact NdOkA.bind mumA_trans (NdOkA.modify (Q := MUmA) fun _ => ⟨rfl, rfl⟩) fun _ => NdOkA.pure mumA_refl r
 
 theorem doFlush_umA (t : FlushType) (v e p : Fl4SpecA64.Word) : NdOkA MUmA (doFlush t v e p) := by
   cases t
@@ -154,7 +157,7 @@ theorem doMachineOp_umA {α : Type} {mop : NonDet Fl4SpecA64.MachineState α} (h
   rw [run]
   refine ⟨hf, ⟨_, y, hy, rfl⟩, ?_⟩
   rintro r ⟨x, hx, rfl⟩
-  exact ⟨x.2, rfl, hq x hx⟩
+  exact ⟨x.2, rfl, (hq x hx).1, (hq x hx).2⟩
 
 theorem performFlush_umA (t : FlushType) (vs ve : VSpaceRef) (ps : Paddr) (sp : ObjRef) (asd : Asid) :
     NdOkA UmA (performFlush (Z := Unit) t vs ve ps sp asd) := by
@@ -347,6 +350,7 @@ def FlushPostA (ar : machine.Arch A) (nA : U64) (m : Fl4SpecA64.McState) (σ : F
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
       (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit) inv).run (stUpdA σ σ.curThread x .restart)).1 ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ' ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.2.1 r.2.2
         σ' m
 
@@ -384,11 +388,13 @@ theorem JSyscallA.flushLiftA
       rw [hst] at h
       exact (ok_inj_ff h).symm
     have har : AR a' Z.hw := hJ.1.ar
-    obtain ⟨ms, hms, hum⟩ := (flushPerf_umA (hshape _ hD) _).2.2 _ hperf
+    obtain ⟨ms, hms, hum, hlt⟩ := (flushPerf_umA (hshape _ hD) _).2.2 _ hperf
     change σ' = { stUpdA σ σ.curThread x .restart with machineState := ms } at hms
     have J2 := k a' har ms hum
+    have BK : Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ' := by
+      rw [hms]; exact Sched.BodyKeepA.ofMach _ _ hlt
     rw [← hms, ← hs'] at J2
-    exact ⟨inv, x, σ', rv, hD, hnf, hx, hset, hperf, J2⟩
+    exact ⟨inv, x, σ', rv, hD, hnf, hx, hset, hperf, BK, J2⟩
 
 /-- **The VSpace-root flush** (labels 42..45). -/
 theorem JSyscallA.vsFlushA (K : ArchKeepsA ar AR)

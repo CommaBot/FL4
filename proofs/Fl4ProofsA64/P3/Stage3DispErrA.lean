@@ -21,6 +21,7 @@ import Fl4ProofsA64.P3.Stage3StallA
 import Fl4ProofsA64.P3.Stage3ErrIrqA
 import Fl4ProofsA64.P3.MachKeepA
 import Fl4ProofsA64.P3.IrqInvokeDispatchA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -96,16 +97,16 @@ theorem ErrScopeA.sound
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
     (h : ErrScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar nA s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar nA n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | nonArch hA _ _ _ _ _ _ _ _ _ hcap hCs h1 hsl e s' a' hd hne =>
     have hst := J.stallSitesA hCs h1 hsl
     have k := syscall.decode_invocation.errKA hA s a lbl len slot (capA st s slot) blk call don fp buf extra hcap hst
     rw [hd, WP.spec_ok] at k
     have e2 := Prod.mk.inj (k e rfl hne)
-    refine ⟨_, s', a', σ, hd, rfl, ?_⟩
+    refine ⟨_, s', a', σ, hd, rfl, by rw [e2.1], ?_⟩
     rw [e2.1, e2.2]
-    exact A64RelS3.ofJ J.toJStage3A
+    exact A64RelS3.ofJ J.toJStage3A J.bodyOKA
   | irqControl hA hM _ _ _ _ _ _ _ _ _ hcap e s' a' hd hne =>
     have k := interrupt.decode_irq_control.errKA (st := st) (ar := ar) hA s a (fun a => AR a Z.hw) J.j.1.ar
       (fun irq dev ev cpu => hM.msi_map a irq dev ev cpu _ J.j.1.ar) lbl len slot buf extra
@@ -113,10 +114,10 @@ theorem ErrScopeA.sound
     rw [hcap, decodeIrqControl_programA] at hd'
     rw [hd', WP.spec_ok] at k
     obtain ⟨es, har⟩ := k e rfl hne
-    refine ⟨_, s', a', σ, hd, rfl, ?_⟩
     dsimp only at es har
+    refine ⟨_, s', a', σ, hd, rfl, by rw [es], ?_⟩
     rw [es]
-    exact A64RelS3.ofJ (J.toJStage3A.arStateA har)
+    exact A64RelS3.ofJ (J.toJStage3A.arStateA har) J.bodyOKA
 
 end
 

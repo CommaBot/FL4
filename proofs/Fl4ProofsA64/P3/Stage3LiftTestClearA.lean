@@ -338,8 +338,8 @@ theorem JSyscallA.testClearA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arch
       exact ⟨sysl, symL, userOK, j7⟩)
   rw [hcur1, hrep] at R
   rw [WP.spec_ok] at R
-  obtain ⟨σ3, hrunS, Q, Rl, J2⟩ := R
-  refine ⟨x, stUpdA σ σ.curThread x .restart, σ3, v.bv, hx, hset, ?_, ?_, Q, Rl, ea ▸ J2⟩
+  obtain ⟨σ3, hrunS, hshape, Q, Rl, J2⟩ := R
+  refine ⟨x, stUpdA σ σ.curThread x .restart, σ3, v.bv, hx, hset, ?_, ?_, hshape, Q, Rl, ea ▸ J2⟩
   · refine mem_liftED ?_
     rcases hv01 with rfl | rfl <;> simp [Fl4SpecA64.performTestAndClearAccessed, Fl4Spec.NonDet.select]
   · -- the reply from the restarted caller reaches the same state

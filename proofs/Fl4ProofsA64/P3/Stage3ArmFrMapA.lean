@@ -4,6 +4,7 @@ P3 (AArch64, merge line, D8 step 5 (ii), the map arms): **`JStage3A` across a su
 descriptor write as its VSpace write set. The final-state facts owed at T3 (`SysL`, `BXI` at some `Ac'`, `UserOK`,
 J7) are the arm hypothesis `fin`. No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3MapShapeA
 import Fl4ProofsA64.P3.Stage3MapUnmA
 import Fl4ProofsA64.P3.VsMapJA
@@ -77,7 +78,8 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         ({(.ok (.invokePage ivp), σ)}, False) ∧
       (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performPageInvocation (Z := Unit) ivp
         (stUpdA σ σ.curThread x .restart)).1 ∧
-      JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a3 σ3 m := by
+      JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a3 σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hos := hx
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
@@ -333,9 +335,9 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         exact (wP.mem_eq hbal hne).trans (wS.mem_eq hbal hns)
       · exact ⟨J1.bufOff.os, fun b hb => by rw [hk31]; exact J1.bufOff.vs b hb,
           fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw⟩)
-  obtain ⟨_, _, s3', a3', σ3', hw, P, Ac', -, -, -, -, -, -, Jf, e1, e2, e3, e4⟩ := main
+  obtain ⟨_, _, s3', a3', σ3', hw, P, Ac', -, hσk, HSsk, HSvk, -, -, Jf, e1, e2, e3, e4⟩ := main
   subst e1 e2 e3 e4
-  exact ⟨x', ivp, σ3', Ac', hk, hset, hD, hperf, Jf⟩
+  exact ⟨x', ivp, σ3', Ac', hk, hset, hD, hperf, Jf, (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩
 
 end
 

@@ -28,6 +28,7 @@ import Fl4ProofsA64.P3.Stage3SchedValidStepA
 import Fl4ProofsA64.P1.QueueKeeps
 import Fl4ProofsA64.P3.ScSwitchA
 import Fl4ProofsA64.P3.ScYieldQueueA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -433,6 +434,7 @@ theorem JStage3A.setDomain_stepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s) (hact : σ.schedulerAction = .resumeCurThread) :
     sched.set_domain st s t 0#u64 ⦃ s' => ∃ σ', setDomain (Z := Unit) (specPtr t) 0 σ = ({((), σ')}, False) ∧
+      RqActA σ σ' ∧
       (SysL st H Z.Cs OS ia ie s' → SymL st H Z.Cs s' → Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' →
         J7A st (J7R2A st ar nA) Z H OS s' σ' m →
         ∃ Q, JStage3A st AR { Z with Q := Q } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
@@ -441,22 +443,22 @@ theorem JStage3A.setDomain_stepA
     ⟨J.sr, fun _ hu _ hx => (J.ep.at_tcb hu hx).st, J.mcp, J.yieldRel⟩
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have core : sched.set_domain st s t 0#u64 ⦃ s' => ∃ σ' Q',
-      setDomain (Z := Unit) (specPtr t) 0 σ = ({((), σ')}, False) ∧ SpecSchedA σ σ' ∧ σ'.kheap = σ.kheap ∧
+      setDomain (Z := Unit) (specPtr t) 0 σ = ({((), σ')}, False) ∧ SpecSchedA σ σ' ∧ RqActA σ σ' ∧ σ'.kheap = σ.kheap ∧
       σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory ∧ σ'.idleThread = σ.idleThread ∧
       YieldQueueRelA (st := st) { Z with Q := Q' } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ∧
       SInvXA σ' m n ∧ SchedValidA σ' ⦄ := by
     by_cases hne : t = L.curW s
     · refine WP.spec_mono (setDomain_selfA E0 J.sinv J.sidle J.schedValid ht hne hon hact) ?_
       rintro s' ⟨σ3, Q', hD, O, E', F, SI', V'⟩
-      refine ⟨_, Q', hD, ?_, by rw [O], by rw [O], by rw [O], E', F, SI', V'⟩
+      refine ⟨_, Q', hD, ?_, ⟨σ3.readyQueues, Or.inr (by rw [O])⟩, by rw [O], by rw [O], by rw [O], E', F, SI', V'⟩
       rw [O]
       exact { kh := fun _ => Or.inl rfl, irqS := rfl, irqN := rfl, asid := rfl, vcur := rfl, cdt := rfl, orig := rfl }
     · refine WP.spec_mono (setDomain_otherA E0 J.sinv J.sidle J.schedValid ht hne hon) ?_
       rintro s' ⟨σ', Q', hD, O, E', F, SI', V'⟩
-      exact ⟨σ', Q', hD, O.spec, O.kheap, by rw [O], by rw [O], E', F, SI', V'⟩
+      exact ⟨σ', Q', hD, O.spec, ⟨σ'.readyQueues, Or.inl O⟩, O.kheap, by rw [O], by rw [O], E', F, SI', V'⟩
   refine WP.spec_mono (WP.spec_and core (sched.set_domain.blkF s t 0#u64 (BXI.blk J.sys.ent.bxi) htH)) ?_
-  rintro s' ⟨⟨σ', Q', hD, O, hk, hum, hidle, E', F, SI', V'⟩, blk', -⟩
-  refine ⟨σ', hD, fun sysl symL userOK j7 => ⟨Q', ?_⟩⟩
+  rintro s' ⟨⟨σ', Q', hD, O, hra, hk, hum, hidle, E', F, SI', V'⟩, blk', -⟩
+  refine ⟨σ', hD, hra, fun sysl symL userOK j7 => ⟨Q', ?_⟩⟩
   obtain ⟨ntfn, ep, reply, -, -, -⟩ := mcsStepFramesA J.iplaced J.ipcPlace J.sr.toSchedSRN F hum
     (fun q y k h => ⟨y, by rw [hk]; exact h, rfl, rfl⟩) J.ntfn J.ep J.reply J.mcp J.yieldRel
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3464 → K.val ≠ 3480 →
@@ -510,15 +512,16 @@ theorem JSyscallA.setDomainA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arch
       invokeDomain (Z := Unit) (.invokeDomainSet (specPtr t) 0) σ1 = ({((), σ2)}, False) ∧
       syscall.decode_invocation st ar s a fl4_abi.label.DomainSetSet len slot (capA st s slot) blk call don false buf
         extra = ok (.Ok (), s2, a) ∧
+      (∃ xc, σ.kheap σ.curThread = some (.tcb xc) ∧ RqActA (stUpdA σ σ.curThread xc .restart) σ2) ∧
       ∃ Q, JStage3A st AR { Z with Q := Q } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
-  obtain ⟨xc, -, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA
+  obtain ⟨xc, hxc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA
     RS.pl.choose_spec.choose_spec.choose_spec.choose_spec RS.sym RS.run J.toJStage3EntryA.curNotVmA RS.cur RS.vs
     RS.vc
   have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hx0).1.2.2.2.2.2 t hcx
   have hon1 := yieldAffKeepA J.sr J1.sr ht ht hon
-  obtain ⟨s2, e2, σ2, hD, K⟩ := spec_existsA (J1.setDomain_stepA ht hon1 J.act)
+  obtain ⟨s2, e2, σ2, hD, hra, K⟩ := spec_existsA (J1.setDomain_stepA ht hon1 J.act)
   have hb : ¬ (0#u64 : U64) ≥ layout.NUM_DOMAINS := by
     rw [layout.NUM_DOMAINS, fl4_abi.config.NUM_DOMAINS]
     decide
@@ -532,7 +535,7 @@ theorem JSyscallA.setDomainA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arch
     (by rw [hcap]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, capFam])
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec σ2 m
   obtain ⟨Q, J2⟩ := K sysl symL userOK j7
-  exact ⟨_, σ2, s2, hsp, (invokeDomainSet_sameA J1.sr.rest.curDom.1).trans hD, hdec, Q, J2⟩
+  exact ⟨_, σ2, s2, hsp, (invokeDomainSet_sameA J1.sr.rest.curDom.1).trans hD, hdec, ⟨xc, hxc, hra⟩, Q, J2⟩
 
 end
 

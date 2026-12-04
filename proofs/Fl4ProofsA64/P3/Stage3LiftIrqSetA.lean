@@ -17,6 +17,8 @@ slot at its address), `hpn` (that CNode is not an IRQ node; `noIrq_of_cnRefA` at
 -/
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3ArmCnCopyA
+import Fl4ProofsA64.P3.Stage3DelBodyA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -56,7 +58,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ3) ∈ (fl4InvokeIrqHandler (Z := Unit) (.setIRQHandler (BitVec.ofNat 13 irq.val)
         (absCapA (.Notification pn bg true recv)) ss) σ1).1 ∧
-      A64RelS3 st AR ar hPl.ipa s3 a3 σ3 m := by
+      σ3.curThread = σ.curThread ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs s3 a3 σ3 m := by
   have hi : irq.val < 5376 := (J.toJStage3A.slotCapTy hsl).1.2.1 irq hcap
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hT : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
@@ -142,7 +144,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     rcases hb with hb | hb
     · cases hb
     · exact (Cap.notificationCap.inj hb).2.1
-  obtain ⟨s3, σ3, hs3, hm3, J3⟩ := JStage3A.capInsertA (J := J2) (nc := .Notification pn bg true recv)
+  obtain ⟨s3, σ3, hs3, hm3, hbk3, scF3, J3⟩ := JStage3A.capInsertA (J := J2) (nc := .Notification pn bg true recv)
     (anc := absCapA (.Notification pn bg true recv)) ss sd (hCs := hCsS)
     (hCd := ⟨J1.j.1.irq.node irq hi, place1.irq irq hi⟩) (hsn := by rw [hcs2]; simp)
     (hdn := by rw [hesl, ← hy]; exact hnull)
@@ -158,7 +160,20 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (sysl := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.1)
     (j7 := fun s3 σ3 hs3 _ => (F s3 hs3 σ3 m).choose_spec.2.2.2.2)
   have hdec3 := hdecS s3 hs3
-  refine ⟨s3, a2, _, σ3, by rw [hcap]; exact hdec3, hset, ?_, A64RelS3.ofJ J3⟩
+  obtain ⟨ac0, hg, hac⟩ := irqSlot_ntfnOrNullA J1 D1 hi
+  have hbody := deletingIrqHandler_bodyA hg hac hstep
+  obtain ⟨x', hx', -, hset', -⟩ := J.restartMachA hsl hcov hext
+  have e1 : stUpdA σ σ.curThread xt .restart = stUpdA σ σ.curThread x' .restart := by
+    have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))
+    exact (Prod.mk.inj this).2
+  rw [e1] at hbody
+  have hbody3 : DSkA (stUpdA σ σ.curThread x' .restart) σ3 ∨
+      (DWkA (stUpdA σ σ.curThread x' .restart) σ3 ∧ σ3.schedulerAction = .chooseNewThread) := by
+    rcases hbody with K | ⟨K, act⟩
+    · exact Or.inl (PreO.trans (R := DSkA) K (DSkA.ofBK hbk3 scF3))
+    · exact Or.inr ⟨PreO.trans (R := DWkA) K (DSkA.ofBK hbk3 scF3).toDWkA, hbk3.act.trans act⟩
+  obtain ⟨B, hcur⟩ := Sched.BodyOKA.ofDel J hx' hbody3
+  refine ⟨s3, a2, _, σ3, by rw [hcap]; exact hdec3, hset, ?_, hcur, A64RelS3.ofJ J3 B⟩
   show ((), σ3) ∈ (invokeIrqHandler (Z := Unit) (.setIRQHandler (BitVec.ofNat 13 irq.val)
     (absCapA (.Notification pn bg true recv)) ss) (stUpdA σ σ.curThread xt .restart)).1
   unfold invokeIrqHandler

@@ -10,6 +10,7 @@ an unchanged state. The final-state facts owed at T3 are the hypothesis `fin`, a
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3MapExtA
 open Aeneas Aeneas.Std Result
 
@@ -70,7 +71,8 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       (([] : List Fl4SpecA64.Data), extSlotWriteX σ2 sl pte) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit)
         (.map newSC cte pte sl) (stUpdA σ σ.curThread x .restart)).1 ∧
       ∃ Ac' : Set U64, JStage3A st AR Z H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s3 a3 (extSlotWriteX σ2 sl pte) m := by
+        (J7A st (J7R2A st ar nA)) s3 a3 (extSlotWriteX σ2 sl pte) m ∧
+        Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) (extSlotWriteX σ2 sl pte) := by
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   have E0 := J.toJEntA
@@ -252,9 +254,9 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       · exact hunm s1 hOS1 hks hcpu J1 Pt link hbk hword hk31 hcpu31 hset'
       · exact ⟨J1.bufOff.os, fun b hb => by rw [hk31]; exact J1.bufOff.vs b hb,
           fun b hb p hp => J1.bufOff.page b hb p (hsp p hp), J1.bufOff.vcw⟩)
-  obtain ⟨_, _, s3', a3', σ3', hw, P, Ac', -, -, -, -, -, -, Jf, e1, e2, e3, e4⟩ := main
+  obtain ⟨_, _, s3', a3', σ3', hw, P, Ac', -, hσk, HSsk, HSvk, -, -, Jf, e1, e2, e3, e4⟩ := main
   subst e1 e2 e3 e4
-  exact ⟨Ac', Jf⟩
+  exact ⟨Ac', Jf, (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩
 
 end
 
