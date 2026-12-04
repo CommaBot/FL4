@@ -1803,6 +1803,7 @@ import Fl4ProofsA64.P3.DelThrTimeA
 import Fl4ProofsA64.P3.Stage3DelTopA
 import Fl4ProofsA64.P3.Stage3DelSvAkA
 import Fl4ProofsA64.P3.Stage3DelSvLiftA
+import Fl4ProofsA64.P3.Stage3DelSvIpcA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA

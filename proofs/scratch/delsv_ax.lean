@@ -1,4 +1,4 @@
-import Fl4ProofsA64.P3.Stage3DelSvLiftA
+import Fl4ProofsA64.P3.Stage3DelSvIpcA
 #print axioms Fl4ProofsA64.P3.SchedValidA.ofAk
 #print axioms Fl4ProofsA64.P3.fl4FinaliseCap_akA
 #print axioms Fl4ProofsA64.P3.preemptionPoint_akA
@@ -17,3 +17,7 @@ import Fl4ProofsA64.P3.Stage3DelSvLiftA
 #print axioms Fl4ProofsA64.P3.finHookHighSvA
 #print axioms Fl4ProofsA64.P3.finHookEptSvA
 #print axioms Fl4ProofsA64.P3.finHookPoolSvA
+#print axioms Fl4ProofsA64.P3.bas_of_codeA
+#print axioms Fl4ProofsA64.P3.unbinds_nkA
+#print axioms Fl4ProofsA64.P3.finHookEpSvA
+#print axioms Fl4ProofsA64.P3.finHookNtfnSvA
