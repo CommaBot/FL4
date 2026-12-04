@@ -2089,6 +2089,7 @@ import Fl4ProofsA64.P3.Stage3RecvTmoSelA
 import Fl4ProofsA64.P3.Stage3RecvCapFaultA
 import Fl4ProofsA64.P3.Stage3NBSendRecvA
 import Fl4ProofsA64.P3.Stage3CombinedFrontA
+import Fl4ProofsA64.P3.Stage3NBSignalWakeA
 import Fl4ProofsA64.P3.Stage3RecvBlockRUnbA
 import Fl4ProofsA64.P3.EpSendBlkFpA
 import Fl4ProofsA64.P3.Stage3SendBlkSpecA

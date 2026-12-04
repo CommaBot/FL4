@@ -56,3 +56,7 @@ import Fl4ProofsA64
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbEpiA
 #print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalQuietFirstA
 #print axioms Fl4ProofsA64.P3.JSyscallA.epiBridgeA
+#print axioms Fl4ProofsA64.P3.Sched.sendSignal_offQ
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalWakeEpiA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalWaitingFirstA
+#print axioms Fl4ProofsA64.P3.JSyscallA.nbSignalBoundFirstA
