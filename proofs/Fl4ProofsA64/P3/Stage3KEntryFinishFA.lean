@@ -77,6 +77,7 @@ theorem JStage3A.finishFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have hcore : m.curCore < fl4A64Platform.numNodes := by
     rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
   have T := JStage3A.scheduleRecFFA hA hPl arch hCs h1 J (JStage3A.fire_budgetA hA hPl J hcore hSw B hSig) G arK
+    (JStage3A.awaken_domWordsA hA hPl J hcore hSw B hSig)
   have W : syscall.finish st ar s a ⦃ r => ∃ σ1 τ1 τ2 f Q Rl,
       timer.fire st ar s a = ok f ∧
       JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ

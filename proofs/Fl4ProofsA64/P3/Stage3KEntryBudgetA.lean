@@ -16,6 +16,7 @@ New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntrySchedA
 import Fl4ProofsA64.P3.Stage3SigBudgetA
+import Fl4ProofsA64.P3.Stage3KEntryDomA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -211,8 +212,8 @@ theorem JStage3A.rqDomPrioA
   apply BitVec.eq_of_toNat_eq
   rw [← pr, pw, hpv]
 
-/-- **`fire_recA` with the body's exports carried through the fires loop** (module docstring). -/
-theorem JStage3A.fire_budgetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+/-- `fire_budgetA` with the concrete domain words kept. -/
+theorem JStage3A.fire_budgetDomA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hcore : m.curCore < fl4A64Platform.numNodes) (hSw : SwA σ) (B : BodyExitA σ)
@@ -226,7 +227,8 @@ theorem JStage3A.fire_budgetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
             (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ⦄) :
     timer.fire st ar s a ⦃ r => ∃ σ1 Q Rl, fl4TimerFires σ σ1 ∧
       JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ BodyExitA σ1 ⦄ := by
+        (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ BodyExitA σ1 ∧
+        DomWordsA (st := st) s r.1 ⦄ := by
   obtain ⟨Pt, Ub, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, KLv, W⟩ := J7A.unp J.j7
   have I := J.delIn hA hPl W
   have hc0 : 0#u64 ∈ Z.Cs := by
@@ -235,26 +237,35 @@ theorem JStage3A.fire_budgetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     exact this ▸ hc
   have hks := J.ko
   have W0 : SW st H Z.Cs OS Z.V ia ie Ac s s := SW.start J.sys.sysl J.symL J.blkA
+  have domStepA : ∀ {s1 s2 : S} {a1 : A} {σ1 : State Unit} {Q Rl},
+      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m →
+      BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 →
+      K8.FootD st H.tcbs Z.Cs H.frame H.scs H.scBits (EH H) s1 s2 → DomWordsA (st := st) s1 s2 := by
+    intro s1 s2 a1 σ1 Q Rl J1 b1 w
+    obtain ⟨⟨Q1, R1, q⟩, -, -, hS, hSg⟩ := b1
+    exact domWords_of_footDA q hS hSg J1.sr.toSchedSRN.ksb_al w
   let Inv : S → A → State Unit → Prop := fun s1 a1 σ1 =>
     (∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-      (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m) ∧ SwA σ1 ∧ SW st H Z.Cs OS Z.V ia ie Ac s s1 ∧ BodyExitA σ1
+      (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m) ∧ SwA σ1 ∧ SW st H Z.Cs OS Z.V ia ie Ac s s1 ∧ BodyExitA σ1 ∧
+      DomWordsA (st := st) s s1
   have h := timer.fire_recA (st := st) (ar := ar) (T := Z.T) (Inv := Inv) ?_ ?_ ?_ ?_ s a σ
-    ⟨⟨Z.Q, Z.R, J⟩, hSw, W0, B⟩
-  · refine WP.spec_mono h fun r ⟨σ1, hf, ⟨Q, Rl, J1⟩, sw1, _, B1⟩ => ?_
-    exact ⟨σ1, Q, Rl, hf, J1, JStage3A.fireRecA J1 sw1, B1⟩
+    ⟨⟨Z.Q, Z.R, J⟩, hSw, W0, B, DomWordsA.refl s⟩
+  · refine WP.spec_mono h fun r ⟨σ1, hf, ⟨Q, Rl, J1⟩, sw1, _, B1, D1⟩ => ?_
+    exact ⟨σ1, Q, Rl, hf, J1, JStage3A.fireRecA J1 sw1, B1, D1⟩
   · rintro s1 a1 σ1 ⟨⟨Q, Rl, J1⟩, -, -⟩ h0
     exact JStage3A.timerMinA (Z := { Z with Q := Q, R := Rl }) J1 h0
-  · rintro s1 a1 σ1 t ⟨⟨Q, Rl, J1⟩, sw1, W1, B1⟩ ht
+  · rintro s1 a1 σ1 t ⟨⟨Q, Rl, J1⟩, sw1, W1, B1, D1⟩ ht
     have b1 := W1.1.blk
     have h0 := W1.1.sys.ly.h0
     have htH : t ∈ H.tcbs := by rw [J1.tcbs]; exact ht
-    have SW1 : timer.remove st s1 t ⦃ s2 => SW st H Z.Cs OS Z.V ia ie Ac s s2 ⦄ :=
+    have SW1 : timer.remove st s1 t ⦃ s2 => SW st H Z.Cs OS Z.V ia ie Ac s s2 ∧ DomWordsA (st := st) s s2 ⦄ :=
       WP.spec_mono (timer.remove.dmd 0#u64 t b1 h0 W1.1.sym W1.1.sys.vr htH) fun s2 ⟨d, b2⟩ =>
-        W1.dmd0 I hc0 hks d b2
-    have R := J1.timerRm_recA ht (WP.spec_mono SW1 fun _ w => ⟨w.1.sys, w.1.sym⟩)
-    refine WP.spec_mono (WP.spec_and R SW1) fun s2 ⟨⟨J2, _⟩, W2⟩ => ?_
-    exact ⟨⟨⟨Q, Rl, J2⟩, sw1, W2, B1⟩, trivial⟩
-  · rintro s1 a1 σ1 t badge ⟨⟨Q, Rl, J1⟩, sw1, W1, B1⟩ ht hb
+        ⟨W1.dmd0 I hc0 hks d b2, D1.trans (domStepA J1 b1 d.w)⟩
+    have R := J1.timerRm_recA ht (WP.spec_mono SW1 fun _ w => ⟨w.1.1.sys, w.1.1.sym⟩)
+    refine WP.spec_mono (WP.spec_and R SW1) fun s2 ⟨⟨J2, _⟩, W2, D2⟩ => ?_
+    exact ⟨⟨⟨Q, Rl, J2⟩, sw1, W2, B1, D2⟩, trivial⟩
+  · rintro s1 a1 σ1 t badge ⟨⟨Q, Rl, J1⟩, sw1, W1, B1, D1⟩ ht hb
     have b1 := W1.1.blk
     have h0 := W1.1.sys.ly.h0
     have htH : t ∈ H.tcbs := by rw [J1.tcbs]; exact ht
@@ -273,10 +284,11 @@ theorem JStage3A.fire_budgetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     have sw3 : SwA σ' := sendSignal_swa _ bd σ1 ⟨sw1, hQ⟩ ((), σ') (by rw [hs]; rfl)
     have R1 := JStage3A.fireRecA J1 sw1
     have B3 : BodyExitA σ' := B1.signal R1.1 (JStage3A.rqDomPrioA J1) R1.2.1 hQ J1.sinv.curTcb hs
-    refine ⟨σ', ⟨_, bd, hs⟩, ⟨Q', Rl', J3⟩, sw3, W1.dmd I hc0 hks (fun k hk hia => ?_) d3 b3, B3⟩
+    refine ⟨σ', ⟨_, bd, hs⟩, ⟨Q', Rl', J3⟩, sw3, W1.dmd I hc0 hks (fun k hk hia => ?_) d3 b3, B3,
+      D1.trans (domStepA J1 b1 d3.w)⟩
     rw [hH] at hk; cases hk
     exact W1.1.sys.ln _ .ntfn hH (LiveQ.ntfn hH (Or.inr (Or.inl (by rw [bt]; exact ne0_of_heap h0 htH)))) hia
-  · rintro s1 a1 σ1 c ⟨⟨Q, Rl, J1⟩, sw1, W1, B1⟩ hc
+  · rintro s1 a1 σ1 c ⟨⟨Q, Rl, J1⟩, sw1, W1, B1, D1⟩ hc
     have b1 := W1.1.blk
     have h0 := W1.1.sys.ly.h0
     have ec : c = L.cpu s1 := UScalar.eq_of_val_eq hc
@@ -294,7 +306,26 @@ theorem JStage3A.fire_budgetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
       · rw [stA_eq, field_wr_node q q.cur (by rw [rp]; omega) (by rw [rp]) hyH (by simp) (by simp)]
       · rw [show runVcpuA y = core.num.U64.wrapping_add y 3672#u64 from rfl,
           field_wr_node q q.cur (by rw [rp]; omega) (by rw [rp]) hyH (by simp) (by simp)]
-    exact ⟨⟨Q, Rl, J1.reprog_recA W4.1.blk W4.1.sys W4.1.sym rv⟩, sw1, W4, B1.repr⟩
+    exact ⟨⟨Q, Rl, J1.reprog_recA W4.1.blk W4.1.sys W4.1.sym rv⟩, sw1, W4, B1.repr,
+      D1.trans (domStepA J1 b1 d4.w)⟩
+
+/-- **`fire_recA` with the body's exports carried through the fires loop** (module docstring). -/
+theorem JStage3A.fire_budgetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    (hcore : m.curCore < fl4A64Platform.numNodes) (hSw : SwA σ) (B : BodyExitA σ)
+    (hSig : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (s : S) (a : A) (σ : State Unit) (t badge : U64),
+      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s a σ m →
+      SwA σ → t ∈ Z.T → L.mem s (boundA t) ≠ 0#u64 →
+      notification.send_signal st ar s a (L.mem s (boundA t)) badge ⦃ r =>
+        ∃ σ' b Q' Rl', sendSignal (Z := Unit) (specPtr (L.mem s (boundA t))) b σ = ({((), σ')}, False) ∧
+          JStage3A st AR { Z with Q := Q', R := Rl' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+            (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ⦄) :
+    timer.fire st ar s a ⦃ r => ∃ σ1 Q Rl, fl4TimerFires σ σ1 ∧
+      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ BodyExitA σ1 ⦄  :=
+  WP.spec_mono (JStage3A.fire_budgetDomA hA hPl J hcore hSw B hSig) fun _ ⟨σ1, Q, Rl, hf, J1, R1, B1, _⟩ => ⟨σ1, Q, Rl, hf, J1, R1, B1⟩
 
 end
 
