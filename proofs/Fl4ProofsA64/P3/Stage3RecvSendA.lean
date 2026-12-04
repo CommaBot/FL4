@@ -344,12 +344,14 @@ theorem JSyscallA.recvSendA
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr sd with hMdef
   set Nq : ObjRef → Prop := fun o => o = specPtr sd ∧ dd.senderIsCall = false with hNdef
   have K : SIKA σ.idleThread M Nq false σ σ2 :=
-    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps
+    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst (fun h => absurd hrep h) hcaps
       (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
   have Qs : QSendA σ σ2 :=
     recvSend_run_qsA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst
       hrep hcaps (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
-  obtain ⟨U2, run, run'⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst hrep hcaps _ hmem
+  obtain ⟨U2, run, run''⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst (fun h => absurd hrep h) hcaps _ hmem
+  have run' : dd.senderIsCall = true → ∀ z, σ2.kheap (specPtr sd) = some (.tcb z) → z.tcbState = .inactive := fun hcl =>
+    (run'' hcl).2 (fun h => h.2 hrep)
   have sv : SchedValidA σ2 :=
     recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps J.schedValid
       J.toJStage3A.rqDomPrioA _ hmem

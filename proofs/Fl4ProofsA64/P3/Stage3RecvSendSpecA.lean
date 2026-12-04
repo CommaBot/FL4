@@ -11,12 +11,21 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3IpcKeepSA
 import Fl4ProofsA64.P3.EpRecvSendA
+import Fl4ProofsA64.P3.Stage3SendNoDonKeepA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
 open Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Classical
 
 noncomputable section
+
+/-- **A reply push to a callee that has an SC donates nothing**, whatever the donation flag. -/
+theorem replyPush_anyDonA {σ : State Unit} {t d r : ObjRef} {x y : Tcb} (ht : σ.kheap t = some (.tcb x))
+    (hd : σ.kheap d = some (.tcb y)) (hsc : y.tcbSchedContext ≠ none) (cd : Bool) :
+    replyPush (Z := Unit) t d r cd σ = replyPush (Z := Unit) t d r false σ := by
+  cases cd
+  · rfl
+  · exact replyPush_calleeScA ht hd hsc
 
 section
 variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
@@ -62,13 +71,12 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hrep : rep = none)
+    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SIKA i M N false σ x.2 := by
-  subst hrep
-  suffices H : PresRC (SIKA i M N false) (· = σ) (specRecvSendA (specPtr t) e none (specPtr sd :: q))
+  suffices H : PresRC (SIKA i M N false) (· = σ) (specRecvSendA (specPtr t) e rep (specPtr sd :: q))
     from fun x hx => H σ rfl x hx
   refine PresRC.monoPA (P' := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s)
     (fun s h => h ▸ ⟨fun _ _ h => h, PreO.refl s, SIKA.refl s⟩) ?_
@@ -112,8 +120,19 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
     exact PresRC.of_pres (PresR.bind (setThreadState_sikA _ hMs _ (by intro h; cases h)) fun _ =>
       possibleSwitchTo_sikA _ (hNs hcl))
   | true =>
-    rw [if_pos (by simp [hcl]), if_neg (by simp)]
-    exact PresRC.of_pres (setThreadState_sikA _ hMs _ (by intro h; cases h))
+    rw [if_pos (by simp [hcl])]
+    by_cases hg : (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) ∧ rep ≠ none
+    · rw [if_pos hg]
+      obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hg.2
+      subst hr
+      intro s hs x hx
+      obtain ⟨yt, hyt, eyt⟩ := hs.tcbScA hkt
+      obtain ⟨ys, hys, -⟩ := SIKA.tcbF hs hks
+      rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
+        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hx
+      exact replyPush_noDon_sikA _ _ _ hMs s x hx
+    · rw [if_neg hg]
+      exact PresRC.of_pres (setThreadState_sikA _ hMs _ (by intro h; cases h))
 
 end
 
