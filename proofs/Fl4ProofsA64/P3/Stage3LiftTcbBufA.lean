@@ -179,7 +179,7 @@ theorem JSyscallA.setIpcBufZeroA [PlainStore st]
     rw [hcap, decodeTcb_programA, if_neg Bool.false_ne_true, hlbl,
       tcbSetIPCBuffer_selectedA (sel := (capA st s src, 0#u64)) hstall he harg
         (tcbDeriveBuffer_zeroA (capA_eq s src)) hr]
-  rcases hres with ⟨hr1, hnull, hspec⟩ | ⟨hr1, hspec⟩
+  rcases hres with ⟨hr1, hnull, hspec, -⟩ | ⟨hr1, hspec⟩
   · subst hr1
     obtain ⟨⟨⟨-, X, sv⟩, -⟩, Binv, Own⟩ := hW
     obtain ⟨Q, R, hw, Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv

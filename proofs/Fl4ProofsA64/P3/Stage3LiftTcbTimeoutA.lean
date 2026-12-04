@@ -104,7 +104,7 @@ theorem JSyscallA.setTimeoutNullA [PlainStore st]
         ok (r, sFinal, aFinal)) := by
     rw [hcap, decodeTcb_programA, if_neg Bool.false_ne_true, hlbl,
       tcbSetTimeoutEndpoint_selectedA hstall he hCap hValid hr]
-  rcases hres with ⟨hr1, hnull, hspec⟩ | ⟨hr1, hspec⟩
+  rcases hres with ⟨hr1, hnull, hspec, -⟩ | ⟨hr1, hspec⟩
   · subst hr1
     obtain ⟨⟨⟨-, X, sv⟩, -⟩, Binv, Own⟩ := hW
     obtain ⟨Q, R, hw, Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv

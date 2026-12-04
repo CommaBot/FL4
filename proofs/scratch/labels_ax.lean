@@ -1,7 +1,10 @@
-import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
+import Fl4ProofsA64.P3.Stage3DispTopA
 open Fl4ProofsA64.P3
 #print axioms JSyscallA.restartDelA
 #print axioms JSyscallA.sysDelSlotA
 #print axioms JStage3A.setIpcBuf_stepA
 #print axioms JSyscallA.setIpcBufZeroA
 #print axioms JSyscallA.setTimeoutNullA
+#print axioms JSyscallA.setTimeoutNonNullA
+#print axioms TcbScopeA.sound
+#print axioms dispatchTcbScA

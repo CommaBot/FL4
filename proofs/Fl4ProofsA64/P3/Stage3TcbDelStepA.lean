@@ -5,7 +5,8 @@ DelBodyA body frame** (the shared head of SetIPCBuffer, SetTimeoutEndpoint and S
 * **`JSyscallA.restartDelA`**: `decDel_restartWA` (the caller's Restart) then `delete_exposed_capDeleteA` on an abstract
   slot `sl` at `DelWBodyA` / `DelWBodyPA` over `DelWTopA`, i.e. `cdt::delete st ar s1 a (cslotAddrA sl) true`'s
   post: `DStateA`, the spec's `capDeleteGA fl4FinaliseCap sl` outcome and `WPostA` (the loop record with the body
-  invariant at `Ok`, the preempted exit's body facts at `Preempted`).
+  invariant at `Ok`, the preempted exit's body facts at `Preempted`). At `Ok` every other `OS` slot keeps its cap, is
+  emptied, or is a zombie's home (`ChgZA`).
 
 Named premises: those of `JSyscallA.delHypsTopA` (`DelPlatA`, `hCl`, `hCs`) and `hCnt`. New module.
 -/
@@ -44,8 +45,8 @@ theorem JSyscallA.restartDelA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.S
       DStateA st Z.th OS (L.wr s (stA (L.curW s)) sched.TS_RESTART) (stUpdA σ σ.curThread x .restart) Z.G ∧
       cdt.delete st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (cslotAddrA sl) true ⦃ res =>
         ∃ σ' G', DStateA st Z.th OS res.2.1 σ' G' ∧
-          ((res.1 = .Ok () ∧ capA st res.2.1 (cslotAddrA sl) = .Null ∧ (.ok (), σ') ∈ ((capDeleteGA Fl4SpecA64.fl4FinaliseCap sl).run
-              (stUpdA σ σ.curThread x .restart)).1) ∨
+          ((res.1 = .Ok () ∧ capA st res.2.1 (cslotAddrA sl) = .Null ∧ ((.ok (), σ') ∈ ((capDeleteGA Fl4SpecA64.fl4FinaliseCap sl).run
+              (stUpdA σ σ.curThread x .restart)).1) ∧ ∀ y ∈ OS, y ≠ cslotAddrA sl → ChgZA st s res.2.1 y) ∨
             (res.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((capDeleteGA Fl4SpecA64.fl4FinaliseCap sl).run
               (stUpdA σ σ.curThread x .restart)).1)) ∧
           WPostA
@@ -57,12 +58,19 @@ theorem JSyscallA.restartDelA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.S
     J.running RS.cur RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA
     (W := DelWBodyA (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
     (fun x hkx _ => ⟨J.delRestartWA hPl hsl hcov hext hCl hCnt x hkx, J.delRestartBodyA x hkx⟩)
+  obtain ⟨_, -, heq', -, -, -, hOK, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
+    J.running RS.cur RS.vs RS.vc
   refine ⟨x, heq, hset, D1, ?_⟩
   refine WP.spec_mono (delete_exposedGA J.toJEntA.sys.ent.os J.delCanA
     (J.delHypsTopA hPl P hCs) sl hAd _ a _ Z.G D1 hW1) ?_
   rintro r ⟨σ', G', D', -, -, hres, hW'⟩
-  rcases hres with ⟨h1, ⟨v, hv⟩, hnul, -⟩ | ⟨h1, hv⟩
-  · exact ⟨σ', G', D', Or.inl ⟨h1, hnul, capDeleteGA_ok hv⟩, hW'⟩
+  rcases hres with ⟨h1, ⟨v, hv⟩, hnul, -, hch⟩ | ⟨h1, hv⟩
+  · refine ⟨σ', G', D', Or.inl ⟨h1, hnul, capDeleteGA_ok hv, fun y hy hne => ?_⟩, hW'⟩
+    have e : capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) y = capA st s y := hOK.capA hy
+    rcases hch y hy hne with h | h | h
+    · exact Or.inl (h.trans e)
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
   · exact ⟨σ', G', D', Or.inr ⟨h1, capDeleteGA_err hv⟩, hW'⟩
 
 /-- **`SysL` / `SymL` after the caller's restart and the deletion of a TCB slot** (the `DelR` chain of P1's
