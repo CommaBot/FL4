@@ -7,6 +7,7 @@ import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3LiftIrqSetA
 import Fl4ProofsA64.P3.Stage3LiftIrqSigA
 import Fl4ProofsA64.P3.Stage3LiftIrqIssueA
+import Fl4ProofsA64.P3.Stage3ReplyErrTopA
 #print axioms Fl4ProofsA64.P3.JStage3A.replyOneA
 #print axioms Fl4ProofsA64.P3.JSyscallA.getAddrA
 #print axioms Fl4ProofsA64.P3.ReplyScopeA.sound
@@ -65,3 +66,13 @@ import Fl4ProofsA64.P3.Stage3LiftIrqIssueA
 #print axioms Fl4ProofsA64.P3.JSyscallA.irqTargetA
 #print axioms Fl4ProofsA64.P3.JSyscallA.argsLabA
 #print axioms Fl4ProofsA64.P3.epiSpec_notRestartA
+#print axioms Fl4ProofsA64.P3.JSyscallA.hErrA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyErrA
+#print axioms Fl4ProofsA64.P3.ReplyErr.replyErr_walkA
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrKeepA.of_arch
+#print axioms Fl4ProofsA64.P3.ReplyErr.error_mrs_genA
+#print axioms Fl4ProofsA64.P3.ReplyErr.bufWordW_viewsA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_replyStepA
+#print axioms Fl4ProofsA64.P3.JStage3A.replyBufZeroA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.reply_error.rpw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.reply_error.s1a
