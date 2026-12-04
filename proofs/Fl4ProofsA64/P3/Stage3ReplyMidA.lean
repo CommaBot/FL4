@@ -348,7 +348,16 @@ theorem JStage3A.replyOneMidA
           by_cases e : sl.1 = specPtr t
           · rw [e, atT, hk]
             try rfl
-          · rw [same _ e] }
+          · rw [same _ e]
+        f7 := fun y k h => sidleM.f7 y k (backK _ _ h (fun _ e => by cases e))
+        idleSlot := fun c hc => by
+          have h0 := sidleM.idleSlot c hc
+          unfold vtCapA at h0 ⊢
+          rw [same _ (hidle c hc)]; exact h0
+        idleBound := fun c hc => by
+          have h0 := sidleM.idleBound c hc
+          unfold vcpuOfA at h0 ⊢
+          rw [same _ (hidle c hc)]; exact h0 }
   have runVcpu : RunVcpuInv st Z.T s' := fun u hu h0 => by
     have rvw : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) :=
       tcbW u hu 3672#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)

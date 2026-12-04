@@ -28,9 +28,9 @@ theorem IdleRdyA.updScA {σ : State Unit} {p : ObjRef} {x y : SchedContext} {k :
   · have g' : (updKSc σ p (.schedContext y k)).kheap idleScPtr = some (.schedContext y2 n) := g
     rw [e] at g'
     simp only [updKSc_kheap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at g'
-    obtain ⟨rfl, rfl⟩ := g'
+    obtain ⟨h1, -⟩ := g'
     have h0 := hr x k (by rw [e]; exact hs)
-    have : refillHd y2 = refillHd x := by unfold refillHd; rw [h]
+    have : refillHd y2 = refillHd x := by rw [← h1]; unfold refillHd; rw [h]
     rw [this]; exact h0
   · have g' : (updKSc σ p (.schedContext y k)).kheap idleScPtr = some (.schedContext y2 n) := g
     simp only [updKSc_kheap, Function.update_of_ne e] at g'
@@ -44,7 +44,7 @@ theorem IdleRdyA.updOtherA {σ : State Unit} {p : ObjRef} {o : KernelObject}
   · have g' : (updKSc σ p o).kheap idleScPtr = some (.schedContext y2 n) := g
     rw [e] at g'
     simp only [updKSc_kheap, Function.update_self, Option.some.injEq] at g'
-    exact absurd g'.symm (ho y2 n)
+    exact (ho y2 n g').elim
   · have g' : (updKSc σ p o).kheap idleScPtr = some (.schedContext y2 n) := g
     simp only [updKSc_kheap, Function.update_of_ne e] at g'
     exact hr y2 n g'
