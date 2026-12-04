@@ -50,14 +50,16 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
   {n : Nat} {nA : U64} {J5 : JSlotA S} {R : Set U64 → JSlotA S} {s s' : S} {a : A} {σ σ' : State Unit}
   {m : McState}
 
-/-- **`NtfnWaitKeepMA`** from the blocking send's write set and the sender's fault words: the threads waiting on a notification are not queued on
+/-- **`NtfnWaitKeepMA`** for a blocking send from another state (`s0`), its scheduler words mapped to the record's
+(`hmw`), from its write set and the sender's fault words: the threads waiting on a notification are not queued on
 the endpoint, so no `Ep` link or block word of theirs is written. -/
-theorem JStage3A.ntfnWait_blkFA
+theorem JStage3A.ntfnWait_blkGA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
-    {t e : U64} (ht : t ∈ Z.T) (he : e ∈ E)
-    (w : WritesIn st s s' (fun b => BlkSendFpA st Z.T (fun σ s => MWrA (st := st) Z m σ s) σ s t e b ∨
+    {Z0 : XSetsA} {s0 : S} {σ0 : State Unit} {t e : U64} (ht : t ∈ Z.T) (he : e ∈ E)
+    (hmw : ∀ b, MWrA (st := st) Z0 m σ0 s0 b → MWrA (st := st) Z m σ s b)
+    (w : WritesIn st s0 s' (fun b => BlkSendFpA st Z.T (fun σ s => MWrA (st := st) Z0 m σ s) σ0 s0 t e b ∨
       FaultWA t b)) :
-    NtfnWaitKeepMA (fun o => o = specPtr t) Z.T N (L.mem s) (L.mem s') := by
+    NtfnWaitKeepMA (fun o => o = specPtr t) Z.T N (L.mem s0) (L.mem s') := by
   intro y hy hM hN
   have hP := J.iplaced
   have hya := hP.e.tcb y hy
@@ -67,7 +69,7 @@ theorem JStage3A.ntfnWait_blkFA
     have hsz : ObjKindA.size .tcb = 4096 := rfl
     omega
   have key : ∀ (K : U64) (b : U64), (K.val = 3336 ∨ K.val = 3496 ∨ K.val = 3504) → b = wa y K → Aligned b →
-      L.mem s' b = L.mem s b := by
+      L.mem s' b = L.mem s0 b := by
     intro K b hK hb hal
     have hfy := hya.fits
     have hbv : b.val = y.val + K.val := by rw [hb, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
@@ -98,7 +100,7 @@ theorem JStage3A.ntfnWait_blkFA
       unfold TL at c
       omega
     · rw [hb] at c
-      exact J.tcbWord_offMwrA hy (by omega) (by omega) c
+      exact J.tcbWord_offMwrA hy (by omega) (by omega) (hmw _ c)
     · obtain ⟨K', hK', e'⟩ := faultWA_eq c
       have hKv : K'.val < 4096 := by rcases hK' with rfl | rfl | rfl | rfl <;> simp
       exact sw K' (by rw [e']; exact field_val (hP.e.tcb t ht) hKv) hKv
@@ -107,11 +109,21 @@ theorem JStage3A.ntfnWait_blkFA
   · exact key 3504#u64 _ (by simp) (by rw [prevEp_eq]) (Endp.a_prev hya).1
   · exact key 3496#u64 _ (by simp) (by rw [nextEp_eq]) (Endp.a_next hya).1
 
+/-- **`NtfnWaitKeepMA`** from the blocking send's write set and the sender's fault words: the threads waiting on a notification are not queued on
+the endpoint, so no `Ep` link or block word of theirs is written. -/
+theorem JStage3A.ntfnWait_blkFA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
+    {t e : U64} (ht : t ∈ Z.T) (he : e ∈ E)
+    (w : WritesIn st s s' (fun b => BlkSendFpA st Z.T (fun σ s => MWrA (st := st) Z m σ s) σ s t e b ∨
+      FaultWA t b)) :
+    NtfnWaitKeepMA (fun o => o = specPtr t) Z.T N (L.mem s) (L.mem s') :=
+  J.ntfnWait_blkGA ht he (fun _ h => h) w
+
 /-- **`blkQ_sendA` across an `SIKXA` step** ending with the sender queued on the endpoint it blocks on. -/
 theorem JStage3A.blkQ_blkXA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
     {t e : U64} (ht : t ∈ Z.T) (he : e ∈ E)
-    {i : ObjRef} {Nq : ObjRef → Prop} (K : SIKXA i (fun o => o = specPtr t) Nq false σ σ')
+    {i : ObjRef} {Nq : ObjRef → Prop} {don : Bool} (K : SIKXA i (fun o => o = specPtr t) Nq don σ σ')
     (atT : ∃ (xt : Tcb) (pl : SenderPayload), σ'.kheap (specPtr t) = some (.tcb (blkTcbA xt (specPtr e) pl)))
     (atE : ∃ q, σ'.kheap (specPtr e) = some (.endpoint (.sendEP q)) ∧ specPtr t ∈ q)
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')

@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P3.Stage3ReplyFaultKeepSpecA
 import Fl4ProofsA64.P3.Stage3SikxAlgA
 import Fl4ProofsA64.P3.Stage3ReplyTmoRecvA
+import Fl4ProofsA64.P3.Stage3ReplyTmoBlkA
 import Fl4ProofsA64.P3.Stage3ReplyTmoMidA
 import Fl4ProofsA64.P3.Stage3ReplyLiveKeepFA
 import Fl4ProofsA64.P3.ReplyTailExA
@@ -773,3 +774,9 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.inUserFrame_sikxA
 #print axioms Fl4ProofsA64.P3.ntfnWaitMA_compA
 #print axioms Fl4ProofsA64.P3.JStage3A.replyTmoRecvA
+#print axioms Fl4ProofsA64.P3.handle_timeout_blockXA
+#print axioms Fl4ProofsA64.P3.ntfnWaitMA_compMA
+#print axioms Fl4ProofsA64.P3.JStage3A.replyTmoBlkA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_blkGA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_blkFA
+#print axioms Fl4ProofsA64.P3.JStage3A.blkQ_blkXA
