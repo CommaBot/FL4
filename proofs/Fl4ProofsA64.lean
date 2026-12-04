@@ -1676,3 +1676,15 @@ import Fl4ProofsA64.P3.Stage3SysPlaceA
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P3.Stage3DecExtraA
 import Fl4ProofsA64.P3.Stage3RsSiteA
+import Fl4ProofsA64.P1.S1aStepFix
+import Fl4ProofsA64.P3.Stage3SyscallA
+import Fl4ProofsA64.P3.Stage3SchedActResA
+import Fl4ProofsA64.P3.Stage3SchedRunA
+import Fl4ProofsA64.P3.Stage3SchedCurA
+import Fl4ProofsA64.P3.Stage3J7StepA
+import Fl4ProofsA64.P3.Stage3SchedHoareA
+import Fl4ProofsA64.P3.Stage3SchedValidStepA
+import Fl4ProofsA64.P3.Stage3SchedSelectA
+import Fl4ProofsA64.P3.Stage3SchedExitA
+import Fl4ProofsA64.P3.Stage3SchedActivateA
+import Fl4ProofsA64.P3.Stage3SchedExitFieldsA
