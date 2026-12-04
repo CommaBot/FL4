@@ -152,7 +152,11 @@ theorem ep_reorder_relA (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf
     endpoint.reorder_ep st s e t ⦃ s' =>
       ∃ σ', Fl4SpecA64.reorderEp (Z := Unit) (specPtr e) (specPtr t) σ = ({((), σ')}, False) ∧
         EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ∧
-        ∃ y, σ' = updK σ (specPtr e) (.endpoint y) ∧ ∀ u, u ∈ y.epQueue ↔ u ∈ x.epQueue ⦄ := by
+        (∃ y, σ' = updK σ (specPtr e) (.endpoint y) ∧ ∀ u, u ∈ y.epQueue ↔ u ∈ x.epQueue) ∧
+        σ' = updK σ (specPtr e) (.endpoint (Fl4SpecA64.updateEpQueue x
+          (specIns (Fl4SpecA64.removeAll (specPtr t) x.epQueue) (prioOf σ) xt.tcbPriority (specPtr t))
+          true)) ∧
+        ∃ W : List U64, (∀ w ∈ W, w ∈ T ∧ specPtr w ∈ x.epQueue) ∧ QAgree T e W (L.mem s) (L.mem s') ⦄ := by
   have hx := hR.at_ep he hk
   have hxt := hR.at_tcb ht hkt
   obtain ⟨xs, hQ, hxs, hB⟩ := hx.queue
@@ -193,7 +197,8 @@ theorem ep_reorder_relA (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf
       · exact Or.inl h'
       · exact Or.inr (Or.inr h')
   refine ⟨_, by rw [reorderEp_eqA hk hkt htq (prioOf σ) hq, hlist], ?_,
-    hO.stable _ _ _ _ hSR hA4 (EpStep.ep hk) (NoBlockE.updO _ _ fun _ h => by cases h), hA4, _, rfl, fun u => ?_⟩
+    hO.stable _ _ _ _ hSR hA4 (EpStep.ep hk) (NoBlockE.updO _ _ fun _ h => by cases h), hA4, ⟨_, rfl, fun u => ?_⟩,
+    by rw [hlist], xs, fun w hw => ⟨hQ.mem w hw, by rw [hxs]; exact List.mem_map_of_mem hw⟩, hA3⟩
   · refine hR.upd_ep hP he _ (hA3.mono fun b ⟨_, h2, h3⟩ => ⟨h2, fun ⟨w, hw, hl⟩ => h3 ⟨w, hQ.mem w hw,
       (hB w hw).1, hl⟩⟩) ?_
     have hne : ys ≠ [] := insPrio_ne_nil hsorted

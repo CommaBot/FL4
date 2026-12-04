@@ -2001,3 +2001,6 @@ import Fl4ProofsA64.P3.Stage3PrioReorderA
 import Fl4ProofsA64.P3.Stage3PrioSchedA
 import Fl4ProofsA64.P3.Stage3PrioIpcA
 import Fl4ProofsA64.P3.Stage3TcbPrioA
+import Fl4ProofsA64.P3.Stage3TcbPrioPlainA
+import Fl4ProofsA64.P3.Stage3TcbPrioEpA
+import Fl4ProofsA64.P3.Stage3TcbPrioEpArmA
