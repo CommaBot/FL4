@@ -1,0 +1,52 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, T3): **the system-call dispatch top** over the arms lifted to the record
+(`Stage3DispBaseA`): from `JSyscallA` and an invocation in scope, FL4's `decode_invocation` at the invoked slot's own
+cap returns, the spec outcome holds, and the Stage-3 record holds again.
+
+Scope (`DispScopeA`): the VSpace group (`VsScopeA`) or the CNode group (`CnScopeA`).
+**Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Notification, Reply), TCB, SchedContext,
+SchedControl, IRQ, Domain, CancelBadgedSends, page / VSpace flush, GetAddress, TestAndClearAccessed, the `Err`
+returns. **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
+`par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
+`cancel_run`. **Deferred** (backlog): SetTimer, TCB Write / Copy / ReadRegisters-with-suspend, PT map Ext, frame map
+Stage-2, the T2 unmap shrink, `derive_subframe`.
+
+Named premises: [J] `JSyscallA`; [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`; those of each arm.
+-/
+import Fl4ProofsA64.P3.Stage3DispVsA
+import Fl4ProofsA64.P3.Stage3DispCnA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
+
+noncomputable section
+
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+
+variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m) in
+/-- **The dispatch scope** (module docstring): one disjunct per lifted arm group. -/
+def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
+  VsScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
+      Out ∨
+    CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
+      Out
+
+/-- **The dispatch top** (module docstring). -/
+theorem JSyscallA.dispatchA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : Fl4SpecA64.State Unit → Prop}
+    (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa lbl len slot blk call don
+      fp buf extra Out) :
+    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out :=
+  h.elim (VsScopeA.sound hA hM hPl J hfm) (CnScopeA.sound hA hM hPl J hfm)
+
+end
+
+end Fl4ProofsA64.P3

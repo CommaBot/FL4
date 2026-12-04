@@ -1,0 +1,350 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, T3 dispatch): **the CNode dispatch group** (`Stage3DispBaseA`): Copy / Mint, Move /
+Mutate and Rotate on their success paths. Generated (WS/handoff/tools/gen_t3disp.py).
+
+Pending lift: CancelBadgedSends, the `Err` returns. Out of scope until the line's statement is frozen: Revoke,
+Delete.
+-/
+import Fl4ProofsA64.P3.Stage3T3ArmsCnA
+import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3T3DecEqA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64 Classical
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+
+set_option maxHeartbeats 4000000 in
+/-- **The Cn arms in scope** (module docstring), indexed by the invocation (label, length, slot, flags, buffer, extra
+slots) and the spec outcome. -/
+inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
+    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64)
+    (κ : U64 → U64) (n : Nat) (ar : machine.Arch A) (nA : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (m : Fl4SpecA64.McState) :
+    U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →
+    (Fl4SpecA64.State Unit → Prop) → Prop
+  | cnodeCopy
+      {ps pd : U64}
+      {nc : capability.Cap}
+      {anc : Fl4SpecA64.Cap}
+      {slot : U64}
+      {p r gs g : U64}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {lbl length buf index depth x0 : U64}
+      {si sdp : U64}
+      {root : capability.Cap}
+      {bB bC bD : Bool}
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (ss sd : Fl4SpecA64.CslotPtr)
+      (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+      (hCd : sd.1 = specPtr pd ∧ Z.th pd = some (.cnode sd.2.length))
+      (hsn : capA st s (cslotAddrA ss) ≠ .Null)
+      (hdn : capA st s (cslotAddrA sd) = .Null)
+      (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
+      (hwf : CapWfA nc)
+      (hanc : CapEqA nc anc)
+      (hw : CapRt.EncWf nc)
+      (hn : nc ≠ .Null)
+      (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss)))
+      (hal : UA nc (capA st s (cslotAddrA ss)))
+      (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
+      (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
+      (hsh1 : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+      (hbd1 : badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∨ badgeA (capA st s (cslotAddrA ss)) = 0#u64)
+      (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
+      absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
+      Fl4SpecA64.capEpBadge (absCapA nc) = b)
+      (hirq : ∀ i, nc = .IrqHandler i ↔ capA st s (cslotAddrA ss) = .IrqHandler i)
+      (hz : ∀ p t k, capA st s (cslotAddrA ss) ≠ .Zombie p t k)
+      (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
+      (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
+      (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc)
+      (hsci : NoIdleCapV m n anc)
+      (hslot : slot ∈ OS)
+      (hslc : capA st s slot = .CNode p r gs g)
+      (hlb : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint)
+      (hl4 : ¬ length < 4#u64)
+      (hl2 : ¬ length < 2#u64)
+      (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok index)
+      (hd0 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok depth)
+      (hres : cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok (cslotAddrA sd)))
+      (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+      (h0 : x0 ≠ 0#u64)
+      (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok si)
+      (h3 : msg.syscall_arg st s (L.curW s) buf 3#u64 = ok sdp)
+      (hroot : obj.Slot.cap st x0 s = ok root)
+      (hemp : cdt.ensure_empty_slot st s (cslotAddrA sd) = ok (.Ok ()))
+      (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss)))
+      (hcop : cnode.copied_cap st s lbl length buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, false)))
+      (hcov : SlotCov st OS s slot)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd (stUpdA σ σ.curThread x .restart)).1)
+  | cnodeMove
+      {ps pd : U64}
+      {nc : capability.Cap}
+      {ac : Fl4SpecA64.Cap}
+      {slot : U64}
+      {p r gs g : U64}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {lbl length buf index depth x0 : U64}
+      {si sdp : U64}
+      {root : capability.Cap}
+      {bB bC bD : Bool}
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (ss sd : Fl4SpecA64.CslotPtr)
+      (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+      (hCd : sd.1 = specPtr pd ∧ Z.th pd = some (.cnode sd.2.length))
+      (hsn : capA st s (cslotAddrA ss) ≠ .Null)
+      (hdn : capA st s (cslotAddrA sd) = .Null)
+      (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
+      (hca : CapRelA nc ac)
+      (hw : CapRt.EncWf nc)
+      (hn : nc ≠ .Null)
+      (hD : DerivA nc (capA st s (cslotAddrA ss)))
+      (hal : UA nc (capA st s (cslotAddrA ss)))
+      (hsh : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+      (hbd : badgeA nc = badgeA (capA st s (cslotAddrA ss)))
+      (hirq : ∀ i, nc = .IrqHandler i ↔ capA st s (cslotAddrA ss) = .IrqHandler i)
+      (hno : CapObjOkA Z nc)
+      (hok : CapOkA σ.interruptIrqNode sd ac)
+      (hsci : NoIdleCapV m n ac)
+      (hslot : slot ∈ OS)
+      (hslc : capA st s slot = .CNode p r gs g)
+      (hlb : lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate)
+      (hl4 : ¬ length < 4#u64)
+      (hl2 : ¬ length < 2#u64)
+      (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok index)
+      (hd0 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok depth)
+      (hres : cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok (cslotAddrA sd)))
+      (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+      (h0 : x0 ≠ 0#u64)
+      (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok si)
+      (h3 : msg.syscall_arg st s (L.curW s) buf 3#u64 = ok sdp)
+      (hroot : obj.Slot.cap st x0 s = ok root)
+      (hemp : cdt.ensure_empty_slot st s (cslotAddrA sd) = ok (.Ok ()))
+      (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss)))
+      (hcop : cnode.copied_cap st s lbl length buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) = ok (.Ok (nc, true)))
+      (hcov : SlotCov st OS s slot)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          ((), σ') ∈ (capMove (Z := Unit) ac ss sd (stUpdA σ σ.curThread x .restart)).1)
+  | cnodeRotate
+      {ps pp pd : U64}
+      {np : capability.Cap}
+      {ap : Fl4SpecA64.Cap}
+      {ns : capability.Cap}
+      {an : Fl4SpecA64.Cap}
+      {slot : U64}
+      {p r gs g : U64}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {lbl length buf index depth x0 : U64}
+      {x1' : U64}
+      {pdata sdata : U64}
+      {bB bC bD : Bool}
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (ss sp sd : Fl4SpecA64.CslotPtr)
+      (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+      (hCp : sp.1 = specPtr pp ∧ Z.th pp = some (.cnode sp.2.length))
+      (hCd : sd.1 = specPtr pd ∧ Z.th pd = some (.cnode sd.2.length))
+      (hsp : cslotAddrA ss ≠ cslotAddrA sp)
+      (hsd : cslotAddrA ss ≠ cslotAddrA sd)
+      (hsn : capA st s (cslotAddrA ss) ≠ .Null)
+      (hpn : capA st s (cslotAddrA sp) ≠ .Null)
+      (hdn : capA st s (cslotAddrA sd) = .Null)
+      (hpc : obj.sext48 (cslotAddrA sp) = ok (cslotAddrA sp))
+      (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
+      (hcp : CapRelA np ap)
+      (hwp : CapRt.EncWf np)
+      (hnp : np ≠ .Null)
+      (hDp : Fl4ProofsA64.P3.DerivA np (capA st s (cslotAddrA sp)))
+      (halp : UA np (capA st s (cslotAddrA sp)))
+      (hshp : Fl4ProofsA64.P1.W7.R.ST.shapeA np = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA sp)))
+      (hbdp : badgeA np = badgeA (capA st s (cslotAddrA sp)))
+      (hirqp : ∀ i, np = .IrqHandler i ↔ capA st s (cslotAddrA sp) = .IrqHandler i)
+      (hop : CapObjOkA Z np)
+      (hokp : CapOkA σ.interruptIrqNode sd ap)
+      (hscp : NoIdleCapV m n ap)
+      (hcs : CapRelA ns an)
+      (hws : CapRt.EncWf ns)
+      (hns : ns ≠ .Null)
+      (hDs : Fl4ProofsA64.P3.DerivA ns (capA st s (cslotAddrA ss)))
+      (hals : UA ns (capA st s (cslotAddrA ss)))
+      (hshs : Fl4ProofsA64.P1.W7.R.ST.shapeA ns = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+      (hbds : badgeA ns = badgeA (capA st s (cslotAddrA ss)))
+      (hirqs : ∀ i, ns = .IrqHandler i ↔ capA st s (cslotAddrA ss) = .IrqHandler i)
+      (hos : CapObjOkA Z ns)
+      (hoks : CapOkA σ.interruptIrqNode sp an)
+      (hscs : NoIdleCapV m n an)
+      (hslot : slot ∈ OS)
+      (hslc : capA st s slot = .CNode p r gs g)
+      (hlb : lbl = fl4_abi.label.CNodeRotate)
+      (hl8 : ¬ length < 8#u64)
+      (hl2 : ¬ length < 2#u64)
+      (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok index)
+      (hd0 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok depth)
+      (hres : cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok (cslotAddrA sd)))
+      (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+      (h0 : x0 ≠ 0#u64)
+      (hx1 : Aeneas.Std.Array.index_usize extra 1#usize = ok x1')
+      (h1 : x1' ≠ 0#u64)
+      (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok pdata)
+      (h5 : msg.syscall_arg st s (L.curW s) buf 5#u64 = ok sdata)
+      (hrot : cnode.rotate_slots st s buf extra (cslotAddrA sd) = ok (.Ok (cslotAddrA ss, cslotAddrA sp)))
+      (hus : objects.update_cap_data true sdata (capA st s (cslotAddrA ss)) = ok ns)
+      (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np)
+      (hcov : SlotCov st OS s slot)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb) (σ1 : Fl4SpecA64.State Unit),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          ((), σ1) ∈ (capMove (Z := Unit) ap sp sd (stUpdA σ σ.curThread x .restart)).1 ∧
+          ((), σ') ∈ (capMove (Z := Unit) an ss sp σ1).1)
+  | cnodeRotateSw
+      {ps pp : U64}
+      {np : capability.Cap}
+      {ap : Fl4SpecA64.Cap}
+      {ns : capability.Cap}
+      {an : Fl4SpecA64.Cap}
+      {slot : U64}
+      {p r gs g : U64}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {lbl length buf index depth x0 : U64}
+      {x1' : U64}
+      {pdata sdata : U64}
+      {bB bC bD : Bool}
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (ss sp : Fl4SpecA64.CslotPtr)
+      (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+      (hCp : sp.1 = specPtr pp ∧ Z.th pp = some (.cnode sp.2.length))
+      (hsp : cslotAddrA ss ≠ cslotAddrA sp)
+      (hsn : capA st s (cslotAddrA ss) ≠ .Null)
+      (hpn : capA st s (cslotAddrA sp) ≠ .Null)
+      (hsx : obj.sext48 (cslotAddrA ss) = ok (cslotAddrA ss))
+      (hpx : obj.sext48 (cslotAddrA sp) = ok (cslotAddrA sp))
+      (hcp : CapRelA np ap)
+      (hwp : CapRt.EncWf np)
+      (hnp : np ≠ .Null)
+      (hDp : Fl4ProofsA64.P3.DerivA np (capA st s (cslotAddrA sp)))
+      (halp : UA np (capA st s (cslotAddrA sp)))
+      (hshp : Fl4ProofsA64.P1.W7.R.ST.shapeA np = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA sp)))
+      (hbdp : badgeA np = badgeA (capA st s (cslotAddrA sp)))
+      (hirqp : ∀ i, np = .IrqHandler i ↔ capA st s (cslotAddrA sp) = .IrqHandler i)
+      (hop : CapObjOkA Z np)
+      (hokp : CapOkA σ.interruptIrqNode ss ap)
+      (hscp : NoIdleCapV m n ap)
+      (hcs : CapRelA ns an)
+      (hws : CapRt.EncWf ns)
+      (hns : ns ≠ .Null)
+      (hDs : Fl4ProofsA64.P3.DerivA ns (capA st s (cslotAddrA ss)))
+      (hals : UA ns (capA st s (cslotAddrA ss)))
+      (hshs : Fl4ProofsA64.P1.W7.R.ST.shapeA ns = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+      (hbds : badgeA ns = badgeA (capA st s (cslotAddrA ss)))
+      (hirqs : ∀ i, ns = .IrqHandler i ↔ capA st s (cslotAddrA ss) = .IrqHandler i)
+      (hos : CapObjOkA Z ns)
+      (hoks : CapOkA σ.interruptIrqNode sp an)
+      (hscs : NoIdleCapV m n an)
+      (hslot : slot ∈ OS)
+      (hslc : capA st s slot = .CNode p r gs g)
+      (hlb : lbl = fl4_abi.label.CNodeRotate)
+      (hl8 : ¬ length < 8#u64)
+      (hl2 : ¬ length < 2#u64)
+      (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok index)
+      (hd0 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok depth)
+      (hres : cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok (cslotAddrA ss)))
+      (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+      (h0 : x0 ≠ 0#u64)
+      (hx1 : Aeneas.Std.Array.index_usize extra 1#usize = ok x1')
+      (h1 : x1' ≠ 0#u64)
+      (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok pdata)
+      (h5 : msg.syscall_arg st s (L.curW s) buf 5#u64 = ok sdata)
+      (hrot : cnode.rotate_slots st s buf extra (cslotAddrA ss) = ok (.Ok (cslotAddrA ss, cslotAddrA sp)))
+      (hus : objects.update_cap_data true sdata (capA st s (cslotAddrA ss)) = ok ns)
+      (hup : objects.update_cap_data true pdata (capA st s (cslotAddrA sp)) = ok np)
+      (hcov : SlotCov st OS s slot)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) an ss ap sp (stUpdA σ σ.curThread x .restart)).1)
+
+variable {st}
+
+set_option maxHeartbeats 8000000 in
+/-- **Every Cn arm in scope runs and keeps the record.** -/
+theorem CnScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+    {m : Fl4SpecA64.McState} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : Fl4SpecA64.State Unit → Prop}
+    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m lbl len slot blk call don fp buf
+      extra Out) :
+    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra Out := by
+  induction h with
+  | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC =>
+    obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3⟩ := JSyscallA.cnodeCopyA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hwf) (hanc := hanc) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := hsci) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := hcov) (hext := hext) (hSC := hSC)
+    refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, A64RelS3.ofJ J3⟩
+    have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate ∧
+        lbl ≥ fl4_abi.label.CNodeCopy ∧ lbl ≤ fl4_abi.label.CNodeMutate := by
+      have := lblA_revoke; have := lblA_rotate; have := lblA_copy; have := lblA_mutate
+      have := lblA_mint; have := lblA_move
+      rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_, ?_, ?_⟩ <;> scalar_tac
+    have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+    obtain ⟨x1, -, -, -, -, -, hOS1, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
+      RS.sym RS.run hnvm RS.cur RS.vs RS.vc
+    have xs : cslotAddrA ss ∈ OS := J.j5.2.1 _ ((show AbsSlotA Z.th ss from ⟨ps, hCs.1, Or.inl hCs.2⟩).isSlot J.j.1.place)
+    have e : cdt.insert st (L.wr s (stA (L.curW s)) sched.TS_RESTART) nc (cslotAddrA ss) (cslotAddrA sd) =
+        cdt.insert_with_cap st (L.wr s (stA (L.curW s)) sched.TS_RESTART) nc (capA st s (cslotAddrA ss))
+          (cslotAddrA ss) (cslotAddrA sd) := by unfold cdt.insert; rw [capA_eq, bind_ok, hOS1.capA xs]
+    rw [hslc, decCnode_copyA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlbl.1 hlbl.2.1 hlbl.2.2.1
+      hlbl.2.2.2 hl2 hl4 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn, hset, bind_ok, if_neg Bool.false_ne_true, ← e, hcdt0, bind_ok]
+  | @cnodeMove ps pd nc ac slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hca hw hn hD hal hsh hbd hirq hno hok hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC =>
+    obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3⟩ := JSyscallA.cnodeMoveA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hca := hca) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hsh := hsh) (hbd := hbd) (hirq := hirq) (hno := hno) (hok := hok) (hsci := hsci) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := hcov) (hext := hext) (hSC := hSC)
+    refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, A64RelS3.ofJ J3⟩
+    have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate ∧
+        lbl ≥ fl4_abi.label.CNodeCopy ∧ lbl ≤ fl4_abi.label.CNodeMutate := by
+      have := lblA_revoke; have := lblA_rotate; have := lblA_copy; have := lblA_mutate
+      have := lblA_mint; have := lblA_move
+      rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_, ?_, ?_⟩ <;> scalar_tac
+    rw [hslc, decCnode_copyA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlbl.1 hlbl.2.1 hlbl.2.2.1
+      hlbl.2.2.2 hl2 hl4 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
+  | @cnodeRotate ps pp pd np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp sd hCs hCp hCd hsp hsd hsn hpn hdn hpc hdc hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC =>
+    obtain ⟨x, s1, s3, σ1, σ3, hc0, hset, hcdt0, hcdt1, hc4, hc5, J3⟩ := JSyscallA.cnodeRotateA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sp := sp) (sd := sd) (hCs := hCs) (hCp := hCp) (hCd := hCd) (hsp := hsp) (hsd := hsd) (hsn := hsn) (hpn := hpn) (hdn := hdn) (hpc := hpc) (hdc := hdc) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := hokp) (hscp := hscp) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := hoks) (hscs := hscs) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := hcov) (hext := hext) (hSC := hSC)
+    refine ⟨core.result.Result.Ok (), s3, a, σ3, ?_, ⟨x, σ1, hc0, hc4, hc5⟩, A64RelS3.ofJ J3⟩
+    have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate := by
+      have := lblA_revoke; have := lblA_rotate
+      subst hlb; refine ⟨?_, ?_⟩ <;> scalar_tac
+    rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
+      hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_neg hsd, hcdt0, bind_ok, hcdt1, bind_ok]
+  | @cnodeRotateSw ps pp np ap ns an slot p r gs g extra lbl length buf index depth x0 x1' pdata sdata bB bC bD hnvm ss sp hCs hCp hsp hsn hpn hsx hpx hcp hwp hnp hDp halp hshp hbdp hirqp hop hokp hscp hcs hws hns hDs hals hshs hbds hirqs hos hoks hscs hslot hslc hlb hl8 hl2 hi hd0 hres hx0 h0 hx1 h1 h2 h5 hrot hus hup hcov hext hSC =>
+    obtain ⟨x, s2, σ2, hc0, hset, hcdt0, hc3, J3⟩ := JSyscallA.cnodeRotateSwA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (ss := ss) (sp := sp) (hCs := hCs) (hCp := hCp) (hsp := hsp) (hsn := hsn) (hpn := hpn) (hsx := hsx) (hpx := hpx) (hcp := hcp) (hwp := hwp) (hnp := hnp) (hDp := hDp) (halp := halp) (hshp := hshp) (hbdp := hbdp) (hirqp := hirqp) (hop := hop) (hokp := hokp) (hscp := hscp) (hcs := hcs) (hws := hws) (hns := hns) (hDs := hDs) (hals := hals) (hshs := hshs) (hbds := hbds) (hirqs := hirqs) (hos := hos) (hoks := hoks) (hscs := hscs) (hslot := hslot) (hslc := hslc) (hlb := hlb) (hl8 := hl8) (hl2 := hl2) (hi := hi) (hd := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (hx1 := hx1) (h1 := h1) (h2 := h2) (h5 := h5) (hrot := hrot) (hus := hus) (hup := hup) (hcov := hcov) (hext := hext) (hSC := hSC)
+    refine ⟨core.result.Result.Ok (), s2, a, σ2, ?_, ⟨x, hc0, hc3⟩, A64RelS3.ofJ J3⟩
+    have hlbl : ¬ lbl < fl4_abi.label.CNodeRevoke ∧ ¬ lbl > fl4_abi.label.CNodeRotate := by
+      have := lblA_revoke; have := lblA_rotate
+      subst hlb; refine ⟨?_, ?_⟩ <;> scalar_tac
+    rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
+      hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
+
+end
+
+end
+
+end Fl4ProofsA64.P3
