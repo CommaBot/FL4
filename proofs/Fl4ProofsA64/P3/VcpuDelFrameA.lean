@@ -174,6 +174,7 @@ structure TcbKeepFieldsA (x x' : Fl4SpecA64.Tcb) : Prop where
   flags : x'.tcbFlags = x.tcbFlags
   state : x'.tcbState = x.tcbState
   yield : x'.tcbYieldTo = x.tcbYieldTo
+  vcpuNone : x.tcbArch.tcbVcpu = none → x'.tcbArch.tcbVcpu = none
 
 /-- Spec-side relation for a VCPU link/reg/frame step (does not alter queues, cur/idle/sc,
 action, CDT, origCaps, IRQ, domains, ASID table, time, or non-TCB/non-VCPU objects). -/
@@ -892,7 +893,7 @@ theorem JStage3TA.of_vcpuStepA
     · obtain ⟨x, hx, hsl⟩ := J.j.1.st.tcb t ht
       have ⟨x', hx', hk⟩ : ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧ TcbKeepFieldsA x x' := by
         rcases HS.kh (specPtr t) with e | ⟨y, y', h1, h2, hk⟩ | ⟨_, _, h1, -⟩
-        · exact ⟨x, by rw [e]; exact hx, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        · exact ⟨x, by rw [e]; exact hx, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩
         · rw [hx] at h1; cases h1; exact ⟨y', h2, hk⟩
         · rw [hx] at h1; cases h1
       refine ⟨x', hx', fun i hi => ?_⟩
@@ -1338,12 +1339,26 @@ theorem JStage3TA.of_vcpuStepA
   have sidle' : SIdleA σ' m n := by
     refine ⟨fun c hc' => ?_, fun y k hy => J.sidle.f4 y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)),
       fun p y k hy hsc => J.sidle.f5 p y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)) (by rw [← HS.idle]; exact hsc),
-      J.sidle.f6.of_eq HS.specCapAt⟩
-    obtain ⟨x, hx, hs⟩ := J.sidle.f3 c hc'
-    rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
-    · exact ⟨x, by rw [e]; exact hx, hs⟩
-    · rw [hx] at h1; cases h1; exact ⟨y', h2, hkf.state.trans hs⟩
-    · rw [hx] at h1; cases h1
+      J.sidle.f6.of_eq HS.specCapAt,
+      fun y k hy => by rw [HS.curT]; exact J.sidle.f7 y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)),
+      fun c hc' => ?_, fun c hc' => ?_⟩
+    · obtain ⟨x, hx, hs⟩ := J.sidle.f3 c hc'
+      rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
+      · exact ⟨x, by rw [e]; exact hx, hs⟩
+      · rw [hx] at h1; cases h1; exact ⟨y', h2, hkf.state.trans hs⟩
+      · rw [hx] at h1; cases h1
+    · have h0 := J.sidle.idleSlot c hc'
+      unfold vtCapA at h0 ⊢
+      rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
+      · rwa [e]
+      · rw [h1] at h0; rw [h2]; simp only [tcbCnodeMap, tcbCnodeIndex] at h0 ⊢; rwa [hkf.vtable]
+      · obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc'; rw [hx] at h1; cases h1
+    · have h0 := J.sidle.idleBound c hc'
+      unfold vcpuOfA at h0 ⊢
+      rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
+      · rwa [e]
+      · rw [h1] at h0; rw [h2]; exact hkf.vcpuNone h0
+      · obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc'; rw [hx] at h1; cases h1
   have sact' : SActA σ' := by
     refine ⟨fun u hu => by rw [HS.act] at hu; rw [HS.cur, HS.idle]; exact J.sact.f1 u hu, ?_⟩
     obtain ⟨x, hx, hs⟩ := J.sact.f2
@@ -1551,17 +1566,6 @@ theorem JStage3TA.of_vcpuStepA
       ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
       noSwitch := fun u => by rw [HS.act]; exact J.noSwitch u
       sact := sact', curVcpuNone := HS.vcur.trans J.curVcpuNone
-      ipcSorted := IpcSortedA.of_sub J.ipcSorted
-        (fun t y hy => by
-          rcases HS.kh t with e | ⟨x0, x1, h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
-          · exact ⟨y, by rw [← e]; exact hy, rfl⟩
-          · rw [hy] at h2; cases h2; exact ⟨x0, h1, hkf.prio⟩
-          · rw [hy] at h2; cases h2)
-        (fun p x hx => ⟨x, HS.backObj hx (fun _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩)
-        (fun p x hx => ⟨x, HS.backObj hx (fun _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩)
-      activeReplyScs := ActRepA.of_keep J.activeReplyScs
-        (fun p y k hp => ⟨y, k, HS.backObj hp (fun _ e => by cases e) (fun _ e => by cases e), fun h => ⟨h, id⟩⟩)
-      bufVs := fun b hb => by rw [hk, utVsEq]; exact J.bufVs b hb
       j5 := j5', j7 := j7' }
 
 end transport

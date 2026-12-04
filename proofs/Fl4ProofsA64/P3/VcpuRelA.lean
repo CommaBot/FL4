@@ -51,7 +51,7 @@ structure VcPlacedA (Z : XSetsA) (OS Ub : Set U64) (ksb : U64) : Prop where
     b ≠ y ∧ b ≠ wa y 8#u64 ∧ b ≠ wa y 16#u64 ∧ b ≠ wa y 24#u64
   disj_slots : ∀ b, VcPage Z.V b → ∀ y, IsSlotA Z.th y → b ≠ y ∧ b ≠ wa y 8#u64
   disj_tcb : ∀ v ∈ Z.V, ∀ t ∈ Z.T, ∀ ov ot : U64, ov.val < 4096 → ot.val < 4096 → wa v ov ≠ wa t ot
-  disj_sc : ∀ v ∈ Z.V, ∀ c ∈ Z.C, ∀ ov oc : U64, ov.val < 4096 → oc.val < 4096 → wa v ov ≠ wa c oc
+  disj_sc : ∀ v ∈ Z.V, ∀ c ∈ Z.C, ∀ ov oc : U64, ov.val < 4096 → oc.val < 128 → wa v ov ≠ wa c oc
   disj_ks : ∀ b, VcPage Z.V b → ¬ (ksb.val ≤ b.val ∧ b.val < ksb.val + ksSizeA)
   disj_vs : ∀ b, VcPage Z.V b → ¬ VsFootA Z.Pp Z.S1 Z.Y ksb b
   disj_ub : ∀ b, VcPage Z.V b → b ∉ Ub
