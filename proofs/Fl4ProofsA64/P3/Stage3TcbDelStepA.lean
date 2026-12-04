@@ -7,8 +7,7 @@ DelBodyA body frame** (the shared head of SetIPCBuffer, SetTimeoutEndpoint and S
   post: `DStateA`, the spec's `capDeleteGA fl4FinaliseCap sl` outcome and `WPostA` (the loop record with the body
   invariant at `Ok`, the preempted exit's body facts at `Preempted`).
 
-Named premises: those of `JSyscallA.delHypsTopA` (`DelPlatA`, `hCl`, `hCs`, and the two [W] finaliser frames `hFrSc` /
-`hFrThr`, which DelBodyA slice 2 discharges) and `hCnt`. New module.
+Named premises: those of `JSyscallA.delHypsTopA` (`DelPlatA`, `hCl`, `hCs`) and `hCnt`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3DelAsmTopA
 
@@ -38,8 +37,6 @@ theorem JSyscallA.restartDelA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.S
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (hFrSc : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .schedContext σ.curThread m (DelPrA m n))
-    (hFrThr : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .thread σ.curThread m (DelPrA m n))
     (sl : Fl4SpecA64.CslotPtr) (hAd : AbsSlotA Z.th sl) :
     ∃ x, sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -62,7 +59,7 @@ theorem JSyscallA.restartDelA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.S
     (fun x hkx _ => ⟨J.delRestartWA hPl hsl hcov hext hCl hCnt x hkx, J.delRestartBodyA x hkx⟩)
   refine ⟨x, heq, hset, D1, ?_⟩
   refine WP.spec_mono (delete_exposedGA J.toJEntA.sys.ent.os J.delCanA
-    (J.delHypsTopA hPl P hCs hFrSc hFrThr) sl hAd _ a _ Z.G D1 hW1) ?_
+    (J.delHypsTopA hPl P hCs) sl hAd _ a _ Z.G D1 hW1) ?_
   rintro r ⟨σ', G', D', -, -, hres, hW'⟩
   rcases hres with ⟨h1, ⟨v, hv⟩, hnul, -⟩ | ⟨h1, hv⟩
   · exact ⟨σ', G', D', Or.inl ⟨h1, hnul, capDeleteGA_ok hv⟩, hW'⟩

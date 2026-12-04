@@ -58,8 +58,6 @@ theorem JSyscallA.setTimeoutNullA [PlainStore st]
     (hCnt : CounterStepA σ)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hFrSc : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .schedContext σ.curThread m (DelPrA m n))
-    (hFrThr : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .thread σ.curThread m (DelPrA m n))
     {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
@@ -85,7 +83,7 @@ theorem JSyscallA.setTimeoutNullA [PlainStore st]
     rw [ofBl_tcbIdx 4 (by decide)]
   have hdest : obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER = ok (cslotAddrA sl) := by
     rw [← hslotIdx]; exact tcb_slot_val _ _
-  obtain ⟨xr, heq, hset, D1, hdelWP⟩ := J.restartDelA s a σ m hPl hCnt hslot hcov hext P hCl hCs hFrSc hFrThr sl hAd
+  obtain ⟨xr, heq, hset, D1, hdelWP⟩ := J.restartDelA s a σ m hPl hCnt hslot hcov hext P hCl hCs sl hAd
   obtain ⟨x', hx', -, hset', -⟩ := J.restartMachA hslot hcov hext
   have e1 : stUpdA σ σ.curThread xr .restart = stUpdA σ σ.curThread x' .restart := by
     have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))

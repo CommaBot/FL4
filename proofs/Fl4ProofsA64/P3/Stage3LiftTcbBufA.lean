@@ -11,7 +11,7 @@ P3 (aarch64, A64-P3 Lift 3b labels): **TCB SetIPCBuffer with address 0 on anothe
   at a syscall entry: `restartDelA`, the delete of slot 2, `set_ipc_buffer 0` (`setIpcBuf_stepA`), no insert, no
   `reschedule_required` (the target is not the current thread).
 
-Named premises: those of `JSyscallA.restartDelA` (`DelPlatA`, `hCl`, `hCs`, `hCnt`, [W] `hFrSc` / `hFrThr`), [P]
+Named premises: those of `JSyscallA.restartDelA` (`DelPlatA`, `hCl`, `hCs`, `hCnt`), [P]
 `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`; [S] `h1` (`numNodes = 1`, the remote stall). The decode reads
 extra slot 0 and the address 0 (`he`, `harg`); the `Err` returns before the delete are not lifted. New module.
 -/
@@ -130,8 +130,6 @@ theorem JSyscallA.setIpcBufZeroA [PlainStore st]
     (hfm : A64FrameMasks st s) (hCnt : CounterStepA σ)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hFrSc : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .schedContext σ.curThread m (DelPrA m n))
-    (hFrThr : FinBodySpecA Fl4SpecA64.fl4FinaliseCap .thread σ.curThread m (DelPrA m n))
     {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
@@ -158,7 +156,7 @@ theorem JSyscallA.setIpcBufZeroA [PlainStore st]
     rw [sbw]; simp [obj.Tcb.slot, lift, sbWordA]
   have hslotIdx : slotIdx t layout.tcb.SLOT_BUFFER = cslotAddrA sl :=
     ok_inj_ff ((tcb_slot_val t _).symm.trans hdest)
-  obtain ⟨xr, heq, hset, D1, hdelWP⟩ := J.restartDelA s a σ m hPl hCnt hslot hcov hext P hCl hCs hFrSc hFrThr sl hAd
+  obtain ⟨xr, heq, hset, D1, hdelWP⟩ := J.restartDelA s a σ m hPl hCnt hslot hcov hext P hCl hCs sl hAd
   obtain ⟨x', hx', -, hset', -⟩ := J.restartMachA hslot hcov hext
   have e1 : stUpdA σ σ.curThread xr .restart = stUpdA σ σ.curThread x' .restart := by
     have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))
