@@ -71,6 +71,13 @@ theorem BufPinA.keepC {T T' OS OS' : Set U64} {s s' : S} {b : U64} (h : BufPinA 
     BufPinA st T' OS' s' b :=
   h.keepF fun t ht hO _ _ _ _ _ _ _ e => ⟨eT ▸ ht, eO ▸ hO, _, _, _, _, _, (hc t ht hO).trans e⟩
 
+/-- The 128 words of a pinned buffer lie in every `Ub` bounding the live frames. -/
+theorem BufPinA.ubA {T OS Ub : Set U64} {s : S} {b : U64} (h : BufPinA st T OS s b)
+    (hF : Fl4ProofsA64.P1.W7.R.ST.FrUb st Ub OS s) {k : U64} (hk : k.val < 128) : bufW b k ∈ Ub := by
+  obtain ⟨t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := h
+  obtain ⟨al, h1, h2⟩ := hw k hk
+  exact hF _ hO ptr size rights x1 x2 x3 x4 hc bits hs _ al h1 h2
+
 variable (st) in
 /-- **[J]** The buffer words' placement (module docstring). -/
 structure BufOffA (Z : XSetsA) (OS : Set U64) (s : S) (Bf : Set (U64 × Fl4SpecA64.Word)) : Prop where
@@ -94,8 +101,8 @@ theorem BufOffA.frameWordsA {Z : XSetsA} {OS : Set U64} {s : S} {Bf : Set (U64 �
 theorem BufOffA.ubA {Z : XSetsA} {OS Ub : Set U64} {s : S} {Bf : Set (U64 × Fl4SpecA64.Word)}
     (B : BufOffA st Z OS s Bf) (hF : Fl4ProofsA64.P1.W7.R.ST.FrUb st Ub OS s) {b : U64} (hb : BufW Bf b) :
     b ∈ Ub := by
-  obtain ⟨al, y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, h1, h2⟩ := B.frameWordsA hb
-  exact hF y hy ptr size rights x1 x2 x3 x4 hc bits hs b al h1 h2
+  obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
+  exact (B.pin bp hbp).ubA hF hk
 
 variable (st) in
 /-- **[J] J13** (module docstring). -/

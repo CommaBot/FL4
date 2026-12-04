@@ -808,11 +808,6 @@ theorem JSyscallA.asidAssignA
     (i : U64)
     (hsearch : vspace.decode_loop1 st s base p 0#u64 = ok i)
     (hfull : i ≠ 512#u64)
-    -- [J] (record edit #8) see `JStage3A.asidAssignA`
-    (hKt : k = .high → ∀ s3 : S, syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign length
-        (cslotAddrA cte) (.AsidPool p base) block call cd fp buf ex = ok (core.result.Result.Ok (), s3, a) →
-      ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
-      ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b)
     (hcov : SlotCov st OS s (cslotAddrA cte))
     (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x) :
     ∃ (x : Fl4SpecA64.Tcb) (s3 : S) (σ3 : Fl4SpecA64.State Unit) (Ac' Tb' : Set U64) (Lv' : U64 → Nat),
@@ -839,7 +834,7 @@ theorem JSyscallA.asidAssignA
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
     (J.decodeFinA hA hM hPl hfm hslot hcov (hpool) hext hSC (lbl := fl4_abi.label.ARMASIDPoolAssign) (Or.inr (Or.inr (Or.inl ⟨p, base, rfl, rfl⟩)))
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
-  refine JStage3A.asidAssignA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (cte := cte) (hab := hab) (p := p) (base := base) (hpool := hpool) (length := length) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := ex) (dst := dst) (hd := hd) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hKt := hKt)
+  refine JStage3A.asidAssignA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (cte := cte) (hab := hab) (p := p) (base := base) (hpool := hpool) (length := length) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := ex) (dst := dst) (hd := hd) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull)
     (fin := fun _ _ σ3 _ hd _ => D hd σ3)
 
 end
