@@ -1777,3 +1777,8 @@ import Fl4ProofsA64.P3.DelThrUnbindA
 import Fl4ProofsA64.P3.DelThrFrontA
 import Fl4ProofsA64.P3.DelSuspendSpecA
 import Fl4ProofsA64.P3.DelSuspendA
+import Fl4ProofsA64.P3.VcpuPremisesA
+import Fl4ProofsA64.P3.Stage3DelInA
+import Fl4ProofsA64.P3.Stage3SysPlaceA
+import Fl4ProofsA64.P3.Stage3OffAsEA
+import Fl4ProofsA64.P3.Stage3DecExtraA

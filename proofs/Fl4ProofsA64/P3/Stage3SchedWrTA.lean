@@ -516,7 +516,10 @@ theorem JStage3TA.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead _ p hd)
           tvcpu := fun t ht hd => by
             rw [tcbl t ht 3664#u64 (Or.inl rfl)]
-            exact J.deadExt.tvcpu t ht (dead _ t hd) }
+            exact J.deadExt.tvcpu t ht (dead _ t hd)
+          vcDeadRun := fun v hv hd => by
+            rw [vcw v hv 24#u64 (Or.inr (by simp))]
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)

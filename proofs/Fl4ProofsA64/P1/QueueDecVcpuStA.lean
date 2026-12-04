@@ -361,7 +361,7 @@ theorem vcpu.st_restart {s s2 : S} {vc : U64} {cap : capability.Cap} {extra : Ae
   have hz := hw 0#u64 (by simp) (by simp)
   have hO := hq.omega _ hz.2.1
   have e2 : L.mem s2 (core.num.U64.wrapping_add vc 0#u64) = L.mem s (core.num.U64.wrapping_add vc 0#u64) :=
-    h2.node.mem_eq hz.1 (fun ⟨o, ho, _, e⟩ => out_ne_nodeA hO hcs hN ho e)
+    h2.node.mem_eq hz.1 (fun ⟨o, ho, _, _, e⟩ => out_ne_nodeA hO hcs hN ho e)
   have hN2 : NodePlaced st T s2 (L.cpu s2) := by rw [h2.node.2.1]; exact hN.ksb h2.node.1
   refine WP.spec_mono (WP.spec_and (Stalled.restartT D h2)
     (sched.set_thread_state.vckW2 s2 (L.curW s) sched.TS_RESTART hTP hN2 hct)) fun s3 ⟨c3, w3, _, _⟩ => ⟨c3, ?_⟩

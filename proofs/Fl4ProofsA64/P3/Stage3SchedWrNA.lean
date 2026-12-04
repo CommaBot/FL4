@@ -240,6 +240,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (symL : SymL st H Z.Cs s')
     (schedValid : SchedValidA σ')
+    (vcX : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ X (wa v o))
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
@@ -316,6 +317,30 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     exact keep _ al (fun hw => hw.elim
       (J.omega_offStepA ⟨al, v, _, hH, Or.inr (Or.inr (Or.inl ⟨12, rfl⟩)), inObj⟩ hsc hg)
       (J.ipc_off_hobjA hH (by simp) inObj)) (XO.vcw v hv o ho)
+  have vcwAll : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 ∧ o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o) := by
+    intro v hv o ⟨ho1, ho2⟩
+    have hH := arm.vh v hv
+    have hfit := J.sys.ent.heap.fits v _ hH
+    have hal := J.sys.ent.heap.align v _ hH
+    simp only [HKind.bits] at hfit hal
+    have ev : (wa v o).val = v.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+    have al : Aligned (wa v o) := by show _ % 8 = 0; rw [ev]; omega
+    have inObj : InObj v (.other 12) (wa v o) := by
+      unfold InObj; simp only [HKind.bits]; omega
+    have hsc : ∀ c ∈ H.scs, ¬ InSC c (H.scBits c) (wa v o) := by
+      rintro c ⟨z, hz⟩ ⟨c1, c2⟩
+      have e : H.scBits c = z := by unfold Heap.scBits; rw [hz]
+      have ne : v ≠ c := fun h => by rw [h, hz] at hH; cases hH
+      have := J.sys.ent.heap.disj v _ c _ hH hz ne
+      simp only [HKind.bits] at this
+      rw [e] at c2
+      omega
+    have hg : ∀ g : U64, g.val < 223488 → wa (L.ksb s) g ≠ wa v o := by
+      intro g hg e
+      exact apart _ ⟨v, hv, o, by omega, by omega, rfl⟩ g hg e
+    exact keep _ al (fun hw => hw.elim
+      (J.omega_offStepA ⟨al, v, _, hH, Or.inr (Or.inr (Or.inl ⟨12, rfl⟩)), inObj⟩ hsc hg)
+      (J.ipc_off_hobjA hH (by simp) inObj)) (vcX v hv o ho1 ho2)
   have slotw : ∀ y, IsSlotA Z.th y → ∀ x, (x = y ∨ x = wa y 8#u64 ∨ x = wa y 16#u64 ∨ x = wa y 24#u64) →
       L.mem s' x = L.mem s x := by
     intro y hy x hx
@@ -481,7 +506,10 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead _ p hd)
           tvcpu := fun t ht hd => by
             rw [tcbl t ht 3664#u64 (Or.inl rfl)]
-            exact J.deadExt.tvcpu t ht (dead _ t hd) }
+            exact J.deadExt.tvcpu t ht (dead _ t hd)
+          vcDeadRun := fun v hv hd => by
+            rw [vcw v hv 24#u64 (Or.inr (by simp))]
+            exact J.deadExt.vcDeadRun v hv (dead _ v hd) }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -576,6 +604,19 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       zwf := DelInvA.keepW J.zwf fun y hy => by
         unfold capA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]
       schedValid := schedValid
+      utWin := J.utWin.keepA capE
+      vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => by
+          have h0 := vcw v hv 0#u64 (Or.inl (by simp))
+          rwa [wa_zeroVcA] at h0) (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) J.vcBack
+      runBack := runBack_keepA J.vcRun.run (fun t ht => tcbl t ht 3672#u64 (Or.inr rfl))
+        (fun v hv => vcw v hv 24#u64 (Or.inr (by simp))) J.runBack
+      vcSnap := J.vcSnap.keepA (fun v hv o h1 h2 => vcwAll v hv o ⟨h1, h2⟩)
+        (fun v _ x hx => HS.back hx (fun _ e => by cases e)
+          (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
+      vcOS := J.vcOS
+      userFr := J.userFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
+        (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
+      bfSpec := J.bfSpec
       j5 := j5
       j7 := j7 }
 
@@ -612,7 +653,8 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m  :=
-  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) J (X := fun _ => False)
+  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := fun _ _ _ _ _ h => h) J
+    (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
     (fun _ _ h => h) bufAl
