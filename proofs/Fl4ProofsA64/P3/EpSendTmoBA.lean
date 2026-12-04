@@ -11,7 +11,8 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2b): **the timeout fault send of the current t
   `SchedFootE0A`, `TimeoutScOpA`).
 * `set_thread_state_blockBA` (the `Inactive` branch) and `reply_push_noDonate_BA` (the push branch): the sender
   blocked, from `SRBtA` to `IpcSchedRelA`.
-* **`send_ipc_recv_tmoBA`**: `send_ipc_recv_tmoA` from `SchedSRB … t`.
+* **`send_ipc_recv_tmoBA`**: `send_ipc_recv_tmoA` from `SchedSRB … t`, with the write set `TmoFpA` (`SendFpA` and the
+  sender's reply word: no donation, so of the reply object only its thread word).
 
 Named premises: [P] `hmax`, `htu` (as `ipcSchedOpsA`). New module.
 -/
@@ -338,6 +339,12 @@ theorem reply_push_noDonate_BA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPla
     split_ifs <;> exact (WP.spec_ok _).2 (done _ rfl)
   · exact (WP.spec_ok _).2 (done _ rfl)
 
+variable (st Z m R Bf) in
+/-- The write set of the timeout fault send: `send_ipc_recv_fpA`'s (`SendFpA`, which has the reply object's thread
+word) and the sender's reply word. -/
+def TmoFpA (σ : State Unit) (s : S) (t e d b : U64) : Prop :=
+  SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d True b ∨ b = tReplyA t
+
 set_option maxHeartbeats 1000000 in
 /-- **`send_ipc_recv_tmoA` from `SchedSRB … t`** (module docstring): the timeout fault sender `t` is excepted from
 `released_ipc_queues` until it blocks (reply push or `Inactive`).
@@ -366,7 +373,7 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
     endpoint.send_ipc st ar s a blk false badge g gr false t e ⦃ out => out.2 = a ∧
       ∃ σ', sendIpc (Z := Unit) blk false badge.bv g gr false (specPtr t) (specPtr e) σ = ({((), σ')}, False) ∧
         EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
-        WritesIn st s out.1 (DonFpA st Z m R Bf σ s t e d) ⦄ := by
+        WritesIn st s out.1 (TmoFpA st Z m R Bf σ s t e d) ⦄ := by
   let O := schedOpsEAOfPlacementA (st := st) (m := m) (κ := κ) P
   have F : SchedFootEA st Z.T E R Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
     schedFootEA_of_sched
@@ -482,7 +489,7 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
       rw [optScA, if_neg hsc0] at h
       exact Option.some.inj h
     exact Or.inl ⟨_, H.rest.scMem t ht hsc0, y, n, by rw [hname]; exact hky, hb⟩
-  have hfp : WritesIn st s s2 (DonFpA st Z m R Bf σ s t e d) := by
+  have hfp : WritesIn st s s2 (TmoFpA st Z m R Bf σ s t e d) := by
     refine ⟨hW2.1.trans (hWsc.1.trans hW1.1), hW2.2.1.trans (hWsc.2.1.trans hW1.2.1), fun b hb hn => ?_⟩
     have a1 : L.mem s2 b = L.mem s0 b := hAg b hb
       ⟨fun h => hn (Or.inl (Or.inl (Or.inr (Or.inr (Or.inl h))))),
@@ -536,7 +543,7 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
       hst2' hst2' hrr hq2 i hi)) ?_
   rintro s3 ⟨⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, -⟩, hw3⟩
   have hzσ3 : SSzA σ σ3 := hz2.trans hz3
-  have hw03 : WritesIn st s s3 (DonFpA st Z m R Bf σ s t e d) :=
+  have hw03 : WritesIn st s s3 (TmoFpA st Z m R Bf σ s t e d) :=
     (WritesIn.trans (st := st) hfp hw3).mono fun b h => by
       rcases h with h | h | h | h
       · exact h
@@ -635,17 +642,15 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
       rw [sendIpc_recv_pushSpecA hk hkd hde hstd blk false badge.bv g gr false hT hU' hkt3 hkd3 (Or.inr hfne) hg,
         nd_bind_one hp, nd_bind_one (setThreadState_eq _ hk4)]
     refine ⟨ha, σ', by rw [spec]; exact nd_singleton_of_detA ((det_specSendTailA _).at _) hnf hm, hR', hS', ?_⟩
-    have w4 : WritesIn st s s4 (DonFpA st Z m R Bf σ s t e d) :=
+    have w4 : WritesIn st s s4 (TmoFpA st Z m R Bf σ s t e d) :=
       (WritesIn.trans (st := st) hw03 hw4).mono fun b h => by
         rcases h with h | h | h | h | h
         · exact h
-        · refine Or.inr (Or.inl ⟨i, hiR, ?_⟩)
-          rw [h, Endp.rTcbA_val]
-          omega
+        · exact Or.inl (Or.inr (Or.inl ⟨i, hiR, h⟩))
         · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨trivial, h⟩)))
-        · exact Or.inr (Or.inr h)
+        · exact Or.inr h
         · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (mwr_back rfl rfl hzσ3 hw03.1 h)))))
-    have w5 : WritesIn st s s5 (DonFpA st Z m R Bf σ s t e d) :=
+    have w5 : WritesIn st s s5 (TmoFpA st Z m R Bf σ s t e d) :=
       (WritesIn.trans (st := st) w4 hw5).mono fun b h => by
         rcases h with h | h | h
         · exact h
@@ -676,7 +681,7 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
         ok (s7, a1)) ⦃ out => out.2 = a ∧
         ∃ σ', sendIpc (Z := Unit) blk false badge.bv g gr false (specPtr t) (specPtr e) σ = ({((), σ')}, False) ∧
           EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
-          WritesIn st s out.1 (DonFpA st Z m R Bf σ s t e d) ⦄ := by
+          WritesIn st s out.1 (TmoFpA st Z m R Bf σ s t e d) ⦄ := by
       rw [spec]
       have hdt' : specPtr d ≠ specPtr t := htd'.symm
       have hqt := not_queued_codeA hR3 ht hkt3 (runnable_codeA hRun3.1)
@@ -731,13 +736,13 @@ theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
         (send_tail_fpA O F a1 hS4 hd hon4 hS4 hk4 hnr3 hq4 hR5 hS5)) ?_
       rintro out ⟨⟨ha, hnf, σ', hm, hR', hS', -⟩, hw6⟩
       refine ⟨ha, σ', nd_singleton_of_detA ((det_specSendTailA _).at _) hnf hm, hR', hS', ?_⟩
-      have w4 : WritesIn st s s4 (DonFpA st Z m R Bf σ s t e d) :=
+      have w4 : WritesIn st s s4 (TmoFpA st Z m R Bf σ s t e d) :=
         (WritesIn.trans (st := st) hw03 hw4).mono fun b h => by
           rcases h with h | h | h
           · exact h
           · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨trivial, h⟩)))
           · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (mwr_back rfl rfl hzσ3 hw03.1 h)))))
-      have w5 : WritesIn st s s5 (DonFpA st Z m R Bf σ s t e d) :=
+      have w5 : WritesIn st s s5 (TmoFpA st Z m R Bf σ s t e d) :=
         (WritesIn.trans (st := st) w4 hw5).mono fun b h => by
           rcases h with h | h | h
           · exact h
