@@ -204,22 +204,24 @@ theorem vmRights_ne_koA {r : U64} (h : 1 ≤ r.val ∧ r.val ≤ 3) (hne : r ≠
 
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- **WriteFPU** (`TcbScopeA.writeFpu`). -/
-theorem JSyscallA.tcbWriteFpu_invSpecA
+/-- **WriteFPU and ReadFPU** (`TcbScopeA.writeFpu`, `TcbScopeA.readFpu`): `tf` is the direction (`true`: the FPU
+state goes to the frame, which must then be read-write). -/
+theorem JSyscallA.tcbFpu_invSpecA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {info : msginfo.MessageInfo} {fs offset ptr rights asid va : U64} {size : capability.FrameSize}
-    {mapped stage2 : Bool}
+    {mapped stage2 tf : Bool}
     (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t) (hc : CapRelA (capA st s slot) c)
     (hx : ExtraOKA Z.th (L.mem s) extra excaps)
     (B : ArgsLabA st s info buf mi args) (hlnI : len = msgLenA info buf)
-    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBWriteFPU)
+    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = if tf then fl4_abi.label.TCBReadFPU else fl4_abi.label.TCBWriteFPU)
     (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some fs)) (hlen : len ≥ 1#u64)
     (hoff : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok offset)
     (hfcap : capA st s fs = .Frame ptr size rights false mapped stage2 asid va)
-    (hread : rights ≠ capability.VM_KERNEL_ONLY) (halign : offset.val % 64 = 0)
+    (hread : rights ≠ capability.VM_KERNEL_ONLY)
+    (hrw : tf = true → rights = capability.VM_READ_WRITE) (halign : offset.val % 64 = 0)
     (hroom : offset.val + 520 ≤ fpuFrameBytesPubA size)
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((invokeFl4Tcb (Z := Unit) (.fpuTransfer (specPtr t) false (specPtr (wa ptr offset)))).run
+    (hperf : (.ok [], σ') ∈ ((invokeFl4Tcb (Z := Unit) (.fpuTransfer (specPtr t) tf (specPtr (wa ptr offset)))).run
       σ1).1) (cptr : CapRef) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
@@ -237,38 +239,48 @@ theorem JSyscallA.tcbWriteFpu_invSpecA
   have hl1 : 1 ≤ len.val := by scalar_tac
   obtain ⟨hal, g0'⟩ := tcbArgA B hlnI (i := 0#u64) (by simp; omega) hoff
   have g0 : args[0]? = some offset.bv := by simpa using g0'
-  have e : fl4LabelOf lbl.bv = .ext .tcbWriteFpu := by
-    rw [hlbl, fl4_abi.label.TCBWriteFPU]; rfl
+  have e : fl4LabelOf lbl.bv = if tf then .ext .tcbReadFpu else .ext .tcbWriteFpu := by
+    cases tf
+    · rw [hlbl, if_neg Bool.false_ne_true, fl4_abi.label.TCBWriteFPU]; rfl
+    · rw [hlbl, if_pos rfl, fl4_abi.label.TCBReadFPU]; rfl
   have hn : ¬ ((((c1, sl0) :: rest : List (Cap × CslotPtr)) = []) ∨ args.length < 1) := by
     exact not_or.2 ⟨List.cons_ne_nil _ _, by omega⟩
-  have hcond : ¬ (false = true ∨ vmRightsOfA rights = vmKernelOnly ∨ (false = true ∧ vmRightsOfA rights ≠ vmReadWrite)) := by
-    simp [hko]
+  have hcond : ¬ (false = true ∨ vmRightsOfA rights = vmKernelOnly ∨ (tf = true ∧ vmRightsOfA rights ≠ vmReadWrite)) := by
+    cases tf
+    · simp [hko]
+    · have h3 : rights.val = 3 := by rw [hrw rfl]; unfold capability.VM_READ_WRITE; rfl
+      have hv : vmRightsOfA rights = vmReadWrite := by unfold vmRightsOfA; rw [if_pos h3]
+      simp [hko, hv]
+      all_goals (try simp only [vmReadWrite, vmKernelOnly])
+      all_goals exact (Set.insert_nonempty _ _).ne_empty
   have hcond2 : ¬ (offset.bv.toNat % 64 ≠ 0 ∨ offset.bv.toNat ≥ 2 ^ pageBitsForSize (frameSizeOfA size) ∨
       2 ^ pageBitsForSize (frameSizeOfA size) - offset.bv.toNat < fl4FpuStateSize) := by
     unfold fl4FpuStateSize
     have : offset.bv.toNat = offset.val := rfl
     omega
-  have hd : (decodeFl4FpuTransfer (Z := Unit) false args (specPtr t) ((c1, sl0) :: rest)).run σ =
-      ({(.ok (.fpuTransfer (specPtr t) false (specPtr (wa ptr offset))), σ)}, False) := by
+  have hd : (decodeFl4FpuTransfer (Z := Unit) tf args (specPtr t) ((c1, sl0) :: rest)).run σ =
+      ({(.ok (.fpuTransfer (specPtr t) tf (specPtr (wa ptr offset))), σ)}, False) := by
     unfold decodeFl4FpuTransfer
     simp only [NonDetE.whenE, hn, ↓reduceIte, NonDetE.returnOk, ndE_pure_bindA, g0, Sched.the_someA,
       List.getElem?_cons_zero, hF, hcond, hcond2, specPtr_wa]
     rfl
-  have hdec : (.ok (Fl4Invocation.invokeFl4TCB (.fpuTransfer (specPtr t) false (specPtr (wa ptr offset)))), σ) ∈
+  have hdec : (.ok (Fl4Invocation.invokeFl4TCB (.fpuTransfer (specPtr t) tf (specPtr (wa ptr offset)))), σ) ∈
       ((fl4DecodeInvocation (Z := Unit) call false mi.miLabel args cptr sl c excaps buffer).run σ).1 := by
     rw [ec, hlab, ex]
     show (_ ∈ ((fl4DecodeTcbInvocation (fl4LabelOf lbl.bv) args (.threadCap (specPtr t)) sl ((c1, sl0) :: rest)
       buffer).run σ).1)
     rw [e]
-    show (_ ∈ ((NonDetE.liftME Fl4Invocation.invokeFl4TCB
-      (decodeFl4FpuTransfer (Z := Unit) false args (specPtr t) ((c1, sl0) :: rest))).run σ).1)
-    rw [run_liftME_okA hd]
-    exact Set.mem_singleton _
+    have hm : ((.ok (Fl4Invocation.invokeFl4TCB (.fpuTransfer (specPtr t) tf (specPtr (wa ptr offset)))), σ) ∈
+        ((NonDetE.liftME Fl4Invocation.invokeFl4TCB
+        (decodeFl4FpuTransfer (Z := Unit) tf args (specPtr t) ((c1, sl0) :: rest))).run σ).1) := by
+      rw [run_liftME_okA hd]
+      exact Set.mem_singleton _
+    cases tf <;> exact hm
   refine ⟨_, σ1, hdec, hsp, ?_⟩
   unfold PerfSpecA
   rw [if_pos rfl]
   have hp : (.ok [], σ') ∈ ((fl4PerformInvocation (Z := Unit) blk call don
-      (.invokeFl4TCB (.fpuTransfer (specPtr t) false (specPtr (wa ptr offset))))).run σ1).1 := hperf
+      (.invokeFl4TCB (.fpuTransfer (specPtr t) tf (specPtr (wa ptr offset))))).run σ1).1 := hperf
   exact ⟨[], Or.inl ⟨hp, fun _ _ _ => rfl⟩⟩
 
 end

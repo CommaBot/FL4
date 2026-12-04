@@ -410,19 +410,40 @@ theorem JSyscallA.tcbSetTls_invSpecA
   rw [eu]
   rfl
 
-/-- **Resume of a runnable thread** (`TcbScopeA.resumeRunnable`). -/
+/-- **Resume** (`TcbScopeA.resumeRunnable`, `TcbScopeA.resumeStopped`). -/
 theorem JSyscallA.tcbResume_invSpecA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t) (hc : CapRelA (capA st s slot) c)
-    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBResume)
-    (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ').1) (cptr : CapRef) :
+    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBResume) {σ1 : State Unit}
+    (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ1).1) (cptr : CapRef) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbResume) := by
     rw [hlbl, fl4_abi.label.TCBResume]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
   refine InvSpecA.ofTcbNil (i := .resume (specPtr t)) ?_ hsp
+    (by cases blk <;> cases call <;> cases don <;> rfl) hperf
+  rw [ec]
+  refine tcbDec_genA hl rfl hg fun h => ?_
+  unfold decodeTcbInvocation
+  rw [h]
+  rfl
+
+
+/-- **Suspend** (`TcbScopeA.suspend`). -/
+theorem JSyscallA.tcbSuspend_invSpecA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t) (hc : CapRelA (capA st s slot) c)
+    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBSuspend) {σ1 : State Unit}
+    (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.suspend (specPtr t))).run σ1).1) (cptr : CapRef) :
+    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
+  have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSuspend) := by
+    rw [hlbl, fl4_abi.label.TCBSuspend]; rfl
+  obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
+  refine InvSpecA.ofTcbNil (i := .suspend (specPtr t)) ?_ hsp
     (by cases blk <;> cases call <;> cases don <;> rfl) hperf
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_

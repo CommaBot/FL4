@@ -21,7 +21,7 @@ noncomputable section
 
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-private theorem cfgRestartTimingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ σ' : State Unit}
+theorem cfgRestartTimingA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ σ' : State Unit}
     (H : SchedSRA st Z m κ s σ) (I : CurInvA σ) (O : OffOKA σ) (R : OffReadyA σ) (Ac : ActIdleA σ)
     {t : ObjRef} {x : Tcb} (ht : σ.curThread = t) (hk : σ.kheap t = some (.tcb x))
     (hr : runnable x.tcbState = true)
@@ -193,7 +193,7 @@ theorem cfg_decode_localA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} 
         exact hb z hz
   refine WP.spec_bind (cfg_configure_flagsA H1.sched H1.states H1.mcp H1.links I1 O1 R1 Ac1 a hAgree hT
     Hc hp0 pcpu hni hLoc hk1 budget period num bd fl hMb hBp hNumMin hNumMax) ?_
-  rintro ⟨s2, a2⟩ ⟨ea, τ, Q', R', e, H2, St2, M2, Y2, I2, O2, R2, Ac2, W2⟩
+  rintro ⟨s2, a2⟩ ⟨ea, τ, Q', R', e, H2, St2, M2, Y2, I2, O2, R2, Ac2, -, -, W2⟩
   simp only [uncurry_apply_pair, WP.spec_ok]
   have ec := scNameA_eq_of_notIdle hni
   refine ⟨True.intro, ea, σ1, τ, p, Q', R', e1, ?_, ⟨H2, St2, M2, Y2⟩, I2, O2, R2, Ac2, ?_⟩

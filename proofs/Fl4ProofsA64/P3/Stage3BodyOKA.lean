@@ -43,9 +43,11 @@ noncomputable section
 structure BodyExitA (σ : State Unit) : Prop where
   /-- (G-A) The current time is bounded by the last counter observation. -/
   validTime : ValidMachineTimeA σ
-  /-- (G-A) A current SC that is the idle SC or active has its head ready before and after the consumed time. -/
+  /-- (G-A) A current SC that is the idle SC or active has its head ready before and after the consumed time,
+  while there is consumed time or no switch is pending (a budget charge resets the time and leaves a switch pending,
+  with the charged SC's head possibly in the future). -/
   budget : ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → (σ.curSc = idleScPtr ∨ scActive y = true) →
-    OffReadyA σ ∧ OffOKA σ
+    σ.consumedTime ≠ 0 ∨ σ.schedulerAction = .resumeCurThread → OffReadyA σ ∧ OffOKA σ
   /-- (G-C) With no switch pending, the current thread's state is one activation accepts. -/
   ctAct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
     ActivateStateOKA x.tcbState
@@ -82,7 +84,7 @@ theorem BodyOKA.ofEntry (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp B
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
     unfold scActive; rw [e]
-  refine ⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, fun t e => ?_, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
+  refine ⟨⟨?_, fun y' k hk _ _ => ?_, fun h x hx => ?_⟩, fun t e => ?_, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
   · have := J.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this
@@ -136,7 +138,7 @@ theorem BodyOKA.ofEntryHT (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
     unfold scActive; rw [e]
-  refine ⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
+  refine ⟨⟨?_, fun y' k hk _ _ => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
   · have := J.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this
@@ -211,7 +213,7 @@ theorem BodyOKA.charge (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf 
     (hact : scActive y = true) (hni : σ.curSc ≠ idleScPtr) (hcon : σ.consumedTime ≠ 0) :
     OffOKA σ ∧ OffReadyA σ ∧ NotIdleScA m σ.curSc ∧
       ∃ owner, (y.scTcb = none ∨ y.scTcb = some owner) ∧ owner ∉ σ.releaseQueue := by
-  have o := B.budget y k hk (Or.inr hact)
+  have o := B.budget y k hk (Or.inr hact) (Or.inl hcon)
   refine ⟨o.2, o.1, B.scNotIdle hni, ?_⟩
   cases h : y.scTcb with
   | some t => exact ⟨t, Or.inr rfl, B.owner y k hk hact hni hcon t h⟩

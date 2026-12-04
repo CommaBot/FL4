@@ -175,7 +175,7 @@ theorem BodyOKA.ofEntryUnbA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E 
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
     unfold scActive; rw [e]
-  refine ⟨⟨?_, fun y' k hk _ => ?_, fun h x hx => ?_⟩, fun t e => ?_, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
+  refine ⟨⟨?_, fun y' k hk _ _ => ?_, fun h x hx => ?_⟩, fun t e => ?_, fun h => ?_, fun y' k hk _ _ _ o ho => ?_⟩
   · have := J.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this

@@ -1,6 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Lift 1c, TCB assembly): **`TcbScopeA.invSpecA`**, the TCB group's `InvSpecA` over the whole of
-`TcbScopeA` (slice 1: `P3/Stage3InvSpecTcbA`; slice 2: `P3/Stage3InvSpecTcb2A`).
+`TcbScopeA` (slice 1: `P3/Stage3InvSpecTcbA`; slice 2: `P3/Stage3InvSpecTcb2A`; Resume of a stopped thread, ReadFPU and Suspend reuse
+the Resume, FPU-transfer and Suspend lemmas there).
 
 Each arm: its decode succeeds (`TcbScopeA.soundOk`, so the invocation is done), the arm's `Out` gives the restart
 and the perform, and the arm's theorem gives the spec decode of the actual cap, label, message words and extra cap.
@@ -32,7 +33,7 @@ theorem TcbScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
-    (h : TcbScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out)
+    (h : TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out)
     {r : core.result.Result Unit error.Exc} {s' : S} {a' : A} {σ' : State Unit}
     (hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
       ok (r, s', a')) (hOut : Out σ')
@@ -91,11 +92,29 @@ theorem TcbScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
     exact J.tcbResume_invSpecA hslot hcap hc hlab hlbl hsp hperf cptr
   | writeFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan hrel hk howner hfs =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbWriteFpu_invSpecA hslot hcap hc hx B hlnI hlab hlbl he hlen hoff hfcap hread halign hroom hsp hperf cptr
+    exact J.tcbFpu_invSpecA hslot hcap hc hx B hlnI hlab (hlbl.trans (if_neg Bool.false_ne_true).symm) he hlen hoff
+      hfcap hread (fun h => nomatch h) halign hroom hsp hperf cptr
   | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
     obtain ⟨xc, σ1, σ2, d, -, -, hsp, hinv, hcur, hrun⟩ := hOut
     exact J.tcbSetFlags_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hclear hset hsp hinv hcur hrun cptr
 
+  | resumeStopped hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl hsl hy hstop =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbResume_invSpecA hslot hcap hc hlab hlbl hsp hperf cptr
+  | readFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hwrite halign hbits hroom hbuf hflush hk howner
+      hfs =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    have hrd : capability.VM_READ_WRITE ≠ capability.VM_KERNEL_ONLY := by
+      have h1 : capability.VM_KERNEL_ONLY.val = 1 := by unfold capability.VM_KERNEL_ONLY; rfl
+      have h3 : capability.VM_READ_WRITE.val = 3 := by unfold capability.VM_READ_WRITE; rfl
+      intro e
+      have := congrArg (fun x : U64 => x.val) e
+      simp [h1, h3] at this
+    exact J.tcbFpu_invSpecA hslot hcap hc hx B hlnI hlab (hlbl.trans (if_pos rfl).symm) he hlen hoff hfcap
+      (hwrite.symm ▸ hrd) (fun _ => hwrite) halign hroom hsp hperf cptr
+  | suspend hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSuspend_invSpecA hslot hcap hc hlab hlbl hsp hperf cptr
 end
 
 end

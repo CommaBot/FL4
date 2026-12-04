@@ -23,6 +23,7 @@ theorem sc_decode_unbind_partA (hA : P0.ArchTotal ar) {N E Rp : Set U64}
     (hct : ct ∈ Z.T) {xc : Tcb} (hkc : σ.kheap (specPtr ct) = some (.tcb xc)) (hr : runnable xc.tcbState = true)
     (htSc : obj.Sc.tcb st sc s = ok t)
     (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a))
     (hcur : sched.cur_thread st s1 = ok ct)
     (hne : L.mem s1 (scTcbA sc) ≠ ct)
     (hbind : ∀ u, L.mem s1 (scTcbA sc) = u → u ≠ 0#u64 → u ∈ Z.T ∧
@@ -48,7 +49,7 @@ theorem sc_decode_unbind_partA (hA : P0.ArchTotal ar) {N E Rp : Set U64}
         invokeSchedContext (Z := Unit) (.invokeSchedContextUnbind (scNameA m sc)) σ2 = ({([], σ')}, False) ∧
         SchedSRA st { Z with Q := Q', R := R' } m κ r.2.1 σ' ∧
         PartFrA (st := st) N E Rp Z m s r.2.1 σ σ' ⦄ := by
-  refine WP.spec_mono (sc_decode_unbind_localA hA H hst hc h0 hni hct hkc hr htSc he hcur hne hbind hn hkr hrr hl caps) ?_
+  refine WP.spec_mono (sc_decode_unbind_localA hA H hst hc h0 hni hct hkc hr htSc he hq hcur hne hbind hn hkr hrr hl caps) ?_
   rintro r ⟨h1, h2, σ2, σ', Q', R', hD, hR, hI, H', w⟩
   refine ⟨h1, h2, σ2, σ', Q', R', hD, hR, hI, H', mcs_partA (X := fun b => b = stA ct ∨
       (L.mem s1 (scWA sc 40#u64) ≠ 0#u64 ∧ b = nScSc (L.mem s1 (scWA sc 40#u64))) ∨

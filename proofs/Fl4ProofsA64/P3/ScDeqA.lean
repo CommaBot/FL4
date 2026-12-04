@@ -92,7 +92,8 @@ theorem dequeue_refines_nodeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
   have hq := H.rest.rq p hp
   rw [hpe, ← hon] at hq
   refine WP.spec_mono (sched.dequeue.coreA H.core H.sch.cpuCs ht) ?_
-  rintro s' ⟨hcore, hw⟩
+  rintro s' ⟨hcore, hwN⟩
+  have hw := hwN.mono fun _ h => h.toQFoot
   have hdeq := tcbSchedDequeue_mapA ((H.core.ready c hc).1.rel p hp).nodup t
   let σ' := setRqA σ x.tcbPriority (Fl4SpecA64.tcbSchedDequeue (specPtr t) (σ.readyQueues 0 x.tcbPriority))
   have hS : SchedSRN st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ' := by
@@ -117,7 +118,7 @@ theorem dequeue_refines_nodeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
       · exact H.run.1 _ _ _ hu
   exact ⟨σ', tcbSchedAction_eqA hk hd _, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
     fun u hu => sc_qfoot H.core.tcbs hW (H.core.nodes c hc) (H.core.nodes _ H.sch.cpuCs) ht hw hu,
-    hS, MFrA.of_sw rfl (hw.mono fun _ hb => H.qfoot_swr hW hc ht hb)⟩
+    hS, MFrA.of_sw rfl (hwN.mono fun _ hb => H.qfoot_swr hW hc ht hb)⟩
 
 theorem dequeue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)

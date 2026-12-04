@@ -96,6 +96,104 @@ theorem scExtraHeadA {th : TypedHeapA} {s : S} {extra : Aeneas.Std.Array obj.Slo
     refine ⟨y, rest, rfl, ?_⟩
     simpa only [List.getElem_cons_zero, ec] using hrel
 
+/-- The spec's ConfigureFlags decode reads the label only through `genInvocationType`, and the extra caps only
+through their head. -/
+theorem decodeSchedCtl_congrA {l1 l2 : Data} {args : List Data} {a : Cap} {r1 r2 : List Cap}
+    (h : genInvocationType l1 = genInvocationType l2) :
+    decodeFl4SchedControlInvocation (Z := Unit) l1 args (a :: r1) =
+      decodeFl4SchedControlInvocation (Z := Unit) l2 args (a :: r2) := by
+  unfold decodeFl4SchedControlInvocation
+  first
+    | (simp only [NonDetE.whenE, NonDetE.unlessE, h, List.length_cons, Nat.add_one_ne_zero, ↓reduceIte]; done)
+    | (simp [NonDetE.whenE, NonDetE.unlessE, h]; done)
+    | (rw [h]; simp [NonDetE.whenE]; done)
+
+/-- **SchedControl ConfigureFlags** (`ScScopeA.configure`): the arm's spec decode (of its words and its extra cap) is
+the front end's. -/
+theorem scCfg_invSpecA {Z : XSetsA} {s : S} {σ σ1 σ' : State Unit} {slot lbl len buf cpu x0 p sb : U64}
+    {call blk don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize} {info : msginfo.MessageInfo}
+    {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excF : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {argsF : List Data} {cptr : CapRef}
+    (hcap : capA st s slot = .SchedControl cpu) (hc : CapRelA (capA st s slot) c)
+    (hx : ExtraOKA Z.th (L.mem s) extra excF) (B : ArgsLabA st s info buf mi argsF) (hlnI : len = msgLenA info buf)
+    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.SchedControlConfigureFlags)
+    {slbl : Data} (hslbl : genInvocationType slbl = .schedControlConfigureFlags)
+    {args : List U64} (hlen : len.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+    (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0) (hx0n : x0 ≠ 0#u64)
+    (hc0 : capA st s x0 = .SchedContext p sb)
+    {excaps : List Cap} (hex : ExtraRelA Z.th (L.mem s) x0 excaps) {iv : SchedControlInvocation}
+    (hdec : (decodeFl4SchedControlInvocation (Z := Unit) slbl (args.map UScalar.bv) excaps).run σ =
+      ({(.ok iv, σ)}, False))
+    (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hinv : invokeFl4SchedControlConfigureFlags (Z := Unit) iv σ1 = ({((), σ')}, False)) :
+    InvSpecA call blk don true mi.miLabel argsF cptr sl c excF buffer σ σ' := by
+  have ec : c = .schedControlCap := by
+    have h2 := hc.2
+    rw [hcap] at h2
+    exact h2.symm
+  -- the words: the front end's are the arm's
+  have eargs : argsF = args.map UScalar.bv := by
+    obtain ⟨-, argsU, hae, hl, hargsU⟩ := B
+    rw [hae]
+    congr 1
+    have hlU : argsU.length = len.val := by rw [hlnI]; exact hl.symm
+    refine List.ext_getElem (by omega) fun i h1 h2 => ?_
+    have hlt : i < 2 ^ 64 := by
+      have := len.bv.isLt
+      have : len.val = len.bv.toNat := rfl
+      omega
+    have hj : (⟨BitVec.ofNat 64 i⟩ : U64).val = i := by
+      show (BitVec.ofNat 64 i).toNat = i
+      rw [BitVec.toNat_ofNat]
+      exact Nat.mod_eq_of_lt hlt
+    have e1 := hargsU ⟨BitVec.ofNat 64 i⟩ argsU[i] (by rw [hj]; exact List.getElem?_eq_getElem h1)
+    have e2 := hargs ⟨BitVec.ofNat 64 i⟩ args[i] (by rw [hj]; exact List.getElem?_eq_getElem h2)
+    exact ok_inj_ff (e1.symm.trans e2)
+  -- the extra caps: the same head
+  have hx0' : exAtA extra 0 = x0 := ok_inj_ff ((exAtA_idx0 extra).symm.trans hx0)
+  obtain ⟨y, restF, eF, hyrel⟩ : ∃ y restF, excF = y :: restF ∧ CapRelA (capAtA (L.mem s) x0) y.1 := by
+    cases excF with
+    | nil => exact absurd (hx.2.2 0 (by simp) (by omega)) (by rw [hx0']; exact hx0n)
+    | cons y rest =>
+      obtain ⟨ps, -, -, -, hrel⟩ := hx.2.1 0 (by simp)
+      refine ⟨y, rest, rfl, ?_⟩
+      rw [← hx0']
+      simpa only [List.getElem_cons_zero] using hrel
+  obtain ⟨a0, rest0, ha0, eE⟩ : ∃ a0 rest0, CapRelA (capAtA (L.mem s) x0) a0 ∧ excaps = a0 :: rest0 := by
+    rcases hex with ⟨h0, -⟩ | ⟨-, -, a0, rest0, h, e⟩
+    · exact absurd h0 hx0n
+    · exact ⟨a0, rest0, h, e⟩
+  have hcx : capAtA (L.mem s) x0 = .SchedContext p sb := hc0
+  have ey : y.1 = a0 := by
+    have h1 := hyrel.2
+    have h2 := ha0.2
+    rw [hcx] at h1 h2
+    exact (show absCapA (.SchedContext p sb) = y.1 from h1).symm.trans h2
+  have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .schedControlConfigureFlags := by
+    rw [hlab]; refine genLabel_specA ?_
+    rw [hlbl, fl4_abi.label.SchedControlConfigureFlags]; rfl
+  have hd2 : (decodeFl4SchedControlInvocation (Z := Unit) (specLabelWord (fl4LabelOf mi.miLabel)) argsF
+      (excF.map Prod.fst)).run σ = ({(.ok iv, σ)}, False) := by
+    rw [eF, eargs, List.map_cons, ey, decodeSchedCtl_congrA (r2 := rest0) (hg.trans hslbl.symm), ← eE]
+    exact hdec
+  refine ⟨.invokeSchedControl iv, σ1, ?_, hsp, ?_⟩
+  · rw [ec]
+    show (.ok (Fl4Invocation.invokeSchedControl iv), σ) ∈ ((Fl4Spec.NonDetE.liftME Fl4Invocation.invokeSchedControl
+      (decodeFl4SchedControlInvocation (Z := Unit) (specLabelWord (fl4LabelOf mi.miLabel)) argsF
+        (excF.map Prod.fst))).run σ).1
+    rw [run_liftME_okA hd2]
+    exact Set.mem_singleton _
+  · unfold PerfSpecA
+    rw [if_pos rfl]
+    refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+    have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeSchedControl iv) =
+        (do Fl4Spec.NonDetE.liftE (invokeFl4SchedControlConfigureFlags (Z := Unit) iv)
+            Fl4Spec.NonDetE.returnOk ([] : List Data) : PMonad Unit (List Data)) := by
+      cases blk <;> cases call <;> cases don <;> rfl
+    rw [run]
+    exact perform_thenNilA (liftE_memA (by rw [hinv]; exact Set.mem_singleton _))
+
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
@@ -137,14 +235,15 @@ theorem ScScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
-    (h : ScScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out)
+    (h : ScScopeA st AR Z OS ar s a σ m lbl len slot blk call don fp buf extra Out)
     {r : core.result.Result Unit error.Exc} {s' : S} {a' : A} {σ' : State Unit}
     (hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
       ok (r, s', a')) (hOut : Out σ')
     {done : Bool} (hdone : (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted))
     {mi : MessageInfo} (hlab : mi.miLabel = lbl.bv) {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)}
     {buffer : Option ObjRef} {args : List Data} (hc : CapRelA (capA st s slot) c)
-    (hx : ExtraOKA Z.th (L.mem s) extra excaps) (cptr : CapRef) :
+    (hx : ExtraOKA Z.th (L.mem s) extra excaps) {info : msginfo.MessageInfo} (B : ArgsLabA st s info buf mi args)
+    (hlnI : len = msgLenA info buf) (cptr : CapRef) :
     InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   have hdn : done = true := by
     obtain ⟨s0, a0, σ0, e0, -⟩ := ScScopeA.soundOk hA hM hPl J hfm h
@@ -247,6 +346,18 @@ theorem ScScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
       rw [hlab]; refine genLabel_specA ?_
       rw [hlbl, fl4_abi.label.SchedContextYieldTo]; rfl
     refine InvSpecA.ofScReply ?_ hsp hinv hst hrun
+    rw [ec, decodeSc_okA (J.scDecodeYieldSpecA hcC hname ht0 hne hprio hy hg _)]
+    exact Set.mem_singleton _
+  | configure hCs h1 hT hAgree hslot hcov hcap hext hSC hlbl hslbl hlen hargs hx0 hx0n hc0 hex hdec =>
+    obtain ⟨xc, σ1, -, -, hsp, hinv, -⟩ := hOut
+    exact scCfg_invSpecA hcap hc hx B hlnI hlab hlbl hslbl hlen hargs hx0 hx0n hc0 hex hdec hsp hinv
+  | yieldSwitch hCs h1 hmb hslot hcov hcap hext hSC hlbl ht0 hne hy hyf hon hbound hprio hnlt hsch =>
+    obtain ⟨hcC, hname, ec⟩ := front hslot hcap
+    obtain ⟨xc, σ1, -, -, hsp, hinv⟩ := hOut
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .schedContextYieldTo := by
+      rw [hlab]; refine genLabel_specA ?_
+      rw [hlbl, fl4_abi.label.SchedContextYieldTo]; rfl
+    refine InvSpecA.ofScNil ?_ hsp hinv
     rw [ec, decodeSc_okA (J.scDecodeYieldSpecA hcC hname ht0 hne hprio hy hg _)]
     exact Set.mem_singleton _
 

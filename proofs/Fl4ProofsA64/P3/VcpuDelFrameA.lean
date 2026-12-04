@@ -1587,6 +1587,11 @@ theorem JStage3TA.of_vcpuStepA
           have hb : b.val % 8 = 0 := hal
           rw [← eo, ev] at hb; omega
         rw [← eo]; exact ksK o (by omega) h8)
+      ipiZero := J.ipiZero.keepW hk hc fun o ho => by
+        obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+        have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+        exact w.mem_eq (nodeAt_aligned (J.sr.core.nodes _ J.sr.sch.cpuCs) (by omega) (by omega))
+          (ks_off_vcpuWrA J (by omega) (by omega))
       bufVs := by rw [hk, utVsEq]; exact J.bufVs
       bufAl := fun t ht y hy => by
         rcases HS.kh (specPtr t) with e | ⟨x0, x1, h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩

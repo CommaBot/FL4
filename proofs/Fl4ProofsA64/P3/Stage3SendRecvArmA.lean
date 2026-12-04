@@ -26,6 +26,7 @@ import Fl4ProofsA64.P3.Stage3SchedOpsTA
 import Fl4ProofsA64.P3.Stage3SignalFootA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.Stage3IpcWakeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -224,6 +225,7 @@ theorem JSyscallA.sendRecvA
       ((), σ2) ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don σ.curThread (specPtr p) σ1).1 ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
@@ -508,7 +510,27 @@ theorem JSyscallA.sendRecvA
     rcases hMs u hu hm x hx with rfl | rfl
     · cases h
     · rw [hstd] at h; cases h) (fun u hu hm x hx => (after u hu hm x hx).2)
-  refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, ?_⟩
+  have hwake : Sched.WakeEndA σ σ2 := by
+    have E3 := Sched.sendIpc_recv_endA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal blk call badge.bv
+      grant grantReply don (Or.inl ⟨hft, hcaps⟩) hstd
+      (hbr0.elim (fun h => Or.inl ⟨h.1, h.2, hft⟩) fun h => Or.inr (Or.inl ⟨Or.inl h.1, Or.inl h.2⟩))
+      J1.schedValid J1.rqDomPrioA J.noSwitch hDon hidle.1 hidle.2 _ hmem
+    have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal
+      blk call badge.bv grant grantReply don hcaps _ hmem
+    have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkc
+    refine ⟨PreO.trans B0 B, E3.1, fun hres x hx => ?_⟩
+    cases call with
+    | true => exact absurd hres (E3.2 ⟨show σ1.curThread = specPtr t from ct, Or.inl rfl⟩)
+    | false =>
+      rw [ct] at hx
+      obtain ⟨y, hy, r⟩ := E2.tcb t htZ
+      rw [hx] at hy
+      cases hy
+      have h2 : tsCode x.tcbState = 2 := by rw [← r.st, hst2 rfl, hst1]; unfold sched.TS_RESTART; rfl
+      right
+      revert h2
+      cases x.tcbState <;> intro h2 <;> first | rfl | (simp [tsCode] at h2) | (rename_i e; cases e; simp [tsCode] at h2)
+  refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, hwake, Q, Rl, ?_⟩
   exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi blk2) sysl symL
     userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))

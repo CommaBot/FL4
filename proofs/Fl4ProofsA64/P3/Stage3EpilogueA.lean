@@ -544,10 +544,10 @@ theorem Sched.BodyOKA.runA (B : BodyOKA σ m) {x : Fl4SpecA64.Tcb} (hk : σ.khea
     unfold schedulable
     rw [a, b]
     exact decide_eq_decide.2 (and_congr (Iff.of_eq c) Iff.rfl)
-  refine ⟨⟨B.validTime, fun y' k h c => ?_, fun _ z hz => ?_⟩, fun u h => ?_, B.scNotIdle,
+  refine ⟨⟨B.validTime, fun y' k h c g => ?_, fun _ z hz => ?_⟩, fun u h => ?_, B.scNotIdle,
     fun y' k h => B.owner y' k ((sc _ _ _).1 h)⟩
   · have h0 := (sc _ _ _).1 h
-    obtain ⟨r, o⟩ := B.budget y' k h0 c
+    obtain ⟨r, o⟩ := B.budget y' k h0 c g
     constructor
     · intro z j hz; exact r z j ((sc _ _ _).1 hz)
     · intro hp z j hz; exact o hp z j ((sc _ _ _).1 hz)

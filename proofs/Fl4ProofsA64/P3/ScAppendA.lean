@@ -23,17 +23,18 @@ private theorem append_coreA {T Cs : Set U64} {Q : U64 → U64 → List U64} {R 
     {s : S} (H : SchedCoreA st T Cs s Q R) (hcpu : L.cpu s ∈ Cs) {t : U64} (ht : t ∈ T)
     (hr : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) :
     sched.append st s t ⦃ s' => SchedCoreA st T Cs s' (appendQA (st := st) s t Q) R ∧
-      WritesIn st s s' (L.QFoot s (t :: Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ⦄ := by
+      WritesIn st s s' (L.QFootS s (t :: Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ⦄ := by
   have hc := H.aff t ht
   have hp := H.prio t ht
   have hN := H.nodes _ hc
   have hN' := H.nodes _ hcpu
   have hReady := H.ready _ hc
   have a := sched.append.ready s t _ H.tcbs ht hp hN hN' hReady (fun h0 p hp => H.notQ ht h0 hc hp)
-  have f := sched.append.foot s t _ H.tcbs ht hp hN hN' (hReady.1.rel _ hp) (fun h0 => H.notQ ht h0 hc hp)
+  have f := sched.append.footS s t _ H.tcbs ht hp hN hN' (hReady.1.rel _ hp) (fun h0 => H.notQ ht h0 hc hp)
   refine WP.spec_mono (WP.spec_and a f) ?_
-  rintro s' ⟨hR, w, hFlag⟩
-  refine ⟨?_, w⟩
+  rintro s' ⟨hR, wS, hFlag⟩
+  have w := wS.mono fun _ h => h.toQFoot
+  refine ⟨?_, wS⟩
   unfold appendQA
   dsimp only
   by_cases hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
@@ -73,11 +74,12 @@ theorem append_refines_localA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s :
     · exact ht
     · exact H.core.memT hc hp hu
   refine WP.spec_mono (append_coreA H.core H.sch.cpuCs ht hr) ?_
-  rintro s' ⟨hCore, w⟩
+  rintro s' ⟨hCore, wS⟩
+  have w := wS.mono fun _ h => h.toQFoot
   have hSpec := tcbSchedAction_eqA hk hd tcbSchedAppend
   let τ := setRqA σ x.tcbPriority (tcbSchedAppend (specPtr t) (σ.readyQueues 0 x.tcbPriority))
   have fix : SFixA σ τ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨τ, hSpec, rfl, rfl, rfl, fix, ?_, w.mono fun _ b => H.toSchedSRN.qfoot_swr hW hc ht b⟩
+  refine ⟨τ, hSpec, rfl, rfl, rfl, fix, ?_, (wS.qfootN_of hon).mono fun _ b => H.toSchedSRN.qfoot_swr hW hc ht b⟩
   have hdq := ofNat_prio_eqA hpr
   have Q := H.rest.rq _ hp
   rw [hdq] at Q

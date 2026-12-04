@@ -251,6 +251,7 @@ theorem sc_decode_consumed_callA (hA : P0.ArchTotal ar)
     (htu : ∀ v, ar.ticks_to_us a1 v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (ht : obj.Sc.tcb st sc s = ok target)
     (he : (if target != 0#u64 then smp.remote_tcb_stall st ar s a target else ok (s, a)) = ok (s1, a1))
+    (hq : target != 0#u64 → smp.remote_tcb_stall st ar s a target = ok (s, a))
     (hcur : sched.cur_thread st s1 = ok ct)
     (call : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize) {label : Data}
     (hl : genInvocationType label = .schedContextConsumed) (caps : List Cap) :
@@ -265,7 +266,7 @@ theorem sc_decode_consumed_callA (hA : P0.ArchTotal ar)
         SchedSRA st Z m κ r.2.1 σ4 ∧ StEqA Z.T (L.mem r.2.1) σ4 ∧
         WritesIn st s r.2.1 (fun b => MWrA (st := st) Z m σ s b ∨ b = stA ct ∨
           (call = true ∧ ScConsumedRegsA ct b)) ⦄ := by
-  obtain ⟨H1, hs1, F0⟩ := sc_stall_entryA hA H hst he
+  obtain ⟨H1, hs1, F0⟩ := sc_stall_entryA hA H hst he hq
   rw [sc_decode_consumed_eqA, ht, bind_ok, he, bind_ok]
   change (do
     let c ← sched.cur_thread st s1

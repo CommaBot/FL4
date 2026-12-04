@@ -11,6 +11,7 @@ Named premises:
 -/
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtClrA
+import Fl4ProofsA64.P3.Stage3SchedWrA
 import Fl4ProofsA64.P3.UtResetSpecA
 import Fl4ProofsA64.P3.SetCapJA
 import Fl4ProofsA64.P3.VsTabJA
@@ -1033,6 +1034,21 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
             rw [wa_valP]; exact Nat.mod_eq_of_lt (by have := hO.fit x hx; have e8 : (8#u64 : U64).val = 8 := rfl; omega)
           have e8 : (8#u64 : U64).val = 8 := rfl
           exact osd _ (by omega) (by omega) hd))
+      ipiZero := J.ipiKeepOf hw (fun o ho h => by
+        obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+        have nc := C.nodes _ J.sr.sch.cpuCs
+        unfold LawfulStore.nodeBase at nc
+        have osi : x.val ≤ (L.nodeAt s (L.cpu s) o).val → (L.nodeAt s (L.cpu s) o).val < x.val + 32 → False :=
+          fun h1 h2 => J.ipi_capwA ho (Or.inr ⟨⟨x, hx, h1, h2⟩, id⟩)
+        rcases h with ⟨g1, g2⟩ | e | e
+        · omega
+        · have := congrArg UScalar.val e
+          exact osi (by omega) (by omega)
+        · have v : (wa x 8#u64).val = x.val + (8#u64 : U64).val := by
+            rw [wa_valP]; exact Nat.mod_eq_of_lt (by have := hO.fit x hx; have e8 : (8#u64 : U64).val = 8 := rfl; omega)
+          have e8 : (8#u64 : U64).val = 8 := rfl
+          have := congrArg UScalar.val e
+          exact osi (by omega) (by omega))
       ipcSorted := J.ipcSorted.of_q H2.qkeep
       activeReplyScs := J.activeReplyScs.of_q H2.qkeep
       bufVs := by

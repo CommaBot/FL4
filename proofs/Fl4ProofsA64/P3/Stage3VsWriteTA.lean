@@ -8,6 +8,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.DelJ7LA
 import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.Stage3VsWriteA
+import Fl4ProofsA64.P3.Stage3SchedWrTA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -471,6 +472,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_vsA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_vsA HS)
       domOK := J.domOK.keepS J.sr.toSchedSRN HS.domk hk hc (fun b hb hd => w.mem_eq hb (fun hp => by obtain ⟨o, ho, eo⟩ := hd.wa_exists J.sr.ksFit; exact vr.ks b (V b hp) o (by omega) eo))
+      ipiZero := J.ipiKeepOf w fun o ho hp => J.ipi_omegaA ho (vr.om _ (V _ hp))
       bufVs := bufVs'
       j5 := j5
       j7 := j7 }

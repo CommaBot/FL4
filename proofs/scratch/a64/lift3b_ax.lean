@@ -35,7 +35,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.TcbScopeA.sound
 #print axioms Fl4ProofsA64.P3.ScScopeA.sound
 #print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
-#print axioms Fl4ProofsA64.P3.JSyscallA.dispatchTcbScA
 #print axioms Fl4ProofsA64.P3.Sched.restartScResume_notSchedA
 #print axioms Fl4ProofsA64.P3.Sched.restartTailInactA
 #print axioms Fl4ProofsA64.P3.Sched.restartTailAnyA

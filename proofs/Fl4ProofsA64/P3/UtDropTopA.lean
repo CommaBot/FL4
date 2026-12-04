@@ -593,6 +593,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       sidle := utDrop_sidleA J.sidle (fun c hc => C.idleOf c (lt_of_lt_of_le hc (Fact.out)))
       curVcpuNone := J.curVcpuNone
       domOK := { J.domOK with }
+      ipiZero := J.ipiZero
       ipcSorted := (J.ipcSorted.mono (Set.image_mono (show dropSetA D E ⊆ E from fun _ h => h.1))
         (Set.image_mono (show dropSetA D N ⊆ N from fun _ h => h.1))).of_q
         (QKeepA.of_back (fun _ _ h => (detype_someA.1 h).2) ⟨rfl, rfl, rfl⟩)

@@ -72,6 +72,7 @@ theorem sc_decode_unbind_localA (hA : P0.ArchTotal ar)
     (hct : ct ∈ Z.T) {xc : Tcb} (hkc : σ.kheap (specPtr ct) = some (.tcb xc)) (hr : runnable xc.tcbState = true)
     (htSc : obj.Sc.tcb st sc s = ok t)
     (he : (if t != 0#u64 then smp.remote_tcb_stall st ar s a t else ok (s, a)) = ok (s1, a1))
+    (hq : t != 0#u64 → smp.remote_tcb_stall st ar s a t = ok (s, a))
     (hcur : sched.cur_thread st s1 = ok ct)
     (hne : L.mem s1 (scTcbA sc) ≠ ct)
     (hbind : ∀ u, L.mem s1 (scTcbA sc) = u → u ≠ 0#u64 → u ∈ Z.T ∧
@@ -95,7 +96,7 @@ theorem sc_decode_unbind_localA (hA : P0.ArchTotal ar)
         WritesIn st s r.2.1 (fun b => MWrA (st := st) Z m σ s b ∨ b = stA ct ∨
           (L.mem s1 (scWA sc 40#u64) ≠ 0#u64 ∧ b = nScSc (L.mem s1 (scWA sc 40#u64))) ∨
           (L.mem s1 (scReplyA sc) ≠ 0#u64 ∧ b = rNextA (L.mem s1 (scReplyA sc)))) ⦄ := by
-  obtain ⟨H1, hst1, F0⟩ := sc_stall_entryA hA H hst he
+  obtain ⟨H1, hst1, F0⟩ := sc_stall_entryA hA H hst he hq
   have hct1 : L.curW s1 = ct := ok_inj_ff ((eq_of_spec_fd (sched.cur_thread.spec (L := L) s1)).symm.trans hcur)
   obtain ⟨xs, k, hks, hx⟩ := H1.scr.sc sc hc
   have hD := decodeUnbind_eqA hks (show xs.scTcb ≠ some σ.curThread from by

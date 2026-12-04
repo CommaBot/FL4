@@ -8,8 +8,7 @@ and the faulted Reply arm.
 * **`JStage3A.replyTmoA`**: the caller's timeout handler cap is read at the mid state and the endpoint case picked
   (`replyTmoRecvA`: a waiting receiver; `replyTmoBlkA`: idle or waiting senders).
 
-Named premises: [J] `hte` (the caller's timeout handler, if an endpoint cap, names an endpoint of `E`: the scope fact
-kernel entry 2 takes in `hsel`; it would come from a record clause scoping the objects named by TCB slot caps);
+Named premises: `replyTmoA`'s `hte` (the caller's handler names an endpoint of `E`: `JStage3A.tmoHandlerEpA` at its callers);
 [P] `hmax`, `htu`, `hconv`, `hCs`, `one`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ReplyTmoBlkA
@@ -119,7 +118,8 @@ theorem JStage3A.replyTmoA
     (hep : isEpCap x.tcbTimeoutHandler = true) :
     faults.handle_timeout st ar s4 a t (.Timeout badge) ⦃ o => ∃ σ',
       ((), σ') ∈ (fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ4).1 ∧
-      ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n nA m a o.1 o.2 σ' ⦄ := by
+      ReplyTmoOutA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ n nA m a o.1 o.2 σ' ∧
+      Sched.RepEndA σ1 σ' ⦄ := by
   have K04 : SIKXA σ1.idleThread (· = specPtr t) (· = specPtr t) true σ1 σ4 := SIKXA.ofClr MD.keep MD.clr
   have one4 : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
     simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
@@ -184,9 +184,9 @@ theorem JStage3A.replyTmoA
   obtain ⟨xe, hk, rel_e⟩ := MD.ep.ep ep he
   cases xe with
   | idleEP =>
-    exact J.replyTmoBlkA hmax hconv hsw ht hidle hkt0 hst0 MD wk badge hslot hcap hgc he hk trivial
+    exact J.replyTmoBlkA hmax hconv hsw ht hcur hidle hkt0 hst0 MD wk badge hslot hcap hgc he hk trivial
   | sendEP q =>
-    exact J.replyTmoBlkA hmax hconv hsw ht hidle hkt0 hst0 MD wk badge hslot hcap hgc he hk rfl
+    exact J.replyTmoBlkA hmax hconv hsw ht hcur hidle hkt0 hst0 MD wk badge hslot hcap hgc he hk rfl
   | recvEP q =>
     obtain ⟨-, xs, hne, rfl, -, -⟩ := rel_e
     cases xs with

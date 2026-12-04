@@ -251,7 +251,7 @@ theorem sched.enqueue.coreA (s : S) (t : obj.Tcb) (h : SchedCoreA st T Cs s Q R)
     (ht : t ∈ T)
     (hr : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) :
     sched.enqueue st s t ⦃ s' => SchedCoreA st T Cs s' (enqQA st s t Q) R ∧
-      WritesIn st s s' (L.QFoot s (t :: Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
+      WritesIn st s s' (L.QFootS s (t :: Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
       L.mem s' (inqA t) = (if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
         else L.mem s (inqA t) ||| sched.Q_QUEUED) ⦄ := by
   have hT := h.tcbs
@@ -261,10 +261,11 @@ theorem sched.enqueue.coreA (s : S) (t : obj.Tcb) (h : SchedCoreA st T Cs s Q R)
   have hN' := h.nodes _ hcur
   have hR1 := h.ready _ hc
   have h1 := sched.enqueue.ready s t _ hT ht hp hN hN' hR1 (fun h0 p hp => h.notQ ht h0 hc hp)
-  have h2 := sched.enqueue.foot s t _ hT ht hp hN hN' (hR1.1.rel _ hp) (fun h0 => h.notQ ht h0 hc hp)
+  have h2 := sched.enqueue.footS s t _ hT ht hp hN hN' (hR1.1.rel _ hp) (fun h0 => h.notQ ht h0 hc hp)
   refine WP.spec_mono (WP.spec_and h1 h2) ?_
-  rintro s' ⟨hRc, hw, hinq⟩
-  refine ⟨?_, hw, hinq⟩
+  rintro s' ⟨hRc, hwS, hinq⟩
+  have hw := hwS.mono fun _ h => h.toQFoot
+  refine ⟨?_, hwS, hinq⟩
   unfold enqQA
   by_cases hqd : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
   · rw [if_pos hqd] at hRc hinq ⊢

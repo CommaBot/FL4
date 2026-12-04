@@ -67,7 +67,7 @@ theorem SchedSRN.donAddr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
 /-- **The donation + resume write set is in `MWrA`** (gen 9, moved from `P3/ScFrameA`). -/
 theorem SchedSRN.mwr_don {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRN st Z m κ s σ) {b sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
-    (hb : b = scTcbA sc ∨ b = scA t ∨ L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+    (hb : b = scTcbA sc ∨ b = scA t ∨ L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
         b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) : MWrA (st := st) Z m σ s b := by
   rcases hb with e | e | e | e
   · obtain ⟨x, n, hk, hx⟩ := H.scr.sc sc hsc
@@ -90,7 +90,7 @@ theorem SchedSRN.mwr_two {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
 theorem SchedSRN.don_mfr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
     {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
     (hw : WritesIn st s s' (fun b => b = scTcbA sc ∨ b = scA t ∨
-      L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM))
+      L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM))
     (hK : SKeepA σ σ' ∧ SSzA σ σ') : MFrA (st := st) Z m s s' σ σ' :=
   ⟨hw.mono fun _ hb => H.mwr_don hsc ht hb, hK.1, hK.2⟩
 
@@ -122,7 +122,7 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
       (∀ x, σ.kheap (specPtr t) = some (.tcb x) →
         σ'.kheap (specPtr t) = some (.tcb { x with tcbSchedContext := some (scNameA m sc) })) ∧
       (SKeepA σ σ' ∧ SSzA σ σ') ∧
-      WritesIn st s r.1 (fun b => b = scTcbA sc ∨ b = scA t ∨ L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+      WritesIn st s r.1 (fun b => b = scTcbA sc ∨ b = scA t ∨ L.QFootN s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
         b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
       SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
   obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht
@@ -222,7 +222,7 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     · exact Or.inr (Or.inl e)
     · refine Or.inr (Or.inr (Or.inl ?_))
       rw [hcpu2] at e
-      unfold LawfulStore.QFoot LawfulStore.NodeOf at e ⊢
+      unfold LawfulStore.QFootN LawfulStore.NodeOf at e ⊢
       simpa only [nodeAt_of_ksb (show L.ksb (L.wr (L.wr s (scTcbA sc) t) (scA t) sc) = L.ksb s by
         rw [L.ksb_wr, L.ksb_wr]), hcpu2] using e
     · rw [hcpu2, nodeAt_of_ksb (show L.ksb (L.wr (L.wr s (scTcbA sc) t) (scA t) sc) = L.ksb s by

@@ -99,6 +99,11 @@ theorem JStage3A.bufXOffA
     have := J.buf_ksA hw
     unfold DomW at hd
     omega
+  ipi := fun o ho hw => by
+    have hksz : ksSizeA = 788736 := rfl
+    obtain ⟨hv, hcl⟩ := J.sr.toSchedSRN.ipi_val ho
+    have := J.buf_ksA hw
+    omega
 
 /-- **(D12) J10 across a step changing user memory only inside typed `other` objects**: such an object is off every
 free untyped part (`ObjAllocA`). -/
