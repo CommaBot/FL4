@@ -927,7 +927,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
   have idle : IdleNoFaultA m τ := fun c hc => by
     obtain ⟨y, hy, hf⟩ := J.idleNoFault c hc
     exact ⟨y, by rw [kh]; exact hy, hf⟩
-  have sinv : SInvXA τ m n := J.sinv.of_spec SSm (SpecIrqA.of_eq J.sinv.irqN kh irqN)
+  have sinv : SInvXA τ m n := J.sinv.of_spec SSm (by rw [eτ']; rfl) (SpecIrqA.of_eq J.sinv.irqN kh irqN)
   have hirqW : ∀ j : U64, j.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) j) = L.mem s (irqStAddrA (L.ksb s) j) := by
     intro j hj
     have eI : irqStAddrA (L.ksb s) j = irqWordA (L.ksb s) j := rfl

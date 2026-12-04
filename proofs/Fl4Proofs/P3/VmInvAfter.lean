@@ -71,8 +71,8 @@ abbrev VDispAt := VDispAtFor (L := L) arI AR MR (fun _ => True)
 abbrev VDispNativeAt := VDispAtFor (L := L) arI AR MR Vs.NativeCap
 
 set_option maxHeartbeats 4000000 in
-/-- Assemble the invocation dispatcher from the native-cap premise and the VM/EPT producers. -/
-theorem VmEptState.dispatchAt [PlainStore st]
+/-- Decode the VCPU, EPT, assigned I/O and EPT-mapped frame caps outside `NativeCap`. -/
+theorem VmEptState.dispatchAtNonNative [PlainStore st]
     {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
@@ -80,12 +80,9 @@ theorem VmEptState.dispatchAt [PlainStore st]
     (hK : ARKeep arI AR) (hSy : ZvSyncKeep arI AR) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
     (hAT : P0.ArchTotal arI) (hAM : ARMask arI AR) (hVal : PortInValAt arI a σ)
     (on rc : Fl4Spec.ObjRef → Bool) {ct : U64} (hct : sched.cur_thread st s = ok ct) (hRun : ZvCtRun σ ct)
-    (call blk don fp : Bool) (cptr : U64)
-    (hNative : VDispNativeAt (L := L) arI AR MR on rc Z s a σ ct call blk don fp cptr) :
-    VDispAt (L := L) arI AR MR on rc Z s a σ ct call blk don fp cptr := by
-  intro info mi buf buffer r2 er args hinfo hmi hbuf hbufS hr2 her hmrs sl c ex exs hsl hc hcs hr he _
-  by_cases hN : Vs.NativeCap c
-  · exact hNative info mi buf buffer r2 er args hinfo hmi hbuf hbufS hr2 her hmrs sl c ex exs hsl hc hcs hr he hN
+    (call blk don fp : Bool) (cptr : U64) :
+    VDispAtFor (L := L) arI AR MR (fun c => ¬ Vs.NativeCap c) on rc Z s a σ ct call blk don fp cptr := by
+  intro info mi buf buffer r2 er args hinfo hmi hbuf hbufS hr2 her hmrs sl c ex exs hsl hc hcs hr he hN
   have B := J.1.1
   have hX := B.xferH
   obtain ⟨hlbl, hExtra⟩ := B.frontJ hX.1 hX.2.1 hct hinfo hmi hbuf hbufS hr2 her
@@ -151,6 +148,25 @@ theorem VmEptState.dispatchAt [PlainStore st]
         (Fl4Spec.toBl cptr.bv) exs (ExtraOK.vsExtra hPl heX) buffer) fun _ h => Or.inl h
     exact WP.spec_mono (hd.frameOther hct hFL hm hu hg ht hs p rt asid va (msgLen info buf) buf
       sz dev blk call don fp (pc.bv, idx) ex args (Fl4Spec.toBl cptr.bv) exs buffer) fun _ h => Or.inl h
+
+set_option maxHeartbeats 4000000 in
+/-- Assemble the invocation dispatcher from the native-cap premise and the VM/EPT producers. -/
+theorem VmEptState.dispatchAt [PlainStore st]
+    {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
+    (hRef : ArchRefines arI AR) (hVA : ZvVirtAgree arI)
+    (hK : ARKeep arI AR) (hSy : ZvSyncKeep arI AR) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
+    (hAT : P0.ArchTotal arI) (hAM : ARMask arI AR) (hVal : PortInValAt arI a σ)
+    (on rc : Fl4Spec.ObjRef → Bool) {ct : U64} (hct : sched.cur_thread st s = ok ct) (hRun : ZvCtRun σ ct)
+    (call blk don fp : Bool) (cptr : U64)
+    (hNative : VDispNativeAt (L := L) arI AR MR on rc Z s a σ ct call blk don fp cptr) :
+    VDispAt (L := L) arI AR MR on rc Z s a σ ct call blk don fp cptr := by
+  intro info mi buf buffer r2 er args hinfo hmi hbuf hbufS hr2 her hmrs sl c ex exs hsl hc hcs hr he _
+  by_cases hN : Vs.NativeCap c
+  · exact hNative info mi buf buffer r2 er args hinfo hmi hbuf hbufS hr2 her hmrs sl c ex exs hsl hc hcs hr he hN
+  exact (J.dispatchAtNonNative arI AR MR hni hRef hVA hK hSy hCap hAT hAM hVal on rc hct hRun call blk don fp cptr)
+    info mi buf buffer r2 er args hinfo hmi hbuf hbufS hr2 her hmrs sl c ex exs hsl hc hcs hr he hN
 
 /-- `VmEptState.handleInvocation`'s post. -/
 def HIPostVE (on rc : Fl4Spec.ObjRef → Bool) (σ : Fl4Spec.State Unit) (is_call blocking can_donate first_phase : Bool)

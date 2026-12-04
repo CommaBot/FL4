@@ -290,7 +290,7 @@ macro_rules | `(tactic| oi_leaf) => `(tactic| with_reducible exact oi_performTes
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem oi_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : OIKE N (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; oi_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; oi_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem oi_performFrameBatch (b : Fl4FrameBatchInvocation) : OIK N (performFrameBatch (Z := Unit) b) :=

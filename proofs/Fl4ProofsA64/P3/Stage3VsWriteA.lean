@@ -66,6 +66,14 @@ theorem VsSpecA.back {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') {p : 
   · rw [← e]; exact h
   · rw [h] at e1; exact absurd (Option.some.inj e1) (hn a')
 
+/-- (record edit #8) A VSpace word write keeps the queue invariants' ingredients. -/
+theorem QKeepA.of_vsA {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') : QKeepA σ σ' := by
+  refine ⟨fun t x hx => ⟨x, H.back hx (fun _ e => by cases e), rfl⟩, fun p x' hp => ?_,
+    fun p x' hp => ?_, fun p y k hp => ?_⟩
+  · exact ⟨x', H.back hp (fun _ e => by cases e), List.Sublist.refl _⟩
+  · exact ⟨x', H.back hp (fun _ e => by cases e), List.Sublist.refl _⟩
+  · exact ⟨y, k, H.back hp (fun _ e => by cases e), id, id⟩
+
 theorem VsSpecA.none {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') {p : Fl4SpecA64.ObjRef}
     (h : σ.kheap p = .none) : σ'.kheap p = .none := by
   rcases H.kh p with e | ⟨a, _, e1, -⟩
@@ -369,7 +377,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         curSc := by
           obtain ⟨y, k, h⟩ := S.curSc
           exact ⟨y, k, by rw [cs]; exact kS _ _ _ h⟩
-        ctQ := fun d p => by rw [ct, rq]; exact S.ctQ d p
+        ctQ := fun ha d p => by rw [ct, rq]; exact S.ctQ (act.symm.trans ha) d p
         idleQ := fun d p c hcn => by rw [rq]; exact S.idleQ d p c hcn
         rq := fun d p t h => by
           rw [rq] at h

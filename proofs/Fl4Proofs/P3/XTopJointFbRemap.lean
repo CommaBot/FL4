@@ -55,7 +55,7 @@ theorem fbEntry_remap {b : Fl4FrameBatchInvocation} (h : b.op = .remap) (w : Dat
       let slot ← fbCode <| lookupSourceSlot b.cnode (dataToCptr w.1) b.depth
       fbCode <| fbMap b slot w.2.1
       NonDetE.returnOk false) := by
-  unfold fbEntry; rw [h]
+  unfold fbEntry fbEntryWith fbDeferDelete; rw [h]
 
 theorem fbCode_err {α : Type} {m : SEMonad Unit α} {σ : State Unit} {e : SyscallError}
     (h : ExceptT.run m σ = ({(.error e, σ)}, False)) :

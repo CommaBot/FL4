@@ -191,7 +191,7 @@ macro_rules | `(tactic| ys_leaf) => `(tactic| with_reducible exact ys_performTes
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem ys_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : YSKE L (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; ys_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; ys_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem ys_performFrameBatch (b : Fl4FrameBatchInvocation) : YSK L (performFrameBatch (Z := Unit) b) :=

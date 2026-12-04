@@ -231,7 +231,7 @@ theorem utVc_irqA (h : SpecIrqA σ) : SpecIrqA τ := by
     exact h.slot irq hi o b c (nc _ _ _ _ g e) e
   · rw [H.irqN]; exact h.ref p o b c (nc _ _ _ _ g e) e
 
-theorem utVc_sinvA {n : Nat} (h : SInvXA σ m n) : SInvXA τ m n := h.of_spec H.sched (utVc_irqA H h.irqN)
+theorem utVc_sinvA {n : Nat} (h : SInvXA σ m n) : SInvXA τ m n := h.of_spec H.sched H.act (utVc_irqA H h.irqN)
 
 theorem utVc_deadExtA {OS Rp : Set U64} {stack : U64 → List U64} (h : DeadExtA st Z OS Rp stack s σ) :
     DeadExtA st Z OS Rp stack s τ :=

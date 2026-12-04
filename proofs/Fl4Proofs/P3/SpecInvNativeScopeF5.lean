@@ -288,7 +288,7 @@ macro_rules | `(tactic| ns_leaf) => `(tactic| with_reducible exact ns_performTes
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem ns_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : NSKE (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; ns_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; ns_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem ns_performFrameBatch (b : Fl4FrameBatchInvocation) : NSK (performFrameBatch (Z := Unit) b) :=

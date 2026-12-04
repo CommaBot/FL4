@@ -316,7 +316,7 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
       curSc := by
         obtain ⟨y, k, hy⟩ := J.sinv.curSc
         exact ⟨y, k, by rw [ecsc]; exact ntcb hy (fun _ e => by cases e)⟩
-      ctQ := by rw [ecur, erq]; exact J.sinv.ctQ
+      ctQ := fun ha => by rw [ecur, erq]; exact J.sinv.ctQ (eact.symm.trans ha)
       idleQ := by rw [erq]; exact J.sinv.idleQ
       rq := fun d p t ht => by
         rw [erq] at ht
