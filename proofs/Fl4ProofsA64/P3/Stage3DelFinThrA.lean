@@ -47,7 +47,7 @@ theorem archThreadSet_dlA (f : ArchTcb → ArchTcb) (t : ObjRef) : NdDlA (archTh
     rw [hg] at hy
     obtain rfl : y = (x, σ) := hy
     obtain ⟨ko, -, e⟩ := Sched.setObject_memA hr
-    rw [e]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl
+    rw [e]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl
 
 theorem saveFpuState_dlA (t : ObjRef) : NdDlA (saveFpuState (Z := Unit) t) := by
   unfold saveFpuState
@@ -60,7 +60,7 @@ theorem loadFpuState_dlA (t : ObjRef) : NdDlA (loadFpuState (Z := Unit) t) := by
 theorem setArmCurrentFpuOwner_dlA (o : Option ObjRef) : NdDlA (setArmCurrentFpuOwner (Z := Unit) o) := by
   unfold setArmCurrentFpuOwner
   refine NdDlA.bind (NdDlA.gets _) fun c => NdDlA.bind ?_ fun _ =>
-    NdDlA.bind (NdDlA.modify fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl) fun _ => ?_
+    NdDlA.bind (NdDlA.modify fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl) fun _ => ?_
   · cases c with
     | none => exact NdDlA.npure _
     | some x => exact archThreadSet_dlA (fun a => { a with tcbCurFpu := false }) x

@@ -87,6 +87,38 @@ theorem delWx_prA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : Mdb
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, sv⟩, -⟩ := h
   exact ⟨J.sinv, J.sact, sv⟩
 
+/-- The endpoint finaliser's side condition, from the loop's record. -/
+theorem delW_epPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
+    {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
+    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    EpPrA σ (capA st s (cslotAddrA sl)) := by
+  refine ⟨(delW_prA h).1.curSc, fun r b rs hc => ?_⟩
+  obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
+  have hxO : cslotAddrA sl ∈ OS := D.mem_slot hsl
+  obtain ⟨p, b0, b1, b2, b3, b4, hcp, er⟩ : ∃ p b0 b1 b2 b3 b4,
+      capA st s (cslotAddrA sl) = .Endpoint p b0 b1 b2 b3 b4 ∧ r = specPtr p := by
+    generalize capA st s (cslotAddrA sl) = c at hc ⊢
+    cases c <;> simp [absCapA] at hc
+    exact ⟨_, _, _, _, _, _, rfl, hc.1.symm⟩
+  subst er
+  exact epQNe_ofRecA J.ep J.sact (J.ipcHeapCov.ep p ((J.capTy _ hxO).1 p b0 b1 b2 b3 b4 hcp))
+
+/-- The notification finaliser's side condition, from the loop's record. -/
+theorem delW_ntfnPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
+    {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
+    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    NtfnPrA σ (capA st s (cslotAddrA sl)) := by
+  refine ⟨(delW_prA h).1.curSc, fun r b rs hc => ?_⟩
+  obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
+  have hxO : cslotAddrA sl ∈ OS := D.mem_slot hsl
+  obtain ⟨p, b0, b1, b2, hcp, er⟩ : ∃ p b0 b1 b2,
+      capA st s (cslotAddrA sl) = .Notification p b0 b1 b2 ∧ r = specPtr p := by
+    generalize capA st s (cslotAddrA sl) = c at hc ⊢
+    cases c <;> simp [absCapA] at hc
+    exact ⟨_, _, _, _, rfl, hc.1.symm⟩
+  subst er
+  exact ntfnQNe_ofRecA J.ntfn J.sact (J.ipcHeapCov.ntfn p ((J.capTy _ hxO).2.1 p b0 b1 b2 hcp))
+
 /-- The IRQ handler hook's side condition, from the loop's record. -/
 theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
     {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
@@ -98,7 +130,8 @@ theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : M
   rw [hirq] at wf
   have hi : irq.val < 5376 := by
     simpa [CapWfA, Fl4SpecA64.fl4IrqCount] using wf
-  exact irqSlot_ntfnOrNullA J D hi
+  obtain ⟨ac0, hg, hac⟩ := irqSlot_ntfnOrNullA J D hi
+  exact ⟨ac0, hg, hac, irqSlot_qneA J D hi hg⟩
 
 /-- The SchedContext finaliser's side condition, from the loop's record: the cap names no idle SC. -/
 theorem delW_scPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
@@ -147,11 +180,12 @@ theorem JSyscallA.delHypsTopA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.S
   · have H1 := H0.fin.kind k
     cases k
     case endpoint =>
-      exact H1.bodyA finBodySpec_epA fun _ _ _ _ h => (delW_prA h).1.curSc
+      exact H1.bodyCapA finBodySpec_epA fun _ _ _ _ _ D h hsl => delW_epPrA D h hsl
     case notification =>
-      exact H1.bodyA finBodySpec_ntfnA fun _ _ _ _ h => (delW_prA h).1.curSc
+      exact H1.bodyCapA finBodySpec_ntfnA fun _ _ _ _ _ D h hsl => delW_ntfnPrA D h hsl
     case reply =>
-      exact H1.bodyA finBodySpec_replyA fun _ _ _ _ h => ⟨(delW_prA h).1.curSc, (delW_prA h).1.1.rlsRun⟩
+      exact H1.bodyA finBodySpec_replyA fun _ _ _ _ h =>
+        ⟨(delW_prA h).1.curSc, (delW_prA h).1.1.rlsRun, (delW_prA h).1.2.1⟩
     case irqHandler =>
       exact H1.bodyCapA finBodySpec_irqA fun _ _ _ _ _ D h hsl => delW_irqPrA D h hsl
     case vcpu =>

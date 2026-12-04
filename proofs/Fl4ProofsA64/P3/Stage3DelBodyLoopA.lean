@@ -30,12 +30,12 @@ theorem setCdt_skA (t : Cdt) : PresR DSkA (setCdt (Z := Unit) t) := by
   obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
   obtain rfl : y = (σ, σ) := hy
   obtain rfl : r = ((), _) := hr
-  exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+  exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl
 
 theorem setOriginal_skA (sl : CslotPtr) (v : Bool) : PresR DSkA (setOriginal (Z := Unit) sl v) := by
   unfold setOriginal
   refine PresR.bind (PresR.gets _) fun _ => PresR.modify _ fun σ => ?_
-  exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+  exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl
 
 theorem doExtendedOp_eqU (eop : DetExtMonad Unit) : PresR (@Eq (State Unit)) (doExtendedOp (Z := Unit) eop) := by
   unfold doExtendedOp
@@ -51,9 +51,25 @@ theorem capSwapForDelete_skA (sl1 sl2 : CslotPtr) : PresR DSkA (capSwapForDelete
       PresR.bind (setCdt_skA _) fun _ => PresR.bind (PresR.ofEq' (doExtendedOp_eqU _)) fun _ =>
         PresR.bind (PresR.gets _) fun _ => PresR.bind (setOriginal_skA _ _) fun _ => setOriginal_skA _ _
 
+theorem capInsert_skA (c : Cap) (s d : CslotPtr) : PresR DSkA (capInsert (Z := Unit) c s d) := by
+  unfold capInsert setUntypedCapAsFull updateCdt
+  repeat' (first
+    | exact PresR.ofEq' (getCap_eqPres _)
+    | exact PresR.ofEq' (doExtendedOp_eqU _)
+    | exact setCap_skA _ _
+    | exact setCdt_skA _
+    | exact setOriginal_skA _ _
+    | exact PresR.gets _
+    | exact PresR.get
+    | exact PresR.pure _
+    | exact PresR.assert _
+    | refine PresR.bind ?_ (fun _ => ?_)
+    | refine PresR.ite' ?_ ?_
+    | dsimp only)
+
 theorem postCapIrq_dlA (irq : Irq) : NdDlA (postCapDeletion (Z := Unit) (.irqHandlerCap irq)) := by
   unfold postCapDeletion deletedIrqHandler setIrqState
-  exact NdDlA.bind (NdDlA.modify fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl) fun _ =>
+  exact NdDlA.bind (NdDlA.modify fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl) fun _ =>
     NdDlA.machine (maskInterrupt_mlkA _ _)
 
 /-! ## The preemption point -/

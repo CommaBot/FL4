@@ -22,6 +22,12 @@ def FinBodySpecA (Fn : FinFnA) (k : FinKindA) (ct : ObjRef) (m : McState) (Pr : 
   ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
     DelBodyInvA ct m σ → Pr σ → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepA σ σ'
 
+/-- `FinBodySpecA` with a side condition that may read the cap. -/
+def FinBodySpecCA (Fn : FinFnA) (k : FinKindA) (ct : ObjRef) (m : McState)
+    (Pr : State Unit → capability.Cap → Prop) : Prop :=
+  ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
+    DelBodyInvA ct m σ → Pr σ c → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepA σ σ'
+
 /-- `DelOwnA` across one hook step. -/
 theorem DelOwnA.stepA {σ σ' : State Unit} (h : DelOwnA σ) (k : DelStepA σ σ') : DelOwnA σ' := by
   intro y' n hy hac hni o ho

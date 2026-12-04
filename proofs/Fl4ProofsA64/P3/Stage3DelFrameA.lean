@@ -49,6 +49,66 @@ def DelBudA (σ : State Unit) : Prop :=
 theorem BodyOKA.toPre {σ : State Unit} {m : McState} (h : BodyOKA σ m) (hb : DelBudA σ) : BodyPreA σ m :=
   ⟨h.validTime, fun y n hk ha => (hb y n hk ha).1, h.ctAct, h.sw, h.scNotIdle, h.owner⟩
 
+/-- The thread `ct` is in no ready queue and is not the target of a pending switch. -/
+def CtOffA (ct : ObjRef) (σ : State Unit) : Prop :=
+  (∀ d p, ct ∉ σ.readyQueues d p) ∧ ∀ t, σ.schedulerAction = .switchThread t → t ≠ ct
+
+/-- `ct`'s TCB, if still one, was one before and keeps its scheduling context or has none. -/
+def CtScKA (ct : ObjRef) (σ σ' : State Unit) : Prop :=
+  ∀ x', σ'.kheap ct = some (.tcb x') → ∃ x, σ.kheap ct = some (.tcb x) ∧
+    (x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none)
+
+theorem CtScKA.refl (ct : ObjRef) (σ : State Unit) : CtScKA ct σ σ := fun x h => ⟨x, h, Or.inl rfl⟩
+
+theorem CtScKA.trans {ct : ObjRef} {a b c : State Unit} (h1 : CtScKA ct a b) (h2 : CtScKA ct b c) : CtScKA ct a c := by
+  intro x hx
+  obtain ⟨y, hy, e⟩ := h2 x hx
+  obtain ⟨z, hz, f⟩ := h1 y hy
+  refine ⟨z, hz, ?_⟩
+  rcases e with e | e
+  · rcases f with f | f
+    · exact Or.inl (e.trans f)
+    · exact Or.inr (e.trans f)
+  · exact Or.inr e
+
+theorem CtScKA.ofEq {ct : ObjRef} {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : CtScKA ct σ σ' :=
+  fun x hx => ⟨x, h ▸ hx, Or.inl rfl⟩
+
+/-- One object replaced: a new TCB at `ct` comes from a TCB with the same scheduling context, or has none. -/
+theorem CtScKA.ofUpd {ct p : ObjRef} {σ σ' : State Unit} {o' : KernelObject}
+    (hk : σ'.kheap = Function.update σ.kheap p (some o'))
+    (h : ∀ x', o' = .tcb x' → ct = p → ∃ x, σ.kheap p = some (.tcb x) ∧
+      (x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none)) : CtScKA ct σ σ' := by
+  intro x' hx'
+  rw [hk] at hx'
+  by_cases e : ct = p
+  · rw [e, Function.update_self] at hx'
+    obtain ⟨x, hx, hs⟩ := h x' (Option.some.inj hx') e
+    exact ⟨x, e ▸ hx, hs⟩
+  · rw [Function.update_of_ne e] at hx'
+    exact ⟨x', hx', Or.inl rfl⟩
+
+theorem CtOffA.keep {ct : ObjRef} {σ σ' : State Unit} (hr : σ'.readyQueues = σ.readyQueues)
+    (ha : σ'.schedulerAction = σ.schedulerAction ∨ ∀ t, σ'.schedulerAction ≠ .switchThread t)
+    (h : CtOffA ct σ) : CtOffA ct σ' := by
+  refine ⟨by rw [hr]; exact h.1, fun t e => ?_⟩
+  rcases ha with ha | ha
+  · exact h.2 t (ha ▸ e)
+  · exact absurd e (ha t)
+
+theorem CtOffA.trans {a b c : State Unit} (e : b.curThread = a.curThread)
+    (h1 : CtOffA a.curThread a → CtOffA a.curThread b) (h2 : CtOffA b.curThread b → CtOffA b.curThread c) :
+    CtOffA a.curThread a → CtOffA a.curThread c := fun h => by
+  rw [e] at h2; exact h2 (h1 h)
+
+/-- No member of the endpoint queue at `p` is the current thread. -/
+def EpQNeA (p : ObjRef) (σ : State Unit) : Prop :=
+  ∀ z, σ.kheap p = some (.endpoint z) → σ.curThread ∉ z.epQueue
+
+/-- No thread waiting on the notification at `p` is the current thread. -/
+def NtfnQNeA (p : ObjRef) (σ : State Unit) : Prop :=
+  ∀ y q, σ.kheap p = some (.notification y) → y.ntfnObj = .waitingNtfn q → σ.curThread ∉ q
+
 /-- **The per-step frame the hooks prove** (internals not frozen; see `BodyOKA.stepA`): current thread, time fields,
 consumed time and current SC kept; the release queue only shrinks; the current SC object keeps refills / max / thread
 or (for a non-idle current SC) is deactivated, or keeps refills / max and names only a thread outside the release
@@ -68,6 +128,8 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
   ctSt : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
     ∃ x0, σ.kheap σ.curThread = some (.tcb x0) ∧ x.tcbState = x0.tcbState
+  off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
+  ctSc : CtScKA σ.curThread σ σ'
 
 /-- **The loop's body invariant** (module docstring). -/
 def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=

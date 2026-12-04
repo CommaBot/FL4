@@ -31,9 +31,12 @@ structure DlA (σ σ' : State Unit) : Prop where
   sc : ∀ p y k, σ'.kheap p = some (.schedContext y k) → σ.kheap p = some (.schedContext y k)
   /-- (slice 2) forward: every SC of `σ` is still the same object in `σ'` (no step of the closure replaces or erases an SC). -/
   scf : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)
+  off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
+  ctSc : CtScKA σ.curThread σ σ'
 
 theorem dlA_refl (σ : State Unit) : DlA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ _ _ h => h, fun _ _ _ h => h⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ _ _ h => h, fun _ _ _ h => h, id,
+    CtScKA.refl _ _⟩
 
 theorem dlA_trans {a b c : State Unit} (h1 : DlA a b) (h2 : DlA b c) : DlA a c :=
   ⟨h2.cur.trans h1.cur, h2.time.trans h1.time, h2.last.trans h1.last, h2.csc.trans h1.csc, h2.cons.trans h1.cons,
@@ -41,19 +44,21 @@ theorem dlA_trans {a b c : State Unit} (h1 : DlA a b) (h2 : DlA b c) : DlA a c :
       obtain ⟨y, hy, e⟩ := h2.tcb p x h
       obtain ⟨z, hz, f⟩ := h1.tcb p y hy
       exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h),
-    fun p y k h => h2.scf p y k (h1.scf p y k h)⟩
+    fun p y k h => h2.scf p y k (h1.scf p y k h), CtOffA.trans h1.cur h1.off h2.off,
+    h1.ctSc.trans (h1.cur ▸ h2.ctSc)⟩
 
 theorem dlA_eqA {σ σ' : State Unit} (h1 : σ'.curThread = σ.curThread) (h2 : σ'.curTime = σ.curTime)
     (h3 : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime) (h4 : σ'.curSc = σ.curSc)
     (h5 : σ'.consumedTime = σ.consumedTime) (h6 : σ'.releaseQueue = σ.releaseQueue)
-    (h7 : σ'.schedulerAction = σ.schedulerAction) (hk : σ'.kheap = σ.kheap) : DlA σ σ' :=
+    (h7 : σ'.schedulerAction = σ.schedulerAction) (hk : σ'.kheap = σ.kheap)
+    (hr : σ'.readyQueues = σ.readyQueues) : DlA σ σ' :=
   ⟨h1, h2, h3, h4, h5, h6, h7, fun p x h => ⟨x, hk ▸ h, rfl⟩, fun p y k h => hk ▸ h,
-    fun p y k h => by rw [hk]; exact h⟩
+    fun p y k h => by rw [hk]; exact h, CtOffA.keep hr (Or.inl h7), CtScKA.ofEq hk⟩
 
 /-- A `DlA` step is a `DelStepA` step. -/
 theorem DlA.step {σ σ' : State Unit} (h : DlA σ σ') : DelStepA σ σ' :=
   ⟨h.cur, h.time, h.last, h.csc, h.cons, fun t ht => h.rel ▸ ht,
-    fun y' k hy => ⟨y', h.sc _ _ _ hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx⟩
+    fun y' k hy => ⟨y', h.sc _ _ _ hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc⟩
 
 /-- **Every outcome** (module docstring). -/
 def NdDlA {α : Type} (m : NonDet (State Unit) α) : Prop := ∀ σ r, r ∈ (m σ).1 → DlA σ r.2
@@ -119,7 +124,7 @@ theorem NdDlA.ofOk {Q : State Unit → State Unit → Prop} (hQ : ∀ a b, Q a b
     {m : NonDet (State Unit) α} (h : NdOkA Q m) : NdDlA m := fun σ r hr => hQ _ _ ((h σ).2.2 r hr)
 
 theorem VmA.dlA {σ σ' : State Unit} (h : VmA σ σ') : DlA σ σ' := by
-  obtain ⟨mr, am, vt, nv, rfl⟩ := h; exact dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl
+  obtain ⟨mr, am, vt, nv, rfl⟩ := h; exact dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 /-! ### The `NonDetE` forms (on `run`) -/
 
@@ -200,7 +205,8 @@ theorem setObject_dlA (p : ObjRef) (o : KernelObject) (ht : ∀ x, o ≠ .tcb x)
     (hg : ∀ g, aType o ≠ .aGarbage g) :
     NdDlA (setObject (Z := Unit) p o) := fun σ r hr => by
   obtain ⟨o0, h0, hT, h⟩ := setObject_memT hr; rw [h]
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q x hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q x hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_, id,
+    CtScKA.ofUpd (o' := o) (p := p) rfl (fun x' e _ => absurd e (ht x'))⟩
   · dsimp only at hq
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq; exact absurd (Option.some.inj hq) (ht x)
@@ -227,7 +233,7 @@ macro "dl_auto" : tactic => `(tactic| repeat' first
   | exact NdDlA.assertOpt _ | exact NdDlA.getsThe _ | exact NdDlA.getsMap _ _ | exact NdDlA.selectF _
   | exact NdDlA.fail | exact getObject_dlA _ | exact setObject_dlA _ _ (fun _ h => nomatch h) (fun _ _ h => nomatch h) (fun _ h => nomatch h)
   | exact NdDlA.runPure _ | exact NdDlA.returnOk _ | exact NdDlA.throwError _ | exact NdDlA.throwOpt _ _
-  | exact NdDlA.modify (fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl)
+  | exact NdDlA.modify (fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl)
   | refine NdDlA.liftE ?_ | refine NdDlA.unlessE ?_ | refine NdDlA.whenE ?_ | refine NdDlA.when ?_
   | refine NdDlA.catch ?_ (fun _ => ?_)
   | refine NdDlA.runBind ?_ (fun _ => ?_)
@@ -296,7 +302,7 @@ theorem deleteAsidPool_dlA (base : Asid) (ptr : ObjRef) : NdDlA (deleteAsidPool 
   unfold deleteAsidPool
   refine NdDlA.bind (NdDlA.assert _) fun _ => NdDlA.bind (NdDlA.gets _) fun _ => NdDlA.when ?_
   refine NdDlA.bind (NdDlA.getsMap _ _) fun _ => NdDlA.bind (NdDlA.mapM (fun _ => NdDlA.when ?_) _) fun _ =>
-    NdDlA.bind (NdDlA.pure _) fun _ => NdDlA.bind (NdDlA.modify fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl) fun _ =>
+    NdDlA.bind (NdDlA.pure _) fun _ => NdDlA.bind (NdDlA.modify fun _ => dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl) fun _ =>
       NdDlA.bind (NdDlA.gets _) fun _ => setVmRoot_dlA _
   exact NdDlA.bind (invalidateTlbByAsid_dlA _) fun _ => invalidateAsidEntry_dlA _
 

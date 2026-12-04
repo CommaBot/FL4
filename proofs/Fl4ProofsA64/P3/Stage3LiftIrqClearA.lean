@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.IrqInvokeDispatchA
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DelBodyA
+import Fl4ProofsA64.P3.Stage3DelFinIpcA
 import Fl4ProofsA64.P3.Stage3LiftBodyA
 import Fl4ProofsA64.P3.Stage3LiftMachA
 open Aeneas Aeneas.Std Result
@@ -112,6 +113,34 @@ theorem irqSlot_ntfnOrNullA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
   · exact Or.inl h
   · exact Or.inr ⟨r, bd, rs, h⟩
 
+/-- **The IRQ slot's notification has no queue member that is the current thread.** -/
+theorem irqSlot_qneA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (D : DStateA st Z.th OS s σ G) (hi : irq.val < 5376) {ac0 : Fl4SpecA64.Cap}
+    (hg : getCap (Z := Unit) (σ.interruptIrqNode (BitVec.ofNat 13 irq.val), []) σ = ({(ac0, σ)}, False)) :
+    ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ := by
+  intro r bd rs h
+  have irqRel : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
+  have place : PlaceA Z.th (L.ksb s) := J.j.1.place
+  obtain ⟨hA, he, -⟩ := irqSlot_relatedA (st := st) irqRel place hi
+  generalize esl : ((σ.interruptIrqNode (BitVec.ofNat 13 irq.val), []) : CslotPtr) = isl at hA he
+  obtain ⟨ac1, hg1, hace⟩ := getCapOne_eqA (st := st) D.rel hA
+  rw [esl, hg1] at hg
+  have eac : ac1 = ac0 := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hg))).1
+  rw [eac] at hace
+  have hxO := D.mem_slot hA
+  have eabs : absCapA (capA st s (cslotAddrA isl)) = .notificationCap r bd rs := by
+    rcases hace.eq_or_pt with e | ⟨_, _, _, e⟩
+    · rw [← e]; exact h
+    · rw [h] at e; cases e
+  obtain ⟨p, b0, b1, b2, hcp, er⟩ : ∃ p b0 b1 b2, capA st s (cslotAddrA isl) = .Notification p b0 b1 b2 ∧
+      r = specPtr p := by
+    generalize capA st s (cslotAddrA isl) = c at eabs ⊢
+    cases c <;> simp [absCapA] at eabs
+    exact ⟨_, _, _, _, rfl, eabs.1.symm⟩
+  subst er
+  exact ntfnQNe_ofRecA J.ntfn J.sact (J.ipcHeapCov.ntfn p ((J.capTy _ hxO).2.1 p b0 b1 b2 hcp))
+
 set_option maxHeartbeats 4000000 in
 /-- **`IRQClearIRQHandler` at a syscall entry** (module docstring). -/
 theorem JSyscallA.irqClearA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -167,7 +196,7 @@ theorem JSyscallA.irqClearA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
   obtain ⟨Q, R, hw, Ac2, Bf2, stack2, J2⟩ := X2.toStage3A sysl symL (sv2 _ hstep)
   obtain ⟨Q0, R0, hw0, Ac0', Bf0', stack0', J1', -⟩ := X6.1
   obtain ⟨ac0, hg, hac⟩ := irqSlot_ntfnOrNullA J1' D1 hi
-  have hbody := deletingIrqHandler_bodyA hg hac hstep
+  have hbody := deletingIrqHandler_bodyA hg hac (irqSlot_qneA J1' D1 hi hg) hstep
   obtain ⟨x', hx', -, hset', -⟩ := J.restartMachA hsl hcov hext
   have e1 : stUpdA σ σ.curThread x .restart = stUpdA σ σ.curThread x' .restart := by
     have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))

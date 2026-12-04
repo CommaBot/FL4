@@ -33,13 +33,16 @@ structure RvA (σ σ' : State Unit) : Prop where
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
   st : σ'.schedulerAction = .resumeCurThread → ∀ x', σ'.kheap σ.curThread = some (.tcb x') →
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x'.tcbState = x.tcbState
+  off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
+  ctSc : CtScKA σ.curThread σ σ'
 
 instance : PreO RvA where
   refl σ := ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y k h => ⟨y, h, rfl, rfl, Or.inl rfl⟩, Or.inl rfl,
-    fun _ x h => ⟨x, h, rfl⟩⟩
+    fun _ x h => ⟨x, h, rfl⟩, id, CtScKA.refl _ _⟩
   trans {a b c} h1 h2 := by
     refine ⟨h2.time.trans h1.time, h2.last.trans h1.last, h2.cur.trans h1.cur, h2.csc.trans h1.csc,
-      h2.cons.trans h1.cons, fun t h => h1.rel _ (h2.rel _ h), fun y k hy => ?_, ?_, fun e x hx => ?_⟩
+      h2.cons.trans h1.cons, fun t h => h1.rel _ (h2.rel _ h), fun y k hy => ?_, ?_, fun e x hx => ?_,
+      CtOffA.trans h1.cur h1.off h2.off, h1.ctSc.trans (h1.cur ▸ h2.ctSc)⟩
     · obtain ⟨y1, k1, e1, e2, e3⟩ := h1.sc y k hy
       obtain ⟨y2, k2, f1, f2, f3⟩ := h2.sc y1 k (by rw [h1.csc]; exact k1)
       rw [h1.csc] at k2
@@ -64,11 +67,11 @@ instance : PreO RvA where
 theorem DSkA.rv {σ σ' : State Unit} (h : DSkA σ σ') : RvA σ σ' :=
   ⟨h.time, h.last, h.cur, h.csc, h.cons, fun _ m => h.rel ▸ m, fun y k hy => by
     obtain ⟨y', a, b, c, d⟩ := h.sc y k hy
-    exact ⟨y', a, b, c, Or.inl d⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx⟩
+    exact ⟨y', a, b, c, Or.inl d⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc⟩
 
 /-- A reply-frame step is a `DelStepA` step. -/
 theorem RvA.step {σ σ' : State Unit} (h : CurScA σ) (K : RvA σ σ') : DelStepA σ σ' := by
-  refine ⟨K.cur, K.time, K.last, K.csc, K.cons, K.rel, fun y' k hy => ?_, K.act, K.st⟩
+  refine ⟨K.cur, K.time, K.last, K.csc, K.cons, K.rel, fun y' k hy => ?_, K.act, K.st, K.off, K.ctSc⟩
   obtain ⟨y, j, hyj⟩ := h
   obtain ⟨y2, h2, e1, e2, e3⟩ := K.sc y j hyj
   rw [h2] at hy
@@ -109,19 +112,31 @@ theorem setSchedulerAction_rvA : RPresA (setSchedulerAction (Z := Unit) .chooseN
   unfold setSchedulerAction
   refine PresR.modify _ fun σ => ?_
   exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y k h => ⟨y, h, rfl, rfl, Or.inl rfl⟩, Or.inr rfl,
-    fun e => by cases e⟩
+    fun e => (by cases e), CtOffA.keep rfl (Or.inr fun _ h => by cases h), CtScKA.ofEq rfl⟩
 
-theorem tcbSchedAction_rvA (a : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) :
-    RPresA (tcbSchedAction (Z := Unit) a t) := by
-  unfold tcbSchedAction getTcbQueue setTcbQueue
-  refine PresR.bind (rv_ofEq (threadGet_eqPres _ _)) fun _ => PresR.bind (rv_ofEq (threadGet_eqPres _ _)) fun _ => ?_
-  repeat' (first
-    | exact PresR.gets _
-    | exact PresR.pure _
-    | refine PresR.bind_pure _ _ ?_
-    | refine PresR.bind ?_ (fun _ => ?_)
-    | exact PresR.modify _ (fun _ => DSkA.rv (DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl))
-    | dsimp only)
+theorem tcbSchedDequeue_rvA (t : ObjRef) : RPresA (tcbSchedAction (Z := Unit) tcbSchedDequeue t) := by
+  intro σ r hr
+  unfold tcbSchedAction getTcbQueue setTcbQueue at hr
+  obtain ⟨d, h1, hr⟩ := mem_bindA.1 hr
+  have e1 : σ = d.2 := threadGet_eqPres _ _ σ d h1
+  obtain ⟨pr, h2, hr⟩ := mem_bindA.1 hr
+  have e2 : d.2 = pr.2 := threadGet_eqPres _ _ d.2 pr h2
+  rw [← e2, ← e1] at hr
+  obtain ⟨q, hq, hr⟩ := mem_bindA.1 hr
+  obtain ⟨q0, hq0, hq⟩ := mem_bindA.1 hq
+  obtain rfl : q0 = (σ.readyQueues, σ) := hq0
+  obtain rfl : q = (σ.readyQueues d.1 pr.1, σ) := hq
+  obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
+  obtain rfl : u = (tcbSchedDequeue t (σ.readyQueues d.1 pr.1), σ) := hu
+  obtain rfl : r = ((), _) := hr
+  refine ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y k h => ⟨y, h, rfl, rfl, Or.inl rfl⟩, Or.inl rfl,
+    fun _ x h => ⟨x, h, rfl⟩, fun h => ⟨fun d' p' hm => ?_, h.2⟩, CtScKA.ofEq rfl⟩
+  dsimp only at hm
+  split at hm
+  · rename_i c
+    obtain ⟨rfl, rfl⟩ := c
+    exact h.1 _ _ (List.mem_of_mem_filter hm)
+  · exact h.1 _ _ hm
 
 theorem tcbReleaseRemove_rvA (t : ObjRef) : RPresA (tcbReleaseRemove (Z := Unit) t) := by
   unfold tcbReleaseRemove setReleaseQueue
@@ -133,14 +148,14 @@ theorem tcbReleaseRemove_rvA (t : ObjRef) : RPresA (tcbReleaseRemove (Z := Unit)
     unfold NonDet.when at hu
     split at hu
     · obtain rfl : u = ((), _) := hu
-      exact ⟨DSkA.rv (DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl), rfl⟩
+      exact ⟨DSkA.rv (DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl), rfl⟩
     · obtain rfl : u = ((), σ) := hu
       exact ⟨PreO.refl σ, rfl⟩
   obtain ⟨w, hw, hr⟩ := mem_bindA.1 hr
   obtain rfl : w = (tcbSchedDequeue t σ.releaseQueue, u.2) := hw
   obtain rfl : r = ((), _) := hr
   refine PreO.trans k.1 ⟨rfl, rfl, rfl, rfl, rfl, fun x hx => ?_, fun y j h => ⟨y, h, rfl, rfl, Or.inl rfl⟩,
-    Or.inl rfl, fun _ x h => ⟨x, h, rfl⟩⟩
+    Or.inl rfl, fun _ x h => ⟨x, h, rfl⟩, CtOffA.keep rfl (Or.inl rfl), CtScKA.ofEq rfl⟩
   change x ∈ tcbSchedDequeue t σ.releaseQueue at hx
   rw [k.2]
   unfold tcbSchedDequeue at hx
@@ -149,12 +164,12 @@ theorem tcbReleaseRemove_rvA (t : ObjRef) : RPresA (tcbReleaseRemove (Z := Unit)
 macro "rvres" : tactic => `(tactic|
   repeat' (first
     | exact setSchedulerAction_rvA
-    | exact tcbSchedAction_rvA _ _
+    | exact tcbSchedDequeue_rvA _
     | exact tcbReleaseRemove_rvA _
     | exact rv_ofSk (setReply_skA _ _)
     | exact rv_ofSk (setEndpoint_skA _ _)
     | exact rv_ofSk (setNotification_skA _ _)
-    | exact rv_ofSk (threadSet_skA _ (fun _ => rfl) _)
+    | (refine rv_ofSk ?_; apply threadSet_skA <;> intro _ <;> first | rfl | exact Or.inl rfl)
     | exact rv_ofSk (updateSchedContext_skA _ _ (fun _ => ⟨rfl, rfl, rfl⟩))
     | exact rv_ofEq (getReply_eqPresR _)
     | exact rv_ofEq (getEndpoint_eqPresR _)
@@ -176,8 +191,11 @@ macro "rvres" : tactic => `(tactic|
     | split))
 
 theorem rescheduleRequired_rvA : RPresA (rescheduleRequired (Z := Unit)) := by
-  unfold rescheduleRequired getScRefillSufficient getScRefillReady
-  rvres
+  intro σ r hr
+  obtain ⟨Q, e, m⟩ := rescheduleRequired_shapeA hr
+  rw [e]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y k h => ⟨y, h, rfl, rfl, Or.inl rfl⟩, Or.inr rfl,
+    fun h => (by cases h), CtOffA.resched m, CtScKA.ofEq rfl⟩
 
 /-- Setting a thread `Inactive`. -/
 theorem setInactive_rvA (t : ObjRef) : RPresA (setThreadState (Z := Unit) t .inactive) := by
@@ -204,9 +222,12 @@ theorem setInactive_rvA (t : ObjRef) : RPresA (setThreadState (Z := Unit) t .ina
       τ.machineState.lastMachineTime = σ.machineState.lastMachineTime → τ.curThread = σ.curThread →
       τ.curSc = σ.curSc → τ.consumedTime = σ.consumedTime → τ.releaseQueue = σ.releaseQueue →
       (τ.schedulerAction = σ.schedulerAction ∨ τ.schedulerAction = .chooseNewThread) →
-      (τ.schedulerAction = .resumeCurThread → t ≠ σ.curThread) → RvA σ τ := by
-    intro τ e0 e1 e2 e3 e4 e5 e6 e7 e8
-    refine ⟨e1, e2, e3, e4, e5, fun _ h => e6 ▸ h, fun y k hy => ?_, e7, fun er x' hx' => ?_⟩
+      (τ.schedulerAction = .resumeCurThread → t ≠ σ.curThread) → τ.readyQueues = σ.readyQueues → RvA σ τ := by
+    intro τ e0 e1 e2 e3 e4 e5 e6 e7 e8 e9
+    refine ⟨e1, e2, e3, e4, e5, fun _ h => e6 ▸ h, fun y k hy => ?_, e7, fun er x' hx' => ?_,
+      CtOffA.keep e9 (e7.imp id fun c u h => by rw [c] at h; cases h),
+      CtScKA.ofUpd (o' := .tcb { x with tcbState := .inactive }) (p := t) (e0.trans hk)
+        (fun z e _ => ⟨x, hx, Or.inl (by rw [← KernelObject.tcb.inj e])⟩)⟩
     · have ne : σ.curSc ≠ t := fun h => by rw [h, hx] at hy; cases hy
       exact ⟨y, by rw [e0, hk, Function.update_of_ne ne]; exact hy, rfl, rfl, Or.inl rfl⟩
     · rw [e0, hk, Function.update_of_ne (e8 er).symm] at hx'
@@ -216,11 +237,11 @@ theorem setInactive_rvA (t : ObjRef) : RPresA (setThreadState (Z := Unit) t .ina
   · unfold setSchedulerAction at h2
     obtain rfl : r = ((), _) := h2
     exact base _ rfl (by rw [ea]) (by rw [ea]) (by rw [ea]) (by rw [ea]) (by rw [ea]) (by rw [ea]) (Or.inr rfl)
-      (fun h => by cases h)
+      (fun h => by cases h) (by rw [ea])
   · rename_i hn
     obtain rfl : r = ((), a.2) := h2
     refine base _ rfl (by rw [ea]) (by rw [ea]) (by rw [ea]) (by rw [ea]) (by rw [ea]) (by rw [ea])
-      (Or.inl (by rw [ea])) (fun h e => hn ?_)
+      (Or.inl (by rw [ea])) (fun h e => hn ?_) (by rw [ea])
     exact ⟨e.trans (by rw [ea]), h, by simp [hs]⟩
 
 theorem testReschedule_rvA (t : ObjRef) : RPresA (testReschedule (Z := Unit) t) := by
@@ -268,7 +289,7 @@ theorem replyRemoveTcb_rvA (t r : ObjRef) : RPresA (replyRemoveTcb (Z := Unit) t
 theorem cancelIpc_rvA (t : ObjRef) : RPresA (cancelIpc (Z := Unit) t) := by
   unfold cancelIpc getThreadState
   refine PresR.bind (rv_ofEq (threadGet_eqPres _ _)) fun s =>
-    PresR.bind (rv_ofSk (threadSet_skA (fun x => { x with tcbFault := none }) (fun _ => rfl) _)) fun _ => ?_
+    PresR.bind (rv_ofSk (threadSet_skA (fun x => { x with tcbFault := none }) (fun _ => rfl) (fun _ => Or.inl rfl) _)) fun _ => ?_
   have bc : ∀ s o, RPresA (blockedCancelIpc (Z := Unit) s t o) := fun s o => by
     unfold blockedCancelIpc getBlockingObject
     refine PresR.bind (PresR.assertOpt _) fun _ => PresR.bind (tcbEpDequeue_rvA _ _) fun _ => ?_
@@ -288,18 +309,33 @@ theorem cancelIpc_rvA (t : ObjRef) : RPresA (cancelIpc (Z := Unit) t) := by
   | blockedOnReply r => exact replyRemoveTcb_rvA _ _
   | _ => exact PresR.pure _
 
-/-- The reply frame from states with `tp` outside the release queue. -/
-def Rv'A (tp : ObjRef) (σ σ' : State Unit) : Prop := tp ∉ σ.releaseQueue → RvA σ σ'
+/-- The reply frame from states with `tp` outside the release queue and not the current thread. -/
+def Rv'A (tp : ObjRef) (σ σ' : State Unit) : Prop := tp ∉ σ.releaseQueue → tp ≠ σ.curThread → RvA σ σ'
 
 instance (tp : ObjRef) : PreO (Rv'A tp) where
-  refl σ := fun _ => PreO.refl σ
-  trans h1 h2 := fun n => PreO.trans (h1 n) (h2 fun m => n ((h1 n).rel _ m))
+  refl σ := fun _ _ => PreO.refl σ
+  trans h1 h2 := fun n c => PreO.trans (h1 n c) (h2 (fun m => n ((h1 n c).rel _ m)) (by rw [(h1 n c).cur]; exact c))
 
 theorem rv'_of {α : Type} {tp : ObjRef} {m : SMonad Unit α} (h : RPresA m) : PresR (Rv'A tp) m :=
-  PresR.monoR h fun _ _ k _ => k
+  PresR.monoR h fun _ _ k _ _ => k
+
+/-- The donation's write of the receiver's SC pointer. -/
+theorem setTcbSc_rvA (tp p : ObjRef) :
+    PresR (Rv'A tp) (threadSet (Z := Unit) (tcbSchedContextUpdate fun _ => some p) tp) := by
+  intro σ r hr _ hc
+  obtain ⟨x, hx, hr2⟩ := threadSet_memA _ tp hr
+  rw [hr2]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y k hy => ?_, Or.inl rfl, fun _ x' hx' => ?_, id,
+    CtScKA.ofUpd (p := tp) rfl (fun _ _ e => absurd e.symm hc)⟩
+  · have ne : σ.curSc ≠ tp := fun e => by rw [e, hx] at hy; cases hy
+    exact ⟨y, by show Function.update σ.kheap tp _ σ.curSc = _; rw [Function.update_of_ne ne]; exact hy,
+      rfl, rfl, Or.inl rfl⟩
+  · change Function.update σ.kheap tp _ σ.curThread = _ at hx'
+    rw [Function.update_of_ne hc.symm] at hx'
+    exact ⟨x', hx', rfl⟩
 
 theorem setScTcb_rvA (tp p : ObjRef) : PresR (Rv'A tp) (setScObjRef (Z := Unit) scTcbUpdate p (some tp)) := by
-  intro σ r hr hn
+  intro σ r hr hn _
   unfold setScObjRef updateSchedContext at hr
   obtain ⟨y1, hy1, h⟩ := hr
   have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap p) σ).1 := hy1
@@ -313,7 +349,8 @@ theorem setScTcb_rvA (tp p : ObjRef) : PresR (Rv'A tp) (setScObjRef (Z := Unit) 
     | schedContext sc n =>
       obtain ⟨ko', hko, hr2⟩ := setObject_memA h
       rw [hr2]
-      refine ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun z k hz => ?_, Or.inl rfl, fun _ x' hx' => ?_⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun z k hz => ?_, Or.inl rfl, fun _ x' hx' => ?_, id,
+        CtScKA.ofUpd (p := p) rfl (fun x' e _ => by cases e)⟩
       · by_cases e : σ.curSc = p
         · rw [e, hk] at hz
           obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
@@ -332,10 +369,10 @@ theorem setScTcb_rvA (tp p : ObjRef) : PresR (Rv'A tp) (setScObjRef (Z := Unit) 
 theorem schedContextDonate_rvA (p tp : ObjRef) : PresR (Rv'A tp) (schedContextDonate (Z := Unit) p tp) := by
   unfold schedContextDonate getScObjRef
   refine PresR.bind (rv'_of ?_) fun o => PresR.bind (rv'_of ?_) fun _ =>
-    PresR.bind (setScTcb_rvA _ _) fun _ => rv'_of (rv_ofSk (threadSet_skA (tcbSchedContextUpdate fun _ => some p) (fun _ => rfl) _))
+    PresR.bind (setScTcb_rvA _ _) fun _ => setTcbSc_rvA _ _
   · rvres
-  · refine PresR.when (PresR.bind (PresR.assertOpt _) fun f => PresR.bind (tcbSchedAction_rvA _ _) fun _ =>
-      PresR.bind (tcbReleaseRemove_rvA _) fun _ => PresR.bind (rv_ofSk (threadSet_skA (tcbSchedContextUpdate fun _ => none) (fun _ => rfl) _)) fun _ =>
+  · refine PresR.when (PresR.bind (PresR.assertOpt _) fun f => PresR.bind (tcbSchedDequeue_rvA _) fun _ =>
+      PresR.bind (tcbReleaseRemove_rvA _) fun _ => PresR.bind (rv_ofSk (threadSet_skA (tcbSchedContextUpdate fun _ => none) (fun _ => rfl) (fun _ => Or.inr rfl) _)) fun _ =>
         testReschedule_rvA _)
 
 theorem replyRemove_rvA (c r : ObjRef) : PresR (Rv'A c) (replyRemove (Z := Unit) c r) := by
@@ -360,7 +397,7 @@ theorem replyRemove_rvA (c r : ObjRef) : PresR (Rv'A c) (replyRemove (Z := Unit)
         rv'_of (replyUnlinkTcb_rvA _ _)
 
 theorem finBodySpec_replyA {ct : ObjRef} {m : McState} :
-    FinBodySpecA fl4FinaliseCap .reply ct m (fun σ => CurScA σ ∧ RlsRunA σ) := by
+    FinBodySpecA fl4FinaliseCap .reply ct m (fun σ => CurScA σ ∧ RlsRunA σ ∧ SActA σ) := by
   intro c ac d σ x σ' _ hP hk hac hmem
   have ea : ∃ r b, ac = .replyCap r b := by
     cases c <;> simp [finKindA] at hk
@@ -418,8 +455,14 @@ theorem finBodySpec_replyA {ct : ObjRef} {m : McState} :
       dsimp only at es h2
       cases st with
       | blockedOnReply r' =>
-        refine replyRemove_rvA tp r' σ _ h2 (fun hm => ?_)
-        obtain ⟨z, hz, hr⟩ := hP.2 tp hm
+        refine replyRemove_rvA tp r' σ _ h2 (fun hm => ?_) (fun ec => ?_)
+        rotate_left
+        · obtain ⟨z, hz, hc⟩ := hP.2.2.f2
+          rw [← ec, hy] at hz
+          obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
+          rw [← es] at hc
+          rcases hc with h | h | h | h <;> cases h
+        obtain ⟨z, hz, hr⟩ := hP.2.1 tp hm
         rw [hy] at hz
         obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
         rw [← es] at hr; cases hr

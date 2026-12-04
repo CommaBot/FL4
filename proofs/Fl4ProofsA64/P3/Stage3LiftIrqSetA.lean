@@ -18,6 +18,7 @@ slot at its address), `hpn` (that CNode is not an IRQ node; `noIrq_of_cnRefA` at
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3ArmCnCopyA
 import Fl4ProofsA64.P3.Stage3DelBodyA
+import Fl4ProofsA64.P3.Stage3DelBodyLoopA
 import Fl4ProofsA64.P3.Stage3LiftBodyA
 open Aeneas Aeneas.Std Result
 
@@ -162,7 +163,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (j7 := fun s3 σ3 hs3 _ => (F s3 hs3 σ3 m).choose_spec.2.2.2.2)
   have hdec3 := hdecS s3 hs3
   obtain ⟨ac0, hg, hac⟩ := irqSlot_ntfnOrNullA J1 D1 hi
-  have hbody := deletingIrqHandler_bodyA hg hac hstep
+  have hbody := deletingIrqHandler_bodyA hg hac (irqSlot_qneA J1 D1 hi hg) hstep
   obtain ⟨x', hx', -, hset', -⟩ := J.restartMachA hsl hcov hext
   have e1 : stUpdA σ σ.curThread xt .restart = stUpdA σ σ.curThread x' .restart := by
     have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))
@@ -171,8 +172,8 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
   have hbody3 : DSkA (stUpdA σ σ.curThread x' .restart) σ3 ∨
       (DWkA (stUpdA σ σ.curThread x' .restart) σ3 ∧ σ3.schedulerAction = .chooseNewThread) := by
     rcases hbody with K | ⟨K, act⟩
-    · exact Or.inl (PreO.trans (R := DSkA) K (DSkA.ofBK hbk3 scF3))
-    · exact Or.inr ⟨PreO.trans (R := DWkA) K (DSkA.ofBK hbk3 scF3).toDWkA, hbk3.act.trans act⟩
+    · exact Or.inl (PreO.trans (R := DSkA) K (capInsert_skA _ _ _ σ2 _ hm3))
+    · exact Or.inr ⟨PreO.trans (R := DWkA) K (capInsert_skA _ _ _ σ2 _ hm3).toDWkA, hbk3.act.trans act⟩
   obtain ⟨B, hcur⟩ := Sched.BodyOKA.ofDel J hx' hbody3
   refine ⟨s3, a2, _, σ3, by rw [hcap]; exact hdec3, hset, ?_, hcur, A64RelS3.ofJ J3 B⟩
   show ((), σ3) ∈ (invokeIrqHandler (Z := Unit) (.setIRQHandler (BitVec.ofNat 13 irq.val)

@@ -16,12 +16,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Sched 
 
 noncomputable section
 
-/-- `FinBodySpecA` with a side condition that may read the cap. -/
-def FinBodySpecCA (Fn : FinFnA) (k : FinKindA) (ct : ObjRef) (m : McState)
-    (Pr : State Unit → capability.Cap → Prop) : Prop :=
-  ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
-    DelBodyInvA ct m σ → Pr σ c → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepA σ σ'
-
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
   {th : TypedHeapA} {OS : Set U64} {Fn : FinFnA} {W Wx : DelWA S A} {k : FinKindA}
@@ -46,7 +40,8 @@ end
 def IrqPrA (σ : State Unit) (c : capability.Cap) : Prop :=
   CurScA σ ∧ ∀ irq, c = .IrqHandler irq →
     ∃ ac0, getCap (Z := Unit) (σ.interruptIrqNode (BitVec.ofNat 13 irq.val), []) σ = ({(ac0, σ)}, False) ∧
-      (ac0 = .nullCap ∨ ∃ r b rs, ac0 = .notificationCap r b rs)
+      (ac0 = .nullCap ∨ ∃ r b rs, ac0 = .notificationCap r b rs) ∧
+      ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ
 
 /-- **`FinBodySpecCA` for an IRQ handler cap** (module docstring). -/
 theorem finBodySpec_irqA {ct : ObjRef} {m : McState} : FinBodySpecCA fl4FinaliseCap .irqHandler ct m IrqPrA := by
@@ -65,14 +60,14 @@ theorem finBodySpec_irqA {ct : ObjRef} {m : McState} : FinBodySpecCA fl4Finalise
   · obtain ⟨⟨u, σ1⟩, h1, h2⟩ := mem_bindA.1 hmem
     have e1 : σ' = σ1 := (Prod.mk.inj h2).2
     subst e1
-    obtain ⟨ac0, hg, hac0⟩ := hP.2 irq rfl
-    rcases deletingIrqHandler_bodyA hg hac0 h1 with K | ⟨K, act⟩
+    obtain ⟨ac0, hg, hac0, hq⟩ := hP.2 irq rfl
+    rcases deletingIrqHandler_bodyA hg hac0 hq h1 with K | ⟨K, act⟩
     · exact DelStepA.ofWk hP.1 K.toDWkA (Or.inl K)
     · exact DelStepA.ofWk hP.1 K (Or.inr act)
   · have e1 : σ' = σ := (Prod.mk.inj hmem).2
     subst e1
     exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y' _ hy => ⟨y', hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl rfl,
-      fun _ x hx => ⟨x, hx, rfl⟩⟩
+      fun _ x hx => ⟨x, hx, rfl⟩, id, CtScKA.refl _ _⟩
 
 end
 
