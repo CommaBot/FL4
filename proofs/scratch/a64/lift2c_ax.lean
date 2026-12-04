@@ -89,3 +89,7 @@ import Fl4ProofsA64.P3.Stage3RecvTmoPushFpA
 #print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockRA
 #print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockUnbA
 #print axioms Fl4ProofsA64.P3.JStage3A.bndOK_blockA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBlockAnyA
+#print axioms Fl4ProofsA64.P3.JStage3A.faultOK_tmoNoScA
+#print axioms Fl4ProofsA64.P3.JStage3A.tmoSelA
+#print axioms Fl4ProofsA64.P3.JStage3A.sndFaultSelA
