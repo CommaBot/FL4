@@ -7,7 +7,10 @@ record `JStage3A` holds after it.
   `untyped.retype.s1aTopRam`): the creation end `S1aRtIn`, `ArmQIVAt`, `HeapKsOff` and the `J7A` hook.
 * **`utDecode_recNoResetA`**: `utDecode_postA`'s proof with `utRt_j7RetA` and `utCreate_recA` at the one creation.
 
-Premises: those of `utDecode_postA`; [J] `UtRec6A` (temporary, until record edit #6). New theorems only.
+For an outcome `r` of the body the record holds at `utInvStA … r.2`, the outcome of `fl4InvokeUntypedA64` (the body
+followed by `vcpu::init` on new VCPUs; membership `UtInvVcA`, `P3/UtApRec6A`).
+
+Premises: those of `utDecode_postA`. New theorems only.
 -/
 import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P3.UtFullJ7A
@@ -57,7 +60,7 @@ theorem utRt_j7RetA (hA : P0.ArchTotal ar) {H : Heap} {Z : XSetsA}
             UtJ7SplitA st Z Z' (OS ∪ NewSl false nt us aligned win) s r.2.1 slot p sb nt us aligned win.val →
               J7A st (J7R2A st ar n) Z' H' (OS ∪ NewSl false nt us aligned win) r.2.1 σ' m' ⦄ := by
   obtain ⟨Pt, Ub0, vr0, pools, C0, K0, vc, frame, hic0, sched, apart, frub, alub, vcub, Pp, Tb, Hr, Te, Kt, Lv, Re, bits,
-    h, sep, kt, KLv, ktab, hik⟩ := J
+    h, sep, KLv, ktab, hik⟩ := J
   have vr := utAlUb_vrA vr0
   have C := utAlUb_colA C0
   have K := utAlUb_capA K0
@@ -84,7 +87,7 @@ theorem utRt_j7RetA (hA : P0.ArchTotal ar) {H : Heap} {Z : XSetsA}
       (UtArgs.zalA R.ty R.ext R.cap R.utv hU).1 a) ?_
     intro _ new x hx empty _
     exact new x hx ((kp.capA hx).trans empty)
-  refine WP.spec_mono (WP.spec_and (untyped.retype.s1aTopRam D P B hcap e hU hA Y vr pools C K al vc h sep kt a hNew
+  refine WP.spec_mono (WP.spec_and (untyped.retype.s1aTopRam D P B hcap e hU hA Y vr pools C K al vc h sep ktab a hNew
     hHH' hEx hHn hUe) fresh1) ?_
   rintro ⟨r, q, a'⟩ ⟨⟨Vn, Vc'', lo, hi, rt, arm, tab, hsub, h4, h5, h6, words, roots, paths, fresh, keep, init⟩, fr1⟩
   have E := rt.creation
@@ -98,7 +101,7 @@ theorem utRt_j7RetA (hA : P0.ArchTotal ar) {H : Heap} {Z : XSetsA}
   have tables := UtEnd.ptCapHG D P B hcap rt.creation rt.kept rt.window rt.reset h.pageTables h.footprint
   have R2 := rt.r2 h sep words tab roots paths fresh kinds after.sys.fr hic ks' tables
   refine ⟨Vn, lo, hi, rt, arm, ks', fun Z' σ' m' F => ?_⟩
-  exact utRt_j7MadeA rt vr C K al sched apart h sep kt (arm.2.2.2.2.2.2.1 pools) h5 h6 devs hic R2 rfl F
+  exact utRt_j7MadeA rt vr C K al sched apart h sep (arm.2.2.2.2.2.2.1 pools) h5 h6 devs hic R2 rfl F
     (utAlUb_frA frub) (fun b hb m => vcub b hb m.1) ktab hik words fr1
 
 end top
@@ -111,7 +114,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 set_option maxHeartbeats 4000000 in
 /-- **The decode-level top, no reset** (module docstring). -/
-theorem utDecode_recNoResetA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
+theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (sl : CslotPtr) (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
@@ -146,10 +149,10 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
             ∃ aligned nt usF dest off win : U64,
               UtArgs st s ex (cslotAddrA sl) p sb fi false false aligned nt usF dest off win ∧
               ∀ r ∈ (utRtBodyA sl base retypeBase t us slots false (stUpdA σ σ.curThread xT .restart)).1,
-                ∃ (H'' : Heap) (Z'' : XSetsA) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
+                UtInvVcA t retypeBase us slots r.2 ∧ ∃ (H'' : Heap) (Z'' : XSetsA) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
                     (stack'' : U64 → List U64) (κ'' : U64 → U64) (m'' : McState),
                   JStage3A st AR Z'' H'' OS'' U'' Ac' Pp'' Tb'' Lv ia ie N'' E'' Rp'' Bf stack'' κ'' n (J5A st)
-                    (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 r.2 m'' ∧
+                    (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 (utInvStA t retypeBase us slots r.2) m'' ∧
                   Z'' = utRecZA Z (cslotAddrA sl) nt usF aligned dest off win ∧
                   OS'' = OS ∪ NewSl false nt usF aligned win) res ⦄ := by
   have Je := J.toJEntA
@@ -238,17 +241,17 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
     exact fun g => absurd (hres.2 g) (by simp)
   -- a new `HighVSpace` window is in the kernel window: its untyped is ([J] `utWin`)
   have hkw : nt.val = 14 → 18446603336221196288 ≤ aligned.val := fun _ => by
-    have w := ((h6 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J).utWin _ hsO p sb fi hcap).1
+    have w := (J.utWin _ hsO p sb fi hcap).1
     have e : layout.PPTR_BASE.val = 18446603336221196288 := by simp [layout.PPTR_BASE]
     omega
   obtain ⟨H', hUe, hJ7⟩ := utRt_j7RetA hA J.sys D P RS.sym hcapF J.j7 J.ko hst a hU
   refine WP.spec_mono (WP.spec_and
-    (utCreate_recA hA h6 J J2 C X hcap hsrc hUe hb0 hal8 hpf hal2 (by rw [hks]; exact hP') hno hVP hKt hK0
+    (utCreate_recA hA J J2 C X hcap hsrc hUe hb0 hal8 hpf hal2 (by rw [hks]; exact hP') hno hVP hKt hK0
       hkw noch RS.vs (fun b hb hne => mem_wr_ne' sA hb hne.symm)) hJ7) fun res g => ?_
   obtain ⟨⟨hok, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
   refine ⟨_, _, _, _, _, rfl, hok, xT, hkT, aligned, nt, us, dest, off, win, hU, fun r hr => ?_⟩
-  obtain ⟨Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
-  exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl⟩
+  obtain ⟨vm, Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
+  exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl⟩
 
 end site2
 

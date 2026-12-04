@@ -13,7 +13,10 @@ The grown record: typed heap / ghost / sets `utRtZA` (new TCBs, SCs, VCPUs of ty
 new objects of types 3 / 2 / 6, reply stacks and SC cores empty / `0` at the new SCs.
 
 Hypotheses beyond the creation's facts: record edit #5's `nodeHi` / `coresAll` (supplied by projection from the
-creation-start record at `utCreate_recA`), and `uw` (`UtWinCapA`, [J] temporary until record edit #6, `P3/UtRec6A`).
+creation-start record at `utCreate_recA`), and `uw` (record edit #6's `utWin`, the same way).
+
+The record holds at the spec state after `fl4InvokeUntypedA64`'s `vcpu::init` step (`utInvStA`, membership
+`UtInvVcA`): a new VCPU's spec registers match FL4's words (`VcpuStateSnapA`) only there.
 
 No other named premise. New theorems only.
 -/
@@ -102,13 +105,13 @@ theorem utRt_recNoResetA
     -- record edit #5
     (nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat → σ2.interruptIrqNode i = irqNodeOfA (L.ksb s2) i)
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k) :
-    ∃ Ac', JStage3A st AR (utRecZA Z slot nt us aligned dest off win) H' (OS ∪ NewSl false nt us aligned win)
+    UtInvVcA t (specPtr aligned) us.val slots r.2 ∧ ∃ Ac', JStage3A st AR (utRecZA Z slot nt us aligned dest off win) H' (OS ∪ NewSl false nt us aligned win)
       (utUserA H' U) Ac' Pp (Tb ∪ UtSchedNewA nt us aligned win.val) Lv ia ie
       (N ∪ UtOfTyA 3 nt us aligned win.val) (Ep ∪ UtOfTyA 2 nt us aligned win.val)
       (Rp ∪ UtOfTyA 6 nt us aligned win.val) Bf
       (fun c => if c ∈ UtOfTyA 5 nt us aligned win.val then [] else stack c)
       (fun c => if c ∈ UtOfTyA 5 nt us aligned win.val then 0#u64 else κ c) n (J5A st)
-      (J7A st (J7R2A st ar nA)) q a' r.2 (utRtMA m (UtOfTyA 1 nt us aligned win.val)) := by
+      (J7A st (J7R2A st ar nA)) q a' (utInvStA t (specPtr aligned) us.val slots r.2) (utRtMA m (UtOfTyA 1 nt us aligned win.val)) := by
   have U := ER.creation
   have hx : slot ∈ OS := U.src
   have hn : nt.val < 15 := (objTypeOfA_some htt us.val).1
@@ -162,7 +165,13 @@ theorem utRt_recNoResetA
       obtain ⟨d, hd, e⟩ := hdstA j hj
       obtain ⟨q, e1, hq, -⟩ := hdst d hd
       exact ⟨d, ⟨q, e1, hq⟩, e⟩) hfree newNull hgrow hex arm.2.1 KI.spec (fun x e => (KSc.hdt x e).2.1)
-  exact utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5
+  have R6 := utRt_rec6A (G' := ⟨utGA slot (djA dest off) Z.G.chains win.val,
+      utPA slot (djA dest off) Z.G.par win.val⟩) (Cn := UtOfTyA 5 nt us aligned win.val)
+    J2 hx hc W h1 h2 hn hus Ec w newNull TW VW htt KI.spec
+  have vcS := utRt_vcSnapA J2 hx hc W h1 h2 hn hus w VW htt KI.spec
+  obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
+  rw [← eτ] at vcS
+  exact ⟨vmem, utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS⟩
 
 end
 

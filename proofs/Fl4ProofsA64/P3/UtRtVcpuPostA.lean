@@ -178,14 +178,14 @@ theorem utRt_vcpuPostA
   · obtain ⟨j, hj, rfl⟩ := h
     have o := newObj (by rw [et]; simp) j hj
     rw [et] at o
-    have z0 := VW j hj 0#u64 (Or.inl rfl)
+    have z0 := (VW j hj).1 0#u64 (Or.inl rfl)
     have e0 : wa (bjA aligned (zA nt.val us) j) 0#u64 = bjA aligned (zA nt.val us) j := by
       apply UScalar.eq_of_val_eq
       rw [wa_valP]
       have := (bjA aligned (zA nt.val us) j).hBounds
       simp at this ⊢
     rw [e0] at z0
-    exact ⟨z0, VW j hj 24#u64 (Or.inr rfl), _, o, rfl, rfl⟩
+    exact ⟨z0, (VW j hj).1 24#u64 (Or.inr rfl), _, o, rfl, rfl⟩
   · exact absurd h.1 (by omega)
   · exact absurd h.1 (by omega)
   · rcases back q _ (fun _ _ e => by cases e) h with k | ⟨-, gq, -⟩

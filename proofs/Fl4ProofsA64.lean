@@ -1767,5 +1767,8 @@ import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P1.S1aRtTopRst
 import Fl4ProofsA64.P3.UtRtRecRstA
 import Fl4ProofsA64.P3.UtDecRecRstA
-import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtApRec5A
+import Fl4ProofsA64.P3.UtRec6KeepA
+import Fl4ProofsA64.P3.UtVcInitA
+import Fl4ProofsA64.P3.UtApRec6A
+import Fl4ProofsA64.P3.UtVcTrA

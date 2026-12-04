@@ -789,6 +789,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
       deadR := fun q hq c hc' hs => ?_
       asid := utRtBody_asidA hr
       deadT := fun u hu => ?_
+      deadW := Sch.vcw
       frSplit := ⟨fun y => ∃ j < win.val, capA st s' y = newCapA nt.val (bjA aligned (zA nt.val us) j) us false,
         fun y hy hk => ?_, fun y z ⟨j, _, ey⟩ ⟨l, _, ez⟩ fy kz => ?_⟩
       devSplit := fun y hy q size rights mapped ept asid va h => ?_

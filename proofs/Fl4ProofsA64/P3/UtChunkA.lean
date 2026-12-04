@@ -331,7 +331,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       · exact Or.inr ⟨inOSx _ (Or.inr rfl), id⟩
   have hcap2 : ∀ y ∈ OS, y ≠ x → capA st s2 y = capA st s y := kc
   -- J7's words
-  obtain ⟨Pt, Ub, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab, hkl⟩ :=
+  obtain ⟨Pt, Ub, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, hkl⟩ :=
     J.j7
   have vsk : VsKeep st (L.ksb s) Pt s s2 := by
     intro b hb
@@ -547,7 +547,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
   have j72 : J7A st (J7R2A st ar nA) Z H OS s2 σ2 m := by
     refine ⟨Pt, Ub, ?_, ?_, ?_, capc2, ?_, ?_, hic2, fun q h => sched q (schedSub q h), ?_,
       kept (FrUbP Ub) (fun _ _ _ _ _ _ _ h => by cases h) frub, alub, vcub,
-      Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r22, kt2, ktab, hik2⟩
+      Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r22, kt2, hik2⟩
     · rw [hks]; exact vr
     · intro j
       have h0 := pool j
@@ -887,7 +887,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       sidle := sidle2
       setsInH := J.setsInH
       utIpc := J.utIpc
-      deadExt := utFi_deadExtA F hx J.deadExt H2 tv
+      deadExt := utFi_deadExtA F hx J.deadExt H2 tv fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl))
       specFree := utFi_specFreeA F J.specFree H2 hcdt hor hheap hlink horig
       utBlk := utFi_utBlkA F hx J.utBlk
       unmPt := unm
@@ -931,6 +931,34 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
           rcases was with g | ⟨_, _, _, _, _, _, g, -⟩ <;> cases g
         rw [capK _ (hsub _ isS) ne]
         exact was
+      utWin := fun u hu q b f e => by
+        by_cases h : u = x
+        · rw [h, hcx'] at e
+          obtain ⟨e1, e2, -, e4⟩ := capability.Cap.Untyped.inj e
+          rw [← e1, ← e2]
+          exact J.utWin x hx p sb _ (e4 ▸ hcx)
+        · rw [kc u hu h] at e
+          exact J.utWin u hu q b f e
+      vcBack := vcBack_keepA J.vcRun.vtcb (fun v hv => footN _ (.vcpu v v hv (Or.inl rfl))) tv J.vcBack
+      runBack := runBack_keepA J.vcRun.run
+        (fun t ht => footN _ (.tcb t _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+        (fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl))) J.runBack
+      vcSnap := J.vcSnap.keepA (fun v hv o ho h8 => by
+        have hH12 : H v = some (.other 12) := armc.vh v hv
+        have al := (vcw_notCapWA hH armc.vh J.vcOS hv ho h8).1
+        have hrf := hH.fits v _ hH12
+        simp only [show (HKind.other 12).bits = 12 from rfl, Nat.reducePow] at hrf
+        have ev : (wa v o).val = v.val + o.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+        refine hw.mem_eq al ?_
+        rintro (h | h)
+        · exact C.inObj (Or.inr (Or.inr (Or.inr ⟨_, hH12, rfl⟩))) (a := wa v o) (by omega)
+            (by simp only [show (HKind.other 12).bits = 12 from rfl, Nat.reducePow]; omega) h
+        · exact J.vcOS _ ⟨v, hv, o, ho, h8, rfl⟩ (inOSx _ h))
+        (fun v _ y hy => H2.back hy (fun _ _ e => by cases e))
+      vcOS := J.vcOS
+      userFr := fun y hy q size rights mapped ept asid va hc =>
+        H2.keep (J.userFr y hy q size rights mapped ept asid va ((same y hy _ rfl).1 hc)) (fun _ _ e => by cases e)
+      bfSpec := J.bfSpec
       schedValid := by
         have tcbs : ∀ q y, σ2.kheap q = some (.tcb y) → σ.kheap q = some (.tcb y) := by
           intro q y h

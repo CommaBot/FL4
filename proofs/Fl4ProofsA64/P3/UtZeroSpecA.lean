@@ -112,7 +112,9 @@ theorem utZeroSpec_stageA
     { J with
       j := JAtZAX_withUmA J.j um
       sidle := J.sidle.congr rfl rfl
-      schedValid := ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk⟩
+      schedValid := ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk, J.schedValid.rls⟩
+      vcSnap := ⟨J.vcSnap.snap⟩
+      bfSpec := fun bp h => J.bfSpec bp h.1
       tabInj := J.tabInj
       sr := J.sr.withUmA um
       scCov := J.scCov

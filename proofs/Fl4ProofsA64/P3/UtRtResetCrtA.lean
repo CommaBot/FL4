@@ -22,7 +22,6 @@ Premises:
 
 New theorems only.
 -/
-import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtRtResetPpA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.UtCrtResetA
@@ -62,7 +61,7 @@ set_option maxHeartbeats 4000000 in
 /-- **The decode of a retype that resets, to the end of the creation** (module docstring). -/
 theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA : P0.ArchTotal ar)
     (sact : SActA σ)
-    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (sl : CslotPtr) (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
     {Rp Nt Ud Acd : Set U64}
@@ -232,12 +231,12 @@ theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (h
       exact this
     have X' : UtCtxA st (dropZA (utDA p sb.val) Z).th s σ sl p sb fi false nt us dest off win t rd true fiv :=
       { X with cnode := ⟨dropThA_someA.2 ⟨destK, hdest⟩, hrd, hrd0, yc, rr, gs, g, yS', ycap⟩ }
-    obtain ⟨-, -, -, -, hth', -⟩ := utReset_startA h6 J D P hcapF he RS.sym othT0 othC0 hn sl hq hth rfl
+    obtain ⟨-, -, -, -, hth', -⟩ := utReset_startA J D P hcapF he RS.sym othT0 othC0 hn sl hq hth rfl
     have hUe := utEnd_resetA hA R J.sys.sysl.ly e a a3 hU eres hHH' hEx hHn
     rw [C0.heapB, C0.slotsB] at hUe
     exact utCreate_postA hA J3 C X' hcap ⟨qc, hq, hth'⟩ (WP.spec_mono hUe fun _ h => ⟨_, _, h⟩) hb0 hal8 hpf hal2
       (by rw [kb3]; exact hPd) hno hVP hKt hK0 hkw'
-  refine utRetype_resetPpA ar sl hq hth h6 Y hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb (hT0 y hkT) aligned nt us dest
+  refine utRetype_resetPpA ar sl hq hth Y hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb (hT0 y hkT) aligned nt us dest
     off win _ ?hnoop ?hsmall ?hbig ?hpre
   case hpre =>
     intro s3 a3 σ3 hm J3
@@ -278,7 +277,7 @@ theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (h
     have eO : OffR p.val (p.val + 2 ^ sb.val) OS = OS := by
       refine Set.ext fun z => ⟨fun h => h.1, fun h => ⟨h, ?_⟩⟩
       obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2,
-        kt, ktab, hkl⟩ := J2.j7
+        kt, hkl⟩ := J2.j7
       obtain ⟨-, q, k, hk, h1, h2, -, -⟩ := armc.case.slot z h
       have := offH q k hk
       have := Nat.two_pow_pos sb.val

@@ -9,7 +9,6 @@ Everything it needs beyond the record is in **`UtDropC`** (derived at the retype
 `SysL` / `EntryInvA` / queue drops, the two bridges between P1's removed-region form and `D`, and the closure facts "no
 retained object refers into `D`". None of `UtDropC` is derived in this module. `symL` is the named [J] `SymL`.
 -/
-import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtDropJ57A
 import Fl4ProofsA64.P3.UtDropVs2A
@@ -176,9 +175,8 @@ against `vcSym1`), and a retained VCPU's `RUN_CALLER` is retained (`vcSym2` and 
 `TS_RUNNING_VM`, and a thread that is not inactive is retained). -/
 theorem utDrop_vcRunA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) (h6 : UtRec6A st ar nA) :
+    (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
     VcRunA st (dropZA D Z).T (dropZA D Z).V s := by
-  have F6 := h6 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J
   -- a dropped object of the record is named by no cap
   have dead : ∀ (k : DKindA) (q : U64), (k = .tcb ∨ k = .vcpu) → specPtr q ∈ D → DeadA st OS k s q := by
     intro k q hk hD u hu hn
@@ -240,15 +238,15 @@ theorem utDrop_vcRunA
     · exact Or.inl hw
     refine Or.inr ⟨mem, fun hD => ?_⟩
     have z := J.deadExt.tvcpu _ mem (dead .tcb _ (Or.inl rfl) hD)
-    rw [F6.vcBack v hv.1 hw] at z
+    rw [J.vcBack v hv.1 hw] at z
     exact ne0_of_heap h0 (vh v hv.1) z
   · rcases J.vcRun.run t ht.1 with e | mem
     · exact Or.inl e
     by_cases hw : L.mem s (runVcpuA t) = 0#u64
     · exact Or.inl hw
     refine Or.inr ⟨mem, fun hD => ?_⟩
-    have z := F6.vcDeadRun _ mem (dead .vcpu _ (Or.inr rfl) hD)
-    rw [F6.runBack t ht.1 hw] at z
+    have z := J.deadExt.vcDeadRun _ mem (dead .vcpu _ (Or.inr rfl) hD)
+    rw [J.runBack t ht.1 hw] at z
     have hT : H t = some .tcb := by
       have : t ∈ H.tcbs := by rw [J.tcbs]; exact ht.1
       exact this
@@ -338,7 +336,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
     (hsys : SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
       SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s)
-    (h6 : UtRec6A st ar nA) :
+    :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
         (dropMA D m) ∧
@@ -461,7 +459,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       zombieNoVcpu := fun u hu => J.zombieNoVcpu u hu.1
       scCpu := fun c hc => J.scCpu c hc.1
       scNZ := fun c hc => J.scNZ c hc.1
-      vcRun := utDrop_vcRunA J C h6
+      vcRun := utDrop_vcRunA J C
       heapWin := fun q k h => J.heapWin q k (dropHA_someA.1 h).2
       coresAll := J.coresAll
       ptCapIn := fun y hy q asid va hc => by
@@ -491,14 +489,28 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       schedValid := by
         have act : ∀ q, q ∉ D → ScActiveAtA σ q → ScActiveAtA (detype D σ) q := fun q h ⟨y, k, e, g⟩ =>
           ⟨y, k, by rw [detype_keptA σ h]; exact e, g⟩
-        refine ⟨fun d q t hm => ?_, fun e1 e2 => ?_, fun t x sc e1 e2 e3 => ?_⟩
+        refine ⟨fun d q t hm => ?_, fun e1 e2 => ?_, fun t x sc e1 e2 e3 => ?_, fun t hm => ?_⟩
         · have tD := C.spec.rq d q t hm
           obtain ⟨⟨x, sc, e, es, g⟩, nr⟩ := J.schedValid.rq d q t hm
           exact ⟨⟨x, sc, by rw [detype_keptA σ tD]; exact e, es, act _ (C.spec.tcbSc t x sc tD e es) g⟩, nr⟩
-        · obtain ⟨g, nr⟩ := J.schedValid.act e1 e2
-          exact ⟨act _ C.curSc g, nr⟩
+        · obtain ⟨⟨x, sc, e, es, g⟩, nr⟩ := J.schedValid.act e1 e2
+          exact ⟨⟨x, sc, (detype_keptA σ C.curThread).trans e, es,
+            act _ (C.spec.tcbSc _ x sc C.curThread e es) g⟩, nr⟩
         · obtain ⟨tD, e⟩ := detype_someA.1 e1
           exact act _ (C.spec.tcbSc t x sc tD e e3) (J.schedValid.blk t x sc e e2 e3)
+        · have tD := C.spec.rls t hm
+          obtain ⟨x, sc, e, es, g⟩ := J.schedValid.rls t hm
+          exact ⟨x, sc, by rw [detype_keptA σ tD]; exact e, es, act _ (C.spec.tcbSc t x sc tD e es) g⟩
+      utWin := fun u hu => J.utWin u hu.1
+      vcBack := fun v hv h => J.vcBack v hv.1 h
+      runBack := fun t ht h => J.runBack t ht.1 h
+      vcSnap := ⟨fun v hv x hx => J.vcSnap.snap v hv.1 x (detype_someA.1 hx).2⟩
+      vcOS := fun b ⟨v, hv, r⟩ ⟨y, hy, g⟩ => J.vcOS b ⟨v, hv.1, r⟩ ⟨y, hy.1, g⟩
+      userFr := fun y hy p size rights mapped ept asid va hc => by
+        obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
+        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights mapped ept asid va hc bits hbits)).1
+        exact (detype_keptA σ kp).trans (J.userFr y hy.1 p size rights mapped ept asid va hc)
+      bfSpec := fun bp h => J.bfSpec bp h.1
       vcSym1 := fun t ht h => J.vcSym1 t ht.1 h
       runVcpu := fun t ht h => J.runVcpu t ht.1 h
       vcSym2 := fun v hv h => J.vcSym2 v hv.1 h
@@ -538,7 +550,8 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
         { vcpu := hde.1
           reply := hde.2
           asid := utDrop_deadAsidA J.deadExt.asid C.asidPools C.dead
-          tvcpu := utDrop_deadTVcpuA J.deadExt.tvcpu C.dead }
+          tvcpu := utDrop_deadTVcpuA J.deadExt.tvcpu C.dead
+          vcDeadRun := fun v hv hd => J.deadExt.vcDeadRun v hv.1 (C.dead _ v hv.2 hd) }
       specFree := utDrop_specFreeA J.specFree
       utBlk := utDrop_utBlkA J.utBlk
       unmPt := utDrop_unmPtA J.unmPt C.unmObj
@@ -580,7 +593,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
 
 /-- **The top drop of a RAM untyped** (module docstring). -/
 theorem utDrop_topA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
-    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a (detype D σ)
@@ -588,7 +601,7 @@ theorem utDrop_topA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       SymL st (dropHA D H) Z.Cs s := by
   obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place
   have hsys := utDrop_syslA P C.blk J.sys.sysl C.symL C.dropOK C.run hcx hnd C.fiLe C.utZero
-  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩ h6
+  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩
 
 end
 

@@ -1,10 +1,9 @@
 /-
 P3 (aarch64, A64-P3 Untyped, full-record post): **`J7A` after a creation**, for every object type (`HighVSpace` with
-`KTab`).
+`KTab` [P]).
 
 The page-table set of the new `J7A` is A64 P1's `s1aRtPt`: the old pages off the creation's hole plus the new table
-pages (`UtSchedNewA`, `utRtPt_memA`). `S1aR2` at it is P1's `S1aRtIn.r2`; `KTab` holds at the new level function
-(a kernel table is off the hole); `VrOK` is proved word by word: an old word's object survives off the hole, a new
+pages (`UtSchedNewA`, `utRtPt_memA`). `S1aR2` at it is P1's `S1aRtIn.r2`; `VrOK` is proved word by word: an old word's object survives off the hole, a new
 word lies in the creation window.
 
 * `UtOffRgA`: at a childless source (the reset's case) `x`'s page is off the source's region.
@@ -219,7 +218,7 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
     (C : S1aArmCol st H Cs OS Z.V Ub s) (K : S1aCapCol st H OS Ub s) (al : ∀ b ∈ Ub, Aligned b)
     (sched : ∀ x, SchedPageA st Z OS s x → x ∈ Pt)
     (apart : ∀ b, VcW Z.V b → ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b)
-    (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (kt : KTab ar Kt Lv)
+    (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s)
     (pools : PoolNamed st (s1aRtSlots OS1 dev nt us aligned win) q)
     (C' : S1aArmCol st H' Cs (s1aRtSlots OS1 dev nt us aligned win) Vc'' Ub q)
     (K' : S1aCapCol st H' (s1aRtSlots OS1 dev nt us aligned win) Ub q)
@@ -510,17 +509,6 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
         exact Or.inr (Or.inl ⟨a, Or.inr (b ▸ e)⟩)
       · obtain ⟨a, b⟩ := c4 _ _ _ c
         exact Or.inr (Or.inr ⟨a, Or.inr (b ▸ e)⟩)
-  have kt' : KTab ar Kt (s1aRtLv Lv aligned nt us win) := by
-    refine ⟨fun a i e hi' he h3 => ?_⟩
-    obtain ⟨m, lv⟩ := kt.l0 a i e hi' he h3
-    refine ⟨m, ?_⟩
-    have out := (E.kernel sep m (h.kernelTables.2 _ m)).2
-    unfold s1aRtLv
-    rw [ite_eq_right, lv]
-    intro new
-    obtain ⟨z, -, h13, -, -, -, -, low, high⟩ := E.newT (Or.inr (Or.inr (Or.inr rfl))) new
-    have wide : (2 : Nat) ^ z = 8192 := by rw [h13 rfl]; norm_num
-    omega
   have sep' : S1aKtUt st (s1aRtSlots OS1 dev nt us aligned win) Kt q :=
     E.creation.s1aKtUt E.kept E.sys.ly.ksw E.sourceCap sep
   -- the grown user words
@@ -615,7 +603,7 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
   have hiK' : S1aHiK st (s1aRtSlots OS1 dev nt us aligned win) Kt KLv q :=
     E.hiK h hik words init1 (Kt1.sub ktab)
   exact ⟨_, _, vr', pools, C'', K'', F.vcc, devs, hic, sched', apart', frub', al', vcub',
-    _, _, _, _, _, _, _, _, R2, sep', kt', KLv, ktab, hiK'⟩
+    _, _, _, _, _, _, _, _, R2, sep', KLv, ktab, hiK'⟩
 
 /-- **The split for the assembly's sets** (`utRtZA` over old sets `Z0` inside `Z`; module docstring). `vc0`: the
 caps at the decode's start name VCPUs of `Z0`. -/
@@ -682,7 +670,7 @@ theorem utRt_j7TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
               UtJ7SplitA st Z Z' OS' s q slot p sb nt us aligned win.val →
                 J7A st (J7R2A st ar n) Z' H' OS' q σ' m') ⦄ := by
   obtain ⟨Pt, Ub0, vr0, pools, C0, K0, vc, frame, hic0, sched, apart, frub, alub, vcub, Pp, Tb, Hr, Te, Kt, Lv, Re, bits,
-    h, sep, kt, KLv, ktab, hik⟩ := J
+    h, sep, KLv, ktab, hik⟩ := J
   have vr := utAlUb_vrA vr0
   have C := utAlUb_colA C0
   have K := utAlUb_capA K0
@@ -705,7 +693,7 @@ theorem utRt_j7TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
     (WP.spec_and (untyped.decode.keepOwnedVsWords hA D P B hcap hfm vr sep a lbl len buf)
       (WP.spec_and (untyped.decode.tabK hA D P B hcap hfm vr a lbl len buf)
         (WP.spec_and (untyped.decode.keepActivePaths hA D P B hcap hfm vr h sep a lbl len buf)
-          (WP.spec_and (untyped.decode.newHighInit hA kt D P B hcap hfm a lbl len buf)
+          (WP.spec_and (untyped.decode.newHighInit hA ktab D P B hcap hfm a lbl len buf)
             (WP.spec_and (untyped.decode.keepOldHi hA D P B hcap hfm vr h.footprint
               (show HvPt st Pt OS s from fun y hy t mp asid cap =>
                 h.highFootprint ⟨t, h.highRoots ▸ ⟨y, hy, mp, asid, cap⟩, Or.inl rfl⟩)
@@ -726,7 +714,7 @@ theorem utRt_j7TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
     have tab : TabKeep st s q := TabKeep.ofW vr writes fun _ h => h
     have tables := UtEnd.ptCapHG D P B hcap rt.creation rt.kept rt.window rt.reset h.pageTables h.footprint
     have R2 := rt.r2 h sep words tab roots paths fresh kinds after.sys.fr (hic keep) ks' tables
-    exact utRt_j7MadeA rt vr C K al sched apart h sep kt (h1.2.2.2.2.2.2.1 pools) h5 h6 devs (hic keep) R2 rfl F
+    exact utRt_j7MadeA rt vr C K al sched apart h sep (h1.2.2.2.2.2.2.1 pools) h5 h6 devs (hic keep) R2 rfl F
       (utAlUb_frA frub) (fun b hb m => vcub b hb m.1) ktab hik words fresh1
 
 end top

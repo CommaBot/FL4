@@ -12,6 +12,7 @@ Named premises:
 
 New theorems only.
 -/
+import Fl4ProofsA64.P3.UtRec6KeepA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtRstReadyA
@@ -79,7 +80,20 @@ theorem JStage3A.of_workUnitsA
   have T := (J.toTA sact noSwitch).workUnitsA hvw v
   rw [← ewu] at T
   have X := utTA_extraA J T.1 rfl
+  have K6 := utRec6_keepA J (s' := L.wr s wu v) (σ' := σ) (fun u hu => T.2.capA hu) rfl
+    (fun u hu o ho h8 => by
+      obtain ⟨-, -, al, -, ap⟩ := utVc_wordA J hu ho h8
+      refine memk _ al (fun e => ap layout.ks.WORK_UNITS (by rw [e40]; omega) ?_)
+      rw [← ewu, e])
+    (fun t ht K hK => by
+      have k : K.val < 4096 ∧ K.val % 8 = 0 := by rcases hK with rfl | rfl <;> simp
+      obtain ⟨al, out⟩ := utT_wordA J ht k.1 k.2
+      refine memk _ al (fun e => ?_)
+      rw [e, wv] at out
+      omega)
   refine ⟨T.1.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
+    (utWin := K6.1) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
+    (userFr := K6.2.2.2.2) (bfSpec := J.bfSpec)
     (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((T.2.capA (J.j5.2.1 y hy)).symm.trans h))
     (symL := Y2)
     (fhOK := fun t ht => by

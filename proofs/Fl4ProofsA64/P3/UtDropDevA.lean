@@ -14,7 +14,6 @@ Named premises:
 * [S] `othT`, `othC`: another core's current thread and current SC are not in the region. (They also follow from
   `devOff`; kept in the RAM drop's shape.)
 -/
-import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtDropCA
 import Fl4ProofsA64.P1.MdbRtBlk
 open Aeneas Aeneas.Std Result
@@ -147,7 +146,7 @@ theorem utDrop_devIdA
   have SP : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
     intro y hy
     obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2,
-      kt, ktab, hkl⟩ := J.j7
+      kt, hkl⟩ := J.j7
     obtain ⟨-, q, k, hq, h1, h2, -, -⟩ := armc.case.slot y hy
     have o := dO.obj x hx p sb fi hcx q _ (Or.inr (Or.inr (Or.inr ⟨k, hq, rfl⟩)))
     have := Nat.two_pow_pos sb.val
@@ -168,7 +167,7 @@ theorem utDrop_devIdA
 /-- **The drop of a childless device untyped** (module docstring): the record is unchanged on `Z`, `H`, `OS` and
 holds after the spec's detype. -/
 theorem utDrop_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
-    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -205,7 +204,7 @@ theorem utDrop_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s := by
     rw [eHd, eO]
     exact ⟨J.sys.sysl, symL⟩
-  have top := utDrop_genA J C hsys h6
+  have top := utDrop_genA J C hsys
   rw [eZ, eH, eOS, eN, eE, eRp, ePp] at top
   exact top
 

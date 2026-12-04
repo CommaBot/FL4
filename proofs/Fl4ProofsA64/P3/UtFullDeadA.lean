@@ -29,10 +29,13 @@ theorem utRt_deadExtA {Z Z' : XSetsA} {OS OS' Rp Rp' : Set U64} {stack stack' : 
     (hA : σ'.archState.armAsidTable = σ.archState.armAsidTable)
     -- old threads keep their VCPU word; new ones have none
     (hT : ∀ t ∈ Z'.T, (t ∈ Z.T ∧ L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∨
-      L.mem s' (wa t 3664#u64) = 0#u64) :
+      L.mem s' (wa t 3664#u64) = 0#u64)
+    -- old VCPUs keep their run-caller word; new ones have none
+    (hW : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) ∨
+      L.mem s' (wa v 24#u64) = 0#u64) :
     DeadExtA st Z' OS' Rp' stack' s' σ' := by
   refine ⟨fun v hv d y e => ?_, fun r hr d c hc g => ?_, fun i q e d => ?_,
-    utRt_tvcpuA h.tvcpu (fun t _ => mono .tcb t) hT⟩
+    utRt_tvcpuA h.tvcpu (fun t _ => mono .tcb t) hT, fun v hv d => ?_⟩
   · rcases hV v hv with ⟨old, k⟩ | k
     · exact h.vcpu v old (mono _ _ d) y (k.symm.trans e)
     · exact k y e
@@ -40,6 +43,9 @@ theorem utRt_deadExtA {Z Z' : XSetsA} {OS OS' Rp Rp' : Set U64} {stack stack' : 
     exact h.reply r old (mono _ _ d) c oc os
   · rw [hA] at e
     exact h.asid i q e (mono _ _ d)
+  · rcases hW v hv with ⟨old, k⟩ | k
+    · rw [k]; exact h.vcDeadRun v old (mono _ _ d)
+    · exact k
 
 /-- `bufOff`: no new buffer words. `hbw`: a tracked buffer word is off every new `OS` slot, VSpace word, table page
 and VCPU (the buffers lie in old frames, off the creation's window). -/

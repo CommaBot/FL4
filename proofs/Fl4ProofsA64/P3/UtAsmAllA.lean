@@ -10,6 +10,7 @@ records share every set; the grown record's IPC sets, reply stacks and SC cores 
 
 No named premise. New theorems only.
 -/
+import Fl4ProofsA64.P3.UtApRec6A
 import Fl4ProofsA64.P3.UtApRec5A
 import Fl4ProofsA64.P3.UtAsmCapsA
 import Fl4ProofsA64.P3.UtAsmSpecA
@@ -50,10 +51,13 @@ theorem utRt_asmAllA
     (hth : th' = Z'.th)
     (K : JAtZAX (L := L) AR Z' s' a' σ' m')
     (j5 : J5A st Z' H' OS' s' σ' m')
-    (R5 : UtRec5OutA st Z' H' s' σ') :
+    (R5 : UtRec5OutA st Z' H' s' σ')
+    -- the spec's `vcpu::init` step and the record-edit-#6 fields
+    {τ : State Unit} (Hτ : UtVcStepA σ' τ) (R6 : UtRec6OutA st Z' OS' s' σ')
+    (vcS : VcpuStateSnapA Z'.V (L.mem s') τ) :
     ∃ Ac', JStage3A st AR Z' H' OS' U' Ac' Pp Tb' Lv' ia ie (N ∪ Nn) (E ∪ En) (Rp ∪ Rn) Bf
       (fun c => if c ∈ Cn then [] else stack c) (fun c => if c ∈ Cn then 0#u64 else κ c) n (J5A st)
-      (J7A st (J7R2A st ar nA)) s' a' σ' m' := by
+      (J7A st (J7R2A st ar nA)) s' a' τ m' := by
   obtain ⟨Ac', SO⟩ := utRt_asmSysA Jd KS
   have CO := utRt_asmCapsA J IC
   have SpO := utRt_asmSpecA J IC KSp
@@ -64,7 +68,7 @@ theorem utRt_asmAllA
   refine ⟨Ac', ?_⟩
   exact
     { sys := SO.sys
-      j := K
+      j := utVc_jatA Hτ K
       tcbs := SO.tcbs
       scs := SO.scs
       sq := SO.sq
@@ -73,51 +77,51 @@ theorem utRt_asmAllA
       s1 := SO.s1
       ko := SO.ko
       ptH := HO.ptH
-      tabInj := SpO.tabInj
+      tabInj := by rw [Hτ.arch]; exact SpO.tabInj
       poolOff := SO.poolOff
       objAlloc := CO.objAlloc
       idleAnchor := CO.idleAnchor
       vsVc := HO.vsVc
-      sr := ScO.sr
-      scCov := IO.scCov
-      scSize := HO.scSize
-      ep := IO.ep
-      ntfn := IO.ntfn
-      reply := IO.reply
-      bufCover := IO.bufCover
+      sr := utVc_schedSRA Hτ ScO.sr
+      scCov := utVc_scCovA Hτ IO.scCov
+      scSize := utVc_scSizeA Hτ HO.scSize
+      ep := utVc_epA Hτ IO.ep IO.iplaced.e
+      ntfn := utVc_ntfnA Hτ IO.ntfn IO.iplaced.n
+      reply := utVc_replyA Hτ IO.reply
+      bufCover := utVc_bufCoverA Hτ IO.bufCover
       bufNative := IO.bufNative
       iplaced := IO.iplaced
       ipcPlace := IO.ipcPlace
-      idleNoFault := IO.idleNoFault
-      mcp := IO.mcp
-      yieldRel := IO.yieldRel
-      sinv := IO.sinv
+      idleNoFault := utVc_idleNoFaultA Hτ IO.idleNoFault
+      mcp := utVc_mcpA Hτ IO.mcp
+      yieldRel := utVc_yieldA Hτ IO.yieldRel
+      sinv := utVc_sinvA Hτ IO.sinv
       setsInH := HO.setsInH
       utIpc := HO.utIpc
       ipcTh := IO.ipcTh
-      deadExt := HO.deadExt
-      specFree := SpO.specFree
+      deadExt := utVc_deadExtA Hτ HO.deadExt
+      specFree := utVc_specFreeA Hτ SpO.specFree
       utBlk := CO.utBlk
-      unmPt := HO.unmPt
+      unmPt := utVc_unmPtA Hτ HO.unmPt
       tabS1 := HO.tabS1
       tabExt := HO.tabExt
-      specZero := SpO.specZero
-      origLive := SpO.origLive
-      nullOrig := SpO.nullOrig
+      specZero := utVc_specZeroA Hτ SpO.specZero
+      origLive := utVc_origLiveA Hτ SpO.origLive
+      nullOrig := utVc_nullOrigA Hτ SpO.nullOrig
       thPos := HO.thPos
       frBase := HO.frBase
-      devFr := HO.devFr
-      finCov := SpO.finCov
+      devFr := utVc_devFrA Hτ HO.devFr
+      finCov := utVc_finCovA Hτ SpO.finCov
       idleAll := SpO.idleAll
       ipcHeapCov := IO.ipcHeapCov
       zombieNoVcpu := CO.zombieNoVcpu
       zombieTcb := CO.zombieTcb
       bufOff := HO.bufOff
       vsOk := SO.vsOk
-      bufAl := IO.bufAl
+      bufAl := utVc_bufAlA Hτ IO.bufAl
       zombieBnd := CO.zombieBnd
       devUtOff := CO.devUtOff
-      sidle := ScO.sidle
+      sidle := utVc_sidleA Hτ ScO.sidle
       capTy := CO.capTy
       scCpu := ScO.scCpu
       scNZ := ScO.scNZ
@@ -125,14 +129,21 @@ theorem utRt_asmAllA
       vcSym1 := ScO.vcSym1
       runVcpu := ScO.runVcpu
       vcSym2 := ScO.vcSym2
-      blkQ := blk
+      blkQ := utVc_blkQA Hτ blk
       heapWin := R5.heapWin
       coresAll := R5.coresAll
       ptCapIn := R5.ptCapIn
       symL := R5.symL
       fhOK := R5.fhOK
       zwf := R5.zwf
-      schedValid := R5.schedValid
+      schedValid := utVc_schedValidA Hτ R5.schedValid
+      utWin := R6.utWin
+      vcBack := R6.vcBack
+      runBack := R6.runBack
+      vcSnap := vcS
+      vcOS := R6.vcOS
+      userFr := utVc_userFrA Hτ R6.userFr
+      bfSpec := J.bfSpec
       j5 := j5
       j7 := SO.j7 }
 

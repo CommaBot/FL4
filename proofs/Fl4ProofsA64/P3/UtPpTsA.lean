@@ -15,6 +15,7 @@ Named premises:
 
 New theorems only.
 -/
+import Fl4ProofsA64.P3.UtRec6KeepA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtRstReadyA
@@ -208,7 +209,17 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
   have sv : SchedValidA τ := J.schedValid.congr SSm.rq SSm.rls (by rw [eτ']; rfl) SSm.cur SSm.idle SSm.csc
     (fun q y k h => by rw [kh]; exact h) (fun t y h => ⟨y, by rw [kh]; exact h, rfl⟩)
     (fun t y h => ⟨y, by rw [← kh]; exact h, rfl, rfl⟩)
+  have K6 := utRec6_keepA J (s' := s') (σ' := τ) (fun u hu => osk.capA hu) kh
+    (fun v hv o ho h8 => by
+      obtain ⟨-, -, al, out, -⟩ := utVc_wordA J hv ho h8
+      refine offW _ al (fun h => ?_)
+      have := inKs _ h
+      omega)
+    (fun t ht K hK => by
+      rcases hK with rfl | rfl <;> exact tK t ht _ (by simp) (by simp))
   have J2 := JT.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
+    (utWin := K6.1) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
+    (userFr := K6.2.2.2.2) (bfSpec := J.bfSpec)
     (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((osk.capA (J.j5.2.1 y hy)).symm.trans h))
     (symL := Y2)
     (fhOK := fun t ht => by

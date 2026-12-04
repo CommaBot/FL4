@@ -13,7 +13,6 @@ Named premises:
 * [S] `othT`, `othC`: another core's current thread and current SC are not in the region.
 * [P] `hPost`: the spec's `arch_post_reset_untyped` has the no-change outcome.
 -/
-import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtDropDevA
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtSbufA
@@ -123,7 +122,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 2000000 in
 /-- **The reset of a used childless device untyped** (module docstring). -/
 theorem utReset_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
-    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi x : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -165,7 +164,7 @@ theorem utReset_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
   -- the drop
   obtain ⟨-, -, -, -, eO, -, -, -, -⟩ := utDrop_devIdA J hx hcx hsb hpfit hsp
   have G := utDropG_devA J Dp P hcap he othT othC hn
-  obtain ⟨J1, -⟩ := utDrop_devA h6 J Dp P hcap he symL othT othC hn
+  obtain ⟨J1, -⟩ := utDrop_devA J Dp P hcap he symL othT othC hn
   have hslots : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
     intro y hy
     have h : y ∈ OffR p.val (p.val + 2 ^ sb.val) OS := by rw [eO]; exact hy

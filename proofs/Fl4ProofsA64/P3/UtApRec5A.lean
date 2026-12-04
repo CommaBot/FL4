@@ -14,7 +14,6 @@ Premises: [J] `UtWinCapA`. New definitions and theorems only.
 import Fl4ProofsA64.P3.UtApCaps2A
 import Fl4ProofsA64.P3.UtApIpcA
 import Fl4ProofsA64.P3.Stage3J5A
-import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.Stage3Rec5A
 
 open Aeneas Aeneas.Std Result
@@ -196,19 +195,22 @@ theorem utRt_rec5A
     have keep : ∀ q ko, σ.kheap q = some ko → (∀ r cs, ko ≠ .cnode r cs) → σ'.kheap q = some ko := O.keep
     have act : ∀ q, ScActiveAtA σ q → ScActiveAtA σ' q := fun q ⟨y, k, e, g⟩ =>
       ⟨y, k, keep q _ e (fun _ _ h => by cases h), g⟩
-    refine ⟨fun dm pr t hm => ?_, fun e1 e2 => ?_, fun t x sc e1 e2 e3 => ?_⟩
+    refine ⟨fun dm pr t hm => ?_, fun e1 e2 => ?_, fun t x sc e1 e2 e3 => ?_, fun t hm => ?_⟩
     · rw [O.glob.rq] at hm
       obtain ⟨⟨x, sc, e, es, g⟩, nr⟩ := J.schedValid.rq dm pr t hm
       exact ⟨⟨x, sc, keep t _ e (fun _ _ h => by cases h), es, act _ g⟩, by rw [O.glob.rls]; exact nr⟩
     · rw [O.glob.act] at e1
       rw [O.glob.cur, O.glob.idle] at e2
-      obtain ⟨g, nr⟩ := J.schedValid.act e1 e2
-      rw [O.glob.csc, O.glob.cur, O.glob.rls]
-      exact ⟨act _ g, nr⟩
+      obtain ⟨⟨x, sc, e, es, g⟩, nr⟩ := J.schedValid.act e1 e2
+      rw [O.glob.cur, O.glob.rls]
+      exact ⟨⟨x, sc, keep _ _ e (fun _ _ h => by cases h), es, act _ g⟩, nr⟩
     · rcases O.back t _ e1 (fun _ _ h => by cases h) with old | ⟨-, e⟩
       · exact act _ (J.schedValid.blk t x sc old e2 e3)
       · rw [hdi x e.symm] at e2
         cases e2
+    · rw [O.glob.rls] at hm
+      obtain ⟨x, sc, e, es, g⟩ := J.schedValid.rls t hm
+      exact ⟨x, sc, keep t _ e (fun _ _ h => by cases h), es, act _ g⟩
 
 end
 

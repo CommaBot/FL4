@@ -91,6 +91,7 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
   deadT : ∀ t ∈ Z'.T, (t ∈ Z.T ∧ L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∨
     L.mem s' (wa t 3664#u64) = 0#u64
+  deadW : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) ∨ L.mem s' (wa v 24#u64) = 0#u64
   /- frame caps: the new ones lie in the source's free part -/
   frSplit : ∃ New : U64 → Prop,
     (∀ y ∈ OS', isFrA (capA st s' y) = true ∨ RngKeyA (capA st s' y) →
@@ -146,7 +147,7 @@ theorem utRt_asmHeapA
       ptH := utRt_ptHA J.ptH I.heap K.ptNew
       setsInH := utRt_setsInHA J.setsInH I.heap K.pagesNew K.rootsNew
       bufOff := utRt_bufOffA J.bufOff K.bufOs K.bufVs K.bufPg K.bufVc
-      deadExt := utRt_deadExtA J.deadExt mono K.deadV K.deadR K.asid K.deadT
+      deadExt := utRt_deadExtA J.deadExt mono K.deadV K.deadR K.asid K.deadT K.deadW
       utIpc := utRt_ipcHeapA J.utIpc I.heap (fun q h => h.imp id (K.heapN q)) (fun q h => h.imp id (K.heapE q))
         (fun q h => h.imp id (K.heapR q))
       scSize := utRt_scSizeA (C := Z.C) (m := m') (σ := σ) (H := H)

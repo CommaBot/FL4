@@ -10,8 +10,7 @@ restart state), whose record is over its own sets `Z0` / heap `H1` / slots `OS1`
   A64 P1 creation end at the decode's parameters (`S1aRtIn` with `ArmQIVAt`, `HeapKsOff` and the `J7A` hook) the whole
   record `JStage3A` holds at the grown heap, slots and sets (`utCreate_recA` over the creation-start sets).
 
-Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`), and [J] `UtRec6A` (temporary, until
-record edit #6). New theorems only.
+Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`). New theorems only.
 -/
 import Fl4ProofsA64.P3.UtApRstA
 import Fl4ProofsA64.P3.UtRtRecTopA
@@ -125,13 +124,13 @@ theorem utRt_recRstA
     -- record edit #5
     (nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat → σ3.interruptIrqNode i = irqNodeOfA (L.ksb s3) i)
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z0.Cs, c.val = k) :
-    ∃ Ac', JStage3A st AR (utRecZA Z0 slot nt us aligned dest off win) H' (s1aRtSlots OS1 false nt us aligned win)
+    UtInvVcA t (specPtr aligned) us.val slots r.2 ∧ ∃ Ac', JStage3A st AR (utRecZA Z0 slot nt us aligned dest off win) H' (s1aRtSlots OS1 false nt us aligned win)
       (utUserA H' U) Ac' Pp0 (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0 ia ie
       (N1 ∪ UtOfTyA 3 nt us aligned win.val) (E1 ∪ UtOfTyA 2 nt us aligned win.val)
       (Rp1 ∪ UtOfTyA 6 nt us aligned win.val) Bf1
       (fun c => if c ∈ UtOfTyA 5 nt us aligned win.val then [] else stack1 c)
       (fun c => if c ∈ UtOfTyA 5 nt us aligned win.val then 0#u64 else κ1 c) n (J5A st)
-      (J7A st (J7R2A st ar nA)) q a' r.2 (utRtMA m3 (UtOfTyA 1 nt us aligned win.val)) := by
+      (J7A st (J7R2A st ar nA)) q a' (utInvStA t (specPtr aligned) us.val slots r.2) (utRtMA m3 (UtOfTyA 1 nt us aligned win.val)) := by
   have U' := ER.creation
   have hx : slot ∈ OS1 := U'.src
   have hn : nt.val < 15 := (objTypeOfA_some htt us.val).1
@@ -184,11 +183,17 @@ theorem utRt_recRstA
       obtain ⟨d, hd, e⟩ := hdstA j hj
       obtain ⟨q, e1, hq, -⟩ := hdst d hd
       exact ⟨d, ⟨q, e1, hq⟩, e⟩) hfree newNull hgrow hex (cs.symm ▸ arm.2.1) KI.spec (fun x e => (KSc.hdt x e).2.1)
-  exact utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5
+  have R6 := utRt_rec6A (G' := ⟨utGA slot (djA dest off) Z0.G.chains win.val,
+      utPA slot (djA dest off) Z0.G.par win.val⟩) (Cn := UtOfTyA 5 nt us aligned win.val)
+    J2 hx hc W h1' h2 hn hus Ec w newNull TW VW htt KI.spec
+  have vcS := utRt_vcSnapA J2 hx hc W h1' h2 hn hus w VW htt KI.spec
+  obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
+  rw [← eτ] at vcS
+  exact ⟨vmem, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The creation after a reset with the whole record after it** (module docstring). -/
-theorem utCreate_recRstA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
+theorem utCreate_recRstA (hA : P0.ArchTotal ar)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (J2 : JStage3A st AR Z0 H1 OS1 Ud Ac1 Pp0 Tb0 Lv0 ia ie N1 E1 Rp1 Bf1 stack1 κ1 n (J5A st)
       (J7A st (J7R2A st ar nA)) s3 a3 σ3 m3)
@@ -230,6 +235,7 @@ theorem utCreate_recRstA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
             UtJ7SplitA st Z Z'' (s1aRtSlots OS1 false nt us aligned win) s res.2.1 (cslotAddrA sl) p sb nt us aligned
               win.val →
               J7A st (J7R2A st ar nA) Z'' H'' (s1aRtSlots OS1 false nt us aligned win) res.2.1 σ'' m'') →
+          UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
           ∃ Ac', JStage3A st AR (utRecZA Z0 (cslotAddrA sl) nt us aligned dest off win) H''
             (s1aRtSlots OS1 false nt us aligned win) (utUserA H'' U) Ac' Pp0
             (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0
@@ -237,7 +243,8 @@ theorem utCreate_recRstA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
             (Rp1 ∪ UtOfTyA 6 nt us aligned win.val) Bf1
             (fun c => if c ∈ UtOfTyA 5 nt us aligned win.val then [] else stack1 c)
             (fun c => if c ∈ UtOfTyA 5 nt us aligned win.val then 0#u64 else κ1 c) n (J5A st)
-            (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 r.2 (utRtMA m3 (UtOfTyA 1 nt us aligned win.val)) ⦄ := by
+            (J7A st (J7R2A st ar nA)) res.2.1 res.2.2
+            (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) (utRtMA m3 (UtOfTyA 1 nt us aligned win.val)) ⦄ := by
   have hsub : ∀ y, IsSlotA Z0.th y → y ∈ OS1 := J2.j5.2.1
   have hnul : ∀ y ∈ OS1, ¬ IsSlotA Z0.th y → capA st s3 y = .Null := J2.j5.2.2
   have hsO : cslotAddrA sl ∈ OS1 := C.src
@@ -328,7 +335,7 @@ theorem utCreate_recRstA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
   refine ⟨hok, fun r hr H'' Vn U0 Ac0 lo hi extra ER arm ko j7at => ?_⟩
   exact utRt_recRstA J ER arm ko j7at cs pp s1' t2 x y v offr offr2 vc0 J2 hc2 W (by simpa using h1) h2 pos us39 hb0
     hc47 C.dn Ec Xd w WT (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 X.ty hus hsc rfl hsrc hlen hdst
-    hdstA hr (Kall r hr) (h6 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J2).utWin J2.j.1.irq.nodeHi J2.coresAll
+    hdstA hr (Kall r hr) J2.utWin J2.j.1.irq.nodeHi J2.coresAll
 
 end
 
