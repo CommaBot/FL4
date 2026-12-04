@@ -36,3 +36,9 @@ import Fl4ProofsA64.P3.Stage3LiftIrqIssueA
 #print axioms Fl4ProofsA64.P3.DelXA6.irqSignalA
 #print axioms Fl4ProofsA64.P3.JSyscallA.irqIssueStepA
 #print axioms Fl4ProofsA64.P3.DelXA6.machA
+#print axioms Fl4ProofsA64.P3.JStage3A.cnSlot_of_covA
+#print axioms Fl4ProofsA64.P3.JStage3A.cnAbs_ofA
+#print axioms Fl4ProofsA64.P3.JStage3A.irqDest_ofA
+#print axioms Fl4ProofsA64.P3.irqMsi_acceptA
+#print axioms Fl4ProofsA64.P3.IrqScopeA.sound
+#print axioms Fl4ProofsA64.P3.irqMsi_mapA
