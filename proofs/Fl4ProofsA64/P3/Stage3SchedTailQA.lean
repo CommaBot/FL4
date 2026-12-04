@@ -5,7 +5,7 @@ timer, for the record across `schedule` (`P3/Stage3KEntrySchedA`).
 
 No named premise. New module.
 -/
-import Fl4ProofsA64.P3.Stage3QKeepPresA
+import Fl4ProofsA64.P3.ScDomKeepA
 import Fl4ProofsA64.P3.Stage3SchedBindA
 open Aeneas Aeneas.Std Result
 
@@ -13,21 +13,6 @@ namespace Fl4ProofsA64.P3.Sched
 open Fl4SpecA64 Fl4Spec Classical Fl4ProofsA64.P3
 
 noncomputable section
-
-instance (eop : DetExtMonad Unit) : QInst (doExtendedOp (Z := Unit) eop) :=
-  ⟨by
-    unfold doExtendedOp
-    exact PresR.bind PresR.get fun _ => PresR.bind (PresR.selectF _) fun _ => QPresA.modify_fix _ (fun _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩⟩
-
-instance : QInst (fl4ChooseThread (Z := Unit)) := ⟨by unfold fl4ChooseThread; qpres⟩
-instance (t : ObjRef) : QInst (fl4SwitchToThread (Z := Unit) t) := ⟨by unfold fl4SwitchToThread; qpres⟩
-instance (p : CslotPtr) : QInst (getCap (Z := Unit) p) := ⟨by unfold getCap; qpres⟩
-instance (q : List ObjRef) : QInst (fl4ReleaseDeadline (Z := Unit) q) := ⟨by unfold fl4ReleaseDeadline; qpres⟩
-instance (timer : State Unit → Fl4TimerView) : QInst (fl4SetNextInterrupt (Z := Unit) timer) :=
-  ⟨by unfold fl4SetNextInterrupt; qpres⟩
-instance : QInst (tcbReleaseDequeue (Z := Unit)) := ⟨by unfold tcbReleaseDequeue; qpres⟩
-instance : QInst (awaken (Z := Unit)) := ⟨by unfold awaken; qpres⟩
-instance : QInst (checkDomainTime (Z := Unit)) := ⟨by unfold checkDomainTime; qpres⟩
 
 /-! ## The schedule tail advances the domain: the queue relation without the `dom` field -/
 
@@ -70,13 +55,6 @@ instance (limit : Nat) (c cu i : ObjRef) (d : Domain) (w : Bool) :
     QInstN (fl4SelectCandidate (Z := Unit) limit c cu i d w) := ⟨by unfold fl4SelectCandidate; qpresN⟩
 instance (limit : Nat) : QInstN (fl4SelectThread (Z := Unit) limit) :=
   ⟨by unfold fl4SelectThread fl4SelectAction; qpresN⟩
-
-instance (p : Option ObjRef) : QInst (ifConstantBandwidthRefillUnblockCheck (Z := Unit) p) :=
-  ⟨by unfold ifConstantBandwidthRefillUnblockCheck; qpres⟩
-instance : QInst (fl4CommitTime (Z := Unit)) := ⟨by unfold fl4CommitTime; qpres⟩
-instance : QInst (fl4SwitchSchedContext (Z := Unit)) := ⟨by unfold fl4SwitchSchedContext; qpres⟩
-instance (timer : State Unit → Fl4TimerView) : QInst (fl4ScAndTimer (Z := Unit) timer) :=
-  ⟨by unfold fl4ScAndTimer; qpres⟩
 
 /-- **The schedule tail keeps the queues** (all but the domain schedule, which `next_domain` may advance). -/
 theorem schedTail_qnA (limit : Nat) (timer : State Unit → Fl4TimerView) {σ1 τ : State Unit}
