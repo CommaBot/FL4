@@ -1,4 +1,7 @@
 import Fl4ProofsA64.P3.Stage3DispTopA
+import Fl4ProofsA64.P3.Stage3ScopeA
+import Fl4ProofsA64.P3.Stage3DelBodyA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3LiftIrqSetA
 import Fl4ProofsA64.P3.Stage3LiftIrqSigA

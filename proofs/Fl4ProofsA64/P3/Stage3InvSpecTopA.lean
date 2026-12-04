@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Plan B): **the assembly of the groups' `InvSpecA`** over the dispatch scope
-(`DispScopeA`), in the shape of the `InvSpecA` clause of `JSyscallA.invocationA`'s `hScope`: a provider of `hScope`
+(`DispScope4A`), in the shape of the `InvSpecA` clause of `JSyscallA.invocationA`'s `hScope`: a provider of `hScope`
 gives a scope member and then this theorem.
 
 Named premises: those of the scope's arms. New module.
@@ -68,12 +68,12 @@ theorem JSyscallA.setRestartA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N 
   exact setThreadState_eqA σ (specPtr t) x' hk .restart (fun _ _ => hsch)
 
 /-- **`InvSpecA` over the dispatch scope** (module docstring). -/
-theorem DispScopeA.invSpecA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem DispScope4A.invSpecA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : State Unit → Prop}
-    (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    (h : DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out)
     (hinfo : msg.msg_info st s (L.curW s) = ok info) {cptr : CapRef}
     (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : State Unit)

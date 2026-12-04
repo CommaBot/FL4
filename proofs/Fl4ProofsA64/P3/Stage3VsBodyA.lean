@@ -74,7 +74,7 @@ set_option maxHeartbeats 1000000
 
 /-- **Send, NBSend and Call from a scope member at each successful decode** (module docstring): the decode of this
 case is never preempted. -/
-theorem JSyscallA.sendBodyRunA
+theorem JSyscallA.sendBodyRunA [PlainStore st]
     (hArm : ∀ calling blocking donate,
     DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
@@ -90,7 +90,7 @@ theorem JSyscallA.sendBodyRunA
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) →
       (∀ x, r0 = .Err x → x ≠ error.Exc.Preempted) ∧
-        (r0 = .Ok () → ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa
+        (r0 = .Ok () → ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa
           info.label (msgLenA info buf) r1.slot blocking calling donate false buf e Out)) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
@@ -107,8 +107,7 @@ theorem JSyscallA.sendBodyRunA
     hErr hPre
 
 /-- **`ARMPageUnmap` of a frame cap end to end**, every case (module docstring). -/
-theorem JSyscallA.frameUnmapBodyA
-    (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
+theorem JSyscallA.frameUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
     -- this body's case
     (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
         (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
@@ -134,8 +133,7 @@ theorem JSyscallA.frameUnmapBodyA
       cases hx)
 
 /-- **`ARMPageTableUnmap` end to end** (module docstring). -/
-theorem JSyscallA.ptUnmapBodyA
-    (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
+theorem JSyscallA.ptUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
     -- this body's case
     (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
         (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
@@ -162,8 +160,7 @@ theorem JSyscallA.ptUnmapBodyA
         exact J.ptUnmap_runA hA hM hPl hfm Q hlab K hIpa hcap hT2 hcan hdec)
 
 /-- **`ARMPageTableMap` into a Stage-1 root end to end** (module docstring). -/
-theorem JSyscallA.ptMapS1BodyA
-    -- this body's case
+theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case
     (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
         (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
         (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef) (argsU : List U64),
@@ -190,8 +187,7 @@ theorem JSyscallA.ptMapS1BodyA
         exact J.ptMapS1_recA hA hM hPl hfm Q hlab hcap (exAtA_idx0 e) hS1 hHi hnt hT2 hdec)
 
 /-- **`ARMPageMap` into a Stage-1 root or the high window end to end** (module docstring). -/
-theorem JSyscallA.frameMapBodyA
-    (K : ArchKeepsA ar AR)
+theorem JSyscallA.frameMapBodyA [PlainStore st]    (K : ArchKeepsA ar AR)
     -- this body's case
     (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
         (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
@@ -223,8 +219,7 @@ theorem JSyscallA.frameMapBodyA
             (fun p mp asid h => hhi ⟨p, mp, asid, h⟩) hdec)
 
 /-- **`ARMASIDPoolAssign` end to end** (module docstring). -/
-theorem JSyscallA.asidAssignBodyA
-    -- this body's case
+theorem JSyscallA.asidAssignBodyA [PlainStore st]    -- this body's case
     (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
         (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
         (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef) (argsU : List U64),

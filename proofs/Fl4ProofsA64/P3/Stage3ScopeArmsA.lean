@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Plan B): **the dispatch scope at the invocation site**, one theorem per scope
 constructor (`hScope`'s provider, `P3/Stage3ScopeA`). From the site (`SiteA`: the front end's values and the slot
-facts) and the arm's decode-site facts, a `DispScopeA` member at `info.label`, `msgLenA info buf`, the looked-up
+facts) and the arm's decode-site facts, a `DispScope4A` member at `info.label`, `msgLenA info buf`, the looked-up
 slot and the extra slots, with the constructor's pin discharged (`P3/Stage3Pin{Vs,Cn}A`). The hypotheses of each
 theorem past `hlab` are the arm's inputs.
 
@@ -52,7 +52,7 @@ theorem JSyscallA.frameMapS1_scopeA
     (hHi : ∀ p mp' asid, capAtA (L.mem s) x0 ≠ .HighVSpace p mp' asid)
     (hdec : vspace.decode_frame st ar s a fl4_abi.label.ARMPageMap (msgLenA info buf) slot
       (.Frame fp sz rt dev mp false asid0 va0) call buf extra = ok (core.result.Result.Ok (), s3, a3)) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -75,7 +75,7 @@ theorem JSyscallA.frameUnmapS1_scopeA
     (hcap : capA st s slot = .Frame fp sz rt dev true false asid va)
     (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
       Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -101,7 +101,7 @@ theorem JSyscallA.frameUnmapX_scopeA
     (k : Fl4SpecA64.ExtRootKind)
     (hkA : isEpt = false → Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k ∧ k ≠ .stage1)
     (hk2 : isEpt = true → k = .stage2) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -119,7 +119,7 @@ theorem JSyscallA.frameUnmapZ_scopeA
     (sz : capability.FrameSize)
     (dev : Bool)
     (hcap : capA st s slot = .Frame fp sz rt dev true false 0#u64 va) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -137,7 +137,7 @@ theorem JSyscallA.frameUnmapS2Z_scopeA
     (sz : capability.FrameSize)
     (dev : Bool)
     (hcap : capA st s slot = .Frame fp sz rt dev true true 0#u64 va) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -155,7 +155,7 @@ theorem JSyscallA.frameUnmapU_scopeA
     (sz : capability.FrameSize)
     (dev isEpt : Bool)
     (hcap : capA st s slot = .Frame fp sz rt dev false isEpt asid va) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -181,7 +181,7 @@ theorem JSyscallA.ptMapS1_scopeA
     (hHi : ∀ p mp' asid, capAtA (L.mem s) x0 ≠ .HighVSpace p mp' asid)
     (hdec : vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableMap (msgLenA info buf) slot
       (.PageTable ptr false asid0 va0) buf extra = ok (core.result.Result.Ok (), s3, a3)) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -205,7 +205,7 @@ theorem JSyscallA.ptUnmapS1_scopeA
       Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
     -- [J] the spec's mapped page-table cap at the slot is the canonical one (record edit #8b part C)
     (hcan : c = absCapA (capA st s slot)) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -231,7 +231,7 @@ theorem JSyscallA.ptUnmapX_scopeA
     (hkR1 : k ≠ .stage1)
     -- [J] as `ptUnmapS1`
     (hcan : c = absCapA (capA st s slot)) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -247,7 +247,7 @@ theorem JSyscallA.ptUnmapU_scopeA
     (ptr asid va : U64)
     (hcap : capA st s slot = .PageTable ptr false asid va)
     (hf : cdt.is_final_capability st s slot = ok true) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -277,7 +277,7 @@ theorem JSyscallA.asidAssign_scopeA
           slot (.AsidPool p base) block call cd fp buf extra = ok (core.result.Result.Ok (), s3, a) →
         ∀ (T : Set U64) (Lv' : U64 → Nat), VsTyR st (L.ksb s3) (PoolSet st Pp s3) ∅ (Z.S1 ∪ T) Lv' s3 →
         ∀ b, BufW Bf b → ¬ VsR (L.ksb s3) (utVsPtA st Pp (Z.S1 ∪ T) Lv' s3) b) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot block call cd fp buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -327,7 +327,7 @@ theorem JSyscallA.frameMapHi_scopeA
     (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok attr)
     (hr : capability.Rights.from_word rightsMask = ok rr)
     (hvm : capability.mask_vm_rights rt rr = ok vm) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB callD bD bF buf extra Out := by
   rw [hlab]
   have hsl := Q.F.pin.hslot
@@ -385,7 +385,7 @@ theorem JSyscallA.cnodeCopy_scopeA
     -- [J] the arm's facts about the spec representative of the derived cap (the pin returns it)
     (hsci : ∀ anc, CapRelA nc anc → NoIdleCapV m n anc)
     (hlab : info.label = lbl) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   obtain ⟨anc, hrel, hpin⟩ := cnCopy_pinA (mv := false) (call := bC) J Q.F hlab
     (by have := lblA_copy; have := lblA_mint; have := lblA_move; have := lblA_mutate; rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_⟩ <;> scalar_tac) ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩
@@ -437,7 +437,7 @@ theorem JSyscallA.cnodeMove_scopeA
     (hok : ∀ ac, CapRelA nc ac → CapOkA σ.interruptIrqNode sd ac)
     (hsci : ∀ ac, CapRelA nc ac → NoIdleCapV m n ac)
     (hlab : info.label = lbl) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   obtain ⟨ac, hrel, hpin⟩ := cnCopy_pinA (mv := true) (call := bC) J Q.F hlab
     (by have := lblA_copy; have := lblA_mint; have := lblA_move; have := lblA_mutate; rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_⟩ <;> scalar_tac) ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩
@@ -506,7 +506,7 @@ theorem JSyscallA.cnodeRotate_scopeA
     (hoks : ∀ an, CapRelA ns an → CapOkA σ.interruptIrqNode sp an)
     (hscs : ∀ an, CapRelA ns an → NoIdleCapV m n an)
     (hlab : info.label = lbl) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   obtain ⟨an, ap, hcs, hcp, hpin⟩ := cnRotate_pinA (call := bC) (ss := ss) (sp := sp) (dsl := sd) J Q.F (hlab.trans hlb)
     ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCp.1, Or.inl hCp.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩ ⟨_, hCd⟩ hns hnp hslc hl8 hi hd0 hres hx0 h0
@@ -572,7 +572,7 @@ theorem JSyscallA.cnodeRotateSw_scopeA
     (hoks : ∀ an, CapRelA ns an → CapOkA σ.interruptIrqNode sp an)
     (hscs : ∀ an, CapRelA ns an → NoIdleCapV m n an)
     (hlab : info.label = lbl) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   obtain ⟨an, ap, hcs, hcp, hpin⟩ := cnRotate_pinA (call := bC) (ss := ss) (sp := sp) (dsl := ss) J Q.F (hlab.trans hlb)
     ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCp.1, Or.inl hCp.2⟩ ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCs⟩ hns hnp hslc hl8 hi hd0 hres hx0 h0
@@ -596,7 +596,7 @@ theorem JSyscallA.signalQuiet_scopeA
     (hk : σ.kheap (specPtr p) = some (.notification x))
     (hq : QuietSigA σ x)
     (hlab : info.label = lbl) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
   exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalQuiet (slot := slot) (len := (msgLenA info buf)) (buf := buf) (p := p) (badge := badge) (lbl := lbl) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hc := hc) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := hp) (hk := hk) (hq := hq))))⟩
@@ -621,7 +621,7 @@ theorem JSyscallA.cancelBadged_scopeA
     (hdc : capA st s dest = .Endpoint p b true true true true)
     (hdOS : dest ∈ OS)
     (hlab : info.label = lbl) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don false buf extra Out := by
   rw [hlab]
   exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.cancelBadged (slot := slot) (len := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (dest := dest) (p := p) (b := b) (c0 := c0) (cr := cr) (cgs := cgs) (cg := cg) (blk := blk) (call := call) (don := don) (extra := extra) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hlbl := hlbl) (hl2 := hl2) (hi := hi) (hd := hd) (hres := hres) (hdc := hdc) (hdOS := hdOS))))⟩
@@ -688,7 +688,7 @@ theorem JSyscallA.cnodeCopyArm_scopeA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
     (X : CnCopyArmA st Z OS n s σ m buf slot info extra) (bB bC bD : Bool) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out :=
   J.cnodeCopy_scopeA hA hM hPl hfm Q (lbl := info.label) (bB := bB) (bC := bC) (bD := bD)
     X.ss X.sd X.hCs X.hCd X.hsn X.hdn X.hdc X.hw X.hn X.hD X.hal X.hk X.hsh X.hsh1 X.hbd1 X.hbd X.hirq X.hz X.hut X.hdo X.hcv X.hslc X.hlb X.hl4 X.hl2 X.hi X.hd0 X.hres X.hx0 X.h0 X.h2 X.h3 X.hroot X.hemp X.hsrc X.hcop X.hsci rfl

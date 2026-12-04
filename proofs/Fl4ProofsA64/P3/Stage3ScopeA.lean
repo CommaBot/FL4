@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Stage 3, Plan B): **`hScope`'s provider**, and the first closed Send / NBSend / Call bodies.
 
 * `JSyscallA.hScopeA`: `JSyscallA.invocationA`'s `hScope` from a scope member at every invocation site (`SiteA`):
-  the `InvSpecA` clause is `DispScopeA.invSpecA`. The members come from `P3/Stage3ScopeArmsA`, one theorem per
+  the `InvSpecA` clause is `DispScope4A.invSpecA`. The members come from `P3/Stage3ScopeArmsA`, one theorem per
   scope constructor, whose hypotheses past `hlab` are the arm's inputs.
 * `JSyscallA.invocationScopeA`: `invocationA` from such members, with `hP1` discharged (`epiP1A`).
 * `JSyscallA.sendBodyScopeA`: `dispatch_syscall` for Send, NBSend and Call, from `JSyscallA` to the record at a
@@ -46,7 +46,7 @@ theorem JSyscallA.hScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out) :
     ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
         (e : Aeneas.Std.Array obj.Slot 3#usize),
@@ -56,7 +56,7 @@ theorem JSyscallA.hScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
           syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
@@ -79,11 +79,11 @@ theorem JSyscallA.hScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
   obtain ⟨Out, h⟩ := hArm info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec0 hgood
   refine ⟨Out, h, ?_⟩
   intro r s' a' σ' hd hOut done hdone mi' sl' c' excaps' buffer' args hmi front hsl hc hok hab hBV gc eib hex gargs
-  exact DispScopeA.invSpecA hA hM hPl J hfm h einfo r s' a' σ' hd hOut done hdone mi' sl' c' excaps' buffer' args hmi
+  exact DispScope4A.invSpecA hA hM hPl J hfm h einfo r s' a' σ' hd hOut done hdone mi' sl' c' excaps' buffer' args hmi
     front hsl hc hok hab hBV gc eib hex gargs
 
 /-- **`handle_invocation` from scope members** (module docstring). -/
-theorem JSyscallA.invocationScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem JSyscallA.invocationScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (rep calling blocking donate : Bool) (cptr : U64)
     (hFault : blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
@@ -99,7 +99,7 @@ theorem JSyscallA.invocationScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl 
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
     (hErr : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
         (e : Aeneas.Std.Array obj.Slot 3#usize) (x : error.Exc) (s' : S) (a' : A),
@@ -125,7 +125,7 @@ theorem JSyscallA.invocationScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl 
     (J.hScopeA hA hM hPl hfm calling blocking donate cptr hArm) hErr (epiP1A hA hPl calling)
 
 /-- **Send, NBSend and Call from the syscall-entry record** (module docstring). -/
-theorem JSyscallA.sendBodyScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (rep : Bool) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
@@ -150,7 +150,7 @@ theorem JSyscallA.sendBodyScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
     (hErr : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
@@ -202,7 +202,7 @@ theorem JSyscallA.sendBodyScopeA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
     (hArm calling blocking donate h) (hErr calling blocking donate h)
 
 /-- **CNode Copy / Mint / Move / Mutate / Rotate end to end** (module docstring). -/
-theorem JSyscallA.cnodeCopyBodyA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem JSyscallA.cnodeCopyBodyA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (rep : Bool) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)

@@ -29,6 +29,7 @@ theorem DerivA.trans3 {a b c : capability.Cap} (h1 : DerivA a b) (h2 : DerivA b 
   | reply => cases h2 <;> exact .reply ..
   | cnode => cases h2 <;> exact .cnode ..
   | frame => cases h2 <;> exact .frame ..
+  | irqH i => cases h2; exact .irqH i
   | ut p b i i' dv h =>
     cases h2 with
     | refl => exact .ut _ _ _ _ _ h
@@ -748,7 +749,7 @@ theorem JSyscallA.cnodeMove_runA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
     {bB bC bD : Bool} {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   have hdec0 := hdec
   rw [hslc] at hdec

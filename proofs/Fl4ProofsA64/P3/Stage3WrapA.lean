@@ -275,7 +275,7 @@ theorem A64RelS3.epilogueA {Cs : Set U64} (R : A64RelS3 st AR ar nA n Cs s a σ 
       exact nd_bind_oneA (replyFromKernel_emptyA hk) _
 
 /-- **`handle_invocation` at the record** (module docstring). -/
-theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s) (rep calling blocking donate : Bool) (cptr : U64)
     (hFault : blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
@@ -290,7 +290,7 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
           syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
@@ -466,7 +466,7 @@ theorem JSyscallA.invocationA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Arc
             exact ⟨.ok (), τ, mem, e1, R'⟩
         obtain ⟨Out, hS, hSpec⟩ := hScope info buf r1 e einfo ebuf elr er2 r0 s0 a0 edec0
           (fun x h => by_contra fun hx => hbad ⟨x, h, hx⟩)
-        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA hA hM hPl hfm hS
+        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA hA hM hPl hfm (Or.inl hS)
         rw [edec, bind_ok]
         simp only [uncurry_apply_pair]
         obtain ⟨args, gargs⟩ : ∃ args, getMrs (Z := Unit) (specPtr t) (ipcBufOfA false x) mi σ = ({(args, σ)}, False) :=

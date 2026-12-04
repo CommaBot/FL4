@@ -40,15 +40,22 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m) in
-/-- **The dispatch scope** (module docstring): one disjunct per lifted arm group. -/
-def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
+/-- **Plan B's four groups** (VSpace, CNode, Untyped, IPC): the scope its `InvSpecA` assembly covers. -/
+def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
   VsScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
       Out ∨
     CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf extra
       Out ∨
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
-    IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out ∨
+    IpcScopeA st Z OS N ar s σ m lbl len slot blk call don fp buf extra Out
+
+variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m) in
+/-- **The dispatch scope** (module docstring): Plan B's four groups, then one disjunct per Lift 1 group. -/
+def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
+  DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m nA lbl len slot blk call don fp buf extra
+      Out ∨
     FlScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
     IrqScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ lbl len slot blk call don fp buf extra Out ∨
     ReplyScopeA st AR Z OS ar s σ lbl len slot blk call don fp buf extra Out ∨
@@ -64,11 +71,10 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa lbl len slot blk call don
       fp buf extra Out) :
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
-  h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
-    h.elim UtScopeA.sound fun h => h.elim (IpcScopeA.sound hA hM hPl J hfm) fun h => h.elim (FlScopeA.sound J) fun h =>
-      h.elim (IrqScopeA.sound hA hM hPl J hfm) fun h =>
-        h.elim (ReplyScopeA.sound hA hM hPl J hfm) fun h =>
-          h.elim (DomScopeA.sound hA hM hPl J hfm) (ErrScopeA.sound J)
+  h.elim (fun h => h.elim (VsScopeA.sound hA hM hPl J hfm) fun h => h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
+      h.elim UtScopeA.sound (IpcScopeA.sound hA hM hPl J hfm))
+    fun h => h.elim (FlScopeA.sound J) fun h => h.elim (IrqScopeA.sound hA hM hPl J hfm) fun h =>
+      h.elim (ReplyScopeA.sound hA hM hPl J hfm) fun h => h.elim (DomScopeA.sound hA hM hPl J hfm) (ErrScopeA.sound J)
 
 end
 

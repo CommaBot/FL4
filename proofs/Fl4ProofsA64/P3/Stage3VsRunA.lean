@@ -56,7 +56,7 @@ set_option maxHeartbeats 1000000
 theorem JSyscallA.frameUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageUnmap) {fp rt asid va : U64}
     {sz : capability.FrameSize} {dev mp isEpt bB call bD : Bool} (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
     (hcap : capA st s slot = .Frame fp sz rt dev mp isEpt asid va) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD false buf extra Out := by
   have hwf : CapWfA (capA st s slot) := Q.F.cap.1
   rw [hcap] at hwf
@@ -69,7 +69,7 @@ theorem JSyscallA.frameUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageUnma
     have h0 : asid ≠ 0#u64 := hm1 rfl
     have X : ∀ k : ExtRootKind, (isEpt = false → asidRootKind σ (BitVec.ofNat 16 asid.val) = some k ∧ k ≠ .stage1) →
         (isEpt = true → k = .stage2) →
-        ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+        ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) slot bB call bD false buf extra Out := fun k hkA hk2 =>
       J.frameUnmapX_scopeA hA hM hPl hfm Q hlab (bB := bB) (bD := bD) (bF := false) (K := K) (hTO := J.tabS1)
         (hEO := J.tabExt) (hIpa := hIpa) (call := call) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz)
@@ -79,7 +79,7 @@ theorem JSyscallA.frameUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageUnma
     | false =>
       have S1 : (asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
             asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) →
-          ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+          ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
             (msgLenA info buf) slot bB call bD false buf extra Out := fun hS1 =>
         J.frameUnmapS1_scopeA hA hM hPl hfm Q hlab (bB := bB) (bD := bD) (bF := false) (K := K) (hTO := J.tabS1)
           (call := call) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (h0 := h0)
@@ -101,7 +101,7 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
     {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   have hf : cdt.is_final_capability st s slot = ok true := by
     rw [hcap, decodePt_programA, hlab] at hdec
@@ -129,7 +129,7 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
       · exact hcan rfl (by omega)
     have S1 : (asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
           asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) →
-        ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+        ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
           (msgLenA info buf) slot bB bC bD false buf extra Out := fun hS1 =>
       J.ptUnmapS1_scopeA hA hM hPl hfm Q hlab (bB := bB) (bC := bC) (bD := bD) (bF := false) (K := K)
         (hTO := J.tabS1) (hEO := J.tabExt) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap)
@@ -152,7 +152,7 @@ theorem JSyscallA.ptMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageTableMa
     (hnt : ptr ∉ Z.S1) (hT2 : ptr ∉ Z.T2) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   have hmp : mp = false := by
     have h := hdec
@@ -200,7 +200,7 @@ theorem JSyscallA.frameMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageMap)
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB call bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD false buf extra Out :=
   J.frameMapS1_runA hA hM hPl hfm Q hlab (K := K) (hcap := hcap) (FP := J.frPlA Q.hOS hcap Q.F.cap.1 hdev)
     (hx0 := hx0) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
@@ -215,7 +215,7 @@ theorem JSyscallA.frameMapHi_runA (hlab : info.label = fl4_abi.label.ARMPageMap)
     (hx0c : capA st s x0 = .HighVSpace p1 mp1 asid1) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB call bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot bB call bD false buf extra Out := by
   have h := hdec
   rw [hcap, decodeFrame_programA, hlab] at h
@@ -287,7 +287,7 @@ theorem JSyscallA.asidAssign_runA (hlab : info.label = fl4_abi.label.ARMASIDPool
     {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) block call cd false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot block call cd false buf extra Out := by
   have h := hdec
   rw [hpool, decodePool_programA, hlab] at h
@@ -328,7 +328,7 @@ theorem JSyscallA.asidAssign_runA (hlab : info.label = fl4_abi.label.ARMASIDPool
     exact this
   -- the cap is an unassigned root, and the pool and a free ASID are found
   have key : ∀ (k : ExtRootKind) (root oldAsid oldVa : U64), capA st s x0 = assignUnmappedA k root oldAsid oldVa →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
         (msgLenA info buf) slot block call cd false buf extra Out := by
     intro k root oldAsid oldVa hc
     have hc' : capA st s (cslotAddrA y.2) = assignUnmappedA k root oldAsid oldVa := hxd ▸ hc
