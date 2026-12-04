@@ -1676,6 +1676,8 @@ import Fl4ProofsA64.P3.Stage3SysPlaceA
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P3.Stage3DecExtraA
 import Fl4ProofsA64.P3.Stage3RsSiteA
+import Fl4ProofsA64.P1.S1aStepPool
+import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P1.S1aStepFix
 import Fl4ProofsA64.P3.Stage3SyscallA
 import Fl4ProofsA64.P3.Stage3SchedActResA
