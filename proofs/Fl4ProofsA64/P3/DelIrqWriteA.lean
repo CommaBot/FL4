@@ -127,6 +127,7 @@ theorem JStage3TA.irqWriteA [J7PpA st J7] [J7PpKA st J7]
     { kh := fun q => Or.inl (by rw [kh])
       irqN := by rw [e2]
       asid := by rw [e2]
+      vcur := by rw [e2]
       cdt := by rw [e2]
       orig := by rw [e2] }
   have SSz : SSzA σ σ2 := fun q y n h => ⟨y, by rw [← kh]; exact h⟩

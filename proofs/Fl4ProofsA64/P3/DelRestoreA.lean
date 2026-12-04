@@ -27,9 +27,9 @@ theorem J7R2xA.restoreA {Z Z' : XSetsA} {H : Heap} {OS Pt : Set U64} {ipa x : U6
     (ut : ∀ y ∈ OS, capA st r y = capA st s y ∨ ∀ p b i d, capA st r y ≠ .Untyped p b i d)
     (roots : ∀ y ∈ OS, ∀ R m a, capA st r y = .HighVSpace R m a → R ∈ HvRt st (OS \ {x}) s) :
     J7R2A st ar ipa Pt Z' H OS r σ' m' := by
-  obtain ⟨Pp, Tb, Te, Kt, Lv, Re, bits, pending, sep, kt, KLv, ktK, hik⟩ := h
+  obtain ⟨Pp, Tb, Te, Kt, Lv, Re, bits, pending, sep, KLv, ktK, hik⟩ := h
   have hik' : S1aHiK st OS Kt KLv r := S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep pending mem, roots⟩
-  exact ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, S1aDelPn.restore pending base mem other unread, sep.slots ut, kt,
+  exact ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, S1aDelPn.restore pending base mem other unread, sep.slots ut,
     KLv, ktK, hik'⟩
 
 /-- **J7 restored** (module docstring): `keep` moves the fields other than the R2 slot to the new state. -/

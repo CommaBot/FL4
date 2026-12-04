@@ -17,7 +17,8 @@ which the finalisers change. So the delete hooks are stated at:
 latter as a conjunct, and A64 P1's `BufHold` (G3; at loop entry part of P1's `BufInv`), and P1's `CtOff` (at loop entry `SysL.ct`).
 
 **[P] `DelArchA`** (E7): the arch facts the finalisers need beyond `ArchKeepsA` (TLB and cache maintenance) and
-`ArchSwFA.execThread` (the store side of `set_vm_root`); and the IRQ cleanup's `mask_irq` / `irq_free` keeps.
+`ArchSwFA.execThread` (the store side of `set_vm_root`); and the IRQ cleanup's `mask_irq` / `irq_free` keeps; (record edit #6) the clock across `vcpu_flush` /
+`vcpu_flush_state`.
 
 No existing statement changed (the two clause definitions moved to `P3/Stage3FieldsA`, unchanged).
 -/
@@ -59,6 +60,9 @@ structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR
   /-- [P] and the clock relation. -/
   clockIrqMask : ∀ a ms (i : U64) (b : Bool), Clock a ms → ar.mask_irq a i b ⦃ a' => Clock a' ms ⦄
   clockIrqFree : ∀ a ms (i : U64), Clock a ms → ar.irq_free a i ⦃ a' => Clock a' ms ⦄
+  /-- [P] (Architect, 2026-12-04) The VCPU flush operations keep the clock relation. -/
+  clockVcpuFlush : ∀ a ms (vc : U64), Clock a ms → ar.vcpu_flush a vc ⦃ a' => Clock a' ms ⦄
+  clockVcpuFlushState : ∀ a ms (vc om : U64), Clock a ms → ar.vcpu_flush_state a vc om ⦃ a' => Clock a' ms ⦄
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}

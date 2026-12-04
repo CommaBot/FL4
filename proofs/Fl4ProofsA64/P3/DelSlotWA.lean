@@ -419,6 +419,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
           exact ⟨x, hx, (tcbNcA_eq e).1.symm⟩))
         (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
         (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
+      curVcpuNone := HS.vcur.trans J.curVcpuNone
       j5 := j5
       j7 := j7 }
 

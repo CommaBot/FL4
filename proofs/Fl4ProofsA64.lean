@@ -1767,6 +1767,9 @@ import Fl4ProofsA64.P3.Stage3SchedExitFieldsA
 import Fl4ProofsA64.P3.Stage3DelSchedValidA
 import Fl4ProofsA64.P3.Stage3DelReplyRemoveA
 import Fl4ProofsA64.P3.Stage3DelXSchedValidA
+import Fl4ProofsA64.P3.Stage3SchedIdleA
+import Fl4ProofsA64.P3.Stage3SigSchedValidA
+import Fl4ProofsA64.P3.Stage3ExitHcA
 import Fl4ProofsA64.P3.DelUnmapSpecA
 import Fl4ProofsA64.P3.DelVsKeepA
 import Fl4ProofsA64.P3.DelSysKeepA
@@ -1795,6 +1798,16 @@ import Fl4ProofsA64.P3.DelThrUnbindA
 import Fl4ProofsA64.P3.DelThrFrontA
 import Fl4ProofsA64.P3.DelSuspendSpecA
 import Fl4ProofsA64.P3.DelSuspendA
+import Fl4ProofsA64.P3.DelThrTimerA
+import Fl4ProofsA64.P3.DelThrScA
+import Fl4ProofsA64.P3.DelThrSusA
+import Fl4ProofsA64.P3.DelThrFpuA
+import Fl4ProofsA64.P3.DelThrHookA
+import Fl4ProofsA64.P3.DelThrTimeA
+import Fl4ProofsA64.P3.Stage3DispIpcA
+import Fl4ProofsA64.P3.Stage3CancelLoopA
+import Fl4ProofsA64.P3.Stage3CancelBadgedA
+import Fl4ProofsA64.P3.Stage3SigWakeFootA
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
 import Fl4ProofsA64.P3.UtVsConvA
