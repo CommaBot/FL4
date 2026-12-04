@@ -211,9 +211,9 @@ theorem utVc_idleNoFaultA (h : IdleNoFaultA m σ) : IdleNoFaultA m τ := fun c h
   obtain ⟨x, hx, hf⟩ := h c hc
   exact ⟨x, H.keep hx (fun _ e => by cases e), hf⟩
 
-theorem utVc_mcpA {T : Set U64} (h : McpRelA T (L.mem s) σ) : McpRelA T (L.mem s) τ := fun t ht => by
-  obtain ⟨x, hx, he⟩ := h t ht
-  exact ⟨x, H.keep hx (fun _ e => by cases e), he⟩
+theorem utVc_mcpA {T : Set U64} (h : McpRelA T m (L.mem s) σ) : McpRelA T m (L.mem s) τ := fun t ht => by
+  obtain ⟨x, hx, he, hf⟩ := h t ht
+  exact ⟨x, H.keep hx (fun _ e => by cases e), he, hf⟩
 
 theorem utVc_yieldA {T C : Set U64} (h : YieldRelA T C m (L.mem s) σ) : YieldRelA T C m (L.mem s) τ := by
   refine ⟨fun t ht => ?_, fun t ht hnz => ?_, fun c hc y n hy p hp => ?_⟩

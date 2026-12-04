@@ -273,8 +273,9 @@ theorem JStage3TA.thrUnbind_recA
       have n16 : (layout.reply.NEXT).val = 16 := by unfold layout.reply.NEXT; rfl
       have p8 : (layout.reply.PREV).val = 8 := by unfold layout.reply.PREV; rfl
       exact ⟨one _ (by omega) (by omega), one _ (by omega) (by omega)⟩
-    have mcp : McpRelA Z.T (L.mem s2) σ2 :=
-      J.mcp.ntfnFr K fun u hu => tw u hu 3440#u64 (by simp) (by simp) (by simp)
+    have mcp : McpRelA Z.T m (L.mem s2) σ2 :=
+      J.mcp.ntfnFr K fun u hu => ⟨tw u hu 3440#u64 (by simp) (by simp) (by simp),
+        tw u hu 3456#u64 (by simp) (by simp) (by simp)⟩
     have yr : YieldRelA Z.T Z.C m (L.mem s2) σ2 :=
       J.yieldRel.ntfnFr K fun u hu => tw u hu 3472#u64 (by simp) (by simp) (by simp)
     have buf : BufCover st Z.T Bf s2 σ2 :=

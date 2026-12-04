@@ -565,7 +565,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       ipcPlace := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
         fun _ h => absurd h (Set.notMem_empty _), fun b ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       idleNoFault := w0_idleNoFaultA hL hnn
-      mcp := w0_mcpRelA hL P
+      mcp := w0_mcpRelA hL P hnc
       yieldRel := w0_yieldRelA hL P
       sinv := SI
       setsInH := ?_
@@ -813,7 +813,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       iplaced := ?_
       ipcPlace := ⟨fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, ?_⟩
       idleNoFault := w1_idleNoFaultA hL P hnn
-      mcp := w1_mcpRelA hL P
+      mcp := w1_mcpRelA hL P hnc
       yieldRel := { tcb := yl.tcb, toSc := yl.toSc, frm := yl.frm }
       sinv := SI
       setsInH := ?_

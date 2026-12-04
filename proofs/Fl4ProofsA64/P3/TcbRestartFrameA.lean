@@ -34,9 +34,9 @@ theorem mcsStepFramesA {s s' : S} {σ σ' : State Unit} {stack : U64 → List U6
         y'.scYieldFrom = y.scYieldFrom)
     (RN : NtfnStateRel N Z.T (L.mem s) σ) (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
     (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) :
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) :
     NtfnStateRel N Z.T (L.mem s') σ' ∧ EpStateRel Z.T E R Bf (L.mem s') σ' ∧
-      ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack ∧ McpRelA Z.T (L.mem s') σ' ∧
+      ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack ∧ McpRelA Z.T m (L.mem s') σ' ∧
       YieldRelA Z.T Z.C m (L.mem s') σ' ∧ StEqA Z.T (L.mem s') σ' := by
   have PE := hP.e
   have fn : Notif.FootEq N Z.T (L.mem s) (L.mem s') := fun b ha hb =>
@@ -60,11 +60,14 @@ theorem mcsStepFramesA {s s' : S} {σ σ' : State Unit} {stack : U64 → List U6
     · rcases hK with rfl | rfl | rfl <;> simp
   have htcb : ∀ u ∈ Z.T, ∀ x, σ.kheap (specPtr u) = some (.tcb x) →
       ∃ x', σ'.kheap (specPtr u) = some (.tcb x') ∧ x'.tcbMcpriority = x.tcbMcpriority ∧
-        x'.tcbYieldTo = x.tcbYieldTo := by
+        x'.tcbYieldTo = x.tcbYieldTo ∧ x'.tcbFlags = x.tcbFlags := by
     intro u _ x hx
     obtain ⟨y, hy, o, rfl⟩ := F.keep.tcb _ x hx
-    exact ⟨_, hy, rfl, rfl⟩
-  obtain ⟨M', Y'⟩ := yieldFrameA M Y (fun u hu => off u hu 3440#u64 (Or.inr (Or.inl rfl)))
+    exact ⟨_, hy, rfl, rfl, rfl⟩
+  have offF : ∀ u ∈ Z.T, L.mem s' (flagsA u) = L.mem s (flagsA u) := fun u hu =>
+    F.wr.mem_eq (field_aligned (H.core.tcbs u hu) (K := 3456#u64) (by decide) (by decide)) (yieldFlagsNotMWrA H hu)
+  obtain ⟨M', Y'⟩ := yieldFrameA M Y
+    (fun u hu => ⟨off u hu 3440#u64 (Or.inr (Or.inl rfl)), offF u hu⟩)
     (fun u hu => off u hu 3472#u64 (Or.inr (Or.inr rfl))) htcb (fun c hc => by
       obtain ⟨y, n, hy, -⟩ := H.scr.sc c hc
       obtain ⟨y', hy', -, e⟩ := hsc _ y n hy

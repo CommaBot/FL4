@@ -42,11 +42,11 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 /-- **`cancel_yield_to` refines `sched_context_cancel_yield_to`** (module docstring). -/
 theorem cancel_yield_to_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     {t : U64} (ht : t ∈ Z.T) :
     schedcontext.cancel_yield_to st s t ⦃ s' => ∃ σ',
       schedContextCancelYieldTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
-      SchedSRA st Z m κ s' σ' ∧ StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧
+      SchedSRA st Z m κ s' σ' ∧ StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T m (L.mem s') σ' ∧
       YieldRelA Z.T Z.C m (L.mem s') σ' ∧ SSzA σ σ' ∧
       σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
       σ'.readyQueues = σ.readyQueues ∧ σ'.schedulerAction = σ.schedulerAction ∧

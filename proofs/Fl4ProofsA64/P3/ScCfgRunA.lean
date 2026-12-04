@@ -116,7 +116,7 @@ set_option maxHeartbeats 1600000 in
 set_option maxRecDepth 4096 in
 theorem cfg_configure_flagsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (I : CurInvA σ) (O : OffOKA σ) (R : OffReadyA σ) (Ac : ActIdleA σ) (a : A)
     (hAgree : fl4MinBudget = MIN_BUDGET) (hT : ScCfgTimeAgreeA ar a)
     {sc cpu : U64} (hc : sc ∈ Z.C) (hnz : sc ≠ 0#u64) (hcpu : cpu = L.cpu s)
@@ -131,7 +131,7 @@ theorem cfg_configure_flagsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
         (.invokeSchedControlConfigureFlags (scNameA m sc) budget.bv period.bv num.val badge.bv flags.bv)
         σ = ({((), τ)}, False) ∧
       SchedSRA st {Z with Q := Q', R := R'} m (Function.update κ sc cpu) r.1 τ ∧
-      StEqA Z.T (L.mem r.1) τ ∧ McpRelA Z.T (L.mem r.1) τ ∧ YieldRelA Z.T Z.C m (L.mem r.1) τ ∧
+      StEqA Z.T (L.mem r.1) τ ∧ McpRelA Z.T m (L.mem r.1) τ ∧ YieldRelA Z.T Z.C m (L.mem r.1) τ ∧
       CurInvA τ ∧ OffOKA τ ∧ OffReadyA τ ∧ ActIdleA τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
   let p := scNameA m sc
   let t := L.mem s (scTcbA sc)
@@ -397,9 +397,10 @@ theorem cfg_configure_flagsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
       obtain ⟨z, hz, -⟩ := H1.sch.tcb t (hc1 h0).1
       exact ⟨z, hz⟩
   have mp := yieldFrameA M Y
-    (fun v hv => yieldWordKeepA H.toSchedSRN H.curT (W.wr.mono (fun _ e => Or.inl e)) hv (Or.inr (Or.inl rfl)))
+    (fun v hv => ⟨yieldWordKeepA H.toSchedSRN H.curT (W.wr.mono (fun _ e => Or.inl e)) hv (Or.inr (Or.inl rfl)),
+      yieldFlagsKeepA H.toSchedSRN H.curT (W.wr.mono (fun _ e => Or.inl e)) hv⟩)
     (fun v hv => yieldWordKeepA H.toSchedSRN H.curT (W.wr.mono (fun _ e => Or.inl e)) hv (Or.inr (Or.inr rfl)))
-    (fun v _ z hz => ⟨z, (tb _ _).2 hz, rfl, rfl⟩) (by
+    (fun v _ z hz => ⟨z, (tb _ _).2 hz, rfl, rfl, rfl⟩) (by
       intro c cc
       obtain ⟨z, j, hz, -⟩ := H.scr.sc c cc
       by_cases e : scNameA m c = p

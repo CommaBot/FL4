@@ -437,13 +437,14 @@ theorem pp_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st
     rcases h with e | e <;> rw [e]
     · exact other r _ hth _ (by omega) (by omega)
     · exact other r _ hth _ (by omega) (by omega)
-  · rcases h with e | e | e | e | e | e
+  · rcases h with e | e | e | e | e | e | e
     · rw [e]; exact tf t ht 3440#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3472#u64 (by simp) (by simp)
     · exact .ibuf t ht (Or.inl e)
     · exact .ibuf t ht (Or.inr e)
     · rw [e]; exact tf t ht 3512#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
+    · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
 
 theorem pp_sbValA {t : U64} (ht : t ∈ Z.T) :
     (sbWordA t).val = t.val + 64 ∧ (wa (sbWordA t) 8#u64).val = t.val + 72 := by
@@ -479,7 +480,7 @@ theorem pp_objA
     {b : U64}
     (h : EFoot Z.T E Rp Bf b ∨ NFoot N Z.T b ∨ (∃ r ∈ Rp, b = rNextA r ∨ b = rPrevA r) ∨
       ∃ t ∈ Z.T, b = mcpA t ∨ b = yieldA t ∨ b = sbWordA t ∨ b = wa (sbWordA t) 8#u64 ∨ b = wa t 3512#u64 ∨
-        b = wa t 3664#u64) :
+        b = wa t 3664#u64 ∨ b = flagsA t) :
     (∃ t ∈ Z.T, t.val ≤ b.val ∧ b.val < t.val + 4096) ∨
       ∃ q len, Z.th q = some (.other len) ∧ q.val ≤ b.val ∧ b.val < q.val + len := by
   have tcb : ∀ t ∈ Z.T, ∀ {c : U64}, t.val + 224 ≤ c.val → c.val < t.val + 4096 →
@@ -539,13 +540,14 @@ theorem pp_objA
     rcases h with e | e <;> rw [e]
     · exact other r _ hth _ (by omega) (by omega)
     · exact other r _ hth _ (by omega) (by omega)
-  · rcases h with e | e | e | e | e | e
+  · rcases h with e | e | e | e | e | e | e
     · rw [e]; exact tf t ht 3440#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3472#u64 (by simp) (by simp)
     · exact ibuf t ht (Or.inl e)
     · exact ibuf t ht (Or.inr e)
     · rw [e]; exact tf t ht 3512#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
+    · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
@@ -724,7 +726,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (utFr_schedSRA hw hW H2 J.sr) J.scCov (utFr_epA hw hW H2 J.ep J.iplaced.e)
     (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
     (utFr_bufCoverA hw hW H2 J.bufCover sbAl) J.idleNoFault
-    (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
+    (utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht _ (by simp) (by simp), tAl t ht _ (by simp) (by simp)⟩)
     (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv J.sidle runVcpu vr' J.noSwitch J.sact j5 j7
 
 set_option maxHeartbeats 2000000 in
@@ -1015,7 +1017,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
       (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
       (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
       (utFr_bufCoverA hw hW H2 J.bufCover hsbAl) (utCn_idleNoFaultA J.idleNoFault H2)
-      (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
+      (utFr_mcpA hw hW H2 J.mcp fun t ht => ⟨tAl t ht _ (by simp) (by simp), tAl t ht _ (by simp) (by simp)⟩)
       (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
       (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
       (J.sidle.congr kh (by rw [e2]) (by rw [e2]; exact BitVec.le_refl _)) J.runVcpu J.vr (fun u => by rw [e2]; exact J.noSwitch u) (J.sact.congr kh (by rw [e2]) (by rw [e2]) (by rw [e2])) (by rw [e2]; exact J.j5)

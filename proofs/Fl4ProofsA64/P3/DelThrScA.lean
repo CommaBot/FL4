@@ -235,11 +235,11 @@ theorem JStage3TA.thrSc_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
       rw [e, words u hu 3328#u64 (by simp) (by simp) (by simp), ← e]
       exact hst u hu z0 hz0
     obtain ⟨M1, Y1⟩ := yieldFrameA (mem' := L.mem s1) (σ' := σ1) J.mcp J.yieldRel
-      (fun u hu => words u hu 3440#u64 (by simp) (by simp) (by simp))
+      (fun u hu => ⟨words u hu 3440#u64 (by simp) (by simp) (by simp), words u hu 3456#u64 (by simp) (by simp) (by simp)⟩)
       (fun u hu => words u hu 3472#u64 (by simp) (by simp) (by simp))
       (fun u _ z hz => by
         obtain ⟨y, hy, o, rfl⟩ := F1.keep.tcb _ _ hz
-        exact ⟨_, hy, rfl, rfl⟩)
+        exact ⟨_, hy, rfl, rfl, rfl⟩)
       (fun c hc => by
         obtain ⟨z, k, hz, -⟩ := J.sr.scr.sc c hc
         obtain ⟨y, hy, e⟩ := S1.sc _ _ _ hz

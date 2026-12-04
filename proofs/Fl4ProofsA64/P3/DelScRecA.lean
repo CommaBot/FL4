@@ -225,7 +225,7 @@ structure ScEndGA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (N Rp
     (q ≠ 0#u64 ∧ r = specPtr q → o = none) ∧ (¬ (q ≠ 0#u64 ∧ r = specPtr q) → o = x.ntfnSc)
   re : ∀ r x, σ.kheap r = some (.reply x) → ∃ o, σ'.kheap r = some (.reply { x with replySc := o }) ∧
     (h ≠ 0#u64 ∧ r = specPtr h → o = none) ∧ (¬ (h ≠ 0#u64 ∧ r = specPtr h) → o = x.replySc)
-  mcp : McpRelA Z.T (L.mem s') σ'
+  mcp : McpRelA Z.T m (L.mem s') σ'
   yield : YieldRelA Z.T Z.C m (L.mem s') σ'
 
 theorem ScFinEndA.toG {Z : XSetsA} {N Rp : Set U64} {m : Fl4SpecA64.McState} {s s' : S}

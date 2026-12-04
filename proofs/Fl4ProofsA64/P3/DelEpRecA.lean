@@ -447,8 +447,9 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       have n16 : (layout.reply.NEXT).val = 16 := by unfold layout.reply.NEXT; rfl
       have p8 : (layout.reply.PREV).val = 8 := by unfold layout.reply.PREV; rfl
       exact ⟨one _ (by omega) (by omega) (by omega), one _ (by omega) (by omega) (by omega)⟩
-    have mcp : McpRelA Z.T (L.mem s') σ' :=
-      J.mcp.epFr K.keep fun t ht => tw t ht 3440#u64 (by simp) (by simp) (by simp)
+    have mcp : McpRelA Z.T m (L.mem s') σ' :=
+      J.mcp.epFr K.keep fun t ht => ⟨tw t ht 3440#u64 (by simp) (by simp) (by simp),
+        tw t ht 3456#u64 (by simp) (by simp) (by simp)⟩
     have yr : YieldRelA Z.T Z.C m (L.mem s') σ' :=
       J.yieldRel.epFr K.keep fun t ht => tw t ht 3472#u64 (by simp) (by simp) (by simp)
     have buf : BufCover st Z.T Bf s' σ' :=

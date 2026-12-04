@@ -153,7 +153,7 @@ theorem JStage3A.cancelBadged_stepA
   have kc : IpcKeepA σ σ' := by
     refine ⟨fun q x h => ?_, fun q y k h => ?_, fun q y' k' h => ?_⟩
     · obtain ⟨y, hy, c⟩ := K.keep.tcb h
-      exact ⟨y, hy, c.fault, c.frame, c.buf, c.mcp, c.yld⟩
+      exact ⟨y, hy, c.fault, c.frame, c.buf, c.mcp, c.yld, c.flg⟩
     · rcases K.keep q with e | ⟨o, o', e1, e2, c⟩
       · exact ⟨y, k, e.trans h, rfl⟩
       · rw [h] at e1; cases e1

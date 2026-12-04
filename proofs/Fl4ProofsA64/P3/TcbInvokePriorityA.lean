@@ -58,7 +58,7 @@ theorem tcbSetPriority_inactivePerformA {ar : machine.Arch A} {s sRestart : S} {
     (hp : tcb.arg st s ctx 0#u64 = ok p)
     (ha : tcb.thread_arg st s argSlot 1#u64 = ok (.Ok auth))
     (hle : ¬L.mem s (mcpA auth) < p) (hr : tcb.restart_caller st s = ok sRestart)
-    (hPre : McpRelA T (L.mem s) σ) (haT : auth ∈ T)
+    (hPre : McpRelA T m (L.mem s) σ) (haT : auth ∈ T)
     (hSt : StEqA T (L.mem sRestart) σRestart) (ht : t ∈ T)
     (hk : σRestart.kheap (specPtr t) = some (.tcb x)) (hInactive : x.tcbState = .inactive) :
     let p' := BitVec.ofNat 8 p.val
@@ -71,7 +71,7 @@ theorem tcbSetPriority_inactivePerformA {ar : machine.Arch A} {s sRestart : S} {
   have hWord := hSt t ht x hk
   rw [hInactive, tsCodeA] at hWord
   have hZero : L.mem sRestart (stA t) = 0#u64 := UScalar.eq_of_val_eq hWord
-  obtain ⟨authority, _, hMcp⟩ := hPre auth haT
+  obtain ⟨authority, _, hMcp, -⟩ := hPre auth haT
   have hpBound : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
   rw [hMcp] at hpBound
   have hWidth : p.val < 256 := Nat.lt_of_le_of_lt hpBound authority.tcbMcpriority.isLt

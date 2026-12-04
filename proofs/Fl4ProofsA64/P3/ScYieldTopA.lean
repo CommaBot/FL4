@@ -132,7 +132,7 @@ theorem sc_decode_yield_to_localA (hA : P0.ArchTotal ar)
   have hwT := ok_inj_ff ((eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s1 sc)).symm.trans htSc')
   obtain ⟨y, n, hk, hyR⟩ := H1.scr.sc sc hc
   obtain ⟨xt, hxt, -, -, htP⟩ := H1.rest.prio t ht
-  obtain ⟨xm, hxm, hm⟩ := M1 ct hct
+  obtain ⟨xm, hxm, hm, -⟩ := M1 ct hct
   rw [hx] at hxm
   cases hxm
   obtain ⟨xy, hxy, hyC⟩ := Y1.tcb ct hct

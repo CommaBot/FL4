@@ -67,14 +67,15 @@ instance {α : Type} {f : α → SMonad Unit Unit} [hf : ∀ a, NKInst (f a)] (o
 
 /-- A TCB function keeping the framed fields. -/
 class TcbMyFn (f : Tcb → Tcb) : Prop where
-  keep : ∀ x, (f x).tcbMcpriority = x.tcbMcpriority ∧ (f x).tcbYieldTo = x.tcbYieldTo
+  keep : ∀ x, (f x).tcbMcpriority = x.tcbMcpriority ∧ (f x).tcbYieldTo = x.tcbYieldTo ∧
+    (f x).tcbFlags = x.tcbFlags
 
 /-- An SC function keeping the reply stack and the yield-from link. -/
 class ScRyFn (f : SchedContext → SchedContext) : Prop where
   keep : ∀ x, (f x).scReplies = x.scReplies ∧ (f x).scYieldFrom = x.scYieldFrom
 
-instance (ts : ThreadState) : TcbMyFn (fun tcb : Tcb => { tcb with tcbState := ts }) := ⟨fun _ => ⟨rfl, rfl⟩⟩
-instance (g : Option ObjRef → Option ObjRef) : TcbMyFn (tcbSchedContextUpdate g) := ⟨fun _ => ⟨rfl, rfl⟩⟩
+instance (ts : ThreadState) : TcbMyFn (fun tcb : Tcb => { tcb with tcbState := ts }) := ⟨fun _ => ⟨rfl, rfl, rfl⟩⟩
+instance (g : Option ObjRef → Option ObjRef) : TcbMyFn (tcbSchedContextUpdate g) := ⟨fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 instance (g) : ScRyFn (scRefillsUpdate g) := ⟨fun _ => ⟨rfl, rfl⟩⟩
 instance (g) : ScRyFn (scRefillMaxUpdate g) := ⟨fun _ => ⟨rfl, rfl⟩⟩
@@ -109,7 +110,7 @@ theorem threadSet_nkA (f : Tcb → Tcb) [TcbMyFn f] (t : ObjRef) : NKPresA (thre
     obtain ⟨ko, hko, hr2⟩ := setObject_memA h
     have hx := getTcb_kheapA hg
     rw [hr2]
-    exact NtfnSpecKeepA.of_upd hx rfl ⟨_, rfl, (TcbMyFn.keep x).1, (TcbMyFn.keep x).2⟩
+    exact NtfnSpecKeepA.of_upd hx rfl ⟨_, rfl, (TcbMyFn.keep x).1, (TcbMyFn.keep x).2.1, (TcbMyFn.keep x).2.2⟩
 
 theorem updateSchedContext_nkA (f : SchedContext → SchedContext) [ScRyFn f] (p : ObjRef) :
     NKPresA (updateSchedContext (Z := Unit) p f) := by

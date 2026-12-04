@@ -411,10 +411,10 @@ theorem utDrop_scSizeA {H : Heap} {C : Set U64} {m : Fl4SpecA64.McState} {σ : F
   exact h c hc.1 x n (detype_someA.1 hk).2
 
 /-- `McpRelA`. -/
-theorem utDrop_mcpA {T : Set U64} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} (h : McpRelA T mem σ) :
-    McpRelA (dropSetA D T) mem (Fl4SpecA64.detype D σ) := fun t ht => by
-  rw [detype_keptA σ ht.2]
-  exact h t ht.1
+theorem utDrop_mcpA {T : Set U64} {m : Fl4SpecA64.McState} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} (h : McpRelA T m mem σ) :
+    McpRelA (dropSetA D T) (dropMA D m) mem (Fl4SpecA64.detype D σ) := fun t ht => by
+  obtain ⟨x, hx, e, hf⟩ := h t ht.1
+  exact ⟨x, by rw [detype_keptA σ ht.2]; exact hx, e, hf⟩
 
 /-- `BufNativeA`. -/
 theorem utDrop_bufNativeA {T : Set U64} {mem : U64 → U64} (h : BufNativeA T mem) : BufNativeA (dropSetA D T) mem :=

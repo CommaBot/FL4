@@ -15,7 +15,8 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Endp Fl4
 /-- One object replaced by another that agrees on what the framed relations read. -/
 def NtfnObjKeepA : KernelObject → KernelObject → Prop
   | .notification _, o' => ∃ y, o' = .notification y
-  | .tcb x, o' => ∃ y, o' = .tcb y ∧ y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbYieldTo = x.tcbYieldTo
+  | .tcb x, o' => ∃ y, o' = .tcb y ∧ y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbYieldTo = x.tcbYieldTo ∧
+      y.tcbFlags = x.tcbFlags
   | .schedContext x n, o' => ∃ y, o' = .schedContext y n ∧ y.scReplies = x.scReplies ∧ y.scYieldFrom = x.scYieldFrom
   | _, _ => False
 
@@ -26,9 +27,9 @@ def NtfnSpecKeepA (σ σ' : State Unit) : Prop :=
 theorem NtfnObjKeepA.trans {a b c : KernelObject} (h1 : NtfnObjKeepA a b) (h2 : NtfnObjKeepA b c) :
     NtfnObjKeepA a c := by
   cases a <;> simp only [NtfnObjKeepA] at h1 ⊢
-  · obtain ⟨y, rfl, e1, e2⟩ := h1
-    obtain ⟨z, rfl, f1, f2⟩ := h2
-    exact ⟨z, rfl, f1.trans e1, f2.trans e2⟩
+  · obtain ⟨y, rfl, e1, e2, e3⟩ := h1
+    obtain ⟨z, rfl, f1, f2, f3⟩ := h2
+    exact ⟨z, rfl, f1.trans e1, f2.trans e2, f3.trans e3⟩
   · obtain ⟨y, rfl⟩ := h1
     exact h2
   · obtain ⟨y, rfl, e1, e2⟩ := h1
@@ -59,12 +60,13 @@ variable {σ σ' : State Unit} (H : NtfnSpecKeepA σ σ')
 include H
 
 theorem tcb {p : ObjRef} {x : Tcb} (h : σ.kheap p = some (.tcb x)) :
-    ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbYieldTo = x.tcbYieldTo := by
+    ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbMcpriority = x.tcbMcpriority ∧ y.tcbYieldTo = x.tcbYieldTo ∧
+      y.tcbFlags = x.tcbFlags := by
   rcases H p with e | ⟨o, o', e1, e2, k⟩
-  · exact ⟨x, e.trans h, rfl, rfl⟩
+  · exact ⟨x, e.trans h, rfl, rfl, rfl⟩
   · rw [h] at e1; cases e1
-    obtain ⟨y, rfl, k1, k2⟩ := k
-    exact ⟨y, e2, k1, k2⟩
+    obtain ⟨y, rfl, k1, k2, k3⟩ := k
+    exact ⟨y, e2, k1, k2, k3⟩
 
 theorem sc {p : ObjRef} {x : SchedContext} {n : Nat} (h : σ.kheap p = some (.schedContext x n)) :
     ∃ y, σ'.kheap p = some (.schedContext y n) ∧ y.scReplies = x.scReplies ∧ y.scYieldFrom = x.scYieldFrom := by
@@ -98,12 +100,13 @@ theorem reply_back {p : ObjRef} {r : Reply} (h : σ'.kheap p = some (.reply r)) 
 end NtfnSpecKeepA
 
 /-- `mcp` across a finaliser step. -/
-theorem Sched.McpRelA.ntfnFr {T : Set U64} {mem mem' : U64 → U64} {σ σ' : State Unit} (h : McpRelA T mem σ)
-    (H : NtfnSpecKeepA σ σ') (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t)) : McpRelA T mem' σ' := by
+theorem Sched.McpRelA.ntfnFr {T : Set U64} {m : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}
+    (h : McpRelA T m mem σ) (H : NtfnSpecKeepA σ σ')
+    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t) ∧ mem' (flagsA t) = mem (flagsA t)) : McpRelA T m mem' σ' := by
   intro t ht
-  obtain ⟨x, hx, e⟩ := h t ht
-  obtain ⟨y, hy, k, -⟩ := H.tcb hx
-  exact ⟨y, hy, by rw [hm t ht, k]; exact e⟩
+  obtain ⟨x, hx, e, hf⟩ := h t ht
+  obtain ⟨y, hy, k, -, kf⟩ := H.tcb hx
+  exact ⟨y, hy, by rw [(hm t ht).1, k]; exact e, fun g => (hf g).keep (hm t ht).2 kf⟩
 
 /-- `yieldRel` across a finaliser step. -/
 theorem Sched.YieldRelA.ntfnFr {T C : Set U64} {m : McState} {mem mem' : U64 → U64} {σ σ' : State Unit}
@@ -111,7 +114,7 @@ theorem Sched.YieldRelA.ntfnFr {T C : Set U64} {m : McState} {mem mem' : U64 →
     YieldRelA T C m mem' σ' := by
   refine ⟨fun t ht => ?_, fun t ht h0 => ?_, fun c hc y n hk p hp => ?_⟩
   · obtain ⟨x, hx, e⟩ := h.tcb t ht
-    obtain ⟨y, hy, -, k⟩ := H.tcb hx
+    obtain ⟨y, hy, -, k, -⟩ := H.tcb hx
     exact ⟨y, hy, by rw [hm t ht, k]; exact e⟩
   · rw [hm t ht] at h0 ⊢
     obtain ⟨hc, y, n, hy, e⟩ := h.toSc t ht h0
@@ -144,7 +147,7 @@ theorem NtfnSpecKeepA.unbindTcb {σ : State Unit} {n t : ObjRef} {x : Notificati
     cases ht
   refine NtfnSpecKeepA.trans (σ2 := updKSc σ n (.notification { x with ntfnBoundTcb := none }))
     (NtfnSpecKeepA.of_upd hk rfl ⟨_, rfl⟩)
-    (NtfnSpecKeepA.of_upd (q := t) (o := .tcb y) ?_ rfl ⟨_, rfl, rfl, rfl⟩)
+    (NtfnSpecKeepA.of_upd (q := t) (o := .tcb y) ?_ rfl ⟨_, rfl, rfl, rfl, rfl⟩)
   rw [updKSc_kheap, Function.update_of_ne hne]
   exact ht
 

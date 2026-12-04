@@ -196,18 +196,19 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
   have k1t : ∀ q y, σ.kheap q = some (.tcb y) → ∃ y1,
       (updK σ (specPtr t) (.tcb { x with tcbFault := none })).kheap q = some (.tcb y1) ∧
       y1.tcbMcpriority = y.tcbMcpriority ∧ y1.tcbYieldTo = y.tcbYieldTo ∧ y1.tcbIpcframe = y.tcbIpcframe ∧
-      y1.tcbIpcBuffer = y.tcbIpcBuffer ∧ (y.tcbFault = none → y1.tcbFault = none) := fun q y h => by
+      y1.tcbIpcBuffer = y.tcbIpcBuffer ∧ (y.tcbFault = none → y1.tcbFault = none) ∧
+      y1.tcbFlags = y.tcbFlags := fun q y h => by
     by_cases e0 : q = specPtr t
     · have ey : y = x := by
         rw [e0, hk] at h
         exact (KernelObject.tcb.inj (Option.some.inj h)).symm
       rw [ey]
-      exact ⟨{ x with tcbFault := none }, by rw [e0]; exact hk1, rfl, rfl, rfl, rfl, fun _ => rfl⟩
-    · exact ⟨y, by rw [updK_kheap, Function.update_of_ne e0]; exact h, rfl, rfl, rfl, rfl, id⟩
+      exact ⟨{ x with tcbFault := none }, by rw [e0]; exact hk1, rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩
+    · exact ⟨y, by rw [updK_kheap, Function.update_of_ne e0]; exact h, rfl, rfl, rfl, rfl, id, rfl⟩
   have TK : ∀ q y, σ.kheap q = some (.tcb y) → ∃ y2, σ2.kheap q = some (.tcb y2) ∧
       y2.tcbIpcframe = y.tcbIpcframe ∧ y2.tcbIpcBuffer = y.tcbIpcBuffer ∧
       (y.tcbFault = none → y2.tcbFault = none) := fun q y h => by
-    obtain ⟨y1, h1, -, -, f, b, g⟩ := k1t q y h
+    obtain ⟨y1, h1, -, -, f, b, g, -⟩ := k1t q y h
     obtain ⟨y2, h2, k⟩ := K.tcb h1
     exact ⟨y2, h2, k.frame.trans f, k.buf.trans b, fun e0 => k.fault.trans (g e0)⟩
   have wE : WritesIn st s s' (fun b => b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) := wF
@@ -262,12 +263,13 @@ theorem JStage3TA.replyRecv_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Arch
     have n16 : (layout.reply.NEXT).val = 16 := by unfold layout.reply.NEXT; rfl
     have p8 : (layout.reply.PREV).val = 8 := by unfold layout.reply.PREV; rfl
     exact ⟨one _ (by omega) (by omega) (by omega), one _ (by omega) (by omega) (by omega)⟩
-  have mcp : McpRelA Z.T (L.mem s') σ2 := by
-    have M1 : McpRelA Z.T (L.mem s) (updK σ (specPtr t) (.tcb { x with tcbFault := none })) := fun u hu => by
-      obtain ⟨y, hy, e0⟩ := J.mcp u hu
-      obtain ⟨y1, h1, m1, -⟩ := k1t _ _ hy
-      exact ⟨y1, h1, by rw [m1]; exact e0⟩
-    exact M1.epFr K fun u hu => tw u hu 3440#u64 (by simp) (by simp) (by simp) (by simp)
+  have mcp : McpRelA Z.T m (L.mem s') σ2 := by
+    have M1 : McpRelA Z.T m (L.mem s) (updK σ (specPtr t) (.tcb { x with tcbFault := none })) := fun u hu => by
+      obtain ⟨y, hy, e0, hf⟩ := J.mcp u hu
+      obtain ⟨y1, h1, m1, -, -, -, -, fl⟩ := k1t _ _ hy
+      exact ⟨y1, h1, by rw [m1]; exact e0, fun g => (hf g).keep rfl fl⟩
+    exact M1.epFr K fun u hu => ⟨tw u hu 3440#u64 (by simp) (by simp) (by simp) (by simp),
+      tw u hu 3456#u64 (by simp) (by simp) (by simp) (by simp)⟩
   have yr : YieldRelA Z.T Z.C m (L.mem s') σ2 := by
     have Y1 : YieldRelA Z.T Z.C m (L.mem s) (updK σ (specPtr t) (.tcb { x with tcbFault := none })) := by
       refine ⟨fun u hu => ?_, fun u hu h => ?_, fun c hcc y k hy q hq' => ?_⟩

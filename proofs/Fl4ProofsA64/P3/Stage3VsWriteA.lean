@@ -334,12 +334,14 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       · rw [sbWordA8_eq]; exact tw t ht _ (by simp) (by simp)
     rw [lookup_ipc_buffer_sameA hib] at hl
     exact J.bufCover t ht x b sb v (bT _ _ hx) hb hl
-  have mcp : McpRelA Z.T (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e⟩ := J.mcp t ht
-    refine ⟨x, kT _ _ hx, ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw t ht _ (by simp) (by simp)]
-    exact e
+  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
+    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
+    refine ⟨x, kT _ _ hx, ?_, fun g => (hf g).keep ?_ rfl⟩
+    · unfold mcpA at e ⊢
+      rw [tw t ht _ (by simp) (by simp)]
+      exact e
+    · unfold flagsA
+      exact tw t ht _ (by simp) (by simp)
   have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
     unfold yieldA; exact tw t ht _ (by simp) (by simp)
   have yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ' := by

@@ -88,7 +88,7 @@ def yieldDoneA (x : Tcb) (d : Data) : Tcb :=
 write footprint by that TCB's X0, X1 and X2 and its own yield word. -/
 theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (a : A) {sc yf : U64} (hc : sc ∈ Z.C) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     (hy0 : yf ≠ 0#u64) (hy : L.mem s (scYieldFromA sc) = yf)
     (cap : Ticks) (toUs : Ticks → Word64) (hmax : cap = core.num.U64.MAX.bv)
@@ -96,7 +96,7 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     schedcontext.complete_yield_to st ar s a yf ⦃ r => r.2 = a ∧ ∃ σ',
       completeScYielderWithA cap toUs (scNameA m sc) σ = ({((), σ')}, False) ∧
       SchedSRA st Z m κ r.1 σ' ∧ StEqA Z.T (L.mem r.1) σ' ∧
-      McpRelA Z.T (L.mem r.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ' ∧
+      McpRelA Z.T m (L.mem r.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ' ∧
       SSzA σ σ' ∧ σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
       (∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧
         x'.tcbSchedContext = x.tcbSchedContext ∧ x'.tcbState = x.tcbState ∧
@@ -162,15 +162,15 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     (fun _ h => h.elim) step.1 step.2
   have hT : ∀ t ∈ Z.T, ∀ r, σ.kheap (specPtr t) = some (.tcb r) →
       ∃ r', σ2.kheap (specPtr t) = some (.tcb r') ∧ r'.tcbState = r.tcbState ∧
-        r'.tcbMcpriority = r.tcbMcpriority ∧ r'.tcbYieldTo = r.tcbYieldTo := by
+        r'.tcbMcpriority = r.tcbMcpriority ∧ r'.tcbYieldTo = r.tcbYieldTo ∧ r'.tcbFlags = r.tcbFlags := by
     intro t h r hr
     by_cases e : t = yf
     · subst t
       rw [hx] at hr
       cases hr
-      exact ⟨z, updKSc_same _ _ _, rfl, rfl, rfl⟩
+      exact ⟨z, updKSc_same _ _ _, rfl, rfl, rfl, rfl⟩
     · exact ⟨r, by simpa [σ2, Function.update_of_ne (fun h => e (specPtr_inj h) : specPtr t ≠ q)] using ht1 t r hr,
-        rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl⟩
   have hSc : ∀ c ∈ Z.C, ∃ v k v', σ.kheap (scNameA m c) = some (.schedContext v k) ∧
       σ2.kheap (scNameA m c) = some (.schedContext v' k) ∧ v'.scYieldFrom = v.scYieldFrom := by
     intro c hc'
@@ -182,8 +182,8 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
       have hq : scNameA m c ≠ q := fun e => by rw [e, hx] at hv; cases hv
       exact ⟨v, k, v, hv, by simpa [σ2, σ1, Function.update_of_ne hn, Function.update_of_ne hq] using hv, rfl⟩
   obtain ⟨M2, Y2⟩ := yieldFrameA M Y
-    (fun t h => yieldWordKeepA H.toSchedSRN ht w1 h (Or.inr (Or.inl rfl))) kept
-    (fun t h r hr => by obtain ⟨r', hk', _, hm', hy'⟩ := hT t h r hr; exact ⟨r', hk', hm', hy'⟩) hSc
+    (fun t h => ⟨yieldWordKeepA H.toSchedSRN ht w1 h (Or.inr (Or.inl rfl)), yieldFlagsKeepA H.toSchedSRN ht w1 h⟩) kept
+    (fun t h r hr => by obtain ⟨r', hk', _, hm', hy', hf'⟩ := hT t h r hr; exact ⟨r', hk', hm', hy', hf'⟩) hSc
   have S2 : StEqA Z.T (L.mem s1) σ2 := by
     intro t h r hr
     obtain ⟨r0, hr0, -⟩ := H.sch.tcb t h
@@ -288,7 +288,7 @@ theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
 /-- Legacy YieldTo callers use the port's consumed-time constants. -/
 theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
-    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (M : McpRelA Z.T m (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (a : A) {sc yf : U64} (hc : sc ∈ Z.C) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     (hy0 : yf ≠ 0#u64) (hy : L.mem s (scYieldFromA sc) = yf)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -296,7 +296,7 @@ theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
     schedcontext.complete_yield_to st ar s a yf ⦃ r => r.2 = a ∧ ∃ σ',
       completeScYielderA (scNameA m sc) σ = ({((), σ')}, False) ∧
       SchedSRA st Z m κ r.1 σ' ∧ StEqA Z.T (L.mem r.1) σ' ∧
-      McpRelA Z.T (L.mem r.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ' ∧
+      McpRelA Z.T m (L.mem r.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ' ∧
       SSzA σ σ' ∧ σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
       (∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧
         x'.tcbSchedContext = x.tcbSchedContext ∧ (t ≠ yf → x' = x)) ∧

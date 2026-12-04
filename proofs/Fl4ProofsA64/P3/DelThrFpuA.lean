@@ -291,9 +291,9 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
   have idle : IdleNoFaultA m σ' := fun c hc => by
     obtain ⟨x, hx, h⟩ := J.idleNoFault c hc
     obtain ⟨y, hy, e | ⟨f, e⟩⟩ := F.tcb hx <;> subst y <;> exact ⟨_, hy, h⟩
-  have mcp : McpRelA Z.T (L.mem s) σ' := fun t ht => by
-    obtain ⟨x, hx, h⟩ := J.mcp t ht
-    obtain ⟨y, hy, e | ⟨f, e⟩⟩ := F.tcb hx <;> subst y <;> exact ⟨_, hy, h⟩
+  have mcp : McpRelA Z.T m (L.mem s) σ' := fun t ht => by
+    obtain ⟨x, hx, h, hf⟩ := J.mcp t ht
+    obtain ⟨y, hy, e | ⟨f, e⟩⟩ := F.tcb hx <;> subst y <;> exact ⟨_, hy, h, hf⟩
   have yr : YieldRelA Z.T Z.C m (L.mem s) σ' := by
     refine ⟨fun t ht => ?_, fun t ht hne => ?_, fun c hc y k hy p hp =>
       J.yieldRel.frm c hc y k (F.back hy (fun _ e => by cases e)) p hp⟩
