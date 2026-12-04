@@ -1763,6 +1763,8 @@ import Fl4ProofsA64.P3.Stage3DelSchedValidA
 import Fl4ProofsA64.P3.Stage3DelReplyRemoveA
 import Fl4ProofsA64.P3.Stage3DelXSchedValidA
 import Fl4ProofsA64.P3.Stage3SchedIdleA
+import Fl4ProofsA64.P3.Stage3SigSchedValidA
+import Fl4ProofsA64.P3.Stage3ExitHcA
 import Fl4ProofsA64.P3.DelUnmapSpecA
 import Fl4ProofsA64.P3.DelVsKeepA
 import Fl4ProofsA64.P3.DelSysKeepA
