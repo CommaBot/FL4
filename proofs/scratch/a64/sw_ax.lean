@@ -543,3 +543,13 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.wake_ntfnSpecKeepA
 #print axioms Fl4ProofsA64.P3.JStage3A.rqDomPrio
 #print axioms Fl4ProofsA64.P3.JStage3A.sigQ
+#print axioms Fl4ProofsA64.P3.Endp.cancel_ipc_recvNRF
+#print axioms Fl4ProofsA64.P3.Endp.cancelRecvNR_specA
+#print axioms Fl4ProofsA64.P3.Endp.cancelIpc_recvNR_blkA
+#print axioms Fl4ProofsA64.P3.JStage3TA.cancelRecvNR_recA
+#print axioms Fl4ProofsA64.P3.JStage3A.sigBoundRecv_stepA
+#print axioms Fl4ProofsA64.P3.JSyscallA.signalBoundRecvA
+#print axioms Fl4ProofsA64.P3.Endp.EpStateRel.frameWG
+#print axioms Fl4ProofsA64.P3.Endp.EpStateRel.frameW
+#print axioms Fl4ProofsA64.P3.LoopInvA.wakeGenA
+#print axioms Fl4ProofsA64.P3.LoopInvA.wakeA
