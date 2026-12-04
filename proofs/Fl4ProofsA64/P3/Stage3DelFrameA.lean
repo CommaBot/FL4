@@ -55,6 +55,7 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   sc : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → ∃ y', σ'.kheap σ.curSc = some (.schedContext y' k) ∧
     ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
       (σ.curSc ≠ idleScPtr ∧ scActive y' = false))
+  scBack : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k)
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread
   ctSt : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
     ∃ x0, σ.kheap σ.curThread = some (.tcb x0) ∧ x.tcbState = x0.tcbState
@@ -80,6 +81,76 @@ def DelBodyEndA (σ σ' : State Unit) (m : McState) (r : core.result.Result Unit
   | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread
   | _ => BodyEndA σ σ' m
 
+/-- **`BodyOKA` across one hook step** (labels: writes after the delete). -/
+theorem BodyOKA.stepA {σ σ' : State Unit} {m : McState} {ct : ObjRef}
+    (h : DelBodyInvA ct m σ) (k : DelStepA σ σ') : DelBodyInvA ct m σ' := by
+  obtain ⟨B, hct, hns⟩ := h
+  have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
+    unfold refillHd; rw [e]
+  have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
+    unfold scActive; rw [e]
+  -- the old object behind a new one at the current SC, with the frame case
+  have key : ∀ y' n, σ'.kheap σ'.curSc = some (.schedContext y' n) →
+      ∃ y, σ.kheap σ.curSc = some (.schedContext y n) ∧
+        ((y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb) ∨
+          (σ.curSc ≠ idleScPtr ∧ scActive y' = false)) := by
+    intro y' n hy'
+    rw [k.csc] at hy'
+    obtain ⟨y, hy⟩ := k.scBack y' n hy'
+    obtain ⟨y2, h2, hc⟩ := k.sc y n hy
+    rw [h2] at hy'
+    obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hy')
+    exact ⟨y, hy, hc⟩
+  have nsw : ∀ t, σ'.schedulerAction ≠ .switchThread t := fun t e => by
+    rcases k.act with e2 | e2
+    · exact hns t (e2.symm.trans e)
+    · rw [e2] at e; cases e
+  refine ⟨⟨⟨?_, fun y' n hk hg => ?_, fun h x hx => ?_⟩, fun t e => absurd e (nsw t), fun h => ?_, fun y' n hk hac hni hcn o ho => ?_⟩,
+    k.cur.trans hct, nsw⟩
+  · have := B.validTime
+    unfold ValidMachineTimeA at this ⊢
+    rw [k.time, k.last]; exact this
+  · obtain ⟨y, hy, hc⟩ := key y' n hk
+    rw [k.csc] at hg
+    rcases hc with ⟨e1, e2, -⟩ | ⟨hni, hf⟩
+    · have hg' : σ.curSc = idleScPtr ∨ scActive y = true := by
+        rcases hg with h | h
+        · exact Or.inl h
+        · exact Or.inr (by rw [← ha _ _ e2]; exact h)
+      obtain ⟨r1, r2⟩ := B.budget y n hy hg'
+      constructor
+      · intro z j hz
+        rw [hk] at hz
+        obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+        rw [hd _ _ e1, k.cons, k.time]
+        exact r1 y n hy
+      · intro hpos z j hz hactive
+        rw [hk] at hz
+        obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+        rw [k.cons] at hpos
+        have := r2 hpos y n hy (fun h => by
+          rw [← ha _ _ e2]; exact hactive (by rw [k.csc]; exact h))
+        rw [hd _ _ e1, k.cons, k.time]
+        exact this
+    · rcases hg with h | h
+      · exact absurd (k.csc ▸ h) hni
+      · rw [hf] at h; cases h
+  · have hr := h
+    rcases k.act with e | e
+    · rw [e] at h
+      obtain ⟨x0, hx0, hs⟩ := k.ctSt hr x (by rw [k.cur] at hx; exact hx)
+      have hx0' : σ.kheap σ.curThread = some (.tcb x0) := hx0
+      rw [hs]; exact B.ctAct h x0 hx0'
+    · rw [e] at h; cases h
+  · rw [k.csc]; exact B.scNotIdle (fun e => h (k.csc.trans e))
+  · obtain ⟨y, hy, hc⟩ := key y' n hk
+    rw [k.csc] at hni
+    rcases hc with ⟨e1, e2, e3⟩ | ⟨-, hf⟩
+    · rw [e3] at ho
+      have hac' : scActive y = true := by rw [← ha _ _ e2]; exact hac
+      exact fun hm => B.owner y n hy hac' hni (by rw [← k.cons]; exact hcn) o ho (k.rel _ hm)
+    · rw [hf] at hac; cases hac
+  
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
