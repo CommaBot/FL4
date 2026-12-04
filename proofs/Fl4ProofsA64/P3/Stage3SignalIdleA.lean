@@ -10,6 +10,7 @@ notification whose bound TCB (if any) is not receiving and runs no VCPU, or an a
 Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hc`, `hmb`, `hmax`, `htu`.
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyOKA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3RestartA
 import Fl4ProofsA64.P3.Stage3RsSiteA
@@ -352,6 +353,7 @@ theorem JSyscallA.signalQuietA
       sendSignal (Z := Unit) (specPtr p) badge.bv σ1 = ({((), σ2)}, False) ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
+      (Sched.BodyOKA σ2 m ∧ σ2.curThread = σ.curThread) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
@@ -406,7 +408,8 @@ theorem JSyscallA.signalQuietA
   have bx := BlkOK.bxi blk'
   have rv2 : RunVcpuInv st Z.T s2 := J1.tcbs ▸ rvi'
   obtain ⟨Q, Rl, J2⟩ := J1.of_ntfnQuietA hc hmb hmax htu hp hk1 hnw b w R2 bx rv2 sysl symL userOK j7
-  refine ⟨xc, σ1, _, s2, hkc, rfl, hsp, hspec, hdec, Q, Rl, J2⟩
+  refine ⟨xc, σ1, _, s2, hkc, rfl, hsp, hspec, hdec, ?_, Q, Rl, J2⟩
+  exact ⟨Sched.BodyOKA.ofKeep J hkc (Sched.BodyKeepA.ofOther _ (specPtr p) (fun _ _ e => by cases e) (fun _ e => by cases e)), rfl⟩
 
 end
 

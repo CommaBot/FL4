@@ -15,6 +15,7 @@ then two `cdt::move_cap`s (pivot → destination, then source → pivot; cnode.r
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3ArmCnMoveA
 import Fl4ProofsA64.P3.CnodeRotA
 open Aeneas Aeneas.Std Result
@@ -221,7 +222,8 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       ((), σ1) ∈ (capMove (Z := Unit) ap sp sd (stUpdA σ σ.curThread x .restart)).1 ∧
       ((), σ3) ∈ (capMove (Z := Unit) an ss sp σ1).1 ∧
       JStage3A st AR { Z with G := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd) } H OS U Ac Pp Tb
-        Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
+        Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a σ3 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ3 := by
   have hAs : AbsSlotA Z.th ss := ⟨ps, hCs.1, Or.inl hCs.2⟩
   have hAp : AbsSlotA Z.th sp := ⟨pp, hCp.1, Or.inl hCp.2⟩
   have hAd : AbsSlotA Z.th sd := ⟨pd, hCd.1, Or.inl hCd.2⟩
@@ -400,6 +402,7 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       · exact Or.inr (kS (Or.inr (Or.inl e)))
     · exact Or.inr (kS (Or.inr (Or.inl e)))
     · exact Or.inr (kS (Or.inl e))
+  refine ⟨?_, by rw [hσ0]; exact Sched.BodyKeepA.ofSlot HS hms⟩
   exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
     (symL := symL s1 s3 hs1 hs3) (G' := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd)) w F HS W hms hoff hfal
     hcdtS horig origLive nullOrig hsc (sysl s1 s3 hs1 hs3) jx sinv bufCover bufNative unmPt bufOff j5' hm'

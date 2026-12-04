@@ -29,13 +29,11 @@ variable {K : capability.Cap → Prop} {Ty : S → Prop} {Uq Pp Tb Hr Te Kt : Se
   {n : U64}
 
 set_option maxHeartbeats 16000000 in
-/-- **`reply_error` keeps the S1a step post** (module docstring). -/
-theorem syscall.reply_error.s1a {s : S} (t : U64) (e : error.SysError)
+/-- **The walk of `reply_error`**: the step post `RpPost` (no slot changes). -/
+theorem syscall.reply_error.rpw {s : S} (t : U64) (e : error.SysError)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
-    (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s)) (ht : t ∈ H.tcbs)
-    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
-    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
-    syscall.reply_error st s t e ⦃ s' => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := by
+    (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s)) (ht : t ∈ H.tcbs) :
+    syscall.reply_error st s t e ⦃ s' => RpPost st H Cs OS Vc ia ie Ac s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hH := I.del.heap
   have hO := I.del.os
@@ -108,8 +106,19 @@ theorem syscall.reply_error.s1a {s : S} (t : U64) (e : error.SysError)
   refine WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ => ?_
   refine WP.spec_mono (hR s3 _ w h3 (by simp [layout.reg.MSG_INFO, layout.reg.X1])) fun s' hf => ?_
   obtain ⟨⟨⟨J, k⟩, tk⟩, x⟩ := hf
-  exact S1aStepR2K.ofRpPost I (RpW.post ⟨J.sys, J.sym, J.blk, XC.keep k tk, x,
-    (XferSlots.refl s).keep fun z hz => k.capA hz⟩) C Df R sep KC
+  exact RpW.post ⟨J.sys, J.sym, J.blk, XC.keep k tk, x,
+    (XferSlots.refl s).keep fun z hz => k.capA hz⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`reply_error` keeps the S1a step post** (module docstring). -/
+theorem syscall.reply_error.s1a {s : S} (t : U64) (e : error.SysError)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s)) (ht : t ∈ H.tcbs)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    syscall.reply_error st s t e ⦃ s' => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (syscall.reply_error.rpw t e I B Y h hc0 hks ht) fun _ P =>
+    S1aStepR2K.ofRpPost I P C Df R sep KC
 
 set_option maxHeartbeats 4000000 in
 /-- **`reply_success_empty` keeps the S1a step post**: the `BADGE` and `MSG_INFO` registers (`XJX.regT` over the

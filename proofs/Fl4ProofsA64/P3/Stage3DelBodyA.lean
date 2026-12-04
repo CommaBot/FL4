@@ -1,0 +1,401 @@
+/-
+P3 (aarch64, A64-P3 Lift 1b, Plan B merge): **the body-end facts across `deleting_irq_handler`** (the IRQ Handler
+Clear and Set arms; the CNode Delete / Revoke arms need the same walk with their own finalisers).
+
+The IRQ slot holds a notification cap or nothing. Deleting it is `cap_delete_one`: for a final notification cap
+`sched_context_maybe_unbind_ntfn`, `unbind_maybe_notification`, `cancel_all_signals`, then `empty_slot`.
+
+* `DWkA σ σ'`: the clock, the counter observation, the current thread and SC, the consumed time and the release queue
+  are kept, and the current SC keeps its refills, refill maximum and TCB (its notification link may go).
+* `DSkA σ σ'`: `DWkA`, the scheduler action kept, every TCB state kept.
+* `deletingIrqHandler_bodyA`: the deletion is an `DSkA` step, or a `DWkA` step ending in `choose_new_thread`
+  (`cancel_all_signals` with a waiter: its loop is `CKeepA`, `Stage3CancelBodyA`, and ends in `reschedule_required`).
+* `BodyOKA.ofDel`: the body-end facts after `Restart` and either outcome, from the syscall-entry record.
+
+Named premises: none.
+
+New module.
+-/
+import Fl4ProofsA64.P3.Stage3CancelBodyA
+import Fl4ProofsA64.P3.Stage3LiftBodyA
+import Fl4ProofsA64.P3.DelSinvLoopA
+import Fl4ProofsA64.P3.ReplyRemoveInvA
+import Fl4ProofsA64.P3.Stage3DelSchedValidA
+import Fl4ProofsA64.P3.Stage3VsZeroA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Sched
+open Fl4SpecA64 Fl4Spec fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3 Classical
+
+noncomputable section
+
+theorem PresR.monoR {σ α : Type} {R R' : σ → σ → Prop} {m : NonDet σ α} (h : PresR R m)
+    (hRR : ∀ a b, R a b → R' a b) : PresR R' m := fun s x hx => hRR _ _ (h s x hx)
+
+theorem PresR.ofEq' {σ α : Type} {R : σ → σ → Prop} [PreO R] {m : NonDet σ α} (h : PresR (@Eq σ) m) :
+    PresR R m := fun s x hx => by
+  have e := h s x hx
+  rw [← e]
+  exact PreO.refl s
+
+/-- The current SC's refill data are kept (its notification link may change). -/
+def DScWkA (σ σ' : State Unit) : Prop :=
+  ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → ∃ y', σ'.kheap σ.curSc = some (.schedContext y' k) ∧
+    y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb
+
+/-- **The weak delete frame** (module docstring). -/
+structure DWkA (σ σ' : State Unit) : Prop where
+  time : σ'.curTime = σ.curTime
+  last : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
+  cur : σ'.curThread = σ.curThread
+  csc : σ'.curSc = σ.curSc
+  cons : σ'.consumedTime = σ.consumedTime
+  rel : σ'.releaseQueue = σ.releaseQueue
+  sc : DScWkA σ σ'
+
+instance : PreO DWkA where
+  refl σ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun y k h => ⟨y, h, rfl, rfl, rfl⟩⟩
+  trans {a b c} h1 h2 := ⟨h2.time.trans h1.time, h2.last.trans h1.last, h2.cur.trans h1.cur, h2.csc.trans h1.csc,
+    h2.cons.trans h1.cons, h2.rel.trans h1.rel, fun y k hy => by
+    obtain ⟨y1, h1', e1, e2, e3⟩ := h1.sc y k hy
+    obtain ⟨y2, h2', f1, f2, f3⟩ := h2.sc y1 k (by rw [h1.csc]; exact h1')
+    rw [h1.csc] at h2'
+    exact ⟨y2, h2', f1.trans e1, f2.trans e2, f3.trans e3⟩⟩
+
+theorem CKeepA.toWk {σ σ' : State Unit} (h : CKeepA σ σ') : DWkA σ σ' :=
+  ⟨h.time, by rw [h.ms], h.cur, h.csc, h.cons, h.rel, fun y k hy => ⟨y, h.sc y k hy, rfl, rfl, rfl⟩⟩
+
+/-- **The strong delete frame** (module docstring). -/
+structure DSkA (σ σ' : State Unit) : Prop extends DWkA σ σ' where
+  act : σ'.schedulerAction = σ.schedulerAction
+  tcb : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbState = x.tcbState
+
+instance : PreO DSkA where
+  refl σ := ⟨PreO.refl (R := DWkA) σ, rfl, fun _ x h => ⟨x, h, rfl⟩⟩
+  trans {a b c} h1 h2 := ⟨PreO.trans (R := DWkA) h1.toDWkA h2.toDWkA, h2.act.trans h1.act, fun p x h => by
+    obtain ⟨y, hy, e⟩ := h2.tcb p x h
+    obtain ⟨z, hz, f⟩ := h1.tcb p y hy
+    exact ⟨z, hz, e.trans f⟩⟩
+
+theorem DSkA.of_kheap {σ σ' : State Unit}
+    (hc : σ'.curTime = σ.curTime ∧ σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
+      σ'.curThread = σ.curThread ∧ σ'.curSc = σ.curSc ∧ σ'.consumedTime = σ.consumedTime ∧
+      σ'.releaseQueue = σ.releaseQueue)
+    (hk : σ'.kheap = σ.kheap) (ha : σ'.schedulerAction = σ.schedulerAction) : DSkA σ σ' :=
+  ⟨⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2, fun y k hy => ⟨y, by rw [hk]; exact hy, rfl, rfl, rfl⟩⟩,
+    ha, fun p x h => ⟨x, by rw [← hk]; exact h, rfl⟩⟩
+
+/-- A step of `BodyKeepA` that keeps every SC object. -/
+theorem DSkA.ofBK {σ σ' : State Unit} (K : BodyKeepA σ σ')
+    (F : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)) : DSkA σ σ' :=
+  ⟨⟨K.time, K.last, K.cur, K.csc, K.cons, K.rel, fun y k hy => ⟨y, F _ y k hy, rfl, rfl, rfl⟩⟩, K.act, K.tcb⟩
+
+/-- One object replaced: neither the old nor the new one is an SC, and a new TCB has an old TCB's state. -/
+theorem DSkA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h1 : σ.kheap p = some o)
+    (hn : ∀ y k, o' ≠ .schedContext y k) (ho : ∀ y k, o ≠ .schedContext y k)
+    (ht : ∀ x', o' = .tcb x' → ∃ x, o = .tcb x ∧ x'.tcbState = x.tcbState) :
+    DSkA σ { σ with kheap := Function.update σ.kheap p (some o') } := by
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun y k hy => ?_⟩, rfl, fun q x' hq => ?_⟩
+  · have ne : σ.curSc ≠ p := fun e => by rw [e, h1] at hy; exact ho y k (Option.some.inj hy)
+    exact ⟨y, by show Function.update σ.kheap p _ σ.curSc = _; rw [Function.update_of_ne ne]; exact hy, rfl, rfl, rfl⟩
+  · by_cases e : q = p
+    · rw [e] at hq
+      change Function.update σ.kheap p _ p = _ at hq
+      rw [Function.update_self] at hq
+      obtain ⟨x, hx, hs⟩ := ht x' (Option.some.inj hq)
+      exact ⟨x, by rw [e, h1, hx], hs⟩
+    · exact ⟨x', by change Function.update σ.kheap p _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
+
+theorem threadSet_skA (f : Tcb → Tcb) (hf : ∀ x, (f x).tcbState = x.tcbState) (t : ObjRef) :
+    PresR DSkA (threadSet (Z := Unit) f t) := by
+  intro σ r hr
+  obtain ⟨x, hx, hr2⟩ := threadSet_memA f t hr
+  rw [hr2]
+  exact DSkA.upd hx (fun y k h => by cases h) (fun y k h => by cases h)
+    (fun x' h => ⟨x, rfl, by rw [← KernelObject.tcb.inj h]; exact hf x⟩)
+
+theorem setNotification_skA (p : ObjRef) (a : Notification) : PresR DSkA (setNotification (Z := Unit) p a) := by
+  intro σ r hr
+  obtain ⟨y, hk, hr2⟩ := setSimpleKo_memA KernelObject.notification p a hr
+  rw [hr2]
+  exact DSkA.upd hk (fun y k h => by cases h) (fun y k h => by cases h) (fun x' h => by cases h)
+
+theorem updateSchedContext_skA (p : ObjRef) (f : SchedContext → SchedContext)
+    (hf : ∀ sc, (f sc).scRefills = sc.scRefills ∧ (f sc).scRefillMax = sc.scRefillMax ∧ (f sc).scTcb = sc.scTcb) :
+    PresR DSkA (updateSchedContext (Z := Unit) p f) := by
+  intro σ r hr
+  obtain ⟨y1, hy1, h⟩ := hr
+  have hy1' : y1 ∈ (NonDet.assertOpt (σ.kheap p) σ).1 := hy1
+  cases hk : σ.kheap p with
+  | none => rw [hk] at hy1'; exact absurd hy1' (Set.notMem_empty _)
+  | some ko =>
+    rw [hk] at hy1'
+    have e1 : y1 = (ko, σ) := hy1'
+    subst e1
+    cases ko with
+    | schedContext sc n =>
+      obtain ⟨ko', hko, hr2⟩ := setObject_memA h
+      rw [hr2]
+      refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun z k hz => ?_⟩, rfl, fun q x' hq => ?_⟩
+      · by_cases e : σ.curSc = p
+        · rw [e, hk] at hz
+          obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
+          exact ⟨f sc, by show Function.update σ.kheap p _ σ.curSc = _; rw [e, Function.update_self],
+            (hf sc).1, (hf sc).2.1, (hf sc).2.2⟩
+        · exact ⟨z, by show Function.update σ.kheap p _ σ.curSc = _; rw [Function.update_of_ne e]; exact hz,
+            rfl, rfl, rfl⟩
+      · by_cases e : q = p
+        · rw [e] at hq
+          change Function.update σ.kheap p _ p = _ at hq
+          rw [Function.update_self] at hq
+          exact absurd (Option.some.inj hq) (by intro h; cases h)
+        · exact ⟨x', by change Function.update σ.kheap p _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
+    | _ => exact absurd h (Set.notMem_empty _)
+
+theorem getNotification_eqPres (p : ObjRef) : PresR (@Eq (State Unit)) (getNotification (Z := Unit) p) := by
+  show PresR (@Eq (State Unit)) (getSimpleKo KernelObject.notification p)
+  unfold getSimpleKo
+  refine PresR.bind (getObject_eqPres p) (fun _ => ?_)
+  eqpres
+
+theorem getCap_eqPres (sl : CslotPtr) : PresR (@Eq (State Unit)) (getCap (Z := Unit) sl) := by
+  obtain ⟨oref, cref⟩ := sl
+  unfold getCap
+  dsimp only
+  refine PresR.bind (getObject_eqPres oref) (fun obj => ?_)
+  eqpres
+
+theorem setNtfnObjRef_skA (f : (Option ObjRef → Option ObjRef) → Notification → Notification) (ref : ObjRef)
+    (new : Option ObjRef) : PresR DSkA (setNtfnObjRef (Z := Unit) f ref new) := by
+  unfold setNtfnObjRef updateSkObjRef
+  exact PresR.bind (PresR.ofEq' (getNotification_eqPres ref)) (fun _ => setNotification_skA _ _)
+
+theorem doUnbindNtfnSc_skA (ntfn sc : ObjRef) : PresR DSkA (doUnbindNtfnSc (Z := Unit) ntfn sc) :=
+  PresR.bind (setNtfnObjRef_skA _ _ _) (fun _ => updateSchedContext_skA _ _ (fun _ => ⟨rfl, rfl, rfl⟩))
+
+theorem doUnbindNotification_skA (ntfn t : ObjRef) : PresR DSkA (doUnbindNotification (Z := Unit) ntfn t) :=
+  PresR.bind (setNtfnObjRef_skA _ _ _) (fun _ => threadSet_skA (tcbBoundNotificationUpdate fun _ => none) (fun _ => rfl) _)
+
+theorem schedContextMaybeUnbindNtfn_skA (r : ObjRef) : PresR DSkA (schedContextMaybeUnbindNtfn (Z := Unit) r) := by
+  unfold schedContextMaybeUnbindNtfn
+  refine PresR.bind (PresR.ofEq' (getNtfnObjRef_eqPres _ _)) (fun o => ?_)
+  cases o with
+  | none => exact PresR.pure _
+  | some sc => exact doUnbindNtfnSc_skA _ _
+
+theorem unbindMaybeNotification_skA (r : ObjRef) : PresR DSkA (unbindMaybeNotification (Z := Unit) r) := by
+  unfold unbindMaybeNotification
+  refine PresR.bind (PresR.ofEq' (getNtfnObjRef_eqPres _ _)) (fun o => ?_)
+  cases o with
+  | none => exact PresR.pure _
+  | some t => exact doUnbindNotification_skA _ _
+
+theorem setCap_skA (cap : Cap) (sl : CslotPtr) : PresR DSkA (setCap (Z := Unit) cap sl) := by
+  intro σ r hr
+  obtain ⟨p, cref⟩ := sl
+  obtain ⟨o, o', h1, h2, e⟩ := setCap_objA hr
+  rw [e]
+  cases o with
+  | cnode sz cn =>
+    simp only [setCapObjA] at h2
+    split_ifs at h2
+    cases h2
+    exact DSkA.upd h1 (fun y k h => by cases h) (fun y k h => by cases h) (fun x' h => by cases h)
+  | tcb t =>
+    simp only [setCapObjA] at h2
+    (repeat' split at h2) <;> cases h2 <;>
+      exact DSkA.upd h1 (fun y k h => by cases h) (fun y k h => by cases h)
+        (fun x' h => ⟨t, rfl, by cases h; rfl⟩)
+  | _ => cases h2
+
+theorem emptySlot_skA (sl : CslotPtr) : PresR DSkA (emptySlot (Z := Unit) sl .nullCap) := by
+  intro σ r hr
+  unfold emptySlot at hr
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  have ex : x.2 = σ := (getCap_eqPres sl σ x hx).symm
+  rw [ex] at hr
+  have rest : PresR DSkA (if x.1 = .nullCap then (pure () : SMonad Unit Unit) else do
+      let slotP ← NonDet.gets fun s : State Unit => s.cdt sl
+      let cdt ← NonDet.gets fun s : State Unit => s.cdt
+      let parent ← pure (cdt sl)
+      setCdt (Function.update (fun p => if cdt p = some sl then parent else cdt p) sl none)
+      doExtendedOp (emptySlotExt sl slotP)
+      setOriginal sl false
+      setCap .nullCap sl
+      postCapDeletion .nullCap) := by
+    split
+    · exact PresR.pure _
+    refine PresR.bind (PresR.gets _) fun _ => PresR.bind (PresR.gets _) fun _ => PresR.bind (PresR.pure _) fun _ => ?_
+    refine PresR.bind (fun σ r hr => ?_) fun _ => PresR.bind (fun σ r hr => ?_) fun _ =>
+      PresR.bind (fun σ r hr => ?_) fun _ => PresR.bind (setCap_skA _ _) fun _ => ?_
+    · unfold setCdt at hr
+      obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+      obtain rfl : y = (σ, σ) := hy
+      obtain rfl : r = ((), _) := hr
+      exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+    · unfold doExtendedOp at hr
+      refine (?_ : PresR DSkA (_ : SMonad Unit Unit)) σ r hr
+      refine PresR.bind (fun σ r hr => ?_) fun _ => PresR.bind (fun σ r hr => ?_) fun x => ?_
+      · obtain rfl : r = (σ, σ) := hr
+        exact PreO.refl (R := DSkA) σ
+      · have e : r.2 = σ := (PresR.selectF (R := @Eq (State Unit)) _ σ r hr).symm
+        rw [e]
+        exact PreO.refl (R := DSkA) σ
+      · obtain ⟨u, es⟩ := x
+        intro σ r hr
+        obtain rfl : r = ((), _) := hr
+        exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+    · unfold setOriginal at hr
+      obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+      obtain rfl : y = (σ.isOriginalCap, σ) := hy
+      obtain rfl : r = ((), _) := hr
+      exact DSkA.of_kheap ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+    · exact PresR.pure _
+  exact rest σ r hr
+
+/-! ## `cancel_all_signals` -/
+
+theorem getNotification_ckA (p : ObjRef) : CPresA (getNotification (Z := Unit) p) :=
+  PresR.ofEq' (getNotification_eqPres p)
+
+theorem setNotification_ckA (p : ObjRef) (a : Notification) : CPresA (setNotification (Z := Unit) p a) := by
+  intro σ r hr
+  obtain ⟨y, hk, hr2⟩ := setSimpleKo_memA KernelObject.notification p a hr
+  rw [hr2]
+  refine CKeepA.upd (fun z k e => ?_)
+  rw [hk] at e
+  cases e
+
+theorem tcbNtfnDequeue_ckA (t n : ObjRef) : CPresA (tcbNtfnDequeue (Z := Unit) t n) := by
+  unfold tcbNtfnDequeue
+  refine PresR.bind (getNotification_ckA _) (fun _ => ?_)
+  repeat' (first
+    | exact setNotification_ckA _ _
+    | exact PresR.pure _
+    | exact PresR.assert _
+    | refine PresR.bind_pure _ _ ?_
+    | refine PresR.bind ?_ (fun _ => ?_)
+    | dsimp only)
+
+theorem removeAndRestartNtfn_ckA (t n : ObjRef) : CPresA (removeAndRestartNtfnQueuedThread (Z := Unit) t n) := by
+  unfold removeAndRestartNtfnQueuedThread
+  exact PresR.bind (tcbNtfnDequeue_ckA _ _) fun _ => PresR.bind (setThreadState_ckA _ _) fun _ =>
+    PresR.bind (getTcbObjRef_ckA _ _) fun _ => PresR.bind (ifSporadicAssert_ckA _) fun _ => possibleSwitchTo_ckA _
+
+/-- **`cancel_all_signals` changes nothing, or is a `CKeepA` step ending in `choose_new_thread`.** -/
+theorem cancelAllSignals_bodyA {p : ObjRef} {σ σ' : State Unit} (h : ((), σ') ∈ (cancelAllSignals (Z := Unit) p σ).1) :
+    σ' = σ ∨ CKeepA σ σ' ∧ σ'.schedulerAction = .chooseNewThread := by
+  unfold cancelAllSignals at h
+  obtain ⟨⟨ntfn, σ1⟩, h1, h⟩ := mem_bindA.1 h
+  have e1 : σ1 = σ := (getNotification_mem h1).2
+  rw [e1] at h
+  cases hno : ntfn.ntfnObj with
+  | waitingNtfn q =>
+    refine Or.inr ?_
+    simp only [hno] at h
+    obtain ⟨⟨u, σ2⟩, h2, h3⟩ := mem_bindA.1 h
+    have loop : CPresA (NonDet.mapMx (fun t => removeAndRestartNtfnQueuedThread (Z := Unit) t p) q) :=
+      mapMx_presCK _ (fun t => removeAndRestartNtfn_ckA t p) _
+    have k1 : CKeepA σ σ2 := loop σ _ h2
+    have k2 : CKeepA σ2 σ' := rescheduleRequired_ckA σ2 _ h3
+    exact ⟨PreO.trans k1 k2, rescheduleRequired_chooseA h3⟩
+  | _ =>
+    simp only [hno] at h
+    exact Or.inl (Prod.mk.inj h).2
+
+/-! ## `deleting_irq_handler` -/
+
+/-- **`deleting_irq_handler` of an IRQ slot holding a notification cap or nothing** (module docstring). -/
+theorem deletingIrqHandler_bodyA {σ : State Unit} {irq : Irq}
+    {ac0 : Cap} (hg : getCap (Z := Unit) (σ.interruptIrqNode irq, []) σ = ({(ac0, σ)}, False))
+    (hac : ac0 = .nullCap ∨ ∃ r b rs, ac0 = .notificationCap r b rs)
+    {y : Unit × State Unit} (hy : y ∈ (deletingIrqHandler (Z := Unit) irq σ).1) :
+    DSkA σ y.2 ∨ (DWkA σ y.2 ∧ y.2.schedulerAction = .chooseNewThread) := by
+  unfold deletingIrqHandler at hy
+  obtain ⟨q, hq, hy⟩ := mem_bindA.1 hy
+  obtain rfl : q = (((σ.interruptIrqNode irq, []) : CslotPtr), σ) := hq
+  dsimp only at hy
+  unfold capDeleteOne at hy
+  obtain ⟨c0, hc0, hy⟩ := mem_bindA.1 hy
+  rw [hg] at hc0
+  obtain rfl : c0 = (ac0, σ) := hc0
+  dsimp only at hy
+  by_cases hnull : ac0 = .nullCap
+  · have ey : y = ((), σ) := by
+      simp only [NonDet.unless, hnull, not_true_eq_false, ↓reduceIte] at hy
+      exact hy
+    rw [ey]
+    exact Or.inl (PreO.refl σ)
+  have hy2 : y ∈ ((isFinalCap (Z := Unit) ac0 >>= fun final => fastFinalise ac0 final >>=
+      fun _ => emptySlot (σ.interruptIrqNode irq, []) .nullCap) σ).1 := by
+    simpa only [NonDet.unless, hnull, not_false_eq_true, ↓reduceIte] using hy
+  obtain ⟨fin, hfin, hy3⟩ := mem_bindA.1 hy2
+  have efin : fin.2 = σ := (PresR.gets (R := @Eq (State Unit)) _ σ fin hfin).symm
+  rw [efin] at hy3
+  obtain ⟨w, hw', hy4⟩ := mem_bindA.1 hy3
+  have es : DSkA w.2 y.2 := emptySlot_skA _ w.2 y hy4
+  rcases hac with h | ⟨r, b, rs, rfl⟩
+  · exact absurd h hnull
+  unfold fastFinalise at hw'
+  cases hf : fin.1
+  · rw [hf] at hw'
+    have ew : w = ((), σ) := hw'
+    rw [ew] at es
+    exact Or.inl es
+  · rw [hf] at hw'
+    obtain ⟨a1, ha1, hw2⟩ := mem_bindA.1 hw'
+    obtain ⟨a2, ha2, hw3⟩ := mem_bindA.1 hw2
+    have k1 : DSkA σ a1.2 := schedContextMaybeUnbindNtfn_skA _ σ a1 ha1
+    have k2 : DSkA a1.2 a2.2 := unbindMaybeNotification_skA _ a1.2 a2 ha2
+    obtain ⟨u, σ3⟩ := w
+    have hw3' : ((), σ3) ∈ (cancelAllSignals (Z := Unit) r a2.2).1 := hw3
+    rcases cancelAllSignals_bodyA hw3' with e | ⟨K, act⟩
+    · left
+      rw [e] at es
+      exact PreO.trans (R := DSkA) k1 (PreO.trans (R := DSkA) k2 es)
+    · right
+      refine ⟨PreO.trans (R := DWkA) k1.toDWkA (PreO.trans (R := DWkA) k2.toDWkA
+        (PreO.trans (R := DWkA) K.toWk es.toDWkA)), ?_⟩
+      rw [es.act]
+      exact act
+
+section
+variable {S A : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ σ' : State Unit} {m : McState}
+
+/-- **The body-end facts after `Restart` and a deletion step** (module docstring). -/
+theorem BodyOKA.ofDel (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x))
+    (h : DSkA (stUpdA σ σ.curThread x .restart) σ' ∨
+      (DWkA (stUpdA σ σ.curThread x .restart) σ' ∧ σ'.schedulerAction = .chooseNewThread)) :
+    BodyOKA σ' m ∧ σ'.curThread = σ.curThread := by
+  obtain ⟨y, j, hy⟩ := J.curInv.sc
+  have ne : σ.curSc ≠ σ.curThread := fun e => by rw [e, hk] at hy; cases hy
+  have h1 : (stUpdA σ σ.curThread x .restart).kheap σ.curSc = some (.schedContext y j) := by
+    simp only [stUpdA, setObjA, Function.update_of_ne ne]; exact hy
+  have hobj : ∀ (K : DWkA (stUpdA σ σ.curThread x .restart) σ') y' k, σ'.kheap σ.curSc = some (.schedContext y' k) →
+      ∃ y0, σ.kheap σ.curSc = some (.schedContext y0 k) ∧ y'.scRefills = y0.scRefills ∧
+        y'.scRefillMax = y0.scRefillMax ∧ y'.scTcb = y0.scTcb := by
+    intro K y' k hy'
+    obtain ⟨y2, h2, e1, e2, e3⟩ := K.sc y j h1
+    have h2' : σ'.kheap σ.curSc = some (.schedContext y2 j) := h2
+    rw [h2'] at hy'
+    obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hy')
+    exact ⟨y, hy, e1, e2, e3⟩
+  rcases h with K | ⟨K, act⟩
+  · refine ⟨BodyOKA.ofEntry J (Or.inl K.act) K.time K.last K.cur K.csc K.cons K.rel (hobj K.toDWkA)
+      (fun _ x' hx' => ?_), K.cur⟩
+    obtain ⟨x0, hx0, e⟩ := K.tcb _ _ hx'
+    simp only [stUpdA, setObjA, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hx0
+    subst hx0
+    exact Or.inr e
+  · exact ⟨BodyOKA.ofEntry J (Or.inr act) K.time K.last K.cur K.csc K.cons K.rel (hobj K)
+      (fun e => by rw [act] at e; cases e), K.cur⟩
+
+end
+
+end
+
+end Fl4ProofsA64.P3.Sched

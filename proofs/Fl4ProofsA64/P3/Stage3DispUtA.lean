@@ -20,11 +20,11 @@ inductive UtScopeA : U64 → U64 → U64 → Bool → Bool → Bool → Bool →
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- The empty group's `sound`. -/
-theorem UtScopeA.sound {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+theorem UtScopeA.sound {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S} {a : A}
     {m : Fl4SpecA64.McState} {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : Fl4SpecA64.State Unit → Prop}
     (h : UtScopeA lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar nA s a m lbl len slot blk call don fp buf extra Out := by
+    DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h
 
 end

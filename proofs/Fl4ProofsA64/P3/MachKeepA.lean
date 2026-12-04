@@ -8,10 +8,11 @@ clock or the IRQ masks is instantiated at `AR := withMRA AR0 MR ms` (`ms` the en
   `AR` at every second argument. Use it at `AR := MR`.
 * **`withMRA AR0 MR ms`**: `AR0` and `MR` at the fixed spec machine state `ms`.
 * **`ArchKeepsA.withMR`**: `ArchKeepsA` at `withMRA`, from `ArchKeepsA` at `AR0` and `MRKeepA` of `MR`.
+* **`JStage3A.arStateA`**: the record at another arch state the relation holds of.
 * **`JStage3A.arSwapA`**: the record at another arch relation that holds of the arch state. Arms that step the clock or
   the masks (IRQ, Yield, timer / interrupt / fault entries) step `MR` directly and use it.
 
-Named premises: [P] `MRKeepA`.
+Named premises: [P] `MRKeepA`, `MsiKeepA`.
 -/
 import Fl4ProofsA64.P3.VsMapJA
 import Fl4ProofsA64.P3.Stage3A
@@ -54,6 +55,11 @@ structure MRKeepA (AR : A → C → Prop) : Prop where
 
 end
 
+/-- **[P] `msi_map` keeps `AR`** at every second argument: the IRQ control decoder's `msi_map` changes the arch
+state before it may return an `Err` (`P3/Stage3ErrIrqA`). -/
+structure MsiKeepA {A C : Type} (arI : machine.Arch A) (AR : A → C → Prop) : Prop where
+  msi_map : ∀ a irq dev ev cpu c, AR a c → arI.msi_map a irq dev ev cpu ⦃ r => AR r.2 c ⦄
+
 /-- `AR0` together with `MR` at the fixed spec machine state `ms`. -/
 def withMRA {A C : Type} (AR0 : A → C → Prop) (MR : A → Fl4SpecA64.MachineState → Prop)
     (ms : Fl4SpecA64.MachineState) : A → C → Prop := fun a c => AR0 a c ∧ MR a ms
@@ -91,6 +97,18 @@ theorem JStage3A.arSwapA
   by
   have j := J.j.1
   have x : JAtZA (L := L) AR' Z s a σ m :=
+    { st := j.st, cdt := j.cdt, sch := j.sch, ar := h, place := j.place, irq := j.irq, rest := j.rest
+      thT := j.thT, csN := j.csN, idleT := j.idleT, idleC := j.idleC, curT := j.curT, cscC := j.cscC
+      ksFit := j.ksFit, scOffD := j.scOffD, cv := j.cv, pml := j.pml, vs := j.vs, ext := j.ext }
+  exact { J with j := ⟨x, J.j.2⟩ }
+
+/-- **The record at another arch state** that the arch relation holds of. -/
+theorem JStage3A.arStateA {a' : A}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) (h : AR a' Z.hw) :
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a' σ m :=
+  by
+  have j := J.j.1
+  have x : JAtZA (L := L) AR Z s a' σ m :=
     { st := j.st, cdt := j.cdt, sch := j.sch, ar := h, place := j.place, irq := j.irq, rest := j.rest
       thT := j.thT, csN := j.csN, idleT := j.idleT, idleC := j.idleC, curT := j.curT, cscC := j.cscC
       ksFit := j.ksFit, scOffD := j.scOffD, cv := j.cv, pml := j.pml, vs := j.vs, ext := j.ext }
