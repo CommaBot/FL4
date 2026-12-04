@@ -10,8 +10,8 @@ thread running no VCPU (`RUN_VCPU = 0`). Shared by `finHookThreadA` and the `TCB
 
 [P] (OPEN, not discharged anywhere yet; each is a premise of the record continuation): `bufAl`, `bufCover`,
 `idleNoFault`, `sinv`, `sidle`, `sact`, `noSwitch`, `blkQ`, `vr`, `j7` at the post-state, and the new reply stacks being sub-lists of the old. The `DelXA` fields are
-not carried. `hna` (the scheduler action word
-is not `t`), `hXvs` (the buffer words are off the VSpace words, as `of_schedWrX` takes it) and `X.runW` (`RUN_VCPU = 0`; the live `cancel_run` arm is not handled) are caller premises. [S] and [P]
+not carried. The scheduler action word is not `t` by the record's `noSwitch`.
+`hXvs` (the buffer words are off the VSpace words, as `of_schedWrX` takes it) and `X.runW` (`RUN_VCPU = 0`; the live `cancel_run` arm is not handled) are caller premises. [S] and [P]
 platform premises are `suspend_refinesA`'s.
 -/
 import Fl4ProofsA64.P3.Stage3TcbSuspFrA
@@ -177,7 +177,6 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (X : TcbSuspendReadyA st Z m N E Rp s σ t x)
-    (hna : L.actionW s ≠ t)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ BufW Bf b) :
     sched.suspend st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack' Q Rl,
       (fl4CancelRun (Z := Unit) (specPtr t) >>= fun _ => Fl4SpecA64.suspend (specPtr t)) σ =
@@ -192,6 +191,13 @@ theorem JStage3TA.suspend_recA [J7PpA st J7]
         JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
           out.1 out.2 σ' m) ⦄ := by
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
+  have hna : L.actionW s ≠ t := by
+    intro e
+    have h01 := tcb_ne01Sc (J.sr.core.tcbs t ht)
+    refine J.noSwitch (specPtr t) ?_
+    rw [J.sr.sch.act, e]
+    unfold actOfA
+    rw [if_neg h01.1, if_neg h01.2]
   refine WP.spec_mono (WP.spec_and
     (suspend_stepA (st := st) (ar := ar) (κ := κ) J.iplaced J.ipcPlace hc hmb hmax htu s a σ ⟨Z.Q, Z.R, J.sr⟩
       J.ntfn J.ep J.reply J.mcp J.yieldRel J.scNZ ht X)
