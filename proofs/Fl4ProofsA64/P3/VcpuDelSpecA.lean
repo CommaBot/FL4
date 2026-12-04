@@ -107,18 +107,20 @@ def VcpuSpecKeepA (σ σ' : State Unit) : Prop :=
   σ'.machineState.timeState = σ.machineState.timeState ∧
   σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
   (∀ p x, σ.kheap p = some (.tcb x) → ∃ x', σ'.kheap p = some (.tcb x') ∧ x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu) ∧
-  (∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → ∃ v', σ'.kheap p = some (.archObj (.vcpu v')) ∧ v'.vcpuTcb = v.vcpuTcb)
+  (∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → ∃ v', σ'.kheap p = some (.archObj (.vcpu v')) ∧ v'.vcpuTcb = v.vcpuTcb) ∧
+  σ'.curTime = σ.curTime
 
 private theorem VcpuSpecKeepA.refl (σ : State Unit) : VcpuSpecKeepA σ σ :=
-  ⟨rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ v h => ⟨v, h, rfl⟩⟩
+  ⟨rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ v h => ⟨v, h, rfl⟩, rfl⟩
 
 private theorem VcpuSpecKeepA.trans {σ1 σ2 σ3 : State Unit}
     (h1 : VcpuSpecKeepA σ1 σ2) (h2 : VcpuSpecKeepA σ2 σ3) : VcpuSpecKeepA σ1 σ3 :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1,
    fun p x hx => let ⟨x', hx', ex⟩ := h1.2.2.1 p x hx; let ⟨x'', hx'', ex'⟩ := h2.2.2.1 p x' hx'
      ⟨x'', hx'', ex'.trans ex⟩,
-   fun p v hv => let ⟨v', hv', ev⟩ := h1.2.2.2 p v hv; let ⟨v'', hv'', ev'⟩ := h2.2.2.2 p v' hv'
-     ⟨v'', hv'', ev'.trans ev⟩⟩
+   fun p v hv => let ⟨v', hv', ev⟩ := h1.2.2.2.1 p v hv; let ⟨v'', hv'', ev'⟩ := h2.2.2.2.1 p v' hv'
+     ⟨v'', hv'', ev'.trans ev⟩,
+   h2.2.2.2.2.trans h1.2.2.2.2⟩
 
 private theorem VcpuSpecKeepA.of_eq {σ σ' : State Unit} (h : σ' = σ) : VcpuSpecKeepA σ σ' := by
   subst σ'; exact VcpuSpecKeepA.refl σ
@@ -161,7 +163,7 @@ private theorem doMachineOp_lift_keepA (f : MachineRestMonad Unit) :
     ∀ σ σ', ((), σ') ∈ (doMachineOp (Z := Unit) (machineOpLift f) σ).1 → VcpuSpecKeepA σ σ' := fun σ σ' h => by
   rw [doMachineOp_mem_iff_aA] at h; obtain ⟨ms', hm, rfl⟩ := h
   obtain ⟨ht, hl⟩ := machineOpLift_timeA hm
-  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩⟩
+  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩, rfl⟩
 
 private theorem doMachineOp_gets_keepA {α : Type} (f : MachineState → α) :
     ∀ σ a σ', (a, σ') ∈ (doMachineOp (Z := Unit) (NonDet.gets f) σ).1 → VcpuSpecKeepA σ σ' := fun σ a σ' h => by
@@ -176,7 +178,7 @@ private theorem vcpuUpdate_keepA (vc : ObjRef) (f : Vcpu → Vcpu) (hf : ∀ v, 
   obtain ⟨hkv, rfl⟩ := getVcpu_kheap_eqA h1
   unfold setVcpu at h2
   have hσ' := setObject_eq_kheapA h2; subst hσ'
-  refine ⟨rfl, rfl, fun p x hx => ?_, fun p v0 hv0 => ?_⟩
+  refine ⟨rfl, rfl, fun p x hx => ?_, fun p v0 hv0 => ?_, rfl⟩
   · by_cases ep : p = vc
     · subst ep; rw [hkv] at hx; cases hx
     · exact ⟨x, by simp [Function.update, ep, hx], rfl⟩
@@ -230,7 +232,7 @@ private theorem storeWordOffs_keepA (p : ObjRef) (k : Nat) (w : Word) :
   rw [nd_assert_mem_iffA] at h1; obtain ⟨-, -, rfl⟩ := h1
   rw [doMachineOp_mem_iffA] at h; obtain ⟨ms', hm, rfl⟩ := h
   obtain ⟨ht, hl⟩ := msTime_storeWord hm
-  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩⟩
+  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩, rfl⟩
 
 private theorem getVcpu_eqStateA {vc : ObjRef} {v : Vcpu} {σ σ' : State Unit}
     (h : (v, σ') ∈ (getVcpu (Z := Unit) vc σ).1) : σ' = σ :=
@@ -250,7 +252,7 @@ private theorem fl4VcpuExtUpdate_keepA (vc : ObjRef) (f : ExtVcpu → ExtVcpu) :
   obtain ⟨hkv, rfl⟩ := getVcpu_kheap_eqA h1
   unfold setVcpu at h2
   have hσ' := setObject_eq_kheapA h2; subst hσ'
-  refine ⟨rfl, rfl, fun p x hx => ?_, fun p v0 hv0 => ?_⟩
+  refine ⟨rfl, rfl, fun p x hx => ?_, fun p v0 hv0 => ?_, rfl⟩
   · by_cases ep : p = vc
     · subst ep; rw [hkv] at hx; cases hx
     · exact ⟨x, by simp [Function.update, ep, hx], rfl⟩
@@ -277,7 +279,7 @@ private theorem threadSet_keepA {f : Tcb → Tcb} (hf : ∀ x, (f x).tcbArch.tcb
     | none => simp [hk] at hx
     | some ko => cases ko with | tcb y => simp [hk] at hx; subst hx; rfl | _ => simp [hk] at hx
   have hσ' := setObject_eq_kheapA h2; subst hσ'
-  refine ⟨rfl, rfl, fun p y hy => ?_, fun p v hv => ?_⟩
+  refine ⟨rfl, rfl, fun p y hy => ?_, fun p v hv => ?_, rfl⟩
   · by_cases ep : p = t
     · subst ep; rw [hkt] at hy; cases hy; exact ⟨f x, by simp [Function.update], hf x⟩
     · exact ⟨y, by simp [Function.update, ep, hy], rfl⟩
@@ -308,7 +310,7 @@ private theorem asUser_keepA {α : Type} (t : ObjRef) (f : NonDet UserContext α
   rw [nd_bind_mem_iffA] at h; obtain ⟨_, sm4, h4, h5⟩ := h
   have hsm4 := setObject_eq_kheapA h4; subst hsm4
   have hσ' := nd_pure_eqStateA h5; subst hσ'
-  refine ⟨rfl, rfl, fun p y hy => ?_, fun p v hv => ?_⟩
+  refine ⟨rfl, rfl, fun p y hy => ?_, fun p v hv => ?_, rfl⟩
   · by_cases ep : p = t
     · subst ep; rw [hkt] at hy; cases hy
       exact ⟨{ x with tcbArch := archTcbContextSet uc' x.tcbArch }, by simp [Function.update], rfl⟩
@@ -436,7 +438,7 @@ private theorem setThreadState_keepA (t : ObjRef) (ts : ThreadState) :
   subst sm4
   unfold NonDet.when at h2; split at h2
   · unfold setSchedulerAction at h2; rw [nd_modify_mem_iffA] at h2; obtain ⟨-, rfl⟩ := h2
-    exact ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩⟩
+    exact ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩, rfl⟩
   · unfold NonDet.pure at h2; simp at h2; exact VcpuSpecKeepA.of_eq h2
 
 private theorem VcpuSpecKeepA.mapM {α β : Type} {f : α → SMonad Unit β}
@@ -472,7 +474,7 @@ private theorem vcpuInvalidateActive_keepA :
   | none =>
     simp only at h
     rw [nd_modify_mem_iffA] at h; obtain ⟨-, rfl⟩ := h
-    exact ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩⟩
+    exact ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩, rfl⟩
   | some p =>
     cases p with
     | mk v act =>
@@ -480,7 +482,7 @@ private theorem vcpuInvalidateActive_keepA :
       | false =>
         simp only at h
         rw [nd_modify_mem_iffA] at h; obtain ⟨-, rfl⟩ := h
-        exact ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩⟩
+        exact ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩, rfl⟩
       | true =>
         simp only at h
         rw [nd_bind_mem_iffA] at h; obtain ⟨_, sm2, h2, h3⟩ := h
@@ -488,9 +490,9 @@ private theorem vcpuInvalidateActive_keepA :
           rw [vcpuDisable_none_eqA, doMachineOp_mem_iffA] at h2
           obtain ⟨ms', hm', rfl⟩ := h2
           have := (vcpuDisableNoneMopA_comm.ok σ.machineState).2.2 ((), ms') hm'
-          exact ⟨this.2.1, this.2.2, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩⟩
+          exact ⟨this.2.1, this.2.2, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩, rfl⟩
         rw [nd_modify_mem_iffA] at h3; obtain ⟨-, rfl⟩ := h3
-        exact h2k.trans ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩⟩
+        exact h2k.trans ⟨rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ vv hvv => ⟨vv, hvv, rfl⟩, rfl⟩
 
 private theorem vgicUpdate_keepA (vr : ObjRef) (f : GicVcpuInterface → GicVcpuInterface) :
     ∀ σ σ', ((), σ') ∈ (vgicUpdate (Z := Unit) vr f σ).1 → VcpuSpecKeepA σ σ' :=
@@ -508,7 +510,7 @@ private theorem getGicVcpuCtrlLr_keepA (n : Word) :
   obtain ⟨ht, hl⟩ := machineOpLift_timeA hm1
   have hm2' : ms' = ms1 := by unfold NonDet.gets at hm2; simp at hm2; exact hm2.2
   subst hm2'
-  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩⟩
+  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩, rfl⟩
 
 private theorem writeVCPUHardwareReg_keepA (reg : VCPUReg) (val : Word) :
     ∀ σ σ', ((), σ') ∈ (doMachineOp (Z := Unit) (writeVCPUHardwareReg reg val) σ).1 → VcpuSpecKeepA σ σ' := by
@@ -518,7 +520,7 @@ private theorem writeVCPUHardwareReg_keepA (reg : VCPUReg) (val : Word) :
   rw [nd_bind_mem_iffA] at hm; obtain ⟨u, ms1, hm1, hm2⟩ := hm; cases u
   rw [nd_modify_mem_iffA] at hm1; obtain ⟨-, rfl⟩ := hm1
   obtain ⟨ht, hl⟩ := machineOpLift_timeA hm2
-  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩⟩
+  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩, rfl⟩
 
 private theorem checkExportArchTimer_keepA :
     ∀ σ σ', ((), σ') ∈ (doMachineOp (Z := Unit) checkExportArchTimer σ).1 → VcpuSpecKeepA σ σ' := by
@@ -528,7 +530,7 @@ private theorem checkExportArchTimer_keepA :
   rw [nd_bind_mem_iffA] at hm; obtain ⟨u, ms1, hm1, hm2⟩ := hm; cases u
   rw [nd_modify_mem_iffA] at hm1; obtain ⟨-, rfl⟩ := hm1
   obtain ⟨ht, hl⟩ := machineOpLift_timeA hm2
-  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩⟩
+  exact ⟨ht, hl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ v hv => ⟨v, hv, rfl⟩, rfl⟩
 
 private theorem disableVirtTimerTail_keepA :
     ∀ σ σ', ((), σ') ∈ (((do
@@ -753,10 +755,15 @@ theorem fl4VcpuEndRun_keeps_bindA {σ σc σe : Fl4SpecA64.State Unit} {t v : Ob
   have hkc' := fl4CancelRun_keepA t σ σc hc
   have hke' := fl4VcpuEndRun_keepA v σc σe he
   obtain ⟨xv0, hkv0, hvt0⟩ := hv
-  obtain ⟨xv1, hkv1, hvt1⟩ := hkc'.2.2.2 v xv0 hkv0
+  obtain ⟨xv1, hkv1, hvt1⟩ := hkc'.2.2.2.1 v xv0 hkv0
   obtain ⟨xt, hkt, htv'⟩ := hke'.2.2.1 t xc hkc
-  obtain ⟨xv, hkv, hvt'⟩ := hke'.2.2.2 v xv1 hkv1
+  obtain ⟨xv, hkv, hvt'⟩ := hke'.2.2.2.1 v xv1 hkv1
   exact ⟨⟨xt, hkt, htv'.trans htv⟩, ⟨xv, hkv, hvt'.trans (hvt1.trans hvt0)⟩⟩
+
+/-- `fl4VcpuEndRun` preserves `curTime`. -/
+theorem fl4VcpuEndRun_curTimeA {v : ObjRef} {σ σ' : Fl4SpecA64.State Unit}
+    (h : ((), σ') ∈ (fl4VcpuEndRun (Z := Unit) v σ).1) : σ'.curTime = σ.curTime :=
+  (fl4VcpuEndRun_keepA v σ σ' h).2.2.2.2
 
 end
 end Fl4ProofsA64.P3.Vcpu

@@ -1943,3 +1943,4 @@ import Fl4ProofsA64.P3.VcpuDelFrameA
 import Fl4ProofsA64.P3.VcpuDelStepsA
 import Fl4ProofsA64.P3.VcpuDelReadA
 import Fl4ProofsA64.P3.VcpuDelHookA
+import Fl4ProofsA64.P3.VcpuDelFinHookA

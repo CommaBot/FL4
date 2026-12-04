@@ -425,7 +425,7 @@ theorem vcpu_cancel_run_stage3TA
       have hbufW : BufW Bf (bufW bp.1 k) := ⟨bp, hbp, k, hk, rfl⟩
       have hbw : L.mem s2 (bufW bp.1 k) = L.mem s (bufW bp.1 k) := by
         refine hmem_other _ (J.iplaced.e.balign _ hbufW)
-          (J.bufOff.vcw _ hbufW vc hvcV 24#u64 (Or.inr rfl)) ?_
+          (J.bufOff.vcw _ hbufW vc hvcV 24#u64 (by decide) (by decide)) ?_
         intro e
         have hfit_t := J.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hfit_t
         have h3672 : (3672#u64).val = 3672 := rfl

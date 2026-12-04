@@ -1269,7 +1269,7 @@ theorem JStage3TA.of_vcpuStepA
          · rw [ho] at h2; cases h2; simp [capOf] at hcap⟩
     refine ⟨h0.mc, by unfold Fl4SpecA64.McView; rw [HS.idle]; exact h0.view,
       ?_, ?_, ?_, ?_, ?_,
-      by rw [HS.cur, HS.rq]; exact h0.ctQ, by rw [HS.rq]; exact h0.idleQ,
+      by rw [HS.act, HS.cur, HS.rq]; exact h0.ctQ, by rw [HS.rq]; exact h0.idleQ,
       ?_, ?_, ?_, hIrqN'⟩
     · obtain ⟨x, hx⟩ := h0.curTcb
       rw [HS.cur]
@@ -1451,7 +1451,9 @@ theorem JStage3TA.of_vcpuStepA
           reply := fun r hr hd => J.deadExt.reply r hr (dead _ r hd)
           asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead _ p hd)
           tvcpu := hDeadTvcpu
-          vcDeadRun := hDeadVcRun }
+          vcDeadRun := hDeadVcRun
+          replyTcb := fun r hr hd x hx =>
+            J.deadExt.replyTcb r hr (dead _ r hd) x (HS.backObj hx (fun _ e => by cases e) (fun _ e => by cases e)) }
       specFree :=
         { heap := fun p h => HS.none_keep (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -1520,7 +1522,19 @@ theorem JStage3TA.of_vcpuStepA
         (fun p y h => HS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e))
       ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
       noSwitch := fun u => by rw [HS.act]; exact J.noSwitch u
-      sact := sact', curVcpuNone := HS.vcur.trans J.curVcpuNone, j5 := j5', j7 := j7' }
+      sact := sact', curVcpuNone := HS.vcur.trans J.curVcpuNone
+      ipcSorted := IpcSortedA.of_sub J.ipcSorted
+        (fun t y hy => by
+          rcases HS.kh t with e | ⟨x0, x1, h1, h2, hkf⟩ | ⟨_, _, _, h2, -⟩
+          · exact ⟨y, by rw [← e]; exact hy, rfl⟩
+          · rw [hy] at h2; cases h2; exact ⟨x0, h1, hkf.prio⟩
+          · rw [hy] at h2; cases h2)
+        (fun p x hx => ⟨x, HS.backObj hx (fun _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩)
+        (fun p x hx => ⟨x, HS.backObj hx (fun _ e => by cases e) (fun _ e => by cases e), List.Sublist.refl _⟩)
+      activeReplyScs := ActRepA.of_keep J.activeReplyScs
+        (fun p y k hp => ⟨y, k, HS.backObj hp (fun _ e => by cases e) (fun _ e => by cases e), fun h => ⟨h, id⟩⟩)
+      bufVs := fun b hb => by rw [hk, utVsEq]; exact J.bufVs b hb
+      j5 := j5', j7 := j7' }
 
 end transport
 end frame

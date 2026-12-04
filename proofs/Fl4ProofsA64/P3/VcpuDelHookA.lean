@@ -646,7 +646,10 @@ theorem set_thread_state_running_stage3TA
         obtain ⟨sc, k, hsc⟩ := J.sinv.curSc
         have hneSc : σ.curSc ≠ specPtr t := fun e => by rw [e, hk] at hsc; cases hsc
         exact ⟨sc, k, by rw [hcsc, hKhOther _ hneSc]; exact hsc⟩
-      ctQ := fun d p => by rw [hcur, hrq]; exact J.sinv.ctQ d p
+      ctQ := fun hact d p => by
+        rcases hact_cases with h | h
+        · rw [h] at hact; rw [hcur, hrq]; exact J.sinv.ctQ hact d p
+        · rw [h] at hact; cases hact
       idleQ := fun d p c hc => by rw [hrq]; exact J.sinv.idleQ d p c hc
       rq := fun d p q hq => by
         rw [hrq] at hq
@@ -785,8 +788,17 @@ theorem set_thread_state_running_stage3TA
     by_cases eu : u = t
     · rcases eu with rfl; rw [hkh', updKSc_same] at hy; cases hy; exact J.bufAl u hu x hk
     · rw [hKhOther _ (fun e => eu (specPtr_inj e))] at hy; exact J.bufAl u hu y hy
+  have hQk : QKeepA σ σ' :=
+    { prio := fun u y hy => by
+        by_cases eu : u = specPtr t
+        · rw [eu, hkh', updKSc_same] at hy; cases hy; exact ⟨x, eu ▸ hk, rfl⟩
+        · exact ⟨y, by rwa [hKhOther u eu] at hy, rfl⟩
+      ep := fun p x' hx' => ⟨x', by rwa [hKhOther p (fun e => by rw [e, hkh', updKSc_same] at hx'; cases hx')] at hx', List.Sublist.refl _⟩
+      ntfn := fun p x' hx' => ⟨x', by rwa [hKhOther p (fun e => by rw [e, hkh', updKSc_same] at hx'; cases hx')] at hx', List.Sublist.refl _⟩
+      sc := fun p y' k hy' => ⟨y', k, by rwa [hKhOther p (fun e => by rw [e, hkh', updKSc_same] at hy'; cases hy')] at hy', fun h => ⟨h, id⟩⟩
+      rt := fun p y' hy' => ⟨y', by rwa [hKhOther p (fun e => by rw [e, hkh', updKSc_same] at hy'; cases hy')] at hy', id⟩ }
   have J' := JStage3TA.of_schedWr (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-    J hstepW hSpecS hSSz (by rw [hms]) J.j.1.ar (fun _ _ => rfl) bufAl' ent' sq' poolOff' sr' scCov'
+    J hstepW hSpecS hSSz hQk (by rw [hms]) J.j.1.ar (fun _ _ => rfl) bufAl' ent' sq' poolOff' sr' scCov'
     ep' ntfn' reply' bufCover' idleNoFault' mcp' yieldRel' sinv' sidle' runVcpu' vr'' blkQ'
     noSwitch' sact' j5' j7'
   have hSV' : SchedValidA σ' := by
@@ -1115,7 +1127,7 @@ private theorem vcpu_clear_run_pair_stage3TA
     have ⟨h1, h2⟩ := J.ep.buf bp hbp k hk
     have hbw : BufW Bf (bufW bp.1 k) := ⟨bp, hbp, k, hk, rfl⟩
     have hmem_bw : L.mem s2 (bufW bp.1 k) = L.mem s (bufW bp.1 k) := by
-      refine hmem_other _ (J.iplaced.e.balign _ hbw) (J.bufOff.vcw _ hbw vc hvc 24#u64 (Or.inr rfl)) ?_
+      refine hmem_other _ (J.iplaced.e.balign _ hbw) (J.bufOff.vcw _ hbw vc hvc 24#u64 (by decide) (by decide)) ?_
       intro e
       have hft := J.ent.heap.fits ct .tcb htH; change ct.val + 4096 ≤ 2 ^ 64 at hft
       have ev : (runVcpuA ct).val = ct.val + 3672 := by
@@ -1783,53 +1795,8 @@ private theorem vcpu_dissoc_bind_stage3TA
     have hbw : BufW Bf (bufW bp.1 k) := ⟨bp, hbp, k, hk, rfl⟩
     have hmem_bw : L.mem s4 (bufW bp.1 k) = L.mem s (bufW bp.1 k) := by
       refine hmem_other _ (J.iplaced.e.balign _ hbw)
-        (by have := J.bufOff.vcw _ hbw vc hvc 0#u64 (Or.inl rfl); rwa [wa_zeroH] at this)
-        (by
-          intro e
-          have h8v : (8#u64 : U64).val = 8 := rfl
-          have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
-          have hfvc := J.ent.heap.fits vc _ hvH; simp only [HKind.bits] at hfvc
-          have hkm : (core.num.U64.wrapping_mul k 8#u64).val = 8 * k.val := by
-            rw [core.num.U64.wrapping_mul_val_eq, h8v, hsz, Nat.mod_eq_of_lt (by omega)]; omega
-          have hvc8 : (wa vc 8#u64).val = vc.val + 8 := by
-            rw [wa_valm, h8v]; exact Nat.mod_eq_of_lt (by omega)
-          have hev : (bp.1.val + 8 * k.val) % 2 ^ 64 = vc.val + 8 := by
-            have h0 := congrArg UScalar.val e
-            unfold bufW at h0
-            rw [wa_valm, hkm, hvc8] at h0
-            exact h0
-          by_cases hk0 : k.val = 0
-          · have hk2 : (2#u64 : U64).val < 128 := by decide
-            have h24 : bufW bp.1 2#u64 = wa vc 24#u64 := by
-              apply UScalar.eq_of_val_eq
-              unfold bufW
-              have h2m : (core.num.U64.wrapping_mul 2#u64 8#u64).val = 16 := by decide
-              have h24v : (24#u64 : U64).val = 24 := rfl
-              have hvc24 : (wa vc 24#u64).val = vc.val + 24 := by
-                rw [wa_valm, h24v]; exact Nat.mod_eq_of_lt (by omega)
-              rw [hk0] at hev
-              have hbp : bp.1.val = vc.val + 8 := by
-                have hlt : bp.1.val < 2 ^ 64 := bp.1.hBounds
-                rw [mul_zero, add_zero, Nat.mod_eq_of_lt hlt] at hev; exact hev
-              rw [wa_valm, h2m, hbp, hvc24, Nat.mod_eq_of_lt (by omega)]
-            exact J.bufOff.vcw _ ⟨bp, hbp, 2#u64, hk2, rfl⟩ vc hvc 24#u64 (Or.inr rfl) h24
-          · set k' : U64 := ⟨BitVec.ofNat 64 (k.val - 1)⟩
-            have hk'v : k'.val = k.val - 1 := by
-              show (BitVec.ofNat 64 (k.val - 1)).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-            have hk' : k'.val < 128 := by omega
-            have h00 : bufW bp.1 k' = wa vc 0#u64 := by
-              apply UScalar.eq_of_val_eq
-              unfold bufW
-              have hk'm : (core.num.U64.wrapping_mul k' 8#u64).val = 8 * (k.val - 1) := by
-                rw [core.num.U64.wrapping_mul_val_eq, h8v, hsz, hk'v]
-                have hlt : (k.val - 1) * 8 < 2 ^ 64 := by omega
-                rw [Nat.mod_eq_of_lt hlt]; omega
-              rw [wa_valm, hk'm, wa_zeroH]
-              have h1 : bp.1.val + 8 * k.val = bp.1.val + 8 * (k.val - 1) + 8 := by omega
-              rw [h1] at hev
-              have hlt : vc.val + 8 < 2 ^ 64 := by omega
-              omega
-            exact J.bufOff.vcw _ ⟨bp, hbp, k', hk', rfl⟩ vc hvc 0#u64 (Or.inl rfl) h00)
+        (by have := J.bufOff.vcw _ hbw vc hvc 0#u64 (by decide) (by decide); rwa [wa_zeroH] at this)
+        (J.bufOff.vcw _ hbw vc hvc 8#u64 (by decide) (by decide))
         (by
           have hbt := J.iplaced.e.bt _ hbw t ht
           have hv3 : (wa t 3664#u64).val = t.val + 3664 := by rw [wa_valm]; change (t.val + 3664) % _ = _; exact Nat.mod_eq_of_lt (by omega)
