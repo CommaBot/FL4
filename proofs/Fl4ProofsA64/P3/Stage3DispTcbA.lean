@@ -31,6 +31,8 @@ import Fl4ProofsA64.P3.Stage3TcbResumeRqA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.Stage3TcbFlagsA
 import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
+import Fl4ProofsA64.P3.Stage3LiftTcbBufA
+import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -300,11 +302,46 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok [], σ') ∈ ((fl4InvokeTcb (.suspend (specPtr t))).run σ1).1)
+  | setIpcBufZero
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetIPCBuffer)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok src))
+      (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok 0#u64) (hne : t ≠ L.curW s)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+            (some (Fl4SpecA64.dataToVref (0#u64).bv, none)))).run σ1).1)
+  | setTimeoutNull
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hlbl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 0#u64 = ok (.Ok src))
+      (hnullh : capA st s src = .Null)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
+            (some (.nullCap, κsrc)) none none none)).run σ1).1)
 
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
-theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+theorem TcbScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
     {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
     (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -381,6 +418,31 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       J.tcbSuspendA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl
     subst ea
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B2.2, A64RelS3.ofJ J2 B2.1⟩
+
+  | @setIpcBufZero slot lbl len buf t src blk call don extra Clock rr s3 a3 hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl
+      he harg hne hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setIpcBufZeroA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hne
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+  | @setTimeoutNull slot lbl len buf t src blk call don extra Clock rr s3 a3 κsrc hCnt P hCl hCs h1 hslot hcov hcap hext hlbl
+      he hnullh hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setTimeoutNullA hA hM hPl s a σ m hCnt P hCl hCs h1 hslot hcov hcap hext hlbl he hnullh κsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
 
 end
 

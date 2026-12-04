@@ -81,7 +81,7 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
 
 /-- **The TCB and SchedContext groups' dispatch top** (Lift 3b): their `InvSpecA` (the spec decoder's correspondence at
 the invocation site) is not lifted, so they are not members of `DispScopeA` and `hScopeA (hCnt := hCnt)` does not accept them yet. -/
-theorem JSyscallA.dispatchTcbScA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem JSyscallA.dispatchTcbScA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
