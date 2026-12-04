@@ -1939,5 +1939,6 @@ import Fl4ProofsA64.P3.Stage3ErrPreA
 import Fl4ProofsA64.P3.Stage3ErrKeepA
 import Fl4ProofsA64.P3.Stage3ErrKeep2A
 import Fl4ProofsA64.P3.Stage3DispErrA
+import Fl4ProofsA64.P3.Stage3LiftIrqClearA
 import Fl4ProofsA64.P3.Stage3StallA
 import Fl4ProofsA64.P3.Stage3ErrIrqA
