@@ -138,6 +138,34 @@ structure IpcKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   scB : ∀ p y' k', σ'.kheap p = some (.schedContext y' k') →
     ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y'.scYieldFrom = y.scYieldFrom
 
+/-- (integration round 2) `IpcKeepA` without the TCB flags. -/
+structure IpcKeepFA (σ σ' : Fl4SpecA64.State Unit) : Prop where
+  tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbFault = x.tcbFault ∧
+    y.tcbIpcframe = x.tcbIpcframe ∧ y.tcbIpcBuffer = x.tcbIpcBuffer ∧ y.tcbMcpriority = x.tcbMcpriority ∧
+    y.tcbYieldTo = x.tcbYieldTo
+  scF : ∀ p y k, σ.kheap p = some (.schedContext y k) →
+    ∃ y' k', σ'.kheap p = some (.schedContext y' k') ∧ y'.scYieldFrom = y.scYieldFrom
+  scB : ∀ p y' k', σ'.kheap p = some (.schedContext y' k') →
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y'.scYieldFrom = y.scYieldFrom
+
+theorem IpcKeepA.toF {σ σ' : Fl4SpecA64.State Unit} (K : IpcKeepA σ σ') : IpcKeepFA σ σ' :=
+  ⟨fun p x h => by obtain ⟨y, hy, a1, a2, a3, a4, a5, -⟩ := K.tcb p x h; exact ⟨y, hy, a1, a2, a3, a4, a5⟩, K.scF, K.scB⟩
+
+theorem IpcKeepFA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : IpcKeepFA σ1 σ2) (h2 : IpcKeepFA σ2 σ3) :
+    IpcKeepFA σ1 σ3 :=
+  ⟨fun p x h => by
+      obtain ⟨y, hy, a1, a2, a3, a4, a5⟩ := h1.tcb p x h
+      obtain ⟨z, hz, b1, b2, b3, b4, b5⟩ := h2.tcb p y hy
+      exact ⟨z, hz, b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩,
+    fun p y k h => by
+      obtain ⟨y', k', h', e⟩ := h1.scF p y k h
+      obtain ⟨y'', k'', h'', e'⟩ := h2.scF p y' k' h'
+      exact ⟨y'', k'', h'', e'.trans e⟩,
+    fun p y k h => by
+      obtain ⟨y', k', h', e⟩ := h2.scB p y k h
+      obtain ⟨y'', k'', h'', e'⟩ := h1.scB p y' k' h'
+      exact ⟨y'', k'', h'', e.trans e'⟩⟩
+
 /-- A step keeping every TCB and SC object. -/
 theorem IpcKeepA.of_objs {σ σ' : Fl4SpecA64.State Unit}
     (ht : ∀ p x, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb x))
@@ -146,6 +174,77 @@ theorem IpcKeepA.of_objs {σ σ' : Fl4SpecA64.State Unit}
     IpcKeepA σ σ' :=
   ⟨fun p x h => ⟨x, ht p x h, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p y k h => ⟨y, k, hf p y k h, rfl⟩,
     fun p y k h => ⟨y, k, hb p y k h, rfl⟩⟩
+
+set_option maxHeartbeats 1000000 in
+/-- (integration round 2) `of_ipcStepA` with the MCP / flags relation given at the post state and `IpcKeepFA` (the TCB
+flags may change: TCB SetFlags). -/
+theorem JStage3A.of_ipcStepFlA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
+    (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
+    (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
+    (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (K : IpcKeepFA σ σ') (mcp : McpRelA Z.T m (L.mem s') σ')
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+      L.mem s' (wa t O) = L.mem s (wa t O))
+    (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
+    (schedValid : SchedValidA σ') :
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
+  have at_ : ∀ t ∈ Z.T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) := fun t ht => by
+    obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
+    exact ⟨x, hx⟩
+  have bufCover : BufCover st Z.T Bf s' σ' := by
+    intro u hu y b sb v hy hb hl
+    obtain ⟨x, hx⟩ := at_ u hu
+    obtain ⟨y0, hy0, -, hfr, hbuf, -, -⟩ := K.tcb _ _ hx
+    rw [hy] at hy0
+    cases hy0
+    have hb0 : ipcBufOfA b x = some sb := by
+      unfold ipcBufOfA at hb ⊢
+      rwa [hfr, hbuf] at hb
+    have hib : IbSame (L := L) s s' u := by
+      refine ⟨?_, ?_, ?_⟩
+      · rw [ibWordA_eq]; exact tw u hu _ (by simp) (by simp)
+      · rw [sbWordA_eq]; exact tw u hu _ (by simp) (by simp)
+      · rw [sbWordA8_eq]; exact tw u hu _ (by simp) (by simp)
+    rw [lookup_ipc_buffer_sameA hib] at hl
+    exact J.bufCover u hu x b sb v hx hb0 hl
+  have bufAl : UtBufAlA Z.T σ' := fun t ht y hy => by
+    obtain ⟨x, hx⟩ := at_ t ht
+    obtain ⟨y0, hy0, -, -, hbuf, -, -⟩ := K.tcb _ _ hx
+    rw [hy] at hy0
+    cases hy0
+    rw [hbuf]; exact J.bufAl t ht x hx
+  have idle : IdleNoFaultA m σ' := fun c hc => by
+    obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
+    obtain ⟨y, hy, e, -⟩ := K.tcb _ _ hx
+    exact ⟨y, hy, e.trans hf⟩
+  have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
+    unfold yieldA; exact tw t ht _ (by simp) (by simp)
+  have yr : YieldRelA Z.T Z.C m (L.mem s') σ' := by
+    refine ⟨fun t ht => ?_, fun t ht h => ?_, fun c hc y k h p hp => ?_⟩
+    · obtain ⟨x, hx, e⟩ := J.yieldRel.tcb t ht
+      obtain ⟨y, hy, -, -, -, -, hyt⟩ := K.tcb _ _ hx
+      exact ⟨y, hy, by rw [ye t ht, hyt]; exact e⟩
+    · rw [ye t ht] at h ⊢
+      obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc t ht h
+      obtain ⟨y', k', hy', e'⟩ := K.scF _ _ _ hy
+      exact ⟨hC, y', k', hy', e'.trans e⟩
+    · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
+      obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
+      exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
+  exact J.of_stepFinA w HS SSz Qk hum hcurOf bxi sysl symL userOK j7 sr ep ntfn reply bufCover bufAl idle mcp yr sinv
+    sidle runVcpu blkQ schedValid
+
 
 set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across an IPC body** (module docstring). -/
@@ -169,61 +268,12 @@ theorem JStage3A.of_ipcStepA
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
-  have at_ : ∀ t ∈ Z.T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) := fun t ht => by
-    obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
-    exact ⟨x, hx⟩
-  have bufCover : BufCover st Z.T Bf s' σ' := by
-    intro u hu y b sb v hy hb hl
-    obtain ⟨x, hx⟩ := at_ u hu
-    obtain ⟨y0, hy0, -, hfr, hbuf, -, -, -⟩ := K.tcb _ _ hx
-    rw [hy] at hy0
-    cases hy0
-    have hb0 : ipcBufOfA b x = some sb := by
-      unfold ipcBufOfA at hb ⊢
-      rwa [hfr, hbuf] at hb
-    have hib : IbSame (L := L) s s' u := by
-      refine ⟨?_, ?_, ?_⟩
-      · rw [ibWordA_eq]; exact tw u hu _ (by simp) (by simp)
-      · rw [sbWordA_eq]; exact tw u hu _ (by simp) (by simp)
-      · rw [sbWordA8_eq]; exact tw u hu _ (by simp) (by simp)
-    rw [lookup_ipc_buffer_sameA hib] at hl
-    exact J.bufCover u hu x b sb v hx hb0 hl
-  have bufAl : UtBufAlA Z.T σ' := fun t ht y hy => by
-    obtain ⟨x, hx⟩ := at_ t ht
-    obtain ⟨y0, hy0, -, -, hbuf, -, -, -⟩ := K.tcb _ _ hx
-    rw [hy] at hy0
-    cases hy0
-    rw [hbuf]; exact J.bufAl t ht x hx
-  have idle : IdleNoFaultA m σ' := fun c hc => by
-    obtain ⟨x, hx, hf⟩ := J.idleNoFault c hc
-    obtain ⟨y, hy, e, -⟩ := K.tcb _ _ hx
-    exact ⟨y, hy, e.trans hf⟩
-  have mcp : McpRelA Z.T m (L.mem s') σ' := fun t ht => by
-    obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
-    obtain ⟨y, hy, -, -, -, hm, -, hfl⟩ := K.tcb _ _ hx
-    refine ⟨y, hy, ?_, fun g => (hf g).keep ?_ hfl⟩
-    · unfold mcpA at e ⊢
-      rw [tw t ht _ (by simp) (by simp), hm]
-      exact e
-    · unfold flagsA
-      exact tw t ht _ (by simp) (by simp)
-  have ye : ∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t) := fun t ht => by
-    unfold yieldA; exact tw t ht _ (by simp) (by simp)
-  have yr : YieldRelA Z.T Z.C m (L.mem s') σ' := by
-    refine ⟨fun t ht => ?_, fun t ht h => ?_, fun c hc y k h p hp => ?_⟩
-    · obtain ⟨x, hx, e⟩ := J.yieldRel.tcb t ht
-      obtain ⟨y, hy, -, -, -, -, hyt, -⟩ := K.tcb _ _ hx
-      exact ⟨y, hy, by rw [ye t ht, hyt]; exact e⟩
-    · rw [ye t ht] at h ⊢
-      obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc t ht h
-      obtain ⟨y', k', hy', e'⟩ := K.scF _ _ _ hy
-      exact ⟨hC, y', k', hy', e'.trans e⟩
-    · obtain ⟨y0, k0, h0, e⟩ := K.scB _ _ _ h
-      obtain ⟨t, ht, e1, e2⟩ := J.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
-      exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
-  exact J.of_stepFinA w HS SSz Qk hum hcurOf bxi sysl symL userOK j7 sr ep ntfn reply bufCover bufAl idle mcp yr sinv
-    sidle runVcpu blkQ schedValid
+      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m :=
+  J.of_ipcStepFlA w HS SSz Qk hum hcurOf bxi sysl symL userOK j7 sr ep ntfn reply K.toF
+    (J.mcp.congrA (fun t ht => ⟨tw t ht _ (by simp) (by simp), tw t ht _ (by simp) (by simp)⟩) fun t ht x hx => by
+      obtain ⟨y, hy, -, -, -, hm, -, hfl⟩ := K.tcb _ _ hx
+      exact ⟨y, hy, hm, hfl⟩)
+    (fun t ht O h h8 => tw t ht O (by rcases h with h | h | h | h <;> simp [h]) h8) sinv sidle runVcpu blkQ schedValid
 
 end
 

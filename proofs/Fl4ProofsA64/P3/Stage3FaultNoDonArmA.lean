@@ -283,6 +283,18 @@ theorem JSyscallA.faultNoDonA
     · rw [h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
   have sinv : SInvXA σ2 m n := by
     refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_
+      (fun y hy hr => by
+        rcases hy with rfl | rfl
+        · exact hRun.2.1.2 hr
+        · obtain ⟨x, hx, hrn⟩ := J1.sinv.rlsRun _ hr; rw [hkd] at hx; cases hx; rw [hstd] at hrn; cases hrn)
+      (J1.sidle.rdyA J1.sinv)
+      (fun q hq x y hx hy hf => by
+        rcases hq with rfl | rfl
+        · rw [snt y hy]; exact Or.inr (Or.inl ⟨_, rfl⟩)
+        · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
+          rw [hkd] at hx0; cases hx0
+          exact absurd (g.fault.trans (FaultStOkA.none J1.sinv.faultSt hkd (by
+            rw [hstd]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf)
     · intro y hy dm pr hm
       rcases hy with rfl | rfl
       · refine J.sinv.ctQ J.act dm pr ?_

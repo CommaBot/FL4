@@ -242,7 +242,7 @@ theorem JStage3A.setTlsSelf_stepA
   have K : IpcKeepA σ σ3 :=
     ⟨fun p x h => by
         obtain ⟨v', hv, e⟩ := fwdT p x h
-        exact ⟨v', hv, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
+        exact ⟨v', hv, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
       fun p z k h => ⟨z, k, keepO p _ h (fun _ e => by cases e), rfl⟩,
       fun p z k h => ⟨z, k, backO p _ h (fun _ e => by cases e), rfl⟩⟩
   have hno2 : NodePlaced st Z.T s2 (L.cpu s2) := SR2.core.nodes _ SR2.sch.cpuCs
@@ -285,10 +285,10 @@ theorem JStage3A.setTlsSelf_stepA
     refine J.sinv.of_fr
       { tcb := fun q x h => by
           obtain ⟨v', hv, e⟩ := fwdT q x h
-          exact ⟨v', hv, by rw [e], by rw [e]⟩
+          exact ⟨v', hv, by rw [e], by rw [e], by rw [e]⟩
         tcb' := fun q v' h => by
           obtain ⟨z, hz, e⟩ := bwdT q v' h
-          exact ⟨z, hz, by rw [e], by rw [e]⟩
+          exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩
         sc := fun q z k => ⟨fun h => backO q _ h (fun _ e => by cases e), fun h => keepO q _ h (fun _ e => by cases e)⟩
         cur := rfl
         idle := rfl

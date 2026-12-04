@@ -376,7 +376,7 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
       cases h
       exact ⟨.schedContext x n0, by rw [e]; exact hk, QObjA.ofSc fun hr => ⟨hr, id⟩⟩
     · exact ⟨o, h, QObjA.refl o⟩
-  have R := J1.replyOneMidA (Q0 := Q') (R0 := Z.R) wb Fb Kb Qb
+  have R := J1.replyOneMidA (Q0 := Q') (R0 := Z.R) wb Fb Kb.toF Qb
     (fun u hu O h h8 => tw1 u hu O (by omega) h8 (by omega) (by omega) (by omega) (by omega)) srU epM ntM rpM mcpM yM LI.sinv LI.sidle rvM bqM (svq.refKA RK) blkM
     srU.sch.curThread hx1 rfl (by rw [hcurU, hscU]; exact hsc) (by rw [hcurU, hscU]; exact RS.cur.2.2)
     (by rw [hcurU, hiqU]; exact RS.cur.1) hrq (by rw [hcurU, hscU]; exact hwC)

@@ -151,7 +151,7 @@ theorem JSyscallA.setPrioPlainA
   have hWidth : p.val < 256 := by
     obtain ⟨x, -, hw⟩ := J.mcp auth haT
     have hv : p.val ≤ (L.mem s (mcpA auth)).val := Nat.le_of_not_lt hle
-    rw [hw] at hv
+    rw [hw.1] at hv
     exact Nat.lt_of_le_of_lt hv x.tcbMcpriority.isLt
   -- the target's state and ready-queue bit
   have hcq : tsCode y.tcbState ≠ 3 ∧ tsCode y.tcbState ≠ 4 := by

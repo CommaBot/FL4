@@ -249,7 +249,7 @@ theorem JSyscallA.setFlagsA
   have Fb : SchedFrameA σ1 σu := SchedFrameA.upd_tcb hy ⟨rfl, rfl, rfl⟩
   have wb : WritesIn st s1 s2 (SchedStepNWA (st := st) N E Rp Z m σ1 s1) :=
     w2.mono fun b hb => hb ▸ htf.2.stepN hT
-  have Kb : IpcKeepA σ1 σu :=
+  have Kb : IpcKeepFA σ1 σu :=
     ⟨fun p x h => by
         obtain ⟨v, hv, e⟩ := fwdT p x h
         exact ⟨v, hv, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
@@ -335,13 +335,26 @@ theorem JSyscallA.setFlagsA
       exact off _ (by omega) (by unfold Aligned; rw [hv]; omega)
     exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
   have mcpM : McpRelA Z.T m (L.mem s2) σu := fun u hu => by
-    obtain ⟨z, hz, e⟩ := J1.mcp u hu
+    obtain ⟨z, hz, e, ef⟩ := J1.mcp u hu
     obtain ⟨v, hv, ev⟩ := fwdT _ z hz
-    refine ⟨v, hv, ?_⟩
-    rw [ev]
-    unfold mcpA at e ⊢
-    rw [tcbW u hu _ (by simp) (by simp) (by simp)]
-    exact e
+    refine ⟨v, hv, ?_, fun g => ?_⟩
+    · rw [ev]
+      unfold mcpA at e ⊢
+      rw [tcbW u hu _ (by simp) (by simp) (by simp)]
+      exact e
+    · by_cases eu : u = t
+      · subst eu
+        rw [key, if_pos rfl] at hv
+        cases hv
+        show wordToTcbFlags (L.mem s2 (tTflA u)).bv = wordToTcbFlags (fl4TcbFlagsWord old.bv clear.bv set.bv)
+        rw [hs2, rd_wr_eq htf.1]
+      · have hne : specPtr u ≠ specPtr t := fun h => eu (specPtr_inj h)
+        rw [key, if_neg hne, hz] at hv
+        cases hv
+        refine (ef g).keep ?_ rfl
+        have hua : TcbAddr u := J1.sr.core.tcbs u hu
+        refine w2.mem_eq (field_aligned hua (by simp) (by simp)) fun hb => ?_
+        exact field_ne hua hta (by simp) (by simp) (fun h => absurd h eu) hb
   have ye : ∀ u ∈ Z.T, L.mem s2 (yieldA u) = L.mem s1 (yieldA u) := fun u hu => by
     unfold yieldA; exact tcbW u hu _ (by simp) (by simp) (by simp)
   have yM : YieldRelA Z.T Z.C m (L.mem s2) σu := by
@@ -417,7 +430,7 @@ theorem JSyscallA.setFlagsA
       exact ⟨v, hv, by rw [e]⟩)
     (fun u v h => by
       obtain ⟨z, hz, e⟩ := bwdT u v h
-      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e]⟩)
   have blkM : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 := by
     have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
     exact (plainW_all (v := nw) (BXI.blk J1.sys.ent.bxi) htT (K := 3456#u64) (by simp) (by simp) (by simp)
