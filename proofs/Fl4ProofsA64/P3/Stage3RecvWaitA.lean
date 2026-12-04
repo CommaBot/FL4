@@ -705,6 +705,9 @@ theorem RecvPreA.waitBlockA
     exact (K0.swA J.body.sw (fun u hu h => J.swCur u hu h) (fun c => by cases c) (fun _ h _ => h.elim)).updOther ktp
       (fun _ c => by cases c) (fun _ _ c => by cases c)) (by rw [B.frame]) (by rw [B.frame]) B.curThread
     (by rw [B.frame]) (by rw [B.frame]) B.releaseQueue (fun y' k' hz => ?_) (fun h => ?_)
+    (fun hh => by
+      have h' : σt.schedulerAction = .resumeCurThread := by rw [eσ] at hh; exact hh
+      rcases K0.act with e | e | ⟨y, -, e⟩ <;> first | (rw [e] at h'; exact h') | (rw [e] at h'; cases h'))
   · exact ⟨y', (keepS _ _ _).2 hz, rfl, rfl, rfl⟩
   · exact absurd ct.symm (B.cur h)
 

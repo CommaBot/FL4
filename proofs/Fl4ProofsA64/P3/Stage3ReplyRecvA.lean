@@ -224,7 +224,10 @@ theorem JSyscallA.replyFirstA
     P0'.body.stepOwn sw2 time2 lmt2 thr2 csc2 cons2 obj2 rep.2 (fun _ x hx => by
       rw [ct, hk2] at hx
       cases hx
-      exact Or.inr hx2st)
+      exact Or.inr hx2st) (fun hh => by
+      have h4 : σ4.schedulerAction = .resumeCurThread := by
+        rcases X.tail.act with e | e | e <;> first | (rw [e] at hh; exact hh) | (rw [e] at hh; cases hh)
+      rcases K4.act with e | e | ⟨y, -, e⟩ <;> first | (rw [e, f1a] at h4; exact h4) | (rw [e] at h4; cases h4))
   -- the success epilogue
   have hcur2 : L.curW s2 = t := curW_keptA J.toJStage3A J2 thr2
   have htZ2 : t ∈ Z.T := htZ

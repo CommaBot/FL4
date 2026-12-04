@@ -18,7 +18,7 @@ noncomputable section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 variable {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64} {Bf : Set (U64 × Word)}
 
-private theorem sendUnlinkFactsA {σ σ' : State Unit} {t d r : U64} {xt xd : Tcb} {xr : Reply}
+theorem sendUnlinkFactsA {σ σ' : State Unit} {t d r : U64} {xt xd : Tcb} {xr : Reply}
     (htd : t ≠ d) (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hkd : σ.kheap (specPtr d) = some (.tcb xd))
     (hkr : σ.kheap (specPtr r) = some (.reply xr)) (hback : xr.replyTcb = some (specPtr d))
     {e : ObjRef} {dd : ReceiverPayload} (hst : xd.tcbState = .blockedOnReceive e (some (specPtr r)) dd)
@@ -42,7 +42,7 @@ private theorem sendUnlinkFactsA {σ σ' : State Unit} {t d r : U64} {xt xd : Tc
     exact notq_updR hq r { xr with replyTcb := none } p hp z hz
 
 /-- A spec step with one outcome keeps the SC sizes. -/
-private theorem sszRunA {n : SMonad Unit Unit} [SPresInst n] {σ σ' : State Unit}
+theorem sszRunA {n : SMonad Unit Unit} [SPresInst n] {σ σ' : State Unit}
     (h : n σ = ({((), σ')}, False)) : SSzA σ σ' :=
   (SPresInst.pres (m := n) σ ((), σ') (by rw [h]; exact Set.mem_singleton _)).2.1
 

@@ -153,19 +153,27 @@ theorem BodyOKA.stepOwn {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (
     (hown : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → scActive y' = true → σ.curSc ≠ idleScPtr →
       σ.consumedTime ≠ 0 → ∀ o, y'.scTcb = some o → o ∉ σ'.releaseQueue)
     (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
-      x.tcbState = .running ∨ x.tcbState = .restart) :
+      x.tcbState = .running ∨ x.tcbState = .restart)
+    (hres : σ'.schedulerAction = .resumeCurThread → σ.schedulerAction = .resumeCurThread := by
+      first
+      | exact fun h => h
+      | (intro h; first | assumption | (rcases (‹SIKA _ _ _ _ _ _›).act with e | e | ⟨y, -, e⟩ <;> simp_all))
+      | (intro h; simp_all)) :
     BodyOKA σ' m := by
   have hd : ∀ y' y : SchedContext, y'.scRefills = y.scRefills → refillHd y' = refillHd y := fun y' y e => by
     unfold refillHd; rw [e]
   have ha : ∀ y' y : SchedContext, y'.scRefillMax = y.scRefillMax → scActive y' = scActive y := fun y' y e => by
     unfold scActive; rw [e]
-  refine ⟨⟨?_, fun y' k hk hc => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk act hni hpos o ho => ?_⟩
+  refine ⟨⟨?_, fun y' k hk hc hg => ?_, fun h x hx => ?_⟩, hsw, fun h => ?_, fun y' k hk act hni hpos o ho => ?_⟩
   · have := B.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [htime, hlast]; exact this
   · rw [hsc] at hk
     obtain ⟨y, hy, e1, e2⟩ := hobj y' k hk
-    have b := B.budget y k hy (by rw [hsc, ha _ _ e2] at hc; exact hc)
+    have b := B.budget y k hy (by rw [hsc, ha _ _ e2] at hc; exact hc) (by
+      rcases hg with h | h
+      · exact Or.inl (by rw [hcon] at h; exact h)
+      · exact Or.inr (hres h))
     constructor
     · intro z j hz
       rw [hsc, hk] at hz
@@ -199,9 +207,14 @@ theorem BodyOKA.step {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (hsw
     (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
       y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ (y'.scTcb = y.scTcb ∨ y'.scTcb = none))
     (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
-      x.tcbState = .running ∨ x.tcbState = .restart) :
+      x.tcbState = .running ∨ x.tcbState = .restart)
+    (hres : σ'.schedulerAction = .resumeCurThread → σ.schedulerAction = .resumeCurThread := by
+      first
+      | exact fun h => h
+      | (intro h; first | assumption | (rcases (‹SIKA _ _ _ _ _ _›).act with e | e | ⟨y, -, e⟩ <;> simp_all))
+      | (intro h; simp_all)) :
     BodyOKA σ' m := by
-  refine B.stepOwn hsw htime hlast hthr hsc hcon (fun y' k h => ?_) (fun y' k hk act hni hpos o ho => ?_) hrun
+  refine B.stepOwn hsw htime hlast hthr hsc hcon (fun y' k h => ?_) (fun y' k hk act hni hpos o ho => ?_) hrun hres
   · obtain ⟨y, a, b, c, -⟩ := hobj y' k h
     exact ⟨y, a, b, c⟩
   · obtain ⟨y, hy, -, e2, e3⟩ := hobj y' k hk
@@ -223,10 +236,15 @@ theorem BodyOKA.stepEq {σ σ' : State Unit} {m : McState} (B : BodyOKA σ m) (h
     (hobj : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
       y'.scRefills = y.scRefills ∧ y'.scRefillMax = y.scRefillMax ∧ y'.scTcb = y.scTcb)
     (hrun : σ'.schedulerAction = .resumeCurThread → ∀ x, σ'.kheap σ.curThread = some (.tcb x) →
-      x.tcbState = .running ∨ x.tcbState = .restart) :
+      x.tcbState = .running ∨ x.tcbState = .restart)
+    (hres : σ'.schedulerAction = .resumeCurThread → σ.schedulerAction = .resumeCurThread := by
+      first
+      | exact fun h => h
+      | (intro h; first | assumption | (rcases (‹SIKA _ _ _ _ _ _›).act with e | e | ⟨y, -, e⟩ <;> simp_all))
+      | (intro h; simp_all)) :
     BodyOKA σ' m :=
   B.step hsw htime hlast hthr hsc hcon (fun _ _ _ _ _ h => hrel ▸ h)
-    (fun y' k h => let ⟨y, a, b, c, d⟩ := hobj y' k h; ⟨y, a, b, c, Or.inl d⟩) hrun
+    (fun y' k h => let ⟨y, a, b, c, d⟩ := hobj y' k h; ⟨y, a, b, c, Or.inl d⟩) hrun hres
 
 /-- `SwA` across a write of an object that is neither a TCB nor an SC. -/
 theorem SwA.updOther {σ : State Unit} (h : SwA σ) {p : ObjRef} {o0 o : KernelObject} (hk : σ.kheap p = some o0)

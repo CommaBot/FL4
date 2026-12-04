@@ -619,6 +619,9 @@ theorem RecvPreA.waitBlockScA
     all_goals rw [B.frame]
   refine J.body.step (fun u e => by cases e) ft.1 (congrArg (fun z => z.lastMachineTime) ft.2.1) hcur5 ft.2.2.1
     ft.2.2.2.1 (fun _ _ _ _ _ h => ft.2.2.2.2 ▸ h) (fun y' k' hz => ?_) (fun h => ?_)
+    (fun hh => by
+      have e : (unbWaitA (preschedA σ') (specPtr t) sc xs0 ns0 (waitTcbA xt (specPtr p))).schedulerAction = .chooseNewThread := rfl
+      rw [e] at hh; cases hh)
   · rcases unbWait_casesA hNT hz with ⟨-, h⟩ | ⟨e, h⟩ | ⟨-, -, h0⟩
     · cases h
     · cases h

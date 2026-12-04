@@ -631,7 +631,7 @@ theorem JStage3A.chargeSendRecvA
         exact hg'
     have SV3 : SchedValidA τ3 :=
       sendIpc_recv_schedValidFA J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal true false hbg.bv g gr false
-        (Or.inr ⟨_, rfl⟩) hstd hbr SV1 RQ1 _ hmem
+        (Or.inr ⟨_, rfl⟩) hstd (hbr.imp id (Or.imp id (Or.imp id Or.inl))) SV1 RQ1 _ hmem
     have run3 : StIs (specPtr d) .running τ3 := sendIpc_recv_runningA hk1 true false hbg.bv g gr false _ hmem
     have snd3 := sendIpc_fault_senderA J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal hstd hdt.symm
       (by simp [x1]) true hbg.bv g gr (Or.inr ⟨_, rfl⟩) _ hmem

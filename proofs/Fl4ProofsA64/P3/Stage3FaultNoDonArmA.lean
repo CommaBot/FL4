@@ -245,7 +245,7 @@ theorem JSyscallA.faultNoDonA
   have sv : SchedValidA σ2 :=
     sendIpc_recv_schedValidFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) hstd
-      (Or.inr (Or.inr (Or.inr ⟨Or.inr (by rw [hft]; simp), hg, by simp, rfl, hdt.symm, hdsc, hact⟩))) P.sv
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hg, by simp, rfl, hdt.symm, hdsc, hact⟩)))) P.sv
       (rqDomPrio_of_schedA P.sr) _ hmem
   have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 true false badge.bv g gr true _ hmem
   have snt : StIs (specPtr t) (.blockedOnReply (specPtr r)) σ2 :=
@@ -318,7 +318,7 @@ theorem JSyscallA.faultNoDonA
   have hwake : Sched.WakeEndA σ σ2 := by
     have E3 := Sched.sendIpc_recv_endA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false badge.bv g gr true
       (Or.inr ⟨f, hft⟩) hstd
-      (Or.inr (Or.inr (Or.inr ⟨Or.inr (by rw [hft]; simp), hg, by simp, rfl, hdt.symm, hdsc, hact⟩)))
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inr (by rw [hft]; simp), hg, by simp, rfl, hdt.symm, hdsc, hact⟩))))
       P.sv (rqDomPrio_of_schedA P.sr) J.noSwitch hDon hidle.1 hidle.2 _ hmem
     have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blFA P.sr.place s1 P.rel P.cv hdth hk1 hkt hkd hal true false
       badge.bv g gr true (Or.inr ⟨f, hft⟩) _ hmem
