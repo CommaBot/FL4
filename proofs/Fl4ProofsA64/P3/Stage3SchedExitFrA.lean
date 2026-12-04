@@ -23,10 +23,12 @@ structure SfKeepA (σ σ' : State Unit) : Prop where
   used : σ'.consumedTime = σ.consumedTime
   idle : σ'.idleThread = σ.idleThread
   lmt : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
+  /-- (integration round 2, item 11) The release queue only shrinks. -/
+  rls : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue
 
 instance : PreO SfKeepA :=
-  ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun a b => ⟨b.kh.trans a.kh, b.csc.trans a.csc, b.time.trans a.time,
-    b.used.trans a.used, b.idle.trans a.idle, b.lmt.trans a.lmt⟩⟩
+  ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => h⟩, fun a b => ⟨b.kh.trans a.kh, b.csc.trans a.csc, b.time.trans a.time,
+    b.used.trans a.used, b.idle.trans a.idle, b.lmt.trans a.lmt, fun t h => a.rls t (b.rls t h)⟩⟩
 
 structure TmKeepA (σ σ' : State Unit) : Prop where
   time : σ'.curTime = σ.curTime
@@ -93,7 +95,8 @@ macro "sfkres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine PresR.modify _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩))
+    | (refine PresR.modify _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => h⟩))
+    | (refine PresR.modify _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => List.mem_of_mem_tail h⟩))
     | dsimp only
     | split))
 
@@ -114,7 +117,7 @@ theorem machineRestLift_lmtA {α : Type} (f : MachineRestMonad α) (ms : Machine
 theorem doExtendedOp_qkA (eop : DetExtMonad Unit) : SfPresA (doExtendedOp (Z := Unit) eop) := by
   unfold doExtendedOp
   refine PresR.bind PresR.get fun _ => PresR.bind (PresR.selectF _) fun _ => ?_
-  exact PresR.modify _ fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact PresR.modify _ fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => h⟩
 
 instance (eop : DetExtMonad Unit) : SfKInst (doExtendedOp (Z := Unit) eop) := ⟨doExtendedOp_qkA eop⟩
 
@@ -132,7 +135,7 @@ theorem setDeadline_qkA (w : Word64) : SfPresA (doMachineOp (Z := Unit) (setDead
   subst e3
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => h⟩
   unfold setDeadline machineOpLift at hm
   exact machineRestLift_lmtA _ _ _ hm
 

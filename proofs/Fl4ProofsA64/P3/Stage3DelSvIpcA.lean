@@ -245,8 +245,8 @@ theorem WpK.tmA {p : ObjRef} {σ σ' : State Unit} (h : WpK p σ σ') (hp : p �
   refine ⟨h1, h2, h3, ⟨h4, h5, fun t ht => h6 ▸ ht, fun y k hy a => ⟨y, k, ?_, a, rfl⟩, fun t x ht e _ => ?_⟩⟩
   · rw [← h7 σ.curSc (Ne.symm hp)]; exact hy
   · by_cases e' : t = p
-    · subst e'; exact ⟨x, h8 x ht, by rw [← h4]; exact e⟩
-    · exact ⟨x, by rw [← h7 t e']; exact ht, by rw [← h4]; exact e⟩
+    · subst e'; exact ⟨x, h8 x ht, e⟩
+    · exact ⟨x, by rw [← h7 t e']; exact ht, e⟩
 
 /-- (Task 0 merge) **The conditional refill-unblock check keeps the time facts when it is guarded by a current-SC
 test** (`asst` is `some _`): it only writes an SC other than the current one. -/

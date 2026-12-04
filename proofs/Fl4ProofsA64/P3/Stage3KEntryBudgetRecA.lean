@@ -97,13 +97,15 @@ theorem JStage3A.timestampA
       vcur := by rw [eτ']; rfl
       cdt := cdt
       orig := orig }
-  have SSm : SchedSameA σ τ :=
+  have SSm : SchedSameA σ { τ with curTime := σ.curTime, consumedTime := σ.consumedTime } :=
     { kh := fun q ko _ => by rw [kh]
       cur := by rw [eτ']; rfl
       idle := by rw [eτ']; rfl
       csc := by rw [eτ']; rfl
       rq := by rw [eτ']; rfl
-      rls := by rw [eτ']; rfl }
+      rls := by rw [eτ']; rfl
+      time := rfl
+      cons := rfl }
   have SSz : SSzA σ τ := fun q y k h => ⟨y, by rw [← kh]; exact h⟩
   -- the two node words
   have hc0 := J.sq.cur

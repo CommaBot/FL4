@@ -186,7 +186,7 @@ theorem doIpcTransfer_any_sikA {i : ObjRef} {M N : ObjRef → Prop}
   refine doIpcTransfer_fault_genA hks hkr hf ep badge grant ?_
   refine doFaultTransfer_genA (fun a b e => e ▸ SIKA.refl a) (fun t g => asUser_sikA t g)
     (fun p => updateConsumed_sikA p) _ _ _ _
-    (fun s x regs hx => SIKA.upd hx (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩)
+    (fun s x regs hx => SIKA.upd hx (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩)
       (idleRdy_nscA (by intro _ _ c; cases c)))
     (fun rb _ k _ v => ?_)
   · unfold storeWordOffs

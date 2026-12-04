@@ -587,14 +587,13 @@ theorem set_thread_state_running_stage3TA
     · rw [e, hk] at hy; cases hy
       exact ⟨{ x with tcbState := .running }, by rw [e, hkh', updKSc_same], hf⟩
     · exact ⟨y, by rw [hKhOther _ e]; exact hy, hf⟩
-  have mcp' : McpRelA Z.T m (L.mem s') σ' := fun u hu => by
-    obtain ⟨y, hy, hm⟩ := J.mcp u hu
-    have hmeq : L.mem s' (mcpA u) = L.mem s (mcpA u) := by
-      unfold mcpA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))
-    by_cases eu : u = t
-    · rcases eu with rfl; rw [hk] at hy; cases hy
-      exact ⟨{ x with tcbState := .running }, by rw [hkh', updKSc_same], by rw [hmeq]; exact hm⟩
-    · exact ⟨y, by rw [hKhOther _ (fun e => eu (specPtr_inj e))]; exact hy, by rw [hmeq]; exact hm⟩
+  have mcp' : McpRelA Z.T m (L.mem s') σ' :=
+    J.mcp.congrA (fun u hu => ⟨by unfold mcpA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide)),
+        by unfold flagsA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))⟩) (fun u hu y hy => by
+      by_cases eu : u = t
+      · rcases eu with rfl; rw [hk] at hy; cases hy
+        exact ⟨{ x with tcbState := .running }, by rw [hkh', updKSc_same], rfl, rfl⟩
+      · exact ⟨y, by rw [hKhOther _ (fun e => eu (specPtr_inj e))]; exact hy, rfl, rfl⟩)
   have yieldRel' : YieldRelA Z.T Z.C m (L.mem s') σ' := by
     have hye : ∀ u ∈ Z.T, L.mem s' (yieldA u) = L.mem s (yieldA u) := fun u hu => by
       unfold yieldA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))
@@ -623,6 +622,25 @@ theorem set_thread_state_running_stage3TA
     by_cases e : sl.1 = specPtr t
     · rw [e, hkh', updKSc_same, hk]; rfl
     · rw [hKhOther _ e]
+  have hcn : σ'.consumedTime = σ.consumedTime := by
+    rw [hσ'_eq]; unfold stsActA; split <;> rfl
+  have CF := CurFactsA.back (σ := σ) (σ' := σ') ⟨J.sinv.zc, J.sinv.rlsRun, J.sinv.curScReady⟩
+    (fun t' h => by rw [hrls] at h; exact h) hcn hcsc hct
+    (fun t' x' hx' => by
+      by_cases e : t' = specPtr t
+      · subst e; rw [hkh', updKSc_same] at hx'; cases hx'; exact ⟨x, hk, rfl⟩
+      · exact ⟨x', by rw [← hKhOther _ e]; exact hx', rfl⟩)
+    (fun t' x0 hx0 _ => by
+      by_cases e : t' = specPtr t
+      · subst e; rw [hk] at hx0; cases hx0
+        exact ⟨{ x with tcbState := .running }, by rw [hkh', updKSc_same], fun _ => rfl⟩
+      · exact ⟨x0, by rw [hKhOther _ e]; exact hx0, id⟩)
+    (fun y k hy => by
+      have hneSc : σ.curSc ≠ specPtr t := fun e => by
+        obtain ⟨y1, k1, h1⟩ := J.sinv.curSc
+        rw [e, hk] at h1; cases h1
+      rw [hKhOther _ hneSc] at hy
+      exact ⟨y, hy, fun a => ⟨a, id⟩⟩)
   have sinv' : SInvXA σ' m n :=
     { mc := J.sinv.mc
       view := by unfold McView; rw [hidle]; exact J.sinv.view
@@ -695,7 +713,10 @@ theorem set_thread_state_running_stage3TA
                   by_cases e : p = specPtr t
                   · rw [e, hkh', updKSc_same] at ho; cases ho
                     exact hi.ref p (.tcb x) b a (by rw [e]; exact hk) hcap
-                  · rw [hKhOther _ e] at ho; exact hi.ref p o b a ho hcap⟩ }
+                  · rw [hKhOther _ e] at ho; exact hi.ref p o b a ho hcap⟩
+      zc := CF.1
+      rlsRun := CF.2.1
+      curScReady := CF.2.2 }
   have sidle' : SIdleA σ' m n :=
     { f3 := fun c hc => by
         obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc

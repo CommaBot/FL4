@@ -206,10 +206,9 @@ theorem JStage3A.timerIrq_recA
   have buf : BufCover st Z.T Bf s' { σ with reprogramTimer := true } :=
     J.bufCover_wA w0 (fun u hu K hK htw => J.tmw_tcbKA hu (by omega) htw)
       (fun q z h => ⟨z, h, rfl, rfl⟩)
-  have mcp : McpRelA Z.T m (L.mem s') { σ with reprogramTimer := true } := fun u hu => by
-    obtain ⟨x, hx, he⟩ := J.mcp u hu
-    have e : L.mem s' (mcpA u) = L.mem s (mcpA u) := tK u hu 3440#u64 (by simp) (by simp) (by simp)
-    exact ⟨x, hx, by rw [e]; exact he⟩
+  have mcp : McpRelA Z.T m (L.mem s') { σ with reprogramTimer := true } :=
+    J.mcp.congrA (fun u hu => ⟨tK u hu 3440#u64 (by simp) (by simp) (by simp),
+      tK u hu 3456#u64 (by simp) (by simp) (by simp)⟩) (fun u hu x hx => ⟨x, hx, rfl, rfl⟩)
   have yr : YieldRelA Z.T Z.C m (L.mem s') { σ with reprogramTimer := true } := by
     have k : ∀ u ∈ Z.T, L.mem s' (yieldA u) = L.mem s (yieldA u) :=
       fun u hu => tK u hu 3472#u64 (by simp) (by simp) (by simp)
