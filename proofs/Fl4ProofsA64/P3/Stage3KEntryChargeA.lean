@@ -536,7 +536,7 @@ theorem JStage3A.of_chargeStepA
     (fun q y k hy => by obtain ⟨y', hy', hr, hyf, -⟩ := KS.1 q y k hy; exact ⟨y', hy', hr, hyf⟩)
     J.ntfn J.ep J.reply J.mcp J.yieldRel
   have K : IpcKeepA σ τ := by
-    refine ⟨fun p x hx => ⟨x, KS.2 p x hx, rfl, rfl, rfl, rfl, rfl⟩, fun p y k hy => ?_, fun p y' k' hy' => ?_⟩
+    refine ⟨fun p x hx => ⟨x, KS.2 p x hx, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun p y k hy => ?_, fun p y' k' hy' => ?_⟩
     · obtain ⟨z, hz, -, hyf, -⟩ := KS.1 p y k hy
       exact ⟨z, k, hz, hyf⟩
     · obtain ⟨z, hz⟩ := FR.2.1 p y' k' hy'

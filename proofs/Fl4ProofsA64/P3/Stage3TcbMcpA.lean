@@ -240,17 +240,17 @@ theorem JStage3A.setMcp_stepA
     refine J.sinv.of_fr
       { tcb := fun q x h => by
           obtain ⟨w, hw, e⟩ := fwdT q x h
-          exact ⟨w, hw, by rw [e], by rw [e]⟩
+          exact ⟨w, hw, by rw [e], by rw [e], by rw [e]⟩
         tcb' := fun q w h => by
           obtain ⟨z, hz, e⟩ := bwdT q w h
-          exact ⟨z, hz, by rw [e], by rw [e]⟩
+          exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩
         sc := fun q z k => ⟨fun h => backO q _ h (fun _ e => by cases e), fun h => keepO q _ h (fun _ e => by cases e)⟩
         cur := rfl
         idle := rfl
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl, time := rfl, cons := rfl
+        act := rfl
         time := rfl
         cons := rfl } ?_
     exact J.sinv.irqN.updTcbA hy rfl
@@ -301,7 +301,7 @@ theorem JStage3A.setMcp_stepA
       exact ⟨w, hw, by rw [e]⟩)
     (fun u w h => by
       obtain ⟨z, hz, e⟩ := bwdT u w h
-      exact ⟨z, hz, by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
   have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
     rw [key] at h
     split at h

@@ -1332,7 +1332,14 @@ theorem JStage3TA.of_vcpuStepA
       ?_, ?_, ?_, ?_, ?_,
       by rw [HS.cur, HS.rq, HS.act]; exact h0.ctQ, by rw [HS.rq]; exact h0.idleQ,
       ?_, ?_, ?_, hIrqN', (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).1,
-      (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).2.1, (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).2.2⟩
+      (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).2.1, (HS.curFacts ⟨h0.zc, h0.rlsRun, h0.curScReady⟩).2.2,
+      fun p y hy hf => by
+        rcases HS.kh p with e | ⟨x, x', h1, h2, hkf⟩ | ⟨v, v', _, h2, -⟩
+        · rw [e] at hy; exact h0.faultSt p y hy hf
+        · rw [hy] at h2; cases h2
+          have := h0.faultSt p x h1 (fun e => hf (by rw [hkf.fault]; exact e))
+          rw [hkf.state]; exact this
+        · rw [hy] at h2; cases h2⟩
     · obtain ⟨x, hx⟩ := h0.curTcb
       rw [HS.cur]
       rcases HS.kh σ.curThread with e | ⟨y, y', h1, h2, -⟩ | ⟨_, _, h1, -⟩

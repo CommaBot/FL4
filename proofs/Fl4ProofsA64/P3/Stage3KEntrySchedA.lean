@@ -612,8 +612,8 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     obtain ⟨x, hx, hs⟩ := J1.sidle.f3 c hc
     exact ⟨x, tK _ x hx, hs⟩
   have idle : τ.idleThread = σ1.idleThread := SB.idle
+  have IK : IdleScK σ1 τ := schedTail_idleScA _ _ tail
   have sidle : SIdleA τ m fl4A64Platform.numNodes := by
-    have IK : IdleScK σ1 τ := schedTail_idleScA _ _ tail
     have vt : ∀ c < fl4A64Platform.numNodes,
         vtCapA τ (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA τ (m.idleThreadOf c) = none := fun c hc => by
       obtain ⟨x, hx, -⟩ := J1.sidle.f3 c hc
@@ -687,7 +687,11 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         rq := run3.1
         rls := fun t ht => let ⟨x, h, _⟩ := run3.2 t ht; ⟨x, h⟩
         rpos := ?_
-        irqN := ?_ }
+        irqN := ?_
+        zc := IK.zc J1.sinv.zc
+        rlsRun := fun t ht => run3.2 t ht
+        curScReady := (IK.rdy (J1.sidle.rdyA J1.sinv)).2
+        faultSt := fun p y hy hf => J1.sinv.faultSt p y (tB p y hy) hf }
     · show τ.idleThread = m.idleThreadOf m.curCore
       rw [idle]; exact J1.sinv.view
     · obtain ⟨x, hx, hs⟩ := J1.sinv.idleTcb

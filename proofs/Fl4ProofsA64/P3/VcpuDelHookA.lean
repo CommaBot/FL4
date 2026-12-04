@@ -716,7 +716,13 @@ theorem set_thread_state_running_stage3TA
                   · rw [hKhOther _ e] at ho; exact hi.ref p o b a ho hcap⟩
       zc := CF.1
       rlsRun := CF.2.1
-      curScReady := CF.2.2 }
+      curScReady := CF.2.2
+      faultSt := fun p y hy hf => by
+        by_cases e : p = specPtr t
+        · subst e; rw [hkh', updKSc_same] at hy; cases hy
+          have h0 := J.sinv.faultSt (specPtr t) x hk hf
+          exact absurd hrun (by rw [h0.notRun]; decide)
+        · rw [hKhOther _ e] at hy; exact J.sinv.faultSt p y hy hf }
   have sidle' : SIdleA σ' m n :=
     { f3 := fun c hc => by
         obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc

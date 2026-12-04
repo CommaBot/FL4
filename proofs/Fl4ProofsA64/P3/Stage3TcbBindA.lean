@@ -503,15 +503,15 @@ theorem JStage3A.bindNtfn_stepA
           · rename_i e
             rw [e, hya] at h
             cases h
-            exact ⟨_, rfl, rfl, rfl⟩
-          · exact ⟨z, h, rfl, rfl⟩
+            exact ⟨_, rfl, rfl, rfl, rfl⟩
+          · exact ⟨z, h, rfl, rfl, rfl⟩
         tcb' := fun q w h => by
           rw [kb] at h
           split at h
           · rename_i e
             cases h
-            exact ⟨y, e ▸ hya, rfl, rfl⟩
-          · exact ⟨w, h, rfl, rfl⟩
+            exact ⟨y, e ▸ hya, rfl, rfl, rfl⟩
+          · exact ⟨w, h, rfl, rfl, rfl⟩
         sc := fun q z k => by
           rw [kb]
           split
@@ -524,7 +524,7 @@ theorem JStage3A.bindNtfn_stepA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl, time := rfl, cons := rfl
+        act := rfl
         time := rfl
         cons := rfl } ?_
     rw [eσ]
@@ -589,7 +589,7 @@ theorem JStage3A.bindNtfn_stepA
       exact ⟨w, hw, by rw [e]⟩)
     (fun u w h => by
       obtain ⟨z, hz, e⟩ := bwdT u w h
-      exact ⟨z, hz, by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
   refine ⟨Q, Rl, ?_⟩
   have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
     rw [key] at h

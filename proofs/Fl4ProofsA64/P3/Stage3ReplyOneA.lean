@@ -421,17 +421,17 @@ theorem JStage3A.replyOneA
           rq := rfl, rls := rfl, act := rfl, time := rfl, cons := rfl } (J.sinv.irqN.updTcbA hk rfl)
       · by_cases e : p = specPtr t
         · rw [e, hk] at h; cases h
-          exact ⟨x1, e ▸ hk1, rfl, rfl⟩
-        · exact ⟨y, by rw [same1 p e]; exact h, rfl, rfl⟩
+          exact ⟨x1, e ▸ hk1, rfl, rfl, rfl⟩
+        · exact ⟨y, by rw [same1 p e]; exact h, rfl, rfl, rfl⟩
       · by_cases e : p = specPtr t
         · rw [e, hk1] at h; cases h
-          exact ⟨x, e ▸ hk, rfl, rfl⟩
-        · exact ⟨y, by rw [← same1 p e]; exact h, rfl, rfl⟩
+          exact ⟨x, e ▸ hk, rfl, rfl, rfl⟩
+        · exact ⟨y, by rw [← same1 p e]; exact h, rfl, rfl, rfl⟩
       · by_cases e : p = specPtr t
         · rw [e, hk1, hk]
           constructor <;> intro h <;> cases h
         · rw [same1 p e]
-    exact h1.restartA hk1 hni (ts := .running) rfl (fun h => by cases h)
+    exact h1.restartA hk1 hni (ts := .running) rfl (fun h => by cases h) (by by_contra hf; have := J.sinv.faultSt.faultNotRun _ x hk hf; rw [this] at hr; cases hr)
   have sidle : SIdleA σ' m n := by
     have hidle : ∀ c < n, m.idleThreadOf c ≠ specPtr t := fun c hc e => by
       obtain ⟨y, hy, hs⟩ := J.sidle.f3 c hc

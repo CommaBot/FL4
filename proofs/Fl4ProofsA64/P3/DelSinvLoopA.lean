@@ -141,6 +141,10 @@ theorem refillReady_iffA {t : Time} {r : Refill} : refillReady t r = true ↔ r.
 /-- (record edit #8b-C2, item 11) Both ready-head facts: `idle_sc_ptr`'s and the current SC's (`CurRdyA`). -/
 def RdyA (σ : State Unit) : Prop := IdleRdyA σ ∧ CurRdyA σ
 
+/-- (item 11) The two ready-head facts at a state: the idle SC's from `SIdleA.f7`, the current SC's from `SInvXA`. -/
+theorem _root_.Fl4ProofsA64.P3.SIdleA.rdyA {σ : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (g : SInvXA σ m n) : RdyA σ :=
+  ⟨fun y k hy => (h.f7 y k hy).2, g.curScReady⟩
+
 /-- An update of an object to a non-SC object keeps both. -/
 theorem RdyA.updNs {σ : State Unit} (h : RdyA σ) (p : ObjRef) (o : KernelObject)
     (hn : ∀ y n, o ≠ .schedContext y n) : RdyA { σ with kheap := Function.update σ.kheap p (some o) } := by

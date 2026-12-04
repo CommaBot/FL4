@@ -96,7 +96,6 @@ macro "sfkres" : tactic => `(tactic|
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
     | (refine PresR.modify _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => h⟩))
-    | (refine PresR.modify _ (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => List.mem_of_mem_tail h⟩))
     | dsimp only
     | split))
 
@@ -155,7 +154,24 @@ instance (a : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) : SfKInst (tc
   ⟨by unfold tcbSchedAction; sfkres⟩
 instance (a : SchedulerAction) : SfKInst (setSchedulerAction (Z := Unit) a) :=
   ⟨by unfold setSchedulerAction; sfkres⟩
-instance (t : ObjRef) : SfKInst (tcbReleaseRemove (Z := Unit) t) := ⟨by unfold tcbReleaseRemove; sfkres⟩
+/-- (integration round 2, item 11) `tcb_release_remove` keeps the heap and only shrinks the release queue (the queue
+it writes is the old queue, dequeued). -/
+instance (t : ObjRef) : SfKInst (tcbReleaseRemove (Z := Unit) t) := ⟨fun σ r hr => by
+  unfold tcbReleaseRemove at hr
+  obtain ⟨y1, hy1, hr⟩ := mem_bindA.1 hr
+  rw [Set.mem_singleton_iff.1 hy1] at hr
+  obtain ⟨y2, hy2, hr⟩ := mem_bindA.1 hr
+  have h2 : ∃ b, y2.2 = { σ with reprogramTimer := b } := by
+    unfold NonDet.when at hy2
+    split at hy2
+    · exact ⟨true, by rw [Set.mem_singleton_iff.1 hy2]⟩
+    · exact ⟨σ.reprogramTimer, by rw [Set.mem_singleton_iff.1 hy2]⟩
+  obtain ⟨y3, hy3, hr⟩ := mem_bindA.1 hr
+  rw [Set.mem_singleton_iff.1 hy3] at hr
+  rw [Set.mem_singleton_iff.1 hr]
+  obtain ⟨b, hb⟩ := h2
+  rw [hb]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun u hu => (List.mem_filter.1 hu).1⟩⟩
 
 instance (p : ObjRef) : SfKInst (getObject (Z := Unit) p) := ⟨by unfold getObject; sfkres⟩
 instance (p : ObjRef) : SfKInst (getSchedContext (Z := Unit) p) := ⟨by unfold getSchedContext; sfkres⟩

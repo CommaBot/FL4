@@ -138,10 +138,10 @@ theorem JStage3A.of_plainTcbA
     refine J.sinv.of_fr
       { tcb := fun q x h => by
           obtain ⟨v, hv, e⟩ := fwdT q x h
-          exact ⟨v, hv, by rw [e], by rw [e]⟩
+          exact ⟨v, hv, by rw [e], by rw [e], by rw [e]⟩
         tcb' := fun q v h => by
           obtain ⟨z, hz, e⟩ := bwdT q v h
-          exact ⟨z, hz, by rw [e], by rw [e]⟩
+          exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩
         sc := fun q z k => ⟨fun h => backO q _ h (fun _ e => by cases e), fun h => keepO q _ h (fun _ e => by cases e)⟩
         cur := rfl
         idle := rfl
@@ -197,7 +197,7 @@ theorem JStage3A.of_plainTcbA
       exact ⟨v, hv, by rw [e]⟩)
     (fun u v h => by
       obtain ⟨z, hz, e⟩ := bwdT u v h
-      exact ⟨z, hz, by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
   have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
     rw [key] at h
     split at h

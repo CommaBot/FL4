@@ -358,10 +358,10 @@ theorem JSyscallA.setFlagsA
     refine J1.sinv.of_fr
       { tcb := fun q x h => by
           obtain ⟨v, hv, e⟩ := fwdT q x h
-          exact ⟨v, hv, by rw [e], by rw [e]⟩
+          exact ⟨v, hv, by rw [e], by rw [e], by rw [e]⟩
         tcb' := fun q v h => by
           obtain ⟨z, hz, e⟩ := bwdT q v h
-          exact ⟨z, hz, by rw [e], by rw [e]⟩
+          exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩
         sc := fun q z k => ⟨fun h => backO q _ h (fun _ e => by cases e), fun h => keepO q _ h (fun _ e => by cases e)⟩
         cur := rfl
         idle := rfl
@@ -417,7 +417,7 @@ theorem JSyscallA.setFlagsA
       exact ⟨v, hv, by rw [e]⟩)
     (fun u v h => by
       obtain ⟨z, hz, e⟩ := bwdT u v h
-      exact ⟨z, hz, by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
   have blkM : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 := by
     have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
     exact (plainW_all (v := nw) (BXI.blk J1.sys.ent.bxi) htT (K := 3456#u64) (by simp) (by simp) (by simp)

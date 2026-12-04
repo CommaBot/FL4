@@ -88,23 +88,28 @@ structure IdleScK (σ σ' : State Unit) : Prop where
   rm : ∀ y' n, σ'.kheap idleScPtr = some (.schedContext y' n) →
     ∃ y, σ.kheap idleScPtr = some (.schedContext y n) ∧ y'.scRefillMax = y.scRefillMax
   rdy : RdyA σ → RdyA σ'
+  /-- (item 11) `cur_sc_in_release_q_imp_zero_consumed` is kept. -/
+  zc : ZeroConsA σ → ZeroConsA σ'
 
 instance : PreO IdleScK :=
-  ⟨fun _ => ⟨rfl, fun y _ h => ⟨y, h, rfl⟩, id⟩, fun a b => ⟨b.time.trans a.time, fun y'' n h => by
+  ⟨fun _ => ⟨rfl, fun y _ h => ⟨y, h, rfl⟩, id, id⟩, fun a b => ⟨b.time.trans a.time, fun y'' n h => by
     obtain ⟨y', h', e'⟩ := b.rm y'' n h
     obtain ⟨y, h0, e⟩ := a.rm y' n h'
-    exact ⟨y, h0, e'.trans e⟩, fun g => b.rdy (a.rdy g)⟩⟩
+    exact ⟨y, h0, e'.trans e⟩, fun g => b.rdy (a.rdy g), fun g => b.zc (a.zc g)⟩⟩
 
 /-- A step keeping the heap, the clock, the current SC and the consumed time. -/
 theorem IdleScK.ofObj {σ σ' : State Unit} (ht : σ'.curTime = σ.curTime) (hk : σ'.kheap = σ.kheap)
-    (hs : σ'.curSc = σ.curSc) (hc : σ'.consumedTime = σ.consumedTime) : IdleScK σ σ' :=
-  ⟨ht, fun y _ h => ⟨y, by rw [← hk]; exact h, rfl⟩, RdyA.ofFrameA hk ht hc hs⟩
+    (hs : σ'.curSc = σ.curSc) (hc : σ'.consumedTime = σ.consumedTime)
+    (hr : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue) : IdleScK σ σ' :=
+  ⟨ht, fun y _ h => ⟨y, by rw [← hk]; exact h, rfl⟩, RdyA.ofFrameA hk ht hc hs, fun g =>
+    ZeroConsA.back g hr hc hs fun t x' hx => ⟨x', by rw [← hk]; exact hx, rfl⟩⟩
 
 /-- A step zeroing the consumed time and keeping the clock and the `idle_sc_ptr` object. -/
 theorem IdleScK.ofIdleObj {σ σ' : State Unit} (ht : σ'.curTime = σ.curTime)
     (e : σ'.kheap idleScPtr = σ.kheap idleScPtr) (hc : σ'.consumedTime = 0) : IdleScK σ σ' :=
   ⟨ht, fun y _ h => ⟨y, by rw [← e]; exact h, rfl⟩, fun g =>
-    ⟨fun y n h => by rw [ht]; exact g.1 y n (by rw [← e]; exact h), fun hne => absurd hc hne⟩⟩
+    ⟨fun y n h => by rw [ht]; exact g.1 y n (by rw [← e]; exact h), fun hne => absurd hc hne⟩,
+    fun _ _ _ _ _ _ => hc⟩
 
 /-- A step after `K` that keeps the heap and the clock and zeroes the consumed time. -/
 theorem IdleScK.zeroCons {σ σ1 σ2 : State Unit} (K : IdleScK σ σ1) (hk : σ2.kheap = σ1.kheap)
@@ -112,12 +117,15 @@ theorem IdleScK.zeroCons {σ σ1 σ2 : State Unit} (K : IdleScK σ σ1) (hk : σ
   PreO.trans K (IdleScK.ofIdleObj ht (by rw [hk]) hc)
 
 theorem IdleScK.ofSf {α : Type} {m : SMonad Unit α} (h : PresR SfKeepA m) : PresR IdleScK m :=
-  fun s x hx => IdleScK.ofObj (h s x hx).time (h s x hx).kh (h s x hx).csc (h s x hx).used
+  fun s x hx => IdleScK.ofObj (h s x hx).time (h s x hx).kh (h s x hx).csc (h s x hx).used (h s x hx).rls
 
 theorem IdleScK.ofRefK {σ σ' : State Unit} (h : RefK σ σ') : IdleScK σ σ' := by
-  refine ⟨by rw [h.1], fun y' n e => ?_, h.2.2⟩
-  obtain ⟨x, hx, g⟩ := (h.2.1 idleScPtr).scB e
-  exact ⟨x, hx, g.2.2.1⟩
+  refine ⟨by rw [h.1], fun y' n e => ?_, h.2.2, fun g => ZeroConsA.back g (fun t ht => by rw [h.1] at ht; exact ht)
+    (by rw [h.1]) (by rw [h.1]) fun t x' hx => ?_⟩
+  · obtain ⟨x, hx, g⟩ := (h.2.1 idleScPtr).scB e
+    exact ⟨x, hx, g.2.2.1⟩
+  · obtain ⟨x, hx0, g⟩ := (h.2.1 t).tcbB hx
+    exact ⟨x, hx0, g.2.1.symm⟩
 
 /-- `commit_time` keeps `idle_sc_ptr` and ends with no time consumed. -/
 theorem fl4CommitTime_idleConsA {σ : State Unit} {r : Unit × State Unit}
@@ -176,7 +184,7 @@ theorem fl4SwitchSchedContext_idleScA : PresR IdleScK (fl4SwitchSchedContext (Z 
       have T1 : TmKeepA σm σ1 :=
         (inferInstance : TmInst (ifCondRefillUnblockCheck (Z := Unit) (some target) none none)).pres σm _ h2
       refine ⟨?_, T1.rep (by rw [em])⟩
-      have K0 : IdleScK s0 σm := by rw [em]; exact IdleScK.ofObj rfl rfl rfl rfl
+      have K0 : IdleScK s0 σm := by rw [em]; exact IdleScK.ofObj rfl rfl rfl rfl (fun _ h => h)
       exact PreO.trans K0 (IdleScK.ofRefK R1)
     · left
       exact ⟨not_not.1 g, (Prod.mk.inj (show (u1, σ1) = ((), s0) from h1)).2⟩
@@ -196,7 +204,7 @@ theorem fl4SwitchSchedContext_idleScA : PresR IdleScK (fl4SwitchSchedContext (Z 
   · have e2 : σ2 = σ1 := (Prod.mk.inj (show (u3, σ2) = ((), σ1) from h2)).2
     rcases A with ⟨ht, e1⟩ | ⟨-, -, hrep⟩
     · rw [e, e2, e1]
-      exact IdleScK.ofObj rfl rfl ht rfl
+      exact IdleScK.ofObj rfl rfl ht rfl (fun _ h => h)
     · exact absurd (erp.trans hrep) g
 
 /-- **The schedule tail keeps `idle_sc_ptr` active and ready.** -/
@@ -211,7 +219,7 @@ theorem schedTail_idleScA (limit : Nat) (timer : State Unit → Fl4TimerView) {�
     refine PresR.bind fl4SwitchSchedContext_idleScA (fun _ =>
       PresR.bind (IdleScK.ofSf (inferInstance : SfKInst (NonDet.gets _)).pres) (fun _ => PresR.when ?_))
     exact PresR.bind (IdleScK.ofSf (inferInstance : SfKInst (fl4SetNextInterrupt (Z := Unit) timer)).pres)
-      (fun _ => PresR.modify _ (fun s => IdleScK.ofObj (σ := s) rfl rfl rfl rfl))
+      (fun _ => PresR.modify _ (fun s => IdleScK.ofObj (σ := s) rfl rfl rfl rfl (fun _ h => h)))
   exact P σ1 _ h
 
 end

@@ -117,7 +117,7 @@ theorem faultOffReadA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ 
   obtain ⟨K, hK, rfl⟩ := faultWA_eq hb
   have htA := H.core.tcbs t ht
   have hfit := htA.fits
-  have hKv : 3376 ≤ K.val ∧ K.val ≤ 3400 := by rcases hK with rfl | rfl | rfl | rfl <;> simp
+  have hKv : 3376 ≤ K.val ∧ K.val ≤ 3400 := by rcases hK with rfl | rfl | rfl | rfl | rfl <;> simp
   have hst : (wa t K).val = t.val + K.val := field_val htA (by omega)
   have hk := H.tcb_ks ht
   have hks : ∀ b : U64, (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + ksSizeA → b ≠ wa t K := by
@@ -140,7 +140,7 @@ theorem faultOffReadA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ 
     exact hks _ (by rw [hv]; omega) (by unfold ksSizeA; rw [hv]; omega) e.symm
   · exact glob _ (by simp) e.symm
   · exact glob _ (by simp) e.symm
-  · rcases hK with rfl | rfl | rfl | rfl <;> rcases hK' with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  · rcases hK with rfl | rfl | rfl | rfl | rfl <;> rcases hK' with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       exact field_ne htA (H.core.tcbs u hu) (by simp) (by simp) (fun _ => by simp) e
   · have hn := H.scp.th_out hf ((H.thT t).2 ht)
     simp only [ObjKindA.size] at hn
@@ -203,8 +203,8 @@ theorem EpStateRel.faultTmoA {T E R : Set U64} {Bf : Set (U64 × Word)} {s : S} 
       · obtain ⟨K, hK, e⟩ := faultWA_eq hb
         have h1 := regA_val hta (regIdxA_lt r)
         have h2 := regIdxA_lt r
-        rw [e, hv K (by rcases hK with rfl | rfl | rfl | rfl <;> simp)] at h1
-        rcases hK with rfl | rfl | rfl | rfl <;> simp at h1 <;> omega
+        rw [e, hv K (by rcases hK with rfl | rfl | rfl | rfl | rfl <;> simp)] at h1
+        rcases hK with rfl | rfl | rfl | rfl | rfl <;> simp at h1 <;> omega
     · rw [prioA, keep (K := 3448#u64) (by simp) (by simp) (by simp)]; exact hxt.prio
     · rw [v0]; simp
     · rw [v0]; exact ⟨fun _ => ⟨badge.bv, rfl⟩, fun _ => rfl⟩
@@ -231,8 +231,8 @@ theorem slot_not_faultA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {t : U6
       exact ⟨p, k, hk, by omega, by omega, fun _ => by omega⟩
   obtain ⟨p, k, hk, p1, p2, pt⟩ := obj
   obtain ⟨K, hK, rfl⟩ := faultWA_eq hb
-  have hbv : (wa t K).val = t.val + K.val := field_val hta (by rcases hK with rfl | rfl | rfl | rfl <;> simp)
-  have hKv : 3376 ≤ K.val ∧ K.val ≤ 3400 := by rcases hK with rfl | rfl | rfl | rfl <;> simp
+  have hbv : (wa t K).val = t.val + K.val := field_val hta (by rcases hK with rfl | rfl | rfl | rfl | rfl <;> simp)
+  have hKv : 3376 ≤ K.val ∧ K.val ≤ 3400 := by rcases hK with rfl | rfl | rfl | rfl | rfl <;> simp
   by_cases e : p = t
   · subst e
     rw [hth] at hk
@@ -420,7 +420,7 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
         · exact ⟨x, by rw [far _ e]; exact hx, rfl, rfl⟩)
   have hN1 : BufNativeA Z.T (L.mem (timeoutFaultWordsA st s t badge)) :=
     hNative.writesIn PE.tcb w1 fun u hu K hK =>
-      not_faultWA hta (PE.tcb u hu) (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp)
+      not_faultWA hta (PE.tcb u hu) (by rcases hK with rfl | rfl | rfl <;> simp) (by rcases hK with rfl | rfl | rfl <;> simp)
   have hk1 : σ1.kheap (specPtr ep) = some (.endpoint (.recvEP (specPtr d :: q))) := by
     rw [far _ (fun e => by rw [e, hkt] at hk; cases hk)]; exact hk
   have hkd1 : σ1.kheap (specPtr d) = some (.tcb xd) := by rw [far _ hdt]; exact hkd
@@ -480,16 +480,16 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
   have KI := K.ipcKeep
   have htcb : ∀ u ∈ Z.T, ∀ x, σ.kheap (specPtr u) = some (.tcb x) →
       ∃ x', τ.kheap (specPtr u) = some (.tcb x') ∧ x'.tcbMcpriority = x.tcbMcpriority ∧
-        x'.tcbYieldTo = x.tcbYieldTo := by
+        x'.tcbYieldTo = x.tcbYieldTo ∧ x'.tcbFlags = x.tcbFlags := by
     intro u _ x hx
     by_cases e : specPtr u = specPtr t
     · rw [e, hkt] at hx
       cases hx
-      obtain ⟨y', hy', -, -, -, m2, y2⟩ := KI.tcb _ _ hkt1
-      exact ⟨y', by rw [e]; exact hy', m2, y2⟩
-    · obtain ⟨y', hy', -, -, -, m2, y2⟩ := KI.tcb _ _ (show σ1.kheap (specPtr u) = some (.tcb x) by
+      obtain ⟨y', hy', -, -, -, m2, y2, f2⟩ := KI.tcb _ _ hkt1
+      exact ⟨y', by rw [e]; exact hy', m2, y2, f2⟩
+    · obtain ⟨y', hy', -, -, -, m2, y2, f2⟩ := KI.tcb _ _ (show σ1.kheap (specPtr u) = some (.tcb x) by
         rw [far _ e]; exact hx)
-      exact ⟨y', hy', m2, y2⟩
+      exact ⟨y', hy', m2, y2, f2⟩
   have hscY : ∀ c ∈ Z.C, ∃ y n y', σ.kheap (scNameA m c) = some (.schedContext y n) ∧
       τ.kheap (scNameA m c) = some (.schedContext y' n) ∧ y'.scYieldFrom = y.scYieldFrom := by
     intro c hc
@@ -498,19 +498,19 @@ theorem handle_timeout_recvBA {s : S} {σ : State Unit} (a : A)
     obtain ⟨y', hy', hs'⟩ := K.scF (show σ1.kheap (scNameA m c) = some (.schedContext y0 n0) by
       rw [far _ hne]; exact hy0)
     exact ⟨y0, n0, y', hy0, hy', hs'.yf⟩
-  have wk : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64) → L.mem s' (wa u K) = L.mem s (wa u K) := by
+  have wk : ∀ u ∈ Z.T, ∀ K : U64, (K = 3440#u64 ∨ K = 3472#u64 ∨ K = 3456#u64) → L.mem s' (wa u K) = L.mem s (wa u K) := by
     intro u hu K hK
     have hua := PE.tcb u hu
-    have hK1 : K.val < 4096 := by rcases hK with rfl | rfl <;> simp
-    refine wall.mem_eq (field_aligned hua hK1 (by rcases hK with rfl | rfl <;> simp)) ?_
+    have hK1 : K.val < 4096 := by rcases hK with rfl | rfl | rfl <;> simp
+    refine wall.mem_eq (field_aligned hua hK1 (by rcases hK with rfl | rfl | rfl <;> simp)) ?_
     rintro (c | c)
-    · exact not_faultWA hta hua hK1 (by rcases hK with rfl | rfl <;> simp) c
+    · exact not_faultWA hta hua hK1 (by rcases hK with rfl | rfl | rfl <;> simp) c
     · unfold IpcFpA at c
       rcases c with c | c
-      · exact not_ew_offA PE hu hK1 (by rcases hK with rfl | rfl <;> (unfold TWOffN; simp))
-          (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp) c
-      · exact yieldTcbNotMWrA H.toSchedSRN hu (by rcases hK with rfl | rfl <;> simp) c
-  obtain ⟨Mc, Yl⟩ := yieldFrameA hM hY (fun u hu => wk u hu _ (Or.inl rfl)) (fun u hu => wk u hu _ (Or.inr rfl))
+      · exact not_ew_offA PE hu hK1 (by rcases hK with rfl | rfl | rfl <;> (unfold TWOffN; simp))
+          (by rcases hK with rfl | rfl | rfl <;> simp) (by rcases hK with rfl | rfl | rfl <;> simp) c
+      · exact yieldTcbNotMWrA H.toSchedSRN hu (by rcases hK with rfl | rfl | rfl <;> simp) c
+  obtain ⟨Mc, Yl⟩ := yieldFrameA hM hY (fun u hu => ⟨wk u hu _ (Or.inl rfl), wk u hu _ (Or.inr (Or.inr rfl))⟩) (fun u hu => wk u hu _ (Or.inr (Or.inl rfl)))
     htcb hscY
   have hzτ : SSzA σ1 τ := fun p x k hp => let ⟨x0, h0, _⟩ := K.scB hp; ⟨x0, h0⟩
   have hcapT : fl4MaxConsumedTicks = maxTicksToUs :=

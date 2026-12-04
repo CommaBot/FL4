@@ -1005,10 +1005,6 @@ theorem SIKA.irqA {σ σ' : State Unit} (R : SIKA i M N don σ σ') (h : SpecIrq
     obtain ⟨o0, h0, hc0⟩ := capB _ _ _ _ ho hc
     exact href p o0 b c h0 hc0
 
-/-- (item 11) The two ready-head facts at a state: the idle SC's from `SIdleA.f7`, the current SC's from `SInvXA`. -/
-theorem _root_.Fl4ProofsA64.P3.SIdleA.rdyA {σ : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (g : SInvXA σ m n) : RdyA σ :=
-  ⟨fun y k hy => (h.f7 y k hy).2, g.curScReady⟩
-
 /-- **`SInvXA`** across an `SIKA` step: the movers are no idle thread, the new queue members are neither current nor
 idle and end runnable, no queued thread moves, and no switch is pending. -/
 theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idleThread M N don σ σ')
