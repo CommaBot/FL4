@@ -1,0 +1,304 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, Lift 3): **SchedContext Consumed at the record**.
+
+`decode_invocation` on a SchedContext cap with the Consumed label at a syscall entry (`JSyscallA.scConsumedA`): the
+caller's Restart (`of_restartCurA`, the base record), `update_consumed` (the SC's `CONSUMED` word; spec
+`schedContextUpdateConsumed`, a `RefK` step: `scConsumed_refKA`), then the one-word reply of the consumed time and the
+caller's Running (`replyOneMidA`, the relations at the state after `update_consumed`).
+
+Named premises: [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`, `hmax`, `htu`; [S] `h1`
+(`numNodes = 1`, the remote stall). New module.
+-/
+import Fl4ProofsA64.P3.Stage3ReplyMidA
+import Fl4ProofsA64.P3.Stage3ScNtfnA
+import Fl4ProofsA64.P3.ScConsumeOpA
+import Fl4ProofsA64.P3.ScFrameA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4SpecA64
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-- The SC consumed-time update is a `RefK` step. -/
+theorem scConsumed_refKA {σ : State Unit} {p : ObjRef} {x : SchedContext} {k : Nat} (v : Word)
+    (hs : σ.kheap p = some (.schedContext x k)) :
+    RefK σ (updKSc σ p (.schedContext { x with scConsumed := v } k)) := by
+  refine ⟨rfl, fun r => ?_⟩
+  simp only [updKSc_kheap, Function.update_apply]
+  by_cases h1 : r = p
+  · subst h1
+    rw [if_pos rfl, hs]
+    exact .sc _ _ _ ⟨rfl, rfl, rfl, id⟩
+  · rw [if_neg h1]
+    exact .same _
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+set_option maxHeartbeats 4000000 in
+/-- **SchedContext Consumed at a syscall entry** (module docstring). -/
+theorem JSyscallA.scConsumedA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {slot lbl len buf sc sz : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .SchedContext sc sz)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hlbl : lbl = fl4_abi.label.SchedContextConsumed) :
+    ∃ xc σ1 σ2 d σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+      ((), σ3) ∈ ((do
+        Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
+        Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (.Ok (), s3, a) ∧
+      ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+  -- the entry: restart, the SC, the stall
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
+  have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
+  obtain ⟨xc, hkc, hst, hsp, J1, -, -, -⟩ := J.toJStage3A.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
+    RS.sym RS.run hnvm RS.cur RS.vs RS.vc
+  have T0 := J.toJStage3A.toTA J.sact J.noSwitch
+  have hH : H sc = some (.sc sz.val) := (T0.capTy slot hslot).2.2.2.1 sc sz hcap
+  have hcH : sc ∈ H.scs := ⟨_, hH⟩
+  have hc : sc ∈ Z.C := by rw [← J.scs]; exact hcH
+  have hci : specPtr sc ≠ m.idleScOf m.curCore := T0.ciSc slot hslot sc sz hcap
+  have hname : scNameA m sc = specPtr sc := by unfold scNameA; rw [if_neg hci]
+  have htSc : obj.Sc.tcb st sc s = ok (L.mem s (scTcbA sc)) := eq_of_spec_fd (P1.obj.Sc.tcb.spec s sc)
+  have hstall : (if L.mem s (scTcbA sc) != 0#u64 then smp.remote_tcb_stall st ar s a (L.mem s (scTcbA sc))
+      else ok (s, a)) = ok (s, a) := by
+    by_cases h0 : L.mem s (scTcbA sc) = 0#u64
+    · rw [h0]; rfl
+    · have ht : L.mem s (scTcbA sc) ∈ Z.T := by rw [← J.tcbs]; exact T0.blkA.2.2.1.2.2.yt.1 sc hcH h0
+      rw [if_pos (bne_iff_ne.2 h0)]
+      exact T0.stall_singleA hCs h1 ht
+  set s1 := L.wr s (stA (L.curW s)) sched.TS_RESTART with hs1
+  set σ1 := stUpdA σ σ.curThread xc .restart with hσ1
+  have sact1 : SActA σ1 :=
+    ⟨fun u h => J.sact.f1 u h, ⟨{ xc with tcbState := .restart }, by simp only [hσ1, stUpdA, setObjA,
+      Function.update_self], Or.inr (Or.inl rfl)⟩⟩
+  -- the current thread's words across the restart
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  set t := L.curW s with htdef
+  have htZ : t ∈ Z.T := J.sr.curT
+  have hta : TcbAddr t := J.sr.core.tcbs _ htZ
+  have sA : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
+  have far : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 → L.mem s1 (wa t K) = L.mem s (wa t K) :=
+    fun K h1 h2 h3 => mem_wr_ne' sA (field_aligned hta h1 h2)
+      (by rw [stA_eq]; exact field_ne (K2 := K) hta hta (by simp) h1 (fun _ => by simpa using Ne.symm h3))
+  have hcur1 : L.curW s1 = t := specPtr_inj (J1.j.1.sch.curThread.symm.trans ct)
+  -- update_consumed at the base record
+  obtain ⟨⟨c, su⟩, hu, x, n0, v, hk, hsp2, esu, wsu, srU⟩ :=
+    exists_of_specA (update_consumed_refinesA J1.sr a hc hmax (htu a))
+  simp only at hsp2 esu wsu srU
+  set σu := updKSc σ1 (scNameA m sc) (.schedContext { x with scConsumed := v.bv } n0) with hσu
+  have hP := J1.iplaced
+  have notSc : ∀ b, ScObjA sc n0 b → ScFootA Z.C m σ1 b := fun b hb => ⟨sc, hc, x, n0, hk, hb⟩
+  have thOff : ∀ b, ScObjA sc n0 b → ∀ q k, Z.th q = some k → b.val < q.val ∨ q.val + k.size ≤ b.val :=
+    fun b hb q k hq => J1.sr.scp.th_out (notSc b hb) hq
+  have tcbW : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → L.mem su (wa u K) = L.mem s1 (wa u K) := by
+    intro u hu K k1 k2
+    have hua : TcbAddr u := J1.sr.core.tcbs u hu
+    refine wsu.mem_eq (field_aligned hua k1 k2) fun hb => ?_
+    have h := thOff _ hb u .tcb ((J1.sr.thT u).2 hu)
+    rw [Notif.tfield_val hua k1] at h
+    have sz : ObjKindA.size .tcb = 4096 := rfl
+    omega
+  have hcurU : L.curW su = t := by
+    have e1 := srU.sch.curThread
+    have e0 : σu.curThread = specPtr t := J1.j.1.sch.curThread.trans (congrArg specPtr hcur1)
+    exact specPtr_inj (e1.symm.trans e0)
+  have tw2 : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 → L.mem su (wa t K) = L.mem s (wa t K) :=
+    fun K h1 h2 h3 => (tcbW t htZ K h1 h2).trans (far K h1 h2 h3)
+  -- the spec step and the mid relations
+  have Fb : SchedFrameA σ1 σu := SchedFrameA.upd_sc hk
+  have RK : RefK σ1 σu := scConsumed_refKA v.bv hk
+  have keepO : ∀ q o, σ1.kheap q = some o → (∀ y k, o ≠ .schedContext y k) → σu.kheap q = some o :=
+    fun q o h n1 => by
+      rw [hσu, updKSc_kheap, Function.update_of_ne (fun e => by rw [e, hk] at h; exact n1 x n0 (Option.some.inj h).symm)]
+      exact h
+  have backO : ∀ q o, σu.kheap q = some o → (∀ y k, o ≠ .schedContext y k) → σ1.kheap q = some o :=
+    fun q o h n1 => by
+      by_cases e : q = scNameA m sc
+      · rw [e, hσu, updKSc_kheap, Function.update_self] at h
+        exact absurd (Option.some.inj h).symm (n1 _ _)
+      · rw [hσu, updKSc_kheap, Function.update_of_ne e] at h; exact h
+  have scK : ∀ q y k, σ1.kheap q = some (.schedContext y k) → ∃ y', σu.kheap q = some (.schedContext y' k) ∧
+      y'.scReplies = y.scReplies ∧ y'.scYieldFrom = y.scYieldFrom := fun q y k h => by
+    by_cases e : q = scNameA m sc
+    · rw [e, hk] at h; cases h
+      exact ⟨{ x with scConsumed := v.bv }, by rw [e, hσu, updKSc_kheap, Function.update_self], rfl, rfl⟩
+    · exact ⟨y, by rw [hσu, updKSc_kheap, Function.update_of_ne e]; exact h, rfl, rfl⟩
+  have scB : ∀ q y k, σu.kheap q = some (.schedContext y k) → ∃ y0, σ1.kheap q = some (.schedContext y0 k) ∧
+      y.scYieldFrom = y0.scYieldFrom := fun q y k h => by
+    by_cases e : q = scNameA m sc
+    · rw [e, hσu, updKSc_kheap, Function.update_self] at h; cases h
+      exact ⟨x, e ▸ hk, rfl⟩
+    · rw [hσu, updKSc_kheap, Function.update_of_ne e] at h; exact ⟨y, h, rfl⟩
+  have Kb : IpcKeepA σ1 σu :=
+    ⟨fun q y h => ⟨y, keepO q _ h (fun _ _ e => by cases e), rfl, rfl, rfl, rfl, rfl⟩,
+      fun q y k h => by obtain ⟨y', h', -, e⟩ := scK q y k h; exact ⟨y', k, h', e⟩,
+      fun q y k h => by obtain ⟨y0, h0, e⟩ := scB q y k h; exact ⟨y0, k, h0, e⟩⟩
+  have wb : WritesIn st s1 su (SchedStepNWA (st := st) N E Rp Z m σ1 s1) :=
+    wsu.mono fun b hb => Or.inl (Or.inl (mwr_scObj hc hk hb))
+  have epM : EpStateRel Z.T E Rp Bf (L.mem su) σu :=
+    J1.ep.frame hP.e (fun b hb hf => wsu.mem_eq hb fun hso =>
+      endpFootOffWrite J1.sr.toSchedSRN J1.ipcPlace hf (mwr_scObj hc hk hso))
+      (endpKView_updA hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e))
+  have ntM : NtfnStateRel N Z.T (L.mem su) σu := by
+    refine J1.ntfn.frame hP.n (fun b hb hf => wsu.mem_eq hb fun hso => ?_)
+      (ntfnKView_updA hk (fun _ e => by cases e) (fun _ e => by cases e))
+    rcases hf with ⟨q, hq, h1, h2⟩ | ⟨u, hu, h⟩
+    · have := thOff b hso q _ (J1.ipcPlace.notification q hq)
+      simp only [ObjKindA.size] at this
+      omega
+    · have hua := hP.n.tcb u hu
+      have v4 : ∀ K : U64, K.val < 4096 → (wa u K).val = u.val + K.val := fun K hK => Notif.tfield_val hua hK
+      have rng : u.val ≤ b.val ∧ b.val < u.val + 4096 := by
+        rcases h with h | h | h | h | h | h <;> rw [h]
+        · rw [stA_eq, v4 _ (by simp)]; simp
+        · rw [Notif.tBlockA_eq, v4 _ (by simp)]; simp
+        · rw [Notif.badgeRegA_eq, v4 _ (by simp)]; simp
+        · rw [Notif.prioA_eq', v4 _ (by simp)]; simp
+        · rw [Notif.nextEp_eq, v4 _ (by simp)]; simp
+        · rw [Notif.prevEp_eq, v4 _ (by simp)]; simp
+      have := thOff b hso u .tcb ((J1.sr.thT u).2 hu)
+      have sz : ObjKindA.size .tcb = 4096 := rfl
+      omega
+  have rpM : ReplyStackRelA (L.mem su) Rp Z.C σu (scNameA m) stack := by
+    refine J1.reply.frame (fun r hr => ?_) (fun c' _ y k h => by
+        obtain ⟨y', h', e, -⟩ := scK _ y k h; exact ⟨y', k, h', e⟩)
+      (fun r _ x' h => ⟨x', backO _ _ h (fun _ _ e => by cases e), rfl⟩)
+    have hr3 := hP.e.rep r hr
+    have one : ∀ O : U64, O.val = 8 ∨ O.val = 16 → L.mem su (wa r O) = L.mem s1 (wa r O) := by
+      intro O hO
+      have hv : (wa r O).val = r.val + O.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+      refine wsu.mem_eq (by unfold Aligned; rw [hv]; omega) fun hso => ?_
+      have := thOff _ hso r _ (J1.ipcPlace.reply r hr)
+      simp only [ObjKindA.size] at this
+      omega
+    exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
+  have mcpM : McpRelA Z.T (L.mem su) σu := fun u hu => by
+    obtain ⟨y, hy, e⟩ := J1.mcp u hu
+    refine ⟨y, keepO _ _ hy (fun _ _ e => by cases e), ?_⟩
+    unfold mcpA at e ⊢
+    rw [tcbW u hu _ (by simp) (by simp)]
+    exact e
+  have ye : ∀ u ∈ Z.T, L.mem su (yieldA u) = L.mem s1 (yieldA u) := fun u hu => by
+    unfold yieldA; exact tcbW u hu _ (by simp) (by simp)
+  have yM : YieldRelA Z.T Z.C m (L.mem su) σu := by
+    refine ⟨fun u hu => ?_, fun u hu h => ?_, fun c' hc' y k h p hp => ?_⟩
+    · obtain ⟨y, hy, e⟩ := J1.yieldRel.tcb u hu
+      exact ⟨y, keepO _ _ hy (fun _ _ e => by cases e), by rw [ye u hu]; exact e⟩
+    · rw [ye u hu] at h ⊢
+      obtain ⟨hC, y, k, hy, e⟩ := J1.yieldRel.toSc u hu h
+      obtain ⟨y', hy', -, e'⟩ := scK _ y k hy
+      exact ⟨hC, y', k, hy', e'.trans e⟩
+    · obtain ⟨y0, h0, e⟩ := scB _ y k h
+      obtain ⟨u, hu, e1, e2⟩ := J1.yieldRel.frm c' hc' y0 k h0 p (e ▸ hp)
+      exact ⟨u, hu, e1, by rw [ye u hu]; exact e2⟩
+  have LI := LoopInvA.refK ⟨J1.sinv, J1.sidle, sact1⟩ RK
+  have rvM : RunVcpuInv st Z.T su := fun u hu h0 => by
+    have e1 : L.mem su (runVcpuA u) = L.mem s1 (runVcpuA u) := by
+      unfold runVcpuA; exact tcbW u hu 3672#u64 (by simp) (by simp)
+    have e2 : L.mem su (Fl4ProofsA64.P1.stA u) = L.mem s1 (Fl4ProofsA64.P1.stA u) := by
+      rw [Fl4ProofsA64.P1.stA_eq]; exact tcbW u hu 3328#u64 (by simp) (by simp)
+    rw [e2]; exact J1.runVcpu u hu (e1 ▸ h0)
+  have bqM : BlkQueuedA Z.T E N (L.mem su) σu :=
+    J1.blkQ.keepA (fun u hu => by rw [Notif.tBlockA_eq]; exact tcbW u hu 3336#u64 (by simp) (by simp))
+      (fun u _ y h => Or.inr ⟨y, backO _ _ h (fun _ _ e => by cases e), rfl⟩)
+      (fun q y h => keepO q _ h (fun _ _ e => by cases e)) (fun q y h => keepO q _ h (fun _ _ e => by cases e))
+  have blkM : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac su := by
+    have q := schedcontext.update_consumed.blk (st := st) hA s1 a sc (BXI.blk J1.sys.ent.bxi) hcH
+    rw [hu, WP.spec_ok] at q
+    exact q.1
+  -- the current thread's facts at the mid state
+  have hx1 : σu.kheap σu.curThread = some (.tcb { xc with tcbState := .restart }) := by
+    have h0 : σ1.kheap σ1.curThread = some (.tcb { xc with tcbState := .restart }) := by
+      simp only [hσ1, stUpdA, setObjA, Function.update_self]
+    exact keepO _ _ h0 (fun _ _ e => by cases e)
+  have hsc : L.mem s (scA t) ≠ 0#u64 := RS.cur.2.1
+  set w := L.mem s (scA t) with hw
+  have hscU : L.mem su (scA t) = w := tw2 3464#u64 (by simp) (by simp) (by simp)
+  have hiqU : L.mem su (inqA t) = L.mem s (inqA t) := tw2 3592#u64 (by simp) (by simp) (by simp)
+  have hwC : w ∈ Z.C := J.j.1.rest.scMem t htZ hsc
+  have hscx : xc.tcbSchedContext = some (scRenA m w) := by
+    obtain ⟨y, hy, -, hsx⟩ := J.j.1.sch.tcb t htZ
+    rw [← ct, hkc] at hy; cases hy
+    rw [hsx]; unfold optScA; rw [← hw, if_neg hsc]
+  have hpos : ∃ y k, σu.kheap (scRenA m w) = some (.schedContext y k) ∧ 0 < y.scRefillMax := by
+    have hbx := J.sys.ent.bxi
+    obtain ⟨-, -, -, -, hS⟩ := hbx
+    have hwH : w ∈ H.scs := by rw [J.scs]; exact hwC
+    have hrm : L.rmax s w ≠ 0#u64 := (hS.act w hwH).1 RS.cur.2.2
+    obtain ⟨y, k, ey, eyr⟩ := J.j.1.rest.refillMax w hwC
+    have e3 : L.rmax s w = L.mem s (wa w 72#u64) := by unfold LawfulStore.rmax; rw [maxA_eqA]
+    rw [e3] at hrm
+    have hp0 : 0 < y.scRefillMax := by
+      rw [eyr]; exact Nat.pos_of_ne_zero (fun e => hrm (UScalar.eq_of_val_eq (by simpa using e)))
+    have ey1 : σ1.kheap (scRenA m w) = some (.schedContext y k) := by
+      simp only [hσ1, stUpdA, setObjA]
+      rw [Function.update_of_ne (fun e => by rw [e, hkc] at ey; cases ey)]; exact ey
+    obtain ⟨y', ey', E⟩ := (RK.2 _).scF ey1
+    exact ⟨y', k, ey', by rw [E.2.2.1]; exact hp0⟩
+  have hrq : σu.curThread ∉ σu.releaseQueue := by
+    show σ.curThread ∉ σ.releaseQueue
+    rw [ct, J.j.1.rest.rel]; intro hm
+    obtain ⟨q, hq, eq⟩ := List.mem_map.1 hm
+    have e' : q = t := specPtr_inj eq
+    subst e'
+    have haf := J.sq.inR _ J.sq.cur _ hq
+    exact ((J.sq.released _ (by rw [J.tcbs]; exact htZ)).2 (by rw [haf]; exact hq)) RS.cur.1
+  -- the program
+  have hprog : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+      (do let s4 ← vspace.reply1 st su t call c; ok (core.result.Result.Ok (), s4, a)) := by
+    rw [hcap, decodeSc_programA, if_neg Bool.false_ne_true, hlbl, sc_decode_consumed_eqA, htSc, bind_ok, hstall,
+      bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [cur_thread_ok, bind_ok, hst, bind_ok]
+    unfold schedcontext.set_consumed vspace.reply1
+    rw [hu, bind_ok]
+    cases call <;> simp [Std.bind_assoc] <;> rfl
+  -- the reply
+  have R := J1.replyOneMidA (Q0 := Z.Q) (R0 := Z.R) wb Fb Kb
+    (fun u hu O h h8 => tcbW u hu O (by omega) h8) srU epM ntM rpM mcpM yM LI.sinv LI.sidle rvM bqM (J1.schedValid.refKA RK) blkM
+    srU.sch.curThread hx1 rfl (by rw [hcurU, hscU]; exact hsc) (by rw [hcurU, hscU]; exact RS.cur.2.2)
+    (by rw [hcurU, hiqU]; exact RS.cur.1) hrq (by rw [hcurU, hscU]; exact hwC)
+    (by rw [hcurU, hscU]; exact hscx) (by rw [hcurU, hscU]; exact hpos) call c
+    (fun s' h2 σX => by
+      have hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+          ok (core.result.Result.Ok (), s', a) := by rw [hprog, ← hcurU, h2, bind_ok]
+      obtain ⟨-, -, sysl, symL, -, userOK, j7⟩ := J.decodeFinA hA hM hPl hfm hslot hcov
+        (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
+        (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
+          DecArmS1aC, capFam])
+        (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σX m
+      exact ⟨sysl, symL, userOK, j7⟩)
+  rw [hcurU] at R
+  obtain ⟨s3, e3, σ3, hrun, Q, Rl, J2⟩ := exists_of_specA R
+  have hwft : wordsFromTime c.bv = [c.bv] := by simp [wordsFromTime, ucast]
+  refine ⟨xc, σ1, σu, wordsFromTime c.bv, σ3, s3, hkc, rfl, hsp, ?_, by rw [hwft]; exact hrun, ?_, Q, Rl, J2⟩
+  · rw [← hname]
+    change Fl4SpecA64.returnConsumed (Z := Unit) (scNameA m sc) σ1 = _
+    unfold Fl4SpecA64.returnConsumed
+    rw [nd_bind_oneSc hsp2]
+    rfl
+  · rw [hprog, e3, bind_ok]
+
+end
+
+end
+
+end Fl4ProofsA64.P3
