@@ -116,7 +116,7 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {SR : S → Fl4SpecA64.State Unit → Prop}
 
 /-- **`ep_append`** of a thread blocked on `e` refines `tcb_ep_append` (x86 `ep_append_rel`). -/
-theorem ep_append_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
+theorem ep_append_relA0 (hO : SchedOpsE0A st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
     {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) {e : U64} (he : e ∈ E)
     {x : Fl4SpecA64.Endpoint} (hk : σ.kheap (specPtr e) = some (.endpoint x)) (isRecv : Bool)
@@ -200,6 +200,19 @@ theorem ep_append_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
       refine ⟨?_, ys, hne, rfl, hA1, fun y hy => by simpa using hst y hy⟩
       rw [hA2]; simp only [Bool.false_eq_true, ↓reduceIte, ep_state_vals]; decide
   · exact hO.stable _ _ _ _ hSR hA4 (EpStep.ep hk) (NoBlockE.updO _ _ fun _ h => by cases h)
+
+/-- `ep_append_relA0` from `SchedOpsEA`. -/
+theorem ep_append_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
+    (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
+    {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) {e : U64} (he : e ∈ E)
+    {x : Fl4SpecA64.Endpoint} (hk : σ.kheap (specPtr e) = some (.endpoint x)) (isRecv : Bool)
+    (hc : CanBlockA isRecv x) (htq : specPtr t ∉ x.epQueue)
+    (htst : (L.mem s (stA t)).val = if isRecv then 3 else 4) (htb : L.mem s (tBlockA t) = e)
+    (hsort : ∀ xs, QueueRel (L.mem s) T .Ep (qOf (L.mem s) e) xs → PrioSorted (fun y => L.mem s (prioA y)) xs) :
+    endpoint.ep_append st s e t (if isRecv then obj.EP_RECV else obj.EP_SEND) ⦃ s' =>
+      ∃ σ', Fl4SpecA64.tcbEpAppend (Z := Unit) (specPtr t) (specPtr e) isRecv σ = ({((), σ')}, False) ∧
+        EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ⦄ :=
+  ep_append_relA0 hO.to0 hP s σ hR hSR ht hkt he hk isRecv hc htq htst htb hsort
 
 end
 

@@ -1973,3 +1973,8 @@ import Fl4ProofsA64.P3.Stage3RecvPollA
 import Fl4ProofsA64.P3.Stage3RecvActiveA
 import Fl4ProofsA64.P3.Stage3SortInsA
 import Fl4ProofsA64.P3.Stage3RecvBlockKeepA
+import Fl4ProofsA64.P3.EpSendBlkFpA
+import Fl4ProofsA64.P3.Stage3SendBlkSpecA
+import Fl4ProofsA64.P3.Stage3SendBlkA
+import Fl4ProofsA64.P3.Stage3SendBlkArmA
+import Fl4ProofsA64.P3.Stage3TimeoutSendBlkA
