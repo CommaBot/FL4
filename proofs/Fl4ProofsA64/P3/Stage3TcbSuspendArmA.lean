@@ -127,7 +127,7 @@ theorem JSyscallA.tcbSuspendA
   have J3 : JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stk' κ n (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := { J2 with j7 := j7 }
   exact ⟨xc, σ1, σ2, s2, a, hkc, rfl, hsp, hspecI, hdec, rfl, Q, Rl, stk',
-    J3.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx2.ptCapIn symL fx2.fhOK X.zwf sv2 X.utWin X.vcBack
+    J3.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx2.ptCapIn symL fx2.fhOK X.zwf sv2 X.utWin X.devWin X.vcBack
       X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
 
 end

@@ -523,7 +523,7 @@ theorem JSyscallA.sendRecvDispA
       ipcBufOfA false x = none ∨
       unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
     (hbr0 : (call = false ∧ don = false) ∨ (call = true ∧ grant = false ∧ grantReply = false)) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra (fun σ' =>
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra (fun σ' =>
       ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
         ((), σ') ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don σ.curThread (specPtr p) σ1).1) := by
   obtain ⟨xc, σ1, σ2, s2, -, -, hsp, hspec, hdec, Q, Rl, J2⟩ :=

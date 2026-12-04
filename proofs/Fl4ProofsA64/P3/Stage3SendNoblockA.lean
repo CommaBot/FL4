@@ -74,7 +74,7 @@ theorem JSyscallA.sendNoblockDispA
     (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hc : CanBlockA false x) :
-    DispPostA st AR ar nA s a m lbl len slot false call don fp buf extra (fun σ' =>
+    DispPostA st AR ar nA n Z.Cs s a m lbl len slot false call don fp buf extra (fun σ' =>
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
       sendIpc (Z := Unit) false call badge.bv grant grantReply don σ.curThread (specPtr p) σ' =
         ({((), σ')}, False)) := by

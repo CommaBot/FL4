@@ -44,6 +44,7 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 structure Std6A (Z : XSetsA) (H : Heap) (OS : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (s : S)
     (σ : Fl4SpecA64.State Unit) : Prop where
   utWin : UtWinCapA st OS s
+  devWin : DevWinCapA st OS s
   vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v
   runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t
   vcSnap : VcpuStateSnapA Z.V (L.mem s) σ
@@ -90,6 +91,7 @@ theorem DelXA6.toDelXA (h : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m J
 theorem Std6A.ofJA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     Std6A st Z H OS Bf s σ where
   utWin := J.utWin
+  devWin := J.devWin
   vcBack := J.vcBack
   runBack := J.runBack
   vcSnap := J.vcSnap
@@ -106,7 +108,7 @@ theorem Std6A.ofJA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stac
 /-- `Std6A` reads only the sets `T`, `V`, `Cs` and the typed heap. -/
 theorem Std6A.ghostA (h : Std6A st Z H OS Bf s σ) (G : MdbGhostA) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (hw : HwRootA) : Std6A st { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf s σ :=
-  ⟨h.utWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
+  ⟨h.utWin, h.devWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
     h.zwf, h.frOff⟩
 
 /-- **`Std6A` across a step** keeping the `OS` slots, the state-block base, the VCPUs' words, the TCBs' `VCPU` /
@@ -129,6 +131,7 @@ theorem Std6A.keepA (h : Std6A st Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
     fun v m => hv v m 24#u64 (by simp) (by simp)
   exact
     { utWin := h.utWin.keepA capE
+      devWin := h.devWin.keepA capE
       vcBack := vcBack_keepA R.vtcb h0 ht h.vcBack
       runBack := runBack_keepA R.run hr h24 h.runBack
       vcSnap := h.vcSnap.keepA hv hk
@@ -166,6 +169,12 @@ theorem Std6A.stepA (h : Std6A st Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
         · rw [c] at e; cases e
         · rw [c] at e; cases e
         · exact h.utWin z hz p sb fi (c.symm.trans e)
+      devWin := fun u hu => by
+        rcases caps u hu with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
+        · exact ⟨fun p sb fi e => by rw [c] at e; cases e, fun p sz r m e a v e' => by rw [c] at e'; cases e'⟩
+        · exact ⟨fun p sb fi e => by rw [c] at e; cases e, fun p sz r m e a v e' => by rw [c] at e'; cases e'⟩
+        · exact ⟨fun p sb fi e => (h.devWin z hz).1 p sb fi (c.symm.trans e),
+            fun p sz r m e a v e' => (h.devWin z hz).2 p sz r m e a v (c.symm.trans e')⟩
       vcBack := vcBack_keepA R.vtcb h0 ht h.vcBack
       runBack := runBack_keepA R.run hr h24 h.runBack
       vcSnap := h.vcSnap.keepA hv hk
@@ -309,7 +318,7 @@ theorem Std6A.ksStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S} [J7PpA st (J7L
 /-- `Std6A` at the loop's ghost-updated sets is `Std6A` at the base sets. -/
 theorem Std6A.unghostA {G : MdbGhostA} {Q : U64 → U64 → List U64} {R : U64 → List U64} {hw : HwRootA}
     (h : Std6A st { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf s σ) : Std6A st Z H OS Bf s σ :=
-  ⟨h.utWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
+  ⟨h.utWin, h.devWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
     h.zwf, h.frOff⟩
 
 /-- **`Std6A` across a VSpace-word zero** (a page-table word or an ASID-table word: the arch finalisers' writes), with
@@ -373,7 +382,7 @@ theorem DelXA6.toStage3A {R7 : Set U64 → JSlotA S}
   have J' : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
       (J5A st) (J7A st R7) s a σ m := { J with j7 := J7LA.toA J.j7 sysl.userOffFr }
   exact ⟨Q, R, hw, Ac, Bf, stack, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK
-    X.zwf sv X.utWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
+    X.zwf sv X.utWin X.devWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
 
 end
 

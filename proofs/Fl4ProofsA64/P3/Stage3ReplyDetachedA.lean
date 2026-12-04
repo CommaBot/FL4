@@ -73,7 +73,7 @@ theorem JSyscallA.replyDetachedDispA
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
     (hr : r ∈ Rp) {x : Reply} (hk : σ.kheap (specPtr r) = some (.reply x)) (hdet : x.replyTcb = none) :
-    DispPostA st AR ar nA s a m lbl len slot blk call don fp buf extra (fun σ' =>
+    DispPostA st AR ar nA n Z.Cs s a m lbl len slot blk call don fp buf extra (fun σ' =>
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
       doReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ' = ({((), σ')}, False)) := by
   obtain ⟨-, σ1, s1, -, -, hsp, hspec, hdec, J1⟩ :=

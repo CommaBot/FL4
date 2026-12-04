@@ -32,7 +32,7 @@ theorem Sched.BodyKeepA.ofSlotL {σ σ' : State Unit} (H : SpecSlotA σ σ')
     (hl : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime) : Sched.BodyKeepA σ σ' := by
   have K := Sched.BodyKeepA.ofSlot (σ := σ) (σ' := { σ' with machineState := σ.machineState }) (H := by
     refine ⟨⟨H.cur, H.idle, H.csc, H.act, H.time, H.irqS, H.irqN, H.rq, H.rls, H.cons, H.repr, H.dom, H.domT,
-      H.asid, H.vcur⟩, H.kh⟩) rfl
+      H.asid, H.vcur, H.domk⟩, H.kh⟩) rfl
   exact ⟨K.act, K.time, hl, K.cur, K.csc, K.cons, K.rel, K.sc, K.tcb⟩
 
 section

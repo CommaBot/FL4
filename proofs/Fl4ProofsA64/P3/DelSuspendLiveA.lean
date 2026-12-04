@@ -109,7 +109,7 @@ theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA s
     subst e
     have capE : ∀ u ∈ OS, capA st s1 u = capA st s u := fun u hu => osk1.capA hu
     have h1c : Std6A st Z H OS Bf s1 σ1 :=
-      ⟨UtWinCapA.keepA capE h.utWin, R1.vcBack, R1.runBack, R1.snap, R1.vcOS, R1.userFr, R1.bfSpec, R1.vcSym1,
+      ⟨UtWinCapA.keepA capE h.utWin, h.devWin.keepA capE, R1.vcBack, R1.runBack, R1.snap, R1.vcOS, R1.userFr, R1.bfSpec, R1.vcSym1,
         R1.vcSym2, h.heapWin, h.coresAll, DelInvA.keepW h.zwf fun y hy => capE y (sub y hy), R1.frOff⟩
     exact Std6A.schedStepA J1 h1c sub w osk F.1
 
