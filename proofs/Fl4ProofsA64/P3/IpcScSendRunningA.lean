@@ -34,7 +34,7 @@ private theorem sendPushSetRunningRawA {s : S} {σ : State Unit} {stack : U64 �
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
     {d : U64} (hd : d ∈ Z.T) {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x))
-    (hst : x.tcbState = .inactive)
+    (hst : runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (hb : RelIfBoundSc σ (specPtr d)) :
     sched.set_thread_state st s d sched.TS_RUNNING ⦃ s' =>
@@ -45,7 +45,7 @@ private theorem sendPushSetRunningRawA {s : S} {σ : State Unit} {stack : U64 �
   refine WP.spec_bind (obj.Tcb.set_state.spec s d sched.TS_RUNNING) ?_
   rintro s1 rfl
   obtain ⟨E1, W1, K1⟩ := write_state_rel PE s σ HE hd hk hq .running (by decide) sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl)
-  have nIdle : x.tcbState ≠ .idleThreadState := by rw [hst]; decide
+  have nIdle : x.tcbState ≠ .idleThreadState := hst.2
   have nb := NoBlockE.updT hk { x with tcbState := .running } (Or.inr (Or.inl ⟨rfl, nIdle, Or.inr hb⟩))
   have H1 := H.stable W1 (fun _ b => endpWriteOffRead H.toSchedSRN P b) (endpSchedStep K1) nb
   have S1 := endpointStackFrameA H.toSchedSRN P PE HE HS W1 K1
@@ -64,7 +64,7 @@ theorem sendPushSetRunningA {s : S} {σ : State Unit} {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
     {d : U64} (hd : d ∈ Z.T) {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x))
-    (hst : x.tcbState = .inactive)
+    (hst : runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (hb : RelIfBoundSc σ (specPtr d)) :
     sched.set_thread_state st s d sched.TS_RUNNING ⦃ s' =>

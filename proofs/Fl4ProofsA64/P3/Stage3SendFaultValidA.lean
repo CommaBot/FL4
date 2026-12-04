@@ -58,6 +58,19 @@ theorem replyPushNoDon_fia {t d r : ObjRef} (htd : d ≠ t) :
   rw [e]; exact h
 
 /-- The donating `when` branch of a plain send: the sender's SC goes to the receiver. -/
+theorem scActive_onlyFrameA (p : ObjRef) : TFrame (fun σ => ScActiveAtA σ p) :=
+  ⟨fun σ σ' k h => by
+      obtain ⟨y, n, e, a⟩ := h
+      obtain ⟨y', e', a'⟩ := k.2.2.2.2.2.2.2.1 p y n e
+      exact ⟨y', n, e', a'.trans a⟩,
+   fun σ σ' hk _ h => by
+      obtain ⟨y, n, e, a⟩ := h
+      exact ⟨y, n, by rw [hk]; exact e, a⟩,
+   fun σ q x x' hx _ h => by
+      obtain ⟨y, n, e, a⟩ := h
+      have ne : p ≠ q := fun h => by rw [h, hx] at e; cases e
+      exact ⟨y, n, by simpa [Function.update_of_ne ne] using e, a⟩⟩
+
 def donPlainM (t d : ObjRef) : SMonad Unit Unit := do
   let c ← getTcbObjRef Tcb.tcbSchedContext t
   schedContextDonate (Z := Unit) (the c) d
@@ -65,10 +78,10 @@ def donPlainM (t d : ObjRef) : SMonad Unit Unit := do
 /-- **A plain send's donation** (`can_donate`, a receiver without SC, a sender with an active SC) keeps `FIA` and
 leaves the receiver's bound SC active. -/
 theorem donPlain_fia {t d sc : ObjRef} :
-    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ ActTcbA σ t ∧ ScIs t (some sc) σ ∧ ScIs d none σ ∧ StIs d .inactive σ)
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ ActTcbA σ t ∧ ScIs t (some sc) σ ∧ ScIs d none σ)
       (donPlainM t d) (fun _ σ => FIA σ ∧ BAs [d] σ) := by
   unfold donPlainM
-  refine HT.bind (Q := fun a σ => (FIA σ ∧ RqDomPrio σ ∧ (ScIs d none σ ∧ StIs d .inactive σ ∧ ScActiveAtA σ sc)) ∧
+  refine HT.bind (Q := fun a σ => (FIA σ ∧ RqDomPrio σ ∧ (ScIs d none σ ∧ ScActiveAtA σ sc)) ∧
       a = some sc) (fun σ h z hz => ?_) fun a => ?_
   · unfold getTcbObjRef at hz
     obtain ⟨x, sc', e, es, act⟩ := h.2.2.1
@@ -76,15 +89,23 @@ theorem donPlain_fia {t d sc : ObjRef} :
     have h3 := h.2.2.2.1 x e
     obtain rfl : sc' = sc := Option.some.inj (es.symm.trans h3)
     rw [ez]
-    exact ⟨⟨h.1, h.2.1, h.2.2.2.2.1, h.2.2.2.2.2, act⟩, h3⟩
+    exact ⟨⟨h.1, h.2.1, h.2.2.2.2, act⟩, h3⟩
   intro σ ⟨h, ha⟩ z hz
   subst ha
-  have a1 := donateR_fia sc d _ (scActive_frameA d .inactive sc) σ ⟨h.1, h.2.2.1, Or.inl h.2.1, h.2.2.2⟩ z hz
+  have a1 := donateR_fia sc d _ (scActive_onlyFrameA sc) σ ⟨h.1, h.2.2.1, Or.inl h.2.1, h.2.2.2⟩ z hz
   have a2 := donate_bindsA sc d σ trivial z hz
-  refine ⟨FIX.ofSt a1.1 a1.2.1 rfl, fun u hu x sc' e es => ?_⟩
+  have fia : FIA z.2 := by
+    refine ⟨⟨a1.1.1.rq, fun e1 e2 => a1.1.1.act e1 e2 id, fun u x sc' e1 e2 e3 => ?_⟩, a1.1.2⟩
+    by_cases hu : u = d
+    · subst u
+      rw [a2 x e1] at e3
+      cases e3
+      exact a1.2
+    · exact a1.1.1.blk u x sc' e1 e2 e3 hu
+  refine ⟨fia, fun u hu x sc' e es => ?_⟩
   obtain rfl := List.mem_singleton.1 hu
   rw [a2 x e] at es; cases es
-  exact ⟨x, sc, e, a2 x e, a1.2.2⟩
+  exact ⟨x, sc, e, a2 x e, a1.2⟩
 
 /-- **A plain send's donation is `SIKA`** (the donating `when` branch of `send_ipc`). -/
 theorem donPlain_sikA {i : ObjRef} {M N : ObjRef → Prop} {σ : State Unit} {t d : ObjRef} {x : Tcb}
@@ -176,7 +197,7 @@ theorem sendIpc_recv_gFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
         ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
         specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)) ∨
-      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ rep ≠ none ∧ xd.tcbSchedContext = none ∧
+      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ xd.tcbSchedContext = none ∧
         ActTcbA σ (specPtr t)))
     (hI : SchedValidA σ) (hD : RqDomPrio σ)
     {Mid Post : State Unit → Prop}
@@ -195,7 +216,7 @@ theorem sendIpc_recv_gFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     (hmid3 : ∀ s1, SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 →
       ¬ (call = true ∨ xt.tcbFault ≠ none) → Mid s1)
     (hmid4 : ∀ s1, SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 →
-      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ rep ≠ none ∧ xd.tcbSchedContext = none ∧
+      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ xd.tcbSchedContext = none ∧
         ActTcbA σ (specPtr t)) →
       ∀ x ∈ (donPlainM (specPtr t) (specPtr d) s1).1, Mid x.2) :
     ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, Post x.2 := by
@@ -344,7 +365,7 @@ theorem sendIpc_recv_gFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     · exact HT.bind (htAnd inact (mid (hmid1 s1 hk c1 c2))) fun _ => htail
     · refine HT.bind (Q := fun _ s2 => (FIA s2 ∧ BAs [specPtr d] s2) ∧ Mid s2)
         (HT.when (fun hg => ?_) (fun _ _ h => ⟨⟨h.1.1, h.1.2.2⟩, h.2 ▸ hmid3 s1 hk c1⟩)) fun _ => htail
-      rcases hbr with ⟨-, rfl, -⟩ | ⟨c, -⟩ | ⟨c, -⟩ | ⟨c, -⟩ | ⟨hcl, hcdt, hf, hr, hd0, hact⟩
+      rcases hbr with ⟨-, rfl, -⟩ | ⟨c, -⟩ | ⟨c, -⟩ | ⟨c, -⟩ | ⟨hcl, hcdt, hf, hd0, hact⟩
       · exact absurd hg.1 (by simp)
       · exact absurd c c1
       · exact absurd c c1
@@ -359,10 +380,10 @@ theorem sendIpc_recv_gFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
           ⟨xt', sc, hxt', exs.trans es, y', n, ey', by unfold scActive at ea ⊢; rw [gy.rm]; exact ea⟩
         refine htAnd (HT.mono (donPlain_fia (t := specPtr t) (d := specPtr d) (sc := sc)) (fun s2 h => ?_)
           (fun _ _ h => h))
-          (mid (hmid4 s1 hk ⟨hcl, hcdt, hf, hr, hd0, ⟨x, sc, ex, es, y, n, ey, ea⟩⟩))
+          (mid (hmid4 s1 hk ⟨hcl, hcdt, hf, hd0, ⟨x, sc, ex, es, y, n, ey, ea⟩⟩))
         obtain ⟨⟨f, rq, -⟩, e⟩ := h
         subst e
-        refine ⟨f, rq, act, fun w hw => ?_, fun w hw => ?_, hin hr⟩
+        refine ⟨f, rq, act, fun w hw => ?_, fun w hw => ?_⟩
         · rw [hxt'] at hw
           obtain rfl : xt' = w := KernelObject.tcb.inj (Option.some.inj hw)
           exact exs.trans es
@@ -386,7 +407,7 @@ theorem sendIpc_recv_schedValidFA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th 
         ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
         specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)) ∨
-      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ rep ≠ none ∧ xd.tcbSchedContext = none ∧
+      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ xd.tcbSchedContext = none ∧
         ActTcbA σ (specPtr t)))
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
     ∀ x ∈ (sendIpc (Z := Unit) blk call badge g gr cd (specPtr t) e σ).1, SchedValidA x.2 := by

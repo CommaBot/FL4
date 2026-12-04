@@ -197,8 +197,7 @@ theorem JSyscallA.nbSendDonRecvEntryA
     (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
       ipcBufOfA false x = none ∨
       unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
-    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
-      y.tcbSchedContext = none ∧ ∃ e r dd, y.tcbState = .blockedOnReceive e (some r) dd)
+    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext = none)
     (hV : L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64) = 0#u64) :
     ∃ s3 σ3, syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s3, a) ∧
       (.ok (), σ3) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true

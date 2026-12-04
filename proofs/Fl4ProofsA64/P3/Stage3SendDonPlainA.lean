@@ -10,7 +10,7 @@ fault-free sender).
 * **`send_ipc_recv_donPlain_fpA`**: FL4's `send_ipc` refines the spec send; write set `SendFpA … False`.
 * `relIfBoundSc_donPlainA`: the receiver's `RelIfBoundSc` after the donation (the body's `hReleased`).
 
-[S] The receiver waits with a reply object and has no SC; the sender is on the current core with no bound VCPU and the
+[S] The receiver has no SC (a reply object is optional); the sender is on the current core with no bound VCPU and the
 receiver has the SC's affinity. No named premise. New module.
 -/
 import Fl4ProofsA64.P3.IpcScSendPushA
@@ -48,14 +48,14 @@ theorem nd_bind_assocA {σ α β γ : Type} (m : NonDet σ α) (g : α → NonDe
       · exact Or.inr ⟨y, ⟨x, hx, hy⟩, h⟩
 
 /-- **The spec's plain send that donates** from the transfer's and the unlink's single outcomes. -/
-theorem sendIpc_recv_donSpecA {σ : State Unit} {t e d r sc : ObjRef} {q : List ObjRef}
+theorem sendIpc_recv_donSpecA {σ : State Unit} {t e d sc : ObjRef} {q : List ObjRef}
     (hk : σ.kheap e = some (.endpoint (.recvEP (d :: q)))) {xd : Tcb} (hkd : σ.kheap d = some (.tcb xd))
     (hde : d ≠ e) {e' : ObjRef} {dd : ReceiverPayload}
-    (hst : xd.tcbState = .blockedOnReceive e' (some r) dd)
+    {rep : Option ObjRef} (hst : xd.tcbState = .blockedOnReceive e' rep dd)
     (blk : Bool) (badge : Badge) (g gr : Bool) {σ2 σ3 : State Unit}
     (hT : doIpcTransfer (Z := Unit) t (some e) badge g d (updK σ e (.endpoint (epDeq (.recvEP (d :: q)) d))) =
       ({((), σ2)}, False))
-    (hU : replyUnlinkTcb (Z := Unit) d r σ2 = ({((), σ3)}, False))
+    (hU : NonDet.maybeM (replyUnlinkTcb (Z := Unit) d) rep σ2 = ({((), σ3)}, False))
     {xt3 x3 : Tcb} (hkt3 : σ3.kheap t = some (.tcb xt3)) (hkd3 : σ3.kheap d = some (.tcb x3))
     (hf3 : xt3.tcbFault = none) (hsct : xt3.tcbSchedContext = some sc) (hsc : x3.tcbSchedContext = none) :
     sendIpc (Z := Unit) blk false badge g gr true t e σ =
@@ -73,7 +73,7 @@ theorem sendIpc_recv_donSpecA {σ : State Unit} {t e d r sc : ObjRef} {q : List 
     rw [nd_pure_bind']
     change _ = _
     rw [nd_bind_one hT]
-    change (replyUnlinkTcb d r >>= _) σ2 = _
+    change (NonDet.maybeM (replyUnlinkTcb d) rep >>= _) σ2 = _
     rw [nd_bind_one hU, nd_bind_one (getTcbObjRef_eq _ hkd3), nd_bind_one (threadGet_eq _ hkt3), hf3]
     simp only [Bool.false_eq_true, ne_eq, not_true_eq_false, or_self, ↓reduceIte, false_and]
     rw [nd_when_true_bindA (by simp [hsc])]
@@ -249,7 +249,7 @@ theorem sendRecvDonPlainAfterUnlinkA {s : S} {σ : State Unit} (a : A) {stack : 
     (hfon : L.mem s (affA t) = L.cpu s) (hon : L.mem s (affA d) = L.cpu s)
     (hmig : L.mem s (affA d) = L.mem s (scCoreA sc)) (hV : L.mem s (wa t 3664#u64) = 0#u64)
     (hni : NotIdleScA m (scNameA m sc)) (hRun : SndRunA σ (specPtr t) xt)
-    (hInact : xd.tcbState = .inactive)
+    (hnr : runnable xd.tcbState = false ∧ xd.tcbState ≠ .idleThreadState)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (g gr : Bool)
     (hpost : ∀ σ', schedContextDonate (Z := Unit) (scNameA m sc) (specPtr d) σ = ({((), σ')}, False) →
@@ -286,8 +286,8 @@ theorem sendRecvDonPlainAfterUnlinkA {s : S} {σ : State Unit} (a : A) {stack : 
     exact hq e he z (eq.symm ▸ hy)
   have hon4 : L.mem s4 (affA d) = L.cpu s4 := by rw [H.aff_eq H4 hd hd, H.cpu_eq H4, hon]
   refine WP.spec_mono (WP.spec_and
-    (sendWakeAfterPushA a4 H4 P PE E4 S4 hd hon4 hk4 (hs4.trans hInact) hq4 (hpost _ hD))
-    (sendWakeFpA a4 H4 P PE E4 hd hon4 hk4 (hs4.trans hInact) hq4 (hpost _ hD))) ?_
+    (sendWakeAfterPushA a4 H4 P PE E4 S4 hd hon4 hk4 (by rw [hs4]; exact hnr) hq4 (hpost _ hD))
+    (sendWakeFpA a4 H4 P PE E4 hd hon4 hk4 (by rw [hs4]; exact hnr) hq4 (hpost _ hD))) ?_
   rintro out ⟨⟨ha, σ', hW, E', H', S'⟩, w5⟩
   have hm : ((), σ') ∈ ((do setThreadState (Z := Unit) (specPtr d) .running
                             specSendTailA (specPtr d)) σ4).1 := by
@@ -304,7 +304,8 @@ theorem sendRecvDonPlainAfterUnlinkA {s : S} {σ : State Unit} (a : A) {stack : 
   · exact Or.inr (mwr_back rfl rfl F4.sz F4.wr.1 h)
 
 set_option maxHeartbeats 400000 in
-/-- **A plain send that donates, to a waiting receiver with a reply object and no SC** (module docstring). -/
+/-- **A plain send that donates, to a waiting receiver without SC, with or without a reply object** (module
+docstring). -/
 theorem send_ipc_recv_donPlain_fpA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
@@ -322,17 +323,18 @@ theorem send_ipc_recv_donPlain_fpA {s : S} {σ : State Unit} (a : A) {stack : U6
     (hft : xt.tcbFault = none)
     (hcaps : g = false ∨ ipcBufOfA false xt = none ∨
       unat (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
-    {sc r : U64} (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    {sc : U64} (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
     (hfs : L.mem s (scA t) = sc) (hd0 : L.mem s (scA d) = 0#u64)
     (hfon : L.mem s (affA t) = L.cpu s) (hon : L.mem s (affA d) = L.cpu s)
     (hmig : L.mem s (affA d) = L.mem s (scCoreA sc))
     (hV : L.mem s (wa t 3664#u64) = 0#u64)
-    (hni : NotIdleScA m (scNameA m sc)) {dd : ReceiverPayload}
-    (hRecv : xd.tcbState = .blockedOnReceive (specPtr e) (some (specPtr r)) dd)
+    (hni : NotIdleScA m (scNameA m sc)) {dd : ReceiverPayload} {rep : Option ObjRef}
+    (hRecv : xd.tcbState = .blockedOnReceive (specPtr e) rep dd)
+    (hrp : ∀ r', rep = some r' → ∃ r : U64, r' = specPtr r ∧ r ∈ R ∧ ReplyIsolatedA (L.mem s) Z.C stack r)
     (hReleased : ∀ σ2 σ3 σ4,
       doIpcTransfer (Z := Unit) (specPtr t) (some (specPtr e)) badge.bv g (specPtr d)
         (updK σ (specPtr e) (.endpoint (epDeq (.recvEP (specPtr d :: q)) (specPtr d)))) = ({((), σ2)}, False) →
-      replyUnlinkTcb (Z := Unit) (specPtr d) (specPtr r) σ2 = ({((), σ3)}, False) →
+      RfKA σ2 σ3 →
       schedContextDonate (Z := Unit) (scNameA m sc) (specPtr d) σ3 = ({((), σ4)}, False) →
       RelIfBoundSc σ4 (specPtr d)) :
     endpoint.send_ipc st ar s a blk false badge g gr true t e ⦃ out => out.2 = a ∧
@@ -352,17 +354,46 @@ theorem send_ipc_recv_donPlain_fpA {s : S} {σ : State Unit} (a : A) {stack : U6
   refine send_ipc_recvContA O PE hPl s a σ HE ⟨Z.Q, Z.R, H⟩ hSt hVld hC hNative hoff ht
     ((H.thT t).2 ht) hkt (runnable_codeA hRun.1).1 he hk ((H.thT d).2 hd) hkd hu hrep
     badge g gr blk false true (Or.inl ⟨hft, hcaps⟩) ?_
-  intro s1' s2 σ2 x2 rep dd' σ1' _ htd hde hS1 E2 hS2 hW hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2 hrr hq2 hT hfp
-  have hrep' : rep = some (specPtr r) := by
+  intro s1' s2 σ2 x2 rep' dd' σ1' _ htd hde hS1 E2 hS2 hW hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2 hrr hq2 hT hfp
+  have hrep' : rep' = rep := by
     have eq := hstd.symm.trans hRecv
     injection eq
-  subst rep
+  subst rep'
   obtain ⟨Q2, R2, H2⟩ := hS2
-  obtain ⟨xr, hkr, hback⟩ := hrr _ rfl
   have HS2 := endpointStackFrameA H.toSchedSRN P PE HE HS hW hE
-  have hi2 := endpointKeepsIsolatedA H.toSchedSRN P PE hr hi hW
   have hv2 := (endpointKeepsVcpuA (Z := Z) PE ht hW).trans hV
   have hdSpec2 := (epStepTcbScA hE hkd hkd2).trans hdSpec
+  have h2 : WritesIn st s s2 (SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d False) :=
+    hfp.mono fun _ h => Or.inl h
+  have hz2 : SSzA σ σ2 := ssz_of_epStep hE
+  cases rep with
+  | none =>
+    have hword : L.mem s2 (tReplyA d) = 0#u64 := by
+      have h := ((E2.at_tcb hd hkd2).recv _ _ _ hst2).1
+      unfold optRef at h
+      split_ifs at h with c
+      exact c
+    unfold sendRecvAfterTransferA
+    rw [eq_of_spec_fd (obj.Tcb.reply_obj.spec (L := L) s2 d), bind_ok, hword, if_neg (by simp), bind_ok]
+    obtain ⟨hsf3, hsd3⟩ := pushAfterBlockScWordsA H2 ht hd hsc0 hni hkt2 hkd2 htSpec hdSpec2
+    have hfon3 : L.mem s2 (affA t) = L.cpu s2 := by rw [H.aff_eq H2 ht ht, H.cpu_eq H2, hfon]
+    have hon3 : L.mem s2 (affA d) = L.cpu s2 := by rw [H.aff_eq H2 hd hd, H.cpu_eq H2, hon]
+    have hmig3 : L.mem s2 (affA d) = L.mem s2 (scCoreA sc) := by
+      rw [H.aff_eq H2 hd hd, H2.scCore sc hc, ← H.scCore sc hc, hmig]
+    have hRun3 := hRun.keep (SchedKeepA.step hE)
+    have spec := sendIpc_recv_donSpecA hk hkd hde hstd blk badge.bv g gr hT (σ3 := σ2) rfl hkt2 hkd2 hft htSpec
+      hdSpec2
+    refine WP.spec_mono (sendRecvDonPlainAfterUnlinkA a H2 P PE E2 HS2 hc hsc0 ht hd htd hkt2 hkd2 hft hsf3 hsd3
+      hfon3 hon3 hmig3 hv2 hni hRun3 (by rw [hst2]; exact ⟨rfl, fun h => by cases h⟩) hq2 g gr
+      (fun σ4 hp => hReleased σ2 σ2 σ4 hT (PreO.refl _) hp)) ?_
+    rintro out ⟨ha, σ', hP, E', H', S', w4, scn⟩
+    exact ⟨ha, σ', spec.trans hP, E', H', S',
+      WritesIn.schedA F h2 hz2 (B := fun b => b = stA d) w4
+        (fun _ h => Or.inr (Or.inr (Or.inr (Or.inl h)))) (fun _ h => Or.inr (Or.inr (Or.inr (Or.inr h)))), scn⟩
+  | some r' =>
+  obtain ⟨r, rfl, hr, hi⟩ := hrp r' rfl
+  obtain ⟨xr, hkr, hback⟩ := hrr _ rfl
+  have hi2 := endpointKeepsIsolatedA H.toSchedSRN P PE hr hi hW
   have hr0 : r ≠ 0#u64 := fun eq => (PE.rep r hr).2.1 (by rw [eq]; rfl)
   have hword : L.mem s2 (tReplyA d) = r := by
     obtain ⟨_, eq⟩ := optRef_some ((E2.at_tcb hd hkd2).recv _ _ _ hst2).1
@@ -385,14 +416,13 @@ theorem send_ipc_recv_donPlain_fpA {s : S} {σ : State Unit} (a : A) {stack : U6
     rw [H.aff_eq H3 hd hd, H3.scCore sc hc, ← H.scCore sc hc, hmig]
   have hRun3 := hRun.keep ((SchedKeepA.step hE).trans keep3)
   have spec := sendIpc_recv_donSpecA hk hkd hde hstd blk badge.bv g gr hT hU hkt3 hkd3 hft htSpec hdSpec2
+  have mU : ((), σ3) ∈ (replyUnlinkTcb (Z := Unit) (specPtr d) (specPtr r) σ2).1 := by
+    rw [hU]; exact Set.mem_singleton _
   refine WP.spec_mono (sendRecvDonPlainAfterUnlinkA a H3 P PE E3 S3 hc hsc0 ht hd htd hkt3 hkd3 hft hsf3 hsd3
-    hfon3 hon3 hmig3 ((V3 t ht).trans hv2) hni hRun3 rfl hq3 g gr
-    (fun σ4 hp => hReleased σ2 σ3 σ4 hT hU hp)) ?_
+    hfon3 hon3 hmig3 ((V3 t ht).trans hv2) hni hRun3 ⟨rfl, fun h => by cases h⟩ hq3 g gr
+    (fun σ4 hp => hReleased σ2 σ3 σ4 hT (replyUnlinkTcb_rfA _ _ _ _ mU) hp)) ?_
   rintro out ⟨ha, σ', hP, E', H', S', w4, scn⟩
-  have hz2 : SSzA σ σ2 := ssz_of_epStep hE
   have hz3 : SSzA σ σ3 := hz2.trans (sszRunA hU)
-  have h2 : WritesIn st s s2 (SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d False) :=
-    hfp.mono fun _ h => Or.inl h
   have h3 : WritesIn st s s3 (SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d False) :=
     WritesIn.schedA F h2 hz2 (B := fun b => (∃ r ∈ R, b = rTcbA r) ∨ b = stA d)
       (w3.mono fun _ h => or_assoc.mpr h)
@@ -414,14 +444,14 @@ theorem relIfBoundSc_donPlainA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (hrl : specPtr t ∉ σ.releaseQueue) (hRB : RelIfBound σ (specPtr t))
     (badge : Badge) (g : Bool)
     (hcaps : g = false ∨ ipcBufOfA false xt = none ∨
-      unat (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) (r : ObjRef) :
+      unat (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
     ∀ σ2 σ3 σ4,
       doIpcTransfer (Z := Unit) (specPtr t) (some e) badge g (specPtr d) (updK σ e (.endpoint z')) =
         ({((), σ2)}, False) →
-      replyUnlinkTcb (Z := Unit) (specPtr d) r σ2 = ({((), σ3)}, False) →
+      RfKA σ2 σ3 →
       schedContextDonate (Z := Unit) sc (specPtr d) σ3 = ({((), σ4)}, False) →
       RelIfBoundSc σ4 (specPtr d) := by
-  intro σ2 σ3 σ4 hT hU hP
+  intro σ2 σ3 σ4 hT R3 hP
   set σ0 := updK σ e (.endpoint z') with hσ0
   have hte : specPtr t ≠ e := fun h => by rw [← h, hkt] at hk; cases hk
   have hde : specPtr d ≠ e := fun h => by rw [← h, hkd] at hk; cases hk
@@ -437,11 +467,9 @@ theorem relIfBoundSc_donPlainA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
   have R0 : RfKA σ σ0 := RfKA.upd fun _ _ h => by cases h
   have m2 : ((), σ2) ∈ (doIpcTransfer (Z := Unit) (specPtr t) (some e) badge g (specPtr d) σ0).1 := by
     rw [hT]; exact Set.mem_singleton _
-  have m3 : ((), σ3) ∈ (replyUnlinkTcb (Z := Unit) (specPtr d) r σ2).1 := by rw [hU]; exact Set.mem_singleton _
   have m4 : ((), σ4) ∈ (schedContextDonate (Z := Unit) sc (specPtr d) σ3).1 := by
     rw [hP]; exact Set.mem_singleton _
   have R2 : RfKA σ0 σ2 := doIpcTransfer_rfA hPl sf (hR.specSchedA HS) hV htr hkt0 hkd0 hf hal _ _ _ hcaps _ m2
-  have R3 : RfKA σ2 σ3 := replyUnlinkTcb_rfA _ _ _ _ m3
   have R4 : RfKA σ3 σ4 := schedContextDonate_rfA _ _ _ _ m4
   have RF : RfKA σ σ4 := PreO.trans R0 (PreO.trans R2 (PreO.trans R3 R4))
   have bound : ∀ y, σ4.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext = some sc :=

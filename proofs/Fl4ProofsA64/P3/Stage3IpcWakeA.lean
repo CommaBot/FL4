@@ -254,7 +254,7 @@ theorem sendIpc_recv_endA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
         ActTcbA σ (specPtr t) ∧ (cd = true → xd.tcbSchedContext = none)) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧ (g = true ∨ gr = true) ∧ rep ≠ none ∧ cd = true ∧
         specPtr t ≠ specPtr d ∧ xd.tcbSchedContext ≠ none ∧ ActTcbA σ (specPtr t)) ∨
-      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ rep ≠ none ∧ xd.tcbSchedContext = none ∧
+      (call = false ∧ cd = true ∧ xt.tcbFault = none ∧ xd.tcbSchedContext = none ∧
         ActTcbA σ (specPtr t)))
     (hI : SchedValidA σ) (hD : RqDomPrio σ)
     (hnsw : NoSwA σ) (hDon : DonA σ (specPtr t) xt)
@@ -280,7 +280,7 @@ theorem sendIpc_recv_endA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
         (by rw [hs.frame]; exact h.1) x hx⟩)
     (fun s1 hs c1 => ⟨hs.noSwA hnsw, fun c => absurd c.2 c1⟩)
     (fun s1 hs h x hx => by
-      obtain ⟨hcl, -, hf, -, -, ⟨x0, sc, ex, es, -⟩⟩ := h
+      obtain ⟨hcl, -, hf, -, ⟨x0, sc, ex, es, -⟩⟩ := h
       have hx0 : x0 = xt := KernelObject.tcb.inj (Option.some.inj (ex.symm.trans hkt))
       subst hx0
       have k := donPlain_sikA (i := σ.idleThread) (M := fun _ => True) (N := fun _ => False) (d := specPtr d)
