@@ -36,7 +36,7 @@ structure TcbIpcNA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) 
   yt : y.tcbYieldTo = x.tcbYieldTo
   caps : tcbCnodeMap y = tcbCnodeMap x
   st : y.tcbState = x.tcbState ∨ (M p ∧ y.tcbState ≠ .idleThreadState)
-  sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i)
+  sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i ∧ (M p ∨ y.tcbSchedContext = none))
   vcpu : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
   flags : y.tcbFlags = x.tcbFlags
 
@@ -250,8 +250,6 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
     (hN' : ∀ y, N y → ∃ z, σ.kheap y = some (.tcb z))
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
     (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
-    (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
-      x.tcbSchedContext = x'.tcbSchedContext ∨ x'.tcbSchedContext = none)
     (hcons : σ'.consumedTime = σ.consumedTime ∨ σ'.consumedTime = 0) (hRdy : RdyA σ)
     (hF : FaultStOkA σ') : SInvXA σ' m n := by
   have e := R.frame
@@ -284,7 +282,7 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
         obtain ⟨x', h1', gx⟩ := R.tcbF h1
         obtain ⟨y', h3', gy⟩ := R.scF h3
         refine ⟨x', y', k, by rw [hidle]; exact h1', ?_, h3', by rw [hidle]; exact (gy.idle rfl).1.trans h4⟩
-        exact (gx.sc.resolve_right fun a => a.2 rfl).trans h2
+        exact (gx.sc.resolve_right fun a => a.2.1 rfl).trans h2
       curSc := by
         obtain ⟨y, k, hy⟩ := h.curSc
         obtain ⟨y', h', -⟩ := R.scF hy
@@ -324,8 +322,8 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
         · obtain ⟨x, hx0, g⟩ := R.tcbB hx
           have hr0 := R.rls t hr
           have es : x.tcbSchedContext = x'.tcbSchedContext :=
-            g.sc.elim (fun a => a.symm) (fun d => (hbind d.1 t hr0 x x' hx0 hx).resolve_right
-              (by rw [e']; exact Option.some_ne_none _))
+            g.sc.elim (fun a => a.symm) (fun d => d.2.2.elim (fun hm => absurd hr0 (hMrls t hm))
+              (fun hn => absurd (hn.symm.trans e') (Option.some_ne_none _).symm))
           rw [hc]
           exact h.zc t x hx0 (by rw [es, e', hcsc]) hr0
         · exact hc

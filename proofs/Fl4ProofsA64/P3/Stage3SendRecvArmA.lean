@@ -472,7 +472,7 @@ theorem JSyscallA.sendRecvA
     · rw [h, hkt] at hy; cases hy; cases hs
     · rw [h, hkd] at hy; cases hy; rw [hstd] at hs; cases hs
   have sinv : SInvXA σ2 m n := by
-    refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    refine K.sinv J1.sinv notM (fun h => h.elim (fun h => hidle.1 h.symm) fun h => hidle.2 h.symm) ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · intro y hy dm pr hm
       rcases hy with rfl | rfl
       · refine J1.sinv.ctQ (by show σ.schedulerAction = .resumeCurThread; rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
@@ -494,7 +494,6 @@ theorem JSyscallA.sendRecvA
         exact hnr (by rw [show σ1.curThread = specPtr t from ct]; exact hr)
       · obtain ⟨x, hx, hrn⟩ := J1.sinv.rlsRun _ hr
         rw [hkd] at hx; cases hx; rw [hstd] at hrn; cases hrn
-    · exact fun h => by cases h
     · exact J1.sidle.rdyA J1.sinv
     · refine K.mfA J1.sinv fun p hp x hx => ?_
       rcases hp with rfl | rfl

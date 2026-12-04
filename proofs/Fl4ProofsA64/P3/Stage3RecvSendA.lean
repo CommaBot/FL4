@@ -555,6 +555,22 @@ theorem JSyscallA.recvSendA
     · rw [h, hks] at hy; cases hy; rw [hsst] at hs; cases hs
   have sinv : SInvXA σ2 m n := by
     refine K.sinv J.sinv notM (fun h => h.elim (fun h => hidle h.symm) fun h => hsdi h.symm) ?_ ?_ ?_ J.noSwitch
+      (fun y hy hr => by
+        rcases hy with rfl | rfl
+        · exact J.toJStage3EntryA.curInv.notRel (by rw [ct]; exact hr)
+        · obtain ⟨x, hx, hrn⟩ := J.sinv.rlsRun _ hr; rw [hks] at hx; cases hx; rw [hsst] at hrn; cases hrn)
+      (J.sidle.rdyA J.sinv)
+      (fun q hq x y hx hy hf => by
+        rcases hq with rfl | rfl
+        · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
+          rw [hkt] at hx0; cases hx0
+          exact absurd (g.fault.trans (FaultStOkA.none J.sinv.faultSt hkt (by
+            rcases hrunS with e | e <;> rw [e] <;> rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h))) hf
+        · by_cases hr : dd.senderIsCall = false ∧ xs.tcbFault = none
+          · obtain ⟨x0, hx0, g⟩ := K.tcbB hy
+            rw [hks] at hx0; cases hx0
+            exact absurd (g.fault.trans hr.2) hf
+          · rw [run' hr y hy]; exact Or.inr (Or.inr rfl))
     · intro y hy dm pr hm
       rcases hy with rfl | rfl
       · exact J.sinv.ctQ J.act dm pr (by rw [ct]; exact hm)

@@ -58,7 +58,7 @@ theorem unbWait_sikaA {i : ObjRef} {M N : ObjRef → Prop} (hNT : sc ≠ t) (hkt
     (hns : ∀ u, σ4.schedulerAction ≠ .switchThread u) :
     SIKA i M N true σ4 (unbWaitA σ4 t sc xs ns xt') := by
   have K1 : SIKA i M N true σ4 (updKSc σ4 t (.tcb { xt' with tcbSchedContext := none })) :=
-    SIKA.upd hkt (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨rfl, hti⟩, rfl⟩)
+    SIKA.upd hkt (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨rfl, hti, Or.inr rfl⟩, rfl, rfl⟩)
       (idleRdy_nscA (by intro _ _ c; cases c))
   have hks1 : (updKSc σ4 t (.tcb { xt' with tcbSchedContext := none })).kheap sc = some (.schedContext xs ns) := by
     simp [updKSc, hNT, hks]

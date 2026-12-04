@@ -520,6 +520,10 @@ theorem JSyscallA.waitBlockA
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
   have sinv0 : SInvXA σt m n := by
     refine K0.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) J.noSwitch
+      (fun y hy => by rw [show y = specPtr t from hy]; exact hRun.2.1.2) (J.sidle.rdyA J.sinv)
+      (K0.mfA J.sinv fun q hq x hx => by
+        rw [show q = specPtr t from hq, hkt] at hx; cases hx
+        exact fun hf => by have h0 := FaultStA.notRun hf; rw [hRun.1] at h0; cases h0)
     intro y hy dm pr
     rw [show y = specPtr t from hy]
     exact hRun.2.1.1 dm pr

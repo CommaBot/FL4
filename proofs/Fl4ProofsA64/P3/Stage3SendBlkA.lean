@@ -196,6 +196,9 @@ theorem JStage3A.sendBlkA
     exact absurd this (by decide)
   have sinv : SInvXA σ' m n := by
     refine K.sinv J.sinv notM (fun h => hsr.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) hns
+      (fun y hy => by rw [show y = specPtr t from hy]; exact hsr.2.1.2) (J.sidle.rdyA J.sinv)
+      (fun q hq x y hx hy hf => by
+        rw [show q = specPtr t from hq, B.atT] at hy; cases hy; exact Or.inl ⟨_, _, rfl⟩)
     intro y hy dm pr
     rw [show y = specPtr t from hy]
     exact hsr.2.1.1 dm pr

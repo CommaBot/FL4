@@ -33,7 +33,9 @@ structure TcbIpcA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) (
   yt : y.tcbYieldTo = x.tcbYieldTo
   caps : tcbCnodeMap y = tcbCnodeMap x
   st : y.tcbState = x.tcbState ∨ (M p ∧ y.tcbState ≠ .idleThreadState)
-  sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i)
+  /-- (ruling 14:18Z item 2) A binding changes only with donation, off `i`, and either at a mover or to `none` (only
+  a mover gains a binding). -/
+  sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i ∧ (M p ∨ y.tcbSchedContext = none))
   vcpu : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
   /-- (item 11) The TCB flags are kept. -/
   flags : y.tcbFlags = x.tcbFlags
@@ -282,12 +284,12 @@ theorem setThreadState_sikA (t : ObjRef) (hM : M t) (ts : ThreadState) (hts : ts
       (Or.inr (Or.inl rfl))
   · exact SIKA.refl σ
 
-theorem threadSetSc_sikA (t : ObjRef) (ht : t ≠ i) (v : Option ObjRef) :
+theorem threadSetSc_sikA (t : ObjRef) (ht : t ≠ i) (v : Option ObjRef) (hv : M t ∨ v = none) :
     PresR (SIKA i M N true) (setTcbObjRef (Z := Unit) tcbSchedContextUpdate t v) := by
   intro σ r hr
   obtain ⟨x, hk, e⟩ := threadSet_memA _ t hr
   rw [e]
-  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨rfl, ht⟩, rfl, rfl⟩)
+  exact SIKA.upd hk (.tcb _ _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr ⟨rfl, ht, hv⟩, rfl, rfl⟩)
     (idleRdy_nscA (by intro _ _ c; cases c))
 
 theorem updateSc_sikA (p : ObjRef) (f : SchedContext → SchedContext) (hf : ∀ x, ScIpcA i don p x (f x))
@@ -504,7 +506,7 @@ theorem refillCheck_sikA (o : Option ObjRef) :
 /-! ## Donation and the reply push -/
 
 /-- `sched_context_donate` of an SC bound to `t` (not `idle_sc_ptr`) to `d`. -/
-theorem schedContextDonate_sikA (sc d t : ObjRef) (hsc : sc ≠ idleScPtr) (hd : d ≠ i) (ht : t ≠ i) :
+theorem schedContextDonate_sikA (sc d t : ObjRef) (hsc : sc ≠ idleScPtr) (hd : d ≠ i) (ht : t ≠ i) (hMd : M d) :
     PresRC (SIKA i M N true) (fun s => ∀ y k, s.kheap sc = some (.schedContext y k) → y.scTcb = some t)
       (schedContextDonate (Z := Unit) sc d) := by
   intro σ hσ r hr
@@ -518,7 +520,7 @@ theorem schedContextDonate_sikA (sc d t : ObjRef) (hsc : sc ≠ idleScPtr) (hd :
   have tail : PresR (SIKA i M N true) (do
       setScObjRef scTcbUpdate sc (some d)
       setTcbObjRef (Z := Unit) tcbSchedContextUpdate d (some sc)) := by
-    refine PresR.bind ?_ (fun _ => threadSetSc_sikA d hd _)
+    refine PresR.bind ?_ (fun _ => threadSetSc_sikA d hd _ (Or.inl hMd))
     exact updateSc_sikA sc _ (fun _ => ⟨rfl, rfl, id, fun e => absurd e hsc,
       Or.inr ⟨rfl, fun e => hd (Option.some.inj e)⟩, fun e => by cases e⟩)
       (fun _ => rfl)
@@ -532,7 +534,7 @@ theorem schedContextDonate_sikA (sc d t : ObjRef) (hsc : sc ≠ idleScPtr) (hd :
       setTcbObjRef tcbSchedContextUpdate t none
       testReschedule t) :=
     PresR.bind (tcbSchedDeq_sikA _) fun _ => PresR.bind (tcbReleaseRemove_sikA _) fun _ =>
-      PresR.bind (threadSetSc_sikA _ ht _) fun _ => testReschedule_sikA _
+      PresR.bind (threadSetSc_sikA _ ht _ (Or.inr rfl)) fun _ => testReschedule_sikA _
   exact PresR.bind_pure t _ body s1 u hu
 
 /-- SC thread links are kept (backwards). -/
@@ -654,7 +656,7 @@ theorem SIKA.tcbScA {σ s : State Unit} {t : ObjRef} {x : Tcb} (R : SIKA i M N f
     · cases e.1
 
 theorem replyPush_sikA {σ : State Unit} {t d r : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
-    (hD : DonA σ t x) (hM : M t) (hti : t ≠ i) (hdi : d ≠ i) (cd : Bool) :
+    (hD : DonA σ t x) (hM : M t) (hMd : M d) (hti : t ≠ i) (hdi : d ≠ i) (cd : Bool) :
     PresRC (SIKA i M N true) (SIKA i M N false σ) (replyPush (Z := Unit) t d r cd) := by
   unfold replyPush
   intro s hs z hz
@@ -681,7 +683,7 @@ theorem replyPush_sikA {σ : State Unit} {t d r : ObjRef} {x : Tcb} (hk : σ.khe
     rw [hsc] at hw
     obtain ⟨u, hu, hw⟩ := mem_bindA.1 hw
     refine (bindScReply_sikA sc r (hD sc hsc).1 s2 u hu).trans
-      (schedContextDonate_sikA sc d t (hD sc hsc).1 hdi hti u.2 (fun y k e => ?_) w hw)
+      (schedContextDonate_sikA sc d t (hD sc hsc).1 hdi hti hMd u.2 (fun y k e => ?_) w hw)
     obtain ⟨x0, e0, th⟩ := bindScReply_scThA sc r s2 u hu sc y k e
     rw [th]; exact hD.keep hsc hs2 x0 k e0
 
@@ -789,7 +791,7 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
         | none => exact absurd rfl c2.2
         | some r =>
           cases don with
-          | true => exact replyPush_sikA hkt hD hMt hti hdi _
+          | true => exact replyPush_sikA hkt hD hMt hMd hti hdi _
           | false =>
             rcases (hdon rfl).2 with rfl | ⟨rfl, rfl⟩ | hr
             · exact absurd c1 (by simp [hfault])
@@ -817,7 +819,7 @@ theorem sendIpc_recv_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
           | none => exact absurd hsc (hcd hg.1)
           | some sc =>
             rw [hsc] at hx
-            exact schedContextDonate_sikA sc (specPtr d) (specPtr t) (hD sc hsc).1 hdi hti s1 (hD.keep hsc hs) x hx
+            exact schedContextDonate_sikA sc (specPtr d) (specPtr t) (hD sc hsc).1 hdi hti hMd s1 (hD.keep hsc hs) x hx
     all_goals (dsimp only; exact PresRC.bind_fail)
 
 end
@@ -1015,8 +1017,6 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
     (hN' : ∀ y, N y → ∃ z, σ.kheap y = some (.tcb z))
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u)
     (hMrls : ∀ y, M y → y ∉ σ.releaseQueue)
-    (hbind : don = true → ∀ t ∈ σ.releaseQueue, ∀ x x', σ.kheap t = some (.tcb x) → σ'.kheap t = some (.tcb x') →
-      x.tcbSchedContext = x'.tcbSchedContext ∨ x'.tcbSchedContext = none)
     (hRdy : RdyA σ)
     (hMf : ∀ p, M p → ∀ x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbFault ≠ none →
       FaultStA y.tcbState) : SInvXA σ' m n := by
@@ -1051,7 +1051,7 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
         obtain ⟨x', h1', gx⟩ := R.tcbF h1
         obtain ⟨y', h3', gy⟩ := R.scF h3
         refine ⟨x', y', k, by rw [hidle]; exact h1', ?_, h3', by rw [hidle]; exact (gy.idle rfl).1.trans h4⟩
-        exact (gx.sc.resolve_right fun a => a.2 rfl).trans h2
+        exact (gx.sc.resolve_right fun a => a.2.1 rfl).trans h2
       curSc := by
         obtain ⟨y, k, hy⟩ := h.curSc
         obtain ⟨y', h', -⟩ := R.scF hy
@@ -1090,8 +1090,8 @@ theorem SIKA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKA σ.idl
         obtain ⟨x, hx0, g⟩ := R.tcbB hx
         have hr0 := R.rls t hr
         have es : x.tcbSchedContext = x'.tcbSchedContext :=
-          g.sc.elim (fun a => a.symm) (fun d => (hbind d.1 t hr0 x x' hx0 hx).resolve_right
-            (by rw [e']; exact Option.some_ne_none _))
+          g.sc.elim (fun a => a.symm) (fun d => d.2.2.elim (fun hm => absurd hr0 (hMrls t hm))
+            (fun hn => absurd (hn.symm.trans e') (Option.some_ne_none _).symm))
         rw [hcons]
         exact h.zc t x hx0 (by rw [es, e', hcsc]) hr0
       rlsRun := fun t ht => by

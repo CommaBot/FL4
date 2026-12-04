@@ -300,7 +300,7 @@ theorem sendIpc_recv_sikFA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA
         | none => exact absurd rfl c2.2
         | some r =>
           cases don with
-          | true => exact replyPush_sikA hkt hD hMt hti hdi _
+          | true => exact replyPush_sikA hkt hD hMt hMd hti hdi _
           | false =>
             rw [hdon rfl]
             exact PresRC.of_pres (replyPush_noDon_sikA _ _ _ hMt)
@@ -326,7 +326,7 @@ theorem sendIpc_recv_sikFA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA
           | none => exact absurd hsc (hcd hg.1)
           | some sc =>
             rw [hsc] at hx
-            exact schedContextDonate_sikA sc (specPtr d) (specPtr t) (hD sc hsc).1 hdi hti s1 (hD.keep hsc hs) x hx
+            exact schedContextDonate_sikA sc (specPtr d) (specPtr t) (hD sc hsc).1 hdi hti hMd s1 (hD.keep hsc hs) x hx
     all_goals (dsimp only; exact PresRC.bind_fail)
 
 end

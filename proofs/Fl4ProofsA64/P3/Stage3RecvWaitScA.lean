@@ -276,6 +276,10 @@ theorem JSyscallA.waitBlockScA
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
   have sinv0 : SInvXA σt m n := by
     refine K0.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) J.noSwitch
+      (fun y hy => by rw [show y = specPtr t from hy]; exact hRun.2.1.2) (J.sidle.rdyA J.sinv)
+      (K0.mfA J.sinv fun q hq x hx => by
+        rw [show q = specPtr t from hq, hkt] at hx; cases hx
+        exact fun hf => by have h0 := FaultStA.notRun hf; rw [hRun.1] at h0; cases h0)
     intro y hy dm pr
     rw [show y = specPtr t from hy]
     exact hRun.2.1.1 dm pr
@@ -473,11 +477,6 @@ theorem JSyscallA.waitBlockScA
     (fun y hy hr => by
       obtain ⟨x, hx, hrn⟩ := sinv.rlsRun y hr
       rw [show y = specPtr t from hy, hkt4] at hx; cases hx; cases hrn)
-    (fun _ u _ x x' hx hx' => by
-      rcases unbWait_casesA hNT hx' with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, e⟩
-      · cases e; exact Or.inr rfl
-      · cases e
-      · rw [hx] at e; cases e; exact Or.inl rfl)
     (sidle.rdyA sinv)
     (K45.mfA sinv fun p hp x hx => by
       rw [show p = specPtr t from hp, hkt4] at hx; cases hx
