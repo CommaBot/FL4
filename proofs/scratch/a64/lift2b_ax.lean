@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.Stage3ReplyFaultKeepSpecA
 import Fl4ProofsA64.P3.Stage3KEntrySchedA
 import Fl4ProofsA64.P3.Stage3KEntrySendA
 import Fl4ProofsA64.P3.Stage3IdleSchedA
@@ -697,3 +698,31 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.userException_recFA
 #print axioms Fl4ProofsA64.P3.vmFault_recFA
 #print axioms Fl4ProofsA64.P3.unknownSyscall_recFA
+#print axioms Fl4ProofsA64.P3.Endp.faultRegsA_eq
+#print axioms Fl4ProofsA64.P3.Endp.faultRegsA_arch
+#print axioms Fl4ProofsA64.P3.Endp.faultRegsA_take_succ
+#print axioms Fl4ProofsA64.P3.Endp.zipWithMx_setRegA
+#print axioms Fl4ProofsA64.P3.Endp.asUser_writeA
+#print axioms Fl4ProofsA64.P3.Endp.hfr_zipA
+#print axioms Fl4ProofsA64.P3.Endp.zip_takeA
+#print axioms Fl4ProofsA64.P3.Endp.timeout_take12A
+#print axioms Fl4ProofsA64.P3.Endp.timeout_slice_valA
+#print axioms Fl4ProofsA64.P3.Endp.sanitise_for_tcb_offA
+#print axioms Fl4ProofsA64.P3.Endp.FrInvA.init
+#print axioms Fl4ProofsA64.P3.Endp.FrInvA.step
+#print axioms Fl4ProofsA64.P3.Endp.rcvRegs_keepA
+#print axioms Fl4ProofsA64.P3.Endp.faultPairsA_get
+#print axioms Fl4ProofsA64.P3.Endp.FrInvA.write
+#print axioms Fl4ProofsA64.P3.Endp.copy_mrs_fault_reply_relA
+#print axioms Fl4ProofsA64.P3.Endp.trap_full_lengthA
+#print axioms Fl4ProofsA64.P3.Endp.handle_fault_reply_regsA
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_at
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_ne
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_tcb
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_tcbB
+#print axioms Fl4ProofsA64.P3.Sched.faultClrA_sc
+#print axioms Fl4ProofsA64.P3.Sched.SInvXA.ofFaultClr
+#print axioms Fl4ProofsA64.P3.Sched.SIdleA.ofFaultClr
+#print axioms Fl4ProofsA64.P3.Sched.SIKA.clrA
+#print axioms Fl4ProofsA64.P3.Sched.SIKA.sinvQA
+#print axioms Fl4ProofsA64.P3.Sched.replyFault_specKeepA
