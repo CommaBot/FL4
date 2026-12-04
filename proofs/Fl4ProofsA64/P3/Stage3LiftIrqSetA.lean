@@ -37,6 +37,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`IRQSetIRQHandler` at a syscall entry** (module docstring). -/
 theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCnt : CounterStepA σ)
     (hfm : A64FrameMasks st s)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
@@ -65,7 +66,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
   obtain ⟨xt, heq, hset, D1, W1⟩ := decDel_restartA J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc hT J.j5.2.1 J.j5.2.2 site
     (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa (fun _ _ => True) s)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext trivial x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext trivial hCnt x hkx)
   obtain ⟨-, -, -, -, -, -, hOK, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc
   have hcore := W1.2.2.1.1

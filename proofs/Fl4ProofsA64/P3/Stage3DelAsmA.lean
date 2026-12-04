@@ -287,7 +287,7 @@ theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m :
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hCl : Clock a σ.machineState)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hCl : Clock a σ.machineState) (hCnt : CounterStepA σ)
     (x : Fl4SpecA64.Tcb) (hkx : σ.kheap σ.curThread = some (.tcb x)) :
     DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s
       (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G := by
@@ -321,7 +321,10 @@ theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m :
     ⟨⟨Z.Q, Z.R, Z.hw, Ac, Bf, stack, JL, Std6A.ofJA J'⟩, ParentAdjA.keepOS hT.lk hOK hPar, J'.zombieNoVcpu,
       J'.sys.sysl.bh, J'.sys.sysl.ct, fx⟩
   have V : ValidMachineTimeA (stUpdA σ σ.curThread x' .restart) := J.validTime
-  exact ⟨⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, X, J'.schedValid⟩, V, hCl⟩
+  have CE : CurEntryGA (stUpdA σ σ.curThread x' .restart) :=
+    (CurEntryGA.of_cur J.toJStage3EntryA.curInv J.toJStage3EntryA.offReady J.sr.inv).keepA
+      (tcbW_tmA hkx' (fun _ h => h)).2.2.2 (BitVec.le_refl _)
+  exact ⟨⟨⟨L.ksb_wr _ _ _, by rw [LawfulStore.cpu_wr]⟩, X, J'.schedValid⟩, V, hCl, hCnt, CE⟩
 
 end
 

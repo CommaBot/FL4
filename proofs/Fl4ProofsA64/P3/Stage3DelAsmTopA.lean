@@ -54,6 +54,7 @@ set_option maxHeartbeats 4000000 in
 theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState)
     (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCnt : CounterStepA σ)
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
@@ -71,7 +72,7 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   JSyscallA.cnodeDeleteA s a σ m P.total hPl J hsl hcov hext hSC RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA J.delCanA
     (J.delHypsTopA hPl P hCs)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hCl x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext hCl hCnt x hkx)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 set_option maxHeartbeats 4000000 in
@@ -79,6 +80,7 @@ set_option maxHeartbeats 4000000 in
 theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState)
     (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCnt : CounterStepA σ)
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
@@ -97,7 +99,7 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
   JSyscallA.cnodeRevokeA s a σ m P.total hPl J hsl hcov hext hSC RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA J.delCanA
     (J.delHypsTopA hPl P hCs)
     (fun _ _ _ _ _ hW => hW.1.2.1.2.1)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hCl x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext hCl hCnt x hkx)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 end

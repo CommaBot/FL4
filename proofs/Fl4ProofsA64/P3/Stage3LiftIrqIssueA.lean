@@ -148,6 +148,7 @@ set_option maxHeartbeats 4000000 in
 /-- **The issue's restart, machine step, IRQ-state write and insertion** (module docstring). -/
 theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+    (hCnt : CounterStepA σ)
       s a σ m)
     {slot irq dest : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hmask : ∀ a hw, AR a hw → ar.mask_irq a irq false ⦃ a' => AR a' hw ⦄)
@@ -180,7 +181,7 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
   obtain ⟨xt, heq, hset, D1, W1⟩ := decDel_restartA J.toJEntA (J.toJStage3A.sysPlace hext hsl hcov) J.symL J.running
     RS.cur hvs hvc hT J.j5.2.1 J.j5.2.2 site
     (X := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa (fun _ _ => True) s)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext trivial x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext trivial hCnt x hkx)
   obtain ⟨xr, -, -, -, E1, Y1, hOK, -, -⟩ := J.toJEntA.restartA (J.toJStage3A.sysPlace hext hsl hcov) J.symL
     J.running RS.cur hvs hvc
   have X6 := W1.2.2.1.2.1
