@@ -156,7 +156,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (hirqB := fun i h => hcs2.symm.trans h) (hirqN := fun i h => Or.inl (hcs2.trans h))
     (hirqA := fun i h => Or.inl (hcs2.trans h)) (hz := fun p t k => by rw [hcs2]; simp)
     (hut := fun h => by rw [hcs2] at h; simp [isUtA] at h) (hdo := Or.inr (Or.inr ⟨_, _, _, rfl⟩))
-    (hcv := by rw [hcs2]; exact id) (hsci := ⟨fun c _ => by simp [absCapA], fun b => by simp [absCapA]⟩)
+    (hcv := by rw [hcs2]; exact id) (hsci := ⟨fun c _ => by simp [absCapA], fun b => by simp [absCapA], fun _ _ _ h => by simp [absCapA] at h⟩)
     (symL := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.2.1)
     (sysl := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.1)
     (j7 := fun s3 σ3 hs3 _ => (F s3 hs3 σ3 m).choose_spec.2.2.2.2)

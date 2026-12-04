@@ -108,6 +108,12 @@ private theorem fl4VcpuUnbind_curTimeA {v : ObjRef} {σ σ' : State Unit}
   | none => rw [hv] at h4; simp [Pure.pure, NonDet.pure] at h4; rw [h4, e1]
   | some t => rw [hv] at h4; exact (dissociateVcpuTcb_curTimeA h4).trans e1
 
+set_option maxHeartbeats 1600000 in
+/-- (integration round 2) `fl4VcpuUnbind` keeps `TmA` (no SC binding or SC is written). -/
+theorem fl4VcpuUnbind_tmA (v : ObjRef) : NdTmA (fl4VcpuUnbind (Z := Unit) v) := by
+  unfold fl4VcpuUnbind
+  tm
+
 private theorem fl4FinaliseCap_vcpu_trueA {v : ObjRef} {σ σ' : State Unit}
     (h : fl4VcpuUnbind v σ = ({((), σ')}, False)) :
     ((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap), σ') ∈
@@ -154,7 +160,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
     cases c <;> simp [finKindA] at hk
     exact ⟨_, rfl⟩
   have eac : ac = .archObjectCap (.vcpuCap (specPtr vc)) := hac.symm
-  obtain ⟨⟨hcore, ⟨⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩, hSV⟩, hVT, hCl⟩ := hW
+  obtain ⟨⟨hcore, ⟨⟨Q, R, hw, Ac, Bf, stack, J, X⟩, hPA, hZT, hBH, hCT, hFx⟩, hSV⟩, hVT, hCl, hCnt, hCE⟩ := hW
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have unread : ¬ S1aR2Reads (capability.Cap.Vcpu vc) := fun h => h
   have hFinalIff : f = true ↔ isFinalCap' ac σ := hf trivial
@@ -186,7 +192,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
       D, hc, fun _ _ _ => Or.inl rfl, ?_, ?_, fun _ _ _ h => by cases h⟩
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ =>
         ⟨⟨hcore, ⟨⟨Q, R, hw, Ac, Bf, stack, J.mapJ7A fun _ _ => trivial, X⟩,
-          hPA, hZT, hBH, hCT, hFx⟩, hSV⟩, hVT, hCl⟩⟩
+          hPA, hZT, hBH, hCT, hFx⟩, hSV⟩, hVT, hCl, hCnt, hCE⟩⟩
     · exact fun _ => ⟨⟨hRd, rdThA_of_ne fun _ h => by rw [hc] at h; cases h⟩,
         m, J.j7.pinUnreadA (by rw [hc]; exact unread)⟩
   · -- Final VCPU cap: run `vcpu.finalise` via `vcpu_finalise_stage3TA`.
@@ -235,6 +241,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
         coresAll := X.coresAll
         zwf := fun y hy p zt k e0 => X.zwf y hy p zt k ((caps y (D.sub y hy)).symm.trans e0)
         frOff := FrOff.ks hksb (CapInv.keepO X.frOff osk) }
+    have T : TmA σ σ' := fl4VcpuUnbind_tmA _ σ ((), σ') (by rw [hsp]; exact Set.mem_singleton _)
     have hVT' : ValidMachineTimeA σ' := by
       unfold ValidMachineTimeA at hVT ⊢
       rw [fl4VcpuUnbind_curTimeA hsp, hlmt]
@@ -257,7 +264,9 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
           J'.zombieNoVcpu,
           bufHold_sameA st hBH caps,
           ctOff_sameA st hCT hksb caps,
-          hFx.keepA st D.sub caps⟩, hSV'⟩, hVT', hCl'⟩
+          hFx.keepA st D.sub caps⟩, hSV'⟩, hVT', hCl',
+        by unfold CounterStepA rawNextA at hCnt ⊢; rw [T.2.1, T.2.2.1]; exact hCnt,
+        hCE.keepA T.2.2.2 (by rw [T.1]; exact BitVec.le_refl _)⟩
     refine ⟨rfl, trivial, trivial, σ', G,
       ⟨true, hFinalIff, eac ▸ fl4FinaliseCap_vcpu_trueA hsp⟩,
       hD', hc', fun y hy _ => Or.inl (caps y hy),
