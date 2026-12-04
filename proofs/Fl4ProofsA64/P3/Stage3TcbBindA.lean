@@ -449,7 +449,7 @@ theorem JStage3A.bindNtfn_stepA
       fun q z k h => ⟨z, k, keepO q _ h (fun _ e => by cases e) (fun _ e => by cases e), rfl⟩,
       fun q z k h => ⟨z, k, backO q _ h (fun _ e => by cases e) (fun _ e => by cases e), rfl⟩⟩
     obtain ⟨w, hw, e⟩ := fwdT q z h
-    exact ⟨w, hw, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩
+    exact ⟨w, hw, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩
   have sinv : SInvXA σ' m n := by
     have same' : SchedSameA σ σa :=
       { kh := fun q ko hko => by
@@ -524,7 +524,7 @@ theorem JStage3A.bindNtfn_stepA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl
+        act := rfl, time := rfl, cons := rfl
         time := rfl
         cons := rfl } ?_
     rw [eσ]

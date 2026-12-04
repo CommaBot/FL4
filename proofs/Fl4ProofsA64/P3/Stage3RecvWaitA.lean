@@ -642,7 +642,7 @@ theorem JSyscallA.waitBlockA
     · exact ⟨y, by rw [B.far q e (fun c => by rw [c, hk] at hy; cases hy)]; exact hy, rfl, rfl, rfl, rfl, rfl⟩
   have Kk : IpcKeepA σ σ' := ⟨tcbF, fun q y k h => ⟨y, k, (keepS _ _ _).1 h, rfl⟩,
     fun q y k h => ⟨y, k, (keepS _ _ _).2 h, rfl⟩⟩
-  have twr : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+  have twr : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s2 (wa u O) = L.mem s (wa u O) := fun u hu O hO h8 =>
     twk u hu O (by omega) h8 (by omega) (fun _ => by omega)
   have kst : ∀ u ∈ Z.T, u ≠ t → L.mem s2 (stA u) = L.mem s (stA u) := fun u hu ne => by

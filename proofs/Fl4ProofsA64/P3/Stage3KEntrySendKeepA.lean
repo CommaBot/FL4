@@ -425,7 +425,7 @@ theorem JStage3A.tcbKept_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp 
 
 /-- **`of_ipcStepUXA`'s `tw`.** -/
 theorem JStage3A.tw_ipcXA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ FaultWA tf b)) (htf : tf ∈ Z.T) :
-    ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O) := fun t ht O h h8 =>
   J.tcbKept_ipcXA w htf ht (by omega) h8 (by unfold TWOffN; omega) (by omega) (by omega)
 
@@ -620,7 +620,7 @@ theorem JStage3A.of_ipcStepUXSA
     {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (K : IpcKeepNA σ σ') (idle : IdleNoFaultA m σ')
-    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O))
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
@@ -694,7 +694,7 @@ theorem JStage3A.of_ipcStepUXA
     {stack' : U64 → List U64} (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (hdr : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack' c)
     (K : IpcKeepNA σ σ') (idle : IdleNoFaultA m σ')
-    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O))
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')

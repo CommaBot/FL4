@@ -138,7 +138,7 @@ theorem JStage3A.of_replyStepA
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (K : IpcKeepA σ σ')
-    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    (tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O))
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')

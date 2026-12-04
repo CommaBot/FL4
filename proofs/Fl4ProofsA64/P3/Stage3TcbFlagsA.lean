@@ -368,7 +368,7 @@ theorem JSyscallA.setFlagsA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl } ?_
+        act := rfl, time := rfl, cons := rfl } ?_
     exact J1.sinv.irqN.updTcbA hy rfl
   have sidleM : SIdleA σu m n :=
     { f3 := fun c hc => by

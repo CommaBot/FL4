@@ -548,7 +548,7 @@ theorem JStage3A.of_chargeStepA
       (O.val ≠ 3464 ∧ O.val ≠ 3480 ∧ O.val ≠ 3488 ∧ O.val ≠ 3592) → L.mem s' (wa t O) = L.mem s (wa t O) :=
     fun t ht O h1 h8 hK => F.wr.mem_eq (field_aligned (J.sr.core.tcbs t ht) h1 h8)
       (tcbNotMWrA J.sr.toSchedSRN ht h1 hK)
-  have tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+  have tw : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O) := fun t ht O hO h8 =>
     tcbKeep t ht O (by omega) h8 (by omega)
   have rv : RunVcpuInv st Z.T s' := fun t ht h0 => by

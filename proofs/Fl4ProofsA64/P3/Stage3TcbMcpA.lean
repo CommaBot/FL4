@@ -250,7 +250,7 @@ theorem JStage3A.setMcp_stepA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl
+        act := rfl, time := rfl, cons := rfl
         time := rfl
         cons := rfl } ?_
     exact J.sinv.irqN.updTcbA hy rfl

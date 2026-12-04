@@ -53,7 +53,7 @@ theorem JStage3A.replyOneMidA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s0 a σ0 m)
     (wb : WritesIn st s0 s (SchedStepNWA (st := st) N E Rp Z m σ0 s0)) (Fb : SchedFrameA σ0 σ)
     (Kb : IpcKeepA σ0 σ) (Qb : QKeepA σ0 σ)
-    (twb : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    (twb : ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s (wa t O) = L.mem s0 (wa t O))
     {Q0 : U64 → U64 → List U64} {R0 : U64 → List U64}
     (srM : SchedSRA st { Z with Q := Q0, R := R0 } m κ s σ)
@@ -318,7 +318,7 @@ theorem JStage3A.replyOneMidA
         simp [σ1, setObjA, Function.update_of_ne e]
       refine sinvM.of_fr
         { tcb := fun p y h => ?_, tcb' := fun p y h => ?_, sc := fun p y k => ?_, cur := rfl, idle := rfl, csc := rfl,
-          rq := rfl, rls := rfl, act := rfl } (sinvM.irqN.updTcbA hk rfl)
+          rq := rfl, rls := rfl, act := rfl, time := rfl, cons := rfl } (sinvM.irqN.updTcbA hk rfl)
       · by_cases e : p = specPtr t
         · rw [e, hk] at h; cases h
           exact ⟨x1, e ▸ hk1, rfl, rfl⟩

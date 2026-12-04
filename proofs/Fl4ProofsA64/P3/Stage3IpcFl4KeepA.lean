@@ -121,7 +121,7 @@ theorem JStage3A.tcbKept_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp B
 
 /-- **`of_ipcStepUA`'s `tw`.** -/
 theorem JStage3A.tw_ipcA (w : WritesIn st s s' (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b)) :
-    ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+    ∀ t ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s' (wa t O) = L.mem s (wa t O) := fun t ht O h h8 =>
   J.tcbKept_ipcA w ht (by omega) h8 (by unfold TWOffN; omega) (by omega)
 

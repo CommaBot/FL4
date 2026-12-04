@@ -456,7 +456,7 @@ theorem JStage3A.prioEp_stepA
     (fun u w h => by
       obtain ⟨z, hz, ez⟩ := bwdT u w h
       exact ⟨z, hz, by rw [ez], by rw [ez]⟩)
-  have tw' : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
+  have tw' : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨ O.val = 3456 → O.val % 8 = 0 →
       L.mem s3 (wa u O) = L.mem s (wa u O) := fun u hu O h1 h2 =>
     tw u hu O (by omega) h2 (by omega) (by omega) (by omega)
   obtain ⟨Q, Rl, sr3'⟩ := sr3

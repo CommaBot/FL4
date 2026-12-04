@@ -131,7 +131,7 @@ theorem JStage3A.of_plainTcbA
   have K : IpcKeepA σ σ' :=
     ⟨fun p x h => by
         obtain ⟨v, hv, e⟩ := fwdT p x h
-        exact ⟨v, hv, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
+        exact ⟨v, hv, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
       fun p z k h => ⟨z, k, keepO p _ h (fun _ e => by cases e), rfl⟩,
       fun p z k h => ⟨z, k, backO p _ h (fun _ e => by cases e), rfl⟩⟩
   have sinv : SInvXA σ' m n := by
@@ -148,7 +148,7 @@ theorem JStage3A.of_plainTcbA
         csc := rfl
         rq := rfl
         rls := rfl
-        act := rfl } ?_
+        act := rfl, time := rfl, cons := rfl } ?_
     exact J.sinv.irqN.updTcbA hy rfl
   have sidle : SIdleA σ' m n :=
     { f3 := fun c hc => by
