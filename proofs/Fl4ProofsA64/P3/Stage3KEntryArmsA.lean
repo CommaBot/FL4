@@ -44,6 +44,7 @@ structure KEntryBudgetInA (st : machine.Store S) [L : LawfulStore st] (ar : mach
   hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState
   hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄
   hmb : ∀ a', Fl4MinBudgetAgreeA ar a'
+  entry : ChargeEntryA st Ac s
 
 /-- [J] (open) The exhausted-budget branch of `code` (`check_budget_restart` at syscall and fault entries,
 `check_budget` at the interrupt entry): the record at the post state. -/
@@ -54,7 +55,7 @@ def KEntryChargeA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch A) 
     (code : S → A → Result (Bool × S × A)) (spec : Fl4Spec.NonDet (State Unit) Bool) : Prop :=
   ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
     JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-      (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
+      (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
     ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
     fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
     code s1 a1 ⦃ r => ∃ τ, spec σ1 = ({(r.1, τ)}, False) ∧
@@ -88,7 +89,7 @@ private theorem budgetA
       fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ⦄ :=
-  I.J.budgetOkA I.sact I.noSwitch I.hvp I.P I.hClock I.hnd I.V I.C I.CI I.R I.Act I.hNow I.hAr I.hmb hCharge
+  I.J.budgetOkA I.sact I.noSwitch I.hvp I.P I.hClock I.hnd I.V I.C I.CI I.R I.Act I.hNow I.hAr I.hmb I.entry hCharge
 
 /-- **User exception entry at the record.** -/
 theorem userException_recA (number code : U64) (limit : Nat) (view : State Unit → Fl4TimerView)
@@ -146,7 +147,7 @@ theorem interrupt_recA (irq : U64) (limit : Nat) (view : State Unit → Fl4Timer
     syscall.handle_interrupt_entry st ar s a irq ⦃ r =>
       StepPostA Final (fl4AcceptedIrqBody service >>= fun _ => fl4Finish limit view) σ r ⦄ :=
   interruptEntry_refinesA irq limit view service
-    (I.J.irqBudgetA I.sact I.noSwitch I.hvp I.P I.hClock I.hnd I.V I.C I.CI I.R I.Act I.hNow I.hAr I.hmb hCharge)
+    (I.J.irqBudgetA I.sact I.noSwitch I.hvp I.P I.hClock I.hnd I.V I.C I.CI I.R I.Act I.hNow I.hAr I.hmb I.entry hCharge)
     handle finish
 
 end

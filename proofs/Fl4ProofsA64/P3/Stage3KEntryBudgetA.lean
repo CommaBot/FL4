@@ -39,6 +39,18 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
+/-- **The entry facts a budget charge reads** (A64 P1's `sched.charge_budget.rpw`; the previous exit's `schedule`, G4):
+the action is `resume`, the current thread is not in `TS_RUNNING_VM`, the current SC is active, and a runnable current
+thread has the current SC as its SC and is in no release queue (the syscall-entry record: `JSyscallA.chargeEntryA`,
+`P3/Stage3KEntryRestartA`). An idle current thread needs the first three only. -/
+structure ChargeEntryA (st : machine.Store S) [L : LawfulStore st] (Ac : Set U64) (s : S) : Prop where
+  act : L.actionW s = 0#u64
+  nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM
+  cA : L.cscW s ∈ Ac
+  run : Fl4ProofsA64.P1.Runnable (L.mem s (stA (L.curW s))) →
+    (L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) ∧
+    (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64
+
 set_option maxHeartbeats 2000000 in
 /-- **`update_timestamp` keeps the record** (module docstring). -/
 theorem JStage3A.timestampA
@@ -52,7 +64,8 @@ theorem JStage3A.timestampA
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) ∧
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 r.2 σ1 m ∧
       SActA σ1 ∧ (∀ u, σ1.schedulerAction ≠ .switchThread u) ∧
-      ValidMachineTimeA σ1 ∧ CurInvA σ1 ∧ OffReadyA σ1 ∧ ActIdleA σ1 ∧ Clock r.2 σ1.machineState ⦄ := by
+      ValidMachineTimeA σ1 ∧ CurInvA σ1 ∧ OffReadyA σ1 ∧ ActIdleA σ1 ∧ Clock r.2 σ1.machineState ∧
+      (ChargeEntryA st Ac s → ChargeEntryA st Ac r.1) ⦄ := by
   have J0 := J.arSwapA (AR' := fun _ _ => True) trivial
   have E0 := J0.yieldQueueA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
@@ -241,7 +254,36 @@ theorem JStage3A.timestampA
       exact J.fhOK t ht)
     (zwf := J.zwf.keepW fun y hy => osk.capA (J.j5.2.1 y hy))
     (schedValid := sv)
-  exact ⟨τ, hτ, J2.arSwapA har, JT.sact, JT.noSwitch, V1, CI1, R1, Act1, hCl⟩
+  have entK : ChargeEntryA st Ac s → ChargeEntryA st Ac s' := by
+    intro En
+    have nodeK : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ 40 → o.val ≠ 48 →
+        L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
+      intro o h1 h2 h3 h4
+      rw [cpu, nodeAt_of_ksb kb]
+      have ev := nodeAt_val nd h1
+      exact memk _ (nodeAt_aligned nd h1 h2) (by omega) (by omega)
+    have eC : L.curW s' = L.curW s := by
+      unfold LawfulStore.curW
+      exact nodeK _ (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
+        (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
+    have eA : L.actionW s' = L.actionW s := by
+      unfold LawfulStore.actionW
+      exact nodeK _ (by rw [act_val]; omega) (by rw [act_val]) (by rw [act_val]; omega) (by rw [act_val]; omega)
+    have eS : L.cscW s' = L.cscW s := by
+      unfold LawfulStore.cscW LawfulStore.nodeA
+      exact nodeK _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+        (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+    have htZ : L.curW s ∈ Z.T := J.sr.curT
+    have est : L.mem s' (stA (L.curW s)) = L.mem s (stA (L.curW s)) := by
+      rw [stA_eq]; exact tK _ htZ _ (by simp) (by simp)
+    have esc : L.mem s' (scA (L.curW s)) = L.mem s (scA (L.curW s)) := by
+      rw [scA_eq]; exact tK _ htZ _ (by simp) (by simp)
+    have eq' : L.mem s' (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := by
+      rw [inqA_eq]; exact tK _ htZ _ (by simp) (by simp)
+    refine ⟨by rw [eA]; exact En.act, by rw [eC, est]; exact En.nvm, by rw [eS]; exact En.cA, ?_⟩
+    rw [eC, est, esc, eq', eS]
+    exact En.run
+  exact ⟨τ, hτ, J2.arSwapA har, JT.sact, JT.noSwitch, V1, CI1, R1, Act1, hCl, entK⟩
 
 /-- The record at some ready queues and current-owner projections. -/
 def JStage3QA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA)
@@ -287,10 +329,10 @@ theorem JStage3A.budgetOkA
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
     (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
-    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
+    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a') (hEnt : ChargeEntryA st Ac s)
     (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
+        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
       fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
       sched.check_budget_restart st ar s1 a1 ⦃ r => ∃ τ,
@@ -302,7 +344,7 @@ theorem JStage3A.budgetOkA
         r.2.1 r.2.2 τ ⦄ := by
   unfold syscall.budget_ok
   refine WP.spec_bind (J.timestampA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr) ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, -, -, V1, CI1, R1, Act1, Cl1⟩
+  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, -, -, V1, CI1, R1, Act1, Cl1, Ent1⟩
   simp only [uncurry_apply_pair]
   obtain ⟨b, dec, spec, -⟩ := spec_existsA
     (entryBudgetDecisionA J1.sr.toSchedSRN CI1 J1.sinv.mc a1 (hmb a1))
@@ -312,7 +354,7 @@ theorem JStage3A.budgetOkA
     rw [nd_bind_oneSc e1]
     exact h
   cases b
-  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 V1 CI1 R1 Act1 Cl1 spec) ?_
+  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 (Ent1 hEnt) V1 CI1 R1 Act1 Cl1 spec) ?_
     rintro r ⟨τ, h, Q⟩
     exact ⟨τ, lift' _ _ h, Q⟩
   · obtain ⟨code, cb⟩ := budgetSuffA (st := st) (ar := ar) dec spec hnd
@@ -341,10 +383,10 @@ theorem JStage3A.irqBudgetA
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
     (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
-    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
+    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a') (hEnt : ChargeEntryA st Ac s)
     (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
+        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
       fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
       sched.check_budget st ar s1 a1 ⦃ r => ∃ τ,
@@ -356,12 +398,12 @@ theorem JStage3A.irqBudgetA
       JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ⦄ := by
   refine WP.spec_bind (J.timestampA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr) ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, -, -, V1, CI1, R1, Act1, Cl1⟩
+  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, -, -, V1, CI1, R1, Act1, Cl1, Ent1⟩
   simp only [uncurry_apply_pair]
   obtain ⟨b, dec, spec, -⟩ := spec_existsA
     (entryBudgetDecisionA J1.sr.toSchedSRN CI1 J1.sinv.mc a1 (hmb a1))
   cases b
-  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 V1 CI1 R1 Act1 Cl1 spec) ?_
+  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 (Ent1 hEnt) V1 CI1 R1 Act1 Cl1 spec) ?_
     rintro r ⟨τ, h, Q⟩
     exact ⟨τ, by rw [nd_bind_oneSc e1]; exact h, Q⟩
   · obtain ⟨code, cb⟩ := budgetSuffA (st := st) (ar := ar) dec spec hnd

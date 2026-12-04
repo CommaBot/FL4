@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.Stage3KEntryArmsA
 import Fl4ProofsA64.P3.Stage3KEntryChargeA
+import Fl4ProofsA64.P3.Stage3KEntryRestartA
 #print axioms Fl4ProofsA64.P3.JStage3A.timestampA
 #print axioms Fl4ProofsA64.P3.budgetSuffA
 #print axioms Fl4ProofsA64.P3.JStage3A.budgetOkA
@@ -22,3 +23,21 @@ import Fl4ProofsA64.P3.Stage3KEntryChargeA
 #print axioms Fl4ProofsA64.P3.kentryChargeIrqA
 #print axioms Fl4ProofsA64.P3.JStage3A.of_chargeStepA
 #print axioms Fl4ProofsA64.P3.JStage3A.yieldA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.charge_budget.rpwC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.handle_yield.rpw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.charge_budget.s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.handle_yield.s1a
+#print axioms Fl4ProofsA64.P3.JStage3A.irqPlaceA
+#print axioms Fl4ProofsA64.P3.JStage3A.chargeP1A
+#print axioms Fl4ProofsA64.P3.JStage3A.yieldP1A
+#print axioms Fl4ProofsA64.P3.JSyscallA.chargeEntryA
+#print axioms Fl4ProofsA64.P3.ChargeShapeA.ctQ8A
+#print axioms Fl4ProofsA64.P3.JEntA.restartCoreA
+#print axioms Fl4ProofsA64.P3.JEntA.restartA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_restartCoreA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_restartCurA
+#print axioms Fl4ProofsA64.P3.chargeSteps_chooseA
+#print axioms Fl4ProofsA64.P3.JStage3A.curSchedulableA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_restartQueuedCurA
+#print axioms Fl4ProofsA64.P3.JStage3A.checkBudgetRestartNoSendA
+#print axioms Fl4ProofsA64.P3.kentryChargeRestartA

@@ -12,8 +12,6 @@ invalid timeout handler, running VM; the unschedulable current thread is the pla
   `P3/Stage3RestartA`), F3–F8 and `SInvXA` by the shape.
 
 Named premises:
-* [J] `hP1`: A64 P1's `SysL` / `SymL` / `BXI` at the post state (owed by `sched.charge_budget.rpw` with the entry's
-  `hna` / `CanBlock` / `hcsc` / `hcA`, which the record does not carry).
 * [J] `hctQ`: the post-state current thread is in no ready queue (`SInvXA.ctQ`). It holds after postpone and in the
   unschedulable case; after append the current thread is in its ready queue, so this waits for record edit #8's
   weakened `ctQ`.
@@ -21,6 +19,7 @@ Named premises:
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryArmsA
+import Fl4ProofsA64.P3.Stage3KEntryP1A
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.DelSinvLoopA
@@ -229,6 +228,19 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
     · exact Or.inr ⟨fun d p u hu => hq d p u (q4 d p u hu), fun u hu => hr u (by rw [← r4]; exact hu)⟩
 
 /-! ## The spec invariants over the shape -/
+
+/-- **`ctQ` in record edit #8's form across the charge**: the charge either keeps the queues, the current thread and
+the action, or leaves the action `chooseNewThread`. When edit #8 weakens `SInvXA.ctQ` to this form, this replaces the
+named premise `hctQ` (which is false after an append: the current thread is then in its ready queue). -/
+theorem ChargeShapeA.ctQ8A {σ τ : State Unit} (S : ChargeShapeA σ τ)
+    (h : σ.schedulerAction = .resumeCurThread → ∀ d p, σ.curThread ∉ σ.readyQueues d p) :
+    τ.schedulerAction = .resumeCurThread → ∀ d p, τ.curThread ∉ τ.readyQueues d p := by
+  intro ha d p
+  rcases S.q with ⟨hq, -, ea⟩ | ⟨hc, -⟩
+  · rw [S.cur, hq]
+    exact h (ea.symm.trans ha) d p
+  · rw [hc] at ha
+    cases ha
 
 /-- `SpecIrqA` across an SC replaced by an SC. -/
 theorem SpecIrqA.updScA {σ : State Unit} {p : ObjRef} {x y : SchedContext} {k n : Nat} (h : SpecIrqA σ)
@@ -505,18 +517,18 @@ theorem JStage3A.chargeNoSendA
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (used : U64) (can : Bool) (hns : can = true → NoTimeoutA used.bv σ)
-    (hP1 : sched.charge_budget st ar s a used can ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
-      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
+    (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
     (hctQ : ∀ τ, fl4ChargeBudget (Z := Unit) used.bv false σ = ({((), τ)}, False) →
       ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
     sched.charge_budget st ar s a used can ⦃ r => ∃ τ,
       fl4ChargeBudget (Z := Unit) used.bv can σ = ({((), τ)}, False) ∧ r.2 = a ∧
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
-      Clock r.2 τ.machineState ∧ ActIdleA τ ∧ τ.consumedTime = 0 ⦄ := by
+      Clock r.2 τ.machineState ∧ ActIdleA τ ∧ τ.consumedTime = 0 ∧ ChargeShapeA σ τ ∧ ChargeStepsA σ τ ∧
+      ScChargeKeepA σ τ ⦄ := by
   have E0 := J.yieldQueueA
   have P := J.budgetPlaceA hcore hni
   refine WP.spec_mono (WP.spec_and (charge_budget_noSendFrA (ar := ar) E0 I Idle P a clk T hag hMin hLimit used can hns)
-    hP1) ?_
+    (J.chargeP1A hA En used can)) ?_
   rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, heF, Y, hcl, -, -, hc0, hId, -, F, KS, CS, ha'⟩, sysl, symL, bxi⟩
   dsimp only at he heF Y hcl hc0 hId F KS CS ha' sysl symL bxi ⊢
   subst ha'
@@ -528,7 +540,7 @@ theorem JStage3A.chargeNoSendA
     obtain ⟨z, j, hz, ho⟩ := J.sr.inv.back _ _ _ hkt hB
     rw [hy] at hz; cases hz; exact ho
   have SH := chargeSteps_shapeA CS hsc J.sinv.curSc J.sinv.ctQ noSwitch
-  exact ⟨τ, he, rfl, J.of_chargeStepA Y F FR KS SH sysl symL bxi (hctQ τ heF), hcl, hId, hc0⟩
+  exact ⟨τ, he, rfl, J.of_chargeStepA Y F FR KS SH sysl symL bxi (hctQ τ heF), hcl, hId, hc0, SH, CS, KS⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **`check_budget` at the record on an exhausted head refill without the timeout send** (the interrupt entry's
@@ -543,14 +555,12 @@ theorem JStage3A.checkBudgetNoSendA
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hex : fl4GetScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False))
-    (hns : NoTimeoutA σ.consumedTime σ)
-    (hP1 : ∀ used, sched.charge_budget st ar s a used true ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧
-      SymL st H Z.Cs r.1 ∧ BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
+    (hns : NoTimeoutA σ.consumedTime σ) (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
     (hctQ : ∀ τ, fl4ChargeBudget (Z := Unit) σ.consumedTime false σ = ({((), τ)}, False) →
       ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
     sched.check_budget st ar s a ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
-        r.2.1 r.2.2 τ ⦄ := by
+        r.2.1 r.2.2 τ ∧ r.1 = false ∧ ChargeShapeA σ τ ∧ ChargeStepsA σ τ ∧ ScChargeKeepA σ τ ⦄ := by
   have H0 := J.yieldQueueA
   let used := L.mem s (L.nodeA s layout.node.CONSUMED)
   have hUsed : σ.consumedTime = used.bv := H0.sched.rest.consumed
@@ -572,11 +582,11 @@ theorem JStage3A.checkBudgetNoSendA
     rw [nd_gets_bindSc, hUsed]
   simp only [Bool.false_eq_true, ↓reduceIte]
   refine WP.spec_bind (J.chargeNoSendA noSwitch I Idle hcore hni clk T hag hMin hLimit used true
-    (fun _ => by rw [← hUsed]; exact hns) (hP1 used) (by rw [← hUsed]; exact hctQ)) ?_
-  rintro ⟨s1, a1⟩ ⟨τ, h, -, JQ, -⟩
+    (fun _ => by rw [← hUsed]; exact hns) hA En (by rw [← hUsed]; exact hctQ)) ?_
+  rintro ⟨s1, a1⟩ ⟨τ, h, -, JQ, -, -, -, SH, CS, KS⟩
   change ok (false, s1, a1) ⦃ _ ⦄
   rw [WP.spec_ok]
-  refine ⟨τ, ?_, JQ⟩
+  refine ⟨τ, ?_, JQ, rfl, SH, CS, KS⟩
   rw [spec, nd_bind_oneSc h]
   rfl
 
@@ -585,8 +595,8 @@ set_option maxHeartbeats 1000000 in
 `hCharge` of `interrupt_recA` / `JStage3A.irqBudgetA`): the no-send branches by `JStage3A.checkBudgetNoSendA`; the
 timeout send is the named premise `hSend`.
 
-Named premises: [J] `hSend` (the timeout fault IPC at the record, Lift 2b's fault-sender send), [J] `T`, `hP1`,
-`hctQ` (as `JStage3A.chargeNoSendA`), `hni`; [P] `hCs`, `one`, `hag`, `hmb`, `hLimit`. -/
+Named premises: [J] `hSend` (the timeout fault IPC at the record, Lift 2b's fault-sender send), [J] `T`,
+`hctQ` (as `JStage3A.chargeNoSendA`), `hni`; [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`. -/
 theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineState → Prop}
     (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
@@ -594,17 +604,14 @@ theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineSt
     (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (T : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s1 σ1)
-    (hP1 : ∀ s1 a1 σ1 used, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
-      sched.charge_budget st ar s1 a1 used true ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
-        BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
+    (hA : P0.ArchTotal ar)
     (hctQ : ∀ σ1 τ, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       fl4ChargeBudget (Z := Unit) σ1.consumedTime false σ1 = ({((), τ)}, False) →
       ∀ d p, τ.curThread ∉ τ.readyQueues d p)
     (hSend : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
-      CurInvA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
+      ChargeEntryA st Ac s1 → CurInvA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
       fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
       ¬ NoTimeoutA σ1.consumedTime σ1 →
       sched.check_budget st ar s1 a1 ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ1 = ({(r.1, τ)}, False) ∧
@@ -612,15 +619,17 @@ theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineSt
           r.2.1 r.2.2 τ ⦄) :
     KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ
       (sched.check_budget st ar) fl4CheckBudget := by
-  intro s1 a1 σ1 e1 J1 V1 CI1 R1 Act1 Cl1 hex
+  intro s1 a1 σ1 e1 J1 En1 V1 CI1 R1 Act1 Cl1 hex
   have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans e1)))).2.symm
   have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
   have ni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [eσ1]; exact hni
   by_cases hns : NoTimeoutA σ1.consumedTime σ1
-  · exact J1.checkBudgetNoSendA sw1 CI1 Act1 (J1.curScOnCoreA hCs one) ni1 Cl1 (T s1 a1 σ1 J1) hag (hmb a1)
-      (hLimit a1) hex hns (fun used => hP1 s1 a1 σ1 used J1) (hctQ σ1 · e1)
-  · exact hSend s1 a1 σ1 e1 J1 CI1 Act1 Cl1 hex hns
+  · refine WP.spec_mono (J1.checkBudgetNoSendA sw1 CI1 Act1 (J1.curScOnCoreA hCs one) ni1 Cl1 (T s1 a1 σ1 J1) hag
+      (hmb a1) (hLimit a1) hex hns hA En1 (hctQ σ1 · e1)) ?_
+    rintro r ⟨τ, h, Q, -⟩
+    exact ⟨τ, h, Q⟩
+  · exact hSend s1 a1 σ1 e1 J1 En1 CI1 Act1 Cl1 hex hns
 
 end rec
 
@@ -697,8 +706,8 @@ theorem restoreConsumedFrA (H0 : YieldQueueRelA (st := st) Z m κ s σ) {sc : U6
 
 set_option maxHeartbeats 4000000 in
 /-- **`handle_yield` at the record**: the reads, `charge_budget … false` (`charge_budget_noSendFrA`; no timeout send),
-the SC's consumed time restored, then `JStage3A.of_chargeStepA`. Named premises as `JStage3A.chargeNoSendA`
-(`hP1` over the whole yield; `hctQ`, which after the yield's usual append waits for record edit #8). -/
+the SC's consumed time restored, then `JStage3A.of_chargeStepA`; A64 P1's invariants by `JStage3A.yieldP1A`. Named
+premise `hctQ` as `JStage3A.chargeNoSendA` (after the yield's usual append it waits for record edit #8). -/
 theorem JStage3A.yieldA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
@@ -709,8 +718,8 @@ theorem JStage3A.yieldA
     (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
-    (hP1 : syscall.handle_yield st ar s a ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
-      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
+    (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
+    (hrun : Fl4ProofsA64.P1.Runnable (L.mem s (stA (L.curW s))))
     (hctQ : ∀ τ, fl4HandleYield (Z := Unit) σ = ({((), τ)}, False) → ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
     syscall.handle_yield st ar s a ⦃ r => ∃ τ, fl4HandleYield (Z := Unit) σ = ({((), τ)}, False) ∧ r.2 = a ∧
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m r.1 r.2 τ ∧
@@ -721,7 +730,7 @@ theorem JStage3A.yieldA
       fl4HandleYield (Z := Unit) σ = ({((), τ)}, False) ∧ r.2 = a ∧
       YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ∧
       SchedFrameA σ τ ∧ ScChargeKeepA σ τ ∧ ChargeShapeA σ τ ∧ Clock r.2 τ.machineState ⦄) by
-    refine WP.spec_mono (WP.spec_and inner hP1) ?_
+    refine WP.spec_mono (WP.spec_and inner (J.yieldP1A hA En hrun)) ?_
     rintro ⟨s', a'⟩ ⟨⟨τ, Q', R', he, ha', Y, F, FR, KS, SH, hcl⟩, sysl, symL, bxi⟩
     dsimp only at ha' Y F hcl sysl symL bxi ⊢
     subst ha'

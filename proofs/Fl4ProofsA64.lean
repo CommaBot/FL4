@@ -1914,3 +1914,5 @@ import Fl4ProofsA64.P3.MachKeepA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 import Fl4ProofsA64.P3.Stage3KEntryArmsA
 import Fl4ProofsA64.P3.Stage3KEntryChargeA
+import Fl4ProofsA64.P3.Stage3KEntryP1A
+import Fl4ProofsA64.P3.Stage3KEntryRestartA

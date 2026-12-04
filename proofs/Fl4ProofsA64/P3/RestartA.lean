@@ -537,17 +537,18 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
 
-/-- **The caller's restart keeps `JEntA`** (module docstring; x86 `restart_rel`): FL4's restart is the caller's
-`STATE` write, the spec's `set_thread_state Restart` has the single outcome `stUpdA`, and `JEntA` holds between them,
-with `SymL`, every `OS` slot and every slot of the relation kept, and `SInvXA` carried. -/
-theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+/-- **The caller's restart keeps `JEntA`, over the two write facts** (`restartA`'s body): FL4's restart is the
+`STATE` write and the spec's has the single outcome `stUpdA`, however they are known. -/
+theorem JEntA.restartCoreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
-    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
-      L.mem s (scA (L.curW s)) ∈ Ac)
     (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64) :
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
+    (heq : sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART))
+    (hsetx : ∀ x, σ.kheap (specPtr (L.curW s)) = some (.tcb x) →
+      setThreadState (Z := Unit) (specPtr (L.curW s)) .restart σ =
+        ({((), stUpdA σ (specPtr (L.curW s)) x .restart)}, False)) :
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
@@ -567,36 +568,7 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
   obtain ⟨x, hk, hst, hscx⟩ := E.j.1.sch.tcb t htZ
   have O := E.stOffA hvc
   have sA : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
-  -- the SC
-  set w := L.mem s (scA t)
-  have hw0 : w ≠ 0#u64 := hcur.2.1
-  have hwC : w ∈ Z.C := E.j.1.rest.scMem t htZ hw0
-  have hwH : w ∈ H.scs := by rw [E.scs]; exact hwC
-  have hrm : L.rmax s w ≠ 0#u64 := (hS.act w hwH).1 hcur.2.2
-  have hmΩ : maxA w ∈ H.omega := hS.sub _ (hS.all _ hwH).2.1
-  have hma : Aligned (maxA w) := (q.omega _ hmΩ).1
-  have hmx : stA t ≠ maxA w := fun e => O.om _ (Or.inr (Or.inr (Or.inr ⟨w, hwC, Or.inr (maxA_eqA w)⟩))) e.symm
-  have heq := restart_wrA (L := L) hta hw0 hrm hcur.1 hma hmx
-  -- the spec
-  have hq : (specPtr t) ∉ σ.releaseQueue := by
-    rw [E.j.1.rest.rel]
-    intro hm
-    obtain ⟨r, hr, er⟩ := List.mem_map.1 hm
-    have e : r = t := specPtr_inj er
-    subst e
-    have hcpu : L.cpu s ∈ Z.Cs := q.cur
-    have haf := q.inR _ hcpu _ hr
-    exact ((q.released _ hct).2 (by rw [haf]; exact hr)) hcur.1
-  obtain ⟨y, n, ey, eyr⟩ := E.j.1.rest.refillMax w hwC
-  have hsch : schedulable (specPtr t) (stUpdA σ (specPtr t) x .restart) = true := by
-    refine schedulable_ofA (x := { x with tcbState := .restart }) (by simp [setObjA]) rfl
-      (sc := scRenA m w) (by show x.tcbSchedContext = _; rw [hscx]; unfold optScA; simp [hw0])
-      (stUpd_keep hk ey (fun _ h => by cases h)) ?_ hq
-    rw [eyr]
-    have e2 : L.rmax s w = L.mem s (wa w 72#u64) := by unfold LawfulStore.rmax; rw [maxA_eqA]
-    rw [e2] at hrm
-    exact Nat.pos_of_ne_zero (fun e => hrm (UScalar.eq_of_val_eq (by simpa using e)))
-  have hset := setThreadState_eqA σ (specPtr t) x hk .restart (fun _ _ => hsch)
+  have hset := hsetx x hk
   -- FL4 invariants
   have hnb := runnable_ok hrun
   have hall := sts_all (Sg := H.frame) s t sched.TS_RESTART Z.Q Z.R q hB hX hS hSg hct not_blocked_restart
@@ -651,6 +623,70 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
     rw [ey2] at hst
     rcases hrun with e1 | e1 | e1 <;> rw [e1] at hst <;>
       simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, tsCodeA] at hst
+
+/-- **The caller's restart keeps `JEntA`** (module docstring; x86 `restart_rel`): FL4's restart is the caller's
+`STATE` write, the spec's `set_thread_state Restart` has the single outcome `stUpdA`, and `JEntA` holds between them,
+with `SymL`, every `OS` slot and every slot of the relation kept, and `SInvXA` carried. -/
+theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+      L.mem s (scA (L.curW s)) ∈ Ac)
+    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
+    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64) :
+    ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+      JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie (L.wr s (stA (L.curW s)) sched.TS_RESTART) a
+        (stUpdA σ σ.curThread x .restart) m ∧
+      SymL st H Z.Cs (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      OSKeep st OS s (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      (∀ y, SlotWA Z.th y → capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) y = capAtA (L.mem s) y) ∧
+      (∀ n, SInvXA σ m n → SInvXA (stUpdA σ σ.curThread x .restart) m n) := by
+  have q := E.sq
+  obtain ⟨-, hB, hX, hSg, hS⟩ := E.sys.ent.bxi
+  set t := L.curW s with ht_def
+  have hct : t ∈ H.tcbs := q.curT
+  have hta : TcbAddr t := q.tcbs t hct
+  have htZ : t ∈ Z.T := by rw [← E.tcbs]; exact hct
+  have O := E.stOffA hvc
+  have sA : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
+  -- the SC
+  set w := L.mem s (scA t)
+  have hw0 : w ≠ 0#u64 := hcur.2.1
+  have hwC : w ∈ Z.C := E.j.1.rest.scMem t htZ hw0
+  have hwH : w ∈ H.scs := by rw [E.scs]; exact hwC
+  have hrm : L.rmax s w ≠ 0#u64 := (hS.act w hwH).1 hcur.2.2
+  have hmΩ : maxA w ∈ H.omega := hS.sub _ (hS.all _ hwH).2.1
+  have hma : Aligned (maxA w) := (q.omega _ hmΩ).1
+  have hmx : stA t ≠ maxA w := fun e => O.om _ (Or.inr (Or.inr (Or.inr ⟨w, hwC, Or.inr (maxA_eqA w)⟩))) e.symm
+  have heq := restart_wrA (L := L) hta hw0 hrm hcur.1 hma hmx
+  -- the spec
+  obtain ⟨x, hk, -, hscx⟩ := E.j.1.sch.tcb t htZ
+  have hq : (specPtr t) ∉ σ.releaseQueue := by
+    rw [E.j.1.rest.rel]
+    intro hm
+    obtain ⟨r, hr, er⟩ := List.mem_map.1 hm
+    have e : r = t := specPtr_inj er
+    subst e
+    have hcpu : L.cpu s ∈ Z.Cs := q.cur
+    have haf := q.inR _ hcpu _ hr
+    exact ((q.released _ hct).2 (by rw [haf]; exact hr)) hcur.1
+  obtain ⟨y, n, ey, eyr⟩ := E.j.1.rest.refillMax w hwC
+  have hsch : schedulable (specPtr t) (stUpdA σ (specPtr t) x .restart) = true := by
+    refine schedulable_ofA (x := { x with tcbState := .restart }) (by simp [setObjA]) rfl
+      (sc := scRenA m w)
+      (by show x.tcbSchedContext = _; rw [hscx]; unfold optScA; simp [show L.mem s (scA t) = w from rfl, hw0])
+      (stUpd_keep hk ey (fun _ h => by cases h)) ?_ hq
+    rw [eyr]
+    have e2 : L.rmax s w = L.mem s (wa w 72#u64) := by unfold LawfulStore.rmax; rw [maxA_eqA]
+    rw [e2] at hrm
+    exact Nat.pos_of_ne_zero (fun e => hrm (UScalar.eq_of_val_eq (by simpa using e)))
+  refine JEntA.restartCoreA E P Y hrun hvs hvc heq (fun x' hk' => ?_)
+  rw [hk] at hk'
+  obtain rfl := KernelObject.tcb.inj (Option.some.inj hk')
+  exact setThreadState_eqA σ (specPtr t) x hk .restart (fun _ _ => hsch)
 
 end top
 
