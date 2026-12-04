@@ -83,7 +83,7 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   bufVs : ∀ b, BufW Bf b → VsFootA Z'.Pp Z'.S1 Z'.Y (L.ksb s') b → VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b
   bufPg : ∀ b, BufW Bf b → ∀ q, SchedPageA st Z' OS' s' q → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa q o →
     SchedPageA st Z OS s q
-  bufVc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → b = wa v o → v ∈ Z.V
+  bufVc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa v o → v ∈ Z.V
   /- dead objects -/
   deadV : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ σ'.kheap (specPtr v) = σ.kheap (specPtr v)) ∨
     ∀ y, σ'.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none

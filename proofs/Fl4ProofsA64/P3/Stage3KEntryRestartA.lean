@@ -157,14 +157,12 @@ theorem JStage3A.checkBudgetRestartNoSendA
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hex : fl4GetScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False))
-    (hns : NoTimeoutA σ.consumedTime σ) (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
-    (hctQ : ∀ τ, fl4ChargeBudget (Z := Unit) σ.consumedTime false σ = ({((), τ)}, False) →
-      ∀ d p, τ.curThread ∉ τ.readyQueues d p) :
+    (hns : NoTimeoutA σ.consumedTime σ) (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s) :
     sched.check_budget_restart st ar s a ⦃ r => ∃ τ, fl4CheckBudgetRestart (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ⦄ := by
   unfold sched.check_budget_restart
-  refine WP.spec_bind (J.checkBudgetNoSendA noSwitch I Idle hcore hni clk T hag hMin hLimit hex hns hA En hctQ) ?_
+  refine WP.spec_bind (J.checkBudgetNoSendA noSwitch I Idle hcore hni clk T hag hMin hLimit hex hns hA En) ?_
   rintro ⟨r, s1, a1⟩ ⟨τ, h, ⟨Q, Rl, co, cs, J1⟩, hr, SH, CS, KS⟩
   dsimp only at h J1 hr
   subst hr
@@ -219,7 +217,7 @@ set_option maxHeartbeats 1000000 in
 `check_budget_restart`, the `hCharge` of the arms of `P3/Stage3KEntryArmsA`): the no-send branches by
 `JStage3A.checkBudgetRestartNoSendA`; the timeout send is the named premise `hSend`.
 
-Named premises as `kentryChargeIrqA`: [J] `hSend`, `T`, `hctQ`, `hni`; [P] `hA`, `hCs`, `one`, `hag`, `hmb`,
+Named premises as `kentryChargeIrqA`: [J] `hSend`, `T`, `hni`; [P] `hA`, `hCs`, `one`, `hag`, `hmb`,
 `hLimit`. -/
 theorem kentryChargeRestartA {AR' : A → HwRootA → Prop} {Clock : A → MachineState → Prop}
     (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
@@ -229,9 +227,6 @@ theorem kentryChargeRestartA {AR' : A → HwRootA → Prop} {Clock : A → Machi
     (T : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s1 σ1)
     (hA : P0.ArchTotal ar)
-    (hctQ : ∀ σ1 τ, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
-      fl4ChargeBudget (Z := Unit) σ1.consumedTime false σ1 = ({((), τ)}, False) →
-      ∀ d p, τ.curThread ∉ τ.readyQueues d p)
     (hSend : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
@@ -250,7 +245,7 @@ theorem kentryChargeRestartA {AR' : A → HwRootA → Prop} {Clock : A → Machi
   have ni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [eσ1]; exact hni
   by_cases hns : NoTimeoutA σ1.consumedTime σ1
   · exact J1.checkBudgetRestartNoSendA sw1 CI1 Act1 (J1.curScOnCoreA hCs one) ni1 Cl1 (T s1 a1 σ1 J1) hag (hmb a1)
-      (hLimit a1) hex hns hA En1 (hctQ σ1 · e1)
+      (hLimit a1) hex hns hA En1
   · exact hSend s1 a1 σ1 e1 J1 En1 CI1 Act1 Cl1 hex hns
 
 end rec

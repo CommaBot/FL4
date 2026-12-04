@@ -23,6 +23,7 @@ No named premise. No existing statement changed. New file (spec only).
 import Fl4Proofs.P3.SpecPerfCur
 import Fl4Proofs.P3.VmDelFinSpec
 import Fl4Proofs.P3.DelVF
+import Fl4Proofs.P3.SpecInvFbK
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3.Vs
@@ -176,6 +177,24 @@ theorem perfCurKeepVF (onCore remoteCur : ObjRef → Bool) (blk call don : Bool)
           dke_returnOk _)
       case invokeTCB i => exact DKE.ctK (dke_invokeTcbVF i)
       case invokeCNode i => exact DKE.ctK (dke_bind (dke_invokeCnodeVF i) fun _ => dke_returnOk _)
+      case invokeArchObject i =>
+        cases i with
+        | frameBatch b =>
+          apply DKE.ctK (dke_liftE ?_)
+          intro s y hy
+          have entry (w : Data × Data × Data) : SInv.IKE (fun t => schedF t = schedF s)
+              (fbEntryWith (Z := Unit) capDeleteVF b w) :=
+            SInv.ik_fbEntryWith b w
+              (fun _ t ht x hx => (dk_fbEntry b w t x hx).trans ht)
+              (fun t ht x hx => (dk_lookupTargetSlot' _ _ _ t x hx).trans ht)
+              (fun sl t ht x hx => (dk_getCap sl t x hx).trans ht)
+              (fun sl dev p R mt sz m => SInv.ik_fbDeferDelete b sl dev p R mt sz m
+                (fun va t ht x hx => (dk_unmapPageUnflushed sz b.vspace va p t x hx).trans ht)
+                (fun t ht x hx => (dk_setCap _ sl t x hx).trans ht))
+              (fun sl t ht x hx => (dk_capDeleteVF sl t x hx).trans ht)
+          exact SInv.ik_performFrameBatchWith entry
+            (fun t ht x hx => (dk_flushAll b.vspace b.asid t x hx).trans ht) s rfl y hy
+        | _ => exact fun σ x hx => perfCurKeep blk call don _ σ x hx
       all_goals exact fun σ x hx => perfCurKeep blk call don _ σ x hx
     | vcpu i => exact DKE.ctK (dke_liftE (dk_performVcpuInvocationF i))
     | ept i => exact DKE.ctK (dke_liftE (dk_bind (dk_performEptInvocation i) fun _ => dk_pure _))

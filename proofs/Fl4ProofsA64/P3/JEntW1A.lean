@@ -507,7 +507,7 @@ theorem w1_sinvXA : SInvXA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
     · cases e
   idleSc := ⟨_, _, _, w1KA_idle hL P hL.nc0, by rw [bootRen0 hL]; rfl, w1KA_sc0 hL, rfl⟩
   curSc := ⟨_, _, w1KA_sc0 hL⟩
-  ctQ _ _ h := by cases h
+  ctQ _ _ _ h := by cases h
   idleQ _ _ _ _ h := by cases h
   rq _ _ _ h := by cases h
   rls _ h := by cases h

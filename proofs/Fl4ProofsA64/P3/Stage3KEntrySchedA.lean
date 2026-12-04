@@ -553,7 +553,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         onlyIdle := fun t x h => J1.sinv.onlyIdle t x (tB t x h)
         idleSc := ?_
         curSc := ?_
-        ctQ := ctQ
+        ctQ := fun _ => ctQ
         idleQ := idleQ
         rq := run3.1
         rls := fun t ht => let ⟨x, h, _⟩ := run3.2 t ht; ⟨x, h⟩
@@ -685,7 +685,7 @@ theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   refine WP.spec_mono (reachedResultA T) ?_
   rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1, X1⟩, hf, tail, H3, F, SF, hcur⟩
   obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
-  have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 (fun _ => J1.sinv.ctQ) run tail H3
+  have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 J1.sinv.ctQ run tail H3
     ⟨F.wr, F.keep, F.sz⟩ SF hcur har
   exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, X1, hf, tail,
     fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩

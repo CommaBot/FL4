@@ -315,7 +315,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         curSc := by
           obtain ⟨y, k, h⟩ := S.curSc
           exact ⟨y, k, by rw [cs]; exact kS _ _ _ h⟩
-        ctQ := fun d p => by rw [ct, rq]; exact S.ctQ d p
+        ctQ := fun ha d p => by rw [ct, rq]; exact S.ctQ (act.symm.trans ha) d p
         idleQ := fun d p c hcn => by rw [rq]; exact S.idleQ d p c hcn
         rq := fun d p t h => by
           rw [rq] at h
