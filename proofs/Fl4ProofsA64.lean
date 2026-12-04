@@ -1921,4 +1921,5 @@ import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.Stage3ReplyOneA
 import Fl4ProofsA64.P3.Stage3ReplyMidA
 import Fl4ProofsA64.P3.Stage3ScConsumedA
+import Fl4ProofsA64.P3.Stage3TcbFlagsA
 import Fl4ProofsA64.P3.Stage3TcbResumeNoopA

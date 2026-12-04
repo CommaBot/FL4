@@ -2,13 +2,14 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 3): **the TCB dispatch group** (`Stage3DispBaseA`): UnbindNotification on a bound
 thread (`JSyscallA.unbindNtfnA`), SetMCPriority (`JSyscallA.setMcpA`), BindNotification (`JSyscallA.bindNtfnA`),
 SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPacKeysA`), Resume of a runnable
-thread (`JSyscallA.resumeRunnableA`), WriteFPU (`JSyscallA.writeFpuA`).
+thread (`JSyscallA.resumeRunnableA`), WriteFPU (`JSyscallA.writeFpuA`), SetFlags (`JSyscallA.setFlagsA`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hmb`, `hmax`, `htu`; [P] SetPACKeys' `hprobe`,
 `hsupported`, `hepoch`, `hk` (`TcbArchKeepsA`), `hbuf`; WriteFPU's [P] `hflush`, `hsan`, `hrel`,
-`hk`, [S] `howner` (known gap: the FPU owner hand-over is not lifted); [S] `h1` (`numNodes = 1`, the remote
+`hk`, [S] `howner` (known gap: the FPU owner hand-over is not lifted); SetFlags' [J] `hfl` (the flags word; missing
+record fact), [P] `hX`, `hrel`, `hk`, [S] `howner`; [S] `h1` (`numNodes = 1`, the remote
 stall).
 New module.
 -/
@@ -20,6 +21,7 @@ import Fl4ProofsA64.P3.Stage3TcbTlsA
 import Fl4ProofsA64.P3.Stage3TcbPacA
 import Fl4ProofsA64.P3.Stage3TcbResumeNoopA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
+import Fl4ProofsA64.P3.Stage3TcbFlagsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -151,6 +153,29 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok [], σ') ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false
             (core.num.U64.wrapping_add ptr offset).bv)).run σ1).1)
 
+  | setFlags
+      {slot lbl len buf t clear set : U64} {a' : A} {blk call don : Bool}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) (hX : StoreExt st)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetFlags) (hlen : ¬ len < 2#u64)
+      (hclear : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok clear)
+      (hset : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok set)
+      (hfl : ∀ y, σ.kheap (specPtr t) = some (.tcb y) → wordToTcbFlags (L.mem s (tTflA t)).bv = y.tcbFlags)
+      (hrel : (if (fl4TcbFlagsWord (L.mem s (tTflA t)).bv clear.bv set.bv &&& 1 ≠ 0) then ar.fpu_release a t
+        else ok a) = ok a')
+      (hk : TcbArchKeepsA ar AR)
+      (howner : fl4TcbFlagsWord (L.mem s (tTflA t)).bv clear.bv set.bv &&& 1 ≠ 0 →
+        σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) :
+      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+        (fun σ3 => ∃ xc σ1 σ2 d, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok d, σ2) ∈ ((invokeFl4Tcb (.setFlags (specPtr t) clear.bv set.bv)).run σ1).1 ∧
+          ((), σ3) ∈ ((do
+            Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
+            Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -198,6 +223,10 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       J.writeFpuA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan
         hrel hk howner hfs
     exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+  | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
+    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hspec, hrun, hdec, -, Q, Rl, J2⟩ :=
+      J.setFlagsA hA hM hPl hfm hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner
+    exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hspec, hrun⟩, A64RelS3.ofJ J2⟩
 
 end
 
