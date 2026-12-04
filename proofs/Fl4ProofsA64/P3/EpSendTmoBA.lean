@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 2b): **the timeout fault send of the current thread after the charge head**
 (`SchedSRB … t`: `released_ipc_queues` at every TCB but the sender, whose SC is exhausted).
 
-`send_ipc_recv_tmoA`'s twin from `SchedSRB` instead of `SchedSRA` (lead ruling, option A):
+The send of a timeout fault of a sender with an SC (`EpFaultXferA.FaultOKA` excludes it: the transfer also writes
+the sender's SC, `update_consumed`), from `SchedSRB` (lead ruling, option A):
 
 * `RdExA.stepA`, `SchedSRB.blockExA`: `RdA.step` / `SchedSRA.block` for the relation excepting `p`; blocking `p`
   itself (a state outside `inClassR`) closes back to `SchedSRA`.
@@ -11,12 +12,16 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2b): **the timeout fault send of the current t
   `SchedFootE0A`, `TimeoutScOpA`).
 * `set_thread_state_blockBA` (the `Inactive` branch) and `reply_push_noDonate_BA` (the push branch): the sender
   blocked, from `SRBtA` to `IpcSchedRelA`.
-* **`send_ipc_recv_tmoBA`**: `send_ipc_recv_tmoA` from `SchedSRB … t`, with the write set `TmoFpA` (`SendFpA` and the
+* **`send_ipc_recv_tmoBA`**: the send to a waiting receiver (reply push or `Inactive`), with the write set `TmoFpA` (`SendFpA` and the
   sender's reply word: no donation, so of the reply object only its thread word).
 
 Named premises: [P] `hmax`, `htu` (as `ipcSchedOpsA`). New module.
 -/
-import Fl4ProofsA64.P3.EpSendTmoA
+import Fl4ProofsA64.P3.EpFaultTmoA
+import Fl4ProofsA64.P3.EpReplyPushA
+import Fl4ProofsA64.P3.IpcScSendPushA
+import Fl4ProofsA64.P3.IpcScEndpointPushSpecA
+import Fl4ProofsA64.P3.IpcScEndpointPushProgramA
 import Fl4ProofsA64.P3.ScCancelYieldBA
 import Fl4ProofsA64.P3.TcbRestartTailA
 import Fl4ProofsA64.P3.SpecDetA
@@ -215,7 +220,7 @@ theorem set_thread_state_blockBA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EP
   exact ⟨hR1.frame PE hf (KView.stsAct' _ _), hS,
     (WritesIn.trans (st := st) hw1 hw).mono fun b h => h.imp id (F.back (ssz_updK_tcb σ _ _) hw1.1)⟩
 
-/-- `reply_push_noDonate_fpA` of the excepted thread `t`: the reply linked, `t` blocked on it, from `SRBtA … t` to
+/-- The non-donating `reply_push` of the excepted thread `t`: the reply linked, `t` blocked on it, from `SRBtA … t` to
 `IpcSchedRelA`. -/
 theorem reply_push_noDonate_BA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf) (s : S) (a : A)
     (σ : State Unit) (hR : EpStateRel Z.T E R Bf (L.mem s) σ) {t d r : U64} (hSR : SRBtA st Z m κ t s σ)
@@ -346,10 +351,11 @@ def TmoFpA (σ : State Unit) (s : S) (t e d b : U64) : Prop :=
   SendFpA st Z.T R Bf (fun σ s => MWrA (st := st) Z m σ s) σ s t e d True b ∨ b = tReplyA t
 
 set_option maxHeartbeats 1000000 in
-/-- **`send_ipc_recv_tmoA` from `SchedSRB … t`** (module docstring): the timeout fault sender `t` is excepted from
+/-- **The timeout fault send to a waiting receiver, from `SchedSRB … t`** (module docstring): the timeout fault sender `t` is excepted from
 `released_ipc_queues` until it blocks (reply push or `Inactive`).
 
-Case selectors as `send_ipc_recv_tmoA`; [P] `hmax`, `htu`. -/
+Case selectors: `hf` / `hsc0` (a timeout fault and an SC), `hni` (the SC is not an idle SC), `hon` (the receiver is
+on the current core). [P] `hmax`, `htu`. -/
 theorem send_ipc_recv_tmoBA {s : S} {σ : State Unit} (a : A)
     (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)

@@ -1,6 +1,8 @@
+import Fl4ProofsA64.P3.Stage3FaultSetA
+import Fl4ProofsA64.P3.Stage3FaultSpecA
+import Fl4ProofsA64.P3.Stage3FaultArmA
 import Fl4ProofsA64.P3.Stage3TimeoutSendBA
 import Fl4ProofsA64.P3.EpSendTmoBA
-import Fl4ProofsA64.P3.EpSendTmoA
 import Fl4ProofsA64.P3.Stage3SendDonateKeepA
 import Fl4ProofsA64.P3.Stage3SendDonateArmA
 import Fl4ProofsA64.P3.Stage3SendFaultSpecA
@@ -536,8 +538,6 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.replyPushNoDon_fia
 #print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_any_tkA
 #print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_schedValidFA
-#print axioms Fl4ProofsA64.P3.Endp.reply_push_noDonate_fpA
-#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_tmoA
 #print axioms Fl4ProofsA64.P3.Endp.do_fault_transfer_timeoutScA
 #print axioms Fl4ProofsA64.P3.Endp.SchedOpsEA.to0
 #print axioms Fl4ProofsA64.P3.Endp.SchedFootEA.to0
@@ -561,3 +561,33 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.slot_not_faultA
 #print axioms Fl4ProofsA64.P3.fl4HandleTimeout_sendA
 #print axioms Fl4ProofsA64.P3.handle_timeout_recvBA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepFix.ofRpPost
+#print axioms Fl4ProofsA64.P3.setUserFault_exactA
+#print axioms Fl4ProofsA64.P3.setVmFault_exactA
+#print axioms Fl4ProofsA64.P3.usrFault_userA
+#print axioms Fl4ProofsA64.P3.usrFault_vmA
+#print axioms Fl4ProofsA64.P3.faultWords_wrG
+#print axioms Fl4ProofsA64.P3.SchedSRA.setUsrFaultA
+#print axioms Fl4ProofsA64.P3.EpStateRel.setUsrFaultA
+#print axioms Fl4ProofsA64.P3.J7A.of_rpPostA
+#print axioms Fl4ProofsA64.P3.faultExtraA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultSlotA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultPlaceA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultRpA
+#print axioms Fl4ProofsA64.P3.JSyscallA.of_setFaultA
+#print axioms Fl4ProofsA64.P3.Sched.handleFault_sendA
+#print axioms Fl4ProofsA64.P3.Sched.handleFault_nullA
+#print axioms Fl4ProofsA64.P3.Sched.doIpcTransfer_fault_rfA
+#print axioms Fl4ProofsA64.P3.Sched.faultTailStA
+#print axioms Fl4ProofsA64.P3.Sched.relIfBoundSc_donPushFA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_faultA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_faultBlockA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_recv_faultPushA
+#print axioms Fl4ProofsA64.P3.faultSlot_progA
+#print axioms Fl4ProofsA64.P3.handle_fault_sendProgA
+#print axioms Fl4ProofsA64.P3.handle_fault_nullProgA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultRecvA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultDonateA
+#print axioms Fl4ProofsA64.P3.JSyscallA.faultNullA
+#print axioms Fl4ProofsA64.P3.Sched.faultBlockStA
+#print axioms Fl4ProofsA64.P3.Sched.faultPushStA
