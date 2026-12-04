@@ -4,11 +4,12 @@ VCPU finaliser hook discharged (`Vcpu.vcpuHookA`, through `DelS4A.ofHookA`).
 
 * **`JSyscallA.delHypsTopA`**: `DelHypsA` at a syscall entry's own state.
 * **`JSyscallA.cnodeDeleteAsmA`** / **`JSyscallA.cnodeRevokeAsmA`**: the twin tops from the syscall record, the
-  platform premises and the decode-site facts.
+  platform premises and the run's slot / decode facts.
 
 Named premises: `DelPlatA` ([P]; `numNodes1` / `numDomains1` [S]), `ArchPlat` [P], `hCl` [P] (the clock relation at
-entry), `hCs` [S]; [J] decode-site facts: those of `JSyscallA.cnodeDeleteA` / `cnodeRevokeA`; `PlainStore` (the Frame
-hook). New module.
+entry), `hCs` [S]; run facts: the invoked slot and extra slots (`hsl`, `hcov`, `hext`, `hSC`) and the decode data.
+The entry-state facts (tree, slot set, `DelSiteA`, canonical slots, VSpace / VCPU words apart from the caller's state)
+come from the record. `PlainStore` (the Frame hook). New module.
 -/
 import Fl4ProofsA64.P3.VcpuDelFinHookA
 
@@ -56,11 +57,6 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
-    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
@@ -72,9 +68,10 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
     CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) :=
-  JSyscallA.cnodeDeleteA s a σ m P.total hPl J hsl hcov hext hSC hvs hvc hT hsub hnul site hCan
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
+  JSyscallA.cnodeDeleteA s a σ m P.total hPl J hsl hcov hext hSC RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA J.delCanA
     (J.delHypsTopA hPl P hCs)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hCl x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext hCl x hkx)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 set_option maxHeartbeats 4000000 in
@@ -85,11 +82,6 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ core.num.U64.wrapping_add v 24#u64)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
-    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (site : DelSiteA st Z.th OS s σ Z.G.chains)
-    (hCan : ∀ x ∈ OS, obj.sext48 x = ok x)
     (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
@@ -101,10 +93,11 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
     CnodeDelOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) :=
-  JSyscallA.cnodeRevokeA s a σ m P.total hPl J hsl hcov hext hSC hvs hvc hT hsub hnul site hCan
+  have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
+  JSyscallA.cnodeRevokeA s a σ m P.total hPl J hsl hcov hext hSC RS.vs RS.vc J.delTreeA J.j5.2.1 J.j5.2.2 J.delSiteA J.delCanA
     (J.delHypsTopA hPl P hCs)
     (fun _ _ _ _ _ hW => hW.1.2.1.2.1)
-    (fun x hkx => J.delRestartWA hPl hsl hcov hext hT hCl x hkx)
+    (fun x hkx => J.delRestartWA hPl hsl hcov hext hCl x hkx)
     lbl slbl hlbl hl length buf args hlen hargs cap ac hca hcv hcap excaps hdec
 
 end

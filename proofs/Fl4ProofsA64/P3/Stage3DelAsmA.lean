@@ -259,18 +259,38 @@ theorem delHypsA_topA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR
       empty := emptyHyp_topA F
       wx := delWx_topA }
 
+/-! ### The deletion's entry-state facts, from the record (§97) -/
+
+/-- The CDT tree over the `OS` slots: the record's tree over the typed slots, grown by null words. -/
+theorem JSyscallA.delTreeA {J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    TreeA st OS Z.G.chains Z.G.par s :=
+  J.j.1.cdt.tree.grow J.j5.2.1 fun y hy hn => J.j5.2.2 y hy hn
+
+/-- The deletion's decode-site record (`DelSiteA`). -/
+theorem JSyscallA.delSiteA {J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    DelSiteA st Z.th OS s σ Z.G.chains :=
+  ⟨J.finCov, J.frBase, ⟨J.j5.1.2.1.one, J.j5.1.2.1.chunk⟩, J.zwf⟩
+
+/-- Every `OS` slot is a canonical address. -/
+theorem JSyscallA.delCanA {J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    ∀ x ∈ OS, obj.sext48 x = ok x :=
+  fun _ hx => OSOK.canon J.sys.ent.os J.toJStage3A.winOK hx
+
 /-- **`DelWTopA` at the caller's restarted state** (the twin tops' `hXr`). -/
 theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hCl : Clock a σ.machineState)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hCl : Clock a σ.machineState)
     (x : Fl4SpecA64.Tcb) (hkx : σ.kheap σ.curThread = some (.tcb x)) :
     DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s
       (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x .restart) Z.G := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
+  have hT : TreeA st OS Z.G.chains Z.G.par s := J.delTreeA
   have hPar : ParentAdjA st Z.G.chains Z.G.par s := J.j5.1.1.parentAdj
   have hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   obtain ⟨x', hkx', -, -, J', -, hOK, -⟩ := J.toJStage3A.of_restartCurA (J.toJStage3A.sysPlace hext hsl hcov)

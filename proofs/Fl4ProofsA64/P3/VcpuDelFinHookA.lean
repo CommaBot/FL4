@@ -1,12 +1,10 @@
 /-
-P3 (AArch64, S4 VCPU delete-hooks plug-in): **the VCPU finaliser hook (`FinHookKA .vcpu`) and the full
-`DelS4A` plug-in record** for `Stage3DelAsmA` (built against `par/a64-delhooks` `ba9ddb574`).
+P3 (AArch64, S4 VCPU delete-hooks plug-in): **the VCPU finaliser hook (`FinHookKA .vcpu`)**, the `vcpuHook`
+field of `Stage3DelAsmA`'s `DelS4A` (built against `par/a64-delhooks` `ba9ddb574`).
 
 * **`vcpuHookA`**: `FinHookKA st .vcpu ar Z.th OS fl4FinaliseCap (DelWTopA …) (DelWxTopA …)
   (DelRdXA … (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st)`, discharging `vc ≠ 0#u64` directly from
   `Std6A.heapWin` (`layout.PPTR_BASE.val ≤ vc.val`).
-* **`delS4A`**: packages `vcpuHookA`, `vcpu_detach_stage3TA`, `dissociate_comm_tcb_finA`, and
-  `endRun_keep_boundA` into `DelS4A` verbatim.
 
 Named premises: `DelPlatA` ([P] + `numNodes1` [S]) and `hCs` (`∀ c ∈ Z.Cs, c.val < numNodes`). New module.
 -/
@@ -266,20 +264,6 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
       fun _ => ⟨⟨hRd, rdThA_of_ne fun _ h => by rw [hc'] at h; cases h⟩,
         m, J'.j7.pinUnreadA (by rw [hc']; exact unread)⟩,
       fun _ _ _ h => by cases h⟩
-
-/-- **The complete S4 VCPU plug-in record (`DelS4A`)** for `Stage3DelAsmA.delHypsA_topA` /
-`cnodeDeleteAsmA` / `cnodeRevokeAsmA`. -/
-theorem delS4A {ipa : U64} (s0 : S)
-    (P : DelPlatA st ar AR Clock)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) :
-    DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ipa Clock s0 where
-  vcpuHook := vcpuHookA s0 P hCs
-  detach := fun J hSV hSnap hS1 hS2 hVb hRb hVcOS hFrOff hUFr hBf hCl hClVm hClFl hClFlS hClFr
-      hPA hAK hVR hCs' h1 _ ht =>
-    vcpu_detach_stage3TA J hSV hSnap hS1 hS2 hVb hRb hVcOS hFrOff hUFr hBf hCl hClVm hClFl hClFlS
-      hClFr hPA hAK hVR hCs' h1 ht
-  comm := fun _ _ _ _ _ h1 h2 h3 h4 => fl4Dissociate_comm_tcbFinA h1 h2 h3 h4
-  keepB := fun _ _ _ _ _ _ h1 h2 h3 h4 h5 => fl4VcpuEndRun_keeps_bindA h1 h2 h3 h4 h5
 
 end
 
