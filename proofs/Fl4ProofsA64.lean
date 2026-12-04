@@ -1799,3 +1799,6 @@ import Fl4ProofsA64.P3.UtApRec6A
 import Fl4ProofsA64.P3.UtVcTrA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.Stage3SendNoblockA
+import Fl4ProofsA64.P3.Stage3ReplyDetachedA
+import Fl4ProofsA64.P3.Stage3RqDomPrioA
