@@ -11,7 +11,8 @@ sender, without a reply object to push, becomes `Inactive` and no switch target.
 * **`JSyscallA.recvSendA`**: `HRecvPostA`.
 
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps (`hsnd`; a call or
-a non-call sender); `can_reply = false`; no bound notification; `numNodes = 1`.
+a non-call sender); `can_reply = false`; no bound notification, or one that is not active and (when blocking) whose SC is not the
+receiver's (`BndOKA`); `numNodes = 1`.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvBlockA
@@ -159,7 +160,7 @@ theorem JSyscallA.recvSendA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
-    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbBoundNotification = none)
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
     (hsnd : ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → y.tcbFault = none ∧ ∀ e' dd,
       y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
         ipcBufOfA false y = none ∨
@@ -171,8 +172,7 @@ theorem JSyscallA.recvSendA
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
   obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
-  have hb := hbn xt hkc
-  have hbound : L.mem s (tBoundA t) = 0#u64 := optRef_none (r.bound.symm.trans hb)
+  have hbnd := hbn xt hkc
   have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
   have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := by
@@ -253,11 +253,16 @@ theorem JSyscallA.recvSendA
     rw [if_neg (by rw [ep_state_vals.1]; decide), if_neg (by rw [ep_state_vals.2.2]; decide)]
     rw [eb]
     exact (WP.spec_ok _).2 rfl
-  have hra : ReplyArgA Rp (L.mem s) .Null .nullCap 0#u64 := Or.inl ⟨rfl, rfl, rfl⟩
   have hipc : endpoint.receive_ipc st ar s a2 t (.Endpoint p badge send true grant grantReply) blk .Null =
       ok (s2, a2) := by
-    obtain ⟨q', hq', e⟩ := spec_existsA (receive_ipc_preA (st := st) (ar := ar) s a2 t p badge send true grant
-      grantReply blk .Null .nullCap 0#u64 hra hbound hdisp)
+    have h : endpoint.receive_ipc st ar s a2 t (.Endpoint p badge send true grant grantReply) blk .Null ⦃ q =>
+        q = (s2, a2) ⦄ := by
+      rw [receive_ipc_eqA]
+      refine WP.spec_bind (take_reply_plainA (R := Rp) (rc' := .nullCap)
+        (Or.inl ⟨rfl, rfl, rfl⟩ : ReplyCapA Rp .Null .nullCap 0#u64) (fun _ h => by cases h)) ?_
+      rintro q rfl
+      exact rcv_body_dispFlA J.ntfn J.ep htZ hkt hbnd hdisp
+    obtain ⟨q', hq', e⟩ := spec_existsA h
     rw [hq', e]
   have hfl : syscall.handle_recv st ar s a2 blk false = ok (s2, a2) := by
     unfold syscall.handle_recv
@@ -272,10 +277,10 @@ theorem JSyscallA.recvSendA
     rw [← r.regs cap_register, regIdxA_capA]; rfl
   have hrecv : ((), σ2) ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint p badge send true grant grantReply)) blk .nullCap σ).1 := by
-    obtain ⟨hsr, -⟩ := replyArg_specA J.iplaced.e J.ep hra
     rw [show absCapA (.Endpoint p badge send true grant grantReply) =
       .endpointCap (specPtr p) badge.bv (rightsOfA send true grant grantReply) from rfl,
-      receiveIpc_sendA _ _ blk hsr hkt hb hk]
+      receiveIpc_bodyA _ _ blk (Or.inl ⟨rfl, optRef_zero⟩ : SpecReplyPlainA σ (specPtr t) .nullCap (optRef 0#u64)),
+      bndOK_specA hkt hk J.ntfn hbnd (optRef 0#u64)]
     exact hmem
   have hmemH : ((), σ2) ∈ (handleRecv (Z := Unit) blk false σ).1 := by
     have capRead : NonDet.liftM dataToCptr (asUser (Z := Unit) (specPtr t) (getRegister cap_register)) σ =

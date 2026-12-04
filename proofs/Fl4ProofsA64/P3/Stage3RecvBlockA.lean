@@ -8,7 +8,8 @@ inserted by priority into the endpoint's queue (`blkRecvA`). P1's facts come fro
 
 Every spec datum is pinned by the lookup equation, the invoked slot's cap and the spec heap at the entry state.
 
-[S] the endpoint's state (idle or `RecvEP`); `can_reply = false`; no bound notification; `numNodes = 1`.
+[S] the endpoint's state (idle or `RecvEP`); `can_reply = false`; no bound notification, or one that is not active and
+whose SC is not the receiver's (`BndOKA`: `maybe_return_sc` is a no-op); `numNodes = 1`.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SendBlkA
@@ -141,7 +142,7 @@ theorem JSyscallA.recvBlockA
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
-    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbBoundNotification = none) :
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y true) :
     HRecvPostA st AR ar hPl.ipa s a m true false σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = blkRecvA σ σ.curThread (specPtr p) x y) := by
@@ -150,8 +151,7 @@ theorem JSyscallA.recvBlockA
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
   obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
-  have hb := hbn xt hkc
-  have hbound : L.mem s (tBoundA t) = 0#u64 := optRef_none (r.bound.symm.trans hb)
+  have hbnd := hbn xt hkc
   have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
   have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
   have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := by
@@ -238,11 +238,16 @@ theorem JSyscallA.recvBlockA
       rw [if_neg (by rw [ep_state_vals.1]; decide), if_pos ep_state_vals.2.2.symm]
       exact hwait
     | sendEP q => simp [CanBlockA] at hcb
-  have hra : ReplyArgA Rp (L.mem s) .Null .nullCap 0#u64 := Or.inl ⟨rfl, rfl, rfl⟩
   have hipc : endpoint.receive_ipc st ar s a t (.Endpoint p badge send true grant grantReply) true .Null =
       ok (s2, a) := by
-    obtain ⟨q, hq', e⟩ := spec_existsA (receive_ipc_preA (st := st) (ar := ar) s a t p badge send true grant
-      grantReply true .Null .nullCap 0#u64 hra hbound hdisp)
+    have h : endpoint.receive_ipc st ar s a t (.Endpoint p badge send true grant grantReply) true .Null ⦃ q =>
+        q = (s2, a) ⦄ := by
+      rw [receive_ipc_eqA]
+      refine WP.spec_bind (take_reply_plainA (R := Rp) (rc' := .nullCap)
+        (Or.inl ⟨rfl, rfl, rfl⟩ : ReplyCapA Rp .Null .nullCap 0#u64) (fun _ h => by cases h)) ?_
+      rintro q rfl
+      exact rcv_body_dispFlA J.ntfn J.ep htZ hkt hbnd hdisp
+    obtain ⟨q, hq', e⟩ := spec_existsA h
     rw [hq', e]
   have hfl : syscall.handle_recv st ar s a true false = ok (s2, a) := by
     unfold syscall.handle_recv
@@ -257,10 +262,10 @@ theorem JSyscallA.recvBlockA
     rw [← r.regs cap_register, regIdxA_capA]; rfl
   have hrecv : ((), σ') ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint p badge send true grant grantReply)) true .nullCap σ).1 := by
-    obtain ⟨hsr, -⟩ := replyArg_specA J.iplaced.e J.ep hra
     rw [show absCapA (.Endpoint p badge send true grant grantReply) =
       .endpointCap (specPtr p) badge.bv (rightsOfA send true grant grantReply) from rfl,
-      receiveIpc_waitA _ _ true hsr hkt hb hk hcb, optRef_zero, blkRecv_specA hk hkt htq hcb hmq, hσ']
+      receiveIpc_bodyA _ _ true (Or.inl ⟨rfl, rfl⟩ : SpecReplyPlainA σ (specPtr t) .nullCap none),
+      bndOK_specA hkt hk J.ntfn hbnd none, specDisp_waitA hcb, blkRecv_specA hk hkt htq hcb hmq, hσ']
     exact Set.mem_singleton _
   have hmem : ((), σ') ∈ (handleRecv (Z := Unit) true false σ).1 := by
     have capRead : NonDet.liftM dataToCptr (asUser (Z := Unit) (specPtr t) (getRegister cap_register)) σ =

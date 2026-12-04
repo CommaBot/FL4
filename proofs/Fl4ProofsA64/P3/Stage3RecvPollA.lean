@@ -10,7 +10,7 @@ badge register (0); the spec is `do_nbrecv_failed_transfer`.
 
 Every spec datum is pinned by the lookup equations and the spec heap at the entry state.
 
-[S] the caller has no bound notification (endpoint arm); the reply object (if any) is unlinked.
+[S] the caller has no bound notification, or one that is not active (`BndOKA`; endpoint arm); the reply object (if any) is unlinked.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SendRecvArmA
@@ -19,6 +19,7 @@ import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.OuterEntryA
 import Fl4ProofsA64.P3.EpRecvTopA
+import Fl4ProofsA64.P3.EpRecvBndA
 import Fl4ProofsA64.P3.NtfnRecvA
 import Fl4ProofsA64.P3.Stage3WakeInvA
 open Aeneas Aeneas.Std Result
@@ -296,7 +297,7 @@ theorem JSyscallA.nbRecvIdleA
       ok (.Ok (.Endpoint p badge send true grant grantReply)))
     (hrp : RecvReplyPinA (st := st) s (L.curW s) Rp canReply rc)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
-    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbBoundNotification = none) :
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
     HRecvPostA st AR ar hPl.ipa s a m false canReply σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = updK σ σ.curThread (.tcb (setReg y badge_register 0))) := by
@@ -305,8 +306,7 @@ theorem JSyscallA.nbRecvIdleA
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
   obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
-  have hb := hbn xt hkc
-  have hbound : L.mem s (tBoundA t) = 0#u64 := optRef_none (r.bound.symm.trans hb)
+  have hbnd := hbn xt hkc
   have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
   set s' := L.wr s (Endp.regA t layout.reg.BADGE) 0#u64 with hs'
   set σ' := updK σ (specPtr t) (.tcb (setReg xt badge_register 0)) with hσ'
@@ -343,8 +343,21 @@ theorem JSyscallA.nbRecvIdleA
     | sendEP q => simp [CanBlockA] at hcb
   have hipc : endpoint.receive_ipc st ar s a t (.Endpoint p badge send true grant grantReply) false rc =
       ok (s', a) := by
-    obtain ⟨q, hq, e⟩ := spec_existsA (receive_ipc_preA (st := st) (ar := ar) s a t p badge send true grant
-      grantReply false rc rc' rv hra hbound hdisp)
+    have hrcA : ReplyCapA Rp rc rc' rv := by
+      rcases hra with h | ⟨b', r', h1, h2, h3, -⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨b', r', h1, h2, h3⟩
+    have hpl : ∀ b, rc = .Reply rv b → L.mem s (Endp.rTcbA rv) = 0#u64 ∨ L.mem s (Endp.rTcbA rv) = t := by
+      rcases hra with ⟨h, -, -⟩ | ⟨b', r', h1, h2, h3, h4⟩
+      · intro b hb; rw [h] at hb; cases hb
+      · intro b _; exact Or.inl h4
+    have h : endpoint.receive_ipc st ar s a t (.Endpoint p badge send true grant grantReply) false rc ⦃ q =>
+        q = (s', a) ⦄ := by
+      rw [receive_ipc_eqA]
+      refine WP.spec_bind (take_reply_plainA (R := Rp) hrcA hpl) ?_
+      rintro q rfl
+      exact rcv_body_dispFlA J.ntfn J.ep htZ hkt hbnd hdisp
+    obtain ⟨q, hq, e⟩ := spec_existsA h
     rw [hq, e]
   -- FL4: `handle_recv`
   have hfl : syscall.handle_recv st ar s a false canReply = ok (s', a) := by
@@ -379,9 +392,13 @@ theorem JSyscallA.nbRecvIdleA
   have hspec : ((), σ') ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint p badge send true grant grantReply)) false (absCapA rc) σ).1 := by
     obtain ⟨hsr, -⟩ := replyArg_specA J.iplaced.e J.ep hra
+    have hsr' : SpecReplyPlainA σ (specPtr t) rc' (optRef rv) := by
+      rcases hsr with h | ⟨r1, rr, xr, h1, h2, h3, h4⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨r1, rr, xr, h1, h2, h3, Or.inl h4⟩
     rw [← hrc', show absCapA (.Endpoint p badge send true grant grantReply) =
       .endpointCap (specPtr p) badge.bv (rightsOfA send true grant grantReply) from rfl,
-      receiveIpc_waitA _ _ false hsr hkt hb hk hcb]
+      receiveIpc_bodyA _ _ false hsr', bndOK_specA hkt hk J.ntfn hbnd (optRef rv), specDisp_waitA hcb]
     unfold receiveIpcBlocked doNbrecvFailedTransfer
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [nd_bind_one (asUser_setRegister_eq _ _ hkt)]

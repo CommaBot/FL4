@@ -54,3 +54,6 @@ import Fl4ProofsA64.P3.Stage3RecvWaitA
 #print axioms Fl4ProofsA64.P3.unbWait_schedValidA
 #print axioms Fl4ProofsA64.P3.BodyOKA.ofEntryUnbA
 #print axioms Fl4ProofsA64.P3.JSyscallA.waitBlockScA
+#print axioms Fl4ProofsA64.P3.completeTail_curScA
+#print axioms Fl4ProofsA64.P3.completeBodyA_curScA
+#print axioms Fl4ProofsA64.P3.JSyscallA.recvBoundActiveA
