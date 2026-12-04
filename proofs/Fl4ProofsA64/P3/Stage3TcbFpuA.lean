@@ -72,13 +72,13 @@ theorem fpuFromFrame_eqA (σ : State Unit) {fr : Word} (h : fr.toNat % 8 = 0) :
   rfl
 
 /-- The spec's TCB after the FPU image write. -/
-def fpuTcbA (y : Tcb) (img : FpuState) : Tcb :=
+def fpuWriteTcbA (y : Tcb) (img : FpuState) : Tcb :=
   { y with tcbArch := archTcbContextSet ⟨img, y.tcbArch.tcbContext.userRegs⟩ y.tcbArch }
 
 /-- **The spec's WriteFPU when the target does not own the FPU** (module docstring). -/
 theorem fpuWriteSpecA {σ : State Unit} {t : ObjRef} {y : Tcb} (hk : σ.kheap t = some (.tcb y))
     (howner : σ.archState.armCurrentFpuOwner ≠ some t) {fr : Word} (hfr : fr.toNat % 8 = 0) :
-    ∃ img, (.ok [], updKSc σ t (.tcb (fpuTcbA y img))) ∈ ((invokeFl4Tcb (.fpuTransfer t false fr)).run σ).1 := by
+    ∃ img, (.ok [], updKSc σ t (.tcb (fpuWriteTcbA y img))) ∈ ((invokeFl4Tcb (.fpuTransfer t false fr)).run σ).1 := by
   obtain ⟨img, himg⟩ := fpuFromFrame_eqA σ hfr
   refine ⟨img, ?_⟩
   have hfl : ((), σ) ∈ (fl4FpuFlush (Z := Unit) t σ).1 := by
@@ -88,26 +88,26 @@ theorem fpuWriteSpecA {σ : State Unit} {t : ObjRef} {y : Tcb} (hk : σ.kheap t 
     unfold Fl4Spec.NonDet.when
     rw [if_neg howner]
     exact rfl
-  have hus : ((), updKSc σ t (.tcb (fpuTcbA y img))) ∈ (asUser (Z := Unit) t (setFPUState img) σ).1 := by
+  have hus : ((), updKSc σ t (.tcb (fpuWriteTcbA y img))) ∈ (asUser (Z := Unit) t (setFPUState img) σ).1 := by
     refine ⟨(y, σ), ?_, (archTcbContextGet y.tcbArch, σ), rfl,
-      (((), ⟨img, y.tcbArch.tcbContext.userRegs⟩), σ), ⟨rfl, rfl⟩, (fpuTcbA y img, σ), rfl, ((), _), ?_, rfl⟩
+      (((), ⟨img, y.tcbArch.tcbContext.userRegs⟩), σ), ⟨rfl, rfl⟩, (fpuWriteTcbA y img, σ), rfl, ((), _), ?_, rfl⟩
     · rw [Notif.getTcb_eq hk]; exact rfl
-    · rw [setObject_eqSc (o' := .tcb (fpuTcbA y img)) hk rfl]; exact rfl
-  have how : ((), updKSc σ t (.tcb (fpuTcbA y img))) ∈ (Fl4Spec.NonDet.when
-      ((updKSc σ t (.tcb (fpuTcbA y img))).archState.armCurrentFpuOwner = some t) (setArmCurrentFpuOwner none)
-      (updKSc σ t (.tcb (fpuTcbA y img)))).1 := by
+    · rw [setObject_eqSc (o' := .tcb (fpuWriteTcbA y img)) hk rfl]; exact rfl
+  have how : ((), updKSc σ t (.tcb (fpuWriteTcbA y img))) ∈ (Fl4Spec.NonDet.when
+      ((updKSc σ t (.tcb (fpuWriteTcbA y img))).archState.armCurrentFpuOwner = some t) (setArmCurrentFpuOwner none)
+      (updKSc σ t (.tcb (fpuWriteTcbA y img)))).1 := by
     unfold Fl4Spec.NonDet.when
-    have h' : ¬ (updKSc σ t (.tcb (fpuTcbA y img))).archState.armCurrentFpuOwner = some t := howner
+    have h' : ¬ (updKSc σ t (.tcb (fpuWriteTcbA y img))).archState.armCurrentFpuOwner = some t := howner
     rw [if_neg h']
     exact rfl
   apply mem_liftED
   refine mem_bind_ndD (x := ((), σ)) hfl ?_
   simp only [Bool.false_eq_true, ↓reduceIte]
   refine mem_bind_ndD (x := (img, σ)) (by rw [himg]; exact rfl) ?_
-  refine mem_bind_ndD (x := ((), updKSc σ t (.tcb (fpuTcbA y img)))) hus ?_
-  refine mem_bind_ndD (x := ((updKSc σ t (.tcb (fpuTcbA y img))).archState.armCurrentFpuOwner,
-    updKSc σ t (.tcb (fpuTcbA y img)))) rfl ?_
-  refine mem_bind_ndD (x := ((), updKSc σ t (.tcb (fpuTcbA y img)))) how ?_
+  refine mem_bind_ndD (x := ((), updKSc σ t (.tcb (fpuWriteTcbA y img)))) hus ?_
+  refine mem_bind_ndD (x := ((updKSc σ t (.tcb (fpuWriteTcbA y img))).archState.armCurrentFpuOwner,
+    updKSc σ t (.tcb (fpuWriteTcbA y img)))) rfl ?_
+  refine mem_bind_ndD (x := ((), updKSc σ t (.tcb (fpuWriteTcbA y img)))) how ?_
   exact rfl
 
 section
@@ -150,9 +150,9 @@ theorem JStage3A.fpuWrite_stepA
     BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
       (∀ a' : A, AR a' Z.hw → SysL st H Z.Cs OS ia ie s' → SymL st H Z.Cs s' →
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' →
-        J7A st (J7R2A st ar nA) Z H OS s' (updKSc σ (specPtr t) (.tcb (fpuTcbA y img))) m →
+        J7A st (J7R2A st ar nA) Z H OS s' (updKSc σ (specPtr t) (.tcb (fpuWriteTcbA y img))) m →
         JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
-          s' a' (updKSc σ (specPtr t) (.tcb (fpuTcbA y img))) m) := by
+          s' a' (updKSc σ (specPtr t) (.tcb (fpuWriteTcbA y img))) m) := by
   intro s'
   have hP := J.iplaced
   have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
@@ -190,8 +190,8 @@ theorem JStage3A.fpuWrite_stepA
     by have := rng b hb; omega⟩
   have off : ∀ b : U64, Aligned b → (b.val < t.val + 1088 ∨ t.val + 1608 ≤ b.val) → L.mem s' b = L.mem s b :=
     fun b hb h => wr.mem_eq hb fun c => by have := rng b c; omega
-  set σ' := updKSc σ (specPtr t) (.tcb (fpuTcbA y img)) with hσ'
-  have key : ∀ q, σ'.kheap q = if q = specPtr t then some (.tcb (fpuTcbA y img)) else σ.kheap q := by
+  set σ' := updKSc σ (specPtr t) (.tcb (fpuWriteTcbA y img)) with hσ'
+  have key : ∀ q, σ'.kheap q = if q = specPtr t then some (.tcb (fpuWriteTcbA y img)) else σ.kheap q := by
     intro q
     simp only [hσ', updKSc_kheap, Function.update_apply]
   have feE : FootEq Z.T E Rp Bf (L.mem s) (L.mem s') := by
@@ -218,7 +218,7 @@ theorem JStage3A.fpuWrite_stepA
     · by_cases e : q = specPtr t
       · rw [e, hy] at h
         cases h
-        exact ⟨fpuTcbA y img, by rw [key, if_pos e], rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨fpuWriteTcbA y img, by rw [key, if_pos e], rfl, rfl, rfl, rfl, rfl⟩
       · exact ⟨z, by rw [key, if_neg e]; exact h, rfl, rfl, rfl, rfl, rfl⟩
   have ep : EpStateRel Z.T E Rp Bf (L.mem s') σ' := J.ep.frame hP.e feE kvE
   have feN : Notif.FootEq N Z.T (L.mem s) (L.mem s') := by
@@ -244,10 +244,10 @@ theorem JStage3A.fpuWrite_stepA
     · by_cases e : q = specPtr t
       · rw [e, hy] at h
         cases h
-        exact ⟨fpuTcbA y img, by rw [key, if_pos e], rfl, rfl, rfl⟩
+        exact ⟨fpuWriteTcbA y img, by rw [key, if_pos e], rfl, rfl, rfl⟩
       · exact ⟨z, by rw [key, if_neg e]; exact h, rfl, rfl, rfl⟩
   have ntfn : NtfnStateRel N Z.T (L.mem s') σ' := J.ntfn.frame hP.n feN kvN
-  have R := J.of_plainTcbA ht hy (fpuTcbA y img).tcbArch rfl w blk' sysl symL userOK j7 ep ntfn
+  have R := J.of_plainTcbA ht hy (fpuWriteTcbA y img).tcbArch rfl w blk' sysl symL userOK j7 ep ntfn
   exact { R with j := ⟨{ R.j.1 with ar := har }, R.j.2⟩ }
 
 set_option maxHeartbeats 2000000 in
@@ -332,7 +332,7 @@ theorem JSyscallA.writeFpuA
     (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
       DecArmS1aC, capFam])
     (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdec
-    (updKSc σ1 (specPtr t) (.tcb (fpuTcbA y img))) m
+    (updKSc σ1 (specPtr t) (.tcb (fpuWriteTcbA y img))) m
   have J2 := K a' har sysl symL userOK j7
   exact ⟨xc, σ1, _, _, hkc, rfl, hsp, hspec, hdec, Z.Q, Z.R, J2⟩
 
