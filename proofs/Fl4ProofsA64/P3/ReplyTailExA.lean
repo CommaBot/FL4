@@ -73,8 +73,9 @@ private theorem fl4ReplyBudgetTestExA {Z : XSetsA} {m : McState} {κ : U64 → U
     simp only [↓reduceIte, hready, Bool.true_and]
     exact WP.spec_mono (fl4_sufficient_refinesA a H.scr hc hk ha 0#u64 hm) fun _ h => h.symm
 
-/-- **The SC tail from the woken receiver's relation** (module docstring). -/
-theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+/-- **`replyTailExA` telling the non-timeout continuations that the timeout branch is not taken**
+(`¬ ReplyTmoCondA`). -/
+theorem replyTailExTA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {a : A} {σ : State Unit} {t ft : U64} (H : SchedSRB st Z m κ s σ (specPtr t))
     (hst : StEqA Z.T (L.mem s) σ) (ht : t ∈ Z.T)
     (hon : L.mem s (affA t) = L.cpu s) (hmb : Fl4MinBudgetAgreeA ar a)
@@ -88,17 +89,17 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (hcpu : L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.cpu s)
     (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p) (hnrel : specPtr t ∉ σ.releaseQueue)
     {R : S → A → State Unit → Prop}
-    (same : SchedSRA st Z m κ s σ → R s a σ)
-    (afterSwitch : ∀ s' σ' Q', SchedSRA st { Z with Q := Q' } m κ s' σ' →
+    (same : ¬ ReplyTmoCondA σ (specPtr t) fault → SchedSRA st Z m κ s σ → R s a σ)
+    (afterSwitch : ¬ ReplyTmoCondA σ (specPtr t) fault → ∀ s' σ' Q', SchedSRA st { Z with Q := Q' } m κ s' σ' →
       σ'.kheap = σ.kheap → WritesIn st s s' (SWrA (st := st) Z s) → R s' a σ')
-    (afterPostpone : ∀ s' σ' R', SchedSRA st { Z with R := R' } m κ s' σ' →
+    (afterPostpone : ¬ ReplyTmoCondA σ (specPtr t) fault → ∀ s' σ' R', SchedSRA st { Z with R := R' } m κ s' σ' →
       σ'.kheap = σ.kheap → specPtr t ∈ σ'.releaseQueue →
       WritesIn st s s' (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
         b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) → R s' a σ')
     (timeout : ∀ sc y n (badge : U64), L.mem s (scA t) = sc → sc ≠ 0#u64 →
       σ.kheap (scNameA m sc) = some (.schedContext y n) → badge.bv = y.scBadge →
       isEpCap x.tcbTimeoutHandler = true → fault.elim false isTimeoutFault = false →
-      faults.handle_timeout st ar s a t (.Timeout badge) ⦃ r =>
+      runnable x.tcbState = true → faults.handle_timeout st ar s a t (.Timeout badge) ⦃ r =>
         ∃ σ', ((), σ') ∈ (fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ).1 ∧
           R r.1 r.2 σ' ⦄) :
     replyTailProgramA st ar s a t ft ⦃ out =>
@@ -117,7 +118,8 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   by_cases h0 : sc = 0#u64
   · simp only [h0, decide_true, ↓reduceIte, WP.spec_ok]
     have hs : x.tcbSchedContext = none := by rw [hxs, ← show sc = L.mem s (scA t) from rfl, h0]; rfl
-    refine ⟨σ, by rw [replyTailSpec_skipA hkx (Or.inl hs)]; rfl, same (H.toA ?_)⟩
+    refine ⟨σ, by rw [replyTailSpec_skipA hkx (Or.inl hs)]; rfl, same (fun ⟨x', p, y', k', hx', hp, _⟩ => by
+      rw [hkx] at hx'; cases hx'; rw [hs] at hp; cases hp) (H.toA ?_)⟩
     intro x' scp y n h1 h2
     rw [hkx] at h1
     cases h1
@@ -128,7 +130,8 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   cases hrun' : runnable x.tcbState
   · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
     have hnc : ¬ inClassRSc x.tcbState x.tcbFault := hcls.resolve_left (by rw [hrun']; decide)
-    exact ⟨σ, by rw [replyTailSpec_skipA hkx (Or.inr hrun')]; rfl, same (H.toA_ncA hkx hnc)⟩
+    exact ⟨σ, by rw [replyTailSpec_skipA hkx (Or.inr hrun')]; rfl, same (fun ⟨x', p, y', k', hx', _, hr, _⟩ => by
+      rw [hkx] at hx'; cases hx'; rw [hrun'] at hr; cases hr) (H.toA_ncA hkx hnc)⟩
   have hrun : runnable x.tcbState = true := hrun'
   simp only [↓reduceIte]
   have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := H.toSchedSRN.qBit0 ht hon hnqs
@@ -168,12 +171,13 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       rw [hyR.max]; simp [scActive, activeSc] at hya; omega
     have late := replyLate_refinesA (st := st) (ar := ar) (s := s) (a := a) (t := t) (sc := sc) (ft := ft)
       (q := scNameA m sc) (y := y) (fault := fault) (R := R) hkx hv hf hb (by rw [hyR.badge])
-      (fun h1 h2 => timeout sc y n _ rfl h0 hy (by rw [hyR.badge]) h1 h2)
-      (fun _ => by
+      (fun h1 h2 => timeout sc y n _ rfl h0 hy (by rw [hyR.badge]) h1 h2 hrun)
+      (fun hnc => by
         refine WP.spec_mono (postpone_refinesA (st := st) H hc ht hon htw rfl h0 (hcpu h0) hq0 hr0 hta hnqs
           (fun x' hx' => by rw [hkx] at hx'; cases hx'; exact hrun)) ?_
         rintro s' ⟨σ', R', e, hk, -, -, -, hrel, -, -, w, HS⟩
-        exact ⟨σ', by rw [e]; rfl, afterPostpone s' σ' R' HS hk hrel w⟩)
+        exact ⟨σ', by rw [e]; rfl, afterPostpone (fun ⟨x', p, y', k', hx', _, _, _, _, he, hf⟩ => by
+          rw [hkx] at hx'; cases hx'; exact hnc ⟨he, hf⟩) s' σ' R' HS hk hrel w⟩)
     refine WP.spec_mono late ?_
     rintro out ⟨σ', hm, hR⟩
     exact ⟨σ', by rw [hspec, if_neg nh]; exact hm, hR⟩
@@ -192,9 +196,46 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     refine WP.spec_bind (possible_switch_to_refinesA HA t ht hon (fun x' hx' => by
       rw [hkx] at hx'; cases hx'; exact hrun) hst) ?_
     rintro s' ⟨σ', Q', hs, hk, hw, H'⟩
-    refine (WP.spec_ok _).2 ⟨σ', ?_, afterSwitch s' σ' Q' H' hk hw⟩
+    refine (WP.spec_ok _).2 ⟨σ', ?_, afterSwitch (fun ⟨x', p, y', k', hx', hp, _, hy', hn, _⟩ => by
+      rw [hkx] at hx'; cases hx'; rw [hxs'] at hp; cases hp; rw [hy] at hy'; cases hy'; exact hn hh)
+      s' σ' Q' H' hk hw⟩
     rw [hspec, if_pos hh, hs]
     rfl
+
+
+/-- **The SC tail from the woken receiver's relation** (module docstring). -/
+theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {a : A} {σ : State Unit} {t ft : U64} (H : SchedSRB st Z m κ s σ (specPtr t))
+    (hst : StEqA Z.T (L.mem s) σ) (ht : t ∈ Z.T)
+    (hon : L.mem s (affA t) = L.cpu s) (hmb : Fl4MinBudgetAgreeA ar a)
+    (fault : Option Fault) {x : Tcb} (hkx : σ.kheap (specPtr t) = some (.tcb x))
+    (hcls : runnable x.tcbState = true ∨ ¬ inClassRSc x.tcbState x.tcbFault)
+    (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
+    (active : ∀ sc y n, L.mem s (scA t) = sc → sc ≠ 0#u64 →
+      σ.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true)
+    (hv : faults.valid_timeout_handler st s t = ok (isEpCap x.tcbTimeoutHandler))
+    (hf : (ft != fl4_abi.consts.fault.Timeout) = !fault.elim false isTimeoutFault)
+    (hcpu : L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.cpu s)
+    (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p) (hnrel : specPtr t ∉ σ.releaseQueue)
+    {R : S → A → State Unit → Prop}
+    (same : SchedSRA st Z m κ s σ → R s a σ)
+    (afterSwitch : ∀ s' σ' Q', SchedSRA st { Z with Q := Q' } m κ s' σ' →
+      σ'.kheap = σ.kheap → WritesIn st s s' (SWrA (st := st) Z s) → R s' a σ')
+    (afterPostpone : ∀ s' σ' R', SchedSRA st { Z with R := R' } m κ s' σ' →
+      σ'.kheap = σ.kheap → specPtr t ∈ σ'.releaseQueue →
+      WritesIn st s s' (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+        b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) → R s' a σ')
+    (timeout : ∀ sc y n (badge : U64), L.mem s (scA t) = sc → sc ≠ 0#u64 →
+      σ.kheap (scNameA m sc) = some (.schedContext y n) → badge.bv = y.scBadge →
+      isEpCap x.tcbTimeoutHandler = true → fault.elim false isTimeoutFault = false →
+      faults.handle_timeout st ar s a t (.Timeout badge) ⦃ r =>
+        ∃ σ', ((), σ') ∈ (fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ).1 ∧
+          R r.1 r.2 σ' ⦄) :
+    replyTailProgramA st ar s a t ft ⦃ out =>
+      ∃ σ', ((), σ') ∈ (replyTailSpecA (specPtr t) fault σ).1 ∧ R out.1 out.2 σ' ⦄ :=
+  replyTailExTA H hst ht hon hmb fault hkx hcls hidle active hv hf hcpu hnqs hnrel (fun _ => same)
+    (fun _ => afterSwitch) (fun _ => afterPostpone)
+    (fun sc y n b e1 e2 e3 e4 e5 e6 _ => timeout sc y n b e1 e2 e3 e4 e5 e6)
 
 end
 end

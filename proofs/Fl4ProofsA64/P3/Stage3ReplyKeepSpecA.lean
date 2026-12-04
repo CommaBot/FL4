@@ -607,7 +607,7 @@ transfer and the `Running` write; `σ5`: after the tail. -/
 theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf : S)
     {σ σ1 σ2 σ3 σ4 σ5 : State Unit} {m : McState} {n : Nat} {sender t r : U64} {grant : Bool}
     {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hst : xt.tcbState = .blockedOnReply (specPtr r))
-    (hto : isEpCap xt.tcbTimeoutHandler = false)
+    (hto : ¬ ReplyTmoCondA σ4 (specPtr t) none)
     (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) →
       y.scTcb = some (specPtr t))
     (hinv : SInvXA σ m n) (hI : SIdleA σ m n) (hV : SchedValidA σ) (hD : RqDomPrio σ) (hA : ActRepA σ)
@@ -665,11 +665,6 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
   have sidle4 : SIdleA σ4 m n := S14.sidle hI (fun c hc e => hidl c hc e)
   -- the receiver's SC and handler at the tail
   obtain ⟨x4, hx4, g4⟩ := S14.tcbF hkt
-  have hto4 : isEpCap x4.tcbTimeoutHandler = false := by
-    have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
-      simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
-    rw [Option.some.inj ((one x4).symm.trans ((congrFun g4.caps (tcbCnodeIndex 4)).trans (one xt)))]
-    exact hto
   have link : ∀ p y k, x4.tcbSchedContext = some p → σ4.kheap p = some (.schedContext y k) →
       y.scTcb = some (specPtr t) := by
     intro p y4 k4 hp hy4
@@ -702,7 +697,7 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
     simp only at h5
     obtain ⟨⟨ts, s2⟩, a2, h5⟩ := mem_bindA.1 h5
     unfold getThreadState at a2
-    obtain ⟨-, es2⟩ := Prod.mk.inj (threadGet_valA Tcb.tcbState hx4 a2)
+    obtain ⟨etst, es2⟩ := Prod.mk.inj (threadGet_valA Tcb.tcbState hx4 a2)
     rw [es2] at h5
     simp only at h5
     unfold NonDet.when at h5
@@ -724,6 +719,7 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
       simp only at h7
       obtain ⟨⟨now, s5⟩, a5, h8⟩ := mem_bindA.1 h7
       have e5 : s5 = σ4 := ((PresR.gets (R := @Eq (State Unit)) _) σ4 _ a5).symm
+      have enow : now = σ4.curTime := (Prod.mk.inj (show (now, s5) = (σ4.curTime, σ4) from a5)).1
       rw [e5] at h8
       simp only at h8
       split_ifs at h8 with hr
@@ -751,7 +747,7 @@ theorem replyLive_specKeepA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (s
         obtain ⟨e6a, e6b⟩ := Prod.mk.inj e6
         rw [e6a, e6b] at h9
         simp only at h9
-        rw [if_neg (by rw [hto4]; simp)] at h9
+        rw [if_neg (fun hc => hto ⟨x4, p0, y, k, hx4, eo.symm, etst ▸ hg.2, hk, enow ▸ hr, hc.1, hc.2⟩)] at h9
         have hlink : y.scTcb = some (specPtr t) := link p0 y k eo.symm hk
         have PQ : PostQA (specPtr t) σ4 σ5 := postpone_postqA hk hlink h9
         have fr := PQ.frame

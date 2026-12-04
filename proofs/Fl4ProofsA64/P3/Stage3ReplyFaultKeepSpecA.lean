@@ -177,7 +177,6 @@ theorem SIKA.sinvQA {σ σ' : State Unit} {M N : ObjRef → Prop} {don : Bool} {
 refill test, the register writes, the fault clear (`σ3c`) and the state write; `σ5`: after the tail. -/
 theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McState} {n : Nat} {t r : ObjRef}
     {xt : Tcb} (hkt : σ.kheap t = some (.tcb xt)) (hst : xt.tcbState = .blockedOnReply r)
-    (hto : isEpCap xt.tcbTimeoutHandler = false)
     (hback : ∀ sc, xt.tcbSchedContext = some sc → ∀ y k, σ.kheap sc = some (.schedContext y k) → y.scTcb = some t)
     (hinv : SInvXA σ m n) (hI : SIdleA σ m n) (hV : SchedValidA σ) (hD : RqDomPrio σ) (hA : ActRepA σ)
     (hsw : ∀ u, σ.schedulerAction ≠ .switchThread u) (hnq : ∀ d p, t ∉ σ.readyQueues d p)
@@ -192,7 +191,8 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
     (h4 : ((), σ4) ∈ (setThreadState (Z := Unit) t ts σ3c).1)
     (hstate : ∀ z, σ4.kheap t = some (.tcb z) → z.tcbState = ts)
     (hidle4 : ts = .inactive → (∀ d p, t ∉ σ4.readyQueues d p) ∧ σ4.schedulerAction ≠ .switchThread t)
-    {fault : Option Fault} (h5 : ((), σ5) ∈ (replyTailSpecA t fault σ4).1) :
+    {fault : Option Fault} (h5 : ((), σ5) ∈ (replyTailSpecA t fault σ4).1)
+    (hto : ¬ ReplyTmoCondA σ4 t fault) :
     IpcKeepA (faultClrA σ t xt) σ5 ∧ SInvXA σ5 m n ∧ SIdleA σ5 m n ∧ SchedValidA σ5 ∧ QSendA σ σ5 ∧ RepSubA σ σ5 ∧
       UFrA (fun _ => False) σ σ5 ∧ σ5.kheap = σ4.kheap ∧
       σ5.machineState.underlyingMemory = σ4.machineState.underlyingMemory := by
@@ -289,12 +289,6 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
   have sidle4 : SIdleA σ4 m n := S04c.sidle idl0 (fun c hc e => hidl c hc e)
   -- the caller's SC and handler at the tail
   obtain ⟨x4, hx4, g4⟩ := S04c.tcbF (faultClrA_at (σ := σ) (t := t) (x := xt))
-  have hto4 : isEpCap x4.tcbTimeoutHandler = false := by
-    have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 4) = some z.tcbTimeoutHandler := fun z => by
-      simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
-    rw [Option.some.inj ((one x4).symm.trans ((congrFun g4.caps (tcbCnodeIndex 4)).trans
-      (one { xt with tcbFault := none })))]
-    exact hto
   have link : ∀ p y k, x4.tcbSchedContext = some p → σ4.kheap p = some (.schedContext y k) →
       y.scTcb = some t := by
     intro p y4 k4 hp hy4
@@ -335,7 +329,7 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
     simp only at h5
     obtain ⟨⟨tst, s2⟩, a2, h5⟩ := mem_bindA.1 h5
     unfold getThreadState at a2
-    obtain ⟨-, es2⟩ := Prod.mk.inj (threadGet_valA Tcb.tcbState hx4 a2)
+    obtain ⟨etst, es2⟩ := Prod.mk.inj (threadGet_valA Tcb.tcbState hx4 a2)
     rw [es2] at h5
     simp only at h5
     unfold Fl4Spec.NonDet.when at h5
@@ -357,6 +351,7 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
       simp only at h7
       obtain ⟨⟨now, s5⟩, a5, h8⟩ := mem_bindA.1 h7
       have e5 : s5 = σ4 := ((PresR.gets (R := @Eq (State Unit)) _) σ4 _ a5).symm
+      have enow : now = σ4.curTime := (Prod.mk.inj (show (now, s5) = (σ4.curTime, σ4) from a5)).1
       rw [e5] at h8
       simp only at h8
       split_ifs at h8 with hrf
@@ -384,7 +379,7 @@ theorem replyFault_specKeepA {σ σ1 σ2 σ3 σ3c σ4 σ5 : State Unit} {m : McS
         obtain ⟨e6a, e6b⟩ := Prod.mk.inj e6
         rw [e6a, e6b] at h9
         simp only at h9
-        rw [if_neg (by rw [hto4]; simp)] at h9
+        rw [if_neg (fun hc => hto ⟨x4, p0, y, k, hx4, eo.symm, etst ▸ hg.2, hk, enow ▸ hrf, hc.1, hc.2⟩)] at h9
         have hlink : y.scTcb = some t := link p0 y k eo.symm hk
         have PQ : PostQA t σ4 σ5 := postpone_postqA hk hlink h9
         have fr := PQ.frame

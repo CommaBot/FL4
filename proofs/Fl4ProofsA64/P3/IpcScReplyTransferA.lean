@@ -54,6 +54,14 @@ def replyTailSpecA (receiver : ObjRef) (fault : Option Fault) : SMonad Unit Unit
     then possibleSwitchTo receiver
     else replyLateSpecA receiver fault sc scPtr
 
+/-- **The tail takes the timeout send** at `σ`: `t` is runnable with a bound SC whose head is not ready and
+sufficient, its timeout handler is an endpoint cap and its original fault is not a timeout fault. -/
+def ReplyTmoCondA (σ : State Unit) (t : ObjRef) (fault : Option Fault) : Prop :=
+  ∃ x p y k, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = some p ∧ runnable x.tcbState = true ∧
+    σ.kheap p = some (.schedContext y k) ∧
+    ¬(refillReady σ.curTime (refillHd y) = true ∧ fl4RefillSufficient 0 (refillHd y) = true) ∧
+    isEpCap x.tcbTimeoutHandler = true ∧ ¬(fault.elim false isTimeoutFault = true)
+
 theorem reply_bind_assocA {α β γ : Type} (m : SMonad Unit α)
     (f : α → SMonad Unit β) (g : β → SMonad Unit γ) :
     ((m >>= f) >>= g) = (m >>= fun a => f a >>= g) := by
