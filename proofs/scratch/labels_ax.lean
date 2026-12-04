@@ -12,3 +12,9 @@ open Fl4ProofsA64.P3
 #print axioms JStage3A.p1StepA
 #print axioms JStage3A.prioAnyA
 #print axioms JSyscallA.setSchedParamsNullA
+#print axioms cdt.insert.p1A
+#print axioms JStage3A.insertP1A
+#print axioms JStage3A.sspTailA
+#print axioms sspEp_invokeA
+#print axioms sspEp_invokeErrA
+#print axioms JSyscallA.setSchedParamsEpA
