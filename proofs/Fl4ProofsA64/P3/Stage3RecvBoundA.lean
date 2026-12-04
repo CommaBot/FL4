@@ -63,8 +63,27 @@ theorem completeTail_curScA {τ : State Unit} {t p : ObjRef} {x : Tcb} {z : Noti
   · exact hif
   · rfl
 
+/-- The spec's complete tail does nothing for a passive thread on a notification without an SC. -/
+theorem completeTail_nullA {τ : State Unit} {t p : ObjRef} {x : Tcb} {z : Notification}
+    (hk : τ.kheap t = some (.tcb x)) (hsc : x.tcbSchedContext = none)
+    (hz : τ.kheap p = some (.notification z)) (hzn : z.ntfnSc = none) :
+    specCompleteTailA t p τ = ({((), τ)}, False) := by
+  unfold specCompleteTailA
+  have g := getTcbObjRef_eq (Z := Unit) Tcb.tcbSchedContext hk
+  rw [hsc] at g
+  rw [nd_bind_one (maybeDonateSc_nullA hk hsc hz hzn), nd_bind_one g,
+    complete_spec_eqA hz none (fun q e => by cases e)]
+  split_ifs <;> rfl
+
 section
 variable {S A : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- FL4's `complete_signal` body does nothing for a thread without an SC. -/
+theorem completeBodyA_nullA {s : S} {a : A} {t p : U64} (h : L.mem s (scA t) = 0#u64) :
+    completeBodyA st s a t p = ok (s, a) := by
+  unfold completeBodyA
+  rw [eq_of_spec_fd (obj.Tcb.sc.spec s t), bind_ok, h, sc_sporadic_eq]
+  simp
 
 /-- FL4's `complete_signal` body after the donation does nothing for a thread whose SC is the current SC. -/
 theorem completeBodyA_curScA {s : S} {a : A} {t p : U64} (hcsc : L.mem s (L.nodeA s layout.node.CUR_SC) = L.mem s (scA t)) :
@@ -102,12 +121,12 @@ theorem RecvPreA.recvBoundActiveA
     {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     {b0 : Badge} (hact : x.ntfnObj = .activeNtfn b0)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbBoundNotification = some (specPtr p))
-    (hown : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) :
+    (hown : (∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) ∨
+      (x.ntfnSc = none ∧ ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = none)) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk false σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = rsPreσA σ σ.curThread (specPtr p) y x b0) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
-  have ow := J.ownWords hown
   set t := L.curW s with ht_def
   have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
   obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
@@ -170,7 +189,27 @@ theorem RecvPreA.recvBoundActiveA
     rw [scA_eq]; exact tcbKeep _ (by simp) (by simp) (by simp)
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact htZ
   have hH : H p = some .ntfn := J.utIpc.ntfn p hp
-  have hcsc : L.mem s2 (L.nodeA s2 layout.node.CUR_SC) = L.mem s (scA t) := by
+  have hnsc2 : x.ntfnSc = none → L.mem s2 (Notif.nScA p) = 0#u64 := fun h => by
+    have h0 : L.mem s (Notif.nScA p) = 0#u64 := by
+      have e := hx.sc.symm.trans h
+      unfold optRef at e
+      split_ifs at e with c
+      exact c
+    rw [← h0]
+    refine w.mem_eq (foot_sc hP.n hp).1 fun c => ?_
+    have vS : (Notif.nScA p).val = p.val + 32 := by
+      rw [nScA_eq, nfield_val (hP.n.ntfn p hp) (by simp)]; simp
+    rcases c with c | c
+    · have e := congrArg (fun w : U64 => w.val) c
+      simp only [vS, hbv] at e
+      have := hP.n.disj p hp t htZ
+      omega
+    · have e := congrArg (fun w : U64 => w.val) c
+      simp only [vS, epTSA_eq, nfield_val (hP.n.ntfn p hp) (K := 8#u64) (by simp)] at e
+      simp at e
+  have hcsc : (∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) →
+      L.mem s2 (L.nodeA s2 layout.node.CUR_SC) = L.mem s (scA t) := fun hown => by
+    have ow := J.ownWords hown
     have hcpu : L.cpu s2 = L.cpu s := w.2.1
     have hk2 : L.ksb s2 = L.ksb s := w.1
     have en : L.nodeA s2 layout.node.CUR_SC = L.nodeA s layout.node.CUR_SC := by
@@ -197,7 +236,10 @@ theorem RecvPreA.recvBoundActiveA
         have := htsv.2; simp [HKind.bits]; omega) (c ▸ hr)
   -- the notification's `complete_signal`
   have ht0 : t ≠ 0#u64 := fun e => (hP.n.tcb t htZ).ne0 (by rw [e]; rfl)
-  have hbody : completeBodyA st s2 a t p = ok (s2, a) := completeBodyA_curScA (a := a) (by rw [hcsc, hsc0])
+  have hbody : completeBodyA st s2 a t p = ok (s2, a) := by
+    rcases hown with hown | ⟨-, hpas⟩
+    · exact completeBodyA_curScA (a := a) (by rw [hcsc hown, hsc0])
+    · exact completeBodyA_nullA (a := a) (by rw [hsc0]; exact J.passiveWordA hpas)
   have hcs : notification.complete_signal st ar s a p t = ok (s2, a) := by
     have h : notification.complete_signal st ar s a p t ⦃ q => q = (s2, a) ⦄ := by
       have hsa : stOf (L.mem s) p = obj.NTFN_ACTIVE := stOf_active hx.obj hact
@@ -214,9 +256,11 @@ theorem RecvPreA.recvBoundActiveA
       rintro q rfl
       rw [hb, ← hv, ← hs1, hset, bind_ok]
       have don : notification.maybe_donate_sched_context st ar s2 a t p = ok (s2, a) := by
-        unfold notification.maybe_donate_sched_context
-        obtain ⟨i, hi, ei⟩ := spec_existsA (obj.Tcb.sc.spec (st := st) s2 t)
-        rw [hi, bind_ok, ei, hsc0, if_neg ow.1]
+        rcases hown with hown | ⟨hnsc, hpas⟩
+        · unfold notification.maybe_donate_sched_context
+          obtain ⟨i, hi, ei⟩ := spec_existsA (obj.Tcb.sc.spec (st := st) s2 t)
+          rw [hi, bind_ok, ei, hsc0, if_neg (J.ownWords hown).1]
+        · exact maybeDonate_nullA (by rw [hsc0]; exact J.passiveWordA hpas) (hnsc2 hnsc)
       rw [don, bind_ok]
       exact (by rw [hbody]; exact (WP.spec_ok _).2 rfl : completeBodyA st s2 a t p ⦃ q => q = (s2, a) ⦄)
     obtain ⟨q, hq, e⟩ := spec_existsA h
@@ -241,7 +285,6 @@ theorem RecvPreA.recvBoundActiveA
     exact hipc
   -- the spec
   have tp : specPtr t ≠ specPtr p := fun e => by rw [e, hk] at hkt; cases hkt
-  have hxsc : xt.tcbSchedContext = some σ.curSc := hown xt hkc
   obtain ⟨y, k, hy⟩ := J.sinv.curSc
   have sct : σ.curSc ≠ specPtr t := fun e => by rw [e, hkt] at hy; cases hy
   have scp : σ.curSc ≠ specPtr p := fun e => by rw [e, hk] at hy; cases hy
@@ -259,7 +302,9 @@ theorem RecvPreA.recvBoundActiveA
     rw [nd_bind_one (getNotification_eq hk)]
     simp only [hact]
     rw [nd_bind_one e1, nd_bind_one e2]
-    exact completeTail_curScA ht2 hxsc hy2 hn2
+    rcases hown with hown | ⟨hnsc, hpas⟩
+    · exact completeTail_curScA ht2 (hown xt hkc) hy2 hn2
+    · exact completeTail_nullA ht2 (hpas xt hkc) hn2 hnsc
   have hrecv : ((), σ2) ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint pe badge send true grant grantReply)) blk .nullCap σ).1 := by
     rw [show absCapA (.Endpoint pe badge send true grant grantReply) =
@@ -383,7 +428,7 @@ theorem JSyscallA.recvBoundActiveA
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk false σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = rsPreσA σ σ.curThread (specPtr p) y x b0) :=
-  RecvPreA.recvBoundActiveA hA hPl J.toRecvPreA hCs hmb hmax htu hcap hslot hcov hsc hpe hke hp hk hact hbn (fun x hx => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; exact e)
+  RecvPreA.recvBoundActiveA hA hPl J.toRecvPreA hCs hmb hmax htu hcap hslot hcov hsc hpe hke hp hk hact hbn (Or.inl fun x hx => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; exact e)
 
 end
 
