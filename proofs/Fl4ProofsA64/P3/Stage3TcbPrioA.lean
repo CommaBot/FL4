@@ -37,6 +37,111 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 set_option maxHeartbeats 4000000 in
+/-- **The priority write at the record, for any post state that differs from the entry by the priority of `t` and
+by the ready queues and the scheduler action** (the relations given at the post state). -/
+theorem JStage3A.prioG_stepA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {t v : U64} (ht : t ∈ Z.T) {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y))
+    (hcq : tsCode y.tcbState ≠ 3 ∧ tsCode y.tcbState ≠ 4) (hnb : ∀ p, y.tcbState ≠ .blockedOnNotification p)
+    {s' : S} {σ' : State Unit} {Q : U64 → U64 → List U64}
+    (key : ∀ q, σ'.kheap q = if q = specPtr t then some (.tcb { y with tcbPriority := BitVec.ofNat 8 v.val })
+      else σ.kheap q)
+    (eσ : σ' = { prioStateA σ (specPtr t) y (BitVec.ofNat 8 v.val) with
+      readyQueues := σ'.readyQueues, schedulerAction := σ'.schedulerAction })
+    (wN : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b))
+    (tw : ∀ u ∈ Z.T, ∀ O : U64, (O.val < 224 ∨ O.val ∈ [3328, 3336, 3440, 3472, 3512, 3672]) → O.val % 8 = 0 →
+      L.mem s' (wa u O) = L.mem s (wa u O))
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
+    (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
+    (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
+    (SR : SchedSRA st { Z with Q := Q } m κ s' σ') (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (ntfn : NtfnStateRel N Z.T (L.mem s') σ') (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n) (sv : SchedValidA σ') :
+    JStage3A st AR { Z with Q := Q } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s' a σ' m := by
+  set y' : Tcb := { y with tcbPriority := BitVec.ofNat 8 v.val } with hy'
+  have um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [eσ]; rfl
+  have keepO : ∀ q o, σ.kheap q = some o → (∀ z, o ≠ .tcb z) → σ'.kheap q = some o := fun q o h n1 => by
+    rw [key, if_neg (fun e => by rw [e, hy] at h; exact n1 y (Option.some.inj h).symm)]
+    exact h
+  have backO : ∀ q o, σ'.kheap q = some o → (∀ z, o ≠ .tcb z) → σ.kheap q = some o := fun q o h n1 => by
+    rw [key] at h
+    split at h
+    · exact absurd (Option.some.inj h).symm (n1 _)
+    · exact h
+  have fwdT : ∀ q z, σ.kheap q = some (.tcb z) → ∃ w, σ'.kheap q = some (.tcb w) ∧
+      w = { z with tcbPriority := w.tcbPriority } := by
+    intro q z h
+    by_cases e : q = specPtr t
+    · rw [e, hy] at h
+      cases h
+      exact ⟨y', by rw [key, if_pos e], rfl⟩
+    · exact ⟨z, by rw [key, if_neg e]; exact h, rfl⟩
+  have bwdT : ∀ q w, σ'.kheap q = some (.tcb w) → ∃ z, σ.kheap q = some (.tcb z) ∧
+      w = { z with tcbPriority := w.tcbPriority } := by
+    intro q w h
+    rw [key] at h
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨y, e ▸ hy, rfl⟩
+    · exact ⟨w, h, rfl⟩
+  have HS : SpecSchedA σ σ' :=
+    { kh := fun p => by
+        by_cases e : p = specPtr t
+        · subst e
+          exact Or.inr (Or.inl ⟨y, y', hy, by rw [key, if_pos rfl], rfl, rfl, rfl⟩)
+        · exact Or.inl (by rw [key, if_neg e])
+      irqS := by rw [eσ]; rfl, irqN := by rw [eσ]; rfl, asid := by rw [eσ]; rfl, vcur := by rw [eσ]; rfl
+      cdt := by rw [eσ]; rfl, orig := by rw [eσ]; rfl }
+  have SSz : SSzA σ σ' := fun p z k h => ⟨z, backO _ _ h (fun _ c => by cases c)⟩
+  have hqE := not_queued_codeA J.ep ht hy hcq
+  have hqN := Notif.not_member J.ntfn ht hy hnb
+  have Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ' := by
+    refine ⟨J.ipcSorted.of_reorder (t := specPtr t) (yt := y') (by rw [key, if_pos rfl])
+      (fun q z e h => ?_) (fun q w e h => ?_) (fun p hp x' h => ?_) (fun p hp x' h => ?_),
+      fun hA p z k h ne => hA p z k (backO _ _ h (fun _ c => by cases c)) ne,
+      fun p z h => ⟨z, backO _ _ h (fun _ c => by cases c), id⟩⟩
+    · exact ⟨z, by rw [key, if_neg e]; exact h, rfl⟩
+    · rw [key, if_neg e] at h
+      exact ⟨w, h, rfl⟩
+    · obtain ⟨e, he, rfl⟩ := hp
+      have h0 := backO _ _ h (fun _ c => by cases c)
+      exact ⟨x', h0, Or.inl ⟨List.Sublist.refl _, hqE e he x' h0⟩⟩
+    · obtain ⟨q, hq, rfl⟩ := hp
+      have h0 := backO _ _ h (fun _ c => by cases c)
+      exact ⟨x', h0, Or.inl ⟨List.Sublist.refl _, hqN q hq x' h0⟩⟩
+  have K : IpcKeepA σ σ' :=
+    ⟨fun p z h => by
+      obtain ⟨w, hw, e⟩ := fwdT p z h
+      exact ⟨w, hw, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
+     fun p z k h => ⟨z, k, keepO _ _ h (fun _ c => by cases c), rfl⟩,
+     fun p z k h => ⟨z, k, backO _ _ h (fun _ c => by cases c), rfl⟩⟩
+  have rv : RunVcpuInv st Z.T s' := fun u hu h0 => by
+    have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := by
+      unfold runVcpuA
+      exact tw u hu 3672#u64 (Or.inr (by simp)) (by simp)
+    have e2 : L.mem s' (Fl4ProofsA64.P1.stA u) = L.mem s (Fl4ProofsA64.P1.stA u) := by
+      rw [Fl4ProofsA64.P1.stA_eq]
+      exact tw u hu 3328#u64 (Or.inr (by simp)) (by simp)
+    rw [e2]; exact J.runVcpu u hu (e1 ▸ h0)
+  have blkQ : BlkQueuedA Z.T E N (L.mem s') σ' := by
+    refine J.blkQ.keepA (fun u hu => ?_) (fun u _ x' h => ?_) (fun q z h => keepO q _ h (fun _ e => by cases e))
+      (fun q z h => keepO q _ h (fun _ e => by cases e))
+    · rw [Notif.tBlockA_eq]; exact tw u hu 3336#u64 (Or.inr (by simp)) (by simp)
+    · obtain ⟨z, hz, e⟩ := bwdT _ x' h
+      exact Or.inr ⟨z, hz, by rw [e]⟩
+  exact J.of_ipcStepUSA (Q := Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk
+    (fun _ _ => by rw [um]) (fun _ _ => rfl) bxi sysl symL userOK j7 SR ep ntfn reply J.deadExt.reply K
+    (fun u hu O h1 h2 => tw u hu O (by
+      rcases h1 with h | h | h | h
+      · exact Or.inl h
+      · exact Or.inr (by simp [h])
+      · exact Or.inr (by simp [h])
+      · exact Or.inr (by simp [h])) h2) sinv sidle rv blkQ sv
+
+set_option maxHeartbeats 4000000 in
 /-- **The priority write at the record** (module docstring). -/
 theorem JStage3A.prioWr_stepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
@@ -101,31 +206,6 @@ theorem JStage3A.prioWr_stepA
   have wN : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) :=
     w1.mono fun b hb => Or.inl (Or.inl (Or.inr (Endp.tcbStepWA_of_off hP.e.tcb ht 3448 (by norm_num)
       (by norm_num) (by norm_num) (by norm_num) (by rw [hb]; exact vP))))
-  -- the spec frame
-  have HS : SpecSchedA σ σ' :=
-    { kh := fun p => by
-        by_cases e : p = specPtr t
-        · subst e
-          exact Or.inr (Or.inl ⟨y, y', hy, by rw [key, if_pos rfl], rfl, rfl, rfl⟩)
-        · exact Or.inl (by rw [key, if_neg e])
-      irqS := rfl, irqN := rfl, asid := rfl, vcur := rfl, cdt := rfl, orig := rfl }
-  have SSz : SSzA σ σ' := fun p z k h => ⟨z, backO _ _ h (fun _ c => by cases c)⟩
-  have hqE := not_queued_codeA J.ep ht hy hcq
-  have hqN := Notif.not_member J.ntfn ht hy hnb
-  have Qk : QBlkA (specPtr '' E) (specPtr '' N) σ σ' := by
-    refine ⟨J.ipcSorted.of_reorder (t := specPtr t) (yt := y') (by rw [key, if_pos rfl])
-      (fun q z e h => ?_) (fun q w e h => ?_) (fun p hp x' h => ?_) (fun p hp x' h => ?_),
-      fun hA p z k h ne => hA p z k (backO _ _ h (fun _ c => by cases c)) ne,
-      fun p z h => ⟨z, backO _ _ h (fun _ c => by cases c), id⟩⟩
-    · exact ⟨z, by rw [key, if_neg e]; exact h, rfl⟩
-    · rw [key, if_neg e] at h
-      exact ⟨w, h, rfl⟩
-    · obtain ⟨e, he, rfl⟩ := hp
-      have h0 := backO _ _ h (fun _ c => by cases c)
-      exact ⟨x', h0, Or.inl ⟨List.Sublist.refl _, hqE e he x' h0⟩⟩
-    · obtain ⟨q, hq, rfl⟩ := hp
-      have h0 := backO _ _ h (fun _ c => by cases c)
-      exact ⟨x', h0, Or.inl ⟨List.Sublist.refl _, hqN q hq x' h0⟩⟩
   have SR : SchedSRA st Z m κ s' σ' := J.sr.prioWrA ht hy hq0 hv
   have ep : EpStateRel Z.T E Rp Bf (L.mem s') σ' := EpStateRel.prioWrA J.ep hP.e ht hy hv
   have ntfn : NtfnStateRel N Z.T (L.mem s') σ' := NtfnStateRel.prioWrA J.ntfn hP.n hP.e ht hy hv
@@ -139,14 +219,6 @@ theorem JStage3A.prioWr_stepA
       have hv' : (wa r O).val = r.val + O.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
       exact off _ (by unfold Aligned; rw [hv']; omega) (by omega)
     exact ⟨one _ (Or.inr (by simp [layout.reply.NEXT])), one _ (Or.inl (by simp [layout.reply.PREV]))⟩
-  have K : IpcKeepA σ σ' :=
-    ⟨fun p z h => by
-      obtain ⟨w, hw, e⟩ := fwdT p z h
-      exact ⟨w, hw, by rw [e], by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-     fun p z k h => ⟨z, k, keepO _ _ h (fun _ c => by cases c), rfl⟩,
-     fun p z k h => ⟨z, k, backO _ _ h (fun _ c => by cases c), rfl⟩⟩
-  have tw' : ∀ u ∈ Z.T, ∀ O : U64, O.val < 224 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 → O.val % 8 = 0 →
-      L.mem s' (wa u O) = L.mem s (wa u O) := fun u hu O h1 h2 => tw u hu O (by omega) h2 (by omega)
   have sinv : SInvXA σ' m n := by
     refine J.sinv.of_fr
       { tcb := fun q x h => by
@@ -176,20 +248,6 @@ theorem JStage3A.prioWr_stepA
         · rw [key, if_pos e, e, hy]
           rfl
         · rw [key, if_neg e] }
-  have rv : RunVcpuInv st Z.T s' := fun u hu h0 => by
-    have e1 : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := by
-      unfold runVcpuA
-      exact tw u hu 3672#u64 (by simp) (by simp) (by simp)
-    have e2 : L.mem s' (Fl4ProofsA64.P1.stA u) = L.mem s (Fl4ProofsA64.P1.stA u) := by
-      rw [Fl4ProofsA64.P1.stA_eq]
-      exact tw u hu 3328#u64 (by simp) (by simp) (by simp)
-    rw [e2]; exact J.runVcpu u hu (e1 ▸ h0)
-  have blkQ : BlkQueuedA Z.T E N (L.mem s') σ' := by
-    refine J.blkQ.keepA (fun u hu => ?_) (fun u _ x' h => ?_) (fun q z h => keepO q _ h (fun _ e => by cases e))
-      (fun q z h => keepO q _ h (fun _ e => by cases e))
-    · rw [Notif.tBlockA_eq]; exact tw u hu 3336#u64 (by simp) (by simp) (by simp)
-    · obtain ⟨z, hz, e⟩ := bwdT _ x' h
-      exact Or.inr ⟨z, hz, by rw [e]⟩
   have sv : SchedValidA σ' := J.schedValid.congr rfl rfl rfl rfl rfl rfl
     (fun q z k h => keepO q _ h (fun _ e => by cases e))
     (fun u x h => by
@@ -198,9 +256,12 @@ theorem JStage3A.prioWr_stepA
     (fun u w h => by
       obtain ⟨z, hz, e⟩ := bwdT u w h
       exact ⟨z, hz, by rw [e], by rw [e]⟩)
-  exact J.of_ipcStepUSA (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wN HS SSz Qk
-    (fun _ _ => rfl) (fun _ _ => rfl) bxi sysl symL userOK j7 SR ep ntfn reply J.deadExt.reply K tw' sinv sidle
-    rv blkQ sv
+  exact J.prioG_stepA (Q := Z.Q) ht hy hcq hnb key rfl wN
+    (fun u hu O h1 h2 => by
+      have h1' : O.val < 224 ∨ O.val = 3328 ∨ O.val = 3336 ∨ O.val = 3440 ∨ O.val = 3472 ∨ O.val = 3512 ∨
+          O.val = 3672 := by simpa using h1
+      exact tw u hu O (by omega) h2 (by omega))
+    bxi sysl symL userOK j7 SR ep ntfn reply sinv sidle sv
 
 set_option maxHeartbeats 4000000 in
 /-- **TCB SetPriority of an inactive thread at a syscall entry** (module docstring). -/
