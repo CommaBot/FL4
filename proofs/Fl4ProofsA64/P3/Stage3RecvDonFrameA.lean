@@ -221,10 +221,10 @@ instance (t : ObjRef) : DKInst p (schedContextDonate (Z := Unit) p t) :=
 theorem maybeDonateSc_keepScA (t np c : ObjRef) {σ : State Unit} {y : Notification}
     (hkn : σ.kheap np = some (.notification y)) (hne : ∀ q, y.ntfnSc = some q → q ≠ c) {y0 : SchedContext} {n0 : Nat}
     (hc : σ.kheap c = some (.schedContext y0 n0)) {r : Unit × State Unit}
-    (hr : r ∈ (maybeDonateSc (Z := Unit) t np σ).1) : r.2.kheap c = σ.kheap c := by
+    (hr : r ∈ (maybeDonateSc (Z := Unit) t np σ).1) : BScalA σ r.2 ∧ r.2.kheap c = σ.kheap c := by
   unfold maybeDonateSc at hr
   obtain ⟨scOpt, -, hr⟩ := eqPres_mem (threadGet_eqPres _ t) hr
-  have refl : r = ((), σ) → r.2.kheap c = σ.kheap c := fun e => by rw [e]
+  have refl : r = ((), σ) → BScalA σ r.2 ∧ r.2.kheap c = σ.kheap c := fun e => by rw [e]; exact ⟨BScalA.refl σ, rfl⟩
   unfold NonDet.when at hr
   split_ifs at hr with h0
   · obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
@@ -248,7 +248,7 @@ theorem maybeDonateSc_keepScA (t np c : ObjRef) {σ : State Unit} {y : Notificat
         have D1 := (inferInstance : DKInst scPtr (schedContextDonate (Z := Unit) scPtr t)).pres σ u hu
         have D2 := (inferInstance : DKInst scPtr (schedContextResume (Z := Unit) scPtr)).pres u.2 r hr
         have e1 := D1.other c (Ne.symm hp) y0 n0 hc
-        exact (D2.other c (Ne.symm hp) y0 n0 (by rw [e1]; exact hc)).trans e1
+        exact ⟨D1.toBScalA.trans D2.toBScalA, (D2.other c (Ne.symm hp) y0 n0 (by rw [e1]; exact hc)).trans e1⟩
       · exact refl hr
   · exact refl hr
 
