@@ -533,7 +533,7 @@ theorem JStage3A.scheduleExitA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arK : ArRootKeepA ar AR) (hNoAdv : NoDomAdvA (st := st) (ar := ar) s a σ view)
+    (arK : ArRootKeepA ar AR)
     (idleHead : ∀ τ, ((), τ) ∈ (fl4Schedule kLimitA view σ).1 →
       ∀ y k, τ.kheap idleScPtr = some (.schedContext y k) → refillReady τ.curTime (refillHd y) = true) :
     sched.schedule st ar s a ⦃ r => ∃ (τ : State Unit) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
@@ -547,7 +547,7 @@ theorem JStage3A.scheduleExitA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   have hcore : m.curCore < fl4A64Platform.numNodes := by
     rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
   refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J
-    (JStage3A.fire_budgetA hA hPl J hcore hSw B hSig) hSched arK hNoAdv) ?_
+    (JStage3A.fire_budgetA hA hPl J hcore hSw B hSig) hSched arK) ?_
   rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, -, J1, R1, B1, -, tail, sch, -, J2⟩
   exact ⟨τ, Q, Rl, Tcur, Ccur, hw, sch, J2, exitFactsA h1 J1 J2 R1 B1 tail (idleHead τ sch)⟩
 

@@ -677,3 +677,15 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.replyPushCalleeSc_fia
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.acrossSchedA
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.scheduleRecFA
+#print axioms Fl4ProofsA64.P3.Sched.NdOKA.keepF
+#print axioms Fl4ProofsA64.P3.Sched.stepW_domA
+#print axioms Fl4ProofsA64.P3.Sched.NdOKA.moveIdx
+#print axioms Fl4ProofsA64.P3.Sched.next_domain_refinesA
+#print axioms Fl4ProofsA64.P3.Sched.schedule_choose_new_refinesA
+#print axioms Fl4ProofsA64.P3.Sched.select_action_refinesA
+#print axioms Fl4ProofsA64.P3.Sched.schedule_exitA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.scheduleRecA
+#print axioms Fl4ProofsA64.P3.JStage3A.osKeep_stepDA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.j57_stepDA
+#print axioms Fl4ProofsA64.P3.Sched.JStage3A.ent_stepDA
+#print axioms Fl4ProofsA64.P3.Sched.efoot_domA

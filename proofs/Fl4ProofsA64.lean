@@ -1223,6 +1223,7 @@ import Fl4ProofsA64.P3.ScRetA
 import Fl4ProofsA64.P3.ScRecvA
 import Fl4ProofsA64.P3.ScFrameA
 import Fl4ProofsA64.P3.ScSWrA
+import Fl4ProofsA64.P3.ScDomKeepA
 import Fl4ProofsA64.P3.ScIdleA
 import Fl4ProofsA64.P3.ScDonFromA
 import Fl4ProofsA64.P3.ScReplyA

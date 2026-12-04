@@ -4,6 +4,9 @@ P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, Plan A, item 1): **the re
 `JStage3A.acrossSchedA`: from the record at the entry (for A64 P1's walk of `schedule`), the record and `FireRecA` at
 the post-fire state `σ1`, the schedule tail `σ1 → τ` with its footprint (`MFrA`, `SchedFrameA`, `schedule_exitA`) and
 `YieldQueueRelA` at `τ`, the record holds at `τ`, at a hardware root related to the new arch state.
+The schedule may advance the domain (`next_domain`): the record's `domOK` at `τ` is the refinement's `NdOKA`
+(`schedule_exitA`), and the record step is taken over the write set widened by the domain-schedule words `DomW`
+(`JStage3A.of_schedWrD`, `j57_stepDA`, `ent_stepDA`).
 
 Named premises:
 * [P] `ArRootKeepA ar AR` (`scheduleRecA`): the root writes, `set_deadline` and `send_reschedule` keep the arch
@@ -45,19 +48,31 @@ theorem schedule_exitA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     sched.schedule st ar s a ⦃ r => ∃ s1 σ1 τ Q R Tcur Ccur,
       FF s s1 σ σ1 ∧ fl4TimerFires σ σ1 ∧ ((), τ) ∈ (SchedTail kLimitA view σ1).1 ∧
       YieldQueueRelA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur} m κ r.1 τ ∧
-      MFrDA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ∧ (∀ k, k ≠ m.curCore → Tcur k = Z.curOf k) ⦄ := by
+      MFrDA (st := st) Z m s1 r.1 σ1 τ ∧ SchedFrameA σ1 τ ∧ (∀ k, k ≠ m.curCore → Tcur k = Z.curOf k) ∧
+      (∀ Q' R', SchedSRN st {Z with Q := Q', R := R'} m κ s1 σ1 → NdOKA (st := st) s1 σ1 →
+        NdOKA (st := st) r.1 τ) ⦄ := by
   rw [schedule_phasesA]
   refine WP.spec_bind (reachedResultA (awaken_stepA fireF)) ?_
   rintro ⟨sA, aA⟩ ⟨wake, sF, σ1, σ2, Q, R, FFh, fires, waking, wakeRel, Fa, Sa⟩
   simp only [uncurry_apply_pair]
   have steps := inputs.selection (sA, aA) σ1 σ2 Q R wake fires waking wakeRel
   refine WP.spec_bind (reachedResultA (select_action_refinesA wakeRel P steps.action steps.domain steps.roots)) ?_
-  rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame⟩
+  rintro ⟨s2, a2⟩ ⟨selected, σ3, Q', _, selection, _, H2, frame, ndSel⟩
   simp only [uncurry_apply_pair]
   have ready := inputs.tail (sA, aA) (s2, a2) σ1 σ2 σ3 Q R Q' wake selected fires waking selection frame H2
   refine WP.spec_mono (schedule_tail_refinesA H2 view inputs.oneDomain inputs.minAgree ready) ?_
   rintro r ⟨τ, C, tail, H3, Ftail⟩
-  refine ⟨sF, σ1, τ, Q', R, _, C, FFh, fires, ?_, H3, ?_, ?_, fun k hk => Function.update_of_ne hk _ _⟩
+  have ndTail : ∀ Q'' R'', SchedSRN st {Z with Q := Q'', R := R''} m κ sF σ1 → NdOKA (st := st) sF σ1 →
+      NdOKA (st := st) r.1 τ := fun _ _ HF N0 => by
+    have NA : NdOKA (st := st) sA σ2 :=
+      N0.keepS HF (domKeep_ofQA _ waking) Fa.wr.1 Fa.wr.2.1 fun b hb hd => Fa.wr.2.2 b hb fun h => by
+        refine stepW_domA HF (Or.inl ?_) hd
+        exact h
+    have D : DomKeepA σ3 τ :=
+      ((inferInstance : QInst (setSchedulerAction (Z := Unit) .resumeCurThread >>= fun _ => fl4ScAndTimer view)).pres
+        σ3 _ tail).dom
+    exact NdOKA.keepF (st := st) (ndSel NA) D H2.sched.toSchedSRN Ftail
+  refine ⟨sF, σ1, τ, Q', R, _, C, FFh, fires, ?_, H3, ?_, ?_, fun k hk => Function.update_of_ne hk _ _, ndTail⟩
   · unfold SchedTail
     rw [nd_bind_oneSc waking, nd_bind_oneSc (checkDomainTime_single_specA σ2 inputs.oneDomain)]
     unfold fl4SelectThread
@@ -335,19 +350,101 @@ end walk
 
 /-! ## The record across `schedule` -/
 
-section noadv
-variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
+/-! ## Footprints off the domain-schedule words, and the record steps over the wider write set -/
 
-/-- **[S] The schedule at this entry does not advance the domain schedule** (record edit #8b-B1): the spec step keeps the
-position, start and table (`DomKeepA`) and the concrete domain-schedule words `DomW` are as after the fires. The case
-where `schedule` advances the domain (`next_domain`) needs the record's `domOK` re-established at the new state and the
-glue over the wider write set `SchedStepWA ∨ DomW`; it is outside this scope. -/
-def NoDomAdvA (s : S) (a : A) (σ : State Unit) (view : State Unit → Fl4TimerView) : Prop :=
-  ∀ (s1 s' : S) (a1 a' : A) (σ1 τ : State Unit), timer.fire st ar s a = ok (s1, a1) → fl4TimerFires σ σ1 →
-    ((), τ) ∈ (SchedTail kLimitA view σ1).1 → sched.schedule st ar s a = ok (s', a') →
-    DomKeepA σ1 τ ∧ ∀ b, Aligned b → DomW (L.ksb s1) b → L.mem s' b = L.mem s1 b
+/-- A word of a typed object that is not an IRQ-node slot is off `DomW`. -/
+theorem th_domA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) {p b : U64} {k : ObjKindA} (hp : Z.th p = some k) (hk : k ≠ .cnode 0)
+    (lo : p.val ≤ b.val) (hi : b.val < p.val + k.size) : ¬ DomW (L.ksb s) b := by
+  intro hd
+  have := H.place.ks p k hp (fun hn => hk (H.place.irqK hp hn))
+  have hksz : ksSizeA = 788736 := rfl
+  unfold DomW at hd
+  omega
 
-end noadv
+/-- A word of a TCB of `T` is off `DomW` (from the scheduler relation). -/
+theorem tcbK_domSA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096) : ¬ DomW (L.ksb s) (wa t K) := by
+  have hv : (wa t K).val = t.val + K.val := field_val (H.core.tcbs t ht) hK
+  have sz : ObjKindA.tcb.size = 4096 := rfl
+  exact th_domA H ((H.thT t).2 ht) (by intro e; cases e) (by omega) (by omega)
+
+/-- The notification relation's footprint is off `DomW`. -/
+theorem nfoot_domA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit} {N : Set U64}
+    (H : SchedSRN st Z m κ s σ) (hN : ∀ n ∈ N, Z.th n = some (.other 64)) {b : U64} (hb : Notif.NFoot N Z.T b) :
+    ¬ DomW (L.ksb s) b := by
+  rcases hb with ⟨n, hn, hlo, hhi⟩ | ⟨t, ht, h⟩
+  · exact th_domA H (hN n hn) (by intro e; cases e) hlo (show b.val < n.val + 64 by omega)
+  have hta := H.core.tcbs t ht
+  rcases h with h | h | h | h | h | h <;> rw [h] <;>
+    simp only [stA_eq, Notif.tBlockA_eq, Notif.badgeRegA_eq, Notif.prioA_eq', Notif.nextEp_eq, Notif.prevEp_eq] <;>
+    exact tcbK_domSA H ht (by simp)
+
+/-- The endpoint relation's footprint is off `DomW`. -/
+theorem efoot_domA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit} {N E R : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} (H : SchedSRN st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) {b : U64}
+    (hb : EFoot Z.T E R Bf b) : ¬ DomW (L.ksb s) b := by
+  have sz : ObjKindA.tcb.size = 4096 := rfl
+  rcases hb with ⟨e, he, h⟩ | ⟨r, hr, h⟩ | ⟨t, ht, h | h⟩ | h
+  · exact th_domA H (P.endpoint e he) (by intro e; cases e) (by omega) (show b.val < e.val + 16 by omega)
+  · exact th_domA H (P.reply r hr) (by intro e; cases e) (by omega) (show b.val < r.val + 32 by omega)
+  · obtain ⟨hlo, hoff⟩ := h
+    unfold TOffN at hoff
+    exact th_domA H ((H.thT t).2 ht) (by intro e; cases e) hlo (by omega)
+  · unfold TL at h
+    exact th_domA H ((H.thT t).2 ht) (by intro e; cases e) (by omega) (by omega)
+  · obtain ⟨p, len, hp, hlo, hhi⟩ := P.buffer b h
+    exact th_domA H hp (by intro e; cases e) hlo hhi
+
+set_option maxHeartbeats 1000000 in
+/-- `j57_stepNWA` over a scheduler step that may write the domain-schedule words. -/
+theorem JStage3A.j57_stepDA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {nA : U64} {s s' : S} {a : A} {σ : State Unit} {m : McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (w : WritesIn st s s' (fun b => SchedStepWA (st := st) Z m σ s b ∨ DomW (L.ksb s) b)) (σ' : State Unit) :
+    J5A st Z H OS s' σ' m ∧ J7A st (J7R2A st ar nA) Z H OS s' σ' m := by
+  have osk := J.osKeep_stepDA w
+  have kb : L.ksb s' = L.ksb s := w.1
+  have irqW : ∀ i : U64, i.val < 5376 →
+      L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i) := by
+    intro i hi
+    have hv := irqWordA_val J.sr.ksFit hi
+    have hkb := J.sr.toSchedSRN.ksb_al
+    refine w.mem_eq ?_ (fun h => h.elim (J.irq_offStepA hi) (J.irq_domA hi))
+    show (irqWordA (L.ksb s) i).val % 8 = 0
+    unfold Aligned at hkb
+    omega
+  refine ⟨J.j5_keepA osk kb irqW σ', J7PpKA.keep (st := st) _ _ _ _ _ σ σ' _ J.j7 kb osk ?_⟩
+  intro Pt Ub vr b hb
+  refine w.mem_eq (vr.al _ hb) (fun h' => h'.elim ?_ (J.omega_domA (vr.ks b hb)))
+  by_cases h : AsW (L.ksb s) b
+  · obtain ⟨o, o1, o2, -, e⟩ := h
+    have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+    have ev : b.val = (L.ksb s).val + o.val := by
+      rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+    exact J.asid_offStepA (by omega) (by omega)
+  · exact J.vsr_offStepA vr hb h
+
+/-- `ent_stepNWA` over a scheduler step that may write the domain-schedule words. -/
+theorem JStage3A.ent_stepDA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {nA : U64} {s s' : S} {a : A} {σ : State Unit} {m : McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (w : WritesIn st s s' (fun b => SchedStepWA (st := st) Z m σ s b ∨ DomW (L.ksb s) b))
+    (blk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') :
+    EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s' := by
+  have kb : L.ksb s' = L.ksb s := w.1
+  refine ppEntA3 J.sys.ent blk kb (utVsPt_keepA J.sys.ent.vs kb fun b hb => ?_).1
+  have vr := J.vsOk
+  refine w.mem_eq (vr.al _ hb) (fun h' => h'.elim ?_ (J.omega_domA (vr.ks b hb)))
+  by_cases h : AsW (L.ksb s) b
+  · obtain ⟨o, o1, o2, -, e⟩ := h
+    have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+    have ev : b.val = (L.ksb s).val + o.val := by
+      rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+    exact J.asid_offStepA (by omega) (by omega)
+  · exact J.vsr_offStepA vr hb h
 
 set_option maxHeartbeats 4000000 in
 /-- **The record across `schedule`** (module docstring). -/
@@ -368,16 +465,11 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {Tcur Ccur : Fl4SpecA64.CoreId → ObjRef}
     (H3 : YieldQueueRelA (st := st) { Z with Q := Q, R := Rl, curOf := Tcur, curScOf := Ccur } m κ s' τ)
     (FD : MFrDA (st := st) { Z with Q := Qf, R := Rf } m s1 s' σ1 τ) (SF : SchedFrameA σ1 τ)
-    (hDom : DomKeepA σ1 τ ∧ ∀ b, Aligned b → DomW (L.ksb s1) b → L.mem s' b = L.mem s1 b)
+    (hdom : NdOKA (st := st) s' τ)
     (hcurOf : ∀ k, k ≠ m.curCore → Tcur k = Z.curOf k)
     {hw : HwRootA} (har : AR a' hw) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := Tcur, curScOf := Ccur, hw := hw } H OS U Ac Pp Tb Lv ia ie
       N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' a' τ m := by
-  have F : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 s' σ1 τ :=
-    ⟨⟨FD.wr.1, FD.wr.2.1, fun b hb hn => by
-      by_cases hd : DomW (L.ksb s1) b
-      · exact hDom.2 b hb hd
-      · exact FD.wr.2.2 b hb (fun h => h.elim hn hd)⟩, FD.keep, FD.sz⟩
   -- A64 P1's walk of the whole `schedule`, from the entry record
   have hc0 : 0#u64 ∈ Z.Cs := by
     obtain ⟨c, hc, e⟩ := J.coresAll 0 (Nat.lt_of_le_of_lt (Nat.zero_le _) hcore)
@@ -398,7 +490,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     obtain ⟨⟨⟨⟩, σ3⟩, -, t⟩ := mem_bindA.1 t
     obtain ⟨⟨⟨⟩, σ4⟩, -, t⟩ := mem_bindA.1 t
     exact h σ4 trivial _ t
-  have SK : SKeepA σ1 τ := F.keep
+  have SK : SKeepA σ1 τ := FD.keep
   have HS : SpecSchedA σ1 τ := SF.1
   have SSz : SSzA σ1 τ := SF.2.1
   have hum := SF.2.2
@@ -437,16 +529,15 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     subst e1 e2
     exact ⟨y, hy, r, t⟩
   -- the write set
-  have w : WritesIn st s1 s' (SchedStepWA (st := st) { Z with Q := Qf, R := Rf } m σ1 s1) :=
-    F.wr.mono fun _ h => schedStepW_mwr h
-  have wN : WritesIn st s1 s' (SchedStepNWA (st := st) N E Rp { Z with Q := Qf, R := Rf } m σ1 s1) :=
-    w.mono fun _ h => Or.inl h
+  have w : WritesIn st s1 s' (fun b => SchedStepWA (st := st) { Z with Q := Qf, R := Rf } m σ1 s1 b ∨
+      DomW (L.ksb s1) b) :=
+    FD.wr.mono fun _ h => h.elim (fun h => Or.inl (schedStepW_mwr h)) Or.inr
   have N1 := J1.sr.toSchedSRN
-  have F' : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 s' σ1 τ := F
   have tw : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem s' (wa t K) = L.mem s1 (wa t K) :=
-    fun t ht K h1 h2 h3 => F.wr.mem_eq (field_aligned (N1.core.tcbs t ht) h1 h2) (tcbK_offMWrA N1 ht h1 h3)
-  have kb : L.ksb s' = L.ksb s1 := F.wr.1
+    fun t ht K h1 h2 h3 => FD.wr.mem_eq (field_aligned (N1.core.tcbs t ht) h1 h2)
+      (fun h => h.elim (tcbK_offMWrA N1 ht h1 h3) (tcbK_domSA N1 ht h1))
+  have kb : L.ksb s' = L.ksb s1 := FD.wr.1
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl := by
     obtain ⟨Q0, R0, h⟩ := W.1.blk.1
     exact SchedQueuesInv.reQA h (by rw [J.tcbs]; exact H3.sched.core)
@@ -459,7 +550,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     have e : L.mem s' (wa (L.ksb s') (AtOff i)) = L.mem s1 (wa (L.ksb s1) (AtOff i)) := by
       rw [kb]
-      refine wN.mem_eq ?_ (J1.asid_offStepNA (by omega) (by omega))
+      refine w.mem_eq ?_ (fun h => h.elim (J1.asid_offStepA (by omega) (by omega)) (asid_domA (by omega)))
       have h32 := J1.j.1.ksbAl
       show (wa (L.ksb s1) (AtOff i)).val % 8 = 0
       omega
@@ -469,20 +560,24 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     exact ⟨q.al, q.om, q.sg, q.os, RegionOffNodes.ksb kb q.ks⟩
   have hP := J1.iplaced
   have ep : EpStateRel Z.T E Rp Bf (L.mem s') τ := by
-    have f := epFrameOfMcsA N1 J1.ipcPlace F' hum
-    exact J1.ep.frame hP.e f.1 f.2
+    exact J1.ep.frame hP.e (fun b ha hb => FD.wr.mem_eq ha fun h =>
+      h.elim (endpFootOffWrite N1 J1.ipcPlace hb) (efoot_domA N1 J1.ipcPlace hb)) (epFrameOfMcsA (st := st) (s' := s1) N1 J1.ipcPlace ⟨WritesIn.refl _ _, FD.keep, FD.sz⟩ hum).2
   have kv : Notif.KView σ1 τ := by
     refine ⟨fun p x hx => SK.obj p _ hx (by intro _ _ e; cases e) (by intro _ e; cases e), fun p x hx => ?_⟩
     exact ⟨x, tK p x hx, rfl, rfl, rfl⟩
   have ntfn : NtfnStateRel N Z.T (L.mem s') τ :=
-    J1.ntfn.frame hP.n (fun b hb hf => F.wr.mem_eq hb (nfoot_offMWrA N1 J1.ipcPlace.notification hf)) kv
+    J1.ntfn.frame hP.n (fun b hb hf => FD.wr.mem_eq hb fun h =>
+      h.elim (nfoot_offMWrA N1 J1.ipcPlace.notification hf) (nfoot_domA N1 J1.ipcPlace.notification hf)) kv
   have reply : ReplyStackRelA (L.mem s') Rp Z.C τ (scNameA m) stack := by
     refine J1.reply.frame (fun r hr => ?_) (fun c _ x k hk => ?_) (fun r hr x hx => ?_)
     · obtain ⟨r32, -, rfit⟩ := hP.e.rep r hr
       have one : ∀ o : U64, o.val < 32 → o.val % 8 = 0 → L.mem s' (wa r o) = L.mem s1 (wa r o) := by
         intro o o1 o2
         have v : (wa r o).val = r.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-        refine F.wr.mem_eq ?_ (other_offMWrA N1 (J1.ipcPlace.reply r hr) (by omega) (by omega))
+        refine FD.wr.mem_eq ?_ (fun h => h.elim
+          (other_offMWrA N1 (J1.ipcPlace.reply r hr) (by omega) (by omega))
+          (th_domA N1 (J1.ipcPlace.reply r hr) (by intro e; cases e) (by omega)
+            (show (wa r o).val < r.val + 32 by omega)))
         show (wa r o).val % 8 = 0
         omega
       have n16 : (layout.reply.NEXT).val = 16 := by unfold layout.reply.NEXT; rfl
@@ -496,7 +591,8 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       obtain rfl := KernelObject.reply.inj (Option.some.inj hx)
       exact ⟨x0, h0.1, rfl⟩
   have bufCover : BufCover st Z.T Bf s' τ :=
-    J1.bufCover_wA F.wr (fun t ht K hK => tcbK_offMWrA N1 ht (by omega) (by omega))
+    J1.bufCover_wA FD.wr (fun t ht K hK h => h.elim (tcbK_offMWrA N1 ht (by omega) (by omega))
+        (tcbK_domSA N1 ht (by omega)))
       (fun p x h => ⟨x, tK p x h, rfl, rfl⟩)
   have bq : BlkQueuedA Z.T E N (L.mem s') τ :=
     J1.blkQ.keepA (fun u hu => by
@@ -653,12 +749,12 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       · rw [HS.irqN]
         obtain ⟨o0, h0, c0⟩ := cap _ _ _ _ ho hc
         exact J1.sinv.irqN.ref p o0 b c h0 c0
-  have j := J1.j57_stepNWA wN τ
-  have J2 := JStage3A.of_schedWr (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) J1 (Q := Q) (Rl := Rl) (curOf := Tcur)
-    (curScOf := Ccur) (s' := s') (a' := a1) (σ' := τ) w HS SSz ((schedTail_qnA _ _ tail).toA hDom.1) hum J1.j.1.ar hcurOf
+  have j := JStage3A.j57_stepDA J1 w τ
+  have J2 := JStage3A.of_schedWrD (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) J1 (Q := Q) (Rl := Rl) (curOf := Tcur)
+    (curScOf := Ccur) (s' := s') (a' := a1) (σ' := τ) w HS SSz (schedTail_qnA _ _ tail) hum J1.j.1.ar hcurOf
     (fun t ht y hy => J1.bufAl t ht y (tB _ y hy))
-    ⟨J1.ent_stepNWA wN W.1.blk, W.1.sys⟩ sq poolOff H3.sched scCov ep ntfn reply bufCover
-    (J1.idleNoFault.of_skeep SK) H3.mcp H3.links sinv sidle rv bq W.1.sym (SchedValidB.toA fia.1 fia.2) j.1 j.2
+    ⟨JStage3A.ent_stepDA J1 w W.1.blk, W.1.sys⟩ sq poolOff H3.sched scCov ep ntfn reply bufCover
+    (J1.idleNoFault.of_skeep SK) H3.mcp H3.links sinv sidle rv bq W.1.sym (SchedValidB.toA fia.1 fia.2) j.1 j.2 hdom
   exact JStage3A.of_hwA J2 har
 
 set_option maxHeartbeats 1000000 in
@@ -681,7 +777,7 @@ theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arK : ArRootKeepA ar AR) (hNoAdv : NoDomAdvA (st := st) (ar := ar) s a σ view) :
+    (arK : ArRootKeepA ar AR) :
     sched.schedule st ar s a ⦃ r => ∃ (f : S × A) (σ1 τ : State Unit) (Qf : U64 → U64 → List U64)
       (Rf : U64 → List U64) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
@@ -716,10 +812,10 @@ theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
         fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m ∧ FireRecA σ1 ∧ X σ1)
     (WP.spec_mono F0 fun r ⟨σ1, Q, R, h1, h2, h3, ef, J1, R1, X1⟩ => ⟨σ1, Q, R, h1, h2, h3, r.2, Q, R, ef, J1, R1, X1⟩)
   refine WP.spec_mono (reachedResultA T) ?_
-  rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1, X1⟩, hf, tail, H3, F, SF, hcur⟩
+  rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1, X1⟩, hf, tail, H3, F, SF, hcur, nd⟩
   obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
   have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 J1.sinv.ctQ run tail H3
-    ⟨F.wr, F.keep, F.sz⟩ SF (hNoAdv _ _ _ _ _ _ ef hf tail run) hcur har
+    ⟨F.wr, F.keep, F.sz⟩ SF (nd _ _ J1.sr.toSchedSRN J1.domOK) hcur har
   exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, X1, hf, tail,
     fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩
 
@@ -747,7 +843,7 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
         fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
       ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
-    (arK : ArRootKeepA ar AR) (hNoAdv : NoDomAdvA (st := st) (ar := ar) s a σ view) :
+    (arK : ArRootKeepA ar AR) :
     sched.schedule st ar s a ⦃ r => ∃ (f : S × A) (σ1 τ : State Unit) (Qf : U64 → U64 → List U64)
       (Rf : U64 → List U64) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
       (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
@@ -765,7 +861,7 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ True ⦄ :=
     WP.spec_mono (JStage3A.fire_recA hA hPl J hcore hSw hSig) fun _ ⟨σ1, Q, Rl, h, J1, R1⟩ => ⟨σ1, Q, Rl, h, J1, R1, trivial⟩
-  refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J F hSched arK hNoAdv) ?_
+  refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J F hSched arK) ?_
   rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, -, h⟩
   exact ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, h⟩
 
