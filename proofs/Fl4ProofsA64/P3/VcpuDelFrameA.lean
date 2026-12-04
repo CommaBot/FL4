@@ -174,6 +174,8 @@ structure TcbKeepFieldsA (x x' : Fl4SpecA64.Tcb) : Prop where
   flags : x'.tcbFlags = x.tcbFlags
   state : x'.tcbState = x.tcbState
   yield : x'.tcbYieldTo = x.tcbYieldTo
+  /-- (record edit #8b) A step keeps the TCB's VCPU or unbinds it. -/
+  vcpu : x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∨ x'.tcbArch.tcbVcpu = none
 
 /-- Spec-side relation for a VCPU link/reg/frame step (does not alter queues, cur/idle/sc,
 action, CDT, origCaps, IRQ, domains, ASID table, time, or non-TCB/non-VCPU objects). -/
@@ -892,7 +894,7 @@ theorem JStage3TA.of_vcpuStepA
     · obtain ⟨x, hx, hsl⟩ := J.j.1.st.tcb t ht
       have ⟨x', hx', hk⟩ : ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧ TcbKeepFieldsA x x' := by
         rcases HS.kh (specPtr t) with e | ⟨y, y', h1, h2, hk⟩ | ⟨_, _, h1, -⟩
-        · exact ⟨x, by rw [e]; exact hx, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        · exact ⟨x, by rw [e]; exact hx, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩⟩
         · rw [hx] at h1; cases h1; exact ⟨y', h2, hk⟩
         · rw [hx] at h1; cases h1
       refine ⟨x', hx', fun i hi => ?_⟩
@@ -1336,9 +1338,23 @@ theorem JStage3TA.of_vcpuStepA
     · intro p y k hy ha
       exact h0.rpos p y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)) ha
   have sidle' : SIdleA σ' m n := by
+    have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+      intro c hc'
+      obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc'
+      have a := J.sidle.idleSlot c hc'
+      have b := J.sidle.idleBound c hc'
+      rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
+      · exact idleVtSameA e a b
+      · rw [vtCapA_tcbI h1] at a; rw [vcpuOfA_tcbI h1] at b
+        rw [vtCapA_tcbI h2, vcpuOfA_tcbI h2, hkf.vtable]
+        exact ⟨a, hkf.vcpu.elim (fun e => e.trans b) id⟩
+      · rw [hx] at h1; cases h1
     refine ⟨fun c hc' => ?_, fun y k hy => J.sidle.f4 y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)),
       fun p y k hy hsc => J.sidle.f5 p y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)) (by rw [← HS.idle]; exact hsc),
-      J.sidle.f6.of_eq HS.specCapAt⟩
+      J.sidle.f6.of_eq HS.specCapAt,
+      fun y k hy => by
+        rw [HS.curT]; exact J.sidle.f7 y k (HS.backObj hy (fun _ h => by cases h) (fun _ h => by cases h)),
+      fun c hc' => (idleVt c hc').1, fun c hc' => (idleVt c hc').2⟩
     obtain ⟨x, hx, hs⟩ := J.sidle.f3 c hc'
     rcases HS.kh (m.idleThreadOf c) with e | ⟨y, y', h1, h2, hkf⟩ | ⟨_, _, h1, -⟩
     · exact ⟨x, by rw [e]; exact hx, hs⟩

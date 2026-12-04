@@ -176,9 +176,14 @@ theorem utCn_sidleA {σ σ' : State Unit} {m : McState} {n : Nat} (h : SIdleA σ
     · rw [← e]; exact g
     · rw [g] at e2
       exact absurd (Option.some.inj e2) (ne _ _)
+  have vt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc'
+    obtain ⟨x, hx, -⟩ := h.f3 c hc'
+    exact idleVtSameA (by rw [hx]; exact H.keep hx (fun _ _ e => by cases e)) (h.idleSlot c hc') (h.idleBound c hc')
   refine ⟨fun c hc' => ?_, fun y k hy => h.f4 y k (back _ _ (fun _ _ e => by cases e) hy),
     fun p y k hy he => h.f5 p y k (back _ _ (fun _ _ e => by cases e) hy) (by rw [← H.idle]; exact he),
-    h.f6.of_new hc⟩
+    h.f6.of_new hc, fun y k hy => by rw [H.time]; exact h.f7 y k (back _ _ (fun _ _ e => by cases e) hy),
+    fun c hc' => (vt c hc').1, fun c hc' => (vt c hc').2⟩
   obtain ⟨x, hx, hs⟩ := h.f3 c hc'
   exact ⟨x, H.keep hx (fun _ _ e => by cases e), hs⟩
 

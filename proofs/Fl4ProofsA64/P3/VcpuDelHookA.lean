@@ -296,6 +296,8 @@ theorem set_thread_state_running_stage3TA
     rw [hσ'_eq]; unfold stsActA; split <;> rfl
   have hidle : σ'.idleThread = σ.idleThread := by
     rw [hσ'_eq]; unfold stsActA; split <;> rfl
+  have hct : σ'.curTime = σ.curTime := by
+    rw [hσ'_eq]; unfold stsActA; split <;> rfl
   have hcsc : σ'.curSc = σ.curSc := by
     rw [hσ'_eq]; unfold stsActA; split <;> rfl
   have hact_cases : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread := by
@@ -704,7 +706,14 @@ theorem set_thread_state_running_stage3TA
       f5 := fun p y k hy he => by
         have hne : p ≠ specPtr t := fun e => by rw [e, hkh', updKSc_same] at hy; cases hy
         rw [hKhOther _ hne] at hy; rw [hidle] at he; exact J.sidle.f5 p y k hy he
-      f6 := J.sidle.f6.of_eq hSpecCapEq }
+      f6 := J.sidle.f6.of_eq hSpecCapEq
+      f7 := fun y k hy => by
+        have hne : Fl4SpecA64.idleScPtr ≠ specPtr t := fun e => by rw [e, hkh', updKSc_same] at hy; cases hy
+        rw [hKhOther _ hne] at hy; rw [hct]; exact J.sidle.f7 y k hy
+      idleSlot := fun c hc =>
+        (idleVtSameA (hKhOther _ (htNeIdle c hc)) (J.sidle.idleSlot c hc) (J.sidle.idleBound c hc)).1
+      idleBound := fun c hc =>
+        (idleVtSameA (hKhOther _ (htNeIdle c hc)) (J.sidle.idleSlot c hc) (J.sidle.idleBound c hc)).2 }
   have runVcpu' : RunVcpuInv st Z.T s' := fun u hu h0 => by
     have hrv : L.mem s' (runVcpuA u) = L.mem s (runVcpuA u) := by
       unfold runVcpuA; exact hTcbOff u hu 3672#u64 (by simp) (by simp) (Or.inr (by decide))
@@ -1016,7 +1025,7 @@ private theorem vcpu_clear_run_pair_stage3TA
     · subst ept
       exact Or.inr (Or.inl ⟨xt, { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } }, hkt,
         by simp [σ', updKSc, Function.update],
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by first | exact Or.inl rfl | exact Or.inr rfl⟩⟩)
     · by_cases epv : p = specPtr vc
       · subst epv
         exact Or.inr (Or.inr ⟨xv, { xv with vcpuExt := { xv.vcpuExt with runCaller := none } }, hkv,
@@ -1294,7 +1303,7 @@ private theorem vcpu_tcb_reg_wr_stage3TA
     by_cases ep : p = specPtr ct
     · subst ep
       exact Or.inr (Or.inl ⟨x, x', hkt, by simp [σ', updKSc, Function.update],
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by first | exact Or.inl rfl | exact Or.inr rfl⟩⟩)
     · exact Or.inl (by simp [σ', updKSc, Function.update, ep])
   have osk := osKeep_of_vcpuWrA J R6.vcOS R6.frOff hw
   have capE : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => by
@@ -1675,7 +1684,7 @@ private theorem vcpu_dissoc_bind_stage3TA
     · by_cases ept : p = specPtr t
       · subst ept
         exact Or.inr (Or.inl ⟨xt, dissociateTcbA xt, hkt, by simp [σ', updKSc, Function.update, epv],
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by first | exact Or.inl rfl | exact Or.inr rfl⟩⟩)
       · exact Or.inl (by simp [σ', updKSc, Function.update, epv, ept])
   have osk := osKeep_of_vcpuWrA J R6.vcOS R6.frOff hw
   have capE : ∀ y ∈ OS, capA st s4 y = capA st s y := fun y hy => by

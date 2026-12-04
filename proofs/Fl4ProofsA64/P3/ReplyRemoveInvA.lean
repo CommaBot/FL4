@@ -21,6 +21,7 @@ noncomputable section
 inductive DObjA (i p : ObjRef) : Option KernelObject → Option KernelObject → Prop
   | same (o : Option KernelObject) : DObjA i p o o
   | tcb (x y : Tcb) (hs : y.tcbState = x.tcbState) (hm : tcbCnodeMap y = tcbCnodeMap x)
+      (hv : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu)
       (hi : p = i → y.tcbSchedContext = x.tcbSchedContext) : DObjA i p (some (.tcb x)) (some (.tcb y))
   | sc (x y : SchedContext) (k : Nat) (hr : y.scRefillMax = x.scRefillMax) (hf : y.scRefills = x.scRefills)
       (hi : p = idleScPtr → y.scTcb = x.scTcb ∧ y.scReplies = x.scReplies)
@@ -47,7 +48,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize eb : σ'.kheap p = b at hR
     cases hR with
     | same => exact ⟨x, rfl, rfl, fun _ => rfl⟩
-    | tcb _ y hs _ hi => exact ⟨y, rfl, hs, hi⟩
+    | tcb _ y hs _ _ hi => exact ⟨y, rfl, hs, hi⟩
   have tcbB : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x) ∧ y.tcbState = x.tcbState :=
     fun p y hp => by
     have hR := R p
@@ -55,7 +56,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize ea : σ.kheap p = a at hR
     cases hR with
     | same => exact ⟨y, rfl, rfl⟩
-    | tcb x _ hs _ _ => exact ⟨x, rfl, hs⟩
+    | tcb x _ hs _ _ _ => exact ⟨x, rfl, hs⟩
   have scF : ∀ p x k, σ.kheap p = some (.schedContext x k) → ∃ y, σ'.kheap p = some (.schedContext y k) ∧
       (p = idleScPtr → y.scTcb = x.scTcb ∧ y.scReplies = x.scReplies) := fun p x k hp => by
     have hR := R p
@@ -87,7 +88,7 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize ea : σ.kheap p = a at hR
     cases hR with
     | same => exact ⟨o', rfl, hc⟩
-    | tcb x y _ hm _ => exact ⟨_, rfl, by simpa [capOf, hm] using hc⟩
+    | tcb x y _ hm _ _ => exact ⟨_, rfl, by simpa [capOf, hm] using hc⟩
     | sc => cases hc
     | reply => cases hc
   have specCap : ∀ sl, specCapAtA σ' sl = specCapAtA σ sl := fun sl => by
@@ -97,9 +98,20 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
     generalize σ'.kheap sl.1 = b at hR ⊢
     cases hR with
     | same => rfl
-    | tcb x y _ hm _ => simp only [hm]
+    | tcb x y _ hm _ _ => simp only [hm]
     | sc => rfl
     | reply => rfl
+  have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc
+    obtain ⟨x, hx, -⟩ := h.sidle.f3 c hc
+    have hR := R (m.idleThreadOf c)
+    rw [hx] at hR
+    generalize eb : σ'.kheap (m.idleThreadOf c) = b at hR
+    cases hR with
+    | same => exact idleVtSameA (by rw [eb, hx]) (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)
+    | tcb _ y _ hm hv _ =>
+      exact idleVtKeepA hx eb (Option.some.inj (show some y.tcbVtable = some x.tcbVtable from
+        congrFun hm (tcbCnodeIndex 1))) hv (h.sidle.idleSlot c hc) (h.sidle.idleBound c hc)
   have S := h.sinv
   refine
     { sinv :=
@@ -166,7 +178,17 @@ theorem LoopInvA.heapD {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopIn
             rcases en with en | en
             · exact h.sidle.f5 p x k hx (en.symm.trans he)
             · exact absurd he en
-          f6 := h.sidle.f6.of_eq specCap }
+          f6 := h.sidle.f6.of_eq specCap
+          f7 := fun y k hy => by
+            obtain ⟨x, hx, er, ef, -⟩ := scB _ y k hy
+            have a := h.sidle.f7 x k hx
+            have a1 := a.1
+            unfold scActive at a1 ⊢
+            unfold refillHd at a ⊢
+            rw [er, ef, show σ'.curTime = σ.curTime by rw [e]]
+            exact ⟨a1, a.2⟩
+          idleSlot := fun c hc => (idleVt c hc).1
+          idleBound := fun c hc => (idleVt c hc).2 }
       sact :=
         { f1 := fun u eu => by
             rw [hact] at eu; rw [hcur, hidle]; exact h.sact.f1 u eu
@@ -216,7 +238,7 @@ theorem RStepA.tcbSc {m : McState} {n : Nat} {σ : State Unit} (h : LoopInvA σ 
     by_cases e : q = t
     · subst e
       rw [Function.update_self, hk]
-      exact .tcb _ _ rfl rfl fun e => absurd e ht
+      exact .tcb _ _ rfl rfl rfl fun e => absurd e ht
     · rw [Function.update_of_ne e]; exact .same _
   · show ∃ z, Function.update σ.kheap t _ q = some (.tcb z) ∧ _
     by_cases e : q = t

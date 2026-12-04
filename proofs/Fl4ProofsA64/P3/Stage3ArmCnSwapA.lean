@@ -513,7 +513,14 @@ theorem JStage3A.cnodeRotateSwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     ek _ (J1.j5.2.1 _ (isSlot_fhA ((J1.j.1.thT t).2 ht)))
       (cnSlot_ne_fhA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCp.1 hCp.2 ((J1.j.1.thT t).2 ht))
-  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh)
+  have hvt : IdleSlotNewA σ0 σ2 m n := IdleSlotNewA.of_cnodeA J1.sidle fun sl c h => by
+    rcases capE sl c h with h | ⟨e, -⟩ | ⟨e, -⟩
+    · exact Or.inl h
+    · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode ps _ hCs.2
+      exact Or.inr ⟨_, cs, by rw [e, hCs.1]; exact hk1⟩
+    · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode pp _ hCp.2
+      exact Or.inr ⟨_, cs, by rw [e, hCp.1]; exact hk1⟩
+  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
     (symL := symL s2 hs2) (G' := swGA Z.G (cslotAddrA ss) (cslotAddrA sp)) w F HS W hms hoff hfal hcdtS horig
     origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover bufNative unmPt bufOff j5' hm'
 

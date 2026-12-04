@@ -878,7 +878,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
           fun u hu _ _ _ h => Bool.noConfusion (w1_ut P hu h).2.2.2.2
         exact ⟨fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim,
           fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim⟩
-      sidle := (w1_sidleA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl
+      sidle := (w1_sidleA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl (BitVec.le_refl _)
       capTy := w1_capTyA P hnc
       scCpu := fun c hc => by
         unfold w1SchedScCoreA

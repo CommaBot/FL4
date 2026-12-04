@@ -23,7 +23,7 @@ noncomputable section
 theorem LoopInvA.relGrow {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n) {q : List ObjRef} {b : Bool}
     (hq : ∀ y ∈ q, ∃ x, σ.kheap y = some (.tcb x)) :
     LoopInvA { σ with releaseQueue := q, reprogramTimer := b } m n :=
-  ⟨{ h.sinv with rls := hq, irqN := SpecIrqA.of_eq h.sinv.irqN rfl rfl }, h.sidle.congr rfl rfl,
+  ⟨{ h.sinv with rls := hq, irqN := SpecIrqA.of_eq h.sinv.irqN rfl rfl }, h.sidle.congr rfl rfl (BitVec.le_refl _),
     h.sact.congr rfl rfl rfl rfl⟩
 
 /-- A schedulable thread is a TCB. -/
@@ -105,7 +105,7 @@ theorem postpone_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h
   have C : RStepA m n b.2 r.2 := by
     have er : r = ((), { b.2 with reprogramTimer := true }) := hr
     rw [er]
-    exact ⟨B.inv.refK ⟨rfl, fun _ => .same _⟩, id, rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl⟩⟩
+    exact ⟨B.inv.refK ⟨rfl, fun _ => .same _, id⟩, id, rfl, rfl, fun _ x hx => ⟨x, hx, rfl⟩, fun _ x _ hx => ⟨x, hx, rfl⟩⟩
   exact A.trans (B.trans C)
 
 /-- **`sched_context_resume`**. -/
@@ -228,12 +228,12 @@ theorem LoopInvA.wakeA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
     Function.update_self _ _ _
   have R3 : RefK (stUpdA σ1 d xd .running)
       (updK (stUpdA σ1 d xd .running) d (.tcb (setReg { xd with tcbState := .running } badge_register badge))) := by
-    refine ⟨rfl, fun q => ?_⟩
+    refine ⟨rfl, fun q => ?_, fun g => g.updA d _ fun _ _ _ e => by cases e⟩
     show RefObjA ((stUpdA σ1 d xd .running).kheap q) (Function.update (stUpdA σ1 d xd .running).kheap d _ q)
     by_cases e : q = d
     · subst e
       rw [Function.update_self, hx2]
-      exact .tcb _ _ ⟨rfl, rfl, rfl⟩
+      exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
     · rw [Function.update_of_ne e]; exact .same _
   have h3 := h2.refK R3
   set σ3 := updK (stUpdA σ1 d xd .running) d (.tcb (setReg { xd with tcbState := .running } badge_register badge))
