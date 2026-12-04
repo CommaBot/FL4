@@ -3,7 +3,8 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2c): **`SchedValidA` across `receive_ipc` from
 fault** (the twin of `sendIpc_recv_schedValidA`).
 
 * `recvTail_fia`: the tail of the arm (`set_thread_state sender Running`, `possible_switch_to sender`) keeps `FIA`.
-* **`recvSend_run_schedValidA`**: every outcome of `specRecvSendA` is `SchedValidA`.
+* `recvTailI_fia`: the tail for a call sender without a reply object (`set_thread_state sender Inactive`).
+* **`recvSend_run_schedValidA`**: every outcome of `specRecvSendA` without a reply object is `SchedValidA`.
 
 No named premise. New module.
 -/
@@ -29,6 +30,12 @@ theorem recvTail_fia (d : ObjRef) :
   exact HT.mono (possibleSwitchTo_fia' d (fun _ => True) (fun _ _ h => h) (fun _ _ h => h))
     (fun _ h => ⟨h.1, h.2 d (List.mem_singleton_self d), trivial⟩) (fun _ _ h => h.1)
 
+/-- The tail of the `SendEP` arm for a call sender without a reply object: the sender becomes `Inactive`. -/
+theorem recvTailI_fia (d : ObjRef) :
+    HT (fun σ => FIA σ ∧ BAs [d] σ) (setThreadState (Z := Unit) d .inactive) (fun _ σ => FIA σ) :=
+  HT.mono (setThreadState_fia d .inactive rfl (BAs [d]) (fun σ p x x' hx h1 h => h.tcbUpd hx h1)
+    (fun σ a h => h.act a)) (fun _ h => h) (fun _ _ h => h.1)
+
 section
 open fl4_core_a64 Fl4ProofsA64.P1
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -42,13 +49,14 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcall : dd.senderIsCall = false)
+    (hrep : rep = none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SchedValidA x.2 := by
   suffices H : ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, FIA x.2 from
     fun x hx => SchedValidB.toA (H x hx).1 (H x hx).2
+  subst hrep
   have hFI : FIA σ := SchedValidA.toFIA hI
   have hBA : BAs [specPtr sd] σ := fun u hu x sc ex hs' => by
     obtain rfl := List.mem_singleton.1 hu
@@ -115,8 +123,13 @@ theorem recvSend_run_schedValidA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th k
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨h.1, h.2.2 x hx⟩) fun fault => ?_
   intro s1 ⟨hFB, ef⟩ z hz
   subst ef
-  rw [if_neg (by simp [hcall])] at hz
-  exact recvTail_fia (specPtr sd) s1 hFB z hz
+  cases hcl : dd.senderIsCall with
+  | false =>
+    rw [if_neg (by simp [hcl])] at hz
+    exact recvTail_fia (specPtr sd) s1 hFB z hz
+  | true =>
+    rw [if_pos (by simp [hcl]), if_neg (by simp)] at hz
+    exact recvTailI_fia (specPtr sd) s1 hFB z hz
 
 end
 

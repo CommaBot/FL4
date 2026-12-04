@@ -2,8 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 2c): **the spec frame of `receive_ipc` from a waiting non-call sender without a
 fault** (the twin of `sendIpc_recv_ufrA` and `sendIpc_recv_runningA`).
 
-* **`recvSend_run_frA`**: every outcome of `specRecvSendA` is `UFrA` of the receiver's buffer bytes, and the sender
-  ends `Running`.
+* **`recvSend_run_frA`**: every outcome of `specRecvSendA` without a reply object is `UFrA` of the receiver's buffer
+  bytes, and the sender ends `Running` (non-call) or `Inactive` (call).
 
 No named premise. New module.
 -/
@@ -33,6 +33,20 @@ theorem recvTail_runningA (d : ObjRef) :
   intro σ h r hr y hy
   exact h y (((KPresInst.pres : PresR TcbCellsEq (possibleSwitchTo (Z := Unit) d)) σ r hr).2 _ _ |>.2 hy)
 
+/-- The tail for a call sender without a reply object leaves the sender `Inactive`. -/
+theorem recvTailI_inactiveA (d : ObjRef) :
+    HT (fun _ => True) (setThreadState (Z := Unit) d .inactive) (fun _ σ => StIs d .inactive σ) := by
+  unfold Fl4SpecA64.setThreadState
+  refine HT.bind (Q := fun _ σ => StIs d .inactive σ) (fun σ _ r hr y hy => ?_) fun _ σ h r hr => ?_
+  · obtain ⟨x, -, e⟩ := threadSet_memA _ d hr
+    rw [e] at hy
+    have : ({ x with tcbState := .inactive } : Tcb) = y := by simpa using hy
+    rw [← this]
+  · rw [setThreadStateAct_eq] at hr
+    have e : r = ((), stsAct σ d) := hr
+    rw [e]
+    exact fun y hy => h y (by rwa [stsAct_kheap] at hy)
+
 section
 open fl4_core_a64 Fl4ProofsA64.P1
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -45,18 +59,23 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcall : dd.senderIsCall = false)
+    (hrep : rep = none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
-      UFrA (BufBytesA (ipcBufOfA true xt)) σ x.2 ∧ StIs (specPtr sd) .running x.2 := by
+      UFrA (BufBytesA (ipcBufOfA true xt)) σ x.2 ∧
+        (dd.senderIsCall = false → StIs (specPtr sd) .running x.2) ∧
+        (dd.senderIsCall = true → StIs (specPtr sd) .inactive x.2) := by
+  subst hrep
   intro x hx
   unfold specRecvSendA at hx
   rw [nd_bind_one (assert_true (by simp) σ), nd_pure_bind'] at hx
   rw [show the (specPtr sd :: q).head? = specPtr sd from rfl] at hx
   revert x hx
   refine HT.atA (P := fun σ' => σ' = σ)
-    (Q := fun s => UFrA (BufBytesA (ipcBufOfA true xt)) σ s ∧ StIs (specPtr sd) .running s) ?_ rfl
+    (Q := fun s => UFrA (BufBytesA (ipcBufOfA true xt)) σ s ∧
+      (dd.senderIsCall = false → StIs (specPtr sd) .running s) ∧
+      (dd.senderIsCall = true → StIs (specPtr sd) .inactive s)) ?_ rfl
   refine HT.bind (Q := fun _ s1 => TcbKeepA σ s1 ∧ UFrA (BufBytesA (ipcBufOfA true xt)) σ s1 ∧
       SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1) (fun σ' h z hz => ?_) fun _ => ?_
   · subst σ'
@@ -92,7 +111,9 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
   let K : State Unit → Prop := fun s1 => UFrA (BufBytesA (ipcBufOfA true xt)) σ s1 ∧
     SIKA σ.idleThread (fun _ => True) (fun _ => False) false σ s1 ∧ NoFaultA (specPtr sd) s1
   refine HT.atA (P := K)
-    (Q := fun s => UFrA (BufBytesA (ipcBufOfA true xt)) σ s ∧ StIs (specPtr sd) .running s) ?_ ⟨PreO.trans h.2.1 hU, h.2.2.trans hS, hNF⟩
+    (Q := fun s => UFrA (BufBytesA (ipcBufOfA true xt)) σ s ∧
+      (dd.senderIsCall = false → StIs (specPtr sd) .running s) ∧
+      (dd.senderIsCall = true → StIs (specPtr sd) .inactive s)) ?_ ⟨PreO.trans h.2.1 hU, h.2.2.trans hS, hNF⟩
   refine HT.bind (Q := fun _ s1 => K s1) (fun s1 h z hz => by
       have e : z.2 = s1 := ((threadGet_eqPres _ _) s1 z hz).symm
       rw [e]; exact h) fun scOpt => ?_
@@ -106,9 +127,15 @@ theorem recvSend_run_frA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨h.1, h.2.2 x hx⟩) fun fault => ?_
   intro s1 ⟨hU1, ef⟩ z hz
   subst ef
-  rw [if_neg (by simp [hcall])] at hz
-  have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by spres) s1 z hz
-  exact ⟨PreO.trans hU1 a, recvTail_runningA (specPtr sd) s1 trivial z hz⟩
+  cases hcl : dd.senderIsCall with
+  | false =>
+    rw [if_neg (by simp [hcl])] at hz
+    have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by spres) s1 z hz
+    exact ⟨PreO.trans hU1 a, fun _ => recvTail_runningA (specPtr sd) s1 trivial z hz, (fun h => by cases h)⟩
+  | true =>
+    rw [if_pos (by simp [hcl]), if_neg (by simp)] at hz
+    have a : UFrA (BufBytesA (ipcBufOfA true xt)) s1 z.2 := PresR.ufrA (by spres) s1 z hz
+    exact ⟨PreO.trans hU1 a, (fun h => by cases h), fun _ => recvTailI_inactiveA (specPtr sd) s1 trivial z hz⟩
 
 end
 

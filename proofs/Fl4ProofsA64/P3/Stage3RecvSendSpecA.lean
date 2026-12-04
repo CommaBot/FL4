@@ -3,8 +3,9 @@ P3 (aarch64, A64-P3 Stage 3, Lift 2c): **the spec keeps across `receive_ipc` fro
 `sendIpc_recv_sikA` for `specRecvSendA`), for a non-call sender without a fault.
 
 * `refillCheckAssert_sikA`: `if_sporadic_cur_sc_assert_refill_unblock_check` is `SIKA`.
-* **`recvSend_run_sikA`**: every outcome of `specRecvSendA` for a non-call sender without a fault, whose caps
-  need no transfer, is `SIKA i M N false` (`M` holds the sender and the receiver, `N` the sender).
+* **`recvSend_run_sikA`**: every outcome of `specRecvSendA` without a reply object for a sender without a fault, whose
+  caps need no transfer, is `SIKA i M N false` (`M` holds the sender and the receiver, `N` the sender when it is not a
+  call: a call sender becomes `Inactive` and is no switch target).
 
 No named premise. New module.
 -/
@@ -61,12 +62,13 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcall : dd.senderIsCall = false)
+    (hrep : rep = none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
-    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : N (specPtr sd)) :
+    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, SIKA i M N false σ x.2 := by
-  suffices H : PresRC (SIKA i M N false) (· = σ) (specRecvSendA (specPtr t) e rep (specPtr sd :: q))
+  subst hrep
+  suffices H : PresRC (SIKA i M N false) (· = σ) (specRecvSendA (specPtr t) e none (specPtr sd :: q))
     from fun x hx => H σ rfl x hx
   refine PresRC.monoPA (P' := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s)
     (fun s h => h ▸ ⟨fun _ _ h => h, PreO.refl s, SIKA.refl s⟩) ?_
@@ -104,9 +106,14 @@ theorem recvSend_run_sikA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf 
     have hz := threadGet_valA Tcb.tcbFault hy hx
     subst hz
     exact ⟨SIKA.refl s, hs, g.fault.trans hf⟩
-  rw [if_neg (by simp [hfault, hcall])]
-  exact PresRC.of_pres (PresR.bind (setThreadState_sikA _ hMs _ (by intro h; cases h)) fun _ =>
-    possibleSwitchTo_sikA _ hNs)
+  cases hcl : dd.senderIsCall with
+  | false =>
+    rw [if_neg (by simp [hfault, hcl])]
+    exact PresRC.of_pres (PresR.bind (setThreadState_sikA _ hMs _ (by intro h; cases h)) fun _ =>
+      possibleSwitchTo_sikA _ (hNs hcl))
+  | true =>
+    rw [if_pos (by simp [hcl]), if_neg (by simp)]
+    exact PresRC.of_pres (setThreadState_sikA _ hMs _ (by intro h; cases h))
 
 end
 

@@ -1,16 +1,17 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Lift 2c): **`Recv` with a sender waiting, at the record**: `handle_recv` with
-`can_reply = false` on an endpoint holding waiting senders whose head is a non-call sender without a fault and without
-extra caps. The message is transferred to the receiver, the sender runs and may become the pending switch target.
-P1's facts come from `receive_ipc.rpw`.
+`can_reply = false` on an endpoint holding waiting senders whose head sender has no fault and transfers no extra caps.
+The message is transferred to the receiver. A non-call sender runs and may become the pending switch target; a call
+sender, without a reply object to push, becomes `Inactive` and no switch target. P1's facts come from
+`receive_ipc.rpw`.
 
 * `BodyOKA.ofEntrySwA`: `BodyOKA.ofEntry` allowing a pending switch to a `schedulable` thread and a release queue
   that only shrinks.
 * `JStage3A.ntfnWait_recvSA`: the notification waiters across `receive_from_sender_fpA`'s write set.
 * **`JSyscallA.recvSendA`**: `HRecvPostA`.
 
-[S] the endpoint holds waiting senders; its head sender is not a call, has no fault and transfers no extra caps
-(`hsnd`); `can_reply = false`; no bound notification; `numNodes = 1`.
+[S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps (`hsnd`; a call or
+a non-call sender); `can_reply = false`; no bound notification; `numNodes = 1`.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvBlockA
@@ -160,9 +161,9 @@ theorem JSyscallA.recvSendA
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbBoundNotification = none)
     (hsnd : ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → y.tcbFault = none ∧ ∀ e' dd,
-      y.tcbState = .blockedOnSend e' dd → dd.senderIsCall = false ∧ (dd.senderCanGrant = false ∨
+      y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
         ipcBufOfA false y = none ∨
-        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) :
+        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) :
     HRecvPostA st AR ar hPl.ipa s a m blk false σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (optRef 0#u64) (specPtr sd :: q) σ).1) := by
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -204,7 +205,8 @@ theorem JSyscallA.recvSendA
   obtain ⟨xs, hks, rs⟩ := J.ep.tcb sd hsdT
   obtain ⟨e', dd, hsst⟩ := tsCode_four (rs.st.symm.trans hs4)
   obtain ⟨hfs, hsnd'⟩ := hsnd xs hks
-  obtain ⟨hcall, hcaps⟩ := hsnd' e' dd hsst
+  have hcaps := hsnd' e' dd hsst
+  have hrep : (optRef 0#u64 : Option ObjRef) = none := optRef_zero
   have hts : specPtr t ≠ specPtr sd := fun h => by
     rw [h, hks] at hkt
     cases hkt
@@ -228,11 +230,17 @@ theorem JSyscallA.recvSendA
   -- FL4 and the spec: `receive_from_sender`
   have body := receive_from_senderA (ar := ar) hO hF J.iplaced.e J.sr.place s a σ J.ep hSR J.j.1.st J.j.1.cv J.bufCover
     J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 rfl
-    (fun e'' dd' h => Or.inl ⟨hfs, (hsnd' e'' dd' h).2⟩)
-    (fun e'' dd' h => Or.inl ⟨(hsnd' e'' dd' h).1, hfs, hon⟩)
+    (fun e'' dd' h => Or.inl ⟨hfs, hsnd' e'' dd' h⟩)
+    (fun e'' dd' h => by
+      cases hc : dd'.senderIsCall
+      · exact Or.inl ⟨rfl, hfs, hon⟩
+      · exact Or.inr ⟨Or.inl rfl, Or.inr hrep⟩)
   have narrow := receive_from_sender_fpA (ar := ar) hO hF J.iplaced.e J.sr.place s a σ J.ep hSR J.j.1.st J.j.1.cv J.bufCover
-    J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 (fun e'' dd' h => (hsnd' e'' dd' h).2) hfs
-    (fun e'' dd' h => (hsnd' e'' dd' h).1) hon
+    J.bufNative hoff htZ hthT hkt hnb hp hk hsdth hks hu 0#u64 (fun e'' dd' h => hsnd' e'' dd' h) hfs
+    (fun e'' dd' h => by
+      cases hc : dd'.senderIsCall
+      · exact Or.inl ⟨rfl, hon⟩
+      · exact Or.inr ⟨rfl, rfl⟩)
   obtain ⟨⟨s2, a2⟩, eb, ⟨ha2, -, σ2, hmem, E2, ⟨Q, Rl, sr2⟩, w⟩, wn⟩ := exists_of_specA (WP.spec_and body narrow)
   simp only at ha2 eb E2 sr2 w wn
   subst ha2
@@ -329,18 +337,18 @@ theorem JSyscallA.recvSendA
   obtain ⟨bxi, sysl, symL, userOK, j7⟩ := J.toJStage3A.finRpA hA hPl rfl regs σ2
   -- the spec outcome's facts
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr sd with hMdef
-  set Nq : ObjRef → Prop := fun o => o = specPtr sd with hNdef
+  set Nq : ObjRef → Prop := fun o => o = specPtr sd ∧ dd.senderIsCall = false with hNdef
   have K : SIKA σ.idleThread M Nq false σ σ2 :=
-    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hcall hcaps
-      (Or.inl rfl) (Or.inr rfl) rfl _ hmem
+    recvSend_run_sikA (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps
+      (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
   have Qs : QSendA σ σ2 :=
     recvSend_run_qsA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst
-      hcall hcaps (Or.inl rfl) (Or.inr rfl) rfl _ hmem
-  obtain ⟨U2, run⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst hcall hcaps _ hmem
+      hrep hcaps (Or.inl rfl) (Or.inr rfl) (fun h => ⟨rfl, h⟩) _ hmem
+  obtain ⟨U2, run, run'⟩ := recvSend_run_frA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst hrep hcaps _ hmem
   have sv : SchedValidA σ2 :=
-    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hcall hcaps J.schedValid
+    recvSend_run_schedValidA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps J.schedValid
       J.toJStage3A.rqDomPrioA _ hmem
-  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hcall hcaps J.schedValid
+  obtain ⟨sw2, lmt2⟩ := recvSend_run_swA J.sr.place s hSt hV hthT hk hkt hks hfs hal _ hsst hrep hcaps J.schedValid
     J.toJStage3A.rqDomPrioA (fun u e => by rw [J.act] at e; cases e) _ hmem
   have C2 : CscKA σ σ2 := recvSend_run_cscA J.sr.place s hSt hV hthT hkt hks hfs hal _ hsst hcaps _ hmem
   -- the receiver's state word is kept
@@ -385,8 +393,9 @@ theorem JSyscallA.recvSendA
     · rw [specPtr_inj h] at hx
       rcases hxst x hx with e | e <;> rw [e] <;> exact ⟨rfl, fun _ h => by cases h⟩
     · rw [h] at hx
-      rw [run x hx]
-      exact ⟨rfl, fun _ h => by cases h⟩
+      cases hcl : dd.senderIsCall
+      · rw [run hcl x hx]; exact ⟨rfl, fun _ h => by cases h⟩
+      · rw [run' hcl x hx]; exact ⟨rfl, fun _ h => by cases h⟩
   have wk : NtfnWaitKeepA Z.T N (L.mem s) (L.mem s2) := J.toJStage3A.ntfnWait_recvSA htZ hp hsdT hsb wn
   have wI : WritesIn st s s2 (fun b => IpcFpA st Z E Rp Bf m σ s b ∨ RepWA Rp b) := WritesIn.mono w fun _ => Or.inl
   have wN : WritesIn st s s2 (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b) :=
@@ -405,11 +414,11 @@ theorem JSyscallA.recvSendA
       · obtain ⟨x, hx, hr⟩ := J.sinv.rq dm pr _ hm
         rw [hks] at hx; cases hx; rw [hsst] at hr; cases hr
     · intro y hy
-      cases hy
+      obtain ⟨rfl, hcl⟩ := hy
       exact ⟨fun h => hts (h.trans ct).symm, hsdi, fun c hc' h => notM c hc' (Or.inr h),
-        fun z hz => by rw [run z hz]; rfl⟩
+        fun z hz => by rw [run hcl z hz]; rfl⟩
     · intro y hy
-      cases hy
+      obtain ⟨rfl, -⟩ := hy
       exact ⟨xs, hks⟩
   have hMv : ∀ u ∈ Z.T, M (specPtr u) → L.mem s (stA u) ≠ sched.TS_RUNNING_VM := by
     intro u _ hu h

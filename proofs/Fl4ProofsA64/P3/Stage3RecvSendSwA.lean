@@ -6,7 +6,9 @@ time is kept.
 * `possibleSwitchTo_swRunA`: `possible_switch_to` of a runnable target whose bound SC is active keeps `SwA`.
 * `recvTail_swA`: the arm's tail (`set_thread_state sender Running`, `possible_switch_to sender`) from a state with no
   pending switch leaves `SwA`.
-* **`recvSend_run_swA`**: every outcome of `specRecvSendA` is `SwA` and keeps `lastMachineTime`.
+* `recvTailI_swA`: the tail for a call sender without a reply object (`set_thread_state sender Inactive`).
+* **`recvSend_run_swA`**: every outcome of `specRecvSendA` without a reply object is `SwA` and keeps
+  `lastMachineTime`.
 
 No named premise. New module.
 -/
@@ -83,6 +85,21 @@ theorem recvTail_swA (d : ObjRef) :
     (fun σ h => ⟨fun u e => absurd e (h.2.1 u), fun x hx => by rw [h.2.2 x hx]; rfl,
       h.1.2 d (List.mem_singleton_self d)⟩) (fun _ _ h => h)
 
+/-- **The tail for a call sender without a reply object leaves `SwA`** from a state with no pending switch. -/
+theorem recvTailI_swA (d : ObjRef) :
+    HT (fun σ => ∀ u, σ.schedulerAction ≠ .switchThread u) (setThreadState (Z := Unit) d .inactive)
+      (fun _ σ => SwA σ) := by
+  unfold Fl4SpecA64.setThreadState
+  refine HT.bind (Q := fun _ σ => ∀ u, σ.schedulerAction ≠ .switchThread u) (fun σ h r hr => ?_)
+    fun _ σ h r hr => ?_
+  · obtain ⟨x, -, e⟩ := threadSet_memA _ d hr
+    rw [e]
+    exact fun u => h u
+  · rw [setThreadStateAct_eq] at hr
+    have e : r = ((), stsAct σ d) := hr
+    rw [e]
+    exact fun u e' => absurd e' (stsAct_noSwA σ d h u)
+
 /-- The last machine time is kept. -/
 def LmKA (a b : State Unit) : Prop := b.machineState.lastMachineTime = a.machineState.lastMachineTime
 
@@ -119,12 +136,13 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcall : dd.senderIsCall = false)
+    (hrep : rep = none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
     (hI : SchedValidA σ) (hD : RqDomPrio σ) (hns : ∀ u, σ.schedulerAction ≠ .switchThread u) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1,
       SwA x.2 ∧ x.2.machineState.lastMachineTime = σ.machineState.lastMachineTime := by
+  subst hrep
   have hFI : FIA σ := SchedValidA.toFIA hI
   have hBA : BAs [specPtr sd] σ := fun u hu x sc ex hs' => by
     obtain rfl := List.mem_singleton.1 hu
@@ -214,13 +232,21 @@ theorem recvSend_run_swA {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb) (sf :
     (HT.threadGet _ (specPtr sd) fun s1 h x hx => ⟨⟨h.1, nsw s1 h.2.1, h.2.2.2⟩, h.2.2.1 x hx⟩) fun fault => ?_
   intro s1 ⟨hFB, ef⟩ z hz
   subst ef
-  rw [if_neg (by simp [hcall])] at hz
-  have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .running >>= fun _ =>
-      possibleSwitchTo (specPtr sd)) :=
-    PresR.bind (fun σ0 r hr => ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .running) by
-      unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres) σ0 r hr).lmt)
-      (fun _ σ0 r hr => ((TmInst.pres : TmPresA (possibleSwitchTo (Z := Unit) (specPtr sd))) σ0 r hr).lmt)
-  exact ⟨recvTail_swA (specPtr sd) s1 ⟨hFB.1, hFB.2.1⟩ z hz, (tl s1 z hz).trans hFB.2.2⟩
+  cases hcl : dd.senderIsCall with
+  | false =>
+    rw [if_neg (by simp [hcl])] at hz
+    have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .running >>= fun _ =>
+        possibleSwitchTo (specPtr sd)) :=
+      PresR.bind (fun σ0 r hr => ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .running) by
+        unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres) σ0 r hr).lmt)
+        (fun _ σ0 r hr => ((TmInst.pres : TmPresA (possibleSwitchTo (Z := Unit) (specPtr sd))) σ0 r hr).lmt)
+    exact ⟨recvTail_swA (specPtr sd) s1 ⟨hFB.1, hFB.2.1⟩ z hz, (tl s1 z hz).trans hFB.2.2⟩
+  | true =>
+    rw [if_pos (by simp [hcl]), if_neg (by simp)] at hz
+    have tl : PresR LmKA (setThreadState (Z := Unit) (specPtr sd) .inactive) := fun σ0 r hr =>
+      ((show TmPresA (setThreadState (Z := Unit) (specPtr sd) .inactive) by
+        unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct; tmres) σ0 r hr).lmt
+    exact ⟨recvTailI_swA (specPtr sd) s1 hFB.2.1 z hz, (tl s1 z hz).trans hFB.2.2⟩
 
 end
 

@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 2c): **the queue invariants' spec side across `receive_ipc` from a waiting
 non-call sender without a fault** (the twin of `sendIpc_recv_stepA` / `sendIpc_recv_qsA`).
 
-* **`recvSend_run_stepA`**: every outcome is `QStepA none none` (no reply gains a caller, no SC gains replies).
+* **`recvSend_run_stepA`**: every outcome is `QStepA none none` (no reply gains a caller, no SC gains replies), for a
+  non-call sender or a call sender without a reply object (it becomes `Inactive`).
 * **`recvSend_run_qsA`**: every outcome is `QSendA`.
 
 No named premise. New module.
@@ -28,12 +29,13 @@ theorem recvSend_run_stepA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcall : dd.senderIsCall = false)
+    (hrep : rep = none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
-    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : N (specPtr sd)) :
+    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, QStepA none none σ x.2 := by
-  suffices H : PresRC (QStepA none none) (· = σ) (specRecvSendA (specPtr t) e rep (specPtr sd :: q))
+  subst hrep
+  suffices H : PresRC (QStepA none none) (· = σ) (specRecvSendA (specPtr t) e none (specPtr sd :: q))
     from fun x hx => H σ rfl x hx
   refine PresRC.monoPA (P' := fun s => TcbKeepA σ s ∧ SchedFrameA σ s ∧ SIKA i M N false σ s)
     (fun s h => h ▸ ⟨fun _ _ h => h, PreO.refl s, SIKA.refl s⟩) ?_
@@ -81,8 +83,13 @@ theorem recvSend_run_stepA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA
     have hz := threadGet_valA Tcb.tcbFault hy hx
     subst hz
     exact ⟨PreO.refl s, hs, g.fault.trans hf⟩
-  rw [if_neg (by simp [hfault, hcall])]
-  exact PresRC.of_pres (qk_stepA (by qpres))
+  cases hcl : dd.senderIsCall with
+  | false =>
+    rw [if_neg (by simp [hfault, hcl])]
+    exact PresRC.of_pres (qk_stepA (by qpres))
+  | true =>
+    rw [if_pos (by simp [hcl]), if_neg (by simp)]
+    exact PresRC.of_pres (qk_stepA (by qpres))
 
 /-- **Every outcome of the `SendEP` arm for a non-call sender without a fault is `QSendA`.** -/
 theorem recvSend_run_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
@@ -92,16 +99,16 @@ theorem recvSend_run_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} 
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hf : xs.tcbFault = none) (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hcall : dd.senderIsCall = false)
+    (hrep : rep = none)
     (hcaps : dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
-    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : N (specPtr sd)) :
+    (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, QSendA σ x.2 := by
   intro x hx
   have K : SIKA i M N false σ x.2 :=
-    recvSend_run_sikA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hf hal rep hst hcall hcaps hMt hMs hNs x hx
+    recvSend_run_sikA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hf hal rep hst hrep hcaps hMt hMs hNs x hx
   have Q : QStepA none none σ x.2 :=
-    recvSend_run_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hf hal rep hst hcall hcaps hMt hMs hNs x hx
+    recvSend_run_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hf hal rep hst hrep hcaps hMt hMs hNs x hx
   refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_⟩
   · obtain ⟨y, k0, hy, a⟩ := Q.sc p y' k hp
     obtain ⟨y1, hy1, s⟩ := SIKA.scF K hy
