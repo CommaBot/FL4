@@ -867,6 +867,7 @@ theorem utDrop_sinvA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : 
     (fun t x hx => ⟨x, (detype_someA.1 hx).2, rfl⟩)
     (fun t x hx hm => ⟨x, by rw [detype_keptA σ (hc.rls t hm)]; exact hx, id⟩)
     (fun y k e => ⟨y, (detype_someA.1 e).2, fun a => ⟨a, id⟩⟩)).2.2
+  faultSt := fun t x hx f => h.faultSt t x (detype_someA.1 hx).2 f
   irqN :=
     { node := by
         refine ⟨⟨h.irqN.node.1.1, fun irq hi => ?_⟩, fun irq hi n' => ?_⟩

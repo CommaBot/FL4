@@ -266,7 +266,7 @@ theorem updateRestartPc_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State 
   refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
   show RefObjA (σ.kheap q) (Function.update σ.kheap t _ q)
   by_cases e : q = t
-  · subst e; rw [Function.update_self, hx]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+  · subst e; rw [Function.update_self, hx]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
   · rw [Function.update_of_ne e]; exact .same _
 
 theorem tcbSchedAction_sstepA (f : ObjRef → List ObjRef → List ObjRef) (t : ObjRef) :
@@ -729,7 +729,7 @@ theorem setInactive_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     ∃ σ', setThreadState (Z := Unit) t .inactive σ = ({((), σ')}, False) ∧ LoopInvA σ' m n ∧ NoSwA σ' := by
   refine ⟨_, setThreadState_eq _ hk, ?_⟩
   have h1 : LoopInvA (stUpdA σ t x .inactive) m n :=
-    { sinv := h.sinv.stateA hk hti (Or.inr hnq) (Or.inr hnr) (fun e => by cases e)
+    { sinv := h.sinv.stateA hk hti (Or.inr hnq) (Or.inr hnr) (fun e => by cases e) (fun _ => Or.inr (Or.inr rfl))
       sidle := h.sidle.stUpdA hk hidles
       sact :=
         { f1 := fun u e => h.sact.f1 u e
@@ -844,7 +844,7 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
     refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
     show RefObjA (σ.kheap q) (Function.update σ.kheap t (some (.tcb { x with tcbFault := none })) q)
     by_cases e : q = t
-    · subst e; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+    · subst e; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
     · rw [Function.update_of_ne e]; exact .same _
   have h1 := h.refK R1
   have ns1 : NoSwA σ1 := ns
@@ -868,7 +868,7 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
     rw [eq] at hr
     have er : r = ((), _) := hr
     rw [er]
-    refine ⟨h2.setBlk hk2 hs.2.2.2.2 o2 (Or.inr rfl), ?_⟩
+    refine ⟨h2.setBlk hk2 hs.2.2.2.2 o2 (Or.inr rfl) (fun e => by cases e), ?_⟩
     show NoSwA (stsAct _ t)
     unfold stsAct
     rw [if_neg (fun c => o2.cur c.1)]
@@ -923,7 +923,7 @@ theorem cancelIpc_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x
     rw [setThreadState_eq _ hk2] at hr
     have er : r = ((), stsAct (updK d.2 t (.tcb { x with tcbFault := none, tcbState := .inactive })) t) := hr
     rw [er]
-    refine ⟨h2.setBlk hk2 (by show runnable x.tcbState = false; rw [hs]; rfl) o2 (Or.inr rfl), ?_⟩
+    refine ⟨h2.setBlk hk2 (by show runnable x.tcbState = false; rw [hs]; rfl) o2 (Or.inr rfl) (fun e => by cases e), ?_⟩
     show NoSwA (stsAct _ t)
     unfold stsAct
     rw [if_neg (fun c => o2.cur c.1)]

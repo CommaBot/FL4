@@ -713,6 +713,9 @@ theorem utRt_ipcInA
       newTcbState := fun y e => by
         rw [utNewDA_tcbA e]
         exact fun h => by cases h
+      newTcbFault := fun y e => by
+        rw [utNewDA_tcbA e]
+        rfl
       newScInactive := fun y k e => by
         rw [(utNewDA_scA e).2]
         rfl

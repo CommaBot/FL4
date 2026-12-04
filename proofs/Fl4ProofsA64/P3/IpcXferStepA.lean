@@ -144,7 +144,7 @@ theorem SInvXA.setUmA {σ : State Unit} {m : McState} {n : Nat} (um : Word → W
     SInvXA (setUm σ um) m n :=
   { mc := h.mc, view := h.view, curTcb := h.curTcb, idleTcb := h.idleTcb, onlyIdle := h.onlyIdle,
     idleSc := h.idleSc, curSc := h.curSc, ctQ := h.ctQ, idleQ := h.idleQ, rq := h.rq, rls := h.rls,
-    rpos := h.rpos, zc := h.zc, rlsRun := h.rlsRun, curScReady := h.curScReady,
+    rpos := h.rpos, zc := h.zc, rlsRun := h.rlsRun, curScReady := h.curScReady, faultSt := h.faultSt,
     irqN := ⟨h.irqN.node, h.irqN.slot, h.irqN.ref⟩ }
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS : Set U64}

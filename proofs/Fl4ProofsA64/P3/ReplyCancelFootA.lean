@@ -206,9 +206,9 @@ theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.k
     have h2 : LoopInvA σ2 mc n := h.updEp hkz1
     have h3 : LoopInvA σ3 mc n := h2.updReply hkr2
     have o3 : OffCurA σ3 mc n t := (o.updKA _ _).updKA _ _
-    have h4 : LoopInvA σ4 mc n := h3.setBlk hk3 (by exact hblk) o3 (Or.inr rfl)
+    have h4 : LoopInvA σ4 mc n := h3.setBlk hk3 (by exact hblk) o3 (Or.inr rfl) (fun e => by cases e)
     have o4 : OffCurA σ4 mc n t := (o3.updKA _ _).stsA _
-    exact h4.setBlk hk4 rfl o4 (Or.inr rfl)
+    exact h4.setBlk hk4 rfl o4 (Or.inr rfl) (fun e => by cases e)
 
 end
 

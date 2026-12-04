@@ -350,6 +350,8 @@ theorem JStage3TA.fpu_recA [J7PpA st J7]
       zc := CF.1
       rlsRun := CF.2.1
       curScReady := CF.2.2
+      faultSt := fun p y hy fl => by
+        obtain ⟨x, hx, e | ⟨f, e⟩⟩ := F.tcbBack hy <;> subst y <;> exact J.sinv.faultSt p x hx fl
       irqN := F.irqA J.sinv.irqN }
   have idleVt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
     intro c hc

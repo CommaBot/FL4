@@ -159,7 +159,7 @@ theorem cancelYieldTo_refKA (t : ObjRef) {σ : State Unit} {r : Unit × State Un
     refine ⟨rfl, fun q => ?_, fun g => g.updNs t _ fun _ _ e => by cases e⟩
     show RefObjA (a.2.kheap q) (Function.update a.2.kheap t _ q)
     by_cases e : q = t
-    · subst e; rw [Function.update_self, hz]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl⟩
+    · subst e; rw [Function.update_self, hz]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · rw [Function.update_of_ne e]; exact .same _
 
 /-- **`complete_yield_to`** of a thread yielding to `p`: only the consumed time, the thread's reply registers and the
@@ -186,7 +186,7 @@ theorem completeYieldTo_refKA {σ : State Unit} {p q : ObjRef} {x : Tcb} {y : Sc
       replyFromKernel (Z := Unit) q (0, wordsFromTime tm) (updKSc σ p (.schedContext y' n)) =
         ({((), updKSc (updKSc σ p (.schedContext y' n)) q (.tcb z))}, False) :=
     ⟨yieldRegA (yieldRegA (yieldRegA x badge_register 0) .x2 (ucast 64 tm)) msg_info_register
-      (messageInfoToData ⟨natToLen 1, 0, 0, 0⟩), ⟨rfl, rfl, rfl, rfl⟩, yield_reply_wordA hz _⟩
+      (messageInfoToData ⟨natToLen 1, 0, 0, 0⟩), ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩, yield_reply_wordA hz _⟩
   rw [nd_bind_oneSc hrep] at hr
   refine C.trans (RefK.trans ?_ (cancelYieldTo_refKA q hr))
   refine ⟨rfl, fun u => ?_, fun g => g.updNs q _ fun _ _ e => by cases e⟩
@@ -294,6 +294,7 @@ theorem LoopInvA.inactScA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInv
           zc := CF.1
           rlsRun := CF.2.1
           curScReady := CF.2.2
+          faultSt := fun t y hy f => S.faultSt t y (tcbB _ _ hy) f
           irqN := by
             obtain ⟨⟨⟨hinj, hcn⟩, hdom⟩, hsl, href⟩ := S.irqN
             refine ⟨⟨⟨?_, fun irq hi => ?_⟩, fun irq hi j hj => ?_⟩, fun irq hi o b c ho hc => ?_,

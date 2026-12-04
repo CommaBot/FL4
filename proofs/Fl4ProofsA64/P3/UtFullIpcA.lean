@@ -311,13 +311,14 @@ theorem utRt_sinvA {m m' : McState} {n : Nat} {σ σ' : State Unit} {P : ObjRef 
     (haff : ∀ t c, m'.tcbAffinity t = some c → m.tcbAffinity t = some c ∨ c = 0)
     (hdt : ∀ x, d = .tcb x → x.tcbState ≠ .idleThreadState)
     (hds : ∀ y k, d = .schedContext y k → Fl4SpecA64.scActive y = false)
+    (hdf : ∀ x, d = .tcb x → x.tcbFault = none)
     (hI : SpecIrqA σ') : SInvXA σ' m' n := by
   have kt : ∀ p x, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb x) := fun p x g =>
     O.keep p _ g (fun _ _ e => by cases e)
   have ks : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k) := fun p y k g =>
     O.keep p _ g (fun _ _ e => by cases e)
   have n0 : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le _) h.mc.curCore_lt
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hI, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hI, ?_, ?_, ?_, ?_⟩
   · rw [hcore]; exact h.mc.curCore_lt
   · rw [hidt]; exact h.mc.idleThread_inj
   · rw [hids]; exact h.mc.idleSc_inj
@@ -377,6 +378,10 @@ theorem utRt_sinvA {m m' : McState} {n : Nat} {σ σ' : State Unit} {P : ObjRef 
     · rw [O.glob.time]; exact h.curScReady hc y k g a
     · rw [hds y k e.symm] at a
       cases a
+  · intro t x' hx f
+    rcases O.back t _ hx (fun _ _ e => by cases e) with g | ⟨-, e⟩
+    · exact h.faultSt t x' g f
+    · exact absurd (hdf x' e.symm) f
 
 end
 

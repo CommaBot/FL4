@@ -29,7 +29,7 @@ queue (`SInvXA.restartA`'s sibling). -/
 theorem SInvXA.stateA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ m n) {t : ObjRef} {x : Tcb}
     (hk : σ.kheap t = some (.tcb x)) (hti : t ≠ σ.idleThread) {ts : ThreadState}
     (hr : runnable ts = true ∨ ∀ d p, t ∉ σ.readyQueues d p) (hrl : runnable ts = true ∨ t ∉ σ.releaseQueue)
-    (hni : ts ≠ .idleThreadState) : SInvXA (stUpdA σ t x ts) m n := by
+    (hni : ts ≠ .idleThreadState) (hf : x.tcbFault ≠ none → FaultStA ts) : SInvXA (stUpdA σ t x ts) m n := by
   have hkt : (stUpdA σ t x ts).kheap t = some (.tcb { x with tcbState := ts }) := by simp [setObjA]
   have hkn : ∀ p, p ≠ t → (stUpdA σ t x ts).kheap p = σ.kheap p := fun p hp => by
     simp [setObjA, Function.update_of_ne hp]
@@ -70,6 +70,10 @@ theorem SInvXA.stateA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ m
       zc := CF.1
       rlsRun := CF.2.1
       curScReady := CF.2.2
+      faultSt := fun p y e f => by
+        by_cases ep : p = t
+        · subst ep; rw [hkt] at e; cases e; exact hf f
+        · rw [hkn p ep] at e; exact h.faultSt p y e f
       irqN := h.irqN.updTcbA hk rfl }
   · obtain ⟨y, e⟩ := h.curTcb
     obtain ⟨y', e', -⟩ := tcbK _ y e
@@ -129,7 +133,7 @@ theorem LoopInvA.offCur {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
 /-- **Restarting or deactivating a blocked thread that is neither current nor idle** keeps the invariants. -/
 theorem LoopInvA.setBlk {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA σ m n) {t : ObjRef} {x : Tcb}
     (hk : σ.kheap t = some (.tcb x)) (hb : runnable x.tcbState = false) (o : OffCurA σ m n t)
-    {ts : ThreadState} (hts : ts = .restart ∨ ts = .inactive) :
+    {ts : ThreadState} (hts : ts = .restart ∨ ts = .inactive) (hfn : ts = .restart → x.tcbFault = none) :
     LoopInvA (Notif.stsAct (Notif.updK σ t (.tcb { x with tcbState := ts })) t) m n := by
   have eact : Notif.stsAct (Notif.updK σ t (.tcb { x with tcbState := ts })) t = stUpdA σ t x ts := by
     unfold Notif.stsAct
@@ -152,6 +156,7 @@ theorem LoopInvA.setBlk {σ : State Unit} {m : McState} {n : Nat} (h : LoopInvA 
           subst this
           rw [hb] at hr
           cases hr) (by rcases hts with rfl | rfl <;> (intro e; cases e))
+        (fun f => by rcases hts with rfl | rfl <;> first | exact absurd (hfn rfl) f | exact Or.inr (Or.inr rfl))
       sidle := h.sidle.stUpdA hk o.idles
       sact :=
         { f1 := fun u e => h.sact.f1 u e
@@ -371,7 +376,7 @@ theorem restart_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R
     refine ⟨hnf, σ', hm, hR1.frame hP hf2 hv, hS2, fun p y hy => hv.1 _ _ (hkeep p y hy),
       hkT.trans (KeepO.of_kview hv _), (epk_sts hk hn (Or.inl rfl)).trans (specRestartTail_epkA hm),
       z1.trans (specRestartTail_ssz _ hm), FpEA.trans hF hw1 z1 (FpEA.of_wr hw2), fun m n h o => ?_⟩
-    have h1 := h.setBlk hk hblk.1 o (Or.inl rfl)
+    have h1 := h.setBlk hk hblk.1 o (Or.inl rfl) (fun _ => hf)
     have o1 : OffCurA (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)) m n (specPtr t) :=
       (o.updKA _ _).stsA _
     exact h1.restartTailA hk1 rfl o1 hm
@@ -385,7 +390,7 @@ theorem restart_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R
     obtain ⟨-, -, hkeep, hkT⟩ := sts_facts hk hq .inactive
     rw [restartThreadIfNoFault_fault hk hf]
     exact ⟨fun h => h, _, rfl, hR1, hS1, hkeep, hkT, epk_sts hk hn (Or.inr rfl),
-      (ssz_updK_tcb σ _ _).trans (ssz_stsAct _ _), hw1, fun m n h o => h.setBlk hk hblk.1 o (Or.inr rfl)⟩
+      (ssz_updK_tcb σ _ _).trans (ssz_stsAct _ _), hw1, fun m n h o => h.setBlk hk hblk.1 o (Or.inr rfl) (fun e => by cases e)⟩
 
 end Fl4
 
@@ -635,7 +640,7 @@ theorem all_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf 
             (epk_sts hk3 hnn (Or.inr rfl))),
           K1.sz.trans ((ssz_updK_reply _ _ _).trans ((ssz_updK_tcb _ _ _).trans (ssz_stsAct _ _))),
           FpEA.trans hF K1.fp K1.sz hw3,
-          fun m n h => ((K1.inv m n h).updReply hkr1).setBlk hk3 hblk.2 (o3 m n h) (Or.inr rfl)⟩
+          fun m n h => ((K1.inv m n h).updReply hkr1).setBlk hk3 hblk.2 (o3 m n h) (Or.inr rfl) (fun e => by cases e)⟩
       refine all_replyF hO hF hP he σ0 s0 q0 hR hky hq hQ.nodup ht0T hkt hst hkr hback hdq hrel hq1 hR3 hS3 hrep hnx
         hlen (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS3).onCore hT (hon t ht hT)) hinc hfail K3
         (fun m n h => ((o3 m n h).updKA _ _).stsA _) hqs
