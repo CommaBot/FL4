@@ -1810,6 +1810,7 @@ import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3SigWakeFootA
 import Fl4ProofsA64.P3.Stage3DispTopA
+import Fl4ProofsA64.P3.Stage3LiftMachA
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtIdleAllA
 import Fl4ProofsA64.P3.UtVsConvA
@@ -1909,3 +1910,4 @@ import Fl4ProofsA64.P3.UtApRec6A
 import Fl4ProofsA64.P3.UtVcTrA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.MachKeepA
