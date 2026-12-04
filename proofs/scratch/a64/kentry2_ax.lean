@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.Stage3KEntryArmsA
 import Fl4ProofsA64.P3.Stage3KEntryChargeA
 import Fl4ProofsA64.P3.Stage3KEntryRestartA
 import Fl4ProofsA64.P3.Stage3KEntryIrqA
+import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 #print axioms Fl4ProofsA64.P3.JStage3A.timestampA
 #print axioms Fl4ProofsA64.P3.budgetSuffA
 #print axioms Fl4ProofsA64.P3.JStage3A.budgetOkA
@@ -52,3 +53,36 @@ import Fl4ProofsA64.P3.Stage3KEntryIrqA
 #print axioms Fl4ProofsA64.P3.ChargeEntryA.ofSchedExitA
 #print axioms Fl4ProofsA64.P3.Sched.JStage3A.fire_recA
 #print axioms Fl4ProofsA64.P3.JStage3A.resumeA
+#print axioms Fl4ProofsA64.P3.Sched.SIKXA.transS
+#print axioms Fl4ProofsA64.P3.Sched.SIKXA.sinv
+#print axioms Fl4ProofsA64.P3.Sched.SIKXA.sidle
+#print axioms Fl4ProofsA64.P3.Sched.SIKXA.irqA
+#print axioms Fl4ProofsA64.P3.SIKXA.ipcKeepN
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfn_ipcXA
+#print axioms Fl4ProofsA64.P3.JStage3A.blkQ_ipcXA
+#print axioms Fl4ProofsA64.P3.JStage3A.reply_ipcXA
+#print axioms Fl4ProofsA64.P3.JStage3A.runVcpu_ipcXA
+#print axioms Fl4ProofsA64.P3.JStage3A.tw_ipcXA
+#print axioms Fl4ProofsA64.P3.JStage3A.of_ipcStepUXA
+#print axioms Fl4ProofsA64.P3.Sched.end_timeslice_sendRecvA
+#print axioms Fl4ProofsA64.P3.Sched.charge_budget_sendFrA
+#print axioms Fl4ProofsA64.P3.Sched.sendIpc_fault_senderA
+#print axioms Fl4ProofsA64.P3.JStage3A.j7_stepNUA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_sendXA
+#print axioms Fl4ProofsA64.P3.faultTcbStepA
+#print axioms Fl4ProofsA64.P3.Sched.SIKXA.headFaultA
+#print axioms Fl4ProofsA64.P3.Sched.reschedReprog_sikA
+#print axioms Fl4ProofsA64.P3.Sched.reschedReprog_frameA
+#print axioms Fl4ProofsA64.P3.Sched.reschedReprog_svA
+#print axioms Fl4ProofsA64.P3.Sched.SchedValidA.faultA
+#print axioms Fl4ProofsA64.P3.Sched.rqDomPrio_faultA
+#print axioms Fl4ProofsA64.P3.JStage3A.chargeSendRecvA
+#print axioms Fl4ProofsA64.P3.JStage3A.checkBudgetSendRecvA
+#print axioms Fl4ProofsA64.P3.JStage3A.checkBudgetRestartSendRecvA
+#print axioms Fl4ProofsA64.P3.kentryChargeIrqSendA
+#print axioms Fl4ProofsA64.P3.kentryChargeRestartSendA
+#print axioms Fl4ProofsA64.P3.Endp.send_ipc_recv_tmoBA
+#print axioms Fl4ProofsA64.P3.handle_timeout_recvBA
+#print axioms Fl4ProofsA64.P3.tmoFpA_splitA
+#print axioms Fl4ProofsA64.P3.Sched.charge_budget_noSendFrA
+#print axioms Fl4ProofsA64.P3.kentryChargeIrqA
