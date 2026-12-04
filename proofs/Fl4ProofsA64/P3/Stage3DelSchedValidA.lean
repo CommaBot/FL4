@@ -28,32 +28,66 @@ def BoundActive (t : ObjRef) (σ : State Unit) : Prop :=
 
 theorem BoundActive.ofAct {t : ObjRef} {σ : State Unit} (h : ActTcbA σ t) : BoundActive t σ := fun _ _ _ _ => h
 
-/-- `possibleSwitchTo` keeps `FIA` when its target's bound SC (if any) is active. -/
-theorem possibleSwitchTo_fia' (target : ObjRef) :
-    HT (fun σ => FIA σ ∧ BoundActive target σ) (possibleSwitchTo (Z := Unit) target) (fun _ σ => FIA σ) := by
+/-- `R` together with the target's `TgtA`. -/
+abbrev RT (R : State Unit → Prop) (target : ObjRef) (σ : State Unit) : Prop := R σ ∧ TgtA target σ
+
+/-- `possibleSwitchTo` keeps `FIA` and a frame `R` (preserved by queue and action writes) when its target's bound SC
+(if any) is active. -/
+theorem possibleSwitchTo_fia' (target : ObjRef) (R : State Unit → Prop)
+    (hq : ∀ σ f, R σ → R { σ with readyQueues := f }) (ha : ∀ σ a, R σ → R { σ with schedulerAction := a }) :
+    HT (fun σ => FIA σ ∧ BoundActive target σ ∧ R σ) (possibleSwitchTo (Z := Unit) target)
+      (fun _ σ => FIA σ ∧ R σ) := by
   unfold Fl4SpecA64.possibleSwitchTo Fl4SpecA64.getTcbObjRef
-  refine HT.bind (Q := fun scOpt σ => FIA σ ∧ (scOpt ≠ none → ActTcbA σ target))
-    (HT.threadGet _ target fun σ hσ x hx => ⟨hσ.1, fun hne => ?_⟩) fun scOpt => ?_
+  refine HT.bind (Q := fun scOpt σ => FIA σ ∧ R σ ∧ (scOpt ≠ none → ActTcbA σ target))
+    (HT.threadGet _ target fun σ hσ x hx => ⟨hσ.1, hσ.2.2, fun hne => ?_⟩) fun scOpt => ?_
   · cases hs : x.tcbSchedContext with
     | none => exact absurd hs hne
-    | some sc => exact hσ.2 x sc hx hs
-  refine HT.bind (Q := fun inq σ => (FIA σ ∧ (scOpt ≠ none → ActTcbA σ target)) ∧ inq = inReleaseQueue target σ)
+    | some sc => exact hσ.2.1 x sc hx hs
+  refine HT.bind (Q := fun inq σ => (FIA σ ∧ R σ ∧ (scOpt ≠ none → ActTcbA σ target)) ∧ inq = inReleaseQueue target σ)
     (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun inq => ?_
-  refine HT.when (fun hc => ?_) (fun _ σ hσ => hσ.1.1)
-  refine HT.mono (P := fun σ => FIA σ ∧ TgtA target σ) ?_
-    (fun σ hσ => ⟨hσ.1.1, hσ.1.2 hc.1, fun m => hc.2 (by rw [hσ.2]; simp [inReleaseQueue, m])⟩) (fun _ _ h => h)
-  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ) (HT.gets _ fun σ hσ => hσ) fun curDom => ?_
-  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ) (HT.threadGet _ target fun σ hσ x hx => hσ) fun targetDom => ?_
-  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ) (HT.gets _ fun σ hσ => hσ) fun action => ?_
-  have enqT : HT (fun σ => FIA σ ∧ TgtA target σ) (tcbSchedAction (Z := Unit) tcbSchedEnqueue target)
-      (fun _ σ => FIA σ ∧ TgtA target σ) :=
-    HT.mono (HT.enq target (TgtA target) (fun σ f h => h)) (fun σ hσ => ⟨hσ.1, hσ.2, hσ.2.1, hσ.2.2⟩) (fun _ _ h => h)
-  refine HT.mono (Q := fun _ σ => FIA σ ∧ TgtA target σ) ?_ (fun σ hσ => hσ) (fun _ σ h => h.1)
+  refine HT.when (fun hc => ?_) (fun _ σ hσ => ⟨hσ.1.1, hσ.1.2.1⟩)
+  refine HT.mono (P := fun σ => FIA σ ∧ RT R target σ) ?_
+    (fun σ hσ => ⟨hσ.1.1, hσ.1.2.1, hσ.1.2.2 hc.1,
+      fun m => hc.2 (by rw [hσ.2]; simp [inReleaseQueue, m])⟩) (fun _ _ h => h)
+  have hq' : ∀ σ f, RT R target σ → RT R target { σ with readyQueues := f } := fun σ f h => ⟨hq σ f h.1, h.2⟩
+  have ha' : ∀ σ a, RT R target σ → RT R target { σ with schedulerAction := a } := fun σ a h => ⟨ha σ a h.1, h.2⟩
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RT R target σ) (HT.gets _ fun σ hσ => hσ) fun curDom => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RT R target σ) (HT.threadGet _ target fun σ hσ x hx => hσ) fun targetDom => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RT R target σ) (HT.gets _ fun σ hσ => hσ) fun action => ?_
+  have enqT : HT (fun σ => FIA σ ∧ RT R target σ) (tcbSchedAction (Z := Unit) tcbSchedEnqueue target)
+      (fun _ σ => FIA σ ∧ RT R target σ) :=
+    HT.mono (HT.enq target (RT R target) hq') (fun σ hσ => ⟨hσ.1, hσ.2, hσ.2.2.1, hσ.2.2.2⟩) (fun _ _ h => h)
+  refine HT.mono (Q := fun _ σ => FIA σ ∧ RT R target σ) ?_ (fun σ hσ => hσ) (fun _ σ h => ⟨h.1, h.2.1⟩)
   refine HT.ite (fun _ => enqT) (fun _ => ?_)
   refine HT.ite (fun _ => ?_) (fun _ => ?_)
-  · exact HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ)
-      (resched_fia (TgtA target) (fun σ f h => h) (fun σ a h => h)) fun _ => enqT
-  · exact HT.setAct (.switchThread target) (by intro e; cases e) (TgtA target) (fun σ a h => h)
+  · exact HT.bind (Q := fun _ σ => FIA σ ∧ RT R target σ) (resched_fia (RT R target) hq' ha') fun _ => enqT
+  · exact HT.setAct (.switchThread target) (by intro e; cases e) (RT R target) ha'
+
+/-- `BoundActive` of a family, and its preservation along `TKeepA`. -/
+def BAs (S : List ObjRef) (σ : State Unit) : Prop := ∀ u ∈ S, BoundActive u σ
+
+theorem BAs.ofTKeep {S : List ObjRef} {σ σ' : State Unit} (h : BAs S σ) (k : TKeepA σ σ') : BAs S σ' := by
+  intro u hu x sc e hs
+  obtain ⟨kc, kr, kq, ki, ka, kb, kf, ks, kcs⟩ := k
+  obtain ⟨x0, e0, sc0, _⟩ := kb u x e
+  exact (h u hu x0 sc e0 (by rw [← sc0]; exact hs)).ofTKeep ⟨kc, kr, kq, ki, ka, kb, kf, ks, kcs⟩
+
+theorem BAs.queue {S : List ObjRef} {σ : State Unit} (h : BAs S σ) (f) : BAs S { σ with readyQueues := f } := h
+theorem BAs.act {S : List ObjRef} {σ : State Unit} (h : BAs S σ) (a) : BAs S { σ with schedulerAction := a } := h
+theorem BAs.tail {a : ObjRef} {S : List ObjRef} {σ : State Unit} (h : BAs (a :: S) σ) : BAs S σ :=
+  fun u hu => h u (List.mem_cons_of_mem _ hu)
+
+/-- Induction for `mapMx` with a list-indexed invariant. -/
+theorem HT.mapMx {γ : Type} {f : γ → SMonad Unit Unit} (I : List γ → State Unit → Prop)
+    (hs : ∀ a l, HT (I (a :: l)) (f a) (fun _ => I l)) :
+    ∀ l, HT (I l) (NonDet.mapMx f l) (fun _ => I []) 
+  | [] => fun σ h r hr => by
+      have : r = ((), σ) := hr
+      subst this; exact h
+  | a :: l => by
+      have : NonDet.mapMx f (a :: l) = (f a >>= fun _ => NonDet.mapMx f l) := rfl
+      rw [this]
+      exact HT.bind (hs a l) fun _ => HT.mapMx I hs l
 
 /-- A heap object that is neither a TCB nor an SC. -/
 def NSKo (ko : KernelObject) : Prop := (∀ x, ko ≠ .tcb x) ∧ ∀ y n, ko ≠ .schedContext y n
