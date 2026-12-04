@@ -162,14 +162,15 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
         (dropSetA (utDA p sb.val) Rq) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s a σ (dropMA (utDA p sb.val) m) →
       ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
-    (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
+    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
     (hirq : ∀ (a : A) (σ : State Unit), AR a Z.hw → Clock a σ.machineState →
       ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
         (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
         ms.underlyingMemory = σ.machineState.underlyingMemory ∧
-        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
+        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
+        Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
     (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hT0 : ∀ xT, σ.kheap σ.curThread = some (.tcb xT) →
       UtPpTimeA Clock a (utDelStA (specPtr p) sb.val (stUpdA σ σ.curThread xT .restart)))
