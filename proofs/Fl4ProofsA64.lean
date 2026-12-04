@@ -957,6 +957,7 @@ import Fl4ProofsA64.P1.MdbSspMig
 import Fl4ProofsA64.P1.MdbSspBind
 import Fl4ProofsA64.P1.MdbSspArm
 import Fl4ProofsA64.P1.MdbSusQ
+import Fl4ProofsA64.P1.MdbCancelRunL
 import Fl4ProofsA64.P1.MdbRegRQ
 import Fl4ProofsA64.P1.MdbArmQHD
 import Fl4ProofsA64.P1.S1aStepH
@@ -1810,6 +1811,7 @@ import Fl4ProofsA64.P3.Stage3DelSvScA
 import Fl4ProofsA64.P3.Stage3DelSvThrA
 import Fl4ProofsA64.P3.Stage3DelAsmA
 import Fl4ProofsA64.P3.DelSuspendLiveA
+import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA

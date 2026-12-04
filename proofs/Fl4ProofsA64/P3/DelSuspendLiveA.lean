@@ -9,6 +9,7 @@ P3 (AArch64, delete hooks, contract §90 Step-0 / §93): **`sched.suspend` at th
   (`cancel_run_quietA`) and `suspend_recA` applies there (`suspReadyA` gives its readiness). On the spec side
   `fl4CancelRun t` at the intermediate state is quiet (`fl4CancelRun_quietA`), so
   `(fl4CancelRun t >>= suspend t) σ` is the outcome `suspend_recA` gives at `σ1`.
+  It also posts `SchedValidA` at the end and, at `J7 = J7LA`, that `Std6A` is kept across both steps.
   The writes are stated in two steps: `VcpuWrNoStA` at the entry state, then `SchedStepNWA` at `s1` / `σ1`.
 
 Premises: [P] `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`; the caller facts of `suspend_recA` (`hQ7`, `hti`, `hidles`)
@@ -17,6 +18,8 @@ and S4's `VcpuRec6A` / `SchedValidA` at the entry. New module.
 import Fl4ProofsA64.P3.DelThrSusA
 import Fl4ProofsA64.P3.TcbCancelRunA
 import Fl4ProofsA64.P3.VcpuDelStepsA
+import Fl4ProofsA64.P3.DelRec6A
+import Fl4ProofsA64.P3.Stage3DelSvSuspendA
 
 open Aeneas Aeneas.Std Result
 
@@ -77,12 +80,15 @@ theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA s
       SchedFrameA σ1 σ' ∧ OSKeep st OS s out.1 ∧
       (∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive) ∧
       JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
-        out.1 out.2 σ' m ⦄ := by
+        out.1 out.2 σ' m ∧
+      SchedValidA σ' ∧
+      (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → (∀ y, IsSlotA Z.th y → y ∈ OS) →
+        Std6A st Z H OS Bf s σ → Std6A st Z H OS Bf out.1 σ') ⦄ := by
   have hcr := vcpu_cancel_run_stage3TA (ar := ar) (Clock := fun _ _ => True) J hSV R6 trivial ht
   unfold sched.suspend
   refine WP.spec_bind hcr ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, ha1, hcan, J1, -, -, -, -, -, hrw1, -, -, -, osk1, w1, -⟩
-  dsimp only at ha1 hcan J1 hrw1 osk1 w1 ⊢
+  rintro ⟨s1, a1⟩ ⟨σ1, ha1, hcan, J1, hSV1, R1, -, -, -, hrw1, -, -, -, osk1, w1, -⟩
+  dsimp only at ha1 hcan J1 R1 hrw1 osk1 w1 ⊢
   subst a1
   obtain ⟨hdet, hid⟩ := fl4CancelRun_detA J ht hcan
   obtain ⟨x1, X⟩ := J1.suspReadyA hCs h1 ht hrw1
@@ -95,9 +101,17 @@ theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA s
     obtain ⟨x', hx', -, hrv⟩ := J1.j.2.1.tcb t ht
     exact fl4CancelRun_quietA hx' (by rw [hrv, hrw1]; unfold optRefA; simp)
   rw [nd_bind_oneSc hq1] at sp
-  refine ⟨ea, s1, σ1, σ', stk', Q, Rl, ?_, hcan, w1, w, F, OSKeep.transA osk1 osk, hy, J'⟩
-  rw [nd_bind_oneSc hdet]
-  exact sp
+  refine ⟨ea, s1, σ1, σ', stk', Q, Rl, ?_, hcan, w1, w, F, OSKeep.transA osk1 osk, hy, J', ?_, ?_⟩
+  · rw [nd_bind_oneSc hdet]
+    exact sp
+  · exact suspend_schedValid (specPtr t) σ1 hSV1 ((), σ') (by rw [sp]; rfl)
+  · intro R7 e sub h
+    subst e
+    have capE : ∀ u ∈ OS, capA st s1 u = capA st s u := fun u hu => osk1.capA hu
+    have h1c : Std6A st Z H OS Bf s1 σ1 :=
+      ⟨UtWinCapA.keepA capE h.utWin, R1.vcBack, R1.runBack, R1.snap, R1.vcOS, R1.userFr, R1.bfSpec, R1.vcSym1,
+        R1.vcSym2, h.heapWin, h.coresAll, DelInvA.keepW h.zwf fun y hy => capE y (sub y hy), R1.frOff⟩
+    exact Std6A.schedStepA J1 h1c sub w osk F.1
 
 end
 
