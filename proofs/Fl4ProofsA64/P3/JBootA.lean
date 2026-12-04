@@ -799,7 +799,7 @@ theorem boot_sinvXA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
     · cases e
   idleSc := ⟨_, _, _, bootKA_tcb hL hL.nc0, by rw [bootRen0 hL]; rfl, bootKA_sc0 (kb := kb) hL, rfl⟩
   curSc := ⟨_, _, bootKA_sc0 (kb := kb) hL⟩
-  ctQ _ _ h := by cases h
+  ctQ _ _ _ h := by cases h
   idleQ _ _ _ _ h := by cases h
   rq _ _ _ h := by cases h
   rls _ h := by cases h

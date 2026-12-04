@@ -63,7 +63,8 @@ structure SInvXA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat)
   idleSc : ∃ x y k, σ.kheap σ.idleThread = some (.tcb x) ∧ x.tcbSchedContext = some Fl4SpecA64.idleScPtr ∧
     σ.kheap Fl4SpecA64.idleScPtr = some (.schedContext y k) ∧ y.scTcb = some σ.idleThread
   curSc : ∃ y k, σ.kheap σ.curSc = some (.schedContext y k)
-  ctQ : ∀ d p, σ.curThread ∉ σ.readyQueues d p
+  /-- (record edit #8) Weakened: only while the scheduler action is `resume_cur_thread`. -/
+  ctQ : σ.schedulerAction = .resumeCurThread → ∀ d p, σ.curThread ∉ σ.readyQueues d p
   idleQ : ∀ d p, ∀ c < n, m.idleThreadOf c ∉ σ.readyQueues d p
   rq : ∀ d p t, t ∈ σ.readyQueues d p → ∃ x, σ.kheap t = some (.tcb x) ∧ Fl4SpecA64.runnable x.tcbState = true
   rls : ∀ t ∈ σ.releaseQueue, ∃ x, σ.kheap t = some (.tcb x)

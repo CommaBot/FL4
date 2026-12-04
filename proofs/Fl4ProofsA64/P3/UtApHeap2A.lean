@@ -784,7 +784,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
       bufOs := fun b hb h => ?_
       bufVs := fun b hb h => ?_
       bufPg := fun b hb q hq o ho o8 e => ?_
-      bufVc := fun b hb v hv o ho e => ?_
+      bufVc := fun b hb v hv o ho ho8 e => ?_
       deadV := fun v hv => ?_
       deadR := fun q hq c hc' hs => ?_
       asid := utRtBody_asidA hr
@@ -1076,8 +1076,8 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
     have gq := base v g
     have ezgq := z12 (by omega)
     have ev : b.val = v.val + o.val := by
-      rw [e]; exact utWa_valA (by rcases ho with h | h <;> omega)
-    exact absurd ⟨by rcases ho with h | h <;> omega, by rcases ho with h | h <;> omega⟩ (bufOff b hb)
+      rw [e]; exact utWa_valA (by omega)
+    exact absurd ⟨by omega, by omega⟩ (bufOff b hb)
   · -- deadV
     rw [eV] at hv
     rcases hv with hv | hv

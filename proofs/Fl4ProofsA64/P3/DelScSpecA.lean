@@ -261,7 +261,7 @@ theorem LoopInvA.inactScA {σ : State Unit} {m : McState} {n : Nat} (h : LoopInv
             obtain ⟨y, j, hy⟩ := S.curSc
             obtain ⟨y', h', -⟩ := scF _ _ _ hy
             exact ⟨y', j, by rw [hcsc]; exact h'⟩
-          ctQ := fun d q => by rw [hcur, hrq]; exact S.ctQ d q
+          ctQ := fun ha d q => by rw [hcur, hrq]; exact S.ctQ (hact.symm.trans ha) d q
           idleQ := fun d q => by rw [hrq]; exact S.idleQ d q
           rq := fun d q t ht => by
             rw [hrq] at ht

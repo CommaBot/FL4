@@ -34,6 +34,7 @@ Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. Ne
 import Fl4ProofsA64.P3.JEntW1A
 import Fl4ProofsA64.P3.UtIpcHeapA
 import Fl4ProofsA64.P3.Stage3FieldsA
+import Fl4ProofsA64.P3.Stage3SortA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA
 import Fl4ProofsA64.P3.IpcScGlueA

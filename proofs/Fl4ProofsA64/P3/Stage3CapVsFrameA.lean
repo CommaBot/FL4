@@ -43,6 +43,7 @@ theorem SInvXA.vsA {m : Fl4SpecA64.McState} {n : Nat} (HS : VsSpecA σ σ') (S :
     fun p x k h => HS.back h (fun _ e => by cases e)
   have gl : SFixA σ σ' := by rw [HS.eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have rq : σ'.readyQueues = σ.readyQueues := by rw [HS.eq]
+  have act : σ'.schedulerAction = σ.schedulerAction := by rw [HS.eq]
   have rl : σ'.releaseQueue = σ.releaseQueue := by rw [HS.eq]
   have irqN : σ'.interruptIrqNode = σ.interruptIrqNode := by rw [HS.eq]
   have capNone : ∀ p o b c, σ'.kheap p = some o → Fl4SpecA64.capOf o b = some c → σ.kheap p = some o := by
@@ -81,7 +82,7 @@ theorem SInvXA.vsA {m : Fl4SpecA64.McState} {n : Nat} (HS : VsSpecA σ σ') (S :
       curSc := by
         obtain ⟨y, k, h⟩ := S.curSc
         exact ⟨y, k, by rw [cs]; exact kS _ _ _ h⟩
-      ctQ := fun d p => by rw [ct, rq]; exact S.ctQ d p
+      ctQ := fun ha d p => by rw [ct, rq]; exact S.ctQ (act.symm.trans ha) d p
       idleQ := fun d p c hcn => by rw [rq]; exact S.idleQ d p c hcn
       rq := fun d p t h => by
         rw [rq] at h

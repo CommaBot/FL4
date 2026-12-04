@@ -745,7 +745,7 @@ theorem setInactive_invA {σ : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
   unfold stsAct
   split_ifs
   · refine ⟨h1.queueE (P := fun _ => False) ⟨rfl, fun _ _ _ a => Or.inl a⟩ (fun _ f => f.elim)
-      (fun _ e => by cases e), fun _ e => by cases e⟩
+      (fun _ e => by cases e) (fun ha => by cases ha), fun _ e => by cases e⟩
   · exact ⟨h1, ns⟩
 
 /-- A thread in a blocked state is neither current nor idle. -/
