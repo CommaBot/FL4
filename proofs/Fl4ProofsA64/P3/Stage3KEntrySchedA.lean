@@ -629,7 +629,69 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   exact JStage3A.of_hwA J2 har
 
 set_option maxHeartbeats 1000000 in
-/-- **The record through the whole local scheduler**: from the entry record and `SwA`, `schedule` returns, the spec
+/-- **The record through the whole local scheduler**, given the fires loop `fireR` (`fire_recA`, or one that also
+carries a predicate `X` to the post-fire state): `schedule` returns, the spec `fl4Schedule` has the outcome `τ` (a
+post-fire state `σ1`, then the tail), and the record holds at `τ`. The inputs of the selection and the tail are
+`ScheduleInputsA` given its `fire` field. -/
+theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {s : S} {a : A} {σ : State Unit} {m : McState}
+    {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    {X : State Unit → Prop}
+    (fireR : timer.fire st ar s a ⦃ r => ∃ σ1 Q Rl, fl4TimerFires σ σ1 ∧
+      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ X σ1 ⦄)
+    (hSched : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
+        fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ⦄ →
+      ScheduleInputsA (st := st) Z m κ s a σ ar tm view AR)
+    (arK : ArRootKeepA ar AR) :
+    sched.schedule st ar s a ⦃ r => ∃ (f : S × A) (σ1 τ : State Unit) (Qf : U64 → U64 → List U64)
+      (Rf : U64 → List U64) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
+      (Tcur Ccur : Fl4SpecA64.CoreId → ObjRef) (hw : HwRootA),
+      timer.fire st ar s a = ok f ∧
+      JStage3A st AR { Z with Q := Qf, R := Rf } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
+        fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) f.1 f.2 σ1 m ∧
+      FireRecA σ1 ∧ X σ1 ∧ fl4TimerFires σ σ1 ∧ ((), τ) ∈ (SchedTail kLimitA view σ1).1 ∧
+      ((), τ) ∈ (fl4Schedule kLimitA view σ).1 ∧
+      YieldQueueRelA (st := st) { Z with Q := Q, R := Rl, curOf := Tcur, curScOf := Ccur } m κ r.1 τ ∧
+      JStage3A st AR { Z with Q := Q, R := Rl, curOf := Tcur, curScOf := Ccur, hw := hw } H OS U Ac Pp Tb Lv ia ie
+        N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 τ m ⦄ := by
+  have hcore : m.curCore < fl4A64Platform.numNodes := by
+    rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
+  have F0 : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
+      fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ∧
+      (timer.fire st ar s a = ok r ∧
+        JStage3A st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
+          fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ X σ1) ⦄ := by
+    refine WP.spec_mono (reachedResultA fireR) ?_
+    rintro r ⟨er, σ1, Q, Rl, hf, J1, R1, X1⟩
+    refine ⟨σ1, Q, Rl, hf, J1.yieldQueueA, fun c hc x hx => ?_, er, J1, R1, X1⟩
+    obtain ⟨y, hy, hs⟩ := J1.sidle.f3 c hc
+    rw [hy] at hx
+    have := KernelObject.tcb.inj (Option.some.inj hx)
+    subst this
+    rw [hs]; rfl
+  have inputs := hSched (WP.spec_mono F0 fun _ ⟨σ1, Q, R, h1, h2, h3, _⟩ => ⟨σ1, Q, R, h1, h2, h3⟩)
+  have T := schedule_exitA arch view inputs
+    (FF := fun _ s1 _ σ1 => ∃ (a1 : A) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      timer.fire st ar s a = ok (s1, a1) ∧
+      JStage3A st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
+        fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m ∧ FireRecA σ1 ∧ X σ1)
+    (WP.spec_mono F0 fun r ⟨σ1, Q, R, h1, h2, h3, ef, J1, R1, X1⟩ => ⟨σ1, Q, R, h1, h2, h3, r.2, Q, R, ef, J1, R1, X1⟩)
+  refine WP.spec_mono (reachedResultA T) ?_
+  rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1, X1⟩, hf, tail, H3, F, SF, hcur⟩
+  obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
+  have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 (fun _ => J1.sinv.ctQ) run tail H3
+    ⟨F.wr, F.keep, F.sz⟩ SF hcur har
+  exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, X1, hf, tail,
+    fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩
+
+set_option maxHeartbeats 1000000 in
+/-- `scheduleRecFA` at `fire_recA`: from the entry record and `SwA`, `schedule` returns, the spec
 `fl4Schedule` has the outcome `τ` (a post-fire state `σ1`, then the tail), and the record holds at `τ`. The inputs of
 the selection and the tail are `ScheduleInputsA` given its `fire` field (proved here). -/
 theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -666,33 +728,13 @@ theorem JStage3A.scheduleRecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 τ m ⦄ := by
   have hcore : m.curCore < fl4A64Platform.numNodes := by
     rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
-  have F0 : timer.fire st ar s a ⦃ r => ∃ σ1 Q R,
-      fl4TimerFires σ σ1 ∧ YieldQueueRelA (st := st) {Z with Q := Q, R := R} m κ r.1 σ1 ∧ IdleThreadsA m σ1 ∧
-      (timer.fire st ar s a = ok r ∧
-        JStage3A st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-          fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1) ⦄ := by
-    refine WP.spec_mono (reachedResultA (JStage3A.fire_recA hA hPl J hcore hSw hSig)) ?_
-    rintro r ⟨er, σ1, Q, Rl, hf, J1, R1⟩
-    refine ⟨σ1, Q, Rl, hf, J1.yieldQueueA, fun c hc x hx => ?_, er, J1, R1⟩
-    obtain ⟨y, hy, hs⟩ := J1.sidle.f3 c hc
-    rw [hy] at hx
-    have := KernelObject.tcb.inj (Option.some.inj hx)
-    subst this
-    rw [hs]; rfl
-  have inputs := hSched (WP.spec_mono F0 fun _ ⟨σ1, Q, R, h1, h2, h3, _⟩ => ⟨σ1, Q, R, h1, h2, h3⟩)
-  have T := schedule_exitA arch view inputs
-    (FF := fun _ s1 _ σ1 => ∃ (a1 : A) (Q : U64 → U64 → List U64) (R : U64 → List U64),
-      timer.fire st ar s a = ok (s1, a1) ∧
-      JStage3A st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-        fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m ∧ FireRecA σ1)
-    (WP.spec_mono F0 fun r ⟨σ1, Q, R, h1, h2, h3, ef, J1, R1⟩ => ⟨σ1, Q, R, h1, h2, h3, r.2, Q, R, ef, J1, R1⟩)
-  refine WP.spec_mono (reachedResultA T) ?_
-  rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1⟩, hf, tail, H3, F, SF, hcur⟩
-  obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
-  have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 (fun _ => J1.sinv.ctQ) run tail H3
-    ⟨F.wr, F.keep, F.sz⟩ SF hcur har
-  exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, hf, tail,
-    fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩
+  have F : timer.fire st ar s a ⦃ r => ∃ σ1 Q Rl, fl4TimerFires σ σ1 ∧
+      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ1 m ∧ FireRecA σ1 ∧ True ⦄ :=
+    WP.spec_mono (JStage3A.fire_recA hA hPl J hcore hSw hSig) fun _ ⟨σ1, Q, Rl, h, J1, R1⟩ => ⟨σ1, Q, Rl, h, J1, R1, trivial⟩
+  refine WP.spec_mono (JStage3A.scheduleRecFA hA hPl arch hCs J F hSched arK) ?_
+  rintro r ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, -, h⟩
+  exact ⟨f, σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, h⟩
 
 end
 
