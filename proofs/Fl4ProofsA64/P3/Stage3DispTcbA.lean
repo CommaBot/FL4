@@ -3,7 +3,8 @@ P3 (aarch64, A64-P3 Stage 3, Lift 3): **the TCB dispatch group** (`Stage3DispBas
 thread (`JSyscallA.unbindNtfnA`), SetMCPriority (`JSyscallA.setMcpA`), SetPriority of an inactive thread (`JSyscallA.setPrioInactiveA`), SetPriority writing only the priority word (`JSyscallA.setPrioPlainA`), of an endpoint-blocked thread (`JSyscallA.setPrioEpA`), of a notification-blocked thread (`JSyscallA.setPrioNtfnA`), of a runnable queued or current thread (`JSyscallA.setPrioQueuedA`), BindNotification (`JSyscallA.bindNtfnA`),
 SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPacKeysA`), Resume of a runnable
 thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.resumeStoppedA`), WriteFPU (`JSyscallA.writeFpuA`), SetFlags (`JSyscallA.setFlagsA`), Suspend with a live VCPU run (`JSyscallA.tcbSuspendA`,
-ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`).
+ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`), SetSchedParams with a
+null fault handler and an unchanged SC (`JSyscallA.setSchedParamsNullA`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
@@ -34,6 +35,7 @@ import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
+import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -360,6 +362,41 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
             (some (absCapA (capA st s src), κsrc)) none none none)).run σ1).1)
 
+  /-- SetSchedParams with a null fault handler, the SC unchanged (`target.sc = sc`, no SC step) and a target other
+  than the caller (`JSyscallA.setSchedParamsNullA`). Not covered by this constructor: an endpoint fault handler (the
+  insert after the deletion), `sc ≠ target.sc` (the SC `bind_tcb` / `unbind_tcb` steps), the caller as target. -/
+  | setSchedParamsNull
+      {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetSchedParams)
+      (he0 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 2#u64 = ok (.Ok authSlot))
+      (he1 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 1#usize 2#u64 = ok (.Ok scSlot))
+      (he2 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 2#usize 2#u64 = ok (.Ok fhSlot))
+      (hmcp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok mcp)
+      (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
+      (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
+      (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+      (hfh : capA st s fhSlot = .Null) (hne : t ≠ L.curW s)
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
+              σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -470,6 +507,20 @@ theorem TcbScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSets
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
       J.setTimeoutNonNullA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hnn hValid
         hAκ hκ hAsrc hκsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+  | @setSchedParamsNull slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
+      κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
+      hold hfh hne hAκ hκ hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setSchedParamsNullA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
+        he2 hmcp hprio harg hac hle1 hle2 hsc hold hfh hne hAκ hκ κsrc
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e

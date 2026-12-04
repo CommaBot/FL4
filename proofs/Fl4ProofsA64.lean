@@ -2123,6 +2123,9 @@ import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
 import Fl4ProofsA64.P3.Stage3CapInsertTA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
+import Fl4ProofsA64.P3.Stage3P1StepA
+import Fl4ProofsA64.P3.Stage3TcbPrioAnyA
+import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA

@@ -9,3 +9,6 @@ open Fl4ProofsA64.P3
 #print axioms TcbScopeA.sound
 #print axioms JStage3A.capInsertTcbSlotA
 #print axioms nullOrEp_validFhA
+#print axioms JStage3A.p1StepA
+#print axioms JStage3A.prioAnyA
+#print axioms JSyscallA.setSchedParamsNullA
