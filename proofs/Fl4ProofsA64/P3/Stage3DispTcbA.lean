@@ -2,12 +2,13 @@
 P3 (aarch64, A64-P3 Stage 3, Lift 3): **the TCB dispatch group** (`Stage3DispBaseA`): UnbindNotification on a bound
 thread (`JSyscallA.unbindNtfnA`), SetMCPriority (`JSyscallA.setMcpA`), BindNotification (`JSyscallA.bindNtfnA`),
 SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPacKeysA`), Resume of a runnable
-thread (`JSyscallA.resumeRunnableA`).
+thread (`JSyscallA.resumeRunnableA`), WriteFPU (`JSyscallA.writeFpuA`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hmb`, `hmax`, `htu`; [P] SetPACKeys' `hprobe`,
-`hsupported`, `hepoch`, `hk` (`TcbArchKeepsA`), `hbuf`; [S] `h1` (`numNodes = 1`, the remote
+`hsupported`, `hepoch`, `hk` (`TcbArchKeepsA`), `hbuf`; WriteFPU's [P] `hflush`, `hsan`, `hrel`,
+`hk`, [S] `howner`, `hpa`; [S] `h1` (`numNodes = 1`, the remote
 stall).
 New module.
 -/
@@ -18,6 +19,7 @@ import Fl4ProofsA64.P3.Stage3TcbBindA
 import Fl4ProofsA64.P3.Stage3TcbTlsA
 import Fl4ProofsA64.P3.Stage3TcbPacA
 import Fl4ProofsA64.P3.Stage3TcbResumeNoopA
+import Fl4ProofsA64.P3.Stage3TcbFpuA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -128,6 +130,27 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
           (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ').1)
 
+  | writeFpu
+      {slot lbl len buf t fs offset ptr rights asid va : U64} {size : capability.FrameSize} {mapped stage2 : Bool}
+      {aF aS a' : A} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBWriteFPU)
+      (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some fs)) (hlen : len ≥ 1#u64)
+      (hoff : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok offset)
+      (hfcap : capA st s fs = .Frame ptr size rights false mapped stage2 asid va)
+      (hread : rights ≠ capability.VM_KERNEL_ONLY) (halign : offset.val % 64 = 0)
+      (hroom : offset.val + 520 ≤ fpuFrameBytesPubA size)
+      (hflush : ar.fpu_flush a t = ok aF) (hsan : ar.fpu_sanitise aF t = ok aS) (hrel : ar.fpu_reload aS t = ok a')
+      (hk : TcbArchKeepsA ar AR)
+      (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hpa : ptr.val % 8 = 0) :
+      TcbScopeA AR Z OS ar s a σ lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false
+            (core.num.U64.wrapping_add ptr offset).bv)).run σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -168,6 +191,13 @@ theorem TcbScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.resumeRunnableA hPl hCs h1 hslot hcov hcap hext hlbl hy hrun
     exact ⟨_, _, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
+
+  | writeFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan hrel hk howner
+      hpa =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.writeFpuA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan
+        hrel hk howner hpa
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
 
 end
 
