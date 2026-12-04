@@ -1994,3 +1994,6 @@ import Fl4ProofsA64.P3.Stage3DecErrMiscA
 import Fl4ProofsA64.P3.Stage3DecErrScA
 import Fl4ProofsA64.P3.Stage3DecErrUtA
 import Fl4ProofsA64.P3.Stage3DecErrVsA
+import Fl4ProofsA64.P3.Stage3DecErrTcbRegsA
+import Fl4ProofsA64.P3.Stage3DecErrTcbAuthA
+import Fl4ProofsA64.P3.Stage3DecErrTcbA
