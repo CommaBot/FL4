@@ -73,8 +73,9 @@ structure DelStepA (σ σ' : State Unit) : Prop where
 def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
   BodyOKA σ m ∧ σ.curThread = ct ∧ (∀ t, σ.schedulerAction ≠ .switchThread t) ∧ DelBudA σ
 
-/-- **The preempted exit's body facts**. -/
-def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop := BodyPreA σ m ∧ σ.curThread = ct
+/-- **The preempted exit's body facts** (no switch is pending, as in the loop). -/
+def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
+  BodyPreA σ m ∧ σ.curThread = ct ∧ ∀ t, σ.schedulerAction ≠ .switchThread t
 
 /-- The thread bound to an active non-idle current SC is outside the release queue (`BodyOKA.owner` without its
 `consumedTime` guard: the preemption point's clock tick can make the guard true, and no recorded invariant links
@@ -94,7 +95,7 @@ def DelWBodyPA {S A : Type} (W : DelWA S A) (ct : ObjRef) (m : McState) : DelWA 
 /-- **The exit clause of a deletion**, by result. -/
 def DelBodyEndA (σ σ' : State Unit) (m : McState) (r : core.result.Result Unit error.Exc) : Prop :=
   match r with
-  | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread
+  | .Err .Preempted => BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ ∀ t, σ'.schedulerAction ≠ .switchThread t
   | _ => BodyEndA σ σ' m
 
 /-- **`BodyOKA` across one hook step** (labels: writes after the delete). -/

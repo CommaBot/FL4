@@ -226,7 +226,7 @@ theorem ppBody_preA (B : DelBodyInvA ct m σ) (t : PpTickA σ σ') (hmono : σ.c
     (V : ValidMachineTimeA σ') (own : DelOwnA σ') : DelBodyPreA ct m σ' := by
   obtain ⟨B, hct, hns, BB⟩ := B
   refine ⟨⟨V, fun y n hk hg z j hz => ?_, fun h x hx => ?_, fun u e => ?_, fun h => ?_,
-    fun y n hk ha hni _ => own y n hk ha hni⟩, t.cur.trans hct⟩
+    fun y n hk ha hni _ => own y n hk ha hni⟩, t.cur.trans hct, fun u e => hns u (t.act ▸ e)⟩
   · rw [t.kheap, t.csc] at hk hz
     rw [t.csc] at hg
     exact t.offReady hmono (fun w i hw => (BB y n hk hg).1 w i hw) hz
@@ -243,7 +243,7 @@ theorem ppBody_okA (B : DelBodyInvA ct m σ) (t : PpTickA σ σ') (hmono : σ.cu
   have P := ppBody_preA B t hmono V own
   have hns : ∀ u, σ'.schedulerAction ≠ .switchThread u := fun u e => B.2.2.1 u (t.act ▸ e)
   suffices BB' : DelBudA σ' from
-    ⟨⟨⟨V, fun y n hk hg _ => BB' y n hk hg, P.1.ctAct⟩, P.1.sw, P.1.scNotIdle, P.1.owner⟩, P.2, hns, BB'⟩
+    ⟨⟨⟨V, fun y n hk hg _ => BB' y n hk hg, P.1.ctAct⟩, P.1.sw, P.1.scNotIdle, P.1.owner⟩, P.2.1, hns, BB'⟩
   refine fun y n hk hg => ⟨P.1.ready y n hk hg, fun _ z j hz _ => ?_⟩
   obtain ⟨w, i, hw, ha, hsuf⟩ := F.sc
   rw [hw] at hz
