@@ -201,13 +201,10 @@ theorem JStage3A.replyTmoRecvA
     intro u hu
     rw [sbWordA8_eq, sbWordA_eq]
     exact ⟨tw4 u hu _ (by simp) (by simp), tw4 u hu _ (by simp) (by simp)⟩
-  have hM4 : McpRelA Z.T (L.mem s4) σ4 := fun u hu => by
-    obtain ⟨x', hx', e⟩ := J.mcp u hu
-    obtain ⟨y', hy', -, -, -, hm, -⟩ := KN4.tcb _ _ hx'
-    refine ⟨y', hy', ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw4 u hu _ (by simp) (by simp), hm]
-    exact e
+  have hM4 : McpRelA Z.T m (L.mem s4) σ4 :=
+    J.mcp.congrA (fun u hu => ⟨tw4 u hu _ (by simp) (by simp), tw4 u hu _ (by simp) (by simp)⟩) fun u hu x' hx' => by
+      obtain ⟨y', hy', -, -, -, hm, -, hf⟩ := KN4.tcb _ _ hx'
+      exact ⟨y', hy', hm, hf⟩
   have ye : ∀ u ∈ Z.T, L.mem s4 (Fl4ProofsA64.P1.yieldA u) = L.mem s1 (Fl4ProofsA64.P1.yieldA u) := fun u hu => by
     unfold Fl4ProofsA64.P1.yieldA; exact tw4 u hu _ (by simp) (by simp)
   have hY4 : YieldRelA Z.T Z.C m (L.mem s4) σ4 := by

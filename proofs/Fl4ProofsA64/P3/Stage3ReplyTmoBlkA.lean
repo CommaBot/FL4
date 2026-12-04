@@ -30,7 +30,7 @@ theorem handle_timeout_blockXA {s : S} {σ : State Unit} (a : A)
     (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv) (hconv : Fl4TicksToUsLegacyAgree)
-    {t : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (hM : McpRelA Z.T (L.mem s) σ)
+    {t : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (hM : McpRelA Z.T m (L.mem s) σ)
     (hY : YieldRelA Z.T Z.C m (L.mem s) σ)
     (ht : t ∈ Z.T) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hRun : SndRunA σ (specPtr t) xt)
@@ -130,13 +130,10 @@ theorem JStage3A.replyTmoBlkA
   have at_ : ∀ u ∈ Z.T, ∃ x', σ1.kheap (specPtr u) = some (.tcb x') := fun u hu => by
     obtain ⟨x', hx', -⟩ := J.ntfn.tcb u hu
     exact ⟨x', hx'⟩
-  have hM4 : McpRelA Z.T (L.mem s4) σ4 := fun u hu => by
-    obtain ⟨x', hx', e⟩ := J.mcp u hu
-    obtain ⟨y', hy', -, -, -, hm, -⟩ := KN4.tcb _ _ hx'
-    refine ⟨y', hy', ?_⟩
-    unfold mcpA at e ⊢
-    rw [tw4 u hu _ (by simp) (by simp), hm]
-    exact e
+  have hM4 : McpRelA Z.T m (L.mem s4) σ4 :=
+    J.mcp.congrA (fun u hu => ⟨tw4 u hu _ (by simp) (by simp), tw4 u hu _ (by simp) (by simp)⟩) fun u hu x' hx' => by
+      obtain ⟨y', hy', -, -, -, hm, -, hf⟩ := KN4.tcb _ _ hx'
+      exact ⟨y', hy', hm, hf⟩
   have ye : ∀ u ∈ Z.T, L.mem s4 (Fl4ProofsA64.P1.yieldA u) = L.mem s1 (Fl4ProofsA64.P1.yieldA u) := fun u hu => by
     unfold Fl4ProofsA64.P1.yieldA; exact tw4 u hu _ (by simp) (by simp)
   have hY4 : YieldRelA Z.T Z.C m (L.mem s4) σ4 := by

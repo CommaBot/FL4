@@ -6,7 +6,6 @@ object whose caller is `BlockedOnReply` on it and has a pending fault `f`.
   (`handle_fault_reply`), the caller's fault is cleared and it runs again (`Restart`) or is left `Inactive`, the SC
   goes back to a caller without one. The record follows `JStage3A.of_ipcStepUXA` (the fault clear is not an
   `IpcKeepA` step: `IpcKeepNA.ofClr`, `SIKA.clrX` of `P3/Stage3ReplyFaultGlueA`).
-* **`JSyscallA.replyFaultDispA`**: the same arm in the dispatch top's shape (`DispPostA`).
 
 The spec data (reply object, grant, caller) come from the cap read at the entry (`hcap`) and the spec reply object
 (`hk` / `hcl`); no free datum.
@@ -394,37 +393,6 @@ theorem JSyscallA.replyFaultA
     (IdleNoFaultA.ofClr hkd K J1.idleNoFault (fun c hc e => hidle' c hc e.symm)) (J1.tw_ipcA wI) sinv sidle
     (J1.runVcpu_ipcRXA wI K4X E4 hMv) blkQ sv
   exact ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, Q, Rl, stack', J2⟩
-
-/-- **The arm in the dispatch top's shape** (module docstring). -/
-theorem JSyscallA.replyFaultDispA
-    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hfm : A64FrameMasks st s)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a, Fl4MinBudgetAgreeA ar a)
-    {r slot lbl len buf : U64} {grant blk call don fp : Bool}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Reply r grant)
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
-    (hr : r ∈ Rp) {xr : Reply} (hk : σ.kheap (specPtr r) = some (.reply xr)) {d : U64}
-    (hcl : xr.replyTcb = some (specPtr d))
-    {f : Fault}
-    (hrcv : ∀ y, σ.kheap (specPtr d) = some (.tcb y) →
-      y.tcbState = .blockedOnReply (specPtr r) ∧ y.tcbFault = some f)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hte : ∀ y, σ.kheap (specPtr d) = some (.tcb y) → ∀ p b rs, y.tcbTimeoutHandler = .endpointCap p b rs →
-      ∃ ep ∈ E, p = specPtr ep)
-    (hok : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
-      FaultReplyOKA (L := L) s d
-        (unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miLength) f) :
-    DispPostA st AR ar hPl.ipa s a m lbl len slot blk call don fp buf extra (fun σ' =>
-      ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-        ((), σ') ∈ (fl4DoReplyTransfer (Z := Unit) σ.curThread (specPtr r) grant σ1).1) := by
-  obtain ⟨-, σ1, σ2, s2, -, -, hsp, hspec, hdec, Q, Rl, stack', J2⟩ :=
-    J.replyFaultA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
-      hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hte hok
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, A64RelS3.ofJ J2⟩
 
 end
 

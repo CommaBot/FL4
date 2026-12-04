@@ -33,7 +33,7 @@ local notation "wa" => core.num.U64.wrapping_add
 theorem SIKA.clrX {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} {σ σ' : State Unit} {t : ObjRef} {x : Tcb}
     (R : SIKA i M N don (faultClrA σ t x) σ') (hk : σ.kheap t = some (.tcb x)) : SIKXA i M N don σ σ' := by
   have hc : σ'.consumedTime = σ.consumedTime := by rw [R.frame]; rfl
-  refine ⟨?_, fun p => ?_, R.rq, R.rls, R.act, fun g => R.rdy (fun z k hz => g z k ((faultClrA_sc hk).1 hz))⟩
+  refine ⟨?_, fun p => ?_, R.rq, R.rls, R.act, fun g => R.rdy (RdyA.updNs g t _ (fun _ _ e => by cases e))⟩
   · rw [hc]; exact R.frame
   · by_cases h : p = t
     · subst h
@@ -42,8 +42,8 @@ theorem SIKA.clrX {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} {σ σ' : St
       right
       generalize σ'.kheap p = oy at o ⊢
       cases o with
-      | same => exact ⟨x, _, hk, rfl, ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩⟩
-      | tcb _ y g => exact ⟨x, y, hk, rfl, ⟨g.frame, g.buf, g.mcp, g.yt, g.caps, g.st, g.sc, g.vcpu⟩⟩
+      | same => exact ⟨x, _, hk, rfl, ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩⟩
+      | tcb _ y g => exact ⟨x, y, hk, rfl, ⟨g.frame, g.buf, g.mcp, g.yt, g.caps, g.st, g.sc, g.vcpu, g.flags⟩⟩
     · have o := R.obj p
       rw [faultClrA_ne h] at o
       exact Or.inl o

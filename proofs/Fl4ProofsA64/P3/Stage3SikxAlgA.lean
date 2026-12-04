@@ -22,7 +22,7 @@ variable {i : ObjRef} {M N M' N' : ObjRef → Prop} {don don' : Bool}
 theorem TcbIpcNA.trans {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) (h' : TcbIpcNA i M don p y z) :
     TcbIpcNA i M don p x z := by
   refine ⟨h'.frame.trans h.frame, h'.buf.trans h.buf, h'.mcp.trans h.mcp, h'.yt.trans h.yt, h'.caps.trans h.caps,
-    ?_, ?_, h'.vcpu.trans h.vcpu⟩
+    ?_, ?_, h'.vcpu.trans h.vcpu, h'.flags.trans h.flags⟩
   · rcases h'.st with e | e
     · rw [e]; exact h.st
     · exact Or.inr e
@@ -33,12 +33,12 @@ theorem TcbIpcNA.trans {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) (
 theorem TcbIpcNA.mono {p : ObjRef} {x y : Tcb} (h : TcbIpcNA i M don p x y) (hM : ∀ q, M q → M' q)
     (hd : don = true → don' = true) : TcbIpcNA i M' don' p x y :=
   ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st.imp id fun e => ⟨hM _ e.1, e.2⟩,
-    h.sc.imp id fun e => ⟨hd e.1, e.2⟩, h.vcpu⟩
+    h.sc.imp id fun e => ⟨hd e.1, e.2.1, e.2.2.imp_left (hM _)⟩, h.vcpu, h.flags⟩
 
 theorem TcbIpcA.mono {p : ObjRef} {x y : Tcb} (h : TcbIpcA i M don p x y) (hM : ∀ q, M q → M' q)
     (hd : don = true → don' = true) : TcbIpcA i M' don' p x y :=
   ⟨h.fault, h.frame, h.buf, h.mcp, h.yt, h.caps, h.st.imp id fun e => ⟨hM _ e.1, e.2⟩,
-    h.sc.imp id fun e => ⟨hd e.1, e.2⟩, h.vcpu⟩
+    h.sc.imp id fun e => ⟨hd e.1, e.2.1, e.2.2.imp_left (hM _)⟩, h.vcpu, h.flags⟩
 
 theorem ScIpcA.mono {p : ObjRef} {x y : SchedContext} (h : ScIpcA i don p x y) (hd : don = true → don' = true) :
     ScIpcA i don' p x y :=
