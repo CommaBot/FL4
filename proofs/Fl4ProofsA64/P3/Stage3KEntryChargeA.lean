@@ -349,7 +349,8 @@ theorem SchedValidA.chargeA {σ τ : State Unit} (h : SchedValidA σ) (S : Charg
 /-- **The spec invariant across the charge** (module docstring), given the post-state `ctQ` and the queues' runnable
 part (`SchedSRN.run`). -/
 theorem SInvXA.chargeA {σ τ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ m n) (hI : SIdleA σ m n)
-    (S : ChargeShapeA σ τ) (K : ScChargeKeepA σ τ) (F : SchedFrameA σ τ) (run : RunQA τ) :
+    (S : ChargeShapeA σ τ) (K : ScChargeKeepA σ τ) (F : SchedFrameA σ τ) (run : RunQA τ)
+    (hc0 : τ.consumedTime = 0) :
     SInvXA τ m n where
   mc := h.mc
   view := by unfold McView; rw [S.idle]; exact h.view
@@ -391,6 +392,10 @@ theorem SInvXA.chargeA {σ τ : State Unit} {m : McState} {n : Nat} (h : SInvXA 
     obtain ⟨y, k, e⟩ := h.curSc
     obtain ⟨y', n', hkh⟩ := S.kh
     exact (h.irqN.updScA (y := y') (n := n') e).of_eq hkh S.irq
+  zc _ _ _ _ _ := hc0
+  rlsRun t ht := by obtain ⟨x, e, r⟩ := run.2 t ht; exact ⟨x, e, r⟩
+  curScReady hne := absurd hc0 hne
+  faultSt p y hy hf := h.faultSt p y (chargeTcbBackA K F hy) hf
 
 /-- **F3–F6 across the charge.** -/
 theorem SIdleA.chargeA {σ τ : State Unit} {m : McState} {n : Nat} (h : SIdleA σ m n) (S : ChargeShapeA σ τ)
@@ -566,7 +571,7 @@ theorem JStage3A.of_chargeStepA
       (fun p y h => F.keep.obj p _ h (by intro _ _ e; cases e) (by intro _ e; cases e))
       (fun p y h => F.keep.obj p _ h (by intro _ _ e; cases e) (by intro _ e; cases e))
   have sv := J.schedValid.chargeA SH KS FR
-  have si := J.sinv.chargeA J.sidle SH KS FR Y.sched.run
+  have si := J.sinv.chargeA J.sidle SH KS FR Y.sched.run hc0
   have sid := J.sidle.chargeA SH KS FR
   exact ⟨Q', R', Z.curOf, Z.curScOf, J.of_ipcStepA (Q := Q') (Rl := R') (curOf := Z.curOf)
     (curScOf := Z.curScOf) wN FR.1 FR.2.1 (qk_chargeA KS SH FR) FR.2.2 (fun _ _ => rfl) bxi sysl symL userOK j7 Y.sched HE RN HS K tw

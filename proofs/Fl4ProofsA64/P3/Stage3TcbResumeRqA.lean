@@ -288,7 +288,8 @@ theorem JStage3A.restartStopped_stepA
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {t : U64} (ht : t ∈ Z.T) {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hs : ¬ runnable x.tcbState = true ∧ ¬ idle x.tcbState) (htc : specPtr t ≠ σ.curThread)
-    (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t) :
+    (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t)
+    (hfn : x.tcbFault = none) :
     sched.restart st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack' Q Rl,
       fl4TcbRestart (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
       (SysL st H Z.Cs OS ia ie out.1 → SymL st H Z.Cs out.1 →
@@ -391,7 +392,7 @@ theorem JStage3A.restartStopped_stepA
     subst e1
     exact htc (Option.some.inj (l.symm.trans l2))
   have I := restart_invA (m := m) (n := n) ⟨J.sinv, J.sidle, sact⟩ ns hk hs (fun e' he => (hE e' he).2)
-    (fun n' he => (hN n' he).2.imp fun _ h => h.1) hrep htc hti hidles hlink hzc hmem
+    (fun n' he => (hN n' he).2.imp fun _ h => h.1) hrep htc hti hidles hlink hfn hzc hmem
   have V := restart_validIA J.schedValid (Sched.JStage3A.rqDomPrioA J) hk hs htc
     (fun p ep => J.sr.inv.back _ _ _ hk ep) hmem
   obtain ⟨y', hy', hys⟩ := hy hs
@@ -454,7 +455,7 @@ theorem JSyscallA.resumeStoppedA
     (hlbl : lbl = fl4_abi.label.TCBResume)
     {sl : CslotPtr} (hsl : specCapAtA σ sl = some (.threadCap (specPtr t)))
     {y : Tcb} (hy : σ.kheap (specPtr t) = some (.tcb y))
-    (hstop : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState) :
+    (hstop : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState) (hfn : y.tcbFault = none) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok [], σ2) ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ1).1 ∧
@@ -494,7 +495,7 @@ theorem JSyscallA.resumeStoppedA
       Function.update_self], Or.inr (Or.inl rfl)⟩⟩
   have hy1 : σ1.kheap (specPtr t) = some (.tcb y) := (far _ htc).trans hy
   have R := J1.restartStopped_stepA sact1 (fun u h => J.noSwitch u h) hA hCs h1 hmb hmbF hmax htu ht hy1 hstop
-    htc hni.1 hni.2
+    htc hni.1 hni.2 hfn
   obtain ⟨⟨s2, a2⟩, hrs, ha, σ2, stk', Q, Rl, hspec, fin⟩ := Fl4ProofsA64.P1.W7.R.ST.ok_of_spec R
   simp only at ha
   subst a2

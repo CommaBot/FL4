@@ -469,7 +469,8 @@ theorem restart_blkOthA {σ σ' : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kh
 /-- Setting a thread that is not current or idle `Restart`. -/
 theorem setRestart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} {x : Tcb}
     (h : LoopInvA σ m n) (hk : σ.kheap t = some (.tcb x)) (htc : t ≠ σ.curThread) (hti : t ≠ σ.idleThread)
-    (hidles : ∀ c < n, m.idleThreadOf c ≠ t) (hr : ((), σ') ∈ (setThreadState (Z := Unit) t .restart σ).1) :
+    (hidles : ∀ c < n, m.idleThreadOf c ≠ t) (hfn : x.tcbFault = none)
+    (hr : ((), σ') ∈ (setThreadState (Z := Unit) t .restart σ).1) :
     LoopInvA σ' m n ∧ σ' = stUpdA σ t x .restart := by
   rw [setThreadState_eq _ hk] at hr
   have e : σ' = stsAct (updK σ t (.tcb { x with tcbState := .restart })) t := congrArg Prod.snd hr
@@ -479,7 +480,7 @@ theorem setRestart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRe
     rfl
   rw [e'] at e
   subst e
-  refine ⟨{ sinv := h.sinv.stateA hk hti (Or.inl rfl) (Or.inl rfl) (fun c => by cases c)
+  refine ⟨{ sinv := h.sinv.stateA hk hti (Or.inl rfl) (Or.inl rfl) (fun c => by cases c) (fun hf => absurd hfn hf)
             sidle := h.sidle.stUpdA hk hidles
             sact := { f1 := fun u c => h.sact.f1 u c
                       f2 := by
@@ -522,7 +523,7 @@ theorem fl4SchedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : S
       rw [etp] at ht'
       cases ht'
       obtain ⟨-, -, x1, hx1, hrun1⟩ := schedulable_actA (by rw [← es]; exact hsch)
-      exact ⟨x1, hx1, hrun1, fun e => hz _ k' _ x1 hk etp hx1 e⟩
+      exact ⟨x1, hx1, hrun1, fun e => hz _ k _ x1 hk etp hx1 e⟩
     · exact refl hr
   · exact refl hr
 
@@ -534,13 +535,16 @@ theorem restart_invA {σ σ' : State Unit} {m : McState} {n : Nat} {t : ObjRef} 
     (hN : ∀ n', x.tcbState = .blockedOnNotification n' → ∃ z, σ.kheap n' = some (.notification z))
     (hrep : RepOKA σ t) (htc : t ≠ σ.curThread) (hti : t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ t)
     (hlink : ∀ p, x.tcbSchedContext = some p → ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scTcb = some t)
+    (hfn : x.tcbFault = none)
     (hzc : x.tcbSchedContext = some σ.curSc → σ.consumedTime = 0)
     (hr : ((), σ') ∈ (fl4TcbRestart (Z := Unit) t σ).1) : LoopInvA σ' m n := by
   obtain ⟨σ1, σ2, h1, h2, h3⟩ := restart_partsA hk hs hr
   have I1 := (cancelIpc_invA h ns hk hE hN hrep h1).1
   have S1 := cancelIpc_svkA t _ _ h1
   obtain ⟨y, hy, -⟩ := S1.tcb _ _ hk
-  obtain ⟨I2, e2⟩ := setRestart_invA I1 hy (by rw [S1.cur]; exact htc) (by rw [S1.idle]; exact hti) hidles h2
+  obtain ⟨I2, e2⟩ := setRestart_invA I1 hy (by rw [S1.cur]; exact htc) (by rw [S1.idle]; exact hti) hidles
+    (by obtain ⟨y', hy', -, hf'⟩ := (cancelIpc_sstepA t σ _ h1).tcb t x hk
+        rw [hy] at hy'; cases hy'; exact hf' hfn) h2
   have c2 : σ2.curThread = σ.curThread := by rw [e2]; exact S1.cur
   have i2 : σ2.idleThread = σ.idleThread := by rw [e2]; exact S1.idle
   have S2 : SvKA σ σ2 := PreO.trans S1 (setThreadState_svkA t .restart rfl _ _ h2)

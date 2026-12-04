@@ -301,7 +301,7 @@ theorem JStage3A.setMcp_stepA
       exact ⟨w, hw, by rw [e]⟩)
     (fun u w h => by
       obtain ⟨z, hz, e⟩ := bwdT u w h
-      exact ⟨z, hz, by rw [e], by rw [e], by rw [e]⟩)
+      exact ⟨z, hz, by rw [e], by rw [e]⟩)
   have Qk : QKeepA σ σ' := QKeepA.ofBwd fun q o h => by
     rw [key] at h
     split at h
