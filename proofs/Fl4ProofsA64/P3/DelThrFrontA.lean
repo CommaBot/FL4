@@ -62,7 +62,8 @@ theorem thrFront_recA
             x'.tcbArch.tcbVcpu = none ∧ x'.tcbExt.tcbRunVcpu = none ∧
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
-            x'.tcbState = x.tcbState) ⦄) :
+            x'.tcbState = x.tcbState) ∧
+        Std6A st Z H OS Bf res.1 σ' ⦄) :
     (do
       let (s1, a1) ← smp.remote_tcb_stall st ar s a t
       let (s2, a2) ← vcpu.detach st ar s1 a1 t
@@ -77,13 +78,14 @@ theorem thrFront_recA
         L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
         (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
         L.mem r.1 (wa t 3664#u64) = 0#u64 ∧ L.mem r.1 (runVcpuA t) = 0#u64 ∧
-        L.mem r.1 (scA t) = L.mem s (scA t) ∧ L.mem r.1 (stA t) = L.mem s (stA t) ⦄ := by
+        L.mem r.1 (scA t) = L.mem s (scA t) ∧ L.mem r.1 (stA t) = L.mem s (stA t) ∧
+        (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → (∀ y, IsSlotA Z.th y → y ∈ OS) → Std6A st Z H OS Bf r.1 σ2) ⦄ := by
   rw [J.stall_singleA hCs h1 ht, bind_ok]
   refine WP.spec_bind hDet ?_
-  rintro ⟨s2, a2⟩ ⟨Q', R', hw', σ1, m1, J1, sv, -, -, cl, v0, rv0, -, kb, cpu, caps, -, sc, sta, -⟩
+  rintro ⟨s2, a2⟩ ⟨Q', R', hw', σ1, m1, J1, sv, -, -, cl, v0, rv0, -, kb, cpu, caps, -, sc, sta, -, h6⟩
   dsimp only at J1 cl v0 rv0 kb cpu caps sc sta ⊢
   refine WP.spec_bind (J1.thrUnbind_recA (t := t) ht) ?_
-  rintro s3 ⟨σ2, sp, J2, w, -, osk, -, -, rk, tw⟩
+  rintro s3 ⟨σ2, sp, J2, w, -, osk, -, -, rk, tw, k6⟩
   rw [WP.spec_ok]
   have e3664 : L.mem s3 (wa t 3664#u64) = L.mem s2 (wa t 3664#u64) :=
     tw t ht _ (by simp) (by simp) (by simp)
@@ -96,7 +98,8 @@ theorem thrFront_recA
     rw [h]; exact tw t ht _ (by simp) (by simp) (by simp)
   have em : σ2.machineState = σ1.machineState := by rw [rk.1]
   exact ⟨Q', R', hw', σ1, σ2, m1, sp, J2, sv, em ▸ cl, em, w.1.trans kb, w.2.1.trans cpu,
-    fun y hy => (osk.capA hy).trans (caps y hy), e3664.trans v0, erv.trans rv0, esc.trans sc, est.trans sta⟩
+    fun y hy => (osk.capA hy).trans (caps y hy), e3664.trans v0, erv.trans rv0, esc.trans sc, est.trans sta,
+    fun R7 e sub => (k6 R7 e sub (h6.ghostA Z.G Q' R' hw')).ghostA Z.G Z.Q Z.R Z.hw⟩
 
 end
 
