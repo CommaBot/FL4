@@ -662,3 +662,7 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.Sched.replyLive_specKeepA
 #print axioms Fl4ProofsA64.P3.Sched.epRel_runningA
 #print axioms Fl4ProofsA64.P3.Sched.do_reply_transfer_keepA
+#print axioms Fl4ProofsA64.P3.Endp.replyRemoveThenUnblockQA
+#print axioms Fl4ProofsA64.P3.JStage3A.ntfnWait_replyA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveA
+#print axioms Fl4ProofsA64.P3.JSyscallA.replyLiveDispA

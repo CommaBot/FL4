@@ -1918,6 +1918,8 @@ import Fl4ProofsA64.P3.Stage3SendNoblockA
 import Fl4ProofsA64.P3.Stage3ReplyDetachedA
 import Fl4ProofsA64.P3.Stage3ReplyKeepSpecA
 import Fl4ProofsA64.P3.Stage3ReplyLiveKeepA
+import Fl4ProofsA64.P3.Stage3ReplyRemQA
+import Fl4ProofsA64.P3.Stage3ReplyArmA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
 import Fl4ProofsA64.P3.Stage3IpcGlueUA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA

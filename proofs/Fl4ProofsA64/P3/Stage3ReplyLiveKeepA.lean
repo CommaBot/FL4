@@ -13,7 +13,7 @@ facts at the entry (`hback`, `hinv`, `hI`, `hSV`, `hA`, `hsw`, `hnq`, `hcur`, `h
 -/
 import Fl4ProofsA64.P3.Stage3ReplyKeepSpecA
 import Fl4ProofsA64.P3.Stage3RqDomPrioA
-import Fl4ProofsA64.P3.ReplyLiveJointA
+import Fl4ProofsA64.P3.Stage3ReplyRemQA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -111,8 +111,9 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
     (cov : ScReplyCovA Z.C m σ (specPtr r))
     (hsc0 : ∀ sc ∈ Z.C, (stack sc).head? = some r → sc ≠ 0#u64)
     (hlocal : ∀ sc ∈ Z.C, (stack sc).head? = some r → xt.tcbSchedContext = none →
-      ReplyPopLocalA (st := st) (Z := Z) (m := m) s σ sc t)
+      ReplyPopLocalQA (st := st) (ar := ar) (Z := Z) (m := m) a s σ sc t r)
     (unb : ∀ s1 σ1 Q1 R1, SchedSRA st { Z with Q := Q1, R := R1 } m κ s1 σ1 → RemKeepA σ σ1 →
+      replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ1)}, False) →
       (L.mem s1 (scA t) ≠ 0#u64 → L.mem s1 (scCoreA (L.mem s1 (scA t))) = L.cpu s1) ∧
       (specPtr t ∈ σ1.releaseQueue → ∀ y n,
         σ1.kheap (scNameA m (L.mem s1 (scA t))) = some (.schedContext y n) →
@@ -152,7 +153,11 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       (∀ c ∈ Z.C, ∀ q ∈ stack' c, q ∈ stack c) ∧
       IpcKeepA σ σ5 ∧ SInvXA σ5 m n ∧ SIdleA σ5 m n ∧ SchedValidA σ5 ∧ QSendA σ σ5 ∧
       (∃ y2 : Tcb, y2.tcbIpcframe = xt.tcbIpcframe ∧ y2.tcbIpcBuffer = xt.tcbIpcBuffer ∧
-        UFrA (BufBytesA (ipcBufOfA true y2)) σ σ5) ⦄ := by
+        UFrA (BufBytesA (ipcBufOfA true y2)) σ σ5) ∧
+      WritesIn st s out.1 (ReplyNwA (st := st) Z m σ s R r t Bf) ∧
+      (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ5.kheap = σ4.kheap ∧
+        EpStateRel Z.T E R Bf (L.mem out.1) σ4 ∧
+        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)) ⦄ := by
   have hrt : xr.replyTcb = optRef (L.mem s (Endp.rTcbA r)) := by
     obtain ⟨x, hx, h⟩ := HE.reply r hr
     rw [hkr] at hx
@@ -181,10 +186,11 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
       replyUnblockProgramA st s1 t ⦃ s2 => ∃ σ2,
         (getTcbObjRef (Z := Unit) Tcb.tcbSchedContext (specPtr t) >>=
           ifSporadicCurScTestRefillUnblockCheck) σ1 = ({((), σ2)}, False) ∧
-        ReplyMidA st Z m κ E R Bf s σ r t s2 σ2 ⦄)
+        ReplyMidA st Z m κ E R Bf s σ r t s2 σ2 ∧ WritesIn st s s2 (RemWrA (st := st) Z m σ s R r t) ⦄)
     (M2 := fun s2 a1 σ2 => a1 = a ∧ (∃ σ1, replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ1)}, False) ∧
       (getTcbObjRef (Z := Unit) Tcb.tcbSchedContext (specPtr t) >>=
-        ifSporadicCurScTestRefillUnblockCheck) σ1 = ({((), σ2)}, False)) ∧ ReplyMidA st Z m κ E R Bf s σ r t s2 σ2)
+        ifSporadicCurScTestRefillUnblockCheck) σ1 = ({((), σ2)}, False)) ∧ ReplyMidA st Z m κ E R Bf s σ r t s2 σ2 ∧
+      WritesIn st s s2 (RemWrA (st := st) Z m σ s R r t))
     (M3 := fun s4 a4 σ4 ft fault => a4 = a ∧ ft = fl4_abi.consts.fault.NullFault ∧ fault = none ∧
       ∃ σ1 σ2 σ3 stack' Q R' x y2 ys,
         replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ1)}, False) ∧
@@ -202,18 +208,23 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
         σ4.kheap (specPtr t) = some (.tcb x) ∧ x.tcbState = .running ∧
         (∀ d p, specPtr t ∉ σ4.readyQueues d p) ∧ specPtr t ∉ σ4.releaseQueue ∧
         EpStateRel Z.T E R Bf (L.mem s4) σ4 ∧ ReplyStackRelA (L.mem s4) R Z.C σ4 (scNameA m) stack' ∧
-        WritesIn st s s4 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ4)
+        WritesIn st s s4 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ4 ∧
+        WritesIn st s s4 (ReplyNwA (st := st) Z m σ s R r t Bf))
     (R := fun s' a' σ' => ∃ stack', a' = a ∧ IpcSchedRelA st Z m κ s' σ' ∧
       WritesIn st s s' (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ' ∧
       EpStateRel Z.T E R Bf (L.mem s') σ' ∧ ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack' ∧
       (∀ c ∈ Z.C, ∀ q ∈ stack' c, q ∈ stack c) ∧
       IpcKeepA σ σ' ∧ SInvXA σ' m n ∧ SIdleA σ' m n ∧ SchedValidA σ' ∧ QSendA σ σ' ∧
       (∃ y2 : Tcb, y2.tcbIpcframe = xt.tcbIpcframe ∧ y2.tcbIpcBuffer = xt.tcbIpcBuffer ∧
-        UFrA (BufBytesA (ipcBufOfA true y2)) σ σ'))
+        UFrA (BufBytesA (ipcBufOfA true y2)) σ σ') ∧
+      WritesIn st s s' (ReplyNwA (st := st) Z m σ s R r t Bf) ∧
+      (∃ σ4, SIKA σ.idleThread (· = specPtr t) (· = specPtr t) true σ σ4 ∧ σ'.kheap = σ4.kheap ∧
+        EpStateRel Z.T E R Bf (L.mem s') σ4 ∧
+        (∀ x, σ4.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running)))
     hkr hb hkt hst htr hn hsr ?_ ?_ ?_ ?_ |> fun main => WP.spec_mono main (by
       rintro out ⟨σ5, hm, stack', rest⟩
       exact ⟨σ5, stack', hm, rest⟩)
-  · refine WP.spec_mono (replyRemoveThenUnblockA a H P PE HE HS hr ht hkt hkr hb hst hq cov hsc0 hlocal
+  · refine WP.spec_mono (replyRemoveThenUnblockQA (ar := ar) a H P PE HE HS hr ht hkt hkr hb hst hq cov hsc0 hlocal
       unb hoff hSt hV hC hNative) ?_
     rintro out ⟨σ1, h1, ha, hU⟩
     exact ⟨σ1, h1, ha, h1, hU⟩
@@ -222,7 +233,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
     rintro s2 ⟨σ2, h2, hM⟩
     exact ⟨σ2, h2, ha, ⟨σ1, h1, h2⟩, hM⟩
   · rintro s2 a1 σ2 ft ⟨ha1, ⟨σ1, h1, h2⟩, hM⟩ hft
-    obtain ⟨Q1, R1, stack', H2, E2, S2, -, keep, hSt2, hV2, hC2, hN2, ⟨y2, hy2, hy2s⟩, wm, szm⟩ := id hM
+    obtain ⟨⟨Q1, R1, stack', H2, E2, S2, -, keep, hSt2, hV2, hC2, hN2, ⟨y2, hy2, hy2s⟩, wm, szm⟩, wn⟩ := id hM
     have hrel2 : TcbRelE R (L.mem s2) t y2 := by
       obtain ⟨x, hx, h⟩ := E2.tcb t ht
       rw [hy2] at hx
@@ -260,7 +271,8 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
           σ4.kheap (specPtr t) = some (.tcb x) ∧ x.tcbState = .running ∧
           (∀ d p, specPtr t ∉ σ4.readyQueues d p) ∧ specPtr t ∉ σ4.releaseQueue ∧
           EpStateRel Z.T E R Bf (L.mem s4) σ4 ∧ ReplyStackRelA (L.mem s4) R Z.C σ4 (scNameA m) stack' ∧
-          WritesIn st s s4 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ4
+          WritesIn st s s4 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ SSzA σ σ4 ∧
+          WritesIn st s s4 (ReplyNwA (st := st) Z m σ s R r t Bf)
     have body : replyBodyProgramA st ar s2 a1 sender t fl4_abi.consts.fault.NullFault grant ⦃ r => ∃ σ4, ((), σ4) ∈ ((fl4DoIpcTransfer (Z := Unit)
           (specPtr sender) none 0 grant (specPtr t) >>= fun _ => setThreadState (specPtr t) .running) σ2).1 ∧
         Rb r.1 r.2 σ4 ⦄ := by
@@ -279,7 +291,7 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
           rw [he]
           exact Set.mem_singleton _
         exact ⟨σ3, hm, hm, hpost⟩
-      · rintro s3 σ3 ⟨p3, E3, ⟨Q3, R3, H3⟩, -, w3, es3, hoth, x3, hx3, ex3⟩
+      · rintro s3 σ3 ⟨p3, E3, ⟨Q3, R3, H3⟩, hag, w3, es3, hoth, x3, hx3, ex3⟩
         have hst3 : StEqA Z.T (L.mem s3) σ3 := fun u hu x hx => (E3.at_tcb hu hx).st
         have hx3s : x3.tcbState = .inactive := (congrArg Tcb.tcbState ex3).trans hy2s
         have hnq3 := H3.notQueued hx3 (by rw [hx3s]; rfl)
@@ -373,16 +385,29 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
               cases hx'
               exact ⟨z, ez, er⟩
             · rw [e] at hx'; cases hx'
+        have w04n : WritesIn st s s4 (ReplyNwA (st := st) Z m σ s R r t Bf) := by
+          have w3n : WritesIn st s2 s3 (fun b => RcvRegA t b ∨ BufW Bf b) :=
+            ⟨w3.1, w3.2.1, fun b hb hn => hag b hb ⟨fun h => hn (Or.inl h), fun h => hn (Or.inr h)⟩⟩
+          refine ((wn.trans w3n).trans ws).mono fun b hb => ?_
+          rcases hb with (h | h | h) | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr h)
+          · exact Or.inl (Or.inr (Or.inr (Or.inl h)))
+          · refine Or.inl (Or.inr (Or.inr (Or.inr (mwr_back (Z := Z) (Z' := { Z with Q := Q3, R := R3 }) rfl rfl
+              (szm.trans hz23) (w3.1.trans wm.1) (Or.inr (Or.inl ?_))))))
+            rw [h]
+            exact H3.toSchedSRN.node_sks H3.toSchedSRN.sch.cpuCs (by simp [layout.node.SCHED_ACTION])
         refine ⟨σ4, p4, rfl, σ3, Q3, R3, { x3 with tcbState := .running }, p3, pD, p4, HB, hst4, hx4, rfl,
           fun d p => by rw [hq4.1]; exact hnq3.1 d p, by rw [hq4.2.1]; exact hnq3.2, E4, S4, w04,
-          szm.trans (hz23.trans hz34)⟩
+          szm.trans (hz23.trans hz34), w04n⟩
     refine WP.spec_mono body ?_
     rintro out ⟨σ4, hm, ha4, σ3, Q, R', x, p3, pD, p4, rest⟩
     refine ⟨σ4, yt, hy2, Or.inl ⟨hf2, hm⟩, ha4.trans ha1, rfl, hf2,
       σ1, σ2, σ3, stack', Q, R', x, yt, ys, h1, h2, ⟨s2, hSt2, hV2⟩, hys, hy2, hfys, hcys, hif, hib,
       (fun rb h => hal rb (hbuf ▸ h)), p3, pD, p4, rest⟩
   · rintro s4 a4 σ4 ft fault ⟨ha4, hft0, hf0, σ1, σ2, σ3, stack', Q, R', x, y2, ys, h1, h2, ⟨s2, hSt2, hV2⟩, hys,
-      hy2, hfys, hcys, hif, hib, hal2, p3, pD, p4, HB, hst4, hx4, hxr, hnqs, hnrel, E4, S4, w04, sz04⟩
+      hy2, hfys, hcys, hif, hib, hal2, p3, pD, p4, HB, hst4, hx4, hxr, hnqs, hnrel, E4, S4, w04, sz04, w04n⟩
     subst hft0 hf0
     have m1 : ((), σ1) ∈ (replyRemove (Z := Unit) (specPtr t) (specPtr r) σ).1 := by
       rw [h1]; exact Set.mem_singleton _
@@ -450,8 +475,14 @@ theorem do_reply_transfer_keepA {s : S} {a : A} {σ : State Unit} {stack : U64 �
     have w05 : WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) :=
       ReplyFootW.trans (Z' := { Z with Q := Q, R := R' }) rfl rfl w04 sz04 (w5.mono fun _ h => Or.inr (Or.inl h))
     have sz45 : SSzA σ4 σ5 := SSzA.of_kheap hk5
+    have w05n : WritesIn st s out.1 (ReplyNwA (st := st) Z m σ s R r t Bf) :=
+      (w04n.trans w5).mono fun b hb => hb.elim id fun h => Or.inl (Or.inr (Or.inr (Or.inr
+        (mwr_back (Z := Z) (Z' := { Z with Q := Q, R := R' }) rfl rfl sz04 w04.1 h))))
     exact ⟨stack', ha5.trans ha4, ⟨Q5, R5, H5⟩, w05, sz04.trans sz45, E5, S5, sub, K, I5, D5, V5, Qs,
-      y2, hif, hib, U5⟩
+      ⟨y2, hif, hib, U5⟩, w05n, σ4, S14, hk5,
+      E4.frame PE (fun b ha hb => w5.2.2 b ha (endpFootOffWrite HB.toSchedSRN P hb))
+        ⟨fun _ _ h => h, fun _ y h => ⟨y, h, rfl⟩, fun _ y h => ⟨y, h, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩,
+      fun z hz => by rw [hx4] at hz; cases hz; exact hxr⟩
 
 end Store
 
