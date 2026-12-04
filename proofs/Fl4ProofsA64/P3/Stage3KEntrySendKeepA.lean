@@ -37,6 +37,7 @@ structure TcbIpcNA (i : ObjRef) (M : ObjRef → Prop) (don : Bool) (p : ObjRef) 
   caps : tcbCnodeMap y = tcbCnodeMap x
   st : y.tcbState = x.tcbState ∨ (M p ∧ y.tcbState ≠ .idleThreadState)
   sc : y.tcbSchedContext = x.tcbSchedContext ∨ (don = true ∧ p ≠ i)
+  vcpu : y.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
 
 /-- **`SIKA` up to the TCBs' faults and `consumedTime`** (module docstring). -/
 structure SIKXA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : State Unit) : Prop where
@@ -49,20 +50,21 @@ structure SIKXA (i : ObjRef) (M N : ObjRef → Prop) (don : Bool) (σ σ' : Stat
   rls : ∀ y ∈ σ'.releaseQueue, y ∈ σ.releaseQueue
   act : σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread ∨
     ∃ y, N y ∧ σ'.schedulerAction = .switchThread y
+  rdy : IdleRdyA σ → IdleRdyA σ'
 
 section
 variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
 
 theorem TcbIpcA.toN {p : ObjRef} {x y : Tcb} (h : TcbIpcA i M don p x y) : TcbIpcNA i M don p x y :=
-  ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st, h.sc⟩
+  ⟨h.frame, h.buf, h.mcp, h.yt, h.caps, h.st, h.sc, h.vcpu⟩
 
 theorem TcbIpcNA.refl (p : ObjRef) (x : Tcb) : TcbIpcNA i M don p x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl, rfl⟩
 
 theorem TcbIpcNA.transA {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) (h' : TcbIpcA i M don p y z) :
     TcbIpcNA i M don p x z := by
   refine ⟨h'.frame.trans h.frame, h'.buf.trans h.buf, h'.mcp.trans h.mcp, h'.yt.trans h.yt, h'.caps.trans h.caps,
-    ?_, ?_⟩
+    ?_, ?_, h'.vcpu.trans h.vcpu⟩
   · rcases h'.st with e | e
     · rw [e]; exact h.st
     · exact Or.inr e
@@ -72,7 +74,7 @@ theorem TcbIpcNA.transA {p : ObjRef} {x y z : Tcb} (h : TcbIpcNA i M don p x y) 
 
 theorem SIKA.toX {σ σ' : State Unit} (h : SIKA i M N don σ σ') : SIKXA i M N don σ σ' := by
   have hc : σ'.consumedTime = σ.consumedTime := by rw [h.frame]
-  refine ⟨?_, fun p => Or.inl (h.obj p), h.rq, h.rls, h.act⟩
+  refine ⟨?_, fun p => Or.inl (h.obj p), h.rq, h.rls, h.act, h.rdy⟩
   rw [hc]
   exact h.frame
 
@@ -80,7 +82,7 @@ theorem SIKA.toX {σ σ' : State Unit} (h : SIKA i M N don σ σ') : SIKXA i M N
 theorem SIKXA.transS {σ1 σ2 σ3 : State Unit} (h1 : SIKXA i M N don σ1 σ2) (h2 : SIKA i M N don σ2 σ3) :
     SIKXA i M N don σ1 σ3 := by
   have hc : σ3.consumedTime = σ2.consumedTime := by rw [h2.frame]
-  refine ⟨?_, fun p => ?_, fun d p y hy => ?_, fun y hy => h1.rls y (h2.rls y hy), ?_⟩
+  refine ⟨?_, fun p => ?_, fun d p y hy => ?_, fun y hy => h1.rls y (h2.rls y hy), ?_, fun g => h2.rdy (h1.rdy g)⟩
   · have a := h1.frame
     have b := h2.frame
     rw [a] at b
@@ -316,7 +318,22 @@ theorem SIKXA.sinv {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.i
 theorem SIKXA.sidle {σ σ' : State Unit} {m : McState} {n : Nat} (R : SIKXA σ.idleThread M N don σ σ')
     (h : SIdleA σ m n) (hMi : ∀ c < n, ¬ M (m.idleThreadOf c)) : SIdleA σ' m n := by
   have hidle : σ'.idleThread = σ.idleThread := by rw [R.frame]
-  refine ⟨fun c hc => ?_, fun y k hy => ?_, fun p y k hy ht => ?_, h.f6.of_eq R.specCap⟩
+  have vt : ∀ c < n, vtCapA σ' (m.idleThreadOf c) = some .nullCap ∧ vcpuOfA σ' (m.idleThreadOf c) = none := by
+    intro c hc
+    obtain ⟨x, hx, -⟩ := h.f3 c hc
+    obtain ⟨y, hy, g⟩ := R.tcbF hx
+    have one : ∀ z : Tcb, tcbCnodeMap z (tcbCnodeIndex 1) = some z.tcbVtable := fun z => by
+      simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+    have ev : y.tcbVtable = x.tcbVtable :=
+      Option.some.inj ((one y).symm.trans ((congrFun g.caps (tcbCnodeIndex 1)).trans (one x)))
+    exact idleVtKeepA hx hy ev g.vcpu (h.idleSlot c hc) (h.idleBound c hc)
+  refine ⟨fun c hc => ?_, fun y k hy => ?_, fun p y k hy ht => ?_, h.f6.of_eq R.specCap, fun y k hy => ?_,
+    fun c hc => (vt c hc).1, fun c hc => (vt c hc).2⟩
+  rotate_left 3
+  · obtain ⟨x, hx, g⟩ := R.scB hy
+    refine ⟨?_, R.rdy (fun y k hy => (h.f7 y k hy).2) y k hy⟩
+    have a := (h.f7 x k hx).1
+    unfold scActive at a ⊢; rw [g.rm]; exact a
   · obtain ⟨x, hx, hs⟩ := h.f3 c hc
     obtain ⟨y, hy, g⟩ := R.tcbF hx
     exact ⟨y, hy, (g.st.resolve_right fun a => hMi c hc a.1).trans hs⟩

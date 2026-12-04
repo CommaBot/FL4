@@ -177,15 +177,22 @@ variable {i : ObjRef} {M N : ObjRef → Prop} {don : Bool}
 /-- **The charge head, the consumed reset and the fault of `t` as one `SIKXA` step.** -/
 theorem SIKXA.headFaultA {σ τ : State Unit} {q t : ObjRef} {x y : SchedContext} {n : Nat} {xt : Tcb}
     (hq : σ.kheap q = some (.schedContext x n)) (hkt : σ.kheap t = some (.tcb xt)) (h : ScIpcA i don q x y)
+    (hqi : q ≠ idleScPtr)
     (hτ : τ = { updKSc σ q (.schedContext y n) with consumedTime := 0 }) (f : Option Fault) :
     SIKXA i M N don σ (updK τ t (.tcb { xt with tcbFault := f })) := by
   subst hτ
   have htq : t ≠ q := fun e => by rw [e, hq] at hkt; cases hkt
-  refine ⟨rfl, fun p => ?_, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl⟩
+  have rdy : IdleRdyA σ → IdleRdyA (updK { updKSc σ q (.schedContext y n) with consumedTime := 0 } t
+      (.tcb { xt with tcbFault := f })) := fun g z k hz => by
+    have e1 : idleScPtr ≠ t := fun e => by
+      rw [← e] at hz; simp [updK] at hz
+    have e2 : idleScPtr ≠ q := fun e => hqi e.symm
+    exact g z k (by simpa [updK, updKSc, e1, e2] using hz)
+  refine ⟨rfl, fun p => ?_, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl, rdy⟩
   by_cases e1 : p = t
   · subst e1
     refine Or.inr ⟨xt, { xt with tcbFault := f }, hkt, by simp [updK], rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
-      Or.inl rfl⟩
+      Or.inl rfl, rfl⟩
   · refine Or.inl ?_
     by_cases e2 : p = q
     · subst e2
@@ -207,7 +214,7 @@ theorem reschedReprog_sikA {σ τ : State Unit} (h : ((), τ) ∈ (reschedReprog
   have e : τ = { σ4 with reprogramTimer := true } :=
     (Prod.mk.inj (show (((), τ) : Unit × State Unit) = ((), { σ4 with reprogramTimer := true }) from h5)).2
   subst e
-  exact (rescheduleRequired_sikA σ _ h4).trans ⟨rfl, fun _ => .same _, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl⟩
+  exact (rescheduleRequired_sikA σ _ h4).trans ⟨rfl, fun _ => .same _, fun _ _ _ a => Or.inl a, fun _ a => a, Or.inl rfl, id⟩
 
 end
 
@@ -621,7 +628,7 @@ theorem JStage3A.chargeSendRecvA
     have snd3 := sendIpc_fault_senderA J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal hstd hdt.symm
       (by simp [x1]) true hbg.bv g gr (Or.inr ⟨_, rfl⟩) _ hmem
     have K13 : SIKXA σ.idleThread M Nq false σ τ3 :=
-      (SIKXA.headFaultA hx0 hkt0 hScIpc hτ _).transS K2
+      (SIKXA.headFaultA hx0 hkt0 hScIpc hcsNI hτ _).transS K2
     have U13 : UFrA (BufBytesA (ipcBufOfA true xd)) σ τ3 :=
       PreO.trans (PreO.trans (UFrA.of_fr FR) (UFrA.of_fr (SchedFrameA.upd_tcb (x' := x1) hkτ ⟨rfl, rfl, rfl⟩))) U2
     have fault3 : ∀ p, p ≠ specPtr t → ∀ x', σ.kheap p = some (.tcb x') → ∃ y', τ3.kheap p = some (.tcb y') ∧
