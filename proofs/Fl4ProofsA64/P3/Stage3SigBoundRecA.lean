@@ -95,7 +95,7 @@ theorem JStage3BA.cancelRecvNR_recA {ar : machine.Arch A}
       cases h
       exact ⟨z, hkz, hq⟩)
   obtain ⟨σ', hsp, K, hoth, hct, hit, hcs⟩ := cancelRecvNR_specA hk hkz hq hs
-  have blk := J.cancelRecv_blkA (ar := ar) htH hrecv
+  have blk := J.cancelRecv_blkA (ar := ar) htH
   refine WP.spec_mono (WP.spec_and (WP.spec_and blk of) (WP.spec_and rel fp)) ?_
   rintro ⟨s', a'⟩ ⟨⟨blk', σ3, x3, hsp3, -, -, -, hk3, hin3, hrb3⟩, ⟨ha, σ2, hsp2, ntfn, E', SR'⟩, wF⟩
   dsimp only at blk' ha E' SR' ntfn wF hk3 ⊢
