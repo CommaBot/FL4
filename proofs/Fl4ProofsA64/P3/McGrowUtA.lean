@@ -20,7 +20,7 @@ theorem utRtMA_growA (m : McState) (Tn : Set U64) : McGrowA m (utRtMA m Tn) := b
   refine ⟨rfl, rfl, rfl, fun n h => ⟨h.curCore_lt, h.idleThread_inj, h.idleSc_inj, fun t c hc => ?_⟩⟩
   change (if ∃ x ∈ Tn, specPtr x = t then some 0 else m.tcbAffinity t) = some c at hc
   split_ifs at hc with h0
-  · have : c = 0 := (Option.some.inj hc).symm
+  · have : 0 = c := Option.some.inj hc
     subst this
     exact lt_of_le_of_lt (Nat.zero_le _) h.curCore_lt
   · exact h.affinity_lt t c hc
@@ -30,7 +30,7 @@ theorem dropMA_growA (D : Set ObjRef) (m : McState) : McGrowA m (dropMA D m) := 
   refine ⟨rfl, rfl, rfl, fun n h => ⟨h.curCore_lt, h.idleThread_inj, h.idleSc_inj, fun t c hc => ?_⟩⟩
   change (if t ∈ D then none else m.tcbAffinity t) = some c at hc
   split_ifs at hc with h0
-  · cases hc
+  · exact absurd hc (by simp)
   · exact h.affinity_lt t c hc
 
 end
