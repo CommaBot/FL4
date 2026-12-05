@@ -81,14 +81,15 @@ theorem utDecode_recNoResetExA (hA : P0.ArchTotal ar)
                 JStage3A st AR Z'' H'' OS'' U'' Ac' Pp'' Tb'' Lv ia ie N'' E'' Rp'' Bf stack'' κ'' n (J5A st)
                   (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 σ' m'' ∧
                 Z'' = utRecZA Z (cslotAddrA sl) nt usF aligned dest off win ∧
-                OS'' = OS ∪ NewSl false nt usF aligned win) res ⦄ := by
+                OS'' = OS ∪ NewSl false nt usF aligned win ∧
+                m'' = utRtMA m (UtOfTyA 1 nt usF aligned win.val)) res ⦄ := by
   refine WP.spec_mono (utDecode_recNoResetA hA J ex sl hsrc D P hcapF RS hfm vi hvi hvirt hfan lbl slbl hlbl length buf
     args hlen hargs exs hex hchild hnew hVP hKt hK0) fun res h => h.monoQ fun inv g => ?_
   obtain ⟨base, retypeBase, t, us, slots, rfl, hok, xT, hkT, aligned, nt, usF, dest, off, win, hU, ⟨r, hr⟩, K⟩ := g
-  obtain ⟨vm, H'', Z'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO⟩ := K r hr
+  obtain ⟨vm, H'', Z'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩ := K r hr
   obtain ⟨⟨⟩, σ1⟩ := r
   exact ⟨hok, xT, hkT, _, vm _ _ _ _ _ (utInvoke_noReset_memA hr), aligned, nt, usF, dest, off, win, hU, H'', Z'',
-    OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO⟩
+    OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The decode-level top, with a reset, with its spec outcome** (module docstring). -/

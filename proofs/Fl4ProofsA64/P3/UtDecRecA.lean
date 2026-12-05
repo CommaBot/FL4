@@ -155,7 +155,8 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
                   JStage3A st AR Z'' H'' OS'' U'' Ac' Pp'' Tb'' Lv ia ie N'' E'' Rp'' Bf stack'' κ'' n (J5A st)
                     (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 (utInvStA t retypeBase us slots r.2) m'' ∧
                   Z'' = utRecZA Z (cslotAddrA sl) nt usF aligned dest off win ∧
-                  OS'' = OS ∪ NewSl false nt usF aligned win) res ⦄ := by
+                  OS'' = OS ∪ NewSl false nt usF aligned win ∧
+                  m'' = utRtMA m (UtOfTyA 1 nt usF aligned win.val)) res ⦄ := by
   have Je := J.toJEntA
   have hV : SlotsValidA Z.th (L.mem s) := Je.j.1.cv
   have hpos : ∀ p k, Z.th p = some k → 0 < k.size := fun p k h => by
@@ -252,7 +253,7 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
   obtain ⟨⟨hok, ne, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
   refine ⟨_, _, _, _, _, rfl, hok, xT, hkT, aligned, nt, us, dest, off, win, hU, ne, fun r hr => ?_⟩
   obtain ⟨vm, Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
-  exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl⟩
+  exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl, rfl⟩
 
 end site2
 
