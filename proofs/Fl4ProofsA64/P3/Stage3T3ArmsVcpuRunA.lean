@@ -750,7 +750,7 @@ theorem set_thread_state_running_vm_stage3A {ar : machine.Arch A} {nA : U64}
     · subst ep; rw [updKSc_same] at h; cases h
     · exact ⟨y, by rwa [updKSc_other _ ep] at h⟩
   have hQk : QKeepA σ σ_vm := by
-    refine ⟨fun p y hy => ?_, fun p x0 hp => ?_, fun p x0 hp => ?_, fun p y k hp => ?_, fun p y hp => ?_, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨fun p y hy => ?_, fun p x0 hp => ?_, fun p x0 hp => ?_, fun p y k hp => ?_, fun p y hp => ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
     · by_cases ep : p = specPtr ct
       · subst ep; rw [updKSc_same] at hy; cases hy; exact ⟨x, hk, rfl⟩
       · exact ⟨y, by rwa [updKSc_other _ ep] at hy, rfl⟩
@@ -1047,7 +1047,7 @@ theorem vcpu_enter_run_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64
         (fun e => hnf (e ▸ Or.inr (Or.inl ⟨ct, hct, 3672#u64, by decide, Or.inr (Or.inr rfl), rfl⟩)))
   have hHS_vm_10 : VcpuSpecStepA H σ_vm σ10 true := by
     rw [hσ10_eq]
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun p => ?_, fun _ h => absurd rfl h⟩
     by_cases h1 : p = specPtr ct
     · subst h1; exact Or.inr (Or.inl ⟨{ x0 with tcbState := .ext .runningVM }, x1, updKSc_same _ _ _, updKSc_same _ _ _,
@@ -2008,7 +2008,7 @@ theorem ntfn_set_idle_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64}
        by_cases e : p = specPtr nf
        · rw [e, updKSc_same] at hy; cases hy
        · rw [updKSc_other _ e] at hy; exact ⟨y, hy, id⟩,
-     ⟨rfl, rfl, rfl⟩⟩
+     ⟨rfl, rfl, rfl, rfl⟩⟩
   obtain ⟨-, hB0, hX0, hSg0, hS0⟩ := J.sys.ent.bxi
   have hst_act : L.epState s nf = 2#u64 := by
     obtain ⟨x0, hx0, hr0⟩ := J.ntfn.ntfn nf hnf

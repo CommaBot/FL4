@@ -365,7 +365,7 @@ theorem JSyscallA.consumedMidA (hA : P0.ArchTotal ar)
     exact ((J.sq.released _ (by rw [J.tcbs]; exact htZ)).2 (by rw [haf]; exact hq)) RS.cur.1
   -- the reply
   have Qb : QKeepA σ1 σu := QKeepA.ofBwd (D := ⟨congrArg (fun z => z.domainIndex) eqσ,
-      congrArg (fun z => z.domainStartIndex) eqσ, congrArg (fun z => z.domainList) eqσ⟩) fun q o h => by
+      congrArg (fun z => z.domainStartIndex) eqσ, congrArg (fun z => z.domainList) eqσ, congrArg (fun z => z.archState.armUsGlobalVspace) eqσ⟩) fun q o h => by
     rw [← kq]
     simp only [hσu, updKSc_kheap, Function.update_apply] at h
     split at h

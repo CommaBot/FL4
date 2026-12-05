@@ -452,7 +452,7 @@ private theorem vcpu_unbind_ext_stage3TA
       rw [nd_bind_oneSc (getVcpu_eqA hkv')]
       exact setVcpu_eqA hkv'
     have hHS : VcpuSpecStepA H σ' σ'' :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
        fun p => by
          by_cases hp : p = specPtr vc
          · subst hp; exact Or.inr (Or.inr ⟨v', v'', hkv', updKSc_same _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩)
@@ -572,7 +572,7 @@ private theorem vcpu_assoc_stage3TA
     obtain ⟨c, hc, heq⟩ := J.sinv.onlyIdle (specPtr ptr) xt0 hkt0 hi
     exact hptr_not_idle c hc heq
   have hHS : VcpuSpecStepA H σ σ' := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun p => ?_, fun _ h => absurd rfl h⟩
     by_cases hp1 : p = specPtr vc
     · subst hp1; exact Or.inr (Or.inr ⟨v0, v1, hkv0, updKSc_same _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩)
@@ -1214,7 +1214,7 @@ theorem JSyscallA.vcpuSetTcbA {ar : machine.Arch A}
       have ha3_eq := (Prod.mk.inj hp).2
       rw [← hs3_eq, ← ha3_eq]
       have hHS_refl : VcpuSpecStepA H σ3 σ3 :=
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
          fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
       have hw_refl : WritesIn st s_a s_a (VcpuWrNoStA st { Z with hw := hw_r } OS s_a) := ⟨rfl, rfl, fun _ _ _ => rfl⟩
       have J_vr := JStage3TA.of_vcpuStepA (hw' := hw_fin) J_a R6_a hw_refl hHS_refl hAR_fin (fun _ _ => rfl)
@@ -1390,7 +1390,7 @@ private theorem vcpuSpecStep_trans {H : Heap} {σ0 σ1 σ2 : Fl4SpecA64.State Un
     h2.irqN.trans h1.irqN, h2.irqS.trans h1.irqS, h2.dom.trans h1.dom, h2.domT.trans h1.domT,
     h2.domI.trans h1.domI, h2.domL.trans h1.domL, h2.curT.trans h1.curT,
     h2.consT.trans h1.consT, h2.reprog.trans h1.reprog, h2.asid.trans h1.asid, h2.vcur.trans h1.vcur,
-    h2.timeS.trans h1.timeS, h2.lastT.trans h1.lastT, h2.domS.trans h1.domS, fun p => ?_, fun a hne => ?_⟩
+    h2.timeS.trans h1.timeS, h2.lastT.trans h1.lastT, h2.domS.trans h1.domS, h2.gvs.trans h1.gvs, fun p => ?_, fun a hne => ?_⟩
   · rcases h1.kh p with e1 | ⟨x0, x1, hk0, hk1, kf1⟩ | ⟨v0, v1, hk0, hk1, -⟩
     · rcases h2.kh p with e2 | ⟨x1, x2, hk1, hk2, kf2⟩ | ⟨v1, v2, hk1, hk2, -⟩
       · exact Or.inl (e2.trans e1)
@@ -1439,7 +1439,7 @@ private theorem wfInv_step_vcpu {s0 s1 s2 : S} {σ0 σ1 : Fl4SpecA64.State Unit}
     (hreg_eq : ∀ t ∈ Z.T, ∀ r : Register, L.mem s2 (Endp.regA t (regIdxA r)) = L.mem s1 (Endp.regA t (regIdxA r))) :
     WfInv st Z H s0 σ0 vc v_tcb s2 (updKSc σ1 (specPtr vc) (.archObj (.vcpu v2))) := by
   have h12 : VcpuSpecStepA H σ1 (updKSc σ1 (specPtr vc) (.archObj (.vcpu v2))) true :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      fun p => by
        by_cases hp : p = specPtr vc
        · subst hp; exact Or.inr (Or.inr ⟨v1, v2, hkv1, updKSc_same _ _ _, trivial⟩)
@@ -1836,7 +1836,7 @@ private theorem wfInv_write_gprs {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA6
       · have hne_s : specPtr v ≠ specPtr v_tcb := fun e => by rw [e, hkh_ctx, if_pos rfl] at hkx; cases hkx
         rw [hkh_ctx, if_neg hne_s] at hkx; exact invc.snap.mask v hv x hkx
     have h12 : VcpuSpecStepA H σc (ctxUpdA σc (specPtr v_tcb) xc uc') true :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
        fun p => by
          by_cases hp : p = specPtr v_tcb
          · subst hp; exact Or.inr (Or.inl ⟨xc, { xc with tcbArch := { xc.tcbArch with tcbContext := uc' } },

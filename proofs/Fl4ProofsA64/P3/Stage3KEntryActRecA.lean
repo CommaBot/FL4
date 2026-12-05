@@ -717,7 +717,7 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         subst e
         exact ⟨y0, n, h0, fun r => ⟨r, id⟩⟩,
       fun p y h => ⟨y, objB p _ h (by intro _ c; cases c) (by intro _ _ c; cases c), id⟩,
-      ⟨congrArg (·.domainIndex) eτ, congrArg (·.domainStartIndex) eτ, congrArg (·.domainList) eτ⟩⟩
+      ⟨congrArg (·.domainIndex) eτ, congrArg (·.domainStartIndex) eτ, congrArg (·.domainList) eτ, congrArg (·.archState.armUsGlobalVspace) eτ⟩⟩
   have j := J.j57_stepNWA wN τ
   have J2 := JStage3A.of_schedWr (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) J (Q := Z.Q) (Rl := Z.R)
     (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := τ) w HS SSz Qk hum J.j.1.ar

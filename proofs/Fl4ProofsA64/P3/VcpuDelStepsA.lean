@@ -122,7 +122,7 @@ private theorem fl4CancelRun_vcpuStepA {H : Heap} {σ : Fl4SpecA64.State Unit} {
           (Function.update σ.kheap vc (some (.archObj (.vcpu { xv with vcpuExt := { xv.vcpuExt with runCaller := none } }))))
           t (some (.tcb { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } }))) } := by
   have hne : t ≠ vc := fun e => by rw [e, hkv] at hkt; cases hkt
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
   intro p
   by_cases ept : p = t
   · subst ept

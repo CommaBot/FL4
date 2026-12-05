@@ -229,7 +229,7 @@ theorem VcpuXferStateA.dissoc_bind {AR : A → HwRootA → Prop} {Z : XSetsA}
       (vc_disj_ubA X.vcpu.place hvp0 hb).symm
       (vc_disj_ubA X.vcpu.place hvp8 hb).symm
       (fun e => X.fmem.disj_tcb b hb t ht 3664#u64 (by decide) e))
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩ rfl rfl ⟨rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩ rfl rfl ⟨rfl, rfl⟩
     (fun p hnv hnt => by
       rw [updKSc_other _ (fun e => hnv vc hvc e.symm), updKSc_other _ (fun e => hnt t ht e.symm)])
     hspec_tcb3 hspec_ty3
@@ -635,7 +635,7 @@ theorem VcpuXferStateA.assoc_bind {AR : A → HwRootA → Prop} {Z : XSetsA}
     (fun b hb => hmem2 _ (X.fmem.aligned b hb)
       (vc_disj_ubA X.vcpu.place hvp0 hb).symm
       (fun e => X.fmem.disj_tcb b hb t ht 3664#u64 (by decide) e))
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩ rfl rfl ⟨rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩ rfl rfl ⟨rfl, rfl⟩
     (fun p hnv hnt => by
       rw [updKSc_other _ (fun e => hnv vc hvc e.symm), updKSc_other _ (fun e => hnt t ht e.symm)])
     hspec_tcb hspec_ty

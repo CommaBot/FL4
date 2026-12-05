@@ -926,7 +926,7 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rcases J.ko.1 q k hq ne with g' | g' <;> omega
   have offW : ∀ b : U64, Aligned b → ¬ (b = tA ∨ b = cA) → L.mem s' b = L.mem s b := fun b hb n => hw.mem_eq hb n
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKsS b hb)))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (inKsS b hb))))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have tcbK : ∀ t ∈ Z.T, ∀ b : U64, Aligned b → t.val ≤ b.val → b.val < t.val + 4096 → L.mem s' b = L.mem s b := by
     intro t ht b hb h1 h2
@@ -1112,7 +1112,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩,
+    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])

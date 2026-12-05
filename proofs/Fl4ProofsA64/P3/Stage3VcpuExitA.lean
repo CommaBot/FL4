@@ -210,7 +210,7 @@ private theorem JStage3A.timestampA_vcpu {ar : machine.Arch A} {nA : U64}
     · rw [tv, hnb]; refine ⟨by omega, by omega, by omega, by omega⟩
     · rw [cv, hnb]; refine ⟨by omega, by omega, by omega, by omega⟩
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKs2 b hb)))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (inKs2 b hb))))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have offT : ∀ b : U64, (b = tA ∨ b = cA) → ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val := by
     intro b hb t ht; have d := nd.disj t ht
@@ -394,7 +394,7 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
     ⟨L.ksb_wr _ _ _, L.cpu_wr _ _ _, fun q hqa hnf =>
       mem_wr_neA hal16 hqa (fun e => hnf (Or.inl ⟨vc, hvc, 16#u64, by decide, by decide, e.symm⟩))⟩
   have hHS : VcpuSpecStepA H σ σ1 true :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      fun p => by
        by_cases e : p = specPtr vc
        · subst e; exact Or.inr (Or.inr ⟨v0, _, hkv0, updKSc_same _ _ _, trivial⟩)
@@ -585,7 +585,7 @@ private theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
     ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun _ y _ h => ⟨y, h⟩)
     ⟨fun _ x h => ⟨x, h, rfl⟩, fun _ x h => ⟨x, h, List.Sublist.refl _⟩,
      fun _ x h => ⟨x, h, List.Sublist.refl _⟩, fun _ y k h => ⟨y, k, h, fun r => ⟨r, id⟩⟩,
-     fun _ y h => ⟨y, h, id⟩, ⟨rfl, rfl, rfl⟩⟩
+     fun _ y h => ⟨y, h, id⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
     rfl hAR2 (fun _ _ => rfl) J.bufAl J.sys J.sq J.poolOff (hZ.symm ▸ hsr_m) J.scCov
     ⟨J.ep.1, J.ep.2, J.ep.3, J.ep.4⟩ ⟨J.ntfn.1, J.ntfn.2⟩
     (by cases J.reply; constructor <;> assumption) J.bufCover

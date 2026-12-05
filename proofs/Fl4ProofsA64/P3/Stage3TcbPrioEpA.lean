@@ -283,7 +283,7 @@ theorem JStage3A.prioEp_stepA
       (fun q z c h => ?_) (fun q w c h => ?_) (fun q hq x' h => ?_) (fun q hq x' h => ?_),
       fun hA q z k h ne => hA q z k (backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c)) ne,
       fun q z h => ⟨z, backO _ _ h (fun _ c => by cases c) (fun _ c => by cases c), id⟩,
-      by rw [eσ3]; exact ⟨rfl, rfl, rfl⟩⟩
+      by rw [eσ3]; exact ⟨rfl, rfl, rfl, rfl⟩⟩
     · have ne : q ≠ specPtr e := fun d => by rw [d, hk] at h; cases h
       exact ⟨z, by rw [key3, if_neg ne, if_neg c]; exact h, rfl⟩
     · have ne : q ≠ specPtr e := fun d => by rw [d, hE3] at h; cases h

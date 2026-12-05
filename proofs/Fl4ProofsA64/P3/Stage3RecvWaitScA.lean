@@ -541,7 +541,7 @@ theorem RecvPreA.waitBlockScA
     obtain ⟨y1, h1⟩ := ssz45 q y k h
     obtain ⟨y2, h2⟩ := ssz q y1 k h1
     exact ⟨y2, h2⟩
-  have Qp : QKeepA σ' (preschedA σ') := QKeepA.of_kheap kh_p (by rw [epre]; exact ⟨rfl, rfl, rfl⟩)
+  have Qp : QKeepA σ' (preschedA σ') := QKeepA.of_kheap kh_p (by rw [epre]; exact ⟨rfl, rfl, rfl, rfl⟩)
   have Q45 := Qp.trans (unbWait_qkeepA hNT hkt4 hks4)
   have Qb04 := B.qblk J.ipcSorted hkt hk (by rw [hyq]; rfl) hq
   have Qb45 := QSendA.toBlk Qb04.sorted Q45.toSend

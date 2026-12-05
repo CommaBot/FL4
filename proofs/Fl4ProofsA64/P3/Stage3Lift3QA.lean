@@ -19,7 +19,7 @@ theorem QObjA.refl (o : KernelObject) : QObjA o o :=
 /-- `QKeepA` from a backward object relation. -/
 theorem QKeepA.ofBwd {σ σ' : State Unit}
     (bw : ∀ q o', σ'.kheap q = some o' → ∃ o, σ.kheap q = some o ∧ QObjA o o')
-    (D : DomKeepA σ σ' := by first | exact ⟨rfl, rfl, rfl⟩ | exact DomKeepA.refl _) : QKeepA σ σ' := by
+    (D : DomKeepA σ σ' := by first | exact ⟨rfl, rfl, rfl, rfl⟩ | exact DomKeepA.refl _) : QKeepA σ σ' := by
   refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_, D⟩
   · obtain ⟨o, ho, R⟩ := bw q _ e
     obtain ⟨x, hx, k⟩ := R.prio y rfl

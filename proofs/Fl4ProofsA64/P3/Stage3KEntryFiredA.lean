@@ -54,7 +54,8 @@ theorem JStage3A.jAtSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {a' : A} (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
     (Hq : YieldQueueRelA (st := st) { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ') :
-    JAtZAX (L := L) AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } s' a' σ' m := by
+    JAtZAX (L := L) AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } s' a' σ' m ∧
+      SchedKeepMemA (st := st) Z s s' := by
   have sr := Hq.sched
   have hk := w.1
   have hc := w.2.1
@@ -214,7 +215,52 @@ theorem JStage3A.jAtSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have jx := JAtZAX.of_sched J.j (a' := a') (Q := Q) (R := Rl) (curOf := curOf) (curScOf := curScOf) mem HS har
     (sr.sch.withSt st') sr.rest (fun c h => (nodes c h).1) (fun c h => (nodes c h).2.1)
     (fun c h => (nodes c h).2.2) sr.cscAll
-  exact jx
+  exact ⟨jx, mem⟩
+
+/-- (record edit F4) **The run links, the single core and the high windows' addresses from the record**: what `ArchSwFA`'s
+`execThread` needs beyond `JAtZAX` (`VcRunA.run` / `.vtcb` of `JStage3A.vcRun`; `Z.Y` members are heap objects, off
+address `0`; the one core is core `0`). -/
+theorem JStage3A.archRestA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) :
+    ArchRestA (L := L) Z s where
+  c0 := by
+    have := hCs _ J.sr.sch.cpuCs
+    omega
+  Y0 y hy hy0 := by
+    obtain ⟨q, z, hq, hle, -⟩ := J.setsInH.roots y (Or.inr hy)
+    have hw := (J.heapWin q _ hq).1
+    have hpv : layout.PPTR_BASE.val = 18446603336221196288 := by unfold layout.PPTR_BASE; rfl
+    subst hy0
+    have : (0#u64 : U64).val = 0 := rfl
+    omega
+  R t ht hne := by
+    rcases J.vcRun.run t ht with h | h
+    · exact absurd h hne
+    · refine ⟨h, fun hz => ?_⟩
+      rcases J.vcRun.vtcb _ h with h' | h'
+      · exact absurd h' hz
+      · exact h'
+
+/-- The run links, core and window facts across a scheduler step (`SchedKeepMemA`). -/
+theorem ArchRestA.keepMemA {Z Z' : XSetsA} {s s' : S} (R : ArchRestA (L := L) Z s)
+    (M : SchedKeepMemA (st := st) Z s s') (hT : Z'.T = Z.T) (hV : Z'.V = Z.V) (hY : Z'.Y = Z.Y) :
+    ArchRestA (L := L) Z' s' where
+  c0 := by rw [M.cpu]; exact R.c0
+  Y0 := by rw [hY]; exact R.Y0
+  R t ht := by
+    rw [hT] at ht
+    have hr : L.mem s' (runVcpuA t) = L.mem s (runVcpuA t) := (M.tcbW t ht).2
+    have h0 := R.R t ht
+    unfold RunLinkA at h0 ⊢
+    rw [hr]
+    intro hne
+    obtain ⟨hv, hz⟩ := h0 hne
+    have e : L.mem s' (L.mem s (runVcpuA t)) = L.mem s (L.mem s (runVcpuA t)) := (M.vcW _ hv).1
+    rw [e, hV, hT]
+    exact ⟨hv, hz⟩
 
 /-! ## The root facts across a scheduler footprint -/
 
@@ -385,7 +431,7 @@ theorem JStage3A.selectionA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     obtain rfl := KernelObject.tcb.inj (Option.some.inj hu)
     rw [hs] at hr
     cases hr
-  · intro Q3 s3 σ3 H3 F3 _ D _
+  · intro Q3 s3 σ3 H3 F3 _ D
     exact dom.keepF D H2.sched.toSchedSRN F3
   · intro Q3 s3 σ3 H3 F3 SF3
     have I3 : σ3.idleThread = σ2.idleThread := by
@@ -394,10 +440,13 @@ theorem JStage3A.selectionA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         (by rw [F3.wr.2.1]; exact H2.sched.sch.idleOf _ H2.sched.sch.cpuCs)
     have F13 : MFrDA (st := st) { Z with Q := Q, R := R } m s1 s3 σ1 σ3 := F.transD F3 rfl rfl
     have S13 : SchedFrameA σ1 σ3 := PreO.trans SF SF3
-    have J3 : JAtZAX (L := L) AR { Z with Q := Q3, R := R2 } s3 a2 σ3 m :=
+    have J3M : JAtZAX (L := L) AR { Z with Q := Q3, R := R2 } s3 a2 σ3 m ∧ SchedKeepMemA (st := st) { Z with Q := Q, R := R } s1 s3 :=
       JStage3A.jAtSchedA J1 (Q := Q3) (Rl := R2) (curOf := Z.curOf) (curScOf := Z.curScOf)
         (F13.wr.mono fun _ h => h.elim (fun h => Or.inl (schedStepW_mwr h)) Or.inr) S13.1 (by rw [ea]; exact J1.j.1.ar) (fun _ _ => rfl) H3
-    refine ⟨J3, roots.keepA S13.1 F13.keep, idleVt.keepA S13.1 F13.keep (I3.trans SB.idle), ?_⟩
+    have J3 := J3M.1
+    refine ⟨J3, roots.keepA S13.1 F13.keep, idleVt.keepA S13.1 F13.keep (I3.trans SB.idle), ?_, ?_⟩
+    swap
+    · exact (JStage3A.archRestA J1 hCs h1).keepMemA J3M.2 rfl rfl rfl
     have hI : L.idleW s3 ∈ Z.T := J3.1.idleT _ J3.1.sch.cpuCs
     have x := hCs _ (H3.sched.core.aff _ hI)
     have y := hCs _ H3.sched.sch.cpuCs
