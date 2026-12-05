@@ -190,7 +190,7 @@ structure PoolEndA (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : 
   /-- the other ASID-table words are kept (`PoolPost.tabI`). -/
   hother : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 → o ≠ AtOff i →
     L.mem s5 (wa (L.ksb s) o) = L.mem s (wa (L.ksb s) o)
-  vsz : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s s5
+  vsz : PtZ st (utVsPtA st Pp Tb Lv s) s s5
   core : SchedCoreA st (PoolH Hd frame 12).tcbs Zd.Cs s5 Zd.Q Zd.R
   hgrow : utVsPtA st (insert frame Pp) Tb Lv s5 ⊆ utVsPtA st Pp Tb Lv s1 ∪ {frame}
   j5 : J5A st Zn (PoolH Hd frame 12) OSd s5 σ' m'

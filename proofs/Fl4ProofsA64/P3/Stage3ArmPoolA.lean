@@ -142,7 +142,6 @@ theorem decodePoolRunA {ar : machine.Arch A} (s : S) (a : A) (length buf : U64) 
   have hsh12 : (1#u64 <<< (12#u64 &&& 63#u64)) ⦃ w => w = 4096#u64 ⦄ := by
     step as ⟨w, hw⟩; apply UScalar.eq_of_val_eq; simpa [U64.size, U64.numBits] using hw
   simp only [lift, bind_ok, eq_of_spec_fd hsh12]
-  rfl
 
 
 end dec
