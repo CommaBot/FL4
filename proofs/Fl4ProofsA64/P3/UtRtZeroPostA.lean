@@ -238,7 +238,7 @@ theorem utRt_zeroPostA
   have hCnb : ∀ c ∈ utCNewA nt aligned (zA nt.val us) win.val, c ∈ utBasesA aligned (zA nt.val us) win.val :=
     fun c h => h.2
   rw [← utRtMA_empty m]
-  refine utRt_postA (Tn := ∅) (Cn := utCNewA nt aligned (zA nt.val us) win.val) (Vn := ∅) J hx hc W h1 h2 hn hr4 w
+  refine utRt_postA (hsub := hsub) (Tn := ∅) (Cn := utCNewA nt aligned (zA nt.val us) win.val) (Vn := ∅) J hx hc W h1 h2 hn hr4 w
     hS hC P' har (utRtBody_globA hr) hkeep (fun q => ⟨fun h => h.elim, fun h => absurd h.2 z1⟩) hCnb
     (fun v h => h.elim) (fun h => absurd h z12) hcap (fun q h => h.elim) (fun c h => ?_) (fun v h => h.elim)
     (fun q h => ?_) (fun q h => ?_) (fun y h => absurd h.1 z14) (fun q y h => ?_) (fun q es h => ?_)

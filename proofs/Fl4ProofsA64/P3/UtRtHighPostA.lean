@@ -170,7 +170,7 @@ theorem utRt_highPostA
     rw [n14] at htt
     simpa [objTypeOfA, eq_comm] using htt
   rw [← utRtMA_empty m]
-  refine utRt_postA (Tn := ∅) (Cn := ∅) (Vn := ∅) J hx hc W h1 h2 hn
+  refine utRt_postA (hsub := hsub) (Tn := ∅) (Cn := ∅) (Vn := ∅) J hx hc W h1 h2 hn
     (fun h => by omega) w hS hC P' har (utRtBody_globA hr) hkeep (fun q => ⟨fun h => h.elim, fun h => absurd h.2 z1⟩)
     (fun c h => h.elim) (fun v h => h.elim) (fun h => absurd h z12) hcap (fun q h => h.elim) (fun c h => h.elim)
     (fun v h => h.elim) (fun q h => ?_) (fun q h => ?_) (fun y h => ?_) (fun q y h => ?_)

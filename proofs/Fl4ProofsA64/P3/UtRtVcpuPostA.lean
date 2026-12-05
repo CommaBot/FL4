@@ -170,7 +170,7 @@ theorem utRt_vcpuPostA
     rw [n12] at htt
     simpa [objTypeOfA, archDataToObjType, eq_comm] using htt
   rw [← utRtMA_empty m]
-  refine utRt_postA (Tn := ∅) (Cn := ∅) (Vn := utBasesA aligned (zA nt.val us) win.val) J hx hc W h1 h2 hn
+  refine utRt_postA (hsub := hsub) (Tn := ∅) (Cn := ∅) (Vn := utBasesA aligned (zA nt.val us) win.val) J hx hc W h1 h2 hn
     (fun h => by omega) w hS hC P' har (utRtBody_globA hr) hkeep (fun q => ⟨fun h => h.elim, fun h => absurd h.2 z1⟩)
     (fun c h => h.elim) (fun v h => h) (fun _ v h => h) hcap (fun q h => h.elim) (fun c h => h.elim)
     (fun v h => ?_) (fun q h => ?_) (fun q h => ?_) (fun y h => absurd h.1 z14) (fun q y h => ?_)
