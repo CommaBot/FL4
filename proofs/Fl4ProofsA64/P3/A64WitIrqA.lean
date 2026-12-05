@@ -324,7 +324,8 @@ structure IrqEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machine
   hsch : ∀ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
       schedulable σ1.curThread σ1 = true
-  hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+  hCharge : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) →
+      fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
@@ -423,7 +424,7 @@ theorem wit_top_irq (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : Op
       hsch := fun σ1 e suf => by
         rw [wit_hsufI O hsl e] at suf
         exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide)
-      hCharge := fun s1 a1 σ1 e _ _ _ _ _ _ _ suf => by
+      hCharge := fun s1 a1 σ1 _ e _ _ _ _ _ _ _ suf => by
         rw [wit_hsufI O hsl e] at suf
         exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide)
       line := fun b s' a' τ eb _ => by

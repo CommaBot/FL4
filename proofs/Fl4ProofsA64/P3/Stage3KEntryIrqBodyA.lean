@@ -50,7 +50,8 @@ theorem JStage3A.irqBudgetEndA
     (hsch : ∀ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
       schedulable σ1.curThread σ1 = true)
-    (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    (hCharge : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) →
+      fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
@@ -63,9 +64,10 @@ theorem JStage3A.irqBudgetEndA
       ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(r.1, τ)}, False) ∧
       JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
         r.2.1 r.2.2 τ ∧ BodyOKA τ m ⦄ := by
-  refine WP.spec_bind (J.timestampA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr) ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, sact1, sw1, V1, CI1, R1, Act1, Cl1, Ent1⟩
-  simp only [uncurry_apply_pair]
+  obtain ⟨⟨s1, a1⟩, hu, σ1, e1, J1, sact1, sw1, V1, CI1, R1, Act1, Cl1, Ent1⟩ :=
+    spec_existsA (J.timestampA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr)
+  rw [hu, bind_ok]
+  try simp only [uncurry_apply_pair]
   have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans
       e1)))).2.symm
@@ -76,7 +78,7 @@ theorem JStage3A.irqBudgetEndA
   have hni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [csc]; exact hni
   obtain ⟨b, dec, spec, off⟩ := spec_existsA (entryBudgetDecisionA J1.sr.toSchedSRN CI1 J1.sinv.mc a1 (hmb a1))
   cases b
-  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 (Ent1 hEnt) V1 CI1 R1 Act1 Cl1 spec) ?_
+  · refine WP.spec_mono (hCharge s1 a1 σ1 hu e1 J1 (Ent1 hEnt) V1 CI1 R1 Act1 Cl1 spec) ?_
     rintro r ⟨τ, h, Q⟩
     exact ⟨τ, by rw [nd_bind_oneSc e1]; exact h, Q,
       bodyOKA_chargedA V1 hni1 (fl4CheckBudget_chargedA (hsch σ1 e1 spec) spec h)⟩
@@ -160,7 +162,8 @@ theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
     (hsch : ∀ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
       schedulable σ1.curThread σ1 = true)
-    (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    (hCharge : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) →
+      fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
