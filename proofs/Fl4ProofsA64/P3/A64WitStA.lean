@@ -37,6 +37,7 @@ def witM (mem : U64 → U64) (b : U64) : U64 :=
   else if b.val = RTb + 280 then 64#u64
   else if b.val = RTb + 288 then 2#u64
   else if b.val = RTb + 296 then 64#u64
+  else if b.val = RTb + 528 then 4194300#u64
   else mem b
 
 /-- **The witness state.** -/
@@ -44,13 +45,13 @@ def witS (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM (w1M KB IB 1 r n
 
 /-- The words `witM` may change. -/
 def WitW (b : U64) : Prop :=
-  b.val = KBn + 223488 ∨ b.val = KBn + 223504 ∨ b.val = KBn + 223512 ∨ (RTb + 256 ≤ b.val ∧ b.val < RTb + 304)
+  b.val = KBn + 223488 ∨ b.val = KBn + 223504 ∨ b.val = KBn + 223512 ∨ (RTb + 256 ≤ b.val ∧ b.val < RTb + 552)
 
 theorem witM_keep {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : witM mem b = mem b := by
   unfold WitW at h
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+    if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 variable {r now mt sl : U64} {uw : U64 → U64}
 
@@ -110,14 +111,14 @@ theorem fldV {t K : U64} (ht : t ∈ (H1).tcbs) (hK : K.val < 4096) : (wa t K).v
   exact Nat.mod_eq_of_lt (by omega)
 
 /-- A TCB word other than the root TCB's registers `x0`–`x5`. -/
-theorem fld_keep {t K : U64} (ht : t ∈ (H1).tcbs) (hK : K.val < 4096) (h : t.val = RTb → K.val < 256 ∨ 304 ≤ K.val) :
+theorem fld_keep {t K : U64} (ht : t ∈ (H1).tcbs) (hK : K.val < 4096) (h : t.val = RTb → K.val < 256 ∨ 552 ≤ K.val) :
     bL.mem S2 (wa t K) = bL.mem S1 (wa t K) := by
   refine mem2 fun w => ?_
   rw [WitW, fldV ht hK] at w
   rcases tcbLoc ht with l | l <;> omega
 
-/-- A TCB field from offset 304. -/
-theorem fld_hi {t K : U64} (ht : t ∈ (H1).tcbs) (hK : K.val < 4096) (h : 304 ≤ K.val) :
+/-- A TCB field from offset 552 (past the register file). -/
+theorem fld_hi {t K : U64} (ht : t ∈ (H1).tcbs) (hK : K.val < 4096) (h : 552 ≤ K.val) :
     bL.mem S2 (wa t K) = bL.mem S1 (wa t K) := fld_keep ht hK fun _ => Or.inr h
 
 theorem scA2 {t : U64} (ht : t ∈ (H1).tcbs) : bL.mem S2 (scA t) = bL.mem S1 (scA t) :=
@@ -132,7 +133,7 @@ theorem prioA2 {t : U64} (ht : t ∈ (H1).tcbs) : bL.mem S2 (prioA t) = bL.mem S
   fld_hi ht (by simp) (by simp)
 
 /-- A word below the idle area's end that is not in core 0's node, or in the root-task block outside the root TCB. -/
-theorem ks_keep {b : U64} (h : b.val < KBn + 223488 ∨ (KBn + 223520 ≤ b.val ∧ b.val < RTb + 256) ∨ RTb + 304 ≤ b.val) :
+theorem ks_keep {b : U64} (h : b.val < KBn + 223488 ∨ (KBn + 223520 ≤ b.val ∧ b.val < RTb + 256) ∨ RTb + 552 ≤ b.val) :
     bL.mem S2 b = bL.mem S1 b := by
   refine mem2 fun w => ?_
   unfold WitW at w
