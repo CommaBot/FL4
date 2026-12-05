@@ -2323,4 +2323,7 @@ import Fl4ProofsA64.P3.A64WitRecA
 import Fl4ProofsA64.P3.A64WitSyscA
 import Fl4ProofsA64.P3.A64WitCopyA
 import Fl4ProofsA64.P3.A64WitTopA
+import Fl4ProofsA64.P3.A64Wit2BudgetA
+import Fl4ProofsA64.P3.A64Wit2EntryA
+import Fl4ProofsA64.P3.A64Wit2TierA
 import Fl4ProofsA64.P3.Stage3DomIpiA

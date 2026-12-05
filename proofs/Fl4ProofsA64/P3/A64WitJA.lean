@@ -27,7 +27,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-- The root TCB's registers: the CNode Copy message over `rootRegsA`. -/
 def witRegs : Fl4SpecA64.Register → Fl4SpecA64.Word
-  | .x0 => 2 | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64
+  | .x0 => 2 | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64 | .faultIP => 4194300
   | r => rootRegsA r
 
 def witTcbA : Fl4SpecA64.Tcb :=
@@ -188,8 +188,8 @@ theorem omega_keep {b : U64} (hb : b ∈ (KTH).omega) : ¬ WitW b := by
 
 theorem omegaMem {b : U64} (hb : b ∈ (KTH).omega) : bL.mem S2 b = bL.mem S1 b := mem2 (omega_keep AR ar n J hb)
 
-/-- A TCB word at an offset from 304 is not changed (heap-side form). -/
-theorem tfld {t K : U64} (ht : t ∈ (KTH).tcbs) (h : 304 ≤ K.val) (hK : K.val < 4096) :
+/-- A TCB word at an offset from 552 is not changed (heap-side form). -/
+theorem tfld {t K : U64} (ht : t ∈ (KTH).tcbs) (h : 552 ≤ K.val) (hK : K.val < 4096) :
     bL.mem S2 (wa t K) = bL.mem S1 (wa t K) := fld_hi (hT AR ar n J ht) hK h
 
 theorem sqi2 {Q : U64 → U64 → List U64} {R : U64 → List U64}
@@ -273,7 +273,7 @@ theorem bxi2 : BXI bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) (KTH).frame (KTH)
         · exact om (hX.1.syW c hc)
         · exact om (hX.1.mxW c hc)
       · have ht' := hT AR ar n J ht
-        have key : ∀ K : U64, 304 ≤ K.val → K.val < 4096 → b = wa t K → False := fun K h1 h2 e => by
+        have key : ∀ K : U64, 552 ≤ K.val → K.val < 4096 → b = wa t K → False := fun K h1 h2 e => by
           rw [e, WitW, fldV ht' h2] at w
           rcases tcbLoc ht' with l | l <;> omega
         rcases e with rfl | rfl | rfl | rfl | rfl | rfl

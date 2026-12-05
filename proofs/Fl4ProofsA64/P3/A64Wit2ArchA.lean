@@ -150,6 +150,10 @@ structure OpaqueWA : Prop where
   irq : ∀ n, irqOracle n = irqVGICMaintenance
   /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
+  /-- the spec's clock and the raw counter agree at a state whose last observation is the next raw sample (`opaque
+  timeOracle`, `opaque fl4RawCounterOracle`; witness world: both oracles are `0`; `KEntryFaultInA.hNow`) -/
+  hNow : ∀ ms : MachineState, ms.lastMachineTime = fl4RawCounterOracle (ms.timeState + 1) →
+    fl4ReadRawCounter ms = getCurrentTime ms
 
 theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) = t / (1000 / 1) := by
   apply BitVec.eq_of_toNat_eq

@@ -38,7 +38,7 @@ local notation "OS1" => w1OS KB IB 1
 /-- The root TCB's words at the witness. -/
 def witRtW (o : Nat) : U64 :=
   if o = 256 then 2#u64 else if o = 264 then 98437#u64 else if o = 272 then 1000#u64 else
-  if o = 280 then 64#u64 else if o = 288 then 2#u64 else if o = 296 then 64#u64 else rtW IB o
+  if o = 280 then 64#u64 else if o = 288 then 2#u64 else if o = 296 then 64#u64 else if o = 528 then 4194300#u64 else rtW IB o
 
 theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) witRtW := by
   intro x o ho _ hx
@@ -130,7 +130,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
   have cT : ∀ c ∈ (w1ZA KB IB 1).C, c ∈ (H1).scs := fun c hc => hc
   have sck : ∀ p y k, (σ2).kheap p = some (.schedContext y k) ↔ (σ1).kheap p = some (.schedContext y k) :=
     fun p y k => kh_obj (fun _ e => by cases e)
-  have tk : ∀ t ∈ (w1ZA KB IB 1).T, ∀ K : U64, 304 ≤ K.val → K.val < 4096 →
+  have tk : ∀ t ∈ (w1ZA KB IB 1).T, ∀ K : U64, 552 ≤ K.val → K.val < 4096 →
       bL.mem S2 (wa t K) = bL.mem S1 (wa t K) := fun t ht K h1 h2 => fld_hi (tT t ht) h2 h1
   have hcurOf : ∀ k, k ≠ (M1).curCore → witZA.curOf k = (w1ZA KB IB 1).curOf k := fun k hk => curOfNe hk
   have userOK : Fl4ProofsA64.P1.UserOK bst (KTH).tcbs (w1ZA KB IB 1).Cs (KTH).omega (KTH) w1U S2 := fun b hb =>
