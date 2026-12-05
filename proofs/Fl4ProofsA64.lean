@@ -1756,6 +1756,8 @@ import Fl4ProofsA64.P3.Stage3T3DecEqA
 import Fl4ProofsA64.P3.Stage3T3ArmCoreA
 import Fl4ProofsA64.P3.Stage3T3ArmsCnA
 import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3VcpuKeepA
+import Fl4ProofsA64.P3.Stage3DispVcpuA
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispCnA
 import Fl4ProofsA64.P3.Stage3DispUtA
