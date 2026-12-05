@@ -120,6 +120,97 @@ theorem getActiveIRQ_memA (σ : State Unit) (i : Irq) (ho : irqOracle (σ.machin
     rw [nd_modify_bindA]
     rfl
 
+/-! ## The body -/
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {s : S} {a : A} {σ : State Unit} {m : McState}
+
+set_option maxHeartbeats 4000000 in
+/-- **The interrupt entry's body at the record** (module docstring). -/
+theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqArchA ar AR' (fun _ _ => True))
+    (hMax : kernelConfig.maxIRQ = 5375) (h1 : fl4A64Platform.numNodes = 1)
+    (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (hZ : Z.Cs = Cs)
+    (hmbA : ∀ a', Fl4MinBudgetAgreeA ar a') (hag : fl4MinBudget = MIN_BUDGET)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (v2 : config_ARM_GIC_V3 = false) (irq : U64)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
+    (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
+    (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
+    (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
+    (hEnt : ChargeEntryA st Ac s)
+    (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
+    (hct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      ActivateStateOKA x.tcbState)
+    (hsch : ∀ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+      fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
+      schedulable σ1.curThread σ1 = true)
+    (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+      JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
+      ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
+      fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
+      sched.check_budget st ar s1 a1 ⦃ r => ∃ τ,
+        fl4CheckBudget (Z := Unit) σ1 = ({(r.1, τ)}, False) ∧
+        JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes hPl.ipa m
+          r.2.1 r.2.2 τ ⦄)
+    (line : ∀ b s' a' τ,
+      (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) = ok (b, s', a') →
+      ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
+      IrqLineA st s' irq)
+    (orc : ∀ b s' a' τ,
+      (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) = ok (b, s', a') →
+      ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
+      OracleIrqA irq τ) :
+    kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ r =>
+      StepPostA (fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m)
+        (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false))) σ r ⦄ := by
+  have budget := J.irqBudgetEndA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr hmbA hEnt hni hct hsch hCharge
+  have e : kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) =
+      (do let (_, s', a') ← (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0)
+          interrupt.handle_interrupt st ar s' a' irq) := by
+    simp only [kBodyA, Std.bind_assoc, uncurry_apply_pair]
+  rw [e]
+  refine WP.spec_bind (withReachedA budget) ?_
+  rintro ⟨b, s', a'⟩ ⟨budgetEq, τ, bspec, JQ, B0⟩
+  simp only [uncurry_apply_pair]
+  obtain ⟨JQ, B0⟩ := (⟨JQ, B0⟩ : _ ∧ _)
+  obtain ⟨Q1, Rl1, co1, cs1, J0⟩ := JQ
+  have Ln := line b s' a' τ budgetEq bspec
+  obtain ⟨hor, hom⟩ := orc b s' a' τ budgetEq bspec
+  have hCs' : ∀ c ∈ ({ Z with Q := Q1, R := Rl1, curOf := co1, curScOf := cs1 } : XSetsA).Cs,
+      c.val < fl4A64Platform.numNodes := fun c hc => hCs c (hZ ▸ hc)
+  have J1 := J0.of_machA J0.j.1.ar (irqBumpA τ.machineState) rfl
+  have J' := J1.arSwapA (AR' := withMRA AR' (fun _ _ => True) (irqBumpA τ.machineState)) ⟨J0.j.1.ar, trivial⟩
+  have B1 : BodyOKA { τ with machineState := irqBumpA τ.machineState } m := B0.msA rfl
+  refine WP.spec_mono (J'.handleInterruptA hA hPl K hCs' h1 hMax
+    (fun a'' => WP.spec_mono (hmbA a'') fun mb h => h.trans hag) hmax htu irq Ln) ?_
+  rintro r ⟨σ'', mem2, ⟨Q2, Rl2, co2, cs2, J2⟩, sw, bd, hcs⟩
+  have B2 : BodyOKA σ'' m :=
+    ⟨bd B1.toBodyExitA, sw B1.sw, fun h => by rw [hcs] at h ⊢; exact B1.scNotIdle h,
+      fun y k hk _ _ hc o ho => J2.ownerA y k hk hc o ho⟩
+  refine ⟨σ'', ?_, { Z with Q := Q2, R := Rl2, curOf := co2, curScOf := cs2 }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie,
+    N, E, Rp, Bf, stack, κ, hZ, J2.arSwapA (AR' := AR') J2.j.1.ar.1, B2⟩
+  show ((), σ'') ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1
+  unfold fl4AcceptedIrqBody
+  rw [← nd_bind_assocSc, nd_bind_oneSc bspec]
+  unfold fl4MaybeHandleInterrupt
+  refine mem_bind_ndD (x := (some (BitVec.ofNat 13 irq.val), { τ with machineState := irqBumpA τ.machineState }))
+    (getActiveIRQ_memA τ _ hor hom) ?_
+  show ((), σ'') ∈ (fl4HandleInterrupt (BitVec.ofNat 13 irq.val) { τ with machineState := irqBumpA τ.machineState }).1
+  rw [fl4HandleInterrupt_eq_l4v v2]
+  exact mem2
+
+end
+
 end
 
 end Fl4ProofsA64.P3
