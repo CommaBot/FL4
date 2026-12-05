@@ -16,6 +16,7 @@ import Fl4ProofsA64.P3.Stage3PoolMemA
 import Fl4ProofsA64.P3.Stage3PoolRecA
 import Fl4ProofsA64.P3.Stage3PoolSysEndA
 import Fl4ProofsA64.P3.UtAsmAllA
+import Fl4ProofsA64.P3.Stage3RestartA
 
 open Aeneas Aeneas.Std Result
 
@@ -344,9 +345,10 @@ set_option maxHeartbeats 4000000 in
 /-- **MakePool's perform with the whole record** (module docstring): `makePool_perform_dropA`'s run, then the record at
 the grown sets. `Fin` is the P1 end state (`PoolEndA`) at the run's final state: guarded by the run equation and the
 perform's post (`PoolCtxA`), so it is not an all-states premise. `hnvm` is `of_restartCurA`'s, `hCp hCd` and `hdr` [W]. -/
-theorem makePool_recordA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {Z : XSetsA} {H : Heap}
+theorem makePool_recordA {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
+    [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
@@ -429,7 +431,7 @@ theorem makePool_recordA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {Z : 
     have h := hst.symm.trans hset0
     have h1 := (Prod.mk.inj h).1
     exact (congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 h1))
-  have eσ1 : detype (utDA frame 12) σ1 = stUpdA (detype (utDA frame 12) σ) σ.curThread x' .restart := by
+  have eσ1 : detype (utDA frame 12) σ1 = stUpdA (detype (utDA frame 12) σ) (detype (utDA frame 12) σ).curThread x' .restart := by
     rw [eσ, exx]
     exact (ut_detype_updA curK _).symm
   have hR : ∀ p ∈ utDA frame 12, (detype (utDA frame 12) σ1).kheap p = none := fun p hp => by
