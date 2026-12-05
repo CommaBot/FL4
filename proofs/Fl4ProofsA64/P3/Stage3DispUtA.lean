@@ -79,7 +79,7 @@ theorem UtScopeA.soundOk (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
   cases h with
   | retype slot p sb fi extra lbl length buf blk call don hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan slbl hlbl
       args hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP k hKt hK0 hpin =>
-    exact JSyscallA.untypedRetypeA hA hPl J hfm hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan lbl slbl hlbl length
+    exact JSyscallA.untypedRetypeA hA hPl J hfm hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan lbl slbl hlbl len
       buf args hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP hKt hK0
 
 /-- **The Untyped group is sound.** -/
