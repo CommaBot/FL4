@@ -266,6 +266,30 @@ theorem JSyscallA.ptUnmapX_scopeA
   subst hsl
   exact ⟨_, Or.inl (VsScopeA.ptUnmapX (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapX_pinA Q.F J hlab hcap hcan hf hkR hkR1)))⟩
 
+/-- `VsScopeA.ptUnmapT2Stale` at the invocation site. -/
+theorem JSyscallA.ptUnmapT2Stale_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    (hlab : info.label = fl4_abi.label.ARMPageTableUnmap)
+    {bB bC bD bF : Bool}
+    (K : ArchKeepsA ar AR)
+    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+    (hEO : ExtTabOffA (L := L) Z m s)
+    (ptr asid va : U64)
+    (hpT : ptr ∈ Z.T2)
+    (hcap : capA st s slot = .PageTable ptr true asid va)
+    (hf : cdt.is_final_capability st s slot = ok true)
+    (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+      Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
+    -- [J] the spec's mapped page-table cap at the slot is the canonical one (record edit #8b part C)
+    (hcan : c = absCapA (capA st s slot)) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+      (msgLenA info buf) slot bB bC bD bF buf extra Out := by
+  rw [hlab]
+  have hsl := Q.F.pin.hslot
+  subst hsl
+  exact ⟨_, Or.inl (VsScopeA.ptUnmapT2Stale (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
+
 /-- `VsScopeA.ptUnmapT2` at the invocation site: `hno` is the finality test read on the slots. [J] `hUniq`. -/
 theorem JSyscallA.ptUnmapT2_scopeA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)

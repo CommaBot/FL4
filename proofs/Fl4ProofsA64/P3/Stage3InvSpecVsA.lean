@@ -109,6 +109,12 @@ theorem VsScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP hpin F cptr hset ?_
     rw [flags]
     exact liftE_memA hperf
+  | @ptUnmapT2Stale bB bC bD bF K hnvm hTO hEO length buf ex cte hab ptr asid va hpT hcap hf hno hS1 hcov hext hSC hpin =>
+    obtain ⟨x, -, hset, hperf⟩ := hOut
+    refine InvSpecA.ofPin hP hpin F cptr hset ?_
+    rw [flags]
+    refine liftE_memA ?_
+    exact mem_bindA.2 ⟨_, hperf, Set.mem_singleton _⟩
   | @ptUnmapU bB bC bD bF hnvm length buf ex cte hab ptr asid va hcap hf hcov hext hSC hpin =>
     obtain ⟨x, -, hset, hperf⟩ := hOut
     refine InvSpecA.ofPin hP hpin F cptr hset ?_
