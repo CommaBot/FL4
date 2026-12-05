@@ -1607,6 +1607,7 @@ import Fl4ProofsA64.P3.ReplyCallerA
 import Fl4ProofsA64.P3.ReplyCancelFootA
 import Fl4ProofsA64.P3.Stage3CancelFootA
 import Fl4ProofsA64.P3.Stage3CancelFootOffA
+import Fl4ProofsA64.P3.Stage3RecvPushCancelA
 import Fl4ProofsA64.P3.ReplyHookRecvA
 import Fl4ProofsA64.P3.ReplyHookRecvArmA
 import Fl4ProofsA64.P3.DelRvVrA
