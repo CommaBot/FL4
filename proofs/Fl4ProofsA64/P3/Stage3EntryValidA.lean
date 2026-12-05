@@ -12,8 +12,8 @@ two words (TCB words 128 / 136, off the scheduler words) and the TCB's handler f
 
 No named premise.
 -/
-import Fl4ProofsA64.P3.Stage3KEntrySendBlkA
-import Fl4ProofsA64.P3.Stage3ReplyTmoDispA
+import Fl4ProofsA64.P3.Stage3KEntryChargeA
+import Fl4ProofsA64.P3.EpBufA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -30,6 +30,20 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {J5 : JSlotA S} {R : Set U64 → JSlotA S} {s : S} {a : A} {σ : State Unit}
   {m : McState}
+
+/-- `valid_timeout_handler` reads whether the related spec cap is an endpoint cap (`validTimeoutHandler_relA` of
+`P3/Stage3ReplyTmoDispA`, copied: that module is downstream of `Stage3KEntrySendBlkA`). -/
+theorem validTimeoutHandler_relA' {s : S} {t : U64} {h : Fl4SpecA64.Cap}
+    (rel : CapRelA (capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER)) h) :
+    faults.valid_timeout_handler st s t = ok (isEpCap h) := by
+  unfold faults.valid_timeout_handler
+  rw [tcb_slot_val, bind_ok, capA_eq, bind_ok]
+  have e := rel.2
+  generalize capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) = c at e ⊢
+  cases c with
+  | Endpoint => simp only [CapEqA, absCapA] at e; subst e; rfl
+  | PageTable q mm asid va => cases h <;> first | rfl | (cases mm <;> simp [CapEqA, absCapA] at e)
+  | _ => cases h <;> first | rfl | (simp [CapEqA, absCapA] at e)
 
 /-- **A TCB's timeout-handler slot cap is related to its handler field** (the `rel` of `tmoSlotA`, any cap). -/
 theorem JStage3A.tmoRelA
@@ -100,7 +114,7 @@ theorem JStage3A.entryValidA
     simp [tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
   have rel := J.tmoRelA htZ hkx
   rw [← J.tmoSlotKeepA htZ F] at rel
-  have hv := validTimeoutHandler_relA (st := st) (s := s') (t := L.curW s) rel
+  have hv := validTimeoutHandler_relA' (st := st) (s := s') (t := L.curW s) rel
   unfold EntryValidA
   rw [hv]
   refine (WP.spec_ok _).2 ?_

@@ -775,8 +775,6 @@ theorem kentryChargeIrqSendAllA {AR' : A → HwRootA → Prop} {Clock : A → Ma
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
     (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
     (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
-    (T : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → EntryValidFromA (st := st) Z m κ Clock s1 σ1)
     (hA : P0.ArchTotal ar) (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hX : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
@@ -784,7 +782,7 @@ theorem kentryChargeIrqSendAllA {AR' : A → HwRootA → Prop} {Clock : A → Ma
      :
     KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ
       (sched.check_budget st ar) fl4CheckBudget := by
-  refine kentryChargeIrqSendA noSwitch hni hCs one hag hmb hLimit T hA hmax htu hconv hX
+  refine kentryChargeIrqSendA noSwitch hni hCs one hag hmb hLimit hA hmax htu hconv hX
     fun s1 a1 σ1 e1 J1 En1 CI1 Act1 Cl1 hex hns hR => ?_
   have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans
@@ -804,8 +802,6 @@ theorem kentryChargeRestartSendAllA {AR' : A → HwRootA → Prop} {Clock : A �
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
     (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
     (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
-    (T : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → EntryValidFromA (st := st) Z m κ Clock s1 σ1)
     (hA : P0.ArchTotal ar) (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hX : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
@@ -813,7 +809,7 @@ theorem kentryChargeRestartSendAllA {AR' : A → HwRootA → Prop} {Clock : A �
      :
     KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart := by
-  refine kentryChargeRestartSendA noSwitch hni hCs one hag hmb hLimit T hA hmax htu hconv hX
+  refine kentryChargeRestartSendA noSwitch hni hCs one hag hmb hLimit hA hmax htu hconv hX
     fun s1 a1 σ1 e1 J1 En1 CI1 Act1 Cl1 hex hns hR => ?_
   have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans
