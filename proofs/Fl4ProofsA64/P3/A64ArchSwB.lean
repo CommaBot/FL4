@@ -81,7 +81,7 @@ variable {AR : WA → HwRootA → Prop} {Z : XSetsA} {s : S} {a : WA} {σ : Stat
 
 /-- The VTABLE slot's cap, related to the spec's. -/
 theorem J_vtcap (J : JAtZAX (L := L) AR Z s a σ m) {t : U64} (ht : t ∈ Z.T) :
-    ∃ ac, vtCapA σ (specPtr t) = some ac ∧ CapEqA (capA st s (vtA t)) ac := by
+    ∃ ac, vtCapA σ (specPtr t) = some ac ∧ CapRelA (capA st s (vtA t)) ac := by
   obtain ⟨x, hk, hs⟩ := J.1.st.tcb t ((J.1.thT t).2 ht)
   obtain ⟨ac, e, hrel⟩ := hs 1 (by unfold tcbSlotsA; omega)
   have h1 : layout.tcb.SLOT_VTABLE.val = 1 := by unfold layout.tcb.SLOT_VTABLE; rfl
@@ -90,7 +90,7 @@ theorem J_vtcap (J : JAtZAX (L := L) AR Z s a σ m) {t : U64} (ht : t ∈ Z.T) :
     rw [h2, slotIdx_addrA, h1]
   refine ⟨ac, ?_, ?_⟩
   · unfold vtCapA; rw [hk]; exact e
-  · rw [ev]; exact hrel.2
+  · rw [ev]; exact hrel
 
 /-- The bound-VCPU word is zero iff the spec thread has no VCPU. -/
 theorem J_vcpu (J : JAtZAX (L := L) AR Z s a σ m) {t : U64} (ht : t ∈ Z.T) :

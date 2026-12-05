@@ -2315,3 +2315,7 @@ import Fl4ProofsA64.P3.A64Wit2PlatA
 import Fl4ProofsA64.P3.A64ArchSwA
 import Fl4ProofsA64.P3.A64ArchSwB
 import Fl4ProofsA64.P3.A64ArchSwC
+import Fl4ProofsA64.P3.A64ArchSwD
+import Fl4ProofsA64.P3.A64ArchSwE
+import Fl4ProofsA64.P3.A64ArchSwF
+import Fl4ProofsA64.P3.A64ArchSwG

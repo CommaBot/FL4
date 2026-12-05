@@ -7,7 +7,7 @@ saying that a step wrote an ordered list of root writes, and two refinement fact
 logs the raw arguments of `set_vspace`, `set_high_vspace` and `set_stage2_vspace`:
 
 * decoders (`decAsid`, `decRoot`, `decHigh`, `decS2`): a raw `(pointer, asid)` pair is the spec's root
-  `⟨specPtr pointer, asid⟩` (`asid = 0` is `none`); a zero pointer is no high window / no Stage-2 root;
+  `⟨specPtr pointer, asid⟩` (`asid = 0` is `none`); a zero pointer is no high window, a zero ASID no Stage-2 root;
 * `witView a`: the Stage-1 / high-window / Stage-2 view of core 0; `witRoots a c` is that view for core 0 and a constant for
   every other core (the model has one core: `c ≠ 0` is only constrained by `rootFrame`'s frame clause);
 * `witRootWrites`: `rootWrites` is defined as `rootFrame`'s conclusion, so `rootFrame` is immediate;
@@ -40,8 +40,8 @@ def decRoot (r i : U64) : HwRootA := ⟨specPtr r, decAsid i⟩
 /-- A raw high-window pair: a zero pointer or ASID is no window. -/
 def decHigh (p i : U64) : Option (ObjRef × Asid) := if p = 0#u64 then none else (decAsid i).map fun x => (specPtr p, x)
 
-/-- A raw Stage-2 pair: a zero pointer is no root. -/
-def decS2 (r i : U64) : Option HwRootA := if r = 0#u64 then none else some (decRoot r i)
+/-- A raw Stage-2 pair: a zero ASID is no root. -/
+def decS2 (r i : U64) : Option HwRootA := if i = 0#u64 then none else some (decRoot r i)
 
 /-- The view of core 0. -/
 def witView (a : WA) : RootViewA := ⟨decRoot a.s1.1 a.s1.2, decHigh a.hi.1 a.hi.2, decS2 a.s2.1 a.s2.2⟩

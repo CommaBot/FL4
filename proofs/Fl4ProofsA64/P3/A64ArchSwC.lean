@@ -44,7 +44,7 @@ theorem execThread_bound (J : JAtZAX (L := L) AR Z s a σ m) (ht : t ∈ Z.T) (h
   obtain ⟨v, hv⟩ : ∃ v, vcpuOfA σ (specPtr t) = some v := Option.ne_none_iff_exists'.1 hb
   rw [boundRoot_viewA hv]
   obtain ⟨ac, hvt, hce⟩ := J_vtcap J ht
-  rw [nonEpt_s2Root hce hne σ _ hvt]
+  rw [nonEpt_s2Root hce.2 hne σ _ hvt]
   simp [witView, decRoot, decAsid, decHigh, decS2, globalRootA, hk]
 
 /-- **`execThread` at core 0, no bound VCPU, a VTABLE cap that is no mapped `Pml4`, not running a guest.** -/
@@ -57,7 +57,7 @@ theorem execThread_global (J : JAtZAX (L := L) AR Z s a σ m) (ht : t ∈ Z.T) (
   rw [svr_global s a t hb' hnr hrun']
   refine (WP.spec_ok _).2 ⟨rfl, witRootWrites_of ?_⟩
   obtain ⟨ac, hvt, hce⟩ := J_vtcap J ht
-  rw [native_global_view hb (nonRoot_vmRoot hce hnr σ _ hvt) hrun]
+  rw [native_global_view hb (nonRoot_vmRoot hce.2 hnr σ _ hvt) hrun]
   simp [witView, decRoot, decAsid, decHigh, decS2, globalRootA, hk]
 
 /-! ## The `ArchSwFA` record of the model -/
