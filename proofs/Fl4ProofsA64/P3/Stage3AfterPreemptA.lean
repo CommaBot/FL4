@@ -85,9 +85,9 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 /-- **`SendPA` gives `kentryChargeIrqSendA`'s `hSendO`.** -/
 theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
     (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (h : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    (h : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) → fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s1 a1 σ1) :
-    ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) → fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
       ChargeEntryA st Ac s1 → CurInvA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
@@ -96,12 +96,12 @@ theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
       sched.check_budget st ar s1 a1 ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ1 = ({(r.1, τ)}, False) ∧
         JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
           r.2.1 r.2.2 τ ⦄ := by
-  intro s1 a1 σ1 e1 J1 En1 CI1 Act1 Cl1 hex hns hR
+  intro s1 a1 σ1 hu e1 J1 En1 CI1 Act1 Cl1 hex hns hR
   have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans
       e1)))).2.symm
   have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
-  exact h s1 a1 σ1 e1 J1 ⟨En1.cA, fun r => ⟨(En1.run r).1, (En1.run r).2.1⟩⟩ sw1 (J1.sinv.ctQ (J1.resumeA En1.act))
+  exact h s1 a1 σ1 hu e1 J1 ⟨En1.cA, fun r => ⟨(En1.run r).1, (En1.run r).2.1⟩⟩ sw1 (J1.sinv.ctQ (J1.resumeA En1.act))
     CI1 Act1 Cl1 hex hns hR
 
 set_option maxHeartbeats 4000000 in

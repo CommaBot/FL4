@@ -674,7 +674,7 @@ theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineSt
     (T : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → EntryValidFromA (st := st) Z m κ Clock s1 σ1)
     (hA : P0.ArchTotal ar)
-    (hSend : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    (hSend : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) → fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
       ChargeEntryA st Ac s1 → CurInvA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
@@ -685,7 +685,7 @@ theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineSt
           r.2.1 r.2.2 τ ⦄) :
     KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ
       (sched.check_budget st ar) fl4CheckBudget := by
-  intro s1 a1 σ1 e1 J1 En1 V1 CI1 R1 Act1 Cl1 hex
+  intro s1 a1 σ1 hu e1 J1 En1 V1 CI1 R1 Act1 Cl1 hex
   have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans e1)))).2.symm
   have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
@@ -695,7 +695,7 @@ theorem kentryChargeIrqA {AR' : A → HwRootA → Prop} {Clock : A → MachineSt
       (hmb a1) (hLimit a1) hex hns hA En1) ?_
     rintro r ⟨τ, h, Q, -⟩
     exact ⟨τ, h, Q⟩
-  · exact hSend s1 a1 σ1 e1 J1 En1 CI1 Act1 Cl1 hex hns
+  · exact hSend s1 a1 σ1 hu e1 J1 En1 CI1 Act1 Cl1 hex hns
 
 end rec
 

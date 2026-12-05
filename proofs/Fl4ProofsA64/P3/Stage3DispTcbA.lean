@@ -5,7 +5,8 @@ SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPa
 thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.resumeStoppedA`), WriteFPU (`JSyscallA.writeFpuA`), ReadFPU (`JSyscallA.readFpuA`), SetFlags (`JSyscallA.setFlagsA`), Suspend with a live VCPU run (`JSyscallA.tcbSuspendA`,
 ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`), SetSchedParams with a
 null fault handler and an unchanged SC (`JSyscallA.setSchedParamsNullA`), SetSchedParams with an endpoint fault handler
-and an unchanged SC (`JSyscallA.setSchedParamsEpA`).
+with any SC change (`JSyscallA.setSchedParamsEpA`), SetHighVSpace with a null or a live window cap
+(`JSyscallA.setHighVSpaceA`; the perform is `invoke_set_high_vspace`, not `invoke_tcb`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
@@ -42,6 +43,7 @@ import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
+import Fl4ProofsA64.P3.Stage3LiftTcbHighA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -433,9 +435,8 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
             (some (absCapA (capA st s src), κsrc)) none none none)).run σ1).1)
 
-  /-- SetSchedParams with a null fault handler, the SC unchanged (`target.sc = sc`, no SC step) and a target other
-  than the caller (`JSyscallA.setSchedParamsNullA`). Not covered by this constructor: an endpoint fault handler (the
-  insert after the deletion), `sc ≠ target.sc` (the SC `bind_tcb` / `unbind_tcb` steps), the caller as target. -/
+  /-- SetSchedParams with a null fault handler (the deletion of slot 3 only), any target and any accepted SC change
+  (`JSyscallA.setSchedParamsEpA` with the `Null` case of its install). -/
   | setSchedParamsNull
       {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
       {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -456,8 +457,8 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
       (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
       (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
       (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
-      (hfh : capA st s fhSlot = .Null) (hne : t ≠ L.curW s)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hmin : fl4MinBudget = MIN_BUDGET)
+      (hfh : capA st s fhSlot = .Null)
       (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
       (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
@@ -465,12 +466,12 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
-            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
-              σ1).1)
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+            (scUpdC (L.mem s (scA t)) v))).run σ1).1)
 
   /-- SetSchedParams with an endpoint fault handler (installed into slot 3 after the deletion when `still_valid`),
-  the SC unchanged and a target other than the caller (`JSyscallA.setSchedParamsEpA`). Not covered: `sc ≠ target.sc`,
-  the caller as target. -/
+  any target (the caller included) and any accepted SC change (`JSyscallA.setSchedParamsEpA`; `scUpdC`). Not covered:
+  the null handler with the caller as target or with a changed SC. -/
   | setSchedParamsEp
       {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
       {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -491,9 +492,8 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
       (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
       (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
       (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hmin : fl4MinBudget = MIN_BUDGET)
       (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
-      (hne : t ≠ L.curW s)
       (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
       (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
       (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
@@ -503,8 +503,53 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
             (some (absCapA (capA st s fhSlot), κsrc))
-            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
-              σ1).1)
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+            (scUpdC (L.mem s (scA t)) v))).run σ1).1)
+
+  /-- SetHighVSpace with a null cap: slot 6 is deleted (`Preempted` not covered). -/
+  | setHighVSpaceNull
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetHighVSpace)
+      (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some src))
+      (hn : capA st s src = .Null)
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
+            ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1)
+
+  /-- SetHighVSpace with a mapped window its ASID still names, copied into slot 6 (`Preempted` not covered). -/
+  | setHighVSpaceLive
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      {p asid : U64}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetHighVSpace)
+      (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some src))
+      (hc : capA st s src = .HighVSpace p true asid) (hfind : vspace.find_high_asid st s asid = ok (.Ok p))
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
+            ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1)
 
 variable {st}
 
@@ -655,10 +700,34 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
     · rw [hrr] at hr; cases hr
   | @setSchedParamsNull slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
       κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hfh hne hAκ hκ hdec hrr =>
+      hmin hfh hAκ hκ hdec hrr =>
+    obtain ⟨hsrcM, hsrc0⟩ := tcbExtra2_memA he2
+    obtain ⟨ss', ps, hss1, hss2, hss3, -⟩ := J.toJStage3A.cnSlot_of_covA (hSC _ hsrcM hsrc0)
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
-      J.setSchedParamsNullA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
-        he2 hmcp hprio harg hac hle1 hle2 hsc hold hfh hne hAκ hκ κsrc
+      J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
+        he2 hmcp hprio harg hac hle1 hle2 hsc hmin (by rw [hfh]; rfl) hAκ hκ ⟨ps, hss1, Or.inl hss2⟩ hss3
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · have hs : (.ok [], σ3) ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
+          (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+          (scUpdC (L.mem s (scA t)) v))).run σ1).1 := by
+        have h0 := hspec κs
+        rw [hfh] at h0
+        simp only [fl4InvokeTcb] at h0 ⊢
+        rwa [fl4InstallTcbCap_nullA (specPtr t) κs κs κsrc ss' 3]
+      exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+
+  | @setSchedParamsEp slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
+      κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
+      hmin hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
+        he2 hmcp hprio harg hac hle1 hle2 hsc hmin hValid hAκ hκ hAsrc hκsrc
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e
@@ -668,18 +737,31 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
         A64RelS3.ofJ J2 B.1⟩
     · rw [hrr] at hr; cases hr
 
-  | @setSchedParamsEp slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
-      κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+  | @setHighVSpaceNull slot lbl len buf t src blk call don extra Clock rr s3 a3 κs κsrc hCnt P hCl hCs h1 hslot hcov hcap
+      hext hSC hlbl he hn hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
-      J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
-        he2 hmcp hprio harg hac hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc
+      J.setHighVSpaceA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he
+        (Or.inl hn) hAκ hκ hAsrc hκsrc
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e
     subst e1' e2' e3'
     rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
-    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+
+  | @setHighVSpaceLive slot lbl len buf t src blk call don extra Clock rr s3 a3 κs κsrc p asid hCnt P hCl hCs h1 hslot hcov hcap
+      hext hSC hlbl he hc hfind hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setHighVSpaceA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he
+        (Or.inr ⟨p, asid, hc, hfind⟩) hAκ hκ hAsrc hκsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
         A64RelS3.ofJ J2 B.1⟩
     · rw [hrr] at hr; cases hr
 

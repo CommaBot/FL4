@@ -89,8 +89,8 @@ variable (st) in
 /-- **The premises of `HPreA`, lifted once to the top** (module docstring), without the platform facts of `ExitPlatA`. -/
 structure HPreEnvA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : ArchPlat ar) (n : Nat) (Cs : Set U64) (m : McState) (Clock : A → MachineState → Prop)
     (pending : SMonad Unit Unit) (s : S) (a : A) (call : Fl4SpecA64.Syscall) : Prop where
-  K : IrqArchA ar AR (fun _ _ => True)
-  hMax : kernelConfig.maxIRQ = 5375
+  /-- [P] the interrupt controller facts shared with the interrupt entry -/
+  irq : IrqEnvA ar AR
   hn : n = fl4A64Platform.numNodes
   hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄
   /-- [J] the timeout send without a waiting receiver, at the preempted state a run of this call reaches. -/
@@ -120,7 +120,7 @@ theorem HPreA.ofEnv {Z : XSetsA} {Clock : A → MachineState → Prop} {pending 
   obtain ⟨poll, hpoll, hpend, line⟩ := E.poll
   subst hpend
   exact hPre_ofA (Rch := fun s2 a2 => syscall.handle_invocation st ar s a calling blocking donate false
-      (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Err error.Exc.Preempted, s2, a2)) hA hPl rfl E.K E.hMax hpoll XP.env.hCs XP.env.h1 XP.hnd E.hn XP.hag
+      (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Err error.Exc.Preempted, s2, a2)) hA hPl rfl E.irq.K E.irq.hMax hpoll XP.env.hCs XP.env.h1 XP.hnd E.hn XP.hag
     (fun a' => WP.spec_mono (XP.env.hmb a') fun mb h => h.trans XP.hag.symm) E.hLimit XP.env.hmax XP.env.htu XP.hconv
     (fun s2 a2 τ2 hr2 hR hP clk => E.hSend calling blocking donate s2 a2 τ2 hd hr2 hR hP clk) line s' a' τ hh h.1 h.2.1 h.2.2
 
