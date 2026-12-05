@@ -10,14 +10,14 @@ P3 (aarch64, A64-P3 Stage 3, line recvcomb): **the first-half scope of the combi
     `replyPassive` (live Reply with a caller).
   * **F1**, failing first halves: `failDecode` (the cap found is one of `FirstFailA`: Null, Zombie, Endpoint /
     Notification without the send right, and, because `first_phase = true`, Thread / CNode / SchedContext /
-    SchedControl / Domain: all `invalidCapability 0` on both sides). With `calling = false` the decode error is
+    SchedControl / Domain: all `invalidCapability 0` on both sides), `lookupFail` and `extraFail`
+    (`lookup_slot` / `lookup_extra_caps` fail: with `blocking = false` both sides return without a fault). With `calling = false` the decode error is
     swallowed: `handle_invocation` returns `Ok` with the store and the thread state unchanged (so the receive half runs at the *same* `(s, σ)`, `RecvPreA` from
     `JSyscallA.toRecvPreA`). This includes the first ReplyRecv of every server (REPLY register Null).
   * **Declared [S] scope limits.** F2: a first half that performs a real invocation (Untyped / IRQ / Arch, or a Reply
     to a faulted caller: `do_reply_transfer` is a real transfer, not a decode error) has no constructor. F3: no
     in-scope first half returns `Err Preempted` (every one returns `Ok` concretely), so `DispatchBranchesA.preempt` is
-    discharged by contradiction and `afterPreemptA` is not needed; real preemption belongs to F2. A REPLY / destination
-    register whose CSpace walk itself fails (`lookup_slot = Err`) has no constructor (documented [S] limit).
+    discharged by contradiction and `afterPreemptA` is not needed; real preemption belongs to F2. 
 * `JSyscallA.firstScopeA`: a scope member gives `handle_invocation = ok (.Ok (), s3, a)`, the spec outcome at `σ3` and
   `RecvPreA` at `(s3, σ3)`.
 * `JSyscallA.combinedBodyScopeA`: `dispatch_syscall` for the three calls: `DispatchBranchesA.inv` from the first half,
@@ -61,6 +61,8 @@ inductive FirstFailA : capability.Cap → Prop where
   | domain : FirstFailA .Domain
   | sc (p : U64) (sb : U64) : FirstFailA (.SchedContext p sb)
   | schedControl (cpu : U64) : FirstFailA (.SchedControl cpu)
+  | cnode (p r gs g : U64) : FirstFailA (.CNode p r gs g)
+  | zombie (p zt n : U64) : FirstFailA (.Zombie p zt n)
 
 /-- **The first-half scope of a combined call** (module docstring). -/
 inductive FirstScopeA (OS N E Rp : Set U64) (s : S) (σ : State Unit) (cptr : U64) : Prop where
@@ -149,6 +151,16 @@ inductive FirstScopeA (OS N E Rp : Set U64) (s : S) (σ : State Unit) (cptr : U6
       {e : Aeneas.Std.Array obj.Slot 3#usize} {c : capability.Cap}
       (P : FirstPfxA st s cptr info buf r1 e) (hcap : capA st s r1.slot = c) (hf : FirstFailA c) :
       FirstScopeA OS N E Rp s σ cptr
+  /-- **F1**: the register's CSpace walk fails (`lookup_slot = Err`, a fact at `s`): with `blocking = false` the first
+  half is a no-op on both sides. -/
+  | lookupFail {lf : error.LookupFault} (hl : cspace.lookup_slot st s (L.curW s) cptr = ok (.Err lf)) :
+      FirstScopeA OS N E Rp s σ cptr
+  /-- **F1**: the extra-caps lookup fails (`lookup_extra_caps = Err`, a fact at `s`): likewise a no-op. -/
+  | extraFail {info : msginfo.MessageInfo} {buf : U64} {r1 : cspace.Resolved} {f : error.Fault}
+      (einfo : msg.msg_info st s (L.curW s) = ok info) (ebuf : msg.lookup_ipc_buffer st s false (L.curW s) = ok buf)
+      (elr : cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1))
+      (hx : ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Err f)) :
+      FirstScopeA OS N E Rp s σ cptr
 end
 
 section
@@ -179,6 +191,8 @@ theorem decodeFail_specA {c : capability.Cap} (hf : FirstFailA c) (calling : Boo
   | domain => simp [fl4DecodeInvocation, absCapA]
   | sc p sb => simp [fl4DecodeInvocation, absCapA]
   | schedControl cpu => simp [fl4DecodeInvocation, absCapA]
+  | cnode p r gs g => simp [fl4DecodeInvocation, absCapA]
+  | zombie p zt n => simp [fl4DecodeInvocation, absCapA]
 
 set_option maxHeartbeats 2000000 in
 /-- **F1: a failing first half is swallowed** (module docstring): `handle_invocation` of the first phase on a cap in
@@ -247,6 +261,128 @@ theorem JSyscallA.firstFailA
       rw [if_neg Bool.false_ne_true]
       exact Set.mem_singleton _
 
+
+set_option maxHeartbeats 4000000 in
+/-- **F1: a failing slot lookup is a no-op** (`blocking = false`): FL4 returns `Ok` at `(s, a)`, the spec's fault
+handler is `NonDet.when false`. -/
+theorem JSyscallA.lookupFailA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (rep : Bool) {cptr : U64} {lf : error.LookupFault}
+    (hl : cspace.lookup_slot st s (L.curW s) cptr = ok (.Err lf)) :
+    syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s, a) ∧
+      (.ok (), σ) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
+        (Fl4SpecA64.toBl cptr.bv)).run σ).1 := by
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  have hth : Z.th (L.curW s) = some .tcb := (J.j.1.thT _).2 htZ
+  obtain ⟨x, hk, -⟩ := J.ep.tcb (L.curW s) htZ
+  constructor
+  · obtain ⟨info, einfo, -⟩ := spec_existsA (msg_info_specA (L := L) s (L.curW s))
+    unfold syscall.handle_invocation
+    rw [cur_thread_ok s, bind_ok, einfo, bind_ok, hl, bind_ok]
+    simp
+  · have gmi : getMessageInfo (Z := Unit) σ.curThread σ =
+        ({(Fl4SpecA64.dataToMessageInfo (x.tcbArch.tcbContext.userRegs Fl4SpecA64.msg_info_register), σ)}, False) := by
+      rw [ct]; exact getMessageInfo_eqA hk
+    have gc : (NonDet.gets fun s : Fl4SpecA64.State Unit => s.curThread) σ = ({(σ.curThread, σ)}, False) := rfl
+    rw [fl4HandleInvocationR_firstA, run_bind_okA (run_liftEA gc)]
+    unfold withoutPreemption
+    rw [run_bind_okA (run_liftEA gmi)]
+    obtain ⟨lr, elr', se, hse, hrel⟩ := spec_existsA (lookup_slot_refinesA Z.th s σ J.j.1.st J.j.1.cv _ hth cptr)
+    have el : lr = .Err lf := okinj (elr'.symm.trans hl)
+    subst el
+    cases se with
+    | ok _ => exact hrel.1.elim
+    | error lf' =>
+      rw [← ct] at hse
+      have front : (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv)
+          (Fl4SpecA64.dataToMessageInfo (x.tcbArch.tcbContext.userRegs Fl4SpecA64.msg_info_register))).run σ =
+          ({(.error (.capFault (ofBl (Fl4SpecA64.toBl cptr.bv)) false lf'), σ)}, False) := by
+        unfold frontSpecA
+        rw [run_bind_errorA (lcs_errA (ofBl (Fl4SpecA64.toBl cptr.bv)) hse)]
+      refine syscall_faultA (v := ()) (τ := σ) front ?_
+      unfold Fl4Spec.NonDet.when
+      rw [if_neg Bool.false_ne_true]
+      exact Set.mem_singleton _
+
+set_option maxHeartbeats 4000000 in
+/-- **F1: a failing extra-caps lookup is a no-op** (`blocking = false`), as `lookupFailA`. -/
+theorem JSyscallA.extraFailA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (rep : Bool) {cptr : U64} {info : msginfo.MessageInfo} {buf : U64} {r1 : cspace.Resolved} {f : error.Fault}
+    (einfo : msg.msg_info st s (L.curW s) = ok info) (ebuf : msg.lookup_ipc_buffer st s false (L.curW s) = ok buf)
+    (elr : cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1))
+    (hx : ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Err f)) :
+    syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s, a) ∧
+      (.ok (), σ) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
+        (Fl4SpecA64.toBl cptr.bv)).run σ).1 := by
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  have hth : Z.th (L.curW s) = some .tcb := (J.j.1.thT _).2 htZ
+  obtain ⟨x, hk, -⟩ := J.ep.tcb (L.curW s) htZ
+  constructor
+  · unfold syscall.handle_invocation
+    rw [cur_thread_ok s, bind_ok, einfo, bind_ok, elr, bind_ok]
+    dsimp only
+    rw [capA_eq, bind_ok, ebuf, bind_ok, hx, bind_ok]
+    simp
+  · set t := L.curW s with ht
+    obtain ⟨info', einfo', -, -, hext, -⟩ := spec_existsA (msg_info_specA (L := L) s t)
+    have ei : info' = info := okinj (einfo'.symm.trans einfo)
+    subst ei
+    set mi := Fl4SpecA64.dataToMessageInfo (x.tcbArch.tcbContext.userRegs Fl4SpecA64.msg_info_register) with hmi
+    have hmw := (J.ep.at_tcb htZ hk).regView.1
+    have gmi : getMessageInfo (Z := Unit) (specPtr t) σ = ({(mi, σ)}, False) := getMessageInfo_eqA hk
+    obtain ⟨buf', ebuf', hbuf0, hbufS⟩ := spec_existsA
+      (lookup_buf_full s σ J.j.1.st hth htZ hk J.bufCover J.bufNative false)
+    have eb : buf' = buf := okinj (ebuf'.symm.trans ebuf)
+    subst eb
+    have eIB : lookupIpcBuffer (Z := Unit) false (specPtr t) σ = ({(ipcBufOfA false x, σ)}, False) :=
+      lookupIpcBuffer_eqA hk false
+    have hBV : BufViewA (L.mem s) σ.machineState.underlyingMemory buf' (ipcBufOfA false x) := by
+      cases ho : ipcBufOfA false x with
+      | none => rw [hbuf0.2 ho]; exact bufViewA_none _ _
+      | some sb =>
+        refine J.ep.bufView (hbufS sb ho) fun h => ?_
+        rw [hbuf0.1 h] at ho; cases ho
+    obtain ⟨lr, elr', se, hse, hrel⟩ := spec_existsA (lookup_slot_refinesA Z.th s σ J.j.1.st J.j.1.cv t hth cptr)
+    have el : lr = .Ok r1 := okinj (elr'.symm.trans elr)
+    subst el
+    cases se with
+    | error _ => exact hrel.1.elim
+    | ok v =>
+    obtain ⟨sl, rest⟩ := v
+    obtain ⟨⟨hsl, -⟩, p, hp1, hp, -⟩ := hrel
+    obtain ⟨c, hcr, hgc⟩ := J.j.1.st.slot_capA hp1 hp
+    have hn : info'.extra_caps.val = unat mi.miExtraCaps := by
+      show info'.extra_caps.bv.toNat = _; rw [hext, hmw]
+    have hn3 : info'.extra_caps.val ≤ 3 := by
+      show info'.extra_caps.bv.toNat ≤ 3; rw [hext, hmw]; exact extra_le3A _
+    obtain ⟨r2, er2, hx2⟩ := spec_existsA
+      (lookup_extra_relA J.j.1.st J.j.1.cv hth buf' (ipcBufOfA false x) hBV info' mi hn hn3)
+    have ee : r2 = .Err f := okinj (er2.symm.trans hx)
+    subst ee
+    obtain ⟨f', hrun, -⟩ := hx2
+    have front : (frontSpecA σ.curThread (Fl4SpecA64.toBl cptr.bv) mi).run σ =
+        ({(.error f', σ)}, False) := by
+      rw [← ct] at hse
+      unfold frontSpecA
+      rw [run_bind_okA (lcs_okA (ofBl (Fl4SpecA64.toBl cptr.bv)) hse hgc)]
+      dsimp only
+      rw [run_bind_okA (run_liftEA (show lookupIpcBuffer (Z := Unit) false σ.curThread σ =
+        ({(ipcBufOfA false x, σ)}, False) by rw [ct]; exact eIB))]
+      rw [← ct] at hrun
+      rw [run_bind_errorA hrun]
+    have gc : (NonDet.gets fun s : Fl4SpecA64.State Unit => s.curThread) σ = ({(σ.curThread, σ)}, False) := rfl
+    rw [fl4HandleInvocationR_firstA, run_bind_okA (run_liftEA gc)]
+    unfold withoutPreemption
+    rw [run_bind_okA (run_liftEA (show getMessageInfo (Z := Unit) σ.curThread σ = ({(mi, σ)}, False) by
+      rw [ct]; exact gmi))]
+    refine syscall_faultA (v := ()) (τ := σ) front ?_
+    unfold Fl4Spec.NonDet.when
+    rw [if_neg Bool.false_ne_true]
+    exact Set.mem_singleton _
+
 set_option maxHeartbeats 4000000 in
 /-- **A first-half scope member gives the first half and `RecvPreA`** (module docstring). -/
 theorem JSyscallA.firstScopeA
@@ -301,6 +437,16 @@ theorem JSyscallA.firstScopeA
     exact ⟨s3, σ3, e1, e2, Q, Rl, st', R⟩
   | failDecode P hcap hf =>
     obtain ⟨e1, e2⟩ := J.firstFailA rep P hcap hf
+    refine ⟨s, σ, e1, e2, Z.Q, Z.R, stack, ?_⟩
+    cases Z
+    exact J.toRecvPreA
+  | lookupFail hl =>
+    obtain ⟨e1, e2⟩ := J.lookupFailA rep hl
+    refine ⟨s, σ, e1, e2, Z.Q, Z.R, stack, ?_⟩
+    cases Z
+    exact J.toRecvPreA
+  | extraFail einfo ebuf elr hx =>
+    obtain ⟨e1, e2⟩ := J.extraFailA rep einfo ebuf elr hx
     refine ⟨s, σ, e1, e2, Z.Q, Z.R, stack, ?_⟩
     cases Z
     exact J.toRecvPreA

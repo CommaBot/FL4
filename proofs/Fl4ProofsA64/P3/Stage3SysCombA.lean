@@ -11,7 +11,7 @@ combined instance of `P3/Stage3SysFrontA`, mirror of `P3/Stage3SysRecvA`).
 * `kernelEntryComb_recGA`: the end-to-end top, `kernelEntry_recGA` with that `hbody`.
 
 Declared [S] limits: F2 (a first half that performs a real invocation: Untyped / IRQ / Arch / Reply to a faulted
-caller) and, with it, first-half `Err Preempted` (F3); a failing CSpace walk of the REPLY / destination register; every
+caller) and, with it, first-half `Err Preempted` (F3); every
 limit of `RecvScopeA` for the second half. No new premise kind: those of `syscallSend_refinesA` and
 `syscallRecv_refinesA` ([P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `FaultEnvA`, `FinPlatA`, `ArchSwFA`, the four
 preemption-path agreements, `PlainStore`; [J] `SysChargeA`; guarded `hGap` [P]/[S], `hNat` [S4]; [S] `hScope`).
