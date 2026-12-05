@@ -46,7 +46,12 @@ theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapH
   · exact J.capObj hps
   · exact J.capObj hxs
   · exact J.capObj hy
-  · intro y hy ptr asid va mp h
+  · refine ⟨fun y hy ptr asid va mp h => ?_, RootClosedA.of_exch hxs hps ?_ ?_ ?_⟩
+    rotate_left
+    · rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hxs), if_pos rfl]
+    · rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hps), if_neg hne, if_pos rfl]
+    · intro y hy h1 h2
+      rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2]
     rw [capAtA_eq, hcap y (D.sub y hy)] at h
     split_ifs at h
     · exact Or.inl ⟨_, hps, by rw [capAtA_eq]; exact h⟩
@@ -90,7 +95,7 @@ theorem zombieHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A}
     by_cases e : y = cslotAddrA sl
     · right
       rw [capAtA_eq, e, hc]
-      exact NoVsCapA.null
+      exact NoVsCapA.zombie _ _ _
     · left
       rw [capAtA_eq, capAtA_eq]
       exact hcap y (D.sub y hy) e

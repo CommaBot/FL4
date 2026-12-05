@@ -223,7 +223,8 @@ theorem setcap_coreCondA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
     (hua : UA c c0) (hok : CapObjOkA Z c) (hcn : c ≠ .Null) (hc0 : c0 ≠ .Null)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    {P : Prop} (hptc : P → PtSrcA Z.th Z.S1 Z.T2 (L.mem s2) c) :
+    {P : Prop} (hptc : P → PtSrcA Z.th Z.S1 Z.T2 (L.mem s2) c)
+    (hrt : RootSetA (capAtA (L.mem s2) (cslotAddrA cte)) c := by root_nr) :
     ∃ s3 σ3, obj.Slot.set_cap st (cslotAddrA cte) s2 c = ok s3 ∧
       (∃ c', CapEqA c0 c' ∧ (c', σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1) ∧
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ2).1 ∧
@@ -237,7 +238,7 @@ theorem setcap_coreCondA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
   obtain ⟨s3, σ3, hsc, hσ3, -, -, J3, T3, -⟩ := J2.of_setcapCondA E.sys.ent.os RS.sub
     (footNOff_ksA hks hcpu (footN_offA E)) (footNAl_ksA hks hcpu (FootNA.aligned E.j.1 hN E.scAl E.ap.vcAl))
     cte hab hEnc hca (hT.keepO hk) (fun y hy hn => by rw [hk.capA hy]; exact hnul y hy hn) hcn
-    (by rw [e0]; exact hc0) (by rw [e0]; exact hua) hok hptc
+    (by rw [e0]; exact hc0) (by rw [e0]; exact hua) hok hptc hrt
   exact ⟨s3, σ3, hsc, ⟨c', hc', hg⟩, hσ3, J3, T3⟩
 
 /-- **The cap write after a step that keeps the slots** (module docstring): the invoked slot's abstract cap is
