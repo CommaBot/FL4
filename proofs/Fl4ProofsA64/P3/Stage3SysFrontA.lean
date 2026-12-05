@@ -243,7 +243,11 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
     (hnum : number = syscallNumberA call)
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (dispatch : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
+    (dispatch : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ (τPC : State Unit),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+      syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a = ok (true, sb, ab) →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       syscall.dispatch_syscall st ar sb ab (syscallNumberA call) ⦃ r =>
@@ -284,8 +288,8 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
   rw [hset, bind_ok]
   have budget := JSyscallA.budgetOkSysA I2.J I2.hvp I2.P I2.hClock I2.hnd I2.C I2.hC I2.hNow I2.hAr I2.hmb
     (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge Q1 R1 _ pc I2.J s1 a1 σ1 e J1 En V CI R Act Cl suf)
-  refine WP.spec_bind budget ?_
-  rintro ⟨b, sb, ab⟩ ⟨τ, e1, Jq, tr⟩
+  obtain ⟨⟨b, sb, ab⟩, eb, τ, e1, Jq, tr⟩ := spec_existsA budget
+  rw [eb, bind_ok]
   simp only [uncurry_apply_pair]
   cases b
   · rw [if_neg (by simp)]
@@ -294,7 +298,7 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
     exact (WP.spec_ok _).2 ⟨τ, kopMemSysA _ rep call pc e1 (by simp), hfalse _ _ _ (A64RelS3.ofJ J3 bo)⟩
   · rw [if_pos rfl]
     have Jt := tr rfl
-    refine WP.spec_mono (dispatch Q1 R1 sb ab τ Jt.1 Jt.2) ?_
+    refine WP.spec_mono (dispatch Q1 R1 sb ab τ _ pc eb e1 Jt.1 Jt.2) ?_
     rintro r ⟨τ2, mem2, hF⟩
     exact ⟨τ2, kopMemSysA _ rep call pc e1 (by simpa using mem2), hF⟩
 

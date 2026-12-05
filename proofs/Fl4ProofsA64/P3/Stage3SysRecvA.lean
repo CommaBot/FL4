@@ -8,7 +8,10 @@ P3 (aarch64, A64-P3 recvglue): **Recv, NBRecv, Wait and NBWait at the kernel-ent
 * `kernelEntryRecv_recGA`: the end-to-end top, `kernelEntry_recGA` with that `hbody`.
 
 The only scope argument is `hScope`: a `RecvScopeA` (`P3/Stage3RecvScopeA`) at the entry pre-state `(sb, τ)` of the
-dispatch, for each `(blocking, canReply)` of the call, guarded by the `JSyscallA` record there. Its declared scope
+dispatch, for each `(blocking, canReply)` of the call. It is **pinned to the reached state**, as `SysChargeA` is: guarded
+by the equations the front establishes (`fl4SyscallFaultIP` gives `τPC`, FL4's `budget_ok` from the post-write store
+returns `true` with `(sb, ab)`, `fl4BudgetOk τPC` returns `(true, τ)`) and by the `JSyscallA` record there; only the ghost
+lists `Q`, `Rl` float. (A scope over every related state would be false: E6/N2, E2/E5, handler endpoints, ...) Its declared scope
 limits (E1–E6, N1, N2, cap-fault handler endpoint, `ntfnSc = curSc`) are listed in that module.
 
 Named premises: those of `syscallFront_refinesA` / `kernelEntry_recGA` (`SysChargeA` [J], guarded `hGap` [P]/[S],
@@ -40,7 +43,11 @@ theorem syscallRecv_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
     (hc : call = .sysRecv ∨ call = .sysNBRecv ∨ call = .sysWait ∨ call = .sysNBWait)
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
+    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ (τPC : State Unit),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+      syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a = ok (true, sb, ab) →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       ∀ blocking canReply, DispatchRecvAtA call blocking canReply →
@@ -50,10 +57,10 @@ theorem syscallRecv_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
         (kOpA (.syscall number rep call)) σ r ⦄ := by
   refine syscallFront_refinesA (Fin := fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m)
     hPl Env number rep call hnum I hCharge ?_ (fun _ _ _ R => R)
-  intro Q Rl sb ab τ Jr Cn
+  intro Q Rl sb ab τ τPC hpc eb e1 Jr Cn
   have h := Jr.recvBodyScopeA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu
     (invoke := fl4HandleInvocationR (Z := Unit) rep) (pending := maybeHandleInterrupt true) call hc
-    (hScope Q Rl sb ab τ Jr Cn)
+    (hScope Q Rl sb ab τ τPC hpc eb e1 Jr Cn)
   rw [recvSettle_eqA (preemptionPath_agreeA hlimit hag Env.hmax hconv v2) rep call hc] at h
   refine WP.spec_mono h ?_
   rintro r ⟨τ2, mem, R, -⟩
@@ -72,7 +79,11 @@ theorem kernelEntryRecv_recGA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
     (run : kRuns st s (.syscall number rep call))
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
+    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ (τPC : State Unit),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+      syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a = ok (true, sb, ab) →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       ∀ blocking canReply, DispatchRecvAtA call blocking canReply →
