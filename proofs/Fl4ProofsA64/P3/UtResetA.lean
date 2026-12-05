@@ -204,6 +204,42 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   exact ⟨J2, Y1, Cl, hslots, dropThA_someA.2 ⟨qcK, hth⟩, ⟨hx, xK⟩, hheap, hlink, horig, hz, hsp, hzn,
     utSysPlace_recA J Dp P hcap he zb C.heapB C.slotsB⟩
 
+/-- `set_cap` keeps the spec machine state. -/
+theorem ut_setCap_msA {cap : Cap} {sl : CslotPtr} {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (setCap (Z := Unit) cap sl σ).1) : r.2.machineState = σ.machineState := by
+  obtain ⟨oref, cref⟩ := sl
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  obtain ⟨e1, -⟩ := getObject_mem hx
+  obtain ⟨obj, σ1⟩ := x
+  simp only at e1 hr
+  subst e1
+  have key : ∀ o : KernelObject, r ∈ ((Pure.pure o >>= fun o' => setObject (Z := Unit) oref o') σ1).1 →
+      r.2.machineState = σ1.machineState := by
+    intro o h
+    obtain ⟨y, hy, h⟩ := mem_bindA.1 h
+    obtain rfl : y = (o, σ1) := hy
+    obtain ⟨o0, -, hr2⟩ := setObject_mem h
+    rw [hr2]
+  have kfail : ∀ f : KernelObject → NonDet (State Unit) Unit, r ∈ ((NonDet.fail >>= f) σ1).1 → False := by
+    intro f h
+    obtain ⟨y, hy, -⟩ := mem_bindA.1 h
+    exact absurd hy (Set.notMem_empty _)
+  cases obj with
+  | cnode sz cn =>
+    simp only at hr
+    split_ifs at hr
+    · exact key _ hr
+    · exact (kfail _ hr).elim
+  | tcb t =>
+    simp only at hr
+    split_ifs at hr <;>
+      first
+      | exact (kfail _ hr).elim
+      | exact key _ hr
+  | _ =>
+    try simp only at hr
+    exact (kfail _ hr).elim
+
 set_option maxHeartbeats 1000000 in
 /-- **A used RAM untyped below the chunk size** (module docstring). -/
 theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
@@ -267,7 +303,7 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
     exact hsm
   have hkeep : UtKeepCurA σ σ2 := by
     have hm : σ2.machineState = (utDelStA (specPtr p) sb.val σ).machineState := ut_setCap_msA hsc
-    exact UtKeepCurA.ofDelStep (pu := specPtr p) (sz := sb.val) hstep (by rw [hm]; rfl) J3.sinv.curTcb J3.sinv.curSc
+    exact UtKeepCurA.ofDelStep (pu := specPtr p) (sz := sb.val) hstep (by rw [hm]; exact utDelStA_lastA _ _ σ) J3.sinv.curTcb J3.sinv.curSc
   refine ⟨s2, σ2, ut_reset_smallA ar hcx hfi0 hsbchunk hlen hset, ?_, J3, Y3, hc2, hkeep⟩
   -- the spec
   have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
@@ -302,42 +338,6 @@ theorem ut_setCap_ksbA {s1 s2 : S} {x p sb off : U64} {d : Bool} (hw : CapRt.Enc
   obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hw
   have e : s2 = L.wr (L.wr s1 x w0) (wa x 8#u64) w1 := okinj (h.symm.trans (set_cap_eq hen))
   rw [e, L.ksb_wr, L.ksb_wr]
-
-/-- `set_cap` keeps the spec machine state. -/
-theorem ut_setCap_msA {cap : Cap} {sl : CslotPtr} {σ : State Unit} {r : Unit × State Unit}
-    (hr : r ∈ (setCap (Z := Unit) cap sl σ).1) : r.2.machineState = σ.machineState := by
-  obtain ⟨oref, cref⟩ := sl
-  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
-  obtain ⟨e1, -⟩ := getObject_mem hx
-  obtain ⟨obj, σ1⟩ := x
-  simp only at e1 hr
-  subst e1
-  have key : ∀ o : KernelObject, r ∈ ((Pure.pure o >>= fun o' => setObject (Z := Unit) oref o') σ1).1 →
-      r.2.machineState = σ1.machineState := by
-    intro o h
-    obtain ⟨y, hy, h⟩ := mem_bindA.1 h
-    obtain rfl : y = (o, σ1) := hy
-    obtain ⟨o0, -, hr2⟩ := setObject_mem h
-    rw [hr2]
-  have kfail : ∀ f : KernelObject → NonDet (State Unit) Unit, r ∈ ((NonDet.fail >>= f) σ1).1 → False := by
-    intro f h
-    obtain ⟨y, hy, -⟩ := mem_bindA.1 h
-    exact absurd hy (Set.notMem_empty _)
-  cases obj with
-  | cnode sz cn =>
-    simp only at hr
-    split_ifs at hr
-    · exact key _ hr
-    · exact (kfail _ hr).elim
-  | tcb t =>
-    simp only at hr
-    split_ifs at hr <;>
-      first
-      | exact (kfail _ hr).elim
-      | exact key _ hr
-  | _ =>
-    try simp only at hr
-    exact (kfail _ hr).elim
 
 theorem utDelSt_actA (σ : State Unit) (pu : Fl4SpecA64.Word) (sz : Nat) :
     (utDelStA pu sz σ).schedulerAction = σ.schedulerAction := rfl

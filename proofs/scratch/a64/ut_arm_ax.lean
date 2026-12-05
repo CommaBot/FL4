@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.Stage3InvSpecL1TopA
 import Fl4ProofsA64.P3.UtDecExA
+import Fl4ProofsA64.P3.UtRtResetNpA
 import Fl4ProofsA64.P3.McGrowUtA
 #print axioms Fl4ProofsA64.P3.utSlotOk_setCapA
 #print axioms Fl4ProofsA64.P3.utCreateCap_exA
@@ -36,3 +37,10 @@ import Fl4ProofsA64.P3.McGrowUtA
 #print axioms Fl4ProofsA64.P3.dropMA_growA
 #print axioms Fl4ProofsA64.P3.A64RelS3fx.epilogueA
 #print axioms Fl4ProofsA64.P3.Sched.KExitA.ofAt
+#print axioms Fl4ProofsA64.P3.utReset_noErrA
+#print axioms Fl4ProofsA64.P3.UtKeepCurA.ofDelStep
+#print axioms Fl4ProofsA64.P3.UtKeepCurA.trans
+#print axioms Fl4ProofsA64.P3.utRetype_resetNpA
+#print axioms Fl4ProofsA64.P3.utRt_newPlaceGenA
+#print axioms Fl4ProofsA64.P3.Sched.BodyOKA.ofUtKeepCurA
+#print axioms Fl4ProofsA64.P3.JSyscallA.untypedRetypeRstA

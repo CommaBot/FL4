@@ -40,6 +40,9 @@ theorem UtKeepCurA.trans {σ1 σ2 σ3 : State Unit} (h1 : UtKeepCurA σ1 σ2) (h
     have h' := h2.sc y k (by rw [h1.glob.csc]; exact h1.sc y k h)
     rwa [h1.glob.csc] at h'
 
+theorem utDelStA_lastA (pu : Fl4SpecA64.Word) (sz : Nat) (σ : State Unit) :
+    (utDelStA pu sz σ).machineState.lastMachineTime = σ.machineState.lastMachineTime := rfl
+
 /-- **`delete_objects` of a region and CNode writes keep the current thread and SC** (module docstring). -/
 theorem UtKeepCurA.ofDelStep {σ σ3 : State Unit} {pu : Fl4SpecA64.Word} {sz : Nat}
     (hS : UtCnStepA (utDelStA pu sz σ) σ3)

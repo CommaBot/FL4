@@ -86,10 +86,14 @@ theorem utReset_noErrA {sl : CslotPtr} {σ σ3 : State Unit} {pu : Word} {sz fi 
     subst hc2
     rcases mem_bindE_err_invA h2 with h3 | ⟨a1, τ1, h3, h4⟩
     · exact NoErrA.returnOk _ _ _ () h3
-    · obtain ⟨rfl, rfl⟩ := mem_returnOk_invA h3
+    · obtain ⟨e1, e2⟩ := mem_returnOk_invA h3
+      subst e1
+      subst e2
       rcases mem_bindE_err_invA h4 with h5 | ⟨a2, τ2, h5, h6⟩
       · exact NoErrA.returnOk _ _ _ () h5
-      · obtain ⟨rfl, rfl⟩ := mem_returnOk_invA h5
+      · obtain ⟨e1, e2⟩ := mem_returnOk_invA h5
+      subst e1
+      subst e2
         by_cases hf : fi = 0
         · rw [ite_eq_left (show freeIndexOf (.untypedCap false pu sz fi) = 0 from hf)] at h6
           exact NoErrA.returnOk _ _ _ () h6
@@ -99,7 +103,9 @@ theorem utReset_noErrA {sl : CslotPtr} {σ σ3 : State Unit} {pu : Word} {sz fi 
           · exact NoErrA.liftE _ _ _ () h7
           · rcases mem_bindE_err_invA h8 with h9 | ⟨a4, τ4, h9, h10⟩
             · exact NoErrA.returnOk _ _ _ () h9
-            · obtain ⟨rfl, rfl⟩ := mem_returnOk_invA h9
+            · obtain ⟨e1, e2⟩ := mem_returnOk_invA h9
+              subst e1
+              subst e2
               rcases mem_bindE_err_invA h10 with h11 | ⟨a5, τ5, h11, h12⟩
               · rw [ite_eq_left (show isDeviceUntypedCap (.untypedCap false pu sz fi) = true ∨ sz < resetChunkBits
                   from Or.inr hs)] at h11
