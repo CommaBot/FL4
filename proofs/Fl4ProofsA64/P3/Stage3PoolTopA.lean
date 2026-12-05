@@ -17,6 +17,7 @@ import Fl4ProofsA64.P3.Stage3PoolRecA
 import Fl4ProofsA64.P3.Stage3PoolSysEndA
 import Fl4ProofsA64.P3.UtAsmAllA
 import Fl4ProofsA64.P3.Stage3RestartA
+import Fl4ProofsA64.P3.Stage3BodyKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -143,6 +144,29 @@ theorem poolIpcHeapCovA {Hd : Heap} {frame : U64} {N E Rp : Set U64} (h : IpcHea
   refine ⟨fun p hp => h.ntfn p ?_, fun p hp => h.ep p ?_, fun p hp => h.reply p ?_⟩ <;>
     rcases Heap.add_eq_some.1 ‹_› with ⟨-, e⟩ | ⟨-, e⟩ <;> first | exact e | cases e
 
+/-- **The spec step keeps the scheduler globals** (`BodyKeepA`), from the step's facts and the last machine time. -/
+theorem poolBodyKeepA {S : Type} {st : machine.Store S} [L : LawfulStore st] {Z : XSetsA} {H : Heap}
+    {OS : Set U64} {s s' : S} {m : McState} {n : Nat} {x v frame fi i : U64} {D : Set ObjRef}
+    {σu σ' : State Unit}
+    (P : PoolStepA st Z H OS s s' (detype D σu) σ' m n x v frame fi i)
+    (hl : σ'.machineState.lastMachineTime = σu.machineState.lastMachineTime) : BodyKeepA σu σ' := by
+  have g := P.glob
+  have det : ∀ p w, (detype D σu).kheap p = some w → σu.kheap p = some w := fun p w h => by
+    by_cases hp : p ∈ D
+    · change (if p ∈ D then none else σu.kheap p) = some w at h
+      rw [if_pos hp] at h; cases h
+    · change (if p ∈ D then none else σu.kheap p) = some w at h
+      rw [if_neg hp] at h; exact h
+  refine ⟨g.act, g.time, hl, g.cur, g.csc, g.cons, g.rls, fun p y k h => ?_, fun p x' h => ?_⟩
+  · have ne : p ≠ specPtr frame := fun e => by rw [e, P.pool] at h; cases h
+    rcases P.kh p ne with e | ⟨r, cs, cs', h1, h2, -⟩
+    · exact det p _ (e.symm.trans h)
+    · rw [h2] at h; cases h
+  · have ne : p ≠ specPtr frame := fun e => by rw [e, P.pool] at h; cases h
+    rcases P.kh p ne with e | ⟨r, cs, cs', h1, h2, -⟩
+    · exact ⟨x', det p _ (e.symm.trans h), rfl⟩
+    · rw [h2] at h; cases h
+
 end helpers
 
 section end_facts
@@ -195,9 +219,11 @@ theorem poolRecordA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp Tb : Set U64} {Lv :
     (hR : ∀ p ∈ utDA frame 12, σ1.kheap p = none) (hdr : dest.2.length ≠ 0)
     (End : PoolEndA st ar nA Z (dropZA (utDA frame 12) Z) Zn H0 (dropHA (utDA frame 12) H0) OS0
       (dropSetA (utDA frame 12) OS0) Pp Tb Lv ia ie s s1 s5 σ0 σ' m m' frame i) :
-    ∃ Ac', JStage3A st AR Zn (PoolH (dropHA (utDA frame 12) H0) frame 12) (dropSetA (utDA frame 12) OS0)
+    (∃ Ac', JStage3A st AR Zn (PoolH (dropHA (utDA frame 12) H0) frame 12) (dropSetA (utDA frame 12) OS0)
       (utUserA (PoolH (dropHA (utDA frame 12) H0) frame 12) U) Ac' (insert frame Pp) Tb Lv ia ie N E Rp Bf stack κ n
-      (J5A st) (J7A st (J7R2A st ar nA)) s5 a σ' m' := by
+      (J5A st) (J7A st (J7R2A st ar nA)) s5 a σ' m') ∧
+    PoolStepA st (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H0) (dropSetA (utDA frame 12) OS0) s1 s5 σ1 σ' m' n
+      (cslotAddrA parent) (cslotAddrA dest) frame fi i := by
   obtain ⟨G', hG⟩ : ∃ G', G' = Zn.G := ⟨_, rfl⟩
   have eZn : Zn = { dropZA (utDA frame 12) Z with Pp := insert frame (dropZA (utDA frame 12) Z).Pp, G := G' } := by
     rw [hG]; exact C.zn
@@ -250,7 +276,7 @@ theorem poolRecordA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp Tb : Set U64} {Lv :
     End.hHE rfl ksb5 (by rcases hks with g | g <;> omega) Jd.sys.ent.ksw End.hsys End.hsym End.hblk End.hpo
     (AtOff.v i) (by rw [poolAtOffA C.hi]; exact C.hfree) (by rw [ksb5, poolAtOffA C.hi]; exact C.expo.tab) hfz
     End.hother (poolZeroWordsA C.expo.pool) End.vsz End.core End.j5
-  refine ⟨Ac', ?_⟩
+  refine ⟨⟨Ac', ?_⟩, P⟩
   exact
     { sys := SO.sys
       j := C.jat
@@ -373,6 +399,10 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
     (hCp : ∃ pp, parent.1 = specPtr pp ∧ Z.th pp = some (.cnode parent.2.length))
     (hCd : ∃ pd, dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length))
     (hdr : dest.2.length ≠ 0)
+    (hlast : ∀ (σ1 σ' : State Unit) (rv : List Data),
+      (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
+        (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 →
+      σ'.machineState.lastMachineTime = σ1.machineState.lastMachineTime)
     (Fin : ∀ (s5 : S) (σ1 σ' : State Unit) (Zn : XSetsA),
       PoolCtxA st AR (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) s s5 a σ1 σ' Zn m
         (dropMA (utDA frame 12) m) parent dest frame fi i base →
@@ -394,8 +424,10 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
       let s5 ← vspace.set_asid_table st s4 i frame
       ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a)) ⦃ res =>
         ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+        (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ σ1 = stUpdA σ σ.curThread x .restart) ∧
         ∃ σ' rv, (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
             (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 ∧
+          BodyKeepA σ1 σ' ∧
           ∃ (Zn : XSetsA) (Ac' : Set U64), res = (.Ok (), res.2.1, a) ∧
             Zn = { dropZA (utDA frame 12) Z with Pp := insert frame (dropZA (utDA frame 12) Z).Pp, G := Zn.G } ∧
             TreeA st (dropSetA (utDA frame 12) OS) Zn.G.chains Zn.G.par res.2.1 ∧
@@ -438,8 +470,9 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
     change (if p ∈ utDA frame 12 then none else σ1.kheap p) = none
     rw [if_pos hp]
   rw [← eσ1] at J1
-  obtain ⟨Ac', hrec⟩ := poolRecordA C Jd J1 J.j7 rfl hOS1 hR hdr (Fin _ _ _ _ C (hres.trans (congrArg ok hr)))
-  exact ⟨σ1, hst, σ', rv, hrun, Zn, Ac', hr, hZn, hTree, hrec⟩
+  obtain ⟨⟨Ac', hrec⟩, hP⟩ := poolRecordA C Jd J1 J.j7 rfl hOS1 hR hdr (Fin _ _ _ _ C (hres.trans (congrArg ok hr)))
+  refine ⟨σ1, hst, ⟨x, hkx, eσ⟩, σ', rv, hrun, ?_, Zn, Ac', hr, hZn, hTree, hrec⟩
+  exact poolBodyKeepA hP (hlast σ1 σ' rv hrun)
 end top
 
 end
