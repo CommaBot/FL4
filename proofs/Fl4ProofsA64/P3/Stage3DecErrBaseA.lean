@@ -20,6 +20,38 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 Fl4Pro
 
 noncomputable section
 
+/-! ## F-E (Stage 4 `vsx`): the decode-site facts of the VSpace arms, at the slots of the record
+
+`DecErrSpecPA.archVs` / `.pageTable` and the `Err` tops used to take these facts as `∀ cap lbl …` (any cap value, any
+address): unsatisfiable (`UnmPtA` of every `ptr`). They are facts about the caps *held in the record's slots*, and the
+fresh-table fact only about an **unmapped** cap (a mapped table is in `Z.S1`). -/
+
+section feSites
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
+
+/-- **[J] Fresh-table facts of an unmapped page-table cap in a slot** (`ARMPageTableMap`'s decode site). -/
+def PtMapSiteA (Z : XSetsA) (H : Heap) (OS : Set U64) (σ : Fl4SpecA64.State Unit) (s : S) : Prop :=
+  ∀ u ∈ OS, ∀ (ptr asid va : U64), capA st s u = .PageTable ptr false asid va →
+    UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y
+
+/-- **[J] Placement of a frame cap in a slot** (`ARMPageMap`'s decode site). -/
+def FrMapSiteA (OS : Set U64) (s : S) : Prop :=
+  ∀ u ∈ OS, ∀ (fp : U64) (sz : capability.FrameSize) (rt : U64) (dev mp e : Bool) (asid va : U64),
+    capA st s u = .Frame fp sz rt dev mp e asid va → FrPlA sz fp mp asid
+
+/-- **[J] Alignment and chain ownership of a large RAM frame cap in a slot** (`ARMPageDeriveSubframe`'s decode
+site). -/
+def FrSubSiteA (Z : XSetsA) (OS : Set U64) (s : S) : Prop :=
+  ∀ (cte : CslotPtr), cslotAddrA cte ∈ OS → ∀ (fp : U64) (sz : capability.FrameSize) (rt : U64) (dev mp e : Bool)
+    (asid va : U64), capA st s (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va →
+    sz = capability.FrameSize.Large → dev = false →
+    (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
+    ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
+      OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
+      isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch
+
+end feSites
+
 /-- The Untyped caps. -/
 def UtCapA : capability.Cap → Prop
   | .Untyped .. => True
