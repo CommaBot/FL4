@@ -100,7 +100,8 @@ theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (h
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
         (dropSetA (utDA p sb.val) Rq) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s a σ (dropMA (utDA p sb.val) m) →
-      ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+      SActA σ → (∀ u, σ.schedulerAction ≠ .switchThread u) →
+      ∀ b, VsR (L.ksb s) (utVsPtA st (dropSetA (utDA p sb.val) Pp) Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
