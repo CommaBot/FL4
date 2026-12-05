@@ -12,7 +12,7 @@ creates a TCB (needs the `∃ m'` relation), and a device Untyped. `UntypedRetyp
 `ErrScopeA`.
 
 Named premises: [P] `ArchTotal`, `ArchPlat`, `A64FrameMasks`, `hvi`/`hvirt` (the virtualization word), `hfan`, `hVP`,
-`hKt`/`hK0`; [S] `hnew` and `hnt1`; [J] `JSyscallA`.
+`hKt`/`hK0`; [S] `hnt1`; [J] `JSyscallA`.
 -/
 import Fl4ProofsA64.P3.Stage3UtArmA
 open Aeneas Aeneas.Std Result
@@ -47,10 +47,6 @@ inductive UtScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar
       (inv : Fl4SpecA64.UntypedInvocation)
       (hdecS : (Fl4SpecA64.fl4DecodeUntypedInvocationVirt (Z := Unit) slbl (args.map UScalar.bv) sl
         (absCapA (.Untyped p sb fi false)) (exs.map Prod.fst)).run σ = ({(.ok inv, σ)}, False))
-      (hnew : ∀ aligned nt us dest off win : U64,
-        UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win →
-        PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-          ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
       (hnt1 : ∀ aligned nt us dest off win : U64,
         UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win → nt.val ≠ 1)
       (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) (k : U64 → U64)
@@ -78,9 +74,9 @@ theorem UtScopeA.soundOk (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | retype slot p sb fi extra lbl length buf blk call don hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan slbl hlbl
-      args hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP k hKt hK0 hpin =>
+      args hlen hargs exs hex hchild inv hdecS hnt1 hVP k hKt hK0 hpin =>
     exact JSyscallA.untypedRetypeA hA hPl J hfm hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan lbl slbl hlbl len
-      buf args hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP hKt hK0
+      buf args hlen hargs exs hex hchild inv hdecS hnt1 hVP hKt hK0
 
 /-- **The Untyped group is sound.** -/
 theorem UtScopeA.sound (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
@@ -107,7 +103,7 @@ theorem UtScopeA.invSpecA
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   cases h with
   | retype slot p sb fi extra lbl length buf blk call don hslot hcov hext hslc sl' hsl hsrc vi hvi hvirt hfan slbl hlbl
-      args' hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP k hKt hK0 hpin =>
+      args' hlen hargs exs hex hchild inv hdecS hnt1 hVP k hKt hK0 hpin =>
     obtain ⟨xT, hk, hperf⟩ := hOut
     refine InvSpecA.ofPin hP hpin F cptr (hst xT hk) ?_
     have e : Fl4SpecA64.fl4PerformInvocation (Z := Unit) blk call don (.invokeUntyped inv) =

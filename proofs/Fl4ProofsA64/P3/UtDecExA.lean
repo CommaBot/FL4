@@ -61,10 +61,6 @@ theorem utDecode_recNoResetExA (hA : P0.ArchTotal ar)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (hchild : ∃ x, σ.cdt x = some sl)
-    (hnew : ∀ aligned nt us dest off win : U64,
-      UtArgs st s ex (cslotAddrA sl) p sb fi false false aligned nt us dest off win →
-      PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-        ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     -- the arch facts of the creation
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
@@ -84,7 +80,7 @@ theorem utDecode_recNoResetExA (hA : P0.ArchTotal ar)
                 OS'' = OS ∪ NewSl false nt usF aligned win ∧
                 m'' = utRtMA m (UtOfTyA 1 nt usF aligned win.val)) res ⦄ := by
   refine WP.spec_mono (utDecode_recNoResetA hA J ex sl hsrc D P hcapF RS hfm vi hvi hvirt hfan lbl slbl hlbl length buf
-    args hlen hargs exs hex hchild hnew hVP hKt hK0) fun res h => h.monoQ fun inv g => ?_
+    args hlen hargs exs hex hchild hVP hKt hK0) fun res h => h.monoQ fun inv g => ?_
   obtain ⟨base, retypeBase, t, us, slots, rfl, hok, xT, hkT, aligned, nt, usF, dest, off, win, hU, ⟨r, hr⟩, K⟩ := g
   obtain ⟨vm, -, H'', Z'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩ := K r hr
   obtain ⟨⟨⟩, σ1⟩ := r

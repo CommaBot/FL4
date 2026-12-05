@@ -13,8 +13,7 @@ child exists so no reset, no TCB created).
 The decode-site facts (`DecPre`, `SysPlace`, `RsSiteA`) come from the record as in `DecErrSpecPA.untyped`.
 
 Named premises: [P] `ArchTotal`, `ArchPlat`, `A64FrameMasks`, the virtualization word (`hvi`/`hvirt`), `retypeFanOutLimit = 256`
-(`hfan`), the platform's VCPU registers `hVP` and the kernel TTBR1 constants `hKt` / `hK0`; [S] `hnew` (the new typed heap is
-placed and no new range wraps) and `hnt1` (no TCB is created). Case hypotheses: the cap, the label and the arguments.
+(`hfan`), the platform's VCPU registers `hVP` and the kernel TTBR1 constants `hKt` / `hK0`; [S] `hnt1` (no TCB is created; the placement of the grown heap is `utRt_newPlaceA`, proved). Case hypotheses: the cap, the label and the arguments.
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.UtDecRecA
@@ -96,10 +95,6 @@ theorem JSyscallA.untypedRetypeA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (h
     (inv : UntypedInvocation)
     (hdecS : (fl4DecodeUntypedInvocationVirt (Z := Unit) slbl (args.map UScalar.bv) sl
       (absCapA (.Untyped p sb fi false)) (exs.map Prod.fst)).run σ = ({(.ok inv, σ)}, False))
-    (hnew : ∀ aligned nt us dest off win : U64,
-      UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win →
-      PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-        ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     (hnt1 : ∀ aligned nt us dest off win : U64,
       UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win → nt.val ≠ 1)
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
@@ -119,7 +114,7 @@ theorem JSyscallA.untypedRetypeA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (h
   have P := J.toJStage3A.sysPlace hext hslot hcov
   have RS := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
   have K := utDecode_recNoResetA hA J.toJStage3A extra sl hsrc D P hcapF RS hfm vi hvi hvirt hfan lbl slbl hlbl
-    length buf args hlen hargs exs hex hchild hnew hVP hKt hK0
+    length buf args hlen hargs exs hex hchild hVP hKt hK0
   obtain ⟨⟨r1, s1, a1⟩, hdec, hpost⟩ := spec_existsA K
   have hdc : syscall.decode_invocation st ar s a lbl length (cslotAddrA sl) (capA st s (cslotAddrA sl)) blk call don fp
       buf extra = untyped.decode st ar s a lbl length (cslotAddrA sl) (.Untyped p sb fi false) buf extra := by

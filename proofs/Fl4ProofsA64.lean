@@ -1952,6 +1952,7 @@ import Fl4ProofsA64.P3.UtRtRecA
 import Fl4ProofsA64.P3.UtRtExA
 import Fl4ProofsA64.P3.UtRtLastA
 import Fl4ProofsA64.P3.UtKeepA
+import Fl4ProofsA64.P3.UtRtNewPlaceA
 import Fl4ProofsA64.P3.Stage3UtArmA
 import Fl4ProofsA64.P3.UtRtRecTopA
 import Fl4ProofsA64.P1.S1aRtTopK

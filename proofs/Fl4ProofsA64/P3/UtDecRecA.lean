@@ -16,6 +16,7 @@ import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P3.UtFullJ7A
 import Fl4ProofsA64.P3.UtRtTopA
 import Fl4ProofsA64.P3.UtRtRecTopA
+import Fl4ProofsA64.P3.UtRtNewPlaceA
 import Fl4ProofsA64.P1.S1aRtTopK
 
 open Aeneas Aeneas.Std Result
@@ -132,10 +133,6 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (hchild : ∃ x, σ.cdt x = some sl)
-    (hnew : ∀ aligned nt us dest off win : U64,
-      UtArgs st s ex (cslotAddrA sl) p sb fi false false aligned nt us dest off win →
-      PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-        ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     -- the arch facts of the creation
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
@@ -210,7 +207,6 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     unfold revA at h0 ⊢
     rw [e24]; exact h0
   have hc2 : capA st s2 (cslotAddrA sl) = .Untyped p sb fi false := by rw [hOS1.capA hsO]; exact hcap
-  obtain ⟨hP', hno⟩ := hnew aligned nt us dest off win hU
   have hb0 : 0 < aligned.val := by
     have hp0 : 0 < p.val := J.sys.sysl.ly.ut0 _ hsO p sb fi hcap
     have g := (CrtA.of_args R hU).pa
@@ -236,6 +232,8 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     rw [g]
     exact Nat.mul_mod_left _ _
   have hpf : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := le_trans h2 CA.pf
+  obtain ⟨hP', hno⟩ := utRt_newPlaceA J.toJStage3A hsO hcap
+    (utWinZ_decA C.hn X.size.1 C.hz hpf hal2) h1 h2 C.hn X.size.1 hb0
   have hks : L.ksb s2 = L.ksb s := L.ksb_wr _ _ _
   have sA : Aligned (stA (L.curW s)) := by
     rw [stA_eq]; exact field_aligned (J.sq.tcbs _ J.sq.curT) (by simp) (by simp)

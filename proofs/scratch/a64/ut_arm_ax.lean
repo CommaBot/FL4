@@ -27,3 +27,5 @@ import Fl4ProofsA64.P3.UtDecExA
 #print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
 #print axioms Fl4ProofsA64.P3.DispScope4A.invSpecA
 #print axioms Fl4ProofsA64.P3.DispScopeA.invSpecA
+#print axioms Fl4ProofsA64.P3.utRt_newPlaceA
+#print axioms Fl4ProofsA64.P3.spNoOvA_winA
