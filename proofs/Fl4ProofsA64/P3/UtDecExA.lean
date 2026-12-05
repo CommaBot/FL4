@@ -86,7 +86,7 @@ theorem utDecode_recNoResetExA (hA : P0.ArchTotal ar)
   refine WP.spec_mono (utDecode_recNoResetA hA J ex sl hsrc D P hcapF RS hfm vi hvi hvirt hfan lbl slbl hlbl length buf
     args hlen hargs exs hex hchild hnew hVP hKt hK0) fun res h => h.monoQ fun inv g => ?_
   obtain ⟨base, retypeBase, t, us, slots, rfl, hok, xT, hkT, aligned, nt, usF, dest, off, win, hU, ⟨r, hr⟩, K⟩ := g
-  obtain ⟨vm, H'', Z'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩ := K r hr
+  obtain ⟨vm, -, H'', Z'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩ := K r hr
   obtain ⟨⟨⟩, σ1⟩ := r
   exact ⟨hok, xT, hkT, _, vm _ _ _ _ _ (utInvoke_noReset_memA hr), aligned, nt, usF, dest, off, win, hU, H'', Z'',
     OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩

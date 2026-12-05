@@ -102,6 +102,7 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
               win.val →
               J7A st (J7R2A st ar nA) Z'' H'' (OS ∪ NewSl false nt us aligned win) res.2.1 σ'' m'') →
           UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
+          UtKeepA σ2 (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) ∧
           ∃ Ac', JStage3A st AR (utRecZA Z (cslotAddrA sl) nt us aligned dest off win) H''
             (OS ∪ NewSl false nt us aligned win) (utUserA H'' U) Ac' Pp (Tb ∪ UtSchedNewA nt us aligned win.val) Lv
             ia ie (N ∪ UtOfTyA 3 nt us aligned win.val) (Ep ∪ UtOfTyA 2 nt us aligned win.val)

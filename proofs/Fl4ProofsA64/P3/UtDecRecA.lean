@@ -150,7 +150,8 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
               UtArgs st s ex (cslotAddrA sl) p sb fi false false aligned nt usF dest off win ∧
               (∃ r, r ∈ (utRtBodyA sl base retypeBase t us slots false (stUpdA σ σ.curThread xT .restart)).1) ∧
               ∀ r ∈ (utRtBodyA sl base retypeBase t us slots false (stUpdA σ σ.curThread xT .restart)).1,
-                UtInvVcA t retypeBase us slots r.2 ∧ ∃ (H'' : Heap) (Z'' : XSetsA) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
+                UtInvVcA t retypeBase us slots r.2 ∧
+                UtKeepA (stUpdA σ σ.curThread xT .restart) (utInvStA t retypeBase us slots r.2) ∧ ∃ (H'' : Heap) (Z'' : XSetsA) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
                     (stack'' : U64 → List U64) (κ'' : U64 → U64) (m'' : McState),
                   JStage3A st AR Z'' H'' OS'' U'' Ac' Pp'' Tb'' Lv ia ie N'' E'' Rp'' Bf stack'' κ'' n (J5A st)
                     (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 (utInvStA t retypeBase us slots r.2) m'' ∧
@@ -252,8 +253,8 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
       hkw noch RS.vs (fun b hb hne => mem_wr_ne' sA hb hne.symm)) hJ7) fun res g => ?_
   obtain ⟨⟨hok, ne, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
   refine ⟨_, _, _, _, _, rfl, hok, xT, hkT, aligned, nt, us, dest, off, win, hU, ne, fun r hr => ?_⟩
-  obtain ⟨vm, Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
-  exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl, rfl⟩
+  obtain ⟨vm, kp, Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
+  exact ⟨vm, kp, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl, rfl⟩
 
 end site2
 
