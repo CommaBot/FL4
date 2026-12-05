@@ -1702,6 +1702,7 @@ import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
 import Fl4ProofsA64.P3.Stage3TcbRegResumeA
 import Fl4ProofsA64.P3.Stage3TcbRegCopyRsA
 import Fl4ProofsA64.P3.Stage3TcbRegCopySelfA
+import Fl4ProofsA64.P3.Stage3TcbRegCopySuspA
 import Fl4ProofsA64.P3.Stage3TcbRegCopyA
 import Fl4ProofsA64.P3.Stage3TcbRegCopyArmA
 import Fl4ProofsA64.P3.Stage3TcbRegInvA

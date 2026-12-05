@@ -159,9 +159,9 @@ theorem JSyscallA.tcbCopyRegs_invSpecA
     (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok srcSlot))
     (hf : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
     (hsc : capA st s srcSlot = .Thread src)
-    (hres1 : flags &&& 1#u64 = 0#u64) {r2 : Bool} (hres2 : testBit flags.bv 1 = r2)
+    {r1 : Bool} (hres1 : testBit flags.bv 0 = r1) {r2 : Bool} (hres2 : testBit flags.bv 1 = r2)
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.copyRegisters (specPtr t) (specPtr src) false r2
+    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.copyRegisters (specPtr t) (specPtr src) r1 r2
       (testBit flags.bv 2) (testBit flags.bv 3) ArchDefaultExtraRegisters)).run σ1).1) (cptr : CapRef) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
@@ -171,13 +171,12 @@ theorem JSyscallA.tcbCopyRegs_invSpecA
   have hc2 : CapEqA (.Thread src) y1.1 := by rw [← hsc]; exact hrel.2
   have hy1 : y1.1 = .threadCap (specPtr src) := (show absCapA (.Thread src) = y1.1 from hc2).symm
   have hbits := tcbCopyRegisters_flagBitsA flags
-  have hb0 : testBit flags.bv 0 = false := by rw [← hbits.1]; simp [hres1]
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbCopyRegisters) := by
     rw [hlbl, fl4_abi.label.TCBCopyRegisters]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
   refine InvSpecA.ofTcbNil (i := .copyRegisters (specPtr t) (specPtr src) (testBit flags.bv 0) (testBit flags.bv 1)
     (testBit flags.bv 2) (testBit flags.bv 3) ArchDefaultExtraRegisters) ?_ hsp
-    (by cases blk <;> cases call <;> cases don <;> rfl) (by rw [hb0, hres2]; exact hperf)
+    (by cases blk <;> cases call <;> cases don <;> rfl) (by rw [hres1, hres2]; exact hperf)
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
   unfold decodeTcbInvocation

@@ -25,6 +25,37 @@ open Fl4Spec (NonDet)
 
 noncomputable section
 
+/-- The spec's CopyRegisters (no suspend, no restart) into the current thread: the transfer, then the reschedule. -/
+theorem copyRegsSelf_specA {σ1 σ3 : State Unit} {t src : ObjRef} {y : Tcb} {g : ArchTcb} {guest : Bool} {flags : U64}
+    (hy : σ1.kheap t = some (.tcb y)) (hcur : t = σ1.curThread)
+    (hg : decide (y.tcbArch.tcbVcpu ≠ none) = guest)
+    (hbits : (flags &&& 4#u64 != 0#u64) = testBit flags.bv 2 ∧ (flags &&& 8#u64 != 0#u64) = testBit flags.bv 3)
+    (hmem : ((), updKSc σ1 t (.tcb { y with tcbArch := g })) ∈ ((do
+        NonDet.when (flags &&& 4#u64 != 0#u64) (do
+          NonDet.mapMx (tcbCopyRegisterA t src guest) frameRegisters
+          let pc ← asUser t getRestartPC
+          asUser t (setNextPC pc))
+        NonDet.when (flags &&& 8#u64 != 0#u64) (NonDet.mapMx (tcbCopyRegisterA t src guest) gpRegisters)) σ1).1)
+    (hres : rescheduleRequired (Z := Unit) (updKSc σ1 t (.tcb { y with tcbArch := g })) = ({((), σ3)}, False)) :
+    (.ok [], σ3) ∈ ((fl4InvokeTcb (.copyRegisters t src false false (testBit flags.bv 2) (testBit flags.bv 3)
+      ArchDefaultExtraRegisters)).run σ1).1 := by
+  rw [hbits.1, hbits.2] at hmem
+  refine tcbCopyRegisters_specA (σSuspend := σ1) (σRestart := σ1)
+    (σTransfer := updKSc σ1 t (.tcb { y with tcbArch := g })) (guest := guest) ?_ ?_ ?_ hmem ?_
+  · unfold NonDet.when
+    rw [if_neg Bool.false_ne_true]
+    exact Set.mem_singleton _
+  · unfold NonDet.when
+    rw [if_neg Bool.false_ne_true]
+    exact Set.mem_singleton _
+  · rw [tcbCopyRegisters_guestA hy, hg]
+  · unfold NonDet.when
+    have hn : t = (updKSc σ1 t (.tcb { y with tcbArch := g })).curThread := hcur
+    rw [if_pos hn]
+    show ((), σ3) ∈ (rescheduleRequired (Z := Unit) _).1
+    rw [hres]
+    exact Set.mem_singleton _
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -157,27 +188,8 @@ theorem JSyscallA.copyRegsSelfA
   -- the spec
   have hbits' : (flags &&& 4#u64 != 0#u64) = testBit flags.bv 2 ∧ (flags &&& 8#u64 != 0#u64) = testBit flags.bv 3 :=
     ⟨hbits.2.2.1, hbits.2.2.2⟩
-  have hspec : (.ok [], σ3) ∈ ((fl4InvokeTcb (.copyRegisters (specPtr t) (specPtr src) false false
-      (testBit flags.bv 2) (testBit flags.bv 3) ArchDefaultExtraRegisters)).run σ1).1 := by
-    rw [← hbits'.1, ← hbits'.2]
-    refine tcbCopyRegisters_specA (σSuspend := σ1) (σRestart := σ1)
-      (σTransfer := updKSc σ1 (specPtr t) (.tcb { ({ xc with tcbState := .restart } : Tcb) with tcbArch := g }))
-      (guest := (L.mem s1 (tVcpuA t) != 0#u64)) ?_ ?_ ?_ hmem ?_
-    · unfold NonDet.when
-      rw [if_neg Bool.false_ne_true]
-      exact Set.mem_singleton _
-    · unfold NonDet.when
-      rw [if_neg Bool.false_ne_true]
-      exact Set.mem_singleton _
-    · rw [tcbCopyRegisters_guestA hy1, hg]
-    · unfold NonDet.when
-      have hn : specPtr t = (updKSc σ1 (specPtr t)
-          (.tcb { ({ xc with tcbState := .restart } : Tcb) with tcbArch := g })).curThread := by
-        rw [hts1]; exact hcur1.symm
-      rw [if_pos hn]
-      show ((), σ3) ∈ (rescheduleRequired (Z := Unit) _).1
-      rw [hresc]
-      exact Set.mem_singleton _
+  have hspec := copyRegsSelf_specA (σ1 := σ1) (σ3 := σ3) (t := specPtr t) (src := specPtr src) hy1
+    (by rw [hts1]; exact hcur1.symm) (guest := (L.mem s1 (tVcpuA t) != 0#u64)) hg hbits' hmem hresc
   -- the end of the body
   have ne : σ.curSc ≠ σ.curThread := fun e => by
     obtain ⟨y0, j, h0⟩ := J.curInv.sc
@@ -188,7 +200,7 @@ theorem JSyscallA.copyRegsSelfA
     simp [updKSc, Function.update_of_ne hne2]
   refine ⟨xc, σ1, σ3, s3, hkc, rfl, hsp, hspec, hdec, Z.Q, Z.R, J3, ?_⟩
   refine Sched.BodyEndA.ofRestartSw J hkc (swa_of_choose (by rw [eσ3])) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl)
-    (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) J.curInv.notRel
+    (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; rfl) (by rw [eσ3]; exact J.curInv.notRel)
     (fun y' k h => ⟨y', by rw [← e1]; exact h, rfl, rfl, rfl⟩) (fun h => by rw [eσ3] at h; cases h)
 
 end
