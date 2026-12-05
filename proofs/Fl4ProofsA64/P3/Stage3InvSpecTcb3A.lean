@@ -12,6 +12,7 @@ import Fl4ProofsA64.P3.Stage3InvSpecTcb2A
 import Fl4ProofsA64.P3.TcbInvokeTimeoutA
 import Fl4ProofsA64.P3.TcbInvokeSchedSelectA
 import Fl4ProofsA64.P3.ScBindTopA
+import Fl4ProofsA64.P3.Stage3TcbBufStepsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -239,6 +240,130 @@ theorem JSyscallA.tcbSetTimeoutNonNull_invSpecA
     simp only [hl1, NonDetE.whenE, ↓reduceIte, NonDetE.returnOk, ndE_pure_bindA, List.getElem?_cons_zero]
     rw [run_bind_okA (show (checkHandlerEp (Z := Unit) 1 (Fl4SpecA64.the (some y0))).run σ = ({(.ok y0, σ)}, False)
       from hck)]
+    rfl
+
+theorem nonDetE_assocBufA {σ ε α β γ : Type}
+    (m : Fl4Spec.NonDetE σ ε α) (f : α → Fl4Spec.NonDetE σ ε β) (g : β → Fl4Spec.NonDetE σ ε γ) :
+    ((m >>= f) >>= g) = (m >>= fun a => f a >>= g) := by
+  funext s
+  change ((m >>= f) >>= g).run s = (m >>= fun a => f a >>= g).run s
+  simp only [ExceptT.run, Bind.bind, ExceptT.bind, ExceptT.mk, Fl4Spec.NonDet.bind, Fl4Spec.NonDet.pure]
+  apply Prod.ext
+  · ext ⟨r, s'⟩; constructor
+    · rintro ⟨⟨b, s1⟩, ⟨⟨a, s0⟩, ha, hb⟩, hg⟩
+      cases a with
+      | error e =>
+        simp only [Prod.mk.injEq] at hb
+        rcases hb with ⟨rfl, rfl⟩
+        exact ⟨(.error e, s1), ha, hg⟩
+      | ok x => exact ⟨(.ok x, s0), ha, ⟨(b, s1), hb, hg⟩⟩
+    · rintro ⟨⟨a, s0⟩, ha, hfg⟩
+      cases a with
+      | error e => exact ⟨(.error e, s0), ⟨(.error e, s0), ha, Set.mem_singleton _⟩, hfg⟩
+      | ok x =>
+        rcases hfg with ⟨⟨b, s1⟩, hb, hg⟩
+        exact ⟨(b, s1), ⟨(.ok x, s0), ha, hb⟩, hg⟩
+  · apply propext; constructor
+    · rintro ((hm | ⟨⟨a, s0⟩, ha, hf⟩) | ⟨⟨b, s1⟩, ⟨⟨a, s0⟩, ha, hb⟩, hg⟩)
+      · exact Or.inl hm
+      · cases a with
+        | error e => exact False.elim hf
+        | ok x => exact Or.inr ⟨(.ok x, s0), ha, Or.inl hf⟩
+      · cases a with
+        | error e =>
+          simp only [Set.mem_singleton_iff, Prod.mk.injEq] at hb
+          rcases hb with ⟨rfl, rfl⟩
+          exact False.elim hg
+        | ok x => exact Or.inr ⟨(.ok x, s0), ha, Or.inr ⟨(b, s1), hb, hg⟩⟩
+    · rintro (hm | ⟨⟨a, s0⟩, ha, hfg⟩)
+      · exact Or.inl (Or.inl hm)
+      · cases a with
+        | error e => exact False.elim hfg
+        | ok x =>
+          rcases hfg with hf | ⟨⟨b, s1⟩, hb, hg⟩
+          · exact Or.inl (Or.inr ⟨(.ok x, s0), ha, hf⟩)
+          · exact Or.inr ⟨(b, s1), ⟨(.ok x, s0), ha, hb⟩, hg⟩
+
+/-- **The spec's `derive_cap` of a Frame cap** is the unmapped copy of it. -/
+theorem deriveFrameSpecA (σ : State Unit) (sl : CslotPtr) (ptr rights asid va : U64) (size : capability.FrameSize)
+    (mp ep : Bool) :
+    (deriveCap (Z := Unit) sl (absCapA (.Frame ptr size rights false mp ep asid va))).run σ =
+      ({(.ok (absCapA (.Frame ptr size rights false false false 0#u64 0#u64)), σ)}, False) := by
+  cases ep <;> simp [absCapA, absFrameE, deriveCap, archDeriveCap, ExtArchCap.deriveWith, mapDataA] <;> rfl
+
+set_option maxHeartbeats 1600000 in
+/-- **SetIPCBuffer with a non-zero address and a Frame source** (`TcbScopeA.setIpcBuf`). -/
+theorem JSyscallA.tcbSetIpcBuf_invSpecA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {κs κsrc : CslotPtr} {baddr ptr rights asid va : U64} {size : capability.FrameSize} {mp ep : Bool}
+    (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t) (hc : CapRelA (capA st s slot) c)
+    (hx : ExtraOKA Z.th (L.mem s) extra excaps) (B : ArgsLabA st s info buf mi args) (hlnI : len = msgLenA info buf)
+    (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBSetIPCBuffer)
+    (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok src))
+    (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok baddr) (hbn : baddr ≠ 0#u64)
+    (hbal : baddr.val % 1024 = 0)
+    (hsrcF : capA st s src = .Frame ptr size rights false mp ep asid va)
+    (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
+    (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+    (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
+    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+      (some (Fl4SpecA64.dataToVref baddr.bv,
+        some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), κsrc))))).run σ1).1)
+    (cptr : CapRef) :
+    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
+  obtain ⟨hex, hlen1, es⟩ := tcbExtraAtA (st := st) hx (by simp) he
+  simp only [UScalar.ofNatCore_val_eq] at hex es
+  have eκ : κs = sl := cslotAddrA_inj J.j.1.place hAκ hab (hκ.trans hsl)
+  subst eκ
+  have hl1 : 1 ≤ len.val := by scalar_tac
+  obtain ⟨hal, g0'⟩ := tcbArgA B hlnI (i := 0#u64) (by simp; omega) harg
+  have g0 : args[0]? = some baddr.bv := by simpa using g0'
+  match excaps, hx, hex with
+  | y0 :: ys, hx, _ =>
+    have f := srcOK_factsA J.j.1.place (hx.2.1 0 (by simp))
+    obtain ⟨-, -, hx0, c0, ps, hth, hy1⟩ := f
+    rw [capAtA_eq (st := st)] at c0
+    simp only [List.getElem_cons_zero] at c0 hx0 hth hy1
+    rw [← es] at c0 hx0
+    rw [hsrcF] at c0
+    have ey : absCapA (.Frame ptr size rights false mp ep asid va) = y0.1 :=
+      CapEqA.eq_abs c0.2 (fun _ _ _ h => by cases h)
+    have eκs : κsrc = y0.2 :=
+      cslotAddrA_inj J.j.1.place hAsrc ⟨ps, hy1, Or.inl hth⟩ (hκsrc.trans hx0)
+    rw [eκs] at hperf
+    have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetIPCBuffer) := by
+      rw [hlbl, fl4_abi.label.TCBSetIPCBuffer]; rfl
+    obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
+    refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) κs none none none none
+      (some (Fl4SpecA64.dataToVref baddr.bv,
+        some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), y0.2)))) ?_ hsp
+      (by cases blk <;> cases call <;> cases don <;> rfl) hperf
+    rw [ec]
+    refine tcbDec_genA hl rfl hg fun h => ?_
+    unfold decodeTcbInvocation
+    rw [h]
+    dsimp only
+    unfold decodeSetIpcBuffer
+    have ha : ¬ args.length = 0 := by omega
+    have hx0' : ¬ (y0 :: ys).length = 0 := by simp
+    have hz : ¬ Fl4SpecA64.dataToVref baddr.bv = 0 := fun h0 => hbn (UScalar.eq_of_val_eq (by
+      have := congrArg BitVec.toNat h0
+      simpa [Fl4SpecA64.dataToVref] using this))
+    have hder := deriveFrameSpecA σ y0.2 ptr rights asid va size mp ep
+    rw [ey] at hder
+    have hchk : (checkValidIpcBuffer (Z := Unit) (Fl4SpecA64.dataToVref baddr.bv)
+        (absCapA (.Frame ptr size rights false false false 0#u64 0#u64))).run σ = ({(.ok (), σ)}, False) := by
+      show (checkValidIpcBuffer (Z := Unit) baddr.bv _).run σ = _
+      rw [tcbBufferCheck_specA]
+      simp [bufAligned_ofModA baddr hbal]
+    simp only [ha, hx0', NonDetE.whenE, ↓reduceIte, NonDetE.returnOk, ndE_pure_bindA, g0, List.getElem?_cons_zero]
+    dsimp only [Fl4SpecA64.the, Option.getD_some]
+    simp only [hz, ↓reduceIte, ndE_pure_bindA]
+    simp only [nonDetE_assocBufA]
+    rw [run_bind_okA hder, run_bind_okA hchk]
+    simp only [ndE_pure_bindA]
     rfl
 
 /-- `decode_update_sc` of an accepted `sched_params_sc` that keeps the target's SC: no SC change. -/
