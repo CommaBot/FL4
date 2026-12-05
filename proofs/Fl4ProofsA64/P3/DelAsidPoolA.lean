@@ -415,7 +415,18 @@ theorem JAtZAX.of_tabClearA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
         rw [hcap y (Or.inl hy)] at e
         exact J0.pml y hy q mp asid e
       vs := hVs
-      ext := hExt }
+      ext := hExt
+      vsu := by
+        rw [hks]
+        exact VsUniqA.of_clearTab (mem' := L.mem s') (σ' := dropPoolA σ (BitVec.ofNat 7 i.val)) J0.vsu J0.vs J0.ext hi
+          hksFit (fun b hb hne => hfr b (.nslot b (.vs b hb)) hne) hAt0 (fun q j hj hq => A.pg q j hj (Or.inr hq))
+          (fun b hb => hfn b (.ext b hb) (A.extW b hb))
+          (fun k q h => by
+            simp only [dropPoolA] at h
+            by_cases e : k = BitVec.ofNat 7 i.val
+            · rw [e, Function.update_self] at h; cases h
+            · rwa [Function.update_of_ne e] at h)
+          (fun q => rfl) (fun y hy => hcap y (Or.inl hy)) }
   refine ⟨J', ⟨fun v hv' => ?_, fun q x e => V.back q x e, fun t ht => ?_,
     fun y hy q e => V.cap y hy q (by rw [← hcap y (Or.inl hy)]; exact e)⟩,
     ⟨fun r hr => X0.obj r hr, fun q es e => X0.back q es e,

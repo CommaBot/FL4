@@ -13,6 +13,7 @@ Named premise (arm): [J] `hUniq` = `PtUniqT2A`, a **candidate record invariant**
 exactly one reachable entry"; see `JStage3A.ptUnmapT2A`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
+import Fl4ProofsA64.P3.VsUniqT2ShrinkA
 import Fl4ProofsA64.P3.Stage3ArmPtMapA
 open Aeneas Aeneas.Std Result
 
@@ -96,10 +97,10 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **`JAtZAX` at a smaller `T2`** (only `ext` reads it). -/
 theorem JAtZAX.shrinkT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
-    {m : Fl4SpecA64.McState} {T2' : Set U64} (J : JAtZAX (L := L) AR Z s a σ m)
+    {m : Fl4SpecA64.McState} {T2' : Set U64} (J : JAtZAX (L := L) AR Z s a σ m) (hT : T2' ⊆ Z.T2)
     (ER : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y T2' Z.Sh2 (L.mem s) σ) :
     JAtZAX (L := L) AR { Z with T2 := T2' } s a σ m :=
-  ⟨({ J.1 with ext := ER, rest := ⟨J.1.rest.rq, J.1.rest.rqDom, J.1.rest.rel, J.1.rest.consumed, J.1.rest.repr,
+  ⟨({ J.1 with ext := ER, vsu := J.1.vsu.shrinkT2 J.1.ext hT, rest := ⟨J.1.rest.rq, J.1.rest.rqDom, J.1.rest.rel, J.1.rest.consumed, J.1.rest.repr,
       J.1.rest.curDom, J.1.rest.domTime, J.1.rest.prio, J.1.rest.scMem, J.1.rest.refillMax⟩ } :
       JAtZA (L := L) AR { Z with T2 := T2' } s a σ m),
     ⟨J.2.1.obj, J.2.1.back, J.2.1.tcb, J.2.1.cap⟩, ⟨J.2.2.1.obj, J.2.2.1.back, J.2.2.1.cap⟩,
@@ -643,7 +644,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           fun b ⟨q, j, hq, hj, e⟩ hbuf => J1.bufOff.page b hbuf q hq.sched
             (core.num.U64.wrapping_mul j 8#u64) (by rw [wm8_valA hj]; omega) (by rw [wm8_valA hj]; omega)
             (by rw [e]; rfl),
-          HS2, ?_, ?_, J6'.shrinkT2A ER', ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk3']; exact J1.sys.ent.ksw⟩, hsl⟩,
+          HS2, ?_, ?_, J6'.shrinkT2A hT' ER', ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk3']; exact J1.sys.ent.ksw⟩, hsl⟩,
           UtVsOkA.zeroStepA hk3' vsT.2 J1.vsOk, bufVs_subA J1.bufVs hk3' vsT.2,
           W7.inv_of_capw J1.sq (wV.trans wS) hBw, ac'.case.po,
           ?_, ?_, ?_, ?_, hj7,

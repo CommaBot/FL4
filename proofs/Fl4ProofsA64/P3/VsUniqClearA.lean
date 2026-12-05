@@ -451,6 +451,116 @@ theorem VsUniqA.of_clear (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRel
     · rw [hcap y hy] at h; exact h
     · exact hI.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, hAS _ _ h, e⟩) (fun ⟨a, h⟩ => ⟨a, hSR _ _ h⟩)
 
+/-- **`VsUniqA` across DelAsid's pool-entry clear** (`mem'` is `mem` with the word of pool `p` at `i` zeroed, the
+spec pool's entry removed). -/
+theorem VsUniqA.of_clearPool {p i : U64} {f : Fl4SpecA64.AsidPool}
+    (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRelA Pp S1 Lv X Y mem ksb σ)
+    (E : ExtVsRelA Pp S1 X Y T2 Sh2 mem σ)
+    (hp : p ∈ Pp) (hi : i.val < 512) (hk : σ.kheap (specPtr p) = some (.archObj (.asidPool f)))
+    (hoff : ∀ b, VsFootA ∅ S1 Y ksb b → b ≠ peAF p i)
+    (hm : ∀ b, VsFootA Pp S1 Y ksb b → b ≠ peAF p i → mem' b = mem b)
+    (hmE : ∀ b, ExtFootE X Y T2 b → mem' b = mem b) (hwrite : mem' (peAF p i) = 0#u64)
+    (hσk : σ'.kheap (specPtr p) =
+      some (.archObj (.asidPool (Function.update f (BitVec.ofNat 9 i.val) none))))
+    (hσo : ∀ q, q ≠ p → σ'.kheap (specPtr q) = σ.kheap (specPtr q))
+    (hσt : σ'.archState.armAsidTable = σ.archState.armAsidTable)
+    (hcap : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y) :
+    VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' := by
+  have hal := Nat.mod_eq_zero_of_dvd (R.pal p hp)
+  have hword : ∀ q ∈ Pp, ∀ j : U64, j.val < 512 → peAF q j = peAF p i → q = p ∧ j = i :=
+    fun q hq j hj => peAF_injA_s (Nat.mod_eq_zero_of_dvd (R.pal q hq)) hal hj hi
+  have hmV : ∀ b, VsFootA ∅ S1 Y ksb b → mem' b = mem b := fun b hb =>
+    hm b (by
+      cases hb with
+      | asid j hj => exact .asid j hj
+      | pool q j hq hj => exact absurd hq (Set.notMem_empty q)
+      | pt q j hq hj => exact .pt q j hq hj
+      | high y j hy hj => exact .high y j hy hj) (hoff b hb)
+  have hT1 : ∀ t j : U64, S1TabA S1 Y t → j.val < 512 → mem' (peAF t j) = mem (peAF t j) := by
+    intro t j htb hj
+    rcases htb with ht | ⟨y0, hy0, rfl⟩
+    · exact hmV _ (.pt t j ht hj)
+    · exact hmV _ (.high y0 j hy0 hj)
+  have hHeap : ∀ p' g, σ'.kheap (specPtr p') = some (.archObj (.asidPool g)) →
+      (σ.kheap (specPtr p') = some (.archObj (.asidPool g))) ∨
+      (p' = p ∧ g = Function.update f (BitVec.ofNat 9 i.val) none) := by
+    intro p' g h
+    by_cases e : p' = p
+    · right
+      subst e
+      rw [hσk] at h
+      cases h
+      exact ⟨rfl, rfl⟩
+    · left
+      rw [hσo p' e] at h
+      exact h
+  refine VsUniqA.of_clear U R E hmE hT1 ?_ ?_ ?_ hcap
+  · rintro a r ⟨hj, lo, hhj, hlo, ha', pool, hpool, hpne, htab', hpe, hrne⟩
+    have htab : mem' (atAF ksb hj) = mem (atAF ksb hj) :=
+      hm _ (.asid hj hhj) (hoff _ (.asid hj hhj))
+    rw [htab] at htab'
+    by_cases he : peAF pool lo = peAF p i
+    · rw [he, hwrite] at hpe
+      exact absurd hpe.symm hrne
+    · rw [hm _ (.pool pool lo hpool hlo) he] at hpe
+      exact ⟨hj, lo, hhj, hlo, ha', pool, hpool, hpne, htab', hpe, hrne⟩
+  · rintro r ⟨hr, asid, p', f', h0, hp', htab', hkh', hf'⟩
+    rw [hσt] at htab'
+    rcases hHeap p' f' hkh' with hk0 | ⟨hpp, hg⟩
+    · exact ⟨hr, asid, p', f', h0, hp', htab', hk0, hf'⟩
+    · rw [hg] at hf'
+      by_cases hlo : Fl4SpecA64.asidLowBitsOf asid = BitVec.ofNat 9 i.val
+      · rw [hlo, Function.update_self] at hf'
+        cases hf'
+      · rw [Function.update_of_ne hlo] at hf'
+        exact ⟨hr, asid, p', f, h0, hp', htab', by rw [hpp]; exact hk, hf'⟩
+  · rintro a r ⟨hr, p', f', h0, hp', htab', hkh', hf'⟩
+    rw [hσt] at htab'
+    rcases hHeap p' f' hkh' with hk0 | ⟨hpp, hg⟩
+    · exact ⟨hr, p', f', h0, hp', htab', hk0, hf'⟩
+    · rw [hg] at hf'
+      by_cases hlo : Fl4SpecA64.asidLowBitsOf (BitVec.ofNat 16 a.val) = BitVec.ofNat 9 i.val
+      · rw [hlo, Function.update_self] at hf'
+        cases hf'
+      · rw [Function.update_of_ne hlo] at hf'
+        exact ⟨hr, p', f, h0, hp', htab', by rw [hpp]; exact hk, hf'⟩
+
+/-- **`VsUniqA` across DelAsidPool's ASID-table word clear** (`mem'` is `mem` with the word `i` zeroed, the spec's table
+entry removed, the pools kept). -/
+theorem VsUniqA.of_clearTab {i : U64} (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ)
+    (R : VsRelA Pp S1 Lv X Y mem ksb σ) (E : ExtVsRelA Pp S1 X Y T2 Sh2 mem σ) (hi : i.val < 128)
+    (hk : ksb.val + 788736 ≤ 2 ^ 64)
+    (hm : ∀ b, VsFootA Pp S1 Y ksb b → b ≠ atAF ksb i → mem' b = mem b)
+    (h0 : mem' (atAF ksb i) = 0#u64)
+    (hpg : ∀ q j : U64, j.val < 512 → (q ∈ Pp ∨ q ∈ S1 ∨ ∃ y ∈ Y, q = wa y 4096#u64) → peAF q j ≠ atAF ksb i)
+    (hmE : ∀ b, ExtFootE X Y T2 b → mem' b = mem b)
+    (hσt : ∀ k q, σ'.archState.armAsidTable k = some q → σ.archState.armAsidTable k = some q)
+    (hσk : ∀ q, σ'.kheap q = σ.kheap q)
+    (hcap : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y) :
+    VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' := by
+  have hneAt : ∀ j : U64, j.val < 128 → j ≠ i → atAF ksb j ≠ atAF ksb i := by
+    intro j hj hne e
+    have hv := congrArg UScalar.val e
+    rw [atAF_valA hk hj, atAF_valA hk hi] at hv
+    exact hne (UScalar.eq_of_val_eq (by omega))
+  have hT1 : ∀ t j : U64, S1TabA S1 Y t → j.val < 512 → mem' (peAF t j) = mem (peAF t j) := by
+    intro t j htb hj
+    rcases htb with ht | ⟨y0, hy0, rfl⟩
+    · exact hm _ (.pt t j ht hj) (hpg t j hj (Or.inr (Or.inl ht)))
+    · exact hm _ (.high y0 j hy0 hj) (hpg _ j hj (Or.inr (Or.inr ⟨y0, hy0, rfl⟩)))
+  refine VsUniqA.of_clear U R E hmE hT1 ?_ ?_ ?_ hcap
+  · rintro a r ⟨hj, lo, hhj, hlo, ha', pool, hpool, hpne, htab', hpe, hrne⟩
+    by_cases he : hj = i
+    · rw [he, h0] at htab'
+      exact absurd htab'.symm hpne
+    · rw [hm _ (.asid hj hhj) (hneAt hj hhj he)] at htab'
+      rw [hm _ (.pool pool lo hpool hlo) (hpg pool lo hlo (Or.inl hpool))] at hpe
+      exact ⟨hj, lo, hhj, hlo, ha', pool, hpool, hpne, htab', hpe, hrne⟩
+  · rintro r ⟨hr, asid, p', f', h0', hp', htab', hkh', hf'⟩
+    exact ⟨hr, asid, p', f', h0', hp', hσt _ _ htab', by rw [← hσk]; exact hkh', hf'⟩
+  · rintro a r ⟨hr, p', f', h0', hp', htab', hkh', hf'⟩
+    exact ⟨hr, p', f', h0', hp', hσt _ _ htab', by rw [← hσk]; exact hkh', hf'⟩
+
 end clear
 
 end

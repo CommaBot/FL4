@@ -13,6 +13,7 @@ Hypotheses: `hsplit` (the entry naming the root's object is the root's own tagge
 (the current thread is a TCB). [P] `ArchKeepsA`, `DelArchA`, `P0.ArchTotal`. New module.
 -/
 import Fl4ProofsA64.P3.VsAssignA
+import Fl4ProofsA64.P3.VsUniqClearA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelRecA
 
@@ -171,7 +172,8 @@ theorem pool_write_jointA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hunmS2 : tagA word = 1 →
       ((∀ j : U64, j.val < 1024 → dBitA (L.mem s2 (peAF (untagA word) j)) 0 = false) ∧
       ∀ es, σ2.kheap (specPtr (untagA word)) = some (.archObj (.ext (.stage2Root es))) →
-        ∀ j : Fin 1024, es j = .invalidPTE)) :
+        ∀ j : Fin 1024, es j = .invalidPTE))
+    (hw0 : word = 0#u64) :
     let σ3 := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))
     let s3 := L.wr s2 (peAF p i) word
     JAtZAX (L := L) AR Z s3 a σ3 m ∧ OSKeep st OS s2 s3 ∧ TyKeepA σ2 σ3 := by
@@ -209,11 +211,18 @@ theorem pool_write_jointA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     fun e => hn' (Option.some.inj (hq.symm.trans (e ▸ hk)))
   have hER := J.1.ext.of_storePoolE (Lv := Z.Lv) (i := i) hp hk hkind
     (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb)) hunmS2
+  have hVU := VsUniqA.of_clearPool (mem' := L.wr s2 (peAF p i) word)
+    (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
+    J.1.vsu J.1.vs J.1.ext hp hi hk (J.1.vs.pool_offA J.1.ext.ypp hp hi hn)
+    (fun b hb hne => hmem b (hall b (.nslot b (.vs b hb))) hne)
+    (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb))
+    ((L.mem_wr_same w.al).trans hw0) (by subst hw0; simp [poolSetA, setObjA, poolEntA])
+    (fun q hq => poolSetA_get hq) rfl (fun y hy => Hm.cap (Or.inl hy))
   refine ⟨J.of_sameVsA (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
       (P0 := ∅) Hm (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl)
       (fun q r hq => ?_) (fun q hq => ?_) (fun t ht => ?_) (fun c hc' => ?_) (fun v hv => ?_)
       rfl rfl (fun q v h => ?_) (fun q es h => ?_) (fun q l1 h => ?_)
-      (fun _ h1 h2 => ⟨h1, h2⟩) (by rw [L.ksb_wr]; exact hVR) hER,
+      (fun _ h1 h2 => ⟨h1, h2⟩) (by rw [L.ksb_wr]; exact hVR) hER (by rw [L.ksb_wr]; exact hVU),
     osKeep_tabWriteA E.ent.os (fun ⟨y, hy, ho⟩ => w.os y hy ho) hmem,
     TyKeepA.upd hk (fun _ _ e => by cases e) (fun _ e => by cases e)⟩
   · obtain ⟨cs, he, _, _⟩ := J.1.st.cnode q r hq
@@ -376,7 +385,7 @@ theorem delete_asid_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : ArchKee
     exact hr0 (hw.symm.trans h)
   have J := pool_write_jointA E hsub (s2 := s) (σ2 := σ) E.j rfl rfl (p := pool) (i := asid &&& 511#u64)
     (word := 0#u64) hP hlo hW hk (Or.inl rfl) hzero
-    ⟨fun _ h => (h rfl).elim, fun h => by simp [tagA] at h⟩ (fun h => by simp [tagA] at h)
+    ⟨fun _ h => (h rfl).elim, fun h => by simp [tagA] at h⟩ (fun h => by simp [tagA] at h) rfl
   dsimp only at J
   obtain ⟨J, -, -⟩ := J
   rw [poolEntA_zero, ← hbits] at J
