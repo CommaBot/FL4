@@ -82,15 +82,16 @@ theorem receive_ipc_unbA {s s1 : S} (a : A) {t e cb nn rr : U64} {c1 c2 c3 c4 rg
   subst e0
   subst e1
   rw [receive_ipc_eqA, receive_ipc_eqA, ht0, ht1, bind_ok, bind_ok]
-  dsimp only
-  rw [rcvReturningA s a t e nn rr hnz hb hs, rcvReturningA s1 a t e nn rr hnz hb1 hs1, ew, hno, bind_ok, bind_ok]
+  show rcvBodyA st ar s a t e true rr = rcvBodyA st ar s1 a t e true rr
+  rw [rcvReturningA s a t e nn rr hnz hb hs, rcvReturningA s1 a t e nn rr hnz hb1 hs1, ew, hno]
 
 set_option maxHeartbeats 8000000 in
 /-- **The receive core across `maybe_return_sc`** (arm-agnostic, module docstring): given the arm's core at the state after
 the SC return, the core at the entry state. -/
 theorem RecvPreA.unbCoreA
+    (hPl : ArchPlat ar)
     (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (hA : P0.ArchTotal ar)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -131,7 +132,7 @@ theorem RecvPreA.unbCoreA
       UW.kheap q = some ob := fun q ob h hq hne => by
     have h2 : q ≠ sc := fun e => by
       rw [e, hks0] at h
-      exact hne xs ns (Option.some.inj h)
+      exact hne xs ns (Option.some.inj h.symm)
     rw [unbWait_keepA hNT hq h2, congrFun P.kh q]; exact h
   have hkn1 : UW.kheap (specPtr nn) = some (.notification xn) :=
     hkeep _ _ hkn (fun e => by rw [e, hkt] at hkn; cases hkn) (fun _ _ e => by cases e)
