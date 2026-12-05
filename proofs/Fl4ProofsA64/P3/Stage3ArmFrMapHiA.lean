@@ -245,7 +245,7 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have es2 := ok_inj_ff (hsc.symm.trans hsc1)
   subst es2
   obtain ⟨J2, -⟩ := hJ2 hTr hnul (by intro h; cases h) (by rw [hcap0]; intro h; cases h)
-    (by rw [hcap0]; exact UA.of_shapeA rfl (by simp [isUtA])) hok
+    (by rw [hcap0]; exact UA.of_shapeA rfl (by simp [isUtA])) hok (PtSrcA.nopt fun _ _ _ _ h => by cases h)
   have hSlotAl : Aligned lu.slot := by
     rcases hslR with ⟨t, i, ⟨⟨ht, -⟩, -⟩, hi, hluEq, -⟩ | ⟨y, j, hy, -, hj, hluEq, -, -⟩
     · rw [hluEq]; exact peAF_alignedA (E0.j.1.vs.al_mod ht) hi

@@ -668,9 +668,10 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
   let pte : PTE := .pageTablePTE (ppnFromPptr (specPtr ptr))
   have hco : capA st s (cslotAddrA cte) = .PageTable ptr false asid0 va0 := by rw [← capAtA_eq, hcap]
   obtain ⟨J2, hT2⟩ := hJ2 hTr hnul (by simp) (by rw [hco]; simp)
-    (UA.of_shapeA (by rw [hco]; rfl) fun h => by rw [hco] at h; simp [isUtA] at h)
+    (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
+    (fun _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
   have hmem2 := unm_mem_keep_pt E.sq.curT (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
     (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) UP hw2
   obtain ⟨tp, hkp, htp, hep⟩ := UP.spec
@@ -1073,9 +1074,10 @@ theorem hi_map_pt_jA
   let pte : PTE := .pageTablePTE (ppnFromPptr (specPtr ptr))
   have hco : capA st s (cslotAddrA cte) = .PageTable ptr false asid0 va0 := by rw [← capAtA_eq, hcap]
   obtain ⟨J2, hT2⟩ := hJ2 hTr hnul (by simp) (by rw [hco]; simp)
-    (UA.of_shapeA (by rw [hco]; rfl) fun h => by rw [hco] at h; simp [isUtA] at h)
+    (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
+    (fun _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
   have hmem2 := unm_mem_keep_pt E.sq.curT (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
     (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) UP hw2
   obtain ⟨tp, hkp, htp, hep⟩ := UP.spec
@@ -1652,7 +1654,7 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     rw [hlab]
     by_cases hmp : mp = true
     · subst hmp
-      exact WP.spec_mono (pt_map_mappedA (L := L) cte ptr asid va length buf calling ex args hlen x0 hx0 xSlot exs hex)
+      exact WP.spec_mono (pt_map_mappedA (AR := AR) (Z := Z) (OS := OS) (m := m) (σ := σ) cte ptr asid va length buf calling ex args hlen x0 hx0 xSlot exs hex)
         fun _ h => VsTopPostA.errOnly h
     obtain ⟨UP, hS2, hY⟩ := hMap rfl (by simpa using hmp)
     exact WP.spec_mono (pt_map_all_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va mp hcap hPC UP hS2 hY

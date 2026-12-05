@@ -264,6 +264,9 @@ theorem JStage3A.frameMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have es2 := ok_inj_ff (hsc.symm.trans hsc1')
   subst es2
   obtain ⟨J2, -⟩ := hJ2 hTr hnul hnn (by rw [hcap0]; intro h; cases h) (by rw [hcap0]; exact hUA) hok
+    (PtSrcA.nopt fun _ _ _ _ h => by
+      obtain ⟨_, _, _, _, e, -⟩ := hbn
+      rw [e] at h; cases h)
   have hSlotAl : Aligned lu.slot := by
     rcases hsl with ⟨t, i, ⟨ht, -⟩, hi, hluEq, -⟩ | ⟨r0, j0, hr0, hj0, hluEq, -, -⟩
     · rw [hluEq]; exact peAF_alignedA (Nat.mod_eq_zero_of_dvd (E0.j.1.ext.tal t ht)) hi
