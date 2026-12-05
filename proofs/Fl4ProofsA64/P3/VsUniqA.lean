@@ -19,6 +19,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.StateRelA
 import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P3.ExtVsDefA
+import Fl4ProofsA64.P1.MdbRoot
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -419,6 +420,19 @@ theorem PtCapClosedA.of_swap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64
     · exact Or.inl ⟨y0, hy0, hc.trans h⟩
     · exact Or.inr hu
 
+/-- Two root-closed steps compose. -/
+theorem RootClosedA.trans {th : TypedHeapA} {m0 m1 m2 : U64 → U64} (h1 : RootClosedA th m0 m1)
+    (h2 : RootClosedA th m1 m2) : RootClosedA th m0 m2 := by
+  intro y hy r h
+  obtain ⟨y1, hy1, hu1, k1⟩ := h2 y hy r h
+  obtain ⟨y0, hy0, hu0, k0⟩ := h1 y1 hy1 r hu1
+  refine ⟨y0, hy0, hu0, fun z hz hk => ?_⟩
+  rcases k1 z hz hk with e | ⟨s1, hs1, hk1, hne⟩
+  · exact Or.inl e
+  · rcases k0 s1 hs1 hk1 with e | ⟨s, hs, hks, hne0⟩
+    · exact absurd e hne
+    · exact Or.inr ⟨s, hs, hks, hne0⟩
+
 /-- **Root-kind caps only where they were** (a step that rewrites no root-kind cap into existence). -/
 theorem RootClosedA.pos {th : TypedHeapA} {mem mem' : U64 → U64}
     (hU : ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem' y) → RootUnmA r (capAtA mem y))
@@ -519,6 +533,48 @@ theorem RootClosedA.of_copy {th : TypedHeapA} {mem mem' : U64 → U64} {nc : cap
       refine Or.inr ⟨s0, hs0, hk0, fun e0 => hnu ?_⟩
       rw [e0, ← hy0]; exact h
     · exact absurd (e ▸ hk) (noU r p b i e')
+
+/-- **`derive_cap`'s root-kind facts of a derived cap** (`derive_cap` refuses unmapped root caps; a root-kind cap comes out
+only as it went in): `nc` is a root-kind cap only as the source `c`, and is no unmapped root-kind cap. -/
+def RootDerivA (nc c : capability.Cap) : Prop :=
+  (∀ r, RootKindA r nc → nc = c) ∧ ∀ r, ¬ RootUnmA r nc
+
+theorem RootDerivA.of_p1 {nc c : capability.Cap} (h : W7.R.ST.RootDerA nc c) : RootDerivA nc c :=
+  ⟨fun _ hk => h.1 (by
+    rcases hk with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩
+    · exact Or.inl ⟨_, m, a, e⟩
+    · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
+    · exact Or.inr (Or.inr ⟨_, m, a, e⟩)),
+   fun _ hu => h.2 (by
+    rcases hu with ⟨a, e⟩ | ⟨a, v, e⟩ | ⟨a, e⟩
+    · exact Or.inl ⟨_, a, e⟩
+    · exact Or.inr (Or.inl ⟨_, a, v, e⟩)
+    · exact Or.inr (Or.inr ⟨_, a, e⟩))⟩
+
+/-- A copy / mint's new cap `nc` against the slot caps `mem` (the premise of `RootClosedA.of_copy`): no unmapped root-kind
+cap, and each root-kind cap of `nc` already sits mapped in a slot. -/
+def RootCopyA (th : TypedHeapA) (mem : U64 → U64) (nc : capability.Cap) : Prop :=
+  (∀ r, ¬ RootUnmA r nc) ∧
+    ∀ r, RootKindA r nc → ∃ s0, IsSlotA th s0 ∧ RootKindA r (capAtA mem s0) ∧ ¬ RootUnmA r (capAtA mem s0)
+
+/-- The derive facts at the source slot give `RootCopyA`. -/
+theorem RootCopyA.of_der {th : TypedHeapA} {mem : U64 → U64} {src : U64} {nc : capability.Cap}
+    (hsS : IsSlotA th src) (h : RootDerivA nc (capAtA mem src)) : RootCopyA th mem nc :=
+  ⟨h.2, fun r hk => ⟨src, hsS, (h.1 r hk) ▸ hk, (h.1 r hk) ▸ h.2 r⟩⟩
+
+/-- A new cap that is no root-kind cap. -/
+theorem RootCopyA.of_no {th : TypedHeapA} {mem : U64 → U64} {nc : capability.Cap} (h : NoRootKindA nc) :
+    RootCopyA th mem nc := ⟨fun r hu => h r hu.kind, fun r hk => absurd hk (h r)⟩
+
+theorem RootDerivA.of_no {nc c : capability.Cap} (h : NoRootKindA nc) : RootDerivA nc c :=
+  ⟨fun r hk => absurd hk (h r), fun r hu => h r hu.kind⟩
+
+/-- A move's new cap `nc` against the source cap `c`: a root-kind (unmapped) cap of `nc` is one of `c`. -/
+def RootMvA (nc c : capability.Cap) : Prop :=
+  (∀ r, RootKindA r nc → RootKindA r c) ∧ ∀ r, RootUnmA r nc → RootUnmA r c
+
+theorem RootMvA.of_der {nc c : capability.Cap} (h : ∀ r, RootKindA r nc → nc = c) : RootMvA nc c :=
+  ⟨fun r hk => h r hk ▸ hk, fun r hu => h r hu.kind ▸ hu⟩
 
 /-- The pools and the ASID table kept. -/
 def PoolKeepA (Pp : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
