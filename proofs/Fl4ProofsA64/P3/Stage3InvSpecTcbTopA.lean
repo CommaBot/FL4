@@ -137,10 +137,10 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     exact J.tcbSspNull_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
       hold hfh hsp hperf cptr
   | setSchedParamsEp hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
-      hle1 hle2 hsc hold hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
+      hle1 hle2 hsc hmin hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSspEp_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf cptr
+      hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf cptr
 end
 
 end

@@ -491,7 +491,7 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
       (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
       (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
       (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hmin : fl4MinBudget = MIN_BUDGET)
       (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
       (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
       (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
@@ -502,8 +502,8 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
             (some (absCapA (capA st s fhSlot), κsrc))
-            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
-              σ1).1)
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+            (scUpdC (L.mem s (scA t)) v))).run σ1).1)
 
 variable {st}
 
@@ -669,10 +669,10 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
 
   | @setSchedParamsEp slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
       κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
+      hmin hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
       J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
-        he2 hmcp hprio harg hac hle1 hle2 hsc hold hnn hValid hAκ hκ hAsrc hκsrc
+        he2 hmcp hprio harg hac hle1 hle2 hsc hmin hnn hValid hAκ hκ hAsrc hκsrc
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e

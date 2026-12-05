@@ -9,6 +9,7 @@ Per arm: the spec decode of the actual thread cap, label, message words and extr
 Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb2A
+import Fl4ProofsA64.P3.Stage3TcbSchedScA
 import Fl4ProofsA64.P3.TcbInvokeTimeoutA
 import Fl4ProofsA64.P3.TcbInvokeSchedSelectA
 import Fl4ProofsA64.P3.ScBindTopA
@@ -366,18 +367,20 @@ theorem JSyscallA.tcbSetIpcBuf_invSpecA
     simp only [ndE_pure_bindA]
     rfl
 
-/-- `decode_update_sc` of an accepted `sched_params_sc` that keeps the target's SC: no SC change. -/
-theorem JSyscallA.tcbUpdateScKeepA
+/-- `decode_update_sc` of an accepted `sched_params_sc`: the SC change it decodes (`none` when the SC is kept,
+`some none` for a detach, `some (some sc)` for a bind). -/
+theorem JSyscallA.tcbUpdateScA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {scSlot v : U64} {y : Cap} (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t)
     (hOS : scSlot ≠ 0#u64 → scSlot ∈ OS) (hnz : scSlot ≠ 0#u64) (hy : CapRelA (capA st s scSlot) y)
-    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v) :
-    (decodeUpdateSc (Z := Unit) (.threadCap (specPtr t)) sl y).run σ = ({(.ok none, σ)}, False) := by
+    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) :
+    (decodeUpdateSc (Z := Unit) (.threadCap (specPtr t)) sl y).run σ =
+      ({(.ok (scUpdC (L.mem s (scA t)) v), σ)}, False) := by
   have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
   obtain ⟨u, hk, hks⟩ := J.sr.sch.tcb t htT
+  have hold : obj.Tcb.sc st t s = ok (L.mem s (scA t)) := eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s t)
   have hbl := Sched.bind_isBlockedA (st := st) (J.stEqA _ htT u hk)
   have hcur : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
-  have hv : v = L.mem s (scA t) := ok_inj_ff (hold.symm.trans (eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s t)))
   have htcb : (Fl4Spec.NonDetE.liftE (getTcbObjRef Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)) :
       Fl4SpecA64.SEMonad Unit _).run σ = ({(.ok u.tcbSchedContext, σ)}, False) :=
     run_liftEA (threadGet_eqSc Fl4SpecA64.Tcb.tcbSchedContext hk)
@@ -393,7 +396,7 @@ theorem JSyscallA.tcbUpdateScKeepA
       cases ok_inj_ff hsc
     rw [tcbSchedParamsSc_nullA (h0 ▸ hcapA), if_neg hne] at hsc
     have v0 : v = 0#u64 := (core.result.Result.Ok.inj (ok_inj_ff hsc)).symm
-    have hn : u.tcbSchedContext = none := by rw [hks, ← hv, v0, optScA, if_pos rfl]
+    subst v0
     have hct : (Fl4Spec.NonDetE.liftE (Fl4Spec.NonDet.gets fun s : Fl4SpecA64.State Unit => s.curThread) :
         Fl4SpecA64.SEMonad Unit _).run σ = ({(.ok σ.curThread, σ)}, False) := run_liftEA rfl
     unfold decodeUpdateSc
@@ -404,8 +407,13 @@ theorem JSyscallA.tcbUpdateScKeepA
     rw [show Fl4Spec.NonDetE.whenE (σ := Fl4SpecA64.State Unit) (specPtr t = σ.curThread)
       (Fl4Spec.NonDetE.throwError Fl4SpecA64.SyscallError.illegalOperation) = pure () from
       if_neg (by rw [hcur]; exact fun c => hne (specPtr_inj c)), ndE_pure_bindA]
-    simp only [ndE_pure_bindA, hn, ne_eq, not_true_eq_false, ↓reduceIte]
-    rfl
+    by_cases ho : L.mem s (scA t) = 0#u64
+    · have hn : u.tcbSchedContext = none := by rw [hks, ho, optScA, if_pos rfl]
+      simp only [ndE_pure_bindA, hn, ne_eq, not_true_eq_false, ↓reduceIte, scUpdC, ho]
+      rfl
+    · have hn : u.tcbSchedContext ≠ none := by rw [hks, optScA, if_neg ho]; exact fun h => by cases h
+      simp only [ndE_pure_bindA, ne_eq, hn, not_false_eq_true, ↓reduceIte, scUpdC, ho]
+      rfl
   by_cases hS : ∃ p b, capA st s scSlot = .SchedContext p b
   swap
   · have hk' : ∀ p b, capA st s scSlot ≠ .SchedContext p b := fun p b c => hS ⟨p, b, c⟩
@@ -418,7 +426,7 @@ theorem JSyscallA.tcbUpdateScKeepA
   have hni : specPtr p ≠ m.idleScOf m.curCore := (J.toJStage3A.toTA J.sact J.noSwitch).ciSc _ hxO p b hq
   have hname : scNameA m p = specPtr p := by unfold scNameA; exact if_neg hni
   have hren : scRenA m p = specPtr p := by unfold scRenA; exact if_neg hni
-  obtain ⟨z, k, hz, -⟩ := J.sr.scr.sc p hp
+  obtain ⟨z, k, hz, hzr⟩ := J.sr.scr.sc p hp
   have hrel := Sched.bind_scReleasedA J.sr.toSchedSRN hp hz
   rw [hname] at hz
   have hgr := tcbGetScReleasedA hz (J.sr.inv.ne hz)
@@ -452,26 +460,26 @@ theorem JSyscallA.tcbUpdateScKeepA
       · rw [hrl] at h
         simp only [ite_true] at h
         exact ⟨(core.result.Result.Ok.inj (ok_inj_ff h)).symm, fun c => c.2 rfl⟩
-  have hvp : v = p ∧ ¬ (ipcQueuedThreadState u.tcbState = true ∧ ¬ scReleased σ.curTime z = true) := by
-    by_cases h1 : v = p
+  have hvp : v = p ∧ ¬ (ipcQueuedThreadState u.tcbState = true ∧ ¬ scReleased σ.curTime z = true) ∧
+      (L.mem s (scA t) = p ∨ (L.mem s (scA t) = 0#u64 ∧ z.scTcb = none)) := by
+    by_cases h1 : L.mem s (scA t) = p
     · rw [if_pos h1] at hsc
-      exact rel hsc
+      exact ⟨(rel hsc).1, (rel hsc).2, Or.inl h1⟩
     rw [if_neg h1] at hsc
-    by_cases h2 : v = 0#u64
-    · rw [if_pos h2] at hsc
-      rw [show obj.Sc.tcb st p s = ok (L.mem s (scTcbA p)) from eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s p),
+    by_cases h2 : L.mem s (scA t) = 0#u64
+    · rw [if_pos h2, show obj.Sc.tcb st p s = ok (L.mem s (scTcbA p)) from eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s p),
         bind_ok] at hsc
       split at hsc
-      · exact rel hsc
+      · rename_i hb0
+        exact ⟨(rel hsc).1, (rel hsc).2, Or.inr ⟨h2, by rw [hzr.tcb, ← scTcbA_eqSc, hb0, optRefS_zero]⟩⟩
       · simp only [error.illegal] at hsc
         cases ok_inj_ff hsc
     · rw [if_neg h2] at hsc
       simp only [error.illegal] at hsc
       cases ok_inj_ff hsc
-  obtain ⟨vp, hB⟩ := hvp
-  have hsome : u.tcbSchedContext = some (specPtr p) := by
-    rw [hks, ← hv, vp, optScA, if_neg (J.scNZ p hp), hren]
-  have hsct : getScObjRef (Z := Unit) Fl4SpecA64.SchedContext.scTcb (specPtr p) σ = ({(z.scTcb, σ)}, False) := by
+  obtain ⟨vp, hB, hch⟩ := hvp
+  subst vp
+  have hsct : getScObjRef (Z := Unit) Fl4SpecA64.SchedContext.scTcb (specPtr v) σ = ({(z.scTcb, σ)}, False) := by
     unfold getScObjRef
     rw [nd_bind_oneSc (Sched.getSchedContext_eqA hz)]
     rfl
@@ -481,22 +489,31 @@ theorem JSyscallA.tcbUpdateScKeepA
     show (getThreadState (Z := Unit) (specPtr t) >>= fun x => pure (ipcQueuedThreadState x)) σ = _
     rw [nd_bind_oneSc h]
     rfl
-  have hst : (Fl4Spec.NonDetE.liftE (getScObjRef Fl4SpecA64.SchedContext.scTcb (specPtr p)) :
+  have hst : (Fl4Spec.NonDetE.liftE (getScObjRef Fl4SpecA64.SchedContext.scTcb (specPtr v)) :
       Fl4SpecA64.SEMonad Unit _).run σ = ({(.ok z.scTcb, σ)}, False) := run_liftEA hsct
   have hib : (Fl4Spec.NonDetE.liftE (isBlocked (specPtr t)) : Fl4SpecA64.SEMonad Unit _).run σ =
       ({(.ok (ipcQueuedThreadState u.tcbState), σ)}, False) := run_liftEA hibk
-  have hgr' : (Fl4Spec.NonDetE.liftE (getScReleased (specPtr p)) : Fl4SpecA64.SEMonad Unit _).run σ =
+  have hgr' : (Fl4Spec.NonDetE.liftE (getScReleased (specPtr v)) : Fl4SpecA64.SEMonad Unit _).run σ =
       ({(.ok (scReleased σ.curTime z), σ)}, False) := run_liftEA hgr
+  have hv0 : v ≠ 0#u64 := J.scNZ v hp
   unfold decodeUpdateSc
   simp only [Fl4Spec.NonDetE.returnOk, ndE_pure_bindA, show objRefOf (.threadCap (specPtr t)) = specPtr t from rfl]
   rw [run_bind_okA htcb]
   try dsimp only
   dsimp only [objRefOf]
   rw [run_bind_okA hst]
-  simp only [NonDetE.whenE, hsome, ne_eq, not_true_eq_false, false_and, ↓reduceIte, ndE_pure_bindA]
-  rw [run_bind_okA hib, run_bind_okA hgr']
-  simp only [hB, ↓reduceIte, ndE_pure_bindA]
-  rfl
+  rcases hch with h1 | ⟨h2, hzn⟩
+  · have hsome : u.tcbSchedContext = some (specPtr v) := by
+      rw [hks, h1, optScA, if_neg hv0, hren]
+    simp only [NonDetE.whenE, hsome, ne_eq, not_true_eq_false, false_and, ↓reduceIte, ndE_pure_bindA]
+    rw [run_bind_okA hib, run_bind_okA hgr']
+    simp only [hB, ↓reduceIte, ndE_pure_bindA, scUpdC, h1]
+    rfl
+  · have hnone : u.tcbSchedContext = none := by rw [hks, h2, optScA, if_pos rfl]
+    simp only [NonDetE.whenE, hnone, hzn, ne_eq, not_true_eq_false, or_self, and_false, ↓reduceIte, ndE_pure_bindA]
+    rw [run_bind_okA hib, run_bind_okA hgr']
+    simp only [hB, ↓reduceIte, ndE_pure_bindA, scUpdC, h2, hv0.symm, hv0, ne_eq, reduceCtorEq, not_false_eq_true]
+    rfl
 
 /-- **The spec decode of SetSchedParams with an unchanged SC**, up to the fault handler's check. -/
 theorem JSyscallA.tcbSspDecodeA
@@ -512,12 +529,12 @@ theorem JSyscallA.tcbSspDecodeA
     (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v) :
+    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) :
     ∃ y : Cap × CslotPtr, CapRelA (capA st s fhSlot) y.1 ∧ fhSlot = cslotAddrA y.2 ∧ AbsSlotA Z.th y.2 ∧
       (validFaultHandler y.1 →
         (decodeSetSchedParams (Z := Unit) args (.threadCap (specPtr t)) sl excaps).run σ =
           ({(.ok (.threadControlSched (specPtr t) sl (some y) (some (BitVec.ofNat 8 mcp.val, specPtr auth))
-            (some (BitVec.ofNat 8 prio.val, specPtr auth)) none), σ)}, False)) := by
+            (some (BitVec.ofNat 8 prio.val, specPtr auth)) (scUpdC (L.mem s (scA t)) v)), σ)}, False)) := by
   have hP := J.j.1.place
   obtain ⟨-, hn, es0⟩ := tcbExtraAtA (st := st) hx (by simp) he0
   obtain ⟨-, -, es1⟩ := tcbExtraAtA (st := st) hx (by simp) he1
@@ -568,7 +585,7 @@ theorem JSyscallA.tcbSspDecodeA
       have : exAtA extra 1 = extra.val[1]'(by omega) := by
         simp [exAtA, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 1 < extra.val.length by omega)]
       rw [es1, this]; exact List.getElem_mem _
-    have U := J.tcbUpdateScKeepA (sl := sl) (y := y1.1) hslot hcap (fun h => hext _ hmem h) n1 c1 hsc hold
+    have U := J.tcbUpdateScA (sl := sl) (y := y1.1) hslot hcap (fun h => hext _ hmem h) n1 c1 hsc
     refine ⟨y2, c2, hx2, ⟨ps, hy1, Or.inl hth⟩, fun hv => ?_⟩
     have ha : ¬ args.length < 2 := by omega
     have h3 : ¬ (y0 :: y1 :: y2 :: ys).length < 3 := by simp
@@ -607,7 +624,11 @@ theorem JSyscallA.tcbSspNull_invSpecA
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, -, -, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg hac
-    hle1 hle2 hsc hold
+    hle1 hle2 hsc
+  have hsame : scUpdC (L.mem s (scA t)) v = none := by
+    have e : L.mem s (scA t) = v := ok_inj_ff ((eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s t)).symm.trans hold)
+    unfold scUpdC; rw [if_pos e]
+  rw [hsame] at hdec
   rw [hfh] at cy
   have ey : y.1 = .nullCap := (show absCapA .Null = y.1 from cy.2).symm
   have ep : y = (.nullCap, y.2) := Prod.ext ey rfl
@@ -643,7 +664,7 @@ theorem JSyscallA.tcbSspEp_invSpecA
     (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v))
     (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
     (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
     (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
@@ -651,12 +672,13 @@ theorem JSyscallA.tcbSspEp_invSpecA
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
     (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
       (some (absCapA (capA st s fhSlot), κsrc))
-      (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1)
+      (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+      (scUpdC (L.mem s (scA t)) v))).run σ1).1)
     (cptr : CapRef) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, hys, hya, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg
-    hac hle1 hle2 hsc hold
+    hac hle1 hle2 hsc
   obtain ⟨ey, hv⟩ := tcbHandlerA cy hValid
   have eκ : κs = sl := cslotAddrA_inj J.j.1.place hAκ hab (hκ.trans hsl)
   have eκs : κsrc = y.2 := cslotAddrA_inj J.j.1.place hAsrc hya (hκsrc.trans hys)
@@ -665,7 +687,8 @@ theorem JSyscallA.tcbSspEp_invSpecA
     rw [hlbl, fl4_abi.label.TCBSetSchedParams]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
   refine InvSpecA.ofTcbNil (i := .threadControlSched (specPtr t) sl (some y)
-    (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none) ?_ hsp
+    (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+    (scUpdC (L.mem s (scA t)) v)) ?_ hsp
     (by cases blk <;> cases call <;> cases don <;> rfl) hperf
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
