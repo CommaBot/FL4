@@ -32,6 +32,7 @@ structure TcbInsKA (H : Heap) (th : TypedHeapA) (m : McState) (n i : Nat) (nc c0
   kind : TcbK nc
   same : objects.same_object_as nc c0 = ok true
   hD : Fl4ProofsA64.P3.DerivA nc c0
+  hrd : RootDerivA nc c0
   hal : UA nc c0
   hk : SameBadgeKindA nc c0
   hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA c0
@@ -87,13 +88,21 @@ theorem tcbNoIdle_absA {c : capability.Cap} (hk : TcbK c) (m : McState) (n : Nat
 
 /-- **The discharge for an unchanged cap** (`nc` the source's own cap: a CNode root without data, a `Pml4` or Stage-2
 `Ept` VSpace root, a HighVSpace window, an endpoint handler). -/
+/-- A successful `derive_cap` result is root-derived (P1 `objects.derive_cap.rt`). -/
+theorem rootDerivA_of_derive {S : Type} {st : machine.Store S} [L : LawfulStore st] {s : S} {slot : U64}
+    {c nc : capability.Cap} (h : objects.derive_cap st s slot c = ok (.Ok nc)) : RootDerivA nc c := by
+  have := objects.derive_cap.rt (st := st) s slot c
+  rw [h, WP.spec_ok] at this
+  exact RootDerivA.of_p1 (this nc rfl)
+
 theorem tcbInsKA_selfA {H : Heap} {th : TypedHeapA} {m : McState} {n i : Nat} {c : capability.Cap} (hk : TcbK c)
-    (hfh : i = 3 → NullOrEp H c) : TcbInsKA H th m n i c c (absCapA c) where
+    (hrd : RootDerivA c c) (hfh : i = 3 → NullOrEp H c) : TcbInsKA H th m n i c c (absCapA c) where
   kind := hk
   same := by
     rcases hk with ⟨p, b, s, r, g, gr, rfl⟩ | ⟨p, r, g, b, rfl⟩ | ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ |
       ⟨p, m, a, rfl⟩ <;> simp [objects.same_object_as, objects.same_region_as]
   hD := .refl _
+  hrd := hrd
   hal := UA.refl _
   hk := by cases c <;> trivial
   hsh := rfl
@@ -120,7 +129,7 @@ theorem tcbInsKA_cnodeA {H : Heap} {th : TypedHeapA} {m : McState} {n i : Nat} {
     TcbInsKA H th m n i (.CNode p r g' gs') (.CNode p r g gs) (absCapA (.CNode p r g' gs')) := by
   have hk : TcbK (.CNode p r g' gs') := Or.inr (Or.inl ⟨_, _, _, _, rfl⟩)
   refine
-    { kind := hk, same := by simp [objects.same_object_as, objects.same_region_as], hD := .cnode .., hal := ?_,
+    { kind := hk, same := by simp [objects.same_object_as, objects.same_region_as], hD := .cnode .., hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h)), hal := ?_,
       hk := trivial, hsh := rfl, hsh1 := rfl, hbd1 := Or.inl rfl, hbd := ?_, hcv := id, wf := fun _ => hwf,
       enc := fun _ => henc, anc_eq := rfl, sameS := ?_, idle := tcbNoIdle_absA hk m n, fh := fun h => absurd h hi }
   · exact UA.of_shapeA rfl (fun h => by cases h)
@@ -357,7 +366,7 @@ theorem JStage3A.installTcbCapA {s sd : S} {a ad : A} {σ σd : State Unit}
   have p1 := P1 hN hS hI
   have hsd1 : ∀ c < n, dd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e =>
     hidles c hc (congrArg Prod.fst e).symm
-  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2, HS, w, ek0, ed, hfull⟩ := JStage3A.capInsertTcbSlotGA (hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := Jd) κsrc dd (ps := ps)
+  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2, HS, w, ek0, ed, hfull⟩ := JStage3A.capInsertTcbSlotGA (hrd := by rw [hS']; exact k.hrd) (J := Jd) κsrc dd (ps := ps)
     hCs (t0 := t) ht hi hi2 hdd hsd1 (by rw [hS']; exact hc0.1) hnull hcan
     (nc := nc) (anc := anc) k.fh (k.wf hwf0) (by rw [k.anc_eq]; exact CapEqA.of_abs rfl) (k.enc henc0) hN
     (by rw [hS']; exact k.hD) (by rw [hS']; exact k.hal) (by rw [hS']; exact k.hk) (by rw [hS']; exact k.hsh)
