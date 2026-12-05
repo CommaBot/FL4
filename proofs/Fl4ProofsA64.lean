@@ -2181,6 +2181,7 @@ import Fl4ProofsA64.P3.Stage3BufNewA
 import Fl4ProofsA64.P3.Stage3CapInsertBufA
 import Fl4ProofsA64.P3.Stage3TcbDelGA
 import Fl4ProofsA64.P3.Stage3TcbBufStepsA
+import Fl4ProofsA64.P3.Stage3TcbReschedA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufNzA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
 import Fl4ProofsA64.P3.Stage3P1StepA
@@ -2328,3 +2329,11 @@ import Fl4ProofsA64.P3.A64Wit2BudgetA
 import Fl4ProofsA64.P3.A64Wit2EntryA
 import Fl4ProofsA64.P3.A64Wit2TierA
 import Fl4ProofsA64.P3.Stage3DomIpiA
+import Fl4ProofsA64.P3.A64ArchSwA
+import Fl4ProofsA64.P3.A64ArchSwB
+import Fl4ProofsA64.P3.A64ArchSwC
+import Fl4ProofsA64.P3.A64ArchSwD
+import Fl4ProofsA64.P3.A64ArchSwE
+import Fl4ProofsA64.P3.A64ArchSwF
+import Fl4ProofsA64.P3.A64ArchSwG
+import Fl4ProofsA64.P3.A64ArchSwH
