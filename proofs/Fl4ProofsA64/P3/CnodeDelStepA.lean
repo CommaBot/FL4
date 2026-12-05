@@ -209,8 +209,11 @@ theorem FrLamA.swapped (h : FrLamA st OS s) {x1 x2 : U64} (hx1 : x1 ∈ OS) (hx2
     FrLamA st OS s' :=
   h.tr (fun y hy p rt mp e asid va hcy => ⟨swp x1 x2 y, swp_os hx1 hx2 hy, p, rt, mp, e, asid, va,
       by rw [← hc y hy]; exact hcy, by rw [hc y hy], by rw [hc y hy]⟩)
-    (fun z hz pz => ⟨swp x1 x2 z, swp_os hx1 hx2 hz, by rw [← hc z hz]; exact pz, by rw [hc z hz], by rw [hc z hz],
-      fun f r => ⟨by rw [← hc z hz]; exact f, by rw [hr z hz pz]; exact r⟩⟩)
+    (fun z hz pz => by
+      have ez := hc z hz
+      rw [ez] at pz
+      exact ⟨swp x1 x2 z, swp_os hx1 hx2 hz, pz, by rw [ez], by rw [ez],
+        fun f r => ⟨by rw [ez]; exact f, by rw [hr z hz (by rw [ez]; exact pz)]; exact r⟩⟩)
 
 /-- **`FrLamA` after one slot was emptied.** -/
 theorem FrLamA.removed (h : FrLamA st OS s) {x : U64} (hx0 : capA st s' x = .Null)

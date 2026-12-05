@@ -149,9 +149,10 @@ theorem utRt_frBaseA {OS OS' : Set U64} {s s' : S} (h : FrBaseApartA st OS s) {p
       (∃ y0 ∈ OS, capA st s y0 = capA st s' y) ∨
         (New y ∧ p.val + i.val ≤ (ptrA (capA st s' y)).val ∧ (ptrA (capA st s' y)).val < p.val + 2 ^ b.val ∧
           (isFrA (capA st s' y) = true → topA (capA st s' y) < p.val + 2 ^ b.val)))
-    (huni : ∀ y z, New y → New z → isFrA (capA st s' y) = true → ¬ RngKeyA (capA st s' z)) :
+    (huni : ∀ y z, New y → New z → isFrA (capA st s' y) = true → ¬ RngKeyA (capA st s' z))
+    (hl : FrLamA st OS' s') :
     FrBaseApartA st OS' s' := by
-  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_⟩
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_, hl⟩
   · rcases hsplit y hy (Or.inl fy) with ⟨y0, hy0, ey⟩ | ⟨ny, y1, y2, -⟩ <;>
       rcases hsplit z hz (Or.inr kz) with ⟨z0, hz0, ez⟩ | ⟨nz, z1, z2, -⟩
     · exact h.1 y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) (by rw [ey, ez]; exact e)
@@ -167,7 +168,7 @@ theorem utRt_frBaseA {OS OS' : Set U64} {s s' : S} (h : FrBaseApartA st OS s) {p
   · rintro ⟨c1, c2⟩
     rcases hsplit y hy (Or.inl fy) with ⟨y0, hy0, ey⟩ | ⟨ny, y1, y2, yt⟩ <;>
       rcases hsplit z hz (Or.inr kz) with ⟨z0, hz0, ez⟩ | ⟨nz, z1, z2, -⟩
-    · refine h.2 y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) ⟨?_, ?_⟩
+    · refine h.2.1 y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) ⟨?_, ?_⟩
       · rw [ey, ez]; exact c1
       · rw [ey, ez]; exact c2
     · have f0 : isFrA (capA st s y0) = true := ey ▸ fy
