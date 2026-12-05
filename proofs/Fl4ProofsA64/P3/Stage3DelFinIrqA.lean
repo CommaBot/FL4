@@ -8,6 +8,7 @@ of the slot being finalised.
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3DelFinIpcA
+import Fl4ProofsA64.P3.Stage3ChCancelA
 
 open Aeneas Aeneas.Std Result
 
@@ -41,7 +42,8 @@ def IrqPrA (σ : State Unit) (c : capability.Cap) : Prop :=
   CurScA σ ∧ ∀ irq, c = .IrqHandler irq →
     ∃ ac0, getCap (Z := Unit) (σ.interruptIrqNode (BitVec.ofNat 13 irq.val), []) σ = ({(ac0, σ)}, False) ∧
       (ac0 = .nullCap ∨ ∃ r b rs, ac0 = .notificationCap r b rs) ∧
-      ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ
+      ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ ∧
+        ∀ y q, σ.kheap r = some (.notification y) → y.ntfnObj = .waitingNtfn q → ∀ t ∈ q, NtfnBlockedA σ t
 
 /-- **`FinBodySpecCA` for an IRQ handler cap** (module docstring). -/
 theorem finBodySpec_irqA {ct : ObjRef} {m : McState} : FinBodySpecCA fl4FinaliseCap .irqHandler ct m IrqPrA := by
@@ -61,13 +63,20 @@ theorem finBodySpec_irqA {ct : ObjRef} {m : McState} : FinBodySpecCA fl4Finalise
     have e1 : σ' = σ1 := (Prod.mk.inj h2).2
     subst e1
     obtain ⟨ac0, hg, hac0, hq⟩ := hP.2 irq rfl
-    rcases deletingIrqHandler_bodyA hg hac0 hq h1 with K | ⟨K, act⟩
-    · exact DelStepA.ofWk hP.1 K.toDWkA (Or.inl K)
-    · exact DelStepA.ofWk hP.1 K (Or.inr act)
+    rcases deletingIrqHandler_decompA hg hac0 (fun r b rs h => (hq r b rs h).1) h1 with
+      K | ⟨K, act, r, b, rs, σa, σb, ea, k1, nk, hqa, hc, k2⟩
+    · exact DelStepA.ofWk hP.1 K.toDWkA (Or.inl K) K.ch
+    · have hcs : CurScA σa := by
+        obtain ⟨y, j, hy⟩ := hP.1
+        obtain ⟨y2, h2', -⟩ := k1.sc y j hy
+        exact ⟨y2, j, by rw [k1.csc]; exact h2'⟩
+      exact DelStepA.ofWk hP.1 K (Or.inr act)
+        (ChKA.trans k1.ch (ChKA.trans (cancelAllSignals_chA hc hcs hqa
+          (ntfnBlk_nkeepA nk (hq r b rs ea).2)) k2.ch))
   · have e1 : σ' = σ := (Prod.mk.inj hmem).2
     subst e1
-    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y' _ hy => ⟨y', hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl rfl,
-      fun _ x hx => ⟨x, hx, rfl⟩, id, CtScKA.refl _ _⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun y' _ hy => ⟨y', hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl rfl,
+      fun _ x hx => ⟨x, hx, rfl⟩, id, CtScKA.refl _ _⟩, ChKA.refl _⟩
 
 end
 

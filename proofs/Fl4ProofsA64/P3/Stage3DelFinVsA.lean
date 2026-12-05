@@ -28,6 +28,8 @@ structure DlA (σ σ' : State Unit) : Prop where
   rel : σ'.releaseQueue = σ.releaseQueue
   act : σ'.schedulerAction = σ.schedulerAction
   tcb : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbState = x.tcbState
+  /-- (chg) every TCB keeps its fault. -/
+  flt : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbFault = x.tcbFault
   sc : ∀ p y k, σ'.kheap p = some (.schedContext y k) → σ.kheap p = some (.schedContext y k)
   /-- (slice 2) forward: every SC of `σ` is still the same object in `σ'` (no step of the closure replaces or erases an SC). -/
   scf : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)
@@ -35,14 +37,17 @@ structure DlA (σ σ' : State Unit) : Prop where
   ctSc : CtScKA σ.curThread σ σ'
 
 theorem dlA_refl (σ : State Unit) : DlA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ _ _ h => h, fun _ _ _ h => h, id,
-    CtScKA.refl _ _⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl⟩, fun _ x h => ⟨x, h, rfl⟩, fun _ _ _ h => h,
+    fun _ _ _ h => h, id, CtScKA.refl _ _⟩
 
 theorem dlA_trans {a b c : State Unit} (h1 : DlA a b) (h2 : DlA b c) : DlA a c :=
   ⟨h2.cur.trans h1.cur, h2.time.trans h1.time, h2.last.trans h1.last, h2.csc.trans h1.csc, h2.cons.trans h1.cons,
     h2.rel.trans h1.rel, h2.act.trans h1.act, fun p x h => by
       obtain ⟨y, hy, e⟩ := h2.tcb p x h
       obtain ⟨z, hz, f⟩ := h1.tcb p y hy
+      exact ⟨z, hz, e.trans f⟩, fun p x h => by
+      obtain ⟨y, hy, e⟩ := h2.flt p x h
+      obtain ⟨z, hz, f⟩ := h1.flt p y hy
       exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h),
     fun p y k h => h2.scf p y k (h1.scf p y k h), CtOffA.trans h1.cur h1.off h2.off,
     h1.ctSc.trans (h1.cur ▸ h2.ctSc)⟩
@@ -52,13 +57,23 @@ theorem dlA_eqA {σ σ' : State Unit} (h1 : σ'.curThread = σ.curThread) (h2 : 
     (h5 : σ'.consumedTime = σ.consumedTime) (h6 : σ'.releaseQueue = σ.releaseQueue)
     (h7 : σ'.schedulerAction = σ.schedulerAction) (hk : σ'.kheap = σ.kheap)
     (hr : σ'.readyQueues = σ.readyQueues) : DlA σ σ' :=
-  ⟨h1, h2, h3, h4, h5, h6, h7, fun p x h => ⟨x, hk ▸ h, rfl⟩, fun p y k h => hk ▸ h,
+  ⟨h1, h2, h3, h4, h5, h6, h7, fun p x h => ⟨x, hk ▸ h, rfl⟩, fun p x h => ⟨x, hk ▸ h, rfl⟩, fun p y k h => hk ▸ h,
     fun p y k h => by rw [hk]; exact h, CtOffA.keep hr (Or.inl h7), CtScKA.ofEq hk⟩
 
+/-- (chg) A `DlA` step keeps the current SC chargeable. -/
+theorem DlA.ch {σ σ' : State Unit} (h : DlA σ σ') : ChKA σ σ' := by
+  refine ⟨h.cur, h.csc, fun p x' hx' => ?_, fun y' n o hy ho => Or.inl ⟨y', n, h.sc _ _ _ hy, ho⟩⟩
+  obtain ⟨x, hx, es⟩ := h.tcb p x' hx'
+  obtain ⟨x2, hx2, ef⟩ := h.flt p x' hx'
+  rw [hx] at hx2
+  obtain rfl := KernelObject.tcb.inj (Option.some.inj hx2)
+  exact ⟨x, hx, fun c => by rw [es, ef] at c; exact c, fun q => by rw [es] at q; exact q⟩
+
 /-- A `DlA` step is a `DelStepA` step. -/
-theorem DlA.step {σ σ' : State Unit} (h : DlA σ σ') : DelStepA σ σ' :=
-  ⟨h.cur, h.time, h.last, h.csc, h.cons, fun t ht => h.rel ▸ ht,
-    fun y' k hy => ⟨y', h.sc _ _ _ hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc⟩
+theorem DlA.step {σ σ' : State Unit} (h : DlA σ σ') : DelStepCA σ σ' :=
+  ⟨⟨h.cur, h.time, h.last, h.csc, h.cons, fun t ht => h.rel ▸ ht,
+    fun y' k hy => ⟨y', h.sc _ _ _ hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc⟩,
+    h.ch⟩
 
 /-- **Every outcome** (module docstring). -/
 def NdDlA {α : Type} (m : NonDet (State Unit) α) : Prop := ∀ σ r, r ∈ (m σ).1 → DlA σ r.2
@@ -205,8 +220,12 @@ theorem setObject_dlA (p : ObjRef) (o : KernelObject) (ht : ∀ x, o ≠ .tcb x)
     (hg : ∀ g, aType o ≠ .aGarbage g) :
     NdDlA (setObject (Z := Unit) p o) := fun σ r hr => by
   obtain ⟨o0, h0, hT, h⟩ := setObject_memT hr; rw [h]
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q x hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_, id,
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q x hq => ?_, fun q x hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_, id,
     CtScKA.ofUpd (o' := o) (p := p) rfl (fun x' e _ => absurd e (ht x'))⟩
+  · dsimp only at hq
+    by_cases e : q = p
+    · subst e; rw [Function.update_self] at hq; exact absurd (Option.some.inj hq) (ht x)
+    · rw [Function.update_of_ne e] at hq; exact ⟨x, hq, rfl⟩
   · dsimp only at hq
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq; exact absurd (Option.some.inj hq) (ht x)

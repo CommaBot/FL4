@@ -21,9 +21,9 @@ def CurScA (σ : State Unit) : Prop := ∃ y k, σ.kheap σ.curSc = some (.sched
 
 /-- A weak delete frame whose action is kept (with TCB states) or `choose_new_thread` is a `DelStepA` step. -/
 theorem DelStepA.ofWk {σ σ' : State Unit} (h : CurScA σ) (K : DWkA σ σ')
-    (act : DSkA σ σ' ∨ σ'.schedulerAction = .chooseNewThread) : DelStepA σ σ' := by
-  refine ⟨K.cur, K.time, K.last, K.csc, K.cons, fun t ht => K.rel ▸ ht, fun y' k hy => ?_, ?_, fun e x hx => ?_,
-    K.off, K.ctSc⟩
+    (act : DSkA σ σ' ∨ σ'.schedulerAction = .chooseNewThread) (ch : ChKA σ σ') : DelStepCA σ σ' := by
+  refine ⟨⟨K.cur, K.time, K.last, K.csc, K.cons, fun t ht => K.rel ▸ ht, fun y' k hy => ?_, ?_, fun e x hx => ?_,
+    K.off, K.ctSc⟩, ch⟩
   · obtain ⟨y, j, hyj⟩ := h
     obtain ⟨y2, h2, e1, e2, e3⟩ := K.sc y j hyj
     rw [h2] at hy
@@ -36,10 +36,10 @@ theorem DelStepA.ofWk {σ σ' : State Unit} (h : CurScA σ) (K : DWkA σ σ')
 
 /-- A `DSkA` prefix, then nothing or a cancel ending in `choose_new_thread`. -/
 theorem DelStepA.ofCancel {σ σ1 σ' : State Unit} (h : CurScA σ) (k : DSkA σ σ1)
-    (c : σ' = σ1 ∨ CKeepA σ1 σ' ∧ σ'.schedulerAction = .chooseNewThread) : DelStepA σ σ' := by
+    (c : σ' = σ1 ∨ CKeepA σ1 σ' ∧ σ'.schedulerAction = .chooseNewThread) (ch : ChKA σ σ') : DelStepCA σ σ' := by
   rcases c with rfl | ⟨K, act⟩
-  · exact DelStepA.ofWk h k.toDWkA (Or.inl k)
-  · exact DelStepA.ofWk h (PreO.trans (R := DWkA) k.toDWkA K.toWk) (Or.inr act)
+  · exact DelStepA.ofWk h k.toDWkA (Or.inl k) ch
+  · exact DelStepA.ofWk h (PreO.trans (R := DWkA) k.toDWkA K.toWk) (Or.inr act) ch
 
 theorem setReply_ckA (p : ObjRef) (a : Reply) : CPresA (setReply (Z := Unit) p a) := by
   intro σ r hr
@@ -129,66 +129,6 @@ theorem ntfnQNe_ofRecA {N T : Set U64} {mem : U64 → U64} {σ : State Unit}
   obtain rfl := KernelObject.tcb.inj (Option.some.inj hx')
   rw [ho] at hc
   rcases hc with h | h | h | h <;> cases h
-
-/-- The endpoint finaliser's side condition: no member of the cap's endpoint queue is the current thread. -/
-def EpPrA (σ : State Unit) (c : capability.Cap) : Prop :=
-  CurScA σ ∧ ∀ r b rs, absCapA c = .endpointCap r b rs → EpQNeA r σ
-
-/-- The notification finaliser's side condition. -/
-def NtfnPrA (σ : State Unit) (c : capability.Cap) : Prop :=
-  CurScA σ ∧ ∀ r b rs, absCapA c = .notificationCap r b rs → NtfnQNeA r σ
-
-theorem finBodySpec_epA {ct : ObjRef} {m : McState} : FinBodySpecCA fl4FinaliseCap .endpoint ct m EpPrA := by
-  intro c ac d σ x σ' _ hP hk hac hmem
-  have ea : ∃ r b rs, ac = .endpointCap r b rs := by
-    cases c <;> simp [finKindA] at hk
-    exact ⟨_, _, _, (show absCapA _ = ac from hac).symm⟩
-  obtain ⟨r, b, rs, rfl⟩ := ea
-  have hne : EpQNeA r σ := hP.2 r b rs (by
-    rcases hac.eq_or_pt with e | ⟨_, _, _, e⟩
-    · exact e.symm
-    · cases e)
-  change (x, σ') ∈ (NonDet.liftM (fun _ => (Cap.nullCap, Cap.nullCap))
-    (NonDet.when (d = true) (cancelAllIpc (Z := Unit) r)) σ).1 at hmem
-  obtain ⟨⟨u, σ2⟩, h2, h3⟩ := mem_bindA.1 hmem
-  have e3 : σ' = σ2 := (Prod.mk.inj h3).2
-  subst e3
-  unfold NonDet.when at h2
-  split at h2
-  · exact DelStepA.ofCancel hP.1 (PreO.refl σ) (cancelAllIpc_bodyA h2 hne)
-  · have e : σ' = σ := (Prod.mk.inj h2).2
-    rw [e]; exact (dlA_refl σ).step
-
-theorem finBodySpec_ntfnA {ct : ObjRef} {m : McState} :
-    FinBodySpecCA fl4FinaliseCap .notification ct m NtfnPrA := by
-  intro c ac d σ x σ' _ hP hk hac hmem
-  have ea : ∃ r b rs, ac = .notificationCap r b rs := by
-    cases c <;> simp [finKindA] at hk
-    exact ⟨_, _, _, (show absCapA _ = ac from hac).symm⟩
-  obtain ⟨r, b, rs, rfl⟩ := ea
-  have hne : NtfnQNeA r σ := hP.2 r b rs (by
-    rcases hac.eq_or_pt with e | ⟨_, _, _, e⟩
-    · exact e.symm
-    · cases e)
-  change (x, σ') ∈ (NonDet.liftM (fun _ => (Cap.nullCap, Cap.nullCap))
-    (NonDet.when (d = true) (do
-      schedContextMaybeUnbindNtfn (Z := Unit) r
-      unbindMaybeNotification r
-      cancelAllSignals r)) σ).1 at hmem
-  obtain ⟨⟨u, σ2⟩, h2, h3⟩ := mem_bindA.1 hmem
-  have e3 : σ' = σ2 := (Prod.mk.inj h3).2
-  subst e3
-  unfold NonDet.when at h2
-  split at h2
-  · obtain ⟨a1, ha1, h2⟩ := mem_bindA.1 h2
-    obtain ⟨a2, ha2, h2⟩ := mem_bindA.1 h2
-    have k1 : DSkA σ a1.2 := schedContextMaybeUnbindNtfn_skA _ σ a1 ha1
-    have k2 : DSkA a1.2 a2.2 := unbindMaybeNotification_skA _ a1.2 a2 ha2
-    have hne2 : NtfnQNeA r a2.2 :=
-      hne.unbinds (mem_bindA.2 ⟨a1, ha1, ha2⟩) (k2.cur.trans k1.cur)
-    exact DelStepA.ofCancel hP.1 (PreO.trans k1 k2) (cancelAllSignals_bodyA h2 hne2)
-  · have e : σ' = σ := (Prod.mk.inj h2).2
-    rw [e]; exact (dlA_refl σ).step
 
 end
 

@@ -211,8 +211,8 @@ theorem JSyscallA.setIpcBufZeroA [PlainStore st]
     have J2 := K sysl symL userOK j7
     have dsk : DSkA σd (bufStateA σd (specPtr t) yd) :=
       DSkA.upd (p := specPtr t) (o := .tcb yd) (o' := .tcb { yd with tcbIpcBuffer := 0 }) hyd
-        (fun y k h => by cases h) (fun y k h => by cases h) (fun x'' h => ⟨yd, rfl, by rw [← KernelObject.tcb.inj h]; exact ⟨rfl, Or.inl rfl⟩⟩)
-    have kstep : DelStepA σd (bufStateA σd (specPtr t) yd) := DelStepA.ofWk Jd.sinv.curSc dsk.toDWkA (Or.inl dsk)
+        (fun y k h => by cases h) (fun y k h => by cases h) (fun x'' h => ⟨yd, rfl, by rw [← KernelObject.tcb.inj h]; exact ⟨rfl, Or.inl rfl, rfl⟩⟩)
+    have kstep : DelStepA σd (bufStateA σd (specPtr t) yd) := DelStepA.ofWk Jd.sinv.curSc dsk.toDWkA (Or.inl dsk) dsk.ch
     have B2 := BodyOKA.stepA Binv kstep
     have hne2 : σd.curThread ≠ specPtr t := fun e => hne (specPtr_inj (e.symm.trans (Binv.2.1.trans hcur0)))
     refine ⟨.Ok (), _, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, _, hx', rfl, hset', Gd, Q, R, hw, Ac', Bf',

@@ -64,14 +64,14 @@ instance : PreO RvA where
       obtain ⟨x0, hx0, s0⟩ := h1.st eb x1 hx1
       exact ⟨x0, hx0, s1.trans s0⟩
 
-theorem DSkA.rv {σ σ' : State Unit} (h : DSkA σ σ') : RvA σ σ' :=
+theorem DSkB.rv {σ σ' : State Unit} (h : DSkB σ σ') : RvA σ σ' :=
   ⟨h.time, h.last, h.cur, h.csc, h.cons, fun _ m => h.rel ▸ m, fun y k hy => by
     obtain ⟨y', a, b, c, d⟩ := h.sc y k hy
     exact ⟨y', a, b, c, Or.inl d⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc⟩
 
 /-- A reply-frame step is a `DelStepA` step. -/
-theorem RvA.step {σ σ' : State Unit} (h : CurScA σ) (K : RvA σ σ') : DelStepA σ σ' := by
-  refine ⟨K.cur, K.time, K.last, K.csc, K.cons, K.rel, fun y' k hy => ?_, K.act, K.st, K.off, K.ctSc⟩
+theorem RvA.step {σ σ' : State Unit} (h : CurScA σ) (K : RvA σ σ') (ch : ChKA σ σ') : DelStepCA σ σ' := by
+  refine ⟨⟨K.cur, K.time, K.last, K.csc, K.cons, K.rel, fun y' k hy => ?_, K.act, K.st, K.off, K.ctSc⟩, ch⟩
   obtain ⟨y, j, hyj⟩ := h
   obtain ⟨y2, h2, e1, e2, e3⟩ := K.sc y j hyj
   rw [h2] at hy
@@ -83,7 +83,12 @@ theorem RvA.step {σ σ' : State Unit} (h : CurScA σ) (K : RvA σ σ') : DelSte
 
 abbrev RPresA {α : Type} (m : SMonad Unit α) : Prop := PresR RvA m
 
-theorem rv_ofSk {α : Type} {m : SMonad Unit α} (h : PresR DSkA m) : RPresA m := PresR.monoR h fun _ _ => DSkA.rv
+theorem DSkA.rv {σ σ' : State Unit} (h : DSkA σ σ') : RvA σ σ' := DSkB.rv h.toDSkB
+
+theorem rv_ofSkB {α : Type} {m : SMonad Unit α} (h : PresR DSkB m) : RPresA m := PresR.monoR h fun _ _ => DSkB.rv
+
+theorem rv_ofSk {α : Type} {m : SMonad Unit α} (h : PresR DSkA m) : RPresA m :=
+  PresR.monoR h fun _ _ k => DSkB.rv k.toDSkB
 theorem rv_ofEq {α : Type} {m : SMonad Unit α} (h : PresR (@Eq (State Unit)) m) : RPresA m := PresR.ofEq' h
 
 theorem setReply_skA (p : ObjRef) (a : Reply) : PresR DSkA (setReply (Z := Unit) p a) := by
@@ -289,7 +294,7 @@ theorem replyRemoveTcb_rvA (t r : ObjRef) : RPresA (replyRemoveTcb (Z := Unit) t
 theorem cancelIpc_rvA (t : ObjRef) : RPresA (cancelIpc (Z := Unit) t) := by
   unfold cancelIpc getThreadState
   refine PresR.bind (rv_ofEq (threadGet_eqPres _ _)) fun s =>
-    PresR.bind (rv_ofSk (threadSet_skA (fun x => { x with tcbFault := none }) (fun _ => rfl) (fun _ => Or.inl rfl) _)) fun _ => ?_
+    PresR.bind (rv_ofSkB (threadSet_skB (fun x => { x with tcbFault := none }) (fun _ => rfl) (fun _ => Or.inl rfl) _)) fun _ => ?_
   have bc : ∀ s o, RPresA (blockedCancelIpc (Z := Unit) s t o) := fun s o => by
     unfold blockedCancelIpc getBlockingObject
     refine PresR.bind (PresR.assertOpt _) fun _ => PresR.bind (tcbEpDequeue_rvA _ _) fun _ => ?_
@@ -372,7 +377,7 @@ theorem schedContextDonate_rvA (p tp : ObjRef) : PresR (Rv'A tp) (schedContextDo
     PresR.bind (setScTcb_rvA _ _) fun _ => setTcbSc_rvA _ _
   · rvres
   · refine PresR.when (PresR.bind (PresR.assertOpt _) fun f => PresR.bind (tcbSchedDequeue_rvA _) fun _ =>
-      PresR.bind (tcbReleaseRemove_rvA _) fun _ => PresR.bind (rv_ofSk (threadSet_skA (tcbSchedContextUpdate fun _ => none) (fun _ => rfl) (fun _ => Or.inr rfl) _)) fun _ =>
+      PresR.bind (tcbReleaseRemove_rvA _) fun _ => PresR.bind (rv_ofSk (threadSet_skA (tcbSchedContextUpdate fun _ => none) (fun _ => rfl) (fun _ => Or.inr rfl) (fun _ => rfl) _)) fun _ =>
         testReschedule_rvA _)
 
 theorem replyRemove_rvA (c r : ObjRef) : PresR (Rv'A c) (replyRemove (Z := Unit) c r) := by
@@ -395,80 +400,6 @@ theorem replyRemove_rvA (c r : ObjRef) : PresR (Rv'A c) (replyRemove (Z := Unit)
     exact PresR.bind (rv'_of g) fun _ => PresR.bind (rv'_of (rv_ofEq (threadGet_eqPres _ _))) fun _ =>
       PresR.bind (rv'_of (un _)) fun _ => PresR.bind (PresR.when (schedContextDonate_rvA _ _)) fun _ =>
         rv'_of (replyUnlinkTcb_rvA _ _)
-
-theorem finBodySpec_replyA {ct : ObjRef} {m : McState} :
-    FinBodySpecA fl4FinaliseCap .reply ct m (fun σ => CurScA σ ∧ RlsRunA σ ∧ SActA σ) := by
-  intro c ac d σ x σ' _ hP hk hac hmem
-  have ea : ∃ r b, ac = .replyCap r b := by
-    cases c <;> simp [finKindA] at hk
-    exact ⟨_, _, (show absCapA _ = ac from hac).symm⟩
-  obtain ⟨r, b, rfl⟩ := ea
-  change (x, σ') ∈ (NonDet.liftM (fun _ => (Cap.nullCap, Cap.nullCap))
-    (NonDet.when (d = true) (do
-      let tptr ← getReplyTcb (Z := Unit) r
-      match tptr with
-      | none => return ()
-      | some tp => do
-        let state ← getThreadState tp
-        match state with
-        | .blockedOnReply r => replyRemove tp r
-        | _ => cancelIpc tp)) σ).1 at hmem
-  obtain ⟨⟨u, σ2⟩, h2, h3⟩ := mem_bindA.1 hmem
-  have e3 : σ' = σ2 := (Prod.mk.inj h3).2
-  subst e3
-  refine RvA.step hP.1 ?_
-  unfold NonDet.when at h2
-  split at h2
-  · obtain ⟨a1, ha1, h2⟩ := mem_bindA.1 h2
-    have g : PresR (@Eq (State Unit)) (getReplyTcb (Z := Unit) r) := by
-      unfold getReplyTcb
-      dsimp only [NonDet.liftM]
-      refine PresR.bind (getReply_eqPresR _) (fun _ => ?_)
-      eqpres
-    have e1 : σ = a1.2 := g σ a1 ha1
-    rw [← e1] at h2
-    obtain ⟨o, s1⟩ := a1
-    cases o with
-    | none =>
-      have e : σ' = σ := (Prod.mk.inj h2).2
-      rw [e]; exact PreO.refl σ
-    | some tp =>
-      obtain ⟨a2, ha2, h2⟩ := mem_bindA.1 h2
-      have e2 : σ = a2.2 := threadGet_eqPres _ _ σ a2 ha2
-      rw [← e2] at h2
-      have hst : ∃ y, σ.kheap tp = some (.tcb y) ∧ a2.1 = y.tcbState := by
-        unfold getThreadState threadGet at ha2
-        obtain ⟨z, hz, ha3⟩ := mem_bindA.1 ha2
-        change z ∈ (NonDet.assertOpt (getTcb (Z := Unit) tp σ) σ).1 at hz
-        cases hg : getTcb (Z := Unit) tp σ with
-        | none => rw [hg] at hz; exact absurd hz (Set.notMem_empty _)
-        | some y =>
-          rw [hg] at hz
-          obtain rfl : z = (y, σ) := hz
-          refine ⟨y, ?_, (Prod.mk.inj ha3).1⟩
-          unfold getTcb readObject at hg
-          cases hkh : σ.kheap tp with
-          | none => rw [hkh] at hg; cases hg
-          | some ko => rw [hkh] at hg; cases ko <;> simp at hg; rw [hg]
-      obtain ⟨y, hy, es⟩ := hst
-      obtain ⟨st, s2⟩ := a2
-      dsimp only at es h2
-      cases st with
-      | blockedOnReply r' =>
-        refine replyRemove_rvA tp r' σ _ h2 (fun hm => ?_) (fun ec => ?_)
-        rotate_left
-        · obtain ⟨z, hz, hc⟩ := hP.2.2.f2
-          rw [← ec, hy] at hz
-          obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
-          rw [← es] at hc
-          rcases hc with h | h | h | h <;> cases h
-        obtain ⟨z, hz, hr⟩ := hP.2.1 tp hm
-        rw [hy] at hz
-        obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
-        rw [← es] at hr; cases hr
-      | _ => exact cancelIpc_rvA tp σ _ h2
-  · have e : σ' = σ := (Prod.mk.inj h2).2
-    rw [e]; exact PreO.refl σ
 
 end
 
