@@ -17,6 +17,7 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 
 set_option maxHeartbeats 8000000 in
 /-- **The Cn group's `InvSpecA`** (module docstring). -/
@@ -26,7 +27,7 @@ theorem CnScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     {kb : U64} (hP : PlaceA Z.th kb)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : State Unit → Prop}
-    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl len slot blk call don fp buf
+    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl len slot blk call don fp buf
       extra Out)
     (hst : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False))
@@ -78,12 +79,12 @@ theorem CnScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine liftE_memA ?_
     rw [if_pos rfl]
     exact hperf
-  | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+  | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
     obtain ⟨σ1, hset, hperf⟩ := hOut
     refine InvSpecA.ofPin hP hpin F cptr (σ1 := σ1) hset ?_
     rw [cn]
     exact perform_thenNilA hperf
-  | @cnodeDelRvPre slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+  | @cnodeDelRvPre slot p r gs g extra lbl length buf bB bC bD slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
     subst hrr
     refine absurd ?_ (hnp s3 a3)
     rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]

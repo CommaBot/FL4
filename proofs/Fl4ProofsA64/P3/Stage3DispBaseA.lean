@@ -223,18 +223,20 @@ def A64RelRS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n 
 
 /-- The record by the spec's invocation outcome: `A64RelPS3` after a preemption, `A64RelS3` otherwise. -/
 def A64RelES3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64)
-    (e : Except Unit Unit) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
+    (e : Except Unit Unit) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) : Prop :=
   match e with
   | .ok _ => A64RelS3 st AR ar nA n Cs s a σ m
-  | .error _ => A64RelPS3 st AR ar nA n Cs s a σ m ∧ PreExitA σ
+  | .error _ => A64RelPS3 st AR ar nA n Cs s a σ m ∧ PreExitA σ ∧ Clock a σ.machineState
 
 /-- **`DispPostA` with the record by result** (integration: what the dispatch top gives). -/
 def DispPostRA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
-    (m : Fl4SpecA64.McState) (lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
+    (m : Fl4SpecA64.McState) (Clock : A → Fl4SpecA64.MachineState → Prop) (lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
   ∃ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
     syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra = ok (r, s', a') ∧
-      Out σ' ∧ L.curW s' = L.curW s ∧ A64RelRS3 st AR ar nA n Cs r s' a' σ' m
+      Out σ' ∧ L.curW s' = L.curW s ∧ A64RelRS3 st AR ar nA n Cs r s' a' σ' m ∧
+      (r = .Err error.Exc.Preempted → Clock a' σ'.machineState)
 
 /-- **`DispPostA` with a successful decode** (every arm of the VSpace and CNode groups). -/
 def DispPostOkA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
@@ -251,7 +253,7 @@ def DispPostA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n 
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (Out : Fl4SpecA64.State Unit → Prop) : Prop :=
   ∃ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
     syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra = ok (r, s', a') ∧
-      Out σ' ∧ L.curW s' = L.curW s ∧ A64RelS3 st AR ar nA n Cs s' a' σ' m
+      Out σ' ∧ L.curW s' = L.curW s ∧ A64RelS3 st AR ar nA n Cs s' a' σ' m ∧ r ≠ .Err error.Exc.Preempted
 
 variable {st}
 
@@ -261,7 +263,14 @@ theorem DispPostOkA.post {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA
     (h : DispPostOkA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out) :
     DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out :=
   let ⟨s', a', σ', h⟩ := h
-  ⟨_, s', a', σ', h⟩
+  ⟨_, s', a', σ', h.1, h.2.1, h.2.2.1, h.2.2.2, fun e => by cases e⟩
+
+theorem VsErrRelA.ne_preempted {e : error.Exc} {e' : Fl4SpecA64.SyscallError} (h : VsErrRelA e e') :
+    e ≠ error.Exc.Preempted := by
+  rintro rfl
+  rcases h with h | ⟨n, h, -⟩
+  · exact h
+  · cases h
 
 theorem A64RelS3.toPS {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
     {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m) :
@@ -277,10 +286,11 @@ theorem A64RelS3.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U
 theorem DispPostA.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
     {a : A} {m : Fl4SpecA64.McState} {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : Fl4SpecA64.State Unit → Prop}
+    {Clock : A → Fl4SpecA64.MachineState → Prop}
     (h : DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out) :
-    DispPostRA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out :=
-  let ⟨r, s', a', σ', e, o, c, R⟩ := h
-  ⟨r, s', a', σ', e, o, c, R.toR r⟩
+    DispPostRA st AR ar nA n Cs s a m Clock lbl len slot blk call don fp buf extra Out :=
+  let ⟨r, s', a', σ', e, o, c, R, hnp⟩ := h
+  ⟨r, s', a', σ', e, o, c, R.toR r, fun h => absurd h hnp⟩
 
 theorem A64RelS3.ofJ {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}

@@ -96,13 +96,14 @@ theorem FlushPostA.dispA
   obtain ⟨⟨r, s', a'⟩, e, p⟩ := spec_existsA h
   cases r with
   | Err er =>
-    obtain ⟨J', e', hD, -⟩ := p
-    exact ⟨_, s', a', σ, e, Or.inl ⟨rfl, e', hD⟩, Sched.curW_keptA J.toJStage3A J' rfl, A64RelS3.ofJ J' J.bodyOKA⟩
+    obtain ⟨J', e', hD, hrel⟩ := p
+    exact ⟨_, s', a', σ, e, Or.inl ⟨rfl, e', hD⟩, Sched.curW_keptA J.toJStage3A J' rfl, A64RelS3.ofJ J' J.bodyOKA,
+      fun h => hrel.ne_preempted (by injection h)⟩
   | Ok u =>
     cases u
     obtain ⟨inv, x, σ', rv, h1, h2, h3, h4, h5, BK, J'⟩ := p
     exact ⟨_, s', a', σ', e, Or.inr ⟨inv, x, rv, h1, h2, h3, h4, h5⟩, Sched.curW_keptA J.toJStage3A J' BK.cur,
-      A64RelS3.ofJ J' (Sched.BodyOKA.ofKeep J h3 BK)⟩
+      A64RelS3.ofJ J' (Sched.BodyOKA.ofKeep J h3 BK), (by intro e; cases e)⟩
 
 /-- **The cache-maintenance group is sound.** -/
 theorem FlScopeA.sound

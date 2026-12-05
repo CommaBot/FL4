@@ -176,6 +176,7 @@ theorem cnode.copied_cap.derivA3 {s : S} {lbl len buf src : U64} {c nc : capabil
 /-! ## The decode's successful path -/
 
 variable {A : Type} {ar : machine.Arch A}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 
 theorem errPairA {α : Type} {e : error.Exc} {x : α} {y : α}
     (h : (ok (core.result.Result.Err e, x) : Result (core.result.Result Unit error.Exc × α)) =
@@ -749,7 +750,7 @@ theorem JSyscallA.cnodeMove_runA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : 
     {bB bC bD : Bool} {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
-    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   have hdec0 := hdec
   rw [hslc] at hdec

@@ -124,6 +124,7 @@ def EpiP1A {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (AR
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -322,7 +323,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
           syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
@@ -360,7 +361,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
       ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
         r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
-        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m ⦄ := by
+        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m Clock ⦄ := by
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   have hth : Z.th (L.curW s) = some .tcb := (J.j.1.thT _).2 htZ
@@ -411,7 +412,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
         ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
             (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
           r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
-          A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m ⦄ := by
+          A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m Clock ⦄ := by
     intro f f' corr run
     have go : ∀ τ, ((), τ) ∈ ((NonDet.when blocking <| handleFault (Z := Unit) (specPtr t) f') σ).1 →
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
@@ -498,7 +499,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
             exact ⟨.ok (), τ, mem, e1, R'⟩
         obtain ⟨Out, hS, hSpec⟩ := hScope info buf r1 e einfo ebuf elr er2 r0 s0 a0 edec0
           (fun x h => by_contra fun hx => hbad ⟨x, h, hx⟩)
-        obtain ⟨r, s', a', σ', edec, hOut, hcw, R⟩ := J.dispatchA (hCnt := hCnt) hA hM hPl hfm hS
+        obtain ⟨r, s', a', σ', edec, hOut, hcw, R, hclk⟩ := J.dispatchA (hCnt := hCnt) hA hM hPl hfm hS
         rw [edec, bind_ok]
         simp only [uncurry_apply_pair]
         obtain ⟨args, gargs⟩ : ∃ args, getMrs (Z := Unit) (specPtr t) (ipcBufOfA false x) mi σ = ({(args, σ)}, False) :=
@@ -612,7 +613,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
             rw [if_neg Bool.false_ne_true] at perf
             dsimp only
             rw [WP.spec_ok]
-            refine ⟨.error (), σ', whole _ _ ?_, rfl, R, pre rfl⟩
+            refine ⟨.error (), σ', whole _ _ ?_, rfl, R, pre rfl, hclk rfl⟩
             rw [ExceptT.run_bind]
             exact mem_bindA.2 ⟨(.error (), σ'), perf, Set.mem_singleton _⟩
           · have E := hErr info buf r1 e ex s' a' einfo ebuf elr er2 edec hp

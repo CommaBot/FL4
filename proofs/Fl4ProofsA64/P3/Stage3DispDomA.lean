@@ -62,7 +62,7 @@ theorem DomScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat 
     have hcur : σ2.curThread = σ.curThread := by
       obtain ⟨f, h | h⟩ := hra <;> rw [h] <;> rfl
     exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, Sched.curW_keptA J.toJStage3A J2 hcur,
-      A64RelS3.ofJ J2 (Sched.BodyOKA.ofRqAct J hxc hra)⟩
+      A64RelS3.ofJ J2 (Sched.BodyOKA.ofRqAct J hxc hra), (by intro e; cases e)⟩
 
 end
 

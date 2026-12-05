@@ -11,12 +11,13 @@ P3 (aarch64, A64-P3 Stage 3, Plan B): **`hScope`'s provider**, and the first clo
   the run and the record (`JSyscallA.cnCopy_armA`, `JSyscallA.cnodeMove_runA`, `P3/Stage3CnArmFactsA`;
   `JSyscallA.cnodeRotate_runA`, `P3/Stage3CnRotFactsA`).
 
-Named plug-ins: `hFault`, `hErr`, `hPre` [J] (`P3/Stage3WrapA`), and for the generic bodies a scope member at each
+Named plug-ins: `hFault`, `hErr`, `HEnv` (`HPreEnvA`) [J] (`P3/Stage3WrapA`), and for the generic bodies a scope member at each
 successful or preempted decode. New module.
 -/
 import Fl4ProofsA64.P3.Stage3CnRotFactsA
 import Fl4ProofsA64.P3.Stage3EpiP1A
 import Fl4ProofsA64.P3.Stage3InvSpecL1TopA
+import Fl4ProofsA64.P3.Stage3HPreA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -29,6 +30,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -48,7 +50,7 @@ theorem JSyscallA.hScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out) :
     ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
         (e : Aeneas.Std.Array obj.Slot 3#usize),
@@ -58,7 +60,7 @@ theorem JSyscallA.hScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
           (msgLenA info buf) r1.slot blocking calling donate false buf e Out ∧
         ∀ (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
           syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
@@ -102,7 +104,7 @@ theorem JSyscallA.invocationScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
     (hErr : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
         (e : Aeneas.Std.Array obj.Slot 3#usize) (x : error.Exc) (s' : S) (a' : A),
@@ -123,7 +125,7 @@ theorem JSyscallA.invocationScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
       ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
         r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
-        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m ⦄ :=
+        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m Clock ⦄ :=
   J.invocationA (hCnt := hCnt) hA hM hPl hfm rep calling blocking donate cptr hFault
     (J.hScopeA (hCnt := hCnt) hA hM hPl hfm hIP calling blocking donate cptr hArm) hErr (epiP1A hA hPl calling)
 
@@ -154,7 +156,7 @@ theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
     (hErr : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
@@ -175,14 +177,7 @@ theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
       ⦃ r => r.1 = .Ok () ∧ ∃ τ,
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl (L.mem s (regWA (L.curW s) layout.reg.CAP)).bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄)
-    (hPre : ∀ calling blocking donate s' a' τ,
-      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
-        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
-        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
-      syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ PreExitA τ →
-      syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
-        r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄) :
+    (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ := by
@@ -198,11 +193,11 @@ theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
     unfold Endp.regA regWA
     rw [UScalar.eq_of_val_eq e]
   refine sendBody_of_invocationA (st := st) (ar := ar) (a := a)
-    (InvRel := fun e s' a' τ => A64RelES3 st AR ar hPl.ipa n Z.Cs e s' a' τ m) call hc (cur_thread_ok s) J.j.1.sch.curThread hk
+    (InvRel := fun e s' a' τ => A64RelES3 st AR ar hPl.ipa n Z.Cs e s' a' τ m Clock) call hc (cur_thread_ok s) J.j.1.sch.curThread hk
     (reg cap_register layout.reg.CAP (off _ _ (by simp [cap_register, capRegister, regIdxA, layout.reg.CAP, layout.reg.X0])))
     (reg replyRegister layout.reg.REPLY (off _ _ (by simp [replyRegister, regIdxA, layout.reg.REPLY, layout.reg.X6])))
     (reg nbsendRecvDest layout.reg.NBSEND_RECV_DEST (off _ _ (by simp [nbsendRecvDest, regIdxA, layout.reg.NBSEND_RECV_DEST, layout.reg.X8])))
-    (fun calling blocking donate h => ?_) hPre
+    (fun calling blocking donate h => ?_) (HPreA.ofEnv hA hPl HEnv)
   exact J.invocationScopeA (hCnt := hCnt) hA hM hPl hfm hIP rep calling blocking donate _ (hFault calling blocking donate h)
     (hArm calling blocking donate h) (hErr calling blocking donate h)
 
@@ -243,14 +238,7 @@ theorem JSyscallA.cnodeCopyBodyA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
       ⦃ r => r.1 = .Ok () ∧ ∃ τ,
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl (L.mem s (regWA (L.curW s) layout.reg.CAP)).bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄)
-    (hPre : ∀ calling blocking donate s' a' τ,
-      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
-        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
-        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
-      syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ PreExitA τ →
-      syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
-        r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄) :
+    (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
@@ -275,7 +263,7 @@ theorem JSyscallA.cnodeCopyBodyA [PlainStore st] (hA : P0.ArchTotal ar) (hM : Ma
           rw [u64_eq_iffA, u64_eq_iffA] at hcm ⊢
           omega
         exact DispScopeA.of4 (J.cnodeMove_runA hA hM hPl hfm Q hslc hmm hdec0))
-    hErr hPre
+    hErr HEnv
 
 end
 

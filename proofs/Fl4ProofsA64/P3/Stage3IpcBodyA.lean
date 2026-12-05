@@ -54,7 +54,7 @@ theorem JSyscallA.sendNoblockDispA
     J.sendNoblockA (lbl := lbl) (len := len) (buf := buf) (call := call) (don := don) (fp := fp) hslot hcov hcap hext
       hp hk hc
   have B : BodyEndA σ σ1 m := BodyEndA.ofKeep J hkc (e1 ▸ BodyKeepA.refl _)
-  exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, curW_keptA J.toJStage3A J1 B.2, A64RelS3.ofJ J1 B.1⟩
+  exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, curW_keptA J.toJStage3A J1 B.2, A64RelS3.ofJ J1 B.1, (by intro e; cases e)⟩
 
 /-- **Reply on a detached reply object in the dispatch top's shape.** -/
 theorem JSyscallA.replyDetachedDispA
@@ -71,7 +71,7 @@ theorem JSyscallA.replyDetachedDispA
     J.replyDetachedA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hslot
       hcov hcap hext hr hk hdet
   have B : BodyEndA σ σ1 m := BodyEndA.ofKeep J hkc (e1 ▸ BodyKeepA.refl _)
-  exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, curW_keptA J.toJStage3A J1 B.2, A64RelS3.ofJ J1 B.1⟩
+  exact ⟨.Ok (), s1, a, σ1, hdec, ⟨hsp, hspec⟩, curW_keptA J.toJStage3A J1 B.2, A64RelS3.ofJ J1 B.1, (by intro e; cases e)⟩
 
 /-- **Blocking send / call with no receiver waiting, in the dispatch top's shape.** -/
 theorem JSyscallA.sendBlockDispA
@@ -95,7 +95,7 @@ theorem JSyscallA.sendBlockDispA
     J.sendBlockA (lbl := lbl) (len := len) (buf := buf) (call := call) (don := don) (fp := fp) hA hM hPl hfm hCs h1
       hmb hmax htu hslot hcov hcap hext hSC hp hk hc
   exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, by rw [hspec]; exact Set.mem_singleton _⟩, curW_keptA J.toJStage3A J2 B.2,
-    A64RelS3.ofJ J2 B.1⟩
+    A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
 
 /-- **Send to a waiting receiver (plain, or a call without grant) in the dispatch top's shape.** -/
 theorem JSyscallA.sendRecvDispA
@@ -124,7 +124,7 @@ theorem JSyscallA.sendRecvDispA
     J.sendRecvA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (fp := fp) hA hM hPl hfm hCs h1 hmb hmax htu hslot
       hcov hcap hext hSC hp hk hsnd hbr0
   have B := Sched.BodyEndA.ofWakeA J J2 W
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
 
 /-- **The donating call to a waiting receiver in the dispatch top's shape.** -/
 theorem JSyscallA.sendDonateDispA
@@ -156,7 +156,7 @@ theorem JSyscallA.sendDonateDispA
     J.sendDonateA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (fp := fp) hA hM hPl hfm hCs h1 hmb hmax htu
       hslot hcov hcap hext hSC hp hk hsnd hg hrcv hV
   have B := Sched.BodyEndA.ofWakeA J J2 W
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
 
 /-- **The non-donating call to a waiting receiver in the dispatch top's shape.** -/
 theorem JSyscallA.sendNoDonDispA
@@ -187,7 +187,7 @@ theorem JSyscallA.sendNoDonDispA
     J.sendNoDonA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (fp := fp) hA hM hPl hfm hCs h1 hmb hmax htu
       hslot hcov hcap hext hSC hp hk hsnd hg hrcv
   have B := Sched.BodyEndA.ofWakeA J J2 W
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
 
 /-- **The fault delivery to a receiver with its own SC, with the body end** (`A64RelS3`). -/
 theorem JSyscallA.faultNoDonRelA
@@ -244,7 +244,7 @@ theorem JSyscallA.replyLiveDispA
     J.replyLiveA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
       hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hsnd hrcv hmax htu hconv
   have B := Sched.BodyEndA.ofWakeA J J2 W
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
 
 /-- **The Reply to a faulted caller in the dispatch top's shape.** -/
 theorem JSyscallA.replyFaultDispA
@@ -274,7 +274,7 @@ theorem JSyscallA.replyFaultDispA
     J.replyFaultA (lbl := lbl) (len := len) (buf := buf) (blk := blk) (call := call) (don := don) (fp := fp) hA hM hPl
       hfm hCs h1 hag hmb hslot hcov hcap hext hSC hr hk hcl hrcv hmax htu hconv hok
   have B := Sched.BodyEndA.ofWakeA J J2 W
-  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+  exact ⟨_, _, _, σ2, hdec, ⟨σ1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
 
 end
 

@@ -36,7 +36,7 @@ slots) and the spec outcome. -/
 inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
     (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64)
     (κ : U64 → U64) (n : Nat) (ar : machine.Arch A) (nA : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
-    (m : Fl4SpecA64.McState) :
+    (m : Fl4SpecA64.McState) (Clock : A → Fl4SpecA64.MachineState → Prop) :
     U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →
     (Fl4SpecA64.State Unit → Prop) → Prop
   | cnodeCopy
@@ -96,7 +96,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
       (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
       (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.insertCall anc ss sd))) :
-      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
           ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd (stUpdA σ σ.curThread x .restart)).1)
@@ -149,7 +149,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
       (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
       (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.moveCall ac ss sd))) :
-      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
           ((), σ') ∈ (capMove (Z := Unit) ac ss sd (stUpdA σ σ.curThread x .restart)).1)
@@ -221,7 +221,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
       (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
       (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.rotateCall an ap ss sp sd))) :
-      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb) (σ1 : Fl4SpecA64.State Unit),
           σ.kheap σ.curThread = some (.tcb x) ∧
           ((), σ1) ∈ (capMove (Z := Unit) ap sp sd (stUpdA σ σ.curThread x .restart)).1 ∧
@@ -291,7 +291,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
       (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
       (hpin : DecPinA bC Z.th σ slot (.invokeCNode (.rotateCall an ap ss sp ss))) :
-      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
           σ.kheap σ.curThread = some (.tcb x) ∧
           ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) an ss ap sp (stUpdA σ σ.curThread x .restart)).1)
@@ -301,7 +301,6 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       {extra : Aeneas.Std.Array obj.Slot 3#usize}
       {lbl length buf : U64}
       {bB bC bD : Bool}
-      {Clock : A → Fl4SpecA64.MachineState → Prop}
       {slbl : Fl4SpecA64.Data}
       {args : List U64}
       {ac : Fl4SpecA64.Cap}
@@ -330,7 +329,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hspec : (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps).run σ =
         ({(.ok inv, σ)}, False))
       (hpin : DecPinA bC Z.th σ slot (.invokeCNode inv)) :
-      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (σ1 : Fl4SpecA64.State Unit),
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.ok (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1)
@@ -341,7 +340,6 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       {extra : Aeneas.Std.Array obj.Slot 3#usize}
       {lbl length buf : U64}
       {bB bC bD : Bool}
-      {Clock : A → Fl4SpecA64.MachineState → Prop}
       {slbl : Fl4SpecA64.Data}
       {args : List U64}
       {ac : Fl4SpecA64.Cap}
@@ -370,7 +368,7 @@ inductive CnScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hspec : (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps).run σ =
         ({(.ok inv, σ)}, False))
       (hpin : DecPinA bC Z.th σ slot (.invokeCNode inv)) :
-      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m lbl length slot bB bC bD false buf extra
+      CnScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl length slot bB bC bD false buf extra
         (fun σ' => ∃ (σ1 : Fl4SpecA64.State Unit),
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.error (), σ') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1 ∧ PreExitA σ')
@@ -388,12 +386,13 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
-    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m lbl len slot blk call don fp buf
+    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m Clock lbl len slot blk call don fp buf
       extra Out) :
     DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out ∨
       ∃ (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit),
         syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
           ok (.Err .Preempted, s', a') ∧ Out σ' ∧ L.curW s' = L.curW s ∧ A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' σ' m ∧
+        Clock a' σ'.machineState ∧
         ∃ inv, DecPinA call Z.th σ slot (.invokeCNode inv) ∧ ∀ σ'', Out σ'' → ∃ σ1,
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           (.error (), σ'') ∈ ((Fl4SpecA64.fl4InvokeCnode (Z := Unit) inv).run σ1).1 ∧ PreExitA σ'' := by
@@ -445,10 +444,10 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
       subst hlb; refine ⟨?_, ?_⟩ <;> scalar_tac
     rw [hslc, decCnode_rotateA (ar := ar) (a := a) (block := bB) (call := bC) (donate := bD) hlb hlbl.1 hlbl.2 hl2 hl8 hi hd0
       hres hx0 h0 hx1 h1 h2 h5 hrot (capA_eq _ _) (capA_eq _ _) hus hup hns hnp, hset, bind_ok, if_pos rfl, hcdt0, bind_ok]
-  | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+  | @cnodeDelRv slot p r gs g extra lbl length buf bB bC bD slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
     left
     subst hrr
-    have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
+    have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar Clock hPl.ipa s a σ
         (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (.Ok (), s3, a3) := by
       rcases hlb with hl | hl
       · have hv : lbl.val = 22 := by rw [hl]; exact lblA_delete
@@ -457,7 +456,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
       · have hv : lbl.val = 21 := by rw [hl]; exact lblA_revoke
         exact JSyscallA.cnodeRevokeAsmA s a σ m hPl J hCnt hslot hcov hext hSC P hCl hCs lbl slbl hlbl hv length buf
           args hlen hargs _ ac hca hcv hslc excaps hdec
-    rcases out with ⟨e, e', hr', -⟩ | ⟨inv', σ1, σ3, G', hrun, hset, hres, Q, R, hw, Ac', Bf', stack', J3, hend⟩
+    rcases out with ⟨e, e', hr', -⟩ | ⟨inv', σ1, σ3, G', hrun, hset, hres, Q, R, hw, Ac', Bf', stack', J3, hend, -⟩
     · cases hr'
     · have hinv : inv' = inv := Except.ok.inj (single_fstA (hrun.symm.trans hspec))
       subst hinv
@@ -467,10 +466,10 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
         rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
         exact hdec
       · cases h
-  | @cnodeDelRvPre slot p r gs g extra lbl length buf bB bC bD Clock slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
+  | @cnodeDelRvPre slot p r gs g extra lbl length buf bB bC bD slbl args ac excaps inv rr s3 a3 hCnt P hCl hCs hslot hcov hext hSC hslc hlb hlbl hlen hargs hca hcv hdec hrr hspec hpin =>
     right
     subst hrr
-    have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
+    have out : CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar Clock hPl.ipa s a σ
         (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (.Err .Preempted, s3, a3) := by
       rcases hlb with hl | hl
       · have hv : lbl.val = 22 := by rw [hl]; exact lblA_delete
@@ -479,7 +478,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
       · have hv : lbl.val = 21 := by rw [hl]; exact lblA_revoke
         exact JSyscallA.cnodeRevokeAsmA s a σ m hPl J hCnt hslot hcov hext hSC P hCl hCs lbl slbl hlbl hv length buf
           args hlen hargs _ ac hca hcv hslc excaps hdec
-    rcases out with ⟨e, e', hr', -, -, hrun, -⟩ | ⟨inv', σ1, σ3, G', hrun, hset, hres, Q, R, hw, Ac', Bf', stack', J3, hend⟩
+    rcases out with ⟨e, e', hr', -, -, hrun, -⟩ | ⟨inv', σ1, σ3, G', hrun, hset, hres, Q, R, hw, Ac', Bf', stack', J3, hend, hclk⟩
     · cases single_fstA (hrun.symm.trans hspec)
     · have hinv : inv' = inv := Except.ok.inj (single_fstA (hrun.symm.trans hspec))
       subst hinv
@@ -492,7 +491,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
           fun hr x hx => hps.2.2.2 hr x (by rw [← hcur]; exact hx), hown.1, hown.2⟩
         refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf, pre⟩, curW_keptA J.toJStage3A J3 hcur,
           ⟨{ Z with G := G', Q := Q, R := R, hw := hw }, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, J3,
-            hpp.toPP⟩, inv', hpin, fun _ h => h⟩
+            hpp.toPP⟩, hclk, inv', hpin, fun _ h => h⟩
         rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
         exact hdec
 
@@ -505,11 +504,11 @@ theorem CnScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA
     (hfm : A64FrameMasks st s)
     {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {Out : Fl4SpecA64.State Unit → Prop}
-    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m lbl len slot blk call don fp buf
+    (h : CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa s a σ m Clock lbl len slot blk call don fp buf
       extra Out) :
-    DispPostRA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
+    DispPostRA st AR ar hPl.ipa n Z.Cs s a m Clock lbl len slot blk call don fp buf extra Out :=
   (CnScopeA.soundOk hA hM hPl J hfm h).elim (fun h => h.post.toR)
-    fun ⟨s', a', σ', e, o, c, R, _⟩ => ⟨_, s', a', σ', e, o, c, R⟩
+    fun ⟨s', a', σ', e, o, c, R, hclk, _⟩ => ⟨_, s', a', σ', e, o, c, R, fun _ => hclk⟩
 
 end
 

@@ -290,7 +290,8 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 /-- **`CnodeDelOutA` with the body-end clause** (the frozen output of CNode Delete / Revoke). -/
 def CnodeDelBodyOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64)
-    (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (Clock : A → Fl4SpecA64.MachineState → Prop) (ipa : U64)
+    (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
     (msp : Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation) :
     core.result.Result Unit error.Exc × S × A → Prop
   | (r, s3, a3) =>
@@ -303,7 +304,7 @@ def CnodeDelBodyOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U
       ∃ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
         (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
         JStage3A st AR { Z with G := G', Q := Q, R := R, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
-          (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m ∧ DelBodyEndA σ σ3 m r
+          (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m ∧ DelBodyEndA σ σ3 m r ∧ Clock a3 σ3.machineState
 
 end
 

@@ -264,7 +264,7 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
   | signalQuiet hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
       J.signalQuietA hA hM hPl hfm hc hmb hmax htu hslot hcov hcap hext hSC hp hk hq
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B, (by intro e; cases e)⟩
   | signalWaiting hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hw =>
     have hn : fl4A64Platform.numNodes ≤ n :=
       h1.symm ▸ Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) J.sinv.mc.curCore_lt)
@@ -272,7 +272,7 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       J.signalWaitingA hA hM hPl hfm hCs h1 hn hmb hmax htu hslot hcov hcap hext hSC hp hk hw
     subst e1
     have B := Sched.BodyEndA.ofSignalA J hkc hspec hI hD hid hQ J2.sr.inv J2.sinv.zc
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, _, hkc, rfl, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, _, hkc, rfl, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
   | signalBoundRecv hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hidle hb hkt hs =>
     have hn : fl4A64Platform.numNodes ≤ n :=
       h1.symm ▸ Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) J.sinv.mc.curCore_lt)
@@ -280,11 +280,11 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       J.signalBoundRecvA hA hM hPl hfm hCs h1 hn hmb hmax htu hslot hcov hcap hext hSC hp hk hidle hb hkt hs
     subst e1
     have B := Sched.BodyEndA.ofSignalA J hkc hspec hI hD hid hQ J2.sr.inv J2.sinv.zc
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, _, hkc, rfl, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, _, hkc, rfl, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
   | cancelBadged hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
       J.cancelBadgedA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS
-    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B⟩
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B, (by intro e; cases e)⟩
 
 end
 

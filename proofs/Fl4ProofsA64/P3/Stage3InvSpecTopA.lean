@@ -21,6 +21,7 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
@@ -75,7 +76,7 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
     (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : State Unit → Prop}
-    (h : DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    (h : DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out)
     (hinfo : msg.msg_info st s (L.curW s) = ok info) {cptr : CapRef}
     (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : State Unit)
@@ -105,7 +106,7 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
   · obtain ⟨s0, a0, σ0, e0, -⟩ := VsScopeA.soundOk hA hM hPl J hfm h
     rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
     exact VsScopeA.invSpecA J.j.1.place h hst hOut F cptr
-  · rcases CnScopeA.soundOk hA hM hPl J hfm h with ⟨s0, a0, σ0, e0, -⟩ | ⟨s0, a0, σ0, e0, -, -, -, inv, hpin, hO⟩
+  · rcases CnScopeA.soundOk hA hM hPl J hfm h with ⟨s0, a0, σ0, e0, -⟩ | ⟨s0, a0, σ0, e0, -, -, -, -, inv, hpin, hO⟩
     · have er := (Prod.mk.inj (okinj (hd.symm.trans e0))).1
       rw [done_of er]
       refine CnScopeA.invSpecA J.j.1.place h hst hOut F cptr fun s2 a2 e2 => ?_

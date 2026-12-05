@@ -1,12 +1,13 @@
 /-
-P3 (aarch64, A64-P3 Stage-3 integration, hpre): **the callers' `hPre` from `afterPreemptA`** (common part).
+P3 (aarch64, A64-P3 Stage-3 integration, hpre): **the callers' `hPre` from `afterPreemptA`**.
 
-* `ExitFactsA`: the four exit-state facts `afterPreemptA` consumes at the reached state `(s', a', τ)` besides
-  `A64RelPS3` and `PreExitA`: [P] `clk`, (`T` = `EntryValidFromA` is derived from the record, `JStage3A.entryValidA`; `hX` = `BufOffXA` is derived from the record, `BufOffXA.ofBufOff`), [J] `hSend`
-  (`SendPA`). In this checkpoint they are an explicit hypothesis of `hPre_ofA`; the carry (step 3) replaces
-  the hypothesis by facts carried in the deletion loop's record.
 * `hPre_ofA`: the body of every caller's plug-in `hPre` (`sendBodyScopeA`, `cnodeCopyBodyA`, `VsBodyA`,
-  `sendBodyErrA`, `SendScopeA.hPre`) with `pending := pendingIrqA poll preemptServiceA`.
+  `sendBodyErrA`, `SendScopeA`) with `pending := pendingIrqA poll preemptServiceA`: `afterPreemptA` at the exit state,
+  with `T` (`JStage3A.entryValidA`) and `hX` (`BufOffXA.ofBufOff`) derived from the record there, and `clk` the
+  `Clock` the delete/revoke loop carries to its preempted exit (`DispPostRA`'s `r = Preempted → Clock …`).
+* `HPreA`: the plug-in's statement; `HPreEnvA`: the premises that discharge it, lifted once to the top: the IRQ set
+  (`IrqArchA`, `kernelConfig.maxIRQ`, the poll and its `pending`, the accepted line [J]), the platform / budget
+  agreements, and the timeout send without a waiting receiver `SendPA` [J] (`hSend`); `HPreA.ofEnv`.
 
 Named premises: those of `afterPreemptA` (module docstring of `P3/Stage3AfterPreemptA`).
 -/
@@ -22,15 +23,6 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
-
-/-- The exit-state facts `afterPreemptA` consumes at `(s', a', τ)` (module docstring). -/
-structure ExitFactsA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch A) (AR : A → HwRootA → Prop)
-    (Cs : Set U64) (nA : U64) (m : McState) (Clock : A → MachineState → Prop) (s : S) (a : A)
-    (σ : State Unit) : Prop where
-  clk : Clock a σ.machineState
-  hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
-      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock
 
 variable (st) in
 /-- **`hX` from the record**: the tracked buffer words are in every `Ub` bounding the live frames (`BufOffA.ubA`) and
@@ -50,21 +42,73 @@ theorem hPre_ofA {Clock : A → MachineState → Prop} {poll : SMonad Unit (Opti
     (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hExit : ∀ (s' : S) (a' : A) (τ : State Unit), A64RelPS3 st AR ar nA n Cs s' a' τ m → PreExitA τ →
-      ExitFactsA st ar AR Cs nA m Clock s' a' τ)
+    (hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
+      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock)
     (line : ∀ (s' : S) (a' : A) (r : S × A) (τ : State Unit) (irq : U64) (a'' : A) (τ' : State Unit),
       syscall.mcs_preemption_point st ar s' a' = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
       ar.take_pending_irq r.2 = ok (irq, a'') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →
       IrqLineA st r.1 irq) :
     ∀ (s' : S) (a' : A) (τ : State Unit), A64RelPS3 st AR ar nA n Cs s' a' τ m → PreExitA τ →
+      Clock a' τ.machineState →
       syscall.after_invocation st ar s' a' (.Err .Preempted) ⦃ r =>
         r.1 = false ∧ StepPostA (fun s'' a'' υ => A64RelS3 st AR ar nA n Cs s'' a'' υ m)
           (fl4PreemptionPath (pendingIrqA poll preemptServiceA)) τ r.2 ⦄ := by
-  intro s' a' τ hRel hPre
-  have F := hExit s' a' τ hRel hPre
+  intro s' a' τ hRel hPre clk
   subst hn
-  exact afterPreemptA hA hPl hnA K hMax hpoll hCs one hnd rfl hag hmb hLimit hmax htu hconv F.clk (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff) F.hSend
-    hRel hPre (line s' a')
+  exact afterPreemptA hA hPl hnA K hMax hpoll hCs one hnd rfl hag hmb hLimit hmax htu hconv clk
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff) hSend hRel hPre (line s' a')
+
+variable (st) in
+/-- **The callers' plug-in `hPre`** (the statement of `sendBodyScopeA`'s / `cnodeCopyBodyA`'s / … premise). -/
+def HPreA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : ArchPlat ar) (n : Nat) (Cs : Set U64) (m : McState) (Clock : A → MachineState → Prop)
+    (pending : SMonad Unit Unit) (s : S) (a : A) (call : Fl4SpecA64.Syscall) : Prop :=
+  ∀ calling blocking donate s' a' τ,
+    DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+      (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+      (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+    syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Err error.Exc.Preempted, s', a') →
+    A64RelPS3 st AR ar hPl.ipa n Cs s' a' τ m ∧ PreExitA τ ∧ Clock a' τ.machineState →
+    syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
+      r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄
+
+variable (st) in
+/-- **The premises of `HPreA`, lifted once to the top** (module docstring). -/
+structure HPreEnvA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : ArchPlat ar) (n : Nat) (Cs : Set U64) (m : McState) (Clock : A → MachineState → Prop)
+    (pending : SMonad Unit Unit) : Prop where
+  K : IrqArchA ar AR (fun _ _ => True)
+  hMax : kernelConfig.maxIRQ = 5375
+  hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes
+  one : fl4A64Platform.numNodes = 1
+  hnd : numDomains = 1
+  hn : n = fl4A64Platform.numNodes
+  hag : fl4MinBudget = MIN_BUDGET
+  hmb : ∀ a', Fl4MinBudgetAgreeA ar a'
+  hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄
+  hmax : maxTicksToUs = core.num.U64.MAX.bv
+  htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄
+  hconv : Fl4TicksToUsLegacyAgree
+  /-- [J] the timeout send without a waiting receiver, at every record state of the entry's cores. -/
+  hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
+      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
+      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock
+  /-- [P] the poll, its pending interrupt, and [J] the accepted line. -/
+  poll : ∃ poll : SMonad Unit (Option Word), PollAgreeA ar AR poll ∧ pendingIrqA poll preemptServiceA = pending ∧
+    ∀ (s' : S) (a' : A) (r : S × A) (τ : State Unit) (irq : U64) (a'' : A) (τ' : State Unit),
+      syscall.mcs_preemption_point st ar s' a' = ok r → A64RelS3 st AR ar hPl.ipa n Cs r.1 r.2 τ m →
+      ar.take_pending_irq r.2 = ok (irq, a'') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →
+      IrqLineA st r.1 irq
+
+/-- **`HPreA` from its premises** (module docstring). -/
+theorem HPreA.ofEnv {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit} {call : Fl4SpecA64.Syscall}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (E : HPreEnvA st AR ar hPl n Cs m Clock pending) :
+    HPreA st AR ar hPl n Cs m Clock pending s a call := by
+  intro calling blocking donate s' a' τ _ _ h
+  obtain ⟨poll, hpoll, hpend, line⟩ := E.poll
+  subst hpend
+  exact hPre_ofA hA hPl rfl E.K E.hMax hpoll E.hCs E.one E.hnd E.hn E.hag E.hmb E.hLimit E.hmax E.htu E.hconv
+    E.hSend line s' a' τ h.1 h.2.1 h.2.2
 
 end
 

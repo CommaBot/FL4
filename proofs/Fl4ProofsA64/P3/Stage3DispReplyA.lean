@@ -81,24 +81,26 @@ theorem ReplyScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | getAddress cte hab hcov fpa rt asid va sz dev mp e hcap _ _ _ _ _ _ _ hext hSC =>
-    obtain ⟨⟨r, s', a'⟩, eq, -, -, x, σ2, σ3, w, hx, -, hp, hr, ⟨uc, hsh⟩, Q, Rl, J2⟩ := spec_existsA
+    obtain ⟨⟨r, s', a'⟩, eq, -, hrO, x, σ2, σ3, w, hx, -, hp, hr, ⟨uc, hsh⟩, Q, Rl, J2⟩ := spec_existsA
       (J.getAddrA hA hM hPl hfm cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext hSC
         [] [] [])
     refine ⟨r, s', a', σ3, ?_, ⟨x, σ2, w, hx, hp, hr⟩, Sched.curW_keptA J.toJStage3A J2 (by rw [hsh]; rfl),
-      A64RelS3.ofJ J2 (Sched.BodyOKA.ofReply J hx hsh)⟩
+      A64RelS3.ofJ J2 (Sched.BodyOKA.ofReply J hx hsh), fun h => absurd (hrO.symm.trans h) (by intro e; cases e)⟩
     rw [hcap]; exact eq
   | testClear K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext hSC args exs =>
     obtain ⟨⟨r, s', a'⟩, eq, h⟩ := spec_existsA
       (J.testClearA hA hM hPl hfm K cte hab hcov fpa rt asid va sz dev mp e hcap len buf blk call don fp extra hext
         hSC args [] exs)
-    rcases h with ⟨er, he⟩ | ⟨hD, -, x, σ2, σ3, w, hx, -, hp, hr, ⟨uc, hsh⟩, Q, Rl, J2⟩
+    rcases h with ⟨er, he⟩ | ⟨hD, hrO, x, σ2, σ3, w, hx, -, hp, hr, ⟨uc, hsh⟩, Q, Rl, J2⟩
     · simp only [Prod.mk.injEq] at er
-      obtain ⟨e', hDe, -⟩ := he
-      refine ⟨r, s', a', σ, by rw [hcap]; exact eq, Or.inl ⟨rfl, e', hDe⟩, by rw [er.1], ?_⟩
+      obtain ⟨e', hDe, ex, hrx, hrel⟩ := he
+      refine ⟨r, s', a', σ, by rw [hcap]; exact eq, Or.inl ⟨rfl, e', hDe⟩, by rw [er.1], ?_,
+        fun h => (hrel.ne_preempted) (by have := hrx.symm.trans h; injection this)⟩
       rw [er.1, er.2]
       exact A64RelS3.ofJ J.toJStage3A J.bodyOKA
     · exact ⟨r, s', a', σ3, by rw [hcap]; exact eq, Or.inr ⟨hD, x, σ2, w, hx, hp, hr⟩,
-        Sched.curW_keptA J.toJStage3A J2 (by rw [hsh]; rfl), A64RelS3.ofJ J2 (Sched.BodyOKA.ofReply J hx hsh)⟩
+        Sched.curW_keptA J.toJStage3A J2 (by rw [hsh]; rfl), A64RelS3.ofJ J2 (Sched.BodyOKA.ofReply J hx hsh),
+        fun h => absurd (hrO.symm.trans h) (by intro e; cases e)⟩
 
 end
 
