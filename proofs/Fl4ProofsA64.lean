@@ -2213,6 +2213,7 @@ import Fl4ProofsA64.P3.Stage3DecErrPtA
 import Fl4ProofsA64.P3.Stage3DecErrDomA
 import Fl4ProofsA64.P3.Stage3DecErrIrqA
 import Fl4ProofsA64.P3.Stage3DecErrScA
+import Fl4ProofsA64.P3.Stage3DecErrScCapA
 import Fl4ProofsA64.P3.Stage3DecErrUtA
 import Fl4ProofsA64.P3.Stage3DecErrVsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbRegsA
