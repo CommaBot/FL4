@@ -43,7 +43,7 @@ theorem wit_frameMasks : A64FrameMasks bst S2 := rfl
 
 theorem wit_capWord : bL.mem S2 (regWA RT layout.reg.CAP) = 2#u64 := by
   have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
-  have h := regW2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
+  have h := regW2 (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
   rw [tcb_reg_eqA] at h
   rw [e]
   exact (ok_inj_ff h).trans (by simp [witRtW, WitMsg.copy])

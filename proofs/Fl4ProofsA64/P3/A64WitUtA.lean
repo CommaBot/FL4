@@ -30,7 +30,7 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
 /-- **The RAM untyped of the witness state**: root CNode slot `53`, free index `0`. -/
 theorem wit_ut_cap {r now mt sl : U64} {uw : U64 → U64} :
     capA bst (witS r now mt sl uw) (rs 53) = .Untyped (bwv UTb) 20#u64 0#u64 false := by
-  rw [capS2_rs (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 53) (by norm_num)
+  rw [capS2_rs (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 53) (by norm_num)
     (by unfold rs; rw [bwv_val (by norm_num)])]
   rfl
 
