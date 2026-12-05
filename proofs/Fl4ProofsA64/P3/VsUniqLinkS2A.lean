@@ -104,11 +104,9 @@ theorem VsUniqA.of_linkS2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
     (hz : ∀ j : U64, j.val < 512 → (mem' (peAF ptr j) &&& 3#u64) ≠ 3#u64)
     (hw : ∃ r, S2RootOfAsidA Pp X σ asid r ∧
       WalkSlotA (· ∈ T2) mem va r Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) w0)
-    (hcap : ∀ y, IsSlotA th y → ∀ ptr' a v : U64, ∀ mp : Bool,
-      capAtA mem' y = .PageTable ptr' mp a v →
-      capAtA mem y = .PageTable ptr' mp a v ∨ (ptr' = ptr ∧ mp = true ∧ a = asid ∧ v = va))
-    (hmapped : ∀ y, IsSlotA th y → ∀ a v : U64, capAtA mem y = .PageTable ptr true a v → False)
-    (hOutU : ∀ y, IsSlotA th y → ∀ a v : U64, capAtA mem' y = .PageTable ptr false a v → False) :
+    (hcap : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y)
+    (hnm : ∀ y, IsSlotA th y → ∀ a v : U64, capAtA mem y = .PageTable ptr true a v → a = asid ∧ v = va)
+    (hOutU : ∀ y, IsSlotA th y → ∀ a v : U64, capAtA mem y = .PageTable ptr false a v → False) :
     VsUniqA th Pp S1 X Y (insert ptr T2) (Function.update Sh2 ptr n) mem' ksb σ' where
   t2 y hy ptr' asid' va' hc hT' w hw' h3 hd := by
     have hxal := E.xal
@@ -133,10 +131,11 @@ theorem VsUniqA.of_linkS2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
       · subst ew
         have hpp : ptr' = ptr := by rw [← hd, hdn]
         subst hpp
-        rcases hcap y hy ptr' asid' va' true hc with hc0 | ⟨-, -, rfl, rfl⟩
-        · exact (hmapped y hy asid' va' hc0).elim
-        · obtain ⟨r, hr, hws⟩ := hw
-          exact ⟨r, hr.of_spec hP.1 hP.2, hwalk _ r hr.1 hws⟩
+        have hc0 : capAtA mem y = .PageTable ptr' true asid' va' := by rw [← hcap y hy]; exact hc
+        obtain ⟨h1, h2⟩ := hnm y hy asid' va' hc0
+        subst h1; subst h2
+        obtain ⟨r, hr, hws⟩ := hw
+        exact ⟨r, hr.of_spec hP.1 hP.2, hwalk _ r hr.1 hws⟩
       · have f2 : mem' w = mem w := hmE w hf ew
         rw [f2] at h3 hd
         have hch := s2Entry_childA E hwo h3
@@ -145,16 +144,12 @@ theorem VsUniqA.of_linkS2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
           · exact absurd (e ▸ hd ▸ hch) hptr
           · exact e
         have hne : ptr' ≠ ptr := fun e => hptr (e ▸ hT0)
-        rcases hcap y hy ptr' asid' va' true hc with hc0 | ⟨e, -, -, -⟩
-        · obtain ⟨r, hr, hws⟩ := U.t2 y hy ptr' asid' va' hc0 hT0 w hwo h3 hd
-          exact ⟨r, hr.of_spec hP.1 hP.2, hwalk _ r hr.1 hws⟩
-        · exact absurd e hne
+        have hc0 : capAtA mem y = .PageTable ptr' true asid' va' := by rw [← hcap y hy]; exact hc
+        obtain ⟨r, hr, hws⟩ := U.t2 y hy ptr' asid' va' hc0 hT0 w hwo h3 hd
+        exact ⟨r, hr.of_spec hP.1 hP.2, hwalk _ r hr.1 hws⟩
     · rw [hwj] at h3; exact absurd h3 (hz j hj)
   s1 y hy ptr' asid' va' hc hS tag sh t i hpath htab h12 hi h3 hd := by
-    have hc0 : capAtA mem y = .PageTable ptr' true asid' va' := by
-      rcases hcap y hy ptr' asid' va' true hc with h | ⟨e, -, -, -⟩
-      · exact h
-      · exact absurd (e ▸ hS) hnt
+    have hc0 : capAtA mem y = .PageTable ptr' true asid' va' := by rw [← hcap y hy]; exact hc
     have path0 := hpath.of_mem hV
     have hf : mem' (peAF t i) = mem (peAF t i) := by
       rcases htab with ht | ⟨y0, hy0, rfl⟩
@@ -182,13 +177,10 @@ theorem VsUniqA.of_linkS2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
       · exact hS1f _ _ (Or.inr ⟨untagA raw, hy2, rfl⟩)
       · exact hS1f _ _ h
   out y hy ptr' asid' va' hc := by
-    have hc0 : capAtA mem y = .PageTable ptr' false asid' va' := by
-      rcases hcap y hy ptr' asid' va' false hc with h | ⟨-, e, -, -⟩
-      · exact h
-      · cases e
+    have hc0 : capAtA mem y = .PageTable ptr' false asid' va' := by rw [← hcap y hy]; exact hc
     intro h
     rcases Set.mem_insert_iff.1 h with e | e
-    · exact hOutU y hy asid' va' (e ▸ hc)
+    · exact hOutU y hy asid' va' (e ▸ hc0)
     · exact U.out y hy ptr' asid' va' hc0 e
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
     have hxal := E.xal
