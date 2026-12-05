@@ -589,7 +589,7 @@ theorem JStage3A.ptMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         by_cases e : q0 = ptr
         · subst e; rw [Function.update_self]; omega
         · rw [Function.update_of_ne e]; exact hq0.2)
-      (hT2 := fun _ h => h)
+      (hT2 := fun _ _ _ _ _ _ _ h => h)
       (hpt := fun q0 _ _ h => by
         injection h with h1
         subst h1

@@ -6,7 +6,7 @@ descriptor, here into a Stage-2 table (`Z.T2`) or one of a root's two pages. The
 `Z.Sh2 ptr := lu.shift - 9`; the Stage-1 ghosts are kept.
 
 * `FootA.growT2A`, `RelPA.growT2A`, `TabOffA.growT2A`, `ExtTabOffA.growT2A`, `SchedPageA.backPtMapS2A`,
-  `JointObjectA.shrinkT2A`, `J7A.growPtMapS2A`: the T2 ghost-growth transfers (the Stage-1 twins are in
+  `JointObjectA.shrinkT2insA`, `J7A.growPtMapS2A`: the T2 ghost-growth transfers (the Stage-1 twins are in
   `P3/Stage3ArmPtMapA`).
 * `vspaceForAsid_of_activeS2A`, `activeEptRootA_of_vspaceForAsid`: an active Stage-2 root is an active ASID entry of tag
   1 (to show no unmapped `Ept` cap names it: the J9 clause of a valid root write).
@@ -160,7 +160,7 @@ theorem SchedPageA.backPtMapS2A {Z : XSetsA} {OS : Set U64} {s s' : S} {x ptr a0
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, h⟩))))))
 
 /-- A new Stage-2 table that is a heap `other 12` object adds no joint object. -/
-theorem JointObjectA.shrinkT2A {Z : XSetsA} {H : Heap} {ptr p : U64} {Sh2' : U64 → Nat} {bytes : Nat}
+theorem JointObjectA.shrinkT2insA {Z : XSetsA} {H : Heap} {ptr p : U64} {Sh2' : U64 → Nat} {bytes : Nat}
     (hH : H ptr = some (.other 12)) (h : JointObjectA { Z with T2 := insert ptr Z.T2, Sh2 := Sh2' } H p bytes) :
     JointObjectA Z H p bytes := by
   rcases h with ⟨hb, h⟩ | h | h | h
@@ -748,7 +748,7 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         exact UP.inv j' hj'
     have main := JStage3A.of_capVsFrameGA (J := J1)
       (hS := fun _ h => h)
-      (hT2 := fun _ h => Set.mem_insert_of_mem _ h)
+      (hT2 := fun _ _ _ _ _ _ _ h => Set.mem_insert_of_mem _ h)
       (hpt := fun q0 _ _ h => by
         injection h with h1
         subst h1
@@ -843,10 +843,10 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
                 ⟨ht, hO', r, x1, x2, x3, x4, by
                   rw [hkeep _ hO' (fun e1 => by rw [e1, c1] at e; cases e)]; exact e⟩⟩,
             J7A.growPtMapS2A hx hnew (fun _ h => h) hj7,
-            fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkT2A hH12 hp0),
+            fun h p0 bytes hp0 => h p0 bytes (JointObjectA.shrinkT2insA hH12 hp0),
             fun h => ⟨h.vcpu, h.reply, h.asid, h.tvcpu, h.vcDeadRun, h.replyTcb⟩,
             fun h => ⟨fun u hu q0' b0 fi hc p0 bytes hp0 =>
-              h.obj u hu q0' b0 fi hc p0 bytes (JointObjectA.shrinkT2A hH12 hp0), h.ks, h.idle, h.sep⟩,
+              h.obj u hu q0' b0 fi hc p0 bytes (JointObjectA.shrinkT2insA hH12 hp0), h.ks, h.idle, h.sep⟩,
             fun h => h,
             ⟨G.1.sca, G.1.irqSt, G.1.vcAl, G.1.vc, G.1.vs, fun b hb => ?_⟩, Set.subset_union_left,
             J1.ptH, ⟨fun p0 hp0 => ?_, G.2.2.1.roots⟩,
