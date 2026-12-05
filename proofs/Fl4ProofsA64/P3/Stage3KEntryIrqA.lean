@@ -25,8 +25,8 @@ Named premises:
 * `IrqLineA`: [P] `num` (13-bit numbers); [J] `active` (the accepted line is not inactive: l4v fails there); [S]
   `noResched` (no reschedule IPI on one core), `reserved` (VGIC maintenance and the virtual timer arrive at their own
   entries, S4).
-* [J] `IrqSignalHypA` (Lift 2a): the record-level `send_signal` on the handler's notification when it is idle and its
-  bound thread runs a guest (the other waking arms are `JStage3A.sigWakeA`; [S] `numNodes = 1`).
+* [S] `numNodes = 1` (the waking signal arms: `JStage3A.sigWakeA`, and `JStage3A.sigVmA` for a bound thread running a
+  guest).
 
 New module.
 -/
@@ -35,6 +35,7 @@ import Fl4ProofsA64.P3.Stage3KEntryTimerIrqA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3SigWakeAnyA
+import Fl4ProofsA64.P3.Stage3SigVmArmA
 import Fl4ProofsA64.P3.Stage3LiftMachA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.IrqInvokeSlotsA
@@ -69,20 +70,6 @@ structure IrqLineA {S : Type} (st : machine.Store S) [L : LawfulStore st] (s : S
   reserved : irq.val < 5376 → L.mem s (irqWordA (L.ksb s) irq) ≠ 1#u64 →
     L.mem s (irqWordA (L.ksb s) irq) ≠ 2#u64 →
     (BitVec.ofNat 13 irq.val : Irq) ≠ irqVGICMaintenance ∧ irqVppiEventIndex (BitVec.ofNat 13 irq.val) = none
-
-/-- [J] (Lift 2a) **The signal arm on a bound thread running a guest, at the record** (module docstring). -/
-def IrqSignalHypA {S A : Type} (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
-    (AR0 : A → HwRootA → Prop) (MR : A → MachineState → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
-    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64)
-    (κ : U64 → U64) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
-  ∀ (p badge : U64) (x : Notification), p ∈ N → σ.kheap (specPtr p) = some (.notification x) → ¬ QuietSigA σ x →
-    VmSigA σ x →
-    notification.send_signal st ar s a p badge ⦃ r =>
-      ∃ σ', sendSignal (Z := Unit) (specPtr p) badge.bv σ = ({((), σ')}, False) ∧
-        (SysL st H Z.Cs OS ia ie r.1 → SymL st H Z.Cs r.1 →
-          BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 →
-          JStage3QA st ar (withMRA AR0 MR σ'.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-            fl4A64Platform.numNodes nA m r.1 r.2 σ') ⦄
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
@@ -239,8 +226,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    (irq : U64) (Ln : IrqLineA st s irq)
-    (hSig : IrqSignalHypA st ar AR0 MR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ) :
+    (irq : U64) (Ln : IrqLineA st s irq) :
     interrupt.handle_interrupt st ar s a irq ⦃ r => ∃ σ',
       ((), σ') ∈ (handleInterrupt (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
       JStage3QA st ar (withMRA AR0 MR σ'.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
@@ -380,15 +366,16 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
                 BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 →
                 JStage3QA st ar (withMRA AR0 MR σ1.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
                   fl4A64Platform.numNodes hPl.ipa m r.1 r.2 σ1) ⦄ := by
-          by_cases q : QuietSigA σ y
-          · refine WP.spec_mono (J.irqSignalQuietA hA hcore hmb hmax htu hp hk q badge) ?_
+          by_cases q : QuietSigA σ y ∨ VmSigA σ y
+          · have still := q.elim (fun q => J.irqSignalQuietA hA hcore hmb hmax htu hp hk q badge)
+              (fun v => J.sigVmA hA hCs h1 hmb hmax htu hp hk v badge)
+            refine WP.spec_mono still ?_
             rintro r ⟨ha, x', hs, k⟩
             refine ⟨_, hs, fun sysl symL bxi => ?_⟩
             obtain ⟨Q, Rl, J1⟩ := k sysl symL bxi
             rw [ha]
             exact ⟨Q, Rl, Z.curOf, Z.curScOf, J1⟩
-          by_cases vm : VmSigA σ y
-          · exact hSig p badge y hp hk q vm
+          obtain ⟨q, vm⟩ := not_or.1 q
           refine WP.spec_mono (J.sigWakeA hA hCs h1 hmb hmax htu hp hk q vm badge) ?_
           rintro r ⟨ha, σ1, hs, hms, k⟩
           refine ⟨σ1, hs, fun sysl symL _ => ?_⟩
@@ -532,9 +519,7 @@ theorem interrupt_serviceA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqAr
     (line : ∀ b s' a' τ,
       (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) = ok (b, s', a') →
       ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
-      IrqLineA st s' irq ∧ ∀ Q Rl curOf curScOf,
-        IrqSignalHypA st ar AR0 MR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv
-          ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ)
+      IrqLineA st s' irq)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4AcceptedIrqBody (handleInterrupt (BitVec.ofNat 13 irq.val)) σ).1 →
       JStage3QA st ar (withMRA AR0 MR τ.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
         fl4A64Platform.numNodes hPl.ipa m s' a' τ →
@@ -545,9 +530,9 @@ theorem interrupt_serviceA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqAr
   refine interruptEntry_refinesA (Rel := fun s a σ => JStage3QA st ar (withMRA AR0 MR σ.machineState) Z H OS U Ac Pp
     Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes hPl.ipa m s a σ) irq limit view
     (handleInterrupt (BitVec.ofNat 13 irq.val)) budget (fun b s' a' τ eb sp R => ?_) finish
-  obtain ⟨Ln, hSig⟩ := line b s' a' τ eb sp
+  have Ln := line b s' a' τ eb sp
   obtain ⟨Q, Rl, To, Co, J⟩ := R
-  refine WP.spec_mono (J.handleInterruptA hA hPl K hCs h1 hMax hmb hmax htu irq Ln (hSig Q Rl To Co)) ?_
+  refine WP.spec_mono (J.handleInterruptA hA hPl K hCs h1 hMax hmb hmax htu irq Ln) ?_
   rintro r ⟨σ', mem, ⟨Q', Rl', To', Co', J'⟩, -, -⟩
   exact ⟨σ', mem, Q', Rl', To', Co', J'⟩
 
