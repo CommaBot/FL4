@@ -534,7 +534,7 @@ theorem other_of_nonfinalA {th : TypedHeapA} {G : List (List U64)} {s : S} {σ :
     rcases h with h | h
     · exact ⟨h, e⟩
     · exact absurd (hc.symm ▸ e.symm : ptrA (capA st s (cslotAddrA sl)) = ptrA (capA st s y))
-        (F.fr y hy _ hx h (hc.symm ▸ hk))
+        (F.fr.1 y hy _ hx h (hc.symm ▸ hk))
   rw [habs] at hn
   simp only [not_forall, not_not] at hn
   obtain ⟨w, hw, ne, kw, pw⟩ := hn

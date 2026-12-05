@@ -511,12 +511,40 @@ theorem poolRt_asmHeapA
     · exact fun dead => dead v K.vIn ⟨base, K.capV⟩
     · exact fun dead => J.deadExt.asid j p old (hdead _ _ dead)
   · -- frBase
-    intro y hy z hz fy kz
+    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_⟩
+    swap
+    · have oy : y ∈ OS ∧ capA st s y = capA st s' y := by
+        refine poolHeapA_oldCap K hy (fun q b f d e => ?_) (fun q b e => ?_) <;> rw [e] at fy <;> cases fy
+      rcases K.slots z hz with ⟨zo, -, -, kz'⟩ | ⟨-, kz'⟩ | ⟨-, kz'⟩
+      · rw [← oy.2, kz']
+        exact J.frBase.2 y oy.1 z zo (by rw [oy.2]; exact fy) (by rw [← kz']; exact kz)
+      · rw [kz'] at kz
+        have := kz.2.1
+        cases this
+      · rw [kz']
+        rintro ⟨c1, c2⟩
+        have hbz : baseA (.AsidPool frame base) = frame.val := by unfold baseA; rw [ptrA_of (c := .AsidPool frame base) (v := frame) rfl]
+        rw [hbz] at c1 c2
+        cases hc : capA st s' y <;> rw [hc] at fy <;> try (cases fy; done)
+        rename_i q sz r d a1 a2 a3 a4
+        obtain ⟨bits, hb⟩ : ∃ bits, capability.FrameSize.bits sz = ok bits := by cases sz <;> exact ⟨_, rfl⟩
+        rcases K.frOff y oy.1 _ _ _ _ _ _ _ _ _ (oy.2.trans hc) hb with g | g
+        · have hq : q.val + 2 ^ bits.val ≤ 2 ^ 64 := by have := frame.hBounds; simp [U64.size] at this; omega
+          obtain ⟨b1, t1⟩ := frame_rangeA (r := r) (a := a3) (v := a4) (d := d) (m := a1) (e := a2) hb hq
+          rw [hc, t1] at c2
+          have := Nat.two_pow_pos bits.val
+          omega
+        · have f := frA_size (ptr := q) (rights := r) (x3 := a3) (x4 := a4) (dv := d) (x1 := a1) (x2 := a2)
+            (size := sz) hb
+          rw [hc] at c1
+          unfold baseA at c1
+          rw [f.1] at c1
+          omega
     have oy : y ∈ OS ∧ capA st s y = capA st s' y := by
       refine poolHeapA_oldCap K hy (fun q b f d e => ?_) (fun q b e => ?_) <;> rw [e] at fy <;> cases fy
     rcases K.slots z hz with ⟨zo, -, -, kz'⟩ | ⟨-, kz'⟩ | ⟨-, kz'⟩
     · rw [← oy.2, kz']
-      exact J.frBase y oy.1 z zo (by rw [oy.2]; exact fy) (by rw [← kz']; exact kz)
+      exact J.frBase.1 y oy.1 z zo (by rw [oy.2]; exact fy) (by rw [← kz']; exact kz)
     · rw [kz'] at kz
       have := kz.2.1
       cases this

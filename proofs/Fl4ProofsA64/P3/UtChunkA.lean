@@ -786,13 +786,23 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
     exact hw.mem_eq (nodeAt_aligned (J.sq.nodes c hc) ho h8) fun h =>
       hW _ h (Or.inl (Or.inl ⟨c, hc, o, ho, rfl⟩))
   have frBase2 : FrBaseApartA st OS s2 := by
-    intro y hy z hz fy kz
-    have ny : y ≠ x := fun e => by rw [e, hcx'] at fy; simp [isFrA] at fy
-    have nz : z ≠ x := fun e => by rw [e, hcx'] at kz; exact absurd kz.2.1 (by simp [isUtA])
-    rw [capK y hy ny] at fy
-    rw [capK z hz nz] at kz
-    rw [capK y hy ny, capK z hz nz]
-    exact J.frBase y hy z hz fy kz
+    have ny : ∀ y, y ∈ OS → isFrA (capA st s2 y) = true → y ≠ x := fun y hy fy e => by
+      rw [e, hcx'] at fy; simp [isFrA] at fy
+    have nz : ∀ z, z ∈ OS → RngKeyA (capA st s2 z) → z ≠ x := fun z hz kz e => by
+      rw [e, hcx'] at kz; exact absurd kz.2.1 (by simp [isUtA])
+    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_⟩
+    · have ny' := ny y hy fy
+      have nz' := nz z hz kz
+      rw [capK y hy ny'] at fy
+      rw [capK z hz nz'] at kz
+      rw [capK y hy ny', capK z hz nz']
+      exact J.frBase.1 y hy z hz fy kz
+    · have ny' := ny y hy fy
+      have nz' := nz z hz kz
+      rw [capK y hy ny'] at fy
+      rw [capK z hz nz'] at kz
+      rw [capK y hy ny', capK z hz nz']
+      exact J.frBase.2 y hy z hz fy kz
   have devFr2 : DevFrDisjA st H OS s2 σ2 := by
     intro y hy q size rights mapped ept asid va hc k hk
     obtain ⟨-, hc0⟩ := capNU y hy _ (by simp [isUtA]) hc

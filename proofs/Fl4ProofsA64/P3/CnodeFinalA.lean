@@ -25,6 +25,7 @@ Named premises (Architect ruling of 2026-12-02 18:58Z):
   word, those of the entry line's `SlotHeapCovA th σ` (`P3/SlotCoverageA`, absent on this branch).
 -/
 import Fl4ProofsA64.P3.EpBufA
+import Fl4ProofsA64.P1.MdbFrUt
 import Fl4ProofsA64.P3.FinDefsA
 import Fl4ProofsA64.P3.LookupA
 import Fl4ProofsA64.P3.EmptyA
@@ -237,9 +238,31 @@ theorem so_irqA (i : U64) : objects.same_object_as (.IrqHandler i) (.IrqHandler 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
+/-- (E0.5) The address range of a frame cap that fits: `[q, q + 2^bits)`. -/
+theorem frame_rangeA {q r a v bits : U64} {sz : capability.FrameSize} {d m e : Bool}
+    (hb : capability.FrameSize.bits sz = ok bits) (hfit : q.val + 2 ^ bits.val ≤ 2 ^ 64) :
+    baseA (.Frame q sz r d m e a v) = q.val ∧ topA (.Frame q sz r d m e a v) = q.val + (2 ^ bits.val - 1) := by
+  have f := frA_size (ptr := q) (rights := r) (x3 := a) (x4 := v) (dv := d) (x1 := m) (x2 := e) (size := sz) hb
+  have h1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+  refine ⟨by unfold baseA; rw [f.1], ?_⟩
+  unfold topA
+  rw [f.1, f.2.1, wa_val, mskA_val f.2.2.1]
+  exact Nat.mod_eq_of_lt (by omega)
+
 /-- **[J]** (module docstring) No `OS` frame cap shares its base with a range key cap of an `OS` slot. -/
-def FrBaseApartA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
+def FrBaseOnlyA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
   ∀ y ∈ OS, ∀ z ∈ OS, isFrA (capA st s y) = true → RngKeyA (capA st s z) → ptrA (capA st s z) ≠ ptrA (capA st s y)
+
+/-- **[J]** (E0.5) No range key cap's base lies strictly inside an `OS` frame cap's range (so a 4 KiB subframe of a
+larger frame never shares its base with a range key cap). -/
+def FrIntApartA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
+  ∀ y ∈ OS, ∀ z ∈ OS, isFrA (capA st s y) = true → RngKeyA (capA st s z) →
+    ¬ (baseA (capA st s y) < baseA (capA st s z) ∧ baseA (capA st s z) ≤ topA (capA st s y))
+
+/-- **[J]** (module docstring; E0.5: strengthened to the containment form) No `OS` frame cap shares its base with, or
+contains the base of, a range key cap of an `OS` slot. -/
+def FrBaseApartA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
+  FrBaseOnlyA st OS s ∧ FrIntApartA st OS s
 
 /-- **[J]** (module docstring) The handler caps of one IRQ lie in one MDB chain, contiguously. -/
 structure IrqRunA (st : machine.Store S) [L : LawfulStore st] (G : List (List U64)) (s : S) : Prop where
@@ -509,7 +532,7 @@ theorem finalHypA (th : TypedHeapA) : FinalHypA st th := by
     rcases h with h | h
     · exact ⟨h, e⟩
     · exact absurd (hc.symm ▸ e.symm : ptrA (capA st s (cslotAddrA sl)) = ptrA (capA st s y))
-        (F.fr y hy _ hx h (hc.symm ▸ hk))
+        (F.fr.1 y hy _ hx h (hc.symm ▸ hk))
   by_cases hz : IsZombieA c
   · obtain ⟨p, t, n, rfl⟩ := hz
     have alone : ∀ w ∈ OS, w ≠ cslotAddrA sl → ¬ Q (capA st s w) := fun w hw hne h =>

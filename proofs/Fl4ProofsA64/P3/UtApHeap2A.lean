@@ -1133,7 +1133,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
       rw [k, newCapA_ptr]
       have gj := bj j hj
       have := Nat.two_pow_pos (zA nt.val us).val
-      exact ⟨by omega, by omega⟩
+      exact ⟨by omega, by omega, fun _ => utRt_newTopA hn hj (capA_ut_b hc) (by omega) h2 fit false⟩
     · rw [k] at hk
       rcases hk with hk | hk
       · cases hk

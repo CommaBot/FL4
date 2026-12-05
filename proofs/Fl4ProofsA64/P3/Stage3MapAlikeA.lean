@@ -195,12 +195,19 @@ theorem DevUtOffA.mapA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hM : ∀ u ∈ 
   exact ⟨fun c hcs => by rw [hnb c]; exact r.1 c hcs, r.2⟩
 
 theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (h : FrBaseApartA st OS s) :
-    FrBaseApartA st OS s' := fun y hy z hz fy kz => by
-  have my := hM y hy
-  have mz := hM z hz
-  rw [my.isFr] at fy
-  rw [mz.ua.ptr, my.ua.ptr]
-  exact h y hy z hz fy (mz.rngKey.1 kz)
+    FrBaseApartA st OS s' :=
+  ⟨fun y hy z hz fy kz => by
+    have my := hM y hy
+    have mz := hM z hz
+    rw [my.isFr] at fy
+    rw [mz.ua.ptr, my.ua.ptr]
+    exact h.1 y hy z hz fy (mz.rngKey.1 kz),
+   fun y hy z hz fy kz => by
+    have my := hM y hy
+    have mz := hM z hz
+    rw [my.isFr] at fy
+    rw [mz.ua.base, my.ua.base, my.ua.top]
+    exact h.2 y hy z hz fy (mz.rngKey.1 kz)⟩
 
 theorem DevWinCapA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : DevWinCapA st OS s) :
     DevWinCapA st OS s' := fun u hu =>

@@ -102,7 +102,8 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   frSplit : ∃ New : U64 → Prop,
     (∀ y ∈ OS', isFrA (capA st s' y) = true ∨ RngKeyA (capA st s' y) →
       (∃ y0 ∈ OS, capA st s y0 = capA st s' y) ∨
-        (New y ∧ p.val + fi.val ≤ (ptrA (capA st s' y)).val ∧ (ptrA (capA st s' y)).val < p.val + 2 ^ sb.val)) ∧
+        (New y ∧ p.val + fi.val ≤ (ptrA (capA st s' y)).val ∧ (ptrA (capA st s' y)).val < p.val + 2 ^ sb.val ∧
+          (isFrA (capA st s' y) = true → topA (capA st s' y) < p.val + 2 ^ sb.val))) ∧
     ∀ y z, New y → New z → isFrA (capA st s' y) = true → ¬ RngKeyA (capA st s' z)
   devSplit : ∀ y ∈ OS', ∀ q size rights mapped ept asid va,
     capA st s' y = .Frame q size rights true mapped ept asid va →

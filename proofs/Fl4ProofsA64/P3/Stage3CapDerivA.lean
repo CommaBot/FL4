@@ -12,6 +12,7 @@ and the fields that read the mapped flag or the TCB buffer slots stay arm hypoth
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3CapFrameA
+import Fl4ProofsA64.P1.S1aSubIns
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -21,6 +22,11 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
+
+theorem pageBits_frameSizeA (sz : capability.FrameSize) (bits : U64) (hb : capability.FrameSize.bits sz = ok bits) :
+    Fl4SpecA64.pageBitsForSize (frameSizeOfA sz) = bits.val := by
+  cases sz <;> simp [frameSizeOfA, Fl4SpecA64.pageBitsForSize, capability.FrameSize.bits] at hb ⊢ <;>
+    cases hb <;> decide
 
 /-- **A cap derived from an old cap** (module docstring): `DerivA d c` is `d` from `c`. -/
 inductive DerivA : capability.Cap → capability.Cap → Prop
@@ -36,6 +42,13 @@ inductive DerivA : capability.Cap → capability.Cap → Prop
   | ut (p b i i' : U64) (dv : Bool) (h : i.val ≤ i'.val) : DerivA (.Untyped p b i' dv) (.Untyped p b i dv)
   /-- (Lift 1b) `IRQControl` issue's handler cap is derived from the control cap. -/
   | irqH (i : U64) : DerivA (.IrqHandler i) .IrqControl
+  /-- (E0.5) A `Small` subframe cap of a non-device frame cap: `p' = p + k·4096` inside `[p, p + 2^bits)`, which does
+  not wrap. -/
+  | sub (p p' : U64) (sz : capability.FrameSize) (r r' : U64) (m e : Bool) (a v : U64) (m' e' : Bool) (a' v' : U64)
+      (k : Nat) (hp : p'.val = p.val + k * 4096)
+      (hk : ∀ bits, capability.FrameSize.bits sz = ok bits →
+        k * 4096 + 4096 ≤ 2 ^ bits.val ∧ p.val + 2 ^ bits.val ≤ 2 ^ 64) :
+      DerivA (.Frame p' .Small r' false m' e' a' v') (.Frame p sz r false m e a v)
 
 /-- The cap kinds a derivation may change. -/
 def FixedCapA : capability.Cap → Prop
@@ -72,24 +85,80 @@ theorem DerivA.ut_back (h : DerivA d c) {q b fi : U64} {dv : Bool} (hd : d = .Un
     exact ⟨i, rfl, h⟩
   | _ => cases hd
 
+/-- A frame cap derived from `c` is `c`'s frame at the same base and size, or a subframe of it (E0.5). -/
 theorem DerivA.frame_back (h : DerivA d c) {p : U64} {sz : capability.FrameSize} {r : U64} {dv m e : Bool}
-    {a v : U64} (hd : d = .Frame p sz r dv m e a v) : ∃ r0 m0 e0 a0 v0, c = .Frame p sz r0 dv m0 e0 a0 v0 := by
+    {a v : U64} (hd : d = .Frame p sz r dv m e a v) :
+    (∃ r0 m0 e0 a0 v0, c = .Frame p sz r0 dv m0 e0 a0 v0) ∨
+      (dv = false ∧ sz = .Small ∧ ∃ p0 sz0 r0 m0 e0 a0 v0 k, c = .Frame p0 sz0 r0 false m0 e0 a0 v0 ∧
+        p.val = p0.val + k * 4096 ∧
+        ∀ bits, capability.FrameSize.bits sz0 = ok bits →
+          k * 4096 + 4096 ≤ 2 ^ bits.val ∧ p0.val + 2 ^ bits.val ≤ 2 ^ 64) := by
   cases h with
-  | refl => exact ⟨r, m, e, a, v, hd⟩
+  | refl => exact Or.inl ⟨r, m, e, a, v, hd⟩
   | frame p1 sz1 r1 dv1 m1 e1 a1 v1 r2 m2 e2 a2 v2 =>
     injection hd with h1 h2 h3 h4 h5 h6 h7 h8
     subst h1 h2 h4
-    exact ⟨r1, m1, e1, a1, v1, rfl⟩
+    exact Or.inl ⟨r1, m1, e1, a1, v1, rfl⟩
+  | sub p0 p1 sz0 r0 r1 m0 e0 a0 v0 m1 e1 a1 v1 k hp hk =>
+    injection hd with h1 h2 h3 h4 h5 h6 h7 h8
+    subst h1 h2 h4
+    exact Or.inr ⟨rfl, rfl, p0, sz0, r0, m0, e0, a0, v0, k, rfl, hp, hk⟩
   | _ => cases hd
 
 theorem DerivA.isFr (h : DerivA d c) : isFrA d = isFrA c := by cases h <;> rfl
 
 theorem DerivA.isUt (h : DerivA d c) : isUtA d = isUtA c := by cases h <;> rfl
 
-theorem DerivA.ptr (h : DerivA d c) : ptrA d = ptrA c := by
-  have e : capability.Cap.ptr d = capability.Cap.ptr c := by cases h <;> rfl
-  rw [ptrA_eq, ptrA_eq] at e
-  exact okinj e
+/-- A derivation keeps the object pointer and size, or is a subframe (E0.5). -/
+theorem DerivA.same_or_sub (h : DerivA d c) :
+    (capability.Cap.ptr d = capability.Cap.ptr c ∧ objects.cap_size_bits d = objects.cap_size_bits c) ∨
+      ∃ p p' sz r r' m e a v m' e' a' v' k,
+      d = .Frame p' .Small r' false m' e' a' v' ∧ c = .Frame p sz r false m e a v ∧ p'.val = p.val + k * 4096 ∧
+      ∀ bits, capability.FrameSize.bits sz = ok bits → k * 4096 + 4096 ≤ 2 ^ bits.val ∧ p.val + 2 ^ bits.val ≤ 2 ^ 64 := by
+  cases h <;> first
+    | exact Or.inl ⟨rfl, rfl⟩
+    | exact Or.inr ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl, ‹_›, ‹_›⟩
+
+theorem DerivA.ptr (h : DerivA d c) (hnf : isFrA d = false) : ptrA d = ptrA c := by
+  rcases h.same_or_sub with ⟨h1, -⟩ | ⟨p, p', sz, r, r', m, e, a, v, m', e', a', v', k, hd, -⟩
+  · exact okinj ((ptrA_eq d).symm.trans (h1.trans (ptrA_eq c)))
+  · subst hd; simp [isFrA] at hnf
+
+/-- The address range of a derived cap: unchanged, or (a subframe) inside the source's and non-wrapping (E0.5). -/
+theorem DerivA.range (h : DerivA d c) :
+    (baseA d = baseA c ∧ topA d = topA c) ∨
+      (isFrA d = true ∧ baseA c ≤ baseA d ∧ baseA d ≤ topA d ∧ topA d ≤ topA c) := by
+  rcases h.same_or_sub with ⟨h1, h2⟩ | ⟨p, p', sz, r, r', m, e, a, v, m', e', a', v', k, hd, hc, hp, hk⟩
+  · left
+    have p1 : ptrA d = ptrA c := okinj ((ptrA_eq d).symm.trans (h1.trans (ptrA_eq c)))
+    have p2 : sizeA d = sizeA c := okinj ((sizeA_eq d).symm.trans (h2.trans (sizeA_eq c)))
+    exact ⟨by unfold baseA; rw [p1], by unfold topA; rw [p1, p2]⟩
+  · right
+    subst hd hc
+    obtain ⟨bits0, hb0⟩ := frameBits_ex sz
+    obtain ⟨hk1, hk2⟩ := hk bits0 hb0
+    have f1 := frA_size (ptr := p) (rights := r) (x3 := a) (x4 := v) (dv := false) (x1 := m) (x2 := e) (size := sz) hb0
+    have f2 := frA_size (ptr := p') (rights := r') (x3 := a') (x4 := v') (dv := false) (x1 := m') (x2 := e')
+      (size := .Small) (bits := 12#u64) rfl
+    have e12 : (12#u64 : U64).val = 12 := rfl
+    have b1 : baseA (.Frame p sz r false m e a v) = p.val := by unfold baseA; rw [f1.1]
+    have b2 : baseA (.Frame p' .Small r' false m' e' a' v') = p'.val := by unfold baseA; rw [f2.1]
+    have h1 : 1 ≤ 2 ^ bits0.val := Nat.one_le_two_pow
+    have t1 : topA (.Frame p sz r false m e a v) = p.val + (2 ^ bits0.val - 1) := by
+      unfold topA
+      rw [f1.1, f1.2.1, wa_val, mskA_val f1.2.2.1]
+      exact Nat.mod_eq_of_lt (by omega)
+    have t2 : topA (.Frame p' .Small r' false m' e' a' v') = p'.val + 4095 := by
+      unfold topA
+      rw [f2.1, f2.2.1, wa_val, mskA_val (by rw [e12]; norm_num), e12]
+      have h4 : (2 : Nat) ^ 12 - 1 = 4095 := by norm_num
+      rw [h4]
+      exact Nat.mod_eq_of_lt (by omega)
+    have e12' : (2 : Nat) ^ 12 = 4096 := by norm_num
+    refine ⟨rfl, ?_, ?_, ?_⟩
+    · rw [b1, b2]; omega
+    · rw [b2, t2]; omega
+    · rw [t1, t2]; omega
 
 theorem DerivA.phys (h : DerivA d c) : physA d = physA c := by
   have e : objects.cap_is_physical d = objects.cap_is_physical c := by cases h <;> rfl
@@ -202,8 +271,9 @@ theorem DevWinCapA.derivA (o : DevWinCapA st OS s) : DevWinCapA st OS s' := fun 
     exact (o v hv).1 q b fi0 e,
    fun p sz r m e a v hc bits hb => by
     obtain ⟨w, hw, d⟩ := F.src hu hc (by simp)
-    obtain ⟨r0, m0, e0, a0, v0, e1⟩ := d.frame_back rfl
-    exact (o w hw).2 p sz r0 m0 e0 a0 v0 e1 bits hb⟩
+    rcases d.frame_back rfl with ⟨r0, m0, e0, a0, v0, e1⟩ | ⟨hdv, -⟩
+    · exact (o w hw).2 p sz r0 m0 e0 a0 v0 e1 bits hb
+    · cases hdv⟩
 
 theorem UtZombieA.derivA (o : UtZombieA st OS s) : UtZombieA st OS s' := fun u hu p t n hc => by
   obtain ⟨v, hv, e⟩ := F.fixed hu (e := .Zombie p t n) trivial (by simp) hc
@@ -246,44 +316,106 @@ theorem DevUtOffA.derivA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hk : L.ksb s'
     obtain ⟨v0, hv0, fi1, e', -⟩ := F.untyped hv hc'
     exact h.sep u0 hu0 q b fi0 e v0 hv0 q' b' fi1 e'
 
-theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' := fun y hy z hz fy kz => by
-  have ny : capA st s' y ≠ .Null := fun e => by rw [e] at fy; cases fy
-  have nz : capA st s' z ≠ .Null := fun e => by
-    have h0 := physA_eq capability.Cap.Null
-    simp only [objects.cap_is_physical] at h0
-    have := kz.1
-    rw [e, ← okinj h0] at this
-    cases this
-  obtain ⟨y0, hy0, dy⟩ := F.src hy rfl ny
-  obtain ⟨z0, hz0, dz⟩ := F.src hz rfl nz
-  rw [dy.isFr] at fy
-  rw [dz.ptr, dy.ptr]
-  exact h y0 hy0 z0 hz0 fy (dz.rngKey.1 kz)
+theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' := by
+  have key : ∀ y ∈ OS, ∀ z ∈ OS, isFrA (capA st s' y) = true → RngKeyA (capA st s' z) →
+      ∃ y0 ∈ OS, ∃ z0 ∈ OS, isFrA (capA st s y0) = true ∧ RngKeyA (capA st s z0) ∧
+        baseA (capA st s' z) = baseA (capA st s z0) ∧
+        ((baseA (capA st s' y) = baseA (capA st s y0) ∧ topA (capA st s' y) = topA (capA st s y0)) ∨
+          (baseA (capA st s y0) ≤ baseA (capA st s' y) ∧ baseA (capA st s' y) ≤ topA (capA st s' y) ∧
+            topA (capA st s' y) ≤ topA (capA st s y0))) := by
+    intro y hy z hz fy kz
+    have ny : capA st s' y ≠ .Null := fun e => by rw [e] at fy; cases fy
+    have nz : capA st s' z ≠ .Null := fun e => by
+      have h0 := physA_eq capability.Cap.Null
+      simp only [objects.cap_is_physical] at h0
+      have := kz.1
+      rw [e, ← okinj h0] at this
+      cases this
+    obtain ⟨y0, hy0, dy⟩ := F.src hy rfl ny
+    obtain ⟨z0, hz0, dz⟩ := F.src hz rfl nz
+    have fz : isFrA (capA st s' z) = false := by
+      have := kz.2.2
+      simpa using this
+    refine ⟨y0, hy0, z0, hz0, by rw [← dy.isFr]; exact fy, dz.rngKey.1 kz, by unfold baseA; rw [dz.ptr fz], ?_⟩
+    rcases dy.range with r | ⟨-, r1, r2, r3⟩
+    · exact Or.inl r
+    · exact Or.inr ⟨r1, r2, r3⟩
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_⟩
+  · obtain ⟨y0, hy0, z0, hz0, fy0, kz0, bz, hr⟩ := key y hy z hz fy kz
+    rcases hr with ⟨hb, -⟩ | ⟨r1, r2, r3⟩
+    · have : baseA (capA st s' z) = baseA (capA st s' y) := by unfold baseA; rw [e]
+      have e0 : ptrA (capA st s z0) = ptrA (capA st s y0) := by
+        have : baseA (capA st s z0) = baseA (capA st s y0) := by rw [← bz, this, hb]
+        unfold baseA at this; exact UScalar.eq_of_val_eq this
+      exact h.1 y0 hy0 z0 hz0 fy0 kz0 e0
+    · have hz' : baseA (capA st s' z) = baseA (capA st s' y) := by unfold baseA; rw [e]
+      by_cases hb : baseA (capA st s y0) = baseA (capA st s' y)
+      · have e0 : ptrA (capA st s z0) = ptrA (capA st s y0) := by
+          have : baseA (capA st s z0) = baseA (capA st s y0) := by rw [← bz, hz', hb]
+          unfold baseA at this; exact UScalar.eq_of_val_eq this
+        exact h.1 y0 hy0 z0 hz0 fy0 kz0 e0
+      · refine h.2 y0 hy0 z0 hz0 fy0 kz0 ⟨?_, ?_⟩
+        · rw [← bz, hz']; omega
+        · rw [← bz, hz']; omega
+  · obtain ⟨y0, hy0, z0, hz0, fy0, kz0, bz, hr⟩ := key y hy z hz fy kz
+    intro ⟨c1, c2⟩
+    rcases hr with ⟨hb, ht⟩ | ⟨r1, r2, r3⟩
+    · exact h.2 y0 hy0 z0 hz0 fy0 kz0 ⟨by rw [← hb, ← bz]; exact c1, by rw [← ht, ← bz]; exact c2⟩
+    · have hne : baseA (capA st s y0) ≤ baseA (capA st s' y) := r1
+      rcases Nat.lt_or_ge (baseA (capA st s y0)) (baseA (capA st s z0)) with hl | hg
+      · exact h.2 y0 hy0 z0 hz0 fy0 kz0 ⟨hl, by rw [← bz]; omega⟩
+      · -- the range key's base is the source's base: excluded by the base clause
+        have hz1 : baseA (capA st s z0) = baseA (capA st s y0) := by rw [← bz]; omega
+        have e0 : ptrA (capA st s z0) = ptrA (capA st s y0) := by
+          unfold baseA at hz1; exact UScalar.eq_of_val_eq hz1
+        exact h.1 y0 hy0 z0 hz0 fy0 kz0 e0
 
 theorem UserFrSpecA.derivA {H : Heap} {σ σ' : Fl4SpecA64.State Unit}
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (h : UserFrSpecA st H OS s σ) : UserFrSpecA st H OS s' σ' := by
   intro y hy p size rights mapped ept asid va hc
   obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
-  obtain ⟨r0, m0, e0, a0, v0, e⟩ := d.frame_back rfl
-  obtain ⟨b, pg, hb, hk, h1, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e
-  exact ⟨b, pg, hb, dp _ _ _ hk, h1, h2⟩
+  rcases d.frame_back rfl with ⟨r0, m0, e0, a0, v0, e⟩ | ⟨-, hsz, p0, sz0, r0, m0, e0, a0, v0, k, hc0, hp, hk⟩
+  · obtain ⟨b, pg, hb, hk, h1, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e
+    exact ⟨b, pg, hb, dp _ _ _ hk, h1, h2⟩
+  · subst hsz
+    obtain ⟨b, pg, hb, hk', h1, h2⟩ := h v hv p0 sz0 r0 m0 e0 a0 v0 hc0
+    obtain ⟨bits0, hb0⟩ := frameBits_ex sz0
+    obtain ⟨hk1, -⟩ := hk bits0 hb0
+    have e0' := pageBits_frameSizeA sz0 bits0 hb0
+    have e1' : Fl4SpecA64.pageBitsForSize (frameSizeOfA .Small) = 12 := by
+      first | rfl | (simp [frameSizeOfA, Fl4SpecA64.pageBitsForSize]; rfl) | simp [frameSizeOfA, Fl4SpecA64.pageBitsForSize]
+    rw [e0'] at h2
+    rw [e1']
+    have e12 : (2 : Nat) ^ 12 = 4096 := by norm_num
+    rw [e12]
+    exact ⟨b, pg, hb, dp _ _ _ hk', by omega, by omega⟩
 
 theorem DevFrDisjA.derivA {H : Heap} {σ σ' : Fl4SpecA64.State Unit}
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (h : DevFrDisjA st H OS s σ) : DevFrDisjA st H OS s' σ' := by
   intro y hy p size rights mapped ept asid va hc k hk
   obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
-  obtain ⟨r0, m0, e0, a0, v0, e⟩ := d.frame_back rfl
-  obtain ⟨h1, dev, pg, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e k hk
-  exact ⟨h1, dev, pg, dp _ _ _ h2⟩
+  rcases d.frame_back rfl with ⟨r0, m0, e0, a0, v0, e⟩ | ⟨hdv, -⟩
+  · obtain ⟨h1, dev, pg, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e k hk
+    exact ⟨h1, dev, pg, dp _ _ _ h2⟩
+  · cases hdv
 
 theorem FrThA.derivA {th th' : TypedHeapA} (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z))
-    (h : FrThA st th OS s) : FrThA st th' OS s' :=
-  FrThA.ofSrc (fun y hy p size rights x1 x2 x3 x4 hc => by
-    obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
-    obtain ⟨r0, m0, e0, a0, v0, e⟩ := d.frame_back rfl
-    exact ⟨v, hv, r0, m0, e0, a0, v0, e⟩) thE h
+    (h : FrThA st th OS s) : FrThA st th' OS s' := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
+  obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
+  rcases d.frame_back rfl with ⟨r0, m0, e0, a0, v0, e⟩ | ⟨-, hsz, p0, sz0, r0, m0, e0, a0, v0, k, hc0, hp, hk⟩
+  · obtain ⟨b0, len, hb0, g1, g2⟩ := h v hv p size r0 m0 e0 a0 v0 bits e hb
+    exact ⟨b0, len, thE _ _ hb0, g1, g2⟩
+  · subst hsz
+    obtain ⟨bits0, hb0⟩ := frameBits_ex sz0
+    obtain ⟨hk1, -⟩ := hk bits0 hb0
+    obtain ⟨b0, len, hb1, g1, g2⟩ := h v hv p0 sz0 r0 m0 e0 a0 v0 bits0 hc0 hb0
+    have e12 := smallBits hb
+    have e12' : (2 : Nat) ^ 12 = 4096 := by norm_num
+    refine ⟨b0, len, thE _ _ hb1, by omega, ?_⟩
+    rw [e12, e12']
+    omega
 
 theorem SpecZeroFreeA.derivA {σ σ' : Fl4SpecA64.State Unit}
     (um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (h : SpecZeroFreeA st OS s σ) :

@@ -107,14 +107,22 @@ variable {OS : Set U64} {s s' : S}
 state (somewhere in `OS`), at the same base. -/
 theorem FrBaseApartA.of (h : FrBaseApartA st OS s)
     (hf : ∀ y ∈ OS, isFrA (capA st s' y) = true →
-      ∃ y' ∈ OS, isFrA (capA st s y') = true ∧ ptrA (capA st s y') = ptrA (capA st s' y))
+      ∃ y' ∈ OS, isFrA (capA st s y') = true ∧ ptrA (capA st s y') = ptrA (capA st s' y) ∧
+        sizeA (capA st s y') = sizeA (capA st s' y))
     (hk : ∀ z ∈ OS, RngKeyA (capA st s' z) →
       ∃ z' ∈ OS, RngKeyA (capA st s z') ∧ ptrA (capA st s z') = ptrA (capA st s' z)) :
     FrBaseApartA st OS s' := by
-  intro y hy z hz fy kz e
-  obtain ⟨y', hy', fy', ey⟩ := hf y hy fy
-  obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
-  exact h y' hy' z' hz' fy' kz' (by rw [ez, ey, e])
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_⟩
+  · obtain ⟨y', hy', fy', ey, -⟩ := hf y hy fy
+    obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
+    exact h.1 y' hy' z' hz' fy' kz' (by rw [ez, ey, e])
+  · obtain ⟨y', hy', fy', ey, sy⟩ := hf y hy fy
+    obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
+    have by' : baseA (capA st s y') = baseA (capA st s' y) := by unfold baseA; rw [ey]
+    have bz : baseA (capA st s z') = baseA (capA st s' z) := by unfold baseA; rw [ez]
+    have ty : topA (capA st s y') = topA (capA st s' y) := by unfold topA; rw [ey, sy]
+    rw [← by', ← bz, ← ty]
+    exact h.2 y' hy' z' hz' fy' kz'
 
 /-- [J] `IrqRunA` along the renaming of two slots. -/
 theorem IrqRunA.ren {G : List (List U64)} (h : IrqRunA st G s) {x1 x2 : U64}
@@ -214,7 +222,7 @@ theorem DStateA.swapped (D : DStateA st th OS s σ G) {x1 x2 : U64} (hx1 : x1 �
       rw [if_neg (fun e => hn (by rw [e]; exact hs1)), if_neg (fun e => hn (by rw [e]; exact hs2))]
     rw [hc y hy, e]; exact D.nul y hy hn
   · refine D.fr.of (fun y hy f => ?_) (fun z hz k => ?_)
-    · rw [hc y hy] at f ⊢; exact ⟨_, swp_os hx1 hx2 hy, f, rfl⟩
+    · rw [hc y hy] at f ⊢; exact ⟨_, swp_os hx1 hx2 hy, f, rfl, rfl⟩
     · rw [hc z hz] at k ⊢; exact ⟨_, swp_os hx1 hx2 hz, k, rfl⟩
   · refine DelInvA.of D (fun y hy p zt n h => ?_)
     have hyO := D.sub y hy
@@ -251,7 +259,7 @@ theorem DStateA.removed (D : DStateA st th OS s σ G) {x : U64} (hx : x ∈ OS)
     · exact e
   · refine D.fr.of (fun y hy f => ?_) (fun z hz k => ?_)
     · have n0 : capA st s' y ≠ .Null := fun e => by rw [e] at f; exact Bool.false_ne_true f
-      exact ⟨y, hy, by rw [back y hy n0]; exact f, by rw [back y hy n0]⟩
+      exact ⟨y, hy, by rw [back y hy n0]; exact f, by rw [back y hy n0], by rw [back y hy n0]⟩
     · have n0 : capA st s' z ≠ .Null := fun e => RngKeyA.not_null (e ▸ k)
       exact ⟨z, hz, by rw [back z hz n0]; exact k, by rw [back z hz n0]⟩
   · refine DelInvA.of D (fun y hy p zt n h => ?_)

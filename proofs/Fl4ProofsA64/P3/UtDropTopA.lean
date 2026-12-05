@@ -458,7 +458,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       sinv := utDrop_sinvA J.sinv C.spec C.anchor C.curThread C.curSc C.idleThread C.irqNode
       setsInH := utDrop_setsInHA J.setsInH C.whole
       utIpc := utDrop_utIpcA J.utIpc
-      frBase := fun y hy z hz => J.frBase y hy.1 z hz.1
+      frBase := ⟨fun y hy z hz => J.frBase.1 y hy.1 z hz.1, fun y hy z hz => J.frBase.2 y hy.1 z hz.1⟩
       devFr := fun y hy q size rights mapped ept asid va hc k hk => by
         obtain ⟨kq, hq⟩ := dropHA_someA.1 hk
         obtain ⟨h1, dev, pg, h2⟩ := J.devFr y hy.1 q size rights mapped ept asid va hc k hq

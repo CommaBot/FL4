@@ -213,7 +213,7 @@ theorem set_zombie_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
     · refine D.fr.of (fun y hy f => ?_) (fun y hy k => ?_)
       · by_cases e : y = x
         · rw [e, cx] at f; cases f
-        · rw [co y hy e] at f ⊢; exact ⟨y, hy, f, rfl⟩
+        · rw [co y hy e] at f ⊢; exact ⟨y, hy, f, rfl, rfl⟩
       · by_cases e : y = x
         · rw [e, cx, ptrA_zombie]; exact ⟨x, hxO, hk0, hp0⟩
         · rw [co y hy e] at k ⊢; exact ⟨y, hy, k, rfl⟩

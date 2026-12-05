@@ -28,7 +28,22 @@ theorem DerivA.trans3 {a b c : capability.Cap} (h1 : DerivA a b) (h2 : DerivA b 
   | ntfn => cases h2 <;> exact .ntfn ..
   | reply => cases h2 <;> exact .reply ..
   | cnode => cases h2 <;> exact .cnode ..
-  | frame => cases h2 <;> exact .frame ..
+  | frame =>
+    cases h2 with
+    | refl => exact .frame ..
+    | frame => exact .frame ..
+    | sub p0 p1 sz0 r0 r1 m0 e0 a0 v0 m1 e1 a1 v1 k hp hk => exact .sub _ _ _ _ _ _ _ _ _ _ _ _ _ k hp hk
+  | sub p p' sz r r' m e a v m' e' a' v' k hp hk =>
+    cases h2 with
+    | refl => exact .sub p p' sz r r' m e a v m' e' a' v' k hp hk
+    | frame => exact .sub p p' sz _ r' _ _ _ _ m' e' a' v' k hp hk
+    | sub p0 p1 sz0 r0 r1 m0 e0 a0 v0 m1 e1 a1 v1 k2 hp2 hk2 =>
+      have h12 := (hk 12#u64 rfl).1
+      have e12 : (2 : Nat) ^ (12#u64 : U64).val = 4096 := by decide
+      rw [e12] at h12
+      have hk0 : k = 0 := by omega
+      subst hk0
+      exact .sub _ _ _ _ _ _ _ _ _ _ _ _ _ k2 (by omega) hk2
   | irqH i => cases h2; exact .irqH i
   | ut p b i i' dv h =>
     cases h2 with

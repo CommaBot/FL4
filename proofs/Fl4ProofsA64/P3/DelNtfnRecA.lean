@@ -66,7 +66,7 @@ theorem DStateA.keepOSA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     (D.tree.keepO k) D.sub (fun y hy hn => (caps y hy).trans (D.nul y hy hn)) ?_
   refine
     { cov := J.finCov
-      fr := D.fr.of (fun y hy f => ⟨y, hy, by rw [← caps y hy]; exact f, by rw [caps y hy]⟩)
+      fr := D.fr.of (fun y hy f => ⟨y, hy, by rw [← caps y hy]; exact f, by rw [caps y hy], by rw [caps y hy]⟩)
         (fun y hy f => ⟨y, hy, by rw [← caps y hy]; exact f, by rw [caps y hy]⟩)
       irq := IrqRunA.ofP1 J.j5.1.2.1
       zw := DelInvA.of D (fun y hy p zt n h => ?_) }

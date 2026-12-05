@@ -175,11 +175,17 @@ structure DevUtOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S)
 variable {s s' : S} {OS : Set U64}
 
 theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : FrBaseApartA st OS s) :
-    FrBaseApartA st OS s' := fun y hy z hz fy kz => by
-  rw [capE y hy] at fy
-  rw [capE z hz] at kz
-  rw [capE y hy, capE z hz]
-  exact h y hy z hz fy kz
+    FrBaseApartA st OS s' :=
+  ⟨fun y hy z hz fy kz => by
+    rw [capE y hy] at fy
+    rw [capE z hz] at kz
+    rw [capE y hy, capE z hz]
+    exact h.1 y hy z hz fy kz,
+   fun y hy z hz fy kz => by
+    rw [capE y hy] at fy
+    rw [capE z hz] at kz
+    rw [capE y hy, capE z hz]
+    exact h.2 y hy z hz fy kz⟩
 
 theorem mask_page_eqA (q ptr : U64) (k : Nat) (hk : k ≤ 39)
     (hal : ptr.val % 2 ^ k = 0) (hle : ptr.val ≤ q.val) (hlt : q.val < ptr.val + 2 ^ k) :

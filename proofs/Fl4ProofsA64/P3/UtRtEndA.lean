@@ -138,7 +138,8 @@ theorem utEnd_frBaseA {par : U64 → Option U64} (h : FrBaseApartA st OS1 s1) (I
     · refine Or.inr ⟨⟨j, hj, ey⟩, ?_⟩
       obtain ⟨hv, hlt⟩ := utEnd_bjA U hj
       rw [e, newCapA_ptr, hv]
-      exact ⟨by omega, hlt⟩
+      exact ⟨by omega, hlt, fun _ => utRt_newTopA U.A.hn hj (capA_ut_b hcx1) U.A.pa U.A.aw
+        (le_trans U.A.aw U.A.pf) dev⟩
     · exact Or.inl ⟨y, hy, (k hy).symm⟩
   · obtain ⟨j, hj, rfl⟩ := hy
     obtain ⟨l, hl, rfl⟩ := hz

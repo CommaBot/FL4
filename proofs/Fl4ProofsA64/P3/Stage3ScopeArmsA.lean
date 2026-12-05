@@ -236,7 +236,7 @@ theorem JSyscallA.finPtOtherA {R : Set U64 → JSlotA S}
     rcases h with h | h
     · exact ⟨h, e⟩
     · exact absurd (hcap.symm ▸ e.symm : ptrA (capA st s (cslotAddrA sl)) = ptrA (capA st s y))
-        (F.fr y hy _ hx h (hcap.symm ▸ hk))
+        (F.fr.1 y hy _ hx h (hcap.symm ▸ hk))
   intro y hy hne mp a0 v0 h
   exact (habs.1 hfS y hy hne) ⟨(rngKeyA_iffA _).2 (by rw [h]; rfl), by rw [h]; rfl⟩
 
