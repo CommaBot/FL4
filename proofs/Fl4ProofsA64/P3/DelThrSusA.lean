@@ -134,7 +134,7 @@ theorem JStage3TA.thrMid_recA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7]
       J7 { Z with Q := Q, R := R } := fun Q' Rl' => (hQ7 Q' Rl').trans (hQ7 Q R).symm
   refine WP.spec_mono (J5'.suspend_recA (J.curCore_lt hCs) hmb hmax htu ht X hQ7' (by rw [id5]; exact hti)
     hidles) ?_
-  rintro ⟨s6, a6⟩ ⟨ea6, σ6, stack', Q', Rl', sp6, w6, F6, osk6, hy6, J6⟩
+  rintro ⟨s6, a6⟩ ⟨ea6, σ6, stack', Q', Rl', sp6, w6, F6, osk6, hy6, J6, -⟩
   dsimp only at ea6 sp6 w6 F6 osk6 hy6 J6 ⊢
   rw [ea6] at J6
   refine ⟨ea6, σ5, σ6, Q', Rl', Ac', stack', m5, F5, sp6, J6, OSKeep.transA osk4 (OSKeep.transA osk5 osk6),

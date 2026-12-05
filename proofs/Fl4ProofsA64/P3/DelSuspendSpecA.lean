@@ -328,18 +328,21 @@ theorem suspend_sstepA (t : ObjRef) : PresR SStepA (Fl4SpecA64.suspend (Z := Uni
 /-- Every TCB other than `t` keeps its state, and stays queued on the endpoints and notifications it was queued on. -/
 structure BlkOthA (t : ObjRef) (σ σ' : State Unit) : Prop where
   tcb : ∀ u x, u ≠ t → σ.kheap u = some (.tcb x) → ∃ y, σ'.kheap u = some (.tcb y) ∧ y.tcbState = x.tcbState
+  /-- (tcbregr) Every TCB other than `t` is unchanged. -/
+  tcbEq : ∀ u x, u ≠ t → σ.kheap u = some (.tcb x) → σ'.kheap u = some (.tcb x)
   ep : ∀ r y u, u ≠ t → σ.kheap r = some (.endpoint y) → u ∈ y.epQueue →
     ∃ y', σ'.kheap r = some (.endpoint y') ∧ u ∈ y'.epQueue
   ntfn : ∀ r y q u, u ≠ t → σ.kheap r = some (.notification y) → y.ntfnObj = .waitingNtfn q → u ∈ q →
     ∃ y' q', σ'.kheap r = some (.notification y') ∧ y'.ntfnObj = .waitingNtfn q' ∧ u ∈ q'
 
 theorem BlkOthA.of_kheap {t : ObjRef} {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) : BlkOthA t σ σ' :=
-  ⟨fun _ x _ h => ⟨x, by rw [hk]; exact h, rfl⟩, fun _ y _ _ h m => ⟨y, by rw [hk]; exact h, m⟩,
+  ⟨fun _ x _ h => ⟨x, by rw [hk]; exact h, rfl⟩, fun _ x _ h => by rw [hk]; exact h, fun _ y _ _ h m => ⟨y, by rw [hk]; exact h, m⟩,
     fun _ y q _ _ h e m => ⟨y, q, by rw [hk]; exact h, e, m⟩⟩
 
 instance (t : ObjRef) : PreO (BlkOthA t) :=
   ⟨fun _ => BlkOthA.of_kheap rfl, fun {a b c} h1 h2 => by
-    refine ⟨fun u x ne h => ?_, fun r y u ne h m => ?_, fun r y q u ne h e m => ?_⟩
+    refine ⟨fun u x ne h => ?_, fun u x ne h => h2.tcbEq u x ne (h1.tcbEq u x ne h), fun r y u ne h m => ?_,
+      fun r y q u ne h e m => ?_⟩
     · obtain ⟨y, hy, e⟩ := h1.tcb u x ne h
       obtain ⟨z, hz, e'⟩ := h2.tcb u y ne hy
       exact ⟨z, hz, e'.trans e⟩
@@ -355,9 +358,12 @@ theorem BlkOthA.updA {t p : ObjRef} {σ : State Unit} {o0 o : KernelObject} (hp 
     (hn : ∀ y, o0 = .notification y → ∃ y', o = .notification y' ∧ ∀ q u, u ≠ t → y.ntfnObj = .waitingNtfn q →
       u ∈ q → ∃ q', y'.ntfnObj = .waitingNtfn q' ∧ u ∈ q') :
     BlkOthA t σ { σ with kheap := Function.update σ.kheap p (some o) } := by
-  refine ⟨fun u x ne h => ?_, fun r y u ne h m => ?_, fun r y q u ne h e m => ?_⟩
-  · have c : u ≠ p := fun c => ne (c.trans (ht x (Option.some.inj ((c ▸ hp).symm.trans h))))
-    exact ⟨x, (Function.update_of_ne c _ _).trans h, rfl⟩
+  have hT : ∀ u x, u ≠ t → σ.kheap u = some (.tcb x) →
+      { σ with kheap := Function.update σ.kheap p (some o) }.kheap u = some (.tcb x) := fun u x ne h => by
+    have c : u ≠ p := fun c => ne (c.trans (ht x (Option.some.inj ((c ▸ hp).symm.trans h))))
+    exact (Function.update_of_ne c _ _).trans h
+  refine ⟨fun u x ne h => ?_, hT, fun r y u ne h m => ?_, fun r y q u ne h e m => ?_⟩
+  · exact ⟨x, hT u x ne h, rfl⟩
   · by_cases c : r = p
     · subst c
       obtain ⟨y', rfl, f⟩ := he y (Option.some.inj (hp.symm.trans h))
