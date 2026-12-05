@@ -36,6 +36,7 @@ import Fl4ProofsA64.P3.Stage3TcbResumeRqA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.Stage3TcbFpuRdA
 import Fl4ProofsA64.P3.Stage3TcbFlagsA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsA
 import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufNzA
@@ -551,6 +552,24 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
             ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1)
 
+  /-- **ReadRegisters, `Call` clear, no source suspension** (tcbregr): the caller's `Restart`, the source read (no state
+  change) and the caller's `Running`. [S] `h1`; decode-site facts `hlen`, `hf`, `hn`, `hlo`, `hhi`, `hself`, `hsuspend`. -/
+  | readRegsSend
+      {slot lbl len buf t flags count : U64} {blk don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBReadRegisters) (hlen : ¬ len < 2#u64)
+      (hf : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 0#u64 = ok flags)
+      (hn : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 1#u64 = ok count)
+      (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 < count) (hself : t ≠ L.curW s)
+      (hsuspend : (flags &&& 1#u64) = 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk false don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4PerformInvocation blk false don
+            (.invokeTCB (.readRegisters (specPtr t) false count.bv ArchDefaultExtraRegisters))).run σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -764,6 +783,11 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
     · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
         A64RelS3.ofJ J2 B.1⟩
     · rw [hrr] at hr; cases hr
+
+  | readRegsSend hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, σ3, s3, hkc, e1, hsp, hspec, hdec, Q, Rl, J2, B⟩ :=
+      J.readRegsSendA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
 
 /-- **The TCB group is sound** (module docstring). -/
 theorem TcbScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
