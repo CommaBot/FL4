@@ -242,7 +242,7 @@ theorem FpEA.of_sw {Q : Set U64} {e : U64} {σ : Fl4SpecA64.State Unit} {s s' : 
 theorem FpEA.of_wr {Q : Set U64} {e : U64} {σ : Fl4SpecA64.State Unit} {s s' : S} (h : WritesIn st s s' (Wr σ s)) :
     FpEA st R Wr Q e σ s s' := h.mono fun _ hb => Or.inr hb
 
-theorem FpEA.trans (F : SchedFootEA st T E R Bf SR Wr) {Q : Set U64} {e : U64} {σ σ1 : Fl4SpecA64.State Unit}
+theorem FpEA.trans (F : SchedFootE0A st T E R Bf SR Wr) {Q : Set U64} {e : U64} {σ σ1 : Fl4SpecA64.State Unit}
     {s s1 s2 : S} (h1 : FpEA st R Wr Q e σ s s1) (hz : SSzA σ σ1) (h2 : FpEA st R Wr Q e σ1 s1 s2) :
     FpEA st R Wr Q e σ s s2 :=
   (WritesIn.trans (st := st) h1 h2).mono fun _ h => by
@@ -262,7 +262,7 @@ theorem ep_dequeue_sigE (hP : EPlaced T E R Bf) (s : S) {e : U64} (he : e ∈ E)
   exact hn (Or.inr (Or.inr ⟨w, hQ w hw, Or.inr hl⟩))
 
 /-- `set_thread_state` after writes from `(s0, σ0)`, with the loop's footprint. -/
-theorem set_thread_state_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem set_thread_state_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) (s : S) (σ : Fl4SpecA64.State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hW0 : WritesIn st s0 s (EWrite T E R Bf)) (hS0 : EpStep σ0 σ)
@@ -288,7 +288,7 @@ theorem set_thread_state_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA
     FpEA.trans hF (FpEA.of_sw hw1) (ssz_updK_tcb σ _ _) (FpEA.of_wr hw)⟩
 
 /-- `reply_unlink` of a receiver (`reply_unlink_rel`) with the loop's footprint. -/
-theorem reply_unlink_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+theorem reply_unlink_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hW02 : WritesIn st s0 s2 (EWrite T E R Bf)) (hS02 : EpStep σ0 σ2)
@@ -359,7 +359,7 @@ theorem restart_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R
   · rw [if_pos h0]
     have hf : x.tcbFault = none := hx.fault0.1 (by rw [← hi, h0]; unfold fl4_abi.consts.fault.NullFault; rfl)
     have hcode : sched.TS_RESTART.val = tsCode .restart := by unfold sched.TS_RESTART; rfl
-    refine WP.spec_bind (set_thread_state_sigE hO hF hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq
+    refine WP.spec_bind (set_thread_state_sigE hO hF.to0 hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq
       .restart (by decide) sched.TS_RESTART hcode (NoBlockE.updT hk _ (Or.inr (Or.inl ⟨rfl, hblk.2.1, hblk.2.2 hf⟩)))
       (Q := Q) (e := e) htQ) ?_
     rintro s1 ⟨hR1, hS1, hw1⟩
@@ -375,7 +375,7 @@ theorem restart_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R
     rw [restartThreadIfNoFault_eq hk hf]
     refine ⟨hnf, σ', hm, hR1.frame hP hf2 hv, hS2, fun p y hy => hv.1 _ _ (hkeep p y hy),
       hkT.trans (KeepO.of_kview hv _), (epk_sts hk hn (Or.inl rfl)).trans (specRestartTail_epkA hm),
-      z1.trans (specRestartTail_ssz _ hm), FpEA.trans hF hw1 z1 (FpEA.of_wr hw2), fun m n h o => ?_⟩
+      z1.trans (specRestartTail_ssz _ hm), FpEA.trans hF.to0 hw1 z1 (FpEA.of_wr hw2), fun m n h o => ?_⟩
     have h1 := h.setBlk hk hblk.1 o (Or.inl rfl) (fun _ => hf)
     have o1 : OffCurA (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)) m n (specPtr t) :=
       (o.updKA _ _).stsA _
@@ -383,7 +383,7 @@ theorem restart_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R
   · rw [if_neg h0]
     have hf : x.tcbFault ≠ none := fun e => h0 (by rw [hi, hx.fault0.2 e]; unfold fl4_abi.consts.fault.NullFault; rfl)
     have hcode : sched.TS_INACTIVE.val = tsCode .inactive := by unfold sched.TS_INACTIVE; rfl
-    refine WP.spec_mono (set_thread_state_sigE hO hF hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq
+    refine WP.spec_mono (set_thread_state_sigE hO hF.to0 hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq
       .inactive (by decide) sched.TS_INACTIVE hcode (NoBlockE.updT hk _ (Or.inr (Or.inr ⟨rfl, hblk.1, hblk.2.1⟩)))
       (Q := Q) (e := e) htQ) ?_
     rintro s1 ⟨hR1, hS1, hw1⟩
@@ -475,7 +475,7 @@ theorem all_tailF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf
     fun hw => Det.detAt_bind_fail ((Det.det_removeAndRestartEp _ _).at σ')
       (by rw [hrr]; exact hnf)
       (by rw [hrr]; exact hres) (hfail hw),
-    ⟨K.keep.trans hK, K.sz.trans hZ, FpEA.trans hF K.fp K.sz hW,
+    ⟨K.keep.trans hK, K.sz.trans hZ, FpEA.trans hF.to0 K.fp K.sz hW,
       fun m n h => hI m n (K.inv m n h) (hoc m n h)⟩,
     fun t ht => hqs t (List.mem_cons_of_mem _ ht)⟩, rfl⟩
   intro t ht
@@ -590,7 +590,7 @@ theorem all_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf 
   have hblk := blk_of_code hc
   have K1 : LKeepA st R Wr Q e σ0 s0 (updK σ' (specPtr e) (.endpoint (epDeq y (specPtr t0)))) s1 :=
     ⟨K.keep.trans (EpSpecKeepA.of_upd hky ⟨_, rfl⟩), K.sz.trans (ssz_of_epStep (EpStep.ep hky)),
-      FpEA.trans hF K.fp K.sz (FpEA.of_sw hw1), fun m n h => (K.inv m n h).updEp hky⟩
+      FpEA.trans hF.to0 K.fp K.sz (FpEA.of_sw hw1), fun m n h => (K.inv m n h).updEp hky⟩
   have oc1 : ∀ m n, LoopInvA σ0 m n → OffCurA (updK σ' (specPtr e) (.endpoint (epDeq y (specPtr t0)))) m n
       (specPtr t0) := fun m n h => (K1.inv m n h).offCur hktd hc
   have hnn : (∀ n, xt.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, xt.tcbState ≠ .blockedOnReply r :=
@@ -622,7 +622,7 @@ theorem all_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf 
       have hrel := hO.rd _ _ _ _ hS1 hktd (Or.inr (Or.inr (Or.inr ⟨_, _, _, hst⟩)))
       have hnz : (i1 != 0#u64) = true := by simpa using hi0
       simp only [hnz, ↓reduceIte]
-      refine WP.spec_bind (reply_unlink_sigE hO hF hP hS1 hR1 (WritesIn.refl _ _) (EpStep.refl _) ht0T hktd hktd
+      refine WP.spec_bind (reply_unlink_sigE hO hF.to0 hP hS1 hR1 (WritesIn.refl _ _) (EpStep.refl _) ht0T hktd hktd
         (OnlyT.refl _ _) ⟨hblk.2, hblk.1.ne_idle hblk.2⟩ hq1 hiR hkr1 (Q := Q) (e := e)
         (hqs t0 List.mem_cons_self)) ?_
       rintro s3 ⟨hR3, hS3, hw3⟩
@@ -639,7 +639,7 @@ theorem all_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf 
         ⟨K1.keep.trans ((EpSpecKeepA.of_upd hkr1 (o' := .reply { xr with replyTcb := none }) ⟨_, rfl, rfl⟩).trans
             (epk_sts hk3 hnn (Or.inr rfl))),
           K1.sz.trans ((ssz_updK_reply _ _ _).trans ((ssz_updK_tcb _ _ _).trans (ssz_stsAct _ _))),
-          FpEA.trans hF K1.fp K1.sz hw3,
+          FpEA.trans hF.to0 K1.fp K1.sz hw3,
           fun m n h => ((K1.inv m n h).updReply hkr1).setBlk hk3 hblk.2 (o3 m n h) (Or.inr rfl) (fun e => by cases e)⟩
       refine all_replyF hO hF hP he σ0 s0 q0 hR hky hq hQ.nodup ht0T hkt hst hkr hback hdq hrel hq1 hR3 hS3 hrep hnx
         hlen (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS3).onCore hT (hon t ht hT)) hinc hfail K3
@@ -751,7 +751,7 @@ theorem cancel_all_relF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T 
   refine WP.spec_mono (WP.spec_and (hO.reschedule s1 σf hRf hSf) (hF.reschedule s1 σf hRf hSf)) ?_
   rintro s2 ⟨⟨hnr2, σr, hrs, hf2, hv2, hS2⟩, hw2⟩
   refine ⟨?_, σr, ?_, hRf.frame hP hf2 hv2, hS2, Kf.keep.trans (rescheduleRequired_epkA hrs),
-    Kf.sz.trans (rescheduleRequired_ssz hrs), FpEA.trans hF Kf.fp Kf.sz (FpEA.of_wr hw2),
+    Kf.sz.trans (rescheduleRequired_ssz hrs), FpEA.trans hF.to0 Kf.fp Kf.sz (FpEA.of_wr hw2),
     fun m n h => (Kf.inv m n h).reschedule hrs⟩
   · rw [hsp]
     exact fun h => hnr2 (Det.detAt_bind_fail

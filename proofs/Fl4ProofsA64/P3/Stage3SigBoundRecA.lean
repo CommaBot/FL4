@@ -54,7 +54,8 @@ theorem JStage3BA.cancelRecvNR_recA {ar : machine.Arch A}
         RelIfBound σ' (specPtr t) ∧
         EpSpecKeepA (updK σ (specPtr t) (.tcb { x with tcbFault := none })) σ' ∧
         (∀ q, q ≠ specPtr t → (∀ z, σ.kheap q ≠ some (.endpoint z)) → σ'.kheap q = σ.kheap q) ∧
-        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ∧
+        WritesIn st s r.1 (CancelFootA st Rp Z.T s t) ⦄ := by
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have hc := J.curCore_lt hCs
   have hP := J.iplaced
@@ -85,7 +86,8 @@ theorem JStage3BA.cancelRecvNR_recA {ar : machine.Arch A}
       cases h
       exact ⟨by rw [ee]; exact heE, z, hkz, hq⟩)
     (fun n' h => by rw [hs] at h; cases h) hrep
-  have fp := cancel_ipc_recvNRF (ar := ar) (Z := Z) (m := m) rfl (J.schedOpsEA (ar := ar) hc hmb hmax htu) J.schedFootEA
+  have fp := cancel_ipc_recvNRF (ar := ar) (Wr := fun _ s b => SKsA (L.ksb s) b) (J.schedOpsEA (ar := ar) hc hmb hmax htu)
+    (schedFootE0A_ks (st := st) (Z := Z) (m := m) (κ := κ) (E := E) (R := Rp) (Bf := Bf))
     hP.e s a σ J.ep J.ipcSchedA ht hk heE hkz hq ee hs (Q := Q) htQ (fun w hw h => ⟨hw, h⟩)
   have of := cancelIpc_of_rel (ar := ar) ops.1 hSched ops.2.2.1 hP s a σ J.ntfn J.ep J.ipcSchedA ht hk
     (by rw [hs]; rfl) hrep (by rw [ee]; exact heE) (fun e1 h => by
@@ -136,7 +138,20 @@ theorem JStage3BA.cancelRecvNR_recA {ar : machine.Arch A}
     obtain ⟨y1, h1, -, -, f, b, g, -⟩ := k1t q y h
     obtain ⟨y2, h2, k⟩ := K.tcb h1
     exact ⟨y2, h2, k.frame.trans f, k.buf.trans b, fun e0 => k.fault.trans (g e0)⟩
-  have wE : WritesIn st s s' (fun b => b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) := wF
+  have wC : WritesIn st s s' (CancelFootA st Rp Z.T s t) := by
+    refine wF.mono fun b h => ?_
+    rcases h with h | h | h
+    · exact Or.inl h
+    · refine Or.inr (Or.inl ?_)
+      rw [ee]
+      exact h
+    · exact Or.inr (Or.inr h)
+  have wE : WritesIn st s s' (fun b => b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) :=
+    wF.mono fun b h => by
+      rcases h with h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
   have w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) :=
     wE.mono fun _ h => J.recvW_stepNA heE hQ ht h
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
@@ -271,7 +286,7 @@ theorem JStage3BA.cancelRecvNR_recA {ar : machine.Arch A}
     scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv) hvr j.1 j.2
   exact ⟨ha, σ3, x3, Q', R', hsp, ha ▸ J', ⟨Q', R', H3⟩, w, tw, F,
     Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _), hk3, hin3, hrb3, K,
-    fun q q1 q2 => hoth q q1 (fun c => q2 z (c ▸ hkz)), hct, hit, hcs⟩
+    fun q q1 q2 => hoth q q1 (fun c => q2 z (c ▸ hkz)), hct, hit, hcs, wC⟩
 
 /-- `JStage3BA.cancelRecvNR_recA` at `JStage3TA` (no switch is started). -/
 theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
@@ -295,7 +310,8 @@ theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
         RelIfBound σ' (specPtr t) ∧
         EpSpecKeepA (updK σ (specPtr t) (.tcb { x with tcbFault := none })) σ' ∧
         (∀ q, q ≠ specPtr t → (∀ z, σ.kheap q ≠ some (.endpoint z)) → σ'.kheap q = σ.kheap q) ∧
-        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ∧
+        WritesIn st s r.1 (CancelFootA st Rp Z.T s t) ⦄ := by
   refine WP.spec_mono (J.toBA.cancelRecvNR_recA (ar := ar) ht hk hs hCs hmb hmax htu) ?_
   rintro r ⟨ha, σ', x', Q, R, h1, h2, rest⟩
   have N := J.cancelRecv_noSwA ht hk hs (σ' := σ') (by rw [h1]; exact Set.mem_singleton _)
@@ -324,7 +340,8 @@ theorem JStage3BA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar
         RelIfBound σ' (specPtr t) ∧
         (∀ q, q ≠ specPtr t → (∀ z, σ.kheap q ≠ some (.endpoint z)) → (∀ y, σ.kheap q ≠ some (.reply y)) →
           σ'.kheap q = σ.kheap q) ∧
-        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ∧
+        WritesIn st s r.1 (CancelFootA st Rp Z.T s t) ⦄ := by
   cases ro with
   | none =>
     refine WP.spec_mono (J.cancelRecvNR_recA (ar := ar) ht hk hs hCs hmb hmax htu) ?_
@@ -375,7 +392,8 @@ theorem JStage3TA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar
         RelIfBound σ' (specPtr t) ∧
         (∀ q, q ≠ specPtr t → (∀ z, σ.kheap q ≠ some (.endpoint z)) → (∀ y, σ.kheap q ≠ some (.reply y)) →
           σ'.kheap q = σ.kheap q) ∧
-        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ∧
+        WritesIn st s r.1 (CancelFootA st Rp Z.T s t) ⦄ := by
   refine WP.spec_mono (J.toBA.cancelRecvAny_recA (ar := ar) hA ht hk hs hCs hmb hmax htu) ?_
   rintro r ⟨ha, σ', x', Q, R, h1, h2, rest⟩
   have N := J.cancelRecv_noSwA ht hk hs (σ' := σ') (by rw [h1]; exact Set.mem_singleton _)
@@ -464,7 +482,7 @@ theorem JStage3A.sigBoundRecv_stepA
     step with obj.Tcb.state.spec as ⟨ts, hts⟩
     simp only [hts, hs3, ↓reduceIte]
     refine WP.spec_bind (T.cancelRecvAny_recA (ar := ar) hA hiT hkt hs hCs hmb hmax htu) ?_
-    rintro ⟨s1, a1⟩ ⟨ha1, σ1, x1, Q, R, hcan, J1, SR1, w1, tw1, F1, Qk1, hk1, hin, hrb1, hoth, hct, hit, hcs⟩
+    rintro ⟨s1, a1⟩ ⟨ha1, σ1, x1, Q, R, hcan, J1, SR1, w1, tw1, F1, Qk1, hk1, hin, hrb1, hoth, hct, hit, hcs, -⟩
     dsimp only at ha1 J1 SR1 w1 tw1 ⊢
     subst a1
     have hspec : sendSignal (Z := Unit) (specPtr p) badge.bv σ =

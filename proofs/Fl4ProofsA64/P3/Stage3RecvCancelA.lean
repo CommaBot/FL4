@@ -76,7 +76,8 @@ theorem JStage3A.takeReplyCancelRecvA
         SchedFrameA σ σ1 ∧ QKeepA σ σ1 ∧ σ1.kheap (specPtr i) = some (.tcb x1) ∧ x1.tcbState = .inactive ∧
         (∀ q, q ≠ specPtr i → (∀ z, σ.kheap q ≠ some (.endpoint z)) → (∀ y, σ.kheap q ≠ some (.reply y)) →
           σ1.kheap q = σ.kheap q) ∧
-        σ1.curThread = σ.curThread ∧ σ1.idleThread = σ.idleThread ∧ σ1.curSc = σ.curSc ⦄ := by
+        σ1.curThread = σ.curThread ∧ σ1.idleThread = σ.idleThread ∧ σ1.curSc = σ.curSc ∧
+        WritesIn st s r.2.1 (CancelFootA st Rp Z.T s i) ⦄ := by
   have body : endpoint.take_reply st ar s a t (.Reply rr rg) ⦃ r =>
       r.1 = rr ∧ r.2.2 = a ∧ ∃ σ1 x1 Q Rl,
         cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
@@ -86,7 +87,8 @@ theorem JStage3A.takeReplyCancelRecvA
         SchedFrameA σ σ1 ∧ QKeepA σ σ1 ∧ σ1.kheap (specPtr i) = some (.tcb x1) ∧ x1.tcbState = .inactive ∧
         (∀ q, q ≠ specPtr i → (∀ z, σ.kheap q ≠ some (.endpoint z)) → (∀ y, σ.kheap q ≠ some (.reply y)) →
           σ1.kheap q = σ.kheap q) ∧
-        σ1.curThread = σ.curThread ∧ σ1.idleThread = σ.idleThread ∧ σ1.curSc = σ.curSc ⦄ := by
+        σ1.curThread = σ.curThread ∧ σ1.idleThread = σ.idleThread ∧ σ1.curSc = σ.curSc ∧
+        WritesIn st s r.2.1 (CancelFootA st Rp Z.T s i) ⦄ := by
     subst hi
     simp only [endpoint.take_reply]
     step with obj.Reply.tcb.spec as ⟨i', hi'⟩
@@ -97,11 +99,11 @@ theorem JStage3A.takeReplyCancelRecvA
     apply spec_ok_bindA
     simp only [hit, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
     refine WP.spec_bind (JStage3A.toBA J |>.cancelRecvAny_recA hA hiT hki hs hCs hmb hmax htu) ?_
-    rintro ⟨s1, a1⟩ ⟨ha1, σ1, x1, Q, R, hcan, J1, -, w1, -, F1, Qk1, hk1, hin, -, hoth, hct, hid, hcs⟩
+    rintro ⟨s1, a1⟩ ⟨ha1, σ1, x1, Q, R, hcan, J1, -, w1, -, F1, Qk1, hk1, hin, -, hoth, hct, hid, hcs, hft⟩
     dsimp only at ha1 J1 w1 ⊢
-    exact (WP.spec_ok _).2 ⟨rfl, ha1, σ1, x1, Q, R, hcan, J1, w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs⟩
+    exact (WP.spec_ok _).2 ⟨rfl, ha1, σ1, x1, Q, R, hcan, J1, w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs, hft⟩
   refine WP.spec_mono (WP.spec_and (J.takeReply_rpA hA hPl hnA t hrr) body) ?_
-  rintro ⟨rv, s1, a1⟩ ⟨regs, hrv, ha, σ1, x1, Q, Rl, hcan, J1, w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs⟩
+  rintro ⟨rv, s1, a1⟩ ⟨regs, hrv, ha, σ1, x1, Q, Rl, hcan, J1, w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs, hft⟩
   dsimp only at regs hrv ha J1 w1 ⊢
   have hmem : ((), σ1) ∈ (cancelIpc (Z := Unit) (specPtr i) σ).1 := by rw [hcan]; exact Set.mem_singleton _
   have SV : SchedValidA σ1 := by
@@ -124,7 +126,7 @@ theorem JStage3A.takeReplyCancelRecvA
     J.of_stepFinA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) w1 F1.1 F1.2.1 Qk1 F1.2.2
       (fun _ _ => rfl) bxi sysl symL userOK j7 J1.sr J1.ep J1.ntfn J1.reply J1.bufCover J1.bufAl
       J1.idleNoFault J1.mcp J1.yieldRel J1.sinv J1.sidle J1.runVcpu J1.blkQ SV,
-    w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs⟩
+    w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs, hft⟩
 
 theorem stsAct_neA {σ : State Unit} {t : ObjRef} (h : t ≠ σ.curThread) : stsAct σ t = σ := by
   unfold stsAct
@@ -199,10 +201,11 @@ theorem RecvPreA.takeReplyCancelA
         (∃ xr, σ.kheap (specPtr rr) = some (.reply xr) ∧
           σ1.kheap (specPtr rr) = some (.reply { xr with replyTcb := none })) ∧ OSKeep st OS s r.2.1 ∧
         ∃ z, σ.kheap e' = some (.endpoint z) ∧ σ1.kheap e' = some (.endpoint (epDeq z (specPtr i))) ∧
-          ∀ q, q ≠ e' → q ≠ specPtr rr → q ≠ specPtr i → σ1.kheap q = σ.kheap q ⦄ := by
+          (∀ q, q ≠ e' → q ≠ specPtr rr → q ≠ specPtr i → σ1.kheap q = σ.kheap q) ∧
+          WritesIn st s r.2.1 (CancelFootA st Rp Z.T s i) ⦄ := by
   refine WP.spec_mono (J.toJStage3A.takeReplyCancelRecvA hA hPl hnA hCs hmb hmax htu (L.curW s) hrr hi hi0 hit hiT
     hki hs) ?_
-  rintro ⟨rv, s1, a1⟩ ⟨hrv, ha, σ1, x1, Q, Rl, hcan, J2, w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs⟩
+  rintro ⟨rv, s1, a1⟩ ⟨hrv, ha, σ1, x1, Q, Rl, hcan, J2, w1, F1, Qk1, hk1, hin, hoth, hct, hid, hcs, hft⟩
   dsimp only at hrv ha J2 w1 ⊢
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   have hne : specPtr i ≠ σ.curThread := by rw [ct]; exact fun h => hit (specPtr_inj h)
@@ -285,7 +288,7 @@ theorem RecvPreA.takeReplyCancelA
     obtain ⟨y, k, hy, ha'⟩ := J.scAct _ sc hkc hxs
     have ne : sc ≠ specPtr i := fun e => by rw [e, hki] at hy; cases hy
     exact ⟨y, k, by rw [hoth _ ne (fun z c => by rw [hy] at c; cases c) (fun y' c => by rw [hy] at c; cases c)]; exact hy, ha'⟩
-  exact ⟨hrv, ha, σ1, x1, Q, Rl, hcan, ⟨J2, body, run', noQ', notRel', scA, noSelf'⟩, hcw, hk1, hin, hoth, hfr, ⟨xr, hkr, hrp⟩, J.toJStage3A.osKeep_stepNA w1, z, hkz, hep, hqo⟩
+  exact ⟨hrv, ha, σ1, x1, Q, Rl, hcan, ⟨J2, body, run', noQ', notRel', scA, noSelf'⟩, hcw, hk1, hin, hoth, hfr, ⟨xr, hkr, hrp⟩, J.toJStage3A.osKeep_stepNA w1, z, hkz, hep, hqo, hft⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **The receive core across `take_reply`'s cancel** (arm-agnostic): given the arm's core at the state after the cancel,
@@ -313,13 +316,14 @@ theorem RecvPreA.cancelCoreA
       L.mem s1 (Endp.rTcbA rr) = 0#u64 → OSKeep st OS s s1 →
       ∀ z0 : Endpoint, σ.kheap e' = some (.endpoint z0) → σ1.kheap e' = some (.endpoint (epDeq z0 (specPtr i))) →
       (∀ q, q ≠ e' → q ≠ specPtr rr → q ≠ specPtr i → σ1.kheap q = σ.kheap q) →
+      WritesIn st s s1 (CancelFootA st Rp Z.T s i) →
       RecvCoreA st AR ar nA n Z.Cs s1 a m (.Endpoint p badge send true grant grantReply) blk (.Reply rr rg)
         (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) σ1
         (Out1 σ1)) :
     RecvCoreA st AR ar nA n Z.Cs s a m (.Endpoint p badge send true grant grantReply) blk (.Reply rr rg)
       (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) σ
       (fun σ' => ∃ σ1, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧ Out1 σ1 σ') := by
-  obtain ⟨⟨rv, s1, a1⟩, htake, hrv, ha, σ1, x1, Q, Rl, hcan, J1, hcw, hk1, hin, hoth, hfr, ⟨xr, hkr, hrp⟩, osk, z, hkz, hep, hqo⟩ :=
+  obtain ⟨⟨rv, s1, a1⟩, htake, hrv, ha, σ1, x1, Q, Rl, hcan, J1, hcw, hk1, hin, hoth, hfr, ⟨xr, hkr, hrp⟩, osk, z, hkz, hep, hqo, hft⟩ :=
     spec_existsA (J.takeReplyCancelA hA hPl hnA hCs hmb hmax htu (rg := rg) (J.utIpc.reply rr hrr) hi hi0 hit hiT hki hs)
   dsimp only at hrv ha hcw
   rw [hrv, ha] at htake
@@ -335,7 +339,7 @@ theorem RecvPreA.cancelCoreA
     rw [optRef_ne hne] at hxr1
     cases hxr1
   obtain ⟨s2, σ', hipc, hrecv, hout, hrel, hcur, hbody⟩ :=
-    arm s1 σ1 Q Rl J1 hcw hcan hfr hoth hunl1 osk z hkz hep hqo
+    arm s1 σ1 Q Rl J1 hcw hcan hfr hoth hunl1 osk z hkz hep hqo hft
   obtain ⟨q1, htake1, e1⟩ := spec_existsA (take_reply_plainA (s := s1) (a := a) (t := L.curW s) (R := Rp)
     (rc' := .replyCap (specPtr rr) (replyRightsA rg))
     (Or.inr ⟨rg, _, rfl, rfl, hrr⟩ : ReplyCapA Rp (.Reply rr rg) (.replyCap (specPtr rr) (replyRightsA rg)) rr)
@@ -425,7 +429,7 @@ theorem RecvPreA.recvBlockRAnyA_repA
     have core := RecvPreA.cancelCoreA J hA hPl rfl hCs hmb hmax htu (p := p) (badge := badge) (send := send)
       (grant := grant) (grantReply := grantReply) (blk := true) (rg := rg) hrr hi hi0 hit hiT hki hs
       (Out1 := fun σ1 σ' => ∃ x1, σ1.kheap (specPtr p) = some (.endpoint x1) ∧ RAnyOutA p rr x1 σ1 σ')
-      (fun s1 σ1 Q Rl J1 hcw hcan hfr hoth hunl1 osk z0 hz0 hz1 hqo => ?_)
+      (fun s1 σ1 Q Rl J1 hcw hcan hfr hoth hunl1 osk z0 hz0 hz1 hqo _ => ?_)
     · refine (RecvPreA.recvFrontA J hcap hcapR core).monoA (fun σ' h => Or.inr ?_)
       obtain ⟨σ1, hcan, hh⟩ := h
       exact ⟨σ1, i, hcan, hh⟩
