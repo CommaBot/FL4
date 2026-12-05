@@ -60,7 +60,7 @@ structure SendEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
         fl4A64Platform.numNodes sb ab τ m Clock hPl rep (maybeHandleInterrupt true) call
   hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
   hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,

@@ -79,7 +79,7 @@ variable (st) (ar)
 
 /-- **The next entry's record**: `JStage3EntryA` at some ghost sets, and `JSyscallA` when the current thread is not
 the idle thread. -/
-def KExitA (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
+def KExitAt (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
   ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
     JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
@@ -87,6 +87,17 @@ def KExitA (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A
     (σ.curThread ≠ σ.idleThread →
       JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s a σ m)
+
+/-- **The next entry's record at some grown view** (R1): `KExitAt` at a `McGrowA`-grown `m'`. A Retype that creates
+a TCB changes the ghost `McState`; every other body keeps it (`McGrowA.refl`). -/
+def KExitA (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
+  ∃ m' : McState, McGrowA m m' ∧ KExitAt st ar AR nA m' s a σ
+
+theorem KExitA.ofAt {AR : A → HwRootA → Prop} {nA : U64} {m m' : McState} {s : S} {a : A} {σ : State Unit}
+    (hg : McGrowA m m') (h : KExitAt st ar AR nA m' s a σ) : KExitA st ar AR nA m s a σ := ⟨m', hg, h⟩
+
+theorem KExitA.ofSame {AR : A → HwRootA → Prop} {nA : U64} {m : McState} {s : S} {a : A} {σ : State Unit}
+    (h : KExitAt st ar AR nA m s a σ) : KExitA st ar AR nA m s a σ := ⟨m, McGrowA.refl m, h⟩
 
 end
 
@@ -131,7 +142,7 @@ theorem JStage3A.finishA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
         (τ2.curThread ≠ τ2.idleThread →
           ∀ y, τ1.kheap τ1.curThread = some (.tcb y) → y.tcbState ≠ .idleThreadState)) :
     syscall.finish st ar s a ⦃ r =>
-      StepPostA (KExitA st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
+      StepPostA (KExitAt st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
   have hcore : m.curCore < fl4A64Platform.numNodes := by
     rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
   have F := JStage3A.fire_recA hA hPl J hcore hSw hSig
