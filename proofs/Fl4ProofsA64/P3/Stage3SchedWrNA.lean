@@ -735,6 +735,7 @@ theorem JStage3A.of_schedWrX {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : 
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    {stack' : U64 → List U64}
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
@@ -750,7 +751,7 @@ theorem JStage3A.of_schedWrX {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : 
     (scCov : ScCovA Z.C m σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
     (mcp : McpRelA Z.T m (L.mem s') σ')
@@ -762,10 +763,11 @@ theorem JStage3A.of_schedWrX {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : 
     (schedValid : SchedValidA σ')
     (vcX : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ¬ X (wa v o))
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
+    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
+    (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c := by exact fun _ _ h => h) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
-      Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
-  JStage3A.of_schedWrXS (J := J) (XO := XO) (reply := reply) (hdr := J.deadExt.reply) (hXvs := hXvs) (bufAl := bufAl)
+      Bf stack' κ n J5 (J7A st Rj) s' a' σ' m :=
+  JStage3A.of_schedWrXS (J := J) (XO := XO) (reply := reply) (hdr := fun r hr hd c hc hm => J.deadExt.reply r hr hd c hc (hsub c r hm)) (hXvs := hXvs) (bufAl := bufAl)
     (w := w) (HS := HS) (SSz := SSz) (Qk := Qk.toSend) (hz := hz) (har := har) (hcurOf := hcurOf) (sys := sys) (sq := sq)
     (poolOff := poolOff) (sr := sr) (scCov := scCov) (ep := ep) (ntfn := ntfn) (bufCover := bufCover)
     (idleNoFault := idleNoFault) (mcp := mcp) (yieldRel := yieldRel) (sinv := sinv) (sidle := sidle)
@@ -778,6 +780,7 @@ theorem JStage3A.of_schedWrN {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : 
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    {stack' : U64 → List U64}
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
@@ -789,7 +792,7 @@ theorem JStage3A.of_schedWrN {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : 
     (scCov : ScCovA Z.C m σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
     (mcp : McpRelA Z.T m (L.mem s') σ')
@@ -800,10 +803,11 @@ theorem JStage3A.of_schedWrN {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : 
     (symL : SymL st H Z.Cs s')
     (schedValid : SchedValidA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
-    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
+    (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
+    (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c := by exact fun _ _ h => h) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
-      Bf stack κ n J5 (J7A st Rj) s' a' σ' m  :=
-  JStage3A.of_schedWrX (symL := symL) (schedValid := schedValid) (vcX := fun _ _ _ _ _ h => h) J
+      Bf stack' κ n J5 (J7A st Rj) s' a' σ' m  :=
+  JStage3A.of_schedWrX (hsub := hsub) (symL := symL) (schedValid := schedValid) (vcX := fun _ _ _ _ _ h => h) J
     (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩

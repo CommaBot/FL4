@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3-MCS gen 13): **the SC half of `reply_pop` / `reply_remove` / `reply_remove_tcb`** on `SchedSRA`
-(ruling 03:02Z gen-13 item 1; x86 `P3/ScCallPopRef`'s `reply_pop_refines` (its `replyUnlinkSc` computation `hunl`
+(ruling 03:02Z gen-13 item 1; x86 `P3/ScCallPopRef`'s `reply_pop_refines` (its `replyUnlinkSc` computation `hfree`
 and the SC `REPLY` write), `P3/ScCallRemove`'s `reply_remove_refinesU` (the cut case) and `P3/ScRemoveTcb`'s
 `reply_remove_tcb_sc_refines` (`replyRemoveTcbSc`, its SC part), ported without x86's `CallRel`: on AArch64 the reply
 words and the reply relation are IPC's).
@@ -75,7 +75,7 @@ theorem repStA_ne {σ : State Unit} {N : ObjRef} {xs : SchedContext} {ns : Nat} 
     (h : q ≠ N) : (repStA σ N xs ns l).kheap q = σ.kheap q := by
   unfold repStA; rw [updKSc_kheap, Function.update_of_ne h]
 
-/-- **l4v `reply_unlink_sc N R` of the stack's head** (x86 `reply_pop_refines`' `hunl`). -/
+/-- **l4v `reply_unlink_sc N R` of the stack's head** (x86 `reply_pop_refines`' `hfree`). -/
 theorem replyUnlinkSc_popA {σ : State Unit} {N R : ObjRef} {xs : SchedContext} {ns : Nat} {xr : Reply}
     (hks : σ.kheap N = some (.schedContext xs ns)) (hkr : σ.kheap R = some (.reply xr))
     (hrs : xr.replySc = some N) (hhd : xs.scReplies.head? = some R)

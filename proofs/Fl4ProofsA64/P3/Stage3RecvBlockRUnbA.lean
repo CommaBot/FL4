@@ -48,7 +48,7 @@ theorem RecvPreA.recvBlockRUnbA_core
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y) :
     RecvCoreA st AR ar hPl.ipa n Z.Cs s a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
@@ -211,14 +211,14 @@ theorem RecvPreA.recvBlockRUnbA_core
       rw [receive_ipc_eqA]
       refine WP.spec_bind (take_reply_plainA (R := Rp) (rc' := .replyCap (specPtr rr) (replyRightsA rg))
         (Or.inr ⟨rg, _, rfl, rfl, hrr⟩ : ReplyCapA Rp (.Reply rr rg) (.replyCap (specPtr rr) (replyRightsA rg)) rr)
-        (fun _ _ => Or.inl hunl)) ?_
+        (fun _ _ => Or.inl hfree)) ?_
       rintro q rfl
       show rcvBodyA st ar s a t p true rr ⦃ q => q = (s2, a) ⦄
       rw [ew]
       exact (WP.spec_ok _).2 rfl
     obtain ⟨q, hq', e⟩ := spec_existsA h
     rw [hq', e]
-  have hxr0 : xr.replyTcb = none := by rw [hxr, hunl, optRef_zero]
+  have hxr0 : xr.replyTcb = none := by rw [hxr, hfree, optRef_zero]
   have hrecv : ((), σ') ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint p badge send true grant grantReply)) true (.replyCap (specPtr rr) (replyRightsA rg)) σ).1 := by
     rw [show absCapA (.Endpoint p badge send true grant grantReply) =
@@ -406,7 +406,7 @@ theorem RecvPreA.recvBlockRUnbA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
@@ -414,7 +414,7 @@ theorem RecvPreA.recvBlockRUnbA
         y.tcbSchedContext = some sc ∧ σ.kheap sc = some (.schedContext xs ns) ∧
         σ' = blkRecvRA (unbWaitA (preschedA σ) σ.curThread sc xs ns y) σ.curThread (specPtr p) (specPtr rr) x xr
           { y with tcbSchedContext := none })   := RecvPreA.recvFrontA J hcap hcapR
-    (RecvPreA.recvBlockRUnbA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hcb hbn)
+    (RecvPreA.recvBlockRUnbA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hfree hp hk hcb hbn)
 
 set_option maxHeartbeats 4000000 in
 /-- **Blocking `Recv` with a reply object** with any bound notification (`BndOKA ... false`). -/
@@ -432,7 +432,7 @@ theorem RecvPreA.recvBlockRAnyA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
@@ -448,9 +448,9 @@ theorem RecvPreA.recvBlockRAnyA
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
   have hcm : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   rcases J.toJStage3A.bndOK_blockA hcm htZ hkt (hbn xt hkc) with hb | hb
-  · exact (J.recvBlockRA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hcb
+  · exact (J.recvBlockRA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hfree hp hk hcb
       (fun y hy => by rw [hkc] at hy; cases hy; exact hb)).monoA (fun _ h => Or.inl h)
-  · exact (J.recvBlockRUnbA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hcb
+  · exact (J.recvBlockRUnbA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hfree hp hk hcb
       (fun y hy => by rw [hkc] at hy; cases hy; exact hb)).monoA (fun _ h => Or.inr h)
 
 end
