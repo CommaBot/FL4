@@ -408,6 +408,7 @@ theorem JStage3A.sigBoundRecv_stepA
     notification.send_signal st ar s a p badge ⦃ r => r.2 = a ∧
       ∃ σ', sendSignal (Z := Unit) (specPtr p) badge.bv σ = ({((), σ')}, False) ∧
         BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ∧ RunVcpuInv st Z.T r.1 ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧ σ'.machineState = σ.machineState ∧
         (SysL st H Z.Cs OS ia ie r.1 → SymL st H Z.Cs r.1 →
           Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U r.1 →
           J7A st (J7R2A st ar nA) Z H OS r.1 σ' m →
@@ -494,7 +495,6 @@ theorem JStage3A.sigBoundRecv_stepA
   rintro r ⟨⟨⟨har, s1, σ1, x1, σ', hcan, ⟨Q1, R1, J1⟩, w1, F1, Qk1, hk1, hin, hoth, hct, hit, hcs, hspec, hnf, hmw,
     Rn, SR', fp⟩, blk'⟩, rv'⟩
   have hm0 : ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ).1 := by rw [hspec]; exact hmw
-  refine ⟨har, σ', Det.sendSignal_singletonA (by rw [hspec]; exact hnf) hm0, blk', J.tcbs ▸ rv', fun sysl symL userOK j7 => ?_⟩
   have hne : specPtr p ≠ specPtr u := fun c => by rw [c, hkt] at hk; cases hk
   have hk1p : σ1.kheap (specPtr p) = some (.notification x) :=
     (hoth _ hne (fun z c => by rw [hk] at c; cases c) (fun y c => by rw [hk] at c; cases c)).trans hk
@@ -520,6 +520,12 @@ theorem JStage3A.sigBoundRecv_stepA
   have w : WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) :=
     (WritesIn.trans (st := st) w1 (wk.mono fun _ h => T.sigWk_stepNWA hp hQ hiT h)).mono
       fun _ h => h.elim id id
+  have hms : σ'.machineState = σ.machineState := by
+    obtain ⟨-, z, hkz, hq⟩ := J.blkQ.ep u hiT xt hkt e' (by rw [hs]; rfl)
+    exact (wake_msA hk1 hne (by rw [eupd]; exact hmw)).trans
+      (cancelIpc_recv_msA hkt hs hkz hq (J.toBA.repOKA hiT) (by rw [hcan]; exact Set.mem_singleton _))
+  refine ⟨har, σ', Det.sendSignal_singletonA (by rw [hspec]; exact hnf) hm0, blk', J.tcbs ▸ rv', w, hms,
+    fun sysl symL userOK j7 => ?_⟩
   have tww : ∀ v ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 256 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧
         K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem r.1 (wa v K) = L.mem s1 (wa v K) :=
@@ -750,7 +756,7 @@ theorem JSyscallA.signalBoundRecvA
   have hkt1 : σ1.kheap t = some (.tcb xt) := by
     rw [hσ1]; simp only [stUpdA, setObjA, Function.update_of_ne ne2]; exact hkt
   have body := J1.sigBoundRecv_stepA hA hCs h1 hmb hmax htu hp hk1 hidle hb hkt1 hs badge
-  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', K⟩ := exists_of_specA body
+  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', -, -, K⟩ := exists_of_specA body
   have hm2 : ((), σ2) ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1 := by
     rw [hs2]; exact Set.mem_singleton _
   simp only at ha2 eb

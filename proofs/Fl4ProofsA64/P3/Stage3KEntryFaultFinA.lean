@@ -2,8 +2,8 @@
 P3 (aarch64, A64-P3 dispatch restore step 5): **the producer of the fault entries' `finish`**.
 
 * `FinishInA`: the premises of `JStage3A.finishEA` past the record and `BodyOKA` (integration exec 8: `hSched`,
-  `hAct` and `hExit` of the old `finishA` route are discharged by `finishEA`; `hSig` keeps only the waking arms,
-  `FireSigWakeA`, the quiet ones being `JStage3A.fireSigA`'s); `FinPlatA`: its platform facts.
+  `hAct` and `hExit` of the old `finishA` route are discharged by `finishEA`; `hSig` keeps only the `RUNNING_VM` arm,
+  `FireSigWakeA`, the other ones being `JStage3A.fireSigA`'s); `FinPlatA`: its platform facts.
 * `userException_recFinA`, `vmFault_recFinA`, `unknownSyscall_recFinA`: the three entries with `finish` discharged.
 * `kernelEntry_recA`: the unified top (`kernelEntry_stage3A`) with its `hfin` discharged for every event whose body
   ends in the record with `BodyOKA`.
@@ -38,8 +38,8 @@ structure FinPlatA (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop wh
   hmax : maxTicksToUs = core.num.U64.MAX.bv
   htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄
 
-/-- **The premises of `finish` past the record and `BodyOKA`** (module docstring): [J] `hSig` (the waking signal
-arms, Lift 2a), [J] `hGap` (`SchedGapA`), [S4] `hNative`. -/
+/-- **The premises of `finish` past the record and `BodyOKA`** (module docstring): [J] `hSig` (the guest-running signal
+arm, Lift 2a), [J] `hGap` (`SchedGapA`), [S4] `hNative`. -/
 structure FinishInA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
     (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
     (stack : U64 → List U64) (κ : U64 → U64) (m : McState) (s : S) (a : A) (σ : State Unit)
@@ -81,7 +81,7 @@ theorem FaultRelA.finishA {tm : A → Nat → DeadlineViewA} {view : State Unit 
   have hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄ := fun a =>
     WP.spec_mono (I.hGap.ticks a).minBudget fun _ h => h.trans I.hGap.minAgree
   exact JStage3A.finishEA (Z := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf }) hA hPl arch hCs P.h1 J
-    B.sw B.toBodyExitA (JStage3A.fireSigA hA hPl hCs hmb P.hmax P.htu I.hSig) I.hGap P.arK P.toUs I.hNative
+    B.sw B.toBodyExitA (JStage3A.fireSigA hA hPl hCs P.h1 hmb P.hmax P.htu I.hSig) I.hGap P.arK P.toUs I.hNative
 
 end finish
 

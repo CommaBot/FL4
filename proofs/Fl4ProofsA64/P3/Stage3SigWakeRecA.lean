@@ -15,6 +15,7 @@ import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.DelNtfnLoopFrA
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.Stage3WkKeepA
+import Fl4ProofsA64.P3.Stage3WakeMsA
 import Fl4ProofsA64.P3.Stage3EpWakeFrA
 import Fl4ProofsA64.P3.Stage3WakeInvA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
@@ -431,6 +432,7 @@ theorem JStage3A.sigWaiting_stepA
     notification.send_signal st ar s a p badge ⦃ r => r.2 = a ∧
       ∃ σ', sendSignal (Z := Unit) (specPtr p) badge.bv σ = ({((), σ')}, False) ∧
         BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ∧ RunVcpuInv st Z.T r.1 ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧ σ'.machineState = σ.machineState ∧
         (SysL st H Z.Cs OS ia ie r.1 → SymL st H Z.Cs r.1 →
           Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U r.1 →
           J7A st (J7R2A st ar nA) Z H OS r.1 σ' m →
@@ -455,7 +457,6 @@ theorem JStage3A.sigWaiting_stepA
     (fun w hw hq => ⟨hw, hq⟩)
   refine WP.spec_mono (WP.spec_and (WP.spec_and body blk) rvi) ?_
   rintro r ⟨⟨⟨har, hnf, σ', hm0, Rn, SR', d, hdT, rest, hq, fp, hmw⟩, blk'⟩, rv'⟩
-  refine ⟨har, σ', Det.sendSignal_singletonA hnf hm0, blk', J.tcbs ▸ rv', fun sysl symL userOK j7 => ?_⟩
   have hdQ : d ∈ Q := ⟨hdT, by rw [hq]; simp⟩
   obtain ⟨xd, hkd, -⟩ := J.ntfn.tcb d hdT
   have hnd : specPtr p ≠ specPtr d := fun e => by rw [e, hkd] at hk; cases hk
@@ -468,6 +469,8 @@ theorem JStage3A.sigWaiting_stepA
   have wk : WritesIn st s r.1 (fun b => (SigWrA Q p b ∨ b = badgeRegA d) ∨ MWrA (st := st) Z m σ s b) := fp
   have w : WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) :=
     wk.mono fun _ h => T.sigWk_stepNWA hp hQ hdT h
+  refine ⟨har, σ', Det.sendSignal_singletonA hnf hm0, blk', J.tcbs ▸ rv', w, wake_msA hkd hnd hmw,
+    fun sysl symL userOK j7 => ?_⟩
   have tw : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 256 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧
         K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem r.1 (wa t K) = L.mem s (wa t K) :=
@@ -674,7 +677,7 @@ theorem JSyscallA.signalWaitingA
   have hk1 : σ1.kheap (specPtr p) = some (.notification x) := by
     rw [hσ1]; simp only [stUpdA, setObjA, Function.update_of_ne ne1]; exact hk
   have body := J1.sigWaiting_stepA hA hCs h1 hmb hmax htu hp hk1 hw badge
-  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', K⟩ := exists_of_specA body
+  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', -, -, K⟩ := exists_of_specA body
   have hm2 : ((), σ2) ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1 := by
     rw [hs2]; exact Set.mem_singleton _
   simp only at ha2 eb

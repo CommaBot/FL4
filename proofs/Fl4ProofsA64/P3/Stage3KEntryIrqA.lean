@@ -25,8 +25,8 @@ Named premises:
 * `IrqLineA`: [P] `num` (13-bit numbers); [J] `active` (the accepted line is not inactive: l4v fails there); [S]
   `noResched` (no reschedule IPI on one core), `reserved` (VGIC maintenance and the virtual timer arrive at their own
   entries, S4).
-* [J] `IrqSignalHypA` (Lift 2a): the record-level `send_signal` on the handler's notification when it wakes a thread
-  (a waiting queue, or an idle notification whose bound thread is receive-blocked or runs a guest).
+* [J] `IrqSignalHypA` (Lift 2a): the record-level `send_signal` on the handler's notification when it is idle and its
+  bound thread runs a guest (the other waking arms are `JStage3A.sigWakeA`; [S] `numNodes = 1`).
 
 New module.
 -/
@@ -34,6 +34,7 @@ import Fl4ProofsA64.P3.Stage3KEntryP1A
 import Fl4ProofsA64.P3.Stage3KEntryTimerIrqA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.Stage3SigWakeAnyA
 import Fl4ProofsA64.P3.Stage3LiftMachA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.IrqInvokeSlotsA
@@ -69,12 +70,13 @@ structure IrqLineA {S : Type} (st : machine.Store S) [L : LawfulStore st] (s : S
     L.mem s (irqWordA (L.ksb s) irq) ≠ 2#u64 →
     (BitVec.ofNat 13 irq.val : Irq) ≠ irqVGICMaintenance ∧ irqVppiEventIndex (BitVec.ofNat 13 irq.val) = none
 
-/-- [J] (Lift 2a) **The signal arms that wake a thread, at the record** (module docstring). -/
+/-- [J] (Lift 2a) **The signal arm on a bound thread running a guest, at the record** (module docstring). -/
 def IrqSignalHypA {S A : Type} (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
     (AR0 : A → HwRootA → Prop) (MR : A → MachineState → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
     (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64)
     (κ : U64 → U64) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
   ∀ (p badge : U64) (x : Notification), p ∈ N → σ.kheap (specPtr p) = some (.notification x) → ¬ QuietSigA σ x →
+    VmSigA σ x →
     notification.send_signal st ar s a p badge ⦃ r =>
       ∃ σ', sendSignal (Z := Unit) (specPtr p) badge.bv σ = ({((), σ')}, False) ∧
         (SysL st H Z.Cs OS ia ie r.1 → SymL st H Z.Cs r.1 →
@@ -232,6 +234,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
     (J : JStage3A st (withMRA AR0 MR σ.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
     (hMax : kernelConfig.maxIRQ = 5375)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -384,7 +387,14 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
             obtain ⟨Q, Rl, J1⟩ := k sysl symL bxi
             rw [ha]
             exact ⟨Q, Rl, Z.curOf, Z.curScOf, J1⟩
-          · exact hSig p badge y hp hk q
+          by_cases vm : VmSigA σ y
+          · exact hSig p badge y hp hk q vm
+          refine WP.spec_mono (J.sigWakeA hA hCs h1 hmb hmax htu hp hk q vm badge) ?_
+          rintro r ⟨ha, σ1, hs, hms, k⟩
+          refine ⟨σ1, hs, fun sysl symL _ => ?_⟩
+          obtain ⟨Q, Rl, J1⟩ := k sysl symL
+          rw [ha, hms]
+          exact ⟨Q, Rl, Z.curOf, Z.curScOf, J1⟩
         obtain ⟨⟨s1, a1⟩, es, σ1, hs, k⟩ := spec_existsA sig
         simp only [↓reduceIte, es, bind_ok] at run
         try dsimp only at run
@@ -509,6 +519,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
 /-- **The interrupt entry arm with its service at the record** (module docstring). -/
 theorem interrupt_serviceA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqArchA ar AR0 MR)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
     (hMax : kernelConfig.maxIRQ = 5375)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -536,7 +547,7 @@ theorem interrupt_serviceA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqAr
     (handleInterrupt (BitVec.ofNat 13 irq.val)) budget (fun b s' a' τ eb sp R => ?_) finish
   obtain ⟨Ln, hSig⟩ := line b s' a' τ eb sp
   obtain ⟨Q, Rl, To, Co, J⟩ := R
-  refine WP.spec_mono (J.handleInterruptA hA hPl K hCs hMax hmb hmax htu irq Ln (hSig Q Rl To Co)) ?_
+  refine WP.spec_mono (J.handleInterruptA hA hPl K hCs h1 hMax hmb hmax htu irq Ln (hSig Q Rl To Co)) ?_
   rintro r ⟨σ', mem, ⟨Q', Rl', To', Co', J'⟩, -, -⟩
   exact ⟨σ', mem, Q', Rl', To', Co', J'⟩
 
