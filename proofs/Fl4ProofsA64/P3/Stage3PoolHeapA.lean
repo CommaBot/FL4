@@ -89,8 +89,8 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS OS' U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
-  {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S} {a : A} {σ σ' : State Unit}
-  {m : McState} {G' : MdbGhostA} {x v frame base fi : U64}
+  {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {ar : machine.Arch A} {nA : U64} {s s' : S} {a : A} {σ σ' : State Unit}
+  {m : McState} {G' : MdbGhostA} {x v frame base fi i : U64}
 
 /-- A word of the pool's new table words lies in the block. -/
 theorem poolHeapA_peIn {frame lo : U64} (fit : frame.val + 4096 ≤ 2 ^ 64) (h : lo.val < 512) :
@@ -99,7 +99,7 @@ theorem poolHeapA_peIn {frame lo : U64} (fit : frame.val + 4096 ≤ 2 ^ 64) (h :
 
 /-- A word of an `omega` heap object is no TCB's low word. -/
 theorem poolHeapA_tlow {H : Heap} (hH : HeapOK H) {b : U64} (h : b ∈ H.omega) {t k : U64} (ht : t ∈ H.tcbs)
-    (hk : k.val < 224) (e : b = wa t k) : False := by
+    (hk : k.val < 4096) (e : b = wa t k) : False := by
   obtain ⟨-, q, kd, hq, kind, g1, g2⟩ := h
   have f := hH.fits t _ ht
   simp only [HKind.bits] at f
@@ -177,13 +177,19 @@ theorem poolRt_relSplitA {Z : XSetsA} {G' : MdbGhostA} {m : McState} {frame : U6
   · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))))
   · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))))))
 
-/-- **What the pool's materialisation supplies** to the table and heap fields. -/
+/-- **What MakePool's perform supplies** to the table and heap fields (one step from the dropped record to the post
+state: the footprint is `MakePoolExpoA.w`). -/
 structure PoolAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (H : Heap) (OS OS' : Set U64)
-    (Bf : Set (U64 × Fl4SpecA64.Word)) (s s' : S) (σ σ' : State Unit) (x v frame base fi : U64) : Prop where
+    (Bf : Set (U64 × Fl4SpecA64.Word)) (s s' : S) (σ σ' : State Unit) (x v frame base fi i : U64) : Prop where
   /-- the dropped record: no heap object meets the pool block. -/
   off : ∀ q k, H q = some k → q.val + 2 ^ k.bits ≤ frame.val ∨ frame.val + 4096 ≤ q.val
-  /-- the footprint: slot words, TCB low words and the cleared block. -/
-  w : WritesIn st s s' (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨ (frame.val ≤ b.val ∧ b.val < frame.val + 4096))
+  /-- the footprint: slot words, TCB low words, the cleared block, the caller's state and the table word. -/
+  w : WritesIn st s s' (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨
+    (frame.val ≤ b.val ∧ b.val < frame.val + 4096) ∨ b = stA (L.curW s) ∨ b = atAF (L.ksb s) i)
+  curT : L.curW s ∈ H.tcbs
+  hi : i.val < 128
+  vIn : v ∈ OS'
+  capV : capA st s' v = .AsidPool frame base
   vcpuW : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)
   vcw : ∀ y ∈ Z.V, L.mem s' (wa y 24#u64) = L.mem s (wa y 24#u64)
   /- the cap split -/
@@ -203,9 +209,11 @@ structure PoolAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA
   kh : ∀ p, p ≠ specPtr frame → σ'.kheap p = σ.kheap p ∨
     (∃ r cs cs', σ.kheap p = some (.cnode r cs) ∧ σ'.kheap p = some (.cnode r cs')) ∨
     ∃ y y', σ.kheap p = some (.tcb y) ∧ σ'.kheap p = some (.tcb y')
-  asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  /-- the only new ASID-table entry names the pool. -/
+  asid : ∀ j q, σ'.archState.armAsidTable j = some (specPtr q) →
+    q = frame ∨ σ.archState.armAsidTable j = some (specPtr q)
 
-variable (K : PoolAsmHeapInA st Z H OS OS' Bf s s' σ σ' x v frame base fi)
+variable (K : PoolAsmHeapInA st Z H OS OS' Bf s s' σ σ' x v frame base fi i)
 include K
 
 /-- A word of a heap object is off the pool block. -/
@@ -253,26 +261,37 @@ theorem poolHeapA_specKeep {p : ObjRef} {ko : KernelObject} (h : σ.kheap p = so
 
 /-- The words of a tracked page are kept and off the block. -/
 theorem poolHeapA_pg
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
-    {q : U64} (hq : SchedPageA st Z OS s q) (i : U64) (hi : i.val < 512) :
-    L.mem s' (peAF q i) = L.mem s (peAF q i) ∧
-      ¬ (frame.val ≤ (peAF q i).val ∧ (peAF q i).val < frame.val + 4096) := by
-  obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -⟩ := J.j7
-  have hv : VsR (L.ksb s) Pt (peAF q i) := by
-    refine Or.inl ⟨q, link q hq, core.num.U64.wrapping_mul i 8#u64, ?_, ?_, rfl⟩
-    · rw [wm8_valA hi]; omega
-    · rw [wm8_valA hi]; omega
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m)
+    {q : U64} (hq : SchedPageA st Z OS s q) (lo : U64) (hl : lo.val < 512) :
+    L.mem s' (peAF q lo) = L.mem s (peAF q lo) ∧
+      ¬ (frame.val ≤ (peAF q lo).val ∧ (peAF q lo).val < frame.val + 4096) := by
+  obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -, -, -, hR⟩ := J.j7
+  obtain ⟨_, _, _, _, _, _, _, _, R2, -⟩ := hR
+  have hw : PtW Pt (peAF q lo) := by
+    refine ⟨q, link q hq, core.num.U64.wrapping_mul lo 8#u64, ?_, ?_, rfl⟩
+    · rw [wm8_valA hl]; omega
+    · rw [wm8_valA hl]; omega
+  have hv : VsR (L.ksb s) Pt (peAF q lo) := Or.inl hw
   have off := poolHeapA_omega K (vr.om _ hv)
   refine ⟨K.w.2.2 _ (vr.al _ hv) fun h => ?_, off⟩
-  rcases h with (h | h) | h
+  rcases h with (h | h) | h | h | h
   · obtain ⟨t, ht, k, hk, e⟩ := h
-    exact poolHeapA_tlow J.sys.ent.heap (vr.om _ hv) ht hk e
+    exact poolHeapA_tlow J.sys.ent.heap (vr.om _ hv) ht (by omega) e
   · exact vr.os _ hv h.1
   · exact off h
+  · exact poolHeapA_tlow J.sys.ent.heap (vr.om _ hv) K.curT (k := layout.tcb.STATE) (by simp) h
+  · refine HeapKsOff.ptAsWG J.ko R2.footprint J.sys.ent.ksw (R2.footprint.fit J.sys.ent.heap) _ hw (h ▸ ?_)
+    refine ⟨core.num.U64.wrapping_add 772352#u64 (core.num.U64.wrapping_mul i 8#u64), ?_, ?_, ?_, rfl⟩ <;>
+    · have := K.hi
+      have e : (core.num.U64.wrapping_add 772352#u64 (core.num.U64.wrapping_mul i 8#u64)).val = 772352 + 8 * i.val := by
+        rw [wa_valP, wm8_valA (by omega)]
+        simp
+        omega
+      omega
 
 /-- The parent's block fits the address space (`UtInvA.reg`). -/
 theorem poolHeapA_fit
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m) :
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m) :
     frame.val + 4096 ≤ 2 ^ 64 := by
   obtain ⟨G, par, hT⟩ := J.sys.sysl.sys.stz.1.1.tu
   have hr := hT.ut.reg x K.src (by rw [K.cap]; exact physA_ut _ _ _ _)
@@ -290,7 +309,7 @@ theorem poolHeapA_oldCap {u : U64} (hu : u ∈ OS') (h1 : ∀ q b f d, capA st s
 
 /-- The tracked buffer words are off the block (their pinning frame is off it). -/
 theorem poolHeapA_bufPg
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m)
     {b : U64} (hb : BufW Bf b) : ¬ (frame.val ≤ b.val ∧ b.val < frame.val + 4096) := by
   obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
   obtain ⟨t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := J.bufOff.pin bp hbp
@@ -299,7 +318,7 @@ theorem poolHeapA_bufPg
 
 /-- A table page off the block stays off the grown footprint. -/
 theorem poolHeapA_tabOff
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m)
     {q : U64} (hq : SchedPageA st Z OS s q) (O : TabOffA (L := L) Z m s q) :
     TabOffA (L := L) { Z with Pp := insert frame Z.Pp, G := G' } m s' q := by
   have fit := poolHeapA_fit K J
@@ -315,7 +334,7 @@ theorem poolHeapA_tabOff
 
 /-- **The table and heap fields of the record after the pool is made.** -/
 theorem poolRt_asmHeapA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m) :
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m) :
     UtAsmHeapOutA st { Z with Pp := insert frame Z.Pp, G := G' } (PoolH H frame 12) OS' N E Rp Bf stack s' σ' m := by
   have fit := poolHeapA_fit K J
   have mono := poolHeapA_mono K
@@ -357,8 +376,7 @@ theorem poolRt_asmHeapA
             rw [e', K.cap] at e
             cases e) (by rw [e]; exact fun h => by cases h)
           exact ⟨ht, h1, r, x1, x2, x3, x4, h2.trans e⟩
-      deadExt := utRt_deadExtA J.deadExt hdead (fun y hy => ?_) (fun r hr c hc h => ⟨hr, hc, h⟩) K.asid
-        (fun t ht => Or.inl ⟨ht, K.vcpuW t ht⟩) (fun y hy => Or.inl ⟨hy, K.vcw y hy⟩) (fun r hr y e => ?_)
+      deadExt := ?_
       utIpc := utRt_ipcHeapA J.utIpc mono (fun _ h => Or.inl h) (fun _ h => Or.inl h) (fun _ h => Or.inl h)
       scSize := utRt_scSizeA (C := Z.C) (m := m) (σ := σ) (H := H) J.scSize (fun c hc => J.toJEntA.scs.symm ▸ hc) mono
         (fun c hc => Or.inl ⟨hc, by
@@ -469,17 +487,27 @@ theorem poolRt_asmHeapA
           rcases h with ⟨_, _, _, k⟩ | ⟨_, _, k⟩ | ⟨_, _, k⟩ | ⟨_, _, _, k, -⟩ | ⟨_, _, k, -⟩ <;>
             rw [k] at e' <;> cases e'
       exact capPage u o.1 p (by rw [o.2]; exact h)
-  · -- deadExt: VCPUs
-    rcases K.kh _ (vNe y hy) with g | ⟨_, _, _, -, g⟩ | ⟨_, _, -, g⟩
-    · exact Or.inl ⟨hy, g⟩
-    · exact Or.inr fun _ e => by rw [g] at e; cases e
-    · exact Or.inr fun _ e => by rw [g] at e; cases e
-  · -- deadExt: replies
-    have ne : specPtr r ≠ specPtr frame := fun h => poolHeapA_ne K (J.utIpc.reply r hr) (specPtr_inj h)
-    rcases K.kh _ ne with g | ⟨_, _, _, -, g⟩ | ⟨_, _, -, g⟩
-    · exact Or.inl ⟨hr, g.symm.trans e⟩
-    · rw [g] at e; cases e
-    · rw [g] at e; cases e
+  · -- deadExt
+    have hV : ∀ y ∈ Z.V, (y ∈ Z.V ∧ σ'.kheap (specPtr y) = σ.kheap (specPtr y)) ∨
+        ∀ w, σ'.kheap (specPtr y) = some (.archObj (.vcpu w)) → w.vcpuTcb = none := fun y hy => by
+      rcases K.kh _ (vNe y hy) with g | ⟨_, _, _, -, g⟩ | ⟨_, _, -, g⟩
+      · exact Or.inl ⟨hy, g⟩
+      · exact Or.inr fun _ e => by rw [g] at e; cases e
+      · exact Or.inr fun _ e => by rw [g] at e; cases e
+    have hY : ∀ r ∈ Rp, ∀ y, σ'.kheap (specPtr r) = some (.reply y) →
+        (r ∈ Rp ∧ σ.kheap (specPtr r) = some (.reply y)) ∨ y.replyTcb = none := fun r hr y e => by
+      have ne : specPtr r ≠ specPtr frame := fun h => poolHeapA_ne K (J.utIpc.reply r hr) (specPtr_inj h)
+      rcases K.kh _ ne with g | ⟨_, _, _, -, g⟩ | ⟨_, _, -, g⟩
+      · exact Or.inl ⟨hr, g.symm.trans e⟩
+      · rw [g] at e; cases e
+      · rw [g] at e; cases e
+    have D := utRt_deadExtA (Z' := { Z with Pp := insert frame Z.Pp, G := G' }) (σ' := { σ' with archState := σ.archState })
+      (Rp' := Rp) (stack' := stack) (OS' := OS') (s' := s') J.deadExt hdead hV (fun r hr c hc h => ⟨hr, hc, h⟩) rfl
+      (fun t ht => Or.inl ⟨ht, K.vcpuW t ht⟩) (fun y hy => Or.inl ⟨hy, K.vcw y hy⟩) hY
+    refine ⟨D.vcpu, D.reply, fun j p h => ?_, D.tvcpu, D.vcDeadRun, D.replyTcb⟩
+    rcases K.asid j p h with rfl | old
+    · exact fun dead => dead v K.vIn ⟨base, K.capV⟩
+    · exact fun dead => J.deadExt.asid j p old (hdead _ _ dead)
   · -- frBase
     intro y hy z hz fy kz
     have oy : y ∈ OS ∧ capA st s y = capA st s' y := by
