@@ -524,7 +524,7 @@ theorem DecErrSpecPA.irqControl {ar : machine.Arch A} (hM : MaxSpi ar) (hP : Irq
         show layout.irq.NUM_LPIS ≤ y0
         rw [UScalar.le_equiv]; simp only [layout.irq.NUM_LPIS]; exact this
       obtain ⟨nodes, hks, hd⟩ := bind_eq_ok hd
-      have hnodes := hP.nodes s nodes hks
+      have hnodes := J.toJStage3A.domOK.nodesGet hks
       by_cases hcpu : y5 ≥ nodes
       · rw [if_pos hcpu] at hd
         have hc' : y5.bv.toNat ≥ fl4A64Platform.numNodes := by
@@ -713,7 +713,7 @@ theorem DecErrSpecPA.irqControl {ar : machine.Arch A} (hM : MaxSpi ar) (hP : Irq
     rcases issueRange_errA hM hP hd with ⟨hgt, hrel⟩ | ⟨hmax, hle, hlt, hd⟩
     · exact go _ hrel (Or.inl ⟨hgt, rfl⟩)
     obtain ⟨nodes, hks, hd⟩ := bind_eq_ok hd
-    have hnodes := hP.nodes s nodes hks
+    have hnodes := J.toJStage3A.domOK.nodesGet hks
     by_cases hcpu : y4 ≥ nodes
     · rw [if_pos hcpu] at hd
       have hc' : y4.bv.toNat ≥ fl4A64Platform.numNodes := by

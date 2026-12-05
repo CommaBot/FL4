@@ -5,7 +5,7 @@ dispatch group (`DispScope4A.invSpecA` for Plan B's four, the Lift 1 groups' for
 
 Each issue arm: the front end's args are FL4's `syscall_arg`s (`ArgsLabA`), the first extra cap is the root CNode
 (`JSyscallA.irqTargetA`), the spec's IRQ is `fl4IrqOf` of the id (`layout.irq.of.bvA`), and the spec decoder's checks
-are FL4's (`IrqPlatA`: `max_spi`, `NUM_NODES`).
+are FL4's (`IrqPlatA`: `max_spi`; the node count is the record's `domOK.nodes`).
 
 Named premises: those of the arms (`IrqScopeA.sound`), [P] `IrqPlatA`. New module.
 -/
@@ -209,7 +209,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     subst hexc
     have hmx : max.bv = fl4A64Platform.maxSpi := post_of_okA (P := fun m : U64 => m.bv = fl4A64Platform.maxSpi) (hP.maxSpi a) hm
     have hmax : ¬ id.bv > fl4A64Platform.maxSpi := not_gt_bvA hmx hi
-    have hnn := hP.nodes s nodes hnodes
+    have hnn := J.toJStage3A.domOK.nodesGet hnodes
     have hcpu' : ¬ cpu.bv.toNat ≥ fl4A64Platform.numNodes := by
       intro hh
       apply hcpu
@@ -273,7 +273,7 @@ theorem IrqScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
       hAd hsd
     subst hexc
     have hn' : ¬ nid.bv ≥ fl4NumLpis := not_ge_bvA (by simp only [layout.irq.NUM_LPIS]; rfl) hn
-    have hnn := hP.nodes s nodes hnodes
+    have hnn := J.toJStage3A.domOK.nodesGet hnodes
     have hcpu' : ¬ cpu.bv.toNat ≥ fl4A64Platform.numNodes := by
       intro hh
       apply hcpu

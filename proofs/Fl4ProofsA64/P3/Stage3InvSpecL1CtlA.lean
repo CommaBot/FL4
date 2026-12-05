@@ -8,7 +8,8 @@ constructors (`IrqScopeA.invSpecA` in `P3/Stage3InvSpecL1IrqA`).
   `fl4IrqTarget` (IRQ inactive, `lookupTargetSlot`, `ensureEmpty`) returns the destination slot the decode found.
 * `IrqCtlArm.invSpecA`: `InvSpecA` from the spec decode's outcome.
 
-Named premises: [P] `IrqPlatA` (the platform's `max_spi` and `NUM_NODES` are the spec platform's). New module.
+Named premises: [P] `IrqPlatA` (the platform's `max_spi` is the spec platform's). The kernel's node count is not a
+premise: it is read from the record (`JStage3A.domOK`'s `nodes`, `NdOKA.nodesGet`; record edit F1). New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecL1IrqA
 open Aeneas Aeneas.Std Result
@@ -19,11 +20,11 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Vcpu F
 
 noncomputable section
 
-/-- **[P] The IRQ control decode's platform constants are the spec platform's**: `Arch::max_spi` and the kernel's node
-count. -/
+/-- **[P] The IRQ control decode's platform constant is the spec platform's**: `Arch::max_spi`. (The kernel's node
+count word `NUM_NODES` is a store word, read from the record's `domOK`, not a premise: a `∀`-over-store-states
+premise on a memory word is unsatisfiable, record edit F1.) -/
 structure IrqPlatA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) : Prop where
   maxSpi : ∀ a, ar.max_spi a ⦃ m => m.bv = fl4A64Platform.maxSpi ⦄
-  nodes : ∀ (s : S) (nodes : U64), obj.ks_get st s layout.ks.NUM_NODES = ok nodes → nodes.val = fl4A64Platform.numNodes
 
 /-- An IRQ number word, truncated to the spec's IRQ width. -/
 theorem ucast_irqA {w : U64} {v : Word} (h : w.bv = v) : ucast irqLen v = BitVec.ofNat 13 w.val := by

@@ -6,7 +6,8 @@ import Fl4ProofsA64.P3.ScChooseA
 /-!
 Local next-domain writes and silent IPI dispatch. [J] `NdOKA` relates
 the concrete array, limit, running index and start index to the spec's
-domain schedule. The zero-duration marker applies after the bounds
+domain schedule, and (record edit F1) the node-count word `NUM_NODES` to the platform's `numNodes`. The
+zero-duration marker applies after the bounds
 check. [S] The silent tail requires both IPI words to be zero.
 -/
 
@@ -53,6 +54,9 @@ structure NdOKA (s : S) (σ : State Unit) where
   dom : ∀ e ∈ σ.domainList, e.1 = 0
   /-- The spec table has FL4's number of entries (boot's two-entry list; the spec writes it only by `List.set`). -/
   len : σ.domainList.length = layout.NUM_DOMAIN_SCHEDULES.val
+  /-- (record edit F1) The kernel-state block's node-count word `NUM_NODES` (offset 0) is the platform's `numNodes`
+  (boot writes it; no step writes it: `DomW` covers it, and the scheduler write set `SKsA` starts at offset 8). -/
+  nodes : (L.mem s (core.num.U64.wrapping_add (L.ksb s) 0#u64)).val = fl4A64Platform.numNodes
 
 theorem NdOKA.entry_domain_zero {s : S} {σ : State Unit}
     (H : NdOKA (st := st) s σ) {i : Nat} {e : Domain × DomainDuration}
@@ -401,7 +405,7 @@ theorem NdOKA.moveIdx {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s �
     (hs : σ1.domainStartIndex = σ.domainStartIndex) (hl : σ1.domainList = σ.domainList)
     (hk : L.ksb s1 = L.ksb s) (hc : L.cpu s1 = L.cpu s)
     (hi : (domIndexWordA (st := st) s1).val = σ1.domainIndex)
-    (hw : ∀ b : U64, Aligned b → (b.val = (L.ksb s).val + 32 ∨
+    (hw : ∀ b : U64, Aligned b → (b.val = (L.ksb s).val ∨ b.val = (L.ksb s).val + 32 ∨
       ((L.ksb s).val + 192 ≤ b.val ∧ b.val < (L.ksb s).val + 224)) → L.mem s1 b = L.mem s b)
     (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) :
     NdOKA (st := st) s1 σ1 := by
@@ -410,10 +414,16 @@ theorem NdOKA.moveIdx {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s �
     rw [hk]
     have v := domKsValA fit hi
     exact hw _ (by unfold Aligned; omega) (by omega)
+  have n0 : L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) 0#u64) =
+      L.mem s (core.num.U64.wrapping_add (L.ksb s) 0#u64) := by
+    rw [hk]
+    have z : (0#u64 : U64).val = 0 := rfl
+    have v := domKsValA fit (off := 0#u64) (by rw [z]; omega)
+    exact hw _ (by unfold Aligned; omega) (by omega)
   have start : domStartWordA (st := st) s1 = domStartWordA (st := st) s :=
     head _ (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
   refine ⟨hi, by rw [start, hs]; exact H.start, ?_, by rw [start]; exact H.startBound, by rw [hl]; exact H.dom,
-    by rw [hl]; exact H.len⟩
+    by rw [hl]; exact H.len, by rw [n0]; exact H.nodes⟩
   intro i hi
   obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
   have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
@@ -440,7 +450,7 @@ private theorem nextDomainHeadA {s : S} (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 6
     let s' := domainWriteA (st := st) (domainWriteA (st := st) (nextDomainPrefixA (st := st) s k) layout.ks.CUR_DOMAIN d)
       layout.ks.DOMAIN_TIME w
     L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧ domIndexWordA (st := st) s' = k ∧
-      ∀ b : U64, Aligned b → (b.val = (L.ksb s).val + 32 ∨
+      ∀ b : U64, Aligned b → (b.val = (L.ksb s).val ∨ b.val = (L.ksb s).val + 32 ∨
         ((L.ksb s).val + 192 ≤ b.val ∧ b.val < (L.ksb s).val + 224)) → L.mem s' b = L.mem s b := by
   have v8 := domKsValA (off := layout.ks.CUR_DOMAIN) fit (by simp [layout.ks.CUR_DOMAIN])
   have v16 := domKsValA (off := layout.ks.DOMAIN_TIME) fit (by simp [layout.ks.DOMAIN_TIME])
@@ -562,11 +572,12 @@ theorem choose_new_thread_stepsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {
 
 
 /-- The concrete domain-schedule words (position, start and table, all in the kernel-state header after
-`DOMAIN_TIME`) are kept: what the `domain` premises of the selector may also assume. -/
+`DOMAIN_TIME`) and the node-count word at offset 0 (record edit F1: the range starts at the block base, so it also
+covers `CUR_DOMAIN` / `DOMAIN_TIME`) are kept: what the `domain` premises of the selector may also assume. -/
 structure DomWordsA (s s' : S) : Prop where
   ksb : L.ksb s' = L.ksb s
   cpu : L.cpu s' = L.cpu s
-  word : ∀ b : U64, Aligned b → (L.ksb s).val + 24 ≤ b.val → b.val < (L.ksb s).val + 224 → L.mem s' b = L.mem s b
+  word : ∀ b : U64, Aligned b → (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + 224 → L.mem s' b = L.mem s b
 
 theorem DomWordsA.refl (s : S) : DomWordsA (st := st) s s := ⟨rfl, rfl, fun _ _ _ _ => rfl⟩
 
@@ -591,8 +602,15 @@ theorem NdOKA.keepR {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
     head _ (by simp [layout.ks.DOM_SCHED_IDX]) (by simp [layout.ks.DOM_SCHED_IDX]) (by simp [layout.ks.DOM_SCHED_IDX])
   have start : domStartWordA (st := st) s1 = domStartWordA (st := st) s :=
     head _ (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
+  have n0 : L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) 0#u64) =
+      L.mem s (core.num.U64.wrapping_add (L.ksb s) 0#u64) := by
+    rw [hk]
+    have z : (0#u64 : U64).val = 0 := rfl
+    have v := domKsValA fit (off := 0#u64) (by rw [z]; omega)
+    exact hw _ (by unfold Aligned; omega) (by unfold DomW; omega)
   refine ⟨by rw [index, D.index]; exact H.index, by rw [start, D.start]; exact H.start, ?_,
-    by rw [start]; exact H.startBound, by rw [D.table]; exact H.dom, by rw [D.table]; exact H.len⟩
+    by rw [start]; exact H.startBound, by rw [D.table]; exact H.dom, by rw [D.table]; exact H.len,
+    by rw [n0]; exact H.nodes⟩
   intro i hi
   obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
   have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
@@ -640,6 +658,15 @@ theorem NdOKA.keep {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
     (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) : NdOKA (st := st) s1 σ1 :=
   H.keepR D W.ksb W.cpu (fun b a h => W.word b a (by unfold DomW at h; omega) (by unfold DomW at h; omega)) fit al cpu
 
+/-- (record edit F1) **The kernel's node count read from the record**: `ks_get` of `NUM_NODES` (offset 0) is the
+platform's `numNodes` at any state with `NdOKA`. -/
+theorem NdOKA.nodesGet {s : S} {σ : State Unit} (N : NdOKA (st := st) s σ) {nodes : U64}
+    (h : obj.ks_get st s layout.ks.NUM_NODES = ok nodes) : nodes.val = fl4A64Platform.numNodes := by
+  have e : layout.ks.NUM_NODES = 0#u64 := by unfold layout.ks.NUM_NODES; rfl
+  rw [e, eq_of_spec_fd (obj.ks_get.spec s 0#u64)] at h
+  rw [← ok_inj_ff h]
+  exact N.nodes
+
 /-- (record edit #8b-B) **`NdOKA` from the boot schedule words**: position and start `0`, entry 0 =
 `(0, 2^56 - 1)`, entry 1 = `(0, 0)`, the spec at `initASt`'s schedule. -/
 theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
@@ -650,6 +677,7 @@ theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
     (w200 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 200#u64) = 72057594037927935#u64)
     (w208 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 208#u64) = 0#u64)
     (w216 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 216#u64) = 0#u64)
+    (w0 : (L.mem s (core.num.U64.wrapping_add (L.ksb s) 0#u64)).val = fl4A64Platform.numNodes)
     (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) :
     NdOKA (st := st) s σ := by
   have a24 : layout.ks.DOM_SCHED_IDX = 24#u64 := by unfold layout.ks.DOM_SCHED_IDX; rfl
@@ -659,7 +687,7 @@ theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
   have two : (layout.NUM_DOMAIN_SCHEDULES).val = 2 := by
     simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
   refine ⟨by rw [idx, hi]; rfl, by rw [start, hst]; rfl, ?_, ?_, ?_, by
-    rw [hl]; simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]⟩
+    rw [hl]; simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES], w0⟩
   rotate_left
   · rw [start]
     show (0#u64 : U64).val < layout.NUM_DOMAIN_SCHEDULES.val

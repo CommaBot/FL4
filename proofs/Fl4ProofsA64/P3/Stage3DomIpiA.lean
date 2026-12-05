@@ -47,15 +47,27 @@ private theorem ksW1_lowA {o : Nat} (h : o < 224) : ksW1 ib nc r now o = ksW ib 
   unfold ksW1
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
-/-- (record edit #8b-B, item 5) **`NdOKA` at `w0`.** -/
-theorem boot_ndOKA (hk : kb.val + 788736 ≤ 2 ^ 64) (ha : kb.val % 8 = 0) :
+private theorem ksW_nodesA (hn : nc < 2 ^ 64) : (ksW ib nc r now 0).val = nc := by
+  unfold ksW
+  rw [if_neg (by omega), if_pos rfl]
+  exact bwv_val hn
+
+/-- (record edit #8b-B, item 5; F1: `hn`, the boot's core count is the platform's) **`NdOKA` at `w0`.** -/
+theorem boot_ndOKA (hk : kb.val + 788736 ≤ 2 ^ 64) (ha : kb.val % 8 = 0) (hn : nc = fl4A64Platform.numNodes)
+    (hn' : nc ≤ 128) :
     NdOKA (st := bst) (bootS kb ib nc r now mt) (bootSA kb ib nc now mt) := by
+  have w0 : ((bL).mem (bootS kb ib nc r now mt) (wa ((bL).ksb (bootS kb ib nc r now mt)) 0#u64)).val =
+      fl4A64Platform.numNodes := by
+    show (bootM kb ib nc r now mt (wa kb 0#u64)).val = _
+    rw [bootM_ks hk (o := 0) (by omega) (wa_kbA hk (o := 0#u64) (by show (0 : Nat) < 788736; decide)),
+      ksW_nodesA (by omega)]
+    exact hn
   have word (o : U64) (h1 : 24 ≤ o.val) (h2 : o.val < 224) (h3 : o.val ≠ 48) :
       (bL).mem (bootS kb ib nc r now mt) (wa ((bL).ksb (bootS kb ib nc r now mt)) o) =
         if o.val = 200 then 72057594037927935#u64 else 0#u64 := by
     show bootM kb ib nc r now mt (wa kb o) = _
     rw [bootM_ks hk (o := o.val) (by omega) (wa_kbA hk (by omega)), ksW_domA h1 h2 h3]
-  refine NdOKA.of_bootWordsA (st := bst) rfl rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ha (by show (0#u64 : U64).val < 128; decide)
+  refine NdOKA.of_bootWordsA (st := bst) rfl rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ w0 ?_ ha (by show (0#u64 : U64).val < 128; decide)
   · exact (word 24#u64 (by simp) (by simp) (by simp)).trans (if_neg (by simp))
   · exact (word 32#u64 (by simp) (by simp) (by simp)).trans (if_neg (by simp))
   · exact (word 192#u64 (by simp) (by simp) (by simp)).trans (if_neg (by simp))
@@ -66,15 +78,21 @@ theorem boot_ndOKA (hk : kb.val + 788736 ≤ 2 ^ 64) (ha : kb.val % 8 = 0) :
     unfold ksSizeA; omega
 
 /-- (record edit #8b-B, item 5) **`NdOKA` at `w1`.** -/
-theorem w1_ndOKA (P : BootLay1 kb ib nc) (ha : kb.val % 8 = 0) :
+theorem w1_ndOKA (P : BootLay1 kb ib nc) (ha : kb.val % 8 = 0) (hn : nc = fl4A64Platform.numNodes) :
     NdOKA (st := bst) (w1S kb ib nc r now mt sl uw) (w1SA kb ib nc now mt sl) := by
   have hk : kb.val + 788736 ≤ 2 ^ 64 := P.w0.kbw
+  have w0 : ((bL).mem (w1S kb ib nc r now mt sl uw) (wa ((bL).ksb (w1S kb ib nc r now mt sl uw)) 0#u64)).val =
+      fl4A64Platform.numNodes := by
+    show (w1M kb ib nc r now mt sl uw (wa kb 0#u64)).val = _
+    rw [w1M_ks P (o := 0) (by omega) (wa_kbA hk (o := 0#u64) (by show (0 : Nat) < 788736; decide)),
+      ksW1_lowA (by omega), ksW_nodesA (by have := P.w0.nc128; omega)]
+    exact hn
   have word (o : U64) (h1 : 24 ≤ o.val) (h2 : o.val < 224) (h3 : o.val ≠ 48) :
       (bL).mem (w1S kb ib nc r now mt sl uw) (wa ((bL).ksb (w1S kb ib nc r now mt sl uw)) o) =
         if o.val = 200 then 72057594037927935#u64 else 0#u64 := by
     show w1M kb ib nc r now mt sl uw (wa kb o) = _
     rw [w1M_ks P (o := o.val) (by omega) (wa_kbA hk (by omega)), ksW1_lowA h2, ksW_domA h1 h2 h3]
-  refine NdOKA.of_bootWordsA (st := bst) rfl rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ha (by show (0#u64 : U64).val < 128; decide)
+  refine NdOKA.of_bootWordsA (st := bst) rfl rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ w0 ?_ ha (by show (0#u64 : U64).val < 128; decide)
   · exact (word 24#u64 (by simp) (by simp) (by simp)).trans (if_neg (by simp))
   · exact (word 32#u64 (by simp) (by simp) (by simp)).trans (if_neg (by simp))
   · exact (word 192#u64 (by simp) (by simp) (by simp)).trans (if_neg (by simp))
