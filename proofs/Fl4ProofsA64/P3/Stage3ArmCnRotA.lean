@@ -188,7 +188,7 @@ theorem CapsFromA.of_rotA {OS : Set U64} {s s' : S} {src piv dest : U64} (hs : s
       rw [e3, ed] at fu
       exact ⟨piv, hp, by rw [← hDp.isFr]; exact fu, by rw [e3, ed, halp.base], by rw [e3, ed, halp.top], by rw [e3, hrd]⟩
     · right
-      exact ⟨u, hu, by rw [ek u hu e1 e2 e3]; exact fu, by rw [ek u hu e1 e2 e3], by rw [ek u hu e1 e2 e3],
+      exact ⟨u, hu, by rw [← ek u hu e1 e2 e3]; exact fu, by rw [ek u hu e1 e2 e3], by rw [ek u hu e1 e2 e3],
         (hr u hu e1 e2 e3).symm⟩
 
 set_option maxHeartbeats 4000000 in

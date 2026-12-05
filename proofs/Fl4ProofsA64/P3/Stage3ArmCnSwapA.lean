@@ -322,7 +322,7 @@ theorem CapsFromA.of_swapA {s s' : S} {x1 x2 : U64} (h1 : x1 ∈ OS) (h2 : x2 �
     by_cases f2 : u = x2
     · rw [f2, e2] at fu
       exact ⟨x1, h1, by rw [← hD1.isFr]; exact fu, by rw [f2, e2, hal1.base], by rw [f2, e2, hal1.top], by rw [f2, hr2]⟩
-    · exact ⟨u, hu, by rw [ek u hu f1 f2]; exact fu, by rw [ek u hu f1 f2], by rw [ek u hu f1 f2],
+    · exact ⟨u, hu, by rw [← ek u hu f1 f2]; exact fu, by rw [ek u hu f1 f2], by rw [ek u hu f1 f2],
         (hr u hu f1 f2).symm⟩
 
 end

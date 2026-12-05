@@ -202,7 +202,7 @@ theorem CapsFromA.of_moveA {s s' : S} {src dest : U64} (hsrc : src ∈ OS) (hd :
       exact ⟨src, hsrc, by rw [← hn.isFr]; exact fu, by rw [e2, ed]; exact hal.base.symm,
         by rw [e2, ed]; exact hal.top.symm, by rw [e2]; exact hrd.symm⟩
     · right
-      exact ⟨u, hu, by rw [ek u hu e1 e2]; exact fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2],
+      exact ⟨u, hu, by rw [← ek u hu e1 e2]; exact fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2],
         (hr u hu e1 e2).symm⟩
 
 /-- **The concrete J5 slot across `cdt::move_cap`** (module docstring). -/
