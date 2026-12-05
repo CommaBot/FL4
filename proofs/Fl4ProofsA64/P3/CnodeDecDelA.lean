@@ -84,7 +84,7 @@ theorem DelSiteA.restartA (h : DelSiteA st th OS s σ G.chains) (hT : TreeA st O
     (hsub : ∀ y, IsSlotA th y → y ∈ OS) (hOK : OSKeep st OS s s1) (hcov : FinCovA th σ1) :
     DelSiteA st th OS s1 σ1 G.chains := by
   refine ⟨hcov, ?_, ?_, ?_⟩
-  · refine FrBaseApartA.of h.fr (fun y hy hf => ⟨y, hy, ?_, ?_, ?_⟩) (fun z hz hk => ⟨z, hz, ?_, ?_⟩)
+  · refine FrBaseApartA.of h.fr (fun y hy hf => ⟨y, hy, ?_, ?_, ?_⟩) (fun z hz hk => ⟨z, hz, ?_, ?_⟩) ?_
     · rwa [hOK.capA hy] at hf
     · rw [hOK.capA hy]
     · rw [hOK.capA hy]

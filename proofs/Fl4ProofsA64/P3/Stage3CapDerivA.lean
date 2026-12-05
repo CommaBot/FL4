@@ -330,7 +330,9 @@ theorem DevUtOffA.derivA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hk : L.ksb s'
 theorem FrLamA.derivA (h : FrLamA st OS s) : FrLamA st OS s' := by
   intro y hy p rt mp e asid va hc z hz pz
   obtain ⟨y0, hy0, d⟩ := F.src hy hc (by simp)
-  obtain ⟨bY, tY⟩ := d.large_range rfl
+  obtain ⟨bY0, tY0⟩ := d.large_range rfl
+  have bY : baseA (capA st s' y) = baseA (capA st s y0) := by rw [hc]; exact bY0
+  have tY : topA (capA st s' y) = topA (capA st s y0) := by rw [hc]; exact tY0
   obtain ⟨r0, m0, e0, a0, v0, e1⟩ | ⟨-, hsz, -⟩ := d.frame_back rfl
   swap
   · cases hsz
