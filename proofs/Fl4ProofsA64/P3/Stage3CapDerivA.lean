@@ -330,14 +330,14 @@ theorem DevUtOffA.derivA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hk : L.ksb s'
 theorem FrLamA.derivA (h : FrLamA st OS s) : FrLamA st OS s' := by
   intro y hy p rt mp e asid va hc z hz pz
   obtain ⟨y0, hy0, d⟩ := F.src hy hc (by simp)
-  obtain ⟨bY, tY⟩ := d.large_range hc
-  obtain ⟨r0, m0, e0, a0, v0, e1⟩ | ⟨-, hsz, -⟩ := d.frame_back hc
+  obtain ⟨bY, tY⟩ := d.large_range rfl
+  obtain ⟨r0, m0, e0, a0, v0, e1⟩ | ⟨-, hsz, -⟩ := d.frame_back rfl
   swap
   · cases hsz
   by_cases fz : isFrA (capA st s' z) = true
   · rcases F.rev z hz fz with hr | ⟨v, hv, fv, bv, tv, hrv'⟩
     · exact Or.inr (Or.inl ⟨fz, hr⟩)
-    · rcases h y0 hy0 p r0 false m0 e0 a0 v0 e1 v hv (isFrA_phys fv).1 with dj | ⟨f, r⟩ | w
+    · rcases h y0 hy0 p r0 m0 e0 a0 v0 e1 v hv (isFrA_phys fv).1 with dj | ⟨f, r⟩ | w
       · left; unfold DisjA at dj ⊢; rw [bv, tv, ← bY, ← tY] at dj; exact dj
       · exact Or.inr (Or.inl ⟨fz, by rw [← hrv']; exact r⟩)
       · right; right; unfold WithinA at w ⊢; rw [bv, tv, ← bY, ← tY] at w; exact w
@@ -352,7 +352,7 @@ theorem FrLamA.derivA (h : FrLamA st OS s) : FrLamA st OS s' := by
       rcases dz.range with r | ⟨f, -⟩
       · exact r
       · exact absurd f fz
-    rcases h y0 hy0 p r0 false m0 e0 a0 v0 e1 z0 hz0 (by rw [← dz.phys]; exact pz) with dj | ⟨f, -⟩ | w
+    rcases h y0 hy0 p r0 m0 e0 a0 v0 e1 z0 hz0 (by rw [← dz.phys]; exact pz) with dj | ⟨f, -⟩ | w
     · left; unfold DisjA at dj ⊢; rw [bz.1, bz.2, bY, tY]; exact dj
     · rw [fz0] at f; cases f
     · right; right; unfold WithinA at w ⊢; rw [bz.1, bz.2, bY, tY]; exact w

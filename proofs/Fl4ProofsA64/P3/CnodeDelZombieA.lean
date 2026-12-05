@@ -224,9 +224,10 @@ theorem set_zombie_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
       · have ne : y ≠ x := fun h => by rw [h, cx] at hcy; cases hcy
         exact ⟨y, hy, p, rt, mp, e, asid, va, by rw [← co y hy ne]; exact hcy, by rw [co y hy ne], by rw [co y hy ne]⟩
       · by_cases e : z = x
-        · subst e
-          exact ⟨z, hz, hk0.1, by rw [cx]; exact hua.base, by rw [cx]; exact hua.top,
-            fun f _ => by rw [fz] at f; cases f⟩
+        · refine ⟨x, hxO, hk0.1, ?_, ?_, fun f _ => ?_⟩
+          · rw [e, cx]; exact hua.base
+          · rw [e, cx]; exact hua.top
+          · rw [fz] at f; cases f
         · exact ⟨z, hz, by rw [← co z hz e]; exact pz, by rw [co z hz e], by rw [co z hz e],
             fun f r => ⟨by rw [co z hz e]; exact f, by rw [hr z hz]; exact r⟩⟩
     · refine D.irq.keepIrq fun y hy i => ?_
