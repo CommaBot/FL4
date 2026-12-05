@@ -136,7 +136,7 @@ are off the buffers (`hXv7`, [J] record edit #8's `bufVs` for J7's `Pt`). -/
 theorem JStage3A.j7_stepNUA {ar : machine.Arch A} {nA : U64}
     (J : JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b))
-    (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+    (hXv7 : ∀ Pt Ub, FrUb st Ub OS s → VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
     (σ' : Fl4SpecA64.State Unit) : J7A st (J7R2A st ar nA) Z H OS s' σ' m := by
   have kb : L.ksb s' = L.ksb s := w.1
@@ -151,9 +151,9 @@ theorem JStage3A.j7_stepNUA {ar : machine.Arch A} {nA : U64}
     have e0 : wa y 0#u64 = y := by apply UScalar.eq_of_val_eq; rw [wa_valm]; simp
     exact ⟨by have := key 0#u64 (by simp) (by simp); rwa [e0] at this, key 8#u64 (by simp) (by simp),
       key 16#u64 (by simp) (by simp), key 24#u64 (by simp) (by simp)⟩
-  refine J7PpKA.keep (st := st) _ _ _ _ _ σ σ' _ J.j7 kb osk ?_
-  intro Pt Ub vr b hb
-  refine w.mem_eq (vr.al _ hb) (fun h => h.elim ?_ (hXv7 Pt Ub vr b hb))
+  refine J7PpKA.keepFr (st := st) _ _ _ _ _ σ σ' _ J.j7 kb osk ?_
+  intro Pt Ub fu vr b hb
+  refine w.mem_eq (vr.al _ hb) (fun h => h.elim ?_ (hXv7 Pt Ub fu vr b hb))
   by_cases h : AsW (L.ksb s) b
   · obtain ⟨o, o1, o2, -, e⟩ := h
     have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
@@ -333,7 +333,7 @@ theorem JStage3A.chargeSendRecvCoreA
     (used : U64)
     (hP1 : sched.charge_budget st ar s a used true ⦃ r => SysL st H Z.Cs OS ia ie r.1 ∧ SymL st H Z.Cs r.1 ∧
       BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄)
-    (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+    (hXv7 : ∀ Pt Ub, FrUb st Ub OS s → VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
     (hns : ¬ NoTimeoutA used.bv σ)
     {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
@@ -806,7 +806,7 @@ theorem JStage3A.chargeSendRecvA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
-    (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+    (hXv7 : ∀ Pt Ub, FrUb st Ub OS s → VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
     (used : U64) (hns : ¬ NoTimeoutA used.bv σ)
     {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))

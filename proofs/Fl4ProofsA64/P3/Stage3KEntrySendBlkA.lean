@@ -311,7 +311,7 @@ theorem JStage3A.chargeSendBlkA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (hA : P0.ArchTotal ar) (En : ChargeEntryA st Ac s)
-    (hXv7 : ∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+    (hXv7 : ∀ Pt Ub, FrUb st Ub OS s → VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
     (used : U64) (hns : ¬ NoTimeoutA used.bv σ)
     {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))

@@ -42,7 +42,7 @@ variable (st) in
 /-- [J] The IPC buffer words are off the J7 VSpace words. -/
 def BufOffXA (Z : XSetsA) (H : Heap) (OS Pp Tb : Set U64) (Lv : U64 → Nat) (Bf : Set (U64 × Word)) (s : S) :
     Prop :=
-  (∀ Pt Ub, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
+  (∀ Pt Ub, FrUb st Ub OS s → VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → ∀ b, VsR (L.ksb s) Pt b → ¬ BufW Bf b)
 
 end
 
