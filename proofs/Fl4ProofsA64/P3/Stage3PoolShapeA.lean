@@ -485,12 +485,14 @@ variable {J7 : JSlotA S}
 /-- **Group A: the spec, IPC and scheduler fields of the record after MakePool** (module docstring). `J` is the dropped
 record after the caller's restart write (`s1`, `JStage3A.of_restartCurA`), `hK` the `OSKeep` of that write, `hR` the
 dropped spec heap's emptiness on the pool page, `hdr` [W] the destination CNode's radix. -/
-theorem poolShapeA
+theorem poolShapeFullA
     (C : PoolCtxA st AR Zd Hd OSd s s5 a σ1 σ' Zn m m' parent dest frame fi i base)
     {s1 : S} (hs1 : s1 = L.wr s (stA (L.curW s)) sched.TS_RESTART)
     (J : JStage3A st AR Zd Hd OSd U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s1 a σ1 m')
     (hK : OSKeep st OSd s s1) (hR : ∀ p ∈ utDA frame 12, σ1.kheap p = none) (hdr : dest.2.length ≠ 0) :
-    PoolShapeOutA st Zd Zn Hd OSd ia ie N E Rp Bf stack κ n s5 σ' m' := by
+    PoolShapeOutA st Zd Zn Hd OSd ia ie N E Rp Bf stack κ n s5 σ' m' ∧
+      PoolSpecShapeA σ1 σ' parent dest frame i base ∧
+      PoolStepA st Zd Hd OSd s1 s5 σ1 σ' m' n (cslotAddrA parent) (cslotAddrA dest) frame fi i := by
   have e12 : (12#u64 : U64).val = 12 := rfl
   have hK' : OSKeep st OSd s1 s := fun y hy =>
     ⟨(hK y hy).1.symm, (hK y hy).2.1.symm, (hK y hy).2.2.1.symm, (hK y hy).2.2.2.symm⟩
@@ -589,12 +591,21 @@ theorem poolShapeA
     (fun _ h => h)
   rw [hZn] at hsp' hsch
   exact
-    { spec := hsp'
-      ipc := hipc
-      sched := hsch
-      blkQ := hblk
-      bfSpec := J.bfSpec
-      curVcpuNone := by rw [Sh.tab]; exact J.curVcpuNone }
+    ⟨{ spec := hsp'
+       ipc := hipc
+       sched := hsch
+       blkQ := hblk
+       bfSpec := J.bfSpec
+       curVcpuNone := by rw [Sh.tab]; exact J.curVcpuNone }, Sh, P⟩
+
+/-- **Group A** (statement unchanged): the shape output of `poolShapeFullA`. -/
+theorem poolShapeA
+    (C : PoolCtxA st AR Zd Hd OSd s s5 a σ1 σ' Zn m m' parent dest frame fi i base)
+    {s1 : S} (hs1 : s1 = L.wr s (stA (L.curW s)) sched.TS_RESTART)
+    (J : JStage3A st AR Zd Hd OSd U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s1 a σ1 m')
+    (hK : OSKeep st OSd s s1) (hR : ∀ p ∈ utDA frame 12, σ1.kheap p = none) (hdr : dest.2.length ≠ 0) :
+    PoolShapeOutA st Zd Zn Hd OSd ia ie N E Rp Bf stack κ n s5 σ' m' :=
+  (poolShapeFullA C hs1 J hK hR hdr).1
 
 end
 
