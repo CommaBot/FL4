@@ -26,22 +26,25 @@ local notation "wa" => core.num.U64.wrapping_add
 /-! ## The spec state and the ghosts -/
 
 /-- The root TCB's registers: the CNode Copy message over `rootRegsA`. -/
-def witRegs : Fl4SpecA64.Register → Fl4SpecA64.Word
-  | .x0 => 2 | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64 | .faultIP => 4194300
+def witRegs (c0 : U64) : Fl4SpecA64.Register → Fl4SpecA64.Word
+  | .x0 => c0.bv | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64 | .x6 => (v6 c0).bv | .faultIP => 4194300
   | r => rootRegsA r
 
-def witTcbA : Fl4SpecA64.Tcb :=
+def witTcbA (c0 : U64) : Fl4SpecA64.Tcb :=
   { rootTcbA with
     tcbArch := { rootTcbA.tcbArch with
-      tcbContext := { rootTcbA.tcbArch.tcbContext with userRegs := witRegs } } }
+      tcbContext := { rootTcbA.tcbArch.tcbContext with userRegs := witRegs c0 } } }
 
 /-- **The spec state of the witness** (module docstring). -/
-def witSA (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit :=
+def witSAc (c0 : U64) (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit :=
   { w1SUA KB IB 1 now mt sl uw with
-    kheap := Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb witTcbA))
+    kheap := Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA c0)))
     curThread := specPtr (bwv RTb)
     curSc := specPtr (bwv SCb)
     schedulerAction := .resumeCurThread }
+
+/-- **The spec state of the Send witness** (`x0` = 2). -/
+abbrev witSA (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit := witSAc 2#u64 now mt sl uw
 
 /-- **The ghosts of the witness**: `w1`'s with core 0's current thread and SC. -/
 def witZA : XSetsA :=
@@ -49,19 +52,19 @@ def witZA : XSetsA :=
     curOf := Function.update (w1ZA KB IB 1).curOf 0 (specPtr (bwv RTb))
     curScOf := Function.update (w1ZA KB IB 1).curScOf 0 (specPtr (bwv SCb)) }
 
-variable {r now mt sl : U64} {uw : U64 → U64}
+variable {c0 : U64} {r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
-local notation "S2" => witS r now mt sl uw
+local notation "S2" => witSc c0 r now mt sl uw
 local notation "H1" => w1H KB IB 1
 local notation "σ1" => w1SUA KB IB 1 now mt sl uw
-local notation "σ2" => witSA now mt sl uw
+local notation "σ2" => witSAc c0 now mt sl uw
 local notation "M1" => w1MA IB 1
 
 /-- The two heaps agree off the root TCB. -/
 theorem kh_cases (p : Fl4SpecA64.ObjRef) :
     (σ2).kheap p = (σ1).kheap p ∨
-      (p = specPtr (bwv RTb) ∧ (σ1).kheap p = some (.tcb rootTcbA) ∧ (σ2).kheap p = some (.tcb witTcbA)) := by
+      (p = specPtr (bwv RTb) ∧ (σ1).kheap p = some (.tcb rootTcbA) ∧ (σ2).kheap p = some (.tcb (witTcbA c0))) := by
   by_cases h : p = specPtr (bwv RTb)
   · subst h
     exact Or.inr ⟨rfl, w1KA_rt, Function.update_self _ _ _⟩
@@ -76,7 +79,7 @@ theorem kh_obj {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (hk : ∀ 
 
 /-- A TCB of `σ2` is `σ1`'s, or the root TCB with the new registers. -/
 theorem kh_back {p : Fl4SpecA64.ObjRef} {y : Fl4SpecA64.Tcb} (h : (σ2).kheap p = some (.tcb y)) :
-    ∃ x, (σ1).kheap p = some (.tcb x) ∧ (y = x ∨ (x = rootTcbA ∧ y = witTcbA)) := by
+    ∃ x, (σ1).kheap p = some (.tcb x) ∧ (y = x ∨ (x = rootTcbA ∧ y = witTcbA c0)) := by
   rcases kh_cases (now := now) (mt := mt) (sl := sl) (uw := uw) p with e | ⟨-, e1, e2⟩
   · exact ⟨y, e ▸ h, Or.inl rfl⟩
   · rw [e2] at h
@@ -84,14 +87,14 @@ theorem kh_back {p : Fl4SpecA64.ObjRef} {y : Fl4SpecA64.Tcb} (h : (σ2).kheap p 
     exact ⟨_, e1, Or.inr ⟨rfl, rfl⟩⟩
 
 theorem kh_fwd {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : (σ1).kheap p = some (.tcb x)) :
-    ∃ y, (σ2).kheap p = some (.tcb y) ∧ (y = x ∨ (x = rootTcbA ∧ y = witTcbA)) := by
+    ∃ y, (σ2).kheap p = some (.tcb y) ∧ (y = x ∨ (x = rootTcbA ∧ y = witTcbA c0)) := by
   rcases kh_cases (now := now) (mt := mt) (sl := sl) (uw := uw) p with e | ⟨-, e1, e2⟩
   · exact ⟨x, e.trans h, Or.inl rfl⟩
   · rw [e1] at h
     cases h
     exact ⟨_, e2, Or.inr ⟨rfl, rfl⟩⟩
 
-theorem kh_rt : (σ2).kheap (specPtr (bwv RTb)) = some (.tcb witTcbA) := Function.update_self _ _ _
+theorem kh_rt : (σ2).kheap (specPtr (bwv RTb)) = some (.tcb (witTcbA c0)) := Function.update_self _ _ _
 
 /-- The caps of every spec slot are kept. -/
 theorem capAt_eq (c : Fl4SpecA64.CslotPtr) : specCapAtA σ2 c = specCapAtA σ1 c := by

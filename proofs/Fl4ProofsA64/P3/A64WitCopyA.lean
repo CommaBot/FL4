@@ -56,7 +56,7 @@ local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 /-! ## Reads -/
 
 theorem regW2 (i : U64) (hi : i.val < 6) :
-    obj.Tcb.reg bst RT S2 i = ok (witRtW (256 + 8 * i.val)) := by
+    obj.Tcb.reg bst RT S2 i = ok (witRtW 2#u64 (256 + 8 * i.val)) := by
   rw [tcb_reg_eqA]
   have v : (regWA RT i).val = RTb + (256 + 8 * i.val) := by
     have h := Endp.regA_val (t := RT) (i := i) rtAddr (by omega)
@@ -123,7 +123,7 @@ theorem tcbSlot_ok (i : U64) (hi : i.val < 7) : obj.Tcb.slot RT i = ok (slotIdx 
 theorem wit_msgInfo : msg.msg_info bst S2 RT =
     ok { label := 24#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } := by
   have e : layout.reg.MSG_INFO = 1#u64 := by simp [layout.reg.MSG_INFO, layout.reg.X1]
-  have v : witRtW (256 + 8 * (1#u64 : U64).val) = 98437#u64 := by simp [witRtW]
+  have v : witRtW 2#u64 (256 + 8 * (1#u64 : U64).val) = 98437#u64 := by simp [witRtW]
   have s12 : (98437#u64 : U64) >>> 12#i32 = ok 24#u64 := by rfl
   have s9 : (98437#u64 : U64) >>> 9#i32 = ok 192#u64 := by rfl
   have s7 : (98437#u64 : U64) >>> 7#i32 = ok 769#u64 := by rfl
@@ -345,7 +345,7 @@ theorem wit_decodeOk (U : WitUw uw) {A : Type} (ar : machine.Arch A) (a : A) (bl
       ok (.Ok (), s', a) := by
   have ct : sched.cur_thread bst S2 = ok RT := by rw [cur_thread_ok, curW2]
   have arg : ∀ (i k : U64), i.val < 4 → msg.msg_register i = ok k → k.val < 6 →
-      msg.syscall_arg bst S2 RT (bwv IPb) i = ok (witRtW (256 + 8 * k.val)) := fun i k hi e hk => by
+      msg.syscall_arg bst S2 RT (bwv IPb) i = ok (witRtW 2#u64 (256 + 8 * k.val)) := fun i k hi e hk => by
     unfold msg.syscall_arg
     have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
     rw [n, if_pos (by scalar_tac), e, bind_ok, regW2 k hk]

@@ -50,7 +50,7 @@ theorem witTs_sc :
     (witTs mt sl uw).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA wNow sl) 0) :=
   (Function.update_of_ne sc_ne_rt _ _).trans w1KA_sc
 
-theorem witTs_tcb : (witTs mt sl uw).kheap (witTs mt sl uw).curThread = some (.tcb witTcbA) :=
+theorem witTs_tcb : (witTs mt sl uw).kheap (witTs mt sl uw).curThread = some (.tcb (witTcbA 2#u64)) :=
   Function.update_self _ _ _
 
 /-- **A state that agrees with the time-stamp state on the heap, the current thread and SC, and has consumed `0`**
@@ -68,7 +68,7 @@ theorem WitLike.sc (h : WitLike mt sl uw σ) :
   rw [h.1]; exact witTs_sc
 
 theorem WitLike.tcb (h : WitLike mt sl uw σ) :
-    σ.kheap (witTs mt sl uw).curThread = some (.tcb witTcbA) := by
+    σ.kheap (witTs mt sl uw).curThread = some (.tcb (witTcbA 2#u64)) := by
   rw [h.1]; exact witTs_tcb
 
 /-- **The head refill is sufficient** (the spec's `getScRefillSufficient`). -/
