@@ -180,7 +180,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         dev mp e hcap lbl length buf block call cd fpb ex args hlen hargs (exAtA ex 0)
         (exAtA_idx0 ex) xSlot exs (hex.rel1 E.j.1.place)
         (hFrMap fp sz rt dev mp e asid va rfl) (hFrSub fp sz rt dev mp e asid va rfl))
-      fun _ h => ArchTopErrA.liftVs h
+      fun _ h => ArchTopErrA.liftVs (st := st) (s := s) (a := a) h
   | AsidPool p base =>
     exact WP.spec_mono
       (decInv_asidPool_jA ar E RS hTr hnul cte hab hcap lbl length buf block call cd fpb call ex
