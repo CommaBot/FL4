@@ -69,10 +69,34 @@ theorem poolOsok {Hd : Heap} {frame : U64} {OS OS' : Set U64}
   exact ⟨fun x hx => h'.slot x (hs hx), fun x hx => h'.fit x (hs hx), fun x hx y hy => h'.disj x (hs hx) y (hs hy),
     fun x hx => h'.nz x (hs hx)⟩
 
+/-- **Every placed page-table word kept or made `0`** (`VsZ` without the ASID-table words, which MakePool writes). -/
+def PtZ (st : machine.Store S) [L : LawfulStore st] (Pt : Set U64) (s s' : S) : Prop :=
+  ∀ b, PtW Pt b → L.mem s' b = L.mem s b ∨ L.mem s' b = 0#u64
+
+/-- **Stage-1 reachability only shrinks along a `PtZ` step** (`VsReach.vsz` with the table words left out). -/
+theorem VsReach.ptz {kb : U64} {Pp Tb Hr Pt : Set U64} {Lv : U64 → Nat} {s s' : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt)
+    (hH : Hr ⊆ Tb) (h : VsTyR st kb Pp Hr Tb Lv s) (z : PtZ st Pt s s') {p : U64}
+    (hr : VsReach st Pp Hr Lv s' p) : VsReach st Pp Hr Lv s p := by
+  induction hr with
+  | hr hR => exact VsReach.hr hR
+  | @root0 q o hq ho h8 hne h0 =>
+    rcases z _ (ptw_mono hPp ⟨q, hq, o, ho, h8, rfl⟩) with e | e
+    · rw [e] at hne h0 ⊢; exact VsReach.root0 hq ho h8 hne h0
+    · exact absurd e hne
+  | @root2 q o hq ho h8 h2 =>
+    rcases z _ (ptw_mono hPp ⟨q, hq, o, ho, h8, rfl⟩) with e | e
+    · rw [e] at h2 ⊢; exact VsReach.root2 hq ho h8 h2
+    · rw [e] at h2; exact absurd h2 (by decide)
+  | @step q o _ hl ho h8 h3 ih =>
+    have hq : q ∈ Tb := (h.sub.reach (hr_rt hH) ih).1
+    rcases z _ (ptw_mono hTb ⟨q, hq, o, ho, h8, rfl⟩) with e | e
+    · rw [e] at h3 ⊢; exact VsReach.step ih hl ho h8 h3
+    · rw [e] at h3; exact absurd h3 (by decide)
+
 /-- **The narrowed Stage-1 typing after the pool is made** (module docstring). -/
 theorem poolVsTyR {Pp Tb : Set U64} {Lv : U64 → Nat} {s s5 : S} {frame oi : U64}
     (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (ksb : L.ksb s5 = L.ksb s)
-    (vsz : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s s5)
+    (vsz : PtZ st (utVsPtA st Pp Tb Lv s) s s5)
     (hoi : 772352 ≤ oi.val ∧ oi.val < 773376 ∧ oi.val % 8 = 0)
     (hfree : L.mem s (wa (L.ksb s) oi) = 0#u64) (htab : L.mem s5 (wa (L.ksb s) oi) = frame) (hfz : frame ≠ 0#u64)
     (hother : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 → o ≠ oi →
@@ -104,7 +128,7 @@ theorem poolVsTyR {Pp Tb : Set U64} {Lv : U64 → Nat} {s s5 : S} {frame oi : U6
       · exact Or.inl e
       · exact Or.inr (toOld p hp e)
     have r2 : VsReach st (PoolSet st Pp s) ∅ Lv s5 t := (VsReach.zeroPool hz).1 (hr.poolMono sub)
-    exact VsReach.vsz (Pt := utVsPtA st Pp Tb Lv s) (fun p hp => Or.inl hp) (fun p hp => Or.inr hp)
+    exact VsReach.ptz (Pt := utVsPtA st Pp Tb Lv s) (fun p hp => Or.inl hp) (fun p hp => Or.inr hp)
       (Set.empty_subset _) h' vsz r2
   rw [ksb]
   refine ⟨fun o h1 h2 h8 hne => ?_, fun p hp o ho h8 hne => ?_, fun p hp hr hl o ho h8 h3 => ?_⟩
@@ -125,14 +149,14 @@ theorem poolVsTyR {Pp Tb : Set U64} {Lv : U64 → Nat} {s s5 : S} {frame oi : U6
     · subst e
       exact absurd (hz o ho h8) hne
     · have hpo := toOld p hp e
-      rcases vsz _ (Or.inl ⟨p, Or.inl hpo, o, ho, h8, rfl⟩) with e1 | e1
+      rcases vsz _ ⟨p, Or.inl hpo, o, ho, h8, rfl⟩ with e1 | e1
       · rw [e1] at hne ⊢
         exact h.pool p hpo o ho h8 hne
       · exact absurd e1 hne
   · -- the descriptors
     have r := reach p hr
     have hmem : p ∈ utVsPtA st Pp Tb Lv s := Or.inr ⟨hp, r⟩
-    rcases vsz _ (Or.inl ⟨p, hmem, o, ho, h8, rfl⟩) with e1 | e1
+    rcases vsz _ ⟨p, hmem, o, ho, h8, rfl⟩ with e1 | e1
     · rw [e1] at h3 ⊢
       exact h.desc p hp r hl o ho h8 h3
     · rw [e1] at h3
@@ -173,7 +197,7 @@ theorem poolSysEndA {Z Z0 : XSetsA} {Hd H0 : Heap} {OSd OS0 OS' U0 Ac Pp Tb : Se
     (hother : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 → o ≠ AtOff i →
       L.mem s5 (wa (L.ksb s) o) = L.mem s (wa (L.ksb s) o))
     (hz : ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s5 (wa frame o) = 0#u64)
-    (vsz : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s s5)
+    (vsz : PtZ st (utVsPtA st Pp Tb Lv s) s s5)
     (core : SchedCoreA st (PoolH Hd frame 12).tcbs Z.Cs s5 Z.Q Z.R)
     (j5 : J5A st { Z with Pp := insert frame Z.Pp, G := G' } (PoolH Hd frame 12) OS' s5 σ' m) :
     (∃ Ac', UtAsmSysOutA st ar nA { Z with Pp := insert frame Z.Pp, G := G' } (PoolH Hd frame 12) OS'

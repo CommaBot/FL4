@@ -275,7 +275,7 @@ theorem syscall.decode_invocation.s1aStepR2 (hA : P0.ArchTotal ar) (hM : MaxSpi 
   · refine WP.spec_mono (syscall.decode_invocation.makePoolEndR2 D P B Y I.del.vr hSC hks R sep a hl len blk call
       don fp buf) fun r d => ?_
     obtain ⟨_, s', _⟩ := r
-    rcases d with ⟨rfl, R', sep'⟩ | ⟨x, v, p, sb, fi, i, base, Pt', Pp', Tb', Te', hx, source, size, childless, post,
+    rcases d with ⟨rfl, R', sep'⟩ | ⟨x, v, p, sb, fi, i, base, Pp', Tb', Te', hx, source, size, childless, post,
       others, E, R', sep'⟩
     · exact S1aStepR2.ofR2 B Y (Set.Subset.refl _) I.vcc C Kc Df sep' R'
     · have column := S1aArmCol.poolEnd P B I.del.vr C Kc hal hx source size childless post E
