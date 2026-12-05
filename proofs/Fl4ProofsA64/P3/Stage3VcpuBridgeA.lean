@@ -1292,7 +1292,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
       activeReplyScs := ActRepA.of_keep J.activeReplyScs
         (fun p y k hy => ⟨y, k, Eq.khBack _ _ hy (fun _ e => by cases e), fun h => ⟨h, id⟩⟩)
       bufVs := fun b hb => by rw [Eq.hk, utVsEq]; exact J.bufVs b hb
-      domOK := J.domOK.keepS J.sr.toSchedSRN ⟨rfl, rfl, rfl⟩ Eq.hk Eq.hc fun b ha hb => by
+      domOK := J.domOK.keepS J.sr.toSchedSRN ⟨rfl, rfl, rfl, rfl⟩ Eq.hk Eq.hc fun b ha hb => by
         obtain ⟨o, ho, rfl⟩ := Sched.DomW.wa_exists J.j.1.ksFit hb
         have ho8 : o.val % 8 = 0 := by
           have hk8 := J.sr.toSchedSRN.ksb_al; have hb8 : (wa (L.ksb s) o).val % 8 = 0 := ha; rw [wa_valm] at hb8

@@ -65,7 +65,7 @@ theorem replyUnlinkEndA (hSched : CancelScheduleA st N Z.T (IpcSchedRelA st Z m 
   have hW := replyUnlinkFootA H P hP.e HE ht hr hk hkr (Or.inl hst) hq
   refine WP.spec_mono (WP.spec_and hN (WP.spec_and hU hW)) ?_
   rintro s' ⟨⟨hN', hE', hS'⟩, ⟨σ', hu, H', HE', HS', hi'⟩, hw⟩
-  have hunl : replyUnlinkTcb (Z := Unit) (specPtr t) (specPtr r) σ =
+  have hfree : replyUnlinkTcb (Z := Unit) (specPtr t) (specPtr r) σ =
       ({((), stsAct (updK (updK σ (specPtr r) (.reply { xr with replyTcb := none })) (specPtr t)
         (.tcb { x with tcbState := .inactive })) (specPtr t))}, False) := by
     have hkt' : (updK σ (specPtr r) (.reply { xr with replyTcb := none })).kheap (specPtr t) = some (.tcb x) := by
@@ -76,7 +76,7 @@ theorem replyUnlinkEndA (hSched : CancelScheduleA st N Z.T (IpcSchedRelA st Z m 
     exact setThreadState_eq .inactive hkt'
   have hσ : σ' = stsAct (updK (updK σ (specPtr r) (.reply { xr with replyTcb := none })) (specPtr t)
         (.tcb { x with tcbState := .inactive })) (specPtr t) :=
-    congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hu.symm.trans hunl)))
+    congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hu.symm.trans hfree)))
   subst hσ
   refine ⟨_, hu, hN', hS', hE', HS', hi', ?_, ?_,
     ⟨{ x with tcbState := .inactive }, by rw [stsAct_kheap, updK_kheap, Function.update_self], rfl⟩⟩

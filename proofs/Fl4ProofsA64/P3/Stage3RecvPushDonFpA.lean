@@ -35,11 +35,11 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 /-- **An unlinked reply is isolated** (`replyIsolatedA` for a reply no thread holds). -/
 theorem JStage3A.replyIsolatedUnlA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) {r : U64} (hr : r ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA r) = 0#u64) :
+    (hfree : L.mem s (Endp.rTcbA r) = 0#u64) :
     ReplyIsolatedA (L.mem s) Z.C stack r := by
   have VR : ValidReplies st H s := J.sys.sysl.vr
   have R : ReplyInv st H.tcbs H.replies H.scs s := J.sys.ent.bxi.2.2.1.2.1
-  have nR : ¬ RBlk st s r := fun h => h.tcb hunl
+  have nR : ¬ RBlk st s r := fun h => h.tcb hfree
   have inH : ∀ q ∈ Rp, q ∈ H.replies := fun q hq => J.utIpc.reply q hq
   have ev : ∀ q ∈ Rp, q &&& ~~~1#u64 = q ∧ headBit q = false := fun q hq =>
     ut_even_maskA (by have := (J.iplaced.e.rep q hq).1; omega)

@@ -7,6 +7,11 @@ address-space lookup to the typed heap, and `IdleVtA` identifies the idle
 TCB. [P] `ArchSwFA` relates root writes at execution and the per-core
 hardware observations at return. The incoming FPU/VCPU image and ownership
 conditions are recorded by `FpuOwnOKA` and the return view.
+
+Record edit F4: `execIdle` / `execThread` also take the four record facts `JAtZAX` lacks, so the statement is
+satisfiable: [J] `K` the `KERNEL_ROOT` word is the spec's global user VSpace (`NdOKA.kroot`, `JStage3A.kroot`), `c0` the
+single core is core 0 (`numNodes = 1`), `Y0` no high window is at address 0, `R` `RunLinkA` (`VcRunA.run` / `.vtcb`).
+The scheduler layer derives them from the record (`ArchTieA`, `JStage3A.archRestA`, `ArchRestA.keepMemA`).
 -/
 
 open Aeneas Aeneas.Std Result fl4_core_a64
@@ -268,6 +273,31 @@ def VcpuReturnFrameA (before after : VcpuCoreViewA) (action : VcpuReturnA) : Pro
       after.owner = before.owner ∧ after.active = before.active ∧
       after.live.vcpuRegs .vcpuRegSCTLR = (before.saved owner).vcpuRegs .vcpuRegSCTLR
 
+section tie
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- [J] (record edit F4) **The run links of a thread**: a nonzero `RUN_VCPU` word is a record VCPU and that VCPU's nonzero
+TCB word is a record thread (`VcRunA.run` / `.vtcb` of `JStage3A.vcRun`). `JAtZAX` gives those words' meaning only for
+members of `Z.V` / `Z.T`, while FL4's `set_vm_root` of a running thread reads the guest's VTABLE slot from raw memory. -/
+def RunLinkA (Z : XSetsA) (s : S) (t : U64) : Prop :=
+  L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (runVcpuA t) ∈ Z.V ∧
+    (L.mem s (L.mem s (runVcpuA t)) ≠ 0#u64 → L.mem s (L.mem s (runVcpuA t)) ∈ Z.T)
+
+/-- **The four facts about the store `set_vm_root` / `set_kernel_vm_root` read that `JAtZAX` does not give**
+(record edit F4; each a record fact of `JStage3A`): the `KERNEL_ROOT` word is the spec's global user VSpace (`K`,
+`JStage3A.kroot`), the single core is core 0 (`c0`), no high window is at address 0 (`Y0`: FL4 reads `0` as "no
+window") and the run links (`R`). -/
+structure ArchRestA (Z : XSetsA) (s : S) : Prop where
+  c0 : (L.cpu s).val = 0
+  Y0 : ∀ y ∈ Z.Y, y ≠ 0#u64
+  R : ∀ t ∈ Z.T, RunLinkA (L := L) Z s t
+
+/-- `ArchRestA` with the `KERNEL_ROOT` tie `K` (`NdOKA.kroot`, from the record's `domOK`). -/
+structure ArchTieA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) : Prop extends ArchRestA (L := L) Z s where
+  K : specPtr (L.mem s (krA (L := L) s)) = σ.archState.armUsGlobalVspace
+
+end tie
+
 /-- [P] The concrete backend realizes ordered root writes and their
 per-core register view. Firmware/assembly return uses the computed FPU
 frame and VCPU action on the selected core. -/
@@ -278,10 +308,13 @@ structure ArchSwFA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) [L 
     roots a' c = writes.foldl RootViewA.write (roots a c) ∧ ∀ d, d ≠ c → roots a' d = roots a d
   execIdle : ∀ s a c σ Z m AR, JAtZAX (L := L) AR Z s a σ m →
     (L.cpu s).val = c → IdleVtA σ →
+    specPtr (L.mem s (krA (L := L) s)) = σ.archState.armUsGlobalVspace → (L.cpu s).val = 0 →
     vspace.set_kernel_vm_root st ar s a ⦃ r => r.1 = s ∧
       rootWrites a r.2 c (kernelRootWritesA σ) ⦄
   execThread : ∀ s a c σ t Z m AR, JAtZAX (L := L) AR Z s a σ m →
     (L.cpu s).val = c → t ∈ Z.T → VsRootOKA σ →
+    (∀ y ∈ Z.Y, y ≠ 0#u64) → specPtr (L.mem s (krA (L := L) s)) = σ.archState.armUsGlobalVspace →
+    RunLinkA (L := L) Z s t → (L.cpu s).val = 0 →
     vspace.set_vm_root st ar s a t ⦃ r => r.1 = s ∧
       rootWrites a r.2 c (threadRootWritesA σ (specPtr t)) ⦄
   fpu : A → Nat → FpuCoreA

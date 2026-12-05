@@ -93,7 +93,7 @@ theorem unbWait_qkeepA (hNT : sc ≠ t) (hkt : σ4.kheap t = some (.tcb xt'))
     (hks : σ4.kheap sc = some (.schedContext xs ns)) :
     QKeepA σ4 (unbWaitA σ4 t sc xs ns xt') := by
   refine ⟨fun u y hy => ?_, fun p x' hy => ?_, fun p x' hy => ?_, fun p y' k hy => ?_, fun p y hy => ?_,
-    ⟨rfl, rfl, rfl⟩⟩
+    ⟨rfl, rfl, rfl, rfl⟩⟩
   · rcases unbWait_casesA hNT hy with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨-, -, h⟩
     · cases h; exact ⟨xt', hkt, rfl⟩
     · cases h

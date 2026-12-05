@@ -198,7 +198,7 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
   obtain ⟨y, n, hy, hS, hR⟩ := hS
   rcases hS with ⟨hsch, σ3, hreq, hres⟩ | ⟨-, rfl⟩
   swap
-  · exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩, fun g => hR g, ⟨rfl, rfl, rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩, fun g => hR g, ⟨rfl, rfl, rfl, rfl⟩⟩
   have hp : ∀ z k, (updKSc σ σ.curSc (.schedContext y n)).kheap σ.curSc = some (.schedContext z k) →
       z.scTcb = some σ.curThread := by
     intro z k hz
@@ -223,7 +223,7 @@ theorem chargeSteps_shapeA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
   have Q4 : QKeepA σ3 { σ4 with reprogramTimer := true } :=
     (show PresR QKeepA reschedReprogA by unfold reschedReprogA; qpres) σ3 _ hmem0
   have hD : DomKeepA σ { σ4 with reprogramTimer := true } :=
-    (⟨rfl, rfl, rfl⟩ : DomKeepA σ { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 }).trans
+    (⟨rfl, rfl, rfl, rfl⟩ : DomKeepA σ { updKSc σ σ.curSc (.schedContext y n) with consumedTime := 0 }).trans
       (Q3.dom.trans Q4.dom)
   have hQ1 : σ4 = { σ3 with readyQueues := σ4.readyQueues, schedulerAction := σ4.schedulerAction } := hQ.1
   have k4 : σ4.kheap = σ3.kheap := by rw [hQ1]
@@ -744,7 +744,7 @@ theorem ChargeShapeA.consumedA {σ τ1 τ : State Unit} (S : ChargeShapeA σ τ1
       exact g z j h
   obtain ⟨y, n, hkh⟩ := S.kh
   refine ⟨S.cur, S.idle, S.csc, S.irq, ⟨y', n', ?_⟩, ?_, fun g => rdy (S.rdy g),
-    ⟨S.dom.index, S.dom.start, S.dom.table⟩⟩
+    ⟨S.dom.index, S.dom.start, S.dom.table, S.dom.gvs⟩⟩
   · simp only [updKSc_kheap] at hkh ⊢
     rw [hkh, Function.update_idem]
   · rcases S.q with h | ⟨h1, act, nrel, ⟨x, hx, hr⟩, h5⟩

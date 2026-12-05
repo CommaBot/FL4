@@ -252,8 +252,8 @@ extraction; the AArch64 one is extracted and checked on its own
 kernel-entry top (`kernelEntry_recGA`), the receive family and combined
 syscalls, the preempted exit and the VM-exit entries `runExit` / `runVppi`;
 the guest-resume `finish` and the other guest entries are declared Stage-4
-limits, and a few arms (E5-B, the remaining SetIPCBuffer cases) are still in progress
-(DESIGN.md §9). P3 also covers the x86_64 VCPU/EPT
+limits, `ArchSwFA` is single-core (the SMP stage restates it per core), and a few arms
+(the remaining SetIPCBuffer cases) are still in progress (DESIGN.md §9). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
 syscalls through the dispatcher, the VCPU report and detach, the IO-port
 cap's owner, revoke and delete, capability delete of every cap

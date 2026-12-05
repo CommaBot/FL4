@@ -140,7 +140,7 @@ theorem witParams_ex : ∃ (sl : U64) (uw : U64 → U64), Fl4SpecA64.MIN_BUDGET 
 
 /-- **The end-to-end non-vacuity witness of a CNode Copy `Send`** (module docstring). -/
 theorem wit_nonvacuity (r now mt sl : U64) (uw : U64 → U64) (U : WitUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) :
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     JSyscallA bst (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv (IB : U64).val ((IB : U64).val + 1 * 8192)
       ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst AR1 ar1_plat.ipa))
@@ -154,7 +154,7 @@ theorem wit_nonvacuity (r now mt sl : U64) (uw : U64 → U64) (U : WitUw uw) (hs
       (24 ≤ info.label.val ∧ info.label.val ≤ 28) ∧ (∃ p rx gs g, capA bst (witS r now mt sl uw) r1.slot = .CNode p rx gs g) ∧
       ∀ blk call don : Bool, ∃ s' : BS, syscall.decode_invocation bst AR1 (witS r now mt sl uw) a info.label (msgLenA info buf) r1.slot
         (capA bst (witS r now mt sl uw) r1.slot) blk call don false buf e = ok (.Ok (), s', a) := by
-  refine ⟨wit_syscallA _ _ r now mt sl uw _ trivial h1 hsl, wit_frameMasks, witInfo, bwv IPb,
+  refine ⟨wit_syscallA _ _ r now mt sl uw _ trivial h1 hsl hr, wit_frameMasks, witInfo, bwv IPb,
     { slot := SL2, bits_left := 0#u64 }, witExtra, ?_, ?_, ?_, ?_, by simp [witInfo], ⟨_, _, _, _, wit_cap2⟩,
     fun blk call don => ?_⟩
   · rw [curW2]; exact wit_msgInfo

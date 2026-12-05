@@ -26,11 +26,11 @@ successor, including its updated time and timer request. -/
 theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} {a : A} {AR : A → HwRootA → Prop}
     (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar)
-    (N : σ.domainTime = 0 → NdOKA (st := st) s σ)
+    (N : NdOKA (st := st) s σ)
     (roots : ∀ s1 σ1,
       YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrDA (st := st) Z m s s1 σ σ1 → SchedFrameA σ σ1 →
       JAtZAX (L := L) AR Z s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
-      L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
+      L.mem s1 (affA (L.idleW s1)) = L.cpu s1 ∧ ArchRestA (L := L) Z s1) :
     sched.schedule_choose_new_thread st ar s a ⦃ r => ∃ τ Q writes,
       fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
       P.rootWrites a r.2 (L.cpu s).val writes ∧
@@ -66,8 +66,9 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
           (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst domain))).2.symm
         rw [e]
         exact PreO.refl σ
-    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame stepped
-    refine WP.spec_mono (choose_thread_refinesA R J P V I (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
+    obtain ⟨J, V, I, localIdle, T⟩ := roots s1 σ1 R frame stepped
+    have K := (nd N).kroot
+    refine WP.spec_mono (choose_thread_refinesA R J P V I ⟨T, K⟩ (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
     rintro r ⟨τ, Q, abs, trace, related, after⟩
     rw [frame.wr.2.1] at trace
     refine ⟨τ, Q, _, ?_, trace, related, frame.transA after rfl rfl,
@@ -77,7 +78,7 @@ theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
     exact abs
   by_cases h : word = 0#u64
   · rw [if_pos h]
-    refine WP.spec_bind (next_domain_refinesA H (N (wordEq.1 h))) ?_
+    refine WP.spec_bind (next_domain_refinesA H N) ?_
     rintro s1 ⟨σ1, abs, R, frame, nd1⟩
     exact choose s1 σ1 R frame (by rw [NonDet.when, if_pos (wordEq.1 h)]; exact abs) (fun _ => nd1)
   · rw [if_neg h, bind_ok]

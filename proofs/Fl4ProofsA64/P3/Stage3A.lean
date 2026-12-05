@@ -502,7 +502,9 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   `NdOKA` (`P3/ScDomainA`), entries in domain `0`. Kept by every step off the words `DomW` with the spec's schedule
   kept (`NdOKA.keepS`; `QKeepA.dom`); the domain advance of `schedule` (`next_domain`, frame `MFrDA`) re-establishes it.
   (Record edit F1) It also says the kernel-state block's `NUM_NODES` word (offset 0, in `DomW`) is the platform's
-  `numNodes`, which the IRQ control decode reads (`NdOKA.nodesGet`; no longer a premise of `IrqPlatA`). -/
+  `numNodes`, which the IRQ control decode reads (`NdOKA.nodesGet`; no longer a premise of `IrqPlatA`).
+  (Record edit F4) And that the `KERNEL_ROOT` word (offset 48, in `DomW`) is the spec's global user VSpace (`NdOKA.kroot`,
+  `JStage3A.kroot`), which `set_kernel_vm_root` installs. -/
   domOK : Sched.NdOKA (st := st) s σ
   /-- [J] (record edit B2, Architect 04:04Z item 6) This core's `IPI_PENDING` pair is empty (`SilentScheduleIpiA`,
   `P3/ScScheduleTimerA`): the one-node invariant (`add_pending` writes only behind a thread of another core). Kept by

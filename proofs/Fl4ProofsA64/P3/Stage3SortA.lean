@@ -67,11 +67,13 @@ structure DomKeepA (σ σ' : State Unit) : Prop where
   index : σ'.domainIndex = σ.domainIndex
   start : σ'.domainStartIndex = σ.domainStartIndex
   table : σ'.domainList = σ.domainList
+  /-- (record edit F4, `NdOKA.kroot`) The global user VSpace root is kept: no spec step assigns `armUsGlobalVspace`. -/
+  gvs : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace
 
-theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := ⟨rfl, rfl, rfl⟩
+theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := ⟨rfl, rfl, rfl, rfl⟩
 
 theorem DomKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : DomKeepA σ1 σ2) (h2 : DomKeepA σ2 σ3) : DomKeepA σ1 σ3 :=
-  ⟨h2.index.trans h1.index, h2.start.trans h1.start, h2.table.trans h1.table⟩
+  ⟨h2.index.trans h1.index, h2.start.trans h1.start, h2.table.trans h1.table, h2.gvs.trans h1.gvs⟩
 
 /-- **What a step must show for the record's two queue invariants** (`IpcSortedA`, `ActRepA`): TCB priorities kept,
 endpoint and notification queues shrunk to sublists, SC reply stacks not grown and SC activity kept; for
@@ -217,7 +219,7 @@ theorem QKeepA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : σ.
     by_cases hq : q = p
     · subst hq; rw [Function.update_self] at e; exact Or.inl ⟨rfl, (Option.some.inj e).symm⟩
     · rw [Function.update_of_ne hq] at e; exact Or.inr ⟨hq, e⟩
-  refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_, ⟨rfl, rfl, rfl⟩⟩
+  refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
   · rcases key q _ e with ⟨rfl, ho⟩ | ⟨-, e'⟩
     · obtain ⟨x, hx, k⟩ := R.prio y ho.symm; exact ⟨x, by rw [h, hx], k⟩
     · exact ⟨y, e', rfl⟩

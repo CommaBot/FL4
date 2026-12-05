@@ -535,7 +535,7 @@ theorem w1_schedValidA (kb ib : U64) (nc : Nat) (now mt sl : U64) (uw : U64 → 
 
 theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt : U64) (Lv : U64 → Nat)
     (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
-    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (J5 J7 : JSlotA _)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (J5 J7 : JSlotA _)
     (h5 : J5 (bootZA 18446603337294938112#u64 18446603338368679936#u64 128) (bootH 18446603337294938112#u64 18446603338368679936#u64 128)
       (bootOS 18446603337294938112#u64 18446603338368679936#u64 128) (bootS 18446603337294938112#u64 18446603338368679936#u64 128 r now mt)
       (bootSA 18446603337294938112#u64 18446603338368679936#u64 128 now mt) (bootMA 18446603338368679936#u64 128))
@@ -726,7 +726,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       curVcpuNone := rfl
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := boot_actRepA hL hK
-      domOK := Sched.boot_ndOKA (r := r) (now := now) (mt := mt) (by rw [hk]; norm_num) (by rw [hk])
+      domOK := Sched.boot_ndOKA (r := r) (now := now) (mt := mt) hr (by rw [hk]; norm_num) (by rw [hk])
         (le_antisymm hnc hnn) (le_refl _)
       ipiZero := Sched.boot_ipiZeroA (r := r) (now := now) (mt := mt) (by rw [hk]; norm_num) (by norm_num)
       bufVs := fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)
@@ -783,7 +783,8 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
     (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576)
     {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
     (hAR : AR a bootHwA) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes)
-    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (J5 J7 : JSlotA _)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (J5 J7 : JSlotA _)
     (h5 : J5 (w1ZA kb ib nc) (w1H kb ib nc)
       (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw)
       (w1SUA kb ib nc now mt sl uw) (w1MA ib nc))
@@ -1039,7 +1040,7 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
       curVcpuNone := rfl
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := (w1_actRepA (now := now) (mt := mt) (sl := sl) hL hK P)
-      domOK := { Sched.w1_ndOKA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by have := P.w0.kb64; omega) (le_antisymm hnc hnn) with }
+      domOK := { Sched.w1_ndOKA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hr P (by have := P.w0.kb64; omega) (le_antisymm hnc hnn) with }
       ipiZero := Sched.w1_ipiZeroA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P P.w0.nc0
       bufVs := w1_bufVsA P
       j5 := h5
@@ -1161,7 +1162,7 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
 
 theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
     (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
-    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (J5 J7 : JSlotA _)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (J5 J7 : JSlotA _)
     (h5 : J5 (w1ZA 18446603337294938112#u64 18446603338368679936#u64 128) (w1H 18446603337294938112#u64 18446603338368679936#u64 128)
       (w1OS 18446603337294938112#u64 18446603338368679936#u64 128) (w1S 18446603337294938112#u64 18446603338368679936#u64 128 r now mt sl uw)
       (w1SUA 18446603337294938112#u64 18446603338368679936#u64 128 now mt sl uw) (w1MA 18446603338368679936#u64 128))
@@ -1178,7 +1179,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
   have hk : (18446603337294938112#u64 : U64).val = 18446603337294938112 := by simp
   exact w1_stage3 (kb := 18446603337294938112#u64) (ib := 18446603338368679936#u64) (nc := 128)
     ⟨bootLayC_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩ bootWinC_ex.1 bootWinC_ex.2.1 bootWinC_ex.2.2
-    (Or.inl (by rw [hi]; omega)) (Or.inl (by rw [hk]; omega)) AR r now mt sl uw hAR hnc hnn hsl J5 J7 h5 h7
+    (Or.inl (by rw [hi]; omega)) (Or.inl (by rw [hk]; omega)) AR r now mt sl uw hAR hnc hnn hsl hr J5 J7 h5 h7
 
 end
 

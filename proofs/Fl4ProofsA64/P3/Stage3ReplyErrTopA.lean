@@ -328,7 +328,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.replyErrA (hA : P0.ArchTotal ar) (hPl :
   have SSz : SSzA σ σ' := fun p y k h => ⟨y, backK p _ h (fun _ e => by cases e)⟩
   have Qk : QKeepA σ σ' := by
     have h := QKeepA.upd (o' := .tcb x') hk (QObjA.ofTcb rfl)
-    rw [hσ']; exact ⟨h.prio, h.ep, h.ntfn, h.sc, h.rt, ⟨rfl, rfl, rfl⟩⟩
+    rw [hσ']; exact ⟨h.prio, h.ep, h.ntfn, h.sc, h.rt, ⟨rfl, rfl, rfl, rfl⟩⟩
   have K : IpcKeepA σ σ' :=
     ⟨fun p y h => by
         obtain ⟨y', h', e⟩ := tcbF p y h

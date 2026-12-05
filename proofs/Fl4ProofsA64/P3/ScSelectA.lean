@@ -27,7 +27,7 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 the final write; the outgoing SC is billed later. -/
 theorem switch_to_thread_wordsA {Z : XSetsA} {m : McState}
     {s : S} {a : A} {σ : State Unit} {AR : A → HwRootA → Prop}
-    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : VsRootOKA σ)
+    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : VsRootOKA σ) (T : ArchTieA (L := L) Z s σ)
     {t : U64} (ht : t ∈ Z.T) (hD : ∃ s1, sched.dequeue st s t = ok s1) :
     sched.switch_to_thread st ar s a t ⦃ r => ∃ s1,
       sched.dequeue st s t = ok s1 ∧
@@ -35,7 +35,7 @@ theorem switch_to_thread_wordsA {Z : XSetsA} {m : McState}
       r.1 = L.wr s1 (L.nodeAt s1 (L.cpu s1) layout.node.CUR_THREAD) t ⦄ := by
   obtain ⟨s1, deq⟩ := hD
   unfold sched.switch_to_thread
-  refine WP.spec_bind (P.execThread s a (L.cpu s).val σ t Z m AR J rfl ht V) ?_
+  refine WP.spec_bind (P.execThread s a (L.cpu s).val σ t Z m AR J rfl ht V T.Y0 T.K (T.R t ht) T.c0) ?_
   rintro ⟨s0, a1⟩ ⟨e, trace⟩
   change s0 = s at e
   subst s0
@@ -48,14 +48,14 @@ theorem switch_to_thread_wordsA {Z : XSetsA} {m : McState}
 /-- The idle path writes the kernel root and then CUR_THREAD. -/
 theorem switch_to_idle_thread_wordsA {Z : XSetsA} {m : McState}
     {s : S} {a : A} {σ : State Unit} {AR : A → HwRootA → Prop}
-    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : IdleVtA σ) :
+    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : IdleVtA σ) (T : ArchTieA (L := L) Z s σ) :
     sched.switch_to_idle_thread st ar s a ⦃ r =>
       P.rootWrites a r.2 (L.cpu s).val (kernelRootWritesA σ) ∧
       r.1 = L.wr s (L.nodeAt s (L.cpu s) layout.node.CUR_THREAD) (L.idleW s) ⦄ := by
   unfold sched.switch_to_idle_thread
   refine WP.spec_bind (sched.idle_thread.spec' s) ?_
   intro t ht
-  refine WP.spec_bind (P.execIdle s a (L.cpu s).val σ Z m AR J rfl V) ?_
+  refine WP.spec_bind (P.execIdle s a (L.cpu s).val σ Z m AR J rfl V T.K T.c0) ?_
   rintro ⟨s1, a1⟩ ⟨e, trace⟩
   change s1 = s at e
   subst s1

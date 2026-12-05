@@ -942,7 +942,7 @@ theorem vcpu_read_state_to_frame_coreA
               by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl,
               by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl,
               by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl,
-              by rw [heq]; rfl, by rw [heq]; rfl, fun p => Or.inl (by rw [heq]; rfl), fun p hp => ?_⟩
+              by rw [heq]; rfl, by rw [heq]; rfl, by rw [heq]; rfl, fun p => Or.inl (by rw [heq]; rfl), fun p hp => ?_⟩
       by_cases hin : ∃ k < 128, frame.val + 8 * k ≤ (fl4Ptr p).val ∧
           (fl4Ptr p).val < frame.val + 8 * k + 8
       · obtain ⟨k, hk, h1, h2⟩ := hin

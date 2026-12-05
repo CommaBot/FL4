@@ -757,7 +757,7 @@ theorem VcpuXferStateA.clear_run_link {AR : A → HwRootA → Prop} {Z : XSetsA}
     (fun b hb => hmem_other _ (X.fmem.aligned b hb)
       (vc_disj_ubA X.vcpu.place (vcpuHdr_in_vcPage hvc (by decide) (by decide)) hb).symm
       (fun e => X.fmem.disj_tcb b hb ct hct 3672#u64 (by decide) (by rw [← hrun_eq]; exact e)))
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩ rfl rfl ⟨rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩ rfl rfl ⟨rfl, rfl⟩
     (fun p hnv hnt => by
       change (updKSc (updKSc σ (specPtr vc) _) (specPtr ct) _).kheap p = σ.kheap p
       rw [updKSc_other _ (fun e => hnt ct hct e.symm), updKSc_other _ (fun e => hnv vc hvc e.symm)])
@@ -1219,7 +1219,7 @@ theorem VcpuXferStateA.set_state_running_from_vm {AR : A → HwRootA → Prop} {
       scOff := h0.scOff }
   have hIrq : IrqRelA (L.mem s') (L.ksb s') σ' := by
     have h0 : IrqRelA (L.mem s) (L.ksb s) σ' :=
-      X.j.1.irq.of_spec ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+      X.j.1.irq.of_spec ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
     exact {
       st := fun i hi => by
         rw [hksb', mem_wr_neA hal_st (hfa _ (.nslot _ (.irq i hi))) (hKs_st (irqOffA i) (by

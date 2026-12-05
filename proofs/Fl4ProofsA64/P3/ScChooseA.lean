@@ -22,7 +22,7 @@ their concrete execution order. The outgoing SC remains current. -/
 theorem switch_to_thread_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {a : A} {σ : State Unit} {AR : A → HwRootA → Prop}
     (H : YieldQueueRelA (st := st) Z m κ s σ)
-    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : VsRootOKA σ)
+    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : VsRootOKA σ) (T : ArchTieA (L := L) Z s σ)
     {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s) :
     sched.switch_to_thread st ar s a t ⦃ r => ∃ τ Q,
       fl4SwitchToThread (Z := Unit) (specPtr t) σ = ({((), τ)}, False) ∧
@@ -31,7 +31,7 @@ theorem switch_to_thread_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         {Z with Q := Q, curOf := Function.update Z.curOf m.curCore (specPtr t)} m κ r.1 τ ∧
       MFrA (st := st) Z m s r.1 σ τ ⦄ := by
   unfold sched.switch_to_thread
-  refine WP.spec_bind (P.execThread s a (L.cpu s).val σ t Z m AR J rfl ht V) ?_
+  refine WP.spec_bind (P.execThread s a (L.cpu s).val σ t Z m AR J rfl ht V T.Y0 T.K (T.R t ht) T.c0) ?_
   rintro ⟨s0, a1⟩ ⟨same, roots⟩
   change s0 = s at same
   subst s0
@@ -52,14 +52,14 @@ theorem switch_to_thread_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
 theorem switch_to_idle_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {a : A} {σ : State Unit} {AR : A → HwRootA → Prop}
     (H : YieldQueueRelA (st := st) Z m κ s σ)
-    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : IdleVtA σ)
+    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : IdleVtA σ) (T : ArchTieA (L := L) Z s σ)
     (ht : L.idleW s ∈ Z.T) (hon : L.mem s (affA (L.idleW s)) = L.cpu s) :
     sched.switch_to_idle_thread st ar s a ⦃ r =>
       P.rootWrites a r.2 (L.cpu s).val (kernelRootWritesA σ) ∧
       YieldQueueRelA (st := st) {Z with curOf := Function.update Z.curOf m.curCore σ.idleThread}
         m κ r.1 {σ with curThread := σ.idleThread} ∧
       MFrA (st := st) Z m s r.1 σ {σ with curThread := σ.idleThread} ⦄ := by
-  refine WP.spec_mono (switch_to_idle_thread_wordsA J P V) ?_
+  refine WP.spec_mono (switch_to_idle_thread_wordsA J P V T) ?_
   rintro ⟨s', a'⟩ ⟨trace, write⟩
   change s' = _ at write
   subst s'
@@ -74,7 +74,7 @@ selected-thread cursor and ordered architecture writes. -/
 theorem choose_thread_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {a : A} {σ : State Unit} {AR : A → HwRootA → Prop}
     (H : YieldQueueRelA (st := st) Z m κ s σ)
-    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : VsRootOKA σ) (I : IdleVtA σ)
+    (J : JAtZAX (L := L) AR Z s a σ m) (P : ArchSwFA st ar) (V : VsRootOKA σ) (I : IdleVtA σ) (T : ArchTieA (L := L) Z s σ)
     (ht : L.idleW s ∈ Z.T) (hon : L.mem s (affA (L.idleW s)) = L.cpu s) :
     sched.choose_thread st ar s a ⦃ r => ∃ τ Q,
       fl4ChooseThread (Z := Unit) σ = ({((), τ)}, False) ∧
@@ -86,7 +86,7 @@ theorem choose_thread_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   classical
   refine choose_thread_casesA H.sched.toSchedSRN _ ?_ ?_
   · intro empty
-    refine WP.spec_mono (switch_to_idle_refinesA H J P I ht hon) ?_
+    refine WP.spec_mono (switch_to_idle_refinesA H J P I T ht hon) ?_
     rintro r ⟨trace, rel, frame⟩
     refine ⟨_, Z.Q, ?_, ?_, rel, frame⟩
     · unfold fl4ChooseThread
@@ -94,7 +94,7 @@ theorem choose_thread_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       rfl
     · simpa only [if_pos empty] using trace
   · intro t ht hon' ne selected
-    refine WP.spec_mono (switch_to_thread_refinesA H J P V ht hon') ?_
+    refine WP.spec_mono (switch_to_thread_refinesA H J P V T ht hon') ?_
     rintro r ⟨τ, Q, abs, trace, rel, frame⟩
     have cur : τ.curThread = specPtr t := by
       have := rel.sched.sch.cur

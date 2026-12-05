@@ -562,7 +562,7 @@ theorem JStage3A.fpuRead_stepA
     omega
   exact JStage3A.of_schedWrX (symL := symL) (schedValid := sv) (vcX := vcwOff) J XO hXvs J.bufAl
     (wr.mono fun _ h => Or.inr h) (σ' := σ') ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (SSzA.of_kheap rfl) (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl⟩) hz har (fun _ _ => rfl) sys sq poolOff SR scCov ep ntfn reply
+    (SSzA.of_kheap rfl) (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩) hz har (fun _ _ => rfl) sys sq poolOff SR scCov ep ntfn reply
     bufCover J.idleNoFault mcp yr sinv sidle rv blkQ j5 j7
 
 set_option maxHeartbeats 2000000 in

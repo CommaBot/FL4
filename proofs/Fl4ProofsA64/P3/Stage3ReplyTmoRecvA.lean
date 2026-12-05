@@ -369,7 +369,7 @@ theorem JStage3A.replyTmoRecvA
   have Qf : QKeepA σ4 σf := by
     rw [eσf, ex1]
     exact (QKeepA.upd hx4 (QObjA.ofTcb (y := { x with tcbFault := some (.timeout badge.bv) }) rfl)).trans
-      (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl⟩)
+      (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩)
   have Qs : QSendA σ1 τ := MD.qs.trans (Qf.toSend.trans Q2)
   have fault5 : ∀ p, p ≠ specPtr t → ∀ x', σ1.kheap p = some (.tcb x') → ∃ y', τ.kheap p = some (.tcb y') ∧
       y'.tcbFault = x'.tcbFault := fun p hp x' hx' => by
