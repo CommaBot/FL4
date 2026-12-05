@@ -23,6 +23,7 @@ Named premises: those of `JSyscallA.setSchedParamsNullA`. New module.
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3InsP1A
 import Fl4ProofsA64.P3.Stage3TcbSchedCurA
+import Fl4ProofsA64.P3.Stage3TcbSchedMidA
 import Fl4ProofsA64.P3.Stage3KEntryRestartA
 open Aeneas Aeneas.Std Result
 
@@ -98,10 +99,8 @@ theorem JStage3A.sspTailA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4S
         (mcpStateA σ (specPtr t) yd (BitVec.ofNat 8 mcp.val)) = ({((), σ3)}, False) ∧
       Sched.BodyKeepA σ (mcpStateA σ (specPtr t) yd (BitVec.ofNat 8 mcp.val)) ∧
       DelStepA (mcpStateA σ (specPtr t) yd (BitVec.ofNat 8 mcp.val)) σ3 ∧
-      (SysL st H Z.Cs OS ia ie s3 → SymL st H Z.Cs s3 → Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 →
-        J7A st (J7R2A st ar hPl.ipa) Z H OS s3 σ3 m →
-        ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-          (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m) := by
+      ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
   have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   obtain ⟨yd, hyd, -⟩ := J.mcp t ht
   set sm := L.wr s (mcpA t) mcp with hsm
@@ -135,7 +134,24 @@ theorem JStage3A.sspTailA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4S
   have htcM : specPtr t ≠ σm.curThread := htc
   obtain ⟨s3, σ3, hsp3, hSet3, DS3, blk3, J3⟩ := Jm.prioAnyA (st := st) (ar := ar) hCs h1 hmb hmax htu hnsM sactM ht hwp
     htcM hidles
-  exact ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, BodyKeepA.ofTcbUpd (y' := { yd with tcbMcpriority := BitVec.ofNat 8 mcp.val }) hyd rfl, DS3, J3⟩
+  -- the P1 facts after `set_priority`, so the record there
+  have hnaM : ∀ y ∈ H.tcbs, L.actionW sm ≠ y := fun y hy e => by
+    have hyT : y ∈ Z.T := by rw [← J.tcbs]; exact hy
+    have h01 := tcb_ne01Sc (Jm.sr.core.tcbs y hyT)
+    refine hnsM (specPtr y) ?_
+    rw [Jm.sr.sch.act, e]
+    unfold actOfA
+    rw [if_neg h01.1, if_neg h01.2]
+  have hcurM : t ≠ L.mem sm (L.nodeAt sm (L.cpu sm) layout.node.CUR_THREAD) := fun e => htcM (by
+    rw [show L.mem sm (L.nodeAt sm (L.cpu sm) layout.node.CUR_THREAD) = L.curW sm from rfl] at e
+    rw [e, ← Jm.sr.sch.curThread])
+  have hdm := setPriority_dm0A (p := 0#u64) t prio (BXI.blk Jm.sys.ent.bxi) htT h0 Jm.sys.sysl.vr Jm.symL hwp hcurM hnaM
+  rw [hsp3, WP.spec_ok] at hdm
+  obtain ⟨blk3m, d3⟩ := hdm
+  obtain ⟨sysl3, symL3, user3, -, j73⟩ := Jm.p1StepSusA hA hPl
+    ((SspW.ofD (Vc := Z.V) d3.toDMD.w).mono fun _ h => Or.inl h) d3.toDMD (fun k hk => by rw [h0] at hk; cases hk) blk3m
+  obtain ⟨Q3, R3, J3m⟩ := J3 sysl3 symL3 user3 (j73 σ3 m)
+  exact ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, BodyKeepA.ofTcbUpd (y' := { yd with tcbMcpriority := BitVec.ofNat 8 mcp.val }) hyd rfl, DS3, Q3, R3, J3m⟩
 
 
 theorem sactKeepA {σd σ2 : Fl4SpecA64.State Unit} (S0 : SActA σd) (hns : ∀ u, σd.schedulerAction ≠ .switchThread u)
@@ -551,18 +567,12 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
   · have htcS : specPtr t ≠ σ.curThread := fun e => hcur (specPtr_inj (e.trans J.sr.sch.curThread))
     have htc2 : specPtr t ≠ σ2.curThread := by rw [hbk.cur, hcurd]; exact htcS
     have hns2 : ∀ u, σ2.schedulerAction ≠ .switchThread u := fun u h => hnsd u (hbk.act ▸ h)
-    obtain ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, Bkm, DS3, J3⟩ := J2.sspTailA hA hPl hCs h1 hmb hmax htu hns2 sact2
-      ht (hw mcp hle1) (hw prio hle2) htc2 hidles
+    obtain ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, Bkm, DS3, Q3, R3, J3'⟩ := J2.sspTailA hA hPl hCs h1 hmb hmax htu
+      hns2 sact2 ht (hw mcp hle1) (hw prio hle2) htc2 hidles
     have hdecOk : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Ok (), s3, ad) := by
       rw [hdecBase]
       exact tcbSetSchedParams_effectsA false hInst hMcp hsp3
-    obtain ⟨-, -, sysl, symL, -, userOK, j7⟩ := J.decodeFinA hA hM hPl hfm hslot hcov
-      (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
-      (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
-        DecArmS1aC, capFam])
-      (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdecOk σ3 m
-    obtain ⟨Q3, R3, J3'⟩ := J3 sysl symL userOK j7
     have B2 := BodyOKA.stepA (BodyOKA.stepA (BodyOKA.stepA Binv (delStep_ofKeepA hbk wk.off wk.ctSc))
       (delStep_ofKeepA Bkm (CtOffA.keep rfl (Or.inl rfl)) (CtScKA.ofUpd rfl (fun _ _ c => absurd c.symm htc2)))) DS3
     refine ⟨.Ok (), s3, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ3, hx', rfl, hset', Gi, Q3, R3, hw', Ac', Bf',
