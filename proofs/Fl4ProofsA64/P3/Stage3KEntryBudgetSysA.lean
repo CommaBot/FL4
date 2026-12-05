@@ -96,7 +96,7 @@ theorem JSyscallA.budgetOkSysA
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
     (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
-    (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    (hCharge : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) → fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
@@ -111,10 +111,11 @@ theorem JSyscallA.budgetOkSysA
       (r.1 = true → JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar nA)) r.2.1 r.2.2 τ m ∧ CounterStepA τ) ⦄ := by
   unfold syscall.budget_ok
-  refine WP.spec_bind (J.toJStage3A.timestampA J.sact J.noSwitch hvp P hClock hnd J.validTime C J.curInv
-    J.offReady J.actIdle hNow hAr) ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, sa1, -, V1, CI1, R1, Act1, Cl1, Ent1⟩
-  simp only [uncurry_apply_pair]
+  obtain ⟨⟨s1, a1⟩, hu, σ1, e1, J1, sa1, -, V1, CI1, R1, Act1, Cl1, Ent1⟩ :=
+    spec_existsA (J.toJStage3A.timestampA J.sact J.noSwitch hvp P hClock hnd J.validTime C J.curInv
+      J.offReady J.actIdle hNow hAr)
+  rw [hu, bind_ok]
+  try simp only [uncurry_apply_pair]
   obtain ⟨b, dec, spec, off⟩ := spec_existsA
     (entryBudgetDecisionA J1.sr.toSchedSRN CI1 J1.sinv.mc a1 (hmb a1))
   have lift' : ∀ (r : Bool) (τ : State Unit), fl4CheckBudgetRestart (Z := Unit) σ1 = ({(r, τ)}, False) →
@@ -123,7 +124,7 @@ theorem JSyscallA.budgetOkSysA
     rw [nd_bind_oneSc e1]
     exact h
   cases b
-  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 (Ent1 J.chargeEntryA) V1 CI1 R1 Act1 Cl1 spec) ?_
+  · refine WP.spec_mono (hCharge s1 a1 σ1 hu e1 J1 (Ent1 J.chargeEntryA) V1 CI1 R1 Act1 Cl1 spec) ?_
     rintro r ⟨τ, h, Q⟩
     refine ⟨τ, lift' _ _ h, Q, fun hr => ?_⟩
     have := fl4CheckBudgetRestart_falseA spec (r := (r.1, τ)) (by rw [h]; exact Set.mem_singleton _)
@@ -180,7 +181,7 @@ theorem JSyscallA.budgetOkTrueA
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
     (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
-    (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+    (hCharge : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) → fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
       ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →

@@ -75,7 +75,13 @@ structure VcpuExitInA (st : machine.Store S) [L : LawfulStore st] (ar : machine.
   hAK : VcpuArchKeepsA ar AR
   hVR : VcpuVmRootA st ar AR
   hMin : fl4MinBudget = MIN_BUDGET
-  hScPost : ∀ (s2 : S) (a2 : A) (hw2 : HwRootA) (σ2 : State Unit),
+  /-- [J] the budget facts after the exit's `complete_run`, guarded by the run: the FL4 `complete_run` that produced
+  `(s2, a2)` and the spec time-stamp and `DrA` steps from the entry state `σ`. -/
+  hScPost : ∀ (sp : S) (ap : A) (ct stop w1 w2 w3 : U64) (s2 : S) (a2 : A) (hw2 : HwRootA)
+      (σ1 σa σ2 : State Unit) (ss : RunStop),
+    vcpu.complete_run st ar sp ap ct stop w1 w2 w3 = ok (s2, a2) →
+    updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) →
+    fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ2)}, False) → DrA σ1 σ2 →
     JStage3A st AR { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s2 a2 σ2 m →
     ScStateRelA st Z.C m s2 σ2 ∧
@@ -162,10 +168,13 @@ theorem exitRelA {nA : U64} {hw' : HwRootA} {s' : S} {a' : A}
     (I : VcpuExitInA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ) (hCs : Z.Cs = Cs)
     (hts : updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False)) (K : DrA σ1 σ')
     (J' : JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-      (J5A st) (J7A st (J7R2A st ar nA)) s' a' σ' m) :
+      (J5A st) (J7A st (J7R2A st ar nA)) s' a' σ' m)
+    (sp : S) (ap : A) (ct stop w1 w2 w3 : U64) (σa : State Unit) (ss : RunStop)
+    (hcr : vcpu.complete_run st ar sp ap ct stop w1 w2 w3 = ok (s', a'))
+    (hsr : fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ')}, False)) :
     A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' σ' m := by
   obtain ⟨V1, CI1, R1, hkh, hcur, hcsc, hact⟩ := tsFactsA J I hts
-  obtain ⟨-, hsc, -, hsuf⟩ := I.hScPost s' a' hw' σ' J'
+  obtain ⟨-, hsc, -, hsuf⟩ := I.hScPost sp ap ct stop w1 w2 w3 s' a' hw' σ1 σa σ' ss hcr hts hsr K J'
   exact ⟨{ Z with hw := hw' }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J',
     Sched.BodyOKA.ofExitA J I.en I.hNoSw V1 CI1 R1 hkh hcur hcsc hact K I.hMin hsc hsuf⟩
 
@@ -188,10 +197,10 @@ theorem kBody_runExitA (hPl : ArchPlat ar)
   have hE := CurEntryGA.of_cur I.en.curInv I.en.offReady J.sr.inv
   refine WP.spec_mono (JStage3A.vcpuRunExitA hPl J I.hNoSw I.hNow I.hNowAR I.hClock I.hClVm I.hClFlushState I.hClFr
     I.hnd I.hVMT I.hCS I.hNowEq hE I.hP I.hAK I.hVR I.hScPost hstop hne w1 w2 w3) ?_
-  rintro ⟨s', a'⟩ ⟨hw', σ', σ1, hspec, hts, K, J'⟩
+  rintro ⟨s', a'⟩ ⟨hw', σ', σ1, hspec, hts, K, J', sp, ap, ct, σa, ss, hcr, hsr⟩
   have hm : ((), σ') ∈ (fl4HandleVcpuRunExit (Z := Unit) ⟨stopSpec, w1.bv, w2.bv, w3.bv⟩ σ).1 := by
     rw [hspec]; exact Set.mem_singleton _
-  exact ⟨σ', hm, exitRelA J I hCs hts K J'⟩
+  exact ⟨σ', hm, exitRelA J I hCs hts K J' sp ap ct stop w1 w2 w3 σa ss hcr hsr⟩
 
 /-- **`hbody` of `kernelEntry_recGA` for `runVppi`** (module docstring). -/
 theorem kBody_runVppiA (hPl : ArchPlat ar)
@@ -205,10 +214,10 @@ theorem kBody_runVppiA (hPl : ArchPlat ar)
   have hE := CurEntryGA.of_cur I.en.curInv I.en.offReady J.sr.inv
   refine WP.spec_mono (JStage3A.vcpuRunVppiA hPl J I.hNoSw I.hNow I.hNowAR I.hClock hClMask I.hClVm I.hClFlushState
     I.hClFr I.hnd I.hVMT I.hCS I.hNowEq hE I.hP I.hAK I.hVR I.hScPost irq) ?_
-  rintro ⟨s', a'⟩ ⟨hw', σ', σ1, hspec, hts, K, J'⟩
+  rintro ⟨s', a'⟩ ⟨hw', σ', σ1, hspec, hts, K, J', sp, ap, ct, σa, ss, hcr, hsr⟩
   have hm : ((), σ') ∈ (fl4HandleVcpuRunExit (Z := Unit) ⟨.vppi, irq.bv, 0, 0⟩ σ).1 := by
     rw [hspec]; exact Set.mem_singleton _
-  exact ⟨σ', hm, exitRelA J I hCs hts K J'⟩
+  exact ⟨σ', hm, exitRelA J I hCs hts K J' sp ap ct _ _ _ _ σa ss hcr hsr⟩
 
 /-- **The `runExit` entry at the unified top** (module docstring): `kernelEntry_recGA` with `hbody` from
 `kBody_runExitA`; `hGap` and `hNat` (the ratified [S4] `hNative`) are the top's. -/

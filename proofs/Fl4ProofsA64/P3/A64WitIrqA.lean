@@ -280,8 +280,7 @@ theorem wit_bodyNoVmI (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : 
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hms''
   have hres := wit_hres (by decide : wIrq.val < 5376)
   have vm := fl4HandleInterrupt_vm hres.1 hres.2
-  have h7 : ((), τ) ∈ (fl4HandleInterrupt (Z := Unit) (BitVec.ofNat 13 wIrq.val) _).1 := h6
-  exact (show NoVmA _ from fun p y hy v => nv1 p y hy v).of_vm (vm _ ((), τ) h7)
+  exact (show NoVmA _ from fun p y hy v => nv1 p y hy v).of_vm (vm _ ((), τ) h6)
 
 section
 variable {S : Type} {A : Type}
@@ -446,7 +445,8 @@ theorem wit_top_irq (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : Op
         exact wit_orc hL eX
       arch := Wit2.witArchSwOf
       PF := Wit2.ar1_finPlat O
-      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) (witS r wNow mt sl uw) a (witISA mt sl uw)
+      hGap := Wit2.wit2b_hGapA (st := bst) (AR' := fun _ _ => True) (m := w1MA IB 1) O Wit2.witArchSwOf (wit_hCs O)
+        (witS r wNow mt sl uw) a (witISA mt sl uw)
         (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false))
       hNat := hNat_of_noVmA fun _ _ _ _ op _ => wit_bodyNoVmI hL O hsl hr a ha op }
   exact ⟨Hy, Hy.concl⟩

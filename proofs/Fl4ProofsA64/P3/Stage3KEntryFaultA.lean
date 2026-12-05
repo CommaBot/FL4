@@ -231,7 +231,7 @@ private theorem faultBudgetA (hPl : ArchPlat ar)
     syscall.budget_ok st ar s a ⦃ r => ∃ τ, fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧
       FaultEndA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m r.2.1 r.2.2 τ ⦄ :=
   WP.spec_mono (I.J.budgetOkSysA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-    (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf)) fun r h => by
+    (fun s1 a1 σ1 hu e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 hu e J1 En V CI R Act Cl suf)) fun r h => by
     obtain ⟨τ, e, Q, hs⟩ := h
     refine ⟨τ, e, ⟨stack, Q⟩, ?_⟩
     obtain ⟨b, s1, a1⟩ := r
@@ -259,7 +259,7 @@ theorem userException_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numbe
   userExceptionEntry_refinesA number code limit view (faultBudgetA hPl I hCharge)
     (fun s' a' τ eq bspec _ => by
       have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
+        (fun s1 a1 σ1 hu e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 hu e J1 En V CI R Act Cl suf) eq bspec |>.1
       exact WP.spec_mono (JS.deliverFaultA hPl Env (usrFault_userA (L.curW s') number code) (fun _ _ => trivial) (hcase s' a' τ JS))
         fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, B.1⟩)
     (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
@@ -284,7 +284,7 @@ theorem vmFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (addr esr : 
   vmFaultEntry_refinesA addr esr limit view (faultBudgetA hPl I hCharge)
     (fun s' a' τ eq bspec _ => by
       have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
+        (fun s1 a1 σ1 hu e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 hu e J1 En V CI R Act Cl suf) eq bspec |>.1
       exact WP.spec_mono (JS.deliverFaultA hPl Env (usrFault_vmA (L.curW s') addr esr) (fun _ _ => trivial) (hcase s' a' τ JS))
         fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, B.1⟩)
     (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
@@ -314,7 +314,7 @@ theorem unknownSyscall_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (numb
   unknownSyscallFault_refinesA number limit view (faultBudgetA hPl I hCharge)
     (fun s' a' τ eq bspec _ => by
       have JS := I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-        (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 e J1 En V CI R Act Cl suf) eq bspec |>.1
+        (fun s1 a1 σ1 hu e J1 En V CI R Act Cl suf => hCharge s1 a1 σ1 hu e J1 En V CI R Act Cl suf) eq bspec |>.1
       refine WP.spec_mono (JS.deliverFaultA hPl Env (usrFault_unkA (L.curW s') number) (fun rbo x => Or.inr ?_)
         (hcase s' a' τ JS)) fun _ ⟨υ, mem, h, B⟩ => ⟨υ, mem, h, B.1⟩
       rw [faultWords_tflA JS.sr.core.tcbs JS.sr.curT]
