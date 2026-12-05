@@ -63,7 +63,7 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
     (hc : PtClosedA th S1 T2 mem mem') :
     VsUniqA th Pp' S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw' h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right
+    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
       (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
     have hw0 := S2EntryA.of_grow hxal hmE hR1 hw'
     have hf : mem' w = mem w := hmE w (hw0.foot hxal)
@@ -77,7 +77,7 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
         (Nat.lt_of_lt_of_le (walkIdx_lt va sh' _ (Nat.succ_pos _) (Nat.le_trans s2Top1k (by norm_num))) s2Top1k)
     · exact .s2pt t' _ ht' (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right
+    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
       (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
     have path0 := VsPathA.of_grow hmT hA1 hpath
     have hf : mem' (peAF t i) = mem (peAF t i) := hmT t i htab hi
@@ -97,7 +97,7 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
       · exact hS1f _ _ (Or.inr ⟨untagA raw, hy2, rfl⟩)
       · exact hS1f _ _ h
   out y hy ptr asid va hcap := by
-    rcases hc y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
+    rcases hc.pt y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
     · exact U.out yc hyc ptr asid va hcap0
     · exact hu.elim (fun h => h.2) (fun h => h.2)
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
@@ -115,6 +115,11 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
     exact U.inj1 tag tag' sh sh' t t' i i' (VsPathA.of_grow hmT hA1 p1) tb1 h12 hi v1
       (VsPathA.of_grow hmT hA1 p2) tb2 h12' hi' v2 hd hS
   rootInj1 a1 a2 raw h1 h2 := U.rootInj1 a1 a2 raw (hA1 _ _ h1) (hA1 _ _ h2)
+  rootOnce := U.rootOnce.step hc.root (fun r hI => by
+    rcases hI with ⟨a, raw, h1, e⟩ | ⟨a, h1⟩
+    · exact Or.inl ⟨a, raw, hA1 _ _ h1, e⟩
+    · exact Or.inr ⟨a, hR2 _ _ h1⟩)
+  ptOnce := U.ptOnce.step hc.ptu
 
 end grow
 

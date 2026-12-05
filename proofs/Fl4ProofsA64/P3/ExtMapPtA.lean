@@ -19,6 +19,7 @@ Named premises: `ArchKeepsA` [P], `S2IpaE` [P] (standing). No new named premise.
 import Fl4ProofsA64.P3.ExtMapFrA
 import Fl4ProofsA64.P3.VsHiMapVsuA
 import Fl4ProofsA64.P3.VsWalkHiA
+import Fl4ProofsA64.P3.VsS2ArmVsuA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -575,7 +576,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
     (ptr asid0 va0 : U64) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr false asid0 va0)
     (hPC : PtCapInA Z (L.mem s))
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr) (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y)
-    (root asid1 ipa : U64) (hrX : root ∈ Z.X) (hactR : ActiveS2RootA Z.Pp Z.X σ root)
+    (root asid1 ipa : U64) (hrX : root ∈ Z.X) (hrootA : S2RootOfAsidA Z.Pp Z.X σ asid1 root)
     (ha1 : asid1 ≠ 0#u64) (ha16 : asid1.val < 2 ^ 16)
     {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
     (hD : D = (NonDetE.liftME Fl4ArchInvocation.extVSpace (do
@@ -588,6 +589,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
     ept.map_table st ar s a root asid1 ipa ptr (cslotAddrA cte) ⦃ res =>
       VsTopPostA (L := L) AR Z OS m σ D s a res ⦄ := by
   obtain ⟨nIpa, hnIpa, hnvIpa⟩ := hIpa
+  have hactR : ActiveS2RootA Z.Pp Z.X σ root := hrootA.active
   unfold ept.map_table
   rw [hnIpa, bind_ok, s2LimitEq_pt hnvIpa, bind_ok]
   -- Range check: ipa > s2IpaLimit
@@ -608,6 +610,8 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
   -- Lookup slot
   let pos := extLookupSlot σ s2Geom (specPtr root) ipa.bv
   obtain ⟨lu, hlu, hlsh, hslR⟩ := spec_ex_fd (ept_lookup_slot_mapA E.j.1.ext hrX hactR hnvIpa ipa)
+  have hwk := lookup_walk_s2A E.j.1.ext hrX hactR hnvIpa ipa
+  rw [hlu, WP.spec_ok] at hwk
   have hsl : SlotRelE (G2E Z.T2 Z.Sh2) (TopS2E Z.X) lu.slot pos.slot pos.shift :=
     hslR.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E)
   rw [hlu, bind_ok]
@@ -831,6 +835,16 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
       · subst hp; obtain ⟨_, h, -⟩ := hobj _ e (Or.inr (Or.inr ⟨l1, rfl⟩)); cases h
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
     -- Construct JAtZAX at Z' directly from J2's components
+    have hVU := by
+      have hsubOS : ∀ y, IsSlotA Z.th y → y ∈ OS := by
+        obtain ⟨⟨Rp, Nt, extra', sp, P⟩, Y', hrun, hcur, hvs, hvc, hsub⟩ := RS; exact hsub
+      have hfr := restart_memkeepA (OS := OS) E.sq.curT
+        (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
+        (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) hw2
+      have hP02 := poolKeepA_stUpd (s := s) hkx HS E.j.1.vs
+      exact s2MapVsuA (tcbs := H.tcbs) J2 hksb2 hfa2 hsubOS E.sys.ent.os hFr2 hPC (hab.isSlot E.j.1.place) hS2 hY
+        UP.nt (Nat.mod_eq_zero_of_dvd UP.al) UP.inv (fun i hi => hmem2 i hi) E.ap.vs E.ap.ext hfr hT hsl hvf hW hdTab
+        (hrootA.of_spec hP02.1 hP02.2) (hwk _ (agreeWA_baseU ipa base hbase))
     obtain ⟨J, V, X0, Y0⟩ := J2
     have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl)
     have hT' : TcbKeepA Z.T σ2 (extSlotWriteX σ2 pos.slot pte) :=
@@ -870,7 +884,8 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
               cv := fun y hy => by rw [hSame.cap (Or.inl hy)]; exact J.cv y hy
               pml := fun y hy q mp asid e => by rw [hSame.cap (Or.inl hy)] at e; exact J.pml y hy q mp asid e
               vs := hV3
-              ext := hER3 }, ?_, ?_, ?_⟩
+              ext := hER3
+              vsu := hVU }, ?_, ?_, ?_⟩
     · refine ⟨fun v hv'' => ?_, fun q x e => V.back q x (hv' q x e), fun t h => ?_,
         fun y hy q e => V.cap y hy q (by rw [← hSame.cap (Or.inl hy)]; exact e)⟩
       · obtain ⟨x, e, h2⟩ := V.obj v hv''
@@ -1647,7 +1662,7 @@ theorem pt_map_all_jA {ar : machine.Arch A}
     subst root; subst asid1
     exact s2_map_pt_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va hcap hPC UP hS2 hY
       vp vasid a0 hrootX
-      (activeS2RootA_of_vspaceForAsid E.j.1.vs hrootX (vspaceForAsid_of_checkExtRootA (by decide) hchkOk))
+      (s2RootOfAsidA_of_vspaceForAsid E.j.1.vs hrootX (vspaceForAsid_of_checkExtRootA (by decide) hchkOk))
       ha1ne hvwf.2
       (D := (NonDetE.liftME Fl4ArchInvocation.extVSpace
         (decodeS2PageTableMap (Z := Unit) cte (.pageTableCap (specPtr ptr) .normalPtT none)

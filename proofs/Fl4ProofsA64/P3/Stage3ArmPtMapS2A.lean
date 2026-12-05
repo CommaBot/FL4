@@ -278,7 +278,8 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   rw [hrt] at hroot0
   obtain ⟨-, hrootX, ha1ne, hchkOk⟩ := (WP.spec_ok _).1 hroot0
   have hvs := vspaceForAsid_of_checkExtRootA (by decide) hchkOk
-  have hactR : ActiveS2RootA Z.Pp Z.X σ vp := activeS2RootA_of_vspaceForAsid E0.j.1.vs hrootX hvs
+  have hrootA : S2RootOfAsidA Z.Pp Z.X σ vasid vp := s2RootOfAsidA_of_vspaceForAsid E0.j.1.vs hrootX hvs
+  have hactR : ActiveS2RootA Z.Pp Z.X σ vp := hrootA.active
   suffices W : ept.map_table st ar s a vp vasid vaddr ptr (cslotAddrA cte) ⦃ res =>
       res = (core.result.Result.Ok (), s3, a3) →
       ∃ (x : Fl4SpecA64.Tcb) (iv : ExtVSpaceInvocation) (σ3 : Fl4SpecA64.State Unit)
@@ -320,6 +321,8 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have hipa47 : vaddr.val < 2 ^ 47 := lt_of_le_of_lt hle hIpa47
   let pos := extLookupSlot σ s2Geom (specPtr vp) vaddr.bv
   obtain ⟨lu, hlu, hlsh, hslR⟩ := spec_ex_fd (ept_lookup_slot_mapA E0.j.1.ext hrootX hactR hnvIpa vaddr)
+  have hwk := lookup_walk_s2A E0.j.1.ext hrootX hactR hnvIpa vaddr
+  rw [hlu, WP.spec_ok] at hwk
   have hsl : SlotRelE (G2E Z.T2 Z.Sh2) (TopS2E Z.X) lu.slot pos.slot pos.shift :=
     hslR.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E)
   rw [hlu, bind_ok]
@@ -548,6 +551,14 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       · subst hp; obtain ⟨_, h, -⟩ := hobj _ e (Or.inr (Or.inr ⟨l1, rfl⟩)); cases h
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
     -- Construct JAtZAX at Z' directly from J2's components
+    have hVU := by
+      have hfr := restart_memkeepA (OS := OS) E0.sq.curT
+        (fun t ht => by have := (E0.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
+        (by rw [stA_eq]; exact field_aligned (E0.sq.tcbs _ E0.sq.curT) (by simp) (by simp)) hw2
+      have hP02 := poolKeepA_stUpd (s := s) hkx HS E0.j.1.vs
+      exact s2MapVsuA (tcbs := H.tcbs) J2 hksb2 hfa2 RS.sub E0.sys.ent.os hFr2 J.ptCapIn (hab.isSlot E0.j.1.place)
+        hS2 hY UP.nt (Nat.mod_eq_zero_of_dvd UP.al) UP.inv (fun i hi => hmem2 i hi) E0.ap.vs E0.ap.ext hfr hT hsl hvf hW
+        hdTab (hrootA.of_spec hP02.1 hP02.2) (hwk _ (agreeWA_baseU vaddr base hbase))
     obtain ⟨J, V, X0, Y0⟩ := J2
     have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl, rfl⟩)
     have hT' : TcbKeepA Z.T σ2 (extSlotWriteX σ2 pos.slot pte) :=
@@ -587,7 +598,8 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
               cv := fun y hy => by rw [hSame.cap (Or.inl hy)]; exact J.cv y hy
               pml := fun y hy q mp asid e => by rw [hSame.cap (Or.inl hy)] at e; exact J.pml y hy q mp asid e
               vs := hV3
-              ext := hER3 }, ?_, ?_, ?_⟩
+              ext := hER3
+              vsu := hVU }, ?_, ?_, ?_⟩
     · refine ⟨fun v hv'' => ?_, fun q x e => V.back q x (hv' q x e), fun t h => ?_,
         fun y hy q e => V.cap y hy q (by rw [← hSame.cap (Or.inl hy)]; exact e)⟩
       · obtain ⟨x, e, h2⟩ := V.obj v hv''

@@ -72,20 +72,28 @@ theorem s2StartE' {n : U64} (hnv : n.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) 
   rw [← htm, hmk]
   exact Nat.sub_add_cancel Nat.one_le_two_pow
 
+/-- Two addresses agree on the walk indices from shift `sh` up, for every entry count `2 ^ e` the walk can use
+(the bits stay below bit 48: the Stage-2 IPA space). -/
+def AgreeWA (va' va : U64) (sh : Nat) : Prop :=
+  ∀ k e : Nat, sh ≤ k → k + e ≤ 48 → walkIdx va' k (2 ^ e) = walkIdx va k (2 ^ e)
+
+theorem s2Geom_fit48 : ∃ e, Fl4SpecA64.s2Geom.topMask + 1 = 2 ^ e ∧ Fl4SpecA64.s2Geom.topShift + e ≤ 48 := by
+  rcases s2Geom_casesX with h | h | h <;> rw [h] <;>
+    first | exact ⟨10, by decide, by decide⟩ | exact ⟨5, by decide, by decide⟩ | exact ⟨9, by decide, by decide⟩
+
 /-- The loop invariant below the root. -/
 def LkS2WA (Pp X T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (va p : U64)
     (x : U64 × U64 × U64) : Prop :=
   ∃ t, t ∈ T2 ∧ S2ReachA Pp X T2 Sh2 mem σ t ∧ Sh2 t = x.1.val ∧ x.2.2.val ≤ 2 ∧ x.1.val = 12 + 9 * x.2.2.val ∧
     x.2.1 = peAF t (idxA va x.1) ∧
-    ∀ va' : U64, (∀ k m, x.1.val ≤ k → walkIdx va' k m = walkIdx va k m) →
+    ∀ va' : U64, AgreeWA va' va x.1.val →
       ∀ w, WalkSlotA (· ∈ T2) mem va' t x.1.val 512 w →
         WalkSlotA (· ∈ T2) mem va' p Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) w
 
 set_option maxHeartbeats 4000000 in
 theorem lookup_walk_s2A {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {p n : U64} (hp : p ∈ X)
     (hact : ActiveS2RootA Pp X σ p) (hn : n.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) (va : U64) :
-    ept.lookup_slot st s p va n ⦃ lu => ∀ va' : U64,
-      (∀ k m, lu.shift.val ≤ k → walkIdx va' k m = walkIdx va k m) →
+    ept.lookup_slot st s p va n ⦃ lu => ∀ va' : U64, AgreeWA va' va lu.shift.val →
       WalkSlotA (· ∈ T2) (L.mem s) va' p Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) lu.slot ⦄ := by
   obtain ⟨g, kk, hg, hkk, hmk, h64, hts, hrem, hmk1⟩ := s2StartE' hn
   obtain ⟨-, -, -, -, htop⟩ := s2StartE hn
@@ -102,7 +110,7 @@ theorem lookup_walk_s2A {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {p
   have hlvl := s2GeomNumE
   have loop : vspace.lookup_pt_slot_loop st s va g.top_shift (peAF p (idxME va g.top_shift kk))
       (core.num.U64.wrapping_sub g.levels 1#u64) ⦃ r => ∀ va' : U64,
-        (∀ k m, r.1.val ≤ k → walkIdx va' k m = walkIdx va k m) →
+        AgreeWA va' va r.1.val →
         WalkSlotA (· ∈ T2) (L.mem s) va' p Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) r.2 ⦄ := by
     unfold vspace.lookup_pt_slot_loop
     apply loop.spec_decr_nat (measure := fun x => x.2.2.val)
@@ -112,13 +120,15 @@ theorem lookup_walk_s2A {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {p
       rcases hx with ⟨t, ht, hre, hS, hl3, hsh, e, K⟩ | hx
       · simp only at hS hl3 hsh e K
         subst e
-        have hfin : ∀ va' : U64, (∀ k m, sh.val ≤ k → walkIdx va' k m = walkIdx va k m) →
+        have hfin : ∀ va' : U64, AgreeWA va' va sh.val →
             WalkSlotA (· ∈ T2) (L.mem s) va' p Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1)
               (peAF t (idxA va sh)) := by
           intro va' hv
           refine K va' hv _ ?_
           have := WalkSlotA.here (P := (· ∈ T2)) (mem := L.mem s) (va := va') t sh.val 512
-          rwa [hv _ _ le_rfl, ← idxA_walkIdxA] at this
+          have e : walkIdx va' sh.val 512 = walkIdx va sh.val 512 := by
+            simpa using hv sh.val 9 le_rfl (by omega)
+          rwa [e, ← idxA_walkIdxA] at this
         dsimp only
         unfold vspace.lookup_pt_slot_loop.body
         split
@@ -141,10 +151,13 @@ theorem lookup_walk_s2A {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {p
             · simp only; omega
             · simp only; rw [h9]; omega
             · intro va' hv w hw
-              simp only [h9] at hv hw
+              rw [h9] at hv
+              simp only [h9] at hw
               have hk : walkIdx va' sh.val 512 = idxA va sh := by
-                rw [hv sh.val 512 (by omega), idxA_walkIdxA]
-              refine K va' (fun k m hk' => hv k m (by omega)) w (.down t sh.val 512 w ?_ (by omega) ?_ ?_) <;> rw [hk]
+                have e : walkIdx va' sh.val 512 = walkIdx va sh.val 512 := by
+                  simpa using hv sh.val 9 (by omega) (by omega)
+                rw [e, idxA_walkIdxA]
+              refine K va' (fun k e hk' he => hv k e (by omega) he) w (.down t sh.val 512 w ?_ (by omega) ?_ ?_) <;> rw [hk]
               · exact ht3
               · exact hch
               · exact hw
@@ -158,13 +171,18 @@ theorem lookup_walk_s2A {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {p
         have hlv0 : (core.num.U64.wrapping_sub g.levels 1#u64).val = Fl4SpecA64.s2Geom.levels - 1 := hrem
         have hi0 : (idxME va g.top_shift kk).val < Fl4SpecA64.s2Geom.topMask + 1 := by
           rw [hidx0]; exact Nat.mod_lt _ (by omega)
-        have hfin0 : ∀ va' : U64, (∀ k m, g.top_shift.val ≤ k → walkIdx va' k m = walkIdx va k m) →
+        have hfin0 : ∀ va' : U64, AgreeWA va' va g.top_shift.val →
             WalkSlotA (· ∈ T2) (L.mem s) va' p Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1)
               (peAF p (idxME va g.top_shift kk)) := by
           intro va' hv
           have := WalkSlotA.here (P := (· ∈ T2)) (mem := L.mem s) (va := va') p
             Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1)
-          rwa [← hts, hv _ _ le_rfl, hts, hwi] at this
+          obtain ⟨e0, he0, hfit⟩ := s2Geom_fit48
+          have e1 : walkIdx va' Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) =
+              walkIdx va Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) := by
+            rw [he0]; exact hv Fl4SpecA64.s2Geom.topShift e0 (by omega) (by omega)
+          rw [e1, hwi] at this
+          exact this
         dsimp only
         unfold vspace.lookup_pt_slot_loop.body
         split
@@ -185,9 +203,14 @@ theorem lookup_walk_s2A {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {p
             · simp only; rcases hlvl.1 with h | h <;> rcases hlvl.2.2.2.1 with h' | h' <;> omega
             · simp only; rw [h9]; rcases hlvl.1 with h | h <;> rcases hlvl.2.2.2.1 with h' | h' <;> omega
             · intro va' hv w hw
-              simp only [h9] at hv hw
+              rw [h9] at hv
+              simp only [h9] at hw
               have hk : walkIdx va' g.top_shift.val (Fl4SpecA64.s2Geom.topMask + 1) = idxME va g.top_shift kk := by
-                rw [hv g.top_shift.val _ (by omega), hts]; exact hwi
+                obtain ⟨e0, he0, hfit⟩ := s2Geom_fit48
+                have e1 : walkIdx va' Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) =
+                    walkIdx va Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) := by
+                  rw [he0]; exact hv Fl4SpecA64.s2Geom.topShift e0 (by omega) (by omega)
+                rw [hts, e1]; exact hwi
               rw [← hts]
               refine .down p g.top_shift.val (Fl4SpecA64.s2Geom.topMask + 1) w ?_ (by omega) ?_ ?_ <;> rw [hk]
               · exact ht3

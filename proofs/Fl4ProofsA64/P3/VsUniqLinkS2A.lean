@@ -225,6 +225,17 @@ theorem VsUniqA.of_linkS2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
   rootInj1 a1 a2 raw h1 h2 :=
     U.rootInj1 a1 a2 raw (ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) hV h1)
       (ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) hV h2)
+  rootOnce y hy r h := by
+    rw [hcap y hy] at h
+    obtain ⟨hn, hu⟩ := U.rootOnce y hy r h
+    refine ⟨fun hi => hn (hi.imp (fun ⟨a, raw, h1, e⟩ => ⟨a, raw, ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) hV h1, e⟩)
+      (fun ⟨a, h1⟩ => ⟨a, S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h1⟩)), fun z hz hk => ?_⟩
+    rw [hcap z hz] at hk
+    exact hu z hz hk
+  ptOnce y hy r h z hz hk := by
+    rw [hcap y hy] at h
+    rw [hcap z hz] at hk
+    exact U.ptOnce y hy r h z hz hk
 
 end link2
 
