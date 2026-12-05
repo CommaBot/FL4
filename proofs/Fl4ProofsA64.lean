@@ -1194,6 +1194,7 @@ import Fl4ProofsA64.P3.VsMakePoolA
 import Fl4ProofsA64.P3.PtCapBootA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA
+import Fl4ProofsA64.P3.VsUniqA
 import Fl4ProofsA64.P3.ScRelA
 import Fl4ProofsA64.P3.ScSpecA
 import Fl4ProofsA64.P3.ScRefillA
