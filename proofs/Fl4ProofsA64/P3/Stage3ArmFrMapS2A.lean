@@ -259,6 +259,12 @@ theorem JStage3A.frameMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   -- the restart, the cap write and the install
   obtain ⟨x, s2, σ2, hk, hst, hset, hsc, hσ2, HSs, hksb2, -, hcpu2, -, hJ2, -⟩ :=
     restart_setcapJA E0 RS cte hab hos hEnc hca
+      (hrt := RootSetA.of_noRoot (fun r hk => by
+        obtain ⟨_, _, _, _, hc, -⟩ := hbn; rw [hc] at hk
+        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h))
+      (hpt := Or.inl (PtSetA.of_noPt (fun r hk => by
+        obtain ⟨_, _, _, _, hc, -⟩ := hbn; rw [hc] at hk
+        obtain ⟨_, _, _, h⟩ := hk; cases h)))
   have es1 := ok_inj_ff (hst.symm.trans hst1)
   subst es1
   have es2 := ok_inj_ff (hsc.symm.trans hsc1')

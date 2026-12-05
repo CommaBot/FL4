@@ -126,7 +126,7 @@ theorem s2MapVsuA {tcbs : Set U64} {T Ω Sg : Set U64} {sl ptr asid1 baseU root 
     | asid hi' hh =>
       exact hT q j hj (Or.inl hqS) (hqe ▸ atAF_asWA hh)
     | pool q' lo hq' hl =>
-      exact extFoot_ne_vsA J2.1.ext J2.1.vs.yal (Or.inl hq') (Nat.dvd_of_mod_eq_zero (J2.1.vs.pal q' hq'))
+      exact extFoot_ne_vsA J2.1.ext J2.1.vs.yal (Or.inl hq') (J2.1.vs.pal q' hq')
         hl hwF rfl
     | pt t' j' ht' hj' =>
       exact extFoot_ne_vsA J2.1.ext J2.1.vs.yal (Or.inr (Or.inl ht')) (J2.1.vs.al t' ht') hj' hwF rfl
