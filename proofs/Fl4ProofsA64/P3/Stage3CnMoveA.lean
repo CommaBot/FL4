@@ -161,8 +161,8 @@ theorem moveCap_revA (hO : OSOK T Ω Sg OS) {s : S} {src dest : U64} {nc : capab
     cdt.move_cap st s nc src dest ⦃ s' =>
       (∀ y ∈ OS, y ≠ src → y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) ∧
       Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = Fl4ProofsA64.P1.W7.R.ST.revA st s src ⦄ :=
-  WP.spec_mono (moveCap_bitA hO hsrc hd hsd hw hpP hnN) fun _ ⟨hb, hdb, -⟩ =>
-    ⟨fun y hy e1 e2 => revA_of_rvb_eqA (hb y hy e1 e2), revA_of_rvbA hdb⟩
+  WP.spec_mono (moveCap_bitA hO hsrc hd hsd hw hpP hnN)
+    (fun _ h => ⟨fun y hy e1 e2 => revA_of_rvb_eqA (h.1 y hy e1 e2), revA_of_rvbA h.2.1⟩)
 
 /-- **`move_cap` and the revocable bit**, over the tree (`moveCap_revA`). -/
 theorem moveCap_revT (hO : OSOK T Ω Sg OS) {s : S} {G : List (List U64)} {par : U64 → Option U64}
@@ -199,7 +199,8 @@ theorem CapsFromA.of_moveA {s s' : S} {src dest : U64} (hsrc : src ∈ OS) (hd :
     by_cases e2 : u = dest
     · right
       rw [e2, ed] at fu
-      exact ⟨src, hsrc, by rw [← hn.isFr]; exact fu, by rw [e2, ed, hal.base], by rw [e2, ed, hal.top], by rw [e2, hrd]⟩
+      exact ⟨src, hsrc, by rw [← hn.isFr]; exact fu, by rw [e2, ed]; exact hal.base.symm,
+        by rw [e2, ed]; exact hal.top.symm, by rw [e2]; exact hrd.symm⟩
     · right
       exact ⟨u, hu, by rw [ek u hu e1 e2]; exact fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2],
         (hr u hu e1 e2).symm⟩

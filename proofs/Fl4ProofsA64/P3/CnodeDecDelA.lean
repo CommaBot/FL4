@@ -90,7 +90,12 @@ theorem DelSiteA.restartA (h : DelSiteA st th OS s σ G.chains) (hT : TreeA st O
     · rw [hOK.capA hy]
     · rwa [hOK.capA hz] at hk
     · rw [hOK.capA hz]
-    · exact FrLamA.keepA (fun u hu => hOK.capA hu) (fun u hu => hOK.revA hu) h.fr.2.2
+    · have rv : ∀ z ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s1 z = Fl4ProofsA64.P1.W7.R.ST.revA st s z := fun z hz => by
+        unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(hOK z hz).2.2.2]
+      exact h.fr.2.2.tr (fun y hy p rt mp e asid va hcy => ⟨y, hy, p, rt, mp, e, asid, va,
+          by rw [← hOK.capA hy]; exact hcy, by rw [hOK.capA hy], by rw [hOK.capA hy]⟩)
+        (fun z hz pz => ⟨z, hz, by rw [← hOK.capA hz]; exact pz, by rw [hOK.capA hz], by rw [hOK.capA hz],
+          fun f r => ⟨by rw [hOK.capA hz]; exact f, by rw [rv z hz]; exact r⟩⟩)
   · exact h.irq.keepIrq fun y hy i => by rw [hOK.capA ((hT.lk.members y).1 hy).1]
   · intro y hy p zt n hc
     rw [hOK.capA (hsub y hy)] at hc
