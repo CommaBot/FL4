@@ -73,57 +73,9 @@ theorem wit_msgInfo : msg.msg_info bst S2 RT =
 /-- Root CNode slot 2. -/
 local notation "SL2" => (bwv (RRb + 64))
 
-/-- The extra caps: the source root, root CNode slot 2. -/
-def witExtra : Aeneas.Std.Array obj.Slot 3#usize := Array.make 3#usize [bwv (RRb + 64), 0#u64, 0#u64]
-
 theorem wit_extraCaps (U : WitUw uw) : ipc.lookup_extra_caps bst S2 RT (bwv IPb)
-    { label := 24#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } = ok (.Ok witExtra) := by
-  have ne : (bwv IPb) ≠ 0#u64 := fun e => by
-    have := congrArg UScalar.val e
-    rw [vIP] at this
-    simp at this
-  have bc : msg.BUF_CAPS = ok 122#u64 := by
-    have a : (1#u64 : U64) + 120#u64 = ok 121#u64 := by rfl
-    have b : (121#u64 : U64) + 1#u64 = ok 122#u64 := by rfl
-    have m : msg.MSG_MAX_LENGTH = 120#u64 := by simp [msg.MSG_MAX_LENGTH]
-    unfold msg.BUF_CAPS msg.BUF_USER_DATA
-    rw [m, a, bind_ok, b]
-  have g : msg.buf_get bst S2 (bwv IPb) 122#u64 = ok 2#u64 := by
-    have v : (bwv (IPb + 976)).val = IPb + 976 := bwv_val (by omega)
-    rw [bufGet (k := 122#u64) (b := bwv (IPb + 976)) (by simp) (by rw [v]; simp), U.cap0 _ v]
-  have l := wit_lookupSlot (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (cptr := 2#u64) (by simp)
-    (slot := SL2) (by rw [sl2v]; simp)
-  have b0 : ipc.lookup_extra_caps_loop.body bst S2 RT (bwv IPb) 1#u64 ipc.NO_EXTRA_CAPS 0#u64 =
-      ok (ControlFlow.cont (witExtra, 1#u64)) := by
-    unfold ipc.lookup_extra_caps_loop.body
-    rw [if_pos (by simp), if_pos (by simp), bc, bind_ok]
-    simp only [lift, bind_ok]
-    have u : ipc.NO_EXTRA_CAPS.update (UScalar.cast .Usize 0#u64) SL2 = ok witExtra := by
-      have c : UScalar.cast .Usize 0#u64 = 0#usize := by
-        apply UScalar.eq_of_val_eq; simp
-      rw [c]
-      obtain ⟨z, hz, hv⟩ := spec_ex_fd (Aeneas.Std.Array.update_spec ipc.NO_EXTRA_CAPS 0#usize SL2 (by simp))
-      rw [hz, hv]
-      refine congrArg ok ?_
-      first
-        | (apply Subtype.eq; rfl)
-        | (unfold ipc.NO_EXTRA_CAPS witExtra Aeneas.Std.Array.make Aeneas.Std.Array.set; rfl)
-        | (simp [ipc.NO_EXTRA_CAPS, witExtra, Aeneas.Std.Array.make, Aeneas.Std.Array.set]; done)
-    have q : (0#u64 : U64) + 1#u64 = ok 1#u64 := by rfl
-    rw [show core.num.U64.wrapping_add 122#u64 0#u64 = 122#u64 from rfl, g, bind_ok, l, bind_ok]
-    simp only []
-    rw [u, bind_ok, q, bind_ok]
-  have b1 : ipc.lookup_extra_caps_loop.body bst S2 RT (bwv IPb) 1#u64 witExtra 1#u64 =
-      ok (ControlFlow.done (.Ok witExtra)) := by
-    unfold ipc.lookup_extra_caps_loop.body
-    rw [if_neg (by simp)]
-  unfold ipc.lookup_extra_caps
-  rw [if_neg ne]
-  unfold ipc.lookup_extra_caps_loop
-  rw [loop.eq_def]
-  simp only [b0, bind_ok]
-  rw [loop.eq_def]
-  simp only [b1, bind_ok]
+    { label := 24#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } = ok (.Ok witExtra) :=
+  wit_extraCapsG U.cap0
 
 /-! ## The decode -/
 
