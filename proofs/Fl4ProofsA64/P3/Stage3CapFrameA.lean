@@ -390,7 +390,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl)))) J.deadExt)
     (SpecFreeA.mapA hMs HS hcdt horig J.specFree) (UtBlk39A.mapA hMs J.utBlk) ar.unmPt
     (SpecZeroFreeA.mapA hMs um J.specZero) (fun sl h => J.origLive sl (by rw [← horig]; exact h)) nul
-    (FrBaseApartA.mapA hMs J.frBase)
+    (FrBaseApartA.mapA hMs (fun u hu => revA_of_wordA (hl u hu).2) J.frBase)
     (DevFrDisjA.mapA hMs (fun p dev pg h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J.devFr)
     (FinCovA.ofWfA J.finCov HS W) (ZombieTcbNoVcpuA.mapA hMs J.zombieTcb twH J.zombieNoVcpu)
     (ZombieTcbTA.mapA hMs J.zombieTcb) ar.bufOff (UtZombieA.mapA hMs J.zombieBnd)

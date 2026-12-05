@@ -194,6 +194,11 @@ theorem DevUtOffA.mapA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hM : ∀ u ∈ 
   rw [eC, hk]
   exact ⟨fun c hcs => by rw [hnb c]; exact r.1 c hcs, r.2⟩
 
+theorem revA_of_wordA {s s' : S} {u : U64}
+    (h : L.mem s' (core.num.U64.wrapping_add u 24#u64) = L.mem s (core.num.U64.wrapping_add u 24#u64)) :
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [h]
+
 theorem FrLamA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
     (h : FrLamA st OS s) : FrLamA st OS s' :=
   h.tr (fun y hy p rt mp e asid va hc => by

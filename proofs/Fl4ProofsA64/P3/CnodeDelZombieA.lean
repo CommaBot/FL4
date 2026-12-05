@@ -210,13 +210,24 @@ theorem set_zombie_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
           by_cases e : y = x
           · rw [e, cx]; trivial
           · rw [co y hy e]; exact D.cv y hy }
-    · refine D.fr.of (fun y hy f => ?_) (fun y hy k => ?_)
+    · have hr : ∀ z ∈ OS, revA st s' z = revA st s z := fun z hz => by unfold revA; rw [(hl z hz).2]
+      have fz : isFrA (capA st s x) = false := by have := hk0.2.2; simpa using this
+      refine D.fr.of (fun y hy f => ?_) (fun y hy k => ?_) (D.fr.2.2.tr (fun y hy p rt mp e asid va hcy => ?_)
+        (fun z hz pz => ?_))
       · by_cases e : y = x
         · rw [e, cx] at f; cases f
         · rw [co y hy e] at f ⊢; exact ⟨y, hy, f, rfl, rfl⟩
       · by_cases e : y = x
         · rw [e, cx, ptrA_zombie]; exact ⟨x, hxO, hk0, hp0⟩
         · rw [co y hy e] at k ⊢; exact ⟨y, hy, k, rfl⟩
+      · have ne : y ≠ x := fun h => by rw [h, cx] at hcy; cases hcy
+        exact ⟨y, hy, p, rt, mp, e, asid, va, by rw [← co y hy ne]; exact hcy, by rw [co y hy ne], by rw [co y hy ne]⟩
+      · by_cases e : z = x
+        · subst e
+          exact ⟨z, hz, hk0.1, by rw [cx]; exact hua.base, by rw [cx]; exact hua.top,
+            fun f _ => by rw [fz] at f; cases f⟩
+        · exact ⟨z, hz, by rw [← co z hz e]; exact pz, by rw [co z hz e], by rw [co z hz e],
+            fun f r => ⟨by rw [co z hz e]; exact f, by rw [hr z hz]; exact r⟩⟩
     · refine D.irq.keepIrq fun y hy i => ?_
       by_cases e : y = x
       · rw [e, cx]
