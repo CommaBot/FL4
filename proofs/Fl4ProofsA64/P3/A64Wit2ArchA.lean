@@ -121,32 +121,69 @@ def WClock (a : WA) (ms : MachineState) : Prop := a.ms = ms
 /-- The deadline view of the model: core 0 is `dl`, every other core `dlO`. -/
 def witTm (a : WA) (c : Nat) : DeadlineViewA := if c = 0 then a.dl else a.dlO
 
-/-- **The facts about `opaque` constants the top needs** [P] (module docstring). -/
+/-- **The facts about `opaque` constants the witness world needs** [P] (module docstring). Only independent facts, one per
+constant (a value of the constant's type is a model: `P3/A64Wit2PlatA`); `hag`, `hconv`, `hlimit`, `maxP` and `v2` are
+*derived* below from the real definitions (`fl4MinBudget`, `MIN_BUDGET`, `fl4TicksToUs`, ...). `irq` is a property of
+the witness world, not of FL4's platform: the oracle never yields a kernel-visible line (it will be listed in §9). -/
 structure OpaqueWA : Prop where
   /-- one scheduling domain (`opaque kernelConfig`) -/
   nd : numDomains = 1
   /-- `maxIRQ = 5375` (`opaque kernelConfig`; `HPreEnvA.hMax`) -/
   maxIRQ : kernelConfig.maxIRQ = 5375
+  /-- GICv2 (`opaque kernelConfig`) -/
+  gic : kernelConfig.configArmGicV3 = false
   /-- `numNodes = 1` (`opaque fl4A64Platform`; [S]) -/
   nodes : fl4A64Platform.numNodes = 1
   /-- `maxTicksToUs = U64::MAX` (`opaque maxTicksToUs`) -/
   max : maxTicksToUs = core.num.U64.MAX.bv
   /-- kernel WCET 10 µs (`opaque timeConsts`; FL4's build) -/
   wcetUs : kernelWCETUs = 10
-  /-- `fl4MinBudget = MIN_BUDGET` -/
-  hag : fl4MinBudget = MIN_BUDGET
-  /-- `fl4TicksToUs = ticksToUs` -/
-  hconv : Fl4TicksToUsLegacyAgree
-  /-- `fl4MaxReleaseTime = MAX_RELEASE_TIME` -/
-  hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME
-  /-- `fl4MaxPeriodUs · 8` fits a `u64` (FL4's `max_period_us = max_us / 8`) -/
-  maxP : fl4MaxPeriodUs.toNat < 2 ^ 61
-  /-- the IRQ oracle only yields the VGIC maintenance line (a non-kernel IRQ) -/
+  /-- 1000 ticks per timer unit (`opaque timeConsts`) -/
+  tpt : ticksPerTimerUnit = 1000
+  /-- timer unit 1 (`opaque timeConsts`) -/
+  tu : timerUnit = 1
+  /-- a 10^9 Hz counter (`opaque fl4TimerFrequencyHz`) -/
+  freq : fl4TimerFrequencyHz = 1000000000
+  /-- `fl4MaxPeriodUs = MAX_PERIOD_US` (`opaque fl4MaxPeriodUs`) -/
+  period : fl4MaxPeriodUs = MAX_PERIOD_US
+  /-- the IRQ oracle only yields the VGIC maintenance line, a non-kernel IRQ (`opaque irqOracleAx`; witness world) -/
   irq : ∀ n, irqOracle n = irqVGICMaintenance
-  /-- the raw counter oracle is monotone -/
+  /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
-  /-- GICv2 -/
-  v2 : config_ARM_GIC_V3 = false
+
+theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) = t / (1000 / 1) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofNat, BitVec.toNat_udiv]
+  have h1 : t.toNat * 1000000 / 1000000000 = t.toNat / 1000 := by omega
+  have h2 : ((1000 : Word64) / 1).toNat = 1000 := rfl
+  rw [h1, h2]
+  exact Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.div_le_self _ _) t.isLt)
+
+/-- GICv2. -/
+theorem OpaqueWA.v2 (O : OpaqueWA) : config_ARM_GIC_V3 = false := O.gic
+
+/-- **`fl4MinBudget = MIN_BUDGET`**, from the real definitions. -/
+theorem OpaqueWA.hag (O : OpaqueWA) : fl4MinBudget = MIN_BUDGET := by
+  unfold fl4MinBudget MIN_BUDGET kernelWCETTicks usToTicks fl4UsToTicks
+  rw [O.wcetUs, O.tpt, O.tu, O.freq]
+  first | decide | rfl
+
+/-- **`fl4TicksToUs = ticksToUs`**, from the real definitions. -/
+theorem OpaqueWA.hconv (O : OpaqueWA) : Fl4TicksToUsLegacyAgree := by
+  intro t
+  unfold fl4TicksToUs ticksToUs
+  rw [O.tpt, O.tu, O.freq]
+  exact wConvA t
+
+/-- **`fl4MaxReleaseTime = MAX_RELEASE_TIME`**, from the real definitions. -/
+theorem OpaqueWA.hlimit (O : OpaqueWA) : fl4MaxReleaseTime = MAX_RELEASE_TIME := by
+  unfold fl4MaxReleaseTime MAX_RELEASE_TIME MAX_PERIOD usToTicks fl4UsToTicks
+  rw [O.period, O.tpt, O.tu, O.freq]
+  first | decide | rfl
+
+/-- `fl4MaxPeriodUs · 8` fits a `u64`. -/
+theorem OpaqueWA.maxP (O : OpaqueWA) : fl4MaxPeriodUs.toNat < 2 ^ 61 := by
+  rw [O.period]; first | decide | rfl
 
 /-! ## Totality and the platform facts -/
 

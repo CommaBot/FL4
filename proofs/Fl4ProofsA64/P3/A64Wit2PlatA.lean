@@ -8,11 +8,11 @@ Lean term proves or refutes a property of an `opaque` constant (any value of its
 shown is that the facts are jointly satisfiable by *values* (pattern: `Fl4Proofs/P2/WitPlat.lean`, `opaqueW_types`):
 
 * `kernelConfig`: a `KernelConfig` with one domain, `maxIRQ = 5375`, GICv2 (`kernelConfig_ex`);
-* `timeConsts`, `fl4TimerFrequencyHz`, `fl4MaxPeriodUs`: a `TimeConsts` with WCET 10 µs, 1000 ticks per µs and timer unit 1,
-  a 10^9 Hz counter and `fl4MaxPeriodUs = MAX_PERIOD_US`, for which the three arithmetic relations behind
-  `hag` (`fl4MinBudget = MIN_BUDGET`), `hconv` (`fl4TicksToUs = ticksToUs`) and `hlimit`
-  (`fl4MaxReleaseTime = MAX_RELEASE_TIME`) hold (`timer_ex`; the formulas are `fl4UsToTicks` / `fl4TicksToUs` /
-  `usToTicks` / `ticksToUs` with the constants replaced by the values, transcribed by hand);
+* `timeConsts`: a `TimeConsts` with WCET 10 µs, 1000 ticks per µs and timer unit 1 (`timer_ex`; those three are the
+  fields behind `kernelWCETUs`, `ticksPerTimerUnit`, `timerUnit`). `fl4TimerFrequencyHz`, `fl4MaxPeriodUs`,
+  `maxTicksToUs` are free `Word64`s (`free_ex`). The relations `hag`, `hconv`, `hlimit`, `maxP` are not restated here:
+  `P3/A64Wit2ArchA` proves them from the real definitions (`fl4MinBudget`, `MIN_BUDGET`, `fl4TicksToUs`, ...) and the
+  primitive facts above, so nothing is transcribed by hand;
 * the IRQ oracle: the constant function `irqVGICMaintenance` is an `IrqOracle` for that `maxIRQ` (`oracle_ex`);
 * the raw counter oracle: a monotone function exists (`counter_ex`).
 `maxTicksToUs = U64::MAX` and `numNodes = 1` constrain constants of types with no further relation to the above
@@ -50,24 +50,16 @@ def wTCA : TimeConsts :=
     init_domain_time_bound := by decide
     getCurrentTime_buffer_pos := by decide }
 
-theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) = t / (1000 / 1) := by
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_ofNat, BitVec.toNat_udiv]
-  have h1 : t.toNat * 1000000 / 1000000000 = t.toNat / 1000 := by omega
-  have h2 : ((1000 : Word64) / 1).toNat = 1000 := rfl
-  rw [h1, h2]
-  exact Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.div_le_self _ _) t.isLt)
+/-- **The three timer facts on `timeConsts`** (`kernelWCETUs`, `ticksPerTimerUnit`, `timerUnit` are the fields of the
+opaque `timeConsts`, by definition): a `TimeConsts` with those values exists. The relations `hag`, `hconv`, `hlimit`
+are *proved* from the real definitions in `P3/A64Wit2ArchA` (`OpaqueWA.hag` ...), not transcribed here. -/
+theorem timer_ex : ∃ tc : TimeConsts, tc.kernelWCETUs = 10 ∧ tc.ticksPerTimerUnit = 1000 ∧ tc.timerUnit = 1 :=
+  ⟨wTCA, rfl, rfl, rfl⟩
 
-/-- **The arithmetic behind `hag`, `hconv`, `hlimit`** at `wTCA`, a 10^9 Hz counter and `fl4MaxPeriodUs = MAX_PERIOD_US`
-(the formulas of `fl4MinBudget`, `MIN_BUDGET`, `fl4TicksToUs`, `ticksToUs`, `fl4MaxReleaseTime`, `MAX_RELEASE_TIME`). -/
-theorem timer_ex : ∃ (tc : TimeConsts) (freq maxP : Word64),
-    tc.kernelWCETUs = 10 ∧ maxP = MAX_PERIOD_US ∧ maxP.toNat < 2 ^ 61 ∧
-    2 * BitVec.ofNat 64 (min maxTime.toNat (tc.kernelWCETUs.toNat * freq.toNat / 1000000)) =
-      2 * ((tc.kernelWCETUs * tc.ticksPerTimerUnit) / tc.timerUnit) ∧
-    (∀ t : Word64, BitVec.ofNat 64 (t.toNat * 1000000 / freq.toNat) = t / (tc.ticksPerTimerUnit / tc.timerUnit)) ∧
-    maxTime - 5 * BitVec.ofNat 64 (min maxTime.toNat (maxP.toNat * freq.toNat / 1000000)) =
-      maxTime - 5 * ((MAX_PERIOD_US * tc.ticksPerTimerUnit) / tc.timerUnit) :=
-  ⟨wTCA, 1000000000, MAX_PERIOD_US, rfl, rfl, by decide, by decide, wConvA, by decide⟩
+/-- The three free constants: any `Word64` value is a model of `fl4TimerFrequencyHz = 10^9`,
+`fl4MaxPeriodUs = MAX_PERIOD_US`, `maxTicksToUs = U64::MAX`. -/
+theorem free_ex : ∃ f p m : Word64, f = 1000000000 ∧ p = MAX_PERIOD_US ∧ m = core.num.U64.MAX.bv :=
+  ⟨_, _, _, rfl, rfl, rfl⟩
 
 /-- An `IrqOracle` yielding only the VGIC maintenance line, for `maxIRQ = 5375`. -/
 theorem oracle_ex (h : kernelConfig.maxIRQ = 5375) : ∃ o : IrqOracle, ∀ n, o.oracle n = irqVGICMaintenance :=
