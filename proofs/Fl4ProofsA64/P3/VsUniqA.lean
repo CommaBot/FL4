@@ -684,18 +684,6 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
 
 end frame
 
--- SCAFFOLD-RO2 begin (RO1's sites; remove before push)
-theorem PtClosedA.of_three {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {nc : capability.Cap}
-    (hn : PtSrcA th S1 T2 mem nc)
-    (hcs : ∀ y, IsSlotA th y → capAtA mem' y = .Null ∨ capAtA mem' y = capAtA mem y ∨ capAtA mem' y = nc) :
-    PtClosedA th S1 T2 mem mem' := ⟨PtCapClosedA.of_three hn hcs, sorry⟩
-theorem PtClosedA.of_ins {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {nc : capability.Cap}
-    (hn : PtSrcA th S1 T2 mem nc)
-    (hcs : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ capAtA mem' y = nc ∨
-      ∃ p b i e, capAtA mem' y = .Untyped p b i e) :
-    PtClosedA th S1 T2 mem mem' := ⟨PtCapClosedA.of_ins hn hcs, sorry⟩
--- SCAFFOLD-RO2 end
-
 end
 
 end Fl4ProofsA64.P3

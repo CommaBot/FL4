@@ -250,13 +250,14 @@ theorem setcap_coreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
     (hua : UA c c0) (hok : CapObjOkA Z c) (hcn : c ≠ .Null) (hc0 : c0 ≠ .Null)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s2) c) :
+    (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s2) c)
+    (hrt : RootSetA (capAtA (L.mem s2) (cslotAddrA cte)) c := by root_nr) :
     ∃ s3 σ3, obj.Slot.set_cap st (cslotAddrA cte) s2 c = ok s3 ∧
       (∃ c', CapEqA c0 c' ∧ (c', σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1) ∧
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ2).1 ∧
       JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
   obtain ⟨s3, σ3, hsc, hg, hσ3, J3, T3⟩ := setcap_coreCondA E RS J2 hk hks hcpu cte hab hcap hEnc hca hua hok hcn hc0
-    hT hnul (P := True) (fun _ => hptc)
+    hT hnul (P := True) (fun _ => hptc) hrt
   exact ⟨s3, σ3, hsc, hg, hσ3, J3 trivial, T3⟩
 
 /-- **After a Stage-1 unmap** (module docstring; the Stage-1 twin of `unmap_postJA`). -/
