@@ -514,7 +514,7 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} {ac : Cap} (hca : CapRelA nc ac) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hal : UA nc (capA st s (cslotAddrA ss))) (hno : CapObjOkA Z nc)
-    (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc) :
+    (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc) (hrn : RootMvA nc (capA st s (cslotAddrA ss))) :
     cdt.move_cap st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (capMove (Z := Unit) ac ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s' a σ' m ∧
@@ -526,13 +526,24 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have F := hT.lk.lkF hO.nz
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
   have hdS : IsSlotA Z.th (cslotAddrA sd) := AbsSlotA.isSlot E.j.1.place hAd
-  refine WP.spec_mono (WP.spec_and (cap_move_refinesA s σ Z.G E.j.1.st E.j.1.cdt E.j.1.place hO hT hsub hnul
+  have hsd : cslotAddrA ss ≠ cslotAddrA sd := fun e => hsn (e ▸ hdn)
+  have hpP : L.mem s (wa (cslotAddrA ss) 16#u64) ≠ 0#u64 → L.mem s (wa (cslotAddrA ss) 16#u64) ∈ OS :=
+    fun h => inOS _ (F.pvm _ hsG h)
+  have hnN : NxA st s (cslotAddrA ss) ≠ 0#u64 → NxA st s (cslotAddrA ss) ∈ OS := fun h => inOS _ (F.nxm _ hsG h)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (cap_move_refinesA s σ Z.G E.j.1.st E.j.1.cdt E.j.1.place hO hT hsub hnul
     hAs hAd hsn hdn hdc hca hw hn hal) (moveCap_osA hO (hsub _ hsS) (hsub _ hdS)
-      (fun h => inOS _ (F.pvm _ hsG h)) (fun h => inOS _ (F.nxm _ hsG h)))) ?_
-  rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
+      (fun h => inOS _ (F.pvm _ hsG h)) (fun h => inOS _ (F.nxm _ hsG h))))
+    (cdt.move_cap.lrF (⟨fun _ hx => osw hO hx, hO.fit, hO.disj, hO.nz⟩ : OSOK _ {b | InOS OS b} ∅ OS) (LR.self s) (hsub _ hsS) (hsub _ hdS) hsd hdc hw hpP hnN)) ?_
+  rintro s' ⟨⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩, -, -, ed, es, ek⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
     (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
-    (PtClosedA.of_three hptn hcs), hT'⟩
+    ⟨PtCapClosedA.of_three hptn hcs,
+      RootClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc) (by rw [capAtA_eq (st := st)]; exact es)
+        (by rw [capAtA_eq (st := st)]; exact ed) hsS
+        (fun y hy e1 e2 => by
+          rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek y (hsub y hy) e1 e2)
+        (fun r h => by rw [capAtA_eq (st := st)]; exact hrn.1 r h)
+        (fun r h => by rw [capAtA_eq (st := st)]; exact hrn.2 r h)⟩, hT'⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact CapObjOkA.null Z
   · exact E.j.capObj hy

@@ -36,12 +36,13 @@ theorem ipcExtraCapInsertA_of_jEntA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true)
     (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
       ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
-    (hno : CapObjOkA Z nc) (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc) :
+    (hno : CapObjOkA Z nc) (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc)
+    (hrc : RootCopyA Z.th (L.mem s) nc) :
     IpcExtraCapInsertA st AR Z m a s σ ss sd nc (fun G' s' σ' =>
       TreeA st OS G'.chains G'.par s' ∧
         (CapOkA σ.interruptIrqNode sd (absCapA nc) → ∀ n, SInvXA σ m n → SInvXA σ' m n)) := by
   refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf (CapEqA.of_abs rfl) hw hn hal hk
-    hut hub hsib hno hptn) ?_
+    hut hub hsib hno hptn hrc) ?_
   rintro s' ⟨σ', hmem, hJ, hT', hS⟩
   exact ⟨σ', _, hmem, hJ, hT', hS⟩
 

@@ -409,7 +409,7 @@ theorem JSyscallA.cnodeCopy_scopeA
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     (hw : CapRt.EncWf nc)
     (hn : nc ≠ .Null)
-    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss)))
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hrd : RootDerivA nc (capA st s (cslotAddrA ss)))
     (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
@@ -998,6 +998,7 @@ structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (O
   hw : CapRt.EncWf nc
   hn : nc ≠ .Null
   hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))
+  hrd : RootDerivA nc (capA st s (cslotAddrA ss))
   hal : UA nc (capA st s (cslotAddrA ss))
   hk : SameBadgeKindA nc (capA st s (cslotAddrA ss))
   hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss))
