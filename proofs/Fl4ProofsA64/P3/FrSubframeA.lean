@@ -786,6 +786,38 @@ private theorem cap_insert_subframe_refinesA {T Ω Sg OS : Set U64} {th : TypedH
       · exact Or.inl (by rw [f1]; exact hnf hnc_fc)
       · exact Or.inl (ek y (hsub y hy) f1 f2)
 
+/-- **The footprint of `Z with G := G1` at `s1` is off the cap-write set and aligned** (`cap_insert_frame_stepA`'s
+two facts, standalone for the `JStage3A`-level loop's `hst`). -/
+theorem subframe_foot_offA
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    {s1 : S} {σ1 : Fl4SpecA64.State Unit} {G1 : MdbGhostA}
+    (hJ1 : JAtZAX (L := L) AR { Z with G := G1 } s1 a σ1 m)
+    (hks1 : L.ksb s1 = L.ksb s) (hcpu1 : L.cpu s1 = L.cpu s) :
+    (∀ b, FootNA (L := L) { Z with G := G1 } s1 b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) ∧
+      (∀ b, FootNA (L := L) { Z with G := G1 } s1 b → Aligned b) := by
+  have hfnOff : ∀ b, FootNA (L := L) { Z with G := G1 } s1 b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := by
+    intro b hb
+    have hb0 : FootNA (L := L) Z s b := by
+      have hna := nodeAt_ksb hks1
+      cases hb with
+      | node c _ hc ho => simp only [hna] at ho; exact .node c _ hc ho
+      | cur _ ho => simp only [hcpu1, hna] at ho; exact .cur _ ho
+      | cur2 _ ho => simp only [hcpu1, hna] at ho; exact .cur2 _ ho
+      | tcb y _ hy ho => exact .tcb y _ hy ho
+      | tcb2 y _ hy ho => exact .tcb2 y _ hy ho
+      | sc c hc => exact .sc c hc
+      | sc2 c hc => exact .sc2 c hc
+      | irq i hi => rw [hks1] at *; exact .irq i hi
+      | glob _ ho => rw [hks1] at ho; exact .glob _ ho
+      | vcpu v _ hv hw => exact .vcpu v _ hv hw
+      | vs _ h => rw [hks1] at h; exact .vs _ h
+      | ext _ h => exact .ext _ h
+    exact footN_offA E b hb0
+  have hal1 : ∀ b, FootNA (L := L) { Z with G := G1 } s1 b → Aligned b :=
+    FootNA.aligned hJ1.1 (fun c hc o ho => by rw [nodeAt_ksb hks1]; exact bxi_nodes E.sys.ent.bxi c hc o ho)
+      E.scAl E.ap.vcAl
+  exact ⟨hfnOff, hal1⟩
+
 /-- Single `cdt.insert` step for a 4 KiB subframe cap: preserves `JAtZAX`, `TreeA`, `CarryA`, `ksb`, `cpu`,
 `hnul`, and every slot cap off `cslotAddrA sd` (without rebuilding `JEntA`). -/
 theorem cap_insert_frame_stepA
@@ -807,6 +839,8 @@ theorem cap_insert_frame_stepA
     let anc := absCapA nc
     cdt.insert st s1 nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s2 =>
       ∃ σ2 G2,
+        G2 = insGA G1 (cslotAddrA ss) (cslotAddrA sd)
+          (insBA σ1 ss (absCapA nc) (absCapA (capA st s1 (cslotAddrA ss)))) ∧
         G2.chains = insG (cslotAddrA ss) (cslotAddrA sd) G1.chains ∧
         ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ1).1 ∧
         JAtZAX (L := L) AR { Z with G := G2 } s2 a σ2 m ∧
@@ -857,27 +891,7 @@ theorem cap_insert_frame_stepA
   refine WP.spec_mono (WP.spec_and href hwr) fun s2 ⟨⟨σ2, hm, hst2, hcdt2, hT2, hSS2, hcs2⟩, hw2, hkeep, hsd2⟩ => ?_
   have hks2 : L.ksb s2 = L.ksb s := hw2.1.trans hks1
   have hcpu2 : L.cpu s2 = L.cpu s := hw2.2.1.trans hcpu1
-  have hfnOff : ∀ b, FootNA (L := L) { Z with G := G1 } s1 b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := by
-    intro b hb
-    have hb0 : FootNA (L := L) Z s b := by
-      have hna := nodeAt_ksb hks1
-      cases hb with
-      | node c _ hc ho => simp only [hna] at ho; exact .node c _ hc ho
-      | cur _ ho => simp only [hcpu1, hna] at ho; exact .cur _ ho
-      | cur2 _ ho => simp only [hcpu1, hna] at ho; exact .cur2 _ ho
-      | tcb y _ hy ho => exact .tcb y _ hy ho
-      | tcb2 y _ hy ho => exact .tcb2 y _ hy ho
-      | sc c hc => exact .sc c hc
-      | sc2 c hc => exact .sc2 c hc
-      | irq i hi => rw [hks1] at *; exact .irq i hi
-      | glob _ ho => rw [hks1] at ho; exact .glob _ ho
-      | vcpu v _ hv hw => exact .vcpu v _ hv hw
-      | vs _ h => rw [hks1] at h; exact .vs _ h
-      | ext _ h => exact .ext _ h
-    exact footN_offA E b hb0
-  have hal1 : ∀ b, FootNA (L := L) { Z with G := G1 } s1 b → Aligned b :=
-    FootNA.aligned hJ1.1 (fun c hc o ho => by rw [nodeAt_ksb hks1]; exact bxi_nodes E.sys.ent.bxi c hc o ho)
-      E.scAl E.ap.vcAl
+  obtain ⟨hfnOff, hal1⟩ := subframe_foot_offA E hJ1 hks1 hcpu1
   set G2 := insGA G1 (cslotAddrA ss) (cslotAddrA sd)
     (insBA σ1 ss (absCapA nc) (absCapA (capA st s1 (cslotAddrA ss))))
   have hJ2 : JAtZAX (L := L) AR { Z with G := G2 } s2 a σ2 m := by
@@ -893,7 +907,7 @@ theorem cap_insert_frame_stepA
         fun h => (by cases h)⟩
     · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
         fun _ _ _ h => (by cases h), trivial⟩
-  refine ⟨σ2, G2, rfl, hm, hJ2, hT2, hks2, hcpu2, fun y hy hni => ?_, hkeep, hsd2⟩
+  refine ⟨σ2, G2, rfl, rfl, hm, hJ2, hT2, hks2, hcpu2, fun y hy hni => ?_, hkeep, hsd2⟩
   have hne : y ≠ cslotAddrA sd := fun e => hni (e ▸ hdS)
   rw [hkeep y hy hne]; exact hnul y hy hni
 
@@ -1465,7 +1479,7 @@ theorem insert_subframes_refinesA
         exact Nat.mod_eq_of_lt (by omega)
       have hstep := cap_insert_frame_stepA E hJ1 hT1 hks1 hcpu1 hsub hnul1 hAs hAd hsrc1 hdn hdc hfpC hfpAl hvm
         (k := wa offset i1) (by omega)
-      refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2⟩ => ?_
+      refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hGeq, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2⟩ => ?_
       have hinc : (i + 1#u64) ⦃ i4 => i4.val = i.val + 1 ⦄ := by step as ⟨i4, hi4⟩; omega
       obtain ⟨i4, hi4Ok, hi4Val⟩ := spec_ex_fd hinc
       rw [hi4Ok, bind_ok, WP.spec_ok]
