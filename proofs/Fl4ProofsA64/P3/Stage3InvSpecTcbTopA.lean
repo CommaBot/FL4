@@ -156,13 +156,13 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
       hvdr hAκ hκ hAf hκf hAc hκc hAv hκv hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetSpace_invSpecA hslot hcap hc hx B hlnI hlab hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hvc hvk
-      hsl hab hAκ hκ hAf hκf hAc hκc hAv hκv hsp hperf cptr
+      hsl hab hAκ hκ hAf hκf hAc hκc hAv hκv hsp (.inl ⟨rfl, hperf⟩) cptr
   | configureBufZero hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hcc hccap hwfc hencc hvc
       hvk hvdr hAκ hκ hAc hκc hAv hκv hAb hκb hba hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbConfigure_invSpecA (bsp := fun _ => some (Fl4SpecA64.dataToVref (0#u64).bv, none)) hslot hcap hc hx B hlnI
       hlab hlbl he0 he1 he2 hcd hvd hba hRoots hcc hccap hvc hvk (fun y _ => bufDecZeroA y) hsl hab hAκ hκ hAc hκc hAv hκv
-      hAb hκb hsp hperf cptr
+      hAb hκb hsp (.inl ⟨rfl, hperf⟩) cptr
   | @configureBuf baddr ptr rights asid va bits size mp ep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
       hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hcc hccap hwfc hencc hvc hvk
       hvdr hAκ hκ hAc hκc hAv hκv hAb hκb hba hbn hbal hsrcF hbits hag hdec hrr =>
@@ -173,7 +173,7 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
       (fun y hy => by
         rw [hsrcF] at hy
         exact bufDecNzA y (CapEqA.eq_abs hy.2 (fun _ _ _ h => by cases h)) hbn hbal)
-      hsl hab hAκ hκ hAc hκc hAv hκv hAb hκb hsp hperf cptr
+      hsl hab hAκ hκ hAc hκc hAv hκv hAb hκb hsp (.inl ⟨rfl, hperf⟩) cptr
 end
 
 end

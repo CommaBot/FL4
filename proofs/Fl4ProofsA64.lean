@@ -1845,6 +1845,7 @@ import Fl4ProofsA64.P3.Stage3TcbUnbindA
 import Fl4ProofsA64.P3.Stage3TcbMcpA
 import Fl4ProofsA64.P3.Stage3TcbBindA
 import Fl4ProofsA64.P3.Stage3DispTcbA
+import Fl4ProofsA64.P3.Stage3DispTcbPreA
 import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3SigWakeFootA
@@ -2184,6 +2185,8 @@ import Fl4ProofsA64.P3.Stage3LiftTcbSpaceA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbSpaceA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbCfgA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbBufDecA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPerfA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPreA
 import Fl4ProofsA64.P3.Stage3LiftTcbCfgFrontA
 import Fl4ProofsA64.P3.Stage3LiftTcbCfgA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA

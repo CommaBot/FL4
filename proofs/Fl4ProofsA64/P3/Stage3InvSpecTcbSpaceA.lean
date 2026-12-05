@@ -8,6 +8,7 @@ root) is `fl4DecodeSetSpace`'s: the invocation the arm's `Out` performs. The roo
 Named premises: those of `JSyscallA.setSpaceA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPerfA
 import Fl4ProofsA64.P3.Stage3DecErrTcbValA
 import Fl4ProofsA64.P3.Stage3PinVsA
 
@@ -97,10 +98,10 @@ theorem JSyscallA.tcbSetSpace_invSpecA
     (hAf : AbsSlotA Z.th κfs) (hκf : cslotAddrA κfs = fs)
     (hAc : AbsSlotA Z.th κcs) (hκc : cslotAddrA κcs = cs)
     (hAv : AbsSlotA Z.th κvs) (hκv : cslotAddrA κvs = vs)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs (some (absCapA (capA st s fs), κfs))
+    {σ1 : State Unit} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : TcbPerfA done σ' ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs (some (absCapA (capA st s fs), κfs))
       none (some (absCapA ccap, κcs)) (some (absCapA vcap, κvs)) none)).run σ1).1) (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   subst hccap
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   have eκ : κs = sl := cslotAddrA_inj J.j.1.place hAκ hab (hκ.trans hsl)
@@ -185,7 +186,7 @@ theorem JSyscallA.tcbSetSpace_invSpecA
     rcases hvk with ⟨p', b, s', r', g'', gr, e'⟩ | ⟨p', r', g'', b, e'⟩ | ⟨p', m', a', e'⟩ |
       ⟨p', l, m', ad, v', e'⟩ | ⟨p', m', a', e'⟩ <;> (subst e'; exact CapEqA.eq_abs hzv (fun _ _ _ e => by cases e))
   rw [ey0, eκf, ezc, eκc, ezv, eκv] at hperf
-  refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) κs (some y0) none (some (zc, y1.2))
+  refine InvSpecA.ofTcbNilD (i := .threadControlCaps (specPtr t) κs (some y0) none (some (zc, y1.2))
     (some (zv, y2.2)) none) ?_ hsp (by cases blk <;> cases call <;> cases don <;> rfl) hperf
   rw [ec]
   exact tcbDec_spaceA hl hdecS

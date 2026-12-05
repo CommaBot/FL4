@@ -67,10 +67,10 @@ theorem JSyscallA.tcbConfigure_invSpecA
     (hAc : AbsSlotA Z.th κcs) (hκc : cslotAddrA κcs = cs)
     (hAv : AbsSlotA Z.th κvs) (hκv : cslotAddrA κvs = vs)
     (hAb : AbsSlotA Z.th κbs) (hκb : cslotAddrA κbs = bs)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none
+    {σ1 : State Unit} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : TcbPerfA done σ' ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none
       (some (absCapA ccap, κcs)) (some (absCapA vcap, κvs)) (bsp κbs))).run σ1).1) (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   subst hccap
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   have eκ : κs = sl := cslotAddrA_inj J.j.1.place hAκ hab (hκ.trans hsl)
@@ -154,7 +154,7 @@ theorem JSyscallA.tcbConfigure_invSpecA
     rcases hvk with ⟨p', b, s', r', g'', gr, e'⟩ | ⟨p', r', g'', b, e'⟩ | ⟨p', m', a', e'⟩ |
       ⟨p', l, m', ad, v', e'⟩ | ⟨p', m', a', e'⟩ <;> (subst e'; exact CapEqA.eq_abs hzv (fun _ _ _ e => by cases e))
   rw [eκc, ezc, eκv, ezv, eκb] at hperf
-  refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) κs none none (some (zc, y0.2))
+  refine InvSpecA.ofTcbNilD (i := .threadControlCaps (specPtr t) κs none none (some (zc, y0.2))
     (some (zv, y1.2)) (bsp y2.2)) ?_ hsp (by cases blk <;> cases call <;> cases don <;> rfl) hperf
   rw [ec]
   exact tcbDec_cfgA hl hdecS
