@@ -7,7 +7,8 @@ by `JStage3A.of_recvDonA`. The twin of `waitActiveDonA`.
   when the current SC is not the notification's.
 * **`RecvPreA.recvBoundActiveDonA`** (any `blocking`, `can_reply = false`): the post-state is that of `specCompleteTail`.
 
-Hypotheses beyond `recvBoundActiveA`'s: `hpas`, `hne`, `hdl` (`DonLocalA`), as `waitActiveDonA`; they replace `hown`.
+Hypotheses beyond `recvBoundActiveA`'s: `hpas`, [S] `hne` (a scope selector: `ntfnSc = curSc` is reachable and belongs
+to the scope table), `hdl` (`DonLocalA`), as `waitActiveDonA`; they replace `hown`.
 [P] as `recvBoundActiveA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvWaitDonA

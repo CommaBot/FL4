@@ -2270,6 +2270,7 @@ import Fl4ProofsA64.P3.Stage3RecvBoundDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonFpA
 import Fl4ProofsA64.P3.Stage3RecvSendDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonA
+import Fl4ProofsA64.P3.Stage3RecvPassiveDonA
 import Fl4ProofsA64.P3.Stage3VcpuBridgeA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpuA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpu2A
