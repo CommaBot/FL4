@@ -536,36 +536,6 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   · exact E.j.capObj hy
   · exact hno
 
-/-! ## The revocable bit across the MDB operations (E0.5b) -/
-
-theorem revA_of_rvbA {s s' : S} {y z : U64}
-    (h : L.mem s' (wa y 24#u64) &&& RVB = (if ((L.mem s (wa z 24#u64) &&& RVB) != 0#u64) then RVB else 0#u64)) :
-    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s z := by
-  unfold Fl4ProofsA64.P1.W7.R.ST.revA
-  have h' : L.mem s' (wa y 24#u64) &&& (281474976710656#u64 : U64) =
-      (if ((L.mem s (wa z 24#u64) &&& (281474976710656#u64 : U64)) != 0#u64) then 281474976710656#u64
-        else 0#u64) := h
-  rw [h']
-  cases ((L.mem s (wa z 24#u64) &&& (281474976710656#u64 : U64)) != 0#u64) <;> rfl
-
-theorem revA_of_rvb_eqA {s s' : S} {y : U64}
-    (h : L.mem s' (wa y 24#u64) &&& RVB = L.mem s (wa y 24#u64) &&& RVB) :
-    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
-  unfold Fl4ProofsA64.P1.W7.R.ST.revA
-  have h' : L.mem s' (wa y 24#u64) &&& (281474976710656#u64 : U64) = L.mem s (wa y 24#u64) &&& 281474976710656#u64 := h
-  rw [h']
-
-/-- **`move_cap` and the revocable bit**: the others' are kept, `dest` takes `src`'s. -/
-theorem moveCap_revA (hO : OSOK T Ω Sg OS) {s : S} {src dest : U64} {nc : capability.Cap}
-    (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest) (hw : CapRt.EncWf nc)
-    (hpP : L.mem s (wa src 16#u64) ≠ 0#u64 → L.mem s (wa src 16#u64) ∈ OS)
-    (hnN : NxA st s src ≠ 0#u64 → NxA st s src ∈ OS) :
-    cdt.move_cap st s nc src dest ⦃ s' =>
-      (∀ y ∈ OS, y ≠ src → y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) ∧
-      Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = Fl4ProofsA64.P1.W7.R.ST.revA st s src ⦄ :=
-  WP.spec_mono (moveCap_bitA hO hsrc hd hsd hw hpP hnN) fun _ ⟨hb, hdb, -⟩ =>
-    ⟨fun y hy e1 e2 => revA_of_rvb_eqA (hb y hy e1 e2), revA_of_rvbA hdb⟩
-
 end
 
 end
