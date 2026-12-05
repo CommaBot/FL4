@@ -4,11 +4,12 @@ lifted arm; its premises are the arm's (`JSyscallA.<arm>`): the cap of the invok
 FL4's decode-site results (`hK` / `hT` come from the record: `ksbAligned`, `offAsE`). Generated (WS/handoff/tools/gen_t3disp.py).
 
 Pending lift (not in scope): page / VSpace flush, GetAddress, TestAndClearAccessed, the `Err` returns.
-Deferred (backlog): PT map into a high window or Stage-2, frame map Stage-2, the T2 unmap shrink, `derive_subframe`.
+Deferred (backlog): PT map into a high window or Stage-2, the T2 unmap shrink, `derive_subframe` (the Stage-2 frame map is `frameMapS2`, vsx-A).
 -/
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P3.Stage3T3ArmsA
 import Fl4ProofsA64.P3.Stage3T3ArmHiA
+import Fl4ProofsA64.P3.Stage3T3ArmS2A
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.VsArmA
 import Fl4ProofsA64.P3.Stage3T3DecEqA
@@ -425,6 +426,65 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           (.ok (.extVSpace iv), σ) ∈ D.1 ∧
           (([] : List Fl4SpecA64.Data), σ') ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1)
+  | frameMapS2
+      {x0 : U64}
+      {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
+      {dc : capability.Cap}
+      {ex : Aeneas.Std.Array obj.Slot 3#usize}
+      {s3 : S}
+      {a3 : A}
+      {callD : Bool}
+      {lenD bufD : U64}
+      {rr : capability.Rights}
+      {bB bD bF : Bool}
+      (K : ArchKeepsA ar AR)
+      (hIpa : S2IpaE ar a)
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+      (hEO : ExtTabOffA (L := L) Z m s)
+      (cte : Fl4SpecA64.CslotPtr)
+      (hab : AbsSlotA Z.th cte)
+      (hCn : ∃ pc, cte.1 = specPtr pc ∧ Z.th pc = some (.cnode cte.2.length))
+      (fp rt asid va : U64)
+      (sz : capability.FrameSize)
+      (dev mp e : Bool)
+      (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va)
+      (FP : FrPlA sz fp mp asid)
+      (hemp : e = mp)
+      (p1 asid1 va1 : U64)
+      (mp1 : Bool)
+      (h16 : asid1.val < 2 ^ 16)
+      (hx0 : x0 ∈ OS)
+      (hx0c : capA st s x0 = .Ept p1 0#u64 mp1 asid1 va1)
+      (hrt : ept.root st s (.Ept p1 0#u64 mp1 asid1 va1) 1#u64 = ok (core.result.Result.Ok (p1, asid1)))
+      (vaddr rightsMask vm attr : U64)
+      (hvmRange : vm = capability.VM_KERNEL_ONLY ∨ vm = capability.VM_READ_ONLY ∨ vm = capability.VM_READ_WRITE)
+      (hvmEq : vmRightsOfA vm = maskVmRights (vmRightsOfA rt) (dataToRights rightsMask.bv))
+      (hD : D = (NonDetE.liftME Fl4ArchInvocation.extVSpace
+      (decodeS2PageMapAt (Z := Unit) cte (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
+        (mapDataA mp asid va) (specPtr p1) (asidOfA asid1) vaddr.bv rightsMask.bv attr.bv)).run σ)
+      (d : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s dc ex)
+      (hres : ept.map_frame st ar s a p1 asid1 vaddr vm attr fp sz rt dev asid va (cslotAddrA cte) =
+        ok (core.result.Result.Ok (), s3, a3))
+      (hcov : SlotCov st OS s (cslotAddrA cte))
+      (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hx : vspace.extra ex 0#usize = ok (some x0))
+      (hlen : lenD ≥ 3#u64)
+      (h0 : msg.syscall_arg st s (L.curW s) bufD 0#u64 = ok vaddr)
+      (h1 : msg.syscall_arg st s (L.curW s) bufD 1#u64 = ok rightsMask)
+      (h2 : msg.syscall_arg st s (L.curW s) bufD 2#u64 = ok attr)
+      (hr : capability.Rights.from_word rightsMask = ok rr)
+      (hvm : capability.mask_vm_rights rt rr = ok vm)
+      (hpin : ∀ iv, (.ok (.extVSpace iv), σ) ∈ D.1 → DecPinA callD Z.th σ (cslotAddrA cte) (.invokeArchObject (.extVSpace iv))) :
+      VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMPageMap lenD (cslotAddrA cte) bB callD bD bF bufD ex
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb) (iv : ExtVSpaceInvocation),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+          (.ok (.extVSpace iv), σ) ∈ D.1 ∧
+          (([] : List Fl4SpecA64.Data), σ') ∈
+        (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1)
 
 variable {st}
 
@@ -503,6 +563,14 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     rw [show capA st s (cslotAddrA cte) = (.Frame fp sz rt dev mp false asid va) from (capAtA_eq (st := st) _ _).symm.trans hcap,
       decInv_frameA ar s a _ lenD _ fp sz rt dev mp false asid va bB callD bD bF bufD ex,
       decFrame_hiA hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c])]
+    exact hres
+
+  | @frameMapS2 x0 D dc ex s3 a3 callD lenD bufD rr bB bD bF K hIpa hnvm hTO hEO cte hab hCn fp rt asid va sz dev mp e hcap FP hemp p1 asid1 va1 mp1 h16 hx0 hx0c hrt vaddr rightsMask vm attr hvmRange hvmEq hD d hres hcov hext hSC hx hlen h0 h1 h2 hr hvm hpin =>
+    obtain ⟨x, iv, σ3, Ac', hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.frameMapS2A (J := J) (callD := callD) (hA := hA) (hM := hM) (hPl := hPl) (hIpa := hIpa) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (cte := cte) (hab := hab) (hCn := hCn) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (e := e) (hcap := hcap) (FP := FP) (hemp := hemp) (p1 := p1) (asid1 := asid1) (va1 := va1) (mp1 := mp1) (h16 := h16) (hx0 := hx0) (hx0c := hx0c) (hrt := hrt) (vaddr := vaddr) (rightsMask := rightsMask) (vm := vm) (attr := attr) (hvmRange := hvmRange) (hvmEq := hvmEq) (hD := hD) (d := d) (hres := hres) (hcov := hcov) (hext := hext) (hSC := hSC) (hx := hx) (hlen := hlen) (h0 := h0) (h1 := h1) (h2 := h2) (hr := hr) (hvm := hvm)
+    refine ⟨s3, a3, σ3, ?_, ⟨x, iv, hc0, hc1, hc2, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
+    rw [show capA st s (cslotAddrA cte) = (.Frame fp sz rt dev mp e asid va) from (capAtA_eq (st := st) _ _).symm.trans hcap,
+      decInv_frameA ar s a _ lenD _ fp sz rt dev mp e asid va bB callD bD bF bufD ex,
+      decFrame_s2A hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c]) hrt (fun hz => hemp.trans (FP.mz.2 hz))]
     exact hres
 
 /-- **Every Vs arm in scope runs and keeps the record.** -/
