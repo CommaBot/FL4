@@ -402,9 +402,10 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   let Z' : XSetsA := { Z with T2 := T2', Sh2 := Sh2' }
   let pte : PTE := .pageTablePTE (ppnFromPptr (specPtr ptr))
   obtain ⟨J2, hT2⟩ := hJ2 hTr0 hnul0 (by simp) (by rw [hco]; simp)
-    (UA.of_shapeA (by rw [hco]; rfl) fun h => by rw [hco] at h; simp [isUtA] at h)
+    (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
+    (fun _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
   have hmem2 := unm_mem_keep_pt E0.sq.curT
     (fun t ht => by have := (E0.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
     (by rw [stA_eq]; exact field_aligned (E0.sq.tcbs _ E0.sq.curT) (by simp) (by simp)) UP hw2
