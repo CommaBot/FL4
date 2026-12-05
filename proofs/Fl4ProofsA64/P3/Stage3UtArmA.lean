@@ -49,10 +49,10 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 /-- **The body-end facts at a grown view**: `NotIdleScA` reads the view's idle SCs only (`McGrowA.idleSc`). -/
-theorem BodyOKA.ofGrow {σ : State Unit} {m m' : McState} (hg : McGrowA m m') (B : BodyOKA σ m) : BodyOKA σ m' :=
-  { B with scNotIdle := fun h => by
-      obtain ⟨h1, h2⟩ := B.scNotIdle h
-      exact ⟨h1, fun c hc => by rw [hg.idleSc]; exact h2 c hc⟩ }
+theorem BodyOKA.ofGrow {σ : State Unit} {m m' : McState} (hg : McGrowA m m') (B : BodyOKA σ m) : BodyOKA σ m' := by
+  refine { B with scNotIdle := fun h => ?_ }
+  obtain ⟨h1, h2⟩ := B.scNotIdle h
+  exact ⟨h1, fun c hc => by rw [hg.idleSc]; exact h2 c hc⟩
 
 /-- **The body-end facts across `Restart` and a Retype** (module docstring). -/
 theorem BodyOKA.ofUtKeepA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
