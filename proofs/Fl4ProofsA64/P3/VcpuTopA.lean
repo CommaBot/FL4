@@ -32,7 +32,7 @@ local notation "wa" => core.num.U64.wrapping_add
 section vcpu_top
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-private theorem fl4LabelOf_vcpu_eqA :
+theorem fl4LabelOf_vcpu_eqA :
     fl4LabelOf fl4_abi.label.ARMVCPUSetTCB.bv = .spec (.archInvocationLabel .armVCPUSetTCB) ∧
     fl4LabelOf fl4_abi.label.ARMVCPUInjectIRQ.bv = .spec (.archInvocationLabel .armVCPUInjectIRQ) ∧
     fl4LabelOf fl4_abi.label.ARMVCPUReadReg.bv = .spec (.archInvocationLabel .armVCPUReadReg) ∧
@@ -77,7 +77,7 @@ private theorem liftME_throw_errA {α β E : Type} (f : α → β) (e : E) (σ :
   change ((NonDet.pure (Except.error e) >>= _) σ) = _
   rw [nd_bind_oneSc (m := NonDet.pure (Except.error e)) rfl]; rfl
 
-private theorem fl4LabelOf_other_vcpu_illegalA (lbl : U64)
+theorem fl4LabelOf_other_vcpu_illegalA (lbl : U64)
     (h60 : lbl ≠ fl4_abi.label.ARMVCPUSetTCB)
     (h61 : lbl ≠ fl4_abi.label.ARMVCPUInjectIRQ)
     (h62 : lbl ≠ fl4_abi.label.ARMVCPUReadReg)

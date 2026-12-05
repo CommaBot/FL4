@@ -4,11 +4,7 @@ P3 (aarch64, A64-P3 Lift 1b, rest part A): **`DecErrSpecPA` for the Domain cap**
 
 Named premises (**`DecErrSpecPA.domain`**):
 * [P] `hnum : numDomains = 1` (FL4's one-domain build).
-* [J] `hnd : NdOKA st s σ`: the concrete schedule words are the spec's. Discharged at the `of_groups` assembly on the
-  integration base, where the record carries the entry's domain chain (`J.domOK` / `NdOKA`).
-* [J] `hdl : σ.domainList.length = NUM_DOMAIN_SCHEDULES`. Planned discharge: a length-preserving invariant. The spec
-  writes `domainList` only in `domain_schedule_configure` (`List.set`, which keeps the length); the initial state's
-  list has two entries (`Init`).
+The concrete schedule words and the spec table's length are the record's `domOK` (`NdOKA`, field `len`); no premise.
 
 New module.
 -/
@@ -52,10 +48,11 @@ set_option maxHeartbeats 4000000 in
 /-- **`DecErrSpecPA` for the Domain cap** (module docstring). -/
 theorem DecErrSpecPA.domain {ar : machine.Arch A}
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hnum : numDomains = 1) (hnd : NdOKA (st := st) s σ)
-    (hdl : σ.domainList.length = layout.NUM_DOMAIN_SCHEDULES.val)
+    (hnum : numDomains = 1)
     {calling blocking donate : Bool} {cptr : U64} :
     DecErrSpecPA st ar Z.th s a σ calling blocking donate cptr DomCapA := by
+  have hnd : NdOKA (st := st) s σ := J.toJStage3A.domOK
+  have hdl : σ.domainList.length = layout.NUM_DOMAIN_SCHEDULES.val := hnd.len
   intro info buf r1 e x s' a' mi sl c excaps buffer args einfo _ _ _ hd _ hPc hlab _ hcr hok _ hbv gmi _ _ _ gmrs
   obtain ⟨-, argsU, hargsE, hlen, hargs⟩ := J.argsLabA einfo hbv gmi gmrs
   subst hargsE
