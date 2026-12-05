@@ -1464,7 +1464,7 @@ theorem insert_subframes_refinesA
           have : fp.val < 2 ^ 64 := fp.hBounds; omega
         exact Nat.mod_eq_of_lt (by omega)
       have hstep := cap_insert_frame_stepA E hJ1 hT1 hks1 hcpu1 hsub hnul1 hAs hAd hsrc1 hdn hdc hfpC hfpAl hvm
-        (by omega)
+        (k := wa offset i1) (by omega)
       refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2⟩ => ?_
       have hinc : (i + 1#u64) ⦃ i4 => i4.val = i.val + 1 ⦄ := by step as ⟨i4, hi4⟩; omega
       obtain ⟨i4, hi4Ok, hi4Val⟩ := spec_ex_fd hinc
@@ -1876,7 +1876,7 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageGetAddress.val = 57 by simp [fl4_abi.label.ARMPageGetAddress]]; rfl
     rw [hlab]
     exact WP.spec_mono (page_get_addr_jA E RS hvcR hTr cte fp rt asid va sz dev mp e length buf call ex args xSlot exs)
-      fun _ h => ArchTopPostA.toErrA h
+      fun _ h => ArchTopPostA.toErrA (calling := call) h
   by_cases h56 : lbl = fl4_abi.label.ARMPageTestAndClearAccessed
   · subst h56
     rw [decInv_frameA, decode_frame_testClearA]
@@ -1886,7 +1886,7 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         simp [fl4_abi.label.ARMPageTestAndClearAccessed]]; rfl
     rw [hlab]
     exact WP.spec_mono (test_clear_accessed_jA K E RS hvcR hTO hEO hTr cte hab fp rt asid va sz dev mp e hcap call args xSlot exs)
-      fun _ h => ArchTopPostA.toErrA h
+      fun _ h => ArchTopPostA.toErrA (calling := call) h
   by_cases h55 : lbl = fl4_abi.label.ARMPageDeriveSubframe
   · subst h55
     rw [decInv_frameA, decode_frame_subframeA]
@@ -1905,7 +1905,7 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     omega
   exact WP.spec_mono (decInv_frame_jA K E RS hTO hEO hK hT hIpa hTr hnul cte hab hos fp rt asid va sz dev mp e hcap
       lbl length buf block call cd fpb call ex args hlen hargs x0 hx0 xSlot exs hex hLbl hMap)
-    fun _ hr => ArchTopPostA.toErrA (ArchTopPostA.of_vsTopA hr)
+    fun _ hr => ArchTopPostA.toErrA (calling := call) (ArchTopPostA.of_vsTopA (calling := call) hr)
 
 end frame_all
 
