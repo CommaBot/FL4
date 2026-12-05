@@ -21,6 +21,7 @@ New module.
 import Fl4ProofsA64.P3.Stage3FireRecordA
 import Fl4ProofsA64.P3.Stage3SchedSchedA
 import Fl4ProofsA64.P3.Stage3ExitAtA
+import Fl4ProofsA64.P3.McGrowA
 import Fl4ProofsA64.P3.OuterEntryA
 open Aeneas Aeneas.Std Result
 

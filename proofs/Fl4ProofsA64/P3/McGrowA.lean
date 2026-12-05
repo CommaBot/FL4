@@ -12,11 +12,9 @@ relation between the views the dispatch composes across kernel entries:
 It is reflexive and transitive and says nothing about `Z.T`, so it composes across entry chains. The affinities of the
 live threads are the record's business (`SchedRelA` at `m'`), not this relation's.
 
-Named premises: none. New definitions and theorems only.
+Named premises: none. New definitions and theorems only. The Retype lemmas are in `P3/McGrowUtA`.
 -/
 import Fl4SpecA64.Ext.MultiCore
-import Fl4ProofsA64.P3.UtDropA
-import Fl4ProofsA64.P3.UtRtSchedA
 
 open Aeneas Aeneas.Std Result
 
@@ -36,24 +34,6 @@ theorem McGrowA.refl (m : McState) : McGrowA m m := ⟨rfl, rfl, rfl, fun _ h =>
 
 theorem McGrowA.trans {m1 m2 m3 : McState} (h1 : McGrowA m1 m2) (h2 : McGrowA m2 m3) : McGrowA m1 m3 :=
   ⟨h2.core.trans h1.core, h2.idle.trans h1.idle, h2.idleSc.trans h1.idleSc, fun n h => h2.wf n (h1.wf n h)⟩
-
-/-- A TCB created by Retype joins the view at affinity `0`. -/
-theorem utRtMA_growA (m : McState) (Tn : Set U64) : McGrowA m (utRtMA m Tn) := by
-  refine ⟨rfl, rfl, rfl, fun n h => ⟨h.curCore_lt, h.idleThread_inj, h.idleSc_inj, fun t c hc => ?_⟩⟩
-  change (if ∃ x ∈ Tn, specPtr x = t then some 0 else m.tcbAffinity t) = some c at hc
-  split_ifs at hc with h0
-  · have : c = 0 := (Option.some.inj hc).symm
-    subst this
-    exact lt_of_le_of_lt (Nat.zero_le _) h.curCore_lt
-  · exact h.affinity_lt t c hc
-
-/-- The reset forgets the affinities of the dropped threads. -/
-theorem dropMA_growA (D : Set ObjRef) (m : McState) : McGrowA m (dropMA D m) := by
-  refine ⟨rfl, rfl, rfl, fun n h => ⟨h.curCore_lt, h.idleThread_inj, h.idleSc_inj, fun t c hc => ?_⟩⟩
-  change (if t ∈ D then none else m.tcbAffinity t) = some c at hc
-  split_ifs at hc with h0
-  · cases hc
-  · exact h.affinity_lt t c hc
 
 end
 
