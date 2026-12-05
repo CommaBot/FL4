@@ -146,8 +146,6 @@ structure OpaqueWA : Prop where
   freq : fl4TimerFrequencyHz = 1000000000
   /-- `fl4MaxPeriodUs = MAX_PERIOD_US` (`opaque fl4MaxPeriodUs`) -/
   period : fl4MaxPeriodUs = MAX_PERIOD_US
-  /-- the IRQ oracle only yields the VGIC maintenance line, a non-kernel IRQ (`opaque irqOracleAx`; witness world) -/
-  irq : ∀ n, irqOracle n = irqVGICMaintenance
   /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
   /-- the spec's clock and the raw counter agree at a state whose last observation is the next raw sample (`opaque
