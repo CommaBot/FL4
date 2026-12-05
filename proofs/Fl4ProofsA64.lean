@@ -1435,6 +1435,11 @@ import Fl4ProofsA64.P3.CnodeDelInvA
 import Fl4ProofsA64.P3.CnodeDelHookA
 import Fl4ProofsA64.P3.CnodeDelFootA
 import Fl4ProofsA64.P3.CnodeDelStepA
+import Fl4ProofsA64.P3.Stage3ChKeepA
+import Fl4ProofsA64.P3.Stage3ChCancelA
+import Fl4ProofsA64.P3.Stage3ChReplyA
+import Fl4ProofsA64.P3.Stage3ChPrimA
+import Fl4ProofsA64.P3.Stage3DelFinChA
 import Fl4ProofsA64.P3.CnodeDelZombieA
 import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeDelRoundA
@@ -1864,6 +1869,10 @@ import Fl4ProofsA64.P3.Stage3PinVsA
 import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
+import Fl4ProofsA64.P3.Stage3SysFaultIpA
+import Fl4ProofsA64.P3.Stage3SysFrontA
+import Fl4ProofsA64.P3.Stage3SysTopA
+import Fl4ProofsA64.P3.Stage3SysSendA
 import Fl4ProofsA64.P3.Stage3BudgetFalseA
 import Fl4ProofsA64.P3.Stage3ScopeA
 import Fl4ProofsA64.P3.Stage3CnArmFactsA
@@ -2042,6 +2051,7 @@ import Fl4ProofsA64.P3.Stage3TimeoutSenderA
 import Fl4ProofsA64.P3.Stage3KEntrySendA
 import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 import Fl4ProofsA64.P3.Stage3PreemptChargeA
+import Fl4ProofsA64.P3.Stage3PreemptIrqA
 import Fl4ProofsA64.P3.Stage3AfterPreemptA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetSysA
 import Fl4ProofsA64.P3.Stage3KEntryFaultA
@@ -2271,9 +2281,12 @@ import Fl4ProofsA64.P3.Stage3RecvBoundDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonFpA
 import Fl4ProofsA64.P3.Stage3RecvSendDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonA
+import Fl4ProofsA64.P3.Stage3RecvPassiveDonA
 import Fl4ProofsA64.P3.Stage3VcpuBridgeA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpuA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpu2A
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpuRunA
 import Fl4ProofsA64.P3.Stage3VcpuExitA
 import Fl4ProofsA64.P3.Stage3SignalVmA
+import Fl4ProofsA64.P3.Stage3SigVmArmA
+import Fl4ProofsA64.P3.Stage3YieldBodyA

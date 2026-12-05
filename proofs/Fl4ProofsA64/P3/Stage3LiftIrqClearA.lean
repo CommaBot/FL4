@@ -113,12 +113,13 @@ theorem irqSlot_ntfnOrNullA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
   · exact Or.inl h
   · exact Or.inr ⟨r, bd, rs, h⟩
 
-/-- **The IRQ slot's notification has no queue member that is the current thread.** -/
-theorem irqSlot_qneA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
+/-- **The IRQ slot's notification has no queue member that is the current thread, and its waiters are blocked.** -/
+theorem irqSlot_qneBA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (D : DStateA st Z.th OS s σ G) (hi : irq.val < 5376) {ac0 : Fl4SpecA64.Cap}
     (hg : getCap (Z := Unit) (σ.interruptIrqNode (BitVec.ofNat 13 irq.val), []) σ = ({(ac0, σ)}, False)) :
-    ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ := by
+    ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ ∧
+      ∀ y q, σ.kheap r = some (.notification y) → y.ntfnObj = .waitingNtfn q → ∀ t ∈ q, NtfnBlockedA σ t := by
   intro r bd rs h
   have irqRel : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
   have place : PlaceA Z.th (L.ksb s) := J.j.1.place
@@ -139,7 +140,15 @@ theorem irqSlot_qneA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
     cases c <;> simp [absCapA] at eabs
     exact ⟨_, _, _, _, rfl, eabs.1.symm⟩
   subst er
-  exact ntfnQNe_ofRecA J.ntfn J.sact (J.ipcHeapCov.ntfn p ((J.capTy _ hxO).2.1 p b0 b1 b2 hcp))
+  have hn := J.ipcHeapCov.ntfn p ((J.capTy _ hxO).2.1 p b0 b1 b2 hcp)
+  exact ⟨ntfnQNe_ofRecA J.ntfn J.sact hn, fun y q hk hq t hm => (ntfnQueue_blockedA J.ntfn hn hk q hq).2 t hm⟩
+
+theorem irqSlot_qneA {J5 J7 : JSlotA S} {G : MdbGhostA} {irq : U64}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (D : DStateA st Z.th OS s σ G) (hi : irq.val < 5376) {ac0 : Fl4SpecA64.Cap}
+    (hg : getCap (Z := Unit) (σ.interruptIrqNode (BitVec.ofNat 13 irq.val), []) σ = ({(ac0, σ)}, False)) :
+    ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ :=
+  fun r b rs h => (irqSlot_qneBA J D hi hg r b rs h).1
 
 set_option maxHeartbeats 4000000 in
 /-- **`IRQClearIRQHandler` at a syscall entry** (module docstring). -/

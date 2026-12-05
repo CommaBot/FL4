@@ -1283,6 +1283,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
         rw [(Eq.vcLink _ hvV).2]; exact J.runBack t ht hne
       vcSnap := hsnap, vcOS := J.vcOS
       userFr := J.userFr.keepA Eq.capE (fun p dev pg h => Eq.khNe _ _ h (fun _ e => by cases e))
+      frTh := J.frTh.keepA Eq.capE fun _ _ e => e
       bfSpec := J.bfSpec, curVcpuNone := J.curVcpuNone
       ipcSorted := IpcSortedA.of_sub J.ipcSorted
         (fun t y hy => ⟨y, Eq.khBack _ _ hy (fun _ e => by cases e), rfl⟩)
@@ -1306,7 +1307,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
 theorem JStage3A.vcpuRec6A
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     VcpuRec6A st Z OS Bf s σ :=
-  ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.bfSpec⟩
+  ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.frTh, J.bfSpec⟩
 
 /-- Generic lift from `JStage3TA` + `SchedValidA` + `VcpuRec6A` back to `JStage3A` across any VCPU
 operation preserving `OS` caps (`OSKeep`), with `SysL` and `SymL` supplied by `JSyscallA.decodeFinA`
@@ -1327,7 +1328,7 @@ theorem JStage3TA.toJA_vcpuA
     (fun t ht => by rw [capE _ (J0.j5.2.1 _ (isSlot_fhA ((J0.sr.thT t).2 ht)))]; exact J0.fhOK t ht)
     (fun y hy p zt n hc => J0.zwf y hy p zt n ((capE y (J0.j5.2.1 y hy)).symm.trans hc))
     hSV' (J0.utWin.keepA capE) (J0.devWin.keepA capE)
-    R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.bfSpec
+    R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.frTh R6'.bfSpec
 
 /-- Fixed-`ksb` placement side-conditions for user frames `Ub` and TCB user registers `[256, 3328)`.
 Fixes the unsatisfiable universal `∀ ksb` quantifier in `UbFootDisjA` (`VcpuXferBaseA`) to the

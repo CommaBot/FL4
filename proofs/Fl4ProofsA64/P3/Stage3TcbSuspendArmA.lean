@@ -82,7 +82,7 @@ theorem JSyscallA.tcbSuspendA
   have JL : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa))
       s1 a σ1 m := { JT with j7 := J7A.toLA JT.j7 }
   have R6 : VcpuRec6A st Z OS Bf s1 σ1 :=
-    ⟨J1.vcSnap, J1.vcSym1, J1.vcSym2, J1.vcBack, J1.runBack, J1.vcOS, J1.sys.sysl.fo, J1.userFr, J1.bfSpec⟩
+    ⟨J1.vcSnap, J1.vcSym1, J1.vcSym2, J1.vcBack, J1.runBack, J1.vcOS, J1.sys.sysl.fo, J1.userFr, J1.frTh, J1.bfSpec⟩
   -- the target is no core's idle thread
   have hcap1 : capA st s1 slot = .Thread t := (osk0.capA hslot).trans hcap
   have hy : IsSlotA Z.th slot := by
@@ -137,7 +137,7 @@ theorem JSyscallA.tcbSuspendA
       (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := { J2 with j7 := j7 }
   exact ⟨xc, σ1, σ2, s2, a, hkc, rfl, hsp, hspecI, hdec, rfl, Q, Rl, stk',
     J3.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx2.ptCapIn symL fx2.fhOK X.zwf sv2 X.utWin X.devWin X.vcBack
-      X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec, hBody⟩
+      X.runBack X.vcSnap X.vcOS X.userFr X.frTh X.bfSpec, hBody⟩
 
 end
 

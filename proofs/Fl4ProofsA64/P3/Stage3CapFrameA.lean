@@ -407,6 +407,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
     (UtWinCapA.mapA hMs J.utWin) (DevWinCapA.mapA hMs J.devWin)
     (UserFrSpecA.mapA hMs (fun p dev pg h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)) J.userFr)
+    (FrThA.mapA hMs (fun _ _ e => e) J.frTh)
     j5 ar.j7
 
 end

@@ -228,7 +228,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
       rcases hK with rfl | rfl <;> exact tK t ht _ (by simp) (by simp))
   have J2 := JT.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
     (utWin := K6.1) (devWin := J.devWin.keepA (fun u hu => osk.capA hu)) (vcBack := K6.2.1) (runBack := K6.2.2.1) (vcSnap := K6.2.2.2.1) (vcOS := J.vcOS)
-    (userFr := K6.2.2.2.2) (bfSpec := J.bfSpec)
+    (userFr := K6.2.2.2.2) (frTh := J.frTh.keepA (fun u hu => osk.capA hu) fun _ _ e => e) (bfSpec := J.bfSpec)
     (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((osk.capA (J.j5.2.1 y hy)).symm.trans h))
     (symL := Y2)
     (fhOK := fun t ht => by

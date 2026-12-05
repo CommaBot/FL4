@@ -229,7 +229,7 @@ theorem vcpu_set_owner_stage3TA {Ub : Set U64} [J7PpA st J7] [J7FrA st J7]
      R6.vcOS,
      fun y hy p sz r mp ept asid va hc b hb => by
        rw [hw1.1]; exact R6.frOff y hy p sz r mp ept asid va (by rwa [← hcapE y hy]) b hb,
-     R6.userFr.keepA hcapE (fun _ _ _ h => h), R6.bfSpec⟩
+     R6.userFr.keepA hcapE (fun _ _ _ h => h), R6.frTh.keepA hcapE (fun _ _ e => e), R6.bfSpec⟩
   exact ⟨J1, R6_1, osk, hw1⟩
 
 private theorem set_thread_state_running_vm_ipcA {ar : machine.Arch A} {nA : U64}
@@ -1305,6 +1305,7 @@ theorem vcpu_enter_run_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64
       fun y hy p sz r mp ept asid va hc b hb => by
         rw [hw_vm_10.1]; exact R6_vm.frOff y hy p sz r mp ept asid va (by rwa [← hcapE_10 y hy]) b hb,
       R6_vm.userFr.keepA hcapE_10 (fun _ _ _ h => hHS_vm_10.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)),
+      R6_vm.frTh.keepA hcapE_10 (fun _ _ e => e),
       R6_vm.bfSpec⟩
     · have ht3664 : L.mem s10 (wa t 3664#u64) = L.mem s_vm (wa t 3664#u64) :=
         hmem10_other _ (aligned_wa (hVcP.al_t t ht) 3664#u64 (by decide))

@@ -1054,11 +1054,12 @@ theorem vcpu_read_state_to_frame_coreA
       rw [hw.1]
       intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
       exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
+    have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
     have hUserFr' : UserFrSpecA st OS s' σ' :=
       R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
     have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
       refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
-        R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+        R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
       · rw [hTcbEq u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)]
         intro hne
         have hvV := (J.vcRun.tcb u hu).resolve_left hne

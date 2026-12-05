@@ -498,11 +498,12 @@ theorem vcpu_cancel_run_stage3TA
       rw [hw.1]
       intro u hu ptr sz r mp ept asid va hc bits hbits
       exact R6.frOff u hu ptr sz r mp ept asid va ((capE u hu).symm.trans hc) bits hbits
+    have hFrTh' : FrThA st Z.th OS s2 := R6.frTh.keepA capE fun _ _ e => e
     have hUserFr' : UserFrSpecA st OS s2 σ' :=
       R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
     have hR6' : VcpuRec6A st Z OS Bf s2 σ' := by
       refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
-        R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+        R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
       · have hal3664 : Aligned (wa u 3664#u64) := al_tcb u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)
         have h3664 : L.mem s2 (wa u 3664#u64) = L.mem s (wa u 3664#u64) :=
           hmem_other _ hal3664 (hdisj_tcb_vc u hu 3664#u64 (by change 3664 < 4096; omega))

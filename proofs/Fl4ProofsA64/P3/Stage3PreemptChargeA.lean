@@ -14,6 +14,7 @@ Named premises: [J] `CurScChargeableA` (l4v `cur_sc_chargeable`'s analogue), `T`
 -/
 import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3ChKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -24,13 +25,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-/-- [J] **The current SC is chargeable** (the analogue of l4v's `cur_sc_chargeable`): the thread bound to the current
-SC is the current thread and is queued on no IPC object, or is in none of the `released_ipc_queues` classes. Must be
-discharged at the integration merge (carried through the deletion loop). -/
-def CurScChargeableA (σ : State Unit) : Prop :=
-  ∀ y n o x, σ.kheap σ.curSc = some (.schedContext y n) → y.scTcb = some o → σ.kheap o = some (.tcb x) →
-    (o = σ.curThread ∧ ipcQueuedThreadState x.tcbState = false) ∨ ¬ inClassRSc x.tcbState x.tcbFault
 
 /-- A schedulable thread is runnable, outside the release queue, and bound to an active SC. -/
 theorem schedulable_tcbExA {σ : State Unit} {t : ObjRef} {x : Tcb} (h : schedulable t σ = true)

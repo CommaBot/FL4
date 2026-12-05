@@ -113,7 +113,7 @@ def SlotKeepPA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb
 theorem slotKeep_std6A : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (Std6GA st Ag Z H OS) :=
   fun J h w HS caps zwf ms =>
     have h' := Std6GA.slotStepA J (h.ghostA _ _ _ _) w HS caps zwf (by rw [ms])
-    ⟨h'.utWin, h'.devWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
+    ⟨h'.utWin, h'.devWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.frTh, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
       h'.coresAll, h'.zwf, h'.frOff, h'.frAg⟩
 
 set_option maxHeartbeats 1000000 in

@@ -109,14 +109,20 @@ theorem archThreadGet_dlA {α : Type} (f : ArchTcb → α) (t : ObjRef) : NdDlA 
 
 /-- A TCB replaced by one with the same state. -/
 theorem dlA_updTcbA {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p = some (.tcb x))
-    (hs : x'.tcbState = x.tcbState) (hsc : x'.tcbSchedContext = x.tcbSchedContext) :
+    (hs : x'.tcbState = x.tcbState) (hsc : x'.tcbSchedContext = x.tcbSchedContext)
+    (hfl : x'.tcbFault = x.tcbFault) :
     DlA σ { σ with kheap := Function.update σ.kheap p (some (.tcb x')) } := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q z hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_, id,
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun q z hq => ?_, fun q z hq => ?_, fun q y k hq => ?_, fun q y k hq => ?_, id,
     CtScKA.ofUpd (o' := .tcb x') (p := p) rfl (fun z e _ => ⟨x, hx, Or.inl (KernelObject.tcb.inj e ▸ hsc)⟩)⟩
   · dsimp only at hq
     by_cases e : q = p
     · subst e; rw [Function.update_self] at hq
       exact ⟨x, hx, by rw [← KernelObject.tcb.inj (Option.some.inj hq)]; exact hs⟩
+    · rw [Function.update_of_ne e] at hq; exact ⟨z, hq, rfl⟩
+  · dsimp only at hq
+    by_cases e : q = p
+    · subst e; rw [Function.update_self] at hq
+      exact ⟨x, hx, by rw [← KernelObject.tcb.inj (Option.some.inj hq)]; exact hfl⟩
     · rw [Function.update_of_ne e] at hq; exact ⟨z, hq, rfl⟩
   · dsimp only at hq
     by_cases e : q = p
@@ -128,10 +134,10 @@ theorem dlA_updTcbA {σ : State Unit} {p : ObjRef} {x x' : Tcb} (hx : σ.kheap p
     · rw [Function.update_of_ne e]; exact hq
 
 theorem threadSet_dlA (f : Tcb → Tcb) (hf : ∀ x, (f x).tcbState = x.tcbState)
-    (hsc : ∀ x, (f x).tcbSchedContext = x.tcbSchedContext) (t : ObjRef) :
+    (hsc : ∀ x, (f x).tcbSchedContext = x.tcbSchedContext) (hfl : ∀ x, (f x).tcbFault = x.tcbFault) (t : ObjRef) :
     NdDlA (threadSet (Z := Unit) f t) := fun σ r hr => by
   obtain ⟨x, hx, e⟩ := threadSet_memA f t hr
-  rw [e]; exact dlA_updTcbA hx (hf x) (hsc x)
+  rw [e]; exact dlA_updTcbA hx (hf x) (hsc x) (hfl x)
 
 theorem asUser_dlA {α : Type} (t : ObjRef) (f : UserMonad α) : NdDlA (asUser (Z := Unit) t f) := by
   intro σ r hr
@@ -157,7 +163,7 @@ theorem asUser_dlA {α : Type} (t : ObjRef) (f : UserMonad α) : NdDlA (asUser (
     have hx := Sched.getTcb_kheapA hg
     have e6 : r = (a, y5.2) := hr
     rw [e6, hr5]
-    exact dlA_updTcbA hx rfl rfl
+    exact dlA_updTcbA hx rfl rfl rfl
 
 theorem setMessageInfo_dlA (t : ObjRef) (i : MessageInfo) : NdDlA (setMessageInfo (Z := Unit) t i) := by
   unfold setMessageInfo; exact asUser_dlA _ _
@@ -266,7 +272,7 @@ theorem fl4VcpuExtUpdate_dlA (vc : ObjRef) (f : ExtVcpu → ExtVcpu) : NdDlA (fl
   unfold fl4VcpuExtUpdate; vc_auto
 
 theorem setRunVcpu_dlA (t : ObjRef) (v : Option ObjRef) : NdDlA (setRunVcpu (Z := Unit) t v) := by
-  unfold setRunVcpu; exact threadSet_dlA (fun tcb => { tcb with tcbExt := { tcb.tcbExt with tcbRunVcpu := v } }) (fun _ => rfl) (fun _ => rfl) t
+  unfold setRunVcpu; exact threadSet_dlA (fun tcb => { tcb with tcbExt := { tcb.tcbExt with tcbRunVcpu := v } }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) t
 
 theorem getRunVcpu_dlA (t : ObjRef) : NdDlA (getRunVcpu (Z := Unit) t) := by
   unfold getRunVcpu; exact threadGet_dlA _ _
@@ -306,9 +312,14 @@ structure DcA (σ σ' : State Unit) : Prop where
   scf : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)
   off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
   ctSc : CtScKA σ.curThread σ σ'
+  /-- (chg) no TCB enters the `released_ipc_queues` classes or an IPC queue. -/
+  chT : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧
+    (Sched.inClassRSc x'.tcbState x'.tcbFault → Sched.inClassRSc x.tcbState x.tcbFault) ∧
+    (ipcQueuedThreadState x'.tcbState = true → ipcQueuedThreadState x.tcbState = true)
 
 theorem DlA.toDc {σ σ' : State Unit} (h : DlA σ σ') : DcA σ σ' :=
-  ⟨h.cur, h.time, h.last, h.csc, h.cons, h.rel, h.act, fun x hx => h.tcb _ x hx, h.sc, h.scf, h.off, h.ctSc⟩
+  ⟨h.cur, h.time, h.last, h.csc, h.cons, h.rel, h.act, fun x hx => h.tcb _ x hx, h.sc, h.scf, h.off, h.ctSc,
+    fun p x' hx' => (h.ch.tcb p x' hx')⟩
 
 theorem DcA.trans {a b c : State Unit} (h1 : DcA a b) (h2 : DcA b c) : DcA a c :=
   ⟨h2.cur.trans h1.cur, h2.time.trans h1.time, h2.last.trans h1.last, h2.csc.trans h1.csc, h2.cons.trans h1.cons,
@@ -318,15 +329,24 @@ theorem DcA.trans {a b c : State Unit} (h1 : DcA a b) (h2 : DcA b c) : DcA a c :
       obtain ⟨z, hz, f⟩ := h1.ct y hy
       exact ⟨z, hz, e.trans f⟩, fun p y k h => h1.sc p y k (h2.sc p y k h),
     fun p y k h => h2.scf p y k (h1.scf p y k h), CtOffA.trans h1.cur h1.off h2.off,
-    h1.ctSc.trans (h1.cur ▸ h2.ctSc)⟩
+    h1.ctSc.trans (h1.cur ▸ h2.ctSc), fun p x hx => by
+      obtain ⟨y, hy, c2, q2⟩ := h2.chT p x hx
+      obtain ⟨z, hz, c1, q1⟩ := h1.chT p y hy
+      exact ⟨z, hz, fun h => c1 (c2 h), fun h => q1 (q2 h)⟩⟩
+
+/-- (chg) A `DcA` step keeps the current SC chargeable. -/
+theorem DcA.ch {σ σ' : State Unit} (h : DcA σ σ') : ChKA σ σ' :=
+  ⟨h.cur, h.csc, h.chT, fun y' n o hy ho => Or.inl ⟨y', n, h.sc _ _ _ hy, ho⟩⟩
 
 /-- A `DcA` step is a `DelStepA` step. -/
-theorem DcA.step {σ σ' : State Unit} (h : DcA σ σ') : DelStepA σ σ' :=
-  ⟨h.cur, h.time, h.last, h.csc, h.cons, fun _ ht => h.rel ▸ ht,
-    fun y' k hy => ⟨y', h.sc _ _ _ hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl h.act, fun _ x hx => h.ct x hx, h.off, h.ctSc⟩
+theorem DcA.step {σ σ' : State Unit} (h : DcA σ σ') : DelStepCA σ σ' :=
+  ⟨⟨h.cur, h.time, h.last, h.csc, h.cons, fun _ ht => h.rel ▸ ht,
+    fun y' k hy => ⟨y', h.sc _ _ _ hy, Or.inl ⟨rfl, rfl, rfl⟩⟩, Or.inl h.act, fun _ x hx => h.ct x hx, h.off, h.ctSc⟩,
+    h.ch⟩
 
 /-- A thread not the current one is made `Running`. -/
-theorem setRunning_dcA (c : ObjRef) {σ : State Unit} (hc : c ≠ σ.curThread) {r : Unit × State Unit}
+theorem setRunning_dcA (c : ObjRef) {σ : State Unit} (hc : c ≠ σ.curThread)
+    (hrv : ∀ x, σ.kheap c = some (.tcb x) → runnable x.tcbState = true) {r : Unit × State Unit}
     (hr : r ∈ (setThreadState (Z := Unit) c .running σ).1) : DcA σ r.2 := by
   unfold setThreadState at hr
   obtain ⟨a, ha, h2⟩ := mem_bindA.1 hr
@@ -346,7 +366,7 @@ theorem setRunning_dcA (c : ObjRef) {σ : State Unit} (hc : c ≠ σ.curThread) 
     show DcA σ a.2
     rw [ea]
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun z hz => ?_, fun p y k hp => ?_, fun p y k hp => ?_, id,
-      CtScKA.ofUpd (p := c) rfl (fun _ _ e => absurd e.symm hc)⟩
+      CtScKA.ofUpd (p := c) rfl (fun _ _ e => absurd e.symm hc), fun p x' hx' => ?_⟩
     · change Function.update σ.kheap c _ σ.curThread = _ at hz
       rw [Function.update_of_ne hc.symm] at hz
       exact ⟨z, hz, rfl⟩
@@ -358,17 +378,33 @@ theorem setRunning_dcA (c : ObjRef) {σ : State Unit} (hc : c ≠ σ.curThread) 
       by_cases e : p = c
       · subst e; rw [hx] at hp; cases hp
       · rwa [Function.update_of_ne e]
+    · change Function.update σ.kheap c _ p = _ at hx'
+      by_cases e : p = c
+      · subst e; rw [Function.update_self] at hx'
+        obtain rfl := KernelObject.tcb.inj (Option.some.inj hx')
+        exact ⟨x, hx, fun _ => Or.inl (hrv x hx), fun q => absurd q (by simp [ipcQueuedThreadState])⟩
+      · rw [Function.update_of_ne e] at hx'
+        exact ⟨x', hx', id, id⟩
+
+/-- `c` is not the current thread and is runnable. -/
+def HcA (c : ObjRef) (σ : State Unit) : Prop :=
+  c ≠ σ.curThread ∧ ∀ x, σ.kheap c = some (.tcb x) → runnable x.tcbState = true
+
+theorem HcA.dl {c : ObjRef} {σ σ' : State Unit} (h : HcA c σ) (k : DlA σ σ') : HcA c σ' :=
+  ⟨by rw [k.cur]; exact h.1, fun x hx => by
+    obtain ⟨x0, hx0, es⟩ := k.tcb c x hx
+    rw [es]; exact h.2 x0 hx0⟩
 
 /-- A `DlA` computation before a `DcA` one that needs `c` not to be the current thread. -/
 theorem dc_bindA {α β : Type} {c : ObjRef} {m : NonDet (State Unit) α} {f : α → NonDet (State Unit) β} (hm : NdDlA m)
-    (hf : ∀ a (σ : State Unit), c ≠ σ.curThread → ∀ r, r ∈ (f a σ).1 → DcA σ r.2)
-    (σ : State Unit) (hc : c ≠ σ.curThread) (r : β × State Unit) (hr : r ∈ ((m >>= f) σ).1) : DcA σ r.2 := by
+    (hf : ∀ a (σ : State Unit), HcA c σ → ∀ r, r ∈ (f a σ).1 → DcA σ r.2)
+    (σ : State Unit) (hc : HcA c σ) (r : β × State Unit) (hr : r ∈ ((m >>= f) σ).1) : DcA σ r.2 := by
   obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
   have k := hm σ x hx
-  exact k.toDc.trans (hf x.1 x.2 (by rw [k.cur]; exact hc) r hr)
+  exact k.toDc.trans (hf x.1 x.2 (hc.dl k) r hr)
 
 theorem fl4CompleteRun_dcA (c : ObjRef) (stop : RunStop) (w1 w2 w3 : Fl4SpecA64.Word) (σ : State Unit)
-    (hc : c ≠ σ.curThread) (r : Unit × State Unit) (hr : r ∈ (fl4CompleteRun (Z := Unit) c stop w1 w2 w3 σ).1) :
+    (hc : HcA c σ) (r : Unit × State Unit) (hr : r ∈ (fl4CompleteRun (Z := Unit) c stop w1 w2 w3 σ).1) :
     DcA σ r.2 := by
   unfold fl4CompleteRun at hr
   refine dc_bindA (getRunVcpu_dlA _) (fun o σ hc r hr => ?_) σ hc r hr
@@ -389,7 +425,7 @@ theorem fl4CompleteRun_dcA (c : ObjRef) (stop : RunStop) (w1 w2 w3 : Fl4SpecA64.
     refine dc_bindA (asUser_dlA _ _) (fun _ σ hc r hr => ?_) σ hc r hr
     refine dc_bindA (setMessageInfo_dlA _ _) (fun _ σ hc r hr => ?_) σ hc r hr
     refine dc_bindA (asUser_dlA _ _) (fun _ σ hc r hr => ?_) σ hc r hr
-    exact setRunning_dcA c hc hr
+    exact setRunning_dcA c hc.1 hc.2 hr
 
 /-- The current thread is not in `runningVM` (a deletion's caller is `Restart`). -/
 def NotRunVmA (σ : State Unit) : Prop :=
@@ -427,8 +463,11 @@ theorem fl4VcpuEndRun_dcA (vc : ObjRef) (σ : State Unit) (hn : NotRunVmA σ) (r
       dsimp only at hr
       split at hr
       · rename_i hrun
-        refine fl4CompleteRun_dcA c _ _ _ _ σ (fun e => ?_) r hr
-        exact hn x (e ▸ Sched.getTcb_kheapA hg) hrun
+        refine fl4CompleteRun_dcA c _ _ _ _ σ ⟨fun e => ?_, fun x' hx' => ?_⟩ r hr
+        · exact hn x (e ▸ Sched.getTcb_kheapA hg) hrun
+        · rw [Sched.getTcb_kheapA hg] at hx'
+          obtain rfl := KernelObject.tcb.inj (Option.some.inj hx')
+          rw [hrun]; rfl
       · exact ((NdDlA.bind (fl4VcpuExtUpdate_dlA _ _) fun _ => setRunVcpu_dlA _ _) σ r hr).toDc
 
 theorem dissociateVcpuTcb_dlA (v t : ObjRef) : NdDlA (dissociateVcpuTcb (Z := Unit) v t) := by
@@ -447,7 +486,7 @@ theorem dissociateVcpuTcb_dlA (v t : ObjRef) : NdDlA (dissociateVcpuTcb (Z := Un
     rw [hg] at hy
     obtain rfl : y = (x, σ) := hy
     obtain ⟨ko, -, e⟩ := Sched.setObject_memA hr
-    rw [e]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl
+    rw [e]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl rfl
 
 theorem vcpuFinalise_dlA (v : ObjRef) : NdDlA (vcpuFinalise (Z := Unit) v) := by
   unfold vcpuFinalise

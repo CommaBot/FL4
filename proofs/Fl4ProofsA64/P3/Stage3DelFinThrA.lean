@@ -47,7 +47,7 @@ theorem archThreadSet_dlA (f : ArchTcb → ArchTcb) (t : ObjRef) : NdDlA (archTh
     rw [hg] at hy
     obtain rfl : y = (x, σ) := hy
     obtain ⟨ko, -, e⟩ := Sched.setObject_memA hr
-    rw [e]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl
+    rw [e]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl rfl
 
 theorem saveFpuState_dlA (t : ObjRef) : NdDlA (saveFpuState (Z := Unit) t) := by
   unfold saveFpuState

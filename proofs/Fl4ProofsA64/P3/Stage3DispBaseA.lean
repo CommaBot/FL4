@@ -25,6 +25,7 @@ Named premises: none here.
 -/
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3BodyOKA
+import Fl4ProofsA64.P3.Stage3ChKeepA
 import Fl4SpecA64.Ext.Invocation
 import Fl4ProofsA64.P3.FrontEndExtraA
 import Fl4ProofsA64.P3.EmptyA
@@ -64,7 +65,8 @@ def PerfSpecA (blocking calling donate done : Bool) (oper : Fl4Invocation) (t : 
 /-- **What a preempted invocation's exit state keeps for the preemption path's charge** (G3 input, integration): no
 switch is pending, the current thread is in no ready queue and not in the release queue, its TCB has no scheduling
 context or the current one, it is runnable while the action is `resume_cur_thread`, and the thread bound to an active
-non-idle current SC is outside the release queue. Only
+non-idle current SC is outside the release queue, and the current SC is chargeable (`CurScChargeableA`, carried by
+the deletion loop). Only
 a `Preempted` invocation owes it (CNode Delete / Revoke today, from G2's `DelPreSchedA`; the other groups' `done = false`
 case is closed by their decode result). -/
 def PreExitA (σ : Fl4SpecA64.State Unit) : Prop :=
@@ -74,8 +76,9 @@ def PreExitA (σ : Fl4SpecA64.State Unit) : Prop :=
     σ.curThread ∉ σ.releaseQueue ∧
     (σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
       Fl4SpecA64.runnable x.tcbState = true) ∧
-    ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → Fl4SpecA64.scActive y = true →
-      σ.curSc ≠ Fl4SpecA64.idleScPtr → ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+    (∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → Fl4SpecA64.scActive y = true →
+      σ.curSc ≠ Fl4SpecA64.idleScPtr → ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue) ∧
+    CurScChargeableA σ
 
 open Fl4Spec Fl4SpecA64 Classical in
 /-- [J] **The spec side of one invocation** (module docstring). `done` is `false` for a preempted perform, which then

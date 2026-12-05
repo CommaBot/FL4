@@ -863,6 +863,7 @@ theorem JStage3A.of_schedWrD {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       vcOS := J.vcOS
       userFr := J.userFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
+      frTh := J.frTh.keepA capE fun _ _ e => e
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_sub Qk.prio Qk.ep Qk.ntfn

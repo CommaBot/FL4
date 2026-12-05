@@ -8,18 +8,20 @@ current SC, else the clear of the consumed time, then the pending interrupt.
 * **`hSendO_of_hSendP`**: it gives `kentryChargeIrqSendA`'s `hSendO`, so the kernel-entry assembly discharges one term.
 * **`afterPreemptA`**.
 
-Named premises: [J] **`take`** (interrupt service at the preempted state; discharged at the integration merge via
-`JStage3A.handleInterruptA` once sigwake2 removes the `SActA` / `noSwitch` / `hsuf` requirement from the waking
-steps) and [J] **`CurScChargeableA`** (`chargeable`) (both must be discharged before merge).
-`take` gets the record `A64RelS3`, whose body half is `BodyOKA`, and the `mcs_preemption_point` equation, at the post
-state; it has no `PartFrA` frame from `s`. Fallback, if its discharge turns out to need one: the core
-(`chargeSendRecvCoreA`) already bounds its writes by `SchedStepNWA ∨ BufW Bf`, so that weaker frame and `SchedFrameA`
-can be exported then. [J] `T`, `hX`, `hSend`
+The pending interrupt is **`take_ofA`** (`P3/Stage3PreemptIrqA`): `pending := pendingIrqA poll preemptServiceA`,
+`JStage3A.handleInterruptA` at the polled state. The old [J] `take` is gone, and so is [J] `chargeable`: `CurScChargeableA`
+is the last conjunct of `PreExitA`, carried by the deletion loop (`DelOwnA`).
+
+Named premises: none of the two [J]s of the preempted exit remains open. The interrupt entry's set, the same
+definitions and tags (`P3/Stage3PreemptIrqA`): [P] `PollAgreeA` (`hpoll`), [P] `IrqArchA` (`K`), [P]
+`hMax`, [P] `ArchPlat` (`hPl`, `nA = hPl.ipa`), `line` (`IrqLineA`: [P] `num`, [J] `active`, [S] `noResched`,
+`reserved`). [J] `T`, `hX`, `hSend`
 (`SendPA`); [S] `hnd` (one domain); [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`, `hmax`, `htu`, `hconv`, `clk`.
 -/
 import Fl4ProofsA64.P3.Stage3PreemptChargeA
 import Fl4ProofsA64.P3.Stage3BudgetFalseA
 import Fl4ProofsA64.P3.Stage3PartialA
+import Fl4ProofsA64.P3.Stage3PreemptIrqA
 
 open Aeneas Aeneas.Std Result
 
@@ -104,10 +106,10 @@ theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- **`after_invocation` of a preempted invocation** (module docstring): the conclusion is the callers' `hPre` body.
-[J] `take` (record with `BodyOKA`, `mcs_preemption_point` equation; no `PartFrA`: fallback in the module docstring) and
-[J] `hch` (`chargeable`) must be discharged before merge. -/
-theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit}
-    (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
+[J] `take` and [J] `hch` are discharged (`take_ofA`; `chargeable` from `PreExitA`). -/
+theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll : SMonad Unit (Option Word)}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (hnA : nA = hPl.ipa) (K : IrqArchA ar AR (fun _ _ => True))
+    (hMax : kernelConfig.maxIRQ = 5375) (hpoll : PollAgreeA ar AR poll) (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
     (hnd : numDomains = 1) (hn : n = fl4A64Platform.numNodes)
     (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
     (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
@@ -125,17 +127,18 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pend
     (hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
       SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock)
-    (hRel : A64RelPS3 st AR ar nA n Cs s a σ m) (hPre : PreExitA σ) (hch : CurScChargeableA σ)
-    (take : ∀ r τ, syscall.mcs_preemption_point st ar s a = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
-      (do let (irq, a') ← ar.take_pending_irq r.2
-          syscall.check_interrupt st ar r.1 a' irq) ⦃ out =>
-        StepPostA (fun s' a' υ => A64RelS3 st AR ar nA n Cs s' a' υ m) pending τ out ⦄) :
+    (hRel : A64RelPS3 st AR ar nA n Cs s a σ m) (hPre : PreExitA σ)
+    (line : ∀ (r : S × A) (τ : State Unit) (irq : U64) (a' : A) (τ' : State Unit),
+      syscall.mcs_preemption_point st ar s a = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
+      ar.take_pending_irq r.2 = ok (irq, a') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →
+      IrqLineA st r.1 irq) :
     syscall.after_invocation st ar s a (.Err .Preempted) ⦃ r =>
-      r.1 = false ∧ StepPostA (fun s' a' υ => A64RelS3 st AR ar nA n Cs s' a' υ m) (fl4PreemptionPath pending) σ
+      r.1 = false ∧ StepPostA (fun s' a' υ => A64RelS3 st AR ar nA n Cs s' a' υ m)
+        (fl4PreemptionPath (pendingIrqA poll preemptServiceA)) σ
         r.2 ⦄ := by
   subst hn
   obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, P⟩ := hRel
-  obtain ⟨noSwitch, hnq, hsc, hrel, hrun, hown⟩ := hPre
+  obtain ⟨noSwitch, hnq, hsc, hrel, hrun, hown, hch⟩ := hPre
   have rec_ : ∀ s' a' τ, JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
       s' a' τ → BodyOKA τ m → A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' τ m := by
     rintro s' a' τ ⟨Q, Rl, co, cs, J1⟩ B
@@ -176,7 +179,9 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pend
         · exact Option.some.inj (hp.symm.trans e)
       have := cfgSchedulableA ht hp hyp hr hya hnr
       rw [hun] at this; cases this
-  refine afterInvocationPreempt_refinesA (pending := pending)
+  have take := take_ofA (poll := poll) (nA := nA) hA hPl hnA K hCs one hMax
+    (fun a' => WP.spec_mono (hmb a') fun mb h => h.trans hag) hmax htu hpoll line
+  refine afterInvocationPreempt_refinesA (pending := pendingIrqA poll preemptServiceA)
     (Rel := fun s' a' υ => A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' υ m)
     (Final := fun s' a' υ => A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' υ m)
     (cur_thread_ok s) eligible ?check ?readSC ?consumed ?charge ?clear take

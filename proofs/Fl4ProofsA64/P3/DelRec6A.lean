@@ -52,6 +52,7 @@ structure Std6GA (Ag : Set U64) (Z : XSetsA) (H : Heap) (OS : Set U64) (Bf : Set
   vcSnap : VcpuStateSnapA Z.V (L.mem s) σ
   vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b
   userFr : UserFrSpecA st OS s σ
+  frTh : FrThA st Z.th OS s
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
   vcSym1 : VcSym1A st Z.T s
   vcSym2 : VcSym2A st Z.V s
@@ -180,6 +181,7 @@ theorem Std6GA.ofJA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf sta
   vcSnap := J.vcSnap
   vcOS := J.vcOS
   userFr := J.userFr
+  frTh := J.frTh
   bfSpec := J.bfSpec
   vcSym1 := J.vcSym1
   vcSym2 := J.vcSym2
@@ -197,7 +199,7 @@ theorem Std6A.ofJA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stac
 /-- `Std6A` reads only the sets `T`, `V`, `Cs` and the typed heap. -/
 theorem Std6GA.ghostA (h : Std6GA st Ag Z H OS Bf s σ) (G : MdbGhostA) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (hw : HwRootA) : Std6GA st Ag { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf s σ :=
-  ⟨h.utWin, h.devWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
+  ⟨h.utWin, h.devWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.frTh, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
     h.zwf, h.frOff, h.frAg⟩
 
 /-- **`Std6A` across a step** keeping the `OS` slots, the state-block base, the VCPUs' words, the TCBs' `VCPU` /
@@ -227,6 +229,7 @@ theorem Std6GA.keepA (h : Std6GA st Ag Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
       vcSnap := h.vcSnap.keepA hv hk
       vcOS := h.vcOS
       userFr := UserFrSpecA.keepA capE dp h.userFr
+      frTh := h.frTh.keepA capE fun _ _ e => e
       bfSpec := h.bfSpec
       vcSym1 := h.vcSym1.keepA R ht h0
       vcSym2 := h.vcSym2.keepA R h24 hr
@@ -276,6 +279,11 @@ theorem Std6GA.stepA (h : Std6GA st Ag Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
         · rw [c] at e; cases e
         · rw [c] at e; cases e
         · exact dp _ _ _ (h.userFr z hz p size rights mapped ept asid va (c.symm.trans e))
+      frTh := fun y hy p size rights x1 x2 x3 x4 bits e hb => by
+        rcases caps y hy with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
+        · rw [c] at e; cases e
+        · rw [c] at e; cases e
+        · exact h.frTh z hz p size rights x1 x2 x3 x4 bits (c.symm.trans e) hb
       bfSpec := h.bfSpec
       vcSym1 := h.vcSym1.keepA R ht h0
       vcSym2 := h.vcSym2.keepA R h24 hr
@@ -419,7 +427,7 @@ theorem Std6GA.ksStepA {J5 : JSlotA S} {R7 : Set U64 → JSlotA S} [J7PpA st (J7
 /-- `Std6A` at the loop's ghost-updated sets is `Std6A` at the base sets. -/
 theorem Std6GA.unghostA {G : MdbGhostA} {Q : U64 → U64 → List U64} {R : U64 → List U64} {hw : HwRootA}
     (h : Std6GA st Ag { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf s σ) : Std6GA st Ag Z H OS Bf s σ :=
-  ⟨h.utWin, h.devWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
+  ⟨h.utWin, h.devWin, h.vcBack, h.runBack, h.vcSnap, h.vcOS, h.userFr, h.frTh, h.bfSpec, h.vcSym1, h.vcSym2, h.heapWin, h.coresAll,
     h.zwf, h.frOff, h.frAg⟩
 
 /-- **`Std6A` across a VSpace-word zero** (a page-table word or an ASID-table word: the arch finalisers' writes), with
@@ -489,7 +497,7 @@ theorem DelXA6G.toStage3A {R7 : Set U64 → JSlotA S}
   have J' : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
       (J5A st) (J7A st R7) s a σ m := { J with j7 := J7LA.toA J.j7 sysl.userOffFr }
   exact ⟨Q, R, hw, Ac, Bf, stack, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK
-    X.zwf sv X.utWin X.devWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.bfSpec⟩
+    X.zwf sv X.utWin X.devWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.frTh X.bfSpec⟩
 
 end
 
