@@ -790,7 +790,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       rw [e, hcx'] at fy; simp [isFrA] at fy
     have nz : ∀ z, z ∈ OS → RngKeyA (capA st s2 z) → z ≠ x := fun z hz kz e => by
       rw [e, hcx'] at kz; exact absurd kz.2.1 (by simp [isUtA])
-    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_⟩
+    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_, ?_⟩
     · have ny' := ny y hy fy
       have nz' := nz z hz kz
       rw [capK y hy ny'] at fy
@@ -802,7 +802,19 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       rw [capK y hy ny'] at fy
       rw [capK z hz nz'] at kz
       rw [capK y hy ny', capK z hz nz']
-      exact J.frBase.2 y hy z hz fy kz
+      exact J.frBase.2.1 y hy z hz fy kz
+    · exact J.frBase.2.2.tr (fun y hy p0 rt mp e asid va hcy => by
+          have ny' : y ≠ x := fun h => by rw [h, hcx'] at hcy; cases hcy
+          exact ⟨y, hy, p0, rt, mp, e, asid, va, by rw [← capK y hy ny']; exact hcy, by rw [capK y hy ny'],
+            by rw [capK y hy ny']⟩)
+        (fun z hz pz => by
+          by_cases ez : z = x
+          · refine ⟨x, hx, (by rw [hcx]; exact physA_ut _ _ _ _), ?_, ?_, fun f _ => ?_⟩
+            · rw [ez, hcx', hcx]; unfold baseA; rw [ptrA_ut, ptrA_ut]
+            · rw [ez, hcx', hcx]; unfold topA; rw [ptrA_ut, sizeA_ut, ptrA_ut, sizeA_ut]
+            · rw [hcx] at f; simp [isFrA] at f
+          · exact ⟨z, hz, by rw [← capK z hz ez]; exact pz, by rw [capK z hz ez], by rw [capK z hz ez],
+              fun f r => ⟨by rw [capK z hz ez]; exact f, by rw [hrv z hz]; exact r⟩⟩)
   have devFr2 : DevFrDisjA st H OS s2 σ2 := by
     intro y hy q size rights mapped ept asid va hc k hk
     obtain ⟨-, hc0⟩ := capNU y hy _ (by simp [isUtA]) hc
