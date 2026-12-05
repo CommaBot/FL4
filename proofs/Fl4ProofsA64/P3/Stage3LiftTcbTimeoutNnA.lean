@@ -168,7 +168,7 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (r, s3, a3) ∧
-    TcbDelOutA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
+    TcbDelOutA st AR Clock Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
       (fun _ => .threadControlCaps (specPtr t) κs none (some (absCapA (capA st s src), κsrc)) none none none)
       r s3 a3 := by
   obtain ⟨p, b, sn, rv, g, gr, hnc⟩ : ∃ p b sn rv g gr, capA st s src = .Endpoint p b sn rv g gr := by
@@ -235,7 +235,7 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
   rcases hres with ⟨hr1, hnull, hspec, hch⟩ | ⟨hr1, hspec⟩
   swap
   · subst hr1
-    obtain ⟨⟨⟨-, X, sv⟩, -⟩, hpre⟩ := hW
+    obtain ⟨⟨⟨-, X, sv⟩, tm⟩, hpre⟩ := hW
     obtain ⟨Q, R, hw, Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv
     have hdecP : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Err .Preempted, sd, ad) := by
@@ -245,7 +245,7 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok]
     refine ⟨.Err .Preempted, sd, ad, hdecP, x', stUpdA σ σ.curThread x' .restart, σd, hx', rfl, hset', Gd, Q, R, hw,
-      Ac', Bf', stack', Jd, Or.inr ⟨rfl, fun _ => ?_, hpre.1, hpre.2.1⟩⟩
+      Ac', Bf', stack', Jd, Or.inr ⟨rfl, fun _ => ?_, hpre.1, hpre.2.1, hpre.preExitA, tm.2.1⟩⟩
     rw [e1] at hspec
     have hSkip (k : Nat) : fl4InstallTcbCap (Z := Unit) (specPtr t) κs k none = Fl4Spec.NonDetE.returnOk () := rfl
     have hrk : (.ok (), stUpdA σ σ.curThread x' .restart) ∈

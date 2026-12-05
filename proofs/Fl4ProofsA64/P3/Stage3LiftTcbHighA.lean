@@ -13,6 +13,7 @@ Named premises: those of `JSyscallA.restartDelA`, [P] `ArchTotal`, `MaxSpi`, `Ar
 The `Err` returns before the deletion are not lifted. New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbInstallA
+import Fl4ProofsA64.P3.Stage3TcbPreExitA
 import Fl4ProofsA64.P3.TcbInvokeHighSelectA
 
 open Aeneas Aeneas.Std Result
@@ -56,7 +57,8 @@ def setHighVSpaceCapA (st : machine.Store S) [L : LawfulStore st] (s : S) (src :
 
 /-- **`TcbDelOutA` for the spec's `invoke_set_high_vspace`** (module docstring), `Inv κs` the invocation at the invoked
 slot `κs`. -/
-def TcbHighOutA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
+def TcbHighOutA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) (Z : XSetsA) (H : Heap)
     (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (n : Nat) (m : McState)
     (ar : machine.Arch A) (ipa : U64) (s : S) (a : A) (σ : State Unit)
@@ -71,7 +73,7 @@ def TcbHighOutA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA 
       ((r = .Ok () ∧ (.ok (), σ3) ∈ ((invokeSetHighVSpace (Z := Unit) (Inv κs)).run σ1).1 ∧
           Sched.BodyEndA σ σ3 m) ∨
         (r = .Err .Preempted ∧ (.error (), σ3) ∈ ((invokeSetHighVSpace (Z := Unit) (Inv κs)).run σ1).1 ∧
-          BodyPreA σ3 m ∧ σ3.curThread = σ.curThread))
+          BodyPreA σ3 m ∧ σ3.curThread = σ.curThread ∧ PreExitA σ3 ∧ Clock a3 σ3.machineState))
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -96,7 +98,7 @@ theorem JSyscallA.setHighVSpaceA [PlainStore st]
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (r, s3, a3) ∧
-    TcbHighOutA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
+    TcbHighOutA st AR Clock Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
       (fun κs => ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩) κs r s3 a3 := by
   have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
   have hthT : Z.th t = some .tcb := (J.j.1.thT t).2 ht
@@ -161,13 +163,13 @@ theorem JSyscallA.setHighVSpaceA [PlainStore st]
   rcases hres with ⟨hr1, hnull, hspec, hch⟩ | ⟨hr1, hspec⟩
   swap
   · subst hr1
-    obtain ⟨⟨⟨-, X, sv⟩, -⟩, hpre⟩ := hW
+    obtain ⟨⟨⟨-, X, sv⟩, tm⟩, hpre⟩ := hW
     obtain ⟨Q, R, hw, Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv
     rw [e1] at hspec
     obtain ⟨hR, hS⟩ := tcbInstallCap_preemptedA (target := t) (src := src) (nc := capA st s src) (κs := κs)
       (κsrc := κsrc) (anc := absCapA (capA st s src)) hdest hdel0 hspec
     refine ⟨.Err .Preempted, sd, ad, hdecBase.trans hR, x', stUpdA σ σ.curThread x' .restart, σd, hx', rfl, hset',
-      Gd, Q, R, hw, Ac', Bf', stack', Jd, Or.inr ⟨rfl, hS, hpre.1, hpre.2.1⟩⟩
+      Gd, Q, R, hw, Ac', Bf', stack', Jd, Or.inr ⟨rfl, hS, hpre.1, hpre.2.1, hpre.preExitA, tm.2.1⟩⟩
   subst hr1
   obtain ⟨⟨⟨-, X, sv⟩, -⟩, Binv, -⟩ := hW
   obtain ⟨Q, R, hw, Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv

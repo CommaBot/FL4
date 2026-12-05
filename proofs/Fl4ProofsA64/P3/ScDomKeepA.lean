@@ -19,7 +19,7 @@ noncomputable section
 instance (eop : DetExtMonad Unit) : QInst (doExtendedOp (Z := Unit) eop) :=
   ⟨by
     unfold doExtendedOp
-    exact PresR.bind PresR.get fun _ => PresR.bind (PresR.selectF _) fun _ => QPresA.modify_fix _ (fun _ => rfl) fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+    exact PresR.bind PresR.get fun _ => PresR.bind (PresR.selectF _) fun _ => QPresA.modify_fix _ (fun _ => rfl) fun _ => DomKeepA.ofKey rfl⟩
 
 instance : QInst (fl4ChooseThread (Z := Unit)) := ⟨by unfold fl4ChooseThread; qpres⟩
 instance (t : ObjRef) : QInst (fl4SwitchToThread (Z := Unit) t) := ⟨by unfold fl4SwitchToThread; qpres⟩

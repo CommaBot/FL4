@@ -324,8 +324,7 @@ theorem scActive_of_actTcbA {σ : State Unit} {t : ObjRef} (h : ActTcbA σ t) {x
 
 theorem SIKA.domk {i : ObjRef} {M N : ObjRef → Prop} {don : Bool} {σ σ' : State Unit} (K : SIKA i M N don σ σ') :
     DomKeepA σ σ' :=
-  ⟨congrArg (·.domainIndex) K.frame, congrArg (·.domainStartIndex) K.frame, congrArg (·.domainList) K.frame,
-    congrArg (·.archState.armUsGlobalVspace) K.frame⟩
+  DomKeepA.ofKey (congrArg DomKeyA K.frame :)
 
 /-- **Every outcome of `send_ipc` to a waiting receiver is `QSendA`** (module docstring). The receiver's reply object
 has a caller; a donating send's SC is active. -/

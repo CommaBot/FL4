@@ -6,13 +6,13 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the TCB group (`TcbScopeA`), the cache-maintenance
 group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`, `IRQClearIRQHandler`), the one-word reply group (`ReplyScopeA`:
-`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
+`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`, `DomainScheduleConfigure`, `DomainScheduleSetStart`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Not in scope** (an invocation whose decode succeeds outside `DispScopeA` makes the top's scope premise `hArm` false at that
 state: [S] limits, listed in DESIGN §9): Untyped Retype / RetypeShared (`UtScopeA` has
 no constructor); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, the breakpoint labels and
 single stepping, SetSchedParams with another handler cap kind;
-DomainScheduleConfigure / SetStart; ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
+ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
 window or Stage-2, the T2 unmap shrink; Notification send to a bound thread running a VCPU. The `Err` returns (other than `Preempted`) are not
 in this scope: they are `hErr`'s (`decErrSpecA`) and `ErrScopeA`'s.
 
@@ -20,6 +20,7 @@ Named premises: [J] `JSyscallA`; [P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `A64Fram
 -/
 import Fl4ProofsA64.P3.Stage3DispVsA
 import Fl4ProofsA64.P3.Stage3DispTcbA
+import Fl4ProofsA64.P3.Stage3DispTcbPreA
 import Fl4ProofsA64.P3.Stage3DispCnA
 import Fl4ProofsA64.P3.Stage3DispUtA
 import Fl4ProofsA64.P3.Stage3DispFlushA
@@ -55,7 +56,8 @@ def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     UtScopeA lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra Out ∨
     ScScopeA st AR Z OS ar s a σ m lbl len slot blk call don fp buf extra Out ∨
-    TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out
+    TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out ∨
+    TcbPreScopeA st AR Z OS ar s a σ Clock lbl len slot blk call don fp buf extra Out
 
 variable (st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock) in
 /-- **The dispatch scope** (module docstring): Plan B's four groups, then one disjunct per Lift 1 group. -/
@@ -84,7 +86,7 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
       h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
       h.elim (fun h => (UtScopeA.sound h).toR) fun h =>
       h.elim (fun h => (IpcScopeA.sound hA hM hPl J hfm h).toR) fun h =>
-      h.elim (fun h => (ScScopeA.sound hA hM hPl J hfm h).toR) fun h => (TcbScopeA.sound hA hM hPl J hfm h).toR)
+      h.elim (fun h => (ScScopeA.sound hA hM hPl J hfm h).toR) fun h => h.elim (fun h => (TcbScopeA.sound hA hM hPl J hfm h).toR) fun h => TcbPreScopeA.sound hA hM hPl J hfm h)
     fun h => h.elim (fun h => (FlScopeA.sound J h).toR) fun h =>
       h.elim (fun h => (IrqScopeA.sound (hCnt := hCnt) hA hM hPl J hfm h).toR) fun h =>
       h.elim (fun h => (ReplyScopeA.sound hA hM hPl J hfm h).toR) fun h =>

@@ -38,10 +38,10 @@ theorem JSyscallA.tcbSetHighVSpace_invSpecA
     (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
     (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
+    {σ1 : State Unit} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : TcbHighPerfA done σ' ((invokeSetHighVSpace (Z := Unit)
       ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1) (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   have eκ : κs = sl := cslotAddrA_inj J.j.1.place hAκ hab (hκ.trans hsl)
   subst eκ
@@ -119,17 +119,22 @@ theorem JSyscallA.tcbSetHighVSpace_invSpecA
       rw [e, hl, e2, run_liftME_okA hdec]
       exact Set.mem_singleton _
     rw [← ec] at hD
-    refine ⟨_, σ1, hD, hsp, ?_, fun h => by cases h⟩
-    unfold PerfSpecA
-    rw [if_pos rfl]
-    refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
     have e : fl4PerformInvocation (Z := Unit) blk call don
         (.invokeSetHighVSpace ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩) =
         (do invokeSetHighVSpace (Z := Unit) ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩; NonDetE.returnOk []) := rfl
-    rw [e]
-    refine mem_bindE_okD hperf ?_
-    rw [run_returnOkD]
-    exact Set.mem_singleton _
+    rcases hperf with ⟨rfl, hperf⟩ | ⟨rfl, hperf, pre⟩
+    · refine ⟨_, σ1, hD, hsp, ?_, fun h => by cases h⟩
+      unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      rw [e]
+      refine mem_bindE_okD hperf ?_
+      rw [run_returnOkD]
+      exact Set.mem_singleton _
+    · refine ⟨_, σ1, hD, hsp, ?_, fun _ => pre⟩
+      unfold PerfSpecA
+      rw [if_neg Bool.false_ne_true, e]
+      exact mem_bindE_errD hperf
 
 end
 

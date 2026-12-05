@@ -229,7 +229,7 @@ theorem sc_set_inactiveA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     exact keep _ (by simp) (by simp) (by simp) (by simp)
   have H' := H.scInactA hc hk (hnt x n hk) wrO rel hcc
   refine ⟨x, n, hk, schedContextSetInactive_eqA hk, H', wr, ?_, z72, z64⟩
-  refine ⟨wrO.mono fun b hb => mwr_scObj hc hk hb, SKeepA.of_obj fun q o hq ho => ?_, SSzA.of_upd hk rfl⟩
+  refine MFrA.ofParts (wrO.mono fun b hb => mwr_scObj hc hk hb) (SKeepA.of_obj fun q o hq ho => ?_) (SSzA.of_upd hk rfl)
   have hne : q ≠ scNameA m sc := fun e => by rw [e, hk] at hq; cases hq; exact ho x n rfl
   simp [updKSc, hne, hq]
 
