@@ -1949,6 +1949,7 @@ import Fl4ProofsA64.P3.UtApSys2A
 import Fl4ProofsA64.P3.UtAsmAllA
 import Fl4ProofsA64.P3.UtAsmAll0A
 import Fl4ProofsA64.P3.UtRtRecA
+import Fl4ProofsA64.P3.UtRtExA
 import Fl4ProofsA64.P3.UtRtRecTopA
 import Fl4ProofsA64.P1.S1aRtTopK
 import Fl4ProofsA64.P3.UtDecRecA
@@ -1978,6 +1979,7 @@ import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P1.S1aRtTopRst
 import Fl4ProofsA64.P3.UtRtRecRstA
 import Fl4ProofsA64.P3.UtDecRecRstA
+import Fl4ProofsA64.P3.UtDecExA
 import Fl4ProofsA64.P3.UtApRec5A
 import Fl4ProofsA64.P3.UtRec6KeepA
 import Fl4ProofsA64.P3.UtVcInitA
