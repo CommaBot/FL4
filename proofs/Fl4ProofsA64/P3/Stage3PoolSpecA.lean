@@ -1,21 +1,21 @@
 /-
-P3 (aarch64, Stage 4, line vsx-D, record step R_b): **the spec-side fields of the record after the pool page is
-materialised** (`setCap` of the parent untyped, then `retypeRegion` of the empty ASID pool), the pool twin of
-`P3/UtAsmSpecA`.
+P3 (aarch64, Stage 4, line vsx-D): **the spec-side fields of the record after `ARMASIDControlMakePool`**, the pool
+twin of `P3/UtAsmSpecA`. One transfer from the dropped record (after the caller's restart) to the post state: the
+spec zeroes the pool page, updates CNodes (the parent's and the destination's caps), creates the empty ASID pool at
+`specPtr frame` and enters it in the ASID table.
 
 * `poolRt_freeShrinkA`: a free address after the step was free before and is off the pool page (the parent is now
   full). `hoth` is the same hypothesis as in `poolRt_objAllocA`.
 * `PoolAsmSpecInA`: the step's side of these fields; `poolRt_asmSpecA` gives `UtAsmSpecOutA`.
-* `poolRt_specObjA` / `poolRt_specFactsA`: the spec outcome `poolRetA (setObjA {σ with machineState := ms'} pp
-  (cnode …)) frame` as a `UtNewObjA` from `{σ with machineState := ms'}`, and the heap facts of `PoolAsmSpecInA`.
-  `ms'` is the machine state after `delete_objects`' memory zeroing, so the pool page's `underlyingMemory` may differ
-  from `σ`'s.
+* `poolRt_specObjA`: the heap change as a one-object creation (`UtNewObjA`), at the spec state with the old machine and
+  arch state (`UtNewObjA` needs both unchanged).
 
 No named premise: hypotheses only. New module.
 -/
 import Fl4ProofsA64.P3.Stage3PoolCapsA
 import Fl4ProofsA64.P3.UtAsmSpecA
-import Fl4ProofsA64.P3.AsidCtrlTopA
+import Fl4ProofsA64.P3.UtFullIpcA
+import Fl4ProofsA64.P3.FrameA
 
 open Aeneas Aeneas.Std Result
 
@@ -53,8 +53,8 @@ theorem poolRt_freeShrinkA (F : PoolSlotsA st OS OS' s s' x v frame base)
   · rw [k] at e; cases e
 
 /-- The step's side of the spec-side fields, beyond the cap split (`PoolSlotsA`). -/
-structure PoolAsmSpecInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSetsA) (frame : U64) (s s' : S)
-    (σ σ' : State Unit) (m : McState) : Prop where
+structure PoolAsmSpecInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSetsA) (OS : Set U64) (frame : U64)
+    (s s' : S) (σ σ' : State Unit) (m : McState) : Prop where
   th : ∀ q k, Z.th q = some k → Z'.th q = some k
   cs : Z'.Cs = Z.Cs
   idleW : ∀ c ∈ Z.Cs, ∀ o : U64, (o = layout.node.IDLE_THREAD ∨ o = layout.node.IDLE_SC) →
@@ -63,115 +63,72 @@ structure PoolAsmSpecInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSe
   kheapNone : ∀ q : U64, σ.kheap (specPtr q) = none → ¬ (frame.val ≤ q.val ∧ q.val < frame.val + 4096) →
     σ'.kheap (specPtr q) = none
   um : ∀ w, σ.machineState.underlyingMemory w = 0 → σ'.machineState.underlyingMemory w = 0
-  cdt : σ'.cdt = σ.cdt
-  orig : σ'.isOriginalCap = σ.isOriginalCap
-  nul : ∀ sl, specCapAtA σ' sl = some .nullCap → specCapAtA σ sl = some .nullCap
+  /-- a new CDT link names no free address. -/
+  cdt : ∀ c d, σ'.cdt c = some d → σ.cdt c = some d ∨
+    ∀ q : U64, UtFreeA st OS s (fun _ => True) q.val → c.1 ≠ specPtr q ∧ d.1 ≠ specPtr q
+  /-- a new original cap names no free address, is a slot of the grown heap and is not null. -/
+  orig : ∀ sl, σ'.isOriginalCap sl = true →
+    (σ.isOriginalCap sl = true ∧ specCapAtA σ' sl = specCapAtA σ sl) ∨
+      ((∀ q : U64, UtFreeA st OS s (fun _ => True) q.val → sl.1 ≠ specPtr q) ∧ AbsSlotA Z'.th sl ∧
+        specCapAtA σ' sl ≠ some .nullCap)
   cnode : ∀ q r cs, σ'.kheap q = some (.cnode r cs) → wellFormedCnodeN r cs →
     ∃ cs0, σ.kheap q = some (.cnode r cs0) ∧ wellFormedCnodeN r cs0
   tcb : ∀ q y, σ'.kheap q = some (.tcb y) → ∃ y0, σ.kheap q = some (.tcb y0)
-  asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  /-- the ASID table stays injective (the new entry names the fresh pool). -/
+  tabInj : ∀ i j r, σ'.archState.armAsidTable i = some r → σ'.archState.armAsidTable j = some r → i = j
 
-/-- **The spec-side fields after MakePool's step**: the pool twin of `utRt_asmSpecA`. -/
+/-- **The spec-side fields after MakePool**: the pool twin of `utRt_asmSpecA`. -/
 theorem poolRt_asmSpecA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (F : PoolSlotsA st OS OS' s s' x v frame base)
     (hoth : ∀ u ∈ OS, u ≠ x → ∀ q b f d, capA st s u = .Untyped q b f d →
       (frame.val + 4096 ≤ q.val ∨ q.val + 2 ^ b.val ≤ frame.val) ∨
         (q.val ≤ frame.val ∧ frame.val + 4096 ≤ q.val + f.val))
-    (K : PoolAsmSpecInA st Z Z' frame s s' σ σ' m) :
+    (K : PoolAsmSpecInA st Z Z' OS frame s s' σ σ' m) :
     UtAsmSpecOutA st Z' OS' ia ie s' σ' m := by
   have shrink : ∀ (dev : Bool → Prop) (w : Nat), UtFreeA st OS' s' dev w →
       UtFreeA st OS s dev w ∧ ¬ (frame.val ≤ w ∧ w < frame.val + 4096) :=
     fun _ _ h => poolRt_freeShrinkA F hoth h
+  have orig' : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ AbsSlotA Z'.th sl :=
+    fun sl h => (K.orig sl h).imp And.left fun g => g.2.1
   exact
     { specFree := ⟨fun q hq => K.kheapNone q (J.specFree.heap q (shrink _ _ hq).1) (shrink _ _ hq).2,
-        fun c d e q hq => J.specFree.cdt c d (by rw [K.cdt] at e; exact e) q (shrink _ _ hq).1,
-        fun c e q hq => J.specFree.orig c (by rw [K.orig] at e; exact e) q (shrink _ _ hq).1⟩
+        fun c d e q hq => (K.cdt c d e).elim (fun g => J.specFree.cdt c d g q (shrink _ _ hq).1)
+          (fun g => g q (shrink _ _ hq).1),
+        fun c e q hq => (K.orig c e).elim (fun g => J.specFree.orig c g.1 q (shrink _ _ hq).1)
+          (fun g => g.1 q (shrink _ _ hq).1)⟩
       specZero := fun w hw => K.um w (J.specZero w (shrink _ _ hw).1)
-      origLive := utRt_origLiveA J.origLive K.th fun sl h => Or.inl (by rwa [K.orig] at h)
-      nullOrig := fun sl e => by rw [K.orig]; exact J.nullOrig sl (K.nul sl e)
+      origLive := utRt_origLiveA J.origLive K.th orig'
+      nullOrig := utRt_nullOrigA J.nullOrig fun sl h => (K.orig sl h).imp id fun g => g.2.2
       finCov := utRt_finCovA J.finCov K.th (fun q r cs e w => Or.inl (K.cnode q r cs e w))
         (fun q y e => Or.inl (K.tcb q y e))
-      tabInj := utRt_tabInjA J.tabInj K.asid
+      tabInj := K.tabInj
       idleAll := utRt_idleAllA J.idleAll K.cs rfl K.idleW }
 
-/-- **The spec outcome of the step is a one-object creation** from the zeroed state: the parent's CNode is updated
-and the empty ASID pool appears at `specPtr frame`. -/
-theorem poolRt_specObjA {ms' : MachineState} {pp : ObjRef} {r : Nat} {cs cs' : CnodeContents}
-    (fresh : σ.kheap (specPtr frame) = none) (hk : σ.kheap pp = some (.cnode r cs))
-    (h' : σ' = poolRetA (setObjA { σ with machineState := ms' } pp (.cnode r cs')) frame) :
-    UtNewObjA { σ with machineState := ms' } σ' (fun q => q = specPtr frame)
-      (.archObj (.asidPool fun _ => none)) := by
-  have hne : pp ≠ specPtr frame := fun e => by rw [e, fresh] at hk; cases hk
-  have hk' : ∀ p, σ'.kheap p = if p = specPtr frame then some (.archObj (.asidPool fun _ => none))
-      else if p = pp then some (.cnode r cs') else σ.kheap p := by
-    intro p
-    subst h'
-    simp only [poolRetA, setObjA, Function.update_apply]
-  refine ⟨fun p e => ?_, fun p e => ?_, fun p ko e nc => ?_, fun p ko e nc => ?_, ?_, ?_⟩
+/-- **The heap change is a one-object creation**: only CNodes change besides the new empty ASID pool. -/
+theorem poolRt_specObjA (fresh : σ.kheap (specPtr frame) = none)
+    (pool : σ'.kheap (specPtr frame) = some (.archObj (.asidPool fun _ => none)))
+    (kh : ∀ p, p ≠ specPtr frame → σ'.kheap p = σ.kheap p ∨
+      ∃ r cs cs', σ.kheap p = some (.cnode r cs) ∧ σ'.kheap p = some (.cnode r cs') ∧
+        (wellFormedCnodeN r cs' → wellFormedCnodeN r cs))
+    (glob : SpecGlobA σ { σ' with machineState := σ.machineState, archState := σ.archState }) :
+    UtNewObjA σ { σ' with machineState := σ.machineState, archState := σ.archState }
+      (fun q => q = specPtr frame) (.archObj (.asidPool fun _ => none)) := by
+  refine ⟨fun p e => ?_, fun p e => ?_, fun p ko e nc => ?_, fun p ko e nc => ?_, glob, rfl⟩
   · subst e; exact fresh
-  · rw [hk', if_pos e]
-  · have h1 : p ≠ specPtr frame := fun g => by
-      have : σ.kheap (specPtr frame) = some ko := g ▸ e
-      rw [fresh] at this; cases this
-    have h2 : p ≠ pp := fun g => by
-      have : σ.kheap pp = some ko := g ▸ e
-      rw [hk] at this
-      exact nc _ _ (Option.some.inj this).symm
-    rw [hk', if_neg h1, if_neg h2]; exact e
-  · rw [hk'] at e
+  · subst e; exact pool
+  · show σ'.kheap p = some ko
+    have h1 : p ≠ specPtr frame := fun g => by rw [g, fresh] at e; cases e
+    rcases kh p h1 with g | ⟨r, cs, cs', g, -⟩
+    · rw [g]; exact e
+    · rw [g] at e; exact absurd (Option.some.inj e).symm (nc _ _)
+  · change σ'.kheap p = some ko at e
     by_cases h1 : p = specPtr frame
-    · rw [if_pos h1] at e
+    · rw [h1, pool] at e
       exact Or.inr ⟨h1, (Option.some.inj e).symm⟩
-    · rw [if_neg h1] at e
-      by_cases h2 : p = pp
-      · rw [if_pos h2] at e
-        exact absurd (Option.some.inj e).symm (nc _ _)
-      · rw [if_neg h2] at e
-        exact Or.inl e
-  · subst h'
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
-  · subst h'; rfl
-
-/-- The heap facts of `PoolAsmSpecInA` for the same outcome (`um`, `th`, `cs`, `idleW` and `nul` are the caller's). -/
-theorem poolRt_specFactsA {ms' : MachineState} {pp : ObjRef} {r : Nat} {cs cs' : CnodeContents}
-    (fresh : σ.kheap (specPtr frame) = none) (hk : σ.kheap pp = some (.cnode r cs)) (hw : wellFormedCnodeN r cs)
-    (h' : σ' = poolRetA (setObjA { σ with machineState := ms' } pp (.cnode r cs')) frame) :
-    (∀ q : U64, σ.kheap (specPtr q) = none → ¬ (frame.val ≤ q.val ∧ q.val < frame.val + 4096) →
-      σ'.kheap (specPtr q) = none) ∧
-    σ'.cdt = σ.cdt ∧ σ'.isOriginalCap = σ.isOriginalCap ∧
-    (∀ q r' c, σ'.kheap q = some (.cnode r' c) → wellFormedCnodeN r' c →
-      ∃ cs0, σ.kheap q = some (.cnode r' cs0) ∧ wellFormedCnodeN r' cs0) ∧
-    (∀ q y, σ'.kheap q = some (.tcb y) → ∃ y0, σ.kheap q = some (.tcb y0)) ∧
-    σ'.archState.armAsidTable = σ.archState.armAsidTable := by
-  have hk' : ∀ p, σ'.kheap p = if p = specPtr frame then some (.archObj (.asidPool fun _ => none))
-      else if p = pp then some (.cnode r cs') else σ.kheap p := by
-    intro p
-    subst h'
-    simp only [poolRetA, setObjA, Function.update_apply]
-  refine ⟨fun q hq off => ?_, by subst h'; rfl, by subst h'; rfl, fun q r' c e _ => ?_, fun q y e => ?_,
-    by subst h'; rfl⟩
-  · have h1 : specPtr q ≠ specPtr frame := fun g => by
-      have gv : q = frame := by
-        have := congrArg fl4Ptr g
-        simpa only [fl4Ptr_specPtr] using this
-      rw [gv] at off
-      omega
-    have h2 : specPtr q ≠ pp := fun g => by rw [← g, hq] at hk; cases hk
-    rw [hk', if_neg h1, if_neg h2]; exact hq
-  · rw [hk'] at e
-    split_ifs at e with h1 h2
-    · cases e
-    · have g := Option.some.inj e
-      simp only [KernelObject.cnode.injEq] at g
-      obtain ⟨rfl, -⟩ := g
-      exact ⟨cs, h2 ▸ hk, hw⟩
-    · exact ⟨c, e, by assumption⟩
-  · rw [hk'] at e
-    split_ifs at e with h1 h2
-    · cases e
-    · cases e
-    · exact ⟨y, e⟩
+    · rcases kh p h1 with g | ⟨r, cs, cs', -, g, -⟩
+      · exact Or.inl (g ▸ e)
+      · rw [g] at e; exact absurd (Option.some.inj e).symm (nc _ _)
 
 end
 
