@@ -75,7 +75,7 @@ theorem wit_counterStep {mt sl : U64} {uw : U64 → U64} : Sched.CounterStepA (w
   unfold Sched.CounterStepA
   exact BitVec.le_refl _
 
-theorem wit_hNow (O : Wit2.OpaqueWA) {mt sl : U64} {uw : U64 → U64} :
+theorem wit_hNow (O : Wit2.OpaqueWBaseA) {mt sl : U64} {uw : U64 → U64} :
     Fl4SpecA64.fl4ReadRawCounter (witSA wNow mt sl uw).machineState =
       Fl4SpecA64.getCurrentTime (witSA wNow mt sl uw).machineState :=
   O.hNow _ rfl
@@ -89,7 +89,7 @@ theorem sc_ne_rt : specPtr (bwv SCb) ≠ specPtr (bwv RTb) := fun h => by
   norm_num
 
 /-- **The head refill is sufficient** at every state the timestamp reaches from the witness. -/
-theorem wit_hsuf (O : Wit2.OpaqueWA) {mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_hsuf (O : Wit2.OpaqueWBaseA) {mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     {σ1 : Fl4SpecA64.State Unit}
     (e : Fl4SpecA64.fl4UpdateTimestamp (Z := Unit) (witSA wNow mt sl uw) = ({((), σ1)}, False)) :
     Fl4SpecA64.fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(true, σ1)}, False) := by
@@ -164,7 +164,7 @@ theorem wit_hvp {r now mt sl : U64} {uw : U64 → U64} :
 /-! ## The entry record at the witness -/
 
 /-- **The budget prefix is the identity at the witness.** -/
-theorem wit_budget_id (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_budget_id (O : Wit2.OpaqueWBaseA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (a : WA) (ha : Wit2.WClock a (witSA wNow mt sl uw).machineState) :
     ∃ a1, syscall.budget_ok bst AR1 (witS r wNow mt sl uw) a = ok (true, witS r wNow mt sl uw, a1) ∧

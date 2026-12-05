@@ -125,7 +125,7 @@ def witTm (a : WA) (c : Nat) : DeadlineViewA := if c = 0 then a.dl else a.dlO
 constant (a value of the constant's type is a model: `P3/A64Wit2PlatA`); `hag`, `hconv`, `hlimit`, `maxP` and `v2` are
 *derived* below from the real definitions (`fl4MinBudget`, `MIN_BUDGET`, `fl4TicksToUs`, ...). `irq` is a property of
 the witness world, not of FL4's platform: the oracle never yields a kernel-visible line (it will be listed in §9). -/
-structure OpaqueWA : Prop where
+structure OpaqueWBaseA : Prop where
   /-- one scheduling domain (`opaque kernelConfig`) -/
   nd : numDomains = 1
   /-- `maxIRQ = 5375` (`opaque kernelConfig`; `HPreEnvA.hMax`) -/
@@ -146,14 +146,21 @@ structure OpaqueWA : Prop where
   freq : fl4TimerFrequencyHz = 1000000000
   /-- `fl4MaxPeriodUs = MAX_PERIOD_US` (`opaque fl4MaxPeriodUs`) -/
   period : fl4MaxPeriodUs = MAX_PERIOD_US
-  /-- the IRQ oracle only yields the VGIC maintenance line, a non-kernel IRQ (`opaque irqOracleAx`; witness world) -/
-  irq : ∀ n, irqOracle n = irqVGICMaintenance
   /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
   /-- the spec's clock and the raw counter agree at a state whose last observation is the next raw sample (`opaque
   timeOracle`, `opaque fl4RawCounterOracle`; witness world: both oracles are `0`; `KEntryFaultInA.hNow`) -/
   hNow : ∀ ms : MachineState, ms.lastMachineTime = fl4RawCounterOracle (ms.timeState + 1) →
     fl4ReadRawCounter ms = getCurrentTime ms
+
+/-- **`OpaqueWBaseA` and the IRQ oracle of the Send witness**: the world of `wit_send_nonvacuous`. The interrupt witness
+replaces `irq` (`OpaqueWIrqA`, `P3/A64Wit3IrqA`), so the lemmas that do not read it take `OpaqueWBaseA`. -/
+structure OpaqueWA : Prop extends OpaqueWBaseA where
+  /-- the IRQ oracle only yields the VGIC maintenance line, a non-kernel IRQ (`opaque irqOracleAx`; witness world) -/
+  irq : ∀ n, irqOracle n = irqVGICMaintenance
+
+/-- A Send-witness world is a base world. -/
+instance : Coe OpaqueWA OpaqueWBaseA := ⟨OpaqueWA.toOpaqueWBaseA⟩
 
 theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) = t / (1000 / 1) := by
   apply BitVec.eq_of_toNat_eq
@@ -164,29 +171,29 @@ theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) =
   exact Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.div_le_self _ _) t.isLt)
 
 /-- GICv2. -/
-theorem OpaqueWA.v2 (O : OpaqueWA) : config_ARM_GIC_V3 = false := O.gic
+theorem OpaqueWBaseA.v2 (O : OpaqueWBaseA) : config_ARM_GIC_V3 = false := O.gic
 
 /-- **`fl4MinBudget = MIN_BUDGET`**, from the real definitions. -/
-theorem OpaqueWA.hag (O : OpaqueWA) : fl4MinBudget = MIN_BUDGET := by
+theorem OpaqueWBaseA.hag (O : OpaqueWBaseA) : fl4MinBudget = MIN_BUDGET := by
   unfold fl4MinBudget MIN_BUDGET kernelWCETTicks usToTicks fl4UsToTicks
   rw [O.wcetUs, O.tpt, O.tu, O.freq]
   first | decide | rfl
 
 /-- **`fl4TicksToUs = ticksToUs`**, from the real definitions. -/
-theorem OpaqueWA.hconv (O : OpaqueWA) : Fl4TicksToUsLegacyAgree := by
+theorem OpaqueWBaseA.hconv (O : OpaqueWBaseA) : Fl4TicksToUsLegacyAgree := by
   intro t
   unfold fl4TicksToUs ticksToUs
   rw [O.tpt, O.tu, O.freq]
   exact wConvA t
 
 /-- **`fl4MaxReleaseTime = MAX_RELEASE_TIME`**, from the real definitions. -/
-theorem OpaqueWA.hlimit (O : OpaqueWA) : fl4MaxReleaseTime = MAX_RELEASE_TIME := by
+theorem OpaqueWBaseA.hlimit (O : OpaqueWBaseA) : fl4MaxReleaseTime = MAX_RELEASE_TIME := by
   unfold fl4MaxReleaseTime MAX_RELEASE_TIME MAX_PERIOD usToTicks fl4UsToTicks
   rw [O.period, O.tpt, O.tu, O.freq]
   first | decide | rfl
 
 /-- `fl4MaxPeriodUs · 8` fits a `u64`. -/
-theorem OpaqueWA.maxP (O : OpaqueWA) : fl4MaxPeriodUs.toNat < 2 ^ 61 := by
+theorem OpaqueWBaseA.maxP (O : OpaqueWBaseA) : fl4MaxPeriodUs.toNat < 2 ^ 61 := by
   rw [O.period]; first | decide | rfl
 
 /-! ## Totality and the platform facts -/
@@ -218,20 +225,20 @@ theorem ar1_minBudget (a : WA) : sporadic.min_budget AR1 a ⦃ mb => mb.bv = MIN
   show kernelWCETTicks * 2 = MIN_BUDGET
   exact BitVec.mul_comm _ _
 
-theorem ar1_fl4MinBudget (O : OpaqueWA) : ∀ a, Fl4MinBudgetAgreeA AR1 a := fun a =>
+theorem ar1_fl4MinBudget (O : OpaqueWBaseA) : ∀ a, Fl4MinBudgetAgreeA AR1 a := fun a =>
   WP.spec_mono (ar1_minBudget a) fun _ h => h.trans O.hag.symm
 
 theorem ar1_ticksToUs : ∀ a v, AR1.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄ :=
   fun _ _ => (WP.spec_ok _).2 rfl
 
-theorem ar1_toUs (O : OpaqueWA) : ∀ a, Fl4TicksToUsAgreeA AR1 a :=
+theorem ar1_toUs (O : OpaqueWBaseA) : ∀ a, Fl4TicksToUsAgreeA AR1 a :=
   fun _ v => (WP.spec_ok _).2 (O.hconv v.bv).symm
 
 theorem ar1_usToTicks (a : WA) : ∀ us, AR1.us_to_ticks a us ⦃ v => v.bv = fl4UsToTicks us.bv ⦄ :=
   fun _ => (WP.spec_ok _).2 rfl
 
 /-- `max_period_us` returns `fl4MaxPeriodUs`. -/
-theorem ar1_maxPeriod' (O : OpaqueWA) (a : WA) :
+theorem ar1_maxPeriod' (O : OpaqueWBaseA) (a : WA) :
     sporadic.max_period_us AR1 a ⦃ v => v.bv = fl4MaxPeriodUs ⦄ := by
   unfold sporadic.max_period_us
   show (do let i ← (ok (⟨fl4MaxPeriodUs * 8#64⟩ : U64) : Result U64); i / 8#u64) ⦃ _ ⦄
@@ -250,7 +257,7 @@ theorem ar1_maxPeriod' (O : OpaqueWA) (a : WA) :
   exact BitVec.eq_of_toNat_eq hz
 
 /-- **`ScCfgTimeAgreeA` at the model arch.** -/
-theorem ar1_cfgTime (O : OpaqueWA) (a : WA) : ScCfgTimeAgreeA AR1 a where
+theorem ar1_cfgTime (O : OpaqueWBaseA) (a : WA) : ScCfgTimeAgreeA AR1 a where
   maxPeriod := by
     obtain ⟨v, hv, e⟩ := spec_existsA (ar1_maxPeriod' O a)
     exact ⟨v, hv, e⟩
@@ -259,12 +266,12 @@ theorem ar1_cfgTime (O : OpaqueWA) (a : WA) : ScCfgTimeAgreeA AR1 a where
   wcetUs := O.wcetUs
 
 /-- `max_release_time` is the spec's limit (the `hLimit` of `HPreEnvA`). -/
-theorem ar1_limit (O : OpaqueWA) (a : WA) :
+theorem ar1_limit (O : OpaqueWBaseA) (a : WA) :
     sporadic.max_release_time AR1 a ⦃ v => v.bv = fl4MaxReleaseTime ⦄ :=
   (ar1_cfgTime O a).maxRelease
 
 /-- **`IrqArchA` at the model arch** (`AR0 = MR = True`). -/
-theorem ar1_irqArch (O : OpaqueWA) : IrqArchA AR1 (fun _ _ => True) (fun _ _ => True) where
+theorem ar1_irqArch (O : OpaqueWBaseA) : IrqArchA AR1 (fun _ _ => True) (fun _ _ => True) where
   maskKeep _ _ _ _ _ := (WP.spec_ok _).2 trivial
   ackKeep _ _ _ _ := (WP.spec_ok _).2 trivial
   mask _ ms irq b _ _ := (WP.spec_ok _).2
@@ -288,7 +295,7 @@ theorem ar1_rootKeep : ArRootKeepA AR1 (fun (_ : WA) (_ : HwRootA) => True) wher
   send_reschedule _ _ c _ := (WP.spec_ok _).2 ⟨c, trivial⟩
 
 /-- **`FinPlatA` at the model arch** (the trivial relation). -/
-theorem ar1_finPlat (O : OpaqueWA) : FinPlatA AR1 (fun (_ : WA) (_ : HwRootA) => True) where
+theorem ar1_finPlat (O : OpaqueWBaseA) : FinPlatA AR1 (fun (_ : WA) (_ : HwRootA) => True) where
   h1 := O.nodes
   arK := ar1_rootKeep
   toUs := ar1_toUs O
@@ -296,7 +303,7 @@ theorem ar1_finPlat (O : OpaqueWA) : FinPlatA AR1 (fun (_ : WA) (_ : HwRootA) =>
   htu := ar1_ticksToUs
 
 /-- **`FaultEnvA` at the model arch**, over any store and ghost sets whose cores are in range. -/
-theorem ar1_faultEnv {S : Type} {st : machine.Store S} [LawfulStore st] (O : OpaqueWA) (Z : XSetsA)
+theorem ar1_faultEnv {S : Type} {st : machine.Store S} [LawfulStore st] (O : OpaqueWBaseA) (Z : XSetsA)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) : FaultEnvA st AR1 Z where
   hA := ar1_total
   hCs := hCs

@@ -24,7 +24,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.S
 
 noncomputable section
 
-open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA WClock)
+open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA OpaqueWBaseA WClock)
 
 local instance witPlain : PlainStore bst := ⟨fun _ => rfl⟩
 
@@ -136,7 +136,7 @@ abbrev WitJ (Z : XSetsA) (r now mt sl : U64) (uw : U64 → U64) (s : BS) (a : WA
     ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Fl4SpecA64.fl4A64Platform.numNodes (J5A bst)
     (J7A bst (J7R2A bst AR1 Wit2.ar1_plat.ipa)) s a σ (w1MA IB 1)
 
-theorem wit_entryIn (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_entryIn (O : OpaqueWBaseA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) :
     KEntryFaultInA bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
@@ -179,7 +179,7 @@ theorem wit_pc {mt sl : U64} {uw : U64 → U64} :
   rw [Function.update_eq_self_iff.2 hk.symm]
 
 /-- **`SysChargeA` at the witness**: the head refill is sufficient, so the exhausted-budget branch is vacuous. -/
-theorem wit_hCharge (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) :
+theorem wit_hCharge (O : OpaqueWBaseA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) :
     SysChargeA bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
       (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv (IB : U64).val
       ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Wit2.ar1_plat.ipa (w1MA IB 1) WClock
@@ -199,7 +199,7 @@ theorem wit_hCharge (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4
 
 /-! ## The scope -/
 
-theorem wit_hCs (O : OpaqueWA) : ∀ c ∈ witZA.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes := fun c hc => by
+theorem wit_hCs (O : OpaqueWBaseA) : ∀ c ∈ witZA.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes := fun c hc => by
   rw [O.nodes]; exact hc
 
 /-- The root thread's fault handler is `Null` at the spec's state too (`getCap` of the handler slot). -/

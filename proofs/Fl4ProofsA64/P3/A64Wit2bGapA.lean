@@ -270,7 +270,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **`hGap` of `kernelEntry_recGA` at the model arch** (module docstring). For `kernelEntrySend_recGA` take
 `e := .syscall number rep call` and `Cs := Z.Cs`. -/
-theorem wit2b_hGapA (O : OpaqueWA) {AR' : WA → HwRootA → Prop} (arch : ArchSwFA st AR1) {Cs : Set U64}
+theorem wit2b_hGapA (O : OpaqueWBaseA) {AR' : WA → HwRootA → Prop} (arch : ArchSwFA st AR1) {Cs : Set U64}
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) {m : McState} (s : S) (a : WA) (σ : State Unit)
     (e : KEventA) :
     ∀ s' a' τ, kBodyA st AR1 s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
