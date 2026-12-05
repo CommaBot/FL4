@@ -89,7 +89,7 @@ theorem JSyscallA.configFrontA [PlainStore st]
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCnt : CounterStepA σ) (hCl : Clock a σ.machineState) (hag : FrAgA st OS Ag s σ)
     (P : DelPlatA st ar AR Clock) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    {slot len buf t cs vs cdata vdata : U64} {call : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot len buf t cs vs : U64} {call : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
     (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (he1 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 3#u64 = ok (.Ok cs))
@@ -134,7 +134,7 @@ theorem JSyscallA.configFrontA [PlainStore st]
             stack' κ n ar hPl.ipa Ag s6 a3 σ4 m ∧
           DelR st H Z.Cs OS Vc Ub Ac1 Ty ia ie s s6 ∧
           (∀ y ∈ OS, y ≠ cslotAddrA (specPtr t, tcbCnodeIndex 0) → y ≠ cslotAddrA (specPtr t, tcbCnodeIndex 1) →
-            ChgZA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) s6 y))) := by
+            ChgZA st s s6 y))) := by
   obtain ⟨p, r, gs, g, gs', g', hcc, hccap⟩ := hcc
   subst hccap
   have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
@@ -202,7 +202,7 @@ theorem JSyscallA.configFrontA [PlainStore st]
       hcur1.trans Md0'.body.2.1, hpre1, hclk1, fun bf => configure_specPre1A hspec0 hspec1⟩
   subst hr1
   exact Or.inr ⟨s4, s6, a2, a3, σ3, σ4, Gi1, Q1, Rl1, hw1, Acx, Bf1, stack1, Vc, Ub, Pt, Ac1, K0, Ty, I, h0, h1',
-    hspec0, hspec1, Md1, R1', fun y hy h0' h1'' => (hch0 y hy h0').trans (hch1 y hy h1'')⟩
+    hspec0, hspec1, Md1, R1', fun y hy h0' h1'' => (ChgZA.of_eq (hcapK y hy)).trans ((hch0 y hy h0').trans (hch1 y hy h1''))⟩
 
 end arm
 
