@@ -661,7 +661,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       nullOrig := fun _ _ => rfl
       thPos := fun p z h => thPos_bootA h
       frBase := ⟨fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f,
-        fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f⟩
+        fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f,
+        fun u hu _ _ _ _ _ _ hc => by rw [nul u hu] at hc; cases hc⟩
       devFr := fun u hu _ _ _ _ _ _ _ h => by rw [nul u hu] at h; cases h
       finCov := ⟨(boot_slotHeapCovA hL hK).cnode, (boot_slotHeapCovA hL hK).tcb⟩
       idleAll := idleAll_bootA SR (fun _ => rfl) (fun _ => rfl) (fun _ h => h) hL hnn
@@ -944,7 +945,11 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
         fun y hy z hz f k => by
           have Wy := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
           have Wz := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hz
-          exact w1CapA_intA Wy f Wz k⟩
+          exact w1CapA_intA Wy f Wz k,
+        fun y hy p rt mp e asid va hcy => by
+          have Wy := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+          rw [hcy] at Wy
+          exact absurd Wy.2.2 (fun h => by cases h)⟩
       devFr := fun u hu p _ _ _ _ _ _ h => by
         have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
         rw [h] at W
