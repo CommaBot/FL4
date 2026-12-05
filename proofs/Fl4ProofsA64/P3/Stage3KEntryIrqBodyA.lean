@@ -98,6 +98,13 @@ def OracleIrqA (irq : U64) (σ : State Unit) : Prop :=
   irqOracle (σ.machineState.irqState + 1) = BitVec.ofNat 13 irq.val ∧
     σ.machineState.irqMasks (BitVec.ofNat 13 irq.val) = false
 
+/-- [P] **The accepted line is neither VGIC maintenance nor a virtual-timer event** (the entry glue: `entry.rs`
+`classify_irq_under_gate` hands only the other lines to `handle_interrupt_entry`; ratified A64 P4, replaces the [S]
+`IrqLineA.reserved` at the interrupt entry). A statement about the number alone. -/
+def EntryIrqAgreeA (irq : U64) : Prop :=
+  irq.val < 5376 → (BitVec.ofNat 13 irq.val : Irq) ≠ irqVGICMaintenance ∧
+    irqVppiEventIndex (BitVec.ofNat 13 irq.val) = none
+
 /-- The machine state after `getActiveIRQ false` accepted a line: only the oracle counter moved. -/
 def irqBumpA (ms : MachineState) : MachineState := { ms with irqState := ms.irqState + 1 }
 
@@ -131,8 +138,8 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
 set_option maxHeartbeats 4000000 in
 /-- **The interrupt entry's body at the record** (module docstring). -/
 theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqArchA ar AR' (fun _ _ => True))
-    (hMax : kernelConfig.maxIRQ = 5375) (h1 : fl4A64Platform.numNodes = 1)
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (IE : IrqEnvA ar AR')
+    (h1 : fl4A64Platform.numNodes = 1)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (hZ : Z.Cs = Cs)
     (hmbA : ∀ a', Fl4MinBudgetAgreeA ar a') (hag : fl4MinBudget = MIN_BUDGET)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -165,7 +172,8 @@ theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
     (line : ∀ b s' a' τ,
       (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) = ok (b, s', a') →
       ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
-      IrqLineA st s' irq)
+      IrqLineBaseA st s' irq)
+    (hres : EntryIrqAgreeA irq)
     (orc : ∀ b s' a' τ,
       (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) = ok (b, s', a') →
       ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
@@ -178,19 +186,20 @@ theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
       (do let (_, s', a') ← (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0)
           interrupt.handle_interrupt st ar s' a' irq) := by
     simp only [kBodyA, Std.bind_assoc, uncurry_apply_pair]
+    first | (congr 1; done) | (congr 1; funext x; obtain ⟨_, _⟩ := x; rfl)
   rw [e]
-  refine WP.spec_bind (withReachedA budget) ?_
+  refine WP.spec_bind (reachedResultA budget) ?_
   rintro ⟨b, s', a'⟩ ⟨budgetEq, τ, bspec, JQ, B0⟩
   simp only [uncurry_apply_pair]
   obtain ⟨Q1, Rl1, co1, cs1, J0⟩ := JQ
-  have Ln := line b s' a' τ budgetEq bspec
+  have Ln : IrqLineA st s' irq := (line b s' a' τ budgetEq bspec).toLine hres
   obtain ⟨hor, hom⟩ := orc b s' a' τ budgetEq bspec
   have hCs' : ∀ c ∈ ({ Z with Q := Q1, R := Rl1, curOf := co1, curScOf := cs1 } : XSetsA).Cs,
       c.val < fl4A64Platform.numNodes := fun c hc => hCs c (hZ ▸ hc)
   have J1 := J0.of_machA J0.j.1.ar (irqBumpA τ.machineState) rfl
   have J' := J1.arSwapA (AR' := withMRA AR' (fun _ _ => True) (irqBumpA τ.machineState)) ⟨J0.j.1.ar, trivial⟩
   have B1 : BodyOKA { τ with machineState := irqBumpA τ.machineState } m := B0.msA rfl
-  refine WP.spec_mono (J'.handleInterruptA hA hPl K hCs' h1 hMax
+  refine WP.spec_mono (J'.handleInterruptA hA hPl IE.K hCs' h1 IE.hMax
     (fun a'' => WP.spec_mono (hmbA a'') fun mb h => h.trans hag) hmax htu irq Ln) ?_
   rintro r ⟨σ'', mem2, ⟨Q2, Rl2, co2, cs2, J2⟩, sw, bd, hcs⟩
   have B2 : BodyOKA σ'' m :=
@@ -202,10 +211,14 @@ theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
   unfold fl4AcceptedIrqBody
   rw [← nd_bind_assocSc, nd_bind_oneSc bspec]
   unfold fl4MaybeHandleInterrupt
-  refine mem_bind_ndD (x := (some (BitVec.ofNat 13 irq.val), { τ with machineState := irqBumpA τ.machineState }))
+  refine mem_bind_ndD (x := (some (BitVec.ofNat 13 irq.val),
+      ({ τ with machineState := irqBumpA τ.machineState } : State Unit)))
     (getActiveIRQ_memA τ _ hor hom) ?_
-  show ((), σ'') ∈ (fl4HandleInterrupt (BitVec.ofNat 13 irq.val) { τ with machineState := irqBumpA τ.machineState }).1
-  rw [fl4HandleInterrupt_eq_l4v v2]
+  have e := congrFun (fl4HandleInterrupt_eq_l4v (Z := Unit) v2 (BitVec.ofNat 13 irq.val))
+    ({ τ with machineState := irqBumpA τ.machineState } : State Unit)
+  show ((), σ'') ∈ (fl4HandleInterrupt (Z := Unit) (BitVec.ofNat 13 irq.val)
+    ({ τ with machineState := irqBumpA τ.machineState } : State Unit)).1
+  rw [e]
   exact mem2
 
 end

@@ -56,6 +56,14 @@ theorem Sched.BodyOKA.msA {σ : State Unit} {m : McState} (B : BodyOKA σ m) {ms
   ⟨⟨by unfold ValidMachineTimeA; show σ.curTime ≤ ms.lastMachineTime; rw [h]; exact B.validTime, B.budget,
     B.ctAct⟩, B.sw, B.scNotIdle, B.owner⟩
 
+/-- [P] **The interrupt-controller facts the preempted exit and the interrupt entry share** (A64 P4 irqtop): `mask_irq` /
+`ack_irq` keep the root relation and step the (trivial) machine relation as the spec's mask / ack (`IrqArchA` at
+`MR := True`), and the platform's `maxIRQ` is 5375. One record, passed once: `HPreEnvA.irq` (the preemption poll's
+`take_ofA`, `afterPreemptA`) and the interrupt top (`P3/Stage3KEntryIrqTopA`) both take it. -/
+structure IrqEnvA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
+  K : IrqArchA ar AR (fun _ _ => True)
+  hMax : kernelConfig.maxIRQ = 5375
+
 /-- [P] **The poll** (module docstring): `take_pending_irq` observes the spec's poll, whose successor changes the
 machine state only, keeping memory and clock, and the arch relation survives. -/
 def PollAgreeA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop)
