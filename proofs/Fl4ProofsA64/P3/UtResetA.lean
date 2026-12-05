@@ -29,6 +29,7 @@ import Fl4ProofsA64.P3.UtSbufA
 import Fl4ProofsA64.P3.UtSysPlaceA
 import Fl4ProofsA64.P3.UtResetRunA
 import Fl4ProofsA64.P3.UtResetLoopA
+import Fl4ProofsA64.P3.UtKeepCurA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -226,7 +227,8 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s2 a σ2 (dropMA (utDA p sb.val) m) ∧
-      SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false := by
+      SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false ∧
+      UtKeepCurA σ σ2 := by
   have hsal := J.bufAl
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
@@ -258,12 +260,15 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
   have step := utChunk_stepA (c := p) (off := 0#u64) (len := len) J2 (p := p) (sb := sb) (i := fi) (x := x) Cl P' Y1
     Dp.run hcx he cte hq hth' hxc hslots hal (by rw [e0]; omega) (by rw [hlv]; exact Nat.mod_eq_zero_of_dvd h8)
     (by rw [e0, hlv]; omega) (by rw [e0, hlv]; omega) hheap hlink horig hz
-  obtain ⟨s2, σ2, hset, hsc, J3, Y3, -, -, -, hc2, -⟩ := step
+  obtain ⟨s2, σ2, hset, hsc, J3, Y3, -, -, -, hc2, -, hstep, -⟩ := step
   have hsbchunk : sb < untyped.RESET_CHUNK_BITS := by
     unfold untyped.RESET_CHUNK_BITS
     show sb.val < 16
     exact hsm
-  refine ⟨s2, σ2, ut_reset_smallA ar hcx hfi0 hsbchunk hlen hset, ?_, J3, Y3, hc2⟩
+  have hkeep : UtKeepCurA σ σ2 := by
+    have hm : σ2.machineState = (utDelStA (specPtr p) sb.val σ).machineState := ut_setCap_msA hsc
+    exact UtKeepCurA.ofDelStep (pu := specPtr p) (sz := sb.val) hstep (by rw [hm]; rfl) J3.sinv.curTcb J3.sinv.curSc
+  refine ⟨s2, σ2, ut_reset_smallA ar hcx hfi0 hsbchunk hlen hset, ?_, J3, Y3, hc2, hkeep⟩
   -- the spec
   have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
   obtain ⟨ac, hg, hr⟩ := J.j.1.st.getAbsA hab

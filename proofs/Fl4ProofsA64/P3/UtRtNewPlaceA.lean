@@ -49,18 +49,27 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState} {x p sb fi : U64}
   {nt us aligned : U64} {win : Nat}
 
-/-- **The grown typed heap is placed, and no new range wraps** (module docstring). -/
-theorem utRt_newPlaceA
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (W : UtWinZA nt aligned (zA nt.val us) win)
-    (h1 : p.val + fi.val ≤ aligned.val) (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+/-- A clear region stays clear on a sub-range. -/
+theorem UtClrA.mono {Z0 : XSetsA} {H0 : Heap} {s : S} {lo hi lo' hi' : Nat} (C : UtClrA st Z0 H0 s lo hi)
+    (h1 : lo ≤ lo') (h2 : hi' ≤ hi) : UtClrA st Z0 H0 s lo' hi' :=
+  ⟨fun q b h => (C.obj q b h).imp (fun g => by omega) (fun g => by omega),
+    fun c hc => (C.nodes c hc).imp (fun g => by omega) (fun g => by omega),
+    C.ks.imp (fun g => by omega) (fun g => by omega)⟩
+
+/-- **The grown typed heap is placed, and no new range wraps** over any record-shaped typed heap `Z0.th` that is
+placed, clear of the window (`UtClrA`) and inside the kernel window (module docstring). -/
+theorem utRt_newPlaceGenA {Z0 : XSetsA} {H0 : Heap} {s : S} {p sb : U64} {nt us aligned : U64} {win : Nat}
+    (hP0 : PlaceA Z0.th (L.ksb s))
+    (Cl : UtClrA st Z0 H0 s aligned.val (aligned.val + win * 2 ^ (zA nt.val us).val))
+    (hksw0 : (L.ksb s).val + 788736 ≤ 2 ^ 64)
+    (hw0 : layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44)
+    (W : UtWinZA nt aligned (zA nt.val us) win)
+    (h1 : p.val ≤ aligned.val) (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
     (hn : nt.val < 15) (hus : us.val < 64) (hb0 : 0 < aligned.val) :
-    PlaceA (utRtThA Z.th false nt us aligned win) (L.ksb s) ∧
+    PlaceA (utRtThA Z0.th false nt us aligned win) (L.ksb s) ∧
       ∀ j, j < win → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val) := by
-  have hP := J.j.1.place
-  have Cl : UtClrA st Z H s aligned.val (aligned.val + win * 2 ^ (zA nt.val us).val) :=
-    utRt_winClrA J hx hc h1 h2
-  have hksw : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+  have hP := hP0
+  have hksw : (L.ksb s).val + 788736 ≤ 2 ^ 64 := hksw0
   have hz : 0 < 2 ^ (zA nt.val us).val := Nat.two_pow_pos _
   have hbv : ∀ j, j < win → (bjA aligned (zA nt.val us) j).val = aligned.val + j * 2 ^ (zA nt.val us).val :=
     fun j hj => bjA_val (by
@@ -151,7 +160,7 @@ theorem utRt_newPlaceA
     have hbj := hbv j hj
     have e1 := utRt_newValA W hj
     have hzz : (zA nt.val us).val = zOfA nt.val us.val := zA_valA nt us hn hus
-    have hw := (J.utWin x hx p sb fi hc)
+    have hw := hw0
     have e44 : (2 : Nat) ^ 44 = 17592186044416 := by norm_num
     have e46 : (2 : Nat) ^ 46 = 70368744177664 := by norm_num
     have ePB : layout.PPTR_BASE.val = 18446603336221196288 := by simp [layout.PPTR_BASE]
@@ -160,6 +169,18 @@ theorem utRt_newPlaceA
     have h1' : (j + 1) * 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj
     rw [Nat.add_mul, Nat.one_mul] at h1'
     omega
+
+
+/-- **The grown typed heap is placed, and no new range wraps** (module docstring). -/
+theorem utRt_newPlaceA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (W : UtWinZA nt aligned (zA nt.val us) win)
+    (h1 : p.val + fi.val ≤ aligned.val) (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+    (hn : nt.val < 15) (hus : us.val < 64) (hb0 : 0 < aligned.val) :
+    PlaceA (utRtThA Z.th false nt us aligned win) (L.ksb s) ∧
+      ∀ j, j < win → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val) := by
+  exact utRt_newPlaceGenA J.j.1.place (utRt_winClrA J hx hc h1 h2) J.sys.ent.ksw (J.utWin x hx p sb fi hc) W
+    (by omega) h2 hn hus hb0
 
 end
 

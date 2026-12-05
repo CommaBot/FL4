@@ -11,6 +11,7 @@ No named premise. New definitions and theorems only.
 import Fl4ProofsA64.P3.UtRtLastA
 import Fl4ProofsA64.P3.UtFullIpcA
 import Fl4ProofsA64.P3.UtVcInitA
+import Fl4ProofsA64.P3.UtKeepCurA
 
 open Aeneas Aeneas.Std Result
 
@@ -25,6 +26,9 @@ structure UtKeepA (σ σ' : State Unit) : Prop where
   last : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
   tcb : ∀ p x, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb x)
   sc : ∀ p y k, σ.kheap p = some (.schedContext y k) → σ'.kheap p = some (.schedContext y k)
+
+theorem UtKeepA.cur {σ σ' : State Unit} (K : UtKeepA σ σ') : UtKeepCurA σ σ' :=
+  ⟨K.glob, K.last, fun x h => K.tcb _ x h, fun y k h => K.sc _ y k h⟩
 
 theorem UtKeepA.ofNew {σ σ' : State Unit} {P : ObjRef → Prop} {d : KernelObject} (O : UtNewObjA σ σ' P d)
     (h : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime) : UtKeepA σ σ' :=

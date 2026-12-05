@@ -102,13 +102,13 @@ theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : 
     (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
       p sb fi s a σ)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
-    (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
+    (hPost : fi ≠ 0#u64 → ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hchunk : resetChunkBits = 16)
     (Rpre : U64 → S → A → State Unit → Prop)
     (T : A → State Unit → Prop)
     (hT : ∀ (a : A) (σ σ' : State Unit), T a σ → UtCnStepA σ σ' → σ'.machineState = σ.machineState → T a σ')
     (hT0 : T a (utDelStA (specPtr p) sb.val σ))
-    (hpp : ∀ (Rq' Nt' : Set U64) (o : U64), o ≠ 0#u64 → PPHypUtA st ar (dropSetA (utDA p sb.val) OS)
+    (hpp : (fi ≠ 0#u64 ∧ 16 ≤ sb.val) → ∀ (Rq' Nt' : Set U64) (o : U64), o ≠ 0#u64 → PPHypUtA st ar (dropSetA (utDA p sb.val) OS)
       (fun s a σ => UtRstInvA (ar := ar) st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
         (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
@@ -130,6 +130,7 @@ theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : 
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s3 a σ3 (dropMA (utDA p sb.val) m) →
       SymL st (dropHA (utDA p sb.val) H) Z.Cs s3 → capA st s3 (cslotAddrA cte) = .Untyped p sb 0#u64 false →
+      UtKeepCurA σ σ3 →
       untyped.retype st ar s3 a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, a chunk or more
     (hbig : fi ≠ 0#u64 → 16 ≤ sb.val → ∀ (s3 : S) (a3 : A) (σ3 : State Unit) (Rq' Nt' : Set U64),
@@ -167,14 +168,14 @@ theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : 
     show fi.val = 0
     rw [h0]; rfl
   by_cases hs : sb.val < 16
-  · obtain ⟨s3, σ3, e, hm, J3, Y3, hc3⟩ := utReset_smallA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn
-      cte hq hth rfl hPost h0 hs hchunk
+  · obtain ⟨s3, σ3, e, hm, J3, Y3, hc3, kp⟩ := utReset_smallA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn
+      cte hq hth rfl (hPost h0) h0 hs hchunk
     rw [e, bind_ok]
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    exact hsmall h0 hs s3 σ3 e hm J3 Y3 hc3
+    exact hsmall h0 hs s3 σ3 e hm J3 Y3 hc3 kp
   · have hb : 16 ≤ sb.val := by omega
     have R := utReset_bigA ar Y.sact J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
-      hPost Rpre T hT hT0 hpp h0 hb hchunk
+      (hPost h0) Rpre T hT hT0 (hpp ⟨h0, hb⟩) h0 hb hchunk
     obtain ⟨⟨r1, s3, a3⟩, eR, h⟩ := spec_exists_dut R
     rw [eR, bind_ok]
     rcases h with ⟨hok, σ3, Rq', Nt', hm, I, TI⟩ | ⟨herr, σ3, o, hm, hR⟩

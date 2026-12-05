@@ -53,7 +53,7 @@ def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
       Out ∨
     CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl len slot blk call don fp buf extra
       Out ∨
-    UtScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    UtScopeA st AR n Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
     IpcScopeA st Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra Out ∨
     ScScopeA st AR Z OS ar s a σ m lbl len slot blk call don fp buf extra Out ∨
     TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out ∨
