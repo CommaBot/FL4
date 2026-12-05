@@ -245,6 +245,20 @@ theorem fl4HandleInterrupt_vm {i : Irq} (h1 : i ≠ irqVGICMaintenance) (h2 : ir
   unfold fl4HandleInterrupt fl4ArchMaskIrqSignal
   vmpres
 
+/-- The service `fl4MaybeHandleInterrupt false` creates no `runningVM` thread when the oracle yields `i`. -/
+theorem maybeHandle_vm (σ : State Unit) (i : Irq)
+    (hg : (getActiveIRQ false σ.machineState).1 = {(some i, irqBumpA σ.machineState)})
+    (h1 : i ≠ irqVGICMaintenance) (h2 : irqVppiEventIndex i = none) {τ : State Unit}
+    (h : ((), τ) ∈ (fl4MaybeHandleInterrupt (Z := Unit) false σ).1) : VmKA σ τ := by
+  unfold fl4MaybeHandleInterrupt at h
+  obtain ⟨⟨o, σ3⟩, h5, h6⟩ := mem_bindA.1 h
+  obtain ⟨ms', hms', rfl⟩ := mem_doMachineOpA _ _ h5
+  rw [hg] at hms'
+  have hms'' : (o, ms') = (some i, irqBumpA σ.machineState) := hms'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hms''
+  have := fl4HandleInterrupt_vm (i := i) h1 h2 _ ((), τ) (by simpa using h6)
+  exact fun p y hy v => this p y hy v
+
 /-- **No thread runs a guest after any outcome of the witness's interrupt body.** -/
 theorem wit_bodyNoVmI (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
@@ -271,16 +285,11 @@ theorem wit_bodyNoVmI (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : 
   rw [cbσ _ eX] at h3
   have h3' : (b, σ2) = (true, _) := h3
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj h3'
-  unfold fl4MaybeHandleInterrupt at h4
-  obtain ⟨⟨o, σ3⟩, h5, h6⟩ := mem_bindA.1 h4
-  obtain ⟨ms', hms', rfl⟩ := mem_doMachineOpA _ _ h5
   have hm := (wit_orc hL eX).2
-  rw [getActiveIRQ_eqA _ _ (hL _) hm] at hms'
-  have hms'' : (o, ms') = (some (BitVec.ofNat 13 wIrq.val), irqBumpA _) := hms'
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hms''
   have hres := wit_hres (by decide : wIrq.val < 5376)
-  have vm := fl4HandleInterrupt_vm hres.1 hres.2
-  exact (show NoVmA _ from fun p y hy v => nv1 p y hy v).of_vm (vm _ ((), τ) h6)
+  exact (show NoVmA _ from fun p y hy v => nv1 p y hy v).of_vm
+    (maybeHandle_vm _ _ (getActiveIRQ_eqA _ _ (hL _) hm) hres.1 hres.2 h4)
+
 
 section
 variable {S : Type} {A : Type}
@@ -376,7 +385,7 @@ theorem wit_top_irq (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : Op
     ∃ Hy : IrqEntryHyps bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb})
         (w1OS KB IB 1) w1U (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv
         (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) (w1MA IB 1)
-        witZA.Cs WClock (witS r wNow mt sl uw) a (witISA mt sl uw) witTm
+        witZA.Cs WClock (witS r wNow mt sl uw) a (witISA mt sl uw) Wit2.witTm
         (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt sl uw) a
           (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)))) wIrq,
       kCodeA bst AR1 (witS r wNow mt sl uw) a (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
@@ -389,7 +398,7 @@ theorem wit_top_irq (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : Op
   let Hy : IrqEntryHyps bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb})
         (w1OS KB IB 1) w1U (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv
         (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) (w1MA IB 1)
-        witZA.Cs WClock (witS r wNow mt sl uw) a (witISA mt sl uw) witTm
+        witZA.Cs WClock (witS r wNow mt sl uw) a (witISA mt sl uw) Wit2.witTm
         (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt sl uw) a
           (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)))) wIrq :=
     { hA := Wit2.ar1_total
@@ -401,7 +410,7 @@ theorem wit_top_irq (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : Op
       hmbA := Wit2.ar1_fl4MinBudget O
       hag := O.hag
       hmax := O.max
-      htu := (Wit2.ar1_faultEnv O witZA (wit_hCs O)).htu
+      htu := (Wit2.ar1_faultEnv (st := bst) O witZA (wit_hCs O)).htu
       v2 := O.v2
       J := J.toJStage3A
       sact := J.sact
@@ -459,7 +468,7 @@ theorem wit_irq_nonvacuous (O : OpaqueWA) (hL : ∀ n, irqOracle n = BitVec.ofNa
       Nonempty (IrqEntryHyps bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb})
         (w1OS KB IB 1) w1U (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv
         (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) (w1MA IB 1)
-        witZA.Cs WClock (witS r wNow mt sl uw) a (witISA mt sl uw) witTm
+        witZA.Cs WClock (witS r wNow mt sl uw) a (witISA mt sl uw) Wit2.witTm
         (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt sl uw) a
           (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)))) wIrq) := by
   obtain ⟨r, hr⟩ := wit_r_ex
