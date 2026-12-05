@@ -82,8 +82,7 @@ theorem poolFinA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp0 Tb : Set U64} {Lv : U
     {length buf : U64} {block call cd fp : Bool}
     (hrun : syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDControlMakePool length slot .AsidControl
       block call cd fp buf ex = ok (core.result.Result.Ok (), s5, a))
-    (hs1 : m' = dropMA (utDA frame 12) m)
-    (j5 : J5A st Zn (PoolH (dropHA (utDA frame 12) H0) frame 12) (dropSetA (utDA frame 12) OS0) s5 σ' m') :
+    (hs1 : m' = dropMA (utDA frame 12) m) :
     PoolEndA st ar nA Z (dropZA (utDA frame 12) Z) Zn H0 (dropHA (utDA frame 12) H0) OS0
       (dropSetA (utDA frame 12) OS0) (dropSetA (utDA frame 12) Pp0) Tb Lv ia ie s
       (L.wr s (stA (L.curW s)) sched.TS_RESTART) s5 σ σ' m m' frame i := by
@@ -191,8 +190,7 @@ theorem poolFinA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp0 Tb : Set U64} {Lv : U
       hpo := facts.hpo
       hother := hother
       vsz := vsz
-      hgrow := hgrow
-      j5 := j5 }
+      hgrow := hgrow }
 
 end
 

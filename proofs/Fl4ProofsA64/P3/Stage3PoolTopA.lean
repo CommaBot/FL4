@@ -6,7 +6,7 @@ field-group modules (`Stage3Pool{Shape,Mem,SysEnd,Rec}A`), the shared context `P
   P1's `H.drop (RegionD ..)` / `OffR ..` (the dropped heap is off the block, the slot words are heap words).
 * `PoolEndA`: **A64 P1's end facts at the final state** (the pool-End executor's output) and `Stage3PoolJ5A`'s `j5`, as
   hypotheses of the assembly: the `J7A` transformer `Ee`, `SysL/SymL/BlkOK/PoolOff/HeapOK` over the pool heap, the other table
-  words, the VSpace words kept or zeroed (`vsz`), `SchedCoreA`, the reachable-VSpace growth `hgrow`, and `j5`.
+  words, the VSpace words kept or zeroed (`vsz`), `SchedCoreA`, and the reachable-VSpace growth `hgrow`.
 * **`poolRecordA`**: the record at the grown sets (`Zn`, `PoolH Hd frame 12`, `insert frame Pp`, `U' = utUserA ..`).
 
 Named premises: `hdr` [W] (the destination CNode radix is not `0`, decode site) and `PoolEndA` (P1's end state; [P]).
@@ -172,7 +172,7 @@ end helpers
 section end_facts
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-/-- **A64 P1's end facts for MakePool** at the final state `s5`, and `j5` (`Stage3PoolJ5A`): the hypotheses of the
+/-- **A64 P1's end facts for MakePool** at the final state `s5`, (`Stage3PoolJ5A`'s `j5` is built from the perform's J5 facts): the hypotheses of the
 assembly [P]. `s σ0 m0` is the undropped record's state (the decode state), `s1` the state after the restart write. -/
 structure PoolEndA (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A) (nA : U64)
     (Z0 Zd Zn : XSetsA) (H0 Hd : Heap) (OS0 OSd Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (s s1 s5 : S)
@@ -192,7 +192,6 @@ structure PoolEndA (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : 
     L.mem s5 (wa (L.ksb s) o) = L.mem s (wa (L.ksb s) o)
   vsz : PtZ st (utVsPtA st Pp Tb Lv s) s s5
   hgrow : utVsPtA st (insert frame Pp) Tb Lv s5 ⊆ utVsPtA st Pp Tb Lv s1 ∪ {frame}
-  j5 : J5A st Zn (PoolH Hd frame 12) OSd s5 σ' m'
 
 end end_facts
 
@@ -273,11 +272,16 @@ theorem poolRecordA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp Tb : Set U64} {Lv :
       (dropZA (utDA frame 12) Z).Q (dropZA (utDA frame 12) Z).R := by
     rw [poolHE_tcbs off, Jd.tcbs]; exact Sh0.sched.sr.core
   -- the sys group
+  have hj5 : J5A st { dropZA (utDA frame 12) Z with Pp := insert frame (dropZA (utDA frame 12) Z).Pp, G := G' }
+      (PoolH (dropHA (utDA frame 12) H0) frame 12) (dropSetA (utDA frame 12) OS0) s5 σ' m' :=
+    poolJ5_outA Jd.j5 rfl C.j5c Set.Subset.rfl
+    (fun y hy => Jd.j5.2.1 y hy) (fun y hy hn => C.expo.capK y hy (fun e => hn (e ▸ C.absP.isSlot Jd.j.1.place))
+      (fun e => hn (e ▸ C.absD.isSlot Jd.j.1.place)))
   obtain ⟨⟨Ac', SO⟩, j5⟩ := poolSysEndA Jd J0 rfl End.Ee
     (poolDrop_regionA hp hsp off) (poolOS_eqA hp hsp hf8 Jd.sys.ent.heap Jd.sys.ent.os off).symm Set.Subset.rfl
     End.hHE rfl ksb5 (by rcases hks with g | g <;> omega) Jd.sys.ent.ksw End.hsys End.hsym End.hblk End.hpo
     (AtOff.v i) (by rw [poolAtOffA C.hi]; exact C.hfree) (by rw [ksb5, poolAtOffA C.hi]; exact C.expo.tab) hfz
-    End.hother (poolZeroWordsA C.expo.pool) End.vsz hcore End.j5
+    End.hother (poolZeroWordsA C.expo.pool) End.vsz hcore hj5
   refine ⟨⟨Ac', ?_⟩, P⟩
   exact
     { sys := SO.sys
@@ -427,6 +431,10 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
         (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 →
       σ'.machineState.lastMachineTime = σ1.machineState.lastMachineTime)
     (Fin : ∀ (s5 : S) (σ1 σ' : State Unit) (Zn : XSetsA),
+      (Jd : JStage3A st AR (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) U Ac
+        (dropSetA (utDA frame 12) Pp) Tb Lv ia ie (dropSetA (utDA frame 12) N) (dropSetA (utDA frame 12) E)
+        (dropSetA (utDA frame 12) Rp) (dropBfA (utDA frame 12) Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a
+        (detype (utDA frame 12) σ) (dropMA (utDA frame 12) m)) →
       PoolCtxA st AR (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) s s5 a σ1 σ' Zn m
         (dropMA (utDA frame 12) m) parent dest frame fi i base →
       (do
@@ -450,10 +458,10 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
   obtain ⟨res, hres, h⟩ := spec_existsA main
   rw [hres, WP.spec_ok]
   unfold PoolRecPostA
-  obtain ⟨σ1, hst, σ', rv, hrun, Zn, hr, hZn, hJ, hTree, hCar, Jd, RS', hD, hAp', hAd', hX⟩ := h
+  obtain ⟨σ1, hst, σ', rv, hrun, Zn, hr, hZn, hJ, hTree, hCar, Jd, RS', hD, hAp', hAd', hX, hj5c⟩ := h
   obtain ⟨pp, hpp1, hpp2⟩ := hCp
   obtain ⟨pd, hpd1, hpd2⟩ := hCd
-  have C := PoolCtxA.ofDrop (Z := Z) rfl hZn rfl hX hJ hTree hD hcp hnc hcd hi hfree hbase hAp' hAd'
+  have C := PoolCtxA.ofDrop (Z := Z) rfl hZn rfl hX hJ hTree hj5c hD hcp hnc hcd hi hfree hbase hAp' hAd'
     ⟨hpp1, hpp2⟩ ⟨hpd1, hpd2⟩
   -- the restart on both records
   obtain ⟨x, hkx, -, hset0, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec RS.sym RS.run hnvm
@@ -481,7 +489,7 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
     change (if p ∈ utDA frame 12 then none else σ1.kheap p) = none
     rw [if_pos hp]
   rw [← eσ1] at J1
-  obtain ⟨⟨Ac', hrec⟩, hP⟩ := poolRecordA C Jd J1 J.j7 rfl hOS1 hR hdr (Fin _ _ _ _ C (hres.trans (congrArg ok hr)))
+  obtain ⟨⟨Ac', hrec⟩, hP⟩ := poolRecordA C Jd J1 J.j7 rfl hOS1 hR hdr (Fin _ _ _ _ Jd C (hres.trans (congrArg ok hr)))
   refine ⟨σ1, hst, ⟨x, hkx, eσ⟩, σ', rv, hrun, ?_, Zn, Ac', hr, hZn, hTree, hrec⟩
   exact poolBodyKeepA hP (hlast σ1 σ' rv hrun)
 end top

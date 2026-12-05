@@ -12,6 +12,7 @@ Named premises: those of `makePool_recordA` (`hnvm`, `hCp hCd` [W], `hdr` [W], `
 pool-End line lands) and the decode-site facts below ([W]). New module.
 -/
 import Fl4ProofsA64.P3.Stage3PoolTopA
+import Fl4ProofsA64.P3.Stage3PoolFinA
 import Fl4ProofsA64.P3.UtRtLastA
 import Fl4ProofsA64.P3.Stage3SendBudgetA
 import Fl4ProofsA64.P3.UtResetNoErrA
@@ -80,6 +81,14 @@ theorem poolPerform_lmA {σ1 σ' : State Unit} {rv : List Data} {frame : U64} {d
   rw [e]
   exact key σ1 x hx
 
+
+/-- MakePool's perform returns no data (`archNoReturn`). -/
+theorem poolPerform_rvA {σ1 σ' : State Unit} {rv : List Data} {frame : U64} {dest parent : CslotPtr} {base : Asid}
+    (h : (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
+      (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent base)))).run σ1).1) : rv = [] := by
+  unfold fl4ArchPerformInvocation archPerformInvocation archNoReturn at h
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 (mem_liftE_invA h)
+  exact congrArg Prod.fst hr
 
 section dec
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -174,21 +183,11 @@ theorem JStage3A.asidMakePoolA {ar : machine.Arch A} {nA : U64} {AR : A → HwRo
     (hn : nA.val = fl4A64Platform.s2IpaBits) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (hCp : ∃ pp, parent.1 = specPtr pp ∧ Z.th pp = some (.cnode parent.2.length))
     (hCd : ∃ pd, dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length)) (hdr : dest.2.length ≠ 0)
-    (Fin : ∀ (s5 : S) (σ1 σ' : State Unit) (Zn : XSetsA),
-      PoolCtxA st AR (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) s s5 a σ1 σ' Zn m
-        (dropMA (utDA frame 12) m) parent dest frame fi i base →
-      (do
-        let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
-        let s2 ← obj.Slot.set_cap st (cslotAddrA parent) s1 (.Untyped frame 12#u64 4096#u64 false)
-        let s3 ← st.clear_free s2 frame 4096#u64
-        let s4 ← cdt.insert st s3 (.AsidPool frame base) (cslotAddrA parent) (cslotAddrA dest)
-        let s5 ← vspace.set_asid_table st s4 i frame
-        ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a)) = ok (.Ok (), s5, a) →
-      PoolEndA st ar nA Z (dropZA (utDA frame 12) Z) Zn H (dropHA (utDA frame 12) H) OS (dropSetA (utDA frame 12) OS)
-        (dropSetA (utDA frame 12) Pp) Tb Lv ia ie s (L.wr s (stA (L.curW s)) sched.TS_RESTART) s5 σ σ' m
-        (dropMA (utDA frame 12) m) frame i)
     -- the decode site
     (length buf : U64) (cte : CslotPtr) (block call cd fp : Bool)
+    {Ud0 Acd0 : Set U64} (D0 : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud0 Acd0 s .AsidControl ex)
+    (P0 : SysPlace st H Z.Cs H.frame H.replies H.ntfns OS s ex (cslotAddrA cte))
+    (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
     (hx0 : exAtA ex 0 ≠ 0#u64) (hx1 : exAtA ex 1 ≠ 0#u64) (hlen2 : length ≥ 2#u64) {a0 a1 : U64}
     (ha0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok a0) (ha1 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok a1)
     (hpa : cslotAddrA parent = exAtA ex 0) (hcp : capA st s (cslotAddrA parent) = .Untyped frame 12#u64 fi false)
@@ -201,10 +200,24 @@ theorem JStage3A.asidMakePoolA {ar : machine.Arch A} {nA : U64} {AR : A → HwRo
     syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDControlMakePool length (cslotAddrA cte) .AsidControl
       block call cd fp buf ex ⦃ res => PoolRecPostA st ar nA AR Z H OS U Pp Tb Lv ia ie N E Rp Bf stack κ n a σ m
         parent dest frame base res ⦄ := by
-  rw [decodePoolRunA s a length buf cte block call cd fp ex hx0 hx1 hlen2 ha0 ha1 (hpa ▸ hcp) hiOk hi hbaseOk
-    (hpa ▸ hnc) hlt hcd, ← hpa]
+  have hdec : syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDControlMakePool length (cslotAddrA cte)
+      .AsidControl block call cd fp buf ex = (do
+        let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
+        let s2 ← obj.Slot.set_cap st (cslotAddrA parent) s1 (.Untyped frame 12#u64 4096#u64 false)
+        let s3 ← st.clear_free s2 frame 4096#u64
+        let s4 ← cdt.insert st s3 (.AsidPool frame base) (cslotAddrA parent) (cslotAddrA dest)
+        let s5 ← vspace.set_asid_table st s4 i frame
+        ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a)) := by
+    have hcu : capA st s (exAtA ex 0) = .Untyped frame 12#u64 fi false := by rw [← hpa]; exact hcp
+    have hnc' : cdt.ensure_no_children st s (exAtA ex 0) = ok (core.result.Result.Ok ()) := by rw [← hpa]; exact hnc
+    have e := decodePoolRunA (ar := ar) s a length buf cte block call cd fp ex hx0 hx1 hlen2 ha0 ha1 hcu hiOk hi hbaseOk
+      hnc' hlt hcd
+    rw [← hpa] at e
+    exact e
+  rw [hdec]
   exact makePool_recordA J RS hT hYAs hcO hAp hAd hcp hnc hcd hi hfree hbase hdc Dp P othT othC hn hnvm hCp hCd hdr
-    (fun _ _ _ h => poolPerform_lmA h) Fin
+    (fun _ _ _ h => poolPerform_lmA h)
+    (fun s5 σ1 σ' Zn Jd C hr5 => poolFinA (block := block) (call := call) (cd := cd) (fp := fp) J Jd C RS D0 P0 hSC (hdec.trans hr5) rfl)
 
 end arm
 

@@ -2436,3 +2436,4 @@ import Fl4ProofsA64.P3.Stage3ArmPoolA
 import Fl4ProofsA64.P3.Stage3PoolEndA
 import Fl4ProofsA64.P3.Stage3PoolFinA
 import Fl4ProofsA64.P3.Stage3PoolJ5A
+import Fl4ProofsA64.P3.Stage3T3PoolA

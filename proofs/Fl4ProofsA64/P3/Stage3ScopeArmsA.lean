@@ -340,6 +340,44 @@ theorem JSyscallA.asidAssign_scopeA
   subst hsl
   exact ⟨_, Or.inl (VsScopeA.asidAssign (hnvm := Q.nvm) (cte := sl) (hab := Q.F.pin.habs) (p := p) (base := base) (hpool := hpool) (length := (msgLenA info buf)) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := extra) (dst := dst) (hd0 := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (asidAssign_pinA (block := block) (cd := cd) (fp := fp) hA hM hPl J hfm Q.F hlab Q.nvm hpool hd0 hex hcap htab hp0 hsearch hfull Q.cov Q.hext Q.hSC)))⟩
 
+/-- `VsScopeA.asidMakePool` at the invocation site (`hpin`: the spec's decode of label 58 has the MakePool outcome). -/
+theorem JSyscallA.asidMakePool_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    (hlab : info.label = fl4_abi.label.ARMASIDControlMakePool)
+    (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
+    (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
+    (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (hn : hPl.ipa.val = fl4A64Platform.s2IpaBits)
+    (hcteC : capA st s slot = .AsidControl)
+    (parent dest : Fl4SpecA64.CslotPtr) (frame fi i base : U64)
+    (hAp : AbsSlotA Z.th parent) (hAd : AbsSlotA Z.th dest)
+    (hdc : ∃ y ∈ OS, ∃ q r gs g : U64, capA st s y = .CNode q r gs g ∧ dest.1 = specPtr q)
+    (hCp : ∃ pp, parent.1 = specPtr pp ∧ Z.th pp = some (.cnode parent.2.length))
+    (hCd : ∃ pd, dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length)) (hdr : dest.2.length ≠ 0)
+    (block call cd fp : Bool)
+    (hx0 : exAtA extra 0 ≠ 0#u64) (hx1 : exAtA extra 1 ≠ 0#u64) (hlen2 : msgLenA info buf ≥ 2#u64) (a0 a1 : U64)
+    (ha0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok a0) (ha1 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok a1)
+    (hpa : cslotAddrA parent = exAtA extra 0) (hcp : capA st s (cslotAddrA parent) = .Untyped frame 12#u64 fi false)
+    (hnc : cdt.ensure_no_children st s (cslotAddrA parent) = ok (core.result.Result.Ok ()))
+    (hiOk : vspace.decode_loop0 st s 0#u64 = ok i) (hi : i.val < 128) (hfree : L.mem s (atAF (L.ksb s) i) = 0#u64)
+    (hbaseOk : (i <<< vspace.ASID_LOW_BITS : Result U64) = ok base) (hbase : base.val = i.val * 512)
+    (hlt : cspace.lookup_slot_for_cnode_op st s false (capA st s (exAtA extra 1)) a0 a1 =
+      ok (core.result.Result.Ok (cslotAddrA dest)))
+    (hcd : capA st s (cslotAddrA dest) = .Null)
+    (hpin : DecPinA call Z.th σ slot (.invokeArchObject (.spec (.invokeASIDControl
+      (.makePool (specPtr frame) dest parent (asidOfA base)))))) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+      (msgLenA info buf) slot block call cd fp buf extra Out := by
+  rw [hlab]
+  have hsl := Q.F.pin.hslot
+  subst hsl
+  exact ⟨_, Or.inl (VsScopeA.asidMakePool hnN hT hYAs hcO h1 hCs hn Q.nvm sl Q.F.pin.habs hcteC Q.cov extra Q.hext Q.hSC
+    parent dest frame fi i base hAp hAd hdc hCp hCd hdr (msgLenA info buf) buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1
+    hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin)⟩
+
 /-- `VsScopeA.frameMapHi` at the invocation site. -/
 theorem JSyscallA.frameMapHi_scopeA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
