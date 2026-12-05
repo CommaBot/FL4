@@ -24,6 +24,12 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
+/-- A null-cap install is the deletion alone: neither the invoked slot nor the source slot matters. -/
+theorem fl4InstallTcbCap_nullA (t : ObjRef) (κ κ' a b : CslotPtr) (n : Nat) :
+    fl4InstallTcbCap (Z := Unit) t κ n (some (.nullCap, a)) = fl4InstallTcbCap t κ' n (some (.nullCap, b)) := by
+  unfold fl4InstallTcbCap
+  simp [NonDetE.unlessE]
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
   {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}

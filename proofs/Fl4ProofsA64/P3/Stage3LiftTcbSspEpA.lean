@@ -1,6 +1,6 @@
 /-
-P3 (aarch64, A64-P3 Stage 4, tcbsched): **TCB SetSchedParams with an endpoint fault handler, at the record**: the target
-may be the caller, and the SC may change (detach or bind).
+P3 (aarch64, A64-P3 Stage 4, tcbsched): **TCB SetSchedParams with an endpoint or a null fault handler, at the record**: the
+target may be the caller, and the SC may change (detach or bind). A null handler is the deletion alone (`key`'s `Null` case).
 
 `decode_set_sched_params` with a valid endpoint fault handler in extra slot 2: `restart_caller`, the deletion of TCB slot 3
 (`restartDelA`), the `still_valid` check and `cdt::insert` of the handler into slot 3, `set_mcp`, `set_priority`, then the SC
@@ -244,7 +244,7 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
     (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hmin : fl4MinBudget = MIN_BUDGET)
-    (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
+    (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
     {κs κsrc : CslotPtr} (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
@@ -254,12 +254,6 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
         (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
         (scUpdC (L.mem s (scA t)) v))
       r s3 a3 := by
-  obtain ⟨p, b, sn, rv, g, gr, hnc⟩ : ∃ p b sn rv g gr, capA st s fhSlot = .Endpoint p b sn rv g gr := by
-    generalize capA st s fhSlot = c at hnn hValid
-    cases c with
-    | Null => exact absurd rfl hnn
-    | Endpoint p b sn rv g gr => exact ⟨p, b, sn, rv, g, gr, rfl⟩
-    | _ => exact absurd (okinj hValid) Bool.false_ne_true
   have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
   have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have hthT : Z.th t = some .tcb := (J.j.1.thT t).2 ht
@@ -358,35 +352,6 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
   obtain ⟨⟨-, X, sv⟩, -⟩ := hWT
   obtain ⟨Q, R, hw', Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv
   rw [e1] at hspec
-  have hkeepS : capA st sd fhSlot = .Endpoint p b sn rv g gr ∨ capA st sd fhSlot = .Null ∨ HomeZA st sd fhSlot := by
-    rcases hch fhSlot hsrcOS hneS with h | h | h
-    · exact Or.inl (h.trans hnc)
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr h)
-  have hkeepI : capA st sd slot = .Thread t ∨ capA st sd slot = .Null ∨ HomeZA st sd slot := by
-    rcases hch slot hslot hneI with h | h | h
-    · exact Or.inl (h.trans hcap)
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr h)
-  have hSV := tcbStillValid_keptA (st := st) sd t slot fhSlot hsrc0 p b sn rv g gr hkeepS hkeepI
-  have hnotnull : capability.Cap.is_null (.Endpoint p b sn rv g gr) = ok false := rfl
-  have hnSpec : absCapA (.Endpoint p b sn rv g gr) ≠ .nullCap := by simp [absCapA]
-  obtain ⟨cS, hgS, hcS⟩ := getCap_eqA Jd.j.1.st (show AbsSlotA Z.th κsrc from hAsrc)
-  obtain ⟨cI, hgI, hcI⟩ := getCap_eqA Jd.j.1.st (show AbsSlotA Z.th κs from hAκ)
-  rw [capAtA_eq (st := st), hκsrc] at hcS
-  rw [capAtA_eq (st := st), hκ] at hcI
-  have mS : (cS, σd) ∈ (getCap (Z := Unit) κsrc σd).1 := by rw [hgS]; exact Set.mem_singleton _
-  have mI : (cI, σd) ∈ (getCap (Z := Unit) κs σd).1 := by rw [hgI]; exact Set.mem_singleton _
-  have eS : capA st sd fhSlot = .Endpoint p b sn rv g gr → cS = absCapA (.Endpoint p b sn rv g gr) := fun h => by
-    rw [h] at hcS
-    exact (CapEqA.eq_abs hcS (fun _ _ _ h => by cases h)).symm
-  have eI : capA st sd slot = .Thread t → cI = .threadCap (specPtr t) := fun h => by
-    rw [h] at hcI
-    exact (CapEqA.eq_abs hcI (fun _ _ _ h => by cases h)).symm
-  have hsameT : fl4TcbSameObject (.threadCap (specPtr t)) (.threadCap (specPtr t)) := by
-    simp [fl4TcbSameObject, fl4TcbFrame, sameObjectAs, sameRegionAs, isEpCap, isThreadCap, objRefOf]
-  have hsameE : fl4TcbSameObject (absCapA (.Endpoint p b sn rv g gr)) (absCapA (.Endpoint p b sn rv g gr)) := by
-    simp [absCapA, fl4TcbSameObject, fl4TcbFrame, sameObjectAs, sameRegionAs, isEpCap, isThreadCap, objRefOf]
   have hcurd : σd.curThread = σ.curThread := Binv.2.1
   -- the install: either it inserts (still valid) or it does nothing
   have key : ∃ (s2 : S) (σ2 : Fl4SpecA64.State Unit) (Gi : MdbGhostA),
@@ -397,6 +362,52 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
       Sched.BodyKeepA σd σ2 ∧ DWkA σd σ2 ∧ (∀ p0, LkA σ.curThread p0 σd σ2) ∧
       JStage3A st AR { { Z with G := Gd, Q := Q, R := R, hw := hw' } with G := Gi } H OS U Ac' Pp Tb Lv ia ie N E Rp
         Bf' stack' κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 ad σ2 m := by
+    by_cases hN : capA st s fhSlot = .Null
+    · refine ⟨sd, σd, Gd, ?_, ?_, Sched.BodyKeepA.refl σd, PreO.refl (R := DWkA) σd,
+        fun _ => PreO.refl (R := LkA σ.curThread _) σd, Jd⟩
+      · rw [hN]
+        simp only [tcb.install_tcb_cap, hdest, hdel0, bind_ok, uncurry_apply_pair,
+          core.result.Result.Insts.CoreOpsTry.branch, cap_is_null_nullA, if_true]
+      · rw [hN]
+        show (.ok (), σd) ∈ ((fl4InstallTcbCap (Z := Unit) (specPtr t) κs 3 (some (.nullCap, κsrc))).run _).1
+        simp only [fl4InstallTcbCap]
+        refine mem_bindE_okD (a := ()) (s' := σd) hspec ?_
+        simp [Fl4Spec.NonDetE.unlessE, run_returnOkD]
+    obtain ⟨p, b, sn, rv, g, gr, hnc⟩ : ∃ p b sn rv g gr, capA st s fhSlot = .Endpoint p b sn rv g gr := by
+      generalize capA st s fhSlot = c at hN hValid
+      cases c with
+      | Null => exact absurd rfl hN
+      | Endpoint p b sn rv g gr => exact ⟨p, b, sn, rv, g, gr, rfl⟩
+      | _ => exact absurd (okinj hValid) Bool.false_ne_true
+    have hkeepS : capA st sd fhSlot = .Endpoint p b sn rv g gr ∨ capA st sd fhSlot = .Null ∨ HomeZA st sd fhSlot := by
+      rcases hch fhSlot hsrcOS hneS with h | h | h
+      · exact Or.inl (h.trans hnc)
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+    have hkeepI : capA st sd slot = .Thread t ∨ capA st sd slot = .Null ∨ HomeZA st sd slot := by
+      rcases hch slot hslot hneI with h | h | h
+      · exact Or.inl (h.trans hcap)
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+    have hSV := tcbStillValid_keptA (st := st) sd t slot fhSlot hsrc0 p b sn rv g gr hkeepS hkeepI
+    have hnotnull : capability.Cap.is_null (.Endpoint p b sn rv g gr) = ok false := rfl
+    have hnSpec : absCapA (.Endpoint p b sn rv g gr) ≠ .nullCap := by simp [absCapA]
+    obtain ⟨cS, hgS, hcS⟩ := getCap_eqA Jd.j.1.st (show AbsSlotA Z.th κsrc from hAsrc)
+    obtain ⟨cI, hgI, hcI⟩ := getCap_eqA Jd.j.1.st (show AbsSlotA Z.th κs from hAκ)
+    rw [capAtA_eq (st := st), hκsrc] at hcS
+    rw [capAtA_eq (st := st), hκ] at hcI
+    have mS : (cS, σd) ∈ (getCap (Z := Unit) κsrc σd).1 := by rw [hgS]; exact Set.mem_singleton _
+    have mI : (cI, σd) ∈ (getCap (Z := Unit) κs σd).1 := by rw [hgI]; exact Set.mem_singleton _
+    have eS : capA st sd fhSlot = .Endpoint p b sn rv g gr → cS = absCapA (.Endpoint p b sn rv g gr) := fun h => by
+      rw [h] at hcS
+      exact (CapEqA.eq_abs hcS (fun _ _ _ h => by cases h)).symm
+    have eI : capA st sd slot = .Thread t → cI = .threadCap (specPtr t) := fun h => by
+      rw [h] at hcI
+      exact (CapEqA.eq_abs hcI (fun _ _ _ h => by cases h)).symm
+    have hsameT : fl4TcbSameObject (.threadCap (specPtr t)) (.threadCap (specPtr t)) := by
+      simp [fl4TcbSameObject, fl4TcbFrame, sameObjectAs, sameRegionAs, isEpCap, isThreadCap, objRefOf]
+    have hsameE : fl4TcbSameObject (absCapA (.Endpoint p b sn rv g gr)) (absCapA (.Endpoint p b sn rv g gr)) := by
+      simp [absCapA, fl4TcbSameObject, fl4TcbFrame, sameObjectAs, sameRegionAs, isEpCap, isThreadCap, objRefOf]
     by_cases hv : capA st sd fhSlot = .Endpoint p b sn rv g gr ∧ capA st sd slot = .Thread t
     swap
     · rw [decide_eq_false hv] at hSV

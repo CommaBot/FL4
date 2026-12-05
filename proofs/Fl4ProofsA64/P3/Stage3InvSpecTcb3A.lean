@@ -22,12 +22,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
-/-- A null-cap install is the deletion alone: neither the invoked slot nor the source slot matters. -/
-theorem fl4InstallTcbCap_nullA (t : ObjRef) (κ κ' a b : CslotPtr) (n : Nat) :
-    fl4InstallTcbCap (Z := Unit) t κ n (some (.nullCap, a)) = fl4InstallTcbCap t κ' n (some (.nullCap, b)) := by
-  unfold fl4InstallTcbCap
-  simp [NonDetE.unlessE]
-
 /-- A valid FL4 fault handler is represented by its abstract cap, which is a valid spec handler. -/
 theorem tcbHandlerA {c : capability.Cap} {y : Fl4SpecA64.Cap} (h : CapRelA c y)
     (hv : faults.valid_fault_handler c = ok true) : absCapA c = y ∧ validFaultHandler y := by
@@ -615,20 +609,17 @@ theorem JSyscallA.tcbSspNull_invSpecA
     (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v))
     (hfh : capA st s fhSlot = .Null)
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
     (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
-      (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1)
+      (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+      (scUpdC (L.mem s (scA t)) v))).run σ1).1)
     (cptr : CapRef) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, -, -, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg hac
     hle1 hle2 hsc
-  have hsame : scUpdC (L.mem s (scA t)) v = none := by
-    have e : L.mem s (scA t) = v := ok_inj_ff ((eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s t)).symm.trans hold)
-    unfold scUpdC; rw [if_pos e]
-  rw [hsame] at hdec
   rw [hfh] at cy
   have ey : y.1 = .nullCap := (show absCapA .Null = y.1 from cy.2).symm
   have ep : y = (.nullCap, y.2) := Prod.ext ey rfl
@@ -636,12 +627,14 @@ theorem JSyscallA.tcbSspNull_invSpecA
     rw [hlbl, fl4_abi.label.TCBSetSchedParams]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
   have hp : (.ok [], σ') ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlSched (specPtr t) sl (some y)
-      (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1 := by
+      (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+      (scUpdC (L.mem s (scA t)) v))).run σ1).1 := by
     rw [ep]
     simp only [fl4InvokeTcb] at hperf ⊢
     rwa [fl4InstallTcbCap_nullA (specPtr t) κs sl κsrc y.2 3] at hperf
   refine InvSpecA.ofTcbNil (i := .threadControlSched (specPtr t) sl (some y)
-    (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none) ?_ hsp
+    (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+    (scUpdC (L.mem s (scA t)) v)) ?_ hsp
     (by cases blk <;> cases call <;> cases don <;> rfl) hp
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
