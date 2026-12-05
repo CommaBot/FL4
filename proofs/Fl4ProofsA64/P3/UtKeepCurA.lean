@@ -52,13 +52,18 @@ theorem UtKeepCurA.ofDelStep {σ σ3 : State Unit} {pu : Fl4SpecA64.Word} {sz : 
     intro q o ho h
     rcases hS.kh q with e | ⟨r, cs, cs', h1, h2⟩
     · rw [e] at h
-      have e2 : (utDelStA pu sz σ).kheap q =
-          if q ∈ {x | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1} then none else σ.kheap q := rfl
-      rw [e2] at h
       by_cases hq : q ∈ {x | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1}
-      · rw [if_pos hq] at h
+      · have e3 : (utDelStA pu sz σ).kheap q = none := by
+          unfold utDelStA detype
+          dsimp only
+          exact if_pos hq
+        rw [e3] at h
         cases h
-      · rw [if_neg hq] at h
+      · have e3 : (utDelStA pu sz σ).kheap q = σ.kheap q := by
+          unfold utDelStA detype
+          dsimp only
+          exact if_neg hq
+        rw [e3] at h
         exact h
     · rw [h2] at h
       cases h

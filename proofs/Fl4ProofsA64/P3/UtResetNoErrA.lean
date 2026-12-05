@@ -16,7 +16,7 @@ import Fl4ProofsA64.P3.DelSpecA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open Fl4SpecA64 Classical
+open Fl4SpecA64 Fl4Spec Classical
 
 noncomputable section
 
