@@ -120,6 +120,16 @@ theorem VsScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP (hpin iv hD) F cptr hset ?_
     rw [flags]
     exact liftE_memA hperf
+  | @ptMapHi x0 D s3 ptr asid0 va0 bB bC bD bF hnvm hTO hEO cte hab hcap UP hS2 hY length buf extra hx hlen p1 asid1 mp1 h16 hx0c vaddr h0 hD hres hcov hext hSC hpin =>
+    obtain ⟨x, iv, -, hset, hD', hperf⟩ := hOut
+    refine InvSpecA.ofPin hP (hpin iv hD') F cptr hset ?_
+    rw [flags]
+    exact liftE_memA hperf
+  | @ptMapS2 x0 D s3 a3 ptr asid0 va0 bB bC bD bF hnvm hTO hEO hIpa hIpa47 cte hab hcap UP hS2 hY length buf extra hx hlen vp vasid vva ha16 hx0c vaddr h0 hD hrt hres hcov hext hSC hpin =>
+    obtain ⟨x, iv, -, hset, hD', hperf⟩ := hOut
+    refine InvSpecA.ofPin hP (hpin iv hD') F cptr hset ?_
+    rw [flags]
+    exact liftE_memA hperf
 
   | @frameMapS2 x0 D dc ex s3 a3 callD lenD bufD rr bB bD bF K hIpa hnvm hTO hEO cte hab hCn fp rt asid va sz dev mp e hcap FP hemp p1 asid1 va1 mp1 h16 hx0 hx0c hrt vaddr rightsMask vm attr hvmRange hvmEq hD d hres hcov hext hSC hx hlen h0 h1 h2 hr hvm hpin =>
     obtain ⟨x, iv, -, hset, hD, hperf⟩ := hOut
