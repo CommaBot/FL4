@@ -39,6 +39,8 @@ structure PoolCtxA (AR : A → HwRootA → Prop) (Zd : XSetsA) (Hd : Heap) (OSd 
   /-- the core post at the grown record. -/
   jat : JAtZAX (L := L) AR Zn s5 a σ' m'
   tree : TreeA st OSd Zn.G.chains Zn.G.par s5
+  /-- (group J5, `Stage3PoolJ5A`) J5's MDB facts at the grown ghost. -/
+  j5c : MdbInvA st Zn.G.chains Zn.G.par s5 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Zn.G.chains s5 ∧ HandlersActiveA st Zn.G.chains s5
   /-- no dead joint object in the parent's used prefix (of the dropped record). -/
   dd : DeadDrop4KA Zd Hd frame fi
   hcp : capA st s (cslotAddrA parent) = .Untyped frame 12#u64 fi false
@@ -80,6 +82,7 @@ theorem PoolCtxA.ofDrop {Z : XSetsA} (hZ : Zd = dropZA (utDA frame 12) Z)
     (hn : Zn = { Zd with Pp := insert frame Zd.Pp, G := Zn.G }) (hm : m' = dropMA (utDA frame 12) m)
     (expo : MakePoolExpoA st Hd OSd s s5 σ1 σ' parent dest frame i base)
     (jat : JAtZAX (L := L) AR Zn s5 a σ' m') (tree : TreeA st OSd Zn.G.chains Zn.G.par s5)
+    (j5c : MdbInvA st Zn.G.chains Zn.G.par s5 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Zn.G.chains s5 ∧ HandlersActiveA st Zn.G.chains s5)
     (dd : DeadDrop4KA Zd Hd frame fi)
     (hcp : capA st s (cslotAddrA parent) = .Untyped frame 12#u64 fi false)
     (hnc : cdt.ensure_no_children st s (cslotAddrA parent) = ok (core.result.Result.Ok ()))
@@ -89,7 +92,7 @@ theorem PoolCtxA.ofDrop {Z : XSetsA} (hZ : Zd = dropZA (utDA frame 12) Z)
     (hD : dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length)) :
     PoolCtxA st AR Zd Hd OSd s s5 a σ1 σ' Zn m m' parent dest frame fi i base := by
   subst hZ
-  exact { zn := hn, hm := hm, expo := expo, jat := jat, tree := tree, dd := dd, hcp := hcp, hnc := hnc, hcd := hcd,
+  exact { zn := hn, hm := hm, expo := expo, jat := jat, tree := tree, j5c := j5c, dd := dd, hcp := hcp, hnc := hnc, hcd := hcd,
           hi := hi, hfree := hfree, hbase := hbase, absP := absP, absD := absD,
           holdP := poolHold_dropA hP.1 hP.2 absP, holdD := poolHold_dropA hD.1 hD.2 absD }
 

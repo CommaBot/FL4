@@ -183,7 +183,10 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
             DeadDrop4KA (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) frame fi ∧
             AbsSlotA (dropThA (utDA frame 12) Z.th) parent ∧ AbsSlotA (dropThA (utDA frame 12) Z.th) dest ∧
             MakePoolExpoA st (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) s res.2.1
-              (detype (utDA frame 12) σ1) σ' parent dest frame i base ⦄ := by
+              (detype (utDA frame 12) σ1) σ' parent dest frame i base ∧
+            -- (group J5) J5's MDB facts at the grown ghost
+            (MdbInvA st Z'.G.chains Z'.G.par res.2.1 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z'.G.chains res.2.1 ∧
+              HandlersActiveA st Z'.G.chains res.2.1) ⦄ := by
   have e12 : (12#u64 : U64).val = 12 := rfl
   have hcap : obj.Slot.cap st (cslotAddrA parent) s = ok (.Untyped frame 12#u64 fi false) := by rw [capA_eq, hcp]
   have C := utDropC_of J Dp P hcap hnc RS.sym (by rw [e12]; exact othT) (by rw [e12]; exact othC) hn
@@ -318,7 +321,7 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   · rw [eσ, eD, ut_makePool_dropA] at hrun
     exact hrun
   · rw [eσ] at hX
-    exact hX
+    exact ⟨hX.1, hX.2 J'.j5.1⟩
 
 end
 
