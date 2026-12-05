@@ -121,37 +121,35 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     exact J.tcbSuspend_invSpecA hslot hcap hc hlab hlbl hsp hperf cptr
   | setIpcBufZero hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hne hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetIpcBufZero_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hsp hperf cptr
+    exact J.tcbSetIpcBufZero_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setIpcBuf hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hbn hbal hsrcF hbits hag hAκ hκ hAsrc hκsrc
       hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetIpcBuf_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hbn hbal hsrcF hsl hab hAκ hκ hAsrc hκsrc
-      hsp hperf cptr
+      hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setTimeoutNull hCnt P hCl hCs h1 hslot hcov hcap hext hlbl he hnullh hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetTimeoutNull_invSpecA hslot hcap hc hx hlab hlbl he hnullh hsp hperf cptr
+    exact J.tcbSetTimeoutNull_invSpecA hslot hcap hc hx hlab hlbl he hnullh hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setTimeoutNonNull hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetTimeoutNonNull_invSpecA hslot hcap hc hx hlab hlbl he hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf
-      cptr
+    exact J.tcbSetTimeoutNonNull_invSpecA hslot hcap hc hx hlab hlbl he hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setSchedParamsNull hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
       hle1 hle2 hsc hold hfh hne hAκ hκ hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSspNull_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hfh hne hsp hperf cptr
+      hold hfh hne hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setSchedParamsEp hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
       hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSspEp_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hValid hne hsl hab hAκ hκ hAsrc hκsrc hsp hperf cptr
+      hold hValid hne hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setHighVSpaceNull hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hn hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inl hn) hsl hab hAκ hκ hAsrc hκsrc hsp hperf
-      cptr
+    exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inl hn) hsl hab hAκ hκ hAsrc hκsrc hsp (.inl ⟨rfl, hperf⟩) cptr
   | setHighVSpaceLive hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hcsrc hfind hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inr ⟨_, _, hcsrc, hfind⟩) hsl hab hAκ hκ hAsrc
-      hκsrc hsp hperf cptr
+      hκsrc hsp (.inl ⟨rfl, hperf⟩) cptr
   | setSpace hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hwfc hencc hvc hvk
       hvdr hAκ hκ hAf hκf hAc hκc hAv hκv hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut

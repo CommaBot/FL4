@@ -44,7 +44,7 @@ theorem JSyscallA.setIpcBufZeroA [PlainStore st]
     (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok 0#u64) (hne : t ≠ L.curW s) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (r, s3, a3) ∧
-    TcbDelOutA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
+    TcbDelOutA st AR Clock Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
       (fun κs => .threadControlCaps (specPtr t) κs none none none none
         (some (Fl4SpecA64.dataToVref (0#u64).bv, none))) r s3 a3 := by
   have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
@@ -62,9 +62,9 @@ theorem JSyscallA.setIpcBufZeroA [PlainStore st]
     (src := 0#u64) (baddr := 0#u64) (bc := capA st s src) (frame := none) hthT (κs := (specPtr t, [])) (by simp)
     (Or.inl ⟨rfl, rfl, rfl⟩)
   refine ⟨r, s3, a3, hdecBase.trans hR, x, _, σ3, hkx, rfl, hset, G', Q, Rl, hw, Ac', Bf', stack', J3, ?_⟩
-  rcases h with ⟨hr', hs, hb, hc⟩ | ⟨hr', hs, hb, hc, -⟩
+  rcases h with ⟨hr', hs, hb, hc⟩ | ⟨hr', hs, hb, hc, hx, hk⟩
   · exact Or.inl ⟨hr', fun κs => (bufSpec_invokeA κs _ none).1 hs, hb, hc⟩
-  · exact Or.inr ⟨hr', fun κs => (bufSpec_invokeA κs _ none).2 hs, hb, hc⟩
+  · exact Or.inr ⟨hr', fun κs => (bufSpec_invokeA κs _ none).2 hs, hb, hc, hx, hk⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **TCB SetIPCBuffer with a non-zero address on another thread at a syscall entry** (module docstring). -/
@@ -89,7 +89,7 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (r, s3, a3) ∧
-    TcbDelOutA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
+    TcbDelOutA st AR Clock Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
       (fun _ => .threadControlCaps (specPtr t) κs none none none none
         (some (Fl4SpecA64.dataToVref baddr.bv,
           some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), κsrc)))) r s3 a3 := by
@@ -138,9 +138,9 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
       hκsrc, hslot, hsrcOS, hneI, hneS, Or.inl ((hcapK src hsrcOS).trans hsrcF), Or.inl ((hcapK slot hslot).trans hcap),
       subset_rfl⟩)
   refine ⟨r, s3, a3, hdecBase.trans hR, x, _, σ3, hkx, rfl, hset, G', Q, Rl, hw, Ac', Bf', stack', J3, ?_⟩
-  rcases h with ⟨hr', hs, hb, hc⟩ | ⟨hr', hs, hb, hc, -⟩
+  rcases h with ⟨hr', hs, hb, hc⟩ | ⟨hr', hs, hb, hc, hx, hk⟩
   · exact Or.inl ⟨hr', fun _ => (bufSpec_invokeA κs _ _).1 hs, hb, hc⟩
-  · exact Or.inr ⟨hr', fun _ => (bufSpec_invokeA κs _ _).2 hs, hb, hc⟩
+  · exact Or.inr ⟨hr', fun _ => (bufSpec_invokeA κs _ _).2 hs, hb, hc, hx, hk⟩
 
 end
 

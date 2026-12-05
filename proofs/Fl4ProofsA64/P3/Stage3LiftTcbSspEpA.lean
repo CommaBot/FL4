@@ -203,7 +203,7 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
       ok (r, s3, a3) ∧
-    TcbDelOutA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
+    TcbDelOutA st AR Clock Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n m ar hPl.ipa s a σ
       (fun _ => .threadControlSched (specPtr t) κs (some (absCapA (capA st s fhSlot), κsrc))
         (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)
       r s3 a3 := by
@@ -290,7 +290,7 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
   swap
   · -- preempted deletion
     subst hr1
-    obtain ⟨⟨⟨-, X, sv⟩, -⟩, hpre⟩ := hW
+    obtain ⟨⟨⟨-, X, sv⟩, tm⟩, hpre⟩ := hW
     obtain ⟨Q, R, hw', Ac', Bf', stack', Jd⟩ := X.toStage3A sysd.1 sysd.2 sv
     have hdecP : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (.Err .Preempted, sd, ad) := by
@@ -300,7 +300,7 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok]
     refine ⟨.Err .Preempted, sd, ad, hdecP, x', stUpdA σ σ.curThread x' .restart, σd, hx', rfl, hset', Gd, Q, R, hw',
-      Ac', Bf', stack', Jd, Or.inr ⟨rfl, fun κs' => ?_, hpre.1, hpre.2.1⟩⟩
+      Ac', Bf', stack', Jd, Or.inr ⟨rfl, fun κs' => ?_, hpre.1, hpre.2.1, hpre.preExitA, tm.2.1⟩⟩
     rw [e1] at hspec
     exact sspEp_invokeErrA κs _ _ _ _ hspec
   subst hr1

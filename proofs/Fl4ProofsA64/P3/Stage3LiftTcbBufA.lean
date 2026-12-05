@@ -10,6 +10,7 @@ P3 (aarch64, A64-P3 Lift 3b labels): **the outcome shape of the TCB slot-delete 
 No named premise.
 -/
 import Fl4ProofsA64.P3.Stage3TcbDelStepA
+import Fl4ProofsA64.P3.Stage3TcbPreExitA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA
 import Fl4ProofsA64.P3.Stage3TcbTlsA
 import Fl4ProofsA64.P3.Stage3LiftMachA
@@ -31,7 +32,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 variable (st) in
 /-- **The outcome of a TCB label that deletes a TCB slot** (module docstring), for the invocation `Inv κs`
 (`κs` the invoked slot). -/
-def TcbDelOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
+def TcbDelOutA (AR : A → HwRootA → Prop) (Clock : A → Fl4SpecA64.MachineState → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64)
     (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
     (Inv : CslotPtr → TcbInvocation) (r : core.result.Result Unit error.Exc) (s3 : S) (a3 : A) : Prop :=
@@ -43,7 +44,7 @@ def TcbDelOutA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp
         (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m ∧
       ((r = .Ok () ∧ (∀ κs, (.ok [], σ3) ∈ ((fl4InvokeTcb (Inv κs)).run σ1).1) ∧ Sched.BodyEndA σ σ3 m) ∨
         (r = .Err .Preempted ∧ (∀ κs, (.error (), σ3) ∈ ((fl4InvokeTcb (Inv κs)).run σ1).1) ∧
-          BodyPreA σ3 m ∧ σ3.curThread = σ.curThread))
+          BodyPreA σ3 m ∧ σ3.curThread = σ.curThread ∧ PreExitA σ3 ∧ Clock a3 σ3.machineState))
 
 /-- **An emptied buffer slot leaves no usable IPC buffer** (module docstring). -/
 theorem ipcBufNone_ofNullA {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit} (hR : StateRelA th (L.mem s) σ)

@@ -36,6 +36,28 @@ theorem InvSpecA.ofTcbNilD {blk call don done : Bool} {label : Data} {args : Lis
     rw [if_neg Bool.false_ne_true, hrun]
     exact h
 
+/-- The invocation's outcome `e` for `done` (module docstring). -/
+def TcbDoneA (done : Bool) (e : Except Unit (List Data)) (σ' : State Unit) : Prop :=
+  (done = true ∧ e = .ok []) ∨ (done = false ∧ e = .error () ∧ PreExitA σ')
+
+/-- `InvSpecA.ofTcbNil` for the outcome `e` (module docstring). -/
+theorem InvSpecA.ofTcbNilE {blk call don done : Bool} {label : Data} {args : List Data} {cptr : CapRef} {sl : CslotPtr}
+    {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef} {σ σ1 σ' : State Unit}
+    {i : TcbInvocation} {e : Except Unit (List Data)}
+    (hdec : (.ok (Fl4Invocation.invokeTCB i), σ) ∈
+      ((fl4DecodeInvocation (Z := Unit) call false label args cptr sl c excaps buffer).run σ).1)
+    (hset : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hrun : fl4PerformInvocation (Z := Unit) blk call don (.invokeTCB i) = fl4InvokeTcb i)
+    (hperf : (e, σ') ∈ ((fl4InvokeTcb (Z := Unit) i).run σ1).1) (hdn : TcbDoneA done e σ') :
+    InvSpecA call blk don done label args cptr sl c excaps buffer σ σ' := by
+  rcases hdn with ⟨rfl, rfl⟩ | ⟨rfl, rfl, pre⟩
+  · exact InvSpecA.ofTcbNilD hdec hset hrun (.inl ⟨rfl, hperf⟩)
+  · exact InvSpecA.ofTcbNilD hdec hset hrun (.inr ⟨rfl, hperf, pre⟩)
+
+/-- The preempted-or-done outcome of a `Unit`-valued perform (SetHighVSpace). -/
+def TcbHighPerfA (done : Bool) (σ' : State Unit) (R : Set (Except Unit Unit × State Unit)) : Prop :=
+  (done = true ∧ (.ok (), σ') ∈ R) ∨ (done = false ∧ (.error (), σ') ∈ R ∧ PreExitA σ')
+
 end
 
 end Fl4ProofsA64.P3

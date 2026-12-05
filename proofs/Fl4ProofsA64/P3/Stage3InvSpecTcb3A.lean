@@ -9,6 +9,7 @@ Per arm: the spec decode of the actual thread cap, label, message words and extr
 Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb2A
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPerfA
 import Fl4ProofsA64.P3.TcbInvokeTimeoutA
 import Fl4ProofsA64.P3.TcbInvokeSchedSelectA
 import Fl4ProofsA64.P3.ScBindTopA
@@ -103,10 +104,10 @@ theorem JSyscallA.tcbSetIpcBufZero_invSpecA
     (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBSetIPCBuffer)
     (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok src))
     (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok 0#u64)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
-      (some (Fl4SpecA64.dataToVref (0#u64).bv, none)))).run σ1).1) (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    {σ1 : State Unit} {eo : Except Unit (List Data)} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : ∀ κs : CslotPtr, (eo, σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+      (some (Fl4SpecA64.dataToVref (0#u64).bv, none)))).run σ1).1) (hdn : TcbDoneA done eo σ') (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨hex, hn, -⟩ := tcbExtraAtA (st := st) hx (by simp) he
   have hl1 : 1 ≤ len.val := by scalar_tac
@@ -115,9 +116,9 @@ theorem JSyscallA.tcbSetIpcBufZero_invSpecA
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetIPCBuffer) := by
     rw [hlbl, fl4_abi.label.TCBSetIPCBuffer]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-  refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) sl none none none none
+  refine InvSpecA.ofTcbNilE (i := .threadControlCaps (specPtr t) sl none none none none
     (some (Fl4SpecA64.dataToVref (0#u64).bv, none))) ?_ hsp
-    (by cases blk <;> cases call <;> cases don <;> rfl) (hperf sl)
+    (by cases blk <;> cases call <;> cases don <;> rfl) (hperf sl) hdn
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
   unfold decodeTcbInvocation
@@ -145,10 +146,10 @@ theorem JSyscallA.tcbSetTimeoutNull_invSpecA
     (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint)
     (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 0#u64 = ok (.Ok src))
     (hnullh : capA st s src = .Null)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
-      (some (.nullCap, κsrc)) none none none)).run σ1).1) (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    {σ1 : State Unit} {eo : Except Unit (List Data)} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : ∀ κs : CslotPtr, (eo, σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
+      (some (.nullCap, κsrc)) none none none)).run σ1).1) (hdn : TcbDoneA done eo σ') (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨hex, -, es⟩ := tcbExtraAtA (st := st) hx (by simp) he
   simp only [UScalar.ofNatCore_val_eq] at hex es
@@ -163,13 +164,13 @@ theorem JSyscallA.tcbSetTimeoutNull_invSpecA
     have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetTimeoutEndpoint) := by
       rw [hlbl, fl4_abi.label.TCBSetTimeoutEndpoint]; rfl
     obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-    have hp : (.ok [], σ') ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlCaps (specPtr t) sl none
+    have hp : (eo, σ') ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlCaps (specPtr t) sl none
         (some (.nullCap, y0.2)) none none none)).run σ1).1 := by
       have h := hperf sl
       simp only [fl4InvokeTcb] at h ⊢
       rwa [fl4InstallTcbCap_nullA (specPtr t) sl sl κsrc y0.2 4] at h
-    refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) sl none (some (.nullCap, y0.2)) none none none)
-      ?_ hsp (by cases blk <;> cases call <;> cases don <;> rfl) hp
+    refine InvSpecA.ofTcbNilE (i := .threadControlCaps (specPtr t) sl none (some (.nullCap, y0.2)) none none none)
+      ?_ hsp (by cases blk <;> cases call <;> cases don <;> rfl) hp hdn
     rw [ec]
     refine tcbDec_genA hl rfl hg fun h => ?_
     unfold decodeTcbInvocation
@@ -201,10 +202,10 @@ theorem JSyscallA.tcbSetTimeoutNonNull_invSpecA
     (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
     (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
-      (some (absCapA (capA st s src), κsrc)) none none none)).run σ1).1) (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    {σ1 : State Unit} {eo : Except Unit (List Data)} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (eo, σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
+      (some (absCapA (capA st s src), κsrc)) none none none)).run σ1).1) (hdn : TcbDoneA done eo σ') (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨hex, -, es⟩ := tcbExtraAtA (st := st) hx (by simp) he
   simp only [UScalar.ofNatCore_val_eq] at hex es
@@ -224,8 +225,8 @@ theorem JSyscallA.tcbSetTimeoutNonNull_invSpecA
     have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetTimeoutEndpoint) := by
       rw [hlbl, fl4_abi.label.TCBSetTimeoutEndpoint]; rfl
     obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-    refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) κs none (some y0) none none none)
-      ?_ hsp (by cases blk <;> cases call <;> cases don <;> rfl) hperf
+    refine InvSpecA.ofTcbNilE (i := .threadControlCaps (specPtr t) κs none (some y0) none none none)
+      ?_ hsp (by cases blk <;> cases call <;> cases don <;> rfl) hperf hdn
     rw [ec]
     refine tcbDec_genA hl rfl hg fun h => ?_
     unfold decodeTcbInvocation
@@ -306,12 +307,12 @@ theorem JSyscallA.tcbSetIpcBuf_invSpecA
     (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
     (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+    {σ1 : State Unit} {eo : Except Unit (List Data)} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (eo, σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
       (some (Fl4SpecA64.dataToVref baddr.bv,
         some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), κsrc))))).run σ1).1)
-    (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    (hdn : TcbDoneA done eo σ') (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨hex, hlen1, es⟩ := tcbExtraAtA (st := st) hx (by simp) he
   simp only [UScalar.ofNatCore_val_eq] at hex es
@@ -336,10 +337,10 @@ theorem JSyscallA.tcbSetIpcBuf_invSpecA
     have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetIPCBuffer) := by
       rw [hlbl, fl4_abi.label.TCBSetIPCBuffer]; rfl
     obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-    refine InvSpecA.ofTcbNil (i := .threadControlCaps (specPtr t) κs none none none none
+    refine InvSpecA.ofTcbNilE (i := .threadControlCaps (specPtr t) κs none none none none
       (some (Fl4SpecA64.dataToVref baddr.bv,
         some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), y0.2)))) ?_ hsp
-      (by cases blk <;> cases call <;> cases don <;> rfl) hperf
+      (by cases blk <;> cases call <;> cases don <;> rfl) hperf hdn
     rw [ec]
     refine tcbDec_genA hl rfl hg fun h => ?_
     unfold decodeTcbInvocation
@@ -599,11 +600,11 @@ theorem JSyscallA.tcbSspNull_invSpecA
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
     (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
     (hfh : capA st s fhSlot = .Null) (hne : t ≠ L.curW s)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
+    {σ1 : State Unit} {eo : Except Unit (List Data)} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (eo, σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
       (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1)
-    (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    (hdn : TcbDoneA done eo σ') (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, -, -, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg hac
     hle1 hle2 hsc hold hne
@@ -613,14 +614,14 @@ theorem JSyscallA.tcbSspNull_invSpecA
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetSchedParams) := by
     rw [hlbl, fl4_abi.label.TCBSetSchedParams]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-  have hp : (.ok [], σ') ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlSched (specPtr t) sl (some y)
+  have hp : (eo, σ') ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlSched (specPtr t) sl (some y)
       (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1 := by
     rw [ep]
     simp only [fl4InvokeTcb] at hperf ⊢
     rwa [fl4InstallTcbCap_nullA (specPtr t) κs sl κsrc y.2 3] at hperf
-  refine InvSpecA.ofTcbNil (i := .threadControlSched (specPtr t) sl (some y)
+  refine InvSpecA.ofTcbNilE (i := .threadControlSched (specPtr t) sl (some y)
     (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none) ?_ hsp
-    (by cases blk <;> cases call <;> cases don <;> rfl) hp
+    (by cases blk <;> cases call <;> cases don <;> rfl) hp hdn
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
   unfold decodeTcbInvocation
@@ -647,12 +648,12 @@ theorem JSyscallA.tcbSspEp_invSpecA
     (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
     (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
-    {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
+    {σ1 : State Unit} {eo : Except Unit (List Data)} {done : Bool} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hperf : (eo, σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
       (some (absCapA (capA st s fhSlot), κsrc))
       (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1)
-    (cptr : CapRef) :
-    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    (hdn : TcbDoneA done eo σ') (cptr : CapRef) :
+    InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, hys, hya, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg
     hac hle1 hle2 hsc hold hne
@@ -663,9 +664,9 @@ theorem JSyscallA.tcbSspEp_invSpecA
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbSetSchedParams) := by
     rw [hlbl, fl4_abi.label.TCBSetSchedParams]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-  refine InvSpecA.ofTcbNil (i := .threadControlSched (specPtr t) sl (some y)
+  refine InvSpecA.ofTcbNilE (i := .threadControlSched (specPtr t) sl (some y)
     (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none) ?_ hsp
-    (by cases blk <;> cases call <;> cases don <;> rfl) hperf
+    (by cases blk <;> cases call <;> cases don <;> rfl) hperf hdn
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
   unfold decodeTcbInvocation
