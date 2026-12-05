@@ -51,7 +51,7 @@ def TcbChainOutA (AR : A → HwRootA → Prop) (Clock : A → Fl4SpecA64.Machine
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState)
     (ar : machine.Arch A) (ipa : U64) (σ σ1 : Fl4SpecA64.State Unit) (Inv : CslotPtr → TcbInvocation)
     (r : core.result.Result Unit error.Exc) (s3 : S) (a3 : A) : Prop :=
-  ∃ σ3 (G' : MdbGhostA) (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
+  ∃ (σ3 : Fl4SpecA64.State Unit) (G' : MdbGhostA) (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
     (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
     JStage3A st AR { Z with G := G', Q := Q, R := R, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
       (J5A st) (J7A st (J7R2A st ar ipa)) s3 a3 σ3 m ∧
