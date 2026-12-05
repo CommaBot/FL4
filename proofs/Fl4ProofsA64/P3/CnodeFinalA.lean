@@ -276,19 +276,19 @@ def RevFromA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s s' : 
 
 /-- **`FrLamA` along a step whose slots' caps are the old slots' (same range), non-revocable frames staying so.** -/
 theorem FrLamA.tr {s s' : S} {OS : Set U64} (h : FrLamA st OS s)
-    (hy : ∀ y ∈ OS, ∀ (p rt : U64) (mp e : Bool) (asid va : U64),
+    (hyF : ∀ y ∈ OS, ∀ (p rt : U64) (mp e : Bool) (asid va : U64),
       capA st s' y = .Frame p .Large rt false mp e asid va →
       ∃ y0 ∈ OS, ∃ (p0 rt0 : U64) (mp0 e0 : Bool) (asid0 va0 : U64),
         capA st s y0 = .Frame p0 .Large rt0 false mp0 e0 asid0 va0 ∧
         baseA (capA st s' y) = baseA (capA st s y0) ∧ topA (capA st s' y) = topA (capA st s y0))
-    (hz : ∀ z ∈ OS, physA (capA st s' z) = true →
+    (hzF : ∀ z ∈ OS, physA (capA st s' z) = true →
       ∃ z0 ∈ OS, physA (capA st s z0) = true ∧ baseA (capA st s' z) = baseA (capA st s z0) ∧
         topA (capA st s' z) = topA (capA st s z0) ∧
         (isFrA (capA st s z0) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s z0 = false → isFrA (capA st s' z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' z = false)) :
     FrLamA st OS s' := by
   intro y hy p rt mp e asid va hc z hz' pz
-  obtain ⟨y0, hy0, p0, rt0, mp0, e0, a0, v0, hc0, b1, t1⟩ := hy y hy p rt mp e asid va hc
-  obtain ⟨z0, hz0, pz0, b2, t2, fr⟩ := hz z hz' pz
+  obtain ⟨y0, hy0, p0, rt0, mp0, e0, a0, v0, hc0, b1, t1⟩ := hyF y hy p rt mp e asid va hc
+  obtain ⟨z0, hz0, pz0, b2, t2, fr⟩ := hzF z hz' pz
   rcases h y0 hy0 p0 rt0 mp0 e0 a0 v0 hc0 z0 hz0 pz0 with d | ⟨f, r⟩ | w
   · left; unfold DisjA at d ⊢; rw [b1, b2, t1, t2]; exact d
   · right; left; exact fr f r
