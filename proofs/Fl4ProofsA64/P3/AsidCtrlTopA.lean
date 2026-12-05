@@ -25,6 +25,9 @@ import Fl4ProofsA64.P3.VsMakePoolA
 import Fl4ProofsA64.P3.FrReplyA
 import Fl4ProofsA64.P3.NoChildA
 import Fl4ProofsA64.P3.EmptyA
+import Fl4ProofsA64.P3.CnodeDelStepA
+import Fl4ProofsA64.P3.EpBufA
+import Fl4ProofsA64.P3.Stage3PoolJ5A
 
 open Aeneas Aeneas.Std Result
 namespace Fl4ProofsA64.P3
@@ -181,24 +184,142 @@ private theorem selectExt_bind_okA {α : Type} (a : State DetExt → AsidHighInd
   rintro ⟨r, s1⟩ ⟨x, hx, heq⟩
   cases heq; exact hfail x hx
 
+private theorem spNoOv_fitA {p : U64} {n : Nat} (hn : n < 64) (h : SpNoOvA p n) : (specPtr p).toNat + 2 ^ n ≤ 2 ^ 64 := by
+  unfold SpNoOvA at h
+  have hk : 2 ^ n < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hn
+  have h1 : (1 : Nat) ≤ 2 ^ n := Nat.one_le_two_pow
+  have e1 : ((1 : BitVec 64) <<< n).toNat = 2 ^ n := by
+    rw [BitVec.toNat_shiftLeft, show (1 : BitVec 64).toNat = 1 from rfl, Nat.shiftLeft_eq, Nat.one_mul,
+      Nat.mod_eq_of_lt hk]
+  have ha := (specPtr p).isLt
+  generalize (1 : BitVec 64) <<< n = y at h e1
+  by_contra hc
+  have e2 : (specPtr p + y).toNat = (specPtr p).toNat + 2 ^ n - 2 ^ 64 := by
+    rw [BitVec.toNat_add, e1, Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+  have e3 : (specPtr p + y - 1).toNat = (specPtr p + y).toNat - 1 :=
+    BitVec.toNat_sub_of_le (by
+      rw [BitVec.le_def, e2]
+      show 1 ≤ (specPtr p).toNat + 2 ^ n - 2 ^ 64
+      omega)
+  rw [BitVec.le_def, e3, e2] at h
+  omega
+
+private theorem foldl_upd_zeroA (L : List Int) (f : Int → Word8) (hf : ∀ i, f i = 0) (m : Word → Word8) (p a : Word) :
+    (L.foldl (fun m i => Function.update m (p + BitVec.ofInt 64 i) (f i)) m) a = m a ∨
+      ((L.foldl (fun m i => Function.update m (p + BitVec.ofInt 64 i) (f i)) m) a = 0 ∧
+        ∃ i ∈ L, a = p + BitVec.ofInt 64 i) := by
+  induction L generalizing m with
+  | nil => exact Or.inl rfl
+  | cons i L ih =>
+    simp only [List.foldl_cons]
+    rcases ih (Function.update m (p + BitVec.ofInt 64 i) (f i)) with h | ⟨h, j, hj, e⟩
+    · by_cases ha : a = p + BitVec.ofInt 64 i
+      · right
+        refine ⟨?_, i, List.mem_cons_self .., ha⟩
+        rw [h, ha, Function.update_self, hf]
+      · left
+        rw [h, Function.update_of_ne ha]
+    · exact Or.inr ⟨h, j, List.mem_cons_of_mem _ hj, e⟩
+
+/-- `storeWord p 0` zeroes the eight bytes at `p` and keeps the others. -/
+private theorem storeMem_zero_umA (um : Word → Word8) (p a : Word) :
+    Fl4ProofsA64.P3.Endp.storeMem um p 0 a = um a ∨
+      (Fl4ProofsA64.P3.Endp.storeMem um p 0 a = 0 ∧ ∃ y : Word, y.toNat < 8 ∧ a = p + y) := by
+  have hf : ∀ i : Int, ((wordRsplit (0 : Word) : List Word8)).getD (7 - i.toNat) 0 = 0 := by
+    intro i
+    rw [Fl4ProofsA64.P3.Endp.wordRsplit_eq]
+    generalize 7 - i.toNat = k
+    rcases k with _ | _ | _ | _ | _ | _ | _ | _ | k <;> simp
+  unfold Fl4ProofsA64.P3.Endp.storeMem
+  rcases foldl_upd_zeroA (intUpto 0 7)
+    (fun i => ((wordRsplit (0 : Word) : List Word8)).getD (7 - i.toNat) 0) hf um p a with h | ⟨h, i, hi, e⟩
+  · exact Or.inl h
+  · right
+    refine ⟨h, BitVec.ofInt 64 i, ?_, e⟩
+    rw [Fl4ProofsA64.P3.Endp.intUpto_07] at hi
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+    rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+
 private theorem mapMx_storeWord_exA (xs : List Word) (hal : ∀ p ∈ xs, p &&& mask 3 = 0) (ms : MachineState) :
-    ∃ ms', ((), ms') ∈ (NonDet.mapMx (fun p => storeWord p 0) xs ms).1 := by
+    ∃ ms', ((), ms') ∈ (NonDet.mapMx (fun p => storeWord p 0) xs ms).1 ∧
+      ∀ a, ms'.underlyingMemory a = ms.underlyingMemory a ∨
+        (ms'.underlyingMemory a = 0 ∧ ∃ p ∈ xs, ∃ y : Word, y.toNat < 8 ∧ a = p + y) := by
   induction xs generalizing ms with
-  | nil => exact ⟨ms, Set.mem_singleton _⟩
+  | nil => exact ⟨ms, Set.mem_singleton _, fun a => Or.inl rfl⟩
   | cons p ps ih =>
     unfold NonDet.mapMx
     have hp : p &&& mask 3 = 0 := hal p (List.mem_cons_self ..)
-    have hsw : ∃ ms1, ((), ms1) ∈ (storeWord p 0 ms).1 := by
-      unfold storeWord NonDet.assert NonDet.modify
-      simp [hp, NonDet.bind, NonDet.pure, pure]
-      exact ⟨_, ⟨((), ms), Set.mem_singleton _, Set.mem_singleton _⟩⟩
-    obtain ⟨ms1, hms1⟩ := hsw
-    obtain ⟨ms2, hms2⟩ := ih (fun q hq => hal q (List.mem_cons_of_mem p hq)) ms1
-    exact ⟨ms2, ⟨((), ms1), hms1, hms2⟩⟩
+    have hp' : p.toNat % 8 = 0 := by
+      have h := congrArg BitVec.toNat hp
+      rw [BitVec.toNat_and, show (mask 3 : BitVec 64).toNat = 7 from rfl,
+        show (7 : Nat) = 2 ^ 3 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod] at h
+      exact h
+    have hms1 : ((), { ms with underlyingMemory := Fl4ProofsA64.P3.Endp.storeMem ms.underlyingMemory p 0 }) ∈
+        (storeWord p 0 ms).1 := by
+      rw [Fl4ProofsA64.P3.Endp.storeWord_eq ms p 0 hp']
+      exact Set.mem_singleton _
+    obtain ⟨ms2, hms2, hum⟩ := ih (fun q hq => hal q (List.mem_cons_of_mem p hq))
+      { ms with underlyingMemory := Fl4ProofsA64.P3.Endp.storeMem ms.underlyingMemory p 0 }
+    refine ⟨ms2, ⟨((), _), hms1, hms2⟩, fun a => ?_⟩
+    rcases hum a with h | ⟨h, q, hq, y, hy, e⟩
+    · rcases storeMem_zero_umA ms.underlyingMemory p a with h1 | ⟨h1, y, hy, e⟩
+      · exact Or.inl (h.trans h1)
+      · exact Or.inr ⟨h.trans h1, p, List.mem_cons_self .., y, hy, e⟩
+    · exact Or.inr ⟨h, q, List.mem_cons_of_mem _ hq, y, hy, e⟩
 
-private theorem deleteObjects_exA (ptr : Word) (bits : Nat) (hal : ptr.toNat % 8 = 0) (σ : State Unit) :
+private theorem uptoEnumRangeA (ptr : Word) (bits : Nat) (hfit : ptr.toNat + 2 ^ bits ≤ 2 ^ 64) (hb64 : bits < 64)
+    (h8 : 2 ^ bits % 8 = 0) {p : Word}
+    (hp : p ∈ uptoEnumStep ptr (ptr + BitVec.ofNat 64 wordSize) (ptr + 2 ^ bits - 1)) {y : Word} (hy : y.toNat < 8) :
+    ptr ≤ p + y ∧ p + y ≤ ptr + 2 ^ bits - 1 := by
+  unfold uptoEnumStep at hp
+  split_ifs at hp with hlt
+  · cases hp
+  · rw [List.mem_map] at hp
+    obtain ⟨x, hx, rfl⟩ := hp
+    have hws : BitVec.ofNat 64 wordSize = 8#64 := by decide
+    have hsub : ptr + 8#64 - ptr = 8#64 := by bv_omega
+    have hN : ptr + 2 ^ bits - 1 - ptr = 2 ^ bits - 1 := by bv_omega
+    rw [hws, hsub, hN] at hx
+    rw [hws, hsub]
+    unfold uptoEnum at hx
+    rw [List.mem_map] at hx
+    obtain ⟨k, hk, rfl⟩ := hx
+    rw [List.mem_range'_1] at hk
+    have hP : (2 ^ bits : BitVec 64).toNat = 2 ^ bits := by
+      rw [BitVec.toNat_pow, show (2 : BitVec 64).toNat = 2 from rfl,
+        Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by omega) hb64)]
+    have h1 : 1 ≤ 2 ^ bits := Nat.one_le_two_pow
+    have hP1 : (2 ^ bits - 1 : BitVec 64).toNat = 2 ^ bits - 1 := by
+      rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, hP]; exact h1), hP]; rfl
+    have hD : ((2 ^ bits - 1 : BitVec 64) / 8#64).toNat = (2 ^ bits - 1) / 8 := by
+      rw [BitVec.toNat_udiv, hP1]; rfl
+    rw [hD] at hk
+    have hpl := ptr.isLt
+    have hyl := y.isLt
+    have hk' : k ≤ (2 ^ bits - 1) / 8 := by
+      have : (0#64 : BitVec 64).toNat = 0 := rfl
+      omega
+    have hkl : k < 2 ^ 64 := by omega
+    have e1 : (BitVec.ofNat 64 k * 8#64).toNat = 8 * k := by
+      rw [BitVec.toNat_mul, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hkl, show (8#64).toNat = 8 from rfl]
+      rw [Nat.mod_eq_of_lt (by omega)]; omega
+    have e2 : (ptr + BitVec.ofNat 64 k * 8#64).toNat = ptr.toNat + 8 * k := by
+      rw [BitVec.toNat_add, e1, Nat.mod_eq_of_lt (by omega)]
+    have e3 : (ptr + BitVec.ofNat 64 k * 8#64 + y).toNat = ptr.toNat + 8 * k + y.toNat := by
+      rw [BitVec.toNat_add, e2, Nat.mod_eq_of_lt (by omega)]
+    have e4 : (ptr + 2 ^ bits - 1).toNat = ptr.toNat + 2 ^ bits - 1 := by
+      have e : ptr + 2 ^ bits - 1 = ptr + (2 ^ bits - 1) := by bv_omega
+      rw [e, BitVec.toNat_add, hP1, Nat.mod_eq_of_lt (by omega)]
+      omega
+    rw [BitVec.le_def, BitVec.le_def, e3, e4]
+    omega
+
+private theorem deleteObjects_exA (ptr : Word) (bits : Nat) (hal : ptr.toNat % 8 = 0)
+    (hfit : ptr.toNat + 2 ^ bits ≤ 2 ^ 64) (hb64 : bits < 64) (h8 : 2 ^ bits % 8 = 0) (σ : State Unit) :
     ∃ ms', ((), detype {x | ptr ≤ x ∧ x ≤ ptr + 2 ^ bits - 1} { σ with machineState := ms' }) ∈
-      (deleteObjects (Z := Unit) ptr bits σ).1 := by
+      (deleteObjects (Z := Unit) ptr bits σ).1 ∧
+      ∀ a, ms'.underlyingMemory a = σ.machineState.underlyingMemory a ∨
+        (ms'.underlyingMemory a = 0 ∧ ptr ≤ a ∧ a ≤ ptr + 2 ^ bits - 1) := by
   have hall : ∀ p ∈ uptoEnumStep ptr (ptr + BitVec.ofNat 64 wordSize) (ptr + 2 ^ bits - 1), p &&& mask 3 = 0 := by
     intro p hp
     unfold uptoEnumStep at hp
@@ -216,13 +337,18 @@ private theorem deleteObjects_exA (ptr : Word) (bits : Nat) (hal : ptr.toNat % 8
         BitVec.toNat_add, BitVec.toNat_mul, show (8#64 : BitVec 64).toNat = 8 from rfl,
         show (0 : BitVec 64).toNat = 0 from rfl]
       omega
-  obtain ⟨ms', hms'⟩ := mapMx_storeWord_exA _ hall σ.machineState
-  refine ⟨ms', ?_⟩
-  unfold deleteObjects doMachineOp freeMemory
-  refine ⟨((), { σ with machineState := ms' }), ?_, Set.mem_singleton _⟩
-  refine ⟨(σ.machineState, σ), Set.mem_singleton _, ?_⟩
-  refine ⟨(((), ms'), σ), ⟨hms', rfl⟩, ?_⟩
-  exact ⟨((), { σ with machineState := ms' }), Set.mem_singleton _, Set.mem_singleton _⟩
+  obtain ⟨ms', hms', hum⟩ := mapMx_storeWord_exA _ hall σ.machineState
+  refine ⟨ms', ?_, fun a => ?_⟩
+  · unfold deleteObjects doMachineOp freeMemory
+    refine ⟨((), { σ with machineState := ms' }), ?_, Set.mem_singleton _⟩
+    refine ⟨(σ.machineState, σ), Set.mem_singleton _, ?_⟩
+    refine ⟨(((), ms'), σ), ⟨hms', rfl⟩, ?_⟩
+    exact ⟨((), { σ with machineState := ms' }), Set.mem_singleton _, Set.mem_singleton _⟩
+  · rcases hum a with h | ⟨h, q, hq, y, hy, e⟩
+    · exact Or.inl h
+    · obtain ⟨r1, r2⟩ := uptoEnumRangeA ptr bits hfit hb64 h8 hq hy
+      subst e
+      exact Or.inr ⟨h, r1, r2⟩
 
 private theorem retypeRegion_asidPool_memA (ptr : ObjRef) (σ : State Unit) :
     ([ptr], { σ with kheap := Function.update σ.kheap ptr (some (.archObj (.asidPool fun _ => none))) }) ∈
@@ -529,6 +655,38 @@ private theorem isSlot_off_frameA {frame y : U64} {k : U64} (hk : k.val < 32)
 end frame_disj
 
 /-! ## `MakePool` perform tail (`s1 → s2 → s3 → s4 → s5`) on `JAtZAX`, `TreeA`, `CarryA` -/
+
+open Fl4SpecA64 in
+/-- (vsx-D) `StateRelA.setAbsA` with the object's shape at a CNode slot: the holder is the old CNode with the one entry
+updated. -/
+theorem StateRelA.setAbsShapeA {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {σ : State Unit}
+    (hR : StateRelA th mem σ) (hP : PlaceA th kb) {sl : CslotPtr} (hs : AbsSlotA th sl) {a : Fl4SpecA64.Cap}
+    (hca : CapRelA (capAtA mem' (cslotAddrA sl)) a)
+    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA sl → capAtA mem' y = capAtA mem y) :
+    ∃ o, ((), setObjA σ sl.1 o) ∈ (Fl4SpecA64.setCap (Z := Unit) a sl σ).1 ∧ StateRelA th mem' (setObjA σ sl.1 o) ∧
+      SpecSlotA σ (setObjA σ sl.1 o) ∧
+      ∀ r cs, σ.kheap sl.1 = some (.cnode r cs) → o = .cnode r (Function.update cs sl.2 (some a)) := by
+  obtain ⟨o, idx⟩ := sl
+  obtain ⟨p, e1, hc | ⟨ht, i, hi, e2⟩⟩ := hs
+  · simp only at e1 hc; subst e1
+    obtain ⟨cs, hk, hwf, -⟩ := hR.cnode p _ hc
+    refine ⟨.cnode idx.length (Function.update cs idx (some a)), setCap_cnode_memA a hk hwf rfl,
+      StateRelA.setCn hR hP hc hk rfl hca hcap rfl, SpecSlotA.setCn hk rfl (SpecGlobA.ofKey rfl), ?_⟩
+    intro r cs' hk'
+    simp only at hk'
+    rw [hk] at hk'
+    obtain ⟨rfl, rfl⟩ : idx.length = r ∧ cs = cs' := by
+      injection Option.some.inj hk' with h1 h2
+      exact ⟨h1, h2⟩
+    rfl
+  · simp only at e1 e2; subst e1 e2
+    obtain ⟨x, hk, -⟩ := hR.tcb p ht
+    refine ⟨.tcb (tcbSetA x i a), setCap_tcb_memA a hk hi, StateRelA.setTcbA hR hP ht hk hi hca hcap rfl,
+      SpecSlotA.setTcbA hk i a, ?_⟩
+    intro r cs' hk'
+    simp only at hk'
+    rw [hk] at hk'
+    cases hk'
 
 section perform
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -987,7 +1145,52 @@ private theorem finMA_insAsidPoolA {mem1 mem2 : U64 → U64} {G : List (List U64
         rw [hkeep y hy0] at ho
         exact hF.zfin x hx0 y hy0 hne hzx ho
 
-set_option maxHeartbeats 2000000 in
+/-- (vsx-D) The spec heap after `deleteObjects (specPtr frame) pageBits` with machine state `ms'`. -/
+def poolDelA (σ1 : Fl4SpecA64.State Unit) (ms' : Fl4SpecA64.MachineState) (frame : U64) : Fl4SpecA64.State Unit :=
+  Fl4SpecA64.detype {q | specPtr frame ≤ q ∧ q ≤ specPtr frame + 2 ^ Fl4SpecA64.pageBits - 1}
+    { σ1 with machineState := ms' }
+
+/-- (vsx-D) `retypeRegion` of the empty ASID pool at `specPtr frame`. -/
+def poolRetA (σ3 : Fl4SpecA64.State Unit) (frame : U64) : Fl4SpecA64.State Unit :=
+  { σ3 with kheap := Function.update σ3.kheap (specPtr frame) (some (.archObj (.asidPool fun _ => none))) }
+
+/-- (vsx-D) The ASID-table update of the perform's last step. -/
+def poolTabA (σ5 : Fl4SpecA64.State Unit) (i frame : U64) : Fl4SpecA64.State Unit :=
+  { σ5 with archState := { σ5.archState with
+    armAsidTable := Function.update σ5.archState.armAsidTable (BitVec.ofNat 7 i.val) (some (specPtr frame)) } }
+
+variable (st) in
+/-- **(vsx-D) What `makePool_perform_jA` also exposes**: the FL4 memory footprint of the five steps, the slot caps,
+the table and pool words, and the spec outcome as three explicit updates of `σ1` with slot-only steps between them.
+This is what the `JStage3A` lift (`P3/Stage3PoolA*`) needs besides `JAtZAX`. -/
+structure MakePoolExpoA (H : Heap) (OS : Set U64) (s s5 : S) (σ1 σ' : Fl4SpecA64.State Unit)
+    (parent dest : Fl4SpecA64.CslotPtr) (frame i base : U64) : Prop where
+  w : WritesIn st s s5 (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨
+    (frame.val ≤ b.val ∧ b.val < frame.val + 4096) ∨ b = stA (L.curW s) ∨ b = atAF (L.ksb s) i)
+  /-- the same footprint from the state after the caller's restart write (no `stA curW` disjunct). -/
+  w1 : WritesIn st (L.wr s (stA (L.curW s)) sched.TS_RESTART) s5 (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨
+    (frame.val ≤ b.val ∧ b.val < frame.val + 4096) ∨ b = atAF (L.ksb s) i)
+  capP : capA st s5 (cslotAddrA parent) = .Untyped frame 12#u64 4096#u64 false
+  capD : capA st s5 (cslotAddrA dest) = .AsidPool frame base
+  capK : ∀ y ∈ OS, y ≠ cslotAddrA parent → y ≠ cslotAddrA dest → capA st s5 y = capA st s y
+  tab : L.mem s5 (atAF (L.ksb s) i) = frame
+  pool : ∀ lo : U64, lo.val < 512 → L.mem s5 (peAF frame lo) = 0#u64
+  spec : ∃ (ms' : Fl4SpecA64.MachineState) (ko3 : Fl4SpecA64.KernelObject) (σ5 : Fl4SpecA64.State Unit),
+    (∀ a, ms'.underlyingMemory a = σ1.machineState.underlyingMemory a ∨
+      (ms'.underlyingMemory a = 0 ∧ specPtr frame ≤ a ∧ a ≤ specPtr frame + 2 ^ Fl4SpecA64.pageBits - 1)) ∧
+    SpecSlotA (poolDelA σ1 ms' frame) (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) ∧
+    SpecSlotA (poolRetA (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) frame) σ5 ∧
+    WfKeepA (poolDelA σ1 ms' frame) (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) ∧
+    WfKeepA (poolRetA (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) frame) σ5 ∧
+    (∀ r cs, (poolDelA σ1 ms' frame).kheap parent.1 = some (.cnode r cs) →
+      ko3 = .cnode r (Function.update cs parent.2 (some (absCapA (.Untyped frame 12#u64 4096#u64 false))))) ∧
+    (∃ (ko5 : Fl4SpecA64.KernelObject) (b v : Bool),
+      σ5 = insFinA (setObjA (poolRetA (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) frame) dest.1 ko5) parent dest b v ∧
+      ∀ r cs, (poolRetA (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) frame).kheap dest.1 = some (.cnode r cs) →
+        ko5 = .cnode r (Function.update cs dest.2 (some (absCapA (.AsidPool frame base))))) ∧
+    σ' = poolTabA σ5 i frame
+
+set_option maxHeartbeats 8000000 in
 /-- The 5-step `MakePool` perform tail refines `setThreadState .restart` +
 `performAsidControlInvocation (.makePool (specPtr frame) dest parent (asidOfA base))`,
 preserving `JAtZAX` at `Z' = { Z with Pp := insert frame Z.Pp, G := G' }`, `TreeA` on `OS`, and `CarryA`. -/
@@ -1017,10 +1220,14 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 ∧
           ∃ Z' : XSetsA,
             res = (.Ok (), res.2.1, a) ∧
-            Z'.Pp = insert frame Z.Pp ∧
+            Z' = { Z with Pp := insert frame Z.Pp, G := Z'.G } ∧
             JAtZAX (L := L) AR Z' res.2.1 a σ' m ∧
             TreeA st OS Z'.G.chains Z'.G.par res.2.1 ∧
-            (CarryA Z (L.mem s) σ → CarryA Z' (L.mem res.2.1) σ') ⦄ := by
+            (CarryA Z (L.mem s) σ → CarryA Z' (L.mem res.2.1) σ') ∧
+            MakePoolExpoA st H OS s res.2.1 σ1 σ' parent dest frame i base ∧
+            ((MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+              (MdbInvA st Z'.G.chains Z'.G.par res.2.1 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z'.G.chains res.2.1 ∧
+                HandlersActiveA st Z'.G.chains res.2.1)) ⦄ := by
   have hO := E.sys.ent.os
   have hRev := E.sys.sysl.sys.stz.1.2.1
   have hpS := hAp.isSlot E.j.1.place
@@ -1075,7 +1282,12 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
   have hspAl8 : (specPtr frame).toNat % 8 = 0 := by
     have := specPtr_mod frame (n := 3) (by omega)
     simpa [show 2 ^ 3 = 8 by decide, show frame.val % 8 = 0 by omega] using this
-  obtain ⟨ms', hdel⟩ := deleteObjects_exA (specPtr frame) Fl4SpecA64.pageBits hspAl8 σ1
+  have hfitSp : (specPtr frame).toNat + 2 ^ 12 ≤ 2 ^ 64 := by
+    obtain ⟨_, _, hwf0, _⟩ := StateRelA.getAbsA E.j.1.st hAp
+    change CapWfA (capA st s (cslotAddrA parent)) at hwf0
+    rw [hcp] at hwf0
+    exact spNoOv_fitA (by omega) hwf0
+  obtain ⟨ms', hdel, hdelUm⟩ := deleteObjects_exA (specPtr frame) Fl4SpecA64.pageBits hspAl8 hfitSp (by decide) (by decide) σ1
   set Dset : Set Fl4SpecA64.ObjRef := {q | specPtr frame ≤ q ∧ q ≤ specPtr frame + 2 ^ Fl4SpecA64.pageBits - 1}
   set σ2 : Fl4SpecA64.State Unit := Fl4SpecA64.detype Dset { σ1 with machineState := ms' }
   have hdet_inv : ∀ q ko, σ2.kheap q = some ko → σ1.kheap q = some ko := fun q ko h => by
@@ -1130,7 +1342,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     rw [hcp1] at h; exact h.symm
   have hmax_eq : Fl4SpecA64.maxFreeIndexUpdate ap = absCapA (.Untyped frame 12#u64 4096#u64 false) := by
     rw [hap_eq]; rfl
-  obtain ⟨ko3, hset3, hR3, hSS3⟩ := StateRelA.setAbsA (mem' := L.mem s2) hR_detype (hks1 ▸ E1.j.1.place) hAp
+  obtain ⟨ko3, hset3, hR3, hSS3, hSh3⟩ := StateRelA.setAbsShapeA (mem' := L.mem s2) hR_detype (hks1 ▸ E1.j.1.place) hAp
     (a := Fl4SpecA64.maxFreeIndexUpdate ap)
     (by
       show CapRelA (capA st s2 _) _
@@ -1367,7 +1579,10 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
         TreeA st OS (insG (cslotAddrA parent) (cslotAddrA dest) Z.G.chains)
           (insGA Z.G (cslotAddrA parent) (cslotAddrA dest)
             (insBA σ4 parent (absCapA (.AsidPool frame base)) (absCapA (capA st s3 (cslotAddrA parent))))).par s4 ∧
-        SpecSlotA σ4 σ5) ∧
+        SpecSlotA σ4 σ5 ∧ WfKeepA σ4 σ5 ∧
+          ∃ (ko5 : Fl4SpecA64.KernelObject) (b v : Bool), σ5 = insFinA (setObjA σ4 dest.1 ko5) parent dest b v ∧
+            ∀ r cs, σ4.kheap dest.1 = some (.cnode r cs) →
+              ko5 = .cnode r (Function.update cs dest.2 (some (absCapA (.AsidPool frame base))))) ∧
       WritesIn st s3 s4 (W7.CapW H.tcbs {b | InOS OS_is b} ∅) ∧
       (∀ y ∈ OS, y ≠ cslotAddrA dest → capA st s4 y = capA st s3 y) ∧
       capA st s4 (cslotAddrA dest) = .AsidPool frame base ⦄ := by
@@ -1440,7 +1655,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       unfold Fl4SpecA64.setUntypedCapAsFull
       rw [if_neg (fun h => hnotFull ((utCondA_iff _ _).1 h))]
       exact Set.mem_singleton _
-    obtain ⟨ko5, hset5, hR5, hSS5⟩ := StateRelA.setAbsA (mem' := L.mem s4) hR4 hP3 hAd
+    obtain ⟨ko5, hset5, hR5, hSS5, hSh5⟩ := StateRelA.setAbsShapeA (mem' := L.mem s4) hR4 hP3 hAd
       (a := absCapA (.AsidPool frame base))
       (by show CapRelA (capA st s4 _) _; rw [ed]; exact ⟨hbaseWf, CapEqA.of_abs rfl⟩)
       (fun y hy hne => hkeep4 y (RS.sub y hy) hne)
@@ -1464,9 +1679,37 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
         · rw [if_pos e, e, ← hv]; exact revA_of_val hdb
         · rw [if_neg e]
           exact revA_of_keep (hb _ (RS.sub _ (hsl.isSlot hP3)) (fun h => e (cslotAddrA_inj hP3 hsl hAd h)))
-    exact ⟨⟨_, hmem5, hR5.of_kheap rfl, hC5, hT4, hSS5.trans (SpecSlotA.insFin _ _ _ _ _)⟩,
+    exact ⟨⟨_, hmem5, hR5.of_kheap rfl, hC5, hT4, hSS5.trans (SpecSlotA.insFin _ _ _ _ _),
+        (setCap_wfA _ _ _ _ hset5).trans (WfKeepA.of_kheap rfl), ko5, _, _, rfl, hSh5⟩,
       h1.1, hkeep4, ed⟩
-  refine WP.spec_bind hInsAll fun s4 ⟨⟨σ5, hins5, hR5, hC5, hT5, hSS5⟩, hw4, hkeep4, hsd4⟩ => ?_
+  -- J5 (group J5): the chain facts at `s3`, across the insert
+  have hrev0 : Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA parent) = true :=
+    revA_of_revocableA (hRev _ hpO (by rw [hcp]; rfl))
+  have hmemSl : ∀ y ∈ Z.G.chains.flatten, IsSlotA Z.th y := fun y hy => by
+    by_contra hn
+    exact ((hTr.lk.members y).1 hy).2 (hnul y ((hTr.lk.members y).1 hy).1 hn)
+  have h24_3 : ∀ y, IsSlotA Z.th y → L.mem s3 (wa y 24#u64) = L.mem s (wa y 24#u64) := fun y hy =>
+    (hzr_slot y hy 24#u64 (by decide) (by decide)).trans
+      (((set_cap_links hO hpO y (RS.sub y hy)).2).trans (hOS1 y (RS.sub y hy)).2.2.2)
+  have hcapS3 : ∀ y ∈ Z.G.chains.flatten, y ≠ cslotAddrA parent → capA st s3 y = capA st s y := fun y hy hne => by
+    have hyO := ((hTr.lk.members y).1 hy).1
+    rw [hcap3_all y hyO, hko2 y hyO hne, hOS1.capA hyO]
+  have hJ3 : (MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+      MdbInvA st Z.G.chains Z.G.par s3 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s3 := fun hJ =>
+    poolJ5_keepA hTr.lk hTr.tree hJ.1 hJ.2.1 (src := cslotAddrA parent) (p := frame) (sb := 12#u64) (i := fi)
+      (i' := 4096#u64) (d := false) (d' := false) hcapS3 hcp hcp3 (fun y hy => h24_3 y (hmemSl y hy))
+  have hrev3 : Fl4ProofsA64.P1.W7.R.ST.revA st s3 (cslotAddrA parent) = true := by
+    rw [revA_congr (h24_3 _ hpS)]; exact hrev0
+  have hInsJ5 : (MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+      cdt.insert st s3 (.AsidPool frame base) (cslotAddrA parent) (cslotAddrA dest) ⦃ s4 =>
+        MdbInvA st (insG (cslotAddrA parent) (cslotAddrA dest) Z.G.chains)
+          (insParA Z.G.par (cslotAddrA parent) (cslotAddrA dest) true) s4 ∧
+        Fl4ProofsA64.P1.W7.R.ST.IrqRunA st (insG (cslotAddrA parent) (cslotAddrA dest) Z.G.chains) s4 ⦄ := fun hJ => by
+    obtain ⟨hI3, hR3⟩ := hJ3 hJ
+    unfold cdt.insert; rw [capA_eq, bind_ok]
+    exact WP.spec_mono (poolJ5_insA hO hTr3 hI3 hR3 hpO hdO hcp3 hcd3 (hcO _ hdO) hwAp hrev3 hnd1) fun _ h => ⟨h.1, h.2.1⟩
+  refine WP.spec_bind (spec_and_impA hInsAll hInsJ5)
+    fun s4 ⟨⟨⟨σ5, hins5, hR5, hC5, hT5, hSS5, hWf5, hShape5⟩, hw4, hkeep4, hsd4⟩, hJ4imp⟩ => ?_
   -- Step 5: `vspace.set_asid_table s4 i frame`
   have hks4 : L.ksb s4 = L.ksb s := hw4.1.trans hks3
   have hcpu4 : L.cpu s4 = L.cpu s := hw4.2.1.trans hcpu3
@@ -2482,7 +2725,76 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             rw [hcap5m y hy] at ho
             exact hfm4.zfin x hx y hy hne hzx ho⟩
       exact ⟨hC.2.kt.of_typesA hty.1 hty.2, hfm5⟩
-  exact (WP.spec_ok _).2 ⟨σ1, hset, σ6, [], hperf, Z', rfl, rfl, hJ6, hTr5, hCarry⟩
+  have hExpo : MakePoolExpoA st H OS s s5 σ1 σ6 parent dest frame i base := by
+    have sA : Aligned (stA (L.curW s)) := by
+      rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)
+    have hW1 : WritesIn st s1 s5 (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨
+        (frame.val ≤ b.val ∧ b.val < frame.val + 4096) ∨ b = atAF (L.ksb s) i) := by
+      refine ⟨hks5.trans hks1.symm, hcpu5.trans hcpu1.symm, fun b hb hn => ?_⟩
+      have hnC : ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := fun h => hn (Or.inl h)
+      have hnF : ¬ (frame.val ≤ b.val ∧ b.val < frame.val + 4096) := fun h => hn (Or.inr (Or.inl h))
+      have hnA : b ≠ atAF (L.ksb s) i := fun h => hn (Or.inr (Or.inr h))
+      have hnotCapIs : ¬ W7.CapW H.tcbs {b | InOS OS_is b} ∅ b := fun hc =>
+        hnC (hc.imp id fun ⟨⟨y, hy, h1, h2⟩, h3⟩ => ⟨⟨y, hy.1, h1, h2⟩, h3⟩)
+      have h54 : L.mem s5 b = L.mem s4 b := L.mem_wr_ne hAtAl hb (fun e => hnA (UScalar.eq_of_val_eq e).symm)
+      have h43 : L.mem s4 b = L.mem s3 b := hw4.2.2 b hb hnotCapIs
+      have h32 : L.mem s3 b = L.mem s2 b := hzr_off b hb hnF
+      have h21 : L.mem s2 b = L.mem s1 b := by
+        have ha0 := hO.al0 hpO
+        have ha8 := hO.al hpO (k := 8#u64) (by simp) (by simp)
+        have hne0 : (cslotAddrA parent).val ≠ b.val := fun e =>
+          hnC (Or.inr ⟨by rw [← UScalar.eq_of_val_eq e]; exact ⟨_, hpO, by omega, by omega⟩, by simp⟩)
+        have hne8 : (wa (cslotAddrA parent) 8#u64).val ≠ b.val := fun e =>
+          hnC (Or.inr ⟨by rw [← UScalar.eq_of_val_eq e]; refine ⟨_, hpO, ?_, ?_⟩ <;> rw [wa_valP, show (8#u64 : U64).val = 8 from rfl] <;> have := hO.fit _ hpO <;> omega, by simp⟩)
+        rw [L.mem_wr_ne ha8 hb hne8, L.mem_wr_ne ha0 hb hne0]
+      rw [h54, h43, h32, h21]
+    refine ⟨⟨hks5, hcpu5, fun b hb hn => ?_⟩, hW1, ?_, ?_, ?_, hAtWr, hpool5, ?_⟩
+    · exact (hW1.2.2 b hb (fun h => hn (h.elim Or.inl fun h => Or.inr (h.elim Or.inl fun h => Or.inr (Or.inr h))))).trans
+        (L.mem_wr_ne sA hb (fun e => hn (Or.inr (Or.inr (Or.inl (UScalar.eq_of_val_eq e).symm)))))
+    · rw [hcap5_eq _ hpO, hkeep4 _ hpO (fun e => hne_pd e.symm), hcp3]
+    · rw [hcap5_eq _ hdO, hsd4]
+    · intro y hy hyp hyd
+      rw [hcap5_eq y hy, hkeep4 y hy hyd, hcap3_all y hy, hko2 y hy hyp, hOS1.capA hy]
+    · exact ⟨ms', ko3, σ5, hdelUm, hSS3, hSS5, setCap_wfA _ _ _ _ hset3, hWf5, (fun r cs hk => by rw [hSh3 r cs hk, hmax_eq]), hShape5, rfl⟩
+  -- J5 at `s5`
+  have hirq5 : ∀ j : U64, j.val < 5376 → L.mem s5 (irqStAddrA (L.ksb s) j) = L.mem s (irqStAddrA (L.ksb s) j) := by
+    intro j hj
+    have eI : irqStAddrA (L.ksb s) j = irqWordA (L.ksb s) j := rfl
+    rw [eI]
+    have hfn : FootNA (L := L) Z s1 (irqWordA (L.ksb s) j) := by rw [← hks1]; exact .irq j hj
+    have hne : irqWordA (L.ksb s) j ≠ atAF (L.ksb s) i := fun e => by
+      have h := congrArg UScalar.val e
+      rw [irqWordA_val hksFit hj, atAF_valA hksFit hi] at h; omega
+    rw [hfn_s5 _ hfn hne]
+    have O := E.stOffA RS.vc
+    have hsA : Aligned (stA (L.curW s)) := by
+      rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)
+    have hal : Aligned (irqWordA (L.ksb s) j) :=
+      FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl _ (.irq j hj)
+    exact L.mem_wr_ne hsA hal (fun e =>
+      O.om _ (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl⟩))) (UScalar.eq_of_val_eq e).symm)
+  have hG'par : G'.par = insParA Z.G.par (cslotAddrA parent) (cslotAddrA dest) true := by
+    simp only [G', insGA, insParA, hInsB]
+  have hJ5imp : (MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+      (MdbInvA st G'.chains G'.par s5 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st G'.chains s5 ∧ HandlersActiveA st G'.chains s5) := by
+    intro hJ
+    obtain ⟨hI4, hR4⟩ := hJ4imp hJ
+    have hI4' : MdbInvA st G'.chains G'.par s4 := by rw [hG'par]; exact hI4
+    obtain ⟨hI5, hR5'⟩ := poolJ5_keepEqA hT5.lk hT5.tree hI4' hR4
+      (fun y hy => hcap5_eq y ((hT5.lk.members y).1 hy).1)
+      (fun y hy => by
+        have hyO := ((hT5.lk.members y).1 hy).1
+        have ha24 := hO.al hyO (k := 24#u64) (by simp) (by simp)
+        exact L.mem_wr_ne hAtAl ha24 (hAtOffOS y hyO 24#u64 (by decide)))
+    refine ⟨hI5, hR5', poolJ5_handlersA (frame := frame) (base := base) hJ.2.2 hpG3 (fun y hy j h => ?_) ?_ hks5 hirq5⟩
+    · have hyO := ((hTr.lk.members y).1 hy).1
+      have hyd : y ≠ cslotAddrA dest := fun e => hdG3 (e ▸ hy)
+      rw [hcap5_eq y hyO, hkeep4 y hyO hyd] at h
+      by_cases e : y = cslotAddrA parent
+      · rw [e, hcp3] at h; cases h
+      · rw [hcapS3 y hy e] at h; exact h
+    · exact (hcap5_eq _ hdO).trans hsd4
+  exact (WP.spec_ok _).2 ⟨σ1, hset, σ6, [], hperf, Z', rfl, rfl, hJ6, hTr5, hCarry, hExpo, hJ5imp⟩
 
 end perform
 
@@ -2761,7 +3073,7 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
                 simp only [lift, bind_ok, eq_of_spec_fd hsh12]
                 have hperf := makePool_perform_jA E RS hT hYAs hTr hnul hcO hAp hAd hcu' hncOk hdn hiLt (hiZ hiLt) hbaseVal
                   (hD _ ptr fi hcu' hncOk)
-                refine WP.spec_mono hperf fun res ⟨σ1, hset, σ', rv, hp, Z', hresEq, _, hJ', hT', hC'⟩ => ?_
+                refine WP.spec_mono hperf fun res ⟨σ1, hset, σ', rv, hp, Z', hresEq, _, hJ', hT', hC', _⟩ => ?_
                 rcases res with ⟨r, s', a'⟩
                 rcases hresEq with ⟨rfl, rfl, rfl⟩
                 have ⟨_, _, hbaseSpec⟩ := asid_high_low_of_shl9A hiLt hbaseVal

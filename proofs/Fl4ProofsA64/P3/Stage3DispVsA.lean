@@ -16,6 +16,8 @@ import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.VsArmA
 import Fl4ProofsA64.P3.Stage3T3DecEqA
 import Fl4ProofsA64.P3.Stage3T3ArmT2A
+import Fl4ProofsA64.P3.Stage3T3PoolA
+import Fl4ProofsA64.P3.Stage3UtArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -373,6 +375,49 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           ((.archObjectCap (assignRootCapA k (specPtr root) none), dst) :: rest)).run σ).1) ∧
           (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x .restart)).1)
+  | asidMakePool
+      (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+      (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
+      (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
+      (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
+      (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+      (hn : nA.val = fl4A64Platform.s2IpaBits)
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (cte : Fl4SpecA64.CslotPtr)
+      (hab : AbsSlotA Z.th cte)
+      (hcteC : capA st s (cslotAddrA cte) = .AsidControl)
+      (hcov : SlotCov st OS s (cslotAddrA cte))
+      (ex : Aeneas.Std.Array obj.Slot 3#usize)
+      (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (parent dest : Fl4SpecA64.CslotPtr) (frame fi i base : U64)
+      (hAp : AbsSlotA Z.th parent) (hAd : AbsSlotA Z.th dest)
+      (hdc : ∃ y ∈ OS, ∃ q r gs g : U64, capA st s y = .CNode q r gs g ∧ dest.1 = specPtr q)
+      (hCp : ∃ pp, parent.1 = specPtr pp ∧ Z.th pp = some (.cnode parent.2.length))
+      (hCd : ∃ pd, dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length)) (hdr : dest.2.length ≠ 0)
+      (length buf : U64) (block call cd fp : Bool)
+      (hx0 : exAtA ex 0 ≠ 0#u64) (hx1 : exAtA ex 1 ≠ 0#u64) (hlen2 : length ≥ 2#u64) (a0 a1 : U64)
+      (ha0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok a0)
+      (ha1 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok a1)
+      (hpa : cslotAddrA parent = exAtA ex 0) (hcp : capA st s (cslotAddrA parent) = .Untyped frame 12#u64 fi false)
+      (hnc : cdt.ensure_no_children st s (cslotAddrA parent) = ok (core.result.Result.Ok ()))
+      (hiOk : vspace.decode_loop0 st s 0#u64 = ok i) (hi : i.val < 128)
+      (hfree : L.mem s (atAF (L.ksb s) i) = 0#u64)
+      (hbaseOk : (i <<< vspace.ASID_LOW_BITS : Result U64) = ok base) (hbase : base.val = i.val * 512)
+      (hlt : cspace.lookup_slot_for_cnode_op st s false (capA st s (exAtA ex 1)) a0 a1 =
+        ok (core.result.Result.Ok (cslotAddrA dest)))
+      (hcd : capA st s (cslotAddrA dest) = .Null)
+      (hpin : DecPinA call Z.th σ (cslotAddrA cte) (.invokeArchObject (.spec (.invokeASIDControl
+        (.makePool (specPtr frame) dest parent (asidOfA base)))))) :
+      VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMASIDControlMakePool length
+        (cslotAddrA cte) block call cd fp buf ex
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+          (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
+            (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run
+              (stUpdA σ σ.curThread x .restart)).1)
   | frameMapHi
       {x0 : U64}
       {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
@@ -687,6 +732,16 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     obtain ⟨x, s3, σ3, Ac', Tb', Lv', hc0, hc1, hdec1, hc3, hc4, J3, K3⟩ := JSyscallA.asidAssignA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (cte := cte) (hab := hab) (p := p) (base := base) (hpool := hpool) (length := length) (buf := buf) (block := block) (call := call) (cd := cd) (fp := fp) (ex := ex) (dst := dst) (hd := hd0) (hex := hex) (k := k) (root := root) (oldAsid := oldAsid) (oldVa := oldVa) (hcap := hcap) (htab := htab) (hp0 := hp0) (i := i) (hsearch := hsearch) (hfull := hfull) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3, hc4⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = .AsidPool p base from hpool]
+    exact hdec1
+  | @asidMakePool hnN hT hYAs hcO h1 hCs hn hnvm cte hab hcteC hcov ex hext hSC parent dest frame fi i base hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin =>
+    haveI : Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes) := ⟨hnN⟩
+    obtain ⟨x, s3, σ3, Zn, Ac', hc0, hc1, hdec1, hc3, hBK, hZn, J3⟩ := JSyscallA.asidMakePoolA hPl J hT hYAs hcO h1 hCs hn
+      hnvm cte hab hcteC hcov hext hSC hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 ha0 ha1 hpa hcp hnc
+      hiOk hi hfree hbaseOk hbase hlt hcd
+    refine ⟨s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 hBK.cur,
+      A64RelS3.ofJg (dropMA_growA _ m) J3 (BodyOKA.ofGrow (dropMA_growA _ m) (Sched.BodyOKA.ofKeep J hc0 hBK))
+        (by rw [hZn]; rfl)⟩
+    rw [hcteC]
     exact hdec1
   | @frameMapHi x0 D dc ex s3 a3 callD lenD bufD rr bB bD bF K hnvm hTO hEO cte hab fp rt asid va sz dev mp hcap FP p1 asid1 mp1 h16 hx0 hx0c vaddr rightsMask vm attr hvmEq hD d hres hcov hext hSC hx hlen h0 h1 h2 hr hvm hpin =>
     obtain ⟨x, iv, σ3, Ac', hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.frameMapHiA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (callD := callD) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (hcap := hcap) (FP := FP) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0 := hx0) (hx0c := hx0c) (vaddr := vaddr) (rightsMask := rightsMask) (vm := vm) (attr := attr) (hvmEq := hvmEq) (hD := hD) (d := d) (hres := hres) (hcov := hcov) (hext := hext) (hSC := hSC) (hx := hx) (hlen := hlen) (h0 := h0) (h1 := h1) (h2 := h2) (hr := hr) (hvm := hvm)

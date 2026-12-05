@@ -120,6 +120,11 @@ theorem VsScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP hpin F cptr hset ?_
     rw [flags]
     exact hperf
+  | @asidMakePool hnN hT hYAs hcO h1 hCs hn hnvm cte hab hcteC hcov ex hext hSC parent dest frame fi i base hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin =>
+    obtain ⟨x, -, hset, hperf⟩ := hOut
+    refine InvSpecA.ofPin hP hpin F cptr hset ?_
+    rw [flags]
+    exact hperf
   | @frameMapHi x0 D dc ex s3 a3 callD lenD bufD rr bB bD bF K hnvm hTO hEO cte hab fp rt asid va sz dev mp hcap FP p1 asid1 mp1 h16 hx0 hx0c vaddr rightsMask vm attr hvmEq hD d hres hcov hext hSC hx hlen h0 h1 h2 hr hvm hpin =>
     obtain ⟨x, iv, -, hset, hD, hperf⟩ := hOut
     refine InvSpecA.ofPin hP (hpin iv hD) F cptr hset ?_
