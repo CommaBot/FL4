@@ -1684,6 +1684,10 @@ import Fl4ProofsA64.P3.Stage3ArmFrMapA
 import Fl4ProofsA64.P3.Stage3MapExtA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 import Fl4ProofsA64.P3.Stage3ArmFrMapHiA
+import Fl4ProofsA64.P3.Stage3MapS2UnmA
+import Fl4ProofsA64.P3.Stage3ArmFrMapS2A
+import Fl4ProofsA64.P3.Stage3T3ArmS2A
+import Fl4ProofsA64.P3.Stage3PinVsS2A
 import Fl4ProofsA64.P3.Stage3ArmPtUnmUA
 import Fl4ProofsA64.P3.Stage3ArmPtUnmMA
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
