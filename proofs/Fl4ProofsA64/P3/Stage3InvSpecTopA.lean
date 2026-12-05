@@ -125,7 +125,9 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
         cases blk <;> cases call <;> cases don <;> rfl
       rw [cn, ExceptT.run_bind]
       exact mem_bindA.2 ⟨(.error (), σ'), hperf, Set.mem_singleton _⟩
-  · cases h
+  · obtain ⟨s0, a0, σ0, e0, -⟩ := UtScopeA.soundOk hA hPl J hfm h
+    rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
+    exact UtScopeA.invSpecA J.j.1.place h hst hOut F cptr
   · exact IpcScopeA.invSpecA hA hM hPl J hfm h hinfo hBV hd hOut hdone F hc cptr
   · exact ScScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl cptr
   · exact TcbScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl hBV gargs cptr hsl hab

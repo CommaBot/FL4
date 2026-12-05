@@ -1,31 +1,121 @@
 /-
-P3 (aarch64, A64-P3 Stage 3, T3 dispatch): **the Untyped dispatch group's slot**, empty. `UtScopeA` has no
-constructor until the Untyped line is on record edit #6 and merged; its constructors then carry that line's record
-tops (Untyped Retype), each with a case of `sound`. Until then no Untyped invocation is in scope.
+P3 (aarch64, A64-P3 Stage 4, T3 dispatch): **the Untyped dispatch group** (`Stage3DispBaseA`): `UntypedRetype` on a RAM
+Untyped cap whose slot already has a CDT child (so no reset), creating no TCB.
 
-Named premises: none.
+* `UtScopeA.retype`: the arm in scope, carrying the arm's case hypotheses (`JSyscallA.untypedRetypeA`, `P3/Stage3UtArmA`).
+  The spec outcome is `fl4InvokeUntypedA64` of the decoded invocation from the restarted state.
+* `UtScopeA.soundOk`, `UtScopeA.sound`: the decode succeeds and the record holds again.
+* `UtScopeA.invSpecA`: the spec side, from the pinned operation.
+
+Still outside the scope (the tops are vacuous there): a Retype that resets (`P3/UtDecRecRstA`, a later step), one that
+creates a TCB (needs the `∃ m'` relation), and a device Untyped. `UntypedRetypeShared` is an `Err` (`A64FrameMasks`):
+`ErrScopeA`.
+
+Named premises: [P] `ArchTotal`, `ArchPlat`, `A64FrameMasks`, `hvi`/`hvirt` (the virtualization word), `hfan`, `hVP`,
+`hKt`/`hK0`; [S] `hnew` and `hnt1`; [J] `JSyscallA`.
 -/
-import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3UtArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4Spec Fl4SpecA64 Classical
 
 noncomputable section
 
-/-- **The Untyped arms in scope**: none yet (module docstring). Indexed as the other groups. -/
-inductive UtScopeA : U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →
+section
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+
+/-- **The Untyped arms in scope** (module docstring). Indexed as the other groups. -/
+inductive UtScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar : machine.Arch A) (s : S) (a : A)
+    (σ : Fl4SpecA64.State Unit) :
+    U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →
     (Fl4SpecA64.State Unit → Prop) → Prop
+  | retype (slot p sb fi : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (lbl length buf : U64)
+      (blk call don : Bool)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hslc : capA st s slot = .Untyped p sb fi false)
+      (sl : Fl4SpecA64.CslotPtr) (hsl : slot = cslotAddrA sl)
+      (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
+      (vi : U64) (hvi : ar.virtualization a = ok vi) (hvirt : vi = 0#u64 ↔ Fl4SpecA64.fl4A64Virt = false)
+      (hfan : Fl4SpecA64.retypeFanOutLimit = 256#64)
+      (slbl : Fl4SpecA64.Data)
+      (hlbl : Fl4SpecA64.genInvocationType slbl = .untypedRetype ↔ lbl = fl4_abi.label.UntypedRetype)
+      (args : List U64) (hlen : length.val = args.length)
+      (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+      (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) extra exs)
+      (hchild : ∃ x, σ.cdt x = some sl)
+      (inv : Fl4SpecA64.UntypedInvocation)
+      (hdecS : (Fl4SpecA64.fl4DecodeUntypedInvocationVirt (Z := Unit) slbl (args.map UScalar.bv) sl
+        (absCapA (.Untyped p sb fi false)) (exs.map Prod.fst)).run σ = ({(.ok inv, σ)}, False))
+      (hnew : ∀ aligned nt us dest off win : U64,
+        UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win →
+        PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
+          ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
+      (hnt1 : ∀ aligned nt us dest off win : U64,
+        UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win → nt.val ≠ 1)
+      (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) (k : U64 → U64)
+      (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
+      (hK0 : ∀ i : U64, i.val < 256 → k i = 0#u64)
+      (hpin : DecPinA call Z.th σ slot (.invokeUntyped inv)) :
+      UtScopeA AR Z OS ar s a σ lbl length slot blk call don false buf extra
+        (fun σ' => ∃ xT, σ.kheap σ.curThread = some (.tcb xT) ∧
+          (.ok (), σ') ∈ ((Fl4SpecA64.fl4InvokeUntypedA64 (Z := Unit) inv).run
+            (stUpdA σ σ.curThread xT .restart)).1)
 
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {st}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
-/-- The empty group's `sound`. -/
-theorem UtScopeA.sound {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S} {a : A}
-    {m : Fl4SpecA64.McState} {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : Fl4SpecA64.State Unit → Prop}
-    (h : UtScopeA lbl len slot blk call don fp buf extra Out) :
-    DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out := by
-  cases h
+/-- **Every Untyped arm in scope runs (its decode succeeds) and keeps the record.** -/
+theorem UtScopeA.soundOk (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : Fl4SpecA64.State Unit → Prop}
+    (h : UtScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
+    DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
+  cases h with
+  | retype slot p sb fi extra lbl length buf blk call don hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan slbl hlbl
+      args hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP k hKt hK0 hpin =>
+    exact JSyscallA.untypedRetypeA hA hPl J hfm hslot hcov hext hslc sl hsl hsrc vi hvi hvirt hfan lbl slbl hlbl length
+      buf args hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP hKt hK0
+
+/-- **The Untyped group is sound.** -/
+theorem UtScopeA.sound (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : Fl4SpecA64.State Unit → Prop}
+    (h : UtScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out) :
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
+  (UtScopeA.soundOk hA hPl J hfm h).post
+
+/-- **The Untyped group's `InvSpecA`**, from the pinned operation. -/
+theorem UtScopeA.invSpecA
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : Fl4SpecA64.State Unit → Prop} {σ' : Fl4SpecA64.State Unit}
+    (hP : PlaceA Z.th (L.ksb s))
+    (h : UtScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out)
+    (hst : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False))
+    (hOut : Out σ') {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)}
+    {buffer : Option ObjRef} {args : List Data} (F : FrontPinA Z.th σ slot mi sl c excaps buffer args)
+    (cptr : CapRef) :
+    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  cases h with
+  | retype slot p sb fi extra lbl length buf blk call don hslot hcov hext hslc sl' hsl hsrc vi hvi hvirt hfan slbl hlbl
+      args' hlen hargs exs hex hchild inv hdecS hnew hnt1 hVP k hKt hK0 hpin =>
+    obtain ⟨xT, hk, hperf⟩ := hOut
+    refine InvSpecA.ofPin hP hpin F cptr (hst xT hk) ?_
+    have e : Fl4SpecA64.fl4PerformInvocation (Z := Unit) blk call don (.invokeUntyped inv) =
+        (do Fl4SpecA64.fl4InvokeUntypedA64 (Z := Unit) inv; Fl4Spec.NonDetE.returnOk ([] : List Data)) := rfl
+    rw [e]
+    exact perform_thenNilA hperf
+
+end
 
 end
 
