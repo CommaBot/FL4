@@ -114,7 +114,7 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
         (kOpA (.syscall number rep call)) σ r ⦄ := by
   refine syscallFront_refinesA (Fin := fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m)
     hPl Env number rep call hnum I hCharge ?_ (fun _ _ _ R => R)
-  intro Q Rl sb ab τ Jr Cn
+  intro Q Rl sb ab τ _ _ _ _ Jr Cn
   have Sc := hScope Q Rl sb ab τ Jr Cn
   have h := Jr.sendBodyScopeA (hCnt := Cn) hA hM hPl (A64FrameMasks.of_plain sb) hIP rep
     (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr Sc.hPre
