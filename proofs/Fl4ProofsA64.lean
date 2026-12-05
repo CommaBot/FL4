@@ -2023,6 +2023,9 @@ import Fl4ProofsA64.P3.UtPreDecA
 import Fl4ProofsA64.P3.UtPreExitA
 import Fl4ProofsA64.P3.Stage3UtPreArmA
 import Fl4ProofsA64.P3.Stage3DispUtPreA
+import Fl4ProofsA64.P3.UtBigCarryA
+import Fl4ProofsA64.P3.UtBigDecA
+import Fl4ProofsA64.P3.Stage3UtBigArmA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.Stage3TcbWordsA
