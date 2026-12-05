@@ -885,7 +885,11 @@ theorem cap_insert_frame_stepA
   set G2 := insGA G1 (cslotAddrA ss) (cslotAddrA sd)
     (insBA σ1 ss (absCapA nc) (absCapA (capA st s1 (cslotAddrA ss))))
   have hJ2 : JAtZAX (L := L) AR { Z with G := G2 } s2 a σ2 m := by
-    refine hJ1.of_slotWrites hw2 (fun b hw' hb => hfnOff b hb hw') hal1 G2 hSS2 hst2 hcdt2 fun y hy => ?_
+    refine hJ1.of_slotWrites hw2 (fun b hw' hb => hfnOff b hb hw') hal1 G2 hSS2 hst2 hcdt2 (fun y hy => ?_)
+      (PtClosedA.ofTab (PtCapClosedA.of_ins (PtSrcA.nopt fun _ _ _ _ h => by simp [nc] at h) hcs2)
+        (TabClosedA.of_copy hcs2 (RootCopyA.of_no (th := Z.th) (mem := L.mem s1)
+          (fun r h => by rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> simp [nc] at e)
+          (fun r h => by rcases h with ⟨_, _, _, e⟩; simp [nc] at e))))
     rcases hcs2 y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
     · exact hJ1.capObj hy
     · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h),

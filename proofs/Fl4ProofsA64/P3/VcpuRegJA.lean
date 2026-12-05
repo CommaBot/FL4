@@ -377,7 +377,10 @@ theorem JAtZAX.of_specVcpuNonLinkA {AR : A → HwRootA → Prop} {Z : XSetsA} {s
       irq := J.1.irq.of_spec hG
       rest := J.1.rest.of_spec hT hC hG
       vs := hvs'
-      ext := hext' }
+      ext := hext'
+      vsu := J.1.vsu.of_frame J.1.ext.xal (fun _ _ => rfl) ⟨rfl, fun p hp => hkh_other _ fun heq => by
+        obtain ⟨ap, hkap, -⟩ := J.1.vs.pool p hp
+        rw [heq, hk] at hkap; cases hkap⟩ (PtClosedA.refl _ _ _ _) }
   refine ⟨⟨J1', ?_, ?_, ?_⟩, ?_⟩
   · refine ⟨?_, ?_, ?_, J.2.1.cap⟩
     · intro w hw

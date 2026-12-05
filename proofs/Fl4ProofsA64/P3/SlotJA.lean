@@ -224,10 +224,14 @@ theorem empty_slot_jA {AR : A → HwRootA → Prop} {ar : machine.Arch A} {Z : X
     (fun h => inOS _ (F.nxm _ hxG h)))) ?_
   rintro q ⟨⟨har, σ', hm, hst, hcdt, hT', hRO', hK', hSS, hcs⟩, hw⟩
   refine ⟨har, σ', hm, E.j.of_slotWrites hw (fun b hw hb => footN_offA E b hb hw)
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT', hRO', hK'⟩
-  rcases hcs y hy with e | e <;> rw [e]
-  · exact CapObjOkA.null Z
-  · exact E.j.capObj hy
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
+    (PtClosedA.of_cap fun y hy => ?_), hT', hRO', hK'⟩
+  · rcases hcs y hy with e | e <;> rw [e]
+    · exact CapObjOkA.null Z
+    · exact E.j.capObj hy
+  · rcases hcs y hy with e | e
+    · exact Or.inr (by rw [e]; exact NoVsCapA.null)
+    · exact Or.inl e
 
 end
 

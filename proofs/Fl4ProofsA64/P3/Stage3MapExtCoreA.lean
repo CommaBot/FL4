@@ -164,10 +164,13 @@ theorem JStage3A.frameMapExtCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     rw [J.pp] at a1 a2
     exact ⟨a1, a2⟩
   have main := J1.of_capVsFrameA (hpt := fun _ _ _ h => by rw [ec] at h; cases h)
+    (hrt := RootSetA.of_noRoot (fun r hk => by
+      rw [ec] at hk; rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h))
+    (hptw := Or.inl (PtSetA.of_noPt (fun r hk => by rw [ec] at hk; obtain ⟨_, _, _, h⟩ := hk; cases h)))
     (Q := fun s' a' σ'' hw => s' = s3 ∧ a' = a3 ∧ σ'' = extSlotWriteX σ2 sl pte ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul hcn (by rw [c1]; exact fun h => by cases h)
-    (c := c) (by rw [c1]; exact hM) hok hirq hsci
+    (c := c) (by rw [c1]; exact hM) hok hirq hsci (PtSrcA.nopt fun _ _ _ _ h => by rw [ec] at h; cases h)
     (fun s2' σ2' hs2 hσ2' HSs w' jx hcx => by
       obtain rfl : s2' = s2 := okinj (hs2.symm.trans hsc)
       obtain rfl : σ2' = σ2 := setCap_detA hσ2' hσ2

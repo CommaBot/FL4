@@ -330,7 +330,7 @@ theorem JStage3A.frameUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   obtain ⟨s2, σ2, hs2, hσ2, HSsk, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
-    (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci
+    (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci (PtSrcA.nopt fun _ _ _ _ h => by cases h)
     (fun s2 σ2 hs2 hσ2 HS w jx hc2 => by
       obtain ⟨hcx, hco⟩ := capA_setCapA hO hx hEnc hs2
       obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hEnc

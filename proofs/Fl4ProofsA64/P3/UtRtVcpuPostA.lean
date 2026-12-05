@@ -135,7 +135,7 @@ theorem utRt_vcpuPostA
       rw [hNew gt q ((memA q).2 gq)] at h
       exact (Option.some.inj h).symm
   have hcap : ∀ y, IsSlotA (utRtThA Z.th false nt us aligned win.val) y →
-      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win.val y := by
+      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win.val (djA dest off) y := by
     intro y hy
     by_cases old : IsSlotA Z.th y
     · by_cases ex : y = x
@@ -143,7 +143,7 @@ theorem utRt_vcpuPostA
         exact Or.inr (Or.inr (Or.inl ⟨p, sb, nfi, false, by rw [ex]; exact e⟩))
       · by_cases ed : ∃ j < win.val, y = djA dest off j
         · obtain ⟨j, hj, e⟩ := ed
-          exact Or.inr (Or.inl ⟨j, hj, by rw [e]; exact Ec.new j hj⟩)
+          exact Or.inr (Or.inl ⟨j, hj, e, by rw [e]; exact Ec.new j hj⟩)
         · exact Or.inl ⟨old, Ec.keep y (hsub y old) ex (fun j hj e => ed ⟨j, hj, e⟩)⟩
     · refine Or.inr (Or.inr (Or.inr ?_))
       obtain ⟨q, h⟩ := hy
@@ -170,7 +170,7 @@ theorem utRt_vcpuPostA
     rw [n12] at htt
     simpa [objTypeOfA, archDataToObjType, eq_comm] using htt
   rw [← utRtMA_empty m]
-  refine utRt_postA (Tn := ∅) (Cn := ∅) (Vn := utBasesA aligned (zA nt.val us) win.val) J hx hc W h1 h2 hn
+  refine utRt_postA (hsub := hsub) (Tn := ∅) (Cn := ∅) (Vn := utBasesA aligned (zA nt.val us) win.val) J hx hc W h1 h2 hn
     (fun h => by omega) w hS hC P' har (utRtBody_globA hr) hkeep (fun q => ⟨fun h => h.elim, fun h => absurd h.2 z1⟩)
     (fun c h => h.elim) (fun v h => h) (fun _ v h => h) hcap (fun q h => h.elim) (fun c h => h.elim)
     (fun v h => ?_) (fun q h => ?_) (fun q h => ?_) (fun y h => absurd h.1 z14) (fun q y h => ?_)

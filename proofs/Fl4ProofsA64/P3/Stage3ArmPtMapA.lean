@@ -17,6 +17,7 @@ covered here.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.VsUniqAssignA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3PtMapShapeA
 import Fl4ProofsA64.P3.Stage3ArmAssignA
@@ -241,7 +242,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have E0 := J.toJEntA
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
-  have hSh := pt_map_shapeA (L := L) (extra := extra) ar E0 RS cte hab hx hcap UP slbl hl length buf args hlen hargs
+  have hSh := pt_map_shapeA (L := L) (extra := extra) ar E0 RS cte hab hx hcap J.ptCapIn UP slbl hl length buf args hlen hargs
     x0 hx0 exs hex hS1 hHi
   rw [hdec, WP.spec_ok] at hSh
   obtain ⟨ha, iv, hD, x', s2, σ2, asid1, va, p, i, v, nL, σp, σ', wv, hk', hset', hsc, hσ2, HSs, hEnc, hca, hks2, hcpu2,
@@ -358,7 +359,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       (some (asidOfA asid1, wv)))) :=
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e),
       fun _ _ _ e => by cases e; exact fun h => absurd hwlt (not_lt.2 h.1)⟩
-  have main := JStage3A.of_capVsFrameGA (J := J1)
+  have main := JStage3A.of_capVsFrameGA (J := J1) (hptw := Or.inl (PtSetA.map (show capAtA (L.mem s1) (cslotAddrA cte) = .PageTable ptr false asid0 va0 from c1)))
     (hS := fun q0 hq => by
       refine ⟨Set.mem_insert_of_mem _ hq.1, ?_⟩
       by_cases e : q0 = ptr
@@ -372,8 +373,8 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     (Zl' := Function.update Z.Lv ptr nL) (Sh2' := Z.Sh2) (Tb' := insert ptr Z.S1 ∪ T) (Lv' := LvR)
     (Q := fun s' a' σ'' hw => s' = L.wr s2 (peAF p i) v ∧ a' = a3 ∧ σ'' = σ' ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
-    cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h) hM hok hirq hsci
-    (fun s2' σ2' hs2 hσ2' HSs' wc jx hcx => by
+    cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h) hM hok hirq hsci (Pj := True) (fun _ _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
+    (fun s2' σ2' hs2 hσ2' HSs' wc jxP hst2 hcx => by
       have es : s2' = s2 := okinj (hs2.symm.trans hsc)
       subst es
       have eσ : σ2' = σ2 := setCap_detA hσ2' hσ2
@@ -556,7 +557,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         show (ptSetA σ2' (specPtr p) t').kheap q0 = _
         rw [ptSetA_kheap, if_neg hne]
         exact h
-      · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st
+      · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st hst2
           (fun t ht => (J1.j.1.thT t).2 ht) HSs' ib (fun t ht => hMs2 _ (sbS t ht))) HS2 hib
       · exact BufNativeA.mapA J1.bufNative (fun t ht q' sz' rr dv' m' e' a'' v' h => by
           by_cases e1 : sbWordA t = cslotAddrA cte

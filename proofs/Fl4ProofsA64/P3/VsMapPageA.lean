@@ -689,7 +689,9 @@ theorem restart_setcapA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ
     (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
-    {c : capability.Cap} {sc : Fl4SpecA64.Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc) :
+    {c : capability.Cap} {sc : Fl4SpecA64.Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
+    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr)
+    (hpt : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) :
     ∃ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -699,7 +701,7 @@ theorem restart_setcapA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ
       SpecSlotA (stUpdA σ σ.curThread x .restart) σ2 ∧ L.ksb s2 = L.ksb s ∧
       VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s2) (L.ksb s2) σ2 := by
   obtain ⟨x, s2, σ2, h1, h2, h3, h4, h5, h6, h7, h8, -⟩ :=
-    restart_setcapJA E ⟨⟨_, _, _, _, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ cte hab hos hEnc hca
+    restart_setcapJA E ⟨⟨_, _, _, _, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ cte hab hos hEnc hca hrt hpt
   exact ⟨x, s2, σ2, h1, h2, h3, h4, h5, h6, h7, h8⟩
 
 /-! ## The refinement -/
@@ -998,7 +1000,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
       have hK2 : Aligned (L.ksb s2) := by rw [hksb2]; exact hKal
       obtain ⟨-, σ3, hstore, R4, -⟩ := write_storePteA R2 hp hidx hwr hA hK2
         (fun _ h => by unfold Fl4SpecA64.makeUserPte at h; cases h)
-      obtain ⟨t', hσ3⟩ := storePte_eqA R2 hp hidx hstore
+      obtain ⟨t', hσ3, happ⟩ := storePte_eq2A R2 hp hidx hstore
       -- `install_page`
       have hsla : Aligned lu.slot := by rw [hsl]; exact peAF_alignedA (R.al_mod hp) hidx
       obtain ⟨s', hks', hcpu', hm', hfl⟩ := install_pageA (L := L) ar s2 a lu e r0 asid1 a0 a2 hsla
@@ -1026,10 +1028,12 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
       obtain ⟨J2, hT2⟩ := hJ2 hT hnul (by simp) (by rw [← capAtA_eq, hcap]; simp)
         (UA.of_shapeA (by rw [← capAtA_eq, hcap] <;> rfl) fun h => by rw [← capAtA_eq, hcap] at h; simp [isUtA] at h)
         ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ => hva⟩
+        (PtSrcA.nopt fun _ _ _ _ h => by cases h)
       subst hσ3
-      exact (map_finJA (S1' := Z.S1) (Lv' := Z.Lv) E J2 hT2 hksb2 hcpu2 hp (hTO p hp) hidx hks' hcpu'
+      exact (map_finJA_leaf E J2 hT2 hksb2 hcpu2 hp (hTO p hp) hidx hks' hcpu'
         (fun w hw hne => by rw [hm' w hw, hsl, mem_wr_ne' (peAF_alignedA (R.al_mod hp) hidx) hw (Ne.symm hne)])
-        hms (fun q hq => Or.inl hq) (fun _ hq hl => ⟨hq, hl⟩) VR hFr2 hos).imp_left fun J => J.of_arA har
+        hms VR (fun ppn h => by rw [happ] at h; unfold Fl4SpecA64.makeUserPte at h; cases h) hFr2 hos).imp_left
+        fun J => J.of_arA har
   | _ =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, vspace.check_vspace, error.invalid_cap,
       core.result.Result.Insts.CoreOpsTry.branch,

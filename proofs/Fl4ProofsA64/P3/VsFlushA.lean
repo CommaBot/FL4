@@ -28,8 +28,7 @@ decoder `decodeFl4VsInvFlush` (`Fl4SpecA64/Ext/VSpace` item 3, dispatched by `fl
 
 Named premise: `ArchKeepsA` [P] (as the map / unmap tops). Decode-site hypotheses (standing): `RsSiteA`, the front
 end's argument facts (`hlen`, `hargs`). **Changed statement**: `decInv_vspace_jA` (ruling: total) drops its selector
-`hLbl` and takes `K`, `E`, `RS`, `hTr`, `hab`, `hcap`, `hlen`, `hargs` (the facts its flush arm reads), as
-`decInv_pt_jA`. No new named premise.
+`hLbl` and takes `K`, `E`, `RS`, `hTr`, `hab`, `hcap`, `hlen`, `hargs` (the facts its flush arm reads). No new named premise.
 -/
 import Fl4ProofsA64.P3.VsTopRootA
 open Aeneas Aeneas.Std Result

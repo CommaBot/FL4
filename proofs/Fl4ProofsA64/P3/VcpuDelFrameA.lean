@@ -1556,7 +1556,15 @@ theorem JStage3VcpuCoreA.of_vcpuStepA
       pml := fun y hy p mp asid h => by
         have hyOS : y ∈ OS := J.j5.2.1 y hy
         unfold capAtA at h; rw [(osk y hyOS).1, (osk y hyOS).2.1] at h; exact J.j.1.pml y hy p mp asid h,
-      vs := vsRel', ext := extRel' }
+      vs := vsRel', ext := extRel'
+      vsu := by
+        rw [hk]
+        exact J.j.1.vsu.of_frame J.j.1.ext.xal (fun b hb => hb.elim (extfoot b) (vsfoot b))
+          ⟨HS.asid, fun p hp => by
+            obtain ⟨f, hf, -⟩ := J.j.1.vs.pool p hp
+            rw [HS.keepObj hf (fun _ e => by cases e) (fun _ e => by cases e), hf]⟩
+          (PtClosedA.of_cap fun y hy => Or.inl (by
+            unfold capAtA; rw [(osk y (J.j5.2.1 y hy)).1, (osk y (J.j5.2.1 y hy)).2.1])) }
   have s2Core' : Stage2CoreA (L := L) { Z with hw := hw' } s' σ' :=
     ⟨fun r hr => let ⟨es, hes⟩ := J.j.2.2.1.obj r hr; ⟨es, HS.keepObj hes (fun _ e => by cases e) (fun _ e => by cases e)⟩,
      fun p es hp => J.j.2.2.1.back p es (HS.backObj hp (fun _ e => by cases e) (fun _ e => by cases e)),

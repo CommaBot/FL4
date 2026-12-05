@@ -68,12 +68,12 @@ variable {d c : capability.Cap}
 
 theorem MapAlikeA.shape (h : MapAlikeA d c) : shpA d = shpA c := by cases h <;> rfl
 
-theorem MapAlikeA.shape3 (h : MapAlikeA d c) : Fl4ProofsA64.P3.shapeA d = Fl4ProofsA64.P3.shapeA c := by cases h <;> rfl
-
 theorem MapAlikeA.isFr (h : MapAlikeA d c) : isFrA d = isFrA c := isFrA_of_shape h.shape
 
-theorem MapAlikeA.ua (h : MapAlikeA d c) : UA d c :=
-  UA.of_shapeA h.shape3 fun hu => by cases h <;> simp_all [isUtA]
+theorem MapAlikeA.ua (h : MapAlikeA d c) : UA d c := by
+  cases h with
+  | refl => exact UA.of_shapeA rfl fun _ => rfl
+  | _ => exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩
 
 theorem MapAlikeA.back_eq (h : MapAlikeA d c) {e : capability.Cap} (he : StableCapA e) (hd : d = e) : c = e := by
   cases h with

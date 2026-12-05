@@ -44,11 +44,8 @@ structure ExtTabOffA (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) : Prop where
     ¬ FootA (L := L) (extZA Z) s (peAF q i)
   obj : ∀ p, (p ∈ Z.X ∨ p ∈ Z.Y ∨ p ∈ Z.T2) → ¬ RelPA (extZA Z) m (specPtr p)
 
-/-- **`JAtZAX` across a change of one VSpace page's words and one VSpace object** (module docstring): FL4's state
-changes only words of the page-aligned page `q` (a Stage-2 page, a window's level-1 page or a Stage-1 table), the
-spec's only the heap at the object `specPtr p0` (a Stage-2 root, a window, a Stage-2 or a Stage-1 table), with both
-VSpace relations after. The core of `JAtZAX.of_extClearA` (one zero write) and of `P3/TabZeroA`'s table zeroing. -/
-theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)
+/-- `JAtZAX.of_extPageA` with the VSpace contract record supplied by the caller. -/
+theorem JAtZAX.of_extPageVUA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s) {q : U64}
     (hq : q ∈ S2PgE Z.X Z.T2 ∨ (∃ y ∈ Z.Y, q = wa y 4096#u64) ∨ q ∈ Z.S1) {s' : S}
     (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
@@ -56,7 +53,9 @@ theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Foo
     (hp0 : p0 ∈ Z.X ∨ p0 ∈ Z.Y ∨ p0 ∈ Z.T2 ∨ p0 ∈ Z.S1) {kh : Fl4SpecA64.KHeap}
     (hkh : ∀ p, p ≠ specPtr p0 → kh p = σ.kheap p)
     (VR : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') { σ with kheap := kh })
-    (ER : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') { σ with kheap := kh }) :
+    (ER : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') { σ with kheap := kh })
+    (VU : (∀ b, AsidWordsA Z.Pp (L.ksb s) b → L.mem s' b = L.mem s b) → PoolKeepA Z.Pp σ { σ with kheap := kh } →
+      VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') { σ with kheap := kh }) :
     JAtZAX (L := L) AR Z s' a { σ with kheap := kh } m := by
   have hoff : ∀ j : U64, j.val < 512 → ¬ FootA (L := L) (extZA Z) s (peAF q j) := fun j hj => by
     rcases hq with h | h | h
@@ -109,8 +108,61 @@ theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Foo
       · cases h
       · exact ⟨p0, h, rfl⟩
     · exact J.2.2.2.back p l1 (by rwa [hkh p hp] at e)
+  have hkeepW : ∀ b, AsidWordsA Z.Pp (L.ksb s) b → L.mem s' b = L.mem s b := fun b hb => H.mem b (by
+    rcases hb with ⟨hi, hh, rfl⟩ | ⟨p, lo, hp, hl, rfl⟩
+    · exact .nslot _ (.vs _ (.asid hi hh))
+    · exact .nslot _ (.vs _ (.pool p lo hp hl)))
+  have hpool : PoolKeepA Z.Pp σ { σ with kheap := kh } :=
+    ⟨rfl, fun p hp => hkh _ (hne _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨p, hp, rfl⟩))))))))⟩
   exact J.of_sameXA (σ' := { σ with kheap := kh }) H (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl) (fun p hp => hkh p (hne p hp)) rfl rfl
-    hv hx hy (fun _ hq hl => ⟨hq, hl⟩) VR ER
+    hv hx hy (fun _ hq hl => ⟨hq, hl⟩) VR ER (VU hkeepW hpool)
+
+/-- **`JAtZAX` across a change of one VSpace page's words and one VSpace object** (module docstring): FL4's state
+changes only words of the page-aligned page `q` (a Stage-2 page, a window's level-1 page or a Stage-1 table), the
+spec's only the heap at the object `specPtr p0` (a Stage-2 root, a window, a Stage-2 or a Stage-1 table), with both
+VSpace relations after. The core of `JAtZAX.of_extClearA` (one zero write) and of `P3/TabZeroA`'s table zeroing. -/
+theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)
+    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s) {q : U64}
+    (hq : q ∈ S2PgE Z.X Z.T2 ∨ (∃ y ∈ Z.Y, q = wa y 4096#u64) ∨ q ∈ Z.S1) {s' : S}
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
+    (hm : ∀ w, Aligned w → (∀ j : U64, j.val < 512 → w ≠ peAF q j) → L.mem s' w = L.mem s w) {p0 : U64}
+    (hp0 : p0 ∈ Z.X ∨ p0 ∈ Z.Y ∨ p0 ∈ Z.T2 ∨ p0 ∈ Z.S1) {kh : Fl4SpecA64.KHeap}
+    (hkh : ∀ p, p ≠ specPtr p0 → kh p = σ.kheap p)
+    (hshr : ∀ j : U64, j.val < 512 →
+      (S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s') { σ with kheap := kh } (peAF q j) ∨
+        S1EntryA Z.Pp Z.S1 Z.Y (L.mem s') (L.ksb s) (peAF q j)) →
+      L.mem s' (peAF q j) = L.mem s (peAF q j) ∨ NotTabA (L.mem s' (peAF q j)))
+    (VR : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') { σ with kheap := kh })
+    (ER : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') { σ with kheap := kh }) :
+    JAtZAX (L := L) AR Z s' a { σ with kheap := kh } m := by
+  refine J.of_extPageVUA hfa hTO hEO hq hks hcpu hm hp0 hkh VR ER fun hA hP => ?_
+  have hcase : ∀ b, Aligned b →
+      (S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s') { σ with kheap := kh } b ∨
+        S1EntryA Z.Pp Z.S1 Z.Y (L.mem s') (L.ksb s) b) →
+      L.mem s' b = L.mem s b ∨ NotTabA (L.mem s' b) := fun b hb he => by
+    by_cases hj : ∃ j : U64, j.val < 512 ∧ b = peAF q j
+    · obtain ⟨j, hj, rfl⟩ := hj; exact hshr j hj he
+    · exact Or.inl (hm b hb (fun j hj' e => hj ⟨j, hj', e⟩))
+  exact J.vsuShrinkA (σ' := { σ with kheap := kh }) hks
+    (fun b hb => hcase b (hfa b (.nslot b (.ext b (hb.word.foot J.1.ext.xal)))) (Or.inl hb))
+    (fun b hbE => by
+      refine hcase b ?_ (Or.inr hbE)
+      obtain ⟨tag, sh, t, i, -, ht, -, hi, hb⟩ := hbE
+      subst hb
+      apply hfa
+      rcases ht with ht | ⟨y, hy, rfl⟩
+      · exact .nslot _ (.vs _ (.pt t i ht hi))
+      · exact .nslot _ (.vs _ (.high y i hy hi)))
+    hA hP (PtClosedA.of_cap fun y hy => Or.inl (by
+      refine (?_ : capAtA (L.mem s') y = capAtA (L.mem s) y)
+      have hoff : ∀ j : U64, j.val < 512 → ¬ FootA (L := L) (extZA Z) s (peAF q j) := fun j hj => by
+        rcases hq with h | h | h
+        · exact hEO.mem q (Or.inl h) j hj
+        · exact hEO.mem q (Or.inr h) j hj
+        · exact fun hf => (hTO q h).mem j hj hf.extMonoA
+      have H : SameA (L := L) (extZA Z) s s' :=
+        ⟨hks, hcpu, fun w hw => hm w (hfa w (FootA.s1_monoA hw.extMonoA)) fun j hj e => hoff j hj (e ▸ hw)⟩
+      exact H.cap (Or.inl hy)))
 
 /-- **`JAtZAX` across an Ext unmap's zero write and its spec outcome** (module docstring). -/
 theorem JAtZAX.of_extClearA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)
@@ -122,7 +174,8 @@ theorem JAtZAX.of_extClearA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Fo
   obtain ⟨⟨q, j, hj, rfl, hq4, hq⟩, p0, hp0, kh, rfl, hkh⟩ := hw
   have hal : Aligned (peAF q j) := peAF_alignedA (Nat.mod_eq_zero_of_dvd hq4) hj
   exact J.of_extPageA hfa hTO hEO hq (L.ksb_wr _ _ _) (L.cpu_wr _ _ _) (fun w hw hn => by
-    rw [L.mem_wr _ _ _ _ hal hw, if_neg fun e => hn j hj e.symm]) hp0 hkh VR ER
+    rw [L.mem_wr _ _ _ _ hal hw, if_neg fun e => hn j hj e.symm]) hp0 hkh
+    (fun j' hj' _ => wrZero_shrinkA hal (peAF_alignedA (Nat.mod_eq_zero_of_dvd hq4) hj')) VR ER
 
 /-- **The Stage-2 / high branch with `JAtZAX`** (module docstring). -/
 theorem ExtUnmapRelE.finJA {fk : S → Result (S × A)} (hk : ArchContE fk) {u : Result (S × A)}

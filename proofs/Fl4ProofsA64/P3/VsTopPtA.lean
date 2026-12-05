@@ -23,16 +23,9 @@ cap kind, every label, `TopPost`).
   **`NoExtXA`** — FL4's first extra cap is no `Ept`, no `HighVSpace` and no Stage-2 (`is_ept`) frame cap;
   **`NoExtXA.s1`** / **`.hi`** (the map tops' `hS1` / `hHi`), **`NoExtXA.spec`** (through `ExtraRelA`, the spec's first
   extra cap is no `.archObjectCap (.ext _)`).
-* **`decInv_pt_jA`**: the top. `ARMPageTableUnmap` by FL4's `is_final_capability` (total, `P0`), the mapping and the
-  ASID's root kind: non-final `pt_unmap_nfJA`, unmapped `pt_unmapU_decJA`, on no root / a Stage-1 root
-  `pt_unmapS1_decJA`, on an FL4 root `pt_unmap_decJA`; `ARMPageTableMap` `pt_map_jA` (`dec_ptMap_specA`); any other
-  label FL4's `IllegalOperation` against `dec_ptOtherA`.
+* The page-table cap-kind top over all labels is `ExtMapPtA.decInv_pt_all_jA` (error outcome only, `VsErrPostA`).
 
-Named premises: `ArchKeepsA` [P] and `S2IpaE` [P] (as the unmap tops). Decode-site hypotheses (standing): `TabOffA`,
-`ExtTabOffA`, `RsSiteA`; at `ARMPageTableMap` only (`hMap`), `UnmPtA` and ruling (c)'s `ptr ∉ S2PgE ∧ ptr ∉ Y`.
-Lemma hypotheses: `PtCapInA`, `FinInvA` (as the unmap tops), the front end's argument / extra-cap facts (`hlen`,
-`hargs`, `hx0`, `hex`, as `pt_map_jA`), the selector `NoExtXA`. No new named premise; new module, no existing statement
-changed.
+This module holds the shared outcome definitions and front-end lemmas; no named premise.
 -/
 import Fl4ProofsA64.P3.VsArmA
 import Fl4ProofsA64.P3.UnmapPtS1JA
@@ -60,6 +53,13 @@ def VsTopPostA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (m : Fl
         (.ok rv, σ') ∈ ((Fl4SpecA64.fl4ArchPerformInvocation (Z := Unit) inv).run σ1).1 ∧
         ∃ Z' : XSetsA, Z'.th = Z.th ∧ Z'.G = Z.G ∧ JAtZAX (L := L) AR Z' s' a' σ' m ∧
           TreeA st OS Z.G.chains Z.G.par s' ∧ (CarryA Z (L.mem s) σ → CarryA Z' (L.mem s') σ')
+
+/-- **The error-only outcome**: an error as in `VsTopPostA`; nothing is said of success. -/
+def VsErrPostA {α : Type} (σ : Fl4SpecA64.State Unit)
+    (D : Set (Except Fl4SpecA64.SyscallError α × Fl4SpecA64.State Unit) × Prop)
+    (s : S) (a : A) : core.result.Result Unit error.Exc × S × A → Prop
+  | (.Err e, s', a') => s' = s ∧ a' = a ∧ ∃ e', D = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
+  | (.Ok (), _, _) => True
 
 /-- (S3 gen 33, ruling 02:15Z F2) A single decode outcome is one of the decode's outcomes. -/
 theorem okD_memA {α : Type} {D : Set (Except Fl4SpecA64.SyscallError α × Fl4SpecA64.State Unit) × Prop}
@@ -99,6 +99,18 @@ theorem mem_archExtA {iv : Fl4SpecA64.ExtVSpaceInvocation} {σ1 σ' : Fl4SpecA64
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Unit}
   {s : S} {a : A}
+
+theorem VsErrPostA.liftME {α β : Type} {f : α → β}
+    {d : Fl4Spec.NonDetE (Fl4SpecA64.State Unit) Fl4SpecA64.SyscallError α} :
+    ∀ {res}, VsErrPostA σ (d.run σ) s a res → VsErrPostA σ ((Fl4Spec.NonDetE.liftME f d).run σ) s a res
+  | (.Err _, _, _), ⟨hs, ha, e', hD, he⟩ => ⟨hs, ha, e', run_liftME_errA hD, he⟩
+  | (.Ok (), _, _), _ => trivial
+
+theorem VsTopPostA.errOnly
+    {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop} :
+    ∀ {res}, VsTopPostA (L := L) AR Z OS m σ D s a res → VsErrPostA σ D s a res
+  | (.Err _, _, _), h => h
+  | (.Ok (), _, _), _ => trivial
 
 /-- **`PtMapJPostA` through `liftME .spec`** (module docstring). -/
 theorem vsTop_ofPtMapA {ptr : U64} {m0 : Fl4SpecA64.SEMonad Unit Fl4SpecA64.ArchInvocation} :
@@ -263,7 +275,7 @@ theorem NoExtXA.spec {th : TypedHeapA} {mem : U64 → U64} {x0 : U64}
 
 end sel
 
-/-! ## The top -/
+/-! ## FL4's front end on other labels -/
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -281,86 +293,6 @@ theorem decode_pt_otherA {ar : machine.Arch A} (lbl length slot buf : U64) (ex :
   have h47' : (lbl != fl4_abi.label.ARMPageTableMap) = true := bne_iff_ne.2 h47
   unfold vspace.decode_page_table
   simp only [hct, bind_ok, h48, h47', ↓reduceIte, error.illegal]
-
-set_option maxHeartbeats 4000000 in
-/-- **The page-table cap-kind top** (module docstring; ruling 01:37Z item 1): `decode_invocation` on a `Cap::PageTable`,
-every label, against `fl4ArchDecodeInvocation` at FL4's label, with `VsTopPostA`. -/
-theorem decInv_pt_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
-    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
-    (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
-    (hPC : PtCapInA Z (L.mem s)) (hFI : FinInvA Z.th (L.mem s) σ Z.G)
-    (hTr : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
-    (ptr asid va : U64) (mp : Bool) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr mp asid va)
-    (lbl length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
-    (args : List U64) (hlen : length.val = args.length)
-    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-    (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize ex 0#usize = ok x0)
-    (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
-    (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst)) (hNX : NoExtXA (capAtA (L.mem s) x0))
-    (hMap : lbl = fl4_abi.label.ARMPageTableMap →
-      UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y) :
-    syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.PageTable ptr mp asid va) block call cd fp buf
-        ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling
-          (Fl4SpecA64.fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
-          (.pageTableCap (specPtr ptr) .normalPtT (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
-  rw [decInv_ptA]
-  by_cases h48 : lbl = fl4_abi.label.ARMPageTableUnmap
-  · subst h48
-    have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageTableUnmap.bv = Fl4SpecA64.archL .armPageTableUnmap := by
-      rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageTableUnmap.val = 48 by simp [fl4_abi.label.ARMPageTableUnmap]]; rfl
-    rw [hlab]
-    obtain ⟨b, hf, -⟩ := spec_existsA (Fl4ProofsA64.P0.cdt.is_final_capability.p0 st s (cslotAddrA cte) L.total)
-    cases b
-    · obtain ⟨hD, hdec, hrel, -⟩ := pt_unmap_nfJA (ar := ar) E hFI length buf calling ex (args.map UScalar.bv) xSlot
-        exs cte hab ptr asid va mp hcap hf
-      rw [hdec]
-      exact (WP.spec_ok _).2 ⟨rfl, rfl, .revokeFirst, hD, Or.inl hrel⟩
-    cases mp
-    · rw [show mapDataA false asid va = none from rfl]
-      obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmapU_decJA (ar := ar) E RS length buf calling ex (args.map UScalar.bv)
-        xSlot exs cte hab ptr asid va hcap hFI hf
-      obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
-      rw [hdec]
-      exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archNRA hp, Z, rfl, rfl, J3, T3, C3⟩
-    rw [show mapDataA true asid va = some (BitVec.ofNat 16 asid.val, va.bv) from rfl]
-    have hS1 : ∀ k, Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = k → (k = none ∨ k = some .stage1) →
-        vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte)
-          (.PageTable ptr true asid va) buf ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ
-            ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling (Fl4SpecA64.archL .armPageTableUnmap)
-              (args.map UScalar.bv) xSlot cte (.pageTableCap (specPtr ptr) .normalPtT
-                (some (BitVec.ofNat 16 asid.val, va.bv))) exs).run σ) s a res ⦄ := by
-      rintro k hk hk'
-      obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmapS1_decJA K E RS hTO hEO hK hT length buf calling ex
-        (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf (by subst hk; exact hk')
-      obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
-      rw [hdec]
-      exact vsTop_ofFaA hD hset (mem_archNRA hp) hJ T3 C3
-    rcases hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) with _ | k
-    · exact hS1 _ hk (Or.inl rfl)
-    by_cases hk1 : k = .stage1
-    · subst hk1; exact hS1 _ hk (Or.inr rfl)
-    obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmap_decJA K E RS hTO hEO hK hT hIpa length buf calling ex
-      (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf k hk hk1
-    obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
-    rw [hdec]
-    exact vsTop_ofFaA hD hset (mem_archExtA hp) hJ T3 C3
-  by_cases h47 : lbl = fl4_abi.label.ARMPageTableMap
-  · subst h47
-    obtain ⟨UP, hS2, hY⟩ := hMap rfl
-    have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageTableMap.bv = Fl4SpecA64.archL .armPageTableMap := by
-      rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageTableMap.val = 47 by simp [fl4_abi.label.ARMPageTableMap]]; rfl
-    rw [hlab, dec_ptMap_specA calling _ xSlot cte exs _ _ (hNX.spec hex)]
-    exact WP.spec_mono (pt_map_jA ar E RS cte hab hos hcap UP _ invType_ptMapA length buf args hlen hargs x0 hx0 exs
-      hex hNX.s1 hNX.hi hTr hnul hTO hS2 hY) fun _ h => vsTop_ofPtMapA h
-  rw [decode_pt_otherA lbl length _ buf ex ptr asid va mp h48 h47]
-  have hv48 : lbl.val ≠ 48 := fun e => h48 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageTableUnmap]))
-  have hv47 : lbl.val ≠ 47 := fun e => h47 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageTableMap]))
-  rw [dec_ptOtherA calling _ xSlot cte exs _
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).1) (by decide) hv47)
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).2.1) (by decide) hv48)]
-  exact (WP.spec_ok _).2 ⟨rfl, rfl, .illegalOperation, rfl, Or.inl trivial⟩
 
 end
 

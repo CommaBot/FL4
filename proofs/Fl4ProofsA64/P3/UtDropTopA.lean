@@ -12,6 +12,7 @@ retained object refers into `D`". None of `UtDropC` is derived in this module. `
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtDropJ57A
 import Fl4ProofsA64.P3.UtDropVs2A
+import Fl4ProofsA64.P3.UtDropVsUniqA
 import Fl4ProofsA64.P3.UtClosA
 import Fl4ProofsA64.P1.QueueHeapDrop
 import Fl4ProofsA64.P3.UtVsOkJA
@@ -416,7 +417,8 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       cv := utDrop_capValidA J.j.1.cv C.noCap
       pml := utDrop_pmlA J.j.1.pml C.pmlN
       vs := utDrop_vsRelA J.j.1.vs C.vsClos
-      ext := utDrop_extVsRelA J.j.1.ext C.vsClos }
+      ext := utDrop_extVsRelA J.j.1.ext C.vsClos
+      vsu := utDrop_vsUniqA J.j.1.vs J.j.1.ext C.vsClos J.j.1.vsu }
   have j7' : J7A st (J7R2A st ar nA) (dropZA D Z) (dropHA D H) (dropSetA D OS) s (detype D σ) (dropMA D m) :=
     utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages
   refine ⟨?_, ssym⟩

@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Lift 1b, batch a): **`DecErrSpecPA` for the VSpace / ASID / Frame caps**, from `decInv_arch_jA`.
 
-`decInv_arch_jA`'s `Err` branch (`ArchDecTopPostA`) is the spec's error with the state kept: FL4's `Err x` is `VsErrRelA`-related
+`decInv_arch_jA`'s `Err` branch (`VsErrPostA`) is the spec's error with the state kept: FL4's `Err x` is `VsErrRelA`-related
 to an `e'` the spec decode of the same cap and message returns. The record supplies `JEntA`, `RsSiteA`, `TreeA`, `hnul`, the
 slot facts and `ksbAligned`/`offAsE`/`tabS1`/`tabExt` as in `Stage3LiftFlushA`; everything the theorem asks beyond that is a
 premise of this one (the same names as `decInv_arch_jA`'s): [P] `K` (`ArchKeepsA`), [P] `hIpa` (`S2IpaE`), [J] `hvcR`,
@@ -66,6 +66,7 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
     (fun fp sz rt dev mp e asid va hc _ hsz hdev =>
       hFrSub sl hslO fp sz rt dev mp e asid va (by rw [← hsl]; exact hc) hsz hdev)
     (hAsidAssign _ _)
+    (fun sl' hab' ptr' asid' va' hc hf' => J.finPtOtherA hab' hc hf')
   have hd' : syscall.decode_invocation st ar s a info.label (msgLenA info buf) (cslotAddrA sl) (capA st s r1.slot)
       blocking calling donate false buf e = ok (.Err x, s', a') := by rw [← hsl]; exact hd
   rw [hd', WP.spec_ok] at K1

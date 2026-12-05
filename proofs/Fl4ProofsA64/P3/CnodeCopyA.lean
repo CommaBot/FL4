@@ -60,6 +60,43 @@ theorem u64_eq_iffA (x y : U64) : x = y ↔ x.val = y.val := ⟨congrArg _, USca
 @[simp] theorem lblA_mutate : fl4_abi.label.CNodeMutate.val = 27 := by simp [fl4_abi.label.CNodeMutate]
 @[simp] theorem lblA_rotate : fl4_abi.label.CNodeRotate.val = 28 := by simp [fl4_abi.label.CNodeRotate]
 
+/-- **Copy / Mint's new cap is a root-kind cap only as the source, and never an unmapped one** (`copied_cap.rt`). -/
+theorem cnode.copied_cap.rootDerivA3 {S : Type} {st : machine.Store S} [LawfulStore st] {s : S}
+    {lbl len buf src : U64} {c nc : capability.Cap}
+    (h : cnode.copied_cap st s lbl len buf src c = ok (.Ok (nc, false))) : RootDerivA nc c := by
+  have w := cnode.copied_cap.rt (st := st) s lbl len buf src c
+  rw [h, WP.spec_ok] at w
+  have w := w nc false rfl
+  exact RootDerivA.of_p1 ⟨w.1, w.2 rfl⟩
+
+/-- `update_cap_data` changes no table-kind cap and makes none (both classes). -/
+theorem objects.update_cap_data.kindEqA3 {pr : Bool} {data : U64} {c nc : capability.Cap}
+    (h : objects.update_cap_data pr data c = ok nc) : KindEqA nc c :=
+  ⟨fun r hk => by
+    have w := objects.update_cap_data.rt pr data c
+    rw [h, WP.spec_ok] at w
+    exact w hk.to_p1, fun r hk => by
+    have w := objects.update_cap_data.rt pr data c
+    rw [h, WP.spec_ok] at w
+    exact w hk.to_p1⟩
+
+/-- `update_cap_data` changes no root-kind cap and makes none. -/
+theorem objects.update_cap_data.rootMvA3 {pr : Bool} {data : U64} {c nc : capability.Cap}
+    (h : objects.update_cap_data pr data c = ok nc) : RootMvA nc c :=
+  RootMvA.of_kindEq (objects.update_cap_data.kindEqA3 h)
+
+/-- **Move / Mutate's new cap is a root-kind cap only as the source** (`copied_cap.rt`). -/
+theorem cnode.copied_cap.rootMvA3 {S : Type} {st : machine.Store S} [LawfulStore st] {s : S}
+    {lbl len buf src : U64} {c nc : capability.Cap} {b : Bool}
+    (h : cnode.copied_cap st s lbl len buf src c = ok (.Ok (nc, b))) : RootMvA nc c :=
+  RootMvA.of_kindEq ⟨fun r hk => by
+    have w := cnode.copied_cap.rt (st := st) s lbl len buf src c
+    rw [h, WP.spec_ok] at w
+    exact (w nc b rfl).1 hk.to_p1, fun r hk => by
+    have w := cnode.copied_cap.rt (st := st) s lbl len buf src c
+    rw [h, WP.spec_ok] at w
+    exact (w nc b rfl).1 hk.to_p1⟩
+
 /-! ## The caps a copy makes, spec side -/
 
 /-- **What `cap_insert_dA` asks of a copied cap, on the spec caps** (module docstring): the source `a0` is no zombie,
@@ -761,7 +798,8 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
               exact (hok.2.2 e (specPtr p) b.val i.val (by rw [hcu]; rfl)).2
                 ((E.j.1.cdt.hasChildA hP hAs).2 (has_child_desc.2 ⟨y, hy⟩)))
             hsh2 (by rw [hsc2]; intro p t n e; exact hok.1 (specPtr p) (zombieBitsA t) n.val (by rw [e]; rfl))
-            (by rw [hsc2]; exact hok.2.1) hdo (fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
+            (by rw [hsc2]; exact hok.2.1) hdo (fun h => hcv' Z.th (by rw [← hsc2]; exact h))
+            (by rw [hsc2]; exact cnode.copied_cap.rootDerivA3 hr2))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
           refine ⟨.insertCall anc sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',
@@ -773,7 +811,8 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
             (NodeOffA.of_ctOff (E2.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh2
           obtain ⟨s3, hs3, σ', hm, hJ, hT'⟩ := spec_existsA (cap_move_jA E2 hT2 hsub hnul2 hAs hAd hsn2 hdn2
             hcan ⟨hw', hanc⟩ he' hnn hal ((E2.j.capObj hsS).of_shapeA hsh2
-              fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
+              fun h => hcv' Z.th (by rw [← hsc2]; exact h)) (PtSrcA.of_shape hsS hsh2)
+            (by rw [hsc2]; exact cnode.copied_cap.rootMvA3 hr2))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
           have hokAnc : CapOkA σ.interruptIrqNode dsl anc := by

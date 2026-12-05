@@ -762,6 +762,8 @@ theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
   pml y hy _ _ _ e := by rw [boot_null hL hW hy] at e; cases e
   vs := by rw [hW.ksb]; exact boot_vsRelA_of (fun hi hh => hW.asid hi hh) _
   ext := ExtVsRelA.empty _ _ _ _ _
+  vsu := VsUniqA.ofNoPt (fun y hy ptr asid va mp e => by rw [boot_null hL hW hy] at e; cases e)
+    (fun y hy r h => by rw [boot_null hL hW hy] at h; exact NoRootKindA.null r h.kind) VsForestA.empty
 
 /-- **The extension records at boot** (no VCPU, Stage-2 root or high window; every slot null). -/
 theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :

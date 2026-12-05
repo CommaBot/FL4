@@ -65,7 +65,7 @@ theorem JSyscallA.cnodeCopyA
     (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc)
     (hn : nc ≠ .Null)
-    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss)))
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hrd : RootDerivA nc (capA st s (cslotAddrA ss)))
     (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
@@ -128,7 +128,7 @@ theorem JSyscallA.cnodeCopyA
         ok (core.result.Result.Ok (), s2, a) := fun s2 hs2 => by
     rw [(decCnode_copyA (ar := ar) (a := a) (block := false) (call := false) (donate := false) hlbl.1 hlbl.2.1 hlbl.2.2.1 hlbl.2.2.2
       hl2 hl4 hi hd hres hx0 h0 h2 h3 hroot hemp hsrc (capA_eq _ _) hsn hcop hn), heq, bind_ok, if_neg Bool.false_ne_true, ← e, hs2, bind_ok]
-  refine JStage3A.cnodeCopyA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hwf) (hanc := hanc) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := hsci)
+  refine JStage3A.cnodeCopyA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (hnvm := hnvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hwf) (hanc := hanc) (hw := hw) (hn := hn) (hD := hD) (hrd := hrd) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := hsci)
     (symL := fun s2 hs2 => (D (hdec s2 hs2) σ).choose_spec.2.1)
     (sysl := fun s2 hs2 => (D (hdec s2 hs2) σ).choose_spec.1)
     (j7 := fun _ s2 σ2 _ hs2 _ => (D (hdec s2 hs2) σ2).choose_spec.2.2.2.2)

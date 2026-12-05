@@ -44,7 +44,7 @@ theorem CnScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       (do fl4InvokeCnode i; Fl4Spec.NonDetE.returnOk []) := fun _ => by
     cases blk <;> cases call <;> cases don <;> rfl
   induction h with
-  | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
+  | @cnodeCopy ps pd nc anc slot p r gs g extra lbl length buf index depth x0 si sdp root bB bC bD hnvm ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hrd hal hk hsh hsh1 hbd1 hbd hirq hz hut hdo hcv hsci hslot hslc hlb hl4 hl2 hi hd0 hres hx0 h0 h2 h3 hroot hemp hsrc hcop hcov hext hSC hpin =>
     obtain ⟨x, hx, hperf⟩ := hOut
     obtain ⟨σ1, hset⟩ : ∃ σ1, σ1 = stUpdA σ σ.curThread x .restart := ⟨_, rfl⟩
     refine InvSpecA.ofPin hP hpin F cptr (σ1 := σ1) (by rw [hset]; exact hst x hx) ?_

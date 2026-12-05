@@ -305,8 +305,31 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     rw [hs3] at hs3'; have e := okinj hs3'; subst e; exact J5'
   have w : WritesIn st s0 s3 (W7.CapW H.tcbs {b | InOS OS b} ∅) := w1.trans1 w2
   have HS : SpecSlotA σ0 σ3 := HS1.trans HS2
+  have tcRot : TabClosedA Z.th (L.mem s0) (L.mem s3) :=
+    TabClosedA.trans
+            (TabClosedA.of_mv (ss := cslotAddrA sp) (sd := cslotAddrA sd) (nc := np)
+              (by rw [capAtA_eq (st := st)]; exact es1) (by rw [capAtA_eq (st := st)]; exact ed1) hpS
+              (fun y hy e1 e2 => by
+                rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek1 y (J1.j5.2.1 y hy) e1 e2)
+              (by rw [capAtA_eq (st := st)]
+                  exact RootMvA.of_der (fun r hk => hDp.root_of hk) (fun r hk => hDp.pt_of hk)))
+            (TabClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sp) (nc := ns)
+              (by rw [capAtA_eq (st := st)]; exact es2) (by rw [capAtA_eq (st := st)]; exact ed2) hsS
+              (fun y hy e1 e2 => by
+                rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek2 y (J1.j5.2.1 y hy) e1 e2)
+              (by rw [capAtA_eq (st := st), cs1]
+                  exact RootMvA.of_der (fun r hk => hDs.root_of hk) (fun r hk => hDs.pt_of hk)))
   have jx : JAtZAX (L := L) AR { Z with G := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd) } s3 a σ3 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst3 hcdt3 (fun y hy => ?_)
+      ⟨fun y hy ptr asid va mp h => by
+        rcases hcs2 y hy with e | e | e <;> rw [e] at h
+        · cases h
+        · rcases hcs1 y hy with e' | e' | e' <;> rw [e'] at h
+          · cases h
+          · exact Or.inl ⟨y, hy, h⟩
+          · exact (PtSrcA.of_deriv hpS hDp ptr asid va mp h).imp (fun ⟨y0, a0, b0⟩ => ⟨y0, a0, b0.trans h⟩) id
+        · exact (PtSrcA.of_deriv hsS hDs ptr asid va mp h).imp (fun ⟨y0, a0, b0⟩ => ⟨y0, a0, b0.trans h⟩) id,
+        tcRot.root, tcRot.pts.toE⟩
     rcases hcs2 y hy with e | e | e <;> rw [e]
     · exact CapObjOkA.null Z
     · rcases hcs1 y hy with e' | e' | e' <;> rw [e']

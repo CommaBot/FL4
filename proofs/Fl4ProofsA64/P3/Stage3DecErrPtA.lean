@@ -153,6 +153,7 @@ theorem DecErrSpecPA.pageTable (K : ArchKeepsA ar AR)
       (by cases hc; subst hmp; rw [← hsl]; exact hcp))
     (fun _ _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ h => by cases h)
     (fun _ _ h => by cases h)
+    (fun sl' hab' ptr' asid' va' hc hf' => J.finPtOtherA hab' hc hf')
   have hd' : syscall.decode_invocation st ar s a info.label (msgLenA info buf) (cslotAddrA sl)
       (.PageTable ptr mp asid va) blocking calling donate false buf e = ok (.Err x, s', a') := by
     rw [← hsl]; exact hd

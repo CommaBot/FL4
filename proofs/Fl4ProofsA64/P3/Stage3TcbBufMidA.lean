@@ -455,7 +455,7 @@ theorem TcbMidA.bufStepA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : Sta
     rw [e] at hx
     cases hx
     rfl
-  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbBufA (J := JB) κsrc sl (ps := ps) ⟨hss1, hss2⟩
+  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbBufA (hrd := by rw [hfr]; exact RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := JB) κsrc sl (ps := ps) ⟨hss1, hss2⟩
     (t0 := t) ht hsl (by rw [hS']; simp) hnullB (JB.delCanG _ hdOS)
     (nc := fr) (anc := absCapA fr) hwf (CapEqA.of_abs rfl) hw' (by simp [hfr])
     (by rw [hS']; exact Fl4ProofsA64.P3.DerivA.frame ptr size rights false mp ep asid va rights false false 0#u64 0#u64)
