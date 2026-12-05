@@ -16,7 +16,6 @@ Named premises: none. New definitions and theorems only. The Retype lemmas are i
 -/
 import Fl4SpecA64.Ext.MultiCore
 
-open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
 open Fl4SpecA64
