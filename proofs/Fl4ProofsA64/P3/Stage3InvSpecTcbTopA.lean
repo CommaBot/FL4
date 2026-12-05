@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Lift 1c, TCB assembly): **`TcbScopeA.invSpecA`**, the TCB group's `InvSpecA` over the whole of
 `TcbScopeA` (slice 1: `P3/Stage3InvSpecTcbA`; slice 2: `P3/Stage3InvSpecTcb2A`; Resume of a stopped thread, ReadFPU and Suspend reuse
 the Resume, FPU-transfer and Suspend lemmas there; SetIPCBuffer, SetTimeoutEndpoint and SetSchedParams:
-`P3/Stage3InvSpecTcb3A`).
+`P3/Stage3InvSpecTcb3A`; SetHighVSpace: `P3/Stage3InvSpecTcbHighA`).
 
 Each arm: its decode succeeds (`TcbScopeA.soundOk`, so the invocation is done), the arm's `Out` gives the restart
 and the perform, and the arm's theorem gives the spec decode of the actual cap, label, message words and extra cap.
@@ -12,6 +12,7 @@ registers and buffer words), and `slot`'s spec name `sl` (the arms that name the
 Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
+import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -141,6 +142,14 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSspEp_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
       hold hValid hne hsl hab hAκ hκ hAsrc hκsrc hsp hperf cptr
+  | setHighVSpaceNull hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hn hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inl hn) hsl hab hAκ hκ hAsrc hκsrc hsp hperf
+      cptr
+  | setHighVSpaceLive hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hcsrc hfind hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inr ⟨_, _, hcsrc, hfind⟩) hsl hab hAκ hκ hAsrc
+      hκsrc hsp hperf cptr
 end
 
 end

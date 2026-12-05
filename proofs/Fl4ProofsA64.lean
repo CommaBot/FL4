@@ -2173,6 +2173,7 @@ import Fl4ProofsA64.P3.VcpuDelHookA
 import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelAsmTopA
 import Fl4ProofsA64.P3.Stage3TcbDelStepA
+import Fl4ProofsA64.P3.Stage3TcbChainIfaceA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
@@ -2190,6 +2191,9 @@ import Fl4ProofsA64.P3.Stage3TcbPrioAnyA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3InsP1A
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
+import Fl4ProofsA64.P3.Stage3TcbInstallA
+import Fl4ProofsA64.P3.Stage3LiftTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
