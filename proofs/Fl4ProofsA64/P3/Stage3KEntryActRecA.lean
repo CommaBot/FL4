@@ -800,7 +800,7 @@ theorem JStage3A.finishEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
     syscall.finish st ar s a ⦃ r =>
-      StepPostA (KExitA st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
+      StepPostA (KExitAt st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
   refine JStage3A.finishFA hA hPl arch hCs h1 J hSw B hSig G arK toUs hNative ?_
   intro f out σ1 τ1 τ2 Q Rl ef eout J1 hf tail hact facts atExit
   obtain ⟨s1, a1, Q', Rl', Tcur, Ccur, hw, sch, J2⟩ := atExit

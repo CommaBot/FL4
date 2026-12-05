@@ -208,8 +208,7 @@ theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
   have B2 : BodyOKA σ'' m :=
     ⟨bd B1.toBodyExitA, sw B1.sw, fun h => by rw [hcs] at h ⊢; exact B1.scNotIdle h,
       fun y k hk _ _ hc o ho => J2.ownerA y k hk hc o ho⟩
-  refine ⟨σ'', ?_, { Z with Q := Q2, R := Rl2, curOf := co2, curScOf := cs2 }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie,
-    N, E, Rp, Bf, stack, κ, hZ, J2.arSwapA (AR' := AR') J2.j.1.ar.1, B2⟩
+  refine ⟨σ'', ?_, A64RelS3.ofJ (J2.arSwapA (AR' := AR') J2.j.1.ar.1) B2 hZ⟩
   show ((), σ'') ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1
   unfold fl4AcceptedIrqBody
   rw [← nd_bind_assocSc, nd_bind_oneSc bspec]

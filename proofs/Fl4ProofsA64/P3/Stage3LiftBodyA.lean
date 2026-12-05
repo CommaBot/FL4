@@ -102,7 +102,7 @@ theorem A64RelS3.curW_eq {S A : Type} {st : machine.Store S} [L : LawfulStore st
     (R : A64RelS3 st AR ar nA n Cs s' a' σ' m)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (h : σ'.curThread = σ.curThread) : L.curW s' = L.curW s := by
-  obtain ⟨Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', -, J', -⟩ := R
+  obtain ⟨m', -, Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', -, J', -⟩ := R
   exact Sched.curW_keptA J J' h
 
 /-- The caller's TCB after a one-word reply: its context replaced and its state `Running`. -/

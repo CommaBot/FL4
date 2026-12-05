@@ -13,13 +13,14 @@ child exists so no reset, no TCB created).
 The decode-site facts (`DecPre`, `SysPlace`, `RsSiteA`) come from the record as in `DecErrSpecPA.untyped`.
 
 Named premises: [P] `ArchTotal`, `ArchPlat`, `A64FrameMasks`, the virtualization word (`hvi`/`hvirt`), `retypeFanOutLimit = 256`
-(`hfan`), the platform's VCPU registers `hVP` and the kernel TTBR1 constants `hKt` / `hK0`; [S] `hnt1` (no TCB is created; the placement of the grown heap is `utRt_newPlaceA`, proved). Case hypotheses: the cap, the label and the arguments.
+(`hfan`), the platform's VCPU registers `hVP` and the kernel TTBR1 constants `hKt` / `hK0`; the placement of the grown heap is `utRt_newPlaceA` (proved) and the grown `McState` is `utRtMA` (`McGrowA`). Case hypotheses: the cap, the label and the arguments.
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.UtDecRecA
 import Fl4ProofsA64.P3.UtKeepA
 import Fl4ProofsA64.P3.Stage3RsSiteA
 import Fl4ProofsA64.P3.Stage3SysPlaceA
+import Fl4ProofsA64.P3.McGrowUtA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -46,6 +47,12 @@ variable {S A : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- **The body-end facts at a grown view**: `NotIdleScA` reads the view's idle SCs only (`McGrowA.idleSc`). -/
+theorem BodyOKA.ofGrow {σ : State Unit} {m m' : McState} (hg : McGrowA m m') (B : BodyOKA σ m) : BodyOKA σ m' := by
+  refine { B with scNotIdle := fun h => ?_ }
+  obtain ⟨h1, h2⟩ := B.scNotIdle h
+  exact ⟨h1, fun c hc => by rw [hg.idleSc]; exact h2 c hc⟩
 
 /-- **The body-end facts across `Restart` and a Retype** (module docstring). -/
 theorem BodyOKA.ofUtKeepA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
@@ -95,8 +102,6 @@ theorem JSyscallA.untypedRetypeA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (h
     (inv : UntypedInvocation)
     (hdecS : (fl4DecodeUntypedInvocationVirt (Z := Unit) slbl (args.map UScalar.bv) sl
       (absCapA (.Untyped p sb fi false)) (exs.map Prod.fst)).run σ = ({(.ok inv, σ)}, False))
-    (hnt1 : ∀ aligned nt us dest off win : U64,
-      UtArgs st s extra (cslotAddrA sl) p sb fi false false aligned nt us dest off win → nt.val ≠ 1)
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
     (hK0 : ∀ i : U64, i.val < 256 → k i = 0#u64) :
@@ -133,14 +138,12 @@ theorem JSyscallA.untypedRetypeA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (h
     subst hok
     obtain ⟨vm, kp, H'', Z'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', stack'', κ'', m'', J', eZ, eO, eM⟩ :=
       Kr r hr
-    have hnt : nt.val ≠ 1 := hnt1 aligned nt usF dest off win hU
-    have hm : m'' = m := by rw [eM]; exact utRtMA_noTcbA m hnt
-    rw [hm] at J'
+    have hg : McGrowA m m'' := eM ▸ utRtMA_growA m _
     obtain ⟨⟨⟩, σ1⟩ := r
-    have B := Sched.BodyOKA.ofUtKeepA J hkT kp
+    have B := Sched.BodyOKA.ofGrow hg (Sched.BodyOKA.ofUtKeepA J hkT kp)
     have hcur : (utInvStA t retypeBase us slots σ1).curThread = σ.curThread := kp.glob.cur
     refine ⟨s1, a1, utInvStA t retypeBase us slots σ1, ?_, ⟨xT, hkT, vm _ _ _ _ _ (utInvoke_noReset_memA hr)⟩,
-      curW_keptA J.toJStage3A J' hcur, A64RelS3.ofJ J' B (by rw [eZ]; rfl)⟩
+      curW_keptA J.toJStage3A J' hcur, A64RelS3.ofJg hg J' B (by rw [eZ]; rfl)⟩
     rw [hdc, hdec]
 
 end
