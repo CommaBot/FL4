@@ -163,7 +163,7 @@ theorem setIpcBufG_invokeErrA {σ1 σd : State Unit} {t : U64} (κs : CslotPtr) 
   exact mem_bindE_errD (mem_bindE_errD hdel)
 
 /-- **The spec's `invoke_tcb` for the buffer from the outcome `σm` of its `check_cap_at`s and `cap_insert`** at the
-state after the `threadSet` (the target is not the current thread at `σm`). -/
+state after the `threadSet`, then its `reschedule_required` when the target is the current thread. -/
 theorem setIpcBufG_invokeA {σ1 σd σm : State Unit} {t : U64} {y : Tcb} (κs : CslotPtr) {newCap : Cap}
     {κsrc : CslotPtr} (v : U64)
     (hdel : (.ok (), σd) ∈ ((fl4CapDelete (Z := Unit) (specPtr t, tcbCnodeIndex 2)).run σ1).1)
@@ -172,8 +172,10 @@ theorem setIpcBufG_invokeA {σ1 σd σm : State Unit} {t : U64} {y : Tcb} (κs :
         Fl4Spec.NonDet.when (fl4TcbSameObject newCap live) (getCap (Z := Unit) κs >>= fun cap =>
           Fl4Spec.NonDet.when (fl4TcbSameObject (.threadCap (specPtr t)) cap)
             (capInsert (Z := Unit) newCap κsrc (specPtr t, tcbCnodeIndex 2)))) (bufStateVA σd (specPtr t) y v)).1)
-    (hne : σm.curThread ≠ specPtr t) :
-    (.ok [], σm) ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+    {σf : State Unit}
+    (hlast : (σm.curThread ≠ specPtr t ∧ σf = σm) ∨
+      (σm.curThread = specPtr t ∧ ((), σf) ∈ (rescheduleRequired (Z := Unit) σm).1)) :
+    (.ok [], σf) ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
       (some (Fl4SpecA64.dataToVref v.bv, some (newCap, κsrc))))).run σ1).1 := by
   have hset : threadSet (Z := Unit) (fun x : Tcb => { x with tcbIpcBuffer := Fl4SpecA64.dataToVref v.bv })
       (specPtr t) σd = ({((), bufStateVA σd (specPtr t) y v)}, False) := threadSet_eqSc _ hy
@@ -187,15 +189,17 @@ theorem setIpcBufG_invokeA {σ1 σd σm : State Unit} {t : U64} {y : Tcb} (κs :
   refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
   refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
   refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σm) ?_ (by rw [run_returnOkD]; simp)
+  refine mem_bindE_okD (a := ()) (s' := σf) ?_ (by rw [run_returnOkD]; simp)
   refine mem_bindE_okD (a := ()) (s' := σd) hdel ?_
   refine mem_bindE_okD (a := ()) (s' := bufStateVA σd (specPtr t) y v) (mem_liftED hs1) ?_
   refine mem_bindE_okD (a := ()) (s' := σm) (mem_liftED hmid) ?_
   refine mem_bindE_okD (a := σm.curThread) (s' := σm) (mem_liftED ?_) ?_
   · simp [Fl4Spec.NonDet.gets]
   · refine mem_liftED ?_
-    simp [Fl4Spec.NonDet.when, if_neg (Ne.symm hne)]
-    all_goals first | exact Set.mem_singleton _ | exact rfl | simp [Fl4Spec.NonDet.pure]
+    rcases hlast with ⟨hne, rfl⟩ | ⟨he, hm⟩
+    · simp [Fl4Spec.NonDet.when, if_neg (Ne.symm hne)]
+      all_goals first | exact Set.mem_singleton _ | exact rfl | simp [Fl4Spec.NonDet.pure]
+    · simpa [Fl4Spec.NonDet.when, if_pos he.symm] using hm
 
 end spec
 

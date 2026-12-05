@@ -426,7 +426,7 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
     have hdv : objects.derive_cap st sd (cslotAddrA κsrc) (capA st sd (cslotAddrA κsrc)) =
         ok (.Ok (.Endpoint p b sn rv g gr)) := by rw [hS']; rfl
     obtain ⟨s2a, hs2a, hF⟩ := spec_existsA (Jd.insertP1A hA hPl (x := cslotAddrA κsrc) (y := cslotAddrA sl)
-      (nc := .Endpoint p b sn rv g gr) hxOS hdOS hxy (J.delCanA _ hdOS) hdn hyB hyE hcd hw'' (by simp) hC hEp hdv
+      (nc := .Endpoint p b sn rv g gr) hxOS hdOS hxy (J.delCanA _ hdOS) hdn (Or.inl hyB) hyE hcd hw'' (by simp) hC hEp hdv
       (insGA Gd (cslotAddrA κsrc) (cslotAddrA sl) (insBA σd κsrc (absCapA (.Endpoint p b sn rv g gr))
         (absCapA (capA st sd (cslotAddrA κsrc))))))
     have hFs : ∀ s2, cdt.insert st sd (.Endpoint p b sn rv g gr) (cslotAddrA κsrc) (cslotAddrA sl) = ok s2 →

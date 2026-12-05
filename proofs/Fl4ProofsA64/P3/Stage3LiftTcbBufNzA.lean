@@ -10,12 +10,15 @@ P3 (aarch64, A64-P3 setipcbuf): **TCB SetIPCBuffer with a non-zero address on an
 * **`JSyscallA.setIpcBufNzA`**: `decode_invocation` on a Thread cap with the SetIPCBuffer label, a non-zero 1024-aligned
   address and a non-device Frame source: `restartDelGA` on `Ag` = the 128 words of the new buffer, the delete of slot 2,
   `set_ipc_buffer baddr` (`setIpcBuf_stepVA`), `still_valid`, then `cdt::insert` of the unmapped copy
-  (`capInsertTcbBufA`, growing `Bf`) when it holds; no `reschedule_required` (the target is not the current thread).
+  (`capInsertTcbBufA`, growing `Bf`; the P1 facts at the post-insert state from `JStage3A.insertP1A`) when it holds;
+  then `reschedule_required` when the target is the current thread (`JStage3A.reschedSelf_stepA`).
 
 Named premises: those of `JSyscallA.setIpcBufZeroA`, and the entry agreement `hag` ([S], Architect ruling (b'): the 128
 words of the new buffer agree between the store and the spec's user memory at entry). New module.
 -/
 import Fl4ProofsA64.P3.Stage3TcbBufStepsA
+import Fl4ProofsA64.P3.Stage3TcbReschedA
+import Fl4ProofsA64.P3.Stage3InsP1A
 
 open Aeneas Aeneas.Std Result
 
@@ -136,7 +139,6 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
     (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok baddr) (hbn : baddr ≠ 0#u64)
     (hbal : baddr.val % 1024 = 0)
     (hsrcF : capA st s src = .Frame ptr size rights false mp ep asid va) (hbits : size.bits = ok bits)
-    (hne : t ≠ L.curW s)
     (hag : FrAgA st OS {b | ∃ k : U64, k.val < 128 ∧ b = bufW (bufAddrOfA ptr baddr bits) k} s σ)
     {κs κsrc : CslotPtr} (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src) :
@@ -229,6 +231,9 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
     exact setIpcBufG_invokeErrA _ _ _ hspec
   subst hr1
   obtain ⟨⟨⟨-, X, sv⟩, -⟩, Binv, Own⟩ := hW
+  have sactd : SActA σd := by
+    obtain ⟨⟨_, _, _, _, _, _, JT, -⟩, -⟩ := X
+    exact JT.sact
   obtain ⟨Q, R, hw, Ac', Bf', stack', Jd, fa⟩ := X.toStage3FrA sysd.1 sysd.2 sv
   rw [e1] at hspec
   have ht' : t ∈ ({ Z with G := Gd, Q := Q, R := R, hw := hw } : XSetsA).T := ht
@@ -258,9 +263,6 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
   set sB := L.wr sd (wa t 3512#u64) baddr with hsB
   set σB := bufStateVA σd (specPtr t) yd baddr with hσB
   have hcurB : L.curW sB = L.curW s := hcurw.trans hcurd
-  have hneW : ¬ t = L.curW sB := by rw [hcurB]; exact hne
-  have hne2 : σd.curThread ≠ specPtr t := fun e => hne (specPtr_inj (e.symm.trans (Binv.2.1.trans hcur0)))
-  have hneB : σB.curThread ≠ specPtr t := hne2
   -- the P1 facts at the state after the buffer write
   have wW : WritesIn st sd sB (SchedStepNWA (st := st) N E Rp
       ({ Z with G := Gd, Q := Q, R := R, hw := hw } : XSetsA) m σd sd) :=
@@ -327,16 +329,69 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
         (fun x'' h => ⟨yd, rfl, by rw [← KernelObject.tcb.inj h]; exact ⟨rfl, Or.inl rfl, rfl⟩⟩)
     exact (DelStepA.ofWk Jd.sinv.curSc dsk.toDWkA (Or.inl dsk) dsk.ch).1
   have B1 := BodyOKA.stepA Binv kstep
+  have dskB : DSkA σd σB :=
+    DSkA.upd (p := specPtr t) (o := .tcb yd) (o' := .tcb { yd with tcbIpcBuffer := baddr.bv }) hyd
+      (fun y k h => by cases h) (fun y k h => by cases h)
+      (fun x'' h => ⟨yd, rfl, by rw [← KernelObject.tcb.inj h]; exact ⟨rfl, Or.inl rfl, rfl⟩⟩)
+  -- the conditional reschedule, from the record before it
+  have tail : ∀ (G2 : MdbGhostA) (Ac2 : Set U64) (Bf2 : Set (U64 × Fl4SpecA64.Word)) (stack2 : U64 → List U64)
+      (sf : S) (σf : Fl4SpecA64.State Unit),
+      JStage3A st AR { Z with G := G2, Q := Q, R := R, hw := hw } H OS U Ac2 Pp Tb Lv ia ie N E Rp Bf2 stack2 κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sf ad σf m →
+      L.curW sf = L.curW s → DelBodyInvA σ.curThread m σf → DSkA σd σf →
+      (∀ s', (if t = L.curW sf then sched.reschedule_required st sf else ok sf) = ok s' →
+        syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+          ok (.Ok (), s', ad)) →
+      ∃ s' σ' Ac' Bf' stack',
+        syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+          ok (.Ok (), s', ad) ∧
+        ((σf.curThread ≠ specPtr t ∧ σ' = σf) ∨
+          (σf.curThread = specPtr t ∧ ((), σ') ∈ (rescheduleRequired (Z := Unit) σf).1)) ∧
+        JStage3A st AR { Z with G := G2, Q := Q, R := R, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
+          (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' ad σ' m ∧
+        DelBodyInvA σ.curThread m σ' := by
+    intro G2 Ac2 Bf2 stack2 sf σf Jf hcf Bd dsk hd
+    have hct : σf.curThread = specPtr (L.curW sf) := Jf.sr.sch.curThread
+    by_cases hself : t = L.curW sf
+    swap
+    · refine ⟨sf, σf, _, _, _, hd sf (if_neg hself), Or.inl ⟨fun e => hself ?_, rfl⟩, Jf, Bd⟩
+      exact specPtr_inj (e.symm.trans hct)
+    have nsw := Bd.2.2.1
+    have sact : SActA σf := by
+      refine ⟨fun u e => absurd e (nsw u), ?_⟩
+      obtain ⟨y, hy, -⟩ := Jf.mcp _ Jf.sr.curT
+      rw [← hct] at hy
+      obtain ⟨x, hx, e⟩ := dsk.tcb _ y hy
+      obtain ⟨x0, hx0, hs0⟩ := sactd.f2
+      have ec : σf.curThread = σd.curThread := Bd.2.1.trans Binv.2.1.symm
+      rw [ec] at hx hy ⊢
+      rw [hx0] at hx
+      cases hx
+      exact ⟨y, hy, by rw [e]; exact hs0⟩
+    obtain ⟨s', σ', hr', -, hres', eσ, K⟩ := Jf.reschedSelf_stepA sact nsw
+    have hd' := hd s' ((if_pos hself).trans hr')
+    obtain ⟨-, Ac', sysl', symL', -, userOK', j7'⟩ := hdecFin _ s' ad hd' σ'
+    have k : DelStepA σf σ' := by
+      subst eσ
+      exact
+        { cur := rfl, time := rfl, last := rfl, csc := rfl, cons := rfl
+          rel := fun _ h => h
+          sc := fun y k h => ⟨y, h, Or.inl ⟨rfl, rfl, rfl⟩⟩
+          act := Or.inr rfl
+          ctSt := fun h => by cases h
+          off := fun h => ⟨h.1, fun u e => by cases e⟩
+          ctSc := CtScKA.refl _ σf }
+    exact ⟨s', σ', _, _, _, hd', Or.inr ⟨hct.trans (by rw [← hself]), by rw [hres']; exact Set.mem_singleton _⟩,
+      K sysl' symL' userOK' j7', BodyOKA.stepA Bd k⟩
   by_cases hv : capA st sB src = .Frame ptr size rights false mp ep asid va ∧ capA st sB slot = .Thread t
   swap
   · -- `still_valid` fails: no insert
     rw [decide_eq_false hv] at hSV
-    have hdecOk : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-        ok (.Ok (), sB, ad) := by
-      rw [hdecBase, tcbInstallBuffer_skipA hdest hdel0 hBuf hSV, if_neg hneW]; simp only [bind_ok]
-    refine ⟨.Ok (), sB, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σB, hx', rfl, hset', Gd, Q, R, hw, Ac', Bf',
-      stack', JB, Or.inl ⟨rfl, fun _ => ?_, B1.1, B1.2.1⟩⟩
-    refine setIpcBufG_invokeA _ baddr hspec hyd ?_ hneB
+    obtain ⟨s', σ', Ac2, Bf2, stack2, hdecOk, hlast, J2, B2⟩ := tail Gd Ac' Bf' stack' sB σB JB hcurB B1 dskB
+      (fun s' h => by rw [hdecBase, tcbInstallBuffer_skipA hdest hdel0 hBuf hSV, h]; simp only [bind_ok])
+    refine ⟨.Ok (), s', ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ', hx', rfl, hset', Gd, Q, R, hw, Ac2, Bf2,
+      stack2, J2, Or.inl ⟨rfl, fun _ => ?_, B2.1, B2.2.1⟩⟩
+    refine setIpcBufG_invokeA _ baddr hspec hyd ?_ hlast
     by_cases hS : capA st sB src = .Frame ptr size rights false mp ep asid va
     · have hI : capA st sB slot ≠ .Thread t := fun h => hv ⟨hS, h⟩
       have hnT : ¬ fl4TcbSameObject (.threadCap (specPtr t)) cI := by
@@ -393,23 +448,32 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
   have hxy : cslotAddrA κsrc ≠ cslotAddrA sl := by rw [hκsrc]; exact hneS
   have hsc0 : capA st sB (cslotAddrA κsrc) ≠ .Null := by rw [hS']; simp
   have hdecIns : ∀ s2, cdt.insert st sB fr (cslotAddrA κsrc) (cslotAddrA sl) = ok s2 →
+      L.curW s2 = L.curW sB ∧
+      ∀ s', (if t = L.curW s2 then sched.reschedule_required st s2 else ok s2) = ok s' →
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-        ok (.Ok (), s2, ad) := fun s2 h2 => by
+        ok (.Ok (), s', ad) := fun s2 h2 => by
     have hc2 : L.curW s2 = L.curW sB := by
       have h := cdt.insert.curWA J.sys.ent.os syslB.sys.stz.1.1.mdbS blk' hxOS hdOS' hxy (J.delCanA _ hdOS')
         hsc0 hw'
       rw [h2, WP.spec_ok] at h
       exact h
-    have hneW2 : ¬ t = L.curW s2 := by rw [hc2, hcurB]; exact hne
+    refine ⟨hc2, fun s' h => ?_⟩
     rw [hκsrc] at h2
-    rw [hdecBase, tcbInstallBuffer_liveA hdest hdel0 hBuf hSV h2, if_neg hneW2]
+    rw [hdecBase, tcbInstallBuffer_liveA hdest hdel0 hBuf hSV h2, h]
     simp only [bind_ok]
-  have hdecFin := fun (s3 : S)
-      (hd : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-        ok (.Ok (), s3, ad)) (σ3 : Fl4SpecA64.State Unit) =>
-    J.decodeFinA hA hM hPl hfm hslot hcov (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
-      (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmDelQ])
-      (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σ3 m
+  have hIP : ∀ G', cdt.insert st sB fr (cslotAddrA κsrc) (cslotAddrA sl) ⦃ s2 => SysL st H Z.Cs OS ia ie s2 ∧
+      SymL st H Z.Cs s2 ∧ Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s2 ∧
+      ∀ σ' m', J7A st (J7R2A st ar hPl.ipa) { Z with G := G' } H OS s2 σ' m' ⦄ := fun G' => by
+    have hi : layout.tcb.SLOT_BUFFER.val < 7 := by simp [layout.tcb.SLOT_BUFFER]
+    have hhp := JB.sys.ent.heap
+    exact JB.insertP1A hA hPl (x := cslotAddrA κsrc) (y := cslotAddrA sl) (nc := fr) hxOS hdOS' hxy
+      (J.delCanA _ hdOS') hnullB
+      (Or.inr ⟨Or.inr ⟨ptr, size, rights, false, false, 0#u64, 0#u64, hfr⟩,
+        ⟨fun _ _ _ _ h => (by rw [hfr] at h; cases h), fun _ _ _ h => (by rw [hfr] at h; cases h)⟩⟩)
+      (by rw [← hslotIdx]; exact tcb_slot_notEptS hhp htT hi (by simp [layout.tcb.SLOT_BUFFER]))
+      ⟨slot, hslot, by rw [hI, ← hslotIdx]; exact CovZ.tcbSlot hhp htT hi⟩ hw' (by simp [hfr])
+      (by rw [hS']; exact InsC.frame) (fun _ _ h => by rw [hS'] at h; cases h) (by rw [hS']; rfl) G'
   have hibw : L.mem sB (ibWordA t) = baddr := by rw [ibWordA_eq]; exact L.mem_wr_same aM
   have hspecB : ∀ x, σB.kheap (specPtr t) = some (.tcb x) → x.tcbIpcBuffer = baddr.bv := fun x hx => by
     have e : σB.kheap (specPtr t) = some (.tcb { yd with tcbIpcBuffer := baddr.bv }) := by
@@ -433,20 +497,26 @@ theorem JSyscallA.setIpcBufNzA [PlainStore st]
       by simp [NoHiPtV, hfr, absCapA, absFrameE]⟩
     hl hagB ⟨ptr, size, rights, false, 0#u64, 0#u64, bits, rfl, hbits, hptrAl, rfl, hbal⟩ hibw hspecB
     (fun s2 h2 => by
-      obtain ⟨-, -, -, hsym, -⟩ := hdecFin s2 (hdecIns s2 h2) σd
-      exact hsym)
+      have h := hIP Z.G
+      rw [h2, WP.spec_ok] at h
+      exact h.2.1)
     (fun s2 h2 => by
-      obtain ⟨-, -, hsys, -⟩ := hdecFin s2 (hdecIns s2 h2) σd
-      exact hsys)
+      have h := hIP Z.G
+      rw [h2, WP.spec_ok] at h
+      exact h.1)
     (fun s2 σ2 h2 _ => by
-      obtain ⟨-, -, -, -, -, -, j7⟩ := hdecFin s2 (hdecIns s2 h2) σ2
-      exact j7)
-  have hdecOk := hdecIns s2 hs2
+      have h := hIP (insGA Gd (cslotAddrA κsrc) (cslotAddrA sl)
+        (insBA σB κsrc (absCapA fr) (absCapA (capA st sB (cslotAddrA κsrc)))))
+      rw [h2, WP.spec_ok] at h
+      exact h.2.2.2.2 σ2 m)
   have wk := (capInsert_skA _ _ _ σB ((), σ2) hm).toDWkA
   have B2 := BodyOKA.stepA B1 (delStep_ofKeepA hbk wk.off wk.ctSc)
-  refine ⟨.Ok (), s2, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ2, hx', rfl, hset', _, Q, R, hw, Ac', _,
-    stack', J2, Or.inl ⟨rfl, fun _ => ?_, B2.1, B2.2.1⟩⟩
-  refine setIpcBufG_invokeA _ baddr hspec hyd ?_ (by rw [hbk.cur]; exact hneB)
+  obtain ⟨hc2, hd2⟩ := hdecIns s2 hs2
+  obtain ⟨s', σ', Ac2, Bf2, stack2, hdecOk, hlast, J3, B3⟩ := tail _ _ _ _ s2 σ2 J2 (hc2.trans hcurB) B2
+    (PreO.trans (R := DSkA) dskB (capInsert_skA _ _ _ σB ((), σ2) hm)) hd2
+  refine ⟨.Ok (), s', ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ', hx', rfl, hset', _, Q, R, hw, Ac2, Bf2,
+    stack2, J3, Or.inl ⟨rfl, fun _ => ?_, B3.1, B3.2.1⟩⟩
+  refine setIpcBufG_invokeA _ baddr hspec hyd ?_ hlast
   exact bufMidInsA mS (by rw [eS hS]; exact hsameF) mI (by rw [eI hI]; exact hsameT) hm
 
 end
