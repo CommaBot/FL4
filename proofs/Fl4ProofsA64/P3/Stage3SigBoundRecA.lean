@@ -33,8 +33,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {m : Fl4SpecA64.McState}
 
 /-- **The record across `cancel_ipc` of a receiver without a reply object** (module docstring). -/
-theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+theorem JStage3BA.cancelRecvNR_recA {ar : machine.Arch A}
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     {e' : ObjRef} {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e' none d)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
@@ -44,7 +44,7 @@ theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
     ipc.cancel_ipc st ar s a t ⦃ r =>
       r.2 = a ∧ ∃ σ' x' Q R,
         cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
-        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 a σ' m ∧
+        JStage3BA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 a σ' m ∧
         IpcSchedRelA st Z m κ r.1 σ' ∧
         WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
         (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
@@ -240,10 +240,8 @@ theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
   have scCov : ScCovA Z.C m σ3 := fun q y k h => by
     obtain ⟨y', hy⟩ := F.2.1 q y k h
     exact J.scCov q y' k hy
-  have inv : LoopInvA σ3 m n ∧ NoSwA σ3 :=
-    cancelIpc_invA ⟨J.sinv, J.sidle, J.sact⟩ J.noSwitch hk
-      (fun e1 h => by rw [hb] at h; cases h; exact ⟨z, hkz, hq⟩) (fun n' h => by rw [hs] at h; cases h) hrep
-      (r := ((), σ3)) (by rw [hsp]; exact Set.mem_singleton _)
+  have inv : SPairA σ3 m n := SPairA.cancelRecv ⟨J.sinv, J.sidle⟩ hk hs hkz hq hrep
+    (by rw [hsp]; exact Set.mem_singleton _)
   have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s' q := by
     refine J.vr_specA blk' (fun _ _ h => h) (fun sc _ q _ c _ _ x2 o hx2 hs2 => ?_) E'
       (fun c hc => tw c hc 3360#u64 (by simp) (by simp) (by simp) (by simp))
@@ -267,18 +265,46 @@ theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
     · rw [Notif.tBlockA_eq]; exact tw u hu 3336#u64 (by simp) (by simp) (by simp) (by simp)
     · rw [hkz] at hy; cases hy; exact dq r hr
     · rw [hkz] at hn; cases hn
-  have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
+  have J' := JStage3BA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
     (a' := a) (σ' := σ3) w F.1 F.2.1
     (Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _)) F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
-    scCov E' ntfn reply buf idle mcp yr inv.1.sinv inv.1.sidle (J.tcbs ▸ rv) hvr inv.2 inv.1.sact j.1 j.2
+    scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv) hvr j.1 j.2
   exact ⟨ha, σ3, x3, Q', R', hsp, ha ▸ J', ⟨Q', R', H3⟩, w, tw, F,
     Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _), hk3, hin3, hrb3, K,
     fun q q1 q2 => hoth q q1 (fun c => q2 z (c ▸ hkz)), hct, hit, hcs⟩
 
+/-- `JStage3BA.cancelRecvNR_recA` at `JStage3TA` (no switch is started). -/
+theorem JStage3TA.cancelRecvNR_recA {ar : machine.Arch A}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    {e' : ObjRef} {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e' none d)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    ipc.cancel_ipc st ar s a t ⦃ r =>
+      r.2 = a ∧ ∃ σ' x' Q R,
+        cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
+        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 a σ' m ∧
+        IpcSchedRelA st Z m κ r.1 σ' ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
+        (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+          (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+            K.val ≠ 3592) → K.val ≠ 3376 → L.mem r.1 (wa u K) = L.mem s (wa u K)) ∧
+        SchedFrameA σ σ' ∧ QKeepA σ σ' ∧ σ'.kheap (specPtr t) = some (.tcb x') ∧ x'.tcbState = .inactive ∧
+        RelIfBound σ' (specPtr t) ∧
+        EpSpecKeepA (updK σ (specPtr t) (.tcb { x with tcbFault := none })) σ' ∧
+        (∀ q, q ≠ specPtr t → (∀ z, σ.kheap q ≠ some (.endpoint z)) → σ'.kheap q = σ.kheap q) ∧
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+  refine WP.spec_mono (J.toBA.cancelRecvNR_recA (ar := ar) ht hk hs hCs hmb hmax htu) ?_
+  rintro r ⟨ha, σ', x', Q, R, h1, h2, rest⟩
+  have N := J.cancelRecv_noSwA ht hk hs (σ' := σ') (by rw [h1]; exact Set.mem_singleton _)
+  exact ⟨ha, σ', x', Q, R, h1, h2.toTA N.1 N.2, rest⟩
+
 /-- **The record across `cancel_ipc` of a receive-blocked thread**, with or without a reply object
 (`cancelRecvNR_recA` / `replyRecv_recFA`). -/
-theorem JStage3TA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar)
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+theorem JStage3BA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     {e' : ObjRef} {ro : Option ObjRef} {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e' ro d)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
@@ -288,7 +314,7 @@ theorem JStage3TA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar
     ipc.cancel_ipc st ar s a t ⦃ r =>
       r.2 = a ∧ ∃ σ' x' Q R,
         cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
-        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 a σ' m ∧
+        JStage3BA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 a σ' m ∧
         IpcSchedRelA st Z m κ r.1 σ' ∧
         WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
         (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
@@ -327,6 +353,34 @@ theorem JStage3TA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar
     rintro r ⟨ha, σ', Q, R, h1, h2, -, -, -, h6, -, -, h9, h10, h11, h12, ⟨x', h13, h14⟩, h15, h16, h17⟩
     exact ⟨ha, σ', x', Q, R, h1, h2, h9, h10, h11, h6, h12, h13, h14, h15, h16, h17⟩
 
+/-- `JStage3BA.cancelRecvAny_recA` at `JStage3TA` (no switch is started). -/
+theorem JStage3TA.cancelRecvAny_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    {e' : ObjRef} {ro : Option ObjRef} {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e' ro d)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    ipc.cancel_ipc st ar s a t ⦃ r =>
+      r.2 = a ∧ ∃ σ' x' Q R,
+        cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
+        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 a σ' m ∧
+        IpcSchedRelA st Z m κ r.1 σ' ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
+        (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+          (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+            K.val ≠ 3592) → K.val ≠ 3376 → L.mem r.1 (wa u K) = L.mem s (wa u K)) ∧
+        SchedFrameA σ σ' ∧ QKeepA σ σ' ∧ σ'.kheap (specPtr t) = some (.tcb x') ∧ x'.tcbState = .inactive ∧
+        RelIfBound σ' (specPtr t) ∧
+        (∀ q, q ≠ specPtr t → (∀ z, σ.kheap q ≠ some (.endpoint z)) → (∀ y, σ.kheap q ≠ some (.reply y)) →
+          σ'.kheap q = σ.kheap q) ∧
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+  refine WP.spec_mono (J.toBA.cancelRecvAny_recA (ar := ar) hA ht hk hs hCs hmb hmax htu) ?_
+  rintro r ⟨ha, σ', x', Q, R, h1, h2, rest⟩
+  have N := J.cancelRecv_noSwA ht hk hs (σ' := σ') (by rw [h1]; exact Set.mem_singleton _)
+  exact ⟨ha, σ', x', Q, R, h1, h2.toTA N.1 N.2, rest⟩
+
 end
 
 section
@@ -342,13 +396,11 @@ set_option maxHeartbeats 4000000 in
 record** (with or without a reply object; module docstring). -/
 theorem JStage3A.sigBoundRecv_stepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (hA : P0.ArchTotal ar) (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hA : P0.ArchTotal ar)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true)
     {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     (hidle : x.ntfnObj = .idleNtfn) {t : ObjRef} (hb : x.ntfnBoundTcb = some t) {xt : Tcb}
     (hkt : σ.kheap t = some (.tcb xt)) {e' : ObjRef} {ro : Option ObjRef} {d : ReceiverPayload}
@@ -361,7 +413,7 @@ theorem JStage3A.sigBoundRecv_stepA
           J7A st (J7R2A st ar nA) Z H OS r.1 σ' m →
           ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
             (J7A st (J7R2A st ar nA)) r.1 a σ' m) ⦄ := by
-  have T := J.toTA sact noSwitch
+  have T := J.toBA
   have hP := J.iplaced
   have hc := T.curCore_lt hCs
   obtain ⟨hH, hO, -⟩ := T.schedOpsA (ar := ar) hc hmb hmax htu
@@ -387,7 +439,7 @@ theorem JStage3A.sigBoundRecv_stepA
     exact UScalar.eq_of_val_eq h3
   have body : notification.send_signal st ar s a p badge ⦃ r => r.2 = a ∧
       ∃ s1 σ1 x1 σ', cancelIpc (Z := Unit) (specPtr u) σ = ({((), σ1)}, False) ∧
-        (∃ Q R, JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (∃ Q R, JStage3BA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7A st (J7R2A st ar nA)) s1 a σ1 m) ∧
         WritesIn st s s1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
         SchedFrameA σ σ1 ∧ QKeepA σ σ1 ∧ σ1.kheap (specPtr u) = some (.tcb x1) ∧ x1.tcbState = .inactive ∧
@@ -563,15 +615,6 @@ theorem JStage3A.sigBoundRecv_stepA
       obtain ⟨t, ht, e1, e2⟩ := J1.yieldRel.frm c hc y0 k0 h0 p (e ▸ hp)
       exact ⟨t, ht, e1, by rw [ye t ht]; exact e2⟩
   -- the spec invariants
-  have hxdne : u ≠ u → False := fun h => h rfl
-  have tcur : specPtr u ≠ σ1.curThread := fun c => by
-    obtain ⟨z, hz, hz'⟩ := sact.f2
-    rw [hct] at c
-    rw [← c, hkt] at hz
-    have := KernelObject.tcb.inj (Option.some.inj hz)
-    subst this
-    rw [hs] at hz'
-    simp at hz'
   have tidle : specPtr u ≠ σ1.idleThread := fun c => by
     obtain ⟨z, hz, hz'⟩ := J.sinv.idleTcb
     rw [hit] at c
@@ -590,16 +633,21 @@ theorem JStage3A.sigBoundRecv_stepA
   have hsc : ∀ sc, x.ntfnSc = some sc → sc ≠ idleScPtr := fun sc h c => by
     subst c
     exact J1.sr.inv.ntfnIdle (specPtr p) x hk1p h
-  have hsuf1 : ∀ y k, σ1.kheap σ1.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true := fun y k hy ha => by
-    refine hsuf y k ?_ ha
+  have hsuf1 : x.ntfnSc = some σ1.curSc → ∀ z k, σ1.kheap σ1.curSc = some (.schedContext z k) → z.scTcb = none →
+      scActive z = true → refillSufficient 0 (refillHd z) = true := fun e y k hy _ ha => by
     obtain ⟨y0, n0, hy0⟩ := J.sinv.curSc
-    rw [hcs] at hy
+    rw [hcs] at e hy
     rw [hoth σ.curSc (fun c => by rw [c, hkt] at hy0; cases hy0)
       (fun z c => by rw [c] at hy0; cases hy0) (fun z c => by rw [c] at hy0; cases hy0)] at hy
-    exact hy
-  have hLoop := LoopInvA.wakeGenA ⟨J1.sinv, J1.sidle, J1.sact⟩ hk1p hsc hk1 (by rw [hin]; rfl)
-    (cancelIpc_faultNoneA _ (by rw [hcan]; exact Set.mem_singleton _) x1 hk1) tcur tidle tidles
+    exact J.ntfnScSufA hk e hy ha
+  have hdom : x1.tcbDomain = σ1.curDomain := by
+    obtain ⟨x', hx', e0, -⟩ := J1.sr.rest.prio u hiT
+    rw [hk1] at hx'
+    have := KernelObject.tcb.inj (Option.some.inj hx')
+    subst this
+    rw [e0, J1.sr.rest.curDom.1]
+  have hLoop := SPairA.wake ⟨J1.sinv, J1.sidle⟩ hk1p hsc hk1 (by rw [hin]; rfl)
+    (cancelIpc_faultNoneA _ (by rw [hcan]; exact Set.mem_singleton _) x1 hk1) tidle tidles hdom
     badge.bv hsuf1 hmw
   have bq : BlkQueuedA Z.T E N (L.mem r.1) σ' := by
     refine ⟨fun v hv y h e hbk => ?_, fun v hv y h q' hbk => ?_⟩
@@ -690,43 +738,10 @@ theorem JSyscallA.signalBoundRecvA
   have ne1 : specPtr p ≠ σ.curThread := fun e => by rw [e, hkc] at hk; cases hk
   have hk1 : σ1.kheap (specPtr p) = some (.notification x) := by
     rw [hσ1]; simp only [stUpdA, setObjA, Function.update_of_ne ne1]; exact hk
-  have sact : SActA σ1 :=
-    { f1 := fun u h => by
-        have : σ1.schedulerAction = σ.schedulerAction := rfl
-        rw [this, J.act] at h; cases h
-      f2 := ⟨{ xc with tcbState := .restart }, by rw [hσ1]; simp [stUpdA, setObjA], Or.inr (Or.inl rfl)⟩ }
-  have noSw : ∀ u, σ1.schedulerAction ≠ .switchThread u := fun u => J.noSwitch u
   have hrun : runnable xc.tcbState = true := by
     have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
     have states : StEqA Z.T (L.mem s) σ := fun u hu y hy => (J.ep.at_tcb hu hy).st
     exact (runnable_iffA (states _ J.sr.curT xc (ct ▸ hkc))).1 J.running
-  have hsuf0 : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true := by
-    intro y k hy ha
-    obtain ⟨t, htk, htsc, -⟩ := J.curInv.tcb
-    have tcur : t = xc := by
-      rw [hkc] at htk; exact (KernelObject.tcb.inj (Option.some.inj htk)).symm
-    subst tcur
-    have hni : ∀ c < fl4A64Platform.numNodes, σ.curThread ≠ m.idleThreadOf c := fun c hc e => by
-      obtain ⟨xi, hxi, hsi⟩ := J.sidle.f3 c (by omega)
-      rw [← e, hkc] at hxi
-      have := KernelObject.tcb.inj (Option.some.inj hxi)
-      subst this
-      rw [hsi] at hrun
-      exact absurd hrun (by decide)
-    have NI := J.sr.inv.tcbScNotIdle _ _ _ hkc htsc hni
-    by_cases per : y.scPeriod = 0
-    · exact sufficient_of_rrokA ((J.sr.inv.rr _ y k hy ha per).2 NI)
-    · exact sufficient_of_refOKA (J.sr.inv.refills _ y k hy ha per)
-  have hsuf1 : ∀ y k, σ1.kheap σ1.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true := fun y k hy ha => by
-    refine hsuf0 y k ?_ ha
-    have hy' : σ1.kheap σ.curSc = some (.schedContext y k) := hy
-    obtain ⟨y0, n0, hy0⟩ := J.sinv.curSc
-    have ne : σ.curSc ≠ σ.curThread := fun e => by rw [e, hkc] at hy0; cases hy0
-    rw [hσ1] at hy'
-    simp only [stUpdA, setObjA, Function.update_of_ne ne] at hy'
-    exact hy'
   have ne2 : t ≠ σ.curThread := fun e => by
     rw [e, hkc] at hkt
     cases hkt
@@ -734,7 +749,7 @@ theorem JSyscallA.signalBoundRecvA
     cases hrun
   have hkt1 : σ1.kheap t = some (.tcb xt) := by
     rw [hσ1]; simp only [stUpdA, setObjA, Function.update_of_ne ne2]; exact hkt
-  have body := J1.sigBoundRecv_stepA hA sact noSw hCs h1 hmb hmax htu hsuf1 hp hk1 hidle hb hkt1 hs badge
+  have body := J1.sigBoundRecv_stepA hA hCs h1 hmb hmax htu hp hk1 hidle hb hkt1 hs badge
   obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', K⟩ := exists_of_specA body
   have hm2 : ((), σ2) ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1 := by
     rw [hs2]; exact Set.mem_singleton _
