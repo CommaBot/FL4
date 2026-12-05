@@ -56,7 +56,7 @@ local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 /-! ## Reads -/
 
 theorem regW2 (i : U64) (hi : i.val < 6) :
-    obj.Tcb.reg bst RT S2 i = ok (witRtW 2#u64 (256 + 8 * i.val)) := by
+    obj.Tcb.reg bst RT S2 i = ok (witRtW WitMsg.copy (256 + 8 * i.val)) := by
   rw [tcb_reg_eqA]
   have v : (regWA RT i).val = RTb + (256 + 8 * i.val) := by
     have h := Endp.regA_val (t := RT) (i := i) rtAddr (by omega)
@@ -123,7 +123,7 @@ theorem tcbSlot_ok (i : U64) (hi : i.val < 7) : obj.Tcb.slot RT i = ok (slotIdx 
 theorem wit_msgInfo : msg.msg_info bst S2 RT =
     ok { label := 24#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } := by
   have e : layout.reg.MSG_INFO = 1#u64 := by simp [layout.reg.MSG_INFO, layout.reg.X1]
-  have v : witRtW 2#u64 (256 + 8 * (1#u64 : U64).val) = 98437#u64 := by simp [witRtW]
+  have v : witRtW WitMsg.copy (256 + 8 * (1#u64 : U64).val) = 98437#u64 := by simp [witRtW, WitMsg.copy]
   have s12 : (98437#u64 : U64) >>> 12#i32 = ok 24#u64 := by rfl
   have s9 : (98437#u64 : U64) >>> 9#i32 = ok 192#u64 := by rfl
   have s7 : (98437#u64 : U64) >>> 7#i32 = ok 769#u64 := by rfl
@@ -331,7 +331,7 @@ theorem wit_hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Res
     have h := regW2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
     rw [tcb_reg_eqA] at h
     rw [e]
-    exact (ok_inj_ff h).trans (by simp [witRtW])
+    exact (ok_inj_ff h).trans (by simp [witRtW, WitMsg.copy])
   rw [cp, wit_lookupSlot (cptr := 2#u64) (by simp) (slot := SL2) (by rw [sl2v]; simp)] at h3
   have e1 := ok_inj_ff h1
   have e3 := ok_inj_ff h3
@@ -345,22 +345,22 @@ theorem wit_decodeOk (U : WitUw uw) {A : Type} (ar : machine.Arch A) (a : A) (bl
       ok (.Ok (), s', a) := by
   have ct : sched.cur_thread bst S2 = ok RT := by rw [cur_thread_ok, curW2]
   have arg : ∀ (i k : U64), i.val < 4 → msg.msg_register i = ok k → k.val < 6 →
-      msg.syscall_arg bst S2 RT (bwv IPb) i = ok (witRtW 2#u64 (256 + 8 * k.val)) := fun i k hi e hk => by
+      msg.syscall_arg bst S2 RT (bwv IPb) i = ok (witRtW WitMsg.copy (256 + 8 * k.val)) := fun i k hi e hk => by
     unfold msg.syscall_arg
     have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
     rw [n, if_pos (by scalar_tac), e, bind_ok, regW2 k hk]
   have a0 : msg.syscall_arg bst S2 RT (bwv IPb) 0#u64 = ok 1000#u64 := by
     rw [arg 0#u64 2#u64 (by simp) (by simp [msg.msg_register, layout.reg.X2]) (by simp)]
-    simp [witRtW]
+    simp [witRtW, WitMsg.copy]
   have a1 : msg.syscall_arg bst S2 RT (bwv IPb) 1#u64 = ok 64#u64 := by
     rw [arg 1#u64 3#u64 (by simp) (by simp [msg.msg_register, layout.reg.X3]) (by simp)]
-    simp [witRtW]
+    simp [witRtW, WitMsg.copy]
   have a2 : msg.syscall_arg bst S2 RT (bwv IPb) 2#u64 = ok 2#u64 := by
     rw [arg 2#u64 4#u64 (by simp) (by simp [msg.msg_register, layout.reg.X4]) (by simp)]
-    simp [witRtW]
+    simp [witRtW, WitMsg.copy]
   have a3 : msg.syscall_arg bst S2 RT (bwv IPb) 3#u64 = ok 64#u64 := by
     rw [arg 3#u64 5#u64 (by simp) (by simp [msg.msg_register, layout.reg.X5]) (by simp)]
-    simp [witRtW]
+    simp [witRtW, WitMsg.copy]
   -- the destination: slot 1000 of the invoked CNode, empty
   have d : (bwv (RRb + 32000)).val = RRb + 32 * 1000 := bwv_val (by omega)
   have dcap : capA bst S2 (bwv (RRb + 32000)) = .Null := by

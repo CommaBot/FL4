@@ -32,9 +32,9 @@ noncomputable section
 open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA WClock)
 
 /-- **The CAP register word of the receive witness**: a cptr outside the root CNode's 13-bit window. -/
-abbrev cFail : U64 := 8192#u64
+abbrev cFail : WitMsg := WitMsg.fail
 
-variable {r now mt sl : U64} {uw : U64 → U64} {c0 : U64}
+variable {r now mt sl : U64} {uw : U64 → U64} {c0 : WitMsg}
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "S3" => witSc c0 r now mt sl uw
@@ -107,7 +107,7 @@ theorem wit_lookupCap_fail (h0 : c0 = cFail) :
     rw [curW2]
     have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
     rw [e, wit_regWord (c0 := c0) 0#u64 (by simp)]
-    simp [witRtW, h0]
+    simp [witRtW, h0, WitMsg.fail]
   rw [cp, curW2]
   unfold cspace.lookup_cap
   rw [wit_lookupSlot_fail]
@@ -117,7 +117,7 @@ theorem wit_lookupCap_fail (h0 : c0 = cFail) :
 /-! ## The scope: the cap-fault arm -/
 
 /-- The same record as `WitJ`, at `witSc c0`. -/
-abbrev RcJ (Z : XSetsA) (c0 r now mt sl : U64) (uw : U64 → U64) (ab : WA) (τ : Fl4SpecA64.State Unit) : Prop :=
+abbrev RcJ (Z : XSetsA) (c0 : WitMsg) (r now mt sl : U64) (uw : U64 → U64) (ab : WA) (τ : Fl4SpecA64.State Unit) : Prop :=
   WitJ Z c0 r now mt sl uw (witSc c0 r now mt sl uw) ab τ
 
 /-- **`RecvScopeA` at the post-budget state of the receive witness**, for every `(blocking, canReply)`. -/
@@ -214,7 +214,7 @@ end generic
 
 
 /-- No thread of `witSAc c0` runs a guest. -/
-theorem wit_noVmC {c0 now mt sl : U64} {uw : U64 → U64} : NoVmA (witSAc c0 now mt sl uw) := by
+theorem wit_noVmC {c0 : WitMsg} {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSAc c0 now mt sl uw) := by
   intro p x hp v
   change Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA c0))) p = some (.tcb x) at hp
   by_cases c : p = specPtr (bwv RTb)

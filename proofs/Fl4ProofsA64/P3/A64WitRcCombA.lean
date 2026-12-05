@@ -34,7 +34,7 @@ theorem wit_replyWord {r now mt sl : U64} {uw : U64 → U64} :
   rw [curW2]
   have e : layout.reg.REPLY = 6#u64 := by simp [layout.reg.REPLY, layout.reg.X6]
   rw [e, wit_regWord (c0 := cFail) 6#u64 (by simp)]
-  simp [witRtW, v6]
+  simp [witRtW, WitMsg.fail]
 
 /-- **The REPLY cptr fails to look up.** -/
 theorem wit_replyLookup_fail {r now mt sl : U64} {uw : U64 → U64} :

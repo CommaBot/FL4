@@ -185,7 +185,7 @@ theorem wit_noVm {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSA now mt sl u
 set_option maxHeartbeats 4000000 in
 /-- **Every outcome of the CNode Copy invocation at the witness** creates no `runningVM` thread and does not throw. -/
 theorem wit_invoke_okVm {Z : XSetsA} {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw) {ab : WA}
-    {τ : Fl4SpecA64.State Unit} (Jr : WitJ Z 2#u64 r wNow mt sl uw (witS r wNow mt sl uw) ab τ)
+    {τ : Fl4SpecA64.State Unit} (Jr : WitJ Z WitMsg.copy r wNow mt sl uw (witS r wNow mt sl uw) ab τ)
     (rep calling blocking donate : Bool) {x : Tcb}
     (hk : τ.kheap (specPtr (bL.curW (witS r wNow mt sl uw))) = some (.tcb x)) :
     ∀ y, y ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
@@ -196,7 +196,7 @@ theorem wit_invoke_okVm {Z : XSetsA} {r mt sl : U64} {uw : U64 → U64} (U : Wit
     rw [curW2]
     have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
     rw [e, wit_regWord 0#u64 (by simp)]
-    simp [witRtW]
+    simp [witRtW, WitMsg.copy]
   rw [cp] at hy
   have einfo : msg.msg_info bst (witS r wNow mt sl uw) (bL.curW (witS r wNow mt sl uw)) =
       ok { label := 24#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } := by

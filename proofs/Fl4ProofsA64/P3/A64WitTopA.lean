@@ -46,7 +46,7 @@ theorem wit_capWord : bL.mem S2 (regWA RT layout.reg.CAP) = 2#u64 := by
   have h := regW2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
   rw [tcb_reg_eqA] at h
   rw [e]
-  exact (ok_inj_ff h).trans (by simp [witRtW])
+  exact (ok_inj_ff h).trans (by simp [witRtW, WitMsg.copy])
 
 theorem wit_slot2 : cspace.lookup_slot bst S2 RT 2#u64 = ok (.Ok { slot := SL2, bits_left := 0#u64 }) :=
   wit_lookupSlot (cptr := 2#u64) (by simp) (slot := SL2) (by rw [bwv_val (by omega)]; simp)

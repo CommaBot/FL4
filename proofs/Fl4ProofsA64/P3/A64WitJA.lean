@@ -26,17 +26,17 @@ local notation "wa" => core.num.U64.wrapping_add
 /-! ## The spec state and the ghosts -/
 
 /-- The root TCB's registers: the CNode Copy message over `rootRegsA`. -/
-def witRegs (c0 : U64) : Fl4SpecA64.Register → Fl4SpecA64.Word
-  | .x0 => c0.bv | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64 | .x6 => (v6 c0).bv | .faultIP => 4194300
+def witRegs (c0 : WitMsg) : Fl4SpecA64.Register → Fl4SpecA64.Word
+  | .x0 => c0.x0.bv | .x1 => c0.x1.bv | .x2 => c0.x2.bv | .x3 => c0.x3.bv | .x4 => c0.x4.bv | .x5 => c0.x5.bv | .x6 => c0.x6.bv | .faultIP => 4194300
   | r => rootRegsA r
 
-def witTcbA (c0 : U64) : Fl4SpecA64.Tcb :=
+def witTcbA (c0 : WitMsg) : Fl4SpecA64.Tcb :=
   { rootTcbA with
     tcbArch := { rootTcbA.tcbArch with
       tcbContext := { rootTcbA.tcbArch.tcbContext with userRegs := witRegs c0 } } }
 
 /-- **The spec state of the witness** (module docstring). -/
-def witSAc (c0 : U64) (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit :=
+def witSAc (c0 : WitMsg) (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit :=
   { w1SUA KB IB 1 now mt sl uw with
     kheap := Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA c0)))
     curThread := specPtr (bwv RTb)
@@ -44,7 +44,7 @@ def witSAc (c0 : U64) (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Un
     schedulerAction := .resumeCurThread }
 
 /-- **The spec state of the Send witness** (`x0` = 2). -/
-abbrev witSA (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit := witSAc 2#u64 now mt sl uw
+abbrev witSA (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit := witSAc WitMsg.copy now mt sl uw
 
 /-- **The ghosts of the witness**: `w1`'s with core 0's current thread and SC. -/
 def witZA : XSetsA :=
@@ -52,7 +52,7 @@ def witZA : XSetsA :=
     curOf := Function.update (w1ZA KB IB 1).curOf 0 (specPtr (bwv RTb))
     curScOf := Function.update (w1ZA KB IB 1).curScOf 0 (specPtr (bwv SCb)) }
 
-variable {c0 : U64} {r now mt sl : U64} {uw : U64 → U64}
+variable {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witSc c0 r now mt sl uw
