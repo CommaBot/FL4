@@ -1869,6 +1869,10 @@ import Fl4ProofsA64.P3.Stage3PinVsA
 import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
+import Fl4ProofsA64.P3.Stage3SysFaultIpA
+import Fl4ProofsA64.P3.Stage3SysFrontA
+import Fl4ProofsA64.P3.Stage3SysTopA
+import Fl4ProofsA64.P3.Stage3SysSendA
 import Fl4ProofsA64.P3.Stage3BudgetFalseA
 import Fl4ProofsA64.P3.Stage3ScopeA
 import Fl4ProofsA64.P3.Stage3CnArmFactsA
