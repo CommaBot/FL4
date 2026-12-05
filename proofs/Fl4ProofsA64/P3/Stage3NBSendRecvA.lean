@@ -79,7 +79,7 @@ theorem JSyscallA.epiBridgeA
       σ2 := by
     show { σ2 with kheap := Function.update σ2.kheap (specPtr t) (some (.tcb x2)) } = σ2
     rw [← k2t, Function.update_eq_self]
-  have hP1 : ∀ m', EpiP1A st AR ar hPl.ipa n m' false := fun _ => epiP1A hA hPl false
+  have hP1 : EpiP1A st AR ar hPl.ipa n m false := epiP1A hA hPl false
   have fin := fun σX : State Unit =>
     hP1 _ H2 OS2 U2 Ac2 Pp2 Tb2 Lv2 ia2 ie2 N2 E2 Rp2 Bf2 stack2 κ2 s2 a2 σ2 J2 hw s2 rfl σX
   rw [hcur2] at fin

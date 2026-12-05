@@ -175,8 +175,8 @@ theorem exitRelA {nA : U64} {hw' : HwRootA} {s' : S} {a' : A}
     A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' σ' m := by
   obtain ⟨V1, CI1, R1, hkh, hcur, hcsc, hact⟩ := tsFactsA J I hts
   obtain ⟨-, hsc, -, hsuf⟩ := I.hScPost sp ap ct stop w1 w2 w3 s' a' hw' σ1 σa σ' ss hcr hts hsr K J'
-  exact ⟨{ Z with hw := hw' }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J',
-    Sched.BodyOKA.ofExitA J I.en I.hNoSw V1 CI1 R1 hkh hcur hcsc hact K I.hMin hsc hsuf⟩
+  exact A64RelS3.ofJ J'
+    (Sched.BodyOKA.ofExitA J I.en I.hNoSw V1 CI1 R1 hkh hcur hcsc hact K I.hMin hsc hsuf) hCs
 
 /-- The guest entry `runExit`. -/
 abbrev kRunExitE (stop w1 w2 w3 : U64) (stopSpec : RunStop) : KEventA :=
