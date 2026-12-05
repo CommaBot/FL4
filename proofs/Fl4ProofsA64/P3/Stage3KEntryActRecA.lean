@@ -717,7 +717,7 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         subst e
         exact ⟨y0, n, h0, fun r => ⟨r, id⟩⟩,
       fun p y h => ⟨y, objB p _ h (by intro _ c; cases c) (by intro _ _ c; cases c), id⟩,
-      ⟨congrArg (·.domainIndex) eτ, congrArg (·.domainStartIndex) eτ, congrArg (·.domainList) eτ, congrArg (·.archState.armUsGlobalVspace) eτ⟩⟩
+      DomKeepA.ofKey (congrArg DomKeyA eτ :)⟩
   have j := J.j57_stepNWA wN τ
   have J2 := JStage3A.of_schedWr (J5 := J5A st) (Rj := J7R2A st ar hPl.ipa) J (Q := Z.Q) (Rl := Z.R)
     (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := τ) w HS SSz Qk hum J.j.1.ar
@@ -800,7 +800,7 @@ theorem JStage3A.finishEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
     syscall.finish st ar s a ⦃ r =>
-      StepPostA (KExitA st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
+      StepPostA (KExitAt st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
   refine JStage3A.finishFA hA hPl arch hCs h1 J hSw B hSig G arK toUs hNative ?_
   intro f out σ1 τ1 τ2 Q Rl ef eout J1 hf tail hact facts atExit
   obtain ⟨s1, a1, Q', Rl', Tcur, Ccur, hw, sch, J2⟩ := atExit

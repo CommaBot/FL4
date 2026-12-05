@@ -134,6 +134,10 @@ structure OpaqueWA : Prop where
   gic : kernelConfig.configArmGicV3 = false
   /-- `numNodes = 1` (`opaque fl4A64Platform`; [S]) -/
   nodes : fl4A64Platform.numNodes = 1
+  /-- the reset chunk size is 16 bits (`opaque kernelConfig`; the Untyped reset arm's `hchunk`) -/
+  chunk : resetChunkBits = 16
+  /-- the Stage-2 IPA width is 40 (`opaque fl4A64Platform`; `ar1_plat`'s width; the Untyped reset arm's `hIpa`) -/
+  ipaBits : fl4A64Platform.s2IpaBits = 40
   /-- `maxTicksToUs = U64::MAX` (`opaque maxTicksToUs`) -/
   max : maxTicksToUs = core.num.U64.MAX.bv
   /-- kernel WCET 10 µs (`opaque timeConsts`; FL4's build) -/
@@ -146,8 +150,6 @@ structure OpaqueWA : Prop where
   freq : fl4TimerFrequencyHz = 1000000000
   /-- `fl4MaxPeriodUs = MAX_PERIOD_US` (`opaque fl4MaxPeriodUs`) -/
   period : fl4MaxPeriodUs = MAX_PERIOD_US
-  /-- the IRQ oracle only yields the VGIC maintenance line, a non-kernel IRQ (`opaque irqOracleAx`; witness world) -/
-  irq : ∀ n, irqOracle n = irqVGICMaintenance
   /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
   /-- the spec's clock and the raw counter agree at a state whose last observation is the next raw sample (`opaque

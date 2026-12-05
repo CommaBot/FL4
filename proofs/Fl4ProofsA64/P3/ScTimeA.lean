@@ -246,7 +246,7 @@ theorem update_timestamp_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} 
     H.actOn (H.inv.of_kheap rfl rfl) hcore H.rest.rq H.rest.rqDom H.rest.rel H.run
     (fun c hc => (keepSC _ (H.scCoreFoot hc).1 (H.scCoreFoot hc).2).trans (H.scCore c hc))
   have M : MFrA (st := st) Z m s s2 σ τ := by
-    refine ⟨w.mono (fun b h => Or.inr (Or.inl ?_)), SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩
+    refine MFrA.ofParts (w.mono (fun b h => Or.inr (Or.inl ?_))) (SKeepA.of_kheap rfl) (SSzA.of_kheap rfl)
     rcases h with rfl | rfl
     · exact H.node_sks H.sch.cpuCs (by rw [oT]; decide)
     · exact H.node_sks H.sch.cpuCs (by rw [oC]; decide)

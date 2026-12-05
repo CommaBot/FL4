@@ -62,19 +62,22 @@ set_option maxHeartbeats 2000000 in
 /-- **`syscall.finish` from a record at some ghost sets** (module docstring): `FaultRelA.finishA` for `A64RelS3`. -/
 theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR')
-    (G : SchedGapFreeA st m s a σ ar tm view)
+    (G : ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s a σ m m' → SchedGapFreeA st m' s a σ ar tm view)
     (hNat : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM)
     (R : A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s a σ m) :
     syscall.finish st ar s a ⦃ r => StepPostA (KExitA st ar AR' hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
-  obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hZ, J, B⟩ := R
+  obtain ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hZ, J, B⟩ := R
+  have G' := G m' ⟨hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hZ, J, B⟩
   have hCs' : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes := fun c hc => hCs c (hZ ▸ hc)
   have hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄ := fun a =>
-    WP.spec_mono (G.ticks a).minBudget fun _ h => h.trans G.minAgree
-  exact JStage3A.finishEA hA hPl arch hCs' P.h1 J B.sw B.toBodyExitA
+    WP.spec_mono (G'.ticks a).minBudget fun _ h => h.trans G'.minAgree
+  refine WP.spec_mono (JStage3A.finishEA hA hPl arch hCs' P.h1 J B.sw B.toBodyExitA
     (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu)
-    (G.toGap Z κ) P.arK P.toUs hNat
+    (G'.toGap Z κ) P.arK P.toUs hNat) ?_
+  rintro r ⟨τ, hm, k⟩
+  exact ⟨τ, hm, KExitA.ofAt st ar hg k⟩
 
 /-- **The unified kernel-entry top for entries whose body changes the ghost sets** (module docstring).
 
@@ -89,7 +92,7 @@ theorem kernelEntry_recGA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arc
     (hbody : kBodyA st ar s a e ⦃ r => StepPostA (fun s' a' τ =>
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m) (kOpA e) σ r ⦄)
     (hGap : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view)
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (hNat : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
       ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
@@ -97,7 +100,7 @@ theorem kernelEntry_recGA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arc
     kCodeA st ar s a e ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
   kernelEntry_stage3A s a σ e run hbody fun r τ eb op RB =>
-    A64RelS3.finishA hA hPl arch hCs P (hGap r.1 r.2 τ eb op RB) (hNat r.1 r.2 τ eb op RB) RB
+    A64RelS3.finishA hA hPl arch hCs P (hGap r.1 r.2 τ eb op) (hNat r.1 r.2 τ eb op RB) RB
 
 end
 

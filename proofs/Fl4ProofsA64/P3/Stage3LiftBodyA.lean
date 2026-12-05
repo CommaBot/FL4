@@ -32,7 +32,7 @@ theorem Sched.BodyKeepA.ofSlotL {σ σ' : State Unit} (H : SpecSlotA σ σ')
     (hl : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime) : Sched.BodyKeepA σ σ' := by
   have K := Sched.BodyKeepA.ofSlot (σ := σ) (σ' := { σ' with machineState := σ.machineState }) (H := by
     refine ⟨⟨H.cur, H.idle, H.csc, H.act, H.time, H.irqS, H.irqN, H.rq, H.rls, H.cons, H.repr, H.dom, H.domT,
-      H.asid, H.vcur, ⟨H.domk.index, H.domk.start, H.domk.table, H.domk.gvs⟩⟩, H.kh⟩) rfl
+      H.asid, H.vcur, DomKeepA.ofKey H.domk.key⟩, H.kh⟩) rfl
   exact ⟨K.act, K.time, hl, K.cur, K.csc, K.cons, K.rel, K.sc, K.tcb⟩
 
 section
@@ -102,7 +102,7 @@ theorem A64RelS3.curW_eq {S A : Type} {st : machine.Store S} [L : LawfulStore st
     (R : A64RelS3 st AR ar nA n Cs s' a' σ' m)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (h : σ'.curThread = σ.curThread) : L.curW s' = L.curW s := by
-  obtain ⟨Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', -, J', -⟩ := R
+  obtain ⟨m', -, Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', -, J', -⟩ := R
   exact Sched.curW_keptA J J' h
 
 /-- The caller's TCB after a one-word reply: its context replaced and its state `Running`. -/

@@ -457,7 +457,7 @@ theorem setCap_tcb_memA {σ : State Unit} {t : ObjRef} {x : Tcb} {i : Nat} (a : 
 /-- (gen 8) A TCB's cap slot replaced is a slot-only spec step. -/
 theorem SpecSlotA.setTcbA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (i : Nat)
     (a : Cap) : SpecSlotA σ (setObjA σ t (.tcb (tcbSetA x i a))) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩, fun q => ?_⟩
+  refine ⟨SpecGlobA.ofKey rfl, fun q => ?_⟩
   by_cases e : q = t
   · subst e; exact Or.inr (Or.inr ⟨x, tcbSetA x i a, hk, by simp [setObjA], tcbNcA_setA x i a⟩)
   · exact Or.inl (by simp [setObjA, Function.update_of_ne e])
@@ -541,7 +541,7 @@ theorem StateRelA.setAbsA {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} 
   · simp only at e1 hc; subst e1
     obtain ⟨cs, hk, hwf, -⟩ := hR.cnode p _ hc
     exact ⟨.cnode idx.length (Function.update cs idx (some a)), setCap_cnode_memA a hk hwf rfl, StateRelA.setCn hR hP hc hk rfl hca hcap rfl,
-      SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩⟩
+      SpecSlotA.setCn hk rfl (SpecGlobA.ofKey rfl)⟩
   · simp only at e1 e2; subst e1 e2
     obtain ⟨x, hk, -⟩ := hR.tcb p ht
     exact ⟨.tcb (tcbSetA x i a), setCap_tcb_memA a hk hi, StateRelA.setTcbA hR hP ht hk hi hca hcap rfl, SpecSlotA.setTcbA hk i a⟩
@@ -723,7 +723,7 @@ theorem empty_slot_refinesA {A : Type} {ar : machine.Arch A} {T Ω Sg OS : Set U
   obtain ⟨o, hm, hR', hS'⟩ := StateRelA.setAbsA (σ := emptySlotCdtStateA σ xs) (hR.of_kheap rfl) hP hxs hnull hcap
   refine ⟨har, _, emptySlot_memA hg hacn hm, hR', CdtRelA.removeA hP hC hxs ?_ rfl rfl ?_, hT', hRO', hK',
     (SpecSlotA.ofKh (σ := σ) (σ' := emptySlotCdtStateA σ xs) rfl
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩).trans hS', fun y hy => ?_⟩
+      (SpecGlobA.ofKey rfl)).trans hS', fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn => ?_
     rw [hcr y hy (fun e => hn (e ▸ hxS))]; exact hnul y hy hn
   · intro sl hsl

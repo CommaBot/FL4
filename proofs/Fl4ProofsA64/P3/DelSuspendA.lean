@@ -399,7 +399,7 @@ theorem JStage3TA.suspend_recA [J7PpA st J7] [J7PpKA st J7]
       SchedFrameA σ σ' ∧ OSKeep st OS s out.1 ∧
       (∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive) ∧
       JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n (J5A st) J7
-        out.1 out.2 σ' m ⦄ := by
+        out.1 out.2 σ' m ∧ BlkOthA (specPtr t) σ σ' ⦄ := by
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
   have hna : L.actionW s ≠ t := by
     intro e
@@ -509,7 +509,7 @@ theorem JStage3TA.suspend_recA [J7PpA st J7] [J7PpKA st J7]
   have J' := JStage3TA.of_schedWrSN (blkQ := bq) J (stack' := stk) hsub (Ac' := Ac) (Q := Q) (Rl := Rl)
     (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ') w HS SSz (Sched.qk_of hsus) hum J.j.1.ar (fun _ _ => rfl)
     bufAl ent sq poolOff sr scCov ep rn rs buf idle mcp yr sinv sidle rv hvr nsw sact j.1 (by rw [hQ7]; exact j.2)
-  exact ⟨rfl, σ', stk, Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, J'⟩
+  exact ⟨rfl, σ', stk, Q, Rl, hspec, w, ⟨HS, SSz, hum⟩, osk, hy, J', KB⟩
 
 end
 

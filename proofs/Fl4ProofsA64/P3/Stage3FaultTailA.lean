@@ -187,7 +187,7 @@ theorem JSyscallA.faultTailA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
       orig := rfl }
   have Q01 : QBlkA (specPtr '' E) (specPtr '' N) σ σ1 := QSendA.toBlk J.ipcSorted
     ((QKeepA.upd hkx (QObjA.ofTcb (y := x1) rfl)).trans
-      (QKeepA.of_kheap (by rw [hσ1]; rfl) (by rw [hσ1]; exact ⟨rfl, rfl, rfl, rfl⟩))).toSend
+      (QKeepA.of_kheap (by rw [hσ1]; rfl) (by rw [hσ1]; exact DomKeepA.ofKey rfl))).toSend
   have Q12 := Qk Q01.sorted
   have Q02 : QBlkA (specPtr '' E) (specPtr '' N) σ σ2 :=
     ⟨Q12.sorted, fun h => Q12.act (Q01.act h), fun p y h => by

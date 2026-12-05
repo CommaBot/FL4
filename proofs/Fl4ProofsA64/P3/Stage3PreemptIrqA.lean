@@ -56,6 +56,14 @@ theorem Sched.BodyOKA.msA {σ : State Unit} {m : McState} (B : BodyOKA σ m) {ms
   ⟨⟨by unfold ValidMachineTimeA; show σ.curTime ≤ ms.lastMachineTime; rw [h]; exact B.validTime, B.budget,
     B.ctAct⟩, B.sw, B.scNotIdle, B.owner⟩
 
+/-- [P] **The interrupt-controller facts the preempted exit and the interrupt entry share** (A64 P4 irqtop): `mask_irq` /
+`ack_irq` keep the root relation and step the (trivial) machine relation as the spec's mask / ack (`IrqArchA` at
+`MR := True`), and the platform's `maxIRQ` is 5375. One record, passed once: `HPreEnvA.irq` (the preemption poll's
+`take_ofA`, `afterPreemptA`) and the interrupt top (`P3/Stage3KEntryIrqTopA`) both take it. -/
+structure IrqEnvA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
+  K : IrqArchA ar AR (fun _ _ => True)
+  hMax : kernelConfig.maxIRQ = 5375
+
 /-- [P] **The poll** (module docstring): `take_pending_irq` observes the spec's poll, whose successor changes the
 machine state only, keeping memory and clock, and the arch relation survives. -/
 def PollAgreeA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop)
@@ -112,17 +120,17 @@ theorem take_ofA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Typ
   refine pendingIrq_refinesA (Rel := fun s' a' υ => A64RelS3 st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' υ m)
     ?take ?handle
   case take =>
-    obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, B⟩ := R
+    obtain ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, B⟩ := R
     refine WP.spec_mono (hpoll r.2 Z.hw τ J.j.1.ar) ?_
     rintro r' ⟨τ', mem, ⟨ms, rfl, hm, hl⟩, har, -⟩
-    exact ⟨_, mem, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs,
+    exact ⟨_, mem, m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs,
       J.of_machA har ms hm, B.msA hl⟩
   case handle =>
     intro irq a' τ' e1 hne mem R'
-    obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, B⟩ := R'
+    obtain ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, B⟩ := R'
     have hres : irq.val < 5376 → (BitVec.ofNat 13 irq.val : Irq) ≠ irqVGICMaintenance ∧
         irqVppiEventIndex (BitVec.ofNat 13 irq.val) = none := by
-      obtain ⟨Z0, H0, OS0, U0, Ac0, Pp0, Tb0, Lv0, ia0, ie0, N0, E0, Rp0, Bf0, stack0, κ0, eCs0, J0, B0⟩ := R
+      obtain ⟨m0, hg0, Z0, H0, OS0, U0, Ac0, Pp0, Tb0, Lv0, ia0, ie0, N0, E0, Rp0, Bf0, stack0, κ0, eCs0, J0, B0⟩ := R
       have hq := hpoll r.2 Z0.hw τ J0.j.1.ar
       rw [e1, WP.spec_ok] at hq
       exact hq.choose_spec.2.2.2 hne
@@ -130,10 +138,10 @@ theorem take_ofA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Typ
     have J' := J.arSwapA (AR' := withMRA AR (fun _ _ => True) τ'.machineState) ⟨J.j.1.ar, trivial⟩
     refine WP.spec_mono (J'.handleInterruptA hA hPl K (eCs ▸ hCs) h1 hMax hmb hmax htu irq Ln) ?_
     rintro r' ⟨σ'', mem2, ⟨Q, Rl, co, cs, J1⟩, sw, bd, hcs⟩
-    have B' : BodyOKA σ'' m :=
+    have B' : BodyOKA σ'' m' :=
       ⟨bd B.toBodyExitA, sw B.sw, fun h => by rw [hcs] at h ⊢; exact B.scNotIdle h,
         fun y k hk _ _ hc o ho => J1.ownerA y k hk hc o ho⟩
-    exact ⟨σ'', mem2, { Z with Q := Q, R := Rl, curOf := co, curScOf := cs }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie,
+    exact ⟨σ'', mem2, m', hg, { Z with Q := Q, R := Rl, curOf := co, curScOf := cs }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie,
       N, E, Rp, Bf, stack, κ, eCs, J1.arSwapA (AR' := AR) J1.j.1.ar.1, B'⟩
 
 end

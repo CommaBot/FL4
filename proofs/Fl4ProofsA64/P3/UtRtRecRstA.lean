@@ -15,6 +15,7 @@ Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`). New t
 import Fl4ProofsA64.P3.UtApRstA
 import Fl4ProofsA64.P3.UtRtRecTopA
 import Fl4ProofsA64.P3.UtRtDomA
+import Fl4ProofsA64.P3.UtKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -125,7 +126,8 @@ theorem utRt_recRstA
     -- record edit #5
     (nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat → σ3.interruptIrqNode i = irqNodeOfA (L.ksb s3) i)
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z0.Cs, c.val = k) :
-    UtInvVcA t (specPtr aligned) us.val slots r.2 ∧ ∃ Ac', JStage3A st AR (utRecZA Z0 slot nt us aligned dest off win) H' (s1aRtSlots OS1 false nt us aligned win)
+    UtInvVcA t (specPtr aligned) us.val slots r.2 ∧ UtKeepA σ3 (utInvStA t (specPtr aligned) us.val slots r.2) ∧
+    ∃ Ac', JStage3A st AR (utRecZA Z0 slot nt us aligned dest off win) H' (s1aRtSlots OS1 false nt us aligned win)
       (utUserA H' U) Ac' Pp0 (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0 ia ie
       (N1 ∪ UtOfTyA 3 nt us aligned win.val) (E1 ∪ UtOfTyA 2 nt us aligned win.val)
       (Rp1 ∪ UtOfTyA 6 nt us aligned win.val) Bf1
@@ -191,7 +193,7 @@ theorem utRt_recRstA
   have vcS := utRt_vcSnapA J2 hx hc W h1' h2 hn hus w VW htt KI.spec
   obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
   rw [← eτ] at vcS
-  exact ⟨vmem, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
+  exact ⟨vmem, UtKeepA.vcInit (UtKeepA.ofNew KI.spec (utRtBody_lastA hr')) _, utRt_asmAll0A J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
     (utRt_domA J2 hx hc h1' h2 w ((utRtBody_globA hr').domk.trans Hτ.domk))
     (utRt_ipiA J2 hx hc h1' h2 w)
     (bufVs_subA J2.bufVs KSc.hks hVs)⟩
@@ -241,6 +243,7 @@ theorem utCreate_recRstA (hA : P0.ArchTotal ar)
               win.val →
               J7A st (J7R2A st ar nA) Z'' H'' (s1aRtSlots OS1 false nt us aligned win) res.2.1 σ'' m'') →
           UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
+          UtKeepA σ3 (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) ∧
           ∃ Ac', JStage3A st AR (utRecZA Z0 (cslotAddrA sl) nt us aligned dest off win) H''
             (s1aRtSlots OS1 false nt us aligned win) (utUserA H'' U) Ac' Pp0
             (Tb0 ∪ UtSchedNewA nt us aligned win.val) Lv0

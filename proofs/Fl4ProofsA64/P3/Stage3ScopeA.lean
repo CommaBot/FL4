@@ -127,7 +127,7 @@ theorem JSyscallA.invocationScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
         r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
         A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m Clock ⦄ :=
   J.invocationA (hCnt := hCnt) hA hM hPl hfm rep calling blocking donate cptr hFault
-    (J.hScopeA (hCnt := hCnt) hA hM hPl hfm hIP calling blocking donate cptr hArm) hErr (epiP1A hA hPl calling)
+    (J.hScopeA (hCnt := hCnt) hA hM hPl hfm hIP calling blocking donate cptr hArm) hErr (fun _ => epiP1A hA hPl calling)
 
 /-- **Send, NBSend and Call from the syscall-entry record** (module docstring). -/
 theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)

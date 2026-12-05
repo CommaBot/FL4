@@ -29,6 +29,7 @@ import Fl4ProofsA64.P3.UtSbufA
 import Fl4ProofsA64.P3.UtSysPlaceA
 import Fl4ProofsA64.P3.UtResetRunA
 import Fl4ProofsA64.P3.UtResetLoopA
+import Fl4ProofsA64.P3.UtKeepCurA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -203,101 +204,6 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   exact ⟨J2, Y1, Cl, hslots, dropThA_someA.2 ⟨qcK, hth⟩, ⟨hx, xK⟩, hheap, hlink, horig, hz, hsp, hzn,
     utSysPlace_recA J Dp P hcap he zb C.heapB C.slotsB⟩
 
-set_option maxHeartbeats 1000000 in
-/-- **A used RAM untyped below the chunk size** (module docstring). -/
-theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
-    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
-    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
-    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
-    (he : cdt.ensure_no_children st s x = ok (.Ok ()))
-    (symL : SymL st H Z.Cs s)
-    (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
-    (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
-    (hn : nA.val = fl4A64Platform.s2IpaBits)
-    (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (hxc : cslotAddrA cte = x)
-    (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
-    (hfi0 : fi ≠ 0#u64) (hsm : sb.val < 16) (hchunk : resetChunkBits = 16) :
-    ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
-      (.ok (), σ2) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
-      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
-        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
-        (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s2 a σ2 (dropMA (utDA p sb.val) m) ∧
-      SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false := by
-  have hsal := J.bufAl
-  have zb := J.zombieBnd
-  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
-  obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
-  have hx : x ∈ OS := P.src
-  obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
-  have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
-  have hsb : sb.val < 64 := by omega
-  have hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := al_fit hpal (by omega) p.bv.isLt
-  have h2pow : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hsb
-  -- FL4's length
-  obtain ⟨len, hlen, hlv⟩ : ∃ len : U64, (1#u64 <<< (sb &&& 63#u64) : Result U64) = ok len ∧ len.val = 2 ^ sb.val := by
-    have h63 : (sb &&& 63#u64).val = sb.val := by
-      rw [UScalar.val_and, show (63#u64 : U64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_eq_of_lt (by omega)
-    have : (1#u64 <<< (sb &&& 63#u64) : Result U64) ⦃ z => z.val = 2 ^ sb.val ⦄ := by
-      step as ⟨z, hz1, hz2⟩
-      rw [h63] at hz1
-      simpa [Nat.shiftLeft_eq, U64.size_def, U64.numBits, Nat.mod_eq_of_lt h2pow] using hz1
-    exact spec_exists_dut this
-  have h8 : 8 ∣ 2 ^ sb.val := by
-    have : 2 ^ 3 ∣ 2 ^ sb.val := Nat.pow_dvd_pow 2 (by omega)
-    simpa using this
-  have hal : Aligned p := by
-    show p.val % 8 = 0
-    exact Nat.mod_eq_zero_of_dvd (h8.trans (Nat.dvd_of_mod_eq_zero hpal))
-  have e0 : (0#u64 : U64).val = 0 := rfl
-  have step := utChunk_stepA (c := p) (off := 0#u64) (len := len) J2 (p := p) (sb := sb) (i := fi) (x := x) Cl P' Y1
-    Dp.run hcx he cte hq hth' hxc hslots hal (by rw [e0]; omega) (by rw [hlv]; exact Nat.mod_eq_zero_of_dvd h8)
-    (by rw [e0, hlv]; omega) (by rw [e0, hlv]; omega) hheap hlink horig hz
-  obtain ⟨s2, σ2, hset, hsc, J3, Y3, -, -, -, hc2, -⟩ := step
-  have hsbchunk : sb < untyped.RESET_CHUNK_BITS := by
-    unfold untyped.RESET_CHUNK_BITS
-    show sb.val < 16
-    exact hsm
-  refine ⟨s2, σ2, ut_reset_smallA ar hcx hfi0 hsbchunk hlen hset, ?_, J3, Y3, hc2⟩
-  -- the spec
-  have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
-  obtain ⟨ac, hg, hr⟩ := J.j.1.st.getAbsA hab
-  have eac : ac = .untypedCap false (specPtr p) sb.val fi.val := by
-    have h := hr.2
-    rw [hxc, show capAtA (L.mem s) x = capA st s x from rfl, hcx] at h
-    exact (show absCapA (.Untyped p sb fi false) = ac from h).symm
-  rw [eac] at hg
-  have hal8 : (specPtr p).toNat % 8 = 0 := by
-    have := specPtr_mod p (n := 3) (by omega)
-    have hp8 : p.val % 8 = 0 := hal
-    simpa [show 2 ^ 3 = 8 by decide, hp8] using this
-  have hD := ut_delete_exA (sz := sb.val) hal8 (by omega) hsb hsp σ
-  obtain ⟨ms', hC⟩ := ut_clear_exA hal8 (2 ^ sb.val) (utDelStA (specPtr p) sb.val σ)
-  have eC := clear_id hal8 (Nat.mod_eq_zero_of_dvd h8) (Nat.two_pow_pos _) hsp hzn _ hC
-  simp only at eC
-  rw [eC] at hC
-  refine ut_reset_small_memA (σD := utDelStA (specPtr p) sb.val σ) (σC := utDelStA (specPtr p) sb.val σ)
-    (σS := σ2) (dev := false) (pu := specPtr p) (sz := sb.val) (fi := fi.val) hg ?_ (Or.inr (by rw [hchunk]; exact hsm)) hD ?_ hsc (hPost σ2)
-  · intro h
-    exact hfi0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
-  · unfold NonDet.unless
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact hC
-
-/-! ## The chunked case -/
-
-/-- FL4's `set_cap` of the untyped keeps the state block's base. -/
-theorem ut_setCap_ksbA {s1 s2 : S} {x p sb off : U64} {d : Bool} (hw : CapRt.EncWf (.Untyped p sb off d))
-    (h : obj.Slot.set_cap st x s1 (.Untyped p sb off d) = ok s2) : L.ksb s2 = L.ksb s1 := by
-  obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hw
-  have e : s2 = L.wr (L.wr s1 x w0) (wa x 8#u64) w1 := okinj (h.symm.trans (set_cap_eq hen))
-  rw [e, L.ksb_wr, L.ksb_wr]
-
 /-- `set_cap` keeps the spec machine state. -/
 theorem ut_setCap_msA {cap : Cap} {sl : CslotPtr} {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (setCap (Z := Unit) cap sl σ).1) : r.2.machineState = σ.machineState := by
@@ -333,6 +239,105 @@ theorem ut_setCap_msA {cap : Cap} {sl : CslotPtr} {σ : State Unit} {r : Unit ×
   | _ =>
     try simp only at hr
     exact (kfail _ hr).elim
+
+set_option maxHeartbeats 1000000 in
+/-- **A used RAM untyped below the chunk size** (module docstring). -/
+theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
+    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
+    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    (he : cdt.ensure_no_children st s x = ok (.Ok ()))
+    (symL : SymL st H Z.Cs s)
+    (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
+    (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
+    (hn : nA.val = fl4A64Platform.s2IpaBits)
+    (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
+    (hxc : cslotAddrA cte = x)
+    (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
+    (hfi0 : fi ≠ 0#u64) (hsm : sb.val < 16) (hchunk : resetChunkBits = 16) :
+    ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
+      (.ok (), σ2) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
+      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
+        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
+        (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
+        (J7A st (J7R2A st ar nA)) s2 a σ2 (dropMA (utDA p sb.val) m) ∧
+      SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false ∧
+      UtKeepCurA σ σ2 := by
+  have hsal := J.bufAl
+  have zb := J.zombieBnd
+  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
+  obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
+  have hx : x ∈ OS := P.src
+  obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
+  have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
+  have hsb : sb.val < 64 := by omega
+  have hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := al_fit hpal (by omega) p.bv.isLt
+  have h2pow : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hsb
+  -- FL4's length
+  obtain ⟨len, hlen, hlv⟩ : ∃ len : U64, (1#u64 <<< (sb &&& 63#u64) : Result U64) = ok len ∧ len.val = 2 ^ sb.val := by
+    have h63 : (sb &&& 63#u64).val = sb.val := by
+      rw [UScalar.val_and, show (63#u64 : U64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_eq_of_lt (by omega)
+    have : (1#u64 <<< (sb &&& 63#u64) : Result U64) ⦃ z => z.val = 2 ^ sb.val ⦄ := by
+      step as ⟨z, hz1, hz2⟩
+      rw [h63] at hz1
+      simpa [Nat.shiftLeft_eq, U64.size_def, U64.numBits, Nat.mod_eq_of_lt h2pow] using hz1
+    exact spec_exists_dut this
+  have h8 : 8 ∣ 2 ^ sb.val := by
+    have : 2 ^ 3 ∣ 2 ^ sb.val := Nat.pow_dvd_pow 2 (by omega)
+    simpa using this
+  have hal : Aligned p := by
+    show p.val % 8 = 0
+    exact Nat.mod_eq_zero_of_dvd (h8.trans (Nat.dvd_of_mod_eq_zero hpal))
+  have e0 : (0#u64 : U64).val = 0 := rfl
+  have step := utChunk_stepA (c := p) (off := 0#u64) (len := len) J2 (p := p) (sb := sb) (i := fi) (x := x) Cl P' Y1
+    Dp.run hcx he cte hq hth' hxc hslots hal (by rw [e0]; omega) (by rw [hlv]; exact Nat.mod_eq_zero_of_dvd h8)
+    (by rw [e0, hlv]; omega) (by rw [e0, hlv]; omega) hheap hlink horig hz
+  obtain ⟨s2, σ2, hset, hsc, J3, Y3, -, -, -, hc2, -, hstep, -⟩ := step
+  have hsbchunk : sb < untyped.RESET_CHUNK_BITS := by
+    unfold untyped.RESET_CHUNK_BITS
+    show sb.val < 16
+    exact hsm
+  have hkeep : UtKeepCurA σ σ2 := by
+    have hm : σ2.machineState = (utDelStA (specPtr p) sb.val σ).machineState := ut_setCap_msA hsc
+    exact UtKeepCurA.ofDelStep (pu := specPtr p) (sz := sb.val) hstep (by rw [hm]; exact utDelStA_lastA _ _ σ) J3.sinv.curTcb J3.sinv.curSc
+  refine ⟨s2, σ2, ut_reset_smallA ar hcx hfi0 hsbchunk hlen hset, ?_, J3, Y3, hc2, hkeep⟩
+  -- the spec
+  have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
+  obtain ⟨ac, hg, hr⟩ := J.j.1.st.getAbsA hab
+  have eac : ac = .untypedCap false (specPtr p) sb.val fi.val := by
+    have h := hr.2
+    rw [hxc, show capAtA (L.mem s) x = capA st s x from rfl, hcx] at h
+    exact (show absCapA (.Untyped p sb fi false) = ac from h).symm
+  rw [eac] at hg
+  have hal8 : (specPtr p).toNat % 8 = 0 := by
+    have := specPtr_mod p (n := 3) (by omega)
+    have hp8 : p.val % 8 = 0 := hal
+    simpa [show 2 ^ 3 = 8 by decide, hp8] using this
+  have hD := ut_delete_exA (sz := sb.val) hal8 (by omega) hsb hsp σ
+  obtain ⟨ms', hC⟩ := ut_clear_exA hal8 (2 ^ sb.val) (utDelStA (specPtr p) sb.val σ)
+  have eC := clear_id hal8 (Nat.mod_eq_zero_of_dvd h8) (Nat.two_pow_pos _) hsp hzn _ hC
+  simp only at eC
+  rw [eC] at hC
+  refine ut_reset_small_memA (σD := utDelStA (specPtr p) sb.val σ) (σC := utDelStA (specPtr p) sb.val σ)
+    (σS := σ2) (dev := false) (pu := specPtr p) (sz := sb.val) (fi := fi.val) hg ?_ (Or.inr (by rw [hchunk]; exact hsm)) hD ?_ hsc (hPost σ2)
+  · intro h
+    exact hfi0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+  · unfold NonDet.unless
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact hC
+
+/-! ## The chunked case -/
+
+/-- FL4's `set_cap` of the untyped keeps the state block's base. -/
+theorem ut_setCap_ksbA {s1 s2 : S} {x p sb off : U64} {d : Bool} (hw : CapRt.EncWf (.Untyped p sb off d))
+    (h : obj.Slot.set_cap st x s1 (.Untyped p sb off d) = ok s2) : L.ksb s2 = L.ksb s1 := by
+  obtain ⟨w0, w1, hen, -⟩ := CapRt.decode_encode _ hw
+  have e : s2 = L.wr (L.wr s1 x w0) (wa x 8#u64) w1 := okinj (h.symm.trans (set_cap_eq hen))
+  rw [e, L.ksb_wr, L.ksb_wr]
 
 theorem utDelSt_actA (σ : State Unit) (pu : Fl4SpecA64.Word) (sz : Nat) :
     (utDelStA pu sz σ).schedulerAction = σ.schedulerAction := rfl

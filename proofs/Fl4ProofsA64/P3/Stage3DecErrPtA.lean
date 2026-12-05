@@ -124,8 +124,7 @@ theorem DecErrSpecPA.pageTable (K : ArchKeepsA ar AR)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : ∀ (cap : capability.Cap) (lbl ptr : U64) (mp : Bool) (asid va : U64), cap = .PageTable ptr mp asid va → lbl = fl4_abi.label.ARMPageTableMap →
-      UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
+    (hPtMap : PtMapSiteA st Z H OS σ s)
     {calling blocking donate : Bool} {cptr : U64} :
     DecErrSpecPA st ar Z.th s a σ calling blocking donate cptr PtCapA := by
   intro info buf r1 e x s' a' mi sl c excaps buffer args einfo ebuf elr eex hd hne hP hlab hsl hcr hok hab hbv
@@ -149,7 +148,10 @@ theorem DecErrSpecPA.pageTable (K : ArchKeepsA ar AR)
   have K1 := decInv_arch_jA K Je RS hvcR J.tabS1 J.tabExt J3.ksbAligned J3.offAsE hYAs hIpa hPC hFI hTr
     (fun y hy hn => J3.j5.2.2 y hy hn) hcO hD sl hab hslO (.PageTable ptr mp asid va) trivial hcap info.label
     (msgLenA info buf) buf blocking calling donate false e argsU hlen hargsU (Fl4SpecA64.toBl cptr.bv) excaps hok
-    false buffer (hPtMap _ _) (fun _ _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ h => by cases h)
+    false buffer
+    (fun ptr' mp' asid' va' hc _ hmp => hPtMap (cslotAddrA sl) hslO ptr' asid' va'
+      (by cases hc; subst hmp; rw [← hsl]; exact hcp))
+    (fun _ _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ h => by cases h)
     (fun _ _ h => by cases h)
   have hd' : syscall.decode_invocation st ar s a info.label (msgLenA info buf) (cslotAddrA sl)
       (.PageTable ptr mp asid va) blocking calling donate false buf e = ok (.Err x, s', a') := by

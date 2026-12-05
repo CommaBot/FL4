@@ -34,7 +34,7 @@ theorem QKeepA.of_stUpdA {σ : Fl4SpecA64.State Unit} {t : ObjRef} {x : Tcb} {ts
   refine ⟨fun p y hy => ?_, fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun p y k hp => ⟨y, k, stUpd_back hp (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
-    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), id⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
+    fun p y hp => ⟨y, stUpd_back hp (fun _ e => by cases e), id⟩, DomKeepA.ofKey rfl⟩
   by_cases e : p = t
   · subst e
     have h2 : (stUpdA σ p x ts).kheap p = some (.tcb { x with tcbState := ts }) := by simp [setObjA]

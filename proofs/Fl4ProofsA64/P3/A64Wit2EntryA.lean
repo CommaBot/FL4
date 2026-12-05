@@ -22,9 +22,9 @@ noncomputable section
 
 open Fl4ProofsA64.P3.Wit2 (WA AR1)
 
-variable {r now mt sl : U64} {uw : U64 → U64}
+variable {c0 r now mt sl : U64} {uw : U64 → U64}
 
-local notation "S2" => witS r now mt sl uw
+local notation "S2" => witSc c0 r now mt sl uw
 local notation "RT" => (bwv RTb)
 
 theorem bwr_self (s : BS) (b : U64) : bL.wr s b (bL.mem s b) = s := by
@@ -34,7 +34,7 @@ theorem bwr_self (s : BS) (b : U64) : bL.wr s b (bL.mem s b) = s := by
     rw [Function.update_eq_self]
 
 /-- Any register word of the root TCB. -/
-theorem wit_regWord (i : U64) (hi : i.val < 37) : bL.mem S2 (regWA RT i) = witRtW (256 + 8 * i.val) := by
+theorem wit_regWord (i : U64) (hi : i.val < 37) : bL.mem S2 (regWA RT i) = witRtW c0 (256 + 8 * i.val) := by
   have v : (regWA RT i).val = RTb + (256 + 8 * i.val) := by
     have h := Endp.regA_val (t := RT) (i := i) rtAddr hi
     rw [vRT] at h
@@ -51,7 +51,7 @@ theorem wit_faultIP_id :
     rw [wit_regWord _ (by simp)]
     simp [witRtW, rtW]
   have e2 : bL.mem S2 (Endp.regA RT layout.reg.FAULT_IP) = 4194300#u64 := by
-    have := wit_regWord (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) layout.reg.FAULT_IP (by simp)
+    have := wit_regWord (c0 := c0) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) layout.reg.FAULT_IP (by simp)
     exact this.trans (by simp [witRtW])
   have e3 : core.num.U64.wrapping_sub (bwv 4194304) 4#u64 = 4194300#u64 := by
     first | decide | rfl
@@ -68,16 +68,16 @@ def wTick : Fl4SpecA64.Ticks :=
 /-- The witness's `now`: the stored `CUR_TIME` and the last observation are the next raw sample. -/
 def wNow : U64 := ⟨wTick⟩
 
-theorem wit_rawNext {mt sl : U64} {uw : U64 → U64} :
-    Sched.rawNextA (witSA wNow mt sl uw).machineState = wTick := rfl
+theorem wit_rawNext {c0 mt sl : U64} {uw : U64 → U64} :
+    Sched.rawNextA (witSAc c0 wNow mt sl uw).machineState = wTick := rfl
 
-theorem wit_counterStep {mt sl : U64} {uw : U64 → U64} : Sched.CounterStepA (witSA wNow mt sl uw) := by
+theorem wit_counterStep {c0 mt sl : U64} {uw : U64 → U64} : Sched.CounterStepA (witSAc c0 wNow mt sl uw) := by
   unfold Sched.CounterStepA
   exact BitVec.le_refl _
 
-theorem wit_hNow (O : Wit2.OpaqueWA) {mt sl : U64} {uw : U64 → U64} :
-    Fl4SpecA64.fl4ReadRawCounter (witSA wNow mt sl uw).machineState =
-      Fl4SpecA64.getCurrentTime (witSA wNow mt sl uw).machineState :=
+theorem wit_hNow (O : Wit2.OpaqueWA) {c0 mt sl : U64} {uw : U64 → U64} :
+    Fl4SpecA64.fl4ReadRawCounter (witSAc c0 wNow mt sl uw).machineState =
+      Fl4SpecA64.getCurrentTime (witSAc c0 wNow mt sl uw).machineState :=
   O.hNow _ rfl
 
 /-! ## The sufficient head refill -/
@@ -89,14 +89,14 @@ theorem sc_ne_rt : specPtr (bwv SCb) ≠ specPtr (bwv RTb) := fun h => by
   norm_num
 
 /-- **The head refill is sufficient** at every state the timestamp reaches from the witness. -/
-theorem wit_hsuf (O : Wit2.OpaqueWA) {mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_hsuf (O : Wit2.OpaqueWA) {c0 mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     {σ1 : Fl4SpecA64.State Unit}
-    (e : Fl4SpecA64.fl4UpdateTimestamp (Z := Unit) (witSA wNow mt sl uw) = ({((), σ1)}, False)) :
+    (e : Fl4SpecA64.fl4UpdateTimestamp (Z := Unit) (witSAc c0 wNow mt sl uw) = ({((), σ1)}, False)) :
     Fl4SpecA64.fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(true, σ1)}, False) := by
-  have eτ := Sched.fl4UpdateTimestamp_eqA (witSA wNow mt sl uw)
+  have eτ := Sched.fl4UpdateTimestamp_eqA (witSAc c0 wNow mt sl uw)
   rw [e] at eτ
-  have h : σ1 = Fl4SpecA64.fl4TimestampState (Sched.rawNextA (witSA wNow mt sl uw).machineState)
-      { witSA wNow mt sl uw with machineState := Sched.rawStateA (witSA wNow mt sl uw).machineState } :=
+  have h : σ1 = Fl4SpecA64.fl4TimestampState (Sched.rawNextA (witSAc c0 wNow mt sl uw).machineState)
+      { witSAc c0 wNow mt sl uw with machineState := Sched.rawStateA (witSAc c0 wNow mt sl uw).machineState } :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eτ))).2
   have hk : σ1.kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA wNow sl) 0) := by
     rw [h]
@@ -104,7 +104,7 @@ theorem wit_hsuf (O : Wit2.OpaqueWA) {mt sl : U64} {uw : U64 → U64} (hsl : Fl4
   have hcs : σ1.curSc = specPtr (bwv SCb) := by rw [h]; rfl
   have hu : σ1.consumedTime = 0 := by
     rw [h]
-    show (witSA wNow mt sl uw).consumedTime + (wTick - wNow.bv) = 0
+    show (witSAc c0 wNow mt sl uw).consumedTime + (wTick - wNow.bv) = 0
     show (0 : Fl4SpecA64.Ticks) + (wTick - wTick) = 0
     simp
   rw [hcs, hu, Sched.fl4GetScRefillSufficient_eqA hk (by simp [rootScA]) 0]
@@ -113,20 +113,20 @@ theorem wit_hsuf (O : Wit2.OpaqueWA) {mt sl : U64} {uw : U64 → U64} (hsl : Fl4
 
 /-! ## The VSpace words are not the preemption point's -/
 
-theorem wit_hvp {r now mt sl : U64} {uw : U64 → U64} :
-    ∀ b, VsR (bL.ksb (witS r now mt sl uw))
+theorem wit_hvp {c0 r now mt sl : U64} {uw : U64 → U64} :
+    ∀ b, VsR (bL.ksb (witSc c0 r now mt sl uw))
         (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw ∪ w1Tb) b →
-      Aligned b ∧ ¬ PPW bst (witS r now mt sl uw) b := by
+      Aligned b ∧ ¬ PPW bst (witSc c0 r now mt sl uw) b := by
   intro b hb
-  have vW : (core.num.U64.wrapping_add (bL.ksb (witS r now mt sl uw)) layout.ks.WORK_UNITS).val = KBn + 40 := by
+  have vW : (core.num.U64.wrapping_add (bL.ksb (witSc c0 r now mt sl uw)) layout.ks.WORK_UNITS).val = KBn + 40 := by
     have oW : layout.ks.WORK_UNITS.val = 40 := by simp [layout.ks.WORK_UNITS]
     rw [ksb2, wa_valm, kbv, oW]
     exact Nat.mod_eq_of_lt (by norm_num)
   have vN : ∀ o : U64, o.val = 48 ∨ o.val = 40 → o.val < 4288 →
-      (bL.nodeA (witS r now mt sl uw) o).val = KBn + 223488 + o.val := by
+      (bL.nodeA (witSc c0 r now mt sl uw) o).val = KBn + 223488 + o.val := by
     intro o _ ho
     have v := nodeV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64) (o := o) (by simp) ho
-    show (bL.nodeAt (witS r now mt sl uw) (bL.cpu (witS r now mt sl uw)) o).val = _
+    show (bL.nodeAt (witSc c0 r now mt sl uw) (bL.cpu (witSc c0 r now mt sl uw)) o).val = _
     rw [cpu2, nodeAt21, v]
     simp
   have vT := vN layout.node.CUR_TIME (Or.inl (by simp [layout.node.CUR_TIME])) (by simp [layout.node.CUR_TIME])
@@ -136,7 +136,7 @@ theorem wit_hvp {r now mt sl : U64} {uw : U64 → U64} :
   rw [oT] at vT
   rw [oC] at vC
   have npp : ∀ x : U64, x.val ≠ KBn + 40 → x.val ≠ KBn + 223488 + 48 → x.val ≠ KBn + 223488 + 40 →
-      ¬ PPW bst (witS r now mt sl uw) x := by
+      ¬ PPW bst (witSc c0 r now mt sl uw) x := by
     rintro x h1 h2 h3 (e | e | e)
     · exact h1 (e ▸ vW)
     · exact h2 (e ▸ vT)
@@ -164,15 +164,15 @@ theorem wit_hvp {r now mt sl : U64} {uw : U64 → U64} :
 /-! ## The entry record at the witness -/
 
 /-- **The budget prefix is the identity at the witness.** -/
-theorem wit_budget_id (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_budget_id (O : Wit2.OpaqueWA) {c0 r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (a : WA) (ha : Wit2.WClock a (witSA wNow mt sl uw).machineState) :
-    ∃ a1, syscall.budget_ok bst AR1 (witS r wNow mt sl uw) a = ok (true, witS r wNow mt sl uw, a1) ∧
-      sched.update_timestamp bst AR1 (witS r wNow mt sl uw) a = ok (witS r wNow mt sl uw, a1) := by
+    (a : WA) (ha : Wit2.WClock a (witSAc c0 wNow mt sl uw).machineState) :
+    ∃ a1, syscall.budget_ok bst AR1 (witSc c0 r wNow mt sl uw) a = ok (true, witSc c0 r wNow mt sl uw, a1) ∧
+      sched.update_timestamp bst AR1 (witSc c0 r wNow mt sl uw) a = ok (witSc c0 r wNow mt sl uw, a1) := by
   have J : JSyscallA bst (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv (IB : U64).val ((IB : U64).val + 1 * 8192)
       ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Fl4SpecA64.fl4A64Platform.numNodes (J5A bst)
-      (J7A bst (J7R2A bst AR1 Wit2.ar1_plat.ipa)) (witS r wNow mt sl uw) a (witSA wNow mt sl uw) (w1MA IB 1) := by
+      (J7A bst (J7R2A bst AR1 Wit2.ar1_plat.ipa)) (witSc c0 r wNow mt sl uw) a (witSAc c0 wNow mt sl uw) (w1MA IB 1) := by
     rw [O.nodes]
     exact wit_syscallA (fun _ _ => True) Wit2.witArA (a := a) r wNow mt sl uw Wit2.ar1_plat.ipa trivial O.nodes hsl hr
   exact J.budgetOkIdA (AR' := fun _ _ => True) wit_hvp Wit2.ar1_now ha O.nd wit_counterStep (wit_hNow O)

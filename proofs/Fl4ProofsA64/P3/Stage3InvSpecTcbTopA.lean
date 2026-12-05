@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Lift 1c, TCB assembly): **`TcbScopeA.invSpecA`**, the TCB group's `InvSpecA` over the whole of
 `TcbScopeA` (slice 1: `P3/Stage3InvSpecTcbA`; slice 2: `P3/Stage3InvSpecTcb2A`; Resume of a stopped thread, ReadFPU and Suspend reuse
 the Resume, FPU-transfer and Suspend lemmas there; SetIPCBuffer, SetTimeoutEndpoint and SetSchedParams:
-`P3/Stage3InvSpecTcb3A`).
+`P3/Stage3InvSpecTcb3A`; SetHighVSpace: `P3/Stage3InvSpecTcbHighA`).
 
 Each arm: its decode succeeds (`TcbScopeA.soundOk`, so the invocation is done), the arm's `Out` gives the restart
 and the perform, and the arm's theorem gives the spec decode of the actual cap, label, message words and extra cap.
@@ -12,6 +12,12 @@ registers and buffer words), and `slot`'s spec name `sl` (the arms that name the
 Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
+import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsWA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbSpaceA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbBufDecA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbTimerA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -81,6 +87,9 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
   | setTls hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetTls_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hv hsp hperf cptr
+  | setTimer hCs h1 hslot hcov hcap hext hSC hlbl hlen hd hbd =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetTimer_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hd hbd hsp hperf cptr
   | setTlsSelf hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hself =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetTls_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hv hsp hperf cptr
@@ -95,6 +104,27 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbFpu_invSpecA hslot hcap hc hx B hlnI hlab (hlbl.trans (if_neg Bool.false_ne_true).symm) he hlen hoff
       hfcap hread (fun h => nomatch h) halign hroom hsp hperf cptr
+  | @writeRegs _ _ _ _ _ _ _ _ _ _ _ _ sbo hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS =>
+    obtain ⟨xc, σ1, hkc, -, hsp, hperf⟩ := hOut
+    exact J.tcbWriteRegs_invSpecA (sbo := sbo) hslot hcap hc B hlnI hlab hlbl hlen hf hn htail henough hself (testBit0_of_andA hres) hlen120 hBN hBS
+      hkc hsp hperf cptr
+  | copyRegs hCs h1 hslot hcov hcap hext hSC hlbl he hf harg hsc hself hres1 hres2 =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbCopyRegs_invSpecA hslot hcap hc hx B hlnI hlab hlbl he hf hsc (testBit0_of_andA hres1) (testBit1_of_andA hres2) hsp hperf cptr
+  | @writeRegsResume _ _ _ _ _ _ _ _ _ _ _ _ sbo _ _ hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS hsl hy hstop =>
+    obtain ⟨xc, σ1, hkc, -, hsp, hperf⟩ := hOut
+    exact J.tcbWriteRegs_invSpecA (sbo := sbo) hslot hcap hc B hlnI hlab hlbl hlen hf hn htail henough hself
+      (testBit0_of_neA hres) hlen120 hBN hBS hkc hsp hperf cptr
+  | copyRegsRestart hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl he hf harg hsc hself hres1 hres2 hsl hy hstop =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbCopyRegs_invSpecA hslot hcap hc hx B hlnI hlab hlbl he hf hsc (testBit0_of_andA hres1) (testBit1_of_neA hres2) hsp hperf cptr
+  | copyRegsSelf hCs h1 hslot hcov hcap hext hSC hlbl he hf harg hsc hself hres1 hres2 =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbCopyRegs_invSpecA hslot hcap hc hx B hlnI hlab hlbl he hf hsc (testBit0_of_andA hres1) (testBit1_of_andA hres2) hsp hperf cptr
+  | copyRegsSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hf harg hcovS hsc hself hsrcne hres1 hres2 =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbCopyRegs_invSpecA hslot hcap hc hx B hlnI hlab hlbl he hf hsc (testBit0_of_neA hres1)
+      (testBit1_of_andA hres2) hsp hperf cptr
   | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
     obtain ⟨xc, σ1, σ2, d, -, -, hsp, hinv, hcur, hrun⟩ := hOut
     exact J.tcbSetFlags_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hclear hset hsp hinv hcur hrun cptr
@@ -118,29 +148,70 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     exact J.tcbSuspend_invSpecA hslot hcap hc hlab hlbl hsp hperf cptr
   | setIpcBufZero hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hne hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetIpcBufZero_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hsp hperf cptr
+    exact J.tcbSetIpcBufZero_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setIpcBuf hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hbn hbal hsrcF hbits hag hAκ hκ hAsrc hκsrc
       hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetIpcBuf_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hbn hbal hsrcF hsl hab hAκ hκ hAsrc hκsrc
-      hsp hperf cptr
+      hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setTimeoutNull hCnt P hCl hCs h1 hslot hcov hcap hext hlbl he hnullh hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetTimeoutNull_invSpecA hslot hcap hc hx hlab hlbl he hnullh hsp hperf cptr
+    exact J.tcbSetTimeoutNull_invSpecA hslot hcap hc hx hlab hlbl he hnullh hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setTimeoutNonNull hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbSetTimeoutNonNull_invSpecA hslot hcap hc hx hlab hlbl he hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf
-      cptr
+    exact J.tcbSetTimeoutNonNull_invSpecA hslot hcap hc hx hlab hlbl he hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setSchedParamsNull hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
-      hle1 hle2 hsc hold hfh hne hAκ hκ hdec hrr =>
+      hle1 hle2 hsc hmin hfh hAκ hκ hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSspNull_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hfh hne hsp hperf cptr
+      hfh hsp hperf (.inl ⟨rfl, rfl⟩) cptr
   | setSchedParamsEp hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
-      hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+      hle1 hle2 hsc hmin hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSspEp_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hValid hne hsl hab hAκ hκ hAsrc hκsrc hsp hperf cptr
+      hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inl ⟨rfl, rfl⟩) cptr
+  | setHighVSpaceNull hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hn hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inl hn) hsl hab hAκ hκ hAsrc hκsrc hsp (.inl ⟨rfl, hperf⟩) cptr
+  | setHighVSpaceLive hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hcsrc hfind hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inr ⟨_, _, hcsrc, hfind⟩) hsl hab hAκ hκ hAsrc
+      hκsrc hsp (.inl ⟨rfl, hperf⟩) cptr
+  | readRegsSend hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegs_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsCall hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegs_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsSendSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegsSusp_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsCallSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegsSusp_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+
+  | setSpace hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hwfc hencc hvc hvk
+      hvdr hAκ hκ hAf hκf hAc hκc hAv hκv hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetSpace_invSpecA hslot hcap hc hx B hlnI hlab hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hvc hvk
+      hsl hab hAκ hκ hAf hκf hAc hκc hAv hκv hsp (.inl ⟨rfl, hperf⟩) cptr
+  | configureBufZero hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hcc hccap hwfc hencc hvc
+      hvk hvdr hAκ hκ hAc hκc hAv hκv hAb hκb hba hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbConfigure_invSpecA (bsp := fun _ => some (Fl4SpecA64.dataToVref (0#u64).bv, none)) hslot hcap hc hx B hlnI
+      hlab hlbl he0 he1 he2 hcd hvd hba hRoots hcc hccap hvc hvk (fun y _ => bufDecZeroA y) hsl hab hAκ hκ hAc hκc hAv hκv
+      hAb hκb hsp (.inl ⟨rfl, hperf⟩) cptr
+  | @configureBuf baddr ptr rights asid va bits size mp ep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hcc hccap hwfc hencc hvc hvk
+      hvdr hAκ hκ hAc hκc hAv hκv hAb hκb hba hbn hbal hsrcF hbits hag hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbConfigure_invSpecA (bsp := fun y2 => some (Fl4SpecA64.dataToVref baddr.bv,
+      some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), y2))) hslot hcap hc hx B hlnI
+      hlab hlbl he0 he1 he2 hcd hvd hba hRoots hcc hccap hvc hvk
+      (fun y hy => by
+        rw [hsrcF] at hy
+        exact bufDecNzA y (CapEqA.eq_abs hy.2 (fun _ _ _ h => by cases h)) hbn hbal)
+      hsl hab hAκ hκ hAc hκc hAv hκv hAb hκb hsp (.inl ⟨rfl, hperf⟩) cptr
 end
 
 end

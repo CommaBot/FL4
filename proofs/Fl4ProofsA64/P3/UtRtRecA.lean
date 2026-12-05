@@ -24,6 +24,7 @@ import Fl4ProofsA64.P3.UtApSys2A
 import Fl4ProofsA64.P3.UtAsmAllA
 import Fl4ProofsA64.P3.UtFullJ5A
 import Fl4ProofsA64.P3.UtRtDomA
+import Fl4ProofsA64.P3.UtKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -106,7 +107,8 @@ theorem utRt_recNoResetA
     -- record edit #5
     (nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat → σ2.interruptIrqNode i = irqNodeOfA (L.ksb s2) i)
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k) :
-    UtInvVcA t (specPtr aligned) us.val slots r.2 ∧ ∃ Ac', JStage3A st AR (utRecZA Z slot nt us aligned dest off win) H' (OS ∪ NewSl false nt us aligned win)
+    UtInvVcA t (specPtr aligned) us.val slots r.2 ∧ UtKeepA σ2 (utInvStA t (specPtr aligned) us.val slots r.2) ∧
+    ∃ Ac', JStage3A st AR (utRecZA Z slot nt us aligned dest off win) H' (OS ∪ NewSl false nt us aligned win)
       (utUserA H' U) Ac' Pp (Tb ∪ UtSchedNewA nt us aligned win.val) Lv ia ie
       (N ∪ UtOfTyA 3 nt us aligned win.val) (Ep ∪ UtOfTyA 2 nt us aligned win.val)
       (Rp ∪ UtOfTyA 6 nt us aligned win.val) Bf
@@ -172,7 +174,7 @@ theorem utRt_recNoResetA
   have vcS := utRt_vcSnapA J2 hx hc W h1 h2 hn hus w VW htt KI.spec
   obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
   rw [← eτ] at vcS
-  exact ⟨vmem, utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
+  exact ⟨vmem, UtKeepA.vcInit (UtKeepA.ofNew KI.spec (utRtBody_lastA hr')) _, utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5 Hτ R6 vcS
     (utRt_domA J2 hx hc (by omega) h2 w ((utRtBody_globA hr').domk.trans Hτ.domk))
     (utRt_ipiA J2 hx hc (by omega) h2 w)
     (bufVs_subA J.bufVs KS.ksb hVs)⟩

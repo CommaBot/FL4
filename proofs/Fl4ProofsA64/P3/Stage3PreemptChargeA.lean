@@ -439,7 +439,7 @@ theorem JStage3A.chargeUnschedPreA
       (by rw [he]; try exact Set.mem_singleton _)
   have SH : ChargeShapeA σ τ := by
     subst eτ
-    exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, by rw [hcur]⟩, Or.inl ⟨rfl, rfl, rfl⟩, rdy, ⟨rfl, rfl, rfl, rfl⟩⟩
+    exact ⟨rfl, rfl, rfl, rfl, ⟨y, n, by rw [hcur]⟩, Or.inl ⟨rfl, rfl, rfl⟩, rdy, DomKeepA.ofKey rfl⟩
   have hc0 : τ.consumedTime = 0 := by rw [eτ]
   refine ⟨τ, he, J.of_chargeStepA (Q' := Z.Q) (R' := Z.R) Y Fr FR KS SH sysl symL bxi hc0, hc0, ?_, ?_, ?_, ?_⟩ <;>
     rw [eτ] <;> rfl
@@ -471,7 +471,7 @@ theorem JStage3A.clearConsumedRecA
   have KS : ScChargeKeepA σ τ := ⟨fun q z j hz => ⟨z, hz, rfl, rfl, rfl, rfl, fun _ h => h⟩, fun q y h => h⟩
   have SH : ChargeShapeA σ τ := ⟨rfl, rfl, rfl, rfl,
     ⟨x, k, by rw [J.sr.toSchedSRN.currentScA, updKSc_selfA hk]⟩, Or.inl ⟨rfl, rfl, rfl⟩, fun g => g,
-    ⟨rfl, rfl, rfl, rfl⟩⟩
+    DomKeepA.ofKey rfl⟩
   -- A64 P1's invariants across the node word
   have nd := J.sq.nodes _ J.sq.cur
   have d40 : layout.node.CONSUMED.val < 4288 := by simp [layout.node.CONSUMED]

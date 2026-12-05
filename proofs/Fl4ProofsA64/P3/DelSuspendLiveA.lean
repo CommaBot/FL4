@@ -58,6 +58,63 @@ theorem fl4CancelRun_detA
     subst e
     exact ⟨h, rfl⟩
 
+/-- **`fl4CancelRun t` changes no TCB other than `t`'s** (tcbregr). -/
+theorem fl4CancelRun_blkOthA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {σ1 : Fl4SpecA64.State Unit}
+    (hcan : ((), σ1) ∈ (fl4CancelRun (Z := Unit) (specPtr t) σ).1) : BlkOthA (specPtr t) σ σ1 := by
+  obtain ⟨xt, hkt, -, hrv⟩ := J.j.2.1.tcb t ht
+  by_cases hr0 : L.mem s (runVcpuA t) = 0#u64
+  · have h := fl4CancelRun_noneA hkt (by rw [hrv, hr0]; unfold optRefA; simp)
+    rw [h] at hcan
+    have e : σ1 = σ := congrArg Prod.snd (show ((), σ1) = ((), σ) from hcan)
+    subst e
+    exact PreO.refl σ1
+  · have hvcV : L.mem s (runVcpuA t) ∈ Z.V := (J.vcRun.run t ht).resolve_left hr0
+    obtain ⟨xv, hkv, -, -⟩ := J.j.2.1.obj _ hvcV
+    have h := fl4CancelRun_someA hkt hkv (by rw [hrv]; unfold optRefA; simp [hr0])
+    rw [h] at hcan
+    have e := congrArg Prod.snd (show ((), σ1) = ((), _) from hcan)
+    subst e
+    have hne' : ∀ p, σ.kheap p = some (.archObj (.vcpu xv)) → specPtr t ≠ p := fun p hp c => by
+      rw [c, hp] at hkt; cases hkt
+    have hne := hne' _ hkv
+    refine PreO.trans (BlkOthA.updA (t := specPtr t)
+      (o := .archObj (.vcpu { xv with vcpuExt := { xv.vcpuExt with runCaller := none } })) hkv
+      (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)) ?_
+    exact BlkOthA.updA (t := specPtr t)
+      (o := .tcb { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } })
+      (by simp only [Function.update_of_ne hne]; exact hkt)
+      (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h)
+
+/-- **`fl4CancelRun t` keeps the queues and the scheduler action** (tcbregr). -/
+theorem fl4CancelRun_sameQ
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {σ1 : Fl4SpecA64.State Unit}
+    (hcan : ((), σ1) ∈ (fl4CancelRun (Z := Unit) (specPtr t) σ).1) :
+    σ1.readyQueues = σ.readyQueues ∧ σ1.releaseQueue = σ.releaseQueue ∧ σ1.schedulerAction = σ.schedulerAction ∧
+      ∀ p b sz, σ.kheap p = some (.archObj (.dataPage b sz)) → σ1.kheap p = some (.archObj (.dataPage b sz)) := by
+  obtain ⟨xt, hkt, -, hrv⟩ := J.j.2.1.tcb t ht
+  by_cases hr0 : L.mem s (runVcpuA t) = 0#u64
+  · have h := fl4CancelRun_noneA hkt (by rw [hrv, hr0]; unfold optRefA; simp)
+    rw [h] at hcan
+    have e : σ1 = σ := congrArg Prod.snd (show ((), σ1) = ((), σ) from hcan)
+    subst e
+    exact ⟨rfl, rfl, rfl, fun _ _ _ h => h⟩
+  · have hvcV : L.mem s (runVcpuA t) ∈ Z.V := (J.vcRun.run t ht).resolve_left hr0
+    obtain ⟨xv, hkv, -, -⟩ := J.j.2.1.obj _ hvcV
+    have h := fl4CancelRun_someA hkt hkv (by rw [hrv]; unfold optRefA; simp [hr0])
+    rw [h] at hcan
+    have e := congrArg Prod.snd (show ((), σ1) = ((), _) from hcan)
+    subst e
+    have hne' : ∀ p, σ.kheap p = some (.archObj (.vcpu xv)) → ∀ q b sz, σ.kheap q = some (.archObj (.dataPage b sz)) →
+        q ≠ p := fun p hp q b sz hq c => by rw [c, hp] at hq; cases hq
+    refine ⟨rfl, rfl, rfl, fun q b sz hq => ?_⟩
+    have n1 : q ≠ specPtr t := fun c => by rw [c, hkt] at hq; cases hq
+    have n2 := hne' _ hkv q b sz hq
+    simp only [updKSc_kheap, Function.update_of_ne n1, Function.update_of_ne n2]
+    exact hq
+
 set_option maxHeartbeats 1600000 in
 /-- **`sched.suspend` at the record, live VCPU run allowed** (module docstring). -/
 theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
@@ -83,7 +140,8 @@ theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA s
         out.1 out.2 σ' m ∧
       SchedValidA σ' ∧
       (∀ R7 : Set U64 → JSlotA S, J7 = J7LA st R7 → (∀ y, IsSlotA Z.th y → y ∈ OS) →
-        Std6A st Z H OS Bf s σ → Std6A st Z H OS Bf out.1 σ') ⦄ := by
+        Std6A st Z H OS Bf s σ → Std6A st Z H OS Bf out.1 σ') ∧
+      BlkOthA (specPtr t) σ σ' ⦄ := by
   have hcr := vcpu_cancel_run_stage3TA (ar := ar) (Clock := fun _ _ => True) J hSV R6 trivial ht
   unfold sched.suspend
   refine WP.spec_bind hcr ?_
@@ -96,12 +154,12 @@ theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA s
   unfold sched.suspend at key
   rw [cancel_run_quietA s1 a t hrw1, bind_ok] at key
   refine WP.spec_mono key ?_
-  rintro ⟨s', a'⟩ ⟨ea, σ', stk', Q, Rl, sp, w, F, osk, hy, J'⟩
+  rintro ⟨s', a'⟩ ⟨ea, σ', stk', Q, Rl, sp, w, F, osk, hy, J', KB'⟩
   have hq1 : fl4CancelRun (Z := Unit) (specPtr t) σ1 = ({((), σ1)}, False) := by
     obtain ⟨x', hx', -, hrv⟩ := J1.j.2.1.tcb t ht
     exact fl4CancelRun_quietA hx' (by rw [hrv, hrw1]; unfold optRefA; simp)
   rw [nd_bind_oneSc hq1] at sp
-  refine ⟨ea, s1, σ1, σ', stk', Q, Rl, ?_, hcan, w1, w, F, OSKeep.transA osk1 osk, hy, J', ?_, ?_⟩
+  refine ⟨ea, s1, σ1, σ', stk', Q, Rl, ?_, hcan, w1, w, F, OSKeep.transA osk1 osk, hy, J', ?_, ?_, PreO.trans (fl4CancelRun_blkOthA J ht hcan) KB'⟩
   · rw [nd_bind_oneSc hdet]
     exact sp
   · exact suspend_schedValid (specPtr t) σ1 hSV1 ((), σ') (by rw [sp]; rfl)

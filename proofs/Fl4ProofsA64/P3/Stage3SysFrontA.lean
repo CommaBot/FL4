@@ -287,7 +287,7 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
     rw [hq, e]
   rw [hset, bind_ok]
   have budget := JSyscallA.budgetOkSysA I2.J I2.hvp I2.P I2.hClock I2.hnd I2.C I2.hC I2.hNow I2.hAr I2.hmb
-    (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge Q1 R1 _ pc I2.J s1 a1 σ1 e J1 En V CI R Act Cl suf)
+    (fun s1 a1 σ1 hu e J1 En V CI R Act Cl suf => hCharge Q1 R1 _ pc I2.J s1 a1 σ1 hu e J1 En V CI R Act Cl suf)
   obtain ⟨⟨b, sb, ab⟩, eb, τ, e1, Jq, tr⟩ := spec_existsA budget
   rw [eb, bind_ok]
   simp only [uncurry_apply_pair]
