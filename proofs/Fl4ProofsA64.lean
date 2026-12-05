@@ -1684,6 +1684,10 @@ import Fl4ProofsA64.P3.Stage3ArmFrMapA
 import Fl4ProofsA64.P3.Stage3MapExtA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 import Fl4ProofsA64.P3.Stage3ArmFrMapHiA
+import Fl4ProofsA64.P3.Stage3MapS2UnmA
+import Fl4ProofsA64.P3.Stage3ArmFrMapS2A
+import Fl4ProofsA64.P3.Stage3T3ArmS2A
+import Fl4ProofsA64.P3.Stage3PinVsS2A
 import Fl4ProofsA64.P3.Stage3ArmPtUnmUA
 import Fl4ProofsA64.P3.Stage3ArmPtUnmMA
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
@@ -1755,6 +1759,10 @@ import Fl4ProofsA64.P1.S1aStepPool
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3T3ArmsA
 import Fl4ProofsA64.P3.Stage3T3ArmHiA
+import Fl4ProofsA64.P3.Stage3ArmPtMapHiA
+import Fl4ProofsA64.P3.Stage3T3ArmPtHiA
+import Fl4ProofsA64.P3.Stage3ArmPtMapS2A
+import Fl4ProofsA64.P3.Stage3T3ArmPtS2A
 import Fl4ProofsA64.P3.Stage3T3DecEqA
 import Fl4ProofsA64.P3.Stage3T3ArmCoreA
 import Fl4ProofsA64.P3.Stage3T3ArmsCnA
