@@ -192,7 +192,7 @@ private theorem signalTailA (K : IrqArchA ar AR0 MR)
     ∃ a1 a2 σ2, ar.mask_irq a irq true = ok a1 ∧ ar.ack_irq a1 irq = ok a2 ∧
       ((), σ2) ∈ ((archMaskIrqSignal (Z := Unit) (BitVec.ofNat 13 irq.val) >>= fun _ =>
         doMachineOp (ackInterrupt (BitVec.ofNat 13 irq.val))) σ).1 ∧
-      (SwA σ → SwA σ2) ∧ (BodyExitA σ → BodyExitA σ2) ∧
+      (SwA σ → SwA σ2) ∧ (BodyExitA σ → BodyExitA σ2) ∧ σ2.curSc = σ.curSc ∧
       JStage3A st (withMRA AR0 MR σ2.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s a2 σ2 m := by
   have har : withMRA AR0 MR σ.machineState a Z.hw := J.j.1.ar
@@ -203,13 +203,13 @@ private theorem signalTailA (K : IrqArchA ar AR0 MR)
     subst this
     have J1 := J.irqMsA σ.machineState rfl p1 p2
     obtain ⟨a2, e2, J2⟩ := ackRecA (σ := σ) K J1 irq
-    refine ⟨a1', a2, σ, e1, e2, ?_, id, id, J2⟩
+    refine ⟨a1', a2, σ, e1, e2, ?_, id, id, rfl, J2⟩
     refine mem_bind_ndD (x := ((), σ)) ?_ (ackSpecA _ σ)
     unfold archMaskIrqSignal
     simp only [v3, not_true_eq_false]
     exact rfl
   · obtain ⟨a1, a2, ms, e1, e2, hstep, ht, J2⟩ := maskAckRecA K J irq (by omega)
-    refine ⟨a1, a2, { σ with machineState := ms }, e1, e2, ?_, id, bodyMsA ht, J2⟩
+    refine ⟨a1, a2, { σ with machineState := ms }, e1, e2, ?_, id, bodyMsA ht, rfl, J2⟩
     refine mem_bind_ndD (x := ((), { σ with machineState := ms })) ?_ (ackSpecA _ _)
     unfold archMaskIrqSignal
     simp only [v3, not_false_eq_true]
@@ -231,7 +231,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
       ((), σ') ∈ (handleInterrupt (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
       JStage3QA st ar (withMRA AR0 MR σ'.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
         fl4A64Platform.numNodes hPl.ipa m r.1 r.2 σ' ∧
-      (SwA σ → SwA σ') ∧ (BodyExitA σ → BodyExitA σ') ⦄ := by
+      (SwA σ → SwA σ') ∧ (BodyExitA σ → BodyExitA σ') ∧ σ'.curSc = σ.curSc ⦄ := by
   have hcore : m.curCore < fl4A64Platform.numNodes := by
     rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
   have hc0 : 0#u64 ∈ Z.Cs := by
@@ -256,7 +256,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
     obtain ⟨a1, a2, ms, e1, e2, hstep, ht, J2⟩ := maskAckRecA K J irq Ln.num
     rw [e1, bind_ok, e2, bind_ok] at run
     obtain rfl := ok_inj_ff run
-    refine ⟨{ σ with machineState := ms }, ?_, J2.toQA, id, bodyMsA ht⟩
+    refine ⟨{ σ with machineState := ms }, ?_, J2.toQA, id, bodyMsA ht, rfl⟩
     unfold handleInterrupt
     split
     · exact irqMachine_memA _ σ (mem_bind_ndD (x := ((), ms)) hstep rfl)
@@ -321,11 +321,11 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
         ∃ σ', ((), σ') ∈ (handleInterrupt (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
           JStage3QA st ar (withMRA AR0 MR σ'.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
             fl4A64Platform.numNodes hPl.ipa m r0.1 r0.2 σ' ∧
-          (SwA σ → SwA σ') ∧ (BodyExitA σ → BodyExitA σ') := fun nc run => by
-      obtain ⟨a1, a2, σ2, e1, e2, mem, sw, bd, J2⟩ := signalTailA K J irq hi
+          (SwA σ → SwA σ') ∧ (BodyExitA σ → BodyExitA σ') ∧ σ'.curSc = σ.curSc := fun nc run => by
+      obtain ⟨a1, a2, σ2, e1, e2, mem, sw, bd, cs, J2⟩ := signalTailA K J irq hi
       simp only [e1, bind_ok, bind_tc_ok, uncurry_apply_pair, e2] at run
       obtain rfl := ok_inj_ff run
-      refine ⟨σ2, pre σ σ2 ?_ mem, J2.toQA, sw, bd⟩
+      refine ⟨σ2, pre σ σ2 ?_ mem, J2.toQA, sw, bd, cs⟩
       unfold NonDet.when
       rw [if_neg nc]
       exact rfl
@@ -393,7 +393,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
         have e0 : r0 = (s1, b2) := (ok_inj_ff run).symm
         subst e0
         obtain ⟨Q, Rl, To, Co, J1⟩ := k P1.1 P1.2.1 P1.2.2
-        obtain ⟨a2, a3, σ2, e1, e2, mem, sw, bd, J2⟩ := signalTailA K J1 irq hi
+        obtain ⟨a2, a3, σ2, e1, e2, mem, sw, bd, cs, J2⟩ := signalTailA K J1 irq hi
         have ea2 : a2 = b1 := by rw [eb1.1] at e1; exact (ok_inj_ff e1).symm
         subst ea2
         have ea3 : a3 = b2 := by rw [eb2.1] at e2; exact (ok_inj_ff e2).symm
@@ -402,7 +402,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
         have m1 : ((), σ1) ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ).1 := by
           rw [hs]; exact Set.mem_singleton _
         refine ⟨σ2, pre σ1 σ2 ?_ mem, ⟨Q, Rl, To, Co, J2⟩, fun h => sw (sendSignal_swa _ _ σ ⟨h, hQ⟩ _ m1),
-          fun B => bd ?_⟩
+          fun B => bd ?_, cs.trans (sendSignal_bkA (specPtr p) badge.bv σ _ m1).csc⟩
         · unfold NonDet.when
           rw [if_pos ⟨by rw [eac]; rfl, send.2 rfl⟩, eac]
           exact m1
@@ -441,7 +441,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
     have : a' = b2 := by rw [eb2.1] at ea'; exact (ok_inj_ff ea').symm
     subst this
     rw [← es3] at J2
-    refine ⟨{ σ with reprogramTimer := true }, ?_, J2.toQA, id, BodyExitA.repr⟩
+    refine ⟨{ σ with reprogramTimer := true }, ?_, J2.toQA, id, BodyExitA.repr, rfl⟩
     unfold handleInterrupt
     split
     · rename_i g
@@ -462,12 +462,12 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.handleInterruptA (hA : P0.ArchTotal ar) 
       ∃ σ', ((), σ') ∈ (handleInterrupt (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 ∧
         JStage3QA st ar (withMRA AR0 MR σ'.machineState) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
           fl4A64Platform.numNodes hPl.ipa m r0.1 r0.2 σ' ∧
-        (SwA σ → SwA σ') ∧ (BodyExitA σ → BodyExitA σ') := fun es ea => by
+        (SwA σ → SwA σ') ∧ (BodyExitA σ → BodyExitA σ') ∧ σ'.curSc = σ.curSc := fun es ea => by
     obtain ⟨a', ea', J2⟩ := ackRecA K J irq
     have : a' = r0.2 := by rw [ea] at ea'; exact (ok_inj_ff ea').symm
     subst this
     rw [es]
-    refine ⟨σ, ?_, J2.toQA, id, id⟩
+    refine ⟨σ, ?_, J2.toQA, id, id, rfl⟩
     obtain ⟨nv, np⟩ := Ln.reserved hi w1 w2
     have res : ((), σ) ∈ (handleReservedIrq (Z := Unit) (BitVec.ofNat 13 irq.val) σ).1 := by
       unfold handleReservedIrq NonDet.when
@@ -533,7 +533,7 @@ theorem interrupt_serviceA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : IrqAr
   have Ln := line b s' a' τ eb sp
   obtain ⟨Q, Rl, To, Co, J⟩ := R
   refine WP.spec_mono (J.handleInterruptA hA hPl K hCs h1 hMax hmb hmax htu irq Ln) ?_
-  rintro r ⟨σ', mem, ⟨Q', Rl', To', Co', J'⟩, -, -⟩
+  rintro r ⟨σ', mem, ⟨Q', Rl', To', Co', J'⟩, -, -, -⟩
   exact ⟨σ', mem, Q', Rl', To', Co', J'⟩
 
 end
