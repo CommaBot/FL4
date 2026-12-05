@@ -13,6 +13,7 @@ Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
 import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbSpaceA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbBufDecA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbTimerA
@@ -154,6 +155,19 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inr ⟨_, _, hcsrc, hfind⟩) hsl hab hAκ hκ hAsrc
       hκsrc hsp (.inl ⟨rfl, hperf⟩) cptr
+  | readRegsSend hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegs_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsCall hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegs_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsSendSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegsSusp_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsCallSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegsSusp_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+
   | setSpace hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hwfc hencc hvc hvk
       hvdr hAκ hκ hAf hκf hAc hκc hAv hκv hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut

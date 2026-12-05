@@ -325,6 +325,7 @@ theorem TailSA.sstepA {σ σ' : State Unit} (h : TailSA σ σ') : SStepA σ σ' 
 
 theorem TailSA.blkOthA {σ σ' : State Unit} (t : ObjRef) (h : TailSA σ σ') : BlkOthA t σ σ' :=
   ⟨fun _ x _ e => ⟨x, h.obj _ _ e (fun _ _ c => by cases c), rfl⟩,
+    fun _ x _ e => h.obj _ _ e (fun _ _ c => by cases c),
     fun _ y _ _ e m => ⟨y, h.obj _ _ e (fun _ _ c => by cases c), m⟩,
     fun _ y q _ _ e w m => ⟨y, q, h.obj _ _ e (fun _ _ c => by cases c), w, m⟩⟩
 

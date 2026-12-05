@@ -2387,3 +2387,11 @@ import Fl4ProofsA64.P3.A64ArchSwH
 import Fl4ProofsA64.P3.Stage3KEntryIrqBodyA
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
 import Fl4ProofsA64.P3.A64WitIrqA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
+import Fl4ProofsA64.P3.TcbInvokeReadCallFineA
+import Fl4ProofsA64.P3.Stage3TcbReadCallSpecA
+import Fl4ProofsA64.P3.Stage3TcbReadCallA
+import Fl4ProofsA64.P3.Stage3SuspOffQA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsSuspA
+import Fl4ProofsA64.P3.Stage3TcbReadCallSuspA
