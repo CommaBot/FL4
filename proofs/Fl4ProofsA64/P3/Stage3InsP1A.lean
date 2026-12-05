@@ -39,7 +39,7 @@ theorem cdt.insert.p1A (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
     (hH : HeapOK H) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
     {x y : U64} {nc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
-    (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs) (hyE : y ∉ EptS H.tcbs)
+    (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc)) (hyE : y ∉ EptS H.tcbs)
     (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
     (C : InsC nc (capA st s x)) (hE : ApE nc (capA st s x))
     (hdv : objects.derive_cap st s x (capA st s x) = ok (.Ok nc)) :
@@ -53,7 +53,7 @@ theorem cdt.insert.p1A (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
       XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ⦄ := by
     unfold cdt.insert
     rw [capA_eq, bind_ok]
-    refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.sysLV hH hO hb B Y V hx hy hxy hyc rfl hy0 hyB hcd hw hnc C hyE)
+    refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.sysLVB hH hO hb B Y V hx hy hxy hyc rfl hy0 hyB hcd hw hnc C hyE)
       (cdt.insert_with_cap.lrF hO.inOS (LR.self s) hx hy hxy hyc rfl C.nn hw nn)) ?_
     rintro s2 ⟨⟨hS, hY, -⟩, w, -, ed, -, -, ek, es⟩
     have w' : WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) := w.mono fun b hc => by
@@ -114,7 +114,7 @@ set_option maxHeartbeats 8000000 in
 theorem JStage3A.insertP1A (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     {x y : U64} {nc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
-    (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs) (hyE : y ∉ EptS H.tcbs)
+    (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc)) (hyE : y ∉ EptS H.tcbs)
     (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
     (C : InsC nc (capA st s x)) (hE : ApE nc (capA st s x))
     (hdv : objects.derive_cap st s x (capA st s x) = ok (.Ok nc)) (G' : MdbGhostA) :
