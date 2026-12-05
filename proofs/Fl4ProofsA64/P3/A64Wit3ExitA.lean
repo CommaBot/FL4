@@ -113,7 +113,11 @@ theorem VcpuExitInA.ofWit (O : Wit2.OpaqueWA)
     (Ew : KEntryFaultInA st Wit2.AR1 (fun _ _ => True) (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       Wit2.ar1_plat.ipa m Wit2.WClock s a σ)
     (ctAct : ∀ x, σ.kheap σ.curThread = some (.tcb x) → ActivateStateOKA x.tcbState)
-    (hScPost : ∀ (s2 : S) (a2 : Wit2.WA) (hw2 : HwRootA) (σ2 : State Unit),
+    (hScPost : ∀ (sp : S) (ap : Wit2.WA) (ct stop w1 w2 w3 : U64) (s2 : S) (a2 : Wit2.WA) (hw2 : HwRootA)
+      (σ1 σa σ2 : State Unit) (ss : RunStop),
+      vcpu.complete_run st Wit2.AR1 sp ap ct stop w1 w2 w3 = ok (s2, a2) →
+      updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) →
+      fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ2)}, False) → DrA σ1 σ2 →
       JStage3A st (fun _ _ => True) { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
         fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st Wit2.AR1 Wit2.ar1_plat.ipa)) s2 a2 σ2 m →
       ScStateRelA st Z.C m s2 σ2 ∧

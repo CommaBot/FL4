@@ -6,14 +6,14 @@ At `witSA` (the root task running, no VCPU anywhere) the spec body `fl4HandleVcp
 outcome:
 
 * `witTs`: the time stamp (`wit_ts`: `updateTimeStamp witSA = witTs`; heap, current thread and SC unchanged, consumed `0`);
-* `WitLike σ`: a state that agrees with `witTs` on those (`witTs` itself, `witTm irq` = after the VPPI's IRQ mask); on it
+* `WitLike σ`: a state that agrees with `witTs` on those (`witTs` itself, `witMk irq` = after the VPPI's IRQ mask); on it
   `complete_run` is the identity (no run VCPU), the head refill is sufficient (`sl ≥ MIN_BUDGET`), `checkBudget = true`
   and no thread runs a guest (`WitLike.completeRun`, `.getScSuff`, `.checkBudget`, `.noVm`);
-* `wit_exitOp` / `wit_vppiOp`: each body has one outcome (`witTs` / `witTm`); `wit_exit_noVm` / `wit_vppi_noVm`: no
+* `wit_exitOp` / `wit_vppiOp`: each body has one outcome (`witTs` / `witMk`); `wit_exit_noVm` / `wit_vppi_noVm`: no
   thread of it runs a guest (`hNat`'s input, via `hNat_of_noVmA`);
-* `wit_scPostG` / `wit_scPostGv`: **the guarded `hScPost`** at the reached state: with the antecedents
-  `updateTimeStamp σ = σ1` and `fl4CompleteRun … = σ2` (the run; for a VPPI at the masked state), `ScStateRelA`, an
-  active current SC, `min_budget` and a sufficient head refill hold.
+* `wit_scPostD`: **the run-guarded `hScPost`** at the reached state: from `updateTimeStamp witSA = σ1` and `DrA σ1 σ2` (which
+  pins `curSc`, `consumedTime` and the SC objects to `witTs`), `ScStateRelA`, an active current SC, `min_budget` and a
+  sufficient head refill hold at `σ2`.
 
 Named premises: [P] `OpaqueWA`, the witness parameters. New module.
 -/
@@ -127,28 +127,18 @@ theorem wit_exit_noVm (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv
   subst e
   exact witTs_like.noVm
 
-/-- **The conclusion of the guarded `hScPost` at a state like the time-stamp state.** -/
-theorem WitLike.scPost {S : Type} {st : machine.Store S} [L : LawfulStore st] (h : WitLike mt sl uw σ)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
-    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-    {m : McState} {s2 : S} {a2 : Wit2.WA} {hw2 : HwRootA}
-    (J2 : JStage3A st (fun _ _ => True) { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-      fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st Wit2.AR1 Wit2.ar1_plat.ipa)) s2 a2 σ m) :
-    ScStateRelA st Z.C m s2 σ ∧
-    (∃ xsc nsc, σ.kheap σ.curSc = some (.schedContext xsc nsc) ∧ scActive xsc = true) ∧
-    sporadic.min_budget Wit2.AR1 a2 ⦃ mb => mb.bv = MIN_BUDGET ⦄ ∧
-    getScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(true, σ)}, False) :=
-  ⟨J2.sr.scr, ⟨rootScA wNow sl, 0, by rw [h.2.1, witTs_curSc]; exact h.sc, by simp [rootScA, scActive, activeSc]⟩,
-    Wit2.ar1_minBudget _, h.getScSuff hsl⟩
+/-- **The root SC's head refill is sufficient.** -/
+theorem rootSc_suff (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
+    refillSufficient 0 (refillHd (rootScA wNow sl)) = true := by
+  simp [Fl4SpecA64.refillSufficient, Fl4SpecA64.refillCapacity, Fl4SpecA64.refillHd, rootScA, hsl, Fl4SpecA64.the]
 
-/-- **The guarded `hScPost` at the witness, `runExit`** (module docstring), for every store satisfying the record. -/
-theorem wit_scPostG {S : Type} {st : machine.Store S} [L : LawfulStore st] (O : Wit2.OpaqueWA)
+/-- **The guarded `hScPost` at the witness** (`VcpuExitInA.hScPost`, both exits): from the time stamp at `witSA` and
+`DrA σ1 σ2` (which pins `curSc`, `consumedTime` and the SC objects to the time-stamp state). -/
+theorem wit_scPostD {S : Type} {st : machine.Store S} [L : LawfulStore st] (O : Wit2.OpaqueWA)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-    {m : McState} {stopSpec : RunStop} {w1 w2 w3 : Fl4SpecA64.Word} {s2 : S} {a2 : Wit2.WA} {hw2 : HwRootA}
-    {σ1 σ2 : State Unit}
-    (hts : updateTimeStamp (Z := Unit) (witSA wNow mt sl uw) = ({((), σ1)}, False))
-    (hcr : fl4CompleteRun (Z := Unit) σ1.curThread stopSpec w1 w2 w3 σ1 = ({((), σ2)}, False))
+    {m : McState} {s2 : S} {a2 : Wit2.WA} {hw2 : HwRootA} {σ1 σ2 : State Unit}
+    (hts : updateTimeStamp (Z := Unit) (witSA wNow mt sl uw) = ({((), σ1)}, False)) (K : DrA σ1 σ2)
     (J2 : JStage3A st (fun _ _ => True) { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st Wit2.AR1 Wit2.ar1_plat.ipa)) s2 a2 σ2 m) :
     ScStateRelA st Z.C m s2 σ2 ∧
@@ -158,21 +148,25 @@ theorem wit_scPostG {S : Type} {st : machine.Store S} [L : LawfulStore st] (O : 
   have e1 : σ1 = witTs mt sl uw :=
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hts.symm.trans (wit_ts O))))).2
   subst e1
-  have e2 : σ2 = witTs mt sl uw :=
-    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1
-      (congrArg Prod.fst (hcr.symm.trans (witTs_like.completeRun _ _ _ _))))).2
-  subst e2
-  exact witTs_like.scPost hsl J2
+  have hcs : σ2.curSc = specPtr (bwv SCb) := K.csc
+  obtain ⟨y, k, hk⟩ := J2.sinv.curSc
+  have hk1 := K.sc _ y k hk
+  rw [hcs] at hk hk1
+  rw [witTs_sc] at hk1
+  obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hk1)
+  refine ⟨J2.sr.scr, ⟨_, _, by rw [hcs]; exact hk, by simp [rootScA, scActive, activeSc]⟩,
+    Wit2.ar1_minBudget _, ?_⟩
+  rw [hcs, K.cons, witTs_consumed, getScRefillSufficient_eqA hk (by simp [rootScA]) 0, rootSc_suff hsl]
 
 /-! ## `runVppi` -/
 
 /-- **The state after the VPPI's IRQ mask** (the time-stamp state with `irq` masked). -/
-abbrev witTm (mt sl : U64) (uw : U64 → U64) (irq : Fl4SpecA64.Word) : State Unit :=
+abbrev witMk (mt sl : U64) (uw : U64 → U64) (irq : Fl4SpecA64.Word) : State Unit :=
   { witTs mt sl uw with machineState :=
     { (witTs mt sl uw).machineState with
       irqMasks := Function.update (witTs mt sl uw).machineState.irqMasks (ucast irqLen irq) true } }
 
-theorem witTm_like (irq : Fl4SpecA64.Word) : WitLike mt sl uw (witTm mt sl uw irq) :=
+theorem witMk_like (irq : Fl4SpecA64.Word) : WitLike mt sl uw (witMk mt sl uw irq) :=
   ⟨rfl, rfl, rfl, witTs_consumed⟩
 
 theorem witVppi_when_eq (ct : ObjRef) (irq : Word) (σ1 : State Unit) :
@@ -200,7 +194,7 @@ theorem witVppi_when_eq (ct : ObjRef) (irq : Word) (σ1 : State Unit) :
 /-- **The `runVppi` body at the witness has one outcome: the masked time-stamp state.** -/
 theorem wit_vppiOp (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (irq : Fl4SpecA64.Word) :
     fl4HandleVcpuRunExit (Z := Unit) ⟨.vppi, irq, 0, 0⟩ (witSA wNow mt sl uw) =
-      ({((), witTm mt sl uw irq)}, False) := by
+      ({((), witMk mt sl uw irq)}, False) := by
   have hsp_vp : (do let vcOpt ← getRunVcpu (Z := Unit) (witTs mt sl uw).curThread
                     match vcOpt with
                     | some vc => NonDet.when (irq = 27) do
@@ -216,7 +210,7 @@ theorem wit_vppiOp (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (
     rw [NonDet.when, if_pos rfl]
     exact (witVppi_when_eq (witTs mt sl uw).curThread irq (witTs mt sl uw)).trans
       (by rw [nd_bind_oneSc hsp_vp, maskInterrupt_stateA]))]
-  rw [nd_bind_oneSc ((witTm_like irq).completeRun _ _ _ _), nd_bind_oneSc ((witTm_like irq).checkBudget O hsl)]
+  rw [nd_bind_oneSc ((witMk_like irq).completeRun _ _ _ _), nd_bind_oneSc ((witMk_like irq).checkBudget O hsl)]
   rfl
 
 /-- **No thread of the `runVppi` body's outcome runs a guest.** -/
@@ -224,33 +218,9 @@ theorem wit_vppi_noVm (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv
     (op : ((), τ) ∈ (kOpA (kRunVppiE irq) (witSA wNow mt sl uw)).1) : NoVmA τ := by
   have op' : ((), τ) ∈ (fl4HandleVcpuRunExit (Z := Unit) ⟨.vppi, irq.bv, 0, 0⟩ (witSA wNow mt sl uw)).1 := op
   rw [wit_vppiOp O hsl] at op'
-  have e : τ = witTm mt sl uw irq.bv := (Prod.mk.inj (Set.mem_singleton_iff.1 op')).2
+  have e : τ = witMk mt sl uw irq.bv := (Prod.mk.inj (Set.mem_singleton_iff.1 op')).2
   subst e
-  exact (witTm_like _).noVm
-
-/-- **The guarded `hScPost` at the witness, `runVppi`**: the second antecedent is `complete_run` at the masked state. -/
-theorem wit_scPostGv {S : Type} {st : machine.Store S} [L : LawfulStore st] (O : Wit2.OpaqueWA)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
-    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-    {m : McState} {irq : Fl4SpecA64.Word} {s2 : S} {a2 : Wit2.WA} {hw2 : HwRootA} {σ1 σ2 : State Unit}
-    (hts : updateTimeStamp (Z := Unit) (witSA wNow mt sl uw) = ({((), σ1)}, False))
-    (hcr : fl4CompleteRun (Z := Unit) σ1.curThread .vppi irq 0 0
-      { σ1 with machineState := { σ1.machineState with
-        irqMasks := Function.update σ1.machineState.irqMasks (ucast irqLen irq) true } } = ({((), σ2)}, False))
-    (J2 : JStage3A st (fun _ _ => True) { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-      fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st Wit2.AR1 Wit2.ar1_plat.ipa)) s2 a2 σ2 m) :
-    ScStateRelA st Z.C m s2 σ2 ∧
-    (∃ xsc nsc, σ2.kheap σ2.curSc = some (.schedContext xsc nsc) ∧ scActive xsc = true) ∧
-    sporadic.min_budget Wit2.AR1 a2 ⦃ mb => mb.bv = MIN_BUDGET ⦄ ∧
-    getScRefillSufficient (Z := Unit) σ2.curSc σ2.consumedTime σ2 = ({(true, σ2)}, False) := by
-  have e1 : σ1 = witTs mt sl uw :=
-    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hts.symm.trans (wit_ts O))))).2
-  subst e1
-  have e2 : σ2 = witTm mt sl uw irq :=
-    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1
-      (congrArg Prod.fst (hcr.symm.trans ((witTm_like irq).completeRun _ _ _ _))))).2
-  subst e2
-  exact (witTm_like irq).scPost hsl J2
+  exact (witMk_like _).noVm
 
 end
 

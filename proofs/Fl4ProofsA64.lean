@@ -2332,6 +2332,7 @@ import Fl4ProofsA64.P3.A64Wit2TopA
 import Fl4ProofsA64.P3.A64Wit3ClockA
 import Fl4ProofsA64.P3.A64Wit3ExitA
 import Fl4ProofsA64.P3.A64Wit3RunA
+import Fl4ProofsA64.P3.A64Wit3TopA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.A64ArchSwA
 import Fl4ProofsA64.P3.A64ArchSwB
