@@ -129,7 +129,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (firstPhase : Bool) (bufOpt : Option Fl4SpecA64.ObjRef)
     (hPtMap : ∀ ptr mp asid va, cap = .PageTable ptr mp asid va →
-      lbl = fl4_abi.label.ARMPageTableMap →
+      lbl = fl4_abi.label.ARMPageTableMap → mp = false →
       UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
     (hFrMap : ∀ fp sz rt dev mp e asid va, cap = .Frame fp sz rt dev mp e asid va →
       lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid)

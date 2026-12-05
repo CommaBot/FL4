@@ -38,17 +38,7 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : ∀ (cap : capability.Cap) (lbl ptr : U64) (mp : Bool) (asid va : U64), cap = .PageTable ptr mp asid va → lbl = fl4_abi.label.ARMPageTableMap →
-      UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
-    (hFrMap : ∀ (cap : capability.Cap) (lbl fp : U64) (sz : capability.FrameSize) (rt : U64) (dev mp e : Bool) (asid va : U64), cap = .Frame fp sz rt dev mp e asid va →
-      lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid)
-    (hFrSub : ∀ (cap : capability.Cap) (lbl : U64) (cte : CslotPtr) (fp : U64) (sz : capability.FrameSize) (rt : U64)
-      (dev mp e : Bool) (asid va : U64), cap = .Frame fp sz rt dev mp e asid va →
-      lbl = fl4_abi.label.ARMPageDeriveSubframe → sz = capability.FrameSize.Large → dev = false →
-      (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
-      ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-        OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
-        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch)
+    (hPtMap : PtMapSiteA st Z H OS σ s) (hFrMap : FrMapSiteA st OS s) (hFrSub : FrSubSiteA st Z OS s)
     (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base → lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →
         UnmRootAssignA k (L.mem s) σ root)
@@ -71,7 +61,11 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
   have K1 := decInv_arch_jA K Je RS hvcR J.tabS1 J.tabExt J3.ksbAligned J3.offAsE hYAs hIpa hPC hFI hTr
     (fun y hy hn => J3.j5.2.2 y hy hn) hcO hD sl hab hslO (capA st s r1.slot) hP.1 hcap info.label (msgLenA info buf) buf
     blocking calling donate false e argsU hlen hargsU (Fl4SpecA64.toBl cptr.bv) excaps hok false buffer
-    (hPtMap _ _) (hFrMap _ _) (hFrSub _ _ sl) (hAsidAssign _ _)
+    (fun ptr' mp' asid' va' hc _ hmp => hPtMap (cslotAddrA sl) hslO ptr' asid' va' (by subst hmp; rw [← hsl]; exact hc))
+    (fun fp sz rt dev mp e asid va hc _ => hFrMap (cslotAddrA sl) hslO fp sz rt dev mp e asid va (by rw [← hsl]; exact hc))
+    (fun fp sz rt dev mp e asid va hc _ hsz hdev =>
+      hFrSub sl hslO fp sz rt dev mp e asid va (by rw [← hsl]; exact hc) hsz hdev)
+    (hAsidAssign _ _)
   have hd' : syscall.decode_invocation st ar s a info.label (msgLenA info buf) (cslotAddrA sl) (capA st s r1.slot)
       blocking calling donate false buf e = ok (.Err x, s', a') := by rw [← hsl]; exact hd
   rw [hd', WP.spec_ok] at K1
