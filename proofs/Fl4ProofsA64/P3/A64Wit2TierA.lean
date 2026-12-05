@@ -313,6 +313,12 @@ theorem wit_kRuns {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool)
   · rw [flags_ok, hf]
   · first | simp | (apply UScalar.eq_of_val_eq; simp)
 
+/-- The witness's `r` exists: FL4's pointer of the spec's global page-table pointer. -/
+theorem wit_r_ex : ∃ r : U64, specPtr r = Fl4SpecA64.armGlobalPtPtr :=
+  ⟨fl4Ptr Fl4SpecA64.armGlobalPtPtr, by
+    unfold specPtr fl4Ptr
+    exact BitVec.sub_add_cancel _ _⟩
+
 /-! ## Tier A -/
 
 set_option maxHeartbeats 4000000 in
