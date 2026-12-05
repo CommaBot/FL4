@@ -10,7 +10,7 @@ entries and false for an invocation (Retype / delete / insert change them). Arch
 * `kernelEntry_recGA`: the unified top with `hbody` ending in `A64RelS3`. The three fault entries stay as they are.
 
 Named premises: those of `kernelEntry_recA` ([P] `ArchTotal`, `ArchPlat`, `ArchSwFA`, `FinPlatA`, [S] `hCs`);
-`hGap` (`SchedGapFreeA` at the body's reached record `A64RelS3`: [P] `ticks`, `timer`, `minAgree`, [S] `oneDomain`); `hNat` ([S4]
+`hGap` (`SchedGapFreeA` at the body's reached record `A64RelS3`: [S] `oneDomain`, [P] `minAgree`, [P] `ticks`, [J] `timer`, guarded by the run awaken → select → `switch_sched_context`); `hNat` ([S4]
 `hNative`, ghost-free).
 New module.
 -/
@@ -27,12 +27,17 @@ noncomputable section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
 /-- **`SchedGapA` without the ghost sets** (module docstring): the same premises on the scheduler's inputs, `κ` only in
-the hypothesis `YieldQueueRelA`. -/
+the hypothesis `YieldQueueRelA`. Tags: [S] `oneDomain`, [P] `minAgree`, [P] `ticks`, [J] `timer` (guarded by the run:
+awaken → select the action → `switch_sched_context`). -/
 structure SchedGapFreeA (st : machine.Store S) [L : LawfulStore st] (m : McState) (s : S) (a : A) (σ : State Unit)
     (ar : machine.Arch A) (tm : A → Nat → DeadlineViewA) (view : State Unit → Fl4TimerView) : Prop where
+  /-- [S] one scheduling domain -/
   oneDomain : numDomains = 1
+  /-- [P] FL4's minimum budget is the spec's -/
   minAgree : fl4MinBudget = MIN_BUDGET
+  /-- [P] the tick conversions of a scheduling-context configuration agree -/
   ticks : ∀ a', ScCfgTimeAgreeA ar a'
+  /-- [J] the timer inputs and `SniHypA` after `switch_sched_context`, guarded by the run that reaches it -/
   timer : ∀ (start selected : S × A) (Z3 : XSetsA) σ3, sched.awaken st ar s a = ok start →
     scheduleSelectActionA (st := st) (ar := ar) start.1 start.2 = ok selected →
     ∀ C σ0 s0 s4 σ4, sched.set_action st selected.1 sched.ACTION_RESUME_CURRENT = ok s0 →
