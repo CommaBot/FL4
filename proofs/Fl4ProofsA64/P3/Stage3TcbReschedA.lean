@@ -31,6 +31,7 @@ theorem JStage3A.reschedSelf_stepA
     ∃ s' σ', sched.reschedule_required st s = ok s' ∧ L.curW s' = L.curW s ∧
       rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
       σ' = { σ with schedulerAction := .chooseNewThread } ∧
+      WritesIn st s s' (SWrA (st := st) Z s) ∧
       (SysL st H Z.Cs OS ia ie s' → SymL st H Z.Cs s' → Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s' →
         J7A st (J7R2A st ar nA) Z H OS s' σ' m →
         JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m) := by
@@ -69,7 +70,7 @@ theorem JStage3A.reschedSelf_stepA
     have e := SR.sch.curThread.symm.trans (show σ'.curThread = specPtr t from hcur)
     exact specPtr_inj e
   have hres : rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) := rescheduleRequired_noswitchA nsw
-  refine ⟨s', σ', heq, hcurW, hres, rfl, fun sysl symL userOK j7 => ?_⟩
+  refine ⟨s', σ', heq, hcurW, hres, rfl, W, fun sysl symL userOK j7 => ?_⟩
   have hT : TcbPlaced Z.T := hP.e.tcb
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → L.mem s' (wa u K) = L.mem s (wa u K) :=
     fun u hu K h1 h2 => by
