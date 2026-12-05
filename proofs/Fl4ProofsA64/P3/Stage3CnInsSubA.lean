@@ -109,8 +109,8 @@ theorem sbp_eqFrA (sc nc : capability.Cap) (io : Bool) (hsF : isFrA sc = true) (
   simp only [eq_true hsr, true_and, Bool.and_true]
   obtain ⟨p1, s1, r1, d1, m1, e1, a1, v1, rfl⟩ := isFrA_ex hsF
   obtain ⟨p2, s2, r2, d2, m2, e2, a2, v2, rfl⟩ := isFrA_ex hcF
-  cases io <;> simp [absCapA, absFrameE, isBadgedA, revFA, Fl4SpecA64.shouldBeArchParentOf,
-    Fl4SpecA64.ArchCap.isSGISignalCap, Fl4SpecA64.ArchCap.isSMCCap]
+  cases e1 <;> cases e2 <;> cases io <;> simp [absCapA, absFrameE, isBadgedA, revFA, Fl4SpecA64.shouldBeArchParentOf,
+    Fl4SpecA64.ArchCap.isSGISignalCap, Fl4SpecA64.ArchCap.isSMCCap, Fl4SpecA64.ArchCap.acapSmcBadge]
 
 end
 
