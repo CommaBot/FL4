@@ -11,7 +11,7 @@ non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Not in scope** (an invocation whose decode succeeds outside `DispScopeA` makes the top's scope premise `hArm` false at that
 state: [S] limits, listed in DESIGN §9): Untyped Retype / RetypeShared (`UtScopeA` has
 no constructor); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, the breakpoint labels and
-single stepping, SetSchedParams with a changed SC or another handler cap;
+single stepping, SetSchedParams with another handler cap kind;
 DomainScheduleConfigure / SetStart; ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
 window or Stage-2, the T2 unmap shrink; Notification send to a bound thread running a VCPU. The `Err` returns (other than `Preempted`) are not
 in this scope: they are `hErr`'s (`decErrSpecA`) and `ErrScopeA`'s.

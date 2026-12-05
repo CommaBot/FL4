@@ -2194,6 +2194,11 @@ import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
 import Fl4ProofsA64.P3.Stage3TcbInstallA
 import Fl4ProofsA64.P3.Stage3LiftTcbHighA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
+import Fl4ProofsA64.P3.Stage3TcbSchedFrameA
+import Fl4ProofsA64.P3.Stage3TcbPrioCurA
+import Fl4ProofsA64.P3.Stage3TcbSchedCurA
+import Fl4ProofsA64.P3.Stage3TcbSchedMidA
+import Fl4ProofsA64.P3.Stage3TcbSchedScA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
