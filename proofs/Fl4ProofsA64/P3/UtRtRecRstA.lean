@@ -109,6 +109,7 @@ theorem utRt_recRstA
       Fl4ProofsA64.P1.W7.R.ST.IrqRunA st (utGA slot (djA dest off) Z0.G.chains win.val) q ∧
       (∀ y ∈ (utGA slot (djA dest off) Z0.G.chains win.val).flatten, ∀ k, capA st q y = .IrqHandler k →
         y ∈ Z0.G.chains.flatten ∧ capA st s3 y = .IrqHandler k))
+    (hrevL : ∀ y ∈ OS1, (∀ j, j < win.val → y ≠ djA dest off j) → Fl4ProofsA64.P1.W7.R.ST.revA st q y = Fl4ProofsA64.P1.W7.R.ST.revA st s3 y)
     -- the spec body
     {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (hus : us.val < 64) (hsc : nt.val = 5 → 7 ≤ us.val)
     {srcSlot : CslotPtr} (hxc : cslotAddrA srcSlot = slot)
@@ -171,7 +172,7 @@ theorem utRt_recRstA
       utPA slot (djA dest off) Z0.G.par win.val⟩) (Tn := UtOfTyA 1 nt us aligned win.val)
     (Cn := UtOfTyA 5 nt us aligned win.val) (Vn := UtOfTyA 12 nt us aligned win.val) (s' := q)
     J2 hx hc W h1' h2 w htt hus hxc hsrcS hlen hdst0 hr'
-  have KH := utRt_heapAllA J2 hx hc W h1' h2 Ec w dstNull hgrow hex hnew HW htt hus hsc hr' IC KSc
+  have KH := utRt_heapAllA J2 hx hc W h1' h2 Ec w dstNull (utRt_revKA hrevL dstNull Ec.new) hgrow hex hnew HW htt hus hsc hr' IC KSc
   obtain ⟨KS, hVs⟩ := utRt_sysRstA J ER hb0 arm ko j7at cs pp s1' t2 x y v offr offr2 vc0 J2 hx hc h1 h2 w hgrow
     hex hnew KSc
   -- `J5A`
@@ -339,10 +340,10 @@ theorem utCreate_recRstA (hA : P0.ArchTotal ar)
       (WP.spec_and (untyped.retype.liveRWH (ar := ar) hA C hb0 a3)
         (WP.spec_and tcbW (WP.spec_and vcW (WP.spec_and hiW (WP.spec_and (utRetype_nfiA (ar := ar) hA C a3)
           (utRt_j5LoopA hA C hTr2 J2.j5.1.1 J2.j5.1.2.1 hrev a3)))))))) ?_
-  rintro res ⟨⟨hok, Kall⟩, w, ⟨Ec, Xd, WT, -⟩, TR, VW, HW, ⟨nfi, hnv, cap'⟩, L5⟩
+  rintro res ⟨⟨hok, Kall⟩, w, ⟨Ec, Xd, WT, -⟩, TR, VW, HW, ⟨nfi, hnv, cap'⟩, ⟨L5, hrevL⟩⟩
   refine ⟨hok, fun r hr H'' Vn U0 Ac0 lo hi extra ER arm ko j7at => ?_⟩
   exact utRt_recRstA J ER arm ko j7at cs pp s1' t2 x y v offr offr2 vc0 J2 hc2 W (by simpa using h1) h2 pos us39 hb0
-    hc47 C.dn Ec Xd w WT (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 X.ty hus hsc rfl hsrc hlen hdst
+    hc47 C.dn Ec Xd w WT (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 hrevL X.ty hus hsc rfl hsrc hlen hdst
     hdstA hr (Kall r hr) J2.utWin J2.j.1.irq.nodeHi J2.coresAll
 
 end

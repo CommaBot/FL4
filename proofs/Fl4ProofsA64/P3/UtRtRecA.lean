@@ -90,6 +90,7 @@ theorem utRt_recNoResetA
       Fl4ProofsA64.P1.W7.R.ST.IrqRunA st (utGA slot (djA dest off) Z.G.chains win.val) q ∧
       (∀ y ∈ (utGA slot (djA dest off) Z.G.chains win.val).flatten, ∀ k, capA st q y = .IrqHandler k →
         y ∈ Z.G.chains.flatten ∧ capA st s2 y = .IrqHandler k))
+    (hrevL : ∀ y ∈ OS, (∀ j, j < win.val → y ≠ djA dest off j) → Fl4ProofsA64.P1.W7.R.ST.revA st q y = Fl4ProofsA64.P1.W7.R.ST.revA st s2 y)
     -- the spec body
     {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (hus : us.val < 64) (hsc : nt.val = 5 → 7 ≤ us.val)
     {srcSlot : CslotPtr} (hxc : cslotAddrA srcSlot = slot)
@@ -153,7 +154,7 @@ theorem utRt_recNoResetA
       utPA slot (djA dest off) Z.G.par win.val⟩) (Tn := UtOfTyA 1 nt us aligned win.val)
     (Cn := UtOfTyA 5 nt us aligned win.val) (Vn := UtOfTyA 12 nt us aligned win.val) (s' := q)
     J2 hx hc W h1 h2 w htt hus hxc hsrcS hlen hdst0 hr'
-  have KH := utRt_heapAllA J2 hx hc W h1 h2 Ec w dstNull hgrow hex hnew HW htt hus hsc hr' IC KSc
+  have KH := utRt_heapAllA J2 hx hc W h1 h2 Ec w dstNull (utRt_revKA hrevL dstNull Ec.new) hgrow hex hnew HW htt hus hsc hr' IC KSc
   obtain ⟨KS, hVs⟩ := utRt_sysAllA J ER noch hb0 arm ko j7at hvs hr J2 hx hc h1 h2 w hgrow hex hnew KSc
   -- `J5A`
   have hfree : ∀ q, UtNewA false nt us aligned win.val q → Z.th q = none := utRt_ipcFreeA J2 hx hc W h1 h2

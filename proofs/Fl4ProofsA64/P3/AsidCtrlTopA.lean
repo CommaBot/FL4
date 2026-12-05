@@ -1174,6 +1174,8 @@ structure MakePoolExpoA (H : Heap) (OS : Set U64) (s s5 : S) (σ1 σ' : Fl4SpecA
   capP : capA st s5 (cslotAddrA parent) = .Untyped frame 12#u64 4096#u64 false
   capD : capA st s5 (cslotAddrA dest) = .AsidPool frame base
   capK : ∀ y ∈ OS, y ≠ cslotAddrA parent → y ≠ cslotAddrA dest → capA st s5 y = capA st s y
+  /-- (E0.5c) the revocable bits of the non-empty slots other than the destination are kept. -/
+  revK : ∀ y ∈ OS, y ≠ cslotAddrA dest → capA st s y ≠ .Null → Fl4ProofsA64.P1.W7.R.ST.revA st s5 y = Fl4ProofsA64.P1.W7.R.ST.revA st s y
   tab : L.mem s5 (atAF (L.ksb s) i) = frame
   pool : ∀ lo : U64, lo.val < 512 → L.mem s5 (peAF frame lo) = 0#u64
   spec : ∃ (ms' : Fl4SpecA64.MachineState) (ko3 : Fl4SpecA64.KernelObject) (σ5 : Fl4SpecA64.State Unit),
@@ -1586,7 +1588,8 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
               ko5 = .cnode r (Function.update cs dest.2 (some (absCapA (.AsidPool frame base))))) ∧
       WritesIn st s3 s4 (W7.CapW H.tcbs {b | InOS OS_is b} ∅) ∧
       (∀ y ∈ OS, y ≠ cslotAddrA dest → capA st s4 y = capA st s3 y) ∧
-      capA st s4 (cslotAddrA dest) = .AsidPool frame base ⦄ := by
+      capA st s4 (cslotAddrA dest) = .AsidPool frame base ∧
+      (∀ y ∈ OS, y ≠ cslotAddrA dest → Fl4ProofsA64.P1.W7.R.ST.revA st s4 y = Fl4ProofsA64.P1.W7.R.ST.revA st s3 y) ⦄ := by
     unfold cdt.insert; rw [capA_eq, bind_ok]
     have F3 := hTr3.lk.lkF hO.nz
     have inOS3 : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hTr3.lk.members y).1 hy).1
@@ -1682,7 +1685,10 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
           exact revA_of_keep (hb _ (RS.sub _ (hsl.isSlot hP3)) (fun h => e (cslotAddrA_inj hP3 hsl hAd h)))
     exact ⟨⟨_, hmem5, hR5.of_kheap rfl, hC5, hT4, hSS5.trans (SpecSlotA.insFin _ _ _ _ _),
         (setCap_wfA _ _ _ _ hset5).trans (WfKeepA.of_kheap rfl), ko5, _, _, rfl, hSh5⟩,
-      h1.1, hkeep4, ed⟩
+      h1.1, hkeep4, ed, fun y hy hne => by
+        have hbk := hb y hy hne
+        unfold Fl4ProofsA64.P1.W7.R.ST.revA
+        exact congrArg (fun w => w != 0#u64) hbk⟩
   -- J5 (group J5): the chain facts at `s3`, across the insert
   have hrev0 : Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA parent) = true :=
     revA_of_revocableA (hRev _ hpO (by rw [hcp]; rfl))
@@ -1710,7 +1716,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     unfold cdt.insert; rw [capA_eq, bind_ok]
     exact WP.spec_mono (poolJ5_insA hO hTr3 hI3 hR3 hpO hdO hcp3 hcd3 (hcO _ hdO) hwAp hrev3 hnd1) fun _ h => ⟨h.1, h.2.1⟩
   refine WP.spec_bind (spec_and_impA hInsAll hInsJ5)
-    fun s4 ⟨⟨⟨σ5, hins5, hR5, hC5, hT5, hSS5, hWf5, hShape5⟩, hw4, hkeep4, hsd4⟩, hJ4imp⟩ => ?_
+    fun s4 ⟨⟨⟨σ5, hins5, hR5, hC5, hT5, hSS5, hWf5, hShape5⟩, hw4, hkeep4, hsd4, hrv4⟩, hJ4imp⟩ => ?_
   -- Step 5: `vspace.set_asid_table s4 i frame`
   have hks4 : L.ksb s4 = L.ksb s := hw4.1.trans hks3
   have hcpu4 : L.cpu s4 = L.cpu s := hw4.2.1.trans hcpu3
@@ -2844,13 +2850,19 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
           hnC (Or.inr ⟨by rw [← UScalar.eq_of_val_eq e]; refine ⟨_, hpO, ?_, ?_⟩ <;> rw [wa_valP, show (8#u64 : U64).val = 8 from rfl] <;> have := hO.fit _ hpO <;> omega, by simp⟩)
         rw [L.mem_wr_ne ha8 hb hne8, L.mem_wr_ne ha0 hb hne0]
       rw [h54, h43, h32, h21]
-    refine ⟨⟨hks5, hcpu5, fun b hb hn => ?_⟩, hW1, ?_, ?_, ?_, hAtWr, hpool5, ?_⟩
+    refine ⟨⟨hks5, hcpu5, fun b hb hn => ?_⟩, hW1, ?_, ?_, ?_, ?_, hAtWr, hpool5, ?_⟩
     · exact (hW1.2.2 b hb (fun h => hn (h.elim Or.inl fun h => Or.inr (h.elim Or.inl fun h => Or.inr (Or.inr h))))).trans
         (L.mem_wr_ne sA hb (fun e => hn (Or.inr (Or.inr (Or.inl (UScalar.eq_of_val_eq e).symm)))))
     · rw [hcap5_eq _ hpO, hkeep4 _ hpO (fun e => hne_pd e.symm), hcp3]
     · rw [hcap5_eq _ hdO, hsd4]
     · intro y hy hyp hyd
       rw [hcap5_eq y hy, hkeep4 y hy hyd, hcap3_all y hy, hko2 y hy hyp, hOS1.capA hy]
+    · intro y hy hyd hnn
+      have hyG : y ∈ Z.G.chains.flatten := (hTr.lk.members y).2 ⟨hy, hnn⟩
+      have ha24 := hO.al hy (k := 24#u64) (by simp) (by simp)
+      have e54 : L.mem s5 (wa y 24#u64) = L.mem s4 (wa y 24#u64) :=
+        L.mem_wr_ne hAtAl ha24 (hAtOffOS y hy 24#u64 (by decide))
+      rw [revA_congr e54, hrv4 y hy hyd, revA_congr (h24_3 y (hmemSl y hyG))]
     · exact ⟨ms', ko3, σ5, hdelUm, hSS3, hSS5, setCap_wfA _ _ _ _ hset3, hWf5, (fun r cs hk => by rw [hSh3 r cs hk, hmax_eq]), hShape5, rfl⟩
   -- J5 at `s5`
   have hirq5 : ∀ j : U64, j.val < 5376 → L.mem s5 (irqStAddrA (L.ksb s) j) = L.mem s (irqStAddrA (L.ksb s) j) := by

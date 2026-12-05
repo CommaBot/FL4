@@ -484,10 +484,12 @@ theorem utRetype_j5A (hO : OSOK T Ω Sg OS) {G : List (List U64)} {par : U64 →
     (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
     (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64) :
     untyped.retype st ar s a src false base nt us dcn off len device ⦃ r =>
-      MdbInvA st (utGA src (djA dcn off) G len.val) (utPA src (djA dcn off) par len.val) r.2.1 ∧
+      (MdbInvA st (utGA src (djA dcn off) G len.val) (utPA src (djA dcn off) par len.val) r.2.1 ∧
       Fl4ProofsA64.P1.W7.R.ST.IrqRunA st (utGA src (djA dcn off) G len.val) r.2.1 ∧
       (∀ y ∈ (utGA src (djA dcn off) G len.val).flatten, ∀ k, capA st r.2.1 y = .IrqHandler k →
-        y ∈ G.flatten ∧ capA st s y = .IrqHandler k) ⦄ := by
+        y ∈ G.flatten ∧ capA st s y = .IrqHandler k)) ∧
+      (∀ y ∈ OS, (∀ j, j < len.val → y ≠ djA dcn off j) →
+        Fl4ProofsA64.P1.W7.R.ST.revA st r.2.1 y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) ⦄ := by
   have hU := hT.ut
   have hM := hT.lk
   set z := zA nt.val us with hzdef
@@ -595,8 +597,13 @@ theorem utRetype_j5A (hO : OSOK T Ω Sg OS) {G : List (List U64)} {par : U64 →
       hZ0 s1 (by obtain ⟨-, -, -, -, -, hW⟩ := h1.facts hO hsrc; exact hW)⟩
     rw [utPA_zero]
     exact ⟨Or.inl, fun h => h.elim id fun ⟨j, hj, _⟩ => absurd hj (Nat.not_lt_zero j)⟩
-  rintro r ⟨-, s1, h1, ⟨hM', -, -, k1, k2, -⟩, hI', hR', -⟩
-  refine ⟨hI', hR', fun y hy k e => ?_⟩
+  rintro r ⟨-, s1, h1, ⟨hM', -, -, k1, k2, -, h4, -⟩, hI', hR', -⟩
+  obtain ⟨nfi, -, h1c, h1k, h1l, -⟩ := h1.facts hO hsrc
+  have rv : ∀ y ∈ OS, (∀ j, j < len.val → y ≠ djA dcn off j) →
+      Fl4ProofsA64.P1.W7.R.ST.revA st r.2.1 y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := fun y hy nd => by
+    unfold Fl4ProofsA64.P1.W7.R.ST.revA
+    rw [show (281474976710656#u64 : U64) = RVB from rfl, h4 y hy nd, (h1l y hy).2]
+  refine ⟨⟨hI', hR', fun y hy k e => ?_⟩, rv⟩
   obtain ⟨nfi, -, h1c, h1k, -, -⟩ := h1.facts hO hsrc
   obtain ⟨yOS, -⟩ := (hM'.members y).1 hy
   by_cases ex : ∃ j, j < len.val ∧ y = djA dcn off j

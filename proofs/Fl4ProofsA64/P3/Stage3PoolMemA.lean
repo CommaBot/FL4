@@ -189,6 +189,10 @@ theorem poolHeapInA {s1 : S} {σ0 : State Unit}
           · subst uv; exact Or.inr (Or.inr ⟨rfl, C.expo.capD⟩)
           · exact Or.inl ⟨hu, ux, uv, by rw [C.expo.capK u hu ux uv, hk.capA hu]⟩
       sub := fun _ h => h
+      revK := fun y hy hyd hnn => by
+        have hn0 : capA st s (y) ≠ .Null := by rw [← hk.capA hy]; exact hnn
+        rw [C.expo.revK y hy hyd hn0]
+        exact (revA_congr (hk y hy).2.2.2).symm
       kept := fun u hu ux hn => by
         by_cases uv : u = cslotAddrA dest
         · subst uv; exact absurd hcd1 hn

@@ -35,6 +35,8 @@ structure UtAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   /-- the source stays, and every other non-null slot keeps its cap. -/
   src' : x ∈ OS'
   kept : ∀ u ∈ OS, u ≠ x → capA st s u ≠ .Null → u ∈ OS' ∧ capA st s' u = capA st s u
+  /-- (E0.5c) an old slot whose cap is unchanged keeps its revocable bit (J5 context's `hrev`). -/
+  revK : ∀ y ∈ OS, capA st s y = capA st s' y → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y
   /-- (12′) the old TCBs stay. -/
   tcbSub : ∀ t ∈ Z.T, t ∈ Z'.T
   /- new IPC objects and SCs in the grown heap -/
@@ -133,6 +135,113 @@ structure UtAsmHeapOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA
   devFr : DevFrDisjA st H' OS' s' σ'
   thPos : ∀ q z, Z'.th q = some (.other z) → 0 < z
 
+/-- **A new cap's range** (E0.5c): `[bj, bj + 2^z)`, inside the untyped's free part (from the cap bundle). -/
+theorem utRt_newRngCapA (I : UtAsmCapsInA st Z Z' H H' OS OS' s s' x p sb fi nfi nt us aligned win)
+    (hn : nt.val < 15) {j : Nat} (hj : j < win) :
+    baseA (newCapA nt.val (bjA aligned (zA nt.val us) j) us false) = aligned.val + j * 2 ^ (zA nt.val us).val ∧
+      topA (newCapA nt.val (bjA aligned (zA nt.val us) j) us false) =
+        aligned.val + j * 2 ^ (zA nt.val us).val + 2 ^ (zA nt.val us).val - 1 ∧
+      p.val + fi.val ≤ baseA (newCapA nt.val (bjA aligned (zA nt.val us) j) us false) ∧
+      topA (newCapA nt.val (bjA aligned (zA nt.val us) j) us false) < p.val + 2 ^ sb.val := by
+  have hpos := Nat.two_pow_pos (zA nt.val us).val
+  have hs1 : j * 2 ^ (zA nt.val us).val + 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := by
+    have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hj)
+    rwa [Nat.succ_mul] at this
+  have hfit := I.W.fit
+  have hbv : (bjA aligned (zA nt.val us) j).val = aligned.val + j * 2 ^ (zA nt.val us).val := bjA_val (by omega)
+  obtain ⟨b1, t1⟩ := newCapA_range hn (bjA aligned (zA nt.val us) j) us false I.W.z64 (by omega)
+  have lo := I.lo
+  have top := I.top
+  exact ⟨by rw [b1, hbv], by rw [t1, hbv], by rw [b1, hbv]; omega, by rw [t1, hbv]; omega⟩
+
+/-- **`FrLamA` after Retype**, from the cap split (E0.5c). `New` = a fresh slot (not the source, not kept) holding a new
+object's cap; two of those either are disjoint or hold the same range. -/
+theorem utRt_lamHeapA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (I : UtAsmCapsInA st Z Z' H H' OS OS' s s' x p sb fi nfi nt us aligned win)
+    (hn : nt.val < 15)
+    (revK : ∀ y ∈ OS, capA st s y = capA st s' y → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) :
+    FrLamA st OS' s' := by
+  obtain ⟨G, par, hT⟩ := J.sys.sysl.sys.stz.1.1.tu
+  have hU := hT.ut
+  refine utRt_lamA J.frBase.2.2 hU I.src I.cap
+    (fun y => y ∈ OS' ∧ y ≠ x ∧ ¬ (y ∈ OS ∧ capA st s' y = capA st s y) ∧
+      ∃ j < win, capA st s' y = newCapA nt.val (bjA aligned (zA nt.val us) j) us false) ?_ ?_ ?_ ?_
+  · intro y hy ny p0 rt mp e asid va hc
+    have old : y ∈ OS ∧ capA st s' y = capA st s y → ∃ y0 ∈ OS, ∃ (q0 rt0 : U64) (mp0 e0 : Bool) (a0 v0 : U64),
+        capA st s y0 = .Frame q0 .Large rt0 false mp0 e0 a0 v0 ∧
+        baseA (capA st s' y) = baseA (capA st s y0) ∧ topA (capA st s' y) = topA (capA st s y0) :=
+      fun ⟨hyo, k⟩ => ⟨y, hyo, p0, rt, mp, e, asid, va, by rw [← k]; exact hc, by rw [k], by rw [k]⟩
+    rcases I.slots y hy with o | ⟨-, fi', k⟩ | ⟨j, hj, k⟩ | k
+    · exact old o
+    · rw [k] at hc; cases hc
+    · by_cases ko : y ∈ OS ∧ capA st s' y = capA st s y
+      · exact old ko
+      · exact (ny ⟨hy, (fun hyx => by rw [hyx, I.cap'] at hc; cases hc), ko, j, hj, k⟩).elim
+    · rw [k] at hc; cases hc
+  · intro z hz nz pz
+    have old : z ∈ OS ∧ capA st s' z = capA st s z → ∃ z0 ∈ OS, physA (capA st s z0) = true ∧
+        baseA (capA st s' z) = baseA (capA st s z0) ∧ topA (capA st s' z) = topA (capA st s z0) ∧
+        (isFrA (capA st s z0) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s z0 = false → isFrA (capA st s' z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' z = false) :=
+      fun ⟨hzo, k⟩ => ⟨z, hzo, by rw [← k]; exact pz, by rw [k], by rw [k],
+        fun f r => ⟨by rw [k]; exact f, by rw [revK z hzo k.symm]; exact r⟩⟩
+    have src : ∀ fi', capA st s' z = .Untyped p sb fi' false → ∃ z0 ∈ OS, physA (capA st s z0) = true ∧
+        baseA (capA st s' z) = baseA (capA st s z0) ∧ topA (capA st s' z) = topA (capA st s z0) ∧
+        (isFrA (capA st s z0) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s z0 = false → isFrA (capA st s' z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' z = false) :=
+      fun fi' k => ⟨x, I.src, by rw [I.cap]; exact physA_ut _ _ _ _,
+        by rw [k, I.cap]; unfold baseA; rw [ptrA_ut, ptrA_ut],
+        by rw [k, I.cap]; unfold topA; rw [ptrA_ut, sizeA_ut, ptrA_ut, sizeA_ut],
+        fun f _ => by rw [I.cap] at f; simp [isFrA] at f⟩
+    rcases I.slots z hz with o | ⟨-, fi', k⟩ | ⟨j, hj, k⟩ | k
+    · exact old o
+    · exact src fi' k
+    · by_cases hzx : z = x
+      · exact src nfi (by rw [hzx]; exact I.cap')
+      · by_cases ko : z ∈ OS ∧ capA st s' z = capA st s z
+        · exact old ko
+        · exact (nz ⟨hz, hzx, ko, j, hj, k⟩).elim
+    · rw [k, physA_null] at pz; cases pz
+  · rintro y hy ⟨-, -, -, j, hj, k⟩ _
+    obtain ⟨-, -, b, t⟩ := utRt_newRngCapA I hn hj
+    rw [k]
+    exact ⟨b, t⟩
+  · rintro y hy z hz ⟨-, -, -, j, hj, ky⟩ ⟨-, -, -, l, hl, kz⟩ _ _ _
+    by_cases hjl : j = l
+    · subst hjl
+      rw [ky, kz]
+      exact Or.inr ⟨le_refl _, le_refl _⟩
+    · obtain ⟨b1, t1, -, -⟩ := utRt_newRngCapA I hn hj
+      obtain ⟨b2, t2, -, -⟩ := utRt_newRngCapA I hn hl
+      rw [ky, kz]
+      refine Or.inl ?_
+      have hpos := Nat.two_pow_pos (zA nt.val us).val
+      unfold DisjA
+      rw [b1, t1, b2, t2]
+      rcases Nat.lt_or_gt_of_ne hjl with hlt | hgt
+      · have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hlt)
+        rw [Nat.succ_mul] at this
+        left; omega
+      · have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hgt)
+        rw [Nat.succ_mul] at this
+        right; omega
+
+/-- **The kept slots' revocable bits** (E0.5c): from the loop's `hrevL` (every slot off the destination slots), the
+destination slots being empty before and holding a physical new cap after. -/
+theorem utRt_revKA {OS : Set U64} {s s' : S} {dest off win : U64} {nt us aligned : U64}
+    (hrevL : ∀ y ∈ OS, (∀ j, j < win.val → y ≠ djA dest off j) → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y)
+    (dstNull : ∀ j < win.val, capA st s (djA dest off j) = .Null)
+    (hnew : ∀ j < win.val, capA st s' (djA dest off j) = newCapA nt.val (bjA aligned (zA nt.val us) j) us false) :
+    ∀ y ∈ OS, capA st s y = capA st s' y → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
+  intro y hy e
+  refine hrevL y hy fun j hj ey => ?_
+  have h1 := dstNull j hj
+  have h2 := hnew j hj
+  rw [← ey] at h1 h2
+  rw [h1, h2] at e
+  have := newCapA_phys nt.val (bjA aligned (zA nt.val us) j) us false
+  rw [← e, physA_null] at this
+  cases this
+
 theorem utRt_asmHeapA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (I : UtAsmCapsInA st Z Z' H H' OS OS' s s' x p sb fi nfi nt us aligned win)
@@ -168,7 +277,7 @@ theorem utRt_asmHeapA
           exact ⟨h1, fun hn => h2 ⟨hn.1, fun i hi => by rw [← K.idleSc i]; exact hn.2 i hi⟩⟩)
         (fun c hc => J.toJEntA.scs.symm ▸ hc) I.heap
         (fun c hc => (K.scSplit c hc).imp (fun g => ⟨g.1, by rw [g.2, K.scName c]⟩) id)
-      frBase := utRt_frBaseA J.frBase hU I.src I.cap New hsplit huni
+      frBase := utRt_frBaseA J.frBase hU I.src I.cap New hsplit huni (utRt_lamHeapA J I K.nt15 K.revK)
       devFr := utRt_devFrDisjA J.devFr hU I.src I.cap K.devSplit K.devKeep
       thPos := fun q z h => (K.thSplit q z h).elim (J.thPos q z) id }
 

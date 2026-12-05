@@ -184,6 +184,7 @@ theorem utEnd_frBaseA {par : U64 → Option U64} (h : FrBaseApartA st OS1 s1) (I
       obtain ⟨b2, t2, -, -⟩ := utEnd_newRngA U hcx1 hfa hl
       rw [ey, ez, U.E.new j hj, U.E.new l hl]
       have hpos := Nat.two_pow_pos (zA nt.val us).val
+      refine Or.inl ?_
       unfold DisjA
       rw [b1, t1, b2, t2]
       rcases Nat.lt_or_gt_of_ne hjl with hlt | hgt

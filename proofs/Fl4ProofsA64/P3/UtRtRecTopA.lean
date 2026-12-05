@@ -197,12 +197,12 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
       (WP.spec_and (untyped.retype.liveRWH (ar := ar) hA C hb0 a)
         (WP.spec_and tcbW (WP.spec_and vcW (WP.spec_and hiW (WP.spec_and (utRetype_nfiA (ar := ar) hA C a)
           (utRt_j5LoopA hA C hTr2 J2.j5.1.1 J2.j5.1.2.1 hrev a)))))))) ?_
-  rintro res ⟨⟨hok, Kall⟩, w, ⟨-, -, WT, -⟩, TR, VW, HW, ⟨nfi, hnv, cap'⟩, L5⟩
+  rintro res ⟨⟨hok, Kall⟩, w, ⟨-, -, WT, -⟩, TR, VW, HW, ⟨nfi, hnv, cap'⟩, ⟨L5, hrevL⟩⟩
   have ne := utRt_neA J2 hsO hc2 W h1 h2 X.ty hus hsrc hlen
     (fun d hd => let ⟨q, e, hq, _⟩ := hdst d hd; ⟨q, e, hq⟩) (specPtr p)
   refine ⟨hok, ne, fun r hr H'' Vn U0 Ac0 lo hi extra ER arm ko j7at => ?_⟩
   exact utRt_recNoResetA J ER noch arm ko j7at hvs hrw J2 hc2 W h1 h2 pos us39 hb0 hc47 C.dn w WT
-    (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 X.ty hus hsc rfl hsrc hlen hdst hdstA hr
+    (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 hrevL X.ty hus hsc rfl hsrc hlen hdst hdstA hr
     (Kall r hr) J2.utWin J2.j.1.irq.nodeHi J2.coresAll
 
 end
