@@ -849,7 +849,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       obtain ⟨J2, hT2⟩ := hJ2 hT hnul (by simp) (by rw [hco]; simp)
         (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
         ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
-        (fun p' a' v' mp e => by cases e; exact Or.inr ⟨UP.nt, fun h => hc.1 (Or.inl h)⟩)
+        (fun p' a' v' mp e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hc.1 (Or.inl h)⟩))
       obtain ⟨t', rfl⟩ := storePte_eqA R3 (Set.mem_insert_of_mem _ hp) hidx hstore
       have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := by
         obtain ⟨⟨Rp, Nt, extra', sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS; exact hsub

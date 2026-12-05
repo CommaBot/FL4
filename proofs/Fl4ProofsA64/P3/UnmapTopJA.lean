@@ -232,7 +232,7 @@ theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS 
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k
             (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          fa ⦃ a' => ptr ∉ Z.T2 → JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
           (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3) := by
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
@@ -257,12 +257,13 @@ theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS 
   have hks4 : L.ksb (L.zr s2 ptr 4096#u64) = L.ksb s1 := (L.ksb_zr _ _ _).trans hks2
   have hcpu4 : L.cpu (L.zr s2 ptr 4096#u64) = L.cpu s1 := (L.cpu_zr _ _ _).trans hcpu2
   have hk14 := (hOK.trans' hk2).trans' hk3
-  obtain ⟨s5, σ5, hsc, hσ5, -, -, J5, T5⟩ := J4.of_setcapA hO hsub
+  obtain ⟨s5, σ5, hsc, hσ5, -, -, J5, T5⟩ := J4.of_setcapCondA (P := ptr ∉ Z.T2) hO hsub
     (footNOff_ksA hks4 hcpu4 (footN_offA E1)) (footNAl_ksA hks4 hcpu4 (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca (hTr.keepO hk14) (fun y hy hn => by rw [hk14.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk14.capA hos, hcap]; exact fun h => by cases h)
     (by rw [hk14.capA hos, hcap]; exact hua) hok
-  refine (fun hP => ⟨s5, σ5, fa, ?_, hP, WP.spec_mono (hfl.arA K J5.1.ar) fun _ h => J5.of_arA h, T5,
+    (fun hn p' a' v' mp e => by cases e; exact Or.inr (Or.inr ⟨rfl, hn⟩))
+  refine (fun hP => ⟨s5, σ5, fa, ?_, hP, WP.spec_mono (hfl.arA K J4.1.ar) fun _ h hn => (J5 hn).of_arA h, T5,
     fun C => C.of_setcapA hO hsub hTr hk14 hos hEnc hsc (fun _ _ _ h => by cases h)
       (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.ptA _ _ _ _)
       ((TyKeepA.stUpdA hkx _).trans (perfExtPtUnmap_tyA _ _ _ _ _ hP))⟩) ?_

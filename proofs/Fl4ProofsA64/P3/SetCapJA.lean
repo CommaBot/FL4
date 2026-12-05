@@ -32,8 +32,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a : A} {σ : Fl4Spe
   {m : Fl4SpecA64.McState}
 
 set_option maxHeartbeats 2000000 in
-/-- **`JAtZAX` across an in-place cap write** (module docstring). -/
-theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS)
+/-- **`JAtZAX` across an in-place cap write**, the relation under `P` (the cap source may need `P`) (module docstring). -/
+theorem JAtZAX.of_setcapCondA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (hoff : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW T {b | InOS OS b} ∅ b)
     (hal : ∀ b, FootNA (L := L) Z s b → Aligned b)
@@ -41,11 +41,11 @@ theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set 
     (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hcn : c ≠ .Null) (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hua : UA c (capA st s (cslotAddrA cte)))
-    (hok : CapObjOkA Z c) (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) :
+    (hok : CapObjOkA Z c) {P : Prop} (hptc : P → PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) :
     ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧
       ((), σ2) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ).1 ∧ SpecSlotA σ σ2 ∧
       WritesIn st s s2 (W7.CapW T {b | InOS OS b} ∅) ∧
-      JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2 := by
+      (P → JAtZAX (L := L) AR Z s2 a σ2 m) ∧ TreeA st OS Z.G.chains Z.G.par s2 := by
   have hP1 := J.1.place
   have hcs : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot hP1
   have hos := hsub _ hcs
@@ -80,11 +80,30 @@ theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set 
       (fun sl hsl => by rw [← hs2, revA_wr2A hO hos (hsub _ (hsl.isSlot hP1))]; exact C1.orig sl hsl)
       C1.par_slot C1.po
   refine ⟨s2, _, by rw [← hs2]; exact set_cap_eq hen, hσ2, HS, hw2,
-    J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC (fun y hy => ?_)
-      (PtClosedA.of_set hptc hcx hcapo), hT2⟩
+    fun hP => J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC (fun y hy => ?_)
+      (PtClosedA.of_set (hptc hP) hcx hcapo), hT2⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact J.capObj hy
+
+set_option maxHeartbeats 2000000 in
+/-- **`JAtZAX` across an in-place cap write** (module docstring). -/
+theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (hoff : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW T {b | InOS OS b} ∅ b)
+    (hal : ∀ b, FootNA (L := L) Z s b → Aligned b)
+    (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {c : capability.Cap} {sc : Fl4SpecA64.Cap}
+    (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    (hcn : c ≠ .Null) (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hua : UA c (capA st s (cslotAddrA cte)))
+    (hok : CapObjOkA Z c) (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) :
+    ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧
+      ((), σ2) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ).1 ∧ SpecSlotA σ σ2 ∧
+      WritesIn st s s2 (W7.CapW T {b | InOS OS b} ∅) ∧
+      JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2 := by
+  obtain ⟨s2, σ2, h1, h2, h3, h4, h5, h6⟩ :=
+    J.of_setcapCondA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hua hok (P := True) (fun _ => hptc)
+  exact ⟨s2, σ2, h1, h2, h3, h4, h5 trivial, h6⟩
 
 /-- The slot facts carried to a state with the same `ksb` / `cpu`. -/
 theorem footNOff_ksA {T OS : Set U64} {s' : S} (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)

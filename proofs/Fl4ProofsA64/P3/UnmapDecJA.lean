@@ -472,7 +472,7 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k
             (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          fa ⦃ a' => ptr ∉ Z.T2 → JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
           (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr true asid va := hcap
   have hp := hPC.hpA E.j.1.place hab hcap'
@@ -495,7 +495,7 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
   have hok : CapObjOkA Z (.PageTable ptr false 0#u64 0#u64) :=
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
   obtain ⟨x, hkx, hset, hrest⟩ := pt_unmap_jA K E RS hTO hEO (VsPgOffOSA.of_apA E.ap) hK hT hIpa length buf ex cte
-    hab ptr asid va (lt_of_lt_of_eq h16a (by norm_num)) hp hf hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok
+    hab ptr asid va (lt_of_lt_of_eq h16a (by norm_num)) hp hf hcap hEnc hca ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok
   exact ⟨dec_ptUnmapA calling args xSlot cte exs _ _ _ hk hk1 hfS, x, hkx, hset, fun hTr hnul =>
     hrest k (by rw [asidRootKind_stUpdA hkx]; exact hk) hk1 hTr hnul⟩
 

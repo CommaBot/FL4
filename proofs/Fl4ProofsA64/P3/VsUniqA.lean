@@ -215,12 +215,19 @@ theorem s2Top1k : Fl4SpecA64.s2Geom.topMask + 1 ≤ 1024 := by
   unfold Fl4SpecA64.s2Geom Fl4SpecA64.s2GeomOf
   split_ifs <;> dsimp only <;> omega
 
+/-- A page-table cap that need not come from a slot: it names an untracked table, or it is unmapped and names no
+Stage-2 table. -/
+def PtFreshA (S1 T2 : Set U64) (mp : Bool) (ptr : U64) : Prop :=
+  (ptr ∉ S1 ∧ ptr ∉ T2) ∨
+  -- TIGHTEN after S1 shrink: remove this disjunct (an unmap arm still keeps its Stage-1 table in `S1`).
+  (mp = false ∧ ptr ∉ T2)
+
 /-- **The page-table caps after a slot step were page-table caps before, or name untracked tables** (same content at
 some slot, or `ptr ∉ S1 ∪ T2`: a freshly mapped table, an unmapped cap): every step that only copies, moves or deletes
 caps satisfies it; so does a page-table map's cap write before the ghosts grow. -/
 def PtClosedA (th : TypedHeapA) (S1 T2 : Set U64) (mem mem' : U64 → U64) : Prop :=
   ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y = .PageTable ptr mp asid va →
-    (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (ptr ∉ S1 ∧ ptr ∉ T2)
+    (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ PtFreshA S1 T2 mp ptr
 
 theorem PtClosedA.refl (th : TypedHeapA) (S1 T2 : Set U64) (mem : U64 → U64) : PtClosedA th S1 T2 mem mem :=
   fun y hy _ _ _ _ h => Or.inl ⟨y, hy, h⟩
@@ -239,7 +246,7 @@ theorem PtClosedA.of_cap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 →
 mapped). -/
 def PtSrcA (th : TypedHeapA) (S1 T2 : Set U64) (mem : U64 → U64) (c : capability.Cap) : Prop :=
   ∀ ptr asid va : U64, ∀ mp : Bool, c = .PageTable ptr mp asid va →
-    (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = c) ∨ (ptr ∉ S1 ∧ ptr ∉ T2)
+    (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = c) ∨ PtFreshA S1 T2 mp ptr
 
 /-- A source at another memory whose slot caps agree. -/
 theorem PtSrcA.congr {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {c : capability.Cap}
@@ -330,7 +337,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
     (hP : PoolKeepA Pp σ σ') (hc : PtClosedA th S1 T2 mem mem') :
     VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.2 hT)
+    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
     have hw0 := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 hw
     have hf : mem' w = mem w := hm w (Or.inl (hw0.foot hxal))
     rw [hf] at h3 hd
@@ -343,7 +350,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
         (Nat.lt_of_lt_of_le (walkIdx_lt va sh' _ (Nat.succ_pos _) (Nat.le_trans s2Top1k (by norm_num))) s2Top1k)
     · exact .s2pt t' _ ht' (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.1 hS)
+    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
     have hv : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b := fun b hb => hm b (Or.inr hb)
     have path0 := hpath.of_mem hv
     have hf : mem' (peAF t i) = mem (peAF t i) := by
@@ -375,7 +382,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
   out y hy ptr asid va hcap := by
     rcases hc y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
     · exact U.out yc hyc ptr asid va hcap0
-    · exact hu.2
+    · exact hu.elim (fun h => h.2) (fun h => h.2)
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
     have h1' := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 h1
     have h2' := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 h2
