@@ -83,21 +83,39 @@ def S2RootOfAsidA (Pp X : Set U64) (σ : Fl4SpecA64.State Unit) (asid : U64) (r 
     σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
     f (Fl4SpecA64.asidLowBitsOf (BitVec.ofNat 16 asid.val)) = some (.asidPoolVSpace (specPtr r))
 
-/-- **A root-kind cap of `r`** (A′, `rootOnce`): a Stage-1 `Pml4`, a level-zero `Ept` or a `HighVSpace` cap. -/
+/-- **A table-kind cap of `r`** (A′, `rootOnce`): a Stage-1 `Pml4`, a level-zero `Ept`, a `HighVSpace` or a `PageTable`
+cap (the name keeps the root cases; `PageTable` joined with the unmapped-table uniqueness, ruling 20:06Z). -/
 def RootKindA (r : U64) (c : capability.Cap) : Prop :=
   (∃ mp asid, c = .Pml4 r mp asid) ∨ (∃ mp asid va, c = .Ept r 0#u64 mp asid va) ∨
-    (∃ mp asid, c = .HighVSpace r mp asid)
+    (∃ mp asid, c = .HighVSpace r mp asid) ∨ (∃ mp asid va, c = .PageTable r mp asid va)
 
-/-- An UNMAPPED root-kind cap of `r` (not yet assigned to an ASID). -/
+/-- An UNMAPPED table-kind cap of `r` (a root not yet assigned to an ASID, or a not yet mapped page table). -/
 def RootUnmA (r : U64) (c : capability.Cap) : Prop :=
   (∃ asid, c = .Pml4 r false asid) ∨ (∃ asid va, c = .Ept r 0#u64 false asid va) ∨
-    (∃ asid, c = .HighVSpace r false asid)
+    (∃ asid, c = .HighVSpace r false asid) ∨ (∃ asid va, c = .PageTable r false asid va)
 
 theorem RootUnmA.kind {r : U64} {c : capability.Cap} (h : RootUnmA r c) : RootKindA r c := by
-  rcases h with ⟨a, rfl⟩ | ⟨a, v, rfl⟩ | ⟨a, rfl⟩
+  rcases h with ⟨a, rfl⟩ | ⟨a, v, rfl⟩ | ⟨a, rfl⟩ | ⟨a, v, rfl⟩
   · exact Or.inl ⟨_, _, rfl⟩
   · exact Or.inr (Or.inl ⟨_, _, _, rfl⟩)
-  · exact Or.inr (Or.inr ⟨_, _, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr ⟨_, _, _, rfl⟩))
+
+/-- The P1 view of a table-kind cap (`RootCapK`). -/
+theorem RootKindA.to_p1 {r : U64} {c : capability.Cap} (h : RootKindA r c) : W7.R.ST.RootCapK c := by
+  rcases h with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩ | ⟨m, a, v, e⟩
+  · exact Or.inl ⟨_, m, a, e⟩
+  · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, m, a, e⟩))
+  · exact Or.inr (Or.inr (Or.inr ⟨_, m, a, v, e⟩))
+
+/-- The P1 view of an unmapped table-kind cap (`RootCapU`). -/
+theorem RootUnmA.to_p1 {r : U64} {c : capability.Cap} (h : RootUnmA r c) : W7.R.ST.RootCapU c := by
+  rcases h with ⟨a, e⟩ | ⟨a, v, e⟩ | ⟨a, e⟩ | ⟨a, v, e⟩
+  · exact Or.inl ⟨_, a, e⟩
+  · exact Or.inr (Or.inl ⟨_, a, v, e⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, a, e⟩))
+  · exact Or.inr (Or.inr (Or.inr ⟨_, a, v, e⟩))
 
 /-- A cap that is no root-kind cap. -/
 def NoRootKindA (c : capability.Cap) : Prop := ∀ r, ¬ RootKindA r c
@@ -108,7 +126,7 @@ def NoVsCapA (c : capability.Cap) : Prop :=
 
 theorem NoRootKindA.null : NoRootKindA .Null := by
   intro r h
-  rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
 
 theorem NoVsCapA.null : NoVsCapA .Null :=
   And.intro (fun _ _ _ _ h => by cases h) NoRootKindA.null
@@ -517,7 +535,7 @@ theorem RootClosedA.of_copy {th : TypedHeapA} {mem mem' : U64 → U64} {nc : cap
     (hs : ∀ r, RootKindA r nc → ∃ s0, IsSlotA th s0 ∧ RootKindA r (capAtA mem s0) ∧ ¬ RootUnmA r (capAtA mem s0)) :
     RootClosedA th mem mem' := by
   have noU : ∀ (r : U64) (p b i e : _), ¬ RootKindA r (.Untyped p b i e) := fun r p b i e h => by
-    rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
   intro y hy r h
   have hy0 : capAtA mem' y = capAtA mem y := by
     rcases hcs y hy with e | e | ⟨p, b, i, e', e⟩
@@ -540,16 +558,7 @@ def RootDerivA (nc c : capability.Cap) : Prop :=
   (∀ r, RootKindA r nc → nc = c) ∧ ∀ r, ¬ RootUnmA r nc
 
 theorem RootDerivA.of_p1 {nc c : capability.Cap} (h : W7.R.ST.RootDerA nc c) : RootDerivA nc c :=
-  ⟨fun _ hk => h.1 (by
-    rcases hk with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩
-    · exact Or.inl ⟨_, m, a, e⟩
-    · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
-    · exact Or.inr (Or.inr ⟨_, m, a, e⟩)),
-   fun _ hu => h.2 (by
-    rcases hu with ⟨a, e⟩ | ⟨a, v, e⟩ | ⟨a, e⟩
-    · exact Or.inl ⟨_, a, e⟩
-    · exact Or.inr (Or.inl ⟨_, a, v, e⟩)
-    · exact Or.inr (Or.inr ⟨_, a, e⟩))⟩
+  ⟨fun _ hk => h.1 hk.to_p1, fun _ hu => h.2 hu.to_p1⟩
 
 /-- A copy / mint's new cap `nc` against the slot caps `mem` (the premise of `RootClosedA.of_copy`): no unmapped root-kind
 cap, and each root-kind cap of `nc` already sits mapped in a slot. -/

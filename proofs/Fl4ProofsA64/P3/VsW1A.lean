@@ -39,16 +39,16 @@ theorem capOf_noRootUnmA (nc i : Nat) {q : U64} (h : RootUnmA q (capOf nc i)) : 
   unfold capOf at h
   by_cases hlo : i < 16
   · rw [slotC_lo hlo] at h
-    interval_cases i <;> rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+    interval_cases i <;> rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, v, h⟩ <;> cases h
   by_cases hsc : i < 16 + nc
   · rw [slotC_sch (by omega) hsc] at h
-    rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+    rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, v, h⟩ <;> cases h
   rw [slotC_hi (by omega)] at h
   generalize i - (16 + nc) = k at h
   by_cases hlt : k < 37
-  · interval_cases k <;> rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+  · interval_cases k <;> rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, v, h⟩ <;> cases h
   · rw [tailC_big (by omega)] at h
-    rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+    rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, v, h⟩ <;> cases h
 
 section vs
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
@@ -241,7 +241,7 @@ theorem w1_vsuA_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
     rcases w1_capS P hy' with e | ⟨j, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨_, -, -, -, e⟩ <;> rw [e] at h
     all_goals first
       | exact capOf_noRootUnmA _ _ h
-      | (rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h)
+      | (rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, v, h⟩ <;> cases h)
 
 end vs
 

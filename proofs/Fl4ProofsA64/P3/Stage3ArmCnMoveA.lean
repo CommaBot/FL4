@@ -271,7 +271,7 @@ theorem PtSrcA.of_deriv {th : TypedHeapA} {S1 T2 : Set U64} {s : S} {src : U64} 
 /-- A derived cap is a root-kind cap only if it is the source. -/
 theorem DerivA.root_of {nc c : capability.Cap} (h : Fl4ProofsA64.P3.DerivA nc c) {r : U64} (hk : RootKindA r nc) :
     nc = c := by
-  cases h <;> first | rfl | (exfalso; rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> cases e)
+  cases h <;> first | rfl | (exfalso; rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩ <;> cases e)
 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Move / Mutate arm** (module docstring). -/
