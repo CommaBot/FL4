@@ -29,7 +29,9 @@ theorem recvSend_run_stepA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
+    (hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none →
+      ¬ (xs.tcbFault.elim false isTimeoutFault = true) → xt.tcbSchedContext ≠ none)
     (hcase : XferCaseA xs dd.senderCanGrant)
     (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → xs.tcbFault = none → N (specPtr sd)) :
     ∀ x ∈ (specRecvSendA (specPtr t) e rep (specPtr sd :: q) σ).1, QStepA rep none σ x.2 := by
@@ -96,7 +98,8 @@ theorem recvSend_run_stepA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA
       obtain ⟨yt, hyt, eyt⟩ := SIKA.tcbScA hs hkt
       obtain ⟨ys, hys, -⟩ := SIKA.tcbF hs hks
       rw [nd_bind_one (getTcbObjRef_eq _ hys), nd_pure_bind',
-        replyPush_anyDonA hys hyt (by rw [eyt]; exact hsct hg.2)] at hx
+        replyPush_anyDonTA hys hyt _ (fun hcd => by
+          rw [eyt]; exact hsct (by rw [← hfault]; exact hcf) hg.1 hg.2 (by rw [← hfault]; exact (of_decide_eq_true hcd).2))] at hx
       have := replyPush_stepA (i := i) (M := M) (N := N) (σ := σ) (t := specPtr sd) (d := specPtr t) (r := r) hks
         false s hs x hx
       simpa using this
@@ -119,10 +122,10 @@ theorem recvSend_run_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} 
   intro x hx
   have K : SIKA i M N false σ x.2 :=
     recvSend_run_sikA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hal none hst
-      (fun h => absurd rfl h) hcase hMt hMs hNs x hx
+      (fun _ _ h _ => absurd rfl h) hcase hMt hMs hNs x hx
   have Q : QStepA none none σ x.2 :=
     recvSend_run_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hal none hst
-      (fun h => absurd rfl h) hcase hMt hMs hNs x hx
+      (fun _ _ h _ => absurd rfl h) hcase hMt hMs hNs x hx
   refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_, ⟨by rw [K.frame], by rw [K.frame], by rw [K.frame]⟩⟩
   · obtain ⟨y, k0, hy, a⟩ := Q.sc p y' k hp
     obtain ⟨y1, hy1, s⟩ := SIKA.scF K hy
@@ -146,7 +149,9 @@ theorem recvSend_run_qbRA {i : ObjRef} {M N : ObjRef → Prop} {E' N' : Set ObjR
     {xt xs : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hal : ∀ rb, ipcBufOfA true xt = some rb → (bufAddr rb 0).toNat % 8 = 0)
     (rep : Option ObjRef) {e' : ObjRef} {dd : SenderPayload} (hst : xs.tcbState = .blockedOnSend e' dd)
-    (hsct : rep ≠ none → xt.tcbSchedContext ≠ none)
+    (hsct : (dd.senderIsCall = true ∨ xs.tcbFault ≠ none) →
+      (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true) → rep ≠ none →
+      ¬ (xs.tcbFault.elim false isTimeoutFault = true) → xt.tcbSchedContext ≠ none)
     (hcase : XferCaseA xs dd.senderCanGrant)
     (hMt : M (specPtr t)) (hMs : M (specPtr sd)) (hNs : dd.senderIsCall = false → xs.tcbFault = none → N (specPtr sd))
     (hS : IpcSortedA E' N' σ) :

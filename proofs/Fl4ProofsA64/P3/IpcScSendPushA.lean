@@ -18,7 +18,7 @@ noncomputable section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 variable {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64} {Bf : Set (U64 × Word)}
 
-private theorem sendUnlinkFactsA {σ σ' : State Unit} {t d r : U64} {xt xd : Tcb} {xr : Reply}
+theorem sendUnlinkFactsA {σ σ' : State Unit} {t d r : U64} {xt xd : Tcb} {xr : Reply}
     (htd : t ≠ d) (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hkd : σ.kheap (specPtr d) = some (.tcb xd))
     (hkr : σ.kheap (specPtr r) = some (.reply xr)) (hback : xr.replyTcb = some (specPtr d))
     {e : ObjRef} {dd : ReceiverPayload} (hst : xd.tcbState = .blockedOnReceive e (some (specPtr r)) dd)
@@ -42,15 +42,20 @@ private theorem sendUnlinkFactsA {σ σ' : State Unit} {t d r : U64} {xt xd : Tc
     exact notq_updR hq r { xr with replyTcb := none } p hp z hz
 
 /-- A spec step with one outcome keeps the SC sizes. -/
-private theorem sszRunA {n : SMonad Unit Unit} [SPresInst n] {σ σ' : State Unit}
+theorem sszRunA {n : SMonad Unit Unit} [SPresInst n] {σ σ' : State Unit}
     (h : n σ = ({((), σ')}, False)) : SSzA σ σ' :=
   (SPresInst.pres (m := n) σ ((), σ') (by rw [h]; exact Set.mem_singleton _)).2.1
+
+/-- An `Inactive` thread is a wake target of `sendWakeAfterPushA`. -/
+theorem nrInactiveA {ts : ThreadState} (h : ts = .inactive) : runnable ts = false ∧ ts ≠ .idleThreadState := by
+  subst h; exact ⟨rfl, by decide⟩
 
 /-- `sendWakeAfterPushA`'s write set: the receiver's state word and scheduler words. -/
 theorem sendWakeFpA {s : S} {σ : State Unit} (a : A)
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) {d : U64} (hd : d ∈ Z.T) (hon : L.mem s (affA d) = L.cpu s)
-    {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x)) (hst : x.tcbState = .inactive)
+    {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x))
+    (hst : runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (hb : RelIfBoundSc σ (specPtr d)) :
     wakeAfterReplyPushA (st := st) s a d ⦃ out =>
@@ -59,8 +64,8 @@ theorem sendWakeFpA {s : S} {σ : State Unit} (a : A)
   have F : SchedFootEA st Z.T E R Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
     schedFootEA_of_sched
   have hS : IpcSchedRelA st Z m κ s σ := ⟨Z.Q, Z.R, H⟩
-  have hnr : runnable x.tcbState = false := by rw [hst]; rfl
-  have nIdle : x.tcbState ≠ .idleThreadState := by rw [hst]; decide
+  have hnr : runnable x.tcbState = false := hst.1
+  have nIdle : x.tcbState ≠ .idleThreadState := hst.2
   have hNB := NoBlockE.updT hk { x with tcbState := .running } (Or.inr (Or.inl ⟨rfl, nIdle, Or.inr hb⟩))
   unfold wakeAfterReplyPushA
   refine WP.spec_bind (WP.spec_and
@@ -118,8 +123,8 @@ private theorem sendRecvDonateAfterUnlinkA {s : S} {σ : State Unit} (a : A) {st
     exact hq e he z (eq.symm ▸ hy)
   have hon4 : L.mem s4 (affA d) = L.cpu s4 := by rw [H.aff_eq H4 hd hd, H.cpu_eq H4, hon]
   refine WP.spec_mono (WP.spec_and
-    (sendWakeAfterPushA a4 H4 P PE E4 S4 hd hon4 hk4 (hs4.trans hInact) hq4 (hpost _ hp))
-    (sendWakeFpA a4 H4 P PE E4 hd hon4 hk4 (hs4.trans hInact) hq4 (hpost _ hp))) ?_
+    (sendWakeAfterPushA a4 H4 P PE E4 S4 hd hon4 hk4 (nrInactiveA (hs4.trans hInact)) hq4 (hpost _ hp))
+    (sendWakeFpA a4 H4 P PE E4 hd hon4 hk4 (nrInactiveA (hs4.trans hInact)) hq4 (hpost _ hp))) ?_
   rintro out ⟨⟨ha, σ', hW, E', H', S'⟩, w5⟩
   refine ⟨ha, σ', (nd_bind_one hp _).trans hW, E', H', S', (WritesIn.trans (st := st) w4 w5).mono fun b h => ?_⟩
   rcases h with (h | h | h | h) | (h | h)
@@ -172,8 +177,8 @@ private theorem sendRecvNoDonAfterUnlinkA {s : S} {σ : State Unit} (a : A) {sta
     exact hq e he z (eq.symm ▸ hy)
   have hon4 : L.mem s4 (affA d) = L.cpu s4 := by rw [H.aff_eq H4 hd hd, H.cpu_eq H4, hon]
   refine WP.spec_mono (WP.spec_and
-    (sendWakeAfterPushA a4 H4 P PE E4 S4 hd hon4 hk4 (hs4.trans hInact) hq4 (hpost _ hp))
-    (sendWakeFpA a4 H4 P PE E4 hd hon4 hk4 (hs4.trans hInact) hq4 (hpost _ hp))) ?_
+    (sendWakeAfterPushA a4 H4 P PE E4 S4 hd hon4 hk4 (nrInactiveA (hs4.trans hInact)) hq4 (hpost _ hp))
+    (sendWakeFpA a4 H4 P PE E4 hd hon4 hk4 (nrInactiveA (hs4.trans hInact)) hq4 (hpost _ hp))) ?_
   rintro out ⟨⟨ha, σ', hW, E', H', S'⟩, w5⟩
   refine ⟨ha, σ', (nd_bind_one hp _).trans hW, E', H', S', (WritesIn.trans (st := st) w4 w5).mono fun b h => ?_⟩
   rcases h with (h | h | h | h) | (h | h)

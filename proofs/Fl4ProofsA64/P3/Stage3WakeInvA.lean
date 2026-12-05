@@ -185,12 +185,12 @@ theorem schedContextResume_stepZA {m : McState} {n : Nat} (p : ObjRef) {σ : Sta
 
 /-- **`sched_context_resume`**. -/
 theorem schedContextResume_stepA {m : McState} {n : Nat} (p : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
-    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
+    (hsuf : p = σ.curSc → ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
       refillSufficient 0 (refillHd y) = true)
     (hsym : ∀ y k t', σ.kheap p = some (.schedContext y k) → y.scTcb = some t' →
       ∀ x, σ.kheap t' = some (.tcb x) → x.tcbSchedContext = some p)
     {r : Unit × State Unit} (hr : r ∈ (schedContextResume (Z := Unit) p σ).1) : RStepA m n σ r.2 :=
-  schedContextResume_stepZA p h (fun _ _ => hsuf) hsym hr
+  schedContextResume_stepZA p h (fun _ hp => hsuf hp) hsym hr
 
 theorem getNtfnObjRef_eqA {σ : State Unit} {np : ObjRef} {y : Notification} (hk : σ.kheap np = some (.notification y))
     (f : Notification → Option ObjRef) : getNtfnObjRef (Z := Unit) f np σ = ({(f y, σ)}, False) := by
@@ -203,7 +203,7 @@ theorem getNtfnObjRef_eqA {σ : State Unit} {np : ObjRef} {y : Notification} (hk
 theorem maybeDonateSc_stepA {m : McState} {n : Nat} (t np : ObjRef) {σ : State Unit} (h : LoopInvA σ m n)
     (ht : t ≠ σ.idleThread) {y : Notification} (hkn : σ.kheap np = some (.notification y))
     (hsc : ∀ sc, y.ntfnSc = some sc → sc ≠ idleScPtr) (hnr : t ∉ σ.releaseQueue)
-    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
+    (hsuf : y.ntfnSc = some σ.curSc → ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
       refillSufficient 0 (refillHd y) = true)
     {r : Unit × State Unit} (hr : r ∈ (maybeDonateSc (Z := Unit) t np σ).1) : RStepA m n σ r.2 := by
   unfold maybeDonateSc at hr
@@ -226,7 +226,7 @@ theorem maybeDonateSc_stepA {m : McState} {n : Nat} (t np : ObjRef) {σ : State 
       split_ifs at hr with h1
       · obtain ⟨u, hu, hr⟩ := mem_bindA.1 hr
         have D := donate_stepA h hp ht hnr hu
-        refine D.1.trans (schedContextResume_stepA scPtr D.1.inv (fun y' k' hy' a => ?_) (fun y' k' t' hy' hs' x' hx' => ?_) hr)
+        refine D.1.trans (schedContextResume_stepA scPtr D.1.inv (fun hpc y' k' hy' a => ?_) (fun y' k' t' hy' hs' x' hx' => ?_) hr)
         · obtain ⟨x0, k0, hx0⟩ := h.sinv.curSc
           obtain ⟨y0, hy0, -, er, em⟩ := D.1.sc σ.curSc x0 k0 hx0
           rw [D.1.csc, hy0] at hy'
@@ -234,7 +234,7 @@ theorem maybeDonateSc_stepA {m : McState} {n : Nat} (t np : ObjRef) {σ : State 
           injection e12 with e1 e2
           subst e1
           have a0 : scActive x0 = true := by unfold scActive at a ⊢; rw [← em]; exact a
-          have := hsuf x0 k0 hx0 a0
+          have := hsuf (by rw [e, hpc, D.1.csc]) x0 k0 hx0 a0
           unfold refillHd at this ⊢
           rw [er]; exact this
         · obtain ⟨xd, hxd, hxs⟩ := D.2.1
@@ -306,8 +306,8 @@ theorem LoopInvA.wakeGenA {σ1 : State Unit} {m : McState} {n : Nat} (h : LoopIn
     subst this
     rw [hs] at hr0
     cases hr0
-  have hsuf3 : ∀ y k, σ3.kheap σ3.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true := fun y' k' hy' a => by
+  have hsuf3 : y.ntfnSc = some σ3.curSc → ∀ y k, σ3.kheap σ3.curSc = some (.schedContext y k) → scActive y = true →
+      refillSufficient 0 (refillHd y) = true := fun hyn y' k' hy' a => by
     obtain ⟨x0, k0, hx0⟩ := h.sinv.curSc
     have ne : σ1.curSc ≠ d := fun e => by rw [e, hkd] at hx0; cases hx0
     have e3 : σ3.kheap σ1.curSc = σ1.kheap σ1.curSc := by

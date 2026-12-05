@@ -22,7 +22,7 @@ theorem sendWakeAfterPushA {s : S} {σ : State Unit} (a : A) {stack : U64 → Li
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
     {d : U64} (hd : d ∈ Z.T) (hon : L.mem s (affA d) = L.cpu s)
-    {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x)) (hst : x.tcbState = .inactive)
+    {x : Tcb} (hk : σ.kheap (specPtr d) = some (.tcb x)) (hst : runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (hb : RelIfBoundSc σ (specPtr d)) :
     wakeAfterReplyPushA (st := st) s a d ⦃ out => out.2 = a ∧ ∃ σ',
@@ -30,7 +30,7 @@ theorem sendWakeAfterPushA {s : S} {σ : State Unit} (a : A) {stack : U64 → Li
       EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧ IpcSchedRelA st Z m κ out.1 σ' ∧
       ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) stack ⦄ := by
   have hp := sendPushRunningHeapA σ d x
-  have hnr : runnable x.tcbState = false := by rw [hst]; rfl
+  have hnr : runnable x.tcbState = false := hst.1
   have nq := sendPushRunningNotQueuedA x (H.notQueued hk hnr)
   have program : wakeAfterReplyPushA (st := st) s a d =
       (do

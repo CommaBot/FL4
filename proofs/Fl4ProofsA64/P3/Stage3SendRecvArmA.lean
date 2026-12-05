@@ -18,6 +18,7 @@ has no fault and no extra caps.
 core), `hmb`, `hmax`, `htu`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SendQA
+import Fl4ProofsA64.P3.Stage3SendDonIrrelA
 import Fl4ProofsA64.P3.Stage3SendNarrowA
 import Fl4ProofsA64.P3.Stage3SendRecvFactsA
 import Fl4ProofsA64.P3.Stage3RecvBufA
@@ -201,7 +202,7 @@ theorem JSyscallA.sndRunA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
 
 set_option maxHeartbeats 2000000 in
 /-- **Send to a waiting receiver, at a syscall entry** (module docstring). -/
-theorem JSyscallA.sendRecvA
+theorem JSyscallA.sendRecvGA
     (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hfm : A64FrameMasks st s)
@@ -219,13 +220,16 @@ theorem JSyscallA.sendRecvA
     (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
       ipcBufOfA false x = none ∨
       unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
-    (hbr0 : (call = false ∧ don = false) ∨ (call = true ∧ grant = false ∧ grantReply = false)) :
+    (hbrG : (call = false ∧ don = false) ∨ (call = true ∧ grant = false ∧ grantReply = false) ∨
+      (call = false ∧ don = true ∧ ∀ y, σ.kheap (specPtr d) = some (.tcb y) → y.tcbSchedContext ≠ none)) :
     ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ((), σ2) ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don σ.curThread (specPtr p) σ1).1 ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
       Sched.WakeEndA σ σ2 ∧
+      SIKA σ.idleThread (fun o => o = σ.curThread ∨ o = specPtr d) (fun o => o = specPtr d) false σ1 σ2 ∧
+      (call = false → ∀ x, σ2.kheap σ.curThread = some (.tcb x) → x.tcbState = .restart) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
@@ -293,7 +297,14 @@ theorem JSyscallA.sendRecvA
     refine ⟨fun h => ?_, fun h => ?_⟩
     · rw [← h, hkt] at hx; cases hx; cases hs
     · rw [← h, hkd] at hx; cases hx; rw [hstd] at hs; cases hs
-  have hbr : (call = false ∧ xt.tcbFault = none ∧ don = false) ∨
+  obtain ⟨don0, hbr0, hdon⟩ : ∃ don0 : Bool,
+      ((call = false ∧ don0 = false) ∨ (call = true ∧ grant = false ∧ grantReply = false)) ∧
+      (don0 = don ∨ (call = false ∧ don = true ∧ don0 = false ∧ xd.tcbSchedContext ≠ none)) := by
+    rcases hbrG with h | h | ⟨hc, hd, hs⟩
+    · exact ⟨don, Or.inl h, Or.inl rfl⟩
+    · exact ⟨don, Or.inr h, Or.inl rfl⟩
+    · exact ⟨false, Or.inl ⟨hc, rfl⟩, Or.inr ⟨hc, hd, rfl, hs xd hkdσ⟩⟩
+  have hbr : (call = false ∧ xt.tcbFault = none ∧ don0 = false) ∨
       ((call = true ∨ xt.tcbFault ≠ none) ∧
         ((grant = false ∧ grantReply = false) ∨ ∀ e' r dd, xd.tcbState ≠ .blockedOnReceive e' (some r) dd) ∧
         SndRunA σ1 (specPtr t) xt) := by
@@ -304,12 +315,49 @@ theorem JSyscallA.sendRecvA
       refine J1.sinv.ctQ (by show σ.schedulerAction = .resumeCurThread; rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
       rw [show σ1.curThread = specPtr t from ct]
       exact hm
-  have body := send_ipc_recvA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
+  have body0 := send_ipc_recvA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
     J1.j.1.cv J1.bufCover J1.bufNative hoff htZ ((J1.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge grant
-    grantReply blk call don (Or.inl ⟨hft, hcaps⟩) hbr
-  have fpw := send_ipc_recv_fpA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
+    grantReply blk call don0 (Or.inl ⟨hft, hcaps⟩) hbr
+  have fpw0 := send_ipc_recv_fpA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
     J1.j.1.cv J1.bufCover J1.bufNative hoff htZ ((J1.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge grant
-    grantReply blk call don (Or.inl ⟨hft, hcaps⟩) hbr
+    grantReply blk call don0 (Or.inl ⟨hft, hcaps⟩) hbr
+  obtain ⟨body, fpw, hflip⟩ :
+      (endpoint.send_ipc st ar s1 a blk call badge grant grantReply don t p ⦃ r => r.2 = a ∧
+        ¬ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don (specPtr t) (specPtr p) σ1).2 ∧
+        ∃ σ', ((), σ') ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don (specPtr t) (specPtr p) σ1).1 ∧
+          EpStateRel Z.T E Rp Bf (L.mem r.1) σ' ∧ IpcSchedRelA st Z m κ r.1 σ' ∧
+          FpA st Z.T E Rp Bf (fun σ s => MWrA (st := st) Z m σ s) σ1 s1 r.1 ⦄) ∧
+      (endpoint.send_ipc st ar s1 a blk call badge grant grantReply don t p ⦃ r => WritesIn st s1 r.1
+        (SendFpA st Z.T Rp Bf (fun σ s => MWrA (st := st) Z m σ s) σ1 s1 t p d (call = true ∨ xt.tcbFault ≠ none)) ⦄) ∧
+      sendIpc (Z := Unit) blk call badge.bv grant grantReply don (specPtr t) (specPtr p) σ1 =
+        sendIpc (Z := Unit) blk call badge.bv grant grantReply don0 (specPtr t) (specPtr p) σ1 := by
+    rcases hdon with e | ⟨hc, hdt', hd0, hdsc⟩
+    · subst e
+      exact ⟨body0, fpw0, rfl⟩
+    · have hscw : ∀ s' σ', IpcSchedRelA st Z m κ s' σ' → ∀ y : Tcb, σ'.kheap (specPtr d) = some (.tcb y) →
+          y.tcbSchedContext ≠ none → L.mem s' (scA d) ≠ 0#u64 := by
+        rintro s' σ' ⟨Q', R', sr'⟩ y hy hne h0
+        obtain ⟨z, hz, hzs⟩ := sr'.sch.tcb _ hd
+        rw [hy] at hz
+        obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
+        rw [hzs, optScA, if_pos h0] at hne
+        exact hne rfl
+      have bD := send_ipc_recvDonA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
+        J1.j.1.cv J1.bufCover J1.bufNative hoff htZ ((J1.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge
+        grant grantReply blk (Or.inl ⟨hft, hcaps⟩) hft hdsc (J1.bufAlign0A hd hkd true) hscw
+      have fD := send_ipc_recv_fpDonA (st := st) (ar := ar) hO hF J1.iplaced.e J1.sr.place s1 a σ1 J1.ep hSR J1.j.1.st
+        J1.j.1.cv J1.bufCover J1.bufNative hoff htZ ((J1.sr.thT t).2 htZ) hkt hnb hp hk1 hdth hkd hu hrep hon badge
+        grant grantReply blk (Or.inl ⟨hft, hcaps⟩) hft hdsc (J1.bufAlign0A hd hkd true) hscw
+      obtain ⟨-, eb, -, -, heq, -⟩ := exists_of_specA bD
+      subst hc hdt' hd0
+      refine ⟨WP.spec_mono bD fun r h => ⟨h.1, h.2.1, h.2.2.2⟩,
+        WP.spec_mono fD fun r h => h.mono fun b hb => ?_, heq⟩
+      rcases hb with hb | hb | hb | hb | hb
+      · exact Or.inl hb
+      · exact Or.inr (Or.inl hb)
+      · exact hb.1.elim
+      · exact Or.inr (Or.inr (Or.inr (Or.inl hb)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr hb)))
   -- P1's invariants after the send
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J1.j7.unp
   have I := J1.delIn hA hPl W
@@ -350,6 +398,8 @@ theorem JSyscallA.sendRecvA
   -- the spec outcome's record facts
   set M : ObjRef → Prop := fun o => o = specPtr t ∨ o = specPtr d with hMdef
   set Nq : ObjRef → Prop := fun o => o = specPtr d with hNdef
+  have hmem0 : ((), σ2) ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don0 (specPtr t) (specPtr p) σ1).1 :=
+    hflip ▸ hmem
   have hDon : DonA σ1 (specPtr t) xt := by
     intro sc hsc
     obtain ⟨y, k, hy, hb⟩ := J1.sr.inv.back (specPtr t) xt sc hkt hsc
@@ -368,10 +418,10 @@ theorem JSyscallA.sendRecvA
         (fun c => by rw [hcd] at c; cases c)
         (fun _ => ⟨hcd, hbr0.imp And.left (fun h => Or.inl h.2) |>.elim Or.inl Or.inr⟩) _ h
     rcases hbr0 with ⟨-, hd0⟩ | ⟨hc1, hg, hgr⟩
-    · exact key don hd0 hmem
+    · exact key don0 hd0 hmem0
     · refine key false rfl ?_
-      rw [hc1, hg, hgr] at hmem ⊢
-      rwa [sendIpc_noGrant_cdA] at hmem
+      rw [hc1, hg, hgr] at hmem0 ⊢
+      rwa [sendIpc_noGrant_cdA] at hmem0
   have hact : ActTcbA σ1 (specPtr t) := by
     have h := (J1.schedValid.act J.act (fun c => hidle.1 (ct ▸ c))).1
     obtain ⟨x, sc', ex, es, a'⟩ := h
@@ -387,18 +437,18 @@ theorem JSyscallA.sendRecvA
           obtain ⟨xr, k, b⟩ := J1.repOKA hd xd hkd e' r dd h
           exact ⟨xr, k, by rw [b]; simp⟩) _ h
     rcases hbr0 with ⟨-, hd0⟩ | ⟨hc1, hg, hgr⟩
-    · exact key don (fun c => by rw [hd0] at c; cases c) hmem
+    · exact key don0 (fun c => by rw [hd0] at c; cases c) hmem0
     · refine key false (fun c => by cases c) ?_
-      rw [hc1, hg, hgr] at hmem ⊢
-      rwa [sendIpc_noGrant_cdA] at hmem
+      rw [hc1, hg, hgr] at hmem0 ⊢
+      rwa [sendIpc_noGrant_cdA] at hmem0
   have U2 : UFrA (BufBytesA (ipcBufOfA true xd)) σ1 σ2 :=
     sendIpc_recv_ufrA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal blk call badge.bv grant grantReply
-      don hcaps _ hmem
+      don0 hcaps _ hmem0
   have sv : SchedValidA σ2 :=
     sendIpc_recv_schedValidA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal blk call badge.bv grant
-      grantReply don hcaps hstd
-      (hbr0.elim Or.inl fun h => Or.inr (Or.inl ⟨h.1, Or.inl h.2⟩)) J1.schedValid J1.rqDomPrioA _ hmem
-  have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 blk call badge.bv grant grantReply don _ hmem
+      grantReply don0 hcaps hstd
+      (hbr0.elim Or.inl fun h => Or.inr (Or.inl ⟨h.1, Or.inl h.2⟩)) J1.schedValid J1.rqDomPrioA _ hmem0
+  have run : StIs (specPtr d) .running σ2 := sendIpc_recv_runningA hk1 blk call badge.bv grant grantReply don0 _ hmem0
   -- the senders and receivers before and after
   have hMs : ∀ u ∈ Z.T, M (specPtr u) → ∀ x, σ1.kheap (specPtr u) = some (.tcb x) →
       (x = xt ∨ x = xd) := by
@@ -445,8 +495,8 @@ theorem JSyscallA.sendRecvA
     · rw [specPtr_inj h] at hx
       rcases hbr0 with ⟨hc0, -⟩ | ⟨hc1, hg, hgr⟩
       swap
-      · rw [hc1, hg, hgr] at hmem
-        rw [sendIpc_noGrant_senderA hk1 (fun e => hdt e.symm) blk badge.bv don _ hmem x hx]
+      · rw [hc1, hg, hgr] at hmem0
+        rw [sendIpc_noGrant_senderA hk1 (fun e => hdt e.symm) blk badge.bv don0 _ hmem0 x hx]
         exact ⟨rfl, fun _ h => by cases h⟩
       obtain ⟨y, hy, r⟩ := E2.tcb t htZ
       rw [hx] at hy
@@ -512,11 +562,11 @@ theorem JSyscallA.sendRecvA
     · rw [hstd] at h; cases h) (fun u hu hm x hx => (after u hu hm x hx).2)
   have hwake : Sched.WakeEndA σ σ2 := by
     have E3 := Sched.sendIpc_recv_endA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal blk call badge.bv
-      grant grantReply don (Or.inl ⟨hft, hcaps⟩) hstd
+      grant grantReply don0 (Or.inl ⟨hft, hcaps⟩) hstd
       (hbr0.elim (fun h => Or.inl ⟨h.1, h.2, hft⟩) fun h => Or.inr (Or.inl ⟨Or.inl h.1, Or.inl h.2⟩))
-      J1.schedValid J1.rqDomPrioA J.noSwitch hDon hidle.1 hidle.2 _ hmem
+      J1.schedValid J1.rqDomPrioA J.noSwitch hDon hidle.1 hidle.2 _ hmem0
     have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal
-      blk call badge.bv grant grantReply don hcaps _ hmem
+      blk call badge.bv grant grantReply don0 hcaps _ hmem0
     have B0 : Sched.BLA σ σ1 := Sched.BLA.tcbW hkc
     refine ⟨PreO.trans B0 B, E3.1, fun hres x hx => ?_⟩
     cases call with
@@ -530,11 +580,55 @@ theorem JSyscallA.sendRecvA
       right
       revert h2
       cases x.tcbState <;> intro h2 <;> first | rfl | (simp [tsCode] at h2) | (rename_i e; cases e; simp [tsCode] at h2)
-  refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, hwake, Q, Rl, ?_⟩
+  have hK : SIKA σ.idleThread (fun o => o = σ.curThread ∨ o = specPtr d) (fun o => o = specPtr d) false σ1 σ2 := by
+    rw [ct]; exact K
+  have hres : call = false → ∀ x, σ2.kheap σ.curThread = some (.tcb x) → x.tcbState = .restart := by
+    intro hc0 x hx
+    rw [ct] at hx
+    obtain ⟨y, hy, r⟩ := E2.tcb t htZ
+    rw [hx] at hy
+    cases hy
+    have h2 : tsCode x.tcbState = 2 := by rw [← r.st, hst2 hc0, hst1]; unfold sched.TS_RESTART; rfl
+    revert h2
+    cases x.tcbState <;> intro h2 <;> first | rfl | (simp [tsCode] at h2) | (rename_i e; cases e; simp [tsCode] at h2)
+  refine ⟨xc, σ1, σ2, s2, hkc, rfl, hsp, by rw [ct]; exact hmem, hdec, hwake, hK, hres, Q, Rl, ?_⟩
   exact J1.of_ipcStepUA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) wN U2.1 U2.2.1 Qs
     (J1.specZero_of_recvBufA hd hkd U2.2.2) (fun _ _ => rfl) (BlkOK.bxi blk2) sysl symL
     userOK j7 sr2 E2 ntfn (J1.reply_ipcA (WritesIn.mono w fun _ h => h) K) J1.deadExt.reply K.ipcKeep (J1.tw_ipcA wI) sinv (K.sidle J1.sidle notM (J1.sidle.rdyA J1.sinv))
     (J1.runVcpu_ipcA wI K E2 hMv) (J1.blkQ_ipcA K E2 wk after) sv
+
+/-- **`sendRecvGA` without the donating plain send.** -/
+theorem JSyscallA.sendRecvA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot lbl len buf : U64} {recv grant grantReply blk call don fp : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hcap : capA st s slot = .Endpoint p badge true recv grant grantReply)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (hp : p ∈ E) {d : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.recvEP (specPtr d :: q))))
+    (hsnd : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbFault = none ∧ (grant = false ∨
+      ipcBufOfA false x = none ∨
+      unat (dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0))
+    (hbr0 : (call = false ∧ don = false) ∨ (call = true ∧ grant = false ∧ grantReply = false)) :
+    ∃ xc σ1 σ2 s2, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+      setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ((), σ2) ∈ (sendIpc (Z := Unit) blk call badge.bv grant grantReply don σ.curThread (specPtr p) σ1).1 ∧
+      syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
+        ok (.Ok (), s2, a) ∧
+      Sched.WakeEndA σ σ2 ∧
+      ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
+  obtain ⟨xc, σ1, σ2, s2, h1', h2', h3, h4, h5, h6, -, -, h7⟩ :=
+    J.sendRecvGA (lbl := lbl) (len := len) (buf := buf) (fp := fp) hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap
+      hext hSC hp hk hsnd (hbr0.imp id Or.inl)
+  exact ⟨xc, σ1, σ2, s2, h1', h2', h3, h4, h5, h6, h7⟩
 
 end
 

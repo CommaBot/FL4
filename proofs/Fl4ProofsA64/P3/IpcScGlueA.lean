@@ -510,13 +510,13 @@ theorem notifScWord {N T : Set U64} {m : McState} {s : S} {σ : State Unit}
       exact hI.ntfnIdleOf _ _ hx _ hc (h.trans (by simp [Notif.optRef, h0, e]))
     simpa [optScA, scRenA, Notif.optRef, h0, hnIdle] using h
 
-private theorem notifKView {σ σ' : State Unit} (h : SKeepA σ σ') : Notif.KView σ σ' := by
+theorem notifKView {σ σ' : State Unit} (h : SKeepA σ σ') : Notif.KView σ σ' := by
   refine ⟨fun p x hx => h.obj p _ hx (by intro _ _ e; cases e) (by intro _ e; cases e), ?_⟩
   intro p x hx
   obtain ⟨y, hy, sc, rfl⟩ := h.tcb p x hx
   exact ⟨_, hy, rfl, rfl, rfl⟩
 
-private theorem endpKView {σ σ' : State Unit} (h : SKeepA σ σ')
+theorem endpKView {σ σ' : State Unit} (h : SKeepA σ σ')
     (hmem : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) : KView σ σ' := by
   refine ⟨fun p x hx => h.obj p _ hx (by intro _ _ e; cases e) (by intro _ e; cases e), ?_, ?_, hmem⟩
   · intro p x hx

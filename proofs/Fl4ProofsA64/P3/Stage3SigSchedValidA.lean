@@ -344,8 +344,9 @@ theorem FIX.ofSt {σ : State Unit} {t : ObjRef} {ts : ThreadState} (h : FIX (fun
 instance (p : ObjRef) : CPresInst (getNotification (Z := Unit) p) := ⟨getSimpleKo_cells _ p⟩
 
 /-- The donate-and-resume of `maybeDonateSc` keeps `FIA`. -/
-theorem donateResume_fia (scPtr dest : ObjRef) (R : State Unit → Prop) (F : TFrame R) :
-    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ ∧
+theorem donateResume_fia (scPtr dest : ObjRef) {ts : ThreadState} (hts : BlockedTsA ts = false)
+    (R : State Unit → Prop) (F : TFrame R) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ ∧ ScIs dest none σ ∧
         (∀ y k, σ.kheap scPtr = some (.schedContext y k) → y.scTcb = none))
       (do schedContextDonate (Z := Unit) scPtr dest
           schedContextResume scPtr)
@@ -353,10 +354,10 @@ theorem donateResume_fia (scPtr dest : ObjRef) (R : State Unit → Prop) (F : TF
   intro σ hσ r hr
   obtain ⟨hI, hD, hR, hSt, hS, hO⟩ := hσ
   obtain ⟨⟨u, σ1⟩, h1, h2⟩ := mem_bindA.1 hr
-  have F' : TFrame (fun σ => R σ ∧ StIs dest .running σ) := F.and (StIs.frame dest .running)
+  have F' : TFrame (fun σ => R σ ∧ StIs dest ts σ) := F.and (StIs.frame dest ts)
   obtain ⟨hF, ⟨hR1, hSt1⟩, ⟨y0, k0, hk0, hv0⟩, hc1, ha1, hi1, hD1⟩ :=
-    donateNone_fia scPtr dest (fun σ => R σ ∧ StIs dest .running σ) F' σ σ ⟨rfl, hI, hS, hO, hR, hSt⟩ ⟨u, σ1⟩ h1
-  have hI1 : FIA σ1 := FIX.ofSt hF hSt1 rfl
+    donateNone_fia scPtr dest (fun σ => R σ ∧ StIs dest ts σ) F' σ σ ⟨rfl, hI, hS, hO, hR, hSt⟩ ⟨u, σ1⟩ h1
+  have hI1 : FIA σ1 := FIX.ofSt hF hSt1 hts
   have hne := curNe_of_noSc hI hS
   refine schedContextResume_fia scPtr R (fun σ σ' hk hid h => F.kh σ σ' hk hid h) σ1
     ⟨hI1, hD1 hD, hR1, fun y k t' hk' hv => ?_⟩ r h2
@@ -370,12 +371,12 @@ theorem donateResume_fia (scPtr dest : ObjRef) (R : State Unit → Prop) (F : TF
   rw [hd, hc1, ha1, hi1]
   exact hne
 
-/-- **`maybe_donate_sc` keeps `FIA`** (the thread is already `running`). -/
-theorem maybeDonateSc_fia (dest n : ObjRef) (R : State Unit → Prop) (F : TFrame R) :
-    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ) (maybeDonateSc (Z := Unit) dest n)
+/-- **`maybe_donate_sc` keeps `FIA`** (the thread is already in a non-blocked state). -/
+theorem maybeDonateSc_fia (dest n : ObjRef) {ts : ThreadState} (hts : BlockedTsA ts = false) (R : State Unit → Prop) (F : TFrame R) :
+    HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ) (maybeDonateSc (Z := Unit) dest n)
       (fun _ σ => FIA σ ∧ R σ) := by
   unfold maybeDonateSc
-  refine HT.bind (Q := fun scOpt σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest scOpt σ)
+  refine HT.bind (Q := fun scOpt σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ ∧ ScIs dest scOpt σ)
     ?_ fun scOpt => ?_
   · unfold getTcbObjRef
     exact HT.threadGet _ dest fun σ hσ x hx => ⟨hσ.1, hσ.2.1, hσ.2.2.1, hσ.2.2.2, fun y hy => by
@@ -385,19 +386,19 @@ theorem maybeDonateSc_fia (dest n : ObjRef) (R : State Unit → Prop) (F : TFram
   refine HT.when (fun hc => ?_) (fun _ σ h => ⟨h.1, h.2.2.1⟩)
   subst hc
   have T0 : ∀ {β : Type} {m : SMonad Unit β}, TPres m → CPres m →
-      HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ) m
-        (fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ) := fun h1 h2 =>
-    HT.mono (HT.ofTC h1 h2 (fun σ => R σ ∧ StIs dest .running σ ∧ ScIs dest none σ)
-      (fun σ σ' k h => ⟨F.keep σ σ' k h.1, (StIs.frame dest .running).keep σ σ' k h.2.1, h.2.2.ofTKeep k⟩))
+      HT (fun σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ ∧ ScIs dest none σ) m
+        (fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ ∧ ScIs dest none σ) := fun h1 h2 =>
+    HT.mono (HT.ofTC h1 h2 (fun σ => R σ ∧ StIs dest ts σ ∧ ScIs dest none σ)
+      (fun σ σ' k h => ⟨F.keep σ σ' k h.1, (StIs.frame dest ts).keep σ σ' k h.2.1, h.2.2.ofTKeep k⟩))
       (fun σ h => ⟨h.1, ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩, h.2.1⟩) (fun _ σ h => ⟨h.1, h.2.2, h.2.1.1, h.2.1.2.1, h.2.1.2.2⟩)
-  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ ∧ ScIs dest none σ)
     (T0 (by unfold getNtfnObjRef getSkObjRef; tpres) (by unfold getNtfnObjRef getSkObjRef; cpres)) fun nsc => ?_
   cases nsc with
   | none => exact HT.pure () (fun σ h => ⟨h.1, h.2.2.1⟩)
   | some scPtr =>
     show HT _ ((do let scTcb ← getScObjRef SchedContext.scTcb scPtr
                    NonDet.when (scTcb = none) (do schedContextDonate scPtr dest; schedContextResume scPtr))) _
-    refine HT.bind (Q := fun scTcb σ => (FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest .running σ ∧ ScIs dest none σ) ∧
+    refine HT.bind (Q := fun scTcb σ => (FIA σ ∧ RqDomPrio σ ∧ R σ ∧ StIs dest ts σ ∧ ScIs dest none σ) ∧
       (scTcb = none → ∀ y k, σ.kheap scPtr = some (.schedContext y k) → y.scTcb = none)) ?_ fun scTcb => ?_
     · intro σ hσ r hr
       obtain ⟨hs, y, k, hk, hv⟩ := getScObjRef_mem hr
@@ -411,7 +412,7 @@ theorem maybeDonateSc_fia (dest n : ObjRef) (R : State Unit → Prop) (F : TFram
       subst e1
       rw [← hv]; exact hn
     · refine HT.when (fun hn => ?_) (fun _ σ h => ⟨h.1.1, h.1.2.2.1⟩)
-      exact HT.mono (donateResume_fia scPtr dest R F)
+      exact HT.mono (donateResume_fia scPtr dest hts R F)
         (fun σ h => ⟨h.1.1, h.1.2.1, h.1.2.2.1, h.1.2.2.2.1, h.1.2.2.2.2, h.2 hn⟩) (fun _ _ h => h)
 
 
@@ -547,7 +548,7 @@ theorem wakeTail_fia (dest n : ObjRef) (badge : Badge) (σ0 : State Unit) :
       (fun σ σ' k h => ⟨FR_keep σ σ' k h.1, (StIs.frame dest .running).keep σ σ' k h.2⟩))
       (fun σ h => ⟨h.1, h.2.1, h.2.2⟩) (fun _ σ h => ⟨h.1, h.2.1, h.2.2⟩)) fun _ => ?_
   refine HT.bind (Q := fun _ σ => FIA σ ∧ KI dest σ0 σ)
-    (HT.mono (maybeDonateSc_fia dest n (KI dest σ0) FK) (fun σ h => ⟨h.1, h.2.1, h.2.2.1.1, h.2.2.2⟩)
+    (HT.mono (maybeDonateSc_fia dest n (ts := .running) rfl (KI dest σ0) FK) (fun σ h => ⟨h.1, h.2.1, h.2.2.1.1, h.2.2.2⟩)
       (fun _ _ h => h)) fun _ => ?_
   refine HT.bind (Q := fun sched σ => (FIA σ ∧ KI dest σ0 σ) ∧ sched = schedulable dest σ)
     (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun sched => ?_

@@ -359,7 +359,7 @@ theorem bindStA_pushStack {R C : Set U64} {mem mem' : U64 → U64} {σ : State U
 section SpecDonation
 open Fl4Spec
 
-private def KeepsHeap {α : Type} (f : SMonad Unit α) : Prop :=
+def KeepsHeap {α : Type} (f : SMonad Unit α) : Prop :=
   ∀ σ σ' a, (a, σ') ∈ (f σ).1 → σ'.kheap = σ.kheap
 
 private theorem keepHeapBind {α β : Type} {f : SMonad Unit α} {g : α → SMonad Unit β}
@@ -420,7 +420,7 @@ private theorem rescheduleKeepsHeap : KeepsHeap (rescheduleRequired (Z := Unit))
       setSchedulerAction] <;>
     keep_reply_heap
 
-private theorem testRescheduleKeepsHeap (f : ObjRef) : KeepsHeap (testReschedule (Z := Unit) f) := by
+theorem testRescheduleKeepsHeap (f : ObjRef) : KeepsHeap (testReschedule (Z := Unit) f) := by
   have h := rescheduleKeepsHeap
   unfold testReschedule
   keep_reply_heap

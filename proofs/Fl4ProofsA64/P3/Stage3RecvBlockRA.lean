@@ -31,9 +31,9 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 
 set_option maxHeartbeats 4000000 in
 /-- **Blocking `Recv` with a reply object** (module docstring). -/
-theorem JSyscallA.recvBlockRA
+theorem RecvPreA.recvBlockRA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -58,13 +58,8 @@ theorem JSyscallA.recvBlockRA
   have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
   have hbnd := hbn xt hkc
   have hthT : Z.th t = some .tcb := (J.sr.thT t).2 htZ
-  have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.toJStage3EntryA.curNotVmA
-  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := by
-    have h1 := r.st
-    have h2 := hnvm
-    rcases J.running with e | e | e <;> [skip; skip; exact absurd e h2] <;> rw [e] at h1 <;>
-      (rcases hs : xt.tcbState with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> rw [hs] at h1 <;>
-        simp [tsCode, sched.TS_RUNNING, sched.TS_RESTART] at h1 ⊢)
+  have hnvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM := J.nvm
+  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := J.state hkt
   have hr : runnable xt.tcbState = true := by rcases hrunS with e | e <;> rw [e] <;> rfl
   have hidle : specPtr t ≠ σ.idleThread := by
     obtain ⟨y, hy, hs⟩ := J.sinv.idleTcb
@@ -72,19 +67,8 @@ theorem JSyscallA.recvBlockRA
     rw [← h, hkt] at hy
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
-  have hRun : SndRunA σ (specPtr t) xt :=
-    J.sndRunA hCs h1 hr (fun dm pr hm => by
-      refine J.sinv.ctQ (by rw [J.sr.sch.act]; unfold actOfA; rw [if_pos J.actW]) dm pr ?_
-      rw [ct]
-      exact hm) rfl rfl hidle
-  have hsca : ∀ sc, xt.tcbSchedContext = some sc → ScActiveAtA σ sc := by
-    intro sc hs
-    obtain ⟨y, sc', ex, es, a'⟩ := (J.schedValid.act J.act (fun c => hidle (ct ▸ c))).1
-    rw [ct, hkt] at ex
-    cases ex
-    rw [hs] at es
-    cases es
-    exact a'
+  have hRun : SndRunA σ (specPtr t) xt := J.sndRun hkt
+  have hsca : ∀ sc, xt.tcbSchedContext = some sc → ScActiveAtA σ sc := fun sc hs => J.scAct xt sc hkc hs
   have hcm : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
   have hO : SchedOpsEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) :=
     (ipcSchedOpsA (ar := ar) J.iplaced J.ipcPlace hcm hmb hmax htu).2.2.1
@@ -258,7 +242,7 @@ theorem JSyscallA.recvBlockRA
   have regs : RpPost st H Z.Cs OS Z.V ia ie Ac s s2 := by
     have walk := Fl4ProofsA64.P1.W7.R.ST.receive_ipc.rpw (st := st) (ar := ar) hA a t
       (.Endpoint p badge send true grant grantReply) true (.Reply rr rg) p I J.core0 J.ko Pz (SW.start J.sys.sysl J.symL h) D.cb
-      (by rcases J.running with e | e | e <;> rw [e] <;>
+      (by rcases J.runW with e | e | e <;> rw [e] <;>
             simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_INACTIVE])
       rfl hH
       (fun k hk' => by
@@ -297,7 +281,7 @@ theorem JSyscallA.recvBlockRA
     cases hy
     rcases hrunS with e | e <;> rw [e] at hs <;> cases hs
   have sinv : SInvXA σ' m n := by
-    refine K.sinv J.sinv notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim) J.noSwitch
+    refine K.sinvSw J.sinv J.sidle J.body.sw J.noSelf (fun u hu h => J.swCur u hu h) notM (fun h => hRun.2.2.2 h.symm) ?_ (fun _ h => h.elim) (fun _ h => h.elim)
       (fun y hy => by rw [show y = specPtr t from hy]; exact hRun.2.1.2) (J.sidle.rdyA J.sinv)
       (K.mfA J.sinv fun q hq x hx => by
         rw [show q = specPtr t from hq, hkt] at hx; cases hx
@@ -340,7 +324,7 @@ theorem JSyscallA.recvBlockRA
     (B.schedValid J.schedValid hkt hk hkr hsca)
   refine ⟨s2, a, σ', hfl, hmem, ⟨xt, xr, hkc, hkr, by rw [ct, hσ']⟩, A64RelS3.ofJ J2 ?bo,
     curW_keptA J.toJStage3A J2 B.curThread, ?bo⟩
-  refine BodyOKA.ofEntry J (σ' := σ') B.act (by rw [B.frame]) (by rw [B.machine]) B.curThread (by rw [B.frame])
+  refine J.body.stepEq (σ' := σ') (K.swA J.body.sw (fun u hu h => J.swCur u hu h) (fun c => by cases c) (fun _ h _ => h.elim)) (by rw [B.frame]) (by rw [B.machine]) B.curThread (by rw [B.frame])
     (by rw [B.frame]) B.releaseQueue (fun y' k' hz => ?_) (fun h => ?_)
   · rcases B.cases hz with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, -, -, c⟩
     · cases c
@@ -348,6 +332,30 @@ theorem JSyscallA.recvBlockRA
     · cases c
     · exact ⟨y', c, rfl, rfl, rfl⟩
   · exact absurd ct.symm (B.cur h)
+
+set_option maxHeartbeats 1000000 in
+/-- **`RecvPreA.recvBlockRA` at a syscall entry.** -/
+theorem JSyscallA.recvBlockRA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y true) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
+      (fun σ' => ∃ y xr, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
+        σ' = blkRecvRA σ σ.curThread (specPtr p) (specPtr rr) x xr y) :=
+  RecvPreA.recvBlockRA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hcb hbn
 
 end
 

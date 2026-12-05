@@ -355,7 +355,7 @@ theorem JStage3A.replyTmoRecvA
       exact hg'
   have SV5 : SchedValidA τ :=
     sendIpc_recv_schedValidFA J.sr.place s4 hSt1 hV4 hdth hk1 hkt1 hkd1' hal true false hbg.bv g gr false
-      (Or.inr ⟨_, hx1f'⟩) hstd hbr SV1 RQ1 _ hmem
+      (Or.inr ⟨_, hx1f'⟩) hstd (hbr.imp id (Or.imp id (Or.imp id Or.inl))) SV1 RQ1 _ hmem
   have run5 : StIs (specPtr d) .running τ := sendIpc_recv_runningA hk1 true false hbg.bv g gr false _ hmem
   have snd5 := sendIpc_fault_senderA J.sr.place s4 hSt1 hV4 hdth hk1 hkt1 hkd1' hal hstd hdt.symm
     hx1f true hbg.bv g gr (Or.inr ⟨_, hx1f'⟩) _ hmem
@@ -543,7 +543,7 @@ theorem JStage3A.replyTmoRecvA
     have ns4 : NoSwA σ4 := Sched.noSw_midA MD.keep act0 hsw (fun u e => (MD.nsw u e).2)
     have nsf : NoSwA σf := fun u e => ns4 u (by rw [eσf] at e; exact e)
     have E3 := Sched.sendIpc_recv_endA J.sr.place s4 hSt1 hV4 hdth hk1 hkt1 hkd1' hal true false hbg.bv g gr false
-      (Or.inr ⟨_, hx1f'⟩) hstd hbr SV1 RQ1 nsf hD1
+      (Or.inr ⟨_, hx1f'⟩) hstd (hbr.imp id (Or.imp id (Or.imp id Or.inl))) SV1 RQ1 nsf hD1
       (show specPtr t ≠ σf.idleThread by rw [eσf]; exact fun h => hnI (h.trans hidle4))
       (show specPtr d ≠ σf.idleThread by rw [eσf]; exact fun h => hdI (h.trans hidle4)) _ hmem
     have B2 : Sched.BLA σf τ := Sched.sendIpc_recv_blFA J.sr.place s4 hSt1 hV4 hdth hk1 hkt1 hkd1' hal true false

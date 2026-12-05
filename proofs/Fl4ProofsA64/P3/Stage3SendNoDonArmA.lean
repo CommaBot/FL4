@@ -353,7 +353,7 @@ theorem JSyscallA.sendNoDonA
   have hwake : Sched.WakeEndA σ σ2 := by
     have E3 := Sched.sendIpc_recv_endA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hal blk true badge.bv
       grant grantReply true (Or.inl ⟨hft, hcaps⟩) hstd
-      (Or.inr (Or.inr (Or.inr ⟨Or.inl rfl, hg, by simp, rfl, hdt.symm, hdsc, hact⟩)))
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inl rfl, hg, by simp, rfl, hdt.symm, hdsc, hact⟩))))
       J1.schedValid J1.rqDomPrioA J.noSwitch hDon hidle.1 hidle.2 _ hmem
     have B : Sched.BLA σ1 σ2 := Sched.sendIpc_recv_blA J1.sr.place s1 J1.j.1.st J1.j.1.cv hdth hk1 hkt hkd hft hal
       blk true badge.bv grant grantReply true hcaps _ hmem

@@ -58,11 +58,90 @@ theorem specRecvTail_curScA {τ : State Unit} {t p : ObjRef} {x : Tcb} (hk : τ.
     exact absurd rfl (h.2 rfl)
   · rfl
 
+/-! ## A passive receiver (no SC) on a notification without an SC: nothing is donated -/
+
+/-- **A passive current thread never resumes**: with no SC, `SchedValidA` leaves a switch pending, so the scheduler
+must switch away from it at the exit. -/
+theorem RecvPreA.passive_noResumeA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+    {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hpas : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = none) :
+    σ.schedulerAction ≠ .resumeCurThread := by
+  intro h
+  have hidle : σ.curThread ≠ σ.idleThread := by
+    intro e
+    obtain ⟨y, hy, hs⟩ := J.sinv.idleTcb
+    obtain ⟨xt, hkt, -⟩ := J.ep.tcb (L.curW s) J.sr.curT
+    have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+    rw [← e, ct, hkt] at hy
+    cases hy
+    rcases J.state hkt with r | r <;> rw [r] at hs <;> cases hs
+  obtain ⟨⟨x, sc, ex, es, -⟩, -⟩ := J.schedValid.act h hidle
+  rw [hpas x ex] at es
+  cases es
+
+/-- The spec's donation from a notification without an SC does nothing. -/
+theorem maybeDonateSc_nullA {τ : State Unit} {t p : ObjRef} {x : Tcb} (hk : τ.kheap t = some (.tcb x))
+    (hsc : x.tcbSchedContext = none) {z : Notification} (hz : τ.kheap p = some (.notification z))
+    (hzn : z.ntfnSc = none) : maybeDonateSc (Z := Unit) t p τ = ({((), τ)}, False) := by
+  unfold maybeDonateSc
+  have g := getTcbObjRef_eq (Z := Unit) Tcb.tcbSchedContext hk
+  rw [hsc] at g
+  rw [nd_bind_one g]
+  show NonDet.when _ _ τ = _
+  unfold NonDet.when
+  rw [if_pos rfl]
+  change (getNtfnObjRef (Z := Unit) Notification.ntfnSc p >>= _) τ = _
+  rw [nd_bind_one (getNtfnObjRef_eqA hz _), hzn]
+  rfl
+
+/-- The spec's tail of an active receive does nothing for a passive thread on a notification without an SC. -/
+theorem specRecvTail_nullA {τ : State Unit} {t p : ObjRef} {x : Tcb} (hk : τ.kheap t = some (.tcb x))
+    (hsc : x.tcbSchedContext = none) {z : Notification} (hz : τ.kheap p = some (.notification z))
+    (hzn : z.ntfnSc = none) : specRecvTail t p τ = ({((), τ)}, False) := by
+  unfold specRecvTail
+  have g := getTcbObjRef_eq (Z := Unit) Tcb.tcbSchedContext hk
+  rw [hsc] at g
+  rw [nd_bind_one (maybeDonateSc_nullA hk hsc hz hzn), nd_bind_one g]
+  rfl
+
+section
+variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
+
+/-- FL4's donation from a notification without an SC does nothing. -/
+theorem maybeDonate_nullA {s : S} {a : A} {t p : U64} (ht : L.mem s (scA t) = 0#u64)
+    (hn : L.mem s (Notif.nScA p) = 0#u64) :
+    notification.maybe_donate_sched_context st ar s a t p = ok (s, a) := by
+  unfold notification.maybe_donate_sched_context
+  obtain ⟨i, hi, ei⟩ := spec_existsA (obj.Tcb.sc.spec (st := st) s t)
+  rw [hi, bind_ok, ei, if_pos ht]
+  obtain ⟨j, hj, ej⟩ := spec_existsA (Notif.obj.Ntfn.sc.spec (st := st) s p)
+  rw [hj, bind_ok, ej, hn, eq_of_spec_fd (obj.Sc.is_null.spec _), bind_ok, if_pos (by rfl)]
+
+end
+
+/-- A passive thread's SC word is null. -/
+theorem RecvPreA.passiveWordA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+    {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hpas : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = none) :
+    L.mem s (scA (L.curW s)) = 0#u64 := by
+  obtain ⟨x, kx, ex⟩ := J.sr.sch.tcb (L.curW s) J.sr.curT
+  have hx := hpas x (by rw [J.sr.sch.curThread]; exact kx)
+  rw [ex] at hx
+  by_contra nz
+  rw [optScA, if_neg nz] at hx
+  cases hx
+
 set_option maxHeartbeats 4000000 in
 /-- **`Wait` / `NBWait` on an active notification** (module docstring). -/
-theorem JSyscallA.waitActiveA
+theorem RecvPreA.waitActiveA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -73,7 +152,9 @@ theorem JSyscallA.waitActiveA
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hsc : capA st s slot = .Notification p badge send true)
     (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     {b0 : Badge} (hact : x.ntfnObj = .activeNtfn b0)
-    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none)
+    (hown : (∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) ∨
+      (x.ntfnSc = none ∧ ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = none)) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk canReply σ
       (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
         σ' = rsPreσA σ σ.curThread (specPtr p) y x b0) := by
@@ -136,12 +217,32 @@ theorem JSyscallA.waitActiveA
     rw [scA_eq]; exact tcbKeep _ (by simp) (by simp) (by simp)
   have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact htZ
   have hH : H p = some .ntfn := J.utIpc.ntfn p hp
-  have hcsc : L.mem s2 (L.nodeA s2 layout.node.CUR_SC) = L.mem s (scA t) := by
+  have hnsc2 : x.ntfnSc = none → L.mem s2 (Notif.nScA p) = 0#u64 := fun h => by
+    have h0 : L.mem s (Notif.nScA p) = 0#u64 := by
+      have e := hx.sc.symm.trans h
+      unfold optRef at e
+      split_ifs at e with c
+      exact c
+    rw [← h0]
+    refine w.mem_eq (foot_sc hP.n hp).1 fun c => ?_
+    have vS : (Notif.nScA p).val = p.val + 32 := by
+      rw [nScA_eq, nfield_val (hP.n.ntfn p hp) (by simp)]; simp
+    rcases c with c | c
+    · have e := congrArg (fun w : U64 => w.val) c
+      simp only [vS, hbv] at e
+      have := hP.n.disj p hp t htZ
+      omega
+    · have e := congrArg (fun w : U64 => w.val) c
+      simp only [vS, epTSA_eq, nfield_val (hP.n.ntfn p hp) (K := 8#u64) (by simp)] at e
+      simp at e
+  have hcsc : (∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) →
+      L.mem s2 (L.nodeA s2 layout.node.CUR_SC) = L.mem s (scA t) := fun hown => by
+    have ow := J.ownWords hown
     have hcpu : L.cpu s2 = L.cpu s := w.2.1
     have hk2 : L.ksb s2 = L.ksb s := w.1
     have en : L.nodeA s2 layout.node.CUR_SC = L.nodeA s layout.node.CUR_SC := by
       unfold LawfulStore.nodeA; rw [hcpu, nodeAt_of_ksb hk2]
-    rw [en, ← J.curSc J.cur.2]
+    rw [en, ← ow.2]
     have hcl : (L.cpu s).val < 128 := by
       obtain ⟨nn, -, hn, hcs⟩ := J.sr.csN
       have := (hcs (L.cpu s)).1 J.sr.sch.cpuCs
@@ -175,15 +276,21 @@ theorem JSyscallA.waitActiveA
       rintro q rfl
       rw [hb, ← hv, ← hs1, hset, bind_ok]
       have don : notification.maybe_donate_sched_context st ar s2 a t p = ok (s2, a) := by
-        unfold notification.maybe_donate_sched_context
-        obtain ⟨i, hi, ei⟩ := spec_existsA (obj.Tcb.sc.spec (st := st) s2 t)
-        rw [hi, bind_ok, ei, hsc0, if_neg J.cur.2]
+        rcases hown with hown | ⟨hnsc, hpas⟩
+        · unfold notification.maybe_donate_sched_context
+          obtain ⟨i, hi, ei⟩ := spec_existsA (obj.Tcb.sc.spec (st := st) s2 t)
+          rw [hi, bind_ok, ei, hsc0, if_neg (J.ownWords hown).1]
+        · exact maybeDonate_nullA (by rw [hsc0]; exact J.passiveWordA hpas) (hnsc2 hnsc)
       rw [don, bind_ok]
       obtain ⟨i, hi, ei⟩ := spec_existsA (obj.Tcb.sc.spec (st := st) s2 t)
       obtain ⟨c, hc', ec⟩ := spec_existsA (sched.cur_sc.spec (st := st) s2)
-      have eic : i = c := by rw [ei, ec, hsc0]; exact hcsc.symm
-      simp [hi, hc', eic, core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
-        obj.Sc.Insts.CoreCmpPartialEqSc, obj.Sc.Insts.CoreCmpPartialEqSc.eq]
+      rcases hown with hown | ⟨-, hpas⟩
+      · have eic : i = c := by rw [ei, ec, hsc0]; exact (hcsc hown).symm
+        simp [hi, hc', eic, core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+          obj.Sc.Insts.CoreCmpPartialEqSc, obj.Sc.Insts.CoreCmpPartialEqSc.eq]
+      · have i0 : i = 0#u64 := by rw [ei, hsc0]; exact J.passiveWordA hpas
+        simp [hi, hc', i0, core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+          obj.Sc.Insts.CoreCmpPartialEqSc, obj.Sc.Insts.CoreCmpPartialEqSc.eq, sc_sporadic_eq]
     obtain ⟨q, hq, e⟩ := spec_existsA h
     rw [hq, e]
   -- the bound-thread check
@@ -209,10 +316,7 @@ theorem JSyscallA.waitActiveA
       exact hsig
   -- the spec
   have tp : specPtr t ≠ specPtr p := fun e => by rw [e, hk] at hkt; cases hkt
-  obtain ⟨xc, hxc, hxsc, -⟩ := J.curInv.tcb
-  rw [hkc] at hxc
-  cases hxc
-  obtain ⟨y, k, hy⟩ := J.curInv.sc
+  obtain ⟨y, k, hy⟩ := J.sinv.curSc
   have sct : σ.curSc ≠ specPtr t := fun e => by rw [e, hkt] at hy; cases hy
   have scp : σ.curSc ≠ specPtr p := fun e => by rw [e, hk] at hy; cases hy
   have hy2 : σ2.kheap σ.curSc = some (.schedContext y k) := by
@@ -228,7 +332,12 @@ theorem JSyscallA.waitActiveA
       rw [receiveSignal_cap hk]
       simp only [hact]
       rw [nd_bind_one e1, nd_bind_one e2]
-      exact specRecvTail_curScA (τ := σ2) ht2 hxsc hy2
+      rcases hown with hown | ⟨hnsc, hpas⟩
+      · exact specRecvTail_curScA (τ := σ2) ht2 (hown xt hkc) hy2
+      · have hn2 : σ2.kheap (specPtr p) = some (.notification (ntfnObjUpdate (fun _ => .idleNtfn) x)) := by
+          show Function.update (Function.update σ.kheap _ _) _ _ (specPtr p) = _
+          rw [Function.update_self]
+        exact specRecvTail_nullA (τ := σ2) ht2 (hpas xt hkc) hn2 hnsc
     rw [show absCapA (.Notification p badge send true) =
       .notificationCap (specPtr p) badge.bv (rightsOfA send true false false) from rfl, eq]
     exact Set.mem_singleton _
@@ -275,11 +384,11 @@ theorem JSyscallA.waitActiveA
   have regs : RpPost st H Z.Cs OS Z.V ia ie Ac s s2 := by
     have walk := Fl4ProofsA64.P1.W7.R.ST.receive_signal.sw (st := st) hA a t p blk I J.core0 J.ko
       (SW.start J.sys.sysl J.symL h) D.cb
-      (by rcases J.running with e | e | e <;> rw [e] <;>
+      (by rcases J.runW with e | e | e <;> rw [e] <;>
             simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_INACTIVE])
       (show p ∈ H.ntfns from hH) hH
       (by rw [epState_eq, stOf_active hx.obj hact, ntfn_consts.2.2]; decide)
-      (J.runVcpu.zero htZ J.toJStage3EntryA.curNotVmA)
+      (J.runVcpu.zero htZ J.nvm)
       (fun k hk' _ => by
         rw [hH] at hk'
         cases hk'
@@ -287,7 +396,7 @@ theorem JSyscallA.waitActiveA
     exact (post_of_okA (P := fun q => SW st H Z.Cs OS Z.V ia ie Ac s q.1) walk hsig).1.post
   obtain ⟨bxi, sysl, symL, userOK, j7⟩ := J.finRpA hA hPl rfl regs σ2
   have hc : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
-  obtain ⟨Q, Rl, J1⟩ := J.toJStage3A.of_badgeA hA hPl rfl hc hmb hmax htu J.noSwitch htZ hkt v
+  obtain ⟨Q, Rl, J1⟩ := J.toJStage3A.of_badgeSwA hA hPl rfl hc hmb hmax htu J.body.sw J.noSelf htZ hkt v
   rw [hb0, ← hs1] at J1
   have hk1 : σ1.kheap (specPtr p) = some (.notification x) := by
     show Function.update σ.kheap _ _ (specPtr p) = _
@@ -313,19 +422,37 @@ theorem JSyscallA.waitActiveA
     (w2.mono fun b c => by subst c; exact ⟨htsv.1, by have := htsv.2; unfold NObjW at *; omega⟩)
     R' bxi rv sysl symL userOK j7
   refine ⟨s2, a, σ2, hfl, hmem, ⟨xt, hkc, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo, curW_keptA J.toJStage3A J2 rfl, ?bo⟩
-  refine BodyOKA.ofEntry J (σ' := σ2) (Or.inl rfl) rfl rfl rfl rfl rfl rfl (fun y' k' hz => ?_) (fun _ z hz => ?_)
+  refine J.body.stepEq (σ' := σ2) ((J.swBadgeA hkt b0).updOther (p := specPtr p)
+      (by rw [updK_kheap, Function.update_of_ne (Ne.symm tp)]; exact hk) (fun _ c => by cases c) (fun _ _ c => by cases c)) rfl rfl rfl rfl rfl rfl (fun y' k' hz => ?_) (fun _ z hz => ?_)
   · rw [hy2] at hz
     cases hz
     exact ⟨y, hy, rfl, rfl, rfl⟩
   · change σ2.kheap σ.curThread = some (.tcb z) at hz
     rw [ct, ht2] at hz
     cases hz
-    have h1 := r.st
-    have h2 := J.toJStage3EntryA.curNotVmA
     show xt.tcbState = .running ∨ xt.tcbState = .restart
-    rcases J.running with e | e | e <;> [skip; skip; exact absurd e h2] <;> rw [e] at h1 <;>
-      (rcases hs : xt.tcbState with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> rw [hs] at h1 <;>
-        simp [tsCode, sched.TS_RUNNING, sched.TS_RESTART] at h1 ⊢)
+    exact J.state hkt
+
+set_option maxHeartbeats 1000000 in
+/-- **`RecvPreA.waitActiveA` at a syscall entry.** -/
+theorem JSyscallA.waitActiveA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot : U64} {send canReply blk : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Notification p badge send true)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hsc : capA st s slot = .Notification p badge send true)
+    (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
+    {b0 : Badge} (hact : x.ntfnObj = .activeNtfn b0)
+    (hbt : x.ntfnBoundTcb = some σ.curThread ∨ x.ntfnBoundTcb = none) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk canReply σ
+      (fun σ' => ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
+        σ' = rsPreσA σ σ.curThread (specPtr p) y x b0) :=
+  RecvPreA.waitActiveA hA hPl J.toRecvPreA hCs hmb hmax htu hcap hslot hcov hsc hp hk hact hbt (Or.inl fun x hx => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; exact e)
 
 end
 

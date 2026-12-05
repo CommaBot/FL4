@@ -160,9 +160,9 @@ theorem JStage3A.ntfnWait_rcvRA
 /-- **`BlkQueuedA`** across the blocking receive with a reply object: the receiver is queued on the endpoint it blocks on. -/
 theorem JStage3A.blkQ_recvRA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st R) s a σ m)
-    {t e r : U64} (ht : t ∈ Z.T) (he : e ∈ E) {x : Endpoint} {xr : Reply} {xt : Tcb}
-    (B : RcvStepRA σ σ' (specPtr t) (specPtr e) (specPtr r) x xr xt) {i : ObjRef} {Nq : ObjRef → Prop}
-    (K : SIKA i (fun o => o = specPtr t) Nq false σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    {t e r : U64} (ht : t ∈ Z.T) (he : e ∈ E) {x : Endpoint} {xr : Reply} {xt : Tcb} {σb : State Unit}
+    (B : RcvStepRA σb σ' (specPtr t) (specPtr e) (specPtr r) x xr xt) {i : ObjRef} {Nq : ObjRef → Prop} {don : Bool}
+    (K : SIKA i (fun o => o = specPtr t) Nq don σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (wk : NtfnWaitKeepMA (fun o => o = specPtr t) Z.T N (L.mem s) (L.mem s')) :
     BlkQueuedA Z.T E N (L.mem s') σ' := by
   have kept : ∀ u ∈ Z.T, ∀ y, σ'.kheap (specPtr u) = some (.tcb y) → specPtr u ≠ specPtr t →
