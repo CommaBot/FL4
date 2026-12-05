@@ -490,7 +490,7 @@ theorem CnScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSet
           fun x hx => hps.2.1 x (by rw [← hcur]; exact hx), by rw [hcur]; exact hps.2.2.1,
           fun hr x hx => hps.2.2.2 hr x (by rw [← hcur]; exact hx), hown.1, hown.2⟩
         refine ⟨s3, a3, σ3, ?_, ⟨σ1, hset, hperf, pre⟩, curW_keptA J.toJStage3A J3 hcur,
-          ⟨m, McGrowA.refl m, { Z with G := G', Q := Q, R := R, hw := hw }, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, J3,
+          ⟨{ Z with G := G', Q := Q, R := R, hw := hw }, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, J3,
             hpp.toPP⟩, hclk, inv', hpin, fun _ h => h⟩
         rw [hslc, decodeCnode_programA, if_neg Bool.false_ne_true]
         exact hdec

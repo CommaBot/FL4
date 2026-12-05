@@ -29,9 +29,10 @@ theorem utRtMA_growA (m : McState) (Tn : Set U64) : McGrowA m (utRtMA m Tn) := b
 theorem dropMA_growA (D : Set ObjRef) (m : McState) : McGrowA m (dropMA D m) := by
   refine ⟨rfl, rfl, rfl, fun n h => ⟨h.curCore_lt, h.idleThread_inj, h.idleSc_inj, fun t c hc => ?_⟩⟩
   change (if t ∈ D then none else m.tcbAffinity t) = some c at hc
-  split_ifs at hc with h0
-  · exact nomatch hc
-  · exact h.affinity_lt t c hc
+  by_cases h0 : t ∈ D
+  · simp [h0] at hc
+  · simp [h0] at hc
+    exact h.affinity_lt t c hc
 
 end
 

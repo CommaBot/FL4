@@ -80,7 +80,7 @@ theorem FaultRelA.finishA {tm : A → Nat → DeadlineViewA} {view : State Unit 
   refine WP.spec_mono (JStage3A.finishEA (Z := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf }) hA hPl arch hCs P.h1 J
     B.sw B.toBodyExitA (JStage3A.fireSigA hA hPl hCs P.h1 hmb P.hmax P.htu) I.hGap P.arK P.toUs I.hNative) ?_
   rintro r ⟨τ, hm, k⟩
-  exact ⟨τ, hm, KExitA.ofSame k⟩
+  exact ⟨τ, hm, KExitA.ofSame st ar k⟩
 
 end finish
 

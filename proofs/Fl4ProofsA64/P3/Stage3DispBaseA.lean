@@ -216,12 +216,11 @@ def A64RelS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n :
 /-- **The record at a preempted invocation's end** (integration): `A64RelS3` with `BodyPPA` for `BodyOKA`. -/
 def A64RelPS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
-  ∃ m' : Fl4SpecA64.McState, McGrowA m m' ∧
   ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
     Z.Cs = Cs ∧
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m' ∧
-    Sched.BodyPPA σ m'
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m ∧
+    Sched.BodyPPA σ m
 
 /-- The record by FL4's invocation result: `A64RelPS3` after `Preempted`, `A64RelS3` otherwise. -/
 def A64RelRS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64)
@@ -282,16 +281,11 @@ theorem VsErrRelA.ne_preempted {e : error.Exc} {e' : Fl4SpecA64.SyscallError} (h
   · exact h
   · cases h
 
-theorem A64RelS3.toPS {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
-    {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m) :
-    A64RelPS3 st AR ar nA n Cs s a σ m :=
-  let ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B⟩ := R
-  ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B.toPP⟩
-
 theorem A64RelS3.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
     {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m)
-    (r : core.result.Result Unit error.Exc) : A64RelRS3 st AR ar nA n Cs r s a σ m := by
-  rcases r with _ | (_ | _ | _ | _) <;> first | exact R | exact R.toPS
+    (r : core.result.Result Unit error.Exc) (hnp : r ≠ .Err error.Exc.Preempted) :
+    A64RelRS3 st AR ar nA n Cs r s a σ m := by
+  rcases r with _ | (_ | _ | _ | _) <;> first | exact R | exact absurd rfl hnp
 
 theorem DispPostA.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
     {a : A} {m : Fl4SpecA64.McState} {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
@@ -300,7 +294,7 @@ theorem DispPostA.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : 
     (h : DispPostA st AR ar nA n Cs s a m lbl len slot blk call don fp buf extra Out) :
     DispPostRA st AR ar nA n Cs s a m Clock lbl len slot blk call don fp buf extra Out :=
   let ⟨r, s', a', σ', e, o, c, R, hnp⟩ := h
-  ⟨r, s', a', σ', e, o, c, R.toR r, fun h => absurd h hnp⟩
+  ⟨r, s', a', σ', e, o, c, R.toR r hnp, fun h => absurd h hnp⟩
 
 theorem A64RelS3.ofJ {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}

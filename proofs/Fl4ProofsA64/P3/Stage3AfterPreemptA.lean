@@ -138,8 +138,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll
   have rec_ : ∀ s' a' τ, JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
       s' a' τ → BodyOKA τ m → A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' τ m := by
     rintro s' a' τ ⟨Q, Rl, co, cs, J1⟩ B
-    exact ⟨{ Z with Q := Q, R := Rl, curOf := co, curScOf := cs }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf,
-      stack, κ, eCs, J1, B⟩
+    exact A64RelS3.ofJ J1 B eCs
   have htZ : L.curW s ∈ Z.T := J.sr.curT
   have hon : L.mem s (affA (L.curW s)) = L.cpu s := J.sr.curOn
   have ct : σ.curThread = specPtr (L.curW s) := J.sr.sch.curThread

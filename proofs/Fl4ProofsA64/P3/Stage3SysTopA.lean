@@ -77,7 +77,7 @@ theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arch
     (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu)
     (G'.toGap Z κ) P.arK P.toUs hNat) ?_
   rintro r ⟨τ, hm, k⟩
-  exact ⟨τ, hm, KExitA.ofAt hg k⟩
+  exact ⟨τ, hm, KExitA.ofAt st ar hg k⟩
 
 /-- **The unified kernel-entry top for entries whose body changes the ghost sets** (module docstring).
 
