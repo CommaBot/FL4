@@ -352,7 +352,7 @@ theorem decInv_pt_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageTableMap.bv = Fl4SpecA64.archL .armPageTableMap := by
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageTableMap.val = 47 by simp [fl4_abi.label.ARMPageTableMap]]; rfl
     rw [hlab, dec_ptMap_specA calling _ xSlot cte exs _ _ (hNX.spec hex)]
-    exact WP.spec_mono (pt_map_jA ar E RS cte hab hos hcap UP _ invType_ptMapA length buf args hlen hargs x0 hx0 exs
+    exact WP.spec_mono (pt_map_jA ar E RS cte hab hos hcap hPC UP _ invType_ptMapA length buf args hlen hargs x0 hx0 exs
       hex hNX.s1 hNX.hi hTr hnul hTO hS2 hY) fun _ h => vsTop_ofPtMapA h
   rw [decode_pt_otherA lbl length _ buf ex ptr asid va mp h48 h47]
   have hv48 : lbl.val ≠ 48 := fun e => h48 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageTableUnmap]))

@@ -241,7 +241,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have E0 := J.toJEntA
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
-  have hSh := pt_map_shapeA (L := L) (extra := extra) ar E0 RS cte hab hx hcap UP slbl hl length buf args hlen hargs
+  have hSh := pt_map_shapeA (L := L) (extra := extra) ar E0 RS cte hab hx hcap J.ptCapIn UP slbl hl length buf args hlen hargs
     x0 hx0 exs hex hS1 hHi
   rw [hdec, WP.spec_ok] at hSh
   obtain ⟨ha, iv, hD, x', s2, σ2, asid1, va, p, i, v, nL, σp, σ', wv, hk', hset', hsc, hσ2, HSs, hEnc, hca, hks2, hcpu2,

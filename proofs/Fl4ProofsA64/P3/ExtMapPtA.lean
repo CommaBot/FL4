@@ -1397,6 +1397,7 @@ theorem pt_map_all_jA {ar : machine.Arch A}
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (cte : CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     (ptr asid va : U64) (mp : Bool) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr mp asid va)
+    (hPC : PtCapInA Z (L.mem s))
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr) (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y)
     (length buf : U64) (calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (args : List U64) (hlen : length.val = args.length)
@@ -1434,7 +1435,7 @@ theorem pt_map_all_jA {ar : machine.Arch A}
           constructor <;> intro q a h <;> cases h
       | _ => constructor <;> intro q a h <;> simp [CapEqA, absCapA] at habs <;> rw [← habs] at h <;> cases h
     rw [dec_ptMap_noExtRootA calling _ xSlot cte exs _ _ hno]
-    exact WP.spec_mono (pt_map_jA ar E RS cte hab hos hcap UP _ invType_ptMapA length buf args hlen hargs
+    exact WP.spec_mono (pt_map_jA ar E RS cte hab hos hcap hPC UP _ invType_ptMapA length buf args hlen hargs
       x0 hx0 exs hex hneEpt hneHi hTr hnul hTO hS2 hY) fun _ h => vsTop_ofPtMapA h
   -- Otherwise x0 holds Ept or HighVSpace; unfold decode_page_table
   have hct : sched.cur_thread st s = ok (L.curW s) := cur_thread_ok s
@@ -1651,7 +1652,7 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     · subst hmp
       exact pt_map_mappedA cte ptr asid va length buf calling ex args hlen x0 hx0 xSlot exs hex
     obtain ⟨UP, hS2, hY⟩ := hMap rfl (by simpa using hmp)
-    exact pt_map_all_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va mp hcap UP hS2 hY
+    exact pt_map_all_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va mp hcap hPC UP hS2 hY
       length buf calling ex args hlen hargs x0 hx0 xSlot exs hex
   rw [decode_pt_otherA lbl length _ buf ex ptr asid va mp h48 h47]
   have hv48 : lbl.val ≠ 48 := fun e => h48 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageTableUnmap]))
