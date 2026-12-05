@@ -41,6 +41,17 @@ theorem TcbBufSrcA.transA {th : TypedHeapA} {OS Ag : Set U64} {s0 s6 : S} {t slo
       hn2s, hn2i, chgZ_keepA (hK src hsrOS (hnS hb).1 (hnS hb).2) hcs,
       chgZ_keepA (hK slot hslOS (hnI hb).1 (hnI hb).2) hci, hag⟩
 
+/-- **The derived buffer frame for a non-zero aligned address** (module docstring). -/
+theorem cfgDeriveBufNzA {s : S} {bs baddr ptr rights asid va : U64} {size : capability.FrameSize} {mp ep : Bool}
+    (hbn : baddr ≠ 0#u64) (hbal : baddr.val % 1024 = 0) (hsrcF : capA st s bs = .Frame ptr size rights false mp ep asid va) :
+    tcb.derive_for_buffer st s baddr bs = ok (.Ok (.Frame ptr size rights false false false 0#u64 0#u64, bs)) := by
+  have hCapF : obj.Slot.cap st bs s = ok (.Frame ptr size rights false mp ep asid va) :=
+    (capA_eq s bs).trans (by rw [hsrcF])
+  have hal : isAligned baddr.bv msgAlignBits := bufAligned_ofModA baddr hbal
+  rw [tcbDeriveBuffer_frameA hbn hCapF]
+  simp only [tcbBufferCheck_nativeA, bind_ok, Bool.false_eq_true, ite_false, hal, ite_true]
+
+
 end
 
 section arm
@@ -133,6 +144,35 @@ theorem JSyscallA.configureA [PlainStore st]
     · exact Or.inr ⟨rfl, configure_specPreFA hs0 hs1 hf, hp, hcur.trans Md1.body.2.1, hpre, hclk⟩
 
 end arm
+
+section arm2
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {ar : machine.Arch A}
+
+/-- **The buffer source of a non-zero-address Configure** (module docstring). -/
+theorem JSyscallA.cfgHBnzA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {hPlipa : U64}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPlipa)) s a σ m)
+    {slot t bs baddr ptr rights asid va bits : U64} {size : capability.FrameSize} {mp ep : Bool}
+    {κs κbs : CslotPtr} (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+    (hbs0 : bs ≠ 0#u64) (hbsOS : bs ∈ OS) (hSCb : SlotCov st OS s bs) (hbn : baddr ≠ 0#u64)
+    (hsrcF : capA st s bs = .Frame ptr size rights false mp ep asid va) (hbits : size.bits = ok bits)
+    {Ag : Set U64} (hag : {b | ∃ k : U64, k.val < 128 ∧ b = bufW (bufAddrOfA ptr baddr bits) k} ⊆ Ag)
+    (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot) (hAb : AbsSlotA Z.th κbs) (hκb : cslotAddrA κbs = bs) :
+    TcbBufSrcA st Z.th OS Ag s t slot bs baddr (.Frame ptr size rights false false false 0#u64 0#u64) κs
+      (some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), κbs)) := by
+  have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
+  have hthT : Z.th t = some .tcb := (J.j.1.thT t).2 ht
+  obtain ⟨psb, hCb⟩ := J.toJStage3A.tcbSrcCnA hSCb hAb hκb
+  obtain ⟨psI, hCI⟩ := J.toJStage3A.tcbSrcCnA hcov hAκ hκ
+  have hP := J.j.1.place
+  refine Or.inr ⟨hbn, hbs0, ptr, rights, asid, va, bits, size, mp, ep, κbs, rfl, hbits, rfl, hAκ, hκ, ⟨psb, hCb⟩, hκb,
+    hslot, hbsOS, ?_, ?_, Or.inl hsrcF, Or.inl hcap, hag⟩
+  · rw [← hκ]; exact tcbSlotNeA hP (by decide) hAκ hCI hthT
+  · rw [← hκb]; exact tcbSlotNeA hP (by decide) hAb hCb hthT
+
+end arm2
 
 end
 
