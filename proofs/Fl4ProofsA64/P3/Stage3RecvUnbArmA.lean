@@ -111,6 +111,9 @@ theorem RecvPreA.unbCoreA
         UW.kheap q = some ob) →
       (∀ y, UW.kheap UW.curThread = some (.tcb y) → BndOKA N (L.mem s1) UW (L.curW s1) y true) →
       (∀ y, UW.kheap UW.curThread = some (.tcb y) → y.tcbSchedContext = none) →
+      UW.curThread = σ.curThread →
+      (∀ xt', σ.kheap σ.curThread = some (.tcb xt') →
+        UW.kheap UW.curThread = some (.tcb { xt' with tcbSchedContext := none })) →
       RecvCoreA st AR ar hPl.ipa n Z.Cs s1 a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
         (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) UW
         (Out1 UW)) :
@@ -184,7 +187,10 @@ theorem RecvPreA.unbCoreA
     obtain rfl := KernelObject.tcb.inj (Option.some.inj hy)
     rw [hcw]; exact hb1
   obtain ⟨s2, σ', hipc, hrecv, hout, hrel, hcur, hbody⟩ :=
-    arm s1 UW Q J1 hcw osk hunl1 wI hkeep hb1' hpas1
+    arm s1 UW Q J1 hcw osk hunl1 wI hkeep hb1' hpas1 (hcur1.trans ct.symm) (fun xt' h => by
+      rw [hkc] at h
+      obtain rfl := KernelObject.tcb.inj (Option.some.inj h)
+      rw [hcur1]; exact hkt1)
   have hFL : endpoint.receive_ipc st ar s a t (.Endpoint p badge send true grant grantReply) true (.Reply rr rg) =
       endpoint.receive_ipc st ar s1 a t (.Endpoint p badge send true grant grantReply) true (.Reply rr rg) :=
     receive_ipc_unbA a hunl hunl1 bw0.1 bw0.2 bw1.2 hs0 hs1 ew hno hrr
@@ -205,6 +211,130 @@ theorem RecvPreA.unbCoreA
   refine ⟨s2, σ', ?_, ?_, ⟨UW, ⟨nn, eU⟩, hout⟩, hrel, hcur.trans hcw, hbody⟩
   · rw [hFL]; exact hipc
   · rw [hs1']; rw [hcw] at hrecv; exact hrecv
+
+/-- `FaultOKA` of a non-timeout fault across the SC return: only the sender's flags word is read. -/
+theorem FaultOKA.unbA {s s1 : S} {sd : U64} {rbo : Option ObjRef} {y : Tcb} {f : Fault}
+    (hf : ∀ b, f ≠ .timeout b) (h1 : L.mem s1 (tTflA sd) = L.mem s (tTflA sd))
+    (h : Endp.FaultOKA (L := L) s sd rbo y f) : Endp.FaultOKA (L := L) s1 sd rbo y f := by
+  cases f with
+  | timeout b => exact absurd rfl (hf b)
+  | unknownSyscallException n => unfold Endp.FaultOKA at h ⊢; rw [h1]; exact h
+  | archFault af => cases af <;> first | exact h | (rename_i o; cases o <;> exact h)
+  | _ => exact h
+
+set_option maxHeartbeats 8000000 in
+/-- **The reply-push arms after `maybe_return_sc`** (module docstring): a waiting call / faulted sender with a reply
+object against a `BndUnbA` receiver. A timeout sender is the timeout push (`recvPushA_core` at the post-state); any other
+sender donates its SC (`recvPushDonA_core`, [S] `hV`). -/
+theorem RecvPreA.recvPushUnbA_core
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hp : p ∈ E) {sd : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
+    (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      y.tcbSchedContext ≠ none ∧ ∀ e' dd,
+      y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
+        (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true))
+    (hsndF : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+        ipcBufOfA false y = none ∨
+        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+      (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
+      ∃ b, y.tcbFault = some (.timeout b))
+    (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
+    RecvCoreA st AR ar hPl.ipa n Z.Cs s a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
+      (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) σ
+      (fun σ' => ∃ UW, (∃ nn, maybeReturnSc (Z := Unit) (specPtr nn) (specPtr (L.curW s)) σ =
+        ({((), UW)}, False)) ∧
+        ((), σ') ∈ (specRecvSendA UW.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) UW).1) := by
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  set t := L.curW s with ht_def
+  have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
+  obtain ⟨xt, hkt, r⟩ := J.ep.tcb t htZ
+  have hkc : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
+  have hrunS : xt.tcbState = .running ∨ xt.tcbState = .restart := J.state hkt
+  obtain ⟨hst1, xs0, -, hq0, hQ, hB⟩ := J.ep.at_ep hp hk
+  have hsdx : sd ∈ xs0 := by
+    have : specPtr sd ∈ xs0.map specPtr := by rw [← hq0]; exact List.mem_cons_self
+    obtain ⟨y, hy, e⟩ := List.mem_map.1 this
+    rwa [specPtr_inj e] at hy
+  have hsdT : sd ∈ Z.T := hQ.mem sd hsdx
+  have hs4 : (L.mem s (stA sd)).val = 4 := (hB sd hsdx).1
+  obtain ⟨xs, hks, rs⟩ := J.ep.tcb sd hsdT
+  obtain ⟨e', dd, hsst⟩ := tsCode_four (rs.st.symm.trans hs4)
+  have hts : specPtr t ≠ specPtr sd := fun h => by
+    rw [h, hks] at hkt
+    cases hkt
+    rcases hrunS with e | e <;> rw [e] at hsst <;> cases hsst
+  refine RecvPreA.unbCoreA (Out1 := fun UW σ' =>
+      ((), σ') ∈ (specRecvSendA UW.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) UW).1)
+    hPl J hA hCs hmb hmax htu hslot hrr hunl hbn hk ?_
+  intro s1 UW Q J1 hcw osk hunl1 wI hkeep hb1' hpas1 hcurUW hkt1
+  have hkt1' := hkt1 xt hkc
+  have hks1 : UW.kheap (specPtr sd) = some (.tcb xs) := hkeep _ _ hks (fun e => hts e.symm) (fun _ _ e => by cases e)
+  have hk1 : UW.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))) := hkeep _ _ hk
+    (fun e => by rw [e, hkt] at hk; cases hk) (fun _ _ e => by cases e)
+  have hcov1 := SlotCov.keepA osk hcov
+  have hsc1 : capA st s1 slot = .Endpoint p badge send true grant grantReply := (osk.capA hslot).trans hsc
+  have hrsc1 : capA st s1 rslot = .Reply rr rg := (osk.capA hrslot).trans hrsc
+  have hfl : L.mem s1 (tTflA sd) = L.mem s (tTflA sd) :=
+    wI.2.2 _ (field_aligned (J.iplaced.e.tcb sd hsdT) (by simp) (by simp))
+      (J.toJStage3A.tcbWord_offIpcA hsdT (K := 3456#u64) (by simp) (by unfold TWOffN; simp) (by simp))
+  have hxt : ∀ xt', UW.kheap UW.curThread = some (.tcb xt') → xt' = { xt with tcbSchedContext := none } := by
+    intro xt' h
+    rw [hkt1'] at h
+    exact (KernelObject.tcb.inj (Option.some.inj h)).symm
+  have hys : ∀ y, UW.kheap (specPtr sd) = some (.tcb y) → y = xs := fun y h => by
+    rw [hks1] at h; exact (KernelObject.tcb.inj (Option.some.inj h)).symm
+  have hbuf : ipcBufOfA true { xt with tcbSchedContext := none } = ipcBufOfA true xt := rfl
+  by_cases tmo : xs.tcbFault.elim false isTimeoutFault = true
+  · -- the timeout push, the receiver passive
+    obtain ⟨b, hb⟩ : ∃ b, xs.tcbFault = some (.timeout b) := by
+      rcases hf : xs.tcbFault with _ | f
+      · simp [hf] at tmo
+      · cases f <;> simp [isTimeoutFault, hf] at tmo ⊢
+    have core := RecvPreA.recvPushA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr hunl1 hp hk1
+      hb1'
+      (fun y xt' hy hx => by
+        rw [hys y hy]
+        exact hsnd xs xt hks hkc)
+      (fun y xt' hy hx => by
+        rw [hys y hy]
+        exact Or.inr (Or.inr ⟨b, hb⟩))
+      (fun x y hx hy hn => by rw [hys y hy] at hn; exact absurd tmo hn)
+    exact core
+  · -- the donating push
+    have core := RecvPreA.recvPushDonA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr hunl1 hp hk1
+      hb1'
+      (fun y xt' hy hx => by
+        rw [hys y hy]
+        exact hsnd xs xt hks hkc)
+      (fun y xt' hy hx => by
+        rw [hys y hy]
+        rw [hxt xt' hx]
+        rcases hsndF xs xt hks hkc with g | ⟨f, hf, hok⟩ | ⟨b, hb⟩
+        · exact Or.inl g
+        · refine Or.inr ⟨f, hf, ?_⟩
+          rw [hbuf]
+          exact FaultOKA.unbA (fun b e => tmo (show xs.tcbFault.elim false isTimeoutFault = true by rw [hf, e]; rfl)) hfl hok
+        · exact absurd (show xs.tcbFault.elim false isTimeoutFault = true by rw [hb]; rfl) tmo)
+      hpas1
+      (by
+        have h2 : L.mem s1 (core.num.U64.wrapping_add sd 3664#u64) = L.mem s (core.num.U64.wrapping_add sd 3664#u64) :=
+          wI.2.2 _ (field_aligned (J.iplaced.e.tcb sd hsdT) (by simp) (by simp))
+            (J.toJStage3A.tcbWord_offIpcA hsdT (K := 3664#u64) (by simp) (by unfold TWOffN; simp) (by simp))
+        rw [h2]; exact hV)
+    exact core
 
 end
 
