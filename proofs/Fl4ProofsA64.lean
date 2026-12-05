@@ -2184,6 +2184,7 @@ import Fl4ProofsA64.P3.Stage3LiftTcbSpaceA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbSpaceA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbCfgA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbBufDecA
+import Fl4ProofsA64.P3.Stage3LiftTcbCfgFrontA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
