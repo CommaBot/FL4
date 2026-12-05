@@ -184,7 +184,8 @@ theorem JAtZAX.of_sameVsA (J : JAtZAX (L := L) AR Z s a σ m) {P0 : Set U64}
     (hy : ∀ p l1, σ'.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, specPtr r = p)
     {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   obtain ⟨J, V, X0, Y0⟩ := J
   have hT : TcbKeepA Z.T σ σ' := TcbKeepA.of_eq ht
@@ -218,7 +219,8 @@ theorem JAtZAX.of_sameVsA (J : JAtZAX (L := L) AR Z s a σ m) {P0 : Set U64}
         obtain ⟨hq, hl⟩ := J.pml y hy q mp asid e
         exact hroot q hq hl
       vs := VR
-      ext := ER }
+      ext := ER
+      vsu := VU }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv' => ?_, fun q x e => V.back q x (hv q x e), fun t h => ?_,
       fun y hy q e => V.cap y hy q (by rw [← H.cap (Or.inl hy)]; exact e)⟩
@@ -250,7 +252,8 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
     (hy : ∀ p l1, σ'.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, specPtr r = p)
     {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
   J.of_sameVsA (P0 := Z.Pp) H HG
     (fun p _ h => hkh _ (Or.inl ⟨p, by rw [h]; exact Option.some_ne_none _, rfl⟩))
@@ -258,7 +261,7 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
     (fun t h => hkh _ (Or.inr (Or.inl ⟨t, h, rfl⟩)))
     (fun c h => hkh _ (Or.inr (Or.inr (Or.inl ⟨c, h, rfl⟩))))
     (fun v h => hkh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, h, rfl⟩)))))
-    hcdt horig hv hx hy hroot VR ER
+    hcdt horig hv hx hy hroot VR ER VU
 
 /-- (gen 24) **`JAtZAX` across a change that keeps the non-Stage-1 footprint and related objects** (`SameA` /
 `SpecSameA` at `{Z with S1 := ∅}`), at new Stage-1 ghosts given `VsRelA` and `ExtVsRelA` there: the core of
@@ -268,12 +271,13 @@ theorem JAtZAX.of_sameS1A (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L
     (HS : SpecSameA { Z with S1 := ∅ } m σ σ') {S1' : Set U64} {Lv' : U64 → Nat}
     (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
   J.of_sameXA ⟨H.ksb, H.cpu, fun w hw => H.mem w hw.extMonoA⟩ HS.toSpecGlobA (fun p hp => HS.kh p hp.extMonoA)
     HS.cdt HS.orig (fun p x e => HS.ext p _ e (Or.inl ⟨x, rfl⟩))
     (fun p es e => J.2.2.1.back p es (HS.ext p _ e (Or.inr (Or.inl ⟨es, rfl⟩))))
-    (fun p l1 e => J.2.2.2.back p l1 (HS.ext p _ e (Or.inr (Or.inr ⟨l1, rfl⟩)))) hroot VR ER
+    (fun p l1 e => J.2.2.2.back p l1 (HS.ext p _ e (Or.inr (Or.inr ⟨l1, rfl⟩)))) hroot VR ER VU
 
 /-- **`JAtZAX` across a write of one word of a table off the non-Stage-1 footprint** (module docstring). -/
 theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T : TabOffA (L := L) Z m s p)
@@ -285,7 +289,8 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
     (hpx : ∀ ko, σ'.kheap (specPtr p) = some ko → ¬ ExtObjA ko)
     {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   have H : SameA (L := L) { Z with S1 := ∅ } s s' :=
     ⟨hks, hcpu, fun w hw => hm w (hfa w hw) fun e => T.mem i hi (e ▸ hw)⟩
@@ -298,7 +303,7 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
         · rwa [hk q hq] at e
       cdt := hcdt
       orig := horig }
-  exact J.of_sameS1A H HS hroot VR ER
+  exact J.of_sameS1A H HS hroot VR ER VU
 
 /-! ## Small frames (gen 22) -/
 

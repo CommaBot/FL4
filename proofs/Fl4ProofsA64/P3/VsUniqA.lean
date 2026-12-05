@@ -105,16 +105,55 @@ structure VsUniqA (th : TypedHeapA) (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat)
       ∃ raw, ActiveAsidRootA mem ksb Pp asid raw ∧
         ((tagA raw = 0 ∧ raw ∈ S1 ∧ WalkSlotA (S1TabA S1 Y) mem va raw 39 512 (peAF t i)) ∨
          (tagA raw = 2 ∧ untagA raw ∈ Y ∧ WalkSlotA (S1TabA S1 Y) mem va (wa (untagA raw) 4096#u64) 30 512 (peAF t i)))
-  /-- An unmapped page-table cap names an untracked table. -/
-  out : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, capAtA mem y = .PageTable ptr false asid va →
-    ptr ∉ S1 ∧ ptr ∉ T2
+  /-- An unmapped page-table cap names an untracked Stage-2 table (the Stage-1 half, `ptr ∉ S1`, waits for the S1
+  shrink of the Stage-1 unmap arms, which keep the table in `S1`). -/
+  out : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, capAtA mem y = .PageTable ptr false asid va → ptr ∉ T2
+  /-- **Stage-2 reach is a forest**: two reachable valid descriptors naming one tracked table are one slot (the
+  walk of a cap survives the removal of a descriptor off it). -/
+  inj2 : ∀ w1 w2, S2EntryA Pp X T2 Sh2 mem σ w1 → S2EntryA Pp X T2 Sh2 mem σ w2 →
+    (mem w1 &&& 3#u64) = 3#u64 → (mem w2 &&& 3#u64) = 3#u64 → dTabA (mem w1) = dTabA (mem w2) →
+    dTabA (mem w1) ∈ T2 → w1 = w2
+  /-- A Stage-2 root is installed at one ASID (modulo the 16 bits the spec reads). -/
+  rootInj2 : ∀ a1 a2 r : U64, S2RootOfAsidA Pp X σ a1 r → S2RootOfAsidA Pp X σ a2 r →
+    BitVec.ofNat 16 a1.val = BitVec.ofNat 16 a2.val
+  /-- The Stage-1 forest property. -/
+  inj1 : ∀ (tag tag' : U64) (sh sh' : Nat) (t t' i i' : U64),
+    VsPathA Pp S1 Y mem ksb tag sh t → S1TabA S1 Y t → 12 < sh → i.val < 512 → (mem (peAF t i) &&& 3#u64) = 3#u64 →
+    VsPathA Pp S1 Y mem ksb tag' sh' t' → S1TabA S1 Y t' → 12 < sh' → i'.val < 512 →
+    (mem (peAF t' i') &&& 3#u64) = 3#u64 → dTabA (mem (peAF t i)) = dTabA (mem (peAF t' i')) →
+    dTabA (mem (peAF t i)) ∈ S1 → peAF t i = peAF t' i'
+  /-- A Stage-1 / window root word is installed at one ASID. -/
+  rootInj1 : ∀ a1 a2 raw : U64, ActiveAsidRootA mem ksb Pp a1 raw → ActiveAsidRootA mem ksb Pp a2 raw → a1 = a2
 
-/-- No slot holds a page-table cap (the boot witnesses). -/
+/-- The forest fields of `VsUniqA` (the cap-free part). -/
+structure VsForestA (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (ksb : U64)
+    (σ : Fl4SpecA64.State Unit) : Prop where
+  inj2 : ∀ w1 w2, S2EntryA Pp X T2 Sh2 mem σ w1 → S2EntryA Pp X T2 Sh2 mem σ w2 →
+    (mem w1 &&& 3#u64) = 3#u64 → (mem w2 &&& 3#u64) = 3#u64 → dTabA (mem w1) = dTabA (mem w2) →
+    dTabA (mem w1) ∈ T2 → w1 = w2
+  rootInj2 : ∀ a1 a2 r : U64, S2RootOfAsidA Pp X σ a1 r → S2RootOfAsidA Pp X σ a2 r →
+    BitVec.ofNat 16 a1.val = BitVec.ofNat 16 a2.val
+  inj1 : ∀ (tag tag' : U64) (sh sh' : Nat) (t t' i i' : U64),
+    VsPathA Pp S1 Y mem ksb tag sh t → S1TabA S1 Y t → 12 < sh → i.val < 512 → (mem (peAF t i) &&& 3#u64) = 3#u64 →
+    VsPathA Pp S1 Y mem ksb tag' sh' t' → S1TabA S1 Y t' → 12 < sh' → i'.val < 512 →
+    (mem (peAF t' i') &&& 3#u64) = 3#u64 → dTabA (mem (peAF t i)) = dTabA (mem (peAF t' i')) →
+    dTabA (mem (peAF t i)) ∈ S1 → peAF t i = peAF t' i'
+  rootInj1 : ∀ a1 a2 raw : U64, ActiveAsidRootA mem ksb Pp a1 raw → ActiveAsidRootA mem ksb Pp a2 raw → a1 = a2
+
+/-- No slot holds a page-table cap (the boot witnesses), given the forest part. -/
 theorem VsUniqA.ofNoPt (h : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ mp : Bool,
-    capAtA mem y ≠ .PageTable ptr mp asid va) : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ where
+    capAtA mem y ≠ .PageTable ptr mp asid va) (F : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ) :
+    VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ where
   t2 y hy ptr asid va hc := (h y hy ptr asid va true hc).elim
   s1 y hy ptr asid va hc := (h y hy ptr asid va true hc).elim
   out y hy ptr asid va hc := (h y hy ptr asid va false hc).elim
+  inj2 := F.inj2
+  rootInj2 := F.rootInj2
+  inj1 := F.inj1
+  rootInj1 := F.rootInj1
+
+theorem VsUniqA.forest (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ :=
+  ⟨U.inj2, U.rootInj2, U.inj1, U.rootInj1⟩
 
 theorem S2EntryA.foot {w : U64} (hxal : ∀ r ∈ X, 8192 ∣ r.val) (h : S2EntryA Pp X T2 Sh2 mem σ w) :
     ExtFootE X Y T2 w := by
@@ -309,7 +348,31 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
   out y hy ptr asid va hcap := by
     rcases hc y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
     · exact U.out yc hyc ptr asid va hcap0
-    · exact hu
+    · exact hu.2
+  inj2 w1 w2 h1 h2 v1 v2 hd hT := by
+    have h1' := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 h1
+    have h2' := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 h2
+    have f1 : mem' w1 = mem w1 := hm w1 (Or.inl (h1'.foot hxal))
+    have f2 : mem' w2 = mem w2 := hm w2 (Or.inl (h2'.foot hxal))
+    rw [f1] at v1 hd hT
+    rw [f2] at v2 hd
+    exact U.inj2 w1 w2 h1' h2' v1 v2 hd hT
+  rootInj2 a1 a2 r h1 h2 :=
+    U.rootInj2 a1 a2 r (S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h1)
+      (S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h2)
+  inj1 tag tag' sh sh' t t' i i' p1 tb1 h12 hi v1 p2 tb2 h12' hi' v2 hd hS := by
+    have hv : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b := fun b hb => hm b (Or.inr hb)
+    have hf : ∀ t i, S1TabA S1 Y t → i.val < 512 → mem' (peAF t i) = mem (peAF t i) := by
+      intro t i htb hi
+      rcases htb with ht | ⟨y0, hy0, rfl⟩
+      · exact hv _ (.pt t i ht hi)
+      · exact hv _ (.high y0 i hy0 hi)
+    rw [hf t i tb1 hi] at v1 hd hS
+    rw [hf t' i' tb2 hi'] at v2 hd
+    exact U.inj1 tag tag' sh sh' t t' i i' (p1.of_mem hv) tb1 h12 hi v1 (p2.of_mem hv) tb2 h12' hi' v2 hd hS
+  rootInj1 a1 a2 raw h1 h2 :=
+    U.rootInj1 a1 a2 raw (ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) (fun b hb => hm b (Or.inr hb)) h1)
+      (ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) (fun b hb => hm b (Or.inr hb)) h2)
 
 end frame
 
