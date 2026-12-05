@@ -37,7 +37,7 @@ theorem WalkSlotA.of_linkA {ptr b va w : U64} {sh n : Nat} {t : U64}
 
 theorem VsUniqA.of_link (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRelA Pp S1 Lv X Y mem ksb σ)
     (hxal : ∀ r ∈ X, 8192 ∣ r.val)
-    {p i0 ptr asid va : U64} (hp : p ∈ S1) (hi0 : i0.val < 512)
+    {p i0 ptr asid va : U64} (hp : S1TabA S1 Y p) (hi0 : i0.val < 512)
     (hptr : ptr ∉ S1) (hpal : ptr.val % 4096 = 0) (hpy : ∀ y ∈ Y, wa y 4096#u64 ≠ ptr)
     (hm : ∀ w, Aligned w → w ≠ peAF p i0 → mem' w = mem w)
     (hold : (mem (peAF p i0) &&& 3#u64) ≠ 3#u64)
