@@ -151,7 +151,7 @@ theorem VcpuScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat
     obtain ⟨hB, hcur⟩ := Sched.BodyOKA.ofVcpuPlain J hx hpl hperf
     refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec,
       ⟨x, inv, hpl, hx, hpin, hst, hperf.imp_right fun h => ⟨trivial, h⟩⟩,
-      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB⟩
+      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB, fun h => nomatch h⟩
   | setTcb I hl =>
     obtain ⟨x, inv, hw', Ac', σ3, hx, hpin, hst, -, J3, -, hsh, -⟩ :=
       J.vcpuDecodeA hA hM hPl hfm I.hP I.hAK I.hVR I.hS2R I.hCs I.hCsN I.h1
@@ -162,7 +162,7 @@ theorem VcpuScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat
     obtain ⟨hB, hcur⟩ := Sched.BodyOKA.ofVcpuSetTcb J hx hp
     refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec,
       ⟨x, _, ⟨v, t, rfl⟩, hx, hpin, hst, Or.inl hp⟩,
-      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB⟩
+      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB, fun h => nomatch h⟩
   | run I hl =>
     obtain ⟨x, inv, hw', Ac', σ3, hx, hpin, hst, -, J3, -, -, hrn⟩ :=
       J.vcpuDecodeA hA hM hPl hfm I.hP I.hAK I.hVR I.hS2R I.hCs I.hCsN I.h1
@@ -175,7 +175,7 @@ theorem VcpuScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat
     obtain ⟨hB, hcur⟩ := Sched.BodyOKA.ofVcpuRun J hx hp
     refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec,
       ⟨x, _, ⟨v, fr, o, i, p, g, rfl⟩, hx, hpin, hst, Or.inl hp⟩,
-      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB⟩
+      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB, fun h => nomatch h⟩
 
 open Fl4Spec Fl4SpecA64 Classical in
 /-- **`InvSpecA` from a pinned operation and a spec outcome** (`InvSpecA.ofPin` with any `PerfSpecA`). -/
