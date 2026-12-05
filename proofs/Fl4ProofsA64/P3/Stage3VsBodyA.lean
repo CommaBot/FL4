@@ -140,7 +140,7 @@ theorem JSyscallA.ptUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa :
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
       info.label = fl4_abi.label.ARMPageTableUnmap ∧
         ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧ (mp = true → ptr ∈ Z.T2 →
-            (∃ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k ∧ k ≠ .stage1) ∧
+            ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k → k ≠ .stage1 →
               PtUniqT2A st ar Z s a σ asid va ptr) ∧
           (mp = true → 0xffff000000000000 ≤ va.val → c = absCapA (capA st s r1.slot))) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
