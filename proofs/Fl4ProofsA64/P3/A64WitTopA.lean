@@ -1,9 +1,7 @@
 /-
 P3 (aarch64, A64-P3 non-vacuity witness, part 6): **the end-to-end witness of a CNode Copy `Send`**.
 
-* `witAr`: a concrete `machine.Arch` (every method returns a default; `max_spi` 0, `s2_ipa_bits` 40), at `w1Ar witAr`
-  with the platform premises of the dispatch bodies: `ArchTotal`, `MaxSpi`, `ArchPlat` (`witAr_total`, `witAr_spi`,
-  `witAr_plat`); `A64FrameMasks bst` (`wit_frameMasks`).
+* the arch is `AR1 = w1Ar witArA` (`P3/A64Wit2ArchA`); `A64FrameMasks bst` is `wit_frameMasks`.
 * `wit_nonvacuity`: `JSyscallA` at `witS` over that arch, together with the FL4 run of the current thread's CNode Copy
   `Send`: the four prefix lookups succeed, the selector `hSel` of Plan B's `cnodeCopyBodyA` holds, and
   `decode_invocation` returns `Ok`.
@@ -16,6 +14,7 @@ Not covered: `hFault` (a refinement obligation for `handle_fault` at every fault
 hypotheses). New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64WitCopyA
+import Fl4ProofsA64.P3.A64Wit2ArchA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -24,82 +23,9 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.S
 
 noncomputable section
 
-/-! ## A concrete arch -/
+/-! ## The arch: the model arch of `P3/A64Wit2ArchA` -/
 
-/-- **An arch whose methods all return a default** (module docstring). -/
-def witAr : machine.Arch Unit where
-  private_device_frame := fun _ _ => ok false
-  dma_ram := fun _ _ _ => ok false
-  dma_frame := fun _ _ _ _ => ok ()
-  virtualization := fun _ => ok 0#u64
-  vcpu_capability := fun _ _ => ok 0#u64
-  vcpu_barrier := fun _ => ok ()
-  vcpu_sync := fun _ _ _ => ok ()
-  vcpu_release := fun _ _ => ok ()
-  invalidate_ept := fun _ _ _ => ok ()
-  tdx_active := fun _ => ok false
-  tdx_report := fun _ _ _ _ _ _ _ _ _ _ => ok (0#u64, ())
-  tdx_extend_rtmr := fun _ _ _ _ _ _ _ _ => ok (0#u64, ())
-  tdx_get_quote := fun _ _ _ => ok (0#u64, ())
-  now := fun _ => ok (0#u64, ())
-  set_deadline := fun _ _ => ok ()
-  us_to_ticks := fun _ _ => ok 0#u64
-  ticks_to_us := fun _ _ => ok 0#u64
-  max_us := fun _ => ok 0#u64
-  kernel_wcet_ticks := fun _ => ok 0#u64
-  irq_pending := fun _ => ok (false, ())
-  take_pending_irq := fun _ => ok (0#u64, ())
-  mask_irq := fun _ _ _ => ok ()
-  ack_irq := fun _ _ => ok ()
-  irq_free := fun _ _ => ok ()
-  set_vspace := fun _ _ _ => ok ()
-  invalidate_page := fun _ _ _ => ok ()
-  invalidate_asid := fun _ _ => ok ()
-  invalidate_page_structures := fun _ _ => ok ()
-  ioapic_map := fun _ _ _ _ _ _ => ok (false, ())
-  ioapic_map_remapped := fun _ _ _ _ _ _ _ => ok (false, ())
-  num_ioapics := fun _ => ok 0#u64
-  ioapic_pins := fun _ _ => ok 0#u64
-  port_in := fun _ _ _ => ok (0#u64, ())
-  port_out := fun _ _ _ _ => ok ()
-  fpu_flush := fun _ _ => ok ()
-  fpu_sanitise := fun _ _ => ok ()
-  fpu_reload := fun _ _ => ok ()
-  fpu_release := fun _ _ => ok ()
-  remote_stall := fun _ _ => ok ()
-  send_reschedule := fun _ _ => ok ()
-  cache_op := fun _ _ _ _ _ _ _ => ok ()
-  hw_access_flag := fun _ => ok false
-  max_spi := fun _ => ok 0#u64
-  configure_irq := fun _ _ _ _ => ok ()
-  msi_map := fun _ _ _ _ _ => ok (0#u64, ())
-  s2_ipa_bits := fun _ => ok 40#u64
-  set_stage2_vspace := fun _ _ _ => ok ()
-  invalidate_stage2_page := fun _ _ _ => ok ()
-  invalidate_stage2_vmid := fun _ _ => ok ()
-  vcpu_flush := fun _ _ => ok ()
-  vcpu_flush_state := fun _ _ _ => ok ()
-  vcpu_vgic_vtr := fun _ => ok 0#u64
-  vcpu_gic_version := fun _ => ok 0#u64
-  vcpu_midr := fun _ => ok 0#u64
-  has_pauth := fun _ => ok false
-  next_pac_epoch := fun _ => ok (0#u64, ())
-  kernel_ttbr1_entry := fun _ _ _ => ok 0#u64
-  set_high_vspace := fun _ _ _ => ok ()
-  invalidate_high_page := fun _ _ => ok ()
-  invalidate_high_vspace := fun _ _ => ok ()
-  putc := fun _ _ => ok ()
-  get_char := fun _ => ok (0#u64, ())
-  halt := fun _ => ok ()
-
-theorem witAr_total : Fl4ProofsA64.P0.ArchTotal (w1Ar witAr) := by
-  constructor <;> intros <;> first
-    | exact (WP.spec_ok _).2 trivial
-    | (simp only [w1Ar]; split <;> exact (WP.spec_ok _).2 trivial)
-
-theorem witAr_spi : MaxSpi (w1Ar witAr) := fun _ => (WP.spec_ok _).2 (by simp)
-
-theorem witAr_plat : ArchPlat (w1Ar witAr) := ⟨⟨40#u64, fun _ => rfl⟩⟩
+open Fl4ProofsA64.P3.Wit2 (WA AR1 ar1_total ar1_spi ar1_plat)
 
 variable {r now mt sl : U64} {uw : U64 → U64}
 
@@ -107,7 +33,7 @@ local notation "S2" => witS r now mt sl uw
 local notation "RT" => (bwv RTb)
 local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 local notation "SL2" => (bwv (RRb + 64))
-local notation "AR1" => w1Ar witAr
+variable {a : WA}
 
 /-- The message info the witness reads. -/
 def witInfo : msginfo.MessageInfo :=
@@ -165,24 +91,24 @@ theorem wit_cap2 : capA bst S2 SL2 = RC := by
 
 /-- **`hErr`'s antecedent is false at the witness**: the decode does not return an error. -/
 theorem wit_noDecodeErr (U : WitUw uw) {blk call don : Bool} {info : msginfo.MessageInfo} {buf : U64}
-    {r1 : cspace.Resolved} {e : Aeneas.Std.Array obj.Slot 3#usize} {x : error.Exc} {s' : BS} {a' : Unit}
+    {r1 : cspace.Resolved} {e : Aeneas.Std.Array obj.Slot 3#usize} {x : error.Exc} {s' : BS} {a' : WA}
     (h1 : msg.msg_info bst S2 (bL.curW S2) = ok info)
     (h2 : msg.lookup_ipc_buffer bst S2 false (bL.curW S2) = ok buf)
     (h3 : cspace.lookup_slot bst S2 (bL.curW S2) (bL.mem S2 (regWA (bL.curW S2) layout.reg.CAP)) = ok (.Ok r1))
     (h4 : ipc.lookup_extra_caps bst S2 (bL.curW S2) buf info = ok (.Ok e))
-    (h : syscall.decode_invocation bst AR1 S2 () info.label (msgLenA info buf) r1.slot (capA bst S2 r1.slot) blk
+    (h : syscall.decode_invocation bst AR1 S2 a info.label (msgLenA info buf) r1.slot (capA bst S2 r1.slot) blk
       call don false buf e = ok (.Err x, s', a')) : False := by
   obtain ⟨rfl, rfl, rfl, rfl⟩ := wit_prefix U h1 h2 h3 h4
-  obtain ⟨s3, d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) U AR1 () blk call don
+  obtain ⟨s3, d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) U AR1 a blk call don
   rw [wit_msgLen, wit_cap2] at h
   have := ok_inj_ff (d.symm.trans h)
   cases this
 
 /-- **`hPre`'s antecedent is false at the witness**: `handle_invocation` does not return `Preempted`. -/
-theorem wit_notPreempted (U : WitUw uw) {call blk don : Bool} {x : error.Exc} {s' : BS} {a' : Unit}
-    (h : syscall.handle_invocation bst AR1 S2 () call blk don false (bL.mem S2 (regWA (bL.curW S2) layout.reg.CAP)) =
+theorem wit_notPreempted (U : WitUw uw) {call blk don : Bool} {x : error.Exc} {s' : BS} {a' : WA}
+    (h : syscall.handle_invocation bst AR1 S2 a call blk don false (bL.mem S2 (regWA (bL.curW S2) layout.reg.CAP)) =
       ok (.Err x, s', a')) : False := by
-  obtain ⟨s3, d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) U AR1 () blk call don
+  obtain ⟨s3, d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) U AR1 a blk call don
   have ct : sched.cur_thread bst S2 = ok RT := by rw [cur_thread_ok, curW2]
   have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
   have ne : (bwv IPb) ≠ 0#u64 := fun e => by
@@ -217,8 +143,8 @@ theorem wit_nonvacuity (r now mt sl : U64) (uw : U64 → U64) (U : WitUw uw) (hs
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) :
     JSyscallA bst (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv (IB : U64).val ((IB : U64).val + 1 * 8192)
-      ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst AR1 witAr_plat.ipa))
-      (witS r now mt sl uw) () (witSA now mt sl uw) (w1MA IB 1) ∧
+      ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst AR1 ar1_plat.ipa))
+      (witS r now mt sl uw) a (witSA now mt sl uw) (w1MA IB 1) ∧
     A64FrameMasks bst (witS r now mt sl uw) ∧
     ∃ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize),
       msg.msg_info bst (witS r now mt sl uw) (bL.curW (witS r now mt sl uw)) = ok info ∧
@@ -226,8 +152,8 @@ theorem wit_nonvacuity (r now mt sl : U64) (uw : U64 → U64) (U : WitUw uw) (hs
       cspace.lookup_slot bst (witS r now mt sl uw) (bL.curW (witS r now mt sl uw)) (bL.mem (witS r now mt sl uw) (regWA (bL.curW (witS r now mt sl uw)) layout.reg.CAP)) = ok (.Ok r1) ∧
       ipc.lookup_extra_caps bst (witS r now mt sl uw) (bL.curW (witS r now mt sl uw)) buf info = ok (.Ok e) ∧
       (24 ≤ info.label.val ∧ info.label.val ≤ 28) ∧ (∃ p rx gs g, capA bst (witS r now mt sl uw) r1.slot = .CNode p rx gs g) ∧
-      ∀ blk call don : Bool, ∃ s' : BS, syscall.decode_invocation bst AR1 (witS r now mt sl uw) () info.label (msgLenA info buf) r1.slot
-        (capA bst (witS r now mt sl uw) r1.slot) blk call don false buf e = ok (.Ok (), s', ()) := by
+      ∀ blk call don : Bool, ∃ s' : BS, syscall.decode_invocation bst AR1 (witS r now mt sl uw) a info.label (msgLenA info buf) r1.slot
+        (capA bst (witS r now mt sl uw) r1.slot) blk call don false buf e = ok (.Ok (), s', a) := by
   refine ⟨wit_syscallA _ _ r now mt sl uw _ trivial h1 hsl, wit_frameMasks, witInfo, bwv IPb,
     { slot := SL2, bits_left := 0#u64 }, witExtra, ?_, ?_, ?_, ?_, by simp [witInfo], ⟨_, _, _, _, wit_cap2⟩,
     fun blk call don => ?_⟩
@@ -235,7 +161,7 @@ theorem wit_nonvacuity (r now mt sl : U64) (uw : U64 → U64) (U : WitUw uw) (hs
   · rw [curW2]; exact wit_ipcBuffer
   · rw [curW2, wit_capWord]; exact wit_slot2
   · rw [curW2]; exact wit_extraCaps U
-  · obtain ⟨s3, d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) U AR1 () blk call don
+  · obtain ⟨s3, d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) U AR1 a blk call don
     exact ⟨s3, by rw [wit_msgLen, wit_cap2]; exact d⟩
 
 end

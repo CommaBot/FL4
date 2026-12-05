@@ -241,7 +241,7 @@ theorem sr2 : SchedSRA bst witZA M1 (w1SchedScCoreA IB) S2 σ2 := by
     refine R.scr.frameW writes12 (fun b w f => ?_) scKh
     obtain ⟨c, hc, x, k, e, o1, o2⟩ := f
     have z : k + Fl4SpecA64.minSchedContextBits ≤ (H1).scBits c := by
-      rw [← scBitsEq AR ar n J (cT c hc)]; exact J.scSize c hc x k e
+      rw [← scBitsEq AR ar n J (cT c hc)]; exact (J.scSize c hc x k e).1
     unfold WitW at w
     rcases scLoc (cT c hc) with l | l
     · have : 2 ^ (k + Fl4SpecA64.minSchedContextBits) ≤ 2 ^ 8 := Nat.pow_le_pow_right (by omega) (by omega)

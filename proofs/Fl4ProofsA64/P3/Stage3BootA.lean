@@ -1038,8 +1038,8 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
       curVcpuNone := rfl
       ipcSorted := ⟨fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _), fun _ ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
       activeReplyScs := (w1_actRepA (now := now) (mt := mt) (sl := sl) hL hK P)
-      domOK := { Sched.w1_ndOKA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by rw [hk]) with }
-      ipiZero := Sched.w1_ipiZeroA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by norm_num)
+      domOK := { Sched.w1_ndOKA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by have := P.w0.kb64; omega) with }
+      ipiZero := Sched.w1_ipiZeroA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P P.w0.nc0
       bufVs := w1_bufVsA P
       j5 := h5
       j7 := h7

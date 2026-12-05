@@ -100,7 +100,7 @@ theorem stage3_curA
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ') (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
     (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ') (idleNoFault : IdleNoFaultA m σ')
-    (mcp : McpRelA Z.T (L.mem s') σ') (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ') (sinv : SInvXA σ' m k)
+    (mcp : McpRelA Z.T m (L.mem s') σ') (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ') (sinv : SInvXA σ' m k)
     (sidle : SIdleA σ' m k) (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
     JStage3A st AR { Z with curOf := f, curScOf := g } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ k (J5A st)
@@ -183,13 +183,12 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
     obtain ⟨y, hy, d⟩ := kh_fwd hx
     refine ⟨y, hy, ?_⟩
     rcases d with rfl | ⟨rfl, rfl⟩ <;> exact f
-  have mcp : McpRelA (w1ZA KB IB 1).T (bL.mem S2) σ2 := fun t ht => by
-    obtain ⟨x, hx, f⟩ := J.mcp t ht
-    obtain ⟨y, hy, d⟩ := kh_fwd hx
-    have e : bL.mem S2 (mcpA t) = bL.mem S1 (mcpA t) := tk t ht _ (by simp) (by simp)
-    refine ⟨y, hy, ?_⟩
-    rw [e]
-    rcases d with rfl | ⟨rfl, rfl⟩ <;> exact f
+  have mcp : McpRelA (w1ZA KB IB 1).T M1 (bL.mem S2) σ2 :=
+    J.mcp.congrA (fun t ht => ⟨tk t ht _ (by simp) (by simp), tk t ht _ (by simp) (by simp)⟩)
+      (fun t ht x hx => by
+        obtain ⟨y, hy, d⟩ := kh_fwd hx
+        refine ⟨y, hy, ?_⟩
+        rcases d with rfl | ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩)
   have yr : YieldRelA (w1ZA KB IB 1).T (w1ZA KB IB 1).C M1 (bL.mem S2) σ2 := by
     have ye : ∀ t ∈ (w1ZA KB IB 1).T, bL.mem S2 (yieldA t) = bL.mem S1 (yieldA t) := fun t ht =>
       tk t ht _ (by simp) (by simp)
@@ -221,7 +220,15 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
         rq := fun d p t h => by rw [rq0] at h; cases h
         rls := fun t h => by rw [rl0] at h; cases h
         rpos := fun p y k h => I.rpos p y k ((sck _ _ _).1 h)
-        irqN := ?_ }
+        irqN := ?_
+        zc := fun t x hx e hr => by rw [rl0] at hr; cases hr
+        rlsRun := fun t h => by rw [rl0] at h; cases h
+        curScReady := fun hne => absurd rfl hne
+        faultSt := fun t x h hf => by
+          obtain ⟨x0, h0, d⟩ := kh_back h
+          rcases d with rfl | ⟨rfl, rfl⟩
+          · exact I.faultSt _ _ h0 hf
+          · exact I.faultSt t rootTcbA h0 hf }
     · obtain ⟨x, hx, e⟩ := I.idleTcb
       obtain ⟨y, hy, d⟩ := kh_fwd hx
       refine ⟨y, hy, ?_⟩
