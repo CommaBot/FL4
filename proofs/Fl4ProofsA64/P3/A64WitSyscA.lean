@@ -22,13 +22,13 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-variable {r now mt sl : U64} {uw : U64 → U64}
+variable {c0 r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
-local notation "S2" => witS r now mt sl uw
+local notation "S2" => witSc c0 r now mt sl uw
 local notation "H1" => w1H KB IB 1
 local notation "σ1" => w1SUA KB IB 1 now mt sl uw
-local notation "σ2" => witSA now mt sl uw
+local notation "σ2" => witSAc c0 now mt sl uw
 local notation "M1" => w1MA IB 1
 local notation "KTH" => KtH (w1H KB IB 1) {bwv KTb}
 local notation "OS1" => w1OS KB IB 1
@@ -36,15 +36,15 @@ local notation "OS1" => w1OS KB IB 1
 /-! ## The thread relations -/
 
 /-- The root TCB's words at the witness. -/
-def witRtW (o : Nat) : U64 :=
-  if o = 256 then 2#u64 else if o = 264 then 98437#u64 else if o = 272 then 1000#u64 else
+def witRtW (c0 : U64) (o : Nat) : U64 :=
+  if o = 256 then c0 else if o = 264 then 98437#u64 else if o = 272 then 1000#u64 else
   if o = 280 then 64#u64 else if o = 288 then 2#u64 else if o = 296 then 64#u64 else if o = 528 then 4194300#u64 else rtW IB o
 
-theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) witRtW := by
+theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) (witRtW c0) := by
   intro x o ho _ hx
   rw [vRT] at hx
   have h1 : bL.mem S1 x = rtW IB o := w1M_rt lay1 ho hx
-  change witM (w1M KB IB 1 r now mt sl uw) x = _
+  change witM c0 (w1M KB IB 1 r now mt sl uw) x = _
   change w1M KB IB 1 r now mt sl uw x = _ at h1
   unfold witM witRtW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), h1]
@@ -52,7 +52,7 @@ theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) witRtW := by
   simp only [e]
 
 theorem wit_rtRegs (q : Fl4SpecA64.Register) :
-    (witRtW (256 + 8 * (regIdxA q).val)).bv = witTcbA.tcbArch.tcbContext.userRegs q := by
+    (witRtW c0 (256 + 8 * (regIdxA q).val)).bv = (witTcbA c0).tcbArch.tcbContext.userRegs q := by
   cases q <;> rfl
 
 theorem rtAddr : TcbAddr (bwv RTb) := w1_tcbPlaced (kb := KB) (ib := IB) (nc := 1) lay1 _ rtMem1
@@ -139,7 +139,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
   have ep : EpStateRel (w1ZA KB IB 1).T ∅ ∅ w1BfA (bL.mem S2) σ2 := by
     refine ⟨fun e h => absurd h (Set.notMem_empty _), fun e h => absurd h (Set.notMem_empty _), fun t ht => ?_,
       fun bp h k hk => ?_⟩
-    · obtain ⟨x, hx, e, -⟩ := wit_tcbs (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) t (tT t ht)
+    · obtain ⟨x, hx, e, -⟩ := wit_tcbs (c0 := c0) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) t (tT t ht)
       exact ⟨x, hx, e⟩
     · have B := J.ep.buf bp h k hk
       change bp ∈ ({(bwv IPb, specPtr (bwv IPb))} : Set (U64 × Fl4SpecA64.Word)) at h
@@ -151,7 +151,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
       rw [e]; exact B
   have ntfn : NtfnStateRel ∅ (w1ZA KB IB 1).T (bL.mem S2) σ2 := by
     refine ⟨fun e h => absurd h (Set.notMem_empty _), fun t ht => ?_⟩
-    obtain ⟨x, hx, -, e⟩ := wit_tcbs (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) t (tT t ht)
+    obtain ⟨x, hx, -, e⟩ := wit_tcbs (c0 := c0) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) t (tT t ht)
     exact ⟨x, hx, e⟩
   have reply : ReplyStackRelA (bL.mem S2) ∅ (w1ZA KB IB 1).C σ2 (scNameA M1) (fun _ => []) := by
     refine ⟨fun c hc => ?_, fun _ _ _ _ _ h => absurd h List.not_mem_nil, fun _ h => absurd h (Set.notMem_empty _),
@@ -167,7 +167,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
         unfold sbWordA slotIdx; rw [z]
       have hy : IsSlotA (w1ZA KB IB 1).th (sbWordA t) := by
         rw [e]; exact isSlot_tcbA ((J.sr.thT t).2 ht) (by simp [layout.tcb.SLOT_BUFFER])
-      have o := osk2 J _ (J.j5.2.1 _ hy)
+      have o := osk2 (cw := c0) J _ (J.j5.2.1 _ hy)
       unfold capA; rw [o.1, o.2.1]
     · obtain ⟨x, hx, -⟩ := J.ep.tcb t ht
       exact ⟨x, hx⟩
@@ -242,7 +242,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
       obtain ⟨x', hx', d⟩ := kh_fwd hx
       refine ⟨x', y, k, hx', ?_, (sck _ _ _).2 e2, e3⟩
       rcases d with rfl | ⟨rfl, rfl⟩ <;> exact e1
-    · exact SpecIrqA.of_eq (SpecIrqA.updTcbA (x' := witTcbA) I.irqN w1KA_rt rfl) rfl rfl
+    · exact SpecIrqA.of_eq (SpecIrqA.updTcbA (x' := witTcbA c0) I.irqN w1KA_rt rfl) rfl rfl
   have sidle : SIdleA σ2 M1 1 := by
     have D := J.sidle
     have ik : ∀ c < 1, (σ2).kheap ((M1).idleThreadOf c) = (σ1).kheap ((M1).idleThreadOf c) := fun c hc =>
@@ -278,7 +278,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
   have schedValid : SchedValidA σ2 := by
     refine ⟨fun d p t h => (by rw [rq0] at h; cases h), fun _ _ => ?_, fun t x c hx hb hs => ?_,
       fun t h => (by rw [rl0] at h; cases h)⟩
-    · exact ⟨⟨witTcbA, specPtr (bwv SCb), kh_rt, rfl, _, _, (sck _ _ _).2 w1KA_sc, rfl⟩,
+    · exact ⟨⟨witTcbA c0, specPtr (bwv SCb), kh_rt, rfl, _, _, (sck _ _ _).2 w1KA_sc, rfl⟩,
         by rw [rl0]; exact List.not_mem_nil⟩
     · obtain ⟨x0, h0, d⟩ := kh_back hx
       rcases d with rfl | ⟨rfl, rfl⟩
@@ -287,7 +287,7 @@ theorem wit_stage3A : JStage3A bst AR witZA KTH OS1 w1U (H1).scs
   have h := stage3_curA (Z := w1ZA KB IB 1)
     (f := Function.update (w1ZA KB IB 1).curOf 0 (specPtr (bwv RTb)))
     (g := Function.update (w1ZA KB IB 1).curScOf 0 (specPtr (bwv SCb))) (s' := S2) (σ' := σ2) J.toJStage3A
-    (wstep J) specSched ssz qkeep rfl hcurOf (bxi2 AR ar n J) (sys2 AR ar n J).1 (sys2 AR ar n J).2 userOK (j72 J)
+    (wstep (cw := c0) J) specSched ssz qkeep rfl hcurOf (bxi2 (c0 := c0) AR ar n J) (sys2 (c0 := c0) AR ar n J).1 (sys2 (c0 := c0) AR ar n J).2 userOK (j72 (cw := c0) J)
     (sr2 J) ep ntfn reply bufCover bufAl idle mcp yr sinv sidle runVcpu blkQ schedValid
   exact h
 
@@ -303,7 +303,7 @@ theorem wit_syscallA_of (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) : JSyscall
     cases h'
     rfl
   have curInv : CurInvA σ2 :=
-    { tcb := ⟨witTcbA, kh_rt, rfl, rfl⟩
+    { tcb := ⟨witTcbA c0, kh_rt, rfl, rfl⟩
       sc := ⟨_, _, (sck _ _ _).2 w1KA_sc⟩
       active := fun _ y k h => by rw [rsc y k h]; rfl
       notRel := List.not_mem_nil }
@@ -327,8 +327,8 @@ theorem wit_syscallA_of (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) : JSyscall
     have := congrArg UScalar.val (specPtr_inj (show specPtr (bwv SCb) = specPtr (idleSA IB c) from e))
     rw [vSC, idleSA_val layA hc', ibv] at this
     omega
-  have sact : SActA σ2 := ⟨fun u h => (by cases h), witTcbA, kh_rt, Or.inl rfl⟩
-  have J3 := wit_stage3A J
+  have sact : SActA σ2 := ⟨fun u h => (by cases h), witTcbA c0, kh_rt, Or.inl rfl⟩
+  have J3 := wit_stage3A (c0 := c0) J
   refine
     { toJStage3EntryA :=
         { toJStage3A := J3
@@ -364,7 +364,7 @@ theorem wit_syscallA {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch
     JSyscallA bst AR witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv (IB : U64).val ((IB : U64).val + 1 * 8192)
       ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n))
-      (witS r now mt sl uw) a (witSA now mt sl uw) (w1MA IB 1) :=
+      (witSc c0 r now mt sl uw) a (witSAc c0 now mt sl uw) (w1MA IB 1) :=
   wit_syscallA_of (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr) h1
 
 end

@@ -34,7 +34,7 @@ theorem bwr_self (s : BS) (b : U64) : bL.wr s b (bL.mem s b) = s := by
     rw [Function.update_eq_self]
 
 /-- Any register word of the root TCB. -/
-theorem wit_regWord (i : U64) (hi : i.val < 37) : bL.mem S2 (regWA RT i) = witRtW (256 + 8 * i.val) := by
+theorem wit_regWord (i : U64) (hi : i.val < 37) : bL.mem S2 (regWA RT i) = witRtW 2#u64 (256 + 8 * i.val) := by
   have v : (regWA RT i).val = RTb + (256 + 8 * i.val) := by
     have h := Endp.regA_val (t := RT) (i := i) rtAddr hi
     rw [vRT] at h

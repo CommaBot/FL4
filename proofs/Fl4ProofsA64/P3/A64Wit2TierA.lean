@@ -115,12 +115,12 @@ theorem wit_faultCap {r now mt sl : U64} {uw : U64 → U64} :
     rw [wa_valm, v0]
     exact Nat.mod_eq_of_lt (by simp)
   have w0 : bL.mem (witS r now mt sl uw) (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) = 0#u64 := by
-    have := wit_rtWords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) _ 96 (by norm_num) (by norm_num)
+    have := wit_rtWords (c0 := 2#u64) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) _ 96 (by norm_num) (by norm_num)
       (by rw [v0, vRT])
     rw [this]; simp [witRtW, rtW]
   have w1 : bL.mem (witS r now mt sl uw)
       (core.num.U64.wrapping_add (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64) = 0#u64 := by
-    have := wit_rtWords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) _ 104 (by norm_num) (by norm_num)
+    have := wit_rtWords (c0 := 2#u64) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) _ 104 (by norm_num) (by norm_num)
       (by rw [v1, vRT])
     rw [this]; simp [witRtW, rtW]
   show CapRt.decodeF (bL.mem (witS r now mt sl uw) _).bv (bL.mem (witS r now mt sl uw) _).bv = _
@@ -160,18 +160,18 @@ theorem wit_entryIn (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4
 theorem wit_pc {mt sl : U64} {uw : U64 → U64} :
     Fl4SpecA64.fl4SyscallFaultIP (Z := Unit) (witSA wNow mt sl uw).curThread (witSA wNow mt sl uw) =
       ({((), witSA wNow mt sl uw)}, False) := by
-  have hk : (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb witTcbA) :=
+  have hk : (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb (witTcbA 2#u64)) :=
     Function.update_self _ _ _
   rw [faultIP_eqA hk]
-  have e : setReg witTcbA Fl4SpecA64.faultRegister
-      (witTcbA.tcbArch.tcbContext.userRegs Fl4SpecA64.nextInstructionRegister - 4) = witTcbA := by
-    have h : witTcbA.tcbArch.tcbContext.userRegs Fl4SpecA64.nextInstructionRegister - 4 =
-        witTcbA.tcbArch.tcbContext.userRegs Fl4SpecA64.faultRegister := by decide
+  have e : setReg (witTcbA 2#u64) Fl4SpecA64.faultRegister
+      ((witTcbA 2#u64).tcbArch.tcbContext.userRegs Fl4SpecA64.nextInstructionRegister - 4) = (witTcbA 2#u64) := by
+    have h : (witTcbA 2#u64).tcbArch.tcbContext.userRegs Fl4SpecA64.nextInstructionRegister - 4 =
+        (witTcbA 2#u64).tcbArch.tcbContext.userRegs Fl4SpecA64.faultRegister := by decide
     rw [h]
     unfold setReg
-    have hr : Function.update (Fl4SpecA64.archTcbContextGet witTcbA.tcbArch).userRegs Fl4SpecA64.faultRegister
-        (witTcbA.tcbArch.tcbContext.userRegs Fl4SpecA64.faultRegister) =
-        (Fl4SpecA64.archTcbContextGet witTcbA.tcbArch).userRegs := Function.update_eq_self _ _
+    have hr : Function.update (Fl4SpecA64.archTcbContextGet (witTcbA 2#u64).tcbArch).userRegs Fl4SpecA64.faultRegister
+        ((witTcbA 2#u64).tcbArch.tcbContext.userRegs Fl4SpecA64.faultRegister) =
+        (Fl4SpecA64.archTcbContextGet (witTcbA 2#u64).tcbArch).userRegs := Function.update_eq_self _ _
     simp only [setRegUc, hr]
     rfl
   rw [e]
@@ -307,7 +307,7 @@ theorem wit_kRuns {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool)
   have hf : bL.mem (witS r wNow mt sl uw) (core.num.U64.wrapping_add (bwv RTb) 3456#u64) = 0#u64 := by
     have v : (core.num.U64.wrapping_add (bwv RTb) 3456#u64).val = (bwv RTb).val + 3456 := by
       rw [wa_valm, vRT]; exact Nat.mod_eq_of_lt (by simp)
-    have := wit_rtWords (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) _ 3456 (by norm_num) (by norm_num) v
+    have := wit_rtWords (c0 := 2#u64) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) _ 3456 (by norm_num) (by norm_num) v
     rw [this]; simp [witRtW, rtW]
   refine ⟨rng.1, rng.2, bwv RTb, _, witS r wNow mt sl uw, 0#u64, ct, tcb_reg_eqA _ _ _, hset.trans (by rw [fid]), ?_, ?_⟩
   · rw [flags_ok, hf]

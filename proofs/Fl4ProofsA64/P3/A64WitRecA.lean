@@ -20,13 +20,13 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-variable {r now mt sl : U64} {uw : U64 → U64}
+variable {cw r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
-local notation "S2" => witS r now mt sl uw
+local notation "S2" => witSc cw r now mt sl uw
 local notation "H1" => w1H KB IB 1
 local notation "σ1" => w1SUA KB IB 1 now mt sl uw
-local notation "σ2" => witSA now mt sl uw
+local notation "σ2" => witSAc cw now mt sl uw
 local notation "M1" => w1MA IB 1
 local notation "KTH" => KtH (w1H KB IB 1) {bwv KTb}
 local notation "OS1" => w1OS KB IB 1
@@ -103,7 +103,7 @@ theorem osk2 : OSKeep bst OS1 S1 S2 := J.toJStage3A.osKeep_stepNA (wstep J)
 
 theorem j72 : J7A bst (J7R2A bst (w1Ar ar) n) (w1ZA KB IB 1) KTH OS1 S2 σ2 M1 := by
   have hk : bL.ksb S2 = bL.ksb S1 := rfl
-  have bx := bxi2 AR ar n J
+  have bx := bxi2 (c0 := cw) AR ar n J
   have hΩ : ∀ b, WitW b → b ∉ (KTH).omega := fun b w hb => omega_keep AR ar n J hb w
   have hAs : ∀ b, WitW b → ¬ AsW (bL.ksb S1) b := fun b w h => by
     obtain ⟨o, o1, o2, -, e⟩ := h
@@ -249,12 +249,12 @@ theorem sr2 : SchedSRA bst witZA M1 (w1SchedScCoreA IB) S2 σ2 := by
     · have : 2 ^ (k + Fl4SpecA64.minSchedContextBits) ≤ 2 ^ 7 := Nat.pow_le_pow_right (by omega) (by omega)
       rw [l.1, vSC] at o1 o2
       omega
-  obtain ⟨⟨Q, Rq, q⟩, -⟩ := bxi2 AR ar n J
+  obtain ⟨⟨Q, Rq, q⟩, -⟩ := bxi2 (c0 := cw) AR ar n J
   have q0 : SchedQueuesInv bst (KTH).tcbs (bootCs 1) (KTH).omega (KTH) S1 witZA.Q witZA.R := by
     obtain ⟨⟨Q', R', q'⟩, -⟩ := J.sys.ent.bxi
     exact SchedQueuesInv.reCoreA q' (by rw [J.tcbs]; exact R.core)
   have core : SchedCoreA bst witZA.T witZA.Cs S2 witZA.Q witZA.R := by
-    have c := (sqi2 AR ar n J q0).toCoreA
+    have c := (sqi2 (c0 := cw) AR ar n J q0).toCoreA
     rw [J.tcbs] at c
     exact c
   have run : RunQA σ2 := by

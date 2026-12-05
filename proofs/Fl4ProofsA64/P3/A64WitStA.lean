@@ -27,11 +27,11 @@ local notation "wa" => core.num.U64.wrapping_add
 /-! ## The state -/
 
 /-- **The nine changed words** (module docstring). -/
-def witM (mem : U64 → U64) (b : U64) : U64 :=
+def witM (c0 : U64) (mem : U64 → U64) (b : U64) : U64 :=
   if b.val = KBn + 223488 then bwv RTb
   else if b.val = KBn + 223504 then 0#u64
   else if b.val = KBn + 223512 then bwv SCb
-  else if b.val = RTb + 256 then 2#u64
+  else if b.val = RTb + 256 then c0
   else if b.val = RTb + 264 then 98437#u64
   else if b.val = RTb + 272 then 1000#u64
   else if b.val = RTb + 280 then 64#u64
@@ -41,22 +41,25 @@ def witM (mem : U64 → U64) (b : U64) : U64 :=
   else mem b
 
 /-- **The witness state.** -/
-def witS (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM (w1M KB IB 1 r now mt sl uw), KB, 0#u64⟩
+def witSc (c0 r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM c0 (w1M KB IB 1 r now mt sl uw), KB, 0#u64⟩
+
+/-- **The Send witness**: the CAP register names slot 2 (the root CNode cap, a CNode Copy message). -/
+abbrev witS (r now mt sl : U64) (uw : U64 → U64) : BS := witSc 2#u64 r now mt sl uw
 
 /-- The words `witM` may change. -/
 def WitW (b : U64) : Prop :=
   b.val = KBn + 223488 ∨ b.val = KBn + 223504 ∨ b.val = KBn + 223512 ∨ (RTb + 256 ≤ b.val ∧ b.val < RTb + 552)
 
-theorem witM_keep {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : witM mem b = mem b := by
+theorem witM_keep {c0 : U64} {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : witM c0 mem b = mem b := by
   unfold WitW at h
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
-variable {r now mt sl : U64} {uw : U64 → U64}
+variable {c0 r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
-local notation "S2" => witS r now mt sl uw
+local notation "S2" => witSc c0 r now mt sl uw
 local notation "H1" => w1H KB IB 1
 
 theorem mem2 {b : U64} (h : ¬ WitW b) : bL.mem S2 b = bL.mem S1 b := witM_keep h
@@ -163,7 +166,7 @@ theorem scW_keep {c o : U64} (hc : c ∈ (H1).scs) (ho : o.val < 128) : bL.mem S
 theorem curW2 : bL.curW S2 = bwv RTb := by
   have v := nodeV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64)
     (o := layout.node.CUR_THREAD) (by simp) (by simp [layout.node.CUR_THREAD])
-  change witM _ (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) = _
+  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) = _
   rw [nodeAt21]
   unfold witM
   rw [if_pos (by rw [v]; simp [layout.node.CUR_THREAD])]
@@ -173,7 +176,7 @@ theorem actW2 : bL.actionW S2 = 0#u64 := by
     (o := layout.node.SCHED_ACTION) (by simp) (by simp [layout.node.SCHED_ACTION])
   have e : (bL.nodeAt S1 0#u64 layout.node.SCHED_ACTION).val = KBn + 223504 := by
     rw [v]; simp [layout.node.SCHED_ACTION]
-  change witM _ (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) = _
+  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) = _
   rw [nodeAt21]
   unfold witM
   rw [if_neg (by omega), if_pos e]
@@ -183,7 +186,7 @@ theorem cscW2 : bL.cscW S2 = bwv SCb := by
     (o := layout.node.CUR_SC) (by simp) (by simp [layout.node.CUR_SC])
   have e : (bL.nodeAt S1 0#u64 layout.node.CUR_SC).val = KBn + 223512 := by
     rw [v]; simp [layout.node.CUR_SC]
-  change witM _ (bL.nodeAt S2 0#u64 layout.node.CUR_SC) = _
+  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.CUR_SC) = _
   rw [nodeAt21]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_pos e]

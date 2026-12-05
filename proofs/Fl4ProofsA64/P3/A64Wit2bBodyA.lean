@@ -172,7 +172,7 @@ local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 /-- No thread of the witness's spec state runs a guest: its TCBs are the running root and the idle ones. -/
 theorem wit_noVm {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSA now mt sl uw) := by
   intro p x hp v
-  change Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb witTcbA)) p = some (.tcb x) at hp
+  change Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA 2#u64))) p = some (.tcb x) at hp
   by_cases c : p = specPtr (bwv RTb)
   · subst c
     rw [Function.update_self] at hp
