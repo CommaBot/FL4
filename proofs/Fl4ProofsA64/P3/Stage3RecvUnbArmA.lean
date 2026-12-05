@@ -17,6 +17,7 @@ reply object: `maybe_return_sched_context` runs first (`RecvPreA.maybeReturnScA`
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. No new named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvUnbRecA
+import Fl4ProofsA64.P3.Stage3RecvFrontA
 import Fl4ProofsA64.P3.Stage3RecvCancelA
 import Fl4ProofsA64.P3.Stage3RecvPushDonA
 open Aeneas Aeneas.Std Result
@@ -335,6 +336,45 @@ theorem RecvPreA.recvPushUnbA_core
             (J.toJStage3A.tcbWord_offIpcA hsdT (K := 3664#u64) (by simp) (by unfold TWOffN; simp) (by simp))
         rw [h2]; exact hV)
     exact core
+
+set_option maxHeartbeats 1000000 in
+/-- **`handle_recv` (blocking, with a reply object) by a `BndUnbA` receiver against a waiting call / faulted sender**
+(module docstring): `recvPushUnbA_core` behind the two capability lookups. -/
+theorem RecvPreA.recvPushUnbA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hp : p ∈ E) {sd : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
+    (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      y.tcbSchedContext ≠ none ∧ ∀ e' dd,
+      y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
+        (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true))
+    (hsndF : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+        ipcBufOfA false y = none ∨
+        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+      (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
+      ∃ b, y.tcbFault = some (.timeout b))
+    (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
+      (fun σ' => ∃ UW, (∃ nn, maybeReturnSc (Z := Unit) (specPtr nn) (specPtr (L.curW s)) σ =
+        ({((), UW)}, False)) ∧
+        ((), σ') ∈ (specRecvSendA UW.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) UW).1) :=
+  RecvPreA.recvFrontA J hcap hcapR
+    (RecvPreA.recvPushUnbA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hbn hsnd hsndF hV)
 
 end
 
