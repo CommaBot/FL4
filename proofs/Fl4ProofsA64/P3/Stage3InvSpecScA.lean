@@ -15,6 +15,7 @@ import Fl4ProofsA64.P3.IpcInvokeDispatchA
 import Fl4ProofsA64.P3.ScDecodeOpA
 import Fl4ProofsA64.P3.ScConsumeOpA
 import Fl4ProofsA64.P3.ScYieldTopA
+import Fl4ProofsA64.P3.ScBindTopA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -34,6 +35,23 @@ theorem perfSc_memA {blk call don : Bool} {i : SchedContextInvocation} {σ1 σ2 
   refine liftE_memA ?_
   rw [h]
   exact Set.mem_singleton _
+
+/-- The spec decode of UnbindObject of the SC's bound thread, not the current one. -/
+theorem decodeUnbindObject_tcb_eqA {σ : State Unit} {sc u : ObjRef} {xs : SchedContext} {ns : Nat}
+    (hk : σ.kheap sc = some (.schedContext xs ns)) (h : xs.scTcb = some u) (hne : u ≠ σ.curThread)
+    (rest : List Cap) :
+    (decodeSchedContextUnbindObject (Z := Unit) sc (.threadCap u :: rest)).run σ =
+      ({(.ok (.invokeSchedContextUnbindObject sc (.threadCap u)), σ)}, False) := by
+  unfold decodeSchedContextUnbindObject
+  simp only [List.length_cons, Nat.succ_ne_zero, NonDetE.whenE, ↓reduceIte, NonDetE.returnOk, ndE_pure_bindA,
+    List.head?_cons]
+  have ht : the (some (Cap.threadCap u)) = Cap.threadCap u := the_someA _
+  simp only [ht]
+  rw [run_bind_okA (run_liftEA (getScTcb_eqSc hk))]
+  have hget : NonDet.gets (fun s : State Unit => s.curThread) σ = ({(σ.curThread, σ)}, False) := rfl
+  simp only [h, ne_eq, not_true_eq_false, NonDetE.whenE, ↓reduceIte, NonDetE.returnOk, ndE_pure_bindA]
+  rw [run_bind_okA (run_liftEA hget)]
+  simp [NonDetE.whenE, hne, NonDetE.returnOk]
 
 /-- `InvSpecA` of an SC invocation that returns no words. -/
 theorem InvSpecA.ofScNil {blk call don : Bool} {label : Data} {args : List Data} {cptr : CapRef} {sl : CslotPtr}
@@ -277,6 +295,19 @@ theorem ScScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
     · obtain ⟨⟨c1, sl1⟩, rest, e, hrel⟩ := scExtraHeadA hx he
       have e1 : absCapA (.Notification p badge send recv) = c1 := hrel.2
       exact ⟨sl1, rest, by rw [e, ← e1]; rfl⟩
+  -- the extra TCB cap
+  have tcbx : ∀ {slot t : U64}, slot ∈ OS → (∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) →
+      schedcontext.extra_cap st s extra 0#usize = ok (some (.Thread t)) →
+      t ∈ Z.T ∧ ∃ sl0 rest, excaps = (.threadCap (specPtr t), sl0) :: rest := by
+    intro slot t hslot hext he
+    refine ⟨?_, ?_⟩
+    · have q := schedcontext.extra_cap.slot (J.decPreA hslot hext) (WritesIn.refl s _)
+      rw [he, WP.spec_ok] at q
+      obtain ⟨x, hx', hx0, hxc, -⟩ := q _ rfl
+      exact J.tcbs ▸ (J.toJStage3A.slotCapTy (hext x hx' hx0)).1.2.2.2.2.2 t hxc
+    · obtain ⟨⟨c1, sl1⟩, rest, e, hrel⟩ := scExtraHeadA hx he
+      have e1 : absCapA (.Thread t) = c1 := hrel.2
+      exact ⟨sl1, rest, by rw [e, ← e1]; rfl⟩
   have rdN : ∀ (p : obj.Ntfn) (v : U64), obj.Ntfn.sc st p s = ok v → L.mem s (nScSc p) = v := fun p v h =>
     ok_inj_ff ((eq_of_spec_fd (ntfn_sc_specSc (L := L) s p)).symm.trans h)
   have rdS : ∀ (sc : obj.Sc) (v : U64), obj.Sc.ntfn st sc s = ok v → L.mem s (scWA sc 40#u64) = v := fun sc v h =>
@@ -359,6 +390,71 @@ theorem ScScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPla
       rw [hlbl, fl4_abi.label.SchedContextYieldTo]; rfl
     refine InvSpecA.ofScNil ?_ hsp hinv
     rw [ec, decodeSc_okA (J.scDecodeYieldSpecA hcC hname ht0 hne hprio hy hg _)]
+    exact Set.mem_singleton _
+  | bindTcb hCs h1 hmb hslot hcov hcap hext hSC hlbl he hsl hn ht0 hbl hrel =>
+    obtain ⟨hcC, hname, ec⟩ := front hslot hcap
+    obtain ⟨ht, sl0, rest, ex⟩ := tcbx hslot hext he
+    obtain ⟨xc, σ1, -, -, hsp, hinv⟩ := hOut
+    obtain ⟨y, k, hk, hyR⟩ := J.sr.scr.sc _ hcC
+    obtain ⟨xt, hkt, hxo⟩ := J.sr.sch.tcb _ ht
+    have w0 := ok_inj_ff ((eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s _)).symm.trans hn)
+    have wt0 := ok_inj_ff ((eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s _)).symm.trans ht0)
+    have hxn : xt.tcbSchedContext = none := by rw [hxo, wt0, optScA, if_pos rfl]
+    have hyn : y.scTcb = none := by rw [hyR.tcb, ← scTcbA_eqSc, w0, optRefS_zero]
+    have hbx := ok_inj_ff (hbl.symm.trans (Sched.bind_isBlockedA (st := st) (J.stEqA _ ht xt hkt)))
+    have hb : ipcQueuedThreadState xt.tcbState = true → scReleased σ.curTime y = true := fun hq =>
+      ok_inj_ff ((Sched.bind_scReleasedA J.sr.toSchedSRN hcC hk).symm.trans (hrel (hbx.trans hq)))
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .schedContextBind := by
+      rw [hlab]; refine genLabel_specA ?_
+      rw [hlbl, fl4_abi.label.SchedContextBind]; rfl
+    refine InvSpecA.ofScNil ?_ hsp hinv
+    rw [ec, decodeSc_okA (inv := .invokeSchedContextBind _ _) ?_]
+    · exact Set.mem_singleton _
+    rw [ex]
+    unfold decodeSchedContextInvocation
+    rw [hg]
+    rw [hname] at hk
+    exact Sched.decodeBind_threadA hkt hk hxn hyn (J.sr.inv.ne hk) hb _
+  | unbindTcb hCs h1 hslot hcov hcap hext hSC hlbl he htw hne =>
+    obtain ⟨hcC, hname, ec⟩ := front hslot hcap
+    obtain ⟨ht, sl0, rest, ex⟩ := tcbx hslot hext he
+    obtain ⟨xc, σ1, -, -, hsp, hinv⟩ := hOut
+    obtain ⟨y, k, hk, hyR⟩ := J.sr.scr.sc _ hcC
+    rw [hname] at hk
+    have w0 := ok_inj_ff ((eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s _)).symm.trans htw)
+    have hs1 := hyR.tcb
+    rw [← scTcbA_eqSc, w0, optRefS_ne (tcb_ne01Sc (J.sr.core.tcbs _ ht)).1] at hs1
+    have htc : specPtr _ ≠ σ.curThread := fun e => hne (specPtr_inj (e.trans J.sr.sch.curThread))
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .schedContextUnbindObject := by
+      rw [hlab]; refine genLabel_specA ?_
+      rw [hlbl, fl4_abi.label.SchedContextUnbindObject]; rfl
+    refine InvSpecA.ofScNil ?_ hsp hinv
+    rw [ec, decodeSc_okA (inv := .invokeSchedContextUnbindObject _ _) ?_]
+    · exact Set.mem_singleton _
+    rw [ex]
+    unfold decodeSchedContextInvocation
+    rw [hg]
+    exact decodeUnbindObject_tcb_eqA hk hs1 htc _
+  | unbind hCs h1 hslot hcov hcap hext hSC hlbl htw hne =>
+    obtain ⟨hcC, hname, ec⟩ := front hslot hcap
+    obtain ⟨xc, σ1, -, -, hsp, hinv⟩ := hOut
+    obtain ⟨y, k, hk, hyR⟩ := J.sr.scr.sc _ hcC
+    rw [hname] at hk
+    have w0 := ok_inj_ff ((eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s _)).symm.trans htw)
+    have hs1 := hyR.tcb
+    rw [← scTcbA_eqSc, w0] at hs1
+    have htc : y.scTcb ≠ some σ.curThread := by
+      rw [hs1]
+      intro e
+      unfold optRefS at e
+      split at e
+      · cases e
+      · exact hne (specPtr_inj ((Option.some.inj e).trans J.sr.sch.curThread))
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .schedContextUnbind := by
+      rw [hlab]; refine genLabel_specA ?_
+      rw [hlbl, fl4_abi.label.SchedContextUnbind]; rfl
+    refine InvSpecA.ofScNil ?_ hsp hinv
+    rw [ec, decodeSc_okA (decodeUnbind_eqA hk htc hg _)]
     exact Set.mem_singleton _
 
 end

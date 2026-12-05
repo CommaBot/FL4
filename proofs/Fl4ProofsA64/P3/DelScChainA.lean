@@ -26,12 +26,47 @@ local notation "wa" => core.num.U64.wrapping_add
 
 noncomputable section
 
-private theorem scBindAssocA {α β γ : Type} (r : Result α) (f : α → Result β) (g : β → Result γ) :
+theorem scBindAssocA {α β γ : Type} (r : Result α) (f : α → Result β) (g : β → Result γ) :
     Std.bind (Std.bind r f) g = Std.bind r (fun x => Std.bind (f x) g) := by
   cases r with
   | ret x => simp only [bind_ok]
   | vis i k => simp only [bind_vis]; congr 1; funext y; cases i; exact PEmpty.elim y
   | div => simp only [bind_div]
+
+/-- The three unbinding calls as one step before a continuation. -/
+theorem scUnb3_assocA {S A β : Type} (m1 : Result (S × A)) (g h : S → Result S) (f : S → A → Result β) :
+    Std.bind m1 (fun p => Std.bind (g p.1) fun s2 => Std.bind (h s2) fun s3 => f s3 p.2) =
+      Std.bind (Std.bind m1 fun p => Std.bind (g p.1) fun s2 => Std.bind (h s2) fun s3 => ok (s3, p.2))
+        (fun r => f r.1 r.2) := by
+  refine Eq.symm ((scBindAssocA _ _ _).trans ?_)
+  congr 1
+  funext p
+  refine (scBindAssocA _ _ _).trans ?_
+  congr 1
+  funext s2
+  refine (scBindAssocA _ _ _).trans ?_
+  congr 1
+  funext s3
+  exact bind_ok _ _
+
+/-- `scUnb3_assocA` as a `⦃⦄` rule, on the `do` form of the bodies. -/
+theorem scUnb3_specA {S A β : Type} {m1 : Result (S × A)} {g h : S → Result S} {f : S → A → Result β}
+    {P : S × A → Prop} {Q : β → Prop}
+    (H : (do
+      let (s1, a1) ← m1
+      let s2 ← g s1
+      let s3 ← h s2
+      ok (s3, a1)) ⦃ r => P r ⦄)
+    (K : ∀ r, P r → f r.1 r.2 ⦃ x => Q x ⦄) :
+    (do
+      let (s1, a1) ← m1
+      let s2 ← g s1
+      let s3 ← h s2
+      f s3 a1) ⦃ x => Q x ⦄ := by
+  have H' : Std.bind m1 (fun p => Std.bind (g p.1) fun s2 => Std.bind (h s2) fun s3 => ok (s3, p.2)) ⦃ r => P r ⦄ := H
+  show Std.bind m1 (fun p => Std.bind (g p.1) fun s2 => Std.bind (h s2) fun s3 => f s3 p.2) ⦃ x => Q x ⦄
+  rw [scUnb3_assocA]
+  exact WP.spec_bind H' K
 
 /-- The spec fields the MCP, yield and state relations read: every TCB's state, MCP and yield target, and every SC's
 yielder. -/
@@ -280,22 +315,48 @@ structure ScFinEndA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (N 
   yield : YieldRelA Z.T Z.C m (L.mem s') σ'
 
 set_option maxHeartbeats 3200000 in
-/-- **The final SC cap's finalisation at the scheduler level** (module docstring). -/
-theorem JStage3TA.scFin_schedA
+/-- **The SC's first three unbinding steps** (`unbind_all_tcbs`, `unbind_ntfn`, `unbind_reply`) at the scheduler level:
+the finaliser's prefix and the whole body of the `SchedContextUnbind` label. -/
+theorem JStage3TA.scUnb_schedA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {p b : U64} (hp : p ∈ Z.C) (hni : specPtr p ≠ m.idleScOf m.curCore)
-    (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
-    (h1 : fl4A64Platform.numNodes = 1) (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
-    objects.finalise_cap_object st ar s a (.SchedContext p b) true ⦃ r =>
-      r.1 = (.Null, .Null) ∧ r.2.2 = a ∧ ∃ σ1 σ2 σ3 σ4 σ5 Q R,
-        ((), σ1) ∈ (schedContextUnbindAllTcbs (Z := Unit) (specPtr p) σ).1 ∧
-        ((), σ2) ∈ (schedContextUnbindNtfn (Z := Unit) (specPtr p) σ1).1 ∧
-        ((), σ3) ∈ (schedContextUnbindReply (Z := Unit) (specPtr p) σ2).1 ∧
-        ((), σ4) ∈ (schedContextUnbindYieldFrom (Z := Unit) (specPtr p) σ3).1 ∧
-        ((), σ5) ∈ (schedContextSetInactive (Z := Unit) (specPtr p) σ4).1 ∧
-        SchedSRA st { Z with Q := Q, R := R } m κ r.2.1 σ5 ∧ LoopInvA σ5 m n ∧ NoSwA σ5 ∧ SchedFrameA σ σ5 ∧
-        ∃ q h yf d, ScFinEndA st Z N Rp m s r.2.1 σ σ5 p q h yf d ⦄ := by
+    {p : U64} (hp : p ∈ Z.C) (hni : specPtr p ≠ m.idleScOf m.curCore)
+    (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) :
+    (do
+      let (s1, a1) ← schedcontext.unbind_all_tcbs st ar s a p
+      let s2 ← schedcontext.unbind_ntfn st s1 p
+      let s3 ← schedcontext.unbind_reply st s2 p
+      ok (s3, a1)) ⦃ r => r.2 = a ∧ ∃ (s1 s2 : S) (σ1 σ2 σ3 : State Unit) (Q1 : U64 → U64 → List U64)
+        (R1 : U64 → List U64) (x1 x2 : SchedContext) (n1 : Nat),
+      MFrA (st := st) Z m s s1 σ σ1 ∧
+      schedContextUnbindAllTcbs (Z := Unit) (scNameA m p) σ = ({((), σ1)}, False) ∧
+      RStepA m n σ σ1 ∧ σ1.kheap (scNameA m p) = some (.schedContext x1 n1) ∧
+      schedContextUnbindNtfn (Z := Unit) (scNameA m p) σ1 = ({((), σ2)}, False) ∧ RefK σ1 σ2 ∧
+      σ2.kheap (scNameA m p) = some (.schedContext x2 n1) ∧
+      (L.mem s1 (scWA p 40#u64) = 0#u64 ∧ σ2 = σ1 ∨ L.mem s1 (scWA p 40#u64) ≠ 0#u64 ∧
+        L.mem s1 (scWA p 40#u64) ∈ N ∧ L.mem s2 (nScSc (L.mem s1 (scWA p 40#u64))) = 0#u64 ∧
+        ∃ xn, σ1.kheap (specPtr (L.mem s1 (scWA p 40#u64))) = some (.notification xn) ∧
+          σ2 = scNtfnLinkStA σ1 (scNameA m p) (specPtr (L.mem s1 (scWA p 40#u64))) x1 n1 xn false) ∧
+      WritesIn st s s2 (fun b => MWrA (st := st) Z m σ s b ∨
+        (L.mem s1 (scWA p 40#u64) ≠ 0#u64 ∧ b = nScSc (L.mem s1 (scWA p 40#u64)))) ∧
+      L.ksb s2 = L.ksb s ∧ SSzA σ σ2 ∧
+      schedContextUnbindReply (Z := Unit) (scNameA m p) σ2 = ({((), σ3)}, False) ∧
+      SchedSRA st { Z with Q := Q1, R := R1 } m κ r.1 σ3 ∧
+      WritesIn st s2 r.1 (fun b => MWrA (st := st) { Z with Q := Q1, R := R1 } m σ2 s2 b ∨
+        (L.mem s2 (scReplyA p) ≠ 0#u64 ∧ b = rNextA (L.mem s2 (scReplyA p)))) ∧
+      SSzA σ2 σ3 ∧ (LoopInvA σ3 m n ∧ σ3.schedulerAction = σ2.schedulerAction) ∧
+      (∃ x3, σ3.kheap (scNameA m p) = some (.schedContext x3 n1) ∧ x3.scTcb = none) ∧ ScKeepYA σ σ3 ∧
+      (L.mem s2 (scReplyA p) ≠ 0#u64 → L.mem s2 (scReplyA p) ∈ Rp ∧ L.mem r.1 (rNextA (L.mem s2 (scReplyA p))) = 0#u64 ∧
+        Aligned (rNextA (L.mem s2 (scReplyA p))) ∧ IpcObjWA N E Rp (rNextA (L.mem s2 (scReplyA p)))) ∧
+      x2.scReplies.head? = optRefS (L.mem s2 (scReplyA p)) ∧
+      ((∀ r o, σ2.kheap r = some o → (∀ y n, o ≠ .schedContext y n) → (∀ z, o ≠ .reply z) → σ3.kheap r = some o) ∧
+        (∀ r z, σ2.kheap r = some (.reply z) → ∃ o, σ3.kheap r = some (.reply { z with replySc := o }) ∧
+          (L.mem s2 (scReplyA p) ≠ 0#u64 ∧ r = specPtr (L.mem s2 (scReplyA p)) → o = none) ∧
+          (¬ (L.mem s2 (scReplyA p) ≠ 0#u64 ∧ r = specPtr (L.mem s2 (scReplyA p))) → o = z.replySc)) ∧
+        (∀ r y n, σ2.kheap r = some (.schedContext y n) → ∃ y', σ3.kheap r = some (.schedContext y' n) ∧
+          (r = scNameA m p → y'.scReplies = []) ∧ (r ≠ scNameA m p → y'.scReplies = y.scReplies))) ∧
+      (∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+        (K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem r.1 (wa t K) = L.mem s (wa t K)) ∧
+      StEqA Z.T (L.mem r.1) σ3 ∧ McpRelA Z.T m (L.mem r.1) σ3 ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ3 ⦄ := by
   have hcc := J.curCore_lt hCs
   have hpS : p ∈ H.scs := by rw [J.scs]; exact hp
   have hp0 := J.scNZ p hp
@@ -339,7 +400,6 @@ theorem JStage3TA.scFin_schedA
     rw [hxt] at hy; cases hy
     rw [← Notif.tsCode_eqA]; exact rel.st
   -- `unbind_all_tcbs`
-  simp only [objects.finalise_cap_object, ↓reduceIte]
   refine WP.spec_bind (WP.spec_and (sc_unbind_all_tcbs_stA J.sr hst a hp hp0 hni' hbind)
     (K7.schedcontext.unbind_all_tcbs.blk (ar := ar) hA s a p J.blkA hpS hp0 hna hidle)) ?_
   rintro ⟨s1, a1⟩ ⟨⟨ea1, σ1, Q1, R1, sp1, H1, F1⟩, blk1⟩
@@ -354,7 +414,7 @@ theorem JStage3TA.scFin_schedA
     rw [hx1.tcb, ← scTcbA_eqSc, t1, optRefS_zero]
   have e40 : scNtfnA p = scWA p 40#u64 := by unfold scNtfnA scWA layout.sc.NTFN; rfl
   have step2 : schedcontext.unbind_ntfn st s1 p ⦃ s2 => ∃ σ2 x2,
-      ((), σ2) ∈ (schedContextUnbindNtfn (Z := Unit) (scNameA m p) σ1).1 ∧
+      schedContextUnbindNtfn (Z := Unit) (scNameA m p) σ1 = ({((), σ2)}, False) ∧
       SchedSRA st { Z with Q := Q1, R := R1 } m κ s2 σ2 ∧
       σ2.kheap (scNameA m p) = some (.schedContext x2 n1) ∧ x2.scTcb = none ∧
       RefK σ1 σ2 ∧ ScKeepYA σ1 σ2 ∧
@@ -383,7 +443,7 @@ theorem JStage3TA.scFin_schedA
         rfl
       refine WP.spec_mono ev ?_
       rintro s2 rfl
-      exact ⟨σ1, x1, by rw [sp]; exact rfl, H1, hk1, tc1, RefK.refl _, ScKeepYA.refl _,
+      exact ⟨σ1, x1, sp, H1, hk1, tc1, RefK.refl _, ScKeepYA.refl _,
         fun _ _ _ _ _ _ => rfl, rfl, SSzA.refl _, WritesIn.refl _ _, Or.inl ⟨h0, rfl⟩⟩
     · obtain ⟨q, eq⟩ : ∃ q, L.mem s1 (scWA p 40#u64) = q := ⟨_, rfl⟩
       have q0 : q ≠ 0#u64 := eq ▸ h0
@@ -433,7 +493,7 @@ theorem JStage3TA.scFin_schedA
         refine Or.inr ⟨h0, ?_⟩
         rw [eq]
         exact ⟨qN, z0, xn, hkn1, e2⟩
-      refine ⟨σ2, _, by rw [sp2]; exact rfl, H2, at2, tc1, e2 ▸ scNtfnUnlink_refKA hk1 hkn1 false, ?_, ?_, w.1, ?_,
+      refine ⟨σ2, _, sp2, H2, at2, tc1, e2 ▸ scNtfnUnlink_refKA hk1 hkn1 false, ?_, ?_, w.1, ?_,
         wr2, desc⟩
       · rw [e2]
         exact (ScKeepYA.updNtfn hkn1).trans (ScKeepYA.updSc mid rfl)
@@ -610,6 +670,50 @@ theorem JStage3TA.scFin_schedA
       obtain ⟨z, k, hz, -⟩ := J.sr.scr.sc c hc
       obtain ⟨y, hy, e⟩ := Y03.sc _ _ _ hz
       exact ⟨z, k, y, hz, hy, e⟩)
+  rw [WP.spec_ok]
+  have hrp : L.mem s2 (scReplyA p) ≠ 0#u64 → L.mem s2 (scReplyA p) ∈ Rp ∧
+      L.mem s3 (rNextA (L.mem s2 (scReplyA p))) = 0#u64 ∧
+      Aligned (rNextA (L.mem s2 (scReplyA p))) ∧ IpcObjWA N E Rp (rNextA (L.mem s2 (scReplyA p))) :=
+    fun h0 => ⟨rep h0, n0 h0, (hrw h0).1, (hrw h0).2.2⟩
+  have sp1' : schedContextUnbindAllTcbs (Z := Unit) (scNameA m p) σ = ({((), σ1)}, False) := sp1
+  exact ⟨ea1, s1, s2, σ1, σ2, σ3, Q1, R1, x1, x2, n1, F1, sp1', S1, hk1, m2, K2, hk2, desc2, F1.wr.trans wr2 |>.mono
+    (fun b h => h.elim Or.inl fun h => h.imp (mwr_back (Z := Z) (Z' := { Z with Q := Q1, R := R1 }) rfl rfl F1.sz F1.wr.1) id),
+    kb02, z02, sp3, H3, w3, z3, L3, ⟨x3, hk3, tc3⟩, Y03, hrp, hhead, desc3, words, hst3, M3, R3⟩
+
+set_option maxHeartbeats 3200000 in
+/-- **The final SC cap's finalisation at the scheduler level** (module docstring). -/
+theorem JStage3TA.scFin_schedA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p b : U64} (hp : p ∈ Z.C) (hni : specPtr p ≠ m.idleScOf m.curCore)
+    (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1) (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    objects.finalise_cap_object st ar s a (.SchedContext p b) true ⦃ r =>
+      r.1 = (.Null, .Null) ∧ r.2.2 = a ∧ ∃ σ1 σ2 σ3 σ4 σ5 Q R,
+        ((), σ1) ∈ (schedContextUnbindAllTcbs (Z := Unit) (specPtr p) σ).1 ∧
+        ((), σ2) ∈ (schedContextUnbindNtfn (Z := Unit) (specPtr p) σ1).1 ∧
+        ((), σ3) ∈ (schedContextUnbindReply (Z := Unit) (specPtr p) σ2).1 ∧
+        ((), σ4) ∈ (schedContextUnbindYieldFrom (Z := Unit) (specPtr p) σ3).1 ∧
+        ((), σ5) ∈ (schedContextSetInactive (Z := Unit) (specPtr p) σ4).1 ∧
+        SchedSRA st { Z with Q := Q, R := R } m κ r.2.1 σ5 ∧ LoopInvA σ5 m n ∧ NoSwA σ5 ∧ SchedFrameA σ σ5 ∧
+        ∃ q h yf d, ScFinEndA st Z N Rp m s r.2.1 σ σ5 p q h yf d ⦄ := by
+  have hcc := J.curCore_lt hCs
+  have hp0 := J.scNZ p hp
+  have hnm : scNameA m p = specPtr p := if_neg hni
+  have hni' : scNameA m p ≠ idleScPtr := by rw [hnm]; exact J.sr.sch.scOff p hp hni
+  have hniI : ¬ IdleScA m p := by
+    rintro ⟨k, hk, e⟩
+    have : k = m.curCore := by
+      rw [h1] at hk hcc
+      exact (Nat.lt_one_iff.1 hk).trans (Nat.lt_one_iff.1 hcc).symm
+    exact hni (this ▸ e.symm)
+  obtain ⟨xs, ns, hk, -⟩ := J.sr.scr.sc p hp
+  simp only [objects.finalise_cap_object, ↓reduceIte]
+  refine scUnb3_specA (J.scUnb_schedA hp hni hA hCs h1) ?_
+  rintro ⟨s3, a1⟩ ⟨ea1, s1, s2, σ1, σ2, σ3, Q1, R1, x1, x2, n1, F1, sp1, S1, hk1, sp2, K2, hk2, desc2, w02, kb02, z02,
+    sp3, H3, w3, z3, L3, ⟨x3, hk3, tc3⟩, Y03, hrp, hhead, desc3, words, hst3, M3, R3⟩
+  have m1 : ((), σ1) ∈ (schedContextUnbindAllTcbs (Z := Unit) (scNameA m p) σ).1 := by rw [sp1]; exact rfl
+  have m2 : ((), σ2) ∈ (schedContextUnbindNtfn (Z := Unit) (scNameA m p) σ1).1 := by rw [sp2]; exact rfl
   -- `unbind_yield_from`
   have hyw : x3.scYieldFrom = optRefS (L.mem s3 (scYieldFromA p)) := by
     obtain ⟨y, k, hy, rel⟩ := H3.scr.sc p hp
@@ -717,11 +821,10 @@ theorem JStage3TA.scFin_schedA
     | same => exact ⟨y, rfl⟩
     | sc x _ _ _ => exact ⟨x, rfl⟩)
   have wrAll : WritesIn st s s6 (ScFinWA st Z m σ s (L.mem s1 (scWA p 40#u64)) (L.mem s2 (scReplyA p)) i) := by
-    refine ((((F1.wr.trans wr2).trans w3).trans wr4).trans F6.wr).mono fun b hb => ?_
-    rcases hb with (((hb | hb) | hb) | hb) | hb
-    · exact Or.inl hb
+    refine (((w02.trans w3).trans wr4).trans F6.wr).mono fun b hb => ?_
+    rcases hb with ((hb | hb) | hb) | hb
     · rcases hb with hb | hb
-      · exact Or.inl (mwr_back (Z := Z) (Z' := { Z with Q := Q1, R := R1 }) rfl rfl F1.sz F1.wr.1 hb)
+      · exact Or.inl hb
       · exact Or.inr (Or.inl hb)
     · rcases hb with hb | hb
       · exact Or.inl (mwr_back (Z := Z) (Z' := { Z with Q := Q1, R := R1 }) rfl rfl z02 kb02 hb)
@@ -731,7 +834,7 @@ theorem JStage3TA.scFin_schedA
       · exact Or.inr (Or.inr (Or.inr hb))
     · exact Or.inl (mwr_back (Z := Z) (Z' := { Z with Q := Q1, R := R1 }) rfl rfl z04 kb04 hb)
   -- the head reply
-  have h2s : L.mem s2 (scReplyA p) ≠ 0#u64 → L.mem s2 (scReplyA p) ∈ Rp := rep
+  have h2s : L.mem s2 (scReplyA p) ≠ 0#u64 → L.mem s2 (scReplyA p) ∈ Rp := fun h => (hrp h).1
   have offT : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) →
       ∀ s' s'', WritesIn st s' s'' (MWrA (st := st) { Z with Q := Q1, R := R1 } m σ4 s4) →
@@ -786,8 +889,8 @@ theorem JStage3TA.scFin_schedA
       L.mem s2 (scReplyA p) ∈ Rp ∧ L.mem s6 (rNextA (L.mem s2 (scReplyA p))) = 0#u64 := by
     intro h0
     refine ⟨h2s h0, ?_⟩
-    rw [offI _ (hrw h0).1 (hrw h0).2.2, off34 _ (hrw h0).1 (hrw h0).2.2]
-    exact n0 h0
+    rw [offI _ (hrp h0).2.2.1 (hrp h0).2.2.2, off34 _ (hrp h0).2.2.1 (hrp h0).2.2.2]
+    exact (hrp h0).2.1
   have yT : i ≠ 0#u64 → i ∈ Z.T ∧ L.mem s6 (wa i 256#u64) = 0#u64 ∧
       (L.mem s6 (wa i 264#u64)).bv = Fl4SpecA64.messageInfoToData ⟨Fl4SpecA64.natToLen 1, 0, 0, 0⟩ := by
     intro h0

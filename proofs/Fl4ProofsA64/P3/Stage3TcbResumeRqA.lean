@@ -102,12 +102,12 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across an operation body that may shrink the reply stacks** (module docstring). -/
-theorem JStage3A.of_stepStkA
+theorem JStage3A.of_stepStkA {Ac' : Set U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
     (Qk : QKeepA σ σ') (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
     (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
     (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
@@ -122,7 +122,7 @@ theorem JStage3A.of_stepStkA
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
   have kb : L.ksb s' = L.ksb s := w.1
   have osk : OSKeep st OS s s' := J.osKeep_stepNA w
@@ -135,7 +135,7 @@ theorem JStage3A.of_stepStkA
         rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
       exact J.asid_offStepNA (by omega) (by omega)
     · exact J.vsr_offStepNA J.vsOk hb h
-  have sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s' :=
+  have sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s' :=
     ⟨⟨J.sys.ent.heap, bxi, J.sys.ent.os, userOK, (utVsPt_keepA J.sys.ent.vs kb vsr).1,
       by rw [kb]; exact J.sys.ent.ksw⟩, sysl⟩
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl := by

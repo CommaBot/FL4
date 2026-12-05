@@ -2198,3 +2198,7 @@ import Fl4ProofsA64.P3.Stage3IpcBodyA
 import Fl4ProofsA64.P3.Stage3SendBudgetA
 import Fl4ProofsA64.P3.Stage3IpcWakeA
 import Fl4ProofsA64.P3.Stage3ReplyWakeA
+import Fl4ProofsA64.P3.Stage3ScBindSpecA
+import Fl4ProofsA64.P3.Stage3ScBindTcbA
+import Fl4ProofsA64.P3.Stage3ScBindArmA
+import Fl4ProofsA64.P3.Stage3ScUnbA
