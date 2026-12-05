@@ -34,6 +34,6 @@ import Fl4ProofsA64.P3.McGrowUtA
 #print axioms Fl4ProofsA64.P3.McGrowA.trans
 #print axioms Fl4ProofsA64.P3.utRtMA_growA
 #print axioms Fl4ProofsA64.P3.dropMA_growA
-#print axioms Fl4ProofsA64.P3.A64RelS3.finishA
-#print axioms Fl4ProofsA64.P3.kernelEntry_recGA
 #print axioms Fl4ProofsA64.P3.A64RelS3fx.epilogueA
+#print axioms Fl4ProofsA64.P3.kernelEntrySend_recGA
+#print axioms Fl4ProofsA64.P3.KExitA.ofAt
