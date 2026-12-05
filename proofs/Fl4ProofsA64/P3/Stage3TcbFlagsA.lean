@@ -155,6 +155,7 @@ theorem JSyscallA.setFlagsA
     ∃ xc σ1 σ2 d σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       (.ok d, σ2) ∈ ((invokeFl4Tcb (.setFlags (specPtr t) clear.bv set.bv)).run σ1).1 ∧
+      σ2.curThread = σ.curThread ∧
       ((), σ3) ∈ ((do
         Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
@@ -618,7 +619,7 @@ theorem JSyscallA.setFlagsA
       exact L.mem_wr_same htf.1
     rw [e]
     rfl
-  refine ⟨xc, σ1, σu, [nw.bv], σ3, s3, hkc, rfl, hsp, hspec, hrun, ?_, hlast, Q, Rl,
+  refine ⟨xc, σ1, σu, [nw.bv], σ3, s3, hkc, rfl, hsp, hspec, rfl, hrun, ?_, hlast, Q, Rl,
     { J2 with j := ⟨{ J2.j.1 with ar := har }, J2.j.2⟩ }, Sched.BodyEndA.ofTcbReply J hkc hy hσu hsh⟩
   rw [hprog, e3, bind_ok]
 

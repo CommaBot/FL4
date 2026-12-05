@@ -15,7 +15,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3 Fl4SpecA64 Fl4Spec
 
 noncomputable section
 
-private theorem decodeYieldTo_specA {σ : State Unit} {p t ct : ObjRef} {x c : Tcb} {y : SchedContext}
+theorem decodeYieldTo_specA {σ : State Unit} {p t ct : ObjRef} {x c : Tcb} {y : SchedContext}
     {n : Nat} {label : Data} (hl : genInvocationType label = .schedContextYieldTo) (caps : List Cap)
     (hk : σ.kheap p = some (.schedContext y n)) (hb : y.scTcb = some t)
     (ht : σ.kheap t = some (.tcb x)) (hc : σ.kheap ct = some (.tcb c)) (hcur : σ.curThread = ct)

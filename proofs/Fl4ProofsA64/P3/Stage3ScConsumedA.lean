@@ -426,6 +426,25 @@ theorem JSyscallA.consumedReplyA (hA : P0.ArchTotal ar)
       (fun _ _ => rfl) rfl ⟨J1.sinv, J1.sidle, sact1⟩ J1.schedValid (BXI.blk J1.sys.ent.bxi) fin
   exact ⟨xc, _, c, su, σ2, σ3, s3, hkc, rfl, hsp, hu, hret, hrun, e3, hJ⟩
 
+/-- `returnConsumed` writes only the scheduling context: a thread's state is kept. -/
+theorem returnConsumed_stateA {σ σ2 : State Unit} {p t : ObjRef} {y : SchedContext} {k : Nat} {x : Tcb}
+    {d : List Data} (hk : σ.kheap p = some (.schedContext y k)) (hx : σ.kheap t = some (.tcb x))
+    (hr : x.tcbState = .restart) (hret : returnConsumed (Z := Unit) p σ = ({(d, σ2)}, False)) :
+    getThreadState (Z := Unit) t σ2 = ({(.restart, σ2)}, False) := by
+  obtain ⟨tm, y', -, he⟩ := yieldConsumed_viewA hk
+  have e1 : returnConsumed (Z := Unit) p σ =
+      ({(wordsFromTime tm, updKSc σ p (.schedContext y' k))}, False) := by
+    unfold returnConsumed
+    rw [nd_bind_oneSc he]
+    rfl
+  have e2 : updKSc σ p (.schedContext y' k) = σ2 :=
+    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (e1.symm.trans hret)))).2
+  have ne : t ≠ p := fun e => by rw [e, hk] at hx; cases hx
+  have hk2 : σ2.kheap t = some (.tcb x) := by
+    rw [← e2, updKSc_kheap, Function.update_of_ne ne]; exact hx
+  rw [← hr]
+  exact threadGet_eqSc Tcb.tcbState hk2
+
 set_option maxHeartbeats 4000000 in
 /-- **SchedContext Consumed at a syscall entry** (module docstring). -/
 theorem JSyscallA.scConsumedA
@@ -442,6 +461,7 @@ theorem JSyscallA.scConsumedA
     ∃ xc σ1 σ2 d σ3 s3, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (specPtr sc)) σ1 = ({(d, σ2)}, False) ∧
+      getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) ∧
       ((), σ3) ∈ ((do
         Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
         Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1 ∧
@@ -475,7 +495,18 @@ theorem JSyscallA.scConsumedA
           DecArmS1aC, capFam])
         (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σX m
       exact ⟨sysl, symL, userOK, j7⟩)
-  refine ⟨xc, σ1, σ2, wordsFromTime c.bv, σ3, s3, hkc, e1, hsp, ?_, hrun, ?_, Q, Rl, J2⟩
+  refine ⟨xc, σ1, σ2, wordsFromTime c.bv, σ3, s3, hkc, e1, hsp, ?_, ?_, hrun, ?_, Q, Rl, J2⟩
+  rotate_left
+  · obtain ⟨y0, k0, hk0, -⟩ := J.sr.scr.sc sc (by
+      have T0 := J.toJStage3A.toTA J.sact J.noSwitch
+      rw [← J.scs]; exact ⟨_, (T0.capTy slot hslot).2.2.2.1 sc sz hcap⟩)
+    have hk1 : σ1.kheap (scNameA m sc) = some (.schedContext y0 k0) := by
+      rw [e1]
+      simp only [stUpdA, setObjA]
+      rw [Function.update_of_ne (fun e => by rw [e, hkc] at hk0; cases hk0)]; exact hk0
+    exact returnConsumed_stateA hk1 (x := { xc with tcbState := .restart })
+      (by rw [e1]; simp only [stUpdA, setObjA, Function.update_self]) rfl hret
+  rotate_right
   · have T0 := J.toJStage3A.toTA J.sact J.noSwitch
     have hci : specPtr sc ≠ m.idleScOf m.curCore := T0.ciSc slot hslot sc sz hcap
     have hname : scNameA m sc = specPtr sc := by unfold scNameA; rw [if_neg hci]

@@ -595,7 +595,7 @@ theorem JSyscallA.signalQuiet_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalQuiet (slot := slot) (len := (msgLenA info buf)) (buf := buf) (p := p) (badge := badge) (lbl := lbl) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hc := hc) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := hp) (hk := hk) (hq := hq))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.signalQuiet (slot := slot) (len := (msgLenA info buf)) (buf := buf) (p := p) (badge := badge) (lbl := lbl) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hc := hc) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := hp) (hk := hk) (hq := hq)))))⟩
 
 /-- `IpcScopeA.cancelBadged` at the invocation site. -/
 theorem JSyscallA.cancelBadged_scopeA
@@ -620,7 +620,7 @@ theorem JSyscallA.cancelBadged_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don false buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.cancelBadged (slot := slot) (len := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (dest := dest) (p := p) (b := b) (c0 := c0) (cr := cr) (cgs := cgs) (cg := cg) (blk := blk) (call := call) (don := don) (extra := extra) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hlbl := hlbl) (hl2 := hl2) (hi := hi) (hd := hd) (hres := hres) (hdc := hdc) (hdOS := hdOS))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.cancelBadged (slot := slot) (len := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (dest := dest) (p := p) (b := b) (c0 := c0) (cr := cr) (cgs := cgs) (cg := cg) (blk := blk) (call := call) (don := don) (extra := extra) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hlbl := hlbl) (hl2 := hl2) (hi := hi) (hd := hd) (hres := hres) (hdc := hdc) (hdOS := hdOS)))))⟩
 
 /-! ## The IPC send, Reply and Notification arms (A64 dispatch restore step 5) -/
 
@@ -659,7 +659,7 @@ theorem JSyscallA.sendNoblock_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot false call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendNoblock (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hc := hc))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.sendNoblock (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hc := hc)))))⟩
 
 /-- `IpcScopeA.sendBlock` at the invocation site. -/
 theorem JSyscallA.sendBlock_scopeA
@@ -680,7 +680,7 @@ theorem JSyscallA.sendBlock_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot true call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendBlock (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hc := hc))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.sendBlock (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hc := hc)))))⟩
 
 /-- `IpcScopeA.sendRecv` at the invocation site. -/
 theorem JSyscallA.sendRecv_scopeA
@@ -705,7 +705,7 @@ theorem JSyscallA.sendRecv_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hbr0 := hbr0))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.sendRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hbr0 := hbr0)))))⟩
 
 /-- `IpcScopeA.sendDonate` at the invocation site. -/
 theorem JSyscallA.sendDonate_scopeA
@@ -733,7 +733,7 @@ theorem JSyscallA.sendDonate_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk true true fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendDonate (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hg := hg) (hrcv := hrcv) (hV := hV))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.sendDonate (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hg := hg) (hrcv := hrcv) (hV := hV)))))⟩
 
 /-- `IpcScopeA.sendNoDon` at the invocation site. -/
 theorem JSyscallA.sendNoDon_scopeA
@@ -760,7 +760,7 @@ theorem JSyscallA.sendNoDon_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk true true fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.sendNoDon (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hg := hg) (hrcv := hrcv))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.sendNoDon (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (grant := grant) (grantReply := grantReply) (blk := blk) (fp := fp) (extra := extra) (d := d) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.epOfCapA Q.hOS hcap)) (hk := hk) (hsnd := hsnd) (hg := hg) (hrcv := hrcv)))))⟩
 
 /-- `IpcScopeA.replyDetached` at the invocation site. -/
 theorem JSyscallA.replyDetached_scopeA
@@ -776,7 +776,7 @@ theorem JSyscallA.replyDetached_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyDetached (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hdet := hdet))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.replyDetached (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hdet := hdet)))))⟩
 
 /-- `IpcScopeA.replyLive` at the invocation site. -/
 theorem JSyscallA.replyLive_scopeA
@@ -804,7 +804,7 @@ theorem JSyscallA.replyLive_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyLive (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hsnd := hsnd) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.replyLive (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hsnd := hsnd) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv)))))⟩
 
 /-- `IpcScopeA.replyFault` at the invocation site. -/
 theorem JSyscallA.replyFault_scopeA
@@ -833,7 +833,7 @@ theorem JSyscallA.replyFault_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.replyFault (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (f := f) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hok := hok))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.replyFault (r := r) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (d := d) (grant := grant) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (xr := xr) (f := f) (hCs := hCs) (h1 := h1) (hag := hag) (hmb := hmb) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hr := (J.replyOfCapA Q.hOS hcap)) (hk := hk) (hcl := hcl) (hrcv := hrcv) (hmax := hmax) (htu := htu) (hconv := hconv) (hok := hok)))))⟩
 
 /-- `IpcScopeA.signalWaiting` at the invocation site. -/
 theorem JSyscallA.signalWaiting_scopeA
@@ -855,7 +855,7 @@ theorem JSyscallA.signalWaiting_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalWaiting (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hw := hw))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.signalWaiting (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (q := q) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hw := hw)))))⟩
 
 /-- `IpcScopeA.signalBoundRecv` at the invocation site. -/
 theorem JSyscallA.signalBoundRecv_scopeA
@@ -883,7 +883,7 @@ theorem JSyscallA.signalBoundRecv_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out := by
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inr (Or.inr (IpcScopeA.signalBoundRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (t := t) (e' := e') (xt := xt) (ro := ro) (d := d) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hidle := hidle) (hb := hb) (hkt := hkt) (hs := hs))))⟩
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.signalBoundRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (t := t) (e' := e') (xt := xt) (ro := ro) (d := d) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hidle := hidle) (hb := hb) (hkt := hkt) (hs := hs)))))⟩
 
 /-- **CNode Copy's arm inputs** at one invocation site: `JSyscallA.cnodeCopy_scopeA`'s hypotheses past `hlab`. -/
 structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (OS : Set U64) (n : Nat) (s : S)
