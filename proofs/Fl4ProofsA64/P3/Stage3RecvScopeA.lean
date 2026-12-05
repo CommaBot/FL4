@@ -15,7 +15,7 @@ Wait, NBWait), the analogue of `DispScopeA` / `sendBodyScopeA` for `handle_recv`
   `JSyscallA.recvBodyScopeA` is it with `recvDispatchA` and `JSyscallA.toRecvPreA`.
 * `recvSettle_eqA`: `fl4SettleDispatch pending (fl4DispatchSyscall _ call)` is the front's `NonDetE.catch (fl4HandleSyscall ..)`.
 
-**Declared scope limits** (states with no constructor, or excluded by one selector of a constructor):
+**Declared [S] scope limits** (states with no constructor, or excluded by one selector of a constructor):
 - E1 `canReply = true` with an active bound notification: `boundActive` / `boundActiveDon` are `canReply = false`
   (the constructor index).
 - E2 [S] `hbn` of `send` / `push` / `pushDon`: a blocking receive whose bound notification has the receiver's own SC
