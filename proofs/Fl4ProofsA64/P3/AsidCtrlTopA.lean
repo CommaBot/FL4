@@ -2293,8 +2293,8 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       · exact PtClosedA.of_cap fun y hy => by
           rcases hcap5_cases y hy with h | h | h
           · exact Or.inl h
-          · exact Or.inr (by rw [h]; exact ⟨fun _ _ _ _ e => by cases e, NoRootKindA.untyped _ _ _ _⟩)
-          · exact Or.inr (by rw [h]; exact ⟨fun _ _ _ _ e => by cases e,
+          · exact Or.inr (by rw [h]; exact ⟨(fun _ _ _ _ e => by cases e), NoRootKindA.untyped _ _ _ _⟩)
+          · exact Or.inr (by rw [h]; exact ⟨(fun _ _ _ _ e => by cases e),
               NoRootKindA.of_ne (fun _ _ _ e => by cases e) (fun _ _ _ _ e => by cases e) (fun _ _ _ e => by cases e)⟩)
     -- Cap-based fields (`cv`, `pml`, `VcpuCoreA.cap`, `Stage2CoreA.cap`, `HighVSpaceCoreA.cap`)
     have hJAt6 : JAtZA (L := L) AR Z' s5 a σ6 m := by
