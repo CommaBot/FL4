@@ -128,7 +128,7 @@ theorem ptMap_vsuA {tcbs : Set U64}
     · exact hmemT _ _ (Or.inl hr0) (walkIdx_lt _ _ 512 (by norm_num) (by norm_num))
     · exact hmemT _ _ ht' (walkIdx_lt _ _ 512 (by norm_num) (by norm_num))
   rw [hks3]
-  refine J2.1.vsu.of_link J2.1.vs J2.1.ext.xal hp hi hnt hpal hpy hm3 hold2 (by rw [hv]; exact hdv) ?_
+  refine J2.1.vsu.of_link J2.1.vs J2.1.ext.xal (Or.inl hp) hi hnt hpal hpy hm3 hold2 (by rw [hv]; exact hdv) ?_
     (fun b hb => hkeep b (.nslot b (.ext b hb))) (fun b hb => hkeep b (AsidWordsA.foot (L := L) hb)) hP ?_ ?_
     ⟨r0, hact2, Or.inl ⟨htag, hr0, hwalk2⟩⟩
   · intro j hj h

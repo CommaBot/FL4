@@ -349,7 +349,7 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
     J.decodeFinA hA hM hPl hfm hslot hcov (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
       (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmDelQ])
       (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hd σ3 m
-  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbSlotA (J := Jd) κsrc sl (ps := ps) ⟨hss1, hss2⟩
+  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbSlotA (hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := Jd) κsrc sl (ps := ps) ⟨hss1, hss2⟩
     (t0 := t) hthT (i := 4) (by decide) (by decide) (by decide) hsl
     (by rw [hS']; simp) (by exact hnull) (J.delCanA _ hdOS)
     (nc := .Endpoint p b sn rv g gr) (anc := absCapA (.Endpoint p b sn rv g gr)) (fun h => by cases h) hwf (CapEqA.of_abs rfl) hw' (by simp)

@@ -1239,7 +1239,8 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         (hfe : CapFinEqA newC (.Frame fp sz rt dev mp e asid va))
         (hpte : DescRelE (G2E Z.T2 Z.Sh2) pos.shift ew pte ∧ S2AttrE pos.shift ew pte)
         (hnotPt : ∀ ppn, pte ≠ .pageTablePTE ppn)
-        (hInv : D = ({(.ok (.extVSpace (.map newSC cte pte pos.slot)), σ)}, False)) :
+        (hInv : D = ({(.ok (.extVSpace (.map newSC cte pte pos.slot)), σ)}, False))
+        (hnrt : NoRootKindA newC) :
         (do
           let ct ← sched.cur_thread st s
           let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
@@ -1248,7 +1249,8 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           ok (core.result.Result.Ok (), s3, a1)) ⦃ res => VsTopPostA (L := L) AR Z OS m σ D s a res ⦄ := by
       rw [cur_thread_ok, bind_ok]
       obtain ⟨x, s2, σ2, _, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, hwi2, hJ2, hFr2⟩ :=
-        restart_setcapJA E RS cte hab hos hEnc hca
+        restart_setcapJA E RS cte hab hos hEnc hca (hrt := RootSetA.of_noRoot hnrt)
+          (hpt := Or.inl (PtSetA.of_noPt (NoPtKindA.of_ne fun r mp a v => hnpt r a v mp)))
       rw [hst, bind_ok, hsc, bind_ok]
       have hcap0 : capA st s (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va := by
         rw [← capAtA_eq]; exact hcap
@@ -1369,6 +1371,7 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           fun _ _ _ h => (by cases h), fun h _ => (by cases h)⟩
         (fun _ _ _ h => by cases h)
         (⟨by cases e <;> rfl, rfl, rfl, rfl⟩) ⟨descRelE_zero _ _, trivial⟩ (fun _ h => by cases h) hInv
+        (by intro r hk; rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
     · refine WP.spec_bind (make_s2_leaf_valA _ _ _ _ _ hvm23.symm) fun ew hew => ?_
       obtain ⟨hne0, hDesc, hAttr⟩ := s2_leaf_relA (G := G2E Z.T2 Z.Sh2) (R := vmRightsOfA rt)
         rfl hvm23.symm hew FP.al FP.pa
@@ -1404,6 +1407,7 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         (fun _ _ _ h => by cases h)
         (⟨by cases e <;> rfl, rfl, rfl, rfl⟩) ⟨hDesc, hAttr⟩
         (fun _ h => by unfold makeUserPte at h; cases h) hInv
+        (by intro r hk; rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
   -- Split on mapped_asid != 0 (which is mp = true by CapWfA)
   cases mp
   · have hz : asid = 0#u64 := UScalar.eq_of_val_eq (hmz0 rfl)

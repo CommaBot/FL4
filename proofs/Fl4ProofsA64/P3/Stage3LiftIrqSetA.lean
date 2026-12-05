@@ -146,7 +146,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     rcases hb with hb | hb
     · cases hb
     · exact (Cap.notificationCap.inj hb).2.1
-  obtain ⟨s3, σ3, hs3, hm3, hbk3, scF3, J3⟩ := JStage3A.capInsertA (J := J2) (nc := .Notification pn bg true recv)
+  have Hder_ := JStage3A.capInsertA (J := J2) (nc := .Notification pn bg true recv)
     (anc := absCapA (.Notification pn bg true recv)) ss sd (hCs := hCsS)
     (hCd := ⟨J1.j.1.irq.node irq hi, place1.irq irq hi⟩) (hsn := by rw [hcs2]; simp)
     (hdn := by rw [hesl, ← hy]; exact hnull)
@@ -161,6 +161,7 @@ theorem JSyscallA.irqSetA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (symL := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.2.1)
     (sysl := fun s3 hs3 => (F s3 hs3 σ2 m).choose_spec.1)
     (j7 := fun s3 σ3 hs3 _ => (F s3 hs3 σ3 m).choose_spec.2.2.2.2)
+  obtain ⟨s3, σ3, hs3, hm3, hbk3, scF3, J3⟩ := Hder_ (RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h)))
   have hdec3 := hdecS s3 hs3
   obtain ⟨ac0, hg, hac⟩ := irqSlot_ntfnOrNullA J1 D1 hi
   have hbody := deletingIrqHandler_bodyA hg hac (irqSlot_qneA J1 D1 hi hg) hstep

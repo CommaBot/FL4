@@ -450,7 +450,7 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         have hJ' := J2.of_extPageA hfa2 hTO2 hEO2 (Or.inr (Or.inl ⟨y, hy, rfl⟩)) hW'.1 hW'.2.1
           (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm (hne j hj))])
           (Or.inr (Or.inl hy)) (fun p hp => kheap_writeX (sl := .root (specPtr y) j.val) (pte := pte) hp)
-          (hshr_oneA (q := core.num.U64.wrapping_add y 4096#u64) (i := j) (waWin_modA (J2.1.vs.yal y hy)) (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm hne)])
+          (hshr_oneA (q := wa y 4096#u64) (i := j) (waWin_modA (J2.1.vs.yal y hy)) (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm hne)])
             (fun h => (s2Entry_offA J2.1.ext (waWin_modA (J2.1.vs.yal y hy)) hj (Or.inr (Or.inr ⟨y, hy, rfl⟩)) h).elim)
             (fun h => by
               obtain ⟨l1, hk0, -⟩ := J2.1.vs.high y hy

@@ -162,7 +162,8 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     exact WP.spec_mono
       (decInv_vspace_jA K E RS hTr cte hab ptr asid mp hcap lbl length buf block call cd fpb call ex
         args hlen hargs xSlot exs)
-      fun _ h => (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA h)).errOnly
+      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd)
+        (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA (calling := call) h))
   | PageTable ptr mp asid va =>
     exact WP.spec_mono
       (decInv_pt_all_jA K E RS hTO hEO hK hT hIpa hPC hFI hTr hnul cte hab hos ptr asid va mp hcap
@@ -175,17 +176,18 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         dev mp e hcap lbl length buf block call cd fpb ex args hlen hargs (exAtA ex 0)
         (exAtA_idx0 ex) xSlot exs (hex.rel1 E.j.1.place)
         (hFrMap fp sz rt dev mp e asid va rfl) (hFrSub fp sz rt dev mp e asid va rfl))
-      fun _ h => (ArchDecTopPostA.of_archTopA h).errOnly
+      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd) (ArchDecTopPostA.of_archTopA h)
   | AsidPool p base =>
     exact WP.spec_mono
       (decInv_asidPool_jA ar E RS hTr hnul cte hab hcap lbl length buf block call cd fpb call ex
         args xSlot exs hex (hAsidAssign p base rfl))
-      fun _ h => (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA h)).errOnly
+      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd)
+        (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA (calling := call) h))
   | AsidControl =>
     exact WP.spec_mono
       (decInv_asidControl_all_jA ar E RS hT hYAs hTr hnul hcO hD lbl length buf cte block call cd fpb
         call ex args xSlot exs hlen hargs hex)
-      fun _ h => (ArchDecTopPostA.of_archTopA h).errOnly
+      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd) (ArchDecTopPostA.of_archTopA h)
   | Ept ptr lvl mp asid va =>
     obtain ⟨_, _, hwf, _⟩ := StateRelA.getAbsA E.j.1.st hab
     change CapWfA (capAtA (L.mem s) (cslotAddrA cte)) at hwf
@@ -193,13 +195,15 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     have hl0 : lvl = 0#u64 := UScalar.eq_of_val_eq hwf.1
     subst hl0
     exact WP.spec_mono
-      (decInv_s2Vspace_jA K E RS hTr hIpa cte hab ptr asid va mp hcap lbl length buf block call cd
+      (decInv_s2Vspace_jA (σ := σ) K E RS hTr hIpa cte hab ptr asid va mp hcap lbl length buf block call cd
         fpb call ex args hlen hargs xSlot exs)
-      fun _ h => (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA h)).errOnly
+      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd)
+        (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA (calling := call) h))
   | HighVSpace ptr mp asid =>
     exact WP.spec_mono
-      (decInv_highVspace_jA ar cte ptr asid mp lbl length buf block call cd fpb call ex args xSlot exs)
-      fun _ h => (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA h)).errOnly
+      (decInv_highVspace_jA (AR := AR) (Z := Z) (OS := OS) (m := m) (σ := σ) ar cte ptr asid mp lbl length buf block call cd fpb call ex args xSlot exs)
+      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd)
+        (ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA (calling := call) h))
   | _ => cases harch
 
 end arch_top

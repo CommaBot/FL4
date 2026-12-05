@@ -17,6 +17,9 @@ against `fl4ArchDecodeInvocation` at label 47 (`ARMPageTableMap`), `decodeS2Page
 Named premises: `ArchKeepsA` [P], `S2IpaE` [P] (standing). No new named premise.
 -/
 import Fl4ProofsA64.P3.ExtMapFrA
+import Fl4ProofsA64.P3.VsHiMapVsuA
+import Fl4ProofsA64.P3.VsWalkHiA
+import Fl4ProofsA64.P3.VsS2ArmVsuA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -529,6 +532,30 @@ theorem unm_mem_keep_pt {S : Type} {st : machine.Store S} [L : LawfulStore st]
     rcases hT _ hcurT with h | h <;> omega
   rw [hw2.2.2 _ ha hnc, mem_wr_ne' sA ha hns]
 
+/-- **Off the OS pages and the TCBs, the restart + cap write keeps memory** (the `hfr` of `Stage3PtMapShapeA`). -/
+theorem restart_memkeepA {S : Type} {st : machine.Store S} [L : LawfulStore st]
+    {H : Heap} {OS : Set U64} {s s2 : S}
+    (hcurT : L.curW s ∈ H.tcbs) (hfitT : ∀ t ∈ H.tcbs, t.val + 4096 ≤ 2 ^ 64)
+    (sA : Aligned (stA (L.curW s)))
+    (hw2 : WritesIn st (L.wr s (stA (L.curW s)) sched.TS_RESTART) s2 (W7.CapW H.tcbs {b | InOS OS b} ∅)) :
+    ∀ b, Aligned b → ¬ InOS OS b → (∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val) →
+      L.mem s2 b = L.mem s b := by
+  intro b ha hnos hT
+  have hnc : ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := by
+    rintro (⟨t, ht, K, hK, he⟩ | ⟨hin, -⟩)
+    · have hfit := hfitT t ht
+      have := congrArg UScalar.val he
+      rw [wa_valm] at this
+      rcases hT t ht with h | h <;> omega
+    · exact hnos hin
+  have hns : stA (L.curW s) ≠ b := fun e => by
+    have := congrArg UScalar.val e
+    have e3 : (3328#u64 : U64).val = 3328 := rfl
+    have hfit := hfitT _ hcurT
+    rw [stA_eq, wa_valm, e3] at this
+    rcases hT _ hcurT with h | h <;> omega
+  rw [hw2.2.2 _ ha hnc, mem_wr_ne' sA ha hns]
+
 end helpers
 
 /-! ## Stage-2 `ARMPageTableMap` (`ept.map_table` vs `decodeS2PageTableMap`) -/
@@ -547,8 +574,9 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (cte : CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     (ptr asid0 va0 : U64) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr false asid0 va0)
+    (hPC : PtCapInA Z (L.mem s))
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr) (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y)
-    (root asid1 ipa : U64) (hrX : root ∈ Z.X) (hactR : ActiveS2RootA Z.Pp Z.X σ root)
+    (root asid1 ipa : U64) (hrX : root ∈ Z.X) (hrootA : S2RootOfAsidA Z.Pp Z.X σ asid1 root)
     (ha1 : asid1 ≠ 0#u64) (ha16 : asid1.val < 2 ^ 16)
     {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
     (hD : D = (NonDetE.liftME Fl4ArchInvocation.extVSpace (do
@@ -561,6 +589,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
     ept.map_table st ar s a root asid1 ipa ptr (cslotAddrA cte) ⦃ res =>
       VsTopPostA (L := L) AR Z OS m σ D s a res ⦄ := by
   obtain ⟨nIpa, hnIpa, hnvIpa⟩ := hIpa
+  have hactR : ActiveS2RootA Z.Pp Z.X σ root := hrootA.active
   unfold ept.map_table
   rw [hnIpa, bind_ok, s2LimitEq_pt hnvIpa, bind_ok]
   -- Range check: ipa > s2IpaLimit
@@ -581,6 +610,8 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
   -- Lookup slot
   let pos := extLookupSlot σ s2Geom (specPtr root) ipa.bv
   obtain ⟨lu, hlu, hlsh, hslR⟩ := spec_ex_fd (ept_lookup_slot_mapA E.j.1.ext hrX hactR hnvIpa ipa)
+  have hwk := lookup_walk_s2A E.j.1.ext hrX hactR hnvIpa ipa
+  rw [hlu, WP.spec_ok] at hwk
   have hsl : SlotRelE (G2E Z.T2 Z.Sh2) (TopS2E Z.X) lu.slot pos.slot pos.shift :=
     hslR.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopS2E)
   rw [hlu, bind_ok]
@@ -804,6 +835,16 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
       · subst hp; obtain ⟨_, h, -⟩ := hobj _ e (Or.inr (Or.inr ⟨l1, rfl⟩)); cases h
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
     -- Construct JAtZAX at Z' directly from J2's components
+    have hVU := by
+      have hsubOS : ∀ y, IsSlotA Z.th y → y ∈ OS := by
+        obtain ⟨⟨Rp, Nt, extra', sp, P⟩, Y', hrun, hcur, hvs, hvc, hsub⟩ := RS; exact hsub
+      have hfr := restart_memkeepA (OS := OS) E.sq.curT
+        (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
+        (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) hw2
+      have hP02 := poolKeepA_stUpd (s := s) hkx HS E.j.1.vs
+      exact s2MapVsuA (tcbs := H.tcbs) J2 hksb2 hfa2 hsubOS E.sys.ent.os hFr2 hPC (hab.isSlot E.j.1.place) hS2 hY
+        UP.nt (Nat.mod_eq_zero_of_dvd UP.al) UP.inv (fun i hi => hmem2 i hi) E.ap.vs E.ap.ext hfr hT hsl hvf hW hdTab
+        (hrootA.of_spec hP02.1 hP02.2) (hwk _ (agreeWA_baseU ipa base hbase))
     obtain ⟨J, V, X0, Y0⟩ := J2
     have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl)
     have hT' : TcbKeepA Z.T σ2 (extSlotWriteX σ2 pos.slot pte) :=
@@ -843,7 +884,8 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
               cv := fun y hy => by rw [hSame.cap (Or.inl hy)]; exact J.cv y hy
               pml := fun y hy q mp asid e => by rw [hSame.cap (Or.inl hy)] at e; exact J.pml y hy q mp asid e
               vs := hV3
-              ext := hER3 }, ?_, ?_, ?_⟩
+              ext := hER3
+              vsu := hVU }, ?_, ?_, ?_⟩
     · refine ⟨fun v hv'' => ?_, fun q x e => V.back q x (hv' q x e), fun t h => ?_,
         fun y hy q e => V.cap y hy q (by rw [← hSame.cap (Or.inl hy)]; exact e)⟩
       · obtain ⟨x, e, h2⟩ := V.obj v hv''
@@ -902,6 +944,7 @@ theorem hi_map_pt_jA
     (hTr : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (cte : CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     (ptr asid0 va0 : U64) (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr false asid0 va0)
+    (hPC : PtCapInA Z (L.mem s))
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr) (hS2 : ptr ∉ S2PgE Z.X Z.T2) (hY : ptr ∉ Z.Y)
     (vp vasid vaddr : U64) (vmp : Bool) (hvwf : CapWfA (.HighVSpace vp vmp vasid))
     {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
@@ -983,7 +1026,10 @@ theorem hi_map_pt_jA
     rw [← ht]; exact h
   -- Lookup slot
   let pos := extLookupSlot σ highGeom (specPtr vp) vaddr.bv
-  refine WP.spec_bind (lookup_pt_slot_hiA E.j.1.vs E.j.1.ext hrootY hactY (hi_idx39_eq_pt vaddr hlo)) fun lu ⟨hlsh, hslR⟩ => ?_
+  obtain ⟨hwb0, hwb1, hwtab⟩ := E.j.1.ext.wl0 vp hrootY
+  refine WP.spec_bind (spec_andA (lookup_pt_slot_hiA E.j.1.vs E.j.1.ext hrootY hactY (hi_idx39_eq_pt vaddr hlo))
+    (lookup_walk_hiA E.j.1.vs hrootY hactY ((and3_bitsA _).2 ⟨hwb0, hwb1⟩) hwtab vaddr
+      (hi_idx39_eq_pt vaddr hlo))) fun lu ⟨⟨hlsh, hslR⟩, hwalkF⟩ => ?_
   have hsl : SlotRelE (G1E Z.S1 Z.Lv) (TopHiE Z.Y) lu.slot pos.slot pos.shift :=
     hslR.mono (fun _ _ g => g.1) (fun _ _ _ ht => ht.toTopHiE)
   have hD2 : D = (NonDetE.liftME Fl4ArchInvocation.extVSpace (do
@@ -1217,6 +1263,69 @@ theorem hi_map_pt_jA
         have hne : q ≠ ptr := fun e => UP.nt (e ▸ hq)
         show Function.update Z.Lv ptr n q = 0
         rw [Function.update_of_ne hne]; exact hl⟩) hV3 hE3
+      (by
+        have hsubOS : ∀ y, IsSlotA Z.th y → y ∈ OS := by
+          obtain ⟨⟨Rp, Nt, extra', sp, P⟩, Y', hrun, hcur, hvs, hvc, hsub⟩ := RS; exact hsub
+        have hfr := restart_memkeepA (OS := OS) E.sq.curT
+          (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
+          (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) hw2
+        obtain ⟨raw, hactA, htag2, hun⟩ := activeHiAsidRootA E.j.1.vs hX hrootY
+          (vspaceForAsid_of_checkExtRootA (by decide) hchkOk) (by have := ha16; omega)
+        have hbase' : ∀ k, lu.shift.val ≤ k → walkIdx base k 512 = walkIdx vaddr k 512 := fun k hk => by
+          rw [← hbase]; exact walkIdx_baseA vaddr lu.shift.val k hk
+        have hwk := hwalkF base hbase'
+        have hpal : ptr.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd UP.al
+        have hW' := hW
+        rcases hsl with ⟨t, i, ⟨ht, h1t, hst⟩, hi, hluEq, hslEq⟩ | ⟨y, j, hy, hj, hluEq, hslEq, hshEq⟩
+        · rw [hluEq] at hW' hwk hvf ⊢
+          have hbal : Aligned (peAF t i) := peAF_alignedA (E.j.1.vs.al_mod ht) hi
+          refine linkVsuA (p := t) (i := i) (v := ew) E.j.1.vs E.ap.vs hfr J2 hksb2 hfa2 hsubOS E.sys.ent.os
+            hFr2 hPC UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi) (Or.inl ht) hi
+            ((E.ap.vs _ (.pt t i ht hi)).1) ?_ hvf
+            ⟨raw, hactA, Or.inr ⟨htag2, hun ▸ hrootY, by rw [hun]; exact hwk⟩⟩ hW'.1 ?_ ?_ hdTab ?_
+          · intro b hb heq
+            rcases hb with hb | hb
+            · exact extFoot_ne_vsA J2.1.ext J2.1.vs.yal (Or.inr (Or.inl ht)) (J2.1.vs.al t ht) hi hb heq
+            · exact (hTO2 t ht).mem i hi (heq ▸ AsidWordsA.foot (L := L) (Z := Z) (s := s2)
+                (by rw [hksb2]; exact hb))
+          · intro w hw hne; rw [hW'.2.2 w hw, if_neg (Ne.symm hne)]
+          · rw [hW'.2.2 _ hbal, if_pos rfl]
+          · refine ⟨rfl, fun q hq => ?_⟩
+            rw [hslEq]
+            refine kheap_writeX ?_
+            rw [slotObjPtE (J2.1.vs.al_mod ht) hi]
+            intro e
+            have := specPtr_inj e
+            subst this
+            obtain ⟨_, h1, -⟩ := J2.1.vs.pool q hq
+            obtain ⟨_, h2, -⟩ := J2.1.vs.pt q ht
+            rw [h1] at h2; cases h2
+        · rw [hluEq] at hW' hwk hvf ⊢
+          have hbal : Aligned (peAF (wa y 4096#u64) j) := peAF_alignedA (waWin_modA (J2.1.vs.yal y hy)) hj
+          refine linkVsuA (p := wa y 4096#u64) (i := j) (v := ew) E.j.1.vs E.ap.vs hfr J2 hksb2 hfa2 hsubOS
+            E.sys.ent.os hFr2 hPC UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi)
+            (Or.inr ⟨y, hy, rfl⟩) hj ((E.ap.vs _ (.high y j hy hj)).1) ?_ hvf
+            ⟨raw, hactA, Or.inr ⟨htag2, hun ▸ hrootY, by rw [hun]; exact hwk⟩⟩ hW'.1 ?_ ?_ hdTab ?_
+          · intro b hb heq
+            rcases hb with hb | hb
+            · exact extFoot_ne_vsA J2.1.ext J2.1.vs.yal (Or.inr (Or.inr ⟨y, hy, rfl⟩))
+                (Nat.dvd_of_mod_eq_zero (waWin_modA (J2.1.vs.yal y hy))) hj hb heq
+            · have F : FootA (L := L) (extZA Z) s2 b := AsidWordsA.foot (L := L)
+                (Z := extZA Z) (s := s2) (by rw [hksb2]; exact hb)
+              rw [heq] at F
+              exact hEO2.mem (wa y 4096#u64) (Or.inr ⟨y, hy, rfl⟩) j hj F
+          · intro w hw hne; rw [hW'.2.2 w hw, if_neg (Ne.symm hne)]
+          · rw [hW'.2.2 _ hbal, if_pos rfl]
+          · refine ⟨rfl, fun q hq => ?_⟩
+            rw [hslEq]
+            refine kheap_writeX ?_
+            intro e
+            have e' : specPtr q = specPtr y := e
+            have := specPtr_inj e'
+            subst this
+            obtain ⟨_, h1, -⟩ := J2.1.vs.pool q hq
+            obtain ⟨_, h2, -⟩ := J2.1.vs.high q hy
+            rw [h1] at h2; cases h2)
   have hoffOS : ¬ InOS OS lu.slot := by
     have hft : VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) lu.slot := by
       rcases hsl with ⟨t, i, ⟨ht, -⟩, hi, hluEq, -⟩ | ⟨y, j, hy, hj, hluEq, -, -⟩
@@ -1551,9 +1660,9 @@ theorem pt_map_all_jA {ar : machine.Arch A}
     have h1 : root = vp := congrArg Prod.fst hpair
     have h2 : asid1 = vasid := congrArg Prod.snd hpair
     subst root; subst asid1
-    exact s2_map_pt_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va hcap UP hS2 hY
+    exact s2_map_pt_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va hcap hPC UP hS2 hY
       vp vasid a0 hrootX
-      (activeS2RootA_of_vspaceForAsid E.j.1.vs hrootX (vspaceForAsid_of_checkExtRootA (by decide) hchkOk))
+      (s2RootOfAsidA_of_vspaceForAsid E.j.1.vs hrootX (vspaceForAsid_of_checkExtRootA (by decide) hchkOk))
       ha1ne hvwf.2
       (D := (NonDetE.liftME Fl4ArchInvocation.extVSpace
         (decodeS2PageTableMap (Z := Unit) cte (.pageTableCap (specPtr ptr) .normalPtT none)
@@ -1577,7 +1686,7 @@ theorem pt_map_all_jA {ar : machine.Arch A}
         and_self, ↓reduceIte, List.getElem?_cons_zero, Fl4SpecA64.the, NonDetE.whenE, ne_self_iff_false,
         ndE_pure_bindA, extRootCapA]
       rfl
-    exact WP.spec_bind (hi_map_pt_jA E RS hTO hEO hK hT hTr hnul cte hab hos ptr asid va hcap UP hS2 hY
+    exact WP.spec_bind (hi_map_pt_jA E RS hTO hEO hK hT hTr hnul cte hab hos ptr asid va hcap hPC UP hS2 hY
       vp vasid a0 vmp hvwf hD) fun ⟨r, s1⟩ h => (WP.spec_ok _).2 h
 
 set_option maxHeartbeats 4000000 in

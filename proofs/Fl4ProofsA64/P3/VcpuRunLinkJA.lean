@@ -89,7 +89,7 @@ theorem VcpuXferStateA.of_hw {AR : A → HwRootA → Prop} {Z : XSetsA} {OS Ub :
       ar := hAR', place := X.j.1.place, thT := X.j.1.thT, csN := X.j.1.csN,
       idleT := X.j.1.idleT, idleC := X.j.1.idleC, curT := X.j.1.curT, cscC := X.j.1.cscC,
       ksFit := X.j.1.ksFit, scOffD := X.j.1.scOffD, cv := X.j.1.cv, pml := X.j.1.pml,
-      vs := X.j.1.vs, ext := X.j.1.ext },
+      vs := X.j.1.vs, ext := X.j.1.ext, vsu := X.j.1.vsu },
     ⟨{ X.j.2.1 with }, { X.j.2.2.1 with }, { X.j.2.2.2 with }⟩⟩,
     X.tr, X.car, { X.vcpu with core := { X.vcpu.core with }, place := { X.vcpu.place with } },
     { X.fmem with }, X.regs⟩
@@ -312,7 +312,12 @@ theorem jAtZA_of_vcpuLinkStepA {AR : A → HwRootA → Prop} {Z : XSetsA}
       cv := fun y hy => by rw [hcap_sl y (Or.inl hy)]; exact X.j.1.cv y hy,
       pml := fun y hy p mp asid hc => by
         rw [hcap_sl y (Or.inl hy)] at hc; exact X.j.1.pml y hy p mp asid hc,
-      vs := hVs, ext := hExt }
+      vs := hVs, ext := hExt,
+      vsu := by
+        rw [hksb]
+        exact X.j.1.vsu.of_frame X.j.1.ext.xal (fun b hb => hb.elim (hext b) (hvs b))
+          ⟨hspec_asid, fun p hp => hVs_kh _ (Or.inl ⟨p, hp, rfl⟩)⟩
+          (PtClosedA.of_cap fun y hy => Or.inl (hcap_sl y (Or.inl hy))) }
   have hS2 : Stage2CoreA (L := L) Z s' σ' :=
     ⟨fun r hr => by rw [hExt_kh r (Or.inr (Or.inl hr))]; exact X.j.2.2.1.obj r hr,
      fun p es h => X.j.2.2.1.back p es (hspec_s2 p es h),
@@ -1293,7 +1298,14 @@ theorem VcpuXferStateA.set_state_running_from_vm {AR : A → HwRootA → Prop} {
       pml := fun y hy p mp asid hc => by rw [hcap_sl y (Or.inl hy)] at hc; exact X.j.1.pml y hy p mp asid hc,
       vs := by rw [hksb']; exact (X.j.1.vs.of_spec (rfl : σ'.archState.armAsidTable = σ.archState.armAsidTable) hVs_kh).of_mem fun b hb => mem_wr_neA hal_st (hfa _ (.nslot _ (.vs b hb))) (fun e => hVs_st (e ▸ hb)),
       ext := (X.j.1.ext.of_spec (rfl : σ'.archState.armAsidTable = σ.archState.armAsidTable) fun q hq => hExt_kh q (by rcases hq with h | h | h <;> simp [h])).of_mem
-        fun b hb => mem_wr_neA hal_st (hfa _ (.nslot _ (.ext b hb))) (fun e => hExt_st (e ▸ hb)) }
+        fun b hb => mem_wr_neA hal_st (hfa _ (.nslot _ (.ext b hb))) (fun e => hExt_st (e ▸ hb)),
+      vsu := by
+        rw [hksb']
+        exact X.j.1.vsu.of_frame X.j.1.ext.xal (fun b hb => hb.elim
+          (fun hb => mem_wr_neA hal_st (hfa _ (.nslot _ (.ext b hb))) (fun e => hExt_st (e ▸ hb)))
+          (fun hb => mem_wr_neA hal_st (hfa _ (.nslot _ (.vs b hb))) (fun e => hVs_st (e ▸ hb))))
+          ⟨rfl, fun p hp => hVs_kh _ (Or.inl ⟨p, hp, rfl⟩)⟩
+          (PtClosedA.of_cap fun y hy => Or.inl (hcap_sl y (Or.inl hy))) }
   have hS2 : Stage2CoreA (L := L) Z s' σ' :=
     ⟨fun r hr => by rw [hExt_kh r (Or.inr (Or.inl hr))]; exact X.j.2.2.1.obj r hr,
      fun p es hp => by

@@ -912,6 +912,13 @@ import Fl4ProofsA64.P3.JBootW1A
 import Fl4ProofsA64.P3.JBootW1SA
 import Fl4ProofsA64.P3.VsUniqShrinkA
 import Fl4ProofsA64.P3.VsUniqLinkA
+import Fl4ProofsA64.P3.VsUniqGrowA
+import Fl4ProofsA64.P3.VsWalkHiA
+import Fl4ProofsA64.P3.VsWalkS2A
+import Fl4ProofsA64.P3.VsUniqLinkS2A
+import Fl4ProofsA64.P3.VsS2MapVsuA
+import Fl4ProofsA64.P3.VsS2ArmVsuA
+import Fl4ProofsA64.P3.VsHiMapVsuA
 import Fl4ProofsA64.P3.VsWalkSlotA
 import Fl4ProofsA64.P3.VsPtMapVsuA
 import Fl4ProofsA64.P3.VsW1A
