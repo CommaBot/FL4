@@ -2330,6 +2330,7 @@ import Fl4ProofsA64.P3.A64Wit2EntryA
 import Fl4ProofsA64.P3.A64Wit2TierA
 import Fl4ProofsA64.P3.A64Wit2TopA
 import Fl4ProofsA64.P3.A64WitRcA
+import Fl4ProofsA64.P3.A64WitRcCombA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.A64ArchSwA
 import Fl4ProofsA64.P3.A64ArchSwB

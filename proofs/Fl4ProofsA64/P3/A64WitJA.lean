@@ -27,7 +27,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-- The root TCB's registers: the CNode Copy message over `rootRegsA`. -/
 def witRegs (c0 : U64) : Fl4SpecA64.Register → Fl4SpecA64.Word
-  | .x0 => c0.bv | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64 | .faultIP => 4194300
+  | .x0 => c0.bv | .x1 => 98437 | .x2 => 1000 | .x3 => 64 | .x4 => 2 | .x5 => 64 | .x6 => (v6 c0).bv | .faultIP => 4194300
   | r => rootRegsA r
 
 def witTcbA (c0 : U64) : Fl4SpecA64.Tcb :=

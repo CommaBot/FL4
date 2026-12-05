@@ -26,6 +26,10 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 /-! ## The state -/
 
+/-- The REPLY register (`x6`) of the witness: `0` for the Send witness (`c0 = 2`), the CAP word itself otherwise (the
+receive/combined witness: both cptrs fail to look up). -/
+def v6 (c0 : U64) : U64 := if c0 = 2#u64 then 0#u64 else c0
+
 /-- **The nine changed words** (module docstring). -/
 def witM (c0 : U64) (mem : U64 → U64) (b : U64) : U64 :=
   if b.val = KBn + 223488 then bwv RTb
@@ -37,6 +41,7 @@ def witM (c0 : U64) (mem : U64 → U64) (b : U64) : U64 :=
   else if b.val = RTb + 280 then 64#u64
   else if b.val = RTb + 288 then 2#u64
   else if b.val = RTb + 296 then 64#u64
+  else if b.val = RTb + 304 then v6 c0
   else if b.val = RTb + 528 then 4194300#u64
   else mem b
 
@@ -54,7 +59,7 @@ theorem witM_keep {c0 : U64} {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : wit
   unfold WitW at h
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+    if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 variable {c0 r now mt sl : U64} {uw : U64 → U64}
 

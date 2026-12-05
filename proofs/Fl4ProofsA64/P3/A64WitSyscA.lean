@@ -38,7 +38,7 @@ local notation "OS1" => w1OS KB IB 1
 /-- The root TCB's words at the witness. -/
 def witRtW (c0 : U64) (o : Nat) : U64 :=
   if o = 256 then c0 else if o = 264 then 98437#u64 else if o = 272 then 1000#u64 else
-  if o = 280 then 64#u64 else if o = 288 then 2#u64 else if o = 296 then 64#u64 else if o = 528 then 4194300#u64 else rtW IB o
+  if o = 280 then 64#u64 else if o = 288 then 2#u64 else if o = 296 then 64#u64 else if o = 304 then v6 c0 else if o = 528 then 4194300#u64 else rtW IB o
 
 theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) (witRtW c0) := by
   intro x o ho _ hx
