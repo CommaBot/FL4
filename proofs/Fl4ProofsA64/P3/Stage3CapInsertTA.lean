@@ -373,18 +373,18 @@ theorem JStage3A.capInsertPartsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
 
 
 set_option maxHeartbeats 4000000 in
-/-- **`JStage3A` across a `cap_insert` of a derived cap into slot `i ∉ {1, 2}` of a TCB** (the CSpace root, the fault
-handler, the timeout handler): the buffer and idle-slot relations are kept and the fault-handler slots stay `Null` or
-endpoint (`hfh3`), so `of_capDerivFhA` finishes (module docstring). -/
-theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **`JStage3A` across a `cap_insert` of a derived cap into slot `i ≠ 2` of a TCB that is no idle thread's VTable
+slot** (`hsd1`): `capInsertTcbSlotA` without `i ≠ 1`, also exporting the spec slot frame and the written caps (A64-P4
+CP0b). -/
+theorem JStage3A.capInsertTcbSlotGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (ss sd : Fl4SpecA64.CslotPtr) {ps : U64}
     (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
-    {t0 : U64} (ht0 : Z.th t0 = some .tcb) {i : Nat} (hi : i < tcbSlotsA) (hi1 : i ≠ 1) (hi2 : i ≠ 2)
-    (hsd : sd = (specPtr t0, tcbCnodeIndex i))
+    {t0 : U64} (ht0 : Z.th t0 = some .tcb) {i : Nat} (hi : i < tcbSlotsA) (hi2 : i ≠ 2)
+    (hsd : sd = (specPtr t0, tcbCnodeIndex i)) (hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1))
     (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
@@ -417,13 +417,14 @@ theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
       (∀ p y k, σ.kheap p = some (.schedContext y k) → σ2.kheap p = some (.schedContext y k)) ∧
       JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
         (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
-        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      SpecSlotA σ σ2 ∧ WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
+      (∀ y ∈ OS, y ≠ cslotAddrA ss → y ≠ cslotAddrA sd → capA st s2 y = capA st s y) ∧
+      capA st s2 (cslotAddrA sd) = nc ∧ FullA (capA st s2 (cslotAddrA ss)) (capA st s (cslotAddrA ss)) := by
   have hAd : AbsSlotA Z.th sd := by subst hsd; exact ⟨t0, rfl, Or.inr ⟨ht0, i, hi, rfl⟩⟩
   have hkd : σ.kheap sd.1 ≠ none := by
     obtain ⟨x', hk', -⟩ := J.j.1.st.tcb t0 ht0
     rw [hsd]; simp [hk']
-  have hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e =>
-    hi1 ((tcbIdx_eq (by unfold tcbSlotsA at hi; omega) (by omega)).1 (by rw [hsd] at e; exact congrArg Prod.snd e))
   obtain ⟨s2, σ2, hs2, hm, hbk, scF, P⟩ := JStage3A.capInsertPartsA (J := J) ss sd hCs hAd hkd hsd1 hsn hdn hdc hwf hanc
     hw hn hD hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
   obtain ⟨w, F, HS, W, hms, hcdtS, horig, origLive, nullOrig, hsc, jx, sinv, j5', hvt, ek, ed, hfull⟩ := P
@@ -504,9 +505,61 @@ theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
       rw [ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
         (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne]
       exact J.fhOK t ht
-  exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivFhA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (hvt := hvt)
+  refine ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivFhA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (hvt := hvt)
     (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
-    bufNative unmPt bufOff j5' (j7 s2 σ2 hs2 hm)⟩
+    bufNative unmPt bufOff j5' (j7 s2 σ2 hs2 hm), HS, w, ek, ed, hfull⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`JStage3A` across a `cap_insert` of a derived cap into slot `i ∉ {1, 2}` of a TCB** (the CSpace root, the fault
+handler, the timeout handler): the buffer and idle-slot relations are kept and the fault-handler slots stay `Null` or
+endpoint (`hfh3`), so `of_capDerivFhA` finishes (module docstring). -/
+theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (ss sd : Fl4SpecA64.CslotPtr) {ps : U64}
+    (hCs : ss.1 = specPtr ps ∧ Z.th ps = some (.cnode ss.2.length))
+    {t0 : U64} (ht0 : Z.th t0 = some .tcb) {i : Nat} (hi : i < tcbSlotsA) (hi1 : i ≠ 1) (hi2 : i ≠ 2)
+    (hsd : sd = (specPtr t0, tcbCnodeIndex i))
+    (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
+    (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
+    (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
+    (hsh1 : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
+    (hbd1 : badgeA nc = badgeA (capA st s (cslotAddrA ss)) ∨ badgeA (capA st s (cslotAddrA ss)) = 0#u64)
+    (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
+      absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
+      Fl4SpecA64.capEpBadge (absCapA nc) = b)
+    (hirqB : ∀ i, capA st s (cslotAddrA ss) = .IrqHandler i → nc = .IrqHandler i)
+    (hirqN : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
+      ∀ y ∈ Z.G.chains.flatten, capA st s y ≠ .IrqHandler i)
+    (hirqA : ∀ i, nc = .IrqHandler i → capA st s (cslotAddrA ss) = .IrqHandler i ∨
+      (i.val < 5376 ∧ L.mem s (irqStAddrA (L.ksb s) i) ≠ 0#u64))
+    (hz : ∀ p t k, capA st s (cslotAddrA ss) ≠ .Zombie p t k)
+    (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
+    (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
+    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) (hsci : NoIdleCapV m n anc)
+    (symL : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SymL st H Z.Cs s2)
+    (sysl : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SysL st H Z.Cs OS ia ie s2)
+    (j7 : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 →
+      J7A st (J7R2A st ar nA) { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+        (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m) :
+    ∃ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 ∧
+      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧ Sched.BodyKeepA σ σ2 ∧
+      (∀ p y k, σ.kheap p = some (.schedContext y k) → σ2.kheap p = some (.schedContext y k)) ∧
+      JStage3A st AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+        (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) }
+        H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := by
+  have hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e =>
+    hi1 ((tcbIdx_eq (by unfold tcbSlotsA at hi; omega) (by omega)).1 (by rw [hsd] at e; exact congrArg Prod.snd e))
+  obtain ⟨s2, σ2, h1, h2, h3, h4, h5, -⟩ := JStage3A.capInsertTcbSlotGA (J := J) ss sd hCs ht0 hi hi2 hsd hsd1 hsn hdn
+    hdc hfh3 hwf hanc hw hn hD hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
+  exact ⟨s2, σ2, h1, h2, h3, h4, h5⟩
 
 end
 
