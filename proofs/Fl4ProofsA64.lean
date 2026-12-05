@@ -1736,6 +1736,14 @@ import Fl4ProofsA64.P1.S1aCReplyTl
 import Fl4ProofsA64.P1.S1aCReplyM
 import Fl4ProofsA64.P1.S1aCReplyA
 import Fl4ProofsA64.P1.S1aCAll
+import Fl4ProofsA64.P1.S1aSubTree
+import Fl4ProofsA64.P1.S1aSubIns
+import Fl4ProofsA64.P1.S1aSubDest
+import Fl4ProofsA64.P1.S1aSubRun
+import Fl4ProofsA64.P1.S1aSubLoop
+import Fl4ProofsA64.P1.S1aSubGeo
+import Fl4ProofsA64.P1.S1aSubArm
+import Fl4ProofsA64.P1.S1aSubTop
 import Fl4ProofsA64.P1.S1aBootDel0
 import Fl4ProofsA64.P1.S1aBootDel1
 import Fl4ProofsA64.P1.S1aCStepD
