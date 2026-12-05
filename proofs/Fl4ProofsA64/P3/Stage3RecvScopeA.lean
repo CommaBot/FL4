@@ -18,9 +18,9 @@ Wait, NBWait), the analogue of `DispScopeA` / `sendBodyScopeA` for `handle_recv`
 **Declared [S] scope limits** (states with no constructor, or excluded by one selector of a constructor):
 - E1 `canReply = true` with an active bound notification: `boundActive` / `boundActiveDon` are `canReply = false`
   (the constructor index).
-- E2 [S] `hbn` of `send` / `pushDon`: a blocking receive whose bound notification has the receiver's own SC
-  (`BndUnbA`) against a waiting sender has no arm; with a reply object and a call / faulted sender it is `pushUnb`
-  (`recvPushUnbA`), only `send` (no reply push) remains.
+- E2 [S] `hbn` of `pushDon`: a blocking receive whose bound notification has the receiver's own SC (`BndUnbA`)
+  against a waiting sender that donates its SC has no arm; with a reply object and a call / faulted sender it is
+  `pushUnb` (`recvPushUnbA`), without a reply push it is `sendUnb` (`recvSendUnbA`).
 - E3 [S] `hsnd` of `send` / `push` / `pushDon`: the sender transfers no extra caps.
 - E4 [S] `hV` of `pushDon`: the sender has no bound VCPU.
 - E5 [S] `hrep` (`RepSelA`) of `RecvRepSelA` (used by `blockRAny`, `push`, `pushDon`): the reply object is unlinked or
@@ -154,6 +154,23 @@ inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool �
       (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
         (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
       RecvScopeA OS N E Rp T s σ blk canReply
+  /-- A waiting sender, no reply push, the receiver's bound notification holds its own SC (`BndUnbA`):
+  `maybe_return_sc`, then the send arm (`recvSendUnbA`). [S] `hsnd` (E3). -/
+  | sendUnb {canReply : Bool} {p badge slot rv : U64} {send grant grantReply : Bool} {rc : capability.Cap}
+      {sd : U64} {q : List ObjRef}
+      (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
+      (hrp : RecvReplyPinA (st := st) s (L.curW s) Rp canReply rc)
+      (hrv : (rc = .Null ∧ rv = 0#u64) ∨ ∃ g, rc = .Reply rv g)
+      (hrcap : ∀ r g, rc = .Reply r g → ∃ rslot ∈ OS, capA st s rslot = .Reply r g)
+      (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
+      (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+        (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+          ipcBufOfA false y = none ∨
+          unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+        ∃ f, y.tcbFault = some f ∧ ((∀ b, f ≠ .timeout b) → Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f))
+      (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
+        (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
+      RecvScopeA OS N E Rp T s σ true canReply
   /-- A waiting call / faulted sender with a reply object, the receiver has its own SC (`recvPushA`). -/
   | push {blk : Bool} {p badge slot rr rslot : U64} {send grant grantReply rg : Bool} {sd : U64} {q : List ObjRef}
       (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
@@ -299,6 +316,9 @@ theorem recvDispatchA
   | pushUnb e r hbn hsnd hsndF hV hunl =>
     exact fin _ (RecvPreA.recvPushUnbA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot
       r.hrsc r.hrr hunl e.hp e.hk hbn hsnd hsndF hV)
+  | sendUnb e hrp hrv hrcap hbn hsnd hng =>
+    exact fin _ (RecvPreA.recvSendUnbA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc hrp hrv hrcap e.hp
+      e.hk hbn hsnd hng)
   | capFaultNull hcap hnull hgc =>
     exact fin _ (RecvPreA.recvCapFaultNullA hA hPl J hCs h1 hcap hnull hgc)
   | waitBlock e hna hnsc hbt =>

@@ -99,13 +99,13 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrAllA [PlainStore st] (hA : P
       mask ≠ 0#u64 → FrameInputAgreeA st s σ (wa p off))
     (hKeep : ∀ calling blocking donate,
       DecErrKeepA st ar AR Z s a blocking calling donate (L.mem s (regWA (L.curW s) layout.reg.CAP)) (fun _ => True))
-    (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending) :
+    (XP : ExitPlatA st ar Z) (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending s a call) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) true) call)) σ r ⦄ :=
   J.sendBodyErrA (hCnt := hCnt) hA hM hPl hfm hIP call hc hFault hArm
     (fun _ _ _ => J.decErrSpecA hA hM hPl K hIP hT hP hAK hfm hfan hv hIpa hnum hCs hCsN h1 hsb hYAs hFI hcO hD hPtMap hFrMap
-      hFrSub hAsidAssign hNoS2 hAgreeWS hAgreeRun) hKeep HEnv
+      hFrSub hAsidAssign hNoS2 hAgreeWS hAgreeRun) hKeep XP HEnv
 
 end
 

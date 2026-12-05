@@ -14,9 +14,8 @@ is the last conjunct of `PreExitA`, carried by the deletion loop (`DelOwnA`).
 
 Named premises: none of the two [J]s of the preempted exit remains open. The interrupt entry's set, the same
 definitions and tags (`P3/Stage3PreemptIrqA`): [P] `PollAgreeA` (`hpoll`), [P] `IrqArchA` (`K`), [P]
-`hMax`, [P] `ArchPlat` (`hPl`, `nA = hPl.ipa`), `line` (`IrqLineA`: [P] `num`, [J] `active`, [S] `noResched`,
-`reserved`). [J] `T`, `hX`, `hSend`
-(`SendPA`); [S] `hnd` (one domain); [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`, `hmax`, `htu`, `hconv`, `clk`.
+`hMax`, [P] `ArchPlat` (`hPl`, `nA = hPl.ipa`), `line` (`IrqLineBaseA`: [P] `num`, [J] `active`, [S] `noResched`; `reserved` is [P], in `PollAgreeA`, from fl4-kernel#154). [J] `T`, `hX`, `hSend`
+(`SendPA`, guarded by the reached record `s a σ`, no `∀` over records); [S] `hnd` (one domain); [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`, `hmax`, `htu`, `hconv`, `clk`.
 -/
 import Fl4ProofsA64.P3.Stage3PreemptChargeA
 import Fl4ProofsA64.P3.Stage3BudgetFalseA
@@ -63,13 +62,12 @@ theorem fl4CheckBudget_chargedA {σ τ : State Unit} {b : Bool} (h : schedulable
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
-/-- [J] **The timeout send without a waiting receiver, at the record**: `kentryChargeIrqSendA`'s `hSendO` without the
+/-- [J] **The timeout send without a waiting receiver, at the record `s1 a1 σ1`** (guarded by it: no `∀` over records): `kentryChargeIrqSendA`'s `hSendO` without the
 timestamp equation, with `ChargeEntryA` replaced by the facts free of the scheduler action. -/
 def SendPA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA)
     (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64) (m : McState)
-    (Clock : A → MachineState → Prop) : Prop :=
-  ∀ s1 a1 σ1,
+    (Clock : A → MachineState → Prop) (s1 : S) (a1 : A) (σ1 : State Unit) : Prop :=
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
     ChargeFactsA st Ac s1 → (∀ u, σ1.schedulerAction ≠ .switchThread u) →
@@ -87,7 +85,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 /-- **`SendPA` gives `kentryChargeIrqSendA`'s `hSendO`.** -/
 theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
     (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (h : SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock) :
+    (h : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s1 a1 σ1) :
     ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
@@ -102,7 +101,7 @@ theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
     (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans
       e1)))).2.symm
   have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
-  exact h s1 a1 σ1 J1 ⟨En1.cA, fun r => ⟨(En1.run r).1, (En1.run r).2.1⟩⟩ sw1 (J1.sinv.ctQ (J1.resumeA En1.act))
+  exact h s1 a1 σ1 e1 J1 ⟨En1.cA, fun r => ⟨(En1.run r).1, (En1.run r).2.1⟩⟩ sw1 (J1.sinv.ctQ (J1.resumeA En1.act))
     CI1 Act1 Cl1 hex hns hR
 
 set_option maxHeartbeats 4000000 in
@@ -123,12 +122,12 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll
         (J7A st (J7R2A st ar nA)) s a σ m → BufOffXA st Z H OS Pp Tb Lv Bf s)
     (hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
-      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock)
+      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ)
     (hRel : A64RelPS3 st AR ar nA n Cs s a σ m) (hPre : PreExitA σ)
     (line : ∀ (r : S × A) (τ : State Unit) (irq : U64) (a' : A) (τ' : State Unit),
       syscall.mcs_preemption_point st ar s a = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
       ar.take_pending_irq r.2 = ok (irq, a') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →
-      IrqLineA st r.1 irq) :
+      IrqLineBaseA st r.1 irq) :
     syscall.after_invocation st ar s a (.Err .Preempted) ⦃ r =>
       r.1 = false ∧ StepPostA (fun s' a' υ => A64RelS3 st AR ar nA n Cs s' a' υ m)
         (fl4PreemptionPath (pendingIrqA poll preemptServiceA)) σ
@@ -257,7 +256,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll
               hu hkt hslot hsl hcap hgc he hke) ?_
           rintro r ⟨τ, h, Q, -⟩
           exact ⟨τ, h, Q⟩
-        · exact hSend Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ eCs s a σ J Fc noSwitch hnq I Idle clk hex hns hR
+        · exact hSend Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ eCs J Fc noSwitch hnq I Idle clk hex hns hR
       refine WP.spec_mono done ?_
       rintro r ⟨τ, h, Q⟩
       exact ⟨τ, by rw [h]; exact Set.mem_singleton _,

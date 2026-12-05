@@ -693,13 +693,13 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrA [PlainStore st] (hA : P0.A
       DecErrSpecA st ar Z.th s a σ calling blocking donate (L.mem s (regWA (L.curW s) layout.reg.CAP)))
     (hKeep : ∀ calling blocking donate,
       DecErrKeepA st ar AR Z s a blocking calling donate (L.mem s (regWA (L.curW s) layout.reg.CAP)) (fun _ => True))
-    (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending) :
+    (XP : ExitPlatA st ar Z) (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending s a call) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) true) call)) σ r ⦄ :=
   J.sendBodyScopeA (hCnt := hCnt) hA hM hPl hfm hIP true call hc hFault hArm
     (fun calling blocking donate _ => J.hErrA hA hPl calling blocking donate _ (hSpec calling blocking donate)
-      (hKeep calling blocking donate)) HEnv
+      (hKeep calling blocking donate)) XP HEnv
 
 end
 
