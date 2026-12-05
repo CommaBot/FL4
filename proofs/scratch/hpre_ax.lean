@@ -6,4 +6,3 @@ import Fl4ProofsA64.P3.Stage3WrapA
 #print axioms Fl4ProofsA64.P3.JStage3A.entryValidA
 #print axioms Fl4ProofsA64.P3.BufOffXA.ofBufOff
 #print axioms Fl4ProofsA64.P3.JSyscallA.dispatchA
-#print axioms Fl4ProofsA64.P3.JSyscallA.sendBodyScopeA
