@@ -77,28 +77,24 @@ theorem JStage3A.curScNotIdleA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   · rename_i ne
     exact ne (w.symm.trans e)
 
-/-- **`ScheduleTailInputsA` from the record at the post-fire state** (module docstring). `σ3` is the selection's
-outcome. -/
-theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **The context and charge parts of `ScheduleTailInputsA`** from the record at the post-fire state. They need no
+timer premise (`P3/A64Wit2bGapA` uses them to reach the state the timer premise is about). -/
+theorem JStage3A.tailCoreA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {nA : U64} {s1 s3 : S} {a1 a3 : A}
-    {σ1 σ2 σ3 : State Unit} {m : McState} {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
-    {limit : Nat}
+    {stack : U64 → List U64} {κ : U64 → U64} {nA : U64} {s1 s3 : S} {a1 : A}
+    {σ1 σ2 σ3 : State Unit} {m : McState} {limit : Nat}
     (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s1 a1 σ1 m)
     (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (h1 : fl4A64Platform.numNodes = 1) (oneDomain : numDomains = 1)
     (waking : awaken (Z := Unit) σ1 = ({((), σ2)}, False))
     (selection : fl4SelectAction limit σ2 = ({((), σ3)}, False))
-    {Z3 : XSetsA} (H3 : YieldQueueRelA (st := st) Z3 m κ s3 σ3)
-    (ticks : ScCfgTimeAgreeA ar a3)
-    (timer : ∀ C σ0 s0 s4 σ4, sched.set_action st s3 sched.ACTION_RESUME_CURRENT = ok s0 →
-      sched.switch_sched_context st ar s0 a3 = ok (s4, a3) →
-      fl4SwitchSchedContext (Z := Unit) σ0 = ({((), σ4)}, False) →
-      σ0 = { σ3 with schedulerAction := .resumeCurThread } → MFrA (st := st) Z3 m s3 s4 σ3 σ4 →
-      YieldQueueRelA (st := st) { Z3 with curScOf := C } m κ s4 σ4 → σ4.reprogramTimer = true →
-      ScheduleTimerInputsA (st := st) s4 σ4 view ∧ SniHypA ar tm a3 (L.cpu s4).val)
-    (silent : SilentScheduleIpiA (st := st) s3) :
-    ScheduleTailInputsA (st := st) Z3 m κ s3 a3 σ3 ar tm view := by
+    {Z3 : XSetsA} (H3 : YieldQueueRelA (st := st) Z3 m κ s3 σ3) :
+    ScheduleContextInputsA (st := st) Z3 m s3 σ3 ∧
+      ∀ s0 σ0 s4 σ4, YieldQueueRelA (st := st) Z3 m κ s0 σ0 →
+        σ0 = { σ3 with schedulerAction := .resumeCurThread } → MFrA (st := st) Z3 m s3 s0 σ3 σ0 →
+        YieldQueueRelA (st := st) Z3 m κ s4 σ4 → MFrA (st := st) Z3 m s0 s4 σ0 σ4 →
+        scheduleIncomingStepA σ0 (scNameA m (L.mem s0 (scA (L.curW s0)))) σ0 = ({((), σ4)}, False) →
+        σ4.reprogramTimer = true → OutgoingChargeA m σ4 := by
   have h21 : ((), σ2) ∈ (awaken (Z := Unit) σ1).1 := by rw [waking]; exact Set.mem_singleton _
   have h31 : ((), σ2) ∈ (checkDomainTime (Z := Unit) σ2).1 := by
     rw [checkDomainTime_single_specA σ2 oneDomain]; exact Set.mem_singleton _
@@ -163,7 +159,7 @@ theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     injection inj2 with e2 _
     rw [e2, o2] at o1
     exact nr (Option.some.inj o1 ▸ hu)
-  refine ⟨context, ?_, ticks, timer, silent⟩
+  refine ⟨context, ?_⟩
   intro s0 σ0 s4 σ4 H0 e0 _ _ _ step _ x j hx hax ni hu
   have word : scNameA m (L.mem s0 (scA (L.curW s0))) = p := by
     have c0 : σ0.curThread = specPtr (L.curW s0) := H0.sched.sch.curThread
@@ -231,6 +227,31 @@ theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS
     rw [t1]
     exact budget.2 pos y' k' hy' (fun ne => act' (by rw [c1]; exact ne))
   exact ⟨off, ready, nI, owner⟩
+
+/-- **`ScheduleTailInputsA` from the record at the post-fire state** (module docstring). `σ3` is the selection's
+outcome. -/
+theorem JStage3A.tailA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {nA : U64} {s1 s3 : S} {a1 a3 : A}
+    {σ1 σ2 σ3 : State Unit} {m : McState} {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
+    {limit : Nat}
+    (J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s1 a1 σ1 m)
+    (R1 : FireRecA σ1) (B1 : BodyExitA σ1) (h1 : fl4A64Platform.numNodes = 1) (oneDomain : numDomains = 1)
+    (waking : awaken (Z := Unit) σ1 = ({((), σ2)}, False))
+    (selection : fl4SelectAction limit σ2 = ({((), σ3)}, False))
+    {Z3 : XSetsA} (H3 : YieldQueueRelA (st := st) Z3 m κ s3 σ3)
+    (ticks : ScCfgTimeAgreeA ar a3)
+    (timer : ∀ C σ0 s0 s4 σ4, sched.set_action st s3 sched.ACTION_RESUME_CURRENT = ok s0 →
+      sched.switch_sched_context st ar s0 a3 = ok (s4, a3) →
+      fl4SwitchSchedContext (Z := Unit) σ0 = ({((), σ4)}, False) →
+      σ0 = { σ3 with schedulerAction := .resumeCurThread } → MFrA (st := st) Z3 m s3 s4 σ3 σ4 →
+      YieldQueueRelA (st := st) { Z3 with curScOf := C } m κ s4 σ4 → σ4.reprogramTimer = true →
+      ScheduleTimerInputsA (st := st) s4 σ4 view ∧ SniHypA ar tm a3 (L.cpu s4).val)
+    (silent : SilentScheduleIpiA (st := st) s3) :
+    ScheduleTailInputsA (st := st) Z3 m κ s3 a3 σ3 ar tm view := by
+  have core := JStage3A.tailCoreA J1 R1 B1 h1 oneDomain waking selection H3
+  exact ⟨core.1, core.2, ticks, timer, silent⟩
 
 /-- What the fires loop's outcome carries to the scheduler's phases. -/
 def FiredFFA (st : machine.Store S) (ar : machine.Arch A) [L : LawfulStore st] (AR : A → HwRootA → Prop)
