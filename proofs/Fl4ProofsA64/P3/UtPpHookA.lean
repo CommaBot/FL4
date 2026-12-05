@@ -8,7 +8,7 @@ P3 (aarch64, A64-P3 Untyped, J8): **the preemption point's loop hook for the res
 * **`utPp_hookA`**: `PPHypUtA` for `R := UtRstInvA ∧ UtPpTimeA`.
 
 Named premises (each over every state of `R`):
-* [J] `hvp`: no VSpace word of `Pp ∪ Tb`, and no ASID-table word, is a preemption-point word.
+* [J] `hvp`: no VSpace word of `utVsPtA` (Pp, Tb), and no ASID-table word, is a preemption-point word.
 * [P] `hC` (executor 49, ruling 13:24Z: the raw counter oracle is monotone; `CounterStepA` itself is carried in
   `UtPpTimeA.cs`, it was an over-quantified `∀ σ, ValidMachineTimeA σ → CounterStepA σ`), `hNow` (the raw counter read is `getCurrentTime`), `hAr` (the arch relation after the
   timestamp), `hirq` (`irq_pending` is an outcome of `getActiveIRQ true`; it keeps the spec memory, the last machine
@@ -110,7 +110,8 @@ theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → M
     (P : NowAgreeA ar Clock)
     (hvp : ∀ (s : S) (a : A) (σ : State Unit),
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m →
-      ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+      SActA σ → (∀ u, σ.schedulerAction ≠ .switchThread u) →
+      ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
@@ -128,13 +129,13 @@ theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → M
         UtPpTimeA Clock a σ) := by
   refine preemption_point_refinesA OS _ hnd ?_ ?_ ?_ ?_ ?_
   · rintro s a σ v s1 ⟨I, T⟩ h
-    have hv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS := fun b hb =>
-      ⟨(hvp s a σ I.rec_ b hb).1, fun e => (hvp s a σ I.rec_ b hb).2 (Or.inl e)⟩
+    have hv : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS := fun b hb =>
+      ⟨(hvp s a σ I.rec_ I.sact I.noSwitch b hb).1, fun e => (hvp s a σ I.rec_ I.sact I.noSwitch b hb).2 (Or.inl e)⟩
     obtain ⟨I1, k⟩ := I.workUnitsA hv h
     exact ⟨⟨I1, T⟩, k⟩
   · rintro s a σ ⟨I, T⟩
     have har : AR a Z.hw := I.rec_.j.1.ar
-    refine WP.spec_mono (I.timestampA (hvp s a σ I.rec_) P T.clk hnd T.valid T.cs T.cur T.off T.act (hNow σ)
+    refine WP.spec_mono (I.timestampA (hvp s a σ I.rec_ I.sact I.noSwitch) P T.clk hnd T.valid T.cs T.cur T.off T.act (hNow σ)
       (hAr s a har)) ?_
     rintro r ⟨σ1, h1, I1, k, v, c, o, ac, cl⟩
     obtain ⟨now, -, e⟩ : ∃ now : Ticks, True ∧

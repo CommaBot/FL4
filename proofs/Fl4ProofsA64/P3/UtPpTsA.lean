@@ -11,7 +11,7 @@ Named premises:
   returned again after the step.
 * [P] `P`, `hClock` (the clock relation), `C` (`CounterStepA`), `hNow` (the raw counter read is the spec's
   `getCurrentTime`), `hAr` (the arch relation after the timestamp), `hnd` (one domain).
-* [J] `hvp`: no VSpace word of `Pp ∪ Tb`, and no ASID-table word, is a preemption-point word.
+* [J] `hvp`: no VSpace word of `utVsPtA` (Pp, Tb), and no ASID-table word, is a preemption-point word.
 
 New theorems only.
 -/
@@ -48,7 +48,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
 theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
-    (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
     (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
@@ -61,7 +61,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
   have E0 := J.yieldQueueA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
     (update_timestamp_wordsA E0.sched.toSchedSRN a P hClock)) hAr)
-    ((J.toTA I.sact I.noSwitch).timestampA (fun b hb => hvp b (hb.imp (ptw_mono utVsPtA_sub) id)) P hClock hnd V C hNow
+    ((J.toTA I.sact I.noSwitch).timestampA hvp P hClock hnd V C hNow
       (CurEntryGA.of_cur CI R J.sr.inv) hAr)) ?_
   rintro ⟨s', a'⟩ ⟨⟨⟨⟨τ, hτ, E1, hCl, V1, CI1, R1, Act1, -, -, F⟩, now, -, -, es⟩, har⟩, σT, memT, JT, -, -, -⟩
   dsimp only at hτ E1 hCl F es har memT JT ⊢
