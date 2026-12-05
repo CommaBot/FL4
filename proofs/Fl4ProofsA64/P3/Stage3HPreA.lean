@@ -12,6 +12,7 @@ P3 (aarch64, A64-P3 Stage-3 integration, hpre): **the callers' `hPre` from `afte
 Named premises: those of `afterPreemptA` (module docstring of `P3/Stage3AfterPreemptA`).
 -/
 import Fl4ProofsA64.P3.Stage3AfterPreemptA
+import Fl4ProofsA64.P3.Stage3KEntryFaultA
 
 open Aeneas Aeneas.Std Result
 
@@ -76,24 +77,30 @@ def HPreA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : ArchPlat ar
       r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄
 
 variable (st) in
-/-- **The premises of `HPreA`, lifted once to the top** (module docstring). -/
+/-- [P] **The platform facts the preempted exit shares with the entry** (the entry's `FaultEnvA` and the top's `hag`, `hconv`,
+`hnd`), so `HPreEnvA` does not copy them. -/
+structure ExitPlatA (ar : machine.Arch A) (Z : XSetsA) : Prop where
+  env : FaultEnvA st ar Z
+  hag : fl4MinBudget = MIN_BUDGET
+  hconv : Fl4TicksToUsLegacyAgree
+  hnd : numDomains = 1
+
+variable (st) in
+/-- **The premises of `HPreA`, lifted once to the top** (module docstring), without the platform facts of `ExitPlatA`. -/
 structure HPreEnvA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : ArchPlat ar) (n : Nat) (Cs : Set U64) (m : McState) (Clock : A → MachineState → Prop)
-    (pending : SMonad Unit Unit) : Prop where
+    (pending : SMonad Unit Unit) (s : S) (a : A) (call : Fl4SpecA64.Syscall) : Prop where
   K : IrqArchA ar AR (fun _ _ => True)
   hMax : kernelConfig.maxIRQ = 5375
-  hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes
-  one : fl4A64Platform.numNodes = 1
-  hnd : numDomains = 1
   hn : n = fl4A64Platform.numNodes
-  hag : fl4MinBudget = MIN_BUDGET
-  hmb : ∀ a', Fl4MinBudgetAgreeA ar a'
   hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄
-  hmax : maxTicksToUs = core.num.U64.MAX.bv
-  htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄
-  hconv : Fl4TicksToUsLegacyAgree
-  /-- [J] the timeout send without a waiting receiver, at every record state of the entry's cores. -/
-  hSend : ∀ (s' : S) (a' : A) (τ : State Unit), A64RelPS3 st AR ar hPl.ipa n Cs s' a' τ m → PreExitA τ →
-      Clock a' τ.machineState →
+  /-- [J] the timeout send without a waiting receiver, at the preempted state a run of this call reaches. -/
+  hSend : ∀ calling blocking donate s' a' (τ : State Unit),
+      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+      syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+        ok (.Err error.Exc.Preempted, s', a') →
+      A64RelPS3 st AR ar hPl.ipa n Cs s' a' τ m → PreExitA τ → Clock a' τ.machineState →
       ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
       SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s' a' τ
@@ -105,14 +112,16 @@ structure HPreEnvA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : Ar
       IrqLineBaseA st r.1 irq
 
 /-- **`HPreA` from its premises** (module docstring). -/
-theorem HPreA.ofEnv {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit} {call : Fl4SpecA64.Syscall}
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (E : HPreEnvA st AR ar hPl n Cs m Clock pending) :
-    HPreA st AR ar hPl n Cs m Clock pending s a call := by
-  intro calling blocking donate s' a' τ _ _ h
+theorem HPreA.ofEnv {Z : XSetsA} {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit} {call : Fl4SpecA64.Syscall}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (XP : ExitPlatA st ar Z)
+    (E : HPreEnvA st AR ar hPl n Z.Cs m Clock pending s a call) :
+    HPreA st AR ar hPl n Z.Cs m Clock pending s a call := by
+  intro calling blocking donate s' a' τ hd hh h
   obtain ⟨poll, hpoll, hpend, line⟩ := E.poll
   subst hpend
-  exact hPre_ofA hA hPl rfl E.K E.hMax hpoll E.hCs E.one E.hnd E.hn E.hag E.hmb E.hLimit E.hmax E.htu E.hconv
-    E.hSend line s' a' τ h.1 h.2.1 h.2.2
+  exact hPre_ofA hA hPl rfl E.K E.hMax hpoll XP.env.hCs XP.env.h1 XP.hnd E.hn XP.hag
+    (fun a' => WP.spec_mono (XP.env.hmb a') fun mb h => h.trans XP.hag.symm) E.hLimit XP.env.hmax XP.env.htu XP.hconv
+    (fun s' a' τ hR hP clk => E.hSend calling blocking donate s' a' τ hd hh hR hP clk) line s' a' τ h.1 h.2.1 h.2.2
 
 end
 
