@@ -255,7 +255,7 @@ theorem replyArmHeadA
         exact ⟨z, by rw [hm1, updK_kheap, Function.update_of_ne e2, hσa, repStA_ne e1]; exact h, rfl, rfl, rfl⟩
   -- the endpoint relation across the SC word and the spec updates
   have hscOff : FootEq Z.T E R Bf (L.mem s1) (L.mem s2) :=
-    (epFrameOfMcsA H1'.toSchedSRN P (σ := σ1) (σ' := σ1) ⟨wm, SKeepA.refl _, SSzA.refl _⟩ rfl).1
+    (epFrameOfMcsA H1'.toSchedSRN P (σ := σ1) (σ' := σ1) (MFrA.ofParts wm (SKeepA.refl _) (SSzA.refl _)) rfl).1
   have E2 : EpStateRel Z.T E R Bf (L.mem s2) σm := by
     have Ea : EpStateRel Z.T E R Bf (L.mem s2) σa := by
       refine HE1.frame hPE hscOff ?_

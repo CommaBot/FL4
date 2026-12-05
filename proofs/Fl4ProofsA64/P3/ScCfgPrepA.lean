@@ -33,7 +33,7 @@ theorem cfgPrepFrameA {Z : XSetsA} {m : McState} {s s' : S} {σ : State Unit}
     (h : σ'.kheap = (updKSc σ (scNameA m sc) (.schedContext y n)).kheap)
     (w : WritesIn st s s' (MWrA (st := st) Z m σ s)) :
     MFrA (st := st) Z m s s' σ σ' := by
-  refine ⟨w, SKeepA.of_obj ?_, SSzA.of_upd hk h⟩
+  refine MFrA.ofParts w (SKeepA.of_obj ?_) (SSzA.of_upd hk h)
   intro q o hq ho
   have ne : q ≠ scNameA m sc := by
     intro e

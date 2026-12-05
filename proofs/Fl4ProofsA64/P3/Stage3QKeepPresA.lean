@@ -145,7 +145,7 @@ theorem doMachineOp_qA {α : Type} (mop : NonDet MachineState α) : QPresA (doMa
   subst e3
   have e4 : r = (a, { s2 with machineState := ms' }) := hr
   rw [e4]
-  exact QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩
+  exact QKeepA.of_kheap rfl (DomKeepA.ofKey rfl)
 
 /-- What `get_simple_ko` returns. -/
 theorem getSimpleKo_memQA {α : Type} [Nonempty α] (C : α → KernelObject) (hC : Function.Injective C) (ptr : ObjRef)
@@ -240,7 +240,7 @@ macro "qpres" : tactic => `(tactic|
     | refine PresR.when ?_
     | refine PresR.unless' ?_
     | refine PresR.ite' ?_ ?_
-    | (refine QPresA.modify_fix _ (fun _ => rfl) (fun _ => ⟨rfl, rfl, rfl, rfl⟩))
+    | (refine QPresA.modify_fix _ (fun _ => rfl) (fun _ => DomKeepA.ofKey rfl))
     | dsimp only
     | split))
 

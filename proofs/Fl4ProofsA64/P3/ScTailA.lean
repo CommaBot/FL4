@@ -147,7 +147,7 @@ theorem UnbFrA.switch_pre {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
 /-- (gen 10) **The sporadic unblock's frame as the bundle `MFrA`** (`REPROGRAM` is a block word). -/
 theorem UnbFrA.mfr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (H : SchedSRN st Z m κ s σ) (F : UnbFrA (st := st) Z m s s' σ σ') : MFrA (st := st) Z m s s' σ σ' :=
-  ⟨F.wr.mono fun _ hb => hb.elim Or.inl fun e => Or.inr (by rw [e]; exact H.repr_swr), SKeepA.of_obj F.obj, F.sz⟩
+  MFrA.ofParts (F.wr.mono fun _ hb => hb.elim Or.inl fun e => Or.inr (by rw [e]; exact H.repr_swr)) (SKeepA.of_obj F.obj) F.sz
 
 /-- **The local restart tail** (`SchedOpsA.restartTail` / `SchedOpsEA.restartTail`, local case; module docstring):
 `unblock_sporadic t` then `possible_switch_to t` refines the spec's sporadic check then `possible_switch_to t`;

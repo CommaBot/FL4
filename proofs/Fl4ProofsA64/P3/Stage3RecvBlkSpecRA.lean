@@ -243,7 +243,7 @@ theorem RcvStepRA.qblkR (S : RcvStepRA σ σ' t e r x xr xt) {E N : Set ObjRef} 
       · cases ho
       · exact ⟨y, h0, rfl⟩
   refine ⟨h.of_ins hkt hp back (fun p _ z hz => ?_) (fun p _ z hz => ?_), fun A p y k hy => ?_,
-    ⟨by rw [S.frame], by rw [S.frame], by rw [S.frame], by rw [S.frame]⟩⟩
+    DomKeepA.ofKey (by rw [S.frame])⟩
   · rcases S.cases hz with ⟨-, ho⟩ | ⟨-, ho⟩ | ⟨ep, ho⟩ | ⟨-, -, -, h0⟩
     · cases ho
     · cases ho

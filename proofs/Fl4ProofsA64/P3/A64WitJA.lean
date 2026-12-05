@@ -125,7 +125,7 @@ theorem qkeep : QKeepA σ1 σ2 where
   ntfn p x h := ⟨x, (kh_obj (fun _ e => by cases e)).1 h, List.Sublist.refl _⟩
   sc p y k h := ⟨y, k, (kh_obj (fun _ e => by cases e)).1 h, fun h => ⟨h, id⟩⟩
   rt p y h := ⟨y, (kh_obj (fun _ e => by cases e)).1 h, id⟩
-  dom := ⟨rfl, rfl, rfl, rfl⟩
+  dom := DomKeepA.ofKey rfl
 
 /-! ## The heap has no endpoint, notification or reply -/
 
