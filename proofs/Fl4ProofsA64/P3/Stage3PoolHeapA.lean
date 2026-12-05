@@ -390,7 +390,8 @@ theorem poolRt_asmHeapA
         u ∈ OS ∧ capA st s u = c := fun u hu c e h1 h2 => by
       obtain ⟨a, b⟩ := poolHeapA_oldCap K hu (fun q b f d => e ▸ h1 q b f d) (fun q b => e ▸ h2 q b)
       exact ⟨a, b.trans e⟩
-    refine ⟨fun u hu p asid va e => ?_, fun u hu p asid e => ?_, fun u hu p asid va e => ?_, fun u hu p asid e => ?_⟩
+    refine { pt := fun u hu p asid va e => ?_, vs := fun u hu p asid e => ?_,
+             s2 := fun u hu p asid va e => ?_, hv := fun u hu p asid e => ?_ }
     · obtain ⟨a, c⟩ := old u hu _ e (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
       exact keepT _ p (capPage u a p (Or.inl ⟨_, _, _, c⟩)) (J.unmPt.pt u a p asid va c)
     · obtain ⟨a, c⟩ := old u hu _ e (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
@@ -504,7 +505,8 @@ theorem poolRt_asmHeapA
     have D := utRt_deadExtA (Z' := { Z with Pp := insert frame Z.Pp, G := G' }) (σ' := { σ' with archState := σ.archState })
       (Rp' := Rp) (stack' := stack) (OS' := OS') (s' := s') J.deadExt hdead hV (fun r hr c hc h => ⟨hr, hc, h⟩) rfl
       (fun t ht => Or.inl ⟨ht, K.vcpuW t ht⟩) (fun y hy => Or.inl ⟨hy, K.vcw y hy⟩) hY
-    refine ⟨D.vcpu, D.reply, fun j p h => ?_, D.tvcpu, D.vcDeadRun, D.replyTcb⟩
+    refine { vcpu := D.vcpu, reply := D.reply, asid := fun j p h => ?_, tvcpu := D.tvcpu, vcDeadRun := D.vcDeadRun,
+             replyTcb := D.replyTcb }
     rcases K.asid j p h with rfl | old
     · exact fun dead => dead v K.vIn ⟨base, K.capV⟩
     · exact fun dead => J.deadExt.asid j p old (hdead _ _ dead)
