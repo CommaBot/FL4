@@ -116,7 +116,7 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
   intro Q Rl sb ab τ τPC hpc eb e1 Jr Cn
   have Sc := hScope Q Rl sb ab τ τPC hpc eb e1 Jr Cn
   have h := Jr.sendBodyScopeA (hCnt := Cn) hA hM hPl (A64FrameMasks.of_plain sb) hIP rep
-    (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr ⟨Env, hag, hconv, I.hnd⟩ Sc.HEnv
+    (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr ⟨⟨Env.hA, Env.hCs, Env.h1, Env.hmb, Env.hmax, Env.htu⟩, hag, hconv, I.hnd⟩ Sc.HEnv
   have e : fl4SettleDispatch (maybeHandleInterrupt true)
       (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call) =
       NonDetE.catch (fl4HandleSyscall (Z := Unit) rep call) (fun _ => fl4PreemptionPathIrq) := by
