@@ -171,7 +171,19 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
             JAtZAX (L := L) AR Z' res.2.1 a σ' (dropMA (utDA frame 12) m) ∧
             TreeA st (dropSetA (utDA frame 12) OS) Z'.G.chains Z'.G.par res.2.1 ∧
             (CarryA (dropZA (utDA frame 12) Z) (L.mem s) (detype (utDA frame 12) σ) →
-              CarryA Z' (L.mem res.2.1) σ') ⦄ := by
+              CarryA Z' (L.mem res.2.1) σ') ∧
+            -- (vsx-D D1) what the full-record lift needs: the dropped record, its decode site, the dead-drop
+            -- fact, the slots, and MakePool's exposed footprint/spec shape from the dropped restart state
+            JStage3A st AR (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) U Ac
+              (dropSetA (utDA frame 12) Pp) Tb Lv ia ie (dropSetA (utDA frame 12) N) (dropSetA (utDA frame 12) E)
+              (dropSetA (utDA frame 12) Rp) (dropBfA (utDA frame 12) Bf) stack κ n (J5A st)
+              (J7A st (J7R2A st ar nA)) s a (detype (utDA frame 12) σ) (dropMA (utDA frame 12) m) ∧
+            RsSiteA (L := L) (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) Ac
+              (dropSetA (utDA frame 12) Pp) Tb Lv s ∧
+            DeadDrop4KA (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) frame fi ∧
+            AbsSlotA (dropThA (utDA frame 12) Z.th) parent ∧ AbsSlotA (dropThA (utDA frame 12) Z.th) dest ∧
+            MakePoolExpoA st (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) s res.2.1
+              (detype (utDA frame 12) σ1) σ' parent dest frame i base ⦄ := by
   have e12 : (12#u64 : U64).val = 12 := rfl
   have hcap : obj.Slot.cap st (cslotAddrA parent) s = ok (.Untyped frame 12#u64 fi false) := by rw [capA_eq, hcp]
   have C := utDropC_of J Dp P hcap hnc RS.sym (by rw [e12]; exact othT) (by rw [e12]; exact othC) hn
@@ -281,7 +293,7 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (fun y hy => hcO y hy.1) (parent := parent) (dest := dest) (frame := frame) (fi := fi) (i := i) (base := base)
     hAp' hAd' hcp hnc hcd hi hfree hbase hD
   refine WP.spec_mono main fun res h => ?_
-  obtain ⟨σ1d, hst, σ', rv, hrun, Z', hres, hPp, hJ, hTree, hC⟩ := h
+  obtain ⟨σ1d, hst, σ', rv, hrun, Z', hres, hPp, hJ, hTree, hC, hX⟩ := h
   -- the spec's restart on both records
   have curK : σ.curThread ∉ utDA frame 12 := C.curThread
   obtain ⟨Rp0, Nt0, extra0, sp0, hP0⟩ := RS.pl
@@ -302,9 +314,11 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     rw [h3, exT]
     exact ut_detype_updA curK _
   have eD : utDA frame 12 = {x | specPtr frame ≤ x ∧ x ≤ specPtr frame + 2 ^ pageBits - 1} := rfl
-  refine ⟨_, hst0, σ', rv, ?_, Z', hres, hPp, hJ, hTree, hC⟩
-  rw [eσ, eD, ut_makePool_dropA] at hrun
-  exact hrun
+  refine ⟨_, hst0, σ', rv, ?_, Z', hres, hPp, hJ, hTree, hC, J', RS', hD, hAp', hAd', ?_⟩
+  · rw [eσ, eD, ut_makePool_dropA] at hrun
+    exact hrun
+  · rw [eσ] at hX
+    exact hX
 
 end
 
