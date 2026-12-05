@@ -9,7 +9,7 @@ group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`,
 `ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`, `DomainScheduleConfigure`, `DomainScheduleSetStart`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Not in scope** (an invocation whose decode succeeds outside `DispScopeA` makes the top's scope premise `hArm` false at that
-state: [S] limits, listed in DESIGN §9): Untyped Retype whose reset runs the chunk loop to completion, or on a device Untyped (RetypeShared is an `Err`); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, the breakpoint labels and
+state: [S] limits, listed in DESIGN §9): Untyped Retype on a device Untyped (RetypeShared is an `Err`); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, the breakpoint labels and
 single stepping, SetSchedParams with another handler cap kind;
 ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
 window or Stage-2, the T2 unmap shrink; Notification send to a bound thread running a VCPU. The `Err` returns (other than `Preempted`) are not

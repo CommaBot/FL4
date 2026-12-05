@@ -7,11 +7,12 @@ Untyped cap whose slot already has a CDT child (so no reset), every object type.
   chunk loop (`sb < 16 ∨ fi = 0`, one core), [P] the Stage-2 IPA width, `resetChunkBits = 16` and the post-reset barriers
   (`JSyscallA.untypedRetypeRstA`).
   The spec outcome is `fl4InvokeUntypedA64` of the decoded invocation from the restarted state.
+* `UtScopeA.retypeRstBig`: a reset that runs the chunk loop to completion (a used untyped of at least 64 KiB;
+  `JSyscallA.untypedRetypeRstBigA`). The preempted reset is `UtPreScopeA` (`P3/Stage3DispUtPreA`).
 * `UtScopeA.soundOk`, `UtScopeA.sound`: the decode succeeds and the record holds again.
 * `UtScopeA.invSpecA`: the spec side, from the pinned operation.
 
-Still outside the scope (the tops are vacuous there): a Retype whose reset runs the chunk loop (the preempted reset needs
-`A64RelPS3` at a hidden view: post-Stage-4 backlog) and a device Untyped. `UntypedRetypeShared` is an `Err` (`A64FrameMasks`):
+Still outside the scope (the tops are vacuous there): a device Untyped. `UntypedRetypeShared` is an `Err` (`A64FrameMasks`):
 `ErrScopeA`.
 
 Named premises: [P] `ArchTotal`, `ArchPlat`, `A64FrameMasks`, `hvi`/`hvirt` (the virtualization word), `hfan`, `hVP`,
