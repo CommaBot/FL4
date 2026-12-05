@@ -94,7 +94,7 @@ structure DelS4A (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA
       (_ : SchedValidA σ) (_ : VcpuStateSnapA Z'.V (L.mem s) σ) (_ : VcSym1A st Z'.T s) (_ : VcSym2A st Z'.V s)
       (_ : ∀ v ∈ Z'.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
       (_ : ∀ u ∈ Z'.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u)
-      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st OS s σ) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
+      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st OS s σ) (_ : FrThA st Z'.th OS s) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
       (_ : Clock a σ.machineState)
       (_ : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
       (_ : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -206,8 +206,8 @@ theorem DelS4A.ofHookA {ipa : U64} {s0 : S}
     (hV : DelVcpuHookA st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ipa Clock s0) :
     DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ipa Clock s0 where
   vcpuHook := hV
-  detach := fun J h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 _t ht =>
-    WP.spec_mono (vcpu_detach_stage3GA J h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 ht) (by
+  detach := fun J h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 _t ht =>
+    WP.spec_mono (vcpu_detach_stage3GA J h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ht) (by
       rintro res ⟨Q', R', hw', σ', c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18,
         c19, c20, c21, c22, c23, -⟩
       exact ⟨Q', R', hw', σ', c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18,

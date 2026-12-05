@@ -217,7 +217,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
     have R6 : VcpuRec6A st { Z with G := G, Q := Q, R := R, hw := hw } OS Bf s σ :=
       { snap := X.vcSnap, vcSym1 := X.vcSym1, vcSym2 := X.vcSym2,
         vcBack := X.vcBack, runBack := X.runBack, vcOS := X.vcOS,
-        frOff := X.frOff, userFr := X.userFr, bfSpec := X.bfSpec }
+        frOff := X.frOff, userFr := X.userFr, frTh := X.frTh, bfSpec := X.bfSpec }
     refine WP.spec_bind (vcpu_finalise_stage3TA J hSV R6 hCl
       P.del.clockVm P.del.clockVcpuFlush P.del.clockVcpuFlushState P.del.clockFr
       P.vcpuAgree P.vcpuKeeps P.vcpuVmRoot hCs P.numNodes1 hvcV hvc_nz) ?_
@@ -236,6 +236,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
         vcSnap := R6'.snap
         vcOS := X.vcOS
         userFr := R6'.userFr
+        frTh := R6'.frTh
         bfSpec := X.bfSpec
         vcSym1 := R6'.vcSym1
         vcSym2 := R6'.vcSym2

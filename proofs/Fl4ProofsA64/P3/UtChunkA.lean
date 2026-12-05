@@ -980,6 +980,8 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       vcOS := J.vcOS
       userFr := fun y hy q size rights mapped ept asid va hc =>
         H2.keep (J.userFr y hy q size rights mapped ept asid va ((same y hy _ rfl).1 hc)) (fun _ _ e => by cases e)
+      frTh := fun y hy q size rights x1 x2 x3 x4 bits hc hb =>
+        J.frTh y hy q size rights x1 x2 x3 x4 bits ((same y hy _ rfl).1 hc) hb
       bfSpec := J.bfSpec
       schedValid := by
         have tcbs : ∀ q y, σ2.kheap q = some (.tcb y) → σ.kheap q = some (.tcb y) := by

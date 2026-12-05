@@ -3,13 +3,16 @@ P3 (aarch64, A64-P3 Lift 3b labels, SetIPCBuffer ≠ 0, step 3): **`JStage3A` ac
 
 `JStage3A.capInsertTcbBufA` is `capInsertTcbSlotA` for the buffer slot 2 of a TCB: the tracked set grows to
 `insert (w, specPtr w) Bf` (`of_capDerivBfA`, `bfSpec_insertA`), with the placement of the new words from step 2
-(`Stage3BufNewA`). Plain hypotheses (no named premise): `hl` / `hag` / `hth` (step 2's post-delete hypotheses at the
-state before the insert), `hnc` (the inserted cap is a native non-device frame whose range holds the 128 words) and
-`hlk` (the lookup of the new buffer returns the new pair; the decode-site fact about the spec's `ipcBufOfA`).
+(`Stage3BufNewA`). Plain hypotheses (no named premise): `hl` / `hag` (step 2's post-delete hypotheses at the state
+before the insert), `hnc` (the inserted cap is a native non-device frame, aligned to its size, whose range holds the 128
+words), and `hibw` / `hspec` (the buffer word `[t0 + 3512]` and the spec TCB's `tcbIpcBuffer` already hold `w`: what the
+`setIpcBuf` step before the insert establishes). `hth` (typed-heap cover) is derived from `FrThA` (`JStage3A.bufThA`) and
+`hlk` (the lookup returns the new pair) from `lookup_newBufA` (`Stage3BufLookupA`): neither is a hypothesis any more.
 
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3BufNewA
+import Fl4ProofsA64.P3.Stage3BufLookupA
 
 open Aeneas Aeneas.Std Result
 
@@ -23,6 +26,18 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+/-- **The typed-heap cover of a live buffer** from `FrThA`: each word lies in the `other` object of its frame cap. -/
+theorem JStage3A.bufThA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {w : U64} (hl : BufLiveA st OS s w) :
+    ∀ k : U64, k.val < 128 → ∃ p len, Z.th p = some (.other len) ∧ p.val ≤ (bufW w k).val ∧
+      (bufW w k).val < p.val + len := fun k hk => by
+  obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, h1, h2⟩ := hl.2.2 k hk
+  exact ⟨ptr, 2 ^ bits.val, J.frTh u hu ptr size rights x1 x2 x3 x4 bits hc hb, h1, h2⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across a `cap_insert` of a derived frame cap into slot 2 of a TCB, growing the tracked buffers**
@@ -59,14 +74,10 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     {w : U64} (hl : BufLiveA st OS s w)
     (hag : ∀ k : U64, k.val < 128 →
       (L.mem s (bufW w k)).bv = loadWordAt σ.machineState.underlyingMemory (specPtr (bufW w k)))
-    (hth : ∀ k : U64, k.val < 128 → ∃ p len, Z.th p = some (.other len) ∧ p.val ≤ (bufW w k).val ∧
-      (bufW w k).val < p.val + len)
     (hnc : ∃ ptr size rights x1 x3 x4 bits, nc = .Frame ptr size rights false x1 false x3 x4 ∧ size.bits = ok bits ∧
-      ∀ k : U64, k.val < 128 → ptr.val ≤ (bufW w k).val ∧ (bufW w k).val < ptr.val + 2 ^ bits.val)
-    (hlk : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
-      ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 →
-      ∀ x b sb w', σ2.kheap (specPtr t0) = some (.tcb x) → ipcBufOfA b x = some sb →
-        msg.lookup_ipc_buffer st s2 b t0 = ok w' → w' = w ∧ sb = specPtr w)
+      ptr.val % 2 ^ bits.val = 0 ∧ ∀ k : U64, k.val < 128 → ptr.val ≤ (bufW w k).val ∧ (bufW w k).val < ptr.val + 2 ^ bits.val)
+    (hibw : L.mem s (ibWordA t0) = w)
+    (hspec : ∀ x, σ.kheap (specPtr t0) = some (.tcb x) → x.tcbIpcBuffer = w.bv)
     (symL : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SymL st H Z.Cs s2)
     (sysl : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SysL st H Z.Cs OS ia ie s2)
     (j7 : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
@@ -117,8 +128,13 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       exact hne (specPtr_inj (congrArg Prod.fst e2)))
   have ib : ∀ t ∈ Z.T, L.mem s2 (ibWordA t) = L.mem s (ibWordA t) :=
     fun t ht => fld t (by rw [J.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
-  obtain ⟨ptr, size, rights, x1, x3, x4, bits, hncE, hbits, hrange⟩ := hnc
+  obtain ⟨ptr, size, rights, x1, x3, x4, bits, hncE, hbits, hal, hrange⟩ := hnc
   have capNew : capA st s2 (sbWordA t0) = nc := by rw [← esd]; exact ed
+  have hr0 : ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val := by
+    have h := hrange 0#u64 (by decide)
+    have e0 : (0#u64 : U64).val = 0 := rfl
+    rw [bufW_valLiveA hl.2.1 (by decide), e0] at h
+    simpa using h
   -- the buffer lookups: other TCBs by `mapA`, the target by `hlk`
   have bufCoverO : BufCover st {t | t ∈ Z.T ∧ t ≠ t0} Bf s2 σ2 := by
     refine BufCover.mapA (th := Z.th) (T := {t | t ∈ Z.T ∧ t ≠ t0}) ?_ ?_ J.j.1.st jx.1.st
@@ -130,8 +146,23 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
   have bufCover : BufCover st Z.T (insert (w, specPtr w) Bf) s2 σ2 := by
     intro t ht x b sb w' hx hb hl'
     by_cases e : t = t0
-    · subst e
-      obtain ⟨h1, h2⟩ := hlk s2 σ2 hs2 hm x b sb w' hx hb hl'
+    · rw [e] at hx hl'
+      have hxb : x.tcbIpcBuffer = w.bv := by
+        obtain ⟨x0, hx0, -⟩ := J.j.1.st.tcb t0 ht0
+        have hbuf0 := hspec x0 hx0
+        rcases HS.kh (specPtr t0) with e1 | ⟨r, cs, cs', h1, -⟩ | ⟨y, y', h1, h2, hnc'⟩
+        · rw [e1, hx0] at hx
+          cases hx
+          exact hbuf0
+        · rw [hx0] at h1; cases h1
+        · rw [hx0] at h1
+          cases h1
+          rw [h2] at hx
+          cases hx
+          have := congrArg Fl4SpecA64.Tcb.tcbIpcBuffer hnc'
+          simpa [tcbNcA] using this.trans hbuf0
+      obtain ⟨h1, h2⟩ := lookup_newBufA (st := st) jx.1.st ((J.j.1.thT t0).2 ht0T) hx
+        (by rw [capNew, hncE]) hbits (by rw [ib t0 ht0T]; exact hibw) hxb hr0 hal b hb hl'
       rw [h1, h2]
       exact ⟨Or.inl rfl, hl.1⟩
     · have := bufCoverO t ⟨ht, e⟩ x b sb w' hx hb hl'
@@ -195,7 +226,7 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
   have bfS := bfSpec_insertA J.bfSpec w
   exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivBfA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (hvt := hvt)
     (symL := symL s2 hs2) w0 F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv
-    (J.ep.bufGrowA hl.2.1 hag) (J.bufNewPlaceA hl) (J.ipcPlace.growA hth)
+    (J.ep.bufGrowA hl.2.1 hag) (J.bufNewPlaceA hl) (J.ipcPlace.growA (J.bufThA hl))
     (fun b hb => by
       rcases BufW_insertA.1 hb with ⟨k, hk, rfl⟩ | hb
       · exact hvr k hk

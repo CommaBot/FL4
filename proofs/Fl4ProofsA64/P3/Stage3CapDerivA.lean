@@ -277,6 +277,13 @@ theorem DevFrDisjA.derivA {H : Heap} {σ σ' : Fl4SpecA64.State Unit}
   obtain ⟨h1, dev, pg, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e k hk
   exact ⟨h1, dev, pg, dp _ _ _ h2⟩
 
+theorem FrThA.derivA {th th' : TypedHeapA} (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z))
+    (h : FrThA st th OS s) : FrThA st th' OS s' :=
+  FrThA.ofSrc (fun y hy p size rights x1 x2 x3 x4 hc => by
+    obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
+    obtain ⟨r0, m0, e0, a0, v0, e⟩ := d.frame_back rfl
+    exact ⟨v, hv, r0, m0, e0, a0, v0, e⟩) thE h
+
 theorem SpecZeroFreeA.derivA {σ σ' : Fl4SpecA64.State Unit}
     (um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (h : SpecZeroFreeA st OS s σ) :
     SpecZeroFreeA st OS s' σ' := fun a hf => by rw [um]; exact h a (UtFreeA.derivBack F hf)
@@ -433,7 +440,7 @@ theorem JStage3A.of_capDerivBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (J.vcSym1.keepA J.vcRun tw fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inl rfl))) (hoff _ (.vcpu v _ hv (Or.inl rfl))))
     (J.vcSym2.keepA J.vcRun (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl))))
       (fun t ht => fld t (by rw [J.tcbs]; exact ht) 3672#u64 (by simp) (by simp) (by simp)))
-    (UtWinCapA.derivA F J.utWin) (DevWinCapA.derivA F J.devWin) (UserFrSpecA.derivA F dp J.userFr)
+    (UtWinCapA.derivA F J.utWin) (DevWinCapA.derivA F J.devWin) (UserFrSpecA.derivA F dp J.userFr) (FrThA.derivA F (fun _ _ e => e) J.frTh)
     j5 j7
 
 /-- **`JStage3A` across slot writes whose caps are derived from old caps** (module docstring), with the fault-handler

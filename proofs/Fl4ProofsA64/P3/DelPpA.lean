@@ -141,7 +141,7 @@ theorem ksKeep_std6A {R7 : Set U64 → JSlotA S} [J7PpA st (J7LA st R7)] :
     KsKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J7LA st R7) (Std6GA st Ag Z H OS) :=
   fun J h sub k kb mem kh um =>
     have h' := Std6GA.ksStepA J (h.ghostA _ _ _ _) sub k kb mem kh um
-    ⟨h'.utWin, h'.devWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
+    ⟨h'.utWin, h'.devWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.frTh, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
       h'.coresAll, h'.zwf, h'.frOff, h'.frAg⟩
 
 /-- `DelXA.stepPpA` with the further clause at the post-state. -/

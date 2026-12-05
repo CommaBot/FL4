@@ -241,6 +241,7 @@ theorem utRt_asmAll0A
       vcSnap := vcS
       vcOS := R6.vcOS
       userFr := utVc_userFrA Hτ R6.userFr
+      frTh := R6.frTh
       bfSpec := J.bfSpec
       curVcpuNone := Hτ.vcur.trans (KSp.vcur.trans J.curVcpuNone)
       ipcSorted := IO.ipcSorted.of_q Hτ.qkeep

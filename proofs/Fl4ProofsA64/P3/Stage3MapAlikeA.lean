@@ -224,6 +224,12 @@ theorem UserFrSpecA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, Ma
   obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
   exact dp _ _ _ (h y hy p size rights m0 e0 a0 v0 hc0)
 
+theorem FrThA.mapA {th th' : TypedHeapA} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
+    (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z)) (h : FrThA st th OS s) : FrThA st th' OS s' :=
+  FrThA.ofSrc (fun y hy p size rights x1 x2 x3 x4 hc => by
+    obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
+    exact ⟨y, hy, rights, m0, e0, a0, v0, hc0⟩) thE h
+
 theorem SpecZeroFreeA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (um : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (h : SpecZeroFreeA st OS s σ) :
     SpecZeroFreeA st OS s' σ' := fun a hf => by rw [um]; exact h a (UtFreeA.mapBack hM hf)

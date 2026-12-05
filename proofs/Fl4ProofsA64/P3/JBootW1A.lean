@@ -57,7 +57,7 @@ open Classical in
 /-- **The typed heap at `w1`** (module docstring). -/
 def w1ThA (kb ib : U64) (nc : Nat) : TypedHeapA := fun p =>
   if p = bwv RRb then some (.cnode 13) else if p = bwv RTb then some .tcb else
-  if p = bwv IPb then some (.other 4096) else bootThA kb ib nc p
+  if FrPg p.val then some (.other 4096) else bootThA kb ib nc p
 
 /-- **The spec root CNode's contents** (module docstring). -/
 def rootCsA (nc : Nat) : Fl4SpecA64.CnodeContents := fun idx =>
@@ -202,7 +202,7 @@ section heap
 variable {kb ib : U64} {nc : Nat}
 
 theorem w1ThA_cases {p : U64} {k : ObjKindA} (h : w1ThA kb ib nc p = some k) :
-    (p = bwv RRb ∧ k = .cnode 13) ∨ (p = bwv RTb ∧ k = .tcb) ∨ (p = bwv IPb ∧ k = .other 4096) ∨
+    (p = bwv RRb ∧ k = .cnode 13) ∨ (p = bwv RTb ∧ k = .tcb) ∨ (FrPg p.val ∧ k = .other 4096) ∨
       bootThA kb ib nc p = some k := by
   unfold w1ThA at h
   split_ifs at h with h1 h2 h3
@@ -225,13 +225,19 @@ theorem ip_ne_rrA : bwv IPb ≠ bwv RRb := fun e => by
 theorem ip_ne_rtA : bwv IPb ≠ bwv RTb := fun e => by
   have := congrArg UScalar.val e; rw [vIP, vRT] at this; omega
 
-theorem w1ThA_ip : w1ThA kb ib nc (bwv IPb) = some (.other 4096) := by
-  unfold w1ThA; rw [if_neg ip_ne_rrA, if_neg ip_ne_rtA, if_pos rfl]
+theorem w1ThA_fr {p : U64} (h : FrPg p.val) : w1ThA kb ib nc p = some (.other 4096) := by
+  have h' := h
+  unfold FrPg at h'
+  unfold w1ThA
+  rw [if_neg (fun e => by rw [e, vRR] at h'; omega), if_neg (fun e => by rw [e, vRT] at h'; omega), if_pos h]
+
+theorem w1ThA_ip : w1ThA kb ib nc (bwv IPb) = some (.other 4096) :=
+  w1ThA_fr (by unfold FrPg; exact Or.inr (Or.inl vIP))
 
 theorem w1ThA_old {p : U64} (h : p.val < RRb) : w1ThA kb ib nc p = bootThA kb ib nc p := by
   unfold w1ThA
   rw [if_neg (fun e => by rw [e, vRR] at h; omega), if_neg (fun e => by rw [e, vRT] at h; omega),
-    if_neg (fun e => by rw [e, vIP] at h; omega)]
+    if_neg (fun e => by unfold FrPg at e; omega)]
 
 theorem sp_ne_rrA {p : U64} (h : p.val ≠ RRb) : specPtr p ≠ specPtr (bwv RRb) := fun e => by
   have := congrArg UScalar.val (specPtr_inj e); rw [vRR] at this; exact h this
@@ -306,36 +312,39 @@ theorem w1_placeA : PlaceA (w1ThA kb ib nc) kb := by
   have k2 := hK.fit
   refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_,
     fun p k h => ?_⟩
-  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb
     · rw [s18, r1]
     · rw [s12, r2]
-    · rw [sip, r3]
+    · rw [sip]; unfold FrPg at hF; omega
     · exact hB.align p k hb
-  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb
     · rw [s18, r1]; norm_num
     · rw [s12, r2]; norm_num
-    · rw [sip, r3]; norm_num
+    · have eB := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+      rw [sip]; unfold FrPg at hF; omega
     · exact hB.fit p k hb
-  · rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hp' <;>
-      rcases w1ThA_cases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hq'
+  · have hne' : p.val ≠ q.val := fun h => hne (UScalar.eq_of_val_eq h)
+    rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hp' <;>
+      rcases w1ThA_cases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hG, rfl⟩ | hq'
+    all_goals (try unfold FrPg at *)
     all_goals first
       | exact absurd rfl hne
       | omega
       | exact hB.apart p q kp kq hp' hq' hne
       | (have := bootTh_ltA hL hK P hq'; omega)
       | (have := bootTh_ltA hL hK P hp'; omega)
-  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb
     · omega
     · omega
-    · omega
+    · unfold FrPg at hF; omega
     · exact hB.ks p k hb hn
   · rw [w1ThA_old (by rw [irqSlotA_val hK.fit hi]; omega)]
     exact hB.irq i hi
   · have h0 : (0#u64 : U64).val = 0 := rfl
-    rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+    rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb
     · intro e; have := congrArg UScalar.val e; rw [r1, h0] at this; omega
     · intro e; have := congrArg UScalar.val e; rw [r2, h0] at this; omega
-    · intro e; have := congrArg UScalar.val e; rw [r3, h0] at this; omega
+    · intro e; have := congrArg UScalar.val e; rw [h0] at this; unfold FrPg at hF; omega
     · exact hB.nz p k hb
 
 end heap

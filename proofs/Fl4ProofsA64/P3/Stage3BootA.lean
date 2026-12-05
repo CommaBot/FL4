@@ -702,6 +702,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       vcSnap := VcpuStateSnapA.empty _ _
       vcOS := fun b ⟨v, hv, _⟩ => absurd hv (Set.notMem_empty _)
       userFr := fun u hu _ _ _ _ _ _ _ h => by rw [nul u hu] at h; cases h
+      frTh := fun u hu _ _ _ _ _ _ _ _ h _ => by rw [nul u hu] at h; cases h
       bfSpec := fun _ h => absurd h (Set.notMem_empty _)
       vcSym1 := fun t ht h0 => by
         obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
@@ -1001,6 +1002,10 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
         exact w1KA_frA hF
+      frTh := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
+        obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
+        rw [show 2 ^ bits.val = 4096 by simp [small_bits hb]]
+        exact w1ThA_fr hF
       bfSpec := fun bp h => by
         change bp ∈ ({(bwv 18446604435733225472, specPtr (bwv 18446604435733225472))} :
           Set (U64 × Fl4SpecA64.Word)) at h

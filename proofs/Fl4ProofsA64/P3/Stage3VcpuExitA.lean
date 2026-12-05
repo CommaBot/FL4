@@ -516,6 +516,7 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
       vcOS := R6.vcOS
       frOff := fun y hy p sz r mp ept asid va hcap => by
         rw [L.ksb_wr]; exact R6.frOff y hy p sz r mp ept asid va (by rwa [osk.capA hy] at hcap)
+      frTh := R6.frTh.keepA (fun y hy => osk.capA hy) fun _ _ e => e
       userFr := R6.userFr.keepA (fun y hy => osk.capA hy)
         (fun p sz _ h => by rw [updKSc_other _ (fun e => by rw [e, hkv0] at h; cases h)]; exact h)
       bfSpec := R6.bfSpec }
