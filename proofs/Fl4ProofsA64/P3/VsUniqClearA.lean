@@ -375,7 +375,7 @@ theorem VsUniqA.of_clear (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRel
         have := rs2_unique E U hr0 (hS2 _ ha') hR' ha0
         rw [← this]
         exact ha'
-  refine { t2 := ?_, s1 := ?_, out := ?_, inj2 := ?_, rootInj2 := ?_, inj1 := ?_, rootInj1 := ?_, rootOnce := ?_ }
+  refine { t2 := ?_, s1 := ?_, out := ?_, inj2 := ?_, rootInj2 := ?_, inj1 := ?_, rootInj1 := ?_, rootOnce := ?_, ptOnce := ?_ }
   · intro y hy ptr asid va hcp hT w hw h3 hd
     rw [hcap y hy] at hcp
     have hw0 := hS2E hw
@@ -450,6 +450,8 @@ theorem VsUniqA.of_clear (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRel
     · rw [hcap y hy] at h; exact h
     · rw [hcap y hy] at h; exact h
     · exact hI.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, hAS _ _ h, e⟩) (fun ⟨a, h⟩ => ⟨a, hSR _ _ h⟩)
+  · exact U.ptOnce.step (UClosed.pos (fun y hy r h => by rw [hcap y hy] at h; exact h)
+      (fun y hy r h => by rw [hcap y hy] at h; exact h)).toE
 
 /-- **`VsUniqA` across DelAsid's pool-entry clear** (`mem'` is `mem` with the word of pool `p` at `i` zeroed, the
 spec pool's entry removed). -/

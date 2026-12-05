@@ -211,7 +211,7 @@ theorem pool_write_jointA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     fun e => hn' (Option.some.inj (hq.symm.trans (e ▸ hk)))
   have hER := J.1.ext.of_storePoolE (Lv := Z.Lv) (i := i) hp hk hkind
     (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb)) hunmS2
-  have hVU := VsUniqA.of_clearPool (mem' := L.wr s2 (peAF p i) word)
+  have hVU := VsUniqA.of_clearPool (mem' := L.mem (L.wr s2 (peAF p i) word))
     (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
     J.1.vsu J.1.vs J.1.ext hp hi hk (J.1.vs.pool_offA J.1.ext.ypp hp hi hn)
     (fun b hb hne => hmem b (hall b (.nslot b (.vs b hb))) hne)

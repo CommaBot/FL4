@@ -673,6 +673,7 @@ theorem JEntA.poolWord_offA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     | ext _ he => exact extFoot_emptyE he
 
 
+set_option maxHeartbeats 1000000 in
 /-- The physical and abstract pool writes preserve the joint relation and the existing CDT. -/
 theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
@@ -732,7 +733,7 @@ theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
   have hnot (q : Fl4SpecA64.ObjRef) {o : Fl4SpecA64.KernelObject} (hq : σ2.kheap q = some o)
       (hn' : o ≠ .archObj (.asidPool f)) : q ≠ specPtr p :=
     fun e => hn' (Option.some.inj (hq.symm.trans (e ▸ hk)))
-  have hVU := VsUniqA.of_assign (mem' := L.wr s2 (peAF p i) word)
+  have hVU := VsUniqA.of_assign (mem' := L.mem (L.wr s2 (peAF p i) word))
     (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
     J.1.vsu J.1.vs J.1.ext hp hi hk hact hold (J.1.vs.pool_offA J.1.ext.ypp hp hi hn)
     (by simp [poolSetA, setObjA]) (fun q hq => poolSetA_get hq) rfl hkind
@@ -929,6 +930,30 @@ def assignUnmappedA (k : ExtRootKind) (root oldAsid oldVa : U64) : capability.Ca
   | .stage2 => .Ept root 0#u64 false oldAsid oldVa
   | .high => .HighVSpace root false oldAsid
 
+/-- **Assigning a root**: the mapped cap is a root-kind cap of `root` only (unmapped ones: none), as the unmapped cap
+it replaces (`RootSetA`: the explicit proof the cap-write lemmas ask for a root-kind `c`). -/
+theorem RootSetA.assign (k : ExtRootKind) (root oldAsid oldVa asid : U64) :
+    RootSetA (assignUnmappedA k root oldAsid oldVa) (assignMappedA k root asid) := by
+  cases k
+  · refine ⟨fun r hk => ?_, fun r hu => ?_⟩
+    · rcases hk with ⟨mp, a, h⟩ | ⟨mp, a, v, h⟩ | ⟨mp, a, h⟩
+      · cases h; exact Or.inl ⟨_, _, rfl⟩
+      · cases h
+      · cases h
+    · rcases hu with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+  · refine ⟨fun r hk => ?_, fun r hu => ?_⟩
+    · rcases hk with ⟨mp, a, h⟩ | ⟨mp, a, v, h⟩ | ⟨mp, a, h⟩
+      · cases h
+      · cases h; exact Or.inr (Or.inl ⟨_, _, _, rfl⟩)
+      · cases h
+    · rcases hu with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+  · refine ⟨fun r hk => ?_, fun r hu => ?_⟩
+    · rcases hk with ⟨mp, a, h⟩ | ⟨mp, a, v, h⟩ | ⟨mp, a, h⟩
+      · cases h
+      · cases h
+      · cases h; exact Or.inr (Or.inr ⟨_, _, rfl⟩)
+    · rcases hu with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
+
 theorem decodeAssignRunA (ar : machine.Arch A) (s : S) (a : A) (k : ExtRootKind)
     (root p base oldAsid oldVa : U64) (cte dst : CslotPtr) (length buf : U64) (block call cd fp : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (hex : vspace.extra ex 0#usize = ok (some (cslotAddrA dst)))
@@ -1080,7 +1105,8 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
     (hcap : capA st s (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa)
     (hbase : CapWfA (.AsidPool p base)) (hhi : hi.val < 128) (hv : hi.val = base.val / 512)
     (hp : p ≠ 0#u64) (hword : L.mem s (atAF (L.ksb s) hi) = p)
-    (hi512 : i.val < 512) (hfree : wa base i ≠ 0#u64) (w : PoolW st H Z.Cs OS s (peAF p i))
+    (hi512 : i.val < 512) (hfree : wa base i ≠ 0#u64) (hentry : L.mem s (peAF p i) = 0#u64)
+    (w : PoolW st H Z.Cs OS s (peAF p i))
     (hpP : p ∈ Z.Pp) {f : AsidPool} (hk : σ.kheap (specPtr p) = some (.archObj (.asidPool f)))
     (hunm : UnmRootAssignA k (L.mem s) σ root) :
     ∃ s' σ' σ1,
@@ -1108,7 +1134,7 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
   have hn1 : assignMappedA k root (wa base i) ≠ .Null := by cases k <;> intro h <;> cases h
   have hn0 : assignUnmappedA k root oldAsid oldVa ≠ .Null := by cases k <;> intro h <;> cases h
   obtain ⟨x, s2, σ2, hx, hrestart, hrestartS, hs, hsS, Hs, hks, R, hcpu, hw2, hJ, Fr⟩ :=
-    restart_setcapJA E RS dst hab hos hEnc hrel
+    restart_setcapJA E RS dst hab hos hEnc hrel (by rw [show capAtA (L.mem s) (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa from hcap]; exact RootSetA.assign k root oldAsid oldVa _) (by cases k <;> pt_nr)
   obtain ⟨J, T2⟩ := hJ T hnul hn1 (by rw [hcap]; exact hn0) (by rw [hcap]; exact hUA) hObj
     (PtSrcA.nopt fun _ _ _ _ h => by cases k <;> cases h)
   have htyR := TyKeepA.stUpdA (ts := .restart) hx
@@ -1190,7 +1216,52 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
       have hr : root.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E.j.1.vs.yal root hrootY))
       obtain ⟨ht, -⟩ := assignTagA (tag := assignTagWordA .high) hr (by decide)
       exact fun ht1 => by rw [ht] at ht1; cases ht1
+  have hroot4k : root.val % 4096 = 0 := by
+    cases k with
+    | stage1 => exact E.j.1.vs.al_mod (hOldObj.2.2.2.1 root false oldAsid rfl).1
+    | stage2 =>
+      exact Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192)
+        (E.j.1.ext.xal root (hOldObj.2.1 root 0#u64 false oldAsid oldVa rfl)))
+    | high =>
+      exact Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192)
+        (E.j.1.vs.yal root (hOldObj.2.2.1 root false oldAsid rfl)))
+  have hurt : untagA (root ||| assignTagWordA k) = root :=
+    (assignTagA (tag := assignTagWordA k) hroot4k (by cases k <;> decide)).2
+  have hcxA : capAtA (L.mem s2) (cslotAddrA dst) = assignMappedA k root (wa base i) := Fr.1
+  have hcoA : ∀ y ∈ OS, y ≠ cslotAddrA dst → capAtA (L.mem s2) y = capAtA (L.mem s) y := fun y hy e => ((Fr.2 y hy).1 e)
+  have hunmOld : RootUnmA root (capAtA (L.mem s) (cslotAddrA dst)) := by
+    have e : capAtA (L.mem s) (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa := hcap
+    rw [e]
+    cases k
+    · exact Or.inl ⟨_, rfl⟩
+    · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
+    · exact Or.inr (Or.inr ⟨_, rfl⟩)
+  obtain ⟨hnI0, hK0⟩ := E.j.1.vsu.rootOnce _ hA root hunmOld
+  have hnoU : ∀ y, IsSlotA Z.th y →
+      ¬ RootUnmA (untagA (root ||| assignTagWordA k)) (capAtA (L.mem s2) y) := by
+    intro y hy hRU
+    rw [hurt] at hRU
+    by_cases e : y = cslotAddrA dst
+    · subst e
+      rw [hcxA] at hRU
+      cases k <;> simp [RootUnmA, assignMappedA] at hRU
+    · have hyO : y ∈ OS := RS.sub _ hy
+      have e2 : capAtA (L.mem s2) y = capA st s y := hcoA y hyO e
+      rw [e2] at hRU
+      exact e (hK0 y hy hRU.kind)
+  have hinst : ¬ RootInstA Z.Pp Z.X (L.mem s2) (L.ksb s2) σ2 (untagA (root ||| assignTagWordA k)) := by
+    rw [hurt]
+    rintro (⟨a, raw, hact, e⟩ | ⟨a, hS⟩)
+    · rw [hks] at hact
+      exact hnI0 (Or.inl ⟨a, raw, ActiveAsidRootA.of_mem (fun b hb => hVsMem b hb) hact, e⟩)
+    · refine hnI0 (Or.inr ⟨a, S2RootOfAsidA.of_spec (σ := σ2) (σ' := σ) Hs.asid.symm (fun q hq => ?_) hS⟩)
+      obtain ⟨g, hkg, -⟩ := E.j.1.vs.pool q hq
+      rw [hkg, Hs.keep hkg (fun _ _ e => by cases e) (fun _ e => by cases e)]
   obtain ⟨J3, OK3, HT3⟩ := assign_write_jointA E RS J hks hcpu hpP hi512 w hk2 hkind hzero hunmVs2 hunmS2'
+    ⟨hp, hi, hhi, by rw [hks, hVsMem _ (.asid hi hhi)]; exact hword⟩
+    (by rw [hVsMem _ (.pool p i hpP hi512)]; exact hentry)
+    (fun a b q h1 h2 => E.tabInj a b q (by rw [← Hs.asid]; exact h1) (by rw [← Hs.asid]; exact h2))
+    hnoU hinst
   obtain ⟨ac, hg, heq⟩ := getCap_eqA E1.j.1.st hab
   change CapEqA (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA dst)) ac at heq
   rw [OK1.capA hos, hcap] at heq
@@ -1275,7 +1346,7 @@ private theorem assignRootRelA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie
       have w : PoolW st H Z.Cs OS s (peAF p i) := by
         simpa only [hmask, peAF] using hPoolOff hp (wa base i)
       obtain ⟨s', σ', σ1, hRun, hRestart, hPerf, J, T', C⟩ :=
-        assignFinishA E RS T hnul k dst hab hcap hbase hhi hv hp hq hi512 hasid w hpP hk hunm
+        assignFinishA E RS T hnul k dst hab hcap hbase hhi hv hp hq hi512 hasid hentry w hpP hk hunm
       have hf := (assign_free_iffA hbase hi512 (hpool i hi512)).2 ⟨hasid, hentry⟩
       have hDec := assignDec_memA (assignInvA k (specPtr p) dst) ht hk hf
       rw [assign_asidA hbase hi512] at hDec

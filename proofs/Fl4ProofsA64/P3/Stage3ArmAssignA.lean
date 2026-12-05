@@ -272,7 +272,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have hn0 : assignUnmappedA k root oldAsid oldVa ≠ .Null := by cases k <;> intro h <;> cases h
   -- restart and the cap write
   obtain ⟨x, s2, σ2, hkx, hrestart, hrestartS, hs, hsS, Hs, hks, R, hcpu2, hw2, -, -⟩ :=
-    restart_setcapJA E0 RS dst hd hx hEnc hrel
+    restart_setcapJA E0 RS dst hd hx hEnc hrel (by rw [show capAtA (L.mem s) (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa from hcap]; exact RootSetA.assign k root oldAsid oldVa _) (by cases k <;> pt_nr)
   obtain ⟨x', hkx', heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA
     RS.pl.choose_spec.choose_spec.choose_spec.choose_spec RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have exx : x' = x := by rw [hkx] at hkx'; cases hkx'; rfl

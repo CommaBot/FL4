@@ -103,6 +103,7 @@ theorem VsUniqA.shrinkT2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtVs
   inj1 := U.inj1
   rootInj1 := U.rootInj1
   rootOnce := U.rootOnce
+  ptOnce := U.ptOnce
 
 end t2
 

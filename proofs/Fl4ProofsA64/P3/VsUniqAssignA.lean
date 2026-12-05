@@ -284,7 +284,7 @@ theorem VsUniqA.of_assign (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRe
       · have hb0 := ((and3_bitsA _).1 h3).1
         rw [hn2 ht1 j (by omega)] at hb0
         exact absurd hb0 (by simp)
-  refine { t2 := ?_, s1 := ?_, out := ?_, inj2 := ?_, rootInj2 := ?_, inj1 := ?_, rootInj1 := ?_, rootOnce := ?_ }
+  refine { t2 := ?_, s1 := ?_, out := ?_, inj2 := ?_, rootInj2 := ?_, inj1 := ?_, rootInj1 := ?_, rootOnce := ?_, ptOnce := ?_ }
   · intro y hy ptr asid va hcp hT w hw h3 hd
     rw [hcap y hy] at hcp
     have hw0 := hS2E hw h3
@@ -368,6 +368,8 @@ theorem VsUniqA.of_assign (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRe
         · exact absurd e' hrne
     · rw [hcap z hz] at hk'
       exact hu z hz hk'
+  · exact U.ptOnce.step (UClosed.pos (fun y hy r h => by rw [hcap y hy] at h; exact h)
+      (fun y hy r h => by rw [hcap y hy] at h; exact h)).toE
 
 end UniqAssign
 
