@@ -8,6 +8,7 @@ covers missing or ineligible extras and illegal labels.
 Modelled on x86 P3/VsAssign and P3/VsAssignRel. No new named premises.
 -/
 import Fl4ProofsA64.P3.VsTopRootA
+import Fl4ProofsA64.P3.VsUniqAssignA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -691,7 +692,11 @@ theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     (hunmS2 : tagA word = 1 →
       ((∀ j : U64, j.val < 1024 → dBitA (L.mem s2 (peAF (untagA word) j)) 0 = false) ∧
       ∀ es, σ2.kheap (specPtr (untagA word)) = some (.archObj (.ext (.stage2Root es))) →
-        ∀ j : Fin 1024, es j = .invalidPTE)) :
+        ∀ j : Fin 1024, es j = .invalidPTE))
+    (hact : ActivePoolA (L.mem s2) (L.ksb s2) p) (hold : L.mem s2 (peAF p i) = 0#u64)
+    (htabInj : ∀ a b q, σ2.archState.armAsidTable a = some q → σ2.archState.armAsidTable b = some q → a = b)
+    (hnoU : ∀ y, IsSlotA Z.th y → ¬ RootUnmA (untagA word) (capAtA (L.mem s2) y))
+    (hinst : ¬ RootInstA Z.Pp Z.X (L.mem s2) (L.ksb s2) σ2 (untagA word)) :
     let σ3 := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word))
     let s3 := L.wr s2 (peAF p i) word
     JAtZAX (L := L) AR Z s3 a σ3 m ∧ OSKeep st OS s2 s3 ∧ TyKeepA σ2 σ3 := by
@@ -727,13 +732,21 @@ theorem assign_write_jointA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
   have hnot (q : Fl4SpecA64.ObjRef) {o : Fl4SpecA64.KernelObject} (hq : σ2.kheap q = some o)
       (hn' : o ≠ .archObj (.asidPool f)) : q ≠ specPtr p :=
     fun e => hn' (Option.some.inj (hq.symm.trans (e ▸ hk)))
+  have hVU := VsUniqA.of_assign (mem' := L.wr s2 (peAF p i) word)
+    (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
+    J.1.vsu J.1.vs J.1.ext hp hi hk hact hold (J.1.vs.pool_offA J.1.ext.ypp hp hi hn)
+    (by simp [poolSetA, setObjA]) (fun q hq => poolSetA_get hq) rfl hkind
+    (fun b hb hne => hmem b (hall b (.nslot b (.vs b hb))) hne)
+    (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb))
+    (L.mem_wr_same w.al) htabInj (fun h0 hw => (hunmVs.1 h0 hw).1) (fun h2 => (hunmVs.2 h2).1)
+    (fun h1 => (hunmS2 h1).1) (fun y hy => Hm.cap (Or.inl hy)) hnoU hinst
   have hER := J.1.ext.of_storePoolE (Lv := Z.Lv) (i := i) hp hk hkind
     (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb)) hunmS2
   refine ⟨J.of_sameVsA (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
       (P0 := ∅) Hm (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl)
       (fun q r hq => ?_) (fun q hq => ?_) (fun t ht => ?_) (fun c hc' => ?_) (fun v hv => ?_)
       rfl rfl (fun q v h => ?_) (fun q es h => ?_) (fun q l1 h => ?_)
-      (fun _ h1 h2 => ⟨h1, h2⟩) (by rw [L.ksb_wr]; exact hVR) hER,
+      (fun _ h1 h2 => ⟨h1, h2⟩) (by rw [L.ksb_wr]; exact hVR) hER (by rw [L.ksb_wr]; exact hVU),
     osKeep_tabWriteA E.sys.ent.os (fun ⟨y, hy, ho⟩ => w.os y hy ho) hmem,
     TyKeepA.upd hk (fun _ _ e => by cases e) (fun _ e => by cases e)⟩
   · obtain ⟨cs, he, _, _⟩ := J.1.st.cnode q r hq

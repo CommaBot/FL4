@@ -52,7 +52,6 @@ theorem VsUniqA.of_assign (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRe
     (hmE : ∀ b, ExtFootE X Y T2 b → mem' b = mem b)
     (hwrite : mem' (peAF p i) = word)
     (htabInj : ∀ a b q, σ.archState.armAsidTable a = some q → σ.archState.armAsidTable b = some q → a = b)
-    (hu0 : tagA word = 0 → untagA word = word)
     (hn1 : tagA word = 0 → word ≠ 0#u64 → ∀ j : U64, j.val < 512 → dBitA (mem (peAF (untagA word) j)) 0 = false)
     (hnH : tagA word = 2 → ∀ j : U64, j.val < 512 → dBitA (mem (peAF (wa (untagA word) 4096#u64) j)) 0 = false)
     (hn2 : tagA word = 1 → ∀ j : U64, j.val < 1024 → dBitA (mem (peAF (untagA word) j)) 0 = false)
@@ -161,7 +160,7 @@ theorem VsUniqA.of_assign (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRe
       · exact Or.inl (.child hpar htY h12 hj h3)
       · have hb0 := ((and3_bitsA _).1 h3).1
         have hz := hn1 ht0 hwne j hj
-        rw [hu0 ht0] at hz
+        rw [untagA_of ht0] at hz
         rw [hz] at hb0
         exact absurd hb0 (by simp)
       · have hb0 := ((and3_bitsA _).1 h3).1
@@ -176,7 +175,7 @@ theorem VsUniqA.of_assign (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRe
       rw [hT1 _ j htb hj] at h3
       have hb0 := ((and3_bitsA _).1 h3).1
       have hz := hn1 ht0 hwne j hj
-      rw [hu0 ht0] at hz
+      rw [untagA_of ht0] at hz
       rw [hz] at hb0
       exact absurd hb0 (by simp)
     · exfalso
