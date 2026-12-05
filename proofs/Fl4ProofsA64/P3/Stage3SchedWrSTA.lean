@@ -333,7 +333,7 @@ theorem JStage3TA.of_schedWrSX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
         rw [HS.orig]
         exact J.nullOrig sl (by rw [← SpecSchedA.specCapAt HS sl]; exact h)
       thPos := fun p z h => J.thPos p z h
-      frBase := J.frBase.keepA capE
+      frBase := J.frBase.keepOS osk
       devFr := J.devFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       finCov := J.finCov.keepA

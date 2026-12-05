@@ -174,8 +174,15 @@ structure DevUtOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S)
 
 variable {s s' : S} {OS : Set U64}
 
-theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : FrBaseApartA st OS s) :
-    FrBaseApartA st OS s' :=
+theorem FrLamA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, revA st s' u = revA st s u)
+    (h : FrLamA st OS s) : FrLamA st OS s' :=
+  h.tr (fun y hy p rt mp e asid va hc => ⟨y, hy, p, rt, mp, e, asid, va, by rw [← capE y hy]; exact hc, by rw [capE y hy],
+    by rw [capE y hy]⟩)
+    (fun z hz pz => ⟨z, hz, by rw [← capE z hz]; exact pz, by rw [capE z hz], by rw [capE z hz],
+      fun f r => ⟨by rw [capE z hz]; exact f, by rw [revE z hz]; exact r⟩⟩)
+
+theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, revA st s' u = revA st s u)
+    (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
   ⟨fun y hy z hz fy kz => by
     rw [capE y hy] at fy
     rw [capE z hz] at kz
@@ -185,7 +192,10 @@ theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h 
     rw [capE y hy] at fy
     rw [capE z hz] at kz
     rw [capE y hy, capE z hz]
-    exact h.2 y hy z hz fy kz⟩
+    exact h.2.1 y hy z hz fy kz, FrLamA.keepA capE revE h.2.2⟩
+
+theorem FrBaseApartA.keepOS (osk : OSKeep st OS s s') (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
+  h.keepA (fun u hu => osk.capA hu) (fun u hu => osk.revA hu)
 
 theorem mask_page_eqA (q ptr : U64) (k : Nat) (hk : k ≤ 39)
     (hal : ptr.val % 2 ^ k = 0) (hle : ptr.val ≤ q.val) (hlt : q.val < ptr.val + 2 ^ k) :

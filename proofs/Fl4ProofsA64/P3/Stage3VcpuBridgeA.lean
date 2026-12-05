@@ -1140,7 +1140,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
       origLive := J.origLive
       nullOrig := fun sl h => J.nullOrig sl (by rwa [Eq.specCap] at h)
       thPos := J.thPos
-      frBase := J.frBase.keepA Eq.capE
+      frBase := J.frBase.keepOS Eq.os
       devFr := J.devFr.keepA Eq.capE (fun p dev pg h => Eq.khNe _ _ h (fun _ e => by cases e))
       finCov := J.finCov.keepA
         (fun q r cs h => Eq.khBack _ _ h (fun _ e => by cases e))

@@ -125,6 +125,15 @@ theorem DerivA.ptr (h : DerivA d c) (hnf : isFrA d = false) : ptrA d = ptrA c :=
   · subst hd; simp [isFrA] at hnf
 
 /-- The address range of a derived cap: unchanged, or (a subframe) inside the source's and non-wrapping (E0.5). -/
+/-- A large frame cap derived from `c` has `c`'s range (a derivation to a larger size is a subframe: `Small`). -/
+theorem DerivA.large_range (h : DerivA d c) {p rt : U64} {mp e : Bool} {a v : U64}
+    (hd : d = .Frame p .Large rt false mp e a v) : baseA d = baseA c ∧ topA d = topA c := by
+  rcases h.same_or_sub with ⟨h1, h2⟩ | ⟨p0, p', sz, r, r', m, e0, a0, v0, m', e', a', v', k, hd', -⟩
+  · have p1 : ptrA d = ptrA c := okinj ((ptrA_eq d).symm.trans (h1.trans (ptrA_eq c)))
+    have p2 : sizeA d = sizeA c := okinj ((sizeA_eq d).symm.trans (h2.trans (sizeA_eq c)))
+    exact ⟨by unfold baseA; rw [p1], by unfold topA; rw [p1, p2]⟩
+  · rw [hd] at hd'; cases hd'
+
 theorem DerivA.range (h : DerivA d c) :
     (baseA d = baseA c ∧ topA d = topA c) ∨
       (isFrA d = true ∧ baseA c ≤ baseA d ∧ baseA d ≤ topA d ∧ topA d ≤ topA c) := by
@@ -214,6 +223,8 @@ variable (st) in
 structure CapsFromA (OS : Set U64) (s s' : S) : Prop where
   back : ∀ u ∈ OS, capA st s' u = .Null ∨ ∃ v ∈ OS, DerivA (capA st s' u) (capA st s v)
   fwd : ∀ v ∈ OS, capA st s v = .Null ∨ ∃ u ∈ OS, DerivA (capA st s' u) (capA st s v)
+  /-- (E0.5b) the revocable bit of a frame slot comes from the old state or is clear -/
+  rev : RevFromA st OS s s'
 
 variable (F : CapsFromA st OS s s')
 include F
@@ -316,6 +327,36 @@ theorem DevUtOffA.derivA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hk : L.ksb s'
     obtain ⟨v0, hv0, fi1, e', -⟩ := F.untyped hv hc'
     exact h.sep u0 hu0 q b fi0 e v0 hv0 q' b' fi1 e'
 
+theorem FrLamA.derivA (h : FrLamA st OS s) : FrLamA st OS s' := by
+  intro y hy p rt mp e asid va hc z hz pz
+  obtain ⟨y0, hy0, d⟩ := F.src hy hc (by simp)
+  obtain ⟨bY, tY⟩ := d.large_range hc
+  obtain ⟨r0, m0, e0, a0, v0, e1⟩ | ⟨-, hsz, -⟩ := d.frame_back hc
+  swap
+  · cases hsz
+  by_cases fz : isFrA (capA st s' z) = true
+  · rcases F.rev z hz fz with hr | ⟨v, hv, fv, bv, tv, hrv'⟩
+    · exact Or.inr (Or.inl ⟨fz, hr⟩)
+    · rcases h y0 hy0 p r0 false m0 e0 a0 v0 e1 v hv (isFrA_phys fv).1 with dj | ⟨f, r⟩ | w
+      · left; unfold DisjA at dj ⊢; rw [bv, tv, ← bY, ← tY] at dj; exact dj
+      · exact Or.inr (Or.inl ⟨fz, by rw [← hrv']; exact r⟩)
+      · right; right; unfold WithinA at w ⊢; rw [bv, tv, ← bY, ← tY] at w; exact w
+  · have nz : capA st s' z ≠ .Null := fun e' => by
+      have h0 := physA_eq capability.Cap.Null
+      simp only [objects.cap_is_physical] at h0
+      rw [e', ← okinj h0] at pz
+      cases pz
+    obtain ⟨z0, hz0, dz⟩ := F.src hz rfl nz
+    have fz0 : isFrA (capA st s z0) = false := by rw [← dz.isFr]; simpa using fz
+    have bz : baseA (capA st s' z) = baseA (capA st s z0) ∧ topA (capA st s' z) = topA (capA st s z0) := by
+      rcases dz.range with r | ⟨f, -⟩
+      · exact r
+      · exact absurd f fz
+    rcases h y0 hy0 p r0 false m0 e0 a0 v0 e1 z0 hz0 (by rw [← dz.phys]; exact pz) with dj | ⟨f, -⟩ | w
+    · left; unfold DisjA at dj ⊢; rw [bz.1, bz.2, bY, tY]; exact dj
+    · rw [fz0] at f; cases f
+    · right; right; unfold WithinA at w ⊢; rw [bz.1, bz.2, bY, tY]; exact w
+
 theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' := by
   have key : ∀ y ∈ OS, ∀ z ∈ OS, isFrA (capA st s' y) = true → RngKeyA (capA st s' z) →
       ∃ y0 ∈ OS, ∃ z0 ∈ OS, isFrA (capA st s y0) = true ∧ RngKeyA (capA st s z0) ∧
@@ -340,7 +381,7 @@ theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :
     rcases dy.range with r | ⟨-, r1, r2, r3⟩
     · exact Or.inl r
     · exact Or.inr ⟨r1, r2, r3⟩
-  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_⟩
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_, FrLamA.derivA F h.2.2⟩
   · obtain ⟨y0, hy0, z0, hz0, fy0, kz0, bz, hr⟩ := key y hy z hz fy kz
     rcases hr with ⟨hb, -⟩ | ⟨r1, r2, r3⟩
     · have : baseA (capA st s' z) = baseA (capA st s' y) := by unfold baseA; rw [e]
@@ -354,16 +395,16 @@ theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :
           have : baseA (capA st s z0) = baseA (capA st s y0) := by rw [← bz, hz', hb]
           unfold baseA at this; exact UScalar.eq_of_val_eq this
         exact h.1 y0 hy0 z0 hz0 fy0 kz0 e0
-      · refine h.2 y0 hy0 z0 hz0 fy0 kz0 ⟨?_, ?_⟩
+      · refine h.2.1 y0 hy0 z0 hz0 fy0 kz0 ⟨?_, ?_⟩
         · rw [← bz, hz']; omega
         · rw [← bz, hz']; omega
   · obtain ⟨y0, hy0, z0, hz0, fy0, kz0, bz, hr⟩ := key y hy z hz fy kz
     intro ⟨c1, c2⟩
     rcases hr with ⟨hb, ht⟩ | ⟨r1, r2, r3⟩
-    · exact h.2 y0 hy0 z0 hz0 fy0 kz0 ⟨by rw [← hb, ← bz]; exact c1, by rw [← ht, ← bz]; exact c2⟩
+    · exact h.2.1 y0 hy0 z0 hz0 fy0 kz0 ⟨by rw [← hb, ← bz]; exact c1, by rw [← ht, ← bz]; exact c2⟩
     · have hne : baseA (capA st s y0) ≤ baseA (capA st s' y) := r1
       rcases Nat.lt_or_ge (baseA (capA st s y0)) (baseA (capA st s z0)) with hl | hg
-      · exact h.2 y0 hy0 z0 hz0 fy0 kz0 ⟨hl, by rw [← bz]; omega⟩
+      · exact h.2.1 y0 hy0 z0 hz0 fy0 kz0 ⟨hl, by rw [← bz]; omega⟩
       · -- the range key's base is the source's base: excluded by the base clause
         have hz1 : baseA (capA st s z0) = baseA (capA st s y0) := by rw [← bz]; omega
         have e0 : ptrA (capA st s z0) = ptrA (capA st s y0) := by

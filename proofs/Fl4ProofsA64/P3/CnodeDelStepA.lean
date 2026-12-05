@@ -110,9 +110,10 @@ theorem FrBaseApartA.of (h : FrBaseApartA st OS s)
       ∃ y' ∈ OS, isFrA (capA st s y') = true ∧ ptrA (capA st s y') = ptrA (capA st s' y) ∧
         sizeA (capA st s y') = sizeA (capA st s' y))
     (hk : ∀ z ∈ OS, RngKeyA (capA st s' z) →
-      ∃ z' ∈ OS, RngKeyA (capA st s z') ∧ ptrA (capA st s z') = ptrA (capA st s' z)) :
+      ∃ z' ∈ OS, RngKeyA (capA st s z') ∧ ptrA (capA st s z') = ptrA (capA st s' z))
+    (hl : FrLamA st OS s') :
     FrBaseApartA st OS s' := by
-  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_⟩
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_, hl⟩
   · obtain ⟨y', hy', fy', ey, -⟩ := hf y hy fy
     obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
     exact h.1 y' hy' z' hz' fy' kz' (by rw [ez, ey, e])
@@ -122,7 +123,7 @@ theorem FrBaseApartA.of (h : FrBaseApartA st OS s)
     have bz : baseA (capA st s z') = baseA (capA st s' z) := by unfold baseA; rw [ez]
     have ty : topA (capA st s y') = topA (capA st s' y) := by unfold topA; rw [ey, sy]
     rw [← by', ← bz, ← ty]
-    exact h.2 y' hy' z' hz' fy' kz'
+    exact h.2.1 y' hy' z' hz' fy' kz'
 
 /-- [J] `IrqRunA` along the renaming of two slots. -/
 theorem IrqRunA.ren {G : List (List U64)} (h : IrqRunA st G s) {x1 x2 : U64}

@@ -1967,7 +1967,7 @@ theorem JStage3VcpuCoreA.of_vcpuStepA
       origLive := fun x h => J.origLive x (by rw [HS.orig] at h; exact h)
       nullOrig := fun sl h => by rw [HS.orig]; exact J.nullOrig sl (by rw [← HS.specCapAt sl]; exact h)
       thPos := J.thPos
-      frBase := J.frBase.keepA capE
+      frBase := J.frBase.keepOS osk
       devFr := J.devFr.keepA capE fun p dev pg h => HS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
       finCov := J.finCov.keepA
         (fun q r cs h => HS.backObj h (fun _ e => by cases e) (fun _ e => by cases e))

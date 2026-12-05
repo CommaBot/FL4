@@ -584,7 +584,7 @@ theorem JStage3A.of_schedWrXSS {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z 
         rw [HS.orig]
         exact J.nullOrig sl (by rw [← SpecSchedA.specCapAt HS sl]; exact h)
       thPos := fun p z h => J.thPos p z h
-      frBase := J.frBase.keepA capE
+      frBase := J.frBase.keepOS osk
       devFr := J.devFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       finCov := J.finCov.keepA

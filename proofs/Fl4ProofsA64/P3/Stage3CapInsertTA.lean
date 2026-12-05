@@ -153,9 +153,18 @@ theorem JStage3A.capInsertPartsTA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))
   have mJ := hJ5 hst0 σ
   rw [← hIns] at mJ
-  have mv := WP.spec_and (cap_insert_refinesA s σ Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAd
-    hsn cd0 hdc hwf hanc hw hn (Or.inl hal) hk hut hub hsib) mJ
-  obtain ⟨s2, hs2, ⟨σ2, hm, hst2, hcdt2, -, HS, hcs2⟩, w, ed, hfull, ek, -⟩ := spec_existsA mv
+  have hsd0 : cslotAddrA ss ≠ cslotAddrA sd := fun e => hsn (by rw [e]; exact hdn)
+  have hsG0 : cslotAddrA ss ∈ Z.G.chains.flatten := (hTr.lk.members _).2 ⟨xs, hsn⟩
+  have mB : cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
+      (∀ y ∈ OS, y ≠ cslotAddrA sd → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y ∧
+        fbA st s' y = fbA st s y) ∧
+      Fl4ProofsA64.P1.W7.R.ST.revA st s' (cslotAddrA sd) = revFA nc (capA st s (cslotAddrA ss)) ∧
+      fbA st s' (cslotAddrA sd) = revFA nc (capA st s (cslotAddrA ss)) ⦄ := by
+    rw [hIns]
+    exact insWC_bitsA hO xs xd hsd0 rfl hw (fun h => ((hTr.lk.members _).1 ((hTr.lk.lkF hO.nz).nxm _ hsG0 h)).1)
+  have mv := WP.spec_and (WP.spec_and (cap_insert_refinesA s σ Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAd
+    hsn cd0 hdc hwf hanc hw hn (Or.inl hal) hk hut hub hsib) mJ) mB
+  obtain ⟨s2, hs2, ⟨⟨σ2, hm, hst2, hcdt2, -, HS, hcs2⟩, w, ed, hfull, ek, -⟩, hbk, hrd, -⟩ := spec_existsA mv
   have j5' : J5A st { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
       (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m := by
     have mJ2 := hJ5 hst0 σ2
@@ -173,6 +182,8 @@ theorem JStage3A.capInsertPartsTA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
         fun _ _ _ h => (by cases h), trivial⟩
   have F : CapsFromA st OS s s2 :=
     CapsFromA.of_insA xs xd hD cd0 ed hfull (fun p b i d h => hTr.ut.fib _ xs p b i d h) ek
+      (fun y hy hyd => (hbk y hy hyd).1)
+      (fun fr => by rw [hrd]; exact revFA_frame (by rw [ed] at fr; exact fr) _)
   -- the spec side
   obtain ⟨asc, hgs, -⟩ := getCap_eqA J1.j.1.st hAs
   obtain ⟨dc, hgd0, -⟩ := getCap_eqA J1.j.1.st hAd

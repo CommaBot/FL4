@@ -316,12 +316,13 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have F0 := hTr.lk.lkF hO.nz
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hTr.lk.members y).1 hy).1
   have hsG : cslotAddrA ss ∈ Z.G.chains.flatten := (hTr.lk.members _).2 ⟨xs, hsn⟩
-  have mv := WP.spec_and (WP.spec_and
+  have mv := WP.spec_and (WP.spec_and (WP.spec_and
     (cap_move_refinesA s1 σ1 Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAd hsn cd1 hdc hca hw hn hal)
     (moveCap_osA hO xs xd (fun h => inOS _ (F0.pvm _ hsG h)) (fun h => inOS _ (F0.nxm _ hsG h))))
+    (moveCap_revT hO hTr xs xd hsd hsn hw))
     (J5A.moveA (σ' := σ1) (m := m) (m' := m) hO J1.j5 hTr xs xd hsd hsS hdS hsn cd1 hdc hw hn hal hsh hbd hirq
       (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
-  obtain ⟨s2, hs2, ⟨⟨σ2, hm, hst, hcdt, -, HS, hcs⟩, -⟩, w, ed, es, ek, -⟩ := spec_existsA mv
+  obtain ⟨s2, hs2, ⟨⟨⟨σ2, hm, hst, hcdt, -, HS, hcs⟩, -⟩, hrk, hrd⟩, w, ed, es, ek, -⟩ := spec_existsA mv
   have jx : JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst hcdt (fun y hy => ?_)
     rcases hcs y hy with e | e | e <;> rw [e]
@@ -333,7 +334,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       (J5A.moveA (σ' := σ2) (m := m) (m' := m) hO J1.j5 hTr xs xd hsd hsS hdS hsn cd1 hdc hw hn hal hsh hbd hirq
         (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
     rw [hs2] at hs2'; have e := okinj hs2'; subst e; exact J5'
-  have F : CapsFromA st OS s1 s2 := CapsFromA.of_moveA xs xd hsd hD cd1 ed es ek
+  have F : CapsFromA st OS s1 s2 := CapsFromA.of_moveA xs xd hsd hD cd1 ed es ek hal hrk hrd
   -- the spec side
   obtain ⟨σa, σb, h1, h2, ecdt, eorig, ekh, ems⟩ := capMove_outA hm
   obtain ⟨c1, o1, m1⟩ := setCap_keepsA h1

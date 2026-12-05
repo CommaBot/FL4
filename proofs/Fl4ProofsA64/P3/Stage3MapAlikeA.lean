@@ -194,8 +194,16 @@ theorem DevUtOffA.mapA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hM : ∀ u ∈ 
   rw [eC, hk]
   exact ⟨fun c hcs => by rw [hnb c]; exact r.1 c hcs, r.2⟩
 
-theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (h : FrBaseApartA st OS s) :
-    FrBaseApartA st OS s' :=
+theorem FrLamA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (revE : ∀ u ∈ OS, revA st s' u = revA st s u)
+    (h : FrLamA st OS s) : FrLamA st OS s' :=
+  h.tr (fun y hy p rt mp e asid va hc => by
+      obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
+      exact ⟨y, hy, p, rt, m0, e0, a0, v0, hc0, by rw [(hM y hy).ua.base], by rw [(hM y hy).ua.top]⟩)
+    (fun z hz pz => ⟨z, hz, by rw [← (hM z hz).ua.phys]; exact pz, (hM z hz).ua.base, (hM z hz).ua.top,
+      fun f r => ⟨by rw [(hM z hz).isFr]; exact f, by rw [revE z hz]; exact r⟩⟩)
+
+theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (revE : ∀ u ∈ OS, revA st s' u = revA st s u)
+    (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
   ⟨fun y hy z hz fy kz => by
     have my := hM y hy
     have mz := hM z hz
@@ -207,7 +215,7 @@ theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st 
     have mz := hM z hz
     rw [my.isFr] at fy
     rw [mz.ua.base, my.ua.base, my.ua.top]
-    exact h.2 y hy z hz fy (mz.rngKey.1 kz)⟩
+    exact h.2.1 y hy z hz fy (mz.rngKey.1 kz), FrLamA.mapA hM revE h.2.2⟩
 
 theorem DevWinCapA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : DevWinCapA st OS s) :
     DevWinCapA st OS s' := fun u hu =>
