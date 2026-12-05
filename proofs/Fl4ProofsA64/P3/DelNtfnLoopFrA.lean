@@ -63,8 +63,8 @@ theorem JStage3TA.sigW_stepNWA
   J.toBA.sigW_stepNWA hq hQ h
 
 /-- The loop keeps the `OS` slot words. -/
-theorem JStage3TA.sigW_osKeepA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.sigW_osKeepA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) : OSKeep st OS s s' :=
   OSKeep.of_off J.ent.os w fun y hy o o1 o2 h => by
     have hv : (wa y o).val = y.val + o.val := by
@@ -72,9 +72,15 @@ theorem JStage3TA.sigW_osKeepA
       rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     exact J.os_offStepNA (J.ent.os.al hy o1 o2) ⟨y, hy, by omega, by omega⟩ h
 
+/-- `JStage3BA.sigW_osKeepA` at `JStage3TA`. -/
+theorem JStage3TA.sigW_osKeepA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) : OSKeep st OS s s' :=
+  J.toBA.sigW_osKeepA w
+
 /-- **J5 and J7 across a step writing only `SchedStepNWA` words** (the loop, by `sigW_stepNWA`). -/
-theorem JStage3TA.j57_stepNWA [J7PpKA st J7]
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem JStage3BA.j57_stepNWA [J7PpKA st J7]
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (σ' : Fl4SpecA64.State Unit) :
     J5A st Z H OS s' σ' m ∧ J7 Z H OS s' σ' m := by
   have osk := J.sigW_osKeepA w
@@ -98,6 +104,13 @@ theorem JStage3TA.j57_stepNWA [J7PpKA st J7]
       rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     exact J.asid_offStepNA (by omega) (by omega)
   · exact J.vsr_offStepNA vr hb h
+
+/-- `JStage3BA.j57_stepNWA` at `JStage3TA`. -/
+theorem JStage3TA.j57_stepNWA [J7PpKA st J7]
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (σ' : Fl4SpecA64.State Unit) :
+    J5A st Z H OS s' σ' m ∧ J7 Z H OS s' σ' m :=
+  J.toBA.j57_stepNWA w σ'
 
 /-- A TCB word below the cap slots' end, or the IPC buffer word, is not written by the loop. -/
 theorem JStage3TA.sigW_tcbWordA

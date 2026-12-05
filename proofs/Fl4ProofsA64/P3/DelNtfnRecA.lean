@@ -266,8 +266,8 @@ theorem JStage3TA.reply_offFinA
 
 /-- **`BufCover` across a step keeping the TCBs' buffer word and buffer slot** (words below offset 224 and the
 word at 3512) and the spec's buffer fields. -/
-theorem JStage3TA.bufCover_wA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.bufCover_wA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {W : U64 → Prop} (w : WritesIn st s s' W)
     (hW : ∀ t ∈ Z.T, ∀ K : U64, (K.val < 224 ∨ K.val = 3512) → ¬ W (wa t K))
     (K : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
@@ -322,6 +322,16 @@ theorem JStage3TA.bufCover_wA
     exact kept t ht _ (Or.inr (by simp)) (by simp)
   · obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
     exact ⟨x, hx⟩
+
+/-- `JStage3BA.bufCover_wA` at `JStage3TA`. -/
+theorem JStage3TA.bufCover_wA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {W : U64 → Prop} (w : WritesIn st s s' W)
+    (hW : ∀ t ∈ Z.T, ∀ K : U64, (K.val < 224 ∨ K.val = 3512) → ¬ W (wa t K))
+    (K : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
+      y.tcbIpcframe = x.tcbIpcframe ∧ y.tcbIpcBuffer = x.tcbIpcBuffer) :
+    BufCover st Z.T Bf s' σ' :=
+  J.toBA.bufCover_wA w hW K
 
 /-- The TCB fields the record reads, kept across the whole finaliser. -/
 def TcbFinKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop :=

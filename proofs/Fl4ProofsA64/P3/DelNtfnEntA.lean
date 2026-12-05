@@ -42,8 +42,8 @@ theorem JStage3TA.blkA
   J.toBA.blkA
 
 /-- **`EntryInvA3` across a scheduler / IPC-object write step** that re-establishes `BlkOK`. -/
-theorem JStage3TA.ent_stepNWA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.ent_stepNWA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s))
     (blk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') :
     EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s' := by
@@ -58,6 +58,14 @@ theorem JStage3TA.ent_stepNWA
       rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     exact J.asid_offStepNA (by omega) (by omega)
   · exact J.vsr_offStepNA vr hb h
+
+/-- `JStage3BA.ent_stepNWA` at `JStage3TA`. -/
+theorem JStage3TA.ent_stepNWA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s))
+    (blk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') :
+    EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s' :=
+  J.toBA.ent_stepNWA w blk
 
 /-- **`BlkOK` after the Notification finaliser** (A64 P1's `fin_ntfn.blk`). -/
 theorem JStage3TA.ntfnFin_blkA {ar : machine.Arch A}

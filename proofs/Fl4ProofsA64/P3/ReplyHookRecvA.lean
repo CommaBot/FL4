@@ -6,6 +6,7 @@ The receiver is in its endpoint's spec queue by the record's `blkQ`.
 
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.ReplyCancelFootA
 import Fl4ProofsA64.P3.ReplyCallerA
@@ -30,8 +31,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 /-- **`BlkOK` after `cancel_ipc` of a receiver** (the receive arm of A64 P1's `fin_reply.blk`, which needs no
 `RunVcpuInv`). -/
-theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.cancelRecv_blkA {ar : machine.Arch A}
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {i : U64} (hiT : i ∈ H.tcbs) (hrecv : L.mem s (Fl4ProofsA64.P1.stA i) = sched.TS_BLOCKED_ON_RECV) :
     ipc.cancel_ipc st ar s a i ⦃ r =>
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄ := by
@@ -45,9 +46,17 @@ theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
   exact ⟨⟨Q, R, h1⟩, hB1, hX1, hS.keepT hX k1,
     ⟨hSg.sub, fun b hb => by rw [k1.ksb]; exact hSg.ks b hb, fun o h1' h2' => by rw [k1.ksb]; exact hSg.ksΩ o h1' h2'⟩⟩
 
-/-- A TCB word at an offset the receive arm does not write. -/
-theorem JStage3TA.tcbWord_offRecvA
+/-- `JStage3BA.cancelRecv_blkA` at `JStage3TA`. -/
+theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {i : U64} (hiT : i ∈ H.tcbs) (hrecv : L.mem s (Fl4ProofsA64.P1.stA i) = sched.TS_BLOCKED_ON_RECV) :
+    ipc.cancel_ipc st ar s a i ⦃ r =>
+      BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄ :=
+  J.toBA.cancelRecv_blkA hiT hrecv
+
+/-- A TCB word at an offset the receive arm does not write. -/
+theorem JStage3BA.tcbWord_offRecvA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {tc t K : U64} (htc : tc ∈ Z.T) (ht : t ∈ Z.T)
     (hK : K.val < 4096)
     (h7 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
@@ -65,9 +74,19 @@ theorem JStage3TA.tcbWord_offRecvA
   · have := tcb_disj J.iplaced.e ht htc (Ne.symm ett)
     omega
 
-/-- The receive arm's write set is a scheduler / IPC-object write set. -/
-theorem JStage3TA.recvW_stepNA
+/-- `JStage3BA.tcbWord_offRecvA` at `JStage3TA`. -/
+theorem JStage3TA.tcbWord_offRecvA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {tc t K : U64} (htc : tc ∈ Z.T) (ht : t ∈ Z.T)
+    (hK : K.val < 4096)
+    (h7 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+      K.val ≠ 3592) (hf : K.val ≠ 3376) :
+    ¬ (wa t K = tFaultA tc ∨ EpSigWA Rp Q e (wa t K) ∨ MWrA (st := st) Z m σ s (wa t K)) :=
+  J.toBA.tcbWord_offRecvA he hQ htc ht hK h7 hf
+
+/-- The receive arm's write set is a scheduler / IPC-object write set. -/
+theorem JStage3BA.recvW_stepNA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {t b : U64} (ht : t ∈ Z.T)
     (h : b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) :
     SchedStepNWA (st := st) N E Rp Z m σ s b := by
@@ -90,6 +109,14 @@ theorem JStage3TA.recvW_stepNA
     have := congrArg (fun w : U64 => w.val) h
     simp only [e1, hv 3672#u64 (by simp)] at this
     simp at this
+
+/-- `JStage3BA.recvW_stepNA` at `JStage3TA`. -/
+theorem JStage3TA.recvW_stepNA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {t b : U64} (ht : t ∈ Z.T)
+    (h : b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) :
+    SchedStepNWA (st := st) N E Rp Z m σ s b :=
+  J.toBA.recvW_stepNA he hQ ht h
 
 set_option maxHeartbeats 2000000 in
 /-- **The record across the final Reply finaliser, receive arm** with the write set,

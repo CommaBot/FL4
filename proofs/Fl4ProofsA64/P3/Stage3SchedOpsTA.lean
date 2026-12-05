@@ -90,8 +90,8 @@ theorem JStage3TA.schedOpsA {ar : machine.Arch A}
   J.toBA.schedOpsA hc hmb hmax htu
 
 /-- **`SchedOpsEA` at the record.** -/
-theorem JStage3TA.schedOpsEA {ar : machine.Arch A}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.schedOpsEA {ar : machine.Arch A}
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hc : m.curCore < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
@@ -99,11 +99,27 @@ theorem JStage3TA.schedOpsEA {ar : machine.Arch A}
     SchedOpsEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) :=
   (J.schedOpsA hc hmb hmax htu).2.2.1
 
+/-- `JStage3BA.schedOpsEA` at `JStage3TA`. -/
+theorem JStage3TA.schedOpsEA {ar : machine.Arch A}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hc : m.curCore < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    SchedOpsEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) :=
+  J.toBA.schedOpsEA hc hmb hmax htu
+
 /-- **The endpoint scheduler write footprint** (`MWrA`): independent of the record. -/
+theorem JStage3BA.schedFootEA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    SchedFootEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
+  schedFootEA_of_sched
+
+/-- `JStage3BA.schedFootEA` at `JStage3TA`. -/
 theorem JStage3TA.schedFootEA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     SchedFootEA st Z.T E Rp Bf (IpcSchedRelA st Z m κ) (fun σ s => MWrA (st := st) Z m σ s) :=
-  schedFootEA_of_sched
+  J.toBA.schedFootEA
 
 /-- **The notification scheduler write footprint** (`MWrA`). -/
 theorem JStage3BA.schedFootNA {ar : machine.Arch A}
