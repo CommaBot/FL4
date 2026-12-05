@@ -891,8 +891,8 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
       hvdr hAκ hκ hAc hκc hAv hκv hAb hκb hba hdec hrr =>
     have hag0 : FrAgA st OS (∅ : Set U64) s σ := fun _ h => absurd h (Set.notMem_empty _)
     obtain ⟨r', s3', a3', hdec', xc, σ1, hkc, e1, hsp, σ3, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
-      J.configureA hA hM hPl s a σ m J hCnt hCl hag0 P hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hba
-        (tcbDeriveBuffer_zeroA (capA_eq s bs)) (fun h => absurd rfl h) (by simp) hRoots hcc hccap hwfc hencc hvc hvk hvdr
+      J.configureA hA hM hPl s a σ m hCnt hCl hag0 P hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hba
+        (tcbDeriveBuffer_zeroA (capA_eq s bs)) (fun h => absurd rfl h) (by decide) hRoots hcc hccap hwfc hencc hvc hvk hvdr
         hAκ hκ hAc hκc hAv hκv (Or.inl ⟨rfl, rfl, rfl⟩)
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
@@ -907,7 +907,7 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
       hvd hRoots hcc hccap hwfc hencc hvc hvk hvdr hAκ hκ hAc hκc hAv hκv hAb hκb hba hbn hbal hsrcF hbits hag hdec hrr =>
     obtain ⟨hbM, hb0⟩ := tcbExtra2_memA he2
     obtain ⟨r', s3', a3', hdec', xc, σ1, hkc, e1, hsp, σ3, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
-      J.configureA hA hM hPl s a σ m J hCnt hCl hag P hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hba
+      J.configureA hA hM hPl s a σ m hCnt hCl hag P hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hba
         (cfgDeriveBufNzA hbn hbal hsrcF) (fun _ => rfl) hbal hRoots hcc hccap hwfc hencc hvc hvk hvdr hAκ hκ hAc hκc hAv hκv
         (J.cfgHBnzA hslot hcov hcap hb0 (hext _ hbM hb0) (hSC _ hbM hb0) hbn hsrcF hbits Set.Subset.rfl hAκ hκ hAb hκb)
     have e := okinj (hdec.symm.trans hdec')
