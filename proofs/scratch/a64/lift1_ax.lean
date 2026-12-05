@@ -1,3 +1,11 @@
+import Fl4ProofsA64.P3.Stage3DecErrBaseA
+import Fl4ProofsA64.P3.Stage3DecErrCnA
+import Fl4ProofsA64.P3.Stage3DecErrKeepA
+import Fl4ProofsA64.P3.Stage3DecErrMiscA
+import Fl4ProofsA64.P3.Stage3DecErrScA
+import Fl4ProofsA64.P3.Stage3DecErrUtA
+import Fl4ProofsA64.P3.Stage3DecErrVsA
+import Fl4ProofsA64.P3.Stage3ErrKeepVsPoolA
 import Fl4ProofsA64.P3.Stage3DispTopA
 import Fl4ProofsA64.P3.Stage3ScopeA
 import Fl4ProofsA64.P3.Stage3InvSpecL1TopA
@@ -77,3 +85,15 @@ import Fl4ProofsA64.P3.Stage3ReplyErrTopA
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.reply_error.rpw
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.reply_error.s1a
 #print axioms Fl4ProofsA64.P3.JSyscallA.sendBodyErrA
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecA.of_groups
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrKeepA.arch
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrKeepA.allA
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.untyped
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.schedCtl
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.archVs
+#print axioms Fl4ProofsA64.P3.vspace.decode.errKA
+#print axioms Fl4ProofsA64.P3.ReplyErr.cnode.decode.errSpecDRCA
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.cnode
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.simple
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.irqHandler
+#print axioms Fl4ProofsA64.P3.ReplyErr.DecErrSpecPA.rest_of

@@ -479,10 +479,11 @@ theorem syscall_errA {α β γ : Type} {mF : FMonad Unit α} {hF : Fl4SpecA64.Fa
   exact mem_bindA.2 ⟨(.ok (.error e'), σ), liftE_memA (m := ExceptT.run (mE x)) h2, liftE_memA h⟩
 
 variable (st) in
-/-- [J] **The spec decoder's error correspondence** (every cap kind): a decode `Err` other than `Preempted` is a
-syscall error which the spec's decode of the same invocation (its front-end values) also returns. -/
-def DecErrSpecA (ar : machine.Arch A) (th : TypedHeapA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
-    (calling blocking donate : Bool) (cptr : U64) : Prop :=
+/-- [J] **The spec decoder's error correspondence for the caps satisfying `P`**: a decode `Err` other than
+`Preempted` of such a cap is a syscall error which the spec's decode of the same invocation (its front-end values)
+also returns. Split per cap group in `P3/Stage3DecErrA`. -/
+def DecErrSpecPA (ar : machine.Arch A) (th : TypedHeapA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (calling blocking donate : Bool) (cptr : U64) (P : capability.Cap → Prop) : Prop :=
   ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
     (x : error.Exc) (s' : S) (a' : A) (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr)
     (c : Fl4SpecA64.Cap) (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
@@ -491,7 +492,7 @@ def DecErrSpecA (ar : machine.Arch A) (th : TypedHeapA) (s : S) (a : A) (σ : Fl
     cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
     ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
     syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
-      calling donate false buf e = ok (.Err x, s', a') → x ≠ error.Exc.Preempted →
+      calling donate false buf e = ok (.Err x, s', a') → x ≠ error.Exc.Preempted → P (capA st s r1.slot) →
     mi.miLabel = info.label.bv → r1.slot = cslotAddrA sl → CapRelA (capA st s r1.slot) c →
     ExtraOKA th (L.mem s) e excaps → AbsSlotA th sl →
     BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer →
@@ -503,6 +504,12 @@ def DecErrSpecA (ar : machine.Arch A) (th : TypedHeapA) (s : S) (a : A) (σ : Fl
     ∃ (e2 : error.SysError) (e' : SyscallError), x = .Sys e2 ∧ VsErrRelA x e' ∧
       (.error e', σ) ∈ ((fl4DecodeInvocation (Z := Unit) calling false mi.miLabel args
         (Fl4SpecA64.toBl cptr.bv) sl c excaps buffer).run σ).1
+
+variable (st) in
+/-- [J] **The spec decoder's error correspondence** (every cap kind): `DecErrSpecPA` for all caps. -/
+abbrev DecErrSpecA (ar : machine.Arch A) (th : TypedHeapA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (calling blocking donate : Bool) (cptr : U64) : Prop :=
+  DecErrSpecPA st ar th s a σ calling blocking donate cptr (fun _ => True)
 
 variable (st) in
 /-- [J] **A decode `Err` other than `Preempted` keeps the store and the arch relation.** -/
@@ -611,7 +618,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.hErrA (hA : P0.ArchTotal ar) (hPl : Arc
     rw [hlab, hmw]
     exact label_maskA _
   obtain ⟨e2, e', rfl, hrel, hdec⟩ := hSpec info' buf' r1 e x s' a' mi sl c excaps (ipcBufOfA false y) args einfo ebuf
-    elr eex hd hne hlab' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV (by rw [ct]; exact gmi) hgc (by rw [ct]; exact eIB)
+    elr eex hd hne trivial hlab' hsl hcr' hok ⟨p, hp1, Or.inl hp⟩ hBV (by rw [ct]; exact gmi) hgc (by rw [ct]; exact eIB)
     (by rw [ct]; exact hrun) (by rw [ct]; exact gargs)
   have front : (frontSpecA (specPtr (L.curW s')) (Fl4SpecA64.toBl cptr.bv) mi).run σ =
       ({(.ok (sl, c, excaps, ipcBufOfA false y), σ)}, False) := by
