@@ -186,6 +186,17 @@ theorem VsUniqA.of_link (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRelA
         exact U.inj1 tag tag' sh sh' t t' i i' q1 b1 h12 hi v1 q2 b2 h12' hi' v2 hd (R.child_tb q1 b1 h12 hi v1)
   · intro a1 a2 raw h1 h2
     exact U.rootInj1 a1 a2 raw (hact0 _ _ h1) (hact0 _ _ h2)
+  · intro y hy r h
+    rw [hcap y hy] at h
+    obtain ⟨hn, hu⟩ := U.rootOnce y hy r h
+    refine ⟨fun hi => hn (hi.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, hact0 _ _ h, e⟩)
+      (fun ⟨a, h⟩ => ⟨a, S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h⟩)), fun z hz hk => ?_⟩
+    rw [hcap z hz] at hk
+    exact hu z hz hk
+  · intro y hy r h z hz hk
+    rw [hcap y hy] at h
+    rw [hcap z hz] at hk
+    exact U.ptOnce y hy r h z hz hk
 
 end
 

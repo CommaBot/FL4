@@ -46,7 +46,12 @@ theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapH
   · exact J.capObj hps
   · exact J.capObj hxs
   · exact J.capObj hy
-  · intro y hy ptr asid va mp h
+  · have tc : TabClosedA Z.th (L.mem s) (L.mem s') := TabClosedA.of_exch hxs hps
+      (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hxs), if_pos rfl])
+      (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hps), if_neg hne, if_pos rfl])
+      (by intro y hy h1 h2
+          rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2])
+    refine ⟨fun y hy ptr asid va mp h => ?_, tc.root, tc.pts.toE⟩
     rw [capAtA_eq, hcap y (D.sub y hy)] at h
     split_ifs at h
     · exact Or.inl ⟨_, hps, by rw [capAtA_eq]; exact h⟩
@@ -67,9 +72,8 @@ theorem emptyHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X Xx : DelWA S A}
   · refine PtClosedA.of_cap fun y hy => ?_
     by_cases e : y = cslotAddrA sl
     · right
-      intro ptr asid va mp h
-      rw [capAtA_eq, e, h0] at h
-      cases h
+      rw [capAtA_eq, e, h0]
+      exact NoVsCapA.null
     · left
       rw [capAtA_eq, capAtA_eq]
       exact hcap y (D.sub y hy) e
@@ -90,9 +94,8 @@ theorem zombieHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A}
   · refine PtClosedA.of_cap fun y hy => ?_
     by_cases e : y = cslotAddrA sl
     · right
-      intro ptr asid va mp h
-      rw [capAtA_eq, e, hc] at h
-      cases h
+      rw [capAtA_eq, e, hc]
+      exact NoVsCapA.zombie _ _ _
     · left
       rw [capAtA_eq, capAtA_eq]
       exact hcap y (D.sub y hy) e

@@ -318,13 +318,15 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
       SpecSlotA σ σ2 → WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
-      CapFrameArmA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Z.T (J7A st Rj) s2 σ2 m) :
+      CapFrameArmA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Z.T (J7A st Rj) s2 σ2 m)
+    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr)
+    (hptw : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) :
     ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧ ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 ∧
       SpecSlotA σ σ2 ∧ WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s2 a σ2 m := by
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   obtain ⟨s2, σ2, hs2, hσ2, HS, w, jx, T2⟩ :=
-    J.j.of_setcapA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hM.ua hok hptc
+    J.j.of_setcapA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hM.ua hok hptc hrt hptw
   have hx : cslotAddrA cte ∈ OS := hsub _ (hab.isSlot J.j.1.place)
   obtain ⟨hcx, hco⟩ := capA_setCapA hO hx hEnc hs2
   have hMs : ∀ u ∈ OS, MapAlikeA (capA st s2 u) (capA st s u) := fun u hu => by

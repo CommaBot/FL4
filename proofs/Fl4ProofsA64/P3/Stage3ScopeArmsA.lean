@@ -211,7 +211,7 @@ theorem JSyscallA.ptUnmapS1_scopeA
   rw [hlab]
   have hsl := Q.F.pin.hslot
   subst hsl
-  exact ⟨_, Or.inl (VsScopeA.ptUnmapS1 (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
+  exact ⟨_, Or.inl (VsScopeA.ptUnmapS1 (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
 
 omit hA hM hPl hfm in
 /-- **No other slot names a page table whose cap is final**: the finality test read on the slots (the spec's
@@ -264,7 +264,7 @@ theorem JSyscallA.ptUnmapX_scopeA
   rw [hlab]
   have hsl := Q.F.pin.hslot
   subst hsl
-  exact ⟨_, Or.inl (VsScopeA.ptUnmapX (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapX_pinA Q.F J hlab hcap hcan hf hkR hkR1)))⟩
+  exact ⟨_, Or.inl (VsScopeA.ptUnmapX (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapX_pinA Q.F J hlab hcap hcan hf hkR hkR1)))⟩
 
 /-- `VsScopeA.ptUnmapT2` at the invocation site: `hno` is the finality test read on the slots. [J] `hUniq`. -/
 theorem JSyscallA.ptUnmapT2_scopeA
@@ -409,7 +409,7 @@ theorem JSyscallA.cnodeCopy_scopeA
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     (hw : CapRt.EncWf nc)
     (hn : nc ≠ .Null)
-    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss)))
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hrd : RootDerivA nc (capA st s (cslotAddrA ss)))
     (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
@@ -998,6 +998,7 @@ structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (O
   hw : CapRt.EncWf nc
   hn : nc ≠ .Null
   hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))
+  hrd : RootDerivA nc (capA st s (cslotAddrA ss))
   hal : UA nc (capA st s (cslotAddrA ss))
   hk : SameBadgeKindA nc (capA st s (cslotAddrA ss))
   hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss))

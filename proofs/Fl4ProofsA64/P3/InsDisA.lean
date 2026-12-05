@@ -326,7 +326,8 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
       Fl4SpecA64.capEpBadge (absCapA nc) = b)
     (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
-    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) :
+    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc)
+    (hrd : RootDerivA nc (capA st s (cslotAddrA ss))) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
@@ -354,7 +355,8 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         simp [IrqCapA, absCapA] at hi
     | _ => rw [← hanc]; exact h0
   refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut
-    (hub_ofA E hAs (hsub _ hsS) hd) (hsib_ofA E.j.1.cdt hAs hd) hno (PtSrcA.of_shape hsS hsh)) ?_
+    (hub_ofA E hAs (hsub _ hsS) hd) (hsib_ofA E.j.1.cdt hAs hd) hno (PtSrcA.of_shape hsS hsh)
+    (RootCopyA.of_der hsS (by rw [capAtA_eq (st := st)]; exact hrd))) ?_
   rintro s' ⟨σ', hm, hJ, hT', hI⟩
   exact ⟨σ', hm, hJ, hT', hI hokAnc⟩
 

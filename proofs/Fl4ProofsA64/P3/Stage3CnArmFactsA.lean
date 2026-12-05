@@ -686,6 +686,7 @@ theorem JSyscallA.cnCopy_armA
     hdn := emptySlot_nullA hemp,
     hdc := OSOK.canon hO hwin hdO, hw := hew, hn := hn,
     hD := cnode.copied_cap.derivA3 hcop hn,
+    hrd := cnode.copied_cap.rootDerivA3 hcop,
     hal := UA.of_shapeA hsh (fun hu => ut_of_absA hsh hu (hut' hu hn)),
     hk := sbk_of_shapeA hsh, hsh := hsh, hsh1 := hsh1, hbd1 := hbd1, hbd := hok.2.1,
     hirq := irqH_of_shapeA hsh,

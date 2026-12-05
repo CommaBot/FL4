@@ -58,6 +58,9 @@ theorem irqInsertNotification_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (by rw [hc]; exact UA.refl c) (by rw [hc]; trivial)
     (by rw [hc]; simp [isUtA]) (by rw [hc])
     (by rw [hc]; simp) hbadge (Or.inr hnode) (by rw [hc]; exact id)
+    (RootDerivA.of_no (fun r h => by
+      rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> simp [c] at e)
+      (fun r h => by rcases h with ⟨_, _, _, e⟩; simp [c] at e))
   rw [hc] at hcall
   exact hcall
 

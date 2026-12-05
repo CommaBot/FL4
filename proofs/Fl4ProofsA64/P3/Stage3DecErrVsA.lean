@@ -66,6 +66,7 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
     (fun fp sz rt dev mp e asid va hc _ hsz hdev =>
       hFrSub sl hslO fp sz rt dev mp e asid va (by rw [← hsl]; exact hc) hsz hdev)
     (hAsidAssign _ _)
+    (fun sl' hab' ptr' asid' va' hc hf' => J.finPtOtherA hab' hc hf')
   have hd' : syscall.decode_invocation st ar s a info.label (msgLenA info buf) (cslotAddrA sl) (capA st s r1.slot)
       blocking calling donate false buf e = ok (.Err x, s', a') := by rw [← hsl]; exact hd
   rw [hd', WP.spec_ok] at K1

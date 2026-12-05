@@ -20,7 +20,17 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
     (G : UtVsGrowA Pp Tb Tb' X X' Y Y' T2 Lv Lv' mem mem' ksb σ σ')
     (U : VsUniqA th Pp Tb X Y T2 Sh2 mem ksb σ)
     (hc : ∀ y, IsSlotA th' y → ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y = .PageTable ptr mp asid va →
-      (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (mp = false ∧ ptr ∉ T2)) :
+      (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (mp = false ∧ ptr ∉ T2))
+    (hr : ∀ y, IsSlotA th' y → ∀ r, RootUnmA r (capAtA mem' y) →
+      (∃ y0, IsSlotA th y0 ∧ RootUnmA r (capAtA mem y0) ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) →
+        z = y ∨ ∃ s, IsSlotA th s ∧ RootKindA r (capAtA mem s) ∧ s ≠ y0) ∨
+      -- a root the creation just made: in no set, the only root-kind cap of its object
+      (r ∉ Tb ∧ r ∉ X ∧ r ∉ Y ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) → z = y))
+    (hpr : ∀ y, IsSlotA th' y → ∀ r, PtUnmA r (capAtA mem' y) →
+      (∃ y0, IsSlotA th y0 ∧ PtUnmA r (capAtA mem y0) ∧ ∀ z, IsSlotA th' z → PtKindA r (capAtA mem' z) →
+        z = y ∨ ∃ s, IsSlotA th s ∧ PtKindA r (capAtA mem s) ∧ s ≠ y0) ∨
+      -- a table the creation just made: the only `PageTable` cap of its object
+      ∀ z, IsSlotA th' z → PtKindA r (capAtA mem' z) → z = y) :
     VsUniqA th' Pp Tb' X' Y' T2 Sh2 mem' ksb σ' := by
   -- Stage 2: entries and roots of the grown sets are old ones, with their words
   have e2 : ∀ w, S2EntryA Pp X' T2 Sh2 mem' σ' w → S2EntryA Pp X T2 Sh2 mem σ w ∧ mem' w = mem w := by
@@ -117,6 +127,25 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
         rw [m1] at v1 e
         rw [m2] at v2 e
         exact U.inj1 tag tag' sh sh' t t' i i' q1 b1 s1 i1 v1 q2 b2 s2 i2 v2 e (V.child_tb q1 b1 s1 i1 v1)
-      rootInj1 := fun a1 a2 raw h1 h2 => U.rootInj1 a1 a2 raw (G.root h1) (G.root h2) }
+      rootInj1 := fun a1 a2 raw h1 h2 => U.rootInj1 a1 a2 raw (G.root h1) (G.root h2)
+      rootOnce := fun y hy r h => by
+        have hI : RootInstA Pp X' mem' ksb σ' r → RootInstA Pp X mem ksb σ r := fun hi =>
+          hi.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, G.root h, e⟩) (fun ⟨a, h⟩ => ⟨a, root2 _ _ h⟩)
+        rcases hr y hy r h with ⟨y0, hy0, h0, hz⟩ | ⟨h1, h2, h3, hz⟩
+        · obtain ⟨hn, hu⟩ := U.rootOnce y0 hy0 r h0
+          refine ⟨fun hi => hn (hI hi), fun z hz' hk => ?_⟩
+          rcases hz z hz' hk with e | ⟨s, hs, hks, hne⟩
+          · exact e
+          · exact absurd (hu s hs hks) hne
+        · refine ⟨fun hi => ?_, hz⟩
+          rcases (hI hi |>.mem V) with h | h | h
+          exacts [h1 h, h2 h, h3 h]
+      ptOnce := fun y hy r h => by
+        rcases hpr y hy r h with ⟨y0, hy0, h0, hz⟩ | hz
+        · refine fun z hz' hk => ?_
+          rcases hz z hz' hk with e | ⟨s, hs, hks, hne⟩
+          · exact e
+          · exact absurd (U.ptOnce y0 hy0 r h0 s hs hks) hne
+        · exact hz }
 
 end Fl4ProofsA64.P3

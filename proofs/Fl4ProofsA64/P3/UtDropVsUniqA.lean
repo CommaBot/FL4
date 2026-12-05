@@ -150,5 +150,10 @@ theorem utDrop_vsUniqA (R : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
     U.inj1 tag tag' sh sh' t t' i i' (utVsPath_dropA p1) (b1.imp And.left fun ⟨y, hy, e⟩ => ⟨y, hy.1, e⟩) s1 i1 v1
       (utVsPath_dropA p2) (b2.imp And.left fun ⟨y, hy, e⟩ => ⟨y, hy.1, e⟩) s2 i2 v2 e hT.1
   rootInj1 a1 a2 raw h1 h2 := U.rootInj1 a1 a2 raw (utActiveAsid_dropA h1) (utActiveAsid_dropA h2)
+  rootOnce y hy r h :=
+    let ⟨hn, hu⟩ := U.rootOnce y (utIsSlot_dropA hy) r h
+    ⟨fun hi => hn (hi.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, utActiveAsid_dropA h, e⟩)
+      (fun ⟨a, h⟩ => ⟨a, utS2RootOfAsid_dropA h⟩)), fun z hz hk => hu z (utIsSlot_dropA hz) hk⟩
+  ptOnce y hy r h z hz hk := U.ptOnce y (utIsSlot_dropA hy) r h z (utIsSlot_dropA hz) hk
 
 end Fl4ProofsA64.P3

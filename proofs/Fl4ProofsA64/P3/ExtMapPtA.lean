@@ -678,7 +678,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
       (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT (some (asidOfA asid1, base.bv)))) :=
     ⟨ha16, rfl, rfl, Or.inr ⟨rfl, hbase48⟩⟩
   obtain ⟨x, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, hw2, hJ2, hFr2⟩ :=
-    restart_setcapJA E RS cte hab hos hEnc hca
+    restart_setcapJA E RS cte hab hos hEnc hca (hpt := Or.inl (PtSetA.map hcap))
   rw [cur_thread_ok, bind_ok, hst, bind_ok, set_cap_pt_unpack48A _ _ _ _ _ _ hbase48, hsc, bind_ok]
   -- make_s2_table and write
   rw [show layout.paddr ptr = ok (core.num.U64.wrapping_sub ptr layout.PPTR_BASE) from rfl, bind_ok]
@@ -1085,7 +1085,7 @@ theorem hi_map_pt_jA
       (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT (some (asidOfA vasid, base.bv)))) :=
     ⟨ha16, rfl, rfl, Or.inl rfl⟩
   obtain ⟨x, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, hw2, hJ2, hFr2⟩ :=
-    restart_setcapJA E RS cte hab hos hEnc hca
+    restart_setcapJA E RS cte hab hos hEnc hca (hpt := Or.inl (PtSetA.map hcap))
   rw [hst, bind_ok, hsc, bind_ok]
   -- make_user_table and write
   rw [show layout.paddr ptr = ok (core.num.U64.wrapping_sub ptr layout.PPTR_BASE) from rfl, bind_ok]
@@ -1695,7 +1695,8 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (xSlot : CapRef) (exs : List (Cap × CslotPtr))
     (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
     (hMap : lbl = fl4_abi.label.ARMPageTableMap → mp = false →
-      UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y) :
+      UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
+    (hno : FinPtNoOtherA st Z OS s) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.PageTable ptr mp asid va) block call cd fp buf
         ex ⦃ res => VsErrPostA σ ((fl4ArchDecodeInvocation (Z := Unit) calling
           (fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
@@ -1728,7 +1729,7 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
                 (some (BitVec.ofNat 16 asid.val, va.bv))) exs).run σ) s a res ⦄ := by
       rintro k hk hk'
       obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmapS1_decJA K E RS hTO hEO hK hT length buf calling ex
-        (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf (by subst hk; exact hk')
+        (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf hno (by subst hk; exact hk')
       obtain ⟨s3, σ3, fa, hdec, -, hJ, -⟩ := hrest hTr hnul
       rw [hdec]
       exact WP.spec_bind hJ fun _ _ => (WP.spec_ok _).2 trivial
@@ -1737,7 +1738,7 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     by_cases hk1 : k = .stage1
     · subst hk1; exact hS1 _ hk (Or.inr rfl)
     obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmap_decJA K E RS hTO hEO hK hT hIpa length buf calling ex
-      (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf k hk hk1
+      (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf hno k hk hk1
     obtain ⟨s3, σ3, fa, hdec, -, hJ, -⟩ := hrest hTr hnul
     rw [hdec]
     exact WP.spec_bind hJ fun _ _ => (WP.spec_ok _).2 trivial
