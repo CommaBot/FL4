@@ -2055,7 +2055,9 @@ import Fl4ProofsA64.P3.Stage3KEntrySendA
 import Fl4ProofsA64.P3.Stage3KEntrySendWireA
 import Fl4ProofsA64.P3.Stage3PreemptChargeA
 import Fl4ProofsA64.P3.Stage3PreemptIrqA
+import Fl4ProofsA64.P3.Stage3EntryValidA
 import Fl4ProofsA64.P3.Stage3AfterPreemptA
+import Fl4ProofsA64.P3.Stage3HPreA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetSysA
 import Fl4ProofsA64.P3.Stage3KEntryFaultA
 import Fl4ProofsA64.P3.Stage3KEntryFiredA

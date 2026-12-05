@@ -170,6 +170,15 @@ structure EntryTimeoutA (Z : XSetsA) (m : McState) (κ : U64 → U64)
       fl4HandleTimeout (Z := Unit) (specPtr t) (.timeout badge.bv) σ = ({((), τ)}, False) ∧
       YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ EndTimeA Clock σ r.2 τ ⦄
 
+/-- [J] **The validity read of the timeout leaf** (`EntryTimeoutA.valid`): the part of `EntryTimeoutA` every
+`can = false` / `NoTimeoutA` consumer uses; its `send` field is dead there. -/
+abbrev EntryValidA (s : S) (σ : State Unit) (t : U64) : Prop :=
+  faults.valid_timeout_handler st s t ⦃ b => isValidTimeoutHandler (Z := Unit) (specPtr t) σ = ({(b, σ)}, False) ⦄
+
+theorem EntryTimeoutA.toValid {Z : XSetsA} {m : McState} {κ : U64 → U64} {Clock : A → MachineState → Prop} {s : S}
+    {a : A} {σ : State Unit} {t : U64} (T : EntryTimeoutA (st := st) (ar := ar) Z m κ Clock s a σ t) :
+    EntryValidA (st := st) s σ t := T.valid
+
 set_option maxRecDepth 2048 in
 theorem end_timeslice_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {t sc : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
@@ -308,7 +317,7 @@ theorem end_timeslice_noSendA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s :
     (hb : x.tcbSchedContext = some (scNameA m sc)) (hs : schedulable (specPtr t) σ = true)
     {y : SchedContext} {n : Nat} (hky : σ.kheap (scNameA m sc) = some (.schedContext y n))
     (ha : scActive y = true) (hag : fl4MinBudget = MIN_BUDGET) (hmin : Fl4MinBudgetAgreeA ar a)
-    (T : EntryTimeoutA (st := st) (ar := ar) Z m κ Clock s a σ t) :
+    (T : EntryValidA (st := st) s σ t) :
     sched.end_timeslice st ar s a false ⦃ r => ∃ τ Q' R',
       fl4EndTimeslice (Z := Unit) false σ = ({((), τ)}, False) ∧
       YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.1 τ ∧ EndTimeA Clock σ r.2 τ ∧
@@ -337,7 +346,7 @@ theorem end_timeslice_noSendA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s :
     · have eq := code.2 hv
       simp [eq, check, hv, NonDet.pure]
     · have ne := fun e => hv (code.1 e)
-      simpa only [bne_iff_ne, if_pos ne, check, if_neg hv] using T.valid
+      simpa only [bne_iff_ne, if_pos ne, check, if_neg hv] using T
   have spec (v : Bool) (hv : check σ = ({(v, σ)}, False)) :
       fl4EndTimeslice (Z := Unit) false σ =
         (if false = true ∧ ¬ decide (y.scPeriod = 0) = true ∧ v = true then
@@ -417,7 +426,7 @@ theorem end_timeslice_noSendTA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
     (hb : x.tcbSchedContext = some (scNameA m sc)) (hs : schedulable (specPtr t) σ = true)
     {y : SchedContext} {n : Nat} (hky : σ.kheap (scNameA m sc) = some (.schedContext y n))
     (ha : scActive y = true) (hag : fl4MinBudget = MIN_BUDGET) (hmin : Fl4MinBudgetAgreeA ar a)
-    (T : EntryTimeoutA (st := st) (ar := ar) Z m κ Clock s a σ t) (can : Bool)
+    (T : EntryValidA (st := st) s σ t) (can : Bool)
     (hns : can = true → NoSendAtA σ (specPtr t) y x) :
     sched.end_timeslice st ar s a can ⦃ r => ∃ τ Q' R',
       fl4EndTimeslice (Z := Unit) can σ = ({((), τ)}, False) ∧
@@ -449,7 +458,7 @@ theorem end_timeslice_noSendTA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
     · have eq := code.2 hv
       simp [eq, check, hv, NonDet.pure]
     · have ne := fun e => hv (code.1 e)
-      simpa only [bne_iff_ne, if_pos ne, check, if_neg hv] using T.valid
+      simpa only [bne_iff_ne, if_pos ne, check, if_neg hv] using T
   have spec (c : Bool) (v : Bool) (hv : check σ = ({(v, σ)}, False)) :
       fl4EndTimeslice (Z := Unit) c σ =
         (if c = true ∧ ¬ decide (y.scPeriod = 0) = true ∧ v = true then

@@ -22,6 +22,7 @@ import Fl4ProofsA64.P3.Stage3PreemptChargeA
 import Fl4ProofsA64.P3.Stage3BudgetFalseA
 import Fl4ProofsA64.P3.Stage3PartialA
 import Fl4ProofsA64.P3.Stage3PreemptIrqA
+import Fl4ProofsA64.P3.Stage3EntryValidA
 
 open Aeneas Aeneas.Std Result
 
@@ -116,10 +117,6 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
     (clk : Clock a σ.machineState)
-    (T : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s a σ m → EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
     (hX : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
@@ -249,7 +246,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll
     · have done : sched.check_budget st ar s a ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ = ({(r.1, τ)}, False) ∧
           JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
             r.2.1 r.2.2 τ ⦄ := by
-        have T' := T Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ eCs J
+        have T' := J.entryValidA (Clock := Clock)
         by_cases hns : NoTimeoutA σ.consumedTime σ
         · exact J.checkBudgetNoSendPreA noSwitch I Idle hcore hni hnq clk T' hag (hmb a) (hLimit a) hex hns hA Fc
         by_cases hR : TimeoutRecvA st Z E s σ

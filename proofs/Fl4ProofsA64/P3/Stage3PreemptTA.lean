@@ -272,9 +272,17 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 variable (st) in
 /-- **A J7 slot kept across a step that keeps the `OS` caps, the kernel-state base and its VSpace words.** -/
 class J7PpKA (J7 : JSlotA S) : Prop where
-  keep : ∀ Z H OS s s' σ σ' m, J7 Z H OS s σ m → L.ksb s' = L.ksb s → OSKeep st OS s s' →
-    (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → VsKeep st (L.ksb s) Pt s s') →
+  keepFr : ∀ Z H OS s s' σ σ' m, J7 Z H OS s σ m → L.ksb s' = L.ksb s → OSKeep st OS s s' →
+    (∀ Pt Ub : Set U64, FrUb st Ub OS s →
+      VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → VsKeep st (L.ksb s) Pt s s') →
     J7 Z H OS s' σ' m
+
+/-- `J7PpKA.keepFr` for a `VsKeep` free of the `FrUb` guard. -/
+theorem J7PpKA.keep {J7 : JSlotA S} [J7PpKA st J7] (Z : XSetsA) (H : Heap) (OS : Set U64) (s s' : S)
+    (σ σ' : State Unit) (m : McState) (hJ : J7 Z H OS s σ m) (kb : L.ksb s' = L.ksb s) (osk : OSKeep st OS s s')
+    (hv : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → VsKeep st (L.ksb s) Pt s s') :
+    J7 Z H OS s' σ' m :=
+  J7PpKA.keepFr (st := st) Z H OS s s' σ σ' m hJ kb osk (fun Pt Ub _ => hv Pt Ub)
 
 instance j7PpA_j7A (R : Set U64 → JSlotA S) : J7PpA st (J7A st R) :=
   ⟨fun _ _ _ _ _ _ J => by
@@ -305,7 +313,7 @@ instance j7PpKA_j7A {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7A
   ⟨fun Z H OS s s' _ _ _ J kb osk hv => by
     obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut,
       KLv, ktK, hik⟩ := J
-    have vsr := hv Pt Ub vr
+    have vsr := hv Pt Ub fu vr
     have tab : TabKeep st s s' := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb (fun j => tab.2 j) osk pn, S1aArmCol.ofTab tab arm,
       S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
@@ -320,7 +328,7 @@ instance j7PpKA_j7LA {A : Type} (ar : machine.Arch A) (nA : U64) : J7PpKA st (J7
   ⟨fun Z H OS s s' _ _ _ J kb osk hv => by
     obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, fu, ual, vcu, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut,
       KLv, ktK, hik⟩ := J
-    have vsr := hv Pt Ub vr
+    have vsr := hv Pt Ub fu vr
     have tab : TabKeep st s s' := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
     have cc' : UbFr st OS Ub s' ∧ FrameOK st H OS s' := by
       refine ⟨fun b hb => ?_, fun y hy ptr size rights x1 x2 x3 x4 hc => ?_⟩

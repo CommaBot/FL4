@@ -302,7 +302,7 @@ theorem cnodeDelBodyOut_ofA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {ipa : 
       (DelWBodyPA (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0) σ.curThread m)
       (r, s3, a3))
     (sysl : SysL st H Z.Cs OS ia ie s3) (symL : SymL st H Z.Cs s3) :
-    CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa s a σ msp (r, s3, a3) := by
+    CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar Clock ipa s a σ msp (r, s3, a3) := by
   rcases h with ⟨e, hr, hs, ha, e', hrun, herr⟩ | ⟨inv, hinv, σ1, hset, σ', G', hres, -, hW⟩
   · exact Or.inl ⟨e, e', hr, hs, ha, hrun, herr, B, rfl⟩
   · have hW' : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s3 a3 σ' G' ∧
@@ -310,9 +310,9 @@ theorem cnodeDelBodyOut_ofA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {ipa : 
       rcases hres with ⟨rfl, -⟩ | ⟨rfl, -⟩
       · exact ⟨hW.1, hW.2.1.1, hW.2.1.2.1⟩
       · exact ⟨hW.1, hW.2.1, hW.2.2⟩
-    obtain ⟨⟨⟨-, X, sv⟩, -⟩, hend⟩ := hW'
+    obtain ⟨⟨⟨-, X, sv⟩, tm⟩, hend⟩ := hW'
     obtain ⟨Q, R, hw, Ac', Bf', stack', J'⟩ := X.toStage3A sysl symL sv
-    exact Or.inr ⟨inv, σ1, σ', G', hinv, hset, hres, Q, R, hw, Ac', Bf', stack', J', hend⟩
+    exact Or.inr ⟨inv, σ1, σ', G', hinv, hset, hres, Q, R, hw, Ac', Bf', stack', J', hend, tm.2.1⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **CNode Delete at a syscall entry**, from the platform premises. -/
@@ -332,7 +332,7 @@ theorem JSyscallA.cnodeDeleteAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hcap : capA st s slot = cap) (excaps : List Fl4SpecA64.Cap)
     {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
     (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
-    CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
+    CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar Clock hPl.ipa s a σ
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hl' : lbl = fl4_abi.label.CNodeDelete := by rw [u64_eq_iffA]; simp [hl]
@@ -362,7 +362,7 @@ theorem JSyscallA.cnodeRevokeAsmA [PlainStore st] (s : S) (a : A) (σ : Fl4SpecA
     (hcap : capA st s slot = cap) (excaps : List Fl4SpecA64.Cap)
     {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
     (hdec : cnode.decode st ar s a lbl length cap buf extra = ok (r, s3, a3)) :
-    CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa s a σ
+    CnodeDelBodyOutA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar Clock hPl.ipa s a σ
       (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) (r, s3, a3) := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hsl hcov J.actW J.running J.cur
   have hl' : lbl = fl4_abi.label.CNodeRevoke := by rw [u64_eq_iffA]; simp [hl]

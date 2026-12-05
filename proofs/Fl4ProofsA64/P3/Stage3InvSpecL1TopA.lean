@@ -16,6 +16,7 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
@@ -23,9 +24,9 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 /-- A Plan B scope member is a dispatch scope member. -/
 theorem DispScopeA.of4 {lbl len slot : U64} {blk call don fp : Bool} {buf : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (h : ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m nA lbl len slot blk call
+    (h : ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock nA lbl len slot blk call
       don fp buf extra Out) :
-    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m nA lbl len slot blk call don
+    ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock nA lbl len slot blk call don
       fp buf extra Out :=
   h.imp fun _ h => Or.inl h
 
@@ -37,7 +38,7 @@ theorem DispScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {slot buf : U64} {blk call don fp : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {Out : State Unit → Prop}
-    (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    (h : DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot blk call don fp buf extra Out)
     (hinfo : msg.msg_info st s (L.curW s) = ok info) {cptr : CapRef}
     (r : core.result.Result Unit error.Exc) (s' : S) (a' : A) (σ' : State Unit)

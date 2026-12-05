@@ -223,20 +223,20 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | ack hv _ irq hsl hcov hcap _ _ _ _ _ _ _ hext =>
-    obtain ⟨⟨r, s', a'⟩, e, -, σ1, σ2, h1, h2, ⟨xa, hxa, BK⟩, J2⟩ := spec_existsA (J.irqAckA hv hsl hcov irq extra hext)
-    refine ⟨r, s', a', σ2, ?_, ⟨σ1, h1, (congrArg (fun f => ((), σ2) ∈ (f σ1).1) (fl4InvokeIrqHandler_ackA (BitVec.ofNat 13 irq.val))).mpr h2⟩, Sched.curW_keptA J.toJStage3A J2 BK.cur, A64RelS3.ofJ J2 (Sched.BodyOKA.ofKeep J hxa BK)⟩
+    obtain ⟨⟨r, s', a'⟩, e, hrO, σ1, σ2, h1, h2, ⟨xa, hxa, BK⟩, J2⟩ := spec_existsA (J.irqAckA hv hsl hcov irq extra hext)
+    refine ⟨r, s', a', σ2, ?_, ⟨σ1, h1, (congrArg (fun f => ((), σ2) ∈ (f σ1).1) (fl4InvokeIrqHandler_ackA (BitVec.ofNat 13 irq.val))).mpr h2⟩, Sched.curW_keptA J.toJStage3A J2 BK.cur, A64RelS3.ofJ J2 (Sched.BodyOKA.ofKeep J hxa BK), fun h => absurd (hrO.symm.trans h) (by intro e; cases e)⟩
     rw [hcap, decodeIrqHandler_programA]
     exact e
   | clear hCs h1 hmb hmax htu _ irq hsl hcov hcap _ _ _ _ _ _ _ hext hSC hvs hvc site =>
     obtain ⟨s2, a2, σ1, σ2, hdec, hset, hstep, hcur, hR⟩ := J.irqClearA (hCnt := hCnt) hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap hext hSC
       hvs hvc site
-    exact ⟨.Ok (), s2, a2, σ2, hdec, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
+    exact ⟨.Ok (), s2, a2, σ2, hdec, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR, (by intro e; cases e)⟩
   | set hCs h1 hmb hmax htu _ irq hsl hcov hcap _ _ _ _ _ _ _ hext hSC hvs hvc site x0 pn bg recv hx0 hx hnc ss hAs
       hss =>
     obtain ⟨ps, hCsS, hpn⟩ := J.toJStage3A.cnAbs_ofA (hSC x0 (extra_memA hx0) hx) hAs hss
     obtain ⟨s3, a3, σ1, σ3, hdec, hset, hstep, hcur, hR⟩ := J.irqSetA (hCnt := hCnt) hA hM hPl hfm hCs h1 hmb hmax htu hsl hcov hcap hext hSC
       hvs hvc site hx0 hx hnc ss hCsS hss hpn
-    exact ⟨.Ok (), s3, a3, σ3, hdec, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
+    exact ⟨.Ok (), s3, a3, σ3, hdec, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR, (by intro e; cases e)⟩
   | issuePlain hv hvs hvc site _ hsl hcov hcap _ _ _ _ _ _ _ hext hSC root id index depth max irq dest he hlen h0 h1
       h2 hm hi hnum hactive hslot hempty ss sd hAs hss hAd hsd =>
     obtain ⟨ps, hCs, -⟩ := J.toJStage3A.cnAbs_ofA hcov hAs hss
@@ -247,7 +247,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn
       (irqIssuePlain_acceptA he hlen h0 h1 h2 hm hi hnum hactive hslot hempty)
-    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
+    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR, (by intro e; cases e)⟩
   | issueTrigger hv hK hvs hvc site _ hsl hcov hcap _ _ _ _ _ _ _ hext hSC root id trigger index depth max irq dest he
       hlen h0 h1 h2 h3 hm hi hspi hnum hactive hslot hempty ss sd hAs hss hAd hsd =>
     obtain ⟨ps, hCs, -⟩ := J.toJStage3A.cnAbs_ofA hcov hAs hss
@@ -259,7 +259,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn hK hcfg
       (irqTrigger_acceptA he hlen h0 h1 h2 h3 hm hi hspi hnum hactive hslot hempty)
-    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
+    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR, (by intro e; cases e)⟩
   | issueTriggerCore hv hK hvs hvc site _ hsl hcov hcap _ _ _ _ _ _ _ hext hSC root id trigger index depth cpu max nodes
       irq dest he hlen h0 h1 h2 h3 h4 hm hi hnodes hcpu hnum hactive hslot hempty ss sd hAs hss hAd hsd =>
     obtain ⟨ps, hCs, -⟩ := J.toJStage3A.cnAbs_ofA hcov hAs hss
@@ -271,7 +271,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOf_ltA hM hm hi hnum)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn hK hcfg
       (irqTriggerCore_acceptA he hlen h0 h1 h2 h3 h4 hm hi hnodes hcpu hnum hactive hslot hempty)
-    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
+    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR, (by intro e; cases e)⟩
   | issueMsi hv hK hvs hvc site _ hsl hcov hcap _ _ _ _ _ _ _ hext hSC root nid device event index d cpu nodes base irq
       dest a1 he hlen h0 h1 h2 h3 h4 h5 hn hnodes hcpu hbase hirq hactive hslot hempty hmsi ss sd hAs hss hAd hsd =>
     obtain ⟨ps, hCs, -⟩ := J.toJStage3A.cnAbs_ofA hcov hAs hss
@@ -282,7 +282,7 @@ theorem IrqScopeA.sound [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
       (fun a hw h => hv.mask_irq a hw irq false h) hsl hcov hcap hext hSC hvs hvc site (irqOfLpi_ltA hn hbase hirq)
       (irqInactive_ofRunA hactive) ss sd hCs ⟨d1, d2⟩ hss hsd hdn hpdn hK hmsi
       (irqMsi_acceptA he hlen h0 h1 h2 h3 h4 h5 hn hnodes hcpu hbase hirq hactive hslot hempty hmsi)
-    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR⟩
+    exact ⟨.Ok (), s3, a3, σ3, hd, ⟨σ1, hset, hstep⟩, hR.curW_eq J.toJStage3A hcur, hR, (by intro e; cases e)⟩
 
 end
 

@@ -1,20 +1,21 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Plan B): **the closed Send / NBSend / Call bodies of the VSpace arm groups**, the
 VSpace counterparts of `JSyscallA.cnodeCopyBodyA`. Each takes `JSyscallA`, the platform, the case selector `hSel`
-and the other lines' `hFault` / `hErr` / `hPre`; the arm inputs come from the run and the record
+and the other lines' `hFault` / `hErr` / `HEnv` (`HPreEnvA`); the arm inputs come from the run and the record
 (`P3/Stage3VsRunA`).
 
 * `JSyscallA.sendBodyRunA`: the body from a member at each successful decode and no preempted decode.
 * `frameUnmapBodyA`, `ptUnmapBodyA`, `ptMapS1BodyA`, `frameMapBodyA` (Stage-1 root and high window),
   `asidAssignBodyA`.
 
-Named premises: [J] `JSyscallA`, `hFault`, `hErr`, `hPre`; inside `hSel`, [J] the high-window canonical cap
+Named premises: [J] `JSyscallA`, `hFault`, `hErr`, `HEnv` (`HPreEnvA`); inside `hSel`, [J] the high-window canonical cap
 (`ptUnmapBodyA`), the device-frame window (`frameMapBodyA`); open cases inside `hSel`:
 `ptr ∉ Z.S1` (`ptMapS1BodyA`) and Stage-2 tables (`ptr ∉ Z.T2`). [P] `ArchKeepsA`, `S2IpaE`. New module.
 
 `ptMapS1BodyA` covers no table made by `Retype` (see `P3/Stage3VsRunA`).
 -/
 import Fl4ProofsA64.P3.Stage3VsRunA
+import Fl4ProofsA64.P3.Stage3HPreA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -27,6 +28,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -60,16 +62,9 @@ variable (hFault : ∀ calling blocking donate,
       ⦃ r => r.1 = .Ok () ∧ ∃ τ,
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl (L.mem s (regWA (L.curW s) layout.reg.CAP)).bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄)
-  (hPre : ∀ calling blocking donate s' a' τ,
-      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
-        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
-        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
-      syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ PreExitA τ →
-      syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
-        r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄)
+  (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending)
   (hCnt : Sched.CounterStepA σ)
-include hA hM hPl J hCnt hfm hIP hc hFault hErr hPre
+include hA hM hPl J hCnt hfm hIP hc hFault hErr HEnv
 
 set_option maxHeartbeats 1000000
 
@@ -91,7 +86,7 @@ theorem JSyscallA.sendBodyRunA [PlainStore st]
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) →
       (∀ x, r0 = .Err x → x ≠ error.Exc.Preempted) ∧
-        (r0 = .Ok () → ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa
+        (r0 = .Ok () → ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa
           info.label (msgLenA info buf) r1.slot blocking calling donate false buf e Out)) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
@@ -105,7 +100,7 @@ theorem JSyscallA.sendBodyRunA [PlainStore st]
       cases r0 with
       | Ok u => cases u; rfl
       | Err x => exact absurd (hgood x rfl) (np x rfl))
-    hErr hPre
+    hErr HEnv
 
 /-- **`ARMPageUnmap` of a frame cap end to end**, every case (module docstring). -/
 theorem JSyscallA.frameUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
@@ -122,7 +117,7 @@ theorem JSyscallA.frameUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIp
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr hPre
+  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, fp, sz, rt, dev, mp, isEpt, asid, va, hcap⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -149,7 +144,7 @@ theorem JSyscallA.ptUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr hPre
+  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, ptr, mp, asid, va, hcap, hT2, hcan⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -176,7 +171,7 @@ theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr hPre
+  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, ptr, mp, asid, va, hcap, hnt, hT2, hS1, hHi⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -204,7 +199,7 @@ theorem JSyscallA.frameMapBodyA [PlainStore st]    (K : ArchKeepsA ar AR)
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr hPre
+  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, fp, sz, rt, dev, mp, asid, va, hcap, hdev, hS1⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
@@ -233,7 +228,7 @@ theorem JSyscallA.asidAssignBodyA [PlainStore st]    -- this body's case
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
-  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr hPre
+  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
       obtain ⟨hlab, p, base, hcap⟩ := hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩

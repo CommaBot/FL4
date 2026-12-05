@@ -16,6 +16,7 @@ noncomputable section
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -47,7 +48,7 @@ theorem JSyscallA.frameMapS1_runA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl :
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid)
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB call bD false
       buf extra = ok (core.result.Result.Ok (), s3, a3)) :
-    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot bB call bD false buf extra Out := by
   rw [hcap, decodeFrame_programA, hlab] at hdec
   exact J.frameMapS1_scopeA hA hM hPl hfm Q hlab (K := K) (hcap := (capAtA_eq _ _).trans hcap) (FP := FP)
@@ -67,7 +68,7 @@ theorem JSyscallA.ptMapS1_runA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : Ar
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid)
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s3, a3)) :
-    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out := by
   rw [hcap, decodePt_programA, hlab] at hdec
   exact J.ptMapS1_scopeA hA hM hPl hfm Q hlab (hcap := (capAtA_eq _ _).trans hcap) (UP := UP) (hS2 := hS2)

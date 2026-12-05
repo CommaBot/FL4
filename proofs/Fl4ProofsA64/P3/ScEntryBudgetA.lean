@@ -219,6 +219,22 @@ def EntryTimeoutFromA (Z : XSetsA) (m : McState) (κ : U64 → U64)
     schedulable τ.curThread τ = true →
     EntryTimeoutA (st := st) (ar := ar) Z m κ Clock s' a' τ (L.curW s')
 
+/-- [J] **The validity read of the timeout leaf, from the prefix** (`EntryTimeoutFromA` without the `send` field): what
+the `can = false` / `NoTimeoutA` consumers read; discharged from the record (`P3/Stage3EntryValidA`). -/
+def EntryValidFromA (Z : XSetsA) (m : McState) (κ : U64 → U64)
+    (Clock : A → MachineState → Prop) (s : S) (σ : State Unit) : Prop :=
+  ∀ s' a' τ, MFrA (st := st) Z m s s' σ τ →
+    SchedSRB st Z m κ s' τ τ.curThread → StEqA Z.T (L.mem s') τ →
+    McpRelA Z.T m (L.mem s') τ → YieldRelA Z.T Z.C m (L.mem s') τ →
+    Clock a' τ.machineState → τ.curThread = σ.curThread →
+    schedulable τ.curThread τ = true →
+    EntryValidA (st := st) s' τ (L.curW s')
+
+theorem EntryTimeoutFromA.toValid {Z : XSetsA} {m : McState} {κ : U64 → U64} {Clock : A → MachineState → Prop}
+    {s : S} {σ : State Unit} (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ) :
+    EntryValidFromA (st := st) Z m κ Clock s σ :=
+  fun s' a' τ F H E M Y c h sch => (T s' a' τ F H E M Y c h sch).valid
+
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 1300000 in
 /-- Budget exhaustion settles the current SC and resets the local
@@ -380,7 +396,7 @@ set_option maxHeartbeats 1300000 in
 theorem charge_budget_falseFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (E : YieldQueueRelA (st := st) Z m κ s σ) (I : CurInvA σ) (Idle : ActIdleA σ)
     (P : EntryBudgetPlaceA st m κ s σ) (a : A) {Clock : A → MachineState → Prop}
-    (clk : Clock a σ.machineState) (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
+    (clk : Clock a σ.machineState) (T : EntryValidFromA (st := st) Z m κ Clock s σ)
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (used : U64) :
@@ -584,7 +600,7 @@ record reads are kept (`ScChargeKeepA`). -/
 theorem charge_budget_noSendFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (E : YieldQueueRelA (st := st) Z m κ s σ) (I : CurInvA σ) (Idle : ActIdleA σ)
     (P : EntryBudgetPlaceA st m κ s σ) (a : A) {Clock : A → MachineState → Prop}
-    (clk : Clock a σ.machineState) (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
+    (clk : Clock a σ.machineState) (T : EntryValidFromA (st := st) Z m κ Clock s σ)
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (used : U64) (can : Bool) (hns : can = true → NoTimeoutA used.bv σ) :

@@ -104,7 +104,7 @@ theorem ErrScopeA.sound
     have k := syscall.decode_invocation.errKA hA s a lbl len slot (capA st s slot) blk call don fp buf extra hcap hst
     rw [hd, WP.spec_ok] at k
     have e2 := Prod.mk.inj (k e rfl hne)
-    refine ⟨_, s', a', σ, hd, rfl, by rw [e2.1], ?_⟩
+    refine ⟨_, s', a', σ, hd, rfl, by rw [e2.1], ?_, fun h => hne (by injection h)⟩
     rw [e2.1, e2.2]
     exact A64RelS3.ofJ J.toJStage3A J.bodyOKA
   | irqControl hA hM _ _ _ _ _ _ _ _ _ hcap e s' a' hd hne =>
@@ -115,7 +115,7 @@ theorem ErrScopeA.sound
     rw [hd', WP.spec_ok] at k
     obtain ⟨es, har⟩ := k e rfl hne
     dsimp only at es har
-    refine ⟨_, s', a', σ, hd, rfl, by rw [es], ?_⟩
+    refine ⟨_, s', a', σ, hd, rfl, by rw [es], ?_, fun h => hne (by injection h)⟩
     rw [es]
     exact A64RelS3.ofJ (J.toJStage3A.arStateA har) J.bodyOKA
 

@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 sysfront): **Send, NBSend and Call at the kernel-entry top** (the instance of `P3/Stage3SysFrontA`).
 
-* `SendScopeA`: the four scope premises of `JSyscallA.sendBodyScopeA` ([J] `hFault`, `hArm`, `hErr`, `hPre`), bundled.
+* `SendScopeA`: the four scope premises of `JSyscallA.sendBodyScopeA` ([J] `hFault`, `hArm`, `hErr`, and `HEnv`: the premises of `hPre`), bundled.
 * `preemptionPath_agreeA`: `fl4PreemptionPath (maybeHandleInterrupt true) = fl4PreemptionPathIrq` from the five existing
   [P] agreements (`fl4MaxReleaseTime`, `fl4MinBudget`, `maxTicksToUs`, `Fl4TicksToUsLegacyAgree`, the GICv2 `v2`):
   no opaque `hpend`.
@@ -14,6 +14,7 @@ scope, `hCharge` as `SysChargeA`), and the [P] agreements above. New module.
 import Fl4ProofsA64.P3.Stage3SysFrontA
 import Fl4ProofsA64.P3.Stage3SysTopA
 import Fl4ProofsA64.P3.Stage3ScopeA
+import Fl4ProofsA64.P3.Stage3HPreA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -28,8 +29,8 @@ local notation "wa" => core.num.U64.wrapping_add
 structure SendScopeA {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
     (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (n : Nat)
-    (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (hPl : ArchPlat ar) (rep : Bool)
-    (pending : SMonad Unit Unit) (call : Fl4SpecA64.Syscall) : Prop where
+    (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (Clock : A → Fl4SpecA64.MachineState → Prop)
+    (hPl : ArchPlat ar) (rep : Bool) (pending : SMonad Unit Unit) (call : Fl4SpecA64.Syscall) : Prop where
   hFault : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
         (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
@@ -51,7 +52,7 @@ structure SendScopeA {S : Type} (st : machine.Store S) [L : LawfulStore st] {A :
       ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
       syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
         calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
-      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m hPl.ipa info.label
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
         (msgLenA info buf) r1.slot blocking calling donate false buf e Out
   hErr : ∀ calling blocking donate,
       DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
@@ -72,14 +73,7 @@ structure SendScopeA {S : Type} (st : machine.Store S) [L : LawfulStore st] {A :
       ⦃ r => r.1 = .Ok () ∧ ∃ τ,
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl (L.mem s (regWA (L.curW s) layout.reg.CAP)).bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄
-  hPre : ∀ calling blocking donate s' a' τ,
-      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
-        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
-        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
-      syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-        ok (.Err error.Exc.Preempted, s', a') → A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ PreExitA τ →
-      syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
-        r.1 = false ∧ StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m) (fl4PreemptionPath pending) τ r.2 ⦄
+  HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending
 
 /-- The preemption paths of FL4 and of the spec's entry agree under the platform agreements. -/
 theorem preemptionPath_agreeA (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET)
@@ -91,6 +85,7 @@ theorem preemptionPath_agreeA (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (h
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 variable {AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {s : S} {a : A} {σ : State Unit} {m : McState} {Clock : A → MachineState → Prop}
@@ -108,7 +103,7 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       SendScopeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-        fl4A64Platform.numNodes sb ab τ m hPl rep (maybeHandleInterrupt true) call) :
+        fl4A64Platform.numNodes sb ab τ m Clock hPl rep (maybeHandleInterrupt true) call) :
     kBodyA st ar s a (.syscall number rep call) ⦃ r =>
       StepPostA (fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m)
         (kOpA (.syscall number rep call)) σ r ⦄ := by
@@ -117,7 +112,7 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
   intro Q Rl sb ab τ _ _ _ _ Jr Cn
   have Sc := hScope Q Rl sb ab τ Jr Cn
   have h := Jr.sendBodyScopeA (hCnt := Cn) hA hM hPl (A64FrameMasks.of_plain sb) hIP rep
-    (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr Sc.hPre
+    (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr Sc.HEnv
   have e : fl4SettleDispatch (maybeHandleInterrupt true)
       (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call) =
       NonDetE.catch (fl4HandleSyscall (Z := Unit) rep call) (fun _ => fl4PreemptionPathIrq) := by
@@ -145,7 +140,7 @@ theorem kernelEntrySend_recGA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       SendScopeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-        fl4A64Platform.numNodes sb ab τ m hPl rep (maybeHandleInterrupt true) call)
+        fl4A64Platform.numNodes sb ab τ m Clock hPl rep (maybeHandleInterrupt true) call)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view)
