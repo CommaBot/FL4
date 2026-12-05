@@ -8,7 +8,8 @@ Endpoint send / call (the `*DispA` wrappers of `P3/Stage3IpcBodyA`): non-blockin
 receiver, to a waiting receiver (plain or call without grant; donating call; non-donating call); Reply (detached, live,
 to a faulted caller).
 
-Pending lift: Notification send to a bound thread running a VCPU, the `Err` returns.
+Notification send to a bound thread running a VCPU (`JSyscallA.signalRunningVmA`).
+Pending lift: the `Err` returns.
 A new arm is a constructor of `IpcScopeA` and a case of `IpcScopeA.sound`.
 
 Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hc`, `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`
@@ -17,6 +18,7 @@ New module.
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3SignalIdleA
+import Fl4ProofsA64.P3.Stage3SignalVmA
 import Fl4ProofsA64.P3.Stage3SigBoundRecA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3IpcBodyA
@@ -75,6 +77,22 @@ inductive IpcScopeA (Z : XSetsA) (OS N E Rp : Set U64) (ar : machine.Arch A) (s 
       (hp : p ∈ N) (hk : σ.kheap (specPtr p) = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
       (hb : x.ntfnBoundTcb = some t) (hkt : σ.kheap t = some (.tcb xt))
       (hs : xt.tcbState = .blockedOnReceive e' ro d) :
+      IpcScopeA Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1)
+  | signalRunningVm
+      {p badge slot lbl len buf : U64} {recv blk call don fp : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {x : Notification} {t : ObjRef} {xt : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Notification p badge true recv)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hp : p ∈ N) (hk : σ.kheap (specPtr p) = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
+      (hb : x.ntfnBoundTcb = some t) (hkt : σ.kheap t = some (.tcb xt))
+      (hs : xt.tcbState = .ext .runningVM) :
       IpcScopeA Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
@@ -281,6 +299,13 @@ theorem IpcScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     subst e1
     have B := Sched.BodyEndA.ofSignalA J hkc hspec hI hD hid hQ J2.sr.inv J2.sinv.zc
     exact ⟨_, _, _, σ2, hdec, ⟨xc, _, hkc, rfl, hsp, hspec⟩, curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1, (by intro e; cases e)⟩
+  | signalRunningVm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk hidle hb hkt hs =>
+    have hc : m.curCore < fl4A64Platform.numNodes := by
+      rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
+      J.signalRunningVmA hA hM hPl hfm hc hmb hmax htu hCs h1 hslot hcov hcap hext hSC hp hk hidle hb hkt hs
+    exact ⟨_, _, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, by rw [hspec]; exact Set.mem_singleton _⟩,
+      curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B, (by intro e; cases e)⟩
   | cancelBadged hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, ⟨B, hcur⟩, Q, Rl, J2⟩ :=
       J.cancelBadgedA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hl2 hi hd hres hdc hdOS

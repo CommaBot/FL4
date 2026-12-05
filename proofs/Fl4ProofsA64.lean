@@ -2332,6 +2332,10 @@ import Fl4ProofsA64.P3.Stage3T3ArmsVcpuRunA
 import Fl4ProofsA64.P3.Stage3VcpuExitA
 import Fl4ProofsA64.P3.Stage3VcpuExitWireA
 import Fl4ProofsA64.P3.Stage3SignalVmA
+import Fl4ProofsA64.P3.Stage3TcbDebugLabelsA
+import Fl4ProofsA64.P3.Stage3TcbTimerRecA
+import Fl4ProofsA64.P3.Stage3TcbTimerA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbTimerA
 import Fl4ProofsA64.P3.Stage3SigVmArmA
 import Fl4ProofsA64.P3.Stage3YieldBodyA
 import Fl4ProofsA64.P3.Stage3RecvScopeA
