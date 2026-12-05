@@ -39,7 +39,7 @@ variable {m : Fl4SpecA64.McState}
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-  {n : Nat} {Clock : A → Fl4SpecA64.MachineState → Prop}
+  {n : Nat} {Clock : A → Fl4SpecA64.MachineState → Prop} {Ag : Set U64}
 
 /-- **`DelHypsA` at a syscall entry's own state** (no body facts). -/
 theorem JSyscallA.delHypsBaseA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -47,18 +47,18 @@ theorem JSyscallA.delHypsBaseA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (P : DelPlatA st ar AR Clock) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) :
     DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s)
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s)
       (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
   have hY : PtHA H Z.Y := by
     intro y hy
     obtain ⟨q', z, hq', h1, h2⟩ := J.setsInH.roots y (Or.inr hy)
     obtain ⟨g1, g2, -, -⟩ := root_pageA J.sys.ent.heap hq' h1 h2 (Or.inl rfl)
     exact ⟨q', z, hq', g1, g2⟩
-  exact delHypsA_topA hPl P s (DelFootA.of_entA J.toJEntA) J.toJStage3A.offAsE
+  exact delHypsA_topGA hPl P s (DelFootA.of_entA J.toJEntA) J.toJStage3A.offAsE
     (fun y hy j hj => ptHA_not_asW J.sys.ent.heap J.ko J.sys.ent.ksw hY hy hj) hCs
-    (DelS4A.ofHookA (Vcpu.vcpuHookA s P hCs))
+    (Vcpu.vcpuHookA s P hCs) (DelS4A.ofHookA (Vcpu.vcpuHookA s P hCs))
 
 /-! ## The body facts -/
 
@@ -78,20 +78,20 @@ theorem DelPrA.notRunVm {m : Fl4SpecA64.McState} {n : Nat} {σ : Fl4SpecA64.Stat
   rcases hc with h | h | h | h <;> cases h
 
 theorem delW_prA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
-    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) :
+    (h : DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) :
     DelPrA m n σ ∧ DelPpTimeA Clock a σ := by
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, sv⟩, T⟩ := h
   exact ⟨⟨J.sinv, J.sact, sv⟩, T⟩
 
 theorem delWx_prA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA}
-    (h : DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0 s a σ G) : DelPrA m n σ := by
+    (h : DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0 s a σ G) : DelPrA m n σ := by
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, sv⟩, -⟩ := h
   exact ⟨J.sinv, J.sact, sv⟩
 
 /-- The endpoint finaliser's side condition, from the loop's record. -/
 theorem delW_epPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
     {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
-    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    (h : DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
     EpPrA σ (capA st s (cslotAddrA sl)) := by
   refine ⟨(delW_prA h).1.curSc, fun r b rs hc => ?_⟩
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
@@ -108,7 +108,7 @@ theorem delW_epPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : Md
 /-- The notification finaliser's side condition, from the loop's record. -/
 theorem delW_ntfnPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
     {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
-    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    (h : DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
     NtfnPrA σ (capA st s (cslotAddrA sl)) := by
   refine ⟨(delW_prA h).1.curSc, fun r b rs hc => ?_⟩
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
@@ -125,7 +125,7 @@ theorem delW_ntfnPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : 
 /-- The IRQ handler hook's side condition, from the loop's record. -/
 theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
     {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
-    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    (h : DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
     IrqPrA σ (capA st s (cslotAddrA sl)) := by
   refine ⟨(delW_prA h).1.curSc, fun irq hirq => ?_⟩
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
@@ -139,7 +139,7 @@ theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : M
 /-- The SchedContext finaliser's side condition, from the loop's record: the cap names no idle SC. -/
 theorem delW_scPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
     {sl : Fl4SpecA64.CslotPtr} (D : DStateA st Z.th OS s σ G)
-    (h : DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
+    (h : DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0 s a σ G) (hsl : AbsSlotA Z.th sl) :
     ScPrA σ (capA st s (cslotAddrA sl)) := by
   refine ⟨(delW_prA h).1.curSc, fun p b hc => ?_⟩
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := h
@@ -161,11 +161,11 @@ theorem JSyscallA.delHypsTopA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.S
     (P : DelPlatA st ar AR Clock) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     :
     DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
-      (DelWBodyA (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
-      (DelWBodyA (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s) σ.curThread m)
-      (DelWBodyPA (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
+      (DelWBodyA (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
+      (DelWBodyA (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s) σ.curThread m)
+      (DelWBodyPA (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
       (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
-  have H0 := J.delHypsBaseA hPl P hCs
+  have H0 := J.delHypsBaseA (Ag := Ag) hPl P hCs
   have step : ∀ {σ0 σ1 : Fl4SpecA64.State Unit}, DelBodyInvA σ.curThread m σ0 ∧ DelOwnA σ0 → DelStepCA σ0 σ1 →
       DelBodyInvA σ.curThread m σ1 ∧ DelOwnA σ1 := fun h k => ⟨BodyOKA.stepA h.1 k, h.2.stepA k⟩
   have sk : ∀ {σ0 σ1 : Fl4SpecA64.State Unit}, CurScA σ0 → DSkA σ0 σ1 → DelStepCA σ0 σ1 :=
