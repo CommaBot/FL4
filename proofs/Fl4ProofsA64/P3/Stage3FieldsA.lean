@@ -174,7 +174,7 @@ structure DevUtOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S)
 
 variable {s s' : S} {OS : Set U64}
 
-theorem Fl4ProofsA64.P1.W7.R.ST.OSKeep.revA {s s' : S} (k : OSKeep st OS s s') {y : U64} (hy : y ∈ OS) :
+theorem _root_.Fl4ProofsA64.P1.W7.R.ST.OSKeep.revA {s s' : S} (k : OSKeep st OS s s') {y : U64} (hy : y ∈ OS) :
     Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
   unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(k y hy).2.2.2]
 
