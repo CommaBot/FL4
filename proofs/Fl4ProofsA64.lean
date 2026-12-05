@@ -2179,6 +2179,7 @@ import Fl4ProofsA64.P3.VcpuDelHookA
 import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelAsmTopA
 import Fl4ProofsA64.P3.Stage3TcbDelStepA
+import Fl4ProofsA64.P3.Stage3TcbChainIfaceA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
@@ -2196,6 +2197,14 @@ import Fl4ProofsA64.P3.Stage3TcbPrioAnyA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3InsP1A
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
+import Fl4ProofsA64.P3.Stage3TcbInstallA
+import Fl4ProofsA64.P3.Stage3LiftTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
+import Fl4ProofsA64.P3.Stage3TcbSchedFrameA
+import Fl4ProofsA64.P3.Stage3TcbPrioCurA
+import Fl4ProofsA64.P3.Stage3TcbSchedCurA
+import Fl4ProofsA64.P3.Stage3TcbSchedMidA
+import Fl4ProofsA64.P3.Stage3TcbSchedScA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
@@ -2335,6 +2344,12 @@ import Fl4ProofsA64.P3.A64Wit2BudgetA
 import Fl4ProofsA64.P3.A64Wit2EntryA
 import Fl4ProofsA64.P3.A64Wit2TierA
 import Fl4ProofsA64.P3.A64Wit2TopA
+import Fl4ProofsA64.P3.A64Wit3ClockA
+import Fl4ProofsA64.P3.A64Wit3ExitA
+import Fl4ProofsA64.P3.A64Wit3RunA
+import Fl4ProofsA64.P3.A64Wit3TopA
+import Fl4ProofsA64.P3.A64WitRcA
+import Fl4ProofsA64.P3.A64WitRcCombA
 import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.A64ArchSwA
 import Fl4ProofsA64.P3.A64ArchSwB
@@ -2344,3 +2359,6 @@ import Fl4ProofsA64.P3.A64ArchSwE
 import Fl4ProofsA64.P3.A64ArchSwF
 import Fl4ProofsA64.P3.A64ArchSwG
 import Fl4ProofsA64.P3.A64ArchSwH
+import Fl4ProofsA64.P3.Stage3KEntryIrqBodyA
+import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
+import Fl4ProofsA64.P3.A64WitIrqA

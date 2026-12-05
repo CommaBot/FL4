@@ -250,11 +250,11 @@ from four memory-model and IPI premises. `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`). AArch64 P3 Stage 3 proves the syscall
 kernel-entry top (`kernelEntry_recGA`), the receive family and combined
-syscalls, the preempted exit and the VM-exit entries `runExit` / `runVppi`;
+syscalls, the preempted exit, the interrupt entry (`kernelEntryIrq_recGA`) and the VM-exit entries `runExit` / `runVppi`;
 the guest-resume `finish` and the other guest entries are declared Stage-4
 limits, `ArchSwFA` is single-core (the SMP stage restates it per core), and
-the premises of the Send top are shown jointly satisfiable (`wit_send_nonvacuous`,
-under the witness-world hypothesis `OpaqueWA`) (DESIGN.md §9). P3 also covers the x86_64 VCPU/EPT
+the premises of the Send and interrupt tops are shown jointly satisfiable (`wit_send_nonvacuous`,
+`wit_irq_nonvacuous`, under the witness-world hypotheses `OpaqueWA` and the IRQ-oracle fact of each) (DESIGN.md §9). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
 syscalls through the dispatcher, the VCPU report and detach, the IO-port
 cap's owner, revoke and delete, capability delete of every cap
