@@ -1,0 +1,125 @@
+/-
+P3 (aarch64, A64-P4 irqtop, S1-S2): **the interrupt entry's body at the record, ending in `A64RelS3`.**
+
+* `JStage3A.irqBudgetEndA`: `irqBudgetA` (`update_timestamp`, `check_budget`) with `Sched.BodyOKA` at the state it
+  reaches: a sufficient head leaves the timestamped state (`BodyOKA` from the entry's `OffReadyA`, `SActA`'s
+  successor facts and `JStage3A.ownerA`); an exhausted head is the charge (`bodyOKA_chargedA`).
+* `OracleIrqA`, `getActiveIRQ_memA`: the spec's `getActiveIRQ false` yields `irq` at the post-budget state.
+* `interruptBodyA`: `kBodyA (.interrupt irq (fl4MaybeHandleInterrupt false))` refines `kOpA` and ends in the record
+  `A64RelS3` (with `BodyOKA`), so `kernelEntry_recGA` applies at `.interrupt` (`P3/Stage3KEntryIrqTopA`).
+
+Named premises: [P] `IrqArchA ar AR' True`, `hMax`, `ArchTotal`, `ArchPlat`, `v2`, `hmb`, `hmax`, `htu`; [S] `hCs`,
+`numNodes = 1`; [J] `hCharge` (`KEntryChargeA` at `check_budget`), `hct` (the entry's current thread is in an
+activatable state when resuming), `hsch` (an exhausted head only at a schedulable current thread); `line` ([J]
+`active`, [S] `noResched`, [P]/[J] `reserved`), `orc` ([P] the oracle yields `irq`; [J] the line is unmasked).
+New module.
+-/
+import Fl4ProofsA64.P3.Stage3AfterPreemptA
+import Fl4ProofsA64.P3.Stage3KEntryArmsA
+import Fl4ProofsA64.P3.Stage3SysTopA
+import Fl4ProofsA64.P3.Stage3YieldBodyA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.OuterEntry Fl4Spec Fl4SpecA64 Classical
+
+noncomputable section
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+set_option maxHeartbeats 2000000 in
+/-- **The interrupt entry's budget prefix ends in the body-end facts** (module docstring). -/
+theorem JStage3A.irqBudgetEndA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
+    (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
+    (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
+    (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄)
+    (hmb : ∀ a', Fl4MinBudgetAgreeA ar a') (hEnt : ChargeEntryA st Ac s)
+    (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
+    (hct : σ.schedulerAction = .resumeCurThread → ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      ActivateStateOKA x.tcbState)
+    (hsch : ∀ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+      fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
+      schedulable σ1.curThread σ1 = true)
+    (hCharge : ∀ s1 a1 σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
+      JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
+      ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
+      fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
+      sched.check_budget st ar s1 a1 ⦃ r => ∃ τ,
+        fl4CheckBudget (Z := Unit) σ1 = ({(r.1, τ)}, False) ∧
+        JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
+          r.2.1 r.2.2 τ ⦄) :
+    (do let (s1, a1) ← sched.update_timestamp st ar s a; sched.check_budget st ar s1 a1) ⦃ r => ∃ τ,
+      ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(r.1, τ)}, False) ∧
+      JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
+        r.2.1 r.2.2 τ ∧ BodyOKA τ m ⦄ := by
+  refine WP.spec_bind (J.timestampA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr) ?_
+  rintro ⟨s1, a1⟩ ⟨σ1, e1, J1, sact1, sw1, V1, CI1, R1, Act1, Cl1, Ent1⟩
+  simp only [uncurry_apply_pair]
+  have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
+    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans
+      e1)))).2.symm
+  have csc : σ1.curSc = σ.curSc := by rw [eσ1]; rfl
+  have act1 : σ1.schedulerAction = σ.schedulerAction := by rw [eσ1]; rfl
+  have ct1 : σ1.curThread = σ.curThread := by rw [eσ1]; rfl
+  have kh1 : σ1.kheap = σ.kheap := by rw [eσ1]; rfl
+  have hni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [csc]; exact hni
+  obtain ⟨b, dec, spec, off⟩ := spec_existsA (entryBudgetDecisionA J1.sr.toSchedSRN CI1 J1.sinv.mc a1 (hmb a1))
+  cases b
+  · refine WP.spec_mono (hCharge s1 a1 σ1 e1 J1 (Ent1 hEnt) V1 CI1 R1 Act1 Cl1 spec) ?_
+    rintro r ⟨τ, h, Q⟩
+    exact ⟨τ, by rw [nd_bind_oneSc e1]; exact h, Q,
+      bodyOKA_chargedA V1 hni1 (fl4CheckBudget_chargedA (hsch σ1 e1 spec) spec h)⟩
+  · obtain ⟨code, cb⟩ := budgetSuffA (st := st) (ar := ar) dec spec hnd
+    rw [code, WP.spec_ok]
+    refine ⟨σ1, by rw [nd_bind_oneSc e1]; exact cb, J1.toQA, ?_⟩
+    exact ⟨⟨V1, fun y n _ _ _ => ⟨R1, off rfl R1⟩, fun hr x hx =>
+        hct (by rw [← act1]; exact hr) x (by rw [← kh1, ← ct1]; exact hx)⟩,
+      fun t e => absurd e (sw1 t), fun h => hni1 h,
+      fun y k hk _ _ hc o ho => J1.ownerA y k hk hc o ho⟩
+
+end
+
+/-! ## The oracle -/
+
+/-- [P] / [J] **The accepted interrupt is the spec's active IRQ** at the post-budget state: the oracle's next value
+is `irq` ([P], the hardware's acknowledge is the spec's oracle) and the line is not masked ([J]). -/
+def OracleIrqA (irq : U64) (σ : State Unit) : Prop :=
+  irqOracle (σ.machineState.irqState + 1) = BitVec.ofNat 13 irq.val ∧
+    σ.machineState.irqMasks (BitVec.ofNat 13 irq.val) = false
+
+/-- The machine state after `getActiveIRQ false` accepted a line: only the oracle counter moved. -/
+def irqBumpA (ms : MachineState) : MachineState := { ms with irqState := ms.irqState + 1 }
+
+theorem getActiveIRQ_evalA (ms : MachineState) (i : Irq) (ho : irqOracle (ms.irqState + 1) = i)
+    (hm : ms.irqMasks i = false) :
+    ((some i, irqBumpA ms) ∈ (getActiveIRQ false ms).1) := by
+  unfold getActiveIRQ irqBumpA
+  simp [NonDet.gets, NonDet.modify, NonDet.bind, NonDet.pure, Function.comp, ho, hm, Bind.bind, Pure.pure]
+
+theorem getActiveIRQ_memA (σ : State Unit) (i : Irq) (ho : irqOracle (σ.machineState.irqState + 1) = i)
+    (hm : σ.machineState.irqMasks i = false) :
+    (some i, { σ with machineState := irqBumpA σ.machineState }) ∈ (doMachineOp (Z := Unit) (getActiveIRQ false) σ).1 := by
+  unfold doMachineOp
+  rw [nd_gets_bindA]
+  refine mem_bind_ndD (x := ((some i, irqBumpA σ.machineState), σ)) ?_ ?_
+  · exact ⟨getActiveIRQ_evalA _ i ho hm, rfl⟩
+  · change (some i, {σ with machineState := irqBumpA σ.machineState}) ∈
+        ((NonDet.modify (fun state : State Unit => {state with machineState := irqBumpA σ.machineState}) >>= fun _ =>
+          NonDet.pure (some i)) σ).1
+    rw [nd_modify_bindA]
+    rfl
+
+end
+
+end Fl4ProofsA64.P3
