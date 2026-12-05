@@ -5,11 +5,11 @@ P3 (aarch64, A64-P3 non-vacuity witness 2, line archsw, part 6): **`set_stage2_r
   high-window words of the log and sets the Stage-2 word to the spec's `vmS2RootA` of `u`;
 * `vmTail_run`, `tail_view`: the tail of `set_vm_root` (`TS_RUNNING_VM`: `RUN_VCPU` word, the VCPU's guest-TCB word, then
   `set_stage2_root` of the guest) writes the spec's `tailWritesA`;
-* [J] `RunLinkA` (record gap, reported): a running thread's nonzero `RUN_VCPU` word is a record VCPU and that VCPU's nonzero
+* [J] `RunLinkA` (`P3/ScArchSwA`, record edit F4; an antecedent of `ArchSwFA.execThread`): a running thread's nonzero `RUN_VCPU` word is a record VCPU and that VCPU's nonzero
   TCB word is a record thread. `JAtZAX` does not say it (`VcpuCoreA.obj` / `tcb` give the words' meaning only for members of
   `Z.V` / `Z.T`), but FL4 reads the guest's VTABLE slot from raw memory, so without it the spec and FL4 can disagree.
 
-Named premises: [J] `RunLinkA`. New module.
+Named premises: [J] `RunLinkA` (an `ArchSwFA.execThread` antecedent, from the record's `vcRun`). New module.
 -/
 import Fl4ProofsA64.P3.A64ArchSwE
 open Aeneas Aeneas.Std Result
@@ -100,11 +100,6 @@ theorem s2root_view (J : JAtZAX (L := L) AR Z s a σ m) {u : U64} (hu : u ∈ Z.
     rw [s2Arm_nonEpt s a1 _ hne]
     exact ⟨{ a1 with s2 := (0#u64, 0#u64) }, rfl, rfl, rfl,
       by rw [nonEpt_s2Root hrel.2 hne σ _ hvt]; simp [decS2]⟩
-
-/-- [J] **The run links** (module docstring). -/
-def RunLinkA (Z : XSetsA) (s : S) (t : U64) : Prop :=
-  L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (runVcpuA t) ∈ Z.V ∧
-    (L.mem s (L.mem s (runVcpuA t)) ≠ 0#u64 → L.mem s (L.mem s (runVcpuA t)) ∈ Z.T)
 
 /-- The tail of `set_vm_root` of a running thread. -/
 theorem vmTail_run (s : S) (a1 : WA) (t : U64) (hrun : L.mem s (stA t) = 8#u64) :

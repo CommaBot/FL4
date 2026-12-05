@@ -68,9 +68,12 @@ arch state, and `returnStep := False` (the model never reports a return, so `ret
 def witArchSw
     (hIdle : ∀ (s : S) (a : WA) (c : Nat) (σ : State Unit) (Z : XSetsA) (m : McState) (AR : WA → HwRootA → Prop),
       JAtZAX (L := L) AR Z s a σ m → (L.cpu s).val = c → IdleVtA σ →
+      specPtr (L.mem s (krA (L := L) s)) = σ.archState.armUsGlobalVspace → (L.cpu s).val = 0 →
       vspace.set_kernel_vm_root st AR1 s a ⦃ r => r.1 = s ∧ witRootWrites a r.2 c (kernelRootWritesA σ) ⦄)
     (hThread : ∀ (s : S) (a : WA) (c : Nat) (σ : State Unit) (t : U64) (Z : XSetsA) (m : McState)
       (AR : WA → HwRootA → Prop), JAtZAX (L := L) AR Z s a σ m → (L.cpu s).val = c → t ∈ Z.T → VsRootOKA σ →
+      (∀ y ∈ Z.Y, y ≠ 0#u64) → specPtr (L.mem s (krA (L := L) s)) = σ.archState.armUsGlobalVspace →
+      RunLinkA (L := L) Z s t → (L.cpu s).val = 0 →
       vspace.set_vm_root st AR1 s a t ⦃ r => r.1 = s ∧ witRootWrites a r.2 c (threadRootWritesA σ (specPtr t)) ⦄) :
     ArchSwFA st AR1 where
   roots := witRoots
