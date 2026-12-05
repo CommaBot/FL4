@@ -3,7 +3,7 @@ P3 (aarch64, A64-P3 Lift 1b): **`IRQSetIRQHandler` at record level**.
 
 FL4's arm is the caller's Restart, `deleting_irq_handler` (`irq_slot`, `delete_one`: `Stage3LiftIrqClearA`'s deletion at the
 restarted state), then `cdt::insert` of the Notification cap read at the decode site from `extra[0]`, into the IRQ's node
-slot. The record returns to `JStage3A` after the deletion (`DelXA6.toStage3A`; `SysL` / `SymL` there come from
+slot. The record returns to `JStage3A` after the deletion (`DelXA6G.toStage3A`; `SysL` / `SymL` there come from
 `decodeFinA` on the Clear label, whose program is the prefix of Set's), then crosses the insertion by
 `JStage3A.capInsertA` (`Stage3ArmCnCopyA`, the Copy arm's body without its Restart), with the final-state `SysL` / `SymL` /
 J7 from `decodeFinA` on the Set label.

@@ -235,14 +235,14 @@ theorem finHookScSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .schedContext ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .schedContext → CapEqA c ac →
       ∃ p b, c = .SchedContext p b ∧ ac = absCapA c := by
     intro c ac hk hac
     cases c <;> simp [finKindA] at hk
     exact ⟨_, _, rfl, hac.symm⟩
-  have H0 := finHookScA (st := st) (ar := ar) (AR := AR) (Z := Z) (H := H) (OS := OS) (U := U) (Pp := Pp)
+  have H0 := finHookScA (st := st) (Ag := Ag) (ar := ar) (AR := AR) (Z := Z) (H := H) (OS := OS) (U := U) (Pp := Pp)
     (Tb := Tb) (Lv := Lv) (ia := ia) (ie := ie) (N := N) (E := E) (Rp := Rp) (κ := κ) (n := n) (m := m) (ipa := ipa)
     s0 Rv hA hCs hmax htu h1
   refine FinHookKA.topA (FinHookKA.timeA H0 ?_ Da.clockFr ?_) ?_

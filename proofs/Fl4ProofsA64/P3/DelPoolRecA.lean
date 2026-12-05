@@ -80,7 +80,7 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
   obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delTab_zeroKeepHwA Jt J.j7 D hPA hZT hi hYAs jx
     (VsSpecA.of_dropVmA hvm) (ClrViewA.of_kheapA hvm.kheap) (fun _ _ _ _ _ => trivial)
   exact ⟨σ', hw', hmem, D', fun y hy => osk.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
-    J7f, fun sub h => Std6A.vsZeroA J h sub (fun _ _ _ _ => vsW_asidA hi) (VsSpecA.of_dropVmA hvm)
+    J7f, fun {_} sub h => Std6GA.vsZeroA J h sub (fun _ _ _ _ => vsW_asidA hi) (VsSpecA.of_dropVmA hvm)
       (fun _ _ _ h' => (ClrViewA.of_kheapA hvm.kheap).data h'), ⟨i, hi, hbi, rfl, hvm.asidTable⟩⟩
 
 end

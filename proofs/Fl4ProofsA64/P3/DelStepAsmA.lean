@@ -107,19 +107,19 @@ def SlotKeepPA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb
     SpecSlotA σ σ' →
     (∀ y ∈ OS, capA st s' y = .Null ∨ (∃ p t c, capA st s' y = .Zombie p t c) ∨
       ∃ z ∈ OS, capA st s' y = capA st s z) →
-    DelInvA st Z.th s' → Φ Bf s' σ'
+    DelInvA st Z.th s' → σ'.machineState = σ.machineState → Φ Bf s' σ'
 
 /-- `Std6A` is kept by the loop's slot-word steps. -/
-theorem slotKeep_std6A : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (Std6A st Z H OS) :=
-  fun J h w HS caps zwf =>
-    have h' := Std6A.slotStepA J (h.ghostA _ _ _ _) w HS caps zwf
+theorem slotKeep_std6A : SlotKeepPA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (Std6GA st Ag Z H OS) :=
+  fun J h w HS caps zwf ms =>
+    have h' := Std6GA.slotStepA J (h.ghostA _ _ _ _) w HS caps zwf (by rw [ms])
     ⟨h'.utWin, h'.devWin, h'.vcBack, h'.runBack, h'.vcSnap, h'.vcOS, h'.userFr, h'.bfSpec, h'.vcSym1, h'.vcSym2, h'.heapWin,
-      h'.coresAll, h'.zwf, h'.frOff⟩
+      h'.coresAll, h'.zwf, h'.frOff, h'.frAg⟩
 
 set_option maxHeartbeats 1000000 in
 /-- `Std6A` is kept when tracked buffers are dropped. -/
 theorem std6A_monoA : ∀ (Bf Bf' : Set (U64 × Fl4SpecA64.Word)) (s : S) (σ : State Unit), Bf' ⊆ Bf →
-    Std6A st Z H OS Bf s σ → Std6A st Z H OS Bf' s σ :=
+    Std6GA st Ag Z H OS Bf s σ → Std6GA st Ag Z H OS Bf' s σ :=
   fun _ _ _ _ sub h => { h with bfSpec := fun bp hbp => h.bfSpec bp (sub hbp) }
 
 /-- **A zombie swapped into its first slot keeps the loop invariant** (with `Φ`). -/
@@ -252,7 +252,7 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
   have X' : Φ Bf s' σ' := hΦ J X w HS (fun y hy => Or.inr (Or.inr (by
       rw [hcap y hy]
       split_ifs
-      exacts [⟨p, hp, rfl⟩, ⟨_, hx, rfl⟩, ⟨y, hy, rfl⟩]))) D'.zw
+      exacts [⟨p, hp, rfl⟩, ⟨_, hx, rfl⟩, ⟨y, hy, rfl⟩]))) D'.zw hms
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, J', X'⟩, j5'.1.1.parentAdj,
     zombieNoVcpu_keepA hZT J.zombieTcb twH (fun u hu q j e => by
       rw [hcap u hu] at e
@@ -287,7 +287,7 @@ set_option maxHeartbeats 1000000 in
 /-- **A zombie swapped into its first slot keeps the loop invariant.** -/
 theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     SwapHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)))) :=
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa)))) :=
   swapHyp_delPA slotKeep_std6A F
 
 /-- **A zombie written over the slot keeps the loop invariant** (with `Φ`). -/
@@ -492,7 +492,7 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
   have X' : Φ Bf s' σ' := hΦ J X w HS (fun y hy => by
     by_cases e : y = cslotAddrA sl
     · exact Or.inr (Or.inl ⟨p, zt, k, by rw [e]; exact hc⟩)
-    · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw
+    · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw hms
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, J', X'⟩, j5'.1.1.parentAdj, zv,
     bufHold_zombieA hBH hxB hcap,
     ctOff_zombieA hCT w.1 D.place hx hc zok cv same hnz ptr hcap, by
@@ -510,7 +510,7 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
 /-- **A zombie written over the slot keeps the loop invariant.** -/
 theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     ZombieHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelRzA st) :=
   zombieHyp_delPA slotKeep_std6A F
 
@@ -775,7 +775,7 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
   have X' : Φ Bf s' σ' := hΦ J X w HS (fun y hy => by
     by_cases e : y = cslotAddrA sl
     · exact Or.inl (by rw [e]; exact h0)
-    · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw
+    · exact Or.inr (Or.inr ⟨y, hy, hcap y hy e⟩)) D'.zw hms
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, _, stack, { J' with j7 := j7' }, hmono _ _ _ _ sub' X'⟩, j5'.1.1.parentAdj,
     zombieNoVcpu_keepA hZT J.zombieTcb twH src, bufHold_emptyA hBH h0 hcap, ctOff_emptyA hCT w.1 h0 hcap,
     hFx.stepA st fun y hy => by
@@ -787,8 +787,8 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
 theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     EmptyHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) :=
   emptyHyp_delPA slotKeep_std6A std6A_monoA F
 

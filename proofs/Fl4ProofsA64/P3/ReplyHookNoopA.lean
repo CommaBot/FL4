@@ -31,7 +31,7 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
     {s : S} {a : A} {σ : State Unit} {G : MdbGhostA} {sl : CslotPtr} {p : U64} {g : Bool}
     {ac : Fl4SpecA64.Cap} {f : Bool}
     (D : DStateA st Z.th OS s σ G)
-    (W : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
+    (W : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Reply p g)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
     (hf : f = true ↔ isFinalCap' ac σ) (hno : f = false ∨ L.mem s (Endp.rTcbA p) = 0#u64)
@@ -43,8 +43,8 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
         DStateA st Z.th OS r.2.1 σ' G' ∧ capA st r.2.1 (cslotAddrA sl) = .Reply p g ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st r.2.1 y = capA st s y ∨
           (capA st r.2.1 y = .Null ∧ ¬ IsZombieA (capA st s y))) ∧
-        WFA (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
-          (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+        WFA (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))))
+          (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
           r.1.1 (cslotAddrA sl) r.2.1 r.2.2 σ' G' ∧
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by

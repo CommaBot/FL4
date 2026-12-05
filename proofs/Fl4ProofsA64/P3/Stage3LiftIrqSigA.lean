@@ -5,7 +5,7 @@ the signal twin of the cleanup's `set_irq_state(IRQ_INACTIVE)` (`P3/DelIrqPostA`
 `set_irq_state` is `ks_set` of `IRQ_STATE[irq]` and `mask_irq irq false` (an unmask); the spec's `setIrqState .irqSignal`
 is the IRQ state at `irq` and the machine's IRQ mask. The memory side is `JStage3TA.irqWriteA` (`P3/DelIrqWriteA`), the
 loop record `DelXA6` is kept by `DelXA.stepPpPA` with `ksKeep_std6A` as in `postDelHookPA`: an issue's restarted state is
-the loop's record at the entry's ghost, so the issue arms reach `JStage3A` by `DelXA6.toStage3A`.
+the loop's record at the entry's ghost, so the issue arms reach `JStage3A` by `DelXA6G.toStage3A`.
 
 * `setIrqSignal_specA`, `irqSigPostA`: the spec step.
 * `set_irq_signalA`: the concrete write; [P] `hmask` (`mask_irq` keeps `AR`, `VcpuArchKeepsA.mask_irq`).
@@ -156,7 +156,7 @@ theorem DelXA6.irqSignalA {s : S} {a : A} {σ : State Unit} {G : MdbGhostA} {irq
     ksKeep_std6A J Y D.sub osk w.1 (fun b hb off => w.mem_eq hb (fun e => off (by
       have v := irqWordA_val hf hi
       have ksz : ksSizeA = 788736 := rfl
-      rw [e, v]; omega))) rfl
+      rw [e, v]; omega))) rfl rfl
   have D' := DelXA.stepPpPA J' X' D osk w.1 hPA hBH hCT hFx
   exact ⟨hr1, w.1, osk, D'.1, D'.2⟩
 

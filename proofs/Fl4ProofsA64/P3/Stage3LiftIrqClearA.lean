@@ -3,7 +3,7 @@ P3 (aarch64, A64-P3 Lift 1b): **`IRQClearIRQHandler` at record level**.
 
 FL4's arm is the caller's Restart and then `deleting_irq_handler` (`irq_slot`, `delete_one`), which is delete-hooks'
 `deletingIrqHandler_recA` at the restarted state (`decDel_restartA`, `JSyscallA.delRestartWA`). The record returns to
-`JStage3A` by `DelXA6.toStage3A`, with `SysL` / `SymL` at the final state from `decodeFinA`.
+`JStage3A` by `DelXA6G.toStage3A`, with `SysL` / `SymL` at the final state from `decodeFinA`.
 
 * `deletingIrqHandler_schedValidA`: `SchedValidA` across the spec's `deleting_irq_handler` (the argument of
   `finHookIrqSvA`, at the node slot itself).

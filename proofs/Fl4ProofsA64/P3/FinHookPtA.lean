@@ -8,7 +8,7 @@ A non-final or unmapped cap changes nothing on either side; a final mapped cap's
 
 Named premises: `BufOffTabA` [J] (local until the merge line's `BufOffA`), `ArchKeepsA` [P], `S2IpaE` [P],
 `P0.ArchTotal` / `ArchPlat` [P]. Decode-site hypotheses (state-independent, at the entry's block base): `OffAsE`,
-the VSpace words' alignment (`hvs`'s alignment half). New module. `Std6A` across the unmap by `Std6A.vsZeroA`.
+the VSpace words' alignment (`hvs`'s alignment half). New module. `Std6A` across the unmap by `Std6GA.vsZeroA`.
 -/
 import Fl4ProofsA64.P3.DelUnmapLeafA
 import Fl4ProofsA64.P3.DelRdXA
@@ -120,8 +120,8 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pageTable ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
-      (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
+      (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
@@ -191,7 +191,7 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     · rw [← hv]; exact hmem
     · rw [hv, fl4FinaliseCap_pt_unpackA] at hmem; exact hmem
   have done : DStateA st Z.th OS s1 σ' G ∧ (∀ y ∈ OS, capA st s1 y = capA st s y) ∧
-      DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
+      DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
         s1 a1 σ' G ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
         (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
@@ -240,8 +240,8 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
       obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delVs_zeroKeepA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J D hPA
         hZT hp' hi (hp.notAsA hT' hi) (fun h => hbf Q R hw G Ac Bf stack m s a σ J _ h p hp' i hi rfl)
         jx HS HC hdr R2
-      have X' : Std6A st Z H OS Bf (L.wr s (peAF p i) 0#u64) σ' :=
-        (Std6A.vsZeroA J (X.ghostA G Q R hw) D.sub (fun _ _ _ link => vsW_pageA link hp' hi) HS
+      have X' : Std6GA st Ag Z H OS Bf (L.wr s (peAF p i) 0#u64) σ' :=
+        (Std6GA.vsZeroA J (X.ghostA G Q R hw) D.sub (fun _ _ _ link => vsW_pageA link hp' hi) HS
           (fun p' dev pg h => HC.dataA p' dev pg h)).unghostA
       exact ⟨D', fun y hy => osk.capA hy,
         ⟨⟨(L.ksb_wr _ _ _).trans hcore.1, (L.cpu_wr _ _ _).trans hcore.2⟩, ⟨Q, R, hw, Ac, Bf, stack, J', X'⟩, hPA',

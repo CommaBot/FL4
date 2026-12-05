@@ -308,8 +308,8 @@ theorem finHookEpSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .endpoint ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .endpoint → CapEqA c ac →
       ∃ p b0 b1 b2 b3 b4, c = .Endpoint p b0 b1 b2 b3 b4 ∧ ac = absCapA c := by
     intro c ac hk hac
@@ -377,8 +377,8 @@ theorem finHookNtfnSvA (Da : DelArchA st ar AR Clock) (s0 : S)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .notification ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0) (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   have cap : ∀ (c : capability.Cap) (ac : Cap), finKindA c = some .notification → CapEqA c ac →
       ∃ p b0 b1 b2, c = .Notification p b0 b1 b2 ∧ ac = absCapA c := by
     intro c ac hk hac

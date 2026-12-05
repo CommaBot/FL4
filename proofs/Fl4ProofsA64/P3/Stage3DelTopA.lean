@@ -8,7 +8,7 @@ entry**, `JSyscallA → JStage3A` (frozen text `handoff/delh-twintop-stmt.lean`)
 * **`CnodeDelOutA`**: the outcome (twin of `InvPostDA`, ending at `JStage3A` at the entry's `McState` `m`, §91).
 * **`JSyscallA.cnodeDeleteA`**, **`JSyscallA.cnodeRevokeA`**: `cnode_{delete,revoke}_refinesWA` at `W`, and A64 P1's
   whole-decode `cnode.decode.rvDelQAt` (`DelIn` from `JStage3A.delIn`, `FinKZ` from R2) for `SysL` / `SymL` at the
-  final state; the final state's `W` record goes back to `JStage3A` by `DelXA6.toStage3A`.
+  final state; the final state's `W` record goes back to `JStage3A` by `DelXA6G.toStage3A`.
 
 Named premises: those of `cnode_{delete,revoke}_refinesWA` (`DelSiteA` [J], `hCan`, the hooks `Hk` at `W` / `Wx` /
 `W`, `hXr` the loop invariant at the restarted state; Revoke's `hPA`), [P] `ArchTotal`, `ArchPlat`. New module.
@@ -39,20 +39,34 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {ar : machine.Arch A} {Clock : A → Fl4SpecA64.MachineState → Prop}
 
 variable (st) in
-/-- **`W`** of the deletion's `DelHypsA`: the loop at `J7R2A` with the time facts. -/
-def DelWTopA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64)
+/-- **`W`** of the deletion's `DelHypsA` with the frame-word guard `Ag`: the loop at `J7R2A` with the time facts. -/
+def DelWTopGA (Ag : Set U64) (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat)
+    (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64)
     (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : DelWA S A := fun s a σ G =>
-  DelJWQA st s0 (DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G ∧
+  DelJWQA st s0 (DelXSVG st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G ∧
     DelPpTimeA Clock a σ
 
 variable (st) in
-/-- **`Wx`**: as `W` with the relaxed R2 (`J7R2tA`), the window of the emptying. -/
-def DelWxTopA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
-    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState)
+/-- **`Wx`** with the guard `Ag`. -/
+def DelWxTopGA (Ag : Set U64) (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64)
+    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState)
     (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : DelWA S A := fun s a σ G =>
-  DelJWQA st s0 (DelXSV st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s a σ G ∧
+  DelJWQA st s0 (DelXSVG st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st J7R2tA)) s a σ G ∧
     DelPpTimeA Clock a σ
+
+variable (st) in
+/-- **`W`** of the deletion's `DelHypsA`: `DelWTopGA` at `Ag = ∅`. -/
+abbrev DelWTopA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState) (ar : machine.Arch A) (ipa : U64)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : DelWA S A :=
+  DelWTopGA st ∅ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0
+
+variable (st) in
+/-- **`Wx`**: as `W` with the relaxed R2 (`J7R2tA`), the window of the emptying (`Ag = ∅`). -/
+abbrev DelWxTopA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : Fl4SpecA64.McState)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : DelWA S A :=
+  DelWxTopGA st ∅ AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0
 
 variable (st) in
 /-- **The outcome of a CNode Revoke / Delete at a syscall entry** (twin of `InvPostDA`, ending at `JStage3A`). -/

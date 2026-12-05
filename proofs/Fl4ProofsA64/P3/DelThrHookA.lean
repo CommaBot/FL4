@@ -221,6 +221,8 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {Clock : A → Fl4SpecA64.MachineState → Prop}
 
+variable {Ag : Set U64}
+
 set_option maxHeartbeats 3200000 in
 /-- **The Thread finaliser hook** (module docstring). -/
 theorem finHookThreadA {ipa : U64} (s0 : S)
@@ -278,7 +280,8 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
               x'.tcbArch.tcbVcpu = none ∧ x'.tcbExt.tcbRunVcpu = none ∧
               x'.tcbBoundNotification = x.tcbBoundNotification ∧
               x'.tcbSchedContext = x.tcbSchedContext ∧
-              x'.tcbState = x.tcbState) ⦄)
+              x'.tcbState = x.tcbState) ∧
+          FrKeepA st OS s σ res.1 σ' ⦄)
     (hComm : ∀ (τ τ1 τ2 : State Unit) (t v : ObjRef),
       (∃ xt, τ.kheap t = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) →
       (∃ xv, τ.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t) →
@@ -293,9 +296,9 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       (∃ xt, σe.kheap t = some (.tcb xt) ∧ xt.tcbArch.tcbVcpu = some v) ∧
         (∃ xv, σe.kheap v = some (.archObj (.vcpu xv)) ∧ xv.vcpuTcb = some t)) :
     FinHookKA st .thread ar Z.th OS fl4FinaliseCap
-      (fun s a σ G => (DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+      (fun s a σ G => (DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s a σ G ∧ DelPpTimeA Clock a σ) ∧ SchedValidA σ)
-      (fun s a σ G => DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+      (fun s a σ G => DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st J7R2tA)) s a σ G ∧ DelPpTimeA Clock a σ)
       (DelRdXA st ar Z H OS ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
@@ -377,15 +380,16 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
             x'.tcbBoundNotification = x.tcbBoundNotification ∧
             x'.tcbSchedContext = x.tcbSchedContext ∧
             x'.tcbState = x.tcbState) ∧
-        Std6A st { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf res.1 σ' ⦄ := WP.spec_mono hDetN (by
-      rintro res ⟨Q', R', hw', σ', m1, J1, sv, snap, v1, v2, vb, rb, uf, cl, -, -, c1, c2, c3, kb, cp, k, caps, bd, sc, sta, sp⟩
+        Std6GA st Ag { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf res.1 σ' ⦄ := WP.spec_mono hDetN (by
+      rintro res ⟨Q', R', hw', σ', m1, J1, sv, snap, v1, v2, vb, rb, uf, cl, -, -, c1, c2, c3, kb, cp, k, caps, bd, sc, sta, sp, fk⟩
       exact ⟨Q', R', hw', σ', m1, J1, sv, v1, v2, cl, c1, c2, c3, kb, cp, caps, bd, sc, sta, sp,
         { utWin := X.utWin.keepA fun u hu => k.capA hu
           devWin := X.devWin.keepA fun u hu => k.capA hu
           vcBack := vb, runBack := rb, vcSnap := snap, vcOS := X.vcOS, userFr := uf, bfSpec := X.bfSpec
           vcSym1 := v1, vcSym2 := v2, heapWin := X.heapWin, coresAll := X.coresAll
           zwf := fun y hy p zt c e => X.zwf y hy p zt c ((k.capA (D.sub y hy)).symm.trans e)
-          frOff := FrOff.ks kb (CapInv.keepO X.frOff k) }⟩)
+          frOff := FrOff.ks kb (CapInv.keepO X.frOff k)
+          frAg := FrAgA.keepP X.frAg fk }⟩)
     have hOskD : vcpu.detach st ar s a t ⦃ r => OSKeep st OS s r.1 ⦄ := WP.spec_mono hDetN (by
       rintro res ⟨_, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, k, -⟩
       exact k)
@@ -467,10 +471,11 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
     obtain ⟨σ7, hfpu, F7⟩ := fpuRelease_memA hk6
     have J8 := J7'.fpu_recA F7 har5 J7'.j7
     have X6 := k66 _ rfl D.sub ((k62 _ rfl D.sub).ghostA G Q2 R2 hw2)
-    have X7 := Std6A.schedStepA J6 (X6.ghostA G Q6 R6 hw2) D.sub w7 osk7 (SpecSchedA.refl _)
-    have X8 := Std6A.keepA X7 J7'.vcRun D.sub (OSKeep.reflA _) rfl (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
+    have X7 := Std6GA.schedStepA J6 (X6.ghostA G Q6 R6 hw2) D.sub w7 osk7 ⟨SpecSchedA.refl _, SSzA.refl _, rfl⟩
+    have X8 := Std6GA.keepA X7 J7'.vcRun D.sub (OSKeep.reflA _) rfl (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ => rfl) (fun _ _ _ e => F7.back e (fun _ c => by cases c))
       (fun _ _ _ e => F7.get e (fun _ c => by cases c))
+      (fun h => FrAgA.stepA h (fun _ x => x) (fun _ _ _ => rfl) F7.um)
     have osk : OSKeep st OS s s7 := OSKeep.transA osk2 (OSKeep.transA osk6 osk7)
     have caps : ∀ y ∈ OS, capA st s7 y = capA st s y := fun y hy => osk.capA hy
     have kb : L.ksb s7 = L.ksb s := w7.1.trans (kb6.trans kb2)
@@ -524,7 +529,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
         rw [e2, e3]; exact hTime.2.2.1
     have Zt : ZombieTcbNoVcpuA st OS s7 := J8.zombieNoVcpu
     have hPA' : ParentAdjA st G.chains G.par s7 := ParentAdjA.keepOS D.lk osk hPA
-    have W' : DelJWQA st s0 (DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
+    have W' : DelJWQA st s0 (DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st)
         (J7LA st (J7R2A st ar ipa))) s7 a5 σ7 G :=
       ⟨⟨kb.trans hcore.1, (w7.2.1.trans (cpu6.trans cpu2)).trans hcore.2⟩, ⟨Q6, R6, hw2, Ac6, Bf, stack6, J8, X8.ghostA Z.G Z.Q Z.R Z.hw⟩, hPA', Zt,
         bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩

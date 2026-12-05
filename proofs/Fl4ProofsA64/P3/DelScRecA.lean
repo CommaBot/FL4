@@ -824,7 +824,7 @@ theorem JStage3TA.scFin_recA {ipa : U64}
   obtain ⟨J', w, osk, twS⟩ := J.rec_scEndA bk H5 inv nsw F Qk END.toG hsub reply ⟨xh, kh, hxh⟩ (fun _ _ => rfl)
   exact ⟨e0, ha, σ1, σ2, σ3, σ4, σ', Q', R', Ac', _, m1, m2, m3, m4, m5, J', osk, w.1, w.2.1, F,
     fun t ht => twS t ht 3664#u64 (by simp) (by simp) (by simp),
-    fun sub h => Std6A.schedStepA J h sub w (J.sigW_osKeepA w) F.1⟩
+    fun {_} sub h => Std6GA.schedStepA J h sub w (J.sigW_osKeepA w) F⟩
 
 end
 

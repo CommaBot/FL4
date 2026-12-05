@@ -190,22 +190,40 @@ def DelVcpuHookA (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA
     (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
     (DelRdXA st ar Z H OS ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st)
 
+variable (st) in
+/-- `DelVcpuHookA` with a frame-word guard set `Ag`, at `DelWTopA` / `DelWxTopA` (`DelS4A.vcpuHook`; S4 deliverable 2). -/
+def DelVcpuHookGA (Ag : Set U64) (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64)
+    (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (m : McState) (ipa : U64)
+    (Clock : A → Fl4SpecA64.MachineState → Prop) (s0 : S) : Prop :=
+  FinHookKA st .vcpu ar Z.th OS fl4FinaliseCap
+    (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+    (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
+    (DelRdXA st ar Z H OS ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st)
+
 /-- **`DelS4A` from the VCPU hook alone** (§93): `detach` is S4's `vcpu_detach_stage3TA` at the loop's `J7`, `comm` is
 `fl4Dissociate_comm_tcbFinA`, `keepB` is `fl4VcpuEndRun_keeps_bindA`. -/
 theorem DelS4A.ofHookA {ipa : U64} {s0 : S}
     (hV : DelVcpuHookA st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ipa Clock s0) :
     DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ipa Clock s0 where
   vcpuHook := hV
-  detach := fun J => vcpu_detach_stage3TA J
+  detach := fun J h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 _t ht =>
+    WP.spec_mono (vcpu_detach_stage3GA J h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 ht) (by
+      rintro res ⟨Q', R', hw', σ', c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18,
+        c19, c20, c21, c22, c23, -⟩
+      exact ⟨Q', R', hw', σ', c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18,
+        c19, c20, c21, c22, c23⟩)
   comm := fun _ _ _ _ _ htv hvt h1 h2 => fl4Dissociate_comm_tcbFinA htv hvt h1 h2
   keepB := fun _ _ _ _ _ _ hv hc hkc htv he => fl4VcpuEndRun_keeps_bindA hv hc hkc htv he
 
+section frag
+variable {Ag : Set U64}
+
 /-- **`Rd` at the caps the loop finalises itself.** -/
 theorem rdTrivHyp_topA {ipa : U64} {s0 : S} {Rv : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop} :
-    RdTrivHypA st Z.th OS (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+    RdTrivHypA st Z.th OS (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
       (DelRdXA st ar Z H OS ipa Rv) := by
   intro s a σ G sl c D hW hsl hc hn hk h1 h2
-  have rd := rdTrivHyp_delRdA (st := st) (W := DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
+  have rd := rdTrivHyp_delRdA (st := st) (W := DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar ipa Clock s0)
     (Rv := Rv) s a σ G sl c D hW hsl hc hn hk h1 h2
   obtain ⟨⟨-, ⟨⟨Q, R, hw, Ac', Bf', stack', J, -⟩, -⟩, -⟩, -⟩ := hW
   have unread : ¬ S1aR2Reads (capA st s (cslotAddrA sl)) := by
@@ -215,25 +233,26 @@ theorem rdTrivHyp_topA {ipa : U64} {s0 : S} {Rv : S → A → Fl4SpecA64.State U
   have pin := J7LA.pinUnreadA J.j7 unread
   exact ⟨⟨rd, rdThA_of_ne fun t e => hk (by rw [← hc, e]; trivial)⟩, m, pin⟩
 
-/-- **`DelHypsA` at `DelWTopA`** (module docstring). -/
-theorem delHypsA_topA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR Clock) (s0 : S)
+/-- **`DelHypsA` at `DelWTopGA`** (any frame-word guard set): the delete engine keeps frame-word agreement. -/
+theorem delHypsA_topGA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR Clock) (s0 : S)
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hV : DelVcpuHookGA st Ag ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m hPl.ipa Clock s0)
     (S4 : DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m hPl.ipa Clock s0) :
     DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
       (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
   have hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)) := by
     intro Q R hw G Ac' Bf' stack' m' s a σ J b hb p hp i hi
     have e := wm8_valA hi
     exact J.bufOff.page b hb p hp (core.num.U64.wrapping_mul i 8#u64) (by omega) (by omega)
   have fin : ∀ k, FinHookKA st k ar Z.th OS fl4FinaliseCap
-      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
-      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
+      (DelWTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
+      (DelWxTopGA st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
       (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
     intro k
     cases k
@@ -249,9 +268,9 @@ theorem delHypsA_topA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR
     case irqHandler => exact finHookIrqSvA P.del s0 _ F hCs P.minBudget P.maxTicks P.ticksUs P.numNodes1
     case thread =>
       exact finHookThreadSvA (finHookThreadA s0 _ P.total hCs P.numNodes1 P.minBudget P.maxTicks P.ticksUs P.del
-        P.vcpuAgree P.vcpuKeeps P.vcpuVmRoot S4.detach S4.comm S4.keepB)
+        P.vcpuAgree P.vcpuKeeps P.vcpuVmRoot (fun J => vcpu_detach_stage3GA J) S4.comm S4.keepB)
     case schedContext => exact finHookScSvA P.del s0 _ P.total hCs P.maxTicks P.ticksUs P.numNodes1
-    case vcpu => exact S4.vcpuHook
+    case vcpu => exact hV
   exact
     { agree := finAgreeA_fl4
       fin := finHookA_of_kinds fin
@@ -282,6 +301,31 @@ theorem JSyscallA.delCanA {J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
     ∀ x ∈ OS, obj.sext48 x = ok x :=
   fun _ hx => OSOK.canon J.sys.ent.os J.toJStage3A.winOK hx
+
+/-- **The 128 `bufW w k` words** (corollary): if the guard set `Ag` holds them aligned, every live one of them agrees
+between the store and the spec's user memory at any state of the delete loop's record (`Std6GA.frAg`). -/
+theorem FrAgA.bufW_agreeA {OS' Ag' : Set U64} {s' : S} {σ' : Fl4SpecA64.State Unit} {w : U64}
+    (h : FrAgA st OS' Ag' s' σ')
+    (hb : ∀ k : U64, k.val < 128 → bufW w k ∈ Ag' ∧ Aligned (bufW w k)) {k : U64} (hk : k.val < 128)
+    (lv : FrameWordLive st OS' s' (bufW w k)) :
+    (L.mem s' (bufW w k)).bv = loadWordAt σ'.machineState.underlyingMemory (specPtr (bufW w k)) :=
+  h _ (hb k hk).1 (hb k hk).2 lv
+
+end frag
+
+/-- **`DelHypsA` at `DelWTopA`** (module docstring). -/
+theorem delHypsA_topA [PlainStore st] (hPl : ArchPlat ar) (P : DelPlatA st ar AR Clock) (s0 : S)
+    (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
+    (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
+    (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (S4 : DelS4A st ar AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m hPl.ipa Clock s0) :
+    DelHypsA st ar H.tcbs Z.th OS Fl4SpecA64.fl4FinaliseCap
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
+      (DelWxTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m Clock s0)
+      (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s0)
+      (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) :=
+  delHypsA_topGA hPl P s0 F hT hYAs hCs S4.vcpuHook S4
 
 /-- **`DelWTopA` at the caller's restarted state** (the twin tops' `hXr`). -/
 theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
