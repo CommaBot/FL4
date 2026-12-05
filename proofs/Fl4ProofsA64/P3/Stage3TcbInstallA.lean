@@ -357,7 +357,7 @@ theorem JStage3A.installTcbCapA {s sd : S} {a ad : A} {σ σd : State Unit}
   have p1 := P1 hN hS hI
   have hsd1 : ∀ c < n, dd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e =>
     hidles c hc (congrArg Prod.fst e).symm
-  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2, HS, w, ek0, ed, hfull⟩ := JStage3A.capInsertTcbSlotGA (J := Jd) κsrc dd (ps := ps)
+  obtain ⟨s2, σ2, hs2, hm, hbk, -, J2, HS, w, ek0, ed, hfull⟩ := JStage3A.capInsertTcbSlotGA (hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := Jd) κsrc dd (ps := ps)
     hCs (t0 := t) ht hi hi2 hdd hsd1 (by rw [hS']; exact hc0.1) hnull hcan
     (nc := nc) (anc := anc) k.fh (k.wf hwf0) (by rw [k.anc_eq]; exact CapEqA.of_abs rfl) (k.enc henc0) hN
     (by rw [hS']; exact k.hD) (by rw [hS']; exact k.hal) (by rw [hS']; exact k.hk) (by rw [hS']; exact k.hsh)
