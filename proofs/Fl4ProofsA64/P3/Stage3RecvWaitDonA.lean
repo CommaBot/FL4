@@ -8,7 +8,8 @@ badge and the notification write, then FL4's tail may donate the notification's 
 * **`RecvPreA.waitActiveDonA`** (any `blocking`): the notification's SC is not the current SC (it may be absent, and
   then nothing is donated). The post-state is the one of `specRecvTail`.
 
-Hypotheses beyond `waitActiveA`'s: `hpas` (the caller is passive), `hne`, and `hdl` (`DonLocalA`, the notification's
+Hypotheses beyond `waitActiveA`'s: `hpas` (the caller is passive), [S] `hne` (a scope selector: `ntfnSc = curSc` is
+reachable and belongs to the scope table), and `hdl` (`DonLocalA`, the notification's
 SC is on this core). [P] as `waitActiveA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3RecvActiveA
