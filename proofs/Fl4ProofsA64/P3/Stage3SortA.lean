@@ -70,10 +70,26 @@ structure DomKeepA (σ σ' : State Unit) : Prop where
   /-- (record edit F4, `NdOKA.kroot`) The global user VSpace root is kept: no spec step assigns `armUsGlobalVspace`. -/
   gvs : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace
 
-theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := ⟨rfl, rfl, rfl, rfl⟩
+/-- **The key of `DomKeepA`**: the kept components as one tuple. Adding a kept component means editing this tuple,
+`DomKeepA.ofKey` and `DomKeepA.key` (and the structure) here, and nothing at the construction sites
+(record-extension convention, `AGENTS.md`, "Proof records"). An `abbrev` on purpose: the kernel then unfolds it at once
+instead of first comparing the (large) state arguments of two `DomKeyA` applications. -/
+abbrev DomKeyA (σ : State Unit) :=
+  (σ.domainIndex, σ.domainStartIndex, σ.domainList, σ.archState.armUsGlobalVspace)
+
+/-- The one constructor of `DomKeepA` to use at call sites: `ofKey rfl`, `ofKey (by rw [e])`, `ofKey (congrArg DomKeyA e)`. -/
+theorem DomKeepA.ofKey {σ σ' : State Unit} (h : DomKeyA σ' = DomKeyA σ) : DomKeepA σ σ' := by
+  simp only [DomKeyA, Prod.mk.injEq] at h
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
+
+theorem DomKeepA.key {σ σ' : State Unit} (h : DomKeepA σ σ') : DomKeyA σ' = DomKeyA σ := by
+  unfold DomKeyA
+  rw [h.index, h.start, h.table, h.gvs]
+
+theorem DomKeepA.refl (σ : State Unit) : DomKeepA σ σ := DomKeepA.ofKey rfl
 
 theorem DomKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : DomKeepA σ1 σ2) (h2 : DomKeepA σ2 σ3) : DomKeepA σ1 σ3 :=
-  ⟨h2.index.trans h1.index, h2.start.trans h1.start, h2.table.trans h1.table, h2.gvs.trans h1.gvs⟩
+  DomKeepA.ofKey (h2.key.trans h1.key)
 
 /-- **What a step must show for the record's two queue invariants** (`IpcSortedA`, `ActRepA`): TCB priorities kept,
 endpoint and notification queues shrunk to sublists, SC reply stacks not grown and SC activity kept; for
@@ -219,7 +235,7 @@ theorem QKeepA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h : σ.
     by_cases hq : q = p
     · subst hq; rw [Function.update_self] at e; exact Or.inl ⟨rfl, (Option.some.inj e).symm⟩
     · rw [Function.update_of_ne hq] at e; exact Or.inr ⟨hq, e⟩
-  refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
+  refine ⟨fun q y e => ?_, fun q y e => ?_, fun q y e => ?_, fun q y k e => ?_, fun q y e => ?_, DomKeepA.ofKey rfl⟩
   · rcases key q _ e with ⟨rfl, ho⟩ | ⟨-, e'⟩
     · obtain ⟨x, hx, k⟩ := R.prio y ho.symm; exact ⟨x, by rw [h, hx], k⟩
     · exact ⟨y, e', rfl⟩

@@ -46,6 +46,30 @@ base. This file holds what you must not get wrong.
 - After extraction: `python3 xtask/scripts/gen_const_specs.py proofs` and `python3 xtask/scripts/gen_p0.py proofs`,
   then commit `proofs/Fl4Core/*` with the regenerated P0 files.
 
+## Proof records (extension cost)
+
+Adding a field to an invariant/keep record must cost O(1) files, not O(construction sites). Rules for `proofs/Fl4ProofsA64`:
+The patterns to copy are `DomKeepA.ofKey` (`Stage3SortA`), `SpecGlobA.ofKey` (`FrameA`), `VcpuSpecStepA.ofKey`
+(`VcpuDelFrameA`) and `MFrA.ofParts` / `MFrDA.ofParts` (`ScSWrA`); `handoff`-style codemods are compile-driven and idempotent.
+
+1. A **keep/frame record** (`σ'.f = σ.f` per field, e.g. `DomKeepA`, `SpecGlobA`, `VcpuSpecStepA`) ships with a key
+   (`DomKeyA σ`, a tuple of the kept components), `ofKey`, `key`, `refl`, `trans`. Call sites use `X.ofKey rfl`,
+   `X.ofKey (by rw [e])`, `X.ofKey (congrArg XKey e)`, `X.refl _`, `X.trans`; a key is an `abbrev` (a `def` makes the kernel compare the large state
+   arguments of two key applications first and can hit deep recursion); adding a kept component edits the structure,
+   the key, `ofKey` and `key` in the one defining file.
+2. No anonymous-constructor literal `⟨…⟩` of a record with 4 or more fields outside its defining module: use `{ x with … }`,
+   `where`, a smart constructor, or `keep_rfl`. Never write `⟨rfl, rfl, rfl, rfl⟩` for a record.
+3. Hypotheses that travel together (3 or more parameters in 3 or more signatures) get a bundle structure (`ArchTieA` is the
+   pattern); a new fact is a new field. No new positional store-fact parameters on `ArchSwFA`-style interfaces.
+4. A record extension is a Step-0 item: count its construction sites (`git grep -wc`) and state the expected churn in
+   files in the line's contract. More than 20 files means the smart-constructor refactor comes first.
+5. Context such as the MCS state `m` or `Z` is never a new binder on existing theorems (`m : McState` is bound in about
+   800 files): add it as a field of the bundle that already carries it (`MFrA`, `JStage3A`'s nested records).
+6. Range/disjunction sets (`DomW`, `SKsA`, `inKs*`) are consumed through membership lemmas, not by hand-counted
+   `Or.inl`/`Or.inr` chains.
+7. A record-extension commit carries no statement changes beyond the record itself: check with
+   `git diff -U0 | grep -E '^[-+](theorem|lemma|def|structure)'` before pushing.
+
 ## Commands
 
 ```sh

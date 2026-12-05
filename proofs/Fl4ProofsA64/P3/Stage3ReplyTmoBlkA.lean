@@ -179,7 +179,7 @@ theorem JStage3A.replyTmoBlkA
   have Qf : QKeepA σ4 σf := by
     rw [eσf, ex1]
     exact (QKeepA.upd hx4 (QObjA.ofTcb (y := { x with tcbFault := some (.timeout badge.bv) }) rfl)).trans
-      (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩)
+      (QKeepA.of_kheap rfl (DomKeepA.ofKey rfl))
   have Qs : QBlkA (specPtr '' E) (specPtr '' N) σ1 τ := by
     have Q01 : QBlkA (specPtr '' E) (specPtr '' N) σ1 σf := QSendA.toBlk J.ipcSorted (MD.qs.trans Qf.toSend)
     have hq1 : ∀ a ∈ xe.epQueue, ∃ y, σf.kheap a = some (.tcb y) := fun a ha => by

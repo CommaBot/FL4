@@ -394,12 +394,10 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
     ⟨L.ksb_wr _ _ _, L.cpu_wr _ _ _, fun q hqa hnf =>
       mem_wr_neA hal16 hqa (fun e => hnf (Or.inl ⟨vc, hvc, 16#u64, by decide, by decide, e.symm⟩))⟩
   have hHS : VcpuSpecStepA H σ σ1 true :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     fun p => by
+    VcpuSpecStepA.ofKey rfl (fun p => by
        by_cases e : p = specPtr vc
        · subst e; exact Or.inr (Or.inr ⟨v0, _, hkv0, updKSc_same _ _ _, trivial⟩)
-       · exact Or.inl (updKSc_other _ e),
-     fun _ h => absurd rfl h⟩
+       · exact Or.inl (updKSc_other _ e)) (fun _ h => absurd rfl h)
   have osk : OSKeep st OS s s1 := osKeep_of_vcpuWrCoreA (J.toVcpuCoreA hNoSw) R6.vcOS R6.frOff hw
   have hne_vc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 64 → (v = vc → o.val ≠ 16) → wa vc 16#u64 ≠ wa v o := fun v hv o ho hne => by
     by_cases hvv : v = vc
@@ -585,7 +583,7 @@ private theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
     ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun _ y _ h => ⟨y, h⟩)
     ⟨fun _ x h => ⟨x, h, rfl⟩, fun _ x h => ⟨x, h, List.Sublist.refl _⟩,
      fun _ x h => ⟨x, h, List.Sublist.refl _⟩, fun _ y k h => ⟨y, k, h, fun r => ⟨r, id⟩⟩,
-     fun _ y h => ⟨y, h, id⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
+     fun _ y h => ⟨y, h, id⟩, DomKeepA.ofKey rfl⟩
     rfl hAR2 (fun _ _ => rfl) J.bufAl J.sys J.sq J.poolOff (hZ.symm ▸ hsr_m) J.scCov
     ⟨J.ep.1, J.ep.2, J.ep.3, J.ep.4⟩ ⟨J.ntfn.1, J.ntfn.2⟩
     (by cases J.reply; constructor <;> assumption) J.bufCover

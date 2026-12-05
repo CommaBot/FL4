@@ -224,7 +224,7 @@ theorem JStage3A.timerIrq_recA
       (fun u hu x' hx' => Or.inr ⟨x', hx', rfl⟩) (fun _ _ h => h) (fun _ _ h => h)
   have j := J.j57_stepNWA w { σ with reprogramTimer := true }
   exact JStage3A.of_schedWrN (blkQ := bq) (symL := symL) (schedValid := { J.schedValid with }) J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (s' := s') (a' := a) (σ' := { σ with reprogramTimer := true }) w HS SSz (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
+      (s' := s') (a' := a) (σ' := { σ with reprogramTimer := true }) w HS SSz (QKeepA.of_kheap rfl (DomKeepA.ofKey rfl)) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
       ⟨J.ent_stepNWA w blk', sysl⟩ sq poolOff H2 J.scCov ep ntfn reply buf J.idleNoFault mcp yr { J.sinv with irqN := by cases J.sinv.irqN; constructor <;> assumption } { J.sidle with } rv'
       j.1 j.2
 

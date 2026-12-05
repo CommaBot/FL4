@@ -1342,7 +1342,7 @@ private theorem vcpu_clear_run_pair_coreA
       subst e; exact Or.inr (Or.inl ⟨ct, hct, 3672#u64, by decide, Or.inr (Or.inr rfl), rfl⟩))
   have hw : WritesIn st s s2 (VcpuWrNoStA st Z OS s) := (hw1.trans hw2).mono (fun _ h => h.elim id id)
   have hHS : VcpuSpecStepA H σ σ' := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
+    refine VcpuSpecStepA.ofKey rfl ?_ (fun _ h => absurd rfl h)
     intro p
     by_cases ept : p = specPtr ct
     · subst ept
@@ -1639,7 +1639,7 @@ private theorem vcpu_tcb_reg_wr_coreA
   have hw : WritesIn st s s' (VcpuWrNoStA st Z OS s) :=
     (writesIn_wr hal_reg).mono fun _ e => by subst e; exact tcb_reg_in_vcpuWrH hct hft hr
   have hHS : VcpuSpecStepA H σ σ' := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
+    refine VcpuSpecStepA.ofKey rfl (?_) (fun _ h => absurd rfl h)
     intro p
     by_cases ep : p = specPtr ct
     · subst ep
@@ -2036,7 +2036,7 @@ private theorem vcpu_dissoc_bind_stage3TA
   have hw : WritesIn st s s4 (VcpuWrNoStA st Z OS s) :=
     (((hw1.trans hw2).mono (fun _ h => h.elim id id)).trans hw3 |>.mono (fun _ h => h.elim id id)).trans hw4 |>.mono (fun _ h => h.elim id id)
   have hHS : VcpuSpecStepA H σ σ' := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, fun _ h => absurd rfl h⟩
+    refine VcpuSpecStepA.ofKey rfl (?_) (fun _ h => absurd rfl h)
     intro p
     by_cases epv : p = specPtr vc
     · subst epv

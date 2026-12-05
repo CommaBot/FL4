@@ -223,8 +223,35 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) (regWr : Boo
     σ'.machineState.underlyingMemory a ≠ σ.machineState.underlyingMemory a →
     ∃ p bits, H p = some (.other bits) ∧ p.val ≤ (fl4Ptr a).val ∧ (fl4Ptr a).val < p.val + 2 ^ bits
 
+/-- **The key of `VcpuSpecStepA`**: the kept components as one tuple (record-extension convention, `AGENTS.md`, "Proof
+records"): adding a kept component edits this key, `VcpuSpecStepA.ofKey` and the structure. -/
+abbrev VcpuKeyA (σ : Fl4SpecA64.State Unit) :=
+  (σ.readyQueues, σ.releaseQueue, σ.curThread, σ.idleThread, σ.curSc, σ.schedulerAction, σ.cdt, σ.isOriginalCap,
+    σ.interruptIrqNode, σ.interruptStates, σ.curDomain, σ.domainTime, σ.domainIndex, σ.domainList, σ.curTime,
+    σ.consumedTime, σ.reprogramTimer, σ.archState.armAsidTable, σ.archState.armCurrentVcpu,
+    σ.machineState.timeState, σ.machineState.lastMachineTime, σ.domainStartIndex, σ.archState.armUsGlobalVspace)
+
+/-- The one constructor of `VcpuSpecStepA` to use at call sites: `ofKey rfl kh umOff`. -/
+theorem VcpuSpecStepA.ofKey {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool}
+    (h : VcpuKeyA σ' = VcpuKeyA σ)
+    (kh : ∀ p, σ'.kheap p = σ.kheap p ∨
+      (∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ TcbKeepFieldsA x x') ∨
+      (∃ v v', σ.kheap p = some (.archObj (.vcpu v)) ∧ σ'.kheap p = some (.archObj (.vcpu v')) ∧
+        (if regWr then True else
+          v'.vcpuRegs = v.vcpuRegs ∧ v'.vcpuVppiMasked = v.vcpuVppiMasked ∧
+          v'.vcpuVgic = v.vcpuVgic ∧ v'.vcpuExt.regs = v.vcpuExt.regs ∧
+          v'.vcpuExt.runOffset = v.vcpuExt.runOffset ∧
+          v'.vcpuExt.runOutMask = v.vcpuExt.runOutMask)))
+    (umOff : ∀ a : Fl4SpecA64.Word,
+      σ'.machineState.underlyingMemory a ≠ σ.machineState.underlyingMemory a →
+      ∃ p bits, H p = some (.other bits) ∧ p.val ≤ (fl4Ptr a).val ∧ (fl4Ptr a).val < p.val + 2 ^ bits) : VcpuSpecStepA H σ σ' regWr := by
+  simp only [VcpuKeyA, Prod.mk.injEq] at h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, kh,
+    umOff⟩
+
 theorem VcpuSpecStepA.domk {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr) : DomKeepA σ σ' :=
-  ⟨HS.domI, HS.domS, HS.domL, HS.gvs⟩
+  DomKeepA.ofKey (by unfold DomKeyA; rw [HS.domI, HS.domS, HS.domL, HS.gvs])
 
 /-- (record edit #8c) A VCPU / TCB-register spec step keeps priorities, the IPC queues, the SCs and the replies. -/
 theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr) : QKeepA σ σ' := by
@@ -251,8 +278,7 @@ theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr :
     · rw [hp] at h2; cases h2
 
 theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) (regWr : Bool := false) : VcpuSpecStepA H σ σ regWr :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
+  VcpuSpecStepA.ofKey rfl (fun _ => Or.inl rfl) (fun _ h => absurd rfl h)
 
 theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr)
     {p : ObjRef} {o : KernelObject} (h : σ.kheap p = some o)

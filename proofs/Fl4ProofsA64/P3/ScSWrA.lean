@@ -164,9 +164,16 @@ structure MFrA (Z : XSetsA) (m : Fl4SpecA64.McState) (s s' : S) (σ σ' : Fl4Spe
   keep : SKeepA σ σ'
   sz : SSzA σ σ'
 
+/-- The one constructor of `MFrA` to use at call sites (`ofParts wr keep sz`): a new field of the bundle gets a default
+here, so the literal sites do not change (record-extension convention, `AGENTS.md`, "Proof records"). -/
+theorem MFrA.ofParts {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (wr : WritesIn st s s' (MWrA (st := st) Z m σ s)) (keep : SKeepA σ σ') (sz : SSzA σ σ') :
+    MFrA (st := st) Z m s s' σ σ' :=
+  ⟨wr, keep, sz⟩
+
 theorem MFrA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) :
     MFrA (st := st) Z m s s σ σ :=
-  ⟨WritesIn.refl _ _, SKeepA.refl σ, SSzA.refl σ⟩
+  MFrA.ofParts (WritesIn.refl _ _) (SKeepA.refl σ) (SSzA.refl σ)
 
 theorem MFrA.trans {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s1 s2 : S} {σ σ1 σ2 : Fl4SpecA64.State Unit}
     (F1 : MFrA (st := st) Z m s s1 σ σ1) (F2 : MFrA (st := st) Z' m s1 s2 σ1 σ2) (hC : Z'.C = Z.C)
@@ -177,7 +184,7 @@ theorem MFrA.trans {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s1 s2 : S} {σ σ
 /-- A scheduler step (heap kept, writing scheduler words). -/
 theorem MFrA.of_sw {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (hk : σ'.kheap = σ.kheap) (hw : WritesIn st s s' (SWrA (st := st) Z s)) : MFrA (st := st) Z m s s' σ σ' :=
-  ⟨hw.mono fun _ h => Or.inr h, SKeepA.of_kheap hk, SSzA.of_kheap hk⟩
+  MFrA.ofParts (hw.mono fun _ h => Or.inr h) (SKeepA.of_kheap hk) (SSzA.of_kheap hk)
 
 /-- **The write set of a scheduler step that advances the domain schedule** (`MWrA` and the words `DomW`). -/
 def MWrDA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ : Fl4SpecA64.State Unit) (s : S) (b : U64) : Prop :=
@@ -189,9 +196,15 @@ structure MFrDA (Z : XSetsA) (m : Fl4SpecA64.McState) (s s' : S) (σ σ' : Fl4Sp
   keep : SKeepA σ σ'
   sz : SSzA σ σ'
 
+/-- The one constructor of `MFrDA` to use at call sites (see `MFrA.ofParts`). -/
+theorem MFrDA.ofParts {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (wr : WritesIn st s s' (MWrDA (st := st) Z m σ s)) (keep : SKeepA σ σ') (sz : SSzA σ σ') :
+    MFrDA (st := st) Z m s s' σ σ' :=
+  ⟨wr, keep, sz⟩
+
 theorem MFrA.toD {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (F : MFrA (st := st) Z m s s' σ σ') : MFrDA (st := st) Z m s s' σ σ' :=
-  ⟨F.wr.mono fun _ h => Or.inl h, F.keep, F.sz⟩
+  MFrDA.ofParts (F.wr.mono fun _ h => Or.inl h) F.keep F.sz
 
 theorem MFrDA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) :
     MFrDA (st := st) Z m s s σ σ :=

@@ -180,7 +180,7 @@ theorem set_next_interrupt_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64
       have eq : {τ with reprogramTimer := repr} = τ := by simp only [repr, if_neg noRepr]
       exact eq ▸ out.1
     · rw [hw]
-      exact ⟨out.2.wr, SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩
+      exact MFrA.ofParts out.2.wr (SKeepA.of_kheap rfl) (SSzA.of_kheap rfl)
 
 /-- [J] The local timer-queue minimum and the installed live SC at the
 point where the scheduler may program the timer. -/

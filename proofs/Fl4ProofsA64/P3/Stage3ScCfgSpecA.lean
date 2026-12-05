@@ -738,7 +738,7 @@ theorem cfgResume_walkA {p t : ObjRef} {σ : State Unit} {m : McState} {n : Nat}
         · rw [e]; exact ActTcbA.ofKh ek (schedulable_actA hs).1
         · exact ActTcbA.ofKh ek (V.rls u h)
     refine ⟨ek, ec, ea.trans ha, Q, fun ne => ⟨Q.rq, fun h1 h2 => ?_, Q.blk, Q.rls⟩,
-      ⟨by rw [eq], by rw [eq], by rw [eq], by rw [eq]⟩⟩
+      DomKeepA.ofKey (by rw [eq])⟩
     rw [ea] at h1
     rw [ect, ei] at h2
     obtain ⟨c1, c2⟩ := V.act h1 h2
@@ -762,7 +762,7 @@ theorem cfgResume_walkA {p t : ObjRef} {σ : State Unit} {m : McState} {n : Nat}
     refine ⟨R.inv.reschedule hr, ⟨fun d p' u hu => ?_, fun h => ?_, fun u z sc hz hb hs => ?_, fun u hu => ?_⟩,
       ek2.trans ek, (show r.2.consumedTime = a.2.consumedTime by rw [eq]).trans ec,
       (show r.2.curSc = a.2.curSc by rw [eq]).trans R.csc,
-      D1.trans ⟨by rw [eq], by rw [eq], by rw [eq], by rw [eq]⟩⟩
+      D1.trans (DomKeepA.ofKey (by rw [eq]))⟩
     · obtain ⟨c1, c2⟩ := Q.rq d p' u (noP d p' u hu)
       exact ⟨ActTcbA.ofKh ek2 c1, by rw [el]; exact c2⟩
     · rw [e] at h; cases h
@@ -796,7 +796,7 @@ theorem cfgResume_walkA {p t : ObjRef} {σ : State Unit} {m : McState} {n : Nat}
     have act : ActTcbA a.2 t := ⟨x, p, hx', hxp, y, k, by rw [ek]; exact hk, hact⟩
     have F := possibleSwitchTo_fia t a.2 ⟨Sched.SchedValidA.toFIA V2, act⟩ _ hr
     exact ⟨L2, F.1.toA F.2, ek2.trans ek, ec2.trans ec, cs2.trans R.csc,
-      D1.trans ⟨by rw [qq.1], by rw [qq.1], by rw [qq.1], by rw [qq.1]⟩⟩
+      D1.trans (DomKeepA.ofKey (by rw [qq.1]))⟩
 
 /-! ## The walk -/
 
@@ -1042,7 +1042,7 @@ theorem cfg_spec_walkA (hmin : fl4MinBudget = MIN_BUDGET) {p : ObjRef} {x : Sche
     exact ⟨y4, hy4, F2.trans F4, act4, ne4 hne⟩
   · have : r.2.consumedTime = u3.2.consumedTime := by rw [s4.rest]
     rw [this, c3, hcdef]
-  · exact d3.trans ⟨by rw [s4.rest], by rw [s4.rest], by rw [s4.rest], by rw [s4.rest]⟩
+  · exact d3.trans (DomKeepA.ofKey (by rw [s4.rest]))
 
 end
 

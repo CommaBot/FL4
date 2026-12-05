@@ -18,103 +18,6 @@ open fl4_core_a64 Fl4ProofsA64.P0 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4Pro
 
 noncomputable section
 
-theorem decodeCvSpace_progA (args : List Fl4SpecA64.Data) (cap : Fl4SpecA64.Cap) (slot : Fl4SpecA64.CslotPtr)
-    (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
-    decodeCvSpace (Z := Unit) args cap slot excaps = cvProg isValidVtableRoot args cap slot excaps := by
-  unfold decodeCvSpace cvProg
-  simp only [Fl4Spec.NonDetE.returnOk, ndE_pure_bindD]
-
-theorem fl4CvSpace_progA (args : List Fl4SpecA64.Data) (cap : Fl4SpecA64.Cap) (slot : Fl4SpecA64.CslotPtr)
-    (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
-    fl4DecodeCvSpace (Z := Unit) args cap slot excaps =
-      cvProg (fun v => isValidVtableRoot v || fl4MappedStage2Root v) args cap slot excaps := by
-  have hor : ∀ (a b : Bool) (m : Fl4Spec.NonDetE (Fl4SpecA64.State Unit) Fl4SpecA64.SyscallError Unit),
-      Fl4Spec.NonDetE.unlessE (a = true ∨ b = true) m = Fl4Spec.NonDetE.unlessE ((a || b) = true) m := by
-    intro a b m
-    cases a <;> cases b <;> rfl
-  unfold fl4DecodeCvSpace cvProg
-  simp only [Fl4Spec.NonDetE.returnOk, ndE_pure_bindD, hor]
-  try rfl
-
-/-- A derived updated cap is a mapped Stage-2 root only if the source cap is. -/
-theorem stage2_deriveA {σ : Fl4SpecA64.State Unit} {sl : Fl4SpecA64.CslotPtr} {d : Fl4SpecA64.Data}
-    {y z : Fl4SpecA64.Cap}
-    (h : (deriveCap (Z := Unit) sl ((if d = 0 then id else updateCapData false d) y)).run σ = ({(.ok z, σ)}, False))
-    (hz : fl4MappedStage2Root z = true) : fl4MappedStage2Root y = true := by
-  obtain ⟨p, a, rfl⟩ : ∃ p a, z = .archObjectCap (.ext (.stage2VSpaceCap p (some a))) := by
-    cases z with
-    | archObjectCap c =>
-      cases c with
-      | ext e =>
-        cases e with
-        | stage2VSpaceCap p m =>
-          cases m with
-          | none => cases hz
-          | some a => exact ⟨p, a, rfl⟩
-        | _ => cases hz
-      | _ => cases hz
-    | _ => cases hz
-  have key : ∀ w : Fl4SpecA64.Cap,
-      (deriveCap (Z := Unit) sl w).run σ =
-        ({(.ok (.archObjectCap (.ext (.stage2VSpaceCap p (some a)))), σ)}, False) →
-      w = .archObjectCap (.ext (.stage2VSpaceCap p (some a))) := by
-    intro w hw
-    cases w with
-    | untypedCap =>
-      simp only [deriveCap] at hw
-      rw [ExceptT.run_bind, nd_bind_singleA (ensureNoChildren_runA σ sl)] at hw
-      by_cases hc : ∃ x, σ.cdt x = some sl
-      · simp only [hc, ↓reduceIte] at hw
-        exact (run_single_errA hw).elim
-      · simp only [hc, ↓reduceIte] at hw
-        exact absurd (run_single_okA hw) (by simp)
-    | zombie => exact absurd (run_single_okA hw) (by simp)
-    | irqControlCap => exact absurd (run_single_okA hw) (by simp)
-    | archObjectCap c =>
-      cases c with
-      | pageTableCap r t m =>
-        cases m
-        · exact (run_single_errA hw).elim
-        · exact absurd (run_single_okA hw) (by simp)
-      | frameCap => exact absurd (run_single_okA hw) (by simp)
-      | ext e =>
-        cases e with
-        | stage2VSpaceCap q m =>
-          cases m
-          · exact (run_single_errA hw).elim
-          · exact (run_single_okA hw)
-        | highVSpaceCap q m =>
-          cases m
-          · exact (run_single_errA hw).elim
-          · exact absurd (run_single_okA hw) (by simp)
-        | _ => exact absurd (run_single_okA hw) (by simp)
-      | _ => exact absurd (run_single_okA hw) (by simp)
-    | _ => exact absurd (run_single_okA hw) (by simp)
-  have hw := key _ h
-  by_cases hd : d = 0
-  · rw [if_pos hd] at hw
-    simp only [id_eq] at hw
-    rw [hw]; rfl
-  rw [if_neg hd] at hw
-  revert hw
-  cases y with
-  | endpointCap =>
-    simp only [updateCapData, isEpCap, ite_true]
-    split <;> simp [badgeUpdate]
-  | notificationCap =>
-    simp only [updateCapData, isEpCap, isNtfnCap, Bool.false_eq_true, ite_false, ite_true]
-    split <;> simp [badgeUpdate]
-  | cnodeCap =>
-    simp only [updateCapData, isEpCap, isNtfnCap, isCnodeCap, Bool.false_eq_true, ite_false, ite_true]
-    split <;> simp
-  | archObjectCap c =>
-    simp only [updateCapData, isEpCap, isNtfnCap, isCnodeCap, isArchCap, Bool.false_eq_true, ite_false, ite_true,
-      archUpdateCapData, Fl4SpecA64.Cap.theArchCap]
-    split
-    · split <;> simp
-    · intro hw; rw [hw]; rfl
-  | _ => simp [updateCapData, isEpCap, isNtfnCap, isCnodeCap, isArchCap]
-
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 variable {s s' : S} {a a' : A} {t : U64} {ctx : tcb.Ctx} {x : error.Exc} {σ : Fl4SpecA64.State Unit}
@@ -219,30 +122,6 @@ theorem ipcDec_okA {v : U64} {y cap : Fl4SpecA64.Cap} {sl slot : Fl4SpecA64.Cslo
         refine run (some (an, sl)) ?_
         rw [if_neg h0', run_bind_okD hr', run_bind_okD hck]
         rfl
-
-/-- The VTable predicate of the Ext decode is FL4's. -/
-theorem vtP_extA {c : capability.Cap} {z : Fl4SpecA64.Cap} (hw : CapWfA c) (he : CapEqA c z) :
-    vspace.is_valid_vtable_root c = ok (isValidVtableRoot z || fl4MappedStage2Root z) := by
-  rw [tcbVtableRoot_eqA c hw]
-  rcases he.eq_or_pt with e | ⟨_, _, _, e⟩
-  · rw [e]
-  · have : ∃ p a v, c = .PageTable p true a v := by
-      unfold CapEqA at he
-      split at he
-      · exact ⟨_, _, _, rfl⟩
-      · rw [e] at he
-        cases c with
-        | PageTable p m asid va =>
-          cases m with
-          | false => simp [absCapA, mapDataA] at he
-          | true => exact ⟨_, _, _, rfl⟩
-        | Frame =>
-          simp only [absCapA, absFrameE] at he
-          split at he <;> cases he
-        | _ => simp [absCapA] at he
-    obtain ⟨p, a, v, rfl⟩ := this
-    obtain ⟨_, _, hz, -, -⟩ := CapEqA.pt_mapped_iff.mp he
-    rw [hz]; rfl
 
 /-- `derive_roots` against the root decode the spec runs at the VTable source `y1`. -/
 theorem roots_corrA {OS : Set U64} {G : List (List U64)} (F : FinStA st th OS G s σ) (ht : th t = some .tcb)

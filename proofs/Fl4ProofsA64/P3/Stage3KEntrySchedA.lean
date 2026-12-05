@@ -606,7 +606,7 @@ theorem JStage3A.acrossSchedA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have hP := J1.iplaced
   have ep : EpStateRel Z.T E Rp Bf (L.mem s') τ := by
     exact J1.ep.frame hP.e (fun b ha hb => FD.wr.mem_eq ha fun h =>
-      h.elim (endpFootOffWrite N1 J1.ipcPlace hb) (efoot_domA N1 J1.ipcPlace hb)) (epFrameOfMcsA (st := st) (s' := s1) N1 J1.ipcPlace ⟨WritesIn.refl _ _, FD.keep, FD.sz⟩ hum).2
+      h.elim (endpFootOffWrite N1 J1.ipcPlace hb) (efoot_domA N1 J1.ipcPlace hb)) (epFrameOfMcsA (st := st) (s' := s1) N1 J1.ipcPlace (MFrA.ofParts (WritesIn.refl _ _) FD.keep FD.sz) hum).2
   have kv : Notif.KView σ1 τ := by
     refine ⟨fun p x hx => SK.obj p _ hx (by intro _ _ e; cases e) (by intro _ e; cases e), fun p x hx => ?_⟩
     exact ⟨x, tK p x hx, rfl, rfl, rfl⟩
@@ -864,7 +864,7 @@ theorem JStage3A.scheduleRecFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
   rintro r ⟨run, s1, σ1, τ, Q, Rl, Tcur, Ccur, ⟨a1, Qf, Rf, ef, J1, R1, X1⟩, hf, tail, H3, F, SF, hcur, nd⟩
   obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
   have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 J1.sinv.ctQ run tail H3
-    ⟨F.wr, F.keep, F.sz⟩ SF (nd _ _ J1.sr.toSchedSRN J1.domOK) hcur har
+    (MFrDA.ofParts F.wr F.keep F.sz) SF (nd _ _ J1.sr.toSchedSRN J1.domOK) hcur har
   exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, X1, hf, tail,
     fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩
 

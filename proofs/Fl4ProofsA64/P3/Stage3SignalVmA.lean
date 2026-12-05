@@ -192,6 +192,7 @@ theorem JSyscallA.signalRunningVmA
       sendSignal (Z := Unit) (specPtr p) badge.bv σ1 = ({((), σ2)}, False) ∧
       syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don fp buf extra =
         ok (.Ok (), s2, a) ∧
+      (Sched.BodyOKA σ2 m ∧ σ2.curThread = σ.curThread) ∧
       ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := by
   have RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s := J.toJStage3A.rsSiteA hext hslot hcov J.actW J.running J.cur
@@ -257,7 +258,8 @@ theorem JSyscallA.signalRunningVmA
   have bx := BlkOK.bxi blk'
   have rv2 : RunVcpuInv st Z.T s2 := J1.tcbs ▸ rvi'
   obtain ⟨Q, Rl, J2⟩ := J1.of_ntfnQuietA hc hmb hmax htu hp hk1 hnw badge.bv w R2 bx rv2 sysl symL userOK j7
-  refine ⟨xc, σ1, _, s2, hkc, rfl, hsp, hspec, hdec, Q, Rl, J2⟩
+  refine ⟨xc, σ1, _, s2, hkc, rfl, hsp, hspec, hdec, ?_, Q, Rl, J2⟩
+  exact ⟨Sched.BodyOKA.ofKeep J hkc (Sched.BodyKeepA.ofOther _ (specPtr p) (fun _ _ e => by cases e) (fun _ e => by cases e)), rfl⟩
 
 /-- **Notification send, all non-receiving arms (idle + active, including `TS_RUNNING_VM`), at a syscall entry.** -/
 theorem JSyscallA.signalNonRecvA
@@ -295,8 +297,10 @@ theorem JSyscallA.signalNonRecvA
     | some t =>
       obtain ⟨y, hy, hrb⟩ := hb t hbt0
       by_cases hvm : y.tcbState = .ext .runningVM
-      · exact J.signalRunningVmA hA hM hPl hfm hc hmb hmax htu hCs h1 hslot hcov hcap hext hSC hp hk
-          hidle hbt0 hy hvm
+      · obtain ⟨xc, σ1, σ2, s2, h1', h2', h3', h4', h5', -, h6'⟩ :=
+          J.signalRunningVmA hA hM hPl hfm hc hmb hmax htu hCs h1 hslot hcov hcap hext hSC hp hk
+            hidle hbt0 hy hvm
+        exact ⟨xc, σ1, σ2, s2, h1', h2', h3', h4', h5', h6'⟩
       · obtain ⟨xc, σ1, σ2, s2, h1', h2', h3', h4', h5', -, h6'⟩ :=
           J.signalQuietA hA hM hPl hfm hc hmb hmax htu (lbl := lbl) (len := len) (buf := buf) (blk := blk)
             (call := call) (don := don) (fp := fp) hslot hcov hcap hext hSC hp hk
