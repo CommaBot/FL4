@@ -90,6 +90,28 @@ theorem J5A.insSubA {Z : XSetsA} {H : Heap} {s : S} {σ σ' : Fl4SpecA64.State U
     rw [ek y hy f1 f2]; exact J.2.2 y hy hns
 
 
+theorem u64_beqA' (x y : U64) : (x == y) = decide (x.bv = y.bv) := by
+  rw [Bool.eq_iff_iff]; simp [UScalar.eq_equiv_bv_eq]
+
+/-- **FL4's parent bit is l4v's `should_be_parent_of` for a frame cap inserted from a frame cap** (the alias of
+`DeriveSubframe`; `sbp_eqA` needs the same shape, which an alias does not have). -/
+theorem sbp_eqFrA (sc nc : capability.Cap) (io : Bool) (hsF : isFrA sc = true) (hcF : isFrA nc = true)
+    (hsr : Fl4SpecA64.sameRegionAs (absCapA sc) (absCapA nc)) (hss : sraA sc nc = true)
+    (hk : SameBadgeKindA nc sc) (hw : CapWfA nc) :
+    decide (Fl4SpecA64.shouldBeParentOf (absCapA sc) io (absCapA nc)
+      (decide (Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA sc)))) = isPFA io sc nc (revFA nc sc) := by
+  have hrv : decide (Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA sc)) = revFA nc sc := by
+    have := revFA_spec nc sc hk hw
+    cases h : revFA nc sc <;> simp_all
+  rw [hrv]
+  unfold Fl4SpecA64.shouldBeParentOf isPFA
+  rw [hss]
+  simp only [eq_true hsr, true_and, Bool.and_true]
+  obtain ⟨p1, s1, r1, d1, m1, e1, a1, v1, rfl⟩ := isFrA_ex hsF
+  obtain ⟨p2, s2, r2, d2, m2, e2, a2, v2, rfl⟩ := isFrA_ex hcF
+  cases io <;> simp [absCapA, absFrameE, isBadgedA, revFA, Fl4SpecA64.shouldBeArchParentOf,
+    Fl4SpecA64.ArchCap.isSGISignalCap, Fl4SpecA64.ArchCap.isSMCCap]
+
 end
 
 end
