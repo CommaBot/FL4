@@ -371,8 +371,7 @@ theorem JSyscallA.tcbUpdateScKeepA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {scSlot v : U64} {y : Cap} (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t)
     (hOS : scSlot ≠ 0#u64 → scSlot ∈ OS) (hnz : scSlot ≠ 0#u64) (hy : CapRelA (capA st s scSlot) y)
-    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
-    (hne : t ≠ L.curW s) :
+    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v) :
     (decodeUpdateSc (Z := Unit) (.threadCap (specPtr t)) sl y).run σ = ({(.ok none, σ)}, False) := by
   have htT : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
   obtain ⟨u, hk, hks⟩ := J.sr.sch.tcb t htT
@@ -389,6 +388,9 @@ theorem JSyscallA.tcbUpdateScKeepA
       rw [h0] at e
       exact e.symm
     subst ey
+    have hne : t ≠ L.curW s := fun hc => by
+      rw [tcbSchedParamsSc_nullA (h0 ▸ hcapA), if_pos hc] at hsc
+      cases ok_inj_ff hsc
     rw [tcbSchedParamsSc_nullA (h0 ▸ hcapA), if_neg hne] at hsc
     have v0 : v = 0#u64 := (core.result.Result.Ok.inj (ok_inj_ff hsc)).symm
     have hn : u.tcbSchedContext = none := by rw [hks, ← hv, v0, optScA, if_pos rfl]
@@ -510,8 +512,7 @@ theorem JSyscallA.tcbSspDecodeA
     (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
-    (hne : t ≠ L.curW s) :
+    (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v) :
     ∃ y : Cap × CslotPtr, CapRelA (capA st s fhSlot) y.1 ∧ fhSlot = cslotAddrA y.2 ∧ AbsSlotA Z.th y.2 ∧
       (validFaultHandler y.1 →
         (decodeSetSchedParams (Z := Unit) args (.threadCap (specPtr t)) sl excaps).run σ =
@@ -567,7 +568,7 @@ theorem JSyscallA.tcbSspDecodeA
       have : exAtA extra 1 = extra.val[1]'(by omega) := by
         simp [exAtA, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 1 < extra.val.length by omega)]
       rw [es1, this]; exact List.getElem_mem _
-    have U := J.tcbUpdateScKeepA (sl := sl) (y := y1.1) hslot hcap (fun h => hext _ hmem h) n1 c1 hsc hold hne
+    have U := J.tcbUpdateScKeepA (sl := sl) (y := y1.1) hslot hcap (fun h => hext _ hmem h) n1 c1 hsc hold
     refine ⟨y2, c2, hx2, ⟨ps, hy1, Or.inl hth⟩, fun hv => ?_⟩
     have ha : ¬ args.length < 2 := by omega
     have h3 : ¬ (y0 :: y1 :: y2 :: ys).length < 3 := by simp
@@ -598,7 +599,7 @@ theorem JSyscallA.tcbSspNull_invSpecA
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
     (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
-    (hfh : capA st s fhSlot = .Null) (hne : t ≠ L.curW s)
+    (hfh : capA st s fhSlot = .Null)
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
     (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
       (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run σ1).1)
@@ -606,7 +607,7 @@ theorem JSyscallA.tcbSspNull_invSpecA
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, -, -, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg hac
-    hle1 hle2 hsc hold hne
+    hle1 hle2 hsc hold
   rw [hfh] at cy
   have ey : y.1 = .nullCap := (show absCapA .Null = y.1 from cy.2).symm
   have ep : y = (.nullCap, y.2) := Prod.ext ey rfl
@@ -643,7 +644,7 @@ theorem JSyscallA.tcbSspEp_invSpecA
     (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
     (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
-    (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true) (hne : t ≠ L.curW s)
+    (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
     (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl)
     (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
@@ -655,7 +656,7 @@ theorem JSyscallA.tcbSspEp_invSpecA
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   obtain ⟨y, cy, hys, hya, hdec⟩ := J.tcbSspDecodeA (sl := sl) hslot hcap hx B hlnI hext he0 he1 he2 hmcp hprio harg
-    hac hle1 hle2 hsc hold hne
+    hac hle1 hle2 hsc hold
   obtain ⟨ey, hv⟩ := tcbHandlerA cy hValid
   have eκ : κs = sl := cslotAddrA_inj J.j.1.place hAκ hab (hκ.trans hsl)
   have eκs : κsrc = y.2 := cslotAddrA_inj J.j.1.place hAsrc hya (hκsrc.trans hys)

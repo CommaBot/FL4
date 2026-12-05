@@ -22,6 +22,8 @@ Named premises: those of `JSyscallA.setSchedParamsNullA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3InsP1A
+import Fl4ProofsA64.P3.Stage3TcbSchedCurA
+import Fl4ProofsA64.P3.Stage3KEntryRestartA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -198,7 +200,6 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
     (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
     (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
     (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
-    (hne : t ≠ L.curW s)
     {κs κsrc : CslotPtr} (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
     (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot) :
     ∃ r s3 a3, syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
@@ -339,20 +340,20 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
   have hsameE : fl4TcbSameObject (absCapA (.Endpoint p b sn rv g gr)) (absCapA (.Endpoint p b sn rv g gr)) := by
     simp [absCapA, fl4TcbSameObject, fl4TcbFrame, sameObjectAs, sameRegionAs, isEpCap, isThreadCap, objRefOf]
   have hcurd : σd.curThread = σ.curThread := Binv.2.1
-  have htcS : specPtr t ≠ σ.curThread := fun e => hne (specPtr_inj (e.trans J.sr.sch.curThread))
   -- the install: either it inserts (still valid) or it does nothing
   have key : ∃ (s2 : S) (σ2 : Fl4SpecA64.State Unit) (Gi : MdbGhostA),
       tcb.install_tcb_cap st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a t slot layout.tcb.SLOT_FAULT_HANDLER
         (capA st s fhSlot) fhSlot = ok (.Ok (), s2, ad) ∧
       (.ok (), σ2) ∈ ((fl4InstallTcbCap (Z := Unit) (specPtr t) κs 3
         (some (absCapA (capA st s fhSlot), κsrc))).run (stUpdA σ σ.curThread x' .restart)).1 ∧
-      Sched.BodyKeepA σd σ2 ∧ DWkA σd σ2 ∧
+      Sched.BodyKeepA σd σ2 ∧ DWkA σd σ2 ∧ LkA σ.curThread σ.curSc σd σ2 ∧
       JStage3A st AR { { Z with G := Gd, Q := Q, R := R, hw := hw' } with G := Gi } H OS U Ac' Pp Tb Lv ia ie N E Rp
         Bf' stack' κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 ad σ2 m := by
     by_cases hv : capA st sd fhSlot = .Endpoint p b sn rv g gr ∧ capA st sd slot = .Thread t
     swap
     · rw [decide_eq_false hv] at hSV
-      refine ⟨sd, σd, Gd, ?_, ?_, Sched.BodyKeepA.refl σd, PreO.refl (R := DWkA) σd, Jd⟩
+      refine ⟨sd, σd, Gd, ?_, ?_, Sched.BodyKeepA.refl σd, PreO.refl (R := DWkA) σd,
+        PreO.refl (R := LkA σ.curThread σ.curSc) σd, Jd⟩
       · rw [hnc]
         simp only [tcb.install_tcb_cap, hdest, hdel0, bind_ok, uncurry_apply_pair,
           core.result.Result.Insts.CoreOpsTry.branch, hnotnull, hSV, Bool.false_eq_true, ite_false]
@@ -449,34 +450,124 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
       (fun s2' h2 => by rw [hFs s2' h2]; exact hF.2.1)
       (fun s2' h2 => by rw [hFs s2' h2]; exact hF.1)
       (fun s2' σ2' h2 _ => by rw [hFs s2' h2]; exact hF.2.2.2.2 σ2' m)
-    refine ⟨s2, σ2, _, hIns s2 hs2, ?_, hbk, (capInsert_skA _ _ _ σd ((), σ2) hm).toDWkA, J2⟩
+    refine ⟨s2, σ2, _, hIns s2 hs2, ?_, hbk, (capInsert_skA _ _ _ σd ((), σ2) hm).toDWkA,
+      capInsert_lkA _ _ _ σd ((), σ2) hm, J2⟩
     rw [hnc]
     exact tcbSlotInsert_specA hspec hnSpec mS (by rw [eS hS]; exact hsameE) mI (by rw [eI hI]; exact hsameT) hm
-  obtain ⟨s2, σ2, Gi, hInst, hInstSpec, hbk, wk, J2⟩ := key
+  obtain ⟨s2, σ2, Gi, hInst, hInstSpec, hbk, wk, lkI, J2⟩ := key
   have hnsd : ∀ u, σd.schedulerAction ≠ .switchThread u := fun u => Binv.2.2.1 u
   have sact2 : SActA σ2 := by
     refine sactKeepA Pr.2.1 hnsd hbk ?_
     obtain ⟨x, hx, -⟩ := J2.ep.tcb _ J2.sr.curT
     exact ⟨x, by rw [J2.sr.sch.curThread]; exact hx⟩
-  have htc2 : specPtr t ≠ σ2.curThread := by rw [hbk.cur, hcurd]; exact htcS
-  have hns2 : ∀ u, σ2.schedulerAction ≠ .switchThread u := fun u h => hnsd u (hbk.act ▸ h)
-  obtain ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, Bkm, DS3, J3⟩ := J2.sspTailA hA hPl hCs h1 hmb hmax htu hns2 sact2
-    ht (hw mcp hle1) (hw prio hle2) htc2 hidles
-  have hdecOk : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
-      ok (.Ok (), s3, ad) := by
-    rw [hdecBase]
-    exact tcbSetSchedParams_effectsA false hInst hMcp hsp3
-  obtain ⟨-, -, sysl, symL, -, userOK, j7⟩ := J.decodeFinA hA hM hPl hfm hslot hcov
-    (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
-    (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
-      DecArmS1aC, capFam])
-    (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdecOk σ3 m
-  obtain ⟨Q3, R3, J3'⟩ := J3 sysl symL userOK j7
-  have B2 := BodyOKA.stepA (BodyOKA.stepA (BodyOKA.stepA Binv (delStep_ofKeepA hbk wk.off wk.ctSc))
-    (delStep_ofKeepA Bkm (CtOffA.keep rfl (Or.inl rfl)) (CtScKA.ofUpd rfl (fun _ _ c => absurd c.symm htc2)))) DS3
-  refine ⟨.Ok (), s3, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ3, hx', rfl, hset', Gi, Q3, R3, hw', Ac', Bf',
-    stack', J3', Or.inl ⟨rfl, fun κs' => ?_, B2.1, B2.2.1⟩⟩
-  exact sspEp_invokeA κs κsrc _ _ _ hInstSpec hyd hSet3
+  by_cases hcur : t = L.curW s
+  · have htcC : specPtr t = σ.curThread := by rw [hcur]; exact J.sr.sch.curThread.symm
+      -- the caller's frame across the deletion of slot 3 (it holds Null or an endpoint; the caller is in no queue)
+    have hfh := J.fhOK t ht
+    rw [hslotIdx] at hfh
+    obtain ⟨x0, hx0, hxsc, -⟩ := J.curInv.tcb
+    rw [hx'] at hx0
+    have ex0 : x' = x0 := KernelObject.tcb.inj (Option.some.inj hx0)
+    have hxsc' : x'.tcbSchedContext = some σ.curSc := by rw [ex0]; exact hxsc
+    have hk1 : (stUpdA σ σ.curThread x' .restart).kheap σ.curThread = some (.tcb { x' with tcbState := .restart }) := by
+      simp [stUpdA, setObjA]
+    have hkeepST : ∀ q, q ≠ σ.curThread → (stUpdA σ σ.curThread x' .restart).kheap q = σ.kheap q := fun q hq => by
+      simp [stUpdA, setObjA, Function.update_of_ne hq]
+    have epNe1 : ∀ r, EpQNeA r σ → EpQNeA r (stUpdA σ σ.curThread x' .restart) := fun r h z hz => by
+      by_cases e : r = σ.curThread
+      · subst e; simp [stUpdA, setObjA] at hz
+      · have hz' : σ.kheap r = some (.endpoint z) := by simpa [stUpdA, setObjA, Function.update_of_ne e] using hz
+        exact h z hz'
+    obtain ⟨xs, hxs1, hxs2⟩ := J.j.1.st.tcb t hthT
+    have exs : x' = xs := KernelObject.tcb.inj (Option.some.inj (by rw [htcC, hx'] at hxs1; exact hxs1))
+    obtain ⟨ac, hac, hca⟩ := hxs2 3 (by decide)
+    obtain ⟨-, hab⟩ := hca
+    rw [capAtA_eq (st := st)] at hab
+    have hcs : cslotAddrA sl = slotAddrA (specPtr t) 3#64 := by
+      unfold cslotAddrA
+      show slotAddrA (specPtr t) (Fl4SpecA64.ofBl (tcbCnodeIndex 3)) = _
+      rw [ofBl_tcbIdx 3 (by decide)]
+    rw [← hcs] at hab
+    have hc3 : ac = .nullCap ∨ ∃ r b rs, ac = .endpointCap r b rs ∧
+        EpQNeA r (stUpdA σ σ.curThread x' .restart) := by
+      rcases hfh with hn | ⟨p, b0, b1, b2, b3, b4, hcp, hHp⟩
+      · left; rw [hn] at hab
+        have := CapEqA.eq_abs hab (fun _ _ _ h => by cases h)
+        simpa [absCapA] using this.symm
+      · right
+        refine ⟨specPtr p, b0.bv, rightsOfA b1 b2 b3 b4, ?_, ?_⟩
+        · rw [hcp] at hab; exact (CapEqA.eq_abs hab (fun _ _ _ h => by cases h)).symm
+        · exact epNe1 _ (epQNe_ofRecA J.ep J.sact (J.ipcHeapCov.ep p hHp))
+    have hg3 : getCap (Z := Unit) sl (stUpdA σ σ.curThread x' .restart) =
+        ({(ac, stUpdA σ σ.curThread x' .restart)}, False) :=
+      getCap_tcb_eqA (σ := stUpdA σ σ.curThread x' .restart) (t := specPtr t)
+        (x := { x' with tcbState := .restart }) (idx := tcbCnodeIndex 3) (c := ac) (by rw [htcC]; exact hk1)
+        (by rw [exs] at *; exact hac)
+    have hLkD : LkA σ.curThread σ.curSc (stUpdA σ σ.curThread x' .restart) σd :=
+      capDelete_noe_lkA (sl := sl) hg3 hc3 rfl hspec
+    have lkAll : LkA σ.curThread σ.curSc (stUpdA σ σ.curThread x' .restart) σ2 := PreO.trans hLkD lkI
+    -- the caller at the post-insert state: restarting, with its active SC, outside the release queue
+    obtain ⟨hAct, -⟩ := schedulable_actA (J.toJStage3A.curSchedulableA J.chargeEntryA J.running)
+    obtain ⟨xa, sca, hxa, hsca, y0, k0, hy0, hact0⟩ := hAct
+    rw [hx'] at hxa
+    have exa : x' = xa := (KernelObject.tcb.inj (Option.some.inj hxa))
+    have scE : sca = σ.curSc := by
+      rw [← exa, hxsc'] at hsca; exact (Option.some.inj hsca).symm
+    obtain ⟨y2, hy2, hy2sc, -⟩ := lkAll.fwd σ.curThread _ hk1
+    have hy2st : y2.tcbState = .restart := lkAll.stc _ _ hk1 hy2
+    have hrelq : σ.curThread ∉ σ2.releaseQueue := by rw [hbk.rel]; exact Binv.2.2.2.2.2.2.1
+    have hT2 : TgtA (specPtr t) σ2 := by
+      refine ⟨⟨y2, sca, by rw [htcC]; exact hy2, hy2sc.trans (by show x'.tcbSchedContext = some sca; rw [hxsc', scE]), y0, k0, ?_, hact0⟩,
+        by rw [htcC]; exact hrelq⟩
+      have hne : sca ≠ σ.curThread := fun e => by rw [e, hx'] at hy0; cases hy0
+      rw [scE] at hne hy0
+      have := lkAll.sc (Or.inl rfl) y0 k0 (by rw [hkeepST σ.curSc hne]; exact hy0)
+      rw [scE]; exact this
+    have hrun2 : ∀ y, σ2.kheap (specPtr t) = some (.tcb y) → runnable y.tcbState = true := fun y hy => by
+      rw [htcC, hy2] at hy
+      obtain rfl := KernelObject.tcb.inj (Option.some.inj hy)
+      rw [hy2st]; rfl
+    have htc2 : specPtr t = σ2.curThread := by rw [hbk.cur, hcurd]; exact htcC
+    obtain ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, Bkm, hobj3, act3, time3, last3, cur3, csc3, cons3, rel3, J3⟩ :=
+      J2.sspTailCurA hA hPl hCs h1 sact2 ht (hw mcp hle1) (hw prio hle2) htc2 hidles hrun2 hT2
+    have hdecOk : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (.Ok (), s3, ad) := by
+      rw [hdecBase]
+      exact tcbSetSchedParams_effectsA false hInst hMcp hsp3
+    obtain ⟨-, -, sysl, symL, -, userOK, j7⟩ := J.decodeFinA hA hM hPl hfm hslot hcov
+      (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
+      (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
+        DecArmS1aC, capFam])
+      (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdecOk σ3 m
+    obtain ⟨Q3, R3, J3'⟩ := J3 sysl symL userOK j7
+    have B3 := BodyOKA.stepA (BodyOKA.stepA Binv (delStep_ofKeepA hbk wk.off wk.ctSc))
+      (delStep_ofKeepA Bkm (CtOffA.keep rfl (Or.inl rfl))
+        (CtScKA.ofUpd rfl (fun x1 e c => ⟨yd, hyd, Or.inl (by cases e; rfl)⟩)))
+    have hB : Sched.BodyEndA σ σ3 m :=
+      ⟨Sched.BodyOKA.ofChooseA B3.1 act3 time3 last3 csc3 cons3 rel3 hobj3, cur3.trans B3.2.1⟩
+    refine ⟨.Ok (), s3, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ3, hx', rfl, hset', Gi, Q3, R3, hw', Ac', Bf',
+      stack', J3', Or.inl ⟨rfl, fun κs' => ?_, hB.1, hB.2⟩⟩
+    exact sspEp_invokeA κs κsrc _ _ _ hInstSpec hyd hSet3
+  · have htcS : specPtr t ≠ σ.curThread := fun e => hcur (specPtr_inj (e.trans J.sr.sch.curThread))
+    have htc2 : specPtr t ≠ σ2.curThread := by rw [hbk.cur, hcurd]; exact htcS
+    have hns2 : ∀ u, σ2.schedulerAction ≠ .switchThread u := fun u h => hnsd u (hbk.act ▸ h)
+    obtain ⟨sm, s3, σ3, yd, hMcp, hsp3, hyd, hSet3, Bkm, DS3, J3⟩ := J2.sspTailA hA hPl hCs h1 hmb hmax htu hns2 sact2
+      ht (hw mcp hle1) (hw prio hle2) htc2 hidles
+    have hdecOk : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (.Ok (), s3, ad) := by
+      rw [hdecBase]
+      exact tcbSetSchedParams_effectsA false hInst hMcp hsp3
+    obtain ⟨-, -, sysl, symL, -, userOK, j7⟩ := J.decodeFinA hA hM hPl hfm hslot hcov
+      (rfl : capA st s slot = capA st s slot) hext hSC (lbl := lbl)
+      (by rw [hcap, hlbl]; simp [DecArmS1aEnt, DecArmQH, DecArmQZ2, DecArmKQ2, DecArmKQ, DecArmKQ3, DecArmDelQ,
+        DecArmS1aC, capFam])
+      (fun _ h => by rw [hcap] at h; cases h) (fun _ h => by rw [hcap] at h; cases h) hdecOk σ3 m
+    obtain ⟨Q3, R3, J3'⟩ := J3 sysl symL userOK j7
+    have B2 := BodyOKA.stepA (BodyOKA.stepA (BodyOKA.stepA Binv (delStep_ofKeepA hbk wk.off wk.ctSc))
+      (delStep_ofKeepA Bkm (CtOffA.keep rfl (Or.inl rfl)) (CtScKA.ofUpd rfl (fun _ _ c => absurd c.symm htc2)))) DS3
+    refine ⟨.Ok (), s3, ad, hdecOk, x', stUpdA σ σ.curThread x' .restart, σ3, hx', rfl, hset', Gi, Q3, R3, hw', Ac', Bf',
+      stack', J3', Or.inl ⟨rfl, fun κs' => ?_, B2.1, B2.2.1⟩⟩
+    exact sspEp_invokeA κs κsrc _ _ _ hInstSpec hyd hSet3
 end
 
 end

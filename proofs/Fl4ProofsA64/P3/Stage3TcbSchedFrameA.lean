@@ -13,7 +13,7 @@ slot 3 and after `set_priority`, so the decode-time checks must survive them.
 
 Named premises: the bridge's [P] `hmin`; the frame lemmas have none. New module.
 -/
-import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
+import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3SetPrioFrA
 import Fl4ProofsA64.P3.Stage3CancelBodyA
 import Fl4ProofsA64.P3.Stage3TcbResumeSpecA

@@ -469,8 +469,8 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
               σ1).1)
 
   /-- SetSchedParams with an endpoint fault handler (installed into slot 3 after the deletion when `still_valid`),
-  the SC unchanged and a target other than the caller (`JSyscallA.setSchedParamsEpA`). Not covered: `sc ≠ target.sc`,
-  the caller as target. -/
+  the SC unchanged and any target, the caller included (`JSyscallA.setSchedParamsEpA`, `…EpCurA`). Not covered:
+  `sc ≠ target.sc`. -/
   | setSchedParamsEp
       {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
       {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -493,7 +493,6 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
       (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
       (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
       (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
-      (hne : t ≠ L.curW s)
       (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
       (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
       (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
@@ -670,10 +669,10 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
 
   | @setSchedParamsEp slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
       κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+      hold hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
       J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
-        he2 hmcp hprio harg hac hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc
+        he2 hmcp hprio harg hac hle1 hle2 hsc hold hnn hValid hAκ hκ hAsrc hκsrc
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e
