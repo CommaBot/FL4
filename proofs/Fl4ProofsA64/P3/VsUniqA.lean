@@ -19,6 +19,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.StateRelA
 import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P3.ExtVsDefA
+import Fl4ProofsA64.P3.VsUClosedA
 import Fl4ProofsA64.P1.MdbRoot
 open Aeneas Aeneas.Std Result
 
@@ -120,6 +121,31 @@ theorem NoRootKindA.untyped (p b i e) : NoRootKindA (.Untyped p b i e) :=
   NoRootKindA.of_ne (fun _ _ _ => by intro h; cases h) (fun _ _ _ _ => by intro h; cases h)
     (fun _ _ _ => by intro h; cases h)
 
+theorem rootUCls : UCls RootKindA RootUnmA :=
+  ⟨fun _ _ h => h.kind, fun r h => NoRootKindA.null r h, fun r p b i e h => NoRootKindA.untyped p b i e r h⟩
+
+/-- **A `PageTable` cap of `r`** (the page-table twin of `RootKindA`, ruling 20:28Z). -/
+def PtKindA (r : U64) (c : capability.Cap) : Prop := ∃ mp asid va, c = .PageTable r mp asid va
+
+/-- An UNMAPPED `PageTable` cap of `r`. -/
+def PtUnmA (r : U64) (c : capability.Cap) : Prop := ∃ asid va, c = .PageTable r false asid va
+
+theorem PtUnmA.kind {r : U64} {c : capability.Cap} (h : PtUnmA r c) : PtKindA r c := by
+  obtain ⟨a, v, e⟩ := h; exact ⟨false, a, v, e⟩
+
+theorem ptUCls : UCls PtKindA PtUnmA :=
+  ⟨fun _ _ h => h.kind, fun r h => (by obtain ⟨_, _, _, e⟩ := h; cases e),
+    fun r p b i e h => (by obtain ⟨_, _, _, e⟩ := h; cases e)⟩
+
+/-- A cap that is no `PageTable` cap. -/
+def NoPtKindA (c : capability.Cap) : Prop := ∀ r, ¬ PtKindA r c
+
+theorem NoVsCapA.pt {c : capability.Cap} (h : NoVsCapA c) : NoPtKindA c := by
+  intro r hk; obtain ⟨mp, a, v, e⟩ := hk; exact h.1 r a v mp e
+
+theorem NoPtKindA.of_ne {c : capability.Cap} (h : ∀ r mp asid va, c ≠ .PageTable r mp asid va) : NoPtKindA c := by
+  intro r hk; obtain ⟨mp, a, v, e⟩ := hk; exact h r mp a v e
+
 theorem NoVsCapA.zombie (p zt n : U64) : NoVsCapA (.Zombie p zt n) :=
   And.intro (fun _ _ _ _ h => by cases h) (NoRootKindA.of_ne (fun _ _ _ h => by cases h)
     (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h))
@@ -153,11 +179,23 @@ def RootOnceA (th : TypedHeapA) (Pp X : Set U64) (mem : U64 → U64) (ksb : U64)
 
 /-- **The root-kind step obligation**: an unmapped root-kind cap after the step was one before (at `y0`), and every
 other root-kind cap of `r` after is `y` or has a root-kind source other than `y0` before (impossible by `rootOnce`). -/
-def RootClosedA (th : TypedHeapA) (mem mem' : U64 → U64) : Prop :=
-  ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem' y) →
-    ∃ y0, IsSlotA th y0 ∧ RootUnmA r (capAtA mem y0) ∧
-      ∀ z, IsSlotA th z → RootKindA r (capAtA mem' z) →
-        z = y ∨ ∃ s, IsSlotA th s ∧ RootKindA r (capAtA mem s) ∧ s ≠ y0
+def RootClosedA (th : TypedHeapA) (mem mem' : U64 → U64) : Prop := UClosed RootKindA RootUnmA th mem mem'
+
+/-- **`ptOnce`** (ruling 20:06Z): an UNMAPPED `PageTable` cap of `r` is the only `PageTable` cap of `r`. -/
+def PtOnceA (th : TypedHeapA) (mem : U64 → U64) : Prop :=
+  ∀ y, IsSlotA th y → ∀ r, PtUnmA r (capAtA mem y) → ∀ z, IsSlotA th z → PtKindA r (capAtA mem z) → z = y
+
+/-- The page-table step obligation (`UClosedE`: the unmap of the unique holder escapes). -/
+def PtUClosedA (th : TypedHeapA) (mem mem' : U64 → U64) : Prop := UClosedE PtKindA PtUnmA th mem mem'
+
+theorem PtOnceA.step {th : TypedHeapA} {mem mem' : U64 → U64} (U : PtOnceA th mem) (hc : PtUClosedA th mem mem') :
+    PtOnceA th mem' := by
+  intro y hy r h z hz hk
+  rcases hc y hy r h with ⟨y0, hy0, h0, hzs⟩ | hz'
+  · rcases hzs z hz hk with e | ⟨s, hs, hks, hne⟩
+    · exact e
+    · exact absurd (U y0 hy0 r h0 s hs hks) hne
+  · exact hz' z hz hk
 
 theorem RootOnceA.step {th : TypedHeapA} {Pp Pp' X X' : Set U64} {mem mem' : U64 → U64} {ksb ksb' : U64}
     {σ σ' : Fl4SpecA64.State Unit} (U : RootOnceA th Pp X mem ksb σ) (hc : RootClosedA th mem mem')
@@ -215,6 +253,8 @@ structure VsUniqA (th : TypedHeapA) (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat)
   /-- **A root cap is installed once** (A′): an unmapped root cap is the only root-kind cap of its root, which is
   installed at no ASID (so `ARMASIDPoolAssign` keeps `rootInj1/2`). -/
   rootOnce : RootOnceA th Pp X mem ksb σ
+  /-- An unmapped `PageTable` cap is the only `PageTable` cap of its table. -/
+  ptOnce : PtOnceA th mem
 
 /-- The forest fields of `VsUniqA` (the cap-free part). -/
 structure VsForestA (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (ksb : U64)
@@ -271,6 +311,7 @@ theorem VsUniqA.ofNoPt (h : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ m
   inj1 := F.inj1
   rootInj1 := F.rootInj1
   rootOnce y hy r h := (hr y hy r h).elim
+  ptOnce y hy r := fun ⟨a, v, e⟩ => (h y hy r a v false e).elim
 
 theorem VsUniqA.forest (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ :=
   ⟨U.inj2, U.rootInj2, U.inj1, U.rootInj1⟩
@@ -327,28 +368,16 @@ def PtCapClosedA (th : TypedHeapA) (S1 T2 : Set U64) (mem mem' : U64 → U64) : 
 structure PtClosedA (th : TypedHeapA) (S1 T2 : Set U64) (mem mem' : U64 → U64) : Prop where
   pt : PtCapClosedA th S1 T2 mem mem'
   root : RootClosedA th mem mem'
+  ptu : PtUClosedA th mem mem'
 
-theorem RootClosedA.refl (th : TypedHeapA) (mem : U64 → U64) : RootClosedA th mem mem :=
-  fun y hy r h => ⟨y, hy, h, fun z hz hk => by
-    by_cases e : z = y
-    · exact Or.inl e
-    · exact Or.inr ⟨z, hz, hk, e⟩⟩
+theorem RootClosedA.refl (th : TypedHeapA) (mem : U64 → U64) : RootClosedA th mem mem := UClosed.refl th mem
 
 /-- Every slot's cap unchanged, or no root-kind cap. -/
 theorem RootClosedA.of_cap {th : TypedHeapA} {mem mem' : U64 → U64}
-    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ NoRootKindA (capAtA mem' y)) : RootClosedA th mem mem' :=
-  fun y hy r h => by
-    rcases hc y hy with e | e
-    · refine ⟨y, hy, e ▸ h, fun z hz hk => ?_⟩
-      by_cases ez : z = y
-      · exact Or.inl ez
-      · rcases hc z hz with e' | e'
-        · exact Or.inr ⟨z, hz, e' ▸ hk, ez⟩
-        · exact (e' r hk).elim
-    · exact (e r h.kind).elim
+    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ NoRootKindA (capAtA mem' y)) : RootClosedA th mem mem' := UClosed.of_cap rootUCls hc
 
 theorem PtClosedA.refl (th : TypedHeapA) (S1 T2 : Set U64) (mem : U64 → U64) : PtClosedA th S1 T2 mem mem :=
-  ⟨fun y hy _ _ _ _ h => Or.inl ⟨y, hy, h⟩, RootClosedA.refl th mem⟩
+  ⟨fun y hy _ _ _ _ h => Or.inl ⟨y, hy, h⟩, RootClosedA.refl th mem, (UClosed.refl th mem).toE⟩
 
 /-- Caps unchanged or no page-table cap and no root-kind cap. -/
 theorem PtClosedA.of_cap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64}
@@ -359,6 +388,7 @@ theorem PtClosedA.of_cap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 →
     · exact Or.inl ⟨y, hy, e ▸ h⟩
     · exact (e.1 ptr asid va mp h).elim
   root := RootClosedA.of_cap fun y hy => (hc y hy).imp id (fun e => e.2)
+  ptu := (UClosed.of_cap ptUCls fun y hy => (hc y hy).imp id (fun e => e.pt)).toE
 
 /-- **A cap about to be written is a page-table cap only if it already sits in a slot, or names an untracked table**
 (a copy / move of a cap of the record; a derived cap of a kind derivation does not change; a table about to be
@@ -451,56 +481,26 @@ theorem PtCapClosedA.of_swap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64
 
 /-- Two root-closed steps compose. -/
 theorem RootClosedA.trans {th : TypedHeapA} {m0 m1 m2 : U64 → U64} (h1 : RootClosedA th m0 m1)
-    (h2 : RootClosedA th m1 m2) : RootClosedA th m0 m2 := by
-  intro y hy r h
-  obtain ⟨y1, hy1, hu1, k1⟩ := h2 y hy r h
-  obtain ⟨y0, hy0, hu0, k0⟩ := h1 y1 hy1 r hu1
-  refine ⟨y0, hy0, hu0, fun z hz hk => ?_⟩
-  rcases k1 z hz hk with e | ⟨s1, hs1, hk1, hne⟩
-  · exact Or.inl e
-  · rcases k0 s1 hs1 hk1 with e | ⟨s, hs, hks, hne0⟩
-    · exact absurd e hne
-    · exact Or.inr ⟨s, hs, hks, hne0⟩
+    (h2 : RootClosedA th m1 m2) : RootClosedA th m0 m2 := UClosed.trans h1 h2
 
 /-- **Root-kind caps only where they were** (a step that rewrites no root-kind cap into existence). -/
 theorem RootClosedA.pos {th : TypedHeapA} {mem mem' : U64 → U64}
     (hU : ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem' y) → RootUnmA r (capAtA mem y))
     (hK : ∀ y, IsSlotA th y → ∀ r, RootKindA r (capAtA mem' y) → RootKindA r (capAtA mem y)) :
-    RootClosedA th mem mem' :=
-  fun y hy r h => ⟨y, hy, hU y hy r h, fun z hz hk => by
-    by_cases e : z = y
-    · exact Or.inl e
-    · exact Or.inr ⟨z, hz, hK z hz r hk, e⟩⟩
+    RootClosedA th mem mem' := UClosed.pos hU hK
 
 /-- A cap written at `x` (the others kept) is root-kind of `r` only when the cap it replaces is, and unmapped only
 when that is. -/
 theorem RootClosedA.of_set {th : TypedHeapA} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
     (hcx : capAtA mem' x = c) (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y)
     (hk : ∀ r, RootKindA r c → RootKindA r (capAtA mem x))
-    (hu : ∀ r, RootUnmA r c → RootUnmA r (capAtA mem x)) : RootClosedA th mem mem' :=
-  RootClosedA.pos
-    (fun y hy r h => by
-      by_cases e : y = x
-      · subst e; rw [hcx] at h; exact hu r h
-      · rwa [hco y hy e] at h)
-    (fun y hy r h => by
-      by_cases e : y = x
-      · subst e; rw [hcx] at h; exact hk r h
-      · rwa [hco y hy e] at h)
+    (hu : ∀ r, RootUnmA r c → RootUnmA r (capAtA mem x)) : RootClosedA th mem mem' := UClosed.of_set hcx hco hk hu
 
 /-- A step that permutes the slots (`π` a bijection of slots): every root-kind cap after is the cap of its `π`-image
 before (the other caps are arbitrary but not root-kind). -/
 theorem RootClosedA.of_perm {th : TypedHeapA} {mem mem' : U64 → U64} {π : U64 → U64}
     (hπ : ∀ y, IsSlotA th y → IsSlotA th (π y) ∧ ∀ r, RootKindA r (capAtA mem' y) → capAtA mem' y = capAtA mem (π y))
-    (hinj : ∀ y z, IsSlotA th y → IsSlotA th z → π y = π z → y = z) : RootClosedA th mem mem' := by
-  intro y hy r h
-  obtain ⟨hs, he⟩ := hπ y hy
-  have hy' := he r h.kind
-  refine ⟨π y, hs, hy' ▸ h, fun z hz hk => ?_⟩
-  obtain ⟨hs', he'⟩ := hπ z hz
-  by_cases e : z = y
-  · exact Or.inl e
-  · exact Or.inr ⟨π z, hs', (he' r hk) ▸ hk, fun h' => e (hinj z y hz hy h')⟩
+    (hinj : ∀ y z, IsSlotA th y → IsSlotA th z → π y = π z → y = z) : RootClosedA th mem mem' := UClosed.of_perm rootUCls hπ hinj
 
 /-- A swap of the slots `a ≠ b` writing `c2` at `a` and `c1` at `b` (root-kind `c1`, `c2` are the caps they came from). -/
 theorem RootClosedA.of_swapC {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} {c1 c2 : capability.Cap}
@@ -508,40 +508,12 @@ theorem RootClosedA.of_swapC {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U
     (h1 : capAtA mem' a = c2) (h2 : capAtA mem' b = c1)
     (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y)
     (hk1 : ∀ r, RootKindA r c1 → c1 = capAtA mem a) (hk2 : ∀ r, RootKindA r c2 → c2 = capAtA mem b) :
-    RootClosedA th mem mem' := by
-  refine RootClosedA.of_perm (π := Equiv.swap a b) (fun y hy => ?_)
-    (fun y z _ _ h => (Equiv.swap a b).injective h)
-  by_cases ya : y = a
-  · subst ya; rw [Equiv.swap_apply_left]; exact ⟨hb, fun r h => by rw [h1] at h ⊢; exact hk2 r h⟩
-  · by_cases yb : y = b
-    · subst yb; rw [Equiv.swap_apply_right]; exact ⟨ha, fun r h => by rw [h2] at h ⊢; exact hk1 r h⟩
-    · rw [Equiv.swap_apply_of_ne_of_ne ya yb]; exact ⟨hy, fun _ _ => ho y hy ya yb⟩
-
-/-- The `PtClosedA` of a single slot write `c` at `x` (the others kept). -/
-theorem PtClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
-    (hc : PtSrcA th S1 T2 mem c) (hcx : capAtA mem' x = c)
-    (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y) (hr : RootSetA (capAtA mem x) c) :
-    PtClosedA th S1 T2 mem mem' :=
-  ⟨PtCapClosedA.of_set hc hcx hco, RootClosedA.of_set hcx hco hr.1 hr.2⟩
+    RootClosedA th mem mem' := UClosed.of_swapC rootUCls ha hb h1 h2 ho hk1 hk2
 
 /-- Two slots exchange their caps (a move onto a `Null` slot, a swap), the others kept. -/
 theorem RootClosedA.of_exch {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} (ha : IsSlotA th a) (hb : IsSlotA th b)
     (h1 : capAtA mem' a = capAtA mem b) (h2 : capAtA mem' b = capAtA mem a)
-    (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y) : RootClosedA th mem mem' := by
-  have hπ : ∀ y, IsSlotA th y → IsSlotA th (Equiv.swap a b y) ∧ capAtA mem' y = capAtA mem (Equiv.swap a b y) := by
-    intro y hy
-    by_cases ya : y = a
-    · subst ya; rw [Equiv.swap_apply_left]; exact ⟨hb, h1⟩
-    · by_cases yb : y = b
-      · subst yb; rw [Equiv.swap_apply_right]; exact ⟨ha, h2⟩
-      · rw [Equiv.swap_apply_of_ne_of_ne ya yb]; exact ⟨hy, ho y hy ya yb⟩
-  intro y hy r h
-  obtain ⟨hs, he⟩ := hπ y hy
-  refine ⟨_, hs, he ▸ h, fun z hz hk => ?_⟩
-  obtain ⟨hs', he'⟩ := hπ z hz
-  by_cases e : z = y
-  · exact Or.inl e
-  · exact Or.inr ⟨_, hs', he' ▸ hk, fun h' => e ((Equiv.swap a b).injective h')⟩
+    (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y) : RootClosedA th mem mem' := UClosed.of_exch rootUCls ha hb h1 h2 ho
 
 /-- A move: `ss` becomes `Null`, `sd` holds `nc`, the others kept; a root-kind `nc` has a root-kind source at `ss`
 of the same unmappedness. -/
@@ -549,29 +521,7 @@ theorem RootClosedA.of_mv {th : TypedHeapA} {mem mem' : U64 → U64} {ss sd : U6
     (h1 : capAtA mem' ss = .Null) (h2 : capAtA mem' sd = nc) (hss : IsSlotA th ss)
     (ho : ∀ y, IsSlotA th y → y ≠ ss → y ≠ sd → capAtA mem' y = capAtA mem y)
     (hk : ∀ r, RootKindA r nc → RootKindA r (capAtA mem ss))
-    (hu : ∀ r, RootUnmA r nc → RootUnmA r (capAtA mem ss)) : RootClosedA th mem mem' := by
-  intro y hy r h
-  by_cases eys : y = ss
-  · subst eys; rw [h1] at h; exact (NoRootKindA.null r h.kind).elim
-  by_cases eyd : y = sd
-  · subst eyd
-    rw [h2] at h
-    refine ⟨ss, hss, hu r h, fun z hz hz' => ?_⟩
-    by_cases ezs : z = ss
-    · subst ezs; rw [h1] at hz'; exact (NoRootKindA.null r hz').elim
-    by_cases ezd : z = y
-    · exact Or.inl ezd
-    · exact Or.inr ⟨z, hz, (ho z hz ezs ezd ▸ hz'), ezs⟩
-  · have hy0 : capAtA mem' y = capAtA mem y := ho y hy eys eyd
-    refine ⟨y, hy, hy0 ▸ h, fun z hz hz' => ?_⟩
-    by_cases ezy : z = y
-    · exact Or.inl ezy
-    by_cases ezs : z = ss
-    · subst ezs; rw [h1] at hz'; exact (NoRootKindA.null r hz').elim
-    by_cases ezd : z = sd
-    · subst ezd; rw [h2] at hz'
-      exact Or.inr ⟨ss, hss, hk r hz', fun e => eys e.symm⟩
-    · exact Or.inr ⟨z, hz, (ho z hz ezs ezd ▸ hz'), ezy⟩
+    (hu : ∀ r, RootUnmA r nc → RootUnmA r (capAtA mem ss)) : RootClosedA th mem mem' := UClosed.of_mv rootUCls h1 h2 hss ho hk hu
 
 /-- A cap `nc` is inserted (copy / mint): the others are kept (or become Untyped). `nc` is never unmapped, and a
 root-kind `nc` has a mapped root-kind source (`derive_cap` refuses unmapped root caps). -/
@@ -580,66 +530,186 @@ theorem RootClosedA.of_copy {th : TypedHeapA} {mem mem' : U64 → U64} {nc : cap
       ∃ p b i e, capAtA mem' y = .Untyped p b i e)
     (hn : ∀ r, ¬ RootUnmA r nc)
     (hs : ∀ r, RootKindA r nc → ∃ s0, IsSlotA th s0 ∧ RootKindA r (capAtA mem s0) ∧ ¬ RootUnmA r (capAtA mem s0)) :
-    RootClosedA th mem mem' := by
-  have noU : ∀ (r : U64) (p b i e : _), ¬ RootKindA r (.Untyped p b i e) := fun r p b i e h => by
-    rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
-  intro y hy r h
-  have hy0 : capAtA mem' y = capAtA mem y := by
-    rcases hcs y hy with e | e | ⟨p, b, i, e', e⟩
-    · exact e
-    · exact absurd (e ▸ h) (hn r)
-    · exact absurd (e ▸ h.kind) (noU r p b i e')
-  refine ⟨y, hy, hy0 ▸ h, fun z hz hk => ?_⟩
-  by_cases ez : z = y
-  · exact Or.inl ez
-  · rcases hcs z hz with e | e | ⟨p, b, i, e', e⟩
-    · exact Or.inr ⟨z, hz, e ▸ hk, ez⟩
-    · obtain ⟨s0, hs0, hk0, hnu⟩ := hs r (e ▸ hk)
-      refine Or.inr ⟨s0, hs0, hk0, fun e0 => hnu ?_⟩
-      rw [e0, ← hy0]; exact h
-    · exact absurd (e ▸ hk) (noU r p b i e')
+    RootClosedA th mem mem' := UClosed.of_copy rootUCls hcs hn hs
 
-/-- **`derive_cap`'s root-kind facts of a derived cap** (`derive_cap` refuses unmapped root caps; a root-kind cap comes out
-only as it went in): `nc` is a root-kind cap only as the source `c`, and is no unmapped root-kind cap. -/
-def RootDerivA (nc c : capability.Cap) : Prop :=
-  (∀ r, RootKindA r nc → nc = c) ∧ ∀ r, ¬ RootUnmA r nc
+/-- **`derive_cap`'s facts of a derived cap** (`derive_cap` refuses unmapped root caps and unmapped page-table caps; a
+root-kind or page-table cap comes out only as it went in): `nc` is a table-kind cap only as the source `c`, and is no
+unmapped one. -/
+structure RootDerivA (nc c : capability.Cap) : Prop where
+  rk : ∀ r, RootKindA r nc → nc = c
+  ru : ∀ r, ¬ RootUnmA r nc
+  pk : ∀ r, PtKindA r nc → nc = c
+  pu : ∀ r, ¬ PtUnmA r nc
+
+/-- The P1 view (`RootCapK` / `RootCapU` cover both classes). -/
+theorem RootKindA.to_p1 {r : U64} {c : capability.Cap} (h : RootKindA r c) : W7.R.ST.RootCapK c := by
+  rcases h with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩
+  · exact Or.inl ⟨_, m, a, e⟩
+  · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, m, a, e⟩))
+
+theorem RootUnmA.to_p1 {r : U64} {c : capability.Cap} (h : RootUnmA r c) : W7.R.ST.RootCapU c := by
+  rcases h with ⟨a, e⟩ | ⟨a, v, e⟩ | ⟨a, e⟩
+  · exact Or.inl ⟨_, a, e⟩
+  · exact Or.inr (Or.inl ⟨_, a, v, e⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, a, e⟩))
+
+theorem PtKindA.to_p1 {r : U64} {c : capability.Cap} (h : PtKindA r c) : W7.R.ST.RootCapK c := by
+  obtain ⟨m, a, v, e⟩ := h; exact Or.inr (Or.inr (Or.inr ⟨_, m, a, v, e⟩))
+
+theorem PtUnmA.to_p1 {r : U64} {c : capability.Cap} (h : PtUnmA r c) : W7.R.ST.RootCapU c := by
+  obtain ⟨a, v, e⟩ := h; exact Or.inr (Or.inr (Or.inr ⟨_, a, v, e⟩))
 
 theorem RootDerivA.of_p1 {nc c : capability.Cap} (h : W7.R.ST.RootDerA nc c) : RootDerivA nc c :=
-  ⟨fun _ hk => h.1 (by
-    rcases hk with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩
-    · exact Or.inl ⟨_, m, a, e⟩
-    · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
-    · exact Or.inr (Or.inr ⟨_, m, a, e⟩)),
-   fun _ hu => h.2 (by
-    rcases hu with ⟨a, e⟩ | ⟨a, v, e⟩ | ⟨a, e⟩
-    · exact Or.inl ⟨_, a, e⟩
-    · exact Or.inr (Or.inl ⟨_, a, v, e⟩)
-    · exact Or.inr (Or.inr ⟨_, a, e⟩))⟩
+  ⟨fun _ hk => h.1 hk.to_p1, fun _ hu => h.2 hu.to_p1, fun _ hk => h.1 hk.to_p1, fun _ hu => h.2 hu.to_p1⟩
 
-/-- A copy / mint's new cap `nc` against the slot caps `mem` (the premise of `RootClosedA.of_copy`): no unmapped root-kind
-cap, and each root-kind cap of `nc` already sits mapped in a slot. -/
-def RootCopyA (th : TypedHeapA) (mem : U64 → U64) (nc : capability.Cap) : Prop :=
-  (∀ r, ¬ RootUnmA r nc) ∧
-    ∀ r, RootKindA r nc → ∃ s0, IsSlotA th s0 ∧ RootKindA r (capAtA mem s0) ∧ ¬ RootUnmA r (capAtA mem s0)
+theorem RootDerivA.of_no {nc c : capability.Cap} (h : NoRootKindA nc) (hp : NoPtKindA nc) : RootDerivA nc c :=
+  ⟨fun r hk => absurd hk (h r), fun r hu => h r hu.kind, fun r hk => absurd hk (hp r), fun r hu => hp r hu.kind⟩
+
+/-- A copy / mint's new cap `nc` against the slot caps `mem` (the premise of `RootClosedA.of_copy`): no unmapped
+table-kind cap, and each table-kind cap of `nc` already sits mapped in a slot. -/
+structure RootCopyA (th : TypedHeapA) (mem : U64 → U64) (nc : capability.Cap) : Prop where
+  ru : ∀ r, ¬ RootUnmA r nc
+  rk : ∀ r, RootKindA r nc → ∃ s0, IsSlotA th s0 ∧ RootKindA r (capAtA mem s0) ∧ ¬ RootUnmA r (capAtA mem s0)
+  pu : ∀ r, ¬ PtUnmA r nc
+  pk : ∀ r, PtKindA r nc → ∃ s0, IsSlotA th s0 ∧ PtKindA r (capAtA mem s0) ∧ ¬ PtUnmA r (capAtA mem s0)
 
 /-- The derive facts at the source slot give `RootCopyA`. -/
 theorem RootCopyA.of_der {th : TypedHeapA} {mem : U64 → U64} {src : U64} {nc : capability.Cap}
     (hsS : IsSlotA th src) (h : RootDerivA nc (capAtA mem src)) : RootCopyA th mem nc :=
-  ⟨h.2, fun r hk => ⟨src, hsS, (h.1 r hk) ▸ hk, (h.1 r hk) ▸ h.2 r⟩⟩
+  ⟨h.ru, fun r hk => ⟨src, hsS, (h.rk r hk) ▸ hk, (h.rk r hk) ▸ h.ru r⟩, h.pu,
+    fun r hk => ⟨src, hsS, (h.pk r hk) ▸ hk, (h.pk r hk) ▸ h.pu r⟩⟩
 
-/-- A new cap that is no root-kind cap. -/
-theorem RootCopyA.of_no {th : TypedHeapA} {mem : U64 → U64} {nc : capability.Cap} (h : NoRootKindA nc) :
-    RootCopyA th mem nc := ⟨fun r hu => h r hu.kind, fun r hk => absurd hk (h r)⟩
+/-- A new cap that is no table-kind cap. -/
+theorem RootCopyA.of_no {th : TypedHeapA} {mem : U64 → U64} {nc : capability.Cap} (h : NoRootKindA nc)
+    (hp : NoPtKindA nc) : RootCopyA th mem nc :=
+  ⟨fun r hu => h r hu.kind, fun r hk => absurd hk (h r), fun r hu => hp r hu.kind, fun r hk => absurd hk (hp r)⟩
 
-theorem RootDerivA.of_no {nc c : capability.Cap} (h : NoRootKindA nc) : RootDerivA nc c :=
-  ⟨fun r hk => absurd hk (h r), fun r hu => h r hu.kind⟩
+/-- A move's new cap `nc` against the source cap `c`: a table-kind (unmapped) cap of `nc` is one of `c`. -/
+structure RootMvA (nc c : capability.Cap) : Prop where
+  rk : ∀ r, RootKindA r nc → RootKindA r c
+  ru : ∀ r, RootUnmA r nc → RootUnmA r c
+  pk : ∀ r, PtKindA r nc → PtKindA r c
+  pu : ∀ r, PtUnmA r nc → PtUnmA r c
 
-/-- A move's new cap `nc` against the source cap `c`: a root-kind (unmapped) cap of `nc` is one of `c`. -/
-def RootMvA (nc c : capability.Cap) : Prop :=
-  (∀ r, RootKindA r nc → RootKindA r c) ∧ ∀ r, RootUnmA r nc → RootUnmA r c
+theorem RootMvA.of_der {nc c : capability.Cap} (h : ∀ r, RootKindA r nc → nc = c)
+    (hp : ∀ r, PtKindA r nc → nc = c) : RootMvA nc c :=
+  ⟨fun r hk => h r hk ▸ hk, fun r hu => h r hu.kind ▸ hu, fun r hk => hp r hk ▸ hk, fun r hu => hp r hu.kind ▸ hu⟩
 
-theorem RootMvA.of_der {nc c : capability.Cap} (h : ∀ r, RootKindA r nc → nc = c) : RootMvA nc c :=
-  ⟨fun r hk => h r hk ▸ hk, fun r hu => h r hu.kind ▸ hu⟩
+/-- **A cap `c` written over `old` is a `PageTable` cap (unmapped) only if `old` was** (the page-table twin of
+`RootSetA`; the page-table map has `old` unmapped, `c` mapped). -/
+def PtSetA (old c : capability.Cap) : Prop :=
+  (∀ r, PtKindA r c → PtKindA r old) ∧ (∀ r, PtUnmA r c → PtUnmA r old)
+
+theorem PtSetA.of_noPt {old c : capability.Cap} (h : NoPtKindA c) : PtSetA old c :=
+  ⟨fun r hk => (h r hk).elim, fun r hu => (h r hu.kind).elim⟩
+
+theorem PtSetA.refl (c : capability.Cap) : PtSetA c c := ⟨fun _ h => h, fun _ h => h⟩
+
+/-- **A write of an unmapped page-table cap over an unmapped one of the same table.** -/
+theorem PtSetA.unm {old : capability.Cap} {ptr asid0 va0 asid1 va1 : U64}
+    (h : old = .PageTable ptr false asid0 va0) : PtSetA old (.PageTable ptr false asid1 va1) :=
+  ⟨fun r hk => by obtain ⟨_, _, _, e⟩ := hk; cases e; exact ⟨_, _, _, h⟩,
+   fun r hu => by obtain ⟨_, _, e⟩ := hu; cases e; exact ⟨_, _, h⟩⟩
+
+/-- **A page-table map**: the old cap is a `PageTable ptr` cap, the new cap the mapped `PageTable ptr` cap. -/
+theorem PtSetA.map {old : capability.Cap} {ptr asid0 va0 asid1 va1 : U64} {mp : Bool}
+    (h : old = .PageTable ptr mp asid0 va0) : PtSetA old (.PageTable ptr true asid1 va1) :=
+  ⟨fun r hk => by obtain ⟨_, _, _, e⟩ := hk; cases e; exact ⟨_, _, _, h⟩,
+   fun r hu => by obtain ⟨_, _, e⟩ := hu; cases e⟩
+
+/-- **The page-table cap write at `x`**: `PtSetA` (a write that creates no unmapped page-table cap), or **the unmap of the
+unique holder**: a `PageTable` cap of `c` was one at `x`, and when `c` is unmapped no other slot holds a `PageTable` cap
+of its table (`cdt::is_final_capability`, so the new unmapped cap is the only one). -/
+def PtSetE (th : TypedHeapA) (mem : U64 → U64) (x : U64) (c : capability.Cap) : Prop :=
+  PtSetA (capAtA mem x) c ∨ ((∀ r, PtKindA r c → PtKindA r (capAtA mem x)) ∧
+    ∀ r, PtUnmA r c → ∀ y, IsSlotA th y → y ≠ x → ¬ PtKindA r (capAtA mem y))
+
+/-- **The unmap of the unique holder** of a mapped `PageTable ptr` cap at `x`, to the unmapped `PageTable ptr` cap. -/
+theorem PtSetE.unmapHolder {th : TypedHeapA} {mem : U64 → U64} {x : U64} {ptr asid va : U64}
+    (hcapx : capAtA mem x = .PageTable ptr true asid va)
+    (hno : ∀ y, IsSlotA th y → y ≠ x → ∀ (mp : Bool) (a v : U64), capAtA mem y ≠ .PageTable ptr mp a v) :
+    PtSetE th mem x (.PageTable ptr false 0#u64 0#u64) :=
+  Or.inr ⟨fun r hk => by obtain ⟨_, _, _, e⟩ := hk; cases e; rw [hcapx]; exact ⟨true, asid, va, rfl⟩,
+    fun r hu y hy hne hk => by
+      obtain ⟨_, _, e⟩ := hu; cases e
+      obtain ⟨mp, a, v, e'⟩ := hk; exact hno y hy hne mp a v e'⟩
+
+/-- The same at a memory whose slot caps agree. -/
+theorem PtSetE.congr {th : TypedHeapA} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
+    (h : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y) (hx : IsSlotA th x) (hp : PtSetE th mem x c) :
+    PtSetE th mem' x c := by
+  rcases hp with hp | ⟨hk, hu⟩
+  · exact Or.inl (by rw [h x hx]; exact hp)
+  · exact Or.inr ⟨fun r h' => by rw [h x hx]; exact hk r h',
+      fun r h' y hy hne => by rw [h y hy]; exact hu r h' y hy hne⟩
+
+/-- Discharges `PtSetA old c` for a `c` with a concrete non-`PageTable` constructor (the `autoParam` of the cap-write
+lemmas; a `PageTable` cap `c` passes the proof explicitly). -/
+macro "pt_nr" : tactic => `(tactic| exact Or.inl (PtSetA.of_noPt (fun r hk => by obtain ⟨_, _, _, h⟩ := hk; cases h)))
+
+/-- The `PtClosedA` of a single slot write `c` at `x` (the others kept). -/
+theorem PtClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
+    (hc : PtSrcA th S1 T2 mem c) (hcx : capAtA mem' x = c)
+    (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y) (hr : RootSetA (capAtA mem x) c := by root_nr)
+    (hp : PtSetE th mem x c := by pt_nr) :
+    PtClosedA th S1 T2 mem mem' :=
+  ⟨PtCapClosedA.of_set hc hcx hco, RootClosedA.of_set hcx hco hr.1 hr.2,
+    hp.elim (fun hp => (UClosed.of_set hcx hco hp.1 hp.2).toE)
+      (fun ⟨hk, hu⟩ => UClosedE.of_set_esc hcx hco hk hu)⟩
+
+/-- **Both table classes' step obligations** (root kinds and page tables): the sites' one-call constructors. -/
+structure TabClosedA (th : TypedHeapA) (mem mem' : U64 → U64) : Prop where
+  root : RootClosedA th mem mem'
+  pts : UClosed PtKindA PtUnmA th mem mem'
+
+theorem TabClosedA.trans {th : TypedHeapA} {m0 m1 m2 : U64 → U64} (h1 : TabClosedA th m0 m1) (h2 : TabClosedA th m1 m2) :
+    TabClosedA th m0 m2 := ⟨UClosed.trans h1.root h2.root, UClosed.trans h1.pts h2.pts⟩
+
+theorem PtClosedA.ofTab {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} (hpt : PtCapClosedA th S1 T2 mem mem')
+    (tc : TabClosedA th mem mem') : PtClosedA th S1 T2 mem mem' := ⟨hpt, tc.root, tc.pts.toE⟩
+
+theorem TabClosedA.of_mv {th : TypedHeapA} {mem mem' : U64 → U64} {ss sd : U64} {nc : capability.Cap}
+    (h1 : capAtA mem' ss = .Null) (h2 : capAtA mem' sd = nc) (hss : IsSlotA th ss)
+    (ho : ∀ y, IsSlotA th y → y ≠ ss → y ≠ sd → capAtA mem' y = capAtA mem y)
+    (hr : RootMvA nc (capAtA mem ss)) : TabClosedA th mem mem' :=
+  ⟨UClosed.of_mv rootUCls h1 h2 hss ho hr.rk hr.ru, UClosed.of_mv ptUCls h1 h2 hss ho hr.pk hr.pu⟩
+
+theorem TabClosedA.of_copy {th : TypedHeapA} {mem mem' : U64 → U64} {nc : capability.Cap}
+    (hcs : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ capAtA mem' y = nc ∨
+      ∃ p b i e, capAtA mem' y = .Untyped p b i e)
+    (hr : RootCopyA th mem nc) : TabClosedA th mem mem' :=
+  ⟨UClosed.of_copy rootUCls hcs hr.ru hr.rk, UClosed.of_copy ptUCls hcs hr.pu hr.pk⟩
+
+theorem TabClosedA.of_exch {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} (ha : IsSlotA th a) (hb : IsSlotA th b)
+    (h1 : capAtA mem' a = capAtA mem b) (h2 : capAtA mem' b = capAtA mem a)
+    (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y) : TabClosedA th mem mem' :=
+  ⟨UClosed.of_exch rootUCls ha hb h1 h2 ho, UClosed.of_exch ptUCls ha hb h1 h2 ho⟩
+
+/-- The table-kind caps of `nc` are `c` itself (both classes). -/
+def KindEqA (nc c : capability.Cap) : Prop := (∀ r, RootKindA r nc → nc = c) ∧ ∀ r, PtKindA r nc → nc = c
+
+theorem RootMvA.of_kindEq {nc c : capability.Cap} (h : KindEqA nc c) : RootMvA nc c := RootMvA.of_der h.1 h.2
+
+/-- A rotation `sd ← sp ← ss ← Null` (module `CnodeRotA`). -/
+theorem TabClosedA.of_rot {th : TypedHeapA} {mem mem' : U64 → U64} {sd sp ss : U64} {np ns : capability.Cap}
+    (hdS : IsSlotA th sd) (hpS : IsSlotA th sp) (hsS : IsSlotA th ss)
+    (hdp : sd ≠ sp) (hds : sd ≠ ss) (hps : sp ≠ ss)
+    (cd : capAtA mem' sd = np) (cp : capAtA mem' sp = ns) (cs : capAtA mem' ss = .Null)
+    (co : ∀ y, IsSlotA th y → y ≠ sd → y ≠ sp → y ≠ ss → capAtA mem' y = capAtA mem y)
+    (hrp : KindEqA np (capAtA mem sp)) (hrs : KindEqA ns (capAtA mem ss)) : TabClosedA th mem mem' :=
+  ⟨UClosed.of_rot rootUCls hdS hpS hsS hdp hds hps cd cp cs co hrp.1 hrs.1,
+   UClosed.of_rot ptUCls hdS hpS hsS hdp hds hps cd cp cs co hrp.2 hrs.2⟩
+
+/-- A swap of the slots `a ≠ b` writing `c2` at `a` and `c1` at `b`; table-kind `c1`, `c2` are the caps they came from. -/
+theorem TabClosedA.of_swapC {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} {c1 c2 : capability.Cap}
+    (ha : IsSlotA th a) (hb : IsSlotA th b)
+    (h1 : capAtA mem' a = c2) (h2 : capAtA mem' b = c1)
+    (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y)
+    (hk1 : ∀ r, RootKindA r c1 → c1 = capAtA mem a) (hk2 : ∀ r, RootKindA r c2 → c2 = capAtA mem b)
+    (hp1 : ∀ r, PtKindA r c1 → c1 = capAtA mem a) (hp2 : ∀ r, PtKindA r c2 → c2 = capAtA mem b) :
+    TabClosedA th mem mem' :=
+  ⟨UClosed.of_swapC rootUCls ha hb h1 h2 ho hk1 hk2, UClosed.of_swapC ptUCls ha hb h1 h2 ho hp1 hp2⟩
 
 /-- The pools and the ASID table kept. -/
 def PoolKeepA (Pp : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
@@ -737,6 +807,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
     rcases hI with ⟨a, raw, h1, e⟩ | ⟨a, h1⟩
     · exact Or.inl ⟨a, raw, ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) (fun b hb => hm b (Or.inr hb)) h1, e⟩
     · exact Or.inr ⟨a, S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h1⟩)
+  ptOnce := U.ptOnce.step hc.ptu
 
 end frame
 

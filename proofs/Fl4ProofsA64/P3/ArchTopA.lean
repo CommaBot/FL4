@@ -151,7 +151,8 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa,
         capA st s u = assignUnmappedA k root oldAsid oldVa →
-        UnmRootAssignA k (L.mem s) σ root) :
+        UnmRootAssignA k (L.mem s) σ root)
+    (hno : FinPtNoOtherA st Z OS s) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) cap block call cd fpb buf ex
       ⦃ res => VsErrPostA σ
         ((Fl4SpecA64.fl4DecodeInvocation (Z := Unit) call firstPhase lbl.bv (args.map UScalar.bv)
@@ -166,7 +167,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     exact WP.spec_mono
       (decInv_pt_all_jA K E RS hTO hEO hK hT hIpa hPC hFI hTr hnul cte hab hos ptr asid va mp hcap
         lbl length buf block call cd fpb call ex args hlen hargs (exAtA ex 0) (exAtA_idx0 ex)
-        xSlot exs (hex.rel1 E.j.1.place) (hPtMap ptr mp asid va rfl))
+        xSlot exs (hex.rel1 E.j.1.place) (hPtMap ptr mp asid va rfl) hno)
       fun _ h => VsErrPostA.liftME h
   | Frame fp sz rt dev mp e asid va =>
     exact WP.spec_mono

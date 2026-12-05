@@ -45,7 +45,8 @@ theorem JAtZAX.of_lowerA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
     (cte : CslotPtr) {q : U64} (hq : cte.1 = specPtr q) (hth : Z.th q = some (.cnode cte.2.length))
     {c : capability.Cap} {sc : Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hok : CapObjOkA Z c)
-    (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c) {s2 : S}
+    (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c)
+    (hpt : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) {s2 : S}
     (hset : obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2)
     (hT2 : TreeA st OS Z.G.chains Z.G.par s2) :
     ∃ cs, σ.kheap cte.1 = some (.cnode cte.2.length cs) ∧ wellFormedCnodeN cte.2.length cs ∧
@@ -103,7 +104,7 @@ theorem JAtZAX.of_lowerA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
       C1.par_slot C1.po
   refine ⟨cs, hk', hwf, hmem, hw2,
     J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC (fun y hy => ?_)
-      (PtClosedA.of_set hptc hcx hcapo hrt)⟩
+      (PtClosedA.of_set hptc hcx hcapo hrt hpt)⟩
   by_cases hne : y = cslotAddrA (specPtr q, idx)
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact J.capObj hy
@@ -286,7 +287,8 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
     (fun y hy hn => (osk1.capA hy).trans (hnul y hy hn))
     ⟨(fun _ h => by cases h), (fun _ _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ _ h => by cases h),
       trivial⟩ (PtSrcA.nopt fun _ _ _ _ h => by cases h)
-      (RootSetA.of_noRoot (NoRootKindA.untyped _ _ _ _)) (s2 := s2) (by rw [hxc]; exact hset) hT2
+      (RootSetA.of_noRoot (NoRootKindA.untyped _ _ _ _))
+      (Or.inl (PtSetA.of_noPt (NoPtKindA.of_ne fun _ _ _ _ h => by cases h))) (s2 := s2) (by rw [hxc]; exact hset) hT2
   have hcsidx : cs cte.2 = some (.untypedCap dev (specPtr p) sb.val i.val) := by
     unfold specCapAtA at hacx
     rw [hk] at hacx

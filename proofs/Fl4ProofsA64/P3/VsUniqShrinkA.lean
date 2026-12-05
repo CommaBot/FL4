@@ -552,6 +552,7 @@ theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
   rootOnce := U.rootOnce.step hc.root (fun r hI =>
     hI.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, h.shrink hA, e⟩)
       (fun ⟨a, h⟩ => ⟨a, S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h⟩))
+  ptOnce := U.ptOnce.step hc.ptu
 
 end shrink
 

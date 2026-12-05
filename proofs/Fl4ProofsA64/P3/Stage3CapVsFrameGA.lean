@@ -78,7 +78,6 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
     {Pj : Prop} (hptc : Pj → PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c)
-    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr)
     (hS : ∀ p0, p0 ∈ Z.S1 ∧ 1 ≤ Z.Lv p0 → p0 ∈ S1' ∧ 1 ≤ Zl' p0) (hT2 : ∀ y, IsSlotA Z.th y → y ≠ cslotAddrA cte → ∀ p0 a0' v0', capA st s y = .PageTable p0 true a0' v0' →
       p0 ∈ Z.T2 → p0 ∈ T2')
     (hpt : ∀ p0 a0' v0', c = .PageTable p0 true a0' v0' → (p0 ∈ S1' ∧ 1 ≤ Zl' p0) ∨ p0 ∈ T2')
@@ -87,7 +86,9 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       (Pj → JAtZAX (L := L) AR Z s2 a σ2 m) → StateRelA Z.th (L.mem s2) σ2 → capA st s2 (cslotAddrA cte) = c →
       ∃ (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) (hw : HwRootA) (P : U64 → Prop) (Ac' : Set U64),
         CapVsFinGA st AR Z H OS U Ac' Pp Tb' Lv' ia ie Bf Rj s s2 s' a' σ2 σ' m hw P S1' T2' Zl' Sh2' Rp stack ∧
-          Q s' a' σ' hw) :
+          Q s' a' σ' hw)
+    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr)
+    (hptw : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) :
     ∃ (s2 : S) (σ2 : Fl4SpecA64.State Unit) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) (hw : HwRootA)
       (P : U64 → Prop) (Ac' : Set U64),
       obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧ ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 ∧
@@ -98,7 +99,7 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   have hH := J.sys.ent.heap
   obtain ⟨s2, σ2, hs2, hσ2, HS, w, jx, -, hst2⟩ :=
-    J.j.of_setcapCondA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hM.ua hok hptc hrt
+    J.j.of_setcapCondA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hM.ua hok hptc hrt hptw
   have hx : cslotAddrA cte ∈ OS := hsub _ (hab.isSlot J.j.1.place)
   obtain ⟨hcx, hco⟩ := capA_setCapA hO hx hEnc hs2
   have hMs : ∀ u ∈ OS, MapAlikeA (capA st s2 u) (capA st s u) := fun u hu => by

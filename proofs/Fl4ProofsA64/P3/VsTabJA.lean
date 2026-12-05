@@ -531,7 +531,8 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {c : capability.Cap} {sc : Fl4SpecA64.Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
-    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr) :
+    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr)
+    (hpt : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) :
     ∃ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -605,7 +606,8 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     (FootNA.aligned E1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl) Z.G HS hSR hC (fun y hy => ?_)
       (PtClosedA.of_set (x := cslotAddrA cte)
         (hptc.congr fun y hy => by rw [capAtA_eq, capAtA_eq, hOK.capA (hsub y hy)]) hcx hcapo
-        (by have h0 := hrt; rw [capAtA_eq] at h0 ⊢; rwa [hOK.capA hos])), hT2⟩
+        (by have h0 := hrt; rw [capAtA_eq] at h0 ⊢; rwa [hOK.capA hos])
+        (PtSetE.congr (fun y hy => by rw [capAtA_eq, capAtA_eq, hOK.capA (hsub y hy)]) (AbsSlotA.isSlot E1.j.1.place hab) hpt)), hT2⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact E1.j.capObj hy

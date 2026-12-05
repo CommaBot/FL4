@@ -69,30 +69,33 @@ theorem cnode.copied_cap.rootDerivA3 {S : Type} {st : machine.Store S} [LawfulSt
   have w := w nc false rfl
   exact RootDerivA.of_p1 ⟨w.1, w.2 rfl⟩
 
+/-- `update_cap_data` changes no table-kind cap and makes none (both classes). -/
+theorem objects.update_cap_data.kindEqA3 {pr : Bool} {data : U64} {c nc : capability.Cap}
+    (h : objects.update_cap_data pr data c = ok nc) : KindEqA nc c :=
+  ⟨fun r hk => by
+    have w := objects.update_cap_data.rt pr data c
+    rw [h, WP.spec_ok] at w
+    exact w hk.to_p1, fun r hk => by
+    have w := objects.update_cap_data.rt pr data c
+    rw [h, WP.spec_ok] at w
+    exact w hk.to_p1⟩
+
 /-- `update_cap_data` changes no root-kind cap and makes none. -/
 theorem objects.update_cap_data.rootMvA3 {pr : Bool} {data : U64} {c nc : capability.Cap}
     (h : objects.update_cap_data pr data c = ok nc) : RootMvA nc c :=
-  RootMvA.of_der fun r hk => by
-    have w := objects.update_cap_data.rt pr data c
-    rw [h, WP.spec_ok] at w
-    exact w (by
-      rcases hk with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩
-      · exact Or.inl ⟨_, m, a, e⟩
-      · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
-      · exact Or.inr (Or.inr ⟨_, m, a, e⟩))
+  RootMvA.of_kindEq (objects.update_cap_data.kindEqA3 h)
 
 /-- **Move / Mutate's new cap is a root-kind cap only as the source** (`copied_cap.rt`). -/
 theorem cnode.copied_cap.rootMvA3 {S : Type} {st : machine.Store S} [LawfulStore st] {s : S}
     {lbl len buf src : U64} {c nc : capability.Cap} {b : Bool}
     (h : cnode.copied_cap st s lbl len buf src c = ok (.Ok (nc, b))) : RootMvA nc c :=
-  RootMvA.of_der fun r hk => by
+  RootMvA.of_kindEq ⟨fun r hk => by
     have w := cnode.copied_cap.rt (st := st) s lbl len buf src c
     rw [h, WP.spec_ok] at w
-    exact (w nc b rfl).1 (by
-      rcases hk with ⟨m, a, e⟩ | ⟨m, a, v, e⟩ | ⟨m, a, e⟩
-      · exact Or.inl ⟨_, m, a, e⟩
-      · exact Or.inr (Or.inl ⟨_, m, a, v, e⟩)
-      · exact Or.inr (Or.inr ⟨_, m, a, e⟩))
+    exact (w nc b rfl).1 hk.to_p1, fun r hk => by
+    have w := cnode.copied_cap.rt (st := st) s lbl len buf src c
+    rw [h, WP.spec_ok] at w
+    exact (w nc b rfl).1 hk.to_p1⟩
 
 /-! ## The caps a copy makes, spec side -/
 

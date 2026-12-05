@@ -24,20 +24,22 @@ namespace W7
 namespace R
 namespace ST
 
-/-- A root-kind cap: `Pml4`, level-zero `Ept`, `HighVSpace`. -/
+/-- A root-kind or `PageTable` cap: `Pml4`, level-zero `Ept`, `HighVSpace`, `PageTable` (both VsUniq classes at once). -/
 def RootCapK (c : capability.Cap) : Prop :=
-  (∃ p m a, c = .Pml4 p m a) ∨ (∃ p m a v, c = .Ept p 0#u64 m a v) ∨ (∃ p m a, c = .HighVSpace p m a)
+  (∃ p m a, c = .Pml4 p m a) ∨ (∃ p m a v, c = .Ept p 0#u64 m a v) ∨ (∃ p m a, c = .HighVSpace p m a) ∨
+    (∃ p m a v, c = .PageTable p m a v)
 
 /-- An unmapped root-kind cap. -/
 def RootCapU (c : capability.Cap) : Prop :=
-  (∃ p a, c = .Pml4 p false a) ∨ (∃ p a v, c = .Ept p 0#u64 false a v) ∨ (∃ p a, c = .HighVSpace p false a)
+  (∃ p a, c = .Pml4 p false a) ∨ (∃ p a v, c = .Ept p 0#u64 false a v) ∨ (∃ p a, c = .HighVSpace p false a) ∨
+    (∃ p a v, c = .PageTable p false a v)
 
 set_option hygiene false in
 /-- A concrete result is the argument or no root-kind cap. -/
 local macro "rtn" : tactic => `(tactic| (
   first
   | exact fun _ => rfl
-  | exact fun h => absurd h (by rintro (⟨_, _, _, e⟩ | ⟨_, _, _, _, e⟩ | ⟨_, _, _, e⟩) <;> cases e)))
+  | exact fun h => absurd h (by rintro (⟨_, _, _, e⟩ | ⟨_, _, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, _, _, e⟩) <;> cases e)))
 
 /-- `mask_cap_rights` changes no root-kind cap and makes none. -/
 theorem capability.mask_cap_rights.rt (r : capability.Rights) (c : capability.Cap) :
@@ -92,7 +94,7 @@ set_option hygiene false in
 local macro "rd_ok" : tactic => `(tactic| (
   refine (WP.spec_ok _).2 fun nc h => ?_
   cases h
-  exact ⟨by rtn, by rintro (⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩) <;> cases e⟩))
+  exact ⟨by rtn, by rintro (⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩) <;> cases e⟩))
 
 set_option maxHeartbeats 1000000 in
 /-- **`derive_cap` returns a root-kind cap only as it went in, and never an unmapped one** (objects.rs:208–239). -/

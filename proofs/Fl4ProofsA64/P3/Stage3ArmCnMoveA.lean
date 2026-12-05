@@ -273,6 +273,11 @@ theorem DerivA.root_of {nc c : capability.Cap} (h : Fl4ProofsA64.P3.DerivA nc c)
     nc = c := by
   cases h <;> first | rfl | (exfalso; rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> cases e)
 
+/-- A derived cap is a `PageTable` cap only if it is the source. -/
+theorem DerivA.pt_of {nc c : capability.Cap} (h : Fl4ProofsA64.P3.DerivA nc c) {r : U64} (hk : PtKindA r nc) :
+    nc = c := by
+  cases h <;> first | rfl | (exfalso; obtain ⟨_, _, _, e⟩ := hk; cases e)
+
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Move / Mutate arm** (module docstring). -/
 theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -340,12 +345,13 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   obtain ⟨s2, hs2, ⟨⟨σ2, hm, hst, hcdt, -, HS, hcs⟩, -⟩, w, ed, es, ek, -⟩ := spec_existsA mv
   have jx : JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst hcdt (fun y hy => ?_)
-      ⟨PtCapClosedA.of_three (PtSrcA.of_deriv hsS hD) hcs,
-        RootClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc) (by rw [capAtA_eq (st := st)]; exact es)
+      (PtClosedA.ofTab (PtCapClosedA.of_three (PtSrcA.of_deriv hsS hD) hcs)
+        (TabClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc)
+          (by rw [capAtA_eq (st := st)]; exact es)
           (by rw [capAtA_eq (st := st)]; exact ed) hsS
           (fun y hy e1 e2 => by rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek y (J1.j5.2.1 y hy) e1 e2)
-          (fun r h => by rw [capAtA_eq (st := st), ← hD.root_of h]; exact h)
-          (fun r h => by rw [capAtA_eq (st := st), ← hD.root_of h.kind]; exact h)⟩
+          (by rw [capAtA_eq (st := st)]
+              exact RootMvA.of_der (fun r hk => hD.root_of hk) (fun r hk => hD.pt_of hk))))
     rcases hcs y hy with e | e | e <;> rw [e]
     · exact CapObjOkA.null Z
     · exact J1.j.capObj hy

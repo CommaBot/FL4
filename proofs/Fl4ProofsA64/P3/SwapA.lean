@@ -400,8 +400,8 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (ha1 : UA c1 (capA st s (cslotAddrA sa))) (ha2 : UA c2 (capA st s (cslotAddrA sb)))
     (hno1 : CapObjOkA Z c1) (hno2 : CapObjOkA Z c2) (hpt1 : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c1)
     (hpt2 : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c2)
-    (hrk1 : ∀ r, RootKindA r c1 → c1 = capAtA (L.mem s) (cslotAddrA sa))
-    (hrk2 : ∀ r, RootKindA r c2 → c2 = capAtA (L.mem s) (cslotAddrA sb)) :
+    (hrk1 : KindEqA c1 (capAtA (L.mem s) (cslotAddrA sa)))
+    (hrk2 : KindEqA c2 (capAtA (L.mem s) (cslotAddrA sb))) :
     cdt.swap st s c1 (cslotAddrA sa) c2 (cslotAddrA sb) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) a1 sa a2 sb σ).1 ∧
         JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA sa) (cslotAddrA sb) } s' a σ' m ∧
@@ -426,7 +426,8 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs, hp1, hp2, hpo⟩, hw', -⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
     (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
-    ⟨PtCapClosedA.of_swap hpt1 hpt2 hcs, RootClosedA.of_swapC hS1 hS2 hp1 hp2 hpo hrk1 hrk2⟩, hT',
+    (PtClosedA.ofTab (PtCapClosedA.of_swap hpt1 hpt2 hcs)
+      (TabClosedA.of_swapC hS1 hS2 hp1 hp2 hpo hrk1.1 hrk2.1 hrk1.2 hrk2.2)), hT',
     fun o1 o2 n hI => SInvXA.capSwap hI o1 o2 hm⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact E.j.capObj hy
@@ -477,7 +478,7 @@ theorem cap_swap_for_delete_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
       (E.j.capObj (AbsSlotA.isSlot hP hA1)) (E.j.capObj (AbsSlotA.isSlot hP hA2))
       (fun _ _ _ _ _ => Or.inl ⟨cslotAddrA sa, AbsSlotA.isSlot hP hA1, rfl⟩)
       (fun _ _ _ _ _ => Or.inl ⟨cslotAddrA sb, AbsSlotA.isSlot hP hA2, rfl⟩)
-      (fun _ _ => rfl) (fun _ _ => rfl)) ?_
+      ⟨fun _ _ => rfl, fun _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩) ?_
     rintro s' ⟨σ', hm, hJ, hT', -⟩
     have hmem : ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 := by
       unfold Fl4SpecA64.capSwapForDelete NonDet.when

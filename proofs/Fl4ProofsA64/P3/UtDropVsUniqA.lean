@@ -154,5 +154,6 @@ theorem utDrop_vsUniqA (R : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
     let ⟨hn, hu⟩ := U.rootOnce y (utIsSlot_dropA hy) r h
     ⟨fun hi => hn (hi.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, utActiveAsid_dropA h, e⟩)
       (fun ⟨a, h⟩ => ⟨a, utS2RootOfAsid_dropA h⟩)), fun z hz hk => hu z (utIsSlot_dropA hz) hk⟩
+  ptOnce y hy r h z hz hk := U.ptOnce y (utIsSlot_dropA hy) r h z (utIsSlot_dropA hz) hk
 
 end Fl4ProofsA64.P3

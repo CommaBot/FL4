@@ -193,6 +193,10 @@ theorem VsUniqA.of_link (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRelA
       (fun ⟨a, h⟩ => ⟨a, S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h⟩)), fun z hz hk => ?_⟩
     rw [hcap z hz] at hk
     exact hu z hz hk
+  · intro y hy r h z hz hk
+    rw [hcap y hy] at h
+    rw [hcap z hz] at hk
+    exact U.ptOnce y hy r h z hz hk
 
 end
 

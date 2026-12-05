@@ -230,6 +230,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
           (m2.1.symm.trans v2) (m1.2.symm.trans (e.trans m2.2)) (m1.2 ▸ hT)
       rootInj1 := fun a1 a2 raw h1 h2 => U.rootInj1 a1 a2 raw (act _ _ h1) (act _ _ h2)
       rootOnce := U.rootOnce.step hc.root (fun r hI =>
-        hI.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, act _ _ h, e⟩) (fun ⟨a, h⟩ => ⟨a, root _ _ h⟩)) }
+        hI.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, act _ _ h, e⟩) (fun ⟨a, h⟩ => ⟨a, root _ _ h⟩))
+      ptOnce := U.ptOnce.step hc.ptu }
 
 end Fl4ProofsA64.P3

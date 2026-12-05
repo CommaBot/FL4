@@ -96,6 +96,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (ptr asid va : U64) (hPC : PtCapInA Z (L.mem s))
     (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
+    (hno : FinPtNoOtherA st Z OS s)
     (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
       Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) :
     (Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling (Fl4SpecA64.archL .armPageTableUnmap) args xSlot cte
@@ -167,6 +168,12 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hcpu3.trans hcpu2') cte hab
     hcap hEnc hca ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok (fun h => by cases h) (fun h => by cases h) hTr hnul
     (P := ptr ∉ Z.T2) (fun h => PtSrcA.unmPtA h)
+    (hpt := Or.inr ⟨fun r ⟨mp, a0, v0, e⟩ => by
+        cases e; rw [capAtA_eq, ((hOK.trans' hk2).trans' hk3).capA (RS.sub _ (hab.isSlot E.j.1.place)), hcap]
+        exact ⟨true, asid, va, rfl⟩,
+      fun r ⟨a0, v0, e⟩ y hy hne ⟨mp, a1, v1, e'⟩ => by
+        cases e; rw [capAtA_eq, ((hOK.trans' hk2).trans' hk3).capA (RS.sub y hy)] at e'
+        exact hno cte hab ptr asid va hcap hf y (RS.sub y hy) hne mp a1 v1 e'⟩)
   obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hc'
   have hP := perfPtUnmapN_memA (p := specPtr ptr) (asid := BitVec.ofNat 16 asid.val) (v := va.bv) (cte := cte)
     (σz := ptSetA σu (specPtr ptr) t')

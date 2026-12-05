@@ -50,6 +50,22 @@ theorem capOf_noRootUnmA (nc i : Nat) {q : U64} (h : RootUnmA q (capOf nc i)) : 
   · rw [tailC_big (by omega)] at h
     rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h
 
+/-- No root CNode slot holds an UNMAPPED page-table cap (the twin of `capOf_noRootUnmA`). -/
+theorem capOf_noPtUnmA (nc i : Nat) {q : U64} (h : PtUnmA q (capOf nc i)) : False := by
+  unfold capOf at h
+  by_cases hlo : i < 16
+  · rw [slotC_lo hlo] at h
+    interval_cases i <;> rcases h with ⟨a, v, h⟩ <;> cases h
+  by_cases hsc : i < 16 + nc
+  · rw [slotC_sch (by omega) hsc] at h
+    rcases h with ⟨a, v, h⟩ <;> cases h
+  rw [slotC_hi (by omega)] at h
+  generalize i - (16 + nc) = k at h
+  by_cases hlt : k < 37
+  · interval_cases k <;> rcases h with ⟨a, v, h⟩ <;> cases h
+  · rw [tailC_big (by omega)] at h
+    rcases h with ⟨a, v, h⟩ <;> cases h
+
 section vs
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
 
@@ -242,6 +258,15 @@ theorem w1_vsuA_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
     all_goals first
       | exact capOf_noRootUnmA _ _ h
       | (rcases h with ⟨a, h⟩ | ⟨a, v, h⟩ | ⟨a, h⟩ <;> cases h)
+  ptOnce y hy rr h := by
+    exfalso
+    have hy' : y ∈ w1OS kb ib nc :=
+      (congrArg (fun slots : Set U64 => y ∈ slots) (w1OS_eqA hL hK P)).mp hy
+    change PtUnmA rr (capA bst (w1S kb ib nc r now mt sl uw) y) at h
+    rcases w1_capS P hy' with e | ⟨j, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨_, -, -, -, e⟩ <;> rw [e] at h
+    all_goals first
+      | exact capOf_noPtUnmA _ _ h
+      | (rcases h with ⟨a, v, h⟩ <;> cases h)
 
 end vs
 

@@ -145,10 +145,14 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
       · exact Or.inl ⟨p, by rw [← hpa]; exact hAp.isSlot D.place, h⟩
       · exact Or.inl ⟨_, hA.isSlot D.place, h⟩
       · exact Or.inl ⟨y, hy, h⟩),
-        RootClosedA.of_exch (a := cslotAddrA sl) (b := p) (hA.isSlot D.place) hpS
+        (TabClosedA.of_exch (a := cslotAddrA sl) (b := p) (hA.isSlot D.place) hpS
           (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ (hA.isSlot D.place)), if_pos rfl])
           (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hpS), if_neg hne, if_pos rfl])
-          (fun y hy h1 h2 => by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2])⟩
+          (fun y hy h1 h2 => by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2])).root,
+        (TabClosedA.of_exch (a := cslotAddrA sl) (b := p) (hA.isSlot D.place) hpS
+          (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ (hA.isSlot D.place)), if_pos rfl])
+          (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hpS), if_neg hne, if_pos rfl])
+          (fun y hy h1 h2 => by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2])).pts.toE⟩
     show CapObjOkA _ (capA st s' y)
     rw [hcap y (D.sub y hy)]
     split_ifs
