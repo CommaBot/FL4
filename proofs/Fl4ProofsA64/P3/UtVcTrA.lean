@@ -158,7 +158,10 @@ theorem utVc_jatA (J : JAtZAX (L := L) AR Z s a σ m) : JAtZAX (L := L) AR Z s a
         rcases hq with hq | hq | hq
         · have g := J.vs.pool q hq; rw [e] at g; simp at g
         · have g := J.ext.s2root q hq; rw [e] at g; simp at g
-        · have g := J.ext.s2pt q hq; rw [e] at g; simp at g }
+        · have g := J.ext.s2pt q hq; rw [e] at g; simp at g
+      vsu := J.vsu.of_frame J.ext.xal (fun _ _ => rfl) ⟨by rw [H.arch], fun p hp => H.same fun x e => by
+        obtain ⟨_, k, -⟩ := J.vs.pool p hp
+        rw [e] at k; cases k⟩ (PtClosedA.refl _ _ _ _) }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p y e => ?_, fun t ht => ?_, V.cap⟩
     · obtain ⟨x, h, h1, h2⟩ := V.obj v hv

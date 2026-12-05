@@ -155,7 +155,7 @@ theorem page_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {O
     (footNOff_ksA hks2 hcpu2 (footN_offA E1)) (footNAl_ksA hks2 hcpu2 (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca (hTr.keepO hk12) (fun y hy hn => by rw [hk12.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk12.capA hos, hcap]; exact fun h => by cases h) (by rw [hk12.capA hos, hcap]; exact hua)
-    hok
+    hok (PtSrcA.nopt fun _ _ _ _ h => by cases h)
   refine (fun hP => ⟨s3, σ3, fa, ?_, hP, WP.spec_mono (hfl.arA K J3.1.ar) fun _ h => J3.of_arA h, T3,
     fun C => C.of_setcapA E1.sys.ent.os hsub hTr hk12 hos hEnc hsc (fun _ _ _ h => by cases h)
       (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.frameA _ _ _ _ _ _ _ _)
