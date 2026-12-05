@@ -43,27 +43,24 @@ instance (p : ObjRef) : KPresBInst (fl4SchedContextResume (Z := Unit) p) :=
   ⟨by unfold fl4SchedContextResume; kbres⟩
 instance (t : ObjRef) : KPresBInst (testPossibleSwitchTo (Z := Unit) t) := ⟨by unfold testPossibleSwitchTo; kbres⟩
 
-/-- **`BodyEndA` after the caller's `Restart` and the Resume of a stopped thread** (dispatch restore): the budget
+/-- **`BodyEndA` after a restart of a stopped thread from a state `σW` that agrees with the caller-`Restart` state on the caller's TCB and SC** (generalizes `ofRestartCurA`): the budget
 frame from `KPresB`, the current thread's binding from `SvKA` (`cancel_ipc`, `Restart`) and `TailSA` (the tail keeps
 every non-SC object), its state from `BlkOthA`; `SwA` and `BlkOthA` are `restartStopped_stepA`'s. -/
-theorem Sched.BodyEndA.ofRestartCurA {S A : Type} {st : machine.Store S} [L : LawfulStore st]
+theorem Sched.BodyEndA.ofRestartFromA {S A : Type} {st : machine.Store S} [L : LawfulStore st]
     {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
     {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ σ2 : State Unit} {m : McState}
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {xc : Tcb} (hkc : σ.kheap σ.curThread = some (.tcb xc)) {t : ObjRef} (htc : t ≠ σ.curThread) {y : Tcb}
-    (hy : (stUpdA σ σ.curThread xc .restart).kheap t = some (.tcb y))
+    {σW : State Unit} (hB : BScalA σ σW) {xc : Tcb} (hkc : σ.kheap σ.curThread = some (.tcb xc)) {t : ObjRef} (htc : t ≠ σ.curThread) {y : Tcb}
+    (hk1 : σW.kheap σ.curThread = some (.tcb { xc with tcbState := .restart }))
+    (e1 : σW.kheap σ.curSc = σ.kheap σ.curSc)
+    (hy : σW.kheap t = some (.tcb y))
     (hs : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState)
-    (hm : ((), σ2) ∈ (fl4TcbRestart (Z := Unit) t (stUpdA σ σ.curThread xc .restart)).1)
-    (hsw : SwA σ2) (KB : BlkOthA t (stUpdA σ σ.curThread xc .restart) σ2)
-    (hinv : ScInvA m σ2) (hzc : ZeroConsA σ2) : BodyEndA σ σ2 m := by
-  have hk1 : (stUpdA σ σ.curThread xc .restart).kheap σ.curThread =
-      some (.tcb { xc with tcbState := .restart }) := by simp [stUpdA, setObjA]
-  have ne : σ.curSc ≠ σ.curThread := fun e => by
-    obtain ⟨y0, j, h0⟩ := J.curInv.sc
-    rw [e, hkc] at h0; cases h0
-  have e1 : (stUpdA σ σ.curThread xc .restart).kheap σ.curSc = σ.kheap σ.curSc := by
-    simp [stUpdA, setObjA, Function.update_of_ne ne]
+    (hm : ((), σ2) ∈ (fl4TcbRestart (Z := Unit) t σW).1)
+    (KB : BlkOthA t σW σ2)
+    (k3 : ObjRef → Option KernelObject) (hF : ∀ q, q ≠ t → k3 q = σ2.kheap q)
+    (hsw : SwA ({ σ2 with kheap := k3 } : State Unit)) (hinv : ScInvA m ({ σ2 with kheap := k3 } : State Unit))
+    (hzc : ZeroConsA ({ σ2 with kheap := k3 } : State Unit)) : BodyEndA σ ({ σ2 with kheap := k3 } : State Unit) m := by
   obtain ⟨t0, ht0, hts, -⟩ := J.curInv.tcb
   rw [hkc] at ht0
   obtain rfl := KernelObject.tcb.inj (Option.some.inj ht0)
@@ -76,22 +73,70 @@ theorem Sched.BodyEndA.ofRestartCurA {S A : Type} {st : machine.Store S} [L : La
     PresR.bind KPresBInst.pres fun _ => PresR.bind KPresBInst.pres fun _ => PresR.bind KPresBInst.pres
       fun _ => KPresBInst.pres
   have T2 : KPresB (setThreadState (Z := Unit) t .restart) := by unfold setThreadState setThreadStateAct; kbres
-  have BK : BKeepA (stUpdA σ σ.curThread xc .restart) σ2 :=
+  have BK : BKeepA σW σ2 :=
     PreO.trans ((inferInstance : KPresBInst (cancelIpc (Z := Unit) t)).pres _ _ h1)
       (PreO.trans (T2 _ _ h2) (T3 _ _ h3))
-  have SV : SvKA (stUpdA σ σ.curThread xc .restart) σb :=
+  have SV : SvKA σW σb :=
     PreO.trans (cancelIpc_svkA t _ _ h1) (setThreadState_svkA t .restart rfl _ _ h2)
   obtain ⟨yb, hyb, esb, -⟩ := SV.tcb _ _ hk1
   have hk2 : σ2.kheap σ.curThread = some (.tcb yb) :=
     (restartTail_tailSA t _ _ h3).obj _ _ hyb (fun _ _ e => by cases e)
-  refine BodyEndA.ofCurBA J hinv hzc hsw BK.time (by rw [BK.ms]; rfl) BK.ct BK.csc BK.used (fun y' k h => ?_)
-    ⟨yb, by rw [BK.ct]; exact hk2, by rw [esb, BK.csc]; exact hts⟩ (fun _ x hx => ?_)
-  · obtain ⟨y, hy, h1, h2⟩ := BK.sc y' k h
-    exact ⟨y, by rw [← e1]; exact hy, h1, h2⟩
+  have hne : σ.curSc ≠ t := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e] at h0 e1
+    rw [hy, h0] at e1
+    cases e1
+  have BK3 : BKeepA σW ({ σ2 with kheap := k3 } : State Unit) :=
+    PreO.trans BK ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩, fun y' n h => ⟨y', by
+      have e2 : σ2.curSc ≠ t := fun e => hne (hB.csc.symm.trans (BK.csc.symm.trans e))
+      have h' : k3 σ2.curSc = some (.schedContext y' n) := h
+      rw [hF _ e2] at h'
+      exact h', rfl, rfl⟩⟩
+  have hk3 : k3 σ.curThread = some (.tcb yb) := by rw [hF _ htc.symm]; exact hk2
+  refine BodyEndA.ofCurBA J hinv hzc hsw (BK3.time.trans hB.time) (by rw [BK3.ms, hB.ms]) (BK3.ct.trans hB.ct) (BK3.csc.trans hB.csc)
+    (BK3.used.trans hB.used) (fun y' k h => ?_)
+    ⟨yb, by rw [BK3.ct, hB.ct]; exact hk3, by rw [esb, BK3.csc, hB.csc]; exact hts⟩ (fun _ x hx => ?_)
+  · obtain ⟨y, hy, h1, h2⟩ := BK3.sc y' k (by rw [hB.csc]; exact h)
+    exact ⟨y, by rw [← e1, ← hB.csc]; exact hy, h1, h2⟩
   · obtain ⟨z, hz, ez⟩ := KB.tcb _ _ htc.symm hk1
-    rw [hx] at hz
-    obtain rfl := KernelObject.tcb.inj (Option.some.inj hz)
+    have hx' : k3 σ.curThread = some (.tcb x) := hx
+    rw [hF _ htc.symm, hz] at hx'
+    obtain rfl := KernelObject.tcb.inj (Option.some.inj hx')
     exact Or.inr ez
+
+/-- **`BodyEndA` after the caller's `Restart` and the Resume of a stopped thread** (dispatch restore). -/
+theorem Sched.BodyEndA.ofRestartCurA {S A : Type} {st : machine.Store S} [L : LawfulStore st]
+    {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ σ2 : State Unit} {m : McState}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {xc : Tcb} (hkc : σ.kheap σ.curThread = some (.tcb xc)) {t : ObjRef} (htc : t ≠ σ.curThread) {y : Tcb}
+    (hy : (stUpdA σ σ.curThread xc .restart).kheap t = some (.tcb y))
+    (hs : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState)
+    (hm : ((), σ2) ∈ (fl4TcbRestart (Z := Unit) t (stUpdA σ σ.curThread xc .restart)).1)
+    (hsw : SwA σ2) (KB : BlkOthA t (stUpdA σ σ.curThread xc .restart) σ2)
+    (hinv : ScInvA m σ2) (hzc : ZeroConsA σ2) : BodyEndA σ σ2 m := by
+  have ne : σ.curSc ≠ σ.curThread := fun e => by
+    obtain ⟨y0, j, h0⟩ := J.curInv.sc
+    rw [e, hkc] at h0; cases h0
+  exact Sched.BodyEndA.ofRestartFromA (σW := stUpdA σ σ.curThread xc .restart) J ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩ hkc htc (by simp [stUpdA, setObjA])
+    (by simp [stUpdA, setObjA, Function.update_of_ne ne]) hy hs hm KB σ2.kheap (fun _ _ => rfl) hsw hinv hzc
+
+/-- The budget-and-time frame (`BKeepA`) across a restart of a stopped thread. -/
+theorem restart_bkeepA {σ σ2 : State Unit} {t : ObjRef} {y : Tcb} (hy : σ.kheap t = some (.tcb y))
+    (hs : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState) (hm : ((), σ2) ∈ (fl4TcbRestart (Z := Unit) t σ).1) :
+    BKeepA σ σ2 := by
+  obtain ⟨σa, σb, h1, h2, h3⟩ := restart_partsA hy hs hm
+  have T3 : KPresB (do
+      let sc ← getTcbObjRef Tcb.tcbSchedContext t
+      ifSporadicCurScTestRefillUnblockCheck sc
+      NonDet.maybeM fl4SchedContextResume sc
+      testPossibleSwitchTo (Z := Unit) t : SMonad Unit Unit) :=
+    PresR.bind KPresBInst.pres fun _ => PresR.bind KPresBInst.pres fun _ => PresR.bind KPresBInst.pres
+      fun _ => KPresBInst.pres
+  have T2 : KPresB (setThreadState (Z := Unit) t .restart) := by unfold setThreadState setThreadStateAct; kbres
+  exact PreO.trans ((inferInstance : KPresBInst (cancelIpc (Z := Unit) t)).pres _ _ h1)
+      (PreO.trans (T2 _ _ h2) (T3 _ _ h3))
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
@@ -344,7 +389,7 @@ theorem JStage3A.restartStopped_stepA
     (hs : ¬ runnable x.tcbState = true ∧ ¬ idle x.tcbState) (htc : specPtr t ≠ σ.curThread)
     (hti : specPtr t ≠ σ.idleThread) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t)
     (hcsc : ∃ xc, σ.kheap σ.curThread = some (.tcb xc) ∧ xc.tcbSchedContext = some σ.curSc) :
-    sched.restart st ar s a t ⦃ out => out.2 = a ∧ ∃ σ' stack' Q Rl,
+    sched.restart st ar s a t ⦃ out => out.2 = a ∧ L.curW out.1 = L.curW s ∧ ∃ σ' stack' Q Rl,
       fl4TcbRestart (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ SwA σ' ∧ BlkOthA (specPtr t) σ σ' ∧
       (SysL st H Z.Cs OS ia ie out.1 → SymL st H Z.Cs out.1 →
         Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U out.1 →
@@ -477,7 +522,9 @@ theorem JStage3A.restartStopped_stepA
     exact ⟨z, hz⟩
   have idl : IdleNoFaultA m σ2 := K.idleNoFaultA J.idleNoFault
   have buf : BufCover st Z.T Bf s' σ2 := T.toBA.bufCover_susA w' (Fl4ProofsA64.P1.K8.Foot.d foot) K
-  refine ⟨rfl, σ2, stk', Q, Rl, hspec, Isw, KB, fun sysl symL userOK j7 => ?_⟩
+  have hcw : L.curW s' = L.curW s :=
+    specPtr_inj (sr.sch.curThread.symm.trans ((restart_bkeepA hk hs hmem).ct.trans J.sr.sch.curThread))
+  refine ⟨rfl, hcw, σ2, stk', Q, Rl, hspec, Isw, KB, fun sysl symL userOK j7 => ?_⟩
   exact J.of_stepStkA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) w' HS SSz (Sched.qk_of hmem) hum
     (fun _ _ => rfl) (BlkOK.bxi blk) sysl symL userOK j7 sr ep rn rs
     (fun r hr hd c hc' h => J.deadExt.reply r hr hd c hc' (K.stackSubA J.reply rs c hc' r h)) buf bufAl idl mcp yr
@@ -553,7 +600,7 @@ theorem JSyscallA.resumeStoppedA
   have R := J1.restartStopped_stepA sact1 (fun u h => J.noSwitch u h) hA hCs h1 hmb hmbF hmax htu ht hy1 hstop
     htc hni.1 hni.2 ⟨{ xc with tcbState := .restart }, by simp only [hσ1, stUpdA, setObjA, Function.update_self],
       by obtain ⟨t0, ht0, hs0, -⟩ := J.toJStage3EntryA.curInv.tcb; rw [hkc] at ht0; cases ht0; exact hs0⟩
-  obtain ⟨⟨s2, a2⟩, hrs, ha, σ2, stk', Q, Rl, hspec, hsw, KB, fin⟩ := Fl4ProofsA64.P1.W7.R.ST.ok_of_spec R
+  obtain ⟨⟨s2, a2⟩, hrs, ha, -, σ2, stk', Q, Rl, hspec, hsw, KB, fin⟩ := Fl4ProofsA64.P1.W7.R.ST.ok_of_spec R
   simp only at ha
   subst a2
   have hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =

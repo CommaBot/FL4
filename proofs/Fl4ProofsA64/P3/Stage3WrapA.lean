@@ -147,7 +147,7 @@ theorem Sched.BodyOKA.ofSame {J5 J7 : JSlotA S}
 
 /-- **The success epilogue after a decode that returned** (`set Running`, with the empty reply for a call), at the
 record at a body's end. -/
-theorem A64RelS3.epilogueA {Cs : Set U64} (R : A64RelS3 st AR ar nA n Cs s a σ m) (calling : Bool)
+theorem A64RelS3fx.epilogueA {Cs : Set U64} (R : A64RelS3fx st AR ar nA n Cs s a σ m) (calling : Bool)
     (hP1 : EpiP1A st AR ar nA n m calling) {x : Fl4SpecA64.Tcb} (hx : σ.kheap σ.curThread = some (.tcb x))
     (hr : x.tcbState = .restart) :
     ∃ s2 σ', epiRegsA st calling s (L.curW s) = ok s2 ∧
@@ -155,7 +155,7 @@ theorem A64RelS3.epilogueA {Cs : Set U64} (R : A64RelS3 st AR ar nA n Cs s a σ 
       ((), σ') ∈ ((do
         Fl4Spec.NonDet.when (calling = true) (replyFromKernel (Z := Unit) σ.curThread (0, []))
         setThreadState (Z := Unit) σ.curThread .running) σ).1 ∧
-      A64RelS3 st AR ar nA n Cs (L.wr s2 (stA (L.curW s)) sched.TS_RUNNING) a σ' m := by
+      A64RelS3fx st AR ar nA n Cs (L.wr s2 (stA (L.curW s)) sched.TS_RUNNING) a σ' m := by
   obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B⟩ := R
   have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
   have htZ : L.curW s ∈ Z.T := J.sr.curT
@@ -181,7 +181,7 @@ theorem A64RelS3.epilogueA {Cs : Set U64} (R : A64RelS3 st AR ar nA n Cs s a σ 
         ((), σ') ∈ ((do
           Fl4Spec.NonDet.when (calling = true) (replyFromKernel (Z := Unit) σ.curThread (0, []))
           setThreadState (Z := Unit) σ.curThread .running) σ).1 ∧
-        A64RelS3 st AR ar nA n Cs (L.wr s2 (stA (L.curW s)) sched.TS_RUNNING) a σ' m := by
+        A64RelS3fx st AR ar nA n Cs (L.wr s2 (stA (L.curW s)) sched.TS_RUNNING) a σ' m := by
     intro uc s2 e2 V2 w2 spec
     have fin := fun σX : Fl4SpecA64.State Unit =>
       hP1 Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ s a σ J hw s2 e2 σX
@@ -193,7 +193,7 @@ theorem A64RelS3.epilogueA {Cs : Set U64} (R : A64RelS3 st AR ar nA n Cs s a σ 
       e'.trans (congrArg (fun p => setObjA σ p
         (.tcb { x with tcbArch := { x.tcbArch with tcbContext := uc }, tcbState := .running })) ct.symm)
     have B' : Sched.BodyOKA σ' m := Sched.BodyOKA.runA (uc := uc) B hx hr e''
-    exact ⟨s2, σ', e2, eRun, mem, A64RelS3.ofJ J' B' hCs⟩
+    exact ⟨s2, σ', e2, eRun, mem, A64RelS3fx.ofJ J' B' hCs⟩
   cases calling with
   | false =>
     have e : setObjA σ (specPtr (L.curW s)) (.tcb { x with tcbArch := { x.tcbArch with tcbContext := x.tcbArch.tcbContext } }) =
@@ -356,7 +356,7 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
       ⦃ r => r.1 = .Ok () ∧ ∃ τ,
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄)
-    (hP1 : EpiP1A st AR ar hPl.ipa n m calling) :
+    (hP1 : ∀ m', EpiP1A st AR ar hPl.ipa n m' calling) :
     syscall.handle_invocation st ar s a calling blocking donate false cptr ⦃ r =>
       ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
@@ -553,7 +553,8 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
           unfold PerfSpecA at perfs
           rw [if_pos rfl] at perfs
           obtain ⟨reply, hcase⟩ := perfs
-          obtain ⟨Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', hCs, J', B⟩ := id R
+          obtain ⟨m', hg, R'⟩ := id R
+          obtain ⟨Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', hCs, J', B⟩ := id R'
           have htZ' : t ∈ Z'.T := by
             have h := J'.sr.curT
             rw [hcw] at h; exact h
@@ -584,12 +585,12 @@ theorem JSyscallA.invocationA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
               · exact h
               · exact absurd yr (epiSpec_notRestartA hep y hy)
             have er := empty y hy yr
-            obtain ⟨s2, τ, e2, eRun, mem, R2⟩ := A64RelS3.epilogueA R calling hP1 (ct' ▸ hy) yr
+            obtain ⟨s2, τ, e2, eRun, mem, R2⟩ := A64RelS3fx.epilogueA R' calling (hP1 m') (ct' ▸ hy) yr
             rw [hcw] at e2 eRun R2
             unfold epiRegsA at e2
             rw [show (if calling = true then msg.reply_success_empty st s' t else ok s') = ok s2 from e2, bind_ok,
               eRun, bind_ok, WP.spec_ok]
-            refine ⟨.ok (), τ, finish σ' τ perf ?_, rfl, R2⟩
+            refine ⟨.ok (), τ, finish σ' τ perf ?_, rfl, R2.toS3 hg⟩
             unfold epiSpecA
             rw [nd_bind_oneA getSt, yr, er]
             rw [ct'] at mem

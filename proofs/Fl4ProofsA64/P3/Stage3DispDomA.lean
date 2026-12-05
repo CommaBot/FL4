@@ -1,15 +1,18 @@
 /-
 P3 (aarch64, A64-P3 Lift 1b, T3 dispatch): **the Domain dispatch group** (`Stage3DispBaseA`): `DomainSetSet` on any
-thread, the caller included (`P3/Stage3LiftDomainA`'s `setDomainA`).
+thread, the caller included (`P3/Stage3LiftDomainA`'s `setDomainA`), and `DomainScheduleConfigure` /
+`DomainScheduleSetStart` (`P3/Stage3DomSchedA`'s `domConfigureA`, `domSetStartA`).
 
-Named premises: [P] `hCs`; [S] `h1` (`numNodes = 1`: the target is on this core and its stall stalls nothing,
-`P3/Stage3StallA`).
+Named premises: `set`: [P] `hCs`; [S] `h1` (`numNodes = 1`: the target is on this core and its stall stalls nothing,
+`P3/Stage3StallA`). `configure` and `setStart`: none beyond the accepted decode's conditions on the message words and
+the schedule words.
 -/
 import Fl4ProofsA64.P3.Stage3LiftDomainA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3StallA
 import Fl4ProofsA64.P3.Stage3LiftBodyA
 import Fl4ProofsA64.P3.DelNtfnRecA
+import Fl4ProofsA64.P3.Stage3DomSchedA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -36,6 +39,28 @@ inductive DomScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
         (fun σ' => ∃ σ1,
           Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           Fl4SpecA64.invokeDomain (Z := Unit) (.invokeDomainSet (specPtr t) 0) σ1 = ({((), σ')}, False))
+  | configure (slot : U64) (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Domain)
+      (len buf dur : U64) (blk call don : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hl : ¬ len < 3#u64) (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok 0#u64)
+      (hd : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok 0#u64)
+      (hu : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok dur) (hmax : dur.val < 2 ^ 56)
+      (hend : dur = 0#u64 → Sched.domStartWordA (st := st) s ≠ 0#u64) :
+      DomScopeA AR Z OS ar s a σ fl4_abi.label.DomainScheduleConfigure len slot blk call don false buf extra
+        (fun σ' => ∃ σ1,
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          Fl4SpecA64.invokeDomain (Z := Unit)
+            (.invokeDomainScheduleConfigure 0 0 (Fl4SpecA64.ucast Fl4SpecA64.domainDurationLen dur.bv)) σ1 =
+            ({((), σ')}, False))
+  | setStart (slot : U64) (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Domain)
+      (len buf idx w : U64) (blk call don : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hl : ¬ len < 1#u64) (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok idx)
+      (hidx : idx < layout.NUM_DOMAIN_SCHEDULES) (hw : sched.dom_sched_duration st s idx = ok w) (hw0 : w ≠ 0#u64) :
+      DomScopeA AR Z OS ar s a σ fl4_abi.label.DomainScheduleSetStart len slot blk call don false buf extra
+        (fun σ' => ∃ σ1,
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          Fl4SpecA64.invokeDomain (Z := Unit) (.invokeDomainScheduleSetStart idx.val) σ1 = ({((), σ')}, False))
 
 variable {st}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -63,6 +88,17 @@ theorem DomScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat 
       obtain ⟨f, h | h⟩ := hra <;> rw [h] <;> rfl
     exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, Sched.curW_keptA J.toJStage3A J2 hcur,
       A64RelS3.ofJ J2 (Sched.BodyOKA.ofRqAct J hxc hra), (by intro e; cases e)⟩
+  | configure slot hsl hcov hcap len buf dur blk call don extra hext hSC hl hi hd hu hmax hend =>
+    obtain ⟨σ1, σ2, s2, h1, h2, hdec, B, hcur, Q, J2⟩ :=
+      J.domConfigureA hA hM hPl hfm hsl hcov hcap hext hSC hl hi hd hu hmax hend (blk := blk) (call := call)
+        (don := don)
+    exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, Sched.curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B,
+      (by intro e; cases e)⟩
+  | setStart slot hsl hcov hcap len buf idx w blk call don extra hext hSC hl hi hidx hw hw0 =>
+    obtain ⟨σ1, σ2, s2, h1, h2, hdec, B, hcur, Q, J2⟩ :=
+      J.domSetStartA hA hM hPl hfm hsl hcov hcap hext hSC hl hi hidx hw hw0 (blk := blk) (call := call) (don := don)
+    exact ⟨_, s2, a, σ2, hdec, ⟨σ1, h1, h2⟩, Sched.curW_keptA J.toJStage3A J2 hcur, A64RelS3.ofJ J2 B,
+      (by intro e; cases e)⟩
 
 end
 

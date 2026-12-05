@@ -295,11 +295,11 @@ theorem JStage3A.schedFiredA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     obtain ⟨a1, Qf, Rf, ef, J1, R1, -⟩ := FF rfl fires
     have SF : SchedFrameA σ1 σ2 :=
       (inferInstance : SPresInst (awaken (Z := Unit))).pres σ1 ((), σ2) (by rw [waking]; exact Set.mem_singleton _)
-    exact JStage3A.selectionA (Z := Z) (Q := Qf) (R := Rf) J1 hCs h1 R1 waking H2 ⟨F.wr, F.keep, F.sz⟩ SF
+    exact JStage3A.selectionA (Z := Z) (Q := Qf) (R := Rf) J1 hCs h1 R1 waking H2 (MFrA.ofParts F.wr F.keep F.sz) SF
       (awaken_archA ef wake) (JStage3A.vsRootOK J1) (JStage3A.idleVtOf J1 J1.idleGapA.1 J1.idleGapA.2.1)
   · intro start selected s1 σ1 σ2 σ3 Q R Q' FF wake sel fires waking Fa selection Fs H3
     obtain ⟨a1, Qf, Rf, -, J1, R1, B1⟩ := FF rfl fires
-    have Fa' : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 start.1 σ1 σ2 := ⟨Fa.wr, Fa.keep, Fa.sz⟩
+    have Fa' : MFrA (st := st) { Z with Q := Qf, R := Rf } m s1 start.1 σ1 σ2 := MFrA.ofParts Fa.wr Fa.keep Fa.sz
     exact JStage3A.tailA J1 R1 B1 h1 G.oneDomain waking selection H3 (G.ticks _) (G.timer start selected _ σ3 wake sel)
       (J1.sr.toSchedSRN.ipiKeepMD (Fa'.transD Fs rfl rfl) J1.ipiZero)
 
@@ -351,7 +351,7 @@ theorem JStage3A.scheduleRecFFA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   obtain ⟨a1, Qf, Rf, ef, J1, R1, B1⟩ := FF rfl hf
   obtain ⟨hw, har⟩ := arK.schedule st ef ⟨_, J1.j.1.ar⟩ run
   have J2 := JStage3A.acrossSchedA hA hPl hcore J J1 R1 J1.sinv.ctQ run tail H3
-    ⟨F.wr, F.keep, F.sz⟩ SF (nd _ _ J1.sr.toSchedSRN J1.domOK) hcur har
+    (MFrDA.ofParts F.wr F.keep F.sz) SF (nd _ _ J1.sr.toSchedSRN J1.domOK) hcur har
   exact ⟨(s1, a1), σ1, τ, Qf, Rf, Q, Rl, Tcur, Ccur, hw, ef, J1, R1, B1, hf, tail,
     fl4Schedule_of_tail kLimitA view hf tail, H3, J2⟩
 

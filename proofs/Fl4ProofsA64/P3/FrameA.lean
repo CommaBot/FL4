@@ -498,8 +498,25 @@ structure SpecSlotA (σ σ' : Fl4SpecA64.State Unit) : Prop extends SpecGlobA σ
 section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
-theorem SpecGlobA.refl (σ : Fl4SpecA64.State Unit) : SpecGlobA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+/-- **The key of `SpecGlobA`**: the kept components as one tuple (record-extension convention, `AGENTS.md`, "Proof
+records": adding a kept component edits this key, `SpecGlobA.ofKey`, `SpecGlobA.key` and the structure, nothing else). -/
+abbrev SpecGlobKeyA (σ : Fl4SpecA64.State Unit) :=
+  (σ.curThread, σ.idleThread, σ.curSc, σ.schedulerAction, σ.curTime, σ.interruptStates, σ.interruptIrqNode,
+    σ.readyQueues, σ.releaseQueue, σ.consumedTime, σ.reprogramTimer, σ.curDomain, σ.domainTime,
+    σ.archState.armAsidTable, σ.archState.armCurrentVcpu, DomKeyA σ)
+
+/-- The one constructor of `SpecGlobA` to use at call sites: `ofKey rfl`, `ofKey (by rw [e])`. -/
+theorem SpecGlobA.ofKey {σ σ' : Fl4SpecA64.State Unit} (h : SpecGlobKeyA σ' = SpecGlobKeyA σ) : SpecGlobA σ σ' := by
+  simp only [SpecGlobKeyA, Prod.mk.injEq] at h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, DomKeepA.ofKey (by simp only [DomKeyA, Prod.mk.injEq]; exact h16)⟩
+
+theorem SpecGlobA.key {σ σ' : Fl4SpecA64.State Unit} (h : SpecGlobA σ σ') : SpecGlobKeyA σ' = SpecGlobKeyA σ := by
+  unfold SpecGlobKeyA
+  rw [h.cur, h.idle, h.csc, h.act, h.time, h.irqS, h.irqN, h.rq, h.rls, h.cons, h.repr, h.dom, h.domT, h.asid,
+    h.vcur, h.domk.key]
+
+theorem SpecGlobA.refl (σ : Fl4SpecA64.State Unit) : SpecGlobA σ σ := SpecGlobA.ofKey rfl
 
 theorem SpecSlotA.refl (σ : Fl4SpecA64.State Unit) : SpecSlotA σ σ := ⟨SpecGlobA.refl σ, fun _ => Or.inl rfl⟩
 
@@ -571,9 +588,7 @@ theorem ExtVsRelA.of_specSlot {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y T2 : Set
 
 theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ1 σ2) (h2 : SpecGlobA σ2 σ3) :
     SpecGlobA σ1 σ3 :=
-  ⟨h2.cur.trans h1.cur, h2.idle.trans h1.idle, h2.csc.trans h1.csc, h2.act.trans h1.act, h2.time.trans h1.time,
-    h2.irqS.trans h1.irqS, h2.irqN.trans h1.irqN, h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cons.trans h1.cons,
-    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT, h2.asid.trans h1.asid, h2.vcur.trans h1.vcur, h1.domk.trans h2.domk⟩
+  SpecGlobA.ofKey (h2.key.trans h1.key)
 
 /-- Slot-only spec steps compose (gen 5, `MoveA`; gen 8: moved here, with the TCB case). -/
 theorem SpecSlotA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSlotA σ1 σ2) (h2 : SpecSlotA σ2 σ3) :

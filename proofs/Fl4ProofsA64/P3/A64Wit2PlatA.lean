@@ -37,12 +37,13 @@ open Fl4SpecA64
 noncomputable section
 
 /-- A `KernelConfig` with one domain, `maxIRQ = 5375` and GICv2. -/
-theorem kernelConfig_ex : ∃ kc : KernelConfig, kc.numDomains = 1 ∧ kc.maxIRQ = 5375 ∧ kc.configArmGicV3 = false :=
+theorem kernelConfig_ex : ∃ kc : KernelConfig, kc.numDomains = 1 ∧ kc.maxIRQ = 5375 ∧ kc.configArmGicV3 = false ∧
+    kc.resetChunkBits = 16 :=
   ⟨{ numDomains := 1, numDomains_not_zero := by decide, numDomains_fits_domainBits := by decide,
-     resetChunkBits := 8, retypeFanOutLimit := 256, maxIRQ := 5375, maxIRQ_less_2p_irqBits := by decide,
+     resetChunkBits := 16, retypeFanOutLimit := 256, maxIRQ := 5375, maxIRQ_less_2p_irqBits := by decide,
      irqVTimerEvent_le_maxIRQ := by decide, physBase := 0x40000000, configArmGicV3 := false,
      configDisableWfiWfeTraps := false, l1CacheLineSizeBits := 6, cacheLineBits_sanity := by decide },
-    rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl⟩
 
 /-- A `TimeConsts` with FL4's WCET (10 µs), 1000 ticks per µs and timer unit 1. -/
 def wTCA : TimeConsts :=
@@ -78,7 +79,7 @@ theorem oracle_ex (h : kernelConfig.maxIRQ = 5375) : ∃ o : IrqOracle, ∀ n, o
 theorem counter_ex : ∃ f : Nat → Ticks, ∀ i, f i ≤ f (i + 1) := ⟨fun _ => 0, fun _ => BitVec.le_refl _⟩
 
 /-- The default platform has one node. -/
-theorem platform_ex : ∃ p : Fl4A64Platform, p.numNodes = 1 := ⟨default, rfl⟩
+theorem platform_ex : ∃ p : Fl4A64Platform, p.numNodes = 1 ∧ p.s2IpaBits = 40 := ⟨default, rfl, rfl⟩
 
 end
 

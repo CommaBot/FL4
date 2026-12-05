@@ -394,12 +394,10 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
     ⟨L.ksb_wr _ _ _, L.cpu_wr _ _ _, fun q hqa hnf =>
       mem_wr_neA hal16 hqa (fun e => hnf (Or.inl ⟨vc, hvc, 16#u64, by decide, by decide, e.symm⟩))⟩
   have hHS : VcpuSpecStepA H σ σ1 true :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     fun p => by
+    VcpuSpecStepA.ofKey rfl (fun p => by
        by_cases e : p = specPtr vc
        · subst e; exact Or.inr (Or.inr ⟨v0, _, hkv0, updKSc_same _ _ _, trivial⟩)
-       · exact Or.inl (updKSc_other _ e),
-     fun _ h => absurd rfl h⟩
+       · exact Or.inl (updKSc_other _ e)) (fun _ h => absurd rfl h)
   have osk : OSKeep st OS s s1 := osKeep_of_vcpuWrCoreA (J.toVcpuCoreA hNoSw) R6.vcOS R6.frOff hw
   have hne_vc : ∀ v ∈ Z.V, ∀ o : U64, o.val < 64 → (v = vc → o.val ≠ 16) → wa vc 16#u64 ≠ wa v o := fun v hv o ho hne => by
     by_cases hvv : v = vc
@@ -585,7 +583,7 @@ private theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
     ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun _ y _ h => ⟨y, h⟩)
     ⟨fun _ x h => ⟨x, h, rfl⟩, fun _ x h => ⟨x, h, List.Sublist.refl _⟩,
      fun _ x h => ⟨x, h, List.Sublist.refl _⟩, fun _ y k h => ⟨y, k, h, fun r => ⟨r, id⟩⟩,
-     fun _ y h => ⟨y, h, id⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
+     fun _ y h => ⟨y, h, id⟩, DomKeepA.ofKey rfl⟩
     rfl hAR2 (fun _ _ => rfl) J.bufAl J.sys J.sq J.poolOff (hZ.symm ▸ hsr_m) J.scCov
     ⟨J.ep.1, J.ep.2, J.ep.3, J.ep.4⟩ ⟨J.ntfn.1, J.ntfn.2⟩
     (by cases J.reply; constructor <;> assumption) J.bufCover
@@ -643,7 +641,11 @@ theorem JStage3A.vcpuRunExitA {ar : machine.Arch A} (hPl : ArchPlat ar)
     (hNowEq : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hE : CurEntryGA σ)
     (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR) (hVR : VcpuVmRootA st ar AR)
-    (hScPost : ∀ (s2 : S) (a2 : A) (hw2 : HwRootA) (σ2 : Fl4SpecA64.State Unit),
+    (hScPost : ∀ (sp : S) (ap : A) (ct stop w1 w2 w3 : U64) (s2 : S) (a2 : A) (hw2 : HwRootA)
+      (σ1 σa σ2 : Fl4SpecA64.State Unit) (ss : RunStop),
+      vcpu.complete_run st ar sp ap ct stop w1 w2 w3 = ok (s2, a2) →
+      updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) →
+      fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ2)}, False) → DrA σ1 σ2 →
       JStage3A st AR { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s2 a2 σ2 m →
       ScStateRelA st Z.C m s2 σ2 ∧
@@ -662,7 +664,10 @@ theorem JStage3A.vcpuRunExitA {ar : machine.Arch A} (hPl : ArchPlat ar)
         fl4HandleVcpuRunExit (Z := Unit) ⟨stopSpec, w1.bv, w2.bv, w3.bv⟩ σ = ({((), σ')}, False) ∧
         updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) ∧ DrA σ1 σ' ∧
         JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-          (J7A st (J7R2A st ar hPl.ipa)) res.1 res.2 σ' m ⦄ := by
+          (J7A st (J7R2A st ar hPl.ipa)) res.1 res.2 σ' m ∧
+        ∃ (sp : S) (ap : A) (ct : U64) (σa : State Unit) (ss : RunStop),
+          vcpu.complete_run st ar sp ap ct stop w1 w2 w3 = ok (res.1, res.2) ∧
+          fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ')}, False) ⦄ := by
   have hArTs : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄ := by
     have hct : sched.cur_time st s = ok (L.curTime s) := by
       unfold sched.cur_time LawfulStore.curTime LawfulStore.nodeA
@@ -692,10 +697,16 @@ theorem JStage3A.vcpuRunExitA {ar : machine.Arch A} (hPl : ArchPlat ar)
              ok (s3, a3)) ⦃ _ ⦄
   rw [show sched.cur_thread st s1 = ok (L.curW s1) from eq_of_spec_fd (sched.cur_thread.spec s1), bind_ok]
   have hct1 : L.curW s1 ∈ Z.T := J1.sr.curT
-  refine WP.spec_bind (vcpu_complete_run_stage3A (Clock := Clock) J1 hNoSw1 hCl1 hClVm hClFlushState hClFr
-    hP hAK hVR hct1 hstop w1 w2 w3) ?_
-  rintro ⟨s2, a2⟩ ⟨hw2, σ2, hsp_cr, J2, -, -, -, -, -, -, -, -⟩
-  obtain ⟨hSc2, ⟨xsc, nsc, hks2, hact2⟩, hmb2, hsuf2⟩ := hScPost s2 a2 hw2 σ2 J2
+  obtain ⟨⟨s2, a2⟩, e_cr, hw2, σ2, hsp_cr, J2, -, -, -, -, -, -, -, -⟩ :=
+    spec_existsA (vcpu_complete_run_stage3A (Clock := Clock) J1 hNoSw1 hCl1 hClVm hClFlushState hClFr
+      hP hAK hVR hct1 hstop w1 w2 w3)
+  rw [e_cr, bind_ok]
+  try simp only [uncurry_apply_pair]
+  have hDr2 : DrA σ1 σ2 :=
+    fl4CompleteRun_drC (specPtr (L.curW s1)) stopSpec w1.bv w2.bv w3.bv σ1 hσ1_ct.symm ((), σ2)
+      (by rw [hsp_cr]; exact Set.mem_singleton _)
+  obtain ⟨hSc2, ⟨xsc, nsc, hks2, hact2⟩, hmb2, hsuf2⟩ := hScPost s1 a1 (L.curW s1) stop w1 w2 w3 s2 a2 hw2 σ1 σ1 σ2 stopSpec
+    e_cr hsp_ts hsp_cr hDr2 J2
   have hks2' : σ2.kheap (scNameA m (L.cscW s2)) = some (.schedContext xsc nsc) := by
     have hcw : σ2.curSc = scNameA m (L.cscW s2) := J2.j.1.sch.curScW
     rw [← hcw]; exact hks2
@@ -705,9 +716,8 @@ theorem JStage3A.vcpuRunExitA {ar : machine.Arch A} (hPl : ArchPlat ar)
   have ha3 : a3 = a2 := congrArg (fun t => t.2.2) heq3
   rw [hs3, ha3]
   exact (WP.spec_ok (s2, a2)).2 ⟨hw2, σ2, σ1,
-    fl4HandleVcpuRunExit_nonvppi_stage3A hne_vppi hsp_ts hσ1_ct hsp_cr hcb_sp, hsp_ts,
-    fl4CompleteRun_drC (specPtr (L.curW s1)) stopSpec w1.bv w2.bv w3.bv σ1 hσ1_ct.symm ((), σ2)
-      (by rw [hsp_cr]; exact Set.mem_singleton _), J2⟩
+    fl4HandleVcpuRunExit_nonvppi_stage3A hne_vppi hsp_ts hσ1_ct hsp_cr hcb_sp, hsp_ts, hDr2, J2,
+    s1, a1, L.curW s1, σ1, stopSpec, e_cr, hsp_cr⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **§3 VM-exit refinement (VPPI, pre-`syscall.finish`) on `JStage3A`**:
@@ -731,7 +741,11 @@ theorem JStage3A.vcpuRunVppiA {ar : machine.Arch A} (hPl : ArchPlat ar)
     (hNowEq : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hE : CurEntryGA σ)
     (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR) (hVR : VcpuVmRootA st ar AR)
-    (hScPost : ∀ (s3 : S) (a3 : A) (hw3 : HwRootA) (σ3 : Fl4SpecA64.State Unit),
+    (hScPost : ∀ (sp : S) (ap : A) (ct stop w1 w2 w3 : U64) (s3 : S) (a3 : A) (hw3 : HwRootA)
+      (σ1 σa σ3 : Fl4SpecA64.State Unit) (ss : RunStop),
+      vcpu.complete_run st ar sp ap ct stop w1 w2 w3 = ok (s3, a3) →
+      updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) →
+      fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ3)}, False) → DrA σ1 σ3 →
       JStage3A st AR { Z with hw := hw3 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
         (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m →
       ScStateRelA st Z.C m s3 σ3 ∧
@@ -764,7 +778,10 @@ theorem JStage3A.vcpuRunVppiA {ar : machine.Arch A} (hPl : ArchPlat ar)
         fl4HandleVcpuRunExit (Z := Unit) ⟨.vppi, irq_id.bv, 0, 0⟩ σ = ({((), σ')}, False) ∧
         updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) ∧ DrA σ1 σ' ∧
         JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-          (J7A st (J7R2A st ar hPl.ipa)) res.1 res.2 σ' m ⦄ := by
+          (J7A st (J7R2A st ar hPl.ipa)) res.1 res.2 σ' m ∧
+        ∃ (sp : S) (ap : A) (ct : U64) (σa : State Unit) (ss : RunStop),
+          vcpu.complete_run st ar sp ap ct fl4_abi.consts.vcpu_run_stop.VPPI irq_id 0#u64 0#u64 = ok (res.1, res.2) ∧
+          fl4CompleteRun (Z := Unit) (specPtr ct) ss irq_id.bv (0#u64).bv (0#u64).bv σa = ({((), σ')}, False) ⦄ := by
   have hArTs : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄ := by
     have hct : sched.cur_time st s = ok (L.curTime s) := by
       unfold sched.cur_time LawfulStore.curTime LawfulStore.nodeA
@@ -874,10 +891,17 @@ theorem JStage3A.vcpuRunVppiA {ar : machine.Arch A} (hPl : ArchPlat ar)
     (by change σ2.machineState.lastMachineTime = σ1.machineState.lastMachineTime; rw [hms2])
   have hvppi_bv : fl4_abi.consts.vcpu_run_stop.VPPI.bv = RunStop.vppi.word := by
     unfold fl4_abi.consts.vcpu_run_stop.VPPI RunStop.word; rfl
-  refine WP.spec_bind (vcpu_complete_run_stage3A (Clock := Clock) J2m hNoSw2 hCl2m hClVm hClFlushState hClFr
-    hP hAK hVR hct1 hvppi_bv irq_id 0#u64 0#u64) ?_
-  rintro ⟨s3, a3⟩ ⟨hw3, σ3, hsp_cr, J3, -, -, -, -, -, -, -, -⟩
-  obtain ⟨hSc3, ⟨xsc, nsc, hks3, hact3⟩, hmb3, hsuf3⟩ := hScPost s3 a3 hw3 σ3 J3
+  obtain ⟨⟨s3, a3⟩, e_cr, hw3, σ3, hsp_cr, J3, -, -, -, -, -, -, -, -⟩ :=
+    spec_existsA (vcpu_complete_run_stage3A (Clock := Clock) J2m hNoSw2 hCl2m hClVm hClFlushState hClFr
+      hP hAK hVR hct1 hvppi_bv irq_id 0#u64 0#u64)
+  rw [e_cr, bind_ok]
+  try simp only [uncurry_apply_pair]
+  have K1 : DlA σ1 σ2 := vppiBlock_dlA (specPtr ct) irq_id.bv σ1 ((), σ2) (by rw [hsp_vp]; exact Set.mem_singleton _)
+  have K2 : DlA σ2 σ2m := dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  have hDr3 : DrA σ1 σ3 := (DlA.toDr (dlA_trans K1 K2)).trans (fl4CompleteRun_drC (specPtr ct) RunStop.vppi irq_id.bv
+    (0#u64).bv (0#u64).bv σ2m ((K1.cur.trans hσ1_ct).symm) ((), σ3) (by rw [hsp_cr]; exact Set.mem_singleton _))
+  obtain ⟨hSc3, ⟨xsc, nsc, hks3, hact3⟩, hmb3, hsuf3⟩ := hScPost s2 a2 ct fl4_abi.consts.vcpu_run_stop.VPPI irq_id
+    0#u64 0#u64 s3 a3 hw3 σ1 σ2m σ3 RunStop.vppi e_cr hsp_ts hsp_cr hDr3 J3
   have hks3' : σ3.kheap (scNameA m (L.cscW s3)) = some (.schedContext xsc nsc) := by
     have hcw : σ3.curSc = scNameA m (L.cscW s3) := J3.j.1.sch.curScW
     rw [← hcw]; exact hks3
@@ -886,12 +910,8 @@ theorem JStage3A.vcpuRunVppiA {ar : machine.Arch A} (hPl : ArchPlat ar)
   have hs4 : s4 = s3 := congrArg (fun t => t.2.1) heq4
   have ha4 : a4 = a3 := congrArg (fun t => t.2.2) heq4
   rw [hs4, ha4]
-  have K1 : DlA σ1 σ2 := vppiBlock_dlA (specPtr ct) irq_id.bv σ1 ((), σ2) (by rw [hsp_vp]; exact Set.mem_singleton _)
-  have K2 : DlA σ2 σ2m := dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl
   exact (WP.spec_ok (s3, a3)).2 ⟨hw3, σ3, σ1,
-    fl4HandleVcpuRunExit_vppi_stage3A hsp_ts hσ1_ct hsp_vp hsp_cr hcb_sp, hsp_ts,
-    (DlA.toDr (dlA_trans K1 K2)).trans (fl4CompleteRun_drC (specPtr ct) RunStop.vppi irq_id.bv (0#u64).bv (0#u64).bv
-      σ2m ((K1.cur.trans hσ1_ct).symm) ((), σ3) (by rw [hsp_cr]; exact Set.mem_singleton _)), J3⟩
+    fl4HandleVcpuRunExit_vppi_stage3A hsp_ts hσ1_ct hsp_vp hsp_cr hcb_sp, hsp_ts, hDr3, J3, s2, a2, ct, σ2m, RunStop.vppi, e_cr, hsp_cr⟩
 
 end vcpuExit
 

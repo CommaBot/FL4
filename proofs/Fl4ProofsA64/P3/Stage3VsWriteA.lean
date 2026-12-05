@@ -45,8 +45,7 @@ structure VsSpecA (σ σ' : Fl4SpecA64.State Unit) : Prop where
 
 /-- (record edit #8b-B1) A `VsSpecA` step keeps the domain schedule. -/
 theorem VsSpecA.domk {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') : DomKeepA σ σ' :=
-  ⟨congrArg (·.domainIndex) H.eq, congrArg (·.domainStartIndex) H.eq, congrArg (·.domainList) H.eq,
-    congrArg (·.archState.armUsGlobalVspace) H.eq⟩
+  DomKeepA.ofKey (congrArg DomKeyA H.eq :)
 
 /-- A `VsSpecA` step keeps `arm_current_vcpu`. -/
 theorem VsSpecA.vcur {σ σ' : Fl4SpecA64.State Unit} (H : VsSpecA σ σ') :

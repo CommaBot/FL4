@@ -60,7 +60,7 @@ structure SendEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
         fl4A64Platform.numNodes sb ab τ m Clock hPl rep (maybeHandleInterrupt true) call
   hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
   hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
@@ -98,7 +98,7 @@ noncomputable section
 
 set_option maxHeartbeats 4000000 in
 /-- **`kernelEntrySend_recGA` at the witness** (module docstring): the premises and the conclusion at one state. -/
-theorem wit_top_send (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
+theorem wit_top_send (O : Wit2.OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : Wit2.WA)
     (ha : Wit2.WClock a (witSA wNow mt sl uw).machineState) (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall)
     (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
@@ -140,7 +140,7 @@ theorem wit_top_send (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U :
         have e := ok_inj_ff eb
         have hsb : sb = witS r wNow mt sl uw := (congrArg (fun p => p.2.1) e).symm
         subst hsb
-        exact wit_scope O U rep call Jr
+        exact wit_scope O hI U rep call Jr
       hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep call)
       hNat := wit2b_hNatA O U hsl hr a ha number rep call hc }
   exact ⟨Hy, Hy.concl⟩
@@ -162,7 +162,7 @@ def witA0 (ms : MachineState) : Wit2.WA where
 /-- **Non-vacuity of `kernelEntrySend_recGA`** (module docstring): with `OpaqueWA` the only hypothesis, every witness-side
 parameter is existential and instantiated by a concrete value: `r` from `wit_r_ex`, `uw` from `witUw_ex`, `sl = MIN_BUDGET`,
 `mt = 0`, the arch state `witA0` of `witSA`'s machine state, `call = Send`, `number = syscallNumberA .sysSend`. -/
-theorem wit_send_nonvacuous (O : Wit2.OpaqueWA) :
+theorem wit_send_nonvacuous (O : Wit2.OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (a : Wit2.WA) (number : I64) (rep : Bool) (call : Syscall),
       Nonempty (SendEntryHyps bst Wit2.AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb})
         (w1OS KB IB 1) w1U (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv
@@ -172,7 +172,7 @@ theorem wit_send_nonvacuous (O : Wit2.OpaqueWA) :
         number rep call) := by
   obtain ⟨r, hr⟩ := wit_r_ex
   obtain ⟨uw, U⟩ := witUw_ex
-  obtain ⟨Hy, -⟩ := wit_top_send O (r := r) (mt := 0#u64) (sl := ⟨Fl4SpecA64.MIN_BUDGET⟩) (uw := uw) U
+  obtain ⟨Hy, -⟩ := wit_top_send O hI (r := r) (mt := 0#u64) (sl := ⟨Fl4SpecA64.MIN_BUDGET⟩) (uw := uw) U
     (BitVec.le_refl _) hr (witA0 (witSA wNow 0#u64 ⟨Fl4SpecA64.MIN_BUDGET⟩ uw).machineState) rfl
     (syscallNumberA .sysSend) true .sysSend rfl (Or.inl rfl)
   exact ⟨r, 0#u64, ⟨Fl4SpecA64.MIN_BUDGET⟩, uw, _, syscallNumberA .sysSend, true, .sysSend, ⟨Hy⟩⟩

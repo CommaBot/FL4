@@ -198,9 +198,9 @@ theorem BodyOKA.ofRestart (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
 /-- **The `CUR_THREAD` word from the spec current thread** (module docstring). -/
 theorem curW_keptA {Z' : XSetsA} {H' : Heap} {OS' U' Ac' Pp' Tb' : Set U64} {Lv' : U64 → Nat} {ia' ie' : Nat}
     {N' E' Rp' : Set U64} {Bf' : Set (U64 × Fl4SpecA64.Word)} {stack' : U64 → List U64} {κ' : U64 → U64} {n' : Nat}
-    {AR' : A → HwRootA → Prop} {J5' J7' : JSlotA S} {s' : S} {a' : A}
+    {AR' : A → HwRootA → Prop} {J5' J7' : JSlotA S} {s' : S} {a' : A} {m' : McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (J' : JStage3A st AR' Z' H' OS' U' Ac' Pp' Tb' Lv' ia' ie' N' E' Rp' Bf' stack' κ' n' J5' J7' s' a' σ' m)
+    (J' : JStage3A st AR' Z' H' OS' U' Ac' Pp' Tb' Lv' ia' ie' N' E' Rp' Bf' stack' κ' n' J5' J7' s' a' σ' m')
     (h : σ'.curThread = σ.curThread) : L.curW s' = L.curW s := by
   have e := J.sr.sch.curThread
   have e' := J'.sr.sch.curThread

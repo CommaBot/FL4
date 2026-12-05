@@ -143,7 +143,7 @@ theorem sc_consumed_msg_frameWithA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [show σ1.kheap = _ from updKSc_kheap _ _ _, Function.update_of_ne hne]
     exact hq
   have F : MFrA (st := st) Z m s s1 σ σ1 :=
-    ⟨hw.mono fun _ h => mwr_scObj hc hks h, SKeepA.of_obj hkeep, SSzA.of_upd hks (updKSc_kheap _ _ _)⟩
+    MFrA.ofParts (hw.mono fun _ h => mwr_scObj hc hks h) (SKeepA.of_obj hkeep) (SSzA.of_upd hks (updKSc_kheap _ _ _))
   have hi : returnConsumedWith (Z := Unit) cap toUs (scNameA m sc) σ =
       ({(wordsFromTime time.bv, σ1)}, False) := by
     unfold returnConsumedWith

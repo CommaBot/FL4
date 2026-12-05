@@ -67,7 +67,7 @@ theorem qkeep : QKeepA σ σ' := by
     fun _ x h => ⟨x, F.back h (fun _ e => by cases e), List.Sublist.refl _⟩,
     fun _ y k h => ⟨y, k, F.back h (fun _ e => by cases e), fun r => ⟨r, id⟩⟩,
     fun _ y h => ⟨y, F.back h (fun _ e => by cases e), id⟩,
-    ⟨congrArg (·.domainIndex) F.eq, congrArg (·.domainStartIndex) F.eq, congrArg (·.domainList) F.eq, (by rw [F.arch])⟩⟩
+    DomKeepA.ofKey (by unfold DomKeyA; rw [F.eq, F.arch])⟩
   obtain ⟨x, hx, e⟩ := F.tcbBack h
   rcases e with rfl | ⟨f, rfl⟩
   · exact ⟨_, hx, rfl⟩

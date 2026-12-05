@@ -82,8 +82,7 @@ theorem update_consumed_frameA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
       SchedSRA st Z m κ r.2 σ' ∧ MFrA (st := st) Z m s r.2 σ σ' ∧ σ' = { σ with kheap := σ'.kheap } ⦄ := by
   refine WP.spec_mono (update_consumed_refinesA H a hc hmax htu) ?_
   rintro r ⟨x, n, v, hk, hsp, -, hw, H'⟩
-  refine ⟨_, hsp, H', ⟨hw.mono fun b hb => mwr_scObj hc hk hb, SKeepA.of_obj fun q o hq ho => ?_,
-    SSzA.of_upd hk rfl⟩, rfl⟩
+  refine ⟨_, hsp, H', MFrA.ofParts (hw.mono fun b hb => mwr_scObj hc hk hb) (SKeepA.of_obj fun q o hq ho => ?_) (SSzA.of_upd hk rfl), rfl⟩
   have hne : q ≠ scNameA m sc := fun e => by rw [e, hk] at hq; cases hq; exact ho x n rfl
   simp [updKSc, hne, hq]
 

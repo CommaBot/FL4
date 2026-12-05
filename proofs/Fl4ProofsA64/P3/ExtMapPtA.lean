@@ -242,7 +242,7 @@ end tabExt
 
 section helpers
 
-private theorem extWalkN_shift_pt {Z : Type} (s : State Z) (va : Word) :
+theorem extWalkN_shift_pt {Z : Type} (s : State Z) (va : Word) :
     ∀ (n : Nat) (p : ExtPos),
       ∃ k, k ≤ n ∧ (extWalkN s va n p).shift = p.shift - 9 * k := by
   intro n
@@ -260,7 +260,7 @@ private theorem extWalkN_shift_pt {Z : Type} (s : State Z) (va : Word) :
       omega
     · exact ⟨0, Nat.zero_le _, by simp⟩
 
-private theorem s2Lookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
+theorem s2Lookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
     let sh := (extLookupSlot σ s2Geom r va).shift
     sh = 39 ∨ sh = 30 ∨ sh = 21 ∨ sh = 12 := by
   obtain ⟨k, hk, heq⟩ := extWalkN_shift_pt σ va (s2Geom.levels - 1) (extTopPos s2Geom r va)
@@ -275,7 +275,7 @@ private theorem s2Lookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
   · rw [hl] at hk; rw [ht]; interval_cases k <;> simp
   · rw [hl] at hk; rw [ht]; interval_cases k <;> simp
 
-private theorem hiLookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
+theorem hiLookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
     let sh := (extLookupSlot σ highGeom r va).shift
     sh = 30 ∨ sh = 21 ∨ sh = 12 := by
   obtain ⟨k, hk, heq⟩ := extWalkN_shift_pt σ va (highGeom.levels - 1) (extTopPos highGeom r va)
@@ -287,7 +287,7 @@ private theorem hiLookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
   rw [hl] at hk
   interval_cases k <;> simp
 
-private theorem s2LimitEq_pt {n : U64} (h : n.val = fl4A64Platform.s2IpaBits) :
+theorem s2LimitEq_pt {n : U64} (h : n.val = fl4A64Platform.s2IpaBits) :
     ept.ipa_limit n = ok (⟨s2IpaLimit⟩ : U64) := by
   unfold ept.ipa_limit ept.geom s2IpaLimit s2IpaBitsOf
   by_cases h42 : n ≤ 42#u64
@@ -304,11 +304,11 @@ private theorem s2LimitEq_pt {n : U64} (h : n.val = fl4A64Platform.s2IpaBits) :
       rw [if_neg h44, if_neg h44', bind_ok, CapRt.shl_u64_eq 1#u64 48#u64 (by decide), bind_ok]
       rfl
 
-private theorem s2IpaLimit_lt48_pt : s2IpaLimit.toNat < 2 ^ 48 := by
+theorem s2IpaLimit_lt48_pt : s2IpaLimit.toNat < 2 ^ 48 := by
   unfold s2IpaLimit s2IpaBitsOf
   split_ifs <;> decide
 
-private theorem hi_idx39_eq_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ va) :
+theorem hi_idx39_eq_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ va) :
     idxA va 39#u64 = 511#u64 := by
   have h1 : 18446743936270598144 ≤ va.val := by
     have hb : fl4_abi.consts.HIGH_VSPACE_BASE.val = 18446743936270598144 := by
@@ -320,7 +320,7 @@ private theorem hi_idx39_eq_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE
   show (va.val / 2 ^ 39) % 512 = 511
   omega
 
-private theorem hi_base_ge_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ va) {sh : Nat} (hsh : sh ≤ 30) :
+theorem hi_base_ge_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ va) {sh : Nat} (hsh : sh ≤ 30) :
     fl4_abi.consts.HIGH_VSPACE_BASE ≤ (va &&& ~~~(⟨BitVec.ofNat 64 (2 ^ sh - 1)⟩ : U64)) := by
   have hlo' : (18446743936270598144 : Nat) ≤ va.val := by
     have hb : fl4_abi.consts.HIGH_VSPACE_BASE.val = 18446743936270598144 := by
@@ -378,7 +378,7 @@ private theorem hi_base_ge_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE 
   show fl4_abi.consts.HIGH_VSPACE_BASE.val ≤ _
   rw [hb, hbase]; exact hge
 
-private theorem hi_can_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ va) : CapRt.Canonical va := by
+theorem hi_can_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ va) : CapRt.Canonical va := by
   have h1 : 18446743936270598144 ≤ va.val := by
     have hb : fl4_abi.consts.HIGH_VSPACE_BASE.val = 18446743936270598144 := by
       unfold fl4_abi.consts.HIGH_VSPACE_BASE; rfl
@@ -407,11 +407,11 @@ private theorem hi_can_pt (va : U64) (hlo : fl4_abi.consts.HIGH_VSPACE_BASE ≤ 
     omega
   simp [hodd]
 
-private theorem mask_eq_ofNat_pt {sh : Nat} (hsh : sh = 39 ∨ sh = 30 ∨ sh = 21) :
+theorem mask_eq_ofNat_pt {sh : Nat} (hsh : sh = 39 ∨ sh = 30 ∨ sh = 21) :
     Fl4SpecA64.mask sh = BitVec.ofNat 64 (2 ^ sh - 1) := by
   rcases hsh with rfl | rfl | rfl <;> decide
 
-private theorem performExtMap_mem_pt {σ1 σ2 : State Unit} {cap : ArchCap} {cte : CslotPtr} {pte : PTE}
+theorem performExtMap_mem_pt {σ1 σ2 : State Unit} {cap : ArchCap} {cte : CslotPtr} {pte : PTE}
     {sl : ExtSlot}
     (hset : ((), σ2) ∈ (setCap (Z := Unit) (.archObjectCap cap) cte σ1).1)
     (hok : ExtSlotOkX σ2 sl) :
@@ -424,7 +424,7 @@ private theorem performExtMap_mem_pt {σ1 σ2 : State Unit} {cap : ArchCap} {cte
     rw [nd_bind_oneD (storeExtSlot_runX hok pte)]; rfl
   exact ⟨((), σ2), hset, by dsimp only; rw [hst]; rfl⟩
 
-private theorem extSlotOk_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
+theorem extSlotOk_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
     (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {luSl : U64} {sl : ExtSlot} {sh : Nat}
     (hsl : SlotRelE (G2E T2 Sh2) (TopS2E X) luSl sl sh) : ExtSlotOkX σ sl := by
   rcases hsl with ⟨t, i, ⟨ht, -⟩, hi, rfl, rfl⟩ | ⟨r0, j0, hr0, hj0, rfl, rfl, -⟩
@@ -437,7 +437,7 @@ private theorem extSlotOk_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → N
   · obtain ⟨es, hk, -⟩ := E.s2root r0 hr0
     exact ⟨.stage2Root es, extObjAt_someX.2 hk⟩
 
-private theorem extSlotOk_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64}
+theorem extSlotOk_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64}
     {σ : State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {luSl : U64} {sl : ExtSlot} {sh : Nat}
     (hsl : SlotRelE (G1E Tb Lv) (TopHiE Y) luSl sl sh) : ExtSlotOkX σ sl := by
   rcases hsl with ⟨t, i, ⟨ht, h1, -⟩, hi, rfl, rfl⟩ | ⟨y, j, hy, hj, rfl, rfl, -⟩
@@ -451,7 +451,7 @@ private theorem extSlotOk_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} 
   · obtain ⟨l1, hk, -⟩ := R.high y hy
     exact ⟨.highVSpace l1, extObjAt_someX.2 hk⟩
 
-private theorem extSlotRead_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
+theorem extSlotRead_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
     (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {luSl : U64} {sl : ExtSlot} {sh : Nat}
     (hsl : SlotRelE (G2ReachE Pp X T2 Sh2 mem σ) (TopS2ReachE Pp X σ) luSl sl sh) :
     DescRelE (G2E T2 Sh2) sh (mem luSl) (sl.read σ) := by
@@ -468,7 +468,7 @@ private theorem extSlotRead_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 →
     rw [hread]
     exact (he hact j0 hj1024 hj0).1
 
-private theorem extSlotRead_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64}
+theorem extSlotRead_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64}
     {σ : State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {luSl : U64} {sl : ExtSlot} {sh : Nat}
     (hsl : SlotRelE (G1ReachE Pp Tb Y Lv mem ksb) (TopHiReachE Pp Y mem ksb) luSl sl sh) :
     DescRelE (G1E Tb Lv) sh (mem luSl) (sl.read σ) := by
@@ -485,25 +485,25 @@ private theorem extSlotRead_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat
     rw [hread]
     exact descE_of_pteRel (k := 1) (by omega) (by omega) (he hact j hj)
 
-private theorem run_liftME_congr_pt {α β : Type} {f : α → β} {m1 m2 : SEMonad Unit α} {σ : State Unit}
+theorem run_liftME_congr_pt {α β : Type} {f : α → β} {m1 m2 : SEMonad Unit α} {σ : State Unit}
     (h : m1.run σ = m2.run σ) : (NonDetE.liftME f m1).run σ = (NonDetE.liftME f m2).run σ := by
   unfold NonDetE.liftME
   change (NonDet.bind (m1.run) _ σ) = (NonDet.bind (m2.run) _ σ)
   simp only [NonDet.bind, h]
 
-private theorem liftE_gets_pt {α : Type} (f : State Unit → α) (σ : State Unit) :
+theorem liftE_gets_pt {α : Type} (f : State Unit → α) (σ : State Unit) :
     (NonDetE.liftE (ε := SyscallError) (NonDet.gets f)).run σ = ({(Except.ok (f σ), σ)}, False) := by
   unfold NonDetE.liftE ExceptT.lift NonDet.gets
   simp [Functor.map, NonDet.bind, NonDet.pure]
 
-private theorem unm_not_pp_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64}
+theorem unm_not_pp_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64}
     {σ : State Unit} {ptr : U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ)
     {pt : PT} (hk : σ.kheap (specPtr ptr) = some (.archObj (.pageTable pt))) : ptr ∉ Pp := by
   intro hpp
   obtain ⟨f, hf, -⟩ := R.pool ptr hpp
   rw [hk] at hf; cases hf
 
-private theorem unm_mem_keep_pt {S : Type} {st : machine.Store S} [L : LawfulStore st]
+theorem unm_mem_keep_pt {S : Type} {st : machine.Store S} [L : LawfulStore st]
     {Z : XSetsA} {H : Heap} {OS : Set U64} {s s2 : S} {ptr : U64}
     (hcurT : L.curW s ∈ H.tcbs) (hfitT : ∀ t ∈ H.tcbs, t.val + 4096 ≤ 2 ^ 64)
     (sA : Aligned (stA (L.curW s)))
@@ -804,7 +804,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
     -- Construct JAtZAX at Z' directly from J2's components
     obtain ⟨J, V, X0, Y0⟩ := J2
-    have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl, rfl⟩)
+    have HG : SpecGlobA σ2 (extSlotWriteX σ2 pos.slot pte) := (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl)
     have hT' : TcbKeepA Z.T σ2 (extSlotWriteX σ2 pos.slot pte) :=
       TcbKeepA.of_eq fun t h => hkh _ (Or.inr (Or.inl ⟨t, h, rfl⟩))
     have hC' : ∀ c ∈ Z.C, (extSlotWriteX σ2 pos.slot pte).kheap (scRenA m c) = σ2.kheap (scRenA m c) :=
@@ -1210,7 +1210,7 @@ theorem hi_map_pt_jA
       by_cases hp : p = extSlotObjX pos.slot
       · subst hp; obtain ⟨_, -, r, hr, hreq⟩ := hobj _ e (Or.inr (Or.inr ⟨l1, rfl⟩)); exact ⟨r, hr, hreq⟩
       · exact J2.2.2.2.back p l1 (by rwa [kheap_writeX hp] at e)
-    exact J2.of_sameXA hSame (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl, rfl⟩) hkh rfl rfl hv' hx' hy'
+    exact J2.of_sameXA hSame (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl) hkh rfl rfl hv' hx' hy'
       (fun q hq hl => ⟨Set.mem_insert_of_mem _ hq, by
         have hne : q ≠ ptr := fun e => UP.nt (e ▸ hq)
         show Function.update Z.Lv ptr n q = 0
@@ -1296,6 +1296,96 @@ private theorem dec_ptMap_noExtRootA (calling : Bool) (args : List Data) (xSlot 
       | _ => rfl
     | _ => rfl
   · simp only [hcond, and_false, ↓reduceIte, show archL .armPageTableMap ≠ archL .armPageTableUnmap by decide]
+
+/-- **F-E: the spec's decode of `ARMPageTableMap` on a mapped normal page-table cap** with a first extra cap and at
+least two arguments is `InvalidCapability 0` (the Ext branch checks `mapped` first; the rest is l4v's). -/
+private theorem dec_ptMapMapped_errA (calling : Bool) (args : List Data) (xSlot : CapRef) (cte : CslotPtr)
+    (p : ObjRef) (m0 : Asid × VSpaceRef) (vc : Cap) (sl : CslotPtr) (rest : List (Cap × CslotPtr))
+    (σ : State Unit) (h1 : args.length > 1) :
+    (fl4ArchDecodeInvocation (Z := Unit) calling (archL .armPageTableMap) args xSlot cte
+      (.pageTableCap p .normalPtT (some m0)) ((vc, sl) :: rest)).run σ =
+      ({(.error (.invalidCapability 0), σ)}, False) := by
+  by_cases hext : ∃ e, vc = .archObjectCap (.ext e)
+  · obtain ⟨e, rfl⟩ := hext
+    unfold fl4ArchDecodeInvocation
+    simp only [List.length_cons, gt_iff_lt, Nat.zero_lt_succ, h1, and_self, ↓reduceIte, List.getElem?_cons_zero,
+      Fl4SpecA64.the, NonDetE.whenE, NonDetE.throwError]
+    exact run_bind_errorA (by simp) _
+  · have hN : ∀ e, vc ≠ .archObjectCap (.ext e) := fun e h => hext ⟨e, h⟩
+    rw [dec_ptMap_specA calling args xSlot cte ((vc, sl) :: rest) p (some m0)
+      (fun c sl' rest' hh e he => by
+        simp only [List.cons.injEq, Prod.mk.injEq] at hh
+        obtain ⟨⟨rfl, rfl⟩, -⟩ := hh
+        exact hN e he)]
+    apply run_liftME_errA
+    show (decodePageTableInvocation (specLabelWord (archL .armPageTableMap)) args cte
+      (.pageTableCap p .normalPtT (some m0)) ((vc, sl) :: rest)).run σ = _
+    rw [ptInv_mapA invType_ptMapA]
+    exact ptDec_mappedA _ _ _ _ _ _ _ σ ⟨h1, by simp⟩ (by simp)
+
+set_option maxHeartbeats 4000000 in
+/-- **F-E: `ARMPageTableMap` on a MAPPED page-table cap** (every path is an error, so no `UnmPtA` fresh-table fact is
+needed): `pt_map_all_jA` without its fresh-table premises, for `mp = true`. -/
+theorem pt_map_mappedA {ar : machine.Arch A}
+    (cte : CslotPtr) (ptr asid va : U64)
+    (length buf : U64) (calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
+    (args : List U64) (hlen : length.val = args.length)
+    (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize ex 0#usize = ok x0)
+    (xSlot : CapRef) (exs : List (Cap × CslotPtr))
+    (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst)) :
+    vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableMap length (cslotAddrA cte)
+      (.PageTable ptr true asid va) buf ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ
+        ((fl4ArchDecodeInvocation (Z := Unit) calling (archL .armPageTableMap) (args.map UScalar.bv)
+          xSlot cte (.pageTableCap (specPtr ptr) .normalPtT (mapDataA true asid va)) exs).run σ) s a res ⦄ := by
+  have hct : sched.cur_thread st s = ok (L.curW s) := cur_thread_ok s
+  have hne48 : ¬ fl4_abi.label.ARMPageTableMap = fl4_abi.label.ARMPageTableUnmap := by
+    unfold fl4_abi.label.ARMPageTableMap fl4_abi.label.ARMPageTableUnmap; decide
+  unfold vspace.decode_page_table
+  simp only [hct, bind_ok, hne48, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true, extra0_eqA hx0]
+  rcases hex with ⟨rfl, hnil⟩ | ⟨hx0n, -, vc', vrest, ⟨hvwf, habsX⟩, hmap⟩
+  · have he : exs = [] := List.map_eq_nil_iff.1 hnil
+    subst he
+    rw [if_pos rfl]
+    simp only [error.truncated, bind_ok]
+    refine (WP.spec_ok _).2 ⟨rfl, rfl, .truncatedMessage, ?_, Or.inl trivial⟩
+    rw [dec_ptMap_noExtRootA calling _ xSlot cte [] _ _ (fun _ _ _ h => by cases h)]
+    apply run_liftME_errA
+    show (decodePageTableInvocation (specLabelWord (archL .armPageTableMap)) (args.map UScalar.bv) cte
+      (.pageTableCap (specPtr ptr) .normalPtT (mapDataA true asid va)) []).run σ = _
+    rw [ptInv_mapA invType_ptMapA]
+    exact ptDec_truncA _ _ _ _ _ _ _ σ (fun ⟨_, h⟩ => by simp at h)
+  rw [if_neg hx0n]
+  obtain ⟨⟨vc, xsl⟩, rest, rfl⟩ : ∃ e rest, exs = e :: rest := by
+    cases exs with
+    | nil => simp at hmap
+    | cons e rest => exact ⟨e, rest, rfl⟩
+  simp only [List.map_cons, List.cons.injEq] at hmap
+  obtain ⟨rfl, -⟩ := hmap
+  dsimp only
+  by_cases h2 : length >= 2#u64
+  swap
+  · rw [if_neg h2]
+    simp only [error.truncated, bind_ok]
+    have hlt2 : ¬ ((args.map UScalar.bv).length > 1) := by
+      simp only [List.length_map, ← hlen]; intro h; exact h2 (by scalar_tac)
+    refine (WP.spec_ok _).2 ⟨rfl, rfl, .truncatedMessage, ?_, Or.inl trivial⟩
+    unfold fl4ArchDecodeInvocation
+    simp only [hlt2, false_and, ↓reduceIte, show archL .armPageTableMap ≠ archL .armPageTableUnmap by decide]
+    apply run_liftME_errA
+    show (decodePageTableInvocation (specLabelWord (archL .armPageTableMap)) (args.map UScalar.bv) cte
+      (.pageTableCap (specPtr ptr) .normalPtT (mapDataA true asid va)) ((vc, xsl) :: rest)).run σ = _
+    rw [ptInv_mapA invType_ptMapA]
+    exact ptDec_truncA _ _ _ _ _ _ _ σ (fun ⟨h, _⟩ => hlt2 h)
+  rw [if_pos h2]
+  have h2' : 2 ≤ args.length := by
+    have : 2 ≤ length.val := by scalar_tac
+    omega
+  obtain ⟨a0, a1, r', rfl⟩ : ∃ a0 a1 r', args = a0 :: a1 :: r' := by
+    match args, h2' with
+    | a0 :: a1 :: r', _ => exact ⟨_, _, _, rfl⟩
+  simp only [List.map_cons, ↓reduceIte, error.invalid_cap, bind_ok]
+  refine (WP.spec_ok _).2 ⟨rfl, rfl, .invalidCapability 0, ?_, Or.inr ⟨0#u64, rfl, rfl⟩⟩
+  exact dec_ptMapMapped_errA calling _ xSlot cte _ _ vc xsl rest σ (by simp)
 
 set_option maxHeartbeats 4000000 in
 /-- **All `ARMPageTableMap` cases** (Stage-1, Stage-2, `ArmHighVSpace`, and all error/rejection paths),
@@ -1505,7 +1595,7 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize ex 0#usize = ok x0)
     (xSlot : CapRef) (exs : List (Cap × CslotPtr))
     (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
-    (hMap : lbl = fl4_abi.label.ARMPageTableMap →
+    (hMap : lbl = fl4_abi.label.ARMPageTableMap → mp = false →
       UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.PageTable ptr mp asid va) block call cd fp buf
         ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((fl4ArchDecodeInvocation (Z := Unit) calling
@@ -1554,10 +1644,13 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     exact vsTop_ofFaA hD hset (mem_archExtA hp) hJ T3 C3
   by_cases h47 : lbl = fl4_abi.label.ARMPageTableMap
   · subst h47
-    obtain ⟨UP, hS2, hY⟩ := hMap rfl
     have hlab : fl4LabelOf fl4_abi.label.ARMPageTableMap.bv = archL .armPageTableMap := by
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageTableMap.val = 47 by simp [fl4_abi.label.ARMPageTableMap]]; rfl
     rw [hlab]
+    by_cases hmp : mp = true
+    · subst hmp
+      exact pt_map_mappedA cte ptr asid va length buf calling ex args hlen x0 hx0 xSlot exs hex
+    obtain ⟨UP, hS2, hY⟩ := hMap rfl (by simpa using hmp)
     exact pt_map_all_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va mp hcap UP hS2 hY
       length buf calling ex args hlen hargs x0 hx0 xSlot exs hex
   rw [decode_pt_otherA lbl length _ buf ex ptr asid va mp h48 h47]

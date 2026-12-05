@@ -110,7 +110,7 @@ theorem commit_time_quietA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   rintro s' ⟨hs, w⟩
   let τ := {σ with consumedTime := 0}
   obtain ⟨states, mcp, links⟩ := yieldQueueFrameA (σ' := τ) H.sched H.states H.mcp H.links rfl w
-  exact ⟨τ, abs, ⟨hs, states, mcp, links⟩, ⟨w, SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩⟩
+  exact ⟨τ, abs, ⟨hs, states, mcp, links⟩, MFrA.ofParts w (SKeepA.of_kheap rfl) (SSzA.of_kheap rfl)⟩
 
 /-- The incoming SC's constant-bandwidth refresh preserves the owner's
 yield link and any unrelated outstanding yield. -/
