@@ -86,8 +86,6 @@ theorem tcbNoIdle_absA {c : capability.Cap} (hk : TcbK c) (m : McState) (n : Nat
     rcases hk with ⟨p, b, s, r, g, gr, rfl⟩ | ⟨p, r, g, b, rfl⟩ | ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ |
       ⟨p, m, a, rfl⟩ <;> simp [absCapA]
 
-/-- **The discharge for an unchanged cap** (`nc` the source's own cap: a CNode root without data, a `Pml4` or Stage-2
-`Ept` VSpace root, a HighVSpace window, an endpoint handler). -/
 /-- A successful `derive_cap` result is root-derived (P1 `objects.derive_cap.rt`). -/
 theorem rootDerivA_of_derive {S : Type} {st : machine.Store S} [L : LawfulStore st] {s : S} {slot : U64}
     {c nc : capability.Cap} (h : objects.derive_cap st s slot c = ok (.Ok nc)) : RootDerivA nc c := by
@@ -95,6 +93,8 @@ theorem rootDerivA_of_derive {S : Type} {st : machine.Store S} [L : LawfulStore 
   rw [h, WP.spec_ok] at this
   exact RootDerivA.of_p1 (this nc rfl)
 
+/-- **The discharge for an unchanged cap** (`nc` the source's own cap: a CNode root without data, a `Pml4` or Stage-2
+`Ept` VSpace root, a HighVSpace window, an endpoint handler). -/
 theorem tcbInsKA_selfA {H : Heap} {th : TypedHeapA} {m : McState} {n i : Nat} {c : capability.Cap} (hk : TcbK c)
     (hrd : RootDerivA c c) (hfh : i = 3 → NullOrEp H c) : TcbInsKA H th m n i c c (absCapA c) where
   kind := hk

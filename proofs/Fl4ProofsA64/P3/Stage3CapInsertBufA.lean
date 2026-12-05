@@ -99,7 +99,7 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
   have hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e => by
     have h21 : tcbCnodeIndex 2 = tcbCnodeIndex 1 := by rw [hsd] at e; exact congrArg Prod.snd e
     exact absurd ((tcbIdx_eq (by simp [tcbSlotsA]) (by simp [tcbSlotsA])).1 h21) (by decide)
-  obtain ⟨s2, σ2, hs2, hm, hbk, scF, P⟩ := JStage3A.capInsertPartsA (hrd := by obtain ⟨_, _, _, _, _, _, _, e, -⟩ := hnc; rw [e]; exact RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := J) ss sd hCs hAd hkd hsd1 hsn hdn hdc hwf hanc
+  obtain ⟨s2, σ2, hs2, hm, hbk, scF, P⟩ := JStage3A.capInsertPartsA (J := J) ss sd hCs hAd hkd hsd1 hsn hdn hdc hwf hanc
     hw hn hD hrd hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
   obtain ⟨w0, F, HS, W, hms, hcdtS, horig, origLive, nullOrig, hsc, jx, sinv, j5', hvt, ek, ed, hfull⟩ := P
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
