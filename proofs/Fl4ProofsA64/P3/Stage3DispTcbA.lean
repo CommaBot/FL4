@@ -44,6 +44,7 @@ import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
 import Fl4ProofsA64.P3.Stage3LiftTcbHighA
+import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -551,6 +552,28 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
             ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1)
 
+  /-- WriteRegisters without resume on another thread (Stage 4, line tcbregw). -/
+  | writeRegs
+      {slot lbl len buf t flags count tl : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {sbo : Option ObjRef}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBWriteRegisters) (hlen : ¬ len < 2#u64)
+      (hf : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
+      (hn : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok count)
+      (htail : len - 2#u64 = ok tl) (henough : ¬ tl < count) (hself : t ≠ L.curW s)
+      (hres : flags &&& 1#u64 = 0#u64) (hlen120 : len.val ≤ 120)
+      (hBN : sbo = none → buf = 0#u64)
+      (hBS : ∀ sb, sbo = some sb → (buf, sb) ∈ Bf ∧ buf ≠ 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.writeRegisters (specPtr t) false
+            ((List.range count.val).map fun i =>
+              specArgA xc.tcbArch.tcbContext.userRegs sbo σ.machineState.underlyingMemory (i + 2))
+            ArchDefaultExtraRegisters)).run σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -617,6 +640,10 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
   | bindNtfn hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hns hncap hfree hq hnfree =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.bindNtfnA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hns hncap hfree hq hnfree
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | @writeRegs _ _ _ _ _ _ _ _ _ _ _ _ sbo hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.writeRegsA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres (sbo := sbo) hBN hBS
     exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setTls hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=

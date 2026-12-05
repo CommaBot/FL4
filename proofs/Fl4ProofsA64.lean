@@ -1691,6 +1691,11 @@ import Fl4ProofsA64.P3.Stage3TcbSuspFrA
 import Fl4ProofsA64.P3.Stage3TcbRestartFr2A
 import Fl4ProofsA64.P3.Stage3TcbSuspResA
 import Fl4ProofsA64.P3.Stage3TcbRegsFrA
+import Fl4ProofsA64.P3.TcbWriteBridgeA
+import Fl4ProofsA64.P3.Stage3TcbRegWriteFrA
+import Fl4ProofsA64.P3.Stage3TcbRegWriteA
+import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
 import Fl4ProofsA64.P3.Stage3CapVsFrameGA
 import Fl4ProofsA64.P3.Stage3VsTyPostA
 import Fl4ProofsA64.P3.Stage3ArmAssignA

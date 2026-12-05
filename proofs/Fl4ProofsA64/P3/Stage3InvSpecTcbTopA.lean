@@ -13,6 +13,7 @@ Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
 import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -96,6 +97,10 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbFpu_invSpecA hslot hcap hc hx B hlnI hlab (hlbl.trans (if_neg Bool.false_ne_true).symm) he hlen hoff
       hfcap hread (fun h => nomatch h) halign hroom hsp hperf cptr
+  | @writeRegs _ _ _ _ _ _ _ _ _ _ _ _ sbo hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS =>
+    obtain ⟨xc, σ1, hkc, -, hsp, hperf⟩ := hOut
+    exact J.tcbWriteRegs_invSpecA (sbo := sbo) hslot hcap hc B hlnI hlab hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS
+      hkc hsp hperf cptr
   | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
     obtain ⟨xc, σ1, σ2, d, -, -, hsp, hinv, hcur, hrun⟩ := hOut
     exact J.tcbSetFlags_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hclear hset hsp hinv hcur hrun cptr
