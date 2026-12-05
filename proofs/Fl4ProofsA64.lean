@@ -2192,6 +2192,8 @@ import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3InsP1A
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
 import Fl4ProofsA64.P3.Stage3TcbInstallA
+import Fl4ProofsA64.P3.Stage3LiftTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
