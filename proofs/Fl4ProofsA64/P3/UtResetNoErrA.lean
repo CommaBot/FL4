@@ -106,10 +106,11 @@ theorem utReset_noErrA {sl : CslotPtr} {σ σ3 : State Unit} {pu : Word} {sz fi 
             · obtain ⟨e1, e2⟩ := mem_returnOk_invA h9
               subst e2
               rw [e1] at h10
+              have hc : isDeviceUntypedCap (.untypedCap false pu sz fi) = true ∨
+                  bitsOf (.untypedCap false pu sz fi) < resetChunkBits := Or.inr hs
+              rw [if_pos hc] at h10
               rcases mem_bindE_err_invA h10 with h11 | ⟨a5, τ5, h11, h12⟩
-              · rw [ite_eq_left (show isDeviceUntypedCap (.untypedCap false pu sz fi) = true ∨ sz < resetChunkBits
-                  from Or.inr hs)] at h11
-                exact NoErrA.liftE _ _ _ () h11
+              · exact NoErrA.liftE _ _ _ () h11
               · exact NoErrA.liftE _ _ _ () h12
 
 end
