@@ -2294,6 +2294,8 @@ import Fl4ProofsA64.P3.Stage3RecvSendDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonA
 import Fl4ProofsA64.P3.Stage3RecvPassiveDonA
 import Fl4ProofsA64.P3.Stage3RecvFrontA
+import Fl4ProofsA64.P3.Stage3CancelReplyPA
+import Fl4ProofsA64.P3.Stage3CancelReplyRecA
 import Fl4ProofsA64.P3.Stage3RecvCancelA
 import Fl4ProofsA64.P3.Stage3VcpuBridgeA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpuA

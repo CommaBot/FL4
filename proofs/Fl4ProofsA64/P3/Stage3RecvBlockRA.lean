@@ -7,7 +7,7 @@ reply is linked to it (`blkRecvRA`). P1's facts come from `receive_ipc.rpw`.
 * **`RecvPreA.recvBlockRA`**: `HRecvPostA`.
 
 [S] the endpoint's state (idle or `RecvEP`); `can_reply = true`; the REPLY register names a reply object `rr` linked to
-no thread (`hcapR`, `hunl`); no bound notification, or one that is not active and whose SC is not the receiver's
+no thread (`hcapR`, `hfree`); no bound notification, or one that is not active and whose SC is not the receiver's
 (`BndOKA`); `numNodes = 1`.
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
@@ -43,7 +43,7 @@ theorem RecvPreA.recvBlockRA_core
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y true) :
     RecvCoreA st AR ar hPl.ipa n Z.Cs s a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
@@ -137,12 +137,12 @@ theorem RecvPreA.recvBlockRA_core
       rw [receive_ipc_eqA]
       refine WP.spec_bind (take_reply_plainA (R := Rp) (rc' := .replyCap (specPtr rr) (replyRightsA rg))
         (Or.inr ⟨rg, _, rfl, rfl, hrr⟩ : ReplyCapA Rp (.Reply rr rg) (.replyCap (specPtr rr) (replyRightsA rg)) rr)
-        (fun _ _ => Or.inl hunl)) ?_
+        (fun _ _ => Or.inl hfree)) ?_
       rintro q rfl
       exact rcv_body_dispFlA J.ntfn J.ep htZ hkt hbnd hdisp
     obtain ⟨q, hq', e⟩ := spec_existsA h
     rw [hq', e]
-  have hxr0 : xr.replyTcb = none := by rw [hxr, hunl, optRef_zero]
+  have hxr0 : xr.replyTcb = none := by rw [hxr, hfree, optRef_zero]
   have hrecv : ((), σ') ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint p badge send true grant grantReply)) true (.replyCap (specPtr rr) (replyRightsA rg)) σ).1 := by
     rw [show absCapA (.Endpoint p badge send true grant grantReply) =
@@ -273,14 +273,14 @@ theorem RecvPreA.recvBlockRA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y true) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
       (fun σ' => ∃ y xr, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
         σ' = blkRecvRA σ σ.curThread (specPtr p) (specPtr rr) x xr y)
   := RecvPreA.recvFrontA J hcap hcapR
-    (RecvPreA.recvBlockRA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hcb hbn)
+    (RecvPreA.recvBlockRA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hfree hp hk hcb hbn)
 
 end
 

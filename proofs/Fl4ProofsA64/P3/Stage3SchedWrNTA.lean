@@ -304,6 +304,7 @@ theorem JStage3BA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {stack' : U64 → List U64}
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
     (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
@@ -319,19 +320,20 @@ theorem JStage3BA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (scCov : ScCovA Z.C m σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
     (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
-    (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r)
+    (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st s' r)
     (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
-    (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
+    (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
+    (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c := by exact fun _ _ h => h) :
     JStage3BA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n J5 J7 s' a' σ' m := by
+      Bf stack' κ n J5 J7 s' a' σ' m := by
   have hk := w.1
   have hc := w.2.1
   have osk : OSKeep st OS s s' := OSKeep.of_off J.ent.os w fun y hy o o1 o2 h => by
@@ -566,7 +568,7 @@ theorem JStage3BA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       deadExt :=
         { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv (dead _ v hd) x
             (HS.back hx (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
-          reply := fun r hr hd => J.deadExt.reply r hr (dead _ r hd)
+          reply := fun r hr hd c hc hm => J.deadExt.reply r hr (dead _ r hd) c hc (hsub c r hm)
           asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead _ p hd)
           tvcpu := fun t ht hd => by
             rw [tcbl t ht 3664#u64 (Or.inl rfl)]
@@ -717,6 +719,7 @@ theorem JStage3BA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {stack' : U64 → List U64}
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
@@ -728,20 +731,21 @@ theorem JStage3BA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (scCov : ScCovA Z.C m σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (bufCover : BufCover st Z.T Bf s' σ')
     (idleNoFault : IdleNoFaultA m σ')
     (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
-    (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r)
+    (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st s' r)
     (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
-    (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
+    (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
+    (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c := by exact fun _ _ h => h) :
     JStage3BA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n J5 J7 s' a' σ' m  :=
-  JStage3BA.of_schedWrX J (X := fun _ => False)
+      Bf stack' κ n J5 J7 s' a' σ' m  :=
+  JStage3BA.of_schedWrX J (hsub := hsub) (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
     (fun _ _ h => h) bufAl

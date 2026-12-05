@@ -476,7 +476,7 @@ theorem JStage3A.restartStopped_stepA
     obtain ⟨z, hz, -⟩ := J.ntfn.tcb u hu
     exact ⟨z, hz⟩
   have idl : IdleNoFaultA m σ2 := K.idleNoFaultA J.idleNoFault
-  have buf : BufCover st Z.T Bf s' σ2 := T.bufCover_susA w' (Fl4ProofsA64.P1.K8.Foot.d foot) K
+  have buf : BufCover st Z.T Bf s' σ2 := T.toBA.bufCover_susA w' (Fl4ProofsA64.P1.K8.Foot.d foot) K
   refine ⟨rfl, σ2, stk', Q, Rl, hspec, Isw, KB, fun sysl symL userOK j7 => ?_⟩
   exact J.of_stepStkA (Q := Q) (Rl := Rl) (curOf := Z.curOf) (curScOf := Z.curScOf) w' HS SSz (Sched.qk_of hmem) hum
     (fun _ _ => rfl) (BlkOK.bxi blk) sysl symL userOK j7 sr ep rn rs
