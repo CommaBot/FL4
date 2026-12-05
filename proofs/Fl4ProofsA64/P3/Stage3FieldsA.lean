@@ -175,17 +175,17 @@ structure DevUtOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S)
 variable {s s' : S} {OS : Set U64}
 
 theorem Fl4ProofsA64.P1.W7.R.ST.OSKeep.revA {s s' : S} (k : OSKeep st OS s s') {y : U64} (hy : y ∈ OS) :
-    revA st s' y = revA st s y := by
-  unfold revA; rw [(k y hy).2.2.2]
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(k y hy).2.2.2]
 
-theorem FrLamA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, revA st s' u = revA st s u)
+theorem FrLamA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
     (h : FrLamA st OS s) : FrLamA st OS s' :=
   h.tr (fun y hy p rt mp e asid va hc => ⟨y, hy, p, rt, mp, e, asid, va, by rw [← capE y hy]; exact hc, by rw [capE y hy],
     by rw [capE y hy]⟩)
     (fun z hz pz => ⟨z, hz, by rw [← capE z hz]; exact pz, by rw [capE z hz], by rw [capE z hz],
       fun f r => ⟨by rw [capE z hz]; exact f, by rw [revE z hz]; exact r⟩⟩)
 
-theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, revA st s' u = revA st s u)
+theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
     (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
   ⟨fun y hy z hz fy kz => by
     rw [capE y hy] at fy

@@ -264,15 +264,15 @@ def FrIntApartA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : 
 def FrLamA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
   ∀ y ∈ OS, ∀ (p rt : U64) (mp e : Bool) (asid va : U64),
     capA st s y = .Frame p .Large rt false mp e asid va → ∀ z ∈ OS, physA (capA st s z) = true →
-      DisjA (capA st s z) (capA st s y) ∨ (isFrA (capA st s z) = true ∧ revA st s z = false) ∨
+      DisjA (capA st s z) (capA st s y) ∨ (isFrA (capA st s z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s z = false) ∨
         WithinA (capA st s y) (capA st s z)
 
 /-- **Where the revocable bit of a frame slot comes from** (E0.5b): a frame cap of the new state is non-revocable, or a
 frame cap of the same range with the same bit sat in some slot of the old state. -/
 def RevFromA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s s' : S) : Prop :=
-  ∀ u ∈ OS, isFrA (capA st s' u) = true → revA st s' u = false ∨
+  ∀ u ∈ OS, isFrA (capA st s' u) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s' u = false ∨
     ∃ v ∈ OS, isFrA (capA st s v) = true ∧ baseA (capA st s v) = baseA (capA st s' u) ∧
-      topA (capA st s v) = topA (capA st s' u) ∧ revA st s v = revA st s' u
+      topA (capA st s v) = topA (capA st s' u) ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s v = Fl4ProofsA64.P1.W7.R.ST.revA st s' u
 
 /-- **`FrLamA` along a step whose slots' caps are the old slots' (same range), non-revocable frames staying so.** -/
 theorem FrLamA.tr {s s' : S} {OS : Set U64} (h : FrLamA st OS s)
@@ -284,7 +284,7 @@ theorem FrLamA.tr {s s' : S} {OS : Set U64} (h : FrLamA st OS s)
     (hz : ∀ z ∈ OS, physA (capA st s' z) = true →
       ∃ z0 ∈ OS, physA (capA st s z0) = true ∧ baseA (capA st s' z) = baseA (capA st s z0) ∧
         topA (capA st s' z) = topA (capA st s z0) ∧
-        (isFrA (capA st s z0) = true → revA st s z0 = false → isFrA (capA st s' z) = true ∧ revA st s' z = false)) :
+        (isFrA (capA st s z0) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s z0 = false → isFrA (capA st s' z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' z = false)) :
     FrLamA st OS s' := by
   intro y hy p rt mp e asid va hc z hz' pz
   obtain ⟨y0, hy0, p0, rt0, mp0, e0, a0, v0, hc0, b1, t1⟩ := hy y hy p rt mp e asid va hc
