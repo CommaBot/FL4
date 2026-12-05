@@ -42,26 +42,30 @@ theorem UnmPtSpecA.ofValidWrA {Z Z' : XSetsA} {OS : Set U64} {s s' : S} {σ σ' 
       c = .Ept q 0#u64 false a v ∨ c = .HighVSpace q false a → capA st s u = c))
     (hword : ∀ q ∈ Pt, ∀ j : U64, j.val < 512 → peAF q j ≠ b → L.mem s' (peAF q j) = L.mem s (peAF q j))
     (link : ∀ q, SchedPageA st Z OS s q → q ∈ Pt)
-    (hoff : ∀ q, TabOffA (L := L) Z m s q → TabOffA (L := L) Z' m s' q)
+    (hoff : ∀ u ∈ OS, ∀ q, ((∃ a v, capA st s' u = .PageTable q false a v) ∨ ∃ a, capA st s' u = .Pml4 q false a) →
+      TabOffA (L := L) Z m s q → TabOffA (L := L) Z' m s' q)
     (hset : ∀ q ao, q ≠ o → σ.kheap q = some (.archObj ao) → σ'.kheap q = some (.archObj ao))
     (hs2 : ∀ u ∈ OS, ∀ p a v, capA st s u = .Ept p 0#u64 false a v →
       (∀ j : U64, j.val < 512 → peAF p j ≠ b ∧ peAF (wa p 4096#u64) j ≠ b) ∧ specPtr p ≠ o)
     (hhv : ∀ u ∈ OS, ∀ p a, capA st s u = .HighVSpace p false a →
       (∀ j : U64, j.val < 512 → peAF (wa p 4096#u64) j ≠ b) ∧ specPtr p ≠ o)
     (h : UnmPtSpecA st Z m OS s σ) : UnmPtSpecA st Z' m OS s' σ' := by
-  have tab : ∀ ty q, q ∈ Pt → UnmTabA st Z m s σ ty q → UnmTabA st Z' m s' σ' ty q := fun ty q hq h0 => by
+  have tab : ∀ ty q, q ∈ Pt → TabOffA (L := L) Z' m s' q → UnmTabA st Z m s σ ty q →
+      UnmTabA st Z' m s' σ' ty q := fun ty q hq hoq h0 => by
     obtain ⟨t, k1, k2, k3⟩ := h0.spec
-    refine ⟨fun j hj => ?_, ⟨t, hset _ _ (h0.off.obj o hobj).symm k1, k2, k3⟩, hoff q h0.off⟩
+    refine ⟨fun j hj => ?_, ⟨t, hset _ _ (h0.off.obj o hobj).symm k1, k2, k3⟩, hoq⟩
     rw [hword q hq j hj (fun e => h0.off.mem j hj (e ▸ hfoot))]
     exact h0.inv j hj
   refine ⟨fun u hu q asid va hc => ?_, fun u hu q asid hc => ?_, fun u hu q asid va hc => ?_,
     fun u hu q asid hc => ?_⟩
   · have old := hbk u hu _ hc q asid va (Or.inl rfl)
     exact tab _ _ (link q (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-      ⟨u, hu, Or.inl ⟨_, _, _, old⟩⟩)))))))) (h.pt u hu q asid va old)
+      ⟨u, hu, Or.inl ⟨_, _, _, old⟩⟩)))))))) (hoff u hu q (Or.inl ⟨asid, va, hc⟩) (h.pt u hu q asid va old).off)
+      (h.pt u hu q asid va old)
   · have old := hbk u hu _ hc q asid 0#u64 (Or.inr (Or.inl rfl))
     exact tab _ _ (link q (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-      ⟨u, hu, Or.inr (Or.inl ⟨_, _, old⟩)⟩)))))))) (h.vs u hu q asid old)
+      ⟨u, hu, Or.inr (Or.inl ⟨_, _, old⟩)⟩)))))))) (hoff u hu q (Or.inr ⟨asid, hc⟩) (h.vs u hu q asid old).off)
+      (h.vs u hu q asid old)
   · have old := hbk u hu _ hc q asid va (Or.inr (Or.inr (Or.inl rfl)))
     obtain ⟨nw, no⟩ := hs2 u hu q asid va old
     have l0 : q ∈ Pt := link q (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
@@ -867,7 +871,7 @@ theorem JStage3A.ptMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine UnmPtSpecA.ofValidWrA (Z := Z) (Z' := Z') (Pt := Pt) (b := peAF (wa y 4096#u64) j) (o := specPtr y)
       (.nslot _ (.vs _ (.high y j hy hj)))
       (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨y, hy, rfl⟩)))))) keepC hword link
-      (fun q h => TabOffA.regrowA hk31 hcpu31 h)
+      (fun _ _ q _ h => TabOffA.regrowA hk31 hcpu31 h)
       (fun q ao hq h => ?_) (fun u hu p a' v hc => ?_) (fun u hu p a' hc => ?_) J1.unmPt
     · rw [kheap_writeX (by rw [hslEq]; exact hq)]
       exact HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)

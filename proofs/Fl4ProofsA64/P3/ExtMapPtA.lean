@@ -287,7 +287,7 @@ theorem hiLookup_shift_pt (σ : State Unit) (r : ObjRef) (va : Word) :
   rw [hl] at hk
   interval_cases k <;> simp
 
-private theorem s2LimitEq_pt {n : U64} (h : n.val = fl4A64Platform.s2IpaBits) :
+theorem s2LimitEq_pt {n : U64} (h : n.val = fl4A64Platform.s2IpaBits) :
     ept.ipa_limit n = ok (⟨s2IpaLimit⟩ : U64) := by
   unfold ept.ipa_limit ept.geom s2IpaLimit s2IpaBitsOf
   by_cases h42 : n ≤ 42#u64
@@ -304,7 +304,7 @@ private theorem s2LimitEq_pt {n : U64} (h : n.val = fl4A64Platform.s2IpaBits) :
       rw [if_neg h44, if_neg h44', bind_ok, CapRt.shl_u64_eq 1#u64 48#u64 (by decide), bind_ok]
       rfl
 
-private theorem s2IpaLimit_lt48_pt : s2IpaLimit.toNat < 2 ^ 48 := by
+theorem s2IpaLimit_lt48_pt : s2IpaLimit.toNat < 2 ^ 48 := by
   unfold s2IpaLimit s2IpaBitsOf
   split_ifs <;> decide
 
@@ -424,7 +424,7 @@ theorem performExtMap_mem_pt {σ1 σ2 : State Unit} {cap : ArchCap} {cte : Cslot
     rw [nd_bind_oneD (storeExtSlot_runX hok pte)]; rfl
   exact ⟨((), σ2), hset, by dsimp only; rw [hst]; rfl⟩
 
-private theorem extSlotOk_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
+theorem extSlotOk_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
     (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {luSl : U64} {sl : ExtSlot} {sh : Nat}
     (hsl : SlotRelE (G2E T2 Sh2) (TopS2E X) luSl sl sh) : ExtSlotOkX σ sl := by
   rcases hsl with ⟨t, i, ⟨ht, -⟩, hi, rfl, rfl⟩ | ⟨r0, j0, hr0, hj0, rfl, rfl, -⟩
@@ -451,7 +451,7 @@ theorem extSlotOk_of_hiSlot_pt {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U
   · obtain ⟨l1, hk, -⟩ := R.high y hy
     exact ⟨.highVSpace l1, extObjAt_someX.2 hk⟩
 
-private theorem extSlotRead_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
+theorem extSlotRead_of_s2Slot_pt {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : State Unit}
     (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {luSl : U64} {sl : ExtSlot} {sh : Nat}
     (hsl : SlotRelE (G2ReachE Pp X T2 Sh2 mem σ) (TopS2ReachE Pp X σ) luSl sl sh) :
     DescRelE (G2E T2 Sh2) sh (mem luSl) (sl.read σ) := by

@@ -125,6 +125,11 @@ theorem VsScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP (hpin iv hD') F cptr hset ?_
     rw [flags]
     exact liftE_memA hperf
+  | @ptMapS2 x0 D s3 a3 ptr asid0 va0 bB bC bD bF hnvm hTO hEO hIpa hIpa47 cte hab hcap UP hS2 hY length buf extra hx hlen vp vasid vva ha16 hx0c vaddr h0 hD hrt hres hcov hext hSC hpin =>
+    obtain ⟨x, iv, -, hset, hD', hperf⟩ := hOut
+    refine InvSpecA.ofPin hP (hpin iv hD') F cptr hset ?_
+    rw [flags]
+    exact liftE_memA hperf
 
 end
 

@@ -541,6 +541,64 @@ theorem ptMapHi_pinA (hlab : info.label = fl4_abi.label.ARMPageTableMap) {ptr as
   rw [e, ← hD]
   exact hiv
 
+/-- `VsScopeA.ptMapS2`'s pin. -/
+theorem ptMapS2_pinA (hlab : info.label = fl4_abi.label.ARMPageTableMap) {ptr asid0 va0 : U64} {call : Bool}
+    (hcap : capA st s slot = .PageTable ptr false asid0 va0)
+    {x0 vp vasid vva : U64} (hx : vspace.extra extra 0#usize = ok (some x0))
+    (hx0c : capA st s x0 = .Ept vp 0#u64 true vasid vva) {vaddr : U64} (hlen : msgLenA info buf ≥ 2#u64)
+    (h0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok vaddr)
+    {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
+    (hD : D = (Fl4Spec.NonDetE.liftME Fl4ArchInvocation.extVSpace
+      (decodeS2PageTableMap (Z := Unit) sl (.pageTableCap (specPtr ptr) .normalPtT none)
+        (extRootCapA .stage2 (specPtr vp) (asidDataA true vasid)) vaddr.bv)).run σ) :
+    ∀ iv, (.ok (.extVSpace iv), σ) ∈ D.1 → DecPinA call Z.th σ slot (.invokeArchObject (.extVSpace iv)) := by
+  intro iv hiv
+  have hc : c = .archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none) :=
+    F.absA hcap (fun _ _ _ e => by cases e)
+  have h2 : 2 ≤ argsU.length := by
+    have := F.len
+    have : (2#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
+    have : (2#u64 : U64).val = 2 := rfl
+    omega
+  obtain ⟨y0, y1, rest, rfl⟩ : ∃ y0 y1 rest, argsU = y0 :: y1 :: rest := by
+    match argsU, h2 with
+    | y0 :: y1 :: rest, _ => exact ⟨y0, y1, rest, rfl⟩
+  have e0 : y0 = vaddr := okinj ((F.args 0#u64 y0 rfl).symm.trans h0)
+  subst e0
+  have hread := extra0_eqA (exAtA_idx0 extra)
+  rw [hx] at hread
+  have hne : exAtA extra 0 ≠ 0#u64 ∧ x0 = exAtA extra 0 := by
+    by_cases h : exAtA extra 0 = 0#u64
+    · rw [if_pos h] at hread; cases okinj hread
+    · rw [if_neg h] at hread; exact ⟨h, Option.some.inj (okinj hread)⟩
+  obtain ⟨y, erest, hexc⟩ : ∃ y erest, excaps = y :: erest := by
+    cases h : excaps with
+    | nil => exact absurd (F.extra.2.2 0 (by simp [h]) (by omega)) hne.1
+    | cons y erest => exact ⟨y, erest, rfl⟩
+  have hy : y.1 = extRootCapA .stage2 (specPtr vp) (asidDataA true vasid) := by
+    obtain ⟨ps, -, -, -, hrel⟩ := F.extra.2.1 0 (by simp [hexc])
+    simp only [hexc, List.getElem_cons_zero] at hrel
+    rw [← hne.2, capAtA_eq (st := st), hx0c] at hrel
+    exact (hrel.2.eq_abs (fun _ _ _ e => by cases e)).symm
+  refine DecPinA.of_archA F.pin hc (F.labelA hlab (v := 47) (l := archL .armPageTableMap)
+    (by simp [fl4_abi.label.ARMPageTableMap]) (by decide)) fun cptr => ?_
+  have e : fl4ArchDecodeInvocation (Z := Unit) call (archL .armPageTableMap) ((y0 :: y1 :: rest).map UScalar.bv)
+      cptr sl (.pageTableCap (specPtr ptr) .normalPtT none) excaps =
+      Fl4Spec.NonDetE.liftME Fl4ArchInvocation.extVSpace
+        (decodeS2PageTableMap (Z := Unit) sl (.pageTableCap (specPtr ptr) .normalPtT none)
+          (extRootCapA .stage2 (specPtr vp) (asidDataA true vasid)) y0.bv) := by
+    unfold fl4ArchDecodeInvocation
+    subst hexc
+    obtain ⟨vc, xsl⟩ := y
+    simp only at hy
+    subst hy
+    simp only [List.length_cons, List.length_map, gt_iff_lt, Nat.zero_lt_succ, show 1 < rest.length + 1 + 1 by omega,
+      and_self, ↓reduceIte, List.getElem?_cons_zero, Fl4SpecA64.the, NonDetE.whenE, ne_self_iff_false,
+      ndE_pure_bindA, extRootCapA]
+    rfl
+  rw [e, ← hD]
+  exact hiv
+
 omit F
 
 /-- `VsScopeA.asidAssign`'s pin (from the arm's own spec decode; any free ASID is one outcome). -/
