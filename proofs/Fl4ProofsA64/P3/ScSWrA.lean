@@ -104,20 +104,22 @@ theorem SKeepA.two {σ σ' : State Unit} {N T : ObjRef} {xs ys : SchedContext} {
 
 end Spec
 
-/-- The words `NdOKA` reads: the schedule position and start `[24, 40)` and the table `[192, 224)` of the
-kernel-state block `k` (record edit #8b-B1: moved here from `P3/ScDomainA`). -/
+/-- The words `NdOKA` reads: the node count `NUM_NODES` `[0, 8)` (record edit F1), the schedule position and start
+`[24, 40)` and the table `[192, 224)` of the kernel-state block `k` (record edit #8b-B1: moved here from
+`P3/ScDomainA`). -/
 def DomW (k b : U64) : Prop :=
-  (k.val + 24 ≤ b.val ∧ b.val < k.val + 40) ∨ (k.val + 192 ≤ b.val ∧ b.val < k.val + 224)
+  (k.val ≤ b.val ∧ b.val < k.val + 8) ∨ (k.val + 24 ≤ b.val ∧ b.val < k.val + 40) ∨
+    (k.val + 192 ≤ b.val ∧ b.val < k.val + 224)
 
 /-- **The kernel-state words a scheduler step may write** (Architect 23:50Z, G1; record edit #8b-B1 drops the
-domain-schedule words `DomW`): the global words `[0, 24)` and `[40, 192)` (domain, time, work counter) and the 128
+domain-schedule words `DomW`): the global words `[8, 24)` and `[40, 192)` (domain, time, work counter) and the 128
 per-core node blocks `[223488, 772352)` (ready / release queues, action, reprogram); strictly off the IRQ-node slots
 `[43232, 215264)`, `OS`, VSpace and frames, the ASID table and the domain-schedule words `DomW` (`NdOKA`'s).
 `next_domain` writes the latter and uses the broader `MWrDA` / `MFrDA`. (Record edit B2: the two IPI-pair words of every
 node block, offsets 120 and 128, are no scheduler write: a queue operation on a thread of the current core
 writes none, `P1.LawfulStore.QFootN`; `ipiZero` is framed by it.) -/
 def SKsA (k b : U64) : Prop :=
-  (k.val ≤ b.val ∧ b.val < k.val + 24) ∨ (k.val + 40 ≤ b.val ∧ b.val < k.val + 192) ∨
+  (k.val + 8 ≤ b.val ∧ b.val < k.val + 24) ∨ (k.val + 40 ≤ b.val ∧ b.val < k.val + 192) ∨
     (k.val + 223488 ≤ b.val ∧ b.val < k.val + 772352 ∧ (b.val - k.val - 223488) % 4288 ≠ 120 ∧
       (b.val - k.val - 223488) % 4288 ≠ 128)
 
