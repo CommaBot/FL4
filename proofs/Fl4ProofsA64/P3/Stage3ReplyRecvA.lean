@@ -238,7 +238,7 @@ theorem JSyscallA.replyFirstA
       σ2 := by
     show { σ2 with kheap := Function.update σ2.kheap (specPtr t) (some (.tcb x2)) } = σ2
     rw [← hk2, Function.update_eq_self]
-  have hP1 : EpiP1A st AR ar hPl.ipa n m false := epiP1A hA hPl false
+  have hP1 : ∀ m', EpiP1A st AR ar hPl.ipa n m' false := fun _ => epiP1A hA hPl false
   have fin := fun σX : State Unit =>
     hP1 _ H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ s2 a σ2 J2 hw s2 rfl σX
   rw [hcur2] at fin
