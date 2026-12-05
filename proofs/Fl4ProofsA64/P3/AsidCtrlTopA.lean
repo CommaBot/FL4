@@ -987,6 +987,38 @@ private theorem finMA_insAsidPoolA {mem1 mem2 : U64 → U64} {G : List (List U64
         rw [hkeep y hy0] at ho
         exact hF.zfin x hx0 y hy0 hne hzx ho
 
+/-- (vsx-D) The spec heap after `deleteObjects (specPtr frame) pageBits` with machine state `ms'`. -/
+def poolDelA (σ1 : Fl4SpecA64.State Unit) (ms' : Fl4SpecA64.MachineState) (frame : U64) : Fl4SpecA64.State Unit :=
+  Fl4SpecA64.detype {q | specPtr frame ≤ q ∧ q ≤ specPtr frame + 2 ^ Fl4SpecA64.pageBits - 1}
+    { σ1 with machineState := ms' }
+
+/-- (vsx-D) `retypeRegion` of the empty ASID pool at `specPtr frame`. -/
+def poolRetA (σ3 : Fl4SpecA64.State Unit) (frame : U64) : Fl4SpecA64.State Unit :=
+  { σ3 with kheap := Function.update σ3.kheap (specPtr frame) (some (.archObj (.asidPool fun _ => none))) }
+
+/-- (vsx-D) The ASID-table update of the perform's last step. -/
+def poolTabA (σ5 : Fl4SpecA64.State Unit) (i frame : U64) : Fl4SpecA64.State Unit :=
+  { σ5 with archState := { σ5.archState with
+    armAsidTable := Function.update σ5.archState.armAsidTable (BitVec.ofNat 7 i.val) (some (specPtr frame)) } }
+
+variable (st) in
+/-- **(vsx-D) What `makePool_perform_jA` also exposes**: the FL4 memory footprint of the five steps, the slot caps,
+the table and pool words, and the spec outcome as three explicit updates of `σ1` with slot-only steps between them.
+This is what the `JStage3A` lift (`P3/Stage3PoolA*`) needs besides `JAtZAX`. -/
+structure MakePoolExpoA (H : Heap) (OS : Set U64) (s s5 : S) (σ1 σ' : Fl4SpecA64.State Unit)
+    (parent dest : Fl4SpecA64.CslotPtr) (frame i base : U64) : Prop where
+  w : WritesIn st s s5 (fun b => W7.CapW H.tcbs {b | InOS OS b} ∅ b ∨
+    (frame.val ≤ b.val ∧ b.val < frame.val + 4096) ∨ b = stA (L.curW s) ∨ b = atAF (L.ksb s) i)
+  capP : capA st s5 (cslotAddrA parent) = .Untyped frame 12#u64 4096#u64 false
+  capD : capA st s5 (cslotAddrA dest) = .AsidPool frame base
+  capK : ∀ y ∈ OS, y ≠ cslotAddrA parent → y ≠ cslotAddrA dest → capA st s5 y = capA st s y
+  tab : L.mem s5 (atAF (L.ksb s) i) = frame
+  pool : ∀ lo : U64, lo.val < 512 → L.mem s5 (peAF frame lo) = 0#u64
+  spec : ∃ (ms' : Fl4SpecA64.MachineState) (ko3 : Fl4SpecA64.KernelObject) (σ5 : Fl4SpecA64.State Unit),
+    SpecSlotA (poolDelA σ1 ms' frame) (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) ∧
+    SpecSlotA (poolRetA (setObjA (poolDelA σ1 ms' frame) parent.1 ko3) frame) σ5 ∧
+    σ' = poolTabA σ5 i frame
+
 set_option maxHeartbeats 2000000 in
 /-- The 5-step `MakePool` perform tail refines `setThreadState .restart` +
 `performAsidControlInvocation (.makePool (specPtr frame) dest parent (asidOfA base))`,
@@ -1020,7 +1052,8 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             Z'.Pp = insert frame Z.Pp ∧
             JAtZAX (L := L) AR Z' res.2.1 a σ' m ∧
             TreeA st OS Z'.G.chains Z'.G.par res.2.1 ∧
-            (CarryA Z (L.mem s) σ → CarryA Z' (L.mem res.2.1) σ') ⦄ := by
+            (CarryA Z (L.mem s) σ → CarryA Z' (L.mem res.2.1) σ') ∧
+            MakePoolExpoA st H OS s res.2.1 σ1 σ' parent dest frame i base ⦄ := by
   have hO := E.sys.ent.os
   have hRev := E.sys.sysl.sys.stz.1.2.1
   have hpS := hAp.isSlot E.j.1.place
@@ -2482,7 +2515,35 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             rw [hcap5m y hy] at ho
             exact hfm4.zfin x hx y hy hne hzx ho⟩
       exact ⟨hC.2.kt.of_typesA hty.1 hty.2, hfm5⟩
-  exact (WP.spec_ok _).2 ⟨σ1, hset, σ6, [], hperf, Z', rfl, rfl, hJ6, hTr5, hCarry⟩
+  have hExpo : MakePoolExpoA st H OS s s5 σ1 σ6 parent dest frame i base := by
+    have sA : Aligned (stA (L.curW s)) := by
+      rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)
+    refine ⟨⟨hks5, hcpu5, fun b hb hn => ?_⟩, ?_, ?_, ?_, hAtWr, hpool5, ?_⟩
+    · have hnC : ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := fun h => hn (Or.inl h)
+      have hnF : ¬ (frame.val ≤ b.val ∧ b.val < frame.val + 4096) := fun h => hn (Or.inr (Or.inl h))
+      have hnS : b ≠ stA (L.curW s) := fun h => hn (Or.inr (Or.inr (Or.inl h)))
+      have hnA : b ≠ atAF (L.ksb s) i := fun h => hn (Or.inr (Or.inr (Or.inr h)))
+      have hnotCapIs : ¬ W7.CapW H.tcbs {b | InOS OS_is b} ∅ b := fun hc =>
+        hnC (hc.imp id fun ⟨⟨y, hy, h1, h2⟩, h3⟩ => ⟨⟨y, hy.1, h1, h2⟩, h3⟩)
+      have h54 : L.mem s5 b = L.mem s4 b := L.mem_wr_ne hAtAl hb (fun e => hnA (UScalar.eq_of_val_eq e).symm)
+      have h43 : L.mem s4 b = L.mem s3 b := hw4.2.2 b hb hnotCapIs
+      have h32 : L.mem s3 b = L.mem s2 b := hzr_off b hb hnF
+      have h21 : L.mem s2 b = L.mem s1 b := by
+        have ha0 := hO.al0 hpO
+        have ha8 := hO.al hpO (k := 8#u64) (by simp) (by simp)
+        have hne0 : (cslotAddrA parent).val ≠ b.val := fun e =>
+          hnC (Or.inr ⟨by rw [← UScalar.eq_of_val_eq e]; exact ⟨_, hpO, by omega, by omega⟩, by simp⟩)
+        have hne8 : (wa (cslotAddrA parent) 8#u64).val ≠ b.val := fun e =>
+          hnC (Or.inr ⟨by rw [← UScalar.eq_of_val_eq e]; refine ⟨_, hpO, ?_, ?_⟩ <;> rw [wa_valP, show (8#u64 : U64).val = 8 from rfl] <;> have := hO.fit _ hpO <;> omega, by simp⟩)
+        rw [L.mem_wr_ne ha8 hb hne8, L.mem_wr_ne ha0 hb hne0]
+      have h10 : L.mem s1 b = L.mem s b := L.mem_wr_ne sA hb (fun e => hnS (UScalar.eq_of_val_eq e).symm)
+      rw [h54, h43, h32, h21, h10]
+    · rw [hcap5_eq _ hpO, hkeep4 _ hpO (fun e => hne_pd e.symm), hcp3]
+    · rw [hcap5_eq _ hdO, hsd4]
+    · intro y hy hyp hyd
+      rw [hcap5_eq y hy, hkeep4 y hy hyd, hcap3_all y hy, hko2 y hy hyp, hOS1.capA hy]
+    · exact ⟨ms', ko3, σ5, hSS3, hSS5, rfl⟩
+  exact (WP.spec_ok _).2 ⟨σ1, hset, σ6, [], hperf, Z', rfl, rfl, hJ6, hTr5, hCarry, hExpo⟩
 
 end perform
 
@@ -2761,7 +2822,7 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
                 simp only [lift, bind_ok, eq_of_spec_fd hsh12]
                 have hperf := makePool_perform_jA E RS hT hYAs hTr hnul hcO hAp hAd hcu' hncOk hdn hiLt (hiZ hiLt) hbaseVal
                   (hD _ ptr fi hcu' hncOk)
-                refine WP.spec_mono hperf fun res ⟨σ1, hset, σ', rv, hp, Z', hresEq, _, hJ', hT', hC'⟩ => ?_
+                refine WP.spec_mono hperf fun res ⟨σ1, hset, σ', rv, hp, Z', hresEq, _, hJ', hT', hC', _⟩ => ?_
                 rcases res with ⟨r, s', a'⟩
                 rcases hresEq with ⟨rfl, rfl, rfl⟩
                 have ⟨_, _, hbaseSpec⟩ := asid_high_low_of_shl9A hiLt hbaseVal

@@ -281,7 +281,7 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (fun y hy => hcO y hy.1) (parent := parent) (dest := dest) (frame := frame) (fi := fi) (i := i) (base := base)
     hAp' hAd' hcp hnc hcd hi hfree hbase hD
   refine WP.spec_mono main fun res h => ?_
-  obtain ⟨σ1d, hst, σ', rv, hrun, Z', hres, hPp, hJ, hTree, hC⟩ := h
+  obtain ⟨σ1d, hst, σ', rv, hrun, Z', hres, hPp, hJ, hTree, hC, -⟩ := h
   -- the spec's restart on both records
   have curK : σ.curThread ∉ utDA frame 12 := C.curThread
   obtain ⟨Rp0, Nt0, extra0, sp0, hP0⟩ := RS.pl
