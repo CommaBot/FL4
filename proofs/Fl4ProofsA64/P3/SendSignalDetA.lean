@@ -1,7 +1,8 @@
 /-
 P3 (aarch64, sigwake2): **determinism of `sendSignal`** (at most one outcome at every state), on top of `P3/SpecDetA`:
 `asUser` of a register write, `cancelIpc`, the donate/resume path (`maybeDonateSc`, `schedContextDonate`,
-`schedContextResume`, `postpone`, `tcbReleaseEnqueue`), `updateWaitingNtfn` and `sendSignal`. No hypothesis.
+`schedContextResume`, `postpone`, `tcbReleaseEnqueue`), `updateWaitingNtfn` and `sendSignal`.
+`sendSignal_singletonA`: with no failure, one outcome is the whole outcome set. No named premise.
 -/
 import Fl4ProofsA64.P3.SpecDetA
 
@@ -135,6 +136,13 @@ theorem det_cancelIpc (t : ObjRef) : Det (cancelIpc (Z := Unit) t) := by
 theorem det_sendSignal (n : ObjRef) (b : Badge) : Det (sendSignal (Z := Unit) n b) := by
   unfold sendSignal ifSporadicCurScTestRefillUnblockCheck; det
   all_goals first | exact det_pure _ | exact det_getsThe _ | exact det_threadGet _ _ | exact det_getThreadState _ | exact det_threadSet _ _ | exact det_setThreadState _ _ | exact det_replyUnlinkTcb _ _ | exact det_blockedCancelIpc _ _ _ | exact det_cancelSignal _ _ | exact det_getSchedContext _ | exact det_updateSchedContext _ _ | exact det_getSimpleKo _ _ | exact det_setSimpleKo _ _ _ | exact det_updateSkObjRef _ _ _ _ | exact det_assert _ | exact det_liftM (det_getSchedContext _) | exact det_getNotification _ | exact det_setNotification _ _ | exact det_asUser_setRegister _ _ _ | exact det_maybeDonateSc _ _ | exact det_possibleSwitchTo _ | exact det_getTcbObjRef _ _ | exact det_ifCondRefillUnblockCheck _ _ _ | exact det_updateWaitingNtfn _ _ _ | exact det_selectF_setRegister _ _ _ | exact det_mapM (fun _ => det_getsThe _) _ | exact det_replyRemoveTcb _ _ | exact det_cancelIpc _
+
+/-- `sendSignal` does not fail and has an outcome: that outcome is the whole outcome set. -/
+theorem sendSignal_singletonA {n : ObjRef} {b : Badge} {s s' : State Unit}
+    (hf : ¬ (sendSignal (Z := Unit) n b s).2) (hm : ((), s') ∈ (sendSignal (Z := Unit) n b s).1) :
+    sendSignal (Z := Unit) n b s = ({((), s')}, False) :=
+  Prod.ext (Set.ext fun y => ⟨fun hy => Set.mem_singleton_iff.2 ((det_sendSignal n b).det s y ((), s') hy hm),
+    fun hy => (Set.mem_singleton_iff.1 hy) ▸ hm⟩) (eq_false hf)
 
 end Spec
 

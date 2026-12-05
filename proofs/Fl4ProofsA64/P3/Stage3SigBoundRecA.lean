@@ -14,6 +14,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.Stage3SigWakeRecA
 import Fl4ProofsA64.P3.Stage3SigBoundCancelA
 import Fl4ProofsA64.P3.Stage3TcbResumeSpecA
+import Fl4ProofsA64.P3.SendSignalDetA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -353,7 +354,7 @@ theorem JStage3A.sigBoundRecv_stepA
     (hkt : σ.kheap t = some (.tcb xt)) {e' : ObjRef} {ro : Option ObjRef} {d : ReceiverPayload}
     (hs : xt.tcbState = .blockedOnReceive e' ro d) (badge : U64) :
     notification.send_signal st ar s a p badge ⦃ r => r.2 = a ∧
-      ∃ σ', ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ).1 ∧
+      ∃ σ', sendSignal (Z := Unit) (specPtr p) badge.bv σ = ({((), σ')}, False) ∧
         BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ∧ RunVcpuInv st Z.T r.1 ∧
         (SysL st H Z.Cs OS ia ie r.1 → SymL st H Z.Cs r.1 →
           Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U r.1 →
@@ -394,6 +395,7 @@ theorem JStage3A.sigBoundRecv_stepA
           σ1.kheap q = σ.kheap q) ∧
         σ1.curThread = σ.curThread ∧ σ1.idleThread = σ.idleThread ∧ σ1.curSc = σ.curSc ∧
         sendSignal (Z := Unit) (specPtr p) badge.bv σ = specWake (specPtr u) (specPtr p) badge.bv σ1 ∧
+        ¬ (specWake (specPtr u) (specPtr p) badge.bv σ1).2 ∧
         ((), σ') ∈ (specWake (specPtr u) (specPtr p) badge.bv σ1).1 ∧ NtfnStateRel N Z.T (L.mem r.1) σ' ∧
         IpcSchedRelA st Z m κ r.1 σ' ∧
         FpW st (fun σ s => MWrA (st := st) Z m σ s) (fun b => b = Fl4ProofsA64.P1.stA u ∨ b = badgeRegA u) σ1 s1 r.1 ⦄ := by
@@ -433,14 +435,14 @@ theorem JStage3A.sigBoundRecv_stepA
       (W := fun b => b = Fl4ProofsA64.P1.stA i ∨ b = badgeRegA i) s1 a σ1 J1.ntfn SR1 hiT hp hk1 hq1 badge (Or.inr hrb1)
       (by rw [hin]; rfl) (by rw [hin]; exact fun h => by cases h) hon J.ntfn T.ipcSchedA hdl
       (cancelIpc_recv_nscK hkt hrb hcan) (Or.inl rfl) (Or.inr rfl)) ?_
-    rintro r ⟨har, -, σ', hm, Rn, SR, fp⟩
-    exact ⟨har, s1, σ1, x1, σ', hcan, ⟨Q, R, J1⟩, w1, F1, Qk1, hk1, hin, hoth, hct, hit, hcs, hspec, hm, Rn,
+    rintro r ⟨har, hnf, σ', hm, Rn, SR, fp⟩
+    exact ⟨har, s1, σ1, x1, σ', hcan, ⟨Q, R, J1⟩, w1, F1, Qk1, hk1, hin, hoth, hct, hit, hcs, hspec, hnf, hm, Rn,
       SR, fp⟩
   refine WP.spec_mono (WP.spec_and (WP.spec_and body blk) rvi) ?_
-  rintro r ⟨⟨⟨har, s1, σ1, x1, σ', hcan, ⟨Q1, R1, J1⟩, w1, F1, Qk1, hk1, hin, hoth, hct, hit, hcs, hspec, hmw,
+  rintro r ⟨⟨⟨har, s1, σ1, x1, σ', hcan, ⟨Q1, R1, J1⟩, w1, F1, Qk1, hk1, hin, hoth, hct, hit, hcs, hspec, hnf, hmw,
     Rn, SR', fp⟩, blk'⟩, rv'⟩
   have hm0 : ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ).1 := by rw [hspec]; exact hmw
-  refine ⟨har, σ', hm0, blk', J.tcbs ▸ rv', fun sysl symL userOK j7 => ?_⟩
+  refine ⟨har, σ', Det.sendSignal_singletonA (by rw [hspec]; exact hnf) hm0, blk', J.tcbs ▸ rv', fun sysl symL userOK j7 => ?_⟩
   have hne : specPtr p ≠ specPtr u := fun c => by rw [c, hkt] at hk; cases hk
   have hk1p : σ1.kheap (specPtr p) = some (.notification x) :=
     (hoth _ hne (fun z c => by rw [hk] at c; cases c) (fun y c => by rw [hk] at c; cases c)).trans hk
@@ -733,7 +735,9 @@ theorem JSyscallA.signalBoundRecvA
   have hkt1 : σ1.kheap t = some (.tcb xt) := by
     rw [hσ1]; simp only [stUpdA, setObjA, Function.update_of_ne ne2]; exact hkt
   have body := J1.sigBoundRecv_stepA hA sact noSw hCs h1 hmb hmax htu hsuf1 hp hk1 hidle hb hkt1 hs badge
-  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hm2, blk', rv', K⟩ := exists_of_specA body
+  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', K⟩ := exists_of_specA body
+  have hm2 : ((), σ2) ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1 := by
+    rw [hs2]; exact Set.mem_singleton _
   simp only at ha2 eb
   have ha2' : a = a2 := ha2.symm
   subst ha2'
