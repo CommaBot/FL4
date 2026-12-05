@@ -202,9 +202,7 @@ theorem JStage3A.ubUserA
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hcap, hbits, hle, hlt⟩ := huf q hq
   have hdp := J.userFr y hy ptr size rights x1 x2 x3 x4 hcap
   have hfp := hfo y hy ptr size rights x1 x2 x3 x4 hcap bits hbits
-  have hal : ptr.val % 2 ^ bits.val = 0 := by
-    have h := J.sys.ent.heap.align ptr _ hfp
-    simpa [HKind.bits] using h
+  have hal : ptr.val % 2 ^ bits.val = 0 := hfp.al J.sys.ent.heap
   have hpb : pageBitsForSize (frameSizeOfA size) = bits.val := by
     cases size <;> simp [frameSizeOfA, pageBitsForSize, capability.FrameSize.bits] at hbits ⊢ <;>
       cases hbits <;> decide

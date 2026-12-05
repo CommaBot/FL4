@@ -471,7 +471,8 @@ theorem utClos_bufA {H : Heap} {OS : Set U64} {par : U64 → Option U64} (hH : H
   obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by
     cases size <;> exact ⟨_, rfl⟩
   have hobj := hF' _ hx ptr size rights x1 x2 x3 x4 hc bits hbits
-  obtain ⟨hnR, hqH⟩ := Heap.drop_eq_some.1 hobj
+  obtain ⟨hqH0, hnR⟩ := FrAt.undropT hobj
+  have hqH := hqH0.toObj_exact
   have hfit := hH.fits ptr _ hqH
   simp only [HKind.bits] at hfit
   have h30 : bits.val < 31 := by

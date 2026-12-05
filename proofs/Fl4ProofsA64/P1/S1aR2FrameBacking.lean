@@ -71,7 +71,7 @@ theorem S1aFrameMap.backing {f : vspace.FrameCap} (effect : S1aFrameMap st OS Pt
       cases isDevice : f.is_device
       · have object := ram slot member f.ptr f.size f.rights f.mapped f.is_ept f.asid f.vaddr
           (by simpa only [isDevice] using old) shift size
-        exact Or.inr ⟨f.ptr, shift.val, object, le_rfl, le_rfl⟩
+        exact Or.inr ⟨f.ptr, shift.val, object.toObj_exact, le_rfl, le_rfl⟩
       · exact Or.inl rfl
     · have keep := write.memory _ (Or.inl (h.pathWord prior bound al)) selectedWord
       rw [keep] at valid ⊢

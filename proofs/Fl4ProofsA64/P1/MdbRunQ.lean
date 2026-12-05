@@ -188,7 +188,7 @@ theorem runBuf_of {s x : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL 
   rw [capA_eq, hc] at hcap
   have hcap0 := okinj hcap
   have hH := I.del.heap
-  have hp : H ptr = some (.other bits.val) := B.sys.fr _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits
+  have hp : FrAt H ptr bits := B.sys.fr _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits
   have hFo := (B.fo _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits).1
   have hb64 : 12 ≤ bits.val := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
@@ -196,7 +196,7 @@ theorem runBuf_of {s x : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL 
   obtain ⟨hal', hin⟩ := frame_off_words hH hp hbits hsz h63 hlt hge hi
   show _ ∈ Ub ∧ FrBw H OS _ ∧ FrCw st OS s _
   refine And.intro (I.fu _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits _ hal' hin.1 hin.2)
-    (And.intro (And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_))
+    (And.intro (And.intro (hp.word hH hal' hin) (And.intro (hp.frBw hb64 hin) fun z hz g => ?_))
       ⟨_, hx, ptr, size, rights, x1, x2, x3, x4, bits, hcap0, hbits, hin⟩)
   rcases hFo z hz with g' | g' <;> omega
 

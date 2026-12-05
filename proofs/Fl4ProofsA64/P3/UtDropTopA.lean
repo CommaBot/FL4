@@ -514,10 +514,10 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       vcOS := fun b ⟨v, hv, r⟩ ⟨y, hy, g⟩ => J.vcOS b ⟨v, hv.1, r⟩ ⟨y, hy.1, g⟩
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
-        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights mapped ept asid va hc bits hbits)).1
+        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights mapped ept asid va hc bits hbits).toObj_exact).1
         exact (detype_keptA σ kp).trans (J.userFr y hy.1 p size rights mapped ept asid va hc)
       frTh := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
-        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights x1 x2 x3 x4 hc bits hb)).1
+        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights x1 x2 x3 x4 hc bits hb).toObj_exact).1
         exact dropThA_someA.2 ⟨kp, J.frTh y hy.1 p size rights x1 x2 x3 x4 bits hc hb⟩
       bfSpec := fun bp h => J.bfSpec bp h.1
       vcSym1 := fun t ht h => J.vcSym1 t ht.1 h

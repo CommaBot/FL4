@@ -114,9 +114,9 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.replyBufObjA {R7 : Set U64 → JSlotA S}
         have hfo := cc.fo _ hyOS q sz r mp false asid va hc
         have hH : H q = some (.other (pageBitsForSize (frameSizeOfA sz))) := by
           cases sz
-          · exact hfo 12#u64 rfl
-          · exact hfo 21#u64 rfl
-          · exact hfo 30#u64 rfl
+          · exact (hfo 12#u64 rfl).toObj_exact
+          · exact (hfo 21#u64 rfl).toObj_exact
+          · exact (hfo 30#u64 rfl).toObj_exact
         exact ⟨q, frameSizeOfA sz, hH, J.sys.ent.heap.align q _ hH, erp, hpg⟩
       · unfold ipcBufOfA at hrp; rw [← hab] at hrp; simp [absCapA, absFrameE] at hrp
     · unfold ipcBufOfA at hrp; rw [← hab] at hrp; cases ept <;> simp [absCapA, absFrameE] at hrp

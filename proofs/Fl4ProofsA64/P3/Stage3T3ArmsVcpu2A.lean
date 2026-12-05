@@ -3147,12 +3147,10 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
       rw [sm_vgic_ok, bind_ok, sm_vgic_lr_ok, bind_ok, lift_ok2, bind_ok, lift_ok2, bind_ok] at hdec
       -- Frame window properties from `J7A` (`W.cc`)
       set frame := wa ptr offset
-      have hptrH : H ptr = some (.other bits.val) :=
+      have hptrH : FrAt H ptr bits :=
         W.cc.fo s1 hs1_OS ptr sz rights mp ept asid va hc_s1 bits hbits
-      have hptrFit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
-        have := J3.sys.ent.heap.fits ptr _ hptrH; simpa [HKind.bits] using this
-      have hptrAl : ptr.val % 2 ^ bits.val = 0 := by
-        have := J3.sys.ent.heap.align ptr _ hptrH; simpa [HKind.bits] using this
+      have hptrFit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := hptrH.fits J3.sys.ent.heap
+      have hptrAl : ptr.val % 2 ^ bits.val = 0 := hptrH.al J3.sys.ent.heap
       have hbits12 : 12 ≤ bits.val := by cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
       have hptr_al8 : ptr.val % 8 = 0 := by
         have h8 : 8 ∣ 2 ^ bits.val := ⟨2 ^ (bits.val - 3), by rw [show (8 : Nat) = 2 ^ 3 from rfl, ← Nat.pow_add]; congr 1; omega⟩
@@ -3180,8 +3178,8 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
       have hfr_disj_tcb : ∀ t ∈ Z.T, ∀ k < 128, ∀ K : U64, 256 ≤ K.val → K.val < 3328 →
           wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ ≠ wa t K := fun t ht k hk K _ hK2 e => by
         have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J3.tcbs]; exact ht
-        have hne : ptr ≠ t := fun h => by rw [h, htH] at hptrH; cases hptrH
-        have hd := J3.sys.ent.heap.disj ptr (.other bits.val) t .tcb hptrH htH hne
+        have hd : ptr.val + 2 ^ (HKind.other bits.val).bits ≤ t.val ∨ t.val + 2 ^ HKind.tcb.bits ≤ ptr.val :=
+          (hptrH.disjK J3.sys.ent.heap htH (fun z => by simp)).symm
         have hft := (hU.tcb_al t ht).fits
         have hw1 : (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val = frame.val + 8 * k := by
           rw [wa_valP]
@@ -3291,8 +3289,9 @@ theorem JSyscallA.vcpuWriteStateA {ar : machine.Arch A}
         have hne : stA (L.curW s) ≠ wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ := fun e => by
           rw [stA_eq_wa] at e
           have htH : H (L.curW s) = some .tcb := show L.curW s ∈ H.tcbs by rw [J3.tcbs]; exact J3.sr.curT
-          have hne_pt : ptr ≠ L.curW s := fun h => by rw [h, htH] at hptrH; cases hptrH
-          have hd := J3.sys.ent.heap.disj ptr (.other bits.val) (L.curW s) .tcb hptrH htH hne_pt
+          have hd : ptr.val + 2 ^ (HKind.other bits.val).bits ≤ (L.curW s).val ∨
+              (L.curW s).val + 2 ^ HKind.tcb.bits ≤ ptr.val :=
+            (hptrH.disjK J3.sys.ent.heap htH (fun z => by simp)).symm
           have hft := (hU.tcb_al _ J3.sr.curT).fits
           have hw1 : (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val = frame.val + 8 * k := by
             rw [wa_valP]

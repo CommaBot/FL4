@@ -385,7 +385,7 @@ theorem S1aR2.addPool {x v p sb fi base i : U64} (h : S1aR2 st H O Pt Pp Tb Hr T
       have live := keepCap hy cap (fun e => by cases e) (fun _ _ _ _ e => by cases e) (fun _ _ e => by cases e)
       refine ⟨y, hy, sz, rights, device, address, size, live, ref, ?_⟩
       cases device
-      · have placed := frames y hy _ sz rights _ _ _ _ live _ size
+      · have placed := (frames y hy _ sz rights _ _ _ _ live _ size).toObj_exact
         have exponent : (⟨BitVec.ofNat 64 sh⟩ : U64).val = sh := by
           rcases before.geometry.1 with e | e | e | e <;> rw [e] <;> rfl
         rw [exponent] at placed

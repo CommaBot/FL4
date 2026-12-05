@@ -36,15 +36,11 @@ theorem bufLiveOfFrameA {H : Heap} {OS : Set U64} {s : S} (hH : HeapOK H) (h0 : 
     (hsrc : src ∈ OS) (hc : capA st s src = .Frame ptr size rights false mp ep asid va) (hbits : size.bits = ok bits)
     (hbal : baddr.val % 1024 = 0) (hbn : baddr ≠ 0#u64) :
     ptr.val % 2 ^ bits.val = 0 ∧ BufLiveA st OS s (bufAddrOfA ptr baddr bits) := by
-  have hfp : H ptr = some (.other bits.val) := hfo src hsrc ptr size rights mp ep asid va hc bits hbits
-  have hal : ptr.val % 2 ^ bits.val = 0 := by
-    have h := hH.align ptr _ hfp
-    simpa [HKind.bits] using h
+  have hfp : FrAt H ptr bits := hfo src hsrc ptr size rights mp ep asid va hc bits hbits
+  have hal : ptr.val % 2 ^ bits.val = 0 := hfp.al hH
   obtain ⟨-, h1024, hle, hlt⟩ := bufAddr_rangeA (frame_bitsLtA hbits) hal hbal
   have hp0 : ptr.val ≠ 0 := fun e => by
-    have : ptr = 0#u64 := UScalar.eq_of_val_eq e
-    rw [this, h0] at hfp
-    cases hfp
+    exact hfp.ne_zero h0 (UScalar.eq_of_val_eq e)
   refine ⟨hal, fun e => ?_, h1024, fun k hk => ⟨src, hsrc, ptr, size, rights, mp, ep, asid, va, bits, hc, hbits, ?_, ?_⟩⟩
   · have := congrArg UScalar.val e
     rw [show (0#u64 : U64).val = 0 from rfl] at this
@@ -56,8 +52,8 @@ theorem bufLiveOfFrameA {H : Heap} {OS : Set U64} {s : S} (hH : HeapOK H) (h0 : 
 theorem frameWord_ne_ibA {H : Heap} {OS : Set U64} {s : S} (hH : HeapOK H) (hfo : FrameOK st H OS s) {t b : U64}
     (hta : TcbAddr t) (htH : H t = some .tcb) (lv : FrameWordLive st OS s b) : wa t 3512#u64 ≠ b := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, h1, h2⟩ := lv
-  have hfp : H ptr = some (.other bits.val) := hfo u hu ptr size rights x1 x2 x3 x4 hc bits hb
-  have := frameWord_offA hH hfp htH (fun z => by simp) h1 h2
+  have hfp : FrAt H ptr bits := hfo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  have := hfp.off hH htH (fun z => by simp) h1 h2
   have vM : (wa t 3512#u64).val = t.val + 3512 := by
     show (wa t 3512#u64).val = _
     rw [Notif.tfield_val hta (by decide : (3512#u64 : U64).val < 4096)]; rfl

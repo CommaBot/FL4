@@ -108,7 +108,7 @@ theorem ntfnFinality_of_slotHeapA {s : S} {σ : State Unit} {th : TypedHeapA} {H
     cases dev
     · obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by
         cases size <;> exact ⟨_, rfl⟩
-      have hFrameType := frames y hy p size rights mapped ept asid va hcap bits hbits
+      have hFrameType := (frames y hy p size rights mapped ept asid va hcap bits hbits).toObj_exact
       rw [ntfn] at hFrameType
       cases hFrameType
     · obtain ⟨⟨bits, htype⟩, _⟩ := deviceFrames y hy p size rights mapped ept asid va hcap .ntfn ntfn

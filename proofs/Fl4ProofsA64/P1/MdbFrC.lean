@@ -135,6 +135,18 @@ theorem frame_range {ptr r x3 x4 bits : U64} {size : capability.FrameSize} {x1 x
   · rw [Nat.mod_eq_of_lt hw]; omega
   · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at hr; omega
 
+/-- **TRANSITIONAL (E0.1; E0.2 restates it over ranges with the laminarity fact).** A frame range survives the drop of
+a region its object is off. -/
+theorem FrAt.dropT {H : Heap} {ptr bits : U64} {R : U64 → Prop} (h : FrAt H ptr bits)
+    (hn : ¬ R ptr) : FrAt (H.drop R) ptr bits :=
+  FrAt.def.2 (Heap.drop_eq_some.2 ⟨hn, FrAt.def.1 h⟩)
+
+/-- **TRANSITIONAL (E0.1)**: the converse of `dropT`. -/
+theorem FrAt.undropT {H : Heap} {ptr bits : U64} {R : U64 → Prop} (h : FrAt (H.drop R) ptr bits) :
+    FrAt H ptr bits ∧ ¬ R ptr := by
+  obtain ⟨hn, hp⟩ := Heap.drop_eq_some.1 (FrAt.def.1 h)
+  exact ⟨FrAt.def.2 hp, hn⟩
+
 /-- **`FrameOK` over the dropped heap after the reset** (module docstring): the kept slots other than `u` keep their
 caps, `u` holds an `Untyped`, `u` has no MDB children. -/
 theorem FrameOK.reset {s s' : S} (hF : FrameOK st H OS s) {par : U64 → Option U64} (hU : UtInvA st OS par s)
@@ -147,9 +159,9 @@ theorem FrameOK.reset {s s' : S} (hF : FrameOK st H OS s) {par : U64 → Option 
   · rw [e, hcu'] at hc; cases hc
   rw [hk y hy e] at hc
   have hq := hF y (hs hy) ptr size rights x1 x2 x3 x4 hc bits hbits
-  refine Heap.drop_eq_some.2 ⟨fun hD => ?_, hq⟩
+  refine FrAt.dropT hq fun hD => ?_
   unfold RegionD MeetsR at hD
-  rw [hq] at hD
+  rw [FrAt.toObj_exact hq] at hD
   simp only [Option.elim, show (HKind.other bits.val).bits = bits.val from rfl] at hD
   have hp : physA (capA st s y) = true := by
     have h := physA_eq (.Frame ptr size rights false x1 x2 x3 x4)

@@ -2418,7 +2418,7 @@ theorem JSyscallA.vcpuRunA {ar : machine.Arch A}
               set frame := wa ptr offset
               have hptrH : H ptr = some (.other (frameBitsA sz)) := by
                 rw [← hbits_val]
-                exact W.cc.fo (sbWordA ct) hsb_os ptr sz rights mapped ept asid va (by rwa [hdev] at hcap_buf) bits hbits_ok
+                exact (W.cc.fo (sbWordA ct) hsb_os ptr sz rights mapped ept asid va (by rwa [hdev] at hcap_buf) bits hbits_ok).toObj_exact
               have hptrAl : ptr.val % 2 ^ frameBitsA sz = 0 := J3.sys.ent.heap.align ptr _ hptrH
               have hptrFit : ptr.val + 2 ^ frameBitsA sz ≤ 2 ^ 64 := J3.sys.ent.heap.fits ptr _ hptrH
               have hfr_val : frame.val = ptr.val + offset.val := by

@@ -300,7 +300,7 @@ include P
 theorem w1_frameOK : FrameOK bst H1 OS1 S1 := by
   intro y hy ptr size rights x1 x2 x3 x4 hc bits hb
   obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
-  rw [small_bits hb]; exact frPg_obj hF
+  exact FrAt.ofObj (by rw [small_bits hb]; exact frPg_obj hF)
 
 /-- **`UserOffFr` at `w1`**: the frame words are off the RAM untyped. -/
 theorem w1_userOffFr : UserOffFr bst OS1 S1 := by

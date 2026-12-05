@@ -55,6 +55,13 @@ theorem HeapOK.off12 (hH : HeapOK H) {p q : U64} {k : HKind} (hp : H p = some (.
   have g := hH.disj q k p _ hq hp hne
   rwa [show (HKind.other 12).bits = 12 from rfl, show (2 : Nat) ^ 12 = 4096 by norm_num] at g
 
+/-- A frame range is disjoint from a distinct 4 KiB `.other` object `p` (E0.1 accessor; E0.2 proves it for containment). -/
+theorem FrAt.off12 {ptr bits p : U64} (hH : HeapOK H) (h : FrAt H ptr bits) (hp : H p = some (.other 12))
+    (e : ptr ≠ p) : ptr.val + 2 ^ bits.val ≤ p.val ∨ p.val + 4096 ≤ ptr.val := by
+  have g := HeapOK.off12 hH hp (FrAt.toObj_exact h) e
+  rw [show (HKind.other bits.val).bits = bits.val from rfl] at g
+  exact g
+
 /-- An aligned word of an `other` object is an `Ω` word and not an `Sg` word. -/
 theorem HeapOK.otherW (hH : HeapOK H) {p b : U64} {z : Nat} (hp : H p = some (.other z)) (hal : Aligned b)
     (h1 : p.val ≤ b.val) (h2 : b.val < p.val + 2 ^ z) : b ∈ H.omega ∧ b ∉ H.frame := by
@@ -79,7 +86,8 @@ theorem UbFr.inOther (hF : FrameOK st H OS s) (hU : UbFr st OS Ub s) :
     ∀ b ∈ Ub, ∃ q z, H q = some (.other z) ∧ q.val ≤ b.val ∧ b.val < q.val + 2 ^ z := by
   intro b hb
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := hU b hb
-  exact ⟨ptr, bits.val, hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits, h1, h2⟩
+  obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := (hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits).obj
+  exact ⟨q, z, hq, by omega, by omega⟩
 
 /-- **`Ub` is off a 4 KiB `other` object no frame cap names** (a pool or a page table). -/
 theorem UbFr.offObj (hH : HeapOK H) (hF : FrameOK st H OS s) (hU : UbFr st OS Ub s) {p : U64}
@@ -90,8 +98,7 @@ theorem UbFr.offObj (hH : HeapOK H) (hF : FrameOK st H OS s) (hU : UbFr st OS Ub
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := hU b hb
   have hq := hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits
   have e : ptr ≠ p := by rintro rfl; exact hne y hy size rights x1 x2 x3 x4 hc
-  have g := HeapOK.off12 hH hp hq e
-  rw [show (HKind.other bits.val).bits = bits.val from rfl] at g
+  have g := hq.off12 hH hp e
   rcases g with g | g <;> omega
 
 /-- **Boot (`Ub`): `NtOffU`**, derived: a frame is an `other` object, disjoint from every notification. -/

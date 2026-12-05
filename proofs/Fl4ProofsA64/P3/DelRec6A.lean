@@ -105,9 +105,10 @@ theorem JStage3TA.frwA {R7 : Set U64 → JSlotA S}
       ((L.ksb s).val + 223488 ≤ b.val ∨ b.val < (L.ksb s).val) := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := lv
   obtain ⟨-, -, -, -, -, ⟨-, frOK⟩, -⟩ := J.j7
-  have hH : H ptr = some (.other bits.val) := frOK u hu ptr size rights x1 x2 x3 x4 hc bits hbits
+  have hH : FrAt H ptr bits := frOK u hu ptr size rights x1 x2 x3 x4 hc bits hbits
   obtain ⟨hos, -, hreg⟩ := fo u hu ptr size rights x1 x2 x3 x4 hc bits hbits
-  refine ⟨ptr, bits.val, hH, ⟨h1, by simpa [HKind.bits] using h2⟩, ?_, ?_⟩
+  obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hH.obj
+  refine ⟨q, z, hq, ⟨by omega, by simp only [HKind.bits]; omega⟩, ?_, ?_⟩
   · rintro ⟨y, hy, y1, y2⟩
     rcases hos y hy with e | e <;> omega
   · rcases hreg with e | e <;> omega

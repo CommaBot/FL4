@@ -231,12 +231,12 @@ theorem BufCover.pinA {Bf : Set (U64 × Fl4SpecA64.Word)} (hH : HeapOK H) (hF : 
     · exact e.symm.trans hc
     · rw [e] at hc; cases hc
   obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
-  have hp : H ptr = some (.other bits.val) := hF _ (hO t ht) ptr size rights x1 x2 x3 x4 hcs bits hbits
-  have fit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
-    have := hH.fits ptr _ hp; simpa only [HKind.bits] using this
+  have hpF : FrAt H ptr bits := hF _ (hO t ht) ptr size rights x1 x2 x3 x4 hcs bits hbits
+  have hp : H ptr = some (.other bits.val) := hpF.toObj_exact
+  have fit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := hpF.fits hH
   obtain ⟨w1, w2⟩ := hin bits hbits fit
   obtain ⟨t', -, hO', ptr', size', rights', y1, y2, y3, y4, bits', hc', hbits', hw'⟩ := pin _ hm
-  have hp' : H ptr' = some (.other bits'.val) := hF _ hO' ptr' size' rights' y1 y2 y3 y4 hc' bits' hbits'
+  have hp' : H ptr' = some (.other bits'.val) := (hF _ hO' ptr' size' rights' y1 y2 y3 y4 hc' bits' hbits').toObj_exact
   have e0 : bufW w 0#u64 = w := by
     apply UScalar.eq_of_val_eq
     unfold bufW

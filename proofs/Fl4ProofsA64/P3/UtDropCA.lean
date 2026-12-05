@@ -143,8 +143,7 @@ theorem utBuf_addrA {H : Heap} {s : S} (hH : HeapOK H) {t w : U64} {rcv : Bool}
   obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by
     cases size <;> exact ⟨_, rfl⟩
   have hqH := hobj bits hbits
-  have hfit := hH.fits ptr _ hqH
-  simp only [HKind.bits] at hfit
+  have hfit := hqH.fits hH
   have h30 : bits.val < 31 ∧ 10 ≤ bits.val := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
   have addr : ∀ r : Result U64, (do
@@ -202,7 +201,10 @@ theorem utBuf_addrA {H : Heap} {s : S} (hH : HeapOK H) {t w : U64} {rcv : Bool}
       · split at hl
         · exact addr _ rfl hl
         · exact absurd (okinj hl).symm hw
-  exact ⟨ptr, bits.val, hqH, hin.1, hin.2, hfit⟩
+  obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hqH.obj
+  have hfq := hH.fits q _ hq
+  simp only [HKind.bits] at hfq
+  exact ⟨q, z, hq, by omega, by omega, hfq⟩
 
 /-! ## The derivation -/
 

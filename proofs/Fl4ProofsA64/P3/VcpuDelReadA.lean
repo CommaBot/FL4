@@ -731,10 +731,9 @@ theorem vcpu_read_state_to_frame_coreA
   dsimp only
   set frame := wa ptr offset
   obtain ⟨Pt, Ub, vr, arm, -, fo, -, frub, ubal, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  have hpH : H ptr = some (.other bits.val) := fo y hy ptr sz capability.VM_READ_WRITE mp ept asid va hcap bits hbits
-  have hptrFit := J.ent.heap.fits ptr (.other bits.val) hpH
-  have hptrAl := J.ent.heap.align ptr (.other bits.val) hpH
-  simp only [HKind.bits] at hptrFit hptrAl
+  have hpH : FrAt H ptr bits := fo y hy ptr sz capability.VM_READ_WRITE mp ept asid va hcap bits hbits
+  have hptrFit := hpH.fits J.ent.heap
+  have hptrAl := hpH.al J.ent.heap
   have hbits12 : 12 ≤ bits.val := by
     cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
   have hpow8 : 8 ∣ 2 ^ bits.val := by
@@ -882,8 +881,7 @@ theorem vcpu_read_state_to_frame_coreA
     have htH : H (L.mem s vc) = some .tcb := show L.mem s vc ∈ H.tcbs by rw [J.tcbs]; exact htT
     have htFit := J.ent.heap.fits _ .tcb htH; change (L.mem s vc).val + 4096 ≤ 2 ^ 64 at htFit
     have htAl := J.ent.heap.align _ .tcb htH; change (L.mem s vc).val % 4096 = 0 at htAl
-    have hne_tp : L.mem s vc ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
-    have hdisj := J.ent.heap.disj _ .tcb ptr (.other bits.val) htH hpH hne_tp
+    have hdisj := hpH.disjK J.ent.heap htH (fun z => by simp)
     change (L.mem s vc).val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ (L.mem s vc).val at hdisj
     refine ⟨xt, hkt, fun i hi => ?_⟩
     have h256 : layout.tcb.REGS.val = 256 := by unfold layout.tcb.REGS; rfl
@@ -946,7 +944,8 @@ theorem vcpu_read_state_to_frame_coreA
       by_cases hin : ∃ k < 128, frame.val + 8 * k ≤ (fl4Ptr p).val ∧
           (fl4Ptr p).val < frame.val + 8 * k + 8
       · obtain ⟨k, hk, h1, h2⟩ := hin
-        exact ⟨ptr, bits.val, hpH, by omega, by omega⟩
+        obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hpH.obj
+        exact ⟨q, z, hq, by omega, by omega⟩
       · exact absurd (I'.umOff p (fun k hk h => hin ⟨k, hk, h⟩)) hp
     have osk := osKeep_of_vcpuWrCoreA J R6.vcOS R6.frOff hw
     have capE : ∀ u ∈ OS, capA st s' u = capA st s u := fun u hu => by
@@ -964,8 +963,7 @@ theorem vcpu_read_state_to_frame_coreA
       have huH : H u = some .tcb := show u ∈ H.tcbs by rw [J.tcbs]; exact hu
       have huf' := J.ent.heap.fits u .tcb huH; change u.val + 4096 ≤ 2 ^ 64 at huf'
       have hua' := J.ent.heap.align u .tcb huH; change u.val % 4096 = 0 at hua'
-      have hne_up : u ≠ ptr := fun e => by rw [e, hpH] at huH; cases huH
-      have hd := J.ent.heap.disj u .tcb ptr (.other bits.val) huH hpH hne_up
+      have hd := hpH.disjK J.ent.heap huH (fun z => by simp)
       change u.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ u.val at hd
       have ev : (wa u o).val = u.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
       exact I'.wr.mem_eq (by show _ % 8 = 0; rw [ev]; omega) fun ⟨k, hk, heq⟩ => by
@@ -1021,8 +1019,7 @@ theorem vcpu_read_state_to_frame_coreA
       obtain ⟨x, hku, hrel⟩ := J.ep.tcb u hu
       have huH : H u = some .tcb := show u ∈ H.tcbs by rw [J.tcbs]; exact hu
       have huf' := J.ent.heap.fits u .tcb huH; change u.val + 4096 ≤ 2 ^ 64 at huf'
-      have hne_up : u ≠ ptr := fun e => by rw [e, hpH] at huH; cases huH
-      have hd := J.ent.heap.disj u .tcb ptr (.other bits.val) huH hpH hne_up
+      have hd := hpH.disjK J.ent.heap huH (fun z => by simp)
       change u.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ u.val at hd
       refine ⟨x, by rw [I'.kheap]; exact hku, hrel.frame (J.sq.tcbs u huH) fun a h8 ha => ?_⟩
       have hlo := ha.1; have hhi := ha.2; unfold TOffN at hhi

@@ -140,9 +140,9 @@ theorem JSyscallA.frPlA {u fp rt asid va : U64} {sz : capability.FrameSize} {dev
   have hv := psA_valA sz
   cases dev with
   | false =>
-    have hf : H fp = some (.other b.val) := W.cc.fo u hu fp sz rt mp ept asid va hcap b hb
-    have hal : fp.val % 2 ^ b.val = 0 := J.sys.ent.heap.align fp _ hf
-    obtain ⟨w1, w2⟩ := J.heapWin fp _ hf
+    have hf : FrAt H fp b := W.cc.fo u hu fp sz rt mp ept asid va hcap b hb
+    have hal : fp.val % 2 ^ b.val = 0 := hf.al J.sys.ent.heap
+    obtain ⟨w1, w2⟩ := hf.win J.heapWin
     have w2' : fp.val + 2 ^ b.val ≤ layout.PPTR_BASE.val + 2 ^ 44 := w2
     have e := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
     refine ⟨?_, ?_, hmz⟩

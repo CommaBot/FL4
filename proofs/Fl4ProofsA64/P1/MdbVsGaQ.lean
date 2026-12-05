@@ -9,18 +9,9 @@ P1 (aarch64, gen 157): **Page GetAddress to `ArmQIAt ∧ TabKeepOrZero`** (Archi
   from the decode's state (MdbVcRdL's `vcpu.reply1.dfK`), closed by MdbVcArmQ's `ArmQIAt.ofDFBv`.
 * Top **`syscall.decode_invocation.getAddr_armQIAt`** (a `Frame` cap at `ARMPageGetAddress`: `decode_frame`'s label
   chain, the restart, `layout::paddr`, the reply).
-* **Finding (DeriveSubframe, ruling item 2 expected 0 new premises):** `derive_subframe` (vspace.rs:1012–1041, 1071–1087)
-  inserts non-device `Frame (ptr + offset + (i << 12)) Small …` caps under a non-device `Large` RAM frame cap `Frame ptr
-  Large …` that stays in the invoked slot. MdbNHO's `FrameOK` (in `SysL.sys.fr`) asks every non-device frame cap of
-  `OS` to name a heap object **of its own size at its base** (`FrObj H ptr size`), so with `offset = 0` the source and
-  the first subframe ask `H ptr = other 21` and `H ptr = other 12` at once. **`FrameOK.sub_false`**,
-  **`SysL.sub_false`**, **`ArmQIAt.sub_false`**, **`ArmQI.sub_false`** mechanise this: no heap `H'` and slot set
-  containing both slots satisfies `SysL`, so `ArmQIAt` (and `ArmQI`) is false after a successful DeriveSubframe at
-  offset 0 into a CNode slot of `OS`. Not added to `DecArmQH`.
-* (gen 158, Architect 14:29Z, ruling item 2, option (b)) **DeriveSubframe (an FL4 extension) is excluded from
-  `DecArmQH` / `armQHAt`**: the exact-size `FrObj` of `FrameOK` cannot hold for a subframe beside its source (the four
-  lemmas below). The follow-up — generalising `FrObj` to containment inside an `.other b` heap object at a
-  size-aligned offset — is scheduled after the VSpace closure; it is not started.
+* **DeriveSubframe finding (history):** with the exact-size `FrObj`, a subframe cap beside its source made `ArmQIAt` false
+  (four `sub_false` lemmas, removed in Stage 5 E0.1: they were unused). `FrameOK` now reads a frame range through the
+  `FrAt` accessors, so E0.2 can swap in containment in an `.other b` object and DeriveSubframe joins `DecArmQH`.
 
 (A64-S1A gen 40, Architect ruling for gen 40, R3) `restart_reply_armQ` and `getAddr_armQIAt` also post `ArmVsK` (last
 conjunct; MdbVcArmQ's `ofDFBv`).
@@ -147,50 +138,6 @@ theorem syscall.decode_invocation.getAddr_armQIAt {s : S}
       ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
   WP.spec_mono (syscall.decode_invocation.getAddr_armSAt I D P B Y hks a hl len blk call don fp' buf)
     fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
-
-/-! ## DeriveSubframe: the finding -/
-
-/-- **`FrameOK` holds no non-device `Large` frame cap beside a non-device `Small` one at the same base**
-(module docstring). DeriveSubframe (FL4 extension) is excluded from `DecArmQH` / `armQHAt` because the exact-size `FrObj` cannot hold for
-subframes (gen 158, ruling item 2 (b)); the follow-up (`FrObj` as containment in an `.other b` object) is scheduled
-after the VSpace closure. -/
-theorem FrameOK.sub_false {OS' : Set U64} {H' : Heap} {s : S} (h : FrameOK st H' OS' s) {y1 y2 p r1 r2 x1 x2 : U64}
-    {m1 e1 m2 e2 : Bool} {v1 v2 : U64} (hy1 : y1 ∈ OS') (hy2 : y2 ∈ OS')
-    (c1 : capA st s y1 = .Frame p .Large r1 false m1 e1 x1 v1)
-    (c2 : capA st s y2 = .Frame p .Small r2 false m2 e2 x2 v2) : False := by
-  have k1 := h y1 hy1 _ _ _ _ _ _ _ c1 21#u64 (by simp [capability.FrameSize.bits])
-  have k2 := h y2 hy2 _ _ _ _ _ _ _ c2 12#u64 (by simp [capability.FrameSize.bits])
-  rw [k1] at k2
-  simp at k2
-
-/-- `SysL` at any heap and slot set excludes the pair (`SysL.sys.fr`). DeriveSubframe (FL4 extension) is excluded from `DecArmQH` / `armQHAt` because the exact-size `FrObj` cannot hold for
-subframes (gen 158, ruling item 2 (b)); the follow-up (`FrObj` as containment in an `.other b` object) is scheduled
-after the VSpace closure. -/
-theorem SysL.sub_false {OS' : Set U64} {H' : Heap} {s : S} (B : SysL st H' Cs OS' ia ie s)
-    {y1 y2 p r1 r2 x1 x2 : U64} {m1 e1 m2 e2 : Bool} {v1 v2 : U64} (hy1 : y1 ∈ OS') (hy2 : y2 ∈ OS')
-    (c1 : capA st s y1 = .Frame p .Large r1 false m1 e1 x1 v1)
-    (c2 : capA st s y2 = .Frame p .Small r2 false m2 e2 x2 v2) : False :=
-  B.sys.fr.sub_false hy1 hy2 c1 c2
-
-/-- **`ArmQIAt` is false at a state holding the pair in two `OS` slots** (module docstring). DeriveSubframe (FL4 extension) is excluded from `DecArmQH` / `armQHAt` because the exact-size `FrObj` cannot hold for
-subframes (gen 158, ruling item 2 (b)); the follow-up (`FrObj` as containment in an `.other b` object) is scheduled
-after the VSpace closure. -/
-theorem ArmQIAt.sub_false {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s)
-    {y1 y2 p r1 r2 x1 x2 : U64} {m1 e1 m2 e2 : Bool} {v1 v2 : U64} (hy1 : y1 ∈ OS) (hy2 : y2 ∈ OS)
-    (c1 : capA st s y1 = .Frame p .Large r1 false m1 e1 x1 v1)
-    (c2 : capA st s y2 = .Frame p .Small r2 false m2 e2 x2 v2) : False :=
-  h.1.sub_false hy1 hy2 c1 c2
-
-/-- **`ArmQI` is false at a state holding the pair in two slots of its end slot set** (`∀ H' OS'`). DeriveSubframe (FL4 extension) is excluded from `DecArmQH` / `armQHAt` because the exact-size `FrObj` cannot hold for
-subframes (gen 158, ruling item 2 (b)); the follow-up (`FrObj` as containment in an `.other b` object) is scheduled
-after the VSpace closure. -/
-theorem ArmQI.sub_false {s0 s : S}
-    {y1 y2 p r1 r2 x1 x2 : U64} {m1 e1 m2 e2 : Bool} {v1 v2 : U64}
-    (c1 : capA st s y1 = .Frame p .Large r1 false m1 e1 x1 v1)
-    (c2 : capA st s y2 = .Frame p .Small r2 false m2 e2 x2 v2) :
-    ¬ ∃ (H' : Heap) (OS' : Set U64), y1 ∈ OS' ∧ y2 ∈ OS' ∧ ArmQIEnd st H Cs OS Vc ia ie s0 H' OS' s := by
-  rintro ⟨H', OS', hy1, hy2, h⟩
-  exact h.1.sub_false hy1 hy2 c1 c2
 
 end ST
 end R

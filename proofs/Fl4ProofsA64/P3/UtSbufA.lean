@@ -156,7 +156,8 @@ theorem utSbufG_keptA {dev : Bool}
   obtain ⟨bits', hbits⟩ : ∃ bits', size.bits = ok bits' := by
     cases size <;> exact ⟨_, rfl⟩
   have hobj := hF' _ hsbK ptr size rights x1 false x3 x4 hc bits' hbits
-  obtain ⟨hnR, hqH⟩ := Heap.drop_eq_some.1 hobj
+  obtain ⟨hqH0, hnR⟩ := FrAt.undropT hobj
+  have hqH := hqH0.toObj_exact
   have kp : specPtr ptr ∉ utDA p sb.val := fun h => hnR ((hbr ptr _ hqH).1 h)
   have hfit := hH.fits ptr _ hqH
   simp only [HKind.bits] at hfit

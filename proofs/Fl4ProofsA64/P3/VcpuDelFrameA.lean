@@ -640,7 +640,8 @@ private theorem vcpuWr_inHeapA
       · exact Or.inr (Or.inr rfl)
     have ev : (wa t K).val = t.val + K.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     exact Or.inr (Or.inl ⟨t, ht, htH, K, hKv, ev⟩)
-  · exact Or.inr (Or.inr ⟨ptr, bits.val, fo y hy ptr sz r mp ept asid va hc bits hbits, h1, h2⟩)
+  · obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := (fo y hy ptr sz r mp ept asid va hc bits hbits).obj
+    exact Or.inr (Or.inr ⟨q, z, hq, by omega, by omega⟩)
 
 omit [J7PpA st J7] in
 /-- No `OS` slot word lies in `VcpuWrNoStA` (core). -/
@@ -939,7 +940,7 @@ theorem vcpuSnap_off_vcpuWrCoreA
     have hne : v ≠ t := fun h => by rw [h, htH] at hH; cases hH
     have hd := J.ent.heap.disj v (.other 12) t .tcb hH htH hne
     change v.val + 4096 ≤ t.val ∨ t.val + 4096 ≤ v.val at hd; have := congrArg UScalar.val e; omega
-  · have hptrH := fo u hu ptr sz r mp ept asid va hc bits hbits
+  · have hptrH := (fo u hu ptr sz r mp ept asid va hc bits hbits).toObj_exact
     by_cases he : v = ptr
     · subst he
       have hbits12 : bits.val = 12 := HKind.other.inj (Option.some.inj (hH.symm.trans hptrH)).symm
@@ -2107,13 +2108,13 @@ theorem _root_.Fl4ProofsA64.P3.JStage3TA.liveOffKerA (J : JStage3TA st AR Z H OS
     ∃ p k, H p = some k ∧ p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, lo, hi⟩ := lv
   obtain ⟨_, Ub, -, -, -, fo, -, frub, -, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  have hpH : H ptr = some (.other bits.val) := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  have hpH : FrAt H ptr bits := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  obtain ⟨q, k, hq, hbk, hq1, hq2⟩ := hpH.obj
   refine ⟨fun h => vcub b h (frub u hu ptr size rights x1 x2 x3 x4 hc bits hb b al lo hi),
-    fun t ht o ho e => ?_, ptr, .other bits.val, hpH, lo, hi⟩
+    fun t ht o ho e => ?_, q, .other k, hq, by omega, by show b.val < q.val + 2 ^ k; omega⟩
   have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
   have hft := J.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
-  have hne : t ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
-  have hd := J.ent.heap.disj t .tcb ptr (.other bits.val) htH hpH hne
+  have hd := hpH.disjK J.ent.heap htH (fun z => by simp)
   change t.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ t.val at hd
   have ev : (core.num.U64.wrapping_add t o).val = t.val + o.val := by
     rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
@@ -2134,13 +2135,13 @@ theorem JStage3VcpuCoreA.liveOffKerCoreA (J : JStage3VcpuCoreA st AR Z H OS U Ac
     ∃ p k, H p = some k ∧ p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, lo, hi⟩ := lv
   obtain ⟨_, Ub, -, -, -, fo, -, frub, -, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  have hpH : H ptr = some (.other bits.val) := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  have hpH : FrAt H ptr bits := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  obtain ⟨q, k, hq, hbk, hq1, hq2⟩ := hpH.obj
   refine ⟨fun h => vcub b h (frub u hu ptr size rights x1 x2 x3 x4 hc bits hb b al lo hi),
-    fun t ht o ho e => ?_, ptr, .other bits.val, hpH, lo, hi⟩
+    fun t ht o ho e => ?_, q, .other k, hq, by omega, by show b.val < q.val + 2 ^ k; omega⟩
   have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
   have hft := J.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
-  have hne : t ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
-  have hd := J.ent.heap.disj t .tcb ptr (.other bits.val) htH hpH hne
+  have hd := hpH.disjK J.ent.heap htH (fun z => by simp)
   change t.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ t.val at hd
   have ev : (core.num.U64.wrapping_add t o).val = t.val + o.val := by
     rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)

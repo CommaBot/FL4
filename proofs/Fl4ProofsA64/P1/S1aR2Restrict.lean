@@ -234,7 +234,7 @@ theorem S1aR2.restrict (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
       have live := E.keep hx cap (fun e => by cases e)
       refine ⟨x, live, sz, rights, device, address, size, cap, ref, ?_⟩
       cases device
-      · have placed := frames x live _ sz rights _ _ _ _ cap _ size
+      · have placed := (frames x live _ sz rights _ _ _ _ cap _ size).toObj_exact
         have exponent : (⟨BitVec.ofNat 64 sh⟩ : U64).val = sh := by
           rcases path.geometry.1 with e | e | e | e <;> rw [e] <;> rfl
         rw [exponent] at placed

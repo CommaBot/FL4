@@ -279,12 +279,12 @@ private theorem vcpuWrNoSt_to_vwA
     · exact Or.inr (Or.inr (Or.inl ⟨t, htH, Or.inl ⟨K, hlo, hhi, hK, rfl⟩⟩))
     · exact Or.inr (Or.inr (Or.inl ⟨t, htH, Or.inr (Or.inl rfl)⟩))
     · exact Or.inr (Or.inr (Or.inl ⟨t, htH, Or.inr (Or.inr (Or.inl rfl))⟩))
-  · have hp : H ptr = some (.other bits.val) := W.cc.fo y hy ptr sz r mp ept asid va hc bits hbits
+  · have hp : FrAt H ptr bits := W.cc.fo y hy ptr sz r mp ept asid va hc bits hbits
     have hFo := (J.sys.sysl.fo y hy ptr sz r mp ept asid va hc bits hbits).1
     have hb12 : 12 ≤ bits.val := by
       cases sz <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
     exact Or.inl ⟨W.fu y hy ptr sz r mp ept asid va hc bits hbits b hal h1 h2,
-      ⟨frame_word J.sys.ent.heap hp hal ⟨h1, h2⟩, ⟨ptr, bits.val, hp, hb12, h1, h2⟩, fun z hz g => by
+      ⟨hp.word J.sys.ent.heap hal ⟨h1, h2⟩, hp.frBw hb12 ⟨h1, h2⟩, fun z hz g => by
         rcases hFo z hz with g' | g' <;> omega⟩,
       ⟨y, hy, ptr, sz, r, mp, ept, asid, va, bits, hc, hbits, h1, h2⟩⟩
 
@@ -2981,7 +2981,7 @@ private theorem vcpu_complete_run_pre_sts_coreA
                     unfold specPtr
                     obtain ⟨_, _, -, -, -, fo, -, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
                     have hpH := fo _ hos_buf ptr size _ mp false asid va hcap_rw _ hbits_ok
-                    have hpFit := J.ent.heap.fits ptr _ hpH; simp only [HKind.bits, hbits_val] at hpFit
+                    have hpFit := hpH.fits J.ent.heap; simp only [hbits_val] at hpFit
                     have hwa_bv : (wa ptr offset).bv = ptr.bv + offset.bv := by
                       apply BitVec.eq_of_toNat_eq
                       change (wa ptr offset).val = (ptr.bv + offset.bv).toNat

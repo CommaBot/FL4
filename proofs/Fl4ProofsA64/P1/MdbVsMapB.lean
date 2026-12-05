@@ -196,11 +196,10 @@ theorem frame_al4k {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {x : U6
     {sz : capability.FrameSize} {m e : Bool} (hc : capA st s x = .Frame p sz r false m e a v) :
     p.val % 4096 = 0 := by
   obtain ⟨bits, hb⟩ : ∃ bits : U64, sz.bits = ok bits := by cases sz <;> exact ⟨_, rfl⟩
-  have hp : H p = some (.other bits.val) := B.sys.fr _ hx p sz r m e a v hc bits hb
+  have hp : FrAt H p bits := B.sys.fr _ hx p sz r m e a v hc bits hb
   have h12 : 12 ≤ bits.val := by
     cases sz <;> simp only [capability.FrameSize.bits] at hb <;> rw [← okinj hb] <;> simp
-  have hal := hH.align p _ hp
-  simp only [HKind.bits] at hal
+  have hal := hp.al hH
   have hP : 2 ^ bits.val = 4096 * 2 ^ (bits.val - 12) := by
     rw [show (4096 : Nat) = 2 ^ 12 from rfl, ← Nat.pow_add]; congr 1; omega
   rw [hP] at hal
