@@ -293,7 +293,7 @@ theorem CapsFromA.of_insA {s s' : S} {src dest : U64} (hs : src ∈ OS) (hd : de
       · have e' : capA st s' u = capA st s u := by first | exact e | exact e.symm
         rw [e'] at fu
         exact ⟨u, hu, fu, by rw [e'], by rw [e'], (hr u hu e2).symm⟩
-      · rw [h1] at fu; simp [isFrA] at fu
+      · rw [h2] at fu; simp [isFrA] at fu
     · rw [ek u hu e1 e2] at fu
       exact ⟨u, hu, fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2], (hr u hu e2).symm⟩
 
