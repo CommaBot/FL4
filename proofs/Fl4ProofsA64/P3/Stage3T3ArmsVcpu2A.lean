@@ -452,12 +452,10 @@ private theorem vcpu_unbind_ext_stage3TA
       rw [nd_bind_oneSc (getVcpu_eqA hkv')]
       exact setVcpu_eqA hkv'
     have hHS : VcpuSpecStepA H σ' σ'' :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       fun p => by
+      VcpuSpecStepA.ofKey rfl (fun p => by
          by_cases hp : p = specPtr vc
          · subst hp; exact Or.inr (Or.inr ⟨v', v'', hkv', updKSc_same _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-         · exact Or.inl (updKSc_other _ hp),
-       fun _ hne => absurd rfl hne⟩
+         · exact Or.inl (updKSc_other _ hp)) (fun _ hne => absurd rfl hne)
     have hw_refl : WritesIn st s' s' (VcpuWrNoStA st { Z with hw := hw' } OS s') :=
       ⟨rfl, rfl, fun _ _ _ => rfl⟩
     have hVcCore'' : VcpuCoreA (L := L) { Z with hw := hw' } s' σ'' := by
@@ -572,8 +570,7 @@ private theorem vcpu_assoc_stage3TA
     obtain ⟨c, hc, heq⟩ := J.sinv.onlyIdle (specPtr ptr) xt0 hkt0 hi
     exact hptr_not_idle c hc heq
   have hHS : VcpuSpecStepA H σ σ' := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun p => ?_, fun _ h => absurd rfl h⟩
+    refine VcpuSpecStepA.ofKey rfl (fun p => ?_) (fun _ h => absurd rfl h)
     by_cases hp1 : p = specPtr vc
     · subst hp1; exact Or.inr (Or.inr ⟨v0, v1, hkv0, updKSc_same _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     · by_cases hp2 : p = specPtr ptr
@@ -1214,8 +1211,7 @@ theorem JSyscallA.vcpuSetTcbA {ar : machine.Arch A}
       have ha3_eq := (Prod.mk.inj hp).2
       rw [← hs3_eq, ← ha3_eq]
       have hHS_refl : VcpuSpecStepA H σ3 σ3 :=
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-         fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
+        VcpuSpecStepA.ofKey rfl (fun _ => Or.inl rfl) (fun _ h => absurd rfl h)
       have hw_refl : WritesIn st s_a s_a (VcpuWrNoStA st { Z with hw := hw_r } OS s_a) := ⟨rfl, rfl, fun _ _ _ => rfl⟩
       have J_vr := JStage3TA.of_vcpuStepA (hw' := hw_fin) J_a R6_a hw_refl hHS_refl hAR_fin (fun _ _ => rfl)
         { J_a.j.2.1 with } J_a.vcRun J_a.runVcpu J_a.ep.tcb J_a.ep.buf
@@ -1439,12 +1435,10 @@ private theorem wfInv_step_vcpu {s0 s1 s2 : S} {σ0 σ1 : Fl4SpecA64.State Unit}
     (hreg_eq : ∀ t ∈ Z.T, ∀ r : Register, L.mem s2 (Endp.regA t (regIdxA r)) = L.mem s1 (Endp.regA t (regIdxA r))) :
     WfInv st Z H s0 σ0 vc v_tcb s2 (updKSc σ1 (specPtr vc) (.archObj (.vcpu v2))) := by
   have h12 : VcpuSpecStepA H σ1 (updKSc σ1 (specPtr vc) (.archObj (.vcpu v2))) true :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     fun p => by
+    VcpuSpecStepA.ofKey rfl (fun p => by
        by_cases hp : p = specPtr vc
        · subst hp; exact Or.inr (Or.inr ⟨v1, v2, hkv1, updKSc_same _ _ _, trivial⟩)
-       · exact Or.inl (updKSc_other _ hp),
-     fun _ hne => absurd rfl hne⟩
+       · exact Or.inl (updKSc_other _ hp)) (fun _ hne => absurd rfl hne)
   refine ⟨wf_trans inv.hw hw12, hC2, hS2, fun t ht xt hkt r => ?_, vcpuSpecStep_trans inv.hHS h12, inv.um⟩
   have hne : specPtr t ≠ specPtr vc := fun e => by rw [e, updKSc_same] at hkt; cases hkt
   rw [updKSc_other _ hne] at hkt
@@ -1836,14 +1830,12 @@ private theorem wfInv_write_gprs {Ub : Set U64} {s0 s1 : S} {σ0 σ1 : Fl4SpecA6
       · have hne_s : specPtr v ≠ specPtr v_tcb := fun e => by rw [e, hkh_ctx, if_pos rfl] at hkx; cases hkx
         rw [hkh_ctx, if_neg hne_s] at hkx; exact invc.snap.mask v hv x hkx
     have h12 : VcpuSpecStepA H σc (ctxUpdA σc (specPtr v_tcb) xc uc') true :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       fun p => by
+      VcpuSpecStepA.ofKey rfl (fun p => by
          by_cases hp : p = specPtr v_tcb
          · subst hp; exact Or.inr (Or.inl ⟨xc, { xc with tcbArch := { xc.tcbArch with tcbContext := uc' } },
              hkc, by rw [hkh_ctx, if_pos rfl],
              ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => id⟩⟩)
-         · exact Or.inl (by rw [hkh_ctx, if_neg hp]),
-       fun _ hne => absurd rfl hne⟩
+         · exact Or.inl (by rw [hkh_ctx, if_neg hp])) (fun _ hne => absurd rfl hne)
     refine ⟨ctxUpdA σc (specPtr v_tcb) xc uc', hasu,
       wf_trans invc.hw hw12, hC2, hS2, fun t ht xt hkt reg => ?_, vcpuSpecStep_trans invc.hHS h12, invc.um⟩
     by_cases ht_eq : t = v_tcb

@@ -729,7 +729,7 @@ theorem bindReplyLinksFpA {s : S} {σ : State Unit} {stack : U64 → List U64}
   obtain ⟨H4, F4⟩ := writeLinkFrames (v := sc ||| 1#u64) H3 P PE hr na (by omega) (by omega)
   have F3 : FootEq Z.T E R Bf (L.mem (L.wr s1 (rPrevA r) old)) (L.mem s3) :=
     (epFrameOfMcsA H2.toSchedSRN P
-      (σ' := σ) ⟨w3, SKeepA.refl _, SSzA.refl _⟩ rfl).1
+      (σ' := σ) (MFrA.ofParts w3 (SKeepA.refl _) (SSzA.refl _)) rfl).1
   have ws (d : U64) (hd : d ∈ R) (b : U64) (ha : Aligned b) (hl : d.val ≤ b.val) (hh : b.val < d.val + 32) :
       L.mem s3 b = L.mem (L.wr s1 (rPrevA r) old) b :=
     w3.mem_eq ha (replyWordOffSchedA H2.toSchedSRN P hd hl hh).2

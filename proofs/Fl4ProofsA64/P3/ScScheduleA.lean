@@ -198,7 +198,7 @@ private theorem schedulerPushA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     · rw [← tau]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [← tau]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact DomKeepA.ofKey rfl
   · simp only [↓reduceIte]
     refine WP.spec_mono (append_refines_localA H.sched ht hon (fun _ => linked) runnable) ?_
     rintro s' ⟨τ, abs, heap, queue, action, fix, hs, w⟩
@@ -210,7 +210,7 @@ private theorem schedulerPushA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [eq] at abs
     have tau := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst abs))).2
     rw [← tau]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact DomKeepA.ofKey rfl
 
 
 private def candidateThenChooseA (limit : Nat) (t : ObjRef) (tail : Bool) : SMonad Unit Unit := do
@@ -382,7 +382,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       (inferInstance : SPresInst (tcbSchedAction (Z := Unit) (if tail then tcbSchedAppend else tcbSchedEnqueue)
         (specPtr t))).pres σ ((), σ1) (by rw [push]; exact Set.mem_singleton _)
     have S2 : SchedFrameA σ σ2 := PreO.trans S1 (SchedFrameA.of_eq rfl rfl rfl rfl rfl rfl rfl rfl)
-    have D2 : DomKeepA σ σ2 := D1.trans ⟨rfl, rfl, rfl, rfl⟩
+    have D2 : DomKeepA σ σ2 := D1.trans (DomKeepA.ofKey rfl)
     have spec := schedule_choose_new_refinesA H2 P (domain Q1 s2 σ2 H2 frame S2 D2)
       (fun s3 σ3 H3 F3 S3 => roots Q1 s3 σ3 H3 (frame.transD F3 rfl rfl) (PreO.trans S2 S3))
     refine WP.spec_mono spec ?_
@@ -390,7 +390,7 @@ private theorem candidate_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [frame.wr.2.1] at root
     refine ⟨τ, Q, writes, ?_, Or.inl root, rel, frame.transD frame' rfl rfl, fun N0 =>
       nd' (NdOKA.keepF (st := st) (NdOKA.keepF (st := st) N0 D1 H.sched.toSchedSRN F1)
-        ⟨rfl, rfl, rfl, rfl⟩ H1.sched.toSchedSRN F2)⟩
+        (DomKeepA.ofKey rfl) H1.sched.toSchedSRN F2)⟩
     unfold candidateThenChooseA
     rw [nd_bind_oneSc push, nd_bind_oneSc (actionSetChooseA σ1)]
     exact abs

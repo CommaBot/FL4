@@ -594,8 +594,8 @@ theorem JStage3A.chargeSendRecvCoreA
     have Qs : QSendA σ τ3 := by
       have Qh : QKeepA σ τ :=
         (QKeepA.upd hx0 (QObjA.ofSc (y := yh) fun h =>
-          ⟨by rwa [hrep'] at h, fun a => (scActive_of_maxA hrm').trans a⟩)).trans (QKeepA.of_kheap τkh ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩)
-      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩)
+          ⟨by rwa [hrep'] at h, fun a => (scActive_of_maxA hrm').trans a⟩)).trans (QKeepA.of_kheap τkh (DomKeepA.ofKey (by rw [hτ]; rfl)))
+      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl (DomKeepA.ofKey rfl))
       have Q2 : QSendA σ1 τ3 :=
         sendIpc_recv_qsA (i := σ.idleThread) (M := M) (N := Nq) J.sr.place s2 hSt1 hV2 hdth hk1 hkt1 hkd1 hal
           true false hbg.bv g gr false (Or.inr ⟨_, rfl⟩) (Or.inl rfl) (Or.inr rfl) rfl hnI hdI hD1
@@ -615,7 +615,7 @@ theorem JStage3A.chargeSendRecvCoreA
     have SH : ChargeShapeA σ τ :=
       ⟨CH.cur, by rw [hτ]; rfl, CH.csc, by rw [hτ]; rfl, ⟨yh, nh, τkh⟩,
         Or.inl ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩, rdy,
-        ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩⟩
+        DomKeepA.ofKey (by rw [hτ]; rfl)⟩
     have SV1 : SchedValidA σ1 := Sched.SchedValidA.faultA (J.schedValid.chargeA SH CH.keep FR) hkτ _
     have RQ1 : RqDomPrio σ1 := rqDomPrio_faultA (fun g' d' q'' y' hy' hm =>
       rqDomPrio_of_schedA J.sr g' d' q'' y' (chargeTcbBackA CH.keep FR hy') (by rw [hτ] at hm; exact hm)) hkτ _

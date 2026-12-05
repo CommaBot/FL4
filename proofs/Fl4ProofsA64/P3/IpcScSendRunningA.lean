@@ -53,7 +53,7 @@ private theorem sendPushSetRunningRawA {s : S} {σ : State Unit} {stack : U64 �
   rintro s' ⟨w, H'⟩
   have hHeap := stsAct_kheap (updK σ (specPtr d) (.tcb { x with tcbState := .running })) (specPtr d)
   have F : MFrA (st := st) Z m _ s' _ _ :=
-    ⟨w.mono (fun _ eq => eq.symm ▸ swAction H1), SKeepA.of_kheap hHeap, SSzA.of_kheap hHeap⟩
+    MFrA.ofParts (w.mono (fun _ eq => eq.symm ▸ swAction H1)) (SKeepA.of_kheap hHeap) (SSzA.of_kheap hHeap)
   have hMem := (KView.stsAct' (updK σ (specPtr d) (.tcb { x with tcbState := .running })) (specPtr d)).2.2.2
   obtain ⟨foot, view⟩ := epFrameOfMcsA H1.toSchedSRN P F hMem
   exact ⟨H', E1.frame PE foot view,
