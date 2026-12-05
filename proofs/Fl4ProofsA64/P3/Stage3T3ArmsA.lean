@@ -600,6 +600,7 @@ theorem JSyscallA.ptUnmapS1A
     (hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr)
     (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
     (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
+    (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
     (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
       Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
     (hcov : SlotCov st OS s (cslotAddrA cte))
@@ -624,7 +625,7 @@ theorem JSyscallA.ptUnmapS1A
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
     (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
-  refine JStage3A.ptUnmapS1A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hS1 := hS1)
+  refine JStage3A.ptUnmapS1A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := hno) (hS1 := hS1)
     (fin := fun _ _ σ3 _ _ hd _ => D (bB := false) (bC := false) (bD := false) (bF := false)
       ((decInv_ptA ar s a _ length _ ptr true asid va false false false false buf ex).trans hd) σ3)
 
@@ -672,6 +673,7 @@ theorem JSyscallA.ptUnmapXA
     (hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr)
     (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
     (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
+    (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
     (k : Fl4SpecA64.ExtRootKind)
     (hkR : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
     (hkR1 : k ≠ .stage1)
@@ -697,7 +699,7 @@ theorem JSyscallA.ptUnmapXA
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
     (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
-  refine JStage3A.ptUnmapXA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1)
+  refine JStage3A.ptUnmapXA (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := hno) (k := k) (hkR := hkR) (hkR1 := hkR1)
     (fin := fun _ _ σ3 _ _ hd _ => D (bB := false) (bC := false) (bD := false) (bF := false)
       ((decInv_ptA ar s a _ length _ ptr true asid va false false false false buf ex).trans hd) σ3)
 

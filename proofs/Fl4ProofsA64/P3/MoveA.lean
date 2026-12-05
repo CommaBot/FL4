@@ -537,13 +537,12 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   rintro s' ⟨⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩, -, -, ed, es, ek⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
     (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
-    ⟨PtCapClosedA.of_three hptn hcs,
-      RootClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc) (by rw [capAtA_eq (st := st)]; exact es)
+    (PtClosedA.ofTab (PtCapClosedA.of_three hptn hcs)
+      (TabClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc) (by rw [capAtA_eq (st := st)]; exact es)
         (by rw [capAtA_eq (st := st)]; exact ed) hsS
         (fun y hy e1 e2 => by
           rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek y (hsub y hy) e1 e2)
-        (fun r h => by rw [capAtA_eq (st := st)]; exact hrn.1 r h)
-        (fun r h => by rw [capAtA_eq (st := st)]; exact hrn.2 r h)⟩, hT'⟩
+        (by rw [capAtA_eq (st := st)]; exact hrn))), hT'⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact CapObjOkA.null Z
   · exact E.j.capObj hy

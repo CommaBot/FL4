@@ -135,7 +135,7 @@ theorem utRt_highPostA
       rw [hNew gt q ((memA q).2 gq)] at h
       exact (Option.some.inj h).symm
   have hcap : ∀ y, IsSlotA (utRtThA Z.th false nt us aligned win.val) y →
-      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win.val y := by
+      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win.val (djA dest off) y := by
     intro y hy
     by_cases old : IsSlotA Z.th y
     · by_cases ex : y = x
@@ -143,7 +143,7 @@ theorem utRt_highPostA
         exact Or.inr (Or.inr (Or.inl ⟨p, sb, nfi, false, by rw [ex]; exact e⟩))
       · by_cases ed : ∃ j < win.val, y = djA dest off j
         · obtain ⟨j, hj, e⟩ := ed
-          exact Or.inr (Or.inl ⟨j, hj, by rw [e]; exact Ec.new j hj⟩)
+          exact Or.inr (Or.inl ⟨j, hj, e, by rw [e]; exact Ec.new j hj⟩)
         · exact Or.inl ⟨old, Ec.keep y (hsub y old) ex (fun j hj e => ed ⟨j, hj, e⟩)⟩
     · refine Or.inr (Or.inr (Or.inr ?_))
       obtain ⟨q, h⟩ := hy

@@ -25,7 +25,12 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
       (∃ y0, IsSlotA th y0 ∧ RootUnmA r (capAtA mem y0) ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) →
         z = y ∨ ∃ s, IsSlotA th s ∧ RootKindA r (capAtA mem s) ∧ s ≠ y0) ∨
       -- a root the creation just made: in no set, the only root-kind cap of its object
-      (r ∉ Tb ∧ r ∉ X ∧ r ∉ Y ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) → z = y)) :
+      (r ∉ Tb ∧ r ∉ X ∧ r ∉ Y ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) → z = y))
+    (hpr : ∀ y, IsSlotA th' y → ∀ r, PtUnmA r (capAtA mem' y) →
+      (∃ y0, IsSlotA th y0 ∧ PtUnmA r (capAtA mem y0) ∧ ∀ z, IsSlotA th' z → PtKindA r (capAtA mem' z) →
+        z = y ∨ ∃ s, IsSlotA th s ∧ PtKindA r (capAtA mem s) ∧ s ≠ y0) ∨
+      -- a table the creation just made: the only `PageTable` cap of its object
+      ∀ z, IsSlotA th' z → PtKindA r (capAtA mem' z) → z = y) :
     VsUniqA th' Pp Tb' X' Y' T2 Sh2 mem' ksb σ' := by
   -- Stage 2: entries and roots of the grown sets are old ones, with their words
   have e2 : ∀ w, S2EntryA Pp X' T2 Sh2 mem' σ' w → S2EntryA Pp X T2 Sh2 mem σ w ∧ mem' w = mem w := by
@@ -134,6 +139,13 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
           · exact absurd (hu s hs hks) hne
         · refine ⟨fun hi => ?_, hz⟩
           rcases (hI hi |>.mem V) with h | h | h
-          exacts [h1 h, h2 h, h3 h] }
+          exacts [h1 h, h2 h, h3 h]
+      ptOnce := fun y hy r h => by
+        rcases hpr y hy r h with ⟨y0, hy0, h0, hz⟩ | hz
+        · refine fun z hz' hk => ?_
+          rcases hz z hz' hk with e | ⟨s, hs, hks, hne⟩
+          · exact e
+          · exact absurd (U.ptOnce y0 hy0 r h0 s hs hks) hne
+        · exact hz }
 
 end Fl4ProofsA64.P3

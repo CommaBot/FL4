@@ -139,7 +139,7 @@ theorem cap_insert_jBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw', hIS⟩
   refine ⟨σ', hm, B.j.of_slotWrites hw' (fun b hb' hb => B.footN b hb hb')
     (FootNA.aligned B.j.1 B.nodes B.scAl B.vcAl) _ hSS hst hcdt (fun y hy => ?_)
-    ⟨PtCapClosedA.of_ins hptn hcs, RootClosedA.of_copy hcs hrc.1 hrc.2⟩, hT',
+    (PtClosedA.ofTab (PtCapClosedA.of_ins hptn hcs) (TabClosedA.of_copy hcs hrc)), hT',
     fun hc n hI => SInvXA.capInsert hI hc hm, hSS, hIS, hw'⟩
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact B.j.capObj hy
