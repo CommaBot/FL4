@@ -13,6 +13,7 @@ Named premises: those of the arms. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
 import Fl4ProofsA64.P3.Stage3InvSpecTcbHighA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbTimerA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -82,6 +83,9 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
   | setTls hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetTls_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hv hsp hperf cptr
+  | setTimer hCs h1 hslot hcov hcap hext hSC hlbl hlen hd hbd =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetTimer_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hd hbd hsp hperf cptr
   | setTlsSelf hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hself =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSetTls_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hv hsp hperf cptr
