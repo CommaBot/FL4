@@ -2393,6 +2393,7 @@ import Fl4ProofsA64.P3.A64WitReadA
 import Fl4ProofsA64.P3.A64WitCopyA
 import Fl4ProofsA64.P3.A64WitUtMsgA
 import Fl4ProofsA64.P3.A64WitUtScopeA
+import Fl4ProofsA64.P3.A64WitUtTopA
 import Fl4ProofsA64.P3.A64WitTopA
 import Fl4ProofsA64.P3.A64Wit2BudgetA
 import Fl4ProofsA64.P3.A64Wit2EntryA

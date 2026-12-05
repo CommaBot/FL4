@@ -113,13 +113,15 @@ theorem wit_decS (OU : OpaqueUtWA) {τ : State Unit} {slbl : Data}
     (hcdt : τ.cdt = w1CdtA) {cap rc : Cap} (hcap : cap = .untypedCap false (specPtr (bwv UTb)) 20 0)
     (hrc : rc = .cnodeCap (specPtr (bwv RRb)) 13 (bitsOfA 0 51)) :
     ∃ inv, (fl4DecodeUntypedInvocationVirt (Z := Unit) slbl witArgsU
-      (w1RrSlotA 53) cap [rc]).run τ = ({(.ok inv, τ)}, False) := by
+      (w1RrSlotA 53) cap [rc]).run τ = ({(.ok inv, τ)}, False) ∧
+      inv = .retype (w1RrSlotA 53) true (specPtr (bwv UTb)) (specPtr (bwv UTb)) .endpointObject 0
+        [(specPtr (bwv RRb), natToCref 13 1000)] false := by
   classical
   subst hcap hrc
   rw [fl4DecodeUntypedInvocationVirt_other (by
     simp [fl4UntypedVirtRefused, Fl4SpecA64.the, dataToNat, unat])]
   unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith
-  refine ⟨?w, ?_⟩
+  refine ⟨?w, ?_, ?e⟩
   rotate_left
   simp only [NonDetE.returnOk, ndE_pure_bindA]
   wU
@@ -156,8 +158,7 @@ theorem wit_decS (OU : OpaqueUtWA) {τ : State Unit} {slbl : Data}
   rfl
   all_goals first
     | exact hlbl
-    | decide
-    | (constructor <;> decide)
+    | (congr 1 <;> first | rfl | decide +kernel)
     | (simp [witArgsU, Fl4SpecA64.the, dataToNat, unat, isFrameType, objSize, fl4ObjBitsApi, bitsOf, natToCref, wordBits, untypedMaxBits, objBitsApi, endpointBits]; done)
     | (simp [witArgsU, Fl4SpecA64.the, dataToNat, unat, OU.fan]; done)
     | (intro sl hsl
@@ -298,7 +299,7 @@ theorem wit_utScopeU (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) {Z : XSetsA}
       witInfoU.label = fl4_abi.label.UntypedRetype := by
     rw [S.F.lab]; exact ut_labelA _
   have hlbl' := hlbl.2 (by simp [witInfoU, fl4_abi.label.UntypedRetype])
-  obtain ⟨inv, hd⟩ := wit_decS OU hlbl' hk' hcdt (cap := .untypedCap false (specPtr (bwv UTb)) 20 0) rfl
+  obtain ⟨inv, hd, -⟩ := wit_decS OU hlbl' hk' hcdt (cap := .untypedCap false (specPtr (bwv UTb)) 20 0) rfl
     (rc := y.1) hy1
   exact ⟨_, UtScopeA.retypeRst (blk := blocking) (call := calling) (don := donate) (hslot := S.hOS) (hcov := S.cov) (hext := S.hext) (hslc := wit_capU)
     (sl := w1RrSlotA 53) (hsl := S.F.pin.hslot) (hsrc := S.F.cnode) (vi := 0#u64) (hvi := rfl)
