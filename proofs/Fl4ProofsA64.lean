@@ -1852,6 +1852,8 @@ import Fl4ProofsA64.P3.Stage3TcbUnbindA
 import Fl4ProofsA64.P3.Stage3TcbMcpA
 import Fl4ProofsA64.P3.Stage3TcbBindA
 import Fl4ProofsA64.P3.Stage3DispTcbA
+import Fl4ProofsA64.P3.Stage3TcbPreExitA
+import Fl4ProofsA64.P3.Stage3DispTcbPreA
 import Fl4ProofsA64.P3.Stage3CancelLoopA
 import Fl4ProofsA64.P3.Stage3CancelBadgedA
 import Fl4ProofsA64.P3.Stage3SigWakeFootA
@@ -2181,6 +2183,20 @@ import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelAsmTopA
 import Fl4ProofsA64.P3.Stage3TcbDelStepA
 import Fl4ProofsA64.P3.Stage3TcbChainIfaceA
+import Fl4ProofsA64.P3.Stage3TcbChainA
+import Fl4ProofsA64.P3.Stage3TcbChainStartA
+import Fl4ProofsA64.P3.Stage3TcbSetSpaceSelA
+import Fl4ProofsA64.P3.Stage3TcbConfigSelA
+import Fl4ProofsA64.P3.Stage3TcbChainHelpA
+import Fl4ProofsA64.P3.Stage3DecErrTcbValA
+import Fl4ProofsA64.P3.Stage3LiftTcbSpaceA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbSpaceA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbCfgA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbBufDecA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPerfA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPreA
+import Fl4ProofsA64.P3.Stage3LiftTcbCfgFrontA
+import Fl4ProofsA64.P3.Stage3LiftTcbCfgA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
@@ -2190,6 +2206,7 @@ import Fl4ProofsA64.P3.Stage3CapInsertBufA
 import Fl4ProofsA64.P3.Stage3TcbDelGA
 import Fl4ProofsA64.P3.Stage3TcbBufStepsA
 import Fl4ProofsA64.P3.Stage3TcbReschedA
+import Fl4ProofsA64.P3.Stage3TcbBufMidA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufNzA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
 import Fl4ProofsA64.P3.Stage3P1StepA
@@ -2215,6 +2232,7 @@ import Fl4ProofsA64.P3.Stage3LiftTestClearA
 import Fl4ProofsA64.P3.Stage3DispReplyA
 import Fl4ProofsA64.P3.Stage3LiftDomainA
 import Fl4ProofsA64.P3.Stage3DispDomA
+import Fl4ProofsA64.P3.Stage3DomSchedA
 import Fl4ProofsA64.P3.Stage3ErrPreA
 import Fl4ProofsA64.P3.Stage3ErrKeepA
 import Fl4ProofsA64.P3.Stage3ErrKeep2A
@@ -2293,6 +2311,7 @@ import Fl4ProofsA64.P3.Stage3DecErrTcbRegsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbAuthA
 import Fl4ProofsA64.P3.Stage3DecErrTcbPacA
 import Fl4ProofsA64.P3.Stage3DecErrTcbBufA
+import Fl4ProofsA64.P3.Stage3DecErrTcbRootsCoreA
 import Fl4ProofsA64.P3.Stage3DecErrTcbRootsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbSpaceA
 import Fl4ProofsA64.P3.Stage3DecErrTcbA
@@ -2321,6 +2340,10 @@ import Fl4ProofsA64.P3.Stage3T3ArmsVcpuRunA
 import Fl4ProofsA64.P3.Stage3VcpuExitA
 import Fl4ProofsA64.P3.Stage3VcpuExitWireA
 import Fl4ProofsA64.P3.Stage3SignalVmA
+import Fl4ProofsA64.P3.Stage3TcbDebugLabelsA
+import Fl4ProofsA64.P3.Stage3TcbTimerRecA
+import Fl4ProofsA64.P3.Stage3TcbTimerA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbTimerA
 import Fl4ProofsA64.P3.Stage3SigVmArmA
 import Fl4ProofsA64.P3.Stage3YieldBodyA
 import Fl4ProofsA64.P3.Stage3RecvScopeA

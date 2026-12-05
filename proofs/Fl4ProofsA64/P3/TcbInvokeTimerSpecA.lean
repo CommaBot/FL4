@@ -28,7 +28,7 @@ theorem tcbSetTimer_specA (σ : State Unit) (target : ObjRef) (deadline : Time) 
   have hm : ((), update σ) ∈ (Fl4Spec.NonDet.modify update σ).1 := by rfl
   exact mem_bind_ndD hm rfl
 
-private theorem timerReprogram_wordA (old : U64) (earliest : Bool) :
+theorem timerReprogram_wordA (old : U64) (earliest : Bool) :
     decide ((if earliest then 1#u64 else old) ≠ 0#u64) =
       (decide (old ≠ 0#u64) || earliest) := by
   cases earliest

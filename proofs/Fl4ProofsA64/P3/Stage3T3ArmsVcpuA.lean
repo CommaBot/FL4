@@ -568,7 +568,7 @@ private theorem JStage3A.of_reply1A {ar : machine.Arch A} {nA : U64}
         by_cases e : p = σ1.curThread
         · subst e; rw [hkh_ct] at h; cases h
         · rw [hne_ct_other p e] at h; exact ⟨r, h, id⟩
-      dom := ⟨rfl, rfl, rfl, rfl⟩ }
+      dom := DomKeepA.ofKey rfl }
   have hK : IpcKeepA σ1 σ3 :=
     { tcb := fun p x hx => by
         by_cases e : p = σ1.curThread

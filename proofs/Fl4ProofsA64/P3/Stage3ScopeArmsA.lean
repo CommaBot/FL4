@@ -886,6 +886,32 @@ theorem JSyscallA.signalBoundRecv_scopeA
   rw [hlab]
   exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.signalBoundRecv (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (t := t) (e' := e') (xt := xt) (ro := ro) (d := d) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hidle := hidle) (hb := hb) (hkt := hkt) (hs := hs)))))⟩
 
+/-- `IpcScopeA.signalRunningVm` at the invocation site. -/
+theorem JSyscallA.signalRunningVm_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    {p badge lbl : U64}
+    {recv blk call don fp : Bool}
+    {x : Notification}
+    {t : ObjRef}
+    {xt : Tcb}
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    (hcap : capA st s slot = .Notification p badge true recv)
+    (hk : σ.kheap (specPtr p) = some (.notification x))
+    (hidle : x.ntfnObj = .idleNtfn)
+    (hb : x.ntfnBoundTcb = some t)
+    (hkt : σ.kheap t = some (.tcb xt))
+    (hs : xt.tcbState = .ext .runningVM)
+    (hlab : info.label = lbl) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+      (msgLenA info buf) slot blk call don fp buf extra Out := by
+  rw [hlab]
+  exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl (IpcScopeA.signalRunningVm (p := p) (badge := badge) (slot := slot) (lbl := lbl) (len := (msgLenA info buf)) (buf := buf) (recv := recv) (blk := blk) (call := call) (don := don) (fp := fp) (extra := extra) (x := x) (t := t) (xt := xt) (hCs := hCs) (h1 := h1) (hmb := hmb) (hmax := hmax) (htu := htu) (hslot := Q.hOS) (hcov := Q.cov) (hcap := hcap) (hext := Q.hext) (hSC := Q.hSC) (hp := (J.ntfnOfCapA Q.hOS hcap)) (hk := hk) (hidle := hidle) (hb := hb) (hkt := hkt) (hs := hs)))))⟩
+
 /-- **CNode Copy's arm inputs** at one invocation site: `JSyscallA.cnodeCopy_scopeA`'s hypotheses past `hlab`. -/
 structure CnCopyArmA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (OS : Set U64) (n : Nat) (s : S)
     (σ : State Unit) (m : McState) (buf slot : U64) (info : msginfo.MessageInfo)

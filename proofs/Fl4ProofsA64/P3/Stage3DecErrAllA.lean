@@ -53,18 +53,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.decErrSpecA
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : ∀ (cap : capability.Cap) (lbl ptr : U64) (mp : Bool) (asid va : U64), cap = .PageTable ptr mp asid va →
-      lbl = fl4_abi.label.ARMPageTableMap →
-      UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
-    (hFrMap : ∀ (cap : capability.Cap) (lbl fp : U64) (sz : capability.FrameSize) (rt : U64) (dev mp e : Bool)
-      (asid va : U64), cap = .Frame fp sz rt dev mp e asid va → lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid)
-    (hFrSub : ∀ (cap : capability.Cap) (lbl : U64) (cte : CslotPtr) (fp : U64) (sz : capability.FrameSize) (rt : U64)
-      (dev mp e : Bool) (asid va : U64), cap = .Frame fp sz rt dev mp e asid va →
-      lbl = fl4_abi.label.ARMPageDeriveSubframe → sz = capability.FrameSize.Large → dev = false →
-      (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
-      ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-        OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
-        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch)
+    (hPtMap : PtMapSiteA st Z H OS σ s) (hFrMap : FrMapSiteA st OS s) (hFrSub : FrSubSiteA st Z OS s)
     (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base →
       lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →

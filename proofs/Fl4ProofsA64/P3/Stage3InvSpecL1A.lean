@@ -159,6 +159,134 @@ theorem DomScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
         cases blk <;> cases call <;> cases don <;> rfl
       rw [run]
       exact perform_liftThenNilA e2'
+  | configure slot hsl hcov hcap len buf dur blk call don extra hext hSC hl0 hi0 hd0 hu0 hmax hend =>
+    obtain ⟨σ1, σ2, s2, -, -, hdec, -⟩ :=
+      J.domConfigureA hA hM hPl hfm hsl hcov hcap hext hSC hl0 hi0 hd0 hu0 hmax hend (blk := blk) (call := call)
+        (don := don)
+    have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
+    have hdn : done = true := by
+      rcases hdone with ⟨h2, -⟩ | ⟨-, h2⟩
+      · exact h2
+      · rw [hr] at h2; cases h2
+    subst hdn
+    obtain ⟨σ1', e1', e2'⟩ := hOut
+    obtain ⟨hlab, argsU, hae, hlen, hargs⟩ := B
+    have hc2 : CapEqA .Domain c := by rw [← hcap]; exact hc.2
+    have ec : c = .domainCap := (show absCapA .Domain = c from hc2).symm
+    have h3 : 3 ≤ argsU.length := by
+      rw [← hlen, ← hlnI]; scalar_tac
+    obtain ⟨y0, y1, y2, rest, rfl⟩ : ∃ y0 y1 y2 rest, argsU = y0 :: y1 :: y2 :: rest := by
+      match argsU, h3 with
+      | y0 :: y1 :: y2 :: rest, _ => exact ⟨y0, y1, y2, rest, rfl⟩
+    have e0 : y0 = 0#u64 := okinj ((hargs 0#u64 y0 rfl).symm.trans hi0)
+    have e1 : y1 = 0#u64 := okinj ((hargs 1#u64 y1 rfl).symm.trans hd0)
+    have e2 : y2 = dur := okinj ((hargs 2#u64 y2 rfl).symm.trans hu0)
+    subst e0 e1 e2
+    have hnd := J.toJStage3A.domOK
+    have hlen2 : σ.domainList.length = 2 := hnd.len.trans (by
+      simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES])
+    have hst : y2 = 0#u64 → σ.domainStartIndex ≠ 0 := fun h e => hend h (UScalar.eq_of_val_eq (by
+      rw [hnd.start, e]; rfl))
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .domainScheduleConfigure := by
+      rw [hlab, ← hlI]
+      refine genLabel_specA ?_
+      rw [fl4_abi.label.DomainScheduleConfigure]
+      rfl
+    have hsp : (decodeDomainInvocation (Z := Unit) (specLabelWord (fl4LabelOf mi.miLabel))
+        (((0#u64 : U64) :: 0#u64 :: y2 :: rest).map UScalar.bv) excaps).run σ =
+        ({(.ok (.invokeDomainScheduleConfigure 0 0 (ucast domainDurationLen y2.bv)), σ)}, False) := by
+      unfold decodeDomainInvocation
+      rw [hg]
+      exact domainConfigure_okA hlen2 rest hmax hst
+    refine ⟨.invokeDomain (.invokeDomainScheduleConfigure 0 0 (ucast domainDurationLen y2.bv)), σ1', ?_, e1', ?_,
+      fun h => by first | cases h | simp_all⟩
+    · rw [hae, ec]
+      have : fl4DecodeInvocation (Z := Unit) call false mi.miLabel
+          (((0#u64 : U64) :: 0#u64 :: y2 :: rest).map UScalar.bv) cptr sl .domainCap excaps buffer =
+          Fl4Spec.NonDetE.liftME Fl4Invocation.invokeDomain (decodeDomainInvocation
+            (specLabelWord (fl4LabelOf mi.miLabel)) (((0#u64 : U64) :: 0#u64 :: y2 :: rest).map UScalar.bv)
+            excaps) := rfl
+      rw [this, run_liftME_okA hsp]
+      exact rfl
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don
+          (.invokeDomain (.invokeDomainScheduleConfigure 0 0 (ucast domainDurationLen y2.bv))) =
+          Fl4Spec.NonDetE.liftE (do
+            invokeDomain (Z := Unit) (.invokeDomainScheduleConfigure 0 0 (ucast domainDurationLen y2.bv))
+            return ([] : List Data)) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run]
+      exact perform_liftThenNilA e2'
+  | setStart slot hsl hcov hcap len buf idx w blk call don extra hext hSC hl0 hi0 hidx hw hw0 =>
+    obtain ⟨σ1, σ2, s2, -, -, hdec, -⟩ :=
+      J.domSetStartA hA hM hPl hfm hsl hcov hcap hext hSC hl0 hi0 hidx hw hw0 (blk := blk) (call := call) (don := don)
+    have hr : r = .Ok () := (Prod.mk.inj (okinj (hd.symm.trans hdec))).1
+    have hdn : done = true := by
+      rcases hdone with ⟨h2, -⟩ | ⟨-, h2⟩
+      · exact h2
+      · rw [hr] at h2; cases h2
+    subst hdn
+    obtain ⟨σ1', e1', e2'⟩ := hOut
+    obtain ⟨hlab, argsU, hae, hlen, hargs⟩ := B
+    have hc2 : CapEqA .Domain c := by rw [← hcap]; exact hc.2
+    have ec : c = .domainCap := (show absCapA .Domain = c from hc2).symm
+    have h1 : 1 ≤ argsU.length := by
+      rw [← hlen, ← hlnI]; scalar_tac
+    obtain ⟨y0, rest, rfl⟩ : ∃ y0 rest, argsU = y0 :: rest := by
+      match argsU, h1 with
+      | y0 :: rest, _ => exact ⟨y0, rest, rfl⟩
+    have e0 : y0 = idx := okinj ((hargs 0#u64 y0 rfl).symm.trans hi0)
+    subst e0
+    have hnd := J.toJStage3A.domOK
+    have two : (layout.NUM_DOMAIN_SCHEDULES).val = 2 := by
+      simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
+    have hlen2 : σ.domainList.length = 2 := hnd.len.trans two
+    have hlt : y0.val < 2 := by
+      have : y0.val < layout.NUM_DOMAIN_SCHEDULES.val := hidx
+      omega
+    have hne : Fl4SpecA64.the σ.domainList[y0.val]? ≠ domainEndMarker := by
+      obtain ⟨p, d, w', hp, -, hw', r1, -, -⟩ := hnd.table y0 hidx
+      have ew : w' = w := okinj (r1.symm.trans hw)
+      rw [hp]
+      intro h
+      have hp2 : p.2 = 0 := by
+        have h' : p = domainEndMarker := h
+        rw [h']; rfl
+      apply hw0
+      rw [← ew]
+      apply UScalar.eq_of_val_eq
+      have := congrArg BitVec.toNat hw'
+      rw [hp2] at this
+      exact this
+    have hg : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .domainScheduleSetStart := by
+      rw [hlab, ← hlI]
+      refine genLabel_specA ?_
+      rw [fl4_abi.label.DomainScheduleSetStart]
+      rfl
+    have hsp : (decodeDomainInvocation (Z := Unit) (specLabelWord (fl4LabelOf mi.miLabel))
+        ((y0 :: rest).map UScalar.bv) excaps).run σ = ({(.ok (.invokeDomainScheduleSetStart y0.val), σ)}, False) := by
+      unfold decodeDomainInvocation
+      rw [hg]
+      exact domainSetStart_okA hlen2 rest hlt hne
+    refine ⟨.invokeDomain (.invokeDomainScheduleSetStart y0.val), σ1', ?_, e1', ?_,
+      fun h => by first | cases h | simp_all⟩
+    · rw [hae, ec]
+      have : fl4DecodeInvocation (Z := Unit) call false mi.miLabel ((y0 :: rest).map UScalar.bv) cptr sl .domainCap
+          excaps buffer = Fl4Spec.NonDetE.liftME Fl4Invocation.invokeDomain (decodeDomainInvocation
+            (specLabelWord (fl4LabelOf mi.miLabel)) ((y0 :: rest).map UScalar.bv) excaps) := rfl
+      rw [this, run_liftME_okA hsp]
+      exact rfl
+    · unfold PerfSpecA
+      rw [if_pos rfl]
+      refine ⟨[], Or.inl ⟨?_, fun _ _ _ => rfl⟩⟩
+      have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeDomain (.invokeDomainScheduleSetStart y0.val)) =
+          Fl4Spec.NonDetE.liftE (do invokeDomain (Z := Unit) (.invokeDomainScheduleSetStart y0.val)
+                                    return ([] : List Data)) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      rw [run]
+      exact perform_liftThenNilA e2'
 
 end
 

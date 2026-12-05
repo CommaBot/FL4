@@ -2,14 +2,12 @@
 P3 (aarch64, A64-P3 setipcbuf): **step lemmas of the SetIPCBuffer ≠ 0 arm** (`Stage3LiftTcbBufNzA`).
 
 * **`JStage3A.p1StepSyA`**: `JStage3A.p1StepA` with the `SysL ∧ SymL` at the post state given (not from a `DMD` step).
-* **`JSyscallA.sysDelBufSetA`**: the `SysL ∧ SymL` after the caller's restart, the delete of slot 2 and the word write
-  `[t + 3512] := v` (`DelR` chain, as `tcb.install_buffer.sysL`).
 * **`tcbStillValidFr_keptA`**: after the delete, `still_valid` of the derived (unmapped) copy of a source Frame cap holds
   exactly when the source still holds that Frame cap and the invoked slot still holds the thread's cap.
 * **`tcbInstallBuffer_skipA`**: `install_buffer` when `still_valid` fails.
-* **`setIpcBufG_invokeErrA`** / **`setIpcBufG_invokeA`**: the spec's `fl4InvokeTcb (.threadControlCaps .. (some (ptr, some
-  (newCap, src))))` from the outcome of its `cap_delete` (Preempted), and from the outcome `σm` of its two
-  `check_cap_at`s and `cap_insert` at the state after the `threadSet`.
+* **`bufSpec_errA`** / **`bufSpec_okA`**: the spec's `fl4InstallTcbFrameCap` from the outcome of its `cap_delete`
+  (Preempted), and from the outcome `σm` of its two `check_cap_at`s and `cap_insert` at the state after the `threadSet`.
+* **`bufSpec_invokeA`**: the buffer-only `fl4InvokeTcb` is that step.
 
 No named premise. New module.
 -/
@@ -70,34 +68,6 @@ theorem JStage3A.p1StepSyA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
 
 variable {Clock : A → Fl4SpecA64.MachineState → Prop}
 
-/-- **`SysL ∧ SymL` after the caller's restart, the delete of slot 2 of `t` and the write `[t + 3512] := v`**
-(module docstring). -/
-theorem JSyscallA.sysDelBufSetA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    {slot : U64} (hsl : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    {t : U64} (hcap : capA st s slot = .Thread t)
-    (hstall : smp.remote_tcb_stall st ar s a t = ok (s, a)) {s1 : S}
-    (hr : tcb.restart_caller st s = ok s1) {sd : S} {ad : A}
-    (hdel : cdt.delete st ar s1 a (slotIdx t layout.tcb.SLOT_BUFFER) true = ok (.Ok (), sd, ad))
-    (v : U64) (hv : v.val % 1024 = 0) :
-    SysL st H Z.Cs OS ia ie (L.wr sd (wa t 3512#u64) v) ∧ SymL st H Z.Cs (L.wr sd (wa t 3512#u64) v) := by
-  obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
-  have I := J.toJStage3A.delIn hA hPl W
-  have D : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra := by
-    have := J.decPreA hsl hext
-    rwa [hcap] at this
-  have P := J.toJStage3A.sysPlace hext hsl hcov
-  have st1 := (WP.spec_ok _).1 (hstall ▸ smp.remote_tcb_stall.delS hA D I a t)
-  have R1 := (WP.spec_ok _).1 (hr ▸ tcb.restart_caller.delR I D P J.sys.sysl J.symL st1.1.1 st1.1.2 st1.2.1 st1.2.2)
-  have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
-  have hx := R1.2.slot I ht (show layout.tcb.SLOT_BUFFER.val < 7 by simp [layout.tcb.SLOT_BUFFER])
-  have R2 := (WP.spec_ok _).1 (hdel ▸ cdt.delete.delR (a := a) I R1.2 hx)
-  have R3 := obj.Tcb.set_ipc_buffer.delR I R2 ht hv
-  rw [eq_of_spec_fd (Fl4ProofsA64.P1.obj.Tcb.set_ipc_buffer.wr sd t v), WP.spec_ok] at R3
-  exact ⟨R3.1.sys, R3.1.sym⟩
-
 end
 
 section
@@ -148,51 +118,40 @@ end
 
 section spec
 
-/-- **The spec's `invoke_tcb` for the buffer, when its `cap_delete` fails** (`Preempted`). -/
-theorem setIpcBufG_invokeErrA {σ1 σd : State Unit} {t : U64} (κs : CslotPtr) (ptr : VSpaceRef)
+/-- **The spec's buffer step, when its `cap_delete` fails** (`Preempted`). -/
+theorem bufSpec_errA {σ σd : State Unit} {t : U64} (κs : CslotPtr) (ptr : VSpaceRef)
     (frame : Option (Cap × CslotPtr))
-    (hdel : (.error (), σd) ∈ ((fl4CapDelete (Z := Unit) (specPtr t, tcbCnodeIndex 2)).run σ1).1) :
-    (.error (), σd) ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none (some (ptr, frame)))).run σ1).1 := by
-  have hrk : ∀ σ : State Unit, (.ok (), σ) ∈ ((NonDetE.returnOk (ε := Unit) ()).run σ).1 := fun σ => by
-    rw [run_returnOkD]; simp
-  simp only [fl4InvokeTcb, fl4InstallTcbCap, fl4InstallTcbFrameCap]
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  exact mem_bindE_errD (mem_bindE_errD hdel)
+    (hdel : (.error (), σd) ∈ ((fl4CapDelete (Z := Unit) (specPtr t, tcbCnodeIndex 2)).run σ).1) :
+    (.error (), σd) ∈ ((fl4InstallTcbFrameCap (Z := Unit) (specPtr t) κs (some (ptr, frame))).run σ).1 := by
+  simp only [fl4InstallTcbFrameCap]
+  exact mem_bindE_errD hdel
 
-/-- **The spec's `invoke_tcb` for the buffer from the outcome `σm` of its `check_cap_at`s and `cap_insert`** at the
-state after the `threadSet`, then its `reschedule_required` when the target is the current thread. -/
-theorem setIpcBufG_invokeA {σ1 σd σm : State Unit} {t : U64} {y : Tcb} (κs : CslotPtr) {newCap : Cap}
-    {κsrc : CslotPtr} (v : U64)
-    (hdel : (.ok (), σd) ∈ ((fl4CapDelete (Z := Unit) (specPtr t, tcbCnodeIndex 2)).run σ1).1)
+/-- **The spec's buffer step** from the outcome `σm` of its `check_cap_at`s and `cap_insert` at the state after the
+`threadSet`, then its `reschedule_required` when the target is the current thread. -/
+theorem bufSpec_okA {σ σd σm : State Unit} {t : U64} {y : Tcb} (κs : CslotPtr) (v : U64)
+    (frame : Option (Cap × CslotPtr))
+    (hdel : (.ok (), σd) ∈ ((fl4CapDelete (Z := Unit) (specPtr t, tcbCnodeIndex 2)).run σ).1)
     (hy : σd.kheap (specPtr t) = some (.tcb y))
-    (hmid : ((), σm) ∈ ((getCap (Z := Unit) κsrc >>= fun live =>
-        Fl4Spec.NonDet.when (fl4TcbSameObject newCap live) (getCap (Z := Unit) κs >>= fun cap =>
-          Fl4Spec.NonDet.when (fl4TcbSameObject (.threadCap (specPtr t)) cap)
-            (capInsert (Z := Unit) newCap κsrc (specPtr t, tcbCnodeIndex 2)))) (bufStateVA σd (specPtr t) y v)).1)
+    (hmid : ((), σm) ∈ ((match frame with
+        | none => Fl4Spec.NonDet.pure ()
+        | some (newCap, κsrc) => getCap (Z := Unit) κsrc >>= fun live =>
+          Fl4Spec.NonDet.when (fl4TcbSameObject newCap live) (getCap (Z := Unit) κs >>= fun cap =>
+            Fl4Spec.NonDet.when (fl4TcbSameObject (.threadCap (specPtr t)) cap)
+              (capInsert (Z := Unit) newCap κsrc (specPtr t, tcbCnodeIndex 2)))) (bufStateVA σd (specPtr t) y v)).1)
     {σf : State Unit}
     (hlast : (σm.curThread ≠ specPtr t ∧ σf = σm) ∨
       (σm.curThread = specPtr t ∧ ((), σf) ∈ (rescheduleRequired (Z := Unit) σm).1)) :
-    (.ok [], σf) ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
-      (some (Fl4SpecA64.dataToVref v.bv, some (newCap, κsrc))))).run σ1).1 := by
+    (.ok (), σf) ∈ ((fl4InstallTcbFrameCap (Z := Unit) (specPtr t) κs
+      (some (Fl4SpecA64.dataToVref v.bv, frame))).run σ).1 := by
   have hset : threadSet (Z := Unit) (fun x : Tcb => { x with tcbIpcBuffer := Fl4SpecA64.dataToVref v.bv })
       (specPtr t) σd = ({((), bufStateVA σd (specPtr t) y v)}, False) := threadSet_eqSc _ hy
-  have hrk : ∀ σ : State Unit, (.ok (), σ) ∈ ((NonDetE.returnOk (ε := Unit) ()).run σ).1 := fun σ => by
-    rw [run_returnOkD]; simp
   have hs1 : ((), bufStateVA σd (specPtr t) y v) ∈ ((threadSet (Z := Unit)
       (fun x : Tcb => { x with tcbIpcBuffer := Fl4SpecA64.dataToVref v.bv }) (specPtr t)) σd).1 := by
     rw [hset]; simp
-  simp only [fl4InvokeTcb, fl4InstallTcbCap, fl4InstallTcbFrameCap]
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σ1) (hrk σ1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σf) ?_ (by rw [run_returnOkD]; simp)
+  simp only [fl4InstallTcbFrameCap]
   refine mem_bindE_okD (a := ()) (s' := σd) hdel ?_
   refine mem_bindE_okD (a := ()) (s' := bufStateVA σd (specPtr t) y v) (mem_liftED hs1) ?_
-  refine mem_bindE_okD (a := ()) (s' := σm) (mem_liftED hmid) ?_
+  refine mem_bindE_okD (a := ()) (s' := σm) (mem_liftED (by cases frame <;> exact hmid)) ?_
   refine mem_bindE_okD (a := σm.curThread) (s' := σm) (mem_liftED ?_) ?_
   · simp [Fl4Spec.NonDet.gets]
   · refine mem_liftED ?_
@@ -200,6 +159,25 @@ theorem setIpcBufG_invokeA {σ1 σd σm : State Unit} {t : U64} {y : Tcb} (κs :
     · simp [Fl4Spec.NonDet.when, if_neg (Ne.symm hne)]
       all_goals first | exact Set.mem_singleton _ | exact rfl | simp [Fl4Spec.NonDet.pure]
     · simpa [Fl4Spec.NonDet.when, if_pos he.symm] using hm
+
+/-- **The spec's buffer-only `invoke_tcb`** is its buffer step. -/
+theorem bufSpec_invokeA {σ σ' : State Unit} {t : U64} (κs : CslotPtr) (ptr : VSpaceRef)
+    (frame : Option (Cap × CslotPtr)) :
+    ((.ok (), σ') ∈ ((fl4InstallTcbFrameCap (Z := Unit) (specPtr t) κs (some (ptr, frame))).run σ).1 →
+      (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none (some (ptr, frame)))).run σ).1) ∧
+    ((.error (), σ') ∈ ((fl4InstallTcbFrameCap (Z := Unit) (specPtr t) κs (some (ptr, frame))).run σ).1 →
+      (.error (), σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+        (some (ptr, frame)))).run σ).1) := by
+  have hrk : ∀ σ : State Unit, (.ok (), σ) ∈ ((NonDetE.returnOk (ε := Unit) ()).run σ).1 := fun σ => by
+    rw [run_returnOkD]; simp
+  have e0 : ∀ i, fl4InstallTcbCap (Z := Unit) (specPtr t) κs i none = NonDetE.returnOk () := fun _ => rfl
+  refine ⟨fun h => ?_, fun h => ?_⟩ <;> simp only [fl4InvokeTcb, e0] <;>
+    refine mem_bindE_okD (a := ()) (s' := σ) (hrk σ) ?_ <;>
+    refine mem_bindE_okD (a := ()) (s' := σ) (hrk σ) ?_ <;>
+    refine mem_bindE_okD (a := ()) (s' := σ) (hrk σ) ?_ <;>
+    refine mem_bindE_okD (a := ()) (s' := σ) (hrk σ) ?_
+  · exact mem_bindE_okD (a := ()) (s' := σ') h (by rw [run_returnOkD]; simp)
+  · exact mem_bindE_errD h
 
 end spec
 

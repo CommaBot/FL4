@@ -11,6 +11,7 @@ import Fl4ProofsA64.P3.Stage3InvSpecCnA
 import Fl4ProofsA64.P3.Stage3InvSpecIpcA
 import Fl4ProofsA64.P3.Stage3InvSpecScA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbTopA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbPreA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -102,7 +103,7 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
     · exact h
     · rw [e] at h; cases h
   have B := J.argsLabA hinfo hBV hmi gargs
-  rcases h with h | h | h | h | h | h
+  rcases h with h | h | h | h | h | h | h
   · obtain ⟨s0, a0, σ0, e0, -⟩ := VsScopeA.soundOk hA hM hPl J hfm h
     rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
     exact VsScopeA.invSpecA J.j.1.place h hst hOut F cptr
@@ -129,6 +130,7 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
   · exact IpcScopeA.invSpecA hA hM hPl J hfm h hinfo hBV hd hOut hdone F hc cptr
   · exact ScScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl cptr
   · exact TcbScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl hBV gargs cptr hsl hab
+  · exact TcbPreScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl cptr hsl hab
 
 end
 

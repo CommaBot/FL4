@@ -220,6 +220,15 @@ theorem IpcScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         (lbl := info.label) (len := msgLenA info buf) (buf := buf) hslot hcov hcap hext hSC hp hk hidle hb hkt hs
     obtain ⟨xc', σ1', -, -, hsp, hspec⟩ := hOut
     exact sigTail p badge recv σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
+  | @signalRunningVm p badge _ _ _ _ recv _ _ _ _ _ x t xt hCs h1 hmb hmax htu hslot hcov hcap hext hSC hp hk
+      hidle hb hkt hs =>
+    have hc : m.curCore < fl4A64Platform.numNodes := by
+      rw [J.sr.sch.core]; exact hCs _ J.sr.sch.cpuCs
+    obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
+      J.signalRunningVmA hA hM hPl hfm hc hmb hmax htu hCs h1 (blk := blk) (call := call) (don := don) (fp := fp)
+        (lbl := info.label) (len := msgLenA info buf) (buf := buf) hslot hcov hcap hext hSC hp hk hidle hb hkt hs
+    obtain ⟨xc', σ1', -, -, hsp, hspec⟩ := hOut
+    exact sigTail p badge recv σ1' hcap (Prod.mk.inj (okinj (hd.symm.trans hdec))).1 hsp hspec
   | @signalQuiet p badge _ _ _ _ recv _ _ _ _ _ x hcc hmb hmax htu hslot hcov hcap hext hSC hp hk hq =>
     obtain ⟨xc, σ1, σ2, s2, -, -, -, -, hdec, -⟩ :=
       J.signalQuietA hA hM hPl hfm hcc hmb hmax htu (blk := blk) (call := call) (don := don) (fp := fp)

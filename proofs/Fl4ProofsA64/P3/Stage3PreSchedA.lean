@@ -378,7 +378,7 @@ theorem preschedA_keepA (σ : State Unit) : PreSchedKeepA σ (preschedA σ) := b
   obtain ⟨q, a, h, hq, hna, -⟩ := preschedA_casesA σ
   rw [h]
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hna, ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩, fun t h1 h2 d p hm => ?_⟩
+    QKeepA.of_kheap rfl (DomKeepA.ofKey rfl), fun t h1 h2 d p hm => ?_⟩
   rcases hq d p t hm with c | ⟨c, -⟩
   exacts [h1 d p c, h2 c]
 

@@ -491,8 +491,7 @@ theorem JSyscallA.scYieldSwitchRecA
       (congrArg (fun z => z.machineState.underlyingMemory) eqq)
       (congrArg (fun z => z.archState.armCurrentVcpu) eqq)
     exact PreO.trans e1 (PreO.trans e2 e3)
-  have Qk : QKeepA σ1 σq := QKeepA.ofBwd (D := ⟨congrArg (fun z => z.domainIndex) eqq,
-      congrArg (fun z => z.domainStartIndex) eqq, congrArg (fun z => z.domainList) eqq, congrArg (fun z => z.archState.armUsGlobalVspace) eqq⟩) fun q o h => by
+  have Qk : QKeepA σ1 σq := QKeepA.ofBwd (D := DomKeepA.ofKey (congrArg DomKeyA eqq :)) fun q o h => by
     rw [kqK] at h
     split at h
     · rename_i e
