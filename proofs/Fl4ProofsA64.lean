@@ -1435,6 +1435,7 @@ import Fl4ProofsA64.P3.CnodeDelInvA
 import Fl4ProofsA64.P3.CnodeDelHookA
 import Fl4ProofsA64.P3.CnodeDelFootA
 import Fl4ProofsA64.P3.CnodeDelStepA
+import Fl4ProofsA64.P3.Stage3ChKeepA
 import Fl4ProofsA64.P3.CnodeDelZombieA
 import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeDelRoundA
