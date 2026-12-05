@@ -51,7 +51,7 @@ theorem KmA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : KmA σ1 σ2) (h2 :
 theorem KmA.globA {σ σ' : Fl4SpecA64.State Unit} (h : KmA σ σ') :
     SpecGlobA σ σ' ∧ σ'.cdt = σ.cdt ∧ σ'.isOriginalCap = σ.isOriginalCap := by
   obtain ⟨kh, ms, rfl⟩ := h
-  exact ⟨(by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl⟩), rfl, rfl⟩
+  exact ⟨(by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl, rfl⟩), rfl, rfl⟩
 
 /-- **Every outcome is `KmA`-related to its start** (module docstring). -/
 def OutKmA {α : Type} (m : NonDet (Fl4SpecA64.State Unit) α) : Prop :=

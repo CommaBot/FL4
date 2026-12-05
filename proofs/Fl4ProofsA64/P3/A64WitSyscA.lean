@@ -360,12 +360,12 @@ end rec
 /-- **`JSyscallA` is inhabited** (module docstring). -/
 theorem wit_syscallA {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A} (r now mt sl : U64)
     (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     JSyscallA bst AR witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv (IB : U64).val ((IB : U64).val + 1 * 8192)
       ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n))
       (witS r now mt sl uw) a (witSA now mt sl uw) (w1MA IB 1) :=
-  wit_syscallA_of (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl) h1
+  wit_syscallA_of (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr) h1
 
 end
 

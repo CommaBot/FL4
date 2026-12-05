@@ -209,6 +209,8 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) (regWr : Boo
   lastT : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
   /-- (record edit #8b-B1) -/
   domS : σ'.domainStartIndex = σ.domainStartIndex
+  /-- (record edit F4) The global user VSpace root is kept. -/
+  gvs : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace
   kh : ∀ p, σ'.kheap p = σ.kheap p ∨
     (∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ TcbKeepFieldsA x x') ∨
     (∃ v v', σ.kheap p = some (.archObj (.vcpu v)) ∧ σ'.kheap p = some (.archObj (.vcpu v')) ∧
@@ -222,7 +224,7 @@ structure VcpuSpecStepA (H : Heap) (σ σ' : Fl4SpecA64.State Unit) (regWr : Boo
     ∃ p bits, H p = some (.other bits) ∧ p.val ≤ (fl4Ptr a).val ∧ (fl4Ptr a).val < p.val + 2 ^ bits
 
 theorem VcpuSpecStepA.domk {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr) : DomKeepA σ σ' :=
-  ⟨HS.domI, HS.domS, HS.domL⟩
+  ⟨HS.domI, HS.domS, HS.domL, HS.gvs⟩
 
 /-- (record edit #8c) A VCPU / TCB-register spec step keeps priorities, the IPC queues, the SCs and the replies. -/
 theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr) : QKeepA σ σ' := by
@@ -249,7 +251,7 @@ theorem QKeepA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr :
     · rw [hp] at h2; cases h2
 
 theorem VcpuSpecStepA.refl (H : Heap) (σ : Fl4SpecA64.State Unit) (regWr : Bool := false) : VcpuSpecStepA H σ σ regWr :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    fun _ => Or.inl rfl, fun _ h => absurd rfl h⟩
 
 theorem VcpuSpecStepA.keepObj {H : Heap} {σ σ' : Fl4SpecA64.State Unit} {regWr : Bool} (HS : VcpuSpecStepA H σ σ' regWr)

@@ -410,6 +410,12 @@ theorem JStage3A.ipiKeepOf {s' : S} {W : U64 → Prop} (w : WritesIn st s s' W)
   J.ipiZero.keepW w.1 w.2.1 fun o ho =>
     w.mem_eq (nodeAt_aligned (J.sr.core.nodes _ J.sr.sch.cpuCs) (by omega) (by omega)) (hW o ho)
 
+/-- (record edit F4) **The `KERNEL_ROOT` word is the spec's global user VSpace** (`NdOKA.kroot`): the tie `execIdle` /
+`execThread` need (`vspace::set_kernel_vm_root` reads that word, `kernelRootWritesA σ` names the spec's). -/
+theorem JStage3A.kroot :
+  specPtr (L.mem s (Fl4ProofsA64.P1.krA (L := L) s)) = σ.archState.armUsGlobalVspace :=
+  J.domOK.kroot
+
 end off
 
 /-- A word at or above the ASID table is off `DomW`. -/

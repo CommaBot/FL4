@@ -136,7 +136,8 @@ abbrev WitJ (Z : XSetsA) (r now mt sl : U64) (uw : U64 → U64) (s : BS) (a : WA
     ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Fl4SpecA64.fl4A64Platform.numNodes (J5A bst)
     (J7A bst (J7R2A bst AR1 Wit2.ar1_plat.ipa)) s a σ (w1MA IB 1)
 
-theorem wit_entryIn (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA)
+theorem wit_entryIn (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) :
     KEntryFaultInA bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
       (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv (IB : U64).val
@@ -144,7 +145,7 @@ theorem wit_entryIn (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4
       (witS r wNow mt sl uw) a (witSA wNow mt sl uw) where
   J := by
     rw [O.nodes]
-    exact wit_syscallA (fun _ _ => True) Wit2.witArA (a := a) r wNow mt sl uw Wit2.ar1_plat.ipa trivial O.nodes hsl
+    exact wit_syscallA (fun _ _ => True) Wit2.witArA (a := a) r wNow mt sl uw Wit2.ar1_plat.ipa trivial O.nodes hsl hr
   hvp := wit_hvp
   P := Wit2.ar1_now
   hClock := ha
@@ -317,7 +318,7 @@ theorem wit_kRuns {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool)
 set_option maxHeartbeats 4000000 in
 /-- **`syscallSend_refinesA` at the witness**, for `Send`, `NBSend` and `Call`. -/
 theorem wit_tierA (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
     (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall) (hnum : number = syscallNumberA call)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
     kBodyA bst AR1 (witS r wNow mt sl uw) a (.syscall number rep call) ⦃ res =>
@@ -326,9 +327,9 @@ theorem wit_tierA (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw u
         (kOpA (.syscall number rep call)) (witSA wNow mt sl uw) res ⦄ :=
   syscallSend_refinesA Wit2.ar1_total Wit2.ar1_spi Wit2.ar1_plat ⟨fun _ => (WP.spec_ok _).2 rfl⟩
     (Wit2.ar1_faultEnv O witZA (wit_hCs O)) O.hlimit O.hag O.hconv O.v2 number rep call hnum hc
-    (wit_entryIn O hsl a ha) (wit_hCharge O hsl a)
+    (wit_entryIn O hsl hr a ha) (wit_hCharge O hsl a)
     (fun Q Rl sb ab τ τPC _ eb _ Jr _ => by
-      obtain ⟨a1, hb, -⟩ := wit_budget_id O hsl a ha
+      obtain ⟨a1, hb, -⟩ := wit_budget_id O hsl hr a ha
       rw [wit_faultIP_id, hb] at eb
       have e := ok_inj_ff eb
       have hsb : sb = witS r wNow mt sl uw := (congrArg (fun p => p.2.1) e).symm

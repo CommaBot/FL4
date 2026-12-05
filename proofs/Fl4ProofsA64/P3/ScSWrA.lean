@@ -105,21 +105,23 @@ theorem SKeepA.two {σ σ' : State Unit} {N T : ObjRef} {xs ys : SchedContext} {
 end Spec
 
 /-- The words `NdOKA` reads: the node count `NUM_NODES` `[0, 8)` (record edit F1), the schedule position and start
-`[24, 40)` and the table `[192, 224)` of the kernel-state block `k` (record edit #8b-B1: moved here from
+`[24, 40)`, the `KERNEL_ROOT` word `[48, 56)` (record edit F4) and the table `[192, 224)` of the kernel-state block `k` (record edit #8b-B1: moved here from
 `P3/ScDomainA`). -/
 def DomW (k b : U64) : Prop :=
   (k.val ≤ b.val ∧ b.val < k.val + 8) ∨ (k.val + 24 ≤ b.val ∧ b.val < k.val + 40) ∨
-    (k.val + 192 ≤ b.val ∧ b.val < k.val + 224)
+    (k.val + 48 ≤ b.val ∧ b.val < k.val + 56) ∨ (k.val + 192 ≤ b.val ∧ b.val < k.val + 224)
 
 /-- **The kernel-state words a scheduler step may write** (Architect 23:50Z, G1; record edit #8b-B1 drops the
-domain-schedule words `DomW`): the global words `[8, 24)` and `[40, 192)` (domain, time, work counter) and the 128
+domain-schedule words `DomW`): the global words `[8, 24)`, `[40, 48)` and `[56, 192)` (domain, time, work counter; record edit F4 leaves the
+`KERNEL_ROOT` word `[48, 56)` out) and the 128
 per-core node blocks `[223488, 772352)` (ready / release queues, action, reprogram); strictly off the IRQ-node slots
 `[43232, 215264)`, `OS`, VSpace and frames, the ASID table and the domain-schedule words `DomW` (`NdOKA`'s).
 `next_domain` writes the latter and uses the broader `MWrDA` / `MFrDA`. (Record edit B2: the two IPI-pair words of every
 node block, offsets 120 and 128, are no scheduler write: a queue operation on a thread of the current core
 writes none, `P1.LawfulStore.QFootN`; `ipiZero` is framed by it.) -/
 def SKsA (k b : U64) : Prop :=
-  (k.val + 8 ≤ b.val ∧ b.val < k.val + 24) ∨ (k.val + 40 ≤ b.val ∧ b.val < k.val + 192) ∨
+  (k.val + 8 ≤ b.val ∧ b.val < k.val + 24) ∨ (k.val + 40 ≤ b.val ∧ b.val < k.val + 48) ∨
+    (k.val + 56 ≤ b.val ∧ b.val < k.val + 192) ∨
     (k.val + 223488 ≤ b.val ∧ b.val < k.val + 772352 ∧ (b.val - k.val - 223488) % 4288 ≠ 120 ∧
       (b.val - k.val - 223488) % 4288 ≠ 128)
 
@@ -237,7 +239,7 @@ theorem SchedSRN.node_sks {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
   have hcl : c.val < 128 := by have := (hcs c).1 hc; omega
   have hv := nodeAt_valSc (s := s) H.ksFit hcl ho
   unfold SKsA; rw [hv]
-  right; right
+  right; right; right
   refine ⟨by omega, by omega, ?_, ?_⟩ <;> omega
 
 /-- **A scheduler-queue footprint is in `SWrA`** (module docstring). -/

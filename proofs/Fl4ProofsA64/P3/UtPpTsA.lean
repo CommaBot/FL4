@@ -153,7 +153,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     rcases J.ko.1 q k hq ne with g' | g' <;> omega
   have offW : ∀ b : U64, Aligned b → ¬ (b = tA ∨ b = cA) → L.mem s' b = L.mem s b := fun b hb n => hw.mem_eq hb n
   have wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (inKsS b hb)))))
+    hw.mono fun b hb => Or.inl (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (inKsS b hb))))))
   have osk : OSKeep st OS s s' := J.osKeep_stepA wS
   have tcbK : ∀ t ∈ Z.T, ∀ b : U64, Aligned b → t.val ≤ b.val → b.val < t.val + 4096 → L.mem s' b = L.mem s b := by
     intro t ht b hb h1 h2

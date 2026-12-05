@@ -6,7 +6,8 @@ import Fl4ProofsA64.P3.ScChooseA
 /-!
 Local next-domain writes and silent IPI dispatch. [J] `NdOKA` relates
 the concrete array, limit, running index and start index to the spec's
-domain schedule, and (record edit F1) the node-count word `NUM_NODES` to the platform's `numNodes`. The
+domain schedule, and (record edit F1) the node-count word `NUM_NODES` to the platform's `numNodes`, and (record edit
+F4) the `KERNEL_ROOT` word to the spec's global user VSpace (`armUsGlobalVspace`). The
 zero-duration marker applies after the bounds
 check. [S] The silent tail requires both IPI words to be zero.
 -/
@@ -57,6 +58,14 @@ structure NdOKA (s : S) (σ : State Unit) where
   /-- (record edit F1) The kernel-state block's node-count word `NUM_NODES` (offset 0) is the platform's `numNodes`
   (boot writes it; no step writes it: `DomW` covers it, and the scheduler write set `SKsA` starts at offset 8). -/
   nodes : (L.mem s (core.num.U64.wrapping_add (L.ksb s) 0#u64)).val = fl4A64Platform.numNodes
+  /-- (record edit F4) **The `KERNEL_ROOT` word (offset 48, in `DomW`) is the spec's global user VSpace**:
+  `vspace::kernel_root` reads it in `set_kernel_vm_root`, so `execIdle` / `execThread`'s `kernelRootWritesA σ` is what
+  FL4 installs. Written once at boot, kept by every step off `DomW` and by every spec step (`DomKeepA.gvs`). -/
+  kroot : specPtr (L.mem s (krA (L := L) s)) = σ.archState.armUsGlobalVspace
+
+theorem krA_eq48A {s : S} : krA (L := L) s = core.num.U64.wrapping_add (L.ksb s) 48#u64 := by
+  unfold krA
+  rw [show layout.ks.KERNEL_ROOT = 48#u64 from by unfold layout.ks.KERNEL_ROOT; rfl]
 
 theorem NdOKA.entry_domain_zero {s : S} {σ : State Unit}
     (H : NdOKA (st := st) s σ) {i : Nat} {e : Domain × DomainDuration}
@@ -403,13 +412,15 @@ private theorem domReadsA {x y : S}
 and the start and table words are as before. -/
 theorem NdOKA.moveIdx {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
     (hs : σ1.domainStartIndex = σ.domainStartIndex) (hl : σ1.domainList = σ.domainList)
+    (hg : σ1.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace)
     (hk : L.ksb s1 = L.ksb s) (hc : L.cpu s1 = L.cpu s)
     (hi : (domIndexWordA (st := st) s1).val = σ1.domainIndex)
     (hw : ∀ b : U64, Aligned b → (b.val = (L.ksb s).val ∨ b.val = (L.ksb s).val + 32 ∨
-      ((L.ksb s).val + 192 ≤ b.val ∧ b.val < (L.ksb s).val + 224)) → L.mem s1 b = L.mem s b)
+      b.val = (L.ksb s).val + 48 ∨ ((L.ksb s).val + 192 ≤ b.val ∧ b.val < (L.ksb s).val + 224)) →
+      L.mem s1 b = L.mem s b)
     (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) :
     NdOKA (st := st) s1 σ1 := by
-  have head (off : U64) (lo : off.val = 32 ∨ 192 ≤ off.val) (hi : off.val < 224) (a8 : off.val % 8 = 0) :
+  have head (off : U64) (lo : off.val = 32 ∨ off.val = 48 ∨ 192 ≤ off.val) (hi : off.val < 224) (a8 : off.val % 8 = 0) :
       L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) off) = L.mem s (core.num.U64.wrapping_add (L.ksb s) off) := by
     rw [hk]
     have v := domKsValA fit hi
@@ -422,14 +433,17 @@ theorem NdOKA.moveIdx {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s �
     exact hw _ (by unfold Aligned; omega) (by omega)
   have start : domStartWordA (st := st) s1 = domStartWordA (st := st) s :=
     head _ (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
+  have kroot : specPtr (L.mem s1 (krA (L := L) s1)) = σ1.archState.armUsGlobalVspace := by
+    rw [krA_eq48A, head 48#u64 (Or.inr (Or.inl (by decide))) (by decide) (by decide), hg, ← krA_eq48A]
+    exact H.kroot
   refine ⟨hi, by rw [start, hs]; exact H.start, ?_, by rw [start]; exact H.startBound, by rw [hl]; exact H.dom,
-    by rw [hl]; exact H.len, by rw [n0]; exact H.nodes⟩
+    by rw [hl]; exact H.len, by rw [n0]; exact H.nodes, kroot⟩
   intro i hi
   obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
   have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
   have al1 : (L.ksb s1).val % 8 = 0 := by rw [hk]; exact al
   have cpu1 : (L.cpu s1).val < 128 := by rw [hc]; exact cpu
-  have now := domReadsA (st := st) (x := s1) (y := s) (fun off lo h a => head off (Or.inr lo) h a) hi
+  have now := domReadsA (st := st) (x := s1) (y := s) (fun off lo h a => head off (Or.inr (Or.inr lo)) h a) hi
   have pk (z : S) (j : U64) : L.ksb (nextDomainPrefixA (st := st) z j) = L.ksb z := by
     unfold nextDomainPrefixA domainWriteA
     simp only [L.ksb_wr]
@@ -440,7 +454,7 @@ theorem NdOKA.moveIdx {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s �
       have v1 := domKsValA fit1 h
       rw [domPrefixTableA fit1 al1 cpu1 i (by rw [v1]; omega) (by rw [v1]; omega) (by rw [v1]; omega),
         domPrefixTableA fit al cpu i (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)]
-      exact head off (Or.inr lo) h a) hi
+      exact head off (Or.inr (Or.inr lo)) h a) hi
   exact ⟨p, d, w, by rw [hl]; exact hp, hd, hw, now.1.trans r1, pre.2.trans r2, pre.1.trans r3⟩
 
 /-- The header words after the five `next_domain` writes: the position word is the new index; the start and table
@@ -450,7 +464,7 @@ private theorem nextDomainHeadA {s : S} (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 6
     let s' := domainWriteA (st := st) (domainWriteA (st := st) (nextDomainPrefixA (st := st) s k) layout.ks.CUR_DOMAIN d)
       layout.ks.DOMAIN_TIME w
     L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧ domIndexWordA (st := st) s' = k ∧
-      ∀ b : U64, Aligned b → (b.val = (L.ksb s).val ∨ b.val = (L.ksb s).val + 32 ∨
+      ∀ b : U64, Aligned b → (b.val = (L.ksb s).val ∨ b.val = (L.ksb s).val + 32 ∨ b.val = (L.ksb s).val + 48 ∨
         ((L.ksb s).val + 192 ≤ b.val ∧ b.val < (L.ksb s).val + 224)) → L.mem s' b = L.mem s b := by
   have v8 := domKsValA (off := layout.ks.CUR_DOMAIN) fit (by simp [layout.ks.CUR_DOMAIN])
   have v16 := domKsValA (off := layout.ks.DOMAIN_TIME) fit (by simp [layout.ks.DOMAIN_TIME])
@@ -519,7 +533,7 @@ theorem next_domain_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     exact lt_of_lt_of_le ((hcs _).1 H.sched.toSchedSRN.sch.cpuCs) hn
   have head := nextDomainHeadA (st := st) fit al cpu i 0#u64 w
   refine ⟨_, ?_, R5, (((F1.transA F2 rfl rfl).trans F3 rfl rfl).trans F4 rfl rfl).trans F5 rfl rfl,
-    N.moveIdx rfl rfl head.1 head.2.1 (congrArg (fun x : U64 => x.val) head.2.2.1) head.2.2.2 fit al cpu⟩
+    N.moveIdx rfl rfl rfl head.1 head.2.1 (congrArg (fun x : U64 => x.val) head.2.2.1) head.2.2.2 fit al cpu⟩
   rw [fl4NextDomain_unitA]
   dsimp only
   rw [hp, ← index]
@@ -592,7 +606,7 @@ theorem NdOKA.keepR {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
     (D : DomKeepA σ σ1) (hk : L.ksb s1 = L.ksb s) (hc : L.cpu s1 = L.cpu s)
     (hw : ∀ b : U64, Aligned b → DomW (L.ksb s) b → L.mem s1 b = L.mem s b) (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64)
     (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) : NdOKA (st := st) s1 σ1 := by
-  have head (off : U64) (lo : off.val = 24 ∨ off.val = 32 ∨ 192 ≤ off.val) (hi : off.val < 224)
+  have head (off : U64) (lo : off.val = 24 ∨ off.val = 32 ∨ off.val = 48 ∨ 192 ≤ off.val) (hi : off.val < 224)
       (a8 : off.val % 8 = 0) :
       L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) off) = L.mem s (core.num.U64.wrapping_add (L.ksb s) off) := by
     rw [hk]
@@ -608,15 +622,19 @@ theorem NdOKA.keepR {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
     have z : (0#u64 : U64).val = 0 := rfl
     have v := domKsValA fit (off := 0#u64) (by rw [z]; omega)
     exact hw _ (by unfold Aligned; omega) (by unfold DomW; omega)
+  have kroot : specPtr (L.mem s1 (krA (L := L) s1)) = σ1.archState.armUsGlobalVspace := by
+    rw [krA_eq48A, head 48#u64 (Or.inr (Or.inr (Or.inl (by decide)))) (by decide) (by decide), D.gvs,
+      ← krA_eq48A]
+    exact H.kroot
   refine ⟨by rw [index, D.index]; exact H.index, by rw [start, D.start]; exact H.start, ?_,
     by rw [start]; exact H.startBound, by rw [D.table]; exact H.dom, by rw [D.table]; exact H.len,
-    by rw [n0]; exact H.nodes⟩
+    by rw [n0]; exact H.nodes, kroot⟩
   intro i hi
   obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
   have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
   have al1 : (L.ksb s1).val % 8 = 0 := by rw [hk]; exact al
   have cpu1 : (L.cpu s1).val < 128 := by rw [hc]; exact cpu
-  have now := domReadsA (st := st) (x := s1) (y := s) (fun off lo h a => head off (Or.inr (Or.inr lo)) h a) hi
+  have now := domReadsA (st := st) (x := s1) (y := s) (fun off lo h a => head off (Or.inr (Or.inr (Or.inr lo))) h a) hi
   have pk (z : S) (j : U64) : L.ksb (nextDomainPrefixA (st := st) z j) = L.ksb z := by
     unfold nextDomainPrefixA domainWriteA
     simp only [L.ksb_wr]
@@ -627,7 +645,7 @@ theorem NdOKA.keepR {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
       have v1 := domKsValA fit1 h
       rw [domPrefixTableA fit1 al1 cpu1 i (by rw [v1]; omega) (by rw [v1]; omega) (by rw [v1]; omega),
         domPrefixTableA fit al cpu i (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)]
-      exact head off (Or.inr (Or.inr lo)) h a) hi
+      exact head off (Or.inr (Or.inr (Or.inr lo))) h a) hi
   exact ⟨p, d, w, by rw [D.table]; exact hp, hd, hw, now.1.trans r1, pre.2.trans r2, pre.1.trans r3⟩
 
 
@@ -678,6 +696,7 @@ theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
     (w208 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 208#u64) = 0#u64)
     (w216 : L.mem s (core.num.U64.wrapping_add (L.ksb s) 216#u64) = 0#u64)
     (w0 : (L.mem s (core.num.U64.wrapping_add (L.ksb s) 0#u64)).val = fl4A64Platform.numNodes)
+    (w48 : specPtr (L.mem s (core.num.U64.wrapping_add (L.ksb s) 48#u64)) = σ.archState.armUsGlobalVspace)
     (fit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64) (al : (L.ksb s).val % 8 = 0) (cpu : (L.cpu s).val < 128) :
     NdOKA (st := st) s σ := by
   have a24 : layout.ks.DOM_SCHED_IDX = 24#u64 := by unfold layout.ks.DOM_SCHED_IDX; rfl
@@ -687,7 +706,8 @@ theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
   have two : (layout.NUM_DOMAIN_SCHEDULES).val = 2 := by
     simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
   refine ⟨by rw [idx, hi]; rfl, by rw [start, hst]; rfl, ?_, ?_, ?_, by
-    rw [hl]; simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES], w0⟩
+    rw [hl]; simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES], w0, by
+    rw [krA_eq48A]; exact w48⟩
   rotate_left
   · rw [start]
     show (0#u64 : U64).val < layout.NUM_DOMAIN_SCHEDULES.val

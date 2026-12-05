@@ -165,6 +165,7 @@ theorem wit_hvp {r now mt sl : U64} {uw : U64 → U64} :
 
 /-- **The budget prefix is the identity at the witness.** -/
 theorem wit_budget_id (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (a : WA) (ha : Wit2.WClock a (witSA wNow mt sl uw).machineState) :
     ∃ a1, syscall.budget_ok bst AR1 (witS r wNow mt sl uw) a = ok (true, witS r wNow mt sl uw, a1) ∧
       sched.update_timestamp bst AR1 (witS r wNow mt sl uw) a = ok (witS r wNow mt sl uw, a1) := by
@@ -173,7 +174,7 @@ theorem wit_budget_id (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hs
       ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Fl4SpecA64.fl4A64Platform.numNodes (J5A bst)
       (J7A bst (J7R2A bst AR1 Wit2.ar1_plat.ipa)) (witS r wNow mt sl uw) a (witSA wNow mt sl uw) (w1MA IB 1) := by
     rw [O.nodes]
-    exact wit_syscallA (fun _ _ => True) Wit2.witArA (a := a) r wNow mt sl uw Wit2.ar1_plat.ipa trivial O.nodes hsl
+    exact wit_syscallA (fun _ _ => True) Wit2.witArA (a := a) r wNow mt sl uw Wit2.ar1_plat.ipa trivial O.nodes hsl hr
   exact J.budgetOkIdA (AR' := fun _ _ => True) wit_hvp Wit2.ar1_now ha O.nd wit_counterStep (wit_hNow O)
     (WP.spec_mono (Fl4ProofsA64.P0.sched.update_timestamp.p0 bst AR1 _ a bstTotal Wit2.ar1_total) fun _ _ => trivial)
     (Wit2.ar1_fl4MinBudget O) ((J.sr.sch.time).symm.trans rfl) (fun _ e => wit_hsuf O hsl e) (fun b => bwr_self _ b)

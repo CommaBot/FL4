@@ -336,6 +336,12 @@ theorem JStage3BA.ipiKeepOf {s' : S} {W : U64 → Prop} (w : WritesIn st s s' W)
   J.ipiZero.keepW w.1 w.2.1 fun o ho =>
     w.mem_eq (nodeAt_aligned (J.sr.core.nodes _ J.sr.sch.cpuCs) (by omega) (by omega)) (hW o ho)
 
+omit [J7PpA st J7] in
+/-- (record edit F4) The `KERNEL_ROOT` word is the spec's global user VSpace. -/
+theorem JStage3BA.kroot :
+  specPtr (L.mem s (Fl4ProofsA64.P1.krA (L := L) s)) = σ.archState.armUsGlobalVspace :=
+  J.domOK.kroot
+
 end offBA
 
 section offTA
@@ -431,6 +437,12 @@ theorem JStage3TA.ipiKeepOf {s' : S} {W : U64 → Prop} (w : WritesIn st s s' W)
     (hW : ∀ o : U64, (o.val = 120 ∨ o.val = 128) → ¬ W (L.nodeAt s (L.cpu s) o)) :
     Sched.SilentScheduleIpiA (st := st) s' :=
   J.toBA.ipiKeepOf w hW
+
+omit [J7PpA st J7] in
+/-- (record edit F4) The `KERNEL_ROOT` word is the spec's global user VSpace. -/
+theorem JStage3TA.kroot :
+  specPtr (L.mem s (Fl4ProofsA64.P1.krA (L := L) s)) = σ.archState.armUsGlobalVspace :=
+  J.domOK.kroot
 
 end offTA
 

@@ -53,14 +53,15 @@ theorem canon1 : BootCanon KB IB 1 ∧ (KB : U64).val + 788736 ≤ layout.PPTR_B
 /-- **The `w1` entry record on a one-node platform, with J5 and J7 concrete** (module docstring). -/
 theorem w1_stage3_one {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A}
     (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
-    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     JStage3EntryA bst AR (w1ZA KB IB 1) (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv
       (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
       (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (w1S KB IB 1 r now mt sl uw) a
       (w1SUA KB IB 1 now mt sl uw) (w1MA IB 1) := by
   have J := w1_stage3 (kb := KB) (ib := IB) (nc := 1) lay1 canon1.1 canon1.2.1 canon1.2.2 hsc1 hsk1 AR (a := a)
-    r now mt sl uw hAR (le_of_eq h1.symm) (le_of_eq h1) hsl (fun _ _ _ _ _ _ => True)
+    r now mt sl uw hAR (le_of_eq h1.symm) (le_of_eq h1) hsl hr (fun _ _ _ _ _ _ => True)
     (fun _ _ _ _ _ _ => True) trivial trivial
   refine J.addKt (KtOut.noUb (w1K_out lay1)) (fun _ h => absurd h (Set.notMem_empty _)) (fun q hq b hb => ?_)
     (fun q hq => by
