@@ -30,6 +30,7 @@ import Fl4SpecA64.Ext.Invocation
 import Fl4ProofsA64.P3.FrontEndExtraA
 import Fl4ProofsA64.P3.EmptyA
 import Fl4ProofsA64.P3.CnodeCopyA
+import Fl4ProofsA64.P3.McGrowA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -198,20 +199,22 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 `fl4A64Platform.numNodes`); `Cs` the entry's kernel cores (`XSetsA.Cs`, which no body changes). -/
 def A64RelS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
+  ∃ m' : Fl4SpecA64.McState, McGrowA m m' ∧
   ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
     Z.Cs = Cs ∧
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m ∧
-    Sched.BodyOKA σ m
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m' ∧
+    Sched.BodyOKA σ m'
 
 /-- **The record at a preempted invocation's end** (integration): `A64RelS3` with `BodyPPA` for `BodyOKA`. -/
 def A64RelPS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
+  ∃ m' : Fl4SpecA64.McState, McGrowA m m' ∧
   ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
     Z.Cs = Cs ∧
-    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m ∧
-    Sched.BodyPPA σ m
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m' ∧
+    Sched.BodyPPA σ m'
 
 /-- The record by FL4's invocation result: `A64RelPS3` after `Preempted`, `A64RelS3` otherwise. -/
 def A64RelRS3 (AR : A → HwRootA → Prop) (ar : machine.Arch A) (nA : U64) (n : Nat) (Cs : Set U64)
@@ -275,8 +278,8 @@ theorem VsErrRelA.ne_preempted {e : error.Exc} {e' : Fl4SpecA64.SyscallError} (h
 theorem A64RelS3.toPS {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
     {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m) :
     A64RelPS3 st AR ar nA n Cs s a σ m :=
-  let ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B⟩ := R
-  ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B.toPP⟩
+  let ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B⟩ := R
+  ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hCs, J, B.toPP⟩
 
 theorem A64RelS3.toR {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {n : Nat} {Cs : Set U64} {s : S}
     {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (R : A64RelS3 st AR ar nA n Cs s a σ m)
@@ -298,7 +301,15 @@ theorem A64RelS3.ofJ {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Cs : Set U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (B : Sched.BodyOKA σ m) (hCs : Z.Cs = Cs := by rfl) : A64RelS3 st AR ar nA n Cs s a σ m :=
-  ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hCs, J, B⟩
+  ⟨m, McGrowA.refl m, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hCs, J, B⟩
+
+theorem A64RelS3.ofJg {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m m' : Fl4SpecA64.McState} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Cs : Set U64} (hg : McGrowA m m')
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m')
+    (B : Sched.BodyOKA σ m') (hCs : Z.Cs = Cs := by rfl) : A64RelS3 st AR ar nA n Cs s a σ m :=
+  ⟨m', hg, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hCs, J, B⟩
 
 end
 
