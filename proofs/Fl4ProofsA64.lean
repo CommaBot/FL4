@@ -2199,6 +2199,7 @@ import Fl4ProofsA64.P3.Stage3LiftTestClearA
 import Fl4ProofsA64.P3.Stage3DispReplyA
 import Fl4ProofsA64.P3.Stage3LiftDomainA
 import Fl4ProofsA64.P3.Stage3DispDomA
+import Fl4ProofsA64.P3.Stage3DomSchedA
 import Fl4ProofsA64.P3.Stage3ErrPreA
 import Fl4ProofsA64.P3.Stage3ErrKeepA
 import Fl4ProofsA64.P3.Stage3ErrKeep2A
