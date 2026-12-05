@@ -59,7 +59,7 @@ theorem wit_ut_prems (O : OpaqueWA) (a : WA) :
 
 /-- **Platform and state premises of the chunk-loop arms** (`UtPreScopeA.retypeRstPre`, `UtScopeA.retypeRstBig`) at the
 witness world: one core, the chunk size, the entry `CounterStepA`, and the untyped of slot `53` is at least a chunk. -/
-theorem wit_utChunk_prems (O : OpaqueWA) {c0 mt sl : U64} {uw : U64 → U64} :
+theorem wit_utChunk_prems (O : OpaqueWA) {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} :
     Fl4SpecA64.fl4A64Platform.numNodes ≤ Fl4SpecA64.fl4A64Platform.numNodes ∧
       (∀ c ∈ witZA.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) ∧ Fl4SpecA64.resetChunkBits = 16 ∧
       Sched.CounterStepA (witSAc c0 wNow mt sl uw) ∧
