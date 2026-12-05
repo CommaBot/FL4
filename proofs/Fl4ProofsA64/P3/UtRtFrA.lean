@@ -141,6 +141,71 @@ theorem utRt_newTopA {n : Nat} (hn : n < 15) {aligned us p sb : U64} {win j : Na
   rw [ht]
   omega
 
+/-- **`FrLamA` after Retype** (E0.5b): an old physical cap is disjoint from an untyped's free part or an untyped
+containing it (`UtInvA.noov`), the new caps lie in the free part and are pairwise disjoint or the same slot. -/
+theorem utRt_lamA {OS OS' : Set U64} {s s' : S} (h : FrLamA st OS s) {par : U64 → Option U64}
+    (U : UtInvA st OS par s) {x p b i : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d)
+    (New : U64 → Prop)
+    (hOldY : ∀ y ∈ OS', ¬ New y → ∀ (p0 rt : U64) (mp e : Bool) (asid va : U64),
+      capA st s' y = .Frame p0 .Large rt false mp e asid va →
+      ∃ y0 ∈ OS, ∃ (q0 rt0 : U64) (mp0 e0 : Bool) (a0 v0 : U64),
+        capA st s y0 = .Frame q0 .Large rt0 false mp0 e0 a0 v0 ∧
+        baseA (capA st s' y) = baseA (capA st s y0) ∧ topA (capA st s' y) = topA (capA st s y0))
+    (hOldZ : ∀ z ∈ OS', ¬ New z → physA (capA st s' z) = true →
+      ∃ z0 ∈ OS, physA (capA st s z0) = true ∧ baseA (capA st s' z) = baseA (capA st s z0) ∧
+        topA (capA st s' z) = topA (capA st s z0) ∧
+        (isFrA (capA st s z0) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s z0 = false →
+          isFrA (capA st s' z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' z = false))
+    (hNewR : ∀ y ∈ OS', New y → physA (capA st s' y) = true →
+      p.val + i.val ≤ baseA (capA st s' y) ∧ topA (capA st s' y) < p.val + 2 ^ b.val)
+    (hNewS : ∀ y ∈ OS', ∀ z ∈ OS', New y → New z → y ≠ z → physA (capA st s' y) = true →
+      physA (capA st s' z) = true → DisjA (capA st s' y) (capA st s' z)) :
+    FrLamA st OS' s' := by
+  have hr := U.reg x hx (by rw [hcx]; exact physA_ut _ _ _ _)
+  rw [hcx] at hr
+  obtain ⟨r1, r2, -⟩ := ut_rangeA (capA_ut_b hcx) hr
+  have bx : baseA (capA st s x) = p.val := by rw [hcx]; exact r1
+  have tx : topA (capA st s x) = p.val + 2 ^ b.val - 1 := by rw [hcx]; exact r2
+  have h2 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
+  intro y hy p0 rt mp e asid va hc z hz pz
+  have fy : isFrA (capA st s' y) = true := by rw [hc]; rfl
+  have py : physA (capA st s' y) = true := (utFr_physA fy).1
+  by_cases ny : New y
+  · obtain ⟨ylo, yhi⟩ := hNewR y hy ny py
+    by_cases nz : New z
+    · by_cases yz : y = z
+      · subst yz; exact Or.inr (Or.inr ⟨le_refl _, le_refl _⟩)
+      · exact Or.inl (Or.symm (hNewS y hy z hz ny nz yz py pz))
+    · obtain ⟨z0, hz0, pz0, bz, tz, -⟩ := hOldZ z hz nz pz
+      rcases U.noov x hx p b i d hcx z0 hz0 pz0 with dj | ⟨-, wi⟩
+      · left
+        unfold DisjRA at dj
+        unfold DisjA
+        rw [bz, tz]
+        omega
+      · right; right
+        unfold WithinA at wi ⊢
+        rw [bx, tx] at wi
+        rw [bz, tz]
+        omega
+  · obtain ⟨y0, hy0, q0, rt0, mp0, e0, a0, v0, hc0, b1, t1⟩ := hOldY y hy ny p0 rt mp e asid va hc
+    have f0 : isFrA (capA st s y0) = true := by rw [hc0]; rfl
+    have p0' : physA (capA st s y0) = true := (utFr_physA f0).1
+    by_cases nz : New z
+    · obtain ⟨zlo, zhi⟩ := hNewR z hz nz pz
+      rcases U.noov x hx p b i d hcx y0 hy0 p0' with dj | ⟨hu, -⟩
+      · left
+        unfold DisjRA at dj
+        unfold DisjA
+        rw [b1, t1]
+        omega
+      · rw [(utFr_physA f0).2] at hu; cases hu
+    · obtain ⟨z0, hz0, pz0, bz, tz, fr⟩ := hOldZ z hz nz pz
+      rcases h y0 hy0 q0 rt0 mp0 e0 a0 v0 hc0 z0 hz0 pz0 with dj | ⟨f, r⟩ | w
+      · left; unfold DisjA at dj ⊢; rw [b1, t1, bz, tz]; exact dj
+      · right; left; exact fr f r
+      · right; right; unfold WithinA at w ⊢; rw [b1, t1, bz, tz]; exact w
+
 /-- **`FrBaseApartA` after Retype** (the base clause and the containment clause). -/
 theorem utRt_frBaseA {OS OS' : Set U64} {s s' : S} (h : FrBaseApartA st OS s) {par : U64 → Option U64}
     (U : UtInvA st OS par s) {x p b i : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d)
