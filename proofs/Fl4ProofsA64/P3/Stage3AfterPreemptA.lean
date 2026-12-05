@@ -10,7 +10,11 @@ current SC, else the clear of the consumed time, then the pending interrupt.
 
 Named premises: [J] **`take`** (interrupt service at the preempted state; discharged at the integration merge via
 `JStage3A.handleInterruptA` once sigwake2 removes the `SActA` / `noSwitch` / `hsuf` requirement from the waking
-steps) and [J] **`CurScChargeableA`** (both must be discharged at the integration merge); [J] `T`, `hX`, `hSend`
+steps) and [J] **`CurScChargeableA`** (`chargeable`) (both must be discharged before merge).
+`take` gets the record `A64RelS3`, whose body half is `BodyOKA`, and the `mcs_preemption_point` equation, at the post
+state; it has no `PartFrA` frame from `s`. Fallback, if its discharge turns out to need one: the core
+(`chargeSendRecvCoreA`) already bounds its writes by `SchedStepNWA ∨ BufW Bf`, so that weaker frame and `SchedFrameA`
+can be exported then. [J] `T`, `hX`, `hSend`
 (`SendPA`); [S] `hnd` (one domain); [P] `hA`, `hCs`, `one`, `hag`, `hmb`, `hLimit`, `hmax`, `htu`, `hconv`, `clk`.
 -/
 import Fl4ProofsA64.P3.Stage3PreemptChargeA
@@ -99,7 +103,9 @@ theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
     CI1 Act1 Cl1 hex hns hR
 
 set_option maxHeartbeats 4000000 in
-/-- **`after_invocation` of a preempted invocation** (module docstring): the conclusion is the callers' `hPre` body. -/
+/-- **`after_invocation` of a preempted invocation** (module docstring): the conclusion is the callers' `hPre` body.
+[J] `take` (record with `BodyOKA`, `mcs_preemption_point` equation; no `PartFrA`: fallback in the module docstring) and
+[J] `hch` (`chargeable`) must be discharged before merge. -/
 theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit}
     (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
     (hnd : numDomains = 1) (hn : n = fl4A64Platform.numNodes)

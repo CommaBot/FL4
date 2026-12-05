@@ -16,8 +16,9 @@ message words) is proved here; the decode and perform come from the dispatch top
 
 Named plug-ins: `hFault` [J] (a lookup fault of a blocking invocation: `handle_fault` against `handle_fault`);
 `hErr` [J] (the code after a decode that returned an `Err` other than preemption: Lift 1b's error lemma); `hPre` [J]
-(`after_invocation` after a preempted invocation, from `A64RelPS3` to `A64RelS3`; its body is `afterPreemptA`,
-`P3/Stage3AfterPreemptA`, over that theorem's named premises, to be wired at the integration merge); the `InvSpecA` clause of `hScope` [J] (the spec's decode and
+(`after_invocation` after a preempted invocation, from `A64RelPS3` to `A64RelS3`: **discharged by `afterPreemptA`**,
+`P3/Stage3AfterPreemptA`, over that theorem's named premises, of which the narrowed [J] `take` and [J]
+`CurScChargeableA` (`chargeable`) must be discharged before merge; not wired here, the callers keep `hPre`); the `InvSpecA` clause of `hScope` [J] (the spec's decode and
 perform, at the spec prefix's own outcome); `hP1` [P1] (`EpiP1A`).
 
 New module.
