@@ -96,27 +96,6 @@ theorem capS2_rs {x : U64} {i : Nat} (hi : i < 8192) (hx : x.val = RRb + 32 * i)
   unfold capA
   rw [e1, e2]
 
-/-- A root TCB slot is not changed. -/
-theorem capS2_ts {i : U64} (hi : i.val < 7) : capA bst S2 (slotIdx RT i) =
-    capA bst S1 (slotIdx RT i) := by
-  have v : (slotIdx RT i).val = RTb + 32 * i.val := by
-    have e : slotIdx RT i = ts i := rfl
-    rw [e, ts_val (by omega)]
-    omega
-  have h8 : (wa (slotIdx RT i) 8#u64).val = RTb + 32 * i.val + 8 := by
-    rw [wa_valm, v]; simp; omega
-  have e1 : bL.mem S2 (slotIdx RT i) = bL.mem S1 (slotIdx RT i) :=
-    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
-  have e2 : bL.mem S2 (wa (slotIdx RT i) 8#u64) = bL.mem S1 (wa (slotIdx RT i) 8#u64) :=
-    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
-  unfold capA
-  rw [e1, e2]
-
-theorem tcbSlot_ok (i : U64) (hi : i.val < 7) : obj.Tcb.slot RT i = ok (slotIdx RT i) := by
-  have z : layout.cte.SIZE = 32#u64 := by simp [layout.cte.SIZE]
-  unfold obj.Tcb.slot slotIdx
-  simp only [lift, bind_ok, z]
-
 /-! ## The prefix lookups -/
 
 /-- **`msg_info`**: label `CNodeCopy`, one extra cap, length 5. -/

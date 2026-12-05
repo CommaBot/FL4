@@ -215,6 +215,28 @@ theorem rt_stA1 : bL.mem S1 (stA (bwv RTb)) = 1#u64 := by
 theorem rt_affA1 : bL.mem S1 (affA (bwv RTb)) = 0#u64 :=
   (rt_word (o := 3520#u64) (k := 3520) (by simp) (by omega)).trans (by simp [rtW])
 
+/-! ## Root TCB slots (shared by every witness's reads) -/
+
+/-- A root TCB slot is not changed by the witness's nine words. -/
+theorem capS2_ts {i : U64} (hi : i.val < 7) : capA bst S2 (slotIdx (bwv RTb) i) = capA bst S1 (slotIdx (bwv RTb) i) := by
+  have v : (slotIdx (bwv RTb) i).val = RTb + 32 * i.val := by
+    have e : slotIdx (bwv RTb) i = ts i := rfl
+    rw [e, ts_val (by omega)]
+    omega
+  have h8 : (wa (slotIdx (bwv RTb) i) 8#u64).val = RTb + 32 * i.val + 8 := by
+    rw [wa_valm, v]; simp; omega
+  have e1 : bL.mem S2 (slotIdx (bwv RTb) i) = bL.mem S1 (slotIdx (bwv RTb) i) :=
+    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  have e2 : bL.mem S2 (wa (slotIdx (bwv RTb) i) 8#u64) = bL.mem S1 (wa (slotIdx (bwv RTb) i) 8#u64) :=
+    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  unfold capA
+  rw [e1, e2]
+
+theorem tcbSlot_ok (i : U64) (hi : i.val < 7) : obj.Tcb.slot (bwv RTb) i = ok (slotIdx (bwv RTb) i) := by
+  have z : layout.cte.SIZE = 32#u64 := by simp [layout.cte.SIZE]
+  unfold obj.Tcb.slot slotIdx
+  simp only [lift, bind_ok, z]
+
 end
 
 end Fl4ProofsA64.P3.Wit

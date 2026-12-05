@@ -284,14 +284,10 @@ theorem wit_scope (O : OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA6
 
 /-- **`kRuns` at the witness**: the syscall number is in range and the entry's `FAULT_IP` write finds the thread's
 `TRAP_SYSCALLS` flag clear (its flags word is zero). -/
-theorem wit_kRuns {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall)
-    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
+theorem wit_kRunsG {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool)
+    (call : Fl4SpecA64.Syscall)
+    (rng : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX) :
     kRuns bst (witSc c0 r wNow mt sl uw) (.syscall number rep call) := by
-  have rng : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX := by
-    subst hnum
-    rcases hc with rfl | rfl | rfl <;> simp only [syscallNumberA] <;>
-      first | decide | scalar_tac | (constructor <;> simp [fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
-        fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall] <;> decide)
   have ct : sched.cur_thread bst (witSc c0 r wNow mt sl uw) = ok (bwv RTb) := by rw [cur_thread_ok, curW2]
   have hset : obj.Tcb.set_reg bst (bwv RTb) (witSc c0 r wNow mt sl uw) layout.reg.FAULT_IP
       (core.num.U64.wrapping_sub (bL.mem (witSc c0 r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64) =
@@ -314,6 +310,16 @@ theorem wit_kRuns {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (number : I64
   refine ⟨rng.1, rng.2, bwv RTb, _, witSc c0 r wNow mt sl uw, 0#u64, ct, tcb_reg_eqA _ _ _, hset.trans (by rw [fid]), ?_, ?_⟩
   · rw [flags_ok, hf]
   · first | simp | (apply UScalar.eq_of_val_eq; simp)
+
+theorem wit_kRuns {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall)
+    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
+    kRuns bst (witSc c0 r wNow mt sl uw) (.syscall number rep call) := by
+  have rng : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX := by
+    subst hnum
+    rcases hc with rfl | rfl | rfl <;> simp only [syscallNumberA] <;>
+      first | decide | scalar_tac | (constructor <;> simp [fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
+        fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall] <;> decide)
+  exact wit_kRunsG number rep call rng
 
 /-- The witness's `r` exists: FL4's pointer of the spec's global page-table pointer. -/
 theorem wit_r_ex : ∃ r : U64, specPtr r = Fl4SpecA64.armGlobalPtPtr :=

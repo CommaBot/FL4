@@ -169,10 +169,10 @@ local instance witPlainB : PlainStore bst := ⟨fun _ => rfl⟩
 local notation "SL2" => (bwv (RRb + 64))
 local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 
-/-- No thread of the witness's spec state runs a guest: its TCBs are the running root and the idle ones. -/
-theorem wit_noVm {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSA now mt sl uw) := by
+/-- No thread of `witSAc c0` runs a guest: its TCBs are the running root and the idle ones. -/
+theorem wit_noVmC {c0 : WitMsg} {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSAc c0 now mt sl uw) := by
   intro p x hp v
-  change Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA 2#u64))) p = some (.tcb x) at hp
+  change Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA c0))) p = some (.tcb x) at hp
   by_cases c : p = specPtr (bwv RTb)
   · subst c
     rw [Function.update_self] at hp
@@ -181,6 +181,9 @@ theorem wit_noVm {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSA now mt sl u
   rw [Function.update_of_ne c] at hp
   unfold w1KA bootKA at hp
   split_ifs at hp <;> cases hp <;> cases v
+
+/-- No thread of the Send witness's spec state runs a guest. -/
+theorem wit_noVm {now mt sl : U64} {uw : U64 → U64} : NoVmA (witSA now mt sl uw) := wit_noVmC
 
 set_option maxHeartbeats 4000000 in
 /-- **Every outcome of the CNode Copy invocation at the witness** creates no `runningVM` thread and does not throw. -/
