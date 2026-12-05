@@ -191,7 +191,6 @@ structure PoolEndA (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : 
   hother : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 → o ≠ AtOff i →
     L.mem s5 (wa (L.ksb s) o) = L.mem s (wa (L.ksb s) o)
   vsz : PtZ st (utVsPtA st Pp Tb Lv s) s s5
-  core : SchedCoreA st (PoolH Hd frame 12).tcbs Zd.Cs s5 Zd.Q Zd.R
   hgrow : utVsPtA st (insert frame Pp) Tb Lv s5 ⊆ utVsPtA st Pp Tb Lv s1 ∪ {frame}
   j5 : J5A st Zn (PoolH Hd frame 12) OSd s5 σ' m'
 
@@ -270,12 +269,15 @@ theorem poolRecordA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp Tb : Set U64} {Lv :
       · exact Or.inr (Or.inl ⟨r, cs, cs', h1, h2⟩)) asid
   have RO := poolRt_recA C J P End.hsym
   have hbv := poolRt_bufVsA (Tb' := Tb) (Lv' := Lv) C J P End.hgrow
+  have hcore : SchedCoreA st (PoolH (dropHA (utDA frame 12) H0) frame 12).tcbs (dropZA (utDA frame 12) Z).Cs s5
+      (dropZA (utDA frame 12) Z).Q (dropZA (utDA frame 12) Z).R := by
+    rw [poolHE_tcbs off, Jd.tcbs]; exact Sh0.sched.sr.core
   -- the sys group
   obtain ⟨⟨Ac', SO⟩, j5⟩ := poolSysEndA Jd J0 rfl End.Ee
     (poolDrop_regionA hp hsp off) (poolOS_eqA hp hsp hf8 Jd.sys.ent.heap Jd.sys.ent.os off).symm Set.Subset.rfl
     End.hHE rfl ksb5 (by rcases hks with g | g <;> omega) Jd.sys.ent.ksw End.hsys End.hsym End.hblk End.hpo
     (AtOff.v i) (by rw [poolAtOffA C.hi]; exact C.hfree) (by rw [ksb5, poolAtOffA C.hi]; exact C.expo.tab) hfz
-    End.hother (poolZeroWordsA C.expo.pool) End.vsz End.core End.j5
+    End.hother (poolZeroWordsA C.expo.pool) End.vsz hcore End.j5
   refine ⟨⟨Ac', ?_⟩, P⟩
   exact
     { sys := SO.sys
