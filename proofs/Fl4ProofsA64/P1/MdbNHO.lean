@@ -45,70 +45,98 @@ variable {OS Vc Ub : Set U64}
 
 /-! ## Live frames as heap objects -/
 
-/-- **(E0.1) A frame range `[ptr, ptr + 2^bits)` lies in a heap object.** Today the body is the exact form (an `.other`
-object of size `2^bits` at `ptr`); E0.2 swaps it to containment in an `.other b` object. It is `@[irreducible]` and read
-only through the accessors below (`FrAt.ofObj`, `mono`, `obj`, `fits`, `al`, `lt64`, `word`, `frBw`, `disjK`):
-no consumer may unfold it. -/
-@[irreducible] def FrAt (H : Heap) (ptr bits : U64) : Prop := H ptr = some (.other bits.val)
+/-- **(E0.2) A frame range `[ptr, ptr + 2^bits)` lies in a heap `.other` object** `b` of size `2^k` (containment: a
+subframe lies in its source frame's object), at an offset that is a multiple of its own size. `@[irreducible]`: read
+only through the accessors below (`FrAt.ofObj`, `mono`, `obj`, `fits`, `al`, `lt64`, `word`, `frBw`, `disjK`, `off`,
+`ne_zero`, `win`). -/
+@[irreducible] def FrAt (H : Heap) (ptr bits : U64) : Prop :=
+  ∃ b k, H b = some (.other k) ∧ b.val ≤ ptr.val ∧ ptr.val + 2 ^ bits.val ≤ b.val + 2 ^ k ∧
+    (ptr.val - b.val) % 2 ^ bits.val = 0
 
-theorem FrAt.def {H : Heap} {ptr bits : U64} : FrAt H ptr bits ↔ H ptr = some (.other bits.val) := by
+theorem FrAt.def {H : Heap} {ptr bits : U64} : FrAt H ptr bits ↔
+    ∃ b k, H b = some (.other k) ∧ b.val ≤ ptr.val ∧ ptr.val + 2 ^ bits.val ≤ b.val + 2 ^ k ∧
+      (ptr.val - b.val) % 2 ^ bits.val = 0 := by
   unfold FrAt; exact Iff.rfl
 
 /-- Producer: an exact `.other` object of the frame's size at its base. -/
 theorem FrAt.ofObj {H : Heap} {ptr bits : U64} (h : H ptr = some (.other bits.val)) : FrAt H ptr bits :=
-  FrAt.def.2 h
+  FrAt.def.2 ⟨ptr, bits.val, h, le_rfl, le_rfl, by simp⟩
 
 /-- The heap grows (every object kept). -/
 theorem FrAt.mono {H H' : Heap} {ptr bits : U64} (hg : ∀ q k, H q = some k → H' q = some k) (h : FrAt H ptr bits) :
-    FrAt H' ptr bits := FrAt.def.2 (hg _ _ (FrAt.def.1 h))
+    FrAt H' ptr bits := by
+  obtain ⟨b, k, hb, h1, h2, h3⟩ := FrAt.def.1 h
+  exact FrAt.def.2 ⟨b, k, hg _ _ hb, h1, h2, h3⟩
 
 /-- The frame range lies in an `.other` object `b` of size `2^k`. -/
 theorem FrAt.obj {H : Heap} {ptr bits : U64} (h : FrAt H ptr bits) :
-    ∃ b k, H b = some (.other k) ∧ bits.val ≤ k ∧ b.val ≤ ptr.val ∧ ptr.val + 2 ^ bits.val ≤ b.val + 2 ^ k :=
-  ⟨ptr, bits.val, FrAt.def.1 h, le_rfl, le_rfl, le_rfl⟩
+    ∃ b k, H b = some (.other k) ∧ bits.val ≤ k ∧ b.val ≤ ptr.val ∧ ptr.val + 2 ^ bits.val ≤ b.val + 2 ^ k := by
+  obtain ⟨b, k, hb, h1, h2, -⟩ := FrAt.def.1 h
+  refine ⟨b, k, hb, ?_, h1, h2⟩
+  have h3 : 2 ^ bits.val ≤ 2 ^ k := by omega
+  exact (Nat.pow_le_pow_iff_right (by norm_num)).1 h3
 
 theorem FrAt.fits {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
-  have := hH.fits ptr _ (FrAt.def.1 h); simpa [HKind.bits] using this
+  obtain ⟨b, k, hb, h1, h2, -⟩ := FrAt.def.1 h
+  have := hH.fits b _ hb
+  simp only [HKind.bits] at this
+  omega
 
 theorem FrAt.al {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) : ptr.val % 2 ^ bits.val = 0 := by
-  have := hH.align ptr _ (FrAt.def.1 h); simpa [HKind.bits] using this
+  obtain ⟨b, k, hb, h1, h2, ho⟩ := FrAt.def.1 h
+  have hbk : bits.val ≤ k := by
+    have h3 : 2 ^ bits.val ≤ 2 ^ k := by omega
+    exact (Nat.pow_le_pow_iff_right (by norm_num)).1 h3
+  have hal := hH.align b _ hb
+  simp only [HKind.bits] at hal
+  have hd : 2 ^ bits.val ∣ 2 ^ k := Nat.pow_dvd_pow 2 hbk
+  have h5 : b.val % 2 ^ bits.val = 0 := Nat.mod_eq_zero_of_dvd (hd.trans (Nat.dvd_of_mod_eq_zero hal))
+  have e : ptr.val = b.val + (ptr.val - b.val) := by omega
+  calc ptr.val % 2 ^ bits.val = (b.val + (ptr.val - b.val)) % 2 ^ bits.val := by rw [← e]
+    _ = ((b.val % 2 ^ bits.val) + ((ptr.val - b.val) % 2 ^ bits.val)) % 2 ^ bits.val := Nat.add_mod _ _ _
+    _ = 0 := by rw [h5, ho]; simp
 
 theorem FrAt.lt64 {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) : bits.val < 64 := by
-  have := hH.lt64 ptr _ (FrAt.def.1 h); simpa [HKind.bits] using this
+  obtain ⟨b, k, hb, hbk, -⟩ := h.obj
+  have := hH.lt64 b _ hb
+  simp only [HKind.bits] at this
+  omega
 
 /-- **An aligned word of the frame range is a word of `Ω \ Sg`** (`HeapOK.disj`). -/
-theorem FrAt.word {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) {b : U64} (ha : Aligned b)
-    (hin : ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val) : b ∈ H.omega ∧ b ∉ H.frame := by
-  have hp := FrAt.def.1 h
-  refine ⟨⟨ha, ptr, _, hp, Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), hin⟩, ?_⟩
-  rintro ⟨-, q, k', hq, hk', h1, h2⟩
-  have hne : q ≠ ptr := by
+theorem FrAt.word {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) {w : U64} (ha : Aligned w)
+    (hin : ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val) : w ∈ H.omega ∧ w ∉ H.frame := by
+  obtain ⟨b, k, hp, h1, h2, -⟩ := FrAt.def.1 h
+  refine ⟨⟨ha, b, _, hp, Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), by omega, by simp only [HKind.bits]; omega⟩, ?_⟩
+  rintro ⟨-, q, k', hq, hk', q1, q2⟩
+  have hne : q ≠ b := by
     rintro rfl
     rw [hp] at hq
     cases hq
     rcases hk' with e' | ⟨z, e'⟩ | ⟨e', -⟩ <;> cases e'
-  rcases hH.disj q k' ptr _ hq hp hne with g | g
+  rcases hH.disj q k' b _ hq hp hne with g | g
   · omega
-  · have g' : ptr.val + 2 ^ bits.val ≤ q.val := g
+  · have g' : b.val + 2 ^ k ≤ q.val := g
     omega
 
 /-- The frame range as an `FrBw`-style object triple. -/
-theorem FrAt.frBw {H : Heap} {ptr bits : U64} (h : FrAt H ptr bits) (h12 : 12 ≤ bits.val) {b : U64}
-    (hin : ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val) :
-    ∃ q z, H q = some (.other z) ∧ 12 ≤ z ∧ q.val ≤ b.val ∧ b.val < q.val + 2 ^ z :=
-  ⟨ptr, bits.val, FrAt.def.1 h, h12, hin⟩
+theorem FrAt.frBw {H : Heap} {ptr bits : U64} (h : FrAt H ptr bits) (h12 : 12 ≤ bits.val) {w : U64}
+    (hin : ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val) :
+    ∃ q z, H q = some (.other z) ∧ 12 ≤ z ∧ q.val ≤ w.val ∧ w.val < q.val + 2 ^ z := by
+  obtain ⟨b, k, hb, hbk, h1, h2⟩ := h.obj
+  exact ⟨b, k, hb, by omega, by omega, by omega⟩
 
 /-- A heap object that is not an `.other` object is disjoint from the frame range. -/
 theorem FrAt.disjK {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) {q : U64} {k : HKind}
     (hk : H q = some k) (hn : ∀ z, k ≠ .other z) :
     q.val + 2 ^ k.bits ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ q.val := by
-  have hp := FrAt.def.1 h
-  have e : q ≠ ptr := by
+  obtain ⟨b, kb, hb, h1, h2, -⟩ := FrAt.def.1 h
+  have e : q ≠ b := by
     rintro rfl
-    rw [hp] at hk
+    rw [hb] at hk
     exact hn _ (Option.some.inj hk).symm
-  have g := hH.disj q k ptr _ hk hp e
-  rwa [show (HKind.other bits.val).bits = bits.val from rfl] at g
+  have g := hH.disj q k b _ hk hb e
+  rw [show (HKind.other kb).bits = kb from rfl] at g
+  omega
 
 /-- The frame range is off a non-`.other` heap object, as a word statement (`frameWord_offA`). -/
 theorem FrAt.off {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bits) {q : U64} {kd : HKind}
@@ -121,21 +149,19 @@ theorem FrAt.off {H : Heap} {ptr bits : U64} (hH : HeapOK H) (h : FrAt H ptr bit
 theorem FrAt.ne_zero {H : Heap} {ptr bits : U64} (h0 : H 0#u64 = none) (h : FrAt H ptr bits) : ptr ≠ 0#u64 := by
   intro e
   subst e
-  have hp := FrAt.def.1 h
-  rw [h0] at hp
-  cases hp
+  obtain ⟨b, k, hb, h1, -, -⟩ := FrAt.def.1 h
+  have : b = 0#u64 := UScalar.eq_of_val_eq (by have : (0#u64 : U64).val = 0 := rfl; omega)
+  rw [this, h0] at hb
+  cases hb
 
 /-- A heap window `[lo, hi)` of every object holds the frame range. -/
 theorem FrAt.win {H : Heap} {ptr bits : U64} {lo hi : Nat}
     (hw : ∀ p k, H p = some k → lo ≤ p.val ∧ p.val + 2 ^ k.bits ≤ hi) (h : FrAt H ptr bits) :
     lo ≤ ptr.val ∧ ptr.val + 2 ^ bits.val ≤ hi := by
-  have := hw ptr _ (FrAt.def.1 h)
-  simpa [HKind.bits] using this
-
-/-- **TRANSITIONAL (E0.1; deleted by E0.2).** The exact object of a frame range. Every caller is a proof that still
-reads the exact size; the E0.2 worklist is `git grep toObj_exact`. -/
-theorem FrAt.toObj_exact {H : Heap} {ptr bits : U64} (h : FrAt H ptr bits) : H ptr = some (.other bits.val) :=
-  FrAt.def.1 h
+  obtain ⟨b, k, hb, h1, h2, -⟩ := FrAt.def.1 h
+  have := hw b _ hb
+  simp only [HKind.bits] at this
+  omega
 
 /-- A frame of size `size` at `ptr` lies in a heap object (`FrAt`). -/
 def FrObj (H : Heap) (ptr : U64) (size : capability.FrameSize) : Prop :=

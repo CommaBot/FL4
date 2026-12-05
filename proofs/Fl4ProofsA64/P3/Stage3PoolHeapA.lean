@@ -312,7 +312,7 @@ theorem poolHeapA_bufPg
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st (J7R2A st ar nA)) s a σ m)
     {b : U64} (hb : BufW Bf b) : ¬ (frame.val ≤ b.val ∧ b.val < frame.val + 4096) := by
   obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
-  obtain ⟨t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := J.bufOff.pin bp hbp
+  obtain ⟨-, t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := J.bufOff.pin bp hbp
   obtain ⟨-, g1, g2⟩ := hw k hk
   rcases K.frOff _ hO _ _ _ _ _ _ _ _ _ hc hs with g | g <;> omega
 

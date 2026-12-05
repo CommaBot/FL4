@@ -379,6 +379,8 @@ theorem utDropG_of {dev : Bool}
   refine
     { dropOK := DK
       regionIn := hRin
+      hD := hD
+      src := ⟨x, R.src, _, hcx⟩
       heapB := ?heapB
       slotsB := ?slotsB
       vsClos := hVs
@@ -580,7 +582,7 @@ theorem utDropG_of {dev : Bool}
     have main : ∀ rcv, msg.lookup_ipc_buffer st s rcv t = ok w → specPtr (bufW w k) ∉ utDA p sb.val := by
       intro rcv hl'
       have kw : specPtr w ∉ utDA p sb.val :=
-        utClos_bufA hH R.fr htr.ut R.src hcx hnd hsb hpfit hsp hsbK hbc hl' hw
+        utClos_bufA hH R.fr htr.ut R.src hcx hnd hRin hsb hpfit hsp hsbK hbc hl' hw
       obtain ⟨ptr, b, hq, h1, h2, h3⟩ := utBuf_addrA hH (fun ptr size rights x1 x2 x3 x4 hc =>
         R.fr _ hsbO ptr size rights x1 x2 x3 x4 hc) hbc hl' hw (J.sys.sysl.ipc t ht)
       have hv : (bufW w k).val = w.val + 8 * k.val := by
@@ -708,7 +710,7 @@ theorem utDropG_of {dev : Bool}
     obtain ⟨_, _, -, -, k, -⟩ := R.stz.1.1
     exact k
   case frames =>
-    have h := FrameOK.reset R.fr htr.ut R.src hcx hnd (OS' := OffR p.val (p.val + 2 ^ sb.val) OS)
+    have h := FrameOK.reset R.fr htr.ut R.src hcx hnd hRin (OS' := OffR p.val (p.val + 2 ^ sb.val) OS)
       (fun y hy => hy.1) (s' := s) (i' := fi) hcx (fun _ _ _ => rfl)
     have eH : H.drop (RegionD H p.val (p.val + 2 ^ sb.val)) = dropHA (utDA p sb.val) H := by
       funext q

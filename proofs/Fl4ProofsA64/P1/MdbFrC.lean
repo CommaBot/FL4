@@ -135,22 +135,35 @@ theorem frame_range {ptr r x3 x4 bits : U64} {size : capability.FrameSize} {x1 x
   · rw [Nat.mod_eq_of_lt hw]; omega
   · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at hr; omega
 
-/-- **TRANSITIONAL (E0.1; E0.2 restates it over ranges with the laminarity fact).** A frame range survives the drop of
-a region its object is off. -/
-theorem FrAt.dropT {H : Heap} {ptr bits : U64} {R : U64 → Prop} (h : FrAt H ptr bits)
-    (hn : ¬ R ptr) : FrAt (H.drop R) ptr bits :=
-  FrAt.def.2 (Heap.drop_eq_some.2 ⟨hn, FrAt.def.1 h⟩)
+/-- **l4v `valid_untyped`** (Untyped_AI): every heap object meeting the region `[lo, hi)` lies inside it. -/
+def RegionIn (H : Heap) (lo hi : Nat) : Prop :=
+  ∀ q k, H q = some k → MeetsR lo hi q.val (q.val + 2 ^ k.bits) → lo ≤ q.val ∧ q.val + 2 ^ k.bits ≤ hi
 
-/-- **TRANSITIONAL (E0.1)**: the converse of `dropT`. -/
-theorem FrAt.undropT {H : Heap} {ptr bits : U64} {R : U64 → Prop} (h : FrAt (H.drop R) ptr bits) :
-    FrAt H ptr bits ∧ ¬ R ptr := by
-  obtain ⟨hn, hp⟩ := Heap.drop_eq_some.1 (FrAt.def.1 h)
-  exact ⟨FrAt.def.2 hp, hn⟩
+/-- A frame range survives the drop of a region if every `.other` object containing it is kept. -/
+theorem FrAt.drop {H : Heap} {ptr bits : U64} {R : U64 → Prop} (h : FrAt H ptr bits)
+    (hD : ∀ b k, H b = some (.other k) → b.val ≤ ptr.val → ptr.val + 2 ^ bits.val ≤ b.val + 2 ^ k → ¬ R b) :
+    FrAt (H.drop R) ptr bits := by
+  obtain ⟨b, k, hb, h1, h2, h3⟩ := FrAt.def.1 h
+  exact FrAt.def.2 ⟨b, k, Heap.drop_eq_some.2 ⟨hD b k hb h1 h2, hb⟩, h1, h2, h3⟩
+
+/-- The converse: a frame range in the dropped heap lies in a kept object, so it is off the region. -/
+theorem FrAt.undrop {H : Heap} {ptr bits : U64} {lo hi : Nat} (h : FrAt (H.drop (RegionD H lo hi)) ptr bits) :
+    FrAt H ptr bits ∧ ¬ MeetsR lo hi ptr.val (ptr.val + 2 ^ bits.val) := by
+  obtain ⟨b, k, hb, h1, h2, h3⟩ := FrAt.def.1 h
+  obtain ⟨hn, hb'⟩ := Heap.drop_eq_some.1 hb
+  refine ⟨FrAt.def.2 ⟨b, k, hb', h1, h2, h3⟩, fun hm => hn ?_⟩
+  unfold RegionD
+  rw [hb']
+  simp only [Option.elim, HKind.bits]
+  unfold MeetsR at hm ⊢
+  omega
 
 /-- **`FrameOK` over the dropped heap after the reset** (module docstring): the kept slots other than `u` keep their
-caps, `u` holds an `Untyped`, `u` has no MDB children. -/
+caps, `u` holds an `Untyped`, `u` has no MDB children; `hRin` (l4v `valid_untyped`, `UtRV.rin`): every heap object
+meeting the region lies in it, so the object containing a kept frame is kept. -/
 theorem FrameOK.reset {s s' : S} (hF : FrameOK st H OS s) {par : U64 → Option U64} (hU : UtInvA st OS par s)
     {u p b i : U64} {d : Bool} (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d) (hnd : ∀ y, ¬ Mdb.Desc par y u)
+    (hRin : RegionIn H p.val (p.val + 2 ^ b.val))
     {OS' : Set U64} (hs : OS' ⊆ OS) {i' : U64} (hcu' : capA st s' u = .Untyped p b i' d)
     (hk : ∀ y ∈ OS', y ≠ u → capA st s' y = capA st s y) :
     FrameOK st (H.drop (RegionD H p.val (p.val + 2 ^ b.val))) OS' s' := by
@@ -159,32 +172,39 @@ theorem FrameOK.reset {s s' : S} (hF : FrameOK st H OS s) {par : U64 → Option 
   · rw [e, hcu'] at hc; cases hc
   rw [hk y hy e] at hc
   have hq := hF y (hs hy) ptr size rights x1 x2 x3 x4 hc bits hbits
-  refine FrAt.dropT hq fun hD => ?_
-  unfold RegionD MeetsR at hD
-  rw [FrAt.toObj_exact hq] at hD
-  simp only [Option.elim, show (HKind.other bits.val).bits = bits.val from rfl] at hD
-  have hp : physA (capA st s y) = true := by
-    have h := physA_eq (.Frame ptr size rights false x1 x2 x3 x4)
-    simp only [objects.cap_is_physical] at h
-    rw [hc]; exact (okinj h).symm
-  obtain ⟨rb, rt, -⟩ := ut_rangeA (capA_ut_b hcu) (by
-    have := hU.reg u hu (by rw [hcu]; exact physA_ut _ _ _ _); rwa [hcu] at this)
-  obtain ⟨fb, ft⟩ := frame_range hbits (by have := hU.reg y (hs hy) hp; rwa [hc] at this)
-  have hb1 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
   have hf1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
-  have hDj : ¬ DisjA (capA st s y) (capA st s u) := by unfold DisjA; rw [hcu, hc, rb, rt, fb, ft]; omega
-  rcases hU.drange u hu p b i d hcu y (hs hy) e hp hDj with g | g
-  · exact hnd y g
-  · have := hU.anc y u g (by rw [hcu]; rfl)
-    rw [hc] at this; simp [isUtA] at this
+  have hoff : ptr.val + 2 ^ bits.val ≤ p.val ∨ p.val + 2 ^ b.val ≤ ptr.val := by
+    by_contra hmeet
+    have hp : physA (capA st s y) = true := by
+      have h := physA_eq (.Frame ptr size rights false x1 x2 x3 x4)
+      simp only [objects.cap_is_physical] at h
+      rw [hc]; exact (okinj h).symm
+    obtain ⟨rb, rt, -⟩ := ut_rangeA (capA_ut_b hcu) (by
+      have := hU.reg u hu (by rw [hcu]; exact physA_ut _ _ _ _); rwa [hcu] at this)
+    obtain ⟨fb, ft⟩ := frame_range hbits (by have := hU.reg y (hs hy) hp; rwa [hc] at this)
+    have hb1 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
+    have hDj : ¬ DisjA (capA st s y) (capA st s u) := by unfold DisjA; rw [hcu, hc, rb, rt, fb, ft]; omega
+    rcases hU.drange u hu p b i d hcu y (hs hy) e hp hDj with g | g
+    · exact hnd y g
+    · have := hU.anc y u g (by rw [hcu]; rfl)
+      rw [hc] at this; simp [isUtA] at this
+  refine FrAt.drop hq fun b0 k0 hb0 h1 h2 hD => ?_
+  have hm : MeetsR p.val (p.val + 2 ^ b.val) b0.val (b0.val + 2 ^ k0) := by
+    unfold RegionD at hD
+    rw [hb0] at hD
+    simpa [Option.elim, HKind.bits] using hD
+  have hin := hRin b0 _ hb0 (by simpa [HKind.bits] using hm)
+  simp only [HKind.bits] at hin
+  omega
 
 /-- **`FrameOK` over the dropped heap and `OffR` at the reset's start** (MdbVUS's `reset_start` form). -/
 theorem FrameOK.reset_start {s : S} (hS : MdbST st OS s) (hF : FrameOK st H OS s) {u p b i : U64} {d : Bool}
     (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d)
-    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Mdb.Desc par y u) :
+    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Mdb.Desc par y u)
+    (hRin : RegionIn H p.val (p.val + 2 ^ b.val)) :
     FrameOK st (H.drop (RegionD H p.val (p.val + 2 ^ b.val))) (OffR p.val (p.val + 2 ^ b.val) OS) s := by
   obtain ⟨G, par, hM, -, -, -, -, hTr, hU⟩ := id hS
-  exact hF.reset hU hu hcu (hnd G par ⟨hM, hTr, hU⟩) OffR.sub hcu fun _ _ _ => rfl
+  exact hF.reset hU hu hcu (hnd G par ⟨hM, hTr, hU⟩) hRin OffR.sub hcu fun _ _ _ => rfl
 
 end ST
 end R

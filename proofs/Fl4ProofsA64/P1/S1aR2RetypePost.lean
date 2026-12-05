@@ -644,11 +644,11 @@ theorem r2 (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt s
       obtain ⟨member, same⟩ := keepCap hx cap (fun e => by cases e) (fun _ _ _ _ e => by cases e)
       refine ⟨x, member, sz, rights, device, address, size, same, ref, ?_⟩
       cases device
-      · have placed := (frames x member _ sz rights _ _ _ _ same _ size).toObj_exact
+      · obtain ⟨pq, pz, pH, -, p1, p2⟩ := (frames x member _ sz rights _ _ _ _ same _ size).obj
         have exponent : (⟨BitVec.ofNat 64 sh⟩ : U64).val = sh := by
           rcases before.geometry.1 with e | e | e | e <;> rw [e] <;> rfl
-        rw [exponent] at placed
-        exact Or.inr ⟨_, _, placed, le_rfl, le_rfl⟩
+        rw [exponent] at p2
+        exact Or.inr ⟨pq, pz, pH, p1, p2⟩
       · exact Or.inl rfl
   have highLink : ∀ R ∈ HvRt st (s1aRtSlots OS1 dev nt us aligned win) q,
       wa (L.mem q (wa R 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE = wa R 4096#u64 := by

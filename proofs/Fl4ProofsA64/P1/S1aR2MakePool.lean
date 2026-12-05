@@ -91,9 +91,9 @@ theorem syscall.decode_invocation.makePoolEndR2 {U Ac Vc Ub : Set U64}
       (OffR p.val (p.val + 2 ^ sb.val) OS) Kt s :=
     ⟨P.heap, fun t k obj => (drop obj).2, fun _ member => member.1, nonnull, survive⟩
   have frames : FrameOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s :=
-    FrameOK.reset_start B.sys.stz.1.1 B.sys.fr hx source fun G par tree =>
+    FrameOK.reset_start B.sys.stz.1.1 B.sys.fr hx source (fun G par tree =>
       tree.noDescN hx source (cdt.ensure_no_children.out P.os source
-        (B.sys.stz.1.2.1 x hx (by rw [source]; rfl)) childless)
+        (B.sys.stz.1.2.1 x hx (by rw [source]; rfl)) childless)) region
   obtain ⟨_, _, _, kinds, _, _⟩ := B.sys.stz.1.1.mdbS
   have shrunk := h.restrict restriction kinds frames
   have after : SysL st (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val) Cs

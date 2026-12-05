@@ -37,7 +37,8 @@ theorem JStage3A.bufThA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     ∀ k : U64, k.val < 128 → ∃ p len, Z.th p = some (.other len) ∧ p.val ≤ (bufW w k).val ∧
       (bufW w k).val < p.val + len := fun k hk => by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, h1, h2⟩ := hl.2.2 k hk
-  exact ⟨ptr, 2 ^ bits.val, J.frTh u hu ptr size rights x1 x2 x3 x4 bits hc hb, h1, h2⟩
+  obtain ⟨b0, len, hb0, g1, g2⟩ := J.frTh u hu ptr size rights x1 x2 x3 x4 bits hc hb
+  exact ⟨b0, len, hb0, by omega, by omega⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across a `cap_insert` of a derived frame cap into slot 2 of a TCB, growing the tracked buffers**
@@ -207,7 +208,7 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       fun b hb q hq => J.bufOff.page b hb q (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq), J.bufOff.vcw, pinOld⟩
   have bufOff := BufOffA.insertA B0 hos (fun k hk => by rw [w0.1]; exact hvs k hk)
     (fun k hk p hq o o1 o2 => hpg k hk p (SchedPageA.derivBackA F rfl rfl rfl rfl rfl hq) o o1 o2) hvc
-    ⟨t0, ht0T, sbS t0 ht0T, ptr, size, rights, x1, false, x3, x4, bits, by rw [capNew, hncE], hbits,
+    ⟨hl.2.1, t0, ht0T, sbS t0 ht0T, ptr, size, rights, x1, false, x3, x4, bits, by rw [capNew, hncE], hbits,
       fun k hk => ⟨bufW_alignedLiveA hl.2.1 hk, (hrange k hk).1, (hrange k hk).2⟩⟩
   have hfh : ∀ t ∈ Z.T, NullOrEp H (capA st s2 (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := fun t ht => by
     have eaF : cslotAddrA (specPtr t, tcbCnodeIndex 3) = slotIdx t layout.tcb.SLOT_FAULT_HANDLER := by

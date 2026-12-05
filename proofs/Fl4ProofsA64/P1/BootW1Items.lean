@@ -296,11 +296,17 @@ section caps
 variable (P : BootLay1 kb ib nc)
 include P
 
+/-- **The exact objects of the `w1` frames** (boot: every frame is exactly its heap object). -/
+theorem w1_frameObj {y : U64} (hy : y ∈ OS1) {ptr : U64} {size : capability.FrameSize} {rights : U64} {x1 x2 : Bool} {x3 x4 : U64}
+    (hc : capA bst S1 y = .Frame ptr size rights false x1 x2 x3 x4) {bits : U64} (hb : size.bits = ok bits) :
+    H1 ptr = some (.other bits.val) := by
+  obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
+  rw [small_bits hb]; exact frPg_obj hF
+
 /-- **`FrameOK` at `w1`.** -/
 theorem w1_frameOK : FrameOK bst H1 OS1 S1 := by
   intro y hy ptr size rights x1 x2 x3 x4 hc bits hb
-  obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
-  exact FrAt.ofObj (by rw [small_bits hb]; exact frPg_obj hF)
+  exact FrAt.ofObj (w1_frameObj P hy hc hb)
 
 /-- **`UserOffFr` at `w1`**: the frame words are off the RAM untyped. -/
 theorem w1_userOffFr : UserOffFr bst OS1 S1 := by

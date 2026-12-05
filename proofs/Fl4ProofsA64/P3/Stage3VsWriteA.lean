@@ -569,7 +569,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           · rw [← e]; exact hx
           · rw [hx] at e2; cases e2; exact absurd rfl (nv x))
       vcOS := J.vcOS
-      userFr := J.userFr.keepA capE hdp
+      userFr := J.userFr.keepA capE (fun _ _ e => e) hdp
       frTh := J.frTh.keepA capE fun _ _ e => e
       bfSpec := J.bfSpec
       curVcpuNone := HS.vcur.trans J.curVcpuNone

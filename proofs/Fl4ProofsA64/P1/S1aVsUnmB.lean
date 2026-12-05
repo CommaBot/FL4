@@ -859,9 +859,9 @@ private theorem w1_pathBacking (n : U64) (Re bits : U64 → Nat) :
         rw [if_neg (by decide), wv (by omega : 4194304 + j * 4096 < 2 ^ 64)]
         rfl
       refine ⟨x, hx, .Small, 3#u64, false, _, rfl, cap, addr, Or.inr ⟨_, 12, ?_, le_rfl, le_rfl⟩⟩
-      have old := w1_frameOK P x hx _ .Small _ true false _ _ cap 12#u64 (by rfl)
+      have old := w1_frameObj P hx cap (bits := 12#u64) (by rfl)
       exact (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12)
-        (fun h => off (Set.mem_singleton_iff.1 h))).trans old.toObj_exact
+        (fun h => off (Set.mem_singleton_iff.1 h))).trans old
 
 /-- Boot's native root has a single lower-half edge and no extended root caps. -/
 theorem w1_rootSlots (Kt : Set U64) (n : U64) : S1aRootSlots bst OS1 Kt n S1 := by
@@ -1025,8 +1025,7 @@ private theorem w1_pathBackingPlain (n : U64) (Re bits : U64 → Nat) :
         rw [if_neg (by decide), wv (by omega : 4194304 + j * 4096 < 2 ^ 64)]
         rfl
       refine ⟨x, hx, .Small, 3#u64, false, _, rfl, cap, addr, Or.inr ⟨_, 12, ?_, le_rfl, le_rfl⟩⟩
-      have old := w1_frameOK P x hx _ .Small _ true false _ _ cap 12#u64 (by rfl)
-      exact old.toObj_exact
+      exact w1_frameObj P hx cap (bits := 12#u64) (by rfl)
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in

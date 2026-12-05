@@ -94,7 +94,7 @@ structure DelS4A (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA
       (_ : SchedValidA σ) (_ : VcpuStateSnapA Z'.V (L.mem s) σ) (_ : VcSym1A st Z'.T s) (_ : VcSym2A st Z'.V s)
       (_ : ∀ v ∈ Z'.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
       (_ : ∀ u ∈ Z'.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u)
-      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st OS s σ) (_ : FrThA st Z'.th OS s) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
+      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st H OS s σ) (_ : FrThA st Z'.th OS s) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
       (_ : Clock a σ.machineState)
       (_ : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
       (_ : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -115,7 +115,7 @@ structure DelS4A (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA
           (∀ v ∈ Z'.V, L.mem res.1 v ≠ 0#u64 → L.mem res.1 (wa (L.mem res.1 v) 3664#u64) = v) ∧
           (∀ u ∈ Z'.T, L.mem res.1 (runVcpuA u) ≠ 0#u64 →
             L.mem res.1 (wa (L.mem res.1 (runVcpuA u)) 24#u64) = u) ∧
-          UserFrSpecA st OS res.1 σ' ∧
+          UserFrSpecA st H OS res.1 σ' ∧
           Clock res.2 σ'.machineState ∧
           σ'.machineState.timeState = σ.machineState.timeState ∧
           σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧

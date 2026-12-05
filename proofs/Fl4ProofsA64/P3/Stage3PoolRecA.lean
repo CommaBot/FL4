@@ -35,7 +35,7 @@ variable {AR : A → HwRootA → Prop} {Zd Zn : XSetsA} {Hd : Heap} {OSd U Ac Pp
 
 /-- **The record-edit-#5/#6 fields and the tail but `bufVs`** (module docstring). -/
 structure PoolRecOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (H' : Heap) (OS' : Set U64) (s' : S)
-    (σ' : State Unit) : Prop extends UtRec5OutA st Z' H' s' σ', UtRec6OutA st Z' OS' s' σ' where
+    (σ' : State Unit) : Prop extends UtRec5OutA st Z' H' s' σ', UtRec6OutA st Z' H' OS' s' σ' where
   vcSnap : VcpuStateSnapA Z'.V (L.mem s') σ'
   domOK : Sched.NdOKA (st := st) s' σ'
   ipiZero : Sched.SilentScheduleIpiA (st := st) s'
@@ -200,17 +200,17 @@ theorem poolRec_frTh : FrThA st Zn.th OSd s5 := by
   · rw [g] at h
     exact J.frTh y hy p size rights x1 x2 x3 x4 bits h hb
 
-theorem poolRec_userFr : UserFrSpecA st OSd s5 σ' := by
+theorem poolRec_userFr : UserFrSpecA st (PoolH Hd frame 12) OSd s5 σ' := by
   intro y hy p size rights mp ept asid va h
   rcases poolRec_capA C J P hy with g | g | g
   · rw [g] at h; cases h
   · rw [g] at h; cases h
   · rw [g] at h
-    have d := J.userFr y hy p size rights mp ept asid va h
-    have ne : specPtr p ≠ specPtr frame := fun e => by rw [e, P.fresh] at d; cases d
+    obtain ⟨b, pg, hHb, hk, hb1, hb2⟩ := J.userFr y hy p size rights mp ept asid va h
+    have ne : specPtr b ≠ specPtr frame := fun e => by rw [e, P.fresh] at hk; cases hk
     rcases P.kh _ ne with k | ⟨r, cs, cs', h1, -⟩
-    · rw [k]; exact d
-    · rw [h1] at d; cases d
+    · exact ⟨b, pg, poolRec_grow C J P _ _ hHb, by rw [k]; exact hk, hb1, hb2⟩
+    · rw [h1] at hk; cases hk
 
 /-! ### Words kept by the pool's footprint -/
 
@@ -353,12 +353,14 @@ theorem poolRt_bufVsA {Tb' : Set U64} {Lv' : U64 → Nat}
     · have pe : p = frame := g
       subst pe
       obtain ⟨al, y, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, g1, g2⟩ := J.bufOff.frameWordsA hb
-      have th := J.frTh y hO ptr size rights x1 x2 x3 x4 bits hc hs
-      have jo : JointObjectA Zd Hd ptr (2 ^ bits.val) := Or.inr (Or.inr (Or.inl ⟨_, th, rfl⟩))
+      obtain ⟨b0, len, th, tb1, tb2⟩ := J.frTh y hO ptr size rights x1 x2 x3 x4 bits hc hs
+      have jo : JointObjectA Zd Hd b0 len := Or.inr (Or.inr (Or.inl ⟨_, th, rfl⟩))
       have fit := poolRec_fit C J P
       have ev : (wa p o).val = p.val + o.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
       rw [e] at g1 g2
-      exact (poolRt_clrA J P).inObj jo g1 g2 ⟨by omega, by omega⟩
+      have g1' := le_trans (show b0.val ≤ ptr.val by omega) g1
+      have g2' := lt_of_lt_of_le g2 (show ptr.val + 2 ^ bits.val ≤ b0.val + len by omega)
+      exact (poolRt_clrA J P).inObj jo g1' g2' ⟨by omega, by omega⟩
   · exact J.bufVs b hb (Or.inr hv)
 
 end

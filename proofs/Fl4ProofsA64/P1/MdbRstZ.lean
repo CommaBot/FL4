@@ -277,7 +277,7 @@ set_option maxHeartbeats 1000000 in
 /-- **The bundle over the shrunk sets at any state of the reset's frame** (module docstring). -/
 theorem RstF.bn (hO : OSOK T Ω Sg OS) {s0 s : S} (hSt : StZ st H Cs OS s0) (hF : FrameOK st H OS s0)
     (hCZ : CoverZ st OS s0) {x p b i i' : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s0 x = .Untyped p b i d)
-    (hnd : ∀ G par, TreeA st OS G par s0 → ∀ y, ¬ Mdb.Desc par y x)
+    (hnd : ∀ G par, TreeA st OS G par s0 → ∀ y, ¬ Mdb.Desc par y x) (hRin : RegionIn H p.val (p.val + 2 ^ b.val))
     (hf : RstF st (OffR p.val (p.val + 2 ^ b.val) OS) x s0 s) (hcx' : capA st s x = .Untyped p b i' d)
     (hi' : i'.val ≤ 2 ^ b.val) (hUZ : UtZeroA st (OffR p.val (p.val + 2 ^ b.val) OS) s)
     (hNI : ∀ y ∈ OS, ¬ (y.val + 32 ≤ p.val ∨ p.val + 2 ^ b.val ≤ y.val) → ¬ IslN (L.ksb s0) y) :
@@ -304,7 +304,7 @@ theorem RstF.bn (hO : OSOK T Ω Sg OS) {s0 s : S} (hSt : StZ st H Cs OS s0) (hF 
   refine ⟨⟨⟨MdbST.of hO.offR.nz hM ⟨G, par, hT'⟩, hR'.recapU hut0 hk (fun y hy => (hl y hy).2),
     ValidUntypedA.reset hV OffR.sub hcx' hk, hUZ, CoverR.recapU (R := CovBy) (fun _ _ h => h.ut) hC' hut0 hk hks⟩,
     ((hz.sub OffR.sub).recapU hut hk), fun u hu p' b' i'' hc => ?_⟩,
-    hF.reset hT.ut hx hcx hnd' OffR.sub hcx' hk,
+    hF.reset hT.ut hx hcx hnd' hRin OffR.sub hcx' hk,
     CoverR.recapU (R := CovZ) (fun _ _ h => h.ut) (CoverR.sub CovZ.null hCZ OffR.sub hn) hut0 hk hks⟩
   have g := RstF.region (OS := OS) OffR.sub hK hcx hcx' hk u hu p' b' i'' hc
   unfold RegionOffNodes LawfulStore.nodeBase at g ⊢
@@ -424,7 +424,7 @@ theorem untyped.reset_untyped.stZFC (hA : P0.ArchTotal ar) (hH : HeapOK H)
     {x p sb fi : U64} {dev : Bool} (hxs : CapSlotW H.tcbs H.omega H.frame x)
     (hRk : ResetOK st H Cs s x p sb fi dev) (hSt : StZ st H Cs OS s) (hF : FrameOK st H OS s)
     (hCZ : CoverZ st OS s) (hx : x ∈ OS) (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Mdb.Desc par y x)
-    (hW : WuApart OS (L.ksb s)) (a : A) :
+    (hRin : RegionIn H p.val (p.val + 2 ^ sb.val)) (hW : WuApart OS (L.ksb s)) (a : A) :
     untyped.reset_untyped st ar s a x ⦃ r =>
       (StZ st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs (OffR p.val (p.val + 2 ^ sb.val) OS) r.2.1 ∧
         FrameOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) r.2.1 ∧
@@ -437,7 +437,7 @@ theorem untyped.reset_untyped.stZFC (hA : P0.ArchTotal ar) (hH : HeapOK H)
   obtain ⟨hxO, -, -, -, hUZ0, -, -⟩ := reset_startS hSt.1 hx hcx hnd hNI
   have hV0 := hSt.1.2.2.1
   have EX := fun (s' : S) (i' : U64) hf hc hi hz =>
-    RstF.bn hO hSt hF hCZ hx hcx hnd (s := s') (i' := i') hf hc hi hz hNI
+    RstF.bn hO hSt hF hCZ hx hcx hnd hRin (s := s') (i' := i') hf hc hi hz hNI
   have hcn : untyped.RESET_CHUNK.val = 65536 := by simp [untyped.RESET_CHUNK]
   have hdv : 8 ∣ 2 ^ sb.val := by
     have : 2 ^ sb.val = 2 ^ 3 * 2 ^ (sb.val - 3) := by rw [← Nat.pow_add]; congr 1; omega

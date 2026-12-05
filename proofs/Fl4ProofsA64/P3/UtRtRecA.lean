@@ -170,7 +170,7 @@ theorem utRt_recNoResetA
       exact ⟨d, ⟨q, e1, hq⟩, e⟩) hfree newNull hgrow hex arm.2.1 KI.spec (fun x e => (KSc.hdt x e).2.1)
   have R6 := utRt_rec6A (G' := ⟨utGA slot (djA dest off) Z.G.chains win.val,
       utPA slot (djA dest off) Z.G.par win.val⟩) (Cn := UtOfTyA 5 nt us aligned win.val)
-    J2 hx hc W h1 h2 hn hus Ec w newNull TW VW htt KI.spec
+    J2 hx hc W h1 h2 hn hus Ec w newNull TW VW htt KI.spec ER.creation.grow (fun j hj => ER.creation.hn rfl j hj)
   have vcS := utRt_vcSnapA J2 hx hc W h1 h2 hn hus w VW htt KI.spec
   obtain ⟨eτ, Hτ, vmem⟩ := utRt_vcStepA W hn hus htt hlen KI.spec
   rw [← eτ] at vcS

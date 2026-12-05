@@ -454,7 +454,8 @@ theorem utClos_linksCdtA {th : TypedHeapA} {σ : Fl4SpecA64.State Unit} {G : Mdb
 or `Null` (`BufHold`), and the frame's heap object is kept by A64 P1's `FrameOK` over the dropped heap. -/
 theorem utClos_bufA {H : Heap} {OS : Set U64} {par : U64 → Option U64} (hH : HeapOK H) (hF : FrameOK st H OS s)
     (hU : UtInvA st OS par s) {u p b i : U64} {d : Bool} (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d)
-    (hnd : ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y u) (hsb : b.val < 64) (hp : p.val + 2 ^ b.val ≤ 2 ^ 64)
+    (hnd : ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y u) (hRin : RegionIn H p.val (p.val + 2 ^ b.val)) (hsb : b.val < 64)
+    (hp : p.val + 2 ^ b.val ≤ 2 ^ 64)
     (hsp : (specPtr p).toNat + 2 ^ b.val ≤ 2 ^ 64) {t w : U64} {rcv : Bool}
     (hx : sbWordA t ∈ OffR p.val (p.val + 2 ^ b.val) OS) (hbc : BufCap (capA st s (sbWordA t)))
     (hl : msg.lookup_ipc_buffer st s rcv t = ok w) (hw : w ≠ 0#u64) : specPtr w ∉ utDA p b.val := by
@@ -464,17 +465,15 @@ theorem utClos_bufA {H : Heap} {OS : Set U64} {par : U64 → Option U64} (hH : H
   rcases hbc with hn | ⟨ptr, size, rights, x1, x2, x3, x4, hc⟩
   · rw [hn] at hl
     exact absurd (okinj hl).symm hw
-  have hF' := FrameOK.reset hF hU hu hcu hnd (OS' := OffR p.val (p.val + 2 ^ b.val) OS) (fun y hy => hy.1)
+  have hF' := FrameOK.reset hF hU hu hcu hnd hRin (OS' := OffR p.val (p.val + 2 ^ b.val) OS) (fun y hy => hy.1)
     (s' := s) (i' := i) hcu (fun _ _ _ => rfl)
   rw [hc] at hl
   simp only [Bool.false_eq_true, ↓reduceIte] at hl
   obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by
     cases size <;> exact ⟨_, rfl⟩
   have hobj := hF' _ hx ptr size rights x1 x2 x3 x4 hc bits hbits
-  obtain ⟨hqH0, hnR⟩ := FrAt.undropT hobj
-  have hqH := hqH0.toObj_exact
-  have hfit := hH.fits ptr _ hqH
-  simp only [HKind.bits] at hfit
+  obtain ⟨hqH0, hnR⟩ := FrAt.undrop hobj
+  have hfit := hqH0.fits hH
   have h30 : bits.val < 31 := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
   -- the buffer address lies in the frame
@@ -524,9 +523,7 @@ theorem utClos_bufA {H : Heap} {OS : Set U64} {par : U64 → Option U64} (hH : H
   intro hd
   have hr := (utD_memA hsb hp hsp w).1 hd
   apply hnR
-  unfold RegionD MeetsR
-  rw [hqH]
-  simp only [Option.elim, HKind.bits]
+  unfold MeetsR
   omega
 
 end

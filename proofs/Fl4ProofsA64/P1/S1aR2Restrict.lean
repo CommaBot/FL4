@@ -234,11 +234,11 @@ theorem S1aR2.restrict (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
       have live := E.keep hx cap (fun e => by cases e)
       refine ⟨x, live, sz, rights, device, address, size, cap, ref, ?_⟩
       cases device
-      · have placed := (frames x live _ sz rights _ _ _ _ cap _ size).toObj_exact
+      · obtain ⟨pq, pz, pH, -, p1, p2⟩ := (frames x live _ sz rights _ _ _ _ cap _ size).obj
         have exponent : (⟨BitVec.ofNat 64 sh⟩ : U64).val = sh := by
           rcases path.geometry.1 with e | e | e | e <;> rw [e] <;> rfl
-        rw [exponent] at placed
-        exact Or.inr ⟨_, _, placed, le_rfl, le_rfl⟩
+        rw [exponent] at p2
+        exact Or.inr ⟨pq, pz, pH, p1, p2⟩
       · exact Or.inl rfl
   have typedHeap : TeH H' {t | t ∈ Te ∧ H' t = some (.other (bits t))} Re bits n :=
     fun t member => ⟨member.2, (h.core.heap t member.1).2⟩

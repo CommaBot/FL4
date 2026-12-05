@@ -119,7 +119,7 @@ set_option maxHeartbeats 1600000 in
 /-- **`sched.suspend` at the record, live VCPU run allowed** (module docstring). -/
 theorem JStage3TA.suspend_liveRecA {ar : machine.Arch A} [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z OS Bf s σ)
+    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)

@@ -424,7 +424,7 @@ private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
       rw [← bufSlot_eqA, ← capAtA_eq (st := bst)]
       exact rt_capA P (by decide)
     have e2 : rtCapA 2 = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) := by simp [rtCapA]
-    refine ⟨bwv RTb, w1H_rt, hsO, bwv IPb, .Small, 3#u64, false, false, 0#u64, bwv 0, 12#u64, hc.trans e2,
+    refine ⟨by rw [vIP], bwv RTb, w1H_rt, hsO, bwv IPb, .Small, 3#u64, false, false, 0#u64, bwv 0, 12#u64, hc.trans e2,
       by simp [capability.FrameSize.bits], fun k hk => ?_⟩
     have v := bufW_ipb hk
     have e12 : (12#u64 : U64).val = 12 := rfl
@@ -1004,11 +1004,11 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
       vcOS := fun b ⟨v, hv, _⟩ => (e _ hv).elim
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
-        exact w1KA_frA hF
+        exact ⟨_, .armSmallPage, frPg_obj hF, w1KA_frA hF, le_rfl, le_rfl⟩
       frTh := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
         obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
         rw [show 2 ^ bits.val = 4096 by simp [small_bits hb]]
-        exact w1ThA_fr hF
+        exact ⟨_, 4096, w1ThA_fr hF, le_rfl, le_rfl⟩
       bfSpec := fun bp h => by
         change bp ∈ ({(bwv 18446604435733225472, specPtr (bwv 18446604435733225472))} :
           Set (U64 × Fl4SpecA64.Word)) at h

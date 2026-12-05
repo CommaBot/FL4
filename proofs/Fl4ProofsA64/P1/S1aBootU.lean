@@ -55,12 +55,23 @@ theorem HeapOK.off12 (hH : HeapOK H) {p q : U64} {k : HKind} (hp : H p = some (.
   have g := hH.disj q k p _ hq hp hne
   rwa [show (HKind.other 12).bits = 12 from rfl, show (2 : Nat) ^ 12 = 4096 by norm_num] at g
 
-/-- A frame range is disjoint from a distinct 4 KiB `.other` object `p` (E0.1 accessor; E0.2 proves it for containment). -/
-theorem FrAt.off12 {ptr bits p : U64} (hH : HeapOK H) (h : FrAt H ptr bits) (hp : H p = some (.other 12))
-    (e : ptr ≠ p) : ptr.val + 2 ^ bits.val ≤ p.val ∨ p.val + 4096 ≤ ptr.val := by
-  have g := HeapOK.off12 hH hp (FrAt.toObj_exact h) e
-  rw [show (HKind.other bits.val).bits = bits.val from rfl] at g
-  exact g
+/-- A frame range (`12 ≤ bits`) is disjoint from a distinct 4 KiB `.other` object `p`. -/
+theorem FrAt.off12 {ptr bits p : U64} (hH : HeapOK H) (h : FrAt H ptr bits) (h12 : 12 ≤ bits.val)
+    (hp : H p = some (.other 12)) (e : ptr ≠ p) : ptr.val + 2 ^ bits.val ≤ p.val ∨ p.val + 4096 ≤ ptr.val := by
+  obtain ⟨b, k, hb, -, h1, h2⟩ := h.obj
+  by_cases hbp : b = p
+  · subst hbp
+    rw [hb] at hp
+    have hk : k = 12 := HKind.other.inj (Option.some.inj hp)
+    subst hk
+    have h3 : 2 ^ 12 ≤ 2 ^ bits.val := Nat.pow_le_pow_right (by norm_num) h12
+    have h4 : ptr.val ≠ b.val := fun h => e (UScalar.eq_of_val_eq h)
+    norm_num at h3 h2
+    omega
+  · have g := HeapOK.off12 hH hp hb hbp
+    simp only [HKind.bits] at g
+    norm_num at g
+    omega
 
 /-- An aligned word of an `other` object is an `Ω` word and not an `Sg` word. -/
 theorem HeapOK.otherW (hH : HeapOK H) {p b : U64} {z : Nat} (hp : H p = some (.other z)) (hal : Aligned b)
@@ -98,7 +109,9 @@ theorem UbFr.offObj (hH : HeapOK H) (hF : FrameOK st H OS s) (hU : UbFr st OS Ub
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := hU b hb
   have hq := hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits
   have e : ptr ≠ p := by rintro rfl; exact hne y hy size rights x1 x2 x3 x4 hc
-  have g := hq.off12 hH hp e
+  have h12 : 12 ≤ bits.val := by
+    cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
+  have g := hq.off12 hH h12 hp e
   rcases g with g | g <;> omega
 
 /-- **Boot (`Ub`): `NtOffU`**, derived: a frame is an `other` object, disjoint from every notification. -/

@@ -179,7 +179,7 @@ theorem JStage3A.of_slotWBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
-    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ') (frTh : FrThA st Z.th OS s')
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st H OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf' stack κ n J5 (J7A st Rj) s' a σ' m := by
@@ -493,7 +493,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
-    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ') (frTh : FrThA st Z.th OS s')
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st H OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m :=

@@ -549,7 +549,8 @@ theorem JStage3A.fpuRead_stepA
       change (dst.val + k % 2 ^ 64) % 2 ^ 64 = _
       rw [Nat.mod_eq_of_lt (show k < 2 ^ 64 by omega), Nat.mod_eq_of_lt (by omega)]
     obtain ⟨u, hu, q, b, fi, d, hc, -, f1, f2⟩ := hf
-    have hO := J.objAlloc ptr (2 ^ bits.val) (Or.inr (Or.inr (Or.inr ⟨_, hH.toObj_exact, by simp [HKind.bits]⟩))) u hu q b fi d hc
+    obtain ⟨b0, k0, hb0, hbk0, g1, g2⟩ := hH.obj
+    have hO := J.objAlloc b0 (2 ^ k0) (Or.inr (Or.inr (Or.inr ⟨_, hb0, by simp [HKind.bits]⟩))) u hu q b fi d hc
     omega
   exact JStage3A.of_schedWrX (symL := symL) (schedValid := sv) (vcX := vcwOff) J XO hXvs J.bufAl
     (wr.mono fun _ h => Or.inr h) (σ' := σ') ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

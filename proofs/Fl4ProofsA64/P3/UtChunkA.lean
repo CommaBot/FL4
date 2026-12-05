@@ -978,8 +978,9 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
         · exact J.vcOS _ ⟨v, hv, o, ho, h8, rfl⟩ (inOSx _ h))
         (fun v _ y hy => H2.back hy (fun _ _ e => by cases e))
       vcOS := J.vcOS
-      userFr := fun y hy q size rights mapped ept asid va hc =>
-        H2.keep (J.userFr y hy q size rights mapped ept asid va ((same y hy _ rfl).1 hc)) (fun _ _ e => by cases e)
+      userFr := fun y hy q size rights mapped ept asid va hc => by
+        obtain ⟨b, pg, hHb, hk, g1, g2⟩ := J.userFr y hy q size rights mapped ept asid va ((same y hy _ rfl).1 hc)
+        exact ⟨b, pg, hHb, H2.keep hk (fun _ _ e => by cases e), g1, g2⟩
       frTh := fun y hy q size rights x1 x2 x3 x4 bits hc hb =>
         J.frTh y hy q size rights x1 x2 x3 x4 bits ((same y hy _ rfl).1 hc) hb
       bfSpec := J.bfSpec

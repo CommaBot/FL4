@@ -281,8 +281,8 @@ theorem utVc_nullOrigA (h : ∀ sl, specCapAtA σ sl = some .nullCap → σ.isOr
 theorem utVc_devFrA {Hp : Heap} {OS : Set U64} (h : DevFrDisjA st Hp OS s σ) : DevFrDisjA st Hp OS s τ :=
   DevFrDisjA.keepA (fun _ _ => rfl) (fun _ _ _ g => H.keep g (fun _ e => by cases e)) h
 
-theorem utVc_userFrA {OS : Set U64} (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s τ :=
-  h.keepA (fun _ _ => rfl) (fun _ _ _ g => H.keep g (fun _ e => by cases e))
+theorem utVc_userFrA {Hp : Heap} {OS : Set U64} (h : UserFrSpecA st Hp OS s σ) : UserFrSpecA st Hp OS s τ :=
+  h.keepA (fun _ _ => rfl) (fun _ _ e => e) (fun _ _ _ g => H.keep g (fun _ e => by cases e))
 
 theorem utVc_finCovA {th : TypedHeapA} (h : FinCovA th σ) : FinCovA th τ :=
   ⟨fun q r cs g w => h.cnode q r cs (H.back g (fun _ e => by cases e)) w,

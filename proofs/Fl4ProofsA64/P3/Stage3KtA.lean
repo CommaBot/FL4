@@ -125,6 +125,7 @@ theorem JStage3EntryA.addKt {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           vs := by rw [eT]; exact J.ap.vs
           ext := by rw [eT]; exact J.ap.ext }
       ko := X.ksOff J.ko
+      userFr := J.userFr.keepA (fun _ _ => rfl) hg (fun _ _ _ g => g)
       ptH := J.ptH.monoH hg
       poolOff := PoolOff.addKt X J.poolOff
       objAlloc := fun p bytes hp u hu q b i d hc => by

@@ -218,12 +218,15 @@ theorem lookup_bufKC {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct :
   have hv : (wa ptr o).val = ptr.val + o.val := by
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have hQ : o.val + 1024 ≤ 1024 * Q := by omega
-  have hpx := hp.toObj_exact  -- E0.2: `BufIn`'s slot-disjointness is object-level
-  refine ⟨⟨by rw [hv]; omega, ptr, bits.val, hpx, by rw [hv]; omega, by rw [hv, hP]; omega, fun y hy => ?_⟩,
-    ⟨ptr, bits.val, hpx, h12, by rw [hv]; omega, by rw [hv, hP]; omega⟩,
+  obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hp.obj
+  rw [hP] at hq2
+  refine ⟨⟨by rw [hv]; omega, q, z, hq, by rw [hv]; omega, by rw [hv]; omega, fun y hy => ?_⟩,
+    ⟨q, z, hq, by omega, by rw [hv]; omega, by rw [hv]; omega⟩,
     fun v g1 g2 => ⟨sbA ct, hx, ptr, sz, r, m, ep, asid, va, bits, hcp, hb, by rw [hv] at g1; omega,
       by rw [hv] at g2; rw [hP]; omega⟩⟩
-  rw [hP]; exact hFo y hy
+  have := hFo y hy
+  rw [hv]
+  omega
 
 /-- **`lookup_ipc_buffer` of a thread on `SysL`: `0` or a `BufIn ∧ BufK` buffer** (MdbRegRL's `lookup_bufIn` text,
 the frame object's size kept; A64-S1A gen 30: `lookup_bufKC`'s projection). -/

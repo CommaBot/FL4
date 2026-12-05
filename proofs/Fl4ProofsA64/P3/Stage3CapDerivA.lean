@@ -260,13 +260,14 @@ theorem FrBaseApartA.derivA (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :
   rw [dz.ptr, dy.ptr]
   exact h y0 hy0 z0 hz0 fy (dz.rngKey.1 kz)
 
-theorem UserFrSpecA.derivA {σ σ' : Fl4SpecA64.State Unit}
+theorem UserFrSpecA.derivA {H : Heap} {σ σ' : Fl4SpecA64.State Unit}
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
-    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := by
+    (h : UserFrSpecA st H OS s σ) : UserFrSpecA st H OS s' σ' := by
   intro y hy p size rights mapped ept asid va hc
   obtain ⟨v, hv, d⟩ := F.src hy hc (by simp)
   obtain ⟨r0, m0, e0, a0, v0, e⟩ := d.frame_back rfl
-  exact dp _ _ _ (h v hv p size r0 m0 e0 a0 v0 e)
+  obtain ⟨b, pg, hb, hk, h1, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e
+  exact ⟨b, pg, hb, dp _ _ _ hk, h1, h2⟩
 
 theorem DevFrDisjA.derivA {H : Heap} {σ σ' : Fl4SpecA64.State Unit}
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))

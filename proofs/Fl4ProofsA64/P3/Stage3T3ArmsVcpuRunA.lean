@@ -122,13 +122,13 @@ private theorem badgeRegA_eq_256 (u : U64) : badgeRegA u = wa u 256#u64 := by
 /-- Step 1 of `decode_run`: write `vc + 8 := cpu + 1` (`OWNER_CPU`) on `JStage3TA` (spec unchanged). -/
 theorem vcpu_set_owner_stage3TA {Ub : Set U64} [J7PpA st J7] [J7FrA st J7]
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hVcP : VcPlacedA Z OS Ub (L.ksb s))
     (hcpu128 : (L.cpu s).val < 128)
     {vc : U64} (hvc : vc ∈ Z.V) :
     let s1 := L.wr s (wa vc 8#u64) (wa (L.cpu s) 1#u64)
     JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s1 a σ m ∧
-    VcpuRec6A st Z OS Bf s1 σ ∧
+    VcpuRec6A st Z H OS Bf s1 σ ∧
     OSKeep st OS s s1 ∧
     WritesIn st s s1 (fun b => b = wa vc 8#u64) := by
   intro s1
@@ -211,7 +211,7 @@ theorem vcpu_set_owner_stage3TA {Ub : Set U64} [J7PpA st J7] [J7FrA st J7]
         exact J.zombieNoVcpu z hz u num hc0)
     have hZ : ({ Z with hw := Z.hw } : XSetsA) = Z := by cases Z; rfl
     rwa [hZ] at h
-  have R6_1 : VcpuRec6A st Z OS Bf s1 σ :=
+  have R6_1 : VcpuRec6A st Z H OS Bf s1 σ :=
     ⟨hSnap,
      fun t ht hnz => by
        rw [ht_eq t ht 3664#u64 (by decide) (by decide)] at hnz ⊢
@@ -229,7 +229,7 @@ theorem vcpu_set_owner_stage3TA {Ub : Set U64} [J7PpA st J7] [J7FrA st J7]
      R6.vcOS,
      fun y hy p sz r mp ept asid va hc b hb => by
        rw [hw1.1]; exact R6.frOff y hy p sz r mp ept asid va (by rwa [← hcapE y hy]) b hb,
-     R6.userFr.keepA hcapE (fun _ _ _ h => h), R6.frTh.keepA hcapE (fun _ _ e => e), R6.bfSpec⟩
+     R6.userFr.keepA hcapE (fun _ _ e => e) (fun _ _ _ h => h), R6.frTh.keepA hcapE (fun _ _ e => e), R6.bfSpec⟩
   exact ⟨J1, R6_1, osk, hw1⟩
 
 private theorem set_thread_state_running_vm_ipcA {ar : machine.Arch A} {nA : U64}
@@ -636,7 +636,7 @@ theorem set_thread_state_running_vm_stage3A {ar : machine.Arch A} {nA : U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     {ct : U64} (hct : ct ∈ Z.T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr ct) = some (.tcb x))
     (hrun : runnable x.tcbState = true)
@@ -649,7 +649,7 @@ theorem set_thread_state_running_vm_stage3A {ar : machine.Arch A} {nA : U64}
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s_vm a σ_vm m ∧
     (∀ u, σ_vm.schedulerAction ≠ .switchThread u) ∧
-    VcpuRec6A st Z OS Bf s_vm σ_vm ∧
+    VcpuRec6A st Z H OS Bf s_vm σ_vm ∧
     OSKeep st OS s s_vm := by
   intro s_vm σ_vm
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits7, KLv, W⟩ := J7A.unp J.j7
@@ -871,7 +871,7 @@ using write commutation (`set_thread_state_running_vm_stage3A` + `JStage3A.of_vc
 theorem vcpu_enter_run_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
-    (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u) (R6 : VcpuRec6A st Z OS Bf s σ)
+    (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u) (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hS2R : VcpuStage2RootA st ar AR) (hVcP : VcPlacedA Z OS Ub (L.ksb s))
     {vc ct v_tcb a0 a2 : U64}
     (hvc : vc ∈ Z.V) (hct : ct ∈ Z.T) (hvt : v_tcb ∈ Z.T)
@@ -912,7 +912,7 @@ theorem vcpu_enter_run_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64
         JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7A st (J7R2A st ar nA)) res.1 res.2 σ' m ∧
         (∀ u, σ'.schedulerAction ≠ .switchThread u) ∧
-        VcpuRec6A st Z OS Bf res.1 σ' ∧
+        VcpuRec6A st Z H OS Bf res.1 σ' ∧
         OSKeep st OS s res.1 ∧
         L.ksb res.1 = L.ksb s ∧
         L.mem res.1 (stA ct) = sched.TS_RUNNING_VM ∧
@@ -1298,12 +1298,12 @@ theorem vcpu_enter_run_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64
       by_cases hvv : v = vc
       · subst hvv; rw [updKSc_same] at hkv; cases hkv; exact hout_ok
       · rw [updKSc_other _ (fun e => hvv (specPtr_inj e))] at hkv; exact R6_vm.snap.mask v hv xv hkv
-  have R6_10 : VcpuRec6A st Z OS Bf s10 σ10 := by
+  have R6_10 : VcpuRec6A st Z H OS Bf s10 σ10 := by
     refine ⟨hSnap10, fun t ht hnz => ?_, fun v hv hnz => ?_, fun v hv hnz => ?_, fun t ht hnz => ?_,
       R6_vm.vcOS,
       fun y hy p sz r mp ept asid va hc b hb => by
         rw [hw_vm_10.1]; exact R6_vm.frOff y hy p sz r mp ept asid va (by rwa [← hcapE_10 y hy]) b hb,
-      R6_vm.userFr.keepA hcapE_10 (fun _ _ _ h => hHS_vm_10.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)),
+      R6_vm.userFr.keepA hcapE_10 (fun _ _ e => e) (fun _ _ _ h => hHS_vm_10.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)),
       R6_vm.frTh.keepA hcapE_10 (fun _ _ e => e),
       R6_vm.bfSpec⟩
     · have ht3664 : L.mem s10 (wa t 3664#u64) = L.mem s_vm (wa t 3664#u64) :=
@@ -1937,7 +1937,7 @@ theorem ntfn_set_idle_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (_R6 : VcpuRec6A st Z OS Bf s σ)
+    (_R6 : VcpuRec6A st Z H OS Bf s σ)
     (_hVcP : VcPlacedA Z OS Ub (L.ksb s))
     {nf : U64} (hnf : nf ∈ N) {ntfn : Notification}
     (hkn : σ.kheap (specPtr nf) = some (.notification ntfn))
@@ -1947,7 +1947,7 @@ theorem ntfn_set_idle_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64}
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s1 a σ1 m ∧
     (∀ u, σ1.schedulerAction ≠ .switchThread u) ∧
-    VcpuRec6A st Z OS Bf s1 σ1 ∧
+    VcpuRec6A st Z H OS Bf s1 σ1 ∧
     OSKeep st OS s s1 := by
   intro s1 σ1
   have hnfH : H nf = some .ntfn := J.utIpc.ntfn nf hnf
@@ -2102,7 +2102,7 @@ theorem vcpu_check_running_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hVcP : VcPlacedA Z OS Ub (L.ksb s))
     (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR) (hVR : VcpuVmRootA st ar AR)
     {ct : U64} (hct : ct ∈ Z.T)
@@ -2416,11 +2416,12 @@ theorem JSyscallA.vcpuRunA {ar : machine.Arch A}
               -- Frame window properties from `W.fu` + `J3.sys.ent.heap`
               have hvtT : v_tcb ∈ Z.T := (J3.vcRun.vtcb vc hvc).resolve_left hvt0
               set frame := wa ptr offset
-              have hptrH : H ptr = some (.other (frameBitsA sz)) := by
-                rw [← hbits_val]
-                exact (W.cc.fo (sbWordA ct) hsb_os ptr sz rights mapped ept asid va (by rwa [hdev] at hcap_buf) bits hbits_ok).toObj_exact
-              have hptrAl : ptr.val % 2 ^ frameBitsA sz = 0 := J3.sys.ent.heap.align ptr _ hptrH
-              have hptrFit : ptr.val + 2 ^ frameBitsA sz ≤ 2 ^ 64 := J3.sys.ent.heap.fits ptr _ hptrH
+              have hptrF : FrAt H ptr bits :=
+                W.cc.fo (sbWordA ct) hsb_os ptr sz rights mapped ept asid va (by rwa [hdev] at hcap_buf) bits hbits_ok
+              have hptrAl : ptr.val % 2 ^ frameBitsA sz = 0 := by
+                rw [← hbits_val]; exact hptrF.al J3.sys.ent.heap
+              have hptrFit : ptr.val + 2 ^ frameBitsA sz ≤ 2 ^ 64 := by
+                rw [← hbits_val]; exact hptrF.fits J3.sys.ent.heap
               have hfr_val : frame.val = ptr.val + offset.val := by
                 rw [wa_valP, Nat.mod_eq_of_lt (by omega)]
               have hfr_fit : frame.val + 1024 ≤ 2 ^ 64 := by omega
@@ -2445,15 +2446,16 @@ theorem JSyscallA.vcpuRunA {ar : machine.Arch A}
               have hfr_dt : ∀ t ∈ Z.T, ∀ k < 128, ∀ K : U64, K.val < 4096 → wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ ≠ wa t K := fun t ht k hk K hK e => by
                 have htH : t ∈ H.tcbs := J3.tcbs ▸ ht
                 change H t = some .tcb at htH
-                have hne_pt : ptr ≠ t := fun h => by rw [h, htH] at hptrH; cases hptrH
-                have hd := J3.sys.ent.heap.disj ptr _ t .tcb hptrH htH hne_pt
+                have hd0 := hptrF.disjK J3.sys.ent.heap htH (fun z => by simp)
                 have hft := (hU.tcb_al t ht).fits
                 have hv1 : (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩).val = frame.val + 8 * k := by
                   rw [wa_valP]; change (frame.val + (BitVec.ofNat 64 (8 * k)).toNat) % 2 ^ 64 = _
                   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
                 have hv2 : (wa t K).val = t.val + K.val := by rw [wa_valP, Nat.mod_eq_of_lt (by omega)]
                 have hv := congrArg UScalar.val e; rw [hv1, hv2] at hv
-                change ptr.val + 2 ^ frameBitsA sz ≤ t.val ∨ t.val + 4096 ≤ ptr.val at hd; omega
+                rw [hbits_val] at hd0
+                have hd : ptr.val + 2 ^ frameBitsA sz ≤ t.val ∨ t.val + 4096 ≤ ptr.val := hd0.symm
+                omega
               -- Bind `num_lrs`, `vcpu_gic_version`, VGIC masks
               rw [lift_okR, bind_ok, vcpu_num_lrs_eqA hP a, bind_ok] at hdec
               obtain ⟨g, hg_eq, hgv⟩ := hP.gic a
@@ -2818,7 +2820,7 @@ theorem JSyscallA.vcpuRunA {ar : machine.Arch A}
               have hJ3_a3 : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
                   (J7A st (J7R2A st ar hPl.ipa)) s a3' σ m :=
                 { J3.toTA J.sact J.noSwitch with j := ⟨{ J3.j.1 with ar := hAR3' }, J3.j.2⟩ }
-              have R6_0 : VcpuRec6A st Z OS Bf s σ := J3.vcpuRec6A
+              have R6_0 : VcpuRec6A st Z H OS Bf s σ := J3.vcpuRec6A
               obtain ⟨J_ow, R6_ow, osk_ow, hw_ow⟩ := vcpu_set_owner_stage3TA hJ3_a3 R6_0 hpl hcpu128 hvc
               set s_ow := L.wr s (wa vc 8#u64) (wa (L.cpu s) 1#u64)
               have hksb_ow : L.ksb s_ow = L.ksb s := hw_ow.1

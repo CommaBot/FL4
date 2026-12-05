@@ -217,12 +217,13 @@ theorem DevFrDisjA.mapA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u 
   obtain ⟨h1, dev, pg, h2⟩ := h y hy p size rights m0 e0 a0 v0 hc0 k hk
   exact ⟨h1, dev, pg, dp _ _ _ h2⟩
 
-theorem UserFrSpecA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
+theorem UserFrSpecA.mapA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
-    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := by
+    (h : UserFrSpecA st H OS s σ) : UserFrSpecA st H OS s' σ' := by
   intro y hy p size rights mapped ept asid va hc
   obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
-  exact dp _ _ _ (h y hy p size rights m0 e0 a0 v0 hc0)
+  obtain ⟨b, pg, hb, hk, h1, h2⟩ := h y hy p size rights m0 e0 a0 v0 hc0
+  exact ⟨b, pg, hb, dp _ _ _ hk, h1, h2⟩
 
 theorem FrThA.mapA {th th' : TypedHeapA} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z)) (h : FrThA st th OS s) : FrThA st th' OS s' :=
