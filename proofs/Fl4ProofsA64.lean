@@ -2178,7 +2178,9 @@ import Fl4ProofsA64.P3.Stage3TcbChainA
 import Fl4ProofsA64.P3.Stage3TcbChainStartA
 import Fl4ProofsA64.P3.Stage3TcbSetSpaceSelA
 import Fl4ProofsA64.P3.Stage3TcbChainHelpA
+import Fl4ProofsA64.P3.Stage3DecErrTcbValA
 import Fl4ProofsA64.P3.Stage3LiftTcbSpaceA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbSpaceA
 import Fl4ProofsA64.P3.Stage3TcbBufStepA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
