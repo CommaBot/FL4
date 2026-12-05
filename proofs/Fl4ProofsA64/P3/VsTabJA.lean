@@ -476,6 +476,7 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       WritesIn st (L.wr s (stA (L.curW s)) sched.TS_RESTART) s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
       (TreeA st OS Z.G.chains Z.G.par s → (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) →
         c ≠ .Null → capA st s (cslotAddrA cte) ≠ .Null → UA c (capA st s (cslotAddrA cte)) → CapObjOkA Z c →
+        PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c →
         JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2) ∧
       SlotFrA (L := L) OS (cslotAddrA cte) c s s2 := by
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
@@ -520,7 +521,7 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
   refine ⟨x, s2, _, hkx, hst, hset, by rw [← hs2]; exact set_cap_eq hen, hσ2, HS, hksb,
     ((E1.j.1.vs).of_writesIn hw2 hW2 ((E1.j.1.vs).foot_alignedA E1.vsLeafA.1)).of_specSlot HS HS.asid,
     hw2.2.1.trans hcpu1, hw2, ?_, hFr⟩
-  intro hT hnul hcn hc0 hua hok
+  intro hT hnul hcn hc0 hua hok hptc
   have hP1 := E1.j.1.place
   have hcs : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot hP1
   have hc1 : capA st s1 (cslotAddrA cte) = capA st s (cslotAddrA cte) := hOK.capA hos
@@ -534,7 +535,8 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       (fun sl hsl => by rw [← hs2, revA_wr2A hO hos (hsub _ (hsl.isSlot hP1))]; exact C1.orig sl hsl)
       C1.par_slot C1.po
   refine ⟨E1.j.of_slotWrites hw2 (fun b hb hf => footN_offA E1 b hf hb)
-    (FootNA.aligned E1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl) Z.G HS hSR hC fun y hy => ?_, hT2⟩
+    (FootNA.aligned E1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl) Z.G HS hSR hC (fun y hy => ?_)
+      (PtClosedA.of_set (x := cslotAddrA cte) hptc hcx hcapo), hT2⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact E1.j.capObj hy

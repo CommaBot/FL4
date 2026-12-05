@@ -390,7 +390,11 @@ theorem JAtZAX.of_tcbCtxA (J : JAtZAX (L := L) AR Z s a σ m) {t : U64} {x : Fl4
         · rcases hq with hqP | hqXT
           · exact absurd (ep ▸ hk) (J.vs.not_tcb (Or.inl ⟨q, hqP, rfl⟩))
           · exact absurd (ep ▸ hk) (J.ext.not_tcb hqXT x)
-        · exact hkn _ ep }
+        · exact hkn _ ep,
+      vsu := J.vsu.of_frame J.ext.xal (fun _ _ => rfl) ⟨rfl, fun p hp => by
+        by_cases ep : specPtr p = specPtr t
+        · exact absurd (ep ▸ hk) (J.vs.not_tcb (Or.inl ⟨p, hp, rfl⟩))
+        · exact hkn _ ep⟩ (PtClosedA.refl _ _ _ _) }
   refine ⟨J', ⟨fun w hw => ?_, fun p y e => V.back p y (hback _ _ e (fun _ h => by cases h)), fun y hy => ?_, V.cap⟩,
     ⟨fun r hr => ?_, fun p es e => X.back p es (hback _ _ e (fun _ h => by cases h)), X.cap⟩,
     ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (hback _ _ e (fun _ h => by cases h)), Y.cap⟩⟩

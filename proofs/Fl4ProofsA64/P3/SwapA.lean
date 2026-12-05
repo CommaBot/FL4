@@ -396,7 +396,8 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {c1 c2 : capability.Cap} {a1 a2 : Cap} (hca1 : CapRelA c1 a1) (hca2 : CapRelA c2 a2)
     (hw1 : CapRt.EncWf c1) (hw2 : CapRt.EncWf c2) (hc1 : c1 ≠ .Null) (hc2 : c2 ≠ .Null)
     (ha1 : UA c1 (capA st s (cslotAddrA sa))) (ha2 : UA c2 (capA st s (cslotAddrA sb)))
-    (hno1 : CapObjOkA Z c1) (hno2 : CapObjOkA Z c2) :
+    (hno1 : CapObjOkA Z c1) (hno2 : CapObjOkA Z c2) (hpt1 : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c1)
+    (hpt2 : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c2) :
     cdt.swap st s c1 (cslotAddrA sa) c2 (cslotAddrA sb) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) a1 sa a2 sb σ).1 ∧
         JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA sa) (cslotAddrA sb) } s' a σ' m ∧
@@ -420,7 +421,8 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       (fun h => inOS _ (F.pvm _ hG2 h)) (fun h => inOS _ (F.nxm _ hG2 h)))) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw', -⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
+    (PtClosedA.of_swap hpt1 hpt2 hcs), hT',
     fun o1 o2 n hI => SInvXA.capSwap hI o1 o2 hm⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact E.j.capObj hy
@@ -468,7 +470,9 @@ theorem cap_swap_for_delete_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     obtain ⟨b2, hg2, hcb2⟩ := E.j.1.st.getAbsA hA2
     refine WP.spec_mono (cap_swap_jA E hT hsub hnul hA1 hA2 hne hn1 hn2 hs1 hs2 hcb1 hcb2
       (CapRt.decodeF_encWf _ _) (CapRt.decodeF_encWf _ _) hn1 hn2 (UA.refl _) (UA.refl _)
-      (E.j.capObj (AbsSlotA.isSlot hP hA1)) (E.j.capObj (AbsSlotA.isSlot hP hA2))) ?_
+      (E.j.capObj (AbsSlotA.isSlot hP hA1)) (E.j.capObj (AbsSlotA.isSlot hP hA2))
+      (fun _ _ _ _ _ => Or.inl ⟨cslotAddrA sa, AbsSlotA.isSlot hP hA1, rfl⟩)
+      (fun _ _ _ _ _ => Or.inl ⟨cslotAddrA sb, AbsSlotA.isSlot hP hA2, rfl⟩)) ?_
     rintro s' ⟨σ', hm, hJ, hT', -⟩
     have hmem : ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 := by
       unfold Fl4SpecA64.capSwapForDelete NonDet.when

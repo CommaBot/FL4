@@ -41,7 +41,7 @@ theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set 
     (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hcn : c ≠ .Null) (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hua : UA c (capA st s (cslotAddrA cte)))
-    (hok : CapObjOkA Z c) :
+    (hok : CapObjOkA Z c) (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) :
     ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧
       ((), σ2) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ).1 ∧ SpecSlotA σ σ2 ∧
       WritesIn st s s2 (W7.CapW T {b | InOS OS b} ∅) ∧
@@ -80,7 +80,8 @@ theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set 
       (fun sl hsl => by rw [← hs2, revA_wr2A hO hos (hsub _ (hsl.isSlot hP1))]; exact C1.orig sl hsl)
       C1.par_slot C1.po
   refine ⟨s2, _, by rw [← hs2]; exact set_cap_eq hen, hσ2, HS, hw2,
-    J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC fun y hy => ?_, hT2⟩
+    J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC (fun y hy => ?_)
+      (PtClosedA.of_set hptc hcx hcapo), hT2⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact J.capObj hy

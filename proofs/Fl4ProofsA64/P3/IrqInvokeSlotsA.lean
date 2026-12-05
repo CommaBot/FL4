@@ -96,6 +96,7 @@ theorem irqInsertHandler_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (show UA (.IrqHandler irq) (capA st s (cslotAddrA src)) by rw [hc]; exact handlerFromControlA irq)
     (by rw [hc]; trivial) (by rw [hc]; simp [isUtA]) (by rw [hc]; simp [isUtA])
     (by rw [hc]; exact hsib_ofA E.j.1.cdt hs hpar) hn
+    (PtSrcA.nopt fun _ _ _ _ h => by cases h)
   refine WP.spec_mono hcall ?_
   rintro s' ⟨σ', hm, HJ, HT, HI⟩
   rw [hc] at HJ HT

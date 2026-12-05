@@ -133,7 +133,6 @@ def shapeA : capability.Cap → capability.Cap
   | .CNode p r _ _ => .CNode p r 0#u64 0#u64
   | .SchedControl _ => .SchedControl 0#u64
   | .Frame p sz _ _ _ _ _ _ => .Frame p sz 0#u64 false false false 0#u64 0#u64
-  | .PageTable p _ _ _ => .PageTable p false 0#u64 0#u64
   | .Pml4 p _ _ => .Pml4 p false 0#u64
   | .Ept p level _ _ _ => .Ept p level false 0#u64 0#u64
   | .HighVSpace p _ _ => .HighVSpace p false 0#u64
@@ -294,6 +293,16 @@ theorem capOk_insA {mem : U64 → U64} {ksb : U64} {σ : State Unit} (hI : IrqRe
       exact offNode_ofA hI (hno p r gs g' rfl) irq hirq e.1
     | _ => simp [absCapA] at e
 
+/-- A cap of the source's shape is a page-table cap only if it is the source (`shapeA` keeps a page-table cap whole). -/
+theorem PtSrcA.of_shape {th : TypedHeapA} {S1 T2 : Set U64} {s : S} {src : U64} {nc : capability.Cap}
+    (hsS : IsSlotA th src) (hsh : shapeA nc = shapeA (capA st s src)) : PtSrcA th S1 T2 (L.mem s) nc := by
+  intro ptr asid va mp h
+  refine Or.inl ⟨src, hsS, ?_⟩
+  subst h
+  rw [capAtA_eq]
+  generalize capA st s src = c at hsh ⊢
+  cases c <;> simp [shapeA] at hsh <;> simp_all
+
 open Classical in
 /-- **`cap_insert_jA` with its call-site debts discharged** (module docstring; ruling 12:26Z item 2). -/
 theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
@@ -345,7 +354,7 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         simp [IrqCapA, absCapA] at hi
     | _ => rw [← hanc]; exact h0
   refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut
-    (hub_ofA E hAs (hsub _ hsS) hd) (hsib_ofA E.j.1.cdt hAs hd) hno) ?_
+    (hub_ofA E hAs (hsub _ hsS) hd) (hsib_ofA E.j.1.cdt hAs hd) hno (PtSrcA.of_shape hsS hsh)) ?_
   rintro s' ⟨σ', hm, hJ, hT', hI⟩
   exact ⟨σ', hm, hJ, hT', hI hokAnc⟩
 

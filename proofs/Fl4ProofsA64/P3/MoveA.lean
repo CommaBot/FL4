@@ -513,7 +513,8 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hdn : capAtA (L.mem s) (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} {ac : Cap} (hca : CapRelA nc ac) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
-    (hal : UA nc (capA st s (cslotAddrA ss))) (hno : CapObjOkA Z nc) :
+    (hal : UA nc (capA st s (cslotAddrA ss))) (hno : CapObjOkA Z nc)
+    (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc) :
     cdt.move_cap st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (capMove (Z := Unit) ac ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s' a σ' m ∧
@@ -530,7 +531,8 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       (fun h => inOS _ (F.pvm _ hsG h)) (fun h => inOS _ (F.nxm _ hsG h)))) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT'⟩
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
+    (PtClosedA.of_three hptn hcs), hT'⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact CapObjOkA.null Z
   · exact E.j.capObj hy
