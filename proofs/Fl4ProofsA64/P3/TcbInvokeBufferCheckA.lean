@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std Result
 namespace Fl4ProofsA64.P3
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4SpecA64 Classical
 
-private theorem tcbBufferAlignBitsA : msgAlignBits = 10 := by
+theorem tcbBufferAlignBitsA : msgAlignBits = 10 := by
   unfold msgAlignBits
   have h : Nat.find (⟨7, by decide⟩ : ∃ n, maxIpcLength ≤ 2 ^ n) = 7 := by
     rw [Nat.find_eq_iff]
@@ -21,7 +21,7 @@ private theorem tcbBufferAlignBitsA : msgAlignBits = 10 := by
   rw [h]
   rfl
 
-private theorem tcbBufferAlignedA (addr : U64) :
+theorem tcbBufferAlignedA (addr : U64) :
     isAligned addr.bv msgAlignBits ↔ (addr &&& 1023#u64) = 0#u64 := by
   rw [tcbBufferAlignBitsA, isAligned]
   have h : (addr &&& 1023#u64).val = addr.val % 1024 := by
