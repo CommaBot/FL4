@@ -500,7 +500,9 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   /-- [J] (record edit #8b-B1, Architect 04:04Z item 5) The concrete domain-schedule words (position, start and the
   two-entry table in the kernel-state block) match the spec's `domainIndex`, `domainStartIndex` and `domainList`:
   `NdOKA` (`P3/ScDomainA`), entries in domain `0`. Kept by every step off the words `DomW` with the spec's schedule
-  kept (`NdOKA.keepS`; `QKeepA.dom`); the domain advance of `schedule` (`next_domain`, frame `MFrDA`) re-establishes it. -/
+  kept (`NdOKA.keepS`; `QKeepA.dom`); the domain advance of `schedule` (`next_domain`, frame `MFrDA`) re-establishes it.
+  (Record edit F1) It also says the kernel-state block's `NUM_NODES` word (offset 0, in `DomW`) is the platform's
+  `numNodes`, which the IRQ control decode reads (`NdOKA.nodesGet`; no longer a premise of `IrqPlatA`). -/
   domOK : Sched.NdOKA (st := st) s σ
   /-- [J] (record edit B2, Architect 04:04Z item 6) This core's `IPI_PENDING` pair is empty (`SilentScheduleIpiA`,
   `P3/ScScheduleTimerA`): the one-node invariant (`add_pending` writes only behind a thread of another core). Kept by
