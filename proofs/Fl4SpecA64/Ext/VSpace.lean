@@ -31,6 +31,30 @@ on AArch64** (l4h patches), the AArch64 counterparts of the x86 port's
    1)`) and the run fitting (`RangeError 1 (size - node_offset)`); the slots
    empty (`DeleteFirst`). The rights are the frame's masked with the sixth
    argument. The same as x86's, with l4v's AArch64 frame caps.
+3. (P3 S3 gen 33, Architect ruling 02:15Z) **The EL1 cache-maintenance
+   decoders** `decodeFl4VsInvFlush` (`ARMVSpaceClean_Data` …
+   `ARMVSpaceUnify_Instruction`) and `decodeFl4FrInvFlush` (`ARMPageClean_Data`
+   … `ARMPageUnify_Instruction` of a frame in l4v's tables). l4v's AARCH64
+   `decode_vs_inv_flush` / `decode_fr_inv_flush` (`Decode.lean`
+   `decodeVsInvFlush` / `decodeFrInvFlush`, unchanged) are seL4's
+   `CONFIG_ARM_HYPERVISOR_SUPPORT` (EL2) path, which flushes through the kernel
+   window and so rejects `pstart` outside it. FL4 runs its kernel at EL1:
+   `mmu::cache_op` (`crates/fl4-arch-aarch64/src/mmu.rs` 639–659) flushes through
+   the kernel window when the range is inside it and otherwise borrows the user
+   page table (`CacheVia::Borrow`, switching `TTBR0`), as seL4's EL1 `#else`
+   branch (`src/arch/arm/64/kernel/vspace.c` at c98d70ad, 1499–1506 and
+   1779–1807). So FL4's decoders (`crates/fl4-core/src/arch/aarch64/vspace.rs`
+   `decode_vspace_flush` 923–966, `decode_page_flush` 884–921) have no window
+   check, need a read-write mapping for the `Invalidate_Data` labels
+   (`IllegalOperation`), and the frame decoder rejects a cap whose recorded
+   mapping is stale (`mapped_entry`: the descriptor at the cap's address is no
+   page of the cap's size naming the frame; `InvalidCapability 0`). The frame
+   decoder's checks run in FL4's order: the message length, ASID 0 (or an
+   unmapped cap), `end <= start` and the page-size bounds before the ASID's
+   root. Both return l4v's `.invokeVSpace` / `.invokePage` invocations, so
+   `perform_vspace_invocation` / `perform_page_invocation` are l4v's. The
+   descriptor's rights are read by `lookupFramePte` (l4v's `lookup_frame`
+   returning the page PTE in place of its address).
 
 The ported modules are not changed.
 -/
@@ -71,6 +95,102 @@ def decodeTestAndClearAccessed (cap : ArchCap) : SEMonad Z ObjRef :=
 answer: the model does not keep the access flag). -/
 def performTestAndClearAccessed (_frame : ObjRef) : SMonad Z (List Data) :=
   NonDet.select {[0], [1]}
+
+end
+
+/-- (P3 S3 gen 33) **l4v's `lookup_frame` with the descriptor** (module docstring, item 3): `lookupFrame`
+returning the page PTE itself (FL4 reads its rights, `vspace.rs` 912 and 957, seL4 `vmRightsFromPTE(pte)`). -/
+def lookupFramePte (vspace : ObjRef) (vaddr : VSpaceRef) : Lookup PtesOf (VMPageSize × PTE) := do
+  let (level, slot) ← ptLookupSlot vspace vaddr
+  let pte ← oapply2 (levelType level) slot
+  Lookup.oassert (pte.isPagePTE = true)
+  Lookup.oassert (level ≤ 2)
+  Lookup.oreturn (vmsizeOfLevel level, pte)
+
+section
+variable {Z : Type} [StateExt Z]
+
+/-- (P3 S3 gen 33) The tail of `decodeFl4VsInvFlush` on the frame looked up at `start` (FL4 `vspace.rs` 942–965;
+seL4 `vspace.c` 1478–1520, EL1): no page, nothing to flush (the caller restarts); a range crossing the page,
+`RangeError`; `Invalidate_Data` on a mapping without write rights, `IllegalOperation` (EL1, 1499–1506); else the
+flush of l4v's `vspace_flush`. -/
+def fl4VsFlushFrame (label start «end» : Data) (vspace : ObjRef) (asid : Asid) :
+    Option (VMPageSize × PTE) → SEMonad Z ArchInvocation
+  | none => NonDetE.returnOk <| .invokeVSpace .vspaceNothing
+  | some (pgsz, pte) =>
+    let bitsLeft := ptBitsLeft (levelOfVmsize pgsz)
+    let baseStart := pageBase start pgsz
+    let baseEnd := pageBase («end» - 1) pgsz
+    if baseStart ≠ baseEnd then NonDetE.throwError (.rangeError start (baseStart + mask bitsLeft))
+    else if labelToFlushType label = .invalidate ∧ pte.pteRights ≠ vmReadWrite then
+      NonDetE.throwError .illegalOperation
+    else NonDetE.returnOk <| .invokeVSpace <|
+      .vspaceFlush (labelToFlushType label) start («end» - 1) (pteBaseAddr pte + (start &&& mask bitsLeft)) vspace
+        asid
+
+/-- (P3 S3 gen 33) **FL4's VSpace cache-maintenance decoder** (module docstring, item 3): l4v's
+`decode_vs_inv_flush` (ArchDecode_A.AARCH64_A) on seL4's EL1 path, as FL4's `decode_vspace_flush`
+(`crates/fl4-core/src/arch/aarch64/vspace.rs` 923–966; seL4 `src/arch/arm/64/kernel/vspace.c` at c98d70ad,
+`decodeARMVSpaceRootInvocation`, `#ifndef CONFIG_ARM_HYPERVISOR_SUPPORT`): no kernel-window check, write rights
+for `Invalidate_Data`. The checks up to the root are l4v's (with `userVtop`, FL4's `USER_TOP`). -/
+def decodeFl4VsInvFlush : ArchDecoder Z := fun label args _cte cap _extraCaps =>
+  match cap with
+  | .pageTableCap _ .vsRootPtT _ =>
+      if args.length > 1 then
+        let start := the args[0]?
+        let «end» := the args[1]?
+        do
+          NonDetE.whenE («end» ≤ start) <| NonDetE.throwError (.invalidArgument 1)
+          NonDetE.whenE («end» > userVtop) <| NonDetE.throwError .illegalOperation
+          let (vspace, asid) ← checkVspaceRoot (.archObjectCap cap) 0
+          let vspace' ← lookupErrorOnFailure false <| findVspaceForAsid asid
+          NonDetE.whenE (vspace' ≠ vspace) <| NonDetE.throwError (.invalidCapability 0)
+          let frameInfo ← NonDetE.liftE
+            (NonDet.gets fun s : State Z => lookupFramePte vspace start (ptesOf s))
+          fl4VsFlushFrame label start «end» vspace asid frameInfo
+      else NonDetE.throwError .truncatedMessage
+  | _ => NonDetE.liftE NonDet.fail
+
+/-- (P3 S3 gen 33) The tail of `decodeFl4FrInvFlush` at the frame's root (FL4 `vspace.rs` 908–920; seL4 `vspace.c`
+1790–1807, EL1): the descriptor at the cap's address must be a page of the cap's size naming the frame
+(`mapped_entry`; else `InvalidCapability 0`), with write rights for `Invalidate_Data`; then l4v's `page_flush`. -/
+def fl4FrFlushFrame (label start «end» : Data) (p : ObjRef) (pgsz : VMPageSize) (vaddr : VSpaceRef)
+    (vspace : ObjRef) (asid : Asid) : Option (VMPageSize × PTE) → SEMonad Z ArchInvocation
+  | some (sz, pte) =>
+    if sz = pgsz ∧ pteBaseAddr pte = addrFromPPtr p then
+      if labelToFlushType label = .invalidate ∧ pte.pteRights ≠ vmReadWrite then
+        NonDetE.throwError .illegalOperation
+      else NonDetE.returnOk <| .invokePage <|
+        .pageFlush (labelToFlushType label) (vaddr + start) (vaddr + «end» - 1) (addrFromPPtr p + start) vspace asid
+    else NonDetE.throwError (.invalidCapability 0)
+  | none => NonDetE.throwError (.invalidCapability 0)
+
+/-- (P3 S3 gen 33) **FL4's frame cache-maintenance decoder** (module docstring, item 3): l4v's
+`decode_fr_inv_flush` (ArchDecode_A.AARCH64_A) on seL4's EL1 path, as FL4's `decode_page_flush` for a frame in l4v's
+tables (`crates/fl4-core/src/arch/aarch64/vspace.rs` 884–921, `frame_root` / `mapped_entry`; seL4
+`src/arch/arm/64/kernel/vspace.c` at c98d70ad, `decodeARMFrameInvocation`, 1779–1807): FL4's order (the length, ASID
+0, `end <= start`, the page-size bounds, then the ASID's root), the stale-mapping and rights checks, no kernel-window
+check. -/
+def decodeFl4FrInvFlush : ArchDecoder Z := fun label args _cte cap _extraCaps =>
+  match cap with
+  | .frameCap p _ pgsz _ mappedAddress =>
+      if args.length > 1 then
+        let start := the args[0]?
+        let «end» := the args[1]?
+        do
+          let (asid, vaddr) ← match mappedAddress with
+            | some (asid, vaddr) =>
+              if asid = 0 then NonDetE.throwError .illegalOperation else NonDetE.returnOk (asid, vaddr)
+            | none => NonDetE.throwError .illegalOperation
+          NonDetE.whenE («end» ≤ start) <| NonDetE.throwError (.invalidArgument 1)
+          let pageSize : Word := (1 : Word) <<< pageBitsForSize pgsz
+          NonDetE.whenE (start ≥ pageSize ∨ «end» > pageSize) <| NonDetE.throwError (.invalidArgument 0)
+          let vspace ← lookupErrorOnFailure false <| findVspaceForAsid asid
+          let frameInfo ← NonDetE.liftE
+            (NonDet.gets fun s : State Z => lookupFramePte vspace vaddr (ptesOf s))
+          fl4FrFlushFrame label start «end» p pgsz vaddr vspace asid frameInfo
+      else NonDetE.throwError .truncatedMessage
+  | _ => NonDetE.liftE NonDet.fail
 
 end
 

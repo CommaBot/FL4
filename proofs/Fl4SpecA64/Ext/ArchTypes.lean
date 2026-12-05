@@ -24,7 +24,9 @@ The payloads (FL4's Rust: `crates/fl4-core/src/capability.rs`,
 * `ExtArchCap`: `Cap::Ept { level: 0 }` (a Stage-2 VSpace, object type 13;
   FL4's AArch64 kernel makes no other level) and `Cap::HighVSpace` (an
   `ArmHighVSpace`, object type 14), each with its ASID once assigned
-  (`mapped`, `asid`; the Stage-2 cap's `vaddr` is always 0);
+  (`mapped`, `asid`; the Stage-2 cap's `vaddr` is always 0), and (generation
+  6) `Cap::Frame { is_ept: true }`, a frame cap mapped in a Stage-2 VSpace
+  (`stage2FrameCap`);
 * `ExtArchObj P` (P is the port's `PTE`, which this leaf cannot name): a
   Stage-2 root (`Stage2Root`, 8 KiB, `bits::STAGE2_VSPACE` = 13; the
   root table of the IPA walk: 1024 entries for a 40-bit IPA, the first 32
@@ -74,36 +76,151 @@ inductive ExtArchCap where
   | stage2VSpaceCap (obj : ObjRef) (mapData : Option Asid)
   /-- `Cap::HighVSpace { ptr, mapped, asid }`: an `ArmHighVSpace`. -/
   | highVSpaceCap (obj : ObjRef) (mapData : Option Asid)
-deriving DecidableEq, Repr, Inhabited
+  /-- (generation 6) `Cap::Frame { is_ept: true, .. }`: a frame cap mapped in a Stage-2 VSpace
+  (`ept::map_frame`; its `mapData` is the ASID and the IPA). FL4 keeps `is_ept` in the frame cap;
+  l4v's `FrameCap` has no such field, so the Stage-2 mapping is a cap of its own, as the x86 port's
+  `.vmEptMap` map type (PORTING.md, "The `ext` hook"). -/
+  | stage2FrameCap (obj : ObjRef) (rights : CapRights) (size : VMPageSize) (isDevice : Bool)
+      (mapData : Option (Asid × VSpaceRef))
+deriving Inhabited
 
 /-- The object of an FL4 cap (`Cap::ptr`). -/
 def ExtArchCap.objRef : ExtArchCap → ObjRef
   | .stage2VSpaceCap p _ => p
   | .highVSpaceCap p _ => p
+  | .stage2FrameCap p _ _ _ _ => p
 
-/-- The ASID an FL4 cap is assigned (`mapped`, `asid`). -/
+/-- The ASID an FL4 root cap is assigned (`mapped`, `asid`); a Stage-2 frame
+cap is no root and has none (its mapping is `stage2FrameCap`'s `mapData`). -/
 def ExtArchCap.mapData : ExtArchCap → Option Asid
   | .stage2VSpaceCap _ m => m
   | .highVSpaceCap _ m => m
+  | .stage2FrameCap _ _ _ _ _ => none
 
-/-- The cap with another ASID assignment. -/
+/-- The root cap with another ASID assignment (a frame cap unchanged). -/
 def ExtArchCap.withMapData (m : Option Asid) : ExtArchCap → ExtArchCap
   | .stage2VSpaceCap p _ => .stage2VSpaceCap p m
   | .highVSpaceCap p _ => .highVSpaceCap p m
+  | .stage2FrameCap p R sz d m' => .stage2FrameCap p R sz d m'
 
-/-- FL4: the object size of both (`objects.rs` `obj_bits`:
+/-- Whether an FL4 cap is a root cap (a Stage-2 VSpace or an `ArmHighVSpace`). -/
+def ExtArchCap.isRoot : ExtArchCap → Bool
+  | .stage2VSpaceCap _ _ => true
+  | .highVSpaceCap _ _ => true
+  | .stage2FrameCap _ _ _ _ _ => false
+
+/-- FL4: the object size of both roots (`objects.rs` `obj_bits`:
 `bits::STAGE2_VSPACE` = `bits::HIGH_VSPACE` = 13). -/
 def extObjBits : Nat := 13
 
-/-- `arch_obj_size` of an FL4 cap. -/
-def ExtArchCap.objSize (_c : ExtArchCap) : Nat := extObjBits
+/-- `arch_obj_size` of an FL4 cap (a frame: l4v's `pageBitsForSize`). -/
+def ExtArchCap.objSize : ExtArchCap → Nat
+  | .stage2VSpaceCap _ _ => extObjBits
+  | .highVSpaceCap _ _ => extObjBits
+  | .stage2FrameCap _ _ sz _ _ => pageBitsForSize sz
 
-/-- `arch_same_region_as` / `same_aobject_as` of two FL4 caps
+/-- `arch_same_region_as` / `same_aobject_as` of two FL4 root caps
 (`objects.rs` `same_region_as`: the same kind and object). -/
 def ExtArchCap.sameObject : ExtArchCap → ExtArchCap → Prop
   | .stage2VSpaceCap p _, .stage2VSpaceCap p' _ => p = p'
   | .highVSpaceCap p _, .highVSpaceCap p' _ => p = p'
   | _, _ => False
+
+/-! ### The frame hooks (generation 6)
+
+The `ext` arms of l4v's frame functions (PORTING.md, "The `ext` hook"): a
+Stage-2 frame cap is FL4's `Cap::Frame` with `is_ept`, so it is a frame to
+every frame rule of FL4 (`derive_cap`, `mask_cap_rights`, `same_region_as`,
+`same_object_as`, `is_device`); a root cap keeps the arm's l4v value
+(`undefined` for the selectors, as l4v's `_ => undefined`). Each takes the
+other cap's l4v view where it needs one, since this leaf cannot name
+`ArchCap`. -/
+
+/-- `is_FrameCap` of an FL4 cap. -/
+@[simp] def ExtArchCap.isFrame : ExtArchCap → Bool
+  | .stage2VSpaceCap _ _ => false
+  | .highVSpaceCap _ _ => false
+  | .stage2FrameCap _ _ _ _ _ => true
+
+/-- `acap_rights` of an FL4 cap. -/
+@[simp] noncomputable def ExtArchCap.rights : ExtArchCap → CapRights
+  | .stage2VSpaceCap _ _ => undefined
+  | .highVSpaceCap _ _ => undefined
+  | .stage2FrameCap _ R _ _ _ => R
+
+/-- `acap_fsize` of an FL4 cap. -/
+@[simp] noncomputable def ExtArchCap.fsize : ExtArchCap → VMPageSize
+  | .stage2VSpaceCap _ _ => undefined
+  | .highVSpaceCap _ _ => undefined
+  | .stage2FrameCap _ _ sz _ _ => sz
+
+/-- `acap_is_device` of an FL4 cap. -/
+@[simp] noncomputable def ExtArchCap.acapIsDevice : ExtArchCap → Bool
+  | .stage2VSpaceCap _ _ => undefined
+  | .highVSpaceCap _ _ => undefined
+  | .stage2FrameCap _ _ _ d _ => d
+
+/-- `acap_map_data` of an FL4 cap. -/
+@[simp] noncomputable def ExtArchCap.frameMapData : ExtArchCap → Option (Asid × VSpaceRef)
+  | .stage2VSpaceCap _ _ => undefined
+  | .highVSpaceCap _ _ => undefined
+  | .stage2FrameCap _ _ _ _ m => m
+
+/-- `update_map_data` of an FL4 cap (a frame keeps its kind). -/
+@[simp] noncomputable def ExtArchCap.updateMapData (m : Option (Asid × VSpaceRef)) : ExtArchCap → ExtArchCap
+  | .stage2VSpaceCap _ _ => undefined
+  | .highVSpaceCap _ _ => undefined
+  | .stage2FrameCap p R sz d _ => .stage2FrameCap p R sz d m
+
+/-- `arch_cap_is_device` of an FL4 cap (FL4 `is_device`). -/
+@[simp] def ExtArchCap.isDevice : ExtArchCap → Bool
+  | .stage2VSpaceCap _ _ => false
+  | .highVSpaceCap _ _ => false
+  | .stage2FrameCap _ _ _ d _ => d
+
+/-- `acap_rights_update` of an FL4 cap (FL4 `mask_cap_rights` masks a
+frame's rights whatever its `is_ept`; l4v's `validate_vm_rights`). -/
+@[simp] noncomputable def ExtArchCap.rightsUpdate (R : CapRights) : ExtArchCap → ExtArchCap
+  | .stage2VSpaceCap p m => .stage2VSpaceCap p m
+  | .highVSpaceCap p m => .highVSpaceCap p m
+  | .stage2FrameCap p _ sz d m => .stage2FrameCap p (validateVmRights R) sz d m
+
+/-- `arch_derive_cap` of an FL4 cap, over the three results: FL4
+`derive_cap` (`objects.rs:234`) makes a frame cap an unmapped plain frame
+(`is_ept: false`: `frame` of its fields); an assigned root cap is copied
+(`root`), an unassigned one cannot be (`bad`, l4v's page table rule). -/
+@[simp] def ExtArchCap.deriveWith {α : Type} (frame : ObjRef → CapRights → VMPageSize → Bool → α)
+    (root bad : α) : ExtArchCap → α
+  | .stage2VSpaceCap _ m => if m.isSome then root else bad
+  | .highVSpaceCap _ m => if m.isSome then root else bad
+  | .stage2FrameCap p R sz d _ => frame p R sz d
+
+/-- l4v's frame region rule (`arch_same_region_as` of a `FrameCap`): the
+second frame `r'` of size `sz'` lies in the first. -/
+def frameInRegion (r : ObjRef) (sz : VMPageSize) (r' : ObjRef) (sz' : VMPageSize) : Prop :=
+  let topA := r + ((1 : Word) <<< pageBitsForSize sz) - 1
+  let topB := r' + ((1 : Word) <<< pageBitsForSize sz') - 1
+  r ≤ r' ∧ topA ≥ topB ∧ r' ≤ topB
+
+/-- `arch_same_region_as` of an FL4 cap and a cap whose l4v view is
+`isFr` (`is_FrameCap`), `r'` and `sz'` (its frame), or `other` (the root
+rule): a frame contains any frame in its region (FL4 `same_region_as`,
+`Cap::Frame` with `Cap::Frame`, whatever their `is_ept`). -/
+@[simp] def ExtArchCap.sameRegionWith (isFr : Bool) (r' : ObjRef) (sz' : VMPageSize) (other : Prop) :
+    ExtArchCap → Prop
+  | .stage2VSpaceCap _ _ => other
+  | .highVSpaceCap _ _ => other
+  | .stage2FrameCap r _ sz _ _ => isFr = true ∧ frameInRegion r sz r' sz'
+
+/-- `same_aobject_as` of an FL4 cap and a cap whose l4v view is `isFr`,
+`r'`, `sz'`, `d'`: a frame is the same object as a frame of the same
+address, size and device flag (FL4 `same_object_as`); a root cap as
+`other` (`arch_same_region_as`). -/
+@[simp] def ExtArchCap.sameAobjectWith (isFr : Bool) (r' : ObjRef) (sz' : VMPageSize) (d' : Bool)
+    (other : Prop) : ExtArchCap → Prop
+  | .stage2VSpaceCap _ _ => other
+  | .highVSpaceCap _ _ => other
+  | .stage2FrameCap r _ sz d _ => isFr = true ∧ r = r' ∧ sz = sz' ∧ d = d'
 
 /-! ## Objects -/
 

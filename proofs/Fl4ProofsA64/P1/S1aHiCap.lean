@@ -91,7 +91,7 @@ theorem HvRootP.closed (R : U64 → Prop) :
     · obtain ⟨m', a', hc⟩ := al_hv ha
       exact h p m' a' hc
     · cases e
-  sub := fun _ _ _ _ _ _ e => by cases e
+  sub := fun _ _ _ _ _ _ _ e => by cases e
   remap := by
     intro d c hm h p m a hd
     subst hd

@@ -56,7 +56,7 @@ theorem DevFrP.closed : CapSrcClosed DevFrP where
     obtain ⟨r', y1, y2, y3, y4, hc⟩ := hf.1 p sz r true m e a v hd
     exact h p sz r' y1 y2 y3 y4 hc bits hb
   sub := by
-    intro p p' sz r r' dv m e a v k h hp q sz' r'' m' e' a' v' hq bits hb
+    intro p p' sz r r' dv m e a v k h hp _ q sz' r'' m' e' a' v' hq bits hb
     cases hq
     have al := h.aligned4K rfl
     have eq : bits = 12#u64 := (okinj hb).symm

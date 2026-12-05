@@ -13,14 +13,18 @@ these substitutions:
 1. untyped caps: FL4's 4 KiB TCBs (`Ext/TcbSize`,
    `decodeUntypedInvocationWith fl4ObjBitsApi fl4DataToObjType`,
    `invokeUntypedWith fl4ObjBitsApi`). `UntypedRetypeShared` decodes as FL4's AArch64 kernel
-   answers it (`IllegalOperation`, no shared frames on AArch64);
+   answers it (`IllegalOperation`, no shared frames on AArch64); without virtualization a retype into `ArmVcpu` or
+   `ArmStage2VSpace` is `InvalidArgument 0` (`fl4DecodeUntypedInvocationVirt`, `Ext/UntypedVirt`);
 2. the IRQControl cap: `decodeFl4IrqControl` / `invokeFl4IrqControl`
    (`Ext/IrqControl`: FL4's checks, `GetTriggerCore`, `GetMSI`);
 3. thread caps: FL4's `TCBSetFlags`, `TCBReadFPU`, `TCBWriteFPU`,
    `TCBSetTimer` and `TCBSetPACKeys` (`Ext/Tcb`); every other label is l4v's
    `decode_tcb_invocation`;
 4. frame caps: `ARMPageDeriveSubframe` and `ARMPageTestAndClearAccessed`
-   (`Ext/VSpace`); every other arch label is l4v's `arch_decode_invocation`.
+   (`Ext/VSpace`); (P3 S3 gen 33) the cache-maintenance labels of VSpace root
+   caps and of frames in l4v's tables are FL4's EL1 decoders
+   `decodeFl4VsInvFlush` / `decodeFl4FrInvFlush` (`Ext/VSpace` item 3, l4v's
+   invocations); every other arch label is l4v's `arch_decode_invocation`.
 
 `fl4HandleInvocation` is l4v's `handle_invocation` (Syscall_A) with this
 dispatcher. FL4's run never replies in `handle_invocation`'s tail: it
@@ -28,7 +32,11 @@ leaves its caller in `TS_RUNNING_VM`, or `Running` after its own reply.
 
 5. FL4's AArch64 objects (generation 4; `Ext/ArchTypes`, the in-port `ext`
    hook): Stage-2 VSpace caps (the VSpace cache invocations, `Ext/Stage2`)
-   and `ArmHighVSpace` caps (no invocations); `ARMPageMap` /
+   and `ArmHighVSpace` caps (no invocations); (generation 6) frame caps
+   mapped in a Stage-2 VSpace (`stage2FrameCap`, FL4's `is_ept`): `ARMPageMap`
+   only into a Stage-2 VSpace (`InvalidCapability 1` otherwise), `ARMPageUnmap`,
+   the cache labels and `ARMPageTestAndClearAccessed` (`IllegalOperation`)
+   as `Ext/Stage2`, every other label l4v's on the frame's plain view; `ARMPageMap` /
    `ARMPageTableMap` with a Stage-2 VSpace or `ArmHighVSpace` cap, and
    `ARMPageUnmap` / `ARMPageTableUnmap` of a frame / table mapped in one
    (`Ext/Stage2`, `Ext/ArmHighVSpace`); `ARMASIDPoolAssign` of either
@@ -51,10 +59,14 @@ The ported modules are not changed.
 import Fl4SpecA64.Syscall
 import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.TcbSize
+import Fl4SpecA64.Ext.UntypedVirt
 import Fl4SpecA64.Ext.IrqControl
+import Fl4SpecA64.Ext.IrqSignal
 import Fl4SpecA64.Ext.VSpace
 import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.ArmHighVSpace
+import Fl4SpecA64.Ext.SchedBudget
+import Fl4SpecA64.Ext.Reply
 
 namespace Fl4SpecA64
 
@@ -110,6 +122,25 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
   match cap with
   | .ext (.stage2VSpaceCap _ _) => ext <| decodeS2Flush (specLabelWord l) args (.archObjectCap cap)
   | .ext (.highVSpaceCap _ _) => NonDetE.throwError .illegalOperation
+  | .ext (.stage2FrameCap p R sz dev mapped) =>
+    -- generation 6: a frame cap mapped in a Stage-2 VSpace (FL4 `decode_frame` with `is_ept`);
+    -- the labels without an `is_ept` case are l4v's on the frame's plain view
+    let fcap : ArchCap := .frameCap p R sz dev mapped
+    if l = .ext .armPageDeriveSubframe then
+      NonDetE.liftME Fl4ArchInvocation.deriveSubframe <| decodeDeriveSubframe args cte fcap extraCaps
+    else if l = .ext .armPageTestAndClearAccessed then
+      NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeExtTestAndClearAccessed cap
+    else if isPageFlushLabel (invocationType (specLabelWord l)) then
+      ext <| decodeExtPageFlush (specLabelWord l) args cap
+    else if l = archL .armPageMap ∧ args.length > 2 ∧ extraCaps.length > 0 then
+      let vcap := (the extraCaps[0]?).1
+      match vcap with
+      | .archObjectCap (.ext (.stage2VSpaceCap _ _)) =>
+        ext <| decodeS2PageMap cte cap vcap (the args[0]?) (the args[1]?) (the args[2]?)
+      | _ => NonDetE.throwError (.invalidCapability 1)
+    else if l = archL .armPageUnmap then NonDetE.returnOk (.extVSpace (.pageUnmap .stage2 cap cte))
+    else NonDetE.liftME Fl4ArchInvocation.spec <|
+      archDecodeInvocation (specLabelWord l) args xSlot cte fcap extraCaps
   | .frameCap _ _ _ _ mapped =>
     if l = .ext .armPageDeriveSubframe then
       NonDetE.liftME Fl4ArchInvocation.deriveSubframe <| decodeDeriveSubframe args cte cap extraCaps
@@ -118,8 +149,8 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | some (asid, _) => NonDetE.liftE <| extKindOfAsid asid
         | none => NonDetE.returnOk none
       match k with
-      | some k =>
-        NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeExtTestAndClearAccessed k cap
+      | some _ =>
+        NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeExtTestAndClearAccessed cap
       | none =>
         NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeTestAndClearAccessed cap
     else if isPageFlushLabel (invocationType (specLabelWord l)) then do
@@ -127,8 +158,10 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | some (asid, _) => NonDetE.liftE <| extKindOfAsid asid
         | none => NonDetE.returnOk none
       match k with
-      | some k => ext <| decodeExtPageFlush k (specLabelWord l) args cap
-      | none => spec
+      | some _ => ext <| decodeExtPageFlush (specLabelWord l) args cap
+      | none =>
+        -- P3 S3 gen 33: FL4's EL1 decoder (`Ext/VSpace` item 3), in place of l4v's EL2 `decode_fr_inv_flush`
+        NonDetE.liftME Fl4ArchInvocation.spec <| decodeFl4FrInvFlush (specLabelWord l) args cte cap extraCaps
     else if l = archL .armPageMap ∧ args.length > 2 ∧ extraCaps.length > 0 then
       let vcap := (the extraCaps[0]?).1
       match vcap with
@@ -146,6 +179,11 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | none => spec
       | none => spec
     else spec
+  | .pageTableCap _ .vsRootPtT _ =>
+    -- P3 S3 gen 33: FL4's EL1 decoder (`Ext/VSpace` item 3), in place of l4v's EL2 `decode_vs_inv_flush`
+    if isVSpaceFlushLabel (invocationType (specLabelWord l)) then
+      NonDetE.liftME Fl4ArchInvocation.spec <| decodeFl4VsInvFlush (specLabelWord l) args cte cap extraCaps
+    else spec
   | .pageTableCap _ .normalPtT mapped =>
     if l = archL .armPageTableMap ∧ args.length > 1 ∧ extraCaps.length > 0 then
       let vcap := (the extraCaps[0]?).1
@@ -155,6 +193,7 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         match e with
         | .stage2VSpaceCap _ _ => ext <| decodeS2PageTableMap cte cap vcap (the args[0]?)
         | .highVSpaceCap _ _ => ext <| decodeHighPageTableMap cte cap vcap (the args[0]?)
+        | .stage2FrameCap _ _ _ _ _ => spec -- no VSpace cap: l4v's `InvalidCapability 1`
       | _ => spec
     else if l = archL .armPageTableUnmap then
       match mapped with
@@ -213,6 +252,10 @@ def fl4ArchPerformInvocation : Fl4ArchInvocation → PMonad Z (List Data)
 def fl4DecodeTcbInvocation (l : Fl4Label) (args : List Data) (cap : Cap) (slot : CslotPtr)
     (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) : SEMonad Z Fl4Invocation :=
   match l with
+  | .spec (.genInvocationLabel .tcbConfigure) =>
+    NonDetE.liftME Fl4Invocation.invokeTCB <| fl4DecodeTcbConfigure args cap slot excaps
+  | .spec (.genInvocationLabel .tcbSetSpace) =>
+    NonDetE.liftME Fl4Invocation.invokeTCB <| fl4DecodeSetSpace args cap slot excaps
   | .spec (.genInvocationLabel .tcbSetFlags) =>
     NonDetE.liftME Fl4Invocation.invokeFl4TCB <| decodeFl4SetFlags args (objRefOf cap)
   | .ext .tcbSetHighVSpace =>
@@ -266,7 +309,7 @@ def fl4DecodeInvocation (calling firstPhase : Bool) (label : Data) (args : List 
     if firstPhase
     then NonDetE.throwError <| .invalidCapability 0
     else NonDetE.liftME Fl4Invocation.invokeSchedControl <|
-      decodeSchedControlInvocationFlags specL args (excaps.map Prod.fst)
+      decodeFl4SchedControlInvocation specL args (excaps.map Prod.fst)
   | .cnodeCap _ptr _bits _ =>
     if firstPhase
     then NonDetE.throwError <| .invalidCapability 0
@@ -274,15 +317,22 @@ def fl4DecodeInvocation (calling firstPhase : Bool) (label : Data) (args : List 
       decodeCnodeInvocation specL args cap (excaps.map Prod.fst)
   | .untypedCap _dev _ptr _sz _fi =>
     NonDetE.liftME Fl4Invocation.invokeUntyped <|
-      fl4DecodeUntypedInvocation specL args slot cap (excaps.map Prod.fst)
+      fl4DecodeUntypedInvocationVirt specL args slot cap (excaps.map Prod.fst)
   | .archObjectCap archCap =>
     NonDetE.liftME Fl4Invocation.invokeArchObject <|
       fl4ArchDecodeInvocation calling l args capIndex slot archCap excaps
   | _ =>
     NonDetE.throwError <| .invalidCapability 0
 
+/-- FL4 completes these TCB replies inside the invocation. Running for
+both Call and Send prevents an empty success reply at entry finish. -/
+def fl4FinishTcbReply (call : Bool) (words : List Data) : SMonad Z Unit := do
+  let thread ← NonDet.gets fun s : State Z => s.curThread
+  NonDet.when call (replyFromKernel thread (0, words))
+  setThreadState thread .running
+
 /-- l4v: Syscall_A.perform_invocation, with FL4's untyped, IRQControl, TCB,
-CNode and arch invocations. -/
+CNode and arch invocations, and the FL4 budget and timeout Reply tail. -/
 def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z (List Data)
   | _, _, _, .invokeUntyped i => do
     fl4InvokeUntypedA64 i
@@ -295,7 +345,15 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
   | _, _, _, .invokeNotification ep badge => do
     withoutPreemption <| sendSignal ep badge
     NonDetE.returnOk []
+  | _, call, _, .invokeTCB i@(.readRegisters ..) => do
+    let words ← fl4InvokeTcb i
+    NonDetE.liftE (fl4FinishTcbReply call words)
+    NonDetE.returnOk []
   | _, _, _, .invokeTCB i => fl4InvokeTcb i
+  | _, call, _, .invokeFl4TCB i@(.setFlags ..) => do
+    let words ← invokeFl4Tcb i
+    NonDetE.liftE (fl4FinishTcbReply call words)
+    NonDetE.returnOk []
   | _, _, _, .invokeFl4TCB i => invokeFl4Tcb i
   | _, _, _, .invokeSetHighVSpace i => do
     invokeSetHighVSpace i
@@ -307,7 +365,7 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
   | _, _, _, .invokeReply reply grant =>
     NonDetE.liftE (do
       let sender ← NonDet.gets fun s : State Z => s.curThread
-      doReplyTransfer sender reply grant
+      fl4DoReplyTransfer sender reply grant
       return [])
   | _, _, _, .invokeCNode i => do
     fl4InvokeCnode i
@@ -316,12 +374,12 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
     invokeFl4IrqControl i
     NonDetE.returnOk []
   | _, _, _, .invokeIRQHandler i => do
-    NonDetE.liftE <| invokeIrqHandler i
+    NonDetE.liftE <| fl4InvokeIrqHandler i
     NonDetE.returnOk []
   | _, _, _, .invokeSchedContext i =>
     withoutPreemption (invokeSchedContext i)
   | _, _, _, .invokeSchedControl i => do
-    NonDetE.liftE <| invokeSchedControlConfigureFlags i
+    NonDetE.liftE <| invokeFl4SchedControlConfigureFlags i
     NonDetE.returnOk []
   | _, _, _, .invokeArchObject i =>
     fl4ArchPerformInvocation i
