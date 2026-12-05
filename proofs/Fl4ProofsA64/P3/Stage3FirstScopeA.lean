@@ -474,7 +474,7 @@ theorem JSyscallA.combinedBodyScopeA
       syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s3, a) →
       (.ok (), σ3) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
         (Fl4SpecA64.toBl cptr.bv)).run σ).1 →
-      RecvScopeA st OS N E Rp s3 σ3 true receiveReply) :
+      RecvScopeA st OS N E Rp Z.T s3 σ3 true receiveReply) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s' a' τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ BodyOKA τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ := by

@@ -36,13 +36,13 @@ def CombCptrA (s : S) (call : Syscall) : U64 :=
   L.mem s (regWA (L.curW s) (if call = .sysNBSendRecv then layout.reg.NBSEND_RECV_DEST else layout.reg.REPLY))
 
 /-- [S] **The combined scope at the reached state** (module docstring). -/
-structure CombScopeA (OS N E Rp : Set U64) (rep : Bool) (call : Syscall) (s : S) (a : A) (σ : State Unit) : Prop where
+structure CombScopeA (OS N E Rp T : Set U64) (rep : Bool) (call : Syscall) (s : S) (a : A) (σ : State Unit) : Prop where
   first : FirstScopeA st OS N E Rp s σ (CombCptrA st s call)
   second : ∀ receiveReply, DispatchCombinedAtA call receiveReply → ∀ (s3 : S) (σ3 : State Unit),
     syscall.handle_invocation st ar s a false false true true (CombCptrA st s call) = ok (.Ok (), s3, a) →
     (.ok (), σ3) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
       (Fl4SpecA64.toBl (CombCptrA st s call).bv)).run σ).1 →
-    RecvScopeA st OS N E Rp s3 σ3 true receiveReply
+    RecvScopeA st OS N E Rp T s3 σ3 true receiveReply
 
 end
 
@@ -68,7 +68,7 @@ theorem syscallComb_refinesA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchPlat ar
       fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
-      CombScopeA st ar OS N E Rp rep call sb ab τ) :
+      CombScopeA st ar OS N E Rp Z.T rep call sb ab τ) :
     kBodyA st ar s a (.syscall number rep call) ⦃ r =>
       StepPostA (fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m)
         (kOpA (.syscall number rep call)) σ r ⦄ := by
@@ -121,7 +121,7 @@ theorem kernelEntryComb_recGA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchPlat a
       fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
-      CombScopeA st ar OS N E Rp rep call sb ab τ)
+      CombScopeA st ar OS N E Rp Z.T rep call sb ab τ)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view)

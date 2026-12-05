@@ -7,7 +7,7 @@ come from `receive_ipc.rpw`.
 
 * `recvPushFp_subA`: `RecvPushFpA`'s words are endpoint-code words, scheduler words or reply-object words.
 * `JStage3A.ntfnWait_recvPushA`: the notification waiters across the push write set.
-* **`JSyscallA.recvPushA`**: `HRecvPostA`.
+* **`RecvPreA.recvPushA`**: `HRecvPostA`.
 
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
 `FaultOKA`, or a timeout fault (`hsndF`; the timeout sender holds an SC, nothing is donated: `can_donate = false`),
@@ -500,40 +500,6 @@ theorem RecvPreA.recvPushA
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk true σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1)   := RecvPreA.recvFrontA J hcap hcapR
     (RecvPreA.recvPushA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hbn hsnd hsndF htsc0)
-
-set_option maxHeartbeats 1000000 in
-/-- **`RecvPreA.recvPushA` at a syscall entry.** -/
-theorem JSyscallA.recvPushA
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    {p badge slot rr rslot : U64} {send grant grantReply blk rg : Bool}
-    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-      ok (.Ok (.Endpoint p badge send true grant grantReply)))
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
-    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
-    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
-    (hp : p ∈ E) {sd : U64} {q : List ObjRef}
-    (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
-    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
-    (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
-      y.tcbSchedContext ≠ none ∧ ∀ e' dd,
-      y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
-        (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true))
-    (hsndF : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
-      (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
-        ipcBufOfA false y = none ∨
-        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
-      (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
-      ∃ b, y.tcbFault = some (.timeout b)) :
-    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk true σ
-      (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1) :=
-  RecvPreA.recvPushA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hbn hsnd hsndF (fun x _ hx _ _ => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; rw [e]; exact Option.some_ne_none _)
 
 end
 

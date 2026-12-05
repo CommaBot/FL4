@@ -8,6 +8,7 @@ cancel with it, without any footprint of their own:
   (`wa u K`, `K` off state / `Ep` links / fault: `tTflA`, `scA`, the VCPU word) and the notification words are kept.
 * `Endp.FaultOKA.xport`, `BndOKA.xport`: the selectors at the new memory and heap.
 * `RecvPreA.recvPushA_repA`, `RecvPreA.recvPushDonA_repA`.
+* `JSyscallA.recvBlockRAnyA_repA`, `JSyscallA.recvPushA_repA`, `JSyscallA.recvPushDonA_repA`: the syscall-entry forms.
 
 No named premise. New module.
 -/
@@ -320,6 +321,108 @@ theorem RecvPreA.recvPushDonA_repA
         rw [tw sd hsdT 3664#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
         exact hV
       exact (RecvPreA.recvPushDonA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr hunl1 hp (by rw [hk1]; exact hk) hbn1 hsnd1 hsndF1 hpas1 hV1)
+
+set_option maxHeartbeats 4000000 in
+/-- **`RecvPreA.recvBlockRAnyA_repA` at a syscall entry.** -/
+theorem JSyscallA.recvBlockRAnyA_repA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
+    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
+      (fun σ' => RAnyOutA p rr x σ σ' ∨
+        ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
+          ∃ x1, σ1.kheap (specPtr p) = some (.endpoint x1) ∧ RAnyOutA p rr x1 σ1 σ') :=
+  RecvPreA.recvBlockRAnyA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hrep hp
+    hk hcb hbn
+
+set_option maxHeartbeats 4000000 in
+/-- **`RecvPreA.recvPushA_repA` at a syscall entry.** -/
+theorem JSyscallA.recvPushA_repA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply blk rg : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
+    (hp : p ∈ E) {sd : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
+    (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      y.tcbSchedContext ≠ none ∧ ∀ e' dd,
+      y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
+        (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true))
+    (hsndF : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+        ipcBufOfA false y = none ∨
+        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+      (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
+      ∃ b, y.tcbFault = some (.timeout b)) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk true σ
+      (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1 ∨
+        ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
+          ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1) :=
+  RecvPreA.recvPushA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hrep hp
+    hk hbn hsnd hsndF
+    (fun x _ hx _ _ => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; rw [e]; exact Option.some_ne_none _)
+
+set_option maxHeartbeats 4000000 in
+/-- **`RecvPreA.recvPushDonA_repA` at a syscall entry.** -/
+theorem JSyscallA.recvPushDonA_repA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply blk rg : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
+    (hp : p ∈ E) {sd : U64} {q : List ObjRef}
+    (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
+    (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      y.tcbSchedContext ≠ none ∧ ∀ e' dd,
+      y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
+        (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true))
+    (hsndF : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+      (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+        ipcBufOfA false y = none ∨
+        unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+      ∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f)
+    (hpas : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = none)
+    (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk true σ
+      (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1 ∨
+        ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
+          ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1) :=
+  RecvPreA.recvPushDonA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hrep hp
+    hk hbn hsnd hsndF hpas hV
 
 end
 

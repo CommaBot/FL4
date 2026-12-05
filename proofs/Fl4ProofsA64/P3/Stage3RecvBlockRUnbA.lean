@@ -4,11 +4,9 @@ holds the receiver's SC**: the reply-object twin of `Stage3RecvBlockUnbA`. `mayb
 (`unbWaitA`), then the receiver blocks as in `recvBlockRA` (`blkRecvRA` at the unbound state). And the two reply arms
 behind one selector.
 
-* **`JSyscallA.recvBlockRUnbA`**: `HRecvPostA`.
-* `RecvPreA.recvBlockRUnbA` / `RecvPreA.recvBlockRAnyA`: the same from `RecvPreA`, a switch possibly pending (post at
-  `preschedA`); the `JSyscallA` forms are their syscall-entry cases.
-* **`JSyscallA.recvBlockRAnyA`**: `BndOKA ... false`; the post is the disjunction of `recvBlockRA`'s and
-  `recvBlockRUnbA`'s outcomes.
+* `RecvPreA.recvBlockRUnbA` / `RecvPreA.recvBlockRAnyA` (`BndOKA ... false`; the post is the disjunction of
+  `recvBlockRA`'s and `recvBlockRUnbA`'s outcomes): from `RecvPreA`, a switch possibly pending (post at `preschedA`).
+  The syscall-entry form is `JSyscallA.recvBlockRAnyA_repA` (`Stage3RecvPushCancelA`).
 
 [S] the endpoint is idle or holds waiting receivers; `can_reply = true`; the REPLY register names a reply object linked
 to no thread; `numNodes = 1`; (`recvBlockRUnbA`) the bound notification is inactive and its SC is the caller's
@@ -418,34 +416,6 @@ theorem RecvPreA.recvBlockRUnbA
           { y with tcbSchedContext := none })   := RecvPreA.recvFrontA J hcap hcapR
     (RecvPreA.recvBlockRUnbA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hcb hbn)
 
-set_option maxHeartbeats 1000000 in
-/-- **`RecvPreA.recvBlockRUnbA` at a syscall entry** (no switch pending: the enqueue is the identity). -/
-theorem JSyscallA.recvBlockRUnbA
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
-    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-      ok (.Ok (.Endpoint p badge send true grant grantReply)))
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
-    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
-    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
-    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
-    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y) :
-    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
-      (fun σ' => ∃ y xr sc xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
-        y.tcbSchedContext = some sc ∧ σ.kheap sc = some (.schedContext xs ns) ∧
-        σ' = blkRecvRA (unbWaitA σ σ.curThread sc xs ns y) σ.curThread (specPtr p) (specPtr rr) x xr
-          { y with tcbSchedContext := none }) := by
-  have h := RecvPreA.recvBlockRUnbA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hcb hbn
-  rw [preschedA_noswitchA J.noSwitch] at h
-  exact h
-
 set_option maxHeartbeats 4000000 in
 /-- **Blocking `Recv` with a reply object** with any bound notification (`BndOKA ... false`). -/
 theorem RecvPreA.recvBlockRAnyA
@@ -482,36 +452,6 @@ theorem RecvPreA.recvBlockRAnyA
       (fun y hy => by rw [hkc] at hy; cases hy; exact hb)).monoA (fun _ h => Or.inl h)
   · exact (J.recvBlockRUnbA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hcb
       (fun y hy => by rw [hkc] at hy; cases hy; exact hb)).monoA (fun _ h => Or.inr h)
-
-set_option maxHeartbeats 1000000 in
-/-- **`RecvPreA.recvBlockRAnyA` at a syscall entry.** -/
-theorem JSyscallA.recvBlockRAnyA
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
-    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-      ok (.Ok (.Endpoint p badge send true grant grantReply)))
-    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
-    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
-    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
-    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
-    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
-    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
-    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
-      (fun σ' => (∃ y xr, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
-          σ' = blkRecvRA σ σ.curThread (specPtr p) (specPtr rr) x xr y) ∨
-        (∃ y xr sc xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
-          y.tcbSchedContext = some sc ∧ σ.kheap sc = some (.schedContext xs ns) ∧
-          σ' = blkRecvRA (unbWaitA σ σ.curThread sc xs ns y) σ.curThread (specPtr p) (specPtr rr) x xr
-            { y with tcbSchedContext := none })) := by
-  have h := RecvPreA.recvBlockRAnyA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hunl hp hk hcb hbn
-  rw [preschedA_noswitchA J.noSwitch] at h
-  exact h
 
 end
 

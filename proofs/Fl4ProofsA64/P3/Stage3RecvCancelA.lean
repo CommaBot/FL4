@@ -379,7 +379,8 @@ theorem SlotCov.keepA {OS : Set U64} {s1 : S} (osk : OSKeep st OS s s1) {y : U64
 
 variable (st) in
 /-- **The reply selector** [S]: the reply object is linked to no thread, or to another receive-blocked thread `i`
-(`take_reply` then cancels it). Replaces the arms' `hunl`. -/
+(`take_reply` then cancels it). Replaces the arms' `hunl`. **Declared scope limit (e5b):** a reply linked to a
+`BlockedOnReply` thread is not covered; its `cancel_ipc` arm is not built at the record. -/
 def RepSelA (T : Set U64) (s : S) (σ : State Unit) (t rr : U64) : Prop :=
   L.mem s (Endp.rTcbA rr) = 0#u64 ∨ ∃ i : U64, L.mem s (Endp.rTcbA rr) = i ∧ i ≠ 0#u64 ∧ i ≠ t ∧ i ∈ T ∧
     ∃ (xi : Tcb) (e' : ObjRef) (d : ReceiverPayload), σ.kheap (specPtr i) = some (.tcb xi) ∧

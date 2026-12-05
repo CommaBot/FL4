@@ -51,7 +51,7 @@ theorem syscallRecv_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       ∀ blocking canReply, DispatchRecvAtA call blocking canReply →
-        RecvScopeA st OS N E Rp sb τ blocking canReply) :
+        RecvScopeA st OS N E Rp Z.T sb τ blocking canReply) :
     kBodyA st ar s a (.syscall number rep call) ⦃ r =>
       StepPostA (fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m)
         (kOpA (.syscall number rep call)) σ r ⦄ := by
@@ -87,7 +87,7 @@ theorem kernelEntryRecv_recGA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       ∀ blocking canReply, DispatchRecvAtA call blocking canReply →
-        RecvScopeA st OS N E Rp sb τ blocking canReply)
+        RecvScopeA st OS N E Rp Z.T sb τ blocking canReply)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view)
