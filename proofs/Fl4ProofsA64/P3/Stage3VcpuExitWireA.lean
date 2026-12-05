@@ -36,12 +36,21 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
   {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {s : S} {a : A} {σ σ1 σ' : State Unit} {m : McState} {Cs : Set U64} {Clock : A → MachineState → Prop}
 
-/-- [J] **The entry facts of a guest entry** (module docstring). -/
-structure VcpuEntryA (σ : State Unit) (m : McState) : Prop where
+/-- [J] **The entry facts every entry kind shares**: `JStage3EntryA`'s fields without `offOK`, `validTime` and `sact`
+(`JStage3EntryA.toBase`). -/
+structure EntryBaseA (σ : State Unit) (m : McState) : Prop where
   curInv : CurInvA σ
   offReady : OffReadyA σ
   actIdle : ActIdleA σ
   curScNotIdle : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc
+
+/-- The shared entry facts of a unified entry record. -/
+theorem JStage3EntryA.toBase {J5 J7 : JSlotA S} {n : Nat}
+    (J : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : EntryBaseA σ m :=
+  ⟨J.curInv, J.offReady, J.actIdle, J.curScNotIdle⟩
+
+/-- [J] **The entry facts of a guest entry** (module docstring): `EntryBaseA` and the activation-legal state. -/
+structure VcpuEntryA (σ : State Unit) (m : McState) : Prop extends EntryBaseA σ m where
   ctAct : ∀ x, σ.kheap σ.curThread = some (.tcb x) → ActivateStateOKA x.tcbState
 
 /-- **The premises of the VM-exit bodies** (module docstring): those of `JStage3A.vcpuRunExitA` / `vcpuRunVppiA`. -/
