@@ -167,8 +167,7 @@ theorem utEnd_frBaseA {par : U64 → Option U64} (h : FrBaseApartA st OS1 s1) (I
       · exact ⟨y, hy, p0, rt, mp, e, asid, va, by rw [← k hy]; exact hc, by rw [k hy], by rw [k hy]⟩
     · intro z hz nz pz
       rcases utEnd_capsA U (y := z) with ⟨ez, nfi, e'⟩ | ⟨j, hj, ey, -⟩ | ⟨-, hn, k⟩
-      · rw [ez] at e'
-        refine ⟨slot, U.src, by rw [hcx1]; exact physA_ut _ _ _ _, ?_, ?_, fun f _ => ?_⟩
+      · refine ⟨slot, U.src, by rw [hcx1]; exact physA_ut _ _ _ _, ?_, ?_, fun f _ => ?_⟩
         · rw [e', hcx1]; unfold baseA; rw [ptrA_ut, ptrA_ut]
         · rw [e', hcx1]; unfold topA; rw [ptrA_ut, sizeA_ut, ptrA_ut, sizeA_ut]
         · rw [hcx1] at f; simp [isFrA] at f
