@@ -2261,6 +2261,7 @@ import Fl4ProofsA64.P3.Stage3DecErrTcbA
 import Fl4ProofsA64.P3.Stage3DecErrTcbObjA
 import Fl4ProofsA64.P3.Stage3DecErrTcbHighA
 import Fl4ProofsA64.P3.Stage3DecErrTcbSchedA
+import Fl4ProofsA64.P3.Stage3DecErrVcpuA
 import Fl4ProofsA64.P3.Stage3RecvDonFrameA
 import Fl4ProofsA64.P3.Stage3RecvDonSpecA
 import Fl4ProofsA64.P3.Stage3RecvDonA

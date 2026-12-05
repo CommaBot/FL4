@@ -51,6 +51,8 @@ structure NdOKA (s : S) (σ : State Unit) where
   /-- The one-domain build's table is initialized at boot and preserved by
   the domain invocations (x86 `DomListOK.dom`). -/
   dom : ∀ e ∈ σ.domainList, e.1 = 0
+  /-- The spec table has FL4's number of entries (boot's two-entry list; the spec writes it only by `List.set`). -/
+  len : σ.domainList.length = layout.NUM_DOMAIN_SCHEDULES.val
 
 theorem NdOKA.entry_domain_zero {s : S} {σ : State Unit}
     (H : NdOKA (st := st) s σ) {i : Nat} {e : Domain × DomainDuration}
@@ -410,7 +412,8 @@ theorem NdOKA.moveIdx {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s �
     exact hw _ (by unfold Aligned; omega) (by omega)
   have start : domStartWordA (st := st) s1 = domStartWordA (st := st) s :=
     head _ (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
-  refine ⟨hi, by rw [start, hs]; exact H.start, ?_, by rw [start]; exact H.startBound, by rw [hl]; exact H.dom⟩
+  refine ⟨hi, by rw [start, hs]; exact H.start, ?_, by rw [start]; exact H.startBound, by rw [hl]; exact H.dom,
+    by rw [hl]; exact H.len⟩
   intro i hi
   obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
   have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
@@ -589,7 +592,7 @@ theorem NdOKA.keepR {s s1 : S} {σ σ1 : State Unit} (H : NdOKA (st := st) s σ)
   have start : domStartWordA (st := st) s1 = domStartWordA (st := st) s :=
     head _ (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
   refine ⟨by rw [index, D.index]; exact H.index, by rw [start, D.start]; exact H.start, ?_,
-    by rw [start]; exact H.startBound, by rw [D.table]; exact H.dom⟩
+    by rw [start]; exact H.startBound, by rw [D.table]; exact H.dom, by rw [D.table]; exact H.len⟩
   intro i hi
   obtain ⟨p, d, w, hp, hd, hw, r1, r2, r3⟩ := H.table i hi
   have fit1 : (L.ksb s1).val + ksSizeA ≤ 2 ^ 64 := by rw [hk]; exact fit
@@ -655,7 +658,8 @@ theorem NdOKA.of_bootWordsA {s : S} {σ : State Unit}
   have start : domStartWordA (st := st) s = 0#u64 := by unfold domStartWordA; rw [a32]; exact w32
   have two : (layout.NUM_DOMAIN_SCHEDULES).val = 2 := by
     simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
-  refine ⟨by rw [idx, hi]; rfl, by rw [start, hst]; rfl, ?_, ?_, ?_⟩
+  refine ⟨by rw [idx, hi]; rfl, by rw [start, hst]; rfl, ?_, ?_, ?_, by
+    rw [hl]; simp [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]⟩
   rotate_left
   · rw [start]
     show (0#u64 : U64).val < layout.NUM_DOMAIN_SCHEDULES.val
