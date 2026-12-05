@@ -6,10 +6,11 @@ restart + cap write (`poolKeepA_stUpd`). No premise. New module.
 -/
 import Fl4ProofsA64.P3.VsS2MapVsuA
 import Fl4ProofsA64.P3.ExtMapFrA
+import Fl4ProofsA64.P3.VsHiMapVsuA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4Spec Fl4SpecA64
 
 noncomputable section
 
@@ -48,12 +49,12 @@ theorem walkIdx_unpack48G (b : U64) (k e : Nat) (hke : k + e ≤ 48) :
     intro i
     rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
     by_cases hi : i < e
-    · have hlt : k + i < 48 := by omega
+    · have hlt : i + k < 48 := by omega
       simp only [hi, decide_true, Bool.true_and]
       rw [BitVec.toNat_or, Nat.testBit_or]
       have hM : (0xffff000000000000#64 : BitVec 64).toNat = 18446462598732840960 := by rfl
       have h0 : (18446462598732840960 % 2 ^ 48) = 0 := by norm_num
-      have h := Nat.testBit_mod_two_pow 18446462598732840960 48 (k + i)
+      have h := Nat.testBit_mod_two_pow 18446462598732840960 48 (i + k)
       rw [h0, Nat.zero_testBit, decide_eq_true hlt, Bool.true_and] at h
       rw [hM, ← h, Bool.or_false]
       rfl
@@ -75,7 +76,7 @@ theorem poolKeepA_stUpd {x : Fl4SpecA64.Tcb} (hkx : σ.kheap σ.curThread = some
     (V : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s) (L.ksb s) σ) : PoolKeepA Z.Pp σ σ2 := by
   refine ⟨HS.asid, fun q hq => ?_⟩
   obtain ⟨f, hf, -⟩ := V.pool q hq
-  have h1 := stUpd_keep hkx hf (fun _ h => by cases h)
+  have h1 := stUpd_keep (ts := .restart) hkx hf (fun _ h => by cases h)
   rw [HS.keep h1 (fun _ _ h => by cases h) (fun _ h => by cases h), hf]
 
 
