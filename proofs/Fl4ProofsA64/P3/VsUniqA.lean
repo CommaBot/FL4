@@ -175,6 +175,12 @@ def PtSrcA (th : TypedHeapA) (S1 T2 : Set U64) (mem : U64 → U64) (c : capabili
   ∀ ptr asid va : U64, ∀ mp : Bool, c = .PageTable ptr mp asid va →
     (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = c) ∨ (ptr ∉ S1 ∧ ptr ∉ T2)
 
+/-- A source at another memory whose slot caps agree. -/
+theorem PtSrcA.congr {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {c : capability.Cap}
+    (h : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y) (hp : PtSrcA th S1 T2 mem c) :
+    PtSrcA th S1 T2 mem' c := fun ptr asid va mp e =>
+  (hp ptr asid va mp e).imp (fun ⟨y0, hy0, hc⟩ => ⟨y0, hy0, (h y0 hy0).trans hc⟩) id
+
 /-- A cap that is no page-table cap is a source. -/
 theorem PtSrcA.nopt {th : TypedHeapA} {S1 T2 : Set U64} {mem : U64 → U64} {c : capability.Cap}
     (h : ∀ ptr asid va : U64, ∀ mp : Bool, c ≠ .PageTable ptr mp asid va) : PtSrcA th S1 T2 mem c :=

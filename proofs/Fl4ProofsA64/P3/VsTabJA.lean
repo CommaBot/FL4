@@ -536,7 +536,8 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       C1.par_slot C1.po
   refine ⟨E1.j.of_slotWrites hw2 (fun b hb hf => footN_offA E1 b hf hb)
     (FootNA.aligned E1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl) Z.G HS hSR hC (fun y hy => ?_)
-      (PtClosedA.of_set (x := cslotAddrA cte) hptc hcx hcapo), hT2⟩
+      (PtClosedA.of_set (x := cslotAddrA cte)
+        (hptc.congr fun y hy => by rw [capAtA_eq, capAtA_eq, hOK.capA (hsub y hy)]) hcx hcapo), hT2⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact E1.j.capObj hy

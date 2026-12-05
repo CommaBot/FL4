@@ -773,7 +773,7 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
             (NodeOffA.of_ctOff (E2.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh2
           obtain ⟨s3, hs3, σ', hm, hJ, hT'⟩ := spec_existsA (cap_move_jA E2 hT2 hsub hnul2 hAs hAd hsn2 hdn2
             hcan ⟨hw', hanc⟩ he' hnn hal ((E2.j.capObj hsS).of_shapeA hsh2
-              fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
+              fun h => hcv' Z.th (by rw [← hsc2]; exact h)) (PtSrcA.of_shape hsS hsh2))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
           have hokAnc : CapOkA σ.interruptIrqNode dsl anc := by
