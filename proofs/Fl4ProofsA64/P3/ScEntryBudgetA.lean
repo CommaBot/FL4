@@ -130,7 +130,7 @@ theorem entryRescheduleFrA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
     (fun _ h => Or.inr (h ▸ H'.sched.toSchedSRN.repr_swr))
   obtain ⟨E, M, Y⟩ := yieldQueueFrameA H'.sched H'.states H'.mcp H'.links (show τ.kheap = v.kheap from rfl) w
   refine ⟨τ, Q', ?_, ⟨out, E, M, Y⟩, hkv, hrv, fix.idleThread, hm, fix.curTime, fix.consumedTime, ha,
-    f.trans (Z' := { Z with Q := Q' }) ⟨w, SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩ rfl rfl⟩
+    f.trans (Z' := { Z with Q := Q' }) (MFrA.ofParts w (SKeepA.of_kheap rfl) (SSzA.of_kheap rfl)) rfl rfl⟩
   rw [nd_bind_oneSc he]
   rfl
 

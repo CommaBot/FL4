@@ -157,7 +157,7 @@ theorem switch_factsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS 
   rw [wake] at er
   obtain rfl := ok_inj_ff er
   obtain ⟨a1, Qf, Rf, ef, J1, R1, B1⟩ := FFh rfl fires
-  have steps := JStage3A.selectionA (Z := Z) (Q := Qf) (R := Rf) J1 hCs h1 R1 waking wakeRel ⟨Fa.wr, Fa.keep, Fa.sz⟩ SF
+  have steps := JStage3A.selectionA (Z := Z) (Q := Qf) (R := Rf) J1 hCs h1 R1 waking wakeRel (MFrA.ofParts Fa.wr Fa.keep Fa.sz) SF
     (awaken_archA ef wake) (JStage3A.vsRootOK J1) (JStage3A.idleVtOf J1 J1.idleGapA.1 J1.idleGapA.2.1)
   obtain ⟨r2, er2, σ3, Q', _, selection, _, H3, _, _⟩ :=
     spec_ex_fd (select_action_refinesA wakeRel arch steps.action steps.domain steps.roots)

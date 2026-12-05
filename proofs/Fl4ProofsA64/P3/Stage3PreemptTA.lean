@@ -142,7 +142,7 @@ theorem update_timestamp_refinesTA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     H.actOn (H.inv.of_kheap rfl rfl) hcore H.rest.rq H.rest.rqDom H.rest.rel H.run
     (fun c hc => (keepSC _ (H.scCoreFoot hc).1 (H.scCoreFoot hc).2).trans (H.scCore c hc))
   have M : MFrA (st := st) Z m s s2 σ τ := by
-    refine ⟨w.mono (fun b h => Or.inr (Or.inl ?_)), SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩
+    refine MFrA.ofParts (w.mono (fun b h => Or.inr (Or.inl ?_))) (SKeepA.of_kheap rfl) (SSzA.of_kheap rfl)
     rcases h with rfl | rfl
     · exact H.node_sks H.sch.cpuCs (by rw [oT]; decide)
     · exact H.node_sks H.sch.cpuCs (by rw [oC]; decide)
@@ -1112,7 +1112,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩,
+    ⟨by rw [e2]; exact SpecGlobA.ofKey rfl,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])

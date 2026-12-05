@@ -353,7 +353,7 @@ theorem writeDomainGlobalA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         change addr.val = (scCoreA c).val at eq
         rcases outside with h | h <;> omega)).trans (hold.scCore c hc)
   obtain ⟨states, mcp, links⟩ := yieldQueueFrameDA (σ' := τ) H.sched H.states H.mcp H.links rfl W
-  exact ⟨⟨⟨R, RdA.of_eq H.sched.rd rfl rfl rfl⟩, states, mcp, links⟩, ⟨W, SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩⟩
+  exact ⟨⟨⟨R, RdA.of_eq H.sched.rd rfl rfl rfl⟩, states, mcp, links⟩, MFrDA.ofParts W (SKeepA.of_kheap rfl) (SSzA.of_kheap rfl)⟩
 
 
 

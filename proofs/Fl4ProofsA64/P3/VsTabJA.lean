@@ -561,7 +561,7 @@ theorem JAtZAX.of_pteWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp 
     obtain ⟨_, h2, -⟩ := J.1.vs.pt p hp
     rw [h1] at h2; cases h2
   refine JAtZAX.of_tabWriteA (σ' := { ptSetA σ (specPtr p) t' with machineState := ms }) J T hi (fun w h => hfa w (FootA.s1_monoA h)) hks hcpu hm
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩ rfl rfl hk ?_ hroot VR
+    (SpecGlobA.ofKey rfl) rfl rfl hk ?_ hroot VR
     (J.1.ext.of_tabWriteA (fun b hb => hm b (hfa b (.nslot b (.ext b hb)))
       fun e => T.mem i hi (e ▸ .nslot b (.ext b hb))) hpS hpP rfl hk hT)
   intro ko e hx

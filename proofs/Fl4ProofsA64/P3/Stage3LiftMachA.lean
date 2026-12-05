@@ -78,7 +78,7 @@ theorem JStage3A.of_machA {ar : machine.Arch A} {nA : U64}
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩,
+    ⟨by rw [e2]; exact SpecGlobA.ofKey rfl,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])

@@ -247,7 +247,7 @@ theorem setDomain_otherA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {
   have M2 := yieldQueueFrameA E1.sched E1.states E1.mcp E1.links rfl (w2.mono fun _ h => h.elim)
   have E2 : YieldQueueRelA (st := st) { Z with Q := Q1 } m κ s2 σ1 := ⟨H2, hs2, M2.2.1, M2.2.2⟩
   have F2 : MFrA (st := st) { Z with Q := Q1 } m s1 s2 σ1 σ1 :=
-    ⟨w2.mono fun _ h => h.elim, SKeepA.refl _, SSzA.refl _⟩
+    MFrA.ofParts (w2.mono fun _ h => h.elim) (SKeepA.refl _) (SSzA.refl _)
   have F12 : MFrA (st := st) Z m s s2 σ σ1 := F1.trans F2 rfl rfl
   have hon2 : L.mem s2 (affA t) = L.cpu s2 := yieldAffKeepA E.sched H2 ht ht hon
   have hc1 : σ1.curThread = σ.curThread := by rw [O1]
@@ -360,7 +360,7 @@ theorem setDomain_selfA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {�
   have M2 := yieldQueueFrameA E1.sched E1.states E1.mcp E1.links rfl (w2.mono fun _ h => h.elim)
   have E2 : YieldQueueRelA (st := st) { Z with Q := Q1 } m κ s2 σ1 := ⟨H2, hs2, M2.2.1, M2.2.2⟩
   have F2 : MFrA (st := st) { Z with Q := Q1 } m s1 s2 σ1 σ1 :=
-    ⟨w2.mono fun _ h => h.elim, SKeepA.refl _, SSzA.refl _⟩
+    MFrA.ofParts (w2.mono fun _ h => h.elim) (SKeepA.refl _) (SSzA.refl _)
   have F12 : MFrA (st := st) Z m s s2 σ σ1 := F1.trans F2 rfl rfl
   have hon2 : L.mem s2 (affA t) = L.cpu s2 := yieldAffKeepA E.sched H2 ht ht hon
   rw [is_schedulable_eqA, bind_ok, schedulable_eqA H2.toSchedSRN ht (H2.relOn ht hon2) hs2]

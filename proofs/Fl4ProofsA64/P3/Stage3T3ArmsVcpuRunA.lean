@@ -1047,8 +1047,7 @@ theorem vcpu_enter_run_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64
         (fun e => hnf (e ▸ Or.inr (Or.inl ⟨ct, hct, 3672#u64, by decide, Or.inr (Or.inr rfl), rfl⟩)))
   have hHS_vm_10 : VcpuSpecStepA H σ_vm σ10 true := by
     rw [hσ10_eq]
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun p => ?_, fun _ h => absurd rfl h⟩
+    refine VcpuSpecStepA.ofKey rfl (fun p => ?_) (fun _ h => absurd rfl h)
     by_cases h1 : p = specPtr ct
     · subst h1; exact Or.inr (Or.inl ⟨{ x0 with tcbState := .ext .runningVM }, x1, updKSc_same _ _ _, updKSc_same _ _ _,
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hs => by cases hs⟩⟩)

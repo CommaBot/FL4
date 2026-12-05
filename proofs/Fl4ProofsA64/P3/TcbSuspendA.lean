@@ -483,7 +483,7 @@ theorem suspend_refinesA (hP : IPlacedA N Z.T E R Bf) (P : IpcSchedPlacementA Z.
       · rcases hK with rfl | rfl | rfl <;> simp
     refine ⟨RN0.frame hP.n (fun b hb hf => w.mem_eq hb fun h => notifFootOffMWrA H9 P.notification hf h)
         ⟨fun _ _ h => by rw [hkh]; exact h, fun _ z h => ⟨z, by rw [hkh]; exact h, rfl, rfl, rfl⟩⟩,
-      E0.frame PE (epFrameOfMcsA H9 P (σ := σ0) (σ' := σ0) ⟨w, SKeepA.refl _, SSzA.refl _⟩ rfl).1 KV,
+      E0.frame PE (epFrameOfMcsA H9 P (σ := σ0) (σ' := σ0) (MFrA.ofParts w (SKeepA.refl _) (SSzA.refl _)) rfl).1 KV,
       S0.frame (fun d hd => ?_) (fun c _ y k hy => ⟨y, k, by rw [hkh]; exact hy, rfl⟩)
         (fun d _ y hy => ⟨y, by rw [hkh] at hy; exact hy, rfl⟩), fun u hu y hy => ?_, fun u hu K hK => ?_,
       fun u hu => w.mem_eq (field_aligned (H9.core.tcbs u hu) (K := 3456#u64) (by decide) (by decide))
