@@ -2356,3 +2356,4 @@ import Fl4ProofsA64.P3.A64ArchSwH
 import Fl4ProofsA64.P3.Stage3KEntryIrqBodyA
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
 import Fl4ProofsA64.P3.A64WitIrqA
+import Fl4ProofsA64.P3.Stage3PoolCapsA
