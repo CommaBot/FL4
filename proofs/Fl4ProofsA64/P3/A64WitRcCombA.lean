@@ -30,11 +30,11 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-- **The REPLY register word of the receive witness is `cFail`.** -/
 theorem wit_replyWord {r now mt sl : U64} {uw : U64 → U64} :
-    bL.mem (witSc cFail r now mt sl uw) (regWA (bL.curW (witSc cFail r now mt sl uw)) layout.reg.REPLY) = cFail := by
+    bL.mem (witSc cFail r now mt sl uw) (regWA (bL.curW (witSc cFail r now mt sl uw)) layout.reg.REPLY) = 8192#u64 := by
   rw [curW2]
   have e : layout.reg.REPLY = 6#u64 := by simp [layout.reg.REPLY, layout.reg.X6]
   rw [e, wit_regWord (c0 := cFail) 6#u64 (by simp)]
-  simp [witRtW, WitMsg.fail]
+  simp [witRtW, cFail, WitMsg.fail]
 
 /-- **The REPLY cptr fails to look up.** -/
 theorem wit_replyLookup_fail {r now mt sl : U64} {uw : U64 → U64} :
