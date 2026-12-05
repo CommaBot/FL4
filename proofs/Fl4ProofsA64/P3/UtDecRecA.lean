@@ -232,7 +232,7 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     rw [g]
     exact Nat.mul_mod_left _ _
   have hpf : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := le_trans h2 CA.pf
-  obtain ⟨hP', hno⟩ := utRt_newPlaceA J.toJStage3A hsO hcap
+  obtain ⟨hP', hno⟩ := utRt_newPlaceA J hsO hcap
     (utWinZ_decA C.hn X.size.1 C.hz hpf hal2) h1 h2 C.hn X.size.1 hb0
   have hks : L.ksb s2 = L.ksb s := L.ksb_wr _ _ _
   have sA : Aligned (stA (L.curW s)) := by
