@@ -385,7 +385,8 @@ theorem page_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac
         rw [hks', ← L.ksb_wr s2 lu.slot e]
         exact R5.of_msA hms
       refine PgShapeA.okA ((hfl _).bind (fun _ => rfl)) ⟨_, rfl, x, s2, σ2, asid1, a0, p, idxA a0 lu.shift, e, _, σ3, σ',
-        hkx, hset, hsc, hσ2, HS, hEnc, hca, hksb2, hcpu2, R2, hJ2, hFr2, hva, hp, hreach, hidx, hk1, by omega, hwr,
+        hkx, hset, hsc, hσ2, HS, hEnc, hca, hksb2, hcpu2, R2,
+        (fun h1 h2 h3 h4 h5 h6 => hJ2 h1 h2 h3 h4 h5 h6 (PtSrcA.nopt fun _ _ _ _ h => by cases h)), hFr2, hva, hp, hreach, hidx, hk1, by omega, hwr,
         ⟨_, _, _, _, by unfold Fl4SpecA64.makeUserPte; rfl⟩, hA, hks', hcpu',
         (fun w hw => by rw [hm' w hw, hsl]), ⟨_, hσ3, happ⟩, hms, hσ', VR, by
           obtain ⟨tw, hkw, -, -⟩ := R2.pt p hp

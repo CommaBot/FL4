@@ -372,8 +372,8 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     (Zl' := Function.update Z.Lv ptr nL) (Sh2' := Z.Sh2) (Tb' := insert ptr Z.S1 ∪ T) (Lv' := LvR)
     (Q := fun s' a' σ'' hw => s' = L.wr s2 (peAF p i) v ∧ a' = a3 ∧ σ'' = σ' ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
-    cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h) hM hok hirq hsci
-    (fun s2' σ2' hs2 hσ2' HSs' wc jx hcx => by
+    cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h) hM hok hirq hsci (Pj := True) (fun _ _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
+    (fun s2' σ2' hs2 hσ2' HSs' wc jxP hst2 hcx => by
       have es : s2' = s2 := okinj (hs2.symm.trans hsc)
       subst es
       have eσ : σ2' = σ2 := setCap_detA hσ2' hσ2
@@ -556,7 +556,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         show (ptSetA σ2' (specPtr p) t').kheap q0 = _
         rw [ptSetA_kheap, if_neg hne]
         exact h
-      · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st
+      · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st hst2
           (fun t ht => (J1.j.1.thT t).2 ht) HSs' ib (fun t ht => hMs2 _ (sbS t ht))) HS2 hib
       · exact BufNativeA.mapA J1.bufNative (fun t ht q' sz' rr dv' m' e' a'' v' h => by
           by_cases e1 : sbWordA t = cslotAddrA cte

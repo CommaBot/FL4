@@ -257,6 +257,17 @@ theorem updCapData_true_okA {d : U64} {c nc : capability.Cap} (h : objects.updat
   · exact absurd e' hn
   exact ⟨a, u, b, c', e⟩
 
+/-- A derived cap is a page-table cap only if it is the source. -/
+theorem PtSrcA.of_deriv {th : TypedHeapA} {S1 T2 : Set U64} {s : S} {src : U64} {nc : capability.Cap}
+    (hsS : IsSlotA th src) (hD : Fl4ProofsA64.P3.DerivA nc (capA st s src)) : PtSrcA th S1 T2 (L.mem s) nc := by
+  intro ptr asid va mp h
+  refine Or.inl ⟨src, hsS, ?_⟩
+  subst h
+  rw [capAtA_eq (st := st)]
+  generalize capA st s src = c at hD ⊢
+  cases hD
+  rfl
+
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Move / Mutate arm** (module docstring). -/
 theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -324,6 +335,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   obtain ⟨s2, hs2, ⟨⟨σ2, hm, hst, hcdt, -, HS, hcs⟩, -⟩, w, ed, es, ek, -⟩ := spec_existsA mv
   have jx : JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst hcdt (fun y hy => ?_)
+      (PtClosedA.of_three (PtSrcA.of_deriv hsS hD) hcs)
     rcases hcs y hy with e | e | e <;> rw [e]
     · exact CapObjOkA.null Z
     · exact J1.j.capObj hy

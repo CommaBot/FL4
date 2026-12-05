@@ -45,7 +45,7 @@ theorem JAtZAX.of_setcapCondA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : 
     ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧
       ((), σ2) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ).1 ∧ SpecSlotA σ σ2 ∧
       WritesIn st s s2 (W7.CapW T {b | InOS OS b} ∅) ∧
-      (P → JAtZAX (L := L) AR Z s2 a σ2 m) ∧ TreeA st OS Z.G.chains Z.G.par s2 := by
+      (P → JAtZAX (L := L) AR Z s2 a σ2 m) ∧ TreeA st OS Z.G.chains Z.G.par s2 ∧ StateRelA Z.th (L.mem s2) σ2 := by
   have hP1 := J.1.place
   have hcs : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot hP1
   have hos := hsub _ hcs
@@ -81,7 +81,7 @@ theorem JAtZAX.of_setcapCondA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : 
       C1.par_slot C1.po
   refine ⟨s2, _, by rw [← hs2]; exact set_cap_eq hen, hσ2, HS, hw2,
     fun hP => J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC (fun y hy => ?_)
-      (PtClosedA.of_set (hptc hP) hcx hcapo), hT2⟩
+      (PtClosedA.of_set (hptc hP) hcx hcapo), hT2, hSR⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact J.capObj hy
@@ -101,7 +101,7 @@ theorem JAtZAX.of_setcapA (J : JAtZAX (L := L) AR Z s a σ m) {T Ω Sg OS : Set 
       ((), σ2) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ).1 ∧ SpecSlotA σ σ2 ∧
       WritesIn st s s2 (W7.CapW T {b | InOS OS b} ∅) ∧
       JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2 := by
-  obtain ⟨s2, σ2, h1, h2, h3, h4, h5, h6⟩ :=
+  obtain ⟨s2, σ2, h1, h2, h3, h4, h5, h6, -⟩ :=
     J.of_setcapCondA hO hsub hoff hal cte hab hEnc hca hT hnul hcn hc0 hua hok (P := True) (fun _ => hptc)
   exact ⟨s2, σ2, h1, h2, h3, h4, h5 trivial, h6⟩
 

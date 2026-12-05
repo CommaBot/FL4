@@ -374,7 +374,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
-    (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci
+    (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci (PtSrcA.unmPtA (fun h => (J.j.1.ext.pgd ptr (Or.inl h)).1 (Or.inr (Or.inl hpS.1))))
     (fun s2 σ2 hs2 hσ2 HSs w jx hcx => by
       have hS1' : Fl4SpecA64.asidRootKind (stUpdA σ σ.curThread x .restart) (BitVec.ofNat 16 asid.val) = none ∨
           Fl4SpecA64.asidRootKind (stUpdA σ σ.curThread x .restart) (BitVec.ofNat 16 asid.val) = some .stage1 := by
@@ -411,7 +411,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         rw [e']
       obtain ⟨s5, σ6, hsc, ⟨c', heq', hg⟩, hσ6, HSu, J6, T6⟩ := setcap_core2A E0 RS J5
         ((hOS1.trans' hk2).trans' hk3) (hks3.trans hks2') (hcpu3.trans hcpu2') cte hab hcap hEnc hca
-        (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
+        ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok (fun h => by cases h) (fun h => by cases h) hTr0 hnul0 (PtSrcA.unmPtA (fun h => (E0.j.1.ext.pgd ptr (Or.inl h)).1 (Or.inr (Or.inl hpS.1))))
       obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp heq'
       have hperf := perfPtUnmapN_memA (p := specPtr ptr) (asid := BitVec.ofNat 16 asid.val) (v := va.bv) (cte := cte)
         (σz := ptSetA σu (specPtr ptr) t')

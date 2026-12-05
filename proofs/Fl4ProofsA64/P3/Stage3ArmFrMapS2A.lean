@@ -11,6 +11,7 @@ Named premises: the arm's decode-site facts (`hrt`, `hres`, `hCn`); [P] `P0.Arch
 `ArchKeepsA`; `fin` (final-state facts owed at T3). The mapped cap's slot is a CNode slot (`hCn`, as for CNode Copy):
 it is not a TCB's IPC-buffer slot, which keeps `BufNativeA`. No new premise kind. New module.
 -/
+import Fl4ProofsA64.P3.VsLeafShrA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 import Fl4ProofsA64.P3.Stage3MapS2UnmA
@@ -377,6 +378,15 @@ theorem JStage3A.frameMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm (hne i hi))])
         (Or.inr (Or.inr (Or.inl ht))) (fun p hp =>
           kheap_writeX (by rw [slotObjPtE hta hi]; exact hp))
+        (hshr_oneA (q := t) (i := i) (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm hne)])
+          (fun h => by
+            obtain ⟨pt0, hk0, -, -⟩ := J2.1.ext.s2pt t ht
+            refine h.notTab_of_rel hE3 rfl ht hi (pt := Fl4SpecA64.ptUpd pt0 i.bv pte) ?_ (fun ppn e => hnotPt ppn ?_)
+            · rw [extPtSetE hk0 (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) hi]; simp [ptSetA, setObjA]
+            · rw [ptApply_updA pt0 hi hi, if_pos rfl] at e; exact e)
+          (fun h => (s1Entry_offA J2.1.vs (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) hi
+            (fun m => (J2.1.ext.pgd t (Or.inl ht)).1 (Or.inr (Or.inl m)))
+            (fun y hy e => (J2.1.ext.pgd t (Or.inl ht)).1 (Or.inr (Or.inr ⟨y, hy, e⟩))) h).elim))
         (by rw [hW'.1]; exact hV3) hE3
       exact hJ'.of_arA hAR'
     have main := coreK t i (Or.inl (Or.inl ht)) hi (peAF_alignedA hta hi) hW' hJ3
@@ -419,6 +429,20 @@ theorem JStage3A.frameMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       have hJ' := J2.of_extPageA hfa2 hTO2 hEO2 (Or.inl (Or.inr ⟨r0, hr0, hq⟩)) hW'.1 hW'.2.1
         (fun w hw hne => by rw [hW0.2.2 w hw, if_neg (by rw [hpeq]; exact Ne.symm (hne j' hj'))])
         (Or.inl hr0) (fun p hp => kheap_writeX (sl := .root (specPtr r0) j0.val) (pte := pte) hp)
+        (hshr_oneA (q := q) (i := j') (by
+            rcases hq with h | h <;> rw [h]
+            exacts [Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (J2.1.ext.xal r0 hr0)),
+              waWin_modA (J2.1.ext.xal r0 hr0)] : q.val % 4096 = 0) (fun w hw hne => by rw [hW0.2.2 w hw, if_neg (by rw [hpeq]; exact Ne.symm hne)])
+          (fun h => by
+            obtain ⟨es0, hk0, -⟩ := J2.1.ext.s2root r0 hr0
+            refine h.notTab_of_relRoot hE3 hpeq.symm hr0 hj1k hj0 (extRootSetE hk0 j0.val pte) (fun ppn e => hnotPt ppn ?_)
+            simpa using e)
+          (fun h => (s1Entry_offA J2.1.vs (by
+            rcases hq with h | h <;> rw [h]
+            exacts [Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (J2.1.ext.xal r0 hr0)),
+              waWin_modA (J2.1.ext.xal r0 hr0)] : q.val % 4096 = 0) hj'
+            (fun m => (J2.1.ext.pgd q (Or.inr ⟨r0, hr0, hq⟩)).1 (Or.inr (Or.inl m)))
+            (fun y hy e => (J2.1.ext.pgd q (Or.inr ⟨r0, hr0, hq⟩)).1 (Or.inr (Or.inr ⟨y, hy, e⟩))) h).elim))
         (by rw [hW0.1]; exact hV3) hE3
       exact hJ'.of_arA hAR'
     have main := coreK q j' (Or.inl (Or.inr ⟨r0, hr0, hq⟩)) hj' (peAF_alignedA hqm hj') hW' hJ3

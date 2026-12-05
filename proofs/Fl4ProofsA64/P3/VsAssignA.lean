@@ -1097,6 +1097,7 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
   obtain ⟨x, s2, σ2, hx, hrestart, hrestartS, hs, hsS, Hs, hks, R, hcpu, hw2, hJ, Fr⟩ :=
     restart_setcapJA E RS dst hab hos hEnc hrel
   obtain ⟨J, T2⟩ := hJ T hnul hn1 (by rw [hcap]; exact hn0) (by rw [hcap]; exact hUA) hObj
+    (PtSrcA.nopt fun _ _ _ _ h => by cases k <;> cases h)
   have htyR := TyKeepA.stUpdA (ts := .restart) hx
   have hk1 : (stUpdA σ σ.curThread x .restart).kheap (specPtr p) = some (.archObj (.asidPool f)) := by
     have hn : specPtr p ≠ σ.curThread := fun e => by rw [e, hx] at hk; cases hk

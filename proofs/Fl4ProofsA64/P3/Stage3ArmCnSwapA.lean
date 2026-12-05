@@ -14,6 +14,7 @@ l4v `cap_swap`, keeps `JStage3A`.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3ArmCnMoveA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3ArmCnRotA
 import Fl4ProofsA64.P3.SwapA
@@ -378,6 +379,7 @@ theorem JStage3A.cnodeRotateSwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     rw [hs2] at hs2'; have e := okinj hs2'; subst e; exact J5'
   have jx : JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA ss) (cslotAddrA sp) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst2 hcdt2 (fun y hy => ?_)
+      (PtClosedA.of_swap (PtSrcA.of_deriv hsS hDs) (PtSrcA.of_deriv hpS hDp) hcs2)
     rcases hcs2 y hy with e | e | e <;> rw [e]
     · exact J1.j.capObj hy
     · exact hos

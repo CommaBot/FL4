@@ -257,7 +257,7 @@ theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS 
   have hks4 : L.ksb (L.zr s2 ptr 4096#u64) = L.ksb s1 := (L.ksb_zr _ _ _).trans hks2
   have hcpu4 : L.cpu (L.zr s2 ptr 4096#u64) = L.cpu s1 := (L.cpu_zr _ _ _).trans hcpu2
   have hk14 := (hOK.trans' hk2).trans' hk3
-  obtain ⟨s5, σ5, hsc, hσ5, -, -, J5, T5⟩ := J4.of_setcapCondA (P := ptr ∉ Z.T2) hO hsub
+  obtain ⟨s5, σ5, hsc, hσ5, -, -, J5, T5, -⟩ := J4.of_setcapCondA (P := ptr ∉ Z.T2) hO hsub
     (footNOff_ksA hks4 hcpu4 (footN_offA E1)) (footNAl_ksA hks4 hcpu4 (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca (hTr.keepO hk14) (fun y hy hn => by rw [hk14.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk14.capA hos, hcap]; exact fun h => by cases h)

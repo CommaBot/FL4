@@ -208,7 +208,38 @@ theorem JAtZAX.of_msA (J : JAtZAX (L := L) AR Z s a σ m) {σ' : Fl4SpecA64.Stat
 
 variable {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
 
+/-- An unmapped page-table cap of a table outside `T2` is a cap source. -/
+theorem PtSrcA.unmPtA {th : TypedHeapA} {S1 T2 : Set U64} {mem : U64 → U64} {p x y : U64} (h : p ∉ T2) :
+    PtSrcA th S1 T2 mem (.PageTable p false x y) :=
+  fun _ _ _ _ e => by cases e; exact Or.inr (Or.inr ⟨rfl, h⟩)
+
 set_option maxHeartbeats 1000000 in
+/-- **The cap write after a step that keeps the slots** (module docstring): the invoked slot's abstract cap is
+`getCap`'s value, and the in-place write keeps `JAtZAX` and the tree. -/
+theorem setcap_coreCondA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
+    (J2 : JAtZAX (L := L) AR Z s2 a σ2 m) (hk : OSKeep st OS s s2) (hks : L.ksb s2 = L.ksb s)
+    (hcpu : L.cpu s2 = L.cpu s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {c0 c : capability.Cap}
+    {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
+    (hua : UA c c0) (hok : CapObjOkA Z c) (hcn : c ≠ .Null) (hc0 : c0 ≠ .Null)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    {P : Prop} (hptc : P → PtSrcA Z.th Z.S1 Z.T2 (L.mem s2) c) :
+    ∃ s3 σ3, obj.Slot.set_cap st (cslotAddrA cte) s2 c = ok s3 ∧
+      (∃ c', CapEqA c0 c' ∧ (c', σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1) ∧
+      ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ2).1 ∧
+      (P → JAtZAX (L := L) AR Z s3 a σ3 m) ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+  have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
+  have hN := bxi_nodes E.sys.ent.bxi
+  have e0 : capA st s2 (cslotAddrA cte) = c0 := (hk.capA hos).trans hcap
+  obtain ⟨c', hg, -, hc'⟩ := StateRelA.getAbsA J2.1.st hab
+  have e1 : capAtA (L.mem s2) (cslotAddrA cte) = c0 := e0
+  rw [e1] at hc'
+  obtain ⟨s3, σ3, hsc, hσ3, -, -, J3, T3, -⟩ := J2.of_setcapCondA E.sys.ent.os RS.sub
+    (footNOff_ksA hks hcpu (footN_offA E)) (footNAl_ksA hks hcpu (FootNA.aligned E.j.1 hN E.scAl E.ap.vcAl))
+    cte hab hEnc hca (hT.keepO hk) (fun y hy hn => by rw [hk.capA hy]; exact hnul y hy hn) hcn
+    (by rw [e0]; exact hc0) (by rw [e0]; exact hua) hok hptc
+  exact ⟨s3, σ3, hsc, ⟨c', hc', hg⟩, hσ3, J3, T3⟩
+
 /-- **The cap write after a step that keeps the slots** (module docstring): the invoked slot's abstract cap is
 `getCap`'s value, and the in-place write keeps `JAtZAX` and the tree. -/
 theorem setcap_coreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
@@ -217,22 +248,15 @@ theorem setcap_coreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hcpu : L.cpu s2 = L.cpu s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {c0 c : capability.Cap}
     {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
     (hua : UA c c0) (hok : CapObjOkA Z c) (hcn : c ≠ .Null) (hc0 : c0 ≠ .Null)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) :
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s2) c) :
     ∃ s3 σ3, obj.Slot.set_cap st (cslotAddrA cte) s2 c = ok s3 ∧
       (∃ c', CapEqA c0 c' ∧ (c', σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1) ∧
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ2).1 ∧
       JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
-  have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
-  have hN := bxi_nodes E.sys.ent.bxi
-  have e0 : capA st s2 (cslotAddrA cte) = c0 := (hk.capA hos).trans hcap
-  obtain ⟨c', hg, -, hc'⟩ := StateRelA.getAbsA J2.1.st hab
-  have e1 : capAtA (L.mem s2) (cslotAddrA cte) = c0 := e0
-  rw [e1] at hc'
-  obtain ⟨s3, σ3, hsc, hσ3, -, -, J3, T3⟩ := J2.of_setcapA E.sys.ent.os RS.sub
-    (footNOff_ksA hks hcpu (footN_offA E)) (footNAl_ksA hks hcpu (FootNA.aligned E.j.1 hN E.scAl E.ap.vcAl))
-    cte hab hEnc hca (hT.keepO hk) (fun y hy hn => by rw [hk.capA hy]; exact hnul y hy hn) hcn
-    (by rw [e0]; exact hc0) (by rw [e0]; exact hua) hok
-  exact ⟨s3, σ3, hsc, ⟨c', hc', hg⟩, hσ3, J3, T3⟩
+  obtain ⟨s3, σ3, hsc, hg, hσ3, J3, T3⟩ := setcap_coreCondA E RS J2 hk hks hcpu cte hab hcap hEnc hca hua hok hcn hc0
+    hT hnul (P := True) (fun _ => hptc)
+  exact ⟨s3, σ3, hsc, hg, hσ3, J3 trivial, T3⟩
 
 /-- **After a Stage-1 unmap** (module docstring; the Stage-1 twin of `unmap_postJA`). -/
 theorem unmap_postS1JA {fl : Result A} {u : Result (S × A)} {mm : Fl4SpecA64.SMonad Unit Unit} (hmm : OutKmA mm)

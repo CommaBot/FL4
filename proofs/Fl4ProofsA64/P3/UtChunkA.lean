@@ -285,7 +285,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
     (footNAl_ksA hks1 hcpu1 hfal) cte hq hth hEnc hca
     (fun y hy hn => (osk1.capA hy).trans (hnul y hy hn))
     ⟨(fun _ h => by cases h), (fun _ _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ _ h => by cases h),
-      trivial⟩ (s2 := s2) (by rw [hxc]; exact hset) hT2
+      trivial⟩ (PtSrcA.nopt fun _ _ _ _ h => by cases h) (s2 := s2) (by rw [hxc]; exact hset) hT2
   have hcsidx : cs cte.2 = some (.untypedCap dev (specPtr p) sb.val i.val) := by
     unfold specCapAtA at hacx
     rw [hk] at hacx

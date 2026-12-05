@@ -1581,7 +1581,9 @@ theorem pt_map_all_jA {ar : machine.Arch A}
 set_option maxHeartbeats 4000000 in
 /-- **Full `Cap::PageTable` top (every label, retiring `NoExtXA`)**: `decode_invocation` on a
 `Cap::PageTable` at `ARMPageTableMap` (Stage-1, Stage-2, `ArmHighVSpace`), `ARMPageTableUnmap`,
-and illegal labels, against `fl4ArchDecodeInvocation`, with `VsTopPostA`. -/
+and illegal labels, against `fl4ArchDecodeInvocation`, **error outcome only** (`VsErrPostA`): the unmap of a
+Stage-2 table (`ptr ∈ Z.T2`) is the dedicated arm `ptUnmapT2A`, so there is no uniform success post here; the success
+arms are the per-arm tops (`pt_unmap_decJA` for `ptr ∉ Z.T2`, `pt_map_all_jA`). -/
 theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
@@ -1599,7 +1601,7 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hMap : lbl = fl4_abi.label.ARMPageTableMap → mp = false →
       UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.PageTable ptr mp asid va) block call cd fp buf
-        ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((fl4ArchDecodeInvocation (Z := Unit) calling
+        ex ⦃ res => VsErrPostA σ ((fl4ArchDecodeInvocation (Z := Unit) calling
           (fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
           (.pageTableCap (specPtr ptr) .normalPtT (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
   rw [decInv_ptA]
@@ -1618,31 +1620,31 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     · rw [show mapDataA false asid va = none from rfl]
       obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmapU_decJA (ar := ar) E RS length buf calling ex (args.map UScalar.bv)
         xSlot exs cte hab ptr asid va hcap hFI hf
-      obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
+      obtain ⟨s3, σ3, hdec, -⟩ := hrest hTr hnul
       rw [hdec]
-      exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archNRA hp, Z, rfl, rfl, J3, T3, C3⟩
+      exact (WP.spec_ok _).2 trivial
     rw [show mapDataA true asid va = some (BitVec.ofNat 16 asid.val, va.bv) from rfl]
     have hS1 : ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = k → (k = none ∨ k = some .stage1) →
         vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte)
-          (.PageTable ptr true asid va) buf ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ
+          (.PageTable ptr true asid va) buf ex ⦃ res => VsErrPostA σ
             ((fl4ArchDecodeInvocation (Z := Unit) calling (archL .armPageTableUnmap)
               (args.map UScalar.bv) xSlot cte (.pageTableCap (specPtr ptr) .normalPtT
                 (some (BitVec.ofNat 16 asid.val, va.bv))) exs).run σ) s a res ⦄ := by
       rintro k hk hk'
       obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmapS1_decJA K E RS hTO hEO hK hT length buf calling ex
         (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf (by subst hk; exact hk')
-      obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
+      obtain ⟨s3, σ3, fa, hdec, -, hJ, -⟩ := hrest hTr hnul
       rw [hdec]
-      exact vsTop_ofFaA hD hset (mem_archNRA hp) hJ T3 C3
+      exact WP.spec_bind hJ fun _ _ => (WP.spec_ok _).2 trivial
     rcases hk : asidRootKind σ (BitVec.ofNat 16 asid.val) with _ | k
     · exact hS1 _ hk (Or.inl rfl)
     by_cases hk1 : k = .stage1
     · subst hk1; exact hS1 _ hk (Or.inr rfl)
     obtain ⟨hD, x, -, hset, hrest⟩ := pt_unmap_decJA K E RS hTO hEO hK hT hIpa length buf calling ex
       (args.map UScalar.bv) xSlot exs cte hab ptr asid va hPC hcap hFI hf k hk hk1
-    obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
+    obtain ⟨s3, σ3, fa, hdec, -, hJ, -⟩ := hrest hTr hnul
     rw [hdec]
-    exact vsTop_ofFaA hD hset (mem_archExtA hp) hJ T3 C3
+    exact WP.spec_bind hJ fun _ _ => (WP.spec_ok _).2 trivial
   by_cases h47 : lbl = fl4_abi.label.ARMPageTableMap
   · subst h47
     have hlab : fl4LabelOf fl4_abi.label.ARMPageTableMap.bv = archL .armPageTableMap := by
@@ -1650,10 +1652,11 @@ theorem decInv_pt_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     rw [hlab]
     by_cases hmp : mp = true
     · subst hmp
-      exact pt_map_mappedA cte ptr asid va length buf calling ex args hlen x0 hx0 xSlot exs hex
+      exact WP.spec_mono (pt_map_mappedA (L := L) cte ptr asid va length buf calling ex args hlen x0 hx0 xSlot exs hex)
+        fun _ h => VsTopPostA.errOnly h
     obtain ⟨UP, hS2, hY⟩ := hMap rfl (by simpa using hmp)
-    exact pt_map_all_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va mp hcap hPC UP hS2 hY
-      length buf calling ex args hlen hargs x0 hx0 xSlot exs hex
+    exact WP.spec_mono (pt_map_all_jA E RS hTO hEO hK hT hIpa hTr hnul cte hab hos ptr asid va mp hcap hPC UP hS2 hY
+      length buf calling ex args hlen hargs x0 hx0 xSlot exs hex) fun _ h => VsTopPostA.errOnly h
   rw [decode_pt_otherA lbl length _ buf ex ptr asid va mp h48 h47]
   have hv48 : lbl.val ≠ 48 := fun e => h48 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageTableUnmap]))
   have hv47 : lbl.val ≠ 47 := fun e => h47 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageTableMap]))

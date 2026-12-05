@@ -84,7 +84,8 @@ set_option maxHeartbeats 4000000 in
 `unmap_postS1JA`), `zero` (`zero_relA`, `JAtZAX.of_zeroA`) and the cap write against l4v's `perform_pt_inv_unmap`
 (`unmap_page_table`, the 512 `store_pte`s, the cache clean, `JAtZAX.of_msA`, the cap read, the write); `JAtZAX` at
 FL4's returned arch state (`ArchKeepsA.invAsid`) and the tree; the table's membership from `PtCapInA` (as
-`pt_unmap_decJA`); `CarryA` kept. -/
+`pt_unmap_decJA`); `CarryA` kept. `JAtZAX` only for `ptr ∉ Z.T2` (a Stage-2 table whose ASID has no root or a
+Stage-1 root would stay in `T2` behind an unmapped cap, against `VsUniqA.out`). -/
 theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
@@ -111,7 +112,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             (do let a1 ← fa; ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1)) ∧
           ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) (.pageTableUnmap (.pageTableCap (specPtr ptr)
             .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          fa ⦃ a' => ptr ∉ Z.T2 → JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
           (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr true asid va := hcap
   have hp := hPC.hpA E.j.1.place hab hcap'
@@ -162,9 +163,10 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (specPtr ptr + Fl4SpecA64.mask (Fl4SpecA64.ptBits .normalPtT)) (Fl4SpecA64.addrFromPPtr (specPtr ptr)))
     (machineOpLift_okA _) (ptSetA σu (specPtr ptr) t')
   have J5 := J4.of_msA (σ' := σ5) (h5m _ h5)
-  obtain ⟨s5, σ6, hsc, ⟨c', hc', hg⟩, hσ6, J6, T6⟩ := setcap_coreA E RS J5 ((hOK.trans' hk2).trans' hk3) (hks3.trans hks2')
+  obtain ⟨s5, σ6, hsc, ⟨c', hc', hg⟩, hσ6, J6, T6⟩ := setcap_coreCondA E RS J5 ((hOK.trans' hk2).trans' hk3) (hks3.trans hks2')
     (hcpu3.trans hcpu2') cte hab
-    hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
+    hcap hEnc hca ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok (fun h => by cases h) (fun h => by cases h) hTr hnul
+    (P := ptr ∉ Z.T2) (fun h => PtSrcA.unmPtA h)
   obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hc'
   have hP := perfPtUnmapN_memA (p := specPtr ptr) (asid := BitVec.ofNat 16 asid.val) (v := va.bv) (cte := cte)
     (σz := ptSetA σu (specPtr ptr) t')
@@ -177,7 +179,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     exact then_setcapA (then_zeroA hu ptr) hsc
   · rcases hfa with rfl | rfl
     · exact (WP.spec_ok _).2 J6
-    · exact WP.spec_mono (K.invAsid a _ asid J6.1.ar) fun _ h => J6.of_arA h
+    · exact WP.spec_mono (K.invAsid a _ asid J4.1.ar) fun _ h hn => (J6 hn).of_arA h
 
 
 /-- **FL4's `ARMPageUnmap` of a plain frame mapped with ASID 0**: the restart and the cap write (the unmap is
@@ -254,7 +256,7 @@ theorem page_unmapZ_decJA {ar : machine.Arch A}
   have hcpu : L.cpu (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.cpu s := L.cpu_wr _ _ _
   generalize L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at hst E1 hOK hks hcpu
   obtain ⟨s3, σ3, hsc, ⟨_, heq, hg⟩, hσ3, J3, T3⟩ := setcap_coreA E RS E1.j hOK hks hcpu cte hab hcap hEnc hca
-    (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
+    (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul (PtSrcA.nopt fun _ _ _ _ h => by cases h)
   rw [← heq] at hg
   have hu0 : ((), stUpdA σ σ.curThread x .restart) ∈ (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz)
       (BitVec.ofNat 16 (0#u64 : U64).val) va.bv (specPtr fp) (stUpdA σ σ.curThread x .restart)).1 := by

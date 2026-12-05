@@ -418,8 +418,9 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x' .restart)).1 ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
-    dst hd hEnc hrel hTr hnul hn1 (by rw [c1]; exact hn0) hM hObj hirq hsci
-    (fun s2' σ2' hs2 hσ2 HSs wc jx hcx => by
+    dst hd hEnc hrel hTr hnul hn1 (by rw [c1]; exact hn0) hM hObj hirq hsci (Pj := True) (fun _ => PtSrcA.nopt fun _ _ _ _ h => by cases k <;> cases h)
+    (fun s2' σ2' hs2 hσ2 HSs wc jxP hst2 hcx => by
+      have jx := jxP trivial
       have es : s2' = s2 := okinj (hs2.symm.trans hs)
       subst es
       have hk2' := HSs.keep hk1 (fun _ _ e => by cases e) (fun _ e => by cases e)

@@ -294,7 +294,7 @@ theorem page_unmapS2Z_decJA {ar : machine.Arch A}
   have hcpu : L.cpu (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.cpu s := L.cpu_wr _ _ _
   generalize L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at hst E1 hOK hks hcpu
   obtain ⟨s3, σ3, hsc, -, hσ3, J3, T3⟩ := setcap_coreA E RS E1.j hOK hks hcpu cte hab hcap hEnc hca
-    (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
+    (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul (PtSrcA.nopt fun _ _ _ _ h => by cases h)
   have hu0 : ((), stUpdA σ σ.curThread x .restart) ∈ (Fl4SpecA64.extUnmapPage (Z := Unit) .stage2 (frameSizeOfA sz)
       (BitVec.ofNat 16 (0#u64 : U64).val) va.bv (specPtr fp) (stUpdA σ σ.curThread x .restart)).1 := by
     rw [e0]; exact extUnmapPage_zeroA _ _ _ _

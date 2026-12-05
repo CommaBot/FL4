@@ -15,6 +15,7 @@ facts. No named premise. New definitions and theorems only.
 -/
 import Fl4ProofsA64.P3.UtRtKeptA
 import Fl4ProofsA64.P3.UtRtVsA
+import Fl4ProofsA64.P3.UtRtVsUniqA
 import Fl4ProofsA64.P3.UtRtSchedA
 import Fl4ProofsA64.P3.UtRtThA
 import Fl4ProofsA64.P3.UtRtWitA
@@ -76,6 +77,16 @@ theorem utNewCap_vcpuA {n : Nat} {b u p} {d : Bool}
     rcases ut_ite_eqA h with ⟨e, h⟩ | ⟨-, h⟩
     · first
         | (cases h; exact ⟨e, rfl⟩)
+        | cases h
+  cases h
+
+theorem utNewCap_ptA {n : Nat} {b u p asid va : U64} {mp d : Bool}
+    (h : newCapA n b u d = .PageTable p mp asid va) : mp = false ∧ p = b := by
+  unfold newCapA at h
+  repeat
+    rcases ut_ite_eqA h with ⟨-, h⟩ | ⟨-, h⟩
+    · first
+        | (cases h; exact ⟨rfl, rfl⟩)
         | cases h
   cases h
 
@@ -344,7 +355,8 @@ theorem utRt_postA
         cv := ?_
         pml := ?_
         vs := ?_
-        ext := ?_ }
+        ext := ?_
+        vsu := ?_ }
     · refine utRt_schedRelA (Tn := Tn) (Cn := Cn) J.j.1.sch H'.cpu (fun c hc' o ho => ?_) ?_ H'.act H'.time
         (fun t ht => ⟨(H'.tcbW ht).2.2.1, (H'.tcbW ht).1, (H'.tcbW ht).2.1⟩) (fun c hc' => H'.scW hc') kth kch
         ⟨hglob.cur, hglob.csc, hglob.idle, hglob.act, hglob.time⟩ (fun t ht => ?_) (fun c hcm => ?_)
@@ -445,6 +457,15 @@ theorem utRt_postA
       rw [H'.ksb]
       exact utVsRel_growA V0 G
     · exact utExtVs_growA V0 E0 G
+    · show VsUniqA (utRtThA Z.th false nt us aligned win) Z.Pp _ _ _ Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ'
+      rw [H'.ksb]
+      refine utGrow_vsUniqA V0 E0 G J.j.1.vsu fun y hy ptr asid va mp h => ?_
+      rcases capOld y hy _ h (fun _ _ _ _ e => by cases e) (fun e => by cases e) with hh | ⟨j, hj, k⟩
+      · exact Or.inl hh
+      · obtain ⟨rfl, rfl⟩ := utNewCap_ptA k
+        refine Or.inr ⟨rfl, fun hT => ?_⟩
+        have v := newV _ ⟨j, hj, rfl⟩
+        rcases hoff _ (Or.inr (Or.inr (Or.inl hT))) with g | g <;> omega
   · refine utRt_vcpuCoreA (Z := Z) (Z' := utRtZA Z G' nt us aligned win Tn Cn Vn) (Tn := Tn) (Vn := Vn) J.j.2.1 rfl
       rfl (fun v hv => H'.vcW hv) (fun t ht => ⟨(H'.tcbW ht).2.2.2.1, (H'.tcbW ht).2.2.2.2⟩) kvh kth bvc hnv
       (fun t ht => ?_) (fun y hy q e => ?_)

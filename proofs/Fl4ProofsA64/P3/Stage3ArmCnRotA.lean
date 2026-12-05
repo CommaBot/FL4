@@ -288,6 +288,14 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have HS : SpecSlotA σ0 σ3 := HS1.trans HS2
   have jx : JAtZAX (L := L) AR { Z with G := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd) } s3 a σ3 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst3 hcdt3 (fun y hy => ?_)
+      (fun y hy ptr asid va mp h => by
+        rcases hcs2 y hy with e | e | e <;> rw [e] at h
+        · cases h
+        · rcases hcs1 y hy with e' | e' | e' <;> rw [e'] at h
+          · cases h
+          · exact Or.inl ⟨y, hy, h⟩
+          · exact (PtSrcA.of_deriv hpS hDp ptr asid va mp h).imp (fun ⟨y0, a0, b0⟩ => ⟨y0, a0, b0.trans h⟩) id
+        · exact (PtSrcA.of_deriv hsS hDs ptr asid va mp h).imp (fun ⟨y0, a0, b0⟩ => ⟨y0, a0, b0.trans h⟩) id)
     rcases hcs2 y hy with e | e | e <;> rw [e]
     · exact CapObjOkA.null Z
     · rcases hcs1 y hy with e' | e' | e' <;> rw [e']

@@ -5,6 +5,7 @@ P3 (AArch64, merge line, D8 step 5 (ii), the map arms): **`JStage3A` across a su
 hypotheses: the mapped `ArmHighVSpace` extra cap in an `OS` slot, `DecPre` (T3 adapter), [P] `P0.ArchTotal`. The
 final-state facts owed at T3 are `fin`. No named [J]. New module.
 -/
+import Fl4ProofsA64.P3.VsLeafShrA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 open Aeneas Aeneas.Std Result
@@ -387,6 +388,13 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm (hne i hi))])
           (Or.inr (Or.inr (Or.inr ht))) (fun p hp =>
             kheap_writeX (by rw [slotObjPtE (J2.1.vs.al_mod ht) hi]; exact hp))
+          (hshr_oneA (q := t) (i := i) (J2.1.vs.al_mod ht) (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm hne)])
+            (fun h => (s2Entry_offA J2.1.ext (J2.1.vs.al_mod ht) hi (Or.inr (Or.inl ht)) h).elim)
+            (fun h => by
+              obtain ⟨pt0, hk0, -, -⟩ := J2.1.vs.pt t ht
+              refine h.notTab_of_rel hV3 rfl ht hi (pt := Fl4SpecA64.ptUpd pt0 i.bv pte) ?_ (fun ppn e => hnotPt ppn ?_)
+              · rw [extPtSetE hk0 (J2.1.vs.al_mod ht) hi]; simp [ptSetA, setObjA]
+              · rw [ptApply_updA pt0 hi hi, if_pos rfl] at e; exact e))
           (by rw [hW'.1]; exact hV3) hE3
         exact hJ'.of_arA hAR'
       have R1 := E0.j.1.vs
@@ -442,6 +450,12 @@ theorem JStage3A.frameMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         have hJ' := J2.of_extPageA hfa2 hTO2 hEO2 (Or.inr (Or.inl ⟨y, hy, rfl⟩)) hW'.1 hW'.2.1
           (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm (hne j hj))])
           (Or.inr (Or.inl hy)) (fun p hp => kheap_writeX (sl := .root (specPtr y) j.val) (pte := pte) hp)
+          (hshr_oneA (q := core.num.U64.wrapping_add y 4096#u64) (i := j) (waWin_modA (J2.1.vs.yal y hy)) (fun w hw hne => by rw [hW'.2.2 w hw, if_neg (Ne.symm hne)])
+            (fun h => (s2Entry_offA J2.1.ext (waWin_modA (J2.1.vs.yal y hy)) hj (Or.inr (Or.inr ⟨y, hy, rfl⟩)) h).elim)
+            (fun h => by
+              obtain ⟨l1, hk0, -⟩ := J2.1.vs.high y hy
+              refine h.notTab_of_relHi hV3 rfl hy hj (extRootSetE hk0 j.val pte) (fun ppn e => hnotPt ppn ?_)
+              simpa using e))
           (by rw [hW'.1]; exact hV3) hE3
         exact hJ'.of_arA hAR'
       have R1 := E0.j.1.vs

@@ -21,6 +21,7 @@ invocations** — `ARMPageGetAddress` (label 57) and `ARMPageTestAndClearAccesse
 Named premises: `ArchKeepsA` [P]. Decode-site hypotheses: `RsSiteA`, `TabOffA`, `ExtTabOffA`, `hvcR` (VCPUs disjoint
 from the current thread's register words, vacuous at `w0`/`w1`). No new named premise. No existing statement changed.
 -/
+import Fl4ProofsA64.P3.VsLeafShrA
 import Fl4ProofsA64.P3.FrFlushA
 open Aeneas Aeneas.Std Result
 
@@ -1156,8 +1157,24 @@ theorem jat_clearAF (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     · exact ⟨y, Or.inr (Or.inl hy)⟩
   obtain ⟨p0, hp0⟩ := hp0
   have J1 : JAtZAX (L := L) AR Z s1 a σ m :=
-    E.j.of_extPageA hal hTO hEO hq hks1 hcpu1 (fun w hw hne => hm w hw (hne j hj))
-      hp0 (kh := σ.kheap) (fun _ _ => rfl) (by rw [hks1]; exact R1) E1
+    E.j.of_extPageVUA hal hTO hEO hq hks1 hcpu1 (fun w hw hne => hm w hw (hne j hj))
+      hp0 (kh := σ.kheap) (fun _ _ => rfl) (by rw [hks1]; exact R1) E1 (fun hA hP => by
+        have hD : ∀ w, Aligned w → DescEqA (L.mem s1 w) (L.mem s w) := fun w hw => by
+          by_cases e : w = sl
+          · rw [e, L.mem_wr_same hslAl]
+            refine ⟨?_, by unfold dTabA; rw [clearAF_dAddrA]⟩
+            apply UScalar.eq_of_val_eq
+            rw [and3_valA, and3_valA, ← Nat.mod_mod_of_dvd (L.mem s sl &&& ~~~1024#u64).val (by decide : 4 ∣ 1024),
+              clearAF_mod1024, Nat.mod_mod_of_dvd (L.mem s sl).val (by decide : 4 ∣ 1024)]
+          · rw [hm w hw e]; exact ⟨rfl, rfl⟩
+        rw [hks1]
+        refine E.j.1.vsu.of_descEqA R (σ' := σ) (by exact R1) ?_ hA hP (PtClosedA.of_cap fun y hy => Or.inl ?_)
+        · exact
+            { s2r := fun r hr i hi => hD _ (E.j.1.ext.foot_alignedE R.yal _ (rootFootE hr (E.j.1.ext.xal r hr) hi))
+              s2t := fun t ht i hi => hD _ (peAF_alignedA (Nat.mod_eq_zero_of_dvd (E.j.1.ext.tal t ht)) hi)
+              s1 := fun t ht i hi => hD _ (peAF_alignedA (S1TabA.mod4k R ht) hi) }
+        · rw [capAtA_eq (st := st), capAtA_eq (st := st)]
+          exact (osKeep_of_wr_notInOS E.sys.ent.os hslAl (E.ap.vs sl hslFoot).1).capA (RS.sub y hy))
   -- `OSKeep` (since `sl` is in `VsFootA`, which is off `OS` by `E.ap.vs`)
   have hOS : OSKeep st OS s s1 := osKeep_of_wr_notInOS E.sys.ent.os hslAl (E.ap.vs sl hslFoot).1
   have hTr1 : TreeA st OS Z.G.chains Z.G.par s1 := treeA_of_mem hTr hOS
