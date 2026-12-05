@@ -19,6 +19,8 @@ placed and no new range wraps) and `hnt1` (no TCB is created). Case hypotheses: 
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.UtDecRecA
 import Fl4ProofsA64.P3.UtKeepA
+import Fl4ProofsA64.P3.Stage3RsSiteA
+import Fl4ProofsA64.P3.Stage3SysPlaceA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -145,6 +147,8 @@ theorem JSyscallA.untypedRetypeA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (h
     refine ⟨s1, a1, utInvStA t retypeBase us slots σ1, ?_, ⟨xT, hkT, vm _ _ _ _ _ (utInvoke_noReset_memA hr)⟩,
       curW_keptA J.toJStage3A J' hcur, A64RelS3.ofJ J' B (by rw [eZ]; rfl)⟩
     rw [hdc, hdec]
+
+end
 
 end
 
