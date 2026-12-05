@@ -96,10 +96,9 @@ theorem frameMapS2_pinA {ar : machine.Arch A} {R : Set U64 → JSlotA S}
     have a2 : ¬ (archL .armPageMap = Fl4Label.ext .armPageTestAndClearAccessed) := fun h => by cases h
     cases e <;> (
       unfold fl4ArchDecodeInvocation
-      dsimp only
-      rw [if_neg a1, if_neg a2, flushLbl_pgMapA, if_neg Bool.false_ne_true]
-      rw [if_pos (by simp)]
-      dsimp only [List.getElem?_cons_zero, Fl4SpecA64.the, List.map_cons]
+      simp only [absFrameE, Bool.false_eq_true, ↓reduceIte, if_neg a1, if_neg a2, flushLbl_pgMapA,
+        List.map_cons, List.length_cons, gt_iff_lt, Nat.zero_lt_succ, show 2 < rest.length + 1 + 1 + 1 by omega,
+        and_self, List.getElem?_cons_zero, List.getElem?_cons_succ, Fl4SpecA64.the, extRootCapA]
       rfl)
   rw [ed]
   have hAt : (Fl4Spec.NonDetE.liftME Fl4ArchInvocation.extVSpace
