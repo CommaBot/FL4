@@ -92,8 +92,8 @@ theorem utReset_noErrA {sl : CslotPtr} {σ σ3 : State Unit} {pu : Word} {sz fi 
       rcases mem_bindE_err_invA h4 with h5 | ⟨a2, τ2, h5, h6⟩
       · exact NoErrA.returnOk _ _ _ () h5
       · obtain ⟨e1, e2⟩ := mem_returnOk_invA h5
-      subst e1
-      subst e2
+        subst e1
+        subst e2
         by_cases hf : fi = 0
         · rw [ite_eq_left (show freeIndexOf (.untypedCap false pu sz fi) = 0 from hf)] at h6
           exact NoErrA.returnOk _ _ _ () h6
