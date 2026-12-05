@@ -212,6 +212,95 @@ theorem TcbMidA.delChainA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : Fl
     · rw [hcur]; exact hps.2.2.1
     · exact hps.2.2.2 hr x (by rw [← hcur]; exact hx)
 
+
+set_option maxHeartbeats 16000000 in
+/-- **One chain step: `install_tcb_cap` of TCB slot `i ≠ 2, 5` from a mid state** (module docstring): `delChainA`, then
+`TcbMidA.installTcbCapA` with the P1 facts from the record (`JStage3A.tcbInsP1A`), and P1's `DelR` kept across the call
+(`tcb.install_tcb_cap.delR`). `hS` / `hI` say the source slot and the invoked slot still hold (or lost, by this chain)
+the caps the decode read (`c0`, the thread cap). -/
+theorem TcbMidA.chainStepA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (Md : TcbMidA st AR Clock ct Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa Ag s a σ m)
+    (P : DelPlatA st ar AR Clock) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    {s0 : S} {Vc Ub Pt Ac1 : Set U64} {K0 : capability.Cap → Prop} {Ty : S → Prop}
+    (I : DelIn st ar H Z.Cs OS Vc Ub Pt K0 Ty s0) (R : DelR st H Z.Cs OS Vc Ub Ac1 Ty ia ie s0 s)
+    {t idx slot src : U64} {i : Nat} (ht : Z.th t = some .tcb) (hidx : idx.val = i) (hi : i < 7) (hi2 : i ≠ 2)
+    (hi5 : i ≠ 5) (hidles : ∀ c < n, m.idleThreadOf c ≠ specPtr t)
+    (hroot : obj.Tcb.slot t idx = ok (cslotAddrA (specPtr t, tcbCnodeIndex i)))
+    {κs κsrc : CslotPtr} (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot) {ps : U64}
+    (hCs' : κsrc.1 = specPtr ps ∧ Z.th ps = some (.cnode κsrc.2.length)) (hκsrc : cslotAddrA κsrc = src)
+    (hsrc0 : src ≠ 0#u64) (hsrcOS : src ∈ OS) (hslotOS : slot ∈ OS)
+    (hneS : src ≠ cslotAddrA (specPtr t, tcbCnodeIndex i)) (hneI : slot ≠ cslotAddrA (specPtr t, tcbCnodeIndex i))
+    {nc c0 : capability.Cap} {anc : Fl4SpecA64.Cap}
+    (hnn : nc = .Null → anc = .nullCap) (Kn : nc ≠ .Null → TcbInsKA H Z.th m n i nc c0 anc)
+    (hder : nc ≠ .Null → ∀ s' : S, objects.derive_cap st s' src c0 = ok (.Ok nc) ∨
+      ∃ p r gs g gs' g', c0 = .CNode p r gs g ∧ nc = .CNode p r gs' g')
+    (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc)
+    (hS : capA st s src = c0 ∨ capA st s src = .Null ∨ HomeZA st s src)
+    (hI : capA st s slot = .Thread t ∨ capA st s slot = .Null ∨ HomeZA st s slot) :
+    ∃ (r : core.result.Result Unit error.Exc) (s2 : S) (a2 : A) (σ' : Fl4SpecA64.State Unit),
+      tcb.install_tcb_cap st ar s a t slot idx nc src = ok (r, s2, a2) ∧
+      DelR st H Z.Cs OS Vc Ub Ac1 Ty ia ie s0 s2 ∧
+      ((r = .Ok () ∧ (.ok (), σ') ∈ ((fl4InstallTcbCap (Z := Unit) (specPtr t) κs i (some (anc, κsrc))).run σ).1 ∧
+        (∀ y ∈ OS, y ≠ cslotAddrA (specPtr t, tcbCnodeIndex i) → ChgZA st s s2 y) ∧
+        (capA st s2 (cslotAddrA (specPtr t, tcbCnodeIndex i)) = .Null ∨
+          capA st s2 (cslotAddrA (specPtr t, tcbCnodeIndex i)) = nc) ∧
+        ∃ (Gi : MdbGhostA) (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
+          (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
+          TcbMidA st AR Clock ct { Z with G := Gi, Q := Q, R := Rl, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack'
+            κ n ar hPl.ipa Ag s2 a2 σ' m) ∨
+       (r = .Err .Preempted ∧
+        (.error (), σ') ∈ ((fl4InstallTcbCap (Z := Unit) (specPtr t) κs i (some (anc, κsrc))).run σ).1 ∧
+        BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ PreExitA σ' ∧ Clock a2 σ'.machineState)) := by
+  set sl : Fl4SpecA64.CslotPtr := (specPtr t, tcbCnodeIndex i) with hsl
+  have hAd : AbsSlotA Z.th sl := ⟨t, rfl, Or.inr ⟨ht, i, hi, rfl⟩⟩
+  have htT : t ∈ H.tcbs := by rw [Md.J.tcbs]; exact (Md.J.j.1.thT t).1 ht
+  have hAs' : AbsSlotA Z.th κsrc := ⟨ps, hCs'.1, Or.inl hCs'.2⟩
+  have hi' : idx.val < 7 := by rw [hidx]; exact hi
+  have hslotIdx : slotIdx t idx = cslotAddrA sl := okinj ((tcb_slot_val _ _).symm.trans hroot)
+  have hdOS : cslotAddrA sl ∈ OS := Md.J.j5.2.1 _ (hAd.isSlot Md.J.j.1.place)
+  have hcan : obj.sext48 (cslotAddrA sl) = ok (cslotAddrA sl) := Md.J.delCanG _ hdOS
+  have hdelP := Md.delChainA hPl P hCs I R sl hAd htT hi' hslotIdx.symm
+  have hdR : tcb.install_tcb_cap st ar s a t slot idx nc src ⦃ r => DelR st H Z.Cs OS Vc Ub Ac1 Ty ia ie s0 r.2.1 ⦄ :=
+    tcb.install_tcb_cap.delR I R htT hi' (by rw [hidx]; exact hi2) hslotOS (fun h => hsrcOS) hnc (by rw [hidx]; exact hi5)
+  obtain ⟨⟨r, sd, ad⟩, hdel0, hRd, σd, Gd, Dd, hres⟩ := spec_existsA hdelP
+  rcases hres with ⟨h1, hnull, hspec, hch, Q, Rl, hw, Ac', Bf', stack', Md2⟩ | ⟨h1, hspec, hpp, hcur, hpre, hclk⟩
+  · subst h1
+    have hdel1 : cdt.delete st ar s a (cslotAddrA sl) true = ok (.Ok (), sd, ad) := hdel0
+    have hkS : capA st sd src = c0 ∨ capA st sd src = .Null ∨ HomeZA st sd src := by
+      rcases hch src hsrcOS hneS with h | h | h
+      · rcases hS with e | e | e
+        · exact Or.inl (h.trans e)
+        · exact Or.inr (Or.inl (h.trans e))
+        · exact Or.inr (Or.inr (by obtain ⟨zt, k, e'⟩ := e; exact ⟨zt, k, h.trans e'⟩))
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+    have hkI : capA st sd slot = .Thread t ∨ capA st sd slot = .Null ∨ HomeZA st sd slot := by
+      rcases hch slot hslotOS hneI with h | h | h
+      · rcases hI with e | e | e
+        · exact Or.inl (h.trans e)
+        · exact Or.inr (Or.inl (h.trans e))
+        · exact Or.inr (Or.inr (by obtain ⟨zt, k, e'⟩ := e; exact ⟨zt, k, h.trans e'⟩))
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+    have hP1 : nc ≠ .Null → capA st sd src = c0 → capA st sd slot = .Thread t →
+        TcbInsP1A st ar hPl.ipa { Z with G := Gd, Q := Q, R := Rl, hw := hw } H OS ia ie m sd σd nc anc κsrc sl :=
+      fun hn hSd hId => Md2.J.tcbInsP1A hA hPl ht hidx hi hi2 hi5 hroot hslotOS hId hAs' hκsrc hsrcOS hneS hnull hcan
+        (Kn hn) hSd (hder hn sd)
+    obtain ⟨s2, σ2, Gi, hR, hS2, Md3, hbk, ek, hdd⟩ := Md2.installTcbCapA ht hi hi2 hidles hroot hdel1 hspec hnull hcan
+      hAκ hκ hCs' hκsrc hsrc0 hnn Kn hkS hkI hP1
+    have hDR := hdR
+    rw [hR] at hDR
+    refine ⟨.Ok (), s2, ad, σ2, hR, (by have h := (WP.spec_ok _).1 hDR; exact h), Or.inl ⟨rfl, hS2, fun y hy hne => ?_, hdd, ?_⟩⟩
+    · exact (hch y hy hne).trans (ChgZA.of_eq (ek y hy hne))
+    · exact ⟨Gi, Q, Rl, hw, Ac', Bf', stack', Md3⟩
+  · subst h1
+    obtain ⟨hR, hS⟩ := tcbInstallCap_preemptedA (target := t) (src := src) (nc := nc) (slot := slot) (κs := κs)
+      (κsrc := κsrc) (anc := anc) hroot (hdel0) hspec
+    have hDR := hdR
+    rw [hR] at hDR
+    exact ⟨.Err .Preempted, sd, ad, σd, hR, (by have h := (WP.spec_ok _).1 hDR; exact h), Or.inr ⟨rfl, hS, hpp, hcur, hpre, hclk⟩⟩
+
 end
 
 end
