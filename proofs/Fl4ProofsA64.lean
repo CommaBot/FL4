@@ -2312,3 +2312,11 @@ import Fl4ProofsA64.P3.Stage3SysCombA
 import Fl4ProofsA64.P3.Stage3RecvUnbRecA
 import Fl4ProofsA64.P3.A64Wit2ArchA
 import Fl4ProofsA64.P3.A64Wit2PlatA
+import Fl4ProofsA64.P3.A64WitW1A
+import Fl4ProofsA64.P3.A64WitStA
+import Fl4ProofsA64.P3.A64WitJA
+import Fl4ProofsA64.P3.A64WitRecA
+import Fl4ProofsA64.P3.A64WitSyscA
+import Fl4ProofsA64.P3.A64WitCopyA
+import Fl4ProofsA64.P3.A64WitTopA
+import Fl4ProofsA64.P3.Stage3DomIpiA
