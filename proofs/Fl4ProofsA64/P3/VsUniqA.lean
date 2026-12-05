@@ -140,6 +140,33 @@ structure VsForestA (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → 
     dTabA (mem (peAF t i)) ∈ S1 → peAF t i = peAF t' i'
   rootInj1 : ∀ a1 a2 raw : U64, ActiveAsidRootA mem ksb Pp a1 raw → ActiveAsidRootA mem ksb Pp a2 raw → a1 = a2
 
+theorem S2ReachA.empty_false {T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} {q : U64}
+    (h : S2ReachA (∅ : Set U64) ∅ T2 Sh2 mem σ q) : False := by
+  induction h with
+  | root ha => exact Set.notMem_empty _ ha.1
+  | stepRoot ha => exact Set.notMem_empty _ ha.1
+  | stepPt _ _ _ _ _ _ ih => exact ih
+
+theorem VsPathA.empty_false {Tb Y : Set U64} {mem : U64 → U64} {ksb tag : U64} {sh : Nat} {q : U64}
+    (h : VsPathA (∅ : Set U64) Tb Y mem ksb tag sh q) : False := by
+  induction h with
+  | native hact => obtain ⟨-, -, -, -, -, pool, hp, -⟩ := hact; exact Set.notMem_empty _ hp
+  | high hact => obtain ⟨-, -, -, -, -, pool, hp, -⟩ := hact; exact Set.notMem_empty _ hp
+  | child _ _ _ _ _ ih => exact ih
+
+/-- **No active pools or Stage-2 roots** (the boot worlds): every forest field is vacuous. -/
+theorem VsForestA.empty {S1 Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {ksb : U64}
+    {σ : Fl4SpecA64.State Unit} : VsForestA (∅ : Set U64) S1 ∅ Y T2 Sh2 mem ksb σ where
+  inj2 w1 w2 h1 := by
+    rcases h1 with ⟨r, i, ha, -⟩ | ⟨t, i, hr, -⟩
+    · exact absurd ha.1 (Set.notMem_empty _)
+    · exact hr.empty_false.elim
+  rootInj2 a1 a2 r h1 := absurd h1.1 (Set.notMem_empty _)
+  inj1 tag tag' sh sh' t t' i i' p1 := p1.empty_false.elim
+  rootInj1 a1 a2 raw h1 := by
+    obtain ⟨-, -, -, -, -, pool, hp, -⟩ := h1
+    exact absurd hp (Set.notMem_empty _)
+
 /-- No slot holds a page-table cap (the boot witnesses), given the forest part. -/
 theorem VsUniqA.ofNoPt (h : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ mp : Bool,
     capAtA mem y ≠ .PageTable ptr mp asid va) (F : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ) :

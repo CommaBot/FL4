@@ -69,7 +69,7 @@ def MapShapeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (sl fp r
     ¬ AsW (L.ksb s2) (peAF p i) ∧
     L.ksb s' = L.ksb s2 ∧ L.cpu s' = L.cpu s2 ∧
     (∀ w, Aligned w → L.mem s' w = L.mem (L.wr s2 (peAF p i) e) w) ∧
-    (∃ t', σ3 = ptSetA σ2 (specPtr p) t') ∧ MsA σ3 σ' ∧
+    (∃ t', σ3 = ptSetA σ2 (specPtr p) t' ∧ Fl4SpecA64.ptApply t' i.bv = pte) ∧ MsA σ3 σ' ∧
     (([] : List Fl4SpecA64.Data), σ') ∈
       (Fl4SpecA64.performPageInvocation (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1 ∧
     VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ' ∧ VsSpecA σ2 σ'
@@ -362,7 +362,7 @@ theorem page_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac
       have hK2 : Aligned (L.ksb s2) := by rw [hksb2]; exact hKal
       obtain ⟨-, σ3, hstore, R4, -⟩ := write_storePteA R2 hp hidx hwr hA hK2
         (fun _ h => by unfold Fl4SpecA64.makeUserPte at h; cases h)
-      obtain ⟨t', hσ3⟩ := storePte_eqA R2 hp hidx hstore
+      obtain ⟨t', hσ3, happ⟩ := storePte_eq2A R2 hp hidx hstore
       -- `install_page`
       have hsla : Aligned lu.slot := by rw [hsl]; exact peAF_alignedA (R.al_mod hp) hidx
       obtain ⟨s', hks', hcpu', hm', hfl⟩ := install_pageA (L := L) ar s2 a lu e r0 asid1 a0 a2 hsla
@@ -387,7 +387,7 @@ theorem page_map_shapeA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac
       refine PgShapeA.okA ((hfl _).bind (fun _ => rfl)) ⟨_, rfl, x, s2, σ2, asid1, a0, p, idxA a0 lu.shift, e, _, σ3, σ',
         hkx, hset, hsc, hσ2, HS, hEnc, hca, hksb2, hcpu2, R2, hJ2, hFr2, hva, hp, hreach, hidx, hk1, by omega, hwr,
         ⟨_, _, _, _, by unfold Fl4SpecA64.makeUserPte; rfl⟩, hA, hks', hcpu',
-        (fun w hw => by rw [hm' w hw, hsl]), ⟨_, hσ3⟩, hms, hσ', VR, by
+        (fun w hw => by rw [hm' w hw, hsl]), ⟨_, hσ3, happ⟩, hms, hσ', VR, by
           obtain ⟨tw, hkw, -, -⟩ := R2.pt p hp
           exact VsSpecA.of_ptStoreA hkw (hσ3 ▸ hun)⟩
   | _ =>
