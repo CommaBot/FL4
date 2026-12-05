@@ -909,6 +909,8 @@ import Fl4ProofsA64.P3.InsertA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.JBootW1A
 import Fl4ProofsA64.P3.JBootW1SA
+import Fl4ProofsA64.P3.VsUniqShrinkA
+import Fl4ProofsA64.P3.VsW1A
 import Fl4ProofsA64.P3.JEntW1A
 import Fl4ProofsA64.P3.InsDisA
 import Fl4ProofsA64.P3.LookupA

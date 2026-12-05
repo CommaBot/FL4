@@ -26,6 +26,7 @@ import Fl4ProofsA64.P3.JBootW1SA
 import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P2.BootSysA
+import Fl4ProofsA64.P3.VsW1A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -298,12 +299,11 @@ theorem w1_pmlA (y : U64) (hy : IsSlotA (w1ThA kb ib nc) y) (p : U64) (mp : Bool
   decide
 
 include hL hK P in
-/-- **TODO(vsinv S6): `VsUniqA` at `w1`.** `w1` holds the root task's three mapped page-table caps (`L1`, `L2`, `L3`,
-`create_it_address_space`): the proof reads the table words of `w1S`. **Contains `sorry`** (to be replaced before the
-refactor merges). -/
+include hL hK P in
+/-- **`VsUniqA` at `w1`** (`P3/VsW1A`). -/
 theorem w1_vsuA : VsUniqA (w1ZA kb ib nc).th (w1ZA kb ib nc).Pp (w1ZA kb ib nc).S1 (w1ZA kb ib nc).X
-    (w1ZA kb ib nc).Y (w1ZA kb ib nc).T2 (w1ZA kb ib nc).Sh2 (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) := by
-  sorry
+    (w1ZA kb ib nc).Y (w1ZA kb ib nc).T2 (w1ZA kb ib nc).Sh2 (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) :=
+  w1_vsuA_of hL hK P _ _
 
 include hL hK P hW in
 /-- **`JAtZA` at `w1`** (module docstring). -/
