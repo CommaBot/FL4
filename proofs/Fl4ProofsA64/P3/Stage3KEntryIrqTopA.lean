@@ -31,7 +31,8 @@ theorem fl4CallKernel_interruptA (limit : Nat) (view : State Unit → Fl4TimerVi
       (f <$> m) = (m >>= fun a => pure (f a)) := fun _ _ => rfl
   simp only [bb, mm]
   rw [nd_bind_assocSc, nd_bind_assocSc]
-  simp only [nd_pure_bindA]
+  have pp : ∀ {α : Type} (a : α), (NonDet.pure a : NonDet (State Unit) α) = pure a := fun _ => rfl
+  simp only [pp, nd_pure_bindA]
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
