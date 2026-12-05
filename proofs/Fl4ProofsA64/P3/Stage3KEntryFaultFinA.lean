@@ -167,12 +167,12 @@ theorem kernelEntry_recA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arch
     (hbody : kBodyA st ar s a e ⦃ r => StepPostA (fun s' a' τ =>
       FaultRelA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ ∧ BodyOKA τ m)
         (kOpA e) σ r ⦄)
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (kOpA e σ).1 →
+    (hFin : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
       FinishAtA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (KExitA st ar AR hPl.ipa m) (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
-  kernelEntry_stage3A s a σ e run hbody fun r τ _ op RB =>
-    FaultRelA.finishA hA hPl arch hCs P RB.1 RB.2 (hFin r.1 r.2 τ op)
+  kernelEntry_stage3A s a σ e run hbody fun r τ eb op RB =>
+    FaultRelA.finishA hA hPl arch hCs P RB.1 RB.2 (hFin r.1 r.2 τ eb op)
 
 end top
 

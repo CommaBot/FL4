@@ -36,16 +36,16 @@ def witPoll : Fl4SpecA64.SMonad Unit (Option Fl4SpecA64.Word) := do
   pure (r.map fun i => BitVec.ofNat 64 i.toNat)
 
 /-- The oracle yields a non-kernel line, so `getActiveIRQ true` reports none and counts the read. -/
-theorem getActiveIRQ_none (O : OpaqueWA) (ms : Fl4SpecA64.MachineState) :
+theorem getActiveIRQ_none (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) (ms : Fl4SpecA64.MachineState) :
     Fl4SpecA64.getActiveIRQ true ms = ({(none, { ms with irqState := ms.irqState + 1 })}, False) := by
   unfold Fl4SpecA64.getActiveIRQ
   simp only [nd_gets_bindSc, nd_modify_bindA]
   have hm : Fl4SpecA64.irqOracle (ms.irqState + 1) ∈ Fl4SpecA64.nonKernelIRQs := by
-    rw [O.irq]
+    rw [hI]
     simp [Fl4SpecA64.nonKernelIRQs]
   simp [Function.comp, hm]
 
-theorem witPoll_eq (O : OpaqueWA) (τ : Fl4SpecA64.State Unit) :
+theorem witPoll_eq (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) (τ : Fl4SpecA64.State Unit) :
     witPoll τ = ({(none, { τ with machineState := { τ.machineState with irqState := τ.machineState.irqState + 1 } })},
       False) := by
   unfold witPoll
@@ -55,7 +55,7 @@ theorem witPoll_eq (O : OpaqueWA) (τ : Fl4SpecA64.State Unit) :
     rw [nd_gets_bindSc]
     have sel : Fl4Spec.NonDet.selectF (Fl4SpecA64.getActiveIRQ true τ.machineState) τ =
         ({((none, { τ.machineState with irqState := τ.machineState.irqState + 1 }), τ)}, False) := by
-      rw [getActiveIRQ_none O]; exact selectF_oneA _ _
+      rw [getActiveIRQ_none hI]; exact selectF_oneA _ _
     rw [nd_bind_oneSc sel]
     dsimp only
     rw [nd_modify_bindA]
@@ -93,14 +93,14 @@ theorem witPoll_pending : pendingIrqA witPoll preemptServiceA =
         | simp [Nat.mod_eq_of_lt h64, Nat.mod_eq_of_lt h13]
     rw [this]
 
-theorem wit_pollAgree (O : OpaqueWA) : PollAgreeA AR1 (fun _ _ => True) witPoll := by
+theorem wit_pollAgree (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) : PollAgreeA AR1 (fun _ _ => True) witPoll := by
   intro a c τ _
   have hv : AR1.take_pending_irq a = ok (syscall.NO_IRQ, a) := rfl
   rw [hv]
   refine (WP.spec_ok _).2 ⟨{ τ with machineState := { τ.machineState with irqState := τ.machineState.irqState + 1 } },
     ?_, ⟨_, rfl, rfl, rfl⟩, trivial, fun h => absurd rfl h⟩
   simp only [if_pos rfl]
-  rw [witPoll_eq O τ]
+  rw [witPoll_eq hI τ]
   exact Set.mem_singleton _
 
 /-! ## The fault handler of the root thread is `Null` -/
@@ -194,7 +194,7 @@ theorem wit_hCharge (O : OpaqueWA) {c0 r mt sl : U64} {uw : U64 → U64} (hsl : 
     exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst this))).2
   subst hτ
   unfold KEntryChargeA
-  intro s1 a1 σ1 e _ _ _ _ _ _ _ suf
+  intro s1 a1 σ1 _ e _ _ _ _ _ _ _ suf
   have h := wit_hsuf O hsl e
   rw [h] at suf
   exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide)
@@ -229,7 +229,7 @@ theorem wit_faultHandler_null {Z : XSetsA} {c0 r mt sl : U64} {uw : U64 → U64}
   exact getCap_tcb_eqA hk e
 
 /-- **`SendScopeA` at the witness** (module docstring). -/
-theorem wit_scope (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw) (rep : Bool)
+theorem wit_scope (O : OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw) (rep : Bool)
     (call : Fl4SpecA64.Syscall) {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {ab : WA}
     {τ : Fl4SpecA64.State Unit}
     (Jr : WitJ { witZA with Q := Q, R := Rl } 2#u64 r wNow mt sl uw (witS r wNow mt sl uw) ab τ) :
@@ -270,12 +270,11 @@ theorem wit_scope (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw u
   · intro calling blocking donate _ info buf r1 e x s' a' h1 h2 h3 h4 hdec _
     exact (wit_noDecodeErr U h1 h2 h3 h4 hdec).elim
   · refine
-      { K := Wit2.ar1_irqArch O
-        hMax := O.maxIRQ
+      { irq := ⟨Wit2.ar1_irqArch O, O.maxIRQ⟩
         hn := rfl
         hLimit := fun a' => Wit2.ar1_limit O a'
         hSend := fun calling blocking donate s' a' τ' _ hh => (wit_notPreempted U hh).elim
-        poll := ⟨witPoll, wit_pollAgree O, witPoll_pending, ?_⟩ }
+        poll := ⟨witPoll, wit_pollAgree hI, witPoll_pending, ?_⟩ }
     intro s' a' r' τ' irq a'' τ'' _ _ ht hne _
     have hv : AR1.take_pending_irq r'.2 = ok (syscall.NO_IRQ, r'.2) := rfl
     rw [hv] at ht
@@ -326,7 +325,7 @@ theorem wit_r_ex : ∃ r : U64, specPtr r = Fl4SpecA64.armGlobalPtPtr :=
 
 set_option maxHeartbeats 4000000 in
 /-- **`syscallSend_refinesA` at the witness**, for `Send`, `NBSend` and `Call`. -/
-theorem wit_tierA (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
+theorem wit_tierA (O : OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
     (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall) (hnum : number = syscallNumberA call)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
@@ -343,7 +342,7 @@ theorem wit_tierA (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw u
       have e := ok_inj_ff eb
       have hsb : sb = witS r wNow mt sl uw := (congrArg (fun p => p.2.1) e).symm
       subst hsb
-      exact wit_scope O U rep call Jr)
+      exact wit_scope O hI U rep call Jr)
 
 end
 

@@ -280,7 +280,7 @@ theorem wit_bodyNoVm (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitU
   have I := wit_entryIn O (r := r) (mt := mt) (uw := uw) hsl hr a ha
   obtain ⟨a1, hb, -⟩ := wit_budget_id O hsl hr a ha (uw := uw) (mt := mt) (r := r)
   have budget := JSyscallA.budgetOkSysA (AR' := fun _ _ => True) I.J I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-    (fun s1 a1 σ1 e _ _ _ _ _ _ _ suf => by
+    (fun s1 a1 σ1 _ e _ _ _ _ _ _ _ suf => by
       rw [wit_hsuf O hsl e] at suf
       exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide))
   obtain ⟨⟨b, sb, ab⟩, eb, τ, e1, -, tr⟩ := spec_existsA budget
