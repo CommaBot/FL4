@@ -6,13 +6,13 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the TCB group (`TcbScopeA`), the cache-maintenance
 group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`, `IRQClearIRQHandler`), the one-word reply group (`ReplyScopeA`:
-`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
+`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`, `DomainScheduleConfigure`, `DomainScheduleSetStart`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Not in scope** (an invocation whose decode succeeds outside `DispScopeA` makes the top's scope premise `hArm` false at that
 state: [S] limits, listed in DESIGN §9): Untyped Retype / RetypeShared (`UtScopeA` has
 no constructor); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, SetHighVSpace, the breakpoint labels and
 single stepping, SetSchedParams with a changed SC or another handler cap;
-DomainScheduleConfigure / SetStart; ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
+ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
 window or Stage-2, the T2 unmap shrink; Notification send to a bound thread running a VCPU. The `Err` returns (other than `Preempted`) are not
 in this scope: they are `hErr`'s (`decErrSpecA`) and `ErrScopeA`'s.
 
