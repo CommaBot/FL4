@@ -235,13 +235,13 @@ theorem JSyscallA.untypedRetypeRstA {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     simp only at hok
     subst hok
     have hg : McGrowA m (utRtMA m0 (UtOfTyA 1 nt usF aligned win.val)) := by
-      rcases hZ with ⟨-, rfl⟩ | ⟨-, rfl⟩
-      · exact utRtMA_growA m _
-      · exact (dropMA_growA _ m).trans (utRtMA_growA _ _)
+      rcases hZ with ⟨-, h0⟩ | ⟨-, h0⟩
+      · rw [h0]; exact utRtMA_growA m _
+      · rw [h0]; exact (dropMA_growA _ m).trans (utRtMA_growA _ _)
     have hcur : σ'.curThread = σ.curThread := kp.glob.cur.trans kc.glob.cur
     have B := Sched.BodyOKA.ofGrow hg (Sched.BodyOKA.ofUtKeepCurA J hkT (kc.trans kp.cur))
     refine ⟨s1, a1, σ', ?_, ⟨xT, hkT, hmem⟩, curW_keptA J.toJStage3A J' hcur,
-      A64RelS3.ofJg hg J' B (by rcases hZ with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl)⟩
+      A64RelS3.ofJg hg J' B (by rcases hZ with ⟨h0, -⟩ | ⟨h0, -⟩ <;> rw [h0] <;> rfl)⟩
     rw [hdc, hdec]
 
 end
