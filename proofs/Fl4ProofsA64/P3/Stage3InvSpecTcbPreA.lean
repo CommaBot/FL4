@@ -87,15 +87,15 @@ theorem TcbPreScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
     obtain ⟨xc, σ1, -, -, hsp, pre, hperf⟩ := hOut
     exact J.tcbSetTimeoutNonNull_invSpecA hslot hcap hc hx hlab hlbl he hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inr ⟨rfl, rfl, pre⟩) cptr
   | setSchedParamsNullPre hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
-      hle1 hle2 hsc hold hfh hne hAκ hκ hdec hrr =>
+      hle1 hle2 hsc hmin hfh hAκ hκ hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, pre, hperf⟩ := hOut
     exact J.tcbSspNull_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hfh hne hsp hperf (.inr ⟨rfl, rfl, pre⟩) cptr
+      hfh hsp hperf (.inr ⟨rfl, rfl, pre⟩) cptr
   | setSchedParamsEpPre hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
-      hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+      hle1 hle2 hsc hmin hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, pre, hperf⟩ := hOut
     exact J.tcbSspEp_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hValid hne hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inr ⟨rfl, rfl, pre⟩) cptr
+      hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf (.inr ⟨rfl, rfl, pre⟩) cptr
   | setHighVSpaceNullPre hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hn hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨xc, σ1, -, -, hsp, pre, hperf⟩ := hOut
     exact J.tcbSetHighVSpace_invSpecA hslot hcap hc hx hlab hlbl he (Or.inl hn) hsl hab hAκ hκ hAsrc hκsrc hsp (.inr ⟨rfl, hperf, pre⟩) cptr

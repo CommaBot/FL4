@@ -245,8 +245,8 @@ inductive TcbPreScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
       (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
       (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
       (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
-      (hfh : capA st s fhSlot = .Null) (hne : t ≠ L.curW s)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hmin : fl4MinBudget = MIN_BUDGET)
+      (hfh : capA st s fhSlot = .Null)
       (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
       (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
         ok (rr, s3, a3)) (hrr : rr = .Err .Preempted) :
@@ -254,7 +254,8 @@ inductive TcbPreScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
         (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           PreExitA σ' ∧ (.error (), σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
-            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+            (scUpdC (L.mem s (scA t)) v))).run
               σ1).1)
 
   | setSchedParamsEpPre
@@ -277,9 +278,8 @@ inductive TcbPreScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
       (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
       (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
       (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
-      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hmin : fl4MinBudget = MIN_BUDGET)
       (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
-      (hne : t ≠ L.curW s)
       (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
       (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
       (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
@@ -289,7 +289,8 @@ inductive TcbPreScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
           setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
           PreExitA σ' ∧ (.error (), σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
             (some (absCapA (capA st s fhSlot), κsrc))
-            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+            (scUpdC (L.mem s (scA t)) v))).run
               σ1).1)
 
   | setHighVSpaceNullPre
@@ -460,25 +461,33 @@ theorem TcbPreScopeA.soundPre [PlainStore st] {AR : A → HwRootA → Prop} {Z :
         A64RelPS3.ofJ J2 hpp.toPP, hk⟩
   | @setSchedParamsNullPre slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra rr s3 a3 κs
       κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hfh hne hAκ hκ hdec hrr =>
+      hmin hfh hAκ hκ hdec hrr =>
+    obtain ⟨ss', ps, hss1, hss2, hss3, -⟩ := J.toJStage3A.cnSlot_of_covA (hSC _ (tcbExtra2_memA he2).1 (tcbExtra2_memA he2).2)
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
-      J.setSchedParamsNullA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
-        he2 hmcp hprio harg hac hle1 hle2 hsc hold hfh hne hAκ hκ κsrc
+      J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
+        he2 hmcp hprio harg hac hle1 hle2 hsc hmin (by rw [hfh]; rfl) hAκ hκ ⟨ps, hss1, Or.inl hss2⟩ hss3
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e
     subst e1' e2' e3'
     rcases hres with ⟨hr, -, -⟩ | ⟨-, hspec, hpp, hcur, hx, hk⟩
     · rw [hrr] at hr; cases hr
-    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hx, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 hcur,
+    · have hs : (.error (), σ3) ∈ ((fl4InvokeTcb (Z := Unit) (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
+          (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth))
+          (scUpdC (L.mem s (scA t)) v))).run σ1).1 := by
+        have h0 := hspec κs
+        rw [hfh] at h0
+        simp only [fl4InvokeTcb] at h0 ⊢
+        rwa [fl4InstallTcbCap_nullA (specPtr t) κs κs κsrc ss' 3]
+      exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hx, hs⟩, Sched.curW_keptA J.toJStage3A J2 hcur,
         A64RelPS3.ofJ J2 hpp.toPP, hk⟩
 
   | @setSchedParamsEpPre slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra rr s3 a3 κs
       κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
-      hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+      hmin hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
       J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
-        he2 hmcp hprio harg hac hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc
+        he2 hmcp hprio harg hac hle1 hle2 hsc hmin hValid hAκ hκ hAsrc hκsrc
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e
