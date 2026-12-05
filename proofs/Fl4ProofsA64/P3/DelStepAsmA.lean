@@ -135,15 +135,20 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
   have hpa : cslotAddrA (homeSlA p zt) = p := hzok.addr
   have hp : p ∈ OS := by rw [← hpa]; exact D.mem_slot hAp
   have kb : L.ksb s = L.ksb s0 := hcore.1
+  have hpS : IsSlotA Z.th p := by have := hAp.isSlot D.place; rwa [hpa] at this
   have jx : JAtZAX (L := L) AR { Z with G := swGA G p (cslotAddrA sl), Q := Q, R := R, hw := hw } s' a σ' m := by
     refine (delFoot_loopA F G Q R hw).slotWrites hcore J.j w HS D'.rel D'.cdt (fun y hy => ?_)
-      (fun y hy ptr asid va mp h => by
+      ⟨(fun y hy ptr asid va mp h => by
       change capA st s' y = _ at h
       rw [hcap y (D.sub y hy)] at h
       split_ifs at h
       · exact Or.inl ⟨p, by rw [← hpa]; exact hAp.isSlot D.place, h⟩
       · exact Or.inl ⟨_, hA.isSlot D.place, h⟩
-      · exact Or.inl ⟨y, hy, h⟩)
+      · exact Or.inl ⟨y, hy, h⟩),
+        RootClosedA.of_exch (a := cslotAddrA sl) (b := p) (hA.isSlot D.place) hpS
+          (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ (hA.isSlot D.place)), if_pos rfl])
+          (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hpS), if_neg hne, if_pos rfl])
+          (fun y hy h1 h2 => by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2])⟩
     show CapObjOkA _ (capA st s' y)
     rw [hcap y (D.sub y hy)]
     split_ifs
@@ -316,7 +321,7 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
         rw [e]
         change NoVsCapA (capA st s' (cslotAddrA sl))
         rw [hc]
-        exact NoVsCapA.null
+        first | exact NoVsCapA.null | exact NoVsCapA.zombie _ _ _
       · exact Or.inl (hcap y (D.sub y hy) e))
     show CapObjOkA _ (capA st s' y)
     by_cases e : y = cslotAddrA sl
@@ -707,7 +712,7 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
         rw [e]
         change NoVsCapA (capA st s' (cslotAddrA sl))
         rw [h0]
-        exact NoVsCapA.null
+        first | exact NoVsCapA.null | exact NoVsCapA.zombie _ _ _
       · exact Or.inl (hcap y (D.sub y hy) e))
     show CapObjOkA _ (capA st s' y)
     by_cases e : y = cslotAddrA sl

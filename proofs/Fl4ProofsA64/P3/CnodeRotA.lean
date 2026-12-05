@@ -62,7 +62,8 @@ theorem cap_move2_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hop : CapObjOkA Z np)
     (hcs : CapRelA ns an) (hws : CapRt.EncWf ns) (hns : ns ≠ .Null) (hals : UA ns (capA st s (cslotAddrA ss)))
     (hos : CapObjOkA Z ns) (hpp : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) np) (hps : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) ns)
-    (hrp : RootMvA np (capA st s (cslotAddrA sp))) (hrs : RootMvA ns (capA st s (cslotAddrA ss))) :
+    (hrp : ∀ r, RootKindA r np → np = capAtA (L.mem s) (cslotAddrA sp))
+    (hrs : ∀ r, RootKindA r ns → ns = capAtA (L.mem s) (cslotAddrA ss)) :
     cdt.move_cap st s np (cslotAddrA sp) (cslotAddrA sd) ⦃ s1 =>
       cdt.move_cap st s1 ns (cslotAddrA ss) (cslotAddrA sp) ⦃ s2 =>
         ∃ σ1 σ2, ((), σ1) ∈ (Fl4SpecA64.capMove (Z := Unit) ap sp sd σ).1 ∧
@@ -86,9 +87,9 @@ theorem cap_move2_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   refine WP.spec_mono (WP.spec_and (WP.spec_and (cap_move_refinesA s σ Z.G E.j.1.st E.j.1.cdt hP hO hT hsub hnul
     hAp hAd hpn hdn hdc hcp hwp hnp halp) (moveCap_osA hO (hsub _ hpS) (hsub _ hdS)
       (fun h => inOS _ (F.pvm _ hpG h)) (fun h => inOS _ (F.nxm _ hpG h))))
-    (cdt.move_cap.lrF hO (LR.self s) (hsub _ hpS) (hsub _ hdS) hpd hdc hwp (fun h => inOS _ (F.pvm _ hpG h))
+    (cdt.move_cap.lr hO (LR.self s) (hsub _ hpS) (hsub _ hdS) hpd hdc hwp (fun h => inOS _ (F.pvm _ hpG h))
       (fun h => inOS _ (F.nxm _ hpG h)))) ?_
-  rintro s1 ⟨⟨⟨σ1, hm1, hst1, hcdt1, hT1, hSS1, hcs1⟩, hw1⟩, -, -, ed1, es1, ek1⟩
+  rintro s1 ⟨⟨⟨σ1, hm1, hst1, hcdt1, hT1, hSS1, hcs1⟩, hw1⟩, -, ed1, es1, ek1⟩
   -- between the moves: the source cap and every null non-relation slot kept
   have hsc1 : capA st s1 (cslotAddrA ss) = capA st s (cslotAddrA ss) := ek1 _ (hsub _ hsS) hsp hsd
   have hsn1 : capAtA (L.mem s1) (cslotAddrA ss) ≠ .Null := by rw [capAtA_eq, hsc1]; exact hsn
@@ -102,24 +103,41 @@ theorem cap_move2_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   refine WP.spec_mono (WP.spec_and (WP.spec_and (cap_move_refinesA s1 σ1 _ hst1 hcdt1 hP hO hT1 hsub hnul1 hAs hAp hsn1 es1 hpc
     hcs hws hns (by rw [hsc1]; exact hals)) (moveCap_osA hO (hsub _ hsS) (hsub _ hpS)
       (fun h => inOS1 _ (F1.pvm _ hsG1 h)) (fun h => inOS1 _ (F1.nxm _ hsG1 h))))
-    (cdt.move_cap.lrF hO (LR.self s1) (hsub _ hsS) (hsub _ hpS) hsp hpc hws
+    (cdt.move_cap.lr hO (LR.self s1) (hsub _ hsS) (hsub _ hpS) hsp hpc hws
       (fun h => inOS1 _ (F1.pvm _ hsG1 h)) (fun h => inOS1 _ (F1.nxm _ hsG1 h)))) ?_
-  rintro s2 ⟨⟨⟨σ2, hm2, hst2, hcdt2, hT2, hSS2, hcs2⟩, hw2⟩, -, -, ed2, es2, ek2⟩
+  rintro s2 ⟨⟨⟨σ2, hm2, hst2, hcdt2, hT2, hSS2, hcs2⟩, hw2⟩, -, ed2, es2, ek2⟩
+  -- the root-kind caps: the rotation `sd ← sp ← ss ← Null` of the slots
+  have hroot : RootClosedA Z.th (L.mem s) (L.mem s2) := by
+    have cd : capAtA (L.mem s2) (cslotAddrA sd) = np := by
+      rw [capAtA_eq, ek2 _ (hsub _ hdS) hsd.symm hpd.symm, ed1]
+    have cp : capAtA (L.mem s2) (cslotAddrA sp) = ns := by rw [capAtA_eq, ed2]
+    have cs : capAtA (L.mem s2) (cslotAddrA ss) = .Null := by rw [capAtA_eq, es2]
+    have co : ∀ y, IsSlotA Z.th y → y ≠ cslotAddrA sd → y ≠ cslotAddrA sp → y ≠ cslotAddrA ss →
+        capAtA (L.mem s2) y = capAtA (L.mem s) y := fun y hy h1 h2 h3 => by
+      rw [capAtA_eq, capAtA_eq, ek2 _ (hsub _ hy) h3 h2, ek1 _ (hsub _ hy) h2 h1]
+    have hdsx : cslotAddrA sd ≠ cslotAddrA ss := hsd.symm
+    have hdpx : cslotAddrA sd ≠ cslotAddrA sp := hpd.symm
+    have hspx : cslotAddrA sp ≠ cslotAddrA ss := hsp.symm
+    refine RootClosedA.of_perm
+      (π := fun y => Equiv.swap (cslotAddrA sd) (cslotAddrA sp) (Equiv.swap (cslotAddrA sp) (cslotAddrA ss) y))
+      (fun y hy => ?_) (fun y z _ _ e => (Equiv.swap _ _).injective ((Equiv.swap _ _).injective e))
+    beta_reduce
+    by_cases eyd : y = cslotAddrA sd
+    · subst eyd
+      rw [Equiv.swap_apply_of_ne_of_ne hdpx hdsx, Equiv.swap_apply_left]
+      exact ⟨hpS, fun r hk => by rw [cd] at hk ⊢; exact hrp r hk⟩
+    by_cases eyp : y = cslotAddrA sp
+    · subst eyp
+      rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hsd hsp]
+      exact ⟨hsS, fun r hk => by rw [cp] at hk ⊢; exact hrs r hk⟩
+    by_cases eys : y = cslotAddrA ss
+    · subst eys
+      rw [Equiv.swap_apply_right, Equiv.swap_apply_right]
+      exact ⟨hdS, fun r hk => by rw [cs] at hk; exact (NoRootKindA.null r hk).elim⟩
+    · rw [Equiv.swap_apply_of_ne_of_ne eyp eys, Equiv.swap_apply_of_ne_of_ne eyd eyp]
+      exact ⟨hy, fun r hk => co y hy eyd eyp eys⟩
   refine ⟨σ1, σ2, hm1, hm2, E.j.of_slotWrites (hw1.trans1 hw2) (fun b hb' hb => footN_offA E b hb hb') hal _
-    (hSS1.trans hSS2) hst2 hcdt2 (fun y hy => ?_)
-    ⟨fun y hy ptr asid va mp h => ?_, RootClosedA.trans
-      (RootClosedA.of_mv (ss := cslotAddrA sp) (sd := cslotAddrA sd) (nc := np)
-        (by rw [capAtA_eq (st := st)]; exact es1) (by rw [capAtA_eq (st := st)]; exact ed1) hpS
-        (fun y hy e1 e2 => by
-          rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek1 y (hsub y hy) e1 e2)
-        (fun r h => by rw [capAtA_eq (st := st)]; exact hrp.1 r h)
-        (fun r h => by rw [capAtA_eq (st := st)]; exact hrp.2 r h))
-      (RootClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sp) (nc := ns)
-        (by rw [capAtA_eq (st := st)]; exact es2) (by rw [capAtA_eq (st := st)]; exact ed2) hsS
-        (fun y hy e1 e2 => by
-          rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek2 y (hsub y hy) e1 e2)
-        (fun r h => by rw [capAtA_eq (st := st), hsc1]; exact hrs.1 r h)
-        (fun r h => by rw [capAtA_eq (st := st), hsc1]; exact hrs.2 r h))⟩, hT2, fun o1 o2 n hI => ?_⟩
+    (hSS1.trans hSS2) hst2 hcdt2 (fun y hy => ?_) ⟨fun y hy ptr asid va mp h => ?_, hroot⟩, hT2, fun o1 o2 n hI => ?_⟩
   swap
   · rcases hcs2 y hy with e | e | e
     · rw [e] at h; cases h
@@ -484,6 +502,36 @@ private theorem capOk_of_capEqA {nd : Fl4SpecA64.Irq → Fl4SpecA64.ObjRef} {sl 
       have hi := hok.1 irq hirq hsl; simp [IrqCapA, absCapA] at hi
   | _ => rw [← h]; exact hok
 
+/-- **A root-kind result of `update_cap_data` is the source cap itself** (the rootOnce `copied_cap` fact for Rotate's swap). -/
+theorem objects.update_cap_data.rootA (pr : Bool) (data : U64) (c : capability.Cap) :
+    objects.update_cap_data pr data c ⦃ m => ∀ r, RootKindA r m → m = c ⦄ := by
+  have nr : ∀ {r : U64} {x : capability.Cap}, (∀ r', ¬ RootKindA r' x) → RootKindA r x → False :=
+    fun h hk => h _ hk
+  cases c
+  case Endpoint p b sd rc g gr =>
+    simp only [objects.update_cap_data]
+    split
+    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · split <;> exact (WP.spec_ok _).2 fun r hk => by
+        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  case Notification p b sd rc =>
+    simp only [objects.update_cap_data]
+    split
+    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · split <;> exact (WP.spec_ok _).2 fun r hk => by
+        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  case CNode p rd gs g =>
+    simp only [objects.update_cap_data]
+    refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+    refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+    split
+    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
+      exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  all_goals (simp only [objects.update_cap_data]; exact (WP.spec_ok _).2 fun _ _ => rfl)
+
 /-- An untyped cap is kept by `update_cap_data true` (Rotate's and Mutate's preserving update). -/
 theorem update_utA {c c' : capability.Cap} {w : Fl4SpecA64.Data} (hu : isUtA c = true)
     (h : absCapA c' = Fl4SpecA64.updateCapData true w (absCapA c)) : absCapA c' = absCapA c := by
@@ -576,6 +624,12 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
       update_relA true a5 (capA st s (cslotAddrA sl)) hsca.1 (CapRt.decodeF_encWf _ _)
     obtain ⟨np, hnp, hnpw, hnpa, hnpe, hnpv, -, hnpsh⟩ :=
       update_relA true a2 (capA st s (cslotAddrA pl)) hpca.1 (CapRt.decodeF_encWf _ _)
+    have hrks : ∀ r, RootKindA r ns → ns = capA st s (cslotAddrA sl) := fun r hk => by
+      have := objects.update_cap_data.rootA true a5 (capA st s (cslotAddrA sl)); rw [hns] at this
+      exact (WP.spec_ok _).1 this r hk
+    have hrkp : ∀ r, RootKindA r np → np = capA st s (cslotAddrA pl) := fun r hk => by
+      have := objects.update_cap_data.rootA true a2 (capA st s (cslotAddrA pl)); rw [hnp] at this
+      exact (WP.spec_ok _).1 this r hk
     set nsA := Fl4SpecA64.updateCapData true a5.bv srcA
     set npA := Fl4SpecA64.updateCapData true a2.bv pivA
     have hnsEq : CapEqA ns nsA := capEqA_update hsrcEq hnsa
@@ -657,7 +711,8 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
       simp only [show decide (cslotAddrA sl = cslotAddrA dsl) = true from decide_eq_true e3, ↓reduceIte]
       obtain ⟨s3, hs3, σ', hm, hJ, hT', hI⟩ := spec_existsA (cap_swap_jA E2 hT2 hsub hnul2 hAs hAp
         (fun h => hne1 h.symm) hsn2 hpn2 (hcan _ hsO) (hcan _ hpO) ⟨hnsw, hnsEq⟩ ⟨hnpw, hnpEq⟩ hnse hnpe hnsn hnpn
-        hals halp hos hop (PtSrcA.of_shape hsS hshs) (PtSrcA.of_shape hpS hshp))
+        hals halp hos hop (PtSrcA.of_shape hsS hshs) (PtSrcA.of_shape hpS hshp)
+        (fun r hk => by rw [capAtA_eq, hsc2]; exact hrks r hk) (fun r hk => by rw [capAtA_eq, hpc2]; exact hrkp r hk))
       rw [hs3]; simp only [bind_ok]
       rw [WP.spec_ok]
       refine ⟨.rotateCall nsA npA sl pl dsl, hinv, _, hset, σ', _, ?_, hJ, hT',
@@ -675,7 +730,7 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
       have hsp : cslotAddrA sl ≠ cslotAddrA pl := fun h => hne1 (cslotAddrA_inj hP hAp hAs h.symm)
       obtain ⟨s4, hs4, L3⟩ := spec_existsA (cap_move2_jA E2 hT2 hsub hnul2 hAs hAp hAd hsp hsn2 hpn2 hdn2
         (hcan _ hpO) (hcan _ hdO) ⟨hnpw, hnpEq⟩ hnpe hnpn halp hop ⟨hnsw, hnsEq⟩ hnse hnsn hals hos (PtSrcA.of_shape hpS hshp) (PtSrcA.of_shape hsS hshs)
-        (by rw [hpc2]; exact objects.update_cap_data.rootMvA3 hnp) (by rw [hsc2]; exact objects.update_cap_data.rootMvA3 hns))
+        (fun r hk => by rw [capAtA_eq, hpc2]; exact hrkp r hk) (fun r hk => by rw [capAtA_eq, hsc2]; exact hrks r hk))
       obtain ⟨s5, hs5, σ1', σ', hm1, hm2, hJ, hT', hI⟩ := spec_existsA L3
       rw [hs4]; simp only [bind_ok]
       rw [hs5]; simp only [bind_ok]

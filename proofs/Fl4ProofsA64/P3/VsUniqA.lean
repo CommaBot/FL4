@@ -128,6 +128,20 @@ theorem NoRootKindA.null : NoRootKindA .Null := by
   intro r h
   rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
 
+theorem NoRootKindA.of_ne {c : capability.Cap} (h : ∀ r mp asid, c ≠ .Pml4 r mp asid)
+    (h2 : ∀ r mp asid va, c ≠ .Ept r 0#u64 mp asid va) (h3 : ∀ r mp asid, c ≠ .HighVSpace r mp asid) : NoRootKindA c := by
+  intro r hk
+  rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩
+  exacts [h _ _ _ e, h2 _ _ _ _ e, h3 _ _ _ e]
+
+theorem NoRootKindA.untyped (p b i e) : NoRootKindA (.Untyped p b i e) :=
+  NoRootKindA.of_ne (fun _ _ _ => by intro h; cases h) (fun _ _ _ _ => by intro h; cases h)
+    (fun _ _ _ => by intro h; cases h)
+
+theorem NoVsCapA.zombie (p zt n : U64) : NoVsCapA (.Zombie p zt n) :=
+  And.intro (fun _ _ _ _ h => by cases h) (NoRootKindA.of_ne (fun _ _ _ h => by cases h)
+    (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h))
+
 theorem NoVsCapA.null : NoVsCapA .Null :=
   And.intro (fun _ _ _ _ h => by cases h) NoRootKindA.null
 
@@ -382,6 +396,21 @@ theorem PtSrcA.nopt {th : TypedHeapA} {S1 T2 : Set U64} {mem : U64 → U64} {c :
     (h : ∀ ptr asid va : U64, ∀ mp : Bool, c ≠ .PageTable ptr mp asid va) : PtSrcA th S1 T2 mem c :=
   fun ptr asid va mp e => (h ptr asid va mp e).elim
 
+/-- **A cap `c` written over `old` is root-kind (unmapped) only if `old` was** (a write that creates no root cap; the
+Assign cap write has `old` unmapped, `c` mapped). -/
+def RootSetA (old c : capability.Cap) : Prop :=
+  (∀ r, RootKindA r c → RootKindA r old) ∧ (∀ r, RootUnmA r c → RootUnmA r old)
+
+theorem RootSetA.of_noRoot {old c : capability.Cap} (h : NoRootKindA c) : RootSetA old c :=
+  ⟨fun r hk => (h r hk).elim, fun r hu => (h r hu.kind).elim⟩
+
+theorem RootSetA.refl (c : capability.Cap) : RootSetA c c := ⟨fun _ h => h, fun _ h => h⟩
+
+/-- Discharges `RootSetA old c` for a `c` with a concrete non-root constructor (the `autoParam` of the cap-write
+lemmas; a root-kind `c` (Assign, a copied root cap) passes the proof explicitly). -/
+macro "root_nr" : tactic => `(tactic| exact RootSetA.of_noRoot (fun r hk => by
+  rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h))
+
 /-- The cap at a slot rewritten to `c`, the others kept. -/
 theorem PtCapClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
     (hc : PtSrcA th S1 T2 mem c) (hcx : capAtA mem' x = c)
@@ -476,6 +505,42 @@ theorem RootClosedA.of_set {th : TypedHeapA} {mem mem' : U64 → U64} {x : U64} 
       by_cases e : y = x
       · subst e; rw [hcx] at h; exact hk r h
       · rwa [hco y hy e] at h)
+
+/-- A step that permutes the slots (`π` a bijection of slots): every root-kind cap after is the cap of its `π`-image
+before (the other caps are arbitrary but not root-kind). -/
+theorem RootClosedA.of_perm {th : TypedHeapA} {mem mem' : U64 → U64} {π : U64 → U64}
+    (hπ : ∀ y, IsSlotA th y → IsSlotA th (π y) ∧ ∀ r, RootKindA r (capAtA mem' y) → capAtA mem' y = capAtA mem (π y))
+    (hinj : ∀ y z, IsSlotA th y → IsSlotA th z → π y = π z → y = z) : RootClosedA th mem mem' := by
+  intro y hy r h
+  obtain ⟨hs, he⟩ := hπ y hy
+  have hy' := he r h.kind
+  refine ⟨π y, hs, hy' ▸ h, fun z hz hk => ?_⟩
+  obtain ⟨hs', he'⟩ := hπ z hz
+  by_cases e : z = y
+  · exact Or.inl e
+  · exact Or.inr ⟨π z, hs', (he' r hk) ▸ hk, fun h' => e (hinj z y hz hy h')⟩
+
+/-- A swap of the slots `a ≠ b` writing `c2` at `a` and `c1` at `b` (root-kind `c1`, `c2` are the caps they came from). -/
+theorem RootClosedA.of_swapC {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} {c1 c2 : capability.Cap}
+    (ha : IsSlotA th a) (hb : IsSlotA th b)
+    (h1 : capAtA mem' a = c2) (h2 : capAtA mem' b = c1)
+    (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y)
+    (hk1 : ∀ r, RootKindA r c1 → c1 = capAtA mem a) (hk2 : ∀ r, RootKindA r c2 → c2 = capAtA mem b) :
+    RootClosedA th mem mem' := by
+  refine RootClosedA.of_perm (π := Equiv.swap a b) (fun y hy => ?_)
+    (fun y z _ _ h => (Equiv.swap a b).injective h)
+  by_cases ya : y = a
+  · subst ya; rw [Equiv.swap_apply_left]; exact ⟨hb, fun r h => by rw [h1] at h ⊢; exact hk2 r h⟩
+  · by_cases yb : y = b
+    · subst yb; rw [Equiv.swap_apply_right]; exact ⟨ha, fun r h => by rw [h2] at h ⊢; exact hk1 r h⟩
+    · rw [Equiv.swap_apply_of_ne_of_ne ya yb]; exact ⟨hy, fun _ _ => ho y hy ya yb⟩
+
+/-- The `PtClosedA` of a single slot write `c` at `x` (the others kept). -/
+theorem PtClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
+    (hc : PtSrcA th S1 T2 mem c) (hcx : capAtA mem' x = c)
+    (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y) (hr : RootSetA (capAtA mem x) c) :
+    PtClosedA th S1 T2 mem mem' :=
+  ⟨PtCapClosedA.of_set hc hcx hco, RootClosedA.of_set hcx hco hr.1 hr.2⟩
 
 /-- Two slots exchange their caps (a move onto a `Null` slot, a swap), the others kept. -/
 theorem RootClosedA.of_exch {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} (ha : IsSlotA th a) (hb : IsSlotA th b)
