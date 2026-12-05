@@ -38,7 +38,16 @@ import Fl4ProofsA64.P3.Stage3TcbResumeRqA
 import Fl4ProofsA64.P3.Stage3TcbFpuA
 import Fl4ProofsA64.P3.Stage3TcbFpuRdA
 import Fl4ProofsA64.P3.Stage3TcbFlagsA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsA
+import Fl4ProofsA64.P3.Stage3TcbReadCallA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsSuspA
+import Fl4ProofsA64.P3.Stage3TcbReadCallSuspA
 import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
+import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
+import Fl4ProofsA64.P3.Stage3TcbRegCopyArmA
+import Fl4ProofsA64.P3.Stage3TcbRegResumeA
+import Fl4ProofsA64.P3.Stage3TcbRegCopyRsA
+import Fl4ProofsA64.P3.Stage3TcbRegCopySelfA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufA
 import Fl4ProofsA64.P3.Stage3LiftTcbBufNzA
 import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
@@ -46,11 +55,6 @@ import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
 import Fl4ProofsA64.P3.Stage3LiftTcbHighA
-import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
-import Fl4ProofsA64.P3.Stage3TcbRegCopyArmA
-import Fl4ProofsA64.P3.Stage3TcbRegResumeA
-import Fl4ProofsA64.P3.Stage3TcbRegCopyRsA
-import Fl4ProofsA64.P3.Stage3TcbRegCopySelfA
 import Fl4ProofsA64.P3.Stage3LiftTcbSpaceA
 import Fl4ProofsA64.P3.Stage3LiftTcbCfgA
 open Aeneas Aeneas.Std Result
@@ -572,6 +576,90 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
             ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1)
 
+  /-- **ReadRegisters, `Call` clear, no source suspension** (tcbregr): the caller's `Restart`, the source read (no state
+  change) and the caller's `Running`. [S] `h1`; decode-site facts `hlen`, `hf`, `hn`, `hlo`, `hhi`, `hself`, `hsuspend`. -/
+  | readRegsSend
+      {slot lbl len buf t flags count : U64} {blk don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBReadRegisters) (hlen : ¬ len < 2#u64)
+      (hf : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 0#u64 = ok flags)
+      (hn : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 1#u64 = ok count)
+      (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 < count) (hself : t ≠ L.curW s)
+      (hsuspend : (flags &&& 1#u64) = 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk false don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4PerformInvocation blk false don
+            (.invokeTCB (.readRegisters (specPtr t) false count.bv ArchDefaultExtraRegisters))).run σ1).1)
+
+  /-- **ReadRegisters, `Call` set, no source suspension** (tcbregr): the caller's `Restart`, the register reply (badge,
+  words in the message registers and the caller's IPC buffer, message info) and the caller's `Running`. **[S] `hu`**
+  (F2): the caller's receive-buffer frames are user frames (a selector at the reached state). -/
+  | readRegsCall
+      {slot lbl len buf t flags count : U64} {blk don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBReadRegisters) (hlen : ¬ len < 2#u64)
+      (hf : tcb.arg st s ⟨len, buf, true, slot, extra⟩ 0#u64 = ok flags)
+      (hn : tcb.arg st s ⟨len, buf, true, slot, extra⟩ 1#u64 = ok count)
+      (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 < count) (hself : t ≠ L.curW s)
+      (hsuspend : (flags &&& 1#u64) = 0#u64)
+      (hu : ∀ x, σ.kheap σ.curThread = some (.tcb x) → ∀ rp, ipcBufOfA true x = some rp → ∀ k, k < 128 →
+        inUserFrame (bufAddr rp k) σ) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk true don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4PerformInvocation blk true don
+            (.invokeTCB (.readRegisters (specPtr t) false count.bv ArchDefaultExtraRegisters))).run σ1).1)
+
+  /-- **ReadRegisters, `Call` clear, source suspended** (tcbregr): `readRegsSend` with the suspension bit set. The source's
+  VCPU run is cancelled and it is suspended (`JSyscallA.suspendMidA`) between the caller's `Restart` and `Running`.
+  [P] `hmb`, `hmax`, `htu` (the Suspend arm's). -/
+  | readRegsSendSusp
+      {slot lbl len buf t flags count : U64} {blk don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBReadRegisters) (hlen : ¬ len < 2#u64)
+      (hf : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 0#u64 = ok flags)
+      (hn : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 1#u64 = ok count)
+      (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 < count) (hself : t ≠ L.curW s)
+      (hsuspend : (flags &&& 1#u64) ≠ 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk false don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4PerformInvocation blk false don
+            (.invokeTCB (.readRegisters (specPtr t) true count.bv ArchDefaultExtraRegisters))).run σ1).1)
+
+  /-- **ReadRegisters, `Call` set, source suspended** (tcbregr): `readRegsCall` with the suspension bit set. The source's
+  VCPU run is cancelled and it is suspended (`JSyscallA.suspendMidA`) between the caller's `Restart` and `Running`.
+  [P] `hmb`, `hmax`, `htu` (the Suspend arm's). **[S] `hu`** as `readRegsCall`. -/
+  | readRegsCallSusp
+      {slot lbl len buf t flags count : U64} {blk don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBReadRegisters) (hlen : ¬ len < 2#u64)
+      (hf : tcb.arg st s ⟨len, buf, true, slot, extra⟩ 0#u64 = ok flags)
+      (hn : tcb.arg st s ⟨len, buf, true, slot, extra⟩ 1#u64 = ok count)
+      (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 < count) (hself : t ≠ L.curW s)
+      (hsuspend : (flags &&& 1#u64) ≠ 0#u64)
+      (hu : ∀ x, σ.kheap σ.curThread = some (.tcb x) → ∀ rp, ipcBufOfA true x = some rp → ∀ k, k < 128 →
+        inUserFrame (bufAddr rp k) σ) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk true don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4PerformInvocation blk true don
+            (.invokeTCB (.readRegisters (specPtr t) true count.bv ArchDefaultExtraRegisters))).run σ1).1)
   /-- WriteRegisters without resume on another thread (Stage 4, line tcbregw). -/
   | writeRegs
       {slot lbl len buf t flags count tl : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -1027,6 +1115,24 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
         A64RelS3.ofJ J2 B.1⟩
     · rw [hrr] at hr; cases hr
 
+  | readRegsSend hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, σ3, s3, hkc, e1, hsp, hspec, hdec, Q, Rl, J2, B⟩ :=
+      J.readRegsSendA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+
+  | readRegsCall hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, σ3, s3, hkc, e1, hsp, hspec, hdec, Ac', Q, Rl, J2, B⟩ :=
+      J.readRegsCallA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+  | readRegsSendSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
+    obtain ⟨xc, σ1, σ3, s3, hkc, e1, hsp, hspec, hdec, Q, Rl, stk', J2, B⟩ :=
+      J.readRegsSendSuspA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
+
+  | readRegsCallSusp hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, σ3, s3, hkc, e1, hsp, hspec, hdec, Ac', Q, Rl, stk', J2, B⟩ :=
+      J.readRegsCallSuspA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2, A64RelS3.ofJ J2 B.1⟩
   | @setSpace slot lbl len buf t fs cs vs cdata vdata blk call don extra Clock rr s3 a3 ccap vcap p r gs g gs' g' κs κfs κcs
       κvs hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hwfc hencc hvc hvk hvdr
       hAκ hκ hAf hκf hAc hκc hAv hκv hdec hrr =>

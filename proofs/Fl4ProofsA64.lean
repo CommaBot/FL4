@@ -1707,6 +1707,7 @@ import Fl4ProofsA64.P3.Stage3TcbRegCopyArmA
 import Fl4ProofsA64.P3.Stage3TcbRegInvA
 import Fl4ProofsA64.P3.Stage3TcbRegMidA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsWA
 import Fl4ProofsA64.P3.Stage3CapVsFrameGA
 import Fl4ProofsA64.P3.Stage3VsTyPostA
 import Fl4ProofsA64.P3.Stage3ArmAssignA
@@ -1771,6 +1772,10 @@ import Fl4ProofsA64.P1.S1aStepPool
 import Fl4ProofsA64.P3.Stage3FinA
 import Fl4ProofsA64.P3.Stage3T3ArmsA
 import Fl4ProofsA64.P3.Stage3T3ArmHiA
+import Fl4ProofsA64.P3.Stage3ArmPtMapHiA
+import Fl4ProofsA64.P3.Stage3T3ArmPtHiA
+import Fl4ProofsA64.P3.Stage3ArmPtMapS2A
+import Fl4ProofsA64.P3.Stage3T3ArmPtS2A
 import Fl4ProofsA64.P3.Stage3T3DecEqA
 import Fl4ProofsA64.P3.Stage3T3ArmCoreA
 import Fl4ProofsA64.P3.Stage3T3ArmsCnA
@@ -2395,3 +2400,11 @@ import Fl4ProofsA64.P3.A64ArchSwH
 import Fl4ProofsA64.P3.Stage3KEntryIrqBodyA
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
 import Fl4ProofsA64.P3.A64WitIrqA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsA
+import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
+import Fl4ProofsA64.P3.TcbInvokeReadCallFineA
+import Fl4ProofsA64.P3.Stage3TcbReadCallSpecA
+import Fl4ProofsA64.P3.Stage3TcbReadCallA
+import Fl4ProofsA64.P3.Stage3SuspOffQA
+import Fl4ProofsA64.P3.Stage3TcbReadRegsSuspA
+import Fl4ProofsA64.P3.Stage3TcbReadCallSuspA
