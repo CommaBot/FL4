@@ -759,7 +759,7 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
           hqne (peAF_injA hqal hpa hj hj' e).1
         rw [mem_wr_ne' hal (peAF_alignedA hpa hj') hne, hmem2 j' hj']
         exact UP.inv j' hj'
-    have main := JStage3A.of_capVsFrameGA (J := J1)
+    have main := JStage3A.of_capVsFrameGA (J := J1) (hptw := Or.inl (PtSetA.map (show capAtA (L.mem s1) (cslotAddrA cte) = .PageTable ptr false asid0 va0 from c1)))
       (hS := fun _ h => h)
       (hT2 := fun _ _ _ _ _ _ _ h => Set.mem_insert_of_mem _ h)
       (hpt := fun q0 _ _ h => by
