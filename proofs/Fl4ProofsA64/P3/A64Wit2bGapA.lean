@@ -223,7 +223,7 @@ theorem schedGapFreeA_recA {AR : A → HwRootA → Prop} {Cs : Set U64} {s : S} 
     (oneDomain : numDomains = 1) (minAgree : fl4MinBudget = MIN_BUDGET) (ticks : ∀ a', ScCfgTimeAgreeA ar a')
     (hmax : maxTicksToUs = core.num.U64.MAX.bv) (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     (sni : ∀ a', SniHypA ar tm a' 0) (hb : body = ok (s, a))
-    (R : A64RelS3 st AR ar hPl.ipa fl4A64Platform.numNodes Cs s a σ m) :
+    (R : A64RelS3fx st AR ar hPl.ipa fl4A64Platform.numNodes Cs s a σ m) :
     SchedGapFreeA st m s a σ ar tm (gapViewA st ar body) := by
   obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hZ, J, B⟩ := R
   refine ⟨oneDomain, minAgree, ticks, ?_⟩
@@ -274,10 +274,10 @@ theorem wit2b_hGapA (O : OpaqueWA) {AR' : WA → HwRootA → Prop} (arch : ArchS
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) {m : McState} (s : S) (a : WA) (σ : State Unit)
     (e : KEventA) :
     ∀ s' a' τ, kBodyA st AR1 s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR' AR1 ar1_plat.ipa fl4A64Platform.numNodes Cs s' a' τ m →
-      SchedGapFreeA st m s' a' τ AR1 witTm (gapViewA st AR1 (kBodyA st AR1 s a e)) :=
-  fun _ _ _ eb _ R => schedGapFreeA_recA ar1_total ar1_plat arch hCs O.nodes O.nd O.hag (ar1_cfgTime O) O.max
-    ar1_ticksToUs ar1_sni eb R
+      ∀ m', A64RelS3at st AR' AR1 ar1_plat.ipa fl4A64Platform.numNodes Cs s' a' τ m m' →
+      SchedGapFreeA st m' s' a' τ AR1 witTm (gapViewA st AR1 (kBodyA st AR1 s a e)) :=
+  fun _ _ _ eb _ _ R => schedGapFreeA_recA ar1_total ar1_plat arch hCs O.nodes O.nd O.hag (ar1_cfgTime O) O.max
+    ar1_ticksToUs ar1_sni eb R.2
 
 end
 
