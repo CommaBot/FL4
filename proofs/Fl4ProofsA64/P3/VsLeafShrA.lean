@@ -193,7 +193,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
       · exact K.s1 _ h _ (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
   exact
     { t2 := fun y hy ptr asid va hcap hT w hw h3 hd => by
-        obtain ⟨y0, hy0, hc0⟩ := (hc y hy ptr asid va true hcap).resolve_right
+        obtain ⟨y0, hy0, hc0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
           (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
         obtain ⟨hw0, em⟩ := e2 w hw
         obtain ⟨r, hr, hws⟩ := U.t2 y0 hy0 ptr asid va hc0 hT w hw0 (em.1.symm.trans h3) (em.2.symm.trans hd)
@@ -204,7 +204,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
           exact K.s2r _ hr.1 _ (by omega)
         · exact K.s2t _ h _ (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
       s1 := fun y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd => by
-        obtain ⟨y0, hy0, hc0⟩ := (hc y hy ptr asid va true hcap).resolve_right
+        obtain ⟨y0, hy0, hc0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
           (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
         have em := K.s1 t htab i hi
         obtain ⟨raw, hact, hw⟩ := U.s1 y0 hy0 ptr asid va hc0 hS tag sh t i (p1 _ _ _ hpath) htab h12 hi
@@ -214,7 +214,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
         · exact Or.inl ⟨h0, hr, s1w _ _ _ _ (Or.inl hr) hws⟩
         · exact Or.inr ⟨h2, hy2, s1w _ _ _ _ (Or.inr ⟨untagA raw, hy2, rfl⟩) hws⟩
       out := fun y hy ptr asid va hcap => by
-        rcases hc y hy ptr asid va false hcap with ⟨y0, hy0, hc0⟩ | h
+        rcases hc.pt y hy ptr asid va false hcap with ⟨y0, hy0, hc0⟩ | h
         · exact U.out y0 hy0 ptr asid va hc0
         · exact h.elim (fun h => h.2) (fun h => h.2)
       inj2 := fun a b ha hb va vb e hT => by
@@ -228,6 +228,8 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
         have m2 := K.s1 t' b2 i' i2
         exact U.inj1 tag tag' sh sh' t t' i i' (p1 _ _ _ q1) b1 s1 i1 (m1.1.symm.trans v1) (p1 _ _ _ q2) b2 s2 i2
           (m2.1.symm.trans v2) (m1.2.symm.trans (e.trans m2.2)) (m1.2 ▸ hT)
-      rootInj1 := fun a1 a2 raw h1 h2 => U.rootInj1 a1 a2 raw (act _ _ h1) (act _ _ h2) }
+      rootInj1 := fun a1 a2 raw h1 h2 => U.rootInj1 a1 a2 raw (act _ _ h1) (act _ _ h2)
+      rootOnce := U.rootOnce.step hc.root (fun r hI =>
+        hI.imp (fun ⟨a, raw, h, e⟩ => ⟨a, raw, act _ _ h, e⟩) (fun ⟨a, h⟩ => ⟨a, root _ _ h⟩)) }
 
 end Fl4ProofsA64.P3

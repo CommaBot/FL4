@@ -230,7 +230,7 @@ theorem empty_slot_jA {AR : A → HwRootA → Prop} {ar : machine.Arch A} {Z : X
     · exact CapObjOkA.null Z
     · exact E.j.capObj hy
   · rcases hcs y hy with e | e
-    · exact Or.inr fun ptr asid va mp h => by rw [e] at h; cases h
+    · exact Or.inr (by rw [e]; exact NoVsCapA.null)
     · exact Or.inl e
 
 end

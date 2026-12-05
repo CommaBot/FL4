@@ -312,11 +312,11 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
     refine (delFoot_loopA F G Q R hw).slotWrites hcore J.j w HS D'.rel D'.cdt (fun y hy => ?_)
       (PtClosedA.of_cap fun y hy => by
       by_cases e : y = cslotAddrA sl
-      · refine Or.inr fun _ _ _ _ h => ?_
-        rw [e] at h
-        change capA st s' (cslotAddrA sl) = _ at h
-        rw [hc] at h
-        cases h
+      · refine Or.inr ?_
+        rw [e]
+        change NoVsCapA (capA st s' (cslotAddrA sl))
+        rw [hc]
+        exact NoVsCapA.null
       · exact Or.inl (hcap y (D.sub y hy) e))
     show CapObjOkA _ (capA st s' y)
     by_cases e : y = cslotAddrA sl
@@ -703,11 +703,11 @@ theorem emptyHyp_delPA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
     refine (delFoot_loopA F G Q R hw).slotWrites hcore J.j w HS D'.rel D'.cdt (fun y hy => ?_)
       (PtClosedA.of_cap fun y hy => by
       by_cases e : y = cslotAddrA sl
-      · refine Or.inr fun _ _ _ _ h => ?_
-        rw [e] at h
-        change capA st s' (cslotAddrA sl) = _ at h
-        rw [h0] at h
-        cases h
+      · refine Or.inr ?_
+        rw [e]
+        change NoVsCapA (capA st s' (cslotAddrA sl))
+        rw [h0]
+        exact NoVsCapA.null
       · exact Or.inl (hcap y (D.sub y hy) e))
     show CapObjOkA _ (capA st s' y)
     by_cases e : y = cslotAddrA sl

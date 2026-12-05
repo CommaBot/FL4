@@ -82,6 +82,79 @@ def S2RootOfAsidA (Pp X : Set U64) (σ : Fl4SpecA64.State Unit) (asid : U64) (r 
     σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
     f (Fl4SpecA64.asidLowBitsOf (BitVec.ofNat 16 asid.val)) = some (.asidPoolVSpace (specPtr r))
 
+/-- **A root-kind cap of `r`** (A′, `rootOnce`): a Stage-1 `Pml4`, a level-zero `Ept` or a `HighVSpace` cap. -/
+def RootKindA (r : U64) (c : capability.Cap) : Prop :=
+  (∃ mp asid, c = .Pml4 r mp asid) ∨ (∃ mp asid va, c = .Ept r 0#u64 mp asid va) ∨
+    (∃ mp asid, c = .HighVSpace r mp asid)
+
+/-- An UNMAPPED root-kind cap of `r` (not yet assigned to an ASID). -/
+def RootUnmA (r : U64) (c : capability.Cap) : Prop :=
+  (∃ asid, c = .Pml4 r false asid) ∨ (∃ asid va, c = .Ept r 0#u64 false asid va) ∨
+    (∃ asid, c = .HighVSpace r false asid)
+
+theorem RootUnmA.kind {r : U64} {c : capability.Cap} (h : RootUnmA r c) : RootKindA r c := by
+  rcases h with ⟨a, rfl⟩ | ⟨a, v, rfl⟩ | ⟨a, rfl⟩
+  · exact Or.inl ⟨_, _, rfl⟩
+  · exact Or.inr (Or.inl ⟨_, _, _, rfl⟩)
+  · exact Or.inr (Or.inr ⟨_, _, rfl⟩)
+
+/-- A cap that is no root-kind cap. -/
+def NoRootKindA (c : capability.Cap) : Prop := ∀ r, ¬ RootKindA r c
+
+/-- A cap that is neither a page-table cap nor a root-kind cap. -/
+def NoVsCapA (c : capability.Cap) : Prop :=
+  (∀ ptr asid va : U64, ∀ mp : Bool, c ≠ .PageTable ptr mp asid va) ∧ NoRootKindA c
+
+theorem NoRootKindA.null : NoRootKindA .Null := by
+  intro r h
+  rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+
+theorem NoVsCapA.null : NoVsCapA .Null :=
+  And.intro (fun _ _ _ _ h => by cases h) NoRootKindA.null
+
+/-- **`r` is installed at an ASID** (a pool entry naming it, or a spec pool entry naming it). -/
+def RootInstA (Pp X : Set U64) (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit) (r : U64) : Prop :=
+  (∃ asid raw, ActiveAsidRootA mem ksb Pp asid raw ∧ untagA raw = r) ∨ ∃ asid, S2RootOfAsidA Pp X σ asid r
+
+theorem RootInstA.mem {Pp Tb X Y : Set U64} {Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64} {σ : Fl4SpecA64.State Unit}
+    {r : U64} (V : VsRelA Pp Tb Lv X Y mem ksb σ) (h : RootInstA Pp X mem ksb σ r) : r ∈ Tb ∨ r ∈ X ∨ r ∈ Y := by
+  rcases h with ⟨a, raw, ha, e⟩ | ⟨a, h⟩
+  · obtain ⟨pool, hp, hpl, lo, hlo, hw, hne⟩ := ha.activePool
+    have hk := V.kind pool hp hpl lo hlo
+    rw [hw] at hk
+    subst e
+    rcases hk with h0 | ⟨-, h, -⟩ | ⟨-, h⟩ | ⟨-, h⟩
+    · exact absurd h0 hne
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+  · exact Or.inr (Or.inl h.1)
+
+/-- **`rootOnce`** (A′): an UNMAPPED root-kind cap of `r` is the only root-kind cap of `r`, and `r` is installed at no
+ASID (so ASIDPoolAssign keeps `rootInj1/2`). -/
+def RootOnceA (th : TypedHeapA) (Pp X : Set U64) (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit) : Prop :=
+  ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem y) →
+    ¬ RootInstA Pp X mem ksb σ r ∧ ∀ z, IsSlotA th z → RootKindA r (capAtA mem z) → z = y
+
+/-- **The root-kind step obligation**: an unmapped root-kind cap after the step was one before (at `y0`), and every
+other root-kind cap of `r` after is `y` or has a root-kind source other than `y0` before (impossible by `rootOnce`). -/
+def RootClosedA (th : TypedHeapA) (mem mem' : U64 → U64) : Prop :=
+  ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem' y) →
+    ∃ y0, IsSlotA th y0 ∧ RootUnmA r (capAtA mem y0) ∧
+      ∀ z, IsSlotA th z → RootKindA r (capAtA mem' z) →
+        z = y ∨ ∃ s, IsSlotA th s ∧ RootKindA r (capAtA mem s) ∧ s ≠ y0
+
+theorem RootOnceA.step {th : TypedHeapA} {Pp Pp' X X' : Set U64} {mem mem' : U64 → U64} {ksb ksb' : U64}
+    {σ σ' : Fl4SpecA64.State Unit} (U : RootOnceA th Pp X mem ksb σ) (hc : RootClosedA th mem mem')
+    (hI : ∀ r, RootInstA Pp' X' mem' ksb' σ' r → RootInstA Pp X mem ksb σ r) : RootOnceA th Pp' X' mem' ksb' σ' := by
+  intro y hy r h
+  obtain ⟨y0, hy0, h0, hz⟩ := hc y hy r h
+  obtain ⟨hn, hu⟩ := U y0 hy0 r h0
+  refine ⟨fun hi => hn (hI r hi), fun z hz' hk => ?_⟩
+  rcases hz z hz' hk with e | ⟨s, hs, hks, hne⟩
+  · exact e
+  · exact absurd (hu s hs hks) hne
+
 section rel
 variable {th : TypedHeapA} {Pp S1 X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {ksb : U64}
   {σ : Fl4SpecA64.State Unit}
@@ -124,6 +197,9 @@ structure VsUniqA (th : TypedHeapA) (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat)
     dTabA (mem (peAF t i)) ∈ S1 → peAF t i = peAF t' i'
   /-- A Stage-1 / window root word is installed at one ASID. -/
   rootInj1 : ∀ a1 a2 raw : U64, ActiveAsidRootA mem ksb Pp a1 raw → ActiveAsidRootA mem ksb Pp a2 raw → a1 = a2
+  /-- **A root cap is installed once** (A′): an unmapped root cap is the only root-kind cap of its root, which is
+  installed at no ASID (so `ARMASIDPoolAssign` keeps `rootInj1/2`). -/
+  rootOnce : RootOnceA th Pp X mem ksb σ
 
 /-- The forest fields of `VsUniqA` (the cap-free part). -/
 structure VsForestA (Pp S1 X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (ksb : U64)
@@ -169,7 +245,8 @@ theorem VsForestA.empty {S1 Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U
 
 /-- No slot holds a page-table cap (the boot witnesses), given the forest part. -/
 theorem VsUniqA.ofNoPt (h : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ mp : Bool,
-    capAtA mem y ≠ .PageTable ptr mp asid va) (F : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ) :
+    capAtA mem y ≠ .PageTable ptr mp asid va)
+    (hr : ∀ y, IsSlotA th y → ∀ r, ¬ RootUnmA r (capAtA mem y)) (F : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ) :
     VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ where
   t2 y hy ptr asid va hc := (h y hy ptr asid va true hc).elim
   s1 y hy ptr asid va hc := (h y hy ptr asid va true hc).elim
@@ -178,6 +255,7 @@ theorem VsUniqA.ofNoPt (h : ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ m
   rootInj2 := F.rootInj2
   inj1 := F.inj1
   rootInj1 := F.rootInj1
+  rootOnce y hy r h := (hr y hy r h).elim
 
 theorem VsUniqA.forest (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ :=
   ⟨U.inj2, U.rootInj2, U.inj1, U.rootInj1⟩
@@ -225,21 +303,47 @@ def PtFreshA (S1 T2 : Set U64) (mp : Bool) (ptr : U64) : Prop :=
 /-- **The page-table caps after a slot step were page-table caps before, or name untracked tables** (same content at
 some slot, or `ptr ∉ S1 ∪ T2`: a freshly mapped table, an unmapped cap): every step that only copies, moves or deletes
 caps satisfies it; so does a page-table map's cap write before the ghosts grow. -/
-def PtClosedA (th : TypedHeapA) (S1 T2 : Set U64) (mem mem' : U64 → U64) : Prop :=
+def PtCapClosedA (th : TypedHeapA) (S1 T2 : Set U64) (mem mem' : U64 → U64) : Prop :=
   ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y = .PageTable ptr mp asid va →
     (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ PtFreshA S1 T2 mp ptr
 
-theorem PtClosedA.refl (th : TypedHeapA) (S1 T2 : Set U64) (mem : U64 → U64) : PtClosedA th S1 T2 mem mem :=
-  fun y hy _ _ _ _ h => Or.inl ⟨y, hy, h⟩
+/-- **The VSpace caps after a step**: page-table caps closed (`PtCapClosedA`) and root-kind caps closed
+(`RootClosedA`, A′). -/
+structure PtClosedA (th : TypedHeapA) (S1 T2 : Set U64) (mem mem' : U64 → U64) : Prop where
+  pt : PtCapClosedA th S1 T2 mem mem'
+  root : RootClosedA th mem mem'
 
-/-- Caps unchanged or no page-table cap. -/
+theorem RootClosedA.refl (th : TypedHeapA) (mem : U64 → U64) : RootClosedA th mem mem :=
+  fun y hy r h => ⟨y, hy, h, fun z hz hk => by
+    by_cases e : z = y
+    · exact Or.inl e
+    · exact Or.inr ⟨z, hz, hk, e⟩⟩
+
+/-- Every slot's cap unchanged, or no root-kind cap. -/
+theorem RootClosedA.of_cap {th : TypedHeapA} {mem mem' : U64 → U64}
+    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ NoRootKindA (capAtA mem' y)) : RootClosedA th mem mem' :=
+  fun y hy r h => by
+    rcases hc y hy with e | e
+    · refine ⟨y, hy, e ▸ h, fun z hz hk => ?_⟩
+      by_cases ez : z = y
+      · exact Or.inl ez
+      · rcases hc z hz with e' | e'
+        · exact Or.inr ⟨z, hz, e' ▸ hk, ez⟩
+        · exact (e' r hk).elim
+    · exact (e r h.kind).elim
+
+theorem PtClosedA.refl (th : TypedHeapA) (S1 T2 : Set U64) (mem : U64 → U64) : PtClosedA th S1 T2 mem mem :=
+  ⟨fun y hy _ _ _ _ h => Or.inl ⟨y, hy, h⟩, RootClosedA.refl th mem⟩
+
+/-- Caps unchanged or no page-table cap and no root-kind cap. -/
 theorem PtClosedA.of_cap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64}
-    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨
-      ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y ≠ .PageTable ptr mp asid va) : PtClosedA th S1 T2 mem mem' :=
-  fun y hy ptr asid va mp h => by
+    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ NoVsCapA (capAtA mem' y)) :
+    PtClosedA th S1 T2 mem mem' where
+  pt y hy ptr asid va mp h := by
     rcases hc y hy with e | e
     · exact Or.inl ⟨y, hy, e ▸ h⟩
-    · exact (e ptr asid va mp h).elim
+    · exact (e.1 ptr asid va mp h).elim
+  root := RootClosedA.of_cap fun y hy => (hc y hy).imp id (fun e => e.2)
 
 /-- **A cap about to be written is a page-table cap only if it already sits in a slot, or names an untracked table**
 (a copy / move of a cap of the record; a derived cap of a kind derivation does not change; a table about to be
@@ -260,9 +364,9 @@ theorem PtSrcA.nopt {th : TypedHeapA} {S1 T2 : Set U64} {mem : U64 → U64} {c :
   fun ptr asid va mp e => (h ptr asid va mp e).elim
 
 /-- The cap at a slot rewritten to `c`, the others kept. -/
-theorem PtClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
+theorem PtCapClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
     (hc : PtSrcA th S1 T2 mem c) (hcx : capAtA mem' x = c)
-    (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y) : PtClosedA th S1 T2 mem mem' :=
+    (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y) : PtCapClosedA th S1 T2 mem mem' :=
   fun y hy ptr asid va mp h => by
     by_cases hne : y = x
     · subst hne
@@ -273,10 +377,10 @@ theorem PtClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 →
     · exact Or.inl ⟨y, hy, by rw [← hco y hy hne]; exact h⟩
 
 /-- A slot after the step holds `Null`, its old cap, or `nc` (move, insert, swap): closed when `nc` is a source. -/
-theorem PtClosedA.of_three {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {nc : capability.Cap}
+theorem PtCapClosedA.of_three {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {nc : capability.Cap}
     (hn : PtSrcA th S1 T2 mem nc)
     (hcs : ∀ y, IsSlotA th y → capAtA mem' y = .Null ∨ capAtA mem' y = capAtA mem y ∨ capAtA mem' y = nc) :
-    PtClosedA th S1 T2 mem mem' := fun y hy ptr asid va mp h => by
+    PtCapClosedA th S1 T2 mem mem' := fun y hy ptr asid va mp h => by
   rcases hcs y hy with e | e | e
   · rw [e] at h; cases h
   · exact Or.inl ⟨y, hy, by rw [← e]; exact h⟩
@@ -286,11 +390,11 @@ theorem PtClosedA.of_three {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 �
     · exact Or.inr hu
 
 /-- Insert: a slot after the step holds its old cap, `nc`, or an Untyped cap. -/
-theorem PtClosedA.of_ins {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {nc : capability.Cap}
+theorem PtCapClosedA.of_ins {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {nc : capability.Cap}
     (hn : PtSrcA th S1 T2 mem nc)
     (hcs : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ capAtA mem' y = nc ∨
       ∃ p b i e, capAtA mem' y = .Untyped p b i e) :
-    PtClosedA th S1 T2 mem mem' := fun y hy ptr asid va mp h => by
+    PtCapClosedA th S1 T2 mem mem' := fun y hy ptr asid va mp h => by
   rcases hcs y hy with e | e | ⟨p, b, i, e', e⟩
   · exact Or.inl ⟨y, hy, by rw [← e]; exact h⟩
   · rw [e] at h
@@ -300,10 +404,10 @@ theorem PtClosedA.of_ins {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 →
   · rw [e] at h; cases h
 
 /-- Swap: a slot after the step holds its old cap, `c1` or `c2`. -/
-theorem PtClosedA.of_swap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {c1 c2 : capability.Cap}
+theorem PtCapClosedA.of_swap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {c1 c2 : capability.Cap}
     (h1 : PtSrcA th S1 T2 mem c1) (h2 : PtSrcA th S1 T2 mem c2)
     (hcs : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ capAtA mem' y = c1 ∨ capAtA mem' y = c2) :
-    PtClosedA th S1 T2 mem mem' := fun y hy ptr asid va mp h => by
+    PtCapClosedA th S1 T2 mem mem' := fun y hy ptr asid va mp h => by
   rcases hcs y hy with e | e | e
   · exact Or.inl ⟨y, hy, by rw [← e]; exact h⟩
   · rw [e] at h
@@ -314,6 +418,107 @@ theorem PtClosedA.of_swap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 �
     rcases h2 ptr asid va mp h with ⟨y0, hy0, hc⟩ | hu
     · exact Or.inl ⟨y0, hy0, hc.trans h⟩
     · exact Or.inr hu
+
+/-- **Root-kind caps only where they were** (a step that rewrites no root-kind cap into existence). -/
+theorem RootClosedA.pos {th : TypedHeapA} {mem mem' : U64 → U64}
+    (hU : ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem' y) → RootUnmA r (capAtA mem y))
+    (hK : ∀ y, IsSlotA th y → ∀ r, RootKindA r (capAtA mem' y) → RootKindA r (capAtA mem y)) :
+    RootClosedA th mem mem' :=
+  fun y hy r h => ⟨y, hy, hU y hy r h, fun z hz hk => by
+    by_cases e : z = y
+    · exact Or.inl e
+    · exact Or.inr ⟨z, hz, hK z hz r hk, e⟩⟩
+
+/-- A cap written at `x` (the others kept) is root-kind of `r` only when the cap it replaces is, and unmapped only
+when that is. -/
+theorem RootClosedA.of_set {th : TypedHeapA} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}
+    (hcx : capAtA mem' x = c) (hco : ∀ y, IsSlotA th y → y ≠ x → capAtA mem' y = capAtA mem y)
+    (hk : ∀ r, RootKindA r c → RootKindA r (capAtA mem x))
+    (hu : ∀ r, RootUnmA r c → RootUnmA r (capAtA mem x)) : RootClosedA th mem mem' :=
+  RootClosedA.pos
+    (fun y hy r h => by
+      by_cases e : y = x
+      · subst e; rw [hcx] at h; exact hu r h
+      · rwa [hco y hy e] at h)
+    (fun y hy r h => by
+      by_cases e : y = x
+      · subst e; rw [hcx] at h; exact hk r h
+      · rwa [hco y hy e] at h)
+
+/-- Two slots exchange their caps (a move onto a `Null` slot, a swap), the others kept. -/
+theorem RootClosedA.of_exch {th : TypedHeapA} {mem mem' : U64 → U64} {a b : U64} (ha : IsSlotA th a) (hb : IsSlotA th b)
+    (h1 : capAtA mem' a = capAtA mem b) (h2 : capAtA mem' b = capAtA mem a)
+    (ho : ∀ y, IsSlotA th y → y ≠ a → y ≠ b → capAtA mem' y = capAtA mem y) : RootClosedA th mem mem' := by
+  have hπ : ∀ y, IsSlotA th y → IsSlotA th (Equiv.swap a b y) ∧ capAtA mem' y = capAtA mem (Equiv.swap a b y) := by
+    intro y hy
+    by_cases ya : y = a
+    · subst ya; rw [Equiv.swap_apply_left]; exact ⟨hb, h1⟩
+    · by_cases yb : y = b
+      · subst yb; rw [Equiv.swap_apply_right]; exact ⟨ha, h2⟩
+      · rw [Equiv.swap_apply_of_ne_of_ne ya yb]; exact ⟨hy, ho y hy ya yb⟩
+  intro y hy r h
+  obtain ⟨hs, he⟩ := hπ y hy
+  refine ⟨_, hs, he ▸ h, fun z hz hk => ?_⟩
+  obtain ⟨hs', he'⟩ := hπ z hz
+  by_cases e : z = y
+  · exact Or.inl e
+  · exact Or.inr ⟨_, hs', he' ▸ hk, fun h' => e ((Equiv.swap a b).injective h')⟩
+
+/-- A move: `ss` becomes `Null`, `sd` holds `nc`, the others kept; a root-kind `nc` has a root-kind source at `ss`
+of the same unmappedness. -/
+theorem RootClosedA.of_mv {th : TypedHeapA} {mem mem' : U64 → U64} {ss sd : U64} {nc : capability.Cap}
+    (h1 : capAtA mem' ss = .Null) (h2 : capAtA mem' sd = nc) (hss : IsSlotA th ss)
+    (ho : ∀ y, IsSlotA th y → y ≠ ss → y ≠ sd → capAtA mem' y = capAtA mem y)
+    (hk : ∀ r, RootKindA r nc → RootKindA r (capAtA mem ss))
+    (hu : ∀ r, RootUnmA r nc → RootUnmA r (capAtA mem ss)) : RootClosedA th mem mem' := by
+  intro y hy r h
+  by_cases eys : y = ss
+  · subst eys; rw [h1] at h; exact (NoRootKindA.null r h.kind).elim
+  by_cases eyd : y = sd
+  · subst eyd
+    rw [h2] at h
+    refine ⟨ss, hss, hu r h, fun z hz hz' => ?_⟩
+    by_cases ezs : z = ss
+    · subst ezs; rw [h1] at hz'; exact (NoRootKindA.null r hz').elim
+    by_cases ezd : z = y
+    · exact Or.inl ezd
+    · exact Or.inr ⟨z, hz, (ho z hz ezs ezd ▸ hz'), ezs⟩
+  · have hy0 : capAtA mem' y = capAtA mem y := ho y hy eys eyd
+    refine ⟨y, hy, hy0 ▸ h, fun z hz hz' => ?_⟩
+    by_cases ezy : z = y
+    · exact Or.inl ezy
+    by_cases ezs : z = ss
+    · subst ezs; rw [h1] at hz'; exact (NoRootKindA.null r hz').elim
+    by_cases ezd : z = sd
+    · subst ezd; rw [h2] at hz'
+      exact Or.inr ⟨ss, hss, hk r hz', fun e => eys e.symm⟩
+    · exact Or.inr ⟨z, hz, (ho z hz ezs ezd ▸ hz'), ezy⟩
+
+/-- A cap `nc` is inserted (copy / mint): the others are kept (or become Untyped). `nc` is never unmapped, and a
+root-kind `nc` has a mapped root-kind source (`derive_cap` refuses unmapped root caps). -/
+theorem RootClosedA.of_copy {th : TypedHeapA} {mem mem' : U64 → U64} {nc : capability.Cap}
+    (hcs : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨ capAtA mem' y = nc ∨
+      ∃ p b i e, capAtA mem' y = .Untyped p b i e)
+    (hn : ∀ r, ¬ RootUnmA r nc)
+    (hs : ∀ r, RootKindA r nc → ∃ s0, IsSlotA th s0 ∧ RootKindA r (capAtA mem s0) ∧ ¬ RootUnmA r (capAtA mem s0)) :
+    RootClosedA th mem mem' := by
+  have noU : ∀ (r : U64) (p b i e : _), ¬ RootKindA r (.Untyped p b i e) := fun r p b i e h => by
+    rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  intro y hy r h
+  have hy0 : capAtA mem' y = capAtA mem y := by
+    rcases hcs y hy with e | e | ⟨p, b, i, e', e⟩
+    · exact e
+    · exact absurd (e ▸ h) (hn r)
+    · exact absurd (e ▸ h.kind) (noU r p b i e')
+  refine ⟨y, hy, hy0 ▸ h, fun z hz hk => ?_⟩
+  by_cases ez : z = y
+  · exact Or.inl ez
+  · rcases hcs z hz with e | e | ⟨p, b, i, e', e⟩
+    · exact Or.inr ⟨z, hz, e ▸ hk, ez⟩
+    · obtain ⟨s0, hs0, hk0, hnu⟩ := hs r (e ▸ hk)
+      refine Or.inr ⟨s0, hs0, hk0, fun e0 => hnu ?_⟩
+      rw [e0, ← hy0]; exact h
+    · exact absurd (e ▸ hk) (noU r p b i e')
 
 /-- The pools and the ASID table kept. -/
 def PoolKeepA (Pp : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
@@ -337,7 +542,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
     (hP : PoolKeepA Pp σ σ') (hc : PtClosedA th S1 T2 mem mem') :
     VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
+    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
     have hw0 := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 hw
     have hf : mem' w = mem w := hm w (Or.inl (hw0.foot hxal))
     rw [hf] at h3 hd
@@ -350,7 +555,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
         (Nat.lt_of_lt_of_le (walkIdx_lt va sh' _ (Nat.succ_pos _) (Nat.le_trans s2Top1k (by norm_num))) s2Top1k)
     · exact .s2pt t' _ ht' (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
+    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
     have hv : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b := fun b hb => hm b (Or.inr hb)
     have path0 := hpath.of_mem hv
     have hf : mem' (peAF t i) = mem (peAF t i) := by
@@ -380,7 +585,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
       · exact hS1f _ _ (Or.inr ⟨untagA raw, hy2, rfl⟩)
       · exact hS1f _ _ h
   out y hy ptr asid va hcap := by
-    rcases hc y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
+    rcases hc.pt y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
     · exact U.out yc hyc ptr asid va hcap0
     · exact hu.elim (fun h => h.2) (fun h => h.2)
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
@@ -407,6 +612,10 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
   rootInj1 a1 a2 raw h1 h2 :=
     U.rootInj1 a1 a2 raw (ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) (fun b hb => hm b (Or.inr hb)) h1)
       (ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) (fun b hb => hm b (Or.inr hb)) h2)
+  rootOnce := U.rootOnce.step hc.root (fun r hI => by
+    rcases hI with ⟨a, raw, h1, e⟩ | ⟨a, h1⟩
+    · exact Or.inl ⟨a, raw, ActiveAsidRootA.of_mem (Tb := S1) (Y := Y) (fun b hb => hm b (Or.inr hb)) h1, e⟩
+    · exact Or.inr ⟨a, S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h1⟩)
 
 end frame
 

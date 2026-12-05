@@ -67,9 +67,8 @@ theorem emptyHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X Xx : DelWA S A}
   · refine PtClosedA.of_cap fun y hy => ?_
     by_cases e : y = cslotAddrA sl
     · right
-      intro ptr asid va mp h
-      rw [capAtA_eq, e, h0] at h
-      cases h
+      rw [capAtA_eq, e, h0]
+      exact NoVsCapA.null
     · left
       rw [capAtA_eq, capAtA_eq]
       exact hcap y (D.sub y hy) e
@@ -90,9 +89,8 @@ theorem zombieHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A}
   · refine PtClosedA.of_cap fun y hy => ?_
     by_cases e : y = cslotAddrA sl
     · right
-      intro ptr asid va mp h
-      rw [capAtA_eq, e, hc] at h
-      cases h
+      rw [capAtA_eq, e, hc]
+      exact NoVsCapA.null
     · left
       rw [capAtA_eq, capAtA_eq]
       exact hcap y (D.sub y hy) e
