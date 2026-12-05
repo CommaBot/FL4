@@ -18,7 +18,7 @@ import Fl4ProofsA64.P3.Stage3UtArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4Spec Fl4SpecA64 Classical
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64 Classical
 
 noncomputable section
 
