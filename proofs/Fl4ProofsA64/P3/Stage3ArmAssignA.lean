@@ -412,7 +412,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     | stage1 => exact .pml4 ..
     | stage2 => exact .ept ..
     | high => exact .hv ..
-  have main := JStage3A.of_capVsFrameGA (hS := fun _ h => h) (hT2 := fun _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
+  have main := JStage3A.of_capVsFrameGA (hS := fun _ h => h) (hT2 := fun _ _ _ _ _ _ _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
     (Tb' := Z.S1 ∪ T) (Lv' := Lv')
     (Q := fun s' a' σ' hw => s' = L.wr s2 (peAF p i) (root ||| assignTagWordA k) ∧ a' = a ∧
       (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
