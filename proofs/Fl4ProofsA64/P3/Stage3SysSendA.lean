@@ -73,7 +73,7 @@ structure SendScopeA {S : Type} (st : machine.Store S) [L : LawfulStore st] {A :
       ⦃ r => r.1 = .Ok () ∧ ∃ τ,
         (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
           (Fl4SpecA64.toBl (L.mem s (regWA (L.curW s) layout.reg.CAP)).bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄
-  HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending
+  HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending s a call
 
 /-- The preemption paths of FL4 and of the spec's entry agree under the platform agreements. -/
 theorem preemptionPath_agreeA (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET)
@@ -99,7 +99,11 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
+    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ (τPC : State Unit),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+      syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a = ok (true, sb, ab) →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       SendScopeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
@@ -109,10 +113,10 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
         (kOpA (.syscall number rep call)) σ r ⦄ := by
   refine syscallFront_refinesA (Fin := fun s' a' τ => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m)
     hPl Env number rep call hnum I hCharge ?_ (fun _ _ _ R => R)
-  intro Q Rl sb ab τ _ _ _ _ Jr Cn
-  have Sc := hScope Q Rl sb ab τ Jr Cn
+  intro Q Rl sb ab τ τPC hpc eb e1 Jr Cn
+  have Sc := hScope Q Rl sb ab τ τPC hpc eb e1 Jr Cn
   have h := Jr.sendBodyScopeA (hCnt := Cn) hA hM hPl (A64FrameMasks.of_plain sb) hIP rep
-    (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr Sc.HEnv
+    (pending := maybeHandleInterrupt true) call hc Sc.hFault Sc.hArm Sc.hErr ⟨⟨Env.hA, Env.hCs, Env.h1, Env.hmb, Env.hmax, Env.htu⟩, hag, hconv, I.hnd⟩ Sc.HEnv
   have e : fl4SettleDispatch (maybeHandleInterrupt true)
       (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call) =
       NonDetE.catch (fl4HandleSyscall (Z := Unit) rep call) (fun _ => fl4PreemptionPathIrq) := by
@@ -136,7 +140,11 @@ theorem kernelEntrySend_recGA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
     (run : kRuns st s (.syscall number rep call))
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
+    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ (τPC : State Unit),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+      syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a = ok (true, sb, ab) →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       SendScopeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ

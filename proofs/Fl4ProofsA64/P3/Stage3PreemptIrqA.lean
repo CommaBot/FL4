@@ -14,10 +14,11 @@ Named premises (the interrupt entry's set `interrupt_serviceA`, same definitions
 * [P] `PollAgreeA` (the poll agreement of `pendingIrq_refinesA`: the polled spec state differs from the previous one by
   a machine state with the same memory and clock, and the arch relation survives `take_pending_irq`; after
   fl4-kernel#154 the poll leaves the EL2 VGIC maintenance and virtual-timer PPIs pending at a preemption point, like
-  REMOTE_CALL, so it never returns a reserved line: this is `IrqLineA.reserved`);
+  REMOTE_CALL, so it never returns a reserved line: `PollAgreeA` carries this as its last clause, which gives
+  `IrqLineA.reserved` on this path ([P]; the interrupt entry keeps `reserved` as [S]));
 * [P] `IrqArchA ar AR (fun _ _ => True)` (mask / ack keep `AR` and are total), [P] `hMax`, [P] `ArchTotal`, `ArchPlat`
   (with `nA = hPl.ipa`), `hmb`, `hmax`, `htu`; `hCs`; [S] `numNodes = 1`;
-* `line`: `IrqLineA` at the polled line: [P] `num`; [J] `active`; [S] `noResched`, `reserved`.
+* `line`: `IrqLineBaseA` at the polled line: [P] `num`; [J] `active`; [S] `noResched` (`reserved` comes from `PollAgreeA`, [P]).
 
 New module.
 -/
@@ -63,7 +64,21 @@ def PollAgreeA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop)
     ar.take_pending_irq a ⦃ r => ∃ τ', (if r.1 = syscall.NO_IRQ then none else some r.1.bv, τ') ∈ (poll τ).1 ∧
       (∃ ms : MachineState, τ' = { τ with machineState := ms } ∧
         ms.underlyingMemory = τ.machineState.underlyingMemory ∧
-        ms.lastMachineTime = τ.machineState.lastMachineTime) ∧ AR r.2 c ⦄
+        ms.lastMachineTime = τ.machineState.lastMachineTime) ∧ AR r.2 c ∧
+      (r.1 ≠ syscall.NO_IRQ → r.1.val < 5376 →
+        (BitVec.ofNat 13 r.1.val : Irq) ≠ irqVGICMaintenance ∧ irqVppiEventIndex (BitVec.ofNat 13 r.1.val) = none) ⦄
+
+/-- The accepted line without `reserved`: on the preemption path `reserved` comes from `PollAgreeA` ([P], #154). -/
+structure IrqLineBaseA {S : Type} (st : machine.Store S) [L : LawfulStore st] (s : S) (irq : U64) : Prop where
+  num : irq.val < 8192
+  active : irq.val < 5376 → L.mem s (irqWordA (L.ksb s) irq) ≠ 0#u64
+  noResched : irq.val < 5376 → L.mem s (irqWordA (L.ksb s) irq) = 3#u64 → layout.irq.id irq ≠ ok 1#u64
+
+theorem IrqLineBaseA.toLine {S : Type} {st : machine.Store S} [L : LawfulStore st] {s : S} {irq : U64}
+    (B : IrqLineBaseA st s irq)
+    (hres : irq.val < 5376 → (BitVec.ofNat 13 irq.val : Irq) ≠ irqVGICMaintenance ∧
+      irqVppiEventIndex (BitVec.ofNat 13 irq.val) = none) : IrqLineA st s irq :=
+  ⟨B.num, B.active, B.noResched, fun h _ _ => hres h⟩
 
 /-- The spec's service of a polled line: `handle_interrupt` at its 13-bit number. -/
 def preemptServiceA (w : Word) : SMonad Unit Unit := handleInterrupt (Z := Unit) (BitVec.ofNat 13 w.toNat)
@@ -85,7 +100,7 @@ theorem take_ofA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Typ
       syscall.mcs_preemption_point st ar s a = ok r →
       A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs r.1 r.2 τ m →
       ar.take_pending_irq r.2 = ok (irq, a') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →
-      IrqLineA st r.1 irq) :
+      IrqLineBaseA st r.1 irq) :
     ∀ r τ, syscall.mcs_preemption_point st ar s a = ok r →
       A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs r.1 r.2 τ m →
       (do let (irq, a') ← ar.take_pending_irq r.2
@@ -99,13 +114,19 @@ theorem take_ofA {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Typ
   case take =>
     obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, B⟩ := R
     refine WP.spec_mono (hpoll r.2 Z.hw τ J.j.1.ar) ?_
-    rintro r' ⟨τ', mem, ⟨ms, rfl, hm, hl⟩, har⟩
+    rintro r' ⟨τ', mem, ⟨ms, rfl, hm, hl⟩, har, -⟩
     exact ⟨_, mem, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs,
       J.of_machA har ms hm, B.msA hl⟩
   case handle =>
     intro irq a' τ' e1 hne mem R'
     obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, B⟩ := R'
-    have Ln : IrqLineA st r.1 irq := line r τ irq a' τ' hr R e1 hne mem
+    have hres : irq.val < 5376 → (BitVec.ofNat 13 irq.val : Irq) ≠ irqVGICMaintenance ∧
+        irqVppiEventIndex (BitVec.ofNat 13 irq.val) = none := by
+      obtain ⟨Z0, H0, OS0, U0, Ac0, Pp0, Tb0, Lv0, ia0, ie0, N0, E0, Rp0, Bf0, stack0, κ0, eCs0, J0, B0⟩ := R
+      have hq := hpoll r.2 Z0.hw τ J0.j.1.ar
+      rw [e1, WP.spec_ok] at hq
+      exact hq.choose_spec.2.2.2 hne
+    have Ln : IrqLineA st r.1 irq := (line r τ irq a' τ' hr R e1 hne mem).toLine hres
     have J' := J.arSwapA (AR' := withMRA AR (fun _ _ => True) τ'.machineState) ⟨J.j.1.ar, trivial⟩
     refine WP.spec_mono (J'.handleInterruptA hA hPl K (eCs ▸ hCs) h1 hMax hmb hmax htu irq Ln) ?_
     rintro r' ⟨σ'', mem2, ⟨Q, Rl, co, cs, J1⟩, sw, bd, hcs⟩
