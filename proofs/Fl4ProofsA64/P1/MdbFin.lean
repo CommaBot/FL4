@@ -202,8 +202,8 @@ theorem OSKeep.capA {s s' : S} (k : OSKeep st OS s s') {y : U64} (hy : y ∈ OS)
   unfold W7.R.ST.capA; rw [(k y hy).1, (k y hy).2.1]
 
 theorem OSKeep.revA {s s' : S} (k : OSKeep st OS s s') {y : U64} (hy : y ∈ OS) :
-    W7.R.ST.revA st s' y = W7.R.ST.revA st s y := by
-  unfold W7.R.ST.revA; rw [(k y hy).2.2.2]
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(k y hy).2.2.2]
 
 theorem zr_z {s : S} {x p t n : U64} (hc : obj.Slot.cap st x s = ok (.Zombie p t n)) : ZrA st OS s x p t := by
   have hcx : capA st s x = .Zombie p t n := okinj ((capA_eq s x).symm.trans hc)
