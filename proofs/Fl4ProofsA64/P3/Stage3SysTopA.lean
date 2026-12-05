@@ -10,8 +10,8 @@ entries and false for an invocation (Retype / delete / insert change them). Arch
 * `kernelEntry_recGA`: the unified top with `hbody` ending in `A64RelS3`. The three fault entries stay as they are.
 
 Named premises: those of `kernelEntry_recA` ([P] `ArchTotal`, `ArchPlat`, `ArchSwFA`, `FinPlatA`, [S] `hCs`);
-`hGap` (`SchedGapFreeA` at each reached state: [P] `ticks`, `timer`, `minAgree`, [S] `oneDomain`); `hNat` ([S4]
-`hNative`, ghost-free); [J] `hSig` (`FireSigWakeA`: removed when the asmsig line merges, `fireSigWake_ofA`).
+`hGap` (`SchedGapFreeA` at the body's reached record `A64RelS3`: [P] `ticks`, `timer`, `minAgree`, [S] `oneDomain`); `hNat` ([S4]
+`hNative`, ghost-free).
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
@@ -57,9 +57,6 @@ set_option maxHeartbeats 2000000 in
 /-- **`syscall.finish` from a record at some ghost sets** (module docstring): `FaultRelA.finishA` for `A64RelS3`. -/
 theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR')
-    (hSig : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
-      FireSigWakeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m)
     (G : SchedGapFreeA st m s a σ ar tm view)
     (hNat : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
       ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
@@ -71,26 +68,25 @@ theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arch
   have hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄ := fun a =>
     WP.spec_mono (G.ticks a).minBudget fun _ h => h.trans G.minAgree
   exact JStage3A.finishEA hA hPl arch hCs' P.h1 J B.sw B.toBodyExitA
-    (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu (hSig Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ))
+    (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu)
     (G.toGap Z κ) P.arK P.toUs hNat
 
 /-- **The unified kernel-entry top for entries whose body changes the ghost sets** (module docstring). -/
 theorem kernelEntry_recGA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR')
-    (hSig : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
-      FireSigWakeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m)
     (s : S) (a : A) (σ : State Unit) (e : KEventA) (run : kRuns st s e)
     (hbody : kBodyA st ar s a e ⦃ r => StepPostA (fun s' a' τ =>
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m) (kOpA e) σ r ⦄)
-    (hGap : ∀ s' a' τ, ((), τ) ∈ (kOpA e σ).1 → SchedGapFreeA st m s' a' τ ar tm view)
-    (hNat : ∀ τ, ((), τ) ∈ (kOpA e σ).1 → ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
+    (hGap : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view)
+    (hNat : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
+      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
-  kernelEntry_stage3A s a σ e run hbody fun r τ _ op RB =>
-    A64RelS3.finishA hA hPl arch hCs P hSig (hGap r.1 r.2 τ op) (hNat τ op) RB
+  kernelEntry_stage3A s a σ e run hbody fun r τ eb op RB =>
+    A64RelS3.finishA hA hPl arch hCs P (hGap r.1 r.2 τ eb op RB) (hNat r.1 r.2 τ eb op RB) RB
 
 end
 

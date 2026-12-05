@@ -211,6 +211,24 @@ theorem faultIP_eqA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = 
   rw [asUser_writeA hk hf]
   rfl
 
+/-- [J] **The fault entries' `hCharge` after the `FAULT_IP` write** (the exhausted-budget branch of
+`check_budget_restart`): at the concrete post-write FL4 state and the spec state `τPC` that `fl4SyscallFaultIP` fixes,
+guarded by the syscall-entry record there (the ghost lists `Q`, `R` the write produces float). -/
+def SysChargeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (AR AR' : A → HwRootA → Prop)
+    (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
+    (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64) (m : McState)
+    (Clock : A → MachineState → Prop) (s : S) (a : A) (σ : State Unit) : Prop :=
+  ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (τPC : State Unit),
+    fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+    JSyscallA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
+      (J5A st) (J7A st (J7R2A st ar nA))
+      (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a τPC m →
+    KEntryChargeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock
+      (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a τPC
+      (sched.check_budget_restart st ar) fl4CheckBudgetRestart
+
 section front
 variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -224,9 +242,7 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
     (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number : I64) (rep : Bool) (call : Syscall)
     (hnum : number = syscallNumberA call)
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hCharge : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (σ' : State Unit),
-      KEntryChargeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock
-        s a σ' (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
+    (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (dispatch : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
@@ -243,8 +259,7 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
   have hk' : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
   have hc : m.curCore < fl4A64Platform.numNodes := by
     rw [J0.j.1.sch.core]; exact Env.hCs _ J0.j.1.sch.cpuCs
-  obtain ⟨v, hv⟩ : ∃ v : U64, v = core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64 :=
-    ⟨_, rfl⟩
+  set v : U64 := core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64 with hv
   have nreg : v.bv = xt.tcbArch.tcbContext.userRegs nextInstructionRegister - 4 := by
     have h1 : (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)).bv =
         xt.tcbArch.tcbContext.userRegs nextInstructionRegister := by
@@ -268,12 +283,12 @@ theorem syscallFront_refinesA {Fin : S → A → State Unit → Prop}
     rw [hq, e]
   rw [hset, bind_ok]
   have budget := JSyscallA.budgetOkSysA I2.J I2.hvp I2.P I2.hClock I2.hnd I2.C I2.hC I2.hNow I2.hAr I2.hmb
-    (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge Q1 R1 _ s1 a1 σ1 e J1 En V CI R Act Cl suf)
+    (fun s1 a1 σ1 e J1 En V CI R Act Cl suf => hCharge Q1 R1 _ pc I2.J s1 a1 σ1 e J1 En V CI R Act Cl suf)
   refine WP.spec_bind budget ?_
   rintro ⟨b, sb, ab⟩ ⟨τ, e1, Jq, tr⟩
   simp only [uncurry_apply_pair]
   cases b
-  · rw [if_neg Bool.false_ne_true]
+  · rw [if_neg (by simp)]
     obtain ⟨Q', R', cO, cS, J3⟩ := Jq
     have bo := I2.J.bodyOKA_budgetFalse I2.hvp I2.P I2.hClock I2.hnd I2.C I2.hNow I2.hAr I2.hmb e1
     exact (WP.spec_ok _).2 ⟨τ, kopMemSysA _ rep call pc e1 (by simp), hfalse _ _ _ (A64RelS3.ofJ J3 bo)⟩

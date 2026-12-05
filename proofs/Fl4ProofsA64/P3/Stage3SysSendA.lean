@@ -9,7 +9,7 @@ P3 (aarch64, A64-P3 sysfront): **Send, NBSend and Call at the kernel-entry top**
   relation of `kernelEntry_recGA` (`P3/Stage3SysTopA`).
 
 Named premises: those of `sendBodyScopeA` ([P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `IrqPlatA`, `PlainStore`; [J] the
-scope, `hCharge`), and the [P] agreements above. New module.
+scope, `hCharge` as `SysChargeA`), and the [P] agreements above. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SysFrontA
 import Fl4ProofsA64.P3.Stage3SysTopA
@@ -103,9 +103,7 @@ theorem syscallSend_refinesA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi
     (number : I64) (rep : Bool) (call : Syscall) (hnum : number = syscallNumberA call)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hCharge : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (σ' : State Unit),
-      KEntryChargeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock
-        s a σ' (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
+    (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
@@ -137,30 +135,29 @@ theorem kernelEntrySend_recGA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSp
     (hIP : IrqPlatA st ar) (Env : FaultEnvA st ar Z) (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
     (hag : fl4MinBudget = MIN_BUDGET) (hconv : Fl4TicksToUsLegacyAgree) (v2 : config_ARM_GIC_V3 = false)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hSig : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
-      FireSigWakeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m)
     {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     (number : I64) (rep : Bool) (call : Syscall) (hnum : number = syscallNumberA call)
     (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
     (run : kRuns st s (.syscall number rep call))
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hCharge : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (σ' : State Unit),
-      KEntryChargeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock
-        s a σ' (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
+    (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ,
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
       SendScopeA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
         fl4A64Platform.numNodes sb ab τ m hPl rep (maybeHandleInterrupt true) call)
-    (hGap : ∀ s' a' τ, ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 → SchedGapFreeA st m s' a' τ ar tm view)
-    (hNat : ∀ τ, ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 → ∀ τ1 τ2,
+    (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
+      ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → SchedGapFreeA st m s' a' τ ar tm view)
+    (hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
+      ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
       ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
     kCodeA st ar s a (.syscall number rep call) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
-  kernelEntry_recGA hA hPl arch Env.hCs P hSig s a σ _ run
+  kernelEntry_recGA hA hPl arch Env.hCs P s a σ _ run
     (syscallSend_refinesA hA hM hPl hIP Env hlimit hag hconv v2 number rep call hnum hc I hCharge hScope) hGap hNat
 
 end
