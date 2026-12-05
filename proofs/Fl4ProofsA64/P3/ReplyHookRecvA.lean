@@ -6,12 +6,14 @@ The receiver is in its endpoint's spec queue by the record's `blkQ`.
 
 New module.
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.ReplyCancelFootA
 import Fl4ProofsA64.P3.ReplyCallerA
 import Fl4ProofsA64.P3.DelEpHookA
 import Fl4ProofsA64.P3.CancelSchedA
 import Fl4ProofsA64.P3.DelBlkKeepA
+import Fl4ProofsA64.P3.Stage3CancelRecvPInvA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -30,8 +32,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 /-- **`BlkOK` after `cancel_ipc` of a receiver** (the receive arm of A64 P1's `fin_reply.blk`, which needs no
 `RunVcpuInv`). -/
-theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.cancelRecv_blkA {ar : machine.Arch A}
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {i : U64} (hiT : i ∈ H.tcbs) (hrecv : L.mem s (Fl4ProofsA64.P1.stA i) = sched.TS_BLOCKED_ON_RECV) :
     ipc.cancel_ipc st ar s a i ⦃ r =>
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄ := by
@@ -45,9 +47,17 @@ theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
   exact ⟨⟨Q, R, h1⟩, hB1, hX1, hS.keepT hX k1,
     ⟨hSg.sub, fun b hb => by rw [k1.ksb]; exact hSg.ks b hb, fun o h1' h2' => by rw [k1.ksb]; exact hSg.ksΩ o h1' h2'⟩⟩
 
-/-- A TCB word at an offset the receive arm does not write. -/
-theorem JStage3TA.tcbWord_offRecvA
+/-- `JStage3BA.cancelRecv_blkA` at `JStage3TA`. -/
+theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {i : U64} (hiT : i ∈ H.tcbs) (hrecv : L.mem s (Fl4ProofsA64.P1.stA i) = sched.TS_BLOCKED_ON_RECV) :
+    ipc.cancel_ipc st ar s a i ⦃ r =>
+      BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄ :=
+  J.toBA.cancelRecv_blkA hiT hrecv
+
+/-- A TCB word at an offset the receive arm does not write. -/
+theorem JStage3BA.tcbWord_offRecvA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {tc t K : U64} (htc : tc ∈ Z.T) (ht : t ∈ Z.T)
     (hK : K.val < 4096)
     (h7 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
@@ -65,9 +75,19 @@ theorem JStage3TA.tcbWord_offRecvA
   · have := tcb_disj J.iplaced.e ht htc (Ne.symm ett)
     omega
 
-/-- The receive arm's write set is a scheduler / IPC-object write set. -/
-theorem JStage3TA.recvW_stepNA
+/-- `JStage3BA.tcbWord_offRecvA` at `JStage3TA`. -/
+theorem JStage3TA.tcbWord_offRecvA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {tc t K : U64} (htc : tc ∈ Z.T) (ht : t ∈ Z.T)
+    (hK : K.val < 4096)
+    (h7 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+      K.val ≠ 3592) (hf : K.val ≠ 3376) :
+    ¬ (wa t K = tFaultA tc ∨ EpSigWA Rp Q e (wa t K) ∨ MWrA (st := st) Z m σ s (wa t K)) :=
+  J.toBA.tcbWord_offRecvA he hQ htc ht hK h7 hf
+
+/-- The receive arm's write set is a scheduler / IPC-object write set. -/
+theorem JStage3BA.recvW_stepNA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {t b : U64} (ht : t ∈ Z.T)
     (h : b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) :
     SchedStepNWA (st := st) N E Rp Z m σ s b := by
@@ -91,11 +111,19 @@ theorem JStage3TA.recvW_stepNA
     simp only [e1, hv 3672#u64 (by simp)] at this
     simp at this
 
+/-- `JStage3BA.recvW_stepNA` at `JStage3TA`. -/
+theorem JStage3TA.recvW_stepNA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {e : U64} (he : e ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {t b : U64} (ht : t ∈ Z.T)
+    (h : b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) :
+    SchedStepNWA (st := st) N E Rp Z m σ s b :=
+  J.toBA.recvW_stepNA he hQ ht h
+
 set_option maxHeartbeats 2000000 in
 /-- **The record across the final Reply finaliser, receive arm** with the write set,
 the TCB frames and the spec facts a following wake needs. -/
-theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.ArchTotal ar)
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem JStage3BA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (h7 : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (s : S) (σ : Fl4SpecA64.State Unit),
       J7 Z H OS s σ m → J7 { Z with Q := Q, R := R } H OS s σ m)
     {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
@@ -107,7 +135,7 @@ theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
     ipc.cancel_ipc st ar s a (L.mem s (Endp.rTcbA p)) ⦃ r =>
       r.2 = a ∧ ∃ σ' Q R,
         cancelIpc (Z := Unit) (specPtr (L.mem s (Endp.rTcbA p))) σ = ({((), σ')}, False) ∧
-        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        JStage3BA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           J7 r.1 a σ' m ∧
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
         (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
@@ -320,16 +348,8 @@ theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
   have scCov : ScCovA Z.C m σ2 := fun q y k h => by
     obtain ⟨y', hy⟩ := F.2.1 q y k h
     exact J.scCov q y' k hy
-  have inv : LoopInvA σ2 m n := by
-    have I0 : LoopInvA σ m n := ⟨J.sinv, J.sidle, J.sact⟩
-    have R1 : RefK σ (updK σ (specPtr t) (.tcb { x with tcbFault := none })) := by
-      refine ⟨rfl, fun q => ?_, fun g => g.updNs (specPtr t) _ fun _ _ e => by cases e⟩
-      show RefObjA (σ.kheap q) (Function.update σ.kheap (specPtr t) (some (.tcb { x with tcbFault := none })) q)
-      by_cases e0 : q = specPtr t
-      · subst e0; rw [Function.update_self, hk]; exact .tcb _ _ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
-      · rw [Function.update_of_ne e0]; exact .same _
-    have I1 := I0.refK R1
-    exact hinv m n I1 (I1.offCur hk1 (Or.inl h3))
+  have inv : SPairA σ2 m n := SPairA.cancelRecv ⟨J.sinv, J.sidle⟩ hk hs hkz hq hrep
+    (by rw [hsp]; exact Set.mem_singleton _)
   have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s' q := by
     refine J.vr_specA blk' (fun _ _ h => h) (fun sc _ q _ c _ _ x2 o hx2 hs2 => ?_) E'
       (fun c hc => tw c hc 3360#u64 (by simp) (by simp) (by simp) (by simp))
@@ -353,10 +373,10 @@ theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
     · rw [Notif.tBlockA_eq]; exact tw u hu 3336#u64 (by simp) (by simp) (by simp) (by simp)
     · rw [hkz] at hy; cases hy; exact dq r hr
     · rw [hkz] at hn; cases hn
-  have J' := JStage3TA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
+  have J' := JStage3BA.of_schedWrN (blkQ := bq) J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
     (a' := a) (σ' := σ2) w F.1 F.2.1
     (Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _)) F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
-    scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr (hns J.noSwitch) inv.sact j.1 (h7 Q' R' _ _ j.2)
+    scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr j.1 (h7 Q' R' _ _ j.2)
   have hz : L.mem s' (Endp.rTcbA p) = 0#u64 := by
     obtain ⟨xr', hkr', hrb'⟩ := E'.reply p hp
     obtain ⟨y2, hy2⟩ : ∃ y : Fl4SpecA64.Reply, y.replyTcb = none ∧ σ2.kheap (specPtr p) = some (.reply y) :=
@@ -372,6 +392,62 @@ theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
     Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _),
     ⟨x3, hk3, hin3⟩, hrb3,
     fun q q1 q2 q3 => hoth q q1 (fun c => q2 z (c ▸ hkz)) (fun c => q3 xr (c ▸ hkr)), hct, hit, hcs⟩
+
+/-- `cancel_ipc` of a receiver starts no switch and keeps `SActA`. -/
+theorem JStage3TA.cancelRecv_noSwA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    {e : ObjRef} {ro : Option ObjRef} {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive e ro d)
+    {σ' : Fl4SpecA64.State Unit} (h : ((), σ') ∈ (cancelIpc (Z := Unit) (specPtr t) σ).1) :
+    (∀ u, σ'.schedulerAction ≠ .switchThread u) ∧ SActA σ' := by
+  have hb : epBlocked x.tcbState = some e := by rw [hs]; rfl
+  obtain ⟨-, z, hkz, hq⟩ := J.blkQ.ep t ht x hk e hb
+  have I := cancelIpc_invA (m := m) (n := n) ⟨J.sinv, J.sidle, J.sact⟩ J.noSwitch hk
+    (fun e1 c => by rw [hb] at c; cases c; exact ⟨z, hkz, hq⟩) (fun n' c => by rw [hs] at c; cases c)
+    (J.repOKA ht) (r := ((), σ')) h
+  exact ⟨I.2, I.1.sact⟩
+
+set_option maxHeartbeats 2000000 in
+/-- `JStage3BA.replyRecv_recFA` at `JStage3TA` (no switch is started). **Receive arm** with the write set,
+the TCB frames and the spec facts a following wake needs. -/
+theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (h7 : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (s : S) (σ : Fl4SpecA64.State Unit),
+      J7 Z H OS s σ m → J7 { Z with Q := Q, R := R } H OS s σ m)
+    {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
+    (hrecv : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_RECV)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    ipc.cancel_ipc st ar s a (L.mem s (Endp.rTcbA p)) ⦃ r =>
+      r.2 = a ∧ ∃ σ' Q R,
+        cancelIpc (Z := Unit) (specPtr (L.mem s (Endp.rTcbA p))) σ = ({((), σ')}, False) ∧
+        JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+          J7 r.1 a σ' m ∧
+        OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
+        (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+        L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧
+        IpcSchedRelA st Z m κ r.1 σ' ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧
+        (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+          (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+            K.val ≠ 3592) → K.val ≠ 3376 → L.mem r.1 (wa u K) = L.mem s (wa u K)) ∧
+        QKeepA σ σ' ∧
+        (∃ x', σ'.kheap (specPtr (L.mem s (Endp.rTcbA p))) = some (.tcb x') ∧ x'.tcbState = .inactive) ∧
+        RelIfBound σ' (specPtr (L.mem s (Endp.rTcbA p))) ∧
+        (∀ q, q ≠ specPtr (L.mem s (Endp.rTcbA p)) → (∀ z, σ.kheap q ≠ some (.endpoint z)) →
+          (∀ y, σ.kheap q ≠ some (.reply y)) → σ'.kheap q = σ.kheap q) ∧
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+  have ht : L.mem s (Endp.rTcbA p) ∈ Z.T := (J.replyCallerA hH h0).1
+  refine WP.spec_mono (J.toBA.replyRecv_recFA (ar := ar) hA h7 hH h0 hrecv hCs hmb hmax htu) ?_
+  rintro r ⟨ha, σ', Q, R, h1, h2, rest⟩
+  obtain ⟨x, hk, hx⟩ := J.ep.tcb _ ht
+  have h3 : tsCode x.tcbState = 3 := by
+    rw [← hx.st, hrecv]; unfold sched.TS_BLOCKED_ON_RECV; rfl
+  obtain ⟨e', ro, d, hs⟩ := tsCode_three h3
+  have N := J.cancelRecv_noSwA ht hk hs (σ' := σ') (by rw [h1]; exact Set.mem_singleton _)
+  exact ⟨ha, σ', Q, R, h1, h2.toTA N.1 N.2, rest⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The record across the final Reply finaliser, receive arm** (module docstring). -/

@@ -5,6 +5,7 @@ across the spec's `cancel_all_ipc` / `cancel_all_signals` (both end in `reschedu
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P3.IpcCancelA
 import Fl4ProofsA64.P3.DelNtfnEntA
@@ -27,8 +28,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 /-- **`vr` after a finaliser** (module docstring): the stacked replies' callers keep their spec state and their
 `TCB.REPLY` word. -/
-theorem JStage3TA.vr_specA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.vr_specA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {Ac' : Set U64} (blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
     {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
     (hst : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, ∀ c ∈ Z.T, c = L.mem s (Fl4ProofsA64.P1.rTcbA r) →
@@ -73,6 +74,19 @@ theorem JStage3TA.vr_specA
     have := R'.2
     rwa [er] at this
   exact ⟨by rw [et, ← ec]; exact old.tcb, by rw [et]; exact e5⟩
+
+/-- `JStage3BA.vr_specA` at `JStage3TA`. -/
+theorem JStage3TA.vr_specA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {Ac' : Set U64} (blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
+    {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
+    (hst : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, ∀ c ∈ Z.T, c = L.mem s (Fl4ProofsA64.P1.rTcbA r) →
+      ∀ x q, σ.kheap (specPtr c) = some (.tcb x) → x.tcbState = .blockedOnReply q →
+        ∃ y, σ'.kheap (specPtr c) = some (.tcb y) ∧ y.tcbState = x.tcbState)
+    (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
+    (hrep : ∀ c ∈ Z.T, L.mem s' (tReplyA c) = L.mem s (tReplyA c)) :
+    ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st s' r :=
+  J.toBA.vr_specA blk' hsub hst E' hrep
 
 end
 

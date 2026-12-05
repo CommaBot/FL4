@@ -7,11 +7,15 @@ head's badge register, and the scheduler words (`MWrA`). `JStage3TA.sigWk_stepNW
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BA
+import Fl4ProofsA64.P3.Stage3WakePInvA
+import Fl4ProofsA64.P3.SendSignalDetA
 import Fl4ProofsA64.P3.Stage3SigWakeFoot3A
 import Fl4ProofsA64.P3.Stage3SigSchedValidA
 import Fl4ProofsA64.P3.DelNtfnLoopFrA
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.Stage3WkKeepA
+import Fl4ProofsA64.P3.Stage3WakeMsA
 import Fl4ProofsA64.P3.Stage3EpWakeFrA
 import Fl4ProofsA64.P3.Stage3WakeInvA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
@@ -39,8 +43,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {Q : Set U64} {q d : U64} [J7PpA st J7]
 
 /-- The wake's write set is a scheduler / IPC-object write set. -/
-theorem JStage3TA.sigWk_stepNWA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.sigWk_stepNWA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hq : q ∈ N) (hQ : Q ⊆ Z.T) (hd : d ∈ Z.T) {b : U64}
     (h : (SigWrA Q q b ∨ b = badgeRegA d) ∨ MWrA (st := st) Z m σ s b) :
     SchedStepNWA (st := st) N E Rp Z m σ s b := by
@@ -66,9 +70,17 @@ theorem JStage3TA.sigWk_stepNWA
     exact key 256#u64 (by simp) (by simp) (by simp) (by simp)
   · exact J.sigW_stepNWA hq hQ (Or.inr h)
 
-/-- A TCB word at an offset the wake does not write. -/
-theorem JStage3TA.tcbWord_offWkA
+/-- `JStage3BA.sigWk_stepNWA` at `JStage3TA`. -/
+theorem JStage3TA.sigWk_stepNWA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hq : q ∈ N) (hQ : Q ⊆ Z.T) (hd : d ∈ Z.T) {b : U64}
+    (h : (SigWrA Q q b ∨ b = badgeRegA d) ∨ MWrA (st := st) Z m σ s b) :
+    SchedStepNWA (st := st) N E Rp Z m σ s b :=
+  J.toBA.sigWk_stepNWA hq hQ hd h
+
+/-- A TCB word at an offset the wake does not write. -/
+theorem JStage3BA.tcbWord_offWkA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hq : q ∈ N) (hQ : Q ⊆ Z.T) (hd : d ∈ Z.T) {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096)
     (h8 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 256 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧
       K.val ≠ 3488 ∧ K.val ≠ 3592) :
@@ -101,9 +113,18 @@ theorem JStage3TA.tcbWord_offWkA
     exact other d hd 256#u64 (by simp) (by simpa using h8.2.2.2.1) h
   · exact J.tcbWord_offMA ht hK ⟨h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2.1, h8.2.2.2.2.2.2.2⟩ h
 
-/-- A reply object's words are not written by the wake. -/
-theorem JStage3TA.reply_offWkA
+/-- `JStage3BA.tcbWord_offWkA` at `JStage3TA`. -/
+theorem JStage3TA.tcbWord_offWkA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hq : q ∈ N) (hQ : Q ⊆ Z.T) (hd : d ∈ Z.T) {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096)
+    (h8 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 256 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧
+      K.val ≠ 3488 ∧ K.val ≠ 3592) :
+    ¬ ((SigWrA Q q (wa t K) ∨ wa t K = badgeRegA d) ∨ MWrA (st := st) Z m σ s (wa t K)) :=
+  J.toBA.tcbWord_offWkA hq hQ hd ht hK h8
+
+/-- A reply object's words are not written by the wake. -/
+theorem JStage3BA.reply_offWkA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hq : q ∈ N) (hQ : Q ⊆ Z.T) (hd : d ∈ Z.T) {r b : U64} (hr : r ∈ Rp)
     (lo : r.val ≤ b.val) (hi : b.val < r.val + 32) :
     ¬ ((SigWrA Q q b ∨ b = badgeRegA d) ∨ MWrA (st := st) Z m σ s b) := by
@@ -121,10 +142,18 @@ theorem JStage3TA.reply_offWkA
       ⟨by rw [hv]; omega, by rw [hv]; simp only [HKind.bits]; omega⟩ hw
   · exact (replyWordOffSchedA J.sr.toSchedSRN J.ipcPlace hr lo hi).2 h
 
+/-- `JStage3BA.reply_offWkA` at `JStage3TA`. -/
+theorem JStage3TA.reply_offWkA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hq : q ∈ N) (hQ : Q ⊆ Z.T) (hd : d ∈ Z.T) {r b : U64} (hr : r ∈ Rp)
+    (lo : r.val ≤ b.val) (hi : b.val < r.val + 32) :
+    ¬ ((SigWrA Q q b ∨ b = badgeRegA d) ∨ MWrA (st := st) Z m σ s b) :=
+  J.toBA.reply_offWkA hq hQ hd hr lo hi
+
 /-- **The donation clause at the record** under `numNodes = 1`: the notification's SC (if any) is a related SC, and
 its core and the current core are both `0`. -/
-theorem JStage3TA.donLocal_single
-    (T : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.donLocal_single
+    (T : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) {p : U64} (hp : p ∈ N) :
     DonLocalA (st := st) Z.C s p := by
   intro sc e h0
@@ -140,6 +169,13 @@ theorem JStage3TA.donLocal_single
   apply UScalar.eq_of_val_eq
   rw [c1]
   omega
+
+/-- `JStage3BA.donLocal_single` at `JStage3TA`. -/
+theorem JStage3TA.donLocal_single
+    (T : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) {p : U64} (hp : p ∈ N) :
+    DonLocalA (st := st) Z.C s p :=
+  T.toBA.donLocal_single hCs h1 hp
 
 /-- **`r.2 = a` of the wake tail** at the MCS scheduler relation (`wake_tail_frameA`). -/
 theorem wakeTailArchA {ar : machine.Arch A} {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : Set U64}
@@ -370,28 +406,39 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 set_option maxHeartbeats 4000000 in
+/-- A notification's SC has a sufficient head refill (`ntfnIdle` / `ntfnIdleOf`, then `refills` / `rr`). -/
+theorem JStage3A.ntfnScSufA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {q : ObjRef} {x : Notification} (hk : σ.kheap q = some (.notification x)) {sc : ObjRef} (hsc : x.ntfnSc = some sc)
+    {y : SchedContext} {k : Nat} (hy : σ.kheap sc = some (.schedContext y k)) (ha : scActive y = true) :
+    refillSufficient 0 (refillHd y) = true := by
+  by_cases per : y.scPeriod = 0
+  · have NI : NotIdleScA m sc := ⟨fun e => J.sr.inv.ntfnIdle q x hk (e ▸ hsc),
+      fun c hc e => J.sr.inv.ntfnIdleOf q x hk c hc (e ▸ hsc)⟩
+    exact sufficient_of_rrokA ((J.sr.inv.rr _ y k hy ha per).2 NI)
+  · exact sufficient_of_refOKA (J.sr.inv.refills _ y k hy ha per)
+
 /-- **`send_signal` waking the head of a waiting notification, at the record** (module docstring of
 `P3/Stage3SigWakeFootA`, `P3/Stage3SigWakeRecA`). -/
 theorem JStage3A.sigWaiting_stepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (hA : P0.ArchTotal ar) (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hA : P0.ArchTotal ar)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    (hsuf : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true)
     {p : U64} (hp : p ∈ N) {x : Notification} (hk : σ.kheap (specPtr p) = some (.notification x))
     {q : List ObjRef} (hw : x.ntfnObj = .waitingNtfn q) (badge : U64) :
     notification.send_signal st ar s a p badge ⦃ r => r.2 = a ∧
-      ∃ σ', ((), σ') ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ).1 ∧
+      ∃ σ', sendSignal (Z := Unit) (specPtr p) badge.bv σ = ({((), σ')}, False) ∧
         BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ∧ RunVcpuInv st Z.T r.1 ∧
+        WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) ∧ σ'.machineState = σ.machineState ∧
         (SysL st H Z.Cs OS ia ie r.1 → SymL st H Z.Cs r.1 →
           Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U r.1 →
           J7A st (J7R2A st ar nA) Z H OS r.1 σ' m →
           ∃ Q Rl, JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
             (J7A st (J7R2A st ar nA)) r.1 a σ' m) ⦄ := by
-  have T := J.toTA sact noSwitch
+  have T := J.toBA
   have hP := J.iplaced
   have hc := T.curCore_lt hCs
   obtain ⟨hH, hO, -⟩ := T.schedOpsA (ar := ar) hc hmb hmax htu
@@ -410,7 +457,6 @@ theorem JStage3A.sigWaiting_stepA
     (fun w hw hq => ⟨hw, hq⟩)
   refine WP.spec_mono (WP.spec_and (WP.spec_and body blk) rvi) ?_
   rintro r ⟨⟨⟨har, hnf, σ', hm0, Rn, SR', d, hdT, rest, hq, fp, hmw⟩, blk'⟩, rv'⟩
-  refine ⟨har, σ', hm0, blk', J.tcbs ▸ rv', fun sysl symL userOK j7 => ?_⟩
   have hdQ : d ∈ Q := ⟨hdT, by rw [hq]; simp⟩
   obtain ⟨xd, hkd, -⟩ := J.ntfn.tcb d hdT
   have hnd : specPtr p ≠ specPtr d := fun e => by rw [e, hkd] at hk; cases hk
@@ -423,6 +469,8 @@ theorem JStage3A.sigWaiting_stepA
   have wk : WritesIn st s r.1 (fun b => (SigWrA Q p b ∨ b = badgeRegA d) ∨ MWrA (st := st) Z m σ s b) := fp
   have w : WritesIn st s r.1 (SchedStepNWA (st := st) N E Rp Z m σ s) :=
     wk.mono fun _ h => T.sigWk_stepNWA hp hQ hdT h
+  refine ⟨har, σ', Det.sendSignal_singletonA hnf hm0, blk', J.tcbs ▸ rv', w, wake_msA hkd hnd hmw,
+    fun sysl symL userOK j7 => ?_⟩
   have tw : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 256 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧
         K.val ≠ 3488 ∧ K.val ≠ 3592) → L.mem r.1 (wa t K) = L.mem s (wa t K) :=
@@ -469,7 +517,7 @@ theorem JStage3A.sigWaiting_stepA
     · obtain ⟨z, hz, -, k2⟩ := NK.sc_back h
       exact ⟨z, k', hz, k2⟩
   -- the spec invariants
-  have hL : LoopInvA σ m n := ⟨J.sinv, J.sidle, sact⟩
+  have hL : SPairA σ m n := ⟨J.sinv, J.sidle⟩
   have R1 : RefK σ (updK σ (specPtr p) (.notification (afterDequeue x d))) := by
     refine ⟨rfl, fun q' => ?_, fun g => g.updNs _ _ (fun _ _ e => by cases e)⟩
     show RefObjA (σ.kheap q') (Function.update σ.kheap (specPtr p) _ q')
@@ -497,15 +545,45 @@ theorem JStage3A.sigWaiting_stepA
     have hst := (J.ntfn.at_tcb hdT hkd).st
     rw [h6] at hst
     exact tsCode_six' hst.symm
-  have hsuf1 : ∀ y k, (updK σ (specPtr p) (.notification (afterDequeue x d))).kheap
-      (updK σ (specPtr p) (.notification (afterDequeue x d))).curSc = some (.schedContext y k) →
-      scActive y = true → refillSufficient 0 (refillHd y) = true := fun y k hy ha => by
-    refine hsuf y k ?_ ha
+  have hsuf1 : (afterDequeue x d).ntfnSc =
+        some (updK σ (specPtr p) (.notification (afterDequeue x d))).curSc → ∀ z k,
+      (updK σ (specPtr p) (.notification (afterDequeue x d))).kheap
+        (updK σ (specPtr p) (.notification (afterDequeue x d))).curSc = some (.schedContext z k) →
+      z.scTcb = none → scActive z = true → refillSufficient 0 (refillHd z) = true := fun e y k hy _ ha => by
     change Function.update σ.kheap (specPtr p) _ σ.curSc = _ at hy
-    by_cases e : σ.curSc = specPtr p
-    · rw [e, Function.update_self] at hy; cases hy
-    · rw [Function.update_of_ne e] at hy; exact hy
-  have hLoop := LoopInvA.wakeA hL1 hkn1 hsc hkd1 hxd badge.bv hsuf1 hmw
+    by_cases ec : σ.curSc = specPtr p
+    · rw [ec, Function.update_self] at hy; cases hy
+    · rw [Function.update_of_ne ec] at hy
+      exact J.ntfnScSufA hk e hy ha
+  have tidle : specPtr d ≠ (updK σ (specPtr p) (.notification (afterDequeue x d))).idleThread := fun e => by
+    obtain ⟨z, hz, hz'⟩ := hL1.sinv.idleTcb
+    rw [← e, hkd1] at hz
+    have := KernelObject.tcb.inj (Option.some.inj hz)
+    subst this
+    obtain ⟨o, ho⟩ := hxd
+    rw [ho] at hz'
+    cases hz'
+  have tidles : ∀ c < n, m.idleThreadOf c ≠ specPtr d := fun c hc e => by
+    obtain ⟨z, hz, hz'⟩ := hL1.sidle.f3 c hc
+    rw [e, hkd1] at hz
+    have := KernelObject.tcb.inj (Option.some.inj hz)
+    subst this
+    obtain ⟨o, ho⟩ := hxd
+    rw [ho] at hz'
+    cases hz'
+  have hrun : runnable xd.tcbState = false := by
+    obtain ⟨o, ho⟩ := hxd
+    rw [ho]; rfl
+  have hfn : xd.tcbFault = none := FaultStOkA.none hL1.sinv.faultSt hkd1 (by
+    obtain ⟨o, ho⟩ := hxd
+    rw [ho]; rintro (⟨_, _, h⟩ | ⟨_, h⟩ | h) <;> cases h)
+  have hdom : xd.tcbDomain = σ.curDomain := by
+    obtain ⟨x', hx', e0, -⟩ := J.sr.rest.prio d hdT
+    rw [hkd] at hx'
+    have := KernelObject.tcb.inj (Option.some.inj hx')
+    subst this
+    rw [e0, J.sr.rest.curDom.1]
+  have hLoop := hL1.wake hkn1 hsc hkd1 hrun hfn tidle tidles hdom badge.bv hsuf1 hmw
   -- blocked queues
   have bq : BlkQueuedA Z.T E N (L.mem r.1) σ' := by
     refine ⟨fun t ht y h e hb => ?_, fun t ht y h q' hb => ?_⟩
@@ -598,45 +676,10 @@ theorem JSyscallA.signalWaitingA
   have ne1 : specPtr p ≠ σ.curThread := fun e => by rw [e, hkc] at hk; cases hk
   have hk1 : σ1.kheap (specPtr p) = some (.notification x) := by
     rw [hσ1]; simp only [stUpdA, setObjA, Function.update_of_ne ne1]; exact hk
-  have sact : SActA σ1 :=
-    { f1 := fun u h => by
-        have : σ1.schedulerAction = σ.schedulerAction := rfl
-        rw [this, J.act] at h; cases h
-      f2 := ⟨{ xc with tcbState := .restart }, by rw [hσ1]; simp [stUpdA, setObjA], Or.inr (Or.inl rfl)⟩ }
-  have noSw : ∀ u, σ1.schedulerAction ≠ .switchThread u := fun u => J.noSwitch u
-  have hrun : runnable xc.tcbState = true := by
-    have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
-    have states : StEqA Z.T (L.mem s) σ := fun u hu y hy => (J.ep.at_tcb hu hy).st
-    exact (runnable_iffA (states _ J.sr.curT xc (ct ▸ hkc))).1 J.running
-  have hsuf0 : ∀ y k, σ.kheap σ.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true := by
-    intro y k hy ha
-    obtain ⟨t, htk, htsc, -⟩ := J.curInv.tcb
-    have tcur : t = xc := by
-      rw [hkc] at htk; exact (KernelObject.tcb.inj (Option.some.inj htk)).symm
-    subst tcur
-    have hni : ∀ c < fl4A64Platform.numNodes, σ.curThread ≠ m.idleThreadOf c := fun c hc e => by
-      obtain ⟨xi, hxi, hsi⟩ := J.sidle.f3 c (by omega)
-      rw [← e, hkc] at hxi
-      have := KernelObject.tcb.inj (Option.some.inj hxi)
-      subst this
-      rw [hsi] at hrun
-      exact absurd hrun (by decide)
-    have NI := J.sr.inv.tcbScNotIdle _ _ _ hkc htsc hni
-    by_cases per : y.scPeriod = 0
-    · exact sufficient_of_rrokA ((J.sr.inv.rr _ y k hy ha per).2 NI)
-    · exact sufficient_of_refOKA (J.sr.inv.refills _ y k hy ha per)
-  have hsuf1 : ∀ y k, σ1.kheap σ1.curSc = some (.schedContext y k) → scActive y = true →
-      refillSufficient 0 (refillHd y) = true := fun y k hy ha => by
-    refine hsuf0 y k ?_ ha
-    have hy' : σ1.kheap σ.curSc = some (.schedContext y k) := hy
-    obtain ⟨y0, n0, hy0⟩ := J.curInv.sc
-    have ne : σ.curSc ≠ σ.curThread := fun e => by rw [e, hkc] at hy0; cases hy0
-    rw [hσ1] at hy'
-    simp only [stUpdA, setObjA, Function.update_of_ne ne] at hy'
-    exact hy'
-  have body := J1.sigWaiting_stepA hA sact noSw hCs h1 hmb hmax htu hsuf1 hp hk1 hw badge
-  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hm2, blk', rv', K⟩ := exists_of_specA body
+  have body := J1.sigWaiting_stepA hA hCs h1 hmb hmax htu hp hk1 hw badge
+  obtain ⟨⟨s2, a2⟩, eb, ha2, σ2, hs2, blk', rv', -, -, K⟩ := exists_of_specA body
+  have hm2 : ((), σ2) ∈ (sendSignal (Z := Unit) (specPtr p) badge.bv σ1).1 := by
+    rw [hs2]; exact Set.mem_singleton _
   simp only at ha2 eb
   have ha2' : a = a2 := ha2.symm
   subst ha2'

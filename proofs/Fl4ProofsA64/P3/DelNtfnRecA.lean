@@ -10,6 +10,7 @@ P3 (AArch64, delete hooks W3, contract §53): **the record across the final Noti
 Premises: `H p = some .ntfn` (the cap's typing, taken as a hypothesis here); [P] `hCs` / `hmb` / `hmax` / `htu`;
 [S] `hon` (the waiters are local, as in `P3/IrqInvokeSlotsA`).
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.DelRec6A
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelNtfnUnlinkA
@@ -79,8 +80,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {m : Fl4SpecA64.McState}
 
 /-- A TCB word at an offset the scheduler and SC code do not write is off `MWrA`. -/
-theorem JStage3TA.tcbWord_offMA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.tcbWord_offMA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096)
     (h3 : K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) :
     ¬ MWrA (st := st) Z m σ s (wa t K) := by
@@ -111,15 +112,30 @@ theorem JStage3TA.tcbWord_offMA
     · exact other u hu 3488#u64 (by simp) (by simpa using h3.2.2.1) e
     · rw [inqA_eq] at e; exact other u hu _ (by simp) (by simpa using h3.2.2.2) e
 
+/-- `JStage3BA.tcbWord_offMA` at `JStage3TA`. -/
+theorem JStage3TA.tcbWord_offMA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096)
+    (h3 : K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) :
+    ¬ MWrA (st := st) Z m σ s (wa t K) :=
+  J.toBA.tcbWord_offMA ht hK h3
+
 /-- **Locality under [S] `numNodes = 1`** (Architect ruling on `hon`): every TCB's affinity and the current core are
 cores of `Z.Cs`, all below `numNodes`, so they are equal. -/
-theorem JStage3TA.onCore_single
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.onCore_single
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
     {t : U64} (ht : t ∈ Z.T) : L.mem s (affA t) = L.cpu s := by
   have x := hCs _ (J.sr.core.aff t ht)
   have y := hCs _ J.j.1.sch.cpuCs
   exact UScalar.eq_of_val_eq (by omega)
+
+/-- `JStage3BA.onCore_single` at `JStage3TA`. -/
+theorem JStage3TA.onCore_single
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    {t : U64} (ht : t ∈ Z.T) : L.mem s (affA t) = L.cpu s :=
+  J.toBA.onCore_single hCs h1 ht
 
 /-- The write set of the Notification finaliser. -/
 def NtfnFinW (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (m : Fl4SpecA64.McState)
@@ -127,8 +143,8 @@ def NtfnFinW (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (m : Fl4Sp
   b = nScSc p ∨ b = ntfnBtA p ∨ (∃ u ∈ Z.T, b = boundA u) ∨ SigWrA Q p b ∨ MWrA (st := st) Z m σ s b
 
 /-- The two link words of a notification are words of its object. -/
-theorem JStage3TA.ntfnLink_ipcA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.ntfnLink_ipcA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p b : U64} (hp : p ∈ N) (h : b = nScSc p ∨ b = ntfnBtA p) : p.val ≤ b.val ∧ b.val < p.val + 40 := by
   have hna := J.iplaced.n.ntfn p hp
   rcases h with rfl | rfl
@@ -136,6 +152,12 @@ theorem JStage3TA.ntfnLink_ipcA
     rw [e, Notif.nScA_eq, Notif.nfield_val hna (by simp)]; simp
   · have e : ntfnBtA p = Notif.nBoundA p := rfl
     rw [e, Notif.nBoundA_eq, Notif.nfield_val hna (by simp)]; simp
+
+/-- `JStage3BA.ntfnLink_ipcA` at `JStage3TA`. -/
+theorem JStage3TA.ntfnLink_ipcA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p b : U64} (hp : p ∈ N) (h : b = nScSc p ∨ b = ntfnBtA p) : p.val ≤ b.val ∧ b.val < p.val + 40 :=
+  J.toBA.ntfnLink_ipcA hp h
 
 theorem JStage3TA.finW_stepNA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
@@ -203,8 +225,8 @@ theorem JStage3TA.tcbWord_offFinA
   · exact J.tcbWord_offMA ht hK ⟨h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.2.2⟩ h
 
 /-- A reply object's word is not written by the finaliser. -/
-theorem JStage3TA.reply_offFinA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.reply_offFinA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : U64} (hp : p ∈ N) {Q : Set U64} (hQ : Q ⊆ Z.T) {r b : U64} (hr : r ∈ Rp)
     (lo : r.val ≤ b.val) (hi : b.val < r.val + 32) : ¬ NtfnFinW st Z m σ s Q p b := by
   have hrH : H r = some .reply := J.utIpc.reply r hr
@@ -235,10 +257,17 @@ theorem JStage3TA.reply_offFinA
     · exact offT u huT 3504#u64 (by simp) e
   · exact (replyWordOffSchedA J.sr.toSchedSRN J.ipcPlace hr lo hi).2 h
 
+/-- `JStage3BA.reply_offFinA` at `JStage3TA`. -/
+theorem JStage3TA.reply_offFinA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : U64} (hp : p ∈ N) {Q : Set U64} (hQ : Q ⊆ Z.T) {r b : U64} (hr : r ∈ Rp)
+    (lo : r.val ≤ b.val) (hi : b.val < r.val + 32) : ¬ NtfnFinW st Z m σ s Q p b :=
+  J.toBA.reply_offFinA hp hQ hr lo hi
+
 /-- **`BufCover` across a step keeping the TCBs' buffer word and buffer slot** (words below offset 224 and the
 word at 3512) and the spec's buffer fields. -/
-theorem JStage3TA.bufCover_wA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.bufCover_wA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {W : U64 → Prop} (w : WritesIn st s s' W)
     (hW : ∀ t ∈ Z.T, ∀ K : U64, (K.val < 224 ∨ K.val = 3512) → ¬ W (wa t K))
     (K : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
@@ -293,6 +322,16 @@ theorem JStage3TA.bufCover_wA
     exact kept t ht _ (Or.inr (by simp)) (by simp)
   · obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
     exact ⟨x, hx⟩
+
+/-- `JStage3BA.bufCover_wA` at `JStage3TA`. -/
+theorem JStage3TA.bufCover_wA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {W : U64 → Prop} (w : WritesIn st s s' W)
+    (hW : ∀ t ∈ Z.T, ∀ K : U64, (K.val < 224 ∨ K.val = 3512) → ¬ W (wa t K))
+    (K : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
+      y.tcbIpcframe = x.tcbIpcframe ∧ y.tcbIpcBuffer = x.tcbIpcBuffer) :
+    BufCover st Z.T Bf s' σ' :=
+  J.toBA.bufCover_wA w hW K
 
 /-- The TCB fields the record reads, kept across the whole finaliser. -/
 def TcbFinKeepA (σ σ' : Fl4SpecA64.State Unit) : Prop :=

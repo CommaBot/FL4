@@ -9,6 +9,7 @@ P3 (AArch64, delete hooks W3): **the record across the final Endpoint finaliser*
 Premises: [P] `hCs` / `hmb` / `hmax` / `htu`; [S] `hon` (the waiters of the endpoint being finalised are local to the
 current core, at the call state). `H p = some .ep` is the cap's typing, taken as a hypothesis here. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.DelEpLoopA
 import Fl4ProofsA64.P3.DelBlkKeepA
@@ -52,8 +53,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s s' : S} {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 /-- **Every receiver's reply object points back to it** (A64 P1's `ReplyInv0.recv`, through `EpStateRel`). -/
-theorem JStage3TA.repOKA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.repOKA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {t : U64} (ht : t ∈ Z.T) : RepOKA σ (specPtr t) := by
   intro x hx ep r d hs
   have h := J.ep.at_tcb ht hx
@@ -77,9 +78,15 @@ theorem JStage3TA.repOKA
   have back' : L.mem s (Endp.rTcbA (L.mem s (tReplyA t))) = t := back
   rw [hb, back', optRef_ne t0]
 
-/-- An IPC object's word is not written by the scheduler. -/
-theorem JStage3TA.ipc_offMA
+/-- `JStage3BA.repOKA` at `JStage3TA`. -/
+theorem JStage3TA.repOKA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {t : U64} (ht : t ∈ Z.T) : RepOKA σ (specPtr t) :=
+  J.toBA.repOKA ht
+
+/-- An IPC object's word is not written by the scheduler. -/
+theorem JStage3BA.ipc_offMA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {b : U64} (hw : IpcObjWA N E Rp b) : ¬ MWrA (st := st) Z m σ s b := by
   have hks := J.ipc_ksA hw
   obtain ⟨e, len, he, e1, e2⟩ := J.ipc_thA hw
@@ -104,9 +111,15 @@ theorem JStage3TA.ipc_offMA
     · exact k 3488#u64 (by simp) e'
     · rw [inqA_eq] at e'; exact k _ (by simp) e'
 
-/-- A word of the endpoint loop's write set is an IPC object word or a state / `Ep` link word of a TCB. -/
-theorem JStage3TA.epSig_casesA
+/-- `JStage3BA.ipc_offMA` at `JStage3TA`. -/
+theorem JStage3TA.ipc_offMA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {b : U64} (hw : IpcObjWA N E Rp b) : ¬ MWrA (st := st) Z m σ s b :=
+  J.toBA.ipc_offMA hw
+
+/-- A word of the endpoint loop's write set is an IPC object word or a state / `Ep` link word of a TCB. -/
+theorem JStage3BA.epSig_casesA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {b : U64} (h : EpSigWA Rp Q p b) :
     IpcObjWA N E Rp b ∨ ∃ u ∈ Z.T, b = wa u 3328#u64 ∨ b = wa u 3496#u64 ∨ b = wa u 3504#u64 := by
   rcases h with h | ⟨r, hr, rfl⟩ | ⟨t, ht, h⟩
@@ -129,9 +142,16 @@ theorem JStage3TA.epSig_casesA
       · refine Or.inr (Or.inr (UScalar.eq_of_val_eq ?_))
         rw [h, hv _ (by simp)]; simp
 
-/-- The endpoint loop's write set is a scheduler / IPC-object write set. -/
-theorem JStage3TA.epW_stepNA
+/-- `JStage3BA.epSig_casesA` at `JStage3TA`. -/
+theorem JStage3TA.epSig_casesA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {b : U64} (h : EpSigWA Rp Q p b) :
+    IpcObjWA N E Rp b ∨ ∃ u ∈ Z.T, b = wa u 3328#u64 ∨ b = wa u 3496#u64 ∨ b = wa u 3504#u64 :=
+  J.toBA.epSig_casesA hp hQ h
+
+/-- The endpoint loop's write set is a scheduler / IPC-object write set. -/
+theorem JStage3BA.epW_stepNA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {b : U64}
     (h : EpSigWA Rp Q p b ∨ MWrA (st := st) Z m σ s b) : SchedStepNWA (st := st) N E Rp Z m σ s b := by
   rcases h with h | h
@@ -159,9 +179,16 @@ theorem JStage3TA.epW_stepNA
   · exact key _ (by simp) (by simp) (by simp) (by simp)
   · exact key _ (by simp) (by simp) (by simp) (by simp)
 
-/-- A TCB word at an offset the endpoint finaliser does not write. -/
-theorem JStage3TA.tcbWord_offEpA
+/-- `JStage3BA.epW_stepNA` at `JStage3TA`. -/
+theorem JStage3TA.epW_stepNA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {b : U64}
+    (h : EpSigWA Rp Q p b ∨ MWrA (st := st) Z m σ s b) : SchedStepNWA (st := st) N E Rp Z m σ s b :=
+  J.toBA.epW_stepNA hp hQ h
+
+/-- A TCB word at an offset the endpoint finaliser does not write. -/
+theorem JStage3BA.tcbWord_offEpA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096)
     (h7 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
       K.val ≠ 3592) :
@@ -192,9 +219,18 @@ theorem JStage3TA.tcbWord_offEpA
   · exact other _ (by simp) (by simpa using h7.2.1) e
   · exact other _ (by simp) (by simpa using h7.2.2.1) e
 
-/-- A reply object's link words are not written by the endpoint finaliser. -/
-theorem JStage3TA.reply_offEpA
+/-- `JStage3BA.tcbWord_offEpA` at `JStage3TA`. -/
+theorem JStage3TA.tcbWord_offEpA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {t K : U64} (ht : t ∈ Z.T) (hK : K.val < 4096)
+    (h7 : K.val ≠ 3328 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧
+      K.val ≠ 3592) :
+    ¬ (EpSigWA Rp Q p (wa t K) ∨ MWrA (st := st) Z m σ s (wa t K)) :=
+  J.toBA.tcbWord_offEpA hp hQ ht hK h7
+
+/-- A reply object's link words are not written by the endpoint finaliser. -/
+theorem JStage3BA.reply_offEpA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {r b : U64} (hr : r ∈ Rp)
     (lo : r.val + 8 ≤ b.val) (hi : b.val < r.val + 32) :
     ¬ (EpSigWA Rp Q p b ∨ MWrA (st := st) Z m σ s b) := by
@@ -229,6 +265,14 @@ theorem JStage3TA.reply_offEpA
     rcases h with rfl | h
     · rw [Endp.val_st hta]; omega
     · unfold TL at h; omega
+
+/-- `JStage3BA.reply_offEpA` at `JStage3TA`. -/
+theorem JStage3TA.reply_offEpA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : U64} (hp : p ∈ E) {Q : Set U64} (hQ : Q ⊆ Z.T) {r b : U64} (hr : r ∈ Rp)
+    (lo : r.val + 8 ≤ b.val) (hi : b.val < r.val + 32) :
+    ¬ (EpSigWA Rp Q p b ∨ MWrA (st := st) Z m σ s b) :=
+  J.toBA.reply_offEpA hp hQ hr lo hi
 
 /-- **The notification relation across the endpoint loop**: the notification words are not written; a waiter's block
 word is the endpoint, so no notification waiter is in `Q`; the new state words are read off `EpStateRel`. -/

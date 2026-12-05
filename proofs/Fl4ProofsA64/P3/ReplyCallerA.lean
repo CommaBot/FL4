@@ -5,6 +5,7 @@ state is unreachable.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.DelEpRecA
 open Aeneas Aeneas.Std Result
 
@@ -20,8 +21,8 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 /-- **The caller of a reply** (module docstring). -/
-theorem JStage3TA.replyCallerA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.replyCallerA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64) :
     L.mem s (Endp.rTcbA p) ∈ Z.T ∧
       (L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_REPLY ∨
@@ -32,6 +33,15 @@ theorem JStage3TA.replyCallerA
   have b := R.back p hp h0
   have ht : L.mem s (Endp.rTcbA p) ∈ H.tcbs := b.2.1
   exact ⟨J.tcbs ▸ ht, b.2.2.2⟩
+
+/-- `JStage3BA.replyCallerA` at `JStage3TA`. -/
+theorem JStage3TA.replyCallerA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64) :
+    L.mem s (Endp.rTcbA p) ∈ Z.T ∧
+      (L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_REPLY ∨
+        L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_RECV) :=
+  J.toBA.replyCallerA hH h0
 
 end
 
