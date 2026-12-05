@@ -6,14 +6,14 @@ cap returns, the spec outcome holds, and the Stage-3 record holds again.
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
 (`UtScopeA`, an empty slot until the Untyped line is merged), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the TCB group (`TcbScopeA`), the cache-maintenance
 group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`, `IRQClearIRQHandler`), the one-word reply group (`ReplyScopeA`:
-`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
+`ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Pending lift** (no record-level arm yet; not in scope): IPC (Endpoint, Reply, Notification send waking a thread),
 TCB labels without a record arm, the SchedContext
 labels without a record arm, SchedControl, IRQ control, CancelBadgedSends,
 the spec decoder's matching error of those `Err` returns.
 **Waiting for their line's statement**: Untyped (its theorems are stated over definitions of
-`par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU (S4), `TCB_Suspend` with a live
+`par/a64-p3-ut`, not on this branch), Revoke / Delete (delete-hooks), VCPU `SetTCB` / `Run` (s4w checkpoint b), `TCB_Suspend` with a live
 `cancel_run`. **Deferred** (backlog): SetTimer, TCB Write / Copy / ReadRegisters-with-suspend, PT map Ext, frame map
 Stage-2, the T2 unmap shrink, `derive_subframe`.
 
@@ -30,6 +30,7 @@ import Fl4ProofsA64.P3.Stage3DispDomA
 import Fl4ProofsA64.P3.Stage3DispErrA
 import Fl4ProofsA64.P3.Stage3DispIpcA
 import Fl4ProofsA64.P3.Stage3DispScA
+import Fl4ProofsA64.P3.Stage3DispVcpuA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -67,7 +68,8 @@ def DispScopeA (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
     IrqScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ lbl len slot blk call don fp buf extra Out ∨
     ReplyScopeA st AR Z OS ar s σ lbl len slot blk call don fp buf extra Out ∨
     DomScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
-    ErrScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out
+    ErrScopeA st AR Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    VcpuScopeA st AR Z OS n ar s a σ lbl len slot blk call don fp buf extra Out
 
 /-- **The dispatch top** (module docstring): the record by result (`A64RelRS3`; `A64RelPS3` after `Preempted`). -/
 theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
@@ -87,7 +89,8 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     fun h => h.elim (fun h => (FlScopeA.sound J h).toR) fun h =>
       h.elim (fun h => (IrqScopeA.sound (hCnt := hCnt) hA hM hPl J hfm h).toR) fun h =>
       h.elim (fun h => (ReplyScopeA.sound hA hM hPl J hfm h).toR) fun h =>
-      h.elim (fun h => (DomScopeA.sound hA hM hPl J hfm h).toR) fun h => (ErrScopeA.sound J h).toR
+      h.elim (fun h => (DomScopeA.sound hA hM hPl J hfm h).toR) fun h =>
+      h.elim (fun h => (ErrScopeA.sound J h).toR) fun h => (VcpuScopeA.sound hA hM hPl J hfm h).toR
 
 end
 

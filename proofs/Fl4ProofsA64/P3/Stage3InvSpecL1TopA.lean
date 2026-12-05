@@ -6,6 +6,7 @@ groups and the five Lift 1 groups), in the shape of the `InvSpecA` clause of `JS
 Named premises: those of the arms, [P] `IrqPlatA` (IRQ control issue). New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecL1IrqTopA
+import Fl4ProofsA64.P3.Stage3DispVcpuA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -58,7 +59,7 @@ theorem DispScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   have F : FrontPinA Z.th σ slot mi sl c excaps buffer args := ⟨hmi, hsl, hab, gc, eib, hex, gargs⟩
   have B : ArgsLabA st s info buf mi args := J.argsLabA hinfo hBV hmi gargs
-  rcases h with h | h | h | h | h | h
+  rcases h with h | h | h | h | h | h | h
   · exact DispScope4A.invSpecA hA hM hPl J hfm h hinfo r s' a' σ' hd hOut done hdone mi sl c excaps buffer args hmi
       front hsl hc hok hab hBV gc eib hex gargs
   · exact FlScopeA.invSpecA J h rfl hd hOut hdone F hc B cptr
@@ -66,6 +67,7 @@ theorem DispScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
   · exact ReplyScopeA.invSpecA hA hM hPl J hfm h rfl hd hOut hdone F hc B cptr
   · exact DomScopeA.invSpecA hA hM hPl J hfm h rfl rfl hd hOut hdone F hc hok B cptr
   · exact (ErrScopeA.false_of h hd hdone).elim
+  · exact VcpuScopeA.invSpecA J h hd hOut hdone F cptr
 
 end
 

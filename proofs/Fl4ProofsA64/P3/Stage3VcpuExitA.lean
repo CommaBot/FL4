@@ -15,6 +15,7 @@ Composes existing `JStage3A` building blocks with zero hand-rebuilt records, zer
 import Fl4ProofsA64.P3.VcpuDelHookA
 import Fl4ProofsA64.P3.VcpuExitJA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpu2A
+import Fl4ProofsA64.P3.Stage3VcpuRunA
 
 open Aeneas Aeneas.Std Result fl4_core_a64
 
@@ -597,6 +598,20 @@ private theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
     hj5' hj7'
   rwa [hZ] at h
 
+/-- The VPPI mask step on the current thread's VCPU is a `DlA` step. -/
+private theorem vppiBlock_dlA (ct : ObjRef) (irq : Word) : NdDlA (do
+    let vcOpt ← getRunVcpu (Z := Unit) ct
+    match vcOpt with
+    | some vc => NonDet.when (irq = 27) do
+        let v ← getVcpu vc
+        let mk := Function.update v.vcpuVppiMasked .vppiEventIRQ_VTimer true
+        setVcpu vc { v with vcpuVppiMasked := mk }
+    | none => pure ()) := by
+  refine NdDlA.bind (getRunVcpu_dlA _) fun o => ?_
+  cases o with
+  | none => exact NdDlA.pure _
+  | some vc => exact NdDlA.when (NdDlA.bind (getVcpu_dlA _) fun _ => setVcpu_dlA _ _)
+
 end exitHelpers
 
 section vcpuExit
@@ -643,8 +658,9 @@ theorem JStage3A.vcpuRunExitA {ar : machine.Arch A} (hPl : ArchPlat ar)
       let (s2, a2) ← vcpu.complete_run st ar s1 a1 ct stop w1 w2 w3
       let (_, s3, a3) ← sched.check_budget st ar s2 a2
       ok (s3, a3)) ⦃ res =>
-      ∃ hw' σ',
+      ∃ hw' σ' σ1,
         fl4HandleVcpuRunExit (Z := Unit) ⟨stopSpec, w1.bv, w2.bv, w3.bv⟩ σ = ({((), σ')}, False) ∧
+        updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) ∧ DrA σ1 σ' ∧
         JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7A st (J7R2A st ar hPl.ipa)) res.1 res.2 σ' m ⦄ := by
   have hArTs : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄ := by
@@ -688,8 +704,10 @@ theorem JStage3A.vcpuRunExitA {ar : machine.Arch A} (hPl : ArchPlat ar)
   have hs3 : s3 = s2 := congrArg (fun t => t.2.1) heq3
   have ha3 : a3 = a2 := congrArg (fun t => t.2.2) heq3
   rw [hs3, ha3]
-  exact (WP.spec_ok (s2, a2)).2 ⟨hw2, σ2,
-    fl4HandleVcpuRunExit_nonvppi_stage3A hne_vppi hsp_ts hσ1_ct hsp_cr hcb_sp, J2⟩
+  exact (WP.spec_ok (s2, a2)).2 ⟨hw2, σ2, σ1,
+    fl4HandleVcpuRunExit_nonvppi_stage3A hne_vppi hsp_ts hσ1_ct hsp_cr hcb_sp, hsp_ts,
+    fl4CompleteRun_drC (specPtr (L.curW s1)) stopSpec w1.bv w2.bv w3.bv σ1 hσ1_ct.symm ((), σ2)
+      (by rw [hsp_cr]; exact Set.mem_singleton _), J2⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **§3 VM-exit refinement (VPPI, pre-`syscall.finish`) on `JStage3A`**:
@@ -742,8 +760,9 @@ theorem JStage3A.vcpuRunVppiA {ar : machine.Arch A} (hPl : ArchPlat ar)
       let (s3, a3) ← vcpu.complete_run st ar s2 a2 ct fl4_abi.consts.vcpu_run_stop.VPPI irq_id 0#u64 0#u64
       let (_, s4, a4) ← sched.check_budget st ar s3 a3
       ok (s4, a4)) ⦃ res =>
-      ∃ hw' σ',
+      ∃ hw' σ' σ1,
         fl4HandleVcpuRunExit (Z := Unit) ⟨.vppi, irq_id.bv, 0, 0⟩ σ = ({((), σ')}, False) ∧
+        updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) ∧ DrA σ1 σ' ∧
         JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7A st (J7R2A st ar hPl.ipa)) res.1 res.2 σ' m ⦄ := by
   have hArTs : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄ := by
@@ -867,8 +886,12 @@ theorem JStage3A.vcpuRunVppiA {ar : machine.Arch A} (hPl : ArchPlat ar)
   have hs4 : s4 = s3 := congrArg (fun t => t.2.1) heq4
   have ha4 : a4 = a3 := congrArg (fun t => t.2.2) heq4
   rw [hs4, ha4]
-  exact (WP.spec_ok (s3, a3)).2 ⟨hw3, σ3,
-    fl4HandleVcpuRunExit_vppi_stage3A hsp_ts hσ1_ct hsp_vp hsp_cr hcb_sp, J3⟩
+  have K1 : DlA σ1 σ2 := vppiBlock_dlA (specPtr ct) irq_id.bv σ1 ((), σ2) (by rw [hsp_vp]; exact Set.mem_singleton _)
+  have K2 : DlA σ2 σ2m := dlA_eqA rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  exact (WP.spec_ok (s3, a3)).2 ⟨hw3, σ3, σ1,
+    fl4HandleVcpuRunExit_vppi_stage3A hsp_ts hσ1_ct hsp_vp hsp_cr hcb_sp, hsp_ts,
+    (DlA.toDr (dlA_trans K1 K2)).trans (fl4CompleteRun_drC (specPtr ct) RunStop.vppi irq_id.bv (0#u64).bv (0#u64).bv
+      σ2m ((K1.cur.trans hσ1_ct).symm) ((), σ3) (by rw [hsp_cr]; exact Set.mem_singleton _)), J3⟩
 
 end vcpuExit
 

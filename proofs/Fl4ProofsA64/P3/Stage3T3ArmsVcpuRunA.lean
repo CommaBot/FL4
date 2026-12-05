@@ -3211,6 +3211,25 @@ theorem JSyscallA.vcpuRunA {ar : machine.Arch A}
               exact ⟨xct, frame, offset, in_mask, out_mask, vgicSpec, hw11, σ11, hkx, hpin, hsts_spec_r, hperf, J11⟩
           | _ => rw [hcap_buf] at hdec; simp [error.illegal, bind_ok] at hdec
 
+/-- **The VCPU invocations that touch no thread state but the caller's own** (every one but `SetTCB` and `Run`):
+`fl4PerformVcpuInv` of these is a `DlA` step (`P3/Stage3VcpuKeepA`). -/
+def VcpuPlainA : Fl4VcpuInvocation → Prop
+  | .setTcb _ _ => False
+  | .run _ _ _ _ _ _ _ => False
+  | _ => True
+
+/-- The VCPU label constants (`fl4_abi::label`) that `vcpuDecodeA` tells apart. -/
+theorem vcpuLabelNe : fl4_abi.label.ARMVCPUSetTCB ≠ fl4_abi.label.ARMVCPURun ∧
+    fl4_abi.label.ARMVCPUInjectIRQ ≠ fl4_abi.label.ARMVCPURun ∧ fl4_abi.label.ARMVCPUReadReg ≠ fl4_abi.label.ARMVCPURun ∧
+    fl4_abi.label.ARMVCPUWriteReg ≠ fl4_abi.label.ARMVCPURun ∧ fl4_abi.label.ARMVCPUAckVPPI ≠ fl4_abi.label.ARMVCPURun ∧
+    fl4_abi.label.ARMVCPUReadState ≠ fl4_abi.label.ARMVCPURun ∧
+    fl4_abi.label.ARMVCPUWriteState ≠ fl4_abi.label.ARMVCPURun ∧
+    fl4_abi.label.ARMVCPURun ≠ fl4_abi.label.ARMVCPUSetTCB := by
+  unfold fl4_abi.label.ARMVCPUSetTCB fl4_abi.label.ARMVCPURun fl4_abi.label.ARMVCPUInjectIRQ
+    fl4_abi.label.ARMVCPUReadReg fl4_abi.label.ARMVCPUWriteReg fl4_abi.label.ARMVCPUAckVPPI
+    fl4_abi.label.ARMVCPUReadState fl4_abi.label.ARMVCPUWriteState
+  decide
+
 /-- **Unified VCPU invocation dispatcher (`JSyscallA → JStage3A`)** covering all 8 AArch64 VCPU
 labels (`60` SetTCB, `61` InjectIRQ, `62` ReadReg, `63` WriteReg, `64` AckVPPI, `67` ReadState,
 `68` WriteState, `69` Run) plus illegal labels. Zero global `FrameMemRelA`; zero hand-rebuilt
@@ -3270,55 +3289,63 @@ theorem JSyscallA.vcpuDecodeA {ar : machine.Arch A}
             Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, ws))
             Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)) ∧
       JStage3A st AR { Z with hw := hw' } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m := by
+        (J7A st (J7R2A st ar hPl.ipa)) s3 a3 σ3 m ∧
+      ((label ≠ fl4_abi.label.ARMVCPUSetTCB → label ≠ fl4_abi.label.ARMVCPURun → VcpuPlainA inv) ∧
+        (label = fl4_abi.label.ARMVCPUSetTCB → (∃ v t, inv = .setTcb v t) ∧
+          (.ok [], σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit) (.vcpu inv)).run
+            (stUpdA σ σ.curThread x .restart)).1) ∧
+        (label = fl4_abi.label.ARMVCPURun →
+          (∃ v fr o i p g, inv = .run v (specPtr (L.curW s)) fr o i p g) ∧
+          (.ok [], σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit) (.vcpu inv)).run
+            (stUpdA σ σ.curThread x .restart)).1)) := by
   by_cases h60 : label = fl4_abi.label.ARMVCPUSetTCB
   · subst h60
     obtain ⟨x, ptr, hw', σ3, hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuSetTcbA hA hM hPl hfm hP hAK hVR hCs h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUSetTCB fl4LabelOf; rfl) hex0 hNoZomb hdec
-    exact ⟨x, .setTcb (specPtr vc) (specPtr ptr), hw', Ac, σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .setTcb (specPtr vc) (specPtr ptr), hw', Ac, σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun h => absurd rfl h, fun _ => ⟨⟨_, _, rfl⟩, hperf⟩, fun h => absurd h vcpuLabelNe.1⟩⟩
   by_cases h61 : label = fl4_abi.label.ARMVCPUInjectIRQ
   · subst h61
     obtain ⟨x, idx, lr, σ3, Ac', hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuInjectIrqA hA hM hPl hfm hP hAK hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUInjectIRQ fl4LabelOf; rfl) hlen hargs hdec
-    exact ⟨x, .injectIrq (specPtr vc) idx lr, Z.hw, Ac', σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .injectIrq (specPtr vc) idx lr, Z.hw, Ac', σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun _ _ => trivial, fun h => absurd h h60, fun h => absurd h vcpuLabelNe.2.1⟩⟩
   by_cases h62 : label = fl4_abi.label.ARMVCPUReadReg
   · subst h62
     obtain ⟨x, field, σ2, σ3, ws, Ac', hx, hpin, hst, hperf, hrep, J3'⟩ :=
       J.vcpuReadRegA hA hM hPl hfm hP hAK hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUReadReg fl4LabelOf; rfl) hlen hargs hdec
-    exact ⟨x, .readReg (specPtr vc) field, Z.hw, Ac', σ3, hx, hpin, hst, Or.inr ⟨σ2, ws, hperf, hrep⟩, J3'⟩
+    exact ⟨x, .readReg (specPtr vc) field, Z.hw, Ac', σ3, hx, hpin, hst, Or.inr ⟨σ2, ws, hperf, hrep⟩, ⟨J3', fun _ _ => trivial, fun h => absurd h h60, fun h => absurd h vcpuLabelNe.2.2.1⟩⟩
   by_cases h63 : label = fl4_abi.label.ARMVCPUWriteReg
   · subst h63
     obtain ⟨x, field, val, σ3, Ac', hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuWriteRegA hA hM hPl hfm hP hAK hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUWriteReg fl4LabelOf; rfl) hlen hargs hdec
-    exact ⟨x, .writeReg (specPtr vc) field val, Z.hw, Ac', σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .writeReg (specPtr vc) field val, Z.hw, Ac', σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun _ _ => trivial, fun h => absurd h h60, fun h => absurd h vcpuLabelNe.2.2.2.1⟩⟩
   by_cases h64 : label = fl4_abi.label.ARMVCPUAckVPPI
   · subst h64
     obtain ⟨x, σ3, Ac', hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuAckVppiA hA hM hPl hfm hAK hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUAckVPPI fl4LabelOf; rfl) hlen hargs hdec
-    exact ⟨x, .ackVppi (specPtr vc), Z.hw, Ac', σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .ackVppi (specPtr vc), Z.hw, Ac', σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun _ _ => trivial, fun h => absurd h h60, fun h => absurd h vcpuLabelNe.2.2.2.2.1⟩⟩
   by_cases h67 : label = fl4_abi.label.ARMVCPUReadState
   · subst h67
     obtain ⟨x, frame, mask, σ3, hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuReadStateA hA hM hPl hfm hP hAK hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUReadState fl4LabelOf; rfl) hlen hargs hex0 hNoS2 hdec
-    exact ⟨x, .stateTransfer (specPtr vc) (specPtr frame) mask.bv true (0, []), Z.hw, Ac, σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .stateTransfer (specPtr vc) (specPtr frame) mask.bv true (0, []), Z.hw, Ac, σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun _ _ => trivial, fun h => absurd h h60, fun h => absurd h vcpuLabelNe.2.2.2.2.2.1⟩⟩
   by_cases h68 : label = fl4_abi.label.ARMVCPUWriteState
   · subst h68
     obtain ⟨x, frame, mask, vgicSpec, σ3, hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuWriteStateA hA hM hPl hfm hP hAK hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPUWriteState fl4LabelOf; rfl) hlen hargs hex0 hNoS2 hAgreeWS hdec
-    exact ⟨x, .stateTransfer (specPtr vc) (specPtr frame) mask.bv false vgicSpec, Z.hw, Ac, σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .stateTransfer (specPtr vc) (specPtr frame) mask.bv false vgicSpec, Z.hw, Ac, σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun _ _ => trivial, fun h => absurd h h60, fun h => absurd h vcpuLabelNe.2.2.2.2.2.2.1⟩⟩
   by_cases h69 : label = fl4_abi.label.ARMVCPURun
   · subst h69
     obtain ⟨x, frame, offset, inMask, outMask, vgicSpec, hw', σ3, hx, hpin, hst, hperf, J3'⟩ :=
       J.vcpuRunA hA hM hPl hfm hP hAK hVR hS2R hCs hCsN h1 hnvm hslot hcov hcap hvc hext hSC hfp
         (by rw [hlbl]; unfold fl4_abi.label.ARMVCPURun fl4LabelOf; rfl) hlen hargs hAgreeRun hdec
-    exact ⟨x, .run (specPtr vc) (specPtr (L.curW s)) (specPtr frame) offset.bv inMask.bv outMask.bv vgicSpec, hw', Ac, σ3, hx, hpin, hst, Or.inl hperf, J3'⟩
+    exact ⟨x, .run (specPtr vc) (specPtr (L.curW s)) (specPtr frame) offset.bv inMask.bv outMask.bv vgicSpec, hw', Ac, σ3, hx, hpin, hst, Or.inl hperf, ⟨J3', fun _ h => absurd rfl h, fun h => absurd h vcpuLabelNe.2.2.2.2.2.2.2, fun _ => ⟨⟨_, _, _, _, _, _, rfl⟩, hperf⟩⟩⟩
   -- Illegal label: `vcpu.decode` returns `error.illegal`
   unfold syscall.decode_invocation at hdec
   rw [show sched.cur_thread st s = ok (L.curW s) from eq_of_spec_fd (sched.cur_thread.spec s), bind_ok] at hdec
