@@ -558,7 +558,7 @@ theorem JStage3A.chargeSendBlkA
       have Qh : QKeepA σ τ :=
         (QKeepA.upd hx0 (QObjA.ofSc (y := yh) fun h =>
           ⟨by rwa [hrep'] at h, fun a => (scActive_of_maxA hrm').trans a⟩)).trans (QKeepA.of_kheap τkh ⟨by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl, by rw [hτ]; rfl⟩)
-      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl ⟨rfl, rfl, rfl, rfl⟩)
+      have Qf : QKeepA τ σ1 := (QKeepA.upd hkτ (QObjA.ofTcb (y := x1) rfl)).trans (QKeepA.of_kheap rfl (DomKeepA.ofKey rfl))
       have Q01 : QBlkA (specPtr '' E) (specPtr '' N) σ σ1 := QSendA.toBlk J.ipcSorted (Qh.trans Qf).toSend
       have hq1 : ∀ a ∈ xe.epQueue, ∃ y, σ1.kheap a = some (.tcb y) := fun a ha => by
         by_cases e : a = specPtr t

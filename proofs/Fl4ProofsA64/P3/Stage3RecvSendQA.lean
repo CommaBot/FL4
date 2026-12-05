@@ -126,7 +126,7 @@ theorem recvSend_run_qsA {i : ObjRef} {M N : ObjRef → Prop} {th : TypedHeapA} 
   have Q : QStepA none none σ x.2 :=
     recvSend_run_stepA (i := i) (M := M) (N := N) hPl sf hR hV htr hk hkt hks hal none hst
       (fun _ _ h _ => absurd rfl h) hcase hMt hMs hNs x hx
-  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_, ⟨by rw [K.frame], by rw [K.frame], by rw [K.frame], by rw [K.frame]⟩⟩
+  refine ⟨Q.prio, Q.ep, Q.ntfn, fun A p y' k hp hr => ?_, fun p y hp => ?_, DomKeepA.ofKey (by rw [K.frame])⟩
   · obtain ⟨y, k0, hy, a⟩ := Q.sc p y' k hp
     obtain ⟨y1, hy1, s⟩ := SIKA.scF K hy
     have rm : y'.scRefillMax = y.scRefillMax := by

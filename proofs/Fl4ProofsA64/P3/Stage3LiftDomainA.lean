@@ -500,7 +500,7 @@ theorem JStage3A.setDomain_stepA
     (fun q z h => by rw [hk]; exact h) (fun q z h => by rw [hk]; exact h)
   exact J.of_stepFinA (Q := Q') (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
     (F.wr.mono fun _ h => Or.inl (Or.inl h)) O (SSzA.of_kheap hk)
-    (QKeepA.of_kheap hk (by obtain ⟨f, h | h⟩ := hra <;> (subst h; exact ⟨rfl, rfl, rfl, rfl⟩))) hum (fun _ _ => rfl)
+    (QKeepA.of_kheap hk (by obtain ⟨f, h | h⟩ := hra <;> (subst h; exact DomKeepA.ofKey rfl))) hum (fun _ _ => rfl)
     (BlkOK.bxi blk') sysl symL userOK j7 E'.sched ep ntfn reply bufCover bufAl idle E'.mcp E'.links SI'
     (J.sidle.congr hk hidle
       (by obtain ⟨f, h | h⟩ := hra <;> (subst h; exact Nat.le_refl _))) rv blkQ V'

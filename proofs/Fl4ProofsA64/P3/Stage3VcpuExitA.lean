@@ -585,7 +585,7 @@ private theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
     ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun _ y _ h => ⟨y, h⟩)
     ⟨fun _ x h => ⟨x, h, rfl⟩, fun _ x h => ⟨x, h, List.Sublist.refl _⟩,
      fun _ x h => ⟨x, h, List.Sublist.refl _⟩, fun _ y k h => ⟨y, k, h, fun r => ⟨r, id⟩⟩,
-     fun _ y h => ⟨y, h, id⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
+     fun _ y h => ⟨y, h, id⟩, DomKeepA.ofKey rfl⟩
     rfl hAR2 (fun _ _ => rfl) J.bufAl J.sys J.sq J.poolOff (hZ.symm ▸ hsr_m) J.scCov
     ⟨J.ep.1, J.ep.2, J.ep.3, J.ep.4⟩ ⟨J.ntfn.1, J.ntfn.2⟩
     (by cases J.reply; constructor <;> assumption) J.bufCover

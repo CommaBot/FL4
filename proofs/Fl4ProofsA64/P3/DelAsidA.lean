@@ -210,7 +210,7 @@ theorem pool_write_jointA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
   have hER := J.1.ext.of_storePoolE (Lv := Z.Lv) (i := i) hp hk hkind
     (fun b hb => hmem b (hall b (.nslot b (.ext b hb))) (hExt b hb)) hunmS2
   refine ⟨J.of_sameVsA (σ' := poolSetA σ2 p (Function.update f (BitVec.ofNat 9 i.val) (poolEntA word)))
-      (P0 := ∅) Hm (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl, rfl⟩)
+      (P0 := ∅) Hm (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl)
       (fun q r hq => ?_) (fun q hq => ?_) (fun t ht => ?_) (fun c hc' => ?_) (fun v hv => ?_)
       rfl rfl (fun q v h => ?_) (fun q es h => ?_) (fun q l1 h => ?_)
       (fun _ h1 h2 => ⟨h1, h2⟩) (by rw [L.ksb_wr]; exact hVR) hER,
@@ -243,7 +243,7 @@ theorem pool_write_jointA (E : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
 theorem JAtZAX.of_vmA (J : JAtZAX (L := L) AR Z s a σ m) {σ' : Fl4SpecA64.State Unit} (h : VmA σ σ') :
     JAtZAX (L := L) AR Z s a σ' m := by
   obtain ⟨mr, am, vt, nv, rfl⟩ := h
-  exact J.of_spec { toSpecGlobA := (by constructor <;> first | rfl | exact ⟨rfl, rfl, rfl, rfl⟩), kh := fun _ _ => rfl, ext := fun _ _ e _ => e,
+  exact J.of_spec { toSpecGlobA := (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl), kh := fun _ _ => rfl, ext := fun _ _ e _ => e,
                     cdt := rfl, orig := rfl }
 
 theorem JAtZAX.of_hwA (J : JAtZAX (L := L) AR Z s a σ m) {a' : A} {hw : HwRootA} (h : AR a' hw) :

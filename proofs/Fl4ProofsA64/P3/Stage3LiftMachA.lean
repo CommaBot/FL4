@@ -78,7 +78,7 @@ theorem JStage3A.of_machA {ar : machine.Arch A} {nA : U64}
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
   have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩,
+    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩,
       fun q => Or.inl (by rw [kh]), um⟩
   have HS : SpecSchedA σ σ2 :=
     { kh := fun q => Or.inl (by rw [kh])
@@ -123,7 +123,7 @@ theorem JStage3A.of_machA {ar : machine.Arch A} {nA : U64}
       (fun _ x h => ⟨x, by rwa [kh] at h, rfl, rfl⟩)
   exact
     JStage3A.of_schedWr (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) J
-      (WritesIn.refl _ _) HS SSz (QKeepA.of_kheap kh ⟨by rw [e2], by rw [e2], by rw [e2], by rw [e2]⟩) um har (fun _ _ => rfl)
+      (WritesIn.refl _ _) HS SSz (QKeepA.of_kheap kh (DomKeepA.ofKey (by rw [e2]))) um har (fun _ _ => rfl)
       (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy)) J.sys J.sq J.poolOff
       (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
       (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)

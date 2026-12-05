@@ -333,7 +333,7 @@ theorem JAtZAX.of_specVcpuNonLinkA {AR : A → HwRootA → Prop} {Z : XSetsA} {s
     obtain ⟨y, n, hkc, -⟩ := J.1.sch.sc c hc
     exact hkh_other _ (hne_nonV _ (by rw [hkc]; simp))
   have hG : SpecGlobA σ (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩
   have hst' : StateRelA Z.th (L.mem s) (updKSc σ (specPtr vc) (.archObj (.vcpu v'))) :=
     { cnode := fun p r hp => by
         obtain ⟨cs, hkcs, hrest⟩ := J.1.st.cnode p r hp

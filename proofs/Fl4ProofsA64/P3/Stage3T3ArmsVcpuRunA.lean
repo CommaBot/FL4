@@ -750,7 +750,7 @@ theorem set_thread_state_running_vm_stage3A {ar : machine.Arch A} {nA : U64}
     · subst ep; rw [updKSc_same] at h; cases h
     · exact ⟨y, by rwa [updKSc_other _ ep] at h⟩
   have hQk : QKeepA σ σ_vm := by
-    refine ⟨fun p y hy => ?_, fun p x0 hp => ?_, fun p x0 hp => ?_, fun p y k hp => ?_, fun p y hp => ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
+    refine ⟨fun p y hy => ?_, fun p x0 hp => ?_, fun p x0 hp => ?_, fun p y k hp => ?_, fun p y hp => ?_, DomKeepA.ofKey rfl⟩
     · by_cases ep : p = specPtr ct
       · subst ep; rw [updKSc_same] at hy; cases hy; exact ⟨x, hk, rfl⟩
       · exact ⟨y, by rwa [updKSc_other _ ep] at hy, rfl⟩
@@ -2008,7 +2008,7 @@ theorem ntfn_set_idle_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64}
        by_cases e : p = specPtr nf
        · rw [e, updKSc_same] at hy; cases hy
        · rw [updKSc_other _ e] at hy; exact ⟨y, hy, id⟩,
-     ⟨rfl, rfl, rfl, rfl⟩⟩
+     DomKeepA.ofKey rfl⟩
   obtain ⟨-, hB0, hX0, hSg0, hS0⟩ := J.sys.ent.bxi
   have hst_act : L.epState s nf = 2#u64 := by
     obtain ⟨x0, hx0, hr0⟩ := J.ntfn.ntfn nf hnf

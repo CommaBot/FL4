@@ -69,7 +69,7 @@ theorem ut_setCap_gA (cap : Cap) (sl : CslotPtr) : UtGA (setCap (Z := Unit) cap 
     obtain rfl : y = (o, σ1) := hy
     obtain ⟨o0, -, hr2⟩ := setObject_mem h
     rw [hr2]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩
   have kfail : ∀ f : KernelObject → NonDet (State Unit) Unit, r ∈ ((NonDet.fail >>= f) σ1).1 → False := by
     intro f h
     obtain ⟨y, hy, -⟩ := mem_bindA.1 h
@@ -94,7 +94,7 @@ theorem ut_setCdt_gA (t : Cdt) : UtGA (setCdt (Z := Unit) t) := fun σ r hr => b
   obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
   obtain rfl : x = (σ, σ) := hx
   obtain rfl : r = ((), { σ with cdt := t }) := hr
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩
 
 theorem ut_modify_gA {g : State Unit → State Unit} (h : ∀ σ, SpecGlobA σ (g σ)) :
     UtGA (NonDet.modify g) := fun σ r hr => by
@@ -103,13 +103,13 @@ theorem ut_modify_gA {g : State Unit → State Unit} (h : ∀ σ, SpecGlobA σ (
 
 theorem ut_setOriginal_gA (sl : CslotPtr) (v : Bool) : UtGA (setOriginal (Z := Unit) sl v) :=
   UtGA.bind (UtGA.gets _) fun _ => ut_modify_gA fun _ =>
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩
 
 theorem ut_doExtendedOp_gA (eop : DetExtMonad Unit) : UtGA (doExtendedOp (Z := Unit) eop) := by
   unfold doExtendedOp
   refine UtGA.bind (.state fun σ r h => by obtain rfl : r = (σ, σ) := h; rfl) fun _ => ?_
   refine UtGA.bind (.state fun σ r h => by rw [h.2]) fun _ => ut_modify_gA fun _ =>
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩
 
 theorem ut_createCap_gA (t : ApiObjectType) (bits : Nat) (src : CslotPtr) (dev : Bool) (x : CslotPtr × ObjRef) :
     UtGA (createCap (Z := Unit) t bits src dev x) := by
@@ -127,7 +127,7 @@ theorem ut_mapMx_gA {α : Type} {f : α → NonDet (State Unit) Unit} (h : ∀ a
 theorem ut_doMachineOp_gA {α : Type} (mop : NonDet MachineState α) : UtGA (doMachineOp (Z := Unit) mop) := by
   unfold doMachineOp
   exact UtGA.bind (UtGA.gets _) fun _ => UtGA.bind (.state fun σ r h => by rw [h.2]) fun _ =>
-    UtGA.bind (ut_modify_gA fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩) fun _ =>
+    UtGA.bind (ut_modify_gA fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩) fun _ =>
       UtGA.pure _
 
 theorem ut_initArch_gA (t : ApiObjectType) (dev : Bool) (ptr : ObjRef) (n sz : Nat) (refs : List ObjRef) :
@@ -143,7 +143,7 @@ theorem ut_retRegion_gA (t : ApiObjectType) (ptr : ObjRef) (n bits : Nat) (dev :
   rw [(utRetRegion_invA _ _ _ _ _ _ hr).2]
   split_ifs
   · exact SpecGlobA.refl σ
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩
 
 /-- **The body keeps the globals.** -/
 theorem utRtBody_globA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjectType} {objSz : Nat}

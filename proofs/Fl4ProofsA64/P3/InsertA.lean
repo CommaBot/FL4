@@ -470,7 +470,7 @@ theorem capInsert_memA {σ σ1 σ2 : State Unit} {a asc : Fl4SpecA64.Cap} {src d
   exact mem_bindA.2 ⟨(_, _), rfl, rfl⟩
 
 theorem SpecSlotA.insFin (σ : State Unit) (src dst : CslotPtr) (b v : Bool) : SpecSlotA σ (insFinA σ src dst b v) :=
-  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩, fun _ => Or.inl rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, DomKeepA.ofKey rfl⟩, fun _ => Or.inl rfl⟩
 
 /-- `StateRelA` across a memory with the same caps at every slot word. -/
 theorem StateRelA.congrA {th : TypedHeapA} {mem mem' : U64 → U64} {σ : State Unit} (h : StateRelA th mem σ)

@@ -1733,7 +1733,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       domT := hSS5.domT.trans (hSS3.domT)
       vcur := hSS5.vcur.trans (hSS3.vcur)
       asid := hSS5.asid.trans (hSS3.asid)
-      domk := DomKeepA.trans (σ2 := σ2) ⟨rfl, rfl, rfl, rfl⟩ (hSS3.domk.trans (DomKeepA.trans (σ2 := σ4) ⟨rfl, rfl, rfl, rfl⟩ hSS5.domk)) }
+      domk := DomKeepA.trans (σ2 := σ2) (DomKeepA.ofKey rfl) (hSS3.domk.trans (DomKeepA.trans (σ2 := σ4) (DomKeepA.ofKey rfl) hSS5.domk)) }
   have hTcbKeep6 : TcbKeepA Z.T σ1 σ6 := by
     intro t ht x hx1
     have hth : Z.th t = some .tcb := (E1.j.1.thT t).2 ht

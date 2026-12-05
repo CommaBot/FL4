@@ -164,6 +164,13 @@ structure MFrA (Z : XSetsA) (m : Fl4SpecA64.McState) (s s' : S) (σ σ' : Fl4Spe
   keep : SKeepA σ σ'
   sz : SSzA σ σ'
 
+/-- The one constructor of `MFrA` to use at call sites (`ofParts wr keep sz`): a new field of the bundle gets a default
+here, so the literal sites do not change (record-extension convention, `AGENTS.md`, "Proof records"). -/
+theorem MFrA.ofParts {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (wr : WritesIn st s s' (MWrA (st := st) Z m σ s)) (keep : SKeepA σ σ') (sz : SSzA σ σ') :
+    MFrA (st := st) Z m s s' σ σ' :=
+  ⟨wr, keep, sz⟩
+
 theorem MFrA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) :
     MFrA (st := st) Z m s s σ σ :=
   ⟨WritesIn.refl _ _, SKeepA.refl σ, SSzA.refl σ⟩
@@ -188,6 +195,12 @@ structure MFrDA (Z : XSetsA) (m : Fl4SpecA64.McState) (s s' : S) (σ σ' : Fl4Sp
   wr : WritesIn st s s' (MWrDA (st := st) Z m σ s)
   keep : SKeepA σ σ'
   sz : SSzA σ σ'
+
+/-- The one constructor of `MFrDA` to use at call sites (see `MFrA.ofParts`). -/
+theorem MFrDA.ofParts {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (wr : WritesIn st s s' (MWrDA (st := st) Z m σ s)) (keep : SKeepA σ σ') (sz : SSzA σ σ') :
+    MFrDA (st := st) Z m s s' σ σ' :=
+  ⟨wr, keep, sz⟩
 
 theorem MFrA.toD {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (F : MFrA (st := st) Z m s s' σ σ') : MFrDA (st := st) Z m s s' σ σ' :=
