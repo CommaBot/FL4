@@ -114,8 +114,9 @@ theorem JSyscallA.untypedRetypeRstBigA {ar : machine.Arch A} (hA : P0.ArchTotal 
       · rw [h0]; exact utRtMA_growA m _
       · rw [h0]; exact (dropMA_growA _ m).trans (utRtMA_growA _ _)
     obtain ⟨PP, -⟩ := utPre_exitA J hkT Kp T (McGrowA.refl m)
-    have B3 : Sched.BodyOKA σ3 m := ⟨⟨T.valid, fun y n hk hg' _ => Bud y n hk hg', PP.ctAct⟩, PP.sw, PP.scNotIdle,
-      PP.owner⟩
+    have B3 : Sched.BodyOKA σ3 m :=
+      { validTime := T.valid, budget := fun y n hk hg' _ => Bud y n hk hg', ctAct := PP.ctAct, sw := PP.sw,
+        scNotIdle := PP.scNotIdle, owner := PP.owner }
     have hns : ∀ u, σ3.schedulerAction ≠ .switchThread u := fun u h => by
       rw [Kp.act] at h
       exact J.noSwitch u h

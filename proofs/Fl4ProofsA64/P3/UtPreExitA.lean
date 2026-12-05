@@ -61,8 +61,9 @@ theorem utPre_exitA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf st
     rw [hbound y k o h ho, erls]; exact J.curInv.notRel
   have noSw : ∀ u, σ3.schedulerAction ≠ .switchThread u := fun u h => by rw [eact] at h; cases h
   constructor
-  · refine ⟨T.valid, fun _ _ _ _ _ => T.off, fun _ x' h => ?_, fun u h => absurd h (noSw u), fun h => ?_,
-      fun y k h _ _ _ o ho => howner y k h o ho⟩
+  · refine { validTime := T.valid, ready := fun _ _ _ _ _ => T.off, ctAct := fun _ x' h => ?_,
+             sw := fun u h => absurd h (noSw u), scNotIdle := fun h => ?_,
+             owner := fun y k h _ _ _ o ho => howner y k h o ho }
     · rw [htcb x' h]; exact Or.inr (Or.inl rfl)
     · rw [ecsc] at h ⊢
       obtain ⟨h1, h2⟩ := J.curScNotIdle h

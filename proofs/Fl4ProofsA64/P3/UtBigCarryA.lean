@@ -130,7 +130,8 @@ theorem Sched.BodyOKA.utKeepCur {σ σ' : State Unit} {m : McState} (B : Sched.B
       rw [hy0]; exact h
   have hg : ∀ y : SchedContext, (σ'.curSc = idleScPtr ∨ scActive y = true) → (σ.curSc = idleScPtr ∨ scActive y = true) :=
     fun y h => by rwa [K.glob.csc] at h
-  refine ⟨⟨?_, fun y k hk g c => ?_, fun h x hx => ?_⟩, fun u e => ?_, fun h => ?_, fun y k hk a ne c o ho => ?_⟩
+  refine { validTime := ?_, budget := fun y k hk g c => ?_, ctAct := fun h x hx => ?_, sw := fun u e => ?_,
+           scNotIdle := fun h => ?_, owner := fun y k hk a ne c o ho => ?_ }
   · have := B.validTime
     unfold ValidMachineTimeA at this ⊢
     rw [K.glob.time, K.last]; exact this
