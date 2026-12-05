@@ -1,9 +1,9 @@
 /-
 P3 (aarch64, A64-P3 dispatch restore step 6): **the body-end facts after an exhausted budget prefix**.
 
-* `fl4EndTimeslice_blA`: `end_timeslice` with the timeout enabled keeps the budget frame `BLA` (current thread and SC,
+* `fl4EndTimeslice_blA`: `end_timeslice` (either `canTimeout`) keeps the budget frame `BLA` (current thread and SC,
   time, consumed time, last observation), including the timeout send to a handler.
-* `fl4ChargeBudget_doneA`: from a state whose current thread is `schedulable`, `charge_budget … true` leaves no
+* `fl4ChargeBudget_doneA`: from a state whose current thread is `schedulable`, `charge_budget … canTimeout` leaves no
   consumed time and a pending `chooseNewThread`, with the current SC, the time and the last observation kept.
 * `JSyscallA.bodyOKA_budgetFalse`: so at a syscall-entry record, `Sched.BodyOKA` holds at the state of a `false`
   `budget_ok`: the guard of `BodyExitA.budget` is vacuous there.
@@ -161,7 +161,7 @@ theorem fl4HandleTimeout_blA (t : ObjRef) (b : Data) : PresR BLA (fl4HandleTimeo
   refine PresR.bind (PresR.blA (by kbres)) fun _ => ?_
   exact PresR.bind (send _ _) fun _ => PresR.blA (by kbres)
 
-theorem fl4EndTimeslice_blA : PresR BLA (fl4EndTimeslice (Z := Unit) true) := by
+theorem fl4EndTimeslice_blA {canTimeout : Bool} : PresR BLA (fl4EndTimeslice (Z := Unit) canTimeout) := by
   unfold fl4EndTimeslice
   refine PresR.bind (PresR.gets _) fun p => ?_
   refine PresR.bind (PresR.blA (by kbres)) fun _ => ?_
@@ -250,8 +250,8 @@ structure ChargedA (σ σ' : State Unit) : Prop where
   time : σ'.curTime = σ.curTime
   lmt : σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime
 
-theorem fl4ChargeBudget_doneA {σ τ : State Unit} {c : Ticks} (h : schedulable σ.curThread σ = true)
-    (m : ((), τ) ∈ (fl4ChargeBudget (Z := Unit) c true σ).1) : ChargedA σ τ := by
+theorem fl4ChargeBudget_doneA {σ τ : State Unit} {c : Ticks} {canTimeout : Bool} (h : schedulable σ.curThread σ = true)
+    (m : ((), τ) ∈ (fl4ChargeBudget (Z := Unit) c canTimeout σ).1) : ChargedA σ τ := by
   unfold fl4ChargeBudget at m
   rw [nd_gets_bindSc] at m
   obtain ⟨⟨⟨⟩, σ1⟩, h1, m⟩ := mem_bindA.1 m
