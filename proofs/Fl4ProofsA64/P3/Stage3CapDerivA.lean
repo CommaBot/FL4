@@ -124,7 +124,6 @@ theorem DerivA.ptr (h : DerivA d c) (hnf : isFrA d = false) : ptrA d = ptrA c :=
   · exact okinj ((ptrA_eq d).symm.trans (h1.trans (ptrA_eq c)))
   · subst hd; simp [isFrA] at hnf
 
-/-- The address range of a derived cap: unchanged, or (a subframe) inside the source's and non-wrapping (E0.5). -/
 /-- A large frame cap derived from `c` has `c`'s range (a derivation to a larger size is a subframe: `Small`). -/
 theorem DerivA.large_range (h : DerivA d c) {p rt : U64} {mp e : Bool} {a v : U64}
     (hd : d = .Frame p .Large rt false mp e a v) : baseA d = baseA c ∧ topA d = topA c := by
@@ -134,6 +133,7 @@ theorem DerivA.large_range (h : DerivA d c) {p rt : U64} {mp e : Bool} {a v : U6
     exact ⟨by unfold baseA; rw [p1], by unfold topA; rw [p1, p2]⟩
   · rw [hd] at hd'; cases hd'
 
+/-- The address range of a derived cap: unchanged, or (a subframe) inside the source's and non-wrapping (E0.5). -/
 theorem DerivA.range (h : DerivA d c) :
     (baseA d = baseA c ∧ topA d = topA c) ∨
       (isFrA d = true ∧ baseA c ≤ baseA d ∧ baseA d ≤ topA d ∧ topA d ≤ topA c) := by

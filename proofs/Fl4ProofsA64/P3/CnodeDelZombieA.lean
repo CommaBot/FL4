@@ -210,7 +210,8 @@ theorem set_zombie_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
           by_cases e : y = x
           · rw [e, cx]; trivial
           · rw [co y hy e]; exact D.cv y hy }
-    · have hr : ∀ z ∈ OS, revA st s' z = revA st s z := fun z hz => by unfold revA; rw [(hl z hz).2]
+    · have hr : ∀ z ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' z = Fl4ProofsA64.P1.W7.R.ST.revA st s z := fun z hz => by
+        unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(hl z hz).2]
       have fz : isFrA (capA st s x) = false := by have := hk0.2.2; simpa using this
       refine D.fr.of (fun y hy f => ?_) (fun y hy k => ?_) (D.fr.2.2.tr (fun y hy p rt mp e asid va hcy => ?_)
         (fun z hz pz => ?_))
