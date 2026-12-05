@@ -234,6 +234,8 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
     (w : WritesIn st s s' (UtCrtWA st H OS s nt aligned (zA nt.val us) win.val))
     -- the destination slots were empty
     (dstNull : ∀ j < win.val, capA st s (djA dest off j) = .Null)
+    -- the revocable bits of the kept slots (J5 context, supplied by the assembly)
+    (hrevK : ∀ y ∈ OS, capA st s y = capA st s' y → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y)
     -- the grown heap
     (hgrow : ∀ q k, H q = some k → H' q = some k)
     (hex : ∀ q k, H' q = some k → H q = some k ∨
@@ -805,6 +807,7 @@ theorem utRt_heapAllA {Rj : Set U64 → JSlotA S}
       asid := utRtBody_asidA hr
       deadT := fun u hu => ?_
       deadW := Sch.vcw
+      revK := hrevK
       frSplit := ⟨fun y => ∃ j < win.val, capA st s' y = newCapA nt.val (bjA aligned (zA nt.val us) j) us false,
         fun y hy hk => ?_, fun y z ⟨j, _, ey⟩ ⟨l, _, ez⟩ fy kz => ?_⟩
       devSplit := fun y hy q size rights mapped ept asid va h => ?_

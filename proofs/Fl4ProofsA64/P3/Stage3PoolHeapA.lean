@@ -17,6 +17,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.UtAsmHeapA
 import Fl4ProofsA64.P3.Stage3PoolCapsA
 import Fl4ProofsA64.P3.UtApHeap2A
+import Fl4ProofsA64.P3.Stage3PoolJ5A
 
 open Aeneas Aeneas.Std Result
 
@@ -201,6 +202,8 @@ structure PoolAsmHeapInA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA
   slots : PoolSlotsA st OS OS' s s' x v frame base
   sub : OS' ⊆ OS
   kept : ∀ u ∈ OS, u ≠ x → capA st s u ≠ .Null → u ∈ OS' ∧ capA st s' u = capA st s u
+  /-- (E0.5c) the revocable bits of the non-empty slots other than the destination are kept. -/
+  revK : ∀ y ∈ OS, y ≠ v → capA st s y ≠ .Null → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y
   /-- the childless parent: no frame cap meets its block (`poolFrOffA`). -/
   frOff : ∀ y ∈ OS, ∀ q sz r d a1 a2 a3 a4 bits, capA st s y = .Frame q sz r d a1 a2 a3 a4 → sz.bits = ok bits →
     q.val + 2 ^ bits.val ≤ frame.val ∨ frame.val + 4096 ≤ q.val
@@ -511,13 +514,59 @@ theorem poolRt_asmHeapA
     · exact fun dead => dead v K.vIn ⟨base, K.capV⟩
     · exact fun dead => J.deadExt.asid j p old (hdead _ _ dead)
   · -- frBase
-    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_⟩
+    have lam : FrLamA st OS' s' := by
+      intro y hy p rt mp e asid va hc z hz pz
+      have oy : y ∈ OS ∧ capA st s y = capA st s' y :=
+        poolHeapA_oldCap K hy (fun q b f d h => by rw [hc] at h; cases h) (fun q b h => by rw [hc] at h; cases h)
+      have e12 : (12#u64 : U64).val = 12 := rfl
+      have blk : ∀ c : capability.Cap, baseA c = frame.val → topA c = frame.val + 4095 →
+          DisjA c (capA st s' y) := by
+        intro c bc tc
+        obtain ⟨bits, hb⟩ : ∃ bits, capability.FrameSize.bits .Large = ok bits := ⟨_, rfl⟩
+        unfold DisjA
+        rcases K.frOff y oy.1 _ _ _ _ _ _ _ _ _ (oy.2.trans hc) hb with g | g
+        · have hq : p.val + 2 ^ bits.val ≤ 2 ^ 64 := by have := frame.hBounds; simp [U64.size] at this; omega
+          obtain ⟨b1, t1⟩ := frame_rangeA (r := rt) (a := asid) (v := va) (d := false) (m := mp) (e := e) hb hq
+          right
+          rw [hc, t1, bc]
+          have := Nat.two_pow_pos bits.val
+          omega
+        · have f := frA_size (ptr := p) (rights := rt) (x3 := asid) (x4 := va) (dv := false) (x1 := mp) (x2 := e)
+            (size := .Large) hb
+          left
+          rw [hc, tc]
+          unfold baseA
+          rw [f.1]
+          omega
+      have U1b : baseA (.Untyped frame 12#u64 4096#u64 false) = frame.val := by unfold baseA; rw [ptrA_ut]
+      have U1t : topA (.Untyped frame 12#u64 4096#u64 false) = frame.val + 4095 := by
+        obtain ⟨G0, par0, hT0⟩ := J.sys.sysl.sys.stz.1.1.tu
+        have hr := hT0.ut.reg _ K.src (by rw [K.cap]; exact physA_ut _ _ _ _)
+        rw [K.cap] at hr
+        obtain ⟨-, r2, -⟩ := ut_rangeA (capA_ut_b K.cap) hr
+        have eq : topA (.Untyped frame 12#u64 4096#u64 false) = topA (.Untyped frame 12#u64 fi false) := by
+          unfold topA; rw [ptrA_ut, sizeA_ut, ptrA_ut, sizeA_ut]
+        rw [eq, r2, e12]
+        norm_num
+      rcases K.slots z hz with ⟨zo, -, hzv, kz'⟩ | ⟨-, kz'⟩ | ⟨-, kz'⟩
+      · have pz0 : physA (capA st s z) = true := by rw [← kz']; exact pz
+        have hnn : capA st s z ≠ .Null := fun h => by rw [h, physA_null] at pz0; cases pz0
+        rcases J.frBase.2.2 y oy.1 p rt mp e asid va (by rw [oy.2]; exact hc) z zo pz0 with d | ⟨f, r⟩ | w
+        · left; rwa [oy.2, ← kz'] at d
+        · right; left
+          exact ⟨by rw [kz']; exact f, by rw [K.revK z zo hzv hnn]; exact r⟩
+        · right; right; rwa [oy.2, ← kz'] at w
+      · left; exact blk _ (by rw [kz']; exact U1b) (by rw [kz']; exact U1t)
+      · left
+        obtain ⟨rb, rt'⟩ := poolRegA frame base
+        exact blk _ (by rw [kz', rb]; exact U1b) (by rw [kz', rt']; exact U1t)
+    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_, lam⟩
     swap
     · have oy : y ∈ OS ∧ capA st s y = capA st s' y := by
         refine poolHeapA_oldCap K hy (fun q b f d e => ?_) (fun q b e => ?_) <;> rw [e] at fy <;> cases fy
       rcases K.slots z hz with ⟨zo, -, -, kz'⟩ | ⟨-, kz'⟩ | ⟨-, kz'⟩
       · rw [← oy.2, kz']
-        exact J.frBase.2 y oy.1 z zo (by rw [oy.2]; exact fy) (by rw [← kz']; exact kz)
+        exact J.frBase.2.1 y oy.1 z zo (by rw [oy.2]; exact fy) (by rw [← kz']; exact kz)
       · rw [kz'] at kz
         have := kz.2.1
         cases this

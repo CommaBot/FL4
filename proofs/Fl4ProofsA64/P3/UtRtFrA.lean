@@ -159,7 +159,7 @@ theorem utRt_lamA {OS OS' : Set U64} {s s' : S} (h : FrLamA st OS s) {par : U64 
     (hNewR : ∀ y ∈ OS', New y → physA (capA st s' y) = true →
       p.val + i.val ≤ baseA (capA st s' y) ∧ topA (capA st s' y) < p.val + 2 ^ b.val)
     (hNewS : ∀ y ∈ OS', ∀ z ∈ OS', New y → New z → y ≠ z → physA (capA st s' y) = true →
-      physA (capA st s' z) = true → DisjA (capA st s' y) (capA st s' z)) :
+      physA (capA st s' z) = true → DisjA (capA st s' y) (capA st s' z) ∨ WithinA (capA st s' y) (capA st s' z)) :
     FrLamA st OS' s' := by
   have hr := U.reg x hx (by rw [hcx]; exact physA_ut _ _ _ _)
   rw [hcx] at hr
@@ -175,7 +175,7 @@ theorem utRt_lamA {OS OS' : Set U64} {s s' : S} (h : FrLamA st OS s) {par : U64 
     by_cases nz : New z
     · by_cases yz : y = z
       · subst yz; exact Or.inr (Or.inr ⟨le_refl _, le_refl _⟩)
-      · exact Or.inl (Or.symm (hNewS y hy z hz ny nz yz py pz))
+      · exact (hNewS y hy z hz ny nz yz py pz).elim (fun d => Or.inl (Or.symm d)) fun w => Or.inr (Or.inr w)
     · obtain ⟨z0, hz0, pz0, bz, tz, -⟩ := hOldZ z hz nz pz
       rcases U.noov x hx p b i d hcx z0 hz0 pz0 with dj | ⟨-, wi⟩
       · left
