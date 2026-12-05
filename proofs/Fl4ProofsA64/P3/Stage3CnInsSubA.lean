@@ -30,7 +30,7 @@ theorem J5A.insSubA {Z : XSetsA} {H : Heap} {s : S} {σ σ' : Fl4SpecA64.State U
     {nc : capability.Cap} (hw : CapRt.EncWf nc)
     (hS : SubA nc (capA st s src)) (hsF : isFrA (capA st s src) = true) (hcF : isFrA nc = true)
     (hno : ∀ x ∈ Z.G.chains.flatten, physA (capA st s x) = true →
-      DisjA (capA st s x) (capA st s src) ∨ (isFrA (capA st s x) = true ∧ revA st s x = false) ∨
+      DisjA (capA st s x) (capA st s src) ∨ (isFrA (capA st s x) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s x = false) ∨
         WithinA (capA st s src) (capA st s x))
     (hst : ∀ s', WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) →
       ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i)) :
