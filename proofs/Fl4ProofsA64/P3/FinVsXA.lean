@@ -55,6 +55,7 @@ theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Foo
     (hm : ∀ w, Aligned w → (∀ j : U64, j.val < 512 → w ≠ peAF q j) → L.mem s' w = L.mem s w) {p0 : U64}
     (hp0 : p0 ∈ Z.X ∨ p0 ∈ Z.Y ∨ p0 ∈ Z.T2 ∨ p0 ∈ Z.S1) {kh : Fl4SpecA64.KHeap}
     (hkh : ∀ p, p ≠ specPtr p0 → kh p = σ.kheap p)
+    (hshr : ∀ j : U64, j.val < 512 → L.mem s' (peAF q j) = L.mem s (peAF q j) ∨ NotTabA (L.mem s' (peAF q j)))
     (VR : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') { σ with kheap := kh })
     (ER : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') { σ with kheap := kh }) :
     JAtZAX (L := L) AR Z s' a { σ with kheap := kh } m := by
@@ -109,8 +110,28 @@ theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Foo
       · cases h
       · exact ⟨p0, h, rfl⟩
     · exact J.2.2.2.back p l1 (by rwa [hkh p hp] at e)
+  have hcase : ∀ b, Aligned b → L.mem s' b = L.mem s b ∨ NotTabA (L.mem s' b) := fun b hb => by
+    by_cases hj : ∃ j : U64, j.val < 512 ∧ b = peAF q j
+    · obtain ⟨j, hj, rfl⟩ := hj; exact hshr j hj
+    · exact Or.inl (hm b hb (fun j hj' e => hj ⟨j, hj', e⟩))
+  have VU := J.vsuShrinkA (σ' := { σ with kheap := kh }) hks
+    (fun b hb => hcase b (hfa b (.nslot b (.ext b (hb.word.foot J.1.ext.xal)))))
+    (fun b hbE => by
+      obtain ⟨tag, sh, t, i, -, ht, -, hi, hb⟩ := hbE
+      subst hb
+      apply hcase
+      apply hfa
+      rcases ht with ht | ⟨y, hy, rfl⟩
+      · exact .nslot _ (.vs _ (.pt t i ht hi))
+      · exact .nslot _ (.vs _ (.high y i hy hi)))
+    (fun b hb => H.mem b (by
+      rcases hb with ⟨hi, hh, rfl⟩ | ⟨p, lo, hp, hl, rfl⟩
+      · exact .nslot _ (.vs _ (.asid hi hh))
+      · exact .nslot _ (.vs _ (.pool p lo hp hl))))
+    ⟨rfl, fun p hp => hkh _ (hne _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨p, hp, rfl⟩))))))))⟩
+    (PtClosedA.of_cap fun y hy => Or.inl (H.cap (Or.inl hy)))
   exact J.of_sameXA (σ' := { σ with kheap := kh }) H (by constructor <;> first | rfl | exact DomKeepA.ofKey rfl) (fun p hp => hkh p (hne p hp)) rfl rfl
-    hv hx hy (fun _ hq hl => ⟨hq, hl⟩) VR ER
+    hv hx hy (fun _ hq hl => ⟨hq, hl⟩) VR ER VU
 
 /-- **`JAtZAX` across an Ext unmap's zero write and its spec outcome** (module docstring). -/
 theorem JAtZAX.of_extClearA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)
@@ -122,7 +143,8 @@ theorem JAtZAX.of_extClearA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Fo
   obtain ⟨⟨q, j, hj, rfl, hq4, hq⟩, p0, hp0, kh, rfl, hkh⟩ := hw
   have hal : Aligned (peAF q j) := peAF_alignedA (Nat.mod_eq_zero_of_dvd hq4) hj
   exact J.of_extPageA hfa hTO hEO hq (L.ksb_wr _ _ _) (L.cpu_wr _ _ _) (fun w hw hn => by
-    rw [L.mem_wr _ _ _ _ hal hw, if_neg fun e => hn j hj e.symm]) hp0 hkh VR ER
+    rw [L.mem_wr _ _ _ _ hal hw, if_neg fun e => hn j hj e.symm]) hp0 hkh
+    (fun j' hj' => wrZero_shrinkA hal (peAF_alignedA (Nat.mod_eq_zero_of_dvd hq4) hj')) VR ER
 
 /-- **The Stage-2 / high branch with `JAtZAX`** (module docstring). -/
 theorem ExtUnmapRelE.finJA {fk : S → Result (S × A)} (hk : ArchContE fk) {u : Result (S × A)}

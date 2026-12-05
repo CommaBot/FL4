@@ -284,7 +284,7 @@ theorem JAtZAX.of_zeroA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA 
     JAtZAX (L := L) AR Z (L.zr s p 4096#u64) a (ptSetA σ (specPtr p) t') m := by
   refine J.of_extPageA (q := p) (p0 := p) (kh := Function.update σ.kheap (specPtr p) (some (.archObj (.pageTable t'))))
     hfa hTO hEO ?_ (L.ksb_zr _ _ _) (L.cpu_zr _ _ _) (fun w hw hn => ?_) ?_
-    (fun q hq => Function.update_of_ne hq _ _) VR ER
+    (fun q hq => Function.update_of_ne hq _ _) (fun j hj => Or.inr ?_) VR ER
   · rcases hp with h | h
     · exact Or.inr (Or.inr h)
     · exact Or.inl (Or.inl h)
@@ -294,6 +294,10 @@ theorem JAtZAX.of_zeroA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA 
   · rcases hp with h | h
     · exact Or.inr (Or.inr (Or.inr h))
     · exact Or.inr (Or.inr (Or.inl h))
+  · have e : L.mem (L.zr s p 4096#u64) (peAF p j) = 0#u64 := by
+      rw [zr_wrsA hp4 s (peAF_alignedA hp4 hj), mem_wrsA hp4 (peAF_alignedA hp4 hj) _ (fun j h => List.mem_range.1 h),
+        if_pos ⟨j.val, List.mem_range.2 hj, by rw [ujA_eq hj]⟩]
+    rw [e]; decide
 
 end
 

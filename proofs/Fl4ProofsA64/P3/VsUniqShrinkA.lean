@@ -35,6 +35,17 @@ theorem s2Top_le : Fl4SpecA64.s2Geom.topShift ≤ 39 := by
   unfold Fl4SpecA64.s2Geom Fl4SpecA64.s2GeomOf
   split_ifs <;> dsimp only <;> omega
 
+/-- The words of the Stage-2 entries a walk follows (root words, words of tables above the leaf level). -/
+def S2WordA (X T2 : Set U64) (Sh2 : U64 → Nat) (b : U64) : Prop :=
+  (∃ r i : U64, r ∈ X ∧ i.val < Fl4SpecA64.s2Geom.topMask + 1 ∧ b = peAF r i) ∨
+  (∃ t i : U64, t ∈ T2 ∧ 12 < Sh2 t ∧ i.val < 512 ∧ b = peAF t i)
+
+theorem S2EntryA.word {Pp X T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} {w : U64}
+    (h : S2EntryA Pp X T2 Sh2 mem σ w) : S2WordA X T2 Sh2 w := by
+  rcases h with ⟨r, i, ha, hi, e⟩ | ⟨t, i, -, ht, h12, hi, e⟩
+  · exact Or.inl ⟨r, i, ha.1, hi, e⟩
+  · exact Or.inr ⟨t, i, ht, h12, hi, e⟩
+
 theorem peAF_injA_s {p q i j : U64} (hp : p.val % 4096 = 0) (hq : q.val % 4096 = 0) (hi : i.val < 512)
     (hj : j.val < 512) (h : peAF p i = peAF q j) : p = q ∧ i = j := by
   have bp : p.val < 2 ^ 64 := p.bv.isLt
@@ -130,23 +141,75 @@ theorem descRelE_tab {sh : Nat} {w : U64} {pte : Fl4SpecA64.PTE} (hrel : DescRel
   | pageTablePTE ppn => exact hrel.2.2.2.2.2
   | pagePTE a sm at' r => exact absurd (hrel.2.1.1 hb1) (by omega)
 
+/-- **A reachable Stage-2 table word whose spec entry is not a table descriptor is not a table descriptor.** -/
+theorem S2EntryA.notTab_of_rel (E' : ExtVsRelA Pp S1 X Y T2 Sh2 mem' σ') {b t i : U64}
+    (hE : S2EntryA Pp X T2 Sh2 mem' σ' b) (hb : b = peAF t i) (ht : t ∈ T2) (hi : i.val < 512)
+    {pt : Fl4SpecA64.PT} (hk : σ'.kheap (specPtr t) = some (.archObj (.pageTable pt)))
+    (hnt : ∀ ppn, Fl4SpecA64.ptApply pt i.bv ≠ .pageTablePTE ppn) : NotTabA (mem' b) := by
+  obtain ⟨hreach, h12⟩ := hE.tab_of E' ht hi hb
+  obtain ⟨pt', hk', -, hrel⟩ := E'.s2pt t ht
+  have e : pt' = pt := by
+    have h := Option.some.inj (hk'.symm.trans hk)
+    injection h with h1
+    injection h1 with h2
+  subst e
+  have hd := (hrel hreach i hi).1
+  subst hb
+  intro h3
+  obtain ⟨hb0, hb1⟩ := (and3_bits_sh _).1 h3
+  rcases hpte : Fl4SpecA64.ptApply pt' i.bv with _ | ⟨a, sm, at', r⟩ | ppn
+  · rw [hpte] at hd
+    have h0 : dBitA (mem' (peAF t i)) 0 = false := hd
+    rw [hb0] at h0; cases h0
+  · rw [hpte] at hd
+    have := hd.2.1.1 hb1
+    omega
+  · exact hnt ppn hpte
+
+/-- The root version of `notTab_of_rel`. -/
+theorem S2EntryA.notTab_of_relRoot (E' : ExtVsRelA Pp S1 X Y T2 Sh2 mem' σ') {b r j : U64}
+    (hE : S2EntryA Pp X T2 Sh2 mem' σ' b) (hb : b = peAF r j) (hr : r ∈ X) (hj : j.val < 1024)
+    (hjm : j.val < Fl4SpecA64.s2Geom.topMask + 1) {es : Fin 1024 → Fl4SpecA64.PTE}
+    (hk : σ'.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    (hnt : ∀ ppn, es ⟨j.val, hj⟩ ≠ .pageTablePTE ppn) : NotTabA (mem' b) := by
+  have ha := hE.root_of E' hr hj hb
+  obtain ⟨es', hk', hrel⟩ := E'.s2root r hr
+  have e : es' = es := by
+    have h := Option.some.inj (hk'.symm.trans hk)
+    injection h with h1
+    injection h1 with h2
+    injection h2 with h3
+  subst e
+  have hd := (hrel ha j hj hjm).1
+  subst hb
+  intro h3
+  obtain ⟨hb0, hb1⟩ := (and3_bits_sh _).1 h3
+  rcases hpte : es' ⟨j.val, hj⟩ with _ | ⟨a, sm, at', r'⟩ | ppn
+  · rw [hpte] at hd
+    have h0 : dBitA (mem' (peAF r j)) 0 = false := hd
+    rw [hb0] at h0; cases h0
+  · rw [hpte] at hd
+    have := hd.2.1.1 hb1
+    have := s2Top_gt
+    omega
+  · exact hnt ppn hpte
+
 theorem S2ReachA.shrink {q : U64} (hxal : ∀ r ∈ X, 8192 ∣ r.val)
-    (hm : ∀ b, ExtFootE X Y T2 b → mem' b = mem b ∨ NotTabA (mem' b)) (hP : PoolKeepA Pp σ σ')
+    (hm : ∀ b, S2EntryA Pp X T2 Sh2 mem' σ' b → mem' b = mem b ∨ NotTabA (mem' b)) (hP : PoolKeepA Pp σ σ')
     (hr : S2ReachA Pp X T2 Sh2 mem' σ' q) : S2ReachA Pp X T2 Sh2 mem σ q := by
   induction hr with
   | root ha => exact .root (ha.of_spec hP.1 hP.2)
   | @stepRoot r i ha hi h3 ht2 =>
-    have hi1k : i.val < 1024 := by have := s2Top1k; omega
-    have e := eqOfValidA (hm _ (rootFootE ha.1 (hxal r ha.1) hi1k)) h3
+    have e := eqOfValidA (hm _ (Or.inl ⟨r, i, ha, hi, rfl⟩)) h3
     rw [e] at h3 ht2 ⊢
     exact .stepRoot (ha.of_spec hP.1 hP.2) hi h3 ht2
-  | @stepPt t i _ ht h12 hi h3 ht2 ih =>
-    have e := eqOfValidA (hm _ (.s2pt t i ht hi)) h3
+  | @stepPt t i hr ht h12 hi h3 ht2 ih =>
+    have e := eqOfValidA (hm _ (Or.inr ⟨t, i, hr, ht, h12, hi, rfl⟩)) h3
     rw [e] at h3 ht2 ⊢
     exact .stepPt ih ht h12 hi h3 ht2
 
 theorem S2EntryA.shrink {w : U64} (hxal : ∀ r ∈ X, 8192 ∣ r.val)
-    (hm : ∀ b, ExtFootE X Y T2 b → mem' b = mem b ∨ NotTabA (mem' b)) (hP : PoolKeepA Pp σ σ')
+    (hm : ∀ b, S2EntryA Pp X T2 Sh2 mem' σ' b → mem' b = mem b ∨ NotTabA (mem' b)) (hP : PoolKeepA Pp σ σ')
     (h : S2EntryA Pp X T2 Sh2 mem' σ' w) : S2EntryA Pp X T2 Sh2 mem σ w := by
   rcases h with ⟨r, i, ha, hi, e⟩ | ⟨t, i, hr, ht, h12, hi, e⟩
   · exact Or.inl ⟨r, i, ha.of_spec hP.1 hP.2, hi, e⟩
@@ -204,7 +267,7 @@ theorem S2WalkTabA.n_pos {t : U64} {sh n : Nat} (ht : S2WalkTabA Pp X T2 Sh2 mem
 /-- **A Stage-2 walk survives the removal of descriptors that are off the path of a still-reachable entry.** -/
 theorem walk_shrink2 (E : ExtVsRelA Pp S1 X Y T2 Sh2 mem σ) (F : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ)
     (hxal : ∀ r ∈ X, 8192 ∣ r.val)
-    (hm : ∀ b, ExtFootE X Y T2 b → mem' b = mem b ∨ NotTabA (mem' b)) (hP : PoolKeepA Pp σ σ')
+    (hm : ∀ b, S2EntryA Pp X T2 Sh2 mem' σ' b → mem' b = mem b ∨ NotTabA (mem' b)) (hP : PoolKeepA Pp σ σ')
     {va t w : U64} {sh n : Nat} (W : WalkSlotA (· ∈ T2) mem va t sh n w)
     (ht : S2WalkTabA Pp X T2 Sh2 mem σ t sh n) (hw : S2EntryA Pp X T2 Sh2 mem' σ' w) :
     S2ReachA Pp X T2 Sh2 mem' σ' t ∧ WalkSlotA (· ∈ T2) mem' va t sh n w := by
@@ -228,7 +291,7 @@ theorem walk_shrink2 (E : ExtVsRelA Pp S1 X Y T2 Sh2 mem σ) (F : VsForestA Pp S
           mem' (peAF t (walkIdx va sh n)) = mem (peAF t (walkIdx va sh n)) ∧
             S2EntryA Pp X T2 Sh2 mem' σ' (peAF t (walkIdx va sh n)) := by
         intro q hq hqv hdq
-        have eq : mem' q = mem q := eqOfValidA (hm q (hq.foot hxal)) hqv
+        have eq : mem' q = mem q := eqOfValidA (hm q hq) hqv
         have hqE : S2EntryA Pp X T2 Sh2 mem σ q := hq.shrink hxal hm hP
         rw [eq] at hqv hdq
         have := F.inj2 q _ hqE hent hqv h3 hdq (by rw [hdq]; exact hc)
@@ -261,18 +324,20 @@ theorem ActiveAsidRootA.shrink {asid raw : U64} (hA : ∀ b, AsidWordsA Pp ksb b
   · rw [← hA _ (Or.inl ⟨hi, hhi, rfl⟩)]; exact htab
   · rw [← hA _ (Or.inr ⟨pool, lo, hp, hlo, rfl⟩)]; exact hw
 
-theorem VsPathA.shrink {tag : U64} {sh : Nat} {q : U64} (hA : ∀ b, AsidWordsA Pp ksb b → mem' b = mem b)
-    (hm : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b ∨ NotTabA (mem' b))
+/-- A Stage-1 entry word reachable at a state. -/
+def S1EntryA (Pp S1 Y : Set U64) (mem : U64 → U64) (ksb : U64) (w : U64) : Prop :=
+  ∃ (tag : U64) (sh : Nat) (t i : U64), VsPathA Pp S1 Y mem ksb tag sh t ∧ S1TabA S1 Y t ∧ 12 < sh ∧
+    i.val < 512 ∧ w = peAF t i
+
+theorem VsPathA.shrink {tag : U64} {sh : Nat} {q : U64}
+    (hA : ∀ b, AsidWordsA Pp ksb b → mem' b = mem b)
+    (hm : ∀ b, S1EntryA Pp S1 Y mem' ksb b → mem' b = mem b ∨ NotTabA (mem' b))
     (h : VsPathA Pp S1 Y mem' ksb tag sh q) : VsPathA Pp S1 Y mem ksb tag sh q := by
   induction h with
   | native hact htag htb => exact .native (hact.shrink hA) htag htb
   | high hact htag hy => exact .high (hact.shrink hA) htag hy
-  | @child tag t i sh _ htY h12 hi h3 ih =>
-    have hpe : mem' (peAF t i) = mem (peAF t i) := by
-      apply eqOfValidA _ h3
-      rcases htY with ht | ⟨y, hy, rfl⟩
-      · exact hm _ (.pt t i ht hi)
-      · exact hm _ (.high y i hy hi)
+  | @child tag t i sh hpar htY h12 hi h3 ih =>
+    have hpe : mem' (peAF t i) = mem (peAF t i) := eqOfValidA (hm _ ⟨tag, sh, t, i, hpar, htY, h12, hi, rfl⟩) h3
     rw [hpe] at h3 ⊢
     exact .child ih htY h12 hi h3
 
@@ -328,15 +393,42 @@ theorem S1TabA.mod4k (R : VsRelA Pp S1 Lv X Y mem ksb σ) {t : U64} (h : S1TabA 
     rw [h4]
     omega
 
-/-- A Stage-1 entry word reachable at the new state. -/
-def S1EntryA (Pp S1 Y : Set U64) (mem : U64 → U64) (ksb : U64) (w : U64) : Prop :=
-  ∃ (tag : U64) (sh : Nat) (t i : U64), VsPathA Pp S1 Y mem ksb tag sh t ∧ S1TabA S1 Y t ∧ 12 < sh ∧
-    i.val < 512 ∧ w = peAF t i
+/-- **A reachable Stage-1 table word whose spec entry is not a table descriptor is not a table descriptor.** -/
+theorem S1EntryA.notTab_of_rel (R' : VsRelA Pp S1 Lv X Y mem' ksb σ') {b p i : U64}
+    (hE : S1EntryA Pp S1 Y mem' ksb b) (hb : b = peAF p i) (hp : p ∈ S1) (hi : i.val < 512)
+    {pt : Fl4SpecA64.PT} (hk : σ'.kheap (specPtr p) = some (.archObj (.pageTable pt)))
+    (hnt : ∀ ppn, Fl4SpecA64.ptApply pt i.bv ≠ .pageTablePTE ppn) : NotTabA (mem' b) := by
+  obtain ⟨tag, sh, τ, i', hpath, hτ, h12, hi', hb'⟩ := hE
+  have hτp := (peAF_injA_s (S1TabA.mod4k R' hτ) (R'.al_mod hp) hi' hi (hb'.symm.trans hb)).1
+  subst hτp
+  obtain ⟨htag, hcase⟩ := R'.path_props hpath
+  obtain ⟨t, hk', -, hpt⟩ := R'.pt τ hp
+  have e : t = pt := by
+    have h := Option.some.inj (hk'.symm.trans hk)
+    injection h with h1
+    injection h1 with h2
+  subst e
+  have hlv : Lv τ < 3 := by
+    rcases hcase with ⟨-, -, hsh⟩ | ⟨-, -, y, hy, -, hyc⟩
+    · omega
+    · exact absurd hp (by rw [hyc]; exact R'.ytb y hy)
+  have hrel := hpt ⟨tag, sh, htag, hpath⟩ i hi
+  subst hb
+  intro h3
+  obtain ⟨hb0, hb1⟩ := (and3_bits_sh _).1 h3
+  rcases hpte : Fl4SpecA64.ptApply t i.bv with _ | ⟨a, sm, at', r⟩ | ppn
+  · rw [hpte] at hrel
+    have h0 : dBitA (mem' (peAF τ i)) 0 = false := hrel
+    rw [hb0] at h0; cases h0
+  · rw [hpte] at hrel
+    have := hrel.2.2.2.1.1 hb1
+    omega
+  · exact hnt ppn hpte
 
 /-- **A Stage-1 walk survives the removal of descriptors off the path of a still-reachable entry.** -/
 theorem walk_shrink1 (R : VsRelA Pp S1 Lv X Y mem ksb σ) (F : VsForestA Pp S1 X Y T2 Sh2 mem ksb σ)
     (hA : ∀ b, AsidWordsA Pp ksb b → mem' b = mem b)
-    (hm : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b ∨ NotTabA (mem' b))
+    (hm : ∀ b, S1EntryA Pp S1 Y mem' ksb b → mem' b = mem b ∨ NotTabA (mem' b))
     {va t w : U64} {sh n : Nat} (W : WalkSlotA (S1TabA S1 Y) mem va t sh n w) (hn : n = 512)
     (ht : ∃ tag, VsPathA Pp S1 Y mem ksb tag sh t) (htb : S1TabA S1 Y t)
     (hw : S1EntryA Pp S1 Y mem' ksb w) :
@@ -368,13 +460,10 @@ theorem walk_shrink1 (R : VsRelA Pp S1 Lv X Y mem ksb σ) (F : VsForestA Pp S1 X
           (∃ tag' sh', VsPathA Pp S1 Y mem' ksb tag' sh' t) := by
       intro q t1 i1 tag0 sh0 hp0 htb1 h121 hi1 hv1 hq hdq
       subst hq
-      have eq : mem' (peAF t1 i1) = mem (peAF t1 i1) := by
-        apply eqOfValidA _ hv1
-        rcases htb1 with ht1 | ⟨y, hy, rfl⟩
-        · exact hm _ (.pt t1 i1 ht1 hi1)
-        · exact hm _ (.high y i1 hy hi1)
+      have hp0' := hp0.shrink hA hm
+      have eq : mem' (peAF t1 i1) = mem (peAF t1 i1) := eqOfValidA (hm _ ⟨tag0, sh0, t1, i1, hp0, htb1, h121, hi1, rfl⟩) hv1
       rw [eq] at hv1 hdq
-      have := F.inj1 tag0 tag sh0 sh t1 t i1 (walkIdx va sh 512) (hp0.shrink hA hm) htb1 h121 hi1 hv1 hpt htb h12 hi h3
+      have := F.inj1 tag0 tag sh0 sh t1 t i1 (walkIdx va sh 512) hp0' htb1 h121 hi1 hv1 hpt htb h12 hi h3
         hdq (by rw [hdq]; exact hcTb)
       have e1 := (peAF_injA_s (S1TabA.mod4k R htb1) (S1TabA.mod4k R htb) hi1 hi this).1
       subst e1
@@ -412,25 +501,21 @@ Stage-2 and Stage-1 footprints are non-table descriptors afterwards, the ASID wo
 caps are closed (`PtClosedA`). -/
 theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtVsRelA Pp S1 X Y T2 Sh2 mem σ)
     (R : VsRelA Pp S1 Lv X Y mem ksb σ)
-    (hmE : ∀ b, ExtFootE X Y T2 b → mem' b = mem b ∨ NotTabA (mem' b))
-    (hmV : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b ∨ NotTabA (mem' b))
+    (hmE : ∀ b, S2EntryA Pp X T2 Sh2 mem' σ' b → mem' b = mem b ∨ NotTabA (mem' b))
+    (hmV : ∀ b, S1EntryA Pp S1 Y mem' ksb b → mem' b = mem b ∨ NotTabA (mem' b))
     (hA : ∀ b, AsidWordsA Pp ksb b → mem' b = mem b) (hP : PoolKeepA Pp σ σ')
     (hc : PtClosedA th S1 T2 mem mem') : VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw h3 hd := by
     obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.2 hT)
     have hw0 := hw.shrink E.xal hmE hP
-    have hf : mem' w = mem w := eqOfValidA (hmE w (hw.foot E.xal)) h3
+    have hf : mem' w = mem w := eqOfValidA (hmE w hw) h3
     rw [hf] at h3 hd
     obtain ⟨r, hr, hws⟩ := U.t2 yc hyc ptr asid va hcap0 hT w hw0 h3 hd
     refine ⟨r, hr.of_spec hP.1 hP.2, ?_⟩
     exact (walk_shrink2 E U.forest E.xal hmE hP hws (Or.inl ⟨hr.active, rfl, rfl⟩) hw).2
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
     obtain ⟨yc, hyc, hcap0⟩ := (hc y hy ptr asid va true hcap).resolve_right (fun h => h.1 hS)
-    have hf : mem' (peAF t i) = mem (peAF t i) := by
-      apply eqOfValidA _ h3
-      rcases htab with ht | ⟨y0, hy0, rfl⟩
-      · exact hmV _ (.pt t i ht hi)
-      · exact hmV _ (.high y0 i hy0 hi)
+    have hf : mem' (peAF t i) = mem (peAF t i) := eqOfValidA (hmV _ ⟨tag, sh, t, i, hpath, htab, h12, hi, rfl⟩) h3
     rw [hf] at h3 hd
     obtain ⟨raw, hact, hw⟩ := U.s1 yc hyc ptr asid va hcap0 hS tag sh t i (hpath.shrink hA hmV) htab h12 hi h3 hd
     have hact' : ActiveAsidRootA mem' ksb Pp asid raw :=
@@ -448,8 +533,8 @@ theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
     have h1' := h1.shrink E.xal hmE hP
     have h2' := h2.shrink E.xal hmE hP
-    have f1 : mem' w1 = mem w1 := eqOfValidA (hmE w1 (h1.foot E.xal)) v1
-    have f2 : mem' w2 = mem w2 := eqOfValidA (hmE w2 (h2.foot E.xal)) v2
+    have f1 : mem' w1 = mem w1 := eqOfValidA (hmE w1 h1) v1
+    have f2 : mem' w2 = mem w2 := eqOfValidA (hmE w2 h2) v2
     rw [f1] at v1 hd hT
     rw [f2] at v2 hd
     exact U.inj2 w1 w2 h1' h2' v1 v2 hd hT
@@ -457,15 +542,8 @@ theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
     U.rootInj2 a1 a2 r (S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h1)
       (S2RootOfAsidA.of_spec hP.1.symm (fun p hp => (hP.2 p hp).symm) h2)
   inj1 tag tag' sh sh' t t' i i' p1 tb1 h12 hi v1 p2 tb2 h12' hi' v2 hd hS := by
-    have hf : ∀ t i, S1TabA S1 Y t → i.val < 512 → (mem' (peAF t i) &&& 3#u64) = 3#u64 →
-        mem' (peAF t i) = mem (peAF t i) := by
-      intro t i htb hi hv
-      apply eqOfValidA _ hv
-      rcases htb with ht | ⟨y0, hy0, rfl⟩
-      · exact hmV _ (.pt t i ht hi)
-      · exact hmV _ (.high y0 i hy0 hi)
-    have e1 := hf t i tb1 hi v1
-    have e2 := hf t' i' tb2 hi' v2
+    have e1 : mem' (peAF t i) = mem (peAF t i) := eqOfValidA (hmV _ ⟨tag, sh, t, i, p1, tb1, h12, hi, rfl⟩) v1
+    have e2 : mem' (peAF t' i') = mem (peAF t' i') := eqOfValidA (hmV _ ⟨tag', sh', t', i', p2, tb2, h12', hi', rfl⟩) v2
     rw [e1] at v1 hd hS
     rw [e2] at v2 hd
     exact U.inj1 tag tag' sh sh' t t' i i' (p1.shrink hA hmV) tb1 h12 hi v1 (p2.shrink hA hmV) tb2 h12' hi' v2 hd hS
