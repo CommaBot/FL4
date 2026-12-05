@@ -2428,3 +2428,5 @@ import Fl4ProofsA64.P3.Stage3PoolIpcA
 import Fl4ProofsA64.P3.Stage3PoolCoreA
 import Fl4ProofsA64.P3.Stage3PoolShapeA
 import Fl4ProofsA64.P3.Stage3PoolMemA
+import Fl4ProofsA64.P3.Stage3PoolJ7A
+import Fl4ProofsA64.P3.Stage3PoolSysEndA
