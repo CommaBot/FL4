@@ -167,7 +167,7 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
             (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 ∧
           ∃ Z' : XSetsA,
             res = (.Ok (), res.2.1, a) ∧
-            Z'.Pp = insert frame (dropSetA (utDA frame 12) Z.Pp) ∧
+            Z' = { dropZA (utDA frame 12) Z with Pp := insert frame (dropZA (utDA frame 12) Z).Pp, G := Z'.G } ∧
             JAtZAX (L := L) AR Z' res.2.1 a σ' (dropMA (utDA frame 12) m) ∧
             TreeA st (dropSetA (utDA frame 12) OS) Z'.G.chains Z'.G.par res.2.1 ∧
             (CarryA (dropZA (utDA frame 12) Z) (L.mem s) (detype (utDA frame 12) σ) →

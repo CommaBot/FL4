@@ -1219,7 +1219,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 ∧
           ∃ Z' : XSetsA,
             res = (.Ok (), res.2.1, a) ∧
-            Z'.Pp = insert frame Z.Pp ∧
+            Z' = { Z with Pp := insert frame Z.Pp, G := Z'.G } ∧
             JAtZAX (L := L) AR Z' res.2.1 a σ' m ∧
             TreeA st OS Z'.G.chains Z'.G.par res.2.1 ∧
             (CarryA Z (L.mem s) σ → CarryA Z' (L.mem res.2.1) σ') ∧
