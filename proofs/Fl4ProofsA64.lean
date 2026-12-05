@@ -2382,3 +2382,5 @@ import Fl4ProofsA64.P3.A64WitIrqA
 import Fl4ProofsA64.P3.Stage3PoolCapsA
 import Fl4ProofsA64.P3.Stage3PoolHeapA
 import Fl4ProofsA64.P3.Stage3PoolSysA
+import Fl4ProofsA64.P3.Stage3PoolSpecA
+import Fl4ProofsA64.P3.Stage3PoolIpcA
