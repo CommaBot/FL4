@@ -27,6 +27,7 @@ import Fl4ProofsA64.P3.NoChildA
 import Fl4ProofsA64.P3.EmptyA
 import Fl4ProofsA64.P3.CnodeDelStepA
 import Fl4ProofsA64.P3.EpBufA
+import Fl4ProofsA64.P3.Stage3PoolJ5A
 
 open Aeneas Aeneas.Std Result
 namespace Fl4ProofsA64.P3
@@ -1189,7 +1190,7 @@ structure MakePoolExpoA (H : Heap) (OS : Set U64) (s s5 : S) (σ1 σ' : Fl4SpecA
         ko5 = .cnode r (Function.update cs dest.2 (some (absCapA (.AsidPool frame base))))) ∧
     σ' = poolTabA σ5 i frame
 
-set_option maxHeartbeats 2000000 in
+set_option maxHeartbeats 8000000 in
 /-- The 5-step `MakePool` perform tail refines `setThreadState .restart` +
 `performAsidControlInvocation (.makePool (specPtr frame) dest parent (asidOfA base))`,
 preserving `JAtZAX` at `Z' = { Z with Pp := insert frame Z.Pp, G := G' }`, `TreeA` on `OS`, and `CarryA`. -/
@@ -1223,7 +1224,10 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             JAtZAX (L := L) AR Z' res.2.1 a σ' m ∧
             TreeA st OS Z'.G.chains Z'.G.par res.2.1 ∧
             (CarryA Z (L.mem s) σ → CarryA Z' (L.mem res.2.1) σ') ∧
-            MakePoolExpoA st H OS s res.2.1 σ1 σ' parent dest frame i base ⦄ := by
+            MakePoolExpoA st H OS s res.2.1 σ1 σ' parent dest frame i base ∧
+            ((MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+              (MdbInvA st Z'.G.chains Z'.G.par res.2.1 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z'.G.chains res.2.1 ∧
+                HandlersActiveA st Z'.G.chains res.2.1)) ⦄ := by
   have hO := E.sys.ent.os
   have hRev := E.sys.sysl.sys.stz.1.2.1
   have hpS := hAp.isSlot E.j.1.place
@@ -1678,7 +1682,34 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     exact ⟨⟨_, hmem5, hR5.of_kheap rfl, hC5, hT4, hSS5.trans (SpecSlotA.insFin _ _ _ _ _),
         (setCap_wfA _ _ _ _ hset5).trans (WfKeepA.of_kheap rfl), ko5, _, _, rfl, hSh5⟩,
       h1.1, hkeep4, ed⟩
-  refine WP.spec_bind hInsAll fun s4 ⟨⟨σ5, hins5, hR5, hC5, hT5, hSS5, hWf5, hShape5⟩, hw4, hkeep4, hsd4⟩ => ?_
+  -- J5 (group J5): the chain facts at `s3`, across the insert
+  have hrev0 : Fl4ProofsA64.P1.W7.R.ST.revA st s (cslotAddrA parent) = true :=
+    revA_of_revocableA (hRev _ hpO (by rw [hcp]; rfl))
+  have hmemSl : ∀ y ∈ Z.G.chains.flatten, IsSlotA Z.th y := fun y hy => by
+    by_contra hn
+    exact ((hTr.lk.members y).1 hy).2 (hnul y ((hTr.lk.members y).1 hy).1 hn)
+  have h24_3 : ∀ y, IsSlotA Z.th y → L.mem s3 (wa y 24#u64) = L.mem s (wa y 24#u64) := fun y hy =>
+    (hzr_slot y hy 24#u64 (by decide) (by decide)).trans
+      (((set_cap_links hO hpO y (RS.sub y hy)).2).trans (hOS1 y (RS.sub y hy)).2.2.2)
+  have hcapS3 : ∀ y ∈ Z.G.chains.flatten, y ≠ cslotAddrA parent → capA st s3 y = capA st s y := fun y hy hne => by
+    have hyO := ((hTr.lk.members y).1 hy).1
+    rw [hcap3_all y hyO, hko2 y hyO hne, hOS1.capA hyO]
+  have hJ3 : (MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+      MdbInvA st Z.G.chains Z.G.par s3 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s3 := fun hJ =>
+    poolJ5_keepA hTr.lk hTr.tree hJ.1 hJ.2.1 (src := cslotAddrA parent) (p := frame) (sb := 12#u64) (i := fi)
+      (i' := 4096#u64) (d := false) (d' := false) hcapS3 hcp hcp3 (fun y hy => h24_3 y (hmemSl y hy))
+  have hrev3 : Fl4ProofsA64.P1.W7.R.ST.revA st s3 (cslotAddrA parent) = true := by
+    rw [revA_congr (h24_3 _ hpS)]; exact hrev0
+  have hInsJ5 : (MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+      cdt.insert st s3 (.AsidPool frame base) (cslotAddrA parent) (cslotAddrA dest) ⦃ s4 =>
+        MdbInvA st (insG (cslotAddrA parent) (cslotAddrA dest) Z.G.chains)
+          (insParA Z.G.par (cslotAddrA parent) (cslotAddrA dest) true) s4 ∧
+        Fl4ProofsA64.P1.W7.R.ST.IrqRunA st (insG (cslotAddrA parent) (cslotAddrA dest) Z.G.chains) s4 ⦄ := fun hJ => by
+    obtain ⟨hI3, hR3⟩ := hJ3 hJ
+    unfold cdt.insert; rw [capA_eq, bind_ok]
+    exact WP.spec_mono (poolJ5_insA hO hTr3 hI3 hR3 hpO hdO hcp3 hcd3 (hcO _ hdO) hwAp hrev3 hnd1) fun _ h => ⟨h.1, h.2.1⟩
+  refine WP.spec_bind (spec_and_impA hInsAll hInsJ5)
+    fun s4 ⟨⟨⟨σ5, hins5, hR5, hC5, hT5, hSS5, hWf5, hShape5⟩, hw4, hkeep4, hsd4⟩, hJ4imp⟩ => ?_
   -- Step 5: `vspace.set_asid_table s4 i frame`
   have hks4 : L.ksb s4 = L.ksb s := hw4.1.trans hks3
   have hcpu4 : L.cpu s4 = L.cpu s := hw4.2.1.trans hcpu3
@@ -2725,7 +2756,45 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     · intro y hy hyp hyd
       rw [hcap5_eq y hy, hkeep4 y hy hyd, hcap3_all y hy, hko2 y hy hyp, hOS1.capA hy]
     · exact ⟨ms', ko3, σ5, hdelUm, hSS3, hSS5, setCap_wfA _ _ _ _ hset3, hWf5, (fun r cs hk => by rw [hSh3 r cs hk, hmax_eq]), hShape5, rfl⟩
-  exact (WP.spec_ok _).2 ⟨σ1, hset, σ6, [], hperf, Z', rfl, rfl, hJ6, hTr5, hCarry, hExpo⟩
+  -- J5 at `s5`
+  have hirq5 : ∀ j : U64, j.val < 5376 → L.mem s5 (irqStAddrA (L.ksb s) j) = L.mem s (irqStAddrA (L.ksb s) j) := by
+    intro j hj
+    have eI : irqStAddrA (L.ksb s) j = irqWordA (L.ksb s) j := rfl
+    rw [eI]
+    have hfn : FootNA (L := L) Z s1 (irqWordA (L.ksb s) j) := by rw [← hks1]; exact .irq j hj
+    have hne : irqWordA (L.ksb s) j ≠ atAF (L.ksb s) i := fun e => by
+      have h := congrArg UScalar.val e
+      rw [irqWordA_val hksFit hj, atAF_valA hksFit hi] at h; omega
+    rw [hfn_s5 _ hfn hne]
+    have O := E.stOffA RS.vc
+    have hsA : Aligned (stA (L.curW s)) := by
+      rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)
+    have hal : Aligned (irqWordA (L.ksb s) j) :=
+      FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl _ (.irq j hj)
+    exact L.mem_wr_ne hsA hal (fun e =>
+      O.om _ (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl⟩))) (UScalar.eq_of_val_eq e).symm)
+  have hG'par : G'.par = insParA Z.G.par (cslotAddrA parent) (cslotAddrA dest) true := by
+    simp only [G', insGA, insParA, hInsB]
+  have hJ5imp : (MdbInvA st Z.G.chains Z.G.par s ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ HandlersActiveA st Z.G.chains s) →
+      (MdbInvA st G'.chains G'.par s5 ∧ Fl4ProofsA64.P1.W7.R.ST.IrqRunA st G'.chains s5 ∧ HandlersActiveA st G'.chains s5) := by
+    intro hJ
+    obtain ⟨hI4, hR4⟩ := hJ4imp hJ
+    have hI4' : MdbInvA st G'.chains G'.par s4 := by rw [hG'par]; exact hI4
+    obtain ⟨hI5, hR5'⟩ := poolJ5_keepEqA hT5.lk hT5.tree hI4' hR4
+      (fun y hy => hcap5_eq y ((hT5.lk.members y).1 hy).1)
+      (fun y hy => by
+        have hyO := ((hT5.lk.members y).1 hy).1
+        have ha24 := hO.al hyO (k := 24#u64) (by simp) (by simp)
+        exact L.mem_wr_ne hAtAl ha24 (hAtOffOS y hyO 24#u64 (by decide)))
+    refine ⟨hI5, hR5', poolJ5_handlersA (frame := frame) (base := base) hJ.2.2 hpG3 (fun y hy j h => ?_) ?_ hks5 hirq5⟩
+    · have hyO := ((hTr.lk.members y).1 hy).1
+      have hyd : y ≠ cslotAddrA dest := fun e => hdG3 (e ▸ hy)
+      rw [hcap5_eq y hyO, hkeep4 y hyO hyd] at h
+      by_cases e : y = cslotAddrA parent
+      · rw [e, hcp3] at h; cases h
+      · rw [hcapS3 y hy e] at h; exact h
+    · exact (hcap5_eq _ hdO).trans hsd4
+  exact (WP.spec_ok _).2 ⟨σ1, hset, σ6, [], hperf, Z', rfl, rfl, hJ6, hTr5, hCarry, hExpo, hJ5imp⟩
 
 end perform
 
