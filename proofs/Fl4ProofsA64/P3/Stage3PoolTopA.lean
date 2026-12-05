@@ -367,6 +367,27 @@ theorem poolRecordA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp Tb : Set U64} {Lv :
       j7 := SO.j7 }
 
 
+variable (st ar nA AR) in
+/-- **The post of the MakePool run with its record** (module docstring): the spec restart and perform, `BodyKeepA`, and the
+whole record at the grown sets. -/
+def PoolRecPostA (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (Bf : Set (U64 × Word)) (stack : U64 → List U64) (κ : U64 → U64) (n : Nat) (a : A)
+    (σ : State Unit) (m : McState) (parent dest : CslotPtr) (frame base : U64)
+    (res : core.result.Result Unit error.Exc × S × A) : Prop :=
+        ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+  (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ σ1 = stUpdA σ σ.curThread x .restart) ∧
+        ∃ σ' rv, (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
+            (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 ∧
+          BodyKeepA σ1 σ' ∧
+          ∃ (Zn : XSetsA) (Ac' : Set U64), res = (.Ok (), res.2.1, a) ∧
+            Zn = { dropZA (utDA frame 12) Z with Pp := insert frame (dropZA (utDA frame 12) Z).Pp, G := Zn.G } ∧
+            TreeA st (dropSetA (utDA frame 12) OS) Zn.G.chains Zn.G.par res.2.1 ∧
+            JStage3A st AR Zn (PoolH (dropHA (utDA frame 12) H) frame 12) (dropSetA (utDA frame 12) OS)
+              (utUserA (PoolH (dropHA (utDA frame 12) H) frame 12) U) Ac' (insert frame (dropSetA (utDA frame 12) Pp))
+              Tb Lv ia ie (dropSetA (utDA frame 12) N) (dropSetA (utDA frame 12) E) (dropSetA (utDA frame 12) Rp)
+              (dropBfA (utDA frame 12) Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) res.2.1 a σ'
+              (dropMA (utDA frame 12) m)
+
 set_option maxHeartbeats 4000000 in
 /-- **MakePool's perform with the whole record** (module docstring): `makePool_perform_dropA`'s run, then the record at
 the grown sets. `Fin` is the P1 end state (`PoolEndA`) at the run's final state: guarded by the run equation and the
@@ -422,23 +443,11 @@ theorem makePool_recordA {Z : XSetsA} {H : Heap}
       let s3 ← st.clear_free s2 frame 4096#u64
       let s4 ← cdt.insert st s3 (.AsidPool frame base) (cslotAddrA parent) (cslotAddrA dest)
       let s5 ← vspace.set_asid_table st s4 i frame
-      ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a)) ⦃ res =>
-        ∃ σ1, setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-        (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ σ1 = stUpdA σ σ.curThread x .restart) ∧
-        ∃ σ' rv, (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
-            (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run σ1).1 ∧
-          BodyKeepA σ1 σ' ∧
-          ∃ (Zn : XSetsA) (Ac' : Set U64), res = (.Ok (), res.2.1, a) ∧
-            Zn = { dropZA (utDA frame 12) Z with Pp := insert frame (dropZA (utDA frame 12) Z).Pp, G := Zn.G } ∧
-            TreeA st (dropSetA (utDA frame 12) OS) Zn.G.chains Zn.G.par res.2.1 ∧
-            JStage3A st AR Zn (PoolH (dropHA (utDA frame 12) H) frame 12) (dropSetA (utDA frame 12) OS)
-              (utUserA (PoolH (dropHA (utDA frame 12) H) frame 12) U) Ac' (insert frame (dropSetA (utDA frame 12) Pp))
-              Tb Lv ia ie (dropSetA (utDA frame 12) N) (dropSetA (utDA frame 12) E) (dropSetA (utDA frame 12) Rp)
-              (dropBfA (utDA frame 12) Bf) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) res.2.1 a σ'
-              (dropMA (utDA frame 12) m) ⦄ := by
+      ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a)) ⦃ res => PoolRecPostA st ar nA AR Z H OS U Pp Tb Lv ia ie N E Rp Bf stack κ n a σ m parent dest frame base res ⦄ := by
   have main := makePool_perform_dropA J RS hT hYAs hcO hAp hAd hcp hnc hcd hi hfree hbase hdc Dp P othT othC hn
   obtain ⟨res, hres, h⟩ := spec_existsA main
   rw [hres, WP.spec_ok]
+  unfold PoolRecPostA
   obtain ⟨σ1, hst, σ', rv, hrun, Zn, hr, hZn, hJ, hTree, hCar, Jd, RS', hD, hAp', hAd', hX⟩ := h
   obtain ⟨pp, hpp1, hpp2⟩ := hCp
   obtain ⟨pd, hpd1, hpd2⟩ := hCd
