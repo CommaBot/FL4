@@ -9,6 +9,7 @@ New module.
 import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.ReplyCancelFootA
+import Fl4ProofsA64.P3.Stage3CancelFootA
 import Fl4ProofsA64.P3.ReplyCallerA
 import Fl4ProofsA64.P3.DelEpHookA
 import Fl4ProofsA64.P3.CancelSchedA
@@ -150,7 +151,8 @@ theorem JStage3BA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
         RelIfBound σ' (specPtr (L.mem s (Endp.rTcbA p))) ∧
         (∀ q, q ≠ specPtr (L.mem s (Endp.rTcbA p)) → (∀ z, σ.kheap q ≠ some (.endpoint z)) →
           (∀ y, σ.kheap q ≠ some (.reply y)) → σ'.kheap q = σ.kheap q) ∧
-        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ∧
+        WritesIn st s r.1 (CancelFootA st Rp Z.T s (L.mem s (Endp.rTcbA p))) ⦄ := by
   have rvi : objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r => RunVcpuInv st H.tcbs r.2.1 ⦄ :=
     Fl4ProofsA64.P1.fin_reply.rvi hA s a p false true J.blkA (show p ∈ H.replies from hH) (J.tcbs ▸ J.runVcpu)
   obtain ⟨t, et⟩ : ∃ t, L.mem s (Endp.rTcbA p) = t := ⟨_, rfl⟩
@@ -205,7 +207,8 @@ theorem JStage3BA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
       cases h
       exact ⟨by rw [ee]; exact heE, z, hkz, hq⟩)
     (fun n' h => by rw [hs] at h; cases h) hrep
-  have fp := cancel_ipc_recvF (ar := ar) (Z := Z) (m := m) rfl (J.schedOpsEA (ar := ar) hc hmb hmax htu) J.schedFootEA
+  have fp := cancel_ipc_recvF (ar := ar) (Wr := fun _ s b => SKsA (L.ksb s) b) (J.schedOpsEA (ar := ar) hc hmb hmax htu)
+    (schedFootE0A_ks (st := st) (Z := Z) (m := m) (κ := κ) (E := E) (R := Rp) (Bf := Bf))
     hP.e s a σ J.ep J.ipcSchedA ht hk heE hkz hq ee hp hkr hs (Q := Q) htQ (fun w hw h => ⟨hw, h⟩)
   obtain ⟨σ', hsp, K, hrn, hinv, hns, hoth, hct, hit, hcs⟩ := cancelRecv_specKA hk hkz hq hkr hback hs
   have of := cancelIpc_of_rel (ar := ar) ops.1 hSched ops.2.2.1 hP s a σ J.ntfn J.ep J.ipcSchedA ht hk
@@ -262,7 +265,20 @@ theorem JStage3BA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
     obtain ⟨y1, h1, -, -, f, b, g, -⟩ := k1t q y h
     obtain ⟨y2, h2, k⟩ := K.tcb h1
     exact ⟨y2, h2, k.frame.trans f, k.buf.trans b, fun e0 => k.fault.trans (g e0)⟩
-  have wE : WritesIn st s s' (fun b => b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) := wF
+  have wC : WritesIn st s s' (CancelFootA st Rp Z.T s t) := by
+    refine wF.mono fun b h => ?_
+    rcases h with h | h | h
+    · exact Or.inl h
+    · refine Or.inr (Or.inl ?_)
+      rw [ee]
+      exact h
+    · exact Or.inr (Or.inr h)
+  have wE : WritesIn st s s' (fun b => b = tFaultA t ∨ EpSigWA Rp Q e b ∨ MWrA (st := st) Z m σ s b) :=
+    wF.mono fun b h => by
+      rcases h with h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
   have w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) :=
     wE.mono fun _ h => J.recvW_stepNA heE hQ ht h
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
@@ -391,7 +407,7 @@ theorem JStage3BA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
     fun u hu => tw u hu 3664#u64 (by simp) (by simp) (by simp) (by simp), hz, ⟨Q', R', H3⟩, w, tw,
     Sched.qk_of (m := cancelIpc (Z := Unit) (specPtr t)) (by rw [hsp]; exact Set.mem_singleton _),
     ⟨x3, hk3, hin3⟩, hrb3,
-    fun q q1 q2 q3 => hoth q q1 (fun c => q2 z (c ▸ hkz)) (fun c => q3 xr (c ▸ hkr)), hct, hit, hcs⟩
+    fun q q1 q2 q3 => hoth q q1 (fun c => q2 z (c ▸ hkz)) (fun c => q3 xr (c ▸ hkr)), hct, hit, hcs, wC⟩
 
 /-- `cancel_ipc` of a receiver starts no switch and keeps `SActA`. -/
 theorem JStage3TA.cancelRecv_noSwA
@@ -438,7 +454,8 @@ theorem JStage3TA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
         RelIfBound σ' (specPtr (L.mem s (Endp.rTcbA p))) ∧
         (∀ q, q ≠ specPtr (L.mem s (Endp.rTcbA p)) → (∀ z, σ.kheap q ≠ some (.endpoint z)) →
           (∀ y, σ.kheap q ≠ some (.reply y)) → σ'.kheap q = σ.kheap q) ∧
-        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ⦄ := by
+        σ'.curThread = σ.curThread ∧ σ'.idleThread = σ.idleThread ∧ σ'.curSc = σ.curSc ∧
+        WritesIn st s r.1 (CancelFootA st Rp Z.T s (L.mem s (Endp.rTcbA p))) ⦄ := by
   have ht : L.mem s (Endp.rTcbA p) ∈ Z.T := (J.replyCallerA hH h0).1
   refine WP.spec_mono (J.toBA.replyRecv_recFA (ar := ar) hA h7 hH h0 hrecv hCs hmb hmax htu) ?_
   rintro r ⟨ha, σ', Q, R, h1, h2, rest⟩

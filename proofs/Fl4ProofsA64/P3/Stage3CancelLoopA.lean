@@ -77,7 +77,7 @@ theorem badged_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R 
   have hq1 := dequeued_not_queued hR1 he hb1 hkyd hnq
   have K1 : LKeepA st R Wr Q e σ0 s0 (updK σ' (specPtr e) (.endpoint (epDeq y (specPtr t0)))) s1 :=
     ⟨K.keep.trans (EpSpecKeepA.of_upd hky ⟨_, rfl⟩), K.sz.trans (ssz_of_epStep (EpStep.ep hky)),
-      FpEA.trans hF K.fp K.sz (FpEA.of_sw hw1), fun m n h => (K.inv m n h).updEp hky⟩
+      FpEA.trans hF.to0 K.fp K.sz (FpEA.of_sw hw1), fun m n h => (K.inv m n h).updEp hky⟩
   have hc : tsCode xt.tcbState = 3 ∨ tsCode xt.tcbState = 4 := Or.inr (by rw [hst]; rfl)
   have hnn : (∀ n, xt.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, xt.tcbState ≠ .blockedOnReply r :=
     ⟨(fun n h => by rw [hst] at h; cases h), (fun r h => by rw [hst] at h; cases h)⟩
@@ -93,7 +93,7 @@ theorem badged_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R 
     restartThreadIfNoFault_blkA (specPtr e) (specPtr t0) _ ((), σ'') hres
   have n0 : NoBA σ'' (specPtr t0) := restartThreadIfNoFault_noBA (r := ((), σ'')) hres
   have K2 : LKeepA st R Wr Q e σ0 s0 σ'' s2 :=
-    ⟨K1.keep.trans hK, K1.sz.trans hZ, FpEA.trans hF K1.fp K1.sz hW,
+    ⟨K1.keep.trans hK, K1.sz.trans hZ, FpEA.trans hF.to0 K1.fp K1.sz hW,
       fun m n h => hI m n (K1.inv m n h) ((K1.inv m n h).offCur hktd hc)⟩
   have hbq' : ∀ r ∈ q0, BQueuedA σ'' (epDeq y (specPtr t0)) r := fun r hr => by
     rcases hbq r hr with h | h
@@ -264,7 +264,7 @@ theorem cancel_badged_relF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st
       (rescheduleRequired_tkA σf ((), σr) hrs).1 _ _ hkf (fun _ _ e => by cases e)
     refine ⟨?_, σr, ?_, hRf.frame hP hf2 hv2, hS2,
       ⟨Kf.keep.trans (rescheduleRequired_epkA hrs), Kf.sz.trans (rescheduleRequired_ssz hrs),
-        FpEA.trans hF Kf.fp Kf.sz (FpEA.of_wr hw2), fun m n h => (Kf.inv m n h).reschedule hrs⟩,
+        FpEA.trans hF.to0 Kf.fp Kf.sz (FpEA.of_wr hw2), fun m n h => (Kf.inv m n h).reschedule hrs⟩,
       Mf.trans Ms, fun y0 hy0 r hr => ?_, fun y0 hy0 => ?_⟩
     · rw [hsp]
       exact fun h => hnr2 (Det.detAt_bind_fail ((Det.det_mapMx (fun a => Det.det_removeAndRestartBadged a _ _) q).at σ)

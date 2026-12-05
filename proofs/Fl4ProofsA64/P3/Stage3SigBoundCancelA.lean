@@ -22,8 +22,8 @@ variable {S A : Type} {st : machine.Store S} [L : LawfulStore st] {ar : machine.
 variable {Z : XSetsA} {m : McState} {T E R : Set U64} {Bf : Set (U64 × Word)} {SR : S → State Unit → Prop}
 
 /-- **The footprint of `cancel_ipc` of a receiver without a reply object**. -/
-theorem cancel_ipc_recvNRF (hCT : Z.T = T)
-    (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR (fun σ s => MWrA (st := st) Z m σ s))
+theorem cancel_ipc_recvNRF {Wr : State Unit → S → U64 → Prop}
+    (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootE0A st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit)
     (hRE : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {x : Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x)) {e : U64} (he : e ∈ E) {z : Endpoint}
@@ -31,7 +31,7 @@ theorem cancel_ipc_recvNRF (hCT : Z.T = T)
     {d : ReceiverPayload} (hs : x.tcbState = .blockedOnReceive (specPtr e) none d)
     {Q : Set U64} (htQ : t ∈ Q) (hQs : ∀ w ∈ T, L.mem s (tBlockA w) = e → w ∈ Q) :
     ipc.cancel_ipc st ar s a t ⦃ out => WritesIn st s out.1
-      (fun b => b = tFaultA t ∨ EpSigWA R Q e b ∨ MWrA (st := st) Z m σ s b) ⦄ := by
+      (fun b => b = tFaultA t ∨ EpSigWA R Q e b ∨ Wr σ s b) ⦄ := by
   have hta := hP.tcb t ht
   have hx := hRE.at_tcb ht hk
   obtain ⟨hR1, hW1, hS1, hag⟩ := clear_fault_rel hP s σ hRE ht hk
@@ -121,7 +121,7 @@ theorem cancel_ipc_recvNRF (hCT : Z.T = T)
   · exact Or.inl h
   · exact Or.inr (Or.inl h)
   · exact Or.inr (Or.inl h)
-  · exact Or.inr (Or.inr (mwr_back (st := st) rfl rfl z2 k2 h))
+  · exact Or.inr (Or.inr (hF.back z2 k2 h))
 
 end Fl4
 
