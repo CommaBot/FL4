@@ -191,7 +191,7 @@ theorem wit_hCharge (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4
     exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst this))).2
   subst hτ
   unfold KEntryChargeA
-  intro s1 a1 σ1 e _ _ _ _ _ _ _ suf
+  intro s1 a1 σ1 _ e _ _ _ _ _ _ _ suf
   have h := wit_hsuf O hsl e
   rw [h] at suf
   exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide)
