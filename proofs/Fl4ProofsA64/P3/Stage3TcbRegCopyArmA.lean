@@ -110,7 +110,7 @@ theorem JSyscallA.copyRegsA
     by_cases e : L.mem s1 (tVcpuA t) = 0#u64 <;> simp [e]
   have hbits := tcbCopyRegisters_flagBitsA flags
   have K := J1.copyRegs_stepA (dest := t) (src := src) (p := L.mem s1 (tVcpuA t)) (flags &&& 4#u64 != 0#u64)
-    (flags &&& 8#u64 != 0#u64) ht hsT hne1 hy hxs hbound
+    (flags &&& 8#u64 != 0#u64) ht hsT hy hxs hbound
   obtain ⟨sG, hrun, σ', hmem, ⟨g, hv, hσ'⟩, w2, hcw2, blk2, KJ⟩ := spec_existsA K
   subst hσ'
   have hcsrc : obj.Slot.cap st srcSlot s = ok (.Thread src) := by rw [← hsc]; exact capA_eq s srcSlot

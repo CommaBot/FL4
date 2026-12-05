@@ -25,6 +25,18 @@ theorem testBit0_of_andA {f : U64} (h : f &&& 1#u64 = 0#u64) : testBit f.bv 0 = 
   have h2 := congrArg (fun b : BitVec 64 => b.getLsbD 0) h1
   simpa [BitVec.getLsbD_and] using h2
 
+theorem testBit1_of_andA {f : U64} (h : f &&& 2#u64 = 0#u64) : testBit f.bv 1 = false := by
+  rw [← (tcbCopyRegisters_flagBitsA f).2.1]
+  simp [h]
+
+theorem testBit0_of_neA {f : U64} (h : f &&& 1#u64 ≠ 0#u64) : testBit f.bv 0 = true := by
+  rw [← (tcbCopyRegisters_flagBitsA f).1]
+  simp [h]
+
+theorem testBit1_of_neA {f : U64} (h : f &&& 2#u64 ≠ 0#u64) : testBit f.bv 1 = true := by
+  rw [← (tcbCopyRegisters_flagBitsA f).2.1]
+  simp [h]
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -44,12 +56,12 @@ theorem JSyscallA.tcbWriteRegs_invSpecA
     (hf : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
     (hn : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok count)
     (htail : len - 2#u64 = ok tl) (henough : ¬ tl < count) (hself : t ≠ L.curW s)
-    (hres : flags &&& 1#u64 = 0#u64) (hlen120 : len.val ≤ 120)
+    {res : Bool} (hres : testBit flags.bv 0 = res) (hlen120 : len.val ≤ 120)
     (hBN : sbo = none → buf = 0#u64)
     (hBS : ∀ sb, sbo = some sb → (buf, sb) ∈ Bf ∧ buf ≠ 0#u64)
     (hkc : σ.kheap σ.curThread = some (.tcb xc)) {σ1 : State Unit}
     (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.writeRegisters (specPtr t) false
+    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.writeRegisters (specPtr t) res
       ((List.range count.val).map fun i =>
         specArgA xc.tcbArch.tcbContext.userRegs sbo σ.machineState.underlyingMemory (i + 2))
       ArchDefaultExtraRegisters)).run σ1).1) (cptr : CapRef) :
@@ -117,7 +129,7 @@ theorem JSyscallA.tcbWriteRegs_invSpecA
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbWriteRegisters) := by
     rw [hlbl, fl4_abi.label.TCBWriteRegisters]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
-  refine InvSpecA.ofTcbNil (i := .writeRegisters (specPtr t) false (r.take count.val) ArchDefaultExtraRegisters) ?_ hsp
+  refine InvSpecA.ofTcbNil (i := .writeRegisters (specPtr t) res (r.take count.val) ArchDefaultExtraRegisters) ?_ hsp
     (by cases blk <;> cases call <;> cases don <;> rfl) (by rw [hvals]; exact hperf)
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
@@ -133,7 +145,7 @@ theorem JSyscallA.tcbWriteRegs_invSpecA
   simp only [NonDetE.whenE, hnl, ↓reduceIte, NonDetE.returnOk, ndE_pure_bindA]
   rw [run_bind_okD (run_liftE_stD (show (Fl4Spec.NonDet.gets fun s : State Unit => s.curThread) σ =
     ({(σ.curThread, σ)}, False) from rfl))]
-  simp only [NonDetE.whenE, hne, ↓reduceIte, ndE_pure_bindA, testBit0_of_andA hres]
+  simp only [NonDetE.whenE, hne, ↓reduceIte, ndE_pure_bindA, hres]
   rfl
 
 
@@ -147,9 +159,9 @@ theorem JSyscallA.tcbCopyRegs_invSpecA
     (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok srcSlot))
     (hf : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
     (hsc : capA st s srcSlot = .Thread src)
-    (hres1 : flags &&& 1#u64 = 0#u64) (hres2 : flags &&& 2#u64 = 0#u64)
+    (hres1 : flags &&& 1#u64 = 0#u64) {r2 : Bool} (hres2 : testBit flags.bv 1 = r2)
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.copyRegisters (specPtr t) (specPtr src) false false
+    (hperf : (.ok [], σ') ∈ ((fl4InvokeTcb (.copyRegisters (specPtr t) (specPtr src) false r2
       (testBit flags.bv 2) (testBit flags.bv 3) ArchDefaultExtraRegisters)).run σ1).1) (cptr : CapRef) :
     InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
@@ -160,13 +172,12 @@ theorem JSyscallA.tcbCopyRegs_invSpecA
   have hy1 : y1.1 = .threadCap (specPtr src) := (show absCapA (.Thread src) = y1.1 from hc2).symm
   have hbits := tcbCopyRegisters_flagBitsA flags
   have hb0 : testBit flags.bv 0 = false := by rw [← hbits.1]; simp [hres1]
-  have hb1 : testBit flags.bv 1 = false := by rw [← hbits.2.1]; simp [hres2]
   have e : fl4LabelOf lbl.bv = .spec (.genInvocationLabel .tcbCopyRegisters) := by
     rw [hlbl, fl4_abi.label.TCBCopyRegisters]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
   refine InvSpecA.ofTcbNil (i := .copyRegisters (specPtr t) (specPtr src) (testBit flags.bv 0) (testBit flags.bv 1)
     (testBit flags.bv 2) (testBit flags.bv 3) ArchDefaultExtraRegisters) ?_ hsp
-    (by cases blk <;> cases call <;> cases don <;> rfl) (by rw [hb0, hb1]; exact hperf)
+    (by cases blk <;> cases call <;> cases don <;> rfl) (by rw [hb0, hres2]; exact hperf)
   rw [ec]
   refine tcbDec_genA hl rfl hg fun h => ?_
   unfold decodeTcbInvocation

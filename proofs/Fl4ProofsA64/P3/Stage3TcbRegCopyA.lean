@@ -142,7 +142,7 @@ set_option maxHeartbeats 4000000 in
 /-- **The CopyRegisters register transfer at the record** (module docstring). -/
 theorem JStage3A.copyRegs_stepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {dest src p : U64} (frame gp : Bool) (ht : dest ∈ Z.T) (hs : src ∈ Z.T) (hne : dest ≠ L.curW s)
+    {dest src p : U64} (frame gp : Bool) (ht : dest ∈ Z.T) (hs : src ∈ Z.T)
     {y xs : Tcb} (hy : σ.kheap (specPtr dest) = some (.tcb y)) (hsrc : σ.kheap (specPtr src) = some (.tcb xs))
     (hVcpu : vcpu.bound st s dest = ok p) :
     (do

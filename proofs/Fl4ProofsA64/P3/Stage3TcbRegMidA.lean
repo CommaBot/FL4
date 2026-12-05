@@ -10,7 +10,9 @@ the epilogue, with the `DMD` step the identity (no state write).
 
 Named premises: [P] `ArchTotal`, `ArchPlat`. New module.
 -/
-import Fl4ProofsA64.P3.Stage3EpiP1A
+import Fl4ProofsA64.P3.Stage3P1StepA
+import Fl4ProofsA64.P1.S1aCReplyTo
+import Fl4ProofsA64.P1.S1aCBudget
 import Fl4ProofsA64.P3.Stage3TcbRegInvA
 open Aeneas Aeneas.Std Result
 
