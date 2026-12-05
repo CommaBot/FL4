@@ -182,7 +182,6 @@ theorem interruptBodyA {Cs : Set U64} {Clock : A → MachineState → Prop}
   refine WP.spec_bind (withReachedA budget) ?_
   rintro ⟨b, s', a'⟩ ⟨budgetEq, τ, bspec, JQ, B0⟩
   simp only [uncurry_apply_pair]
-  obtain ⟨JQ, B0⟩ := (⟨JQ, B0⟩ : _ ∧ _)
   obtain ⟨Q1, Rl1, co1, cs1, J0⟩ := JQ
   have Ln := line b s' a' τ budgetEq bspec
   obtain ⟨hor, hom⟩ := orc b s' a' τ budgetEq bspec
