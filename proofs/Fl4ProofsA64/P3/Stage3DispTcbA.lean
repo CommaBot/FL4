@@ -5,7 +5,7 @@ SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPa
 thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.resumeStoppedA`), WriteFPU (`JSyscallA.writeFpuA`), ReadFPU (`JSyscallA.readFpuA`), SetFlags (`JSyscallA.setFlagsA`), Suspend with a live VCPU run (`JSyscallA.tcbSuspendA`,
 ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`), SetSchedParams with a
 null fault handler and an unchanged SC (`JSyscallA.setSchedParamsNullA`), SetSchedParams with an endpoint fault handler
-and an unchanged SC (`JSyscallA.setSchedParamsEpA`).
+with any SC change (`JSyscallA.setSchedParamsEpA`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
@@ -469,8 +469,8 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
               σ1).1)
 
   /-- SetSchedParams with an endpoint fault handler (installed into slot 3 after the deletion when `still_valid`),
-  the SC unchanged and any target, the caller included (`JSyscallA.setSchedParamsEpA`, `…EpCurA`). Not covered:
-  `sc ≠ target.sc`. -/
+  any target (the caller included) and any accepted SC change (`JSyscallA.setSchedParamsEpA`; `scUpdC`). Not covered:
+  the null handler with the caller as target or with a changed SC. -/
   | setSchedParamsEp
       {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
       {extra : Aeneas.Std.Array obj.Slot 3#usize}

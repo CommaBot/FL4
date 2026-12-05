@@ -1,24 +1,25 @@
 /-
-P3 (aarch64, A64-P3 Lift 3b labels): **TCB SetSchedParams with an endpoint fault handler and an unchanged SC, at the
-record**.
+P3 (aarch64, A64-P3 Stage 4, tcbsched): **TCB SetSchedParams with an endpoint fault handler, at the record**: the target
+may be the caller, and the SC may change (detach or bind).
 
-`decode_set_sched_params` with the SC unchanged (flags `FAULT | MCP | PRIO`) and a valid endpoint fault handler in
-extra slot 2, on a thread other than the caller: `restart_caller`, the deletion of TCB slot 3 (`restartDelA`), the
-`still_valid` check and `cdt::insert` of the handler into slot 3, `set_mcp`, `set_priority`.
+`decode_set_sched_params` with a valid endpoint fault handler in extra slot 2: `restart_caller`, the deletion of TCB slot 3
+(`restartDelA`), the `still_valid` check and `cdt::insert` of the handler into slot 3, `set_mcp`, `set_priority`, then the SC
+step selected by `sched_params_sc` (flags `FAULT | MCP | PRIO`, `| SC` when the SC changes).
 
-* **`JStage3A.sspTailA`**: `set_mcp` then `set_priority` of a non-current, non-idle thread from any record state (the
-  tail of `JSyscallA.setSchedParamsNullA`, factored): `setMcp_stepA`, its post state's P1 facts by
-  `JStage3A.p1StepA`, `JStage3A.prioAnyA`.
-* **`sspEp_invokeA`** / **`sspEp_invokeErrA`**: the spec's `fl4InvokeTcb (.threadControlSched ..)` from the outcome of
-  `fl4InstallTcbCap` of slot 3, `set_mcpriority` and `set_priority`.
-* **`JSyscallA.setSchedParamsEpA`**: the arm. After the deletion, the insert (when `still_valid` holds) is
-  `JStage3A.capInsertTcbSlotA` with the P1 facts at the post-insert state (an intermediate state) from
-  `JStage3A.insertP1A`; otherwise the install is a no-op. The tail is `sspTailA`; the final P1 facts are
+* **`JStage3A.sspTailA`**: `set_mcp` then `set_priority` of a non-current, non-idle thread from any record state, ending in
+  the record at the post-priority state (P1 facts over the `SusW` footprint, `Stage3TcbSchedMidA`).
+* **`sspEp_invokeA`** / **`sspEp_invokeErrA`** / **`sspScStep_unbindA`**: the spec's `fl4InvokeTcb (.threadControlSched ..)`
+  from the outcomes of `fl4InstallTcbCap` of slot 3, `set_mcpriority`, `set_priority` and the SC step.
+* **`JSyscallA.setSchedParamsEpA`**: the arm. The caller as target keeps its state across the deletion (`LkA`) and takes
+  `sspTailCurA` (its SC cannot change: it has one); another target takes `sspTailA`, then nothing (`scUpdC = none`),
+  `JStage3A.sspUnbindA` (new SC null) or `JStage3A.sspBindA` (new SC `v`; the target has none, `v` no thread; the frame
+  `LkA (scNameA m v)` carries both facts and the release check to the post-priority state). The final P1 facts are
   `JSyscallA.decodeFinA`.
 
-Not covered: `sc ≠ target.sc`; the target being the caller; the `Err` returns before the deletion.
+Not covered: the `Err` returns before the deletion.
 
-Named premises: those of `JSyscallA.setSchedParamsNullA`. New module.
+Named premises: those of `JSyscallA.setSchedParamsNullA`; [P] `hmin : fl4MinBudget = MIN_BUDGET` (the bind step's spec
+bridge `fl4TcbBindSc_eq_l4v`; `OpaqueWA.hag` is its model). New module.
 -/
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3InsP1A
