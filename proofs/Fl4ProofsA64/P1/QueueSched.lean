@@ -60,6 +60,23 @@ theorem smp.remote_queue_update.spec (s : S) (t : obj.Tcb) :
     | (left; simp_all; done)
     | exact Or.inr ‹_›
 
+/-- (record edit B2) A thread of the current core: `remote_queue_update` leaves the store unchanged. -/
+theorem smp.remote_queue_update.local (s : S) (t : obj.Tcb) (h : L.mem s (affA t) = L.cpu s) :
+    smp.remote_queue_update st s t ⦃ s' => s' = s ⦄ := by
+  unfold smp.remote_queue_update
+  rw [L.cur_cpu_eq]
+  step as ⟨cpu, hcpu⟩
+  rw [hcpu, h, ite_cond_eq_true _ _ (eq_true rfl)]
+  exact (WP.spec_ok _).2 rfl
+
+/-- (record edit B2) `remote_queue_update`'s footprint, and no write at all for a thread of the current core. -/
+theorem smp.remote_queue_update.spec2 (s : S) (t : obj.Tcb) :
+    smp.remote_queue_update st s t ⦃ s' => (s' = s ∨ ∃ o v, (o.val = 120 ∨ o.val = 128) ∧
+      s' = L.wr s (L.nodeAt s (L.cpu s) o) v) ∧ (L.mem s (affA t) = L.cpu s → s' = s) ⦄ := by
+  by_cases h : L.mem s (affA t) = L.cpu s
+  · exact WP.spec_mono (smp.remote_queue_update.local s t h) fun s' e => ⟨Or.inl e, fun _ => e⟩
+  · exact WP.spec_mono (smp.remote_queue_update.spec s t) fun s' h' => ⟨h', fun e => absurd e h⟩
+
 /-! ## Placement of the nodes -/
 
 /-- The first byte of core `cpu`'s node (`node_base`). -/

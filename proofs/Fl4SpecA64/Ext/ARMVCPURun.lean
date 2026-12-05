@@ -197,19 +197,23 @@ def fl4NumLrs : Nat :=
 
 /-! ## The 64-register view (module docstring) -/
 
-/-- FL4's VCPU register `i`. -/
+/-- FL4's VCPU register `i` (`VGIC_VMCR` = 36 uses the full 64-bit `vcpuExt.regs`
+slot so bits 63:32 are preserved; `vcpuVgic.vgicVmcr` mirrors its low 32 bits). -/
 def fl4VcpuRegGet (v : Vcpu) (i : Nat) : Word :=
   if i < 25 then v.vcpuRegs (VCPUReg.toEnum i)
   else if i = vrVgicHcr then ucast 64 v.vcpuVgic.vgicHcr
-  else if i = vrVgicVmcr then ucast 64 v.vcpuVgic.vgicVmcr
   else if vrVgicLr0 ≤ i ∧ i < 64 then v.vcpuVgic.vgicLr (i - vrVgicLr0)
   else if h : i < 64 then v.vcpuExt.regs ⟨i, h⟩ else 0
 
-/-- Set FL4's VCPU register `i`. -/
+/-- Set FL4's VCPU register `i` (`VGIC_VMCR` = 36 updates both the 64-bit
+`vcpuExt.regs` slot and the 32-bit `vcpuVgic.vgicVmcr`). -/
 def fl4VcpuRegSet (i : Nat) (w : Word) (v : Vcpu) : Vcpu :=
   if i < 25 then { v with vcpuRegs := Function.update v.vcpuRegs (VCPUReg.toEnum i) w }
   else if i = vrVgicHcr then { v with vcpuVgic := { v.vcpuVgic with vgicHcr := ucast 32 w } }
-  else if i = vrVgicVmcr then { v with vcpuVgic := { v.vcpuVgic with vgicVmcr := ucast 32 w } }
+  else if i = vrVgicVmcr then
+    { v with
+      vcpuVgic := { v.vcpuVgic with vgicVmcr := ucast 32 w }
+      vcpuExt := { v.vcpuExt with regs := Function.update v.vcpuExt.regs ⟨vrVgicVmcr, by decide⟩ w } }
   else if vrVgicLr0 ≤ i ∧ i < 64 then
     { v with vcpuVgic := { v.vcpuVgic with vgicLr := Function.update v.vcpuVgic.vgicLr (i - vrVgicLr0) w } }
   else if h : i < 64 then
@@ -452,8 +456,8 @@ def fl4CompleteRun (ct : ObjRef) (stop : RunStop) (w1 w2 w3 : Word) : SMonad Z U
       let ip ← getRegister nextInstructionRegister
       setRegister faultRegister ip
     setThreadState ct .running
-    let cur ← NonDet.gets fun s : State Z => s.curThread
-    NonDet.when (ct = cur) <| setVmRoot ct
+    -- Hardware address-space root restoration on `ct = curThread` (`vspace::set_vm_root`)
+    -- is tracked at the `Z.hw` / `ScArchSwA` boundary (as in `Ext/SchedTail.fl4SwitchToThread`).
 
 /-- **`vcpu::check`**: a thread in `TS_RUNNING_VM` with a pending signal on
 its bound notification ends its run (`INTERRUPT`, the badge); one with no
@@ -516,6 +520,27 @@ def fl4VcpuSetTcbPre (vc t : ObjRef) : SMonad Z Unit := do
   NonDet.when (rv ≠ none) do
     let st ← getThreadState t
     if st = .ext .runningVM then fl4CompleteRun t .interrupt 0 0 0 else fl4CancelRun t
+
+/-- FL4 `vcpu::unbind`'s dissociation half: ported `dissociateVcpuTcb` plus
+resetting `OWNER_CPU` to 0. -/
+def fl4DissociateVcpuTcb (vr t : ObjRef) : SMonad Z Unit := do
+  dissociateVcpuTcb vr t
+  fl4VcpuExtUpdate vr fun e => { e with ownerCpu := 0 }
+
+/-- FL4 `decode_set_tcb`'s association half: ported `associateVcpuTcb` without
+the eager `vcpuSwitch` when `t = curThread` (FL4 switches VCPU sysregs lazily
+at kernel exit and tracks `vspace::set_vm_root` at the `Z.hw` boundary). -/
+def fl4AssociateVcpuTcb (vcpuPtr t : ObjRef) : SMonad Z Unit := do
+  let tVcpu ← archThreadGet ArchTcb.tcbVcpu t
+  match tVcpu with
+  | some p => fl4DissociateVcpuTcb p t
+  | none => pure ()
+  let v ← getVcpu vcpuPtr
+  match v.vcpuTcb with
+  | some p => fl4DissociateVcpuTcb vcpuPtr p
+  | none => pure ()
+  archThreadSet (fun atcb => { atcb with tcbVcpu := some vcpuPtr }) t
+  vcpuUpdate vcpuPtr fun v => { v with vcpuTcb := some t }
 
 /-! ## The invocations -/
 
@@ -697,7 +722,7 @@ def fl4PerformVcpuInv (i : Fl4VcpuInvocation) : SMonad Z (List Data) :=
     return []
   | .setTcb vc t => do
     fl4VcpuSetTcbPre vc t
-    associateVcpuTcb vc t
+    fl4AssociateVcpuTcb vc t
     return []
   | .readReg vc field => do
     -- `decode_read_reg`: the reply's MR0 (`reply1`)

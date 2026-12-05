@@ -935,7 +935,7 @@ theorem sched.append.ready (s : S) (t : obj.Tcb) (Q : U64 → List U64) (hT : Tc
 
 attribute [local step] smp.remote_queue_update.spec
 
-theorem append_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs : List U64)
+theorem append_foot_tail' (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs : List U64)
     (hT : TcbPlaced T) (ht : t ∈ T) (hp : p.val < 256) (hN : NodePlaced st T s c)
     (hN' : NodePlaced st T s (L.cpu s)) (h1 : WritesIn st s s1 (L.NodeOf s c (136 ≤ ·)))  -- a64: 128->136
     (hr : QueueRel (L.mem s1) T .Sched q xs) (hn : t ∉ xs)
@@ -946,6 +946,7 @@ theorem append_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs :
       let s4 ← sched.set_flag st s3 t sched.Q_QUEUED true
       smp.remote_queue_update st s4 t) ⦃ s' =>
     WritesIn st s s' (L.QFoot s (t :: xs) c (136 ≤ ·) t) ∧  -- a64: 128->136
+      (L.mem s (affA t) = L.cpu s → WritesIn st s s' (L.QFootN s (t :: xs) c (136 ≤ ·) t)) ∧
       L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ := by
   have hta : TcbAddr t := hT t ht
   have hW : ∀ w ∈ t :: xs, w ∈ T := by
@@ -971,23 +972,45 @@ theorem append_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs :
   simp only [ite_true] at s4_post
   have w34 : WritesIn st s3 s4 (· = inqA t) := by rw [s4_post]; exact writesIn_inq hta
   have w04 := w03.trans w34
-  refine WP.spec_mono (smp.remote_queue_update.spec s4 t) ?_
-  intro s5 h5
+  refine WP.spec_mono (smp.remote_queue_update.spec2 s4 t) ?_
+  rintro s5 ⟨h5, hl5⟩
   have w45 := remote_writesIn hN' w04.1 w04.2.1 h5
-  refine ⟨(w04.trans w45).mono fun b hb => ?_, ?_⟩
+  refine ⟨(w04.trans w45).mono fun b hb => ?_, fun hloc => ?_, ?_⟩
   · simp only [LawfulStore.QFoot]; tauto
+  · have w04' : WritesIn st s s4 (L.QFoot s (t :: xs) c (136 ≤ ·) t) :=
+      w04.mono fun b hb => by simp only [LawfulStore.QFoot]; tauto
+    have h4 : L.mem s4 (affA t) = L.cpu s4 := by
+      rw [w04.2.1]; exact (aff_qfoot hT hW hN hN' ht w04' ht).trans hloc
+    rw [hl5 h4]
+    exact w04.mono fun b hb => by simp only [LawfulStore.QFootN]; tauto
   · have ni := inq_not_link_node (W := t :: xs) (Q := (fun o => o = 120 ∨ o = 128)) hT hW hN' ht  -- a64: IPI_PENDING pair
     have ni' := inq_not_link_node (W := t :: xs) (Q := (136 ≤ ·)) hT hW hN ht  -- a64: 128->136
     rw [w45.mem_eq (inqA_aligned hta) ni.2, s4_post, L.mem_wr_same (inqA_aligned hta),
       w03.mem_eq (inqA_aligned hta) (by rintro (((h | h) | h)) <;> [exact ni'.2 h; exact ni'.1 h; exact ni'.2 h])]
 
+theorem append_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs : List U64)
+    (hT : TcbPlaced T) (ht : t ∈ T) (hp : p.val < 256) (hN : NodePlaced st T s c)
+    (hN' : NodePlaced st T s (L.cpu s)) (h1 : WritesIn st s s1 (L.NodeOf s c (136 ≤ ·)))  -- a64: 128->136
+    (hr : QueueRel (L.mem s1) T .Sched q xs) (hn : t ∉ xs)
+    (hoff : off = rqOff p) (hoff8 : core.num.U64.wrapping_add off 8#u64 = rqTailOff p) :
+    (do
+      let (q1, s2) ← tcbqueue.append st s1 tcbqueue.Link.Sched q t
+      let s3 ← sched.q_set st s2 c off q1
+      let s4 ← sched.set_flag st s3 t sched.Q_QUEUED true
+      smp.remote_queue_update st s4 t) ⦃ s' =>
+    WritesIn st s s' (L.QFoot s (t :: xs) c (136 ≤ ·) t) ∧  -- a64: 128->136
+      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ :=
+  WP.spec_mono (append_foot_tail' s s1 t c p off q xs hT ht hp hN hN' h1 hr hn hoff hoff8) fun _ h => ⟨h.1, h.2.2⟩
+
 /-- The footprint of `append`, as for `enqueue`. -/
-theorem sched.append.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+theorem sched.append.foot' (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
     (hp : (L.mem s (prioA t)).val < 256)
     (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
     (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
     (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → t ∉ xs) :
     sched.append st s t ⦃ s' => WritesIn st s s' (L.QFoot s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+      (L.mem s (affA t) = L.cpu s →
+        WritesIn st s s' (L.QFootN s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t)) ∧
       L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
         else L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ := by
   unfold sched.append
@@ -995,7 +1018,7 @@ theorem sched.append.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced 
   · have hq1 : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 := by
       intro hc; have := ‹b = true›; rw [b_post] at this; exact of_decide_eq_true this hc
     simp only [ne_eq, hq1, not_false_eq_true, if_true]
-    exact ⟨WritesIn.refl _ _, by trivial⟩
+    exact ⟨WritesIn.refl _ _, fun _ => WritesIn.refl _ _, by trivial⟩
   have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := by
     by_contra hc; exact ‹¬b = true› (by rw [b_post]; exact decide_eq_true hc)
   simp only [hq0, ne_eq, not_true_eq_false, if_false]
@@ -1019,11 +1042,32 @@ theorem sched.append.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced 
     rw [show L.nodeAt (L.wr s (L.nodeAt s (L.mem s (affA t)) l1Off) v1) (L.mem s (affA t))
       (l2Off ((L.mem s (prioA t)).val / 64)) = L.nodeAt s (L.mem s (affA t)) (l2Off ((L.mem s (prioA t)).val / 64))
       by simp] at hr1
-    exact append_foot_tail s _ t _ _ _ q xs hT ht hp hN hN' w1 (hqq ▸ hr1) (hq hq0) rfl off_post1
+    exact append_foot_tail' s _ t _ _ _ q xs hT ht hp hN hN' w1 (hqq ▸ hr1) (hq hq0) rfl off_post1
   · rw [ite_cond_eq_false _ _ (eq_false hb1)]
     simp only [bind_ok]
-    exact append_foot_tail s s t _ _ _ q xs hT ht hp hN hN' (WritesIn.refl _ _) (hqq ▸ hr) (hq hq0) rfl off_post1
+    exact append_foot_tail' s s t _ _ _ q xs hT ht hp hN hN' (WritesIn.refl _ _) (hqq ▸ hr) (hq hq0) rfl off_post1
 
+
+theorem sched.append.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hp : (L.mem s (prioA t)).val < 256)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → t ∉ xs) :
+    sched.append st s t ⦃ s' => WritesIn st s s' (L.QFoot s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
+        else L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ :=
+  WP.spec_mono (sched.append.foot' s t xs hT ht hp hN hN' hr hq) fun _ h => ⟨h.1, h.2.2⟩
+
+/-- (record edit B2) `append`'s footprint, with the current core's IPI pair only for a thread of another core. -/
+theorem sched.append.footS (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hp : (L.mem s (prioA t)).val < 256)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → t ∉ xs) :
+    sched.append st s t ⦃ s' => WritesIn st s s' (L.QFootS s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t) ∧
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
+        else L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ :=
+  WP.spec_mono (sched.append.foot' s t xs hT ht hp hN hN' hr hq) fun _ h => ⟨h.1.qfootS h.2.1, h.2.2⟩
 
 /-- `tcbSchedAppend` preserves the invariant, as `enqueue` does. -/
 theorem sched.append.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64) (R : U64 → List U64)

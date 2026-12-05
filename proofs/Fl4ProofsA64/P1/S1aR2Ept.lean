@@ -38,7 +38,7 @@ theorem EptPlaceP.closed : CapSrcClosed (EptPlaceP H Pt) where
   zombie := fun _ _ _ _ _ _ _ _ e => by cases e
   ut := fun _ _ _ _ _ _ _ _ _ e => by cases e
   irq := fun _ _ _ _ _ _ e => by cases e
-  sub := fun _ _ _ _ _ _ _ _ e => by cases e
+  sub := fun _ _ _ _ _ _ _ _ _ e => by cases e
   der := by
     intro d c hc _ valid p l m a va he
     subst d

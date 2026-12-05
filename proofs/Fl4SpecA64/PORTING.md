@@ -40,7 +40,9 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
   types (Architect's ruling of generation 3, decision 1 (i); "The `ext`
   hook" below): one `| ext …` constructor or `ext` field per type, its
   payload in `Ext/ArchTypes`, every ported function unchanged on every
-  non-`ext` value. One function also tests an `ext` value outside a match
+  non-`ext` value, with two named exceptions in value (not in shape): `userVtop := fl4UserVtop` (`Machine.lean`,
+  generation 7) and the `Decode.lean` flush bound `end > userVtop` (generation 8), Architect's rulings in "Two FL4 hooks"
+  (ll. 424–439). One function also tests an `ext` value outside a match
   (`end_timeslice`, Architect's ruling of generation 4; "In-port hooks"
   below).
 - **Multi-core-ready.** Nothing in the port or in `Ext/` assumes a single core
@@ -51,6 +53,15 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
 - **Flat state, minimal platform interface.** Records are l4v's (one
   `extends` where l4v has a record extension, `vcpu = vcpu_state + ...`); the
   platform is only `Kernel_Config`'s constants (one opaque `kernelConfig`).
+
+### No non-tail `return ()` in a `do` `match` / `if`
+
+**Permanent rule: never write a non-tail `return ()` inside a `do` `match` or `if` arm; always use `pure ()`.** In
+Lean's `do` notation `return` is an *early exit* of the whole block, so `match x with | some y => f y | _ => return ()`
+followed by more statements skips every following statement in the other arm, while Isabelle's `case x of None ⇒ return ()
+| Some y ⇒ f y` is an ordinary value and the statements after it still run. (Found by the 2026-12-03 audit,
+`handoff/spec-return-audit.md`: A64 `performPgInvUnmap`, `performPtInvUnmap`, `prepareThreadDelete`, and five sites in
+`AARCH64/VCPU.lean`.) Source for the l4v texts: seL4/l4v `rt`, commit `c98d70ad`.
 
 ## Module map
 
@@ -79,7 +90,7 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
 | `Fl4SpecA64/Decode.lean`          | AARCH64/ArchDecode_A, Decode_A                                               |
 | `Fl4SpecA64/Init.lean`            | AARCH64/Init_A                                                               |
 | `Fl4SpecA64/Syscall.lean`         | Event_H (Haskell `SEL4/API/Syscall.lhs`), AARCH64/Hypervisor_A, Syscall_A    |
-| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode |
+| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode, SchedControl, SchedBudget, SchedTail, Timestamp, Reply |
 
 The module order is l4v `rt`'s AARCH64 import graph: KHeap_A (with
 ArchVSpaceAcc_A) → CSpaceAcc_A → Sporadic_A → ArchInvocation_A/Invocations_A
@@ -317,7 +328,7 @@ with its payload in the leaf module `Ext/ArchTypes` (which imports only
 
 | port type (l4v) | hook | payload (`Ext/ArchTypes`) |
 |---|---|---|
-| `ArchCap` (`arch_cap`) | `ext (c : ExtArchCap)` | `stage2VSpaceCap obj mapData`, `highVSpaceCap obj mapData` (FL4 `Cap::Ept { level: 0 }`, `Cap::HighVSpace`) |
+| `ArchCap` (`arch_cap`) | `ext (c : ExtArchCap)` | `stage2VSpaceCap obj mapData`, `highVSpaceCap obj mapData` (FL4 `Cap::Ept { level: 0 }`, `Cap::HighVSpace`), `stage2FrameCap obj rights size isDevice mapData` (generation 6: FL4 `Cap::Frame { is_ept: true }`) |
 | `ArchKernelObj` (`arch_kernel_obj`) | `ext (o : ExtArchObj PTE)` | `stage2Root` (1024 top entries), `highVSpace` (its level-1 table) |
 | `AObjectType` (`aobject_type`) | `ext (t : ExtAObjectType)` | FL4's object types 13 and 14 |
 | `AAType` (`aa_type`) | `ext (t : ExtAAType)` | `aStage2Root`, `aHighVSpace` (generation 5) |
@@ -327,7 +338,8 @@ with its payload in the leaf module `Ext/ArchTypes` (which imports only
 
 `ExtArchObj` and `ExtTcb` take the port's `PTE` and `Cap` as parameters
 (the leaf cannot name them). Every ported function is unchanged on every
-non-`ext` value. The `ext` arms, each marked `FL4 hook` in the source:
+non-`ext` value, except the two value changes of "Two FL4 hooks" (`userVtop` in `Machine.lean`, generation 7; the `Decode.lean`
+flush bound, generation 8). The `ext` arms, each marked `FL4 hook` in the source:
 
 | function (l4v) | `ext` arm | why |
 |---|---|---|
@@ -341,9 +353,53 @@ non-`ext` value. The `ext` arms, each marked `FL4 hook` in the source:
 | `tcb_cnode_map` | slots 5 and 6 map to the two caps | the slots exist in FL4's TCB CNode (so they hold CDT caps and are deleted with the TCB) |
 | `set_cap` (CSpaceAcc_A) | writes slots 5 and 6 | as above; l4v's `fail` for other indices unchanged |
 | `finalise_cap` of a final thread cap (CSpace_A) | `Zombie r None 7` (`fl4TcbSlotCount`; l4v 5) | the zombie must clear all seven slots |
-| `arch_derive_cap` | assigned: the cap; unassigned: `IllegalOperation` | no l4v case; FL4 `derive_cap`, l4v's rule for page tables |
-| `arch_same_region_as` | same kind and object (`ExtArchCap.sameObject`) | no l4v case; FL4 `same_region_as`; `same_aobject_as` falls through to it |
+| `arch_derive_cap` | root assigned: the cap; root unassigned: `IllegalOperation`; Stage-2 frame: the unmapped plain `FrameCap` (`ExtArchCap.deriveWith`) | no l4v case; FL4 `derive_cap` (`objects.rs:234`: a `Frame` becomes `mapped: false, is_ept: false`), l4v's rule for page tables |
+| `arch_same_region_as` | root: same kind and object (`ExtArchCap.sameObject`); Stage-2 frame: l4v's frame region rule against any frame (`ExtArchCap.sameRegionWith`, `frameInRegion`) | no l4v case; FL4 `same_region_as` (`Frame` with `Frame`, whatever `is_ept`) |
 | `arch_decode_invocation` | the monad's failure | no l4v case; `Ext/Invocation` decodes FL4's caps |
+
+**The frame hooks (generation 6, Architect's ruling (b′) of A64-P3 ExtVsA gen 2).**
+FL4's frame cap carries `is_ept` (`capability.rs:61`, set by `ept::map_frame`,
+`ept.rs:283`); l4v's `FrameCap` has no such field and, unlike the x86 port
+(whose `.vmEptMap` is a value of l4v's own map-type field), no in-port place
+for one. A frame mapped in a Stage-2 VSpace is therefore the cap
+`ExtArchCap.stage2FrameCap`, and the `ext` arms of l4v's frame functions treat
+it as the frame FL4 sees. Each is one line delegating to `Ext/ArchTypes`; no
+l4v constructor and no non-`ext` arm changed:
+
+| function (l4v) | file | `ext` arm (FL4 source) |
+|---|---|---|
+| `is_FrameCap` | `AARCH64/VSpace` | `e.isFrame` (a Stage-2 frame is a frame) |
+| `acap_rights`, `acap_fsize`, `acap_is_device`, `acap_map_data` | `AARCH64/Structs` | `e.rights`, `e.fsize`, `e.acapIsDevice`, `e.frameMapData` (the frame's fields; a root keeps l4v's `undefined`) |
+| `update_map_data` | `AARCH64/Structs` | `.ext (e.updateMapData m)` (a Stage-2 frame keeps its kind; a root `undefined`) |
+| `arch_cap_is_device` | `AARCH64/Structs` | `e.isDevice` (FL4 `is_device`; a root `false`) |
+| `acap_rights_update` | `AARCH64/Structs` | `.ext (e.rightsUpdate R)` (FL4 `mask_cap_rights`, `capability.rs:374`, masks a frame's rights whatever `is_ept`: `validate_vm_rights`) |
+| `arch_derive_cap` | `AARCH64/VSpace` | `e.deriveWith …` (above) |
+| `arch_same_region_as` | `AARCH64/VSpace` | `e.sameRegionWith c'.isFrameCap c'.acapObj c'.acapFsize (root rule)` (FL4 `same_region_as`, `objects.rs:109`) |
+| `same_aobject_as` | `AARCH64/VSpace` | `e.sameAobjectWith c'.isFrameCap c'.acapObj c'.acapFsize (arch_cap_is_device c') (arch_same_region_as)` (FL4 `same_object_as`, `objects.rs:147`: same address, size and device flag) |
+
+`arch_obj_size` of a Stage-2 frame is `pageBitsForSize` (`ExtArchCap.objSize`).
+`Ext/*` dispatches on the cap's kind as FL4 on `is_ept`: `decodeS2PageMap`
+gives a `stage2FrameCap` when the rights mask leaves rights (else the
+unmapped plain frame, FL4's `e == 0`) and refuses a plain frame mapped
+elsewhere (`InvalidCapability 1`); `fl4FinaliseCap` unmaps a Stage-2 frame
+cap with `extUnmapPage .stage2` only, a plain frame cap with `extUnmapPage
+.high` when its ASID names a high window, nothing when it names a Stage-2
+root, l4v's `unmap_page` otherwise; `ARMPageUnmap` (`performExtVSpace`), the
+cache labels (`decodeExtPageFlush`) and `ARMPageTestAndClearAccessed`
+(`decodeExtTestAndClearAccessed`) likewise; the other labels on a Stage-2
+frame cap are l4v's on its plain view (`Ext/Invocation`). One l4v arm keeps
+its value against a Stage-2 frame: `same_aobject_as (FrameCap …) (ext …)`
+falls through l4v's `_` arm to the frame region rule (FL4: same address,
+size and device), so two caps to different-size frames, one inside the
+other, are the same object only with the plain frame first.
+
+**The high-window guard** (generation 6, the same ruling): FL4 walks a
+frame's address in an `ArmHighVSpace` from the window's level-0 table, the
+model from its level-1 table (`ExtRootKind.high.geom` reads bits 12..38
+only). `extVaOk k va` (`k ≠ .high` or level-0 index `HIGH_L0_INDEX` = 511)
+guards `extUnmapPage` and the high-window `extMappedEntry` lookups of
+`decodeExtPageFlush` / `decodeExtTestAndClearAccessed`: at another index the
+model finds nothing, as FL4 (whose level-0 entries 0..255 are zero).
 
 Every other match on these types has an l4v "other" case, which the `ext`
 value takes (e.g. `arch_finalise_cap`: `(NullCap, NullCap)`, whose FL4
@@ -368,30 +424,78 @@ TS_RUNNING_VM`; the x86 port's `Fl4Spec/Ipc.lean` has the same line). On
 every non-`ext` state it is l4v's `is_valid_timeout_handler` (the added
 `get_thread_state` of the current thread only reads).
 
+### Two FL4 hooks (generation 7, Architect's ruling of A64-P3 S3 gen 18)
+
+Two one-line `-- FL4 hook` lines, each identical to l4v on every l4v state
+that has no FL4 object:
+
+- **`userVtop`** (`Machine.lean`, `Machine_A.user_vtop`) is
+  **`fl4UserVtop`** (`Ext/UserTop`, a leaf module `Machine.lean` imports):
+  FL4's `fl4_abi::consts::USER_TOP = 0x0000_7fff_ffff_ffff` (2^47 - 1,
+  `crates/fl4-abi/src/consts.rs:126-129`, "AArch64 without EL2 has the same
+  value"), not l4v's hypervisor-mode `pptrUserTop` (`mask 44`). l4v's
+  `decode_fr_inv_map` (`vtop > user_vtop`) and `decode_pt_inv_map`
+  (`user_vtop < vaddr`) then reject exactly what FL4's `decode_page_map`
+  (`vspace.rs` 771, `last > USER_TOP`) and `decode_page_table` (1131,
+  `vaddr > USER_TOP`) reject. (Generation 8, third hook, Architect's ruling
+  of A64-P3 S3 gen 19: `decode_vs_inv_flush`'s `end > pptrUserTop`, which l4v
+  states with `pptrUserTop` directly, reads `userVtop` (`Decode.lean`, one
+  `-- FL4 hook` line), as FL4's `vspace.rs` 933 compares with `USER_TOP`.)
+  This is a difference in value, not in shape: FL4's AArch64 kernel runs at
+  EL1 with a 48-bit Stage-1 user half, l4v's AARCH64 at EL2.
+- **`findVspaceForAsid`** (`AARCH64/VSpace.lean`,
+  `ArchVSpace_A.find_vspace_for_asid`) hides FL4's roots: the pool entry's
+  root is dropped (`InvalidRoot`) when it is a Stage-2 root or an
+  `ArmHighVSpace` (an `ext` object), as FL4's `find_asid` answers
+  `FailedLookup false InvalidRoot` for a `ROOT_S2` / `ROOT_HIGH` tag. So a
+  stale Stage-1 cap whose ASID now names an FL4 root fails as in FL4
+  (`check_vspace`, `unmap_page`, `unmap_page_table`, `set_vm_root`), not
+  with `InvalidCapability` or a walk of the FL4 root. The ruling named
+  `vspace_for_asid`; the hook sits one function later because
+  `Ext/Stage2.asidRootKind` reads `vspace_for_asid` to find FL4's roots.
+  FL4's own lookups use **`findAnyRootForAsid`** (`Ext/Stage2`, l4v's
+  `find_vspace_for_asid` body, FL4's `find_asid_raw`): `findExtRoot` calls
+  it instead of `findVspaceForAsid`.
+
 ## Ext boundary
 
 `Fl4SpecA64/Ext/` holds FL4's differences, modelled on FL4's AArch64 Rust
 (`crates/fl4-core/src/arch/aarch64`, `crates/fl4-core/src/*.rs`) as the x86
 port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
-`Ext/ArchTypes` (the hook's payloads).
+`Ext/ArchTypes` (the hook's payloads) and (generation 7) `Ext/UserTop`.
 
 | module | what it is | x86 counterpart |
 |---|---|---|
 | `Ext/ArchTypes` | the `ext` hook's payloads (above) | `Ext/VirtObj` |
+| `Ext/UserTop` | (generation 7) FL4's `USER_TOP`, `fl4UserVtop` (the `userVtop` hook, above) | none |
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
+| `Ext/SchedControl` | FL4's platform-dependent maximum scheduling-context period, release-time limit and ConfigureFlags decoder | `TimeConsts.maxPeriodUs` (in-port) |
+| `Ext/SchedBudget` | The FL4 release-time and minimum-budget guards in charging, ConfigureFlags execution, and the kernel entry budget check | in-port scheduling-context proofs |
+| `Ext/Timestamp` | Raw AArch64 counter observation with wrapping elapsed and accumulated time, as used by the syscall and interrupt budget checks | `Machine.getCurrentTime` and `updateTimeStamp` |
+| `Ext/UntypedVirt` | FL4's virtualization check of `Retype` (`fl4A64Virt`, `fl4DecodeUntypedInvocationVirt`, conservativity) | none |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
-| `Ext/IrqControl` | FL4's IRQControl: plain and `GetTrigger` with FL4's checks, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
-| `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
+| `Ext/IrqControl` | FL4's IRQControl: plain, `GetTrigger` with an SPI route to core 0, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
+| `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe`; (P3 S3 gen 33) FL4's EL1 cache-maintenance decoders `decodeFl4VsInvFlush` / `decodeFl4FrInvFlush` (below) | `Ext/VSpace` (frame part) |
 | `Ext/Tcb` | `TCBReadFPU`/`WriteFPU` (520 bytes, l4v's AArch64 FPU state), `TCBSetTimer`, FL4's `TCBSetFlags`, `TCBSetPACKeys` | `Ext/Tcb` (no debug API on AArch64) |
 | `Ext/Stage2` | FL4's roots (`rootKindAt`: the kind of object an ASID pool entry names, FL4's `ROOT_*` tag), FL4's walk (`extLookupSlot`), unmapping; Stage-2 VSpaces: `ARMPageMap` / `ARMPageTableMap` into one, its cache invocations, `ARMASIDPoolAssign` of an FL4 root; frames in FL4 roots: the frame cache invocations and `ARMPageTestAndClearAccessed` (`decodeExtPageFlush`, `decodeExtTestAndClearAccessed`) | `Ext/VirtEpt`, `Ext/VirtEptInv` |
 | `Ext/ARMVCPURun` | FL4's 64-register view, the state window, `ARMVCPUReadState` / `WriteState` / `Run`, FL4's `ARMVCPUReadReg` / `WriteReg` / `InjectIRQ` / `AckVPPI`, `complete_run`, `vcpu::check`, `cancel_run`, guest exits, `vcpu::init` | `Ext/VirtVcpu`, `Ext/VirtEntry` |
 | `Ext/Finalise` | `fl4FinaliseCap` and the delete / revoke / TCB copies, suspension's `cancel_run`, retype with `vcpu::init` | `Ext/VirtFinalise` |
 | `Ext/ArmHighVSpace` | `ArmHighVSpace`: `ARMPageMap` / `ARMPageTableMap` into one, `TCBSetHighVSpace` | none (AArch64 only) |
 | `Ext/Invocation` | the dispatcher: `fl4DecodeInvocation`, `fl4PerformInvocation`, `fl4HandleInvocation` | `Ext/Invocation`, `Ext/VirtDispatch` |
+| `Ext/FaultReply` | `fl4SanitiseRegister`, FL4's `TIMEOUT_REPLY_MESSAGE`, `fl4HandleFaultReply` ("Fault reply" below) | `Ipc_A.handle_fault_reply` |
+| `Ext/Reply` | FL4 Reply refill sufficiency, timeout consumed-time IPC and FL4's fault reply | `Ipc_A.do_reply_transfer` |
 | `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
-| `Ext/Entry` | `fl4HandleEvent`, `fl4CallKernel` (with `fl4Awaken`), `fl4ActivateThread`, the guest-exit entry `fl4CallKernelRunExit`, the syscall entry's `FaultIP := NextIP - 4` | copy, `- 2` → `- 4` |
+| `Ext/IrqSignal` | A signalled IRQ is masked and Ack unmasks it whatever the GIC version (`fl4ArchMaskIrqSignal`, `fl4HandleInterrupt`, `fl4MaybeHandleInterrupt`, `fl4InvokeIrqHandler`; `crates/fl4-core/src/interrupt.rs` `handle_interrupt` and `IRQAckIRQ`). l4v masks only without GICv3. `Ext/Invocation` and `Ext/Entry` (the interrupt event and `fl4PreemptionPathIrq`) use them | `ArchInterrupt_A.arch_mask_irq_signal` (in-port, unchanged) |
+| `Ext/Entry` | FL4 event and guest-exit entry, syscall `FaultIP := NextIP - 4`, activation with YieldTo completion before the state dispatch, and the post-activation VCPU check | `Ext/Entry` |
+| `Ext/SchedTail` | Local scheduler model. TCB timers fire before release-queue processing. The domain advance uses the bounded schedule and duration sentinel. Root writes are observed at execution and FPU/VCPU changes at return. The timer compares the computed deadline with the armed and custom timer words. | `Schedule_A` |
 | `Ext/Timer`, `Ext/Tick`, `Ext/TcbSize`, `Ext/IrqNode` | TCB timers, the clock tick, 4 KiB TCBs and FL4's object type numbers (`fl4DataToObjType`), the 5376-IRQ node | copies (gen 2) |
+
+FL4's AArch64 `GetTrigger` (label 65) configures the trigger and routes the SPI
+to core 0. The extension therefore uses the same trigger-and-route invocation
+as `GetTriggerCore` (label 66), with a fixed core argument. The lemma
+`invokeFl4IrqControl_coreZero_conservative` recovers the ported trigger-only
+invocation when the core-zero machine operation equals `setIRQTrigger`.
 
 **No frame batch on AArch64** (generation 3 finding, Architect's decision
 2 of generation 3): the only frame-batch method is `X86PML4FrameBatch`,
@@ -399,6 +503,106 @@ whose condition in `interfaces/object-api-extensions.xml` is `not
 CONFIG_ARCH_AARCH64`, and `arch/aarch64/vspace.rs` has no batch path. The
 generation 1 stub `Ext/FrameBatch` was deleted in generation 4; the frame
 batch is x86-only.
+
+### Scheduling-context time bound
+
+Pinned seL4 `c98d70ad`, `include/kernel/sporadic.h:36–50`, sets the
+maximum period to `getMaxUsToTicks() / 8` when
+`CONFIG_KERNEL_STATIC_MAX_PERIOD_US = 0`, and reserves five maximum
+periods in ticks when computing `MAX_RELEASE_TIME`.
+FL4 implements those formulas in `crates/fl4-core/src/sporadic.rs:30–38`.
+`Ext/SchedControl` supplies the opaque platform value `fl4MaxPeriodUs`
+and derives `fl4MaxReleaseTime`. Its `fl4UsToTicks` models the u128
+multiply and divide followed by saturation in
+`crates/fl4-arch-aarch64/src/timer.rs`. The decoder and release-time
+limit use that full-width conversion, as does `fl4MinBudget` for the
+kernel WCET. The named platform premise `Fl4MinBudgetPos` requires
+the tick minimum to be positive for scheduler refinement. This matches
+l4v's `MIN_BUDGET_pos'` and excludes counters so slow that the converted
+kernel WCET rounds to zero. The ConfigureFlags decoder uses the platform
+maximum for the time checks and range-error bounds. The minimum-budget
+and budget-versus-period checks compare ticks, as in seL4
+`src/object/schedcontrol.c:118–140`. Error payloads stay in microseconds.
+The release-time limit agrees with l4v when the maximum periods and
+their conversions agree. Decoder agreement requires the same maximum,
+matching argument conversions, and agreement on the three guards.
+`Ext/SchedBudget` uses the dynamic release time in the overrun loop
+and the partial charge, including when `sched::commit_time` charges a
+bound current SC during ConfigureFlags. The entry budget check uses the
+same charge operation. The corresponding l4v operations agree when the
+release-time limit and minimum budget in ticks agree.
+
+### Reply budget and timeout consumed time
+
+The Reply tail uses the same effective timer frequency and
+`fl4MinBudget`. `Ext/SchedControl.fl4TicksToUs` computes the exact product by 1,000,000 and
+divides by the frequency before truncating to u64, as in
+`fl4-arch-aarch64/src/timer.rs`. `fl4SchedContextUpdateConsumed` uses
+the full u64 tick cap from `schedcontext.rs:update_consumed`. It
+writes the remaining ticks and returns the converted amount.
+`Fl4TicksToUsAgreeA` relates the concrete timer operation to the conversion.
+`fl4RefillSufficient` compares saturating head capacity with
+`fl4MinBudget`, including with zero usage in `ipc.rs:do_reply_transfer`.
+`Fl4MinBudgetAgreeA` relates the concrete minimum to the same FL4 value.
+
+`Ext/Reply` threads the converted timeout payload through fault
+transfer and send. Its `fl4DoReplyTransfer` uses both the FL4 refill
+test and timeout helper, and FL4's fault reply (below).
+`Ext/Invocation.fl4PerformInvocation` calls that operation for Reply.
+It is not equal to the ported `doReplyTransfer` on a fault reply, so
+there is no `eq_l4v` theorem for it; `fl4SendIpc`, `fl4DoIpcTransfer`
+and `fl4HandleTimeout` keep theirs.
+
+### Fault reply
+
+`Ext/FaultReply.fl4HandleFaultReply` follows `faults.rs:handle_fault_reply`
+and differs from `Ipc_A.handle_fault_reply` in two points:
+
+- `Timeout`: the reply registers are FL4's `TIMEOUT_REPLY_MESSAGE`
+  (`arch/aarch64/faults.rs`), seL4 C's order (`FaultIP, SP_EL0, SPSR_EL1,
+  X0..X8, X16..X18, X29, X30, X9..X15, X19..X28`). The ported
+  `timeoutMessage` is `X0..X30` in sequence; they agree on 12 words.
+- every register arm sanitises with `fl4SanitiseRegister`
+  (`arch/aarch64/regs.rs:sanitise_for_tcb`): without a VCPU it is
+  `sanitiseRegister false` (`fl4SanitiseRegister_native`); with one,
+  `SPSR_EL1` keeps `VCPU_PSTATE_ALLOWED` and EL0t / EL1t / EL1h, an
+  illegal mode becoming EL1h (l4v keeps or replaces the whole word).
+
+The long-form `UnknownSyscall` reply of FL4's trapped syscalls is not
+modelled (DESIGN.md §9).
+
+### EL1 cache maintenance (P3 S3 gen 33, Architect ruling 02:15Z)
+
+l4v's AARCH64 `decode_vs_inv_flush` / `decode_fr_inv_flush` (ported unchanged
+as `decodeVsInvFlush` / `decodeFrInvFlush`) are seL4's
+`CONFIG_ARM_HYPERVISOR_SUPPORT` (EL2) path: they flush through the kernel
+window, so a `pstart` outside `[paddrBase, paddrTop]` is `IllegalOperation`.
+FL4's kernel runs at EL1 and implements seL4's `#ifndef` branch
+(`src/arch/arm/64/kernel/vspace.c` at c98d70ad, 1499–1506, 1779–1807):
+`mmu::cache_op` borrows the user page table when the range is outside the
+window, `ARMVSpaceInvalidate_Data` / `ARMPageInvalidate_Data` need a
+read-write mapping, and a frame cap whose recorded mapping is stale is
+`InvalidCapability 0`. This is FL4 behaviour, not a port deviation:
+`Ext/VSpace` defines `decodeFl4VsInvFlush` and `decodeFl4FrInvFlush` from
+FL4's `decode_vspace_flush` / `decode_page_flush` (FL4's check order, l4v's
+`.invokeVSpace` / `.invokePage` invocations, `lookupFramePte` for the
+descriptor's rights), and `fl4ArchDecodeInvocation` (`Ext/Invocation`)
+dispatches the VSpace cache labels of a `VSRootPT_T` cap and the frame cache
+labels of a frame in l4v's tables to them. The ported decoders are not
+called by FL4's dispatcher.
+
+### Untyped retype without virtualization (A64-P3 Untyped, Architect D3)
+
+FL4's `untyped::decode` (`crates/fl4-core/src/untyped.rs`) refuses a retype
+into `ArmVcpu` (12) or `ArmStage2VSpace` (13) with `InvalidArgument 0` when
+`Arch::virtualization()` is 0 (AArch64 without EL2), after the label, length
+and extra-cap checks and before every other argument check. l4v's
+`decode_untyped_invocation` has no such arm (seL4 decides virtualization at
+build time). `Ext/UntypedVirt` adds it on top of `fl4DecodeUntypedInvocation`:
+`opaque fl4A64Virt` and `fl4DecodeUntypedInvocationVirt`, which
+`fl4DecodeInvocation`'s untyped arm (`Ext/Invocation`) calls. With
+virtualization it is `fl4DecodeUntypedInvocation`
+(`fl4DecodeUntypedInvocationVirt_virt`). No ported file is changed.
 
 ### The three extensions (generation 4)
 
@@ -431,11 +635,12 @@ maintenance of FL4's roots, break-before-make, SMP remote stalls, the
 
 Known differences from FL4 left for P3:
 
-1. **A frame's `is_ept`** is not a field of l4v's frame cap; the model
-   reads the kind of the root its ASID names (`extKindOfAsid`). They
-   differ only for a cap whose ASID was deleted and reassigned to a root
-   of another kind (FL4 then unmaps nothing; the model unmaps a frame at
-   the same address in the new root only if it maps this very frame).
+1. (Closed in generation 6.) **A frame's `is_ept`** was not modelled (the
+   model read the kind of the root its ASID names, `extKindOfAsid`, which
+   differed for a cap whose ASID was deleted and reassigned to a root of
+   another kind, and for a high-window alias outside `HIGH_L0_INDEX`). It
+   is now the cap `stage2FrameCap` with the frame hooks, and the
+   high-window guard `extVaOk` (above, "The frame hooks").
 2. **`SLOT_EPT`** (FL4's sixth TCB slot) is null on AArch64: only the
    x86-only `TCBSetEPTRoot` writes it; a guest's Stage-2 root is its
    VSpace, slot 1.
@@ -474,8 +679,15 @@ Resolved in generation 5 (Architect's rulings of generation 4):
 
 - **`Ext/Timer`**: an armed TCB timer (`Fl4TcbTimer`: deadline, badge) and
   FL4's timer step `fl4Awaken` (fired timers signal through l4v's
-  `send_signal`), as on x86; `Ext/Entry`'s `fl4CallKernel` runs it before
-  `schedule`.
+  `send_signal`), as on x86; `Ext/SchedTail`'s `fl4Schedule` runs it first.
+- **`Ext/IrqSignal`**: FL4 always masks a signalled IRQ and unmasks it on
+  `IRQAckIRQ`, GICv3 included, where l4v's `arch_mask_irq_signal` does nothing
+  and `arch_invoke_irq_handler` deactivates. `fl4HandleEvent_other` takes
+  `config_ARM_GIC_V3 = false` for the interrupt event.
+- **`Ext/Entry` exits** (`fl4CallKernel`, `fl4CallKernelRunExit`,
+  `fl4KernelEntrySyscall`): they schedule with `fl4Schedule limit timer`
+  instead of the ported `schedule`, whose `arch_switch_to_thread` runs
+  `vcpu_switch`; FL4's `sched::schedule` never calls `vcpu_switch`.
 - **`Ext/Tick`**: one clock-oracle reading as an environment step
   (`fl4ClockTick`; a declined fl4-sync local entry), as on x86.
 - **`Ext/TcbSize`**: 4 KiB TCBs (`fl4TcbBits = 12`; l4v AARCH64 `tcb_bits =
@@ -490,4 +702,94 @@ Resolved in generation 5 (Architect's rulings of generation 4):
   `cap_delete`, `cap_revoke`, `invoke_cnode`, `install_tcb_cap`,
   `install_tcb_frame_cap` and `invoke_tcb`'s thread-control cases
   (verbatim, with `fl4FinaliseCap` for `finaliseCap`); the hooks of
-  `fl4FinaliseCap` are AArch64's.
+  `fl4FinaliseCap` are AArch64's. For a final `.threadCap t`,
+  `fl4FinaliseCap` runs `fl4CancelRun t` followed by `fl4VcpuEndRun v`
+  when `t` is bound to a VCPU `v`, matching `vcpu::detach`
+  (`crates/fl4-core/src/arch/aarch64/vcpu.rs:324-330`; a no-op when
+  `runCaller = none`), before `finaliseCap`.
+
+### AArch64 TCB invocation refinements
+
+- `Ext/Tcb` and `Ext/Invocation` accept mapped native and Stage-2
+  VSpace roots in the ordinary TCB VTable slot for Configure and SetSpace.
+  The decode keeps the ported error order, including Configure's buffer
+  check first and SetSpace's handler check after the root checks. The
+  conditional equations use the original decoders on the native path.
+  Compare `fl4-core/src/arch/aarch64/vspace.rs:315–317` and the pinned
+  [AArch64 native root check](https://github.com/seL4/seL4/blob/c98d70adf15e8be7d3b99085c28d057069ba7155/src/arch/arm/64/kernel/vspace.c#L855-L868).
+- `Ext/Finalise` uses full Ext deletion for TCB slot replacement, then
+  reads both the source and invoking caps. The frame identity check uses
+  base, size and device bit across both mapping kinds. It retains the
+  capped object's existing derivation and CDT insertion semantics.
+- Suspension through Suspend, CopyRegisters and ReadRegisters cancels
+  the FL4 run link first. Copy and Write use `fl4SanitiseRegister`.
+  The native SPSR case agrees with the port. The guest case follows
+  FL4's mask and illegal-mode fallback, with a conditional equality on
+  legal inputs whose bits are unchanged. Resume re-reads the SC after
+  IPC cancellation and Restart. In the local view, SetSchedParams bind
+  and Resume use the shared `fl4RefillSufficient` from `Ext/SchedControl`.
+  Both use MCS-18's `fl4SchedContextResume` from `Ext/SchedBudget`,
+  including its bound-thread assertion and ready-queue check before
+  postponing an active runnable thread.
+- ReadFPU and WriteFPU accept native and Stage-2 frames with the same
+  rights, non-device, alignment and bounds checks. The saved image is
+  520 bytes. WriteFPU applies the FPSR and FPCR masks and forgets the
+  local owner without loading the new image. The platform relation
+  carries saved words and local owner state. Remote owner effects use
+  the multicore boundary.
+- SetFlags computes the raw word with FL4's two-bit set mask, projects
+  the ported flag set and releases the FPU if disabled. ReadRegisters
+  and SetFlags complete the concrete-style reply at perform time,
+  writing it for Call and making the caller Running for Call and Send.
+  PAC keys, flags and epoch occupy FL4-only TCB words, with the concrete
+  frame and epoch observation at the platform boundary.
+- SetTimer projects the local ordered timer queue's remove/reinsert and
+  earliest decision into the port's reprogram flag. The timer tree
+  remains a related Store footprint. Deadline zero disarms. Nonzero
+  deadlines are raw ticks, and a new entry follows all equal deadlines
+  already on the current core. The existing MCS timer/return boundary
+  owns firing and hardware reprogramming.
+
+### AArch64 VCPU transcription fixes & refinement deltas (S4)
+
+- **Lean 4 `do`-block early `return ()` transcription fix (`AARCH64/VCPU.lean`)**:
+  Replaced the five non-tail `return ()` branches inside `do` blocks with
+  `pure ()`: `disableVirtTimer` (`:177`), `vcpuDisable` (`:214`),
+  `vcpuInvalidateActive` (`:246`), and `associateVcpuTcb` (`:373`, `:377`).
+  In Lean 4 `do` notation, `return ()` exits the enclosing `do` block early
+  (skipping subsequent statements), whereas Isabelle's `return ()` in the
+  pinned seL4/l4v spec (`c98d70ad`) is a no-op. This is a transcription fix
+  toward seL4 `c98d70ad`, not an `Ext` delta.
+  **Permanent rule:** `Fl4Spec*` code must use `pure ()`, never `return ()`,
+  for no-op branches inside `do`.
+
+- **`VGIC_VMCR` (reg 36) 64-bit view (`Ext/ARMVCPURun`)**: `fl4VcpuRegGet`
+  reads register `36` (`vrVgicVmcr`) from `v.vcpuExt.regs ⟨36, _⟩ : Word`
+  and `fl4VcpuRegSet` writes both `v.vcpuExt.regs ⟨36, _⟩` and
+  `v.vcpuVgic.vgicVmcr := ucast 32 w`. *Conservativity*
+  (`P3/VcpuSpecA.fl4VcpuRegGet_vmcr_u32`): whenever the upper 32 bits of
+  register 36 are 0 (including at `defaultVcpu`, `fl4VcpuInit defaultVcpu`,
+  and every architectural 32-bit `ICH_VMCR_EL2` / `GICH_VMCR` value), the
+  view agrees with `ucast 64 v.vcpuVgic.vgicVmcr`; `syncVgicStatus` only
+  reads bits 0 and 1. *Minor kernel note*: FL4 stores and returns all 64
+  bits of `VGIC_VMCR` in `Store` without masking the upper 32 architectural
+  RES0 bits (`crates/fl4-core/src/arch/aarch64/vcpu.rs`).
+- **`fl4AssociateVcpuTcb` / `fl4DissociateVcpuTcb` (`Ext/ARMVCPURun`)**:
+  `fl4PerformVcpuInv (.setTcb vc t)` uses `fl4AssociateVcpuTcb` instead of
+  the ported `associateVcpuTcb`, omitting the eager `vcpuSwitch (some vc)`
+  when `t = curThread` (FL4 switches VCPU sysregs lazily at kernel exit and
+  tracks `vspace::set_vm_root` at the `Z.hw` / `ScArchSwA` boundary) and
+  resetting `vcpuExt.ownerCpu := 0` on dissociation. *Conservativity*
+  (`P3/VcpuSpecA.fl4AssociateVcpuTcb_ne_cur`): when `t ≠ σ.curThread`,
+  every ported state field (`kheap` modulo `ownerCpu`, `archState`,
+  `machineState`, scheduler/CSpace state) agrees with `associateVcpuTcb`.
+- **Deterministic `fl4CompleteRun` (`Ext/ARMVCPURun`)**: `fl4CompleteRun`
+  omits the trailing `NonDet.when (ct = cur) <| setVmRoot ct`, matching
+  `Ext/SchedTail.fl4SwitchToThread`; the concrete refinements of
+  `vcpu::complete_run` and `vcpu::decode_set_tcb` still verify the real
+  `vspace::set_vm_root` call through `Z.hw` / `ScArchSwA` / `HwTieA`.
+  *Side lemma* (`P3/VcpuSpecA.setVmRoot_preserves_state`): every outcome
+  `(_, τ) ∈ (setVmRoot ct σ).1` leaves every non-`machineState` field of
+  `State` unchanged except the VMID cache (`armAsidMap`, `armVmidTable`,
+  `armNextVmid`) inside `archState`, and leaves
+  `machineState.underlyingMemory` unchanged.

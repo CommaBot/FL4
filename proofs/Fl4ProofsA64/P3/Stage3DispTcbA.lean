@@ -1,0 +1,703 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, Lift 3): **the TCB dispatch group** (`Stage3DispBaseA`): UnbindNotification on a bound
+thread (`JSyscallA.unbindNtfnA`), SetMCPriority (`JSyscallA.setMcpA`), SetPriority of an inactive thread (`JSyscallA.setPrioInactiveA`), SetPriority writing only the priority word (`JSyscallA.setPrioPlainA`), of an endpoint-blocked thread (`JSyscallA.setPrioEpA`), of a notification-blocked thread (`JSyscallA.setPrioNtfnA`), of a runnable queued or current thread (`JSyscallA.setPrioQueuedA`), BindNotification (`JSyscallA.bindNtfnA`),
+SetTLSBase on another thread (`JSyscallA.setTlsA`), SetPACKeys (`JSyscallA.setPacKeysA`), Resume of a runnable
+thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.resumeStoppedA`), WriteFPU (`JSyscallA.writeFpuA`), ReadFPU (`JSyscallA.readFpuA`), SetFlags (`JSyscallA.setFlagsA`), Suspend with a live VCPU run (`JSyscallA.tcbSuspendA`,
+ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`), SetSchedParams with a
+null fault handler and an unchanged SC (`JSyscallA.setSchedParamsNullA`), SetSchedParams with an endpoint fault handler
+and an unchanged SC (`JSyscallA.setSchedParamsEpA`).
+
+A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
+
+Named premises: [P] `MaxSpi`, `ArchPlat`, `A64FrameMasks`, `hCs`; [P] `hmb`, `hmax`, `htu`; [P] SetPACKeys' `hprobe`,
+`hsupported`, `hepoch`, `hk` (`TcbArchKeepsA`), `hbuf`; WriteFPU's [P] `hflush`, `hsan`, `hrel`,
+`hk`, [S] `howner` (known gap: the FPU owner hand-over is not lifted); ReadFPU's [P] `hflush`, `hk`, [S] `howner`,
+[S] `hbuf` (known scope limit: the destination frame holds no tracked IPC-buffer word; the index `Bf` of `TcbScopeA`
+is the record's buffer set); SetFlags' [J] `hfl` (the flags word; missing
+record fact), [P] `hX`, `hrel`, `hk`, [S] `howner`; [S] `h1` (`numNodes = 1`, the remote
+stall).
+New module.
+-/
+import Fl4ProofsA64.P3.Stage3DispBaseA
+import Fl4ProofsA64.P3.Stage3TcbUnbindA
+import Fl4ProofsA64.P3.Stage3TcbMcpA
+import Fl4ProofsA64.P3.Stage3TcbPrioA
+import Fl4ProofsA64.P3.Stage3TcbPrioPlainA
+import Fl4ProofsA64.P3.Stage3TcbPrioEpArmA
+import Fl4ProofsA64.P3.Stage3TcbPrioNtfnA
+import Fl4ProofsA64.P3.Stage3TcbPrioQArmA
+import Fl4ProofsA64.P3.Stage3TcbBindA
+import Fl4ProofsA64.P3.Stage3TcbTlsA
+import Fl4ProofsA64.P3.Stage3TcbTlsSelfA
+import Fl4ProofsA64.P3.Stage3TcbPacA
+import Fl4ProofsA64.P3.Stage3TcbResumeNoopA
+import Fl4ProofsA64.P3.Stage3TcbResumeRqA
+import Fl4ProofsA64.P3.Stage3TcbFpuA
+import Fl4ProofsA64.P3.Stage3TcbFpuRdA
+import Fl4ProofsA64.P3.Stage3TcbFlagsA
+import Fl4ProofsA64.P3.Stage3TcbSuspendArmA
+import Fl4ProofsA64.P3.Stage3LiftTcbBufA
+import Fl4ProofsA64.P3.Stage3LiftTcbBufNzA
+import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutA
+import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
+import Fl4ProofsA64.P3.Stage3LiftTcbSspA
+import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4SpecA64
+
+noncomputable section
+
+section
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+
+/-- **The TCB arms in scope** (module docstring), indexed as the other groups. -/
+inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (ar : machine.Arch A) (s : S) (a : A)
+    (σ : State Unit) (Bf : Set (U64 × Fl4SpecA64.Word)) :
+    U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →
+    (State Unit → Prop) → Prop
+  | unbindNtfn
+      {slot lbl len buf t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBUnbindNotification) (hb : L.mem s (boundA t) ≠ 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.notificationControl (specPtr t) none)).run σ1).1)
+  | setMcp
+      {slot lbl len buf t p auth argSlot : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetMCPriority)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok argSlot))
+      (hp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok p)
+      (harg : argSlot ∈ OS) (hac : capA st s argSlot = .Thread auth) (hle : ¬ L.mem s (mcpA auth) < p) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs none
+            (some (BitVec.ofNat 8 p.val, specPtr auth)) none none)).run σ1).1)
+  | setPrioInactive
+      {slot lbl len buf t p auth argSlot : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {y : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetPriority)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok argSlot))
+      (hp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok p)
+      (harg : argSlot ∈ OS) (hac : capA st s argSlot = .Thread auth) (hle : ¬ L.mem s (mcpA auth) < p)
+      (hy : σ.kheap (specPtr t) = some (.tcb y)) (hin : y.tcbState = .inactive) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs none none
+            (some (BitVec.ofNat 8 p.val, specPtr auth)) none)).run σ1).1)
+  | setPrioPlain
+      {slot lbl len buf t p auth argSlot : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {y : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetPriority)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok argSlot))
+      (hp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok p)
+      (harg : argSlot ∈ OS) (hac : capA st s argSlot = .Thread auth) (hle : ¬ L.mem s (mcpA auth) < p)
+      (hy : σ.kheap (specPtr t) = some (.tcb y)) (htc : specPtr t ≠ σ.curThread)
+      (hpl : y.tcbState = .inactive ∨ (∃ r, y.tcbState = .blockedOnReply r) ∨
+        (runnable y.tcbState = true ∧ ∀ d q, specPtr t ∉ σ.readyQueues d q)) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs none none
+            (some (BitVec.ofNat 8 p.val, specPtr auth)) none)).run σ1).1)
+  | setPrioEp
+      {slot lbl len buf t p auth argSlot : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {y : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetPriority)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok argSlot))
+      (hp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok p)
+      (harg : argSlot ∈ OS) (hac : capA st s argSlot = .Thread auth) (hle : ¬ L.mem s (mcpA auth) < p)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      {p0 : ObjRef} (hy : σ.kheap (specPtr t) = some (.tcb y)) (htc : specPtr t ≠ σ.curThread)
+      (hb : epBlocked y.tcbState = some p0) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs none none
+            (some (BitVec.ofNat 8 p.val, specPtr auth)) none)).run σ1).1)
+  | setPrioNtfn
+      {slot lbl len buf t p auth argSlot : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {y : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetPriority)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok argSlot))
+      (hp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok p)
+      (harg : argSlot ∈ OS) (hac : capA st s argSlot = .Thread auth) (hle : ¬ L.mem s (mcpA auth) < p)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      {p0 : ObjRef} (hy : σ.kheap (specPtr t) = some (.tcb y)) (htc : specPtr t ≠ σ.curThread)
+      (hb : y.tcbState = .blockedOnNotification p0) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs none none
+            (some (BitVec.ofNat 8 p.val, specPtr auth)) none)).run σ1).1)
+  | setPrioQueued
+      {slot lbl len buf t p auth argSlot : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {y : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetPriority)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok argSlot))
+      (hp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok p)
+      (harg : argSlot ∈ OS) (hac : capA st s argSlot = .Thread auth) (hle : ¬ L.mem s (mcpA auth) < p)
+      (hy : σ.kheap (specPtr t) = some (.tcb y)) (hrun : runnable y.tcbState = true)
+      (hqc : (∃ d q, specPtr t ∈ σ.readyQueues d q) ∨ specPtr t = σ.curThread) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs none none
+            (some (BitVec.ofNat 8 p.val, specPtr auth)) none)).run σ1).1)
+  | bindNtfn
+      {slot lbl len buf t p badge ns : U64} {blk call don send : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBBindNotification)
+      (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some ns))
+      (hns : ns ∈ OS) (hncap : capA st s ns = .Notification p badge send true)
+      (hfree : L.mem s (boundA t) = 0#u64) (hq : obj.Ntfn.head st p s = ok 0#u64)
+      (hnfree : obj.Ntfn.bound_tcb st p s = ok 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.notificationControl (specPtr t) (some (specPtr p)))).run σ1).1)
+  | setTls
+      {slot lbl len buf t v : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetTLSBase) (hlen : ¬ len < 1#u64)
+      (hv : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok v) (hne : t ≠ L.curW s) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.setTLSBase (specPtr t) v.bv)).run σ1).1)
+  | setTlsSelf
+      {slot lbl len buf t v : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetTLSBase) (hlen : ¬ len < 1#u64)
+      (hv : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok v) (hself : t = L.curW s) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.setTLSBase (specPtr t) v.bv)).run σ1).1)
+  | setPacKeys
+      {slot lbl len buf t flags epoch : U64} {a' : A} {blk call don : Bool}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetPACKeys) (k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 : U64)
+      (hlen : ¬ len < 11#u64)
+      (hflags : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
+      (hmask : flags &&& ~~~fl4_abi.consts.pac_flag.MASK = 0#u64)
+      (hprobe : flags ≠ 0#u64 → ar.has_pauth a = ok fl4A64Platform.hasPauth)
+      (hsupported : flags ≠ 0#u64 → fl4A64Platform.hasPauth = true)
+      (hepoch : ar.next_pac_epoch a = ok (epoch, a')) (hk : TcbArchKeepsA ar AR)
+      (hbuf : ∀ i : U64, i.val < 11 → ¬ i < msg.N_MSG_REGISTERS → buf ≠ 0#u64 →
+        let b := bufWA buf (core.num.U64.wrapping_add i 1#u64)
+        Aligned b ∧ b ≠ stA (L.curW s) ∧ b ≠ L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)
+      (g0 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok k0)
+      (g1 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 2#u64 = ok k1)
+      (g2 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 3#u64 = ok k2)
+      (g3 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 4#u64 = ok k3)
+      (g4 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 5#u64 = ok k4)
+      (g5 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 6#u64 = ok k5)
+      (g6 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 7#u64 = ok k6)
+      (g7 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 8#u64 = ok k7)
+      (g8 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 9#u64 = ok k8)
+      (g9 : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 10#u64 = ok k9) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc, σ.kheap σ.curThread = some (.tcb xc) ∧ σ' = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
+          ∀ f ks, (invokeFl4Tcb (.setPacKeys (specPtr t) f ks)).run σ' = ({(.ok [], σ')}, False))
+  | resumeRunnable
+      {slot lbl len buf t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize} {y : Tcb}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hlbl : lbl = fl4_abi.label.TCBResume) (hy : σ.kheap (specPtr t) = some (.tcb y))
+      (hrun : y.tcbState = .running ∨ y.tcbState = .restart) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc, σ.kheap σ.curThread = some (.tcb xc) ∧ σ' = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ')}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ').1)
+
+  | resumeStopped
+      {slot lbl len buf t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize} {y : Tcb}
+      {sl : CslotPtr}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄) (hmbF : ∀ a, Fl4MinBudgetAgreeA ar a)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBResume) (hsl : specCapAtA σ sl = some (.threadCap (specPtr t)))
+      (hy : σ.kheap (specPtr t) = some (.tcb y)) (hstop : ¬ runnable y.tcbState = true ∧ ¬ idle y.tcbState) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.resume (specPtr t))).run σ1).1)
+
+  | writeFpu
+      {slot lbl len buf t fs offset ptr rights asid va : U64} {size : capability.FrameSize} {mapped stage2 : Bool}
+      {aF aS a' : A} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBWriteFPU)
+      (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some fs)) (hlen : len ≥ 1#u64)
+      (hoff : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok offset)
+      (hfcap : capA st s fs = .Frame ptr size rights false mapped stage2 asid va)
+      (hread : rights ≠ capability.VM_KERNEL_ONLY) (halign : offset.val % 64 = 0)
+      (hroom : offset.val + 520 ≤ fpuFrameBytesPubA size)
+      (hflush : ar.fpu_flush a t = ok aF) (hsan : ar.fpu_sanitise aF t = ok aS) (hrel : ar.fpu_reload aS t = ok a')
+      (hk : TcbArchKeepsA ar AR)
+      (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hfs : fs ∈ OS) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) false
+            (specPtr (core.num.U64.wrapping_add ptr offset)))).run σ1).1)
+
+  | setFlags
+      {slot lbl len buf t clear set : U64} {a' : A} {blk call don : Bool}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) (hX : StoreExt st)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetFlags) (hlen : ¬ len < 2#u64)
+      (hclear : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok clear)
+      (hset : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok set)
+      (hfl : ∀ y, σ.kheap (specPtr t) = some (.tcb y) → wordToTcbFlags (L.mem s (tTflA t)).bv = y.tcbFlags)
+      (hrel : (if (fl4TcbFlagsWord (L.mem s (tTflA t)).bv clear.bv set.bv &&& 1 ≠ 0) then ar.fpu_release a t
+        else ok a) = ok a')
+      (hk : TcbArchKeepsA ar AR)
+      (howner : fl4TcbFlagsWord (L.mem s (tTflA t)).bv clear.bv set.bv &&& 1 ≠ 0 →
+        σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ3 => ∃ xc σ1 σ2 d, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok d, σ2) ∈ ((invokeFl4Tcb (.setFlags (specPtr t) clear.bv set.bv)).run σ1).1 ∧
+          σ2.curThread = σ.curThread ∧
+          ((), σ3) ∈ ((do
+            Fl4Spec.NonDet.when call (Fl4SpecA64.replyFromKernel (Z := Unit) σ.curThread (0, d))
+            Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .running) σ2).1)
+
+  | readFpu
+      {slot lbl len buf t fs offset ptr rights asid va bits : U64} {size : capability.FrameSize}
+      {mapped stage2 : Bool} {aF : A} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBReadFPU)
+      (he : tcb.extra ⟨len, buf, call, slot, extra⟩ 0#usize = ok (some fs)) (hlen : len ≥ 1#u64)
+      (hoff : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok offset)
+      (hfcap : capA st s fs = .Frame ptr size rights false mapped stage2 asid va)
+      (hwrite : rights = capability.VM_READ_WRITE) (halign : offset.val % 64 = 0)
+      (hbits : capability.FrameSize.bits size = ok bits) (hroom : offset.val + 520 ≤ fpuFrameBytesPubA size)
+      (hbuf : ∀ b, BufW Bf b → ¬ (ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val))
+      (hflush : ar.fpu_flush a t = ok aF) (hk : TcbArchKeepsA ar AR)
+      (howner : σ.archState.armCurrentFpuOwner ≠ some (specPtr t)) (hfs : fs ∈ OS) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((invokeFl4Tcb (.fpuTransfer (specPtr t) true
+            (specPtr (core.num.U64.wrapping_add ptr offset)))).run σ1).1)
+
+  | suspend
+      {slot lbl len buf t : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSuspend) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.suspend (specPtr t))).run σ1).1)
+  | setIpcBufZero
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetIPCBuffer)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok src))
+      (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok 0#u64) (hne : t ≠ L.curW s)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+            (some (Fl4SpecA64.dataToVref (0#u64).bv, none)))).run σ1).1)
+  /-- SetIPCBuffer with a non-zero 1024-aligned address and a non-device Frame source, the caller included
+  (`JSyscallA.setIpcBufNzA`); `hag` is the entry agreement of the 128 words of the new buffer ([S], ruling (b')). -/
+  | setIpcBuf
+      {slot lbl len buf t src baddr ptr rights asid va bits : U64} {size : capability.FrameSize} {mp ep : Bool}
+      {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetIPCBuffer)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok src))
+      (harg : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok baddr) (hbn : baddr ≠ 0#u64)
+      (hbal : baddr.val % 1024 = 0)
+      (hsrcF : capA st s src = .Frame ptr size rights false mp ep asid va) (hbits : size.bits = ok bits)
+      (hag : FrAgA st OS {b | ∃ k : U64, k.val < 128 ∧ b = bufW (bufAddrOfA ptr baddr bits) k} s σ)
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none none none none
+            (some (Fl4SpecA64.dataToVref baddr.bv,
+              some (absCapA (.Frame ptr size rights false false false 0#u64 0#u64), κsrc))))).run σ1).1)
+  | setTimeoutNull
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hlbl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 0#u64 = ok (.Ok src))
+      (hnullh : capA st s src = .Null)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          ∀ κs : CslotPtr, (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
+            (some (.nullCap, κsrc)) none none none)).run σ1).1)
+
+  | setTimeoutNonNull
+      {slot lbl len buf t src : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 0#u64 = ok (.Ok src))
+      (hnn : capA st s src ≠ .Null) (hValid : faults.valid_fault_handler (capA st s src) = ok true)
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = src)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs none
+            (some (absCapA (capA st s src), κsrc)) none none none)).run σ1).1)
+
+  /-- SetSchedParams with a null fault handler, the SC unchanged (`target.sc = sc`, no SC step) and a target other
+  than the caller (`JSyscallA.setSchedParamsNullA`). Not covered by this constructor: an endpoint fault handler (the
+  insert after the deletion), `sc ≠ target.sc` (the SC `bind_tcb` / `unbind_tcb` steps), the caller as target. -/
+  | setSchedParamsNull
+      {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetSchedParams)
+      (he0 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 2#u64 = ok (.Ok authSlot))
+      (he1 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 1#usize 2#u64 = ok (.Ok scSlot))
+      (he2 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 2#usize 2#u64 = ok (.Ok fhSlot))
+      (hmcp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok mcp)
+      (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
+      (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
+      (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+      (hfh : capA st s fhSlot = .Null) (hne : t ≠ L.curW s)
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs (some (.nullCap, κsrc))
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
+              σ1).1)
+
+  /-- SetSchedParams with an endpoint fault handler (installed into slot 3 after the deletion when `still_valid`),
+  the SC unchanged and a target other than the caller (`JSyscallA.setSchedParamsEpA`). Not covered: `sc ≠ target.sc`,
+  the caller as target. -/
+  | setSchedParamsEp
+      {slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v : U64} {blk call don : Bool}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {κs κsrc : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+      (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+      (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetSchedParams)
+      (he0 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 2#u64 = ok (.Ok authSlot))
+      (he1 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 1#usize 2#u64 = ok (.Ok scSlot))
+      (he2 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 2#usize 2#u64 = ok (.Ok fhSlot))
+      (hmcp : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok mcp)
+      (hprio : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok prio)
+      (harg : authSlot ∈ OS) (hac : capA st s authSlot = .Thread auth)
+      (hle1 : ¬ L.mem s (mcpA auth) < mcp) (hle2 : ¬ L.mem s (mcpA auth) < prio)
+      (hsc : tcb.sched_params_sc st s t scSlot = ok (.Ok v)) (hold : obj.Tcb.sc st t s = ok v)
+      (hnn : capA st s fhSlot ≠ .Null) (hValid : faults.valid_fault_handler (capA st s fhSlot) = ok true)
+      (hne : t ≠ L.curW s)
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hAsrc : AbsSlotA Z.th κsrc) (hκsrc : cslotAddrA κsrc = fhSlot)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlSched (specPtr t) κs
+            (some (absCapA (capA st s fhSlot), κsrc))
+            (some (BitVec.ofNat 8 mcp.val, specPtr auth)) (some (BitVec.ofNat 8 prio.val, specPtr auth)) none)).run
+              σ1).1)
+
+variable {st}
+
+/-- **The TCB group is sound** (module docstring). -/
+theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : State Unit → Prop}
+    (h : TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out) :
+    DispPostOkA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
+  cases h with
+  | @resumeStopped _ _ _ _ t _ _ _ _ y _ hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl hsl hy hstop =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, stk, J2, hm2, hsw, KB, htc⟩ :=
+      J.resumeStoppedA hA hM hPl hfm hCs h1 hmb hmbF hmax htu hslot hcov hcap hext hSC hlbl hsl hy hstop
+    subst e1
+    have hy1 : (stUpdA σ σ.curThread xc .restart).kheap (specPtr t) = some (.tcb y) := by
+      simp only [stUpdA, setObjA, Function.update_of_ne htc]; exact hy
+    have B := Sched.BodyEndA.ofRestartCurA J hkc htc hy1 hstop hm2 hsw KB J2.sr.inv J2.sinv.zc
+    exact ⟨_, _, σ2, hdec, ⟨xc, _, hkc, rfl, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+      A64RelS3.ofJ J2 B.1⟩
+  | readFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hwrite halign hbits hroom hbuf hflush hk howner
+      hfs =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.readFpuA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hwrite halign hbits hroom hbuf
+        hflush hk howner hfs
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | suspend hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl =>
+    obtain ⟨xc, σ1, σ2, s2, a2, hkc, e1, hsp, hspec, hdec, ea, Q, Rl, stk', J2, B2⟩ :=
+      J.tcbSuspendA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl
+    subst ea
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B2.2, A64RelS3.ofJ J2 B2.1⟩
+
+  | unbindNtfn hCs h1 hslot hcov hcap hext hSC hlbl hb =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.unbindNtfnA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hb
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setMcp hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setMcpA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setPrioInactive hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hin =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, J2⟩ :=
+      J.setPrioInactiveA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hin
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setPrioPlain hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hpl =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, J2⟩ :=
+      J.setPrioPlainA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hpl
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setPrioEp hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hmb hmax htu hy htc hb =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setPrioEpA hA hM hPl hfm hmb hmax htu hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hb
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setPrioNtfn hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hmb hmax htu hy htc hb =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setPrioNtfnA hA hM hPl hfm hmb hmax htu hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy htc hb
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setPrioQueued hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hrun hqc =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setPrioQueuedA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hp harg hac hle hy hrun hqc
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | bindNtfn hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hns hncap hfree hq hnfree =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.bindNtfnA hA hM hPl hfm hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he hns hncap hfree hq hnfree
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setTls hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setTlsA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setTlsSelf hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hself =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setTlsSelfA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hself
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setPacKeys hCs h1 hslot hcov hcap hext hSC hlbl k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 hlen hflags hmask hprobe hsupported
+      hepoch hk hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
+    obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.setPacKeysA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 hlen hflags hmask
+        hprobe hsupported hepoch hk hbuf g0 g1 g2 g3 g4 g5 g6 g7 g8 g9
+    exact ⟨_, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | resumeRunnable hCs h1 hslot hcov hcap hext hlbl hy hrun =>
+    obtain ⟨xc, σ1, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.resumeRunnableA hPl hCs h1 hslot hcov hcap hext hlbl hy hrun
+    exact ⟨_, _, σ1, hdec, ⟨xc, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+
+  | writeFpu hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan hrel hk howner
+      hfs =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.writeFpuA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hlen hoff hfcap hread halign hroom hflush hsan
+        hrel hk howner hfs
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
+    obtain ⟨xc, σ1, σ2, d, σ3, s3, hkc, e1, hsp, hspec, hcur, hrun, hdec, -, Q, Rl, J2⟩ :=
+      J.setFlagsA hA hM hPl hfm hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner
+    exact ⟨_, _, σ3, hdec, ⟨xc, σ1, σ2, d, hkc, e1, hsp, hspec, hcur, hrun⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+
+  | @setIpcBufZero slot lbl len buf t src blk call don extra Clock rr s3 a3 hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl
+      he harg hne hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setIpcBufZeroA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hne
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+  | @setIpcBuf slot lbl len buf t src baddr ptr rights asid va bits size mp ep blk call don extra Clock rr s3 a3 κs κsrc
+      hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hbn hbal hsrcF hbits hag hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setIpcBufNzA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hbn hbal hsrcF
+        hbits hag hAκ hκ hAsrc hκsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+  | @setTimeoutNull slot lbl len buf t src blk call don extra Clock rr s3 a3 κsrc hCnt P hCl hCs h1 hslot hcov hcap hext hlbl
+      he hnullh hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setTimeoutNullA hA hM hPl s a σ m hCnt P hCl hCs h1 hslot hcov hcap hext hlbl he hnullh κsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+  | @setTimeoutNonNull slot lbl len buf t src blk call don extra Clock rr s3 a3 κs κsrc hCnt P hCl hCs h1 hslot hcov hcap
+      hext hSC hlbl he hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setTimeoutNonNullA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hnn hValid
+        hAκ hκ hAsrc hκsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+  | @setSchedParamsNull slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
+      κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
+      hold hfh hne hAκ hκ hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setSchedParamsNullA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
+        he2 hmcp hprio harg hac hle1 hle2 hsc hold hfh hne hAκ hκ κsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+
+  | @setSchedParamsEp slot lbl len buf t authSlot scSlot fhSlot mcp prio auth v blk call don extra Clock rr s3 a3 κs
+      κsrc hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
+      hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setSchedParamsEpA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1
+        he2 hmcp hprio harg hac hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec κs⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+
+/-- **The TCB group is sound** (module docstring). -/
+theorem TcbScopeA.sound [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : State Unit → Prop}
+    (h : TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out) :
+    DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out :=
+  (TcbScopeA.soundOk hA hM hPl J hfm h).post
+
+end
+
+end
+
+end Fl4ProofsA64.P3

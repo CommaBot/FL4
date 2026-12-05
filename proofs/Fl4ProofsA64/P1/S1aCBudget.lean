@@ -225,16 +225,19 @@ theorem sched.end_timeslice.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {
 set_option maxHeartbeats 16000000 in
 /-- **`charge_budget` to the Reply-walk post** (QueueBudget2's `charge_budget.all` walk with `RpW`: the ring and the SC's
 `CONSUMED` word, the node's `CONSUMED` word, `end_timeslice.rpw`, `reschedule_required`, `set_reprogram`). Per-state
-facts as `charge_budget.all`'s, the placement `Pz`, the current thread can block, `RunVcpuInv`. -/
-theorem sched.charge_budget.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s : S}
+facts as `charge_budget.all`'s, the placement `Pz`, `RunVcpuInv`; the current thread's SC fact and `CanBlock` only
+when it is runnable (they are read on the `is_schedulable` branch alone, so an idle current thread qualifies). -/
+theorem sched.charge_budget.rpwC (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (used : U64) (cto : Bool)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hSA : ScApart H.scs H.scBits OS) (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
-    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hcsc : Runnable (L.mem s (stA (L.curW s))) →
+      L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
-    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) :
+    (hcb : Runnable (L.mem s (stA (L.curW s))) → CanBlock st H.tcbs Ac s (L.curW s))
+    (hRV : RunVcpuInv st H.tcbs s) :
     sched.charge_budget st ar s a used cto ⦃ s' _ => RpPost st H Cs OS Vc ia ie Ac s s' ⦄ := by
   have h0 := B.ly.h0
   obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
@@ -366,9 +369,14 @@ theorem sched.charge_budget.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {
     have hcT : L.curW s ∈ H.tcbs := hcT0
     have esc : L.mem s3 (scA (L.curW s3)) = L.mem s (scA (L.curW s)) := by
       rw [ec3, ec2, (f3 _ hcT).1, (f2 _ hcT).1]
-    have hc : CurOK st H.tcbs s3 := ⟨hrun, hbd, hrl, by
-      rw [ecs3, ecs2, esc]; exact hcsc (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
     have est : L.mem s3 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := (f3 _ hcT).2.1.trans (f2 _ hcT).2.1
+    have hrunS : Runnable (L.mem s (stA (L.curW s))) := by
+      have e := hrun
+      rw [ec3, ec2, est] at e
+      exact e
+    have hc : CurOK st H.tcbs s3 := ⟨hrun, hbd, hrl, by
+      rw [ecs3, ecs2, esc]; exact hcsc hrunS (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
+    have hcb := hcb hrunS
     have eq' : L.mem s3 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := (f3 _ hcT).2.2.trans (f2 _ hcT).2.2
     have esa : L.mem s3 (scA (L.curW s)) = L.mem s (scA (L.curW s)) := (f3 _ hcT).1.trans (f2 _ hcT).1
     have hcb3 : CanBlock st H.tcbs Ac s3 (L.curW s3) := by
@@ -398,6 +406,23 @@ theorem sched.charge_budget.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {
     exact (WP.spec_ok _).2 (RpPost.dmdK P5 Pz.heap Pz.os hSA Pz.core0 hvr hks hp0 d6 b6).1
   · simp only [WP.spec_ok, WP.uncurry'_pair]
     exact R3.post
+
+set_option maxHeartbeats 16000000 in
+/-- **`charge_budget` to the Reply-walk post** (QueueBudget2's `charge_budget.all` walk with `RpW`: the ring and the SC's
+`CONSUMED` word, the node's `CONSUMED` word, `end_timeslice.rpw`, `reschedule_required`, `set_reprogram`). Per-state
+facts as `charge_budget.all`'s, the placement `Pz`, the current thread can block, `RunVcpuInv`. -/
+theorem sched.charge_budget.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (used : U64) (cto : Bool)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hSA : ScApart H.scs H.scBits OS) (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) :
+    sched.charge_budget st ar s a used cto ⦃ s' _ => RpPost st H Cs OS Vc ia ie Ac s s' ⦄ :=
+  sched.charge_budget.rpwC (Vc := Vc) hA a used cto B Y h Pz hSA hTS hks hvr (fun _ => hcsc) hna hcA
+    (fun _ => hcb) hRV
 
 section top2
 variable {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64}

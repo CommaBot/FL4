@@ -263,7 +263,7 @@ def performPgInvUnmap (cap : ArchCap) (ctSlot : CslotPtr) : SMonad Z Unit := do
   NonDet.assert (cap.isFrameCap = true)
   match cap.acapMapData with
   | some (asid, vaddr) => unmapPage cap.acapFsize asid vaddr cap.acapObj
-  | _ => return ()
+  | _ => pure ()
   let oldCap ← getCap ctSlot
   setCap (.archObjectCap (updateMapData oldCap.theArchCap none)) ctSlot
 
@@ -338,7 +338,7 @@ def performPtInvUnmap (cap : ArchCap) (ctSlot : CslotPtr) : SMonad Z Unit := do
         (p + mask (ptBits cap.acapPtType)))
       NonDet.mapMx (fun slot => storePte cap.acapPtType slot .invalidPTE) slots
       doMachineOp (cleanCacheRange_PoU p (p + mask (ptBits cap.acapPtType)) (addrFromPPtr p))
-  | _ => return ()
+  | _ => pure ()
   let oldCap ← NonDet.liftM Cap.theArchCap (getCap ctSlot)
   setCap (.archObjectCap (updateMapData oldCap none)) ctSlot
 

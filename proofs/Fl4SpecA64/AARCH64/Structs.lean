@@ -17,8 +17,10 @@ The one change is the in-port `ext` hook (Fl4SpecA64/PORTING.md, "The
 `ext` hook"): the constructors `ArchCap.ext`, `ArchKernelObj.ext`,
 `AObjectType.ext`, `AAType.ext`, the field `Vcpu.vcpuExt`, and their arms
 in the total data functions (`acap_obj`, `arch_obj_size`, `arch_kobj_size`,
-`arch_default_cap`, `default_arch_object`, `aa_type`); payloads in
-`Ext/ArchTypes`.
+`arch_default_cap`, `default_arch_object`, `aa_type`), and (generation 6) the
+frame functions' arms for a Stage-2 frame cap (`acap_rights`, `acap_fsize`,
+`acap_is_device`, `acap_map_data`, `update_map_data`, `arch_cap_is_device`,
+`acap_rights_update`); payloads in `Ext/ArchTypes`.
 
 Isabelle's `value_type`s whose size depends on `Kernel_Config` are `BitVec` /
 `Fin` of the configuration-dependent length: `ppn` is `BitVec (ipaSize -
@@ -146,19 +148,23 @@ def ArchCap.acapAsidBase : ArchCap → Asid
 /-- l4v: Arch_Structs_A.AARCH64_A.acap_rights (selector). -/
 def ArchCap.acapRights : ArchCap → CapRights
   | .frameCap _ r _ _ _ => r
+  | .ext e => e.rights -- FL4 hook (generation 6): a Stage-2 frame cap's rights
   | _ => undefined
 /-- l4v: Arch_Structs_A.AARCH64_A.acap_fsize (selector). -/
 def ArchCap.acapFsize : ArchCap → VMPageSize
   | .frameCap _ _ sz _ _ => sz
+  | .ext e => e.fsize -- FL4 hook (generation 6)
   | _ => undefined
 /-- l4v: Arch_Structs_A.AARCH64_A.acap_is_device (selector). -/
 def ArchCap.acapIsDevice : ArchCap → Bool
   | .frameCap _ _ _ d _ => d
+  | .ext e => e.acapIsDevice -- FL4 hook (generation 6)
   | _ => undefined
 /-- l4v: Arch_Structs_A.AARCH64_A.acap_map_data (selector of two constructors). -/
 def ArchCap.acapMapData : ArchCap → Option (Asid × VSpaceRef)
   | .frameCap _ _ _ _ m => m
   | .pageTableCap _ _ m => m
+  | .ext e => e.frameMapData -- FL4 hook (generation 6)
   | _ => undefined
 /-- l4v: Arch_Structs_A.AARCH64_A.acap_pt_type (selector). -/
 def ArchCap.acapPtType : ArchCap → PtType
@@ -183,6 +189,7 @@ def updateMapData (cap : ArchCap) (m : Option (Asid × VSpaceRef)) : ArchCap :=
   match cap with
   | .frameCap p R sz dev _ => .frameCap p R sz dev m
   | .pageTableCap p t _ => .pageTableCap p t m
+  | .ext e => .ext (e.updateMapData m) -- FL4 hook (generation 6)
   | _ => undefined
 
 /-! ### Page tables -/
@@ -383,6 +390,7 @@ def archObjSize : ArchCap → Nat
 /-- l4v: Arch_Structs_A.AARCH64_A.arch_cap_is_device. -/
 def archCapIsDevice : ArchCap → Bool
   | .frameCap _ _ _ isDev _ => isDev
+  | .ext e => e.isDevice -- FL4 hook (generation 6): a Stage-2 frame cap's device flag
   | _ => false
 
 /-- l4v: Arch_Structs_A.AARCH64_A.arch_cap_badge: only SMC caps have a badge. -/
@@ -429,6 +437,7 @@ def aobjRef : ArchCap → Option ObjRef
 def acapRightsUpdate (R : CapRights) (acap : ArchCap) : ArchCap :=
   match acap with
   | .frameCap ref _ sz dev as => .frameCap ref (validateVmRights R) sz dev as
+  | .ext e => .ext (e.rightsUpdate R) -- FL4 hook (generation 6): FL4 masks a Stage-2 frame's rights too
   | _ => acap
 
 /-! ### Object types and default objects -/

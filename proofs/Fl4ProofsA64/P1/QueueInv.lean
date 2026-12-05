@@ -69,6 +69,46 @@ of core `c` (node offsets `P`) for thread `t`. -/
 def LawfulStore.QFoot (s : S) (W : List U64) (c : U64) (P : Nat → Prop) (t b : U64) : Prop :=
   LinkOf .Sched W b ∨ L.NodeOf s c P b ∨ b = inqA t ∨ L.NodeOf s (L.cpu s) (fun o => o = 120 ∨ o = 128) b  -- a64: IPI_PENDING pair
 
+/-- (record edit B2) `QFoot` without the current core's IPI pair: the footprint of a queue operation on a thread of
+the current core, whose `remote_queue_update` writes nothing. -/
+def LawfulStore.QFootN (s : S) (W : List U64) (c : U64) (P : Nat → Prop) (t b : U64) : Prop :=
+  LinkOf .Sched W b ∨ L.NodeOf s c P b ∨ b = inqA t
+
+/-- (record edit B2) `QFoot` with the current core's IPI pair only for a queue of another core. -/
+def LawfulStore.QFootS (s : S) (W : List U64) (c : U64) (P : Nat → Prop) (t b : U64) : Prop :=
+  LinkOf .Sched W b ∨ L.NodeOf s c P b ∨ b = inqA t ∨
+    (c ≠ L.cpu s ∧ L.NodeOf s (L.cpu s) (fun o => o = 120 ∨ o = 128) b)
+
+theorem LawfulStore.QFootN.toQFoot {s : S} {W : List U64} {c : U64} {P : Nat → Prop} {t b : U64}
+    (h : L.QFootN s W c P t b) : L.QFoot s W c P t b := by
+  unfold LawfulStore.QFootN at h; unfold LawfulStore.QFoot; tauto
+
+theorem LawfulStore.QFootN.toS {s : S} {W : List U64} {c : U64} {P : Nat → Prop} {t b : U64}
+    (h : L.QFootN s W c P t b) : L.QFootS s W c P t b := by
+  unfold LawfulStore.QFootN at h; unfold LawfulStore.QFootS; tauto
+
+theorem LawfulStore.QFootS.toQFoot {s : S} {W : List U64} {c : U64} {P : Nat → Prop} {t b : U64}
+    (h : L.QFootS s W c P t b) : L.QFoot s W c P t b := by
+  unfold LawfulStore.QFootS at h; unfold LawfulStore.QFoot; tauto
+
+/-- A footprint `QFoot`, and its IPI-free part when the queue is the current core's, is a footprint `QFootS`. -/
+theorem WritesIn.qfootS {s s' : S} {W : List U64} {c : U64} {P : Nat → Prop} {t : U64}
+    (h1 : WritesIn st s s' (L.QFoot s W c P t))
+    (h2 : c = L.cpu s → WritesIn st s s' (L.QFootN s W c P t)) : WritesIn st s s' (L.QFootS s W c P t) := by
+  by_cases hc : c = L.cpu s
+  · exact (h2 hc).mono fun _ hb => hb.toS
+  · exact h1.mono fun b hb => by unfold LawfulStore.QFoot at hb; unfold LawfulStore.QFootS; tauto
+
+/-- (record edit B2) A `QFootS` footprint of the current core's queue has no IPI word. -/
+theorem WritesIn.qfootN_of {s s' : S} {W : List U64} {c : U64} {P : Nat → Prop} {t : U64}
+    (h : WritesIn st s s' (L.QFootS s W c P t)) (hc : c = L.cpu s) : WritesIn st s s' (L.QFootN s W c P t) :=
+  h.mono fun _ hb => by
+    rcases hb with h | h | h | ⟨hne, -⟩
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+    · exact absurd hc hne
+
 /-! ## What lies outside a footprint -/
 
 section foot
@@ -165,6 +205,13 @@ theorem field_aligned {y K : U64} (hy : TcbAddr y) (hK : K.val < 4096) (hK8 : K.
   have := hy.fits; have := hy.align
   unfold Aligned
   simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+
+/-- A thread's `AFFINITY` word is outside every queue footprint. -/
+theorem aff_not_qfoot {s : S} {W : List U64} {c t : U64} {P : Nat → Prop} (hT : TcbPlaced T)
+    (hW : ∀ w ∈ W, w ∈ T) (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s)) (ht : t ∈ T) :
+    ¬ L.QFoot s W c P t (affA t) := by
+  rw [affA_eq]
+  exact qfoot_field hT hW hN hN' ht ht (by simp) (by simp) (by simp) (fun _ => by simp)
 
 /-! ## What survives a footprint -/
 
@@ -266,7 +313,7 @@ attribute [local step] smp.remote_queue_update.spec
 
 /-! ## The footprint of `enqueue` -/
 
-theorem enqueue_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs : List U64)
+theorem enqueue_foot_tail' (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs : List U64)
     (hT : TcbPlaced T) (ht : t ∈ T) (hp : p.val < 256) (hN : NodePlaced st T s c)
     (hN' : NodePlaced st T s (L.cpu s)) (h1 : WritesIn st s s1 (L.NodeOf s c (136 ≤ ·)))  -- a64: 128->136
     (hr : QueueRel (L.mem s1) T .Sched q xs) (hn : t ∉ xs)
@@ -277,6 +324,7 @@ theorem enqueue_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs 
       let s4 ← sched.set_flag st s3 t sched.Q_QUEUED true
       smp.remote_queue_update st s4 t) ⦃ s' =>
     WritesIn st s s' (L.QFoot s (t :: xs) c (136 ≤ ·) t) ∧  -- a64: 128->136
+      (L.mem s (affA t) = L.cpu s → WritesIn st s s' (L.QFootN s (t :: xs) c (136 ≤ ·) t)) ∧
       L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ := by
   have hta : TcbAddr t := hT t ht
   have hW : ∀ w ∈ t :: xs, w ∈ T := by
@@ -302,25 +350,47 @@ theorem enqueue_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs 
   simp only [ite_true] at s4_post
   have w34 : WritesIn st s3 s4 (· = inqA t) := by rw [s4_post]; exact writesIn_inq hta
   have w04 := w03.trans w34
-  refine WP.spec_mono (smp.remote_queue_update.spec s4 t) ?_
-  intro s5 h5
+  refine WP.spec_mono (smp.remote_queue_update.spec2 s4 t) ?_
+  rintro s5 ⟨h5, hl5⟩
   have w45 := remote_writesIn hN' w04.1 w04.2.1 h5
-  refine ⟨(w04.trans w45).mono fun b hb => ?_, ?_⟩
+  refine ⟨(w04.trans w45).mono fun b hb => ?_, fun hloc => ?_, ?_⟩
   · simp only [LawfulStore.QFoot]; tauto
+  · have w04' : WritesIn st s s4 (L.QFoot s (t :: xs) c (136 ≤ ·) t) :=
+      w04.mono fun b hb => by simp only [LawfulStore.QFoot]; tauto
+    have h4 : L.mem s4 (affA t) = L.cpu s4 := by
+      rw [w04.2.1]; exact (aff_qfoot hT hW hN hN' ht w04' ht).trans hloc
+    rw [hl5 h4]
+    exact w04.mono fun b hb => by simp only [LawfulStore.QFootN]; tauto
   · have ni := inq_not_link_node (W := t :: xs) (Q := (fun o => o = 120 ∨ o = 128)) hT hW hN' ht  -- a64: IPI_PENDING pair
     have ni' := inq_not_link_node (W := t :: xs) (Q := (136 ≤ ·)) hT hW hN ht  -- a64: 128->136
     rw [w45.mem_eq (inqA_aligned hta) ni.2, s4_post, L.mem_wr_same (inqA_aligned hta),
       w03.mem_eq (inqA_aligned hta) (by rintro (((h | h) | h)) <;> [exact ni'.2 h; exact ni'.1 h; exact ni'.2 h])]
 
+theorem enqueue_foot_tail (s s1 : S) (t c p off : U64) (q : tcbqueue.Queue) (xs : List U64)
+    (hT : TcbPlaced T) (ht : t ∈ T) (hp : p.val < 256) (hN : NodePlaced st T s c)
+    (hN' : NodePlaced st T s (L.cpu s)) (h1 : WritesIn st s s1 (L.NodeOf s c (136 ≤ ·)))  -- a64: 128->136
+    (hr : QueueRel (L.mem s1) T .Sched q xs) (hn : t ∉ xs)
+    (hoff : off = rqOff p) (hoff8 : core.num.U64.wrapping_add off 8#u64 = rqTailOff p) :
+    (do
+      let (q1, s2) ← tcbqueue.prepend st s1 tcbqueue.Link.Sched q t
+      let s3 ← sched.q_set st s2 c off q1
+      let s4 ← sched.set_flag st s3 t sched.Q_QUEUED true
+      smp.remote_queue_update st s4 t) ⦃ s' =>
+    WritesIn st s s' (L.QFoot s (t :: xs) c (136 ≤ ·) t) ∧  -- a64: 128->136
+      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ :=
+  WP.spec_mono (enqueue_foot_tail' s s1 t c p off q xs hT ht hp hN hN' h1 hr hn hoff hoff8) fun _ h => ⟨h.1, h.2.2⟩
+
 /-- The footprint of `enqueue`: the `Sched` links of `t` and of its queue,
 the bitmap and ready-queue words of its core, its `IN_QUEUES` word (which
 gets `Q_QUEUED`), and the current core's `IPI_PENDING`. -/
-theorem sched.enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+theorem sched.enqueue.foot' (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
     (hp : (L.mem s (prioA t)).val < 256)
     (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
     (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
     (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → t ∉ xs) :
     sched.enqueue st s t ⦃ s' => WritesIn st s s' (L.QFoot s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+      (L.mem s (affA t) = L.cpu s →
+        WritesIn st s s' (L.QFootN s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t)) ∧
       L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
         else L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ := by
   unfold sched.enqueue
@@ -328,7 +398,7 @@ theorem sched.enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced
   · have hq1 : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 := by
       intro hc; have := ‹b = true›; rw [b_post] at this; exact of_decide_eq_true this hc
     simp only [ne_eq, hq1, not_false_eq_true, if_true]
-    exact ⟨WritesIn.refl _ _, by trivial⟩
+    exact ⟨WritesIn.refl _ _, fun _ => WritesIn.refl _ _, by trivial⟩
   have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := by
     by_contra hc; exact ‹¬b = true› (by rw [b_post]; exact decide_eq_true hc)
   simp only [hq0, ne_eq, not_true_eq_false, if_false]
@@ -352,22 +422,43 @@ theorem sched.enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced
     rw [show L.nodeAt (L.wr s (L.nodeAt s (L.mem s (affA t)) l1Off) v1) (L.mem s (affA t))
       (l2Off ((L.mem s (prioA t)).val / 64)) = L.nodeAt s (L.mem s (affA t)) (l2Off ((L.mem s (prioA t)).val / 64))
       by simp] at hr1
-    exact enqueue_foot_tail s _ t _ _ _ q xs hT ht hp hN hN' w1 (hqq ▸ hr1) (hq hq0) rfl off_post1
+    exact enqueue_foot_tail' s _ t _ _ _ q xs hT ht hp hN hN' w1 (hqq ▸ hr1) (hq hq0) rfl off_post1
   · rw [ite_cond_eq_false _ _ (eq_false hb1)]
     simp only [bind_ok]
-    exact enqueue_foot_tail s s t _ _ _ q xs hT ht hp hN hN' (WritesIn.refl _ _) (hqq ▸ hr) (hq hq0) rfl off_post1
+    exact enqueue_foot_tail' s s t _ _ _ q xs hT ht hp hN hN' (WritesIn.refl _ _) (hqq ▸ hr) (hq hq0) rfl off_post1
+
+theorem sched.enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hp : (L.mem s (prioA t)).val < 256)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → t ∉ xs) :
+    sched.enqueue st s t ⦃ s' => WritesIn st s s' (L.QFoot s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
+        else L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ :=
+  WP.spec_mono (sched.enqueue.foot' s t xs hT ht hp hN hN' hr hq) fun _ h => ⟨h.1, h.2.2⟩
+
+/-- (record edit B2) `enqueue`'s footprint, with the current core's IPI pair only for a thread of another core. -/
+theorem sched.enqueue.footS (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hp : (L.mem s (prioA t)).val < 256)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → t ∉ xs) :
+    sched.enqueue st s t ⦃ s' => WritesIn st s s' (L.QFootS s (t :: xs) (L.mem s (affA t)) (136 ≤ ·) t) ∧
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 then L.mem s (inqA t)
+        else L.mem s (inqA t) ||| sched.Q_QUEUED ⦄ :=
+  WP.spec_mono (sched.enqueue.foot' s t xs hT ht hp hN hN' hr hq) fun _ h => ⟨h.1.qfootS h.2.1, h.2.2⟩
 
 /-! ## The footprint of `dequeue` -/
 
 /-- The footprint of `dequeue`: the `Sched` links of its queue, the bitmap
 and ready-queue words of its core, and its `IN_QUEUES` word (which loses
 `Q_QUEUED`). -/
-theorem sched.dequeue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+theorem sched.dequeue.footN (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
     (hp : (L.mem s (prioA t)).val < 256)
     (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
     (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
     (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 → t ∈ xs) :
-    sched.dequeue st s t ⦃ s' => WritesIn st s s' (L.QFoot s xs (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+    sched.dequeue st s t ⦃ s' => WritesIn st s s' (L.QFootN s xs (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
       L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
         then L.mem s (inqA t) &&& ~~~sched.Q_QUEUED else L.mem s (inqA t) ⦄ := by
   have hta : TcbAddr t := hT t ht
@@ -402,14 +493,14 @@ theorem sched.dequeue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced
       rw [s3_post, L.mem_wr_same (inqA_aligned hta),
         w02.mem_eq (inqA_aligned hta) (by rintro (h | h) <;> [exact ni.1 h; exact ni.2 h])]
     have fin : ∀ s4, WritesIn st s3 s4 (L.NodeOf s (L.mem s (affA t)) (136 ≤ ·)) →  -- a64: 128->136
-        WritesIn st s s4 (L.QFoot s xs (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+        WritesIn st s s4 (L.QFootN s xs (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
         L.mem s4 (inqA t) = L.mem s (inqA t) &&& ~~~sched.Q_QUEUED := by
       intro s4 w34
       refine ⟨(w03.trans w34).mono fun b hb => ?_, ?_⟩
       · rcases hb with ((h | h) | h) | h
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Or.inl h))
+        · exact Or.inr (Or.inr h)
         · exact Or.inr (Or.inl h)
       · rw [w34.mem_eq (inqA_aligned hta) ni.2, hinq3]
     step as ⟨b1, b1_post⟩
@@ -438,13 +529,34 @@ theorem sched.dequeue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced
     simp only [hq0, ne_eq, not_true_eq_false, ite_false]
     exact ⟨WritesIn.refl _ _, trivial⟩
 
+theorem sched.dequeue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hp : (L.mem s (prioA t)).val < 256)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 → t ∈ xs) :
+    sched.dequeue st s t ⦃ s' => WritesIn st s s' (L.QFoot s xs (L.mem s (affA t)) (136 ≤ ·) t) ∧  -- a64: 128->136
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
+        then L.mem s (inqA t) &&& ~~~sched.Q_QUEUED else L.mem s (inqA t) ⦄ :=
+  WP.spec_mono (sched.dequeue.footN s t xs hT ht hp hN hN' hr hq) fun _ h => ⟨h.1.mono fun _ hb => hb.toQFoot, h.2⟩
+
+/-- (record edit B2) `dequeue` writes no IPI word. -/
+theorem sched.dequeue.footS (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hp : (L.mem s (prioA t)).val < 256)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (hr : QueueRel (L.mem s) T .Sched (L.rqQ s (L.mem s (affA t)) (L.mem s (prioA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 → t ∈ xs) :
+    sched.dequeue st s t ⦃ s' => WritesIn st s s' (L.QFootS s xs (L.mem s (affA t)) (136 ≤ ·) t) ∧
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64
+        then L.mem s (inqA t) &&& ~~~sched.Q_QUEUED else L.mem s (inqA t) ⦄ :=
+  WP.spec_mono (sched.dequeue.footN s t xs hT ht hp hN hN' hr hq) fun _ h => ⟨h.1.mono fun _ hb => hb.toS, h.2⟩
+
 /-! ## The footprints of `release_enqueue` and `release_remove` -/
 
 /-- The node offsets the release queue code writes: `REPROGRAM` and the
 release queue's head and tail. -/
 def RelOffs (o : Nat) : Prop := o = 56 ∨ o = 64 ∨ o = 72
 
-theorem release_tail_foot (s s3 : S) (c x : U64) (t : obj.Tcb) (hT : TcbPlaced T) (ht : t ∈ T)
+theorem release_tail_foot' (s s3 : S) (c x : U64) (t : obj.Tcb) (hT : TcbPlaced T) (ht : t ∈ T)
     (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s))
     (hk : L.ksb s3 = L.ksb s) (hc : L.cpu s3 = L.cpu s) :
     (do
@@ -453,6 +565,7 @@ theorem release_tail_foot (s s3 : S) (c x : U64) (t : obj.Tcb) (hT : TcbPlaced T
       let s5 ← if (i != x) = true then sched.set_reprogram_on st s4 c else ok s4
       smp.remote_queue_update st s5 t) ⦃ s' =>
     WritesIn st s3 s' (fun b => b = inqA t ∨ L.NodeOf s c RelOffs b ∨ L.NodeOf s (L.cpu s) (fun o => o = 120 ∨ o = 128) b) ∧  -- a64: IPI_PENDING pair
+      (L.mem s3 (affA t) = L.cpu s3 → WritesIn st s3 s' (fun b => b = inqA t ∨ L.NodeOf s c RelOffs b)) ∧
       L.mem s' (inqA t) = L.mem s3 (inqA t) ||| sched.Q_RELEASE ⦄ := by
   have hta : TcbAddr t := hT t ht
   step as ⟨s4, s4_post⟩
@@ -466,16 +579,26 @@ theorem release_tail_foot (s s3 : S) (c x : U64) (t : obj.Tcb) (hT : TcbPlaced T
   have fin : ∀ s5, WritesIn st s4 s5 (L.NodeOf s c RelOffs) →
       smp.remote_queue_update st s5 t ⦃ s' =>
         WritesIn st s3 s' (fun b => b = inqA t ∨ L.NodeOf s c RelOffs b ∨ L.NodeOf s (L.cpu s) (fun o => o = 120 ∨ o = 128) b) ∧  -- a64: IPI_PENDING pair
+        (L.mem s3 (affA t) = L.cpu s3 → WritesIn st s3 s' (fun b => b = inqA t ∨ L.NodeOf s c RelOffs b)) ∧
         L.mem s' (inqA t) = L.mem s3 (inqA t) ||| sched.Q_RELEASE ⦄ := by
     intro s5 w45
-    refine WP.spec_mono (smp.remote_queue_update.spec s5 t) ?_
-    intro s6 h6
+    refine WP.spec_mono (smp.remote_queue_update.spec2 s5 t) ?_
+    rintro s6 ⟨h6, hl6⟩
     have w56 := remote_writesIn hN' (w45.1.trans hk4) (w45.2.1.trans hc4) h6
-    refine ⟨((w34.trans w45).trans w56).mono fun b hb => ?_, ?_⟩
+    refine ⟨((w34.trans w45).trans w56).mono fun b hb => ?_, fun hloc => ?_, ?_⟩
     · rcases hb with (h | h) | h
       · exact Or.inl h
       · exact Or.inr (Or.inl h)
       · exact Or.inr (Or.inr h)
+    · have naff := aff_not_qfoot (W := []) (c := c) (P := RelOffs) hT (by simp) hN hN' ht
+      have al : Aligned (affA t) := by rw [affA_eq]; exact field_aligned hta (by simp) (by simp)
+      have a4 : L.mem s4 (affA t) = L.mem s3 (affA t) :=
+        w34.mem_eq al (fun e => naff (by unfold LawfulStore.QFoot; exact Or.inr (Or.inr (Or.inl e))))
+      have a5 : L.mem s5 (affA t) = L.mem s4 (affA t) :=
+        w45.mem_eq al (fun e => naff (by unfold LawfulStore.QFoot; exact Or.inr (Or.inl e)))
+      have h5 : L.mem s5 (affA t) = L.cpu s5 := by rw [a5, a4, w45.2.1, w34.2.1]; exact hloc
+      rw [hl6 h5]
+      exact (w34.trans w45).mono fun b hb => hb
     · have n1 := inq_not_link_node (W := []) (Q := (fun o => o = 120 ∨ o = 128)) hT (by simp) hN' ht  -- a64: IPI_PENDING pair
       have n2 := inq_not_link_node (W := []) (Q := RelOffs) hT (by simp) hN ht
       rw [w56.mem_eq (inqA_aligned hta) n1.2, w45.mem_eq (inqA_aligned hta) n2.2, hi4]
@@ -486,7 +609,62 @@ theorem release_tail_foot (s s3 : S) (c x : U64) (t : obj.Tcb) (hT : TcbPlaced T
     exact writesIn_node (P := RelOffs) hN (by rw [repr_val]; simp [RelOffs]) (by rw [repr_val]; omega) (by rw [repr_val])
   · simp only [bind_ok]; exact fin s4 (WritesIn.refl _ _)
 
+theorem release_tail_foot (s s3 : S) (c x : U64) (t : obj.Tcb) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s))
+    (hk : L.ksb s3 = L.ksb s) (hc : L.cpu s3 = L.cpu s) :
+    (do
+      let s4 ← sched.set_flag st s3 t sched.Q_RELEASE true
+      let i ← obj.node_get st s4 c layout.node.RELEASE_HEAD
+      let s5 ← if (i != x) = true then sched.set_reprogram_on st s4 c else ok s4
+      smp.remote_queue_update st s5 t) ⦃ s' =>
+    WritesIn st s3 s' (fun b => b = inqA t ∨ L.NodeOf s c RelOffs b ∨ L.NodeOf s (L.cpu s) (fun o => o = 120 ∨ o = 128) b) ∧  -- a64: IPI_PENDING pair
+      L.mem s' (inqA t) = L.mem s3 (inqA t) ||| sched.Q_RELEASE ⦄ :=
+  WP.spec_mono (release_tail_foot' s s3 c x t hT ht hN hN' hk hc) fun _ h => ⟨h.1, h.2.2⟩
+
 /-- After the list operation: store the new queue, then the tail. -/
+theorem release_qset_foot' (s s1 : S) (c : U64) (nq : tcbqueue.Queue) (x : U64) (t : obj.Tcb) (xs : List U64)
+    (hT : TcbPlaced T) (ht : t ∈ T) (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s))
+    (h1 : WritesIn st s s1 (LinkOf .Sched (t :: xs))) (hW : ∀ w ∈ t :: xs, w ∈ T) :
+    (do
+      let s2 ← sched.q_set st s1 c layout.node.RELEASE_HEAD nq
+      let s3 ← sched.set_flag st s2 t sched.Q_RELEASE true
+      let i ← obj.node_get st s3 c layout.node.RELEASE_HEAD
+      let s4 ← if (i != x) = true then sched.set_reprogram_on st s3 c else ok s3
+      smp.remote_queue_update st s4 t) ⦃ s' =>
+    WritesIn st s s' (L.QFoot s (t :: xs) c RelOffs t) ∧
+      (L.mem s (affA t) = L.cpu s → WritesIn st s s' (L.QFootN s (t :: xs) c RelOffs t)) ∧
+      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ := by
+  have hta : TcbAddr t := hT t ht
+  step as ⟨s2, s2_post⟩
+  have w12 : WritesIn st s1 s2 (L.NodeOf s c RelOffs) := by
+    rw [s2_post, nodeAt_of_ksb h1.1, nodeAt_of_ksb h1.1]
+    exact ((writesIn_node (P := RelOffs) hN (by rw [relh_val]; simp [RelOffs]) (by rw [relh_val]; omega)
+      (by rw [relh_val])).trans (writesIn_node (P := RelOffs) hN (by rw [relt_val]; simp [RelOffs])
+        (by rw [relt_val]; omega) (by rw [relt_val]))).mono fun b hb => by rcases hb with hb | hb <;> exact hb
+  have w02 := h1.trans w12
+  refine WP.spec_mono (release_tail_foot' s s2 c x t hT ht hN hN' w02.1 w02.2.1) ?_
+  rintro s' ⟨w2', hl2, hi⟩
+  have ni := inq_not_link_node (W := t :: xs) (Q := RelOffs) hT hW hN ht
+  refine ⟨(w02.trans w2').mono fun b hb => ?_, fun hloc => ?_, ?_⟩
+  · rcases hb with (h | h) | h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inr h))
+  · have naff := aff_not_qfoot (W := t :: xs) (c := c) (P := RelOffs) hT hW hN hN' ht
+    have al : Aligned (affA t) := by rw [affA_eq]; exact field_aligned hta (by simp) (by simp)
+    have a2 : L.mem s2 (affA t) = L.mem s (affA t) :=
+      w02.mem_eq al (fun e => e.elim (fun e => naff (Or.inl e)) (fun e => naff (Or.inr (Or.inl e))))
+    have h2 : L.mem s2 (affA t) = L.cpu s2 := by rw [a2, w02.2.1]; exact hloc
+    exact (w02.trans (hl2 h2)).mono fun b hb => by
+      rcases hb with (h | h) | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr h)
+      · exact Or.inr (Or.inl h)
+  · rw [hi, w02.mem_eq (inqA_aligned hta) (by rintro (h | h) <;> [exact ni.1 h; exact ni.2 h])]
+
 theorem release_qset_foot (s s1 : S) (c : U64) (nq : tcbqueue.Queue) (x : U64) (t : obj.Tcb) (xs : List U64)
     (hT : TcbPlaced T) (ht : t ∈ T) (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s))
     (h1 : WritesIn st s s1 (LinkOf .Sched (t :: xs))) (hW : ∀ w ∈ t :: xs, w ∈ T) :
@@ -497,35 +675,18 @@ theorem release_qset_foot (s s1 : S) (c : U64) (nq : tcbqueue.Queue) (x : U64) (
       let s4 ← if (i != x) = true then sched.set_reprogram_on st s3 c else ok s3
       smp.remote_queue_update st s4 t) ⦃ s' =>
     WritesIn st s s' (L.QFoot s (t :: xs) c RelOffs t) ∧
-      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ := by
-  have hta : TcbAddr t := hT t ht
-  step as ⟨s2, s2_post⟩
-  have w12 : WritesIn st s1 s2 (L.NodeOf s c RelOffs) := by
-    rw [s2_post, nodeAt_of_ksb h1.1, nodeAt_of_ksb h1.1]
-    exact ((writesIn_node (P := RelOffs) hN (by rw [relh_val]; simp [RelOffs]) (by rw [relh_val]; omega)
-      (by rw [relh_val])).trans (writesIn_node (P := RelOffs) hN (by rw [relt_val]; simp [RelOffs])
-        (by rw [relt_val]; omega) (by rw [relt_val]))).mono fun b hb => by rcases hb with hb | hb <;> exact hb
-  have w02 := h1.trans w12
-  refine WP.spec_mono (release_tail_foot s s2 c x t hT ht hN hN' w02.1 w02.2.1) ?_
-  rintro s' ⟨w2', hi⟩
-  have ni := inq_not_link_node (W := t :: xs) (Q := RelOffs) hT hW hN ht
-  refine ⟨(w02.trans w2').mono fun b hb => ?_, ?_⟩
-  · rcases hb with (h | h) | h | h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h))
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inr h))
-  · rw [hi, w02.mem_eq (inqA_aligned hta) (by rintro (h | h) <;> [exact ni.1 h; exact ni.2 h])]
+      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ :=
+  WP.spec_mono (release_qset_foot' s s1 c nq x t xs hT ht hN hN' h1 hW) fun _ h => ⟨h.1, h.2.2⟩
 
 /-- The footprint of `release_enqueue`: the `Sched` links of `t` and of
 the release queue, `REPROGRAM` and the release queue words of its core, its
 `IN_QUEUES` word (which gets `Q_RELEASE`), and the current core's
 `IPI_PENDING`. -/
-theorem sched.release_enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+theorem sched.release_enqueue.foot' (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
     (hn : t ∉ xs) (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
     (h : QueueRel (L.mem s) T .Sched (L.relQ s (L.mem s (affA t))) xs) :
     sched.release_enqueue st s t ⦃ s' => WritesIn st s s' (L.QFoot s (t :: xs) (L.mem s (affA t)) RelOffs t) ∧
+      (L.mem s (affA t) = L.cpu s → WritesIn st s s' (L.QFootN s (t :: xs) (L.mem s (affA t)) RelOffs t)) ∧
       L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ := by
   have hta : TcbAddr t := hT t ht
   have hW : ∀ w ∈ t :: xs, w ∈ T := by
@@ -540,15 +701,15 @@ theorem sched.release_enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : T
   · refine WP.spec_bind (tcbqueue.prepend.rel s .Sched q t xs hT h0 ht hn) ?_
     rintro ⟨nq, s1⟩ h1
     simp only [WP.uncurry'_pair] at h1
-    exact release_qset_foot s s1 _ nq q.head t xs hT ht hN hN' h1.2.writesIn hW
+    exact release_qset_foot' s s1 _ nq q.head t xs hT ht hN hN' h1.2.writesIn hW
   · refine WP.spec_bind (tcbqueue.prepend.rel s .Sched q t xs hT h0 ht hn) ?_
     rintro ⟨nq, s1⟩ h1
     simp only [WP.uncurry'_pair] at h1
-    exact release_qset_foot s s1 _ nq q.head t xs hT ht hN hN' h1.2.writesIn hW
+    exact release_qset_foot' s s1 _ nq q.head t xs hT ht hN hN' h1.2.writesIn hW
   · refine WP.spec_bind (tcbqueue.append.rel s .Sched q t xs hT h0 ht hn) ?_
     rintro ⟨nq, s1⟩ h1
     simp only [WP.uncurry'_pair] at h1
-    exact release_qset_foot s s1 _ nq q.head t xs hT ht hN hN' h1.2.writesIn hW
+    exact release_qset_foot' s s1 _ nq q.head t xs hT ht hN hN' h1.2.writesIn hW
   · have hne : xs ≠ [] := by
       rw [Ne, ← h0.empty_iff hT]; simpa [b_post] using ‹¬b = true›
     obtain ⟨a, post, hxa⟩ := List.exists_cons_of_ne_nil hne
@@ -573,25 +734,49 @@ theorem sched.release_enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : T
     rintro s2 ⟨-, hf2⟩
     rw [← hx'] at hf2
     have w02 := hf2.writesIn
-    refine WP.spec_mono (release_tail_foot s s2 _ q.head t hT ht hN hN' w02.1 w02.2.1) ?_
-    rintro s' ⟨w2', hi⟩
+    refine WP.spec_mono (release_tail_foot' s s2 _ q.head t hT ht hN hN' w02.1 w02.2.1) ?_
+    rintro s' ⟨w2', hl2, hi⟩
     have ni := inq_not_link_node (W := t :: xs) (Q := RelOffs) hT hW hN ht
-    refine ⟨(w02.trans w2').mono fun b hb => ?_, ?_⟩
+    refine ⟨(w02.trans w2').mono fun b hb => ?_, fun hloc => ?_, ?_⟩
     · rcases hb with h | h | h | h
       · exact Or.inl h
       · exact Or.inr (Or.inr (Or.inl h))
       · exact Or.inr (Or.inl h)
       · exact Or.inr (Or.inr (Or.inr h))
+    · have naff := aff_not_qfoot (W := t :: xs) (c := L.mem s (affA t)) (P := RelOffs) hT hW hN hN' ht
+      have al : Aligned (affA t) := by rw [affA_eq]; exact field_aligned hta (by simp) (by simp)
+      have a2 : L.mem s2 (affA t) = L.mem s (affA t) := w02.mem_eq al (fun e => naff (Or.inl e))
+      have h2 : L.mem s2 (affA t) = L.cpu s2 := by rw [a2, w02.2.1]; exact hloc
+      exact (w02.trans (hl2 h2)).mono fun b hb => by
+        rcases hb with h | h | h
+        · exact Or.inl h
+        · exact Or.inr (Or.inr h)
+        · exact Or.inr (Or.inl h)
     · rw [hi, w02.mem_eq (inqA_aligned hta) ni.1]
+
+theorem sched.release_enqueue.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hn : t ∉ xs) (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (h : QueueRel (L.mem s) T .Sched (L.relQ s (L.mem s (affA t))) xs) :
+    sched.release_enqueue st s t ⦃ s' => WritesIn st s s' (L.QFoot s (t :: xs) (L.mem s (affA t)) RelOffs t) ∧
+      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ :=
+  WP.spec_mono (sched.release_enqueue.foot' s t xs hT ht hn hN hN' h) fun _ h => ⟨h.1, h.2.2⟩
+
+/-- (record edit B2) `release_enqueue`'s footprint, with the IPI pair only for a thread of another core. -/
+theorem sched.release_enqueue.footS (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hn : t ∉ xs) (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (h : QueueRel (L.mem s) T .Sched (L.relQ s (L.mem s (affA t))) xs) :
+    sched.release_enqueue st s t ⦃ s' => WritesIn st s s' (L.QFootS s (t :: xs) (L.mem s (affA t)) RelOffs t) ∧
+      L.mem s' (inqA t) = L.mem s (inqA t) ||| sched.Q_RELEASE ⦄ :=
+  WP.spec_mono (sched.release_enqueue.foot' s t xs hT ht hn hN hN' h) fun _ h => ⟨h.1.qfootS h.2.1, h.2.2⟩
 
 /-- The footprint of `release_remove`: the `Sched` links of the release
 queue, `REPROGRAM` and the release queue words of its core, and its
 `IN_QUEUES` word (which loses `Q_RELEASE`). -/
-theorem sched.release_remove.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+theorem sched.release_remove.footN (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
     (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
     (h : QueueRel (L.mem s) T .Sched (L.relQ s (L.mem s (affA t))) xs)
     (hq : (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64 → t ∈ xs) :
-    sched.release_remove st s t ⦃ s' => WritesIn st s s' (L.QFoot s xs (L.mem s (affA t)) RelOffs t) ∧
+    sched.release_remove st s t ⦃ s' => WritesIn st s s' (L.QFootN s xs (L.mem s (affA t)) RelOffs t) ∧
       L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64
         then L.mem s (inqA t) &&& ~~~sched.Q_RELEASE else L.mem s (inqA t) ⦄ := by
   have hta : TcbAddr t := hT t ht
@@ -611,7 +796,7 @@ theorem sched.release_remove.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : Tc
           let (q1, s2) ← tcbqueue.remove st s1 tcbqueue.Link.Sched q t
           let s3 ← sched.q_set st s2 (L.mem s (affA t)) layout.node.RELEASE_HEAD q1
           sched.set_flag st s3 t sched.Q_RELEASE false) ⦃ s' =>
-        WritesIn st s s' (L.QFoot s xs (L.mem s (affA t)) RelOffs t) ∧
+        WritesIn st s s' (L.QFootN s xs (L.mem s (affA t)) RelOffs t) ∧
           L.mem s' (inqA t) = L.mem s (inqA t) &&& ~~~sched.Q_RELEASE ⦄ := by
       intro s1 w01 h1
       step as ⟨q, q_post⟩
@@ -636,7 +821,7 @@ theorem sched.release_remove.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : Tc
         · exact Or.inr (Or.inl h)
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Or.inl h))
+        · exact Or.inr (Or.inr h)
       · rw [s4_post, L.mem_wr_same (inqA_aligned hta),
           w03.mem_eq (inqA_aligned hta) (by rintro ((h | h) | h) <;> [exact ni.2 h; exact ni.1 h; exact ni.2 h])]
     split
@@ -652,6 +837,25 @@ theorem sched.release_remove.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : Tc
       by_contra hc; exact ‹¬b = true› (by rw [b_post]; exact decide_eq_true hc)
     simp only [hq0, ne_eq, not_true_eq_false, ite_false]
     exact ⟨WritesIn.refl _ _, trivial⟩
+
+theorem sched.release_remove.foot (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (h : QueueRel (L.mem s) T .Sched (L.relQ s (L.mem s (affA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64 → t ∈ xs) :
+    sched.release_remove st s t ⦃ s' => WritesIn st s s' (L.QFoot s xs (L.mem s (affA t)) RelOffs t) ∧
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64
+        then L.mem s (inqA t) &&& ~~~sched.Q_RELEASE else L.mem s (inqA t) ⦄ :=
+  WP.spec_mono (sched.release_remove.footN s t xs hT ht hN hN' h hq) fun _ h => ⟨h.1.mono fun _ hb => hb.toQFoot, h.2⟩
+
+/-- (record edit B2) `release_remove` writes no IPI word. -/
+theorem sched.release_remove.footS (s : S) (t : obj.Tcb) (xs : List U64) (hT : TcbPlaced T) (ht : t ∈ T)
+    (hN : NodePlaced st T s (L.mem s (affA t))) (hN' : NodePlaced st T s (L.cpu s))
+    (h : QueueRel (L.mem s) T .Sched (L.relQ s (L.mem s (affA t))) xs)
+    (hq : (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64 → t ∈ xs) :
+    sched.release_remove st s t ⦃ s' => WritesIn st s s' (L.QFootS s xs (L.mem s (affA t)) RelOffs t) ∧
+      L.mem s' (inqA t) = if (L.mem s (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64
+        then L.mem s (inqA t) &&& ~~~sched.Q_RELEASE else L.mem s (inqA t) ⦄ :=
+  WP.spec_mono (sched.release_remove.footN s t xs hT ht hN hN' h hq) fun _ h => ⟨h.1.mono fun _ hb => hb.toS, h.2⟩
 
 end
 

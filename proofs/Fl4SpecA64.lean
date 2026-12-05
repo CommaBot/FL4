@@ -29,6 +29,7 @@ import Fl4SpecA64.Decode
 import Fl4SpecA64.Init
 import Fl4SpecA64.Syscall
 import Fl4SpecA64.Ext.ArchTypes
+import Fl4SpecA64.Ext.UserTop
 import Fl4SpecA64.Ext.MultiCore
 import Fl4SpecA64.Ext.ArmHighVSpace
 import Fl4SpecA64.Ext.Timer
@@ -38,10 +39,13 @@ import Fl4SpecA64.Ext.IrqNode
 import Fl4SpecA64.Ext.Stage2
 import Fl4SpecA64.Ext.ARMVCPURun
 import Fl4SpecA64.Ext.Finalise
+import Fl4SpecA64.Ext.UntypedVirt
 import Fl4SpecA64.Ext.Platform
 import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.IrqControl
+import Fl4SpecA64.Ext.IrqSignal
 import Fl4SpecA64.Ext.VSpace
+import Fl4SpecA64.Ext.FaultReply
 import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.Invocation
 import Fl4SpecA64.Ext.ReplyError

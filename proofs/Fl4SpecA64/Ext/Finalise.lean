@@ -7,9 +7,14 @@ Finalisation (FL4 `objects.rs` `finalise_cap_object`): `fl4FinaliseCap` is
 l4v's `finalise_cap` (CSpace_A, ported unchanged as `finaliseCap`) with these
 hooks, the ported behaviour otherwise:
 
-* a frame cap mapped in a Stage-2 VSpace or an `ArmHighVSpace` (final or
-  not): `extUnmapPage` of its entry (FL4 `ept::unmap` / `unmap_page`; the
-  ported `unmap_page` walks only l4v's page tables and would find none);
+* (generation 6, by the cap's kind as FL4's `is_ept`) a Stage-2 frame cap
+  (`stage2FrameCap`, final or not): `extUnmapPage .stage2` of its entry
+  (FL4 `ept::unmap`, a no-op unless its ASID still names a Stage-2 root); a
+  plain frame cap whose ASID names an `ArmHighVSpace`: `extUnmapPage .high`
+  (FL4 `unmap_page`'s `ROOT_HIGH` walk), one whose ASID names a Stage-2
+  root: nothing (FL4 `unmap_page`'s `unmap_root` finds no Stage-1 or high
+  root); otherwise l4v's (the ported `unmap_page` walks only l4v's page
+  tables);
 * a final page table cap mapped in one: `extUnmapTable` (FL4
   `vspace::unmap_page_table`, which dispatches on the root's kind);
 * a final assigned Stage-2 VSpace or `ArmHighVSpace` cap: l4v's
@@ -18,8 +23,10 @@ hooks, the ported behaviour otherwise:
 * a final VCPU cap: the end of its run (`fl4VcpuEndRun`, FL4
   `vcpu::unbind`'s first half), then l4v's (`vcpu_finalise`, the rest of
   the unbinding);
-* a final thread cap: `fl4CancelRun` (FL4 `vcpu::detach`), then l4v's
-  (`prepare_thread_delete` dissociates the bound VCPU).
+* a final thread cap: `fl4CancelRun` and, if bound to a VCPU `v`,
+  `fl4VcpuEndRun v` (FL4 `vcpu::detach`, `vcpu.rs:324-330`; a no-op when
+  `runCaller = none`), then l4v's (`prepare_thread_delete` dissociates the
+  bound VCPU).
 
 l4v's recursive delete and revoke call `finalise_cap` directly, so this
 module has their copies with `fl4FinaliseCap` for `finaliseCap`, as the x86
@@ -37,6 +44,7 @@ The ported modules are not changed.
 -/
 import Fl4SpecA64.Ext.ARMVCPURun
 import Fl4SpecA64.Ext.TcbSize
+import Fl4SpecA64.Ext.Tcb
 
 namespace Fl4SpecA64
 
@@ -63,10 +71,14 @@ def fl4FinaliseCap (cap : Cap) (final : Bool) : SMonad Z (Cap × Cap) :=
   | .archObjectCap (.frameCap p _ sz _ (some (asid, va))) => do
     let k ← extKindOfAsid asid
     match k with
-    | some k => do
-      extUnmapPage k sz asid va p
+    | some .high => do
+      extUnmapPage .high sz asid va p
       return (.nullCap, .nullCap)
+    | some _ => return (.nullCap, .nullCap)
     | none => finaliseCap cap final
+  | .archObjectCap (.ext (.stage2FrameCap p _ sz _ (some (asid, va)))) => do
+    extUnmapPage .stage2 sz asid va p
+    return (.nullCap, .nullCap)
   | .archObjectCap (.pageTableCap p .normalPtT (some (asid, va))) => do
     let k ← extKindOfAsid asid
     match k with
@@ -88,7 +100,12 @@ def fl4FinaliseCap (cap : Cap) (final : Bool) : SMonad Z (Cap × Cap) :=
     NonDet.when final <| fl4VcpuEndRun v
     finaliseCap cap final
   | .threadCap t => do
-    NonDet.when final <| fl4CancelRun t
+    NonDet.when final <| do
+      fl4CancelRun t
+      let vOpt ← archThreadGet ArchTcb.tcbVcpu t
+      match vOpt with
+      | some v => fl4VcpuEndRun v
+      | none => pure ()
     finaliseCap cap final
   | _ => finaliseCap cap final
 
@@ -166,6 +183,11 @@ def fl4InvokeCnode (i : CnodeInvocation) : PMonad Z Unit :=
   | .deleteCall destSlot => fl4CapDelete destSlot
   | i => invokeCnode i
 
+/-- Read the live cap after deletion and apply FL4's object test. -/
+private def fl4CheckTcbCapAt (cap : Cap) (slot : CslotPtr) (body : SMonad Z Unit) : SMonad Z Unit := do
+  let live ← getCap slot
+  NonDet.when (fl4TcbSameObject cap live) body
+
 /-- l4v `Tcb_A.install_tcb_cap` with `fl4CapDelete`. -/
 def fl4InstallTcbCap (target : ObjRef) (slot : CslotPtr) (n : Nat)
     (slotOpt : Option (Cap × CslotPtr)) : PMonad Z Unit :=
@@ -174,8 +196,8 @@ def fl4InstallTcbCap (target : ObjRef) (slot : CslotPtr) (n : Nat)
   | some (newCap, srcSlot) => do
     fl4CapDelete (target, tcbCnodeIndex n)
     NonDetE.unlessE (newCap = .nullCap) <|
-      NonDetE.liftE <| checkCapAt newCap srcSlot
-        <| checkCapAt (.threadCap target) slot
+      NonDetE.liftE <| fl4CheckTcbCapAt newCap srcSlot
+        <| fl4CheckTcbCapAt (.threadCap target) slot
         <| capInsert newCap srcSlot (target, tcbCnodeIndex n)
 
 /-- l4v `Tcb_A.install_tcb_frame_cap` with `fl4CapDelete`. -/
@@ -189,15 +211,15 @@ def fl4InstallTcbFrameCap (target : ObjRef) (slot : CslotPtr)
     NonDetE.liftE <| match frame with
       | none => pure ()
       | some (newCap, srcSlot) =>
-          checkCapAt newCap srcSlot
-            <| checkCapAt (.threadCap target) slot
+          fl4CheckTcbCapAt newCap srcSlot
+            <| fl4CheckTcbCapAt (.threadCap target) slot
             <| capInsert newCap srcSlot (target, tcbCnodeIndex 2)
     let cur ← NonDetE.liftE <| NonDet.gets fun s : State Z => s.curThread
     NonDetE.liftE <| NonDet.when (target = cur) rescheduleRequired
 
 /-- l4v `Tcb_A.invoke_tcb` with `fl4InstallTcbCap` / `fl4InstallTcbFrameCap`
-(the two thread-control cases) and `fl4CancelRun` before a suspension (the
-module docstring); the other cases are l4v's. -/
+for slot replacement, `fl4CancelRun` on suspension, and the FL4
+register and shared budget operations. -/
 def fl4InvokeTcb : TcbInvocation → PMonad Z (List Data)
   | .suspend thread => do
       NonDetE.liftE <| fl4CancelRun thread
@@ -217,13 +239,45 @@ def fl4InvokeTcb : TcbInvocation → PMonad Z (List Data)
           match scopt with
           | none => do
               let scPtrOpt ← getTcbObjRef Tcb.tcbSchedContext target
-              let scPtr ← NonDet.assertOpt scPtrOpt
-              schedContextUnbindTcb scPtr
-          | some scPtr => schedContextBindTcb scPtr target) sc
+              NonDet.maybeM schedContextUnbindTcb scPtrOpt
+          | some scPtr => fl4TcbBindSc scPtr target) sc
       NonDetE.returnOk []
-  | i@(.copyRegisters _ src suspendSource _ _ _ _) => do
-      NonDetE.liftE <| NonDet.when suspendSource <| fl4CancelRun src
+  | .resume t => NonDetE.liftE (do fl4TcbRestart t; return [])
+  | i@(.readRegisters src suspendSource _ _) => do
+      NonDetE.liftE <| NonDet.when suspendSource (fl4CancelRun src)
       invokeTcb i
+  | .copyRegisters dest src suspendSource resumeTarget transferFrame transferInteger _ =>
+      NonDetE.liftE <| do
+        NonDet.when suspendSource <| do
+          fl4CancelRun src
+          suspend src
+        NonDet.when resumeTarget (fl4TcbRestart dest)
+        let guest ← archGetSanitiseRegisterInfo dest
+        let copy := fun r => do
+          let v ← asUser src (getRegister r)
+          asUser dest (setRegister r (fl4SanitiseRegister guest r v))
+        NonDet.when transferFrame <| do
+          NonDet.mapMx copy frameRegisters
+          let pc ← asUser dest getRestartPC
+          asUser dest (setNextPC pc)
+        NonDet.when transferInteger (NonDet.mapMx copy gpRegisters)
+        let cur ← NonDet.gets fun s : State Z => s.curThread
+        archPostModifyRegisters cur dest
+        NonDet.when (dest = cur) rescheduleRequired
+        return []
+  | .writeRegisters dest resumeTarget values _ =>
+      NonDetE.liftE <| do
+        let cur ← NonDet.gets fun s : State Z => s.curThread
+        let guest ← archGetSanitiseRegisterInfo dest
+        asUser dest <| do
+          let _ ← NonDet.zipWithM (fun r v => setRegister r (fl4SanitiseRegister guest r v))
+            (frameRegisters ++ gpRegisters) values
+          let pc ← getRestartPC
+          setNextPC pc
+        archPostModifyRegisters cur dest
+        NonDet.when resumeTarget (fl4TcbRestart dest)
+        NonDet.when (dest = cur) rescheduleRequired
+        return []
   | i => invokeTcb i
 
 /-! ## Retype -/

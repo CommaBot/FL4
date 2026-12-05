@@ -25,6 +25,7 @@ The AArch64 theories of l4v `rt` are MCS already (unlike X64): nothing here is
 taken from another architecture.
 -/
 import Fl4Spec.Monad
+import Fl4SpecA64.Ext.UserTop
 import Mathlib.Logic.Function.Basic
 
 namespace Fl4SpecA64
@@ -1457,7 +1458,7 @@ kernel window. -/
 def pptr_base : Word := pptrBase
 /-- l4v: Machine_A.AARCH64_A.user_vtop: the virtual address space available to
 users. -/
-def userVtop : Word := pptrUserTop
+def userVtop : Word := fl4UserVtop -- FL4 hook (generation 7): FL4's EL1 `USER_TOP` (2^47 - 1), not l4v's `pptrUserTop` (Ext/UserTop)
 /-- l4v: Machine_A.AARCH64_A.kdev_base: the start of the kernel device mapping
 region in the highest 1GiB. -/
 def kdev_base : Word := kdevBase
