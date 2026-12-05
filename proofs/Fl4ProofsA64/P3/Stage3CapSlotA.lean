@@ -104,13 +104,43 @@ theorem JStage3A.vsr_offCapWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     omega
   · exact vr.os b h hb
 
+/-! ## `binj` for buffers named by their spec pointers -/
+
+/-- The spec name of a tracked buffer's word. -/
+theorem bufAddr_specPtrWrapA (w k : U64) (hk : k.val < 128) : bufAddr (specPtr w) k.val = specPtr (bufW w k) := by
+  have e : (core.num.U64.wrapping_mul k 8#u64).bv = BitVec.ofNat 64 (k.val * Fl4SpecA64.wordSize) := by
+    apply BitVec.eq_of_toNat_eq
+    change (core.num.U64.wrapping_mul k 8#u64).val = _
+    rw [show Fl4SpecA64.wordSize = 8 from rfl, BitVec.toNat_ofNat]
+    simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+  unfold bufW bufAddr
+  rw [specPtr_wa, e]
+
+/-- **`EPlaced.binj` from `bfSpec`** (old × new pairs alike): both sides differ by the constant pointer shift. -/
+theorem binj_of_bfSpecA {Bf : Set (U64 × Fl4SpecA64.Word)} (h : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
+    ∀ bp ∈ Bf, ∀ bq ∈ Bf, ∀ k k' : U64, k.val < 128 → k'.val < 128 →
+      (bufW bp.1 k = bufW bq.1 k' ↔ bufAddr bp.2 k.val = bufAddr bq.2 k'.val) := by
+  intro bp hbp bq hbq k k' hk hk'
+  rw [h bp hbp, h bq hbq, bufAddr_specPtrWrapA _ _ hk, bufAddr_specPtrWrapA _ _ hk']
+  exact ⟨fun e => by rw [e], specPtr_inj⟩
+
+/-- `bfSpec` for the grown set. -/
+theorem bfSpec_insertA {Bf : Set (U64 × Fl4SpecA64.Word)} (h : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) (w : U64) :
+    ∀ bp ∈ insert (w, specPtr w) Bf, bp.2 = specPtr bp.1 := by
+  intro bp hbp
+  rcases hbp with rfl | hbp
+  · rfl
+  · exact h bp hbp
+
 /-! ## The record across slot writes -/
 
 set_option maxHeartbeats 1000000 in
-/-- **`JStage3A` across a write of slot words** (module docstring). -/
-theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+/-- **`of_slotWA` with the tracked-buffer set changing from `Bf` to `Bf'`**: the record's `Bf`-indexed facts are taken at
+`Bf'` (`ep'` … `bfSpec'` at the pre-state, `bufCover` / `bufOff` at the post-state). -/
+theorem JStage3A.of_slotWBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
+    {Bf' : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat}
+    {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
     {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
@@ -121,7 +151,10 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (sinv : SInvXA σ' m n)
     (objAlloc : ObjAllocA (st := st) { Z with G := G' } H OS s')
     (idleAnchor : IdleAnchorOffA (st := st) OS s')
-    (bufCover : BufCover st Z.T Bf s' σ')
+    (ep' : EpStateRel Z.T E Rp Bf' (L.mem s) σ) (iplaced' : IPlacedA N Z.T E Rp Bf')
+    (ipcPlace' : IpcSchedPlacementA Z.th N E Rp Bf')
+    (bufVs' : ∀ b, BufW Bf' b → ¬ VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b) (bfSpec' : ∀ bp ∈ Bf', bp.2 = specPtr bp.1)
+    (bufCover : BufCover st Z.T Bf' s' σ')
     (bufNative : BufNativeA Z.T (L.mem s'))
     (deadExt : DeadExtA st { Z with G := G' } OS Rp stack s' σ')
     (specFree : SpecFreeA st OS s' σ')
@@ -135,7 +168,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (finCov : FinCovA Z.th σ')
     (zombieNoVcpu : ZombieTcbNoVcpuA st OS s')
     (zombieTcb : ZombieTcbTA st H OS s')
-    (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
+    (bufOff : BufOffA st { Z with G := G' } OS s' Bf')
     (zombieBnd : UtZombieA st OS s')
     (devUtOff : DevUtOffA st { Z with G := G' } H OS ia ie s')
     (sidle : SIdleA σ' m n)
@@ -149,7 +182,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
-    JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m := by
+    JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf' stack κ n J5 (J7A st Rj) s' a σ' m := by
   have hk := w.1
   have hc := w.2.1
   have hH := J.sys.ent.heap
@@ -210,7 +243,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have tcbOff : ∀ b, Aligned b → W7.CapW H.tcbs {b | InOS OS b} ∅ b → ∀ t ∈ Z.T,
       t.val + 224 ≤ b.val → b.val < t.val + 4096 → False := fun b hb h t ht h1 h2 =>
     capw_tcbHiAG hH hO hb h (hT t ht) h1 h2
-  have ef : Endp.FootEq Z.T E Rp Bf (L.mem s) (L.mem s') := by
+  have ef : Endp.FootEq Z.T E Rp Bf' (L.mem s) (L.mem s') := by
     intro b hb h
     refine keep b hb (fun hp => ?_)
     rcases h with ⟨e, he, h⟩ | ⟨r, hr, h⟩ | ⟨t, ht, h⟩ | h
@@ -221,12 +254,12 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       · unfold TL at h; exact tcbOff b hb hp t ht (by omega) (by omega)
     · rcases hp with ⟨t, ht, K, hK, e⟩ | ⟨hos, -⟩
       · have ht' : t ∈ Z.T := by rw [← J.tcbs]; exact ht
-        have := J.iplaced.e.bt b h t ht'
+        have := iplaced'.e.bt b h t ht'
         have hv := wa_val_tcbAG hH (hT t ht') (K := K) (by omega)
         rw [e, hv] at this
         omega
-      · exact J.bufOff.os b h hos
-  have ep : EpStateRel Z.T E Rp Bf (L.mem s') σ' := J.ep.frame J.iplaced.e ef (Endp.SpecSlotA.kviewA HS hm)
+      · exact bufOff.os b h hos
+  have ep : EpStateRel Z.T E Rp Bf' (L.mem s') σ' := ep'.frame iplaced'.e ef (Endp.SpecSlotA.kviewA HS hm)
   have ntfn : NtfnStateRel N Z.T (L.mem s') σ' := by
     refine J.ntfn.frame J.iplaced.n (fun b hb h => keep b hb (fun hp => ?_))
       ⟨fun p x h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e), fun p x h => ?_⟩
@@ -326,8 +359,8 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       reply := reply
       bufCover := bufCover
       bufNative := bufNative
-      iplaced := J.iplaced
-      ipcPlace := J.ipcPlace
+      iplaced := iplaced'
+      ipcPlace := ipcPlace'
       idleNoFault := idleNoFault
       mcp := mcp
       yieldRel := yieldRel
@@ -373,7 +406,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       ipiZero := J.ipiKeepOf w fun o ho h => J.ipi_capwA ho h
       bufVs := by
         rw [show L.ksb s' = L.ksb s from hk, vsT.2]
-        exact J.bufVs
+        exact bufVs'
       bufAl := fun t ht y h => by
         obtain ⟨x, hx, e⟩ := bT _ y h
         have h0 : y.tcbIpcBuffer = x.tcbIpcBuffer := by
@@ -411,12 +444,66 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       vcSnap := J.vcSnap.keepA vk (fun v _ x hx => HS.back hx (fun _ _ e => by cases e) (fun _ e => by cases e))
       vcOS := J.vcOS
       userFr := userFr
-      bfSpec := J.bfSpec
+      bfSpec := bfSpec'
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_slotA HS)
       activeReplyScs := J.activeReplyScs.of_q (QKeepA.of_slotA HS)
       j5 := j5
       j7 := j7 }
+
+
+set_option maxHeartbeats 1000000 in
+/-- **`JStage3A` across a write of slot words** (module docstring). -/
+theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 : JSlotA S} {Rj : Set U64 → JSlotA S} {s s' : S}
+    {a : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
+    {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
+    (HS : SpecSlotA σ σ') (hm : σ'.machineState = σ.machineState)
+    (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
+    (sysl : SysL st H Z.Cs OS ia ie s')
+    (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
+    (sinv : SInvXA σ' m n)
+    (objAlloc : ObjAllocA (st := st) { Z with G := G' } H OS s')
+    (idleAnchor : IdleAnchorOffA (st := st) OS s')
+    (bufCover : BufCover st Z.T Bf s' σ')
+    (bufNative : BufNativeA Z.T (L.mem s'))
+    (deadExt : DeadExtA st { Z with G := G' } OS Rp stack s' σ')
+    (specFree : SpecFreeA st OS s' σ')
+    (utBlk : UtBlk39A st OS s')
+    (unmPt : UnmPtSpecA st { Z with G := G' } m OS s' σ')
+    (specZero : SpecZeroFreeA st OS s' σ')
+    (origLive : ∀ sl, σ'.isOriginalCap sl = true → AbsSlotA Z.th sl)
+    (nullOrig : ∀ sl, specCapAtA σ' sl = some .nullCap → σ'.isOriginalCap sl = false)
+    (frBase : FrBaseApartA st OS s')
+    (devFr : DevFrDisjA st H OS s' σ')
+    (finCov : FinCovA Z.th σ')
+    (zombieNoVcpu : ZombieTcbNoVcpuA st OS s')
+    (zombieTcb : ZombieTcbTA st H OS s')
+    (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
+    (zombieBnd : UtZombieA st OS s')
+    (devUtOff : DevUtOffA st { Z with G := G' } H OS ia ie s')
+    (sidle : SIdleA σ' m n)
+    (capTy : CapTyA st H OS s')
+    (vcRun : VcRunA st Z.T Z.V s')
+    (vcSym1 : VcSym1A st Z.T s') (vcSym2 : VcSym2A st Z.V s')
+    (symL : SymL st H Z.Cs s')
+    (zwf : DelInvA st Z.th s')
+    (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
+    (j5 : J5 { Z with G := G' } H OS s' σ' m)
+    (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
+    JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m :=
+  JStage3A.of_slotWBfA J (w := w) (HS := HS) (hm := hm) (hN := hN) (sysl := sysl) (jx := jx) (sinv := sinv)
+    (objAlloc := objAlloc) (idleAnchor := idleAnchor) (ep' := J.ep) (iplaced' := J.iplaced) (ipcPlace' := J.ipcPlace)
+    (bufVs' := J.bufVs) (bfSpec' := J.bfSpec) (bufCover := bufCover) (bufNative := bufNative) (deadExt := deadExt)
+    (specFree := specFree) (utBlk := utBlk) (unmPt := unmPt) (specZero := specZero) (origLive := origLive)
+    (nullOrig := nullOrig) (frBase := frBase) (devFr := devFr) (finCov := finCov) (zombieNoVcpu := zombieNoVcpu)
+    (zombieTcb := zombieTcb) (bufOff := bufOff) (zombieBnd := zombieBnd) (devUtOff := devUtOff) (sidle := sidle)
+    (capTy := capTy) (vcRun := vcRun) (vcSym1 := vcSym1) (vcSym2 := vcSym2) (symL := symL) (zwf := zwf) (fhOK := fhOK)
+    (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr) (j5 := j5) (j7 := j7)
 
 end
 

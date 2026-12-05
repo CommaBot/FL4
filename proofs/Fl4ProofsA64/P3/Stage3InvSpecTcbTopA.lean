@@ -1,16 +1,17 @@
 /-
 P3 (aarch64, A64-P3 Lift 1c, TCB assembly): **`TcbScopeA.invSpecA`**, the TCB group's `InvSpecA` over the whole of
 `TcbScopeA` (slice 1: `P3/Stage3InvSpecTcbA`; slice 2: `P3/Stage3InvSpecTcb2A`; Resume of a stopped thread, ReadFPU and Suspend reuse
-the Resume, FPU-transfer and Suspend lemmas there).
+the Resume, FPU-transfer and Suspend lemmas there; SetIPCBuffer, SetTimeoutEndpoint and SetSchedParams:
+`P3/Stage3InvSpecTcb3A`).
 
 Each arm: its decode succeeds (`TcbScopeA.soundOk`, so the invocation is done), the arm's `Out` gives the restart
 and the perform, and the arm's theorem gives the spec decode of the actual cap, label, message words and extra cap.
 Needs the front end's length (`len = msgLenA info buf`) and the IPC buffer view (SetPACKeys reads the caller's
-registers and buffer words).
+registers and buffer words), and `slot`'s spec name `sl` (the arms that name the invoked slot).
 
 Named premises: those of the arms. New module.
 -/
-import Fl4ProofsA64.P3.Stage3InvSpecTcb2A
+import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -27,7 +28,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 set_option maxHeartbeats 4000000 in
 /-- **The TCB group's `InvSpecA`** (module docstring). -/
-theorem TcbScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
       s a σ m)
     (hfm : A64FrameMasks st s)
@@ -43,7 +44,7 @@ theorem TcbScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
     (hc : CapRelA (capA st s slot) c) (hx : ExtraOKA Z.th (L.mem s) extra excaps)
     (B : ArgsLabA st s info buf mi args) (hlnI : len = msgLenA info buf)
     (hBV : BufViewA (L.mem s) σ.machineState.underlyingMemory buf buffer)
-    (hmrs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)) (cptr : CapRef) :
+    (hmrs : getMrs (Z := Unit) σ.curThread buffer mi σ = ({(args, σ)}, False)) (cptr : CapRef) (hsl : slot = cslotAddrA sl) (hab : AbsSlotA Z.th sl) :
     InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   have hdn : done = true := by
     obtain ⟨s0, a0, σ0, e0, -⟩ := TcbScopeA.soundOk hA hM hPl J hfm h
@@ -115,6 +116,26 @@ theorem TcbScopeA.invSpecA (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPl
   | suspend hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
     exact J.tcbSuspend_invSpecA hslot hcap hc hlab hlbl hsp hperf cptr
+  | setIpcBufZero hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he harg hne hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetIpcBufZero_invSpecA hslot hcap hc hx B hlnI hlab hlbl he harg hsp hperf cptr
+  | setTimeoutNull hCnt P hCl hCs h1 hslot hcov hcap hext hlbl he hnullh hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetTimeoutNull_invSpecA hslot hcap hc hx hlab hlbl he hnullh hsp hperf cptr
+  | setTimeoutNonNull hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he hnn hValid hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSetTimeoutNonNull_invSpecA hslot hcap hc hx hlab hlbl he hValid hsl hab hAκ hκ hAsrc hκsrc hsp hperf
+      cptr
+  | setSchedParamsNull hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
+      hle1 hle2 hsc hold hfh hne hAκ hκ hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSspNull_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
+      hold hfh hne hsp hperf cptr
+  | setSchedParamsEp hCnt P hCl hCs h1 hmb hmax htu hslot hcov hcap hext hSC hlbl he0 he1 he2 hmcp hprio harg hac
+      hle1 hle2 hsc hold hnn hValid hne hAκ hκ hAsrc hκsrc hdec hrr =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbSspEp_invSpecA hslot hcap hc hx B hlnI hlab hlbl hext he0 he1 he2 hmcp hprio harg hac hle1 hle2 hsc
+      hold hValid hne hsl hab hAκ hκ hAsrc hκsrc hsp hperf cptr
 end
 
 end

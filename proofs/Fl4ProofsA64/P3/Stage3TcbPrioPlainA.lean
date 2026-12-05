@@ -52,6 +52,43 @@ theorem setPriority_wordA {s : S} {t p : U64} {y : Tcb} {P : Prop}
       sched.TS_BLOCKED_ON_RECV, sched.TS_BLOCKED_ON_SEND, sched.TS_BLOCKED_ON_NTFN, ite_false, ite_true,
       hq, bind_ok, Bool.false_eq_true, cur_thread_ok, hne, hsp]
 
+/-- The spec's `set_priority` of an inactive, reply-blocked, or runnable thread that is neither queued nor current
+writes `tcbPriority` only. -/
+theorem setPriority_plainA {σ : State Unit} {t : ObjRef}
+    {x : Tcb} {P : Prop} (prio : Priority) (hk : σ.kheap t = some (.tcb x))
+    (hpl : x.tcbState = .inactive ∨ (∃ r, x.tcbState = .blockedOnReply r) ∨
+      (runnable x.tcbState = true ∧ P))
+    (hc : t ≠ σ.curThread) (hnq : ∀ d q, t ∉ σ.readyQueues d q) :
+    setPriority t prio σ = ({((), updKSc σ t (.tcb {x with tcbPriority := prio}))}, False) := by
+  have hGet := Notif.getThreadState_eq hk
+  have hSet0 : threadSetPriority (Z := Unit) t prio σ =
+      ({((), updKSc σ t (.tcb {x with tcbPriority := prio}))}, False) :=
+    threadSet_eqSc (fun y => {y with tcbPriority := prio}) hk
+  unfold setPriority
+  rw [nd_bind_oneSc hGet]
+  rcases hpl with h | ⟨r, h⟩ | ⟨h, -⟩
+  · rw [if_neg (show ¬ runnable x.tcbState = true by rw [h]; decide), nd_bind_oneSc hSet0, h]
+    change (Fl4Spec.NonDet.pure () >>= fun _ => Fl4Spec.NonDet.pure ()) _ = _
+    exact nd_bind_oneSc (m := Fl4Spec.NonDet.pure ()) (a := ()) rfl _
+  · rw [if_neg (show ¬ runnable x.tcbState = true by rw [h]; simp [runnable]), nd_bind_oneSc hSet0, h]
+    change (Fl4Spec.NonDet.pure () >>= fun _ => Fl4Spec.NonDet.pure ()) _ = _
+    exact nd_bind_oneSc (m := Fl4Spec.NonDet.pure ()) (a := ()) rfl _
+  · rw [if_pos h]
+    have hd : threadGet (Z := Unit) Tcb.tcbDomain t σ = ({(x.tcbDomain, σ)}, False) :=
+      threadGet_eqSc _ hk
+    have hp : threadGet (Z := Unit) Tcb.tcbPriority t σ = ({(x.tcbPriority, σ)}, False) :=
+      threadGet_eqSc _ hk
+    rw [nd_bind_oneSc hd, nd_bind_oneSc hp,
+      nd_bind_oneSc (show getTcbQueue (Z := Unit) x.tcbDomain x.tcbPriority σ =
+        ({(σ.readyQueues x.tcbDomain x.tcbPriority, σ)}, False) from by
+          unfold getTcbQueue
+          exact nd_bind_oneSc (m := Fl4Spec.NonDet.gets _) rfl _),
+      nd_bind_oneSc (show (Fl4Spec.NonDet.gets fun s : State Unit => s.curThread) σ =
+        ({(σ.curThread, σ)}, False) from rfl),
+      if_neg (show ¬ (t ∈ σ.readyQueues x.tcbDomain x.tcbPriority ∨ t = σ.curThread) from
+        fun h => h.elim (hnq _ _) hc)]
+    exact hSet0
+
 theorem tcbPriority_plainSpecA {σ : State Unit} {t auth : ObjRef} {slot : CslotPtr}
     {x : Tcb} {P : Prop} (prio : Priority) (hk : σ.kheap t = some (.tcb x))
     (hpl : x.tcbState = .inactive ∨ (∃ r, x.tcbState = .blockedOnReply r) ∨
@@ -59,36 +96,7 @@ theorem tcbPriority_plainSpecA {σ : State Unit} {t auth : ObjRef} {slot : Cslot
     (hc : t ≠ σ.curThread) (hnq : ∀ d q, t ∉ σ.readyQueues d q) :
     (fl4InvokeTcb (.threadControlSched t slot none none (some (prio, auth)) none)).run σ =
       ({(.ok [], updKSc σ t (.tcb {x with tcbPriority := prio}))}, False) := by
-  have hGet := Notif.getThreadState_eq hk
-  have hSet0 : threadSetPriority (Z := Unit) t prio σ =
-      ({((), updKSc σ t (.tcb {x with tcbPriority := prio}))}, False) :=
-    threadSet_eqSc (fun y => {y with tcbPriority := prio}) hk
-  have hSet : setPriority t prio σ =
-      ({((), updKSc σ t (.tcb {x with tcbPriority := prio}))}, False) := by
-    unfold setPriority
-    rw [nd_bind_oneSc hGet]
-    rcases hpl with h | ⟨r, h⟩ | ⟨h, -⟩
-    · rw [if_neg (show ¬ runnable x.tcbState = true by rw [h]; decide), nd_bind_oneSc hSet0, h]
-      change (Fl4Spec.NonDet.pure () >>= fun _ => Fl4Spec.NonDet.pure ()) _ = _
-      exact nd_bind_oneSc (m := Fl4Spec.NonDet.pure ()) (a := ()) rfl _
-    · rw [if_neg (show ¬ runnable x.tcbState = true by rw [h]; simp [runnable]), nd_bind_oneSc hSet0, h]
-      change (Fl4Spec.NonDet.pure () >>= fun _ => Fl4Spec.NonDet.pure ()) _ = _
-      exact nd_bind_oneSc (m := Fl4Spec.NonDet.pure ()) (a := ()) rfl _
-    · rw [if_pos h]
-      have hd : threadGet (Z := Unit) Tcb.tcbDomain t σ = ({(x.tcbDomain, σ)}, False) :=
-        threadGet_eqSc _ hk
-      have hp : threadGet (Z := Unit) Tcb.tcbPriority t σ = ({(x.tcbPriority, σ)}, False) :=
-        threadGet_eqSc _ hk
-      rw [nd_bind_oneSc hd, nd_bind_oneSc hp,
-        nd_bind_oneSc (show getTcbQueue (Z := Unit) x.tcbDomain x.tcbPriority σ =
-          ({(σ.readyQueues x.tcbDomain x.tcbPriority, σ)}, False) from by
-            unfold getTcbQueue
-            exact nd_bind_oneSc (m := Fl4Spec.NonDet.gets _) rfl _),
-        nd_bind_oneSc (show (Fl4Spec.NonDet.gets fun s : State Unit => s.curThread) σ =
-          ({(σ.curThread, σ)}, False) from rfl),
-        if_neg (show ¬ (t ∈ σ.readyQueues x.tcbDomain x.tcbPriority ∨ t = σ.curThread) from
-          fun h => h.elim (hnq _ _) hc)]
-      exact hSet0
+  have hSet := setPriority_plainA prio hk hpl hc hnq
   simp only [fl4InvokeTcb, fl4InstallTcbCap, Fl4Spec.NonDet.maybeM]
   rw [run_bind_okD (run_returnOkD () σ),
     run_bind_okD (run_liftE_stD (m := Fl4Spec.NonDet.pure ()) rfl),
