@@ -96,7 +96,18 @@ structure VcpuInA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (n :
   hdec : syscall.decode_invocation st ar s a label length slot (.Vcpu vc) blk call don fp buf extra =
     ok (core.result.Result.Ok (), s3, a3)
 
-/-- **The VCPU arms in scope** (module docstring). -/
+/-- **The VCPU arms in scope** (module docstring).
+
+Coverage of the VCPU surface (s4w):
+* Labels 60-69, including `ARMVCPU_Run` (69), refine at the **body / dispatch level**: the three constructors give the
+  decode's spec outcome and the body-end record (`A64RelS3`, with `BodyOKA` from the `DlA` / `DcA` / `DrA` frames).
+* `runExit` and `runVppi` (the VM-exit entries) refine **end to end**: `P3/Stage3VcpuExitWireA` wires
+  `JStage3A.vcpuRunExitA` / `vcpuRunVppiA` into `kernelEntry_recGA`.
+* The `finish` after the body carries the ratified [S4] `hNative` (`kernelEntry_recGA`'s `hNat`: after `schedule` and
+  `activate_thread` the current thread is not `runningVM`), so an `ARMVCPU_Run` whose caller stays current and resumes
+  the guest is **outside** that top (a guest-resume `finish` variant is not provided).
+* `vgic`, `vppi`, `vcpuExit` and `vcpuFault` (the other four `KGuestA` bodies) are **deferred** to the S4 guest-lifecycle
+  follow-up: no record theorem exists for them yet. -/
 inductive VcpuScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (n : Nat) (ar : machine.Arch A) (s : S)
     (a : A) (σ : Fl4SpecA64.State Unit) :
     U64 → U64 → U64 → Bool → Bool → Bool → Bool → U64 → Aeneas.Std.Array obj.Slot 3#usize →

@@ -71,7 +71,13 @@ theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arch
     (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu)
     (G.toGap Z κ) P.arK P.toUs hNat
 
-/-- **The unified kernel-entry top for entries whose body changes the ghost sets** (module docstring). -/
+/-- **The unified kernel-entry top for entries whose body changes the ghost sets** (module docstring).
+
+Coverage (s4w): the VCPU labels 60-69, including `ARMVCPU_Run`, refine at the body / dispatch level (`VcpuScopeA`);
+the VM-exit entries `runExit` and `runVppi` refine end to end (`P3/Stage3VcpuExitWireA`, which supplies `hbody`,
+`hGap` and `hNat` for them). The `finish` carries [S4] `hNat` (`hNative`), so a Run that resumes the guest (the caller
+stays current in `runningVM`) is outside this top. `vgic`, `vppi`, `vcpuExit` and `vcpuFault` are deferred to the S4
+guest-lifecycle follow-up. -/
 theorem kernelEntry_recGA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR')
     (s : S) (a : A) (σ : State Unit) (e : KEventA) (run : kRuns st s e)
