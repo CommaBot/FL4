@@ -9,6 +9,9 @@ front-end pin, the user message words, the first extra cap, FL4's decode returni
 Constructors and selectors (the label is the selector; the invocation shape follows from it):
 * `plain`: `ARMVCPUInjectIRQ` (61), `ReadReg` (62), `WriteReg` (63), `AckVPPI` (64), `ReadState` (67), `WriteState`
   (68): the label is neither `SetTCB` nor `Run`, and the perform is then a `DlA` step (`P3/Stage3VcpuKeepA`).
+* `setTcb`: `ARMVCPUSetTCB` (60), the label equal to it; its perform is a `DcA` step (`P3/Stage3VcpuRunA`).
+* `run`: `ARMVCPURun` (69), the label equal to it; the invocation's caller is the current thread, and its perform is a
+  `DrA` step (`P3/Stage3VcpuRunA`: the caller ends `Running` or `runningVM`).
 
 Named premises: [P] `VcpuPlatAgreeA`, `VcpuArchKeepsA`, `VcpuVmRootA`, `VcpuStage2RootA`; [S] `numNodes = 1`, `hCs`,
 `hCsN`, `hNoS2` (the first extra cap is no Stage-2-mapped frame), `hAgreeWS` / `hAgreeRun` (`[scope limit]`:
@@ -17,6 +20,7 @@ of a VCPU cap is `DecErrSpecPA.vcpu`'s, not this group's). No new premise kind. 
 -/
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.Stage3VcpuKeepA
+import Fl4ProofsA64.P3.Stage3VcpuRunA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -31,14 +35,14 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
 /-- **The spec outcome of a VCPU invocation** (module docstring). -/
 def VcpuOutA (Z : XSetsA) (σ : Fl4SpecA64.State Unit) (call : Bool) (slot : U64)
-    (P : Fl4VcpuInvocation → Prop) (σ3 : Fl4SpecA64.State Unit) : Prop :=
+    (P : Fl4VcpuInvocation → Prop) (rep : Prop) (σ3 : Fl4SpecA64.State Unit) : Prop :=
   ∃ (x : Fl4SpecA64.Tcb) (inv : Fl4VcpuInvocation),
     P inv ∧ σ.kheap σ.curThread = some (.tcb x) ∧
     VcpuDecPinA call Z.th σ slot (.invokeArchObject (.vcpu inv)) ∧
     Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
     (((.ok [], σ3) ∈ ((fl4ArchPerformInvocation (Z := Unit) (.vcpu inv)).run
         (stUpdA σ σ.curThread x .restart)).1) ∨
-     (∃ σ2 ws,
+     (rep ∧ ∃ σ2 ws,
         (.ok ws, σ2) ∈ ((fl4ArchPerformInvocation (Z := Unit) (.vcpu inv)).run
           (stUpdA σ σ.curThread x .restart)).1 ∧
         ((), σ3) ∈ ((do
@@ -100,7 +104,17 @@ inductive VcpuScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (
   | plain (label length slot : U64) (blk call don fp : Bool) (buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize)
       (I : VcpuInA st AR Z OS n ar s a σ label length slot blk call don fp buf extra)
       (h60 : label ≠ fl4_abi.label.ARMVCPUSetTCB) (h69 : label ≠ fl4_abi.label.ARMVCPURun) :
-      VcpuScopeA AR Z OS n ar s a σ label length slot blk call don fp buf extra (VcpuOutA Z σ call slot VcpuPlainA)
+      VcpuScopeA AR Z OS n ar s a σ label length slot blk call don fp buf extra (VcpuOutA Z σ call slot VcpuPlainA True)
+  | setTcb (label length slot : U64) (blk call don fp : Bool) (buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+      (I : VcpuInA st AR Z OS n ar s a σ label length slot blk call don fp buf extra)
+      (hl : label = fl4_abi.label.ARMVCPUSetTCB) :
+      VcpuScopeA AR Z OS n ar s a σ label length slot blk call don fp buf extra
+        (VcpuOutA Z σ call slot (fun inv => ∃ v t, inv = .setTcb v t) False)
+  | run (label length slot : U64) (blk call don fp : Bool) (buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+      (I : VcpuInA st AR Z OS n ar s a σ label length slot blk call don fp buf extra)
+      (hl : label = fl4_abi.label.ARMVCPURun) :
+      VcpuScopeA AR Z OS n ar s a σ label length slot blk call don fp buf extra
+        (VcpuOutA Z σ call slot (fun inv => ∃ v fr o i p g, inv = .run v σ.curThread fr o i p g) False)
 
 variable {st}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -118,13 +132,38 @@ theorem VcpuScopeA.sound (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat
     DispPostA st AR ar hPl.ipa n Z.Cs s a m lbl len slot blk call don fp buf extra Out := by
   cases h with
   | plain I h60 h69 =>
-    obtain ⟨x, inv, hw', Ac', σ3, hx, hpin, hst, hperf, J3, hshape⟩ :=
+    obtain ⟨x, inv, hw', Ac', σ3, hx, hpin, hst, hperf, J3, hshape, -, -⟩ :=
       J.vcpuDecodeA hA hM hPl hfm I.hP I.hAK I.hVR I.hS2R I.hCs I.hCsN I.h1
         J.toJStage3EntryA.curNotVmA I.hslot I.hcov I.hcap I.hvc I.hext I.hSC I.hfp I.hlbl I.hlen I.hargs I.hex0
         I.hNoZomb I.hNoS2 I.hAgreeWS I.hAgreeRun I.hdec
     have hpl := hshape h60 h69
     obtain ⟨hB, hcur⟩ := Sched.BodyOKA.ofVcpuPlain J hx hpl hperf
-    refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec, ⟨x, inv, hpl, hx, hpin, hst, hperf⟩,
+    refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec,
+      ⟨x, inv, hpl, hx, hpin, hst, hperf.imp_right fun h => ⟨trivial, h⟩⟩,
+      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB⟩
+  | setTcb I hl =>
+    obtain ⟨x, inv, hw', Ac', σ3, hx, hpin, hst, -, J3, -, hsh, -⟩ :=
+      J.vcpuDecodeA hA hM hPl hfm I.hP I.hAK I.hVR I.hS2R I.hCs I.hCsN I.h1
+        J.toJStage3EntryA.curNotVmA I.hslot I.hcov I.hcap I.hvc I.hext I.hSC I.hfp I.hlbl I.hlen I.hargs I.hex0
+        I.hNoZomb I.hNoS2 I.hAgreeWS I.hAgreeRun I.hdec
+    obtain ⟨⟨v, t, hinv⟩, hp⟩ := hsh hl
+    subst hinv
+    obtain ⟨hB, hcur⟩ := Sched.BodyOKA.ofVcpuSetTcb J hx hp
+    refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec,
+      ⟨x, _, ⟨v, t, rfl⟩, hx, hpin, hst, Or.inl hp⟩,
+      Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB⟩
+  | run I hl =>
+    obtain ⟨x, inv, hw', Ac', σ3, hx, hpin, hst, -, J3, -, -, hrn⟩ :=
+      J.vcpuDecodeA hA hM hPl hfm I.hP I.hAK I.hVR I.hS2R I.hCs I.hCsN I.h1
+        J.toJStage3EntryA.curNotVmA I.hslot I.hcov I.hcap I.hvc I.hext I.hSC I.hfp I.hlbl I.hlen I.hargs I.hex0
+        I.hNoZomb I.hNoS2 I.hAgreeWS I.hAgreeRun I.hdec
+    obtain ⟨⟨v, fr, o, i, p, g, hinv⟩, hp⟩ := hrn hl
+    subst hinv
+    have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+    rw [← ct] at hp hpin
+    obtain ⟨hB, hcur⟩ := Sched.BodyOKA.ofVcpuRun J hx hp
+    refine ⟨core.result.Result.Ok (), I.s3, I.a3, σ3, by rw [I.hcap]; exact I.hdec,
+      ⟨x, _, ⟨v, fr, o, i, p, g, rfl⟩, hx, hpin, hst, Or.inl hp⟩,
       Sched.curW_keptA J.toJStage3A J3 hcur, A64RelS3.ofJ J3 hB⟩
 
 open Fl4Spec Fl4SpecA64 Classical in
@@ -155,6 +194,40 @@ theorem VcpuDecPinA.toDecPinA {call : Bool} {th : TypedHeapA} {σ : State Unit} 
   obtain ⟨mi, sl, c, ex, b, a, F, hd⟩ := h
   exact ⟨mi, sl, c, ex, b, a, ⟨F.hmi, F.hslot, F.habs, F.hcap, F.hbuf, F.hex, F.hargs⟩, hd⟩
 
+theorem VcpuInA.done_true {ar : machine.Arch A} {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {n : Nat}
+    {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {label length slot : U64} {blk call don fp : Bool} {buf : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (I : VcpuInA st AR Z OS n ar s a σ label length slot blk call don fp buf extra)
+    {r : core.result.Result Unit error.Exc} {s' : S} {a' : A}
+    (hd : syscall.decode_invocation st ar s a label length slot (capA st s slot) blk call don fp buf extra =
+      ok (r, s', a'))
+    {done : Bool} (hdone : (done = true ∧ r = .Ok ()) ∨ (done = false ∧ r = .Err error.Exc.Preempted)) :
+    done = true := by
+  rw [I.hcap] at hd
+  have hr : r = core.result.Result.Ok () := (Prod.mk.inj (okinj (hd.symm.trans I.hdec))).1
+  rcases hdone with ⟨h2, -⟩ | ⟨-, h2⟩
+  · exact h2
+  · rw [hr] at h2; cases h2
+
+open Fl4Spec Fl4SpecA64 Classical in
+/-- **A VCPU invocation whose perform returns `[]`** (`InvSpecA`, the first `PerfSpecA` disjunct). -/
+theorem VcpuInv.invSpec0 (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    {call blk don : Bool} {slot : U64} {σ1 σ' : State Unit} {inv : Fl4VcpuInvocation}
+    (hpin : VcpuDecPinA call Z.th σ slot (.invokeArchObject (.vcpu inv)))
+    (hst : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
+    (hp : (.ok [], σ') ∈ ((fl4ArchPerformInvocation (Z := Unit) (.vcpu inv)).run σ1).1)
+    {mi : MessageInfo} {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {args : List Data} (F : FrontPinA Z.th σ slot mi sl c excaps buffer args) (cptr : CapRef) :
+    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+  have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeArchObject (.vcpu inv)) =
+      fl4ArchPerformInvocation (.vcpu inv) := by
+    cases blk <;> cases call <;> cases don <;> rfl
+  refine InvSpecA.ofPinPerfA J.j.1.place hpin.toDecPinA F cptr hst ?_
+  unfold PerfSpecA
+  rw [if_pos rfl, run]
+  exact ⟨[], Or.inl ⟨hp, fun _ _ _ => rfl⟩⟩
+
 /-- **The VCPU group's `InvSpecA`** (the shape of `JSyscallA.invocationA`'s `hScope`). -/
 theorem VcpuScopeA.invSpecA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
@@ -170,31 +243,39 @@ theorem VcpuScopeA.invSpecA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E 
     InvSpecA call blk don done mi.miLabel args cptr sl c excaps buffer σ σ' := by
   cases h with
   | plain I h60 h69 =>
-    rw [I.hcap] at hd
-    have hr : r = core.result.Result.Ok () := (Prod.mk.inj (okinj (hd.symm.trans I.hdec))).1
-    have hdn : done = true := by
-      rcases hdone with ⟨h2, -⟩ | ⟨-, h2⟩
-      · exact h2
-      · rw [hr] at h2; cases h2
+    have hdn := I.done_true hd hdone
     subst hdn
     obtain ⟨x, inv, hpl, hx, hpin, hst, hperf⟩ := hOut
-    have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeArchObject (.vcpu inv)) =
-        fl4ArchPerformInvocation (.vcpu inv) := by
-      cases blk <;> cases call <;> cases don <;> rfl
-    have pin := hpin.toDecPinA
-    refine InvSpecA.ofPinPerfA J.j.1.place pin F cptr hst ?_
-    unfold PerfSpecA
-    rw [if_pos rfl, run]
-    rcases hperf with hp | ⟨σ2, ws, hp, hrep⟩
-    · exact ⟨[], Or.inl ⟨hp, fun _ _ _ => rfl⟩⟩
-    · obtain ⟨x2, hx2, hs2⟩ := vcpuPlain_restartAt hx hpl hp hrep
+    rcases hperf with hp | ⟨-, σ2, ws, hp, hrep⟩
+    · exact VcpuInv.invSpec0 J hpin hst hp F cptr
+    · have run : fl4PerformInvocation (Z := Unit) blk call don (.invokeArchObject (.vcpu inv)) =
+          fl4ArchPerformInvocation (.vcpu inv) := by
+        cases blk <;> cases call <;> cases don <;> rfl
+      obtain ⟨x2, hx2, hs2⟩ := vcpuPlain_restartAt hx hpl hp hrep
       have getSt : getThreadState (Z := Unit) σ.curThread σ2 = ({(.restart, σ2)}, False) := by
         show threadGet (Z := Unit) Tcb.tcbState σ.curThread σ2 = _
         rw [threadGet_eqA Tcb.tcbState hx2, hs2]
+      refine InvSpecA.ofPinPerfA J.j.1.place hpin.toDecPinA F cptr hst ?_
+      unfold PerfSpecA
+      rw [if_pos rfl, run]
       refine ⟨ws, Or.inr ⟨σ2, hp, ?_⟩⟩
       unfold epiSpecA
       rw [nd_bind_oneA getSt]
       exact hrep
+  | setTcb I hl =>
+    have hdn := I.done_true hd hdone
+    subst hdn
+    obtain ⟨x, inv, -, hx, hpin, hst, hperf⟩ := hOut
+    rcases hperf with hp | ⟨h, -⟩
+    · exact VcpuInv.invSpec0 J hpin hst hp F cptr
+    · exact h.elim
+  | run I hl =>
+    have hdn := I.done_true hd hdone
+    subst hdn
+    obtain ⟨x, inv, -, hx, hpin, hst, hperf⟩ := hOut
+    rcases hperf with hp | ⟨h, -⟩
+    · exact VcpuInv.invSpec0 J hpin hst hp F cptr
+    · exact h.elim
 
 end
 
