@@ -1,0 +1,212 @@
+/-
+P3 (aarch64, A64-P3 Stage 3, line e2): **the reply-push arms after `maybe_return_sc`** (E2 items 2 and 3).
+
+A blocking receive whose bound notification holds the receiver's SC (`BndUnbA`) against a waiting call / faulted sender with a
+reply object: `maybe_return_sched_context` runs first (`RecvPreA.maybeReturnScA`), the receiver is then passive, and
+`receive_from_sender` runs on the post-state. This module reuses the existing `_core` arms at the post-state:
+
+* `maybeReturn_noopA`: `maybe_return_sched_context` is the identity when the notification's SC word is null or not the TCB's.
+* `receive_ipc_unbA`: `receive_ipc` at the entry state equals `receive_ipc` at the post-state `s1` (the same trick as e5's
+  cancel: the second `take_reply` is plain, the second `maybe_return_sched_context` a no-op).
+* **`RecvPreA.unbCoreA`** (arm-agnostic): given an arm's core at `(s1, UW)`, the core at `(s, σ)`; the arm receives the
+  post-state record, `BndOKA .. true` at `s1`, the passive receiver, the unchanged heap and the written words.
+* **`RecvPreA.recvPushUnbA_core`**: the donating push (`recvPushDonA_core`, sender with an SC and no timeout fault, [S] `hV`)
+  or the timeout push (`recvPushA_core`, the receiver is passive; nothing is donated) after the SC return.
+
+[S] `BndUnbA`; the sender selectors of `push`; `hV` for a non-timeout sender (the E4 selector, an existing kind).
+[P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. No new named premise. New module.
+-/
+import Fl4ProofsA64.P3.Stage3RecvUnbRecA
+import Fl4ProofsA64.P3.Stage3RecvCancelA
+import Fl4ProofsA64.P3.Stage3RecvPushDonA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.OuterEntry Fl4Spec Fl4SpecA64
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+  {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-- **`maybe_return_sched_context` is the identity** when the notification's SC word is null or not the TCB's. -/
+theorem maybeReturn_noopA {s : S} {nn t : U64}
+    (h : L.mem s (nScA nn) = 0#u64 ∨ L.mem s (nScA nn) ≠ L.mem s (scA t)) :
+    notification.maybe_return_sched_context st s nn t = ok s := by
+  have hn : obj.Ntfn.sc st nn s = ok (L.mem s (nScA nn)) := eq_of_spec_fd (Notif.obj.Ntfn.sc.spec s nn)
+  have ht : obj.Tcb.sc st t s = ok (L.mem s (scA t)) := eq_of_spec_fd (obj.Tcb.sc.spec s t)
+  unfold notification.maybe_return_sched_context
+  rw [hn, bind_ok]
+  rcases h with h0 | hne
+  · have hb : obj.Sc.is_null (L.mem s (nScA nn)) = ok true := by
+      have := eq_of_spec_fd (obj.Sc.is_null.spec (L.mem s (nScA nn)))
+      simpa [h0] using this
+    rw [hb, bind_ok]
+    rfl
+  · by_cases h0 : L.mem s (nScA nn) = 0#u64
+    · have hb : obj.Sc.is_null (L.mem s (nScA nn)) = ok true := by
+        have := eq_of_spec_fd (obj.Sc.is_null.spec (L.mem s (nScA nn)))
+        simpa [h0] using this
+      rw [hb, bind_ok]
+      rfl
+    · have hb : obj.Sc.is_null (L.mem s (nScA nn)) = ok false := by
+        have := eq_of_spec_fd (obj.Sc.is_null.spec (L.mem s (nScA nn)))
+        simpa [h0] using this
+      rw [hb, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [ht, bind_ok, if_neg hne]
+
+/-- **`receive_ipc` at the entry state is `receive_ipc` at the state after the SC return** (module docstring). -/
+theorem receive_ipc_unbA {s s1 : S} (a : A) {t e cb nn rr : U64} {c1 c2 c3 c4 rg : Bool}
+    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64) (hunl1 : L.mem s1 (Endp.rTcbA rr) = 0#u64) (hnz : nn ≠ 0#u64)
+    (hb : L.mem s (tBoundA t) = nn) (hb1 : L.mem s1 (tBoundA t) = nn)
+    (hs : stOf (L.mem s) nn ≠ obj.NTFN_ACTIVE) (hs1 : stOf (L.mem s1) nn ≠ obj.NTFN_ACTIVE)
+    (ew : notification.maybe_return_sched_context st s nn t = ok s1)
+    (hno : notification.maybe_return_sched_context st s1 nn t = ok s1) (hrr : rr ∈ Rp) :
+    endpoint.receive_ipc st ar s a t (.Endpoint e cb c1 c2 c3 c4) true (.Reply rr rg) =
+      endpoint.receive_ipc st ar s1 a t (.Endpoint e cb c1 c2 c3 c4) true (.Reply rr rg) := by
+  obtain ⟨q0, ht0, e0⟩ := spec_existsA (take_reply_plainA (st := st) (ar := ar) (s := s) (a := a) (t := t) (R := Rp)
+    (rc' := .replyCap (specPtr rr) (replyRightsA rg))
+    (Or.inr ⟨rg, _, rfl, rfl, hrr⟩ : ReplyCapA Rp (.Reply rr rg) (.replyCap (specPtr rr) (replyRightsA rg)) rr)
+    (fun _ _ => Or.inl hunl))
+  obtain ⟨q1, ht1, e1⟩ := spec_existsA (take_reply_plainA (st := st) (ar := ar) (s := s1) (a := a) (t := t) (R := Rp)
+    (rc' := .replyCap (specPtr rr) (replyRightsA rg))
+    (Or.inr ⟨rg, _, rfl, rfl, hrr⟩ : ReplyCapA Rp (.Reply rr rg) (.replyCap (specPtr rr) (replyRightsA rg)) rr)
+    (fun _ _ => Or.inl hunl1))
+  subst e0
+  subst e1
+  rw [receive_ipc_eqA, receive_ipc_eqA, ht0, ht1, bind_ok, bind_ok]
+  dsimp only
+  rw [rcvReturningA s a t e nn rr hnz hb hs, rcvReturningA s1 a t e nn rr hnz hb1 hs1, ew, hno, bind_ok, bind_ok]
+
+set_option maxHeartbeats 8000000 in
+/-- **The receive core across `maybe_return_sc`** (arm-agnostic, module docstring): given the arm's core at the state after
+the SC return, the core at the entry state. -/
+theorem RecvPreA.unbCoreA
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {slot : U64} (hslot : slot ∈ OS)
+    {rr p badge : U64} {rg send grant grantReply : Bool} (hrr : rr ∈ Rp)
+    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
+    {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x))
+    {Out1 : State Unit → State Unit → Prop}
+    (arm : ∀ (s1 : S) (UW : State Unit) (Q : U64 → U64 → List U64)
+      (J1 : RecvPreA st AR { Z with Q := Q } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar hPl.ipa)) s1 a UW m),
+      L.curW s1 = L.curW s → OSKeep st OS s s1 → L.mem s1 (Endp.rTcbA rr) = 0#u64 →
+      WritesIn st s s1 (IpcFpA st Z E Rp Bf m σ s) →
+      (∀ q ob, σ.kheap q = some ob → q ≠ specPtr (L.curW s) → (∀ xs ns, ob ≠ .schedContext xs ns) →
+        UW.kheap q = some ob) →
+      (∀ y, UW.kheap UW.curThread = some (.tcb y) → BndOKA N (L.mem s1) UW (L.curW s1) y true) →
+      (∀ y, UW.kheap UW.curThread = some (.tcb y) → y.tcbSchedContext = none) →
+      RecvCoreA st AR ar hPl.ipa n Z.Cs s1 a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
+        (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) UW
+        (Out1 UW)) :
+    RecvCoreA st AR ar hPl.ipa n Z.Cs s a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
+      (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) σ
+      (fun σ' => ∃ UW, (∃ nn, maybeReturnSc (Z := Unit) (specPtr nn) (specPtr (L.curW s)) σ =
+        ({((), UW)}, False)) ∧ Out1 UW σ') := by
+  obtain ⟨nn, xt, sc, xs, ns, s1, Q, hnn, hnw, hkc, hst0, hks0, hbd, ⟨xn, hkn, hna⟩, ew, eU, F, wI, hcw, J1⟩ :=
+    J.maybeReturnScA hA hPl hCs hmb hmax htu hslot hbn
+  have htZ : L.curW s ∈ Z.T := J.sr.curT
+  set t := L.curW s with ht_def
+  have ct : σ.curThread = specPtr t := J.j.1.sch.curThread
+  have hkt : σ.kheap (specPtr t) = some (.tcb xt) := by rw [← ct]; exact hkc
+  have hNT : sc ≠ specPtr t := fun e => by rw [e, hkt] at hks0; cases hks0
+  have P := preschedA_keepA σ
+  set UW : State Unit := unbWaitA (preschedA σ) (specPtr t) sc xs ns { xt with tcbSchedContext := none } with hUW
+  have hkt1 : UW.kheap (specPtr t) = some (.tcb { xt with tcbSchedContext := none }) := unbWait_atTA hNT
+  have hkeep : ∀ q ob, σ.kheap q = some ob → q ≠ specPtr t → (∀ xs' ns', ob ≠ .schedContext xs' ns') →
+      UW.kheap q = some ob := fun q ob h hq hne => by
+    have h2 : q ≠ sc := fun e => by
+      rw [e, hks0] at h
+      exact hne xs ns (Option.some.inj h)
+    rw [unbWait_keepA hNT hq h2, congrFun P.kh q]; exact h
+  have hkn1 : UW.kheap (specPtr nn) = some (.notification xn) :=
+    hkeep _ _ hkn (fun e => by rw [e, hkt] at hkn; cases hkn) (fun _ _ e => by cases e)
+  have hcm1 : m.curCore < fl4A64Platform.numNodes := by rw [J1.j.1.sch.core]; exact hCs _ J1.j.1.sch.cpuCs
+  have hbf : BndOKA N (L.mem s1) UW t { xt with tcbSchedContext := none } false :=
+    Or.inr ⟨nn, hnn, hbd, fun xn' hk' => by
+      rw [hkn1] at hk'
+      obtain rfl : xn' = xn := (KernelObject.notification.inj (Option.some.inj hk')).symm
+      exact ⟨hna, fun h => by cases h⟩⟩
+  have hb1 : BndOKA N (L.mem s1) UW t { xt with tcbSchedContext := none } true := by
+    rcases J1.toJStage3A.bndOK_blockA hcm1 htZ hkt1 hbf with h | ⟨n3, hn3, xn3, sc3, hb3, hk3, ha3, hs3, hst3⟩
+    · exact h
+    · exact absurd hst3 (by simp)
+  have hword : L.mem s1 (nScA nn) = 0#u64 ∨ L.mem s1 (nScA nn) ≠ L.mem s1 (scA t) := by
+    rcases hb1 with h | ⟨n3, hn3, hb3, hx3⟩
+    · exact absurd (hbd.symm.trans h) (by simp)
+    · obtain rfl : n3 = nn := specPtr_inj (Option.some.inj (hb3.symm.trans hbd))
+      exact ((hx3 xn hkn1).2 rfl).2
+  have hno := maybeReturn_noopA (st := st) (s := s1) (nn := nn) (t := t) hword
+  have bw0 := bound_wordA (J.ep.at_tcb htZ hkt) hbd
+  have bw1 := bound_wordA (J1.ep.at_tcb htZ hkt1) hbd
+  have hs0 : stOf (L.mem s) nn ≠ obj.NTFN_ACTIVE :=
+    stOf_not_activeA (J.ntfn.at_ntfn hnn hkn).obj (fun b e => by simp [isActive, e] at hna)
+  have hs1 : stOf (L.mem s1) nn ≠ obj.NTFN_ACTIVE :=
+    stOf_not_activeA (J1.ntfn.at_ntfn hnn hkn1).obj (fun b e => by simp [isActive, e] at hna)
+  -- the reply object stays unlinked
+  obtain ⟨xr0, hkr0, hxr0⟩ := J.ep.reply rr hrr
+  have hnone : xr0.replyTcb = none := by rw [hxr0, hunl]; exact optRef_zero
+  have hkr1 : UW.kheap (specPtr rr) = some (.reply xr0) := hkeep _ _ hkr0
+    (fun e => by rw [e, hkt] at hkr0; cases hkr0) (fun _ _ e => by cases e)
+  have hunl1 : L.mem s1 (Endp.rTcbA rr) = 0#u64 := by
+    obtain ⟨xr1, hkr1', hxr1⟩ := J1.ep.reply rr hrr
+    rw [hkr1] at hkr1'
+    obtain rfl := KernelObject.reply.inj (Option.some.inj hkr1')
+    by_contra hne
+    rw [optRef_ne hne] at hxr1
+    rw [hnone] at hxr1
+    cases hxr1
+  have hcur1 : UW.curThread = specPtr t := P.cur.trans ct
+  have osk : OSKeep st OS s s1 := J.toJStage3A.osKeep_stepNA (F.wr.mono fun _ h => Or.inl (Or.inl h))
+  have hpas1 : ∀ y, UW.kheap UW.curThread = some (.tcb y) → y.tcbSchedContext = none := by
+    intro y hy
+    rw [hcur1, hkt1] at hy
+    obtain rfl := KernelObject.tcb.inj (Option.some.inj hy)
+    rfl
+  have hb1' : ∀ y, UW.kheap UW.curThread = some (.tcb y) → BndOKA N (L.mem s1) UW (L.curW s1) y true := by
+    intro y hy
+    rw [hcur1, hkt1] at hy
+    obtain rfl := KernelObject.tcb.inj (Option.some.inj hy)
+    rw [hcw]; exact hb1
+  obtain ⟨s2, σ', hipc, hrecv, hout, hrel, hcur, hbody⟩ :=
+    arm s1 UW Q J1 hcw osk hunl1 wI hkeep hb1' hpas1
+  have hFL : endpoint.receive_ipc st ar s a t (.Endpoint p badge send true grant grantReply) true (.Reply rr rg) =
+      endpoint.receive_ipc st ar s1 a t (.Endpoint p badge send true grant grantReply) true (.Reply rr rg) :=
+    receive_ipc_unbA a hunl hunl1 bw0.1 bw0.2 bw1.2 hs0 hs1 ew hno hrr
+  rw [hcw] at hipc
+  have hk1 : UW.kheap (specPtr p) = some (.endpoint x) := hkeep _ _ hk
+    (fun e => by rw [e, hkt] at hk; cases hk) (fun _ _ e => by cases e)
+  have hs1' : receiveIpc (Z := Unit) (specPtr t) (absCapA (.Endpoint p badge send true grant grantReply)) true
+      (.replyCap (specPtr rr) (replyRightsA rg)) σ =
+      receiveIpc (Z := Unit) (specPtr t) (absCapA (.Endpoint p badge send true grant grantReply)) true
+      (.replyCap (specPtr rr) (replyRightsA rg)) UW := by
+    rw [show absCapA (.Endpoint p badge send true grant grantReply) =
+      .endpointCap (specPtr p) badge.bv (rightsOfA send true grant grantReply) from rfl,
+      receiveIpc_bodyA _ _ true (Or.inr ⟨specPtr rr, _, xr0, rfl, rfl, hkr0, Or.inl hnone⟩ :
+        SpecReplyPlainA σ (specPtr t) (.replyCap (specPtr rr) (replyRightsA rg)) (some (specPtr rr))),
+      receiveIpc_bodyA _ _ true (Or.inr ⟨specPtr rr, _, xr0, rfl, rfl, hkr1, Or.inl hnone⟩ :
+        SpecReplyPlainA UW (specPtr t) (.replyCap (specPtr rr) (replyRightsA rg)) (some (specPtr rr))),
+      specBodyReturningA' hkt hk hkn hbd hna eU, bndOK_specA hkt1 hk1 J1.ntfn hb1 (some (specPtr rr))]
+  refine ⟨s2, σ', ?_, ?_, ⟨UW, ⟨nn, eU⟩, hout⟩, hrel, hcur.trans hcw, hbody⟩
+  · rw [hFL]; exact hipc
+  · rw [hs1']; rw [hcw] at hrecv; exact hrecv
+
+end
+
+end
+
+end Fl4ProofsA64.P3

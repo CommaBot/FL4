@@ -50,6 +50,8 @@ theorem RecvPreA.maybeReturnScA
     ∃ (nn : U64) (xt : Tcb) (sc : ObjRef) (xs : SchedContext) (ns : Nat) (s1 : S) (Q : U64 → U64 → List U64),
       nn ∈ N ∧ L.mem s (tBoundA (L.curW s)) = nn ∧ σ.kheap σ.curThread = some (.tcb xt) ∧
       xt.tcbSchedContext = some sc ∧ σ.kheap sc = some (.schedContext xs ns) ∧
+      xt.tcbBoundNotification = some (specPtr nn) ∧
+      (∃ xn, σ.kheap (specPtr nn) = some (.notification xn) ∧ isActive xn = false) ∧
       notification.maybe_return_sched_context st s nn (L.curW s) = ok s1 ∧
       maybeReturnSc (Z := Unit) (specPtr nn) (specPtr (L.curW s)) σ =
         ({((), unbWaitA (preschedA σ) (specPtr (L.curW s)) sc xs ns { xt with tcbSchedContext := none })}, False) ∧
@@ -210,7 +212,7 @@ theorem RecvPreA.maybeReturnScA
       exact ⟨xs0, by rw [e]; exact hks0, rfl, rfl, Or.inr rfl⟩
     · exact ⟨y', by rw [P.kh] at h00; exact h00, rfl, rfl, Or.inl rfl⟩
   have hst1 := (HE1.at_tcb htZ hkt1).st
-  refine ⟨nn, xt, sc, xs0, ns0, s1, Q, hnn, hz.2, hkc, hst0, hks0, ew, eU, F, wI, hcw, ?_⟩
+  refine ⟨nn, xt, sc, xs0, ns0, s1, Q, hnn, hz.2, hkc, hst0, hks0, hbd, ⟨xn, hkn, hna⟩, ew, eU, F, wI, hcw, ?_⟩
   refine ⟨J2, hbody, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hcw]
     rcases hrunS with e | e
