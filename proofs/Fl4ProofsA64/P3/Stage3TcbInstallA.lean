@@ -7,7 +7,7 @@ The deletion of the slot is the caller's (`restartDelA`, or `delChainA` mid-chai
 * **`TcbInsKA`**: what a non-null `nc` owes against `c0`, the cap its source slot held before the deletion: P1's object
   check, the derivation facts `cap_insert` needs and the spec cap `anc`.
 * **`TcbInsP1A`**: the P1 facts at the state the insert reaches (`SymL`, `SysL`, `J7A`): from `decodeFinA` for a last
-  install, from `insertP1A` for an intermediate one.
+  install, from `JStage3A.tcbInsP1A` (`insertP1A` / `insertP1CnodeA`) for an intermediate one.
 * **`tcbInstallCap_preemptedA`**: a preempted deletion is a preempted install, on both sides.
 * **`JStage3A.installTcbCapA`**: the `Ok` deletion: the install skips (`nc` null, or `still_valid` false) or inserts
   (`capInsertTcbSlotGA`).
@@ -153,6 +153,72 @@ theorem tcbInstallCap_preemptedA {s sd : S} {a ad : A} {σ σd : State Unit} {ta
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ipa : U64} {m : McState} {Clock : A → MachineState → Prop} {Ag : Set U64}
+
+set_option maxHeartbeats 4000000 in
+/-- **`TcbInsP1A` from the record, for an intermediate install**: the P1 facts of the insert into TCB slot `i ∉ {2, 5}`,
+of the source's derived cap (`insertP1A`) or of a CNode cap with a new guard (`insertP1CnodeA`). The invoked slot still
+holds the thread's cap and the source slot `c0` (`still_valid`). -/
+theorem JStage3A.tcbInsP1A {s : S} {a : A} {σ : State Unit} {m : McState} {ar : machine.Arch A}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    {t idx slot src : U64} {i : Nat} (ht : Z.th t = some .tcb) (hidx : idx.val = i) (hi : i < 7) (hi2 : i ≠ 2)
+    (hi5 : i ≠ 5) (hroot : obj.Tcb.slot t idx = ok (cslotAddrA (specPtr t, tcbCnodeIndex i)))
+    (hslot : slot ∈ OS) (hI : capA st s slot = .Thread t) {κsrc : CslotPtr} (hAs : AbsSlotA Z.th κsrc)
+    (hκsrc : cslotAddrA κsrc = src) (hsrc : src ∈ OS) (hne : src ≠ cslotAddrA (specPtr t, tcbCnodeIndex i))
+    (hnull : capA st s (cslotAddrA (specPtr t, tcbCnodeIndex i)) = .Null)
+    (hcan : obj.sext48 (cslotAddrA (specPtr t, tcbCnodeIndex i)) =
+      ok (cslotAddrA (specPtr t, tcbCnodeIndex i)))
+    {nc c0 : capability.Cap} {anc : Fl4SpecA64.Cap} (K : TcbInsKA H Z.th m n i nc c0 anc)
+    (hS : capA st s src = c0)
+    (hder : objects.derive_cap st s src c0 = ok (.Ok nc) ∨
+      ∃ p r gs g gs' g', c0 = .CNode p r gs g ∧ nc = .CNode p r gs' g') :
+    TcbInsP1A st ar hPl.ipa Z H OS ia ie m s σ nc anc κsrc (specPtr t, tcbCnodeIndex i) := by
+  have hAd : AbsSlotA Z.th (specPtr t, tcbCnodeIndex i) :=
+    ⟨t, rfl, Or.inr ⟨ht, i, by unfold tcbSlotsA; omega, rfl⟩⟩
+  have htT : t ∈ H.tcbs := by rw [J.tcbs]; exact (J.j.1.thT t).1 ht
+  have hslotIdx : slotIdx t idx = cslotAddrA (specPtr t, tcbCnodeIndex i) :=
+    okinj ((tcb_slot_val _ _).symm.trans hroot)
+  have hhp := J.sys.ent.heap
+  have hi3 : idx.val < 7 := by rw [hidx]; exact hi
+  have hyB : cslotAddrA (specPtr t, tcbCnodeIndex i) ∉ BufS H.tcbs := by
+    rw [← hslotIdx]; exact tcb_slot_notBufS hhp htT hi3 (by rw [hidx]; exact hi2)
+  have hyE : cslotAddrA (specPtr t, tcbCnodeIndex i) ∉ EptS H.tcbs := by
+    rw [← hslotIdx]; exact tcb_slot_notEptS hhp htT hi3 (by rw [hidx]; exact hi5)
+  have hcd : ∃ z ∈ OS, CovZ (capA st s z) (cslotAddrA (specPtr t, tcbCnodeIndex i)) :=
+    ⟨slot, hslot, by rw [hI, ← hslotIdx]; exact CovZ.tcbSlot hhp htT hi3⟩
+  have hdOS : cslotAddrA (specPtr t, tcbCnodeIndex i) ∈ OS := J.j5.2.1 _ (hAd.isSlot J.j.1.place)
+  have hxOS : cslotAddrA κsrc ∈ OS := by rw [hκsrc]; exact hsrc
+  have hxy : cslotAddrA κsrc ≠ cslotAddrA (specPtr t, tcbCnodeIndex i) := by rw [hκsrc]; exact hne
+  have hS' : capA st s (cslotAddrA κsrc) = c0 := by rw [hκsrc]; exact hS
+  have henc : CapRt.EncWf nc := by
+    refine K.enc ?_
+    have h : CapRt.EncWf (capAtA (L.mem s) (cslotAddrA κsrc)) := CapRt.decodeF_encWf _ _
+    rwa [capAtA_eq (st := st), hS'] at h
+  have hnn : nc ≠ .Null := fun h => by
+    rcases K.kind with ⟨p, b, x, r, g, gr, e⟩ | ⟨p, r, g, b, e⟩ | ⟨p, m', a', e⟩ | ⟨p, l, m', ad, v, e⟩ |
+      ⟨p, m', a', e⟩ <;> rw [e] at h <;> cases h
+  have wp : cdt.insert st s nc (cslotAddrA κsrc) (cslotAddrA (specPtr t, tcbCnodeIndex i)) ⦃ s2 =>
+      SysL st H Z.Cs OS ia ie s2 ∧ SymL st H Z.Cs s2 ∧ Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s2 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 ∧
+      ∀ σ' m', J7A st (J7R2A st ar hPl.ipa) { Z with G := (insGA Z.G (cslotAddrA κsrc)
+        (cslotAddrA (specPtr t, tcbCnodeIndex i)) (insBA σ κsrc (absCapA nc)
+          (absCapA (capA st s (cslotAddrA κsrc))))) } H OS s2 σ' m' ⦄ := by
+    rcases hder with hdv | ⟨p, r, gs, g, gs', g', e0, e1⟩
+    · have C : InsC nc (capA st s (cslotAddrA κsrc)) := by rw [hS']; exact InsC.of_soa K.kind K.same
+      have hE : ApE nc (capA st s (cslotAddrA κsrc)) := fun p' b' h => by
+        rw [hS'] at h
+        have hsh := K.hsh
+        rw [h] at hsh
+        rcases K.kind with ⟨p, b, x, r, g, gr, e⟩ | ⟨p, r, g, b, e⟩ | ⟨p, m', a', e⟩ | ⟨p, l, m', ad, v, e⟩ |
+          ⟨p, m', a', e⟩ <;> rw [e] at hsh <;> simp [Fl4ProofsA64.P3.shapeA] at hsh
+      refine J.insertP1A hA hPl hxOS hdOS hxy hcan hnull (Or.inl hyB) hyE hcd henc hnn C hE ?_ _
+      rw [hS', hκsrc]; exact hdv
+    · subst e1
+      exact J.insertP1CnodeA hA hPl hxOS hdOS hxy hcan hnull hyB hyE hcd henc (hS'.trans e0) _
+  intro s2 h2
+  obtain ⟨s2', h2', sys, sym, -, -, j7⟩ := spec_existsA wp
+  obtain rfl : s2' = s2 := okinj (h2'.symm.trans h2)
+  exact ⟨sym, sys, fun σ2 _ => j7 σ2 m⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **One `install_tcb_cap` at the record, after its deletion** (module docstring). `s`, `σ` are the state before the
