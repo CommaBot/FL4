@@ -1697,6 +1697,8 @@ import Fl4ProofsA64.P3.Stage3TcbRegWriteA
 import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
 import Fl4ProofsA64.P3.Stage3TcbRegCopyA
 import Fl4ProofsA64.P3.Stage3TcbRegCopyArmA
+import Fl4ProofsA64.P3.Stage3TcbRegInvA
+import Fl4ProofsA64.P3.Stage3TcbRegMidA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
 import Fl4ProofsA64.P3.Stage3CapVsFrameGA
 import Fl4ProofsA64.P3.Stage3VsTyPostA
