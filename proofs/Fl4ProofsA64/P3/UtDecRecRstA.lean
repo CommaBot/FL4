@@ -105,10 +105,13 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rq : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
-/-- The record after a creation over the sets `Z0` and view `m0`: for every outcome of the spec body from `σ3`. -/
+/-- The record after a creation over the sets `Z0` and view `m0`: the spec body has an outcome from `σ3`, and the record
+holds for every one. -/
 def UtRstRecA (AR : A → HwRootA → Prop) (Z0 : XSetsA) (m0 : McState) (sl : CslotPtr) (p aligned nt us dest off
     win : U64) (t : ApiObjectType) (rd : Nat) (σ3 : State Unit) (s' : S) (a' : A) (Lv : U64 → Nat) (ia ie n : Nat)
     (ar : machine.Arch A) (nA : U64) (st' : machine.Store S) [LawfulStore st'] : Prop :=
+  (∃ r, r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val) false
+    σ3).1) ∧
   ∀ r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val) false σ3).1,
     UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
     ∃ (H'' : Heap) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64) (Bf'' : Set (U64 × Fl4SpecA64.Word))
@@ -316,7 +319,10 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
       (by rw [kb3]; exact hPd) hno hVP hKt hK0 hkw' (Z0 := dropZA (utDA p sb.val) Z) rfl (fun _ h => h.1)
       (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1) offr offr2 vcD) hJ7) fun res g => ?_
     obtain ⟨⟨hok, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
-    refine ⟨hok, fun r hr => ?_⟩
+    have ne := utRt_neA J3 C.src C.cap (utWinZ_decA C.hn X'.size.1 C.hz hpf hal2) C.ar.2.2.2.1 C.ar.2.2.2.2.1
+      X'.ty X'.size.1 ⟨qc, hq, hth'⟩ (utWindow_lengthA dest rd off.val win.val)
+      (fun d hd => let ⟨q, e, hq', _⟩ := (utCtx_dstLenA X').1 d hd; ⟨q, e, hq'⟩) (specPtr p)
+    refine ⟨hok, ne, fun r hr => ?_⟩
     obtain ⟨vm, Ac', g⟩ := K r hr _ Vn _ _ lo hi _ rt arm ko' j7at
     exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, g⟩
   refine utRetype_resetPpA ar sl hq hth Y hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb (hT0 y hkT) aligned nt us dest
@@ -375,7 +381,11 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
       subset_rfl subset_rfl offr offr2 vc) hJ7) fun res g => ?_
     obtain ⟨⟨hok, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
     refine ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
-      Or.inl ⟨hok, σ2, hm, Z, m, Or.inl ⟨rfl, rfl⟩, fun r hr => ?_⟩⟩
+      Or.inl ⟨hok, σ2, hm, Z, m, Or.inl ⟨rfl, rfl⟩,
+        utRt_neA J2 C1.src C1.cap (utWinZ_decA C1.hn X.size.1 C1.hz hpf hal2) C1.ar.2.2.2.1 C1.ar.2.2.2.2.1
+          X.ty X.size.1 ⟨qc, hq, hth⟩ (utWindow_lengthA dest rd off.val win.val)
+          (fun d hd => let ⟨q, e, hq', _⟩ := (utCtx_dstLenA X).1 d hd; ⟨q, e, hq'⟩) (specPtr p),
+        fun r hr => ?_⟩⟩
     obtain ⟨vm, Ac', g⟩ := K r hr _ Vn _ _ lo hi _ rt arm ko' j7at
     exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, g⟩
 

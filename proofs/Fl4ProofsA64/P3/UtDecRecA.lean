@@ -16,6 +16,7 @@ import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P3.UtFullJ7A
 import Fl4ProofsA64.P3.UtRtTopA
 import Fl4ProofsA64.P3.UtRtRecTopA
+import Fl4ProofsA64.P3.UtRtNewPlaceA
 import Fl4ProofsA64.P1.S1aRtTopK
 
 open Aeneas Aeneas.Std Result
@@ -132,10 +133,6 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (hchild : ∃ x, σ.cdt x = some sl)
-    (hnew : ∀ aligned nt us dest off win : U64,
-      UtArgs st s ex (cslotAddrA sl) p sb fi false false aligned nt us dest off win →
-      PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-        ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     -- the arch facts of the creation
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
@@ -148,13 +145,16 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
           ∃ xT, σ.kheap σ.curThread = some (.tcb xT) ∧
             ∃ aligned nt usF dest off win : U64,
               UtArgs st s ex (cslotAddrA sl) p sb fi false false aligned nt usF dest off win ∧
+              (∃ r, r ∈ (utRtBodyA sl base retypeBase t us slots false (stUpdA σ σ.curThread xT .restart)).1) ∧
               ∀ r ∈ (utRtBodyA sl base retypeBase t us slots false (stUpdA σ σ.curThread xT .restart)).1,
-                UtInvVcA t retypeBase us slots r.2 ∧ ∃ (H'' : Heap) (Z'' : XSetsA) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
+                UtInvVcA t retypeBase us slots r.2 ∧
+                UtKeepA (stUpdA σ σ.curThread xT .restart) (utInvStA t retypeBase us slots r.2) ∧ ∃ (H'' : Heap) (Z'' : XSetsA) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
                     (stack'' : U64 → List U64) (κ'' : U64 → U64) (m'' : McState),
                   JStage3A st AR Z'' H'' OS'' U'' Ac' Pp'' Tb'' Lv ia ie N'' E'' Rp'' Bf stack'' κ'' n (J5A st)
                     (J7A st (J7R2A st ar nA)) res.2.1 res.2.2 (utInvStA t retypeBase us slots r.2) m'' ∧
                   Z'' = utRecZA Z (cslotAddrA sl) nt usF aligned dest off win ∧
-                  OS'' = OS ∪ NewSl false nt usF aligned win) res ⦄ := by
+                  OS'' = OS ∪ NewSl false nt usF aligned win ∧
+                  m'' = utRtMA m (UtOfTyA 1 nt usF aligned win.val)) res ⦄ := by
   have Je := J.toJEntA
   have hV : SlotsValidA Z.th (L.mem s) := Je.j.1.cv
   have hpos : ∀ p k, Z.th p = some k → 0 < k.size := fun p k h => by
@@ -207,7 +207,6 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     unfold revA at h0 ⊢
     rw [e24]; exact h0
   have hc2 : capA st s2 (cslotAddrA sl) = .Untyped p sb fi false := by rw [hOS1.capA hsO]; exact hcap
-  obtain ⟨hP', hno⟩ := hnew aligned nt us dest off win hU
   have hb0 : 0 < aligned.val := by
     have hp0 : 0 < p.val := J.sys.sysl.ly.ut0 _ hsO p sb fi hcap
     have g := (CrtA.of_args R hU).pa
@@ -233,6 +232,8 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
     rw [g]
     exact Nat.mul_mod_left _ _
   have hpf : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := le_trans h2 CA.pf
+  obtain ⟨hP', hno⟩ := utRt_newPlaceA J hsO hcap
+    (utWinZ_decA C.hn X.size.1 C.hz hpf hal2) h1 h2 C.hn X.size.1 hb0
   have hks : L.ksb s2 = L.ksb s := L.ksb_wr _ _ _
   have sA : Aligned (stA (L.curW s)) := by
     rw [stA_eq]; exact field_aligned (J.sq.tcbs _ J.sq.curT) (by simp) (by simp)
@@ -248,10 +249,10 @@ theorem utDecode_recNoResetA (hA : P0.ArchTotal ar)
   refine WP.spec_mono (WP.spec_and
     (utCreate_recA hA J J2 C X hcap hsrc hUe hb0 hal8 hpf hal2 (by rw [hks]; exact hP') hno hVP hKt hK0
       hkw noch RS.vs (fun b hb hne => mem_wr_ne' sA hb hne.symm)) hJ7) fun res g => ?_
-  obtain ⟨⟨hok, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
-  refine ⟨_, _, _, _, _, rfl, hok, xT, hkT, aligned, nt, us, dest, off, win, hU, fun r hr => ?_⟩
-  obtain ⟨vm, Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
-  exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl⟩
+  obtain ⟨⟨hok, ne, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
+  refine ⟨_, _, _, _, _, rfl, hok, xT, hkT, aligned, nt, us, dest, off, win, hU, ne, fun r hr => ?_⟩
+  obtain ⟨vm, kp, Ac', g⟩ := K r hr H' Vn _ _ lo hi _ rt arm ko' j7at
+  exact ⟨vm, kp, _, _, _, _, _, _, _, _, _, _, _, _, _, g, rfl, rfl, rfl⟩
 
 end site2
 

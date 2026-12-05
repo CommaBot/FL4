@@ -3,7 +3,7 @@ P3 (aarch64, A64-P3 Untyped, full-record post): **the creation of a RAM retype w
 after it**, relation level, from the creation start (after the caller's restart write).
 
 * **`utCreate_recA`**: from the record at the decode's state and at the creation start, A64 P1's `CrtP` there and the
-  decode's context (`UtCtxA`), `retype` succeeds, and for every outcome of the spec body and every A64 P1 creation end
+  decode's context (`UtCtxA`), `retype` succeeds, the spec body has an outcome (`utRt_neA`), and for every outcome of the spec body and every A64 P1 creation end
   at the decode's parameters (`S1aRtIn` with `utRt_j7TopA`'s `ArmQIVAt`, `HeapKsOff` and `J7A` hook) the whole record
   `JStage3A` holds at the grown heap, slots and sets (`utRt_recNoResetA`).
 
@@ -17,6 +17,7 @@ Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`). No ne
 -/
 import Fl4ProofsA64.P3.UtRtRecA
 import Fl4ProofsA64.P3.UtRtCreateA
+import Fl4ProofsA64.P3.UtRtExA
 
 open Aeneas Aeneas.Std Result
 
@@ -88,6 +89,8 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
     (hrw : ∀ b, Aligned b → b ≠ stA (L.curW s) → L.mem s2 b = L.mem s b) :
     untyped.retype st ar s2 a (cslotAddrA sl) false aligned nt us dest off win false ⦃ res =>
       res.1 = .Ok () ∧
+      (∃ r, r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val)
+        false σ2).1) ∧
       ∀ r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val) false σ2).1,
         ∀ (H'' : Heap) (Vn U0 Ac0 : Set U64) (lo hi : Nat) (extra : Aeneas.Std.Array obj.Slot 3#usize),
           S1aRtIn st H Z.Cs OS U0 Ac0 s ia ie (cslotAddrA sl) p sb fi false extra H H'' OS s2 res.2.1 lo hi aligned
@@ -99,6 +102,7 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
               win.val →
               J7A st (J7R2A st ar nA) Z'' H'' (OS ∪ NewSl false nt us aligned win) res.2.1 σ'' m'') →
           UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
+          UtKeepA σ2 (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) ∧
           ∃ Ac', JStage3A st AR (utRecZA Z (cslotAddrA sl) nt us aligned dest off win) H''
             (OS ∪ NewSl false nt us aligned win) (utUserA H'' U) Ac' Pp (Tb ∪ UtSchedNewA nt us aligned win.val) Lv
             ia ie (N ∪ UtOfTyA 3 nt us aligned win.val) (Ep ∪ UtOfTyA 2 nt us aligned win.val)
@@ -194,7 +198,9 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
         (WP.spec_and tcbW (WP.spec_and vcW (WP.spec_and hiW (WP.spec_and (utRetype_nfiA (ar := ar) hA C a)
           (utRt_j5LoopA hA C hTr2 J2.j5.1.1 J2.j5.1.2.1 hrev a)))))))) ?_
   rintro res ⟨⟨hok, Kall⟩, w, ⟨-, -, WT, -⟩, TR, VW, HW, ⟨nfi, hnv, cap'⟩, L5⟩
-  refine ⟨hok, fun r hr H'' Vn U0 Ac0 lo hi extra ER arm ko j7at => ?_⟩
+  have ne := utRt_neA J2 hsO hc2 W h1 h2 X.ty hus hsrc hlen
+    (fun d hd => let ⟨q, e, hq, _⟩ := hdst d hd; ⟨q, e, hq⟩) (specPtr p)
+  refine ⟨hok, ne, fun r hr H'' Vn U0 Ac0 lo hi extra ER arm ko j7at => ?_⟩
   exact utRt_recNoResetA J ER noch arm ko j7at hvs hrw J2 hc2 W h1 h2 pos us39 hb0 hc47 C.dn w WT
     (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 X.ty hus hsc rfl hsrc hlen hdst hdstA hr
     (Kall r hr) J2.utWin J2.j.1.irq.nodeHi J2.coresAll
