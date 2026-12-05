@@ -6,7 +6,6 @@ and not the kernel-state block meets it) the typed heap `utRtThA Z.th false nt u
 and the new untyped / frame ranges do not wrap under `specPtr` (`SpNoOvA`, from [J] `utWin`: the untyped lies in the
 kernel window).
 
-* `utKind_sizeA`: a new object's size is `2^z`.
 * `spNoOvA_winA`: a kernel-window range within `2^46` does not wrap.
 * **`utRt_newPlaceA`**: both facts.
 
@@ -23,24 +22,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Sched 
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-/-- A new object's size is `2^z`. -/
-theorem utKind_sizeA {nt us : U64} (hn : nt.val ≠ 0 ∧ nt.val ≠ 5 ∧ nt.val ≠ 8 ∧ nt.val ≠ 11 ∧ nt.val ≠ 13 ∧
-    nt.val ≠ 14) (hus : us.val < 64) : (utKindA nt us).size = 2 ^ (zA nt.val us).val := by
-  unfold utKindA
-  by_cases h1 : nt.val = 1
-  · rw [if_pos h1]
-    have : zA nt.val us = 12#u64 := by unfold zA; rw [if_neg (by omega), if_pos h1]
-    rw [this]; rfl
-  · rw [if_neg h1]
-    by_cases h4 : nt.val = 4
-    · rw [if_pos h4]
-      have : (zA nt.val us).val = us.val + 5 := by
-        unfold zA
-        rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos h4, wa_valP]
-        exact Nat.mod_eq_of_lt (by have : (5#u64).val = 5 := rfl; omega)
-      rw [this]; rfl
-    · rw [if_neg h4]; rfl
 
 /-- A kernel-window range within `2^46` does not wrap under `specPtr`. -/
 theorem spNoOvA_winA {p : U64} {n : Nat} (h0 : 18446603336221196288 ≤ p.val)
@@ -93,7 +74,7 @@ theorem utRt_newPlaceA
       aligned.val + j * 2 ^ (zA nt.val us).val = q.val ∧
       q.val + 2 ^ (zA nt.val us).val ≤ aligned.val + win * 2 ^ (zA nt.val us).val ∧ aligned.val ≤ q.val := by
     rintro q ⟨-, h0, ⟨h5, h8, h11, h13, h14⟩, j, hj, rfl⟩
-    have hsz := utKind_sizeA (nt := nt) (us := us) ⟨h0, h5, h8, h11, h13, h14⟩ hus
+    have hsz := utKind_sizeA hn h0 hus
     have e := hbv j hj
     have h1 : (j + 1) * 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj
     rw [Nat.add_mul, Nat.one_mul] at h1
@@ -129,7 +110,7 @@ theorem utRt_newPlaceA
       omega
     · obtain ⟨j, hj, hqj, hsz, e, hle, hge⟩ := newv q nq
       obtain ⟨j', hj', hrj, hsz', e', hle', hge'⟩ := newv r nr
-      rw [hsz, hsz']
+      rw [hsz]
       have hne : j ≠ j' := fun h => hqr (by rw [hqj, hrj, h])
       rcases Nat.lt_or_gt_of_ne hne with h | h
       · have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt h)
