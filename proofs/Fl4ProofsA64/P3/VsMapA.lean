@@ -779,7 +779,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
         .normalPtT (some (asidOfA asid1, a0.bv &&& ~~~(Fl4SpecA64.mask (Fl4SpecA64.ptBitsLeft (lvA l))))))) := by
       exact ⟨hwf, rfl, rfl, Or.inl hbv⟩
     obtain ⟨xc, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb, R2, hcpu2, hw2, hJ2, hFr2⟩ :=
-      restart_setcapJA E RS cte hab hos hEnc hca (RootSetA.pt_map hcap)
+      restart_setcapJA E RS cte hab hos hEnc hca
     rw [hst, bind_ok, hsc, bind_ok]
     -- the new table at the written states
     have hpal : ptr.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd UP.al

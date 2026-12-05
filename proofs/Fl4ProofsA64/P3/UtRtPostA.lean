@@ -484,9 +484,9 @@ theorem utRt_postA
           · rcases hoff r (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (c2 _ _ _ _ _ hk))))))) with g | g <;> omega
           · rcases hoff r (Or.inr (Or.inr (Or.inr (Or.inl (c3 _ _ _ hk))))) with g | g <;> omega
         have rkU : ∀ a b d e, ¬ RootKindA r (.Untyped a b d e) := fun a b d e h => by
-          rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
+          rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
         have rkN : ¬ RootKindA r (.Null : capability.Cap) := fun h => by
-          rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
+          rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
         rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, hyd, k⟩ | ⟨a, b, d, f, k⟩ | k
         · refine Or.inl ⟨y, h, k ▸ hU, fun z hz hk => ?_⟩
           by_cases ez : z = y

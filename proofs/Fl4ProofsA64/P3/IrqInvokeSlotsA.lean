@@ -98,7 +98,7 @@ theorem irqInsertHandler_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (by rw [hc]; exact hsib_ofA E.j.1.cdt hs hpar) hn
     (PtSrcA.nopt fun _ _ _ _ h => by cases h)
     (RootCopyA.of_no fun r h => by
-      rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩ <;> cases e)
+      rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> cases e)
   refine WP.spec_mono hcall ?_
   rintro s' ⟨σ', hm, HJ, HT, HI⟩
   rw [hc] at HJ HT

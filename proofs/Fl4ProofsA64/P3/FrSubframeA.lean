@@ -888,9 +888,9 @@ theorem cap_insert_frame_stepA
     refine hJ1.of_slotWrites hw2 (fun b hw' hb => hfnOff b hb hw') hal1 G2 hSS2 hst2 hcdt2 (fun y hy => ?_)
       ⟨PtCapClosedA.of_ins (PtSrcA.nopt fun _ _ _ _ h => by simp [nc] at h) hcs2,
         RootClosedA.of_copy hcs2 (RootCopyA.of_no (th := Z.th) (mem := L.mem s1) (fun r h => by
-          rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩ <;> simp [nc] at e)).1
+          rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> simp [nc] at e)).1
           (RootCopyA.of_no (th := Z.th) (mem := L.mem s1) (fun r h => by
-          rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩ <;> simp [nc] at e)).2⟩
+          rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> simp [nc] at e)).2⟩
     rcases hcs2 y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
     · exact hJ1.capObj hy
     · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h),
