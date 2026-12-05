@@ -9,7 +9,7 @@ Named premises: those of `JSyscallA.setSpaceA`. New module.
 -/
 import Fl4ProofsA64.P3.Stage3InvSpecTcb3A
 import Fl4ProofsA64.P3.Stage3DecErrTcbValA
-import Fl4ProofsA64.P3.Stage3DecErrTcbA
+import Fl4ProofsA64.P3.Stage3PinVsA
 
 open Aeneas Aeneas.Std Result
 

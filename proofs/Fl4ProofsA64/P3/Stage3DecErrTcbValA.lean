@@ -3,7 +3,7 @@ P3 (aarch64, A64-P4 `tcbcfg`, CP2): **`derive_roots` of an accepted SetSpace / C
 `deriveRoots_relA` whose `Ok` conclusion names the spec's two derived caps (`CapEqA` to FL4's) and the invocation the root
 decode returns (`deriveRoots_relA` hides them in an existential). New module; no premise.
 -/
-import Fl4ProofsA64.P3.Stage3DecErrTcbSpaceA
+import Fl4ProofsA64.P3.Stage3DecErrTcbRootsCoreA
 
 open Aeneas Aeneas.Std Result
 

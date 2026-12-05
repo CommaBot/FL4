@@ -6,7 +6,8 @@ thread (`JSyscallA.resumeRunnableA`), Resume of a stopped thread (`JSyscallA.res
 ending in `BodyEndA`: the cancel and the suspension are one `DelStepA` step, `Stage3DelFinThrA`), SetSchedParams with a
 null fault handler and an unchanged SC (`JSyscallA.setSchedParamsNullA`), SetSchedParams with an endpoint fault handler
 and an unchanged SC (`JSyscallA.setSchedParamsEpA`), SetHighVSpace with a null or a live window cap
-(`JSyscallA.setHighVSpaceA`; the perform is `invoke_set_high_vspace`, not `invoke_tcb`).
+(`JSyscallA.setHighVSpaceA`; the perform is `invoke_set_high_vspace`, not `invoke_tcb`), SetSpace with a null or
+endpoint fault handler and native or Stage-2 roots (`JSyscallA.setSpaceA`).
 
 A new arm is a constructor of `TcbScopeA` and a case of `TcbScopeA.sound`.
 
@@ -44,6 +45,7 @@ import Fl4ProofsA64.P3.Stage3LiftTcbTimeoutNnA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
 import Fl4ProofsA64.P3.Stage3LiftTcbHighA
+import Fl4ProofsA64.P3.Stage3LiftTcbSpaceA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -553,6 +555,43 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
           (.ok (), σ') ∈ ((invokeSetHighVSpace (Z := Unit)
             ⟨specPtr t, κs, absCapA (capA st s src), κsrc⟩).run σ1).1)
 
+  /-- SetSpace: the fault handler (`Null` or an endpoint), the CSpace root (a CNode with its new guard) and the VSpace
+  root (a native `Pml4` or a Stage-2 `Ept` level-0 root) installed into slots 3, 0, 1 after the caller's restart
+  (`JSyscallA.setSpaceA`); the target may be the caller. The decode's derive facts (`hcc`, `hccap`, `hwfc`, `hencc`,
+  `hvc`, `hvk`, `hvdr`) are state facts implied by `hRoots`. Both outcomes of the three deletions are in
+  `TcbChainOutA` (`Preempted` not covered by this constructor). -/
+  | setSpace
+      {slot lbl len buf t fs cs vs cdata vdata : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      {Clock : A → Fl4SpecA64.MachineState → Prop} {rr : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+      {ccap vcap : capability.Cap} {p r gs g gs' g' : U64} {κs κfs κcs κvs : CslotPtr}
+      (hCnt : CounterStepA σ) (P : DelPlatA st ar AR Clock) (hCl : Clock a σ.machineState)
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBSetSpace)
+      (he0 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 2#u64 = ok (.Ok fs))
+      (he1 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 1#usize 2#u64 = ok (.Ok cs))
+      (he2 : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 2#usize 2#u64 = ok (.Ok vs))
+      (hcd : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok cdata)
+      (hvd : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok vdata)
+      (hRoots : tcb.derive_roots st s t cdata vdata cs vs = ok (.Ok (ccap, vcap)))
+      (hfhv : faults.valid_fault_handler (capA st s fs) = ok true)
+      (hcc : capA st s cs = .CNode p r gs g) (hccap : ccap = .CNode p r gs' g')
+      (hwfc : CapWfA ccap) (hencc : CapRt.EncWf ccap)
+      (hvc : capA st s vs = vcap) (hvk : TcbK vcap)
+      (hvdr : ∀ s' : S, objects.derive_cap st s' vs vcap = ok (.Ok vcap))
+      (hAκ : AbsSlotA Z.th κs) (hκ : cslotAddrA κs = slot)
+      (hAf : AbsSlotA Z.th κfs) (hκf : cslotAddrA κfs = fs)
+      (hAc : AbsSlotA Z.th κcs) (hκc : cslotAddrA κcs = cs)
+      (hAv : AbsSlotA Z.th κvs) (hκv : cslotAddrA κvs = vs)
+      (hdec : syscall.decode_invocation st ar s a lbl len slot (capA st s slot) blk call don false buf extra =
+        ok (rr, s3, a3)) (hrr : rr = .Ok ()) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.threadControlCaps (specPtr t) κs (some (absCapA (capA st s fs), κfs))
+            none (some (absCapA ccap, κcs)) (some (absCapA vcap, κvs)) none)).run σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -749,6 +788,21 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
     obtain ⟨r', s3', a3', hdec', xc, σ1, σ3, hkc, e1, hsp, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
       J.setHighVSpaceA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he
         (Or.inr ⟨p, asid, hc, hfind⟩) hAκ hκ hAsrc hκsrc
+    have e := okinj (hdec.symm.trans hdec')
+    simp only [Prod.mk.injEq] at e
+    obtain ⟨e1', e2', e3'⟩ := e
+    subst e1' e2' e3'
+    rcases hres with ⟨-, hspec, B⟩ | ⟨hr, -⟩
+    · exact ⟨_, _, σ3, hrr ▸ hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2 B.2,
+        A64RelS3.ofJ J2 B.1⟩
+    · rw [hrr] at hr; cases hr
+
+  | @setSpace slot lbl len buf t fs cs vs cdata vdata blk call don extra Clock rr s3 a3 ccap vcap p r gs g gs' g' κs κfs κcs
+      κvs hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hfhv hcc hccap hwfc hencc hvc hvk hvdr
+      hAκ hκ hAf hκf hAc hκc hAv hκv hdec hrr =>
+    obtain ⟨r', s3', a3', hdec', xc, σ1, hkc, e1, hsp, σ3, G', Q, R, hw, Ac', Bf', stack', J2, hres⟩ :=
+      J.setSpaceA hA hM hPl s a σ m hfm hCnt P hCl hCs h1 hslot hcov hcap hext hSC hlbl he0 he1 he2 hcd hvd hRoots hfhv
+        hcc hccap hwfc hencc hvc hvk hvdr hAκ hκ hAf hκf hAc hκc hAv hκv
     have e := okinj (hdec.symm.trans hdec')
     simp only [Prod.mk.injEq] at e
     obtain ⟨e1', e2', e3'⟩ := e
