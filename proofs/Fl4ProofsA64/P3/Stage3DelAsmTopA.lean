@@ -18,6 +18,7 @@ entry), `hCs` [S]; no [W] remains (slice 2 proved the SchedContext and Thread fi
 import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelBodyLoopA
 import Fl4ProofsA64.P3.Stage3DelFinReplyA
+import Fl4ProofsA64.P3.Stage3DelFinChA
 import Fl4ProofsA64.P3.Stage3DelFinIrqA
 import Fl4ProofsA64.P3.Stage3DelFinThrA
 import Fl4ProofsA64.P3.Stage3LiftIrqClearA
@@ -101,7 +102,8 @@ theorem delW_epPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : Md
     cases c <;> simp [absCapA] at hc
     exact ⟨_, _, _, _, _, _, rfl, hc.1.symm⟩
   subst er
-  exact epQNe_ofRecA J.ep J.sact (J.ipcHeapCov.ep p ((J.capTy _ hxO).1 p b0 b1 b2 b3 b4 hcp))
+  have he := J.ipcHeapCov.ep p ((J.capTy _ hxO).1 p b0 b1 b2 b3 b4 hcp)
+  exact ⟨epQNe_ofRecA J.ep J.sact he, epQBlk_ofRecA J.ep he⟩
 
 /-- The notification finaliser's side condition, from the loop's record. -/
 theorem delW_ntfnPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
@@ -117,7 +119,8 @@ theorem delW_ntfnPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : 
     cases c <;> simp [absCapA] at hc
     exact ⟨_, _, _, _, rfl, hc.1.symm⟩
   subst er
-  exact ntfnQNe_ofRecA J.ntfn J.sact (J.ipcHeapCov.ntfn p ((J.capTy _ hxO).2.1 p b0 b1 b2 hcp))
+  have hn := J.ipcHeapCov.ntfn p ((J.capTy _ hxO).2.1 p b0 b1 b2 hcp)
+  exact ⟨ntfnQNe_ofRecA J.ntfn J.sact hn, fun y q hk hq t hm => (ntfnQueue_blockedA J.ntfn hn hk q hq).2 t hm⟩
 
 /-- The IRQ handler hook's side condition, from the loop's record. -/
 theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
@@ -131,7 +134,7 @@ theorem delW_irqPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : M
   have hi : irq.val < 5376 := by
     simpa [CapWfA, Fl4SpecA64.fl4IrqCount] using wf
   obtain ⟨ac0, hg, hac⟩ := irqSlot_ntfnOrNullA J D hi
-  exact ⟨ac0, hg, hac, irqSlot_qneA J D hi hg⟩
+  exact ⟨ac0, hg, hac, irqSlot_qneBA J D hi hg⟩
 
 /-- The SchedContext finaliser's side condition, from the loop's record: the cap names no idle SC. -/
 theorem delW_scPrA {s0 : S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {ipa : U64}
@@ -163,10 +166,10 @@ theorem JSyscallA.delHypsTopA [PlainStore st] {s : S} {a : A} {σ : Fl4SpecA64.S
       (DelWBodyPA (DelWTopA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m ar hPl.ipa Clock s) σ.curThread m)
       (DelRdXA st ar Z H OS hPl.ipa (RvVcA st OS fun _ _ _ _ _ => True)) (DelRzA st) := by
   have H0 := J.delHypsBaseA hPl P hCs
-  have step : ∀ {σ0 σ1 : Fl4SpecA64.State Unit}, DelBodyInvA σ.curThread m σ0 ∧ DelOwnA σ0 → DelStepA σ0 σ1 →
+  have step : ∀ {σ0 σ1 : Fl4SpecA64.State Unit}, DelBodyInvA σ.curThread m σ0 ∧ DelOwnA σ0 → DelStepCA σ0 σ1 →
       DelBodyInvA σ.curThread m σ1 ∧ DelOwnA σ1 := fun h k => ⟨BodyOKA.stepA h.1 k, h.2.stepA k⟩
-  have sk : ∀ {σ0 σ1 : Fl4SpecA64.State Unit}, CurScA σ0 → DSkA σ0 σ1 → DelStepA σ0 σ1 :=
-    fun h k => DelStepA.ofWk h k.toDWkA (Or.inl k)
+  have sk : ∀ {σ0 σ1 : Fl4SpecA64.State Unit}, CurScA σ0 → DSkA σ0 σ1 → DelStepCA σ0 σ1 :=
+    fun h k => DelStepA.ofWk h k.toDWkA (Or.inl k) k.ch
   refine
     { agree := H0.agree
       fin := finHookA_of_kinds fun k => ?_
@@ -263,7 +266,7 @@ theorem JSyscallA.delRestartBodyA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {
     rw [hkx] at hkt
     obtain rfl := Fl4SpecA64.KernelObject.tcb.inj (Option.some.inj hkt)
     exact Or.inr hsc
-  refine ⟨⟨B, rfl, fun u h => ?_, BB, PS⟩, fun y k hk _ _ o ho => ?_⟩
+  refine ⟨⟨B, rfl, fun u h => ?_, BB, PS⟩, fun y k hk _ _ o ho => ?_, ?_⟩
   · have h' : σ.schedulerAction = .switchThread u := h
     exact J.noSwitch u h'
   · obtain ⟨z, hz, hzs, -⟩ := J.curInv.tcb
@@ -275,6 +278,20 @@ theorem JSyscallA.delRestartBodyA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {
     rw [hwt] at ho
     rw [← Option.some.inj ho]
     exact J.curInv.notRel
+  · intro y n o x2 hy ho hx
+    obtain ⟨z, hz, hzs, -⟩ := J.curInv.tcb
+    obtain ⟨w, j, hw, hwt⟩ := J.sr.inv.back _ z _ hz hzs
+    have ne : σ.curSc ≠ σ.curThread := fun e => by rw [e, hz] at hw; cases hw
+    change Function.update σ.kheap σ.curThread _ σ.curSc = _ at hy
+    rw [Function.update_of_ne ne, hw] at hy
+    obtain ⟨rfl, -⟩ := Fl4SpecA64.KernelObject.schedContext.inj (Option.some.inj hy)
+    rw [hwt] at ho
+    have eo : σ.curThread = o := Option.some.inj ho
+    rw [← eo] at hx
+    change Function.update σ.kheap σ.curThread _ σ.curThread = _ at hx
+    rw [Function.update_self] at hx
+    obtain rfl := Fl4SpecA64.KernelObject.tcb.inj (Option.some.inj hx)
+    exact Or.inl ⟨eo.symm, rfl⟩
 
 /-- **From the deletion's post at the body invariants and `SysL` / `SymL` at the final state, the outcome**. -/
 theorem cnodeDelBodyOut_ofA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {ipa : U64} {s0 : S}

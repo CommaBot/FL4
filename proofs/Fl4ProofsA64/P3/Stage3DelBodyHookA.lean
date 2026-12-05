@@ -20,16 +20,16 @@ noncomputable section
 `DelStepA` step. -/
 def FinBodySpecA (Fn : FinFnA) (k : FinKindA) (ct : ObjRef) (m : McState) (Pr : State Unit → Prop) : Prop :=
   ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
-    DelBodyInvA ct m σ → Pr σ → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepA σ σ'
+    DelBodyInvA ct m σ → Pr σ → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepCA σ σ'
 
 /-- `FinBodySpecA` with a side condition that may read the cap. -/
 def FinBodySpecCA (Fn : FinFnA) (k : FinKindA) (ct : ObjRef) (m : McState)
     (Pr : State Unit → capability.Cap → Prop) : Prop :=
   ∀ (c : capability.Cap) (ac : Cap) (d : Bool) (σ : State Unit) (x : Cap × Cap) (σ' : State Unit),
-    DelBodyInvA ct m σ → Pr σ c → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepA σ σ'
+    DelBodyInvA ct m σ → Pr σ c → finKindA c = some k → CapEqA c ac → (x, σ') ∈ (Fn ac d σ).1 → DelStepCA σ σ'
 
 /-- `DelOwnA` across one hook step. -/
-theorem DelOwnA.stepA {σ σ' : State Unit} (h : DelOwnA σ) (k : DelStepA σ σ') : DelOwnA σ' := by
+theorem DelOwn0A.stepA {σ σ' : State Unit} (h : DelOwn0A σ) (k : DelStepA σ σ') : DelOwn0A σ' := by
   intro y' n hy hac hni o ho
   rw [k.csc] at hy hni
   obtain ⟨y, hy0, hc⟩ := k.sc y' n hy
@@ -39,6 +39,9 @@ theorem DelOwnA.stepA {σ σ' : State Unit} (h : DelOwnA σ) (k : DelStepA σ σ
     exact fun hm => h y n hy0 hac' hni o (e3 ▸ ho) (k.rel _ hm)
   · rw [hf] at hac; cases hac
   · exact hn o ho
+
+theorem DelOwnA.stepA {σ σ' : State Unit} (h : DelOwnA σ) (k : DelStepCA σ σ') : DelOwnA σ' :=
+  ⟨h.1.stepA k, h.2.keep k.ch⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}

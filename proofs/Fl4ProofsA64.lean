@@ -1438,6 +1438,8 @@ import Fl4ProofsA64.P3.CnodeDelStepA
 import Fl4ProofsA64.P3.Stage3ChKeepA
 import Fl4ProofsA64.P3.Stage3ChCancelA
 import Fl4ProofsA64.P3.Stage3ChReplyA
+import Fl4ProofsA64.P3.Stage3ChPrimA
+import Fl4ProofsA64.P3.Stage3DelFinChA
 import Fl4ProofsA64.P3.CnodeDelZombieA
 import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeDelRoundA

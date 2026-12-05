@@ -20,6 +20,7 @@ No named premise. New module (definitions only).
 -/
 import Fl4ProofsA64.P3.Stage3DelTopA
 import Fl4ProofsA64.P3.Stage3TcbBodyA
+import Fl4ProofsA64.P3.Stage3ChKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -131,6 +132,13 @@ structure DelStepA (σ σ' : State Unit) : Prop where
   off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
   ctSc : CtScKA σ.curThread σ σ'
 
+/-- (chg) **`DelStepA` that also keeps the current SC chargeable** (`ChKA`): what the deletion loop's hooks carry to the
+preempted exit. The TCB invocations' body steps (priority, MCP, timeout) end in `Ok`, so they need only `DelStepA`. -/
+structure DelStepCA (σ σ' : State Unit) : Prop extends DelStepA σ σ' where
+  ch : ChKA σ σ'
+
+instance {σ σ' : State Unit} : CoeOut (DelStepCA σ σ') (DelStepA σ σ') := ⟨DelStepCA.toDelStepA⟩
+
 /-- **What the preemption point's charge needs of the current thread** (G2): `ct` is in no ready queue, its
 TCB (if any) has no scheduling context or the current one, it is outside the release queue, and while the action is
 still `resume_cur_thread` it is runnable. With `CurInvA`'s bound split off, this gives
@@ -172,9 +180,13 @@ def DelBodyInvA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=
 /-- The thread bound to an active non-idle current SC is outside the release queue (`BodyOKA.owner` without its
 `consumedTime` guard: the preemption point's clock tick can make the guard true, and no recorded invariant links
 `scTcb` back to the thread's SC pointer). -/
-def DelOwnA (σ : State Unit) : Prop :=
+def DelOwn0A (σ : State Unit) : Prop :=
   ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → scActive y = true → σ.curSc ≠ idleScPtr →
     ∀ o, y.scTcb = some o → o ∉ σ.releaseQueue
+
+/-- (chg) `DelOwn0A` with the current SC chargeable (`CurScChargeableA`), carried by the deletion loop to the
+preempted exit, where `afterPreemptA`'s `chargeable` premise comes from it. -/
+def DelOwnA (σ : State Unit) : Prop := DelOwn0A σ ∧ CurScChargeableA σ
 
 /-- **The preempted exit's body facts** (no switch is pending, as in the loop). -/
 def DelBodyPreA (ct : ObjRef) (m : McState) (σ : State Unit) : Prop :=

@@ -61,16 +61,47 @@ theorem CKeepA.toWk {σ σ' : State Unit} (h : CKeepA σ σ') : DWkA σ σ' :=
   ⟨h.time, by rw [h.ms], h.cur, h.csc, h.cons, h.rel, fun y k hy => ⟨y, h.sc y k hy, rfl, rfl, rfl⟩, h.off, h.ctSc⟩
 
 /-- **The strong delete frame** (module docstring). -/
-structure DSkA (σ σ' : State Unit) : Prop extends DWkA σ σ' where
+structure DSkB (σ σ' : State Unit) : Prop extends DWkA σ σ' where
   act : σ'.schedulerAction = σ.schedulerAction
   tcb : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbState = x.tcbState
 
-instance : PreO DSkA where
+instance : PreO DSkB where
   refl σ := ⟨PreO.refl (R := DWkA) σ, rfl, fun _ x h => ⟨x, h, rfl⟩⟩
   trans {a b c} h1 h2 := ⟨PreO.trans (R := DWkA) h1.toDWkA h2.toDWkA, h2.act.trans h1.act, fun p x h => by
     obtain ⟨y, hy, e⟩ := h2.tcb p x h
     obtain ⟨z, hz, f⟩ := h1.tcb p y hy
     exact ⟨z, hz, e.trans f⟩⟩
+
+/-- (chg) **The strong delete frame**: `DSkB`, every TCB keeps its fault, and an SC at the current SC pointer after
+the step was one before with the same bound thread; so `ChKA` holds of it. -/
+structure DSkA (σ σ' : State Unit) : Prop extends DSkB σ σ' where
+  flt : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbFault = x.tcbFault
+  scb : ∀ y' k, σ'.kheap σ.curSc = some (.schedContext y' k) → ∃ y, σ.kheap σ.curSc = some (.schedContext y k) ∧
+    y'.scTcb = y.scTcb
+
+instance : PreO DSkA where
+  refl σ := ⟨PreO.refl (R := DSkB) σ, fun _ x h => ⟨x, h, rfl⟩, fun y k h => ⟨y, h, rfl⟩⟩
+  trans {a b c} h1 h2 := ⟨PreO.trans (R := DSkB) h1.toDSkB h2.toDSkB, fun p x h => by
+    obtain ⟨y, hy, e⟩ := h2.flt p x h
+    obtain ⟨z, hz, f⟩ := h1.flt p y hy
+    exact ⟨z, hz, e.trans f⟩, fun y' k h => by
+    obtain ⟨y1, h1', e1⟩ := h2.scb y' k (by rw [h1.csc]; exact h)
+    rw [h1.csc] at h1'
+    obtain ⟨y0, h0, e0⟩ := h1.scb y1 k h1'
+    exact ⟨y0, h0, e1.trans e0⟩⟩
+
+/-- (chg) A strong delete step keeps the current SC chargeable. -/
+theorem DSkA.ch {σ σ' : State Unit} (h : DSkA σ σ') : ChKA σ σ' := by
+  refine ⟨h.cur, h.csc, fun p x' hx' => ?_, fun y' n o hy ho => ?_⟩
+  · obtain ⟨x, hx, es⟩ := h.tcb p x' hx'
+    obtain ⟨x2, hx2, ef⟩ := h.flt p x' hx'
+    rw [hx] at hx2
+    obtain rfl := KernelObject.tcb.inj (Option.some.inj hx2)
+    refine ⟨x, hx, fun c => ?_, fun q => ?_⟩
+    · rw [es, ef] at c; exact c
+    · rw [es] at q; exact q
+  · obtain ⟨y, hy0, e⟩ := h.scb y' n hy
+    exact Or.inl ⟨y, n, hy0, by rw [← e]; exact ho⟩
 
 theorem DSkA.of_kheap {σ σ' : State Unit}
     (hc : σ'.curTime = σ.curTime ∧ σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -78,19 +109,21 @@ theorem DSkA.of_kheap {σ σ' : State Unit}
       σ'.releaseQueue = σ.releaseQueue)
     (hk : σ'.kheap = σ.kheap) (ha : σ'.schedulerAction = σ.schedulerAction)
     (hr : σ'.readyQueues = σ.readyQueues) : DSkA σ σ' :=
-  ⟨⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2, fun y k hy => ⟨y, by rw [hk]; exact hy, rfl, rfl, rfl⟩,
+  ⟨⟨⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2, fun y k hy => ⟨y, by rw [hk]; exact hy, rfl, rfl, rfl⟩,
     CtOffA.keep hr (Or.inl ha), CtScKA.ofEq hk⟩,
-    ha, fun p x h => ⟨x, by rw [← hk]; exact h, rfl⟩⟩
+    ha, fun p x h => ⟨x, by rw [← hk]; exact h, rfl⟩⟩,
+    fun p x h => ⟨x, by rw [← hk]; exact h, rfl⟩,
+    fun y k hy => ⟨y, by rw [← hk]; exact hy, rfl⟩⟩
 
-/-- One object replaced: neither the old nor the new one is an SC, and a new TCB has an old TCB's state. -/
+/-- One object replaced: neither the old nor the new one is an SC, and a new TCB has an old TCB's state and fault. -/
 theorem DSkA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h1 : σ.kheap p = some o)
     (hn : ∀ y k, o' ≠ .schedContext y k) (ho : ∀ y k, o ≠ .schedContext y k)
     (ht : ∀ x', o' = .tcb x' → ∃ x, o = .tcb x ∧ x'.tcbState = x.tcbState ∧
-      (x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none)) :
+      (x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none) ∧ x'.tcbFault = x.tcbFault) :
     DSkA σ { σ with kheap := Function.update σ.kheap p (some o') } := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun y k hy => ?_, id, CtScKA.ofUpd (o' := o') (p := p) rfl (fun x' e _ => by
-    obtain ⟨x, hx, -, hs⟩ := ht x' e
-    exact ⟨x, by rw [h1, hx], hs⟩)⟩, rfl, fun q x' hq => ?_⟩
+  refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun y k hy => ?_, id, CtScKA.ofUpd (o' := o') (p := p) rfl (fun x' e _ => by
+    obtain ⟨x, hx, -, hs, -⟩ := ht x' e
+    exact ⟨x, by rw [h1, hx], hs⟩)⟩, rfl, fun q x' hq => ?_⟩, fun q x' hq => ?_, fun y' k hy' => ?_⟩
   · have ne : σ.curSc ≠ p := fun e => by rw [e, h1] at hy; exact ho y k (Option.some.inj hy)
     exact ⟨y, by show Function.update σ.kheap p _ σ.curSc = _; rw [Function.update_of_ne ne]; exact hy, rfl, rfl, rfl⟩
   · by_cases e : q = p
@@ -100,15 +133,46 @@ theorem DSkA.upd {σ : State Unit} {p : ObjRef} {o o' : KernelObject} (h1 : σ.k
       obtain ⟨x, hx, hs, -⟩ := ht x' (Option.some.inj hq)
       exact ⟨x, by rw [e, h1, hx], hs⟩
     · exact ⟨x', by change Function.update σ.kheap p _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
+  · by_cases e : q = p
+    · rw [e] at hq
+      change Function.update σ.kheap p _ p = _ at hq
+      rw [Function.update_self] at hq
+      obtain ⟨x, hx, -, -, hf⟩ := ht x' (Option.some.inj hq)
+      exact ⟨x, by rw [e, h1, hx], hf⟩
+    · exact ⟨x', by change Function.update σ.kheap p _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
+  · change Function.update σ.kheap p _ σ.curSc = _ at hy'
+    have ne : σ.curSc ≠ p := fun e => by rw [e, Function.update_self] at hy'; exact hn y' k (Option.some.inj hy')
+    rw [Function.update_of_ne ne] at hy'
+    exact ⟨y', hy', rfl⟩
 
 theorem threadSet_skA (f : Tcb → Tcb) (hf : ∀ x, (f x).tcbState = x.tcbState)
-    (hsc : ∀ x, (f x).tcbSchedContext = x.tcbSchedContext ∨ (f x).tcbSchedContext = none) (t : ObjRef) :
+    (hsc : ∀ x, (f x).tcbSchedContext = x.tcbSchedContext ∨ (f x).tcbSchedContext = none)
+    (hfl : ∀ x, (f x).tcbFault = x.tcbFault) (t : ObjRef) :
     PresR DSkA (threadSet (Z := Unit) f t) := by
   intro σ r hr
   obtain ⟨x, hx, hr2⟩ := threadSet_memA f t hr
   rw [hr2]
   exact DSkA.upd hx (fun y k h => by cases h) (fun y k h => by cases h)
-    (fun x' h => ⟨x, rfl, by rw [← KernelObject.tcb.inj h]; exact hf x, by rw [← KernelObject.tcb.inj h]; exact hsc x⟩)
+    (fun x' h => ⟨x, rfl, by rw [← KernelObject.tcb.inj h]; exact hf x, by rw [← KernelObject.tcb.inj h]; exact hsc x,
+      by rw [← KernelObject.tcb.inj h]; exact hfl x⟩)
+
+/-- (chg) `threadSet` without the fault clause (the `DSkB` frame): the fault clear of `cancel_ipc`. -/
+theorem threadSet_skB (f : Tcb → Tcb) (hf : ∀ x, (f x).tcbState = x.tcbState)
+    (hsc : ∀ x, (f x).tcbSchedContext = x.tcbSchedContext ∨ (f x).tcbSchedContext = none) (t : ObjRef) :
+    PresR DSkB (threadSet (Z := Unit) f t) := by
+  intro σ r hr
+  obtain ⟨x, hx, hr2⟩ := threadSet_memA f t hr
+  rw [hr2]
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun y k hy => ?_, id, CtScKA.ofUpd (o' := .tcb (f x)) (p := t) rfl (fun x' e _ =>
+    ⟨x, hx, by rw [← KernelObject.tcb.inj e]; exact hsc x⟩)⟩, rfl, fun q x' hq => ?_⟩
+  · have ne : σ.curSc ≠ t := fun e => by rw [e, hx] at hy; cases hy
+    exact ⟨y, by show Function.update σ.kheap t _ σ.curSc = _; rw [Function.update_of_ne ne]; exact hy, rfl, rfl, rfl⟩
+  · by_cases e : q = t
+    · rw [e] at hq
+      change Function.update σ.kheap t _ t = _ at hq
+      rw [Function.update_self] at hq
+      exact ⟨x, by rw [e, hx], by rw [← KernelObject.tcb.inj (Option.some.inj hq)]; exact hf x⟩
+    · exact ⟨x', by change Function.update σ.kheap t _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
 
 theorem setNotification_skA (p : ObjRef) (a : Notification) : PresR DSkA (setNotification (Z := Unit) p a) := by
   intro σ r hr
@@ -132,7 +196,7 @@ theorem updateSchedContext_skA (p : ObjRef) (f : SchedContext → SchedContext)
     | schedContext sc n =>
       obtain ⟨ko', hko, hr2⟩ := setObject_memA h
       rw [hr2]
-      refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun z k hz => ?_, id, CtScKA.ofUpd (p := p) rfl (fun x' e _ => by cases e)⟩, rfl, fun q x' hq => ?_⟩
+      refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun z k hz => ?_, id, CtScKA.ofUpd (p := p) rfl (fun x' e _ => by cases e)⟩, rfl, fun q x' hq => ?_⟩, fun q x' hq => ?_, fun y' k hy' => ?_⟩
       · by_cases e : σ.curSc = p
         · rw [e, hk] at hz
           obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
@@ -146,6 +210,20 @@ theorem updateSchedContext_skA (p : ObjRef) (f : SchedContext → SchedContext)
           rw [Function.update_self] at hq
           exact absurd (Option.some.inj hq) (by intro h; cases h)
         · exact ⟨x', by change Function.update σ.kheap p _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
+      · by_cases e : q = p
+        · rw [e] at hq
+          change Function.update σ.kheap p _ p = _ at hq
+          rw [Function.update_self] at hq
+          exact absurd (Option.some.inj hq) (by intro h; cases h)
+        · exact ⟨x', by change Function.update σ.kheap p _ q = _ at hq; rwa [Function.update_of_ne e] at hq, rfl⟩
+      · by_cases e : σ.curSc = p
+        · change Function.update σ.kheap p _ σ.curSc = _ at hy'
+          rw [e, Function.update_self] at hy'
+          obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hy')
+          exact ⟨sc, by rw [e]; exact hk, (hf sc).2.2⟩
+        · change Function.update σ.kheap p _ σ.curSc = _ at hy'
+          rw [Function.update_of_ne e] at hy'
+          exact ⟨y', hy', rfl⟩
     | _ => exact absurd h (Set.notMem_empty _)
 
 theorem getNotification_eqPres (p : ObjRef) : PresR (@Eq (State Unit)) (getNotification (Z := Unit) p) := by
@@ -170,7 +248,7 @@ theorem doUnbindNtfnSc_skA (ntfn sc : ObjRef) : PresR DSkA (doUnbindNtfnSc (Z :=
   PresR.bind (setNtfnObjRef_skA _ _ _) (fun _ => updateSchedContext_skA _ _ (fun _ => ⟨rfl, rfl, rfl⟩))
 
 theorem doUnbindNotification_skA (ntfn t : ObjRef) : PresR DSkA (doUnbindNotification (Z := Unit) ntfn t) :=
-  PresR.bind (setNtfnObjRef_skA _ _ _) (fun _ => threadSet_skA (tcbBoundNotificationUpdate fun _ => none) (fun _ => rfl) (fun _ => Or.inl rfl) _)
+  PresR.bind (setNtfnObjRef_skA _ _ _) (fun _ => threadSet_skA (tcbBoundNotificationUpdate fun _ => none) (fun _ => rfl) (fun _ => Or.inl rfl) (fun _ => rfl) _)
 
 theorem schedContextMaybeUnbindNtfn_skA (r : ObjRef) : PresR DSkA (schedContextMaybeUnbindNtfn (Z := Unit) r) := by
   unfold schedContextMaybeUnbindNtfn
@@ -201,7 +279,7 @@ theorem setCap_skA (cap : Cap) (sl : CslotPtr) : PresR DSkA (setCap (Z := Unit) 
     simp only [setCapObjA] at h2
     (repeat' split at h2) <;> cases h2 <;>
       exact DSkA.upd h1 (fun y k h => by cases h) (fun y k h => by cases h)
-        (fun x' h => ⟨t, rfl, by cases h; rfl, Or.inl (by cases h; rfl)⟩)
+        (fun x' h => ⟨t, rfl, by cases h; rfl, Or.inl (by cases h; rfl), by cases h; rfl⟩)
   | _ => cases h2
 
 theorem emptySlot_skA (sl : CslotPtr) : PresR DSkA (emptySlot (Z := Unit) sl .nullCap) := by
@@ -315,13 +393,17 @@ theorem _root_.Fl4ProofsA64.P3.NtfnQNeA.unbinds {p : ObjRef} {σ : State Unit} (
 
 /-! ## `deleting_irq_handler` -/
 
-/-- **`deleting_irq_handler` of an IRQ slot holding a notification cap or nothing** (module docstring). -/
-theorem deletingIrqHandler_bodyA {σ : State Unit} {irq : Irq}
+/-- (chg) **`deleting_irq_handler`, with the pieces of the `cancel_all_signals` case**: a strong prefix, the
+cancel, a strong suffix. -/
+theorem deletingIrqHandler_decompA {σ : State Unit} {irq : Irq}
     {ac0 : Cap} (hg : getCap (Z := Unit) (σ.interruptIrqNode irq, []) σ = ({(ac0, σ)}, False))
     (hac : ac0 = .nullCap ∨ ∃ r b rs, ac0 = .notificationCap r b rs)
     (hq : ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ)
     {y : Unit × State Unit} (hy : y ∈ (deletingIrqHandler (Z := Unit) irq σ).1) :
-    DSkA σ y.2 ∨ (DWkA σ y.2 ∧ y.2.schedulerAction = .chooseNewThread) := by
+    DSkA σ y.2 ∨ (DWkA σ y.2 ∧ y.2.schedulerAction = .chooseNewThread ∧
+      ∃ (r : ObjRef) (b : Badge) (rs : CapRights) (σa σb : State Unit),
+        ac0 = .notificationCap r b rs ∧ DSkA σ σa ∧ NKeepA r σ σa ∧ NtfnQNeA r σa ∧
+        ((), σb) ∈ (cancelAllSignals (Z := Unit) r σa).1 ∧ DSkA σb y.2) := by
   unfold deletingIrqHandler at hy
   obtain ⟨q, hq, hy⟩ := mem_bindA.1 hy
   obtain rfl : q = (((σ.interruptIrqNode irq, []) : CslotPtr), σ) := hq
@@ -368,9 +450,32 @@ theorem deletingIrqHandler_bodyA {σ : State Unit} {irq : Irq}
       exact PreO.trans (R := DSkA) k1 (PreO.trans (R := DSkA) k2 es)
     · right
       refine ⟨PreO.trans (R := DWkA) k1.toDWkA (PreO.trans (R := DWkA) k2.toDWkA
-        (PreO.trans (R := DWkA) K.toWk es.toDWkA)), ?_⟩
+        (PreO.trans (R := DWkA) K.toWk es.toDWkA)), ?_, r, b, rs, a2.2, σ3, rfl, PreO.trans (R := DSkA) k1 k2,
+        (unbinds_nkA r σ _ (mem_bindA.2 ⟨a1, ha1, ha2⟩)), hq2, hw3', es⟩
       rw [es.act]
       exact act
+
+/-- **`deleting_irq_handler` of an IRQ slot holding a notification cap or nothing** (module docstring). -/
+theorem deletingIrqHandler_bodyA {σ : State Unit} {irq : Irq}
+    {ac0 : Cap} (hg : getCap (Z := Unit) (σ.interruptIrqNode irq, []) σ = ({(ac0, σ)}, False))
+    (hac : ac0 = .nullCap ∨ ∃ r b rs, ac0 = .notificationCap r b rs)
+    (hq : ∀ r b rs, ac0 = .notificationCap r b rs → NtfnQNeA r σ)
+    {y : Unit × State Unit} (hy : y ∈ (deletingIrqHandler (Z := Unit) irq σ).1) :
+    DSkA σ y.2 ∨ (DWkA σ y.2 ∧ y.2.schedulerAction = .chooseNewThread) :=
+  (deletingIrqHandler_decompA hg hac hq hy).imp id fun h => ⟨h.1, h.2.1⟩
+
+/-- (chg) The blocked-waiter premise of `cancel_all_signals` crosses the two unbinds. -/
+theorem ntfnBlk_nkeepA {r : ObjRef} {σ σ' : State Unit} (k : NKeepA r σ σ')
+    (hb : ∀ y q, σ.kheap r = some (.notification y) → y.ntfnObj = .waitingNtfn q → ∀ t ∈ q, NtfnBlockedA σ t) :
+    ∀ y q, σ'.kheap r = some (.notification y) → y.ntfnObj = .waitingNtfn q → ∀ t ∈ q, NtfnBlockedA σ' t := by
+  intro y q hy hq t hm
+  obtain ⟨x0, hx0, ho⟩ := k.2 y hy
+  obtain ⟨x, o, hx, hs⟩ := hb x0 q hx0 (ho ▸ hq) t hm
+  obtain ⟨x', hx', -⟩ := k.1.2.2.2.2.2.2.1 t x hx
+  obtain ⟨x2, hx2, -, hs2⟩ := k.1.2.2.2.2.2.1 t x' hx'
+  rw [hx] at hx2
+  obtain rfl := KernelObject.tcb.inj (Option.some.inj hx2)
+  exact ⟨x', o, hx', hs2.trans hs⟩
 
 section
 variable {S A : Type} {st : machine.Store S} [L : LawfulStore st]

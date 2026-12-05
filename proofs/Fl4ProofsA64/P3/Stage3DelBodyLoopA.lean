@@ -189,9 +189,11 @@ theorem preemptionPoint_casesA {σ σ' : State Unit} {e : Except Unit Unit} (hnd
 
 /-- `DelOwnA` across a clock tick. -/
 theorem DelOwnA.tickA {σ σ' : State Unit} (h : DelOwnA σ) (t : PpTickA σ σ') : DelOwnA σ' := by
-  unfold DelOwnA
+  refine ⟨?_, h.2.keep (ChKA.ofKheap t.cur t.csc t.kheap)⟩
+  have h1 := h.1
+  unfold DelOwn0A at h1 ⊢
   rw [t.kheap, t.csc, t.rel]
-  exact h
+  exact h1
 
 /-- The check's SC: active, with a sufficient head. -/
 theorem PpFitA.sc {σ : State Unit} (h : PpFitA σ) : ∃ y k, σ.kheap σ.curSc = some (.schedContext y k) ∧
@@ -248,7 +250,7 @@ theorem ppBody_preA (B : DelBodyInvA ct m σ) (t : PpTickA σ σ') (hmono : σ.c
     rw [t.kheap] at hx
     rw [t.csc]; exact PS.2.1 x hx
   refine ⟨⟨V, fun y n hk hg z j hz => ?_, fun h x hx => ?_, fun u e => ?_, fun h => ?_,
-    fun y n hk ha hni _ => own y n hk ha hni⟩, t.cur.trans hct, fun u e => hns u (t.act ▸ e), PS', own⟩
+    fun y n hk ha hni _ => own.1 y n hk ha hni⟩, t.cur.trans hct, fun u e => hns u (t.act ▸ e), PS', own⟩
   · rw [t.kheap, t.csc] at hk hz
     rw [t.csc] at hg
     exact t.offReady hmono (fun w i hw => (BB y n hk hg).1 w i hw) hz

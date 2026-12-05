@@ -8,9 +8,10 @@ current SC, else the clear of the consumed time, then the pending interrupt.
 * **`hSendO_of_hSendP`**: it gives `kentryChargeIrqSendA`'s `hSendO`, so the kernel-entry assembly discharges one term.
 * **`afterPreemptA`**.
 
-Named premises: [J] **`take`** (interrupt service at the preempted state; discharged at the integration merge via
+Named premise: [J] **`take`** (interrupt service at the preempted state; discharged at the integration merge via
 `JStage3A.handleInterruptA` once sigwake2 removes the `SActA` / `noSwitch` / `hsuf` requirement from the waking
-steps) and [J] **`CurScChargeableA`** (`chargeable`) (both must be discharged before merge).
+steps) (must be discharged before merge). `CurScChargeableA` is no longer a premise: it is the last conjunct of `PreExitA`,
+carried by the deletion loop (`DelOwnA`).
 `take` gets the record `A64RelS3`, whose body half is `BodyOKA`, and the `mcs_preemption_point` equation, at the post
 state; it has no `PartFrA` frame from `s`. Fallback, if its discharge turns out to need one: the core
 (`chargeSendRecvCoreA`) already bounds its writes by `SchedStepNWA ∨ BufW Bf`, so that weaker frame and `SchedFrameA`
@@ -104,8 +105,8 @@ theorem hSendO_of_hSendP {Clock : A → MachineState → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- **`after_invocation` of a preempted invocation** (module docstring): the conclusion is the callers' `hPre` body.
-[J] `take` (record with `BodyOKA`, `mcs_preemption_point` equation; no `PartFrA`: fallback in the module docstring) and
-[J] `hch` (`chargeable`) must be discharged before merge. -/
+[J] `take` (record with `BodyOKA`, `mcs_preemption_point` equation; no `PartFrA`: fallback in the module docstring) must be
+discharged before merge; `chargeable` comes from `PreExitA`. -/
 theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit}
     (hA : P0.ArchTotal ar) (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
     (hnd : numDomains = 1) (hn : n = fl4A64Platform.numNodes)
@@ -125,7 +126,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pend
     (hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
       SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock)
-    (hRel : A64RelPS3 st AR ar nA n Cs s a σ m) (hPre : PreExitA σ) (hch : CurScChargeableA σ)
+    (hRel : A64RelPS3 st AR ar nA n Cs s a σ m) (hPre : PreExitA σ)
     (take : ∀ r τ, syscall.mcs_preemption_point st ar s a = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
       (do let (irq, a') ← ar.take_pending_irq r.2
           syscall.check_interrupt st ar r.1 a' irq) ⦃ out =>
@@ -135,7 +136,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {pend
         r.2 ⦄ := by
   subst hn
   obtain ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, eCs, J, P⟩ := hRel
-  obtain ⟨noSwitch, hnq, hsc, hrel, hrun, hown⟩ := hPre
+  obtain ⟨noSwitch, hnq, hsc, hrel, hrun, hown, hch⟩ := hPre
   have rec_ : ∀ s' a' τ, JStage3QA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
       s' a' τ → BodyOKA τ m → A64RelS3 st AR ar nA fl4A64Platform.numNodes Cs s' a' τ m := by
     rintro s' a' τ ⟨Q, Rl, co, cs, J1⟩ B

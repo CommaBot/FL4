@@ -14,6 +14,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.Stage3DelFinReplyA
 import Fl4ProofsA64.P3.Stage3DelFinIrqA
 import Fl4ProofsA64.P3.Stage3DelFinVcpuA
+import Fl4ProofsA64.P3.Stage3ChPrimA
 
 open Aeneas Aeneas.Std Result
 
@@ -39,17 +40,19 @@ structure RsA (σ σ' : State Unit) : Prop where
     ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x'.tcbState = x.tcbState
   off : CtOffA σ.curThread σ → CtOffA σ.curThread σ'
   ctSc : CtScKA σ.curThread σ σ'
+  /-- (chg) the frame that keeps the current SC chargeable. -/
+  ch : ChKA σ σ'
 
 theorem scActive_ofMax {u v : SchedContext} (e : u.scRefillMax = v.scRefillMax) : scActive u = scActive v := by
   unfold scActive; rw [e]
 
 instance : PreO RsA where
   refl σ := ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h,
-    fun y k h => ⟨y, h, Or.inl ⟨rfl, rfl, Or.inl rfl⟩⟩, Or.inl rfl, fun _ x h => ⟨x, h, rfl⟩, id, CtScKA.refl _ _⟩
+    fun y k h => ⟨y, h, Or.inl ⟨rfl, rfl, Or.inl rfl⟩⟩, Or.inl rfl, fun _ x h => ⟨x, h, rfl⟩, id, CtScKA.refl _ _, ChKA.refl _⟩
   trans {a b c} h1 h2 := by
     refine ⟨h2.time.trans h1.time, h2.last.trans h1.last, h2.cur.trans h1.cur, h2.csc.trans h1.csc,
       h2.cons.trans h1.cons, fun t h => h1.rel _ (h2.rel _ h), fun y k hy => ?_, ?_, fun e x hx => ?_,
-      CtOffA.trans h1.cur h1.off h2.off, h1.ctSc.trans (h1.cur ▸ h2.ctSc)⟩
+      CtOffA.trans h1.cur h1.off h2.off, h1.ctSc.trans (h1.cur ▸ h2.ctSc), ChKA.trans h1.ch h2.ch⟩
     · obtain ⟨y1, k1, c1⟩ := h1.sc y k hy
       obtain ⟨y2, k2, c2⟩ := h2.sc y1 k (by rw [h1.csc]; exact k1)
       rw [h1.csc] at k2 c2
@@ -79,22 +82,22 @@ instance : PreO RsA where
       exact ⟨x0, hx0, s1.trans s0⟩
 
 /-- A reply-frame step is an `RsA` step. -/
-theorem RvA.rs {σ σ' : State Unit} (h : RvA σ σ') : RsA σ σ' :=
+theorem RvA.rs {σ σ' : State Unit} (h : RvA σ σ') (ch : ChKA σ σ') : RsA σ σ' :=
   ⟨h.time, h.last, h.cur, h.csc, h.cons, h.rel, fun y k hy => by
     obtain ⟨y', a, b, c, d⟩ := h.sc y k hy
-    exact ⟨y', a, Or.inl ⟨b, c, d⟩⟩, h.act, h.st, h.off, h.ctSc⟩
+    exact ⟨y', a, Or.inl ⟨b, c, d⟩⟩, h.act, h.st, h.off, h.ctSc, ch⟩
 
 theorem _root_.Fl4ProofsA64.P3.DlA.rs {σ σ' : State Unit} (h : DlA σ σ') : RsA σ σ' :=
   ⟨h.time, h.last, h.cur, h.csc, h.cons, fun t ht => h.rel ▸ ht, fun y k hy =>
-    ⟨y, h.scf _ _ _ hy, Or.inl ⟨rfl, rfl, Or.inl rfl⟩⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc⟩
+    ⟨y, h.scf _ _ _ hy, Or.inl ⟨rfl, rfl, Or.inl rfl⟩⟩, Or.inl h.act, fun _ x hx => h.tcb _ _ hx, h.off, h.ctSc, h.ch⟩
 
 theorem _root_.Fl4ProofsA64.P3.DcA.rs {σ σ' : State Unit} (h : DcA σ σ') : RsA σ σ' :=
   ⟨h.time, h.last, h.cur, h.csc, h.cons, fun t ht => h.rel ▸ ht, fun y k hy =>
-    ⟨y, h.scf _ _ _ hy, Or.inl ⟨rfl, rfl, Or.inl rfl⟩⟩, Or.inl h.act, fun _ x hx => h.ct x hx, h.off, h.ctSc⟩
+    ⟨y, h.scf _ _ _ hy, Or.inl ⟨rfl, rfl, Or.inl rfl⟩⟩, Or.inl h.act, fun _ x hx => h.ct x hx, h.off, h.ctSc, h.ch⟩
 
 /-- An `RsA` step is a `DelStepA` step (the current SC is an SC). -/
-theorem RsA.step {σ σ' : State Unit} (h : CurScA σ) (K : RsA σ σ') : DelStepA σ σ' := by
-  refine ⟨K.cur, K.time, K.last, K.csc, K.cons, K.rel, fun y' k hy => ?_, K.act, K.st, K.off, K.ctSc⟩
+theorem RsA.step {σ σ' : State Unit} (h : CurScA σ) (K : RsA σ σ') : DelStepCA σ σ' := by
+  refine ⟨⟨K.cur, K.time, K.last, K.csc, K.cons, K.rel, fun y' k hy => ?_, K.act, K.st, K.off, K.ctSc⟩, K.ch⟩
   obtain ⟨y, j, hyj⟩ := h
   obtain ⟨y2, h2, c⟩ := K.sc y j hyj
   rw [h2] at hy
@@ -106,10 +109,11 @@ theorem RsA.step {σ σ' : State Unit} (h : CurScA σ) (K : RsA σ σ') : DelSte
     · exact Or.inr (Or.inr ⟨e1, e2, e3⟩)
   · exact Or.inr (Or.inl hd)
 
-theorem rs_of {α : Type} {m : SMonad Unit α} (h : RPresA m) : PresR RsA m :=
-  PresR.monoR h fun _ _ => RvA.rs
+theorem rs_of {α : Type} {m : SMonad Unit α} (h : RPresA m) (c : PresR ChKA m) : PresR RsA m :=
+  fun σ r hr => RvA.rs (h σ r hr) (c σ r hr)
 
-theorem rs_ofSk {α : Type} {m : SMonad Unit α} (h : PresR DSkA m) : PresR RsA m := rs_of (rv_ofSk h)
+theorem rs_ofSk {α : Type} {m : SMonad Unit α} (h : PresR DSkA m) : PresR RsA m :=
+  rs_of (rv_ofSk h) fun σ r hr => (h σ r hr).ch
 
 theorem rs_ofEq {α : Type} {m : SMonad Unit α} (h : PresR (@Eq (State Unit)) m) : PresR RsA m := PresR.ofEq' h
 
@@ -134,15 +138,35 @@ theorem updateSchedContext_memA {p : ObjRef} {f : SchedContext → SchedContext}
       exact ⟨sc, n, rfl, hr2⟩
     | _ => exact absurd h (Set.notMem_empty _)
 
+/-- (chg) One SC object replaced, keeping its thread or dropping it, keeps `ChKA`. -/
+theorem _root_.Fl4ProofsA64.P3.ChKA.ofScUpd {σ : State Unit} {p : ObjRef} {y Y : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext y n)) (hT : Y.scTcb = y.scTcb ∨ Y.scTcb = none) :
+    ChKA σ { σ with kheap := Function.update σ.kheap p (some (.schedContext Y n)) } := by
+  refine ⟨rfl, rfl, fun q x' hq => ?_, fun y' n' o hy ho => ?_⟩
+  · change Function.update σ.kheap p _ q = _ at hq
+    by_cases e : q = p
+    · subst e; rw [Function.update_self] at hq; exact absurd (Option.some.inj hq) (by intro h; cases h)
+    · rw [Function.update_of_ne e] at hq; exact ⟨x', hq, id, id⟩
+  · change Function.update σ.kheap p _ σ.curSc = _ at hy
+    by_cases e : σ.curSc = p
+    · rw [e, Function.update_self] at hy
+      obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hy)
+      rcases hT with h | h
+      · exact Or.inl ⟨y, n, by rw [e]; exact hk, by rw [← h]; exact ho⟩
+      · rw [h] at ho; cases ho
+    · rw [Function.update_of_ne e] at hy
+      exact Or.inl ⟨y', n', hy, ho⟩
+
 /-- One SC object replaced at `p` (the heap otherwise kept) is an `RsA` step when the new object keeps refills / max and
 drops or keeps the thread, or (a non-idle SC) is deactivated. -/
 theorem RsA.ofUpd {σ : State Unit} {p : ObjRef} {y Y : SchedContext} {n : Nat}
     (hk : σ.kheap p = some (.schedContext y n))
     (hR : (Y.scRefills = y.scRefills ∧ Y.scRefillMax = y.scRefillMax ∧ (Y.scTcb = y.scTcb ∨ Y.scTcb = none)) ∨
-      (p ≠ idleScPtr ∧ scActive Y = false)) :
+      (p ≠ idleScPtr ∧ scActive Y = false))
+    (hT : Y.scTcb = y.scTcb ∨ Y.scTcb = none) :
     RsA σ { σ with kheap := Function.update σ.kheap p (some (.schedContext Y n)) } := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun z k hz => ?_, Or.inl rfl, fun _ x' hx' => ?_, id,
-    CtScKA.ofUpd (p := p) rfl (fun x' e _ => by cases e)⟩
+    CtScKA.ofUpd (p := p) rfl (fun x' e _ => by cases e), ChKA.ofScUpd hk hT⟩
   · by_cases e : σ.curSc = p
     · rw [e, hk] at hz
       obtain ⟨rfl, rfl⟩ := KernelObject.schedContext.inj (Option.some.inj hz)
@@ -167,7 +191,7 @@ theorem updateSchedContext_rsA (p : ObjRef) (f : SchedContext → SchedContext)
   intro σ r hr
   obtain ⟨sc, n, hk, hr2⟩ := updateSchedContext_memA hr
   rw [hr2]
-  exact RsA.ofUpd hk (Or.inl (hf sc))
+  exact RsA.ofUpd hk (Or.inl (hf sc)) (hf sc).2.2
 
 /-- `sched_context_set_inactive` of a non-idle SC (a single unit: the intermediate states keep refills but not their
 maximum). -/
@@ -200,7 +224,7 @@ theorem schedContextSetInactive_rsA (p : ObjRef) (hni : p ≠ idleScPtr) :
     rw [e4, e3, e2, e1]
     simp only [Function.update_idem]
   rw [hr2]
-  exact RsA.ofUpd k1 (Or.inr ⟨hni, rfl⟩)
+  exact RsA.ofUpd k1 (Or.inr ⟨hni, rfl⟩) (Or.inl rfl)
 
 /-! ## `reply_from_kernel` and the thread ops in the `DlA` calculus -/
 
@@ -226,7 +250,7 @@ theorem setMrs_dlA (t : ObjRef) (buf : Option ObjRef) (msgs : List Message) : Nd
     obtain rfl : y3 = (_, σ) := hy3
     obtain ⟨y4, hy4, hr⟩ := mem_bindA.1 hr
     obtain ⟨ko, hko, e4⟩ := Sched.setObject_memA hy4
-    have k4 : DlA σ y4.2 := by rw [e4]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl
+    have k4 : DlA σ y4.2 := by rw [e4]; exact dlA_updTcbA (Sched.getTcb_kheapA hg) rfl rfl rfl
     refine dlA_trans k4 ?_
     refine (NdDlA.bind (NdDlA.pure _) (fun _ => ?_) : NdDlA _) y4.2 r hr
     cases buf with
@@ -250,12 +274,12 @@ theorem replyFromKernel_dlA (t : ObjRef) (x : Data × List Data) : NdDlA (replyF
 
 macro "rsres" : tactic => `(tactic|
   repeat' (first
-    | exact rs_of setSchedulerAction_rvA
-    | exact rs_of (tcbSchedDequeue_rvA _)
-    | exact rs_of (tcbReleaseRemove_rvA _)
-    | exact rs_of rescheduleRequired_rvA
-    | exact rs_of (setInactive_rvA _)
-    | exact rs_of (cancelIpc_rvA _)
+    | exact rs_of setSchedulerAction_rvA (setSchedulerAction_chA _)
+    | exact rs_of (tcbSchedDequeue_rvA _) (tcbSchedDequeue_chA _)
+    | exact rs_of (tcbReleaseRemove_rvA _) (tcbReleaseRemove_chA _)
+    | exact rs_of rescheduleRequired_rvA rescheduleRequired_chA
+    | exact rs_of (setInactive_rvA _) (setInactive_chA _)
+    | exact rs_of (cancelIpc_rvA _) (cancelIpc_chP _)
     | exact rs_ofSk (setReply_skA _ _)
     | exact rs_ofSk (setEndpoint_skA _ _)
     | exact rs_ofSk (setNotification_skA _ _)
