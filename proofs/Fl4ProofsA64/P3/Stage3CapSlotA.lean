@@ -179,7 +179,7 @@ theorem JStage3A.of_slotWBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
-    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf' stack κ n J5 (J7A st Rj) s' a σ' m := by
@@ -444,6 +444,7 @@ theorem JStage3A.of_slotWBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       vcSnap := J.vcSnap.keepA vk (fun v _ x hx => HS.back hx (fun _ _ e => by cases e) (fun _ e => by cases e))
       vcOS := J.vcOS
       userFr := userFr
+      frTh := frTh
       bfSpec := bfSpec'
       curVcpuNone := HS.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q (QKeepA.of_slotA HS)
@@ -492,7 +493,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
-    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ')
+    (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m :=
@@ -503,7 +504,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (nullOrig := nullOrig) (frBase := frBase) (devFr := devFr) (finCov := finCov) (zombieNoVcpu := zombieNoVcpu)
     (zombieTcb := zombieTcb) (bufOff := bufOff) (zombieBnd := zombieBnd) (devUtOff := devUtOff) (sidle := sidle)
     (capTy := capTy) (vcRun := vcRun) (vcSym1 := vcSym1) (vcSym2 := vcSym2) (symL := symL) (zwf := zwf) (fhOK := fhOK)
-    (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr) (j5 := j5) (j7 := j7)
+    (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr) (frTh := frTh) (j5 := j5) (j7 := j7)
 
 end
 

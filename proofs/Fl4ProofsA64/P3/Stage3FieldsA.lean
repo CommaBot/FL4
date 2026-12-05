@@ -195,6 +195,29 @@ theorem UserFrSpecA.keepA {σ σ' : Fl4SpecA64.State Unit} (capE : ∀ u ∈ OS,
     (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := fun y hy p size rights mapped ept asid va hc =>
   dp _ _ _ (h y hy p size rights mapped ept asid va ((capE y hy).symm.trans hc))
 
+variable (st) in
+/-- **[J] (frth, Architect 21:53Z) `FrThA`**: every live non-device Frame cap of `OS` names an `other` object of the
+typed heap `th` of its full size `2 ^ bits` (`size.bits = ok bits`; A64 frame types 7 / 9 / 10). -/
+def FrThA (th : TypedHeapA) (OS : Set U64) (s : S) : Prop :=
+  ∀ y ∈ OS, ∀ p size rights x1 x2 x3 x4 bits,
+    capA st s y = .Frame p size rights false x1 x2 x3 x4 → size.bits = ok bits →
+      th p = some (.other (2 ^ bits.val))
+
+/-- A frame cap after was a frame cap of the same page and size before (any other fields): `FrThA` is kept when the
+typed heap keeps the `other` objects. -/
+theorem FrThA.ofSrc {th th' : TypedHeapA} {s' : S}
+    (src : ∀ y ∈ OS, ∀ p size rights x1 x2 x3 x4, capA st s' y = .Frame p size rights false x1 x2 x3 x4 →
+      ∃ z ∈ OS, ∃ r0 a b c d, capA st s z = .Frame p size r0 false a b c d)
+    (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z))
+    (h : FrThA st th OS s) : FrThA st th' OS s' := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
+  obtain ⟨z, hz, r0, a, b, c, d, e⟩ := src y hy p size rights x1 x2 x3 x4 hc
+  exact thE _ _ (h z hz p size r0 a b c d bits e hb)
+
+theorem FrThA.keepA {th th' : TypedHeapA} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z))
+    (h : FrThA st th OS s) : FrThA st th' OS s' :=
+  FrThA.ofSrc (fun y hy p size rights x1 x2 x3 x4 hc => ⟨y, hy, rights, x1, x2, x3, x4, (capE y hy).symm.trans hc⟩) thE h
+
 theorem DevFrDisjA.keepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
       σ'.kheap p = some (.archObj (.dataPage dev pg)))

@@ -219,7 +219,7 @@ private theorem asUser_seqH {σ σ1 σ2 : State Unit} {t : ObjRef} {x : Tcb}
 private theorem VcpuRec6A.with_hw {Z : XSetsA} {OS : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {s : S} {σ : Fl4SpecA64.State Unit} (R6 : VcpuRec6A st Z OS Bf s σ) (hw' : HwRootA) :
     VcpuRec6A st { Z with hw := hw' } OS Bf s σ :=
-  ⟨R6.snap, R6.vcSym1, R6.vcSym2, R6.vcBack, R6.runBack, R6.vcOS, R6.frOff, R6.userFr, R6.bfSpec⟩
+  ⟨R6.snap, R6.vcSym1, R6.vcSym2, R6.vcBack, R6.runBack, R6.vcOS, R6.frOff, R6.userFr, R6.frTh, R6.bfSpec⟩
 
 private def j3aVcpuRec6A {AR : A → HwRootA → Prop}
     {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -228,7 +228,7 @@ private def j3aVcpuRec6A {AR : A → HwRootA → Prop}
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     VcpuRec6A st Z OS Bf s σ :=
-  ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.bfSpec⟩
+  ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.frTh, J.bfSpec⟩
 
 /-! ## Section 0b: `SysL ∧ SymL` transport for VCPU / `set_thread_state` writes on `JStage3A` -/
 
@@ -1032,12 +1032,13 @@ private theorem set_thread_state_running_coreA
     rw [kb]
     intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
+  have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
   have hUserFr' : UserFrSpecA st OS s' σ' :=
     R6.userFr.keepA capE fun p _ _ h => by
       rw [hKhOther p (fun e => by rw [e, hk] at h; cases h)]; exact h
   have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
-      R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+      R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · rw [hTcbOff u hu 3664#u64 (by simp) (by simp) (Or.inr (by decide))]
       intro hne
       have hvV := (J.vcRun.tcb u hu).resolve_left hne
@@ -1521,11 +1522,12 @@ private theorem vcpu_clear_run_pair_coreA
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s2) s2 := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
+  have hFrTh' : FrThA st Z.th OS s2 := R6.frTh.keepA capE fun _ _ e => e
   have hUserFr' : UserFrSpecA st OS s2 σ' :=
     R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
   have hR6' : VcpuRec6A st Z OS Bf s2 σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
-      R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+      R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · rw [hmem_other _ (al_tcb u hu 3664#u64 (by decide) (by decide))
         (hdisj_tcb_vc u hu 3664#u64 (by decide)) (hdisj_tcb_t u hu 3664#u64 (by decide) (Or.inr (by decide)))]
       intro hne
@@ -1805,11 +1807,12 @@ private theorem vcpu_tcb_reg_wr_coreA
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
+  have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
   have hUserFr' : UserFrSpecA st OS s' σ' :=
     R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
   have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun vc hvc => ?_, fun vc hvc hv0 => ?_, fun u hu hu0 => ?_,
-      R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+      R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]
       intro hne
       have hvV' := (J.vcRun.tcb u hu).resolve_left hne
@@ -2266,11 +2269,12 @@ private theorem vcpu_dissoc_bind_stage3TA
   have hFrOff' : FrOff st Z.Cs OS (L.ksb s4) s4 := by
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
+  have hFrTh' : FrThA st Z.th OS s4 := R6.frTh.keepA capE fun _ _ e => e
   have hUserFr' : UserFrSpecA st OS s4 σ' :=
     R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
   have hR6' : VcpuRec6A st Z OS Bf s4 σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
-      R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+      R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · by_cases eu : u = t
       · subst eu; intro h; exact absurd hmem_t3664 h
       · rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inl eu)]
@@ -3914,7 +3918,7 @@ theorem vcpu_detach_stage3GA
     (hRunBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t)
     (hVcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
     (hFrOff : FrOff st Z.Cs OS (L.ksb s) s)
-    (hUserFr : UserFrSpecA st OS s σ)
+    (hUserFr : UserFrSpecA st OS s σ) (hFrTh : FrThA st Z.th OS s)
     (hBfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
@@ -3959,7 +3963,7 @@ theorem vcpu_detach_stage3GA
             x'.tcbState = x.tcbState) ∧
       FrKeepA st OS s σ res.1 σ' ⦄ := by
   let R6 : VcpuRec6A st Z OS Bf s σ :=
-    ⟨hSnap, hVcSym1, hVcSym2, hVcBack, hRunBack, hVcOS, hFrOff, hUserFr, hBfSpec⟩
+    ⟨hSnap, hVcSym1, hVcSym2, hVcBack, hRunBack, hVcOS, hFrOff, hUserFr, hFrTh, hBfSpec⟩
   unfold vcpu.detach
   refine WP.spec_bind (vcpu_cancel_run_stage3TA J hSV R6 hCl ht) ?_
   rintro ⟨s1, a1⟩ ⟨σ1, ha1, hsp_can, J1, hSV1, R6_1, hCl1, ht1, hl1, hrt1, -, hksb1, hcpu1, osk1, hw1, hHS1, fk1⟩

@@ -507,6 +507,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   every step off the node words of the scheduler's read set (`SchedSRN.ipiKeepR`) and by every scheduler step
   (`SchedSRN.ipiKeepW`: the narrowed `SKsA` leaves the pair out of `SWrA`). -/
   ipiZero : Sched.SilentScheduleIpiA (st := st) s
+  /-- [J] (frth, Architect 21:53Z) Every live non-device frame cap names an `other` object of `Z.th` of its size. -/
+  frTh : FrThA st Z.th OS s
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

@@ -39,6 +39,18 @@ theorem utNewFrame_objA {nt us b p rights x3 x4 : U64} {size : capability.FrameS
   interval_cases k <;> simp [newCapA] at h <;> obtain ⟨-, rfl, -⟩ := h <;>
     simp [objTypeOfA, archDataToObjType] at htt <;> subst htt <;> exact ⟨by simp, rfl⟩
 
+/-- A new frame cap's object kind: `utKindA` is its `other` object of the cap's full size, for a type `UtNewA` creates
+objects of. -/
+theorem utKind_frameA {nt us b p rights x3 x4 bits : U64} {size : capability.FrameSize} {x1 x2 : Bool}
+    (hn : nt.val < 15) (h : newCapA nt.val b us false = .Frame p size rights false x1 x2 x3 x4)
+    (hb : size.bits = ok bits) :
+    nt.val ≠ 0 ∧ (nt.val ≠ 5 ∧ nt.val ≠ 8 ∧ nt.val ≠ 11 ∧ nt.val ≠ 13 ∧ nt.val ≠ 14) ∧
+      utKindA nt us = .other (2 ^ bits.val) := by
+  unfold utKindA
+  generalize nt.val = k at h hn ⊢
+  interval_cases k <;> simp [newCapA] at h <;> obtain ⟨-, rfl, -⟩ := h <;>
+    simp only [capability.FrameSize.bits] at hb <;> rw [← okinj hb] <;> simp [zA]
+
 /-- The record-edit-#6 fields of the grown record, but the VCPU snapshot. -/
 structure UtRec6OutA {S : Type} (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (OS' : Set U64) (s' : S)
     (σ' : State Unit) : Prop where
@@ -48,6 +60,7 @@ structure UtRec6OutA {S : Type} (st : machine.Store S) [L : LawfulStore st] (Z' 
   runBack : ∀ t ∈ Z'.T, L.mem s' (runVcpuA t) ≠ 0#u64 → L.mem s' (wa (L.mem s' (runVcpuA t)) 24#u64) = t
   vcOS : ∀ b, VcW Z'.V b → ¬ InOS OS' b
   userFr : UserFrSpecA st OS' s' σ'
+  frTh : FrThA st Z'.th OS' s'
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
@@ -161,7 +174,8 @@ theorem utRt_rec6A
     have b := bjv j hj
     rw [z12] at b ⊢
     exact ⟨e12, j, hj, rfl, b.1, by omega⟩
-  refine ⟨?win, ?dev, ?back, ?run, ?os, ?fr⟩
+  have thFree : ∀ q, UtNewA false nt us aligned win.val q → Z.th q = none := utRt_ipcFreeA J hx hc W h1 h2
+  refine ⟨?win, ?dev, ?back, ?run, ?os, ?fr, ?th⟩
   case win =>
     intro u hu q b f hcu
     rcases caps u hu with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨uO, g⟩
@@ -259,6 +273,19 @@ theorem utRt_rec6A
     · rw [g] at hcy; cases hcy
     · rw [g] at hcy
       exact O.keep _ _ (J.userFr y yO q size rights mapped ept asid va hcy) (fun _ _ e => by cases e)
+  case th =>
+    intro y hy q size rights x1 x2 x3 x4 bits hcy hb
+    rcases caps y hy with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨yO, g⟩
+    · rw [g] at hcy; cases hcy
+    · rw [g] at hcy
+      obtain ⟨eq, -⟩ := newCapA_frame hn hcy
+      obtain ⟨n0, n5, uk⟩ := utKind_frameA hn hcy hb
+      have nw : UtNewA false nt us aligned win.val q := ⟨rfl, n0, n5, j, hj, eq⟩
+      show utRtThA Z.th false nt us aligned win.val q = _
+      rw [utRtTh_newA nw, uk]
+    · rw [g] at hcy; cases hcy
+    · rw [g] at hcy
+      exact utRtTh_growA thFree (J.frTh y yO q size rights x1 x2 x3 x4 bits hcy hb)
 
 set_option maxHeartbeats 1000000 in
 /-- **`vcSnap` after the spec's `vcpu::init` step** (module docstring). -/

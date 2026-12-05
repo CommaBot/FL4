@@ -123,6 +123,7 @@ structure VcpuRec6A {S : Type} (st : machine.Store S) [L : LawfulStore st]
   vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b
   frOff : FrOff st Z.Cs OS (L.ksb s) s
   userFr : UserFrSpecA st OS s σ
+  frTh : FrThA st Z.th OS s
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
 
 /-! ## Section 2: Write footprint and disjointness -/
@@ -520,7 +521,7 @@ theorem JStage3VcpuCoreA.toJA
     (vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
     (runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t)
     (vcSnap : VcpuStateSnapA Z.V (L.mem s) σ) (vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
-    (userFr : UserFrSpecA st OS s σ) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
+    (userFr : UserFrSpecA st OS s σ) (frTh : FrThA st Z.th OS s) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m :=
   { toJEntA := ⟨⟨J.ent, sysl⟩, J.j, J.tcbs, J.scs, J.sq, J.ap, J.pp, J.s1, J.ko, J.ptH, J.tabInj,
       J.poolOff, J.objAlloc, J.idleAnchor, J.vsVc⟩
@@ -538,7 +539,7 @@ theorem JStage3VcpuCoreA.toJA
     vcSym2 := vcSym2, blkQ := J.blkQ, heapWin := heapWin, coresAll := coresAll,
     ptCapIn := ptCapIn, symL := symL, fhOK := fhOK, zwf := zwf, schedValid := schedValid,
     utWin := utWin, devWin := devWin, vcBack := vcBack, runBack := runBack, vcSnap := vcSnap,
-    vcOS := vcOS, userFr := userFr, bfSpec := bfSpec, curVcpuNone := J.curVcpuNone,
+    vcOS := vcOS, userFr := userFr, frTh := frTh, bfSpec := bfSpec, curVcpuNone := J.curVcpuNone,
     ipcSorted := J.ipcSorted, activeReplyScs := J.activeReplyScs, bufVs := J.bufVs,
     domOK := J.domOK, ipiZero := J.ipiZero, j5 := J.j5, j7 := J.j7 }
 
@@ -556,7 +557,7 @@ theorem JStage3VcpuCoreA.toJA_vcpuA {hw' : HwRootA} {a' : A} {σ' : Fl4SpecA64.S
     (fun t ht => by rw [capE _ (J0.j5.2.1 _ (isSlot_fhA ((J0.sr.thT t).2 ht)))]; exact J0.fhOK t ht)
     (fun y hy p zt n hc => J0.zwf y hy p zt n ((capE y (J0.j5.2.1 y hy)).symm.trans hc))
     hSV' (J0.utWin.keepA capE) (J0.devWin.keepA capE)
-    R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.bfSpec
+    R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.frTh R6'.bfSpec
 
 omit [J7PpA st J7] [J7FrA st J7] in
 theorem JStage3VcpuCoreA.scFoot_heapPA

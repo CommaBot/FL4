@@ -240,7 +240,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       (_ : SchedValidA σ) (_ : VcpuStateSnapA Z'.V (L.mem s) σ) (_ : VcSym1A st Z'.T s) (_ : VcSym2A st Z'.V s)
       (_ : ∀ v ∈ Z'.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
       (_ : ∀ u ∈ Z'.T, L.mem s (runVcpuA u) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA u)) 24#u64) = u)
-      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st OS s σ) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
+      (_ : ∀ b, VcW Z'.V b → ¬ InOS OS b) (_ : FrOff st Z'.Cs OS (L.ksb s) s) (_ : UserFrSpecA st OS s σ) (_ : FrThA st Z'.th OS s) (_ : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
       (_ : Clock a σ.machineState)
       (_ : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
       (_ : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -353,7 +353,7 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       (J.sidle.f6 sl).1 c hc' (e ▸ hcap)
     have hCl := hTime.2.1
     have hSym1 := X.vcSym1
-    have hDetN := hDetS J hSVσ X.vcSnap X.vcSym1 X.vcSym2 X.vcBack X.runBack X.vcOS X.frOff X.userFr X.bfSpec hCl
+    have hDetN := hDetS J hSVσ X.vcSnap X.vcSym1 X.vcSym2 X.vcBack X.runBack X.vcOS X.frOff X.userFr X.frTh X.bfSpec hCl
       (fun s' a' ms u h => Da.clockVm s' a' ms u h) Da.clockVcpuFlush Da.clockVcpuFlushState Da.clockFr hP hAK hVR
       hCs h1 ht
     have hDet : vcpu.detach st ar s a t ⦃ res =>
@@ -385,7 +385,8 @@ theorem finHookThreadA {ipa : U64} (s0 : S)
       exact ⟨Q', R', hw', σ', m1, J1, sv, v1, v2, cl, c1, c2, c3, kb, cp, caps, bd, sc, sta, sp,
         { utWin := X.utWin.keepA fun u hu => k.capA hu
           devWin := X.devWin.keepA fun u hu => k.capA hu
-          vcBack := vb, runBack := rb, vcSnap := snap, vcOS := X.vcOS, userFr := uf, bfSpec := X.bfSpec
+          vcBack := vb, runBack := rb, vcSnap := snap, vcOS := X.vcOS, userFr := uf, bfSpec := X.bfSpec,
+          frTh := X.frTh.keepA (fun u hu => k.capA hu) fun _ _ e => e
           vcSym1 := v1, vcSym2 := v2, heapWin := X.heapWin, coresAll := X.coresAll
           zwf := fun y hy p zt c e => X.zwf y hy p zt c ((k.capA (D.sub y hy)).symm.trans e)
           frOff := FrOff.ks kb (CapInv.keepO X.frOff k)

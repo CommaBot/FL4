@@ -345,10 +345,12 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
         cases e : w1ThA kb ib nc p with
         | none => exact absurd e hp
         | some k => exact ⟨k, rfl⟩
-      rcases w1ThA_cases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | hb
+      rcases w1ThA_cases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨hF, -⟩ | hb
       · exact sp_ne_scA (by norm_num) (by norm_num)
       · exact sp_ne_scA (by norm_num) (by norm_num)
-      · exact sp_ne_scA (by norm_num) (by norm_num)
+      · intro e
+        have h1 := specPtr_eq_idleSc.1 e
+        unfold FrPg at hF; omega
       · rcases bootTh_loc hL hK hb with ⟨c, hc, rfl, -⟩ | ⟨hn, -⟩
         · exact idleTA_ne_sc hL hc
         · exact irqN_ne_sc hK hn
@@ -617,12 +619,13 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     · left; rw [fl4Ptr_idleSc]; norm_num
     · exact (Set.notMem_empty p hp).elim
     · exact (Set.notMem_empty p hp).elim
-    · left
-      rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hOld
-      · rw [vRR]; norm_num [ObjKindA.size]
-      · rw [vRT]; norm_num [ObjKindA.size]
-      · rw [vIP]; norm_num [ObjKindA.size]
-      · rcases bootTh_loc hL hK hOld with ⟨c, hc, _, hv, _, hn⟩ | ⟨_, i, hi, hv, _, hn⟩
+    · rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hOld
+      · left; rw [vRR]; norm_num [ObjKindA.size]
+      · left; rw [vRT]; norm_num [ObjKindA.size]
+      · have h20 : (20#u64 : U64).val = 20 := rfl
+        unfold FrPg at hF; simp only [ObjKindA.size, h20]; omega
+      · left
+        rcases bootTh_loc hL hK hOld with ⟨c, hc, _, hv, _, hn⟩ | ⟨_, i, hi, hv, _, hn⟩
         · rw [hv, hn]; have ht := P.ibR; omega
         · rw [hv, hn]; have ht := P.kbR; omega
     · have h20 : (20#u64 : U64).val = 20 := rfl

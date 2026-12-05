@@ -367,7 +367,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
     (runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 →
       L.mem s (core.num.U64.wrapping_add (L.mem s (runVcpuA t)) 24#u64) = t)
     (vcSnap : VcpuStateSnapA Z.V (L.mem s) σ) (vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
-    (userFr : UserFrSpecA st OS s σ) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
+    (userFr : UserFrSpecA st OS s σ) (frTh : FrThA st Z.th OS s) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m where
   sys := ⟨J.ent, sysl⟩
   j := J.j
@@ -446,6 +446,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   vcSnap := vcSnap
   vcOS := vcOS
   userFr := userFr
+  frTh := frTh
   bfSpec := bfSpec
   curVcpuNone := J.curVcpuNone
   ipcSorted := J.ipcSorted

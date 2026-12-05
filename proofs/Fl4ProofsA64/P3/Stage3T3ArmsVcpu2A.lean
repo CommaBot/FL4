@@ -487,10 +487,11 @@ private theorem vcpu_unbind_ext_stage3TA
     have hSnap'' := VcpuStateSnapA.of_vcpuStepA J' R6'.snap hw_refl hHS fun v hv => by
       obtain ⟨x, hkx, -⟩ := J'.j.2.1.obj v hv
       exact (R6'.snap.snap v hv x hkx).2.2.2.2
+    have hFrTh'' : FrThA st Z.th OS s' := R6'.frTh.keepA (fun _ _ => rfl) fun _ _ e => e
     have hUserFr'' : UserFrSpecA st OS s' σ'' :=
       R6'.userFr.keepA (fun _ _ => rfl) fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
     have hR6'' : VcpuRec6A st { Z with hw := hw' } OS Bf s' σ'' :=
-      ⟨hSnap'', R6'.vcSym1, R6'.vcSym2, R6'.vcBack, R6'.runBack, R6'.vcOS, R6'.frOff, hUserFr'', R6'.bfSpec⟩
+      ⟨hSnap'', R6'.vcSym1, R6'.vcSym2, R6'.vcBack, R6'.runBack, R6'.vcOS, R6'.frOff, hUserFr'', hFrTh'', R6'.bfSpec⟩
     exact ⟨hw', σ'', hsp_ext, J'', hSV'', hR6'', hvc0, hrc0', hclr, hkeep0, hksb, hcpu, osk⟩
 
 /-- Two-write association step (`vc + 0 := ptr`, `ptr + 3664 := vc`) lifted across `JStage3TA`
@@ -779,11 +780,12 @@ private theorem vcpu_assoc_stage3TA
     rw [hw.1]
     intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
+  have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
   have hUserFr' : UserFrSpecA st OS s' σ' :=
     R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
   have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
     refine ⟨hSnap', fun u hu hne => ?_, fun v hv hne => ?_, fun v hv hne => ?_, fun u hu hne => ?_,
-      R6.vcOS, hFrOff', hUserFr', R6.bfSpec⟩
+      R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · by_cases huu : u = ptr
       · subst huu; rw [hmem_ptr3664, hmem_vc_same]
       · rw [hmem_tcb_other u hu 3664#u64 (by decide) (by decide) (Or.inl huu)] at hne ⊢
@@ -2281,6 +2283,7 @@ theorem vcpu_write_state_from_frame_stage3TA {ar : machine.Arch A} {Ub : Set U64
        fun y hy p sz r mp ept asid va hc b hb => by
          rw [invf.hw.1]; exact R6.frOff y hy p sz r mp ept asid va (by rwa [← hcapE y hy]) b hb,
        R6.userFr.keepA hcapE (fun _ _ _ h => invf.hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)),
+       R6.frTh.keepA hcapE (fun _ _ e => e),
        R6.bfSpec⟩,
       hwf_sub⟩
   -- Helper for trailing GPRS block (identical across loop1, loop3, loop4)
