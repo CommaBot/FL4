@@ -9,6 +9,7 @@ Deferred (backlog): PT map into a high window or Stage-2, frame map Stage-2, the
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P3.Stage3T3ArmsA
 import Fl4ProofsA64.P3.Stage3T3ArmHiA
+import Fl4ProofsA64.P3.Stage3T3ArmPtHiA
 import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.VsArmA
 import Fl4ProofsA64.P3.Stage3T3DecEqA
@@ -426,6 +427,50 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           (([] : List Fl4SpecA64.Data), σ') ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1)
 
+  | ptMapHi
+      {x0 : U64}
+      {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
+      {s3 : S}
+      {ptr asid0 va0 : U64}
+      {bB bC bD bF : Bool}
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+      (hEO : ExtTabOffA (L := L) Z m s)
+      (cte : Fl4SpecA64.CslotPtr)
+      (hab : AbsSlotA Z.th cte)
+      (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr false asid0 va0)
+      (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
+      (hS2 : ptr ∉ S2PgE Z.X Z.T2)
+      (hY : ptr ∉ Z.Y)
+      (length buf : U64)
+      (extra : Aeneas.Std.Array obj.Slot 3#usize)
+      (hx : vspace.extra extra 0#usize = ok (some x0))
+      (hlen : length ≥ 2#u64)
+      (p1 asid1 : U64)
+      (mp1 : Bool)
+      (h16 : asid1.val < 2 ^ 16)
+      (hx0c : capA st s x0 = .HighVSpace p1 mp1 asid1)
+      (vaddr : U64)
+      (h0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok vaddr)
+      (hD : D = (NonDetE.liftME Fl4ArchInvocation.extVSpace
+      (decodeHighPageTableMap (Z := Unit) cte (.pageTableCap (specPtr ptr) .normalPtT none)
+        (extRootCapA .high (specPtr p1) (asidDataA mp1 asid1)) vaddr.bv)).run σ)
+      (hres : vspace.map_high_page_table st s (cslotAddrA cte) ptr (.HighVSpace p1 mp1 asid1) vaddr =
+        ok (core.result.Result.Ok (), s3))
+      (hcov : SlotCov st OS s (cslotAddrA cte))
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hpin : ∀ iv, (.ok (.extVSpace iv), σ) ∈ D.1 → DecPinA bC Z.th σ (cslotAddrA cte) (.invokeArchObject (.extVSpace iv))) :
+      VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMPageTableMap length (cslotAddrA cte) bB bC bD bF buf extra
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb) (iv : ExtVSpaceInvocation),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+          (.ok (.extVSpace iv), σ) ∈ D.1 ∧
+          (([] : List Fl4SpecA64.Data), σ') ∈
+        (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1)
+
+
 variable {st}
 
 set_option maxHeartbeats 8000000 in
@@ -504,6 +549,13 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
       decInv_frameA ar s a _ lenD _ fp sz rt dev mp false asid va bB callD bD bF bufD ex,
       decFrame_hiA hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c])]
     exact hres
+  | @ptMapHi x0 D s3 ptr asid0 va0 bB bC bD bF hnvm hTO hEO cte hab hcap UP hS2 hY length buf extra hx hlen p1 asid1 mp1 h16 hx0c vaddr h0 hD hres hcov hext hSC hpin =>
+    obtain ⟨x, iv, σ3, Ac', Tb', Lv', nL, hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.ptMapHiA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (cte := cte) (hab := hab) (hcap := hcap) (UP := UP) (hS2 := hS2) (hY := hY) (length := length) (buf := buf) (extra := extra) (x0 := x0) (hx := hx) (hlen := hlen) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0c := hx0c) (vaddr := vaddr) (h0 := h0) (hD := hD) (hres := hres) (hcov := hcov) (hext := hext) (hSC := hSC)
+    refine ⟨s3, a, σ3, ?_, ⟨x, iv, hc0, hc1, hc2, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
+    rw [show capA st s (cslotAddrA cte) = (.PageTable ptr false asid0 va0) from (capAtA_eq (st := st) _ _).symm.trans hcap]
+    refine (decInv_ptA ar s a _ length _ ptr false asid0 va0 bB bC bD bF buf extra).trans ?_
+    rw [decPt_hiA hx hlen h0 (by rw [capA_eq, hx0c]), hres]
+    first | (simp only [bind_ok]; done) | (simp only [bind_ok]; rfl) | simp [bind_ok]
 
 /-- **Every Vs arm in scope runs and keeps the record.** -/
 theorem VsScopeA.sound {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
