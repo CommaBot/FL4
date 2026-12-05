@@ -471,7 +471,7 @@ theorem wit_scopeU (O : OpaqueWA) (OU : OpaqueUtWA) (hI : ∀ n, Fl4SpecA64.irqO
   · intro calling blocking donate _ info buf r1 e mi sl' c excaps buffer argsU einfo ebuf elr eex Q' r0 s0 a0 _ _
     obtain ⟨Out, S⟩ := wit_utScopeU (Z := { witZA with Q := Q, R := Rl }) O OU U rfl rfl hτc hτk einfo ebuf elr eex Q' ab
       calling blocking donate
-    exact DispScopeA.of4 ⟨Out, Or.inr (Or.inr (Or.inl S))⟩
+    exact DispScopeA.of4 ⟨Out, Or.inr (Or.inr (Or.inl (Or.inl S)))⟩
   · intro calling blocking donate _ info buf r1 e x s' a' h1 h2 h3 h4 hdec _
     exact (wit_noDecodeErrU O OU U hsl hr _ h1 h2 h3 h4 hdec).elim
   · refine
