@@ -40,7 +40,9 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
   types (Architect's ruling of generation 3, decision 1 (i); "The `ext`
   hook" below): one `| ext …` constructor or `ext` field per type, its
   payload in `Ext/ArchTypes`, every ported function unchanged on every
-  non-`ext` value. One function also tests an `ext` value outside a match
+  non-`ext` value, with two named exceptions in value (not in shape): `userVtop := fl4UserVtop` (`Machine.lean`,
+  generation 7) and the `Decode.lean` flush bound `end > userVtop` (generation 8), Architect's rulings in "Two FL4 hooks"
+  (ll. 424–439). One function also tests an `ext` value outside a match
   (`end_timeslice`, Architect's ruling of generation 4; "In-port hooks"
   below).
 - **Multi-core-ready.** Nothing in the port or in `Ext/` assumes a single core
@@ -336,7 +338,8 @@ with its payload in the leaf module `Ext/ArchTypes` (which imports only
 
 `ExtArchObj` and `ExtTcb` take the port's `PTE` and `Cap` as parameters
 (the leaf cannot name them). Every ported function is unchanged on every
-non-`ext` value. The `ext` arms, each marked `FL4 hook` in the source:
+non-`ext` value, except the two value changes of "Two FL4 hooks" (`userVtop` in `Machine.lean`, generation 7; the `Decode.lean`
+flush bound, generation 8). The `ext` arms, each marked `FL4 hook` in the source:
 
 | function (l4v) | `ext` arm | why |
 |---|---|---|
