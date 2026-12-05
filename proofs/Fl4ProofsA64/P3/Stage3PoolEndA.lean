@@ -180,6 +180,20 @@ theorem poolPtZA {H0 : Heap} {Cs OS0 Vc Ub Pt : Set U64} {ia ie : Nat} {s0 s5 : 
   · exact Or.inr (E1.post.zr b (vr.al b (Or.inl hb)) lo hi)
   · exact (ptKs b hb (by rw [table]; exact asW_at (L.ksb s0) i)).elim
 
+/-- **`VcCap` after the perform tail** at any vcpu set the dropped record satisfies: the parent slot becomes `Untyped`,
+the destination `AsidPool`, every other slot of `OSd` keeps its cap (`MakePoolExpoA.capP/capD/capK`). -/
+theorem poolVcCapA {V OSd OS' : Set U64} {s s5 : S} {pA dA frame fi base : U64} (h0 : VcCap st V OSd s)
+    (hsub : OS' ⊆ OSd) (capP : capA st s5 pA = .Untyped frame 12#u64 fi false)
+    (capD : capA st s5 dA = .AsidPool frame base)
+    (capK : ∀ y ∈ OSd, y ≠ pA → y ≠ dA → capA st s5 y = capA st s y) : VcCap st V OS' s5 := by
+  intro y hy
+  by_cases a : y = pA
+  · rw [a, capP]; exact VcCapP.ut _ _ _ _ _
+  by_cases b : y = dA
+  · rw [b, capD]; exact fun v h => by cases h
+  rw [capK y (hsub hy) a b]
+  exact h0 y (hsub hy)
+
 end
 
 end
