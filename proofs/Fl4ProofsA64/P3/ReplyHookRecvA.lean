@@ -31,11 +31,11 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
-/-- **`BlkOK` after `cancel_ipc` of a receiver** (the receive arm of A64 P1's `fin_reply.blk`, which needs no
+/-- **`BlkOK` after `cancel_ipc` of a thread blocked on a receive or a reply** (the receive arm of A64 P1's `fin_reply.blk`, which needs no
 `RunVcpuInv`). -/
 theorem JStage3BA.cancelRecv_blkA {ar : machine.Arch A}
     (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {i : U64} (hiT : i ∈ H.tcbs) (hrecv : L.mem s (Fl4ProofsA64.P1.stA i) = sched.TS_BLOCKED_ON_RECV) :
+    {i : U64} (hiT : i ∈ H.tcbs) :
     ipc.cancel_ipc st ar s a i ⦃ r =>
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, -, hS, hSg⟩ := J.blkA
@@ -51,10 +51,10 @@ theorem JStage3BA.cancelRecv_blkA {ar : machine.Arch A}
 /-- `JStage3BA.cancelRecv_blkA` at `JStage3TA`. -/
 theorem JStage3TA.cancelRecv_blkA {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {i : U64} (hiT : i ∈ H.tcbs) (hrecv : L.mem s (Fl4ProofsA64.P1.stA i) = sched.TS_BLOCKED_ON_RECV) :
+    {i : U64} (hiT : i ∈ H.tcbs) :
     ipc.cancel_ipc st ar s a i ⦃ r =>
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.1 ⦄ :=
-  J.toBA.cancelRecv_blkA hiT hrecv
+  J.toBA.cancelRecv_blkA hiT
 
 /-- A TCB word at an offset the receive arm does not write. -/
 theorem JStage3BA.tcbWord_offRecvA
@@ -216,7 +216,7 @@ theorem JStage3BA.replyRecv_recFA [J7PpKA st J7] {ar : machine.Arch A} (hA : P0.
       rw [hb] at h
       cases h
       exact ⟨z, hkz, hq⟩)
-  have blk := J.cancelRecv_blkA (ar := ar) htH hrecv
+  have blk := J.cancelRecv_blkA (ar := ar) htH
   have rv : ipc.cancel_ipc st ar s a t ⦃ r => RunVcpuInv st H.tcbs r.1 ⦄ := by
     obtain ⟨⟨s1, a1⟩, hr, -⟩ := spec_existsA rel
     rw [hr, bind_ok] at rvi

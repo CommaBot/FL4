@@ -54,6 +54,7 @@ set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across an operation body** (module docstring). -/
 theorem JStage3A.of_stepFinA {Ac' : Set U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {stack' : U64 → List U64}
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ') (Qk : QKeepA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
@@ -64,15 +65,16 @@ theorem JStage3A.of_stepFinA {Ac' : Set U64}
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
     (ep : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (ntfn : NtfnStateRel N Z.T (L.mem s') σ')
-    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack)
+    (reply : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (bufCover : BufCover st Z.T Bf s' σ') (bufAl : UtBufAlA Z.T σ')
     (idleNoFault : IdleNoFaultA m σ') (mcp : McpRelA Z.T m (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
-    (schedValid : SchedValidA σ') :
+    (schedValid : SchedValidA σ')
+    (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c := by exact fun _ _ h => h) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
-      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
+      Bf stack' κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
   have kb : L.ksb s' = L.ksb s := w.1
   have osk : OSKeep st OS s s' := J.osKeep_stepNA w
   have vsr : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b := fun b hb => by
@@ -124,7 +126,7 @@ theorem JStage3A.of_stepFinA {Ac' : Set U64}
         rw [eI]
         exact w.mem_eq hal (J.irq_offStepNA hi))⟩, J.j5.2.1,
       fun y hy hn => by rw [osk.capA hy]; exact J.j5.2.2 y hy hn⟩
-  exact JStage3A.of_schedWrN J (Q := Q) (Rl := Rl) (curOf := curOf) (curScOf := curScOf) (a' := a) w HS SSz Qk hum
+  exact JStage3A.of_schedWrN J (hsub := hsub) (Q := Q) (Rl := Rl) (curOf := curOf) (curScOf := curScOf) (a' := a) w HS SSz Qk hum
     J.j.1.ar hcurOf bufAl sys sq poolOff sr scCov ep ntfn reply bufCover idleNoFault mcp yieldRel sinv sidle runVcpu
     blkQ symL schedValid j5 j7
 
