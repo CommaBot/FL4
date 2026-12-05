@@ -234,6 +234,15 @@ theorem SameNA.ext {σ : Fl4SpecA64.State Unit} (h : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y
     ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ :=
   h.of_mem fun b hb => H.mem b (.ext b hb)
 
+/-- (Stage 5) `VsUniqA` carried by a state agreeing on the footprint outside the slots, when the page-table caps are
+closed (`PtClosedA`). -/
+theorem SameNA.vsu {σ σ' : Fl4SpecA64.State Unit}
+    (h : VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s) (L.ksb s) σ) (hxal : ∀ r ∈ Z.X, 8192 ∣ r.val)
+    (hP : PoolKeepA Z.Pp σ σ') (hpt : PtClosedA Z.th (L.mem s) (L.mem s')) :
+    VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ' := by
+  rw [H.ksb]
+  exact h.of_frame hxal (fun b hb => H.mem b (hb.elim (.ext b) (.vs b))) hP hpt
+
 theorem SameNA.tcb2W {t : U64} (ht : t ∈ Z.T) :
     L.mem s' (prioA t) = L.mem s (prioA t) ∧ L.mem s' (domA t) = L.mem s (domA t) :=
   ⟨H.mem _ (.tcb2 _ _ ht (Or.inl rfl)), H.mem _ (.tcb2 _ _ ht (Or.inr rfl))⟩
@@ -619,6 +628,10 @@ def TcbKeepA (T : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
 theorem TcbKeepA.of_eq {T : Set U64} (hT : ∀ t ∈ T, σ'.kheap (specPtr t) = σ.kheap (specPtr t)) : TcbKeepA T σ σ' :=
   fun t ht x e => ⟨x, by rw [hT t ht]; exact e, rfl⟩
 
+/-- The pools and the ASID table kept (`VsUniqA`). -/
+theorem SpecSameA.pool (H : SpecSameA Z m σ σ') : PoolKeepA Z.Pp σ σ' :=
+  ⟨H.asid, fun p hp => H.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨p, hp, rfl⟩)))))))⟩
+
 theorem SpecSameA.th (H : SpecSameA Z m σ σ') {q : U64} {k : ObjKindA} (h : Z.th q = some k) :
     σ'.kheap (specPtr q) = σ.kheap (specPtr q) := H.kh _ (Or.inl ⟨q, by rw [h]; exact Option.some_ne_none _, rfl⟩)
 
@@ -712,6 +725,7 @@ theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩)))))))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
+      vsu := J.vsu.of_frame J.ext.xal (fun _ _ => rfl) H.pool (PtClosedA.refl _ _)
       ext := J.ext.of_spec H.asid fun q hq => H.kh _ (by
         rcases hq with hq | hq | hq
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
@@ -762,7 +776,8 @@ theorem JAtZAX.capObj {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L)
 relations hold afterwards at the new ghost `G'`, and every slot's cap names counted objects. -/
 theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m) (G' : MdbGhostA)
     (H : SameNA (L := L) Z s s') (HS : SpecSlotA σ σ') (hst : StateRelA Z.th (L.mem s') σ')
-    (hcdt : CdtRelA st Z.th s' σ' G') (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y)) :
+    (hcdt : CdtRelA st Z.th s' σ' G') (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y))
+    (hpt : PtClosedA Z.th (L.mem s) (L.mem s')) :
     JAtZAX (L := L) AR { Z with G := G' } s' a σ' m := by
   obtain ⟨J, V, X, Y⟩ := J
   have hT : TcbKeepA Z.T σ σ' := fun t _ x e => HS.tcb e
@@ -790,6 +805,12 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       cv := fun y hy => (hcap y hy).2.2.2.2
       pml := fun y hy => (hcap y hy).2.2.2.1
       vs := (H.vs J.vs).of_specSlot HS HS.asid
+      vsu := H.vsu J.vsu J.ext.xal
+        ⟨HS.asid, fun p hp => by
+          rcases HS.kh (specPtr p) with e | ⟨r, cs, cs', h1, -⟩ | ⟨x, x', h1, -⟩
+          · exact e
+          · exact absurd h1 (J.vs.not_cnode (Or.inl ⟨p, hp, rfl⟩))
+          · exact absurd h1 (J.vs.not_tcb (Or.inl ⟨p, hp, rfl⟩))⟩ hpt
       ext := (H.ext J.ext).of_specSlot J.vs HS }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
@@ -815,8 +836,8 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
 spec and the ghost kept). -/
 theorem JAtZAX.of_mem {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m)
     (H : SameA (L := L) Z s s') : JAtZAX (L := L) AR Z s' a σ m :=
-  J.of_slot Z.G H.toN (SpecSlotA.refl σ) (J.1.st.of_mem H) (J.1.cdt.of_mem H) fun y hy => by
-    rw [H.cap (Or.inl hy)]; exact J.capObj hy
+  J.of_slot Z.G H.toN (SpecSlotA.refl σ) (J.1.st.of_mem H) (J.1.cdt.of_mem H) (fun y hy => by
+    rw [H.cap (Or.inl hy)]; exact J.capObj hy) (PtClosedA.of_cap fun y hy => Or.inl (H.cap (Or.inl hy)))
 
 /-- **`JAtZAX` across a step writing only words off the footprint** (module docstring; A64 P1's `WritesIn`). -/
 theorem JAtZAX.of_writesIn {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m) {W : U64 → Prop}
@@ -832,9 +853,10 @@ theorem JAtZAX.of_slotWrites {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (
     {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ b, W b → ¬ FootNA (L := L) Z s b)
     (hal : ∀ b, FootNA (L := L) Z s b → Aligned b) (G' : MdbGhostA) (HS : SpecSlotA σ σ')
     (hst : StateRelA Z.th (L.mem s') σ') (hcdt : CdtRelA st Z.th s' σ' G')
-    (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y)) :
+    (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y))
+    (hpt : PtClosedA Z.th (L.mem s) (L.mem s')) :
     JAtZAX (L := L) AR { Z with G := G' } s' a σ' m :=
-  J.of_slot G' ⟨hw.1, hw.2.1, fun b hb => hw.2.2 b (hal b hb) fun e => hW b e hb⟩ HS hst hcdt hcap
+  J.of_slot G' ⟨hw.1, hw.2.1, fun b hb => hw.2.2 b (hal b hb) fun e => hW b e hb⟩ HS hst hcdt hcap hpt
 
 end slotw
 

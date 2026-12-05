@@ -24,12 +24,6 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- **The entry words of the reachable Stage-2 tables** (root entries of an active root, entries of a reachable
-table `t ∈ T2` above the leaf level). -/
-def S2EntryA (Pp X T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (w : U64) : Prop :=
-  (∃ r i : U64, ActiveS2RootA Pp X σ r ∧ i.val < Fl4SpecA64.s2Geom.topMask + 1 ∧ w = peAF r i) ∨
-  (∃ t i : U64, S2ReachA Pp X T2 Sh2 mem σ t ∧ t ∈ T2 ∧ 12 < Sh2 t ∧ i.val < 512 ∧ w = peAF t i)
-
 section uniq
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 

@@ -149,6 +149,28 @@ theorem s2Top1k : Fl4SpecA64.s2Geom.topMask + 1 ≤ 1024 := by
   unfold Fl4SpecA64.s2Geom Fl4SpecA64.s2GeomOf
   split_ifs <;> dsimp only <;> omega
 
+/-- **The page-table caps after a slot step were page-table caps before** (same content at some slot): every step that
+only copies, moves or deletes caps (and writes no page-table cap) satisfies it. -/
+def PtClosedA (th : TypedHeapA) (mem mem' : U64 → U64) : Prop :=
+  ∀ y, IsSlotA th y → ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y = .PageTable ptr mp asid va →
+    ∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va
+
+theorem PtClosedA.refl (th : TypedHeapA) (mem : U64 → U64) : PtClosedA th mem mem :=
+  fun y hy _ _ _ _ h => ⟨y, hy, h⟩
+
+/-- Caps unchanged or no page-table cap. -/
+theorem PtClosedA.of_cap {th : TypedHeapA} {mem mem' : U64 → U64}
+    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨
+      ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y ≠ .PageTable ptr mp asid va) : PtClosedA th mem mem' :=
+  fun y hy ptr asid va mp h => by
+    rcases hc y hy with e | e
+    · exact ⟨y, hy, e ▸ h⟩
+    · exact (e ptr asid va mp h).elim
+
+/-- The pools and the ASID table kept. -/
+def PoolKeepA (Pp : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
+  σ'.archState.armAsidTable = σ.archState.armAsidTable ∧ ∀ p ∈ Pp, σ'.kheap (specPtr p) = σ.kheap (specPtr p)
+
 section frame
 variable {th : TypedHeapA} {Pp S1 X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem mem' : U64 → U64} {ksb : U64}
   {σ σ' : Fl4SpecA64.State Unit}
@@ -164,21 +186,15 @@ theorem S2RootOfAsidA.of_spec {asid r : U64}
 every slot's cap unchanged or no page-table cap. -/
 theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : ∀ r ∈ X, 8192 ∣ r.val)
     (hm : ∀ b, ExtFootE X Y T2 b ∨ VsFootA Pp S1 Y ksb b → mem' b = mem b)
-    (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable)
-    (hkP : ∀ p ∈ Pp, σ'.kheap (specPtr p) = σ.kheap (specPtr p))
-    (hc : ∀ y, IsSlotA th y → capAtA mem' y = capAtA mem y ∨
-      ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y ≠ .PageTable ptr mp asid va) :
+    (hP : PoolKeepA Pp σ σ') (hc : PtClosedA th mem mem') :
     VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw h3 hd := by
-    have hcap0 : capAtA mem y = .PageTable ptr true asid va := by
-      rcases hc y hy with e | e
-      · rw [← e]; exact hcap
-      · exact (e ptr asid va true hcap).elim
-    have hw0 := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) ht hkP hw
+    obtain ⟨yc, hyc, hcap0⟩ := hc y hy ptr asid va true hcap
+    have hw0 := S2EntryA.of_frame hxal (fun b hb => hm b (Or.inl hb)) hP.1 hP.2 hw
     have hf : mem' w = mem w := hm w (Or.inl (hw0.foot hxal))
     rw [hf] at h3 hd
-    obtain ⟨r, hr, hws⟩ := U.t2 y hy ptr asid va hcap0 hT w hw0 h3 hd
-    refine ⟨r, hr.of_spec ht hkP, hws.of_mem' ?_⟩
+    obtain ⟨r, hr, hws⟩ := U.t2 yc hyc ptr asid va hcap0 hT w hw0 h3 hd
+    refine ⟨r, hr.of_spec hP.1 hP.2, hws.of_mem' ?_⟩
     intro t' sh' n' hh
     apply hm _ (Or.inl _)
     rcases hh with ⟨rfl, rfl⟩ | ⟨ht', rfl⟩
@@ -186,10 +202,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
         (Nat.lt_of_lt_of_le (walkIdx_lt va sh' _ (Nat.succ_pos _) (Nat.le_trans s2Top1k (by norm_num))) s2Top1k)
     · exact .s2pt t' _ ht' (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
-    have hcap0 : capAtA mem y = .PageTable ptr true asid va := by
-      rcases hc y hy with e | e
-      · rw [← e]; exact hcap
-      · exact (e ptr asid va true hcap).elim
+    obtain ⟨yc, hyc, hcap0⟩ := hc y hy ptr asid va true hcap
     have hv : ∀ b, VsFootA Pp S1 Y ksb b → mem' b = mem b := fun b hb => hm b (Or.inr hb)
     have path0 := hpath.of_mem hv
     have hf : mem' (peAF t i) = mem (peAF t i) := by
@@ -197,7 +210,7 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
       · exact hv _ (.pt t i ht hi)
       · exact hv _ (.high y0 i hy0 hi)
     rw [hf] at h3 hd
-    obtain ⟨raw, hact, hw⟩ := U.s1 y hy ptr asid va hcap0 hS tag sh t i path0 htab h12 hi h3 hd
+    obtain ⟨raw, hact, hw⟩ := U.s1 yc hyc ptr asid va hcap0 hS tag sh t i path0 htab h12 hi h3 hd
     have hact' : ActiveAsidRootA mem' ksb Pp asid raw :=
       ActiveAsidRootA.of_mem (mem := mem') (mem' := mem) (Tb := S1) (Y := Y)
         (fun b hb => (hv b hb).symm) hact
@@ -219,11 +232,8 @@ theorem VsUniqA.of_frame (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal : �
       · exact hS1f _ _ (Or.inr ⟨untagA raw, hy2, rfl⟩)
       · exact hS1f _ _ h
   out y hy ptr asid va hcap := by
-    have hcap0 : capAtA mem y = .PageTable ptr false asid va := by
-      rcases hc y hy with e | e
-      · rw [← e]; exact hcap
-      · exact (e ptr asid va false hcap).elim
-    exact U.out y hy ptr asid va hcap0
+    obtain ⟨yc, hyc, hcap0⟩ := hc y hy ptr asid va false hcap
+    exact U.out yc hyc ptr asid va hcap0
 
 end frame
 
