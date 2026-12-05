@@ -129,18 +129,19 @@ theorem NoRootKindA.null : NoRootKindA .Null := by
   rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
 
 theorem NoRootKindA.of_ne {c : capability.Cap} (h : ∀ r mp asid, c ≠ .Pml4 r mp asid)
-    (h2 : ∀ r mp asid va, c ≠ .Ept r 0#u64 mp asid va) (h3 : ∀ r mp asid, c ≠ .HighVSpace r mp asid) : NoRootKindA c := by
+    (h2 : ∀ r mp asid va, c ≠ .Ept r 0#u64 mp asid va) (h3 : ∀ r mp asid, c ≠ .HighVSpace r mp asid)
+    (h4 : ∀ r mp asid va, c ≠ .PageTable r mp asid va) : NoRootKindA c := by
   intro r hk
-  rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩
-  exacts [h _ _ _ e, h2 _ _ _ _ e, h3 _ _ _ e]
+  rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩
+  exacts [h _ _ _ e, h2 _ _ _ _ e, h3 _ _ _ e, h4 _ _ _ _ e]
 
 theorem NoRootKindA.untyped (p b i e) : NoRootKindA (.Untyped p b i e) :=
   NoRootKindA.of_ne (fun _ _ _ => by intro h; cases h) (fun _ _ _ _ => by intro h; cases h)
-    (fun _ _ _ => by intro h; cases h)
+    (fun _ _ _ => by intro h; cases h) (fun _ _ _ _ => by intro h; cases h)
 
 theorem NoVsCapA.zombie (p zt n : U64) : NoVsCapA (.Zombie p zt n) :=
   And.intro (fun _ _ _ _ h => by cases h) (NoRootKindA.of_ne (fun _ _ _ h => by cases h)
-    (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h))
+    (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h))
 
 theorem NoVsCapA.null : NoVsCapA .Null :=
   And.intro (fun _ _ _ _ h => by cases h) NoRootKindA.null
@@ -406,10 +407,23 @@ theorem RootSetA.of_noRoot {old c : capability.Cap} (h : NoRootKindA c) : RootSe
 
 theorem RootSetA.refl (c : capability.Cap) : RootSetA c c := ⟨fun _ h => h, fun _ h => h⟩
 
+/-- **A page-table map**: the old cap is a `PageTable ptr` cap, the new cap the mapped `PageTable ptr` cap. -/
+theorem RootSetA.pt_map {old : capability.Cap} {ptr asid0 va0 asid1 va1 : U64} {mp : Bool}
+    (h : old = .PageTable ptr mp asid0 va0) : RootSetA old (.PageTable ptr true asid1 va1) :=
+  ⟨fun r hk => by
+    subst h
+    rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, e⟩
+    · cases e
+    · cases e
+    · cases e
+    · cases e; exact Or.inr (Or.inr (Or.inr ⟨_, _, _, rfl⟩)),
+   fun r hu => by
+    rcases hu with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e⟩
+
 /-- Discharges `RootSetA old c` for a `c` with a concrete non-root constructor (the `autoParam` of the cap-write
 lemmas; a root-kind `c` (Assign, a copied root cap) passes the proof explicitly). -/
 macro "root_nr" : tactic => `(tactic| exact RootSetA.of_noRoot (fun r hk => by
-  rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h))
+  rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h))
 
 /-- The cap at a slot rewritten to `c`, the others kept. -/
 theorem PtCapClosedA.of_set {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64 → U64} {x : U64} {c : capability.Cap}

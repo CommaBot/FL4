@@ -511,25 +511,25 @@ theorem objects.update_cap_data.rootA (pr : Bool) (data : U64) (c : capability.C
   case Endpoint p b sd rc g gr =>
     simp only [objects.update_cap_data]
     split
-    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
     · split <;> exact (WP.spec_ok _).2 fun r hk => by
-        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
   case Notification p b sd rc =>
     simp only [objects.update_cap_data]
     split
-    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
     · split <;> exact (WP.spec_ok _).2 fun r hk => by
-        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+        rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
   case CNode p rd gs g =>
     simp only [objects.update_cap_data]
     refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
     refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
     split
-    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
     · refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
       refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
       refine WP.spec_bind (Pₘ := fun _ => True) (by first | p0_auto | p0_split) fun _ _ => ?_
-      exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+      exact (WP.spec_ok _).2 fun r hk => by rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
   all_goals (simp only [objects.update_cap_data]; exact (WP.spec_ok _).2 fun _ _ => rfl)
 
 /-- An untyped cap is kept by `update_cap_data true` (Rotate's and Mutate's preserving update). -/
