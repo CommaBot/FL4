@@ -49,10 +49,13 @@ base. This file holds what you must not get wrong.
 ## Proof records (extension cost)
 
 Adding a field to an invariant/keep record must cost O(1) files, not O(construction sites). Rules for `proofs/Fl4ProofsA64`:
+The patterns to copy are `DomKeepA.ofKey` (`Stage3SortA`), `SpecGlobA.ofKey` (`FrameA`), `VcpuSpecStepA.ofKey`
+(`VcpuDelFrameA`) and `MFrA.ofParts` / `MFrDA.ofParts` (`ScSWrA`); `handoff`-style codemods are compile-driven and idempotent.
 
 1. A **keep/frame record** (`σ'.f = σ.f` per field, e.g. `DomKeepA`, `SpecGlobA`, `VcpuSpecStepA`) ships with a key
    (`DomKeyA σ`, a tuple of the kept components), `ofKey`, `key`, `refl`, `trans`. Call sites use `X.ofKey rfl`,
-   `X.ofKey (by rw [e])`, `X.ofKey (congrArg XKey e)`, `X.refl _`, `X.trans`; adding a kept component edits the structure,
+   `X.ofKey (by rw [e])`, `X.ofKey (congrArg XKey e)`, `X.refl _`, `X.trans`; a key is an `abbrev` (a `def` makes the kernel compare the large state
+   arguments of two key applications first and can hit deep recursion); adding a kept component edits the structure,
    the key, `ofKey` and `key` in the one defining file.
 2. No anonymous-constructor literal `⟨…⟩` of a record with 4 or more fields outside its defining module: use `{ x with … }`,
    `where`, a smart constructor, or `keep_rfl`. Never write `⟨rfl, rfl, rfl, rfl⟩` for a record.
