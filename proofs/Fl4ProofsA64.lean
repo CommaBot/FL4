@@ -2313,6 +2313,9 @@ import Fl4ProofsA64.P3.Stage3FirstScopeA
 import Fl4ProofsA64.P3.Stage3SysCombA
 import Fl4ProofsA64.P3.Stage3RecvUnbRecA
 import Fl4ProofsA64.P3.A64Wit2ArchA
+import Fl4ProofsA64.P3.A64Wit2bGapA
+import Fl4ProofsA64.P3.A64Wit2bNatA
+import Fl4ProofsA64.P3.A64Wit2bBodyA
 import Fl4ProofsA64.P3.A64Wit2PlatA
 import Fl4ProofsA64.P3.A64WitW1A
 import Fl4ProofsA64.P3.A64WitStA
