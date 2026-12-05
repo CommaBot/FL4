@@ -20,12 +20,12 @@ noncomputable section
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
-variable {s s' : S} {a a' : A} {t : U64} {ctx : tcb.Ctx} {x : error.Exc} {σ : Fl4SpecA64.State Unit}
+variable {mc : Fl4SpecA64.McState} {s s' : S} {a a' : A} {t : U64} {ctx : tcb.Ctx} {x : error.Exc} {σ : Fl4SpecA64.State Unit}
   {argsU : List U64} {th : TypedHeapA} {kb : U64} {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {T : Set U64}
 
 theorem tcbPrio.decErrA (hA : ArchTotal ar) (hAr : TcbArgsA st s ctx argsU) (hP : PlaceA th kb)
     (hX : ExtraOKA th (L.mem s) ctx.extra excaps)
-    (hth : ∀ p, exAtA ctx.extra 0 ≠ 0#u64 → capA st s (exAtA ctx.extra 0) = .Thread p → p ∈ T) (hM : McpRelA T (L.mem s) σ)
+    (hth : ∀ p, exAtA ctx.extra 0 ≠ 0#u64 → capA st s (exAtA ctx.extra 0) = .Thread p → p ∈ T) (hM : McpRelA T mc (L.mem s) σ)
     (prio : Bool) (slot : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
     (h : tcb.decode_set_priority st ar s a t ctx prio = ok (.Err x, s', a')) (hne : x ≠ .Preempted) :
     DecEA σ x (decodeSetPriority (Z := Unit) (argsU.map UScalar.bv) c slot excaps) ∧
@@ -122,7 +122,7 @@ theorem tcbPrio.decErrA (hA : ArchTotal ar) (hAr : TcbArgsA st s ctx argsU) (hP 
       obtain ⟨yc, ysl⟩ := y
       simp only at hy
       subst hy
-      obtain ⟨z, hz, hmcp⟩ := hM q (hth q (srcOK_factsA hP (hX.2.1 0 (by simp))).1 hq)
+      obtain ⟨z, hz, hmcp, -⟩ := hM q (hth q (srcOK_factsA hP (hX.2.1 0 (by simp))).1 hq)
       have hgt : p.bv > BitVec.setWidth 64 z.tcbMcpriority := by
         show BitVec.setWidth 64 z.tcbMcpriority < p.bv
         rw [BitVec.lt_def, BitVec.toNat_setWidth_of_le (by decide), ← hmcp]

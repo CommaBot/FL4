@@ -107,7 +107,7 @@ theorem DecErrSpecPA.thread (hA : P0.ArchTotal ar)
       rw [this]; exact List.getElem_mem _
     have hx := Q.hext _ hm h0
     exact J.tcbs ▸ (J.toJStage3A.slotCapTy hx).1.2.2.2.2.2 p hp
-  have hM : McpRelA Z.T (L.mem s) σ := J.mcp
+  have hM : McpRelA Z.T m (L.mem s) σ := J.mcp
   have done : ∀ (l : Fl4SpecA64.Fl4Label), fl4LabelOf mi.miLabel = l →
       DecEA σ x (fl4DecodeTcbInvocation (Z := Unit) l (argsU.map UScalar.bv) (.threadCap (specPtr t)) sl excaps
         buffer) →

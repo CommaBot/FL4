@@ -125,17 +125,17 @@ end
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
-variable {s s' : S} {a a' : A} {t : U64} {ctx : tcb.Ctx} {x : error.Exc} {σ : Fl4SpecA64.State Unit}
+variable {mc : Fl4SpecA64.McState} {s s' : S} {a a' : A} {t : U64} {ctx : tcb.Ctx} {x : error.Exc} {σ : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState} {argsU : List U64} {th : TypedHeapA} {kb : U64}
   {excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)} {T : Set U64}
 
 /-- `check_prio` against l4v `check_prio`. -/
-theorem checkPrio_viewA {q p : U64} (hq : q ∈ T) (hM : McpRelA T (L.mem s) σ) :
+theorem checkPrio_viewA {q p : U64} (hq : q ∈ T) (hM : McpRelA T mc (L.mem s) σ) :
     ∃ r, tcb.check_prio st s p q = ok r ∧ match r with
       | .Ok _ => (checkPrio (Z := Unit) p.bv (specPtr q)).run σ = ({(.ok (), σ)}, False)
       | .Err e => ∃ e', (checkPrio (Z := Unit) p.bv (specPtr q)).run σ = ({(.error e', σ)}, False) ∧
           VsErrRelA e e' := by
-  obtain ⟨z, hz, hmcp⟩ := hM q hq
+  obtain ⟨z, hz, hmcp, -⟩ := hM q hq
   have hgt : p.bv > BitVec.setWidth 64 z.tcbMcpriority ↔ p > L.mem s (mcpA q) := by
     show BitVec.setWidth 64 z.tcbMcpriority < p.bv ↔ L.mem s (mcpA q) < p
     rw [BitVec.lt_def, BitVec.toNat_setWidth_of_le (by decide), ← hmcp]
@@ -391,7 +391,7 @@ set_option maxHeartbeats 2000000 in
 theorem tcbSchedParams.decErrA (hA : ArchTotal ar) (hne : x ≠ .Preempted) (hst : smp.remote_tcb_stall st ar s a t = ok (s, a))
     (hAr : TcbArgsA st s ctx argsU) (hP : PlaceA th kb) (hX : ExtraOKA th (L.mem s) ctx.extra excaps)
     (hth : ∀ p, exAtA ctx.extra 0 ≠ 0#u64 → capA st s (exAtA ctx.extra 0) = .Thread p → p ∈ T)
-    (hM : McpRelA T (L.mem s) σ)
+    (hM : McpRelA T mc (L.mem s) σ)
     {u : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb u))
     (hks : u.tcbSchedContext = optScA m (L.mem s (scA t)))
     (hbl : sched.is_blocked st s t = ok (ipcQueuedThreadState u.tcbState))

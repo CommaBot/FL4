@@ -622,7 +622,7 @@ theorem DecErrSpecPA.schedContext
     have hH' : sc ∈ H.scs := by rw [J.scs]; exact hC
     have ht : L.mem s (scTcbA sc) ∈ Z.T := J.tcbs ▸ T.blkA.2.2.1.2.2.yt.1 sc hH' c1
     obtain ⟨xt, hxt, -, -, htP⟩ := J.sr.rest.prio _ ht
-    obtain ⟨xc, hxc, hmc⟩ := J.mcp _ hct
+    obtain ⟨xc, hxc, hmc, -⟩ := J.mcp _ hct
     obtain ⟨xy, hxy, hyl⟩ := J.yieldRel.tcb _ hct
     rw [hxc] at hxy
     cases hxy
