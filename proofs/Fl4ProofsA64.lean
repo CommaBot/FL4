@@ -2184,6 +2184,7 @@ import Fl4ProofsA64.P3.Stage3DelFinThrA
 import Fl4ProofsA64.P3.Stage3DelBodyLoopA
 import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.Stage3WakePInvA
+import Fl4ProofsA64.P3.SendSignalDetA
 import Fl4ProofsA64.P3.Stage3SigWakeRecA
 import Fl4ProofsA64.P3.Stage3SigBoundCancelA
 import Fl4ProofsA64.P3.Stage3SigBoundRecA
