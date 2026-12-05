@@ -91,7 +91,7 @@ theorem wit_extraCaps (U : WitUw uw) : ipc.lookup_extra_caps bst S2 RT (bwv IPb)
   have g : msg.buf_get bst S2 (bwv IPb) 122#u64 = ok 2#u64 := by
     have v : (bwv (IPb + 976)).val = IPb + 976 := bwv_val (by omega)
     rw [bufGet (k := 122#u64) (b := bwv (IPb + 976)) (by simp) (by rw [v]; simp), U.cap0 _ v]
-  have l := wit_lookupSlot (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (cptr := 2#u64) (by simp)
+  have l := wit_lookupSlot (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (cptr := 2#u64) (by simp)
     (slot := SL2) (by rw [sl2v]; simp)
   have b0 : ipc.lookup_extra_caps_loop.body bst S2 RT (bwv IPb) 1#u64 ipc.NO_EXTRA_CAPS 0#u64 =
       ok (ControlFlow.cont (witExtra, 1#u64)) := by
@@ -137,7 +137,7 @@ theorem wit_hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Res
   rw [wit_msgInfo] at h1
   have cp : bL.mem S2 (regWA RT layout.reg.CAP) = 2#u64 := by
     have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
-    have h := regW2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
+    have h := regW2 (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
     rw [tcb_reg_eqA] at h
     rw [e]
     exact (ok_inj_ff h).trans (by simp [witRtW, WitMsg.copy])
