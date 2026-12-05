@@ -9,7 +9,8 @@ after `ARMPageTableUnmap` of its (final) mapped page-table cap, and the arm `JSt
   `BufOffA`, `SetsInHA`, `JointObjectA`, `ExtFootE`) under `T2' ⊆ T2`, and `TabOffA.ofExtT2` (the unmapped table is off the
   shrunk footprint).
 
-Named premise (arm): [J] `hUniq` (see `JStage3A.ptUnmapT2A`). New module.
+Named premise (arm): [J] `hUniq` = `PtUniqT2A`, a **candidate record invariant** ("a mapped table is referenced by
+exactly one reachable entry"; see `JStage3A.ptUnmapT2A`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
 import Fl4ProofsA64.P3.Stage3ArmPtMapA
@@ -28,6 +29,25 @@ table `t ∈ T2` above the leaf level). -/
 def S2EntryA (Pp X T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (w : U64) : Prop :=
   (∃ r i : U64, ActiveS2RootA Pp X σ r ∧ i.val < Fl4SpecA64.s2Geom.topMask + 1 ∧ w = peAF r i) ∨
   (∃ t i : U64, S2ReachA Pp X T2 Sh2 mem σ t ∧ t ∈ T2 ∧ 12 < Sh2 t ∧ i.val < 512 ∧ w = peAF t i)
+
+section uniq
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+variable (st) in
+/-- **[J] `PtUniqT2A`** — **candidate record invariant** ("a mapped table is referenced by exactly one reachable
+entry"): at the restart state of an `ARMPageTableUnmap` of the Stage-2 table `ptr`, a valid table descriptor named
+`ptr` that is reachable from an active Stage-2 root at `σ` is zeroed by the unmap run. Guarded by the reached run and
+by reachability; it is the arm premise `hUniq` of `JStage3A.ptUnmapT2A`. -/
+def PtUniqT2A (ar : machine.Arch A) (Z : XSetsA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (asid va ptr : U64) :
+    Prop :=
+  ∀ (s2 : S) (a2 : A),
+    vspace.unmap_page_table st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a asid va ptr = ok (s2, a2) →
+    ∀ w, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) σ w →
+      dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 0 = true →
+      dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 1 = true →
+      dTabA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) = ptr → L.mem s2 w = 0#u64
+
+end uniq
 
 /-- Reachability at fewer tables, at a state whose valid descriptors are the old ones, is old reachability. -/
 theorem S2ReachA.backE {Pp X T2 T2' : Set U64} {Sh2 : U64 → Nat} {mem mem' : U64 → U64}
