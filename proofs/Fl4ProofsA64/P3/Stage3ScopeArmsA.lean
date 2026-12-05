@@ -189,30 +189,6 @@ theorem JSyscallA.ptMapS1_scopeA
   subst hsl
   exact ⟨_, Or.inl (VsScopeA.ptMapS1 (s3 := s3) (a3 := a3) (ptr := ptr) (asid0 := asid0) (va0 := va0) (bB := bB) (bC := bC) (bD := bD) (bF := bF) (hnvm := Q.nvm) (cte := sl) (hab := Q.F.pin.habs) (hcap := hcap) (UP := UP) (hS2 := hS2) (hY := hY) (slbl := (specLabelWord (archL .armPageTableMap))) (hl := (by rw [invType_specA]; rfl)) (length := (msgLenA info buf)) (buf := buf) (args := argsU) (hlen := Q.F.len) (hargs := Q.F.args) (extra := extra) (x0 := x0) (hx0 := hx0) (exs := excaps) (hex := (by rw [show x0 = exAtA extra 0 from okinj (hx0.symm.trans (exAtA_idx0 extra))]; exact Q.F.extra.rel1 Q.place)) (hS1 := hS1) (hHi := hHi) (hdec := hdec) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptMapS1_pinA Q.F hlab ((capAtA_eq _ _).symm.trans hcap) hx0 hS1 hHi)))⟩
 
-/-- `VsScopeA.ptUnmapS1` at the invocation site. -/
-theorem JSyscallA.ptUnmapS1_scopeA
-    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
-    (hlab : info.label = fl4_abi.label.ARMPageTableUnmap)
-    {bB bC bD bF : Bool}
-    (K : ArchKeepsA ar AR)
-    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
-    (hEO : ExtTabOffA (L := L) Z m s)
-    (ptr asid va : U64)
-    (hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr)
-    (hcap : capA st s slot = .PageTable ptr true asid va)
-    (hf : cdt.is_final_capability st s slot = ok true)
-    (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
-      Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
-    -- [J] the spec's mapped page-table cap at the slot is the canonical one (record edit #8b part C)
-    (hcan : c = absCapA (capA st s slot)) :
-    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
-      (msgLenA info buf) slot bB bC bD bF buf extra Out := by
-  rw [hlab]
-  have hsl := Q.F.pin.hslot
-  subst hsl
-  exact ⟨_, Or.inl (VsScopeA.ptUnmapS1 (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
-
 omit hA hM hPl hfm in
 /-- **No other slot names a page table whose cap is final**: the finality test read on the slots (the spec's
 `is_final_cap'`, `JSyscallA.finPtA`, as `finalHypA` for a key cap). -/
@@ -239,6 +215,30 @@ theorem JSyscallA.finPtOtherA {R : Set U64 → JSlotA S}
         (F.fr y hy _ hx h (hcap.symm ▸ hk))
   intro y hy hne mp a0 v0 h
   exact (habs.1 hfS y hy hne) ⟨(rngKeyA_iffA _).2 (by rw [h]; rfl), by rw [h]; rfl⟩
+
+/-- `VsScopeA.ptUnmapS1` at the invocation site. -/
+theorem JSyscallA.ptUnmapS1_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    (hlab : info.label = fl4_abi.label.ARMPageTableUnmap)
+    {bB bC bD bF : Bool}
+    (K : ArchKeepsA ar AR)
+    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+    (hEO : ExtTabOffA (L := L) Z m s)
+    (ptr asid va : U64)
+    (hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr)
+    (hcap : capA st s slot = .PageTable ptr true asid va)
+    (hf : cdt.is_final_capability st s slot = ok true)
+    (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+      Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
+    -- [J] the spec's mapped page-table cap at the slot is the canonical one (record edit #8b part C)
+    (hcan : c = absCapA (capA st s slot)) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+      (msgLenA info buf) slot bB bC bD bF buf extra Out := by
+  rw [hlab]
+  have hsl := Q.F.pin.hslot
+  subst hsl
+  exact ⟨_, Or.inl (VsScopeA.ptUnmapS1 (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
 
 /-- `VsScopeA.ptUnmapX` at the invocation site. -/
 theorem JSyscallA.ptUnmapX_scopeA
@@ -447,7 +447,7 @@ theorem JSyscallA.cnodeCopy_scopeA
     (by have := lblA_copy; have := lblA_mint; have := lblA_move; have := lblA_mutate; rcases hlb with h | h <;> subst h <;> refine ⟨?_, ?_⟩ <;> scalar_tac) ⟨_, hCs.1, Or.inl hCs.2⟩ ⟨_, hCd.1, Or.inl hCd.2⟩
     hsn hdn hn hslc hl4 hi hd0 hres hx0 h0 h2 h3 hroot hsrc hcop
   rw [hlab]
-  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeCopy (ps := ps) (pd := pd) (nc := nc) (anc := anc) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (si := si) (sdp := sdp) (root := root) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hrel.1) (hanc := hrel.2) (hw := hw) (hn := hn) (hD := hD) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := (hsci anc hrel hnh)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
+  exact ⟨_, Or.inr (Or.inl (CnScopeA.cnodeCopy (ps := ps) (pd := pd) (nc := nc) (anc := anc) (slot := slot) (p := p) (r := r) (gs := gs) (g := g) (extra := extra) (length := (msgLenA info buf)) (buf := buf) (lbl := lbl) (index := index) (depth := depth) (x0 := x0) (si := si) (sdp := sdp) (root := root) (bB := bB) (bC := bC) (bD := bD) (hnvm := Q.nvm) (ss := ss) (sd := sd) (hCs := hCs) (hCd := hCd) (hsn := hsn) (hdn := hdn) (hdc := hdc) (hwf := hrel.1) (hanc := hrel.2) (hw := hw) (hn := hn) (hD := hD) (hrd := hrd) (hal := hal) (hk := hk) (hsh := hsh) (hsh1 := hsh1) (hbd1 := hbd1) (hbd := hbd) (hirq := hirq) (hz := hz) (hut := hut) (hdo := hdo) (hcv := hcv) (hsci := (hsci anc hrel hnh)) (hslot := Q.hOS) (hslc := hslc) (hlb := hlb) (hl4 := hl4) (hl2 := hl2) (hi := hi) (hd0 := hd0) (hres := hres) (hx0 := hx0) (h0 := h0) (h2 := h2) (h3 := h3) (hroot := hroot) (hemp := hemp) (hsrc := hsrc) (hcop := hcop) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := hpin)))⟩
 
 /-- `CnScopeA.cnodeMove` at the invocation site. -/
 theorem JSyscallA.cnodeMove_scopeA
@@ -1037,7 +1037,7 @@ theorem JSyscallA.cnodeCopyArm_scopeA
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot bB bC bD false buf extra Out :=
   J.cnodeCopy_scopeA hA hM hPl hfm Q (lbl := info.label) (bB := bB) (bC := bC) (bD := bD)
-    X.ss X.sd X.hCs X.hCd X.hsn X.hdn X.hdc X.hw X.hn X.hD X.hal X.hk X.hsh X.hsh1 X.hbd1 X.hbd X.hirq X.hz X.hut X.hdo X.hcv X.hslc X.hlb X.hl4 X.hl2 X.hi X.hd0 X.hres X.hx0 X.h0 X.h2 X.h3 X.hroot X.hemp X.hsrc X.hcop X.hsci rfl
+    X.ss X.sd X.hCs X.hCd X.hsn X.hdn X.hdc X.hw X.hn X.hD X.hrd X.hal X.hk X.hsh X.hsh1 X.hbd1 X.hbd X.hirq X.hz X.hut X.hdo X.hcv X.hslc X.hlb X.hl4 X.hl2 X.hi X.hd0 X.hres X.hx0 X.h0 X.h2 X.h3 X.hroot X.hemp X.hsrc X.hcop X.hsci rfl
 
 end
 
