@@ -210,7 +210,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 
 set_option maxHeartbeats 4000000 in
 /-- **CNode Copy / Mint / Move / Mutate's pin** (module docstring). -/
-theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem cnCopy_decodeEqA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {mi : MessageInfo}
     {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef} {argsU : List U64}
     (F : FrontJA st Z.th s σ info buf slot extra mi sl c excaps buffer argsU)
@@ -230,8 +230,9 @@ theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf st
     (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss)))
     (hcop : cnode.copied_cap st s lbl (msgLenA info buf) buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) =
       ok (.Ok (nc, mv))) :
-    ∃ anc, CapRelA nc anc ∧ NoHiPtV anc ∧ DecPinA call Z.th σ slot
-      (.invokeCNode (if mv then .moveCall anc ss sd else .insertCall anc ss sd)) := by
+    ∃ anc, CapRelA nc anc ∧ NoHiPtV anc ∧ ∀ cptr : CapRef,
+      (fl4DecodeInvocation (Z := Unit) call false mi.miLabel (argsU.map UScalar.bv) cptr sl c excaps buffer).run σ =
+        ({(.ok (.invokeCNode (if mv then .moveCall anc ss sd else .insertCall anc ss sd)), σ)}, False) := by
   have hR := J.j.1.st
   have hV : SlotsValidA Z.th (L.mem s) := J.j.1.cv
   have hP := J.j.1.place
@@ -351,7 +352,7 @@ theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf st
   have hnn : anc ≠ .nullCap := hanc.ne_null hn
   have hnh : NoHiPtV anc :=
     copyRestA_noHiPtA hrest hnn (noHiPtV_slotA J.sidle hR hps1 hps hgs)
-  refine ⟨anc, hanc, hnh, DecPinA.of_frontA F.pin fun cptr => ?_⟩
+  refine ⟨anc, hanc, hnh, fun cptr => ?_⟩
   have hdec : (decodeCnodeInvocation (Z := Unit) slbl ((y0 :: y1 :: y2 :: y3 :: rest).map UScalar.bv) c
       (excaps.map Prod.fst)).run σ = ({(.ok (if mv then .moveCall anc ssl dsl else .insertCall anc ssl dsl), σ)}, False) := by
     simp only [List.map_cons]
@@ -370,6 +371,32 @@ theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf st
     rw [ec]; rfl
   rw [e]
   exact run_liftME_okA hdec
+
+/-- **CNode Copy / Mint / Move / Mutate's pin**: `cnCopy_decodeEqA` as membership. -/
+theorem cnCopy_pinA (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {mi : MessageInfo}
+    {sl : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef} {argsU : List U64}
+    (F : FrontJA st Z.th s σ info buf slot extra mi sl c excaps buffer argsU)
+    {lbl index depth x0 si sdp p r gs g : U64} {root nc : capability.Cap} {mv call : Bool} {ss sd : CslotPtr}
+    (hlbl : info.label = lbl) (h24 : 24 ≤ lbl.val ∧ lbl.val ≤ 27)
+    (hCs : AbsSlotA Z.th ss) (hCd : AbsSlotA Z.th sd)
+    (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
+    (hn : nc ≠ .Null) (hslc : capA st s slot = .CNode p r gs g)
+    (hl4 : ¬ msgLenA info buf < 4#u64)
+    (hi : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok index)
+    (hd0 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok depth)
+    (hres : cspace.lookup_target_slot st s (.CNode p r gs g) index depth = ok (.Ok (cslotAddrA sd)))
+    (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0) (h0 : x0 ≠ 0#u64)
+    (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok si)
+    (h3 : msg.syscall_arg st s (L.curW s) buf 3#u64 = ok sdp)
+    (hroot : obj.Slot.cap st x0 s = ok root)
+    (hsrc : cspace.lookup_source_slot st s root si sdp = ok (.Ok (cslotAddrA ss)))
+    (hcop : cnode.copied_cap st s lbl (msgLenA info buf) buf (cslotAddrA ss) (capA st s (cslotAddrA ss)) =
+      ok (.Ok (nc, mv))) :
+    ∃ anc, CapRelA nc anc ∧ NoHiPtV anc ∧ DecPinA call Z.th σ slot
+      (.invokeCNode (if mv then .moveCall anc ss sd else .insertCall anc ss sd)) := by
+  obtain ⟨anc, hanc, hnh, hdec⟩ := cnCopy_decodeEqA J F hlbl h24 hCs hCd hsn hdn hn hslc hl4 hi hd0 hres hx0 h0 h2 h3 hroot hsrc hcop
+  exact ⟨anc, hanc, hnh, DecPinA.of_frontA F.pin hdec⟩
 
 open private capEqA_update from Fl4ProofsA64.P3.CnodeRotA in
 set_option maxHeartbeats 4000000 in
