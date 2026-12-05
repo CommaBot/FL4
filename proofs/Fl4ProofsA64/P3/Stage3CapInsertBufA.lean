@@ -74,10 +74,11 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     {w : U64} (hl : BufLiveA st OS s w)
     (hag : ∀ k : U64, k.val < 128 →
       (L.mem s (bufW w k)).bv = loadWordAt σ.machineState.underlyingMemory (specPtr (bufW w k)))
+    {baddr : U64}
     (hnc : ∃ ptr size rights x1 x3 x4 bits, nc = .Frame ptr size rights false x1 false x3 x4 ∧ size.bits = ok bits ∧
-      ptr.val % 2 ^ bits.val = 0 ∧ ∀ k : U64, k.val < 128 → ptr.val ≤ (bufW w k).val ∧ (bufW w k).val < ptr.val + 2 ^ bits.val)
-    (hibw : L.mem s (ibWordA t0) = w)
-    (hspec : ∀ x, σ.kheap (specPtr t0) = some (.tcb x) → x.tcbIpcBuffer = w.bv)
+      ptr.val % 2 ^ bits.val = 0 ∧ w = bufAddrOfA ptr baddr bits ∧ baddr.val % 1024 = 0)
+    (hibw : L.mem s (ibWordA t0) = baddr)
+    (hspec : ∀ x, σ.kheap (specPtr t0) = some (.tcb x) → x.tcbIpcBuffer = baddr.bv)
     (symL : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SymL st H Z.Cs s2)
     (sysl : ∀ s2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 → SysL st H Z.Cs OS ia ie s2)
     (j7 : ∀ s2 σ2, cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) = ok s2 →
@@ -128,13 +129,14 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       exact hne (specPtr_inj (congrArg Prod.fst e2)))
   have ib : ∀ t ∈ Z.T, L.mem s2 (ibWordA t) = L.mem s (ibWordA t) :=
     fun t ht => fld t (by rw [J.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
-  obtain ⟨ptr, size, rights, x1, x3, x4, bits, hncE, hbits, hal, hrange⟩ := hnc
+  obtain ⟨ptr, size, rights, x1, x3, x4, bits, hncE, hbits, hal, hwE, hbd⟩ := hnc
+  have hrk := bufAddr_rangeA (frame_bitsLtA hbits) hal hbd
+  rw [← hwE] at hrk
+  have hrange : ∀ k : U64, k.val < 128 → ptr.val ≤ (bufW w k).val ∧ (bufW w k).val < ptr.val + 2 ^ bits.val :=
+    fun k hk => by
+      rw [bufW_valLiveA hl.2.1 hk]
+      omega
   have capNew : capA st s2 (sbWordA t0) = nc := by rw [← esd]; exact ed
-  have hr0 : ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val := by
-    have h := hrange 0#u64 (by decide)
-    have e0 : (0#u64 : U64).val = 0 := rfl
-    rw [bufW_valLiveA hl.2.1 (by decide), e0] at h
-    simpa using h
   -- the buffer lookups: other TCBs by `mapA`, the target by `hlk`
   have bufCoverO : BufCover st {t | t ∈ Z.T ∧ t ≠ t0} Bf s2 σ2 := by
     refine BufCover.mapA (th := Z.th) (T := {t | t ∈ Z.T ∧ t ≠ t0}) ?_ ?_ J.j.1.st jx.1.st
@@ -147,7 +149,7 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     intro t ht x b sb w' hx hb hl'
     by_cases e : t = t0
     · rw [e] at hx hl'
-      have hxb : x.tcbIpcBuffer = w.bv := by
+      have hxb : x.tcbIpcBuffer = baddr.bv := by
         obtain ⟨x0, hx0, -⟩ := J.j.1.st.tcb t0 ht0
         have hbuf0 := hspec x0 hx0
         rcases HS.kh (specPtr t0) with e1 | ⟨r, cs, cs', h1, -⟩ | ⟨y, y', h1, h2, hnc'⟩
@@ -162,8 +164,8 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
           have := congrArg Fl4SpecA64.Tcb.tcbIpcBuffer hnc'
           simpa [tcbNcA] using this.trans hbuf0
       obtain ⟨h1, h2⟩ := lookup_newBufA (st := st) jx.1.st ((J.j.1.thT t0).2 ht0T) hx
-        (by rw [capNew, hncE]) hbits (by rw [ib t0 ht0T]; exact hibw) hxb hr0 hal b hb hl'
-      rw [h1, h2]
+        (by rw [capNew, hncE]) hbits (by rw [ib t0 ht0T]; exact hibw) hxb b hb hl'
+      rw [h1, h2, ← hwE]
       exact ⟨Or.inl rfl, hl.1⟩
     · have := bufCoverO t ⟨ht, e⟩ x b sb w' hx hb hl'
       exact ⟨Or.inr this.1, this.2⟩

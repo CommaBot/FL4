@@ -106,16 +106,68 @@ theorem vmCondA (r : U64) (b : Bool)
     · have := h (a := Fl4SpecA64.Rights.allowRead) (by simp [Fl4SpecA64.vmReadOnly])
       exact this
 
-/-- **The lookup of a freshly installed IPC buffer** (module docstring). -/
+/-- **The kernel address of an IPC buffer** in a frame cap `ptr`/`bits` for the user VA `baddr`: FL4's
+`lookup_ipc_buffer` (`msg.rs`) and the spec's `lookupIPCBuffer` both return `ptr + (baddr & (2^bits - 1))`. -/
+def bufAddrOfA (ptr baddr bits : U64) : U64 := wa ptr ⟨baddr.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)⟩
+
+/-- **The kernel address of a 1024-aligned buffer VA lies inside its frame**: for `ptr` aligned to the frame size
+(12 ≤ bits < 64) and a 1024-aligned `baddr`, the address is `ptr + baddr mod 2^bits`, 1024-aligned, and the whole 1 KiB
+buffer lies in `[ptr, ptr + 2^bits)`. -/
+theorem bufAddr_rangeA {ptr baddr bits : U64} (hk : 12 ≤ bits.val ∧ bits.val < 64)
+    (hal : ptr.val % 2 ^ bits.val = 0) (hb : baddr.val % 1024 = 0) :
+    (bufAddrOfA ptr baddr bits).val = ptr.val + baddr.val % 2 ^ bits.val ∧
+    (bufAddrOfA ptr baddr bits).val % 1024 = 0 ∧ ptr.val ≤ (bufAddrOfA ptr baddr bits).val ∧
+    (bufAddrOfA ptr baddr bits).val + 1024 ≤ ptr.val + 2 ^ bits.val := by
+  have hp : ptr.val < 2 ^ 64 := ptr.bv.isLt
+  have hd : 1024 ∣ 2 ^ bits.val := by
+    have e : (1024 : Nat) = 2 ^ 10 := by norm_num
+    rw [e]; exact Nat.pow_dvd_pow 2 (by omega)
+  have hlt : 2 ^ bits.val < 2 ^ 64 := Nat.pow_lt_pow_right (by norm_num) hk.2
+  have hno : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
+    have hdiv := Nat.div_add_mod ptr.val (2 ^ bits.val)
+    rw [hal] at hdiv
+    have h64 : 2 ^ 64 = 2 ^ bits.val * 2 ^ (64 - bits.val) := by
+      rw [← pow_add]; congr 1; omega
+    have hq : ptr.val / 2 ^ bits.val < 2 ^ (64 - bits.val) := by
+      have : 2 ^ bits.val * (ptr.val / 2 ^ bits.val) < 2 ^ bits.val * 2 ^ (64 - bits.val) := by
+        rw [← h64]; omega
+      exact Nat.lt_of_mul_lt_mul_left this
+    have this : 2 ^ bits.val * (ptr.val / 2 ^ bits.val + 1) ≤ 2 ^ 64 := by
+      rw [h64]; exact Nat.mul_le_mul_left _ hq
+    have h2 : 2 ^ bits.val * (ptr.val / 2 ^ bits.val + 1) = 2 ^ bits.val * (ptr.val / 2 ^ bits.val) + 2 ^ bits.val := by
+      rw [Nat.mul_succ]
+    omega
+  have hm : (baddr.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)).toNat = baddr.val % 2 ^ bits.val := by
+    rw [BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    exact Nat.and_two_pow_sub_one_eq_mod baddr.val bits.val
+  have hpos : 0 < 2 ^ bits.val := Nat.two_pow_pos _
+  have hoff : baddr.val % 2 ^ bits.val < 2 ^ bits.val := Nat.mod_lt _ hpos
+  have hval : (bufAddrOfA ptr baddr bits).val = ptr.val + baddr.val % 2 ^ bits.val := by
+    show (wa ptr ⟨baddr.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)⟩).bv.toNat = _
+    rw [core.num.U64.wrapping_add_bv_eq, BitVec.toNat_add]
+    show (ptr.val + (baddr.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)).toNat) % 2 ^ 64 = _
+    rw [hm]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hbd : 1024 ∣ baddr.val := Nat.dvd_of_mod_eq_zero hb
+  have hpd : 1024 ∣ ptr.val := Nat.dvd_trans hd (Nat.dvd_of_mod_eq_zero hal)
+  have hod : 1024 ∣ baddr.val % 2 ^ bits.val := (Nat.dvd_mod_iff hd).2 hbd
+  obtain ⟨a, ha⟩ := hod
+  obtain ⟨c, hc⟩ := hd
+  obtain ⟨q, hq⟩ := hpd
+  refine ⟨hval, ?_, by omega, ?_⟩
+  · rw [hval]; omega
+  · rw [hval]; omega
+
+/-- **The lookup of a freshly installed IPC buffer** (module docstring): FL4's `lookup_ipc_buffer` and the spec's
+`ipcBufOfA` agree on the kernel address `bufAddrOfA ptr baddr bits` of the user VA `baddr`. -/
 theorem lookup_newBufA {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit}
     (hR : StateRelA th (L.mem s) σ) {t : U64} (ht : th t = some .tcb)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
-    {ptr rights x3 x4 bits w : U64} {x1 : Bool} {size : capability.FrameSize}
+    {ptr rights x3 x4 bits baddr : U64} {x1 : Bool} {size : capability.FrameSize}
     (hcap : capA st s (sbWordA t) = .Frame ptr size rights false x1 false x3 x4)
-    (hbits : size.bits = ok bits) (hibw : L.mem s (ibWordA t) = w) (hspec : x.tcbIpcBuffer = w.bv)
-    (hrange : ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val) (hal : ptr.val % 2 ^ bits.val = 0)
+    (hbits : size.bits = ok bits) (hibw : L.mem s (ibWordA t) = baddr) (hspec : x.tcbIpcBuffer = baddr.bv)
     (b : Bool) {sb : Fl4SpecA64.ObjRef} {w' : U64} (hb : ipcBufOfA b x = some sb)
-    (hl : msg.lookup_ipc_buffer st s b t = ok w') : w' = w ∧ sb = specPtr w := by
+    (hl : msg.lookup_ipc_buffer st s b t = ok w') : w' = bufAddrOfA ptr baddr bits ∧ sb = specPtr (bufAddrOfA ptr baddr bits) := by
   classical
   have hk64 := (frame_bitsLtA hbits).2
   obtain ⟨x', hk', hs⟩ := hR.tcb t ht
@@ -142,16 +194,15 @@ theorem lookup_newBufA {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit}
       Fl4SpecA64.vmReadOnly ⊆ vmRightsOfA rights ∧ ¬ b = true) := by
     by_contra hn; rw [if_neg hn] at hb; cases hb
   rw [if_pos hcond] at hb
-  have hsb : sb = specPtr ptr + (w.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)) := by
+  have hsb : sb = specPtr ptr + (baddr.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)) := by
     have := Option.some.inj hb
-    rw [← this, hspec, pageBits_frameA hbits w]
-  have hwa : wa ptr ⟨w.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)⟩ = w := wa_maskA hk64 hrange hal
+    rw [← this, hspec, pageBits_frameA hbits baddr]
   refine ⟨?_, ?_⟩
   · rcases vmCondA rights b hcond with h3 | ⟨h2, hbf⟩
     · have h3' : rights = capability.VM_READ_WRITE := by
         unfold capability.VM_READ_WRITE; exact UScalar.eq_of_val_eq (by rw [h3]; rfl)
-      rw [if_pos h3', hibw, frame_offValA size ptr w bits hbits] at hl
-      rw [← okinj hl]; exact hwa
+      rw [if_pos h3', hibw, frame_offValA size ptr baddr bits hbits] at hl
+      rw [← okinj hl]; rfl
     · subst hbf
       have h2' : rights = capability.VM_READ_ONLY := by
         unfold capability.VM_READ_ONLY; exact UScalar.eq_of_val_eq (by rw [h2]; rfl)
@@ -159,10 +210,13 @@ theorem lookup_newBufA {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit}
         intro e; rw [e] at h2; unfold capability.VM_READ_WRITE at h2; revert h2; decide
       rw [if_neg h3'] at hl
       simp only [Bool.false_eq_true, ↓reduceIte] at hl
-      rw [if_pos h2', hibw, frame_offValA size ptr w bits hbits] at hl
-      rw [← okinj hl]; exact hwa
-  · rw [hsb, specPtr_def, specPtr_def, BitVec.add_assoc, BitVec.add_comm pptrShiftA, ← BitVec.add_assoc]
-    rw [mask_addA hk64 hrange hal]
+      rw [if_pos h2', hibw, frame_offValA size ptr baddr bits hbits] at hl
+      rw [← okinj hl]; rfl
+  · rw [hsb, specPtr_def, specPtr_def]
+    unfold bufAddrOfA
+    rw [core.num.U64.wrapping_add_bv_eq]
+    show ptr.bv + pptrShiftA + _ = ptr.bv + (baddr.bv &&& BitVec.ofNat 64 (2 ^ bits.val - 1)) + pptrShiftA
+    rw [BitVec.add_assoc, BitVec.add_comm pptrShiftA, ← BitVec.add_assoc]
 
 end
 
