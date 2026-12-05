@@ -30,7 +30,7 @@ theorem dropMA_growA (D : Set ObjRef) (m : McState) : McGrowA m (dropMA D m) := 
   refine ⟨rfl, rfl, rfl, fun n h => ⟨h.curCore_lt, h.idleThread_inj, h.idleSc_inj, fun t c hc => ?_⟩⟩
   change (if t ∈ D then none else m.tcbAffinity t) = some c at hc
   split_ifs at hc with h0
-  · exact absurd hc (by simp)
+  · exact nomatch hc
   · exact h.affinity_lt t c hc
 
 end
