@@ -127,7 +127,7 @@ private theorem fl4CancelRun_vcpuStepA {H : Heap} {σ : Fl4SpecA64.State Unit} {
   by_cases ept : p = t
   · subst ept
     refine Or.inr (Or.inl ⟨xt, { xt with tcbExt := { xt.tcbExt with tcbRunVcpu := none } }, hkt,
-      by simp [Function.update], ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by first | exact Or.inl rfl | exact Or.inr rfl⟩⟩)
+      by simp [Function.update], ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => by first | exact id | exact fun _ => rfl⟩⟩)
   · by_cases epv : p = vc
     · subst epv
       refine Or.inr (Or.inr ⟨xv, { xv with vcpuExt := { xv.vcpuExt with runCaller := none } }, hkv,

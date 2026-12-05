@@ -2131,6 +2131,7 @@ import Fl4ProofsA64.P3.Stage3TcbPrioQA
 import Fl4ProofsA64.P3.Stage3TcbPrioQInvA
 import Fl4ProofsA64.P3.Stage3TcbPrioQStepA
 import Fl4ProofsA64.P3.Stage3TcbPrioQArmA
+import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.VcpuSpecA
 import Fl4ProofsA64.P3.VcpuRelA
 import Fl4ProofsA64.P3.VcpuFrameMemA
@@ -2152,7 +2153,6 @@ import Fl4ProofsA64.P3.VcpuDelReadA
 import Fl4ProofsA64.P3.VcpuDelHookA
 import Fl4ProofsA64.P3.VcpuDelFinHookA
 import Fl4ProofsA64.P3.Stage3DelAsmTopA
-import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.Stage3LiftFlushA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
@@ -2254,3 +2254,9 @@ import Fl4ProofsA64.P3.Stage3RecvBoundDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonFpA
 import Fl4ProofsA64.P3.Stage3RecvSendDonA
 import Fl4ProofsA64.P3.Stage3RecvPushDonA
+import Fl4ProofsA64.P3.Stage3VcpuBridgeA
+import Fl4ProofsA64.P3.Stage3T3ArmsVcpuA
+import Fl4ProofsA64.P3.Stage3T3ArmsVcpu2A
+import Fl4ProofsA64.P3.Stage3T3ArmsVcpuRunA
+import Fl4ProofsA64.P3.Stage3VcpuExitA
+import Fl4ProofsA64.P3.Stage3SignalVmA

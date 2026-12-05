@@ -685,19 +685,16 @@ private theorem read_gprs_loop_invA {s0 s1 : S} {σ0 σ1 : Fl4SpecA64.State Unit
     rw [hieq, ← hlen37, List.take_length] at hspec_k; exact hspec_k
 
 set_option maxHeartbeats 800000 in
-/-- **`vcpu.read_state_to_frame` refinement on `JStage3TA`**: when `frame = wa ptr offset`
-lies inside a non-device `VM_READ_WRITE` frame cap in `OS` with `offset % 64 = 0` and
-`offset + 1024 ≤ 2 ^ bits`, `vcpu.read_state_to_frame` refines `fl4ReadStateToFrame` and
-preserves `JStage3TA`, `SchedValidA`, `VcpuRec6A`, `Clock`, spec time, `OSKeep`,
-`WritesIn ... (VcpuWrNoStA ...)`, and `VcpuSpecStepA`. -/
-theorem vcpu_read_state_to_frame_stage3TA
+/-- **`vcpu.read_state_to_frame` refinement on `JStage3VcpuCoreA`** (serves both `JStage3TA`
+and `JStage3A` without requiring `SActA σ`). -/
+theorem vcpu_read_state_to_frame_coreA
     {AR : A → HwRootA → Prop} {Clock : A → Fl4SpecA64.MachineState → Prop}
     {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S}
     [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
     (R6 : VcpuRec6A st Z OS Bf s σ)
     (hCl : Clock a σ.machineState)
@@ -717,7 +714,7 @@ theorem vcpu_read_state_to_frame_stage3TA
     vcpu.read_state_to_frame st ar s a vc frame mask ⦃ s' =>
       ∃ σ' : Fl4SpecA64.State Unit,
         fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) ∧
-        JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
+        JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
         SchedValidA σ' ∧
         VcpuRec6A st Z OS Bf s' σ' ∧
         Clock a σ'.machineState ∧
@@ -916,13 +913,13 @@ theorem vcpu_read_state_to_frame_stage3TA
     have hv2 := congrArg UScalar.val heq
     rw [ev, frame_word_valA hfit hk] at hv2; omega
   have hBfSpec := R6.bfSpec
-  -- Lift final `ReadInvA` to `JStage3TA` in one shot via `JStage3TA.of_vcpuStepA`.
+  -- Lift final `ReadInvA` to `JStage3VcpuCoreA` in one shot via `JStage3VcpuCoreA.of_vcpuStepA`.
   have hFinish : ∀ s' σ',
       fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) →
       ReadInvA (L := L) s σ frame Bf s' σ' →
       ∃ σ' : Fl4SpecA64.State Unit,
         fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) ∧
-        JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
+        JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
         SchedValidA σ' ∧
         VcpuRec6A st Z OS Bf s' σ' ∧
         Clock a σ'.machineState ∧
@@ -951,7 +948,7 @@ theorem vcpu_read_state_to_frame_stage3TA
       · obtain ⟨k, hk, h1, h2⟩ := hin
         exact ⟨ptr, bits.val, hpH, by omega, by omega⟩
       · exact absurd (I'.umOff p (fun k hk h => hin ⟨k, hk, h⟩)) hp
-    have osk := osKeep_of_vcpuWrA J R6.vcOS R6.frOff hw
+    have osk := osKeep_of_vcpuWrCoreA J R6.vcOS R6.frOff hw
     have capE : ∀ u ∈ OS, capA st s' u = capA st s u := fun u hu => by
       unfold capA; rw [(osk u hu).1, (osk u hu).2.1]
     have hVcEq : ∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o) := by
@@ -1045,12 +1042,14 @@ theorem vcpu_read_state_to_frame_stage3TA
       have huT : u ∈ Z.T := by rw [← J.tcbs]; exact J.zombieTcb z hz u num hz0
       rw [hTcbEq u huT 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)]
       exact J.zombieNoVcpu z hz u num hz0
-    have J' := JStage3TA.of_vcpuStepA J R6 hw hHS J.j.1.ar
-      (fun b hb => hw.mem_eq (J.vsOk.al b hb) (utVs_off_vcpuWrA J hb))
+    have J' := JStage3VcpuCoreA.of_vcpuStepA J R6 hw hHS J.j.1.ar
+      (fun b hb => hw.mem_eq (J.vsOk.al b hb) (utVs_off_vcpuWrCoreA J hb))
       hVcCore hVcRun hRunVcpu hEpTcb I'.buf hDeadVcpu hDeadTvcpu hDeadVcRun hZombNoVc
     have hSV' := SchedValidA.of_vcpuStepA hSV hHS
-    have hSnap' := VcpuStateSnapA.of_vcpuStepA J R6.snap hw hHS (fun v hv => by
-      rw [hVcEq v hv 8#u64 (by change 8 < 4096; omega) (by change 8 % 8 = 0; omega)]; exact JStage3TA.ownLeA J R6.snap v hv)
+    have hSnap' := VcpuStateSnapA.of_vcpuStepCoreA J R6.snap hw hHS fun v hv => by
+      rw [hVcEq v hv 8#u64 (by change 8 < 4096; omega) (by change 8 % 8 = 0; omega)]
+      obtain ⟨x, hkx, -⟩ := J.j.2.1.obj v hv
+      exact (R6.snap.snap v hv x hkx).2.2.2.2
     have hFrOff' : FrOff st Z.Cs OS (L.ksb s') s' := by
       rw [hw.1]
       intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
@@ -1424,6 +1423,56 @@ theorem vcpu_read_state_to_frame_stage3TA
         rw [nd_bind_oneSc hsp1, nd_bind_oneSc hsp2, nd_bind_oneSc hsp3, if_neg h4b]
         rw [nd_bind_oneSc (by unfold NonDet.when; rw [if_neg h5b]; rfl)]
         exact hsp'
+
+/-- **`vcpu.read_state_to_frame` refinement on `JStage3TA`**: when `frame = wa ptr offset`
+lies inside a non-device `VM_READ_WRITE` frame cap in `OS` with `offset % 64 = 0` and
+`offset + 1024 ≤ 2 ^ bits`, `vcpu.read_state_to_frame` refines `fl4ReadStateToFrame` and
+preserves `JStage3TA`, `SchedValidA`, `VcpuRec6A`, `Clock`, spec time, `OSKeep`,
+`WritesIn ... (VcpuWrNoStA ...)`, and `VcpuSpecStepA`. -/
+theorem vcpu_read_state_to_frame_stage3TA
+    {AR : A → HwRootA → Prop} {Clock : A → Fl4SpecA64.MachineState → Prop}
+    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S}
+    [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
+    {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (hSV : SchedValidA σ)
+    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (hCl : Clock a σ.machineState)
+    (hClFr : ∀ a' ms ms', Clock a' ms → ms'.timeState = ms.timeState →
+      ms'.lastMachineTime = ms.lastMachineTime → Clock a' ms')
+    (hP : VcpuPlatAgreeA ar)
+    {vc : U64} (hvc : vc ∈ Z.V)
+    {y ptr : U64} {sz : capability.FrameSize} {mp ept : Bool} {asid va bits offset : U64}
+    (hy : y ∈ OS)
+    (hcap : capA st s y = .Frame ptr sz capability.VM_READ_WRITE false mp ept asid va)
+    (hbits : capability.FrameSize.bits sz = ok bits)
+    (hoff64 : offset &&& 63#u64 = 0#u64)
+    (hoff_lt : offset.val < 2 ^ bits.val)
+    (hoff_sz : 2 ^ bits.val - offset.val ≥ 1024)
+    (mask : U64) :
+    let frame := wa ptr offset
+    vcpu.read_state_to_frame st ar s a vc frame mask ⦃ s' =>
+      ∃ σ' : Fl4SpecA64.State Unit,
+        fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) ∧
+        JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
+        SchedValidA σ' ∧
+        VcpuRec6A st Z OS Bf s' σ' ∧
+        Clock a σ'.machineState ∧
+        σ'.machineState.timeState = σ.machineState.timeState ∧
+        σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
+        σ'.kheap = σ.kheap ∧
+        L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
+        OSKeep st OS s s' ∧
+        WritesIn st s s' (VcpuWrNoStA st Z OS s) ∧
+        VcpuSpecStepA H σ σ' ∧
+        (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o)) ∧
+        (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa u o) = L.mem s (wa u o)) ∧
+        FrKeepA st OS s σ s' σ' ⦄ := by
+  refine WP.spec_mono (vcpu_read_state_to_frame_coreA J.toVcpuCoreA hSV R6 hCl hClFr hP hvc hy hcap hbits hoff64 hoff_lt hoff_sz mask) ?_
+  rintro s' ⟨σ', hsp, J', hSV', R6', hCl', hts, hlm, hkh, hksb, hcpu, osk, hw, hHS, hvcE, htcbE, fk⟩
+  exact ⟨σ', hsp, J'.toTA (J.sact.of_vcpuStepA hHS), hSV', R6', hCl', hts, hlm, hkh, hksb, hcpu, osk, hw, hHS, hvcE, htcbE, fk⟩
 
 end read_stage3
 
