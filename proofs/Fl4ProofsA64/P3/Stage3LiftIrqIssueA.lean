@@ -236,7 +236,7 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
     (anc := absCapA (.IrqHandler irq)) ss sd (hCs := hCs) (hCd := hCd) (hsn := by rw [hcs1]; simp) (hdn := hdn1)
     (hdc := OSOK.canon J2.sys.ent.os J2.winOK (hsd ▸ hdO)) (hwf := hi) (hanc := CapEqA.of_abs rfl)
     (hw := trivial) (hn := by simp) (hD := by rw [hcs1]; exact DerivA.irqH irq)
-    (hal := by rw [hcs1]; exact handlerFromControlIA irq) (hk := by rw [hcs1]; trivial)
+    (hal := Or.inl (by rw [hcs1]; exact handlerFromControlIA irq)) (hk := by rw [hcs1]; trivial)
     (hut := fun h => by rw [hcs1] at h; simp [isUtA] at h)
     (hdo := Or.inl (by rw [hCd.1, fl4Ptr_specPtr, hksb]; exact hpdn))
     (hsci := ⟨fun c _ => by simp [absCapA], fun b => by simp [absCapA], fun _ _ _ h => by simp [absCapA] at h⟩)

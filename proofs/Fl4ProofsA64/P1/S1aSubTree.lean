@@ -14,6 +14,7 @@ physical child whose range lies inside its non-untyped parent's range keeps ever
 Named premises: none.
 -/
 import Fl4ProofsA64.P1.MdbTreeC
+import Fl4ProofsA64.P1.MdbInvInsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -40,31 +41,25 @@ structure SubA (d c : capability.Cap) : Prop where
   reg : baseA d ≤ topA d
 
 set_option maxHeartbeats 2000000 in
-/-- **Insertion of `dest` after `src` as its child, a `SubA` of the unchanged `src`** (module docstring). -/
-theorem UtInvA.insSub {s s' : S} (hU : UtInvA st OS par s) (hP : ParIn OS par) {src dest : U64}
+/-- **Insertion of `dest` after `src` as its child (`bp`) or its sibling, a `SubA` of the unchanged `src`** (module
+docstring): `dest` gets the parent `if bp then some src else par src`. -/
+theorem UtInvA.insSubGen {s s' : S} (hU : UtInvA st OS par s) (hP : ParIn OS par) {src dest : U64}
     (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest)
     (hdp : ∀ z, par z ≠ some dest) (hdn : par dest = none)
     (hk : ∀ y ∈ OS, y ≠ dest → capA st s' y = capA st s y)
-    (hS : SubA (capA st s' dest) (capA st s src)) :
-    UtInvA st OS (Function.update par dest (some src)) s' := by
-  have hD : ∀ y x, Mdb.Desc (Function.update par dest (some src)) y x ↔
-      Mdb.Desc par y x ∨ (y = dest ∧ (x = src ∨ Mdb.Desc par src x)) := by
+    (hS : SubA (capA st s' dest) (capA st s src)) (bp : Bool) :
+    UtInvA st OS (Function.update par dest (if bp then some src else par src)) s' := by
+  have hnp : (if bp then some src else par src) ≠ some dest := by cases bp <;> simp [hsd, hdp src]
+  have hD : ∀ y x, Mdb.Desc (Function.update par dest (if bp then some src else par src)) y x ↔
+      Mdb.Desc par y x ∨ (y = dest ∧ ((bp = true ∧ x = src) ∨ Mdb.Desc par src x)) := by
     intro y x
-    rw [Mdb.desc_update_iff hdp hdn (by simpa using hsd)]
-    constructor
-    · rintro (h | ⟨hy, h | ⟨q, hq, h⟩⟩)
-      · exact Or.inl h
-      · exact Or.inr ⟨hy, Or.inl (Option.some.inj h).symm⟩
-      · exact Or.inr ⟨hy, Or.inr (by rw [Option.some.inj hq]; exact h)⟩
-    · rintro (h | ⟨hy, hx | h⟩)
-      · exact Or.inl h
-      · exact Or.inr ⟨hy, Or.inl (by rw [hx])⟩
-      · exact Or.inr ⟨hy, Or.inr ⟨src, rfl, h⟩⟩
+    rw [Mdb.desc_update_iff hdp hdn hnp, np_desc_iffA]
   have ndD : ∀ x, ¬ Mdb.Desc par dest x := fun x => Mdb.not_desc_of_none hdn
   have nDd : ∀ y, ¬ Mdb.Desc par y dest := fun y => Mdb.not_desc_of_no_child hdp
-  have up : ∀ {a z}, Mdb.Desc par a z → Mdb.Desc (Function.update par dest (some src)) a z :=
+  have up : ∀ {a z}, Mdb.Desc par a z → Mdb.Desc (Function.update par dest (if bp then some src else par src)) a z :=
     fun e => (hD _ _).2 (Or.inl e)
-  have dn : ∀ {z}, (z = src ∨ Mdb.Desc par src z) → Mdb.Desc (Function.update par dest (some src)) dest z :=
+  have dn : ∀ {z}, ((bp = true ∧ z = src) ∨ Mdb.Desc par src z) →
+      Mdb.Desc (Function.update par dest (if bp then some src else par src)) dest z :=
     fun e => (hD _ _).2 (Or.inr ⟨rfl, e⟩)
   obtain ⟨w1, w2⟩ := hS.win
   have notUt : ∀ {x p b i : U64} {e : Bool}, capA st s' x = .Untyped p b i e → x ≠ dest :=
@@ -86,7 +81,7 @@ theorem UtInvA.insSub {s s' : S} (hU : UtInvA st OS par s) (hP : ParIn OS par) {
   -- inc
   · have hxd : x ≠ dest := notUt hc
     rw [hk x hx hxd] at hc
-    rcases (hD y x).1 hy with h0 | ⟨hyd, hxs | h0⟩
+    rcases (hD y x).1 hy with h0 | ⟨hyd, ⟨-, hxs⟩ | h0⟩
     · have hyd : y ≠ dest := fun e => ndD x (by rw [← e]; exact h0)
       obtain ⟨hyO, -⟩ := desc_in hP h0
       obtain ⟨g1, g2, g3⟩ := hU.inc x hx p b i d hc y h0
@@ -141,6 +136,15 @@ theorem UtInvA.insSub {s s' : S} (hU : UtInvA st OS par s) (hP : ParIn OS par) {
       obtain ⟨hyO, hxO⟩ := desc_in hP h0
       rw [hk y hyO hyd] at hu; rw [hk x hxO hxd]; exact hU.anc x y h0 hu
     · rw [hyd, hS.dnu] at hu; simp at hu
+
+/-- **Insertion of `dest` after `src` as its child, a `SubA` of the unchanged `src`** (`insSubGen` at `bp = true`). -/
+theorem UtInvA.insSub {s s' : S} (hU : UtInvA st OS par s) (hP : ParIn OS par) {src dest : U64}
+    (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest)
+    (hdp : ∀ z, par z ≠ some dest) (hdn : par dest = none)
+    (hk : ∀ y ∈ OS, y ≠ dest → capA st s' y = capA st s y)
+    (hS : SubA (capA st s' dest) (capA st s src)) :
+    UtInvA st OS (Function.update par dest (some src)) s' := by
+  simpa using hU.insSubGen hP hsrc hd hsd hdp hdn hk hS true
 
 set_option maxHeartbeats 2000000 in
 /-- **`insert_with_cap` of a subframe as `src`'s child keeps the tree** (module docstring). -/

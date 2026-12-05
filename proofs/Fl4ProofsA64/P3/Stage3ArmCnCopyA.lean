@@ -139,7 +139,8 @@ theorem JStage3A.capInsertGenA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
-    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss)))
+    (hal : UA nc (capA st s (cslotAddrA ss)) ∨ Fl4ProofsA64.P1.W7.R.ST.SubA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hut : isUtA (capA st s (cslotAddrA ss)) = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
     (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
@@ -463,7 +464,7 @@ theorem JStage3A.capInsertA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     unfold insBA
     rw [J1.j.1.cdt.orig ss hAs]
     exact sbp_eqA _ _ _ hsh hsr hss hk hwf
-  exact JStage3A.capInsertGenA (J := J) ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD hal hk hut hdo hsci hno hoffN
+  exact JStage3A.capInsertGenA (J := J) ss sd hCs hCd hsn hdn hdc hwf hanc hw hn hD (Or.inl hal) hk hut hdo hsci hno hoffN
     (hub_ofA E1 hAs xs hd) (hsib_ofA J1.j.1.cdt hAs hd) hbeq
     (fun hst σ' => J5A.insGenA (σ' := σ') (m := m) (m' := m) hO J1.j5 hTr xs xd hsS hdS hsn cd0 hdc hw hsh1 hbd1 hirqB
       hirqN hirqA hut hzb hst) symL sysl j7

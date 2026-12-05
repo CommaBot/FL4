@@ -134,7 +134,7 @@ theorem cap_insert_jBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
       (cdt.insert_with_cap.srcF hO (hsub _ hsS) (hsub _ hdS) hsd rfl hw (fun h => inOS _ (F.nxm _ hsG h))))
       fun _ ⟨⟨h1, _, h3, _, _, h6, _⟩, h7⟩ => ⟨h1, h1.1, h1.2.1, h3, h7, h6⟩
   refine WP.spec_mono (WP.spec_and (cap_insert_refinesA s σ Z.G B.j.1.st B.j.1.cdt hP hO hT hsub hnul
-    hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut hub hsib) hwr) ?_
+    hAs hAd hsn hdn hdc hwf hanc hw hn (Or.inl hal) hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw', hIS⟩
   refine ⟨σ', hm, B.j.of_slotWrites hw' (fun b hb' hb => B.footN b hb hb')
     (FootNA.aligned B.j.1 B.nodes B.scAl B.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',

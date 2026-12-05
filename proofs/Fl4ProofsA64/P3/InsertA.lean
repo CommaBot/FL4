@@ -25,6 +25,7 @@ child and the sibling case** (ruling q3, as x86 `InsertRefine`): the ghost paren
 Gen 8: CNode or TCB slots (`AbsSlotA`, `StateRelA.setAbsA` / `getAbsA`). Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
 -/
 import Fl4ProofsA64.P3.SwapA
+import Fl4ProofsA64.P1.S1aSubTree
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -380,7 +381,7 @@ set_option maxHeartbeats 2000000 in
 theorem insWC_treeGA (hO : OSOK T Ω Sg OS) {s : S} (hT : TreeA st OS G par s) {src dest : U64}
     {nc sc : capability.Cap} (hsrc : src ∈ G.flatten) (hd : dest ∈ OS) (hd0 : capA st s dest = .Null)
     (hdc : obj.sext48 dest = ok dest) (hsc : capA st s src = sc) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
-    (hA : UA nc sc) (hut : isUtA sc = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y src) (bp : Bool)
+    (hA : UA nc sc ∨ Fl4ProofsA64.P1.W7.R.ST.SubA nc sc) (hut : isUtA sc = true → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y src) (bp : Bool)
     (hb : isUtA sc = true → bp = true) (hsib : bp = false → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y src) :
     cdt.insert_with_cap st s nc sc src dest ⦃ s' => TreeA st OS (insG src dest G)
       (Function.update par dest (if bp then some src else par src)) s' ⦄ := by
@@ -414,21 +415,34 @@ theorem insWC_treeGA (hO : OSOK T Ω Sg OS) {s : S} (hT : TreeA st OS G par s) {
     · rw [(hL _ (inOS _ (hNm hN))).1]; simp [hN]
     · rw [(hL y hy).2]; simp [h1, h2]
     · rw [(hL y hy).1]; simp [h1, h2]
-  have hfib : ∀ p b i e, capA st s src = .Untyped p b i e → i.val ≤ 2 ^ b.val :=
-    fun p b i e h => hT.ut.fib src os p b i e h
-  have hs : UA (capA st s' src) (capA st s src) := by
-    rw [hsc]; exact hsu.1.ua fun p b i e h => hfib p b i e (hsc.trans h)
-  have hdA : UA (capA st s' dest) (capA st s src) := by rw [ed, hsc]; exact hA
-  refine ⟨hLk, by rw [insG_eq]; exact hT.tree.insert hsrc dG (by cases bp; exacts [Or.inr ⟨rfl, hsib rfl⟩, Or.inl rfl]), ?_⟩
-  refine UtInvA.insGenA hT.ut hT.parIn os hd hsd (fun z e => dG (hT.tree.par_mem z dest e).2) ?_ hk hs hdA
-    (fun p b i e h => ?_) (fun hu => hut (by rw [← hsc]; exact hu)) bp (fun hu => hb (by rw [← hsc]; exact hu))
-  · cases e : par dest with
+  have hdp : ∀ z, par z ≠ some dest := fun z e => dG (hT.tree.par_mem z dest e).2
+  have hdn' : par dest = none := by
+    cases e : par dest with
     | none => rfl
     | some q => exact absurd (hT.tree.par_mem dest q e).1 dG
-  · rw [ed] at h
+  refine ⟨hLk, by rw [insG_eq]; exact hT.tree.insert hsrc dG (by cases bp; exacts [Or.inr ⟨rfl, hsib rfl⟩, Or.inl rfl]), ?_⟩
+  rcases hA with hA | hA
+  · have hfib : ∀ p b i e, capA st s src = .Untyped p b i e → i.val ≤ 2 ^ b.val :=
+      fun p b i e h => hT.ut.fib src os p b i e h
+    have hs : UA (capA st s' src) (capA st s src) := by
+      rw [hsc]; exact hsu.1.ua fun p b i e h => hfib p b i e (hsc.trans h)
+    have hdA : UA (capA st s' dest) (capA st s src) := by rw [ed, hsc]; exact hA
+    refine UtInvA.insGenA hT.ut hT.parIn os hd hsd hdp hdn' hk hs hdA
+      (fun p b i e h => ?_) (fun hu => hut (by rw [← hsc]; exact hu)) bp (fun hu => hb (by rw [← hsc]; exact hu))
+    rw [ed] at h
     obtain ⟨i0, e0, hsc0', -, -⟩ := hA.ut p b i e h
     obtain ⟨i1, h1, h2⟩ := hsu.2 p b i0 e0 i e hsc0' h
     exact ⟨i1, e0, h1, h2⟩
+  · have hxk : capA st s' src = capA st s src := by
+      rcases hsu.1 with e | ⟨p, b, j, e0, j1, es, -, -⟩
+      · rw [e, hsc]
+      · have h := hA.cnu
+        rw [es] at h
+        simp [isUtA] at h
+    refine hT.ut.insSubGen hT.parIn os hd hsd hdp hdn' (fun y hy hyd => ?_) (by rw [ed, hsc]; exact hA) bp
+    by_cases e : y = src
+    · rw [e]; exact hxk
+    · exact hk y hy e hyd
 
 end gen
 
@@ -698,7 +712,7 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
-    (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hal : UA nc (capA st s (cslotAddrA ss)) ∨ Fl4ProofsA64.P1.W7.R.ST.SubA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hut : isUtA (capA st s (cslotAddrA ss)) = true →
       ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc G.par y (cslotAddrA ss))
@@ -874,7 +888,7 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     exact WP.spec_mono (cdt.insert_with_cap.lrF (osokA hO) (LR.self s) (hsub _ hsS) (hsub _ hdS) hsd hdc rfl hsn hw
       (fun h => inOS _ (F.nxm _ hsG h))) fun _ h => h.1
   refine WP.spec_mono (WP.spec_and (cap_insert_refinesA s σ Z.G E.j.1.st E.j.1.cdt hP hO hT hsub hnul
-    hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut hub hsib) hwr) ?_
+    hAs hAd hsn hdn hdc hwf hanc hw hn (Or.inl hal) hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
     (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',

@@ -154,7 +154,7 @@ theorem JStage3A.capInsertPartsTA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
   have mJ := hJ5 hst0 σ
   rw [← hIns] at mJ
   have mv := WP.spec_and (cap_insert_refinesA s σ Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAd
-    hsn cd0 hdc hwf hanc hw hn hal hk hut hub hsib) mJ
+    hsn cd0 hdc hwf hanc hw hn (Or.inl hal) hk hut hub hsib) mJ
   obtain ⟨s2, hs2, ⟨σ2, hm, hst2, hcdt2, -, HS, hcs2⟩, w, ed, hfull, ek, -⟩ := spec_existsA mv
   have j5' : J5A st { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
       (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } H OS s2 σ2 m := by
