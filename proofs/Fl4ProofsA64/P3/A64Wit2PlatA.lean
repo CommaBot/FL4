@@ -18,6 +18,14 @@ shown is that the facts are jointly satisfiable by *values* (pattern: `Fl4Proofs
 `maxTicksToUs = U64::MAX` and `numNodes = 1` constrain constants of types with no further relation to the above
 (`maxTicksToUs : Word64`; `Fl4A64Platform` has the default instance with `numNodes = 1`, `platform_ex`).
 
+**The values** (strongest form available, since no Lean term proves or refutes a property of an `opaque` constant): a model of
+`OpaqueWA` is `kernelConfig := kernelConfig_ex`'s `KernelConfig`, `timeConsts` with WCET 10 µs / 1000 ticks per unit / timer
+unit 1 (`timer_ex`), `fl4TimerFrequencyHz = 10^9`, `fl4MaxPeriodUs = MAX_PERIOD_US`, `maxTicksToUs = U64::MAX`
+(`free_ex`), `irqOracleAx` the constant `irqVGICMaintenance` oracle (`oracle_ex`), `fl4RawCounterOracle ≡ 0` (monotone,
+`counter_ex`), `timeOracle ≡ 0` (so `hNow`: at a state whose last observation is the next raw sample `0`, both clocks give
+`0` and the same successor state), `fl4A64Platform := default` (`platform_ex`). The remaining facts (`hag`, `hconv`,
+`hlimit`, `maxP`, `v2`) are derived from the real definitions, not assumed. `irq` and `hNow` are witness-world facts.
+
 Named premises: none new. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64Wit2ArchA

@@ -145,6 +145,38 @@ theorem wit_top_send (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U :
       hNat := wit2b_hNatA O U hsl hr a ha number rep call hc }
   exact ⟨Hy, Hy.concl⟩
 
+
+/-! ## Every witness-side parameter is satisfiable -/
+
+/-- A concrete model arch state carrying a given machine state (the rest is the trivial view). -/
+def witA0 (ms : MachineState) : Wit2.WA where
+  ms := ms
+  dl := ⟨.el1, 0, 0⟩
+  dlO := ⟨.el1, 0, 0⟩
+  s1 := (0#u64, 0#u64)
+  hi := (0#u64, 0#u64)
+  s2 := (0#u64, 0#u64)
+  fpu := fun _ => ⟨none, fun _ => default, default, fun _ => 0, .enabled, false⟩
+  vcpu := fun _ => ⟨none, false, fun _ => default, default, none, false, false⟩
+
+/-- **Non-vacuity of `kernelEntrySend_recGA`** (module docstring): with `OpaqueWA` the only hypothesis, every witness-side
+parameter is existential and instantiated by a concrete value: `r` from `wit_r_ex`, `uw` from `witUw_ex`, `sl = MIN_BUDGET`,
+`mt = 0`, the arch state `witA0` of `witSA`'s machine state, `call = Send`, `number = syscallNumberA .sysSend`. -/
+theorem wit_send_nonvacuous (O : Wit2.OpaqueWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : Wit2.WA) (number : I64) (rep : Bool) (call : Syscall),
+      Nonempty (SendEntryHyps bst Wit2.AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb})
+        (w1OS KB IB 1) w1U (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv
+        (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) (w1MA IB 1)
+        Wit2.WClock (witS r wNow mt sl uw) a (witSA wNow mt sl uw) Wit2.witTm
+        (gapViewA bst Wit2.AR1 (kBodyA bst Wit2.AR1 (witS r wNow mt sl uw) a (.syscall number rep call)))
+        number rep call) := by
+  obtain ⟨r, hr⟩ := wit_r_ex
+  obtain ⟨uw, U⟩ := witUw_ex
+  obtain ⟨Hy, -⟩ := wit_top_send O (r := r) (mt := 0#u64) (sl := ⟨Fl4SpecA64.MIN_BUDGET⟩) (uw := uw) U
+    (BitVec.le_refl _) hr (witA0 (witSA wNow 0#u64 ⟨Fl4SpecA64.MIN_BUDGET⟩ uw).machineState) rfl
+    (syscallNumberA .sysSend) true .sysSend rfl (Or.inl rfl)
+  exact ⟨r, 0#u64, ⟨Fl4SpecA64.MIN_BUDGET⟩, uw, _, syscallNumberA .sysSend, true, .sysSend, ⟨Hy⟩⟩
+
 end
 
 end Fl4ProofsA64.P3.Wit
