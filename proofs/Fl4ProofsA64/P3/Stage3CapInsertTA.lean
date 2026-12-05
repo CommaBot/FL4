@@ -167,7 +167,10 @@ theorem JStage3A.capInsertPartsTA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
   have jx : JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
       (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst2 hcdt2 (fun y hy => ?_)
-      (PtClosedA.of_ins (PtSrcA.of_deriv hsS hD) hcs2)
+      ⟨PtCapClosedA.of_ins (PtSrcA.of_deriv hsS hD) hcs2,
+        RootClosedA.of_copy hcs2
+          (RootCopyA.of_der (mem := L.mem s) hsS (by rw [capAtA_eq (st := st)]; exact hrd)).1
+          (RootCopyA.of_der (mem := L.mem s) hsS (by rw [capAtA_eq (st := st)]; exact hrd)).2⟩
     rcases hcs2 y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
     · exact J1.j.capObj hy
     · exact hno

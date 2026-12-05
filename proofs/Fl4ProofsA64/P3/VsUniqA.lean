@@ -420,7 +420,6 @@ theorem PtCapClosedA.of_swap {th : TypedHeapA} {S1 T2 : Set U64} {mem mem' : U64
     · exact Or.inl ⟨y0, hy0, hc.trans h⟩
     · exact Or.inr hu
 
-/-- **Root-kind caps only where they were** (a step that rewrites no root-kind cap into existence). -/
 /-- Two root-closed steps compose. -/
 theorem RootClosedA.trans {th : TypedHeapA} {m0 m1 m2 : U64 → U64} (h1 : RootClosedA th m0 m1)
     (h2 : RootClosedA th m1 m2) : RootClosedA th m0 m2 := by
@@ -434,6 +433,7 @@ theorem RootClosedA.trans {th : TypedHeapA} {m0 m1 m2 : U64 → U64} (h1 : RootC
     · exact absurd e hne
     · exact Or.inr ⟨s, hs, hks, hne0⟩
 
+/-- **Root-kind caps only where they were** (a step that rewrites no root-kind cap into existence). -/
 theorem RootClosedA.pos {th : TypedHeapA} {mem mem' : U64 → U64}
     (hU : ∀ y, IsSlotA th y → ∀ r, RootUnmA r (capAtA mem' y) → RootUnmA r (capAtA mem y))
     (hK : ∀ y, IsSlotA th y → ∀ r, RootKindA r (capAtA mem' y) → RootKindA r (capAtA mem y)) :

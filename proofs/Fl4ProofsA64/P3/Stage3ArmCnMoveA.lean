@@ -341,7 +341,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have jx : JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst hcdt (fun y hy => ?_)
       ⟨PtCapClosedA.of_three (PtSrcA.of_deriv hsS hD) hcs,
-        RootClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (by rw [capAtA_eq (st := st)]; exact es)
+        RootClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc) (by rw [capAtA_eq (st := st)]; exact es)
           (by rw [capAtA_eq (st := st)]; exact ed) hsS
           (fun y hy e1 e2 => by rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek y (J1.j5.2.1 y hy) e1 e2)
           (fun r h => by rw [capAtA_eq (st := st), ← hD.root_of h]; exact h)
