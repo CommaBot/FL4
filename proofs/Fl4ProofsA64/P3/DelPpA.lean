@@ -75,12 +75,7 @@ theorem DelXA.stepPpA {s s' : S} {a' : A} {σ σ' : State Unit} {G : MdbGhostA} 
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s' y = .Null := fun y hy hn => (capE y hy).trans (D.nul y hy hn)
   have site : DelSiteA st Z.th OS s' σ' G.chains :=
     { cov := J'.finCov
-      fr := ⟨fun y hy z hz h1 h2 => by
-        rw [capE y hy] at h1; rw [capE z hz] at h2; rw [capE y hy, capE z hz]
-        exact D.fr.1 y hy z hz h1 h2,
-        fun y hy z hz h1 h2 => by
-        rw [capE y hy] at h1; rw [capE z hz] at h2; rw [capE y hy, capE z hz]
-        exact D.fr.2 y hy z hz h1 h2⟩
+      fr := D.fr.keepOS osk
       irq := Fl4ProofsA64.P3.IrqRunA.keepIrq D.irq fun y hy _ => by rw [capE y ((D.lk.members y).1 hy).1]
       zw := fun y hy q zt k hc => by
         rw [capE y (D.sub y hy)] at hc

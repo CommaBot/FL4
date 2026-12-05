@@ -290,7 +290,7 @@ theorem CapsFromA.of_insA {s s' : S} {src dest : U64} (hs : src ∈ OS) (hd : de
     by_cases e1 : u = src
     · subst e1
       rcases hf with e | ⟨p, b, i, d, i1, h1, h2, hi⟩
-      · exact ⟨u, hu, by rw [← e]; exact fu, by rw [e], by rw [e], (hr u hu e2).symm⟩
+      · exact ⟨u, hu, by rw [e] at fu; exact fu, by rw [e], by rw [e], (hr u hu e2).symm⟩
       · rw [h1] at fu; simp [isFrA] at fu
     · exact ⟨u, hu, by rw [← ek u hu e1 e2]; exact fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2], (hr u hu e2).symm⟩
 
