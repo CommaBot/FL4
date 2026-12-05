@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Stage-3 integration, hpre): **the callers' `hPre` from `afterPreemptA`** (common part).
 
 * `ExitFactsA`: the four exit-state facts `afterPreemptA` consumes at the reached state `(s', a', τ)` besides
-  `A64RelPS3` and `PreExitA`: [P] `clk`, [J] `T` (`EntryTimeoutFromA`), (`hX` = `BufOffXA` is derived from the record, `BufOffXA.ofBufOff`), [J] `hSend`
+  `A64RelPS3` and `PreExitA`: [P] `clk`, (`T` = `EntryValidFromA` is derived from the record, `JStage3A.entryValidA`; `hX` = `BufOffXA` is derived from the record, `BufOffXA.ofBufOff`), [J] `hSend`
   (`SendPA`). In this checkpoint they are an explicit hypothesis of `hPre_ofA`; the carry (step 3) replaces
   the hypothesis by facts carried in the deletion loop's record.
 * `hPre_ofA`: the body of every caller's plug-in `hPre` (`sendBodyScopeA`, `cnodeCopyBodyA`, `VsBodyA`,
@@ -28,10 +28,6 @@ structure ExitFactsA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch 
     (Cs : Set U64) (nA : U64) (m : McState) (Clock : A → MachineState → Prop) (s : S) (a : A)
     (σ : State Unit) : Prop where
   clk : Clock a σ.machineState
-  T : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
-      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s a σ m → EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ
   hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
       SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock
@@ -67,7 +63,7 @@ theorem hPre_ofA {Clock : A → MachineState → Prop} {poll : SMonad Unit (Opti
   intro s' a' τ hRel hPre
   have F := hExit s' a' τ hRel hPre
   subst hn
-  exact afterPreemptA hA hPl hnA K hMax hpoll hCs one hnd rfl hag hmb hLimit hmax htu hconv F.clk F.T (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff) F.hSend
+  exact afterPreemptA hA hPl hnA K hMax hpoll hCs one hnd rfl hag hmb hLimit hmax htu hconv F.clk (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff) F.hSend
     hRel hPre (line s' a')
 
 end

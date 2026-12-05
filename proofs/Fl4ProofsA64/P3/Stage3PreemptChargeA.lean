@@ -165,7 +165,7 @@ theorem JStage3A.checkBudgetNoSendPreA
     (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
     (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     {Clock : A → MachineState → Prop} (clk : Clock a σ.machineState)
-    (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
+    (T : EntryValidFromA (st := st) Z m κ Clock s σ)
     (hag : fl4MinBudget = MIN_BUDGET) (hMin : Fl4MinBudgetAgreeA ar a)
     (hLimit : sporadic.max_release_time ar a ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hex : fl4GetScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(false, σ)}, False))
