@@ -104,7 +104,6 @@ theorem memI (z : U64) : z ∈ (insG src dest G).flatten ↔ z = dest ∨ z ∈ 
 theorem psd : isPMA st s' src dest = isPFA (revA st s src) (capA st s src) c (revFA c (capA st s src)) := by
   unfold isPMA
   rw [h.rz h.hsrc, h.cs, h.cd, h.fd, h.rfF]
-  rw [h.rfF]
 
 /-- An old cap's region relation to the large frame carries over to the alias. -/
 theorem sra_u {u : U64} (hu : u ∈ G.flatten) (hnf : ¬ (isFrA (capA st s u) = true ∧ revA st s u = false)) :
@@ -177,7 +176,7 @@ theorem desc' (x y : U64) (hd : Mdb.Desc (insParA par src dest bI) y x) : isPMA 
     · have hx := (desc_memA h.hOk hd).2
       have h0 := h.hI.desc x src hd
       unfold isPMA at h0 ⊢
-      rw [h.rz hx, h.cz hx, h.cd, h.fd, h.rfF]
+      rw [h.rz hx, h.cz hx, h.cd, h.fd]
       unfold isPFA at h0 ⊢
       simp only [Bool.and_eq_true] at h0 ⊢
       obtain ⟨⟨h1, h2⟩, h3⟩ := h0
@@ -263,14 +262,15 @@ theorem badges' (y : U64) (hy : y ∈ (insG src dest G).flatten) (hn : NxA st s'
     · rw [h.nz hy hys] at hn hsr hbne hb0 ⊢
       have hw := h.hM.next_memA hy hn
       rw [h.fz hw]
-      rw [h.cz hy, h.cz hw] at hbne hbg hb0
+      rw [h.cz hy, h.cz hw] at hbne
+      rw [h.cz hy] at hbg
+      rw [h.cz hw] at hb0
       exact h.hI.badges y hy hn hbg (by rw [← h.sm hy hw]; exact hsr) hbne hb0
 
 theorem utrev' (x : U64) (hx : x ∈ (insG src dest G).flatten) (hu : isUtA (capA st s' x) = true) :
     revA st s' x = true := by
   rcases (h.memI x).1 hx with hxd | hx
-  · rw [hxd, h.cd] at hu
-    cases hc : c <;> rw [hc] at hu h.hcF <;> simp [isUtA, isFrA] at hu h.hcF
+  · rw [hxd, h.cd, (isFrA_phys h.hcF).2] at hu; cases hu
   · rw [h.rz hx]; rw [h.cz hx] at hu; exact h.hI.utrev x hx hu
 
 theorem self' (x : U64) (hx : x ∈ (insG src dest G).flatten) (hz : isZbA (capA st s' x) = false) :
