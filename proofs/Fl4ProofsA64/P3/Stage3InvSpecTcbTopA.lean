@@ -153,7 +153,10 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
       hκsrc hsp hperf cptr
   | readRegsSend hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend =>
     obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
-    exact J.tcbReadRegsSend_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+    exact J.tcbReadRegs_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
+  | readRegsCall hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn hlo hhi hself hsuspend hu =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbReadRegs_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hf hn hlo hhi hself hsuspend hsp hperf cptr
 
 end
 

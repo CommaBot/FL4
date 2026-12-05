@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 4, line tcbregr): **`InvSpecA` of TCB ReadRegisters** (`TcbScopeA.readRegsSend`).
 
-* **`JSyscallA.tcbReadRegsSend_invSpecA`**: the spec decode of the actual Thread cap and message words (`flags`, `count`)
+* **`JSyscallA.tcbReadRegs_invSpecA`**: the spec decode of the actual Thread cap and message words (`flags`, `count`)
   is `.readRegisters t (testBit flags 0) count ArchDefaultExtraRegisters` (`tcbReadRegisters_selectedSpecA`), and the
   arm's `Out` (the perform from the post-`Restart` state, reply `[]`) is the `PerfSpecA` of that invocation.
 
@@ -34,25 +34,25 @@ theorem readRegsRangeA {count : U64} (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 <
     rw [BitVec.le_def]; simp; scalar_tac
   · rw [BitVec.le_def]; simp; scalar_tac
 
-/-- **ReadRegisters (Send, no suspension)** (`TcbScopeA.readRegsSend`). -/
-theorem JSyscallA.tcbReadRegsSend_invSpecA
+/-- **ReadRegisters (no suspension, `call` the invocation's `Call` flag)** (`TcbScopeA.readRegsSend`, `readRegsCall`). -/
+theorem JSyscallA.tcbReadRegs_invSpecA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {info : msginfo.MessageInfo} {flags count : U64}
     (hslot : slot ∈ OS) (hcap : capA st s slot = .Thread t) (hc : CapRelA (capA st s slot) c)
     (B : ArgsLabA st s info buf mi args) (hlnI : len = msgLenA info buf)
     (hlab : mi.miLabel = lbl.bv) (hlbl : lbl = fl4_abi.label.TCBReadRegisters) (hlen : ¬ len < 2#u64)
-    (hf : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 0#u64 = ok flags)
-    (hn : tcb.arg st s ⟨len, buf, false, slot, extra⟩ 1#u64 = ok count)
+    (hf : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
+    (hn : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 1#u64 = ok count)
     (hlo : ¬ count < 1#u64) (hhi : ¬ 36#u64 < count) (hself : t ≠ L.curW s) (hsuspend : (flags &&& 1#u64) = 0#u64)
     {σ1 : State Unit} (hsp : setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False))
-    (hperf : (.ok [], σ') ∈ ((fl4PerformInvocation blk false don
+    (hperf : (.ok [], σ') ∈ ((fl4PerformInvocation blk call don
       (.invokeTCB (.readRegisters (specPtr t) false count.bv ArchDefaultExtraRegisters))).run σ1).1)
     (cptr : CapRef) :
-    InvSpecA false blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
+    InvSpecA call blk don true mi.miLabel args cptr sl c excaps buffer σ σ' := by
   obtain ⟨ec, -, -⟩ := J.tcbTargetA hslot hcap hc
   have hl2 : 2 ≤ len.val := by scalar_tac
-  obtain ⟨hal, g0'⟩ := tcbArgA (call := false) B hlnI (i := 0#u64) (by simp; omega) hf
-  obtain ⟨-, g1'⟩ := tcbArgA (call := false) B hlnI (i := 1#u64) (by simp; omega) hn
+  obtain ⟨hal, g0'⟩ := tcbArgA (call := call) B hlnI (i := 0#u64) (by simp; omega) hf
+  obtain ⟨-, g1'⟩ := tcbArgA (call := call) B hlnI (i := 1#u64) (by simp; omega) hn
   have g0 : args[0]? = some flags.bv := by simpa using g0'
   have g1 : args[1]? = some count.bv := by simpa using g1'
   obtain ⟨rest, ea⟩ : ∃ rest, args = flags.bv :: count.bv :: rest := by
@@ -72,7 +72,7 @@ theorem JSyscallA.tcbReadRegsSend_invSpecA
     rw [hlbl, fl4_abi.label.TCBReadRegisters]; rfl
   obtain ⟨hl, hg⟩ := tcbLabel_genA hlab e
   have hdec : (.ok (Fl4Invocation.invokeTCB (.readRegisters (specPtr t) false count.bv ArchDefaultExtraRegisters)), σ)
-      ∈ ((fl4DecodeInvocation (Z := Unit) false false mi.miLabel args cptr sl c excaps buffer).run σ).1 := by
+      ∈ ((fl4DecodeInvocation (Z := Unit) call false mi.miLabel args cptr sl c excaps buffer).run σ).1 := by
     rw [ec]
     refine tcbDec_genA hl rfl hg fun h => ?_
     unfold decodeTcbInvocation

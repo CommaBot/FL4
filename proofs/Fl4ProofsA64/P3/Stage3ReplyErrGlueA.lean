@@ -21,7 +21,7 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+variable {Ac' : Set U64} {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {ar : machine.Arch A} {nA : U64} {s s' : S} {a : A} {σ σ' : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState} {Q : U64 → U64 → List U64} {Rl : U64 → List U64}
@@ -35,7 +35,7 @@ theorem JStage3A.of_replyFinA
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
     (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
     (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
@@ -49,8 +49,7 @@ theorem JStage3A.of_replyFinA
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
   have kb : L.ksb s' = L.ksb s := w.1
   have bks : ∀ b, (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + 788736 → ¬ BufW Bf b := fun b h1 h2 hb => by
     have hksz : ksSizeA = 788736 := rfl
@@ -76,7 +75,7 @@ theorem JStage3A.of_replyFinA
         rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
       exact J.asid_offStepNA (by omega) (by omega)
     · exact J.vsr_offStepNA J.vsOk hb h
-  have sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s' :=
+  have sys : SysInvA st H Z.Cs OS U Ac' Pp Tb Lv ia ie s' :=
     ⟨⟨J.sys.ent.heap, bxi, J.sys.ent.os, userOK, (utVsPt_keepA J.sys.ent.vs kb vsr).1,
       by rw [kb]; exact J.sys.ent.ksw⟩, sysl⟩
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl := by
@@ -129,7 +128,7 @@ theorem JStage3A.of_replyStepA
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    (bxi : BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s')
     (userOK : Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s')
     (j7 : J7A st (J7R2A st ar nA) Z H OS s' σ' m)
@@ -143,8 +142,7 @@ theorem JStage3A.of_replyStepA
     (sinv : SInvXA σ' m n) (sidle : SIdleA σ' m n)
     (runVcpu : RunVcpuInv st Z.T s') (blkQ : BlkQueuedA Z.T E N (L.mem s') σ')
     (schedValid : SchedValidA σ') :
-    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
-      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
+    JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp      Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s' a σ' m := by
   have at_ : ∀ t ∈ Z.T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) := fun t ht => by
     obtain ⟨x, hx, -⟩ := J.ntfn.tcb t ht
     exact ⟨x, hx⟩
