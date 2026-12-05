@@ -247,8 +247,8 @@ theorem JStage3TA.susX_keepA
 
 /-- **`BufCover` across `suspend`**: the slot words by the scheduler write set, the `IPC_BUFFER` words by A64 P1's
 footprint. -/
-theorem JStage3TA.bufCover_susA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.bufCover_susA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s))
     (f : Fl4ProofsA64.P1.K8.FootD st H.tcbs Z.Cs H.frame H.scs H.scBits (EH H) s s')
     (K : SStepA σ σ') : BufCover st Z.T Bf s' σ' := by
@@ -275,13 +275,13 @@ theorem JStage3TA.bufCover_susA
 
 /-- **`vr` after `suspend`**: a reply left on a stack is not `t`'s (it was unlinked), and every other thread keeps
 its state and `TCB.REPLY` word. -/
-theorem JStage3TA.vr_susA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.vr_susA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
     {t : U64} {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
-    (hsus : ((), σ') ∈ (Fl4SpecA64.suspend (Z := Unit) (specPtr t) σ).1)
     (K : BlkOthA (specPtr t) σ σ') (oth : Fl4ProofsA64.P1.OthF st H.tcbs t s s')
     {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
+    (hnt : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, x.tcbState = .blockedOnReply (specPtr r) → False)
     (rs : ReplyStackRelA (L.mem s') Rp Z.C σ' (scNameA m) stack')
     (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ') :
     ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, RBlk st s' r := by
@@ -310,10 +310,7 @@ theorem JStage3TA.vr_susA
     rw [hk] at hy
     cases hy
     rw [eq] at hq
-    obtain ⟨⟨z, k, hz, -⟩, -⟩ := J.reply.stackRel sc hc
-    have hsw := J.reply.scWithReply_some hc hr (J.scCov.reply _)
-    obtain ⟨⟨z', k', hz', hl⟩, -⟩ := rs.stackRel sc hc
-    exact suspend_unlinkedA hk hq hz hsw hsus z' k' hz' (by rw [hl]; exact List.mem_map_of_mem h)
+    exact hnt sc hc r h hq
   obtain ⟨y1, hy1, ey⟩ := K.tcb _ _ (fun h => ne (specPtr_inj h)) hy
   obtain ⟨y', hy', rel'⟩ := E'.tcb c cT
   rw [hy1] at hy'
@@ -336,8 +333,8 @@ theorem JStage3TA.vr_susA
   exact ⟨by rw [et, ← ec]; exact old.tcb, by rw [et]; exact e5⟩
 
 /-- **`BlkQueuedA` after `suspend`**. -/
-theorem JStage3TA.blkQ_susA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+theorem JStage3BA.blkQ_susA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {t : U64} (hy : ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbState = .inactive)
     (K : BlkOthA (specPtr t) σ σ') (E' : EpStateRel Z.T E Rp Bf (L.mem s') σ')
     (rn : NtfnStateRel N Z.T (L.mem s') σ') : BlkQueuedA Z.T E N (L.mem s') σ' where
@@ -498,10 +495,14 @@ theorem JStage3TA.suspend_recA [J7PpA st J7] [J7PpKA st J7]
   have nsw := inv.2
   have KB : BlkOthA (specPtr t) σ σ' := suspend_blkOthA X.tcb (fun e' he => (X.ep e' he).2)
     (fun n' he => (X.ntfn n' he).2.imp fun _ h => h.1) hsus
-  have buf : BufCover st Z.T Bf s' σ' := J.bufCover_susA w (Fl4ProofsA64.P1.K8.Foot.d foot) K
-  have bq : BlkQueuedA Z.T E N (L.mem s') σ' := J.blkQ_susA hy KB ep rn
+  have buf : BufCover st Z.T Bf s' σ' := J.toBA.bufCover_susA w (Fl4ProofsA64.P1.K8.Foot.d foot) K
+  have bq : BlkQueuedA Z.T E N (L.mem s') σ' := J.toBA.blkQ_susA hy KB ep rn
   have hvr : ∀ sc ∈ Z.C, ∀ r ∈ stk sc, RBlk st s' r :=
-    J.vr_susA blk X.tcb hsus KB oth hsub rs ep
+    J.toBA.vr_susA blk X.tcb KB oth hsub (fun sc hc r h hq => by
+      obtain ⟨⟨z, k, hz, -⟩, -⟩ := J.reply.stackRel sc hc
+      have hsw := J.reply.scWithReply_some hc (hsub sc r h) (J.scCov.reply _)
+      obtain ⟨⟨z', k', hz', hl⟩, -⟩ := rs.stackRel sc hc
+      exact suspend_unlinkedA X.tcb hq hz hsw hsus z' k' hz' (by rw [hl]; exact List.mem_map_of_mem h)) rs ep
   have scCov : ScCovA Z.C m σ' := fun r y k h => by
     obtain ⟨y', hy'⟩ := SSz r y k h
     exact J.scCov r y' k hy'

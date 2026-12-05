@@ -18,14 +18,11 @@ Wait, NBWait), the analogue of `DispScopeA` / `sendBodyScopeA` for `handle_recv`
 **Declared [S] scope limits** (states with no constructor, or excluded by one selector of a constructor):
 - E1 `canReply = true` with an active bound notification: `boundActive` / `boundActiveDon` are `canReply = false`
   (the constructor index).
-- E2 [S] `hbn` of `send` / `pushDon`: a blocking receive whose bound notification has the receiver's own SC
-  (`BndUnbA`) against a waiting sender has no arm; with a reply object and a call / faulted sender it is `pushUnb`
-  (`recvPushUnbA`), only `send` (no reply push) remains.
+- E2 [S] `hbn` of `pushDon`: a blocking receive whose bound notification has the receiver's own SC (`BndUnbA`)
+  against a waiting sender that donates its SC has no arm; with a reply object and a call / faulted sender it is
+  `pushUnb` (`recvPushUnbA`), without a reply push it is `sendUnb` (`recvSendUnbA`).
 - E3 [S] `hsnd` of `send` / `push` / `pushDon`: the sender transfers no extra caps.
 - E4 [S] `hV` of `pushDon`: the sender has no bound VCPU.
-- E5 [S] `hrep` (`RepSelA`) of `RecvRepSelA` (used by `blockRAny`, `push`, `pushDon`): the reply object is unlinked or
-  linked to another receive-blocked thread. **Declared limit (e5b): a reply linked to a `BlockedOnReply` thread (its
-  cancel) has no arm.** `pushUnb` also needs the reply object unlinked (`hunl`).
 - E6 / N2: a found cap that is not a receivable endpoint / notification, an endpoint without the receive right, a
   notification without it or with a bound TCB other than the receiver, a failing REPLY lookup: no constructor.
 - N1 [S] `hnsc` of `waitBlock` / `hsn` of `waitBlockSc`: a blocking wait on a notification with an SC that is not
@@ -83,14 +80,13 @@ structure RecvNtfSelA (OS N : Set U64) (s : S) (σ : State Unit) (p badge slot :
   hp : p ∈ N
   hk : σ.kheap (specPtr p) = some (.notification x)
 
-/-- [S] **The REPLY cap selected by `handle_recv`** (`can_reply`): a Reply cap whose object is unlinked, or linked to
-another receive-blocked thread (`RepSelA`, the E5 selector: the `BlockedOnReply` cancel has no arm yet). -/
-structure RecvRepSelA (T OS Rp : Set U64) (s : S) (σ : State Unit) (rr rslot : U64) (rg : Bool) : Prop where
+/-- **The REPLY cap selected by `handle_recv`** (`can_reply`): a Reply cap (its object is unlinked, or linked to a
+receive-blocked or reply-blocked thread: `take_reply` cancels it). -/
+structure RecvRepA (OS Rp : Set U64) (s : S) (rr rslot : U64) (rg : Bool) : Prop where
   hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg))
   hrslot : rslot ∈ OS
   hrsc : capA st s rslot = .Reply rr rg
   hrr : rr ∈ Rp
-  hrep : RepSelA st T s σ (L.curW s) rr
 
 /-- **The `handle_recv` scope**, per call (module docstring): one constructor per arm family. -/
 inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool → Bool → Prop where
@@ -102,7 +98,7 @@ inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool �
       RecvScopeA OS N E Rp T s σ true false
   /-- The same with a reply object (`recvBlockRAnyA`). -/
   | blockRAny {p badge slot rr rslot : U64} {send grant grantReply rg : Bool} {x : Endpoint}
-      (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply x) (r : RecvRepSelA st T OS Rp s σ rr rslot rg)
+      (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply x) (r : RecvRepA st OS Rp s rr rslot rg)
       (hcb : CanBlockA true x)
       (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
       RecvScopeA OS N E Rp T s σ true true
@@ -154,10 +150,27 @@ inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool �
       (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
         (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
       RecvScopeA OS N E Rp T s σ blk canReply
+  /-- A waiting sender, no reply push, the receiver's bound notification holds its own SC (`BndUnbA`):
+  `maybe_return_sc`, then the send arm (`recvSendUnbA`). [S] `hsnd` (E3). -/
+  | sendUnb {canReply : Bool} {p badge slot rv : U64} {send grant grantReply : Bool} {rc : capability.Cap}
+      {sd : U64} {q : List ObjRef}
+      (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
+      (hrp : RecvReplyPinA (st := st) s (L.curW s) Rp canReply rc)
+      (hrv : (rc = .Null ∧ rv = 0#u64) ∨ ∃ g, rc = .Reply rv g)
+      (hrcap : ∀ r g, rc = .Reply r g → ∃ rslot ∈ OS, capA st s rslot = .Reply r g)
+      (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
+      (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+        (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+          ipcBufOfA false y = none ∨
+          unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+        ∃ f, y.tcbFault = some f ∧ ((∀ b, f ≠ .timeout b) → Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f))
+      (hng : rv ≠ 0#u64 → ∀ y, σ.kheap (specPtr sd) = some (.tcb y) → ∀ e' dd, y.tcbState = .blockedOnSend e' dd →
+        (dd.senderIsCall = true ∨ y.tcbFault ≠ none) → dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) :
+      RecvScopeA OS N E Rp T s σ true canReply
   /-- A waiting call / faulted sender with a reply object, the receiver has its own SC (`recvPushA`). -/
   | push {blk : Bool} {p badge slot rr rslot : U64} {send grant grantReply rg : Bool} {sd : U64} {q : List ObjRef}
       (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
-      (r : RecvRepSelA st T OS Rp s σ rr rslot rg)
+      (r : RecvRepA st OS Rp s rr rslot rg)
       (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
       (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
         y.tcbSchedContext ≠ none ∧ ∀ e' dd,
@@ -175,7 +188,7 @@ inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool �
   /-- The same for a passive receiver whose sender has an SC (`recvPushDonA`). [S] `hV` (E4). -/
   | pushDon {blk : Bool} {p badge slot rr rslot : U64} {send grant grantReply rg : Bool} {sd : U64} {q : List ObjRef}
       (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
-      (r : RecvRepSelA st T OS Rp s σ rr rslot rg)
+      (r : RecvRepA st OS Rp s rr rslot rg)
       (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
       (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
         y.tcbSchedContext ≠ none ∧ ∀ e' dd,
@@ -190,11 +203,10 @@ inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool �
       (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
       RecvScopeA OS N E Rp T s σ blk true
   /-- A waiting call / faulted sender with a reply object, the receiver's bound notification holds its own SC
-  (`BndUnbA`): `maybe_return_sc`, then the timeout push or the donating push (`recvPushUnbA`). [S] `hV` (E4); [S] `hunl` (E5): this arm needs
-  the reply object unlinked. -/
+  (`BndUnbA`): `maybe_return_sc`, then the timeout push or the donating push (`recvPushUnbA`). [S] `hV` (E4). -/
   | pushUnb {p badge slot rr rslot : U64} {send grant grantReply rg : Bool} {sd : U64} {q : List ObjRef}
       (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
-      (r : RecvRepSelA st T OS Rp s σ rr rslot rg)
+      (r : RecvRepA st OS Rp s rr rslot rg)
       (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
       (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
         y.tcbSchedContext ≠ none ∧ ∀ e' dd,
@@ -206,8 +218,7 @@ inductive RecvScopeA (OS N E Rp T : Set U64) (s : S) (σ : State Unit) : Bool �
           unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
         (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
         ∃ b, y.tcbFault = some (.timeout b))
-      (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64)
-      (hunl : L.mem s (Endp.rTcbA rr) = 0#u64) :
+      (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
       RecvScopeA OS N E Rp T s σ true true
   /-- A failed CSpace walk of the cap register, delivered to a Null fault handler (`recvCapFaultNullA`).
   [S] `hnull`: the cap-fault handler endpoint case has no arm. -/
@@ -276,7 +287,7 @@ theorem recvDispatchA
     exact fin _ (RecvPreA.recvBlockAnyA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc e.hp e.hk hcb hbn)
   | blockRAny e r hcb hbn =>
     exact fin _ (RecvPreA.recvBlockRAnyA_repA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot
-      r.hrsc r.hrr r.hrep e.hp e.hk hcb hbn)
+      r.hrsc r.hrr e.hp e.hk hcb hbn)
   | nbRecvIdle hcap hrp hp hk hcb hbn =>
     exact fin _ (RecvPreA.nbRecvIdleA hA hPl J hCs hmb hmax htu hcap hrp hp hk hcb hbn)
   | nbWaitIdle hcap hp hk hna hbt =>
@@ -292,13 +303,16 @@ theorem recvDispatchA
       hbn hsnd hng)
   | push e r hbn hsnd hsndF htsc0 =>
     exact fin _ (RecvPreA.recvPushA_repA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot r.hrsc
-      r.hrr r.hrep e.hp e.hk hbn hsnd hsndF htsc0)
+      r.hrr e.hp e.hk hbn hsnd hsndF htsc0)
   | pushDon e r hbn hsnd hsndF hpas hV =>
     exact fin _ (RecvPreA.recvPushDonA_repA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot
-      r.hrsc r.hrr r.hrep e.hp e.hk hbn hsnd hsndF hpas hV)
-  | pushUnb e r hbn hsnd hsndF hV hunl =>
+      r.hrsc r.hrr e.hp e.hk hbn hsnd hsndF hpas hV)
+  | pushUnb e r hbn hsnd hsndF hV =>
     exact fin _ (RecvPreA.recvPushUnbA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot
-      r.hrsc r.hrr hunl e.hp e.hk hbn hsnd hsndF hV)
+      r.hrsc r.hrr e.hp e.hk hbn hsnd hsndF hV)
+  | sendUnb e hrp hrv hrcap hbn hsnd hng =>
+    exact fin _ (RecvPreA.recvSendUnbA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc hrp hrv hrcap e.hp
+      e.hk hbn hsnd hng)
   | capFaultNull hcap hnull hgc =>
     exact fin _ (RecvPreA.recvCapFaultNullA hA hPl J hCs h1 hcap hnull hgc)
   | waitBlock e hna hnsc hbt =>

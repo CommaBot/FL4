@@ -1,11 +1,9 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, e5b): **the push arms (`recvPushA`, `recvPushDonA`) with the reply object possibly still linked
-to a receive-blocked thread** (`hunl` weakened to `RepSelA`).
+to a receive-blocked thread** (the reply may be linked to any thread).
 
-The cancel of `take_reply` is the frozen footprint `CancelFootA`; the arms' facts are carried to the state after the
-cancel with it, without any footprint of their own:
-* `RecvPreA.pushXportA`: the endpoint, the sender and the current thread keep their heap objects, the TCB words
-  (`wa u K`, `K` off state / `Ep` links / fault: `tTflA`, `scA`, the VCPU word) and the notification words are kept.
+After the cancel of `take_reply` (case (A) or (B), `CancelXA`: the cancelled thread is the only TCB that changes, the
+sender queues and the notification objects are kept, the TCB / notification words are kept off the footprint):
 * `Endp.FaultOKA.xport`, `BndOKA.xport`: the selectors at the new memory and heap.
 * `RecvPreA.recvPushA_repA`, `RecvPreA.recvPushDonA_repA`.
 * `JSyscallA.recvBlockRAnyA_repA`, `JSyscallA.recvPushA_repA`, `JSyscallA.recvPushDonA_repA`: the syscall-entry forms.
@@ -62,76 +60,8 @@ theorem BndOKA.xport {N : Set U64} {m m1 : U64 → U64} {σ σ1 : Fl4SpecA64.Sta
 
 variable [J7PpA st (J7A st (J7R2A st ar nA))]
 
-/-- **What the push arms need after the cancel** (module docstring). -/
-theorem RecvPreA.pushXportA
-    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    {rr i : U64} (hrr : rr ∈ Rp) (hiT : i ∈ Z.T) (hit : i ≠ L.curW s) {xi : Tcb}
-    (hki : σ.kheap (specPtr i) = some (.tcb xi)) {e' : ObjRef} {d : ReceiverPayload}
-    (hs : xi.tcbState = .blockedOnReceive e' (some (specPtr rr)) d)
-    {s1 : S} {σ1 : State Unit} (hfr : σ1 = { σ with kheap := σ1.kheap })
-    (hoth : ∀ q, q ≠ specPtr i → (∀ z, σ.kheap q ≠ some (.endpoint z)) → (∀ y, σ.kheap q ≠ some (.reply y)) →
-      σ1.kheap q = σ.kheap q)
-    (hqo : ∀ q, q ≠ e' → q ≠ specPtr rr → q ≠ specPtr i → σ1.kheap q = σ.kheap q)
-    (hft : WritesIn st s s1 (CancelFootA st Rp Z.T s i))
-    {p sd : U64} {q : List ObjRef} (hp : p ∈ E)
-    (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q)))) :
-    sd ∈ Z.T ∧ σ1.kheap (specPtr p) = σ.kheap (specPtr p) ∧ σ1.kheap (specPtr sd) = σ.kheap (specPtr sd) ∧
-    σ1.curThread = σ.curThread ∧ σ1.kheap σ.curThread = σ.kheap σ.curThread ∧
-    (∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 → K.val ≠ 3496 → K.val ≠ 3504 →
-      K.val ≠ 3376 → L.mem s1 (wa u K) = L.mem s (wa u K)) ∧
-    (∀ q ∈ N, ∀ K : U64, K.val < 40 → K.val % 8 = 0 → L.mem s1 (wa q K) = L.mem s (wa q K)) ∧
-    (∀ q ∈ N, σ1.kheap (specPtr q) = σ.kheap (specPtr q)) := by
-  have JB := JStage3A.toBA J.toJStage3A
-  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
-  obtain ⟨heE, z, hkz, hq⟩ := J.blkQ.ep i hiT xi hki e' (by rw [hs]; rfl)
-  obtain ⟨xr, hkr, -⟩ := J.ep.reply rr hrr
-  obtain ⟨hst1, xs0, -, hq0, hQ, hB⟩ := J.ep.at_ep hp hk
-  have hsdx : sd ∈ xs0 := by
-    have : specPtr sd ∈ xs0.map specPtr := by rw [← hq0]; exact List.mem_cons_self
-    obtain ⟨y, hy, e⟩ := List.mem_map.1 this
-    rwa [specPtr_inj e] at hy
-  have hsdT : sd ∈ Z.T := hQ.mem sd hsdx
-  have hs4 : (L.mem s (stA sd)).val = 4 := (hB sd hsdx).1
-  have hxi := J.ep.at_tcb hiT hki
-  have hi3 : (L.mem s (stA i)).val = 3 := by rw [hxi.st, hs]; rfl
-  have hne_sd : sd ≠ i := fun e => by rw [e] at hs4; omega
-  have hpe : specPtr p ≠ e' := by
-    intro e
-    rw [← e, hk] at hkz
-    obtain rfl := KernelObject.endpoint.inj (Option.some.inj hkz)
-    have hmem : specPtr i ∈ specPtr sd :: q := hq
-    rw [hq0] at hmem
-    obtain ⟨y, hy, ey⟩ := List.mem_map.1 hmem
-    have := (hB y hy).1
-    rw [specPtr_inj ey, hi3] at this
-    omega
-  have hpr : specPtr p ≠ specPtr rr := fun e => by rw [e, hkr] at hk; cases hk
-  have hpi : specPtr p ≠ specPtr i := fun e => by rw [e, hki] at hk; cases hk
-  obtain ⟨xs, hks, -⟩ := J.ep.tcb sd hsdT
-  obtain ⟨xc, hk0, -⟩ := J.ep.tcb (L.curW s) J.sr.curT
-  have hsdi : specPtr sd ≠ specPtr i := fun e => hne_sd (specPtr_inj e)
-  have hci : specPtr (L.curW s) ≠ specPtr i := fun e => hit (specPtr_inj e).symm
-  have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 → K.val ≠ 3496 → K.val ≠ 3504 →
-      K.val ≠ 3376 → L.mem s1 (wa u K) = L.mem s (wa u K) := fun u hu K h1 h2 h3 h4 h5 h6 =>
-    hft.mem_eq (field_aligned (J.sr.core.tcbs u hu) h1 h2) (JB.cancelFoot_tcbOffA heE hiT hu h1 ⟨h3, h4, h5⟩ h6)
-  refine ⟨hsdT, hqo _ hpe hpr hpi, ?_, ?_, ?_, tw, ?_, ?_⟩
-  · exact hoth _ hsdi (fun z c => by rw [hks] at c; cases c) (fun y c => by rw [hks] at c; cases c)
-  · have h := congrArg (fun τ : State Unit => τ.curThread) hfr
-    exact h
-  · rw [ct]
-    exact hoth _ hci (fun z c => by rw [hk0] at c; cases c) (fun y c => by rw [hk0] at c; cases c)
-  · intro q hq K h1 h2
-    have hna := J.iplaced.n.ntfn q hq
-    have hv : (wa q K).val = q.val + K.val := Notif.nfield_val hna (by omega)
-    exact hft.mem_eq (Notif.nfield_aligned hna (by omega) h2)
-      (JB.cancelFoot_ntfnOffA heE hiT hq (by omega) (by omega))
-  · intro q hq
-    obtain ⟨x0, hkn0, -⟩ := J.ntfn.ntfn q hq
-    exact hoth _ (fun e => by rw [e, hki] at hkn0; cases hkn0) (fun z c => by rw [hkn0] at c; cases c)
-      (fun y c => by rw [hkn0] at c; cases c)
-
 set_option maxHeartbeats 8000000 in
-/-- **`recvPushA` with the reply possibly still linked to a receive-blocked thread** (`hunl` weakened to `RepSelA`). -/
+/-- **`recvPushA` with the reply possibly still linked to a receive-blocked thread** (the reply may be linked to any thread). -/
 theorem RecvPreA.recvPushA_repA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
@@ -146,7 +76,6 @@ theorem RecvPreA.recvPushA_repA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -166,20 +95,36 @@ theorem RecvPreA.recvPushA_repA
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1 ∨
         ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
           ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1) := by
-  rcases hrep with h0 | ⟨i, hi, hi0, hit, hiT, xi, e', d, hki, hs⟩
+  by_cases h0 : L.mem s (Endp.rTcbA rr) = 0#u64
   · exact (J.recvPushA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr h0 hp hk hbn hsnd hsndF htsc0).monoA (fun _ h => Or.inl h)
   · have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
     have hcT : L.curW s ∈ Z.T := J.sr.curT
     obtain ⟨xc, hk0, -⟩ := J.ep.tcb (L.curW s) hcT
     have hkc : σ.kheap σ.curThread = some (.tcb xc) := by rw [ct]; exact hk0
-    have core := RecvPreA.cancelCoreA J hA hPl rfl hCs hmb hmax htu (p := p) (badge := badge) (send := send)
-      (grant := grant) (grantReply := grantReply) (blk := blk) (rg := rg) hrr hi hi0 hit hiT hki hs
+    have core := RecvPreA.cancelCoreXA J hA hPl rfl hCs hmb hmax htu (p := p) (badge := badge) (send := send)
+      (grant := grant) (grantReply := grantReply) (blk := blk) (rg := rg) hrr h0
       (Out1 := fun σ1 σ' => ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1)
-      (fun s1 σ1 Q Rl J1 hcw hcan hfr hoth hunl1 osk z0 hz0 hz1 hqo hft => ?_)
+      (fun i hi hi0 hit hiT hi4 s1 σ1 stk Q Rl J1 hcw hcan X => ?_)
     · refine (RecvPreA.recvFrontA J hcap hcapR core).monoA (fun σ' h => Or.inr ?_)
-      obtain ⟨σ1, hcan, hh⟩ := h
+      obtain ⟨i, σ1, hcan, hh⟩ := h
       exact ⟨σ1, i, hcan, hh⟩
-    · obtain ⟨hsdT, hk1, hsd1, hct1, hcur1, tw, nw, hnk⟩ := J.pushXportA hrr hiT hit hki hs hfr hoth hqo hft hp hk
+    · obtain ⟨-, xs0, -, hq0, hQ, hB⟩ := J.ep.at_ep hp hk
+      have hsdx : sd ∈ xs0 := by
+        have : specPtr sd ∈ xs0.map specPtr := by rw [← hq0]; exact List.mem_cons_self
+        obtain ⟨y, hy, e⟩ := List.mem_map.1 this
+        rwa [specPtr_inj e] at hy
+      have hsdT : sd ∈ Z.T := hQ.mem sd hsdx
+      have hne_sd : specPtr sd ≠ specPtr i := fun e => hi4 (by rw [← specPtr_inj e]; exact (hB sd hsdx).1)
+      obtain ⟨xs, hks, -⟩ := J.ep.tcb sd hsdT
+      have hk1 : σ1.kheap (specPtr p) = σ.kheap (specPtr p) := X.epS p hp _ hk
+      have hsd1 : σ1.kheap (specPtr sd) = σ.kheap (specPtr sd) := by rw [X.tcb _ xs hne_sd hks, hks]
+      have hct1 : σ1.curThread = σ.curThread := by
+        have h := congrArg (fun τ : State Unit => τ.curThread) X.fr
+        exact h
+      have hcur1 : σ1.kheap σ.curThread = σ.kheap σ.curThread := by
+        rw [X.tcb _ xc (fun e => hit (specPtr_inj (ct.symm.trans e)).symm) hkc, hkc]
+      have tw := X.tw
+      have hnk := X.ntfn
       have hbn1 : ∀ y, σ1.kheap σ1.curThread = some (.tcb y) →
           BndOKA N (L.mem s1) σ1 (L.curW s1) y blk := by
         intro y hy
@@ -187,12 +132,12 @@ theorem RecvPreA.recvPushA_repA
         have hyx : y = xc := KernelObject.tcb.inj (Option.some.inj hy.symm)
         rw [hyx, hcw]
         exact BndOKA.xport (hbn xc hkc) hnk
-          (fun nn hn => by rw [Notif.nScA_eq]; exact nw nn hn _ (by simp) (by simp))
+          X.nsc
           (by rw [scA_eq]; exact tw _ hcT 3464#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp))
-      have hcov1 := SlotCov.keepA osk hcov
+      have hcov1 := SlotCov.keepA X.osk hcov
       have hsc1 : capA st s1 slot = .Endpoint p badge send true grant grantReply := by
-        rw [osk.capA hslot]; exact hsc
-      have hrsc1 : capA st s1 rslot = .Reply rr rg := by rw [osk.capA hrslot]; exact hrsc
+        rw [X.osk.capA hslot]; exact hsc
+      have hrsc1 : capA st s1 rslot = .Reply rr rg := by rw [X.osk.capA hrslot]; exact hrsc
       have hsnd1 : ∀ y xt, σ1.kheap (specPtr sd) = some (.tcb y) → σ1.kheap σ1.curThread = some (.tcb xt) →
           y.tcbSchedContext ≠ none ∧ ∀ e' dd,
           y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
@@ -225,10 +170,10 @@ theorem RecvPreA.recvPushA_repA
         rw [hct1, hcur1] at hx
         rw [hsd1] at hy
         exact htsc0 x y hx hy hn
-      exact (RecvPreA.recvPushA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr hunl1 hp (by rw [hk1]; exact hk) hbn1 hsnd1 hsndF1 htsc01)
+      exact (RecvPreA.recvPushA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr X.unl hp (by rw [hk1]; exact hk) hbn1 hsnd1 hsndF1 htsc01)
 
 set_option maxHeartbeats 8000000 in
-/-- **`recvPushDonA` with the reply possibly still linked to a receive-blocked thread** (`hunl` weakened to `RepSelA`). -/
+/-- **`recvPushDonA` with the reply possibly still linked to a receive-blocked thread** (the reply may be linked to any thread). -/
 theorem RecvPreA.recvPushDonA_repA
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
@@ -243,7 +188,6 @@ theorem RecvPreA.recvPushDonA_repA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -262,20 +206,36 @@ theorem RecvPreA.recvPushDonA_repA
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1 ∨
         ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
           ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1) := by
-  rcases hrep with h0 | ⟨i, hi, hi0, hit, hiT, xi, e', d, hki, hs⟩
+  by_cases h0 : L.mem s (Endp.rTcbA rr) = 0#u64
   · exact (J.recvPushDonA hA hPl hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr h0 hp hk hbn hsnd hsndF hpas hV).monoA (fun _ h => Or.inl h)
   · have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
     have hcT : L.curW s ∈ Z.T := J.sr.curT
     obtain ⟨xc, hk0, -⟩ := J.ep.tcb (L.curW s) hcT
     have hkc : σ.kheap σ.curThread = some (.tcb xc) := by rw [ct]; exact hk0
-    have core := RecvPreA.cancelCoreA J hA hPl rfl hCs hmb hmax htu (p := p) (badge := badge) (send := send)
-      (grant := grant) (grantReply := grantReply) (blk := blk) (rg := rg) hrr hi hi0 hit hiT hki hs
+    have core := RecvPreA.cancelCoreXA J hA hPl rfl hCs hmb hmax htu (p := p) (badge := badge) (send := send)
+      (grant := grant) (grantReply := grantReply) (blk := blk) (rg := rg) hrr h0
       (Out1 := fun σ1 σ' => ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1)
-      (fun s1 σ1 Q Rl J1 hcw hcan hfr hoth hunl1 osk z0 hz0 hz1 hqo hft => ?_)
+      (fun i hi hi0 hit hiT hi4 s1 σ1 stk Q Rl J1 hcw hcan X => ?_)
     · refine (RecvPreA.recvFrontA J hcap hcapR core).monoA (fun σ' h => Or.inr ?_)
-      obtain ⟨σ1, hcan, hh⟩ := h
+      obtain ⟨i, σ1, hcan, hh⟩ := h
       exact ⟨σ1, i, hcan, hh⟩
-    · obtain ⟨hsdT, hk1, hsd1, hct1, hcur1, tw, nw, hnk⟩ := J.pushXportA hrr hiT hit hki hs hfr hoth hqo hft hp hk
+    · obtain ⟨-, xs0, -, hq0, hQ, hB⟩ := J.ep.at_ep hp hk
+      have hsdx : sd ∈ xs0 := by
+        have : specPtr sd ∈ xs0.map specPtr := by rw [← hq0]; exact List.mem_cons_self
+        obtain ⟨y, hy, e⟩ := List.mem_map.1 this
+        rwa [specPtr_inj e] at hy
+      have hsdT : sd ∈ Z.T := hQ.mem sd hsdx
+      have hne_sd : specPtr sd ≠ specPtr i := fun e => hi4 (by rw [← specPtr_inj e]; exact (hB sd hsdx).1)
+      obtain ⟨xs, hks, -⟩ := J.ep.tcb sd hsdT
+      have hk1 : σ1.kheap (specPtr p) = σ.kheap (specPtr p) := X.epS p hp _ hk
+      have hsd1 : σ1.kheap (specPtr sd) = σ.kheap (specPtr sd) := by rw [X.tcb _ xs hne_sd hks, hks]
+      have hct1 : σ1.curThread = σ.curThread := by
+        have h := congrArg (fun τ : State Unit => τ.curThread) X.fr
+        exact h
+      have hcur1 : σ1.kheap σ.curThread = σ.kheap σ.curThread := by
+        rw [X.tcb _ xc (fun e => hit (specPtr_inj (ct.symm.trans e)).symm) hkc, hkc]
+      have tw := X.tw
+      have hnk := X.ntfn
       have hbn1 : ∀ y, σ1.kheap σ1.curThread = some (.tcb y) →
           BndOKA N (L.mem s1) σ1 (L.curW s1) y blk := by
         intro y hy
@@ -283,12 +243,12 @@ theorem RecvPreA.recvPushDonA_repA
         have hyx : y = xc := KernelObject.tcb.inj (Option.some.inj hy.symm)
         rw [hyx, hcw]
         exact BndOKA.xport (hbn xc hkc) hnk
-          (fun nn hn => by rw [Notif.nScA_eq]; exact nw nn hn _ (by simp) (by simp))
+          X.nsc
           (by rw [scA_eq]; exact tw _ hcT 3464#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp))
-      have hcov1 := SlotCov.keepA osk hcov
+      have hcov1 := SlotCov.keepA X.osk hcov
       have hsc1 : capA st s1 slot = .Endpoint p badge send true grant grantReply := by
-        rw [osk.capA hslot]; exact hsc
-      have hrsc1 : capA st s1 rslot = .Reply rr rg := by rw [osk.capA hrslot]; exact hrsc
+        rw [X.osk.capA hslot]; exact hsc
+      have hrsc1 : capA st s1 rslot = .Reply rr rg := by rw [X.osk.capA hrslot]; exact hrsc
       have hsnd1 : ∀ y xt, σ1.kheap (specPtr sd) = some (.tcb y) → σ1.kheap σ1.curThread = some (.tcb xt) →
           y.tcbSchedContext ≠ none ∧ ∀ e' dd,
           y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
@@ -320,7 +280,7 @@ theorem RecvPreA.recvPushDonA_repA
       have hV1 : L.mem s1 (core.num.U64.wrapping_add sd 3664#u64) = 0#u64 := by
         rw [tw sd hsdT 3664#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
         exact hV
-      exact (RecvPreA.recvPushDonA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr hunl1 hp (by rw [hk1]; exact hk) hbn1 hsnd1 hsndF1 hpas1 hV1)
+      exact (RecvPreA.recvPushDonA_core hA hPl J1 hCs h1 hmb hmax htu hslot hcov1 hsc1 hrslot hrsc1 hrr X.unl hp (by rw [hk1]; exact hk) hbn1 hsnd1 hsndF1 hpas1 hV1)
 
 set_option maxHeartbeats 4000000 in
 /-- **`RecvPreA.recvBlockRAnyA_repA` at a syscall entry.** -/
@@ -338,14 +298,13 @@ theorem JSyscallA.recvBlockRAnyA_repA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y false) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
       (fun σ' => RAnyOutA p rr x σ σ' ∨
         ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
           ∃ x1, σ1.kheap (specPtr p) = some (.endpoint x1) ∧ RAnyOutA p rr x1 σ1 σ') :=
-  RecvPreA.recvBlockRAnyA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hrep hp
+  RecvPreA.recvBlockRAnyA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hp
     hk hcb hbn
 
 set_option maxHeartbeats 4000000 in
@@ -364,7 +323,6 @@ theorem JSyscallA.recvPushA_repA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -382,7 +340,7 @@ theorem JSyscallA.recvPushA_repA
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1 ∨
         ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
           ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1) :=
-  RecvPreA.recvPushA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hrep hp
+  RecvPreA.recvPushA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hp
     hk hbn hsnd hsndF
     (fun x _ hx _ _ => by obtain ⟨y, hy, e, -⟩ := J.curInv.tcb; rw [hx] at hy; cases hy; rw [e]; exact Option.some_ne_none _)
 
@@ -402,7 +360,6 @@ theorem JSyscallA.recvPushDonA_repA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hrep : RepSelA st Z.T s σ (L.curW s) rr)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -421,7 +378,7 @@ theorem JSyscallA.recvPushDonA_repA
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1 ∨
         ∃ σ1, ∃ i : U64, cancelIpc (Z := Unit) (specPtr i) σ = ({((), σ1)}, False) ∧
           ((), σ') ∈ (specRecvSendA σ1.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ1).1) :=
-  RecvPreA.recvPushDonA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hrep hp
+  RecvPreA.recvPushDonA_repA hA hPl J.toRecvPreA hCs h1 hmb hmax htu hcap hslot hcov hsc hcapR hrslot hrsc hrr hp
     hk hbn hsnd hsndF hpas hV
 
 end

@@ -12,7 +12,7 @@ come from `receive_ipc.rpw`.
 [S] the endpoint holds waiting senders; its head sender has no fault and transfers no extra caps, or has a fault in
 `FaultOKA`, or a timeout fault (`hsndF`; the timeout sender holds an SC, nothing is donated: `can_donate = false`),
 holds an SC and is a call or faulted sender with grant or grant-reply (`hsnd`); the REPLY register names a reply object `rr` linked to no thread
-(`hcapR`, `hunl`); `can_reply = true`; no bound notification, or one that is not
+(`hcapR`, `hfree`); `can_reply = true`; no bound notification, or one that is not
 active and (when blocking) whose SC is not the receiver's (`BndOKA`); `numNodes = 1`.
 The receiver holds an SC unless the sender has a timeout fault (`htsc0`; a timeout push never donates, so a passive
 receiver is covered there). At a syscall entry it always does (`CurInvA.tcb`).
@@ -128,7 +128,7 @@ theorem RecvPreA.recvPushA_core
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -191,7 +191,7 @@ theorem RecvPreA.recvPushA_core
   have htsc : ¬ (xs.tcbFault.elim false isTimeoutFault = true) → xt.tcbSchedContext ≠ none := htsc0 xt xs hkc hks
   have hr0 : rr ≠ 0#u64 := fun eq => (J.iplaced.e.rep rr hrr).2.1 (by rw [eq]; rfl)
   obtain ⟨xr, hkr, hxr⟩ := J.ep.reply rr hrr
-  have hxr0 : xr.replyTcb = none := by rw [hxr, hunl, optRef_zero]
+  have hxr0 : xr.replyTcb = none := by rw [hxr, hfree, optRef_zero]
   have hts : specPtr t ≠ specPtr sd := fun h => by
     rw [h, hks] at hkt
     cases hkt
@@ -276,7 +276,7 @@ theorem RecvPreA.recvPushA_core
       rw [receive_ipc_eqA]
       refine WP.spec_bind (take_reply_plainA (R := Rp) (rc' := .replyCap (specPtr rr) (replyRightsA rg))
         (Or.inr ⟨rg, _, rfl, rfl, hrr⟩ : ReplyCapA Rp (.Reply rr rg) (.replyCap (specPtr rr) (replyRightsA rg)) rr)
-        (fun _ _ => Or.inl hunl)) ?_
+        (fun _ _ => Or.inl hfree)) ?_
       rintro q rfl
       exact rcv_body_dispFlA J.ntfn J.ep htZ hkt hbnd hdisp
     obtain ⟨q', hq', e⟩ := spec_existsA h
@@ -481,7 +481,7 @@ theorem RecvPreA.recvPushA
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
     (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
-    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hfree : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {sd : U64} {q : List ObjRef}
     (hk : σ.kheap (specPtr p) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndOKA N (L.mem s) σ (L.curW s) y blk)
@@ -499,7 +499,7 @@ theorem RecvPreA.recvPushA
       ¬ (y.tcbFault.elim false isTimeoutFault = true) → x.tcbSchedContext ≠ none) :
     HRecvPostA st AR ar hPl.ipa n Z.Cs s a m blk true σ
       (fun σ' => ((), σ') ∈ (specRecvSendA σ.curThread (specPtr p) (some (specPtr rr)) (specPtr sd :: q) σ).1)   := RecvPreA.recvFrontA J hcap hcapR
-    (RecvPreA.recvPushA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hbn hsnd hsndF htsc0)
+    (RecvPreA.recvPushA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hfree hp hk hbn hsnd hsndF htsc0)
 
 end
 
