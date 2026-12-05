@@ -17,6 +17,7 @@ covered here.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.VsUniqAssignA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3PtMapShapeA
 import Fl4ProofsA64.P3.Stage3ArmAssignA
@@ -359,6 +360,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e),
       fun _ _ _ e => by cases e; exact fun h => absurd hwlt (not_lt.2 h.1)⟩
   have main := JStage3A.of_capVsFrameGA (J := J1)
+    (hptw := PtSetE.map (show capAtA (L.mem s1) (cslotAddrA cte) = _ from c1))
     (hS := fun q0 hq => by
       refine ⟨Set.mem_insert_of_mem _ hq.1, ?_⟩
       by_cases e : q0 = ptr

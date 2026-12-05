@@ -19,6 +19,14 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
+/-- **Mapping an unmapped page-table cap in place** (`ARMPageTableMap`): the mapped cap is a `PageTable` cap of its own
+table only, as the unmapped one it replaces, and is no unmapped one (`PtSetE`: the explicit proof the cap-write lemmas
+ask for a `PageTable` `c`). -/
+theorem PtSetE.map {th : TypedHeapA} {mem : U64 → U64} {x ptr a0 v0 asid va : U64}
+    (hold : capAtA mem x = .PageTable ptr false a0 v0) : PtSetE th mem x (.PageTable ptr true asid va) :=
+  Or.inr ⟨fun r ⟨mp, a, v, h⟩ => by cases h; rw [hold]; exact ⟨false, a0, v0, rfl⟩,
+    fun r ⟨a, v, h⟩ => by cases h⟩
+
 section UniqAssign
 open Fl4Spec Fl4SpecA64
 variable {th : TypedHeapA} {Pp S1 X Y T2 : Set U64} {Sh2 : U64 → Nat} {Lv : U64 → Nat}
