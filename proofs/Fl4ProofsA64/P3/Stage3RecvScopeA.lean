@@ -18,8 +18,9 @@ Wait, NBWait), the analogue of `DispScopeA` / `sendBodyScopeA` for `handle_recv`
 **Declared [S] scope limits** (states with no constructor, or excluded by one selector of a constructor):
 - E1 `canReply = true` with an active bound notification: `boundActive` / `boundActiveDon` are `canReply = false`
   (the constructor index).
-- E2 [S] `hbn` of `send` / `push` / `pushDon`: a blocking receive whose bound notification has the receiver's own SC
-  (`BndUnbA`) against a waiting sender has no arm.
+- E2 [S] `hbn` of `send` / `pushDon`: a blocking receive whose bound notification has the receiver's own SC
+  (`BndUnbA`) against a waiting sender has no arm; with a reply object and a call / faulted sender it is `pushUnb`
+  (`recvPushUnbA`), only `send` (no reply push) remains.
 - E3 [S] `hsnd` of `send` / `push` / `pushDon`: the sender transfers no extra caps.
 - E4 [S] `hV` of `pushDon`: the sender has no bound VCPU.
 - E5 [S] `hunl` of `RecvRepSelA` (used by `blockRAny`, `push`, `pushDon`): the reply object is unlinked.
@@ -43,6 +44,7 @@ import Fl4ProofsA64.P3.Stage3RecvPollA
 import Fl4ProofsA64.P3.Stage3RecvActiveA
 import Fl4ProofsA64.P3.Stage3RecvSendA
 import Fl4ProofsA64.P3.Stage3RecvPushA
+import Fl4ProofsA64.P3.Stage3RecvUnbArmA
 import Fl4ProofsA64.P3.Stage3RecvWaitA
 import Fl4ProofsA64.P3.Stage3ScopeA
 open Aeneas Aeneas.Std Result
@@ -184,6 +186,24 @@ inductive RecvScopeA (OS N E Rp : Set U64) (s : S) (σ : State Unit) : Bool → 
       (hpas : ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbSchedContext = none)
       (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
       RecvScopeA OS N E Rp s σ blk true
+  /-- A waiting call / faulted sender with a reply object, the receiver's bound notification holds its own SC
+  (`BndUnbA`): `maybe_return_sc`, then the timeout push or the donating push (`recvPushUnbA`). [S] `hV` (E4). -/
+  | pushUnb {p badge slot rr rslot : U64} {send grant grantReply rg : Bool} {sd : U64} {q : List ObjRef}
+      (e : RecvEpSelA st OS E s σ p badge slot send grant grantReply (.sendEP (specPtr sd :: q)))
+      (r : RecvRepSelA st OS Rp s rr rslot rg)
+      (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y)
+      (hsnd : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+        y.tcbSchedContext ≠ none ∧ ∀ e' dd,
+        y.tcbState = .blockedOnSend e' dd → (dd.senderIsCall = true ∨ y.tcbFault ≠ none) ∧
+          (dd.senderCanGrant = true ∨ dd.senderCanGrantReply = true))
+      (hsndF : ∀ y xt, σ.kheap (specPtr sd) = some (.tcb y) → σ.kheap σ.curThread = some (.tcb xt) →
+        (y.tcbFault = none ∧ ∀ e' dd, y.tcbState = .blockedOnSend e' dd → dd.senderCanGrant = false ∨
+          ipcBufOfA false y = none ∨
+          unat (dataToMessageInfo (y.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∨
+        (∃ f, y.tcbFault = some f ∧ Endp.FaultOKA (L := L) s sd (ipcBufOfA true xt) y f) ∨
+        ∃ b, y.tcbFault = some (.timeout b))
+      (hV : L.mem s (core.num.U64.wrapping_add sd 3664#u64) = 0#u64) :
+      RecvScopeA OS N E Rp s σ true true
   /-- A failed CSpace walk of the cap register, delivered to a Null fault handler (`recvCapFaultNullA`).
   [S] `hnull`: the cap-fault handler endpoint case has no arm. -/
   | capFaultNull {blocking canReply : Bool} {lf : error.LookupFault}
@@ -271,6 +291,9 @@ theorem recvDispatchA
   | pushDon e r hbn hsnd hsndF hpas hV =>
     exact fin _ (RecvPreA.recvPushDonA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot
       r.hrsc r.hrr r.hunl e.hp e.hk hbn hsnd hsndF hpas hV)
+  | pushUnb e r hbn hsnd hsndF hV =>
+    exact fin _ (RecvPreA.recvPushUnbA hA hPl J hCs h1 hmb hmax htu e.hcap e.hslot e.hcov e.hsc r.hcapR r.hrslot
+      r.hrsc r.hrr r.hunl e.hp e.hk hbn hsnd hsndF hV)
   | capFaultNull hcap hnull hgc =>
     exact fin _ (RecvPreA.recvCapFaultNullA hA hPl J hCs h1 hcap hnull hgc)
   | waitBlock e hna hnsc hbt =>
