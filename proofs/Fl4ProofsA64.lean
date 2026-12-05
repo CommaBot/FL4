@@ -2000,6 +2000,10 @@ import Fl4ProofsA64.P3.UtPpScA
 import Fl4ProofsA64.P3.UtPpTsA
 import Fl4ProofsA64.P3.UtPpHookA
 import Fl4ProofsA64.P3.UtRtResetPpA
+import Fl4ProofsA64.P3.UtKeepCurA
+import Fl4ProofsA64.P3.UtResetNoErrA
+import Fl4ProofsA64.P3.UtRtResetNpA
+import Fl4ProofsA64.P3.A64WitUtA
 import Fl4ProofsA64.P3.UtClrA
 import Fl4ProofsA64.P3.UtChunkA
 import Fl4ProofsA64.P3.UtMakePoolA

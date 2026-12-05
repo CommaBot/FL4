@@ -73,6 +73,7 @@ theorem utRetype_resetPpA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar 
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s3 a σ3 (dropMA (utDA p sb.val) m) →
       SymL st (dropHA (utDA p sb.val) H) Z.Cs s3 → capA st s3 (cslotAddrA cte) = .Untyped p sb 0#u64 false →
+      UtKeepCurA σ σ3 →
       untyped.retype st ar s3 a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, a chunk or more
     (hbig : fi ≠ 0#u64 → 16 ≤ sb.val → ∀ (s3 : S) (a3 : A) (σ3 : State Unit) (Rq' Nt' : Set U64),
@@ -92,14 +93,14 @@ theorem utRetype_resetPpA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar 
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s3 a3 σ3 (dropMA (utDA p sb.val) m) → K (.Err .Preempted, s3, a3)) :
     untyped.retype st ar s a (cslotAddrA cte) true base nt us dest off win false ⦃ r => K r ⦄ := by
-  refine utRetype_resetA ar cte hq hth Y hn hPost hchunk
+  refine utRetype_resetA ar cte hq hth Y hn (fun _ => hPost) hchunk
     (fun _ s a σ => JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
       (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
       (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
       (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ
       (dropMA (utDA p sb.val) m)) (UtPpTimeA Clock) (fun a σ σ' T H h => T.cnStep H h) hT0 ?_ base nt us dest off win K
     hnoop hsmall hbig (fun s3 a3 σ3 _ hm hR => hpre s3 a3 σ3 hm hR)
-  intro Rq' Nt' o _ s a σ h
+  intro _ Rq' Nt' o _ s a σ h
   refine WP.spec_mono (utPp_hookA (AR := AR) (Z := dropZA (utDA p sb.val) Z) ar hnd P hvp hC hNow hAr hirq hmb
     s a σ h) ?_
   rintro r ⟨k, σ', g⟩

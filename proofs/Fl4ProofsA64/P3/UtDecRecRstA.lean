@@ -16,6 +16,8 @@ Premises: those of `utDecode_resetPostA`. New theorems only.
 import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P3.UtRtRecRstA
 import Fl4ProofsA64.P3.UtRtResetCrtA
+import Fl4ProofsA64.P3.UtRtResetNpA
+import Fl4ProofsA64.P3.UtRtNewPlaceA
 import Fl4ProofsA64.P3.UtFullJ7A
 import Fl4ProofsA64.P1.S1aRtTopRst
 
@@ -114,6 +116,7 @@ def UtRstRecA (AR : A → HwRootA → Prop) (Z0 : XSetsA) (m0 : McState) (sl : C
     σ3).1) ∧
   ∀ r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val) false σ3).1,
     UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
+    UtKeepA σ3 (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) ∧
     ∃ (H'' : Heap) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64) (Bf'' : Set (U64 × Fl4SpecA64.Word))
         (stack'' : U64 → List U64) (κ'' : U64 → U64),
       JStage3A (S := S) st' AR (utRecZA Z0 (cslotAddrA sl) nt us aligned dest off win) H'' OS'' U'' Ac' Pp'' Tb'' Lv ia
@@ -142,11 +145,6 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (hnochild : ¬ ∃ x, σ.cdt x = some sl)
-    (hnew : ∀ aligned nt us dest off win : U64,
-      UtArgs st s ex (cslotAddrA sl) p sb fi false true aligned nt us dest off win →
-      PlaceA (utRtThA (dropThA (utDA p sb.val) Z.th) false nt us aligned win.val) (L.ksb s) ∧
-      PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-        ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
@@ -156,27 +154,10 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
     (othC0 : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     -- the reset
     (hn : nA.val = fl4A64Platform.s2IpaBits)
-    (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
+    (hPost : fi ≠ 0#u64 → ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hchunk : resetChunkBits = 16)
-    (hnd : numDomains = 1) {Clock : A → MachineState → Prop} (Pc : NowAgreeA ar Clock)
-    (hvp : ∀ (s : S) (a : A) (σ : State Unit),
-      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
-        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
-        (dropSetA (utDA p sb.val) Rq) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s a σ (dropMA (utDA p sb.val) m) →
-      ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
-    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
-    (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
-    (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
-    (hirq : ∀ (a : A) (σ : State Unit), AR a Z.hw → Clock a σ.machineState →
-      ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
-        (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
-        ms.underlyingMemory = σ.machineState.underlyingMemory ∧
-        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
-        Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
-    (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
-    (hT0 : ∀ xT, σ.kheap σ.curThread = some (.tcb xT) →
-      UtPpTimeA Clock a (utDelStA (specPtr p) sb.val (stUpdA σ σ.curThread xT .restart)))
+    -- [S] the reset never runs the chunk loop: nothing to clear, or a block below the chunk size
+    (hS : sb.val < 16 ∨ fi = 0#u64)
     -- the arch facts of the creation
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
@@ -191,18 +172,12 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
               UtArgs st s ex (cslotAddrA sl) p sb fi false true aligned nt usF dest off win ∧
               base = specPtr p ∧ retypeBase = specPtr aligned ∧ us = usF.val ∧
               slots = windowSlotsA dest rd off.val win.val ∧
-              ((res.1 = .Ok () ∧ ∃ σ3,
+              (res.1 = .Ok () ∧ ∃ σ3,
                   (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) sl).run (stUpdA σ σ.curThread xT .restart)).1 ∧
+                  UtKeepCurA (stUpdA σ σ.curThread xT .restart) σ3 ∧
                   ∃ (Z0 : XSetsA) (m0 : McState),
                     (Z0 = Z ∧ m0 = m ∨ Z0 = dropZA (utDA p sb.val) Z ∧ m0 = dropMA (utDA p sb.val) m) ∧
-                    UtRstRecA AR Z0 m0 sl p aligned nt usF dest off win t rd σ3 res.2.1 res.2.2 Lv ia ie n ar nA st)
-               ∨ (res.1 = .Err .Preempted ∧ ∃ σ3,
-                  (.error (), σ3) ∈ ((resetUntypedCap (Z := Unit) sl).run (stUpdA σ σ.curThread xT .restart)).1 ∧
-                  JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS)
-                    U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
-                    (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rq)
-                    (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st ar nA))
-                    res.2.1 res.2.2 σ3 (dropMA (utDA p sb.val) m)))) res ⦄ := by
+                    UtRstRecA AR Z0 m0 sl p aligned nt usF dest off win t rd σ3 res.2.1 res.2.2 Lv ia ie n ar nA st)) res ⦄ := by
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   obtain ⟨qc, hq, hth⟩ := hsrc
@@ -257,7 +232,6 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
     have g := align_up_valA hv64 (by rw [fw]; omega) eal
     rw [g]
     exact Nat.mul_mod_left _ _
-  obtain ⟨hPd, hPk, hno⟩ := hnew aligned nt us dest off win hU
   -- a new `HighVSpace` window is in the kernel window: its untyped is ([J] `utWin`)
   have hkw' : nt.val = 14 → 18446603336221196288 ≤ aligned.val := fun _ => by
     have w := (J.utWin _ hsO p sb fi hcap).1
@@ -310,7 +284,10 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
       exact this
     have X' : UtCtxA st (dropZA (utDA p sb.val) Z).th s σ sl p sb fi false nt us dest off win t rd true fiv :=
       { X with cnode := ⟨dropThA_someA.2 ⟨destK, hdest⟩, hrd, hrd0, yc, rr, gs, g, yS', ycap⟩ }
-    obtain ⟨-, -, -, -, hth', -⟩ := utReset_startA J D P hcapF he RS.sym othT0 othC0 hn sl hq hth rfl
+    obtain ⟨J2d, -, Cl0, -, hth', -⟩ := utReset_startA J D P hcapF he RS.sym othT0 othC0 hn sl hq hth rfl
+    obtain ⟨hPd, hno⟩ := utRt_newPlaceGenA (Z0 := dropZA (utDA p sb.val) Z) (H0 := dropHA (utDA p sb.val) H)
+      J2d.j.1.place (UtClrA.mono Cl0 (by have := hA0; omega) (by have := hAw; omega)) J.sys.ent.ksw
+      (J.utWin _ hsO p sb fi hcap) (utWinZ_decA C.hn X.size.1 C.hz hpf hal2) (by have := hA0; omega) hAw C.hn X.size.1 hb0
     obtain ⟨H', hUe, hJ7⟩ := utRt_j7RstA hA J.sys D P RS.sym hcapF J.j7 J.ko e hU eres
     rw [C0.heapB, C0.slotsB] at hUe hJ7
     obtain ⟨offr, offr2⟩ := utRt_offSetsA (st := st) (s := s) (slot := cslotAddrA sl) (p := p) (sb := sb) J3.setsInH
@@ -323,24 +300,14 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
       X'.ty X'.size.1 ⟨qc, hq, hth'⟩ (utWindow_lengthA dest rd off.val win.val)
       (fun d hd => let ⟨q, e, hq', _⟩ := (utCtx_dstLenA X').1 d hd; ⟨q, e, hq'⟩) (specPtr p)
     refine ⟨hok, ne, fun r hr => ?_⟩
-    obtain ⟨vm, Ac', g⟩ := K r hr _ Vn _ _ lo hi _ rt arm ko' j7at
-    exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, g⟩
-  refine utRetype_resetPpA ar sl hq hth Y hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb (hT0 y hkT) aligned nt us dest
-    off win _ ?hnoop ?hsmall ?hbig ?hpre
-  case hpre =>
-    intro s3 a3 σ3 hm J3
-    exact ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
-      Or.inr ⟨rfl, σ3, hm, J3⟩⟩
+    obtain ⟨vm, kp', Ac', g⟩ := K r hr _ Vn _ _ lo hi _ rt arm ko' j7at
+    exact ⟨vm, kp', _, _, _, _, _, _, _, _, _, _, _, _, g⟩
+  refine utRetype_resetNpA ar sl hq hth Y hn hPost hchunk hS aligned nt us dest off win _ ?hnoop ?hsmall
   case hsmall =>
-    intro _ _ s3 σ3 eres hm J3 _ _
+    intro _ _ s3 σ3 eres hm J3 _ _ kp
     refine WP.spec_mono (drop s3 a σ3 eres J3) fun res h => ?_
     exact ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
-      Or.inl ⟨h.1, σ3, hm, _, _, Or.inr ⟨rfl, rfl⟩, h.2⟩⟩
-  case hbig =>
-    intro _ _ s3 a3 σ3 _ _ eres hm I _
-    refine WP.spec_mono (drop s3 a3 σ3 eres I.rec_) fun res h => ?_
-    exact ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
-      Or.inl ⟨h.1, σ3, hm, _, _, Or.inr ⟨rfl, rfl⟩, h.2⟩⟩
+      h.1, σ3, hm, kp, _, _, Or.inr ⟨rfl, rfl⟩, h.2⟩
   case hnoop =>
     intro h0 eres hm
     obtain ⟨C1, -, -⟩ := utCrtP_resetA hA R e a a hU eres
@@ -374,6 +341,10 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
     rw [eH, eO] at C1
     obtain ⟨H', hUe, hJ7⟩ := utRt_j7RstA hA J.sys D P RS.sym hcapF J.j7 J.ko e hU eres
     rw [eH, eO] at hUe hJ7
+    have hfi0 : fi.val = 0 := by rw [h0]; rfl
+    obtain ⟨hPk, hno⟩ := utRt_newPlaceGenA (Z0 := Z) (H0 := H) J.j.1.place
+      (utRt_winClrA J hsO hcap (by have := hA0; omega) hAw) J.sys.ent.ksw (J.utWin _ hsO p sb fi hcap)
+      (utWinZ_decA C1.hn X.size.1 C1.hz hpf hal2) (by have := hA0; omega) hAw C1.hn X.size.1 hb0
     obtain ⟨offr, offr2⟩ := utRt_offSetsA (st := st) (s := s) (slot := cslotAddrA sl) (p := p) (sb := sb) J2.setsInH
       J2.sys.ent.heap offH
     refine WP.spec_mono (WP.spec_and (utCreate_recRstA hA J J2 C1 X hcap ⟨qc, hq, hth⟩ hUe hb0 hal8 hpf hal2
@@ -381,13 +352,13 @@ theorem utDecode_recResetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (hA
       subset_rfl subset_rfl offr offr2 vc) hJ7) fun res g => ?_
     obtain ⟨⟨hok, K⟩, Vn, lo, hi, rt, arm, ko', j7at⟩ := g
     refine ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
-      Or.inl ⟨hok, σ2, hm, Z, m, Or.inl ⟨rfl, rfl⟩,
+      ⟨hok, σ2, hm, UtKeepCurA.refl σ2, Z, m, Or.inl ⟨rfl, rfl⟩,
         utRt_neA J2 C1.src C1.cap (utWinZ_decA C1.hn X.size.1 C1.hz hpf hal2) C1.ar.2.2.2.1 C1.ar.2.2.2.2.1
           X.ty X.size.1 ⟨qc, hq, hth⟩ (utWindow_lengthA dest rd off.val win.val)
           (fun d hd => let ⟨q, e, hq', _⟩ := (utCtx_dstLenA X).1 d hd; ⟨q, e, hq'⟩) (specPtr p),
         fun r hr => ?_⟩⟩
-    obtain ⟨vm, Ac', g⟩ := K r hr _ Vn _ _ lo hi _ rt arm ko' j7at
-    exact ⟨vm, _, _, _, _, _, _, _, _, _, _, _, _, g⟩
+    obtain ⟨vm, kp', Ac', g⟩ := K r hr _ Vn _ _ lo hi _ rt arm ko' j7at
+    exact ⟨vm, kp', _, _, _, _, _, _, _, _, _, _, _, _, g⟩
 
 end
 

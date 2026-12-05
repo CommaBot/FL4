@@ -244,7 +244,7 @@ theorem utDecode_resetPostA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (h
     exact ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
       Or.inr ⟨rfl, σ3, hm, J3⟩⟩
   case hsmall =>
-    intro _ _ s3 σ3 eres hm J3 _ _
+    intro _ _ s3 σ3 eres hm J3 _ _ _
     refine WP.spec_mono (drop s3 a σ3 eres J3) fun res h => ?_
     exact ⟨_, _, _, _, _, rfl, y, hkT, aligned, nt, us, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
       Or.inl ⟨h.1, σ3, hm, _, _, Or.inr ⟨rfl, rfl⟩, h.2⟩⟩

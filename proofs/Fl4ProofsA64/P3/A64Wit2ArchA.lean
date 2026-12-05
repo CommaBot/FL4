@@ -134,6 +134,10 @@ structure OpaqueWA : Prop where
   gic : kernelConfig.configArmGicV3 = false
   /-- `numNodes = 1` (`opaque fl4A64Platform`; [S]) -/
   nodes : fl4A64Platform.numNodes = 1
+  /-- the reset chunk size is 16 bits (`opaque kernelConfig`; the Untyped reset arm's `hchunk`) -/
+  chunk : resetChunkBits = 16
+  /-- the Stage-2 IPA width is 40 (`opaque fl4A64Platform`; `ar1_plat`'s width; the Untyped reset arm's `hIpa`) -/
+  ipaBits : fl4A64Platform.s2IpaBits = 40
   /-- `maxTicksToUs = U64::MAX` (`opaque maxTicksToUs`) -/
   max : maxTicksToUs = core.num.U64.MAX.bv
   /-- kernel WCET 10 µs (`opaque timeConsts`; FL4's build) -/

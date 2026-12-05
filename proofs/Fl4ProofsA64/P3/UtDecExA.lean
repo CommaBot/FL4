@@ -108,11 +108,6 @@ theorem utDecode_recResetExA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (hnochild : ¬ ∃ x, σ.cdt x = some sl)
-    (hnew : ∀ aligned nt us dest off win : U64,
-      UtArgs st s ex (cslotAddrA sl) p sb fi false true aligned nt us dest off win →
-      PlaceA (utRtThA (dropThA (utDA p sb.val) Z.th) false nt us aligned win.val) (L.ksb s) ∧
-      PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
-        ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
@@ -122,27 +117,10 @@ theorem utDecode_recResetExA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (
     (othC0 : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     -- the reset
     (hn : nA.val = fl4A64Platform.s2IpaBits)
-    (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
+    (hPost : fi ≠ 0#u64 → ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hchunk : resetChunkBits = 16)
-    (hnd : numDomains = 1) {Clock : A → MachineState → Prop} (Pc : NowAgreeA ar Clock)
-    (hvp : ∀ (s : S) (a : A) (σ : State Unit),
-      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
-        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
-        (dropSetA (utDA p sb.val) Rq) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
-        (J7A st (J7R2A st ar nA)) s a σ (dropMA (utDA p sb.val) m) →
-      ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
-    (hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1))
-    (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
-    (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
-    (hirq : ∀ (a : A) (σ : State Unit), AR a Z.hw → Clock a σ.machineState →
-      ar.irq_pending a ⦃ r => ∃ o ms, (o, { σ with machineState := ms }) ∈
-        (doMachineOp (getActiveIRQ true) σ).1 ∧ (r.1 = true ↔ ¬ o = none) ∧
-        ms.underlyingMemory = σ.machineState.underlyingMemory ∧
-        ms.lastMachineTime = σ.machineState.lastMachineTime ∧ ms.timeState = σ.machineState.timeState ∧
-        Clock r.2 ms ∧ AR r.2 Z.hw ⦄)
-    (hmb : ∀ a : A, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
-    (hT0 : ∀ xT, σ.kheap σ.curThread = some (.tcb xT) →
-      UtPpTimeA Clock a (utDelStA (specPtr p) sb.val (stUpdA σ σ.curThread xT .restart)))
+    -- [S] the reset never runs the chunk loop: nothing to clear, or a block below the chunk size
+    (hS : sb.val < 16 ∨ fi = 0#u64)
     -- the arch facts of the creation
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
@@ -153,36 +131,28 @@ theorem utDecode_recResetExA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (
         (fun inv res => ∃ xT, σ.kheap σ.curThread = some (.tcb xT) ∧
           ∃ (aligned nt usF dest off win : U64),
             UtArgs st s ex (cslotAddrA sl) p sb fi false true aligned nt usF dest off win ∧
-            ((res.1 = .Ok () ∧
-                ∃ σ', (.ok (), σ') ∈ ((fl4InvokeUntypedA64 (Z := Unit) inv).run
+            (res.1 = .Ok () ∧
+                ∃ σ3, (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) sl).run (stUpdA σ σ.curThread xT .restart)).1 ∧
+                  UtKeepCurA (stUpdA σ σ.curThread xT .restart) σ3 ∧
+                  ∃ σ', (.ok (), σ') ∈ ((fl4InvokeUntypedA64 (Z := Unit) inv).run
                     (stUpdA σ σ.curThread xT .restart)).1 ∧
                   ∃ (Z0 : XSetsA) (m0 : McState),
                     (Z0 = Z ∧ m0 = m ∨ Z0 = dropZA (utDA p sb.val) Z ∧ m0 = dropMA (utDA p sb.val) m) ∧
+                    UtKeepA σ3 σ' ∧
                     ∃ (H'' : Heap) (OS'' U'' Ac' Pp'' Tb'' N'' E'' Rp'' : Set U64)
                         (Bf'' : Set (U64 × Fl4SpecA64.Word)) (stack'' : U64 → List U64) (κ'' : U64 → U64),
                       JStage3A st AR (utRecZA Z0 (cslotAddrA sl) nt usF aligned dest off win) H'' OS'' U'' Ac' Pp''
                         Tb'' Lv ia ie N'' E'' Rp'' Bf'' stack'' κ'' n (J5A st) (J7A st (J7R2A st ar nA)) res.2.1
-                        res.2.2 σ' (utRtMA m0 (UtOfTyA 1 nt usF aligned win.val)))
-             ∨ (res.1 = .Err .Preempted ∧
-                ∃ σ', (.error (), σ') ∈ ((fl4InvokeUntypedA64 (Z := Unit) inv).run
-                    (stUpdA σ σ.curThread xT .restart)).1 ∧
-                  JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS)
-                    U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
-                    (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rq)
-                    (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st ar nA))
-                    res.2.1 res.2.2 σ' (dropMA (utDA p sb.val) m)))) res ⦄ := by
+                        res.2.2 σ' (utRtMA m0 (UtOfTyA 1 nt usF aligned win.val)))) res ⦄ := by
   refine WP.spec_mono (utDecode_recResetA hA sact J ex sl hsrc D P hcapF RS hfm vi hvi hvirt hfan lbl slbl hlbl length
-    buf args hlen hargs exs hex hnochild hnew othT othC othT0 othC0 hn hPost hchunk hnd Pc hvp hC hNow hAr hirq hmb hT0
-    hVP hKt hK0) fun res h => h.monoQ fun inv g => ?_
+    buf args hlen hargs exs hex hnochild othT othC othT0 othC0 hn hPost hchunk hS hVP hKt hK0) fun res h =>
+    h.monoQ fun inv g => ?_
   obtain ⟨base, retypeBase, t, us, slots, rfl, xT, hkT, aligned, nt, usF, dest, off, win, rd, hU, rfl, rfl, rfl, rfl,
-    g⟩ := g
-  refine ⟨xT, hkT, aligned, nt, usF, dest, off, win, hU, ?_⟩
-  rcases g with ⟨hok, σ3, hm, Z0, m0, hZ, ⟨r, hr⟩, K⟩ | ⟨herr, σ3, hm, J'⟩
-  · obtain ⟨vm, H'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', Bf'', stack'', κ'', J'⟩ := K r hr
-    obtain ⟨⟨⟩, σ1⟩ := r
-    exact Or.inl ⟨hok, _, vm _ _ _ _ _ (utInvoke_reset_memA hm hr), Z0, m0, hZ, H'', OS'', U'', Ac', Pp'', Tb'', N'',
-      E'', Rp'', Bf'', stack'', κ'', J'⟩
-  · exact Or.inr ⟨herr, σ3, utInvokeA64_preempted_memA hm, J'⟩
+    hok, σ3, hm, kc, Z0, m0, hZ, ⟨r, hr⟩, K⟩ := g
+  obtain ⟨vm, kp, H'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', Bf'', stack'', κ'', J'⟩ := K r hr
+  obtain ⟨⟨⟩, σ1⟩ := r
+  exact ⟨xT, hkT, aligned, nt, usF, dest, off, win, hU, hok, σ3, hm, kc, _, vm _ _ _ _ _ (utInvoke_reset_memA hm hr),
+    Z0, m0, hZ, kp, H'', OS'', U'', Ac', Pp'', Tb'', N'', E'', Rp'', Bf'', stack'', κ'', J'⟩
 
 end
 
