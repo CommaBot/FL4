@@ -169,7 +169,11 @@ theorem TcbMidA.delChainA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : Fl
               κ n ar hPl.ipa Ag res.2.1 res.2.2 σ' m) ∨
          (res.1 = .Err .Preempted ∧
           ((.error (), σ') ∈ ((capDeleteGA Fl4SpecA64.fl4FinaliseCap sl).run σ).1) ∧
-          BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ PreExitA σ' ∧ Clock res.2.2 σ'.machineState)) ⦄ := by
+          BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ PreExitA σ' ∧ Clock res.2.2 σ'.machineState ∧
+          ∃ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
+            (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
+            JStage3A st AR { Z with G := G', Q := Q, R := Rl, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
+              (J5A st) (J7A st (J7R2A st ar hPl.ipa)) res.2.1 res.2.2 σ' m)) ⦄ := by
   obtain rfl : ct = σ.curThread := Md.body.2.1.symm
   have hT := Md.J.delTreeG
   have D1 : DStateA st Z.th OS s σ Z.G :=
@@ -205,8 +209,10 @@ theorem TcbMidA.delChainA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : Fl
   · subst h1
     obtain ⟨hWt, hpp, hcur, hns, hps, hown⟩ := hW'
     have Pr := delW_prA hWt
+    obtain ⟨⟨-, X', sv⟩, tm⟩ := hWt
+    obtain ⟨Q, Rl, hw, Ac', Bf', stack', Jd⟩ := X'.toStage3A hR.sys hR.sym sv
     refine Or.inr ⟨rfl, capDeleteGA_err hv, hpp, hcur, ⟨hns, fun d p => ?_, fun x hx => ?_, ?_, fun hr x hx => ?_,
-      hown.1, hown.2⟩, Pr.2.2.1⟩
+      hown.1, hown.2⟩, Pr.2.2.1, Q, Rl, hw, Ac', Bf', stack', Jd⟩
     · rw [hcur]; exact hps.1 d p
     · exact hps.2.1 x (by rw [← hcur]; exact hx)
     · rw [hcur]; exact hps.2.2.1
@@ -251,7 +257,11 @@ theorem TcbMidA.chainStepA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : F
             κ n ar hPl.ipa Ag s2 a2 σ' m) ∨
        (r = .Err .Preempted ∧
         (.error (), σ') ∈ ((fl4InstallTcbCap (Z := Unit) (specPtr t) κs i (some (anc, κsrc))).run σ).1 ∧
-        BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ PreExitA σ' ∧ Clock a2 σ'.machineState)) := by
+        BodyPreA σ' m ∧ σ'.curThread = σ.curThread ∧ PreExitA σ' ∧ Clock a2 σ'.machineState ∧
+        ∃ (Gi : MdbGhostA) (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (hw : HwRootA) (Ac' : Set U64)
+          (Bf' : Set (U64 × Fl4SpecA64.Word)) (stack' : U64 → List U64),
+          JStage3A st AR { Z with G := Gi, Q := Q, R := Rl, hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf' stack' κ n
+            (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s2 a2 σ' m)) := by
   set sl : Fl4SpecA64.CslotPtr := (specPtr t, tcbCnodeIndex i) with hsl
   have hAd : AbsSlotA Z.th sl := ⟨t, rfl, Or.inr ⟨ht, i, hi, rfl⟩⟩
   have htT : t ∈ H.tcbs := by rw [Md.J.tcbs]; exact (Md.J.j.1.thT t).1 ht
@@ -264,7 +274,7 @@ theorem TcbMidA.chainStepA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : F
   have hdR : tcb.install_tcb_cap st ar s a t slot idx nc src ⦃ r => DelR st H Z.Cs OS Vc Ub Ac1 Ty ia ie s0 r.2.1 ⦄ :=
     tcb.install_tcb_cap.delR I R htT hi' (by rw [hidx]; exact hi2) hslotOS (fun h => hsrcOS) hnc (by rw [hidx]; exact hi5)
   obtain ⟨⟨r, sd, ad⟩, hdel0, hRd, σd, Gd, Dd, hres⟩ := spec_existsA hdelP
-  rcases hres with ⟨h1, hnull, hspec, hch, Q, Rl, hw, Ac', Bf', stack', Md2⟩ | ⟨h1, hspec, hpp, hcur, hpre, hclk⟩
+  rcases hres with ⟨h1, hnull, hspec, hch, Q, Rl, hw, Ac', Bf', stack', Md2⟩ | ⟨h1, hspec, hpp, hcur, hpre, hclk, Q, Rl, hw, Ac', Bf', stack', Jd⟩
   · subst h1
     have hdel1 : cdt.delete st ar s a (cslotAddrA sl) true = ok (.Ok (), sd, ad) := hdel0
     have hkS : capA st sd src = c0 ∨ capA st sd src = .Null ∨ HomeZA st sd src := by
@@ -299,7 +309,8 @@ theorem TcbMidA.chainStepA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : F
       (κsrc := κsrc) (anc := anc) hroot (hdel0) hspec
     have hDR := hdR
     rw [hR] at hDR
-    exact ⟨.Err .Preempted, sd, ad, σd, hR, (by have h := (WP.spec_ok _).1 hDR; exact h), Or.inr ⟨rfl, hS, hpp, hcur, hpre, hclk⟩⟩
+    exact ⟨.Err .Preempted, sd, ad, σd, hR, (by have h := (WP.spec_ok _).1 hDR; exact h),
+      Or.inr ⟨rfl, hS, hpp, hcur, hpre, hclk, Gd, Q, Rl, hw, Ac', Bf', stack', Jd⟩⟩
 
 end
 

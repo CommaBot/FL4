@@ -38,6 +38,7 @@ theorem JSyscallA.tcbChainStartA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : A
     ∃ (x : Fl4SpecA64.Tcb),
       σ.kheap σ.curThread = some (.tcb x) ∧
       tcb.restart_caller st s = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      (∀ y ∈ OS, capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) y = capA st s y) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
         ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
       TcbMidA st AR Clock σ.curThread Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar hPl.ipa Ag
@@ -81,7 +82,7 @@ theorem JSyscallA.tcbChainStartA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : A
         JL0.frw_offStepNA J.sys.sysl.fo al lv
           (e ▸ Or.inl (Or.inr (stA_tcbStepWA (fun t ht => J.sr.core.tcbs t ht) htZ)))) rfl
   have B := J.delRestartBodyA x hkx
-  refine ⟨x, hkx, hr, hset,
+  refine ⟨x, hkx, hr, fun y hy => hOK.capA hy, hset,
     { J := J', sact := sact, nsw := noSw, body := B.1, own := B.2, time := ⟨V, hCl, hCnt, CE⟩, fr := fa }, ?_⟩
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
   have I := J.toJStage3A.delIn hA hPl W
