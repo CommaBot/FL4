@@ -1216,6 +1216,7 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
       have hr : root.val % 4096 = 0 := Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (E.j.1.vs.yal root hrootY))
       obtain ⟨ht, -⟩ := assignTagA (tag := assignTagWordA .high) hr (by decide)
       exact fun ht1 => by rw [ht] at ht1; cases ht1
+  have hasidE : σ2.archState.armAsidTable = σ.archState.armAsidTable := Hs.asid
   have hroot4k : root.val % 4096 = 0 := by
     cases k with
     | stage1 => exact E.j.1.vs.al_mod (hOldObj.2.2.2.1 root false oldAsid rfl).1
@@ -1254,13 +1255,16 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
     rintro (⟨a, raw, hact, e⟩ | ⟨a, hS⟩)
     · rw [hks] at hact
       exact hnI0 (Or.inl ⟨a, raw, ActiveAsidRootA.of_mem (fun b hb => hVsMem b hb) hact, e⟩)
-    · refine hnI0 (Or.inr ⟨a, S2RootOfAsidA.of_spec (σ := σ2) (σ' := σ) Hs.asid.symm (fun q hq => ?_) hS⟩)
+    · refine hnI0 (Or.inr ⟨a, S2RootOfAsidA.of_spec (σ := σ2) (σ' := σ) hasidE.symm (fun q hq => ?_) hS⟩)
       obtain ⟨g, hkg, -⟩ := E.j.1.vs.pool q hq
-      rw [hkg, Hs.keep hkg (fun _ _ e => by cases e) (fun _ e => by cases e)]
+      have hn : specPtr q ≠ σ.curThread := fun e => by rw [e, hx] at hkg; cases hkg
+      have hk1 : (stUpdA σ σ.curThread x .restart).kheap (specPtr q) = some (.archObj (.asidPool g)) := by
+        simp [stUpdA, setObjA, Function.update_of_ne hn, hkg]
+      rw [hkg, Hs.keep hk1 (fun _ _ e => by cases e) (fun _ e => by cases e)]
   obtain ⟨J3, OK3, HT3⟩ := assign_write_jointA E RS J hks hcpu hpP hi512 w hk2 hkind hzero hunmVs2 hunmS2'
     ⟨hp, hi, hhi, by rw [hks, hVsMem _ (.asid hi hhi)]; exact hword⟩
     (by rw [hVsMem _ (.pool p i hpP hi512)]; exact hentry)
-    (fun a b q h1 h2 => E.tabInj a b q (by rw [← Hs.asid]; exact h1) (by rw [← Hs.asid]; exact h2))
+    (fun a b q h1 h2 => E.tabInj a b q (by rw [← hasidE]; exact h1) (by rw [← hasidE]; exact h2))
     hnoU hinst
   obtain ⟨ac, hg, heq⟩ := getCap_eqA E1.j.1.st hab
   change CapEqA (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA dst)) ac at heq

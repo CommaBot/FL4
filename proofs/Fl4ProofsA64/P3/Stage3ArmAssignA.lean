@@ -412,7 +412,9 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     | stage1 => exact .pml4 ..
     | stage2 => exact .ept ..
     | high => exact .hv ..
-  have main := JStage3A.of_capVsFrameGA (hS := fun _ h => h) (hT2 := fun _ _ _ _ _ _ _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
+  have main := JStage3A.of_capVsFrameGA (hS := fun _ h => h) (hT2 := fun _ _ _ _ _ _ _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1)
+    (hrt := by rw [show capAtA (L.mem s1) (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa from c1]; exact RootSetA.assign k root oldAsid oldVa _)
+    (hptw := by cases k <;> pt_nr) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
     (Tb' := Z.S1 ∪ T) (Lv' := Lv')
     (Q := fun s' a' σ' hw => s' = L.wr s2 (peAF p i) (root ||| assignTagWordA k) ∧ a' = a ∧
       (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
@@ -505,6 +507,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
           obtain ⟨ht', -⟩ := assignTagA (tag := assignTagWordA .high) hr (by decide)
           exact fun ht1 => by rw [ht'] at ht1; cases ht1
       -- (A′) the root of the new pool entry: its unmapped cap at dst is the only root-kind cap of `root`, `root` is installed nowhere
+      have hasidE : σ2'.archState.armAsidTable = σ.archState.armAsidTable := HSs.asid
       have hroot4k : root.val % 4096 = 0 := by
         cases k with
         | stage1 => exact E0.j.1.vs.al_mod (hOldObj.2.2.2.1 root false oldAsid rfl).1
@@ -543,13 +546,16 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         rintro (⟨a, raw, hact, e⟩ | ⟨a, hS⟩)
         · rw [hjks] at hact
           exact hnI0 (Or.inl ⟨a, raw, ActiveAsidRootA.of_mem (fun b hb => hVsMem b hb) hact, e⟩)
-        · refine hnI0 (Or.inr ⟨a, S2RootOfAsidA.of_spec (σ := σ2') (σ' := σ) HSs.asid.symm (fun q hq => ?_) hS⟩)
+        · refine hnI0 (Or.inr ⟨a, S2RootOfAsidA.of_spec (σ := σ2') (σ' := σ) hasidE.symm (fun q hq => ?_) hS⟩)
           obtain ⟨g, hkg, -⟩ := E0.j.1.vs.pool q hq
-          rw [hkg, HSs.keep hkg (fun _ _ e => by cases e) (fun _ e => by cases e)]
+          have hn : specPtr q ≠ σ.curThread := fun e => by rw [e, hkx] at hkg; cases hkg
+          have hk1 : (stUpdA σ σ.curThread x' .restart).kheap (specPtr q) = some (.archObj (.asidPool g)) := by
+            simp [stUpdA, setObjA, Function.update_of_ne hn, hkg]
+          rw [hkg, HSs.keep hk1 (fun _ _ e => by cases e) (fun _ e => by cases e)]
       obtain ⟨J3, -, -⟩ := assign_write_jointA E0 RS jx hjks hcpu2 hpP hi512 w hk2' hkind hzero hunmVs2 hunmS2'
         ⟨hp0, hi, hhi, by rw [hjks, hVsMem _ (.asid hi hhi)]; exact hq⟩
         (by rw [hVsMem _ (.pool p i hpP hi512)]; exact hentry)
-        (fun a b q h1 h2 => E0.tabInj a b q (by rw [← HSs.asid]; exact h1) (by rw [← HSs.asid]; exact h2))
+        (fun a b q h1 h2 => E0.tabInj a b q (by rw [← hasidE]; exact h1) (by rw [← hasidE]; exact h2))
         hnoU hinst
       -- the writes
       have wP : WritesIn st s2' (L.wr s2' (peAF p i) (root ||| assignTagWordA k)) (fun b => b = peAF p i) :=
