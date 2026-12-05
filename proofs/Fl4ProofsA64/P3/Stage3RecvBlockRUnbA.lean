@@ -15,6 +15,7 @@ to no thread; `numNodes = 1`; (`recvBlockRUnbA`) the bound notification is inact
 (`BndUnbA`).
 [P] `ArchTotal`, `ArchPlat`, `hCs`, `hmb`, `hmax`, `htu`. New module.
 -/
+import Fl4ProofsA64.P3.Stage3RecvFrontA
 import Fl4ProofsA64.P3.Stage3PreSchedA
 import Fl4ProofsA64.P3.Stage3RecvBlockRA
 import Fl4ProofsA64.P3.Stage3RecvBlockAnyA
@@ -38,7 +39,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 set_option maxHeartbeats 4000000 in
 /-- **Blocking `Recv` with a reply object whose bound notification returns the receiver's SC** (module
 docstring). -/
-theorem RecvPreA.recvBlockRUnbA
+theorem RecvPreA.recvBlockRUnbA_core
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
@@ -46,16 +47,14 @@ theorem RecvPreA.recvBlockRUnbA
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
     {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
-    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
-      ok (.Ok (.Endpoint p badge send true grant grantReply)))
     (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
     (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
-    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
     (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
     (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
     (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
     (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y) :
-    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
+    RecvCoreA st AR ar hPl.ipa n Z.Cs s a m (.Endpoint p badge send true grant grantReply) true (.Reply rr rg)
+      (absCapA (.Endpoint p badge send true grant grantReply)) (.replyCap (specPtr rr) (replyRightsA rg)) σ
       (fun σ' => ∃ y xr sc xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
         y.tcbSchedContext = some sc ∧ σ.kheap sc = some (.schedContext xs ns) ∧
         σ' = blkRecvRA (unbWaitA (preschedA σ) σ.curThread sc xs ns y) σ.curThread (specPtr p) (specPtr rr) x xr
@@ -221,19 +220,6 @@ theorem RecvPreA.recvBlockRUnbA
       exact (WP.spec_ok _).2 rfl
     obtain ⟨q, hq', e⟩ := spec_existsA h
     rw [hq', e]
-  have hfl : syscall.handle_recv st ar s a true true = ok (s2, a) := by
-    unfold syscall.handle_recv
-    rw [cur_thread_ok, bind_ok, tcb_reg_eqA, bind_ok]
-    rw [show L.curW s = t from rfl, hcap]
-    simp only [bind_ok, ↓reduceIte]
-    rw [tcb_reg_eqA, bind_ok, hcapR]
-    simp only [bind_ok]
-    exact hipc
-  -- the spec: `handle_recv`
-  have hSt := J.j.1.st
-  have hV := J.j.1.cv
-  have capReg : (L.mem s (regWA t layout.reg.CAP)).bv = xt.tcbArch.tcbContext.userRegs cap_register := by
-    rw [← r.regs cap_register, regIdxA_capA]; rfl
   have hxr0 : xr.replyTcb = none := by rw [hxr, hunl, optRef_zero]
   have hrecv : ((), σ') ∈ (receiveIpc (Z := Unit) (specPtr t)
       (absCapA (.Endpoint p badge send true grant grantReply)) true (.replyCap (specPtr rr) (replyRightsA rg)) σ).1 := by
@@ -243,68 +229,6 @@ theorem RecvPreA.recvBlockRUnbA
         SpecReplyPlainA σ (specPtr t) (.replyCap (specPtr rr) (replyRightsA rg)) (some (specPtr rr))),
       specBodyReturningA' hkt hk hkn hbd hna eU (some (specPtr rr)), specDisp_waitA hcb, hspecB]
     exact Set.mem_singleton _
-  have hmem : ((), σ') ∈ (handleRecv (Z := Unit) true true σ).1 := by
-    have capRead : NonDet.liftM dataToCptr (asUser (Z := Unit) (specPtr t) (getRegister cap_register)) σ =
-        ({(toBl (L.mem s (regWA t layout.reg.CAP)).bv, σ)}, False) := by
-      unfold NonDet.liftM
-      rw [nd_bind_singleA' (asUser_getRegister_eqA hkt _), ← capReg]
-      rfl
-    have hc0 : (lookupCap (Z := Unit) (specPtr t)
-        (toBl (L.mem s (regWA t layout.reg.CAP)).bv)).run σ =
-        ({(.ok (absCapA (.Endpoint p badge send true grant grantReply)), σ)}, False) := by
-      have l := post_of_okA (lookup_cap_recv_refinesA (st := st) _ s σ hSt hV t hthT
-        (L.mem s (regWA t layout.reg.CAP))) hcap
-      obtain ⟨e, he, hrel⟩ := l
-      cases e with
-      | error _ => exact hrel.elim
-      | ok ac =>
-        obtain rfl : ac = absCapA (.Endpoint p badge send true grant grantReply) :=
-          (show absCapA (.Endpoint p badge send true grant grantReply) = ac from hrel.2).symm
-        exact he
-    have replyReg : (L.mem s (regWA t layout.reg.REPLY)).bv = xt.tcbArch.tcbContext.userRegs replyRegister := by
-      rw [← r.regs replyRegister, regIdxA_replyA]; rfl
-    have replyRead : getCapReg (Z := Unit) replyRegister σ =
-        ({(toBl (L.mem s (regWA t layout.reg.REPLY)).bv, σ)}, False) := by
-      unfold getCapReg NonDet.liftM
-      rw [nd_gets_bindSc, ct, nd_bind_singleA' (asUser_getRegister_eqA hkt _), ← replyReg]
-      rfl
-    have hcR : (lookupCap (Z := Unit) (specPtr t)
-        (toBl (L.mem s (regWA t layout.reg.REPLY)).bv)).run σ =
-        ({(.ok (.replyCap (specPtr rr) (replyRightsA rg)), σ)}, False) := by
-      have l := post_of_okA (lookup_cap_recv_refinesA (st := st) _ s σ hSt hV t hthT
-        (L.mem s (regWA t layout.reg.REPLY))) hcapR
-      obtain ⟨e, he, hrel⟩ := l
-      cases e with
-      | error _ => exact hrel.elim
-      | ok ac =>
-        obtain rfl : ac = .replyCap (specPtr rr) (replyRightsA rg) :=
-          (show absCapA (.Reply rr rg) = ac from hrel.2).symm
-        exact he
-    have hlr : (lookupReply (Z := Unit)).run σ = ({(.ok (.replyCap (specPtr rr) (replyRightsA rg)), σ)}, False) := by
-      have gt : (NonDet.gets fun s : State Unit => s.curThread) σ = ({(specPtr t, σ)}, False) := by
-        change ({(σ.curThread, σ)}, False) = _
-        rw [ct]
-      have hc2 : (capFaultOnFailure (ofBl (toBl (L.mem s (regWA t layout.reg.REPLY)).bv)) true
-          (lookupCap (Z := Unit) (specPtr t) (toBl (L.mem s (regWA t layout.reg.REPLY)).bv))).run σ =
-          ({(.ok (.replyCap (specPtr rr) (replyRightsA rg)), σ)}, False) := run_handleE_okA hcR
-      unfold lookupReply
-      rw [run_bind_okA (run_liftEA replyRead), run_bind_okA (run_liftEA gt), run_bind_okA hc2]
-      rw [if_pos (by rfl)]
-      exact run_returnOkA _ _
-    rw [handleRecv, nd_gets_bindSc, ct, nd_bind_oneSc capRead]
-    apply mem_bindA.2
-    refine ⟨(.ok (), σ'), ?_, rfl⟩
-    have hc1 : (capFaultOnFailure (ofBl (toBl (L.mem s (regWA t layout.reg.CAP)).bv)) true
-        (lookupCap (Z := Unit) (specPtr t) (toBl (L.mem s (regWA t layout.reg.CAP)).bv))).run σ =
-        ({(.ok (absCapA (.Endpoint p badge send true grant grantReply)), σ)}, False) := run_handleE_okA hc0
-    rw [run_bind_okA hc1]
-    dsimp only [absCapA]
-    rw [if_pos (by simp [AllowRecv, rightsOfA])]
-    simp only [↓reduceIte]
-    rw [run_bind_okA hlr]
-    unfold NonDetE.liftE
-    rw [ExceptT.run_lift]
-    exact mem_bindA.2 ⟨((), σ'), hrecv, rfl⟩
   -- P1's walk
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
   have I := J.delIn hA hPl W
@@ -449,7 +373,7 @@ theorem RecvPreA.recvBlockRUnbA
     (J.toJStage3A.tw_ipcA wI') sinv (K.sidle J.sidle notM (J.sidle.rdyA J.sinv)) (J.toJStage3A.runVcpu_ipcA wI' K E2 hMv)
     (J.toJStage3A.blkQ_recvRA htZ hp B K E2 wk) sv
   have hcur : σ'.curThread = σ.curThread := B.curThread.trans P.cur
-  refine ⟨s2, a, σ', hfl, hmem, ⟨xt, xr, sc, xs0, ns0, hkc, hkr, hst0, hks0, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo,
+  refine ⟨s2, σ', hipc, hrecv, ⟨xt, xr, sc, xs0, ns0, hkc, hkr, hst0, hks0, by rw [ct]⟩, A64RelS3.ofJ J2 ?bo,
     curW_keptA J.toJStage3A J2 hcur, ?bo⟩
   have act' : σ'.schedulerAction = .chooseNewThread := by rcases B.act with h | h <;> exact h
   refine J.body.step (σ' := σ') (fun u e => by rw [act'] at e; cases e)
@@ -468,6 +392,31 @@ theorem RecvPreA.recvBlockRUnbA
       exact ⟨xs0, by rw [e]; exact hks0, rfl, rfl, Or.inr rfl⟩
     · exact ⟨y', by rw [P.kh] at h00; exact h00, rfl, rfl, Or.inl rfl⟩
 
+
+set_option maxHeartbeats 4000000 in
+theorem RecvPreA.recvBlockRUnbA
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : RecvPreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
+    {p badge slot rr rslot : U64} {send grant grantReply rg : Bool}
+    (hcap : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Ok (.Endpoint p badge send true grant grantReply)))
+    (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot)
+    (hsc : capA st s slot = .Endpoint p badge send true grant grantReply)
+    (hcapR : cspace.lookup_cap st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.REPLY)) = ok (.Ok (.Reply rr rg)))
+    (hrslot : rslot ∈ OS) (hrsc : capA st s rslot = .Reply rr rg) (hrr : rr ∈ Rp)
+    (hunl : L.mem s (Endp.rTcbA rr) = 0#u64)
+    (hp : p ∈ E) {x : Endpoint} (hk : σ.kheap (specPtr p) = some (.endpoint x)) (hcb : CanBlockA true x)
+    (hbn : ∀ y, σ.kheap σ.curThread = some (.tcb y) → BndUnbA N σ y) :
+    HRecvPostA st AR ar hPl.ipa n Z.Cs s a m true true σ
+      (fun σ' => ∃ y xr sc xs ns, σ.kheap σ.curThread = some (.tcb y) ∧ σ.kheap (specPtr rr) = some (.reply xr) ∧
+        y.tcbSchedContext = some sc ∧ σ.kheap sc = some (.schedContext xs ns) ∧
+        σ' = blkRecvRA (unbWaitA (preschedA σ) σ.curThread sc xs ns y) σ.curThread (specPtr p) (specPtr rr) x xr
+          { y with tcbSchedContext := none })   := RecvPreA.recvFrontA J hcap hcapR
+    (RecvPreA.recvBlockRUnbA_core hA hPl J hCs h1 hmb hmax htu hslot hcov hsc hrslot hrsc hrr hunl hp hk hcb hbn)
 
 set_option maxHeartbeats 1000000 in
 /-- **`RecvPreA.recvBlockRUnbA` at a syscall entry** (no switch pending: the enqueue is the identity). -/
