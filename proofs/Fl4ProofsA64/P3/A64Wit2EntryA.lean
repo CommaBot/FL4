@@ -22,7 +22,7 @@ noncomputable section
 
 open Fl4ProofsA64.P3.Wit2 (WA AR1)
 
-variable {c0 r now mt sl : U64} {uw : U64 → U64}
+variable {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S2" => witSc c0 r now mt sl uw
 local notation "RT" => (bwv RTb)
@@ -68,14 +68,14 @@ def wTick : Fl4SpecA64.Ticks :=
 /-- The witness's `now`: the stored `CUR_TIME` and the last observation are the next raw sample. -/
 def wNow : U64 := ⟨wTick⟩
 
-theorem wit_rawNext {c0 mt sl : U64} {uw : U64 → U64} :
+theorem wit_rawNext {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} :
     Sched.rawNextA (witSAc c0 wNow mt sl uw).machineState = wTick := rfl
 
-theorem wit_counterStep {c0 mt sl : U64} {uw : U64 → U64} : Sched.CounterStepA (witSAc c0 wNow mt sl uw) := by
+theorem wit_counterStep {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} : Sched.CounterStepA (witSAc c0 wNow mt sl uw) := by
   unfold Sched.CounterStepA
   exact BitVec.le_refl _
 
-theorem wit_hNow (O : Wit2.OpaqueWA) {c0 mt sl : U64} {uw : U64 → U64} :
+theorem wit_hNow (O : Wit2.OpaqueWA) {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} :
     Fl4SpecA64.fl4ReadRawCounter (witSAc c0 wNow mt sl uw).machineState =
       Fl4SpecA64.getCurrentTime (witSAc c0 wNow mt sl uw).machineState :=
   O.hNow _ rfl
@@ -89,7 +89,7 @@ theorem sc_ne_rt : specPtr (bwv SCb) ≠ specPtr (bwv RTb) := fun h => by
   norm_num
 
 /-- **The head refill is sufficient** at every state the timestamp reaches from the witness. -/
-theorem wit_hsuf (O : Wit2.OpaqueWA) {c0 mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_hsuf (O : Wit2.OpaqueWA) {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     {σ1 : Fl4SpecA64.State Unit}
     (e : Fl4SpecA64.fl4UpdateTimestamp (Z := Unit) (witSAc c0 wNow mt sl uw) = ({((), σ1)}, False)) :
     Fl4SpecA64.fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(true, σ1)}, False) := by
@@ -113,7 +113,7 @@ theorem wit_hsuf (O : Wit2.OpaqueWA) {c0 mt sl : U64} {uw : U64 → U64} (hsl : 
 
 /-! ## The VSpace words are not the preemption point's -/
 
-theorem wit_hvp {c0 r now mt sl : U64} {uw : U64 → U64} :
+theorem wit_hvp {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64} :
     ∀ b, VsR (bL.ksb (witSc c0 r now mt sl uw))
         (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw ∪ w1Tb) b →
       Aligned b ∧ ¬ PPW bst (witSc c0 r now mt sl uw) b := by
@@ -164,7 +164,7 @@ theorem wit_hvp {c0 r now mt sl : U64} {uw : U64 → U64} :
 /-! ## The entry record at the witness -/
 
 /-- **The budget prefix is the identity at the witness.** -/
-theorem wit_budget_id (O : Wit2.OpaqueWA) {c0 r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_budget_id (O : Wit2.OpaqueWA) {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (a : WA) (ha : Wit2.WClock a (witSAc c0 wNow mt sl uw).machineState) :
     ∃ a1, syscall.budget_ok bst AR1 (witSc c0 r wNow mt sl uw) a = ok (true, witSc c0 r wNow mt sl uw, a1) ∧

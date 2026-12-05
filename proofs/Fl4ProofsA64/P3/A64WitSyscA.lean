@@ -22,7 +22,7 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-variable {c0 r now mt sl : U64} {uw : U64 → U64}
+variable {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witSc c0 r now mt sl uw
@@ -36,9 +36,9 @@ local notation "OS1" => w1OS KB IB 1
 /-! ## The thread relations -/
 
 /-- The root TCB's words at the witness. -/
-def witRtW (c0 : U64) (o : Nat) : U64 :=
-  if o = 256 then c0 else if o = 264 then 98437#u64 else if o = 272 then 1000#u64 else
-  if o = 280 then 64#u64 else if o = 288 then 2#u64 else if o = 296 then 64#u64 else if o = 304 then v6 c0 else if o = 528 then 4194300#u64 else rtW IB o
+def witRtW (c0 : WitMsg) (o : Nat) : U64 :=
+  if o = 256 then c0.x0 else if o = 264 then c0.x1 else if o = 272 then c0.x2 else
+  if o = 280 then c0.x3 else if o = 288 then c0.x4 else if o = 296 then c0.x5 else if o = 304 then c0.x6 else if o = 528 then 4194300#u64 else rtW IB o
 
 theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) (witRtW c0) := by
   intro x o ho _ hx

@@ -105,7 +105,7 @@ theorem wit_pollAgree (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMa
 
 /-! ## The fault handler of the root thread is `Null` -/
 
-theorem wit_faultCap {c0 r now mt sl : U64} {uw : U64 → U64} :
+theorem wit_faultCap {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64} :
     capA bst (witSc c0 r now mt sl uw) (slotIdx (bL.curW (witSc c0 r now mt sl uw)) layout.tcb.SLOT_FAULT_HANDLER) = .Null := by
   rw [curW2]
   have h3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by unfold layout.tcb.SLOT_FAULT_HANDLER; rfl
@@ -130,13 +130,13 @@ theorem wit_faultCap {c0 r now mt sl : U64} {uw : U64 → U64} :
 /-! ## The entry record and the charge -/
 
 /-- The record at the entry of the witness. -/
-abbrev WitJ (Z : XSetsA) (c0 r now mt sl : U64) (uw : U64 → U64) (s : BS) (a : WA) (σ : Fl4SpecA64.State Unit) : Prop :=
+abbrev WitJ (Z : XSetsA) (c0 : WitMsg) (r now mt sl : U64) (uw : U64 → U64) (s : BS) (a : WA) (σ : Fl4SpecA64.State Unit) : Prop :=
   JSyscallA bst (fun _ _ => True) Z (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U (w1H KB IB 1).scs
     (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r now mt sl uw) w1Tb w1Lv (IB : U64).val ((IB : U64).val + 1 * 8192)
     ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Fl4SpecA64.fl4A64Platform.numNodes (J5A bst)
     (J7A bst (J7R2A bst AR1 Wit2.ar1_plat.ipa)) s a σ (w1MA IB 1)
 
-theorem wit_entryIn (O : OpaqueWA) {c0 r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem wit_entryIn (O : OpaqueWA) {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSAc c0 wNow mt sl uw).machineState) :
     KEntryFaultInA bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
@@ -157,7 +157,7 @@ theorem wit_entryIn (O : OpaqueWA) {c0 r mt sl : U64} {uw : U64 → U64} (hsl : 
   hmb := Wit2.ar1_fl4MinBudget O
 
 /-- The `FAULT_IP` write leaves the spec state alone: the witness's `FAULT_IP` register is `NEXT_IP - 4`. -/
-theorem wit_pc {c0 mt sl : U64} {uw : U64 → U64} :
+theorem wit_pc {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} :
     Fl4SpecA64.fl4SyscallFaultIP (Z := Unit) (witSAc c0 wNow mt sl uw).curThread (witSAc c0 wNow mt sl uw) =
       ({((), witSAc c0 wNow mt sl uw)}, False) := by
   have hk : (witSAc c0 wNow mt sl uw).kheap (witSAc c0 wNow mt sl uw).curThread = some (.tcb (witTcbA c0)) :=
@@ -182,7 +182,7 @@ theorem wit_pc {c0 mt sl : U64} {uw : U64 → U64} :
   rw [Function.update_eq_self_iff.2 hk.symm]
 
 /-- **`SysChargeA` at the witness**: the head refill is sufficient, so the exhausted-budget branch is vacuous. -/
-theorem wit_hCharge (O : OpaqueWA) {c0 r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) :
+theorem wit_hCharge (O : OpaqueWA) {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) :
     SysChargeA bst AR1 (fun _ _ => True) (fun _ _ => True) witZA (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1) w1U
       (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv (IB : U64).val
       ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Wit2.ar1_plat.ipa (w1MA IB 1) WClock
@@ -206,7 +206,7 @@ theorem wit_hCs (O : OpaqueWA) : ∀ c ∈ witZA.Cs, c.val < Fl4SpecA64.fl4A64Pl
   rw [O.nodes]; exact hc
 
 /-- The root thread's fault handler is `Null` at the spec's state too (`getCap` of the handler slot). -/
-theorem wit_faultHandler_null {Z : XSetsA} {c0 r mt sl : U64} {uw : U64 → U64} {ab : WA} {τ : Fl4SpecA64.State Unit}
+theorem wit_faultHandler_null {Z : XSetsA} {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} {ab : WA} {τ : Fl4SpecA64.State Unit}
     (Jr : WitJ Z c0 r wNow mt sl uw (witSc c0 r wNow mt sl uw) ab τ) :
     Fl4SpecA64.getCap (Z := Unit) (Fl4SpecA64.getTcbFaultHandlerPtr τ.curThread) τ =
       ({(Fl4SpecA64.Cap.nullCap, τ)}, False) := by
@@ -232,7 +232,7 @@ theorem wit_faultHandler_null {Z : XSetsA} {c0 r mt sl : U64} {uw : U64 → U64}
 theorem wit_scope (O : OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw) (rep : Bool)
     (call : Fl4SpecA64.Syscall) {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {ab : WA}
     {τ : Fl4SpecA64.State Unit}
-    (Jr : WitJ { witZA with Q := Q, R := Rl } 2#u64 r wNow mt sl uw (witS r wNow mt sl uw) ab τ) :
+    (Jr : WitJ { witZA with Q := Q, R := Rl } WitMsg.copy r wNow mt sl uw (witS r wNow mt sl uw) ab τ) :
     SendScopeA bst AR1 (fun _ _ => True) { witZA with Q := Q, R := Rl } (KtH (w1H KB IB 1) {bwv KTb}) (w1OS KB IB 1)
       w1U (w1H KB IB 1).scs (Fl4ProofsA64.P2.BootEpB.w1Pp KB IB 1 r wNow mt sl uw) w1Tb w1Lv (IB : U64).val
       ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) Fl4SpecA64.fl4A64Platform.numNodes
@@ -284,14 +284,10 @@ theorem wit_scope (O : OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA6
 
 /-- **`kRuns` at the witness**: the syscall number is in range and the entry's `FAULT_IP` write finds the thread's
 `TRAP_SYSCALLS` flag clear (its flags word is zero). -/
-theorem wit_kRuns {c0 r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall)
-    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
+theorem wit_kRunsG {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool)
+    (call : Fl4SpecA64.Syscall)
+    (rng : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX) :
     kRuns bst (witSc c0 r wNow mt sl uw) (.syscall number rep call) := by
-  have rng : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX := by
-    subst hnum
-    rcases hc with rfl | rfl | rfl <;> simp only [syscallNumberA] <;>
-      first | decide | scalar_tac | (constructor <;> simp [fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
-        fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall] <;> decide)
   have ct : sched.cur_thread bst (witSc c0 r wNow mt sl uw) = ok (bwv RTb) := by rw [cur_thread_ok, curW2]
   have hset : obj.Tcb.set_reg bst (bwv RTb) (witSc c0 r wNow mt sl uw) layout.reg.FAULT_IP
       (core.num.U64.wrapping_sub (bL.mem (witSc c0 r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64) =
@@ -314,6 +310,16 @@ theorem wit_kRuns {c0 r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bo
   refine ⟨rng.1, rng.2, bwv RTb, _, witSc c0 r wNow mt sl uw, 0#u64, ct, tcb_reg_eqA _ _ _, hset.trans (by rw [fid]), ?_, ?_⟩
   · rw [flags_ok, hf]
   · first | simp | (apply UScalar.eq_of_val_eq; simp)
+
+theorem wit_kRuns {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall)
+    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
+    kRuns bst (witSc c0 r wNow mt sl uw) (.syscall number rep call) := by
+  have rng : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX := by
+    subst hnum
+    rcases hc with rfl | rfl | rfl <;> simp only [syscallNumberA] <;>
+      first | decide | scalar_tac | (constructor <;> simp [fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
+        fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall] <;> decide)
+  exact wit_kRunsG number rep call rng
 
 /-- The witness's `r` exists: FL4's pointer of the spec's global page-table pointer. -/
 theorem wit_r_ex : ∃ r : U64, specPtr r = Fl4SpecA64.armGlobalPtPtr :=

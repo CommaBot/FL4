@@ -32,35 +32,15 @@ noncomputable section
 open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA WClock)
 
 /-- **The CAP register word of the receive witness**: a cptr outside the root CNode's 13-bit window. -/
-abbrev cFail : U64 := 8192#u64
+abbrev cFail : WitMsg := WitMsg.fail
 
-variable {r now mt sl : U64} {uw : U64 → U64} {c0 : U64}
+variable {r now mt sl : U64} {uw : U64 → U64} {c0 : WitMsg}
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "S3" => witSc c0 r now mt sl uw
 local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "RT" => (bwv RTb)
 local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
-
-/-- A root TCB slot is not changed. -/
-theorem capS3_ts {i : U64} (hi : i.val < 7) : capA bst S3 (slotIdx RT i) = capA bst S1 (slotIdx RT i) := by
-  have v : (slotIdx RT i).val = RTb + 32 * i.val := by
-    have e : slotIdx RT i = ts i := rfl
-    rw [e, ts_val (by omega)]
-    omega
-  have h8 : (wa (slotIdx RT i) 8#u64).val = RTb + 32 * i.val + 8 := by
-    rw [wa_valm, v]; simp; omega
-  have e1 : bL.mem S3 (slotIdx RT i) = bL.mem S1 (slotIdx RT i) :=
-    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
-  have e2 : bL.mem S3 (wa (slotIdx RT i) 8#u64) = bL.mem S1 (wa (slotIdx RT i) 8#u64) :=
-    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
-  unfold capA
-  rw [e1, e2]
-
-theorem tcbSlot_okc (i : U64) (hi : i.val < 7) : obj.Tcb.slot RT i = ok (slotIdx RT i) := by
-  have z : layout.cte.SIZE = 32#u64 := by simp [layout.cte.SIZE]
-  unfold obj.Tcb.slot slotIdx
-  simp only [lift, bind_ok, z]
 
 /-- **The CSpace walk of the root CNode fails on `8192`**: its 13 index bits are fine, the guard window is not zero. -/
 theorem wit_resolve_fail :
@@ -92,11 +72,11 @@ theorem wit_lookupSlot_fail :
       ok (.Err (error.LookupFault.GuardMismatch 0#u64 64#u64 51#u64)) := by
   have ct : layout.tcb.SLOT_CTABLE = 0#u64 := by simp [layout.tcb.SLOT_CTABLE]
   have c : capA bst S3 (slotIdx RT 0#u64) = RC := by
-    rw [capS3_ts (by simp), cap_rt lay1 (by simp)]
+    rw [capS2_ts (by simp), cap_rt lay1 (by simp)]
     simp
   have w : cspace.WORD_BITS = 64#u64 := by simp [cspace.WORD_BITS]
   unfold cspace.lookup_slot
-  rw [ct, tcbSlot_okc 0#u64 (by simp), bind_ok, capA_eq, c, bind_ok, w]
+  rw [ct, tcbSlot_ok 0#u64 (by simp), bind_ok, capA_eq, c, bind_ok, w]
   exact wit_resolve_fail
 
 /-- **The CAP word of the receive witness fails to look up.** -/
@@ -107,7 +87,7 @@ theorem wit_lookupCap_fail (h0 : c0 = cFail) :
     rw [curW2]
     have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
     rw [e, wit_regWord (c0 := c0) 0#u64 (by simp)]
-    simp [witRtW, h0]
+    simp [witRtW, h0, WitMsg.fail]
   rw [cp, curW2]
   unfold cspace.lookup_cap
   rw [wit_lookupSlot_fail]
@@ -117,7 +97,7 @@ theorem wit_lookupCap_fail (h0 : c0 = cFail) :
 /-! ## The scope: the cap-fault arm -/
 
 /-- The same record as `WitJ`, at `witSc c0`. -/
-abbrev RcJ (Z : XSetsA) (c0 r now mt sl : U64) (uw : U64 → U64) (ab : WA) (τ : Fl4SpecA64.State Unit) : Prop :=
+abbrev RcJ (Z : XSetsA) (c0 : WitMsg) (r now mt sl : U64) (uw : U64 → U64) (ab : WA) (τ : Fl4SpecA64.State Unit) : Prop :=
   WitJ Z c0 r now mt sl uw (witSc c0 r now mt sl uw) ab τ
 
 /-- **`RecvScopeA` at the post-budget state of the receive witness**, for every `(blocking, canReply)`. -/
@@ -213,19 +193,6 @@ theorem JSyscallA.recvCapFault_vmA (hPl : ArchPlat ar)
 end generic
 
 
-/-- No thread of `witSAc c0` runs a guest. -/
-theorem wit_noVmC {c0 now mt sl : U64} {uw : U64 → U64} : NoVmA (witSAc c0 now mt sl uw) := by
-  intro p x hp v
-  change Function.update (w1KA KB IB 1 now mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA c0))) p = some (.tcb x) at hp
-  by_cases c : p = specPtr (bwv RTb)
-  · subst c
-    rw [Function.update_self] at hp
-    obtain rfl := KernelObject.tcb.inj (Option.some.inj hp)
-    cases v
-  rw [Function.update_of_ne c] at hp
-  unfold w1KA bootKA at hp
-  split_ifs at hp <;> cases hp <;> cases v
-
 set_option maxHeartbeats 4000000 in
 /-- **No thread runs a guest after any outcome of the witness's receive calls.** -/
 theorem wit_recvNoVm (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64}
@@ -289,30 +256,7 @@ theorem wit_kRunsR {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool
       first | decide | scalar_tac | (constructor <;> simp [fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
         fl4_abi.syscall.SysRecv, fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait]
         <;> decide)
-  have ct : sched.cur_thread bst (witSc cFail r wNow mt sl uw) = ok (bwv RTb) := by rw [cur_thread_ok, curW2]
-  have hset : obj.Tcb.set_reg bst (bwv RTb) (witSc cFail r wNow mt sl uw) layout.reg.FAULT_IP
-      (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64) =
-      ok (bL.wr (witSc cFail r wNow mt sl uw) (Endp.regA (bwv RTb) layout.reg.FAULT_IP)
-        (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64)) := by
-    obtain ⟨q, hq, e⟩ := spec_existsA (obj.Tcb.set_reg.spec (st := bst) (witSc cFail r wNow mt sl uw) (bwv RTb)
-      layout.reg.FAULT_IP (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw)
-        (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64))
-    rw [hq, e]
-  have fid : bL.wr (witSc cFail r wNow mt sl uw) (Endp.regA (bwv RTb) layout.reg.FAULT_IP)
-      (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64) =
-      witSc cFail r wNow mt sl uw := by
-    have := wit_faultIP_id (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
-    rwa [curW2] at this
-  have hf : bL.mem (witSc cFail r wNow mt sl uw) (core.num.U64.wrapping_add (bwv RTb) 3456#u64) = 0#u64 := by
-    have v : (core.num.U64.wrapping_add (bwv RTb) 3456#u64).val = (bwv RTb).val + 3456 := by
-      rw [wa_valm, vRT]; exact Nat.mod_eq_of_lt (by simp)
-    have := wit_rtWords (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) _ 3456 (by norm_num)
-      (by norm_num) v
-    rw [this]; simp [witRtW, rtW]
-  refine ⟨rng.1, rng.2, bwv RTb, _, witSc cFail r wNow mt sl uw, 0#u64, ct, tcb_reg_eqA _ _ _,
-    hset.trans (by rw [fid]), ?_, ?_⟩
-  · rw [flags_ok, hf]
-  · first | simp | (apply UScalar.eq_of_val_eq; simp)
+  exact wit_kRunsG number rep call rng
 
 end
 
