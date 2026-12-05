@@ -192,6 +192,7 @@ theorem pt_map_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     {ptr asid0 va0 : U64} {mp : Bool} (hcap : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr mp asid0 va0)
+    (hPC : PtCapInA Z (L.mem s))
     (UP : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr)
     (slbl : Fl4SpecA64.Data) (hl : Fl4SpecA64.invocationType slbl = .archInvocationLabel .armPageTableMap)
     (length buf : U64) (args : List U64) (hlen : length.val = args.length)
@@ -206,7 +207,7 @@ theorem pt_map_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb
       (.PageTable ptr mp asid0 va0) buf extra ⦃ res => PtMapJPostA (L := L) AR Z OS m ptr σ
         ((Fl4SpecA64.decodePageTableInvocation (Z := Unit) slbl (args.map UScalar.bv) cte
           (.pageTableCap (specPtr ptr) .normalPtT (mapDataA mp asid0 va0)) exs).run σ) s a res ⦄ :=
-  WP.spec_mono (pt_map_refinesGA ar E RS cte hab hos hcap UP slbl hl length buf args hlen
+  WP.spec_mono (pt_map_refinesGA ar E RS cte hab hos hcap hPC UP slbl hl length buf args hlen
     hargs x0 hx0 exs hex hS1 hHi) fun _ h => PtMapPostGA.liftA hT hnul hTO ⟨hS2, hY⟩ RS.sub hcap h
 
 /-- **Stage-1 `ARMPageMap` with `JAtZAX` after it** (module docstring): `page_map_refinesGA` under `ArchKeepsA`

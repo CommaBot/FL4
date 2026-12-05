@@ -55,7 +55,7 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
-    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hrd : RootDerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hsh : Fl4ProofsA64.P3.shapeA nc = Fl4ProofsA64.P3.shapeA (capA st s (cslotAddrA ss)))
     (hsh1 : Fl4ProofsA64.P1.W7.R.ST.shapeA nc = Fl4ProofsA64.P1.W7.R.ST.shapeA (capA st s (cslotAddrA ss)))
@@ -101,7 +101,7 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     have h21 : tcbCnodeIndex 2 = tcbCnodeIndex 1 := by rw [hsd] at e; exact congrArg Prod.snd e
     exact absurd ((tcbIdx_eq (by simp [tcbSlotsA]) (by simp [tcbSlotsA])).1 h21) (by decide)
   obtain ⟨s2, σ2, hs2, hm, hbk, scF, P⟩ := JStage3A.capInsertPartsA (J := J) ss sd hCs hAd hkd hsd1 hsn hdn hdc hwf hanc
-    hw hn hD hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
+    hw hn hD hrd hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
   obtain ⟨w0, F, HS, W, hms, hcdtS, horig, origLive, nullOrig, hsc, jx, sinv, j5', hvt, ek, ed, hfull⟩ := P
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   have hP := J.j.1.place

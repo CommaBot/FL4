@@ -99,7 +99,7 @@ theorem JStage3A.arSwapA
   have x : JAtZA (L := L) AR' Z s a σ m :=
     { st := j.st, cdt := j.cdt, sch := j.sch, ar := h, place := j.place, irq := j.irq, rest := j.rest
       thT := j.thT, csN := j.csN, idleT := j.idleT, idleC := j.idleC, curT := j.curT, cscC := j.cscC
-      ksFit := j.ksFit, scOffD := j.scOffD, cv := j.cv, pml := j.pml, vs := j.vs, ext := j.ext }
+      ksFit := j.ksFit, scOffD := j.scOffD, cv := j.cv, pml := j.pml, vs := j.vs, ext := j.ext, vsu := j.vsu }
   exact { J with j := ⟨x, J.j.2⟩ }
 
 /-- **The record at another arch state** that the arch relation holds of. -/
@@ -111,7 +111,7 @@ theorem JStage3A.arStateA {a' : A}
   have x : JAtZA (L := L) AR Z s a' σ m :=
     { st := j.st, cdt := j.cdt, sch := j.sch, ar := h, place := j.place, irq := j.irq, rest := j.rest
       thT := j.thT, csN := j.csN, idleT := j.idleT, idleC := j.idleC, curT := j.curT, cscC := j.cscC
-      ksFit := j.ksFit, scOffD := j.scOffD, cv := j.cv, pml := j.pml, vs := j.vs, ext := j.ext }
+      ksFit := j.ksFit, scOffD := j.scOffD, cv := j.cv, pml := j.pml, vs := j.vs, ext := j.ext, vsu := j.vsu }
   exact { J with j := ⟨x, J.j.2⟩ }
 
 end

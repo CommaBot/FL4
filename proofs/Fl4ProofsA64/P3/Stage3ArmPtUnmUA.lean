@@ -211,7 +211,8 @@ theorem JStage3A.ptUnmapUA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   obtain ⟨s2, σ2, hs2, hσ2, HSsk, -, J2⟩ := J1.of_capFrame (hpt := fun _ _ _ h => by cases h) RS.sub
     (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
-    (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci
+    (c := .PageTable ptr false 0#u64 0#u64) (hptw := Or.inl (PtSetA.unm (by rw [capAtA_eq, c1])))
+    (by rw [c1]; exact .pt ..) hok hirq hsci (PtSrcA.unmPtA (J.j.1.vsu.out _ (hab.isSlot J.j.1.place) ptr asid va ((capAtA_eq (st := st) _ _).trans hcap)))
     (fun s2 σ2 hs2 hσ2 HS w jx hc2 => by
       obtain ⟨hcx, hco⟩ := capA_setCapA hO hx hEnc hs2
       have W : UnmPtWrA st OS (L.wr s (stA (L.curW s)) sched.TS_RESTART) s2 (cslotAddrA cte) ptr asid va :=

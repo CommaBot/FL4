@@ -264,7 +264,7 @@ theorem JStage3A.frameUnmapXA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
           (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
-    (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci
+    (c := .Frame fp sz rt dev false false 0#u64 0#u64) (by rw [c1]; exact .frame ..) hok hirq hsci (PtSrcA.nopt fun _ _ _ _ h => by cases h)
     (fun s2 σ2 hs2 hσ2 HSs w jx hcx => by
       have hk' : isEpt = false → Fl4SpecA64.asidRootKind (stUpdA σ σ.curThread x .restart)
           (BitVec.ofNat 16 asid.val) = some k ∧ k ≠ .stage1 := fun he' => by
@@ -277,7 +277,7 @@ theorem JStage3A.frameUnmapXA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
         (hEO.of_ksA hks hcpu) E1.sys.ent.os hpOS hU
       obtain ⟨s3, σ3, hsc, -, hσ3, HSu, J3, T3⟩ := setcap_core2A E0 RS J2 (hOS1.trans' hk2)
         (hks2.trans hks) (hcpu2.trans hcpu) cte hab hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok
-        (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
+        (fun h => by cases h) (fun h => by cases h) hTr0 hnul0 (PtSrcA.nopt fun _ _ _ _ h => by cases h)
       obtain ⟨a', hfa', hAR⟩ := spec_ex_fd (hfl.arA K J3.1.ar)
       have J3' := J3.of_arA hAR
       have hdec' : vspace.decode_frame st ar s a fl4_abi.label.ARMPageUnmap length (cslotAddrA cte)

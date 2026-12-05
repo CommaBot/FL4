@@ -849,7 +849,8 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true)
     (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
       ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
-    (hno : CapObjOkA Z nc) :
+    (hno : CapObjOkA Z nc) (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc)
+    (hrc : RootCopyA Z.th (L.mem s) nc) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
@@ -877,7 +878,8 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt (fun y hy => ?_)
+    (PtClosedA.ofTab (PtCapClosedA.of_ins hptn hcs) (TabClosedA.of_copy hcs hrc)), hT',
     fun hc n hI => SInvXA.capInsert hI hc hm⟩
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact E.j.capObj hy

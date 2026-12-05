@@ -22,6 +22,7 @@ Named premise (Architect 21:51Z D1, statement change): `hD` **[J] `DeadDrop4KA`*
 producer the Untyped line's `UtDropA`), replacing `ObjNamedA.disjoint_of_childless`.
 -/
 import Fl4ProofsA64.P3.VsMakePoolA
+import Fl4ProofsA64.P3.VsUniqGrowA
 import Fl4ProofsA64.P3.FrReplyA
 import Fl4ProofsA64.P3.NoChildA
 import Fl4ProofsA64.P3.EmptyA
@@ -2443,11 +2444,106 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
           have hfv := congrArg UScalar.val hEq
           rcases hdisj y 8192 (Or.inr (Or.inl ⟨rfl, Or.inr hy⟩)) with h | h <;> omega
         · exact hExt1.ypp y hy hp0
+    -- `VsUniqA` across installing the empty pool `frame` (`VsUniqA.of_poolGrow`)
+    have hnone : σ1.archState.armAsidTable hiBv = none := by
+      have h := E.j.1.vs.table i hi
+      rw [hfree] at h
+      exact h.trans (by unfold optPtrA; simp)
+    have hz1 : L.mem s1 (atAF (L.ksb s1) i) = 0#u64 := by
+      by_contra hne
+      have h := E1.j.1.vs.table i hi
+      rw [hnone] at h
+      unfold optPtrA at h; rw [if_neg hne] at h; cases h
+    have hkhEqP : ∀ p ∈ Z.Pp, σ6.kheap (specPtr p) = σ1.kheap (specPtr p) := fun p hp0 => by
+      obtain ⟨f1, hf1, -⟩ := E1.j.1.vs.pool p hp0
+      have hneP : specPtr p ≠ specPtr frame := hkh4_ne p 4096 (by omega) (Or.inl ⟨rfl, Or.inl hp0⟩)
+      exact hkh6_nonSlot (specPtr p)
+        (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj p 4096 (Or.inl ⟨rfl, Or.inl hp0⟩)))
+        hneP (fun _ _ h => by rw [hf1] at h; cases h) (fun _ h => by rw [hf1] at h; cases h)
+    have hneHiG : ∀ asid : Fl4SpecA64.Asid, σ1.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf asid) ≠ none →
+        Fl4SpecA64.asidHighBitsOf asid ≠ hiBv := fun asid h he => h (by rw [he]; exact hnone)
+    have hS2gen : ∀ (asid : Fl4SpecA64.Asid) (p : U64) (f : Fl4SpecA64.AsidPool), p ∈ insert frame Z.Pp →
+        σ6.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf asid) = some (specPtr p) →
+        σ6.kheap (specPtr p) = some (.archObj (.asidPool f)) →
+        (∃ r', f (Fl4SpecA64.asidLowBitsOf asid) = some (.asidPoolVSpace r')) →
+        p ∈ Z.Pp ∧ σ1.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf asid) = some (specPtr p) ∧
+          σ1.kheap (specPtr p) = some (.archObj (.asidPool f)) := by
+      intro asid p f hp htab hkh6 hex
+      rcases Set.mem_insert_iff.1 hp with rfl | hp0
+      · obtain ⟨f0, hkhF, -⟩ := hVs6.pool p (Set.mem_insert p Z.Pp)
+        have h54 : σ5.kheap (specPtr p) = σ4.kheap (specPtr p) := by
+          rcases hSS5.kh (specPtr p) with h | ⟨_, _, _, h1, _⟩ | ⟨_, _, h1, _, _⟩
+          · exact h
+          · simp [σ4] at h1
+          · simp [σ4] at h1
+        have hkhF' : σ6.kheap (specPtr p) = some (.archObj (.asidPool (fun _ => none))) := by
+          simpa [σ6, σ4] using h54
+        rw [hkhF'] at hkh6
+        cases hkh6
+        obtain ⟨r', hf⟩ := hex
+        simp at hf
+      · obtain ⟨f1, hf1, -⟩ := E1.j.1.vs.pool p hp0
+        have hneP : specPtr p ≠ specPtr frame := hkh4_ne p 4096 (by omega) (Or.inl ⟨rfl, Or.inl hp0⟩)
+        rw [hkhEqP p hp0] at hkh6
+        have hneHi : Fl4SpecA64.asidHighBitsOf asid ≠ hiBv := by
+          intro he
+          simp only [σ6, he, Function.update_self] at htab
+          exact hneP (Option.some.inj htab).symm
+        simp only [σ6, Function.update_of_ne hneHi, hGlob5.asid] at htab
+        exact ⟨hp0, htab, hkh6⟩
+    have hVsu6 : VsUniqA Z.th (insert frame Z.Pp) Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s5) (L.ksb s5) σ6 := by
+      rw [hks51]
+      refine E1.j.1.vsu.of_poolGrow E1.j.1.ext.xal ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      · intro b hb
+        rcases hb with ⟨r, k, hr, hk⟩ | ⟨r, k, hr, hk⟩ | ⟨t, k, ht, hk⟩ | ⟨y, hy⟩ | ⟨y, k, hy, hk⟩
+        · exact hfn_s5 _ (.ext _ (.s2lo r k hr hk))
+            (fun e => hT r k hk (Or.inl (Or.inr ⟨r, hr, Or.inl rfl⟩)) (e ▸ hAsI))
+        · exact hfn_s5 _ (.ext _ (.s2hi r k hr hk))
+            (fun e => hT (wa r 4096#u64) k hk (Or.inl (Or.inr ⟨r, hr, Or.inr rfl⟩)) (e ▸ hAsI))
+        · exact hfn_s5 _ (.ext _ (.s2pt t k ht hk))
+            (fun e => hT t k hk (Or.inl (Or.inl ht)) (e ▸ hAsI))
+        · exact hfn_s5 _ (.ext _ (.wl0 y hy))
+            (fun e => hYAs y hy 511#u64 (by decide) (e ▸ hAsI))
+        · exact hfn_s5 _ (.ext _ (.wlo y k hy hk))
+            (fun e => hYAs y hy k (by omega) (e ▸ hAsI))
+      · intro t k htab hk
+        rcases htab with ht | ⟨y, hy, rfl⟩
+        · exact hfn_s5 _ (.vs _ (.pt t k ht hk)) (fun e => E.vsLeafA.2.1 t ht k hk (e ▸ hAsI))
+        · exact hfn_s5 _ (.vs _ (.high y k hy hk))
+            (fun e => hT (wa y 4096#u64) k hk (Or.inr (Or.inr (Or.inr ⟨y, hy, rfl⟩))) (e ▸ hAsI))
+      · intro a raw h
+        rw [← hks51] at h
+        exact hActR51 a raw h
+      · rintro a raw ⟨hi', lo, hhi', hlo, ha', pool, hp, hpne, htab, hw, hrne⟩
+        have he : hi' ≠ i := fun e => by subst e; exact hpne (htab.symm.trans hz1)
+        refine ⟨hi', lo, hhi', hlo, ha', pool, Set.mem_insert_of_mem _ hp, hpne, ?_, ?_, hrne⟩
+        · rw [hks1, hfn_s5 _ (by rw [← hks1]; exact .vs _ (.asid hi' hhi')) (hAtNeAt hi' hhi' he), ← hks1]
+          exact htab
+        · rw [hfn_s5 _ (.vs _ (.pool pool lo hp hlo)) (fun e => E.vsLeafA.2.2 pool hp lo hlo (e ▸ hAsI))]
+          exact hw
+      · rintro r ⟨hr, asid, p, f, ha0, hp, htab, hkh6, hf⟩
+        obtain ⟨hp0, ht1, hk1⟩ := hS2gen asid p f hp htab hkh6 ⟨_, hf⟩
+        exact ⟨hr, asid, p, f, ha0, hp0, ht1, hk1, hf⟩
+      · rintro a r ⟨hr, p, f, ha0, hp, htab, hkh6, hf⟩
+        obtain ⟨hp0, ht1, hk1⟩ := hS2gen _ p f hp htab hkh6 ⟨_, hf⟩
+        exact ⟨hr, p, f, ha0, hp0, ht1, hk1, hf⟩
+      · rintro a r ⟨hr, p, f, ha0, hp, htab, hkh6, hf⟩
+        have hne : Fl4SpecA64.asidHighBitsOf (BitVec.ofNat 16 a.val) ≠ hiBv :=
+          hneHiG _ (by rw [htab]; exact fun h => by cases h)
+        refine ⟨hr, p, f, ha0, Set.mem_insert_of_mem _ hp, ?_, ?_, hf⟩
+        · simp only [σ6, Function.update_of_ne hne, hGlob5.asid]; exact htab
+        · rw [hkhEqP p hp]; exact hkh6
+      · exact PtClosedA.of_cap fun y hy => by
+          rcases hcap5_cases y hy with h | h | h
+          · exact Or.inl h
+          · exact Or.inr (by rw [h]; exact ⟨(fun _ _ _ _ e => by cases e), NoRootKindA.untyped _ _ _ _⟩)
+          · exact Or.inr (by rw [h]; exact ⟨(fun _ _ _ _ e => by cases e),
+              NoRootKindA.of_ne (fun _ _ _ e => by cases e) (fun _ _ _ _ e => by cases e) (fun _ _ _ e => by cases e)⟩)
     -- Cap-based fields (`cv`, `pml`, `VcpuCoreA.cap`, `Stage2CoreA.cap`, `HighVSpaceCoreA.cap`)
     have hJAt6 : JAtZA (L := L) AR Z' s5 a σ6 m := by
       refine ⟨⟨hSt6, hCdt6, hSch6, E1.j.1.ar, hks51.symm ▸ E1.j.1.place, hIrq6, hRest6⟩,
         E1.j.1.thT, E1.j.1.csN, ?_, ?_, ?_, ?_, hks51.symm ▸ E1.j.1.ksFit, E1.j.1.scOffD,
-        ?_, ?_, hVs6, hExt6⟩
+        ?_, ?_, hVs6, hExt6, hVsu6⟩
       · intro c hc; rw [hnode51 c hc _ (Or.inr (Or.inl rfl))]; exact E1.j.1.idleT c hc
       · intro c hc; rw [hnode51 c hc _ (Or.inr (Or.inr (Or.inr rfl)))]; exact E1.j.1.idleC c hc
       · intro c hc; rw [hnode51 c hc _ (Or.inl rfl)]; exact E1.j.1.curT c hc

@@ -14,6 +14,7 @@ l4v `cap_swap`, keeps `JStage3A`.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3ArmCnMoveA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3ArmCnRotA
 import Fl4ProofsA64.P3.SwapA
@@ -370,7 +371,7 @@ theorem JStage3A.cnodeRotateSwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       hcs hcp hws hwp hns hnp hals halp)
     (J5A.swapA (σ' := σ0) (m := m) (m' := m) hO J1.j5 hTr xs xp hsp hsS hpS hsn hpn hsx hpx hws hwp hshs hbds
       hirqs hshp hbdp hirqp (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
-  obtain ⟨s2, hs2, ⟨σ2, hm, hst2, hcdt2, -, HS, hcs2⟩, w, e1, e2, ek, -⟩ := spec_existsA mv
+  obtain ⟨s2, hs2, ⟨σ2, hm, hst2, hcdt2, -, HS, hcs2, hp1, hp2, hpo⟩, w, e1, e2, ek, -⟩ := spec_existsA mv
   have j5' : J5A st { Z with G := swGA Z.G (cslotAddrA ss) (cslotAddrA sp) } H OS s2 σ2 m := by
     obtain ⟨s2', hs2', -, -, -, -, J5'⟩ := spec_existsA
       (J5A.swapA (σ' := σ2) (m := m) (m' := m) hO J1.j5 hTr xs xp hsp hsS hpS hsn hpn hsx hpx hws hwp hshs hbds
@@ -378,6 +379,12 @@ theorem JStage3A.cnodeRotateSwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     rw [hs2] at hs2'; have e := okinj hs2'; subst e; exact J5'
   have jx : JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA ss) (cslotAddrA sp) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst2 hcdt2 (fun y hy => ?_)
+      (PtClosedA.ofTab (PtCapClosedA.of_swap (PtSrcA.of_deriv hsS hDs) (PtSrcA.of_deriv hpS hDp) hcs2)
+        (TabClosedA.of_swapC hsS hpS hp1 hp2 hpo
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.root_of hDs hk | (rw [← cs0]; exact DerivA.root_of hDs hk))
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.root_of hDp hk | (rw [← cp0]; exact DerivA.root_of hDp hk))
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.pt_of hDs hk | (rw [← cs0]; exact DerivA.pt_of hDs hk))
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.pt_of hDp hk | (rw [← cp0]; exact DerivA.pt_of hDp hk))))
     rcases hcs2 y hy with e | e | e <;> rw [e]
     · exact J1.j.capObj hy
     · exact hos

@@ -177,7 +177,7 @@ theorem utRt_zeroPostA
     unfold Aligned
     omega
   have hcap : ∀ y, IsSlotA (utRtThA Z.th false nt us aligned win.val) y →
-      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win.val y := by
+      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win.val (djA dest off) y := by
     intro y hy
     by_cases old : IsSlotA Z.th y
     · by_cases ex : y = x
@@ -185,7 +185,7 @@ theorem utRt_zeroPostA
         exact Or.inr (Or.inr (Or.inl ⟨p, sb, nfi, false, by rw [ex]; exact e⟩))
       · by_cases ed : ∃ j < win.val, y = djA dest off j
         · obtain ⟨j, hj, e⟩ := ed
-          exact Or.inr (Or.inl ⟨j, hj, by rw [e]; exact Ec.new j hj⟩)
+          exact Or.inr (Or.inl ⟨j, hj, e, by rw [e]; exact Ec.new j hj⟩)
         · exact Or.inl ⟨old, Ec.keep y (hsub y old) ex (fun j hj e => ed ⟨j, hj, e⟩)⟩
     · refine Or.inr (Or.inr (Or.inr ?_))
       obtain ⟨q, h⟩ := hy
@@ -238,7 +238,7 @@ theorem utRt_zeroPostA
   have hCnb : ∀ c ∈ utCNewA nt aligned (zA nt.val us) win.val, c ∈ utBasesA aligned (zA nt.val us) win.val :=
     fun c h => h.2
   rw [← utRtMA_empty m]
-  refine utRt_postA (Tn := ∅) (Cn := utCNewA nt aligned (zA nt.val us) win.val) (Vn := ∅) J hx hc W h1 h2 hn hr4 w
+  refine utRt_postA (hsub := hsub) (Tn := ∅) (Cn := utCNewA nt aligned (zA nt.val us) win.val) (Vn := ∅) J hx hc W h1 h2 hn hr4 w
     hS hC P' har (utRtBody_globA hr) hkeep (fun q => ⟨fun h => h.elim, fun h => absurd h.2 z1⟩) hCnb
     (fun v h => h.elim) (fun h => absurd h z12) hcap (fun q h => h.elim) (fun c h => ?_) (fun v h => h.elim)
     (fun q h => ?_) (fun q h => ?_) (fun y h => absurd h.1 z14) (fun q y h => ?_) (fun q es h => ?_)

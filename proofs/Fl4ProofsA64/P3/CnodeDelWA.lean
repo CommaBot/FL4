@@ -38,7 +38,7 @@ theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapH
     have hzok := D.zw _ hxs p zt n hz
     have h := hzok.absSlot.isSlot D.place
     rwa [hzok.addr] at h
-  refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt fun y hy => ?_⟩,
+  refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt (fun y hy => ?_) ?_⟩,
     hX s s' a σ σ' G sl p zt n hx h1 D D' hw hSS hm hA hz hne hcap hM⟩
   show CapObjOkA Z (capA st s' y)
   rw [hcap y (D.sub y hy)]
@@ -46,25 +46,44 @@ theorem swapHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A} (hX : SwapH
   · exact J.capObj hps
   · exact J.capObj hxs
   · exact J.capObj hy
+  · have tc : TabClosedA Z.th (L.mem s) (L.mem s') := TabClosedA.of_exch hxs hps
+      (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hxs), if_pos rfl])
+      (by rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hps), if_neg hne, if_pos rfl])
+      (by intro y hy h1 h2
+          rw [capAtA_eq, capAtA_eq, hcap _ (D.sub _ hy), if_neg h1, if_neg h2])
+    refine ⟨fun y hy ptr asid va mp h => ?_, tc.root, tc.pts.toE⟩
+    rw [capAtA_eq, hcap y (D.sub y hy)] at h
+    split_ifs at h
+    · exact Or.inl ⟨_, hps, by rw [capAtA_eq]; exact h⟩
+    · exact Or.inl ⟨_, hxs, by rw [capAtA_eq]; exact h⟩
+    · exact Or.inl ⟨y, hy, by rw [capAtA_eq]; exact h⟩
 
 theorem emptyHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X Xx : DelWA S A}
     {Rd : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop} (hX : EmptyHypA st T Z.th OS X Xx Rd) :
     EmptyHypA st T Z.th OS (DelJWA (st := st) AR Z s0 X) (DelJWA (st := st) AR Z s0 Xx) Rd := by
   intro s s' a σ σ' G sl hW hRd D D' hw hSS hm hA hn h0 hcap hM
   obtain ⟨hk, ⟨m, J⟩, hx⟩ := hW
-  refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt fun y hy => ?_⟩,
+  refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt (fun y hy => ?_) ?_⟩,
     hX s s' a σ σ' G sl hx hRd D D' hw hSS hm hA hn h0 hcap hM⟩
   show CapObjOkA Z (capA st s' y)
   by_cases e : y = cslotAddrA sl
   · rw [e, h0]; exact CapObjOkA.null Z
   · rw [hcap y (D.sub y hy) e]; exact J.capObj hy
+  · refine PtClosedA.of_cap fun y hy => ?_
+    by_cases e : y = cslotAddrA sl
+    · right
+      rw [capAtA_eq, e, h0]
+      exact NoVsCapA.null
+    · left
+      rw [capAtA_eq, capAtA_eq]
+      exact hcap y (D.sub y hy) e
 
 theorem zombieHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A}
     {Rz : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop} (hX : ZombieHypA st T Z.th OS X Rz) :
     ZombieHypA st T Z.th OS (DelJWA (st := st) AR Z s0 X) Rz := by
   intro s s' a σ σ' G sl p zt n hW hRz hz hnz D D' hw hSS hset hA hn hc hcap hM
   obtain ⟨hk, ⟨m, J⟩, hx⟩ := hW
-  refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt fun y hy => ?_⟩,
+  refine ⟨hk.writes hw, ⟨m, F.slotWrites hk J hw hSS D'.rel D'.cdt (fun y hy => ?_) ?_⟩,
     hX s s' a σ σ' G sl p zt n hx hRz hz hnz D D' hw hSS hset hA hn hc hcap hM⟩
   show CapObjOkA Z (capA st s' y)
   by_cases e : y = cslotAddrA sl
@@ -72,6 +91,14 @@ theorem zombieHyp_jA (F : DelFootA st Z T Ω Sg OS s0) {X : DelWA S A}
     exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
   · rw [hcap y (D.sub y hy) e]; exact J.capObj hy
+  · refine PtClosedA.of_cap fun y hy => ?_
+    by_cases e : y = cslotAddrA sl
+    · right
+      rw [capAtA_eq, e, hc]
+      exact NoVsCapA.zombie _ _ _
+    · left
+      rw [capAtA_eq, capAtA_eq]
+      exact hcap y (D.sub y hy) e
 
 /-- **`DelHypsA` at the relation**: the hooks at `DelJWA`, and the extra invariant `X` kept by the loop's own slot
 steps. -/
