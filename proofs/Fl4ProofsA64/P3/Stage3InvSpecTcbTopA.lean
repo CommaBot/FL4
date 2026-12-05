@@ -101,6 +101,9 @@ theorem TcbScopeA.invSpecA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi a
     obtain ⟨xc, σ1, hkc, -, hsp, hperf⟩ := hOut
     exact J.tcbWriteRegs_invSpecA (sbo := sbo) hslot hcap hc B hlnI hlab hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS
       hkc hsp hperf cptr
+  | copyRegs hCs h1 hslot hcov hcap hext hSC hlbl he hf harg hsc hself hres1 hres2 =>
+    obtain ⟨xc, σ1, -, -, hsp, hperf⟩ := hOut
+    exact J.tcbCopyRegs_invSpecA hslot hcap hc hx B hlnI hlab hlbl he hf hsc hres1 hres2 hsp hperf cptr
   | setFlags hCs h1 hX hslot hcov hcap hext hSC hlbl hlen hclear hset hfl hrel hk howner =>
     obtain ⟨xc, σ1, σ2, d, -, -, hsp, hinv, hcur, hrun⟩ := hOut
     exact J.tcbSetFlags_invSpecA hslot hcap hc B hlnI hlab hlbl hlen hclear hset hsp hinv hcur hrun cptr

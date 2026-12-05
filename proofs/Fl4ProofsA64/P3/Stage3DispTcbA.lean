@@ -45,6 +45,7 @@ import Fl4ProofsA64.P3.Stage3LiftTcbSspA
 import Fl4ProofsA64.P3.Stage3LiftTcbSspEpA
 import Fl4ProofsA64.P3.Stage3LiftTcbHighA
 import Fl4ProofsA64.P3.Stage3TcbRegWriteArmA
+import Fl4ProofsA64.P3.Stage3TcbRegCopyArmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -574,6 +575,23 @@ inductive TcbScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a
               specArgA xc.tcbArch.tcbContext.userRegs sbo σ.machineState.underlyingMemory (i + 2))
             ArchDefaultExtraRegisters)).run σ1).1)
 
+  /-- CopyRegisters, register transfer only (`flags & 3 = 0`), Stage 4 line tcbregw. -/
+  | copyRegs
+      {slot lbl len buf t src srcSlot flags : U64} {blk call don : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+      (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+      (hslot : slot ∈ OS) (hcov : SlotCov st OS s slot) (hcap : capA st s slot = .Thread t)
+      (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hlbl : lbl = fl4_abi.label.TCBCopyRegisters)
+      (he : tcb.extra_with_length ⟨len, buf, call, slot, extra⟩ 0#usize 1#u64 = ok (.Ok srcSlot))
+      (hf : tcb.arg st s ⟨len, buf, call, slot, extra⟩ 0#u64 = ok flags)
+      (harg : srcSlot ∈ OS) (hsc : capA st s srcSlot = .Thread src) (hself : t ≠ L.curW s)
+      (hres1 : flags &&& 1#u64 = 0#u64) (hres2 : flags &&& 2#u64 = 0#u64) :
+      TcbScopeA AR Z OS ar s a σ Bf lbl len slot blk call don false buf extra
+        (fun σ' => ∃ xc σ1, σ.kheap σ.curThread = some (.tcb xc) ∧ σ1 = stUpdA σ σ.curThread xc .restart ∧
+          setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+          (.ok [], σ') ∈ ((fl4InvokeTcb (.copyRegisters (specPtr t) (specPtr src) false false
+            (testBit flags.bv 2) (testBit flags.bv 3) ArchDefaultExtraRegisters)).run σ1).1)
+
 variable {st}
 
 /-- **The TCB group is sound** (module docstring). -/
@@ -644,6 +662,10 @@ theorem TcbScopeA.soundOk [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSe
   | @writeRegs _ _ _ _ _ _ _ _ _ _ _ _ sbo hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres hlen120 hBN hBS =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
       J.writeRegsA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl hlen hf hn htail henough hself hres (sbo := sbo) hBN hBS
+    exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
+  | copyRegs hCs h1 hslot hcov hcap hext hSC hlbl he hf harg hsc hself hres1 hres2 =>
+    obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
+      J.copyRegsA hA hM hPl hfm hCs h1 hslot hcov hcap hext hSC hlbl he hf harg hsc hself hres1 hres2
     exact ⟨_, _, σ2, hdec, ⟨xc, σ1, hkc, e1, hsp, hspec⟩, Sched.curW_keptA J.toJStage3A J2.1 J2.2.2, A64RelS3.ofJ J2.1 J2.2.1⟩
   | setTls hCs h1 hslot hcov hcap hext hSC hlbl hlen hv hne =>
     obtain ⟨xc, σ1, σ2, s2, hkc, e1, hsp, hspec, hdec, Q, Rl, J2⟩ :=
