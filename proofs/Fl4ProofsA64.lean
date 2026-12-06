@@ -2475,7 +2475,6 @@ import Fl4ProofsA64.P3.A64WitVmBHypsA
 import Fl4ProofsA64.P3.A64WitVmHypsA
 import Fl4ProofsA64.P3.A64WitRcA
 import Fl4ProofsA64.P3.A64WitRcCombA
-import Fl4ProofsA64.P3.Stage3DomIpiA
 import Fl4ProofsA64.P3.A64ArchSwA
 import Fl4ProofsA64.P3.A64ArchSwB
 import Fl4ProofsA64.P3.A64ArchSwC
@@ -2509,11 +2508,11 @@ import Fl4ProofsA64.P3.A64WitRichG3dA
 import Fl4ProofsA64.P3.A64WitRichG3eA
 import Fl4ProofsA64.P3.A64WitRichG3fA
 import Fl4ProofsA64.P3.A64WitRichG3gA
+import Fl4ProofsA64.P3.A64WitRichSysA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitVsArmsA
 import Fl4ProofsA64.P3.A64WitSubA
 import Fl4ProofsA64.P3.Stage3TcbReadRegsA
-import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
 import Fl4ProofsA64.P3.TcbInvokeReadCallFineA
 import Fl4ProofsA64.P3.Stage3TcbReadCallSpecA
 import Fl4ProofsA64.P3.Stage3TcbReadCallA
