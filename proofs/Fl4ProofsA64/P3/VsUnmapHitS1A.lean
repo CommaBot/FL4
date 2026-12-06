@@ -100,7 +100,7 @@ theorem unmap_page_table_hitA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     cases fd with
     | none =>
       exfalso
-      obtain ⟨x, hx⟩ := lf_hitA R vaddr pt W hwT hreachW (by rw [hw0]) hS hv hd
+      obtain ⟨x, hx⟩ := lf_hitA R vaddr pt W rfl hwT hreachW (by rw [hw0]) hS hv hd
       rw [hw0] at hx
       have hlk : (Fl4SpecA64.ptLookupFromLevel (Z := Unit) Fl4SpecA64.maxPtLevel (specPtr w0) vaddr.bv
           (specPtr pt)).run σ = (Fl4SpecA64.ptLookupFromLevelN (Z := Unit) (3 - 0) (lvA (3 - 0)) (specPtr w0)
