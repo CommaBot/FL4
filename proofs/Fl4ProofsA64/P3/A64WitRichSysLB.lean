@@ -314,3 +314,6 @@ end sl
 end
 
 end Fl4ProofsA64.P3.Wit
+
+#print axioms Fl4ProofsA64.P3.Wit.rich_sysL
+#print axioms Fl4ProofsA64.P3.Wit.rich_scx
