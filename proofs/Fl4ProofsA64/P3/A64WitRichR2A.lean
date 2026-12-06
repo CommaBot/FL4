@@ -89,9 +89,9 @@ theorem newKey_notPt {j : Nat} {k : Nat × U64} (hj : j < 4) (h : s1aTableKey (n
 theorem newKey_inj {j i : Nat} {k : Nat × U64} (hj : j < 4) (hi : i < 4) (h : s1aTableKey (newC j) = some k)
     (h' : s1aTableKey (newC i) = some k) : j = i := by
   have a : bwv T2n ≠ bwv UPn := fun e => by
-    have := congrArg U64.val e; simp only [vT2, vUP] at this; omega
-  interval_cases j <;> interval_cases i <;> simp [newC, s1aTableKey] at h h' <;> first | rfl | (subst h; cases h'; done)
-    | (have := h.symm.trans h'; simp_all)
+    have := congrArg (fun x : U64 => x.val) e; simp only [vT2, vUP] at this; omega
+  have a' := a.symm
+  interval_cases j <;> interval_cases i <;> simp [newC, s1aTableKey] at h h' <;> first | rfl | (subst h; simp_all)
 
 private theorem rich_capOf_pml4m (nc i : Nat) : ∀ p m a, capOf nc i = .Pml4 p m a → p = bwv VSb ∧ m = true := by
   capsplit (refine fun p m a h => ?_ <;> first
@@ -135,7 +135,7 @@ theorem rich_tableCaps (P : BootLay1 kb ib nc) (T : S1aTableCaps bst (w1OS kb ib
       rw [ej, ei]
   · intro x hx y hy k kx ky unm
     rcases tk hx kx with ⟨hxo, ex, pk⟩ | ⟨j, hj, vj, ej, kj⟩ <;> rcases tk hy ky with ⟨hyo, ey, qk⟩ | ⟨i, hi, vi, ei, ki⟩
-    · exact T.unique x hxo y hyo k (by rw [← ex]; exact kx) (by rw [← ey]; exact ky) (by rw [← ex]; rwa [ex] at unm)
+    · exact T.unique x hxo y hyo k (by rw [← ex]; exact kx) (by rw [← ey]; exact ky) (by rw [← ex]; exact unm)
     · exact absurd pk (newKey_notPt hi ki)
     · exact absurd qk (newKey_notPt hj kj)
     · obtain rfl := newKey_inj hj hi kj ki
