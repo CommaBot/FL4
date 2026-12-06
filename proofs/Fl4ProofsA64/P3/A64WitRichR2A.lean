@@ -43,9 +43,9 @@ theorem rich_mem_old (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Pt) (ho : o.va
   have hp' : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
   have hv : (wa p o).val = p.val + o.val := wa_val_lt' (by omega)
   show richFM nc _ _ = _
-  rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [richFM_keep (b := wa p o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   unfold w1vFM
-  rw [if_neg (by omega), w1vM_keep (by omega) (by omega) (by omega)]
+  rw [if_neg (by omega), w1vM_keep (b := wa p o) (by omega) (by omega) (by omega)]
   rfl
 
 /-- **The table-key caps of `richOS`**: an old `w1` cap with its table in `w1Pt`, or one of the four new table caps in
@@ -60,8 +60,8 @@ theorem rich_tkey (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb ib nc)
     obtain ⟨a1, a2, a3, a4⟩ := rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx
     rw [e] at h
     generalize capA bst S1 y = c at h a1 a2 a3 a4
-    cases c <;> simp [s1aTableKey] at h <;> (subst h; first | exact a1 _ _ _ _ rfl | exact a2 _ _ _ rfl
-      | exact (a3 _ _ _ _ _ rfl).elim | exact (a4 _ _ _ rfl).elim)
+    cases c <;> simp [s1aTableKey] at h <;> subst h <;>
+      first | exact a1 _ _ _ _ rfl | exact a2 _ _ _ rfl | exact (a3 _ _ _ _ _ rfl).elim | exact (a4 _ _ _ rfl).elim
   · refine Or.inr ⟨j, ?_, hv, e, by rw [← e]; exact h⟩
     by_contra hj4
     have : j = 4 := by omega
