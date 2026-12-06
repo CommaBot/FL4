@@ -156,7 +156,7 @@ theorem JSyscallA.untypedRetypeDevRstA {ar : machine.Arch A} (hA : P0.ArchTotal 
     obtain ⟨base, retypeBase, t, us, slots, rfl, xT, hkT, aligned, nt, usF, dest, off, win, rd, hU, hb, hrb, hu, hsl',
       hok, σ3, hm, kc, Bf3, m3, hBm, hRec⟩ := hq
     simp only at hok
-    subst hok
+    subst hok hb hrb hu hsl'
     obtain ⟨⟨r, hr⟩, Kr⟩ := hRec
     obtain ⟨vm, kp, Ac', J'⟩ := Kr r hr
     have hg : McGrowA m m3 := by
