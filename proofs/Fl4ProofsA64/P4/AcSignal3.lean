@@ -30,6 +30,14 @@ structure SigInv (aag : PASA L) (σ : State Z) : Prop where
   /-- [S] (retired in S3b) no notification-bound thread waits on an endpoint (kept: a signal never blocks a thread). -/
   nrb : ∀ n, NotRecvBound n σ
 
+/-- `SigInv` depends only on the objects, the CDT, the IRQ nodes and the arch state. -/
+theorem SigInv.keep {σ σ' : State Z} (h : SigInv aag σ) (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt)
+    (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState = σ.archState) : SigInv aag σ' where
+  pas := PasRefined.of_frame h.pas hk hc hi (by rw [ha])
+  qb := by unfold NtfnQueueBlockedA; rw [hk]; exact h.qb
+  inv0 := by unfold Inv0; rw [hk]; exact h.inv0
+  nrb := by unfold NotRecvBound; rw [hk]; exact h.nrb
+
 theorem partialInv_some {α β : Type} [Nonempty α] (f : α → β) (x : β) {e : α} (h : partialInv f x = some e) :
     f e = x := by
   unfold partialInv at h

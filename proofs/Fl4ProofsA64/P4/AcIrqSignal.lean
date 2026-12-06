@@ -68,7 +68,7 @@ theorem getCap_mem {σ : State Z} {slot : CslotPtr} {x : Cap × State Z} (h : x 
 
 theorem fl4HandleInterrupt_signal_iv (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) (irq : Irq) :
     IV aag (fun σ => SigInv aag σ ∧ ¬ irq > maxIRQ ∧ σ.interruptStates irq = .irqSignal)
-      (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ σ => PasRefined aag σ) := by
+      (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ σ => SigInv aag σ) := by
   unfold fl4HandleInterrupt
   refine IV.ite (irq > maxIRQ) (fun hc => fun σ hs => absurd hc hs.2.1) (fun _ => ?_)
   refine IV.bind (Q' := fun st σ => SigInv aag σ ∧ st = .irqSignal)
@@ -88,8 +88,8 @@ theorem fl4HandleInterrupt_signal_iv (hm : aag.mayEditReadyQueues) (hsend : aag.
     obtain ⟨e, hc⟩ := getCap_mem hx
     rw [e]
     exact ⟨Integrity.refl _ _, hs.1, by rw [← hs.2]; exact hc⟩
-  refine IV.bind (Q' := fun _ σ => PasRefined aag σ) ?_ fun _ => ?_
-  · refine IV.when' _ _ (fun hc => ?_) fun σ hs _ => hs.1.pas
+  refine IV.bind (Q' := fun _ σ => SigInv aag σ) ?_ fun _ => ?_
+  · refine IV.when' _ _ (fun hc => ?_) fun σ hs _ => hs.1
     intro σ hs x hx
     obtain ⟨hI, hcap⟩ := hs
     have hn : (aag.subject, .notify, aag.objAbs (objRefOf cap)) ∈ aag.policy := by
@@ -105,10 +105,10 @@ theorem fl4HandleInterrupt_signal_iv (hm : aag.mayEditReadyQueues) (hsend : aag.
       rw [hI.pas.irqMap irq] at hedge
       exact hI.pas.wf.2.2.2.1 hsend irq _ hedge
     obtain ⟨hi, hq⟩ := sendSignal_iv hm (objRefOf cap) (capEpBadge cap) hn σ hI x hx
-    exact ⟨hi, hq.pas⟩
-  refine IV.bind (Q' := fun _ σ => PasRefined aag σ) ?_ fun _ => ?_
-  · exact IV.doMachineOp' _ (KeepOp.mask true irq) fun a s ms' hs _ => PasRefined.of_frame hs rfl rfl rfl rfl
-  · exact IV.doMachineOp' _ (KeepOp.ack irq) fun a s ms' hs _ => PasRefined.of_frame hs rfl rfl rfl rfl
+    exact ⟨hi, hq⟩
+  refine IV.bind (Q' := fun _ σ => SigInv aag σ) ?_ fun _ => ?_
+  · exact IV.doMachineOp' _ (KeepOp.mask true irq) fun a s ms' hs _ => hs.keep rfl rfl rfl rfl
+  · exact IV.doMachineOp' _ (KeepOp.ack irq) fun a s ms' hs _ => hs.keep rfl rfl rfl rfl
 
 end
 

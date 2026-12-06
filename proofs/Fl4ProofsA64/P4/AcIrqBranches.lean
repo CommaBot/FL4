@@ -64,47 +64,48 @@ first branch. -/
 def BudgetSuff (σ : State Z) : Prop :=
   ∀ x ∈ (fl4GetScRefillSufficient (Z := Z) σ.curSc σ.consumedTime σ).1, x.1 = true
 
-theorem fl4CheckBudget_suff_iv :
-    IV aag (fun s => PasRefined aag s ∧ BudgetSuff s) (fl4CheckBudget : SMonad Z Bool)
-      (fun _ s => PasRefined aag s) := by
+theorem fl4CheckBudget_suff_iv (Φ : State Z → Prop) :
+    IV aag (fun s => Φ s ∧ BudgetSuff s) (fl4CheckBudget : SMonad Z Bool) (fun _ s => Φ s) := by
   unfold fl4CheckBudget
-  refine IV.bind (Q' := fun c s => (PasRefined aag s ∧ BudgetSuff s) ∧ c = s.curSc)
+  refine IV.bind (Q' := fun c s => (Φ s ∧ BudgetSuff s) ∧ c = s.curSc)
     (IV.gets _ fun s hs => ⟨hs, rfl⟩) fun csc => ?_
-  refine IV.bind (Q' := fun c s => (PasRefined aag s ∧ BudgetSuff s) ∧ csc = s.curSc ∧ c = s.consumedTime)
+  refine IV.bind (Q' := fun c s => (Φ s ∧ BudgetSuff s) ∧ csc = s.curSc ∧ c = s.consumedTime)
     (IV.gets _ fun s hs => ⟨hs.1, hs.2, rfl⟩) fun consumed => ?_
-  refine IV.bind (Q' := fun suf s => PasRefined aag s ∧ suf = true) ?_ fun suf => ?_
+  refine IV.bind (Q' := fun suf s => Φ s ∧ suf = true) ?_ fun suf => ?_
   · unfold fl4GetScRefillSufficient
     refine IV.getsThe _ fun s a hs hf => ⟨hs.1.1, ?_⟩
     obtain ⟨hc, hc'⟩ := hs.2
     subst hc hc'
     exact hs.1.2 (a, s) (getsThe_mem _ hf)
   · refine IV.ite (suf = true) (fun _ => ?_) (fun hn => fun s hs => absurd hs.2 hn)
-    refine IV.bind (Q' := fun _ s => PasRefined aag s) (IV.gets _ fun s hs => hs.1) fun _ => ?_
+    refine IV.bind (Q' := fun _ s => Φ s) (IV.gets _ fun s hs => hs.1) fun _ => ?_
     exact IV.pure _ fun s hs => hs
 
 /-! ### `fl4HandleInterrupt`, non-signal branches -/
 
-theorem fl4HandleInterrupt_nonSignal_iv (irq : Irq) :
-    IV aag (fun s => PasRefined aag s ∧ (irq > maxIRQ ∨ s.interruptStates irq = .irqTimer))
-      (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
+theorem fl4HandleInterrupt_nonSignal_iv (irq : Irq) (Φ : State Z → Prop)
+    (hΦ : ∀ s s' : State Z, Φ s → s'.kheap = s.kheap → s'.cdt = s.cdt → s'.interruptIrqNode = s.interruptIrqNode →
+      s'.archState = s.archState → Φ s') :
+    IV aag (fun s => Φ s ∧ (irq > maxIRQ ∨ s.interruptStates irq = .irqTimer))
+      (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ s => Φ s) := by
   unfold fl4HandleInterrupt
   refine IV.ite (irq > maxIRQ) (fun hc => ?_) (fun hc => ?_)
   · exact IV.doMachineOp' _ ((KeepOp.mask true irq).bind fun _ => KeepOp.ack irq)
-      fun a s ms' hs _ => PasRefined.of_frame hs.1 rfl rfl rfl rfl
-  · refine IV.conseq (P := fun s => PasRefined aag s ∧ s.interruptStates irq = .irqTimer) ?_
+      fun a s ms' hs _ => hΦ s _ hs.1 rfl rfl rfl rfl
+  · refine IV.conseq (P := fun s => Φ s ∧ s.interruptStates irq = .irqTimer) ?_
       (fun s hs => ⟨hs.1, hs.2.resolve_left hc⟩) (fun _ _ h => h)
-    refine IV.bind (Q' := fun st s => PasRefined aag s ∧ st = .irqTimer) (IV.gets _ fun s hs => hs) fun st => ?_
+    refine IV.bind (Q' := fun st s => Φ s ∧ st = .irqTimer) (IV.gets _ fun s hs => hs) fun st => ?_
     by_cases h : st = .irqTimer
     · subst h
       show IV aag _ (doMachineOp ackDeadlineIRQ >>= fun _ =>
         (NonDet.modify fun s : State Z => { s with reprogramTimer := true }) >>= fun _ =>
           doMachineOp (ackInterrupt irq)) _
-      refine IV.bind (Q' := fun _ s => PasRefined aag s) ?_ fun _ => ?_
-      · exact IV.doMachineOp' _ KeepOp.ackDeadline fun a s ms' hs _ => PasRefined.of_frame hs.1 rfl rfl rfl rfl
-      · refine IV.bind (Q' := fun _ s => PasRefined aag s) ?_ fun _ => ?_
+      refine IV.bind (Q' := fun _ s => Φ s) ?_ fun _ => ?_
+      · exact IV.doMachineOp' _ KeepOp.ackDeadline fun a s ms' hs _ => hΦ s _ hs.1 rfl rfl rfl rfl
+      · refine IV.bind (Q' := fun _ s => Φ s) ?_ fun _ => ?_
         · exact IV.modify_frame _ (fun s _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩)
-            fun s hs => PasRefined.of_frame hs rfl rfl rfl rfl
-        · exact IV.doMachineOp' _ (KeepOp.ack irq) fun a s ms' hs _ => PasRefined.of_frame hs rfl rfl rfl rfl
+            fun s hs => hΦ s _ hs rfl rfl rfl rfl
+        · exact IV.doMachineOp' _ (KeepOp.ack irq) fun a s ms' hs _ => hΦ s _ hs rfl rfl rfl rfl
     · exact fun s hs => absurd hs.2 h
 
 end
