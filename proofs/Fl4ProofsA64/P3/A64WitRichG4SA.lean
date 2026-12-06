@@ -1344,3 +1344,5 @@ end g4s
 end
 
 end Fl4ProofsA64.P3.Wit
+
+#print axioms Fl4ProofsA64.P3.Wit.richG4
