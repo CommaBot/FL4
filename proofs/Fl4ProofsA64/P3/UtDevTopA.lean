@@ -81,6 +81,138 @@ theorem CdtRelA.ofEqA {S : Type} {st : machine.Store S} [L : LawfulStore st] {th
   par_slot := h.par_slot
   prev := h.prev
 
+section top
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N Ep Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {nA : U64} {s s2 : S} {a : A} {σ2 : State Unit} {m : McState}
+
+set_option maxHeartbeats 8000000 in
+/-- **The creation of a device retype with the whole record after it** (module docstring). -/
+theorem utCreate_recDevA (hA : P0.ArchTotal ar)
+    (J2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m)
+    {p sb fi : U64} {aligned nt us dest off win fiv : U64} {t : ApiObjectType} {rd : Nat} {reset : Bool}
+    {sd s0 : S} {σ0 : State Unit} {sl : CslotPtr} {H0 H' : Heap} {OS0 : Set U64}
+    (C : CrtP st H Z.Cs H.frame OS s2 (cslotAddrA sl) p sb fi true aligned nt us dest off win)
+    (X : UtCtxA st Z.th sd σ0 sl p sb fi true nt us dest off win t rd reset fiv)
+    (hcap : capA st sd (cslotAddrA sl) = .Untyped p sb fi true)
+    (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
+    (hUe : untyped.retype st ar s2 a (cslotAddrA sl) false aligned nt us dest off win true ⦃ r =>
+      ∃ lo hi : Nat, UtEnd st H0 Z.Cs OS0 s0 (cslotAddrA sl) p sb true H H' OS s2 r.2.1 lo hi aligned nt us dest off
+        win ⦄)
+    (hb0 : 0 < aligned.val) (hal8 : aligned.val % 8 = 0)
+    (hpf : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64)
+    (hal2 : aligned.val % 2 ^ (zA nt.val us).val = 0)
+    (hno : ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val)) :
+    untyped.retype st ar s2 a (cslotAddrA sl) false aligned nt us dest off win true ⦃ res =>
+      res.1 = .Ok () ∧
+      (∃ r, r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val)
+        true σ2).1) ∧
+      ∀ r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val)
+        true σ2).1,
+        ∀ (H'' : Heap) (Vn U0 Ac0 : Set U64) (lo hi : Nat) (extra : Aeneas.Std.Array obj.Slot 3#usize) (s : S),
+          S1aRtIn st H Z.Cs OS U0 Ac0 s ia ie (cslotAddrA sl) p sb fi true extra H H'' OS s2 res.2.1 lo hi aligned nt us
+            dest off win →
+          ArmQIVAt st H Z.Cs OS ia ie s H'' (OS ∪ NewSl true nt us aligned win) Vn res.2.1 →
+          HeapKsOff H'' (L.ksb s) →
+          (∀ (Z'' : XSetsA) (σ'' : State Unit) (m'' : McState),
+            UtJ7SplitA st Z Z'' (OS ∪ NewSl true nt us aligned win) s res.2.1 (cslotAddrA sl) p sb nt us aligned
+              win.val →
+              J7A st (J7R2A st ar nA) Z'' H'' (OS ∪ NewSl true nt us aligned win) res.2.1 σ'' m'') →
+          UtInvVcA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2 ∧
+          UtKeepA σ2 (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) ∧
+          ∃ Ac', JStage3A st AR (utDevZA Z (cslotAddrA sl) dest off win) H OS U Ac' Pp Tb Lv ia ie N Ep Rp Bf stack κ n
+            (J5A st) (J7A st (J7R2A st ar nA)) res.2.1 res.2.2
+            (utInvStA t (specPtr aligned) us.val (windowSlotsA dest rd off.val win.val) r.2) m ⦄ := by
+  have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J2.j5.2.1
+  have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s2 y = .Null := J2.j5.2.2
+  have hsO : cslotAddrA sl ∈ OS := C.src
+  have hc2 : capA st s2 (cslotAddrA sl) = .Untyped p sb fi true := C.cap
+  have hTr2 : TreeA st OS Z.G.chains Z.G.par s2 := J2.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
+  have hrv : obj.Slot.revocable st (cslotAddrA sl) s2 = ok true :=
+    J2.sys.sysl.sys.stz.1.2.1 _ hsO (by rw [hc2]; rfl)
+  have hrev : Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA sl) = true :=
+    okinj ((slot_rev_eqA s2 (cslotAddrA sl)).symm.trans hrv)
+  have hrev' : revA (L.mem s2) (cslotAddrA sl) = true := revA_of_revocableA hrv
+  obtain ⟨hdev, hal, hfi, h1, h2, hinj, hcan, -⟩ := id C.ar
+  have hus : us.val < 64 := X.size.1
+  have hn15 : nt.val < 15 := C.hn
+  have hty : t = .untyped ∨ isFrameType t = true := (X.device rfl).symm
+  have hnt := utDev_ntA hn15 X.ty (X.device rfl)
+  have hc47 : nt.val = 4 → us.val ≤ 47 := fun h4 => by rcases hnt with h | h | h | h <;> omega
+  have hsc5 : nt.val = 5 → 7 ≤ us.val := fun h5 => by rcases hnt with h | h | h | h <;> omega
+  have a2 : AR a Z.hw := J2.j.1.ar
+  obtain ⟨hdst, hdstA⟩ := utDevCtx_dstLenA X
+  have hlen := utWindow_lengthA dest rd off.val win.val
+  have W := utWinZ_decA hn15 hus C.hz hpf hal2
+  have Cl : UtClrA st Z H s2 aligned.val (aligned.val + win.val * 2 ^ (zA nt.val us).val) :=
+    utDev_winClrA J2.devUtOff hsO hc2 (by omega) h2
+  have anchor : ∀ j, j < win.val → specPtr (bjA aligned (zA nt.val us) j) ≠ Fl4SpecA64.idleScPtr := fun j hj => by
+    obtain ⟨g1, g2⟩ := utDev_regA hpf h1 h2 hj
+    have := Nat.two_pow_pos (zA nt.val us).val
+    exact utRet_anchorA (st := st) J2.idleAnchor hsO hc2 (by omega) (by omega)
+  have memA : ∀ q, q ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length
+      us.val t ↔ UtNewSpA aligned (zA nt.val us) win.val q := fun q => by
+    rw [hlen, utRet_addrs_memA X.ty hus]; rfl
+  have thOff : ∀ q k, Z.th q = some k → ¬ UtNewSpA aligned (zA nt.val us) win.val (specPtr q) := fun q k hq =>
+    utRt_relOffA (m := m) J2 Cl W rfl rfl anchor (Or.inl ⟨q, by rw [hq]; simp, rfl⟩)
+  obtain ⟨qS, eqS, hqS⟩ := hsrc
+  obtain ⟨csS, hkS, hwfS, hsS⟩ := J2.j.1.st.cnode qS _ hqS
+  rw [← eqS] at hkS
+  obtain ⟨capS, hcapS, hrelS⟩ := hsS sl.2 rfl
+  have eS : ∃ bb ii : Nat, capS = .untypedCap true (specPtr p) bb ii := by
+    have ea : slotAddrA (specPtr qS) (Fl4SpecA64.ofBl sl.2) = cslotAddrA sl := by unfold cslotAddrA; rw [eqS]
+    rw [ea, capAtA_eq, hc2] at hrelS
+    exact ⟨_, _, (show absCapA (.Untyped p sb fi true) = capS from hrelS.2).symm⟩
+  obtain ⟨bS, iS, eS⟩ := eS
+  have hfreeA : ∀ q ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length
+      us.val t, t ≠ .untyped → σ2.kheap q = none := by
+    intro q hq _
+    rw [memA] at hq
+    obtain ⟨j, hj, rfl⟩ := hq
+    obtain ⟨g1, g2⟩ := utDev_regA hpf h1 h2 hj
+    have := Nat.two_pow_pos (zA nt.val us).val
+    exact J2.specFree.heap _ ⟨cslotAddrA sl, hsO, p, sb, fi, true, hc2, trivial, g1, by omega⟩
+  have hdc : ∀ d ∈ windowSlotsA dest rd off.val win.val, (∃ sz cn, σ2.kheap d.1 = some (.cnode sz cn)) ∧
+      d.1 ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length us.val t := by
+    intro d hd
+    obtain ⟨q, eq, hq, -⟩ := hdst d hd
+    obtain ⟨cs, hk, -⟩ := J2.j.1.st.cnode q _ hq
+    rw [eq, memA]
+    exact ⟨⟨_, cs, hk⟩, thOff q _ hq⟩
+  have hSa : sl.1 ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length
+      us.val t := by
+    rw [eqS, memA]
+    exact thOff qS _ hqS
+  have hex : ∃ r, r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val)
+      true σ2).1 := by
+    have ok : ∀ d : CslotPtr, (∃ q, d.1 = specPtr q ∧ Z.th q = some (.cnode d.2.length)) → UtSlotOkA σ2 d := by
+      rintro d ⟨q, e, hq⟩
+      obtain ⟨cs, hk, hwf, -⟩ := J2.j.1.st.cnode q _ hq
+      exact ⟨cs, by rw [e]; exact hk, hwf⟩
+    exact utRtBody_exA (ok _ ⟨qS, eqS, hqS⟩) (fun d hd => ok _ (by
+      obtain ⟨q, e, hq, -⟩ := hdst d hd
+      exact ⟨q, e, hq⟩)) (fun _ q hq => hfreeA q hq ‹_›)
+  have hrel : ∀ q, (t ≠ .untyped ∧ q ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+      (windowSlotsA dest rd off.val win.val).length us.val t) → ¬ RelPA Z m q := fun q hq hr =>
+    utRt_relOffA (m := m) J2 Cl W rfl rfl anchor hr ((memA q).1 hq.2)
+  have hnewRel : ∀ j, j < win.val → CapRelA (newCapA nt.val (bjA aligned (zA nt.val us) j) us true)
+      (defaultCap t (specPtr (bjA aligned (zA nt.val us) j)) us.val true) := fun j hj =>
+    utNewCap_relA X.ty _ us true hus hc47 hsc5 (hno j hj)
+  have eth : utRtThA Z.th true nt us aligned win.val = Z.th := utRtThA_devA _ _ _ _ _
+  have J2' : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m := J2
+  -- the creation
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (utRetype_nfiA (ar := ar) hA C a)
+    (utRetype_treeCrtA (ar := ar) hA C hTr2 a))
+    (WP.spec_and hUe (WP.spec_and (utRetype_frameDevA (ar := ar) hA C hTr2 a)
+      (WP.spec_and (utRetype_keepArA (R := fun b => AR b Z.hw) a2 (utRetype_nfiA (ar := ar) hA C a))
+        (utRt_j5LoopA hA C hTr2 J2.j5.1.1 J2.j5.1.2.1 hrev a))))) ?_
+  rintro res ⟨⟨⟨nfi, hnv, hnc⟩, hok, htree, hr1, hr2⟩, ⟨lo, hi, Ue⟩, w, har, L5, hrevL⟩
+  refine ⟨hok, hex, fun r hr H'' Vn U0 Ac0 lo' hi' extra s ER arm ko j7at => ?_⟩
+  sorry
+
+end top
+
 end
 
 end

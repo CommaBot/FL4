@@ -238,7 +238,7 @@ theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
       | none => exact hnone q hp hσ
       | some ko => exact O.keep q ko hσ (fun r cs e => hq r cs (by rw [hσ, e]))
   refine ⟨σ1, SS, ?_, ms, rfl, rfl, G.dom, hkeepNc⟩
-  refine ⟨fun q hq => (e1 q hq).symm, fun q hp => hfree q hp.2 hp.1, fun q hp => O.new q hp, SpecGlobA.ofKey rfl,
+  refine ⟨fun q hq => (e1 q hq).symm, fun q hp => by rw [e2 q hp]; exact hfree q hp.2 hp.1, fun q hp => O.new q hp, SpecGlobA.ofKey rfl,
     rfl, rfl, rfl, fun ⟨q, hq⟩ => ?_⟩
   obtain ⟨dv, pg, hd⟩ : ∃ dv pg, defaultObject t true objSz σ.curDomain = .archObj (.dataPage dv pg) := by
     have ht : t ≠ .untyped := hq.1
