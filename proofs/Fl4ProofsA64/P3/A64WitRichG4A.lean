@@ -212,6 +212,29 @@ theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
 
 theorem scNameA_richMA (c : U64) : scNameA (richMA IB 1) c = scNameA (w1MA IB 1) c := rfl
 
+theorem rich_ipcTh {th : TypedHeapA} : IpcThA th ∅ ∅ ∅ :=
+  ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+    fun _ h => absurd h (Set.notMem_empty _)⟩
+
+theorem rich_utIpc {H : Heap} : UtIpcHeapA H ∅ ∅ ∅ :=
+  ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+    fun _ h => absurd h (Set.notMem_empty _)⟩
+
+theorem rich_ipcSorted {σ : Fl4SpecA64.State Unit} : IpcSortedA (specPtr '' ∅) (specPtr '' ∅) σ :=
+  ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
+
+theorem rich_ipcHeapCov (hJ : IpcHeapCovA (w1H KB IB 1) ∅ ∅ ∅) : IpcHeapCovA (richH KB IB 1) ∅ ∅ ∅ := by
+  refine ⟨fun p h => ?_, fun p h => ?_, fun p h => ?_⟩
+  · rcases rich_H_cases h with ⟨-, h'⟩ | e | e | e | e
+    · exact hJ.ntfn p h'
+    all_goals cases e
+  · rcases rich_H_cases h with ⟨-, h'⟩ | e | e | e | e
+    · exact hJ.ep p h'
+    all_goals cases e
+  · rcases rich_H_cases h with ⟨-, h'⟩ | e | e | e | e
+    · exact hJ.reply p h'
+    all_goals cases e
+
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -228,6 +251,10 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
       schedValid := ?schedValid, domOK := ?domOK, ipiZero := ?ipiZero, symL := ?symL, sidle := ?sidle,
       idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
       utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
+  case ipcTh => exact rich_ipcTh
+  case utIpc => exact rich_utIpc
+  case ipcSorted => exact rich_ipcSorted
+  case ipcHeapCov => exact rich_ipcHeapCov J1.ipcHeapCov
   case scCpu => exact fun c hc => J1.scCpu c (rich_C.1 hc)
   case scNZ => exact fun c hc => J1.scNZ c (rich_C.1 hc)
   case scCov =>
