@@ -341,9 +341,11 @@ theorem vmR_placed : VcPlacedA ZV OSV ∅ (bL.ksb sV) where
     have h16 : (wa cnV 16#u64).val = cnN + 16 := waK cnV cnN 16#u64 16 cnV_val rfl (by omg)
     have h24 : (wa cnV 24#u64).val = cnN + 24 := waK cnV cnN 24#u64 24 cnV_val rfl (by omg)
     have hc := cnV_val
-    refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
-      have := congrArg UScalar.val h <;> rw [hb] at this <;> first | omg | (rw [h8] at this; omg) |
-        (rw [h16] at this; omg) | (rw [h24] at this; omg)
+    refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+    · have := congrArg UScalar.val h; rw [hb] at this; omg
+    · have := congrArg UScalar.val h; rw [hb, h8] at this; omg
+    · have := congrArg UScalar.val h; rw [hb, h16] at this; omg
+    · have := congrArg UScalar.val h; rw [hb, h24] at this; omg
   disj_slots := by
     rintro b ⟨v, hv, o, ho, ho8, rfl⟩ y hy
     have hv : v = vcV := hv
@@ -351,9 +353,10 @@ theorem vmR_placed : VcPlacedA ZV OSV ∅ (bL.ksb sV) where
     have hb : (wa vcV o).val = vcN + o.val := waK vcV vcN o o.val vcV_val rfl (by omg)
     have y8 : (wa y 8#u64).val = y.val + 8 := by
       rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> exact waK y _ 8#u64 8 hv rfl (by omg)
-    refine ⟨fun h => ?_, fun h => ?_⟩ <;> have := congrArg UScalar.val h <;> rw [hb] at this
-    · rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> omg
-    · rw [y8] at this
+    refine ⟨fun h => ?_, fun h => ?_⟩
+    · have := congrArg UScalar.val h; rw [hb] at this
+      rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> omg
+    · have := congrArg UScalar.val h; rw [hb, y8] at this
       rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> omg
   disj_tcb := by
     intro v hv t ht ov ot hov hot
