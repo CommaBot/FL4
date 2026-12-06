@@ -37,8 +37,9 @@ theorem rich_cap_cases (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb i
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))
 
-/-- **An old page of `w1Pt` reads the same at `w1r` as at `w1`**: none of the new ranges meets it. -/
-theorem rich_mem_old (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Pt) (ho : o.val < 4096) :
+/-- **An old page of `w1Pt` other than the ASID pool reads the same at `w1r` as at `w1`**: none of the new ranges
+meets it (the pool page has the two new descriptors `PLn + 16`, `PLn + 24`). -/
+theorem rich_mem_old (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Pt) (hpl : p.val ≠ PLb) (ho : o.val < 4096) :
     bL.mem SR (wa p o) = bL.mem S1 (wa p o) := by
   have hp' : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
   have hv : (wa p o).val = p.val + o.val := wa_val_lt' (by omega)
