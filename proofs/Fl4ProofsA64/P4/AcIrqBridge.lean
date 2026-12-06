@@ -111,7 +111,7 @@ open Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
 set_option maxHeartbeats 4000000 in
 /-- **Integrity of the interrupt entry at the Rust level**: `kernelEntryIrq_recGA` with `PasRefined` and `Integrity` at
 the related spec outcome. Premises beyond the refinement top: `PasRefined` and the policy flags; [S] `Inv0`,
-(retired in S3b) no notification-bound thread receive-blocked, sufficient refill after the timestamp; [P] `NoVirtNext`.
+(retired in S3b) no notification-bound thread receive-blocked, sufficient refill after the timestamp; [S] `NoVirtNext` (the S1 non-virtualisation IRQ scope, retired in S4).
 The entry record `X` replaces `J` (it extends it) and discharges the queue-blocked fact. -/
 theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState → Prop}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (IE : IrqEnvA ar AR')

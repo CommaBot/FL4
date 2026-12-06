@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), S1, AArch64: **integrity of the interrupt entry** (`interrup
 check, the dispatch of the accepted line, then `fl4Finish` (TCB timers, schedule, activate, VCPU check).
 Premises: `SigInv aag S σ` (`PasRefined`; [J-pending] `NtfnQueueBlockedA S`, discharged by `P4/AcIrqBridge`; [S] `Inv0`;
 [S] (retired in S3b) no notification-bound thread is receive-blocked); `NodesIn S σ` (holds by the choice of `S`);
-[S] the current SC's refill is sufficient after the timestamp; [P] `NoVirtNext` (the entry glue hands no VGIC
+[S] the current SC's refill is sufficient after the timestamp; [S] `NoVirtNext` (the S1 non-virtualisation IRQ scope, retired in S4: the entry glue hands no VGIC
 maintenance or virtual-timer line to this path: `EntryIrqAgreeA`); the policy flags.
 -/
 import Fl4ProofsA64.P4.AcIrqSignal
@@ -109,7 +109,8 @@ def NodesIn (S : Set ObjRef) (σ : State Z) : Prop := ∀ irq, ¬ irq > maxIRQ �
 /-- The line is neither VGIC maintenance nor a virtual PPI. -/
 def NoVirt (irq : Irq) : Prop := irq ≠ irqVGICMaintenance ∧ irqVppiEventIndex irq = none
 
-/-- [P] The next accepted line, if in range, is not a virtualisation line. -/
+/-- [S] (the S1 non-virtualisation IRQ scope, retired in S4) The next accepted line, if in range, is not a virtualisation
+line. -/
 def NoVirtNext (σ : State Z) : Prop :=
   ¬ irqOracle (σ.machineState.irqState + 1) > maxIRQ → NoVirt (irqOracle (σ.machineState.irqState + 1))
 

@@ -33,7 +33,7 @@ theorem IntegritySubjects.refl (aag : PASX L) (ioAbs : IoPort → L) (subjects :
     rw [hy] at h
     simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
     exact absurd h hne
-  hyp _ := fun _ v hv => ⟨v, hv, rfl, rfl⟩
+  hyp _ := fun _ _ hv => hv
   fpu _ := fun _ => rfl
   io _ := Or.inl rfl
 
@@ -76,7 +76,12 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
   | epUnblock _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scCharge _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scReturn _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
-  | replyLink _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyLink _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyUnlinkRecv _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scLink _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp) (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp) (by simp)
   | vcpu _ _ => exact none_tcb (by simp) (by simp)
@@ -88,7 +93,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun _ => rfl⟩
-  | tcbCallDonate t regs ep sc hd hs =>
+  | tcbCallDonate t regs ep sc hd hn hs =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -121,15 +126,38 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
       subst h
       refine ⟨_, rfl, fun hrn => ?_⟩
       simp [sendBlockedOn, hrn] at hsb
-  | tcbRestart t ep hb ha =>
+  | tcbRestart t ep hb =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
-      refine ⟨_, rfl, fun hrn => ?_⟩
-      simp [blockedOn, hrn] at hb
+      exact ⟨_, rfl, fun hrn => absurd hrn hb.not_running⟩
+  | tcbInactiveFault t ep hb hf =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => absurd hrn hb.not_running⟩
+  | tcbSc t sc' ha =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
+  | tcbTimeoutBlock t f ep pl hw ha hp =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => by simp [awaitingReply, hrn] at hw⟩
   | tcbUnbind t n hb ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -278,10 +306,7 @@ theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects 
   mem x := IntegrityMem.trans (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
-  hyp x := fun hl v hv => by
-    obtain ⟨v1, hv1, f1, i1⟩ := h1.hyp x hl v hv
-    obtain ⟨v2, hv2, f2, i2⟩ := h2.hyp x hl v1 hv1
-    exact ⟨v2, hv2, f2.trans f1, i2.trans i1⟩
+  hyp x := fun hl v hv => h2.hyp x hl v (h1.hyp x hl v hv)
   fpu x := fun hl => (h1.fpu x hl).trans (h2.fpu x hl)
   io p := by
     rcases h1.io p with e | h
