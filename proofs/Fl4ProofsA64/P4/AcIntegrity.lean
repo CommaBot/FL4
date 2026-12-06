@@ -93,6 +93,18 @@ def ipUpdate (a : ArchTcb) : ArchTcb :=
   setRegs a (Function.update a.tcbContext.userRegs nextInstructionRegister
     (a.tcbContext.userRegs faultRegister))
 
+/-- **Authority to stop a thread** (l4v `troa_tcb_restart`'s guard, MCS-extended): a thread blocked on an endpoint or
+notification `ep` may be stopped by a subject with `reset` authority to it; a thread waiting for a reply (`blockedOnReply`:
+cancelling it is `replyRemoveTcb`) by a subject that may reply to its label `l`. Neither state is `running`. -/
+def StopAuth (aag : PASA L) (subjects : Set L) (l : L) (ep : ObjRef) (t : Tcb) : Prop :=
+  (blockedOn ep t.tcbState ∧ aag.hasAuthTo subjects .reset ep) ∨
+    (awaitingReply t.tcbState ∧ aag.hasAuthToLabel subjects .reply l)
+
+theorem StopAuth.not_running {aag : PASA L} {subjects : Set L} {l : L} {ep : ObjRef} {t : Tcb}
+    (h : StopAuth aag subjects l ep t) : t.tcbState ≠ .running := by
+  intro hr
+  rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> simp [blockedOn, awaitingReply, hr] at h
+
 /-- l4v `asid_pool_integrity`: an entry is only cleared, by a subject with `control` over its VSpace. -/
 def AsidPoolIntegrity (aag : PASA L) (subjects : Set L) (pool pool' : AsidPool) : Prop :=
   ∀ i, pool' i ≠ pool i → pool' i = none ∧
@@ -125,10 +137,15 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       (directSend aag subjects ep t ∨ ∃ n, indirectSend aag subjects n ep t) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running }))
-  /-- **FL4 MCS design clause**: a `Call` to a blocked receiver donates the caller's scheduling context to it
-  (`tcbSchedContext := some sc`, `sc` owned by the calling subject). l4v has no scheduling contexts. -/
+  /-- **FL4 MCS design clause**: a send to a blocked receiver donates the sender's scheduling context to it
+  (`tcbSchedContext := some sc`, `sc` owned by the sending subject). Three spec paths: a `Call` (`replyPush`'s
+  `schedContextDonate`, guard `directCall`), a plain `Send` with donation (`fl4SendIpc`'s `canDonate`, guard `directSend`)
+  and a fault IPC (`sendFaultIpc`, `canDonate` from the thread's SC). Every path donates only to a **passive** receiver
+  (`scCallee = none` / `scOpt = none`), so an active bystander's scheduling context is never overwritten
+  (`t.tcbSchedContext = none`). l4v has no scheduling contexts. -/
   | tcbCallDonate (t : Tcb) (regs : UserRegs) (ep sc : ObjRef) :
-      directCall aag subjects ep t.tcbState → aag.objAbs sc ∈ subjects →
+      (directSend aag subjects ep t ∨ directCall aag subjects ep t.tcbState) → t.tcbSchedContext = none →
+      aag.objAbs sc ∈ subjects →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
                               tcbSchedContext := some sc }))
@@ -167,9 +184,29 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (aag.objAbs ntfn, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
         (some (.schedContext { sc with scTcb := t' } n))
-  /-- l4v `troa_tcb_restart`. -/
-  | tcbRestart (t : Tcb) (ep : ObjRef) : blockedOn ep t.tcbState → aag.hasAuthTo subjects .reset ep →
+  /-- l4v `troa_tcb_restart` (guard `StopAuth`: MCS adds the thread waiting for a reply). -/
+  | tcbRestart (t : Tcb) (ep : ObjRef) : StopAuth aag subjects l ep t →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .restart }))
+  /-- **FL4 MCS design clause** (S2f, `restartThreadIfNoFault`): a thread with a pending fault that is cancelled is left
+  `inactive` instead of `restart` (same guard as `tcbRestart`). -/
+  | tcbInactiveFault (t : Tcb) (ep : ObjRef) : StopAuth aag subjects l ep t → t.tcbFault ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .inactive }))
+  /-- **FL4 MCS design clause** (S2c `tcNewSc` / `fl4TcbBindSc`, S2f `schedContextUnbindTcb` / `schedContextDonate` /
+  `maybeReturnSc`, S3 reply donation): the thread side of binding, unbinding or swapping its scheduling context: a
+  subject with `schedBind` authority to the thread's label (the owner of the context: `StateObjsToPolicy.scTcb` /
+  `tcbSc`, closed by `PolicyWf`). -/
+  | tcbSc (t : Tcb) (sc' : Option ObjRef) : aag.hasAuthToLabel subjects .schedBind l →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbSchedContext := sc' }))
+  /-- **FL4 MCS design clause** (S3, β1): the kernel-sent **timeout fault** of a thread whose reply the subject delivers
+  (`fl4DoReplyTransfer` → `fl4HandleTimeout` → `fl4SendFaultIpc`, handler endpoint idle or with a send queue): the thread
+  `t`, waiting for the reply, gets the fault and blocks sending on its own handler endpoint `ep`. Delegated authority:
+  the subject may reply to `t`'s label, and `t`'s label has `reset` over the endpoint (every endpoint cap confers
+  `reset`: the handler cap in `t`'s slot gives the edge). A receiver waiting at the handler endpoint (β2) needs `syncSend`
+  (`VfhSpecA`) and is not covered. -/
+  | tcbTimeoutBlock (t : Tcb) (f : Fault) (ep : ObjRef) (pl : SenderPayload) :
+      awaitingReply t.tcbState → aag.hasAuthToLabel subjects .reply l → (l, .reset, aag.objAbs ep) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbFault := some f, tcbState := .blockedOnSend ep pl }))
   /-- l4v `troa_tcb_unbind`. -/
   | tcbUnbind (t : Tcb) (n : ObjRef) : t.tcbBoundNotification = some n → aag.hasAuthTo subjects .reset n →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
@@ -203,16 +240,44 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       aag.hasAuthToLabel subjects .reply l →
       IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
         (some (.schedContext { sc with scTcb := t, scReplies := rs, scYieldFrom := y } n))
+  /-- **FL4 MCS design clause** (S2c `scBind`, S2f `schedContextUnbindTcb` / `…Ntfn` / `…YieldFrom`): the thread, yield and
+  notification links of a scheduling context, by a subject with `schedBind` authority to its label. -/
+  | scLink (sc : SchedContext) (n : Nat) (t' y' nt' : Option ObjRef) : aag.hasAuthToLabel subjects .schedBind l →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scTcb := t', scYieldFrom := y', scNtfn := nt' } n))
+  /-- **FL4 MCS design clause** (S3, Architect ruling O3, guard locked): `replyPush` on the callee side binds the context
+  to a thread of the subject and pushes a Reply object of the subject on its stack; it changes only `scTcb` and
+  `scReplies`. Authority: the subject may reply to a label `tl` the context's label `l` has `schedBind` over. -/
+  | scPushReply (sc : SchedContext) (n : Nat) (t r : ObjRef) (tl : L) :
+      aag.hasAuthToLabel subjects .reply tl → (l, .schedBind, tl) ∈ aag.policy → aag.objAbs r ∈ subjects →
+      aag.objAbs t ∈ subjects →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scTcb := some t, scReplies := r :: sc.scReplies } n))
+  /-- **FL4 MCS design clause** (S3, β1): the handler endpoint of a timeout fault is changed on behalf of the thread
+  `tl` the subject may reply to, whose label has `reset` over it. -/
+  | epVia (e e' : Endpoint) (tl : L) : aag.hasAuthToLabel subjects .reply tl → (tl, .reset, l) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.endpoint e)) (some (.endpoint e'))
   /-- **FL4 MCS design clause**: a `Call` links the caller to a Reply object of a receiver of the endpoint the
   caller may `call`: `replyTcb` / `replySc` are set to a thread / context of the calling subject. -/
-  | replyLink (r : Reply) (t sc : ObjRef) (ep s : L) :
+  | replyLink (r : Reply) (t : ObjRef) (sc' : Option ObjRef) (ep s : L) :
       s ∈ subjects → (s, .call, ep) ∈ aag.policy → (l, .receive, ep) ∈ aag.policy →
-      aag.objAbs t ∈ subjects →
+      aag.objAbs t ∈ subjects → (sc' = r.replySc ∨ ∃ sc, sc' = some sc ∧ aag.objAbs sc ∈ subjects) →
       IntegrityAtomic aag activate subjects l (some (.reply r))
-        (some (.reply { replyTcb := some t, replySc := some sc }))
+        (some (.reply { replyTcb := some t, replySc := sc' }))
+  /-- **FL4 MCS design clause** (S3): the receiver's reservation of a Reply object is dropped by a sender (`fl4SendIpc`'s
+  `replyUnlinkTcb dest`) or a waker (`cancelIpc` after `sendSignal`): the subject may send / notify on an endpoint
+  `e` the Reply's label `l` receives on. -/
+  | replyUnlinkRecv (r : Reply) (e s : L) : s ∈ subjects →
+      ((s, .syncSend, e) ∈ aag.policy ∨ (s, .notify, e) ∈ aag.policy) → (l, .receive, e) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
+  /-- **FL4 MCS design clause** (S2f `replyUnlinkSc` / `schedContextUnbindReply`, S3 `bindScReply`'s previous head):
+  the head link of a **subject** scheduling context is dropped. -/
+  | replyScUnlink (r : Reply) (sc : ObjRef) : r.replySc = some sc → aag.objAbs sc ∈ subjects →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replySc := none }))
   /-- **FL4 MCS design clause**: the thread a Reply object links may unlink it (suspension, deletion of the
-  caller). -/
-  | replyDrop (r : Reply) (t : ObjRef) : r.replyTcb = some t → aag.objAbs t ∈ subjects →
+  caller), and so may a subject that may reply to the thread's label (`replyRemove` after a reply). -/
+  | replyDrop (r : Reply) (t : ObjRef) : r.replyTcb = some t →
+      (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
       IntegrityAtomic aag activate subjects l (some (.reply r))
         (some (.reply { replyTcb := none, replySc := none }))
   /-- l4v `arch_troa_asidpool_clear`. -/
