@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S2b, AArch64: **`resetUntypedCap` keeps `Integrity` and `Pas
 chunk iteration leaves a state that already satisfies both).
 
 Premises: `srcSlot` is in an object of the subject's label and holds `untypedCap dev base sz fi`; `UtGeom base sz`
-**[J-bits]**; `3 ≤ resetChunkBits` **[J-cfg]** (`kernelConfig` is opaque in the port). The range is subject-labelled by
+derived (`UtValid.geom`); `3 ≤ resetChunkBits`, the platform constant **[P]** `ResetChunkBitsP` (`kernelConfig` is opaque in the port; Rust `RESET_CHUNK_BITS = 16`, `crates/fl4-core/src/untyped.rs:17`). The range is subject-labelled by
 the cap's `untyped` edge and `PolicyWf.1`.
 -/
 import Fl4ProofsA64.P4.AcUtReset1
@@ -17,6 +17,12 @@ open Classical
 noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
+
+/-- **[P] `resetChunkBits = 16`**: the platform constant `RESET_CHUNK_BITS` (`crates/fl4-core/src/untyped.rs:17`);
+`kernelConfig` is opaque in the port, so the reset's chunk size is a named platform premise. -/
+def ResetChunkBitsP : Prop := resetChunkBits = 16
+
+theorem ResetChunkBitsP.ge3 (h : ResetChunkBitsP) : 3 ≤ resetChunkBits := by unfold ResetChunkBitsP at h; omega
 
 theorem PIV.unless (c : Prop) [Decidable c] {m : SMonad Z Unit} (h : ¬ c → PIV aag m) :
     PIV aag (NonDet.unless c m) := by

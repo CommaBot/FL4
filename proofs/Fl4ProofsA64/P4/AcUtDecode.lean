@@ -7,7 +7,7 @@ P4 (DESIGN.md §9), S2b, AArch64: **the authority and range facts of an accepted
 type; every destination slot is in the CNode object `nodeCap` names, which has the subject's label; and every new object
 lies in `p .. p+2^n`.
 
-Premises: **[J-valid]** `UtValid p n f` (the Untyped cap's alignment, size and free-index bound); every CNode cap in
+Premises: `UtValid p n f` (the Untyped cap's alignment, size and free-index bound; derived by `AcInvUtA`); every CNode cap in
 `excaps[0]` names an object of the subject's label (the extra caps come from the subject's CSpace, as in S2a's root
 premise).
 -/

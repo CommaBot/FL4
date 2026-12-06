@@ -2590,3 +2590,5 @@ import Fl4ProofsA64.P4.AcUtExt
 import Fl4ProofsA64.P4.AcUtArith
 import Fl4ProofsA64.P4.AcUtDecode
 import Fl4ProofsA64.P4.AcUtFinal
+import Fl4ProofsA64.P4.AcInvUtA
+import Fl4ProofsA64.P4.AcUtEntry

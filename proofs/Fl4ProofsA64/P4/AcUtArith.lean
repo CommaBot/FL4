@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S2b, AArch64: **the untyped decode's range cover** (l4v `range_cover` from
 `decode_untyped_invocation`): when the decode accepts a window of `w ≥ 1` objects of `2^ob` bytes in the Untyped cap
 `untypedCap _ p n _` with free index `fi`, then `ob ≤ n` and the objects `alignUp (p+fi) ob + k·2^ob` (`k < w`) lie in
-`p .. p+2^n`. Premise: **[J-valid]** the cap's alignment (`2^n ∣ p`), `n < 64` and `fi ≤ 2^n` (`UtValid`).
+`p .. p+2^n`. Premise: the cap's alignment (`2^n ∣ p`), `n < 64` and `fi ≤ 2^n` (`UtValid`; derived by `AcInvUtA.utValid_of_entry`).
 -/
 import Fl4ProofsA64.P4.AcUtReset1
 import Fl4ProofsA64.P3.UtSpecA
@@ -14,7 +14,7 @@ open Classical
 
 noncomputable section
 
-/-- **[J-valid]** the validity facts of an Untyped cap `untypedCap _ p n fi` (l4v `valid_cap`'s alignment, size and
+/-- The validity facts of an Untyped cap `untypedCap _ p n fi` (l4v `valid_cap`'s alignment, size and
 free-index clauses; `SpecCapOkA` records only the no-wrap clause). -/
 structure UtValid (p : ObjRef) (n fi : Nat) : Prop where
   ge3 : 3 ≤ n

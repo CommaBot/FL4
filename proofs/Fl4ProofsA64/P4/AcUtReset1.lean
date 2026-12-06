@@ -4,8 +4,9 @@ range, `detype` of a subject-labelled range (`deleteObjects`), the `setCap` of t
 `archPostResetUntyped` each keep `Integrity` and `PasRefined` (l4v `Retype_AC`: `deleteObjects_respects`,
 `clearMemory_respects`, `freeMemory_respects`, `reset_untyped_cap_integrity` leaves).
 
-Named premise `UtGeom` **[J-bits]** (the `3 ≤ bits < 64` / no-wrap facts of an Untyped cap that `SpecCapOkA` does not
-record; see the S2b report); every range is subject-labelled (`hreg`, from the Untyped cap's `untyped` edge).
+`UtGeom` (the `3 ≤ bits < 64` / no-wrap facts of an Untyped cap, derived from `UtValid` by `UtValid.geom`, which
+`AcInvUtA.utValid_of_entry` derives from the entry record); every range is subject-labelled (`hreg`, from the Untyped
+cap's `untyped` edge).
 -/
 import Fl4ProofsA64.P4.AcUtIVE
 import Fl4ProofsA64.P4.AcUtMem2
@@ -21,7 +22,7 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
-/-- **[J-bits]** the size facts of an Untyped cap `untypedCap _ base sz _` the memory write-set argument needs. -/
+/-- The size facts of an Untyped cap `untypedCap _ base sz _` the memory write-set argument needs. -/
 structure UtGeom (base : ObjRef) (sz : Nat) : Prop where
   ge3 : 3 ≤ sz
   lt64 : sz < 64

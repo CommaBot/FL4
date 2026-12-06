@@ -4,8 +4,9 @@ P4 (DESIGN.md §9), S2b, AArch64: **`fl4InvokeUntypedA64` keeps `Integrity` and 
 
 The decode's `authorised_untyped_inv` (S2b-decode) supplies: `srcSlot` is in an object of the subject's label and holds
 `untypedCap isDevice base bits free0`; every destination slot is in a subject object; every new object's extent is
-subject-labelled (`NewCapFacts`); and the named premises **[J-dom]** `pas_cur_domain`, **[J-bits]** `UtGeom base bits`
-and **[J-cfg]** `3 ≤ resetChunkBits` (the last two only when the invocation resets).
+subject-labelled (`NewCapFacts`); `pas_cur_domain` (policy premise, l4v `pas_cur_domain`; derived at entry by `pasCurDomain_of_entry` from
+`objAbs curThread = subject`), and, when the invocation resets, `UtGeom base bits` (derived: `UtValid.geom`) and
+`3 ≤ resetChunkBits` (the platform constant [P] `ResetChunkBitsP`).
 -/
 import Fl4ProofsA64.P4.AcUtBody
 import Fl4ProofsA64.P4.AcUtVcpu
