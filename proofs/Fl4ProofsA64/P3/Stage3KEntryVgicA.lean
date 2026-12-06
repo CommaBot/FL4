@@ -146,6 +146,8 @@ structure BoundGuardA (st : machine.Store S) [L : LawfulStore st] (s : S) (σ : 
   sched : sched.is_schedulable st s (L.curW s) = ok (schedulable σ.curThread σ)
   inq : obj.Tcb.in_queues st (L.curW s) s = ok (L.mem s (inqA (L.curW s)))
   vcpu : (L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64) = 0#u64 ↔ x.tcbArch.tcbVcpu = none)
+  vcSome : L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64) ≠ 0#u64 →
+    x.tcbArch.tcbVcpu = some (specPtr (L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64)))
   queue : schedulable σ.curThread σ = true →
     (L.mem s (inqA (L.curW s)) = 0#u64 ↔ σ.curThread ∉ σ.readyQueues x.tcbDomain x.tcbPriority)
 
@@ -159,11 +161,12 @@ theorem JStage3A.boundGuardA
   obtain ⟨x', hkx', hd0, -, hprio⟩ := J.sr.rest.prio _ ht
   rw [hkx] at hkx'; cases hkx'
   have hkc : σ.kheap σ.curThread = some (.tcb x) := by rw [ct]; exact hkx
-  refine ⟨x, hkc, ct, eq_of_spec_fd (sched.cur_thread.spec (L := L) s), ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨x, hkc, ct, eq_of_spec_fd (sched.cur_thread.spec (L := L) s), ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact eq_of_spec_fd (vcpu.bound.spec (st := st) s _)
   · rw [is_schedulable_eqA, ct, schedulable_eqA J.sr.toSchedSRN ht (J.sr.relOn ht hon) J.stEqA]
   · exact eq_of_spec_fd (obj.Tcb.in_queues.spec (st := st) s _)
   · rw [hvc]; unfold optRefA; split_ifs with h <;> simp [h]
+  · intro hne; rw [hvc]; unfold optRefA; rw [if_neg hne]
   · intro hsch
     rw [ct] at hsch ⊢
     have hrel : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 := by

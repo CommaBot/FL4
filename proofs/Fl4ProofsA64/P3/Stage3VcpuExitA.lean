@@ -373,7 +373,7 @@ private theorem JStage3A.timestampA_vcpu {ar : machine.Arch A} {nA : U64}
 
 /-- Set bit 0 of `vc.VPPI_MASKED` (`wa vc 16#u64`) on `JStage3A` via `JStage3A.of_vcpuStepA`
 (NO `SActA σ` required). -/
-private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
+theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
     (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
@@ -559,7 +559,7 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
 
 /-- Lift `JStage3A` across a pure `ar.mask_irq` update to `σ.machineState.irqMasks`
 (NO `SActA σ` required). -/
-private theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
+theorem jstage3A_of_maskInterruptA {Rj : Set U64 → JSlotA S}
     [J7PpA st (J7A st Rj)] [J7PpKA st (J7A st Rj)] {a2 : A}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
     (hAR2 : AR a2 Z.hw) (b : Bool) (irq : Fl4SpecA64.Irq) :
