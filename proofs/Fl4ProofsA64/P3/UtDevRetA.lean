@@ -50,6 +50,7 @@ theorem untyped.retype.sysLDev (hA : P0.ArchTotal ar)
   obtain ⟨Q, Rq, q⟩ := hb.1
   obtain ⟨hdev, hal, hfi, hA0, hAw, hinj, hcan, -⟩ :
       UtAr H p sb fi true aligned nt us dest off win := R.arith _ _ _ _ _ _ _ hU
+  obtain ⟨n1, -, -⟩ := hdev rfl
   refine WP.spec_mono (WP.spec_and (WP.spec_and (untyped.retype.stZFCA hA R.heap R.os R.win R.ty R.stz R.fr R.cz q
     R.dbg R.run e R.core0 a R.ext R.src R.cap hU hdev hal hfi hA0 hAw hNew hHH' hHn hinj hcan)
     (untyped.retype.urU hA R.heap R.os R.win R.ty R.stz R.ur q R.dbg R.run e R.core0 a R.ext R.src R.cap hU hdev
@@ -62,7 +63,7 @@ theorem untyped.retype.sysLDev (hA : P0.ArchTotal ar)
         ⟨U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
           (fun j hj h5 => ⟨us.val, hHn (UtArgs.dev5 hU h5) j hj _ (by rw [h5]; simp [newKind])⟩),
           U.ct R B.ly B.ct (UtArgs.us64 hU), ⟨U.fo R B.fo (UtDecP.fo R hal hA0 hAw), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
-        ⟨fun n => UB.wt rfl n, WH⟩⟩)) ?_
+        ⟨fun n => absurd n n1, WH⟩⟩)) ?_
   rintro ⟨r, s', a'⟩ ⟨⟨⟨-, h1, h2, h3⟩, h4⟩, ⟨h5, h6, h7⟩, h8⟩
   exact ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.1.cn, h8.1.1.bh, h8.1.2.1, h8.1.2.2.1, h8.1.2.2.2.1,
     h8.1.2.2.2.2.1, h8.1.2.2.2.2.2.1, h8.1.2.2.2.2.2.2⟩, h8.2⟩
