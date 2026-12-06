@@ -46,10 +46,10 @@ theorem schedKeepK : SchedKeepK where
   resched := KS.of_frameC (inferInstance : IsFC (rescheduleRequired (Z := Unit))).fc
   unblock o := KS.of_frameC (inferInstance : IsFC (ifCondRefillUnblockCheck (Z := Unit) o (some false) (some true))).fc
 
-/-- **Every `finaliseCap` arm keeps `K`** (`AcFinInvArms.fl4FinaliseCap_K`, interface discharged). -/
 /-- `vcpuArm_fin`'s `hW`. -/
 theorem finK_frame (σ : State Unit) (h : FinK σ) : FrameNoWrapA σ := h.frame
 
+/-- **Every `finaliseCap` arm keeps `K`** (`AcFinInvArms.fl4FinaliseCap_K`, interface discharged). -/
 theorem finaliseCap_K {σ : State Unit} (h : FinK σ) {cap : Cap} {slot : CslotPtr}
     (hh : HolderOkA σ slot.1) (hc : capsOfState σ slot = some cap)
     (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
