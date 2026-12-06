@@ -416,6 +416,98 @@ theorem decodeFl4SchedControlInvocation_owned {σ : State Z} {label : Data} {arg
      obtain ⟨hn, h⟩ := bindE_when h
      exact (hn (by simp [isSchedContextCap])).elim)
 
+/-! ### `TCBReadFpu` / `TCBWriteFpu`: the frame written is writable by the subject (`hfr`) -/
+
+/-- A held frame cap with the write right gives the subject `write` over every address of its frame (the frame is
+named by the cap: `ptrRange`). -/
+theorem HeldOwned.frame_write {σ : State Z} (hp : PasRefined aag σ) {a : ArchCap} (hF : a.isFrameCap = true)
+    (hc : HeldOwned aag σ (.archObjectCap a)) (hw : Rights.allowWrite ∈ a.acapRights) :
+    ∀ o ∈ ptrRange a.acapObj (pageBitsForSize a.acapFsize), aag.hasAuthTo {aag.subject} .write o := by
+  obtain ⟨slot, hs, hcs⟩ := hc
+  intro o ho
+  have key : ∀ (cap : Cap), capsOfState σ slot = some cap → o ∈ objRefsAc cap →
+      Auth.write ∈ capAuthConferred cap → aag.hasAuthTo {aag.subject} .write o := fun cap hc' h1 h2 => by
+    have := hp.objs slot.1 .write o (.caps slot cap o .write hc' h1 h2)
+    rw [hs] at this
+    exact ⟨aag.subject, rfl, this⟩
+  cases a with
+  | frameCap p r sz d md =>
+    have ho' : o ∈ ptrRange p (pageBitsForSize sz) := ho
+    have hw' : Rights.allowWrite ∈ r := hw
+    exact key _ hcs (by simpa [objRefsAc, archObjRefsAc] using ho')
+      (by simpa [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth] using hw')
+  | ext e =>
+    cases e with
+    | stage2FrameCap p r sz d md =>
+      have ho' : o ∈ ptrRange p (pageBitsForSize sz) := ho
+      have hw' : Rights.allowWrite ∈ r := hw
+      exact key _ hcs (by simpa [objRefsAc, archObjRefsAc] using ho')
+        (by simpa [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth] using hw')
+    | stage2VSpaceCap _ _ => simp [ArchCap.isFrameCap] at hF
+    | highVSpaceCap _ _ => simp [ArchCap.isFrameCap] at hF
+  | _ => simp [ArchCap.isFrameCap] at hF
+
+/-- Address arithmetic of `fpuTransfer`: the 520 bytes at `base + offset` lie in the frame, given that the frame does not
+wrap the address space. -/
+theorem fpuFrame_mem {base offset : ObjRef} {bits n : Nat} (hnw : base.toNat + 2 ^ bits ≤ 2 ^ 64)
+    (h1 : offset.toNat < 2 ^ bits) (h2 : 2 ^ bits - offset.toNat ≥ fl4FpuStateSize) (hn : n < 520) :
+    base + offset + BitVec.ofNat 64 n ∈ ptrRange base bits := by
+  unfold fl4FpuStateSize at h2
+  have hn' : n < 2 ^ 64 := by omega
+  have hb : (base + offset).toNat = base.toNat + offset.toNat := by
+    rw [BitVec.toNat_add]; exact Nat.mod_eq_of_lt (by omega)
+  have hn2 : (BitVec.ofNat 64 n).toNat = n := by
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hn'
+  have e : (base + offset + BitVec.ofNat 64 n).toNat = base.toNat + offset.toNat + n := by
+    rw [BitVec.toNat_add, hb, hn2]; exact Nat.mod_eq_of_lt (by omega)
+  show base.toNat ≤ _ ∧ _ < base.toNat + 2 ^ bits
+  rw [e]
+  omega
+
+/-- **`TCBReadFpu`/`TCBWriteFpu` decode ⇒ `hfr`** (S2c `invokeFl4Tcb_fpuTransfer_pive`): the 520 bytes written
+(`toFrame`) lie in the held frame, whose cap has `AllowWrite` (decode rejects `toFrame` unless the rights are
+`vmReadWrite`). **`hnw` [J-pending, S3b]**: a held frame cap's range `[p, p + 2^bits)` does not wrap the 64-bit
+address space (a platform fact of the cap's physical address; `ptrRange` is over `Nat`). -/
+theorem decodeFl4FpuTransfer_hfr {σ : State Z} {toFrame : Bool} {args : List Data} {t : ObjRef}
+    {ex : List (Cap × CslotPtr)} {inv : Fl4TcbInvocation} {s' : State Z} (hp : PasRefined aag σ)
+    (hx : ∀ c ∈ ex, HeldOwned aag σ c.1)
+    (hnw : ∀ c ∈ ex, ∀ a, c.1 = .archObjectCap a → a.isFrameCap = true →
+      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
+    (h : (Except.ok inv, s') ∈ ((decodeFl4FpuTransfer toFrame args t ex : SEMonad Z Fl4TcbInvocation) σ).1) :
+    s' = σ ∧ ∃ fr, inv = .fpuTransfer t toFrame fr ∧
+      (toFrame = true → ∀ n, n < 520 → aag.hasAuthTo {aag.subject} .write (fr + BitVec.ofNat 64 n)) := by
+  unfold decodeFl4FpuTransfer at h
+  obtain ⟨hne, h⟩ := bindE_when h
+  rcases ex with _ | ⟨⟨cap, slot⟩, cs⟩
+  · exact absurd (Or.inl rfl) hne
+  rcases args with _ | ⟨x, xs⟩
+  · exact absurd (Or.inr (by simp)) hne
+  dR h
+  have hxo : HeldOwned aag σ cap := hx (cap, slot) List.mem_cons_self
+  simp only [the, List.getElem?_cons_zero] at h
+  cases cap with
+  | archObjectCap a =>
+    by_cases hF : a.isFrameCap = true
+    · simp only [fl4TcbFrame, hF, if_true] at h
+      split at h
+      · thr h
+      · rename_i hc
+        obtain ⟨hn, h⟩ := bindE_when h
+        obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+        refine ⟨rfl, _, rfl, fun hT n hn' => ?_⟩
+        have hrw : a.acapRights = vmReadWrite := by
+          by_contra hne'
+          exact hc (Or.inr (Or.inr ⟨hT, hne'⟩))
+        have hw : Rights.allowWrite ∈ a.acapRights := by rw [hrw]; simp [vmReadWrite]
+        push_neg at hn
+        obtain ⟨-, h1, h2⟩ := hn
+        exact hxo.frame_write hp hF hw _
+          (fpuFrame_mem (hnw (_, slot) List.mem_cons_self a rfl hF) h1 h2 hn')
+    · have hF' : a.isFrameCap = false := by simpa using hF
+      simp only [fl4TcbFrame, hF', Bool.false_eq_true, if_false] at h
+      thr h
+  | _ => (simp only [fl4TcbFrame] at h; thr h)
+
 end
 
 end Fl4ProofsA64.P4
