@@ -191,7 +191,7 @@ theorem nullV : NoIdleCapV (richMA IB 1) 1 .nullCap :=
 theorem newV (k : Nat) : NoIdleCapV (richMA IB 1) 1 (absCapA (newC k)) := by
   unfold newC
   split_ifs <;> refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
-    | (intro p asid' va' h; simp [absCapA, mapDataA, absFrameE] at h; (try subst_vars); (try simp); (try omega))
+    | (intro p asid' va' h; simp [absCapA, mapDataA, absFrameE] at h; (try (obtain ⟨-, -, rfl⟩ := h; simp)); (try subst_vars); (try simp); (try omega))
     | simp [absCapA, absFrameE]
 
 theorem vcV (k : Nat) : NoIdleCapV (richMA IB 1) 1 (absCapA (vcC k)) := by
