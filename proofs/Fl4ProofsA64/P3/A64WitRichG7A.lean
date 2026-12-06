@@ -576,6 +576,102 @@ theorem rich_vrOK (P : BootLay1 kb ib nc) :
   rw [richPt_eq]
   exact (rich_ktOut (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) P).vrOK hVf P.w0.kbw V0
 
+theorem rich_tvH : richH kb ib nc (bwv TVn) = some .tcb := by unfold richH; simp [vTV]
+theorem rich_vbH : richH kb ib nc (bwv VBn) = some (.other 12) := by unfold richH; simp [vVB]
+theorem rich_vrH : richH kb ib nc (bwv VRn) = some (.other 12) := by unfold richH; simp [vVR]
+
+/-- A word of `w1`'s `Ω` ends inside the image page. -/
+theorem w1_omegaEnd (P : BootLay1 kb ib nc) {b : U64} (hb : b ∈ (w1H kb ib nc).omega) : b.val < IMb + 4096 := by
+  obtain ⟨-, p, k, hp, -, h1, h2⟩ := hb
+  have := w1H_end P hp
+  omega
+
+/-- **`S1aArmCol` at `w1r`**, at the heap with the kernel table. -/
+theorem rich_armCol (P : BootLay1 kb ib nc) :
+    S1aArmCol bst (KtH (richH kb ib nc) {bwv KTb}) (bootCs nc) (richOS kb ib nc) richV richUb SR := by
+  have col := w1_column (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P Set.univ
+  obtain ⟨⟨hcase, -, -, -, -, -, -, -, -, -, -, -⟩, hkb, hup, -, hnt⟩ := col
+  have X := rich_ktOut (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hk := P.kbR
+  have hnc := P.w0.nc128
+  have ks := X.ksOff (rich_ko P)
+  have eT : (KtH (richH kb ib nc) {bwv KTb}).tcbs = (richH kb ib nc).tcbs := X.addOKP.tcbs_eq (by simp)
+  have hg := X.hg
+  have hmo : ∀ {b : U64}, b ∈ (w1H kb ib nc).omega → b ∈ (KtH (richH kb ib nc) {bwv KTb}).omega := fun hb =>
+    X.addOKP.omega_sub (Heap.omega_mono (H := richH kb ib nc) (fun q k h => richH_of_w1 P h) hb)
+  have hpm : ∀ i : U64, bL.mem SR (wa kb (AtOff i)) = bL.mem S1 (wa kb (AtOff i)) := fun i => by
+    have hA := AtOff.v i
+    have v : (wa kb (AtOff i)).val = kb.val + (AtOff i).val := wadd_val (by omega)
+    exact rich_old hnc (Or.inl (by omega))
+  have hae : ∀ i, vspace.asid_table bst SR i = vspace.asid_table bst S1 i := fun i => by
+    rw [vspace.asid_table.eq, vspace.asid_table.eq]
+    show ok (bL.mem SR (wa kb (AtOff i))) = ok (bL.mem S1 (wa kb (AtOff i)))
+    rw [hpm i]
+  refine ⟨⟨fun x hx => ?_, ?_, fun i => ?_, fun i => ?_⟩, ⟨ks.1, ks.2, ?_, ?_, fun hi h => ?_⟩, ?_, ?_, ?_⟩
+  · rcases hx with hx | ⟨i, hi, rfl⟩
+    · obtain ⟨h1, q, k, hq, h2⟩ := hcase.slot x hx
+      exact ⟨h1, q, k, hg _ _ (richH_of_w1 P hq), h2⟩
+    · have v : (slotIdx (bwv TVn) i).val = TVn + i.val * 32 := by
+        rw [slotIdx_val (by rw [vTV]; norm_num) hi, vTV]
+      have hb : (HKind.tcb).bits = 12 := rfl
+      refine ⟨by rw [v]; omega, bwv TVn, .tcb, hg _ _ rich_tvH, by rw [v, vTV]; omega, by rw [v, vTV, hb]; omega,
+        fun _ => by rw [v, vTV]; omega, Or.inl rfl⟩
+  · rw [eT]
+    intro t ht i hi
+    rcases richTcbs_cases ht with e | ht
+    · have : t = bwv TVn := UScalar.eq_of_val_eq (by rw [vTV]; exact e)
+      subst this
+      exact Or.inr ⟨i, hi, rfl⟩
+    · exact Or.inl (hcase.ts t ht i hi)
+  · rw [hae i]
+    refine WP.spec_mono (hcase.po i) fun pool hp hne asid => ?_
+    have w := hp hne asid
+    refine ⟨w.al, hmo w.om, by rw [X.addOKP.frame_eq_other]; exact fun h => w.sg (rich_frame_old P h),
+      fun y hy => ?_, w.ks⟩
+    rcases hy with hy | ⟨j, hj, rfl⟩
+    · exact w.os y hy
+    · have v : (slotIdx (bwv TVn) j).val = TVn + j.val * 32 := by
+        rw [slotIdx_val (by rw [vTV]; norm_num) hj, vTV]
+      have := w1_omegaEnd P w.om
+      omega
+  · rw [hae i]
+    refine WP.spec_mono (hcase.pobj i) fun pool hp hne => ?_
+    exact hg _ _ (richH_of_w1 P (hp hne))
+  · intro x hx
+    rcases hx with hx | ⟨j, hj, rfl⟩
+    · exact hkb.slotKs x hx
+    · have v : (slotIdx (bwv TVn) j).val = TVn + j.val * 32 := by
+        rw [slotIdx_val (by rw [vTV]; norm_num) hj, vTV]
+      show (_ ≤ kb.val ∨ kb.val + 43232 ≤ _) ∧ (_ ≤ kb.val + 772352 ∨ kb.val + 773376 ≤ _)
+      omega
+  · intro b hb
+    rcases hb with hb | ⟨-, h1, h2⟩
+    · exact hkb.ksU b hb
+    · show b.val < kb.val ∨ kb.val + 788736 ≤ b.val
+      omega
+  · exact hmo (hkb.hT hi h)
+  · intro b hb p h
+    have h' := (X.addOKP.some_ne (by simp)).1 h
+    rcases richH_cases h' with g | ⟨-, g⟩
+    · rcases newH_cases g with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> cases h
+    · rcases hb with hb | ⟨-, h1, h2⟩
+      · exact hnt b hb p g
+      · have := w1H_end P g
+        omega
+  · intro i hne b hb
+    rw [hpm i] at hne ⊢
+    rcases hb with hb | ⟨-, h1, h2⟩
+    · exact hup i hne b hb
+    · have hp := pool_of_poolObj hcase.pobj hne
+      have := w1H_end P hp
+      simp only [HKind.bits] at this
+      omega
+  · intro v hv
+    refine hg _ _ ?_
+    rcases richV_cases hv with rfl | rfl
+    · exact rich_vbH
+    · exact rich_vrH
+
 end g7
 
 end
