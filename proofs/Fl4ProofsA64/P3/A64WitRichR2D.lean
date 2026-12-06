@@ -641,7 +641,7 @@ theorem rich_J7R2A {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n :
   exact ⟨⟨hlk, hpf, rich_rootAgreement (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_stage1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_stage2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn,
       rich_teH n hn⟩,
     rich_place (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_poolCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.poolCaps, rich_tableCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.capRefs,
-    rich_paths (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn, rich_pageTables (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_ptHG (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_ptObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
+    rich_paths (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn, rich_pageTables (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_ptHG P, rich_ptObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
     rich_nativeRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_eptRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_hvObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_hiCap511 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
     rich_highLink (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc, rich_highRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_highFootprint,
     rich_kernelTables richTb (Or.inr (Or.inr (Or.inl rfl))), rich_kernelClosed (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P richLv,
