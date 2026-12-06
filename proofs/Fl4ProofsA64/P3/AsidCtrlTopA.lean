@@ -3241,7 +3241,7 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
                 rcases res with ⟨r, s', a'⟩
                 rcases hresEq with ⟨rfl, rfl, rfl⟩
                 have ⟨_, _, hbaseSpec⟩ := asid_high_low_of_shl9A hiLt hbaseVal
-                have hDecOk := makePool_decOkA he0_eq hhasC he_l' hee hiFree hbaseSpec
+                have hDecOk := makePool_decOkA (cte := cte) (arest := arest) (erest := erest) he0_eq hhasC he_l' hee hiFree hbaseSpec
                 exact ⟨_, hDecOk, σ1, hset, σ', rv, hp, Or.inl ⟨Z', hJ', hT', hC'⟩⟩
               · rw [cap_is_null_neA hdn]
                 simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch,

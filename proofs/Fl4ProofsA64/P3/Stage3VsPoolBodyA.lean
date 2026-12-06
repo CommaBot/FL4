@@ -354,8 +354,6 @@ theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {
     -- the ASID pool index
     have hiFree := asidTable_free_of_loop0A J.j.1.vs hi hfree
     have hbaseSpec := (asid_high_low_of_shl9A hi hbase).2.2
-    have hD := makePool_decOkA (cte := sl) (arest := []) (a0 := a0) (a1 := a1) (e0 := y0) (e1 := y1) (erest := rest)
-      he0 hhasC he_l' hee hiFree hbaseSpec
     -- the pin
     have hpin : DecPinA call Z.th σ slot (.invokeArchObject (.spec (.invokeASIDControl
         (.makePool (specPtr frame) dest y0.2 (asidOfA base))))) := by
@@ -378,7 +376,8 @@ theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       have e := dec_asidCtrlA call fl4_abi.label.ARMASIDControlMakePool (List.map UScalar.bv (u0 :: u1 :: urest)) cptr
         sl (y0 :: y1 :: rest) σ
       rw [e]
-      exact hD.1
+      exact (makePool_decOkA (cte := sl) (arest := urest) (a0 := a0) (a1 := a1) (e0 := y0) (e1 := y1)
+        (erest := rest) he0 hhasC he_l' hee hiFree hbaseSpec).1
     refine JSyscallA.asidMakePool_scopeA J Q hlab hnN h1 hCs hn hcteC y0.2 dest frame fi i base hAp hAd hdc hCp hCd hdr
       block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc' hiOk hi hfree hbaseOk hbase hlt hcd hpin
 
