@@ -385,10 +385,14 @@ theorem tv_TcbRel1 : TcbRel1 mR (bwv TVn) tcbVmA := by
     rw [this]; simp [badgeOf, tcbVmA]
   · rw [hprio]; rfl
 
-theorem sbWord_eq (t : U64) : sbWordA t = wa t 64#u64 := by unfold sbWordA; rfl
-
 theorem sb_val {t : U64} (hP : TcbAddr t) : (sbWordA t).val = t.val + 64 := by
-  rw [sbWord_eq, tw_val hP (by decide)]; rfl
+  unfold sbWordA
+  have e1 : (layout.tcb.SLOT_BUFFER : U64).val = 2 := by simp [layout.tcb.SLOT_BUFFER]
+  have e2 : (layout.cte.SIZE : U64).val = 32 := by simp [layout.cte.SIZE]
+  have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
+  have := hP.fits
+  rw [wa_valP, core.num.U64.wrapping_mul_val_eq, e1, e2, hsz]
+  omega
 
 theorem sb8_val {t : U64} (hP : TcbAddr t) : (wa (sbWordA t) 8#u64).val = t.val + 72 := by
   rw [wa_valP, sb_val hP]
@@ -588,7 +592,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
     intro t ht
     rcases rich_T.1 ht with ht | rfl
     · have hn := J1.bufNative t ht
-      have hw := rich_sbwords (KB := KB) (IB := IB) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+      have hw := rich_sbwords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
         (hP t ht) ht
       rw [bufSlot_eqA] at hn ⊢
       unfold capAtA at hn ⊢
@@ -621,7 +625,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
         rcases hyx with rfl | ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
       have hb0 : ipcBufOfA b x = some sb := by
         rw [← hb]; unfold ipcBufOfA; rw [hf.1, hf.2]
-      have hw := rich_sbwords (KB := KB) (IB := IB) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+      have hw := rich_sbwords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
         (hP t ht) ht
       have hi : bL.mem (richS KB IB 1 r now mt sl uw) (ibWordA t) =
           bL.mem (w1S KB IB 1 r now mt sl uw) (ibWordA t) :=
