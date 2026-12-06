@@ -196,10 +196,27 @@ theorem richTh_rr (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
   exact w1vTh_old hL hK P (w1ThA_rr (kb := kb) (ib := ib) (nc := nc))
 
 set_option maxHeartbeats 2000000 in
+theorem fixC_null (i : Nat) : (fixC i).1 = .Null ∨ absCapA (fixC i).1 ≠ .nullCap := by
+  unfold fixC; split_ifs <;> first | (left; rfl) | (right; simp [absCapA, frC])
+
+set_option maxHeartbeats 2000000 in
+theorem tailC_null (k : Nat) : (tailC k).1 = .Null ∨ absCapA (tailC k).1 ≠ .nullCap := by
+  unfold tailC; split_ifs <;> first | (left; rfl) | (right; simp [absCapA, frC])
+
 theorem capOf_isNull {nc i : Nat} (h : absCapA (capOf nc i) = .nullCap) : capOf nc i = .Null := by
   unfold capOf slotC at h ⊢
-  unfold fixC tailC at h ⊢
-  split_ifs at h ⊢ <;> first | rfl | (simp [absCapA, frC] at h)
+  by_cases h1 : i < 16
+  · rw [if_pos h1] at h ⊢
+    rcases fixC_null i with e | e
+    · exact e
+    · exact absurd h e
+  by_cases h2 : i < 16 + nc
+  · rw [if_neg h1, if_pos h2] at h ⊢
+    exfalso; simp [absCapA] at h
+  · rw [if_neg h1, if_neg h2] at h ⊢
+    rcases tailC_null (i - (16 + nc)) with e | e
+    · exact e
+    · exact absurd h e
 
 theorem rcapOf_isNull {nc j : Nat} (h : absCapA (rcapOf nc j) = .nullCap) : rcapOf nc j = .Null := by
   unfold rcapOf at h ⊢
@@ -214,7 +231,7 @@ theorem richCs_wf (nc : Nat) : Fl4SpecA64.wellFormedCnodeN 13 (richCsA nc) := by
   ext x; by_cases h : x.length = 13 <;> simp [h]
 
 theorem rich_origLive (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
-    ∀ sl, (richSUA kb ib nc now mt sl').isOriginalCap sl = true → AbsSlotA (richThA kb ib nc) sl := by
+    ∀ sl, (richSUA kb ib nc now mt sl' uw).isOriginalCap sl = true → AbsSlotA (richThA kb ib nc) sl := by
   intro sl h
   change richOrigA nc sl = true at h
   unfold richOrigA at h
@@ -258,6 +275,90 @@ theorem rich_idleAnchor (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl u
     have e12 : (12#u64 : U64).val = 12 := rfl
     left; rw [fl4Ptr_idleSc, vDV]; norm_num
   · rw [e] at h; cases h
+
+theorem rich_tabInj (hW : W1W kb ib nc r now mt sl uw) :
+    ∀ i j p, (richSUA kb ib nc now mt sl uw).archState.armAsidTable i = some p →
+      (richSUA kb ib nc now mt sl uw).archState.armAsidTable j = some p → i = j :=
+  hW.tabInj
+
+theorem rich_fhOK (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    ∀ t ∈ (richZA kb ib nc).T, NullOrEp (richH kb ib nc)
+      (capA bst SR (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := by
+  intro t ht
+  have ht' : richH kb ib nc t = some .tcb := ht
+  have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+  have h128 := P.w0.nc128
+  have hk := P.kbR
+  have hi := P.ibR
+  rcases richH_cases ht' with g | ⟨-, g⟩
+  · rcases newH_cases g with ⟨e, -⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩
+    · have : t = bwv TVn := UScalar.eq_of_val_eq (e.trans vTV.symm)
+      subst this
+      refine Or.inl (capR_tv h128 (i := 3) (by norm_num) ?_)
+      rw [slotIdx_val (by rw [vTV]; norm_num) (by omega), vTV, e3]
+    all_goals cases h
+  · have ht1 : t ∈ (w1H kb ib nc).tcbs := g
+    have hf := hW.fhOK t (by rw [← hW.tcbs]; exact ht1)
+    have key : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∈ w1OS kb ib nc ∧
+        ¬ ∃ i, i < 8192 ∧ (slotIdx t layout.tcb.SLOT_FAULT_HANDLER).val = RRn + 32 * i := by
+      rcases w1T P ht1 with h | rfl
+      · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+        refine ⟨Or.inl (Or.inl (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER, by omega, rfl⟩)), ?_⟩
+        have hv := slotIdx_val (t := t) (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega) (by omega)
+        rintro ⟨i, hi', e'⟩
+        omega
+      · refine ⟨Or.inl (Or.inr ⟨layout.tcb.SLOT_FAULT_HANDLER, by omega, rfl⟩), ?_⟩
+        have hv := slotIdx_val (t := bwv RTb) (i := layout.tcb.SLOT_FAULT_HANDLER) (by rw [vRT]; norm_num) (by omega)
+        rintro ⟨i, hi', e'⟩
+        rw [vRT] at hv
+        omega
+    rw [rcap_old P key.1 key.2]
+    rcases hf with h | ⟨ep, b0, b1, b2, b3, b4, h, hep⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨ep, b0, b1, b2, b3, b4, h, richH_of_w1 P hep⟩
+
+theorem richTh_fr (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
+    richThA kb ib nc (bwv FRn) = some (.other (2 ^ 21)) := by
+  unfold richThA
+  rw [if_neg (fun h => by have := congrArg UScalar.val h; rw [vFR, vTV] at this; omega),
+    if_neg (fun h => by
+      rcases h with h | h <;> (have := congrArg UScalar.val h; first | rw [vFR, vVR] at this | rw [vFR, vVB] at this) <;>
+        omega)]
+  unfold w1vThA
+  rw [if_pos rfl]
+
+theorem richTh_fr_old (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {p : U64}
+    (hF : FrPg p.val) : richThA kb ib nc p = some (.other 4096) := by
+  have hF' := hF
+  unfold FrPg at hF'
+  unfold richThA
+  rw [if_neg (fun h => by rw [h, vTV] at hF'; omega),
+    if_neg (fun h => by
+      rcases h with h | h <;> (rw [h] at hF'; first | rw [vVR] at hF' | rw [vVB] at hF') <;> omega)]
+  exact w1vTh_old hL hK P (w1ThA_fr hF)
+
+theorem rich_frTh (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
+    FrThA bst (richThA kb ib nc) (richOS kb ib nc) SR := by
+  intro y hy p size rights x1 x2 x3 x4 bits hc hb
+  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · obtain ⟨rfl, hF⟩ := (w1_rootCap P hw).fr _ _ _ _ _ _ _ _ (e.symm.trans hc)
+    rw [show 2 ^ bits.val = 4096 by simp [small_bits hb]]
+    exact ⟨_, 4096, richTh_fr_old hL hK P hF, le_rfl, le_rfl⟩
+  · rw [e] at hc
+    have h4 : k = 4 := by
+      interval_cases k <;> simp [newC] at hc <;> rfl
+    subst h4
+    simp [newC] at hc
+    obtain ⟨rfl, rfl, -⟩ := hc
+    have hL21 : capability.FrameSize.Large.bits = ok 21#u64 := rfl
+    have hb' := okinj (hL21.symm.trans hb)
+    subst hb'
+    refine ⟨bwv FRn, 2 ^ 21, richTh_fr hL hK P, le_rfl, ?_⟩
+    have e21 : (21#u64 : U64).val = 21 := rfl
+    simp [e21]
+  · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
+  · rw [e] at hc; simp [devC] at hc
+  · rw [e] at hc; cases hc
 
 end g2
 
