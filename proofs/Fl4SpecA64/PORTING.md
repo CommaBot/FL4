@@ -468,7 +468,7 @@ where l4v tests `armCurrentVcpu = some (_, true)`, and has no `runnable` re-chec
 
 The two interrupt variants run under `fl4AcceptedIrqBody` and are proved against FL4 in `P3/Stage3KEntryVgicA` / `Stage3KEntryVppiA`.
 FL4's guard is `bound ≠ 0 ∧ is_schedulable ∧ in_queues = 0`; `in_queues` is the whole `inq` word, the spec's guard only the ready-queue
-membership, so the proof takes the scope [S] `InqBitsA` (the word has only the two queue bits). After an exhausted budget charge the
+membership, so the proof uses `SchedQueuesInvX.inqLt` (the word has only the two queue bits; no premise). After an exhausted budget charge the
 current thread is requeued or postponed and the guard fails on both sides (`P3/Stage3ChargeGuardA`); the timeout-fault-IPC branch is proved at spec level too (`P3/Stage3ChargeTmoA`: the sender ends
 blockedOnSend / blockedOnReply / inactive, so it fails the guard); the entry tops' `hSend` is `kentryChargeIrqA`'s, unchanged.
 
@@ -823,3 +823,62 @@ above plus one `init_kheap` high-IRQ difference:
   populates `512` (`0..511`), introducing `7,680` extra empty CNodes at
   `512 ≤ irq < 8192` (machine-checked as `L4vRefA64.Equiv.Init.initKheap_delta_high_irqs`;
   see `proofs/Fl4SpecEquivA64/REPORT.md` §4 for the full divergence inventory).
+
+## P3x: the extensions are conservative (AArch64)
+
+DESIGN.md §2 superset rule, §9 P3x; the x86 twin is `Fl4Spec/Ext/VirtP3x.lean` (VIRT-PLAN.md §10).
+Statement: with no Stage-2 VSpace, `ArmHighVSpace` or VCPU object and no cap to one, FL4's extended spec
+(`Fl4SpecA64/Ext/*`) is the ported spec up to an explicit list of exceptions. The chain to l4v is
+
+**Tier A ∘ Tier B ∘ #157** (`Fl4SpecEquivA64`: `Fl4SpecA64` core = l4v AArch64 MCS `ASpec`).
+
+A64 has no separate virtualization layer (x86's `fl4…V` over `fl4…`): the Stage-2, high-window and VCPU hooks are
+inline in `fl4DecodeInvocation`, `fl4ArchDecodeInvocation` and `fl4FinaliseCap`, and the Ext also carries FL4
+differences that need no extension object. So P3x has two tiers.
+
+**Tier A (proved: `Ext/P3xBase`, `P3xDecode`, `P3xHooks`, `P3xTop`; 0 sorry, axioms propext / Classical.choice /
+Quot.sound).** On `NoExtObjects σ` (no `ext` or VCPU object, no thread bound to or running a VCPU, none `runningVM`,
+no current VCPU) and caps that are not extension caps (`IsExtCap`; `NoExtCaps` supplies this):
+
+| theorem | says |
+|---|---|
+| `fl4FinaliseCap_eq` | `fl4FinaliseCap = finaliseCap` on a non-extension cap (a thread cap needs its TCB; the thread hook `fl4CancelRun` / `fl4VcpuEndRun` does nothing, `threadHook_noExt`) |
+| `fl4ArchDecodeInvocation_{plain,asidPool,vsRoot,pt,frame}` | the arch decode is l4v's `arch_decode_invocation`, off the labels of X3 / B4 |
+| `fl4DecodeInvocation_plain`, `fl4DecodeTcbInvocation_{spec,configure,setSpace}` | the top-level decode is l4v's `decode_invocation` (endpoint, notification, reply, IRQ handler, domain, scheduling context, CNode; thread caps off X2 / X3) |
+| `fl4DecodeInvocation_arch`, `fl4DecodeInvocation_thread` (`Ext/P3xTop`) | the top-level decode is l4v's `decode_invocation` **case by case, not as one closed equation**: for an arch cap, `_arch` reduces it to the arch decode and takes the per-label equality `fl4ArchDecodeInvocation_*` as its hypothesis `h` (the arch-cap case is listed on its own); for a thread cap, `_thread` reduces it to the TCB decode (`fl4DecodeTcbInvocation_*`, hypothesis `h`). The cases are composed from `_plain`, `_arch` and `_thread`; there is no single top-level equation over all caps |
+| `fl4DecodeUntypedInvocationVirt_noExt` | off the retype gate X1, l4v's untyped decode with FL4's object sizes (B2) |
+| `fl4PerformInvocation_spec` | every invocation outside `PerformSubst` is performed by the ported `perform_invocation` |
+| `fl4InvokeUntypedA64_eq` | off a retype to `ArmVcpu`, `vcpu::init` does nothing |
+| `fl4VcpuCheck_not_runningVM`, `fl4BoundSchedGuard_noExt`, `fl4VgicMaint_noExt`, `fl4VppiEvent_noExt`, `fl4ActivateState_eq` | the guest and entry hooks do nothing (the `runningVM` arm of the activation is unreachable) |
+
+**Open: kernel-level `NoExtObjects ∧ NoExtCaps` preservation** (x86 VIRT-PLAN.md §11 R7): that every ported operation,
+`rec_del`'s fixed point (`fl4RecDel` vs `recDel`) and retype keep the predicates, so the theorems compose through
+`fl4HandleEvent` / `fl4CallKernel`. Not proved and **not** a conjunct of any P3 record (estimate 1.5–2.5k lines).
+
+**Tier B (exceptions; documentation, no new proof).** Where FL4 differs from l4v even with no extension object.
+Tier A's exceptions (routes that exist without an extension object, the analogue of x86's three) first:
+
+| id | exception | l4v / FL4 | status |
+|---|---|---|---|
+| X1 | retype gate: object type 14 (`ArmHighVSpace`) is created even when `fl4A64Virt = false`; 13 (Stage-2 VSpace) and 12 (VCPU) when virtualization is on; 12 is refused when it is off (also B5) | l4v: 13 / 14 `InvalidArgument 0` | new; `ExtRetypeGate` parameterises `fl4DecodeUntypedInvocationVirt_noExt`; `NoExtObjects` does **not** follow from `¬ virt` as on x86 |
+| X2 | `TCBSetHighVSpace` on a thread cap without a high-window extra cap | FL4 `TruncatedMessage` / `InvalidCapability 1`; l4v `IllegalOperation` (label unknown) | new |
+| X3 | FL4-only labels with an FL4 decoder on non-extension caps: `TCBReadFPU`, `TCBWriteFPU`, `TCBSetTimer`, `TCBSetPACKeys`, `TCBSetFlags`, `ARMPageDeriveSubframe`, `ARMPageTestAndClearAccessed` (plain frame), `ARMIRQIssueIRQHandlerTriggerCore`, `GetMSI` | FL4 answers; l4v `IllegalOperation` | labels in `Ext/Label`; now explicit |
+| B1 | label numbering (`fl4LabelOf`, `specLabelWord`): every theorem is relative to the translation | — | known |
+| B2 | 4 KiB TCBs (`fl4ObjBitsApi`: retype of a TCB, alignment, `NotEnoughMemory`, free index); `Zombie r None 7` vs 5: a thread delete runs two more null-slot steps of `rec_del` (a different preemption-point and zombie-count trace, same final state) | `Ext/TcbSize`, `finalise_cap` hook | size known; trace consequence new |
+| B3 | `userVtop` = 2^47 − 1 (not `pptrUserTop`), `decode_vs_inv_flush`'s bound | gen 7 / 8 | known |
+| B4 | EL1 cache maintenance `decodeFl4VsInvFlush` / `decodeFl4FrInvFlush` | EL2 path in l4v | known (gen 33) |
+| B6 | IRQControl (`GetTrigger` routes the SPI to core 0), `fl4ArchMaskIrqSignal` (masks on GICv3; `_eq_l4v` needs `config_ARM_GIC_V3 = false`) | `Ext/IrqControl`, `Ext/IrqSignal` | known |
+| B7 | scheduling-context budget, release time, SchedControl `ConfigureFlags` (`_eq_l4v` under `hlimit hmin hcap hconv htime`); Reply refill sufficiency and timeout consumed time; FL4's fault reply `fl4SanitiseRegister` | `Ext/SchedBudget`, `Reply`, `FaultReply` | known |
+| B8 | entry: `FaultIP := NextIP − 4` on a syscall, the 64-bit `esr` (`fl4VmFault_eq_masked` needs `esr &&& mask 32 = esr`), `fl4NativeSyncFault`; **[S] EC = 0** (FL4 `VCPUFault`, l4v user exception), **[S] ESR width** (`hw32`) | `Ext/Entry`, `GuestTrap` | known |
+| B9 | `Ext/SchedTail` (local scheduler), split below | — | new split |
+| B10 | VGIC list register, `eisr = 0` (`fl4VgicMaint`): only with a bound VCPU, so it is Tier A when `NoExtObjects` | `Ext/GuestTrap` | known [S] |
+
+**B9 split.** Inert without FL4 timer calls (an empty timer tree and no custom timer: `earliest = 0`, so `fl4Deadline`'s
+`earliest` clause and the timers that fire before release-queue processing do nothing; the reprogram decision
+`fl4KeepsDeadline` / `fl4ProgrammedDeadline` is the hardware compare value, not abstract state; root writes observed at
+execution and FPU / VCPU changes at return have no abstract effect without a VCPU). The **intentional seL4-callable deltas**
+are two: (i) YieldTo completion before the activation of every thread state (`fl4ActivateThread` runs
+`fl4CompleteYieldTo`, FL4's tick-to-µs conversion, before the state dispatch; equal to `activateThread` when the thread
+has no YieldTo and the conversions agree: `completeYieldToWith_eq_l4v`, `fl4ActivateState_eq`); (ii) the bounded domain
+schedule (`fl4NextDomainIndex`: the advance is compared with the allocation limit before the zero-duration sentinel
+restarts at `domainStartIndex`, where l4v's `next_domain` wraps at the schedule's length).

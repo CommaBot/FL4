@@ -8,7 +8,7 @@ P3 (aarch64, A64 P6 guest-B, G4): **the bound-VCPU virtual-PPI entry** (`syscall
   `curSc`, `cur` are derived from the spec through the record's relations).
 * `vppi_specKeepA`: a step that changes only a VCPU object and the interrupt masks keeps those spec facts.
 
-Named premises: [J] `InqBitsA` (the `inq` word < 4, to be derived from `SchedQueuesInvX`, backlog; as `P3/Stage3KEntryVgicA`), [P] `irq.val < 2^13` (the IRQ number
+Named premises: [P] `irq.val < 2^13` (the IRQ number
 of the vPPI line fits the spec's `irqLen`), [J] `hcase` (the handler cap's scope), the exhausted-charge guard
 (`ChargeGuardPremA`). New module.
 -/
@@ -372,7 +372,7 @@ theorem vppiHandler_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK 
     (irq : U64) (hirq : irq.val < 2 ^ irqLen)
     {s : S} {a : A} {τ : State Unit}
     (JQ : JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes hPl.ipa m s a τ)
-    (B : Sched.BodyOKA τ m) (hb : InqBitsA st s (L.curW s))
+    (B : Sched.BodyOKA τ m)
     (hJ : GuardFailA τ ∨ JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
       (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a τ m)
     (hcaseT : irq = layout.irq.TIMER_ID → ∀ v0 : Vcpu,
@@ -395,7 +395,7 @@ theorem vppiHandler_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK 
       StepPostA (fun s2 a2 τ2 => FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s2 a2 τ2 ∧
         Sched.BodyOKA τ2 m) (fl4VppiEvent (Z := Unit) irq.bv) τ r ⦄ := by
   obtain ⟨Q, Rl, co, cs, J⟩ := JQ
-  obtain ⟨x, G⟩ := J.boundGuardA hb
+  obtain ⟨x, G⟩ := J.boundGuardA
   by_cases hp : (x.tcbArch.tcbVcpu ≠ none ∧ τ.curThread ∉ τ.readyQueues x.tcbDomain x.tcbPriority ∧
       schedulable τ.curThread τ = true)
   · rcases hJ with hF | JS
@@ -455,7 +455,7 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
   {Final : S → A → State Unit → Prop} {tm : A → Nat → DeadlineViewA}
 
 /-- [S]/[J] **The vPPI entry's scope at the post-prefix state**, guarded by the run that reaches it (as `VgicScopeA`):
-[J] `InqBitsA` (inq word < 4, backlog); [J] the handler cap's scope for the delivery at the post-write state, at the timer line
+[J] the handler cap's scope for the delivery at the post-write state, at the timer line
 (`irq = TIMER_ID`: the bound VCPU's masked bit is set) and off it. The arch state `a2` of the delivery is the one FL4's
 `mask_irq` returns (`layout.irq.of` then `ar.mask_irq a' i3 true = ok a2`), not a free `∀ a2`. -/
 def VppiScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
@@ -465,7 +465,6 @@ def VppiScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
   ∀ (b : Bool) (s' : S) (a' : A) (τ : State Unit),
     (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) = ok (b, s', a') →
     ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
-    InqBitsA st s' (L.curW s') ∧
     (irq = layout.irq.TIMER_ID → ∀ v0 : Vcpu,
       τ.kheap (specPtr (L.mem s' (core.num.U64.wrapping_add (L.curW s') 3664#u64))) = some (.archObj (.vcpu v0)) →
       let vc := L.mem s' (core.num.U64.wrapping_add (L.curW s') 3664#u64)
@@ -519,8 +518,8 @@ theorem vppi_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : Fl4Proof
   refine WP.spec_bind (reachedResultA pre) ?_
   rintro ⟨b, s', a'⟩ ⟨preEq, τ, bspec, JQ, B0, hbr⟩
   simp only [uncurry_apply_pair]
-  obtain ⟨hb, hcaseT, hcaseN⟩ := hscope b s' a' τ preEq bspec
-  refine WP.spec_bind (reachedResultA (vppiHandler_refinesA hPl Env hAK irq hirq JQ B0 hb ?_ hcaseT hcaseN)) ?_
+  obtain ⟨hcaseT, hcaseN⟩ := hscope b s' a' τ preEq bspec
+  refine WP.spec_bind (reachedResultA (vppiHandler_refinesA hPl Env hAK irq hirq JQ B0 ?_ hcaseT hcaseN)) ?_
   · rcases hbr with ⟨-, JS⟩ | ⟨-, G⟩
     · exact Or.inr JS
     · exact Or.inl G
