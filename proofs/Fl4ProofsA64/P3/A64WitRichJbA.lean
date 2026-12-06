@@ -258,16 +258,13 @@ theorem rich_sch (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
       exact ht
   scOff c hc := hW.j.1.sch.scOff c (richScs_cases (kb := kb) (ib := ib) (nc := nc) hc)
 
-/-- A kernel-state word (`o < 4096`) is `w1`'s. -/
-theorem richMem_ks (P : BootLay1 kb ib nc) {o : Nat} (ho : o < 4096) :
-    bL.mem SR (wa kb (BitVec.ofNat 64 o |> fun b => (⟨b⟩ : U64))) = bL.mem S1 (wa kb (BitVec.ofNat 64 o |> fun b => (⟨b⟩ : U64))) := by
+/-- A kernel-state word (`k < 4096`) is `w1`'s. -/
+theorem richMem_ks (P : BootLay1 kb ib nc) {k : U64} (hk4 : k.val < 4096) :
+    bL.mem SR (wa kb k) = bL.mem S1 (wa kb k) := by
   have hk := P.w0.kbw
   have hkb := P.kbR
-  have hv : (wa kb (⟨BitVec.ofNat 64 o⟩ : U64)).val = kb.val + o := by
-    rw [wa_valP]
-    show (kb.val + (BitVec.ofNat 64 o).toNat) % _ = _
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-    exact Nat.mod_eq_of_lt (by omega)
+  have hv : (wa kb k).val = kb.val + k.val := by
+    rw [wa_valP]; omega
   exact richMem_lo P.w0.nc128 (by rw [hv]; omega)
 
 theorem rich_rest (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc)
@@ -283,13 +280,10 @@ theorem rich_rest (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
   repr := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
       (K := layout.node.REPROGRAM) (by simp [layout.node.REPROGRAM])
-    have h := hW.j.1.rest.repr
-    rw [h]; simp only [e]
-  curDom := ⟨hW.j.1.rest.curDom.1, (richMem_ks (o := 8) P (by norm_num)).trans hW.j.1.rest.curDom.2⟩
+    exact hW.j.1.rest.repr.trans (congrArg (fun w => decide (w ≠ 0#u64)) e.symm)
+  curDom := ⟨hW.j.1.rest.curDom.1, (richMem_ks P (k := 8#u64) (by show (8:Nat) < 4096; norm_num)).trans hW.j.1.rest.curDom.2⟩
   domTime := by
-    have h := hW.j.1.rest.domTime
-    rw [h]; congr 1
-    exact congrArg UScalar.bv (richMem_ks (o := 16) P (by norm_num))
+    exact hW.j.1.rest.domTime.trans (congrArg UScalar.bv (richMem_ks P (k := 16#u64) (by show (16:Nat) < 4096; norm_num)).symm)
   prio t ht := by
     have hnc := P.w0.nc128
     rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
