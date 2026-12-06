@@ -77,12 +77,14 @@ theorem richK_cases (p : Fl4SpecA64.ObjRef) :
   rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6, if_neg g1, if_neg g2, if_neg g3, if_neg g4, if_neg g5]
 
 /-- A spec SC of `w1r` is `w1`'s. -/
+set_option maxHeartbeats 1000000 in
 theorem richK_sc {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.SchedContext} {n : Nat}
     (h : richKA kb ib nc now mt sl p = some (.schedContext x n)) : w1KA kb ib nc now mt sl p = some (.schedContext x n) := by
   unfold richKA w1vKA at h
   split_ifs at h <;> first | exact h | (cases h)
 
 /-- A spec TCB of `w1r` is `tv`, the bound root TCB, or `w1`'s. -/
+set_option maxHeartbeats 1000000 in
 theorem richK_tcb {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : richKA kb ib nc now mt sl p = some (.tcb x)) :
     (p = specPtr (bwv TVn) ∧ x = tcbVmA) ∨ (p = specPtr (bwv RTb) ∧ x = rootTcbBA) ∨
       w1KA kb ib nc now mt sl p = some (.tcb x) := by
