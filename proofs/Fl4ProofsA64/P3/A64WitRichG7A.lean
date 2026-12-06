@@ -27,4 +27,6 @@ def richPt : Set U64 :=
 /-- **The user words `Ub` of the rich J7**: `w1Ub` and the aligned words of the 2 MiB frame. -/
 def richUb : Set U64 := w1Ub ∪ {b | Aligned b ∧ FRn ≤ b.val ∧ b.val < FRn + 2097152}
 
+end
+
 end Fl4ProofsA64.P3.Wit
