@@ -4,7 +4,7 @@ P3 (aarch64, A64 P7, line `rich`, E5): **shared readings at `w1r` for the four V
 * `richMemV_keep`: a word off every rich-new range (`vcLo`, `tsLo`..`dvLo`, `TVn`, `VRn`, `VBn`, `RTb + 3664`) reads its
   `w1vS` word (`bL.mem SR b = bL.mem SV b`);
 * `richMem_new`: the word at offset `o` of the new slot `k` (Stage-2 root, HW, mapped T2, unmapped PT, Large frame);
-* `capR_newR`: the cap of the new slot `k` (`53 + nc + k`) at `richS` is `newC k`.
+* `capR_newAt`: the cap of the new slot `k` (`53 + nc + k`) at `richS` is `newC k`.
 
 The page-table words of `S2n..NEn` and the window words are read through `richMemV_keep` and the `w1v` lemmas.
 Hypotheses: none beyond `nc ≤ 128`. Named premises: none. New module; no existing statement changed.
@@ -41,7 +41,7 @@ theorem richMem_new {b : U64} {k o : Nat} (hk : k < 5) (ho : o < 32) (hnc : nc �
 
 /-- **The cap of the new slot `k` at `richS`**: `newC k` (the Stage-2 root, `HW`, the mapped `T2`, the unmapped page table,
 the `Large` frame). -/
-theorem capR_newR (hnc : nc ≤ 128) {x : U64} {k : Nat} (hk : k < 5) (hx : x.val = newLo nc + 32 * k) :
+theorem capR_newAt (hnc : nc ≤ 128) {x : U64} {k : Nat} (hk : k < 5) (hx : x.val = newLo nc + 32 * k) :
     capA bst SR x = newC k := by
   have h8 := wa8 (x := x) (by omega)
   rw [capA_w]
