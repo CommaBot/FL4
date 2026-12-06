@@ -35,6 +35,7 @@ theorem rich_teH (n : U64) (hn : n.val ≤ 42) :
 
 
 local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "S1" => w1S kb ib nc r now mt sl uw
 
 /-- The only active ASID pool at `w1r` is the pool page. -/
 theorem rich_active_pool (P : BootLay1 kb ib nc) {pool : U64} (hp : pool ∈ PoolSet bst Set.univ SR) :
@@ -150,10 +151,10 @@ theorem richLv_h1 : richLv (bwv H1n) = 1 := by
   rw [waHW, Function.update_of_ne n, Function.update_self]
 
 theorem rich_h1_mem : bwv H1n ∈ richTb := by
-  unfold richTb; rw [waHW]; simp
+  unfold richTb; rw [waHW]; exact Or.inr (Or.inl rfl)
 
 theorem rich_hw_mem : bwv HWn ∈ richTb := by
-  unfold richTb; simp
+  unfold richTb; exact Or.inl rfl
 
 theorem rich_pool_mem (P : BootLay1 kb ib nc) : bwv PLb ∈ PoolSet bst Set.univ SR := by
   have ht : bL.mem SR (wa kb (AtOff 0#u64)) = bwv PLb := by
