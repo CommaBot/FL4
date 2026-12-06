@@ -26,6 +26,7 @@ def ObjShrink : KernelObject → KernelObject → Prop
       (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
   | .notification x, .notification x' => x'.ntfnSc = x.ntfnSc
   | .endpoint _, .endpoint _ => True
+  | .reply r, .reply r' => r'.replyTcb = r.replyTcb ∨ r'.replyTcb = none
   | .archObj (.vcpu v), .archObj (.vcpu v') => (v'.vcpuTcb = v.vcpuTcb ∨ v'.vcpuTcb = none) ∧
       (v'.vcpuExt.runCaller = v.vcpuExt.runCaller ∨ v'.vcpuExt.runCaller = none)
   | _, _ => False
@@ -98,6 +99,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | tcb t => cases new <;> simp only [ObjShrink] at hs; exact congrFun hs.1 ptr.2
       | notification n => cases new <;> simp only [ObjShrink] at hs; rfl
       | endpoint e => cases new <;> simp only [ObjShrink] at hs; rfl
+      | reply r => cases new <;> simp only [ObjShrink] at hs; rfl
       | archObj a =>
         cases a with
         | vcpu v =>
@@ -114,8 +116,9 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     intro v ko h hv; simpa [updHeap, Function.update_of_ne hv] using h
   -- a heap object that is neither a TCB, a notification nor an endpoint is unchanged
   have other : ∀ v ko, (updHeap σ p new).kheap v = some ko → (∀ t, ko ≠ .tcb t) → (∀ n, ko ≠ .notification n) →
-      (∀ e, ko ≠ .endpoint e) → (∀ vc, ko ≠ .archObj (.vcpu vc)) → σ.kheap v = some ko := by
-    intro v ko h h1 h2 h3 h4
+      (∀ e, ko ≠ .endpoint e) → (∀ vc, ko ≠ .archObj (.vcpu vc)) →
+      (∀ r, ko ≠ .reply r) → σ.kheap v = some ko := by
+    intro v ko h h1 h2 h3 h4 h5
     by_cases hv : v = p
     · subst hv
       simp only [updHeap, Function.update_self, Option.some.injEq] at h
@@ -125,6 +128,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | tcb t => exact h1 _ rfl
       | notification n => exact h2 _ rfl
       | endpoint e => exact h3 _ rfl
+      | reply r => exact h5 _ rfl
       | archObj a =>
         cases a with
         | vcpu vc => exact h4 _ rfl
@@ -179,6 +183,18 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
         | _ => simp only [ObjShrink] at hs
       | _ => simp only [ObjShrink] at hs
     · exact ⟨vc', same v _ h hv, Or.inl rfl, Or.inl rfl⟩
+  have rp : ∀ v r', (updHeap σ p new).kheap v = some (.reply r') →
+      ∃ r, σ.kheap v = some (.reply r) ∧ (r'.replyTcb = r.replyTcb ∨ r'.replyTcb = none) := by
+    intro v r' h
+    by_cases hv : v = p
+    · subst hv
+      simp only [updHeap, Function.update_self, Option.some.injEq] at h
+      subst h
+      cases old with
+      | reply r => exact ⟨r, hold, hs⟩
+      | archObj b => cases b <;> simp only [ObjShrink] at hs
+      | _ => simp only [ObjShrink] at hs
+    · exact ⟨r', same v _ h hv, Or.inl rfl⟩
   refine
   { wf := hp.wf
     irqMap := hp.irqMap
@@ -242,7 +258,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       · rw [e] at ht; cases ht
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.scTcb x y ⟨s0, n, other x _ hv (by simp) (by simp) (by simp) (by simp), ht⟩)
+      exact hp.objs _ _ _ (.scTcb x y ⟨s0, n, other x _ hv (by simp) (by simp) (by simp) (by simp) (by simp), ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨t', ht', hv⟩ := h1
       obtain ⟨t, ht, -, -, -, e, -⟩ := tc y t' ht'
@@ -253,8 +269,10 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
     | replyCapTcb ptr r _ h1 =>
       obtain ⟨r', hc, rep, hr, ht⟩ := h1
-      exact hp.objs _ _ _ (.replyCapTcb ptr r _ ⟨r', cs ptr ▸ hc, rep,
-        other r _ hr (by simp) (by simp) (by simp) (by simp), ht⟩)
+      obtain ⟨rep0, h0, e⟩ := rp r rep hr
+      rcases e with e | e
+      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ ⟨r', cs ptr ▸ hc, rep0, h0, e ▸ ht⟩)
+      · rw [e] at ht; cases ht
 
 /-! ## Outcomes -/
 
