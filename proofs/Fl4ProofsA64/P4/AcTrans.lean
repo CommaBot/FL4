@@ -78,6 +78,13 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
   | replyLink _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyUnlinkRecv _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyUnlinkRecvVia _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyLinkVia _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scLink _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
@@ -105,7 +112,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       refine ⟨t, rfl, rfl, rfl, fun hc => ?_⟩
-      rcases hst with h | ⟨_, h | h⟩ <;> (simp only []; rw [h] at hc; simp [canReceiveIpc] at hc)
+      rcases hst with h | h | ⟨_, h⟩ <;> (simp only []; rw [h] at hc; simp [canReceiveIpc] at hc)
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       refine ⟨_, rfl, fun hr => ?_⟩
@@ -167,6 +174,41 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun hrn => absurd hrn hb.not_running⟩
+  | tcbTimeoutReply t f ep regs sc' st hw ha hp hst =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      refine ⟨t, rfl, rfl, rfl, fun hc => ?_⟩
+      rcases hst with h | h
+      · revert hc h; cases st <;> simp [awaitingReply, canReceiveIpc]
+      · simp [h, canReceiveIpc] at hc
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => by simp [awaitingReply, hrn] at hw⟩
+  | tcbSendVia t regs ep tl hr hp hb =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun _ => rfl⟩
+  | tcbScReclaim t sc h1 h2 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
+  | tcbCompleteYieldTo t regs sc h1 h2 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
   | tcbSc t sc' ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -175,7 +217,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, id⟩
-  | tcbTimeoutBlock t f ep pl hw ha hp =>
+  | tcbTimeoutBlock t f ep pl regs sc' hw ha hp =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h

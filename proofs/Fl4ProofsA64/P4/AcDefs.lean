@@ -191,10 +191,14 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
       StateObjsToPolicy σ n .schedBind sc
   /-- **FL4 MCS design clause**: a holder of a reply cap may reply to the thread the Reply object links
   (l4v: a non-MCS reply cap names the thread directly; the MCS cap names a Reply object). -/
-  | replyCapTcb (ptr : CslotPtr) (r t : ObjRef) :
-      (∃ r', capsOfState σ ptr = some (.replyCap r r') ∧ ∃ rep, σ.kheap r = some (.reply rep) ∧
-        rep.replyTcb = some t) →
-      StateObjsToPolicy σ ptr.1 .reply t
+  | replyCapTcb (ptr : CslotPtr) (r t : ObjRef) (a : Auth) :
+      (∃ r', capsOfState σ ptr = some (.replyCap r r') ∧ a ∈ replyCapRightsToAuth r' ∧
+        ∃ rep, σ.kheap r = some (.reply rep) ∧ rep.replyTcb = some t) →
+      StateObjsToPolicy σ ptr.1 a t
+  /-- **FL4 MCS design clause** (S0 delta 2, G5 / row 5): a scheduling context may re-link the Reply objects of its
+  own reply stack (`reply_unlink_sc` pops and truncates them). -/
+  | scReply (sc r : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ r ∈ s.scReplies) →
+      StateObjsToPolicy σ sc .schedBind r
 
 /-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux` AARCH64), without `sata_asid_lookup`
 (S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/
@@ -223,6 +227,11 @@ structure PasRefined (aag : PASA L) (σ : State Z) : Prop where
   objs : ∀ x a y, StateObjsToPolicy σ x a y → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy
   asids : ∀ l a l', StateAsidsToPolicy aag σ l a l' → (l, a, l') ∈ aag.policy
   irqs : ∀ l a l', StateIrqsToPolicy aag σ l a l' → (l, a, l') ∈ aag.policy
+  /-- **FL4 MCS** (S0 delta 2, G2): the holder of a reply cap has the Reply object's label. -/
+  replyCapLabel : ∀ sl r rr, capsOfState σ sl = some (.replyCap r rr) → aag.objAbs sl.1 = aag.objAbs r
+  /-- **FL4 MCS** (S0 delta 2, G2): a thread receiving with a Reply object reserved has its label. -/
+  recvReplyLabel : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
+    aag.objAbs t = aag.objAbs r
 
 end
 

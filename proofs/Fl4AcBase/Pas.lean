@@ -90,7 +90,12 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   -- a fired TCB timer signals the notification its thread is bound to, with the timer owner's authority
   (aag.mayFireTimers → ∀ l n, (l, .timerBound, n) ∈ aag.policy → (aag.subject, .notify, n) ∈ aag.policy) ∧
   -- the subject may change domains only if it belongs to every domain
-  (aag.mayChangeDomains → ∀ d, aag.subject ∈ aag.domainAbs d)
+  (aag.mayChangeDomains → ∀ d, aag.subject ∈ aag.domainAbs d) ∧
+  -- FL4 MCS (S0 delta 2, G1): a sender may hand the context it is bound to, to a receiver of the endpoint
+  (∀ s t ep sc, (s, .syncSend, ep) ∈ aag.policy → (t, .receive, ep) ∈ aag.policy → (sc, .schedBind, s) ∈ aag.policy →
+      (sc, .schedBind, t) ∈ aag.policy) ∧
+  -- FL4 MCS (S0 delta 2, G1): a reply returns it to the caller
+  (∀ t c sc, (t, .reply, c) ∈ aag.policy → (sc, .schedBind, t) ∈ aag.policy → (sc, .schedBind, c) ∈ aag.policy)
 
 end PAS
 
