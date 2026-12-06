@@ -38,7 +38,7 @@ local notation "SV" => w1vS kb ib nc r now mt sl uw
 
 /-- A 32-byte slot below the new slots, in the middle gap, above the device slot, or in the root TCB reads its `w1` cap. -/
 theorem rich_cap_keep (hnc : nc ≤ 128) {x : U64}
-    (h : x.val + 32 ≤ newLo nc ∨ (vcLo nc + 64 ≤ x.val ∧ x.val + 32 ≤ dvLo nc) ∨
+    (h : x.val + 32 ≤ newLo nc ∨ (vcLo nc + 64 ≤ x.val ∧ x.val + 32 ≤ tsLo nc) ∨
       (dvLo nc + 32 ≤ x.val ∧ x.val + 32 ≤ RRn + 262144) ∨ (RTb ≤ x.val ∧ x.val + 32 ≤ RTb + 224)) :
     capA bst SR x = capA bst S1 x := by
   have hw : x.val + 32 ≤ 2 ^ 64 := by omega
@@ -57,10 +57,13 @@ theorem rich_cap_rs (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) : capA bst
   by_cases h2 : 58 + nc ≤ i ∧ i < 60 + nc
   · rw [if_neg h1, if_pos h2]
     exact capR_vc (k := i - (58 + nc)) (by omega) (by omega) (by omega)
+  by_cases h3t : i = 62 + nc
+  · rw [if_neg h1, if_neg h2, if_pos h3t]
+    exact capR_ts (by omega) (by omega)
   by_cases h3 : i = 63 + nc
-  · rw [if_neg h1, if_neg h2, if_pos h3]
+  · rw [if_neg h1, if_neg h2, if_neg h3t, if_pos h3]
     exact capR_dv (by omega) (by omega)
-  rw [if_neg h1, if_neg h2, if_neg h3, rich_cap_keep hnc (by omega)]
+  rw [if_neg h1, if_neg h2, if_neg h3t, if_neg h3, rich_cap_keep hnc (by omega)]
   exact cap_root P hi hv
 
 /-- A root TCB slot reads its `w1` cap. -/
@@ -85,11 +88,11 @@ theorem rev_of_flag {s : BS} {x : U64} (h : bL.mem s (wa x 24#u64) = bwv (3 * P4
   unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [h]; decide
 
 theorem rcapOf_old {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
-  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
-theorem rcapOf_big {nc i : Nat} (h1 : ¬ i < 58 + nc) (h2 : ¬ i < 60 + nc) (h3 : i ≠ 63 + nc) (h4 : 53 + nc ≤ i) :
+theorem rcapOf_big {nc i : Nat} (h1 : ¬ i < 58 + nc) (h2 : ¬ i < 60 + nc) (h3t : i ≠ 62 + nc) (h3 : i ≠ 63 + nc) (h4 : 53 + nc ≤ i) :
     rcapOf nc i = capOf nc i := by
-  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg h3]
+  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg h3t, if_neg h3]
 
 /-- **A new slot's `NEXT` word is the flag word** (`write_slot` leaves `NEXT = REVOCABLE | FIRST_BADGED`). -/
 theorem rich_w24_new (P : BootLay1 kb ib nc) {i : Nat} (hi : i ∈ richSingle nc) (hn : 53 + nc ≤ i) :
@@ -110,13 +113,17 @@ theorem rich_w24_new (P : BootLay1 kb ib nc) {i : Nat} (hi : i ∈ richSingle nc
   · rw [richMem, richFM_vc (d := 32 * (i - (58 + nc)) + 24) (by omega) (by omega)]
     unfold vcSlotW
     rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+  by_cases h3t : i = 62 + nc
+  · rw [richMem, richFM_ts (d := 24) (by omega) (by omega)]
+    unfold tsSlotW
+    rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
   by_cases h3 : i = 63 + nc
   · rw [richMem, richFM_dv (d := 24) (by omega) (by omega)]
     unfold devSlotW
     rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
   exfalso
   apply hne
-  rw [rcapOf_big h1 h2 h3 (by omega)]
+  rw [rcapOf_big h1 h2 h3t h3 (by omega)]
   exact (capOf_null nc i).2 (capOf_big (by omega))
 
 /-! ## The old slots -/
@@ -197,17 +204,19 @@ theorem w1G_old {nc : Nat} {x : U64} (hx : x ∈ (w1G nc).flatten) : OldSl nc x 
   · exact Or.inl ⟨i, (w1Single_mem.1 hi).1, rfl⟩
 
 theorem rcapOf_new {nc i : Nat} (h53 : 53 + nc ≤ i) (hi : i ∈ richSingle nc) :
-    (∃ k, k < 5 ∧ rcapOf nc i = newC k) ∨ (∃ k, k < 2 ∧ rcapOf nc i = vcC k) ∨ rcapOf nc i = devC := by
+    (∃ k, k < 5 ∧ rcapOf nc i = newC k) ∨ (∃ k, k < 2 ∧ rcapOf nc i = vcC k) ∨ rcapOf nc i = devC ∨ rcapOf nc i = tvC := by
   obtain ⟨hlt, hne, -⟩ := richSingle_mem.1 hi
   unfold rcapOf at *
   by_cases h1 : 53 + nc ≤ i ∧ i < 58 + nc
   · rw [if_pos h1]; exact Or.inl ⟨i - (53 + nc), by omega, rfl⟩
   by_cases h2 : 58 + nc ≤ i ∧ i < 60 + nc
   · rw [if_neg h1, if_pos h2]; exact Or.inr (Or.inl ⟨i - (58 + nc), by omega, rfl⟩)
+  by_cases h3t : i = 62 + nc
+  · rw [if_neg h1, if_neg h2, if_pos h3t]; exact Or.inr (Or.inr (Or.inr rfl))
   by_cases h3 : i = 63 + nc
-  · rw [if_neg h1, if_neg h2, if_pos h3]; exact Or.inr (Or.inr rfl)
+  · rw [if_neg h1, if_neg h2, if_neg h3t, if_pos h3]; exact Or.inr (Or.inr (Or.inl rfl))
   exfalso
-  rw [if_neg h1, if_neg h2, if_neg h3] at hne
+  rw [if_neg h1, if_neg h2, if_neg h3t, if_neg h3] at hne
   exact hne ((capOf_null nc i).2 (capOf_big h53))
 
 /-! ## The new caps are `sraA`-reflexive and no `IrqHandler` -/
@@ -264,6 +273,12 @@ theorem devC_self_sra : sraA devC devC = true := by
   unfold devC
   exact rich_sraA_ut_self _ _ _ _ (by decide) (by rw [bwv_val (by norm_num)]; norm_num)
 
+theorem tvC_self_sra : sraA tvC tvC = true := by
+  unfold tvC; apply sraA_of_eq; simp [objects.same_region_as]
+
+theorem tvC_no_irq (j : U64) : tvC ≠ .IrqHandler j := by
+  unfold tvC; intro e; cases e
+
 theorem newC_no_irq (k : Nat) (j : U64) : newC k ≠ .IrqHandler j := by
   unfold newC; split_ifs <;> intro e <;> cases e
 
@@ -275,17 +290,19 @@ theorem devC_no_irq (j : U64) : devC ≠ .IrqHandler j := by
 
 theorem rcapOf_new_self {nc i : Nat} (h53 : 53 + nc ≤ i) (hi : i ∈ richSingle nc) :
     sraA (rcapOf nc i) (rcapOf nc i) = true := by
-  rcases rcapOf_new h53 hi with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e
+  rcases rcapOf_new h53 hi with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
   · rw [e]; exact newC_self_sra hk
   · rw [e]; exact vcC_self_sra k
   · rw [e]; exact devC_self_sra
+  · rw [e]; exact tvC_self_sra
 
 theorem rcapOf_new_no_irq {nc i : Nat} (h53 : 53 + nc ≤ i) (hi : i ∈ richSingle nc) (j : U64) :
     rcapOf nc i ≠ .IrqHandler j := by
-  rcases rcapOf_new h53 hi with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e
+  rcases rcapOf_new h53 hi with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
   · rw [e]; exact newC_no_irq k j
   · rw [e]; exact vcC_no_irq k j
   · rw [e]; exact devC_no_irq j
+  · rw [e]; exact tvC_no_irq j
 
 /-! ## `MdbInvA`, `IrqRunA`, `HandlersActiveA` -/
 
