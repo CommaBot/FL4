@@ -70,7 +70,7 @@ theorem JStage3A.vcpuCheckVmA
     exact ha
   have hidleOf : ∀ {s2 : S} {a2 : A} {σ2 : State Unit} {Z2 : XSetsA},
       JStage3A st AR Z2 H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s2 a2 σ2 m → σ2.idleThread = σ.idleThread := fun J2 => by
+        (J7A st (J7R2A st ar nA)) s2 a2 σ2 m → σ2.idleThread = σ.idleThread := fun {s2 a2 σ2 Z2} J2 => by
     rw [show σ2.idleThread = m.idleThreadOf m.curCore from J2.sinv.view,
       show σ.idleThread = m.idleThreadOf m.curCore from J.sinv.view]
   have hdr : ∀ {σ' : State Unit}, fl4VcpuCheck (Z := Unit) (specPtr t) σ = ({((), σ')}, False) → DrA σ σ' :=
