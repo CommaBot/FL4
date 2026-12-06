@@ -164,25 +164,64 @@ theorem rich_devFr (P : BootLay1 kb ib nc) (σ : Fl4SpecA64.State Unit) :
 
 /-! ## Old slots -/
 
-/-- A `w1` slot that is no root-CNode slot reads its `w1` cap. -/
+/-- A `w1` slot that is no new root-CNode slot reads its `w1` cap. -/
 theorem rcap_old (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc)
-    (hn : ¬ ∃ i, i < 8192 ∧ x.val = RRn + 32 * i) : capA bst SR x = capA bst S1 x := by
+    (hn : ∀ i, i < 8192 → x.val = RRn + 32 * i → i < 53 + nc ∨ 64 + nc ≤ i) :
+    capA bst SR x = capA bst S1 x := by
   have h128 := P.w0.nc128
   have hk := P.kbR
   have hi := P.ibR
-  have pos : x.val + 32 ≤ RRn ∨ (RTb ≤ x.val ∧ x.val + 32 ≤ RTb + 224) := by
+  have pos : x.val + 32 ≤ RRn ∨ (RTb ≤ x.val ∧ x.val + 32 ≤ RTb + 224) ∨
+      ∃ i, i < 8192 ∧ x.val = RRn + 32 * i := by
     rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi7, -, ex⟩ | ⟨i, hi7, -, ex⟩ | h | ⟨j, hj, -, ex⟩
-    · left; omega
-    · right; omega
-    · exact absurd h hn
-    · left; omega
+    · exact Or.inl (by omega)
+    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+    · exact Or.inr (Or.inr h)
+    · exact Or.inl (by omega)
+  have key : RRn + 32 * (53 + nc) ≤ x.val → x.val < RRn + 32 * (64 + nc) → False := by
+    intro a b
+    rcases pos with p | p | ⟨i, hi2, e2⟩
+    · omega
+    · omega
+    · have := hn i hi2 e2; omega
   rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩
   · rcases capV_split P hx with e' | ⟨k, hk', hv, -, -⟩
     · exact e.trans e'
-    · exfalso; omega
-  · exfalso; omega
-  · exfalso; omega
-  · exfalso; omega
+    · exact (key (by omega) (by omega)).elim
+  · exact (key (by omega) (by omega)).elim
+  · exact (key (by omega) (by omega)).elim
+  · exfalso
+    rcases pos with p | p | ⟨i2, hi2, e2⟩ <;> omega
+
+theorem capOf_hi {nc i : Nat} (h : 53 + nc ≤ i) : capOf nc i = .Null := by
+  unfold capOf; rw [slotC_hi (by omega), tailC_big (by omega)]
+
+/-- A `w1` slot reads its `w1` cap or was `Null` at `w1`. -/
+theorem rcap_old_or_null (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc) :
+    capA bst SR x = capA bst S1 x ∨ capA bst S1 x = .Null := by
+  have h128 := P.w0.nc128
+  have hb : x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224) ∨
+      ∃ i, i < 8192 ∧ x.val = RRn + 32 * i := osR_loc P hx
+  rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩
+  · rcases capV_split P hx with e' | ⟨k, hk', hv, -, e'⟩
+    · exact Or.inl (e.trans e')
+    · exact Or.inr e'
+  · refine Or.inr ?_
+    rw [cap_root P (i := 58 + nc + k) (by omega) (by omega)]
+    exact capOf_hi (by omega)
+  · refine Or.inr ?_
+    rw [cap_root P (i := 63 + nc) (by omega) (by omega)]
+    exact capOf_hi (by omega)
+  · exfalso
+    rcases hb with p | ⟨p1, p2⟩ | ⟨i2, hi2, e2⟩ <;> omega
+
+/-- The words below the root block are `w1`'s. -/
+theorem rmem_old (P : BootLay1 kb ib nc) {b : U64} (hb : b.val + 8 ≤ RRn) :
+    bL.mem SR b = bL.mem S1 b := by
+  have h128 := P.w0.nc128
+  have e1 : bL.mem SR b = bL.mem (w1vS kb ib nc r now mt sl uw) b := by
+    rw [richMem, w1vMem, richFM_keep (b := b) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [e1, memV_keep (b := b) (by omega) (by omega) (by omega) (by omega)]
 
 /-! ## Original caps -/
 
@@ -300,18 +339,18 @@ theorem rich_fhOK (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
   · have ht1 : t ∈ (w1H kb ib nc).tcbs := g
     have hf := hW.fhOK t (by rw [← hW.tcbs]; exact ht1)
     have key : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∈ w1OS kb ib nc ∧
-        ¬ ∃ i, i < 8192 ∧ (slotIdx t layout.tcb.SLOT_FAULT_HANDLER).val = RRn + 32 * i := by
+        ∀ i, i < 8192 → (slotIdx t layout.tcb.SLOT_FAULT_HANDLER).val = RRn + 32 * i → i < 53 + nc ∨ 64 + nc ≤ i := by
       rcases w1T P ht1 with h | rfl
       · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
         refine ⟨Or.inl (Or.inl (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER, by omega, rfl⟩)), ?_⟩
         have hv := slotIdx_val (t := t) (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega) (by omega)
-        rintro ⟨i, hi', e'⟩
-        omega
+        intro i hi' e'
+        exfalso; omega
       · refine ⟨Or.inl (Or.inr ⟨layout.tcb.SLOT_FAULT_HANDLER, by omega, rfl⟩), ?_⟩
         have hv := slotIdx_val (t := bwv RTb) (i := layout.tcb.SLOT_FAULT_HANDLER) (by rw [vRT]; norm_num) (by omega)
-        rintro ⟨i, hi', e'⟩
+        intro i hi' e'
         rw [vRT] at hv
-        omega
+        exfalso; omega
     rw [rcap_old P key.1 key.2]
     rcases hf with h | ⟨ep, b0, b1, b2, b3, b4, h, hep⟩
     · exact Or.inl h
@@ -359,6 +398,120 @@ theorem rich_frTh (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
   · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
   · rw [e] at hc; simp [devC] at hc
   · rw [e] at hc; cases hc
+
+theorem rich_utBlk (hW : W1W kb ib nc r now mt sl uw) (P : BootLay1 kb ib nc) :
+    UtBlk39A bst (richOS kb ib nc) SR := by
+  intro u hu q b fi d h
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact hW.utBlk u hw q b fi d (e.symm.trans h)
+  · rw [e] at h; interval_cases k <;> simp [newC] at h
+  · rw [e] at h; interval_cases k <;> simp [vcC] at h
+  · rw [e] at h
+    simp only [devC, capability.Cap.Untyped.injEq] at h
+    obtain ⟨-, rfl, -⟩ := h
+    decide
+  · rw [e] at h; cases h
+
+theorem rich_specZero (hW : W1W kb ib nc r now mt sl uw) (P : BootLay1 kb ib nc) :
+    SpecZeroFreeA bst (richOS kb ib nc) SR (richSUA kb ib nc now mt sl uw) := by
+  intro a ⟨u, hu, q, b, fi, d, hc, hd, h1, h2⟩
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact hW.specZero a ⟨u, hw, q, b, fi, d, e.symm.trans hc, hd, h1, h2⟩
+  · rw [e] at hc; interval_cases k <;> simp [newC] at hc
+  · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
+  · rw [e] at hc
+    simp only [devC, capability.Cap.Untyped.injEq] at hc
+    obtain ⟨-, -, -, rfl⟩ := hc
+    cases hd
+  · rw [e] at hc; cases hc
+
+theorem rich_ptCapIn (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc)
+    (hW : W1W kb ib nc r now mt sl uw) : PtCapInA (richZA kb ib nc) (bL.mem SR) := by
+  intro y hy ptr asid va h
+  have hyo := richIsSlot hL hK P hy
+  change capA bst SR y = .PageTable ptr true asid va at h
+  rcases rcap_cases P hyo with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · rcases hW.ptCapIn y ((Set.ext_iff.1 (w1OS_eqA hL hK P) y).2 hw) ptr asid va
+      (by show capA bst S1 y = _; rw [← e]; exact h) with a | b
+    · exact Or.inl a
+    · exact absurd b (Set.notMem_empty _)
+  · rw [e] at h
+    have h2 : k = 2 := by interval_cases k <;> simp [newC] at h <;> rfl
+    subst h2
+    simp [newC] at h
+    obtain ⟨rfl, -⟩ := h
+    exact Or.inr (by show bwv T2n = bwv T2n; rfl)
+  · rw [e] at h; interval_cases k <;> simp [vcC] at h
+  · rw [e] at h; simp [devC] at h
+  · rw [e] at h; cases h
+
+/-- The two VCPU caps are in slots of `richOS`. -/
+theorem rich_vc_slot (P : BootLay1 kb ib nc) {k : Nat} (hk : k < 2) :
+    ∃ x, x ∈ richOS kb ib nc ∧ capA bst SR x = vcC k := by
+  have h128 := P.w0.nc128
+  have hv : (bwv (vcLo nc + 32 * k)).val = vcLo nc + 32 * k := bwv_val (by omega)
+  refine ⟨bwv (vcLo nc + 32 * k), Or.inl (Or.inr ⟨58 + nc + k, by omega, by rw [hv]; omega⟩), ?_⟩
+  exact capR_vc hk hv (by omega)
+
+theorem rich_deadExt (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    DeadExtA bst (richZA kb ib nc) (richOS kb ib nc) ∅ (fun _ => []) SR (richSUA kb ib nc now mt sl uw) := by
+  have h128 := P.w0.nc128
+  have noV : ∀ v ∈ richV, ¬ DeadA bst (richOS kb ib nc) .vcpu SR v := by
+    intro v hv hd
+    simp only [richV, Set.mem_insert_iff, Set.mem_singleton_iff] at hv
+    rcases hv with rfl | rfl
+    · obtain ⟨x, hx, hc⟩ := rich_vc_slot (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl)
+        (uw := uw) P (k := 0) (by norm_num)
+      exact hd x hx (by rw [hc]; simp [vcC, NamesDA])
+    · obtain ⟨x, hx, hc⟩ := rich_vc_slot (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl)
+        (uw := uw) P (k := 1) (by norm_num)
+      exact hd x hx (by rw [hc]; simp [vcC, NamesDA])
+  refine
+    { vcpu := fun v hv hd => (noV v hv hd).elim
+      reply := fun r hr => absurd hr (Set.notMem_empty _)
+      asid := ?_
+      tvcpu := ?_
+      vcDeadRun := fun v hv hd => (noV v hv hd).elim
+      replyTcb := fun r hr => absurd hr (Set.notMem_empty _) }
+  · intro i p h hd
+    change w1AsidA i = some (specPtr p) at h
+    unfold w1AsidA at h
+    split_ifs at h
+    have hp : p = bwv PLb := specPtr_inj (Option.some.inj h).symm
+    have h6 : rs 6 ∈ w1OS kb ib nc := Or.inr ⟨6, by norm_num, rfl⟩
+    have hc6 : capA bst S1 (rs 6) = .AsidPool (bwv PLb) 0#u64 := by
+      rw [cap_root P (i := 6) (by norm_num) (rs_val (by norm_num))]; rfl
+    have hc : capA bst SR (rs 6) = .AsidPool (bwv PLb) 0#u64 := by
+      rw [rcap_old P h6 (fun i2 hi2 e2 => by rw [rs_val (by norm_num)] at e2; omega), hc6]
+    exact hd (rs 6) (Or.inl h6) ⟨0#u64, by rw [hc, hp]⟩
+  · intro t ht hd
+    have ht' : richH kb ib nc t = some .tcb := ht
+    have hk := P.kbR
+    have hi := P.ibR
+    rcases richH_cases ht' with g | ⟨-, g⟩
+    · rcases newH_cases g with ⟨e, -⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩
+      · have : t = bwv TVn := UScalar.eq_of_val_eq (e.trans vTV.symm)
+        subst this
+        exact rich_tv_bind h128
+      all_goals cases h
+    · have ht1 : t ∈ (w1H kb ib nc).tcbs := g
+      rcases w1T P ht1 with h | rfl
+      · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+        have hdw : DeadA bst (w1OS kb ib nc) .tcb S1 t := fun u hu => by
+          rcases rcap_old_or_null P hu with e' | e'
+          · rw [← e']; exact hd u (Or.inl hu)
+          · rw [e']; exact not_namesD_nullA _ _
+        have h0 := hW.tvcpu t (by rw [← hW.tcbs]; exact ht1) hdw
+        have hw : (wa t 3664#u64).val = t.val + 3664 := wal (y := 3664#u64) (k := 3664) rfl (by omega)
+        rw [rmem_old P (by omega)]
+        exact h0
+      · exfalso
+        have h1 : (rs 1) ∈ w1OS kb ib nc := Or.inr ⟨1, by norm_num, rfl⟩
+        have hc1 : capA bst S1 (rs 1) = .Thread (bwv RTb) := by
+          rw [cap_root P (i := 1) (by norm_num) (rs_val (by norm_num))]; rfl
+        have hc : capA bst SR (rs 1) = .Thread (bwv RTb) := by
+          rw [rcap_old P h1 (fun i2 hi2 e2 => by rw [rs_val (by norm_num)] at e2; omega), hc1]
+        exact hd (rs 1) (Or.inl h1) (Or.inl hc)
 
 end g2
 
