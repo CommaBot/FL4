@@ -68,15 +68,15 @@ theorem rich_pool_word (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (o : U64) (ho 
 
 theorem rich_untag_s2 : (bwv (S2n + 1) &&& ~~~(3#u64)) = bwv S2n ∧ (bwv (S2n + 1) &&& 3#u64) = 1#u64 := by
   have un : (bwv (S2n + 1) &&& ~~~ vspace.ROOT_TAG) = bwv S2n := by simp only [vspace.ROOT_TAG]; rfl
-  have tg : (bwv (S2n + 1) &&& vspace.ROOT_TAG) = vspace.ROOT_S2 := by
-    simp only [vspace.ROOT_TAG, vspace.ROOT_S2]; rfl
+  have tg : (bwv (S2n + 1) &&& vspace.ROOT_TAG) = 1#u64 := by
+    simp only [vspace.ROOT_TAG]; rfl
   simp only [vspace.ROOT_TAG] at un tg
   exact ⟨un, tg⟩
 
 theorem rich_untag_hw : (bwv (HWn + 2) &&& ~~~(3#u64)) = bwv HWn ∧ (bwv (HWn + 2) &&& 3#u64) = 2#u64 := by
   have un : (bwv (HWn + 2) &&& ~~~ vspace.ROOT_TAG) = bwv HWn := by simp only [vspace.ROOT_TAG]; rfl
-  have tg : (bwv (HWn + 2) &&& vspace.ROOT_TAG) = vspace.ROOT_HIGH := by
-    simp only [vspace.ROOT_TAG, vspace.ROOT_HIGH]; rfl
+  have tg : (bwv (HWn + 2) &&& vspace.ROOT_TAG) = 2#u64 := by
+    simp only [vspace.ROOT_TAG]; rfl
   simp only [vspace.ROOT_TAG] at un tg
   exact ⟨un, tg⟩
 
