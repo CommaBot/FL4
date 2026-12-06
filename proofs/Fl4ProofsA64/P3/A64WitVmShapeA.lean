@@ -1,10 +1,12 @@
 /-
-P3 (aarch64, A64 P6 guest-A E4, A1w, part 1): **the guest-B entry hypotheses cannot hold at a `runningVM` current thread.**
+P3 (aarch64, A64 P6 guest-A E4, A1w, part 1): **the guest-B entries start from a `running` bound-VCPU thread, not `runningVM`.**
 
 `KEntryFaultInA.J` is a `JSyscallA`, which extends `JStage3EntryA` and so carries `SActA σ` (`f2`: the current thread is
-`running | restart | inactive | idleThreadState`). Every guest-B `*EntryHyps` has an `I : KEntryFaultInA` field, hence
-`VcpuFaultEntryHyps`, `VgicEntryHyps` and `VppiBoundEntryHyps` are uninhabited exactly when the current thread is
-`runningVM`, the state a guest trap starts from (`KExitVmAt`).
+`running | restart | inactive | idleThreadState`). Every guest-B `*EntryHyps` has an `I : KEntryFaultInA` field, so none of
+`VcpuFaultEntryHyps`, `VgicEntryHyps`, `VppiBoundEntryHyps` holds at a `runningVM` current thread. That is the design (B1: "the
+caller of a bound-VCPU entry is not in `TS_RUNNING_VM`"), and `VcpuRelA.bind_run_disj` forces it (a bound VCPU thread has
+`RUN_VCPU = 0`): the run-link exits (`runExit`, `runVppi`, the guest-resume `finish`) start from `KExitVmAt`; the bound-VCPU entries
+from `KExitAt` at a thread with `tcbVcpu ≠ none`.
 
 * `KEntryFaultInA.curNotVm`, `VcpuFaultEntryHyps.curNotVm`, `VgicEntryHyps.curNotVm`, `VppiBoundEntryHyps.curNotVm`.
 
