@@ -766,9 +766,18 @@ theorem rich_scsok (P : BootLay1 kb ib nc) :
     obtain ⟨z, hz⟩ := hp
     rw [Heap.scBits_eq hz, Heap.scBits_eq (richH_of_w1 P hz)]
   rw [hS, rich_frame P]
-  refine { sub := fun b hb => rich_omega_sup P (W.sub b hb), ks := W.ks,
-    ksΩ := fun o ho h8 => rich_omega_sup P (W.ksΩ o ho h8), disj := ?_, all := ?_, act := ?_,
-    spor := fun c hc _ => hc, spSg := W.spSg, rep := fun c hc _ => hc, repSg := W.repSg, scKs := ?_ }
+  refine
+  { sub := fun b hb => rich_omega_sup P (W.sub b hb)
+    ks := W.ks
+    ksΩ := fun o ho h8 => rich_omega_sup P (W.ksΩ o ho h8)
+    disj := ?_
+    all := ?_
+    act := ?_
+    spor := fun c hc _ => hc
+    spSg := W.spSg
+    rep := fun c hc _ => hc
+    repSg := W.repSg
+    scKs := ?_ }
   · intro t ht h1 h2 b hb
     rcases (rich_tcbs_iff P).1 ht with rfl | h
     · exact absurd (r_scA_tv P) h1
