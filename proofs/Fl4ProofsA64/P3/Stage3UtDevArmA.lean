@@ -164,9 +164,9 @@ theorem JSyscallA.untypedRetypeDevRstA {ar : machine.Arch A} (hA : P0.ArchTotal 
       · rw [h0]; exact McGrowA.refl m
       · rw [h0]; exact dropMA_growA _ m
     obtain ⟨⟨⟩, σ1⟩ := r
-    have hcur : (utInvStA t retypeBase us slots σ1).curThread = σ.curThread := kp.glob.cur.trans kc.glob.cur
+    have hcur : (utInvStA t (specPtr aligned) usF.val (windowSlotsA dest rd off.val win.val) σ1).curThread = σ.curThread := kp.glob.cur.trans kc.glob.cur
     have B := Sched.BodyOKA.ofGrow hg (Sched.BodyOKA.ofUtKeepCurA J hkT (kc.trans kp.cur))
-    refine ⟨s1, a1, utInvStA t retypeBase us slots σ1, ?_,
+    refine ⟨s1, a1, utInvStA t (specPtr aligned) usF.val (windowSlotsA dest rd off.val win.val) σ1, ?_,
       ⟨xT, hkT, vm _ _ _ _ _ (utInvoke_reset_memA hm hr)⟩, curW_keptA J.toJStage3A J' hcur,
       A64RelS3.ofJg hg J' B rfl⟩
     rw [hdc, hdec]
