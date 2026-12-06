@@ -48,6 +48,7 @@ theorem wakeRegs_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef) (badge : Badge
         refine ⟨?_, by simp⟩
         exact SigInv.of_tcbUpdate hI hnq h0 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
           (fun x hx => by simp [tcbStToAuth] at hx) hy (by simp)
+          (by simp [receiveBlocked])
     · refine IVH.ofFC hm (inferInstance : IsFC _).fc (fun σ hs => hs.1) ?_
       rintro σ x ⟨hh, ⟨hK, hk⟩⟩ hx
       have hf := (inferInstance : IsFC (setThreadStateAct (Z := Z) d)).fc σ x hx
@@ -63,7 +64,7 @@ theorem wakeRegs_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef) (badge : Badge
       exact wake_chain hauth hrecv hb (Function.update t0.tcbArch.tcbContext.userRegs badge_register badge)
         t0.tcbSchedContext t0.tcbFault (Or.inl rfl) (Or.inl rfl)
     · refine ⟨?_, ⟨Function.update t0.tcbArch.tcbContext.userRegs badge_register badge, ?_⟩⟩
-      · exact SigInv.of_tcbUpdate hK.1 hK.2 hk1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx) hy (by simp)
+      · exact SigInv.of_tcbUpdate hK.1 hK.2 hk1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx) hy (by simp) (fun _ => rfl)
       · show Function.update _ _ _ d = _
         rw [Function.update_self]
         rfl

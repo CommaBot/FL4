@@ -16,11 +16,19 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
+/-- [S] The thread bound to notification `n`, if any, is not blocked receiving on an endpoint. -/
+def NotRecvBound (n : ObjRef) (σ : State Z) : Prop :=
+  ∀ x t tc, σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t → σ.kheap t = some (.tcb tc) →
+    receiveBlocked tc.tcbState = false
+
 /-- The invariants the signal path carries. -/
 structure SigInv (aag : PASA L) (σ : State Z) : Prop where
   pas : PasRefined aag σ
+  /-- [J-pending] (discharged before the merge into `p4-int`) -/
   qb : NtfnQueueBlockedA σ
   inv0 : Inv0 σ
+  /-- [S] (retired in S3b) no notification-bound thread waits on an endpoint (kept: a signal never blocks a thread). -/
+  nrb : ∀ n, NotRecvBound n σ
 
 theorem partialInv_some {α β : Type} [Nonempty α] (f : α → β) (x : β) {e : α} (h : partialInv f x = some e) :
     f e = x := by

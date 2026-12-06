@@ -1,9 +1,8 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **`sendSignal` integrity.** A signal either makes the notification active (idle with no
 receive-blocked bound thread, or already active: one `troa_ntfn` step with the signaller's `notify` authority) or wakes
-the head of its queue (`updateWaitingNtfn_iv`). Tags: [S] `NotRecvBound n` (the notification's bound thread is not
-blocked on an endpoint: that path unblocks an endpoint, S3's `epUnblock`); [J] `NtfnQueueBlockedA`, [S] `Inv0` (inside
-`SigInv`); `hauth` is the signaller's authority, discharged by the callers from the policy flags. No other premises.
+the head of its queue (`updateWaitingNtfn_iv`). Tags (inside `SigInv`): [S] no notification-bound thread is receive-blocked
+(that path unblocks an endpoint, S3's `epUnblock`), [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`; `hauth` is the signaller's authority, discharged by the callers from the policy flags. No other premises.
 -/
 import Fl4ProofsA64.P4.AcWake5
 
@@ -18,11 +17,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
-
-/-- [S] The thread bound to notification `n`, if any, is not blocked receiving on an endpoint. -/
-def NotRecvBound (n : ObjRef) (σ : State Z) : Prop :=
-  ∀ x t tc, σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t → σ.kheap t = some (.tcb tc) →
-    receiveBlocked tc.tcbState = false
 
 theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) (x : Notification)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) :
@@ -42,7 +36,7 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
     by_cases hx : v = n
     · subst hx; rw [Function.update_self] at hv; cases hv; exact absurd rfl (hn _)
     · rw [Function.update_of_ne hx] at hv; exact hv
-  refine ⟨PasRefined.of_ntfnUpdate hs.1.pas hk rfl rfl rfl rfl rfl, ?_, ?_⟩
+  refine ⟨PasRefined.of_ntfnUpdate hs.1.pas hk rfl rfl rfl rfl rfl, ?_, ?_, ?_⟩
   · intro m z q hmz hz t ht
     by_cases hx : m = n
     · subst hx
@@ -59,38 +53,48 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
       rw [Function.update_of_ne hne]; exact htc
   · intro p u hp
     exact hs.1.inv0 p u (nt p _ hp (by simp))
+  · intro m z tp tc hmz hb htc
+    have htc' := nt tp _ htc (by simp)
+    by_cases hx : m = n
+    · subst hx
+      simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hmz
+      subst hmz
+      exact hs.1.nrb m y tp tc hk hb htc'
+    · change Function.update _ _ _ m = _ at hmz
+      rw [Function.update_of_ne hx] at hmz
+      exact hs.1.nrb m z tp tc hmz hb htc'
 
 theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) :
-    IV aag (fun σ => SigInv aag σ ∧ NotRecvBound n σ) (sendSignal n badge : SMonad Z Unit) (fun _ σ => SigInv aag σ) := by
+    IV aag (fun σ => SigInv aag σ) (sendSignal n badge : SMonad Z Unit) (fun _ σ => SigInv aag σ) := by
   unfold sendSignal
-  refine IV.bind (Q' := fun x σ => (SigInv aag σ ∧ NotRecvBound n σ) ∧ σ.kheap n = some (.notification x))
+  refine IV.bind (Q' := fun x σ => SigInv aag σ ∧ σ.kheap n = some (.notification x))
     (IV.getNotification n) fun x => ?_
   cases hobj : x.ntfnObj with
   | idleNtfn =>
     cases hbound : x.ntfnBoundTcb with
     | none =>
       dsimp only
-      exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => ⟨hs.1.1, hs.2⟩) fun _ _ h => h
+      exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => hs) fun _ _ h => h
     | some t =>
       dsimp only
       refine IV.bind (Q' := fun st σ => (SigInv aag σ ∧ σ.kheap n = some (.notification x)) ∧
           receiveBlocked st = false) ?_ fun st => ?_
       · unfold getThreadState threadGet
-        refine IV.bind (Q' := fun tc σ => ((SigInv aag σ ∧ NotRecvBound n σ) ∧ σ.kheap n = some (.notification x)) ∧
+        refine IV.bind (Q' := fun tc σ => (SigInv aag σ ∧ σ.kheap n = some (.notification x)) ∧
             σ.kheap t = some (.tcb tc))
           (IV.getsThe (getTcb t) fun σ tc hs h => ⟨hs, getTcb_eq.mp h⟩) fun tc => ?_
-        exact IV.pure _ fun σ hs => ⟨⟨hs.1.1.1, hs.1.2⟩, hs.1.1.2 x t tc hs.1.2 hbound hs.2⟩
+        exact IV.pure _ fun σ hs => ⟨hs.1, hs.1.1.nrb n x t tc hs.1.2 hbound hs.2⟩
       · refine IV.ite' _ _ (fun hr => fun σ hs => ?_) fun _ => ?_
         · rw [hs.2] at hr; cases hr
         · exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => hs.1) fun _ _ h => h
   | waitingNtfn queue =>
     cases hbound : x.ntfnBoundTcb <;> dsimp only <;>
       exact IV.conseq (updateWaitingNtfn_iv hm n queue badge hauth)
-        (fun σ hs => ⟨hs.1.1, x, queue, hs.2, hobj⟩) fun _ _ h => h
+        (fun σ hs => ⟨hs.1, x, queue, hs.2, hobj⟩) fun _ _ h => h
   | activeNtfn b =>
     cases hbound : x.ntfnBoundTcb <;> dsimp only <;>
-      exact IV.conseq (setActive_iv hm n _ x hauth) (fun σ hs => ⟨hs.1.1, hs.2⟩) fun _ _ h => h
+      exact IV.conseq (setActive_iv hm n _ x hauth) (fun σ hs => hs) fun _ _ h => h
 
 end
 
