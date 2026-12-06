@@ -728,7 +728,7 @@ theorem rich_capCol (P : BootLay1 kb ib nc) :
         unfold rcapOf
         rw [if_pos (by omega), show 57 + nc - (53 + nc) = 4 by omega]
         simp [newC]
-      refine ⟨rs (57 + nc), Or.inl (slot_os (by omega)), bwv FRn, .Large, 3#u64, false, false, false, 0#u64, 0#u64, 21#u64,
+      refine ⟨rs (57 + nc), Or.inl (slot_os (by omega)), bwv FRn, .Large, 3#u64, false, false, 0#u64, 0#u64, 21#u64,
         hc, frame_large_bits, by rw [vFR]; omega, by rw [vFR, e21]; omega⟩
   · have hoff : ∀ u ∈ richOS kb ib nc, ∀ p b i, capA bst SR u = .Untyped p b i false →
         ∀ w ∈ FrameWords bst (richOS kb ib nc) SR, ¬ (p.val ≤ w.val ∧ w.val < p.val + 2 ^ b.val) := by
