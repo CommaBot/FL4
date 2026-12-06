@@ -422,25 +422,25 @@ theorem rich_vppiScope (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (h
   rw [rich_vc_val] at hv ⊢
   exact fun _ _ _ _ => Or.inl (core.2 v0 hv _)
 
-/-- **`VcpuFaultEntryHyps` at `w1r` modulo `hFin`** (the one [J] binder left, `hFin`, is the next argument). -/
+/-- **`VcpuFaultEntryHyps` at `w1r` modulo `hFin`** (the one [J] binder left, `hFin`, is the next argument; `hCs` is `rich_hCs`). -/
 def rich_vcpuHyps (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (a : WA) (ha : WClock a (σ2).machineState) (hCs : ∀ c ∈ (ZW).Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (a : WA) (ha : WClock a (σ2).machineState)
     {tm : WA → Nat → DeadlineViewA} {view : Fl4SpecA64.State Unit → Fl4SpecA64.Fl4TimerView} :=
-  VcpuFaultEntryHyps.ofJ (tm := tm) (view := view) O hCs (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+  VcpuFaultEntryHyps.ofJ (tm := tm) (view := view) O (rich_hCs O) (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
     (rich_hCharge (c0 := c0) (r := r) (mt := mt) (uw := uw) O hsl a) (rich_vcpuScope (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
 
 /-- **`VgicEntryHyps` at `w1r` modulo `hFin`.** -/
 def rich_vgicHyps (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (a : WA) (ha : WClock a (σ2).machineState) (hCs : ∀ c ∈ (ZW).Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (a : WA) (ha : WClock a (σ2).machineState)
     {tm : WA → Nat → DeadlineViewA} {view : Fl4SpecA64.State Unit → Fl4SpecA64.Fl4TimerView} :=
-  VgicEntryHyps.ofJ (tm := tm) (view := view) O hCs (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+  VgicEntryHyps.ofJ (tm := tm) (view := view) O (rich_hCs O) (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
     (rich_hChargeG (c0 := c0) (r := r) (mt := mt) (uw := uw) O hsl a) (rich_vgicScope (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
 
 /-- **`VppiBoundEntryHyps` at `w1r` modulo `hFin`.** -/
 def rich_vppiHyps (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (a : WA) (ha : WClock a (σ2).machineState) (hCs : ∀ c ∈ (ZW).Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (a : WA) (ha : WClock a (σ2).machineState)
     {tm : WA → Nat → DeadlineViewA} {view : Fl4SpecA64.State Unit → Fl4SpecA64.Fl4TimerView} :=
-  VppiBoundEntryHyps.ofJ (tm := tm) (view := view) O hCs (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+  VppiBoundEntryHyps.ofJ (tm := tm) (view := view) O (rich_hCs O) (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
     (rich_hChargeG (c0 := c0) (r := r) (mt := mt) (uw := uw) O hsl a)
     (rich_vppiScope (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha 27#u64)
 
