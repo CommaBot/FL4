@@ -18,7 +18,7 @@ import Fl4ProofsA64.P3.VsUniqStaleA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
 
 noncomputable section
 
@@ -153,7 +153,7 @@ theorem ept_unmap_table_loop_hitA {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem
               omega
             · show rm1.val ≤ 3
               omega
-            · exact UmLvA.tab E hchT hchR (by show Sh2 _ = (core.num.U64.wrapping_sub sh 9#u64).val; omega) hw
+            · exact UmLvA.tab E hchT hchR (hchS.trans e9.symm) hw
             · show WalkSlotA _ _ _ _ _ (2 ^ 9) _
               rw [e9]; exact hW'
             · show rm1.val < rm.val
