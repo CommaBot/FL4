@@ -1586,6 +1586,7 @@ import Fl4ProofsA64.P3.DelStepAsmA
 import Fl4ProofsA64.P3.Stage3SchedWrTA
 import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.Stage3TsBA
+import Fl4ProofsA64.P3.Stage3KEntryIrqVmA
 import Fl4ProofsA64.P3.Stage3SchedOpsTA
 import Fl4ProofsA64.P3.Stage3SchedWrNTA
 import Fl4ProofsA64.P3.DelPpA
