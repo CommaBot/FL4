@@ -114,7 +114,8 @@ def KExitVmAt (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a 
       (J7A st (J7R2A st ar nA)) s a σ m ∧
     CurInvA σ ∧ OffOKA σ ∧ OffReadyA σ ∧ ActIdleA σ ∧ (σ.curSc ≠ Fl4SpecA64.idleScPtr → Sched.NotIdleScA m σ.curSc) ∧
     Sched.ValidMachineTimeA σ ∧ SActVmA σ ∧
-    (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x.tcbState = .ext .runningVM)
+    (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x.tcbState = .ext .runningVM ∧ x.tcbExt.tcbRunVcpu ≠ none) ∧
+    σ.schedulerAction = .resumeCurThread
 
 /-- **The next entry's record at some grown view** (R1): `KExitAt` at a `McGrowA`-grown `m'`. A Retype that creates
 a TCB changes the ghost `McState`; every other body keeps it (`McGrowA.refl`). -/
