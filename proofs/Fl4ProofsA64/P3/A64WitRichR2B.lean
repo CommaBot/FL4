@@ -1,0 +1,75 @@
+/-
+P3 (aarch64, A64 P7, line `rich`, R2 part 3): the cap-local fields of the rich `S1aR2`.
+-/
+import Fl4ProofsA64.P3.A64WitRichR2A
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+
+noncomputable section
+open Classical
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section r2b
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "S1" => w1S kb ib nc r now mt sl uw
+
+theorem w1Pt_ne_kt {p : U64} (h : p ∈ w1Pt) : p ≠ bwv KTb := fun e => by
+  rw [e] at h
+  have h' : (bwv KTb).val = VSb ∨ (bwv KTb).val = PLb ∨ (bwv KTb).val = L1b ∨ (bwv KTb).val = L2b ∨
+    (bwv KTb).val = L3b := h
+  rw [vKT] at h'
+  norm_num at h'
+
+theorem new_ne_kt : bwv S2n ≠ bwv KTb ∧ bwv HWn ≠ bwv KTb ∧ bwv T2n ≠ bwv KTb ∧ bwv UPn ≠ bwv KTb := by
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_, fun e => ?_⟩ <;>
+    (have := congrArg (fun x : U64 => x.val) e; simp only [vS2, vHW, vT2, vUP, vKT] at this; omega)
+
+theorem rich_KtH_new {p : U64} {k : HKind} (h : p ≠ bwv KTb) (e : richH kb ib nc p = some k) :
+    KtH (richH kb ib nc) {bwv KTb} p = some k :=
+  (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12)
+    (fun hm => h (Set.mem_singleton_iff.1 hm))).trans e
+
+/-- `PtCap` at `w1r`. -/
+theorem rich_pageTables (P : BootLay1 kb ib nc) : PtCap bst richPt (richOS kb ib nc) SR := by
+  intro y hy p m a v h
+  obtain ⟨c1, -, -, -⟩ := rich_ptCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+  exact c1 p m a v h
+
+/-- `PtObjects` at `w1r`. -/
+theorem rich_ptObjects (P : BootLay1 kb ib nc) :
+    PtObjects bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) SR := by
+  obtain ⟨n2, -, n3, n4⟩ := new_ne_kt
+  refine rich_capInv P ?_ ?_ (fun k _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
+    (fun _ _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h)
+  · intro y hy t m a v cap
+    have ht := (w1_ptCapK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy).1 t m a v cap
+    exact rich_KtH_new (w1Pt_ne_kt ht) (richH_of_w1 P (w1_pt t ht))
+  · intro k hk t m a v h
+    unfold newC at h
+    split_ifs at h <;> first
+      | (cases h; done)
+      | (cases h; exact rich_KtH_new n3 rich_T2)
+      | (cases h; exact rich_KtH_new n4 rich_UP)
+
+/-- `HvObjects` at `w1r`. -/
+theorem rich_hvObjects (P : BootLay1 kb ib nc) :
+    HvObjects bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) SR := by
+  obtain ⟨-, n2, -, -⟩ := new_ne_kt
+  refine rich_capInv P ?_ ?_ (fun k _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
+    (fun _ _ _ h => by cases h) (fun _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
+  · intro y hy p m a cap
+    exact ((w1_ptCapK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy).2 p m a cap).elim
+  · intro k hk p m a h
+    obtain ⟨-, rfl⟩ := newC_hv h
+    exact rich_KtH_new n2 rich_HW
+
+end r2b
+
+end
+
+end Fl4ProofsA64.P3.Wit
