@@ -119,6 +119,34 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
   {s : S} {a : A} {σ : State Unit} {m : McState} {Clock : A → MachineState → Prop}
   {Final : S → A → State Unit → Prop}
 
+/-- [J] **The handler cap's scope at the post-write state**, guarded by the run that reaches it: the budget prefix of FL4
+(`budget_ok` answers `true`), the spec's (`fl4BudgetOk`), the spec's `FaultIP` write (`fl4VcpuFaultIP`) and the record
+at the state after FL4's `FAULT_IP := NEXT_IP` store (ghost lists `Q`, `Rl` float). The last disjunct is the delivery
+itself, for the scopes no arm covers. -/
+def VcpuFaultScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
+    (AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64)
+    (m : McState) (s : S) (a : A) (σ : State Unit) (hsr : U64) : Prop :=
+  ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab (τ τPC : State Unit),
+    syscall.budget_ok st ar s a = ok (true, sb, ab) → fl4BudgetOk (Z := Unit) σ = ({(true, τ)}, False) →
+    fl4VcpuFaultIP (Z := Unit) τ.curThread τ = ({((), τPC)}, False) →
+    JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
+      (J5A st) (J7A st (J7R2A st ar nA)) (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) ab τPC m →
+    FaultNullCaseA st (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) τPC ∨
+      FaultRecvCaseA st E (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) τPC ∨
+      FaultDonateCaseA st E (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) τPC ∨
+      FaultNoDonCaseA st E (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) τPC ∨
+      FaultBlockCaseA st E (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) τPC ∨
+      FaultDeliverA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m
+        (.VcpuFault hsr) (.archFault (.vcpuFault hsr.bv)) (L.wr sb (Endp.regA (L.curW sb) layout.reg.FAULT_IP)
+        (L.mem sb (regWA (L.curW sb) layout.reg.NEXT_IP))) ab τPC
+
 /-- The fault environment is insensitive to the ghost lists. -/
 theorem FaultEnvA.ghost (Env : FaultEnvA st ar Z) (Q : U64 → U64 → List U64) (Rl : U64 → List U64) :
     FaultEnvA st ar { Z with Q := Q, R := Rl } where
@@ -152,12 +180,7 @@ theorem vcpuFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hCharge : KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
-    (hcase : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) s' a' τ,
-      JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s' a' τ m →
-      FaultNullCaseA st s' τ ∨ FaultRecvCaseA st E s' τ ∨ FaultDonateCaseA st E s' τ ∨ FaultNoDonCaseA st E s' τ ∨
-        FaultBlockCaseA st E s' τ ∨ FaultDeliverA st ar AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf
-          stack κ hPl.ipa m (.VcpuFault hsr) (.archFault (.vcpuFault hsr.bv)) s' a' τ)
+    (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
     (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ →
       Sched.BodyOKA τ m →
@@ -192,8 +215,14 @@ theorem vcpuFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64
       rw [hset, bind_ok]
       have hcw : L.curW (L.wr s' (Endp.regA (L.curW s') layout.reg.FAULT_IP) v) = L.curW s' :=
         specPtr_inj (J2.sr.sch.curThread.symm.trans ct)
-      have D := J2.deliverFaultA hPl (Env.ghost Q Rl) (usrFault_vcpuA (L.curW (L.wr s' _ v)) hsr)
-        (fun _ _ => trivial) (hcase Q Rl _ a' _ J2)
+      have J2' := J2
+      have pc' := pc
+      rw [← hv] at J2' pc'
+      have hc2 := hcase Q Rl s' a' τ _ eq bspec pc' J2'
+      rw [hv] at hc2
+      have D := J2.deliverFaultA hPl (Env.ghost Q Rl)
+        (usrFault_vcpuA (L.curW (L.wr s' (Endp.regA (L.curW s') layout.reg.FAULT_IP) v)) hsr)
+        (fun _ _ => trivial) hc2
       unfold FaultDeliverA at D
       rw [eq_of_spec_fd (sched.cur_thread.spec (L := L) _), bind_ok,
         show L.mem (L.wr s' (Endp.regA (L.curW s') layout.reg.FAULT_IP) v)
@@ -208,6 +237,84 @@ theorem vcpuFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64
     (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
 
 end arm
+
+section top
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {s : S} {a : A} {σ : State Unit} {m : McState} {Clock : A → MachineState → Prop}
+  {tm : A → Nat → DeadlineViewA}
+
+/-- **`vcpuFault_recFA` with `finish` discharged** (as `vmFault_recFinA`). -/
+theorem vcpuFault_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64)
+    (view : State Unit → Fl4TimerView)
+    (hw32 : ucast 64 (ucast 32 hsr.bv : Word32) = hsr.bv)
+    (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
+    (hCharge : KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
+      (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
+    (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
+    (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
+    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+      FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
+    syscall.handle_vcpu_fault st ar s a hsr ⦃ r =>
+      StepPostA (KExitA st ar AR' hPl.ipa m)
+        (fl4BudgetVcpuFault (.archFault (.vcpuFault hsr.bv)) >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
+  vcpuFault_recFA hPl Env hsr kLimitA view hw32 I hCharge hcase fun s' a' τ mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ mem B.sw)
+
+/-- **The `vcpuFault` guest entry at the unified top** (module docstring): FL4's exported `handle_vcpu_fault` refines
+the spec entry `fl4VcpuFaultBody hsr` followed by `finish`, under the [S] guard `hg` (`hsr₃₂ ≠ UNKNOWN_FAULT`).
+No `hNat`: the caller of a bound-VCPU entry is not in `TS_RUNNING_VM`, so the plain `FinishAtA.hNative` is used. -/
+theorem kernelEntry_vcpuFaultA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64)
+    (view : State Unit → Fl4TimerView)
+    (hg : (ucast 32 hsr.bv : Word32) ≠ 0x2000000)
+    (hw32 : ucast 64 (ucast 32 hsr.bv : Word32) = hsr.bv)
+    (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
+    (hCharge : KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
+      (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
+    (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
+    (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
+    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+      FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
+    kCodeA st ar s a (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) ⦃ out =>
+      StepPostA (KExitA st ar AR' hPl.ipa m)
+        (kOpA (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
+  have hb := fl4VcpuFaultBody_eq (Z := Unit) hsr.bv hg
+  rw [hw32] at hb
+  show syscall.handle_vcpu_fault st ar s a hsr ⦃ out => StepPostA _ (fl4VcpuFaultBody hsr.bv >>= fun _ => fl4Finish kLimitA view) σ out ⦄
+  rw [hb]
+  exact vcpuFault_recFinA hPl Env hsr view hw32 I hCharge hcase arch P hFin
+
+/-- **The premises of `kernelEntry_vcpuFaultA`** as one structure (the theorem's binders, `tm` / `view` explicit): the
+`*EntryHyps` pattern of `A64Wit2TopA` / `A64Wit3ExitA`. Its inhabitant at a concrete world (the unified live-VCPU
+witness, guest-A's A1w) is the non-vacuity witness of the top. -/
+structure VcpuFaultEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
+    (AR AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (m : McState)
+    (Clock : A → MachineState → Prop) (s : S) (a : A) (σ : State Unit) (tm : A → Nat → DeadlineViewA)
+    (view : State Unit → Fl4TimerView) (hsr : U64) : Type where
+  hPl : ArchPlat ar
+  Env : FaultEnvA st ar Z
+  hg : (ucast 32 hsr.bv : Word32) ≠ 0x2000000
+  hw32 : ucast 64 (ucast 32 hsr.bv : Word32) = hsr.bv
+  I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
+  hCharge : KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
+    (sched.check_budget_restart st ar) fl4CheckBudgetRestart
+  hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr
+  arch : ArchSwFA st ar
+  P : FinPlatA ar AR'
+  hFin : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+    FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
+
+/-- The premises give `kernelEntry_vcpuFaultA`'s conclusion. -/
+theorem VcpuFaultEntryHyps.concl {hsr : U64} {view : State Unit → Fl4TimerView}
+    (h : VcpuFaultEntryHyps st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m Clock s a σ tm view hsr) :
+    kCodeA st ar s a (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) ⦃ out =>
+      StepPostA (KExitA st ar AR' h.hPl.ipa m)
+        (kOpA (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
+  kernelEntry_vcpuFaultA h.hPl h.Env hsr view h.hg h.hw32 h.I h.hCharge h.hcase h.arch h.P h.hFin
+
+end top
 
 end
 
