@@ -201,6 +201,126 @@ theorem rich_vsReach (P : BootLay1 kb ib nc) {p : U64}
     · rw [lk_word_h1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o ho] at h3
       exact (and3z h3).elim
 
+/-! ## Stage-2 reachability and `VsLk` -/
+
+theorem lk_tabT2 : wa (bwv (tabE T2n) &&& ept.ADDR_MASK) layout.PPTR_BASE = bwv T2n := by
+  unfold ept.ADDR_MASK layout.PPTR_BASE; rfl
+
+theorem lk_re : richRe (bwv S2n) = 2 ∧ richRe (bwv T2n) = 1 ∧ richBits (bwv S2n) = 13 ∧
+    richBits (bwv T2n) = 12 := by
+  have ne : bwv T2n ≠ bwv S2n := fun e => by
+    have := congrArg (fun x : U64 => x.val) e; simp only [vS2, vT2] at this; omega
+  unfold richRe richBits
+  rw [if_pos rfl, if_neg ne, if_pos rfl, if_neg ne]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem lk_word_s2 (hnc : nc ≤ 128) (o : U64) (ho : o.val < 8192) :
+    bL.mem SR (wa (bwv S2n) o) = if o.val = 0 then bwv (tabE T2n) else 0#u64 := by
+  have hv : (wa (bwv S2n) o).val = S2n + o.val := by
+    rw [wa_val_lt' (by rw [vS2]; omega), vS2]
+  rw [richVs_eq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib) hnc
+    (Or.inr (Or.inr ⟨by omega, by omega⟩))]
+  by_cases e : o.val = 0
+  · rw [if_pos e, w1vM_s2e (by omega)]
+  · rw [if_neg e, w1vM_zero (by omega) (by omega) (by omega) (by omega)]
+
+theorem lk_word_t2 (hnc : nc ≤ 128) (o : U64) (ho : o.val < 4096) :
+    bL.mem SR (wa (bwv T2n) o) = 0#u64 := by
+  have hv : (wa (bwv T2n) o).val = T2n + o.val := by
+    rw [wa_val_lt' (by rw [vT2]; omega), vT2]
+  rw [richVs_eq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib) hnc
+    (Or.inr (Or.inr ⟨by omega, by omega⟩))]
+  exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
+
+/-- **Stage-2 reachability at `w1r`**: the root and its one table. -/
+theorem rich_s2Reach (P : BootLay1 kb ib nc) {p : U64}
+    (h : S2Reach bst (PoolSet bst Set.univ SR) richRe richBits SR p) : p = bwv S2n ∨ p = bwv T2n := by
+  have hnc := P.w0.nc128
+  obtain ⟨r1, r2, r3, r4⟩ := lk_re
+  induction h with
+  | @root pool off hp ho _ h1 =>
+    have hn : bL.mem SR (wa pool off) ≠ 0#u64 := by
+      intro e; rw [e] at h1; exact (show (0#u64 &&& 3#u64 : U64) ≠ 1#u64 by decide) h1
+    rcases rich_active_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp ho hn with e | e | e
+    · rw [e] at h1; exact absurd h1 (by decide)
+    · rw [e, rich_untag_s2.1]; exact Or.inl rfl
+    · rw [e, rich_untag_hw.2] at h1; exact absurd h1 (by decide)
+  | @step p o _ hl ho _ h3 ih =>
+    rcases ih with rfl | rfl
+    · rw [r3] at ho
+      rw [lk_word_s2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o (by simpa using ho)] at h3 ⊢
+      by_cases e : o.val = 0
+      · rw [if_pos e, lk_tabT2]; exact Or.inr rfl
+      · rw [if_neg e] at h3; exact (and3z h3).elim
+    · rw [r4] at ho
+      rw [lk_word_t2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o (by simpa using ho)] at h3
+      exact (and3z h3).elim
+
+theorem lk_kt : bwv KTb ∉ w1Pt ∧ ¬ LkNew (bwv KTb) := by
+  constructor
+  · intro h
+    have h' : (bwv KTb).val = VSb ∨ (bwv KTb).val = PLb ∨ (bwv KTb).val = L1b ∨ (bwv KTb).val = L2b ∨
+      (bwv KTb).val = L3b := h
+    rw [vKT] at h'; omega
+  · rintro (e | e | e | e | e) <;>
+      (have := congrArg (fun x : U64 => x.val) e; simp only [vKT, vS2, vHW, vH1, vT2, vUP] at this; omega)
+
+theorem lk_newCap (P : BootLay1 kb ib nc) {k : Nat} (hk : k < 5) :
+    rsR (53 + nc + k) ∈ richOS kb ib nc ∧ capA bst SR (rsR (53 + nc + k)) = newC k := by
+  have h128 := P.w0.nc128
+  exact ⟨Or.inl (rsR_os (by omega)),
+    capR_newR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hk⟩
+
+/-- **`VsLk` at `w1r`** over the shared parameters of `A64WitRichR2Par`. -/
+theorem rich_vsLk (P : BootLay1 kb ib nc) :
+    VsLk bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) Set.univ richTb richTe {bwv KTb}
+      richLv richRe richBits SR where
+  bk1 t hr ht hk := by
+    rcases rich_vsReach (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hr with hw | rfl | rfl
+    · obtain ⟨y, hy, hm⟩ := w1_backed (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw
+      have hne : capA bst S1 y ≠ .Null := by
+        rcases hm with ⟨a, v, e⟩ | ⟨a, e⟩ | ⟨a, e⟩ | ⟨R, a, e, -⟩ | ⟨l, a, v, e⟩ <;> rw [e] <;>
+          intro h <;> cases h
+      exact ⟨y, Or.inl hy, by
+        rw [rich_cap_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy hne]; exact hm⟩
+    · obtain ⟨hy, hc⟩ := lk_newCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 1) (by norm_num)
+      exact ⟨_, hy, by rw [hc]; exact Or.inr (Or.inr (Or.inl ⟨3#u64, rfl⟩))⟩
+    · obtain ⟨hy, hc⟩ := lk_newCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 1) (by norm_num)
+      exact ⟨_, hy, by rw [hc]; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨bwv HWn, 3#u64, rfl, waHW.symm⟩)))⟩
+  bk2 t _ ht := by
+    rcases ht with rfl | rfl
+    · obtain ⟨hy, hc⟩ := lk_newCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 0) (by norm_num)
+      exact ⟨_, hy, by rw [hc]; exact Or.inr (Or.inr (Or.inr (Or.inr ⟨0#u64, 2#u64, 0#u64, rfl⟩)))⟩
+    · obtain ⟨hy, hc⟩ := lk_newCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 2) (by norm_num)
+      exact ⟨_, hy, by rw [hc]; exact Or.inl ⟨2#u64, 0#u64, rfl⟩⟩
+  kt t ht y hy hn := by
+    rw [Set.mem_singleton_iff.1 ht] at hn
+    rcases (rich_lkCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P y hy).2.1 _ hn with h | h
+    · exact lk_kt.1 h
+    · exact lk_kt.2 h
+  ex x hx y hy p n hu hm :=
+    (rich_lkCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P y hy).2.2 p hm
+      ((rich_lkCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P x hx).1 p n hu).1
+  zr x hx p n hu o ho h8 := by
+    obtain ⟨rfl, rfl⟩ := (rich_lkCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P x hx).1 p n hu
+    have hv : (wa (bwv UPn) o).val = UPn + o.val := by
+      rw [wa_val_lt' (by rw [vUP]; omega), vUP]
+    exact rich_blk_zero (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P.w0.nc128 (by omega)
+      (by omega) (by omega) (by omega)
+  vh := by
+    refine ⟨fun x hx p n hu => ?_, fun t hr ht hk => ?_, fun t hr ht => ?_⟩
+    · obtain ⟨rfl, rfl⟩ := (rich_lkCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P x hx).1 p n hu
+      exact ⟨12, by norm_num, rich_KtH_new new_ne_kt.2.2.2 rich_UP⟩
+    · rcases rich_vsReach (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hr with hw | rfl | rfl
+      · exact Or.inl (rich_KtH_new (fun e => hk (Set.mem_singleton_iff.2 e)) (richH_of_w1 P (w1Tb_h hw)))
+      · obtain ⟨hy, hc⟩ := lk_newCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 1) (by norm_num)
+        exact Or.inr ⟨bwv HWn, rich_KtH_new new_ne_kt.2.1 rich_HW, Or.inl rfl, _, hy, 3#u64, by rw [hc]; rfl⟩
+      · obtain ⟨hy, hc⟩ := lk_newCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 1) (by norm_num)
+        exact Or.inr ⟨bwv HWn, rich_KtH_new new_ne_kt.2.1 rich_HW, Or.inr waHW.symm, _, hy, 3#u64, by rw [hc]; rfl⟩
+    · rcases ht with rfl | rfl
+      · rw [lk_re.2.2.1]; exact rich_KtH_new new_ne_kt.1 rich_S2
+      · rw [lk_re.2.2.2]; exact rich_KtH_new new_ne_kt.2.2.1 rich_T2
+
 end r2lk
 
 end
