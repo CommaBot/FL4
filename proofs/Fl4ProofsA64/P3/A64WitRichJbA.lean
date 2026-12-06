@@ -667,6 +667,12 @@ theorem rvu_w0 (sh n : Nat) : walkIdx 0#u64 sh n = 0#u64 := by
 
 /-! ### Words of `w1r`'s memory -/
 
+/-- A word off the new block is `w1vM`'s. -/
+theorem rMem_w {b : U64} (h : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) :
+    bL.mem SV b = w1vM (w1M kb ib nc r now mt sl uw) b := by
+  show w1vFM nc _ _ = _
+  exact w1vFM_out h
+
 theorem rMem_asid (P : BootLay1 kb ib nc) {hi : U64} (hh : hi.val < 128) :
     bL.mem SR (atAF kb hi) = if hi.val = 0 then bwv PLb else 0#u64 := by
   have hkb := P.kbR
@@ -674,6 +680,7 @@ theorem rMem_asid (P : BootLay1 kb ib nc) {hi : U64} (hh : hi.val < 128) :
   have hk := P.w0.kbw
   have v := atAF_valA (kb := kb) hk hh
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [rMem_w (by omega)]
   exact w1v_asidW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hh
 
 theorem rMem_pool (P : BootLay1 kb ib nc) {lo : U64} (hl : lo.val < 512) :
@@ -685,6 +692,7 @@ theorem rMem_pool (P : BootLay1 kb ib nc) {lo : U64} (hl : lo.val < 512) :
   have v : (peAF (bwv PLb) lo).val = PLn + 8 * lo.val := by
     rw [peAF_valA (by rw [vPL]; norm_num) hl, vPL]
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [rMem_w (by omega)]
   exact w1v_poolW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
 
 theorem rMem_tb (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ w1Tb) {i : U64} (hi : i.val < 512) :
@@ -695,6 +703,7 @@ theorem rMem_tb (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ w1Tb) {i : U64} (h
   have e := w1Tb_val hp
   have v : (peAF p i).val = p.val + 8 * i.val := peAF_valA (by omega) hi
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [rMem_w (by omega)]
   exact w1v_tbW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp hi
 
 theorem rMem_zero (P : BootLay1 kb ib nc) {t : Nat} (ht : t = H1n ∨ t = T2n ∨ t = UPn) {i : U64}
@@ -706,6 +715,7 @@ theorem rMem_zero (P : BootLay1 kb ib nc) {t : Nat} (ht : t = H1n ∨ t = T2n �
     have e : (bwv t).val = t := bwv_val (by rcases ht with rfl | rfl | rfl <;> norm_num)
     rw [peAF_valA (by rw [e]; rcases ht with rfl | rfl | rfl <;> norm_num) hi, e]
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [rMem_w (by rcases ht with rfl | rfl | rfl <;> omega)]
   exact w1v_zeroPg ht hi
 
 theorem rMem_s2 (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 1024) :
@@ -716,7 +726,7 @@ theorem rMem_s2 (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 1024) :
   have v : (peAF (bwv S2n) i).val = S2n + 8 * i.val := by
     rw [peAF_val1kE (by rw [vS2]; norm_num) hi, vS2]
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  show w1vM (w1M kb ib nc r now mt sl uw) _ = _
+  rw [rMem_w (by omega)]
   by_cases h0 : i.val = 0
   · rw [if_pos h0]; exact w1vM_s2e (by omega)
   · rw [if_neg h0]; exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
@@ -913,7 +923,6 @@ theorem rich_s2Root_inv {a r' : U64} (h : S2RootOfAsidA w1Pp w1vX (richSA kb ib 
     · exfalso
       injection hf with h; injection h with h
       have := congrArg UScalar.val (specPtr_inj h); rw [vVS, vS2] at this; omega
-    · exfalso; cases hf
   exact asid16_ext (hh.trans (by decide)) (hl.trans (by decide))
 
 /-- A valid word of a Stage-2 entry of `w1r` is the root's entry 0. -/
