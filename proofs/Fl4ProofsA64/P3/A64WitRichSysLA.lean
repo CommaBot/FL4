@@ -81,7 +81,7 @@ theorem rich_cap_lo (P : BootLay1 kb ib nc) {x : U64}
   exact capV_keep (by omega) (by omega) (by omega) hw
 
 /-- **Root CNode slot `i`'s cap at `w1r`.** -/
-theorem rich_cap_rs (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) :
+theorem rich_cap_rs_sl (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) :
     capA bst SR (rs i) = rcapOf nc i := by
   have h128 : nc ≤ 128 := P.w0.nc128
   have hv : (rs i).val = RRb + 32 * i := rs_val hi
@@ -135,7 +135,7 @@ theorem rich_capS (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb ib nc)
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨i, h3, h4, rfl, e.trans g⟩))))
     · have hy' : y = rs i := UScalar.eq_of_val_eq (by rw [e, rs_val hi])
       subst hy'
-      exact Or.inr (Or.inl ⟨i, hi, rfl, rich_cap_rs P hi⟩)
+      exact Or.inr (Or.inl ⟨i, hi, rfl, rich_cap_rs_sl P hi⟩)
   · exact Or.inl (capR_tv h128 (i := i.val) hi (tvslot_val hi))
 
 /-- **Every `richOS` slot's cap is `RichK`.** -/
@@ -327,7 +327,7 @@ theorem rkPR_inj {nc i j : Nat} (hi : IsRkR nc i) (hj : IsRkR nc j) (e : rkPR nc
 theorem rcapOf_lt {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
   unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
-theorem rcapOf_big {nc i : Nat} (h : 64 + nc ≤ i) : rcapOf nc i = .Null := by
+theorem rcapOf_big_sl {nc i : Nat} (h : 64 + nc ≤ i) : rcapOf nc i = .Null := by
   unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
   have := capOf_null nc i
   exact this.2 (capOf_big (by omega))
@@ -379,15 +379,15 @@ theorem rcapOf_ptr {nc i : Nat} (h : IsRkR nc i) : ptrA (rcapOf nc i) = bwv (rkP
   exact capOf_rkP ho
 
 /-- The ghost's slots, in order. -/
-theorem richG_flat {nc : Nat} :
+theorem richG_flat_sl {nc : Nat} :
     (richG nc).flatten = [rs 2, ts 0#u64, rs 3, ts 1#u64, rs 10, ts 2#u64] ++ (richSingle nc).map rs := by
   simp only [richG, List.flatten_append, flat_single]; rfl
 
-theorem richG_mem {nc : Nat} {x : U64} : x ∈ (richG nc).flatten ↔
+theorem richG_mem_sl {nc : Nat} {x : U64} : x ∈ (richG nc).flatten ↔
     x ∈ [rs 2, ts 0#u64, rs 3, ts 1#u64, rs 10, ts 2#u64] ∨ ∃ i ∈ richSingle nc, rs i = x := by
-  rw [richG_flat, List.mem_append, List.mem_map]
+  rw [richG_flat_sl, List.mem_append, List.mem_map]
 
-theorem richG_len {nc : Nat} : ∀ ch ∈ richG nc, ch.length ≤ 2 := by
+theorem richG_len_sl {nc : Nat} : ∀ ch ∈ richG nc, ch.length ≤ 2 := by
   intro ch h
   simp only [richG, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_map] at h
   rcases h with (rfl | rfl | rfl) | ⟨i, -, rfl⟩ <;> simp
@@ -408,7 +408,7 @@ theorem six_disR {nc : Nat} (h128 : nc ≤ 128) :
   · exact rs_ne_ts hi' (by simp) e.symm
 
 theorem richG_nodup {nc : Nat} (h128 : nc ≤ 128) : (richG nc).flatten.Nodup := by
-  rw [richG_flat, List.nodup_append]
+  rw [richG_flat_sl, List.nodup_append]
   refine ⟨by decide, List.Nodup.map_on (fun a ha b hb e => rs_inj (by have := (richSingle_mem.1 ha).1; omega)
     (by have := (richSingle_mem.1 hb).1; omega) e) (List.nodup_range.filter _), ?_⟩
   first
@@ -463,7 +463,7 @@ theorem rich_rkSame {x y : U64} (hx : x ∈ OSR) (hy : y ∈ OSR) (kx : RngKeyA 
 
 theorem rich_rngOne : RngOneA64 bst (richG nc) SR := by
   have hos : ∀ y ∈ (richG nc).flatten, y ∈ OSR := fun y hy => by
-    rcases richG_mem.1 hy with h | ⟨i, hi, rfl⟩
+    rcases richG_mem_sl.1 hy with h | ⟨i, hi, rfl⟩
     · simp only [List.mem_cons, List.mem_nil_iff, or_false] at h
       rcases h with rfl | rfl | rfl | rfl | rfl | rfl
       all_goals first
@@ -473,7 +473,7 @@ theorem rich_rngOne : RngOneA64 bst (richG nc) SR := by
   refine ⟨fun y hy y' hy' k k' e => ?_, fun ch hch i j k y z y' hi hj hk hij hjk _ _ _ => ?_⟩
   · obtain ⟨i, -, -, mx, my, gi⟩ := rich_rkSame P (hos y hy) (hos y' hy') k k' (congrArg Prod.fst e)
     exact ⟨rkC i, gi, mx, my⟩
-  · have := richG_len ch hch
+  · have := richG_len_sl ch hch
     have : k < ch.length := (List.getElem?_eq_some_iff.1 hk).1
     omega
 
@@ -636,7 +636,7 @@ theorem ts_prevNR (P : BootLay1 kb ib nc) {i : U64} (h1 : 3 ≤ i.val) (hi : i.v
     bL.mem SR (wa (ts i) 16#u64) = 0#u64 := by
   rw [ts_old_mem hi P.w0.nc128 (K := 16#u64) (Or.inl (by simp))]; exact ts_prevN P h1 hi
 
-theorem rich_cap_ts (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) :
+theorem rich_cap_ts_sl (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) :
     capA bst SR (ts i) = capA bst S1 (ts i) := by
   have hm : ts i ∈ w1OS kb ib nc := Or.inl (Or.inr ⟨i, hi, rfl⟩)
   rcases osR_loc P hm with h | h | ⟨j, hj, e⟩
@@ -674,40 +674,40 @@ theorem rich_mdbLk (P : BootLay1 kb ib nc) : MdbLk bst OSR (richG nc) SR := by
     · exact ts_nxR P (by simp)
     · obtain ⟨h1, -, h3, h4, h5⟩ := richSingle_mem.1 hj
       exact rs_nxR P (by omega) h3 h4 h5
-  · rcases richG_mem.1 hx with h | ⟨i, hi, rfl⟩
+  · rcases richG_mem_sl.1 hx with h | ⟨i, hi, rfl⟩
     · simp only [List.mem_cons, List.mem_nil_iff, or_false] at h
       rcases h with rfl | rfl | rfl | rfl | rfl | rfl
       · exact ⟨Or.inl (slot_os (by omega)), by
-          rw [rich_cap_rs P (i := 2) (by omega), rcapOf_lt (nc := nc) (i := 2) (by omega)]
+          rw [rich_cap_rs_sl P (i := 2) (by omega), rcapOf_lt (nc := nc) (i := 2) (by omega)]
           exact fun e => cw0_2 nc ((capOf_null nc 2).1 e)⟩
       · exact ⟨Or.inl (Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩)), by
-          rw [rich_cap_ts P (i := 0#u64) (by simp), cap_rt P (i := 0#u64) (by simp)]; simp⟩
+          rw [rich_cap_ts_sl P (i := 0#u64) (by simp), cap_rt P (i := 0#u64) (by simp)]; simp⟩
       · exact ⟨Or.inl (slot_os (by omega)), by
-          rw [rich_cap_rs P (i := 3) (by omega), rcapOf_lt (nc := nc) (i := 3) (by omega)]
+          rw [rich_cap_rs_sl P (i := 3) (by omega), rcapOf_lt (nc := nc) (i := 3) (by omega)]
           exact fun e => cw0_3 nc ((capOf_null nc 3).1 e)⟩
       · exact ⟨Or.inl (Or.inl (Or.inr ⟨1#u64, by simp, rfl⟩)), by
-          rw [rich_cap_ts P (i := 1#u64) (by simp), cap_rt P (i := 1#u64) (by simp)]; simp⟩
+          rw [rich_cap_ts_sl P (i := 1#u64) (by simp), cap_rt P (i := 1#u64) (by simp)]; simp⟩
       · exact ⟨Or.inl (slot_os (by omega)), by
-          rw [rich_cap_rs P (i := 10) (by omega), rcapOf_lt (nc := nc) (i := 10) (by omega)]
+          rw [rich_cap_rs_sl P (i := 10) (by omega), rcapOf_lt (nc := nc) (i := 10) (by omega)]
           exact fun e => cw0_10 nc ((capOf_null nc 10).1 e)⟩
       · exact ⟨Or.inl (Or.inl (Or.inr ⟨2#u64, by simp, rfl⟩)), by
-          rw [rich_cap_ts P (i := 2#u64) (by simp), cap_rt P (i := 2#u64) (by simp)]; simp⟩
+          rw [rich_cap_ts_sl P (i := 2#u64) (by simp), cap_rt P (i := 2#u64) (by simp)]; simp⟩
     · obtain ⟨h1, h2, -⟩ := richSingle_mem.1 hi
-      exact ⟨Or.inl (slot_os (by omega)), by rw [rich_cap_rs P (by omega)]; exact h2⟩
+      exact ⟨Or.inl (slot_os (by omega)), by rw [rich_cap_rs_sl P (by omega)]; exact h2⟩
   · rcases rich_capS P hx with h | ⟨i, -, rfl, h⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨i, -, -, rfl, h⟩
     · exact absurd h hn
     · rw [h] at hn
-      apply richG_mem.2
+      apply richG_mem_sl.2
       by_cases e2 : i = 2
       · subst e2; exact Or.inl (by simp)
       by_cases e3 : i = 3
       · subst e3; exact Or.inl (by simp)
       by_cases e10 : i = 10
       · subst e10; exact Or.inl (by simp)
-      exact Or.inr ⟨i, richSingle_mem.2 ⟨by by_contra hc; exact hn (rcapOf_big (by omega)), hn, e2, e3, e10⟩, rfl⟩
-    · exact richG_mem.2 (Or.inl (by simp))
-    · exact richG_mem.2 (Or.inl (by simp))
-    · exact richG_mem.2 (Or.inl (by simp))
+      exact Or.inr ⟨i, richSingle_mem.2 ⟨by by_contra hc; exact hn (rcapOf_big_sl (by omega)), hn, e2, e3, e10⟩, rfl⟩
+    · exact richG_mem_sl.2 (Or.inl (by simp))
+    · exact richG_mem_sl.2 (Or.inl (by simp))
+    · exact richG_mem_sl.2 (Or.inl (by simp))
     · exact absurd h hn
 
 theorem low_mem (hnc : nc ≤ 128) {x : U64} (hl : x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224))
@@ -734,7 +734,7 @@ theorem rich_nullLk (P : BootLay1 kb ib nc) : NullLk bst OSR SR := by
       rw [low_mem hnc (Or.inr h) (K := 24#u64) (Or.inr (by simp))]; exact b
     · have hy : x = rs j := UScalar.eq_of_val_eq (by rw [e, rs_val hj])
       subst hy
-      rw [rich_cap_rs P hj] at hn
+      rw [rich_cap_rs_sl P hj] at hn
       have n2 : j ≠ 2 := by
         rintro rfl; rw [rcapOf_lt (nc := nc) (i := 2) (by omega)] at hn
         exact cw0_2 nc ((capOf_null nc 2).1 hn)
@@ -889,7 +889,7 @@ theorem rich_phys (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) :
   · exact ⟨physR_np physA_null, physD_np physA_null⟩
 
 /-- Every untyped cap of `w1r` is the RAM untyped (root slot `52 + nc`) or the device untyped (`63 + nc`). -/
-theorem rich_ut (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) {p b j : U64} {d : Bool}
+theorem rich_ut_sl (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) {p b j : U64} {d : Bool}
     (h : capA bst SR y = .Untyped p b j d) :
     (y = rs (52 + nc) ∧ p = bwv UTb ∧ b = 20#u64 ∧ j = 0#u64 ∧ d = false) ∨
     (y = rs (63 + nc) ∧ p = bwv DVn ∧ b = 12#u64 ∧ j = 0#u64 ∧ d = true) := by
@@ -915,7 +915,7 @@ theorem rich_utRng (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ OSR) {p b i : U
   have e1d : ptrA (.Untyped (bwv DVn) 12#u64 0#u64 true) = bwv DVn := ptrA_of rfl
   have e2d : sizeA (.Untyped (bwv DVn) 12#u64 0#u64 true) = 12#u64 := sizeA_of rfl
   have hmd := mskA_val (b := 12#u64) (by decide)
-  rcases rich_ut P hx h with ⟨hxe, rfl, rfl, rfl, rfl⟩ | ⟨hxe, rfl, rfl, rfl, rfl⟩
+  rcases rich_ut_sl P hx h with ⟨hxe, rfl, rfl, rfl, rfl⟩ | ⟨hxe, rfl, rfl, rfl, rfl⟩
   · refine Or.inl ⟨hxe, rfl, rfl, rfl, ?_, ?_⟩
     · unfold baseA; rw [h, e1, vUT]
     · unfold topA; rw [h, e1, e2, wadd_val (by rw [hm, vUT]; decide), hm, vUT]; rfl

@@ -11,6 +11,7 @@ import Fl4ProofsA64.P3.A64WitRichG1bA
 import Fl4ProofsA64.P3.A64WitRichG6A
 import Fl4ProofsA64.P3.A64WitRichG2A
 import Fl4ProofsA64.P3.A64WitRichJbA
+import Fl4ProofsA64.P3.A64WitRichSysLA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -19,6 +20,8 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.S
 
 noncomputable section
 open Classical
+
+local notation "wa" => core.num.U64.wrapping_add
 
 section jaPure
 
@@ -54,6 +57,100 @@ theorem tcbVm_slot {i : Nat} (hi : i < tcbSlotsA) :
   interval_cases i <;>
     simp [Fl4SpecA64.tcbCnodeMap, Function.update_apply, tcbIdx_eq, Fl4SpecA64.tcbStage2Slot,
       Fl4SpecA64.tcbHighVSpaceSlot, tcbVmA, Fl4SpecA64.defaultTcb, Fl4SpecA64.ExtTcb.default]
+
+theorem rich_back {kb ib : U64} {nc : Nat} {p : U64} {k : ObjKindA} (h : w1vThA kb ib nc p = some k)
+    (hk : ∀ z, k ≠ .other z) : w1ThA kb ib nc p = some k := by
+  unfold w1vThA at h
+  split_ifs at h
+  · cases h; exact absurd rfl (hk _)
+  · exact h
+
+/-- A root slot that `rcapOf` leaves `Null` and that is not below the new ones lies in the gap or beyond. -/
+theorem rcapOf_null_pos {nc j : Nat} (h53 : 53 + nc ≤ j) (h : rcapOf nc j = .Null) :
+    60 + nc ≤ j ∧ j ≠ 62 + nc ∧ j ≠ 63 + nc := by
+  unfold rcapOf at h
+  split_ifs at h with b1 b2 b3 b4
+  · exfalso
+    rcases newC_cap_cases (c := .Null) (k := j - (53 + nc)) (by omega) h.symm with e | e | e | e | e <;> cases e
+  · exfalso; unfold vcC at h; split_ifs at h <;> cases h
+  · exfalso; simp [tvC] at h
+  · exfalso; simp [devC] at h
+  · exact ⟨by omega, by omega, by omega⟩
+
+/-- **The ghost parent map `w1Par` is `MdbOK` over `richG`** (as `w1_mdbOK_par`). -/
+theorem rich_mdbOK_par {nc : Nat} (hnc : nc ≤ 128) : Fl4Proofs.P3.Mdb.MdbOK w1Par (richG nc) where
+  nodup := richG_nodup hnc
+  par_mem y x h := by
+    rcases w1Par_some_iff.1 h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      exact ⟨richG_mem.2 (Or.inl (by simp)), richG_mem.2 (Or.inl (by simp))⟩
+  seg ch hch A u B hsp := by
+    simp only [richG, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_map] at hch
+    rcases hch with (rfl | rfl | rfl) | ⟨i, hi, rfl⟩
+    · rcases A with _ | ⟨a, A⟩
+      · simp only [List.nil_append, List.cons.injEq] at hsp
+        obtain ⟨rfl, rfl⟩ := hsp
+        refine ⟨[ts 0#u64], [], rfl, fun v => ?_⟩
+        rw [w1Par_desc_iff]
+        have h23 : rs 2 ≠ rs 3 := fun e => by have := rs_inj (by omega) (by omega) e; omega
+        have h210 : rs 2 ≠ rs 10 := fun e => by have := rs_inj (by omega) (by omega) e; omega
+        simp [h23, h210]
+      · rcases A with _ | ⟨a2, A⟩
+        · simp only [List.cons_append, List.nil_append, List.cons.injEq] at hsp
+          obtain ⟨-, rfl, rfl⟩ := hsp
+          refine ⟨[], [], rfl, fun v => ?_⟩
+          rw [w1Par_desc_iff]
+          have h0 : ts 0#u64 ≠ rs 2 := (rs_ne_ts (by omega) (by simp)).symm
+          have h1 : ts 0#u64 ≠ rs 3 := (rs_ne_ts (by omega) (by simp)).symm
+          have h2 : ts 0#u64 ≠ rs 10 := (rs_ne_ts (by omega) (by simp)).symm
+          simp [h0, h1, h2]
+        · simp at hsp
+    · rcases A with _ | ⟨a, A⟩
+      · simp only [List.nil_append, List.cons.injEq] at hsp
+        obtain ⟨rfl, rfl⟩ := hsp
+        refine ⟨[ts 1#u64], [], rfl, fun v => ?_⟩
+        rw [w1Par_desc_iff]
+        have h32 : rs 3 ≠ rs 2 := fun e => by have := rs_inj (by omega) (by omega) e; omega
+        have h310 : rs 3 ≠ rs 10 := fun e => by have := rs_inj (by omega) (by omega) e; omega
+        simp [h32, h310]
+      · rcases A with _ | ⟨a2, A⟩
+        · simp only [List.cons_append, List.nil_append, List.cons.injEq] at hsp
+          obtain ⟨-, rfl, rfl⟩ := hsp
+          refine ⟨[], [], rfl, fun v => ?_⟩
+          rw [w1Par_desc_iff]
+          have h0 : ts 1#u64 ≠ rs 2 := (rs_ne_ts (by omega) (by simp)).symm
+          have h1 : ts 1#u64 ≠ rs 3 := (rs_ne_ts (by omega) (by simp)).symm
+          have h2 : ts 1#u64 ≠ rs 10 := (rs_ne_ts (by omega) (by simp)).symm
+          simp [h0, h1, h2]
+        · simp at hsp
+    · rcases A with _ | ⟨a, A⟩
+      · simp only [List.nil_append, List.cons.injEq] at hsp
+        obtain ⟨rfl, rfl⟩ := hsp
+        refine ⟨[ts 2#u64], [], rfl, fun v => ?_⟩
+        rw [w1Par_desc_iff]
+        have h102 : rs 10 ≠ rs 2 := fun e => by have := rs_inj (by omega) (by omega) e; omega
+        have h103 : rs 10 ≠ rs 3 := fun e => by have := rs_inj (by omega) (by omega) e; omega
+        simp [h102, h103]
+      · rcases A with _ | ⟨a2, A⟩
+        · simp only [List.cons_append, List.nil_append, List.cons.injEq] at hsp
+          obtain ⟨-, rfl, rfl⟩ := hsp
+          refine ⟨[], [], rfl, fun v => ?_⟩
+          rw [w1Par_desc_iff]
+          have h0 : ts 2#u64 ≠ rs 2 := (rs_ne_ts (by omega) (by simp)).symm
+          have h1 : ts 2#u64 ≠ rs 3 := (rs_ne_ts (by omega) (by simp)).symm
+          have h2 : ts 2#u64 ≠ rs 10 := (rs_ne_ts (by omega) (by simp)).symm
+          simp [h0, h1, h2]
+        · simp at hsp
+    · obtain ⟨h1, -, h3, h4, h5⟩ := richSingle_mem.1 hi
+      rcases A with _ | ⟨a, A⟩
+      · simp only [List.nil_append, List.cons.injEq] at hsp
+        obtain ⟨rfl, rfl⟩ := hsp
+        refine ⟨[], [], rfl, fun v => ?_⟩
+        rw [w1Par_desc_iff]
+        have hi2 : rs i ≠ rs 2 := fun e => h3 (rs_inj (by omega) (by omega) e)
+        have hi3 : rs i ≠ rs 3 := fun e => h4 (rs_inj (by omega) (by omega) e)
+        have hi10 : rs i ≠ rs 10 := fun e => h5 (rs_inj (by omega) (by omega) e)
+        simp [hi2, hi3, hi10]
+      · simp at hsp
 
 end jaPure
 
@@ -356,6 +453,254 @@ theorem rich_stateRelA :
           rw [rich_memEq hL hK P (y := slotAddrA (specPtr t) (BitVec.ofNat 64 i))
             ⟨t, Or.inr ⟨hbt, i, hi, rfl⟩⟩]
           exact hrel
+
+/-! ## The CDT, the tree and `is_original_cap` -/
+
+omit hL hK hW in
+/-- A root slot's `NEXT` word beyond the written ones is `w1`'s. -/
+theorem rich_w24_keep {j : Nat} (hj : j < 8192) (h1 : 60 + nc ≤ j) (h2 : j ≠ 62 + nc) (h3 : j ≠ 63 + nc) :
+    bL.mem SR (wa (rs j) 24#u64) = bL.mem S1 (wa (rs j) 24#u64) := by
+  have hnc := P.w0.nc128
+  have hv := rs_val hj
+  have v : (wa (rs j) 24#u64).val = RRb + 32 * j + 24 := by
+    rw [wa_lit (y := 24#u64) (n := 24) rfl (by omega), hv]
+  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  show w1vFM nc _ _ = _
+  rw [w1vFM_out (by omega), w1vM_keep (by omega) (by omega) (by omega)]
+  rfl
+
+omit hL hK hW in
+/-- **The revocable bit of root slot `j` at `w1r`** is "`rcapOf` is non-`Null`". -/
+theorem rich_rev_rs {j : Nat} (hj : j < 8192) :
+    revA (bL.mem SR) (rs j) = decide (rcapOf nc j ≠ .Null) := by
+  have hnc := P.w0.nc128
+  have hcn : ∀ {k : Nat}, k < 8192 → revA (bL.mem S1) (rs k) = decide (cw0 nc k ≠ 0) := fun {k} hk => by
+    unfold revA
+    rw [rs_md P hk (K := 24#u64) (k := 24) rfl (by omega) (by omega), mdbR_revA]
+  by_cases a1 : j < 53 + nc
+  · have e : revA (bL.mem SR) (rs j) = revA (bL.mem S1) (rs j) := by
+      unfold revA
+      rw [old_w24 P (Or.inl ⟨j, a1, rfl⟩)]
+    rw [e, hcn hj, rcapOf_old a1]
+    exact decide_eq_decide.2 (not_congr (capOf_null nc j)).symm
+  by_cases a2 : j ∈ richSingle nc ∧ 53 + nc ≤ j
+  · obtain ⟨hs, a3⟩ := a2
+    have hne := (richSingle_mem.1 hs).2.1
+    have h1 : revA (bL.mem SR) (rs j) = true := rev_of_flag (rich_w24_new P hs a3)
+    rw [h1]
+    exact (decide_eq_true hne).symm
+  · have hc : rcapOf nc j = .Null := by
+      by_contra hc
+      apply a2
+      have hlt : j < 64 + nc := by
+        by_contra hh
+        apply hc
+        rw [rcapOf_big (by omega) (by omega) (by omega) (by omega) (by omega)]
+        exact (capOf_null nc j).2 (capOf_big (by omega))
+      exact ⟨richSingle_mem.2 ⟨hlt, hc, by omega, by omega, by omega⟩, by omega⟩
+    obtain ⟨b1, b2, b3⟩ := rcapOf_null_pos (by omega) hc
+    have hc' : capOf nc j = .Null := by
+      rw [← rcapOf_big (by omega) (by omega) b2 b3 (by omega)]; exact hc
+    have e : revA (bL.mem SR) (rs j) = revA (bL.mem S1) (rs j) := by
+      unfold revA
+      rw [rich_w24_keep P hj b1 b2 b3]
+    rw [e, hcn hj, hc]
+    have hcw : cw0 nc j = 0 := (capOf_null nc j).1 hc'
+    simp [hcw]
+
+omit hL hK hW in
+/-- A `tv` slot's `NEXT` word is `0`: not revocable. -/
+theorem rich_rev_tv {i : Nat} (hi : i < 7) :
+    revA (bL.mem SR) (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)) = false := by
+  have hnc := P.w0.nc128
+  have hv : (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)).val = TVn + 32 * i := by
+    rw [slotAddrA_valN (by rw [vTV]; omega), vTV]
+  have v : (wa (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)) 24#u64).val = TVn + (32 * i + 24) := by
+    rw [wa_lit (y := 24#u64) (n := 24) rfl (by omega), hv]; omega
+  unfold revA
+  rw [richMem, richFM_tv (o := 32 * i + 24) hnc (by omega) v]
+  have z : tvW (32 * i + 24) = 0#u64 := by
+    unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  rw [z]; decide
+
+omit hW in
+/-- An abstract slot of `w1ThA` is one of `richThA`. -/
+theorem rich_absLift {x : Fl4SpecA64.CslotPtr} (h : AbsSlotA (w1ThA kb ib nc) x) :
+    AbsSlotA (richThA kb ib nc) x := by
+  obtain ⟨p, e1, hc | ⟨ht, i, hi, e2⟩⟩ := h
+  · exact ⟨p, e1, Or.inl (richTh_oldG6 hL hK P hc)⟩
+  · exact ⟨p, e1, Or.inr ⟨richTh_oldG6 hL hK P ht, i, hi, e2⟩⟩
+
+omit hW in
+/-- **`is_original_cap` is the revocable bit at `w1r`** (`CdtRelA.orig`). -/
+theorem rich_origA : ∀ x, AbsSlotA (richThA kb ib nc) x →
+    richOrigA nc x = revA (bL.mem SR) (cslotAddrA x) := by
+  have hnc := P.w0.nc128
+  have C := w1SA_cs (now := now) (mt := mt) (sl := sl) hL hK P
+  have W := w1_origA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P C
+  rintro ⟨q, idx⟩ hx
+  by_cases hRR : q = specPtr (bwv RRb) ∧ idx.length = 13
+  · obtain ⟨rfl, hl⟩ := hRR
+    obtain ⟨hj, ha, -⟩ := rr_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
+    show richOrigA nc (specPtr (bwv RRb), idx) =
+      revA (bL.mem SR) (slotAddrA (specPtr (bwv RRb)) (Fl4SpecA64.ofBl idx))
+    rw [ha, rich_rev_rs P hj]
+    simp [richOrigA, hl]
+  · have h0 : richOrigA nc (q, idx) = false := if_neg hRR
+    rw [h0]
+    have old : AbsSlotA (w1ThA kb ib nc) (q, idx) →
+        ((cslotAddrA (q, idx)).val + 32 ≤ newLo nc ∨
+          (RTb ≤ (cslotAddrA (q, idx)).val ∧ (cslotAddrA (q, idx)).val + 32 ≤ RTb + 224)) →
+        false = revA (bL.mem SR) (cslotAddrA (q, idx)) := by
+      intro ho hw
+      have e' : w1OrigA nc (q, idx) = revA (bL.mem S1) (cslotAddrA (q, idx)) := W _ ho
+      have h1 : w1OrigA nc (q, idx) = false := if_neg hRR
+      calc false = revA (bL.mem S1) (cslotAddrA (q, idx)) := by rw [← e', h1]
+        _ = revA (bL.mem SR) (cslotAddrA (q, idx)) := by
+          unfold revA; rw [rich_w24_old hnc hw]
+    obtain ⟨p, e1, hc⟩ := hx
+    simp only at e1
+    subst e1
+    rcases hc with hcn | ⟨ht, i, hi, e2⟩
+    · rcases richTh_cases hcn with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+      · cases e
+      · cases e
+      · have hb := rich_back h' (fun _ e => by cases e)
+        rcases w1ThA_cases hb with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hbt
+        · exact absurd ⟨rfl, ObjKindA.cnode.inj e⟩ hRR
+        · cases e
+        · cases e
+        · have hp := rich_boot_lt hL hK P hbt
+          have hl0 : idx.length = 0 := by
+            rcases bootTh_loc hL hK hbt with ⟨-, -, -, -, e', -⟩ | ⟨-, -, -, -, e', -⟩
+            · cases e'
+            · exact ObjKindA.cnode.inj e'
+          obtain rfl : idx = [] := List.eq_nil_of_length_eq_zero hl0
+          have ea : cslotAddrA (specPtr p, ([] : List Bool)) = p := slotAddrA_nil p
+          refine old ⟨p, rfl, Or.inl hb⟩ ?_
+          rw [ea]; left; omega
+    · simp only at e2
+      subst e2
+      have hi7 : i < 7 := hi
+      show false = revA (bL.mem SR)
+        (slotAddrA (specPtr p) (Fl4SpecA64.ofBl (Fl4SpecA64.tcbCnodeIndex i)))
+      rw [ofBl_tcbIdx i (by omega)]
+      rcases richTh_cases ht with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+      · exact (rich_rev_tv P hi7).symm
+      · cases e
+      · have hb := rich_back h' (fun _ e => by cases e)
+        rcases w1ThA_cases hb with ⟨-, e⟩ | ⟨rfl, -⟩ | ⟨-, e⟩ | hbt
+        · cases e
+        · have hv : (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)).val = RTb + 32 * i := by
+            rw [slotAddrA_valN (by rw [vRT]; omega), vRT]
+          have := old ⟨bwv RTb, rfl, Or.inr ⟨hb, i, hi, rfl⟩⟩
+          rw [show cslotAddrA (specPtr (bwv RTb), Fl4SpecA64.tcbCnodeIndex i) =
+            slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i) by
+              show slotAddrA _ (Fl4SpecA64.ofBl _) = _
+              rw [ofBl_tcbIdx i (by omega)]] at this
+          exact this (Or.inr ⟨by omega, by omega⟩)
+        · cases e
+        · have hp := rich_boot_lt hL hK P hbt
+          have hv := slotAddrA_valN (p := p) (j := i) (by omega)
+          have := old ⟨p, rfl, Or.inr ⟨hb, i, hi, rfl⟩⟩
+          rw [show cslotAddrA (specPtr p, Fl4SpecA64.tcbCnodeIndex i) =
+            slotAddrA (specPtr p) (BitVec.ofNat 64 i) by
+              show slotAddrA _ (Fl4SpecA64.ofBl _) = _
+              rw [ofBl_tcbIdx i (by omega)]] at this
+          exact this (Or.inl (by omega))
+
+omit hW in
+/-- **`UtInvA` at `w1r` over the ghost parent map `w1Par`** (`w1_utInvA_par`'s argument; only `Desc` needs extra
+work, and its pairs are `rs`-to-`ts` with no Untyped). -/
+theorem rich_utInvA_par : UtInvA bst (richOS kb ib nc) w1Par SR := by
+  have hnc := P.w0.nc128
+  have h0 : UtInvA bst (richOS kb ib nc) (fun _ => none) SR := rich_utInvA P
+  have hts0 : capA bst SR (ts 0#u64) = capOf nc 2 := by
+    rw [rich_cap_ts P (k := 0#u64) (by decide)]
+    have hc := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (i := 0#u64) (by simp)
+    simpa [cap2] using hc
+  have hts1 : capA bst SR (ts 1#u64) = capOf nc 3 := by
+    rw [rich_cap_ts P (k := 1#u64) (by decide)]
+    have hc := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (i := 1#u64) (by simp)
+    simpa [cap3] using hc
+  have hts2 : capA bst SR (ts 2#u64) = bufC := by
+    rw [rich_cap_ts P (k := 2#u64) (by decide)]
+    have hc := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (i := 2#u64) (by simp)
+    simpa using hc
+  refine ⟨h0.reg, fun x hx p b i d hcx y hd => ?_, h0.noov, h0.excl, h0.fib,
+    (fun x hx p b i d hcx y hy hne hp hnd => by
+      rcases h0.drange x hx p b i d hcx y hy hne hp hnd with h | h <;>
+        (cases h with | single h1 => cases h1 | tail _ h1 => cases h1)),
+    fun x y hd hu => ?_⟩
+  · rcases w1Par_desc_iff.1 hd with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;>
+      rcases rich_ut_sl P hx hcx with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+      (have := rs_inj (by omega) (by omega) e; omega)
+  · rcases w1Par_desc_iff.1 hd with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
+    · rw [hts0, cap2] at hu; cases hu
+    · rw [hts1, cap3] at hu; cases hu
+    · rw [hts2] at hu; cases hu
+
+omit hW in
+/-- **`TreeA` at `w1r`** over the ghost `richG` and the parent map `w1Par`. -/
+theorem rich_treeA_par : TreeA bst (richOS kb ib nc) (richG nc) w1Par SR :=
+  ⟨rich_mdbLk P, rich_mdbOK_par P.w0.nc128, rich_utInvA_par hL hK P⟩
+
+/-- **`CdtRelA` at `w1r`.** -/
+theorem rich_cdtRelA :
+    CdtRelA (L := bL) bst (richThA kb ib nc) SR (richSA kb ib nc now mt sl) ⟨richG nc, w1Par⟩ where
+  tree := by
+    have e : {a | IsSlotA (richThA kb ib nc) a} = richOS kb ib nc :=
+      Set.ext fun y => ⟨rich_isSlot hL hK P, rich_slot_of hL hK P⟩
+    show TreeA bst {a | IsSlotA (richThA kb ib nc) a} (richG nc) w1Par SR
+    rw [e]
+    exact rich_treeA_par hL hK P
+  cdt sl' hsl := by
+    have hP := rich_place hL hK P hW
+    change ((w1CdtA sl').map cslotAddrA) = w1Par (cslotAddrA sl')
+    unfold w1CdtA
+    by_cases h0 : sl' = w1RtSlotA 0
+    · rw [if_pos h0, h0, cslotAddr_rt0A, w1Par_ts0]; simp only [Option.map_some]
+      exact congrArg some (cslotAddr_rrA (j := 2) hL hK P (by omega))
+    · by_cases h1 : sl' = w1RtSlotA 1
+      · rw [if_neg h0, if_pos h1, h1, cslotAddr_rt1A, w1Par_ts1]; simp only [Option.map_some]
+        exact congrArg some (cslotAddr_rrA (j := 3) hL hK P (by omega))
+      · by_cases h2 : sl' = w1RtSlotA 2
+        · rw [if_neg h0, if_neg h1, if_pos h2, h2, cslotAddr_rt2A, w1Par_ts2]; simp only [Option.map_some]
+          exact congrArg some (cslotAddr_rrA (j := 10) hL hK P (by omega))
+        · rw [if_neg h0, if_neg h1, if_neg h2]
+          symm
+          by_contra hne
+          obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.1 hne
+          rcases w1Par_some_iff.1 hy with ⟨e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩
+          · exact h0 (cslotAddrA_inj hP hsl (rich_absLift hL hK P (w1RtSlotA_abs (i := 0) (by omega)))
+              (e.trans cslotAddr_rt0A.symm))
+          · exact h1 (cslotAddrA_inj hP hsl (rich_absLift hL hK P (w1RtSlotA_abs (i := 1) (by omega)))
+              (e.trans cslotAddr_rt1A.symm))
+          · exact h2 (cslotAddrA_inj hP hsl (rich_absLift hL hK P (w1RtSlotA_abs (i := 2) (by omega)))
+              (e.trans cslotAddr_rt2A.symm))
+  cdt_slot x q h := by
+    change w1CdtA x = some q at h
+    unfold w1CdtA at h
+    by_cases h0 : x = w1RtSlotA 0
+    · rw [if_pos h0] at h; obtain rfl := Option.some.inj h
+      exact ⟨by rw [h0]; exact rich_absLift hL hK P (w1RtSlotA_abs (i := 0) (by omega)),
+        rich_absLift hL hK P (w1RrSlotA_abs _)⟩
+    · by_cases h1 : x = w1RtSlotA 1
+      · rw [if_neg h0, if_pos h1] at h; obtain rfl := Option.some.inj h
+        exact ⟨by rw [h1]; exact rich_absLift hL hK P (w1RtSlotA_abs (i := 1) (by omega)),
+          rich_absLift hL hK P (w1RrSlotA_abs _)⟩
+      · by_cases h2 : x = w1RtSlotA 2
+        · rw [if_neg h0, if_neg h1, if_pos h2] at h; obtain rfl := Option.some.inj h
+          exact ⟨by rw [h2]; exact rich_absLift hL hK P (w1RtSlotA_abs (i := 2) (by omega)),
+            rich_absLift hL hK P (w1RrSlotA_abs _)⟩
+        · rw [if_neg h0, if_neg h1, if_neg h2] at h; cases h
+  orig := rich_origA hL hK P
+  par_slot a b e := by
+    rcases w1Par_some_iff.1 e with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
+    · exact ⟨_, rich_absLift hL hK P (w1RtSlotA_abs (i := 0) (by omega)), cslotAddr_rt0A⟩
+    · exact ⟨_, rich_absLift hL hK P (w1RtSlotA_abs (i := 1) (by omega)), cslotAddr_rt1A⟩
+    · exact ⟨_, rich_absLift hL hK P (w1RtSlotA_abs (i := 2) (by omega)), cslotAddr_rt2A⟩
+  prev a p e := (rich_mdbInvA P).orig a p e
 
 end ja
 
