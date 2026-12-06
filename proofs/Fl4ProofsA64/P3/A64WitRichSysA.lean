@@ -294,6 +294,308 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
 
 end vs
 
+/-! ## `BXI` -/
+
+section bxi
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "S1" => w1S kb ib nc r now mt sl uw
+local notation "HR" => richH kb ib nc
+local notation "H1" => w1H kb ib nc
+
+theorem vmN4 : sched.TS_RUNNING_VM ≠ sched.TS_BLOCKED_ON_SEND := by
+  unfold sched.TS_RUNNING_VM sched.TS_BLOCKED_ON_SEND; decide
+theorem vmN3 : sched.TS_RUNNING_VM ≠ sched.TS_BLOCKED_ON_RECV := by
+  unfold sched.TS_RUNNING_VM sched.TS_BLOCKED_ON_RECV; decide
+theorem vmN6 : sched.TS_RUNNING_VM ≠ sched.TS_BLOCKED_ON_NTFN := by
+  unfold sched.TS_RUNNING_VM sched.TS_BLOCKED_ON_NTFN; decide
+theorem vmN5 : sched.TS_RUNNING_VM ≠ sched.TS_BLOCKED_ON_REPLY := by
+  unfold sched.TS_RUNNING_VM sched.TS_BLOCKED_ON_REPLY; decide
+theorem vmNbl : ¬ Blocked sched.TS_RUNNING_VM := by
+  rintro (h | h | h)
+  · exact vmN4 h
+  · exact vmN3 h
+  · exact vmN6 h
+
+/-- Where a `w1` TCB lies: below the root-server block, or the root TCB. -/
+theorem tcb_loc (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) : t.val + 4096 ≤ RRb ∨ t.val = RTb := by
+  rcases w1T P ht with h | rfl
+  · obtain ⟨c, hc, e⟩ := bootH_tcbs h
+    have := P.ibR; have := P.w0.ib4k; omega
+  · right; exact vRT
+
+/-- A `w1` TCB's word off the bound-VCPU word is `w1`'s. -/
+theorem rd_old (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) {K : U64} {k : Nat} (hk : K.val = k)
+    (hK : k < 4096) (h3 : k ≠ 3664) : bL.mem SR (wa t K) = bL.mem S1 (wa t K) := by
+  have h128 := P.w0.nc128
+  rcases tcb_loc P ht with h | h
+  · have hv : (wa t K).val = t.val + k := wal hk (by omega)
+    exact rM_keep (by omega)
+  · have hv : (wa t K).val = t.val + k := wal hk (by omega)
+    exact rM_keep (by omega)
+
+theorem rd_tv (P : BootLay1 kb ib nc) {K : U64} {k : Nat} (hk : K.val = k) (hK : k < 4096) :
+    bL.mem SR (wa (bwv TVn) K) = tvW k := by
+  have hv : (wa (bwv TVn) K).val = TVn + k := by rw [wal hk (by rw [vTV]; omega), vTV]
+  rw [richMem, richFM_tv P.w0.nc128 hK hv]
+
+theorem rd_zero (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) {K : U64} {k : Nat} (hk : K.val = k)
+    (hK : k < 4096) (h3 : k ≠ 3664) (htv : tvW k = 0#u64) (h1 : ∀ t ∈ (H1).tcbs, bL.mem S1 (wa t K) = 0#u64) :
+    bL.mem SR (wa t K) = 0#u64 := by
+  rcases (rich_tcbs_iff P).1 ht with rfl | h
+  · rw [rd_tv P hk hK]; exact htv
+  · rw [rd_old P h hk hK h3]; exact h1 t h
+
+theorem r_inq (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (inqA t) = 0#u64 :=
+  rd_zero P ht (K := 3592#u64) (k := 3592) (by simp) (by omega) (by omega) (by simp [tvW])
+    (fun t h => m1_inq P h)
+
+theorem r_sc_old (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) :
+    bL.mem SR (scA t) = bL.mem S1 (scA t) :=
+  rd_old P ht (K := 3464#u64) (k := 3464) (by simp) (by omega) (by omega)
+
+theorem r_st_old (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) :
+    bL.mem SR (stA t) = bL.mem S1 (stA t) := by
+  rw [Fl4ProofsA64.P3.Vcpu.stA_eq_wa]
+  exact rd_old P ht (K := 3328#u64) (k := 3328) (by simp) (by omega) (by omega)
+
+/-- A thread's state at `w1r`: idle, the root's running, or `tv`'s `TS_RUNNING_VM`. -/
+theorem r_st (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) :
+    (t ∈ (bootH kb ib nc).tcbs ∧ bL.mem SR (stA t) = 7#u64) ∨ (t = bwv RTb ∧ bL.mem SR (stA t) = 1#u64) ∨
+      (t = bwv TVn ∧ bL.mem SR (stA t) = sched.TS_RUNNING_VM) := by
+  rcases (rich_tcbs_iff P).1 ht with rfl | h
+  · exact Or.inr (Or.inr ⟨rfl, rich_tv_state P.w0.nc128⟩)
+  · rw [r_st_old P h]
+    rcases m1_st P h with ⟨a, e⟩ | ⟨a, e⟩
+    · exact Or.inl ⟨a, e⟩
+    · exact Or.inr (Or.inl ⟨a, e⟩)
+
+/-- A node word of `w1r` is `w1`'s. -/
+theorem rd_node (P : BootLay1 kb ib nc) {c K : U64} (hc : c.val < nc) (hK : K.val < 4288) :
+    bL.mem SR (bL.nodeAt SR c K) = bL.mem S1 (bL.nodeAt S1 c K) := by
+  have h128 := P.w0.nc128
+  have hk := P.kbR
+  have hv := nodeAt_bv (r := r) (now := now) (mt := mt) P.w0 (c := c) (by omega) hK
+  show bL.mem SR (bL.nodeAt (bootS kb ib nc r now mt) c K) = bL.mem S1 (bL.nodeAt (bootS kb ib nc r now mt) c K)
+  exact rM_keep (by rw [hv]; omega)
+
+theorem cur_r (P : BootLay1 kb ib nc) : bL.curW SR = bL.curW S1 :=
+  rd_node P (c := 0#u64) (K := layout.node.CUR_THREAD) (by rw [w0c]; exact P.w0.nc0) (by simp [layout.node.CUR_THREAD])
+theorem idle_r (P : BootLay1 kb ib nc) : bL.idleW SR = bL.idleW S1 :=
+  rd_node P (c := 0#u64) (K := layout.node.IDLE_THREAD) (by rw [w0c]; exact P.w0.nc0) (by simp [layout.node.IDLE_THREAD])
+theorem act_r (P : BootLay1 kb ib nc) : bL.actionW SR = bwv RTb :=
+  (rd_node P (c := 0#u64) (K := layout.node.SCHED_ACTION) (by rw [w0c]; exact P.w0.nc0)
+    (by simp [layout.node.SCHED_ACTION])).trans (w1_act P)
+
+theorem nz_r (P : BootLay1 kb ib nc) {c : U64} (hc : c ∈ bootCs nc) {K : U64} {k : Nat} (hk : K.val = k)
+    (hK : k < 4288) (hz : NZ k) (h16 : k ≠ 16) : bL.mem SR (bL.nodeAt SR c K) = 0#u64 :=
+  (rd_node P (show c.val < nc from hc) (by omega)).trans (nz1 P hc hk hK hz h16)
+
+theorem rt_mem (P : BootLay1 kb ib nc) : bwv RTb ∈ (HR).tcbs := (rich_tcbs_iff P).2 (Or.inr w1_rtT)
+
+theorem rt_st (P : BootLay1 kb ib nc) : bL.mem SR (stA (bwv RTb)) = 1#u64 := by
+  rw [r_st_old P w1_rtT]
+  rcases m1_st P (w1_rtT (kb := kb) (ib := ib) (nc := nc)) with ⟨h, -⟩ | ⟨-, e⟩
+  · obtain ⟨c, hc', e⟩ := bootH_tcbs h; rw [vRT] at e; have := P.ibR; omega
+  · exact e
+
+/-- **`SchedQueuesInv` at `w1r`** (every queue empty; `tv` is unqueued; the action thread the root TCB). -/
+theorem rich_sqi (P : BootLay1 kb ib nc) :
+    SchedQueuesInv bst (HR).tcbs (bootCs nc) (HR).omega HR SR (fun _ _ => []) (fun _ => []) := by
+  have W := w1_sqi (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have h128 := P.w0.nc128
+  have hk := P.kbR
+  have rq : ∀ {c : U64}, c ∈ bootCs nc → ∀ p : U64, p.val < 256 → bL.rqQ SR c p = ⟨0#u64, 0#u64⟩ := fun {c} hc p hp => by
+    unfold LawfulStore.rqQ
+    rw [nz_r P hc (rqOff_val hp) (by omega) (NZ.ge (by omega)) (by omega),
+      nz_r P hc (rqTailOff_val hp) (by omega) (NZ.ge (by omega)) (by omega)]
+  exact
+  { tcbs := fun t ht => by
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · exact ⟨by rw [vTV] <;> omega, by rw [vTV, bw_two12] <;> omega, by rw [vTV, bw_two12] <;> omega⟩
+      · exact w1_tcbPlaced P t h
+    nodes := fun c hc => by
+      have N := w1_nodePlaced (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
+      have hc' : c.val < nc := hc
+      refine ⟨N.align, N.fits, fun t ht => ?_⟩
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · show (bwv TVn).val + 2 ^ 12 ≤ kb.val + 223488 + c.val * 4288 ∨ kb.val + 223488 + c.val * 4288 + 4288 ≤ (bwv TVn).val
+        rw [vTV]; omega
+      · exact N.disj t h
+    cur := zero_cs P.w0
+    aff := fun t ht => by
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · rw [show bL.mem SR (affA (bwv TVn)) = 0#u64 from (rd_tv P (K := 3520#u64) (k := 3520) (by simp) (by omega)).trans
+          (by simp [tvW])]
+        exact zero_cs P.w0
+      · rw [show bL.mem SR (affA t) = bL.mem S1 (affA t) from rd_old P h (K := 3520#u64) (k := 3520) (by simp) (by omega) (by omega)]
+        exact W.aff t h
+    prio := fun t ht => by
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · rw [show bL.mem SR (prioA (bwv TVn)) = 255#u64 from (rd_tv P (K := 3448#u64) (k := 3448) (by simp) (by omega)).trans
+          (by simp [tvW])]
+        simp
+      · rw [show bL.mem SR (prioA t) = bL.mem S1 (prioA t) from rd_old P h (K := 3448#u64) (k := 3448) (by simp) (by omega) (by omega)]
+        exact W.prio t h
+    ready := fun c hc => ⟨⟨fun p hp => by rw [rq hc p hp]; exact QueueRel.nil,
+        fun _ _ _ _ _ x hx => (List.not_mem_nil hx).elim⟩,
+      ⟨fun p hp => by
+        rw [show bL.l2W SR c (p.val / 64) = 0#u64 from nz_r P hc (l2Off_val (by omega)) (by omega) (NZ.ge (by omega)) (by omega)]
+        simp,
+      fun i hi => by
+        rw [show bL.l1W SR c = 0#u64 from nz_r P hc l1Off_val (by omega) (NZ.ge (by omega)) (by omega)]
+        simp only [show (0#u64).bv.getLsbD i = false by simp, Bool.false_eq_true, false_iff, not_and, not_not]
+        intro h
+        exact nz_r P hc (l2Off_val (by omega)) (by omega) (NZ.ge (by omega)) (by omega)⟩⟩
+    release := fun c hc => by
+      have h1 : (layout.node.RELEASE_HEAD).val = 64 := by simp [layout.node.RELEASE_HEAD]
+      have h2 : (core.num.U64.wrapping_add layout.node.RELEASE_HEAD 8#u64).val = 72 := by
+        unfold layout.node.RELEASE_HEAD; rfl
+      have : bL.relQ SR c = ⟨0#u64, 0#u64⟩ := by
+        unfold LawfulStore.relQ
+        rw [nz_r P hc h1 (by omega) (by unfold NZ; decide) (by omega), nz_r P hc h2 (by omega) (by unfold NZ; decide) (by omega)]
+      rw [this]; exact QueueRel.nil
+    inQ := fun _ _ _ _ _ h => (List.not_mem_nil h).elim
+    inR := fun _ _ _ h => (List.not_mem_nil h).elim
+    queued := fun t ht => by rw [r_inq P ht]; simp
+    released := fun t ht => by rw [r_inq P ht]; simp
+    excl := fun _ _ h => (List.not_mem_nil h).elim
+    action := Or.inr (Or.inr (by rw [act_r P]; exact rt_mem P))
+    runQ := fun _ _ _ _ _ h => (List.not_mem_nil h).elim
+    runR := fun _ _ _ h => (List.not_mem_nil h).elim
+    actOK := fun _ => by
+      rw [act_r P]
+      refine ⟨?_, fun _ _ h => (List.not_mem_nil h).elim⟩
+      rw [rt_st P]; exact Or.inl bwR1
+    eps := ⟨∅, fun _ => [], fun _ he => he.elim, fun _ he => he.elim, fun _ he => he.elim, fun _ he => he.elim,
+      fun t ht _ hb => by
+        rcases r_st P ht with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] at hb
+        · exact absurd hb bwNbl
+        · exact absurd hb b1Nbl
+        · exact absurd hb vmNbl,
+      fun t ht _ hs => by
+        rcases r_st P ht with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] at hs
+        · rcases hs with h | h
+          · exact absurd h bwN4
+          · exact absurd h bwN3
+        · rcases hs with h | h
+          · exact absurd h b1N4
+          · exact absurd h b1N3
+        · rcases hs with h | h
+          · exact absurd h vmN4
+          · exact absurd h vmN3,
+      fun t ht _ hs => by
+        rcases r_st P ht with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] at hs
+        · exact absurd hs bwN6
+        · exact absurd hs b1N6
+        · exact absurd hs vmN6,
+      fun e => ⟨fun he => he.elim, fun h => by
+        rcases h with h | h
+        · rcases rich_kind P h with ⟨-, k⟩ | g
+          · rcases k with k | ⟨z, k⟩ <;> cases k
+          · exact (noK1 P g (Or.inl rfl)).elim
+        · rcases rich_kind P h with ⟨-, k⟩ | g
+          · rcases k with k | ⟨z, k⟩ <;> cases k
+          · exact (noK1 P g (Or.inr rfl)).elim⟩,
+      fun _ he => he.elim, fun _ he => he.elim, fun _ he => he.elim⟩
+    curT := by
+      show bL.curW SR ∈ (HR).tcbs
+      rw [cur_r P]; exact (rich_tcbs_iff P).2 (Or.inr (cur1_mem P))
+    idleT := by
+      show bL.idleW SR ∈ (HR).tcbs
+      rw [idle_r P]; exact (rich_tcbs_iff P).2 (Or.inr (w1_idleT P (bootH_tcbs (idle1_mem P))))
+    ksOut := fun t ht => by
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · show (bwv TVn).val + 2 ^ 12 ≤ kb.val ∨ kb.val + 223488 ≤ (bwv TVn).val
+        rw [vTV]; omega
+      · exact W.ksOut t h
+    omega := fun a ha => by
+      rcases rich_omega P ha with h | ⟨h1, h2⟩
+      · obtain ⟨hal, h2, h3⟩ := W.omega a h
+        refine ⟨hal, fun t ht => ?_, h3⟩
+        rcases (rich_tcbs_iff P).1 ht with rfl | h'
+        · obtain ⟨-, p, k, hp, -, ⟨-, hin2⟩⟩ := h
+          have := w1H_end P hp; rw [vTV]; omega
+        · exact h2 t h'
+      · refine ⟨ha.1, fun t ht => ?_, fun c hc => ?_⟩
+        · rcases (rich_tcbs_iff P).1 ht with rfl | h'
+          · rw [vTV]; exact h2
+          · rcases tcb_loc P h' with h3 | h3 <;> omega
+        · have hc' : c.val < nc := hc
+          show a.val < kb.val + 223488 + c.val * 4288 ∨ kb.val + 223488 + c.val * 4288 + 4288 ≤ a.val
+          omega }
+
+theorem sc_loc (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : p.val + 256 ≤ RRb ∨ p.val = SCb := by
+  rcases w1Sc P hp with ⟨h, hz⟩ | ⟨rfl, hz⟩
+  · obtain ⟨c, hc, e, -⟩ := memS P.w0 h
+    have := P.ibR; omega
+  · right; exact vSC
+
+theorem r_scReply (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (HR).scs) : bL.mem SR (scReplyA p) = 0#u64 := by
+  rw [rich_scs P] at hp
+  have h128 := P.w0.nc128
+  have hv : (wa p layout.sc.REPLY).val = p.val + 32 :=
+    wal (by simp [layout.sc.REPLY]) (by rcases sc_loc P hp with h | h <;> omega)
+  have e : bL.mem SR (wa p layout.sc.REPLY) = bL.mem S1 (wa p layout.sc.REPLY) :=
+    rM_keep (by rcases sc_loc P hp with h | h <;> omega)
+  exact e.trans (m1_scReply P hp)
+
+/-- **`BoundInv` at `w1r`.** -/
+theorem rich_bound (P : BootLay1 kb ib nc) : BoundInv bst (HR).tcbs (HR).scs SR := by
+  have W := w1_bound (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hit : bL.idleW S1 ∈ (H1).tcbs := w1_idleT P (bootH_tcbs (idle1_mem P))
+  rw [rich_scs P]
+  exact
+  { q := fun t ht h => by rw [r_inq P ht] at h; simp at h
+    r := fun t ht h => by rw [r_inq P ht] at h; simp at h
+    act := fun _ => by rw [act_r P, r_sc_old P w1_rtT]; exact sc1_ne0 P w1_rtT
+    idle := by
+      show bL.mem SR (scA (bL.idleW SR)) ≠ 0#u64
+      rw [idle_r P, r_sc_old P hit]; exact sc1_ne0 P hit
+    resume := fun h => absurd ((h.symm.trans (act_r P)).symm) rt_ne0
+    idleNB := by
+      show ¬ BlockedR (bL.mem SR (stA (bL.idleW SR)))
+      rw [idle_r P, r_st_old P hit]; exact W.idleNB
+    sact := fun t ht _ hne => by
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · exact absurd ((rd_tv P (K := 3464#u64) (k := 3464) (by simp) (by omega)).trans (by simp [tvW])) hne
+      · rw [r_sc_old P h] at hne ⊢; exact sc1_mem P h }
+
+theorem noRp_r (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (HR).replies) : False := by
+  rcases rich_kind P hp with ⟨-, k⟩ | g
+  · rcases k with k | ⟨z, k⟩ <;> cases k
+  · exact noRp1 P g
+
+/-- **`ReplyInv` at `w1r`** (no reply object). -/
+theorem rich_reply (P : BootLay1 kb ib nc) : ReplyInv bst (HR).tcbs (HR).replies (HR).scs SR := by
+  rw [rich_scs P]
+  exact
+  { reply := fun t ht h => by
+      rcases r_st P ht with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] at h
+      · exact absurd h bwN5
+      · exact absurd h b1N5
+      · exact absurd h vmN5
+    recv := fun t ht h => by
+      rcases r_st P ht with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] at h
+      · exact absurd h bwN3
+      · exact absurd h b1N3
+      · exact absurd h vmN3
+    next := fun _ hr => (noRp_r P hr).elim
+    prev := fun _ hr => (noRp_r P hr).elim
+    back := fun _ hr => (noRp_r P hr).elim
+    screp := fun c hc h => absurd (r_scReply P (by rw [rich_scs P]; exact hc)) h
+    idle := fun c hc _ => r_scReply P (by rw [rich_scs P]; exact hc)
+    head := fun _ hr => (noRp_r P hr).elim }
+
+/-- **`SgOK` at `w1r`.** -/
+theorem rich_sgok (P : BootLay1 kb ib nc) : SgOK bst (HR).omega (HR).frame SR := by
+  have W := w1_sgok (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  rw [rich_frame P]
+  exact ⟨fun b hb => rich_omega_sup P (W.sub b hb), W.ks, fun o ho h8 => rich_omega_sup P (W.ksΩ o ho h8)⟩
+
+end bxi
+
 end
 
 end Fl4ProofsA64.P3.Wit
