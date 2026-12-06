@@ -2497,6 +2497,7 @@ import Fl4ProofsA64.P3.A64WitRichRdA
 import Fl4ProofsA64.P3.A64WitRichRecA
 import Fl4ProofsA64.P3.A64WitRichG1A
 import Fl4ProofsA64.P3.A64WitRichG2A
+import Fl4ProofsA64.P3.A64WitRichJHA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitVsArmsA
 import Fl4ProofsA64.P3.A64WitSubA
