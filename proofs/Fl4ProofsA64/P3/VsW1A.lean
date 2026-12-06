@@ -235,7 +235,7 @@ theorem w1_vsuA_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
       | exact wB
       | exact wC
       | exact absurd q (w1_bwvNeA (by norm_num) (by norm_num) (by norm_num))
-  out _ _ _ _ _ _ := Set.notMem_empty _
+  out _ _ _ _ _ _ := ⟨Set.notMem_empty _, Set.notMem_empty _⟩
   inj2 w1 _ h1 := by
     rcases h1 with ⟨_, _, ha, -⟩ | ⟨_, _, -, ht, -⟩
     · exact absurd ha.1 (Set.notMem_empty _)
