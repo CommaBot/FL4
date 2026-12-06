@@ -1759,6 +1759,8 @@ import Fl4ProofsA64.P1.S1aSubLoop
 import Fl4ProofsA64.P1.S1aSubGeo
 import Fl4ProofsA64.P1.S1aSubArm
 import Fl4ProofsA64.P1.S1aSubTop
+import Fl4ProofsA64.P1.MdbSubFrA
+import Fl4ProofsA64.P1.MdbInvSubA
 import Fl4ProofsA64.P1.S1aBootDel0
 import Fl4ProofsA64.P1.S1aBootDel1
 import Fl4ProofsA64.P1.S1aCStepD
@@ -1783,6 +1785,7 @@ import Fl4ProofsA64.P3.Stage3ArmCnMoveA
 import Fl4ProofsA64.P3.Stage3ArmCnRotA
 import Fl4ProofsA64.P3.Stage3ArmCnSwapA
 import Fl4ProofsA64.P3.Stage3CnInsA
+import Fl4ProofsA64.P3.Stage3CnInsSubA
 import Fl4ProofsA64.P3.Stage3ArmCnCopyA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA

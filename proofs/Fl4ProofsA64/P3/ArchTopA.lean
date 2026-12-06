@@ -112,6 +112,13 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 the Stage-2 table unmap's success is the dedicated arm `ptUnmapT2A`): covers all 7 VSpace / ASID / Frame cap kinds (`Pml4`,
 `PageTable`, `Frame`, `AsidPool`, `AsidControl`, `Ept`, `HighVSpace`) across all labels (42–45,
 47–59, and illegal labels). `Cap::Vcpu` is excluded (`IsArchVsCapA`). -/
+theorem ArchTopErrA.liftVs {S A : Type} {st : machine.Store S} [L : LawfulStore st]
+    {σ : Fl4SpecA64.State Unit} {d : Fl4SpecA64.SEMonad Unit Fl4SpecA64.Fl4ArchInvocation} {s : S} {a : A} :
+    ∀ {res}, ArchTopErrA σ (d.run σ) s a res →
+      VsErrPostA σ ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4Invocation.invokeArchObject d).run σ) s a res
+  | (.Err _, _, _), ⟨hs, ha, e', hD, hEr⟩ => ⟨hs, ha, e', run_liftME_errA hD, hEr⟩
+  | (.Ok (), _, _), _ => trivial
+
 theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
@@ -143,10 +150,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid)
     (hFrSub : ∀ fp sz rt dev mp e asid va, cap = .Frame fp sz rt dev mp e asid va →
       lbl = fl4_abi.label.ARMPageDeriveSubframe → sz = .Large → dev = false →
-      (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
-      ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-        OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
-        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch)
+      fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp)
     (hAsidAssign : ∀ p base, cap = .AsidPool p base →
       lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa,
@@ -176,7 +180,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         dev mp e hcap lbl length buf block call cd fpb ex args hlen hargs (exAtA ex 0)
         (exAtA_idx0 ex) xSlot exs (hex.rel1 E.j.1.place)
         (hFrMap fp sz rt dev mp e asid va rfl) (hFrSub fp sz rt dev mp e asid va rfl))
-      fun _ h => ArchDecTopPostA.errOnly (block := block) (call := call) (cd := cd) (ArchDecTopPostA.of_archTopA h)
+      fun _ h => ArchTopErrA.liftVs (st := st) (s := s) (a := a) h
   | AsidPool p base =>
     exact WP.spec_mono
       (decInv_asidPool_jA ar E RS hTr hnul cte hab hcap lbl length buf block call cd fpb call ex

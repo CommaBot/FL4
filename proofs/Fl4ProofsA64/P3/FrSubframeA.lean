@@ -802,10 +802,7 @@ theorem cap_insert_frame_stepA
     (hdn : capAtA (L.mem s1) (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     (hfpC : CapRt.Canonical fp) (hfpAl : fp.val % 2 ^ 21 = 0)
-    (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3) (hk : k.val + 4096 ≤ 2 ^ 21)
-    (hfr : ∀ w ∈ G1.chains.flatten, OvlA (absCapA (.Frame (wa fp k) .Small vm false false false 0#u64 0#u64))
-        (absCapA (capAtA (L.mem s1) w)) →
-      isFrameA (capAtA (L.mem s1) w) = true ∧ ∃ ch ∈ G1.chains, cslotAddrA ss ∈ ch ∧ w ∈ ch) :
+    (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3) (hk : k.val + 4096 ≤ 2 ^ 21) :
     let nc := capability.Cap.Frame (wa fp k) .Small vm false false false 0#u64 0#u64
     let anc := absCapA nc
     cdt.insert st s1 nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s2 =>
@@ -817,8 +814,7 @@ theorem cap_insert_frame_stepA
         L.ksb s2 = L.ksb s ∧ L.cpu s2 = L.cpu s ∧
         (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s2 y = .Null) ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sd → capAtA (L.mem s2) y = capAtA (L.mem s1) y) ∧
-        capAtA (L.mem s2) (cslotAddrA sd) = nc ∧
-        (CarryA { Z with G := G1 } (L.mem s1) σ1 → CarryA { Z with G := G2 } (L.mem s2) σ2) ⦄ := by
+        capAtA (L.mem s2) (cslotAddrA sd) = nc ⦄ := by
   intro nc anc
   have hO := E.sys.ent.os
   have hP := hJ1.1.place
@@ -897,27 +893,9 @@ theorem cap_insert_frame_stepA
         fun h => (by cases h)⟩
     · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
         fun _ _ _ h => (by cases h), trivial⟩
-  refine ⟨σ2, G2, rfl, hm, hJ2, hT2, hks2, hcpu2, fun y hy hni => ?_, hkeep, hsd2, fun hC => ?_⟩
-  · have hne : y ≠ cslotAddrA sd := fun e => hni (e ▸ hdS)
-    rw [hkeep y hy hne]; exact hnul y hy hni
-  · refine ⟨hC.1.of_capsA rfl (fun _ h => h) (fun _ h => h) (fun y hy => ?_), ?_⟩
-    · by_cases hne : y = cslotAddrA sd
-      · exact Or.inr (fun _ _ _ h => by rw [hne] at h; change capA st s2 (cslotAddrA sd) = _ at h; rw [hsd2] at h; dsimp only [nc] at h; cases h)
-      · exact Or.inl (hkeep y (hsub y hy) hne)
-    · refine ⟨hC.2.kt.of_typesA (fun o r cs ho => ?_) (fun o t ho => ?_), ?_⟩
-      · rcases hSS2.kh o with h | ⟨r', cs0, cs', h1, h2⟩ | ⟨x0, x', h1, h2, -⟩
-        · exact ⟨cs, h ▸ ho⟩
-        · rw [ho] at h2; cases h2; exact ⟨cs0, h1⟩
-        · rw [ho] at h2; cases h2
-      · rcases hSS2.kh o with h | ⟨r', cs0, cs', h1, h2⟩ | ⟨x0, x', h1, h2, -⟩
-        · exact ⟨t, h ▸ ho⟩
-        · rw [ho] at h2; cases h2
-        · rw [ho] at h2; cases h2; exact ⟨x0, h1⟩
-      · exact finMA_insFrameA hC.2.fm hT1.lk.nodup hdG
-          (fun y hy => hkeep y ((hT1.lk.members y).1 hy).1 (fun e => hdG (e ▸ hy)))
-          (by rw [hsrc]; intro h; exact h fp .Large false rfl) hsd2 (fun w hw ho => by
-            change OvlA (absCapA (capA st s2 (cslotAddrA sd))) _ at ho
-            rw [hsd2] at ho; exact hfr w hw ho)
+  refine ⟨σ2, G2, rfl, hm, hJ2, hT2, hks2, hcpu2, fun y hy hni => ?_, hkeep, hsd2⟩
+  have hne : y ≠ cslotAddrA sd := fun e => hni (e ▸ hdS)
+  rw [hkeep y hy hne]; exact hnul y hy hni
 
 end frame_ins
 
@@ -1419,10 +1397,7 @@ theorem insert_subframes_refinesA
     (hks0 : L.ksb s0 = L.ksb s) (hcpu0 : L.cpu s0 = L.cpu s)
     (hnul0 : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s0 y = .Null)
     (hsrc0 : capAtA (L.mem s0) (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va)
-    (hall0 : ∀ j < count.val, capAtA (L.mem s0) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null)
-    (hfr0 : ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-      OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s0) w)) →
-      isFrameA (capAtA (L.mem s0) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA ss ∈ ch ∧ w ∈ ch) :
+    (hall0 : ∀ j < count.val, capAtA (L.mem s0) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null) :
     vspace.insert_subframes st s0 (cslotAddrA ss) dest first (wa fp offset) count vm ⦃ s2 =>
       let ds := (List.range' first.val count.val).map fun j => (specPtr dest, Fl4SpecA64.natToCref r j)
       let ps := (List.range' 0 count.val).zip ds
@@ -1432,8 +1407,7 @@ theorem insert_subframes_refinesA
             (specPtr fp + offset.bv + BitVec.ofNat 64 (d.1 * 4096)) (vmRightsOfA vm) .armSmallPage false none))
             ss d.2) ps σ0).1 ∧
         JAtZAX (L := L) AR { Z with G := G2 } s2 a σ2 m ∧
-        TreeA st OS G2.chains G2.par s2 ∧
-        (CarryA Z (L.mem s0) σ0 → CarryA { Z with G := G2 } (L.mem s2) σ2) ⦄ := by
+        TreeA st OS G2.chains G2.par s2 ⦄ := by
   unfold vspace.insert_subframes vspace.insert_subframes_loop
   have h2r58 : 2 ^ r ≤ 2 ^ 58 := Nat.pow_le_pow_right (by omega) hr.2
   apply loop.spec_decr_nat (measure := fun p : S × U64 => count.val - p.2.val)
@@ -1452,12 +1426,8 @@ theorem insert_subframes_refinesA
         (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s1 y = .Null) ∧
         capAtA (L.mem s1) (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va ∧
         (∀ j, i.val ≤ j → j < count.val →
-          capAtA (L.mem s1) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null) ∧
-        (∀ w ∈ G1.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-          OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s1) w)) →
-          isFrameA (capAtA (L.mem s1) w) = true ∧ ∃ ch ∈ G1.chains, cslotAddrA ss ∈ ch ∧ w ∈ ch) ∧
-        (CarryA Z (L.mem s0) σ0 → CarryA { Z with G := G1 } (L.mem s1) σ1))
-  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hfr1, hC1⟩
+          capAtA (L.mem s1) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null))
+  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1⟩
     dsimp only
     unfold vspace.insert_subframes_loop.body
     by_cases hlt : i < count
@@ -1494,8 +1464,8 @@ theorem insert_subframes_refinesA
           have : fp.val < 2 ^ 64 := fp.hBounds; omega
         exact Nat.mod_eq_of_lt (by omega)
       have hstep := cap_insert_frame_stepA E hJ1 hT1 hks1 hcpu1 hsub hnul1 hAs hAd hsrc1 hdn hdc hfpC hfpAl hvm
-        (by omega) (fun w hw ho => hfr1 w hw (wa fp (wa offset i1)) vm (by omega) (by omega) ho)
-      refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2, hC2⟩ => ?_
+        (k := wa offset i1) (by omega)
+      refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2⟩ => ?_
       have hinc : (i + 1#u64) ⦃ i4 => i4.val = i.val + 1 ⦄ := by step as ⟨i4, hi4⟩; omega
       obtain ⟨i4, hi4Ok, hi4Val⟩ := spec_ex_fd hinc
       rw [hi4Ok, bind_ok, WP.spec_ok]
@@ -1520,35 +1490,6 @@ theorem insert_subframes_refinesA
           omega
         rw [hkeep2 _ (hsub _ (hAd'.isSlot hJ1.1.place)) hne]
         exact hall1 j (by omega) hj2
-      have hfr2 : ∀ w ∈ G2.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-          OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s2) w)) →
-          isFrameA (capAtA (L.mem s2) w) = true ∧ ∃ ch ∈ G2.chains, cslotAddrA ss ∈ ch ∧ w ∈ ch := by
-        intro w hw q vm' hq1 hq2 ho
-        rw [hG2] at hw ⊢
-        have hsG : cslotAddrA ss ∈ G1.chains.flatten :=
-          (hT1.lk.members _).2 ⟨hsub _ (hAs.isSlot hJ1.1.place), by
-            show capAtA (L.mem s1) (cslotAddrA ss) ≠ .Null; rw [hsrc1]; intro h; cases h⟩
-        have hsd_mem : w = cslotAddrA sd ∨ w ∈ G1.chains.flatten := by
-          obtain ⟨ch', hch', hw'⟩ := List.mem_flatten.1 hw
-          rw [insG, List.mem_map] at hch'
-          obtain ⟨ch, hch, rfl⟩ := hch'
-          by_cases hss : cslotAddrA ss ∈ ch
-          · rcases List.mem_cons.1 ((insA_perm (dest := cslotAddrA sd) hss).mem_iff.1 hw') with rfl | h
-            · exact Or.inl rfl
-            · exact Or.inr (List.mem_flatten.2 ⟨ch, hch, h⟩)
-          · rw [insA_of_not_mem hss] at hw'
-            exact Or.inr (List.mem_flatten.2 ⟨ch, hch, hw'⟩)
-        rcases hsd_mem with rfl | hw1
-        · obtain ⟨ch, hch, hsc⟩ := List.mem_flatten.1 hsG
-          refine ⟨by rw [hsd2]; rfl, insA (cslotAddrA ss) (cslotAddrA sd) ch, List.mem_map.2 ⟨ch, hch, rfl⟩,
-            (insA_perm (dest := cslotAddrA sd) hsc).mem_iff.2 (List.mem_cons_of_mem _ hsc),
-            (insA_perm (dest := cslotAddrA sd) hsc).mem_iff.2 (List.mem_cons_self ..)⟩
-        · have hwne : w ≠ cslotAddrA sd := fun e => ((hT1.lk.members _).1 (e ▸ hw1)).2 hdn
-          rw [hkeep2 w ((hT1.lk.members w).1 hw1).1 hwne] at ho ⊢
-          obtain ⟨hf, ch, hch, hsc, hwc⟩ := hfr1 w hw1 q vm' hq1 hq2 ho
-          exact ⟨hf, insA (cslotAddrA ss) (cslotAddrA sd) ch, List.mem_map.2 ⟨ch, hch, rfl⟩,
-            (insA_perm (dest := cslotAddrA sd) hsc).mem_iff.2 (List.mem_cons_of_mem _ hsc),
-            (insA_perm (dest := cslotAddrA sd) hsc).mem_iff.2 (List.mem_cons_of_mem _ hwc)⟩
       have hanc : absCapA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64) =
           .archObjectCap (.frameCap (specPtr fp + offset.bv + BitVec.ofNat 64 (i.val * 4096))
             (vmRightsOfA vm) .armSmallPage false none) := by
@@ -1573,7 +1514,7 @@ theorem insert_subframes_refinesA
           rw [hi4Val, List.range'_concat]; simp
         rw [hr1, hr2, List.map_append, List.map_singleton, List.zip_append (by simp)]
         rfl
-      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, hfr2, fun hC => hC2 (hC1 hC)⟩, by dsimp only; omega⟩
+      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2⟩, by dsimp only; omega⟩
       rw [hzip]
       exact mapMx_appendA _ _ _ hm1 (by
         unfold Fl4Spec.NonDet.mapMx Fl4Spec.NonDet.bind
@@ -1581,9 +1522,9 @@ theorem insert_subframes_refinesA
     · rw [if_neg hlt, WP.spec_ok]
       have hieq : i.val = count.val := by have : ¬ (i.val < count.val) := hlt; omega
       rw [hieq] at hm1
-      exact ⟨σ1, G1, hm1, hJ1, hT1, hC1⟩
+      exact ⟨σ1, G1, hm1, hJ1, hT1⟩
   · exact ⟨by change 0 ≤ count.val; omega, σ0, Z.G, Set.mem_singleton _, hJ0, hT0, hks0, hcpu0, hnul0, hsrc0,
-      fun j _ hj => hall0 j hj, hfr0, id⟩
+      fun j _ hj => hall0 j hj⟩
 
 private theorem dec_deriveSubA (calling : Bool) (args : List Fl4SpecA64.Data) (xSlot : Fl4SpecA64.CapRef)
     (cte : Fl4SpecA64.CslotPtr) (e : Bool) (p : Fl4SpecA64.ObjRef) (r : Fl4SpecA64.CapRights)
@@ -1595,8 +1536,25 @@ private theorem dec_deriveSubA (calling : Bool) (args : List Fl4SpecA64.Data) (x
         (Fl4SpecA64.decodeDeriveSubframe (Z := Unit) args cte (.frameCap p r sz dev md) exs)).run σ := by
   cases e <;> simp [absFrameE, Fl4SpecA64.fl4ArchDecodeInvocation]
 
-/-- **Label 55 (`ARMPageDeriveSubframe`) on `ArchTopPostA`** (module docstring): both plain and Stage-2 frames,
-covering all error paths and the CDT-extending `insert_subframes` success loop. -/
+/-- **The error half of `ArchTopPostA`** (E0.5b): `Err` is the spec's error with the state kept, `Ok` asks nothing. The
+error path of the lifted top needs no more (`ArchDecTopPostA.errOnly` drops `Ok`); the success path is the `JStage3A`
+arm's (`JStage3A.deriveSubframeA`), so the old success half's `FinInvA`-carry (`CarryA`) and its range premise `hfr` are
+gone: they were read only by `finMA_insFrameA`. -/
+def ArchTopErrA (σ : Fl4SpecA64.State Unit)
+    (D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop)
+    (s : S) (a : A) : core.result.Result Unit error.Exc × S × A → Prop
+  | (.Err e, s', a') => s' = s ∧ a' = a ∧ ∃ e', D = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
+  | (.Ok (), _, _) => True
+
+theorem ArchTopPostA.toErrA {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {m : Fl4SpecA64.McState}
+    {calling : Bool} {σ : Fl4SpecA64.State Unit}
+    {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop}
+    {s : S} {a : A} : ∀ {res}, ArchTopPostA (L := L) AR Z OS m calling σ D s a res → ArchTopErrA σ D s a res
+  | (.Err _, _, _), h => h
+  | (.Ok (), _, _), _ => trivial
+
+/-- **Label 55 (`ARMPageDeriveSubframe`) on `ArchTopErrA`** (module docstring): both plain and Stage-2 frames,
+covering all error paths (the success loop is run for its no-panic spec only). -/
 theorem derive_subframe_jA
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
@@ -1607,10 +1565,6 @@ theorem derive_subframe_jA
     (fp rt asid va : U64) (sz : capability.FrameSize) (dev mp e : Bool)
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va)
     (hfp : sz = .Large → dev = false → fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp)
-    (hfr : sz = .Large → dev = false →
-      ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-        OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
-        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch)
     (length buf : U64) (call : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
@@ -1620,12 +1574,12 @@ theorem derive_subframe_jA
     (do
       let (r, s1) ← vspace.derive_subframe st s length (cslotAddrA cte) (.Frame fp sz rt dev mp e asid va) buf ex
       ok (r, s1, a)) ⦃ res =>
-        ArchTopPostA (L := L) AR Z OS m call σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) call
+        ArchTopErrA σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) call
           (.ext .armPageDeriveSubframe) (args.map UScalar.bv) xSlot cte
           (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
   rw [dec_deriveSubA]
   refine WP.spec_bind
-    (Pₘ := fun p => ArchTopPostA (L := L) AR Z OS m call σ
+    (Pₘ := fun p => ArchTopErrA σ
       ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.deriveSubframe
         (Fl4SpecA64.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) cte
           (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs)).run σ)
@@ -1849,46 +1803,11 @@ theorem derive_subframe_jA
             have h' := hOS1 _ (RS.sub _ (hAd.isSlot E.j.1.place))
             unfold capAtA; rw [h'.1, h'.2.1]
             exact hall0 j hj
-          have hfr1 : ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-              OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s1) w)) →
-              isFrameA (capAtA (L.mem s1) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch := by
-            intro w hw q vm' hq1 hq2 ho
-            have h' := hOS1 w ((hTr.lk.members w).1 hw).1
-            have hcw : capAtA (L.mem s1) w = capAtA (L.mem s) w := by unfold capAtA; rw [h'.1, h'.2.1]
-            rw [hcw] at ho ⊢
-            exact hfr rfl rfl w hw q vm' hq1 hq2 ho
           -- 9. `insert_subframes`
           have hins := insert_subframes_refinesA E RS.sub hab hth ⟨hr1, hr58⟩ hfpC hfpAl ⟨hvm1, hvm3⟩
-            hcntBound (by omega) hcO E1.j hTr1 hks1 hcpu1 hnul1 hsrc1 hall1 hfr1
-          refine WP.spec_bind hins fun s2 ⟨σ2, G2, hm2, hJ2, hT2, hC2⟩ => ?_
-          refine (WP.spec_ok _).2 ?_
-          set dests := (List.range' a2.val a4.val).map fun j => (specPtr dest, Fl4SpecA64.natToCref radix.val j)
-          set iv : Fl4SpecA64.Fl4SubframeInvocation := ⟨cte, specPtr fp + a3.bv, vmRightsOfA vm, dests⟩
-          have hD : (Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.deriveSubframe
-              (Fl4SpecA64.decodeDeriveSubframe (Z := Unit)
-                (List.map UScalar.bv (a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: rest)) cte
-                (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA .Large) false (mapDataA mp asid va)) exs)).run σ =
-              ({(.ok (.deriveSubframe iv), σ)}, False) := by
-            refine run_liftME_okA ?_
-            rw [decodeDeriveSubframe_stepA hnotTrunc hnotOff hnotCnt hex0_eq,
-              run_bind_okD hsdOk, run_bind_okD herOk, ← hvmSpec]
-            rfl
-          have hperf : (.ok ([] : List Fl4SpecA64.Data), σ2) ∈
-              ((Fl4SpecA64.fl4ArchPerformInvocation (Z := Unit) (.deriveSubframe iv)).run σ1).1 := by
-            unfold Fl4SpecA64.fl4ArchPerformInvocation Fl4SpecA64.performDeriveSubframe
-            dsimp only
-            have hlenD : dests.length = a4.val := by simp [dests]
-            have hrg : List.range dests.length = List.range' 0 a4.val := by
-              rw [hlenD, List.range_eq_range']
-            rw [hrg]
-            exact mem_liftED ⟨((), σ2), by simpa [dests, iv] using hm2, Set.mem_singleton _⟩
-          refine ⟨.deriveSubframe iv, okD_memA hD, σ1, hset, σ2, [], hperf, Or.inl ⟨{ Z with G := G2 }, hJ2, hT2, ?_⟩⟩
-          intro hC
-          have hty := TyKeepA.stUpdA hk .restart
-          exact hC2 ⟨hC.1.of_capsA rfl (fun _ h => h) (fun _ h => h) (fun y hy => Or.inl (by
-              have h' := hOS1 y (RS.sub y hy); unfold capAtA; rw [h'.1, h'.2.1])),
-            hC.2.of_keepA hty.1 hty.2 (fun y hy => by
-              have h' := hOS1 y ((hTr.lk.members y).1 hy).1; unfold capAtA; rw [h'.1, h'.2.1]; exact CapFinEqA.refl _)⟩
+            hcntBound (by omega) hcO E1.j hTr1 hks1 hcpu1 hnul1 hsrc1 hall1
+          refine WP.spec_bind hins fun s2 _ => ?_
+          exact (WP.spec_ok _).2 trivial
 
 end subframe_top
 
@@ -1945,12 +1864,9 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
     (hMap : lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid)
     (hSub : lbl = fl4_abi.label.ARMPageDeriveSubframe → sz = .Large → dev = false →
-      (fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) ∧
-      ∀ w ∈ Z.G.chains.flatten, ∀ (q vm' : U64), fp.val ≤ q.val → q.val < fp.val + 2 ^ 21 →
-        OvlA (absCapA (.Frame q .Small vm' false false false 0#u64 0#u64)) (absCapA (capAtA (L.mem s) w)) →
-        isFrameA (capAtA (L.mem s) w) = true ∧ ∃ ch ∈ Z.G.chains, cslotAddrA cte ∈ ch ∧ w ∈ ch) :
+      fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.Frame fp sz rt dev mp e asid va) block call cd
-        fpb buf ex ⦃ res => ArchTopPostA (L := L) AR Z OS m call σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) call
+        fpb buf ex ⦃ res => ArchTopErrA σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) call
           (Fl4SpecA64.fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
           (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
   by_cases h57 : lbl = fl4_abi.label.ARMPageGetAddress
@@ -1959,7 +1875,8 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageGetAddress.bv = Fl4SpecA64.archL .armPageGetAddress := by
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageGetAddress.val = 57 by simp [fl4_abi.label.ARMPageGetAddress]]; rfl
     rw [hlab]
-    exact page_get_addr_jA E RS hvcR hTr cte fp rt asid va sz dev mp e length buf call ex args xSlot exs
+    exact WP.spec_mono (page_get_addr_jA E RS hvcR hTr cte fp rt asid va sz dev mp e length buf call ex args xSlot exs)
+      fun _ h => ArchTopPostA.toErrA (calling := call) h
   by_cases h56 : lbl = fl4_abi.label.ARMPageTestAndClearAccessed
   · subst h56
     rw [decInv_frameA, decode_frame_testClearA]
@@ -1968,7 +1885,8 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageTestAndClearAccessed.val = 56 by
         simp [fl4_abi.label.ARMPageTestAndClearAccessed]]; rfl
     rw [hlab]
-    exact test_clear_accessed_jA K E RS hvcR hTO hEO hTr cte hab fp rt asid va sz dev mp e hcap call args xSlot exs
+    exact WP.spec_mono (test_clear_accessed_jA K E RS hvcR hTO hEO hTr cte hab fp rt asid va sz dev mp e hcap call args xSlot exs)
+      fun _ h => ArchTopPostA.toErrA (calling := call) h
   by_cases h55 : lbl = fl4_abi.label.ARMPageDeriveSubframe
   · subst h55
     rw [decInv_frameA, decode_frame_subframeA]
@@ -1978,7 +1896,7 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         simp [fl4_abi.label.ARMPageDeriveSubframe]]; rfl
     rw [hlab]
     exact derive_subframe_jA E RS hTr hnul hcO cte hab fp rt asid va sz dev mp e hcap
-      (fun h1 h2 => (hSub rfl h1 h2).1) (fun h1 h2 => (hSub rfl h1 h2).2)
+      (fun h1 h2 => hSub rfl h1 h2)
       length buf call ex args hlen hargs x0 hx0 xSlot exs hex
   have hLbl : lbl.val ≤ 54 ∨ 57 < lbl.val := by
     have h55' : lbl.val ≠ 55 := fun h => h55 (UScalar.eq_of_val_eq (by rw [h]; simp [fl4_abi.label.ARMPageDeriveSubframe]))
@@ -1987,7 +1905,7 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     omega
   exact WP.spec_mono (decInv_frame_jA K E RS hTO hEO hK hT hIpa hTr hnul cte hab hos fp rt asid va sz dev mp e hcap
       lbl length buf block call cd fpb call ex args hlen hargs x0 hx0 xSlot exs hex hLbl hMap)
-    fun _ hr => ArchTopPostA.of_vsTopA hr
+    fun _ hr => ArchTopPostA.toErrA (calling := call) (ArchTopPostA.of_vsTopA (calling := call) hr)
 
 end frame_all
 
