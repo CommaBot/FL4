@@ -144,8 +144,8 @@ theorem rich_domOK (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA
 theorem rich_schedValid (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : SchedValidA σR := by
   getJ1
-  have hq : ∀ d p, σR.readyQueues d p = [] := fun _ _ => rfl
-  have hrl : σR.releaseQueue = [] := rfl
+  have hq : ∀ d p, (σR).readyQueues d p = [] := fun _ _ => rfl
+  have hrl : (σR).releaseQueue = [] := rfl
   refine ⟨fun d p t h => by rw [hq] at h; cases h, fun ha => by cases ha, ?_, fun t h => by rw [hrl] at h; cases h⟩
   intro t x sc hk hb hsc
   have hcov := J1.scCov
@@ -172,9 +172,9 @@ theorem rich_mcp (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64
     · show (bL.mem SR (wa (bwv TVn) 3440#u64)).val = _
       rw [tvMemW (by decide)]
       rfl
-    · show wordToTcbFlags (bL.mem SR (wa (bwv TVn) 3456#u64)).bv = _
+    · show Fl4SpecA64.wordToTcbFlags (bL.mem SR (wa (bwv TVn) 3456#u64)).bv = _
       rw [tv_zero (K := 3456#u64) (by decide) (by decide) (by decide) (by decide) (by decide)]
-      first | rfl | decide | simp [wordToTcbFlags, tcbVmA, Fl4SpecA64.defaultTcb]
+      first | rfl | decide | simp [Fl4SpecA64.wordToTcbFlags, tcbVmA, Fl4SpecA64.defaultTcb]
 
 theorem rich_yieldRel (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -215,14 +215,16 @@ theorem rich_blkQ (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
   · rcases rich_T.1 ht with ht | rfl
     · obtain ⟨x0, h0, hxx⟩ := s_tcb_old ht hx
       rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact absurd (J1.blkQ.ep t ht _ h0 e hb).1 (Set.notMem_empty _)
-    · rw [richK_tv] at hx
-      cases hx
+    · have h2 : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x) := hx
+      rw [richK_tv] at h2
+      cases h2
       simp [tcbVmA, Fl4SpecA64.epBlocked] at hb
   · rcases rich_T.1 ht with ht | rfl
     · obtain ⟨x0, h0, hxx⟩ := s_tcb_old ht hx
       rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact absurd (J1.blkQ.ntfn t ht _ h0 p hb).1 (Set.notMem_empty _)
-    · rw [richK_tv] at hx
-      cases hx
+    · have h2 : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x) := hx
+      rw [richK_tv] at h2
+      cases h2
       simp [tcbVmA] at hb
 
 end g4s
