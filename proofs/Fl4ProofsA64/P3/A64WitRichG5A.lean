@@ -34,7 +34,7 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 
 /-- A word of the low area (idle TCBs) or of the root TCB other than its VCPU-bound word is `w1`'s. -/
 theorem rich_old {b : U64} (hnc : nc ≤ 128)
-    (h : b.val + 8 ≤ RRn ∨ (RTb ≤ b.val ∧ b.val + 8 ≤ RTb + 4096 ∧ b.val ≠ RTb + 3664)) :
+    (h : b.val < newLo nc ∨ (RTb ≤ b.val ∧ b.val + 8 ≤ RTb + 4096 ∧ b.val ≠ RTb + 3664)) :
     bL.mem SR b = bL.mem S1 b := by
   rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   show w1vFM nc _ b = _
@@ -190,42 +190,42 @@ theorem rich_vcSnap (hnc : nc ≤ 128) :
   · rcases richV_cases hv with rfl | rfl
     · change richKA kb ib nc now mt sl (specPtr (bwv VBn)) = _ at h
       rw [richK_vb] at h; cases h
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
-    · have o : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := lit_val (by omega)
-      have : (wa (bwv VBn) ⟨BitVec.ofNat 64 (64 + 8 * i)⟩).val = VBn + (64 + 8 * i) := by
-        rw [wadd_val (by rw [vVB, o]; omega), vVB, o]
-      exact rich_vb_reg hnc hi this
-    · rw [rich_vb_zero hnc (o := 16) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VBn) (y := 16#u64) (k := 16) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
-      simp [vcpuBA]
-    · rw [rich_vb_zero hnc (o := 32) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VBn) (y := 32#u64) (k := 32) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
-      rfl
-    · rw [rich_vb_zero hnc (o := 40) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VBn) (y := 40#u64) (k := 40) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
-      rfl
-    · rw [rich_vb_zero hnc (o := 8) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VBn) (y := 8#u64) (k := 8) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
-      decide
+      refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
+      · have o : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := lit_val (by omega)
+        have : (wa (bwv VBn) ⟨BitVec.ofNat 64 (64 + 8 * i)⟩).val = VBn + (64 + 8 * i) := by
+          rw [wadd_val (by rw [vVB, o]; omega), vVB, o]
+        exact rich_vb_reg hnc hi this
+      · rw [rich_vb_zero hnc (o := 16) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VBn) (y := 16#u64) (k := 16) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
+        simp [vcpuBA]
+      · rw [rich_vb_zero hnc (o := 32) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VBn) (y := 32#u64) (k := 32) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
+        rfl
+      · rw [rich_vb_zero hnc (o := 40) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VBn) (y := 40#u64) (k := 40) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
+        rfl
+      · rw [rich_vb_zero hnc (o := 8) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VBn) (y := 8#u64) (k := 8) rfl (by rw [vVB]; norm_num) |>.trans (by rw [vVB]))]
+        decide
     · change richKA kb ib nc now mt sl (specPtr (bwv VRn)) = _ at h
       rw [richK_vr] at h; cases h
-    refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
-    · have o : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := lit_val (by omega)
-      have : (wa (bwv VRn) ⟨BitVec.ofNat 64 (64 + 8 * i)⟩).val = VRn + (64 + 8 * i) := by
-        rw [wadd_val (by rw [vVR, o]; omega), vVR, o]
-      exact rich_vr_reg hnc hi this
-    · rw [rich_vr_zero hnc (o := 16) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VRn) (y := 16#u64) (k := 16) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
-      simp [vcpuRA]
-    · rw [rich_vr_zero hnc (o := 32) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VRn) (y := 32#u64) (k := 32) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
-      rfl
-    · rw [rich_vr_zero hnc (o := 40) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VRn) (y := 40#u64) (k := 40) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
-      rfl
-    · rw [rich_vr_zero hnc (o := 8) (by norm_num) (by norm_num) (Or.inl (by norm_num))
-        (wal (t := bwv VRn) (y := 8#u64) (k := 8) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
-      decide
+      refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_⟩
+      · have o : (⟨BitVec.ofNat 64 (64 + 8 * i)⟩ : U64).val = 64 + 8 * i := lit_val (by omega)
+        have : (wa (bwv VRn) ⟨BitVec.ofNat 64 (64 + 8 * i)⟩).val = VRn + (64 + 8 * i) := by
+          rw [wadd_val (by rw [vVR, o]; omega), vVR, o]
+        exact rich_vr_reg hnc hi this
+      · rw [rich_vr_zero hnc (o := 16) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VRn) (y := 16#u64) (k := 16) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
+        simp [vcpuRA]
+      · rw [rich_vr_zero hnc (o := 32) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VRn) (y := 32#u64) (k := 32) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
+        rfl
+      · rw [rich_vr_zero hnc (o := 40) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VRn) (y := 40#u64) (k := 40) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
+        rfl
+      · rw [rich_vr_zero hnc (o := 8) (by norm_num) (by norm_num) (Or.inl (by norm_num))
+          (wal (t := bwv VRn) (y := 8#u64) (k := 8) rfl (by rw [vVR]; norm_num) |>.trans (by rw [vVR]))]
+        decide
   · rcases richV_cases hv with rfl | rfl
     · change richKA kb ib nc now mt sl (specPtr (bwv VBn)) = _ at h
       rw [richK_vb] at h; cases h
