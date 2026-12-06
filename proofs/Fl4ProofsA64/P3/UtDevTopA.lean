@@ -12,6 +12,7 @@ No named premise beyond those of `utCreate_recA`. New module.
 -/
 import Fl4ProofsA64.P3.UtDevRecA
 import Fl4ProofsA64.P3.UtDevKeepA
+import Fl4ProofsA64.P3.Stage3KEntrySchedA
 import Fl4ProofsA64.P3.CnSlotSbA
 import Fl4ProofsA64.P3.Stage3CapBufA
 import Fl4ProofsA64.P3.Stage3Rec5A
@@ -371,14 +372,11 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     rcases utEnd_capsA Ue (y := y) with ⟨-, nfi', e⟩ | ⟨j, hj, -, e⟩ | ⟨-, -, k⟩
     · show CapObjOkA Z (capA st res.2.1 y)
       rw [e]
-      exact ⟨fun _ h => by cases h, fun _ _ _ _ _ h => by cases h, fun _ _ _ h => by cases h,
-        fun _ _ _ h => by cases h, trivial⟩
+      simp [CapObjOkA, CapValidA]
     · show CapObjOkA Z (capA st res.2.1 y)
       rw [e]
       rcases hnt with h | h | h | h <;> rw [h] <;>
-        exact ⟨fun _ h => by simp [newCapA] at h, fun _ _ _ _ _ h => by simp [newCapA] at h,
-          fun _ _ _ h => by simp [newCapA] at h, fun _ _ _ h => by simp [newCapA] at h,
-          by simp [newCapA, CapValidA]⟩
+        simp [CapObjOkA, CapValidA, newCapA]
     · have := J2.j.capObj hy
       show CapObjOkA Z (capA st res.2.1 y)
       rw [k (hsub y hy)]
@@ -388,18 +386,18 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     · right
       show NoVsCapA (capA st res.2.1 y)
       rw [e]
-      exact ⟨fun _ _ _ _ h => by cases h, NoRootKindA.untyped _ _ _ _⟩
+      exact And.intro (fun _ _ _ _ h => by cases h) (NoRootKindA.untyped _ _ _ _)
     · right
       show NoVsCapA (capA st res.2.1 y)
       rw [e]
       rcases hnt with h | h | h | h <;> rw [h] <;>
-        exact ⟨fun _ _ _ _ h => by simp [newCapA] at h, NoRootKindA.of_ne (fun _ _ _ h => by simp [newCapA] at h)
-          (fun _ _ _ _ h => by simp [newCapA] at h) (fun _ _ _ h => by simp [newCapA] at h)⟩
+        exact And.intro (fun _ _ _ _ h => by simp [newCapA] at h) (NoRootKindA.of_ne (fun _ _ _ h => by simp [newCapA] at h)
+          (fun _ _ _ _ h => by simp [newCapA] at h) (fun _ _ _ h => by simp [newCapA] at h))
     · left
       show capA st res.2.1 y = capA st s2 y
       exact k (hsub y hy)
   have J2' : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
-      s2 res.2.2 σ2 m := (J2.of_hwA (hw := Z.hw) har : _)
+      s2 res.2.2 σ2 m := Sched.JStage3A.of_hwA J2 (hw := Z.hw) har
   -- IRQ node facts for `SpecIrqA`
   have haddr : t ≠ .untyped → ∀ i : Irq, σ2.interruptIrqNode i ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
       (windowSlotsA dest rd off.val win.val).length us.val t := by
@@ -417,7 +415,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
       rw [hnode] at mem
       exact thOff _ _ (J2.j.1.place.irq i64 (by omega)) mem
     · rw [J2.j.1.irq.nodeHi i (by omega)] at mem
-      unfold irqNodeOfA at mem
+      try unfold irqNodeOfA at mem
       obtain ⟨j, hj, e⟩ := mem
       have fit : (L.ksb s2).val + ksSizeA ≤ 2 ^ 64 := J2.sys.ent.ksw
       have lt : (⟨BitVec.ofNat 64 i.toNat⟩ : U64).val < 8192 := by rw [irqU_val]; exact irqU_lt i
@@ -606,7 +604,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     w.mem_eq (hal _ (.irq i hi)) (fun hin => hInOff _ hin (.irq i hi))
   have j5 : J5A st (utDevZA Z (cslotAddrA sl) dest off win) H OS res.2.1 σ1 m := by
     have := utRt_j5A (σ := σ2) (σ' := σ1) (m := m) (m' := m) (Z' := utDevZA Z (cslotAddrA sl) dest off win)
-      J2.j5 Ue (by rw [eth]; rfl) rfl rfl hus hc47 (by rw [hc2]; exact fun h => by cases h)
+      J2.j5 Ue (by rw [eth]; rfl) rfl rfl hus hc47 (by simp [hc2])
       (fun q' h => absurd h.1 (by simp)) hdstS L5 hirq
     simp only [s1aRtSlots, utNewSl_devA, Set.union_empty, hH'] at this
     exact this
