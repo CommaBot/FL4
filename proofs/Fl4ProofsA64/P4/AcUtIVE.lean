@@ -25,7 +25,7 @@ theorem PasRefined.of_same {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'
     rw [hc] at h
     exact ⟨hp.objs _ _ _ (.cdt s s' h), hp.objs _ _ _ (.cdtDel s s' h)⟩)
 
-theorem PasRefined.of_frame {σ σ' : State Z} (hp : PasRefined aag σ) (h : Frame σ σ') : PasRefined aag σ' :=
+theorem PasRefined.of_frameU {σ σ' : State Z} (hp : PasRefined aag σ) (h : Frame σ σ') : PasRefined aag σ' :=
   PasRefined.of_same hp h.kheap h.cdt h.irqNode (by rw [h.arch])
 
 /-- `m` keeps `Integrity` and `PasRefined` from every `PasRefined` state. -/
@@ -42,7 +42,7 @@ theorem PIV.gets {α : Type} (f : State Z → α) : PIV aag (NonDet.gets f : SMo
 
 theorem PIV.modify (f : State Z → State Z) (hF : ∀ s, PasRefined aag s → Frame s (f s)) :
     PIV aag (NonDet.modify f : SMonad Z Unit) :=
-  IV.modify_frame f hF fun s hs => hs.of_frame (hF s hs)
+  IV.modify_frame f hF fun s hs => hs.of_frameU (hF s hs)
 
 theorem PIV.ite {α : Type} (c : Prop) [Decidable c] {m1 m2 : SMonad Z α} (h1 : c → PIV aag m1)
     (h2 : ¬ c → PIV aag m2) : PIV aag (if c then m1 else m2) := IV.ite c h1 h2
@@ -68,7 +68,7 @@ theorem PIV.doExtendedOp (eop : DetExtMonad Unit) : PIV aag (doExtendedOp eop : 
   obtain ⟨I, P, -⟩ := doExtendedOp_step hs hx
   exact ⟨I, P⟩
 
-theorem MachineKeep.trans {m1 m2 m3 : MachineState} (h1 : MachineKeep m1 m2) (h2 : MachineKeep m2 m3) :
+theorem MachineKeep.transU {m1 m2 m3 : MachineState} (h1 : MachineKeep m1 m2) (h2 : MachineKeep m2 m3) :
     MachineKeep m1 m3 := ⟨h2.mem.trans h1.mem, h2.dev.trans h1.dev, h2.vcpu.trans h1.vcpu, h2.fpu.trans h1.fpu⟩
 
 /-- A machine operation that keeps the integrity-visible machine state. -/
@@ -79,7 +79,7 @@ theorem MKp.bind {α β : Type} {m : NonDet MachineState α} {f : α → NonDet 
     (h2 : ∀ a, MKp (f a)) : MKp (m >>= f) := by
   intro ms y hy
   obtain ⟨z, hz, hy'⟩ := nbind_mem hy
-  exact (h1 ms z hz).trans (h2 z.1 z.2 y hy')
+  exact MachineKeep.transU (h1 ms z hz) (h2 z.1 z.2 y hy')
 
 theorem MKp.pure {α : Type} (a : α) : MKp (Pure.pure a : NonDet MachineState α) := by
   intro ms y hy
@@ -105,7 +105,7 @@ theorem MKp.ite {α : Type} (c : Prop) [Decidable c] {m1 m2 : NonDet MachineStat
   · rw [if_pos hc]; exact h1
   · rw [if_neg hc]; exact h2
 
-theorem getActiveIRQ_keep (b : Bool) : MKp (getActiveIRQ b) := by
+theorem getActiveIRQ_keepU (b : Bool) : MKp (getActiveIRQ b) := by
   unfold getActiveIRQ
   refine MKp.bind (MKp.gets _) fun _ => MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ =>
     MKp.bind (MKp.gets _) fun _ => MKp.ite _ (MKp.pure _) (MKp.pure _)
@@ -190,7 +190,7 @@ theorem preemptionPoint_pive : PIVE aag (preemptionPoint : PMonad Z Unit) := by
   unfold preemptionPoint
   refine PIVE.bind (PIVE.liftE (PIV.doExtendedOp _)) fun _ => PIVE.orChoice ?_ (PIVE.returnOk _)
   refine PIVE.bind (PIVE.liftE (PIV.doExtendedOp _)) fun _ => PIVE.bind (PIVE.liftE updateTimeStamp_piv) fun _ =>
-    PIVE.bind (PIVE.liftE (PIV.doMachineOp (getActiveIRQ_keep _))) fun _ =>
+    PIVE.bind (PIVE.liftE (PIV.doMachineOp (getActiveIRQ_keepU _))) fun _ =>
     PIVE.bind (PIVE.liftE (PIV.gets _)) fun _ => PIVE.bind (PIVE.liftE (PIV.gets _)) fun _ =>
     PIVE.bind (PIVE.liftE (PIV.gets _)) fun _ => PIVE.bind (PIVE.liftE (PIV.getsThe _)) fun _ =>
     PIVE.bind (PIVE.liftE (PIV.gets _)) fun _ => PIVE.whenE _ fun _ => PIVE.throwError _

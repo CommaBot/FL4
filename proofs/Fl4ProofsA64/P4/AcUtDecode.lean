@@ -29,7 +29,7 @@ theorem ensureEmpty_state {slot : CslotPtr} {σ : State Z} {y : Except SyscallEr
   unfold ensureEmpty at h
   rcases bindE_mem h with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   · obtain ⟨c, s2, h3, e3⟩ := liftE_mem h1
-    obtain ⟨hc, rfl⟩ := getCap_mem h3
+    obtain ⟨hc, rfl⟩ := getCap_memC h3
     have e4 : (Except.ok a, s1) = (Except.ok c, s2) := e3
     simp at e4
     obtain ⟨rfl, rfl⟩ := e4
@@ -42,7 +42,7 @@ theorem ensureEmpty_state {slot : CslotPtr} {σ : State Z} {y : Except SyscallEr
       have := returnOkE_mem h2
       subst this; rfl
   · obtain ⟨c, s2, h3, e3⟩ := liftE_mem h1
-    obtain ⟨hc, rfl⟩ := getCap_mem h3
+    obtain ⟨hc, rfl⟩ := getCap_memC h3
     have e4 : (Except.error e, s1) = (Except.ok c, s2) := e3
     simp at e4
 
@@ -186,7 +186,7 @@ theorem decodeUntyped_ok {σ : State Z} {label : Data} {args : List Data} {slot 
         obtain ⟨hs2, hown⟩ := lookupSlotForCnodeOp_owned' hp hroot h3
         subst hs2
         obtain ⟨c, s3, h5, e5⟩ := liftE_mem h4
-        obtain ⟨hc, rfl⟩ := getCap_mem h5
+        obtain ⟨hc, rfl⟩ := getCap_memC h5
         have e6 : (Except.ok nc, s1) = (Except.ok c, s3) := e5
         simp at e6
         obtain ⟨rfl, rfl⟩ := e6
