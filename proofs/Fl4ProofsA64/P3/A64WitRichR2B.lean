@@ -255,6 +255,51 @@ theorem rich_rootSlots (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) :
     · rw [e] at cap; cases cap
     · rw [e] at cap; cases cap
 
+/-- The kernel table's words are zero at `w1r`. -/
+theorem rich_kt_zero (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {o : U64} (ho : o.val < 4096) :
+    bL.mem SR (wa (bwv KTb) o) = 0#u64 := by
+  rw [rich_mem_pt hnc (Or.inr (Set.mem_singleton _)) (fun h => absurd h (by rw [vKT]; norm_num)) ho]
+  exact w1M_kt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ho
+
+/-- `kernelClosed` at `w1r`. -/
+theorem rich_kernelClosed (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (Lv : U64 → Nat) :
+    ∀ t ∈ ({bwv KTb} : Set U64), Lv t < 3 → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      (bL.mem SR (wa t o) &&& 3#u64) = 3#u64 →
+      wa (bL.mem SR (wa t o) &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ ({bwv KTb} : Set U64) := by
+  intro t ht _ o ho _ edge
+  rw [Set.mem_singleton_iff.1 ht, rich_kt_zero hnc P ho] at edge
+  exact (and3z edge).elim
+
+/-- `kernelTables` at `w1r`, for any `Tb` holding the kernel table. -/
+theorem rich_kernelTables (Tb : Set U64) (h : bwv KTb ∈ Tb) :
+    ({bwv KTb} : Set U64) ⊆ Tb ∧ ∀ t ∈ ({bwv KTb} : Set U64), KtH (richH kb ib nc) {bwv KTb} t = some (.other 12) :=
+  ⟨fun t ht => by rw [Set.mem_singleton_iff.1 ht]; exact h, KtH.kt⟩
+
+/-- `highFootprint` at `w1r`. -/
+theorem rich_highFootprint : Gran ({bwv HWn} : Set U64) (fun _ => 13) ⊆ richPt := by
+  rintro q ⟨p, hp, hq⟩
+  rw [Set.mem_singleton_iff] at hp
+  subst hp
+  rcases hq with rfl | ⟨-, rfl⟩
+  · exact Or.inr (Or.inr (Or.inl (Or.inr (Or.inl rfl))))
+  · rw [waHW]; exact Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl rfl)))))
+
+/-- `S1aHiK` at `w1r` (the kernel table and the window header have no table descriptors). -/
+theorem rich_hiK (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (KLv : U64 → Nat) :
+    S1aHiK bst (richOS kb ib nc) {bwv KTb} KLv SR := by
+  refine ⟨?_, ?_⟩
+  · intro t ht _ o ho _ h3
+    rw [Set.mem_singleton_iff.1 ht, rich_kt_zero hnc P ho] at h3
+    exact (and3z h3).elim
+  · intro y hy R m a cap o ho h8 h3
+    have hR : R ∈ HvRt bst (richOS kb ib nc) SR := ⟨y, hy, m, a, cap⟩
+    rw [← rich_highRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P] at hR
+    rw [Set.mem_singleton_iff.1 hR] at h3
+    have v : (wa (bwv HWn) o).val = HWn + o.val := by
+      rw [wadd_val (by rw [vHW]; omega), vHW]
+    rw [rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)] at h3
+    exact (and3z h3).elim
+
 end r2b
 
 end
