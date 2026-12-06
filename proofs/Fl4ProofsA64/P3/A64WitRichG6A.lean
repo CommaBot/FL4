@@ -245,11 +245,16 @@ theorem rich_sraA_ut_self (p b i : U64) (d : Bool) (hb : b.val < 64)
 
 theorem newC_self_sra {k : Nat} (hk : k < 5) : sraA (newC k) (newC k) = true := by
   interval_cases k
-  · unfold newC; simp only [if_true]; apply sraA_of_eq; simp [objects.same_region_as]
-  · unfold newC; simp only [if_true, if_false]; apply sraA_of_eq; simp [objects.same_region_as]
-  · unfold newC; simp only [if_true, if_false]; apply sraA_of_eq; simp [objects.same_region_as]
-  · unfold newC; simp only [if_true, if_false]; apply sraA_of_eq; simp [objects.same_region_as]
-  · unfold newC; simp only [if_true, if_false]
+  · have e : newC 0 = .Ept (bwv S2n) 0#u64 true 2#u64 0#u64 := rfl
+    rw [e]; apply sraA_of_eq; simp [objects.same_region_as]
+  · have e : newC 1 = .HighVSpace (bwv HWn) true 3#u64 := rfl
+    rw [e]; apply sraA_of_eq; simp [objects.same_region_as]
+  · have e : newC 2 = .PageTable (bwv T2n) true 2#u64 0#u64 := rfl
+    rw [e]; apply sraA_of_eq; simp [objects.same_region_as]
+  · have e : newC 3 = .PageTable (bwv UPn) false 0#u64 0#u64 := rfl
+    rw [e]; apply sraA_of_eq; simp [objects.same_region_as]
+  · have e : newC 4 = .Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64 := rfl
+    rw [e]
     exact rich_sraA_large_frame _ _ _ _ _ _ _ _ _ _ _ _ (by rw [bwv_val (by norm_num)]; norm_num)
 
 theorem vcC_self_sra (k : Nat) : sraA (vcC k) (vcC k) = true := by
@@ -364,11 +369,11 @@ theorem rich_no_irq (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ (richG nc).fla
   · rw [rich_cap_rs P (by have := richSingle_mem.1 hi; omega)]
     exact rcapOf_new_no_irq h53 hi j
 
-theorem rich_irqRunA (P : BootLay1 kb ib nc) : IrqRunA bst (richG nc) SR :=
-  IrqRunA.of_no_irq fun y hy i => rich_no_irq P hy i
+theorem rich_irqRunA (P : BootLay1 kb ib nc) : Fl4ProofsA64.P1.W7.R.ST.IrqRunA bst (richG nc) SR :=
+  Fl4ProofsA64.P1.W7.R.ST.IrqRunA.of_no_irq fun y hy i => rich_no_irq P hy i
 
-theorem rich_handlersActiveA (P : BootLay1 kb ib nc) : HandlersActiveA bst (richG nc) SR :=
-  HandlersActiveA.of_no_irq fun y hy i => rich_no_irq P hy i
+theorem rich_handlersActiveA (P : BootLay1 kb ib nc) : Fl4ProofsA64.P1.W7.R.ST.HandlersActiveA bst (richG nc) SR :=
+  Fl4ProofsA64.P1.W7.R.ST.HandlersActiveA.of_no_irq fun y hy i => rich_no_irq P hy i
 
 /-! ## The slots of `richThA` -/
 
