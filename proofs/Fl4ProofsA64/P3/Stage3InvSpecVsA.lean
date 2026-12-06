@@ -109,7 +109,7 @@ theorem VsScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP hpin F cptr hset ?_
     rw [flags]
     exact liftE_memA hperf
-  | @ptUnmapT2Stale bB bC bD bF K hnvm hTO hEO length buf ex cte hab ptr asid va hpT hcap hf hno hS1 hcov hext hSC hpin =>
+  | @ptUnmapT2Stale bB bC bD bF K hnvm length buf ex cte hab ptr asid va hpT hcap hf hno hS1 hcov hext hSC hpin =>
     obtain ⟨x, -, hset, hperf⟩ := hOut
     refine InvSpecA.ofPin hP hpin F cptr hset ?_
     rw [flags]
@@ -136,7 +136,7 @@ theorem VsScopeA.invSpecA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     refine InvSpecA.ofPin hP (hpin iv hD) F cptr hset ?_
     rw [flags]
     exact liftE_memA hperf
-  | @frameDeriveSub s3 a3 fp rt asid va mp e bB bD bF D hnvm cte hab hcap hcO length buf call ex args hlen hargs x0 hx0 xSlot exs hex hD hdec hcov hext hpin =>
+  | @frameDeriveSub s3 a3 fp rt asid va mp e bB bD bF D hnvm cte hab hcap length buf call ex args hlen hargs x0 hx0 xSlot exs hex hD hdec hcov hext hpin =>
     obtain ⟨x, iv, -, hset, hD', hperf⟩ := hOut
     refine InvSpecA.ofPin hP (hpin iv hD') F cptr hset ?_
     rw [flags]

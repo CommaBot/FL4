@@ -273,8 +273,6 @@ theorem JSyscallA.ptUnmapT2Stale_scopeA
     (hlab : info.label = fl4_abi.label.ARMPageTableUnmap)
     {bB bC bD bF : Bool}
     (K : ArchKeepsA ar AR)
-    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
-    (hEO : ExtTabOffA (L := L) Z m s)
     (ptr asid va : U64)
     (hpT : ptr ∈ Z.T2)
     (hcap : capA st s slot = .PageTable ptr true asid va)
@@ -288,7 +286,7 @@ theorem JSyscallA.ptUnmapT2Stale_scopeA
   rw [hlab]
   have hsl := Q.F.pin.hslot
   subst hsl
-  exact ⟨_, Or.inl (VsScopeA.ptUnmapT2Stale (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
+  exact ⟨_, Or.inl (VsScopeA.ptUnmapT2Stale (bB := bB) (bC := bC) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (length := (msgLenA info buf)) (buf := buf) (ex := extra) (cte := sl) (hab := Q.F.pin.habs) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (hno := J.finPtOtherA Q.F.pin.habs hcap hf) (hS1 := hS1) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hpin := (ptUnmapS1_pinA Q.F J hlab hcap hcan hf hS1)))⟩
 
 /-- `VsScopeA.ptUnmapT2` at the invocation site: `hno` is the finality test read on the slots. [J] `hUniq`. -/
 theorem JSyscallA.ptUnmapT2_scopeA
@@ -461,7 +459,6 @@ theorem JSyscallA.frameDeriveSub_scopeA
     {mp e : Bool}
     {bB bD bF : Bool}
     (call : Bool)
-    (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hcap : capAtA (L.mem s) slot = .Frame fp .Large rt false mp e asid va)
     (x0 : U64)
     (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
@@ -482,7 +479,7 @@ theorem JSyscallA.frameDeriveSub_scopeA
     rw [show x0 = exAtA extra 0 from okinj (hx0.symm.trans (exAtA_idx0 extra))]; exact Q.F.extra.rel1 Q.place
   exact ⟨_, Or.inl (VsScopeA.frameDeriveSub (s3 := s3) (a3 := a3) (fp := fp) (rt := rt) (asid := asid) (va := va)
     (mp := mp) (e := e) (bB := bB) (bD := bD) (bF := bF) (hnvm := Q.nvm) (cte := sl) (hab := Q.F.pin.habs)
-    (hcap := hcap) (hcO := hcO) (length := (msgLenA info buf)) (buf := buf) (call := call) (ex := extra)
+    (hcap := hcap) (length := (msgLenA info buf)) (buf := buf) (call := call) (ex := extra)
     (args := argsU) (hlen := Q.F.len) (hargs := Q.F.args) (x0 := x0) (hx0 := hx0) (xSlot := xSlot) (exs := excaps)
     (hex := hex) (hD := rfl) (hdec := hdec) (hcov := Q.cov) (hext := Q.hext) (hpin := hpin))⟩
 

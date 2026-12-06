@@ -4,7 +4,7 @@ success (`vspace.decode_frame … = ok (Ok (), s3, a3)`), the Ok view of `derive
 arguments and the run, `decodeFinSubA` the final-state `SymL` / `SysL` / J7, and `JStage3A.deriveSubframeA` the
 `JStage3A` at `s3`; the spec side is the decode's `deriveSubframe` invocation and `performDeriveSubframe`.
 
-Named premises: none new (`hcO` is the Vs scope's, as `asidMakePool`'s).
+Named premises: none new (`hcO` is derived from the record, `OSOK.canon`, at the scope arm).
 -/
 import Fl4ProofsA64.P3.Stage3ArmSubframeA
 import Fl4ProofsA64.P3.Stage3T3ArmsA

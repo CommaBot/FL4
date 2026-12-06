@@ -135,7 +135,7 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
           ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
             (msgLenA info buf) slot bB bC bD false buf extra Out := fun hS1 =>
         J.ptUnmapT2Stale_scopeA hA hM hPl hfm Q hlab (bB := bB) (bC := bC) (bD := bD) (bF := false) (K := K)
-          (hTO := J.tabS1) (hEO := J.tabExt) (ptr := ptr) (asid := asid) (va := va) (hpT := hmem)
+          (ptr := ptr) (asid := asid) (va := va) (hpT := hmem)
           (hcap := hcap) (hf := hf) (hS1 := hS1) (hcan := hc)
       rcases hk : asidRootKind σ (BitVec.ofNat 16 asid.val) with _ | k
       · exact Stl (Or.inl hk)

@@ -5,7 +5,7 @@ as in `untypedRetypeRstA` (the parent untyped is the first extra cap, the invoke
 `othT`/`othC` are [S] one core. Output: the restart and perform of the spec, the decode run, `BodyKeepA`, and the whole record
 at the grown sets over the dropped view `dropMA D m`.
 
-Named premises: those of `asidMakePoolA` ([W] decode-site facts) and [S] one core (`h1`, `hCs`, `hnN`). `hT` (`JStage3A.offAsE`), `hYAs` (`JStage3A.yNotAsW`) and `hcO` (`OSOK.canon`) are derived from the record, not premises. New module.
+Named premises: those of `asidMakePoolA` ([W] decode-site facts), [S] one core (`h1`, `hnN`) and [P] `hCs`. `hT` (`JStage3A.offAsE`), `hYAs` (`JStage3A.yNotAsW`) and `hcO` (`OSOK.canon`) are derived from the record, not premises. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPoolA
 import Fl4ProofsA64.P3.Stage3T3ArmsA
@@ -36,7 +36,7 @@ theorem JSyscallA.asidMakePoolA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     {κ : U64 → U64} {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState} {ar : machine.Arch A}
     (hPl : ArchPlat ar) [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    -- [S] one core
+    -- [S] one core (`h1`); [P] `hCs`
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
     (hn : hPl.ipa.val = fl4A64Platform.s2IpaBits) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (cte : CslotPtr) (hab : AbsSlotA Z.th cte) (hcteC : capA st s (cslotAddrA cte) = .AsidControl)

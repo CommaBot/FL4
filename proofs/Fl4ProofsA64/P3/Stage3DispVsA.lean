@@ -546,7 +546,6 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (cte : Fl4SpecA64.CslotPtr)
       (hab : AbsSlotA Z.th cte)
       (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp .Large rt false mp e asid va)
-      (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
       (length buf : U64)
       (call : Bool)
       (ex : Aeneas.Std.Array obj.Slot 3#usize)
@@ -706,8 +705,6 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       {bB bC bD bF : Bool}
       (K : ArchKeepsA ar AR)
       (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-      (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
-      (hEO : ExtTabOffA (L := L) Z m s)
       (length buf : U64)
       (ex : Aeneas.Std.Array obj.Slot 3#usize)
       (cte : Fl4SpecA64.CslotPtr)
@@ -819,8 +816,8 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
       decInv_frameA ar s a _ lenD _ fp sz rt dev mp false asid va bB callD bD bF bufD ex,
       decFrame_hiA hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c])]
     exact hres
-  | @frameDeriveSub s3 a3 fp rt asid va mp e bB bD bF D hnvm cte hab hcap hcO length buf call ex args hlen hargs x0 hx0 xSlot exs hex hD hdec hcov hext hpin =>
-    obtain ⟨x, iv, σ3, G2, ha3, hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.frameDeriveSubA (J := J) hA hPl hnvm cte hab fp rt asid va mp e hcap hcov hcO length buf call ex hext args hlen hargs x0 hx0 xSlot exs hex hdec
+  | @frameDeriveSub s3 a3 fp rt asid va mp e bB bD bF D hnvm cte hab hcap length buf call ex args hlen hargs x0 hx0 xSlot exs hex hD hdec hcov hext hpin =>
+    obtain ⟨x, iv, σ3, G2, ha3, hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.frameDeriveSubA (J := J) hA hPl hnvm cte hab fp rt asid va mp e hcap hcov (fun y hy => OSOK.canon J.sys.ent.os J.toJStage3A.winOK hy) length buf call ex hext args hlen hargs x0 hx0 xSlot exs hex hdec
     subst ha3
     refine ⟨s3, _, σ3, ?_, ⟨x, iv, hc0, hc1, by rw [hD, hc2]; exact Set.mem_singleton _, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.Frame fp .Large rt false mp e asid va) from (capAtA_eq (st := st) _ _).symm.trans hcap,
@@ -854,8 +851,8 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1
-  | @ptUnmapT2Stale bB bC bD bF K hnvm hTO hEO length buf ex cte hab ptr asid va hpT hcap hf hno hS1 hcov hext hSC hpin =>
-    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapT2StaleA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (hno := hno) (hS1 := hS1) (hcov := hcov) (hext := hext) (hSC := hSC)
+  | @ptUnmapT2Stale bB bC bD bF K hnvm length buf ex cte hab ptr asid va hpT hcap hf hno hS1 hcov hext hSC hpin =>
+    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapT2StaleA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (hno := hno) (hS1 := hS1) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1
