@@ -24,7 +24,7 @@ section ent
 variable {kb ib now mt sl : U64} {nc : Nat}
 
 /-- A spec object at an old address (below the new block, off the replaced objects) is `w1`'s. -/
-theorem richK_oldq {q : U64} (h : q.val < S2n) (hp : q.val ≠ PLn) (hrt : q.val ≠ RTb) (hrr : q.val ≠ RRn) :
+theorem richK_oldq (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {q : U64} (h : q.val < S2n) (hp : q.val ≠ PLn) (hrt : q.val ≠ RTb) (hrr : q.val ≠ RRn) :
     richKA kb ib nc now mt sl (specPtr q) = w1KA kb ib nc now mt sl (specPtr q) := by
   have h1 : specPtr q ≠ specPtr (bwv TVn) := fun e => by
     have := congrArg UScalar.val (specPtr_inj e); rw [vTV] at this; omega
@@ -36,38 +36,39 @@ theorem richK_oldq {q : U64} (h : q.val < S2n) (hp : q.val ≠ PLn) (hrt : q.val
     have := congrArg UScalar.val (specPtr_inj e); rw [vRT'] at this; omega
   have h5 : specPtr q ≠ specPtr (bwv RRb) := fun e => by
     have := congrArg UScalar.val (specPtr_inj e); rw [vRR] at this; omega
-  rw [richK_old h1 h2 h3 h4 h5, w1vK_old h hp]
+  rw [richK_old h1 h2 h3 h4 h5, w1vK_old hL hK P h hp]
 
-theorem rich_idle_k (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
+theorem rich_idle_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richKA kb ib nc now mt sl (specPtr (idleTA ib 0)) =
       some (.tcb (idleTcbA (scRenA (bootMA ib nc) (idleSA ib 0)))) := by
   have := idleTA_val' hL hL.nc0
   have hib := P.ibR
   have hnc := P.w0.nc128
-  rw [richK_oldq (by omega) (by omega) (by omega) (by omega)]
+  have hn0 := hL.nc0
+  rw [richK_oldq hL hK P (by omega) (by omega) (by omega) (by omega)]
   exact w1KA_idle hL P hL.nc0
 
-theorem rich_idleSc_k (hL : BootLayA ib nc) :
+theorem rich_idleSc_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richKA kb ib nc now mt sl idleScPtr = some (.schedContext (idleScObjA now mt (specPtr (idleTA ib 0))) 0) := by
-  have e := richK_oldq (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) (q := fl4Ptr idleScPtr)
+  have e := richK_oldq (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) hL hK P (q := fl4Ptr idleScPtr)
     (by rw [fl4Ptr_idleSc]; omega) (by rw [fl4Ptr_idleSc]; omega) (by rw [fl4Ptr_idleSc]; omega)
     (by rw [fl4Ptr_idleSc]; omega)
   rw [specPtr_fl4Ptr] at e
   rw [e]
   exact w1KA_sc0 hL
 
-theorem rich_sc_k (hL : BootLayA ib nc) :
+theorem rich_sc_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richKA kb ib nc now mt sl (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 0) := by
-  rw [richK_oldq (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega)]
+  rw [richK_oldq hL hK P (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega)]
   exact w1KA_sc
 
 /-- **The entry-phase facts at `w1r`.** -/
-theorem rich_entry {r : U64} {uw : U64 → U64} (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
+theorem rich_entry {r : U64} {uw : U64 → U64} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     CurInvA (richSUA kb ib nc now mt sl uw) ∧ OffOKA (richSUA kb ib nc now mt sl uw) ∧
       OffReadyA (richSUA kb ib nc now mt sl uw) ∧ ActIdleA (richSUA kb ib nc now mt sl uw) ∧
       SActA (richSUA kb ib nc now mt sl uw) := by
-  have ht := rich_idle_k (now := now) (mt := mt) (sl := sl) hL P
-  have hsc := rich_idleSc_k (kb := kb) (nc := nc) (now := now) (mt := mt) (sl := sl) hL
+  have ht := rich_idle_k (now := now) (mt := mt) (sl := sl) hL hK P
+  have hsc := rich_idleSc_k (kb := kb) (nc := nc) (now := now) (mt := mt) (sl := sl) hL hK P
   have hb : (idleTcbA (scRenA (bootMA ib nc) (idleSA ib 0))).tcbSchedContext = some idleScPtr := by
     rw [bootRen0 hL]; rfl
   have hc : (richSUA kb ib nc now mt sl uw).consumedTime = 0 := rfl
@@ -88,7 +89,7 @@ theorem rich_entry {r : U64} {uw : U64 → U64} (hL : BootLayA ib nc) (P : BootL
     change SchedulerAction.switchThread (specPtr (bwv RTb)) = .switchThread t at e
     cases e
     have hkt := richK_rt (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl)
-    have hks := rich_sc_k (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) hL
+    have hks := rich_sc_k (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) hL hK P
     unfold schedulable
     apply decide_eq_true
     have ht0 : tcbsOf (richSUA kb ib nc now mt sl uw) (specPtr (bwv RTb)) = some rootTcbBA := by
