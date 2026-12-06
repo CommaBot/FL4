@@ -69,7 +69,7 @@ theorem JStage3A.finishVmEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   refine WP.spec_bind (JStage3A.activateA (ar := ar) hA hPl h1 J2 facts (toUs a1)) ?_
   rintro ⟨s2, a2⟩ ⟨ea, τ2, e1, J3o, hidle⟩
   simp only [uncurry_apply_pair]
-  rw [eq_of_spec_fd (sched.cur_thread.spec s2), bind_ok]
+  rw [show sched.cur_thread st s2 = ok (L.curW s2) from eq_of_spec_fd (sched.cur_thread.spec s2), bind_ok]
   have hmemAct : ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 := by rw [e1]; exact Set.mem_singleton _
   rcases J3o with ⟨J3, hnvm⟩ | ⟨J3, CI, O, R, AI, hni, V, SA, act2, y, hy, hv⟩
   · -- the current thread runs no guest
@@ -81,7 +81,7 @@ theorem JStage3A.finishVmEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     rw [run, WP.spec_ok]
     have hcur : τ2.curThread = specPtr (L.curW s2) := H4.sched.sch.curThread
     refine ⟨τ2, fl4Finish_memA step hmemAct (by rw [hcur, spec]; exact Set.mem_singleton _), ?_⟩
-    refine KExitA.ofSame ⟨_, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, J3, fun hni => ?_⟩
+    refine KExitA.ofSame st ar ⟨_, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, J3, fun hni => ?_⟩
     exact JSyscallA.ofSchedExitAt kLimitA view hf R1 tail hmemAct J3 J2.scNZ hni facts.2.2.2.2.2.2.2 (hidle hni)
   · -- the current thread runs a guest
     have H4 := J3.yieldQueueA
@@ -96,8 +96,8 @@ theorem JStage3A.finishVmEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     rintro r ⟨σ', hsp, hk⟩
     refine ⟨σ', fl4Finish_memA step hmemAct (by rw [hcur, hsp]; exact Set.mem_singleton _), ?_⟩
     rcases hk with k | k
-    · exact KExitA.ofSame k
-    · exact KExitA.ofVmSame k
+    · exact KExitA.ofSame st ar k
+    · exact KExitA.ofVmSame st ar k
 
 end
 
