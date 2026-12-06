@@ -96,11 +96,11 @@ theorem rich_eptRoots (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
          subst hp'
          have s4 : (bwv (S2n + 4096)).val = S2n + 4096 := bwv_val (by norm_num)
          rcases hq with rfl | ⟨-, rfl⟩
-         · exact Or.inr (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl rfl)))))
+         · exact Or.inr (Or.inl rfl)
          · refine Or.inr ?_
            have : wa (bwv S2n) 4096#u64 = bwv (S2n + 4096) := by
              apply UScalar.eq_of_val_eq
-             rw [wa_lit (y := 4096#u64) (n := 4096) rfl (by rw [vS2]; omega), s4, vS2]
+             rw [wa_lit (y := 4096#u64) (n := 4096) rfl (by rw [vS2]; norm_num), s4, vS2]
            rw [this]
            simp)
 
