@@ -290,6 +290,28 @@ theorem rich_iplaced (hJ : IPlacedA ∅ (w1ZA KB IB 1).T ∅ ∅ w1BfA) :
       nr := fun n h => absurd h (Set.notMem_empty _)
       nb := fun n h => absurd h (Set.notMem_empty _) }
 
+theorem rich_ipcPlace (hJ : IpcSchedPlacementA (w1ZA KB IB 1).th ∅ ∅ ∅ w1BfA) :
+    IpcSchedPlacementA (richZA KB IB 1).th ∅ ∅ ∅ w1BfA := by
+  refine ⟨fun n h => absurd h (Set.notMem_empty _), fun n h => absurd h (Set.notMem_empty _),
+    fun n h => absurd h (Set.notMem_empty _), fun b hb => ?_⟩
+  obtain ⟨p, len, hp, hlo, hhi⟩ := hJ.buffer b hb
+  have hbv : b.val < TVn := w1Bf_off hb
+  have hib : b.val < IPb + 1024 := by
+    obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
+    have : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
+    subst this
+    rw [bufW_val (by rw [vIP]; norm_num) hk, vIP]
+    omega
+  have h1 : p ≠ bwv TVn := fun e => by rw [e, vTV] at hlo; omega
+  have h2 : ¬(p = bwv VRn ∨ p = bwv VBn) := fun e => by
+    rcases e with e | e <;> (rw [e] at hlo; first | rw [vVR] at hlo | rw [vVB] at hlo; omega)
+  by_cases h3 : p = bwv FRn
+  · refine ⟨p, 2 ^ 21, ?_, hlo, ?_⟩
+    · unfold richThA w1vThA; rw [if_neg h1, if_neg h2, if_pos h3]
+    · rw [h3, vFR] at hlo ⊢; omega
+  · refine ⟨p, len, ?_, hlo, hhi⟩
+    unfold richThA w1vThA; rw [if_neg h1, if_neg h2, if_neg h3]; exact hp
+
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -307,6 +329,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
       idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
       utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
   case iplaced => exact rich_iplaced J1.iplaced
+  case ipcPlace => exact rich_ipcPlace J1.ipcPlace
   case bufAl => exact rich_bufAl J1.bufAl
   case ipcTh => exact rich_ipcTh
   case utIpc => exact rich_utIpc
