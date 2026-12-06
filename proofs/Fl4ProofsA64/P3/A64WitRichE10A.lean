@@ -288,6 +288,71 @@ theorem rich_vcpuScope (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (h
     exact rich_faultCap_wr
   exact Or.inl ⟨hcap, rich_faultHandler_null Jr hcap⟩
 
+/-! ## The budget prefix at the rich state (shared by `vgic` and `vppi`) -/
+
+theorem rich_cbr_true {s s1 : BS} {a a1 : WA}
+    (h : sched.check_budget_restart bst AR1 s a = ok (true, s1, a1)) :
+    sched.check_budget bst AR1 s a = ok (true, s1, a1) := by
+  unfold sched.check_budget_restart at h
+  obtain ⟨⟨r, s', a'⟩, hc, h⟩ := bind_eq_ok h
+  obtain ⟨ct, -, h⟩ := bind_eq_ok h
+  cases r
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨b, -, h⟩ := bind_eq_ok h
+    cases b
+    · simp at h
+    · obtain ⟨s2, -, h⟩ := bind_eq_ok h
+      simp at h
+  · simp at h
+    first | (obtain ⟨e1, e2⟩ := h; subst e1; subst e2; exact hc)
+          | (obtain ⟨e1, e2⟩ := h; subst e1; subst e2; exact hc)
+
+theorem rich_prefix_impl {s : BS} {a a1 : WA} {b : Bool} {s' : BS} {a' : WA}
+    (hu : sched.update_timestamp bst AR1 s a = ok (s, a1))
+    (hb1 : syscall.budget_ok bst AR1 s a = ok (true, s, a1))
+    (preEq : (do let (s0, a0) ← sched.update_timestamp bst AR1 s a; sched.check_budget bst AR1 s0 a0) = ok (b, s', a')) :
+    b = true ∧ s' = s ∧ a' = a1 := by
+  have cb : sched.check_budget bst AR1 s a1 = ok (true, s, a1) := rich_cbr_true (by
+    unfold syscall.budget_ok at hb1; rw [hu, bind_ok] at hb1; exact hb1)
+  rw [hu, bind_ok] at preEq
+  change sched.check_budget bst AR1 s a1 = _ at preEq
+  rw [cb] at preEq
+  simp at preEq
+  exact ⟨preEq.1, preEq.2.1.symm, preEq.2.2.symm⟩
+
+theorem rich_prefix (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) {b : Bool} {s' : BS} {a' : WA} {τ : Fl4SpecA64.State Unit}
+    (preEq : (do let (s0, a0) ← sched.update_timestamp bst AR1 S2 a; sched.check_budget bst AR1 s0 a0) = ok (b, s', a'))
+    (bspec : ((Fl4SpecA64.fl4UpdateTimestamp (Z := Unit)) >>= fun _ => Fl4SpecA64.fl4CheckBudget) σ2 = ({(b, τ)}, False)) :
+    b = true ∧ s' = S2 ∧
+      JSyscallA bst (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => [])
+        κr Fl4SpecA64.fl4A64Platform.numNodes (J5A bst) (J7A bst (J7R2A bst AR1 ipa)) s' a' τ Mr := by
+  obtain ⟨a1, hb1, hu⟩ := rich_budgetId (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha
+  have e := rich_prefix_impl hu hb1 preEq
+  obtain ⟨e1, e2, e3⟩ := e
+  subst e1 e2 e3
+  have I := rich_entryIn (c0 := c0) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
+  have pre := I.J.vgicPrefixA I.hvp I.P I.hClock I.hnd I.C I.hNow I.hAr I.hmb (rich_hChargeG O hsl a)
+  rw [preEq, WP.spec_ok] at pre
+  obtain ⟨τ', bs', _, _, hbr⟩ := pre
+  have hτ : τ' = τ := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (bs'.symm.trans bspec)))).2
+  subst hτ
+  rcases hbr with ⟨-, JS⟩ | ⟨hf, -⟩
+  · exact ⟨rfl, rfl, JS⟩
+  · exact absurd hf (by simp)
+
+theorem rich_vgicCore (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) {b : Bool} {s' : BS} {a' : WA} {τ : Fl4SpecA64.State Unit}
+    (preEq : (do let (s0, a0) ← sched.update_timestamp bst AR1 S2 a; sched.check_budget bst AR1 s0 a0) = ok (b, s', a'))
+    (bspec : ((Fl4SpecA64.fl4UpdateTimestamp (Z := Unit)) >>= fun _ => Fl4SpecA64.fl4CheckBudget) σ2 = ({(b, τ)}, False)) :
+    FaultNullCaseA bst s' τ := by
+  obtain ⟨_, e, Jr⟩ := rich_prefix (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha preEq bspec
+  subst e
+  exact ⟨rich_faultCap, rich_faultHandler_null Jr rich_faultCap⟩
+
+-- Integration note: at the `int` base `VgicScopeA` is `fun _ _ _ _ pe bs _ _ => Or.inl (rich_vgicCore ..)`
+-- (no `InqBitsA` conjunct; deleted in `c104e400a`); the wrapper is added there, not here.
+
 end
 
 end Fl4ProofsA64.P3.Wit.RE
