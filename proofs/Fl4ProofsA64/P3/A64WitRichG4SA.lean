@@ -960,7 +960,7 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       refine ⟨y, n, ?_, ?_⟩
       · exact s_scUp hcov rfl e
       · rw [s_scW hc' (K := 24#u64) (by decide)]; exact f
-  have hsz : ∀ c, c ∈ (richZA KB IB 1).C → ∀ x n, σR.kheap (scNameA (richMA IB 1) c) = some (.schedContext x n) →
+  have hsz : ∀ c, c ∈ (richZA KB IB 1).C → ∀ x n, (σR).kheap (scNameA (richMA IB 1) c) = some (.schedContext x n) →
       ∀ a, ScObjA c n a → c.val ≤ a.val ∧ a.val < c.val + 512 := by
     intro c hc x n hx a ob
     have hc' := rich_C.1 hc
@@ -1052,9 +1052,9 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
     have e : bL.mem SR (affA (LawfulStore.curW (st := bst) S1)) = bL.mem S1 (affA (LawfulStore.curW (st := bst) S1)) :=
       s_tcbW R.curT (K := 3520#u64) (by decide) (by decide)
     rw [e]; exact R.curOn
-  have run : RunQA σR := ⟨fun d p t ht => by rw [hq d p] at ht; cases ht,
-    fun t ht => by rw [hrl] at ht; cases ht⟩
-  have actOn : ∀ u, σR.schedulerAction = .switchThread (specPtr u) →
+  have run : RunQA σR := ⟨fun d p t ht => by (rw [hq d p] at ht; cases ht),
+    fun t ht => by (rw [hrl] at ht; cases ht)⟩
+  have actOn : ∀ u, (σR).schedulerAction = .switchThread (specPtr u) →
       u ∈ (richZA KB IB 1).T ∧ bL.mem SR (affA u) = LawfulStore.cpu (st := bst) SR := fun u hu => by
     obtain ⟨hT, hA⟩ := R.actOn u hu
     have e : bL.mem SR (affA u) = bL.mem S1 (affA u) := s_tcbW hT (K := 3520#u64) (by decide) (by decide)
@@ -1063,14 +1063,14 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       (richZA KB IB 1).C := by
     rw [s_nodeA (o := layout.node.CUR_SC) (by simp [layout.node.CUR_SC])]
     exact rich_C.2 R.cscC
-  have scK' : ∀ p y k, σR.kheap p = some (.schedContext y k) →
+  have scK' : ∀ p y k, (σR).kheap p = some (.schedContext y k) →
       (w1SUA KB IB 1 now mt sl uw).kheap p = some (.schedContext y k) := fun p y k hy =>
     richK_sc (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hy
-  have tv0 : ∀ x, σR.kheap (specPtr (bwv TVn)) = some (.tcb x) → x = tcbVmA := fun x hx => by
+  have tv0 : ∀ x, (σR).kheap (specPtr (bwv TVn)) = some (.tcb x) → x = tcbVmA := fun x hx => by
     have e1 : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x) := hx
     rw [richK_tv] at e1
     exact (KernelObject.tcb.inj (Option.some.inj e1)).symm
-  have tb : ∀ u x, u ≠ specPtr (bwv TVn) → σR.kheap u = some (.tcb x) →
+  have tb : ∀ u x, u ≠ specPtr (bwv TVn) → (σR).kheap u = some (.tcb x) →
       ∃ x0, (w1SUA KB IB 1 now mt sl uw).kheap u = some (.tcb x0) ∧ (x = x0 ∨ (x = rootTcbBA ∧ x0 = rootTcbA)) := by
     intro u x hne hx
     rcases richK_tcb (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hx with
