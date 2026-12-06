@@ -320,7 +320,7 @@ theorem SysL.growO {H1 : Heap} {OS1 : Set U64} {s : S} (hH : HeapOK H1) (hO : OS
       (fun e : (0#u64 : U64) = p => by rw [← e] at hp0; simp at hp0)).trans B.ly.h0,
       B.ly.ksw, B.ly.idleIn, B.ly.idleScIn, B.ly.idleOff, B.ly.ut0, B.ly.kslo⟩
   refine ⟨⟨⟨⟨⟨B.sys.stz.1.1, B.sys.stz.1.2.1, hV, B.sys.stz.1.2.2.2.1, B.sys.stz.1.2.2.2.2⟩, B.sys.stz.2.1,
-      B.sys.stz.2.2⟩, fun y hy ptr size r x1 x2 x3 x4 hc bits hbt => hg _ _ (B.sys.fr y hy ptr size r x1 x2 x3 x4 hc
+      B.sys.stz.2.2⟩, fun y hy ptr size r x1 x2 x3 x4 hc bits hbt => FrAt.mono hg (B.sys.fr y hy ptr size r x1 x2 x3 x4 hc
       bits hbt), B.sys.cz, hUR⟩, hLN, hVR, hLY, fun y hy => CnOP.grow hg (B.cn y hy),
     fun y hy hB => B.bh y hy (by rw [eT] at hB; exact hB), B.ci, fun y hy => by rw [eS]; exact B.sc y hy, B.ct,
     B.fo, fun y hy hE => B.ep y hy (by rw [eT] at hE; exact hE), fun t ht => B.ipc t (by rw [eT] at ht; exact ht)⟩,

@@ -157,8 +157,12 @@ theorem CapsFromA.of_rotA {OS : Set U64} {s s' : S} {src piv dest : U64} (hs : s
     (hd : dest ∈ OS) {np ns : capability.Cap} (hDp : Fl4ProofsA64.P3.DerivA np (capA st s piv))
     (hDs : Fl4ProofsA64.P3.DerivA ns (capA st s src)) (hdn : capA st s dest = .Null)
     (ed : capA st s' dest = np) (ep : capA st s' piv = ns) (es : capA st s' src = .Null)
-    (ek : ∀ y ∈ OS, y ≠ src → y ≠ piv → y ≠ dest → capA st s' y = capA st s y) : CapsFromA st OS s s' := by
-  refine ⟨fun u hu => ?_, fun v hv => ?_⟩
+    (ek : ∀ y ∈ OS, y ≠ src → y ≠ piv → y ≠ dest → capA st s' y = capA st s y)
+    (halp : UA np (capA st s piv)) (hals : UA ns (capA st s src))
+    (hr : ∀ y ∈ OS, y ≠ src → y ≠ piv → y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y)
+    (hrd : Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = Fl4ProofsA64.P1.W7.R.ST.revA st s piv) (hrp : Fl4ProofsA64.P1.W7.R.ST.revA st s' piv = Fl4ProofsA64.P1.W7.R.ST.revA st s src) :
+    CapsFromA st OS s s' := by
+  refine ⟨fun u hu => ?_, fun v hv => ?_, fun u hu fu => ?_⟩
   · by_cases e1 : u = src
     · exact Or.inl (e1 ▸ es)
     by_cases e2 : u = piv
@@ -173,6 +177,19 @@ theorem CapsFromA.of_rotA {OS : Set U64} {s s' : S} {src piv dest : U64} (hs : s
     by_cases e3 : v = dest
     · exact Or.inl (e3 ▸ hdn)
     exact Or.inr ⟨v, hv, by rw [ek v hv e1 e2 e3]; exact .refl _⟩
+  · by_cases e1 : u = src
+    · rw [e1, es] at fu; simp [isFrA] at fu
+    by_cases e2 : u = piv
+    · right
+      rw [e2, ep] at fu
+      exact ⟨src, hs, by rw [← hDs.isFr]; exact fu, by rw [e2, ep, hals.base], by rw [e2, ep, hals.top], by rw [e2, hrp]⟩
+    by_cases e3 : u = dest
+    · right
+      rw [e3, ed] at fu
+      exact ⟨piv, hp, by rw [← hDp.isFr]; exact fu, by rw [e3, ed, halp.base], by rw [e3, ed, halp.top], by rw [e3, hrd]⟩
+    · right
+      exact ⟨u, hu, by rw [← ek u hu e1 e2 e3]; exact fu, by rw [ek u hu e1 e2 e3], by rw [ek u hu e1 e2 e3],
+        (hr u hu e1 e2 e3).symm⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Rotate arm, source ≠ destination** (module docstring). -/
@@ -256,12 +273,13 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hTr.lk.members y).1 hy).1
   have hpG : cslotAddrA sp ∈ Z.G.chains.flatten := (hTr.lk.members _).2 ⟨xp, hpn⟩
   -- the first move: the pivot's new cap to the destination
-  have mv1 := WP.spec_and (WP.spec_and
+  have mv1 := WP.spec_and (WP.spec_and (WP.spec_and
     (cap_move_refinesA s0 σ0 Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAp hAd hpn cd0 hdc hcp hwp hnp halp)
     (moveCap_osA hO xp xd (fun h => inOS _ (F0.pvm _ hpG h)) (fun h => inOS _ (F0.nxm _ hpG h))))
+    (moveCap_revT hO hTr xp xd hpd hpn hwp))
     (J5A.moveA (σ' := σ0) (m := m) (m' := m) hO J1.j5 hTr xp xd hpd hpS hdS hpn cd0 hdc hwp hnp halp hshp hbdp
       hirqp (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
-  obtain ⟨s1, hs1, ⟨⟨σ1, hm1, hst1, hcdt1, hT1, HS1, hcs1⟩, -⟩, w1, ed1, es1, ek1, J51⟩ := spec_existsA mv1
+  obtain ⟨s1, hs1, ⟨⟨⟨σ1, hm1, hst1, hcdt1, hT1, HS1, hcs1⟩, -⟩, hrk1, hrd1⟩, w1, ed1, es1, ek1, J51⟩ := spec_existsA mv1
   -- between the moves: no `SysL` / J7, only the relation, the tree and the MDB slot
   have ks1 : L.ksb s1 = L.ksb s0 := w1.1
   have cs1 : capA st s1 (cslotAddrA ss) = capA st s0 (cslotAddrA ss) := ek1 _ xs hsp hsd
@@ -272,12 +290,13 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s1) i) = L.mem s1 (irqStAddrA (L.ksb s1) i) :=
     fun s' w i hi => by rw [ks1]; exact w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))
   -- the second move: the source's new cap to the pivot
-  have mv2 := WP.spec_and
+  have mv2 := WP.spec_and (WP.spec_and
     (cap_move_refinesA s1 σ1 _ hst1 hcdt1 hP hO hT1 J1.j5.2.1 hnul1 hAs hAp hsn1 es1 hpc hcs hws hns
       (by rw [cs1]; exact hals))
+    (moveCap_revT hO hT1 xs xp hsp hsn1 hws))
     (J5A.moveA (σ' := σ1) (m := m) (m' := m) hO J51 hT1 xs xp hsp hsS hpS hsn1 es1 hpc hws hns
       (by rw [cs1]; exact hals) (by rw [cs1]; exact hshs) (by rw [cs1]; exact hbds) (by rw [cs1]; exact hirqs) hst1')
-  obtain ⟨s3, hs3, ⟨σ3, hm2, hst3, hcdt3, -, HS2, hcs2⟩, w2, ed2, es2, ek2, -⟩ := spec_existsA mv2
+  obtain ⟨s3, hs3, ⟨⟨σ3, hm2, hst3, hcdt3, -, HS2, hcs2⟩, hrk2, hrd2⟩, w2, ed2, es2, ek2, -⟩ := spec_existsA mv2
   have j5' : J5A st { Z with G := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd) } H OS s3 σ3 m := by
     obtain ⟨s3', hs3', -, -, -, -, J5'⟩ := spec_existsA
       (J5A.moveA (σ' := σ3) (m := m) (m' := m) hO J51 hT1 xs xp hsp hsS hpS hsn1 es1 hpc hws hns
@@ -286,8 +305,31 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     rw [hs3] at hs3'; have e := okinj hs3'; subst e; exact J5'
   have w : WritesIn st s0 s3 (W7.CapW H.tcbs {b | InOS OS b} ∅) := w1.trans1 w2
   have HS : SpecSlotA σ0 σ3 := HS1.trans HS2
+  have tcRot : TabClosedA Z.th (L.mem s0) (L.mem s3) :=
+    TabClosedA.trans
+            (TabClosedA.of_mv (ss := cslotAddrA sp) (sd := cslotAddrA sd) (nc := np)
+              (by rw [capAtA_eq (st := st)]; exact es1) (by rw [capAtA_eq (st := st)]; exact ed1) hpS
+              (fun y hy e1 e2 => by
+                rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek1 y (J1.j5.2.1 y hy) e1 e2)
+              (by rw [capAtA_eq (st := st)]
+                  exact RootMvA.of_der (fun r hk => hDp.root_of hk) (fun r hk => hDp.pt_of hk)))
+            (TabClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sp) (nc := ns)
+              (by rw [capAtA_eq (st := st)]; exact es2) (by rw [capAtA_eq (st := st)]; exact ed2) hsS
+              (fun y hy e1 e2 => by
+                rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek2 y (J1.j5.2.1 y hy) e1 e2)
+              (by rw [capAtA_eq (st := st), cs1]
+                  exact RootMvA.of_der (fun r hk => hDs.root_of hk) (fun r hk => hDs.pt_of hk)))
   have jx : JAtZAX (L := L) AR { Z with G := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd) } s3 a σ3 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst3 hcdt3 (fun y hy => ?_)
+      ⟨fun y hy ptr asid va mp h => by
+        rcases hcs2 y hy with e | e | e <;> rw [e] at h
+        · cases h
+        · rcases hcs1 y hy with e' | e' | e' <;> rw [e'] at h
+          · cases h
+          · exact Or.inl ⟨y, hy, h⟩
+          · exact (PtSrcA.of_deriv hpS hDp ptr asid va mp h).imp (fun ⟨y0, a0, b0⟩ => ⟨y0, a0, b0.trans h⟩) id
+        · exact (PtSrcA.of_deriv hsS hDs ptr asid va mp h).imp (fun ⟨y0, a0, b0⟩ => ⟨y0, a0, b0.trans h⟩) id,
+        tcRot.root, tcRot.pts.toE⟩
     rcases hcs2 y hy with e | e | e <;> rw [e]
     · exact CapObjOkA.null Z
     · rcases hcs1 y hy with e' | e' | e' <;> rw [e']
@@ -299,7 +341,10 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have cd3 : capA st s3 (cslotAddrA sd) = np := by rw [ek2 _ xd (Ne.symm hsd) (Ne.symm hpd)]; exact ed1
   have ek : ∀ y ∈ OS, y ≠ cslotAddrA ss → y ≠ cslotAddrA sp → y ≠ cslotAddrA sd → capA st s3 y = capA st s0 y :=
     fun y hy e1 e2 e3 => by rw [ek2 y hy e1 e2, ek1 y hy e2 e3]
-  have F : CapsFromA st OS s0 s3 := CapsFromA.of_rotA xs xp xd hDp hDs cd0 cd3 ed2 es2 ek
+  have F : CapsFromA st OS s0 s3 := CapsFromA.of_rotA xs xp xd hDp hDs cd0 cd3 ed2 es2 ek halp hals
+    (fun y hy e1 e2 e3 => by rw [hrk2 y hy e1 e2, hrk1 y hy e2 e3])
+    (by rw [hrk2 _ xd (Ne.symm hsd) (Ne.symm hpd)]; exact hrd1)
+    (by rw [hrd2, hrk1 _ xs hsp hsd])
   -- the spec side, per step
   have hne1 : sp ≠ sd := fun e => hpd (by rw [e])
   have hne2 : ss ≠ sp := fun e => hsp (by rw [e])

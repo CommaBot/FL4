@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage-3 integration, G3): **`after_invocation` of a preempted invocation** (`afterPreemptA`): the
 body of the callers' plug-in `hPre` (`sendBodyScopeA`, `cnodeCopyBodyA`, `VsBodyA`, `sendBodyErrA`), from
-`A64RelPS3` and `PreExitA`: `check_budget` for a schedulable current thread, else `charge_budget … false` for an active
+`A64RelPS3fx` (the record at a fixed view; `P3/Stage3HPreA` opens `A64RelPS3`) and `PreExitA`: `check_budget` for a schedulable current thread, else `charge_budget … false` for an active
 current SC, else the clear of the consumed time, then the pending interrupt.
 
 * `SendPA`: the timeout-fault plug-in without a waiting receiver, free of the scheduler action.
@@ -123,7 +123,7 @@ theorem afterPreemptA {Cs : Set U64} {Clock : A → MachineState → Prop} {poll
     (hSend : ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
       SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ)
-    (hRel : A64RelPS3 st AR ar nA n Cs s a σ m) (hPre : PreExitA σ)
+    (hRel : A64RelPS3fx st AR ar nA n Cs s a σ m) (hPre : PreExitA σ)
     (line : ∀ (r : S × A) (τ : State Unit) (irq : U64) (a' : A) (τ' : State Unit),
       syscall.mcs_preemption_point st ar s a = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
       ar.take_pending_irq r.2 = ok (irq, a') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →

@@ -12,7 +12,7 @@ The state is built directly, not as the output of a run of `schedule` (no kernel
 
 No premise. New module; no existing statement changed.
 -/
-import Fl4ProofsA64.P3.A64WitW1A
+import Fl4ProofsA64.P3.A64WitMsgA
 import Fl4ProofsA64.P3.Stage3SyscallA
 import Fl4ProofsA64.P3.Stage3IpcGlueA
 open Aeneas Aeneas.Std Result
@@ -26,42 +26,38 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 /-! ## The state -/
 
-/-- The REPLY register (`x6`) of the witness: `0` for the Send witness (`c0 = 2`), the CAP word itself otherwise (the
-receive/combined witness: both cptrs fail to look up). -/
-def v6 (c0 : U64) : U64 := if c0 = 2#u64 then 0#u64 else c0
-
 /-- **The nine changed words** (module docstring). -/
-def witM (c0 : U64) (mem : U64 → U64) (b : U64) : U64 :=
+def witM (c0 : WitMsg) (mem : U64 → U64) (b : U64) : U64 :=
   if b.val = KBn + 223488 then bwv RTb
   else if b.val = KBn + 223504 then 0#u64
   else if b.val = KBn + 223512 then bwv SCb
-  else if b.val = RTb + 256 then c0
-  else if b.val = RTb + 264 then 98437#u64
-  else if b.val = RTb + 272 then 1000#u64
-  else if b.val = RTb + 280 then 64#u64
-  else if b.val = RTb + 288 then 2#u64
-  else if b.val = RTb + 296 then 64#u64
-  else if b.val = RTb + 304 then v6 c0
+  else if b.val = RTb + 256 then c0.x0
+  else if b.val = RTb + 264 then c0.x1
+  else if b.val = RTb + 272 then c0.x2
+  else if b.val = RTb + 280 then c0.x3
+  else if b.val = RTb + 288 then c0.x4
+  else if b.val = RTb + 296 then c0.x5
+  else if b.val = RTb + 304 then c0.x6
   else if b.val = RTb + 528 then 4194300#u64
   else mem b
 
 /-- **The witness state.** -/
-def witSc (c0 r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM c0 (w1M KB IB 1 r now mt sl uw), KB, 0#u64⟩
+def witSc (c0 : WitMsg) (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM c0 (w1M KB IB 1 r now mt sl uw), KB, 0#u64⟩
 
 /-- **The Send witness**: the CAP register names slot 2 (the root CNode cap, a CNode Copy message). -/
-abbrev witS (r now mt sl : U64) (uw : U64 → U64) : BS := witSc 2#u64 r now mt sl uw
+abbrev witS (r now mt sl : U64) (uw : U64 → U64) : BS := witSc WitMsg.copy r now mt sl uw
 
 /-- The words `witM` may change. -/
 def WitW (b : U64) : Prop :=
   b.val = KBn + 223488 ∨ b.val = KBn + 223504 ∨ b.val = KBn + 223512 ∨ (RTb + 256 ≤ b.val ∧ b.val < RTb + 552)
 
-theorem witM_keep {c0 : U64} {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : witM c0 mem b = mem b := by
+theorem witM_keep {c0 : WitMsg} {mem : U64 → U64} {b : U64} (h : ¬ WitW b) : witM c0 mem b = mem b := by
   unfold WitW at h
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
-variable {c0 r now mt sl : U64} {uw : U64 → U64}
+variable {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witSc c0 r now mt sl uw
@@ -218,6 +214,28 @@ theorem rt_stA1 : bL.mem S1 (stA (bwv RTb)) = 1#u64 := by
 
 theorem rt_affA1 : bL.mem S1 (affA (bwv RTb)) = 0#u64 :=
   (rt_word (o := 3520#u64) (k := 3520) (by simp) (by omega)).trans (by simp [rtW])
+
+/-! ## Root TCB slots (shared by every witness's reads) -/
+
+/-- A root TCB slot is not changed by the witness's nine words. -/
+theorem capS2_ts {i : U64} (hi : i.val < 7) : capA bst S2 (slotIdx (bwv RTb) i) = capA bst S1 (slotIdx (bwv RTb) i) := by
+  have v : (slotIdx (bwv RTb) i).val = RTb + 32 * i.val := by
+    have e : slotIdx (bwv RTb) i = ts i := rfl
+    rw [e, ts_val (by omega)]
+    omega
+  have h8 : (wa (slotIdx (bwv RTb) i) 8#u64).val = RTb + 32 * i.val + 8 := by
+    rw [wa_valm, v]; simp; omega
+  have e1 : bL.mem S2 (slotIdx (bwv RTb) i) = bL.mem S1 (slotIdx (bwv RTb) i) :=
+    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  have e2 : bL.mem S2 (wa (slotIdx (bwv RTb) i) 8#u64) = bL.mem S1 (wa (slotIdx (bwv RTb) i) 8#u64) :=
+    ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  unfold capA
+  rw [e1, e2]
+
+theorem tcbSlot_ok (i : U64) (hi : i.val < 7) : obj.Tcb.slot (bwv RTb) i = ok (slotIdx (bwv RTb) i) := by
+  have z : layout.cte.SIZE = 32#u64 := by simp [layout.cte.SIZE]
+  unfold obj.Tcb.slot slotIdx
+  simp only [lift, bind_ok, z]
 
 end
 

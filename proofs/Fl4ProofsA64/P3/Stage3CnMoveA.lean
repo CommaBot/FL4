@@ -134,12 +134,56 @@ theorem moveCap_fbA (hO : OSOK T Ω Sg OS) {s : S} {src dest : U64} {nc : capabi
     rw [e]
     cases fbA st s src <;> rfl
 
+/-! ## The revocable bit across the MDB operations (E0.5b) -/
+
+theorem revA_of_rvbA {s s' : S} {y z : U64}
+    (h : L.mem s' (wa y 24#u64) &&& (281474976710656#u64 : U64) = (if ((L.mem s (wa z 24#u64) &&& (281474976710656#u64 : U64)) != 0#u64) then (281474976710656#u64 : U64) else 0#u64)) :
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s z := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA
+  have h' : L.mem s' (wa y 24#u64) &&& (281474976710656#u64 : U64) =
+      (if ((L.mem s (wa z 24#u64) &&& (281474976710656#u64 : U64)) != 0#u64) then 281474976710656#u64
+        else 0#u64) := h
+  rw [h']
+  cases ((L.mem s (wa z 24#u64) &&& (281474976710656#u64 : U64)) != 0#u64) <;> rfl
+
+theorem revA_of_rvb_eqA {s s' : S} {y : U64}
+    (h : L.mem s' (wa y 24#u64) &&& (281474976710656#u64 : U64) = L.mem s (wa y 24#u64) &&& (281474976710656#u64 : U64)) :
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA
+  have h' : L.mem s' (wa y 24#u64) &&& (281474976710656#u64 : U64) = L.mem s (wa y 24#u64) &&& 281474976710656#u64 := h
+  rw [h']
+
+/-- **`move_cap` and the revocable bit**: the others' are kept, `dest` takes `src`'s. -/
+theorem moveCap_revA (hO : OSOK T Ω Sg OS) {s : S} {src dest : U64} {nc : capability.Cap}
+    (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest) (hw : CapRt.EncWf nc)
+    (hpP : L.mem s (wa src 16#u64) ≠ 0#u64 → L.mem s (wa src 16#u64) ∈ OS)
+    (hnN : NxA st s src ≠ 0#u64 → NxA st s src ∈ OS) :
+    cdt.move_cap st s nc src dest ⦃ s' =>
+      (∀ y ∈ OS, y ≠ src → y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) ∧
+      Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = Fl4ProofsA64.P1.W7.R.ST.revA st s src ⦄ :=
+  WP.spec_mono (moveCap_bitA hO hsrc hd hsd hw hpP hnN)
+    (fun _ h => ⟨fun y hy e1 e2 => revA_of_rvb_eqA (h.1 y hy e1 e2), revA_of_rvbA h.2.1⟩)
+
+/-- **`move_cap` and the revocable bit**, over the tree (`moveCap_revA`). -/
+theorem moveCap_revT (hO : OSOK T Ω Sg OS) {s : S} {G : List (List U64)} {par : U64 → Option U64}
+    (hT : TreeA st OS G par s) {src dest : U64} {nc : capability.Cap}
+    (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest) (hsn : capA st s src ≠ .Null) (hw : CapRt.EncWf nc) :
+    cdt.move_cap st s nc src dest ⦃ s' =>
+      (∀ y ∈ OS, y ≠ src → y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) ∧
+      Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = Fl4ProofsA64.P1.W7.R.ST.revA st s src ⦄ := by
+  have F := hT.lk.lkF hO.nz
+  have inOS : ∀ y ∈ G.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
+  have hsG : src ∈ G.flatten := (hT.lk.members _).2 ⟨hsrc, hsn⟩
+  exact moveCap_revA hO hsrc hd hsd hw (fun h => inOS _ (F.pvm _ hsG h)) (fun h => inOS _ (F.nxm _ hsG h))
+
 /-- The slot caps after a move: `dest` holds the new cap (derived from the source's), the source is null. -/
 theorem CapsFromA.of_moveA {s s' : S} {src dest : U64} (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest)
     {nc : capability.Cap} (hn : DerivA nc (capA st s src)) (hdn : capA st s dest = .Null)
     (ed : capA st s' dest = nc) (es : capA st s' src = .Null)
-    (ek : ∀ y ∈ OS, y ≠ src → y ≠ dest → capA st s' y = capA st s y) : CapsFromA st OS s s' := by
-  refine ⟨fun u hu => ?_, fun v hv => ?_⟩
+    (ek : ∀ y ∈ OS, y ≠ src → y ≠ dest → capA st s' y = capA st s y) (hal : UA nc (capA st s src))
+    (hr : ∀ y ∈ OS, y ≠ src → y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y)
+    (hrd : Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = Fl4ProofsA64.P1.W7.R.ST.revA st s src) : CapsFromA st OS s s' := by
+  refine ⟨fun u hu => ?_, fun v hv => ?_, fun u hu fu => ?_⟩
   · by_cases e1 : u = src
     · exact Or.inl (e1 ▸ es)
     by_cases e2 : u = dest
@@ -150,6 +194,16 @@ theorem CapsFromA.of_moveA {s s' : S} {src dest : U64} (hsrc : src ∈ OS) (hd :
     by_cases e2 : v = dest
     · exact Or.inl (e2 ▸ hdn)
     exact Or.inr ⟨v, hv, by rw [ek v hv e1 e2]; exact .refl _⟩
+  · by_cases e1 : u = src
+    · rw [e1, es] at fu; simp [isFrA] at fu
+    by_cases e2 : u = dest
+    · right
+      rw [e2, ed] at fu
+      exact ⟨src, hsrc, by rw [← hn.isFr]; exact fu, by rw [e2, ed]; exact hal.base.symm,
+        by rw [e2, ed]; exact hal.top.symm, by rw [e2]; exact hrd.symm⟩
+    · right
+      exact ⟨u, hu, by rw [← ek u hu e1 e2]; exact fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2],
+        (hr u hu e1 e2).symm⟩
 
 /-- **The concrete J5 slot across `cdt::move_cap`** (module docstring). -/
 theorem J5A.moveA {Z : XSetsA} {H : Heap} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m m' : Fl4SpecA64.McState}

@@ -181,7 +181,7 @@ theorem cap_swap_for_delete_hsA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s �
   have H : SchedFrA σ σ' := capSwapForDelete_ndr sa sb σ _ hm
   have W : WfKeepA σ σ' := capSwapForDelete_wfA sa sb σ _ hm
   have hP' : PlaceA th (L.ksb s') := by rw [hw.1]; exact D.place
-  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc, hmw⟩
+  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc hmw, hmw⟩
 
 end
 

@@ -396,10 +396,6 @@ theorem untyped.retype.resetT {s : S} {a : A} {slot base nt us dest off len : U6
     exact (WP.spec_ok _).2 (h2 e rfl)
 end arch
 
-/-- **l4v `valid_untyped`** (Untyped_AI): every heap object meeting the region `[lo, hi)` lies inside it. -/
-def RegionIn (H : Heap) (lo hi : Nat) : Prop :=
-  ∀ q k, H q = some k → MeetsR lo hi q.val (q.val + 2 ^ k.bits) → lo ≤ q.val ∧ q.val + 2 ^ k.bits ≤ hi
-
 /-- **The slots off the region are placed over the dropped heap** (`RegionIn`: a word off the region lies in no
 dropped object). -/
 theorem OSOK.dropR (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS) {lo hi : Nat} (hR : RegionIn H lo hi) :

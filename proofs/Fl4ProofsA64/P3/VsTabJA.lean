@@ -56,6 +56,7 @@ Decode-site hypothesis: `TabOffA` (gen 21). No named premise.
 -/
 import Fl4ProofsA64.P3.FrontEndExtraA
 import Fl4ProofsA64.P3.VsUnmapA
+import Fl4ProofsA64.P3.VsUniqShrinkA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -184,7 +185,8 @@ theorem JAtZAX.of_sameVsA (J : JAtZAX (L := L) AR Z s a σ m) {P0 : Set U64}
     (hy : ∀ p l1, σ'.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, specPtr r = p)
     {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   obtain ⟨J, V, X0, Y0⟩ := J
   have hT : TcbKeepA Z.T σ σ' := TcbKeepA.of_eq ht
@@ -218,7 +220,8 @@ theorem JAtZAX.of_sameVsA (J : JAtZAX (L := L) AR Z s a σ m) {P0 : Set U64}
         obtain ⟨hq, hl⟩ := J.pml y hy q mp asid e
         exact hroot q hq hl
       vs := VR
-      ext := ER }
+      ext := ER
+      vsu := VU }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv' => ?_, fun q x e => V.back q x (hv q x e), fun t h => ?_,
       fun y hy q e => V.cap y hy q (by rw [← H.cap (Or.inl hy)]; exact e)⟩
@@ -250,7 +253,8 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
     (hy : ∀ p l1, σ'.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, specPtr r = p)
     {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
   J.of_sameVsA (P0 := Z.Pp) H HG
     (fun p _ h => hkh _ (Or.inl ⟨p, by rw [h]; exact Option.some_ne_none _, rfl⟩))
@@ -258,7 +262,7 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
     (fun t h => hkh _ (Or.inr (Or.inl ⟨t, h, rfl⟩)))
     (fun c h => hkh _ (Or.inr (Or.inr (Or.inl ⟨c, h, rfl⟩))))
     (fun v h => hkh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, h, rfl⟩)))))
-    hcdt horig hv hx hy hroot VR ER
+    hcdt horig hv hx hy hroot VR ER VU
 
 /-- (gen 24) **`JAtZAX` across a change that keeps the non-Stage-1 footprint and related objects** (`SameA` /
 `SpecSameA` at `{Z with S1 := ∅}`), at new Stage-1 ghosts given `VsRelA` and `ExtVsRelA` there: the core of
@@ -268,12 +272,61 @@ theorem JAtZAX.of_sameS1A (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L
     (HS : SpecSameA { Z with S1 := ∅ } m σ σ') {S1' : Set U64} {Lv' : U64 → Nat}
     (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
   J.of_sameXA ⟨H.ksb, H.cpu, fun w hw => H.mem w hw.extMonoA⟩ HS.toSpecGlobA (fun p hp => HS.kh p hp.extMonoA)
     HS.cdt HS.orig (fun p x e => HS.ext p _ e (Or.inl ⟨x, rfl⟩))
     (fun p es e => J.2.2.1.back p es (HS.ext p _ e (Or.inr (Or.inl ⟨es, rfl⟩))))
-    (fun p l1 e => J.2.2.2.back p l1 (HS.ext p _ e (Or.inr (Or.inr ⟨l1, rfl⟩)))) hroot VR ER
+    (fun p l1 e => J.2.2.2.back p l1 (HS.ext p _ e (Or.inr (Or.inr ⟨l1, rfl⟩)))) hroot VR ER VU
+
+/-! ## `VsUniqA` across the removal of table descriptors -/
+
+theorem S2WordA.foot {X Y T2 : Set U64} {Sh2 : U64 → Nat} {b : U64} (hxal : ∀ r ∈ X, 8192 ∣ r.val)
+    (h : S2WordA X T2 Sh2 b) : ExtFootE X Y T2 b := by
+  rcases h with ⟨r, i, hr, hi, rfl⟩ | ⟨t, i, ht, -, hi, rfl⟩
+  · exact rootFootE hr (hxal r hr) (by have := s2Top1k; omega)
+  · exact .s2pt t i ht hi
+
+/-- A write of zero to an aligned address leaves every aligned word equal or not a table descriptor. -/
+theorem wrZero_shrinkA {s : S} {a b : U64} (ha : Aligned a) (hb : Aligned b) :
+    L.mem (L.wr s a 0#u64) b = L.mem s b ∨ NotTabA (L.mem (L.wr s a 0#u64) b) := by
+  rw [L.mem_wr _ _ _ _ ha hb]
+  by_cases e : a = b
+  · rw [if_pos e]; right; decide
+  · rw [if_neg e]; left; rfl
+
+/-- (Stage 5) **`VsUniqA` across a step that only removes table descriptors** (`VsUniqA.of_shrink`), in `JAtZAX` terms. -/
+theorem JAtZAX.vsuShrinkA (J : JAtZAX (L := L) AR Z s a σ m) {s' : S} {σ' : Fl4SpecA64.State Unit}
+    (hks : L.ksb s' = L.ksb s)
+    (hmE : ∀ b, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s') σ' b → L.mem s' b = L.mem s b ∨ NotTabA (L.mem s' b))
+    (hmV : ∀ b, S1EntryA Z.Pp Z.S1 Z.Y (L.mem s') (L.ksb s) b → L.mem s' b = L.mem s b ∨ NotTabA (L.mem s' b))
+    (hA : ∀ b, AsidWordsA Z.Pp (L.ksb s) b → L.mem s' b = L.mem s b) (hP : PoolKeepA Z.Pp σ σ')
+    (hc : PtClosedA Z.th Z.S1 Z.T2 (L.mem s) (L.mem s')) :
+    VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ' := by
+  rw [hks]; exact J.1.vsu.of_shrink J.1.ext J.1.vs hmE hmV hA hP hc
+
+/-- The ASID-table and pool words are in the footprint off the Stage-1 tables. -/
+theorem AsidWordsA.foot {Z : XSetsA} {s : S} {b : U64} (h : AsidWordsA Z.Pp (L.ksb s) b) :
+    FootA (L := L) { Z with S1 := ∅ } s b := by
+  rcases h with ⟨hi, hh, rfl⟩ | ⟨p, lo, hp, hl, rfl⟩
+  · exact .nslot _ (.vs _ (.asid hi hh))
+  · exact .nslot _ (.vs _ (.pool p lo hp hl))
+
+/-- **`VsUniqA` across a change of Stage-1 table words (the footprint off them kept) that removes descriptors.** -/
+theorem JAtZAX.vsuShrinkS1A (J : JAtZAX (L := L) AR Z s a σ m) {s' : S} {σ' : Fl4SpecA64.State Unit}
+    (H : SameA (L := L) { Z with S1 := ∅ } s s') (HS : SpecSameA { Z with S1 := ∅ } m σ σ')
+    (hS1 : ∀ q ∈ Z.S1, ∀ i : U64, i.val < 512 →
+      L.mem s' (peAF q i) = L.mem s (peAF q i) ∨ NotTabA (L.mem s' (peAF q i))) :
+    VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ' :=
+  J.vsuShrinkA H.ksb (fun b hb => Or.inl (H.mem b (.nslot b (.ext b (hb.word.foot J.1.ext.xal)))))
+    (fun b hbE => by
+      obtain ⟨tag, sh, t, i, -, ht, -, hi, hb⟩ := hbE
+      subst hb
+      rcases ht with ht | ⟨y, hy, rfl⟩
+      · exact hS1 t ht i hi
+      · exact Or.inl (H.mem _ (.nslot _ (.vs _ (.high y i hy hi)))))
+    (fun b hb => H.mem b hb.foot) HS.pool (PtClosedA.of_cap fun y hy => Or.inl (H.cap (Or.inl hy)))
 
 /-- **`JAtZAX` across a write of one word of a table off the non-Stage-1 footprint** (module docstring). -/
 theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T : TabOffA (L := L) Z m s p)
@@ -285,7 +338,8 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
     (hpx : ∀ ko, σ'.kheap (specPtr p) = some ko → ¬ ExtObjA ko)
     {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
-    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   have H : SameA (L := L) { Z with S1 := ∅ } s s' :=
     ⟨hks, hcpu, fun w hw => hm w (hfa w hw) fun e => T.mem i hi (e ▸ hw)⟩
@@ -298,7 +352,7 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
         · rwa [hk q hq] at e
       cdt := hcdt
       orig := horig }
-  exact J.of_sameS1A H HS hroot VR ER
+  exact J.of_sameS1A H HS hroot VR ER VU
 
 /-! ## Small frames (gen 22) -/
 
@@ -393,6 +447,18 @@ theorem storePte_eqA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem :
   simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e
   exact ⟨_, e.symm⟩
 
+/-- `store_pte`'s outcome at a related table is `ptSetA`, with the new entry. -/
+theorem storePte_eq2A {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
+    {σ σ' : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {p i : U64} (hp : p ∈ Tb) (hi : i.val < 512)
+    {pte : Fl4SpecA64.PTE}
+    (h : Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) pte σ = ({((), σ')}, False)) :
+    ∃ t', σ' = ptSetA σ (specPtr p) t' ∧ Fl4SpecA64.ptApply t' i.bv = pte := by
+  obtain ⟨t, hk, ht, -⟩ := R.pt p hp
+  rw [storePte_runA hk ht (R.al_mod hp) hi pte] at h
+  have e := congrArg Prod.fst h
+  simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e
+  exact ⟨_, e.symm, by rw [ptApply_updA t hi hi, if_pos rfl]⟩
+
 /-! ## The slot frame of a map (gen 30) -/
 
 /-- (gen 30, ruling 01:13Z item 1) **The slot frame of a map**: the invoked slot `sl` holds `c`, and every `OS` slot
@@ -464,7 +530,9 @@ set_option maxHeartbeats 2000000 in
 theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
-    {c : capability.Cap} {sc : Fl4SpecA64.Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc) :
+    {c : capability.Cap} {sc : Fl4SpecA64.Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
+    (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c := by root_nr)
+    (hpt : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) :
     ∃ x s2 σ2, σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
@@ -476,6 +544,7 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       WritesIn st (L.wr s (stA (L.curW s)) sched.TS_RESTART) s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
       (TreeA st OS Z.G.chains Z.G.par s → (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) →
         c ≠ .Null → capA st s (cslotAddrA cte) ≠ .Null → UA c (capA st s (cslotAddrA cte)) → CapObjOkA Z c →
+        PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c →
         JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2) ∧
       SlotFrA (L := L) OS (cslotAddrA cte) c s s2 := by
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
@@ -520,7 +589,7 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
   refine ⟨x, s2, _, hkx, hst, hset, by rw [← hs2]; exact set_cap_eq hen, hσ2, HS, hksb,
     ((E1.j.1.vs).of_writesIn hw2 hW2 ((E1.j.1.vs).foot_alignedA E1.vsLeafA.1)).of_specSlot HS HS.asid,
     hw2.2.1.trans hcpu1, hw2, ?_, hFr⟩
-  intro hT hnul hcn hc0 hua hok
+  intro hT hnul hcn hc0 hua hok hptc
   have hP1 := E1.j.1.place
   have hcs : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot hP1
   have hc1 : capA st s1 (cslotAddrA cte) = capA st s (cslotAddrA cte) := hOK.capA hos
@@ -534,7 +603,11 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       (fun sl hsl => by rw [← hs2, revA_wr2A hO hos (hsub _ (hsl.isSlot hP1))]; exact C1.orig sl hsl)
       C1.par_slot C1.po
   refine ⟨E1.j.of_slotWrites hw2 (fun b hb hf => footN_offA E1 b hf hb)
-    (FootNA.aligned E1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl) Z.G HS hSR hC fun y hy => ?_, hT2⟩
+    (FootNA.aligned E1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl) Z.G HS hSR hC (fun y hy => ?_)
+      (PtClosedA.of_set (x := cslotAddrA cte)
+        (hptc.congr fun y hy => by rw [capAtA_eq, capAtA_eq, hOK.capA (hsub y hy)]) hcx hcapo
+        (by have h0 := hrt; rw [capAtA_eq] at h0 ⊢; rwa [hOK.capA hos])
+        (PtSetE.congr (fun y hy => by rw [capAtA_eq, capAtA_eq, hOK.capA (hsub y hy)]) (AbsSlotA.isSlot E1.j.1.place hab) hpt)), hT2⟩
   by_cases hne : y = cslotAddrA cte
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact E1.j.capObj hy
@@ -549,7 +622,8 @@ theorem JAtZAX.of_pteWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp 
     {t' : Fl4SpecA64.PT} (hms : MsA (ptSetA σ (specPtr p) t') σ')
     {S1' : Set U64} {Lv' : U64 → Nat} (hT : ∀ q ∈ S1', q ∈ Z.S1 ∨ (q ∉ S2PgE Z.X Z.T2 ∧ q ∉ Z.Y))
     (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
-    (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ') :
+    (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   obtain ⟨ms, rfl⟩ := hms
   have hk : ∀ q, q ≠ specPtr p →
@@ -563,12 +637,55 @@ theorem JAtZAX.of_pteWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp 
   refine JAtZAX.of_tabWriteA (σ' := { ptSetA σ (specPtr p) t' with machineState := ms }) J T hi (fun w h => hfa w (FootA.s1_monoA h)) hks hcpu hm
     (SpecGlobA.ofKey rfl) rfl rfl hk ?_ hroot VR
     (J.1.ext.of_tabWriteA (fun b hb => hm b (hfa b (.nslot b (.ext b hb)))
-      fun e => T.mem i hi (e ▸ .nslot b (.ext b hb))) hpS hpP rfl hk hT)
+      fun e => T.mem i hi (e ▸ .nslot b (.ext b hb))) hpS hpP rfl hk hT) VU
   intro ko e hx
   have e' : (ptSetA σ (specPtr p) t').kheap (specPtr p) = some ko := e
   rw [ptSetA_kheap, if_pos rfl] at e'
   cases e'
   rcases hx with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ <;> cases h
+
+/-- (Stage 5) **A non-table descriptor written into a Stage-1 table** (a frame map): the ghosts are kept and
+`VsUniqA` follows from `VsUniqA.of_shrink` (the new entry is not a table descriptor by the new relation). -/
+theorem JAtZAX.of_pteWriteLeafA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp : p ∈ Z.S1)
+    (T : TabOffA (L := L) Z m s p) (hi : i.val < 512) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
+    (hm : ∀ w, Aligned w → w ≠ peAF p i → L.mem s' w = L.mem s w)
+    {t' : Fl4SpecA64.PT} (hms : MsA (ptSetA σ (specPtr p) t') σ')
+    (VR : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ')
+    (hnt : ∀ ppn, Fl4SpecA64.ptApply t' i.bv ≠ .pageTablePTE ppn) :
+    JAtZAX (L := L) AR Z s' a σ' m := by
+  obtain ⟨ms, hσ'⟩ := hms
+  subst hσ'
+  have hpP : p ∉ Z.Pp := fun h => by
+    obtain ⟨_, h1, -⟩ := J.1.vs.pool p h
+    obtain ⟨_, h2, -⟩ := J.1.vs.pt p hp
+    rw [h1] at h2; cases h2
+  have hk : ∀ q, q ≠ specPtr p →
+      ({ ptSetA σ (specPtr p) t' with machineState := ms } : Fl4SpecA64.State Unit).kheap q = σ.kheap q :=
+    fun q hq => by show (ptSetA σ (specPtr p) t').kheap q = _; rw [ptSetA_kheap, if_neg hq]
+  have hkp : ({ ptSetA σ (specPtr p) t' with machineState := ms } : Fl4SpecA64.State Unit).kheap (specPtr p) =
+      some (.archObj (.pageTable t')) := by
+    show (ptSetA σ (specPtr p) t').kheap (specPtr p) = _; rw [ptSetA_kheap, if_pos rfl]
+  have H : SameA (L := L) { Z with S1 := ∅ } s s' :=
+    ⟨hks, hcpu, fun w hw => hm w (hfa w (FootA.s1_monoA hw)) fun e => T.mem i hi (e ▸ hw)⟩
+  have VR2 : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s) { ptSetA σ (specPtr p) t' with machineState := ms } := by
+    rw [← hks]; exact VR
+  have VU : VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') (L.ksb s')
+      { ptSetA σ (specPtr p) t' with machineState := ms } := by
+    rw [hks]
+    refine J.1.vsu.of_shrink J.1.ext J.1.vs ?_ ?_ (fun b hb => H.mem b hb.foot)
+      ⟨rfl, fun q hq => hk _ (fun e => hpP (specPtr_inj e ▸ hq))⟩
+      (PtClosedA.of_cap fun y hy => Or.inl (H.cap (Or.inl hy)))
+    · intro b hb
+      exact Or.inl (H.mem b (.nslot b (.ext b (hb.word.foot J.1.ext.xal))))
+    · intro b hb
+      by_cases hbe : b = peAF p i
+      · exact Or.inr (hb.notTab_of_rel VR2 hbe hp hi hkp hnt)
+      · obtain ⟨tag, sh, t, j, -, ht, -, hj, hbt⟩ := hb
+        subst hbt
+        exact Or.inl (hm _ (peAF_alignedA (S1TabA.mod4k J.1.vs ht) hj) hbe)
+  exact (J.of_pteWriteA hp T hi hfa hks hcpu hm ⟨ms, rfl⟩ (S1' := Z.S1) (Lv' := Z.Lv) (fun q hq => Or.inl hq)
+    (fun q hq hl => ⟨hq, hl⟩) VR VU)
 
 /-- **The lift's obligation** (module docstring): under the call-site MDB tree at `OS`, the null non-relation slots,
 every Stage-1 table off the non-Stage-1 footprint and the extra condition `hc`, `JAtZAX` at the ghosts `Z'` and the
@@ -592,13 +709,35 @@ theorem map_finJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {s
     {S1' : Set U64} {Lv' : U64 → Nat} (hT : ∀ q ∈ S1', q ∈ Z.S1 ∨ (q ∉ S2PgE Z.X Z.T2 ∧ q ∉ Z.Y))
     (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s3) (L.ksb s3) σ3)
+    (VU : VsUniqA Z.th Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s3) (L.ksb s3) σ3)
     {sl : U64} {c : capability.Cap} (F2 : SlotFrA (L := L) OS sl c s s2) (hsl : sl ∈ OS) :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
       L.ksb s3 = L.ksb s ∧ L.cpu s3 = L.cpu s ∧ SlotFrA (L := L) OS sl c s s3 := by
   have hN : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s2 c o) :=
     fun c hc o h1 h2 => by rw [nodeAt_ksb hks2]; exact bxi_nodes E.sys.ent.bxi c hc o h1 h2
   have hK := osKeep_tabWriteA E.sys.ent.os (E.ap.vs _ (.pt p i hp hi)).1 hm
-  exact ⟨J2.of_pteWriteA hp (T.of_ksA hks2 hcpu2) hi (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hks hcpu hm hms hT hroot VR,
+  exact ⟨J2.of_pteWriteA hp (T.of_ksA hks2 hcpu2) hi (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hks hcpu hm hms hT hroot VR VU,
+    hT2.keepO hK, hks.trans hks2, hcpu.trans hcpu2, F2.keepR hsl hK⟩
+
+/-- (Stage 5) **`map_finJA` for a non-table descriptor** (a frame map): the ghosts are kept, `VsUniqA` follows from the
+new relation (`JAtZAX.of_pteWriteLeafA`). -/
+theorem map_finJA_leaf (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {s2 s3 : S}
+    {σ2 σ3 : Fl4SpecA64.State Unit}
+    (J2 : JAtZAX (L := L) AR Z s2 a σ2 m) (hT2 : TreeA st OS Z.G.chains Z.G.par s2)
+    (hks2 : L.ksb s2 = L.ksb s) (hcpu2 : L.cpu s2 = L.cpu s)
+    {p i : U64} (hp : p ∈ Z.S1) (T : TabOffA (L := L) Z m s p) (hi : i.val < 512)
+    (hks : L.ksb s3 = L.ksb s2) (hcpu : L.cpu s3 = L.cpu s2)
+    (hm : ∀ w, Aligned w → w ≠ peAF p i → L.mem s3 w = L.mem s2 w)
+    {t' : Fl4SpecA64.PT} (hms : MsA (ptSetA σ2 (specPtr p) t') σ3)
+    (VR : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s3) (L.ksb s3) σ3)
+    (hnt : ∀ ppn, Fl4SpecA64.ptApply t' i.bv ≠ .pageTablePTE ppn)
+    {sl : U64} {c : capability.Cap} (F2 : SlotFrA (L := L) OS sl c s s2) (hsl : sl ∈ OS) :
+    JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+      L.ksb s3 = L.ksb s ∧ L.cpu s3 = L.cpu s ∧ SlotFrA (L := L) OS sl c s s3 := by
+  have hN : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s2 c o) :=
+    fun c hc o h1 h2 => by rw [nodeAt_ksb hks2]; exact bxi_nodes E.sys.ent.bxi c hc o h1 h2
+  have hK := osKeep_tabWriteA E.sys.ent.os (E.ap.vs _ (.pt p i hp hi)).1 hm
+  exact ⟨J2.of_pteWriteLeafA hp (T.of_ksA hks2 hcpu2) hi (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hks hcpu hm hms VR hnt,
     hT2.keepO hK, hks.trans hks2, hcpu.trans hcpu2, F2.keepR hsl hK⟩
 
 end

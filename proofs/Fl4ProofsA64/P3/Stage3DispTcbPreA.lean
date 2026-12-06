@@ -338,14 +338,6 @@ inductive TcbPreScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
 
 variable {st}
 
-theorem A64RelPS3.ofJ {AR : A → HwRootA → Prop} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
-    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
-    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Cs : Set U64}
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (B : Sched.BodyPPA σ m) (hCs : Z.Cs = Cs := by rfl) : A64RelPS3 st AR ar nA n Cs s a σ m :=
-  ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hCs, J, B⟩
-
 /-- **The preempted TCB arms run and keep the record** (module docstring). -/
 theorem TcbPreScopeA.soundPre [PlainStore st] {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}

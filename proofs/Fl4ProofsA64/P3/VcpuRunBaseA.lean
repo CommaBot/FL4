@@ -1005,7 +1005,16 @@ theorem VcpuXferStateA.enter_run_vm {AR : A → HwRootA → Prop} {Z : XSetsA}
           exact mem_wr_neA hal_st (hfa b (.nslot b (.vs b hb0))) (fun e => hVs_st (e ▸ hb0)))
     ext :=
       (hJ4.ext.of_spec (σ' := σ5) rfl (fun q hq => hExt_kh5 q (by rcases hq with h | h | h <;> simp [h]))).of_mem
-        (fun b hb => mem_wr_neA hal_st (hfa b (.nslot b (.ext b hb))) (fun e => hExt_st (e ▸ hb))) }
+        (fun b hb => mem_wr_neA hal_st (hfa b (.nslot b (.ext b hb))) (fun e => hExt_st (e ▸ hb)))
+    vsu := by
+      rw [L.ksb_wr]
+      exact hJ4.vsu.of_frame hJ4.ext.xal (fun b hb => hb.elim
+        (fun hb => mem_wr_neA hal_st (hfa b (.nslot b (.ext b hb))) (fun e => hExt_st (e ▸ hb)))
+        (fun hb => by
+          have hb0 : VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b := hksb4 ▸ hb
+          exact mem_wr_neA hal_st (hfa b (.nslot b (.vs b hb0))) (fun e => hVs_st (e ▸ hb0))))
+        ⟨rfl, fun p hp => hVs_kh5 _ (Or.inl hp)⟩
+        (PtClosedA.of_cap fun y hy => Or.inl (hcap_sl5 y (Or.inl hy))) }
   have hS2_5 : Stage2CoreA (L := L) Z s5 σ5 :=
     ⟨fun r hr => by rw [hExt_kh5 r (Or.inr (Or.inl hr))]; exact hS2_4.obj r hr,
      fun p es hkp => by

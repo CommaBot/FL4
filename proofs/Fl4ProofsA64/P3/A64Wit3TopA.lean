@@ -30,7 +30,7 @@ theorem wit_ctAct {mt sl : U64} {uw : U64 → U64} :
     ∀ x, (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb x) →
       ActivateStateOKA x.tcbState := by
   intro x hx
-  have hk : (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb (witTcbA 2#u64)) :=
+  have hk : (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb (witTcbA WitMsg.copy)) :=
     Function.update_self _ _ _
   rw [hk] at hx
   obtain rfl := KernelObject.tcb.inj (Option.some.inj hx)

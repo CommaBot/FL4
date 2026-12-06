@@ -147,7 +147,7 @@ theorem vcpu_cancel_run_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     {t : U64} (ht : t ∈ Z.T) :
     vcpu.cancel_run st ar s a t ⦃ res =>
@@ -156,7 +156,7 @@ theorem vcpu_cancel_run_stage3TA
         ((), σ') ∈ (fl4CancelRun (Z := Unit) (specPtr t) σ).1 ∧
         JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 res.1 a σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st Z OS Bf res.1 σ' ∧
+        VcpuRec6A st Z H OS Bf res.1 σ' ∧
         Clock a σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -499,9 +499,9 @@ theorem vcpu_cancel_run_stage3TA
       intro u hu ptr sz r mp ept asid va hc bits hbits
       exact R6.frOff u hu ptr sz r mp ept asid va ((capE u hu).symm.trans hc) bits hbits
     have hFrTh' : FrThA st Z.th OS s2 := R6.frTh.keepA capE fun _ _ e => e
-    have hUserFr' : UserFrSpecA st OS s2 σ' :=
-      R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
-    have hR6' : VcpuRec6A st Z OS Bf s2 σ' := by
+    have hUserFr' : UserFrSpecA st H OS s2 σ' :=
+      R6.userFr.keepA capE (fun _ _ e => e) fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
+    have hR6' : VcpuRec6A st Z H OS Bf s2 σ' := by
       refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
         R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
       · have hal3664 : Aligned (wa u 3664#u64) := al_tcb u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)

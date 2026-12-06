@@ -158,7 +158,10 @@ theorem utVc_jatA (J : JAtZAX (L := L) AR Z s a σ m) : JAtZAX (L := L) AR Z s a
         rcases hq with hq | hq | hq
         · have g := J.vs.pool q hq; rw [e] at g; simp at g
         · have g := J.ext.s2root q hq; rw [e] at g; simp at g
-        · have g := J.ext.s2pt q hq; rw [e] at g; simp at g }
+        · have g := J.ext.s2pt q hq; rw [e] at g; simp at g
+      vsu := J.vsu.of_frame J.ext.xal (fun _ _ => rfl) ⟨by rw [H.arch], fun p hp => H.same fun x e => by
+        obtain ⟨_, k, -⟩ := J.vs.pool p hp
+        rw [e] at k; cases k⟩ (PtClosedA.refl _ _ _ _) }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p y e => ?_, fun t ht => ?_, V.cap⟩
     · obtain ⟨x, h, h1, h2⟩ := V.obj v hv
@@ -281,8 +284,8 @@ theorem utVc_nullOrigA (h : ∀ sl, specCapAtA σ sl = some .nullCap → σ.isOr
 theorem utVc_devFrA {Hp : Heap} {OS : Set U64} (h : DevFrDisjA st Hp OS s σ) : DevFrDisjA st Hp OS s τ :=
   DevFrDisjA.keepA (fun _ _ => rfl) (fun _ _ _ g => H.keep g (fun _ e => by cases e)) h
 
-theorem utVc_userFrA {OS : Set U64} (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s τ :=
-  h.keepA (fun _ _ => rfl) (fun _ _ _ g => H.keep g (fun _ e => by cases e))
+theorem utVc_userFrA {Hp : Heap} {OS : Set U64} (h : UserFrSpecA st Hp OS s σ) : UserFrSpecA st Hp OS s τ :=
+  h.keepA (fun _ _ => rfl) (fun _ _ e => e) (fun _ _ _ g => H.keep g (fun _ e => by cases e))
 
 theorem utVc_finCovA {th : TypedHeapA} (h : FinCovA th σ) : FinCovA th τ :=
   ⟨fun q r cs g w => h.cnode q r cs (H.back g (fun _ e => by cases e)) w,

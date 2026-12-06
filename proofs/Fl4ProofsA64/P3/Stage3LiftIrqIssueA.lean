@@ -232,11 +232,11 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
   have hfr1 : ∀ y ∈ Z.G.chains.flatten, capA st s1 y ≠ .IrqHandler irq := fun y hy hc => by
     have hyO := ((hTr2.lk.members y).1 hy).1
     exact hno1 y hyO ((osk1.capA hyO).symm.trans hc)
-  obtain ⟨s3, σ3, hs3, hm3, hbk3, -, J3⟩ := JStage3A.capInsertGenA (J := J2) (nc := .IrqHandler irq)
+  have Hder_ := JStage3A.capInsertGenA (J := J2) (nc := .IrqHandler irq)
     (anc := absCapA (.IrqHandler irq)) ss sd (hCs := hCs) (hCd := hCd) (hsn := by rw [hcs1]; simp) (hdn := hdn1)
     (hdc := OSOK.canon J2.sys.ent.os J2.winOK (hsd ▸ hdO)) (hwf := hi) (hanc := CapEqA.of_abs rfl)
     (hw := trivial) (hn := by simp) (hD := by rw [hcs1]; exact DerivA.irqH irq)
-    (hal := by rw [hcs1]; exact handlerFromControlIA irq) (hk := by rw [hcs1]; trivial)
+    (hal := Or.inl (by rw [hcs1]; exact handlerFromControlIA irq)) (hk := by rw [hcs1]; trivial)
     (hut := fun h => by rw [hcs1] at h; simp [isUtA] at h)
     (hdo := Or.inl (by rw [hCd.1, fl4Ptr_specPtr, hksb]; exact hpdn))
     (hsci := ⟨fun c _ => by simp [absCapA], fun b => by simp [absCapA], fun _ _ _ h => by simp [absCapA] at h⟩)
@@ -260,6 +260,7 @@ theorem JSyscallA.irqIssueStepA [PlainStore st] (hA : P0.ArchTotal ar) (hPl : Ar
     (symL := fun s3 hs3 => (F s3 a1' (hinv s3 hs3) σ m).choose_spec.2.1)
     (sysl := fun s3 hs3 => (F s3 a1' (hinv s3 hs3) σ m).choose_spec.1)
     (j7 := fun s3 σ3 hs3 _ => (F s3 a1' (hinv s3 hs3) σ3 m).choose_spec.2.2.2.2)
+  obtain ⟨s3, σ3, hs3, hm3, hbk3, -, J3⟩ := Hder_ (RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h)))
   obtain ⟨x, hx, -, hset', -⟩ := J.restartMachA hsl hcov hext
   have e1 : stUpdA σ σ.curThread xt .restart = stUpdA σ σ.curThread x .restart := by
     have := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hset.symm.trans hset'))

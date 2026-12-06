@@ -171,7 +171,7 @@ theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4Spec
     exact ⟨h1, q, k, hg _ _ hq, h2⟩
   refine ⟨w1Pt ∪ {bwv KTb}, w1Ub, B.2.2.2.2.1, hpn, arm,
     ⟨w1_ubFr P, huo, fun y hy ptr size rights x1 x2 x3 x4 hc bits hb =>
-      hg _ _ (w1_frameOK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P y hy ptr size rights x1 x2 x3 x4 hc
+      FrAt.mono hg (w1_frameOK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P y hy ptr size rights x1 x2 x3 x4 hc
         bits hb)⟩,
     hvc, w1_devFrAl P, (w1_s1aPtCol P).hi, ?_, fun b hb => ?_, w1_frUb P, fun _ hb => hb.1,
     fun _ h => absurd h.choose_spec.1 (Set.notMem_empty _), hR⟩

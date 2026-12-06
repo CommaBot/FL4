@@ -4,13 +4,12 @@ P3 (aarch64, A64-P3 Stage 3, T3): **the system-call dispatch top** over the arms
 cap returns, the spec outcome holds, and the Stage-3 record holds again.
 
 Scope (`DispScopeA`): the VSpace group (`VsScopeA`), the CNode group (`CnScopeA`), the Untyped group
-(`UtScopeA`: Retype on a RAM Untyped with a child, no TCB created), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the TCB group (`TcbScopeA`), the cache-maintenance
+(`UtScopeA`: Retype on a RAM Untyped; `UtPreScopeA`: its preempted reset), the IPC group (`IpcScopeA`), the SchedContext group (`ScScopeA`), the TCB group (`TcbScopeA`), the cache-maintenance
 group (`FlScopeA`), the IRQ group (`IrqScopeA`: `IRQAckIRQ`, `IRQSetIRQHandler`, `IRQClearIRQHandler`), the one-word reply group (`ReplyScopeA`:
 `ARMPageGetAddress`, `ARMPageTestAndClearAccessed`), the Domain group (`DomScopeA`: `DomainSetSet`, `DomainScheduleConfigure`, `DomainScheduleSetStart`), the VCPU group (`VcpuScopeA`: labels 61–64, 67, 68 of a VCPU cap with a successful decode), or the non-arch `Err` group (`ErrScopeA`: an `Err` other than `Preempted` of a non-arch,
 non-IRQ-control cap, or any `Err` of the IRQ control cap).
 **Not in scope** (an invocation whose decode succeeds outside `DispScopeA` makes the top's scope premise `hArm` false at that
-state: [S] limits, listed in DESIGN §9): Untyped Retype that resets, creates a TCB or uses a device Untyped (`UtScopeA` covers only the other Retypes;
-RetypeShared is an `Err`); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, the breakpoint labels and
+state: [S] limits, listed in DESIGN §9): Untyped Retype on a device Untyped (RetypeShared is an `Err`); TCB Configure, SetSpace, ReadRegisters, WriteRegisters, CopyRegisters, SetTimer, the breakpoint labels and
 single stepping, SetSchedParams with another handler cap kind;
 ARMASIDControlMakePool; ARMPageDeriveSubframe; the Stage-2 frame map, the PT map into a high
 window or Stage-2, the T2 unmap shrink; Notification send to a bound thread running a VCPU. The `Err` returns (other than `Preempted`) are not
@@ -23,6 +22,7 @@ import Fl4ProofsA64.P3.Stage3DispTcbA
 import Fl4ProofsA64.P3.Stage3DispTcbPreA
 import Fl4ProofsA64.P3.Stage3DispCnA
 import Fl4ProofsA64.P3.Stage3DispUtA
+import Fl4ProofsA64.P3.Stage3DispUtPreA
 import Fl4ProofsA64.P3.Stage3DispFlushA
 import Fl4ProofsA64.P3.Stage3DispIrqA
 import Fl4ProofsA64.P3.Stage3DispReplyA
@@ -53,7 +53,8 @@ def DispScope4A (nA lbl len slot : U64) (blk call don fp : Bool) (buf : U64)
       Out ∨
     CnScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m Clock lbl len slot blk call don fp buf extra
       Out ∨
-    UtScopeA st AR n Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+    (UtScopeA st AR n Z OS ar s a σ lbl len slot blk call don fp buf extra Out ∨
+      UtPreScopeA st AR n Z OS ar s a σ Clock lbl len slot blk call don fp buf extra Out) ∨
     IpcScopeA st Z OS N E Rp ar s σ m lbl len slot blk call don fp buf extra Out ∨
     ScScopeA st AR Z OS ar s a σ m lbl len slot blk call don fp buf extra Out ∨
     TcbScopeA st AR Z OS ar s a σ Bf lbl len slot blk call don fp buf extra Out ∨
@@ -84,7 +85,7 @@ theorem JSyscallA.dispatchA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi 
     DispPostRA st AR ar hPl.ipa n Z.Cs s a m Clock lbl len slot blk call don fp buf extra Out :=
   h.elim (fun h => h.elim (fun h => (VsScopeA.sound hA hM hPl J hfm h).toR) fun h =>
       h.elim (CnScopeA.sound hA hM hPl J hfm) fun h =>
-      h.elim (fun h => (UtScopeA.sound hA hPl J hfm h).toR) fun h =>
+      h.elim (fun h => h.elim (fun h => (UtScopeA.sound hA hPl J hfm h).toR) (UtPreScopeA.sound hA hPl J hfm)) fun h =>
       h.elim (fun h => (IpcScopeA.sound hA hM hPl J hfm h).toR) fun h =>
       h.elim (fun h => (ScScopeA.sound hA hM hPl J hfm h).toR) fun h => h.elim (fun h => (TcbScopeA.sound hA hM hPl J hfm h).toR) fun h => TcbPreScopeA.sound hA hM hPl J hfm h)
     fun h => h.elim (fun h => (FlScopeA.sound J h).toR) fun h =>

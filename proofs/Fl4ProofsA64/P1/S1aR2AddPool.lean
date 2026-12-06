@@ -385,11 +385,11 @@ theorem S1aR2.addPool {x v p sb fi base i : U64} (h : S1aR2 st H O Pt Pp Tb Hr T
       have live := keepCap hy cap (fun e => by cases e) (fun _ _ _ _ e => by cases e) (fun _ _ e => by cases e)
       refine ⟨y, hy, sz, rights, device, address, size, live, ref, ?_⟩
       cases device
-      · have placed := frames y hy _ sz rights _ _ _ _ live _ size
+      · obtain ⟨pq, pz, pH, -, p1, p2⟩ := (frames y hy _ sz rights _ _ _ _ live _ size).obj
         have exponent : (⟨BitVec.ofNat 64 sh⟩ : U64).val = sh := by
           rcases before.geometry.1 with e | e | e | e <;> rw [e] <;> rfl
-        rw [exponent] at placed
-        exact Or.inr ⟨_, _, placed, le_rfl, le_rfl⟩
+        rw [exponent] at p2
+        exact Or.inr ⟨pq, pz, pH, p1, p2⟩
       · exact Or.inl rfl
   have typedHeap : TeH (PoolH H p sb.val) Te Re bits n :=
     fun t member => ⟨E.grow (h.core.heap t member).1, (h.core.heap t member).2⟩

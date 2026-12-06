@@ -84,11 +84,18 @@ theorem DelSiteA.restartA (h : DelSiteA st th OS s σ G.chains) (hT : TreeA st O
     (hsub : ∀ y, IsSlotA th y → y ∈ OS) (hOK : OSKeep st OS s s1) (hcov : FinCovA th σ1) :
     DelSiteA st th OS s1 σ1 G.chains := by
   refine ⟨hcov, ?_, ?_, ?_⟩
-  · refine FrBaseApartA.of h.fr (fun y hy hf => ⟨y, hy, ?_, ?_⟩) (fun z hz hk => ⟨z, hz, ?_, ?_⟩)
+  · refine FrBaseApartA.of h.fr (fun y hy hf => ⟨y, hy, ?_, ?_, ?_⟩) (fun z hz hk => ⟨z, hz, ?_, ?_⟩) ?_
     · rwa [hOK.capA hy] at hf
+    · rw [hOK.capA hy]
     · rw [hOK.capA hy]
     · rwa [hOK.capA hz] at hk
     · rw [hOK.capA hz]
+    · have rv : ∀ z ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s1 z = Fl4ProofsA64.P1.W7.R.ST.revA st s z := fun z hz => by
+        unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(hOK z hz).2.2.2]
+      exact h.fr.2.2.tr (fun y hy p rt mp e asid va hcy => ⟨y, hy, p, rt, mp, e, asid, va,
+          by rw [← hOK.capA hy]; exact hcy, by rw [hOK.capA hy], by rw [hOK.capA hy]⟩)
+        (fun z hz pz => ⟨z, hz, by rw [← hOK.capA hz]; exact pz, by rw [hOK.capA hz], by rw [hOK.capA hz],
+          fun f r => ⟨by rw [hOK.capA hz]; exact f, by rw [rv z hz]; exact r⟩⟩)
   · exact h.irq.keepIrq fun y hy i => by rw [hOK.capA ((hT.lk.members y).1 hy).1]
   · intro y hy p zt n hc
     rw [hOK.capA (hsub y hy)] at hc

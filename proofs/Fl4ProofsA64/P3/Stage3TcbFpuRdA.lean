@@ -189,7 +189,7 @@ theorem JStage3A.fpuRead_stepA
   have hta : TcbAddr t := J.sr.core.tcbs t ht
   have h12 : 12 ≤ bits.val := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
-  have hH : H ptr = some (.other bits.val) :=
+  have hH : FrAt H ptr bits :=
     J.sys.sysl.sys.fr fs hfs ptr size rights mapped stage2 asid va hfc bits hbits
   obtain ⟨hfa, -, hW⟩ := frame_words J.sys.ent.heap hH h12 hoff hroom
   have hsrcfit : (wa t layout.tcb.FPU).val + 520 ≤ 2 ^ 64 ∧ Aligned (wa t layout.tcb.FPU) := by
@@ -197,8 +197,7 @@ theorem JStage3A.fpuRead_stepA
     refine ⟨?_, field_aligned hta (by simp) (by simp)⟩
     rw [vF]; have := hta.fits; omega
   have hdfit : dst.val + fl4FpuStateSize ≤ 2 ^ 64 := by
-    have h1 := J.sys.ent.heap.fits ptr _ hH
-    simp only [HKind.bits] at h1
+    have h1 := hH.fits J.sys.ent.heap
     have : dst.val = ptr.val + offset.val := by
       show (wa ptr offset).val = _
       rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
@@ -221,12 +220,7 @@ theorem JStage3A.fpuRead_stepA
   have hobj : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → ∀ c : U64, q.val ≤ c.val → c.val < q.val + 2 ^ k.bits →
       ¬ X c := by
     intro q k hq hk c c1 c2 hc
-    have hne : q ≠ ptr := by
-      rintro rfl
-      rw [hH] at hq
-      cases hq
-      exact hk _ rfl
-    have := J.sys.ent.heap.disj q k ptr _ hq hH hne
+    have := hH.disjK J.sys.ent.heap hq hk
     have := inF c hc
     simp only [HKind.bits] at *
     omega
@@ -381,8 +375,7 @@ theorem JStage3A.fpuRead_stepA
     -- the written bytes are bytes of copied words
     have h8 : (65#u64 : U64).val = 65 := by simp
     have hd : dst.val = ptr.val + offset.val := by
-      have h1 := J.sys.ent.heap.fits ptr _ hH
-      simp only [HKind.bits] at h1
+      have h1 := hH.fits J.sys.ent.heap
       show (wa ptr offset).val = _
       rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     have e' : (bufW bp.1 k).bv + BitVec.ofNat 64 j = dst.bv + BitVec.ofNat 64 i := by
@@ -396,8 +389,7 @@ theorem JStage3A.fpuRead_stepA
     rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at en
     change ((bufW bp.1 k).val + j % 2 ^ 64) % 2 ^ 64 = (dst.val + i % 2 ^ 64) % 2 ^ 64 at en
     have hub : (bufW bp.1 k).val < 2 ^ 64 := (bufW bp.1 k).hBounds
-    have hfit := J.sys.ent.heap.fits ptr _ hH
-    simp only [HKind.bits] at hfit
+    have hfit := hH.fits J.sys.ent.heap
     rw [Nat.mod_eq_of_lt (show j < 2 ^ 64 by omega), Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega),
       Nat.mod_eq_of_lt (show (bufW bp.1 k).val + j < 2 ^ 64 by omega),
       Nat.mod_eq_of_lt (show dst.val + i < 2 ^ 64 by omega)] at en
@@ -542,8 +534,7 @@ theorem JStage3A.fpuRead_stepA
       by_contra h
       exact hne (hum x h)
     obtain ⟨k, hk, e⟩ := hb
-    have hfit := J.sys.ent.heap.fits ptr _ hH
-    simp only [HKind.bits] at hfit
+    have hfit := hH.fits J.sys.ent.heap
     have hd : dst.val = ptr.val + offset.val := by
       show (wa ptr offset).val = _
       rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
@@ -558,7 +549,8 @@ theorem JStage3A.fpuRead_stepA
       change (dst.val + k % 2 ^ 64) % 2 ^ 64 = _
       rw [Nat.mod_eq_of_lt (show k < 2 ^ 64 by omega), Nat.mod_eq_of_lt (by omega)]
     obtain ⟨u, hu, q, b, fi, d, hc, -, f1, f2⟩ := hf
-    have hO := J.objAlloc ptr (2 ^ bits.val) (Or.inr (Or.inr (Or.inr ⟨_, hH, by simp [HKind.bits]⟩))) u hu q b fi d hc
+    obtain ⟨b0, k0, hb0, hbk0, g1, g2⟩ := hH.obj
+    have hO := J.objAlloc b0 (2 ^ k0) (Or.inr (Or.inr (Or.inr ⟨_, hb0, by simp [HKind.bits]⟩))) u hu q b fi d hc
     omega
   exact JStage3A.of_schedWrX (symL := symL) (schedValid := sv) (vcX := vcwOff) J XO hXvs J.bufAl
     (wr.mono fun _ h => Or.inr h) (σ' := σ') ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -612,14 +604,13 @@ theorem JSyscallA.readFpuA
   have hbytes : fpuFrameBytesPubA size = 2 ^ bits.val := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> rfl
   have hroom' : offset.val + 520 ≤ 2 ^ bits.val := hbytes ▸ hroom
-  have hH : H ptr = some (.other bits.val) :=
+  have hH : FrAt H ptr bits :=
     J.sys.sysl.sys.fr fs hfs ptr size rights mapped stage2 asid va hfcap bits hbits
   have hfc1 : capA st s1 fs = .Frame ptr size rights false mapped stage2 asid va := by
     rw [osk1.capA hfs]; exact hfcap
   obtain ⟨hfa, -, -⟩ := frame_words J.sys.ent.heap hH h12 halign hroom'
   have hpa : ptr.val % 8 = 0 := by
-    have h := J.sys.ent.heap.align ptr _ hH
-    simp only [HKind.bits] at h
+    have h := hH.al J.sys.ent.heap
     exact Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow 2 (by omega : 3 ≤ bits.val) : 2 ^ 3 ∣ 2 ^ bits.val).trans
       (Nat.dvd_of_mod_eq_zero h))
   have hfr : (specPtr (wa ptr offset)).toNat % 8 = 0 := by
@@ -643,8 +634,7 @@ theorem JSyscallA.readFpuA
       (by
         simp only [↓reduceIte]
         exact ⟨hfa, by
-          have h1' := J.sys.ent.heap.fits ptr _ hH
-          simp only [HKind.bits] at h1'
+          have h1' := hH.fits J.sys.ent.heap
           have : (wa ptr offset).val = ptr.val + offset.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
           have e : fl4FpuStateSize = 520 := by decide
           omega⟩)

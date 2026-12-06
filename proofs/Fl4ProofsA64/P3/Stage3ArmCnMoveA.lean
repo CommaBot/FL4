@@ -257,6 +257,27 @@ theorem updCapData_true_okA {d : U64} {c nc : capability.Cap} (h : objects.updat
   · exact absurd e' hn
   exact ⟨a, u, b, c', e⟩
 
+/-- A derived cap is a page-table cap only if it is the source. -/
+theorem PtSrcA.of_deriv {th : TypedHeapA} {S1 T2 : Set U64} {s : S} {src : U64} {nc : capability.Cap}
+    (hsS : IsSlotA th src) (hD : Fl4ProofsA64.P3.DerivA nc (capA st s src)) : PtSrcA th S1 T2 (L.mem s) nc := by
+  intro ptr asid va mp h
+  refine Or.inl ⟨src, hsS, ?_⟩
+  subst h
+  rw [capAtA_eq (st := st)]
+  generalize capA st s src = c at hD ⊢
+  cases hD
+  rfl
+
+/-- A derived cap is a root-kind cap only if it is the source. -/
+theorem DerivA.root_of {nc c : capability.Cap} (h : Fl4ProofsA64.P3.DerivA nc c) {r : U64} (hk : RootKindA r nc) :
+    nc = c := by
+  cases h <;> first | rfl | (exfalso; rcases hk with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> cases e)
+
+/-- A derived cap is a `PageTable` cap only if it is the source. -/
+theorem DerivA.pt_of {nc c : capability.Cap} (h : Fl4ProofsA64.P3.DerivA nc c) {r : U64} (hk : PtKindA r nc) :
+    nc = c := by
+  cases h <;> first | rfl | (exfalso; obtain ⟨_, _, _, e⟩ := hk; cases e)
+
 set_option maxHeartbeats 4000000 in
 /-- **`JStage3A` across the CNode Move / Mutate arm** (module docstring). -/
 theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -316,14 +337,22 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have F0 := hTr.lk.lkF hO.nz
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hTr.lk.members y).1 hy).1
   have hsG : cslotAddrA ss ∈ Z.G.chains.flatten := (hTr.lk.members _).2 ⟨xs, hsn⟩
-  have mv := WP.spec_and (WP.spec_and
+  have mv := WP.spec_and (WP.spec_and (WP.spec_and
     (cap_move_refinesA s1 σ1 Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAd hsn cd1 hdc hca hw hn hal)
     (moveCap_osA hO xs xd (fun h => inOS _ (F0.pvm _ hsG h)) (fun h => inOS _ (F0.nxm _ hsG h))))
+    (moveCap_revT hO hTr xs xd hsd hsn hw))
     (J5A.moveA (σ' := σ1) (m := m) (m' := m) hO J1.j5 hTr xs xd hsd hsS hdS hsn cd1 hdc hw hn hal hsh hbd hirq
       (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
-  obtain ⟨s2, hs2, ⟨⟨σ2, hm, hst, hcdt, -, HS, hcs⟩, -⟩, w, ed, es, ek, -⟩ := spec_existsA mv
+  obtain ⟨s2, hs2, ⟨⟨⟨σ2, hm, hst, hcdt, -, HS, hcs⟩, -⟩, hrk, hrd⟩, w, ed, es, ek, -⟩ := spec_existsA mv
   have jx : JAtZAX (L := L) AR { Z with G := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst hcdt (fun y hy => ?_)
+      (PtClosedA.ofTab (PtCapClosedA.of_three (PtSrcA.of_deriv hsS hD) hcs)
+        (TabClosedA.of_mv (ss := cslotAddrA ss) (sd := cslotAddrA sd) (nc := nc)
+          (by rw [capAtA_eq (st := st)]; exact es)
+          (by rw [capAtA_eq (st := st)]; exact ed) hsS
+          (fun y hy e1 e2 => by rw [capAtA_eq (st := st), capAtA_eq (st := st)]; exact ek y (J1.j5.2.1 y hy) e1 e2)
+          (by rw [capAtA_eq (st := st)]
+              exact RootMvA.of_der (fun r hk => hD.root_of hk) (fun r hk => hD.pt_of hk))))
     rcases hcs y hy with e | e | e <;> rw [e]
     · exact CapObjOkA.null Z
     · exact J1.j.capObj hy
@@ -333,7 +362,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       (J5A.moveA (σ' := σ2) (m := m) (m' := m) hO J1.j5 hTr xs xd hsd hsS hdS hsn cd1 hdc hw hn hal hsh hbd hirq
         (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
     rw [hs2] at hs2'; have e := okinj hs2'; subst e; exact J5'
-  have F : CapsFromA st OS s1 s2 := CapsFromA.of_moveA xs xd hsd hD cd1 ed es ek
+  have F : CapsFromA st OS s1 s2 := CapsFromA.of_moveA xs xd hsd hD cd1 ed es ek hal hrk hrd
   -- the spec side
   obtain ⟨σa, σb, h1, h2, ecdt, eorig, ekh, ems⟩ := capMove_outA hm
   obtain ⟨c1, o1, m1⟩ := setCap_keepsA h1

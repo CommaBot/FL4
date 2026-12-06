@@ -234,11 +234,9 @@ private theorem vgicNoneA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     specPtr (wa ptr off) = specPtr ptr + off.bv ∧ readVgicFrame (specPtr (wa ptr off)) σ = ({(none, σ)}, False) := by
   have J3 := J.toJStage3A
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits7, KLv, W⟩ := J7A.unp J3.j7
-  have hH : H ptr = some (.other bits.val) := W.cc.fo y hy ptr sz rt mp ept asid va hc bits hbits
-  have hfit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
-    have := J3.sys.ent.heap.fits ptr _ hH; simpa [HKind.bits] using this
-  have hal : ptr.val % 2 ^ bits.val = 0 := by
-    have := J3.sys.ent.heap.align ptr _ hH; simpa [HKind.bits] using this
+  have hH : FrAt H ptr bits := W.cc.fo y hy ptr sz rt mp ept asid va hc bits hbits
+  have hfit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := hH.fits J3.sys.ent.heap
+  have hal : ptr.val % 2 ^ bits.val = 0 := hH.al J3.sys.ent.heap
   have hal8 : ptr.val % 8 = 0 := by
     have h8 : 8 ∣ 2 ^ bits.val := ⟨2 ^ (bits.val - 3), by
       rw [show (8 : Nat) = 2 ^ 3 from rfl, ← Nat.pow_add]; congr 1; omega⟩

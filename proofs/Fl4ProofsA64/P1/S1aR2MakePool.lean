@@ -30,7 +30,7 @@ theorem syscall.decode_invocation.makePoolEndR2 {U Ac Vc Ub : Set U64}
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .AsidControl blk call don fp buf extra ⦃ _ q _ =>
       (q = s ∧ S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q ∧ S1aKtUt st OS Kt q) ∨
-      ∃ (x v p sb fi i base : U64) (Pt' Pp' Tb' Te' : Set U64), x ∈ OS ∧ capA st s x = .Untyped p sb fi false ∧
+      ∃ (x v p sb fi i base : U64) (Pp' Tb' Te' : Set U64), x ∈ OS ∧ capA st s x = .Untyped p sb fi false ∧
         sb = fl4_abi.consts.bits.ASID_POOL ∧ cdt.ensure_no_children st s x = ok (core.result.Result.Ok ()) ∧
         PoolPost st H OS s q x v p sb i base ∧
         (∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ v →
@@ -38,7 +38,7 @@ theorem syscall.decode_invocation.makePoolEndR2 {U Ac Vc Ub : Set U64}
         ArmQIEnd st H Cs OS Vc ia ie s (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val)
           (OffR p.val (p.val + 2 ^ sb.val) OS) q ∧
         S1aR2 st (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val) (OffR p.val (p.val + 2 ^ sb.val) OS)
-          Pt' Pp' Tb' (HvRt st (OffR p.val (p.val + 2 ^ sb.val) OS) q) Te' Kt Lv Re bits n q ∧
+          (insert p (s1aKeptPt (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Pt)) Pp' Tb' (HvRt st (OffR p.val (p.val + 2 ^ sb.val) OS) q) Te' Kt Lv Re bits n q ∧
         S1aKtUt st (OffR p.val (p.val + 2 ^ sb.val) OS) Kt q ⦄ := by
   refine WP.spec_mono (syscall.decode_invocation.makePoolLIEAtX D P B Y vr covered a label len blk call don fp buf) ?_
   rintro ⟨_, q, _⟩ (⟨same, _⟩ | ⟨x, hx, _, p, sb, fi, source, size, childless, v, i, base, small, low, free, post,
@@ -91,9 +91,9 @@ theorem syscall.decode_invocation.makePoolEndR2 {U Ac Vc Ub : Set U64}
       (OffR p.val (p.val + 2 ^ sb.val) OS) Kt s :=
     ⟨P.heap, fun t k obj => (drop obj).2, fun _ member => member.1, nonnull, survive⟩
   have frames : FrameOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s :=
-    FrameOK.reset_start B.sys.stz.1.1 B.sys.fr hx source fun G par tree =>
+    FrameOK.reset_start B.sys.stz.1.1 B.sys.fr hx source (fun G par tree =>
       tree.noDescN hx source (cdt.ensure_no_children.out P.os source
-        (B.sys.stz.1.2.1 x hx (by rw [source]; rfl)) childless)
+        (B.sys.stz.1.2.1 x hx (by rw [source]; rfl)) childless)) region
   obtain ⟨_, _, _, kinds, _, _⟩ := B.sys.stz.1.1.mdbS
   have shrunk := h.restrict restriction kinds frames
   have after : SysL st (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val) Cs
@@ -150,7 +150,7 @@ theorem syscall.decode_invocation.makePoolEndR2 {U Ac Vc Ub : Set U64}
     by_cases first : y = x
     · exact Or.inr (first.symm ▸ ⟨_, _, _, _, sourceAfter⟩)
     · exact Or.inl (kept y hy first second)
-  refine Or.inr ⟨x, v, p, sb, fi, i, base, _, _, _, _, hx, source, size, childless, post, others, E, final, ?_⟩
+  refine Or.inr ⟨x, v, p, sb, fi, i, base, _, _, _, hx, source, size, childless, post, others, E, final, ?_⟩
   intro t member u hu p' b' i' d' cap
   by_cases first : u = x
   · rw [first, sourceAfter] at cap
@@ -180,7 +180,7 @@ theorem syscall.decode_invocation.makePoolExactR2 {U Ac Vc Ub : Set U64}
         S1aR2 st H' OS' Pt' Pp' Tb' (HvRt st OS' q) Te' Kt Lv Re bits n q ∧ S1aKtUt st OS' Kt q ⦄ := by
   refine WP.spec_mono (syscall.decode_invocation.makePoolEndR2 D P B Y vr covered hks h sep a label len blk call
     don fp buf) ?_
-  rintro ⟨_, q, _⟩ (same | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, E, final, kt⟩)
+  rintro ⟨_, q, _⟩ (same | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, E, final, kt⟩)
   · exact Or.inl same
   · exact Or.inr ⟨_, _, _, _, _, _, E, final, kt⟩
 

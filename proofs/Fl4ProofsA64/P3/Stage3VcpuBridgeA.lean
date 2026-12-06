@@ -122,97 +122,14 @@ theorem JStage3A.tcbRegsRelA
   rw [hx0] at hkx; cases hkx
   exact hrel.regs r
 
-private theorem mask_page_eqA (q ptr : U64) (k : Nat) (hk : k ≤ 39)
-    (hal : ptr.val % 2 ^ k = 0) (hle : ptr.val ≤ q.val) (hlt : q.val < ptr.val + 2 ^ k) :
-    (specPtr q &&& ~~~(@Fl4SpecA64.mask 64 k)) = specPtr ptr := by
-  have hk64 : k < 64 := by omega
-  have hpos : 0 < 2 ^ k := Nat.pow_pos (by decide)
-  have hlt64 : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hk64
-  have e : ~~~(@Fl4SpecA64.mask 64 k) = BitVec.allOnes 64 <<< k := by
-    apply BitVec.eq_of_toNat_eq
-    unfold Fl4SpecA64.mask
-    rw [BitVec.toNat_not, BitVec.toNat_sub, BitVec.toNat_shiftLeft, BitVec.toNat_allOnes]
-    have h1 : (1 : BitVec 64).toNat = 1 := rfl
-    have hcast : ((1 <<< k : Nat) : BitVec 64).toNat = 2 ^ k := by
-      change (BitVec.ofNat 64 (1 <<< k)).toNat = 2 ^ k
-      rw [BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.one_mul, Nat.mod_eq_of_lt hlt64]
-    rw [h1, hcast]
-    simp only [Nat.shiftLeft_eq]
-    have hge1 : 1 ≤ 2 ^ 64 := Nat.lt_trans hpos hlt64
-    have hsub : (2 ^ 64 - 1 + 2 ^ k) % 2 ^ 64 = 2 ^ k - 1 := by
-      have hsum : 2 ^ 64 - 1 + 2 ^ k = 2 ^ 64 + (2 ^ k - 1) := by omega
-      rw [hsum, Nat.add_mod_left, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) hlt64)]
-    have hmul : (2 ^ 64 - 1) * 2 ^ k = 2 ^ 64 * (2 ^ k - 1) + (2 ^ 64 - 2 ^ k) := by
-      rw [Nat.mul_sub_right_distrib, Nat.one_mul, Nat.mul_sub_left_distrib, Nat.mul_one]
-      have hle' : 2 ^ 64 ≤ 2 ^ 64 * 2 ^ k := Nat.le_mul_of_pos_right _ hpos
-      have hle2 : 2 ^ k ≤ 2 ^ 64 := Nat.le_of_lt hlt64
-      omega
-    have hlt_rem : 2 ^ 64 - 2 ^ k < 2 ^ 64 := Nat.sub_lt (Nat.lt_trans hpos hlt64) hpos
-    rw [hsub, hmul, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt_rem]
-    exact Nat.sub_sub_sub_cancel_right hpos
-  rw [e, ← BitVec.shiftLeft_ushiftRight]
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight]
-  simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
-  have hqlt : (specPtr q).toNat / 2 ^ k * 2 ^ k < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (Nat.div_mul_le_self _ _) (specPtr q).isLt
-  rw [Nat.mod_eq_of_lt hqlt]
-  have hsp_al : (specPtr ptr).toNat % 2 ^ k = 0 := (specPtr_mod ptr hk).trans hal
-  have hsp_ptr : (specPtr ptr).toNat = (specPtr ptr).toNat / 2 ^ k * 2 ^ k := by
-    have := Nat.div_add_mod (specPtr ptr).toNat (2 ^ k)
-    rw [Nat.mul_comm, hsp_al, Nat.add_zero] at this
-    exact this.symm
-  have hsp_lt : (specPtr ptr).toNat + 2 ^ k ≤ 2 ^ 64 := by
-    have h64 : 2 ^ 64 = (2 ^ 64 / 2 ^ k) * 2 ^ k := by
-      have hdiv := Nat.div_mul_cancel (Nat.pow_dvd_pow 2 (Nat.le_of_lt hk64))
-      exact hdiv.symm
-    have hq_lt : (specPtr ptr).toNat / 2 ^ k < 2 ^ 64 / 2 ^ k := by
-      by_contra hge
-      have h1 : 2 ^ 64 / 2 ^ k ≤ (specPtr ptr).toNat / 2 ^ k := Nat.le_of_not_lt hge
-      have h2 := Nat.mul_le_mul_right (2 ^ k) h1
-      rw [← h64, ← hsp_ptr] at h2
-      exact Nat.not_le_of_lt (specPtr ptr).isLt h2
-    have h3 := Nat.mul_le_mul_right (2 ^ k) (Nat.succ_le_of_lt hq_lt)
-    rw [Nat.succ_mul, ← hsp_ptr, ← h64] at h3
-    exact h3
-  set off : U64 := ⟨BitVec.ofNat 64 (q.val - ptr.val)⟩
-  have hoff_val : off.val = q.val - ptr.val := by
-    change (BitVec.ofNat 64 (q.val - ptr.val)).toNat = q.val - ptr.val
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  have hq_eq : q = wa ptr off := by
-    apply UScalar.eq_of_val_eq
-    rw [wa_valP, hoff_val, Nat.add_sub_of_le hle]
-    exact (Nat.mod_eq_of_lt (show q.val < 2 ^ 64 from q.bv.isLt)).symm
-  have hsp_q : (specPtr q).toNat = (specPtr ptr).toNat + off.val := by
-    rw [hq_eq, specPtr_wa, BitVec.toNat_add]
-    change ((specPtr ptr).toNat + off.val) % 2 ^ 64 = _
-    rw [Nat.mod_eq_of_lt (by omega)]
-  have hdiv : (specPtr q).toNat / 2 ^ k = (specPtr ptr).toNat / 2 ^ k := by
-    apply Nat.div_eq_of_lt_le
-    · rw [← hsp_ptr, hsp_q]; exact Nat.le_add_right _ _
-    · rw [Nat.succ_mul, ← hsp_ptr, hsp_q]; omega
-  rw [hdiv, ← hsp_ptr]
-
 /-- **`hUbUser`**: every word in `Ub` lies in a spec user data page, from `UbFr` + `UserFrSpecA`. -/
 theorem JStage3A.ubUserA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {Ub : Set U64} (huf : UbFr st OS Ub s) (hfo : FrameOK st H OS s) :
+    {Ub : Set U64} (huf : UbFr st OS Ub s) (_hfo : FrameOK st H OS s) :
     ∀ q ∈ Ub, inUserFrame (specPtr q) σ := by
   intro q hq
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hcap, hbits, hle, hlt⟩ := huf q hq
-  have hdp := J.userFr y hy ptr size rights x1 x2 x3 x4 hcap
-  have hfp := hfo y hy ptr size rights x1 x2 x3 x4 hcap bits hbits
-  have hal : ptr.val % 2 ^ bits.val = 0 := by
-    have h := J.sys.ent.heap.align ptr _ hfp
-    simpa [HKind.bits] using h
-  have hpb : pageBitsForSize (frameSizeOfA size) = bits.val := by
-    cases size <;> simp [frameSizeOfA, pageBitsForSize, capability.FrameSize.bits] at hbits ⊢ <;>
-      cases hbits <;> decide
-  have hle39 : bits.val ≤ 39 := by
-    cases size <;> simp [capability.FrameSize.bits] at hbits <;> cases hbits <;> decide
-  refine ⟨frameSizeOfA size, ?_⟩
-  rw [hpb, mask_page_eqA q ptr bits.val hle39 hal hle hlt]
-  exact hdp
+  exact UserFrSpecA.inUser J.sys.ent.heap J.userFr hy hcap hbits hle hlt
 
 /-- **`VcPlacedA`** derived from `J7UnpA` + `JStage3A.vcOS` + `HeapOK` + `J5A`. -/
 theorem JStage3A.vcPlacedA {ar : machine.Arch A} {nA : U64}
@@ -1223,7 +1140,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
       origLive := J.origLive
       nullOrig := fun sl h => J.nullOrig sl (by rwa [Eq.specCap] at h)
       thPos := J.thPos
-      frBase := J.frBase.keepA Eq.capE
+      frBase := J.frBase.keepOS Eq.os
       devFr := J.devFr.keepA Eq.capE (fun p dev pg h => Eq.khNe _ _ h (fun _ e => by cases e))
       finCov := J.finCov.keepA
         (fun q r cs h => Eq.khBack _ _ h (fun _ e => by cases e))
@@ -1282,7 +1199,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
         have hvV := (J.vcRun.run t ht).resolve_left hne; unfold runVcpuA at hvV
         rw [(Eq.vcLink _ hvV).2]; exact J.runBack t ht hne
       vcSnap := hsnap, vcOS := J.vcOS
-      userFr := J.userFr.keepA Eq.capE (fun p dev pg h => Eq.khNe _ _ h (fun _ e => by cases e))
+      userFr := J.userFr.keepA Eq.capE (fun _ _ e => e) (fun p dev pg h => Eq.khNe _ _ h (fun _ e => by cases e))
       frTh := J.frTh.keepA Eq.capE fun _ _ e => e
       bfSpec := J.bfSpec, curVcpuNone := J.curVcpuNone
       ipcSorted := IpcSortedA.of_sub J.ipcSorted
@@ -1306,7 +1223,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
 /-- Project `VcpuRec6A` directly from `JStage3A`. -/
 theorem JStage3A.vcpuRec6A
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
-    VcpuRec6A st Z OS Bf s σ :=
+    VcpuRec6A st Z H OS Bf s σ :=
   ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.frTh, J.bfSpec⟩
 
 /-- Generic lift from `JStage3TA` + `SchedValidA` + `VcpuRec6A` back to `JStage3A` across any VCPU
@@ -1317,7 +1234,7 @@ theorem JStage3TA.toJA_vcpuA
     (J0 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (J' : JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m)
     (hSV' : SchedValidA σ')
-    (R6' : VcpuRec6A st { Z with hw := hw' } OS Bf s' σ')
+    (R6' : VcpuRec6A st { Z with hw := hw' } H OS Bf s' σ')
     (osk : OSKeep st OS s s')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s') :
     JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m :=

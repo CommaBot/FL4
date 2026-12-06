@@ -98,7 +98,7 @@ theorem s1aFrameAligned (heap : HeapOK H) (ram : FrameOK st H OS s) (device : De
     (hx : x ∈ OS) (cap : capA st s x = .Frame p sz rights dev mapped ept asid va)
     (size : sz.bits = ok bits) : p.val % 2 ^ bits.val = 0 := by
   cases dev
-  · exact heap.align p (.other bits.val) (ram x hx p sz rights mapped ept asid va cap bits size)
+  · exact (ram x hx p sz rights mapped ept asid va cap bits size).al heap
   · exact device x hx p sz rights mapped ept asid va cap bits size
 
 end frame

@@ -100,7 +100,8 @@ theorem JStage3A.bufNewPlaceA
   have hnew : ∀ k : U64, k.val < 128 → ∃ ptr bits, H ptr = some (.other bits) ∧ ptr.val ≤ (bufW w k).val ∧
       (bufW w k).val < ptr.val + 2 ^ bits := fun k hk => by
     obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, l1, l2⟩ := hl.2.2 k hk
-    exact ⟨ptr, bits.val, fo u hu ptr size rights x1 x2 x3 x4 hc bits hb, l1, l2⟩
+    obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := (fo u hu ptr size rights x1 x2 x3 x4 hc bits hb).obj
+    exact ⟨q, z, hq, by omega, by omega⟩
   have P := J.iplaced
   have off : ∀ {q : U64} {kd : HKind}, H q = some kd → (∀ z, kd ≠ .other z) → ∀ k : U64, k.val < 128 →
       (bufW w k).val < q.val ∨ q.val + 2 ^ kd.bits ≤ (bufW w k).val := fun hq hne k hk => by

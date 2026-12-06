@@ -211,18 +211,33 @@ private theorem idleAll_bootA {S : Type} {st : machine.Store S} [L : LawfulStore
     exact ⟨idleTA ib c, hm c, by rw [idleTA_val' hL this]; omega, by rw [idleTA_val' hL this]; omega⟩
 
 /-- A frame cap's base at `w1`: the extra BootInfo, the IPC buffer, the BootInfo frame or the image frame. -/
-private def W1FrPtrA (v : Nat) : Prop := (EFb ≤ v ∧ v < EFb + 131072) ∨ v = IPb ∨ v = BIb ∨ v = IMb
+private def W1FrPtrA (v : Nat) : Prop := (EFb ≤ v ∧ v < EFb + 131072 ∧ v % 4096 = 0) ∨ v = IPb ∨ v = BIb ∨ v = IMb
+
+/-- (E0.5) The addresses of the `w1` frames' 4 KiB ranges: no range key cap is based in one. -/
+private def W1FrRngA (v : Nat) : Prop :=
+  (EFb ≤ v ∧ v < EFb + 131072) ∨ (IPb ≤ v ∧ v < IPb + 4096) ∨ (BIb ≤ v ∧ v < BIb + 4096) ∨
+    (IMb ≤ v ∧ v < IMb + 4096)
+
+private theorem W1FrPtrA.rngIn {p v : Nat} (h : W1FrPtrA p) (h1 : p ≤ v) (h2 : v < p + 4096) : W1FrRngA v := by
+  unfold W1FrPtrA at h
+  unfold W1FrRngA
+  have hE : EFb % 4096 = 0 := by norm_num
+  rcases h with h | h | h | h
+  · exact Or.inl ⟨by omega, by omega⟩
+  · subst h; exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+  · subst h; exact Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  · subst h; exact Or.inr (Or.inr (Or.inr ⟨by omega, by omega⟩))
 
 /-- The shape of every `w1` cap: frames are normal frames at `W1FrPtrA`, the tables are `w1Tb`, no zombie, Stage-2 or
 high-window cap, and no other range-key cap is based at a frame. -/
 private def W1CapA : capability.Cap → Prop
-  | .Frame p _ _ dev _ _ _ _ => dev = false ∧ W1FrPtrA p.val
-  | .Thread p => ¬ W1FrPtrA p.val
-  | .CNode p _ _ _ => ¬ W1FrPtrA p.val
-  | .AsidPool p _ => ¬ W1FrPtrA p.val
-  | .SchedContext p _ => ¬ W1FrPtrA p.val
-  | .PageTable p _ _ _ => p ∈ w1Tb ∧ ¬ W1FrPtrA p.val
-  | .Pml4 p _ _ => p ∈ w1Tb ∧ ¬ W1FrPtrA p.val
+  | .Frame p sz _ dev _ _ _ _ => dev = false ∧ W1FrPtrA p.val ∧ sz = .Small
+  | .Thread p => ¬ W1FrRngA p.val
+  | .CNode p _ _ _ => ¬ W1FrRngA p.val
+  | .AsidPool p _ => ¬ W1FrRngA p.val
+  | .SchedContext p _ => ¬ W1FrRngA p.val
+  | .PageTable p _ _ _ => p ∈ w1Tb ∧ ¬ W1FrRngA p.val
+  | .Pml4 p _ _ => p ∈ w1Tb ∧ ¬ W1FrRngA p.val
   | .Zombie .. => False
   | .Ept .. => False
   | .HighVSpace .. => False
@@ -238,7 +253,7 @@ private theorem notRk_physA {c : capability.Cap} (h : objects.cap_is_physical c 
 private theorem w1CapA_nullA : W1CapA .Null := notRk_physA (by simp [objects.cap_is_physical])
 
 private theorem w1CapA_frA {p v : Nat} (h : p < 2 ^ 64) (hp : W1FrPtrA p) : W1CapA (frC p v) :=
-  ⟨rfl, by rw [bwv_val h]; exact hp⟩
+  ⟨rfl, by rw [bwv_val h]; exact hp, rfl⟩
 
 private theorem w1CapA_capOfA (nc i : Nat) : W1CapA (capOf nc i) := by
   unfold capOf
@@ -251,10 +266,10 @@ private theorem w1CapA_capOfA (nc i : Nat) : W1CapA (capOf nc i) := by
       | exact w1CapA_nullA
       | exact w1CapA_frA (by norm_num) (by unfold W1FrPtrA; norm_num)
       | exact notRk_physA (by simp [objects.cap_is_physical])
-      | (show ¬ W1FrPtrA _; unfold W1FrPtrA; simp only [vRT, vRR, vPL, vSC]; norm_num)
+      | (show ¬ W1FrRngA _; unfold W1FrRngA; simp only [vRT, vRR, vPL, vSC]; norm_num)
       | (refine ⟨?_, ?_⟩
          · show (bwv VSb).val = VSb ∨ _; exact Or.inl vVS
-         · unfold W1FrPtrA; simp only [vVS]; norm_num)
+         · unfold W1FrRngA; simp only [vVS]; norm_num)
   by_cases h2 : i < 16 + nc
   · rw [slotC_sch (by omega) h2]
     exact notRk_physA (by simp [objects.cap_is_physical])
@@ -262,9 +277,9 @@ private theorem w1CapA_capOfA (nc i : Nat) : W1CapA (capOf nc i) := by
   generalize i - (16 + nc) = k
   unfold tailC
   split_ifs
-  · exact ⟨Or.inr (Or.inl vL1), by unfold W1FrPtrA; simp only [vL1]; norm_num⟩
-  · exact ⟨Or.inr (Or.inr (Or.inl vL2)), by unfold W1FrPtrA; simp only [vL2]; norm_num⟩
-  · exact ⟨Or.inr (Or.inr (Or.inr vL3)), by unfold W1FrPtrA; simp only [vL3]; norm_num⟩
+  · exact ⟨Or.inr (Or.inl vL1), by unfold W1FrRngA; simp only [vL1]; norm_num⟩
+  · exact ⟨Or.inr (Or.inr (Or.inl vL2)), by unfold W1FrRngA; simp only [vL2]; norm_num⟩
+  · exact ⟨Or.inr (Or.inr (Or.inr vL3)), by unfold W1FrRngA; simp only [vL3]; norm_num⟩
   · exact w1CapA_frA (by omega) (Or.inl (by omega))
   · exact w1CapA_frA (by norm_num) (by unfold W1FrPtrA; norm_num)
   · exact fun r => by have := r.2.1; simp [isUtA] at this
@@ -312,9 +327,9 @@ private theorem w1CapA_frPtrA {c : capability.Cap} (W : W1CapA c) (f : isFrA c =
   cases c <;> try (simp [isFrA] at f; done)
   rename_i q sz r dev m ept a v
   rw [show ptrA (.Frame q sz r dev m ept a v) = q from ptrA_of rfl]
-  exact W.2
+  exact W.2.1
 
-private theorem w1CapA_rkPtrA {c : capability.Cap} (W : W1CapA c) (k : RngKeyA c) : ¬ W1FrPtrA (ptrA c).val := by
+private theorem w1CapA_rkPtrA {c : capability.Cap} (W : W1CapA c) (k : RngKeyA c) : ¬ W1FrRngA (ptrA c).val := by
   cases c with
   | Frame => exact absurd k.2.2 (by simp [isFrA])
   | Thread p => rw [show ptrA (.Thread p) = p from ptrA_of rfl]; exact W
@@ -328,6 +343,31 @@ private theorem w1CapA_rkPtrA {c : capability.Cap} (W : W1CapA c) (k : RngKeyA c
   | HighVSpace => exact W.elim
   | _ => exact absurd k W
 
+/-- (E0.5) No range key cap's base lies inside a `w1` frame's range (all `w1` frames are 4 KiB). -/
+private theorem w1CapA_intA {y z : capability.Cap} (Wy : W1CapA y) (fy : isFrA y = true) (Wz : W1CapA z)
+    (k : RngKeyA z) : ¬ (baseA y < baseA z ∧ baseA z ≤ topA y) := by
+  cases y <;> try (simp [isFrA] at fy; done)
+  rename_i q sz r dev m ept a v
+  obtain ⟨-, hp, hsz⟩ := Wy
+  subst hsz
+  have f := frA_size (ptr := q) (rights := r) (x3 := a) (x4 := v) (dv := dev) (x1 := m) (x2 := ept)
+    (size := .Small) (bits := 12#u64) rfl
+  have e12 : (12#u64 : U64).val = 12 := rfl
+  have hq : q.val + 4096 < 2 ^ 64 := by
+    unfold W1FrPtrA at hp
+    omega
+  have b1 : baseA (.Frame q .Small r dev m ept a v) = q.val := by unfold baseA; rw [f.1]
+  have t1 : topA (.Frame q .Small r dev m ept a v) = q.val + 4095 := by
+    unfold topA
+    rw [f.1, f.2.1, wa_val, mskA_val (by rw [e12]; norm_num), e12]
+    have h4 : (2 : Nat) ^ 12 - 1 = 4095 := by norm_num
+    rw [h4]
+    exact Nat.mod_eq_of_lt (by omega)
+  rintro ⟨c1, c2⟩
+  rw [b1] at c1
+  rw [t1] at c2
+  exact w1CapA_rkPtrA Wz k (W1FrPtrA.rngIn hp (by unfold baseA at c1; omega) (by unfold baseA at c2; omega))
+
 section w1caps
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
 
@@ -338,7 +378,7 @@ private theorem w1CapA_osA (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ w1OS kb
   · exact w1CapA_capOfA _ _
   · exact w1CapA_capOfA _ _
   · exact w1CapA_capOfA _ _
-  · exact ⟨rfl, by rw [vIP]; unfold W1FrPtrA; norm_num⟩
+  · exact ⟨rfl, by rw [vIP]; unfold W1FrPtrA; norm_num, rfl⟩
   · exact w1CapA_nullA
 
 /-- **`w1` holds no device frame cap.** -/
@@ -424,7 +464,7 @@ private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
       rw [← bufSlot_eqA, ← capAtA_eq (st := bst)]
       exact rt_capA P (by decide)
     have e2 : rtCapA 2 = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) := by simp [rtCapA]
-    refine ⟨bwv RTb, w1H_rt, hsO, bwv IPb, .Small, 3#u64, false, false, 0#u64, bwv 0, 12#u64, hc.trans e2,
+    refine ⟨by rw [vIP], bwv RTb, w1H_rt, hsO, bwv IPb, .Small, 3#u64, false, false, 0#u64, bwv 0, 12#u64, hc.trans e2,
       by simp [capability.FrameSize.bits], fun k hk => ?_⟩
     have v := bufW_ipb hk
     have e12 : (12#u64 : U64).val = 12 := rfl
@@ -620,7 +660,9 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       origLive := fun _ h => Bool.noConfusion h
       nullOrig := fun _ _ => rfl
       thPos := fun p z h => thPos_bootA h
-      frBase := fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f
+      frBase := ⟨fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f,
+        fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f,
+        fun u hu _ _ _ _ _ _ hc => by rw [nul u hu] at hc; cases hc⟩
       devFr := fun u hu _ _ _ _ _ _ _ h => by rw [nul u hu] at h; cases h
       finCov := ⟨(boot_slotHeapCovA hL hK).cnode, (boot_slotHeapCovA hL hK).tcb⟩
       idleAll := idleAll_bootA SR (fun _ => rfl) (fun _ => rfl) (fun _ h => h) hL hnn
@@ -896,10 +938,18 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
         exact w1ThA_rr (kb := kb) (ib := ib) (nc := nc)
       nullOrig := fun x h => w1_nullOrigA C x h
       thPos := fun p z h => thPos_w1A h
-      frBase := fun y hy z hz f k e => by
+      frBase := ⟨fun y hy z hz f k e => by
         have Wy := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
         have Wz := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hz
-        exact w1CapA_rkPtrA Wz k (e ▸ w1CapA_frPtrA Wy f)
+        exact w1CapA_rkPtrA Wz k (e ▸ W1FrPtrA.rngIn (w1CapA_frPtrA Wy f) (le_refl _) (Nat.lt_add_of_pos_right (by norm_num))),
+        fun y hy z hz f k => by
+          have Wy := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+          have Wz := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hz
+          exact w1CapA_intA Wy f Wz k,
+        fun y hy p rt mp e asid va hcy => by
+          have Wy := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+          rw [hcy] at Wy
+          exact absurd Wy.2.2 (fun h => by cases h)⟩
       devFr := fun u hu p _ _ _ _ _ _ h => by
         have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
         rw [h] at W
@@ -1004,11 +1054,11 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
       vcOS := fun b ⟨v, hv, _⟩ => (e _ hv).elim
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
-        exact w1KA_frA hF
+        exact ⟨_, .armSmallPage, frPg_obj hF, w1KA_frA hF, le_rfl, le_rfl⟩
       frTh := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
         obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
         rw [show 2 ^ bits.val = 4096 by simp [small_bits hb]]
-        exact w1ThA_fr hF
+        exact ⟨_, 4096, w1ThA_fr hF, le_rfl, le_rfl⟩
       bfSpec := fun bp h => by
         change bp ∈ ({(bwv 18446604435733225472, specPtr (bwv 18446604435733225472))} :
           Set (U64 × Fl4SpecA64.Word)) at h

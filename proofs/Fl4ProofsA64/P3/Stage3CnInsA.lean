@@ -266,12 +266,14 @@ theorem CapsFromA.of_insA {s s' : S} {src dest : U64} (hs : src ∈ OS) (hd : de
     {nc : capability.Cap} (hD : Fl4ProofsA64.P3.DerivA nc (capA st s src)) (hdn : capA st s dest = .Null)
     (ed : capA st s' dest = nc) (hf : FullA (capA st s' src) (capA st s src))
     (hfi : ∀ p b i d, capA st s src = .Untyped p b i d → i.val ≤ 2 ^ b.val)
-    (ek : ∀ y ∈ OS, y ≠ src → y ≠ dest → capA st s' y = capA st s y) : CapsFromA st OS s s' := by
+    (ek : ∀ y ∈ OS, y ≠ src → y ≠ dest → capA st s' y = capA st s y)
+    (hr : ∀ y ∈ OS, y ≠ dest → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y)
+    (hrd : isFrA (capA st s' dest) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s' dest = false) : CapsFromA st OS s s' := by
   have hDs : Fl4ProofsA64.P3.DerivA (capA st s' src) (capA st s src) := by
     rcases hf with e | ⟨p, b, i, d, i1, h1, h2, hi⟩
     · rw [e]; exact .refl _
     · rw [h1, h2]; exact .ut p b i i1 d (by have := hfi p b i d h1; omega)
-  refine ⟨fun u hu => ?_, fun v hv => ?_⟩
+  refine ⟨fun u hu => ?_, fun v hv => ?_, fun u hu fu => ?_⟩
   · by_cases e1 : u = src
     · exact Or.inr ⟨src, hs, by rw [e1]; exact hDs⟩
     by_cases e2 : u = dest
@@ -282,6 +284,18 @@ theorem CapsFromA.of_insA {s s' : S} {src dest : U64} (hs : src ∈ OS) (hd : de
     by_cases e2 : v = dest
     · exact Or.inl (e2 ▸ hdn)
     exact Or.inr ⟨v, hv, by rw [ek v hv e1 e2]; exact .refl _⟩
+  · by_cases e2 : u = dest
+    · exact Or.inl (by rw [e2] at fu ⊢; exact hrd fu)
+    right
+    by_cases e1 : u = src
+    · subst e1
+      rcases hf with e | ⟨p, b, i, d, i1, h1, h2, hi⟩
+      · have e' : capA st s' u = capA st s u := by first | exact e | exact e.symm
+        rw [e'] at fu
+        exact ⟨u, hu, fu, by rw [e'], by rw [e'], (hr u hu e2).symm⟩
+      · rw [h2] at fu; simp [isFrA] at fu
+    · rw [ek u hu e1 e2] at fu
+      exact ⟨u, hu, fu, by rw [ek u hu e1 e2], by rw [ek u hu e1 e2], (hr u hu e2).symm⟩
 
 end
 

@@ -13,6 +13,7 @@ Named premise (arm): [J] `hUniq` = `PtUniqT2A`, a **candidate record invariant**
 exactly one reachable entry"; see `JStage3A.ptUnmapT2A`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
+import Fl4ProofsA64.P3.VsUniqT2ShrinkA
 import Fl4ProofsA64.P3.Stage3ArmPtMapA
 open Aeneas Aeneas.Std Result
 
@@ -23,12 +24,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-/-- **The entry words of the reachable Stage-2 tables** (root entries of an active root, entries of a reachable
-table `t ∈ T2` above the leaf level). -/
-def S2EntryA (Pp X T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (w : U64) : Prop :=
-  (∃ r i : U64, ActiveS2RootA Pp X σ r ∧ i.val < Fl4SpecA64.s2Geom.topMask + 1 ∧ w = peAF r i) ∨
-  (∃ t i : U64, S2ReachA Pp X T2 Sh2 mem σ t ∧ t ∈ T2 ∧ 12 < Sh2 t ∧ i.val < 512 ∧ w = peAF t i)
 
 section uniq
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -102,10 +97,10 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **`JAtZAX` at a smaller `T2`** (only `ext` reads it). -/
 theorem JAtZAX.shrinkT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
-    {m : Fl4SpecA64.McState} {T2' : Set U64} (J : JAtZAX (L := L) AR Z s a σ m)
+    {m : Fl4SpecA64.McState} {T2' : Set U64} (J : JAtZAX (L := L) AR Z s a σ m) (hT : T2' ⊆ Z.T2)
     (ER : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y T2' Z.Sh2 (L.mem s) σ) :
     JAtZAX (L := L) AR { Z with T2 := T2' } s a σ m :=
-  ⟨({ J.1 with ext := ER, rest := ⟨J.1.rest.rq, J.1.rest.rqDom, J.1.rest.rel, J.1.rest.consumed, J.1.rest.repr,
+  ⟨({ J.1 with ext := ER, vsu := J.1.vsu.shrinkT2 J.1.ext hT, rest := ⟨J.1.rest.rq, J.1.rest.rqDom, J.1.rest.rel, J.1.rest.consumed, J.1.rest.repr,
       J.1.rest.curDom, J.1.rest.domTime, J.1.rest.prio, J.1.rest.scMem, J.1.rest.refillMax⟩ } :
       JAtZA (L := L) AR { Z with T2 := T2' } s a σ m),
     ⟨J.2.1.obj, J.2.1.back, J.2.1.tcb, J.2.1.cap⟩, ⟨J.2.2.1.obj, J.2.2.1.back, J.2.2.1.cap⟩,
@@ -160,6 +155,22 @@ theorem ExtFootE.shrinkT2A {X Y T2 T2' : Set U64} {b : U64} (hT : T2' ⊆ T2) (h
   | wl0 y hy => exact .wl0 y hy
   | wlo y i hy hi => exact .wlo y i hy hi
 
+theorem FootNA.shrinkT2A {s : S} {w : U64} (hT : T2' ⊆ Z.T2) (h : FootNA (L := L) { Z with T2 := T2' } s w) :
+    FootNA (L := L) Z s w := by
+  cases h with
+  | node c w hc hw => exact .node c w hc hw
+  | cur w h => exact .cur w h
+  | tcb t w ht hw => exact .tcb t w ht hw
+  | sc c hc => exact .sc c hc
+  | vcpu v w hv hw => exact .vcpu v w hv hw
+  | irq i hi => exact .irq i hi
+  | cur2 w h => exact .cur2 w h
+  | glob w h => exact .glob w h
+  | tcb2 t w ht hw => exact .tcb2 t w ht hw
+  | sc2 c hc => exact .sc2 c hc
+  | vs w h => exact .vs w h
+  | ext w h => exact .ext w (ExtFootE.shrinkT2A hT h)
+
 variable (st) in
 theorem SchedPageA.shrinkT2A {OS : Set U64} {s : S} {q : U64} (hT : T2' ⊆ Z.T2)
     (h : SchedPageA st { Z with T2 := T2' } OS s q) : SchedPageA st Z OS s q := by
@@ -204,6 +215,40 @@ end
 
 section arm
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+set_option maxHeartbeats 1000000 in
+/-- **`setcap_core2A` at a smaller `T2`**: the entry record and the site are at `Z`, the joint relation at
+`{ Z with T2 := T2' }` (`T2' ⊆ Z.T2`; the footprint facts come down by `FootNA.shrinkT2A`). -/
+theorem setcap_core2TA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    {T2' : Set U64} (hT2 : T2' ⊆ Z.T2)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
+    (J2 : JAtZAX (L := L) AR { Z with T2 := T2' } s2 a σ2 m) (hk : OSKeep st OS s s2) (hks : L.ksb s2 = L.ksb s)
+    (hcpu : L.cpu s2 = L.cpu s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) {c0 c : capability.Cap}
+    {sc : Fl4SpecA64.Cap} (hcap : capA st s (cslotAddrA cte) = c0) (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
+    (hua : UA c c0) (hok : CapObjOkA { Z with T2 := T2' } c) (hcn : c ≠ .Null) (hc0 : c0 ≠ .Null)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    (hptc : PtSrcA Z.th Z.S1 T2' (L.mem s2) c)
+    (hrt : RootSetA (capAtA (L.mem s2) (cslotAddrA cte)) c := by root_nr)
+    (hptw : PtSetE Z.th (L.mem s2) (cslotAddrA cte) c := by pt_nr) :
+    ∃ s3 σ3, obj.Slot.set_cap st (cslotAddrA cte) s2 c = ok s3 ∧
+      (∃ c', CapEqA c0 c' ∧ (c', σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1) ∧
+      ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ2).1 ∧ SpecSlotA σ2 σ3 ∧
+      JAtZAX (L := L) AR { Z with T2 := T2' } s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+  have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
+  have hN := bxi_nodes E.sys.ent.bxi
+  have e0 : capA st s2 (cslotAddrA cte) = c0 := (hk.capA hos).trans hcap
+  obtain ⟨c', hg, -, hc'⟩ := StateRelA.getAbsA J2.1.st hab
+  have e1 : capAtA (L.mem s2) (cslotAddrA cte) = c0 := e0
+  rw [e1] at hc'
+  obtain ⟨s3, σ3, hsc, hσ3, HS, -, J3, T3⟩ := J2.of_setcapA E.sys.ent.os RS.sub
+    (fun b hb => footNOff_ksA hks hcpu (footN_offA E) b (hb.shrinkT2A hT2))
+    (fun b hb => footNAl_ksA hks hcpu (FootNA.aligned E.j.1 hN E.scAl E.ap.vcAl) b (hb.shrinkT2A hT2))
+    cte hab hEnc hca (hT.keepO hk) (fun y hy hn => by rw [hk.capA hy]; exact hnul y hy hn) hcn
+    (by rw [e0]; exact hc0) (by rw [e0]; exact hua) hok hptc hrt hptw
+  exact ⟨s3, σ3, hsc, ⟨c', hc', hg⟩, hσ3, HS, J3, T3⟩
+
 
 theorem ArchInvA.notPool {o : Fl4SpecA64.ArchKernelObj} {f : Fl4SpecA64.AsidPool}
     (h : ArchInvA o (.asidPool f)) : False := by
@@ -430,6 +475,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have hno1 : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s1 y ≠ .PageTable ptr mp a0 v0 :=
     fun y hy e mp a0 v0 h => hno y hy e mp a0 v0 ((hOS1.capA hy).symm.trans h)
   have main := J1.of_capVsFrameGA (hS := fun _ h => h)
+    (hptw := PtSetE.unmapHolder (by rw [capAtA_eq]; exact c1) (fun y hy hne mp a v => hno1 y (RS.sub y hy) hne mp a v))
     (hT2 := fun y hy e p0 a0' v0' hc hp0 => ⟨hp0, fun h => by
       have e0 := Set.mem_singleton_iff.1 h
       subst e0
@@ -442,8 +488,8 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
-    (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci
-    (fun s2 σ2 hs2 hσ2 HSs w jx hcx => by
+    (c := .PageTable ptr false 0#u64 0#u64) (by rw [c1]; exact .pt ..) hok hirq hsci (Pj := False) (fun h => h.elim)
+    (fun s2 σ2 hs2 hσ2 HSs w jxP hst2 hcx => by
       have hkR' : Fl4SpecA64.asidRootKind (stUpdA σ σ.curThread x .restart) (BitVec.ofNat 16 asid.val) = some k := by
         rw [asidRootKind_stUpdA hk]; exact hkR
       obtain ⟨σu, fk, hfk, hperfE, hU, QU, IU⟩ := perform_tabUnmapXB (ar := ar) (a := a) E1.j.1.vs E1.j.1.ext
@@ -466,15 +512,93 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         exact hm0 (Set.mem_singleton _)
       have Q5 : QvA (stUpdA σ σ.curThread x .restart) (ptSetA σu (specPtr ptr) t') := QU.trans UQz.1
       have I5 : InvXA (stUpdA σ σ.curThread x .restart) (ptSetA σu (specPtr ptr) t') := IU.trans UQz.2.toX
-      obtain ⟨s5, σ6, hsc, -, hσ6, HSu, J6, T6⟩ := setcap_core2A E0 RS J5
+      obtain ⟨a', hfa', hAR⟩ := spec_ex_fd (hfl.arA K J5.1.ar)
+      obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J1.j7
+      have Psp : ∀ b, (∃ q j : U64, XqA Z q ∧ j.val < 512 ∧ b = peAF q j) → VsR (L.ksb s1) Pt b :=
+        fun b ⟨q, j, hq, hj, e⟩ => by rw [e]; exact vsW_pageA link hq.sched hj
+      have hzGz : ∀ Pt' : Set U64, (∀ b, VsR (L.ksb s1) Pt' b → Aligned b) →
+          VsZ st (L.ksb s1) Pt' s1 (L.zr s2u ptr 4096#u64) := fun Pt' hal b hb => by
+        have hb1 := hal b hb
+        rcases zr_caseA (st := st) (s := s2u) hp4 hb1 with e | e
+        · exact Or.inr e
+        · rw [e]
+          rcases hcase with rfl | ⟨q, j, hq, hj, hal', rfl⟩
+          · exact Or.inl rfl
+          · by_cases e : peAF q j = b
+            · subst e; exact Or.inr (L.mem_wr_same hal')
+            · exact Or.inl (L.mem_wr_ne hal' hb1 (fun h => e (UScalar.eq_of_val_eq h)))
+      have hrelZ : ∀ q, XqA Z q → ∀ j : U64, j.val < 512 →
+          L.mem (L.zr s2u ptr 4096#u64) (peAF q j) = L.mem s1 (peAF q j) ∨ L.mem (L.zr s2u ptr 4096#u64) (peAF q j) = 0#u64 := fun q hq j hj =>
+        hzGz Pt vr.al _ (Or.inl ⟨q, link q hq.sched, core.num.U64.wrapping_mul j 8#u64,
+          by rw [wm8_valA hj]; omega, by rw [wm8_valA hj]; omega, rfl⟩)
+      have hs5Z : ∀ q, XqA Z q → ∀ j : U64, j.val < 512 →
+          L.mem (L.zr s2u ptr 4096#u64) (peAF q j) = 0#u64 ∨ L.mem (L.zr s2u ptr 4096#u64) (peAF q j) = L.mem s2u (peAF q j) := by
+        intro q hq j hj
+        have hv : VsR (L.ksb s1) Pt (peAF q j) := Psp _ ⟨q, j, hq, hj, rfl⟩
+        have hb1 := vr.al _ hv
+        exact zr_caseA (st := st) (s := s2u) hp4 hb1
+      have hATz : (ptSetA σu (specPtr ptr) t').archState.armAsidTable = σ.archState.armAsidTable := by
+        exact Q5.asidTable
+      have hpoolZ : ∀ (p : U64) f, (ptSetA σu (specPtr ptr) t').kheap (specPtr p) = some (.archObj (.asidPool f)) →
+          σ.kheap (specPtr p) = some (.archObj (.asidPool f)) := fun p f hk6 => by
+        have h1 := hk6
+        have h2 : (stUpdA σ σ.curThread x .restart).kheap (specPtr p) = some (.archObj (.asidPool f)) := by
+          rcases I5 (specPtr p) with e | ⟨o, o', a0, b0, hn⟩
+          · exact e.symm.trans h1
+          · rw [h1] at b0
+            have e2 : o' = .asidPool f := by
+              have := Option.some.inj b0
+              injection this with h4
+              exact h4.symm
+            subst e2
+            exact (ArchInvA.notPool hn).elim
+        exact stUpd_back h2 (fun y e => by cases e)
+      have hActZ : ∀ r, ActiveS2RootA Z.Pp Z.X (ptSetA σu (specPtr ptr) t') r → ActiveS2RootA Z.Pp Z.X σ r :=
+        fun r ⟨hr, asid', p, f, h0, hp, ht, hk6, hf'⟩ =>
+          ⟨hr, asid', p, f, h0, hp, by rw [← hATz]; exact ht, hpoolZ p f hk6, hf'⟩
+      have hMqZ : ∀ q ∈ S2PgE Z.X Z.T2, ∀ j : U64, j.val < 512 → L.mem (L.zr s2u ptr 4096#u64) (peAF q j) ≠ 0#u64 →
+          L.mem s1 (peAF q j) = L.mem (L.zr s2u ptr 4096#u64) (peAF q j) := fun q hq j hj hne => by
+        rcases hrelZ q (Or.inl hq) j hj with e | e
+        · exact e.symm
+        · exact absurd e hne
+      have hzd0 : dBitA (0#u64) 0 = false := by unfold dBitA; rfl
+      have hunm : vspace.unmap_page_table st ar s1 a asid va ptr = ok (s2u, a') := by
+        rw [hu, hfa', bind_ok]
+      have hno5Z : ∀ w, S2EntryA Z.Pp Z.X (Z.T2 \ {ptr}) Z.Sh2 (L.mem (L.zr s2u ptr 4096#u64)) (ptSetA σu (specPtr ptr) t') w →
+          dBitA (L.mem (L.zr s2u ptr 4096#u64) w) 0 = true → dBitA (L.mem (L.zr s2u ptr 4096#u64) w) 1 = true → dTabA (L.mem (L.zr s2u ptr 4096#u64) w) ≠ ptr := by
+        intro w hw hb0 hb1' hn
+        have M5ne : L.mem (L.zr s2u ptr 4096#u64) w ≠ 0#u64 := fun h0 => by rw [h0, hzd0] at hb0; cases hb0
+        have key : ∃ q j : U64, q ∈ S2PgE Z.X Z.T2 ∧ j.val < 512 ∧ w = peAF q j ∧
+            S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s1) σ w := by
+          rcases hw with ⟨r, i, hact, hi, hwe⟩ | ⟨t, i, hreach, ht', h12, hi, hwe⟩
+          · obtain ⟨q, j, hq, hj, e⟩ := rootWordE (J.j.1.ext.xal r hact.1)
+              (show i.val < 1024 by have := s2GeomNumE.2.2.1; omega)
+            exact ⟨q, j, Or.inr ⟨r, hact.1, hq⟩, hj, hwe.trans e, Or.inl ⟨r, i, hActZ r hact, hi, hwe⟩⟩
+          · refine ⟨t, i, Or.inl ht'.1, hi, hwe, Or.inr ⟨t, i, ?_, ht'.1, h12, hi, hwe⟩⟩
+            exact S2ReachA.backE hT' J.j.1.ext.xal hActZ (fun q hq j hj hne => hMqZ q hq j hj hne) hreach
+        obtain ⟨q, j, hXq, hj, hwq, hent⟩ := key
+        have M5q : L.mem (L.zr s2u ptr 4096#u64) (peAF q j) ≠ 0#u64 := by rw [← hwq]; exact M5ne
+        have e1 : L.mem s1 w = L.mem (L.zr s2u ptr 4096#u64) w := by rw [hwq]; exact hMqZ q hXq j hj M5q
+        have hu0 := hUniq s2u a' hunm w hent (by rw [e1]; exact hb0) (by rw [e1]; exact hb1') (by rw [e1]; exact hn)
+        rcases hs5Z q (Or.inl hXq) j hj with e5 | e5
+        · exact M5ne (by rw [hwq]; exact e5)
+        · exact M5ne (by rw [hwq, e5, ← hwq]; exact hu0)
+      have ER' := ExtVsRelA.shrinkT2E J5.1.ext hno5Z
+      have J5' := J5.shrinkT2A hT' ER'
+      have hok' : CapObjOkA { Z with T2 := Z.T2 \ {ptr} } (.PageTable ptr false 0#u64 0#u64) :=
+        ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
+          fun _ _ _ h => (by cases h), trivial⟩
+      obtain ⟨s5, σ6, hsc, -, hσ6, HSu, J6, T6⟩ := setcap_core2TA hT' E0 RS J5' 
         ((hOS1.trans' hk2).trans' hk3) (hks3.trans hks2') (hcpu3.trans hcpu2') cte hab hcap hEnc hca
-        (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
+        ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok' (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
+        (PtSrcA.unmPtA (fun h => h.2 rfl))
+        (hptw := PtSetE.unmapHolder (by rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA hx, hcap]) (fun y hy hne mp a v => by
+          rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA (RS.sub y hy)]; exact hno y (RS.sub y hy) hne mp a v))
       have hperf : (([] : List Fl4SpecA64.Data), σ6) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k
           (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
           (stUpdA σ σ.curThread x .restart)).1 := by
         rw [hperfE, nd_bind_oneD hrun0]
         exact ⟨((), σ6), hσ6, rfl⟩
-      obtain ⟨a', hfa', hAR⟩ := spec_ex_fd (hfl.arA K J6.1.ar)
       have J6' := J6.of_arA hAR
       have hdec' : vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte)
           (.PageTable ptr true asid va) buf ex = ok (core.result.Result.Ok (), s5, a') := by
@@ -574,65 +698,6 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       have hsp : ∀ q', SchedPageA st { Z with T2 := Z.T2 \ {ptr} } OS s5 q' → SchedPageA st Z OS s1 q' :=
         fun q' h => SchedPageA.backPtT2A (Z := Z) hnew hkeep hpT hT' h
       have G := JStage3A.keepGhostA (hw := Z.hw) (s' := s5) J1 hk3' hcpu5
-      have hrel5 : ∀ q, XqA Z q → ∀ j : U64, j.val < 512 →
-          L.mem s5 (peAF q j) = L.mem s1 (peAF q j) ∨ L.mem s5 (peAF q j) = 0#u64 := fun q hq j hj =>
-        hzG Pt vr.al vr.os _ (Or.inl ⟨q, link q hq.sched, core.num.U64.wrapping_mul j 8#u64,
-          by rw [wm8_valA hj]; omega, by rw [wm8_valA hj]; omega, rfl⟩)
-      have hs5 : ∀ q, XqA Z q → ∀ j : U64, j.val < 512 →
-          L.mem s5 (peAF q j) = 0#u64 ∨ L.mem s5 (peAF q j) = L.mem s2u (peAF q j) := by
-        intro q hq j hj
-        have hv : VsR (L.ksb s1) Pt (peAF q j) := Psp _ ⟨q, j, hq, hj, rfl⟩
-        have hb1 := vr.al _ hv
-        have hns : ¬ SlotWordA (cslotAddrA cte) (peAF q j) := fun h => vr.os _ hv (slotWord_inOS hO hx h)
-        rw [wS.mem_eq hb1 hns]
-        exact zr_caseA (st := st) (s := s2u) hp4 hb1
-      have hAT : σ6.archState.armAsidTable = σ.archState.armAsidTable := by
-        rw [setCap_archA hσ6]; exact Q5.asidTable
-      have hpool : ∀ (p : U64) f, σ6.kheap (specPtr p) = some (.archObj (.asidPool f)) →
-          σ.kheap (specPtr p) = some (.archObj (.asidPool f)) := fun p f hk6 => by
-        have h1 := HSu.back hk6 (fun _ _ e => by cases e) (fun _ e => by cases e)
-        have h2 : (stUpdA σ σ.curThread x .restart).kheap (specPtr p) = some (.archObj (.asidPool f)) := by
-          rcases I5 (specPtr p) with e | ⟨o, o', a0, b0, hn⟩
-          · exact e.symm.trans h1
-          · rw [h1] at b0
-            have e2 : o' = .asidPool f := by
-              have := Option.some.inj b0
-              injection this with h4
-              exact h4.symm
-            subst e2
-            exact (ArchInvA.notPool hn).elim
-        exact stUpd_back h2 (fun y e => by cases e)
-      have hAct : ∀ r, ActiveS2RootA Z.Pp Z.X σ6 r → ActiveS2RootA Z.Pp Z.X σ r :=
-        fun r ⟨hr, asid', p, f, h0, hp, ht, hk6, hf'⟩ =>
-          ⟨hr, asid', p, f, h0, hp, by rw [← hAT]; exact ht, hpool p f hk6, hf'⟩
-      have hMq : ∀ q ∈ S2PgE Z.X Z.T2, ∀ j : U64, j.val < 512 → L.mem s5 (peAF q j) ≠ 0#u64 →
-          L.mem s1 (peAF q j) = L.mem s5 (peAF q j) := fun q hq j hj hne => by
-        rcases hrel5 q (Or.inl hq) j hj with e | e
-        · exact e.symm
-        · exact absurd e hne
-      have hzd0 : dBitA (0#u64) 0 = false := by unfold dBitA; rfl
-      have hunm : vspace.unmap_page_table st ar s1 a asid va ptr = ok (s2u, a') := by
-        rw [hu, hfa', bind_ok]
-      have hno5 : ∀ w, S2EntryA Z.Pp Z.X (Z.T2 \ {ptr}) Z.Sh2 (L.mem s5) σ6 w →
-          dBitA (L.mem s5 w) 0 = true → dBitA (L.mem s5 w) 1 = true → dTabA (L.mem s5 w) ≠ ptr := by
-        intro w hw hb0 hb1' hn
-        have M5ne : L.mem s5 w ≠ 0#u64 := fun h0 => by rw [h0, hzd0] at hb0; cases hb0
-        have key : ∃ q j : U64, q ∈ S2PgE Z.X Z.T2 ∧ j.val < 512 ∧ w = peAF q j ∧
-            S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s1) σ w := by
-          rcases hw with ⟨r, i, hact, hi, hwe⟩ | ⟨t, i, hreach, ht', h12, hi, hwe⟩
-          · obtain ⟨q, j, hq, hj, e⟩ := rootWordE (J.j.1.ext.xal r hact.1)
-              (show i.val < 1024 by have := s2GeomNumE.2.2.1; omega)
-            exact ⟨q, j, Or.inr ⟨r, hact.1, hq⟩, hj, hwe.trans e, Or.inl ⟨r, i, hAct r hact, hi, hwe⟩⟩
-          · refine ⟨t, i, Or.inl ht'.1, hi, hwe, Or.inr ⟨t, i, ?_, ht'.1, h12, hi, hwe⟩⟩
-            exact S2ReachA.backE hT' J.j.1.ext.xal hAct (fun q hq j hj hne => hMq q hq j hj hne) hreach
-        obtain ⟨q, j, hXq, hj, hwq, hent⟩ := key
-        have M5q : L.mem s5 (peAF q j) ≠ 0#u64 := by rw [← hwq]; exact M5ne
-        have e1 : L.mem s1 w = L.mem s5 w := by rw [hwq]; exact hMq q hXq j hj M5q
-        have hu0 := hUniq s2u a' hunm w hent (by rw [e1]; exact hb0) (by rw [e1]; exact hb1') (by rw [e1]; exact hn)
-        rcases hs5 q (Or.inl hXq) j hj with e5 | e5
-        · exact M5ne (by rw [hwq]; exact e5)
-        · exact M5ne (by rw [hwq, e5, ← hwq]; exact hu0)
-      have ER' := ExtVsRelA.shrinkT2E J6'.1.ext hno5
       -- the new cap's table
       have hz5 : ∀ i : U64, i.val < 512 → L.mem s5 (peAF ptr i) = 0#u64 := fun i hi => by
         have hv : VsR (L.ksb s1) Pt (peAF ptr i) := vsW_pageA link hxp.sched hi
@@ -649,7 +714,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           fun b ⟨q, j, hq, hj, e⟩ hbuf => J1.bufOff.page b hbuf q hq.sched
             (core.num.U64.wrapping_mul j 8#u64) (by rw [wm8_valA hj]; omega) (by rw [wm8_valA hj]; omega)
             (by rw [e]; rfl),
-          HS2, ?_, ?_, J6'.shrinkT2A ER', ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk3']; exact J1.sys.ent.ksw⟩, hsl⟩,
+          HS2, ?_, ?_, J6', ⟨⟨J1.sys.ent.heap, hbx, hO, hus, vsT.1, by rw [hk3']; exact J1.sys.ent.ksw⟩, hsl⟩,
           UtVsOkA.zeroStepA hk3' vsT.2 J1.vsOk, bufVs_subA J1.bufVs hk3' vsT.2,
           W7.inv_of_capw J1.sq (wV.trans wS) hBw, ac'.case.po,
           ?_, ?_, ?_, ?_, hj7,
@@ -677,7 +742,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
             subst h3
             exact absurd hn (by simp [ArchInvA])
         exact HSu.keep h2 (fun _ _ e => by cases e) (fun _ e => by cases e)
-      · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st jx.1.st (fun t ht => (J1.j.1.thT t).2 ht)
+      · exact BufCover.vsA (BufCover.mapA J1.bufCover J1.bufNative J1.j.1.st hst2 (fun t ht => (J1.j.1.thT t).2 ht)
           HSs ib (fun t ht => hMs2 _ (sbS t ht))) HS2 hib
       · exact BufNativeA.mapA J1.bufNative (fun t ht q' sz' rr dv' m' e' a'' v' h => by
           by_cases e1 : sbWordA t = cslotAddrA cte

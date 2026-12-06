@@ -35,6 +35,18 @@ theorem maskAndA_toNat (x : BitVec 64) {k : Nat} (hk : k ∈ [12, 21, 30]) :
 theorem pageBitsA_mem (vms : VMPageSize) : pageBitsForSize vms ∈ [12, 21, 30] := by
   cases vms <;> simp [pageBitsForSize, pageBits, ptTranslationBits]
 
+/-- Masking down to a smaller page then to a larger one is masking down to the larger one. -/
+theorem andNotMask_chainA (X : BitVec 64) {n pg : Nat} (hn : n ∈ [12, 21, 30]) (hpg : pg ∈ [12, 21, 30])
+    (hle : n ≤ pg) : X &&& ~~~(Fl4SpecA64.mask pg : BitVec 64) =
+      (X &&& ~~~(Fl4SpecA64.mask n : BitVec 64)) &&& ~~~(Fl4SpecA64.mask pg : BitVec 64) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [andNotMaskA_toNat _ hpg, andNotMaskA_toNat _ hpg, andNotMaskA_toNat _ hn]
+  obtain ⟨t, ht⟩ : ∃ t, 2 ^ pg = 2 ^ n * t := ⟨2 ^ (pg - n), by rw [← Nat.pow_add]; congr 1; omega⟩
+  have hm : 0 < 2 ^ n := Nat.pow_pos (by norm_num)
+  have key : X.toNat / 2 ^ n * 2 ^ n / 2 ^ pg = X.toNat / 2 ^ pg := by
+    rw [ht, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul, Nat.mul_div_cancel _ hm]
+  rw [key]
+
 /-- **The page of a buffer word** (module docstring). -/
 theorem bufAddr_pageA {q : U64} {n : Nat} (hn : n ∈ [12, 21, 30]) (hq : q.val % 2 ^ n = 0) (w : BitVec 64)
     (hw : w.toNat % 1024 = 0) {k : Nat} (hk : k < 128) :
@@ -83,9 +95,10 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.replyBufObjA {R7 : Set U64 → JSlotA S}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st R7) s a σ m)
     {d : U64} (hd : d ∈ Z.T) {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd)) (b : Bool) {rp : ObjRef}
     (hrp : ipcBufOfA b xd = some rp) :
-    ∃ q vms, H q = some (.other (pageBitsForSize vms)) ∧ q.val % 2 ^ pageBitsForSize vms = 0 ∧
+    ∃ q vms b' pg, H b' = some (.other (pageBitsForSize pg)) ∧ b'.val ≤ q.val ∧
+      q.val + 2 ^ pageBitsForSize vms ≤ b'.val + 2 ^ pageBitsForSize pg ∧ q.val % 2 ^ pageBitsForSize vms = 0 ∧
       rp = specPtr q + (xd.tcbIpcBuffer &&& Fl4SpecA64.mask (pageBitsForSize vms)) ∧
-      σ.kheap (specPtr q) = some (.archObj (.dataPage false vms)) := by
+      σ.kheap (specPtr b') = some (.archObj (.dataPage false pg)) := by
   have hth : Z.th d = some .tcb := (J.sr.thT d).2 hd
   obtain ⟨x', hk', hs⟩ := J.j.1.st.tcb d hth
   rw [hkd] at hk'
@@ -109,15 +122,15 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.replyBufObjA {R7 : Set U64 → JSlotA S}
           simp only [absCapA, absFrameE, Bool.false_eq_true, ↓reduceIte] at hrp
           split_ifs at hrp
           exact (Option.some.inj hrp).symm
-        have hpg := J.userFr _ hyOS q sz r mp false asid va hc
+        obtain ⟨b', pg, hHb, hk, g1, g2⟩ := J.userFr _ hyOS q sz r mp false asid va hc
         obtain ⟨Pt, Ub, -, -, -, cc, -⟩ := J.j7
         have hfo := cc.fo _ hyOS q sz r mp false asid va hc
-        have hH : H q = some (.other (pageBitsForSize (frameSizeOfA sz))) := by
+        have hal : q.val % 2 ^ pageBitsForSize (frameSizeOfA sz) = 0 := by
           cases sz
-          · exact hfo 12#u64 rfl
-          · exact hfo 21#u64 rfl
-          · exact hfo 30#u64 rfl
-        exact ⟨q, frameSizeOfA sz, hH, J.sys.ent.heap.align q _ hH, erp, hpg⟩
+          · exact (hfo 12#u64 rfl).al J.sys.ent.heap
+          · exact (hfo 21#u64 rfl).al J.sys.ent.heap
+          · exact (hfo 30#u64 rfl).al J.sys.ent.heap
+        exact ⟨q, frameSizeOfA sz, b', pg, hHb, g1, g2, hal, erp, hk⟩
       · unfold ipcBufOfA at hrp; rw [← hab] at hrp; simp [absCapA, absFrameE] at hrp
     · unfold ipcBufOfA at hrp; rw [← hab] at hrp; cases ept <;> simp [absCapA, absFrameE] at hrp
   | _ =>
@@ -130,9 +143,19 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.replyBufFrameA {R7 : Set U64 → JSlotA 
     {d : U64} (hd : d ∈ Z.T) {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd)) (b : Bool) :
     ∀ rp, ipcBufOfA b xd = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ := by
   intro rp hrp k hk
-  obtain ⟨q, vms, -, hal, erp, hpg⟩ := J.replyBufObjA hd hkd b hrp
-  refine ⟨vms, ?_⟩
-  rw [erp, bufAddr_pageA (pageBitsA_mem _) hal _ (J.bufAl d hd xd hkd) hk]
+  obtain ⟨q, vms, b', pg, hHb, g1, g2, hal, erp, hpg⟩ := J.replyBufObjA hd hkd b hrp
+  refine ⟨pg, ?_⟩
+  have hn := pageBitsA_mem vms
+  have hpgm := pageBitsA_mem pg
+  have h1p : 1 ≤ 2 ^ pageBitsForSize vms := Nat.one_le_two_pow
+  have hle : pageBitsForSize vms ≤ pageBitsForSize pg := by
+    have h3 : 2 ^ pageBitsForSize vms ≤ 2 ^ pageBitsForSize pg := by omega
+    exact (Nat.pow_le_pow_iff_right (by norm_num)).1 h3
+  have hbal : b'.val % 2 ^ pageBitsForSize pg = 0 := by
+    have := J.sys.ent.heap.align b' _ hHb; simpa [HKind.bits] using this
+  have hpg39 : pageBitsForSize pg ≤ 39 := by simp at hpgm; omega
+  have e1 := bufAddr_pageA hn hal xd.tcbIpcBuffer (J.bufAl d hd xd hkd) hk
+  rw [erp, andNotMask_chainA _ hn hpgm hle, e1, mask_page_eqA q b' _ hpg39 hbal g1 (by omega)]
   exact hpg
 
 /-- The buffer's word 0 is aligned. -/
@@ -141,7 +164,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.replyBufAlign0A {R7 : Set U64 → JSlotA
     {d : U64} (hd : d ∈ Z.T) {xd : Tcb} (hkd : σ.kheap (specPtr d) = some (.tcb xd)) (b : Bool) :
     ∀ rp, ipcBufOfA b xd = some rp → (bufAddr rp 0).toNat % 8 = 0 := by
   intro rp hrp
-  obtain ⟨q, vms, -, hal, erp, -⟩ := J.replyBufObjA hd hkd b hrp
+  obtain ⟨q, vms, -, -, -, -, -, hal, erp, -⟩ := J.replyBufObjA hd hkd b hrp
   have hn := pageBitsA_mem vms
   have hn39 : pageBitsForSize vms ≤ 39 := by simp at hn; omega
   have hn10 : 10 ≤ pageBitsForSize vms := by simp at hn; omega
@@ -194,10 +217,13 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.replyBufZeroA {R7 : Set U64 → JSlotA S
   by_contra hne
   have hB : BufBytesA (ipcBufOfA true xd) x := Classical.byContradiction fun h => hne (hum x h)
   obtain ⟨rp, hrp, k, hk, y, hy, rfl⟩ := hB
-  obtain ⟨q, vms, hH, -, erp, -⟩ := J.replyBufObjA hd hkd true hrp
+  obtain ⟨q, vms, b', pg, hH, g1, g2, -, erp, -⟩ := J.replyBufObjA hd hkd true hrp
   obtain ⟨u, hu, qu, b, fi, dd, hc, -, f1, f2⟩ := hfree
-  have hO := J.objAlloc q (2 ^ pageBitsForSize vms) (Or.inr (Or.inr (Or.inr ⟨_, hH, rfl⟩))) u hu qu b fi dd hc
-  have hfit : q.val + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 := J.sys.ent.heap.fits q _ hH
+  have hO := J.objAlloc b' (2 ^ pageBitsForSize pg) (Or.inr (Or.inr (Or.inr ⟨_, hH, rfl⟩))) u hu qu b fi dd hc
+  have hfit0 : b'.val + 2 ^ pageBitsForSize pg ≤ 2 ^ 64 := by
+    have := J.sys.ent.heap.fits b' _ hH; simpa [HKind.bits] using this
+  have h1p : 1 ≤ 2 ^ pageBitsForSize vms := Nat.one_le_two_pow
+  have hfit : q.val + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 := by omega
   rw [erp] at f1 f2
   have hb := fl4Ptr_bufA (pageBitsA_mem vms) hfit xd.tcbIpcBuffer (J.bufAl d hd xd hkd) hk hy
   omega

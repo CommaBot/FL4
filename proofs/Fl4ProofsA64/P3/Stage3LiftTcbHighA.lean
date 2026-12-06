@@ -185,7 +185,9 @@ theorem JSyscallA.setHighVSpaceA [PlainStore st]
     rcases hsrc with h | ⟨p, asid, hc, -⟩
     · exact absurd h hn
     · rw [hc]
-      exact tcbInsKA_selfA (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, rfl⟩)))) (fun h => by cases h)
+      exact tcbInsKA_selfA (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, rfl⟩))))
+        (RootDerivA.of_p1 ⟨fun _ => rfl, by rintro (⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h⟩) <;> cases h⟩)
+        (fun h => by cases h)
   have hdecOk := fun (s3 : S)
       (hR : tcb.install_tcb_cap st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a t slot
         layout.tcb.SLOT_HIGH_VSPACE (capA st s src) src = ok (.Ok (), s3, ad)) => hdecBase.trans hR

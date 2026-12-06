@@ -120,7 +120,7 @@ theorem runBuf_ofFrUbA {H : Heap} {OS Ub : Set U64} {s : S} {y : U64} (hH : Heap
   subst hdev
   have hcap0 : capA st s (sbWordA y) = .Frame ptr size rights false x1 x2 x3 x4 :=
     okinj ((capA_eq s _).symm.trans hcap)
-  have hp : H ptr = some (.other bits.val) := hF _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits
+  have hp : FrAt H ptr bits := hF _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits
   intro i hi
   obtain ⟨hal, hin⟩ := frame_off_words hH hp hbits hsz h63 hlt hge hi
   exact hf _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits _ hal hin.1 hin.2

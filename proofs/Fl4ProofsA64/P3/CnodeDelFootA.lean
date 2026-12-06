@@ -71,10 +71,11 @@ theorem DelFootA.slotWrites {A : Type} {AR : A → HwRootA → Prop} {a : A} {Z 
     {s0 s s' : S} (F : DelFootA st Z T Ω Sg OS s0) (hk : SameCoreA st s0 s) {G G' : MdbGhostA}
     {σ σ' : State Unit} {m : McState} (J : JAtZAX (L := L) AR { Z with G := G } s a σ m)
     (hw : WritesIn st s s' (W7.CapW T {b | InOS OS b} ∅)) (HS : SpecSlotA σ σ') (hst : StateRelA Z.th (L.mem s') σ')
-    (hcdt : CdtRelA st Z.th s' σ' G') (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y)) :
+    (hcdt : CdtRelA st Z.th s' σ' G') (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y))
+    (hpt : PtClosedA Z.th Z.S1 Z.T2 (L.mem s) (L.mem s')) :
     JAtZAX (L := L) AR { Z with G := G' } s' a σ' m := by
   have h := J.of_slotWrites hw (fun b hb hf => F.off b (footNA_coreA hk hf) hb)
-    (fun b hf => F.al b (footNA_coreA hk hf)) G' HS hst hcdt hcap
+    (fun b hf => F.al b (footNA_coreA hk hf)) G' HS hst hcdt hcap hpt
   exact h
 
 end

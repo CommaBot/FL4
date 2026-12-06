@@ -20,7 +20,7 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-variable {cw r now mt sl : U64} {uw : U64 → U64}
+variable {cw : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
 
 local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witSc cw r now mt sl uw

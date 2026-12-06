@@ -13,6 +13,10 @@ state-level fields of the arm are satisfiable:
 Not instantiated here (post-Stage-4 backlog, needs its own `witSu` world with an UntypedRetype message): the message-dependent
 fields (`hlbl`, `hargs`, `hex`, `hdecS`, `hpin`).
 
+`wit_utChunk_prems` does the same for the chunk-loop arms' platform premises. Not instantiated for them: a used untyped
+(`fi ≠ 0`), the reset run (`hres`), `DelPlatA`, the entry clock and the post-reset barriers (`hPost`, a statement about
+the opaque barrier operations): the run witness is the witness line's backlog.
+
 Named premises: `OpaqueWA` [P]. New module.
 -/
 import Fl4ProofsA64.P3.A64Wit2TierA
@@ -30,7 +34,7 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
 /-- **The RAM untyped of the witness state**: root CNode slot `53`, free index `0`. -/
 theorem wit_ut_cap {r now mt sl : U64} {uw : U64 → U64} :
     capA bst (witS r now mt sl uw) (rs 53) = .Untyped (bwv UTb) 20#u64 0#u64 false := by
-  rw [capS2_rs (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 53) (by norm_num)
+  rw [capS2_rs (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 53) (by norm_num)
     (by unfold rs; rw [bwv_val (by norm_num)])]
   rfl
 
@@ -52,6 +56,20 @@ theorem wit_ut_prems (O : OpaqueWA) (a : WA) :
   rw [wit_ut_cap] at h
   obtain ⟨-, -, rfl, -⟩ := capability.Cap.Untyped.inj h
   exact Or.inr rfl
+
+/-- **Platform and state premises of the chunk-loop arms** (`UtPreScopeA.retypeRstPre`, `UtScopeA.retypeRstBig`) at the
+witness world: one core, the chunk size, the entry `CounterStepA`, and the untyped of slot `53` is at least a chunk. -/
+theorem wit_utChunk_prems (O : OpaqueWA) {c0 : WitMsg} {mt sl : U64} {uw : U64 → U64} :
+    Fl4SpecA64.fl4A64Platform.numNodes ≤ Fl4SpecA64.fl4A64Platform.numNodes ∧
+      (∀ c ∈ witZA.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) ∧ Fl4SpecA64.resetChunkBits = 16 ∧
+      Sched.CounterStepA (witSAc c0 wNow mt sl uw) ∧
+      (∀ {r now mt sl : U64} {uw : U64 → U64} (p sb fi : U64),
+        capA bst (witS r now mt sl uw) (rs 53) = .Untyped p sb fi false → 16 ≤ sb.val) := by
+  refine ⟨le_refl _, wit_hCs O, O.chunk, wit_counterStep, ?_⟩
+  intro r now mt sl uw p sb fi h
+  rw [wit_ut_cap] at h
+  obtain ⟨-, rfl, -, -⟩ := capability.Cap.Untyped.inj h
+  decide
 
 end
 

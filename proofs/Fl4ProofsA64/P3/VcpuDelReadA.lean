@@ -696,7 +696,7 @@ theorem vcpu_read_state_to_frame_coreA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClFr : ∀ a' ms ms', Clock a' ms → ms'.timeState = ms.timeState →
       ms'.lastMachineTime = ms.lastMachineTime → Clock a' ms')
@@ -716,7 +716,7 @@ theorem vcpu_read_state_to_frame_coreA
         fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) ∧
         JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st Z OS Bf s' σ' ∧
+        VcpuRec6A st Z H OS Bf s' σ' ∧
         Clock a σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -731,10 +731,9 @@ theorem vcpu_read_state_to_frame_coreA
   dsimp only
   set frame := wa ptr offset
   obtain ⟨Pt, Ub, vr, arm, -, fo, -, frub, ubal, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  have hpH : H ptr = some (.other bits.val) := fo y hy ptr sz capability.VM_READ_WRITE mp ept asid va hcap bits hbits
-  have hptrFit := J.ent.heap.fits ptr (.other bits.val) hpH
-  have hptrAl := J.ent.heap.align ptr (.other bits.val) hpH
-  simp only [HKind.bits] at hptrFit hptrAl
+  have hpH : FrAt H ptr bits := fo y hy ptr sz capability.VM_READ_WRITE mp ept asid va hcap bits hbits
+  have hptrFit := hpH.fits J.ent.heap
+  have hptrAl := hpH.al J.ent.heap
   have hbits12 : 12 ≤ bits.val := by
     cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
   have hpow8 : 8 ∣ 2 ^ bits.val := by
@@ -772,84 +771,7 @@ theorem vcpu_read_state_to_frame_coreA
       specPtr_wa_wordA (by omega)
     rw [← hsp]
     have hval := frame_word_valA hfit hk
-    have hsz_eq : pageBitsForSize (frameSizeOfA sz) = bits.val := by
-      cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
-    have hbits_le30 : bits.val ≤ 30 := by
-      cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
-    have hdev_k := R6.userFr y hy ptr sz capability.VM_READ_WRITE mp ept asid va hcap
-    refine ⟨frameSizeOfA sz, ?_⟩
-    rw [hsz_eq]
-    have hmask_eq : specPtr (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩) &&& ~~~Fl4SpecA64.mask bits.val = specPtr ptr := by
-      have hp_al : (specPtr ptr).toNat % 2 ^ bits.val = 0 := by
-        unfold specPtr
-        have hsh : pptrShiftA.toNat % 2 ^ bits.val = 0 := by
-          have hd : 2 ^ bits.val ∣ 2 ^ 30 := Nat.pow_dvd_pow 2 hbits_le30
-          have hsh30 : 2 ^ 30 ∣ pptrShiftA.toNat := by decide
-          exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hd hsh30)
-        rw [BitVec.toNat_add]
-        have h264 : 2 ^ bits.val ∣ 2 ^ 64 := Nat.pow_dvd_pow 2 (by omega)
-        rw [Nat.mod_mod_of_dvd _ h264, Nat.add_mod]
-        have hptr_mod : ptr.bv.toNat % 2 ^ bits.val = 0 := hptrAl
-        rw [hptr_mod, hsh]; simp
-      have hsp_add : specPtr (wa frame ⟨BitVec.ofNat 64 (8 * k)⟩) =
-          specPtr ptr + BitVec.ofNat 64 (offset.val + 8 * k) := by
-        have hwf : wa frame ⟨BitVec.ofNat 64 (8 * k)⟩ = wa ptr ⟨BitVec.ofNat 64 (offset.val + 8 * k)⟩ := by
-          apply UScalar.eq_of_val_eq
-          have hd : (⟨BitVec.ofNat 64 (offset.val + 8 * k)⟩ : U64).val = offset.val + 8 * k := by
-            show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-          rw [hval, hfrVal, wa_valm, hd, Nat.mod_eq_of_lt (by omega)]; omega
-        rw [hwf]; unfold specPtr
-        have hadd : (wa ptr ⟨BitVec.ofNat 64 (offset.val + 8 * k)⟩).bv =
-            ptr.bv + BitVec.ofNat 64 (offset.val + 8 * k) := by
-          apply BitVec.eq_of_toNat_eq
-          have hd : (⟨BitVec.ofNat 64 (offset.val + 8 * k)⟩ : U64).val = offset.val + 8 * k := by
-            show (BitVec.ofNat 64 _).toNat = _; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-          change (wa ptr ⟨BitVec.ofNat 64 (offset.val + 8 * k)⟩).val = _
-          rw [wa_valm, hd, BitVec.toNat_add, BitVec.toNat_ofNat,
-              Nat.mod_eq_of_lt (by omega : offset.val + 8 * k < 2 ^ 64),
-              Nat.mod_eq_of_lt (by change ptr.val + (offset.val + 8 * k) < 2 ^ 64; omega)]
-          exact (Nat.mod_eq_of_lt (by change ptr.val + (offset.val + 8 * k) < 2 ^ 64; omega)).symm
-        rw [hadd, BitVec.add_assoc, BitVec.add_comm (BitVec.ofNat 64 (offset.val + 8 * k)) pptrShiftA, ← BitVec.add_assoc]
-      rw [hsp_add]
-      set p := specPtr ptr
-      set d := offset.val + 8 * k
-      have hd_lt : d < 2 ^ bits.val := by omega
-      have hp_div : p.toNat = (p.toNat / 2 ^ bits.val) * 2 ^ bits.val := by
-        have hdm := Nat.div_add_mod p.toNat (2 ^ bits.val)
-        rw [hp_al, Nat.add_zero, Nat.mul_comm] at hdm; exact hdm.symm
-      have hpd_lt : p.toNat + d < 2 ^ 64 := by
-        have hp_lt : p.toNat < 2 ^ 64 := p.isLt
-        have h264 : 2 ^ bits.val ∣ 2 ^ 64 := Nat.pow_dvd_pow 2 (by omega)
-        have hle : p.toNat + 2 ^ bits.val ≤ 2 ^ 64 := by
-          obtain ⟨q, hq⟩ := h264
-          have hq' : q * 2 ^ bits.val = 2 ^ 64 := by rw [Nat.mul_comm]; exact hq.symm
-          have hltq : p.toNat / 2 ^ bits.val < q := by
-            by_contra hge; push_neg at hge
-            have hmul : q * 2 ^ bits.val ≤ (p.toNat / 2 ^ bits.val) * 2 ^ bits.val := Nat.mul_le_mul_right _ hge
-            omega
-          have hstep : (p.toNat / 2 ^ bits.val + 1) * 2 ^ bits.val ≤ q * 2 ^ bits.val := Nat.mul_le_mul_right _ hltq
-          rw [Nat.add_mul, Nat.one_mul, ← hp_div, hq'] at hstep; exact hstep
-        omega
-      have hmv : (Fl4SpecA64.mask bits.val : Word).toNat = 2 ^ bits.val - 1 := by
-        cases sz <;> simp [capability.FrameSize.bits] at hbits <;> subst hbits <;> decide
-      apply BitVec.eq_of_getLsbD_eq
-      intro j hj64
-      simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, hj64, decide_true, Bool.true_and]
-      have hmt : (Fl4SpecA64.mask bits.val : Word).getLsbD j = decide (j < bits.val) := by
-        change (Fl4SpecA64.mask bits.val : Word).toNat.testBit j = _
-        rw [hmv, Nat.testBit_two_pow_sub_one]
-      rw [hmt]
-      by_cases hj : j < bits.val
-      · simp only [hj, decide_true, Bool.not_true, Bool.and_false]
-        symm; change p.toNat.testBit j = false
-        rw [hp_div, Nat.mul_comm, Nat.testBit_two_pow_mul]; simp [hj]
-      · simp only [hj, decide_false, Bool.not_false, Bool.and_true]
-        change (p + BitVec.ofNat 64 d).toNat.testBit j = p.toNat.testBit j
-        rw [BitVec.toNat_add, BitVec.toNat_ofNat,
-            Nat.mod_eq_of_lt (by omega : d < 2 ^ 64), Nat.mod_eq_of_lt hpd_lt,
-            hp_div, Nat.mul_comm, Nat.testBit_two_pow_mul_add _ hd_lt, Nat.testBit_two_pow_mul]
-        simp [hj, show bits.val ≤ j by omega]
-    rw [hmask_eq]; exact hdev_k
+    exact UserFrSpecA.inUser J.ent.heap R6.userFr hy hcap hbits (by omega) (by omega)
   have hBfAl : ∀ bp ∈ Bf, ∀ j : U64, j.val < 128 → Aligned (bufW bp.1 j) := fun bp hbp j hj =>
     J.iplaced.e.balign (bufW bp.1 j) ⟨bp, hbp, j, hj, rfl⟩
   obtain ⟨xv, hkv, hvt, -⟩ := J.j.2.1.obj vc hvc
@@ -882,8 +804,7 @@ theorem vcpu_read_state_to_frame_coreA
     have htH : H (L.mem s vc) = some .tcb := show L.mem s vc ∈ H.tcbs by rw [J.tcbs]; exact htT
     have htFit := J.ent.heap.fits _ .tcb htH; change (L.mem s vc).val + 4096 ≤ 2 ^ 64 at htFit
     have htAl := J.ent.heap.align _ .tcb htH; change (L.mem s vc).val % 4096 = 0 at htAl
-    have hne_tp : L.mem s vc ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
-    have hdisj := J.ent.heap.disj _ .tcb ptr (.other bits.val) htH hpH hne_tp
+    have hdisj := hpH.disjK J.ent.heap htH (fun z => by simp)
     change (L.mem s vc).val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ (L.mem s vc).val at hdisj
     refine ⟨xt, hkt, fun i hi => ?_⟩
     have h256 : layout.tcb.REGS.val = 256 := by unfold layout.tcb.REGS; rfl
@@ -921,7 +842,7 @@ theorem vcpu_read_state_to_frame_coreA
         fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) ∧
         JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st Z OS Bf s' σ' ∧
+        VcpuRec6A st Z H OS Bf s' σ' ∧
         Clock a σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -946,7 +867,8 @@ theorem vcpu_read_state_to_frame_coreA
       by_cases hin : ∃ k < 128, frame.val + 8 * k ≤ (fl4Ptr p).val ∧
           (fl4Ptr p).val < frame.val + 8 * k + 8
       · obtain ⟨k, hk, h1, h2⟩ := hin
-        exact ⟨ptr, bits.val, hpH, by omega, by omega⟩
+        obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hpH.obj
+        exact ⟨q, z, hq, by omega, by omega⟩
       · exact absurd (I'.umOff p (fun k hk h => hin ⟨k, hk, h⟩)) hp
     have osk := osKeep_of_vcpuWrCoreA J R6.vcOS R6.frOff hw
     have capE : ∀ u ∈ OS, capA st s' u = capA st s u := fun u hu => by
@@ -964,8 +886,7 @@ theorem vcpu_read_state_to_frame_coreA
       have huH : H u = some .tcb := show u ∈ H.tcbs by rw [J.tcbs]; exact hu
       have huf' := J.ent.heap.fits u .tcb huH; change u.val + 4096 ≤ 2 ^ 64 at huf'
       have hua' := J.ent.heap.align u .tcb huH; change u.val % 4096 = 0 at hua'
-      have hne_up : u ≠ ptr := fun e => by rw [e, hpH] at huH; cases huH
-      have hd := J.ent.heap.disj u .tcb ptr (.other bits.val) huH hpH hne_up
+      have hd := hpH.disjK J.ent.heap huH (fun z => by simp)
       change u.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ u.val at hd
       have ev : (wa u o).val = u.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
       exact I'.wr.mem_eq (by show _ % 8 = 0; rw [ev]; omega) fun ⟨k, hk, heq⟩ => by
@@ -1021,8 +942,7 @@ theorem vcpu_read_state_to_frame_coreA
       obtain ⟨x, hku, hrel⟩ := J.ep.tcb u hu
       have huH : H u = some .tcb := show u ∈ H.tcbs by rw [J.tcbs]; exact hu
       have huf' := J.ent.heap.fits u .tcb huH; change u.val + 4096 ≤ 2 ^ 64 at huf'
-      have hne_up : u ≠ ptr := fun e => by rw [e, hpH] at huH; cases huH
-      have hd := J.ent.heap.disj u .tcb ptr (.other bits.val) huH hpH hne_up
+      have hd := hpH.disjK J.ent.heap huH (fun z => by simp)
       change u.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ u.val at hd
       refine ⟨x, by rw [I'.kheap]; exact hku, hrel.frame (J.sq.tcbs u huH) fun a h8 ha => ?_⟩
       have hlo := ha.1; have hhi := ha.2; unfold TOffN at hhi
@@ -1055,9 +975,9 @@ theorem vcpu_read_state_to_frame_coreA
       intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
       exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
     have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
-    have hUserFr' : UserFrSpecA st OS s' σ' :=
-      R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
-    have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
+    have hUserFr' : UserFrSpecA st H OS s' σ' :=
+      R6.userFr.keepA capE (fun _ _ e => e) fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
+    have hR6' : VcpuRec6A st Z H OS Bf s' σ' := by
       refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
         R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
       · rw [hTcbEq u hu 3664#u64 (by change 3664 < 4096; omega) (by change 3664 % 8 = 0; omega)]
@@ -1439,7 +1359,7 @@ theorem vcpu_read_state_to_frame_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClFr : ∀ a' ms ms', Clock a' ms → ms'.timeState = ms.timeState →
       ms'.lastMachineTime = ms.lastMachineTime → Clock a' ms')
@@ -1459,7 +1379,7 @@ theorem vcpu_read_state_to_frame_stage3TA
         fl4ReadStateToFrame (specPtr vc) (specPtr frame) mask.bv σ = ({((), σ')}, False) ∧
         JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st Z OS Bf s' σ' ∧
+        VcpuRec6A st Z H OS Bf s' σ' ∧
         Clock a σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧

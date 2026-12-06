@@ -96,8 +96,9 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
     {mp bB bC bD : Bool} (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
     (hcap : capA st s slot = .PageTable ptr mp asid va)
     -- open: Stage-2 tables (tracked in `Z.T2`)
-    -- a Stage-2 table (`ptr ∈ Z.T2`) is mapped on a Stage-2 / high root and satisfies [J] `PtUniqT2A`
-    (hT2 : mp = true → ptr ∈ Z.T2 → (∃ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k ∧ k ≠ .stage1) ∧
+    -- a Stage-2 table (`ptr ∈ Z.T2`) mapped on a Stage-2 / high root satisfies [J] `PtUniqT2A`; on a stale / Stage-1
+    -- ASID it is the arm `ptUnmapT2Stale` (no premise: `VsUniqA.no_reach_stale`)
+    (hT2 : mp = true → ptr ∈ Z.T2 → ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k → k ≠ .stage1 →
       PtUniqT2A st ar Z s a σ asid va ptr)
     -- [J] the canonical spec cap of a mapped high-window table (record edit #8b part C)
     (hcan : mp = true → 0xffff000000000000 ≤ va.val → c = absCapA (capA st s slot))
@@ -124,15 +125,25 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
       (asid := asid) (va := va) (hcap := hcap) (hf := hf)
   | true =>
     by_cases hmem : ptr ∈ Z.T2
-    · obtain ⟨⟨k, hk, hk1⟩, hU⟩ := hT2 rfl hmem
-      have hc : c = absCapA (capA st s slot) := by
+    · have hc : c = absCapA (capA st s slot) := by
         by_cases h : va.val < 0xffff000000000000
         · have e : CapEqA (.PageTable ptr true asid va) c := hcap ▸ Q.F.cap.2
           rw [hcap]; exact ptCanon_loA e h
         · exact hcan rfl (by omega)
+      have Stl : (asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+            asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) →
+          ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+            (msgLenA info buf) slot bB bC bD false buf extra Out := fun hS1 =>
+        J.ptUnmapT2Stale_scopeA hA hM hPl hfm Q hlab (bB := bB) (bC := bC) (bD := bD) (bF := false) (K := K)
+          (ptr := ptr) (asid := asid) (va := va) (hpT := hmem)
+          (hcap := hcap) (hf := hf) (hS1 := hS1) (hcan := hc)
+      rcases hk : asidRootKind σ (BitVec.ofNat 16 asid.val) with _ | k
+      · exact Stl (Or.inl hk)
+      by_cases hk1 : k = .stage1
+      · exact Stl (Or.inr (by rw [hk, hk1]))
       exact J.ptUnmapT2_scopeA hA hM hPl hfm Q hlab (bB := bB) (bC := bC) (bD := bD) (bF := false) (K := K)
         (hTO := J.tabS1) (hEO := J.tabExt) (hIpa := hIpa) (ptr := ptr) (asid := asid) (va := va) (hpT := hmem)
-        (hcap := hcap) (hf := hf) (k := k) (hkR := hk) (hkR1 := hk1) (hUniq := hU) (hcan := hc)
+        (hcap := hcap) (hf := hf) (k := k) (hkR := hk) (hkR1 := hk1) (hUniq := hT2 rfl hmem k hk hk1) (hcan := hc)
     have hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr :=
       J.ptMappedA Q.F.pin.habs (by rw [← Q.F.pin.hslot]; exact hcap) hmem
     have hc : c = absCapA (capA st s slot) := by

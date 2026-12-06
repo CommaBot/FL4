@@ -309,8 +309,8 @@ theorem UtEnd.freshN (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo h
       · rw [h4] at hc; simp [newCapA] at hc
     have hk := U.E.keep x hx hxs (fun j' hj' e => hwd ⟨j', hj', e⟩)
     rw [hk] at hc
-    have hq := hfr x hx ptr size rights x1 x2 x3 x4 hc bits hb
-    have := U.hole ptr _ hq
+    obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := (hfr x hx ptr size rights x1 x2 x3 x4 hc bits hb).obj
+    have := U.hole q _ hq
     simp only [HKind.bits] at this
     rcases this with h | h <;> omega
 

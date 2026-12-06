@@ -14,6 +14,7 @@ l4v `cap_swap`, keeps `JStage3A`.
 
 No named premise. New module.
 -/
+import Fl4ProofsA64.P3.Stage3ArmCnMoveA
 import Fl4ProofsA64.P3.Stage3BodyKeepA
 import Fl4ProofsA64.P3.Stage3ArmCnRotA
 import Fl4ProofsA64.P3.SwapA
@@ -277,12 +278,34 @@ theorem J5A.swapA {Z : XSetsA} {H : Heap} {s : S} {σ σ' : Fl4SpecA64.State Uni
     have f2 : y ≠ x2 := fun e => hns (e ▸ hS2)
     rw [ek y hy f1 f2]; exact J.2.2 y hy hns
 
+/-- **`swap` and the revocable bit** (module docstring), over the tree: the two slots exchange their bits, every other
+`OS` slot keeps its own. -/
+theorem swap_revT {G : List (List U64)} {par : U64 → Option U64} (hO : OSOK T Ω Sg OS) {s : S}
+    (hT : TreeA st OS G par s) {x1 x2 : U64}
+    {c1 c2 : capability.Cap} (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS) (hne : x1 ≠ x2) (hn1 : capA st s x1 ≠ .Null)
+    (hn2 : capA st s x2 ≠ .Null) (hs1 : obj.sext48 x1 = ok x1)
+    (hs2 : obj.sext48 x2 = ok x2) (hw1 : CapRt.EncWf c1) (hw2 : CapRt.EncWf c2) :
+    cdt.swap st s c1 x1 c2 x2 ⦃ s' =>
+      (∀ y ∈ OS, y ≠ x1 → y ≠ x2 → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y) ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' x1 = Fl4ProofsA64.P1.W7.R.ST.revA st s x2 ∧
+      Fl4ProofsA64.P1.W7.R.ST.revA st s' x2 = Fl4ProofsA64.P1.W7.R.ST.revA st s x1 ⦄ := by
+  have F := hT.lk.lkF hO.nz
+  have inOS : ∀ y ∈ G.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
+  have hG1 : x1 ∈ G.flatten := (hT.lk.members _).2 ⟨hx1, hn1⟩
+  have hG2 : x2 ∈ G.flatten := (hT.lk.members _).2 ⟨hx2, hn2⟩
+  exact WP.spec_mono (swap_bitA hO (LR.self s) hx1 hx2 hne hs1 hs2 hw1 hw2
+    (fun h => inOS _ (F.pvm _ hG1 h)) (fun h => inOS _ (F.nxm _ hG1 h))
+    (fun h => inOS _ (F.pvm _ hG2 h)) (fun h => inOS _ (F.nxm _ hG2 h)))
+    fun _ ⟨hbk, hb1, hb2⟩ => ⟨fun y hy e1 e2 => revA_of_rvb_eqA (hbk y hy e1 e2), revA_of_rvbA hb1, revA_of_rvbA hb2⟩
+
 /-- **The slot caps after a swap**: each slot holds a cap derived from the other's. -/
 theorem CapsFromA.of_swapA {s s' : S} {x1 x2 : U64} (h1 : x1 ∈ OS) (h2 : x2 ∈ OS)
     {c1 c2 : capability.Cap} (hD1 : Fl4ProofsA64.P3.DerivA c1 (capA st s x1))
     (hD2 : Fl4ProofsA64.P3.DerivA c2 (capA st s x2)) (e1 : capA st s' x1 = c2) (e2 : capA st s' x2 = c1)
-    (ek : ∀ y ∈ OS, y ≠ x1 → y ≠ x2 → capA st s' y = capA st s y) : CapsFromA st OS s s' := by
-  refine ⟨fun u hu => ?_, fun v hv => ?_⟩
+    (ek : ∀ y ∈ OS, y ≠ x1 → y ≠ x2 → capA st s' y = capA st s y)
+    (hal1 : UA c1 (capA st s x1)) (hal2 : UA c2 (capA st s x2))
+    (hr : ∀ y ∈ OS, y ≠ x1 → y ≠ x2 → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y)
+    (hr1 : Fl4ProofsA64.P1.W7.R.ST.revA st s' x1 = Fl4ProofsA64.P1.W7.R.ST.revA st s x2) (hr2 : Fl4ProofsA64.P1.W7.R.ST.revA st s' x2 = Fl4ProofsA64.P1.W7.R.ST.revA st s x1) : CapsFromA st OS s s' := by
+  refine ⟨fun u hu => ?_, fun v hv => ?_, fun u hu fu => ?_⟩
   · by_cases f1 : u = x1
     · exact Or.inr ⟨x2, h2, by rw [f1, e1]; exact hD2⟩
     by_cases f2 : u = x2
@@ -293,6 +316,15 @@ theorem CapsFromA.of_swapA {s s' : S} {x1 x2 : U64} (h1 : x1 ∈ OS) (h2 : x2 �
     by_cases f2 : v = x2
     · exact Or.inr ⟨x1, h1, by rw [e1, f2]; exact hD2⟩
     exact Or.inr ⟨v, hv, by rw [ek v hv f1 f2]; exact .refl _⟩
+  · right
+    by_cases f1 : u = x1
+    · rw [f1, e1] at fu
+      exact ⟨x2, h2, by rw [← hD2.isFr]; exact fu, by rw [f1, e1, hal2.base], by rw [f1, e1, hal2.top], by rw [f1, hr1]⟩
+    by_cases f2 : u = x2
+    · rw [f2, e2] at fu
+      exact ⟨x1, h1, by rw [← hD1.isFr]; exact fu, by rw [f2, e2, hal1.base], by rw [f2, e2, hal1.top], by rw [f2, hr2]⟩
+    · exact ⟨u, hu, by rw [← ek u hu f1 f2]; exact fu, by rw [ek u hu f1 f2], by rw [ek u hu f1 f2],
+        (hr u hu f1 f2).symm⟩
 
 end
 
@@ -365,12 +397,13 @@ theorem JStage3A.cnodeRotateSwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s0 y = .Null := J1.j5.2.2
   have hoff := footN_offA E1
   have hfal := FootNA.aligned J1.j.1 (bxi_nodes E1.sys.ent.bxi) E1.scAl E1.ap.vcAl
-  have mv := WP.spec_and
+  have mv := WP.spec_and (WP.spec_and
     (cap_swap_refinesA s0 σ0 Z.G J1.j.1.st J1.j.1.cdt hP hO hTr J1.j5.2.1 hnul hAs hAp hne hsn hpn hsx hpx
       hcs hcp hws hwp hns hnp hals halp)
+    (swap_revT hO hTr xs xp hsp hsn hpn hsx hpx hws hwp))
     (J5A.swapA (σ' := σ0) (m := m) (m' := m) hO J1.j5 hTr xs xp hsp hsS hpS hsn hpn hsx hpx hws hwp hshs hbds
       hirqs hshp hbdp hirqp (fun s' w i hi => w.mem_eq (hfal _ (.irq i hi)) (hoff _ (.irq i hi))))
-  obtain ⟨s2, hs2, ⟨σ2, hm, hst2, hcdt2, -, HS, hcs2⟩, w, e1, e2, ek, -⟩ := spec_existsA mv
+  obtain ⟨s2, hs2, ⟨⟨σ2, hm, hst2, hcdt2, -, HS, hcs2, hp1, hp2, hpo⟩, hrk, hr1, hr2⟩, w, e1, e2, ek, -⟩ := spec_existsA mv
   have j5' : J5A st { Z with G := swGA Z.G (cslotAddrA ss) (cslotAddrA sp) } H OS s2 σ2 m := by
     obtain ⟨s2', hs2', -, -, -, -, J5'⟩ := spec_existsA
       (J5A.swapA (σ' := σ2) (m := m) (m' := m) hO J1.j5 hTr xs xp hsp hsS hpS hsn hpn hsx hpx hws hwp hshs hbds
@@ -378,11 +411,17 @@ theorem JStage3A.cnodeRotateSwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     rw [hs2] at hs2'; have e := okinj hs2'; subst e; exact J5'
   have jx : JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA ss) (cslotAddrA sp) } s2 a σ2 m := by
     refine J1.j.of_slotWrites w (fun b hb' hb => hoff b hb hb') hfal _ HS hst2 hcdt2 (fun y hy => ?_)
+      (PtClosedA.ofTab (PtCapClosedA.of_swap (PtSrcA.of_deriv hsS hDs) (PtSrcA.of_deriv hpS hDp) hcs2)
+        (TabClosedA.of_swapC hsS hpS hp1 hp2 hpo
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.root_of hDs hk | (rw [← cs0]; exact DerivA.root_of hDs hk))
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.root_of hDp hk | (rw [← cp0]; exact DerivA.root_of hDp hk))
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.pt_of hDs hk | (rw [← cs0]; exact DerivA.pt_of hDs hk))
+          (fun r hk => by rw [capAtA_eq]; first | exact DerivA.pt_of hDp hk | (rw [← cp0]; exact DerivA.pt_of hDp hk))))
     rcases hcs2 y hy with e | e | e <;> rw [e]
     · exact J1.j.capObj hy
     · exact hos
     · exact hop
-  have F : CapsFromA st OS s0 s2 := CapsFromA.of_swapA xs xp hDs hDp e1 e2 ek
+  have F : CapsFromA st OS s0 s2 := CapsFromA.of_swapA xs xp hDs hDp e1 e2 ek hals halp hrk hr1 hr2
   -- the spec side
   obtain ⟨σa, σb, h1, h2, ecdt, eorig, ekh, ems⟩ := capSwap_outA hm
   obtain ⟨c1, o1, m1⟩ := setCap_keepsA h1

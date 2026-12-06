@@ -63,6 +63,7 @@ theorem vcpuXferStateA_of_maskInterruptA {AR : A → HwRootA → Prop} {Z : XSet
   exact ⟨⟨{ X'.j.1 with
       st := ⟨X'.j.1.st.cnode, X'.j.1.st.tcb⟩
       cdt := ⟨X'.j.1.cdt.tree, X'.j.1.cdt.cdt, X'.j.1.cdt.cdt_slot, X'.j.1.cdt.orig, X'.j.1.cdt.par_slot, X'.j.1.cdt.prev⟩
+      vsu := X'.j.1.vsu.of_frame X'.j.1.ext.xal (fun _ _ => rfl) ⟨rfl, fun _ _ => rfl⟩ (PtClosedA.refl _ _ _ _)
       sch := { core := X'.j.1.sch.core, cpuCs := X'.j.1.sch.cpuCs, curOfW := X'.j.1.sch.curOfW,
                curScOfW := X'.j.1.sch.curScOfW, cur := X'.j.1.sch.cur, csc := X'.j.1.sch.csc,
                idle := X'.j.1.sch.idle, idleOf := X'.j.1.sch.idleOf, idleScOf := X'.j.1.sch.idleScOf,
@@ -320,7 +321,19 @@ theorem VcpuXferStateA.update_timestamp {AR : A → HwRootA → Prop} {Z : XSets
       (X.j.1.ext.of_spec (σ' := σ1) rfl (fun _ _ => rfl)).of_mem
         (fun b hb => hmem_other b (hfa b (.nslot b (.ext b hb)))
           (fun e => (hClkDisj _ (Or.inl rfl)).2.2.2.2.2.1 (e ▸ hb))
-          (fun e => (hClkDisj _ (Or.inr rfl)).2.2.2.2.2.1 (e ▸ hb))) }
+          (fun e => (hClkDisj _ (Or.inr rfl)).2.2.2.2.2.1 (e ▸ hb)))
+    vsu := by
+      rw [hksb']
+      exact X.j.1.vsu.of_frame X.j.1.ext.xal (fun b hb => hb.elim
+        (fun hb => hmem_other b (hfa b (.nslot b (.ext b hb)))
+          (fun e => (hClkDisj _ (Or.inl rfl)).2.2.2.2.2.1 (e ▸ hb))
+          (fun e => (hClkDisj _ (Or.inr rfl)).2.2.2.2.2.1 (e ▸ hb)))
+        (fun hb => hmem_other b (hfa b (.nslot b (.vs b hb)))
+          (fun e => (hClkDisj _ (Or.inl rfl)).2.2.2.2.1 (e ▸ hb))
+          (fun e => (hClkDisj _ (Or.inr rfl)).2.2.2.2.1 (e ▸ hb))))
+        ⟨rfl, fun _ _ => rfl⟩
+        (PtClosedA.of_cap fun y hy => Or.inl (by
+          unfold capAtA; rw [(hslot' y (Or.inl hy)).1, (hslot' y (Or.inl hy)).2.1])) }
   have hVcCore' : VcpuCoreA (L := L) Z s' σ1 :=
     ⟨fun v hv => let ⟨xv, hk, h1, h2⟩ := X.vcpu.core.obj v hv; ⟨xv, hk, by rw [← wa_zeroA v, hvc_eq v hv 0#u64 (by decide) (by decide), wa_zeroA]; exact h1, by rw [hvc_eq v hv 24#u64 (by decide) (by decide)]; exact h2⟩,
      X.vcpu.core.back,

@@ -105,7 +105,8 @@ theorem cap_insert_jBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
       insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true)
     (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
       ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
-    (hno : CapObjOkA Z nc) :
+    (hno : CapObjOkA Z nc) (hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc)
+    (hrc : RootCopyA Z.th (L.mem s) nc) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
@@ -134,10 +135,11 @@ theorem cap_insert_jBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
       (cdt.insert_with_cap.srcF hO (hsub _ hsS) (hsub _ hdS) hsd rfl hw (fun h => inOS _ (F.nxm _ hsG h))))
       fun _ ⟨⟨h1, _, h3, _, _, h6, _⟩, h7⟩ => ⟨h1, h1.1, h1.2.1, h3, h7, h6⟩
   refine WP.spec_mono (WP.spec_and (cap_insert_refinesA s σ Z.G B.j.1.st B.j.1.cdt hP hO hT hsub hnul
-    hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut hub hsib) hwr) ?_
+    hAs hAd hsn hdn hdc hwf hanc hw hn (Or.inl hal) hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw', hIS⟩
   refine ⟨σ', hm, B.j.of_slotWrites hw' (fun b hb' hb => B.footN b hb hb')
-    (FootNA.aligned B.j.1 B.nodes B.scAl B.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
+    (FootNA.aligned B.j.1 B.nodes B.scAl B.vcAl) _ hSS hst hcdt (fun y hy => ?_)
+    (PtClosedA.ofTab (PtCapClosedA.of_ins hptn hcs) (TabClosedA.of_copy hcs hrc)), hT',
     fun hc n hI => SInvXA.capInsert hI hc hm, hSS, hIS, hw'⟩
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact B.j.capObj hy
@@ -165,7 +167,8 @@ theorem cap_insert_dBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
       absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
       Fl4SpecA64.capEpBadge (absCapA nc) = b)
     (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
-    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) :
+    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc)
+    (hrd : RootDerivA nc (capA st s (cslotAddrA ss))) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
@@ -181,6 +184,7 @@ theorem cap_insert_dBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
   have hov : NoOvA (capA st s (cslotAddrA ss)) := noOvA_of_wf hcr.1
   have hd := derivA_of _ _ (srA_shape hsh hov hcr.1 hsn hz) hbd
   have hno : CapObjOkA Z nc := (B.j.capObj hsS).of_shapeA hsh hcv
+  have hptn : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) nc := PtSrcA.of_shape hsS hsh
   have hoff : NodeOffA (L.ksb s) nc :=
     (NodeOffA.of_ctOff (B.ct _ (hsub _ hsS))).of_shapeA hsh
   have hokAnc : CapOkA σ.interruptIrqNode sd anc := by
@@ -198,7 +202,8 @@ theorem cap_insert_dBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
       insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true := fun hu =>
     insBA_of_orig (by rw [B.j.1.cdt.orig ss hAs]; exact revA_of_revocableA (B.utRev _ (hsub _ hsS) hu)) hd
   refine WP.spec_mono (cap_insert_jBA B hT hsub hnul hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut
-    hub (hsib_ofA B.j.1.cdt hAs hd) hno) ?_
+    hub (hsib_ofA B.j.1.cdt hAs hd) hno hptn
+    (RootCopyA.of_der hsS (by rw [capAtA_eq (st := st)]; exact hrd))) ?_
   rintro s' ⟨σ', hm, hJ, hT', hI, hSS, hIS, hw'⟩
   exact ⟨σ', hm, hJ, hT', hI hokAnc, hSS, hIS, hw'⟩
 

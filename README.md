@@ -248,13 +248,13 @@ guest's hardware writes included, so the runtime's executions from `w0` /
 `w1` are serializable (`w0_serializable_impl`, `w1_serializable_impl`),
 from four memory-model and IPI premises. `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
-(`lake build Fl4ProofsA64`). AArch64 P3 Stages 3 and 4 prove the syscall
-kernel-entry top (`kernelEntry_recGA`) over the CNode, VSpace (incl. the Stage-2 and high-window maps and the T2 unmap shrink),
-SchedContext, TCB (installs, SetSpace, Configure, SetSchedParams, SetTimer, Read-, Write- and CopyRegisters), IPC, IRQ, Domain, VCPU and Untyped (Retype, TCB creation and the non-preempting reset) groups,
+(`lake build Fl4ProofsA64`). AArch64 P3 Stages 3–5 prove the syscall
+kernel-entry top (`kernelEntry_recGA`) over the CNode, VSpace (incl. the Stage-2 and high-window maps, the T2 unmap shrink and the stale-ASID unmap, ASIDControl MakePool and DeriveSubframe),
+SchedContext, TCB (installs, SetSpace, Configure, SetSchedParams, SetTimer, Read-, Write- and CopyRegisters), IPC, IRQ, Domain, VCPU and Untyped (Retype, TCB creation and reset, preempted or not) groups,
 the receive family and combined syscalls, the preempted exit, the interrupt entry (`kernelEntryIrq_recGA`) and the VM-exit entries `runExit` / `runVppi`;
-the preempting Untyped reset, a device Untyped, DeriveSubframe, ASIDControl MakePool, the Stage-1 / high-window shrink, the guest-resume `finish` and the other guest entries are declared limits,
+a device Untyped, the Stage-1 / high-window shrink, the guest-resume `finish` and the other guest entries are declared limits,
 `ArchSwFA` is single-core (the SMP stage restates it per core), and
-the premises of every top are shown jointly satisfiable (`wit_send_nonvacuous`, `wit_recv_nonvacuous`, `wit_comb_nonvacuous`, `wit_runexit_nonvacuous` / `wit_runvppi_nonvacuous` (a VCPU-less exit), `wit_irq_nonvacuous`, under the witness-world hypotheses `OpaqueWA` and the IRQ-oracle fact of each; the Untyped arm has a premise-level witness) (DESIGN.md §9). P3 also covers the x86_64 VCPU/EPT
+the premises of every top are shown jointly satisfiable (`wit_send_nonvacuous`, `wit_ut_nonvacuous` (an Untyped Retype into the root CNode), `wit_recv_nonvacuous`, `wit_comb_nonvacuous`, `wit_runexit_nonvacuous` / `wit_runvppi_nonvacuous` (a VCPU-less exit), `wit_irq_nonvacuous`, under the witness-world hypotheses `OpaqueWA` and the IRQ-oracle fact of each) (DESIGN.md §9); the Stage-5 arms (MakePool, DeriveSubframe, the Stage-2 / high-window VSpace arms) have premise-level witnesses at most, not end-to-end ones (the Untyped chunk-loop resets are premise-level only; `ptUnmapT2Stale` has no arm witness). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
 syscalls through the dispatcher, the VCPU report and detach, the IO-port
 cap's owner, revoke and delete, capability delete of every cap

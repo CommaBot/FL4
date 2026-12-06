@@ -50,7 +50,7 @@ variable (st) in
 /-- **The pin of a tracked buffer** (12′): the 128 words of the 1 KiB buffer at `b` are aligned words of the
 non-device Frame cap in the `SLOT_BUFFER` slot of a TCB of `T`. -/
 def BufPinA (T OS : Set U64) (s : S) (b : U64) : Prop :=
-  ∃ t ∈ T, sbWordA t ∈ OS ∧ ∃ ptr size rights x1 x2 x3 x4 bits,
+  b.val % 1024 = 0 ∧ ∃ t ∈ T, sbWordA t ∈ OS ∧ ∃ ptr size rights x1 x2 x3 x4 bits,
     capA st s (sbWordA t) = .Frame ptr size rights false x1 x2 x3 x4 ∧ size.bits = ok bits ∧
     ∀ k : U64, k.val < 128 → Aligned (bufW b k) ∧ ptr.val ≤ (bufW b k).val ∧ (bufW b k).val < ptr.val + 2 ^ bits.val
 
@@ -61,9 +61,9 @@ theorem BufPinA.keepF {T T' OS OS' : Set U64} {s s' : S} {b : U64} (h : BufPinA 
       t ∈ T' ∧ sbWordA t ∈ OS' ∧
         ∃ r y1 y2 y3 y4, capA st s' (sbWordA t) = .Frame ptr size r false y1 y2 y3 y4) :
     BufPinA st T' OS' s' b := by
-  obtain ⟨t, ht, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := h
+  obtain ⟨hb1024, t, ht, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := h
   obtain ⟨ht', hO', r, y1, y2, y3, y4, hc'⟩ := hk t ht hO ptr size rights x1 x2 x3 x4 hc
-  exact ⟨t, ht', hO', ptr, size, r, y1, y2, y3, y4, bits, hc', hs, hw⟩
+  exact ⟨hb1024, t, ht', hO', ptr, size, r, y1, y2, y3, y4, bits, hc', hs, hw⟩
 
 /-- `BufPinA` along a step keeping every pinning slot's cap. -/
 theorem BufPinA.keepC {T T' OS OS' : Set U64} {s s' : S} {b : U64} (h : BufPinA st T OS s b)
@@ -74,7 +74,7 @@ theorem BufPinA.keepC {T T' OS OS' : Set U64} {s s' : S} {b : U64} (h : BufPinA 
 /-- The 128 words of a pinned buffer lie in every `Ub` bounding the live frames. -/
 theorem BufPinA.ubA {T OS Ub : Set U64} {s : S} {b : U64} (h : BufPinA st T OS s b)
     (hF : Fl4ProofsA64.P1.W7.R.ST.FrUb st Ub OS s) {k : U64} (hk : k.val < 128) : bufW b k ∈ Ub := by
-  obtain ⟨t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := h
+  obtain ⟨-, t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := h
   obtain ⟨al, h1, h2⟩ := hw k hk
   exact hF _ hO ptr size rights x1 x2 x3 x4 hc bits hs _ al h1 h2
 
@@ -93,7 +93,7 @@ theorem BufOffA.frameWordsA {Z : XSetsA} {OS : Set U64} {s : S} {Bf : Set (U64 �
     (B : BufOffA st Z OS s Bf) {b : U64} (hb : BufW Bf b) :
     b ∈ Fl4ProofsA64.P1.W7.R.ST.FrameWords st OS s := by
   obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
-  obtain ⟨t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := B.pin bp hbp
+  obtain ⟨-, t, -, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, hw⟩ := B.pin bp hbp
   obtain ⟨al, h1, h2⟩ := hw k hk
   exact ⟨al, _, hO, ptr, size, rights, x1, x2, x3, x4, bits, hc, hs, h1, h2⟩
 
@@ -174,34 +174,150 @@ structure DevUtOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S)
 
 variable {s s' : S} {OS : Set U64}
 
-theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : FrBaseApartA st OS s) :
-    FrBaseApartA st OS s' := fun y hy z hz fy kz => by
-  rw [capE y hy] at fy
-  rw [capE z hz] at kz
-  rw [capE y hy, capE z hz]
-  exact h y hy z hz fy kz
+theorem _root_.Fl4ProofsA64.P1.W7.R.ST.OSKeep.revA {s s' : S} (k : OSKeep st OS s s') {y : U64} (hy : y ∈ OS) :
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s y := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(k y hy).2.2.2]
+
+theorem FrLamA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
+    (h : FrLamA st OS s) : FrLamA st OS s' :=
+  h.tr (fun y hy p rt mp e asid va hc => ⟨y, hy, p, rt, mp, e, asid, va, by rw [← capE y hy]; exact hc, by rw [capE y hy],
+    by rw [capE y hy]⟩)
+    (fun z hz pz => ⟨z, hz, by rw [← capE z hz]; exact pz, by rw [capE z hz], by rw [capE z hz],
+      fun f r => ⟨by rw [capE z hz]; exact f, by rw [revE z hz]; exact r⟩⟩)
+
+theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
+    (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
+  ⟨fun y hy z hz fy kz => by
+    rw [capE y hy] at fy
+    rw [capE z hz] at kz
+    rw [capE y hy, capE z hz]
+    exact h.1 y hy z hz fy kz,
+   fun y hy z hz fy kz => by
+    rw [capE y hy] at fy
+    rw [capE z hz] at kz
+    rw [capE y hy, capE z hz]
+    exact h.2.1 y hy z hz fy kz, FrLamA.keepA capE revE h.2.2⟩
+
+theorem FrBaseApartA.keepOS (osk : OSKeep st OS s s') (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
+  h.keepA (fun u hu => osk.capA hu) (fun u hu => osk.revA hu)
+
+theorem mask_page_eqA (q ptr : U64) (k : Nat) (hk : k ≤ 39)
+    (hal : ptr.val % 2 ^ k = 0) (hle : ptr.val ≤ q.val) (hlt : q.val < ptr.val + 2 ^ k) :
+    (specPtr q &&& ~~~(@Fl4SpecA64.mask 64 k)) = specPtr ptr := by
+  have hk64 : k < 64 := by omega
+  have hpos : 0 < 2 ^ k := Nat.pow_pos (by decide)
+  have hlt64 : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hk64
+  have e : ~~~(@Fl4SpecA64.mask 64 k) = BitVec.allOnes 64 <<< k := by
+    apply BitVec.eq_of_toNat_eq
+    unfold Fl4SpecA64.mask
+    rw [BitVec.toNat_not, BitVec.toNat_sub, BitVec.toNat_shiftLeft, BitVec.toNat_allOnes]
+    have h1 : (1 : BitVec 64).toNat = 1 := rfl
+    have hcast : ((1 <<< k : Nat) : BitVec 64).toNat = 2 ^ k := by
+      change (BitVec.ofNat 64 (1 <<< k)).toNat = 2 ^ k
+      rw [BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.one_mul, Nat.mod_eq_of_lt hlt64]
+    rw [h1, hcast]
+    simp only [Nat.shiftLeft_eq]
+    have hge1 : 1 ≤ 2 ^ 64 := Nat.lt_trans hpos hlt64
+    have hsub : (2 ^ 64 - 1 + 2 ^ k) % 2 ^ 64 = 2 ^ k - 1 := by
+      have hsum : 2 ^ 64 - 1 + 2 ^ k = 2 ^ 64 + (2 ^ k - 1) := by omega
+      rw [hsum, Nat.add_mod_left, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) hlt64)]
+    have hmul : (2 ^ 64 - 1) * 2 ^ k = 2 ^ 64 * (2 ^ k - 1) + (2 ^ 64 - 2 ^ k) := by
+      rw [Nat.mul_sub_right_distrib, Nat.one_mul, Nat.mul_sub_left_distrib, Nat.mul_one]
+      have hle' : 2 ^ 64 ≤ 2 ^ 64 * 2 ^ k := Nat.le_mul_of_pos_right _ hpos
+      have hle2 : 2 ^ k ≤ 2 ^ 64 := Nat.le_of_lt hlt64
+      omega
+    have hlt_rem : 2 ^ 64 - 2 ^ k < 2 ^ 64 := Nat.sub_lt (Nat.lt_trans hpos hlt64) hpos
+    rw [hsub, hmul, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt_rem]
+    exact Nat.sub_sub_sub_cancel_right hpos
+  rw [e, ← BitVec.shiftLeft_ushiftRight]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight]
+  simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  have hqlt : (specPtr q).toNat / 2 ^ k * 2 ^ k < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.div_mul_le_self _ _) (specPtr q).isLt
+  rw [Nat.mod_eq_of_lt hqlt]
+  have hsp_al : (specPtr ptr).toNat % 2 ^ k = 0 := (specPtr_mod ptr hk).trans hal
+  have hsp_ptr : (specPtr ptr).toNat = (specPtr ptr).toNat / 2 ^ k * 2 ^ k := by
+    have := Nat.div_add_mod (specPtr ptr).toNat (2 ^ k)
+    rw [Nat.mul_comm, hsp_al, Nat.add_zero] at this
+    exact this.symm
+  have hsp_lt : (specPtr ptr).toNat + 2 ^ k ≤ 2 ^ 64 := by
+    have h64 : 2 ^ 64 = (2 ^ 64 / 2 ^ k) * 2 ^ k := by
+      have hdiv := Nat.div_mul_cancel (Nat.pow_dvd_pow 2 (Nat.le_of_lt hk64))
+      exact hdiv.symm
+    have hq_lt : (specPtr ptr).toNat / 2 ^ k < 2 ^ 64 / 2 ^ k := by
+      by_contra hge
+      have h1 : 2 ^ 64 / 2 ^ k ≤ (specPtr ptr).toNat / 2 ^ k := Nat.le_of_not_lt hge
+      have h2 := Nat.mul_le_mul_right (2 ^ k) h1
+      rw [← h64, ← hsp_ptr] at h2
+      exact Nat.not_le_of_lt (specPtr ptr).isLt h2
+    have h3 := Nat.mul_le_mul_right (2 ^ k) (Nat.succ_le_of_lt hq_lt)
+    rw [Nat.succ_mul, ← hsp_ptr, ← h64] at h3
+    exact h3
+  set off : U64 := ⟨BitVec.ofNat 64 (q.val - ptr.val)⟩
+  have hoff_val : off.val = q.val - ptr.val := by
+    change (BitVec.ofNat 64 (q.val - ptr.val)).toNat = q.val - ptr.val
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  have hq_eq : q = wa ptr off := by
+    apply UScalar.eq_of_val_eq
+    rw [wa_valP, hoff_val, Nat.add_sub_of_le hle]
+    exact (Nat.mod_eq_of_lt (show q.val < 2 ^ 64 from q.bv.isLt)).symm
+  have hsp_q : (specPtr q).toNat = (specPtr ptr).toNat + off.val := by
+    rw [hq_eq, specPtr_wa, BitVec.toNat_add]
+    change ((specPtr ptr).toNat + off.val) % 2 ^ 64 = _
+    rw [Nat.mod_eq_of_lt (by omega)]
+  have hdiv : (specPtr q).toNat / 2 ^ k = (specPtr ptr).toNat / 2 ^ k := by
+    apply Nat.div_eq_of_lt_le
+    · rw [← hsp_ptr, hsp_q]; exact Nat.le_add_right _ _
+    · rw [Nat.succ_mul, ← hsp_ptr, hsp_q]; omega
+  rw [hdiv, ← hsp_ptr]
+
 
 variable (st) in
-/-- **[J] (record edit #6, item 12) `UserFrSpecA`**, the non-device twin of `DevFrDisjA`: every `OS` non-device frame
-cap's page is a spec non-device data page of the cap's size. -/
-def UserFrSpecA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
+/-- **[J] (record edit #6, item 12; E0.3 containment) `UserFrSpecA`**, the non-device twin of `DevFrDisjA`: every `OS`
+non-device frame cap's range lies in a spec non-device data page, which is the heap's `.other` object `b` of the page's
+size (a subframe lies in its source's page; `HeapOK.disj` makes `b` the object `FrameOK` names). -/
+def UserFrSpecA (H : Heap) (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
   ∀ y ∈ OS, ∀ p size rights mapped ept asid va,
     capA st s y = .Frame p size rights false mapped ept asid va →
-      σ.kheap (specPtr p) = some (.archObj (.dataPage false (frameSizeOfA size)))
+      ∃ b pg, H b = some (.other (Fl4SpecA64.pageBitsForSize pg)) ∧
+        σ.kheap (specPtr b) = some (.archObj (.dataPage false pg)) ∧ b.val ≤ p.val ∧
+        p.val + 2 ^ Fl4SpecA64.pageBitsForSize (frameSizeOfA size) ≤ b.val + 2 ^ Fl4SpecA64.pageBitsForSize pg
 
-theorem UserFrSpecA.keepA {σ σ' : Fl4SpecA64.State Unit} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+theorem UserFrSpecA.keepA {H H' : Heap} {σ σ' : Fl4SpecA64.State Unit}
+    (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (hg : ∀ q k, H q = some k → H' q = some k)
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
-    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := fun y hy p size rights mapped ept asid va hc =>
-  dp _ _ _ (h y hy p size rights mapped ept asid va ((capE y hy).symm.trans hc))
+    (h : UserFrSpecA st H OS s σ) : UserFrSpecA st H' OS s' σ' := fun y hy p size rights mapped ept asid va hc => by
+  obtain ⟨b, pg, hb, hk, h1, h2⟩ := h y hy p size rights mapped ept asid va ((capE y hy).symm.trans hc)
+  exact ⟨b, pg, hg _ _ hb, dp _ _ _ hk, h1, h2⟩
+
+/-- **A word of a live non-device frame's range is in a spec user frame** (the page containing the frame). -/
+theorem UserFrSpecA.inUser {H : Heap} {σ : Fl4SpecA64.State Unit} (hH : HeapOK H) (h : UserFrSpecA st H OS s σ)
+    {y p : U64} {size : capability.FrameSize} {rights asid va bits w : U64} {mapped ept : Bool} (hy : y ∈ OS)
+    (hc : capA st s y = .Frame p size rights false mapped ept asid va) (hb : size.bits = ok bits)
+    (h1 : p.val ≤ w.val) (h2 : w.val < p.val + 2 ^ bits.val) : Fl4SpecA64.inUserFrame (specPtr w) σ := by
+  obtain ⟨b, pg, hHb, hk, c1, c2⟩ := h y hy p size rights mapped ept asid va hc
+  have hal : b.val % 2 ^ Fl4SpecA64.pageBitsForSize pg = 0 := by
+    have := hH.align b _ hHb; simpa [HKind.bits] using this
+  have hpb : Fl4SpecA64.pageBitsForSize (frameSizeOfA size) = bits.val := by
+    cases size <;> simp [frameSizeOfA, Fl4SpecA64.pageBitsForSize, capability.FrameSize.bits] at hb ⊢ <;>
+      cases hb <;> decide
+  have hle39 : Fl4SpecA64.pageBitsForSize pg ≤ 39 := by
+    cases pg <;> simp [Fl4SpecA64.pageBitsForSize, Fl4SpecA64.pageBits, Fl4SpecA64.ptTranslationBits]
+  rw [hpb] at c2
+  refine ⟨pg, ?_⟩
+  rw [mask_page_eqA w b (Fl4SpecA64.pageBitsForSize pg) hle39 hal (by omega) (by omega)]
+  exact hk
 
 variable (st) in
-/-- **[J] (frth, Architect 21:53Z) `FrThA`**: every live non-device Frame cap of `OS` names an `other` object of the
-typed heap `th` of its full size `2 ^ bits` (`size.bits = ok bits`; A64 frame types 7 / 9 / 10). -/
+/-- **[J] (frth, Architect 21:53Z) `FrThA`**: every live non-device Frame cap of `OS` lies in an `other` object of the
+typed heap `th` (E0.3 containment; bytes `len`) (`size.bits = ok bits`; A64 frame types 7 / 9 / 10). -/
 def FrThA (th : TypedHeapA) (OS : Set U64) (s : S) : Prop :=
   ∀ y ∈ OS, ∀ p size rights x1 x2 x3 x4 bits,
     capA st s y = .Frame p size rights false x1 x2 x3 x4 → size.bits = ok bits →
-      th p = some (.other (2 ^ bits.val))
+      ∃ b len, th b = some (.other len) ∧ b.val ≤ p.val ∧ p.val + 2 ^ bits.val ≤ b.val + len
 
 /-- A frame cap after was a frame cap of the same page and size before (any other fields): `FrThA` is kept when the
 typed heap keeps the `other` objects. -/
@@ -211,7 +327,8 @@ theorem FrThA.ofSrc {th th' : TypedHeapA} {s' : S}
     (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z))
     (h : FrThA st th OS s) : FrThA st th' OS s' := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
   obtain ⟨z, hz, r0, a, b, c, d, e⟩ := src y hy p size rights x1 x2 x3 x4 hc
-  exact thE _ _ (h z hz p size r0 a b c d bits e hb)
+  obtain ⟨b0, len, hb0, h1, h2⟩ := h z hz p size r0 a b c d bits e hb
+  exact ⟨b0, len, thE _ _ hb0, h1, h2⟩
 
 theorem FrThA.keepA {th th' : TypedHeapA} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
     (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z))

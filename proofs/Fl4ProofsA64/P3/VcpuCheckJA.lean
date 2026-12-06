@@ -253,7 +253,14 @@ theorem VcpuXferStateA.ntfn_set_idle {AR : A → HwRootA → Prop} {Z : XSetsA}
       scOffD := X.j.1.scOffD,
       cv := fun y hy => by rw [hcap_sl y (Or.inl hy)]; exact X.j.1.cv y hy,
       pml := fun y hy p mp asid hc => by rw [hcap_sl y (Or.inl hy)] at hc; exact X.j.1.pml y hy p mp asid hc,
-      vs := hVs, ext := hExt }
+      vs := hVs, ext := hExt,
+      vsu := by
+        rw [hksb1]
+        exact X.j.1.vsu.of_frame X.j.1.ext.xal (fun b hb => hb.elim
+          (fun hb => hwr_ne (hND.ext_al b hb) (fun e => hND.ne_ext (e ▸ hb)))
+          (fun hb => hwr_ne (hND.vs_al b hb) (fun e => hND.ne_vs (e ▸ hb))))
+          ⟨rfl, fun p hp => hVs_kh _ (Or.inl ⟨p, hp, rfl⟩)⟩
+          (PtClosedA.of_cap fun y hy => Or.inl (hcap_sl y (Or.inl hy))) }
   have hS2 : Stage2CoreA (L := L) Z s1 σ1 :=
     ⟨fun r hr => by rw [hExt_kh r (Or.inr (Or.inl hr))]; exact X.j.2.2.1.obj r hr,
      fun p es h => by

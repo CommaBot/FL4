@@ -493,7 +493,7 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
     · by_cases hvv : v = vc
       · subst hvv; rw [updKSc_same] at hkx; cases hkx; exact R6.snap.mask v hv v0 hkv0
       · rw [updKSc_other _ (fun e => hvv (specPtr_inj e))] at hkx; exact R6.snap.mask v hv x hkx
-  have R6_1 : VcpuRec6A st Z OS Bf s1 σ1 :=
+  have R6_1 : VcpuRec6A st Z H OS Bf s1 σ1 :=
     { snap := hSnap
       vcSym1 := fun t ht hnz => by
         rw [ht_eq t ht 3664#u64 (by decide) (by decide)] at hnz ⊢
@@ -516,7 +516,7 @@ private theorem vcpu_mask_vppi_stage3A {ar : machine.Arch A} {nA : U64}
       frOff := fun y hy p sz r mp ept asid va hcap => by
         rw [L.ksb_wr]; exact R6.frOff y hy p sz r mp ept asid va (by rwa [osk.capA hy] at hcap)
       frTh := R6.frTh.keepA (fun y hy => osk.capA hy) fun _ _ e => e
-      userFr := R6.userFr.keepA (fun y hy => osk.capA hy)
+      userFr := R6.userFr.keepA (fun y hy => osk.capA hy) (fun _ _ e => e)
         (fun p sz _ h => by rw [updKSc_other _ (fun e => by rw [e, hkv0] at h; cases h)]; exact h)
       bfSpec := R6.bfSpec }
   have wv : WritesIn st s s1 (VW st H.tcbs Z.Cs Z.V {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b} (L.ksb s) (fun _ => False)) :=

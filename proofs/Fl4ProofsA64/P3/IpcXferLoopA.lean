@@ -354,6 +354,10 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
         | error _ => exact hrel.elim
         | ok an =>
         obtain ⟨hwf, hanc, hw, hcv, hkd, hsh⟩ := hrel
+        have hrd : RootDerivA nc c := by
+          have w := objects.derive_cap.rt (st := st) s1 (cslotAddrA (caps[j.val]).2) c
+          rw [hr, WP.spec_ok] at w
+          exact RootDerivA.of_p1 (w nc rfl)
         try dsimp only
         by_cases hn : nc = .Null
         · subst hn
@@ -409,7 +413,7 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
           rw [hOK.capA hy]; exact hnul y hy hn'
         obtain ⟨s2, hs2, σ2, hm, J2, T2, SI2, HS2, ⟨hk2, hc2, hnew, hfull, hoth⟩, hWi⟩ :=
           spec_existsA (cap_insert_dBA B1 T1 hsub hnul1 hAs hAd hsn1 hdn1 (B0.can _ hdO) hwf
-            hanc hw hn hal hkd hut hsh' hz hbd hdo (hcv Z.th))
+            hanc hw hn hal hkd hut hsh' hz hbd hdo (hcv Z.th) hrd)
         rw [hs2, bind_ok, hj', bind_ok, WP.spec_ok]
         refine ⟨⟨by first | omega | (dsimp only; omega) | (simp only []; omega), σ2, _, mi1, [],
           hQ.insert _ _ _ _ hq hWi HS2 (capInsert_msA _ _ _ _ _ hm), hu8, hlb, fun r hr => R r ?_, hl, hla, hcu, J2, T2,

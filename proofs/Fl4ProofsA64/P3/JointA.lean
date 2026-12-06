@@ -86,6 +86,7 @@ changed.
 import Fl4ProofsA64.P3.StateRelA
 import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P3.ExtVsDefA
+import Fl4ProofsA64.P3.VsUniqA
 import Fl4ProofsA64.P1.QueueSchedStep
 import Fl4ProofsA64.P1.QueueSchedInv
 import Fl4ProofsA64.P1.QueueCancel
@@ -376,6 +377,9 @@ structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   spec's `stage2Root` objects and normal `PageTable`s. The address half of the integration (`VaOkE` for every mapped
   plain frame cap) is `cv` (`CapValidA`'s frame arm). -/
   ext : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s) σ
+  /-- (Stage 5, `vsinv`) **The VSpace contract record** (`P3/VsUniqA`): a mapped page-table cap's reachable table
+  references are on its walk (Stage-2 and Stage-1 / window tables), an unmapped one names an untracked table. -/
+  vsu : VsUniqA Z.th Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s) (L.ksb s) σ
 
 /-! ## The extension records -/
 

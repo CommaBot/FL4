@@ -94,6 +94,16 @@ theorem JStage3A.offAsE (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
     OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) :=
   fun _ _ hj hq => ptHA_not_asW J.sys.ent.heap J.ko J.sys.ent.ksw J.ptHAll hq hj
 
+/-- **`hYAs`**: no word of a high-window root's first page is an ASID-table word (`ptHAll` covers the second pages of the
+windows' roots; the first page sits in the same `other` heap object, `root_pageA`). -/
+theorem JStage3A.yNotAsW (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j) := by
+  intro y hy j hj
+  obtain ⟨q', z, hq', h1, h2⟩ := J.setsInH.roots y (Or.inr hy)
+  obtain ⟨g1, g2, -, -⟩ := root_pageA J.sys.ent.heap hq' h1 h2 (Or.inl rfl)
+  exact ptHA_not_asW J.sys.ent.heap J.ko J.sys.ent.ksw (P := {y})
+    (fun p hp => by rw [Set.mem_singleton_iff] at hp; subst hp; exact ⟨q', z, hq', g1, g2⟩) (Set.mem_singleton y) hj
+
 /-- `hK`: the state block is word aligned. -/
 theorem JStage3A.ksbAligned (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     Aligned (L.ksb s) :=

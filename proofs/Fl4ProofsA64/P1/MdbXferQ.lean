@@ -190,13 +190,12 @@ theorem lookup_bufKC {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct :
   simp only [bind_ok, lift]
   refine WP.spec_bind (shl1_val hb64) fun size1 hs1 => ?_
   refine (WP.spec_ok _).2 fun _ => ?_
-  have hp : H ptr = some (.other bits.val) := B.sys.fr _ hx ptr sz r m ep asid va hcp bits hb
+  have hp : FrAt H ptr bits := B.sys.fr _ hx ptr sz r m ep asid va hcp bits hb
   have hFo := (B.fo _ hx ptr sz r m ep asid va hcp bits hb).1
   have h12 : 12 ≤ bits.val := by
     cases sz <;> simp only [capability.FrameSize.bits] at hb <;> rw [← okinj hb] <;> simp
-  have hf := hH.fits ptr _ hp
-  have hal := hH.align ptr _ hp
-  simp only [HKind.bits] at hf hal
+  have hf := hp.fits hH
+  have hal := hp.al hH
   have hP : 2 ^ bits.val = 1024 * 2 ^ (bits.val - 10) := by
     rw [show (1024 : Nat) = 2 ^ 10 from rfl, ← Nat.pow_add]; congr 1; omega
   have hP4 : 4 ≤ 2 ^ (bits.val - 10) := by
@@ -219,11 +218,15 @@ theorem lookup_bufKC {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct :
   have hv : (wa ptr o).val = ptr.val + o.val := by
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have hQ : o.val + 1024 ≤ 1024 * Q := by omega
-  refine ⟨⟨by rw [hv]; omega, ptr, bits.val, hp, by rw [hv]; omega, by rw [hv, hP]; omega, fun y hy => ?_⟩,
-    ⟨ptr, bits.val, hp, h12, by rw [hv]; omega, by rw [hv, hP]; omega⟩,
+  obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hp.obj
+  rw [hP] at hq2
+  refine ⟨⟨by rw [hv]; omega, q, z, hq, by rw [hv]; omega, by rw [hv]; omega, fun y hy => ?_⟩,
+    ⟨q, z, hq, by omega, by rw [hv]; omega, by rw [hv]; omega⟩,
     fun v g1 g2 => ⟨sbA ct, hx, ptr, sz, r, m, ep, asid, va, bits, hcp, hb, by rw [hv] at g1; omega,
       by rw [hv] at g2; rw [hP]; omega⟩⟩
-  rw [hP]; exact hFo y hy
+  have := hFo y hy
+  rw [hv]
+  omega
 
 /-- **`lookup_ipc_buffer` of a thread on `SysL`: `0` or a `BufIn ∧ BufK` buffer** (MdbRegRL's `lookup_bufIn` text,
 the frame object's size kept; A64-S1A gen 30: `lookup_bufKC`'s projection). -/

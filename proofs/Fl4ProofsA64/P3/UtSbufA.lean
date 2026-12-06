@@ -148,7 +148,7 @@ theorem utSbufG_keptA {dev : Bool}
     unfold ipcBufOfA at hb
     rw [← hab] at hb
     cases hb
-  have hF' := FrameOK.reset R.fr htr.ut R.src hcx hnd (OS' := OffR p.val (p.val + 2 ^ sb.val) OS) (fun y hy => hy.1)
+  have hF' := FrameOK.reset R.fr htr.ut R.src hcx hnd hRin (OS' := OffR p.val (p.val + 2 ^ sb.val) OS) (fun y hy => hy.1)
     (s' := s) (i' := fi) hcx (fun _ _ _ => rfl)
   rw [hc] at hab hNative
   have hept : x2 = false := hNative
@@ -156,10 +156,13 @@ theorem utSbufG_keptA {dev : Bool}
   obtain ⟨bits', hbits⟩ : ∃ bits', size.bits = ok bits' := by
     cases size <;> exact ⟨_, rfl⟩
   have hobj := hF' _ hsbK ptr size rights x1 false x3 x4 hc bits' hbits
-  obtain ⟨hnR, hqH⟩ := Heap.drop_eq_some.1 hobj
-  have kp : specPtr ptr ∉ utDA p sb.val := fun h => hnR ((hbr ptr _ hqH).1 h)
-  have hfit := hH.fits ptr _ hqH
-  simp only [HKind.bits] at hfit
+  obtain ⟨hqH0, hnR⟩ := FrAt.undrop hobj
+  have hf1 : 1 ≤ 2 ^ bits'.val := Nat.one_le_two_pow
+  have kp : specPtr ptr ∉ utDA p sb.val := fun h => hnR (by
+    have := (utD_memA hsb hpfit hsp ptr).1 h
+    unfold MeetsR; omega)
+  have hfit := hqH0.fits hH
+  obtain ⟨b0, k0, hb0, hbk0, hb01, hb02⟩ := hqH0.obj
   have hpg : pageBitsForSize (frameSizeOfA size) = bits'.val ∧ 10 ≤ bits'.val ∧ bits'.val < 64 := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;>
       exact ⟨by decide, by decide, by decide⟩
@@ -194,8 +197,8 @@ theorem utSbufG_keptA {dev : Bool}
     rw [wa_valP]
     exact Nat.mod_eq_of_lt (by omega)
   have hpos : 0 < 2 ^ bits'.val := Nat.two_pow_pos _
-  exact ut_jointA J.objAlloc R.src hcx hfi hD (Or.inr (Or.inr (Or.inr ⟨_, hqH, rfl⟩))) (a := ptr) (b := wa ptr o)
-    (le_refl _) (by simp only [HKind.bits]; omega) (by omega) (by simp only [HKind.bits]; omega) kp
+  exact ut_jointA J.objAlloc R.src hcx hfi hD (Or.inr (Or.inr (Or.inr ⟨_, hb0, rfl⟩))) (a := ptr) (b := wa ptr o)
+    hb01 (by simp only [HKind.bits]; omega) (by omega) (by simp only [HKind.bits]; omega) kp
 
 /-- **A retained thread's spec IPC buffer misses a childless RAM untyped** (module docstring). -/
 theorem utSbuf_keptA
