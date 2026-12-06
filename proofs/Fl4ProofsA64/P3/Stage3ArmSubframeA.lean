@@ -13,6 +13,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3CapDerivCnA
 import Fl4ProofsA64.P3.FrSubframeJ5A
+import Fl4ProofsA64.P3.Stage3DelInA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
