@@ -627,6 +627,26 @@ theorem rich_paths (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) (hn : n.
         rw [rich_new_word hnc (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at valid
         exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 21) valid).elim
 
+/-- **`rich_J7R2A`**: the `S1aR2` part of the rich J7, with E3's lookup and walk facts as hypotheses. -/
+theorem rich_J7R2A {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n : U64) (hn : n.val ≤ 42)
+    (hlk : VsLk bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) Set.univ richTb richTe {bwv KTb} richLv
+      richRe richBits SR)
+    (hpf : PtFndAll bst (richOS kb ib nc) Set.univ richLv richRe richBits n SR)
+    (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
+    J7R2A bst (w1Ar ar) n richPt (richZA kb ib nc) (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) SR σ m := by
+  have hnc := P.w0.nc128
+  obtain ⟨R2w, -⟩ := w1K_s1aR2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (fun _ => 1) (fun _ => 0) n
+  refine ⟨Set.univ, richTb, {bwv HWn}, richTe, {bwv KTb}, richLv, richRe, richBits, ?_,
+    rich_ktUt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, fun _ => 1, w1Ar_ktab ar, rich_hiK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P _⟩
+  exact ⟨⟨hlk, hpf, rich_rootAgreement (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_stage1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_stage2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn,
+      rich_teH n hn⟩,
+    rich_place (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_poolCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.poolCaps, rich_tableCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.capRefs,
+    rich_paths (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn, rich_pageTables (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_ptHG (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_ptObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
+    rich_nativeRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_eptRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_hvObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_hiCap511 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
+    rich_highLink (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc, rich_highRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_highFootprint,
+    rich_kernelTables richTb (Or.inr (Or.inr (Or.inl rfl))), rich_kernelClosed (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P richLv,
+    rich_rootSlots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n⟩
+
 end r2d
 
 end
