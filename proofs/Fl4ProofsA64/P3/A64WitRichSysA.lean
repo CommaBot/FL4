@@ -805,3 +805,8 @@ end bxi
 end
 
 end Fl4ProofsA64.P3.Wit
+
+#print axioms Fl4ProofsA64.P3.Wit.rd_zero
+#print axioms Fl4ProofsA64.P3.Wit.r_bound
+#print axioms Fl4ProofsA64.P3.Wit.rich_noNt
+#check @Fl4ProofsA64.P3.Wit.r_bound
