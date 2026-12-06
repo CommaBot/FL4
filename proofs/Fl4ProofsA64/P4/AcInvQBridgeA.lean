@@ -506,16 +506,25 @@ theorem replyCap_of
     have : ro = some r := by rw [← hopt]; simp [Notif.optRef, hnz, hrp]
     rw [this]
 
-/-- **`JStage3EntryA ⇒ AcInvQcapA`**, given the slot-typing fact `hsub` (module docstring of `AcInvQA`). -/
+/-- **`JStage3EntryA ⇒ AcInvQcapA`**, 0 new premises: the slot-typing fact `hsub` is the second component of the concrete
+`J5A` slot (`Stage3J5A.lean`), which every P3 top instantiates (`Stage3TcbChainA`'s `Md.J.j5.2.1`). -/
 theorem AcInvQcapA.ofEntry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) : AcInvQcapA σ where
-  epCap _ _ _ _ hh hc := epCap_of X hsub hh hc
-  ntfnCap _ _ _ _ hh hc := ntfnCap_of X hsub hh hc
-  replyCap _ _ _ hh hc := replyCap_of X hsub hh hc
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : AcInvQcapA σ where
+  epCap _ _ _ _ hh hc := epCap_of X X.j5.2.1 hh hc
+  ntfnCap _ _ _ _ hh hc := ntfnCap_of X X.j5.2.1 hh hc
+  replyCap _ _ _ hh hc := replyCap_of X X.j5.2.1 hh hc
 
 end
 
 end
+
+open Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit in
+/-- **`AcInvQcapA` at the `w1` boot state on a one-node platform**. -/
+theorem w1_acInvQcap {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A}
+    (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
+    AcInvQcapA (w1SUA KB IB 1 now mt sl uw) :=
+  AcInvQcapA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
 
 end Fl4ProofsA64.P4
