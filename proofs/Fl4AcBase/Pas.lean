@@ -74,7 +74,11 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   (∀ l1 l2 l3, (l1, .deleteDerived, l2) ∈ aag.policy → (l2, .deleteDerived, l3) ∈ aag.policy →
       (l1, .deleteDerived, l3) ∈ aag.policy) ∧
   (∀ s r ep, (s, .call, ep) ∈ aag.policy → (r, .receive, ep) ∈ aag.policy → (r, .grant, ep) ∈ aag.policy →
-      (s, .control, r) ∈ aag.policy ∧ (r, .control, s) ∈ aag.policy)
+      (s, .control, r) ∈ aag.policy ∧ (r, .control, s) ∈ aag.policy) ∧
+  -- FL4 MCS design clause (S1, Architect ruling 2026-12-06): a thread waiting on a notification that is bound to a
+  -- scheduling context can be handed that context by a signal, so the context's owner may bind it to the waiter.
+  (∀ t ntfn sc, (t, .receive, ntfn) ∈ aag.policy → (ntfn, .schedBind, sc) ∈ aag.policy →
+      (sc, .schedBind, t) ∈ aag.policy)
 
 end PAS
 
