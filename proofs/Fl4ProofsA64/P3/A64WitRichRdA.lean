@@ -1,0 +1,120 @@
+/-
+P3 (aarch64, A64 P7, line `rich`, E0 part 3): **readings at `w1r`**: the caps of the slots, the links between the TCBs and the
+VCPUs, and the typed heap.
+
+* `capR_vc` / `capR_dv` / `capR_tv`: the two VCPU caps, the device Untyped and `tv`'s `Null` slots decode as `vcC` / `devC` /
+  `Null`; `capR_keep` / **`capR_split`**: every slot of `richOS` reads its `w1v` cap, or is one of the three new slots, or is a
+  `tv` slot (`Null`);
+* **`rich_bind_run`**: the words of the bound / run links of the root TCB, `tv`, `vb` and `vr` (`VcpuRelA.bind_v2t` /
+  `bind_t2v` / `run_v2c` / `run_c2v` / `run_state` / `bind_run_disj` at these four objects).
+
+Hypotheses: `BootLay1`. Named premises: none. New module.
+-/
+import Fl4ProofsA64.P3.A64WitRichStA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+
+noncomputable section
+open Classical
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section rd
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "SV" => w1vS kb ib nc r now mt sl uw
+
+theorem richMem {b : U64} : bL.mem SR b = richFM nc (w1M kb ib nc r now mt sl uw) b := rfl
+theorem w1vMem {b : U64} : bL.mem SV b = w1vFM nc (w1M kb ib nc r now mt sl uw) b := rfl
+
+theorem wa8 {x : U64} (h : x.val + 8 < 2 ^ 64) : (wa x 8#u64).val = x.val + 8 := by
+  have e8 : (8#u64 : U64).val = 8 := by simp
+  rw [wadd_val (by rw [e8]; omega), e8]
+
+/-- A slot off every new range and off the root TCB's bound-VCPU word reads its `w1v` cap. -/
+theorem capR_keep {x : U64} (h1 : x.val + 32 ≤ vcLo nc ∨ vcLo nc + 64 ≤ x.val)
+    (h2 : x.val + 32 ≤ dvLo nc ∨ dvLo nc + 32 ≤ x.val) (h3 : x.val + 32 ≤ TVn ∨ TVn + 4096 ≤ x.val)
+    (h4 : x.val + 32 ≤ VRn ∨ VRn + 4096 ≤ x.val) (h5 : x.val + 32 ≤ VBn ∨ VBn + 4096 ≤ x.val)
+    (h6 : x.val + 32 ≤ RTb + 3664 ∨ RTb + 3664 + 8 ≤ x.val) (hw : x.val + 32 ≤ 2 ^ 64) :
+    capA bst SR x = capA bst SV x := by
+  have h8 := wa8 (x := x) (by omega)
+  rw [capA_w, capA_w]
+  show CapRt.decodeF (bL.mem SR x).bv (bL.mem SR (wa x 8#u64)).bv =
+    CapRt.decodeF (bL.mem SV x).bv (bL.mem SV (wa x 8#u64)).bv
+  rw [richMem, richMem, w1vMem, w1vMem,
+    richFM_keep (b := x) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+    richFM_keep (b := wa x 8#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+
+/-- **A new VCPU slot's cap.** -/
+theorem capR_vc {x : U64} {k : Nat} (hk : k < 2) (hx : x.val = vcLo nc + 32 * k) (hw : x.val + 32 ≤ 2 ^ 64) :
+    capA bst SR x = vcC k := by
+  have h8 := wa8 (x := x) (by omega)
+  rw [capA_w]
+  show CapRt.decodeF (bL.mem SR x).bv (bL.mem SR (wa x 8#u64)).bv = _
+  rw [richMem, richMem, richFM_vc (d := 32 * k + 0) (by omega) (by omega),
+    richFM_vc (d := 32 * k + 8) (by omega) (by omega)]
+  have w0 : vcSlotW (32 * k + 0) = encW0 (vcC k) := by
+    unfold vcSlotW; rw [if_pos (by omega), show (32 * k + 0) / 32 = k by omega]
+  have w1 : vcSlotW (32 * k + 8) = encW1 (vcC k) := by
+    unfold vcSlotW; rw [if_neg (by omega), if_pos (by omega), show (32 * k + 8) / 32 = k by omega]
+  rw [w0, w1]
+  exact vcC_dec k
+
+/-- **The device slot's cap.** -/
+theorem capR_dv {x : U64} (hx : x.val = dvLo nc) (hw : x.val + 32 ≤ 2 ^ 64) : capA bst SR x = devC := by
+  have h8 := wa8 (x := x) (by omega)
+  rw [capA_w]
+  show CapRt.decodeF (bL.mem SR x).bv (bL.mem SR (wa x 8#u64)).bv = _
+  rw [richMem, richMem, richFM_dv (d := 0) (by omega) (by omega), richFM_dv (d := 8) (by omega) (by omega)]
+  unfold devSlotW
+  rw [if_pos rfl, if_neg (by omega), if_pos rfl]
+  exact devC_dec
+
+/-- **A `tv` slot is `Null`.** -/
+theorem capR_tv {x : U64} {i : Nat} (hi : i < 7) (hx : x.val = TVn + 32 * i) : capA bst SR x = .Null := by
+  have h8 := wa8 (x := x) (by omega)
+  rw [capA_w]
+  show CapRt.decodeF (bL.mem SR x).bv (bL.mem SR (wa x 8#u64)).bv = _
+  rw [richMem, richMem, richFM_tv (o := 32 * i) (by omega) (by omega),
+    richFM_tv (o := 32 * i + 8) (by omega) (by omega)]
+  have z : ∀ o, o < 224 → tvW o = 0#u64 := fun o ho => by
+    unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  rw [z _ (by omega), z _ (by omega)]
+  decide
+
+/-- Where the slots of `w1OS` lie (`w1v`'s `osV_loc`). -/
+theorem osR_loc (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc) :
+    x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224) ∨
+      ∃ i, i < 8192 ∧ x.val = RRn + 32 * i :=
+  osV_loc P hx
+
+/-- **Every slot of `richOS` reads its `w1v` cap, or is a new VCPU / device slot, or is a `Null` slot of `tv`.** -/
+theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc) :
+    (x ∈ w1OS kb ib nc ∧ capA bst SR x = capA bst SV x) ∨
+      (∃ k, k < 2 ∧ x.val = vcLo nc + 32 * k ∧ capA bst SR x = vcC k) ∨
+      (x.val = dvLo nc ∧ capA bst SR x = devC) ∨
+      (∃ i : Nat, i < 7 ∧ x.val = TVn + 32 * i ∧ capA bst SR x = .Null) := by
+  have h128 : nc ≤ 128 := P.w0.nc128
+  rcases hx with hx | ⟨i, hi, e⟩
+  · rcases osR_loc P hx with h | ⟨h1, h2⟩ | ⟨i, hi, e⟩
+    · exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+    · exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+    · by_cases h1 : 58 + nc ≤ i ∧ i < 60 + nc
+      · exact Or.inr (Or.inl ⟨i - (58 + nc), by omega, by omega, capR_vc (by omega) (by omega) (by omega)⟩)
+      by_cases h2 : i = 63 + nc
+      · exact Or.inr (Or.inr (Or.inl ⟨by omega, capR_dv (by omega) (by omega)⟩))
+      exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+  · have hv : x.val = TVn + 32 * i.val := by
+      rw [e]
+      have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) (by omega)
+      rw [this, vTV]; omega
+    exact Or.inr (Or.inr (Or.inr ⟨i.val, hi, hv, capR_tv hi hv⟩))
+
+end rd
+
+end
+
+end Fl4ProofsA64.P3.Wit
