@@ -11,6 +11,7 @@ cap is derived here from `FrAt` + `HeapOK.align` and the cap decoder's `EncWf`, 
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3DecErrBaseA
+import Fl4ProofsA64.P3.Stage3VsArmFactsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.ReplyErr
