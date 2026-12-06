@@ -8,8 +8,8 @@ P4 (DESIGN.md §9), S2c, AArch64: **FL4 TCB invocations `invokeFl4Tcb` keep `Int
 * `fpuTransfer`: `fl4FpuFlush` (save the live FPU image into the owned TCB), then either a write of the 520-byte FPU
   image into the user frame (`toFrame`) or a read from it (`fromFrame`, followed by releasing the owner).  The write
   needs **write authority over the frame bytes**: premise `hfr : ∀ n < 520, aag.objAbs (frame + n) = aag.subject`
-  [J] (the frame is a frame the subject's `FrameCap` with write right names: S3b entry layer; the same shape as
-  S2b's `regOwn_step`).
+  [J-pending, S3b] (to be derived in S3b from the entry layer, the l4v `auth_ipc_buffers` shape, or carried as an
+  explicit [S] scope; the same shape as S2b's `regOwn_step`).
 Premise otherwise: `aag.objAbs t = aag.subject` (from `ThreadCap`, `PolicyWf.1`).
 -/
 import Fl4ProofsA64.P4.AcTcbFpu
