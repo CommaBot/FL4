@@ -182,7 +182,7 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 local notation "PP" => Fl4ProofsA64.P2.BootEpB.w1Pp kb ib nc r now mt sl uw
 
 /-- **A word off every changed range is `w1`'s.** -/
-theorem rM_keep {b : U64} (h : (b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val) ∧ (b.val < dvLo nc ∨ dvLo nc + 32 ≤ b.val) ∧
+theorem rM_keep {b : U64} (h : (b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val) ∧ (b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) ∧
     (b.val < TVn ∨ TVn + 4096 ≤ b.val) ∧ (b.val < VRn ∨ VRn + 4096 ≤ b.val) ∧ (b.val < VBn ∨ VBn + 4096 ≤ b.val) ∧
     b.val ≠ RTb + 3664 ∧ (b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) ∧ b.val ≠ PLn + 16 ∧ b.val ≠ PLn + 24 ∧
     (b.val < S2n ∨ NEn ≤ b.val)) : bL.mem SR b = bL.mem S1 b := by
