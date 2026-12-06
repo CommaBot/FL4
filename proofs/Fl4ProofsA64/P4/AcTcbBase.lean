@@ -203,7 +203,7 @@ theorem getTcb_some {t : ObjRef} {σ : State Z} {x : Tcb} (h : getTcb t σ = som
     cases ko <;> simp at h
     subst h; rfl
 
-theorem threadSet_mem {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit × State Z}
+theorem threadSet_memT {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit × State Z}
     (h : y ∈ ((threadSet f t : SMonad Z Unit) σ).1) :
     ∃ x, σ.kheap t = some (.tcb x) ∧ y = ((), updHeap σ t (.tcb (f x))) := by
   unfold threadSet at h
@@ -217,7 +217,7 @@ theorem threadSet_mem {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit ×
 theorem PIV.threadSet {f : Tcb → Tcb} {t : ObjRef} (hown : aag.objAbs t = aag.subject)
     (hf : ∀ x, TcbPolEq x (f x)) : PIV aag (threadSet f t : SMonad Z Unit) := by
   intro s hs y hy
-  obtain ⟨x, hk, rfl⟩ := threadSet_mem hy
+  obtain ⟨x, hk, rfl⟩ := threadSet_memT hy
   exact ⟨Integrity.of_ownedUpd s t _ hown, hs.of_tcbPol hk (hf x).sub⟩
 
 theorem asUser_mem {α : Type} {f : UserMonad α} {t : ObjRef} {σ : State Z} {y : α × State Z}

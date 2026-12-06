@@ -28,7 +28,7 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 theorem PIV.threadSet_sub {f : Tcb → Tcb} {t : ObjRef} (hown : aag.objAbs t = aag.subject)
     (hf : ∀ x, TcbPolSub aag t x (f x)) : PIV aag (Fl4SpecA64.threadSet f t : SMonad Z Unit) := by
   intro s hs y hy
-  obtain ⟨x, hk, rfl⟩ := threadSet_mem hy
+  obtain ⟨x, hk, rfl⟩ := threadSet_memT hy
   exact ⟨Integrity.of_ownedUpd s t _ hown, hs.of_tcbPol hk (hf x)⟩
 
 theorem threadSetDomain_piv {t : ObjRef} (hown : aag.objAbs t = aag.subject) {d : Domain}

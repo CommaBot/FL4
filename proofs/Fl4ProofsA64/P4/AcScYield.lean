@@ -80,9 +80,9 @@ theorem yieldBlock_iv (hmq : aag.mayEditReadyQueues) {sc : ObjRef} (hown : aag.o
   refine IV.bind (Q' := fun ct s => PasRefined aag s ∧ aag.objAbs ct = aag.subject)
     (IV.gets _ fun s hs => hs) fun ct => ?_
   refine IV.bind (Q' := fun _ s => PasRefined aag s ∧ aag.objAbs ct = aag.subject)
-    (ro_keep fun s y hy => by obtain ⟨x, _, e⟩ := threadGet_mem hy; rw [e]) fun p1 => ?_
+    (ro_keep fun s y hy => by obtain ⟨x, _, e⟩ := threadGet_memT hy; rw [e]) fun p1 => ?_
   refine IV.bind (Q' := fun _ s => PasRefined aag s ∧ aag.objAbs ct = aag.subject)
-    (ro_keep fun s y hy => by obtain ⟨x, _, e⟩ := threadGet_mem hy; rw [e]) fun p2 => ?_
+    (ro_keep fun s y hy => by obtain ⟨x, _, e⟩ := threadGet_memT hy; rw [e]) fun p2 => ?_
   refine IV.ite _ (fun _ => ?_) fun _ => ?_
   · refine IV.bind (Q' := fun _ s => PasRefined aag s)
       (IV.conseq (tcbSchedAction_piv hmq _ _) (fun s hs => hs.1) fun _ _ h => h) fun _ => ?_

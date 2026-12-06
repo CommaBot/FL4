@@ -46,7 +46,7 @@ theorem fl4CancelRun_piv {t : ObjRef} (hs : aag.objAbs t = aag.subject) : PIV aa
   intro σ hp y hy
   unfold fl4CancelRun getRunVcpu at hy
   obtain ⟨⟨vo, s1⟩, hy1, h1⟩ := bind_mem hy
-  obtain ⟨x, hkx, e1⟩ := threadGet_mem hy1
+  obtain ⟨x, hkx, e1⟩ := threadGet_memT hy1
   have e1' : vo = x.tcbExt.tcbRunVcpu ∧ s1 = σ := Prod.mk.inj e1
   obtain ⟨rfl, rfl⟩ := e1'
   cases hv : x.tcbExt.tcbRunVcpu with
@@ -88,7 +88,7 @@ theorem fl4CancelRun_piv {t : ObjRef} (hs : aag.objAbs t = aag.subject) : PIV aa
         subst this
         simp [updHeap] at ht
     unfold setRunVcpu at h2
-    obtain ⟨x2, hk2, e5⟩ := threadSet_mem h2
+    obtain ⟨x2, hk2, e5⟩ := threadSet_memT h2
     subst e5
     exact ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ t _ hs), P1.of_tcbPol hk2
       ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl rfl⟩⟩

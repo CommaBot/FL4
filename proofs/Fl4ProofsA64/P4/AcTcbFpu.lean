@@ -88,7 +88,7 @@ theorem archThreadSet_arch {f : ArchTcb → ArchTcb} {t : ObjRef} (s : State Z) 
     (hy : y ∈ ((archThreadSet f t : SMonad Z Unit) s).1) : y.2.archState = s.archState := by
   have : (archThreadSet f t : SMonad Z Unit) = threadSet (fun x => { x with tcbArch := f x.tcbArch }) t := rfl
   rw [this] at hy
-  obtain ⟨x, hk, rfl⟩ := threadSet_mem hy
+  obtain ⟨x, hk, rfl⟩ := threadSet_memT hy
   rfl
 
 /-- The invariant: the current FPU owner is `c`, and it is owned by the subject if it exists. -/

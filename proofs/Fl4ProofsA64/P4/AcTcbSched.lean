@@ -71,7 +71,7 @@ theorem PIV.assertOpt {α : Type} (o : Option α) : PIV aag (NonDet.assertOpt o 
 
 theorem PIV.threadGet {α : Type} (f : Tcb → α) (t : ObjRef) : PIV aag (threadGet f t : SMonad Z α) := by
   intro s hs y hy
-  obtain ⟨x, hk, e⟩ := threadGet_mem hy
+  obtain ⟨x, hk, e⟩ := threadGet_memT hy
   rw [e]
   exact ⟨Integrity.refl _ _, hs⟩
 

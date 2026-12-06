@@ -209,7 +209,7 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
 
 /-! ### The steps -/
 
-theorem threadGet_mem {α : Type} {f : Tcb → α} {t : ObjRef} {σ : State Z} {y : α × State Z}
+theorem threadGet_memT {α : Type} {f : Tcb → α} {t : ObjRef} {σ : State Z} {y : α × State Z}
     (h : y ∈ ((threadGet f t : SMonad Z α) σ).1) : ∃ x, σ.kheap t = some (.tcb x) ∧ y = (f x, σ) := by
   unfold threadGet at h
   obtain ⟨⟨x, s1⟩, hy1, h1⟩ := bind_mem h
@@ -234,7 +234,7 @@ theorem bindNotification_step {σ : State Z} {tcb n : ObjRef} {y : Unit × State
   have P1 : PasRefined aag (updHeap σ n (.notification { ntf with ntfnBoundTcb := some tcb })) :=
     hp.of_ntfnUpd hk rfl
   unfold setTcbObjRef at h1
-  obtain ⟨x, hkx, rfl⟩ := threadSet_mem h1
+  obtain ⟨x, hkx, rfl⟩ := threadSet_memT h1
   refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
   exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs, by rw [hs]; exact hrt⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
@@ -245,7 +245,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
   unfold unbindNotification at h
   obtain ⟨⟨no, s1⟩, hy1, h1⟩ := bind_mem h
   unfold getTcbObjRef at hy1
-  obtain ⟨x, hkx0, e1⟩ := threadGet_mem hy1
+  obtain ⟨x, hkx0, e1⟩ := threadGet_memT hy1
   have e1' : no = x.tcbBoundNotification ∧ s1 = σ := Prod.mk.inj e1
   obtain ⟨rfl, rfl⟩ := e1'
   cases hb : x.tcbBoundNotification with
@@ -267,7 +267,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
     have P1 : PasRefined aag (updHeap s1 n (.notification { ntf with ntfnBoundTcb := none })) :=
       hp.of_ntfnUpd hk rfl
     unfold setTcbObjRef at h2
-    obtain ⟨x2, hkx, rfl⟩ := threadSet_mem h2
+    obtain ⟨x2, hkx, rfl⟩ := threadSet_memT h2
     refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
     exact ⟨rfl, Or.inl rfl, Or.inr (Or.inl rfl), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
