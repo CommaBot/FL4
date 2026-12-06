@@ -149,7 +149,7 @@ theorem rich_tableCaps (P : BootLay1 kb ib nc) (T : S1aTableCaps bst (w1OS kb ib
 /-! ## `S1aPoolCaps` -/
 
 /-- **`richH` keeps `w1H`'s kind on `w1Pt` and the kernel table.** -/
-theorem rich_H_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) : richH kb ib nc p = w1H kb ib nc p := by
+theorem rich_H_oldS {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) : richH kb ib nc p = w1H kb ib nc p := by
   have hv : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b ∨ p.val = KTb := by
     rcases hp with h | h
     · have h' : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := h
@@ -161,7 +161,7 @@ theorem rich_H_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) : richH
 
 theorem rich_KtH_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) :
     KtH (richH kb ib nc) {bwv KTb} p = KtH (w1H kb ib nc) {bwv KTb} p := by
-  by_cases h : p ∈ ({bwv KTb} : Set U64) <;> simp [KtH, Heap.add, h, rich_H_old (kb := kb) (ib := ib) (nc := nc) hp]
+  by_cases h : p ∈ ({bwv KTb} : Set U64) <;> simp [KtH, Heap.add, h, rich_H_oldS (kb := kb) (ib := ib) (nc := nc) hp]
 
 /-- **A word of an old page (or the kernel table) reads the same at `w1r` as at `w1`**, but for the two new descriptors
 of the pool page. -/

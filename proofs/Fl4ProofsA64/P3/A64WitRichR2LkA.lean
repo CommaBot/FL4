@@ -131,7 +131,7 @@ theorem lk_word_h1 (hnc : nc ≤ 128) (o : U64) (ho : o.val < 4096) :
     (Or.inr (Or.inr ⟨by omega, by omega⟩))]
   exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
 
-theorem rich_active_pool (P : BootLay1 kb ib nc) {pool : U64} (hp : pool ∈ PoolSet bst Set.univ SR) :
+theorem rich_active_poolS (P : BootLay1 kb ib nc) {pool : U64} (hp : pool ∈ PoolSet bst Set.univ SR) :
     pool = bwv PLb := by
   obtain ⟨_, o, h1, h2, h8, hm, hn⟩ := hp
   change bL.mem SR (wa kb o) = pool at hm
@@ -147,7 +147,7 @@ theorem rich_active_word (P : BootLay1 kb ib nc) {pool o : U64} (hp : pool ∈ P
     bL.mem SR (wa pool o) = bwv VSb ∨ bL.mem SR (wa pool o) = bwv (S2n + 1) ∨
       bL.mem SR (wa pool o) = bwv (HWn + 2) := by
   have hnc := P.w0.nc128
-  rw [rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp] at hn ⊢
+  rw [rich_active_poolS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp] at hn ⊢
   rw [rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P o ho] at hn ⊢
   by_cases e16 : o.val = 16
   · rw [if_pos e16]; exact Or.inr (Or.inl rfl)
@@ -434,7 +434,7 @@ theorem lk_root (P : BootLay1 kb ib nc) {ptr : U64}
     NoRoot bst (PoolSet bst Set.univ SR) ∅ SR ptr := by
   refine ⟨Set.notMem_empty _, ?_⟩
   intro pool hp o ho h8 hn0
-  obtain rfl := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp
+  obtain rfl := rich_active_poolS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp
   rcases rich_active_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp ho hn0 with w | w | w
   · rw [w]; exact ⟨fun _ => h.1, fun hh => (hh rfl).elim⟩
   · rw [w]

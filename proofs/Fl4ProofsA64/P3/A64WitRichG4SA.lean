@@ -202,7 +202,7 @@ theorem richCsA_wf (nc : Nat) : Fl4SpecA64.wellFormedCnodeN 13 (richCsA nc) := b
   unfold Fl4SpecA64.wellFormedCnodeN Fl4SpecA64.dom richCsA
   ext x; by_cases h : x.length = 13 <;> simp [h]
 
-theorem rcap_cases (nc i : Nat) : rcapOf nc i = capOf nc i ∨ (∃ k, rcapOf nc i = newC k) ∨
+theorem rcap_casesS (nc i : Nat) : rcapOf nc i = capOf nc i ∨ (∃ k, rcapOf nc i = newC k) ∨
     (∃ k, rcapOf nc i = vcC k) ∨ rcapOf nc i = devC ∨ rcapOf nc i = tvC := by
   unfold rcapOf
   split_ifs
@@ -275,7 +275,7 @@ theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
     unfold richCsA at e
     rw [if_pos hl] at e
     have ea : a = absCapA (rcapOf 1 (blvA idx)) := (Option.some.inj e).symm
-    rcases rcap_cases 1 (blvA idx) with h | ⟨k, h⟩ | ⟨k, h⟩ | h | h
+    rcases rcap_casesS 1 (blvA idx) with h | ⟨k, h⟩ | ⟨k, h⟩ | h | h
     · left
       rw [specCapAt_cnode k1 (rootCsA_wf 1)]
       unfold rootCsA
@@ -543,7 +543,7 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
         unfold richCsA at ec'
         rw [if_pos hl] at ec'
         have ea : a = absCapA (rcapOf 1 (blvA b)) := (Option.some.inj ec').symm
-        rcases rcap_cases 1 (blvA b) with h | ⟨k', h⟩ | ⟨k', h⟩ | h | h
+        rcases rcap_casesS 1 (blvA b) with h | ⟨k', h⟩ | ⟨k', h⟩ | h | h
         · refine I.irqN.ref (specPtr (bwv RRb)) (.cnode 13 (rootCsA 1)) b a w1KA_rr ?_
           show rootCsA 1 b = some a
           unfold rootCsA
@@ -596,12 +596,12 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
 
 /-! ## `sq`: the scheduler queues invariant -/
 
-theorem w1H_end {q : U64} {k : HKind} (h : w1H KB IB 1 q = some k) : q.val + 2 ^ k.bits ≤ S2n := by
+theorem w1H_endS {q : U64} {k : HKind} (h : w1H KB IB 1 q = some k) : q.val + 2 ^ k.bits ≤ S2n := by
   rcases w1H_pos lay1 h with ⟨-, hb⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨j, j1, j2, j3, e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ <;>
     simp only [HKind.bits] at * <;> omega
 
 theorem w1_tcb_end {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) : t.val + 4096 ≤ S2n := by
-  have := w1H_end (show w1H KB IB 1 t = some .tcb from ht)
+  have := w1H_endS (show w1H KB IB 1 t = some .tcb from ht)
   simp only [HKind.bits] at this
   omega
 
@@ -640,7 +640,7 @@ theorem rich_omega_cases {a : U64} (h : a ∈ (richH KB IB 1).omega) :
 
 theorem w1_omega_lt {a : U64} (h : a ∈ (w1H KB IB 1).omega) : a.val < S2n := by
   obtain ⟨-, p, k, hp, -, hin⟩ := h
-  have := w1H_end hp
+  have := w1H_endS hp
   obtain ⟨h1, h2⟩ := hin
   omega
 

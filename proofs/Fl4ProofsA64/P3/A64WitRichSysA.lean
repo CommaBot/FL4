@@ -40,7 +40,7 @@ theorem rich_tcbs_iff (P : BootLay1 kb ib nc) {t : U64} :
     · exact richH_new (by simp [newH, vTV])
     · exact richH_of_w1 P h
 
-theorem rich_scs (P : BootLay1 kb ib nc) : (richH kb ib nc).scs = (w1H kb ib nc).scs := by
+theorem rich_scsS (P : BootLay1 kb ib nc) : (richH kb ib nc).scs = (w1H kb ib nc).scs := by
   ext p; constructor
   · rintro ⟨z, h⟩
     rcases rich_kind P h with ⟨-, e⟩ | g
@@ -161,15 +161,15 @@ end sys
 /-! ## `VsTyR` -/
 
 /-- **The Stage-1 tables of `w1r`**: `w1`'s and the high window with its level-1 page. -/
-def richTb : Set U64 := {p | p ∈ w1Tb ∨ p.val = HWn ∨ p.val = H1n}
+def richTbS : Set U64 := {p | p ∈ w1Tb ∨ p.val = HWn ∨ p.val = H1n}
 
 /-- Their levels (the window's root is level `0`, its level-1 page `1`). -/
-def richLv (p : U64) : Nat := if p.val = H1n then 1 else w1Lv p
+def richLvS (p : U64) : Nat := if p.val = H1n then 1 else w1Lv p
 
-theorem richLv_w1 {p : U64} (hp : p ∈ w1Tb) : richLv p = w1Lv p := by
-  unfold richLv; rcases hp with e | e | e | e <;> rw [if_neg (by omega)]
+theorem richLv_w1 {p : U64} (hp : p ∈ w1Tb) : richLvS p = w1Lv p := by
+  unfold richLvS; rcases hp with e | e | e | e <;> rw [if_neg (by omega)]
 
-theorem w1Tb_rich {p : U64} (hp : p ∈ w1Tb) : p ∈ richTb := Or.inl hp
+theorem w1Tb_rich {p : U64} (hp : p ∈ w1Tb) : p ∈ richTbS := Or.inl hp
 
 theorem w1Tb_ne {p : U64} (hp : p ∈ w1Tb) : p.val ≠ HWn ∧ p.val ≠ H1n := by
   rcases hp with e | e | e | e <;> omega
@@ -241,15 +241,15 @@ theorem rM_hw (hnc : nc ≤ 128) {q : U64} (hq : q.val = HWn ∨ q.val = H1n) {o
   · rw [if_pos e, if_neg (by omega), if_pos (by omega)]
   · rw [if_neg e, if_neg (by omega), if_neg (by omega)]
 
-theorem richLv_hw {q : U64} (h : q.val = HWn) : richLv q = 0 := by
-  unfold richLv w1Lv; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+theorem richLv_hwS {q : U64} (h : q.val = HWn) : richLvS q = 0 := by
+  unfold richLvS w1Lv; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
-theorem richLv_h1 {q : U64} (h : q.val = H1n) : richLv q = 1 := by
-  unfold richLv; rw [if_pos h]
+theorem richLv_h1S {q : U64} (h : q.val = H1n) : richLvS q = 1 := by
+  unfold richLvS; rw [if_pos h]
 
 /-- **`VsTyR` at `w1r`.** -/
 theorem rich_vsTy (P : BootLay1 kb ib nc) :
-    VsTyR bst (LawfulStore.ksb (st := bst) SR) (PoolSet bst PP SR) (∅ : Set U64) richTb richLv SR := by
+    VsTyR bst (LawfulStore.ksb (st := bst) SR) (PoolSet bst PP SR) (∅ : Set U64) richTbS richLvS SR := by
   have h128 := P.w0.nc128
   have hk := P.kbR
   have V1 : VsTy bst kb (PoolSet bst Set.univ S1) w1Tb w1Lv S1 :=
@@ -271,7 +271,7 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
     · rcases pool_cases P hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
       · rw [e, s2tag] at htag; exact absurd htag (by decide)
       · rw [e, hwun]
-        exact ⟨Or.inr (Or.inl (bwv_val (by norm_num))), richLv_hw (bwv_val (by norm_num))⟩
+        exact ⟨Or.inr (Or.inl (bwv_val (by norm_num))), richLv_hwS (bwv_val (by norm_num))⟩
       · rw [e] at hne htag ⊢
         obtain ⟨a, b⟩ := (V1.pool q hq.1 o ho h8 hne).2 htag
         exact ⟨w1Tb_rich a, by rw [richLv_w1 a]; exact b⟩
@@ -287,7 +287,7 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
     · rw [rM_hw h128 (Or.inl hq) ho] at htag ⊢
       by_cases e : q.val = HWn ∧ o.val = 4088
       · rw [if_pos e, h1tab]
-        exact ⟨Or.inr (Or.inr (bwv_val (by norm_num))), by rw [richLv_h1 (bwv_val (by norm_num)), richLv_hw hq]⟩
+        exact ⟨Or.inr (Or.inr (bwv_val (by norm_num))), by rw [richLv_h1S (bwv_val (by norm_num)), richLv_hwS hq]⟩
       · rw [if_neg e] at htag; exact absurd htag (by decide)
     · rw [rM_hw h128 (Or.inr hq) ho, if_neg (by omega)] at htag
       exact absurd htag (by decide)
@@ -533,7 +533,7 @@ theorem sc_loc (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : p.val +
   · right; exact vSC
 
 theorem r_scReply (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (HR).scs) : bL.mem SR (scReplyA p) = 0#u64 := by
-  rw [rich_scs P] at hp
+  rw [rich_scsS P] at hp
   have h128 := P.w0.nc128
   have hv : (wa p layout.sc.REPLY).val = p.val + 32 :=
     wal (by simp [layout.sc.REPLY]) (by rcases sc_loc P hp with h | h <;> omega)
@@ -545,7 +545,7 @@ theorem r_scReply (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (HR).scs) : bL.m
 theorem rich_bound (P : BootLay1 kb ib nc) : BoundInv bst (HR).tcbs (HR).scs SR := by
   have W := w1_bound (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
   have hit : bL.idleW S1 ∈ (H1).tcbs := w1_idleT P (bootH_tcbs (idle1_mem P))
-  rw [rich_scs P]
+  rw [rich_scsS P]
   exact
   { q := fun t ht h => by rw [r_inq P ht] at h; simp at h
     r := fun t ht h => by rw [r_inq P ht] at h; simp at h
@@ -569,7 +569,7 @@ theorem noRp_r (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (HR).replies) : Fal
 
 /-- **`ReplyInv` at `w1r`** (no reply object). -/
 theorem rich_reply (P : BootLay1 kb ib nc) : ReplyInv bst (HR).tcbs (HR).replies (HR).scs SR := by
-  rw [rich_scs P]
+  rw [rich_scsS P]
   exact
   { reply := fun t ht h => by
       rcases r_st P ht with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] at h
@@ -584,8 +584,8 @@ theorem rich_reply (P : BootLay1 kb ib nc) : ReplyInv bst (HR).tcbs (HR).replies
     next := fun _ hr => (noRp_r P hr).elim
     prev := fun _ hr => (noRp_r P hr).elim
     back := fun _ hr => (noRp_r P hr).elim
-    screp := fun c hc h => absurd (r_scReply P (by rw [rich_scs P]; exact hc)) h
-    idle := fun c hc _ => r_scReply P (by rw [rich_scs P]; exact hc)
+    screp := fun c hc h => absurd (r_scReply P (by rw [rich_scsS P]; exact hc)) h
+    idle := fun c hc _ => r_scReply P (by rw [rich_scsS P]; exact hc)
     head := fun _ hr => (noRp_r P hr).elim }
 
 /-- **`SgOK` at `w1r`.** -/
@@ -661,7 +661,7 @@ theorem rich_noNt (P : BootLay1 kb ib nc) {n : U64} (hn : n ∈ (HR).ntfns) : Fa
 /-- **`ScExtra` at `w1r`.** -/
 theorem rich_scx (P : BootLay1 kb ib nc) : ScExtra bst (HR).tcbs (bootCs nc) (HR).scs (HR).ntfns SR := by
   have W := w1_scx (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
-  have hS : (HR).scs = (H1).scs := rich_scs P
+  have hS : (HR).scs = (H1).scs := rich_scsS P
   have hT : ∀ {x : U64}, x ∈ (H1).tcbs → x ∈ (HR).tcbs := fun hx => (rich_tcbs_iff P).2 (Or.inr hx)
   have h128 := P.w0.nc128
   refine
@@ -759,7 +759,7 @@ theorem rich_scsok (P : BootLay1 kb ib nc) :
     SCsOK bst (HR).tcbs (HR).omega (HR).frame (HR).scs (HR).scBits (HR).scs SR := by
   have W := w1_scsok (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
   have X := w1_scx (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
-  have hS : (HR).scs = (H1).scs := rich_scs P
+  have hS : (HR).scs = (H1).scs := rich_scsS P
   have hZ : ∀ p ∈ (H1).scs, (HR).scBits p = (H1).scBits p := fun p hp => by
     obtain ⟨z, hz⟩ := hp
     rw [Heap.scBits_eq hz, Heap.scBits_eq (richH_of_w1 P hz)]

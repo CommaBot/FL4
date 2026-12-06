@@ -42,7 +42,7 @@ theorem richH_tv : richH kb ib nc (bwv TVn) = some .tcb := by
   unfold richH; rw [vTV, if_pos rfl]
 
 /-- Every object of the typed heap is `tv`, a new VCPU page, or `w1v`'s (off the three). -/
-theorem richTh_cases {p : U64} {k : ObjKindA} (h : richThA kb ib nc p = some k) :
+theorem richTh_casesS {p : U64} {k : ObjKindA} (h : richThA kb ib nc p = some k) :
     (p = bwv TVn ∧ k = .tcb) ∨ ((p = bwv VRn ∨ p = bwv VBn) ∧ k = .other 4096) ∨
       (p ≠ bwv TVn ∧ p ≠ bwv VRn ∧ p ≠ bwv VBn ∧ w1vThA kb ib nc p = some k) := by
   unfold richThA at h

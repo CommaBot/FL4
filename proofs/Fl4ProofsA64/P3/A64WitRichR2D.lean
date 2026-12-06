@@ -288,7 +288,7 @@ theorem w1Pt_below {q : U64} (h : q ∈ w1Pt) : q.val + 4096 ≤ HWn := by
   rcases h with e | e | e | e | e <;> omega
 
 /-- `S1aR2Place` at `w1r`. -/
-theorem rich_place (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
+theorem rich_placeS (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
     S1aR2Place richPt (PoolSet bst Set.univ SR) richTb {bwv HWn} richTe richLv richBits kb where
   pools q hq := by
     have := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hq
@@ -640,7 +640,7 @@ theorem rich_J7R2A_hyp {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) 
     rich_ktUt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, fun _ => 1, w1Ar_ktab ar, rich_hiK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P _⟩
   exact ⟨⟨hlk, hpf, rich_rootAgreement (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_stage1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_stage2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn,
       rich_teH n hn⟩,
-    rich_place (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_poolCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.poolCaps, rich_tableCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.capRefs,
+    rich_placeS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_poolCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.poolCaps, rich_tableCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P R2w.capRefs,
     rich_paths (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P n hn, rich_pageTables (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_ptHG P, rich_ptObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
     rich_nativeRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_eptRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P, rich_hvObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_hiCap511 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
     rich_highLink (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc, rich_highRoots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_highFootprint,

@@ -174,7 +174,7 @@ theorem rich_thT (t : U64) : richThA kb ib nc t = some .tcb ↔ t ∈ (richH kb 
   have J := rich_w1J (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P
   constructor
   · intro h
-    rcases richTh_cases h with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+    rcases richTh_casesS h with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
     · exact richH_tv
     · cases e
     · have := (J.thT t).1 (w1vTh_tcb h')
@@ -232,7 +232,7 @@ theorem rich_scOffD : ∀ p, InDomA (richZA kb ib nc) p →
       cases e : richThA kb ib nc p with
       | none => exact absurd e hp
       | some k => exact ⟨k, rfl⟩
-    rcases richTh_cases hk with ⟨rfl, -⟩ | ⟨h | h, -⟩ | ⟨n1, n2, n3, h'⟩
+    rcases richTh_casesS hk with ⟨rfl, -⟩ | ⟨h | h, -⟩ | ⟨n1, n2, n3, h'⟩
     · exact sp_ne_scA (by norm_num) (by norm_num)
     · subst h; exact sp_ne_scA (by norm_num) (by norm_num)
     · subst h; exact sp_ne_scA (by norm_num) (by norm_num)
@@ -306,7 +306,7 @@ omit hW in
 theorem richTh_info {p : U64} {k : ObjKindA} (h : richThA kb ib nc p = some k) :
     (p.val = TVn ∧ k.size = 4096) ∨ (p.val = VRn ∧ k.size = 4096) ∨ (p.val = VBn ∧ k.size = 4096) ∨
       (p.val = FRn ∧ k.size = 2 ^ 21) ∨ (w1ThA kb ib nc p = some k ∧ p.val + k.size ≤ IMb + 4096) := by
-  rcases richTh_cases h with ⟨rfl, rfl⟩ | ⟨hp, rfl⟩ | ⟨-, -, -, h'⟩
+  rcases richTh_casesS h with ⟨rfl, rfl⟩ | ⟨hp, rfl⟩ | ⟨-, -, -, h'⟩
   · exact Or.inl ⟨vTV, rfl⟩
   · rcases hp with rfl | rfl
     · exact Or.inr (Or.inl ⟨vVR, rfl⟩)
@@ -380,7 +380,7 @@ theorem rich_stateRelA :
     · exact h
   constructor
   · intro p r' h
-    rcases richTh_cases h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+    rcases richTh_casesS h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
     · cases e
     · cases e
     · have hb := back h' (fun _ e => by cases e)
@@ -412,7 +412,7 @@ theorem rich_stateRelA :
             rw [rich_memEq hL hK P (y := p) ⟨p, Or.inl ⟨0, hbt, 0, by norm_num, (slotAddrA_zero p).symm⟩⟩]
             exact hrel
   · intro t h
-    rcases richTh_cases h with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+    rcases richTh_casesS h with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
     · refine ⟨tcbVmA, richK_tv, fun i hi => ?_⟩
       refine ⟨.nullCap, tcbVm_slot hi, ?_⟩
       have hv : (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)).val = TVn + 32 * i := by
@@ -562,7 +562,7 @@ theorem rich_origA : ∀ x, AbsSlotA (richThA kb ib nc) x →
     simp only at e1
     subst e1
     rcases hc with hcn | ⟨ht, i, hi, e2⟩
-    · rcases richTh_cases hcn with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+    · rcases richTh_casesS hcn with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
       · cases e
       · cases e
       · have hb := rich_back h' (fun _ e => by cases e)
@@ -585,7 +585,7 @@ theorem rich_origA : ∀ x, AbsSlotA (richThA kb ib nc) x →
       show false = revA (bL.mem SR)
         (slotAddrA (specPtr p) (Fl4SpecA64.ofBl (Fl4SpecA64.tcbCnodeIndex i)))
       rw [ofBl_tcbIdx i (by omega)]
-      rcases richTh_cases ht with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+      rcases richTh_casesS ht with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
       · exact (rich_rev_tv P hi7).symm
       · cases e
       · have hb := rich_back h' (fun _ e => by cases e)

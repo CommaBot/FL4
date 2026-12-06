@@ -8,7 +8,7 @@ and the spec state `richSUA`, with `Z = richZA` (`Z.T` the TCBs `w1`'s idle thre
 `rich_tv_bind` / `rich_tv_state` / `rich_vr_caller` / `rich_vb_tcb` (`P3/A64WitRichRdA`). The spec side (`vcSnap`) reads the two
 spec VCPUs `vcpuBA` / `vcpuRA` (`P3/A64WitRichStA`).
 
-* **`rich_T`**: a TCB of `richH` is a `w1` TCB (idle or root) or `tv`;
+* **`rich_TS`**: a TCB of `richH` is a `w1` TCB (idle or root) or `tv`;
 * **`rich_g5`**: the whole group.
 
 Hypotheses: `BootLay1`, `BootLayA`. Named premises: none. New module; no existing statement changed.
@@ -44,7 +44,7 @@ theorem rich_old {b : U64} (hnc : nc ≤ 128)
 /-! ## The TCBs of `richH` -/
 
 /-- **A TCB of `richH` is a `w1` TCB or `tv`.** -/
-theorem rich_T (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) :
+theorem rich_TS (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) :
     t ∈ (w1H kb ib nc).tcbs ∨ t = bwv TVn := by
   have h : richH kb ib nc t = some .tcb := ht
   unfold richH at h
@@ -78,7 +78,7 @@ theorem rich_w1_loc (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) {t : U64} (ht 
 /-- **The three kinds of TCBs of `w1r`.** -/
 theorem rich_T3 (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) :
     (t ∈ (w1H kb ib nc).tcbs ∧ t.val + 4096 ≤ RRn) ∨ t = bwv RTb ∨ t = bwv TVn := by
-  rcases rich_T P ht with h | h
+  rcases rich_TS P ht with h | h
   · rcases rich_w1_loc P hL h with l | l
     · exact Or.inl ⟨h, l⟩
     · exact Or.inr (Or.inl l)

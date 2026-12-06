@@ -432,7 +432,7 @@ theorem rich_vs (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBit
 /-! ## The extension records -/
 
 /-- A spec object of `w1r` is one of the six new / replaced objects, or `w1v`'s. -/
-theorem richK_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
+theorem richK_casesS {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
     (h : richKA kb ib nc now mt sl p = some ko) :
     (p = specPtr (bwv TVn) ∧ ko = .tcb tcbVmA) ∨ (p = specPtr (bwv VRn) ∧ ko = .archObj (.vcpu vcpuRA)) ∨
     (p = specPtr (bwv VBn) ∧ ko = .archObj (.vcpu vcpuBA)) ∨ ko = .tcb rootTcbBA ∨
@@ -496,7 +496,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
           simp [vrW]
         rw [m, optRef_bwv (by norm_num) (by norm_num)]; rfl
   · change richKA kb ib nc now mt sl p = _ at h
-    rcases richK_cases h with ⟨-, c⟩ | ⟨e, -⟩ | ⟨e, -⟩ | c | c | c | c
+    rcases richK_casesS h with ⟨-, c⟩ | ⟨e, -⟩ | ⟨e, -⟩ | c | c | c | c
     · cases c
     · exact ⟨bwv VRn, by simp [richZA, richV], e.symm⟩
     · exact ⟨bwv VBn, by simp [richZA, richV], e.symm⟩
@@ -552,7 +552,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     have e := vS2
     exact ⟨_, (richK_oldq (q := bwv S2n) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans w1vK_s2⟩
   · change richKA kb ib nc now mt sl p = _ at h
-    rcases richK_cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | c | c | c | c
+    rcases richK_casesS h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | c | c | c | c
     · cases c
     · cases c
     · cases c
@@ -575,7 +575,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     have e := vHW
     exact ⟨_, (richK_oldq (q := bwv HWn) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans w1vK_hw⟩
   · change richKA kb ib nc now mt sl p = _ at h
-    rcases richK_cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | c | c | c | c
+    rcases richK_casesS h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | c | c | c | c
     · cases c
     · cases c
     · cases c

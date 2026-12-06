@@ -217,7 +217,7 @@ theorem rich_ept : EptSlot bst HR OSR SR := by
 /-- **`CapInv ScCapP` at `w1r`.** -/
 theorem rich_scCap : CapInv bst (ScCapP (HR).scs) OSR SR := fun y hy p b e => by
   obtain rfl := (rich_capK P hy).sc p b e
-  rw [rich_scs P]
+  rw [rich_scsS P]
   exact ⟨w1_rsc, fun h => by have := congrArg UScalar.val h; rw [vSC] at this; simp at this⟩
 
 /-- **`CtOff` at `w1r`.** -/

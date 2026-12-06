@@ -533,11 +533,10 @@ theorem rich_pages (P : BootLay1 kb ib nc) :
     · exact ⟨_, 12, rich_T2, le_refl _, by rw [e12]⟩
     · exact ⟨_, 12, rich_UP, le_refl _, by rw [e12]⟩
 
-/-- **`VrOK` at `w1r`**, over the heap with the kernel table. -/
-theorem rich_vrOK (P : BootLay1 kb ib nc) :
-    VrOK (KtH (richH kb ib nc) {bwv KTb}).omega (KtH (richH kb ib nc) {bwv KTb}).frame
-      (KtH (richH kb ib nc) {bwv KTb}).scs (KtH (richH kb ib nc) {bwv KTb}).scBits (richOS kb ib nc) richV richUb kb
-      richPt := by
+/-- **`VrOK` at `w1r`** over the plain heap, the non-kernel-table pages. -/
+theorem rich_vrOK0 (P : BootLay1 kb ib nc) :
+    VrOK (richH kb ib nc).omega (richH kb ib nc).frame (richH kb ib nc).scs (richH kb ib nc).scBits
+      (richOS kb ib nc) richV richUb kb richPt0 := by
   have hk := P.kbR
   have hVf : ∀ v ∈ richV, v.val + 4096 ≤ 2 ^ 64 := by
     intro v hv
@@ -574,6 +573,20 @@ theorem rich_vrOK (P : BootLay1 kb ib nc) :
         rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
       · obtain ⟨-, h1, h2⟩ := hb
         rcases h with ⟨j, hj, e⟩ | ⟨h1', h2'⟩ <;> omega
+  exact V0
+
+/-- **`VrOK` at `w1r`**, over the heap with the kernel table. -/
+theorem rich_vrOK (P : BootLay1 kb ib nc) :
+    VrOK (KtH (richH kb ib nc) {bwv KTb}).omega (KtH (richH kb ib nc) {bwv KTb}).frame
+      (KtH (richH kb ib nc) {bwv KTb}).scs (KtH (richH kb ib nc) {bwv KTb}).scBits (richOS kb ib nc) richV richUb kb
+      richPt := by
+  have hk := P.kbR
+  have hVf : ∀ v ∈ richV, v.val + 4096 ≤ 2 ^ 64 := by
+    intro v hv
+    rcases richV_cases hv with rfl | rfl
+    · rw [vVB]; norm_num
+    · rw [vVR]; norm_num
+  have V0 := rich_vrOK0 P
   rw [richPt_eq]
   exact (rich_ktOut (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) P).vrOK hVf P.w0.kbw V0
 
