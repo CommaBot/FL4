@@ -66,6 +66,123 @@ theorem rich_pool_word (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (o : U64) (ho 
     (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _)
   exact base
 
+theorem rich_untag_s2 : (bwv (S2n + 1) &&& ~~~(3#u64)) = bwv S2n ∧ (bwv (S2n + 1) &&& 3#u64) = 1#u64 := by
+  have un : (bwv (S2n + 1) &&& ~~~ vspace.ROOT_TAG) = bwv S2n := by simp only [vspace.ROOT_TAG]; rfl
+  have tg : (bwv (S2n + 1) &&& vspace.ROOT_TAG) = vspace.ROOT_S2 := by
+    simp only [vspace.ROOT_TAG, vspace.ROOT_S2]; rfl
+  exact ⟨un, tg⟩
+
+theorem rich_untag_hw : (bwv (HWn + 2) &&& ~~~(3#u64)) = bwv HWn ∧ (bwv (HWn + 2) &&& 3#u64) = 2#u64 := by
+  have un : (bwv (HWn + 2) &&& ~~~ vspace.ROOT_TAG) = bwv HWn := by simp only [vspace.ROOT_TAG]; rfl
+  have tg : (bwv (HWn + 2) &&& vspace.ROOT_TAG) = vspace.ROOT_HIGH := by
+    simp only [vspace.ROOT_TAG, vspace.ROOT_HIGH]; rfl
+  exact ⟨un, tg⟩
+
+/-- A mapped-root cap of `richOS` is an old native root, the Stage-2 root (ASID 2) or the window (ASID 3). -/
+theorem rich_mapped (P : BootLay1 kb ib nc) {x root a tag : U64} (hx : x ∈ richOS kb ib nc)
+    (h : MappedAsidRoot (capA bst SR x) root a tag) :
+    (x ∈ w1OS kb ib nc ∧ capA bst SR x = capA bst S1 x ∧ root ∈ w1Pt) ∨
+      (root = bwv S2n ∧ a = 2#u64 ∧ tag = 1#u64) ∨ (root = bwv HWn ∧ a = 3#u64 ∧ tag = 2#u64) := by
+  rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+    ⟨hxo, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+  · refine Or.inl ⟨hxo, e, ?_⟩
+    obtain ⟨a1, a2, a3, a4⟩ := rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hxo
+    rw [e] at h
+    rcases h with ⟨_, c⟩ | ⟨_, va, c⟩ | ⟨_, c⟩
+    · exact a2 _ _ _ c
+    · exact (a3 _ _ _ _ _ c).elim
+    · exact (a4 _ _ _ c).elim
+  · rw [e] at h
+    rcases h with ⟨ht, c⟩ | ⟨ht, va, c⟩ | ⟨ht, c⟩ <;> interval_cases j <;>
+      first
+      | (exfalso; revert c; simp [newC]; done)
+      | skip
+    · have c' : (capability.Cap.Ept (bwv S2n) 0#u64 true 2#u64 0#u64) = .Ept root 0#u64 true a va := c
+      cases c'
+      exact Or.inr (Or.inl ⟨rfl, rfl, ht⟩)
+    · have c' : (capability.Cap.HighVSpace (bwv HWn) true 3#u64) = .HighVSpace root true a := c
+      cases c'
+      exact Or.inr (Or.inr ⟨rfl, rfl, ht⟩)
+  · rw [e] at h
+    rcases h with ⟨_, c⟩ | ⟨_, va, c⟩ | ⟨_, c⟩ <;> (exfalso; revert c; unfold vcC; split_ifs <;> intro c <;> cases c)
+  · rw [e] at h
+    rcases h with ⟨_, c⟩ | ⟨_, va, c⟩ | ⟨_, c⟩ <;> simp [devC] at c
+  · rw [e] at h
+    rcases h with ⟨_, c⟩ | ⟨_, va, c⟩ | ⟨_, c⟩ <;> simp at c
+  · rw [e] at h
+    rcases h with ⟨_, c⟩ | ⟨_, va, c⟩ | ⟨_, c⟩ <;> simp [tvC] at c
+
+theorem rich_s2_ne_pt : bwv S2n ∉ w1Pt ∧ bwv HWn ∉ w1Pt := by
+  constructor <;> intro h <;>
+  · have h' : _ := h
+    simp only [vS2, vHW] at h'
+    norm_num at h'
+
+/-- `RootAgreement` at `w1r`, over every pool. -/
+theorem rich_rootAgreement (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
+    RootAgreement bst (richOS kb ib nc) Set.univ SR where
+  backed asid raw h := by
+    obtain ⟨i, o, hi, ho, h8, ha, pool, hp, ht, hw, hne⟩ := h
+    change bL.mem SR (wa kb (AtOff i)) = pool at ht
+    obtain ⟨_, _, _, _, _, _, hpool⟩ := hp
+    have hi0 : i.val = 0 := by
+      by_contra hne'
+      have hz := rich_asid_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P i hi
+      rw [if_neg hne'] at hz
+      exact hpool (ht.symm.trans hz)
+    have hpl : pool = bwv PLb := by
+      rw [← ht, rich_asid_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P i hi, if_pos hi0]
+    change bL.mem SR (wa pool o) = raw at hw
+    rw [hpl, rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P o ho] at hw
+    have h128 := P.w0.nc128
+    by_cases e16 : o.val = 16
+    · rw [if_pos e16] at hw
+      subst hw
+      have ea : asid = 2#u64 := UScalar.eq_of_val_eq (by rw [ha, hi0, e16]; rfl)
+      refine ⟨rsR (53 + nc + 0), Or.inl (rsR_os (by omega)), ?_⟩
+      rw [capR_newR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by norm_num), ea,
+        rich_untag_s2.1, rich_untag_s2.2]
+      exact Or.inr (Or.inl ⟨rfl, 0#u64, rfl⟩)
+    by_cases e24 : o.val = 24
+    · rw [if_neg e16, if_pos e24] at hw
+      subst hw
+      have ea : asid = 3#u64 := UScalar.eq_of_val_eq (by rw [ha, hi0, e24]; rfl)
+      refine ⟨rsR (53 + nc + 1), Or.inl (rsR_os (by omega)), ?_⟩
+      rw [capR_newR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (by norm_num), ea,
+        rich_untag_hw.1, rich_untag_hw.2]
+      exact Or.inr (Or.inr ⟨rfl, rfl⟩)
+    by_cases e8 : o.val = 8
+    · rw [if_neg e16, if_neg e24, if_pos e8] at hw
+      subst hw
+      have ea : asid = 1#u64 := UScalar.eq_of_val_eq (by rw [ha, hi0, e8]; rfl)
+      obtain ⟨hy, hc⟩ := w1_slotCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (i := 3) (by omega)
+      refine ⟨_, Or.inl hy, ?_⟩
+      rw [rich_cap_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy (by rw [hc, cap3]; intro c; cases c),
+        hc, cap3, ea]
+      exact Or.inl ⟨rfl, rfl⟩
+    · rw [if_neg e16, if_neg e24, if_neg e8] at hw
+      exact (hne hw.symm).elim
+  agree x hx y hy root a b tag tag' cx cy := by
+    have W := (w1_rootAgreement (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).agree
+    have nS := (rich_s2_ne_pt).1
+    have nH := (rich_s2_ne_pt).2
+    have hSH : bwv S2n ≠ bwv HWn := fun e => by
+      have := congrArg (fun x : U64 => x.val) e; simp only [vS2, vHW] at this; omega
+    rcases rich_mapped (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx cx with
+      ⟨hxo, ex, rx⟩ | ⟨rx, ax, -⟩ | ⟨rx, ax, -⟩ <;>
+    rcases rich_mapped (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy cy with
+      ⟨hyo, ey, ry⟩ | ⟨ry, ay, -⟩ | ⟨ry, ay, -⟩
+    · rw [ex] at cx; rw [ey] at cy
+      exact W x hxo y hyo root a b tag tag' cx cy
+    · exact absurd (ry ▸ rx) nS
+    · exact absurd (ry ▸ rx) nH
+    · exact absurd (rx ▸ ry) nS
+    · rw [ax, ay]
+    · exact absurd (rx.symm.trans ry) hSH
+    · exact absurd (rx ▸ ry) nH
+    · exact absurd (rx.symm.trans ry) (Ne.symm hSH)
+    · rw [ax, ay]
+
 end r2c
 
 end
