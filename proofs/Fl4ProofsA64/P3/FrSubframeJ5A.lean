@@ -273,7 +273,7 @@ theorem insert_subframes_j5A
         · exact ekJ y hy hys hyd
       have hrv : ∀ y ∈ OS, y ≠ cslotAddrA sd →
           Fl4ProofsA64.P1.W7.R.ST.revA st s2 y = Fl4ProofsA64.P1.W7.R.ST.revA st s1 y := fun y hy hyd => (hbk y hy hyd).1
-      have hrdf : Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA sd) = false := by rw [hrd]; exact revFA_frame (c := capA st s2 (cslotAddrA sd)) (by rw [edJ]; exact hcF) _
+      have hrdf : Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA sd) = false := by rw [hrd]; exact revFA_frame hcF (capA st s1 (cslotAddrA ss))
       have hDsub : DerivA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
           (capA st s1 (cslotAddrA ss)) := by
         rw [hcs1]
