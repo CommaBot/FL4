@@ -676,6 +676,104 @@ theorem rich_armCol (P : BootLay1 kb ib nc) :
     · exact rich_vbH
     · exact rich_vrH
 
+theorem rich_frH : richH kb ib nc (bwv FRn) = some (.other 21) := by unfold richH; simp [vFR]
+
+/-- **A non-device `Untyped` cap of `richOS`** is `w1`'s RAM untyped. -/
+theorem rich_utF (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib nc) {p b i : U64}
+    (h : capA bst SR u = .Untyped p b i false) : p = bwv UTb ∧ b = 20#u64 := by
+  rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu with
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨hx, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
+  · rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
+    · obtain ⟨-, rfl, rfl, -, -⟩ := w1_ut P hx (by rw [← e', ← e]; exact h)
+      exact ⟨rfl, rfl⟩
+    · rw [e, e'] at h; unfold newC at h; split_ifs at h <;> cases h
+  · rw [e] at h; unfold vcC at h; split_ifs at h <;> cases h
+  · rw [e] at h; unfold devC at h; cases h
+  · rw [e] at h; cases h
+  · rw [e] at h; cases h
+
+/-- **A non-device `Frame` cap of `richOS`** is a `w1` one, or the 2 MiB frame. -/
+theorem rich_frCap (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb ib nc) {ptr : U64} {size : capability.FrameSize}
+    {rights : U64} {x1 x2 : Bool} {x3 x4 : U64}
+    (h : capA bst SR y = .Frame ptr size rights false x1 x2 x3 x4) :
+    (y ∈ w1OS kb ib nc ∧ capA bst S1 y = .Frame ptr size rights false x1 x2 x3 x4) ∨ (ptr = bwv FRn ∧ size = .Large) := by
+  rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨hx, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
+  · rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
+    · exact Or.inl ⟨hx, by rw [← e', ← e]; exact h⟩
+    · rw [e, e'] at h
+      have := newC_frame h
+      exact Or.inr ⟨this.1, this.2.1⟩
+  · rw [e] at h; unfold vcC at h; split_ifs at h <;> cases h
+  · rw [e] at h; unfold devC at h; cases h
+  · rw [e] at h; cases h
+  · rw [e] at h; cases h
+
+/-- **`S1aCapCol` at `w1r`**, at the heap with the kernel table. -/
+theorem rich_capCol (P : BootLay1 kb ib nc) :
+    S1aCapCol bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) richUb SR := by
+  have X := rich_ktOut (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hg := X.hg
+  have hnc := P.w0.nc128
+  have e21 : (21#u64 : U64).val = 21 := rfl
+  refine ⟨?_, ?_, ?_⟩
+  · intro b hb
+    rcases hb with hb | ⟨hal, h1, h2⟩
+    · obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, g1, g2⟩ := w1_ubFr P b hb
+      exact ⟨y, Or.inl hy, ptr, size, rights, x1, x2, x3, x4, bits,
+        by rw [rich_cap_w1 P hy (by rw [hc]; intro h; cases h)]; exact hc, hbits, g1, g2⟩
+    · have hv := rs_val (i := 57 + nc) (by omega)
+      have hc : capA bst SR (rs (57 + nc)) = .Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64 := by
+        rw [rich_cap_rs P (by omega)]
+        unfold rcapOf
+        rw [if_pos (by omega), show 57 + nc - (53 + nc) = 4 by omega]
+        simp [newC]
+      refine ⟨rs (57 + nc), Or.inl (slot_os (by omega)), bwv FRn, .Large, 3#u64, false, false, false, 0#u64, 0#u64, 21#u64,
+        hc, frame_large_bits, by rw [vFR]; omega, by rw [vFR, e21]; omega⟩
+  · have hoff : ∀ u ∈ richOS kb ib nc, ∀ p b i, capA bst SR u = .Untyped p b i false →
+        ∀ w ∈ FrameWords bst (richOS kb ib nc) SR, ¬ (p.val ≤ w.val ∧ w.val < p.val + 2 ^ b.val) := by
+      intro u hu p b i hc w hw ⟨g1, g2⟩
+      obtain ⟨rfl, rfl⟩ := rich_utF P hu hc
+      obtain ⟨-, y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc', hbits, h1, h2⟩ := hw
+      rw [vUT] at g1
+      rw [vUT, show (20#u64 : U64).val = 20 by rfl, show (2 : Nat) ^ 20 = 1048576 by norm_num] at g2
+      rcases rich_frCap P hy hc' with ⟨hy1, hc1⟩ | ⟨rfl, rfl⟩
+      · obtain ⟨rfl, hF⟩ := (w1_rootCap P hy1).fr _ _ _ _ _ _ _ _ hc1
+        rw [small_bits hbits] at h2
+        rw [bw_two12] at h2
+        unfold FrPg at hF
+        rcases hF with ⟨f1, f2, -⟩ | e | e | e <;> omega
+      · rw [frame_large_bits] at hbits
+        have hb' := okinj hbits
+        subst hb'
+        rw [vFR] at h1 h2
+        rw [e21] at h2
+        omega
+    exact ⟨fun u hu p b i hc w hw h => hoff u hu p b i hc w hw ⟨by omega, h.2⟩,
+      fun u hu p b i hc _ w hw => hoff u hu p b i hc w hw⟩
+  · have ci : CapInv bst (fun c => ∀ ptr size rights x1 x2 x3 x4, c = .Frame ptr size rights false x1 x2 x3 x4 →
+        FrObj (KtH (richH kb ib nc) {bwv KTb}) ptr size) (richOS kb ib nc) SR := by
+      refine rich_capInv P ?_ ?_ (fun k _ _ _ _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
+        (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
+      · intro y hy ptr size rights x1 x2 x3 x4 hc bits hb
+        exact FrAt.mono (fun q k h => hg _ _ (richH_of_w1 P h)) (w1_frameOK P y hy ptr size rights x1 x2 x3 x4 hc bits hb)
+      · intro k hk ptr size rights x1 x2 x3 x4 hc bits hb
+        obtain ⟨rfl, rfl, -⟩ := newC_frame hc
+        rw [frame_large_bits] at hb
+        have hb' := okinj hb
+        subst hb'
+        exact FrAt.ofObj (hg _ _ (by rw [e21]; exact rich_frH))
+    intro y hy ptr size rights x1 x2 x3 x4 hc
+    exact ci y hy ptr size rights x1 x2 x3 x4 hc
+
+/-- **The non-R2 part of the rich J7**: `J7A` at `w1r`, given the `R2` part `R richPt …` as a hypothesis. -/
+theorem rich_J7A_of (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4SpecA64.State Unit)
+    (m : Fl4SpecA64.McState)
+    (hR : R richPt (richZA kb ib nc) (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) SR σ m) :
+    J7A bst R (richZA kb ib nc) (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) SR σ m :=
+  ⟨richPt, richUb, rich_vrOK P, rich_poolNamed P, rich_armCol P, rich_capCol P, rich_vcCap P, rich_devFrAl P,
+    rich_hiCap511 P, rich_schedPage P, rich_vcKs P, rich_frUb P, rich_ubAligned, rich_vcUb, hR⟩
+
 end g7
 
 end
