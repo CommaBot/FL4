@@ -2580,3 +2580,5 @@ import Fl4ProofsA64.P4.AcSignal2
 import Fl4ProofsA64.P4.AcSignal3
 import Fl4ProofsA64.P4.AcSignal4
 import Fl4ProofsA64.P4.AcSignal5
+import Fl4ProofsA64.P4.AcWake
+import Fl4ProofsA64.P4.AcWake2
