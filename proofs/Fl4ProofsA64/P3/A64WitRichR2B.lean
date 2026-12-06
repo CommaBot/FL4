@@ -114,16 +114,16 @@ theorem rich_ptHG (P : BootLay1 kb ib nc) : PtHG (KtH (richH kb ib nc) {bwv KTb}
   rcases hp with (hp | hp) | hp
   · refine ⟨(w1_ptHG P p hp).1, p, 12, rich_KtH_new (w1Pt_ne_kt hp) (richH_of_w1 P (w1_pt p hp)), le_refl _, by rw [e12]⟩
   · rw [Set.mem_singleton_iff.1 hp]
-    exact ⟨by rw [vKT]; norm_num, _, 12, KtH.kt _ (Set.mem_singleton _), le_refl _, by rw [e12]⟩
+    exact ⟨by rw [vKT]; try norm_num, _, 12, KtH.kt _ (Set.mem_singleton _), le_refl _, by rw [e12]⟩
   · rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
-    · exact ⟨by rw [vS2]; norm_num, _, 13, rich_KtH_new n2 rich_S2, le_refl _, by rw [e13, vS2]; omega⟩
-    · exact ⟨by rw [s4]; norm_num, bwv S2n, 13, rich_KtH_new n2 rich_S2, by rw [s4, vS2]; omega,
+    · exact ⟨by rw [vS2]; try norm_num, _, 13, rich_KtH_new n2 rich_S2, le_refl _, by rw [e13, vS2]; omega⟩
+    · exact ⟨by rw [s4]; try norm_num, bwv S2n, 13, rich_KtH_new n2 rich_S2, by rw [s4, vS2]; omega,
         by rw [e13, s4, vS2]; omega⟩
-    · exact ⟨by rw [vHW]; norm_num, _, 13, rich_KtH_new n3 rich_HW, le_refl _, by rw [e13, vHW]; omega⟩
-    · exact ⟨by rw [vH1]; norm_num, bwv HWn, 13, rich_KtH_new n3 rich_HW, by rw [vH1, vHW]; omega,
+    · exact ⟨by rw [vHW]; try norm_num, _, 13, rich_KtH_new n3 rich_HW, le_refl _, by rw [e13, vHW]; omega⟩
+    · exact ⟨by rw [vH1]; try norm_num, bwv HWn, 13, rich_KtH_new n3 rich_HW, by rw [vH1, vHW]; omega,
         by rw [e13, vH1, vHW]; omega⟩
-    · exact ⟨by rw [vT2]; norm_num, _, 12, rich_KtH_new n4 rich_T2, le_refl _, by rw [e12]⟩
-    · exact ⟨by rw [vUP]; norm_num, _, 12, rich_KtH_new n5 rich_UP, le_refl _, by rw [e12]⟩
+    · exact ⟨by rw [vT2]; try norm_num, _, 12, rich_KtH_new n4 rich_T2, le_refl _, by rw [e12]⟩
+    · exact ⟨by rw [vUP]; try norm_num, _, 12, rich_KtH_new n5 rich_UP, le_refl _, by rw [e12]⟩
 
 end r2b
 
