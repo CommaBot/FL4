@@ -81,10 +81,10 @@ theorem KT.threadGet {α : Type} (f : Tcb → α) (p : ObjRef) : KT (Fl4SpecA64.
   exact KT.bind (KT.getsTheTcb _) fun _ => KT.pure _
 theorem KT.getObject (p : ObjRef) : KT (Fl4SpecA64.getObject p : SMonad Unit KernelObject) :=
   KT.same fun σ x hx => by
-    obtain ⟨_, -, e⟩ := getObject_mem hx
+    obtain ⟨_, -, e⟩ := getObject_memC hx
     rw [e]
 theorem KT.getCap (sl : CslotPtr) : KT (Fl4SpecA64.getCap sl : SMonad Unit Cap) :=
-  KT.same fun _ _ hx => (getCap_mem hx).2
+  KT.same fun _ _ hx => (getCap_memC hx).2
 theorem KT.getSchedContext (p : ObjRef) : KT (Fl4SpecA64.getSchedContext p : SMonad Unit SchedContext) := by
   unfold Fl4SpecA64.getSchedContext
   refine KT.bind (KT.getObject _) fun o => ?_
@@ -138,7 +138,7 @@ theorem KT.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KT (Fl4SpecA64.a
   have e4 := pure_mem h4
   subst e4
   obtain ⟨⟨u, s5⟩, h5, g5⟩ := bind_mem g4
-  obtain ⟨-, -, e5⟩ := setObject_mem h5
+  obtain ⟨-, -, e5⟩ := setObject_memC h5
   cases e5
   have e6 := pure_mem g5
   rw [e6]
@@ -149,11 +149,11 @@ theorem KT.updateSchedContext (p : ObjRef) (f : SchedContext → SchedContext) :
   intro σ hk x hx
   unfold Fl4SpecA64.updateSchedContext at hx
   obtain ⟨y, hy, g⟩ := bind_mem hx
-  obtain ⟨ko, h, e⟩ := getObject_mem hy
+  obtain ⟨ko, h, e⟩ := getObject_memC hy
   subst e
   cases ko with
   | schedContext sc n =>
-    obtain ⟨-, -, e⟩ := setObject_mem g
+    obtain ⟨-, -, e⟩ := setObject_memC g
     rw [e]
     have cs : CapSame (.schedContext sc n) (.schedContext (f sc) n) :=
       ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩
@@ -742,7 +742,7 @@ theorem KT.setMrs (t : ObjRef) (buf : Option ObjRef) (msgs : List Message) :
   have e3 := pure_mem h3
   subst e3
   obtain ⟨⟨u4, s4⟩, h4, g4⟩ := bind_mem g3
-  obtain ⟨-, -, e4⟩ := setObject_mem h4
+  obtain ⟨-, -, e4⟩ := setObject_memC h4
   cases e4
   have W := kt_tcb (x' := { tc with tcbArch := archTcbSetRegisters (fun reg =>
       if reg ∈ msg_registers.take msgs.length then the msgs[theIndex msg_registers reg]?

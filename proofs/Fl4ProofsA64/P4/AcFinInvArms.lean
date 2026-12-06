@@ -19,7 +19,7 @@ theorem KT.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) :
   obtain ⟨hkt, es⟩ := getsTheTcb_mem h1
   dsimp only at hkt es g
   subst s0
-  obtain ⟨-, -, e⟩ := setObject_mem g
+  obtain ⟨-, -, e⟩ := setObject_memC g
   rw [e]
   exact kt_tcb (x' := { tc with tcbArch := f tc.tcbArch }) hk hkt rfl rfl rfl
 
@@ -160,7 +160,7 @@ theorem deletingIrqHandler_K (hS : SchedKeepK) (irq : Irq) : KP (deletingIrqHand
   subst e
   obtain ⟨⟨cap, s1⟩, w2, v2⟩ := bind_mem v1
   have a := getCap_avail w2
-  obtain ⟨-, es⟩ := getCap_mem w2
+  obtain ⟨-, es⟩ := getCap_memC w2
   dsimp only at es v2 a
   subst s1
   unfold NonDet.unless at v2

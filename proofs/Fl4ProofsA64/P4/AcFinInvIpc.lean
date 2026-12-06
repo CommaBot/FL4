@@ -230,7 +230,7 @@ theorem getEndpoint_mem {σ : State Unit} {p : ObjRef} {y : Endpoint × State Un
     (h : y ∈ ((getEndpoint p : SMonad Unit Endpoint) σ).1) : σ.kheap p = some (.endpoint y.1) ∧ y.2 = σ := by
   unfold getEndpoint getSimpleKo at h
   obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  obtain ⟨ko', hk, e⟩ := getObject_memC hz
   cases e
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨-, e2⟩ := hy2
@@ -261,7 +261,7 @@ theorem setEndpoint_mem {σ : State Unit} {p : ObjRef} {n : Endpoint} {x : Unit 
     ∃ old, σ.kheap p = some (.endpoint old) ∧ x = ((), updHeap σ p (.endpoint n)) := by
   unfold setEndpoint setSimpleKo at h
   obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  obtain ⟨ko', hk, e⟩ := getObject_memC hz
   cases e
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨-, e2⟩ := hy2
@@ -270,14 +270,14 @@ theorem setEndpoint_mem {σ : State Unit} {p : ObjRef} {n : Endpoint} {x : Unit 
   obtain ⟨hne, e3⟩ := hy3
   subst e3
   obtain ⟨old, ho⟩ := partialInv_some_of_ne hne
-  obtain ⟨_, _, e⟩ := setObject_mem h3
+  obtain ⟨_, _, e⟩ := setObject_memC h3
   exact ⟨old, ho ▸ hk, e⟩
 
 theorem getReply_mem {σ : State Unit} {p : ObjRef} {y : Reply × State Unit}
     (h : y ∈ ((getReply p : SMonad Unit Reply) σ).1) : σ.kheap p = some (.reply y.1) ∧ y.2 = σ := by
   unfold getReply getSimpleKo at h
   obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  obtain ⟨ko', hk, e⟩ := getObject_memC hz
   cases e
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨-, e2⟩ := hy2
@@ -308,7 +308,7 @@ theorem setReply_mem {σ : State Unit} {p : ObjRef} {n : Reply} {x : Unit × Sta
     ∃ old, σ.kheap p = some (.reply old) ∧ x = ((), updHeap σ p (.reply n)) := by
   unfold setSimpleKo at h
   obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  obtain ⟨ko', hk, e⟩ := getObject_memC hz
   cases e
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨-, e2⟩ := hy2
@@ -317,7 +317,7 @@ theorem setReply_mem {σ : State Unit} {p : ObjRef} {n : Reply} {x : Unit × Sta
   obtain ⟨hne, e3⟩ := hy3
   subst e3
   obtain ⟨old, ho⟩ := partialInv_some_of_ne hne
-  obtain ⟨_, _, e⟩ := setObject_mem h3
+  obtain ⟨_, _, e⟩ := setObject_memC h3
   exact ⟨old, ho ▸ hk, e⟩
 
 /-- A thread dequeued from the endpoint it was blocked on, whose reserved Reply object (if any) no longer links it. -/

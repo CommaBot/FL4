@@ -174,11 +174,11 @@ theorem AcInvQcapA.setCap {σ : State Unit} (h : AcInvQcapA σ) {c : Cap} {slot 
 /-- A successful `getCap` read a slot of a TCB or a well-formed CNode. -/
 theorem getCap_avail {σ : State Z} {slot : CslotPtr} {y : Cap × State Z} (h : y ∈ ((getCap slot : SMonad Z Cap) σ).1) :
     Avail σ y.1 := by
-  refine ⟨slot, ?_, (getCap_mem h).1⟩
+  refine ⟨slot, ?_, (getCap_memC h).1⟩
   obtain ⟨oref, cref⟩ := slot
   unfold getCap at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko, hk, rfl⟩ := getObject_mem hy1
+  obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
   cases ko with
   | cnode sz cn =>
     dsimp only at h1
@@ -255,12 +255,12 @@ theorem AcInvQcapA.capSwapForDelete {σ : State Unit} (h : AcInvQcapA σ) {s1 s2
   · rw [if_pos hne] at hx
     obtain ⟨⟨c1, t1⟩, w1, g1⟩ := bind_mem hx
     have a1 := getCap_avail w1
-    obtain ⟨-, e1⟩ := getCap_mem w1
+    obtain ⟨-, e1⟩ := getCap_memC w1
     dsimp only at e1 g1 a1
     subst e1
     obtain ⟨⟨c2, t2⟩, w2, g2⟩ := bind_mem g1
     have a2 := getCap_avail w2
-    obtain ⟨-, e2⟩ := getCap_mem w2
+    obtain ⟨-, e2⟩ := getCap_memC w2
     dsimp only at e2 g2 a2
     subst e2
     exact h.capSwap a1 a2 g2
@@ -299,7 +299,7 @@ theorem AcInvQcapA.emptySlot {σ : State Unit} (h : AcInvQcapA σ) {slot : Cslot
   obtain ⟨p, cref⟩ := slot
   unfold Fl4SpecA64.emptySlot at hx
   obtain ⟨⟨c, s0⟩, hy, h1⟩ := bind_mem hx
-  obtain ⟨-, e0⟩ := getCap_mem hy
+  obtain ⟨-, e0⟩ := getCap_memC hy
   dsimp only at e0 h1
   subst e0
   by_cases hc : c = .nullCap

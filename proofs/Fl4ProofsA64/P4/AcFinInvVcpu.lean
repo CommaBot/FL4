@@ -123,12 +123,12 @@ theorem KV.mapM {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, KV (f a))
 theorem setObject_type {σ : State Unit} {p : ObjRef} {new : KernelObject} {x : Unit × State Unit}
     (h : x ∈ ((setObject p new : SMonad Unit Unit) σ).1) :
     ∃ old, σ.kheap p = some old ∧ aType old = aType new ∧ x.2 = updHeap σ p new := by
-  have e := setObject_mem h
+  have e := setObject_memC h
   obtain ⟨old, hk, hx⟩ := e
   refine ⟨old, hk, ?_, by rw [hx]⟩
   unfold setObject at h
   obtain ⟨y, hy, h1⟩ := bind_mem h
-  obtain ⟨ko, hk', rfl⟩ := getObject_mem hy
+  obtain ⟨ko, hk', rfl⟩ := getObject_memC hy
   obtain ⟨y2, hy2, -⟩ := bind_mem h1
   rw [hk] at hk'; cases hk'
   exact hy2.1
@@ -196,7 +196,7 @@ theorem KV.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KV (Fl4SpecA64.a
   have e4 := pure_mem h4
   subst e4
   obtain ⟨⟨u, s5⟩, h5, g5⟩ := bind_mem g4
-  obtain ⟨-, -, e5⟩ := setObject_mem h5
+  obtain ⟨-, -, e5⟩ := setObject_memC h5
   cases e5
   have e6 := pure_mem g5
   rw [e6]
@@ -209,7 +209,7 @@ theorem KV.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) : KV (Fl4SpecA64
   obtain ⟨hk, es⟩ := getsTheTcb_mem h1
   dsimp only at hk es g1
   subst es
-  obtain ⟨-, -, e⟩ := setObject_mem g1
+  obtain ⟨-, -, e⟩ := setObject_memC g1
   rw [e]
   exact kv_tcb hk rfl rfl rfl
 
@@ -347,7 +347,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : AcInvQcapA σ) {ct : ObjRef} {tc
   refine split3 _ _ (KV.fl4VcpuFlush _) (fun _ => ?_) _ h ⟨tc, hk, hf⟩ x g1
   refine split3 _ _ (KV.getVcpu _) fun v => ?_
   refine split3 _ _ (KV.when ?_) fun _ => ?_
-  · refine KV.bind (KV.same fun σ x hx => (getCap_mem hx).2) fun buf => ?_
+  · refine KV.bind (KV.same fun σ x hx => (getCap_memC hx).2) fun buf => ?_
     split
     · exact KV.when (KV.fl4ReadStateToFrame _ _ _)
     · exact KV.pure _
