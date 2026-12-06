@@ -36,14 +36,14 @@ theorem rich_vsOk (P : BootLay1 kb ib nc) :
     rintro p (h | h)
     · have e0 : p.val = PLb := h.1
       have hw : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := Or.inr (Or.inl e0)
-      exact Set.mem_union_left _ hw
+      exact Set.mem_union_left _ (Set.mem_union_left _ hw)
     · have hw : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := by
         rcases VsRt_sub h with g | g | g | g
         · exact Or.inl g
         · exact Or.inr (Or.inr (Or.inl g))
         · exact Or.inr (Or.inr (Or.inr (Or.inl g)))
         · exact Or.inr (Or.inr (Or.inr (Or.inr g)))
-      exact Set.mem_union_left _ hw
+      exact Set.mem_union_left _ (Set.mem_union_left _ hw)
   exact ut_vrOK_monoA (rich_vrOK P) sub
 
 end vs
