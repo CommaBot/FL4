@@ -87,8 +87,8 @@ theorem vcpuFaultEntry_refinesA {s : S} {a : A} {σ : State Unit} (hsr : U64) (f
         StepPostA Rel (do let ct ← NonDet.gets fun k : State Unit => k.curThread
                           fl4VcpuFaultIP ct
                           handleFault ct f) τ r ⦄)
-    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) f σ).1 →
-      Rel s' a' τ → syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
+    (finish : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) f σ).1 → Rel s' a' τ → syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
     syscall.handle_vcpu_fault st ar s a hsr ⦃ r =>
       StepPostA Final (fl4BudgetVcpuFault f >>= fun _ => fl4Finish limit view) σ r ⦄ := by
   unfold syscall.handle_vcpu_fault
@@ -98,15 +98,20 @@ theorem vcpuFaultEntry_refinesA {s : S} {a : A} {σ : State Unit} (hsr : U64) (f
   · have mem0 : ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) f σ).1 := by
       rw [fl4BudgetVcpuFault, nd_bind_oneSc bspec]; rfl
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    refine WP.spec_mono (finish s1 a1 τ mem0 H) ?_
+    have hrun : kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s1, a1) := by
+      simp only [kGuestBodyA, budgetEq, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    refine WP.spec_mono (finish s1 a1 τ hrun mem0 H) ?_
     rintro r ⟨υ, tail, out⟩
     exact ⟨υ, mem_bindA.2 ⟨((), τ), mem0, tail⟩, out⟩
   · simp only [↓reduceIte]
     refine WP.spec_bind (withReachedV (deliver s1 a1 τ budgetEq bspec H)) ?_
-    rintro ⟨s2, a2⟩ ⟨_, υ, mem, rel⟩
+    rintro ⟨s2, a2⟩ ⟨hr0, υ, mem, rel⟩
     have mem0 : ((), υ) ∈ (fl4BudgetVcpuFault (Z := Unit) f σ).1 := by
       rw [fl4BudgetVcpuFault, nd_bind_oneSc bspec]; exact mem
-    refine WP.spec_mono (finish s2 a2 υ mem0 rel) ?_
+    have hrun : kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s2, a2) := by
+      simp only [kGuestBodyA, budgetEq, bind_ok, uncurry_apply_pair, ↓reduceIte]
+      exact hr0
+    refine WP.spec_mono (finish s2 a2 υ hrun mem0 rel) ?_
     rintro r ⟨υ', tail, out⟩
     exact ⟨υ', mem_bindA.2 ⟨((), υ), mem0, tail⟩, out⟩
 
@@ -181,7 +186,8 @@ theorem vcpuFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64
     (hCharge : KEntryChargeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
     (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
-    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 →
+    (finish : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ →
       Sched.BodyOKA τ m →
       syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
@@ -234,7 +240,7 @@ theorem vcpuFault_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U64
       rw [nd_gets_bindSc] at mem
       rw [nd_gets_bindSc, nd_bind_oneSc pc]
       exact mem)
-    (fun s' a' τ mem h => finish s' a' τ mem h.1 h.2)
+    (fun s' a' τ hr mem h => finish s' a' τ hr mem h.1 h.2)
 
 end arm
 
@@ -254,13 +260,14 @@ theorem vcpuFault_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
     (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+    (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vcpu_fault st ar s a hsr ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
         (fl4BudgetVcpuFault (.archFault (.vcpuFault hsr.bv)) >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
-  vcpuFault_recFA hPl Env hsr kLimitA view hw32 I hCharge hcase fun s' a' τ mem R B =>
-    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ mem B.sw)
+  vcpuFault_recFA hPl Env hsr kLimitA view hw32 I hCharge hcase fun s' a' τ hr mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B.sw)
 
 /-- **The `vcpuFault` guest entry at the unified top** (module docstring): FL4's exported `handle_vcpu_fault` refines
 the spec entry `fl4VcpuFaultBody hsr` followed by `finish`, under the [S] guard `hg` (`hsr₃₂ ≠ UNKNOWN_FAULT`).
@@ -274,7 +281,8 @@ theorem kernelEntry_vcpuFaultA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hs
       (sched.check_budget_restart st ar) fl4CheckBudgetRestart)
     (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+    (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
@@ -303,7 +311,8 @@ structure VcpuFaultEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : m
   hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr
   arch : ArchSwFA st ar
   P : FinPlatA ar AR'
-  hFin : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+  hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
+    ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
     FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
 
 /-- The premises give `kernelEntry_vcpuFaultA`'s conclusion. -/

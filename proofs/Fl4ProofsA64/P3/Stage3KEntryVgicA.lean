@@ -515,7 +515,8 @@ theorem vgic_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : U64) (h
         JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes hPl.ipa m
           r.2.1 r.2.2 τ ∧ GuardFailA τ ⦄)
     (hscope : VgicScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ eisr)
-    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 →
+    (finish : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
+      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ → Sched.BodyOKA τ m →
       syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
     syscall.handle_vgic_maintenance_entry st ar s a eisr ⦃ r =>
@@ -531,22 +532,34 @@ theorem vgic_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : U64) (h
       | rfl
       | (congr 1; funext x; obtain ⟨_, _⟩ := x; simp only [uncurry_apply_pair, Std.bind_assoc]
          first | rfl | (congr 1; funext y; obtain ⟨_, _, _⟩ := y; rfl))
+  have e2 : kGuestBodyA st ar s a (.vgic eisr) =
+      (do let (_, s', a') ← (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0)
+          vcpu.handle_vgic_maintenance st ar s' a' eisr) := by
+    simp only [kGuestBodyA, Std.bind_assoc, uncurry_apply_pair]
+    first
+      | rfl
+      | (congr 1; funext x; obtain ⟨_, _⟩ := x; simp only [uncurry_apply_pair, Std.bind_assoc]
+         first | rfl | (congr 1; funext y; obtain ⟨_, _, _⟩ := y; rfl))
   rw [e]
   refine WP.spec_bind (reachedResultA pre) ?_
   rintro ⟨b, s', a'⟩ ⟨preEq, τ, bspec, JQ, B0, hbr⟩
   simp only [uncurry_apply_pair]
   obtain ⟨hb, hcase⟩ := hscope b s' a' τ preEq bspec
-  refine WP.spec_bind (vgicHandler_refinesA hPl Env eisr heisr JQ B0 hb ?_ hcase) ?_
+  refine WP.spec_bind (reachedResultA (vgicHandler_refinesA hPl Env eisr heisr JQ B0 hb ?_ hcase)) ?_
   · rcases hbr with ⟨-, JS⟩ | ⟨-, G⟩
     · exact Or.inr JS
     · exact Or.inl G
-  rintro ⟨s3, a3⟩ ⟨τ3, mem3, R3, B3⟩
+  rintro ⟨s3, a3⟩ ⟨hdl, τ3, mem3, R3, B3⟩
   simp only [uncurry_apply_pair]
+  have hr : kGuestBodyA st ar s a (.vgic eisr) = ok (s3, a3) := by
+    rw [e2, preEq]
+    simp only [bind_ok, uncurry_apply_pair]
+    exact hdl
   have mem0 : ((), τ3) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 := by
     unfold fl4VgicEntryBody fl4AcceptedIrqBody
     rw [← nd_bind_assocSc, nd_bind_oneSc bspec]
     exact mem3
-  refine WP.spec_mono (finish s3 a3 τ3 mem0 R3 B3) ?_
+  refine WP.spec_mono (finish s3 a3 τ3 hr mem0 R3 B3) ?_
   rintro r ⟨υ, tail, out⟩
   exact ⟨υ, mem_bindA.2 ⟨((), τ3), mem0, tail⟩, out⟩
 
@@ -568,12 +581,13 @@ theorem vgic_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : U64) 
     (hChargeG : ChargeGuardPremA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hscope : VgicScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ eisr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
+    (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
+      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vgic_maintenance_entry st ar s a eisr ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4VgicEntryBody eisr.bv >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
-  vgic_recFA hPl Env eisr heisr kLimitA view I hChargeG hscope fun s' a' τ mem R B =>
-    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ mem B.sw)
+  vgic_recFA hPl Env eisr heisr kLimitA view I hChargeG hscope fun s' a' τ hr mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B.sw)
 
 /-- **The `vgic` guest entry at the unified top**: FL4's exported `handle_vgic_maintenance_entry` refines the spec
 entry `fl4VgicEntryBody eisr` (`fl4AcceptedIrqBody fl4VgicMaint`) followed by `finish`, under the [S] scope `eisr ≠ 0`
@@ -584,7 +598,8 @@ theorem kernelEntry_vgicA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : 
     (hChargeG : ChargeGuardPremA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hscope : VgicScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ eisr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
+    (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
+      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a (.guest (.vgic eisr) (fl4VgicEntryBody eisr.bv)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
@@ -606,7 +621,8 @@ structure VgicEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
   hscope : VgicScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ eisr
   arch : ArchSwFA st ar
   P : FinPlatA ar AR'
-  hFin : ∀ s' a' τ, ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
+  hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
+    ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
     FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
 
 /-- The premises give `kernelEntry_vgicA`'s conclusion. -/

@@ -18,6 +18,7 @@ import Fl4ProofsA64.P3.Stage3SchedSchedA
 import Fl4ProofsA64.P3.Stage3ExitAtA
 import Fl4ProofsA64.P3.McGrowA
 import Fl4ProofsA64.P3.OuterEntryA
+import Fl4ProofsA64.P3.Stage3KEntryBudgetRecA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -60,19 +61,6 @@ theorem schedule_tailMemA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   unfold fl4SelectThread
   rw [nd_bind_assocSc, nd_bind_oneSc selection]
   exact tail
-
-/-- **`SActA` with a guest-running current thread** (A64 P6 guest-A, A1a; E3's interrupt entry reuses it): F1 as
-`SActA.f1`, and F2 widened by `runningVM`. `SActA` itself is not edited (87 files). -/
-structure SActVmA (σ : Fl4SpecA64.State Unit) : Prop where
-  f1 : ∀ u, σ.schedulerAction = .switchThread u → u ≠ σ.curThread ∧ u ≠ σ.idleThread
-  f2 : ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
-    (x.tcbState = .running ∨ x.tcbState = .restart ∨ x.tcbState = .inactive ∨ x.tcbState = .idleThreadState ∨
-      x.tcbState = .ext .runningVM)
-
-theorem SActA.toVm {σ : Fl4SpecA64.State Unit} (h : SActA σ) : SActVmA σ :=
-  ⟨h.f1, by
-    obtain ⟨x, hx, hs⟩ := h.f2
-    exact ⟨x, hx, by rcases hs with h | h | h | h <;> simp [h]⟩⟩
 
 section
 variable (st) (ar)

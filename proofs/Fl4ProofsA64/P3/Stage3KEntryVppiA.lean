@@ -295,7 +295,8 @@ theorem vppiTail_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : F
     (JS : JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s a τ m)
     {p : ObjRef} {v0 : Vcpu} (hkv : τ.kheap p = some (.archObj (.vcpu v0)))
-    (hcase : ∀ a2 : A, FaultNullCaseA st s (vppiMaskedA τ irq) ∨ FaultRecvCaseA st E s (vppiMaskedA τ irq) ∨
+    (hcase : ∀ (i3 : U64) (a2 : A), layout.irq.of irq (L.cpu s) = ok i3 → ar.mask_irq a i3 true = ok a2 →
+      FaultNullCaseA st s (vppiMaskedA τ irq) ∨ FaultRecvCaseA st E s (vppiMaskedA τ irq) ∨
       FaultDonateCaseA st E s (vppiMaskedA τ irq) ∨ FaultNoDonCaseA st E s (vppiMaskedA τ irq) ∨
       FaultBlockCaseA st E s (vppiMaskedA τ irq) ∨
       FaultDeliverA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m (.VppiEvent irq)
@@ -309,15 +310,15 @@ theorem vppiTail_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : F
         (do doMachineOp (maskInterrupt true (ucast irqLen irq.bv))
             handleFault (Z := Unit) τ.curThread (.archFault (.vppiEvent (ucast irqLen irq.bv)))) τ r ⦄ := by
   rw [L.cur_cpu_eq, bind_ok]
-  refine WP.spec_bind (Fl4ProofsA64.P3.Vcpu.layout_irq_of_totalA irq (L.cpu s)) ?_
-  intro irq_hw _
-  refine WP.spec_bind (hAK.mask_irq a Z.hw irq_hw true JS.j.1.ar) ?_
-  intro a2 hAR2
+  refine WP.spec_bind (reachedResultA (Fl4ProofsA64.P3.Vcpu.layout_irq_of_totalA irq (L.cpu s))) ?_
+  intro irq_hw ⟨hirE, _⟩
+  refine WP.spec_bind (reachedResultA (hAK.mask_irq a Z.hw irq_hw true JS.j.1.ar)) ?_
+  intro a2 ⟨hmE, hAR2⟩
   have J2 := jstage3A_of_maskInterruptA JS.toJStage3A hAR2 true (ucast irqLen irq.bv)
   have JS2 : JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s a2 (vppiMaskedA τ irq) m :=
     JSyscallA.ofVcpuObjA JS J2 hkv (fun q _ => rfl) rfl rfl rfl rfl rfl rfl rfl rfl
-  have D := JS2.deliverFaultA hPl Env (usrFault_vppiA (L.curW s) irq hirq) (fun _ _ => trivial) (hcase a2)
+  have D := JS2.deliverFaultA hPl Env (usrFault_vppiA (L.curW s) irq hirq) (fun _ _ => trivial) (hcase irq_hw a2 hirE hmE)
   unfold FaultDeliverA at D
   have hcur : sched.cur_thread st s = ok (L.curW s) := eq_of_spec_fd (sched.cur_thread.spec (L := L) s)
   rw [hcur, bind_ok] at D
@@ -376,14 +377,15 @@ theorem vppiHandler_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK 
       (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a τ m)
     (hcaseT : irq = layout.irq.TIMER_ID → ∀ v0 : Vcpu,
       τ.kheap (specPtr (L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64))) = some (.archObj (.vcpu v0)) →
-      ∀ a2 : A,
       let vc := L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64)
       let s1 := L.wr s (core.num.U64.wrapping_add vc 16#u64) (L.mem s (core.num.U64.wrapping_add vc 16#u64) ||| 1#u64)
       let σ1 := vppiMaskedA (updKSc τ (specPtr vc) (.archObj (.vcpu (vppiMaskUpd v0)))) irq
+      ∀ (i3 : U64) (a2 : A), layout.irq.of irq (L.cpu s1) = ok i3 → ar.mask_irq a i3 true = ok a2 →
       FaultNullCaseA st s1 σ1 ∨ FaultRecvCaseA st E s1 σ1 ∨ FaultDonateCaseA st E s1 σ1 ∨ FaultNoDonCaseA st E s1 σ1 ∨
         FaultBlockCaseA st E s1 σ1 ∨ FaultDeliverA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m
           (.VppiEvent irq) (.archFault (.vppiEvent (ucast irqLen irq.bv))) s1 a2 σ1)
-    (hcaseN : irq ≠ layout.irq.TIMER_ID → ∀ a2 : A,
+    (hcaseN : irq ≠ layout.irq.TIMER_ID → ∀ (i3 : U64) (a2 : A), layout.irq.of irq (L.cpu s) = ok i3 →
+      ar.mask_irq a i3 true = ok a2 →
       FaultNullCaseA st s (vppiMaskedA τ irq) ∨ FaultRecvCaseA st E s (vppiMaskedA τ irq) ∨
         FaultDonateCaseA st E s (vppiMaskedA τ irq) ∨ FaultNoDonCaseA st E s (vppiMaskedA τ irq) ∨
         FaultBlockCaseA st E s (vppiMaskedA τ irq) ∨
@@ -422,7 +424,7 @@ theorem vppiHandler_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK 
           L.curW s := specPtr_inj (JS1.j.1.sch.curThread.symm.trans JS.j.1.sch.curThread)
       have T := vppiTail_refinesA hPl Env hAK irq hirq JS1 (p := specPtr (L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64)))
         (v0 := vppiMaskUpd v0)
-        (updKSc_same _ _ _) (fun a2 => hcaseT htm v0 hkv a2)
+        (updKSc_same _ _ _) (fun i3 a2 h1 h2 => hcaseT htm v0 hkv i3 a2 h1 h2)
       rw [hcw] at T
       refine WP.spec_mono T ?_
       rintro r ⟨υ, mem, h⟩
@@ -454,7 +456,8 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
 
 /-- [S]/[J] **The vPPI entry's scope at the post-prefix state**, guarded by the run that reaches it (as `VgicScopeA`):
 [S] `InqBitsA`; [J] the handler cap's scope for the delivery at the post-write state, at the timer line
-(`irq = TIMER_ID`: the bound VCPU's masked bit is set) and off it. -/
+(`irq = TIMER_ID`: the bound VCPU's masked bit is set) and off it. The arch state `a2` of the delivery is the one FL4's
+`mask_irq` returns (`layout.irq.of` then `ar.mask_irq a' i3 true = ok a2`), not a free `∀ a2`. -/
 def VppiScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
     (AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64)
@@ -465,14 +468,15 @@ def VppiScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
     InqBitsA st s' (L.curW s') ∧
     (irq = layout.irq.TIMER_ID → ∀ v0 : Vcpu,
       τ.kheap (specPtr (L.mem s' (core.num.U64.wrapping_add (L.curW s') 3664#u64))) = some (.archObj (.vcpu v0)) →
-      ∀ a2 : A,
       let vc := L.mem s' (core.num.U64.wrapping_add (L.curW s') 3664#u64)
       let s1 := L.wr s' (core.num.U64.wrapping_add vc 16#u64) (L.mem s' (core.num.U64.wrapping_add vc 16#u64) ||| 1#u64)
       let σ1 := vppiMaskedA (updKSc τ (specPtr vc) (.archObj (.vcpu (vppiMaskUpd v0)))) irq
+      ∀ (i3 : U64) (a2 : A), layout.irq.of irq (L.cpu s1) = ok i3 → ar.mask_irq a' i3 true = ok a2 →
       FaultNullCaseA st s1 σ1 ∨ FaultRecvCaseA st E s1 σ1 ∨ FaultDonateCaseA st E s1 σ1 ∨ FaultNoDonCaseA st E s1 σ1 ∨
         FaultBlockCaseA st E s1 σ1 ∨ FaultDeliverA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m
           (.VppiEvent irq) (.archFault (.vppiEvent (ucast irqLen irq.bv))) s1 a2 σ1) ∧
-    (irq ≠ layout.irq.TIMER_ID → ∀ a2 : A,
+    (irq ≠ layout.irq.TIMER_ID → ∀ (i3 : U64) (a2 : A), layout.irq.of irq (L.cpu s') = ok i3 →
+      ar.mask_irq a' i3 true = ok a2 →
       FaultNullCaseA st s' (vppiMaskedA τ irq) ∨ FaultRecvCaseA st E s' (vppiMaskedA τ irq) ∨
         FaultDonateCaseA st E s' (vppiMaskedA τ irq) ∨ FaultNoDonCaseA st E s' (vppiMaskedA τ irq) ∨
         FaultBlockCaseA st E s' (vppiMaskedA τ irq) ∨
@@ -486,7 +490,8 @@ theorem vppi_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : Fl4Proof
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hChargeG : ChargeGuardPremA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hscope : VppiScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ irq)
-    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 →
+    (finish : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
+      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 →
       FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ → Sched.BodyOKA τ m →
       syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
     syscall.handle_vppi_event_entry st ar s a irq ⦃ r =>
@@ -502,22 +507,34 @@ theorem vppi_recFA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : Fl4Proof
       | rfl
       | (congr 1; funext x; obtain ⟨_, _⟩ := x; simp only [uncurry_apply_pair, Std.bind_assoc]
          first | rfl | (congr 1; funext y; obtain ⟨_, _, _⟩ := y; rfl))
+  have e2 : kGuestBodyA st ar s a (.vppi irq) =
+      (do let (_, s', a') ← (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0)
+          vcpu.handle_vppi_event st ar s' a' irq) := by
+    simp only [kGuestBodyA, Std.bind_assoc, uncurry_apply_pair]
+    first
+      | rfl
+      | (congr 1; funext x; obtain ⟨_, _⟩ := x; simp only [uncurry_apply_pair, Std.bind_assoc]
+         first | rfl | (congr 1; funext y; obtain ⟨_, _, _⟩ := y; rfl))
   rw [e]
   refine WP.spec_bind (reachedResultA pre) ?_
   rintro ⟨b, s', a'⟩ ⟨preEq, τ, bspec, JQ, B0, hbr⟩
   simp only [uncurry_apply_pair]
   obtain ⟨hb, hcaseT, hcaseN⟩ := hscope b s' a' τ preEq bspec
-  refine WP.spec_bind (vppiHandler_refinesA hPl Env hAK irq hirq JQ B0 hb ?_ hcaseT hcaseN) ?_
+  refine WP.spec_bind (reachedResultA (vppiHandler_refinesA hPl Env hAK irq hirq JQ B0 hb ?_ hcaseT hcaseN)) ?_
   · rcases hbr with ⟨-, JS⟩ | ⟨-, G⟩
     · exact Or.inr JS
     · exact Or.inl G
-  rintro ⟨s3, a3⟩ ⟨τ3, mem3, R3, B3⟩
+  rintro ⟨s3, a3⟩ ⟨hdl, τ3, mem3, R3, B3⟩
   simp only [uncurry_apply_pair]
+  have hr : kGuestBodyA st ar s a (.vppi irq) = ok (s3, a3) := by
+    rw [e2, preEq]
+    simp only [bind_ok, uncurry_apply_pair]
+    exact hdl
   have mem0 : ((), τ3) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 := by
     unfold fl4VppiEntryBody fl4AcceptedIrqBody
     rw [← nd_bind_assocSc, nd_bind_oneSc bspec]
     exact mem3
-  refine WP.spec_mono (finish s3 a3 τ3 mem0 R3 B3) ?_
+  refine WP.spec_mono (finish s3 a3 τ3 hr mem0 R3 B3) ?_
   rintro r ⟨υ, tail, out⟩
   exact ⟨υ, mem_bindA.2 ⟨((), τ3), mem0, tail⟩, out⟩
 
@@ -528,12 +545,13 @@ theorem vppi_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : Fl4Pro
     (hChargeG : ChargeGuardPremA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hscope : VppiScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ irq)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
+    (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
+      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vppi_event_entry st ar s a irq ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4VppiEntryBody irq.bv >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
-  vppi_recFA hPl Env hAK irq hirq kLimitA view I hChargeG hscope fun s' a' τ mem R B =>
-    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ mem B.sw)
+  vppi_recFA hPl Env hAK irq hirq kLimitA view I hChargeG hscope fun s' a' τ hr mem R B =>
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B.sw)
 
 /-- **The `vppi` guest entry at the unified top**: FL4's exported `handle_vppi_event_entry` refines the spec entry
 `fl4VppiEntryBody irq` followed by `finish`, under the [P] `irq.val < 2^irqLen` and the `VppiScopeA`. No `hNat`. -/
@@ -543,7 +561,8 @@ theorem kernelEntry_vppiA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : F
     (hChargeG : ChargeGuardPremA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hscope : VppiScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ irq)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (hFin : ∀ s' a' τ, ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
+    (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
+      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a (.guest (.vppi irq) (fl4VppiEntryBody irq.bv)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
@@ -566,7 +585,8 @@ structure VppiBoundEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : m
   hscope : VppiScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ irq
   arch : ArchSwFA st ar
   P : FinPlatA ar AR'
-  hFin : ∀ s' a' τ, ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
+  hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
+    ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
     FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
 
 /-- The premises give `kernelEntry_vppiA`'s conclusion. -/
