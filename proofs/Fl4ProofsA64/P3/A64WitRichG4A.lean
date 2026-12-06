@@ -316,6 +316,54 @@ theorem rich_ipcPlace (hJ : IpcSchedPlacementA (w1ZA KB IB 1).th ∅ ∅ ∅ w1B
     show richThA KB IB 1 p = _
     unfold richThA w1vThA; rw [if_neg h1, if_neg h2, if_neg h3]; exact hp
 
+section tvfacts
+variable {r now mt sl : U64} {uw : U64 → U64}
+
+local notation "mR" => bL.mem (richS KB IB 1 r now mt sl uw)
+
+theorem tvMem {b : U64} {o : Nat} (ho : o < 4096) (hb : b.val = TVn + o) : mR b = tvW o := by
+  show richFM 1 (w1M KB IB 1 r now mt sl uw) b = _
+  exact richFM_tv (by omega) ho hb
+
+theorem tvMemW {K : U64} (hK : K.val < 4096) : mR (wa (bwv TVn) K) = tvW K.val :=
+  tvMem hK (by rw [tw_val tvAddr hK, vTV])
+
+theorem tv_zero {K : U64} (hK : K.val < 4096) (h1 : K.val ≠ 3328) (h2 : K.val ≠ 3672) (h3 : K.val ≠ 3440)
+    (h4 : K.val ≠ 3448) : mR (wa (bwv TVn) K) = 0#u64 := by
+  rw [tvMemW hK]; unfold tvW
+  rw [if_neg h1, if_neg h2, if_neg (by omega)]
+
+theorem tv_regs (i : U64) (hi : i.val < 37) : mR (regA (bwv TVn) i) = 0#u64 := by
+  rw [tvMem (o := 256 + 8 * i.val) (by omega) (by rw [regA_val tvAddr hi, vTV]; omega)]
+  unfold tvW
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
+  have hst : mR (stA (bwv TVn)) = 8#u64 := by
+    rw [stA_eq, tvMemW (by decide)]; rfl
+  have hprio : mR (prioA (bwv TVn)) = 255#u64 := by
+    rw [prioA_eq', tvMemW (by decide)]; rfl
+  have hfault : mR (tFaultA (bwv TVn)) = 0#u64 := tv_zero (K := 3376#u64) (by decide) (by decide) (by decide)
+    (by decide) (by decide)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hst]; rfl
+  · intro e h; simp [tcbVmA, epBlocked] at h
+  · intro e d h; simp [tcbVmA] at h
+  · intro e r d h; simp [tcbVmA] at h
+  · intro r h; simp [tcbVmA] at h
+  · intro r
+    rw [tv_regs _ (regIdxA_lt r)]
+    simp [tcbVmA, Fl4SpecA64.defaultTcb]
+  · rw [hprio]; rfl
+  · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
+  · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
+  · have : mR (tBoundA (bwv TVn)) = 0#u64 := tv_zero (K := 3368#u64) (by decide) (by decide) (by decide)
+      (by decide) (by decide)
+    rw [this]; simp [tcbVmA, Fl4SpecA64.defaultTcb, optRef]
+  · sorry
+
+end tvfacts
+
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
