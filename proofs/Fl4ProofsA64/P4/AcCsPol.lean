@@ -28,8 +28,10 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 structure CapPolicyOk (aag : PASA L) (σ : State Z) (x : ObjRef) (c : Cap) : Prop where
   objs : ∀ a o, o ∈ objRefsAc c → a ∈ capAuthConferred c → (aag.objAbs x, a, aag.objAbs o) ∈ aag.policy
   untyped : ∀ o, o ∈ untypedRange c → (aag.objAbs x, .control, aag.objAbs o) ∈ aag.policy
-  reply : ∀ r r' rep t, c = .replyCap r r' → σ.kheap r = some (.reply rep) → rep.replyTcb = some t →
-    (aag.objAbs x, .reply, aag.objAbs t) ∈ aag.policy
+  reply : ∀ r r' rep t a, c = .replyCap r r' → a ∈ replyCapRightsToAuth r' → σ.kheap r = some (.reply rep) →
+    rep.replyTcb = some t → (aag.objAbs x, a, aag.objAbs t) ∈ aag.policy
+  /-- **FL4 MCS** (S0 delta 2, G2): a reply cap sits in an object of the Reply object's label. -/
+  replyLbl : ∀ r r', c = .replyCap r r' → aag.objAbs x = aag.objAbs r
   asid : ∀ a asid, c = .archObjectCap a → asid ∈ acapAsid a → (aag.objAbs x, .control, aag.asidAbs asid) ∈ aag.policy
   irq : ∀ i, i ∈ capIrqsControlled c → (aag.objAbs x, .control, aag.irqAbs i) ∈ aag.policy
 
@@ -38,9 +40,12 @@ theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : Cslot
     (h : capsOfState σ ptr = some c) : CapPolicyOk aag σ ptr.1 c where
   objs a o ho ha := hp.objs _ _ _ (.caps ptr c o a h ho ha)
   untyped o ho := hp.objs _ _ _ (.untyped ptr c o h ho)
-  reply r r' rep t hc hk ht := by
+  reply r r' rep t a hc ha hk ht := by
     subst hc
-    exact hp.objs _ _ _ (.replyCapTcb ptr r t ⟨r', h, rep, hk, ht⟩)
+    exact hp.objs _ _ _ (.replyCapTcb ptr r t a ⟨r', h, ha, rep, hk, ht⟩)
+  replyLbl r r' hc := by
+    subst hc
+    exact hp.replyCapLabel ptr r r' h
   asid a asid hc ha := by
     subst hc
     exact hp.asids _ _ _ (.asid ptr a asid h ha)
@@ -51,16 +56,19 @@ structure AuthDerived (new src : Cap) : Prop where
   refs : ∀ o, o ∈ objRefsAc new → o ∈ objRefsAc src
   auth : ∀ a, a ∈ capAuthConferred new → a ∈ capAuthConferred src
   untyped : ∀ o, o ∈ untypedRange new → o ∈ untypedRange src
-  reply : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r''
+  reply : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r'' ∧ (Rights.allowGrant ∈ r' → Rights.allowGrant ∈ r'')
   asid : ∀ a asid, new = .archObjectCap a → asid ∈ acapAsid a → ∃ a', src = .archObjectCap a' ∧ asid ∈ acapAsid a'
   irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src
 
 theorem AuthDerived.refl (c : Cap) : AuthDerived c c :=
-  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h⟩
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h, id⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h⟩
 
 theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived b c) : AuthDerived a c :=
   ⟨fun o h => h2.refs o (h1.refs o h), fun x h => h2.auth x (h1.auth x h), fun o h => h2.untyped o (h1.untyped o h),
-   fun r r' h => by obtain ⟨r'', h'⟩ := h1.reply r r' h; exact h2.reply r r'' h',
+   fun r r' h => by
+     obtain ⟨r'', h', g1⟩ := h1.reply r r' h
+     obtain ⟨r3, h3, g2⟩ := h2.reply r r'' h'
+     exact ⟨r3, h3, fun g => g2 (g1 g)⟩,
    fun x asid h ha => by
      obtain ⟨a', h', ha'⟩ := h1.asid x asid h ha
      exact h2.asid a' asid h' ha',
@@ -72,9 +80,12 @@ theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (
     (hrep : ∀ r rep, σ'.kheap r = some (.reply rep) → σ.kheap r = some (.reply rep)) : CapPolicyOk aag σ' x new where
   objs a o ho ha := h.objs a o (hd.refs o ho) (hd.auth a ha)
   untyped o ho := h.untyped o (hd.untyped o ho)
-  reply r r' rep t hc hk ht := by
-    obtain ⟨r'', hs⟩ := hd.reply r r' hc
-    exact h.reply r r'' rep t hs (hrep r rep hk) ht
+  reply r r' rep t a hc ha hk ht := by
+    obtain ⟨r'', hs, g⟩ := hd.reply r r' hc
+    exact h.reply r r'' rep t a hs (by rcases ha with ha | ha; exacts [Or.inl ha, Or.inr (g ha)]) (hrep r rep hk) ht
+  replyLbl r r' hc := by
+    obtain ⟨r'', hs, -⟩ := hd.reply r r' hc
+    exact h.replyLbl r r'' hs
   asid a asid hc ha := by
     obtain ⟨a', hs, ha'⟩ := hd.asid a asid hc ha
     exact h.asid a' asid hs ha'
@@ -83,11 +94,12 @@ theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (
 /-- The edges depend on the holder only through its label. -/
 theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
     (e : aag.objAbs x' = aag.objAbs x) : CapPolicyOk aag σ x' c := by
-  refine ⟨fun a o ho ha => ?_, fun o ho => ?_, fun r r' rep t hc hk ht => ?_, fun a asid hc ha => ?_,
-    fun i hi => ?_⟩
+  refine ⟨fun a o ho ha => ?_, fun o ho => ?_, fun r r' rep t a hc ha hk ht => ?_, fun r r' hc => ?_,
+    fun a asid hc ha => ?_, fun i hi => ?_⟩
   · rw [e]; exact h.objs a o ho ha
   · rw [e]; exact h.untyped o ho
-  · rw [e]; exact h.reply r r' rep t hc hk ht
+  · rw [e]; exact h.reply r r' rep t a hc ha hk ht
+  · rw [e]; exact h.replyLbl r r' hc
   · rw [e]; exact h.asid a asid hc ha
   · rw [e]; exact h.irq i hi
 
@@ -284,7 +296,7 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       exact ⟨t, by simp [tcbOf, hold], hs⟩
     · rw [tcbOf_updHeap_ne σ ko' ho] at h
       exact ⟨t', h, TcbSameNonCap.refl t'⟩
-  refine { wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_ }
+  refine { wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_, replyCapLabel := ?_, recvReplyLabel := ?_ }
   · intro q t h
     by_cases hq : q = oref
     · subst hq
@@ -347,13 +359,17 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       obtain ⟨x', hx, hv⟩ := h1
       have h2 := hkeep x _ hx (fun _ _ => by simp) (fun _ => by simp)
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x', h2, hv⟩)
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hcap, rep, hk, ht⟩ := h1
+    | replyCapTcb ptr r _ a' h1 =>
+      obtain ⟨r', hcap, ha, rep, hk, ht⟩ := h1
       have hk' := hrep r rep hk
       rcases hcaps ptr _ hcap with ⟨e1, e2⟩ | h1'
       · rw [e1]
-        exact hc.reply r r' rep _ e2.symm hk' ht
-      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ ⟨r', h1', rep, hk', ht⟩)
+        exact hc.reply r r' rep _ a' e2.symm ha hk' ht
+      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a' ⟨r', h1', ha, rep, hk', ht⟩)
+    | scReply _ _ h1 =>
+      obtain ⟨s, n, hs, hr⟩ := h1
+      have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
+      exact hp.objs _ _ _ (.scReply x y ⟨s, n, h2, hr⟩)
   · intro l a l' h
     cases h with
     | asid ptr a' asid h1 h2 =>
@@ -370,6 +386,14 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
         rw [e1]
         exact hc.irq irq h2
       · exact hp.irqs _ _ _ (.controlled ptr cap irq h1' h2)
+  · intro sl r rr h
+    rcases hcaps sl _ h with ⟨e1, e2⟩ | h1'
+    · rw [e1]; exact hc.replyLbl r rr e2.symm
+    · exact hp.replyCapLabel sl r rr h1'
+  · intro t x ep r pl h hst
+    obtain ⟨t0, ht0, hs⟩ := htcb t x (by simp [tcbOf, h])
+    have h0 : σ.kheap t = some (.tcb t0) := by simpa [tcbOf] using ht0
+    exact hp.recvReplyLabel t t0 ep r pl h0 (by rw [← hs.state]; exact hst)
 
 end
 
