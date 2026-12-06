@@ -32,7 +32,7 @@ theorem richOS_cases {x : U64} (hx : x ∈ richOS kb ib nc) :
 
 /-- Every `w1` slot ends inside the image page. -/
 theorem w1OS_end (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc) : y.val + 32 ≤ IMb + 4096 := by
-  obtain ⟨-, q, k, hq, -, h2, -, -⟩ := w1_slotPlaced P hy
+  obtain ⟨-, q, k, hq, -, h2, -, -⟩ := w1_slotPlaced P y hy
   have := w1H_end P hq
   omega
 
@@ -159,11 +159,10 @@ theorem rich_vs (P : BootLay1 kb ib nc) :
       | pt p i hp hi => exact absurd (VsFootA.pt p i hp hi) hold
       | high y i hy hi =>
         have e : y = bwv HWn := hy
-        have w : (wa y 4096#u64).val = y.val + 4096 := by
+        have w : (wa y 4096#u64).val = HWn + 4096 := by
           have h4 : (4096#u64 : U64).val = 4096 := rfl
           rw [wa_valP, h4, e, vHW]; omega
         have := peAF_valA (p := wa y 4096#u64) (by omega) hi
-        rw [e, vHW] at w
         omega
     exact rich_far P hv.1 (Or.inl hv.2)
 
