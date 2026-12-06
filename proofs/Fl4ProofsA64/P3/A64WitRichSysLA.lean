@@ -933,7 +933,7 @@ theorem rich_phys3 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) (hp : phys
       (isUtA (capA bst SR y) = true ∧ y = rs (63 + nc) ∧ baseA (capA bst SR y) = DVn ∧
         topA (capA bst SR y) = DVn + 4095)) := by
   obtain ⟨⟨hle, hR⟩, hD⟩ : (baseA (capA bst SR y) ≤ topA (capA bst SR y) ∧ _) ∧ _ := by
-    have := rich_phys P hy
+    have := rich_phys (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
     exact ⟨this.1 hp, this.2 hp⟩
   refine ⟨hle, ?_⟩
   by_cases hu : isUtA (capA bst SR y) = true
@@ -946,8 +946,8 @@ theorem rich_phys3 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) (hp : phys
 
 /-- **`UtInvA` at `w1r`** at the empty parent map (two untypeds: the RAM one and the device one). -/
 theorem rich_utInvA (P : BootLay1 kb ib nc) : UtInvA bst OSR (fun _ => none) SR := by
-  have nd : ∀ y x : U64, ¬ Mdb.Desc (fun _ : U64 => (none : Option U64)) y x :=
-    fun y x => Mdb.not_desc_of_none rfl
+  have nd : ∀ y x : U64, ¬ Fl4Proofs.P3.Mdb.Desc (fun _ : U64 => (none : Option U64)) y x :=
+    fun y x => Fl4Proofs.P3.Mdb.not_desc_of_none rfl
   have hv0 : (0#u64 : U64).val = 0 := rfl
   have h20 : (2 : Nat) ^ (20#u64 : U64).val = 1048576 := rfl
   have h12 : (2 : Nat) ^ (12#u64 : U64).val = 4096 := rfl
