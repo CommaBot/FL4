@@ -414,7 +414,6 @@ theorem lk_ewalk (P : BootLay1 kb ib nc) :
   have ha : ept.entry_addr (bwv S2n) 0#u64 30#u64 1023#u64 = ok (bwv S2n) := by
     rw [ept_entry_addrE _ _ _ _ (k := 10) (by decide) (by decide)]
     congr 1
-    first | rfl | decide | (simp [peAF, idxME, wa])
   have ht : ept.is_table (bwv (tabE T2n)) 30#u64 = ok true := by
     rw [ept_is_tableE]
     exact boot_is_table (by unfold vspace.PAGE_BITS; decide) (tabDesc_of (Or.inl rfl)).and3
