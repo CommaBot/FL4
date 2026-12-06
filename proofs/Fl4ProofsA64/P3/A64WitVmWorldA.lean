@@ -95,6 +95,293 @@ def ZV : XSetsA :=
 
 def OSV : Set U64 := {cnV}
 
+/-! ## Address and word facts -/
+
+theorem tV_ne0 : tV ≠ 0#u64 := fun h => by
+  have := congrArg UScalar.val h; rw [tV_val] at this; simp [tN] at this
+theorem vcV_ne0 : vcV ≠ 0#u64 := fun h => by
+  have := congrArg UScalar.val h; rw [vcV_val] at this; simp [vcN] at this
+theorem tV_ne_vcV : tV ≠ vcV := fun h => by
+  have := congrArg UScalar.val h; rw [tV_val, vcV_val] at this; simp [tN, vcN] at this
+theorem sp_tV_ne_vcV : specPtr tV ≠ specPtr vcV := fun h => tV_ne_vcV (specPtr_inj h)
+
+theorem optRef_tV : optRefA tV = some (specPtr tV) := by unfold optRefA; rw [if_neg tV_ne0]
+theorem optRef_vcV : optRefA vcV = some (specPtr vcV) := by unfold optRefA; rw [if_neg vcV_ne0]
+theorem optRef_zero : optRefA 0#u64 = none := by unfold optRefA; rw [if_pos rfl]
+
+theorem mV_wa (x : U64) (xn : Nat) (hx : x.val = xn) (o : U64) (k : Nat) (ho : o.val = k)
+    (h : xn + k < 2 ^ 64) : mV (wa x o) = mW (xn + k) := by
+  unfold mV; rw [wav (by rw [hx, ho]; exact h), hx, ho]
+
+macro "mw_tac" : tactic => `(tactic| (unfold mW; simp (config := { decide := true }) [tN, vcN, cnN]))
+
+theorem mW_st : mW (tN + 3328) = 8#u64 := by mw_tac
+theorem mW_run : mW (tN + 3672) = vcV := by mw_tac
+theorem mW_bind : mW (tN + 3664) = 0#u64 := by mw_tac
+theorem mW_vc0 : mW vcN = 0#u64 := by mw_tac
+theorem mW_vc8 : mW (vcN + 8) = 0#u64 := by mw_tac
+theorem mW_vc16 : mW (vcN + 16) = 0#u64 := by mw_tac
+theorem mW_vc24 : mW (vcN + 24) = tV := by mw_tac
+theorem mW_vc32 : mW (vcN + 32) = 0#u64 := by mw_tac
+theorem mW_vc40 : mW (vcN + 40) = 0#u64 := by mw_tac
+theorem mW_cn0 : mW cnN = ⟨capW.1⟩ := by mw_tac
+theorem mW_cn8 : mW (cnN + 8) = ⟨capW.2⟩ := by mw_tac
+theorem mW_reg (i : Nat) (hi : i < 64) : mW (vcN + 64 + 8 * i) = ⟨fl4VcpuRegGet vcpuV i⟩ := by
+  unfold mW
+  have h1 : vcN + 64 ≤ vcN + 64 + 8 * i ∧ vcN + 64 + 8 * i < vcN + 64 + 512 ∧ (vcN + 64 + 8 * i) % 8 = 0 := by
+    unfold vcN; omega
+  rw [if_pos h1]
+  have : (vcN + 64 + 8 * i - vcN - 64) / 8 = i := by omega
+  rw [this]
+
+/-- A word off every special address is `0`. -/
+theorem mW_zero (n : Nat) (h1 : n < vcN + 64 ∨ vcN + 64 + 512 ≤ n ∨ n % 8 ≠ 0) (h2 : n ≠ tN + 3328)
+    (h3 : n ≠ tN + 3672) (h4 : n ≠ vcN + 24) (h5 : n ≠ cnN) (h6 : n ≠ cnN + 8) : mW n = 0#u64 := by
+  unfold mW
+  rw [if_neg (by omega), if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6]
+
+theorem bmem (b : U64) : bL.mem sV b = mV b := rfl
+
+/-! ## The spec heap -/
+
+theorem khV_t : σV.kheap (specPtr tV) = some (.tcb tcbV) := by
+  change khV (specPtr tV) = _; unfold khV; rw [if_pos rfl]
+theorem khV_vc : σV.kheap (specPtr vcV) = some (.archObj (.vcpu vcpuV)) := by
+  change khV (specPtr vcV) = _; unfold khV; rw [if_neg sp_tV_ne_vcV.symm, if_pos rfl]
+theorem khV_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : σV.kheap p = some ko) :
+    (p = specPtr tV ∧ ko = .tcb tcbV) ∨ (p = specPtr vcV ∧ ko = .archObj (.vcpu vcpuV)) := by
+  change khV p = some ko at h
+  unfold khV at h
+  by_cases e1 : p = specPtr tV
+  · rw [if_pos e1] at h; exact Or.inl ⟨e1, (Option.some.inj h).symm⟩
+  · rw [if_neg e1] at h
+    by_cases e2 : p = specPtr vcV
+    · rw [if_pos e2] at h; exact Or.inr ⟨e2, (Option.some.inj h).symm⟩
+    · rw [if_neg e2] at h; cases h
+
+/-! ## `VcPlacedA`, `VcpuCoreA` -/
+
+/-- The slots of `thV`: the two `cn` slots and the seven `t` slots. -/
+theorem slot_vals {y : U64} (hy : IsSlotA thV y) :
+    (∃ i, i < 2 ∧ y.val = cnN + 32 * i) ∨ (∃ i, i < 7 ∧ y.val = tN + 32 * i) := by
+  obtain ⟨p0, ⟨r, hr, i, hi, e⟩ | ⟨hr, i, hi, e⟩⟩ := hy
+  · have h1 : p0 = cnV ∧ r = 1 := by
+      unfold thV at hr
+      by_cases a1 : p0 = tV
+      · rw [if_pos a1] at hr; cases hr
+      · rw [if_neg a1] at hr
+        by_cases a2 : p0 = cnV
+        · rw [if_pos a2] at hr; exact ⟨a2, by cases hr; rfl⟩
+        · rw [if_neg a2] at hr
+          by_cases a3 : p0 = vcV
+          · rw [if_pos a3] at hr; cases hr
+          · rw [if_neg a3] at hr; cases hr
+    obtain ⟨rfl, rfl⟩ := h1
+    refine Or.inl ⟨i, by simpa using hi, ?_⟩
+    rw [e, slotAddrA_sp]
+    show (cnV.bv + BitVec.ofNat 64 i * 32#64).toNat = _
+    have h2 : i < 2 := by simpa using hi
+    rw [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
+    have := cnV_val
+    change cnV.bv.toNat = cnN at this
+    rw [this]
+    have : (32#64 : BitVec 64).toNat = 32 := rfl
+    rw [this]
+    unfold cnN
+    omega
+  · have h1 : p0 = tV := by
+      unfold thV at hr
+      by_cases a1 : p0 = tV
+      · exact a1
+      · rw [if_neg a1] at hr
+        by_cases a2 : p0 = cnV
+        · rw [if_pos a2] at hr; cases hr
+        · rw [if_neg a2] at hr
+          by_cases a3 : p0 = vcV
+          · rw [if_pos a3] at hr; cases hr
+          · rw [if_neg a3] at hr; cases hr
+    subst h1
+    refine Or.inr ⟨i, by unfold tcbSlotsA at hi; exact hi, ?_⟩
+    rw [e, slotAddrA_sp]
+    show (tV.bv + BitVec.ofNat 64 i * 32#64).toNat = _
+    have h2 : i < 7 := by unfold tcbSlotsA at hi; exact hi
+    rw [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
+    have := tV_val
+    change tV.bv.toNat = tN at this
+    rw [this]
+    have : (32#64 : BitVec 64).toNat = 32 := rfl
+    rw [this]
+    unfold tN
+    omega
+
+theorem decodeF_null : Fl4ProofsA64.P1.CapRt.decodeF 0#64 0#64 = .Null :=
+  Fl4ProofsA64.P1.CapRt.rt_Null (by unfold Fl4ProofsA64.P1.CapRt.EncWf; trivial)
+
+theorem canon_vcV : Fl4ProofsA64.P1.CapRt.Canonical vcV := by
+  right
+  intro j hj h47
+  unfold vcV bwv vcN
+  revert j
+  decide
+
+theorem capAt_vcpu : capAtA (bL.mem sV) cnV = .Vcpu vcV := by
+  unfold capAtA
+  have e0 : (bL.mem sV cnV).bv = capW.1 := by rw [bmem, mV, cnV_val, mW_cn0]
+  have e1 : (bL.mem sV (wa cnV 8#u64)).bv = capW.2 := by
+    rw [bmem, mV_wa cnV cnN cnV_val 8#u64 8 rfl (by unfold cnN; norm_num), mW_cn8]
+  rw [e0, e1]
+  exact Fl4ProofsA64.P1.CapRt.rt_Vcpu vcV canon_vcV
+
+theorem capAt_zero {y : U64} (h0 : bL.mem sV y = 0#u64) (h8 : bL.mem sV (wa y 8#u64) = 0#u64) :
+    capAtA (bL.mem sV) y = .Null := by
+  unfold capAtA
+  rw [h0, h8]
+  exact decodeF_null
+
+
+theorem vmR_core : VcpuCoreA (L := bL) ZV sV σV where
+  obj := by
+    intro v hv
+    have hv : v = vcV := hv
+    subst hv
+    refine ⟨vcpuV, khV_vc, ?_, ?_⟩
+    · show none = optRefA (mV vcV)
+      have : mV vcV = 0#u64 := mW_vc0
+      rw [this, optRef_zero]
+    · show some (specPtr tV) = optRefA (mV (wa vcV 24#u64))
+      rw [mV_wa vcV vcN vcV_val 24#u64 24 rfl (by unfold vcN; norm_num), mW_vc24, optRef_tV]
+  back := by
+    intro p x h
+    rcases khV_cases h with ⟨-, e⟩ | ⟨e, -⟩
+    · cases e
+    · exact ⟨vcV, rfl, e.symm⟩
+  tcb := by
+    intro t ht
+    have ht : t = tV := ht
+    subst ht
+    refine ⟨tcbV, khV_t, ?_, ?_⟩
+    · show none = optRefA (mV (wa tV 3664#u64))
+      rw [mV_wa tV tN tV_val 3664#u64 3664 rfl (by unfold tN; norm_num), mW_bind, optRef_zero]
+    · show some (specPtr vcV) = optRefA (mV (runVcpuA tV))
+      change _ = optRefA (mV (wa tV 3672#u64))
+      rw [mV_wa tV tN tV_val 3672#u64 3672 rfl (by unfold tN; norm_num), mW_run, optRef_vcV]
+  cap := by
+    intro y hy p hp
+    rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩
+    · interval_cases i
+      · -- slot 0 of `cn`: the `Vcpu vc` cap
+        have e : y = cnV := UScalar.eq_of_val_eq (by rw [hv, cnV_val]; rfl)
+        subst e
+        rw [capAt_vcpu] at hp
+        cases hp
+        rfl
+      · rw [capAt_zero (y := y) (by rw [bmem, mV, hv]; exact mW_zero _ (by unfold vcN cnN; omega) (by unfold tN cnN; omega)
+            (by unfold tN cnN; omega) (by unfold vcN cnN; omega) (by unfold cnN; omega) (by unfold cnN; omega))
+          (by rw [bmem, mV_wa y (cnN + 32) (by rw [hv]) 8#u64 8 rfl (by unfold cnN; norm_num)]
+              exact mW_zero _ (by unfold vcN cnN; omega) (by unfold tN cnN; omega) (by unfold tN cnN; omega)
+                (by unfold vcN cnN; omega) (by unfold cnN; omega) (by unfold cnN; omega))] at hp
+        cases hp
+    · rw [capAt_zero (y := y) (by rw [bmem, mV, hv]; exact mW_zero _ (by unfold vcN tN; omega) (by unfold tN; omega)
+            (by unfold tN; omega) (by unfold vcN tN; omega) (by unfold tN cnN; omega) (by unfold tN cnN; omega))
+          (by rw [bmem, mV_wa y (tN + 32 * i) (by rw [hv]) 8#u64 8 rfl (by unfold tN; omega)]
+              exact mW_zero _ (by unfold vcN tN; omega) (by unfold tN; omega) (by unfold tN; omega)
+                (by unfold vcN tN; omega) (by unfold tN cnN; omega) (by unfold tN cnN; omega))] at hp
+      cases hp
+
+theorem vmR_placed : VcPlacedA ZV OSV ∅ (bL.ksb sV) where
+  al := by
+    intro v hv
+    have hv : v = vcV := hv
+    subst hv
+    refine ⟨vcV_ne0, ?_, ?_⟩ <;> rw [vcV_val] <;> unfold vcN <;> omega
+  al_t := by
+    intro t ht
+    have ht : t = tV := ht
+    subst ht
+    change tV.val % 8 = 0
+    rw [tV_val]; unfold tN; omega
+  al_os := by
+    intro y hy
+    have hy : y = cnV := hy
+    subst hy
+    change cnV.val % 8 = 0
+    rw [cnV_val]; unfold cnN; omega
+  al_slot := by
+    intro y hy
+    change y.val % 8 = 0
+    rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> rw [hv]
+    · unfold cnN; omega
+    · unfold tN; omega
+  al_ksb := by
+    change kbV.val % 8 = 0
+    rw [kbV_val]; unfold kbN; omega
+  disj_os := by
+    rintro b ⟨v, hv, o, ho, ho8, rfl⟩ y hy
+    have hv : v = vcV := hv
+    have hy : y = cnV := hy
+    subst hv hy
+    have e : ∀ k : Nat, k ≤ 24 → (wa vcV o).val ≠ (cnV.val + k) := by
+      intro k hk h
+      rw [wav (by rw [vcV_val]; unfold vcN; omega), vcV_val, cnV_val] at h
+      unfold vcN cnN at h; omega
+    have hne : ∀ k : Nat, k ≤ 24 → ∀ z : U64, z.val = cnV.val + k → wa vcV o ≠ z := fun k hk z hz h =>
+      e k hk (by rw [h, hz])
+    refine ⟨hne 0 (by omega) _ (by simp), hne 8 (by omega) _ ?_, hne 16 (by omega) _ ?_, hne 24 (by omega) _ ?_⟩ <;>
+      rw [wav (by rw [cnV_val]; unfold cnN; omega)] <;> rfl
+  disj_slots := by
+    rintro b ⟨v, hv, o, ho, ho8, rfl⟩ y hy
+    have hv : v = vcV := hv
+    subst hv
+    have hb : (wa vcV o).val = vcN + o.val := by
+      rw [wav (by rw [vcV_val]; unfold vcN; omega), vcV_val]
+    have hne : ∀ z : U64, (z.val + 4096 ≤ vcN ∨ vcN + 4096 ≤ z.val) → wa vcV o ≠ z := fun z hz h => by
+      have := congrArg UScalar.val h; rw [hb] at this; omega
+    have y8 : (wa y 8#u64).val = y.val + 8 := by
+      rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> exact wav (by rw [hv]; show _ + 8 < _; unfold cnN tN; omega)
+    refine ⟨hne y ?_, hne _ ?_⟩
+    · rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> rw [hv] <;> unfold cnN tN vcN <;> omega
+    · rw [y8]
+      rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> rw [hv] <;> unfold cnN tN vcN <;> omega
+  disj_tcb := by
+    intro v hv t ht ov ot hov hot
+    have hv : v = vcV := hv
+    have ht : t = tV := ht
+    subst hv ht
+    intro h
+    have := congrArg UScalar.val h
+    rw [wav (by rw [vcV_val]; unfold vcN; omega), wav (by rw [tV_val]; unfold tN; omega), vcV_val, tV_val] at this
+    unfold vcN tN at this; omega
+  disj_sc := by
+    intro v hv c hc; exact absurd hc (Set.notMem_empty _)
+  disj_ks := by
+    rintro b ⟨v, hv, o, ho, ho8, rfl⟩
+    have hv : v = vcV := hv
+    subst hv
+    rw [wav (by rw [vcV_val]; unfold vcN; omega), vcV_val]
+    change ¬ ((kbV.val ≤ _) ∧ _)
+    rw [kbV_val]; unfold vcN kbN ksSizeA; omega
+  disj_vs := by
+    rintro b ⟨v, hv, o, ho, ho8, rfl⟩ h
+    have hv : v = vcV := hv
+    subst hv
+    cases h with
+    | asid hi hh =>
+      have e := atAF_valA (kb := bL.ksb sV) (hi := hi) (by change kbV.val + 788736 ≤ _; rw [kbV_val]; unfold kbN; omega) hh
+      have e2 := congrArg UScalar.val ‹wa vcV o = atAF (bL.ksb sV) hi›
+      rw [wav (by rw [vcV_val]; unfold vcN; omega), e, vcV_val] at e2
+      change _ = kbV.val + _ + _ at e2
+      rw [kbV_val] at e2
+      unfold vcN kbN at e2; omega
+    | pool p lo hp hl => exact absurd hp (Set.notMem_empty _)
+    | pt p i hp hi => exact absurd hp (Set.notMem_empty _)
+    | high y i hy hi => exact absurd hy (Set.notMem_empty _)
+  disj_ub := by
+    intro b _ hb; exact absurd hb (Set.notMem_empty _)
+
+theorem vmR_sact : SActVmA σV where
+  f1 := by intro u h; exact absurd h (by intro e; cases e)
+  f2 := ⟨tcbV, khV_t, Or.inr (Or.inr (Or.inr (Or.inr rfl)))⟩
+
 end
 
 end Fl4ProofsA64.P3.Wit.Vm
