@@ -2523,6 +2523,7 @@ import Fl4ProofsA64.P3.A64WitRichVsRdA
 import Fl4ProofsA64.P3.A64WitRichVsMapA
 import Fl4ProofsA64.P3.A64WitRichVsA
 import Fl4ProofsA64.P3.A64WitRichE9A
+import Fl4ProofsA64.P3.A64WitRichSubA
 import Fl4ProofsA64.P3.A64WitVsArmsA
 import Fl4ProofsA64.P3.A64WitSubA
 import Fl4ProofsA64.P3.Stage3TcbReadRegsA
