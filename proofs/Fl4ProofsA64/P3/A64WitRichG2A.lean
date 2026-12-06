@@ -38,14 +38,16 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 /-- **The caps of `richOS`.** -/
 theorem rcap_cases (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc) :
     (x ∈ w1OS kb ib nc ∧ capA bst SR x = capA bst S1 x) ∨ (∃ k, k < 5 ∧ capA bst SR x = newC k) ∨
-      (∃ k, k < 2 ∧ capA bst SR x = vcC k) ∨ capA bst SR x = devC ∨ capA bst SR x = .Null := by
-  rcases capR_split P hx with ⟨hw, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩
+      (∃ k, k < 2 ∧ capA bst SR x = vcC k) ∨ capA bst SR x = devC ∨ capA bst SR x = .Null ∨
+      capA bst SR x = tvC := by
+  rcases capR_split P hx with ⟨hw, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
   · rcases capV_split P hw with e' | ⟨k, hk, -, e', -⟩
     · exact Or.inl ⟨hw, e.trans e'⟩
     · exact Or.inr (Or.inl ⟨k, hk, e.trans e'⟩)
   · exact Or.inr (Or.inr (Or.inl ⟨k, hk, e⟩))
   · exact Or.inr (Or.inr (Or.inr (Or.inl e)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr e)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))
 
 /-- A typed-heap slot of `w1r` is a `richOS` slot. -/
 theorem richIsSlot (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {y : U64}
@@ -83,20 +85,21 @@ theorem capKind_other {H : Heap} {c : capability.Cap} (h1 : ∀ p b x y z w, c �
     fun p g e => absurd e (h3 p g), fun p sz e => absurd e (h4 p sz), fun cpu e => absurd e (h5 cpu)⟩
 
 theorem capKind_new {H : Heap} {c : capability.Cap}
-    (h : (∃ k, k < 5 ∧ c = newC k) ∨ (∃ k, k < 2 ∧ c = vcC k) ∨ c = devC ∨ c = .Null) : CapKindA H c := by
+    (h : (∃ k, k < 5 ∧ c = newC k) ∨ (∃ k, k < 2 ∧ c = vcC k) ∨ c = devC ∨ c = .Null ∨ c = tvC) : CapKindA H c := by
   refine capKind_other ?_ ?_ ?_ ?_ ?_ <;> intro <;> intros <;>
-  rcases h with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e <;> subst e <;> first | (interval_cases k <;> simp_all [newC, vcC]) | simp_all [vcC, devC]
+  rcases h with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e <;> subst e <;> first | (interval_cases k <;> simp_all [newC, vcC]) | simp_all [vcC, devC, tvC]
 
 /-- **No cap of `richOS` is a zombie.** -/
 theorem rcap_noZombie (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib nc) (p zt n : U64) :
     capA bst SR u ≠ .Zombie p zt n := by
   intro h
-  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact w1_no_zombie P hw p zt n (e.symm.trans h)
   · rw [e] at h; interval_cases k <;> simp [newC] at h
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
   · rw [e] at h; simp [devC] at h
   · rw [e] at h; cases h
+  · rw [e] at h; simp [tvC] at h
 
 theorem rich_zombieNoVcpu (P : BootLay1 kb ib nc) : ZombieTcbNoVcpuA bst (richOS kb ib nc) SR :=
   fun u hu p n h => absurd h (rcap_noZombie P hu p _ n)
@@ -125,18 +128,19 @@ theorem rich_capTy (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
 theorem rich_utWin (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     UtWinCapA bst (richOS kb ib nc) SR := by
   intro u hu p sb fi h
-  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact hW.utWin u hw p sb fi (e.symm.trans h)
   · rw [e] at h; interval_cases k <;> simp [newC] at h
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
   · rw [e] at h; simp [devC] at h
   · rw [e] at h; cases h
+  · rw [e] at h; simp [tvC] at h
 
 theorem rich_devWin (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     DevWinCapA bst (richOS kb ib nc) SR := by
   intro u hu
   have e1 := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
-  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact ⟨fun p sb fi h => (hW.devWin u hw).1 p sb fi (e.symm.trans h),
       fun p sz rt m e' a v h => (hW.devWin u hw).2 p sz rt m e' a v (e.symm.trans h)⟩
   · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩ <;> rw [e] at h <;> interval_cases k <;>
@@ -151,16 +155,18 @@ theorem rich_devWin (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
       rw [vDV, e1, e12]; norm_num
     · rw [e] at h; simp [devC] at h
   · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩ <;> rw [e] at h <;> cases h
+  · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩ <;> rw [e] at h <;> simp [tvC] at h
 
 theorem rich_devFr (P : BootLay1 kb ib nc) (σ : Fl4SpecA64.State Unit) :
     DevFrDisjA bst (richH kb ib nc) (richOS kb ib nc) SR σ := by
   intro y hy p size rights mapped ept asid va h
-  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact absurd (w1_noDevFrA P hw (e.symm.trans h)) id
   · rw [e] at h; interval_cases k <;> simp [newC] at h
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
   · rw [e] at h; simp [devC] at h
   · rw [e] at h; cases h
+  · rw [e] at h; simp [tvC] at h
 
 /-! ## Old slots -/
 
@@ -184,7 +190,7 @@ theorem rcap_old (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc)
     · omega
     · omega
     · have := hn i hi2 e2; omega
-  rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩
+  rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩ | ⟨hv, -⟩
   · rcases capV_split P hx with e' | ⟨k, hk', hv, -, -⟩
     · exact e.trans e'
     · exact (key (by omega) (by omega)).elim
@@ -192,6 +198,7 @@ theorem rcap_old (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc)
   · exact (key (by omega) (by omega)).elim
   · exfalso
     rcases pos with p | p | ⟨i2, hi2, e2⟩ <;> omega
+  · exact (key (by omega) (by omega)).elim
 
 theorem capOf_hi {nc i : Nat} (h : 53 + nc ≤ i) : capOf nc i = .Null := by
   unfold capOf; rw [slotC_hi (by omega), tailC_big (by omega)]
@@ -202,7 +209,7 @@ theorem rcap_old_or_null (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb i
   have h128 := P.w0.nc128
   have hb : x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224) ∨
       ∃ i, i < 8192 ∧ x.val = RRn + 32 * i := osR_loc P hx
-  rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩
+  rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩ | ⟨hv, -⟩
   · rcases capV_split P hx with e' | ⟨k, hk', hv, -, e'⟩
     · exact Or.inl (e.trans e')
     · exact Or.inr e'
@@ -214,6 +221,9 @@ theorem rcap_old_or_null (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb i
     exact capOf_hi (by omega)
   · exfalso
     rcases hb with p | ⟨p1, p2⟩ | ⟨i2, hi2, e2⟩ <;> omega
+  · refine Or.inr ?_
+    rw [cap_root P (i := 62 + nc) (by omega) (by omega)]
+    exact capOf_hi (by omega)
 
 /-- The words below the root block are `w1`'s. -/
 theorem rmem_old (P : BootLay1 kb ib nc) {b : U64} (hb : b.val + 8 ≤ RRn) :
@@ -262,6 +272,7 @@ theorem rcapOf_isNull {nc j : Nat} (h : absCapA (rcapOf nc j) = .nullCap) : rcap
   split_ifs at h ⊢
   · exfalso; unfold newC at h; split_ifs at h <;> simp [absCapA] at h
   · exfalso; simp [vcC, absCapA] at h
+  · exfalso; simp [tvC, absCapA] at h
   · exfalso; simp [devC, absCapA] at h
   · exact capOf_isNull h
 
@@ -304,7 +315,7 @@ theorem rich_nullOrig :
 theorem rich_idleAnchor (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     IdleAnchorOffA (st := bst) (richOS kb ib nc) SR := by
   intro u hu q b fi d h
-  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact hW.idleAnchor u hw q b fi d (e.symm.trans h)
   · rw [e] at h; interval_cases k <;> simp [newC] at h
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
@@ -314,6 +325,7 @@ theorem rich_idleAnchor (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl u
     have e12 : (12#u64 : U64).val = 12 := rfl
     left; rw [fl4Ptr_idleSc, vDV]; norm_num
   · rw [e] at h; cases h
+  · rw [e] at h; simp [tvC] at h
 
 theorem rich_tabInj (hW : W1W kb ib nc r now mt sl uw) :
     ∀ i j p, (richSUA kb ib nc now mt sl uw).archState.armAsidTable i = some p →
@@ -379,7 +391,7 @@ theorem richTh_fr_old (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay
 theorem rich_frTh (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     FrThA bst (richThA kb ib nc) (richOS kb ib nc) SR := by
   intro y hy p size rights x1 x2 x3 x4 bits hc hb
-  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · obtain ⟨rfl, hF⟩ := (w1_rootCap P hw).fr _ _ _ _ _ _ _ _ (e.symm.trans hc)
     rw [show 2 ^ bits.val = 4096 by simp [small_bits hb]]
     exact ⟨_, 4096, richTh_fr_old hL hK P hF, le_rfl, le_rfl⟩
@@ -398,11 +410,12 @@ theorem rich_frTh (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
   · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
   · rw [e] at hc; simp [devC] at hc
   · rw [e] at hc; cases hc
+  · rw [e] at hc; simp [tvC] at hc
 
 theorem rich_utBlk (hW : W1W kb ib nc r now mt sl uw) (P : BootLay1 kb ib nc) :
     UtBlk39A bst (richOS kb ib nc) SR := by
   intro u hu q b fi d h
-  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact hW.utBlk u hw q b fi d (e.symm.trans h)
   · rw [e] at h; interval_cases k <;> simp [newC] at h
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
@@ -411,11 +424,12 @@ theorem rich_utBlk (hW : W1W kb ib nc r now mt sl uw) (P : BootLay1 kb ib nc) :
     obtain ⟨-, rfl, -⟩ := h
     decide
   · rw [e] at h; cases h
+  · rw [e] at h; simp [tvC] at h
 
 theorem rich_specZero (hW : W1W kb ib nc r now mt sl uw) (P : BootLay1 kb ib nc) :
     SpecZeroFreeA bst (richOS kb ib nc) SR (richSUA kb ib nc now mt sl uw) := by
   intro a ⟨u, hu, q, b, fi, d, hc, hd, h1, h2⟩
-  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · exact hW.specZero a ⟨u, hw, q, b, fi, d, e.symm.trans hc, hd, h1, h2⟩
   · rw [e] at hc; interval_cases k <;> simp [newC] at hc
   · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
@@ -424,13 +438,14 @@ theorem rich_specZero (hW : W1W kb ib nc r now mt sl uw) (P : BootLay1 kb ib nc)
     obtain ⟨-, -, -, rfl⟩ := hc
     cases hd
   · rw [e] at hc; cases hc
+  · rw [e] at hc; simp [tvC] at hc
 
 theorem rich_ptCapIn (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc)
     (hW : W1W kb ib nc r now mt sl uw) : PtCapInA (richZA kb ib nc) (bL.mem SR) := by
   intro y hy ptr asid va h
   have hyo := richIsSlot hL hK P hy
   change capA bst SR y = .PageTable ptr true asid va at h
-  rcases rcap_cases P hyo with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hyo with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · rcases hW.ptCapIn y ((Set.ext_iff.1 (w1OS_eqA hL hK P) y).2 hw) ptr asid va
       (by show capA bst S1 y = _; rw [← e]; exact h) with a | b
     · exact Or.inl a
@@ -444,6 +459,7 @@ theorem rich_ptCapIn (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
   · rw [e] at h; simp [devC] at h
   · rw [e] at h; cases h
+  · rw [e] at h; simp [tvC] at h
 
 /-- The two VCPU caps are in slots of `richOS`. -/
 theorem rich_vc_slot (P : BootLay1 kb ib nc) {k : Nat} (hk : k < 2) :
@@ -516,7 +532,7 @@ theorem rich_deadExt (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) 
 theorem rich_userFr (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     UserFrSpecA bst (richH kb ib nc) (richOS kb ib nc) SR (richSUA kb ib nc now mt sl uw) := by
   intro y hy p size rights mapped ept asid va hc
-  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · obtain ⟨b, pg, hb, hk, h1, h2⟩ := hW.userFr y hw p size rights mapped ept asid va (e.symm.trans hc)
     refine ⟨b, pg, richH_of_w1 P hb, ?_, h1, h2⟩
     have nn := w1H_not_new P hb
@@ -559,6 +575,7 @@ theorem rich_userFr (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
   · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
   · rw [e] at hc; simp [devC] at hc
   · rw [e] at hc; cases hc
+  · rw [e] at hc; simp [tvC] at hc
 
 end g2
 
