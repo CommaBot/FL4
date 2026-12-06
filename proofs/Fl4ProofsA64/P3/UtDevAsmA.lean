@@ -96,7 +96,7 @@ theorem JStage3A.of_devNewA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     exact J.ptCapIn u hu p a v e
   exact JStage3A.of_slotWBfA (ep' := ep') (iplaced' := iplaced') (ipcPlace' := ipcPlace') (bufVs' := bufVs')
     (bfSpec' := bfSpec') (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
-    (ObjAllocA.devNewA F (fun _ _ h => h) J.devUtOff J.objAlloc) (IdleAnchorOffA.devNewA F J.idleAnchor)
+    (ObjAllocA.devNewA F (Z := Z) (Z' := { Z with G := G' }) (fun _ _ h => h) J.devUtOff J.objAlloc) (IdleAnchorOffA.devNewA F J.idleAnchor)
     bufCover bufNative
     (DeadExtA.devNewA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw
       (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl)))) J.deadExt)
