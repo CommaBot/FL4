@@ -23,7 +23,7 @@ hypothesis of every S3 consumer). They are added as cap-reachable fields once th
 
 No premises. New module; `AcInvA` and the S0 / S1 files are untouched.
 -/
-import Fl4SpecA64
+import Fl4ProofsA64.P4.AcInvA
 
 namespace Fl4ProofsA64.P4
 
@@ -57,6 +57,40 @@ structure AcInvQA (σ : State Unit) : Prop where
   tcbReply : ∀ t x r, σ.kheap t = some (.tcb x) →
     (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) →
     ∃ z, σ.kheap r = some (.reply z) ∧ z.replyTcb = some t
+
+/-- The thread state of a TCB queued on the endpoint `p` of shape `y`: blocked sending (a send queue) or receiving (a
+receive queue) on `p`. -/
+def EpQueuedSt : Endpoint → ObjRef → ThreadState → Prop
+  | .idleEP, _, _ => False
+  | .sendEP _, p, st => ∃ d, st = .blockedOnSend p d
+  | .recvEP _, p, st => ∃ r d, st = .blockedOnReceive p r d
+
+/-- **The cap-reachable queue / link invariant**: the object-side facts for endpoints, notifications and Reply objects
+**named by a cap in a slot** (`capsOfState`, of a TCB or well-formed CNode: `HolderOkA`, as `AcInvA`). The reachability
+condition of each field is its hypothesis `capsOfState σ sl = some (.xCap …)`.
+Derived by `AcInvQcapA.ofEntry` from `JStage3EntryA` and the slot-typing fact `∀ y, IsSlotA Z.th y → y ∈ OS`
+(`hsub`, the hypothesis of every S3 consumer, **not** a field of the entry record). Omitted: a notification's `ntfnSc`
+(the relation names it by its FL4 address, the current core's idle SC is renamed; the record does not say the idle SC has no
+notification) and a Reply object's `replySc`. -/
+structure AcInvQcapA (σ : State Unit) : Prop where
+  /-- **Reachability: an endpoint cap** `capsOfState σ sl = some (.endpointCap p _ _)`. The endpoint exists, and each
+  thread in its queue is blocked on it, sending if it is a send queue, receiving if a receive queue. -/
+  epCap : ∀ sl p b r, HolderOkA σ sl.1 → capsOfState σ sl = some (.endpointCap p b r) →
+    ∃ y, σ.kheap p = some (.endpoint y) ∧
+      ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y p x.tcbState
+  /-- **Reachability: a notification cap** `capsOfState σ sl = some (.notificationCap p _ _)`. The notification exists,
+  its waiting threads are blocked on it, and its bound TCB (if any) is bound to it. -/
+  ntfnCap : ∀ sl p b r, HolderOkA σ sl.1 → capsOfState σ sl = some (.notificationCap p b r) →
+    ∃ y, σ.kheap p = some (.notification y) ∧
+      (∀ q, y.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
+        x.tcbState = .blockedOnNotification p) ∧
+      (∀ t, y.ntfnBoundTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbBoundNotification = some p)
+  /-- **Reachability: a reply cap** `capsOfState σ sl = some (.replyCap r _)`. The Reply object exists and its TCB (if
+  any) is blocked on it. -/
+  replyCap : ∀ sl r rr, HolderOkA σ sl.1 → capsOfState σ sl = some (.replyCap r rr) →
+    ∃ z, σ.kheap r = some (.reply z) ∧
+      ∀ t, z.replyTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
+        (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d)
 
 end
 

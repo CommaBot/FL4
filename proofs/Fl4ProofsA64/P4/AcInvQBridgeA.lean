@@ -275,6 +275,247 @@ theorem w1_acInvQ {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A)
     AcInvQA (w1SUA KB IB 1 now mt sl uw) :=
   AcInvQA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
 
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+  {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+/-! ## Cap-reachable fields -/
+
+/-- A cap of a slot of a TCB or well-formed CNode, with the slot's FL4 address in `OS` and the FL4 cap related to it
+(`AcInvA.ofEntry`'s `capOk` derivation, up to the relation). -/
+theorem slotCap_rel
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {cap : Cap} (hh : HolderOkA σ sl.1)
+    (hc : capsOfState σ sl = some cap) : ∃ y, y ∈ OS ∧ CapRelA (capAtA (L.mem s) y) cap := by
+  have SR := X.j.1.st
+  rcases hh with ⟨t, hk⟩ | ⟨r, cs, hk, hw⟩
+  · have hcm : tcbCnodeMap t sl.2 = some cap := by
+      unfold capsOfState at hc; rw [hk] at hc; exact hc
+    obtain ⟨i, hi, hidx⟩ := tcbCnodeMap_some hcm
+    have hth : Z.th (fl4Ptr sl.1) = some .tcb := X.finCov.tcb sl.1 t hk
+    obtain ⟨x, hkx, hsl⟩ := SR.tcb _ hth
+    rw [specPtr_fl4Ptr, hk] at hkx
+    have hxt : x = t := (KernelObject.tcb.inj (Option.some.inj hkx)).symm
+    subst hxt
+    obtain ⟨ac, hac, hrel⟩ := hsl i hi
+    rw [hidx] at hcm
+    have hc' : cap = ac := Option.some.inj (hcm.symm.trans hac)
+    subst hc'
+    exact ⟨_, hsub _ ⟨fl4Ptr sl.1, Or.inr ⟨hth, i, hi, rfl⟩⟩, hrel⟩
+  · have hcm : cs sl.2 = some cap := by
+      unfold capsOfState at hc; rw [hk] at hc; exact hc
+    have hlen : sl.2.length = r := by
+      have : sl.2 ∈ dom cs := by simp [dom, hcm]
+      rw [hw] at this; exact this
+    have hth : Z.th (fl4Ptr sl.1) = some (.cnode r) := X.finCov.cnode sl.1 r cs hk hw
+    obtain ⟨cs', hk', -, hsl⟩ := SR.cnode _ r hth
+    rw [specPtr_fl4Ptr, hk] at hk'
+    have hcs : cs = cs' := (KernelObject.cnode.inj (Option.some.inj hk')).2
+    subst hcs
+    obtain ⟨ac, hac, hrel⟩ := hsl sl.2 hlen
+    have hc' : cap = ac := Option.some.inj (hcm.symm.trans hac)
+    subst hc'
+    have hs := AbsSlotA.isSlot X.j.1.place (sl := sl)
+      ⟨fl4Ptr sl.1, (specPtr_fl4Ptr _).symm, Or.inl (by rw [hlen]; exact hth)⟩
+    unfold cslotAddrA at hs
+    rw [← specPtr_fl4Ptr sl.1] at hs
+    exact ⟨_, hsub _ hs, hrel⟩
+
+/-- An endpoint cap names a related endpoint: its FL4 address is in `E`, and the spec endpoint at `p` is related. -/
+theorem epCap_obj
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {y : U64} (hy : y ∈ OS) {p : ObjRef} {b r}
+    (hrel : CapRelA (capAtA (L.mem s) y) (.endpointCap p b r)) :
+    ∃ e ∈ E, specPtr e = p ∧ ∃ x, σ.kheap p = some (.endpoint x) ∧ Endp.EpObjRel (L.mem s) Z.T e x := by
+  have hk := X.capTy y hy
+  obtain ⟨hw, he⟩ := hrel
+  rcases CapEqA.eq_or_pt he with h | ⟨p', asid', va', h⟩
+  · rw [capAtA_eq] at h
+    generalize capA st s y = c at h hk
+    cases c <;> simp [absCapA] at h
+    rename_i p0 b0 x0 y0 z0 w0
+    obtain ⟨rfl, -, -⟩ := h
+    have hH : H p0 = some .ep := hk.1 p0 _ _ _ _ _ rfl
+    have hE : p0 ∈ E := X.ipcHeapCov.ep p0 hH
+    obtain ⟨x, hx, hr⟩ := X.ep.ep p0 hE
+    exact ⟨p0, hE, rfl, x, hx, hr⟩
+  · cases h
+
+/-- A notification cap names a related notification. -/
+theorem ntfnCap_obj
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {y : U64} (hy : y ∈ OS) {p : ObjRef} {b r}
+    (hrel : CapRelA (capAtA (L.mem s) y) (.notificationCap p b r)) :
+    ∃ nn ∈ N, specPtr nn = p ∧ ∃ x, σ.kheap p = some (.notification x) ∧ Notif.NtfnRel1 (L.mem s) Z.T nn x := by
+  have hk := X.capTy y hy
+  obtain ⟨hw, he⟩ := hrel
+  rcases CapEqA.eq_or_pt he with h | ⟨p', asid', va', h⟩
+  · rw [capAtA_eq] at h
+    generalize capA st s y = c at h hk
+    cases c <;> simp [absCapA] at h
+    rename_i p0 b0 x0 y0
+    obtain ⟨rfl, -, -⟩ := h
+    have hH : H p0 = some .ntfn := hk.2.1 p0 _ _ _ rfl
+    have hN : p0 ∈ N := X.ipcHeapCov.ntfn p0 hH
+    obtain ⟨x, hx, hr⟩ := X.ntfn.ntfn p0 hN
+    exact ⟨p0, hN, rfl, x, hx, hr⟩
+  · cases h
+
+/-- A reply cap names a related Reply object. -/
+theorem replyCap_obj
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {y : U64} (hy : y ∈ OS) {p : ObjRef} {rr}
+    (hrel : CapRelA (capAtA (L.mem s) y) (.replyCap p rr)) :
+    ∃ r ∈ Rp, specPtr r = p ∧ ∃ x, σ.kheap p = some (.reply x) ∧ x.replyTcb = Notif.optRef (L.mem s (Endp.rTcbA r)) := by
+  have hk := X.capTy y hy
+  obtain ⟨hw, he⟩ := hrel
+  rcases CapEqA.eq_or_pt he with h | ⟨p', asid', va', h⟩
+  · rw [capAtA_eq] at h
+    generalize capA st s y = c at h hk
+    cases c <;> simp [absCapA] at h
+    rename_i p0 g0
+    obtain ⟨rfl, -⟩ := h
+    have hH : H p0 = some .reply := hk.2.2.1 p0 _ rfl
+    have hR : p0 ∈ Rp := X.ipcHeapCov.reply p0 hH
+    obtain ⟨x, hx, hr⟩ := X.ep.reply p0 hR
+    exact ⟨p0, hR, rfl, x, hx, hr⟩
+  · cases h
+
+/-- `epCap`. -/
+theorem epCap_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {p : ObjRef} {b r} (hh : HolderOkA σ sl.1)
+    (hc : capsOfState σ sl = some (.endpointCap p b r)) :
+    ∃ y, σ.kheap p = some (.endpoint y) ∧
+      ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y p x.tcbState := by
+  obtain ⟨yv, hyOS, hrel⟩ := slotCap_rel X hsub hh hc
+  obtain ⟨e, hE, hep, x, hx, hobj⟩ := epCap_obj X hyOS hrel
+  refine ⟨x, hx, fun u hu => ?_⟩
+  rcases x with _ | q | q
+  · simp [Endpoint.epQueue] at hu
+  · obtain ⟨-, xs, -, rfl, hqr, hqd⟩ := hobj
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hu
+    obtain ⟨xt, hkt, hrelt⟩ := X.ep.tcb w (hqr.mem w hw)
+    refine ⟨xt, hkt, ?_⟩
+    have h4 : Notif.tsCode xt.tcbState = 4 := by rw [← hrelt.st]; exact (hqd w hw).1
+    obtain ⟨e', d, hst⟩ := Endp.tsCode_four h4
+    have hb := hrelt.blk e' (by rw [hst]; rfl)
+    rw [(hqd w hw).2, hep] at hb
+    refine ⟨d, ?_⟩
+    rw [hst, hb]
+  · obtain ⟨-, xs, -, rfl, hqr, hqd⟩ := hobj
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hu
+    obtain ⟨xt, hkt, hrelt⟩ := X.ep.tcb w (hqr.mem w hw)
+    refine ⟨xt, hkt, ?_⟩
+    have h3 : Notif.tsCode xt.tcbState = 3 := by rw [← hrelt.st]; exact (hqd w hw).1
+    obtain ⟨e', r', d, hst⟩ := Endp.tsCode_three h3
+    have hb := hrelt.blk e' (by rw [hst]; rfl)
+    rw [(hqd w hw).2, hep] at hb
+    refine ⟨r', d, ?_⟩
+    rw [hst, hb]
+
+/-- `ntfnCap`. -/
+theorem ntfnCap_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {p : ObjRef} {b r} (hh : HolderOkA σ sl.1)
+    (hc : capsOfState σ sl = some (.notificationCap p b r)) :
+    ∃ y, σ.kheap p = some (.notification y) ∧
+      (∀ q, y.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
+        x.tcbState = .blockedOnNotification p) ∧
+      (∀ t, y.ntfnBoundTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbBoundNotification = some p) := by
+  obtain ⟨yv, hyOS, hrel⟩ := slotCap_rel X hsub hh hc
+  obtain ⟨nn, hN, hnp, y, hy, hobj⟩ := ntfnCap_obj X hyOS hrel
+  refine ⟨y, hy, fun q hq u hu => ?_, fun t ht => ?_⟩
+  · have hob := hobj.obj
+    rw [hq] at hob
+    obtain ⟨-, xs, -, rfl, hqr, hbl⟩ := hob
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hu
+    obtain ⟨xt, hkt, hrelt⟩ := X.ntfn.tcb w (hqr.mem w hw)
+    refine ⟨xt, hkt, ?_⟩
+    have h6 : Notif.tsCode xt.tcbState = 6 := by rw [← hrelt.st]; exact (hbl w hw).1
+    obtain ⟨m', hst⟩ := Notif.tsCode_six' h6
+    have hb := hrelt.blk m' hst
+    rw [(hbl w hw).2] at hb
+    rw [hst]
+    congr 1
+    exact hb.symm.trans hnp
+  · obtain ⟨hq1, hb1, hx, hsg, hsc2⟩ := X.sys.ent.bxi
+    have hNH : nn ∈ H.ntfns := X.utIpc.ntfn nn hN
+    have hbs := hx.2.2.toScExtra0
+    have hb2 := hobj.bound
+    rw [ht] at hb2
+    have hw0 : L.mem s (Notif.nBoundA nn) ≠ 0#u64 := fun h0 => by
+      rw [h0] at hb2; simp [Notif.optRef] at hb2
+    have htw : t = specPtr (L.mem s (Notif.nBoundA nn)) := by simpa [Notif.optRef, hw0] using hb2
+    have hwT := hobj.bound_mem hw0
+    obtain ⟨xt, hkt, hrelt⟩ := X.ep.tcb _ hwT
+    refine ⟨xt, by rw [htw]; exact hkt, ?_⟩
+    have e1 : L.mem s (boundA (L.mem s (ntfnBtA nn))) = nn := hbs.bs.nt nn hNH hw0
+    have e2 : L.mem s (Endp.tBoundA (L.mem s (Notif.nBoundA nn))) = nn := e1
+    have hnz : nn ≠ 0#u64 := hx.1.nt0 nn hNH
+    rw [hrelt.bound, e2]
+    simp [Notif.optRef, hnz, hnp]
+
+/-- `replyCap`. -/
+theorem replyCap_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {r : ObjRef} {rr} (hh : HolderOkA σ sl.1)
+    (hc : capsOfState σ sl = some (.replyCap r rr)) :
+    ∃ z, σ.kheap r = some (.reply z) ∧
+      ∀ t, z.replyTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
+        (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) := by
+  obtain ⟨yv, hyOS, hrel⟩ := slotCap_rel X hsub hh hc
+  obtain ⟨rw', hR, hrp, z, hz, hzt⟩ := replyCap_obj X hyOS hrel
+  refine ⟨z, hz, fun t ht => ?_⟩
+  obtain ⟨hq1, hb1, hx, hsg, hsc2⟩ := X.sys.ent.bxi
+  have hRH : rw' ∈ H.replies := X.utIpc.reply rw' hR
+  have hrpi := hx.2.1.toReplyInv0
+  rw [ht] at hzt
+  have hw0 : L.mem s (Endp.rTcbA rw') ≠ 0#u64 := fun h0 => by
+    rw [h0] at hzt; simp [Notif.optRef] at hzt
+  have htw : t = specPtr (L.mem s (Endp.rTcbA rw')) := by simpa [Notif.optRef, hw0] using hzt
+  obtain ⟨-, hwT, hrr, hst⟩ := hrpi.back rw' hRH hw0
+  have hwZ : L.mem s (Endp.rTcbA rw') ∈ Z.T := X.tcbs ▸ hwT
+  obtain ⟨xt, hkt, hrelt⟩ := X.ep.tcb _ hwZ
+  refine ⟨xt, by rw [htw]; exact hkt, ?_⟩
+  have hrr' : L.mem s (Endp.tReplyA (L.mem s (Endp.rTcbA rw'))) = rw' := hrr
+  have hnz : rw' ≠ 0#u64 := hx.1.rp0 rw' hRH
+  rcases hst with hs | hs
+  · left
+    have h5 : Notif.tsCode xt.tcbState = 5 := by
+      have hs2 : L.mem s (stA (L.mem s (Endp.rTcbA rw'))) = sched.TS_BLOCKED_ON_REPLY := hs
+      rw [← hrelt.st, hs2]; unfold sched.TS_BLOCKED_ON_REPLY; rfl
+    obtain ⟨r', hst'⟩ := Endp.tsCode_five h5
+    have hb := hrelt.reply r' hst'
+    rw [hrr'] at hb
+    rw [hst']
+    congr 1
+    exact hb.symm.trans hrp
+  · right
+    have h3 : Notif.tsCode xt.tcbState = 3 := by
+      have hs2 : L.mem s (stA (L.mem s (Endp.rTcbA rw'))) = sched.TS_BLOCKED_ON_RECV := hs
+      rw [← hrelt.st, hs2]; unfold sched.TS_BLOCKED_ON_RECV; rfl
+    obtain ⟨ep, ro, d, hst'⟩ := Endp.tsCode_three h3
+    obtain ⟨hopt, -⟩ := hrelt.recv ep ro d hst'
+    rw [hrr'] at hopt
+    refine ⟨ep, d, ?_⟩
+    rw [hst']
+    have : ro = some r := by rw [← hopt]; simp [Notif.optRef, hnz, hrp]
+    rw [this]
+
+/-- **`JStage3EntryA ⇒ AcInvQcapA`**, given the slot-typing fact `hsub` (module docstring of `AcInvQA`). -/
+theorem AcInvQcapA.ofEntry
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) : AcInvQcapA σ where
+  epCap _ _ _ _ hh hc := epCap_of X hsub hh hc
+  ntfnCap _ _ _ _ hh hc := ntfnCap_of X hsub hh hc
+  replyCap _ _ _ hh hc := replyCap_of X hsub hh hc
+
+end
+
 end
 
 end Fl4ProofsA64.P4
