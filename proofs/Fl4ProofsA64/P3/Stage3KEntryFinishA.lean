@@ -105,8 +105,9 @@ def KExitAt (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : 
 /-- **The next entry's record when the current thread resumes its guest** (A64 P6 guest-A, A1a): the guest-resume
 `finish` leaves the current thread in `TS_RUNNING_VM`, which `SActA.f2` (hence `JStage3EntryA`) excludes. This is
 `JStage3EntryA`'s fields with `SActVmA` in place of `sact`: the unified record `JStage3A`, the timing facts of the
-entry, and the current thread's `runningVM` state. It is what a guest trap entry (`VcpuExitInA`, the VGIC / vPPI /
-fault entries, the interrupt entry) starts from. No [J]: every conjunct is a field of `JStage3EntryA`. -/
+entry, and the current thread's `runningVM` state. It is what a guest trap run-link entry (`VcpuExitInA`: `runExit` / `runVppi`) starts
+from. (The guest-B bound-VCPU entries, VGIC / vPPI / fault, start from a `running` thread with a bound VCPU, not from this
+record.) No [J]: every conjunct is a field of `JStage3EntryA`. -/
 def KExitVmAt (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
   ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),

@@ -2411,6 +2411,7 @@ import Fl4ProofsA64.P3.Stage3KEntryVmCheckA
 import Fl4ProofsA64.P3.Stage3KEntryVmFinishA
 import Fl4ProofsA64.P3.Stage3KEntryFinishVmA
 import Fl4ProofsA64.P3.Stage3KEntryTopVmA
+import Fl4ProofsA64.P3.Stage3KEntryTopsVmA
 import Fl4ProofsA64.P3.Stage3SignalVmA
 import Fl4ProofsA64.P3.Stage3TcbDebugLabelsA
 import Fl4ProofsA64.P3.Stage3TcbTimerRecA
