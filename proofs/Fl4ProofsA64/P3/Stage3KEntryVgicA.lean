@@ -179,7 +179,7 @@ theorem JStage3A.boundGuardA
     simp only [ne_eq, not_not]
     have h1 := rel_bit_iffSc _ |>.1 hrel
     have h2 := q_bit_iffSc (L.mem s (inqA (L.curW s)))
-    have hv : (L.mem s (inqA (L.curW s))).val < 4 := J.sr.rest.sq.inqLt _ ht
+    have hv : (L.mem s (inqA (L.curW s))).val < 4 := J.sq.inqLt _ (by rw [J.tcbs]; exact ht)
     constructor
     · intro h0
       have : (L.mem s (inqA (L.curW s))).val = 0 := by rw [h0]; rfl
