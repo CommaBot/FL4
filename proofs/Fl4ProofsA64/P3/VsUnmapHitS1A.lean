@@ -135,6 +135,7 @@ theorem unmap_page_table_hitA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       subst hwslot
       have hwr := (write_clearPteA R hp hidx (hT p hp _ hidx) hK).1
       rw [← hsl] at hwr
+      try dsimp only
       rw [hwr, bind_ok]
   · exfalso
     change Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = none at hrel
