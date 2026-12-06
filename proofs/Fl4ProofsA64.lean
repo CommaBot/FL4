@@ -2519,6 +2519,7 @@ import Fl4ProofsA64.P3.A64WitRichSysA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitRichPostA
 import Fl4ProofsA64.P3.A64WitRichE10A
+import Fl4ProofsA64.P3.A64WitRichE10bA
 import Fl4ProofsA64.P3.A64WitRichVsRdA
 import Fl4ProofsA64.P3.A64WitRichVsMapA
 import Fl4ProofsA64.P3.A64WitRichVsA
