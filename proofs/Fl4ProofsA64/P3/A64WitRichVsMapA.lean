@@ -287,6 +287,8 @@ theorem kh_up : (richWSA c0 KB IB 1 now mt sl uw).kheap (specPtr (bwv UPn)) = so
 /-- **`UnmPtA` of the unmapped table at `S2`** (`ptMapHi`, `ptMapS2`). -/
 theorem unmPt2 : UnmPtA w1Tb w1vY (richOS KB IB 1) (KtH (richH KB IB 1) {bwv KTb}).tcbs (bL.mem S2)
     (richWSA c0 KB IB 1 now mt sl uw) (bwv UPn) := by
+  have hkb := lay1.kbR
+  have hib := lay1.ibR
   have pv : ∀ i : U64, i.val < 512 → (peAF (bwv UPn) i).val = UPn + 8 * i.val := fun i hi => by
     rw [peAF_valA (by rw [vUP]; norm_num) hi, vUP]
   refine ⟨fun h => ?_, by rw [vUP]; norm_num, fun y hy e => ?_, ?_, fun i hi => ?_, fun i hi ⟨y, hy, h1, h2⟩ => ?_,
@@ -314,12 +316,11 @@ theorem unmPt2 : UnmPtA w1Tb w1vY (richOS KB IB 1) (KtH (richH KB IB 1) {bwv KTb
     · have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := k) (by omega)
       rw [← ey, vTV] at this
       omega
-  · refine Or.inr ?_
-    rw [pv i hi]
+  · rw [pv i hi]
     rcases RP.tcbLoc (ktTcbs ht) with ⟨h1, h2⟩ | e | e
-    · omega
-    · omega
-    · omega
+    · exact Or.inr (by omega)
+    · exact Or.inr (by omega)
+    · exact Or.inl (by omega)
 
 
 /-! ## The two arms -/
