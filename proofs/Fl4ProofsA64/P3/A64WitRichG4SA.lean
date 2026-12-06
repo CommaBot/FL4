@@ -191,7 +191,7 @@ theorem nullV : NoIdleCapV (richMA IB 1) 1 .nullCap :=
 theorem newV (k : Nat) : NoIdleCapV (richMA IB 1) 1 (absCapA (newC k)) := by
   unfold newC
   split_ifs <;> refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
-    | (intro p asid' va' h; simp [absCapA, mapDataA, absFrameE] at h; try omega)
+    | (intro p asid' va' h; simp [absCapA, mapDataA, absFrameE] at h; (try subst_vars); (try simp); (try omega))
     | simp [absCapA, absFrameE]
 
 theorem vcV (k : Nat) : NoIdleCapV (richMA IB 1) 1 (absCapA (vcC k)) := by
@@ -465,7 +465,10 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
     show (fl4Ptr (irqNodeOfA KB irq)).val < RRn
     rw [irqNodeOfA_val layA layK, kbv]
     have := irq.isLt
-    have h8 : irq.toNat < 8192 := by simpa using this
+    have h8 : irq.toNat < 8192 := by
+      have e : Fl4SpecA64.irqLen = 13 := rfl
+      rw [e] at this
+      simpa using this
     omega
   have hI : SpecIrqA σR := by
     refine ⟨?_, fun irq hi o b a e => I.irqN.slot irq hi o b a (by rw [← kirq irq]; exact e), ?_⟩
