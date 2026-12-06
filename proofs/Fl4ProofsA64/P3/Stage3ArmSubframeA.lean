@@ -13,6 +13,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3CapDerivCnA
 import Fl4ProofsA64.P3.FrSubframeJ5A
+import Fl4ProofsA64.P3.Stage3DelInA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -42,7 +43,6 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (hsrc : capAtA (L.mem s) (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va)
     (hall : ∀ j < count.val,
       capAtA (L.mem s) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null)
-    (hdo : ¬ IrqNodeA (L.ksb s) dest)
     (symL : ∀ s2, vspace.insert_subframes st s (cslotAddrA ss) dest first (wa fp offset) count vm = ok s2 →
       SymL st H Z.Cs s2)
     (sysl : ∀ s2, vspace.insert_subframes st s (cslotAddrA ss) dest first (wa fp offset) count vm = ok s2 →
@@ -67,6 +67,11 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
   have hnul0 : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have hLam0 : FrLamA st OS s := J.frBase.2.2
+  have hdo : ¬ IrqNodeA (L.ksb s) dest := fun ⟨i, hi, e⟩ => by
+    have h0 := J.j.1.place.irq i hi
+    rw [← e, hth] at h0
+    cases h0
+    omega
   have mB := insert_subframes_j5A (s := s) (n := n) E1 hsub hAs hth hr hfpC hfpAl hvm hoff hfc hcO
     (σ0 := σ) (s0 := s) J.j hT0 rfl rfl hnul0 hsrc hall J.j5 hLam0 hoff4 J.sinv hdo
   obtain ⟨s2, hs2, σ2, G2, hm, hjx, hT2, j5, hLam2, hKeep, hWin, hWr, hQ, hSI, hDer⟩ := spec_existsA mB
@@ -145,6 +150,87 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h), fun _ _ _ h => (by cases h)⟩)
   exact JStage3A.of_capDerivCnA J hWr F hQ.hs hQ.wf hQ.ms hkeepC hQ.cdt hQ.orig origLive nullOrig hsc hcn
     (symL s2 hs2) (sysl s2 hs2) hjx hSI j5 (j7 s2 σ2 G2 hs2 hjx)
+
+
+/-- **A large RAM frame cap of an `OS` slot is 2 MiB aligned and canonical** (`FrAt.al` of the `J7` frame-object
+record; the cap decoder's `EncWf`). -/
+theorem JStage3A.largeFrAlCanA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {y : U64} (hy : y ∈ OS) {fp rt asid va : U64} {mp e : Bool}
+    (hc : capAtA (L.mem s) y = .Frame fp .Large rt false mp e asid va) :
+    fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp := by
+  obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits7, KLv, W⟩ := J7A.unp J.j7
+  have hc' : capA st s y = .Frame fp .Large rt false mp e asid va := hc
+  have hH : FrAt H fp 21#u64 := W.cc.fo y hy fp .Large rt mp e asid va hc' 21#u64 rfl
+  have hal := hH.al J.sys.ent.heap
+  have hw : CapRt.EncWf (capAtA (L.mem s) y) := CapRt.decodeF_encWf _ _
+  rw [hc] at hw
+  refine ⟨by simpa using hal, ?_⟩
+  cases e <;> exact hw.1
+
+set_option maxHeartbeats 8000000 in
+/-- **`JStage3A` across the `DeriveSubframe` arm's body**: the caller's restart, then `subframesA` at the restarted
+state; the 2 MiB alignment and canonicality of the source frame are derived (`FrAt.al`, `decodeF_encWf`). -/
+theorem JStage3A.deriveSubframeA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb Lv s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    {ss : Fl4SpecA64.CslotPtr} (hAs : AbsSlotA Z.th ss)
+    {dest : U64} {r : Nat} (hth : Z.th dest = some (.cnode r)) (hr : 1 ≤ r ∧ r ≤ 58)
+    {fp rt asid va offset first count vm : U64} {mp e : Bool}
+    (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3)
+    (hoff : offset.val + count.val * 4096 ≤ 2 ^ 21) (hfc : first.val + count.val ≤ 2 ^ r)
+    (hcO : ∀ y ∈ OS, obj.sext48 y = ok y) (hoff4 : offset.val % 4096 = 0)
+    (hsrc : capAtA (L.mem s) (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va)
+    (hall : ∀ j < count.val,
+      capAtA (L.mem s) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null)
+    (symL : ∀ s2, vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA ss) dest first
+      (wa fp offset) count vm = ok s2 → SymL st H Z.Cs s2)
+    (sysl : ∀ s2, vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA ss) dest first
+      (wa fp offset) count vm = ok s2 → SysL st H Z.Cs OS ia ie s2)
+    (j7 : ∀ s2 σ2 G2, vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA ss) dest
+      first (wa fp offset) count vm = ok s2 →
+      JAtZAX (L := L) AR { Z with G := G2 } s2 a σ2 m →
+      J7A st (J7R2A st ar nA) { Z with G := G2 } H OS s2 σ2 m) :
+    ∃ (x : Fl4SpecA64.Tcb) (s2 : S) (σ2 : Fl4SpecA64.State Unit) (G2 : MdbGhostA), σ.kheap σ.curThread = some (.tcb x) ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+      vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA ss) dest first
+        (wa fp offset) count vm = ok s2 ∧
+      ((), σ2) ∈ (Fl4Spec.NonDet.mapMx (fun d : Nat × Fl4SpecA64.CslotPtr =>
+          Fl4SpecA64.capInsert (Z := Unit) (.archObjectCap (.frameCap
+            (specPtr fp + offset.bv + BitVec.ofNat 64 (d.1 * 4096)) (vmRightsOfA vm) .armSmallPage false none))
+            ss d.2)
+        ((List.range' 0 count.val).zip ((List.range' first.val count.val).map fun j =>
+          (specPtr dest, Fl4SpecA64.natToCref r j))) (stUpdA σ σ.curThread x .restart)).1 ∧
+      JStage3A st AR { Z with G := G2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+        (J7A st (J7R2A st ar nA)) s2 a σ2 m ∧
+      Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
+  -- the source frame's alignment and canonicality
+  have hsOS : cslotAddrA ss ∈ OS := RS.sub _ (hAs.isSlot J.j.1.place)
+  have hfp := J.largeFrAlCanA hsOS hsrc
+  obtain ⟨x, hk0, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
+    RS.sym RS.run hnvm RS.cur RS.vs RS.vc
+  have hsrc1 : capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (cslotAddrA ss) =
+      .Frame fp .Large rt false mp e asid va := by
+    have h' := hOS1 _ hsOS
+    unfold capAtA; rw [h'.1, h'.2.1]; exact hsrc
+  have hall1 : ∀ j < count.val, capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART))
+      (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null := fun j hj => by
+    have hAd : AbsSlotA Z.th (specPtr dest, Fl4SpecA64.natToCref r (first.val + j)) :=
+      ⟨dest, rfl, Or.inl (by rw [natToCref_lengthA r _ (by omega)]; exact hth)⟩
+    have h' := hOS1 _ (RS.sub _ (hAd.isSlot J.j.1.place))
+    unfold capAtA; rw [h'.1, h'.2.1]
+    exact hall j hj
+  obtain ⟨s2, σ2, G2, hs2, hm, hbk, J3⟩ := JStage3A.subframesA (J := J1) hAs hth hr hfp.2 hfp.1 hvm hoff hfc hcO hoff4
+    hsrc1 hall1 symL sysl j7
+  exact ⟨x, s2, σ2, G2, hk0, heq, hset, hs2, hm, J3, hbk⟩
 
 end
 
