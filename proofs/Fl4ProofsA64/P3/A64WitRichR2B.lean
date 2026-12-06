@@ -2,7 +2,6 @@
 P3 (aarch64, A64 P7, line `rich`, R2 part 3): the cap-local fields of the rich `S1aR2`.
 -/
 import Fl4ProofsA64.P3.A64WitRichR2A
-import Fl4ProofsA64.P3.A64WitVsPremA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -126,14 +125,26 @@ theorem rich_ptHG (P : BootLay1 kb ib nc) : PtHG (KtH (richH kb ib nc) {bwv KTb}
     · exact ⟨by rw [vT2]; try norm_num, _, 12, rich_KtH_new n4 rich_T2, le_refl _, by rw [e12]⟩
     · exact ⟨by rw [vUP]; try norm_num, _, 12, rich_KtH_new n5 rich_UP, le_refl _, by rw [e12]⟩
 
+abbrev rsR (j : Nat) : U64 := bwv (RRn + 32 * j)
+
+theorem rsR_val {j : Nat} (h : j < 8192) : (rsR j).val = RRn + 32 * j := bwv_val (by omega)
+
+theorem rsR_os {j : Nat} (h : j < 8192) : rsR j ∈ w1OS kb ib nc := Or.inr ⟨j, h, rsR_val h⟩
+
+theorem capR_newR (P : BootLay1 kb ib nc) {k : Nat} (hk : k < 5) :
+    capA bst SR (rsR (53 + nc + k)) = newC k := by
+  have h128 := P.w0.nc128
+  rw [capR_keep P (rsR_os (by omega))]
+  exact capV_new h128 hk (by rw [rsR_val (by omega)]; omega)
+
 /-- `HvRt` at `w1r` is the window root. -/
 theorem rich_highRoots (P : BootLay1 kb ib nc) :
     ({bwv HWn} : Set U64) = HvRt bst (richOS kb ib nc) SR := by
   apply Set.eq_of_subset_of_subset
   · intro p hp
     rw [Set.mem_singleton_iff.1 hp]
-    refine ⟨rsV (53 + nc + 1), Or.inl (rsV_os (by have := P.w0.nc128; omega)), true, 3#u64, ?_⟩
-    rw [capR_new P (by norm_num)]
+    refine ⟨rsR (53 + nc + 1), Or.inl (rsR_os (by have := P.w0.nc128; omega)), true, 3#u64, ?_⟩
+    rw [capR_newR P (by norm_num)]
     rfl
   · rintro p ⟨y, hy, m, a, h⟩
     rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
