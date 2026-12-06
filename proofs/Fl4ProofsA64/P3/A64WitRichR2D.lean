@@ -267,6 +267,104 @@ theorem rich_stage1 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
       rw [richLv_old m1, richLv_old (Or.inr hp)]
       exact m2
 
+theorem w1Tb_sub {q : U64} (h : q ∈ w1Tb) : q ∈ w1Pt := by
+  rcases h with e | e | e | e
+  · exact Or.inl e
+  · exact Or.inr (Or.inr (Or.inl e))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl e)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr e)))
+
+/-- A page entirely below the window, or the window's link page, has no word at the window's header link word. -/
+theorem hw_off_ne {t : U64} (ht : t.val + 4096 ≤ HWn ∨ t.val = H1n) {o : U64} (ho : o.val < 4096) :
+    wa t o ≠ wa (bwv HWn) 4088#u64 := fun e => by
+  have h1 : (wa t o).val = t.val + o.val := wa_val_lt' (by omega)
+  have h2 : (wa (bwv HWn) 4088#u64).val = HWn + 4088 := by
+    rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by rw [vHW]; omega), vHW]
+  have := congrArg (fun x : U64 => x.val) e
+  simp only [h1, h2] at this
+  omega
+
+theorem w1Pt_below {q : U64} (h : q ∈ w1Pt) : q.val + 4096 ≤ HWn := by
+  rcases h with e | e | e | e | e <;> omega
+
+/-- `S1aR2Place` at `w1r`. -/
+theorem rich_place (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
+    S1aR2Place richPt (PoolSet bst Set.univ SR) richTb {bwv HWn} richTe richLv richBits kb where
+  pools q hq := by
+    have := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hq
+    rw [this]
+    exact Or.inl (Or.inl (Or.inr (Or.inl (bwv_val (by norm_num)))))
+  tables q hq := by
+    rcases hq with rfl | rfl | rfl | hq
+    · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+    · rw [waHW]; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+    · exact Or.inl (Or.inr rfl)
+    · exact Or.inl (Or.inl (w1Tb_sub hq))
+  granules q hq := by
+    obtain ⟨p, hp, hq⟩ := hq
+    rcases hp with rfl | rfl
+    · rcases hq with rfl | ⟨-, rfl⟩
+      · exact Or.inr (Or.inl rfl)
+      · rw [wa_s2]; exact Or.inr (Or.inr (Or.inl rfl))
+    · rcases hq with rfl | ⟨h, -⟩
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+      · simp [richBits, t2_ne_s2] at h
+  high :=
+    ⟨fun R hR => by rw [Set.mem_singleton_iff.1 hR]; exact rich_hw_mem,
+     fun R hR => by rw [Set.mem_singleton_iff.1 hR]; exact richLv_hw,
+     fun t ht o ho h8 R hR e => by
+       rw [Set.mem_singleton_iff.1 hR] at e ⊢
+       rcases ht with rfl | rfl | rfl | ht
+       · rfl
+       · rw [waHW] at e
+         exact (hw_off_ne (Or.inr vH1) ho e).elim
+       · exact (hw_off_ne (Or.inl (by rw [vKT]; omega)) ho e).elim
+       · exact (hw_off_ne (Or.inl (w1Pt_below (w1Tb_sub ht))) ho e).elim,
+     fun q hq o ho h8 R hR e => by
+       have pl := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hq
+       subst pl
+       rw [Set.mem_singleton_iff.1 hR] at e
+       exact hw_off_ne (Or.inl (by rw [vPL]; omega)) ho e,
+     fun R hR => by
+       rw [Set.mem_singleton_iff.1 hR]
+       rintro ⟨o, h1, h2, h8, e⟩
+       have hk := P.w0.kbw
+       have hkb := P.kbR
+       have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+       have h2' : (wa (bwv HWn) 4088#u64).val = HWn + 4088 := by
+         rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by rw [vHW]; omega), vHW]
+       have := congrArg (fun x : U64 => x.val) e
+       simp only [hv, h2'] at this
+       omega⟩
+  stage2 :=
+    ⟨fun p hp => by
+       rcases hp with rfl | rfl
+       · right; simp [richBits]
+       · left; simp [richBits, t2_ne_s2],
+     fun p hp => by
+       rcases hp with rfl | rfl
+       · simp only [richBits, if_pos rfl, vS2]; norm_num
+       · simp only [richBits, if_neg t2_ne_s2, vT2]; norm_num,
+     fun b hb R hR e => by
+       obtain ⟨p, hp, o, ho, h8, rfl⟩ := hb
+       rw [Set.mem_singleton_iff.1 hR] at e
+       have h2' : (wa (bwv HWn) 4088#u64).val = HWn + 4088 := by
+         rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by rw [vHW]; omega), vHW]
+       have := congrArg (fun x : U64 => x.val) e
+       rcases hp with rfl | rfl
+       · have ho' : o.val < 8192 := by
+           have := ho; simp [richBits] at this; omega
+         have h1 : (wa (bwv S2n) o).val = S2n + o.val := by
+           rw [wa_val_lt' (by rw [vS2]; omega), vS2]
+         simp only [h1, h2'] at this
+         omega
+       · have ho' : o.val < 4096 := by
+           have := ho; simp [richBits, t2_ne_s2] at this; omega
+         have h1 : (wa (bwv T2n) o).val = T2n + o.val := by
+           rw [wa_val_lt' (by rw [vT2]; omega), vT2]
+         simp only [h1, h2'] at this
+         omega⟩
+
 end r2d
 
 end
