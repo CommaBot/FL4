@@ -120,7 +120,7 @@ local notation "S2" => richWS c0 1 r now mt sl uw
 
 /-- **`hf` at the post-`schedule` state**: the mapped-table slot has no CDT neighbour. -/
 theorem finalT2S2 : cdt.is_final_capability bst S2 (rsV (53 + 1 + 2)) = ok true := by
-  have xv : (rsV (53 + 1 + 2)).val = newLo 1 + 64 := by rw [rsV_val (by omega)]; omega
+  have xv : (rsV (53 + 1 + 2)).val = newLo 1 + 64 := by have := rsV_val (j := 53 + 1 + 2) (by omega); omega
   have word : ∀ o : U64, o.val < 32 → bL.mem S2 (wa (rsV (53 + 1 + 2)) o) = newSlotW (64 + o.val) := by
     intro o ho
     have v : (wa (rsV (53 + 1 + 2)) o).val = newLo 1 + (32 * 2 + o.val) := by
@@ -211,7 +211,7 @@ theorem rich_ptUnmapT2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)
         ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (Fl4ProofsA64.P3.Endp.w1SchedScCoreA IB) 1 (J5A bst)
         (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 a3 σ3 (richMA IB 1) := by
   have J := RP.rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) MsgT2 ar hPl.ipa h1 hsl hr hI hn
-  have J0 := RP.rich_jStage3EntryA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) ar hPl.ipa h1 hsl hr hI hn
+  have J0 := rich_jStage3EntryA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) ar hPl.ipa h1 hsl hr hI hn
   have c := cteV layA layK lay1 (j := 53 + 1 + 2) (by norm_num)
   obtain ⟨x, s3, a3, σ3, Ac', -, -, -, -, J3, -⟩ := JSyscallA.ptUnmapT2A (hA := hA) (hM := hM) (hPl := hPl)
     (J := J) (hfm := rfl) (K := K) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
