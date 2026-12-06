@@ -51,6 +51,9 @@ structure PAS (L O I A D : Type) where
   maySendIrqs : Prop
   /-- **Policy flag** (with `mayActivate`, `mayEditReadyQueues`, `maySendIrqs`): TCB timers may fire. -/
   mayFireTimers : Prop
+  /-- **Policy flag** (Architect ruling Q1; same shape as `maySendIrqs`): the subject may change scheduling domains
+  (`invokeDomain`, `setDomain`); `PolicyWf` then requires it to be in every domain. -/
+  mayChangeDomains : Prop
   domainAbs : D → Set L
 
 namespace PAS
@@ -85,7 +88,9 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   (∀ t ntfn sc, (t, .receive, ntfn) ∈ aag.policy → (ntfn, .schedBind, sc) ∈ aag.policy →
       (sc, .schedBind, t) ∈ aag.policy) ∧
   -- a fired TCB timer signals the notification its thread is bound to, with the timer owner's authority
-  (aag.mayFireTimers → ∀ l n, (l, .timerBound, n) ∈ aag.policy → (aag.subject, .notify, n) ∈ aag.policy)
+  (aag.mayFireTimers → ∀ l n, (l, .timerBound, n) ∈ aag.policy → (aag.subject, .notify, n) ∈ aag.policy) ∧
+  -- the subject may change domains only if it belongs to every domain
+  (aag.mayChangeDomains → ∀ d, aag.subject ∈ aag.domainAbs d)
 
 end PAS
 

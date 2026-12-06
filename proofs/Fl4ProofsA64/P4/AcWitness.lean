@@ -27,7 +27,7 @@ def witPol : Set (Bool × Auth × Bool) :=
 
 def witAag : PASA Bool :=
   { objAbs := fun _ => true, asidAbs := fun _ => true, irqAbs := fun _ => true, policy := witPol, subject := false,
-    mayActivate := True, mayEditReadyQueues := True, maySendIrqs := True, mayFireTimers := True,
+    mayActivate := True, mayEditReadyQueues := True, maySendIrqs := True, mayFireTimers := True, mayChangeDomains := False,
     domainAbs := fun _ => {true} }
 
 /-- Every authority but `control` and `notify` stays within a label. -/
@@ -54,7 +54,7 @@ theorem witAag_wf : witAag.PolicyWf := by
     fun h => witPol_same h
   refine ⟨fun a' h => ?_, fun a => witPol_refl _, fun s r ep hg hr => ?_, fun _ _ n _ => witPol_notify n,
     fun s ep h => ?_, fun s r ep hc hr => ?_, fun s r h => ?_, fun l1 l2 l3 h1 h2 => ?_, fun s r ep hc hr _ => ?_,
-    fun t n sc hr hs => ?_, fun _ l n _ => witPol_notify n⟩
+    fun t n sc hr hs => ?_, fun _ l n _ => witPol_notify n, fun h => absurd h id⟩
   · rcases h with ⟨h1, -⟩ | ⟨-, h2⟩ | ⟨-, h2, -⟩
     · cases h1
     · exact h2.symm

@@ -30,7 +30,7 @@ theorem fl4Awaken_iv (hm : aag.mayEditReadyQueues) (hfire : aag.mayFireTimers) :
       · exact ⟨Integrity.refl _ _, hI⟩
       have hedge : (aag.objAbs t, .timerBound, aag.objAbs n) ∈ aag.policy :=
         hI.pas.objs _ _ _ (.bound t n .timerBound ⟨tc, by unfold tcbOf; rw [htc], hb⟩ (Or.inr (Or.inr rfl)))
-      have hn := hI.pas.wf.2.2.2.2.2.2.2.2.2.2 hfire _ _ hedge
+      have hn := hI.pas.wf.2.2.2.2.2.2.2.2.2.2.1 hfire _ _ hedge
       exact sendSignal_iv hm n bd hn (hI.bnd t tc n htc hb) b hI ((), σ1) (by rw [hsig]; rfl)
     have hmod : IV aag (fun s => SigInv aag S s) (NonDet.modify fun s : State Z => { s with reprogramTimer := true })
         (fun _ s => SigInv aag S s) :=

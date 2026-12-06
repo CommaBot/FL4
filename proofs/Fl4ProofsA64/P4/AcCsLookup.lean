@@ -113,7 +113,7 @@ theorem resolveAddressBits'_owned {σ : State Z} (hp : PasRefined aag σ) :
             · simp only [dif_neg hr] at hy3
               rcases bindE_mem hy3 with ⟨nc, s4, h4, hy4⟩ | ⟨e, s', _, hy'⟩
               · obtain ⟨a5, s5, h5, e5⟩ := liftE_mem h4
-                obtain ⟨hcaps, e6⟩ := getCap_mem h5
+                obtain ⟨hcaps, e6⟩ := getCap_memC h5
                 simp only at hcaps e6
                 have e7 : (Except.ok nc, s4) = (Except.ok a5, s5) := e5
                 simp at e7

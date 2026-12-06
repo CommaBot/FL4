@@ -46,21 +46,30 @@ theorem sendEdge_of_cap {aag : PASA L} {σ : State Z} (hp : PasRefined aag σ) {
     (aag.objAbs sl.1, .syncSend, aag.objAbs ep) ∈ aag.policy :=
   hp.objs sl.1 .syncSend ep
     (StateObjsToPolicy.caps sl (.endpointCap ep b r) ep .syncSend hc (by simp [objRefsAc, objRefs])
-      (by simp only [capAuthConferred, capRightsToAuth, Set.mem_setOf_eq]; exact Or.inr (Or.inr (Or.inl ⟨rfl, hs, rfl⟩))))
+      (by simp [capAuthConferred, capRightsToAuth, AllowSend] at hs ⊢; simp [hs]))
+
+theorem tcbCnodeMap_timeout (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 4) = some x.tcbTimeoutHandler := by
+  have h1 : ¬ tcbCnodeIndex 4 = tcbCnodeIndex tcbHighVSpaceSlot := by unfold tcbHighVSpaceSlot; decide
+  have h2 : ¬ tcbCnodeIndex 4 = tcbCnodeIndex tcbStage2Slot := by unfold tcbStage2Slot; decide
+  simp [tcbCnodeMap, Function.update_apply, h1, h2]
+
+theorem tcbCnodeMap_fault (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 3) = some x.tcbFaultHandler := by
+  have h1 : ¬ tcbCnodeIndex 3 = tcbCnodeIndex tcbHighVSpaceSlot := by unfold tcbHighVSpaceSlot; decide
+  have h2 : ¬ tcbCnodeIndex 3 = tcbCnodeIndex tcbStage2Slot := by unfold tcbStage2Slot; decide
+  have h3 : ¬ tcbCnodeIndex 3 = tcbCnodeIndex 4 := by decide
+  simp [tcbCnodeMap, Function.update_apply, h1, h2, h3]
 
 /-- The timeout handler of a TCB, read through its slot (`getTcbTimeoutHandlerPtr`). -/
 theorem capsOfState_timeout {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     capsOfState σ (getTcbTimeoutHandlerPtr t) = some x.tcbTimeoutHandler := by
-  simp [capsOfState, getTcbTimeoutHandlerPtr, hk, capOf, tcbCnodeMap, Function.update, tcbCnodeIndex,
-    tcbStage2Slot, tcbHighVSpaceSlot]
-  decide
+  simp only [capsOfState, getTcbTimeoutHandlerPtr, hk, capOf]
+  exact tcbCnodeMap_timeout x
 
 /-- The fault handler of a TCB, read through its slot (`getTcbFaultHandlerPtr`). -/
 theorem capsOfState_fault {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     capsOfState σ (getTcbFaultHandlerPtr t) = some x.tcbFaultHandler := by
-  simp [capsOfState, getTcbFaultHandlerPtr, hk, capOf, tcbCnodeMap, Function.update, tcbCnodeIndex,
-    tcbStage2Slot, tcbHighVSpaceSlot]
-  decide
+  simp only [capsOfState, getTcbFaultHandlerPtr, hk, capOf]
+  exact tcbCnodeMap_fault x
 
 /-- **A timeout handler endpoint is sendable by its TCB's label** (S3 β2). -/
 theorem VfhSpecA.timeout_sendEdge {aag : PASA L} {σ : State Z} (hv : VfhSpecA σ) (hp : PasRefined aag σ) {t : ObjRef}
