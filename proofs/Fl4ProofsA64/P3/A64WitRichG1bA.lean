@@ -84,7 +84,7 @@ theorem rich_finCov : FinCovA (richZA kb ib nc).th (richSA kb ib nc now mt sl) :
   refine ⟨fun q r cs hk wf => ?_, fun q x hk => ?_⟩
   · change richKA kb ib nc now mt sl q = some (.cnode r cs) at hk
     unfold richKA at hk
-    split_ifs at hk with h1 h2 h3 h4 h5
+    split_ifs at hk with h1 h2 h3 h4 h5 h6
     · cases hk
     · cases hk
     · cases hk
@@ -92,6 +92,7 @@ theorem rich_finCov : FinCovA (richZA kb ib nc).th (richSA kb ib nc now mt sl) :
     · cases hk
       rw [h5, fl4Ptr_specPtr]
       exact richTh_old hL hK P w1ThA_rr
+    · cases hk
     · rcases w1vK_cases hL hK P hk with ⟨-, e⟩ | ⟨-, e⟩ | e | e | e
       · cases e
       · cases e
@@ -100,11 +101,12 @@ theorem rich_finCov : FinCovA (richZA kb ib nc).th (richSA kb ib nc now mt sl) :
       · exact richTh_old hL hK P (W.cnode q r cs e wf)
   · change richKA kb ib nc now mt sl q = some (.tcb x) at hk
     unfold richKA at hk
-    split_ifs at hk with h1 h2 h3 h4 h5
+    split_ifs at hk with h1 h2 h3 h4 h5 h6
     · rw [h1, fl4Ptr_specPtr]; exact richTh_tv (kb := kb) (ib := ib) (nc := nc)
     · cases hk
     · cases hk
     · rw [h4, fl4Ptr_specPtr]; exact richTh_old hL hK P w1ThA_rt
+    · cases hk
     · cases hk
     · rcases w1vK_cases hL hK P hk with ⟨-, e⟩ | ⟨-, e⟩ | e | e | e
       · cases e
