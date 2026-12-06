@@ -49,7 +49,7 @@ variable {kb ib now mt sl : U64} {nc : Nat}
 theorem richK_cases (p : Fl4SpecA64.ObjRef) :
     richKA kb ib nc now mt sl p = w1KA kb ib nc now mt sl p ∨ p = specPtr (bwv TVn) ∨ p = specPtr (bwv VRn) ∨
       p = specPtr (bwv VBn) ∨ p = specPtr (bwv RTb) ∨ p = specPtr (bwv RRb) ∨ (fl4Ptr p).val = S2n ∨
-      (fl4Ptr p).val = HWn ∨ (fl4Ptr p).val = T2n ∨ (fl4Ptr p).val = UPn ∨ (fl4Ptr p).val = PLn := by
+      (fl4Ptr p).val = HWn ∨ (fl4Ptr p).val = T2n ∨ (fl4Ptr p).val = UPn ∨ (fl4Ptr p).val = PLn ∨ p = specPtr (bwv FRn) := by
   by_cases h1 : p = specPtr (bwv TVn)
   · exact Or.inr (Or.inl h1)
   by_cases h2 : p = specPtr (bwv VRn)
@@ -69,10 +69,12 @@ theorem richK_cases (p : Fl4SpecA64.ObjRef) :
   by_cases g4 : (fl4Ptr p).val = UPn
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl g4)))))))))
   by_cases g5 : (fl4Ptr p).val = PLn
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr g5)))))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl g5))))))))))
+  by_cases h6 : p = specPtr (bwv FRn)
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h6))))))))))
   left
   unfold richKA w1vKA
-  rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg g1, if_neg g2, if_neg g3, if_neg g4, if_neg g5]
+  rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6, if_neg g1, if_neg g2, if_neg g3, if_neg g4, if_neg g5]
 
 /-- A spec SC of `w1r` is `w1`'s. -/
 theorem richK_sc {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.SchedContext} {n : Nat}
@@ -161,10 +163,10 @@ theorem richK_small {p : Fl4SpecA64.ObjRef} (h : (fl4Ptr p).val < RRn) :
   have hv : ∀ q : U64, p = specPtr q → (fl4Ptr p).val = q.val := by
     rintro q rfl; rw [fl4Ptr_specPtr]
   rcases richK_cases (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) p with
-    e | e | e | e | e | e | e | e | e | e | e
+    e | e | e | e | e | e | e | e | e | e | e | e
   · exact e
   all_goals first
-    | (have := hv _ e; simp only [vTV, vVR, vVB, vRT', vRR] at this; omega)
+    | (have := hv _ e; simp only [vTV, vVR, vVB, vRT', vRR, vFR] at this; omega)
     | omega
 
 theorem richK_idleT {c : Nat} (hc : c < 1) :
@@ -186,9 +188,9 @@ theorem w1_sc_val {c : U64} (hc : c ∈ (w1H KB IB 1).scs) : c.val < RRn ∨ c.v
 
 theorem richK_spec {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.val ≠ VBn) (h4 : q.val ≠ RTb)
     (h5 : q.val ≠ RRb) (g1 : q.val ≠ S2n) (g2 : q.val ≠ HWn) (g3 : q.val ≠ T2n) (g4 : q.val ≠ UPn)
-    (g5 : q.val ≠ PLn) : richKA KB IB 1 now mt sl (specPtr q) = w1KA KB IB 1 now mt sl (specPtr q) := by
+    (g5 : q.val ≠ PLn) (h6 : q.val ≠ FRn) : richKA KB IB 1 now mt sl (specPtr q) = w1KA KB IB 1 now mt sl (specPtr q) := by
   rcases richK_cases (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) (specPtr q) with
-    e | e | e | e | e | e | e | e | e | e | e
+    e | e | e | e | e | e | e | e | e | e | e | e
   · exact e
   · exact absurd (by simpa [vTV] using congrArg UScalar.val (specPtr_inj e)) h1
   · exact absurd (by simpa [vVR] using congrArg UScalar.val (specPtr_inj e)) h2
@@ -200,6 +202,7 @@ theorem richK_spec {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.v
   · exact absurd (by rwa [fl4Ptr_specPtr] at e) g3
   · exact absurd (by rwa [fl4Ptr_specPtr] at e) g4
   · exact absurd (by rwa [fl4Ptr_specPtr] at e) g5
+  · exact absurd (by simpa [vFR] using congrArg UScalar.val (specPtr_inj e)) h6
 
 theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
     richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) = w1KA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) := by
@@ -208,7 +211,7 @@ theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
   split_ifs
   · exact richK_small (by rw [fl4Ptr_idleSc]; omega)
   · exact richK_spec (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega)
+      (by omega) (by omega) (by omega)
 
 theorem scNameA_richMA (c : U64) : scNameA (richMA IB 1) c = scNameA (w1MA IB 1) c := rfl
 
