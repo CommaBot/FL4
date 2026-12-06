@@ -442,9 +442,70 @@ theorem rich_path (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {tag a t n : U64} {
     · rw [rich_untag_hw.2] at tg; exact absurd tg (by decide)
   | @child tag a t o shift vaBase _ level width al range descriptor ih =>
     rcases ih with ⟨rfl, rfl, old⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, s2⟩
-    · sorry
-    · sorry
-    · sorry
+    · rcases old with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+      · have ho : o.val < 4096 := by
+          simp [s1aTableWidth, s1aTopShift] at width
+          omega
+        change (bL.mem SR (wa (bwv VSb) o) &&& 3#u64) = 3#u64 at descriptor
+        rw [rich_old_mem hnc (Or.inl vVS) (by rw [vVS]; omega) ho, w1_desc0 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P o ho] at descriptor ⊢
+        by_cases e : o.val = 0
+        · rw [if_pos e, tabE1, e]
+          exact Or.inl ⟨rfl, rfl, Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩
+        · rw [if_neg e] at descriptor
+          exact (and3z descriptor).elim
+      · have ho : o.val < 4096 := by
+          simp [s1aTableWidth, s1aTopShift] at width
+          omega
+        change (bL.mem SR (wa (bwv L1b) o) &&& 3#u64) = 3#u64 at descriptor
+        rw [rich_old_mem hnc (Or.inr (Or.inl vL1)) (by rw [vL1]; omega) ho, w1_desc1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P o ho] at descriptor ⊢
+        by_cases e : o.val = 0
+        · rw [if_pos e, tabE2, e]
+          exact Or.inl ⟨rfl, rfl, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, rfl⟩))⟩
+        · rw [if_neg e] at descriptor
+          exact (and3z descriptor).elim
+      · have ho : o.val < 4096 := by
+          simp [s1aTableWidth, s1aTopShift] at width
+          omega
+        change (bL.mem SR (wa (bwv L2b) o) &&& 3#u64) = 3#u64 at descriptor
+        rw [rich_old_mem hnc (Or.inr (Or.inr (Or.inl vL2))) (by rw [vL2]; omega) ho, w1_desc2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P o ho] at descriptor ⊢
+        by_cases e : o.val = 16
+        · rw [if_pos e, tabE3, e]
+          exact Or.inl ⟨rfl, rfl, Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl⟩))⟩
+        · rw [if_neg e] at descriptor
+          exact (and3z descriptor).elim
+      · omega
+    · have ho : o.val < 4096 := by
+        simp [s1aTableWidth, s1aTopShift] at width
+        omega
+      change (bL.mem SR (wa (bwv H1n) o) &&& 3#u64) = 3#u64 at descriptor
+      have hv : (wa (bwv H1n) o).val = H1n + o.val := by
+        rw [wa_val_lt' (by rw [vH1]; omega), vH1]
+      rw [rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)] at descriptor
+      exact (and3z descriptor).elim
+    · rcases s2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · have ho : o.val < 8192 := by
+          simp [s1aTableWidth, s1aTopShift, s1aIpaWidth, hn] at width
+          omega
+        change (bL.mem SR (wa (bwv S2n) o) &&& 3#u64) = 3#u64 at descriptor
+        have hv : (wa (bwv S2n) o).val = S2n + o.val := by
+          rw [wa_val_lt' (by rw [vS2]; omega), vS2]
+        by_cases e0 : o.val = 0
+        · have hw : bL.mem SR (wa (bwv S2n) o) = bwv (tabE T2n) := by
+            rw [rich_new_word hnc (by omega) (by omega), if_pos (by omega)]
+          have tt : wa (bwv (tabE T2n) &&& vspace.ADDR_MASK) layout.PPTR_BASE = bwv T2n := by
+            unfold vspace.ADDR_MASK layout.PPTR_BASE; rfl
+          rw [hw, tt, e0]
+          exact Or.inr (Or.inr ⟨rfl, rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩)
+        · rw [rich_new_word hnc (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at descriptor
+          exact (and3z descriptor).elim
+      · have ho : o.val < 4096 := by
+          simp [s1aTableWidth, s1aTopShift, hn] at width
+          omega
+        change (bL.mem SR (wa (bwv T2n) o) &&& 3#u64) = 3#u64 at descriptor
+        have hv : (wa (bwv T2n) o).val = T2n + o.val := by
+          rw [wa_val_lt' (by rw [vT2]; omega), vT2]
+        rw [rich_new_word hnc (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at descriptor
+        exact (and3z descriptor).elim
 
 end r2d
 
