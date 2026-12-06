@@ -3,7 +3,7 @@ P3 (aarch64, A64 P7, line `rich`, E1 part 3): **group 1, the slot apartness `ap`
 
 * `rich_far`: a word at or above the Stage-2 block `NB` that is below `tv` or at or above `vr` lies in no slot of
   `richOS` and no TCB of `richH` (every `w1` slot / TCB ends below the image page; `tv`'s slots and TCB are `[NX, NX + 0x1000)`);
-* `rich_scApart`, `rich_irqSt`, `rich_vcAl`, `rich_vc`, `rich_vsAp`, `rich_ext`: the six fields;
+* `rich_scApart`, `rich_irqSt`, `rich_vcAl`, `rich_vc`, `rich_vsAp`, `rich_extAp`: the six fields;
 * **`rich_slotApA`**: `SlotApA (richZA …) (richH …) (richOS …) kb`.
 
 Hypotheses: `BootLay1`. Named premises: none. New module.
@@ -37,7 +37,7 @@ theorem w1OS_end (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc) : 
   omega
 
 /-- A TCB of `richH` is `tv` or a `w1` TCB. -/
-theorem richTcbs_cases {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) :
+theorem richTcbs_casesAp {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) :
     t.val = TVn ∨ t ∈ (w1H kb ib nc).tcbs := by
   rcases richH_cases (show richH kb ib nc t = some .tcb from ht) with g | ⟨-, g⟩
   · rcases newH_cases g with ⟨e, -⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩
@@ -47,7 +47,7 @@ theorem richTcbs_cases {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) :
 
 /-- Every TCB of `richH` lies at or below `tv`. -/
 theorem richTcbs_le (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (richH kb ib nc).tcbs) : t.val ≤ TVn := by
-  rcases richTcbs_cases ht with e | ht
+  rcases richTcbs_casesAp ht with e | ht
   · omega
   · have := w1H_end P (show w1H kb ib nc t = some .tcb from ht)
     norm_num [HKind.bits] at this
@@ -61,7 +61,7 @@ theorem rich_far (P : BootLay1 kb ib nc) {b : U64} (h1 : S2n ≤ b.val) (h2 : b.
     rcases richOS_cases hy with hy | ⟨i, hi, e⟩
     · have := w1OS_end P hy; omega
     · omega
-  · rcases richTcbs_cases ht with e | ht
+  · rcases richTcbs_casesAp ht with e | ht
     · omega
     · have := w1H_end P (show w1H kb ib nc t = some .tcb from ht)
       norm_num [HKind.bits] at this
@@ -149,7 +149,7 @@ theorem rich_vsAp (P : BootLay1 kb ib nc) :
       rcases richOS_cases hy with hy | ⟨i, hi, e⟩
       · exact o1 ⟨y, hy, g1, g2⟩
       · omega
-    · rcases richTcbs_cases ht with e | ht
+    · rcases richTcbs_casesAp ht with e | ht
       · omega
       · exact o2 t ht
   · have hv : S2n ≤ b.val ∧ b.val < TVn := by
@@ -167,7 +167,7 @@ theorem rich_vsAp (P : BootLay1 kb ib nc) :
     exact rich_far P hv.1 (Or.inl hv.2)
 
 /-- `ext`. -/
-theorem rich_ext (P : BootLay1 kb ib nc) :
+theorem rich_extAp (P : BootLay1 kb ib nc) :
     ∀ b, ExtFootE (richZA kb ib nc).X (richZA kb ib nc).Y (richZA kb ib nc).T2 b →
       ¬ InOS (richOS kb ib nc) b ∧ ∀ t ∈ (richH kb ib nc).tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val := by
   intro b hb
@@ -210,7 +210,7 @@ theorem rich_slotApA (P : BootLay1 kb ib nc) : SlotApA (richZA kb ib nc) (richH 
   vcAl := rich_vcAl
   vc := rich_vc P
   vs := rich_vsAp P
-  ext := rich_ext P
+  ext := rich_extAp P
 
 end g1c
 

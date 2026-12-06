@@ -50,7 +50,7 @@ theorem rich_nodeOffA {c o : U64} (hc : c.val < nc) (ho : o.val < 4288) :
 include P in
 /-- A TCB word of `richH`. -/
 theorem rich_tcbOff {t K : U64} (ht : t ∈ (richH kb ib nc).tcbs) (hK4 : K.val < 4096) : W1OffA (wa t K) := by
-  rcases richTcbs_cases ht with e | ht'
+  rcases richTcbs_casesAp ht with e | ht'
   · apply rich_farOff
     rw [waV_A (by omega)]; omega
   · exact w1_tcbOffA P ht' hK4
@@ -191,7 +191,7 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
         · unfold FrPg at hF; rcases hpv with h | h | h | h <;> omega
         · have := (bootTh_ltA hL hK P hb0).1; rcases hpv with h | h | h | h <;> omega
     · have he := hpq t e
-      rcases richTcbs_cases ht with e1 | ht'
+      rcases richTcbs_casesAp ht with e1 | ht'
       · rcases hpv with h | h | h | h <;> omega
       · rcases w1H_tcbs P ht' with ⟨c, hc, e''⟩ | e'' <;> rcases hpv with h | h | h | h <;> omega
     · unfold scRenA at e

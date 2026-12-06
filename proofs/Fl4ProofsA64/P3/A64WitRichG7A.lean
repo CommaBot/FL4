@@ -619,7 +619,7 @@ theorem rich_armCol (P : BootLay1 kb ib nc) :
         fun _ => by rw [v, vTV]; omega, Or.inl rfl⟩
   · rw [eT]
     intro t ht i hi
-    rcases richTcbs_cases ht with e | ht
+    rcases richTcbs_casesAp ht with e | ht
     · have : t = bwv TVn := UScalar.eq_of_val_eq (by rw [vTV]; exact e)
       subst this
       exact Or.inr ⟨i, hi, rfl⟩
