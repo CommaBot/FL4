@@ -356,7 +356,7 @@ theorem rcapOf_ptr {nc i : Nat} (h : IsRkR nc i) : ptrA (rcapOf nc i) = bwv (rkP
     unfold rcapOf rkPR
     rw [if_neg (by omega), if_neg (by omega), if_pos rfl, if_neg a1, if_neg (by omega), if_neg (by omega), if_pos rfl]
     exact ptrA_of rfl
-  have ho : IsRk nc i := by unfold IsRkR at h; omega
+  have ho : IsRk nc i := by unfold IsRkR IsRk at h ⊢; omega
   rw [rkPR_old ho, rcapOf_lt (by unfold IsRk at ho; omega)]
   exact capOf_rkP ho
 
@@ -426,10 +426,10 @@ theorem rich_rkSlot {y : U64} (hy : y ∈ OSR) (hk : RngKeyA (capA bst SR y)) :
     refine ⟨i, rcapOf_rk hk, h, ?_, rkC_memR (rcapOf_rk hk) (hn i hk)⟩
     unfold rkC; split_ifs <;> simp_all
   · rw [h, ← rcapOf_lt (nc := nc) (i := 2) (by omega)] at hk ⊢
-    exact ⟨2, Or.inl (Or.inr (Or.inl rfl)), by rw [h, rcapOf_lt (by omega)], by simp [rkC],
+    exact ⟨2, Or.inl (Or.inr (Or.inl rfl)), by rfl, by simp [rkC],
       rkC_memR (Or.inl (Or.inr (Or.inl rfl))) (hn 2 hk)⟩
   · rw [h, ← rcapOf_lt (nc := nc) (i := 3) (by omega)] at hk ⊢
-    exact ⟨3, Or.inl (Or.inr (Or.inr (Or.inl rfl))), by rw [h, rcapOf_lt (by omega)], by simp [rkC],
+    exact ⟨3, Or.inl (Or.inr (Or.inr (Or.inl rfl))), by rfl, by simp [rkC],
       rkC_memR (Or.inl (Or.inr (Or.inr (Or.inl rfl)))) (hn 3 hk)⟩
   · rw [h] at hk; exact absurd hk.2.2 (by decide)
   · rw [h] at hk; exact absurd hk RngKeyA.not_null
