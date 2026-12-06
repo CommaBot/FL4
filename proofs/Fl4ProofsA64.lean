@@ -1788,6 +1788,7 @@ import Fl4ProofsA64.P3.Stage3CnInsA
 import Fl4ProofsA64.P3.Stage3CnInsSubA
 import Fl4ProofsA64.P3.FrSubframeJ5A
 import Fl4ProofsA64.P3.CapInsSpecQA
+import Fl4ProofsA64.P3.Stage3CapDerivCnA
 import Fl4ProofsA64.P3.Stage3ArmCnCopyA
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA
