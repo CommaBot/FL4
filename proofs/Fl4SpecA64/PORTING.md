@@ -468,7 +468,7 @@ where l4v tests `armCurrentVcpu = some (_, true)`, and has no `runnable` re-chec
 
 The two interrupt variants run under `fl4AcceptedIrqBody` and are proved against FL4 in `P3/Stage3KEntryVgicA` / `Stage3KEntryVppiA`.
 FL4's guard is `bound ≠ 0 ∧ is_schedulable ∧ in_queues = 0`; `in_queues` is the whole `inq` word, the spec's guard only the ready-queue
-membership, so the proof takes the scope [S] `InqBitsA` (the word has only the two queue bits). After an exhausted budget charge the
+membership, so the proof takes the premise [J] `InqBitsA` (the word has only the two queue bits). After an exhausted budget charge the
 current thread is requeued or postponed and the guard fails on both sides (`P3/Stage3ChargeGuardA`); the timeout-fault-IPC branch is proved at spec level too (`P3/Stage3ChargeTmoA`: the sender ends
 blockedOnSend / blockedOnReply / inactive, so it fails the guard); the entry tops' `hSend` is `kentryChargeIrqA`'s, unchanged.
 

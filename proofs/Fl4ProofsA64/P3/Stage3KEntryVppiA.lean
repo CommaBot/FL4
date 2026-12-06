@@ -8,7 +8,7 @@ P3 (aarch64, A64 P6 guest-B, G4): **the bound-VCPU virtual-PPI entry** (`syscall
   `curSc`, `cur` are derived from the spec through the record's relations).
 * `vppi_specKeepA`: a step that changes only a VCPU object and the interrupt masks keeps those spec facts.
 
-Named premises: [J] `InqBitsA` (the `inq` word < 4, to be derived from `SchedQueuesInvX`, backlog; as `P3/Stage3KEntryVgicA`), [P] `irq.val < 2^13` (the IRQ number
+Named premises: [J] `InqBitsA` (the `inq` word < 4, not derivable from `SchedQueuesInvX` (it constrains only bits 0 and 1), needs a lead ruling; as `P3/Stage3KEntryVgicA`), [P] `irq.val < 2^13` (the IRQ number
 of the vPPI line fits the spec's `irqLen`), [J] `hcase` (the handler cap's scope), the exhausted-charge guard
 (`ChargeGuardPremA`). New module.
 -/
