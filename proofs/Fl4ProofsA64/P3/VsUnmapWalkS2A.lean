@@ -76,14 +76,14 @@ theorem UmLvA.tab {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {w
     · have hi1k : i'.val < 1024 := by have := s2GeomNumE.2.2.1; omega
       obtain ⟨q, j, hq, hj, e⟩ := rootWordE (E.xal r hact.1) hi1k
       have hqal : q.val % 4096 = 0 := by
-        rcases hq with rfl | rfl
-        · exact Nat.mod_eq_zero_of_dvd (al4kE (E.xal r hact.1))
-        · exact Nat.mod_eq_zero_of_dvd (al4kHiE (E.xal r hact.1))
+        rcases hq with hq' | hq'
+        · rw [hq']; exact Nat.mod_eq_zero_of_dvd (al4kE (E.xal r hact.1))
+        · rw [hq']; exact Nat.mod_eq_zero_of_dvd (al4kHiE (E.xal r hact.1))
       have hqt : q = t := peAF_inj4k hqal htal hj hi' (e.symm.trans (hwr.symm.trans hwe.symm))
       obtain ⟨h1, h2⟩ := E.t2x t ht r hact.1
-      rcases hq with rfl | rfl
-      · exact h1 hqt.symm
-      · exact h2 hqt.symm
+      rcases hq with hq' | hq'
+      · exact h1 (by rw [← hqt, hq'])
+      · exact h2 (by rw [← hqt, hq'])
     · have htt : t' = t := peAF_inj4k (Nat.mod_eq_zero_of_dvd (E.tal t' ht')) htal hi3 hi' (hwt.symm.trans hwe.symm)
       subst htt
       omega
@@ -146,10 +146,18 @@ theorem ept_unmap_table_loop_hitA {s : S} (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem
           have hinv' := hinv
           rcases hinv with hwe | ⟨-, -, -, hW'⟩
           · exact absurd (by rw [← hwe]; exact hd) hq
-          · refine (WP.spec_ok _).2 ⟨⟨9, by norm_num, by decide, by omega, by omega, ?_, ?_⟩, by omega⟩
-            · exact UmLvA.tab E hchT hchR (by omega) hw
+          · refine (WP.spec_ok _).2 ⟨⟨9, by norm_num, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+            · show (511#u64 : U64).val = 2 ^ 9 - 1
+              decide
+            · show (core.num.U64.wrapping_sub sh 9#u64).val = 12 + 9 * rm1.val
+              omega
+            · show rm1.val ≤ 3
+              omega
+            · exact UmLvA.tab E hchT hchR (by show Sh2 _ = (core.num.U64.wrapping_sub sh 9#u64).val; omega) hw
             · show WalkSlotA _ _ _ _ _ (2 ^ 9) _
               rw [e9]; exact hW'
+            · show rm1.val < rm.val
+              omega
       · exfalso
         apply hc
         refine ⟨hsh12, ?_⟩
@@ -194,6 +202,7 @@ theorem ept_unmap_table_zeroA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     subst hw0
     obtain ⟨n, hn, hnv⟩ := hIpa
     obtain ⟨g, kk, hg, hkk, hmk, h64, hts, hrem, hmk1⟩ := s2StartE' hnv
+    dsimp only at h
     rw [hn, bind_ok, hg, bind_ok] at h
     simp only [lift, bind_ok] at h
     have hact := activeS2RootA_of_vspaceForAsid R hwX hv0
@@ -220,8 +229,44 @@ theorem ept_unmap_table_zeroA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     obtain ⟨y0, hv0, hk0⟩ := asidRootKind_someX (hr.kind E)
     rw [hv] at hv0
     cases hv0
-    rw [Fl4SpecA64.extRootResX_okX hv hk0] at this
+    rw [extRootResX_okX hv hk0] at this
     cases this
+
+set_option maxHeartbeats 4000000 in
+/-- **`vspace::unmap_page_table` at an installed Stage-2 root zeroes the target word** (the dispatch of
+`unmap_page_table_s2E`, then `ept_unmap_table_zeroA`). -/
+theorem unmap_page_table_zeroA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
+    (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    (hIpa : S2IpaE ar a) {asid : U64} (h16 : asid.val < 65536)
+    (hinj : ∀ w1 w2, S2EntryA Pp X T2 Sh2 (L.mem s) σ w1 → S2EntryA Pp X T2 Sh2 (L.mem s) σ w2 →
+      (L.mem s w1 &&& 3#u64) = 3#u64 → (L.mem s w2 &&& 3#u64) = 3#u64 → dTabA (L.mem s w1) = dTabA (L.mem s w2) →
+      dTabA (L.mem s w1) ∈ T2 → w1 = w2)
+    {va pt w r : U64} (hr : S2RootOfAsidA Pp X σ asid r) (hpt : pt ∈ T2)
+    (hw : S2EntryA Pp X T2 Sh2 (L.mem s) σ w) (h3 : (L.mem s w &&& 3#u64) = 3#u64) (hd : dTabA (L.mem s w) = pt)
+    (hW : WalkSlotA (· ∈ T2) (L.mem s) va r Fl4SpecA64.s2Geom.topShift (Fl4SpecA64.s2Geom.topMask + 1) w)
+    {s2 : S} {a2 : A} (h : vspace.unmap_page_table st ar s a asid va pt = ok (s2, a2)) : L.mem s2 w = 0#u64 := by
+  have hk := hr.kind E
+  obtain ⟨r0, hr0, hrel⟩ := spec_ex_fd (find_asid_rawA (st := st) R h16)
+  obtain ⟨y0, hv0, hk0⟩ := asidRootKind_someX hk
+  rcases r0 with w0 | e
+  swap
+  · have hn : Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = none := hrel
+    rw [hn] at hv0; cases hv0
+  obtain ⟨hv, hkind⟩ := rawKindE R hX hrel
+  rw [hv] at hv0
+  cases hv0
+  rcases hkind with ⟨-, h'⟩ | ⟨ht1, -, -⟩ | ⟨-, -, h'⟩
+  · rw [h'] at hk0; cases hk0
+  swap
+  · rw [h'] at hk0; cases hk0
+  have h1 : (w0 &&& 3#u64) = 1#u64 := (tagNE w0 1 1#u64 rfl).2 ht1
+  have hu : vspace.unmap_page_table st ar s a asid va pt = ept.unmap_table st ar s a asid va pt := by
+    unfold vspace.unmap_page_table
+    rw [hr0, bind_ok]
+    simp only [lift, bind_ok, rtag, rs2, h1, eq_self_iff_true, if_true, ↓reduceIte]
+  rw [hu] at h
+  exact ept_unmap_table_zeroA R E hX hIpa h16 hinj hr hpt hw h3 hd hW h
 
 end
 

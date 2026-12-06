@@ -139,23 +139,21 @@ theorem JSyscallA.ptUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa :
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
       info.label = fl4_abi.label.ARMPageTableUnmap ∧
-        ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧ (mp = true → ptr ∈ Z.T2 →
-            ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k → k ≠ .stage1 →
-              PtUniqT2A st ar Z s a σ asid va ptr) ∧
+        ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧
           (mp = true → 0xffff000000000000 ≤ va.val → c = absCapA (capA st s r1.slot))) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
   J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr XP HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
-      obtain ⟨hlab, ptr, mp, asid, va, hcap, hT2, hcan⟩ :=
+      obtain ⟨hlab, ptr, mp, asid, va, hcap, hcan⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩
       · have h := hdec
         rw [hcap, decodePt_programA, hlab, hx] at h
         exact ptUnmap_npA (st := st) ar s a _ _ _ _ _ _ _ _ x _ h
       · rw [hr] at hdec
-        exact J.ptUnmap_runA hA hM hPl hfm Q hlab K hIpa hcap hT2 hcan hdec)
+        exact J.ptUnmap_runA hA hM hPl hfm Q hlab K hIpa hcap hcan hdec)
 
 /-- **`ARMPageTableMap` into a Stage-1 root end to end** (module docstring). -/
 theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case

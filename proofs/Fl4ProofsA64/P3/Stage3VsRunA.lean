@@ -95,11 +95,8 @@ theorem JSyscallA.frameUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageUnma
 theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUnmap) {ptr asid va : U64}
     {mp bB bC bD : Bool} (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
     (hcap : capA st s slot = .PageTable ptr mp asid va)
-    -- open: Stage-2 tables (tracked in `Z.T2`)
-    -- a Stage-2 table (`ptr ∈ Z.T2`) mapped on a Stage-2 / high root satisfies [J] `PtUniqT2A`; on a stale / Stage-1
-    -- ASID it is the arm `ptUnmapT2Stale` (no premise: `VsUniqA.no_reach_stale`)
-    (hT2 : mp = true → ptr ∈ Z.T2 → ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k → k ≠ .stage1 →
-      PtUniqT2A st ar Z s a σ asid va ptr)
+    -- a Stage-2 table (`ptr ∈ Z.T2`) is the arm `ptUnmapT2` (Stage-2 / high root, `VsUniqA.t2`) or `ptUnmapT2Stale`
+    -- (stale / Stage-1 ASID, `VsUniqA.no_reach_stale`); neither has a premise
     -- [J] the canonical spec cap of a mapped high-window table (record edit #8b part C)
     (hcan : mp = true → 0xffff000000000000 ≤ va.val → c = absCapA (capA st s slot))
     {s' : S} {a' : A}
@@ -143,7 +140,7 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
       · exact Stl (Or.inr (by rw [hk, hk1]))
       exact J.ptUnmapT2_scopeA hA hM hPl hfm Q hlab (bB := bB) (bC := bC) (bD := bD) (bF := false) (K := K)
         (hTO := J.tabS1) (hEO := J.tabExt) (hIpa := hIpa) (ptr := ptr) (asid := asid) (va := va) (hpT := hmem)
-        (hcap := hcap) (hf := hf) (k := k) (hkR := hk) (hkR1 := hk1) (hUniq := hT2 rfl hmem k hk hk1) (hcan := hc)
+        (hcap := hcap) (hf := hf) (k := k) (hkR := hk) (hkR1 := hk1) (hcan := hc)
     have hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr :=
       J.ptMappedA Q.F.pin.habs (by rw [← Q.F.pin.hslot]; exact hcap) hmem
     have hc : c = absCapA (capA st s slot) := by
