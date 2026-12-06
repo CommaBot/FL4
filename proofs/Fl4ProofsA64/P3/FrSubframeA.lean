@@ -1541,7 +1541,7 @@ theorem insert_subframes_refinesA
   · exact ⟨by change 0 ≤ count.val; omega, σ0, Z.G, Set.mem_singleton _, hJ0, hT0, hks0, hcpu0, hnul0, hsrc0,
       fun j _ hj => hall0 j hj⟩
 
-private theorem dec_deriveSubA (calling : Bool) (args : List Fl4SpecA64.Data) (xSlot : Fl4SpecA64.CapRef)
+theorem dec_deriveSubA (calling : Bool) (args : List Fl4SpecA64.Data) (xSlot : Fl4SpecA64.CapRef)
     (cte : Fl4SpecA64.CslotPtr) (e : Bool) (p : Fl4SpecA64.ObjRef) (r : Fl4SpecA64.CapRights)
     (sz : Fl4SpecA64.VMPageSize) (dev : Bool) (md : Option (Fl4SpecA64.Asid × Fl4SpecA64.VSpaceRef))
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :

@@ -452,6 +452,40 @@ theorem JSyscallA.frameMapHi_scopeA
   subst hsl
   exact ⟨_, Or.inl (VsScopeA.frameMapHi (x0 := x0) (D := D) (dc := dc) (ex := extra) (s3 := s3) (a3 := a3) (callD := callD) (lenD := (msgLenA info buf)) (bufD := buf) (rr := rr) (bB := bB) (bD := bD) (bF := bF) (K := K) (hnvm := Q.nvm) (hTO := hTO) (hEO := hEO) (cte := sl) (hab := Q.F.pin.habs) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (hcap := hcap) (FP := FP) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0 := hx0) (hx0c := hx0c) (vaddr := vaddr) (rightsMask := rightsMask) (vm := vm) (attr := attr) (hvmEq := hvmEq) (hD := hD) (d := d) (hres := hres) (hcov := Q.cov) (hext := Q.hext) (hSC := Q.hSC) (hx := hx) (hlen := hlen) (h0 := h0) (h1 := h1) (h2 := h2) (hr := hr) (hvm := hvm) (hpin := (frameMapHi_pinA Q.F hlab ((capAtA_eq _ _).symm.trans hcap) hx hx0c hlen h0 h1 h2 hD)))⟩
 
+/-- `VsScopeA.frameDeriveSub` at the invocation site. -/
+theorem JSyscallA.frameDeriveSub_scopeA
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    (hlab : info.label = fl4_abi.label.ARMPageDeriveSubframe)
+    {s3 : S}
+    {a3 : A}
+    {fp rt asid va : U64}
+    {mp e : Bool}
+    {bB bD bF : Bool}
+    (call : Bool)
+    (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
+    (hcap : capAtA (L.mem s) slot = .Frame fp .Large rt false mp e asid va)
+    (x0 : U64)
+    (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (xSlot : CapRef)
+    (hdec : vspace.decode_frame st ar s a fl4_abi.label.ARMPageDeriveSubframe (msgLenA info buf) slot
+      (.Frame fp .Large rt false mp e asid va) call buf extra = ok (core.result.Result.Ok (), s3, a3)) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+      (msgLenA info buf) slot bB call bD bF buf extra Out := by
+  rw [hlab]
+  have hsl := Q.F.pin.hslot
+  subst hsl
+  exact ⟨_, Or.inl (VsScopeA.frameDeriveSub (s3 := s3) (a3 := a3) (fp := fp) (rt := rt) (asid := asid) (va := va)
+    (mp := mp) (e := e) (bB := bB) (bD := bD) (bF := bF)
+    (D := (fl4ArchDecodeInvocation (Z := Unit) call (.ext .armPageDeriveSubframe) (argsU.map UScalar.bv) xSlot sl
+      (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA .Large) false (mapDataA mp asid va)) excaps).run σ)
+    (hnvm := Q.nvm) (cte := sl) (hab := Q.F.pin.habs) (hcap := hcap) (hcO := hcO) (length := (msgLenA info buf))
+    (buf := buf) (call := call) (ex := extra) (args := argsU) (hlen := Q.F.len) (hargs := Q.F.args) (x0 := x0)
+    (hx0 := hx0) (xSlot := xSlot) (exs := excaps)
+    (hex := (by rw [show x0 = exAtA extra 0 from okinj (hx0.symm.trans (exAtA_idx0 extra))]; exact Q.F.extra.rel1 Q.place))
+    (hD := rfl) (hdec := hdec) (hcov := Q.cov) (hext := Q.hext)
+    (hpin := frameDeriveSub_pinA Q.F hlab ((capAtA_eq _ _).symm.trans hcap) xSlot rfl))⟩
+
 /-- `CnScopeA.cnodeCopy` at the invocation site. -/
 theorem JSyscallA.cnodeCopy_scopeA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)

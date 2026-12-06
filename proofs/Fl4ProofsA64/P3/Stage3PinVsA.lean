@@ -483,6 +483,22 @@ theorem frameMapHi_pinA (hlab : info.label = fl4_abi.label.ARMPageMap) {fp rt as
   rw [e, ← hD]
   exact hiv
 
+/-- `VsScopeA.frameDeriveSub`'s pin. -/
+theorem frameDeriveSub_pinA (hlab : info.label = fl4_abi.label.ARMPageDeriveSubframe) {fp rt asid va : U64}
+    {mp e call : Bool} (hcap : capA st s slot = .Frame fp .Large rt false mp e asid va) (xSlot : CapRef)
+    {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
+    (hD : D = (fl4ArchDecodeInvocation (Z := Unit) call (.ext .armPageDeriveSubframe) (argsU.map UScalar.bv) xSlot sl
+      (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA .Large) false (mapDataA mp asid va)) excaps).run σ) :
+    ∀ iv, (.ok (.deriveSubframe iv), σ) ∈ D.1 → DecPinA call Z.th σ slot (.invokeArchObject (.deriveSubframe iv)) := by
+  intro iv hiv
+  have hc : c = .archObjectCap (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA .Large) false
+      (mapDataA mp asid va)) := F.absA hcap (fun _ _ _ e => by cases e)
+  refine DecPinA.of_archA F.pin hc (F.labelA hlab (v := 55) (l := .ext .armPageDeriveSubframe)
+    (by simp [fl4_abi.label.ARMPageDeriveSubframe]) (by decide)) fun cptr => ?_
+  rw [dec_deriveSubA call _ cptr sl e _ _ _ _ _ excaps]
+  rw [hD, dec_deriveSubA call _ xSlot sl e _ _ _ _ _ excaps] at hiv
+  exact hiv
+
 /-- `VsScopeA.ptMapHi`'s pin. -/
 theorem ptMapHi_pinA (hlab : info.label = fl4_abi.label.ARMPageTableMap) {ptr asid0 va0 : U64} {call : Bool}
     (hcap : capA st s slot = .PageTable ptr false asid0 va0)
