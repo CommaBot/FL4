@@ -142,7 +142,7 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     fun sl c h => (hQ.cap sl c h).elim (fun e => Or.inl ⟨sl, e⟩) fun ⟨_, p, rr, hc⟩ =>
       Or.inr (by
         rw [hc]
-        exact ⟨fun _ _ h => by cases h, fun _ h => by cases h, fun _ _ _ h => by cases h⟩)
+        exact ⟨fun _ _ h => (by cases h), fun _ h => (by cases h), fun _ _ _ h => (by cases h)⟩)
   exact JStage3A.of_capDerivCnA J hWr F hQ.hs hQ.wf hQ.ms hkeepC hQ.cdt hQ.orig origLive nullOrig hsc hcn
     (symL s2 hs2) (sysl s2 hs2) hjx hSI j5 (j7 s2 σ2 G2 hs2 hjx)
 
