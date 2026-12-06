@@ -381,9 +381,6 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x .restart)).1)
   | asidMakePool
       (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes)
-      (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
-      (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
-      (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
       (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
       (hn : nA.val = fl4A64Platform.s2IpaBits)
       (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
@@ -805,9 +802,9 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     refine ⟨s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3, hc4⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = .AsidPool p base from hpool]
     exact hdec1
-  | @asidMakePool hnN hT hYAs hcO h1 hCs hn hnvm cte hab hcteC hcov ex hext hSC parent dest frame fi i base hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin =>
+  | @asidMakePool hnN h1 hCs hn hnvm cte hab hcteC hcov ex hext hSC parent dest frame fi i base hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin =>
     haveI : Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes) := ⟨hnN⟩
-    obtain ⟨x, s3, σ3, Zn, Ac', hc0, hc1, hdec1, hc3, hBK, hZn, J3⟩ := JSyscallA.asidMakePoolA hPl J hT hYAs hcO h1 hCs hn
+    obtain ⟨x, s3, σ3, Zn, Ac', hc0, hc1, hdec1, hc3, hBK, hZn, J3⟩ := JSyscallA.asidMakePoolA hPl J h1 hCs hn
       hnvm cte hab hcteC hcov hext hSC hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 ha0 ha1 hpa hcp hnc
       hiOk hi hfree hbaseOk hbase hlt hcd
     refine ⟨s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 hBK.cur,

@@ -370,9 +370,6 @@ theorem JSyscallA.asidMakePool_scopeA
     (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
     (hlab : info.label = fl4_abi.label.ARMASIDControlMakePool)
     (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes)
-    (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
-    (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
-    (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
     (hn : hPl.ipa.val = fl4A64Platform.s2IpaBits)
     (hcteC : capA st s slot = .AsidControl)
@@ -398,7 +395,7 @@ theorem JSyscallA.asidMakePool_scopeA
   rw [hlab]
   have hsl := Q.F.pin.hslot
   subst hsl
-  exact ⟨_, Or.inl (VsScopeA.asidMakePool hnN hT hYAs hcO h1 hCs hn Q.nvm sl Q.F.pin.habs hcteC Q.cov extra Q.hext Q.hSC
+  exact ⟨_, Or.inl (VsScopeA.asidMakePool hnN h1 hCs hn Q.nvm sl Q.F.pin.habs hcteC Q.cov extra Q.hext Q.hSC
     parent dest frame fi i base hAp hAd hdc hCp hCd hdr (msgLenA info buf) buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1
     hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin)⟩
 

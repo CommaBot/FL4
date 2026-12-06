@@ -5,10 +5,12 @@ as in `untypedRetypeRstA` (the parent untyped is the first extra cap, the invoke
 `othT`/`othC` are [S] one core. Output: the restart and perform of the spec, the decode run, `BodyKeepA`, and the whole record
 at the grown sets over the dropped view `dropMA D m`.
 
-Named premises: those of `asidMakePoolA` ([W] decode-site facts) and [S] one core (`h1`, `hCs`, `hnN`). New module.
+Named premises: those of `asidMakePoolA` ([W] decode-site facts) and [S] one core (`h1`, `hCs`, `hnN`). `hT` (`JStage3A.offAsE`), `hYAs` (`JStage3A.yNotAsW`) and `hcO` (`OSOK.canon`) are derived from the record, not premises. New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPoolA
 import Fl4ProofsA64.P3.Stage3T3ArmsA
+import Fl4ProofsA64.P3.Stage3OffAsEA
+import Fl4ProofsA64.P3.Stage3DelInA
 
 open Aeneas Aeneas.Std Result
 
@@ -34,9 +36,6 @@ theorem JSyscallA.asidMakePoolA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     {κ : U64 → U64} {n : Nat} {s : S} {a : A} {σ : State Unit} {m : McState} {ar : machine.Arch A}
     (hPl : ArchPlat ar) [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
-    (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
-    (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     -- [S] one core
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
     (hn : hPl.ipa.val = fl4A64Platform.s2IpaBits) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
@@ -85,7 +84,8 @@ theorem JSyscallA.asidMakePoolA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   have hcpu : L.cpu s ∈ Z.Cs := J.j.1.sch.cpuCs
   have hone : ∀ c ∈ Z.Cs, c = L.cpu s := fun c hc =>
     UScalar.eq_of_val_eq (by have := hCs c hc; have := hCs _ hcpu; omega)
-  have K := JStage3A.asidMakePoolA J.toJStage3A RS hT hYAs hcO hAp hAd hdc Dp Pp'
+  have K := JStage3A.asidMakePoolA J.toJStage3A RS J.toJStage3A.offAsE J.toJStage3A.yNotAsW
+    (fun y hy => OSOK.canon J.sys.ent.os J.toJStage3A.winOK hy) hAp hAd hdc Dp Pp'
     (fun c hc hne => absurd (hone c hc) hne) (fun c hc hne => absurd (hone c hc) hne) hn hnvm hCp hCd hdr
     length buf cte block call cd fp D0 P0 hSC hx0 hx1 hlen2 ha0 ha1 hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd
   obtain ⟨res, hdec, post⟩ := spec_existsA K
