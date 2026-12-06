@@ -12,6 +12,7 @@ slots of the subject's objects (`P4/AcLookupS3b`), so
 No premises beyond `HeldOwned` of the caps the decoder is given.
 -/
 import Fl4ProofsA64.P4.AcLookupS3b
+import Fl4ProofsA64.P4.AcWake5
 
 namespace Fl4ProofsA64.P4
 
@@ -75,6 +76,116 @@ theorem decodeSetTlsBase_owned {σ : State Z} {args : List Data} {cap : Cap} {t 
   simp only [TcbInvocation.setTLSBase.injEq] at hb
   obtain ⟨rfl, -⟩ := hb
   exact ht
+
+/-! ## read-only decoding helpers -/
+
+instance roGetNotification (p : ObjRef) : IsRO (getNotification p : SMonad Z Notification) := by
+  refine ⟨fun σ x hx => ?_⟩
+  unfold getNotification getSimpleKo at hx
+  obtain ⟨⟨ko, s1⟩, h1, h2⟩ := hx
+  have e1 : s1 = σ := (inferInstance : IsRO (getObject (Z := Z) p)).ro σ _ h1
+  subst e1
+  obtain ⟨⟨u, s2⟩, h3, h4⟩ := h2
+  have e2 : s2 = s1 := (inferInstance : IsRO (NonDet.assert (isSimpleType ko) : SMonad Z Unit)).ro s1 _ h3
+  subst e2
+  revert h4
+  split
+  · intro h4; have : x = (_, s2) := h4; rw [this]
+  · intro h4; exact absurd h4 (by simp [NonDet.fail])
+
+theorem bindE_ok {ε α β : Type} {σ : State Z} {m : NonDetE (State Z) ε α} {f : α → NonDetE (State Z) ε β} {b : β}
+    {s' : State Z} (h : (Except.ok b, s') ∈ ((m >>= f : NonDetE (State Z) ε β) σ).1) :
+    ∃ a s1, (Except.ok a, s1) ∈ (m σ).1 ∧ (Except.ok b, s') ∈ ((f a) s1).1 := by
+  rcases bindE_mem h with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  · exact ⟨a, s1, h1, h2⟩
+  · simp at h2
+
+theorem liftRO_ok {ε α : Type} {σ : State Z} {m : SMonad Z α} [IsRO m] {a : α} {s' : State Z}
+    (h : (Except.ok a, s') ∈ ((NonDetE.liftE m : NonDetE (State Z) ε α) σ).1) : s' = σ ∧ (a, σ) ∈ (m σ).1 := by
+  obtain ⟨a', s2, h1, e⟩ := liftE_mem h
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e
+  obtain ⟨rfl, rfl⟩ := e
+  have := (inferInstance : IsRO m).ro σ _ h1
+  simp only at this
+  subst this
+  exact ⟨rfl, h1⟩
+
+theorem decodeUnbindNotification_owned {σ : State Z} {cap : Cap} {inv : TcbInvocation} {s' : State Z}
+    (hcap : HeldOwned aag σ cap) (hp : PasRefined aag σ)
+    (h : (Except.ok inv, s') ∈ ((decodeUnbindNotification cap : SEMonad Z TcbInvocation) σ).1) :
+    s' = σ ∧ ∃ t, inv = .notificationControl t none ∧ aag.objAbs t = aag.subject := by
+  unfold decodeUnbindNotification at h
+  cases cap <;> try (have := throwE_mem h; simp at this; done)
+  rename_i t
+  obtain ⟨a, s1, h1, h2⟩ := bindE_ok h
+  obtain ⟨rfl, -⟩ := liftRO_ok h1
+  cases a with
+  | none => obtain ⟨a2, s2, h3, h4⟩ := bindE_ok h2; have := throwE_mem h3; simp at this
+  | some _ =>
+    obtain ⟨a2, s2, h3, h4⟩ := bindE_ok h2
+    have e3 := returnOkE_mem h3
+    simp only [Prod.mk.injEq, Except.ok.injEq, true_and] at e3
+    subst e3
+    have e4 := returnOkE_mem h4
+    simp only [Prod.mk.injEq, Except.ok.injEq] at e4
+    obtain ⟨rfl, rfl⟩ := e4
+    exact ⟨rfl, t, rfl, hcap.threadCap hp⟩
+
+theorem decodeBindNotification_owned {σ : State Z} {cap : Cap} {ex : List (Cap × CslotPtr)} {inv : TcbInvocation}
+    {s' : State Z} (hp : PasRefined aag σ) (hcap : HeldOwned aag σ cap)
+    (hx : ∀ c ∈ ex, HeldOwned aag σ c.1)
+    (h : (Except.ok inv, s') ∈ ((decodeBindNotification cap ex : SEMonad Z TcbInvocation) σ).1) :
+    s' = σ ∧ ∃ t n, inv = .notificationControl t (some n) ∧ aag.objAbs t = aag.subject ∧
+      (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy ∧ (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy ∧
+      (aag.subject, Auth.timerBound, aag.objAbs n) ∈ aag.policy := by
+  unfold decodeBindNotification at h
+  cases cap <;> try (have := throwE_mem h; simp at this; done)
+  rename_i t
+  obtain ⟨hne, h1⟩ := bindE_when h
+  rcases ex with _ | ⟨x, xs⟩
+  · exact absurd rfl hne
+  obtain ⟨a, s1, h2, h3⟩ := bindE_ok h1
+  obtain ⟨rfl, -⟩ := liftRO_ok h2
+  cases a with
+  | some _ => obtain ⟨a2, s2, h4, h5⟩ := bindE_ok h3; have := throwE_mem h4; simp at this
+  | none =>
+    obtain ⟨a2, s2, h4, h5⟩ := bindE_ok h3
+    have e4 := returnOkE_mem h4
+    simp only [Prod.mk.injEq, Except.ok.injEq, true_and] at e4
+    subst e4
+    dsimp only at h5
+    have hh : (the (x :: xs).head?).1 = x.1 := rfl
+    rw [hh] at h5
+    have hxo := hx x (List.mem_cons_self)
+    cases hc : x.1 <;> rw [hc] at h5 <;>
+      try (first
+        | (have := throwE_mem h5; simp at this; done)
+        | (obtain ⟨_, _, h6', _⟩ := bindE_ok h5; have := throwE_mem h6'; simp at this; done))
+    rename_i n b r
+    obtain ⟨⟨ptr, rights⟩, s3, h6, h7⟩ := bindE_ok h5
+    have e6 := returnOkE_mem h6
+    simp only [Prod.mk.injEq, Except.ok.injEq] at e6
+    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := e6
+    rw [hc] at hxo
+    obtain ⟨hr0, h8⟩ := bindE_when h7
+    have hr : AllowRecv ∈ rights := by simpa using hr0
+    obtain ⟨ntf, s4, h9, h10⟩ := bindE_ok h8
+    obtain ⟨rfl, -⟩ := liftRO_ok h9
+    generalize ntf.ntfnObj = o at h10
+    generalize ntf.ntfnBoundTcb = bt at h10
+    cases o <;> cases bt <;>
+      first
+      | (have := throwE_mem h10; simp at this; done)
+      | (obtain ⟨_, _, h11, _⟩ := bindE_ok h10; have := throwE_mem h11; simp at this; done)
+      | (obtain ⟨_, s5, h11, h12⟩ := bindE_ok h10
+         have e0 := returnOkE_mem h11
+         simp only [Prod.mk.injEq, true_and] at e0
+         subst e0
+         have e := returnOkE_mem h12
+         simp only [Prod.mk.injEq, Except.ok.injEq] at e
+         obtain ⟨rfl, rfl⟩ := e
+         exact ⟨rfl, t, ptr, rfl, hcap.threadCap hp, hxo.ntfn_receive hp hr, hxo.ntfn_reset hp,
+           hxo.ntfn_timerBound hp hr⟩)
 
 end
 
