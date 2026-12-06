@@ -10,7 +10,7 @@ outcome:
   `complete_run` is the identity (no run VCPU), the head refill is sufficient (`sl ≥ MIN_BUDGET`), `checkBudget = true`
   and no thread runs a guest (`WitLike.completeRun`, `.getScSuff`, `.checkBudget`, `.noVm`);
 * `wit_exitOp` / `wit_vppiOp`: each body has one outcome (`witTs` / `witMk`); `wit_exit_noVm` / `wit_vppi_noVm`: no
-  thread of it runs a guest (`hNat`'s input, via `hNat_of_noVmA`);
+  thread of it runs a guest (no longer needed by the top);
 
 (`VcpuExitInA` no longer carries the budget facts after the exit's `complete_run` as a premise: the sufficient / exhausted
 head is decided at the record by `JStage3A.exitBudgetA`, `P3/Stage3VcpuExitChargeA`; the former `wit_scPostD` is gone.)
