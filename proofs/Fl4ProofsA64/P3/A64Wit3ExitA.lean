@@ -6,8 +6,8 @@ P3 (aarch64, A64-P4 non-vacuity witness for the VM-exit tops, part 2): **`ExitEn
   theorems' binders, copied verbatim, `tm` / `view` / `Cs` explicit); `.concl` applies the theorem to it, so the bundle is
   exactly the theorems' premises (the pattern of `SendEntryHyps`).
 * `VcpuExitInA.ofWit`: the `VcpuExitInA` of the model arch from a `KEntryFaultInA` at `WClock` (the Send witness's entry
-  record, `Wit.wit_entryIn`): every field but `hScPost` is proved from the record and `A64Wit3ClockA`; `hScPost` and the
-  current thread's activation state (`ctAct`) are its two hypotheses (`hScPost` is the V1 premise of the Step 0 audit).
+  record, `Wit.wit_entryIn`): every field but the current thread's state facts (`ctAct`, `ctRun`: its two hypotheses) is
+  proved from the record, `A64Wit3ClockA` and `OpaqueWA`.
 
 Named premises: [P] `OpaqueWA`. New module.
 -/
@@ -108,26 +108,16 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {Z : XSetsA} {H 
   {κ : U64 → U64} {m : McState} {s : S} {a : Wit2.WA} {σ : State Unit}
 
 /-- **`VcpuExitInA` at the model arch** (module docstring): all fields from the Send witness's entry record `E`, but
-`hScPost` and `ctAct`. -/
+`ctAct` and `ctRun`. -/
 theorem VcpuExitInA.ofWit (O : Wit2.OpaqueWA)
     (Ew : KEntryFaultInA st Wit2.AR1 (fun _ _ => True) (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       Wit2.ar1_plat.ipa m Wit2.WClock s a σ)
     (ctAct : ∀ x, σ.kheap σ.curThread = some (.tcb x) → ActivateStateOKA x.tcbState)
-    (hScPost : ∀ (sp : S) (ap : Wit2.WA) (ct stop w1 w2 w3 : U64) (s2 : S) (a2 : Wit2.WA) (hw2 : HwRootA)
-      (σ1 σa σ2 : State Unit) (ss : RunStop),
-      vcpu.complete_run st Wit2.AR1 sp ap ct stop w1 w2 w3 = ok (s2, a2) →
-      updateTimeStamp (Z := Unit) σ = ({((), σ1)}, False) →
-      fl4CompleteRun (Z := Unit) (specPtr ct) ss w1.bv w2.bv w3.bv σa = ({((), σ2)}, False) → DrA σ1 σ2 →
-      JStage3A st (fun _ _ => True) { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-        fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st Wit2.AR1 Wit2.ar1_plat.ipa)) s2 a2 σ2 m →
-      ScStateRelA st Z.C m s2 σ2 ∧
-      (∃ xsc nsc, σ2.kheap σ2.curSc = some (.schedContext xsc nsc) ∧ scActive xsc = true) ∧
-      sporadic.min_budget Wit2.AR1 a2 ⦃ mb => mb.bv = MIN_BUDGET ⦄ ∧
-      getScRefillSufficient (Z := Unit) σ2.curSc σ2.consumedTime σ2 = ({(true, σ2)}, False)) :
+    (ctRun : ∀ x, σ.kheap σ.curThread = some (.tcb x) →
+      x.tcbState = .running ∨ x.tcbState = .restart ∨ (x.tcbState = .ext .runningVM ∧ x.tcbExt.tcbRunVcpu ≠ none)) :
     VcpuExitInA st Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ Wit2.ar1_plat.ipa m
       Wit3.WClock' s a σ where
-  en := ⟨JStage3EntryA.toBase Ew.J.toJStage3EntryA, ctAct⟩
-  hNoSw := Ew.J.noSwitch
+  en := { toEntryBaseA := JStage3EntryA.toBase Ew.J.toJStage3EntryA, ctAct := ctAct, act := Ew.J.act, ctRun := ctRun }
   hNow := Wit3.ar1_now'
   hNowAR := fun _ _ _ => (WP.spec_ok _).2 trivial
   hClock := Wit3.WClock'.of_eq Ew.hClock
@@ -142,7 +132,10 @@ theorem VcpuExitInA.ofWit (O : Wit2.OpaqueWA)
   hAK := Wit3.ar1_vcpuKeeps
   hVR := Wit3.ar1_vcpuVmRoot
   hMin := O.hag
-  hScPost := hScPost
+  hLim := O.hlimit
+  hmb := Wit2.ar1_fl4MinBudget O
+  hLimit := Wit2.ar1_limit O
+  hconv := O.hconv
 
 end ofWit
 
