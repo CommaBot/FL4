@@ -87,6 +87,37 @@ theorem rich_bufVs0 (P : BootLay1 kb ib nc) :
     rw [e, ev] at b1 b2
     omega
 
+/-- The two spellings of the root pools agree on `PoolSet`. -/
+theorem rich_poolEq (P : BootLay1 kb ib nc) :
+    PoolSet bst (Fl4ProofsA64.P2.BootEpB.w1Pp kb ib nc r now mt sl uw) (richS kb ib nc r now mt sl uw) =
+      PoolSet bst w1Pp (richS kb ib nc r now mt sl uw) := by
+  ext p
+  constructor
+  · rintro ⟨hp, hq⟩
+    refine ⟨?_, hq⟩
+    show p.val = PLb
+    rw [Fl4ProofsA64.P2.BootEpB.w1_pp P hp, bwv_val (by norm_num)]
+  · rintro ⟨hp, hq⟩
+    refine ⟨?_, hq⟩
+    have e : p = bwv PLb := UScalar.eq_of_val_eq (by rw [bwv_val (by norm_num)]; exact hp)
+    rw [e]
+    exact Fl4ProofsA64.P2.BootEpB.w1_ppNe P
+
+theorem unmPt_kh {Z : XSetsA} {m : Fl4SpecA64.McState} {OS : Set U64} {s : BS} {σ σ' : Fl4SpecA64.State Unit}
+    (e : σ'.kheap = σ.kheap) (h : UnmPtSpecA bst Z m OS s σ) : UnmPtSpecA bst Z m OS s σ' where
+  pt u hu p asid va hc :=
+    let t := h.pt u hu p asid va hc
+    ⟨t.inv, by obtain ⟨x, hx, r⟩ := t.spec; exact ⟨x, by rw [e]; exact hx, r⟩, t.off⟩
+  vs u hu p asid hc :=
+    let t := h.vs u hu p asid hc
+    ⟨t.inv, by obtain ⟨x, hx, r⟩ := t.spec; exact ⟨x, by rw [e]; exact hx, r⟩, t.off⟩
+  s2 u hu p asid va hc :=
+    let t := h.s2 u hu p asid va hc
+    ⟨t.inv, by obtain ⟨x, hx, r⟩ := t.spec; exact ⟨x, by rw [e]; exact hx, r⟩⟩
+  hv u hu p asid hc :=
+    let t := h.hv u hu p asid hc
+    ⟨t.inv, by obtain ⟨x, hx, r⟩ := t.spec; exact ⟨x, by rw [e]; exact hx, r⟩⟩
+
 end vs
 
 section asm
@@ -117,7 +148,10 @@ theorem rich_stage3_base (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl
       (fun _ => []) (w1SchedScCoreA IB) 1 (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True)
       (richS KB IB 1 r now mt sl uw) () (richSUA KB IB 1 now mt sl uw) (richMA IB 1) :=
     { sys := ⟨⟨richH_ok P, ⟨⟨_, _, rich_sqi P⟩, rich_bound P, rich_xinv P, rich_sgok P, rich_scsok P⟩, rich_osOK P,
-          rich_userOK P, rich_vsTy (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, by
+          rich_userOK P, (by
+              have h := rich_vsTy (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+              rw [rich_poolEq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P] at h
+              exact h), by
             change (KB : U64).val + 788736 ≤ 2 ^ 64
             rw [kbv]; norm_num⟩, rich_sysL P⟩
       tcbs := rfl
@@ -169,7 +203,7 @@ theorem rich_stage3_base (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl
       s1 := fun q h => Or.inl (rich_s1 h)
       tabS1 := fun q h => rich_tabOff hL hK P hW (rich_s1 h)
       tabExt := rich_tabExt hL hK P hW
-      unmPt := rich_unmPt hL hK P hW
+      unmPt := unmPt_kh (σ := richSA KB IB 1 now mt sl) rfl (rich_unmPt hL hK P hW)
       vsOk := rich_vsOk0 P
       bufVs := rich_bufVs0 P
       bufOff := rich_bufOff P hW
@@ -177,7 +211,7 @@ theorem rich_stage3_base (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl
   have g4 := richG4 (A := Unit) (AR := fun _ _ => True) (a := ()) (OS := richOS KB IB 1) (U := w1U)
     (Ac := (richH KB IB 1).scs) (Pp := w1Pp) (Tb := richTbS) (Lv := richLvS)
     (J5 := fun _ _ _ _ _ _ => True) (J7 := fun _ _ _ _ _ _ => True) (r := r) (now := now) (mt := mt) (sl := sl)
-    (uw := uw) h1 hsl hr (rich_j hL hK P hW hI).thT (rich_place hL hK P hW)
+    (uw := uw) h1 hsl hr (rich_thT hL hK P hW) (rich_place hL hK P hW)
   have g5 := rich_g5 (A := Unit) (AR := fun _ _ => True) (H := richH KB IB 1) (U := w1U) (Ac := (richH KB IB 1).scs)
     (Pp := w1Pp) (Tb := richTbS) (Lv := richLvS) (ia := (IB : U64).val) (ie := (IB : U64).val + 1 * 8192)
     (N := ∅) (E := ∅) (Rp := ∅) (Bf := w1BfA) (stack := fun _ => []) (κ := w1SchedScCoreA IB) (n := 1)
