@@ -49,7 +49,7 @@ variable {kb ib now mt sl : U64} {nc : Nat}
 theorem richK_cases (p : Fl4SpecA64.ObjRef) :
     richKA kb ib nc now mt sl p = w1KA kb ib nc now mt sl p ∨ p = specPtr (bwv TVn) ∨ p = specPtr (bwv VRn) ∨
       p = specPtr (bwv VBn) ∨ p = specPtr (bwv RTb) ∨ p = specPtr (bwv RRb) ∨ (fl4Ptr p).val = S2n ∨
-      (fl4Ptr p).val = HWn ∨ (fl4Ptr p).val = T2n ∨ (fl4Ptr p).val = UPn ∨ (fl4Ptr p).val = PLn := by
+      (fl4Ptr p).val = HWn ∨ (fl4Ptr p).val = T2n ∨ (fl4Ptr p).val = UPn ∨ (fl4Ptr p).val = PLn ∨ p = specPtr (bwv FRn) := by
   by_cases h1 : p = specPtr (bwv TVn)
   · exact Or.inr (Or.inl h1)
   by_cases h2 : p = specPtr (bwv VRn)
@@ -69,17 +69,21 @@ theorem richK_cases (p : Fl4SpecA64.ObjRef) :
   by_cases g4 : (fl4Ptr p).val = UPn
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl g4)))))))))
   by_cases g5 : (fl4Ptr p).val = PLn
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr g5)))))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl g5))))))))))
+  by_cases h6 : p = specPtr (bwv FRn)
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h6))))))))))
   left
   unfold richKA w1vKA
-  rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg g1, if_neg g2, if_neg g3, if_neg g4, if_neg g5]
+  rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6, if_neg g1, if_neg g2, if_neg g3, if_neg g4, if_neg g5]
 
+set_option maxHeartbeats 1000000 in
 /-- A spec SC of `w1r` is `w1`'s. -/
 theorem richK_sc {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.SchedContext} {n : Nat}
     (h : richKA kb ib nc now mt sl p = some (.schedContext x n)) : w1KA kb ib nc now mt sl p = some (.schedContext x n) := by
   unfold richKA w1vKA at h
   split_ifs at h <;> first | exact h | (cases h)
 
+set_option maxHeartbeats 1000000 in
 /-- A spec TCB of `w1r` is `tv`, the bound root TCB, or `w1`'s. -/
 theorem richK_tcb {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : richKA kb ib nc now mt sl p = some (.tcb x)) :
     (p = specPtr (bwv TVn) ∧ x = tcbVmA) ∨ (p = specPtr (bwv RTb) ∧ x = rootTcbBA) ∨
@@ -161,10 +165,10 @@ theorem richK_small {p : Fl4SpecA64.ObjRef} (h : (fl4Ptr p).val < RRn) :
   have hv : ∀ q : U64, p = specPtr q → (fl4Ptr p).val = q.val := by
     rintro q rfl; rw [fl4Ptr_specPtr]
   rcases richK_cases (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) p with
-    e | e | e | e | e | e | e | e | e | e | e
+    e | e | e | e | e | e | e | e | e | e | e | e
   · exact e
   all_goals first
-    | (have := hv _ e; simp only [vTV, vVR, vVB, vRT', vRR] at this; omega)
+    | (have := hv _ e; simp only [vTV, vVR, vVB, vRT', vRR, vFR] at this; omega)
     | omega
 
 theorem richK_idleT {c : Nat} (hc : c < 1) :
@@ -186,9 +190,9 @@ theorem w1_sc_val {c : U64} (hc : c ∈ (w1H KB IB 1).scs) : c.val < RRn ∨ c.v
 
 theorem richK_spec {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.val ≠ VBn) (h4 : q.val ≠ RTb)
     (h5 : q.val ≠ RRb) (g1 : q.val ≠ S2n) (g2 : q.val ≠ HWn) (g3 : q.val ≠ T2n) (g4 : q.val ≠ UPn)
-    (g5 : q.val ≠ PLn) : richKA KB IB 1 now mt sl (specPtr q) = w1KA KB IB 1 now mt sl (specPtr q) := by
+    (g5 : q.val ≠ PLn) (h6 : q.val ≠ FRn) : richKA KB IB 1 now mt sl (specPtr q) = w1KA KB IB 1 now mt sl (specPtr q) := by
   rcases richK_cases (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) (specPtr q) with
-    e | e | e | e | e | e | e | e | e | e | e
+    e | e | e | e | e | e | e | e | e | e | e | e
   · exact e
   · exact absurd (by simpa [vTV] using congrArg UScalar.val (specPtr_inj e)) h1
   · exact absurd (by simpa [vVR] using congrArg UScalar.val (specPtr_inj e)) h2
@@ -200,6 +204,7 @@ theorem richK_spec {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.v
   · exact absurd (by rwa [fl4Ptr_specPtr] at e) g3
   · exact absurd (by rwa [fl4Ptr_specPtr] at e) g4
   · exact absurd (by rwa [fl4Ptr_specPtr] at e) g5
+  · exact absurd (by simpa [vFR] using congrArg UScalar.val (specPtr_inj e)) h6
 
 theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
     richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) = w1KA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) := by
@@ -208,7 +213,7 @@ theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
   split_ifs
   · exact richK_small (by rw [fl4Ptr_idleSc]; omega)
   · exact richK_spec (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega)
+      (by omega) (by omega) (by omega)
 
 theorem scNameA_richMA (c : U64) : scNameA (richMA IB 1) c = scNameA (w1MA IB 1) c := rfl
 
@@ -265,12 +270,15 @@ theorem tvAddr : TcbAddr (bwv TVn) :=
 theorem rich_tcbPlaced (h : TcbPlaced (w1ZA KB IB 1).T) : TcbPlaced (richZA KB IB 1).T := fun t ht =>
   (rich_T.1 ht).elim (h t) (fun e => e ▸ tvAddr)
 
-theorem w1Bf_off {a : U64} (h : BufW w1BfA a) : a.val < TVn := by
+theorem w1Bf_rng {a : U64} (h : BufW w1BfA a) : IPb ≤ a.val ∧ a.val < IPb + 1024 := by
   obtain ⟨bp, hbp, k, hk, rfl⟩ := h
   have : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
   subst this
   rw [bufW_val (by rw [vIP]; norm_num) hk, vIP]
   omega
+
+theorem w1Bf_off {a : U64} (h : BufW w1BfA a) : a.val < TVn := by
+  have := w1Bf_rng h; omega
 
 theorem rich_iplaced (hJ : IPlacedA ∅ (w1ZA KB IB 1).T ∅ ∅ w1BfA) :
     IPlacedA ∅ (richZA KB IB 1).T ∅ ∅ w1BfA := by
@@ -353,7 +361,8 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
   · intro r h; simp [tcbVmA] at h
   · intro r
     rw [tv_regs _ (regIdxA_lt r)]
-    rfl
+    simp only [tcbVmA]
+    first | rfl | simp
   · rw [hprio]; rfl
   · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
   · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
@@ -362,7 +371,124 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
     rw [this]; simp [tcbVmA, Fl4SpecA64.defaultTcb, optRef]
   · simp [FaultRel, FaultRel', tcbVmA, Fl4SpecA64.defaultTcb, hfault]
 
+theorem tv_TcbRel1 : TcbRel1 mR (bwv TVn) tcbVmA := by
+  have hst : mR (stA (bwv TVn)) = 8#u64 := by
+    rw [stA_eq, tvMemW (by decide)]; rfl
+  have hprio : mR (prioA (bwv TVn)) = 255#u64 := by
+    rw [prioA_eq', tvMemW (by decide)]; rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [hst]; rfl
+  · intro n h; simp [tcbVmA] at h
+  · have : mR (badgeRegA (bwv TVn)) = 0#u64 := by
+      rw [badgeRegA_eq]
+      exact tv_zero (K := 256#u64) (by decide) (by decide) (by decide) (by decide) (by decide)
+    rw [this]; simp [badgeOf, tcbVmA]
+  · rw [hprio]; rfl
+
+theorem sb_val {t : U64} (hP : TcbAddr t) : (sbWordA t).val = t.val + 64 := by
+  unfold sbWordA
+  have e1 : (layout.tcb.SLOT_BUFFER : U64).val = 2 := by simp [layout.tcb.SLOT_BUFFER]
+  have e2 : (layout.cte.SIZE : U64).val = 32 := by simp [layout.cte.SIZE]
+  have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
+  have := hP.fits
+  rw [wa_valP, core.num.U64.wrapping_mul_val_eq, e1, e2, hsz]
+  omega
+
+theorem sb8_val {t : U64} (hP : TcbAddr t) : (wa (sbWordA t) 8#u64).val = t.val + 72 := by
+  rw [wa_valP, sb_val hP]
+  have := hP.fits
+  have h8 : (8#u64 : U64).val = 8 := rfl
+  rw [h8]; omega
+
 end tvfacts
+
+theorem w1_tcb_pos {t : U64} (h : t ∈ (w1H KB IB 1).tcbs) : t.val + 4096 ≤ RRn ∨ t.val = RTb := by
+  have h' : w1H KB IB 1 t = some .tcb := h
+  rcases w1H_pos lay1 h' with ⟨-, hb⟩ | ⟨-, e⟩ | ⟨e, -⟩ | ⟨j, -, -, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩
+  · left; simp [HKind.bits] at hb; omega
+  · cases e
+  · right; exact e
+  · cases e
+  · cases e
+  · cases e
+
+theorem tf_old {t a : U64} (ht : t ∈ (w1H KB IB 1).tcbs) (h : Endp.TF t a ∨ Endp.TL t a) :
+    a.val < RRn ∨ (RRn + 262144 ≤ a.val ∧ a.val < S2n ∧ a.val ≠ RTb + 3664 ∧ a.val ≠ PLn + 16 ∧
+      a.val ≠ PLn + 24) := by
+  have hb : t.val ≤ a.val ∧ a.val < t.val + 4096 ∧ a.val ≠ t.val + 3664 := by
+    rcases h with h | h <;> (simp only [Endp.TF, Endp.TL, Endp.TOffN] at h; omega)
+  rcases w1_tcb_pos ht with h1 | h1 <;> omega
+
+theorem rich_bufOld {b : U64} (h : BufW w1BfA b) :
+    b.val < RRn ∨ (RRn + 262144 ≤ b.val ∧ b.val < S2n ∧ b.val ≠ RTb + 3664 ∧ b.val ≠ PLn + 16 ∧
+      b.val ≠ PLn + 24) := by
+  have := w1Bf_rng h; omega
+
+section epfacts
+variable {r now mt sl : U64} {uw : U64 → U64}
+
+theorem rich_agree : Agree (bL.mem (w1S KB IB 1 r now mt sl uw)) (bL.mem (richS KB IB 1 r now mt sl uw))
+    (EFoot (w1H KB IB 1).tcbs ∅ ∅ w1BfA) := by
+  intro a _ h
+  refine richMem_old (by norm_num) ?_
+  rcases h with ⟨e, he, -⟩ | ⟨e, he, -⟩ | ⟨t, ht, h⟩ | h
+  · exact absurd he (Set.notMem_empty _)
+  · exact absurd he (Set.notMem_empty _)
+  · exact tf_old ht h
+  · exact rich_bufOld h
+
+theorem rich_TcbRelE_old {t : U64} {x : Fl4SpecA64.Tcb} (hP : TcbPlaced (w1H KB IB 1).tcbs)
+    (ht : t ∈ (w1H KB IB 1).tcbs) (h : TcbRelE ∅ (bL.mem (w1S KB IB 1 r now mt sl uw)) t x) :
+    TcbRelE ∅ (bL.mem (richS KB IB 1 r now mt sl uw)) t x :=
+  h.frame (hP t ht) (fun a ha hf => rich_agree a ha (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inl hf⟩))))
+
+end epfacts
+
+theorem rich_tcbbound {t a : U64} (ht : t ∈ (w1H KB IB 1).tcbs)
+    (hb : t.val ≤ a.val ∧ a.val < t.val + 4096 ∧ a.val ≠ t.val + 3664) :
+    a.val < RRn ∨ (RRn + 262144 ≤ a.val ∧ a.val < S2n ∧ a.val ≠ RTb + 3664 ∧ a.val ≠ PLn + 16 ∧
+      a.val ≠ PLn + 24) := by
+  rcases w1_tcb_pos ht with h1 | h1 <;> omega
+
+section oldfacts
+variable {r now mt sl : U64} {uw : U64 → U64}
+
+theorem rich_oldAt {t a : U64} {o : Nat} (ht : t ∈ (w1H KB IB 1).tcbs) (ho : o < 4096) (hn : o ≠ 3664)
+    (ha : a.val = t.val + o) :
+    bL.mem (richS KB IB 1 r now mt sl uw) a = bL.mem (w1S KB IB 1 r now mt sl uw) a :=
+  richMem_old (by norm_num) (rich_tcbbound ht ⟨by omega, by omega, by omega⟩)
+
+theorem rich_oldF {t K : U64} (hP : TcbAddr t) (ht : t ∈ (w1H KB IB 1).tcbs) (hK : K.val < 4096)
+    (hn : K.val ≠ 3664) :
+    bL.mem (richS KB IB 1 r now mt sl uw) (wa t K) = bL.mem (w1S KB IB 1 r now mt sl uw) (wa t K) :=
+  rich_oldAt ht hK hn (tw_val hP hK)
+
+theorem rich_sbwords {t : U64} (hP : TcbAddr t) (ht : t ∈ (w1H KB IB 1).tcbs) :
+    bL.mem (richS KB IB 1 r now mt sl uw) (sbWordA t) = bL.mem (w1S KB IB 1 r now mt sl uw) (sbWordA t) ∧
+    bL.mem (richS KB IB 1 r now mt sl uw) (wa (sbWordA t) 8#u64) =
+      bL.mem (w1S KB IB 1 r now mt sl uw) (wa (sbWordA t) 8#u64) :=
+  ⟨rich_oldAt (o := 64) ht (by norm_num) (by norm_num) (sb_val hP),
+   rich_oldAt (o := 72) ht (by norm_num) (by norm_num) (sb8_val hP)⟩
+
+end oldfacts
+
+theorem rich_tcb_old {now mt sl : U64} {t : U64} {x : Fl4SpecA64.Tcb} (ht : t ∈ (w1H KB IB 1).tcbs)
+    (hx : w1KA KB IB 1 now mt sl (specPtr t) = some (.tcb x)) :
+    ∃ y, richKA KB IB 1 now mt sl (specPtr t) = some (.tcb y) ∧ (y = x ∨ (y = rootTcbBA ∧ x = rootTcbA)) := by
+  rcases w1_tcb_pos ht with h | h
+  · refine ⟨x, ?_, Or.inl rfl⟩
+    rw [richK_small (by rw [fl4Ptr_specPtr]; omega)]; exact hx
+  · have e : t = bwv RTb := UScalar.eq_of_val_eq (h.trans vRT'.symm)
+    subst e
+    rw [w1KA_rt] at hx; cases hx
+    exact ⟨_, richK_rt, Or.inr ⟨rfl, rfl⟩⟩
+
+theorem tcbRelE_root {R : Set U64} {m : U64 → U64} {t : U64} (h : TcbRelE R m t rootTcbA) :
+    TcbRelE R m t rootTcbBA :=
+  ⟨h.1, h.2, h.3, h.4, h.5, h.6, h.7, h.8, h.9, h.10, h.11⟩
+
+theorem tcbRel1_root {m : U64 → U64} {t : U64} (h : TcbRel1 m t rootTcbA) : TcbRel1 m t rootTcbBA :=
+  ⟨h.1, h.2, h.3, h.4⟩
 
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
@@ -412,6 +538,117 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
   case activeReplyScs =>
     intro p y k hk hne
     exact J1.activeReplyScs p y k (richK_sc hk) hne
+  case ep =>
+    have hE := J1.ep
+    have hP := J1.iplaced.n.tcb
+    refine ⟨fun e h => absurd h (Set.notMem_empty _), fun r h => absurd h (Set.notMem_empty _),
+      fun t ht => ?_, fun bp hb k hk => ?_⟩
+    · rcases rich_T.1 ht with ht | rfl
+      · obtain ⟨x, hx, hrel⟩ := hE.tcb t ht
+        obtain ⟨y, hy, hyx⟩ := rich_tcb_old ht hx
+        refine ⟨y, hy, ?_⟩
+        have hrel' := rich_TcbRelE_old hP ht hrel
+        rcases hyx with rfl | ⟨rfl, rfl⟩
+        · exact hrel'
+        · exact tcbRelE_root hrel'
+      · exact ⟨tcbVmA, richK_tv, tv_TcbRelE⟩
+    · have h0 := hE.buf bp hb k hk
+      have e := richMem_old (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl)
+        (uw := uw) (b := bufW bp.1 k) (by norm_num) (rich_bufOld ⟨bp, hb, k, hk, rfl⟩)
+      refine ⟨?_, h0.2⟩
+      show (bL.mem (richS KB IB 1 r now mt sl uw) (bufW bp.1 k)).bv = _
+      rw [e]; exact h0.1
+  case ntfn =>
+    have hN := J1.ntfn
+    have hP := J1.iplaced.n.tcb
+    refine ⟨fun n h => absurd h (Set.notMem_empty _), fun t ht => ?_⟩
+    rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x, hx, hrel⟩ := hN.tcb t ht
+      obtain ⟨y, hy, hyx⟩ := rich_tcb_old ht hx
+      refine ⟨y, hy, ?_⟩
+      have hf : TFieldsEq (bL.mem (w1S KB IB 1 r now mt sl uw)) (bL.mem (richS KB IB 1 r now mt sl uw)) t := by
+        refine ⟨?_, ?_, ?_, ?_⟩
+        · rw [stA_eq]; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+        · rw [tBlockA_eq]; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+        · rw [badgeRegA_eq]; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+        · rw [prioA_eq']; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+      have hrel' := hrel.frame hf
+      rcases hyx with rfl | ⟨rfl, rfl⟩
+      · exact hrel'
+      · exact tcbRel1_root hrel'
+    · exact ⟨tcbVmA, richK_tv, tv_TcbRel1⟩
+  case reply =>
+    have hR := J1.reply
+    refine ⟨fun sc hsc => ?_, fun _ _ _ _ r hr _ => by simp at hr, fun r h => absurd h (Set.notMem_empty _),
+      fun r h => absurd h (Set.notMem_empty _)⟩
+    have hc' : sc ∈ (w1H KB IB 1).scs := rich_C.1 hsc
+    obtain ⟨⟨x, n, hx, hs⟩, -, -, -⟩ := hR.stackRel sc hc'
+    refine ⟨⟨x, n, ?_, hs⟩, fun r h => by simp at h, List.nodup_nil, fun i hi => by simp at hi⟩
+    have h2 : richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) sc) = w1KA KB IB 1 now mt sl (scNameA (w1MA IB 1) sc) :=
+      richK_scName hc'
+    exact h2.trans hx
+  case bufNative =>
+    have hP := J1.iplaced.n.tcb
+    intro t ht
+    rcases rich_T.1 ht with ht | rfl
+    · have hn := J1.bufNative t ht
+      have hw := rich_sbwords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+        (hP t ht) ht
+      rw [bufSlot_eqA] at hn ⊢
+      unfold capAtA at hn ⊢
+      rw [hw.1, hw.2]
+      exact hn
+    · rw [bufSlot_eqA]
+      unfold capAtA
+      have h0 : bL.mem (richS KB IB 1 r now mt sl uw) (sbWordA (bwv TVn)) = 0#u64 := by
+        rw [tvMem (o := 64) (by norm_num) (by rw [sb_val tvAddr, vTV])]
+        unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      have h8 : bL.mem (richS KB IB 1 r now mt sl uw) (wa (sbWordA (bwv TVn)) 8#u64) = 0#u64 := by
+        rw [tvMem (o := 72) (by norm_num) (by rw [sb8_val tvAddr, vTV])]
+        unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      show match Fl4ProofsA64.P1.CapRt.decodeF (bL.mem (richS KB IB 1 r now mt sl uw) (sbWordA (bwv TVn))).bv
+          (bL.mem (richS KB IB 1 r now mt sl uw) (wa (sbWordA (bwv TVn)) 8#u64)).bv with
+        | .Frame _ _ _ _ _ ept _ _ => ept = false
+        | _ => True
+      rw [h0, h8]
+      have : Fl4ProofsA64.P1.CapRt.decodeF (0#u64).bv (0#u64).bv = .Null :=
+        Fl4ProofsA64.P1.CapRt.rt_Null (by unfold Fl4ProofsA64.P1.CapRt.EncWf; trivial)
+      rw [this]; trivial
+  case bufCover =>
+    have hP := J1.iplaced.n.tcb
+    intro t ht x' b sb w hx' hb hl
+    rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x, hx, -⟩ := J1.ntfn.tcb t ht
+      obtain ⟨y, hy, hyx⟩ := rich_tcb_old ht hx
+      have hy' : richKA KB IB 1 now mt sl (specPtr t) = some (.tcb x') := hx'
+      rw [hy'] at hy; cases hy
+      have hf : x'.tcbIpcframe = x.tcbIpcframe ∧ x'.tcbIpcBuffer = x.tcbIpcBuffer := by
+        rcases hyx with rfl | ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
+      have hb0 : ipcBufOfA b x = some sb := by
+        rw [← hb]; unfold ipcBufOfA; rw [hf.1, hf.2]
+      have hw := rich_sbwords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+        (hP t ht) ht
+      have hi : bL.mem (richS KB IB 1 r now mt sl uw) (ibWordA t) =
+          bL.mem (w1S KB IB 1 r now mt sl uw) (ibWordA t) :=
+        rich_oldF (hP t ht) ht (by decide) (by decide)
+      have hk : capA bst (richS KB IB 1 r now mt sl uw) (sbWordA t) =
+          capA bst (w1S KB IB 1 r now mt sl uw) (sbWordA t) := by
+        show capAtA (bL.mem _) _ = capAtA (bL.mem _) _
+        unfold capAtA; rw [hw.1, hw.2]
+      have hlk : msg.lookup_ipc_buffer bst (richS KB IB 1 r now mt sl uw) b t =
+          msg.lookup_ipc_buffer bst (w1S KB IB 1 r now mt sl uw) b t := by
+        have hsl : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok (sbWordA t) := by
+          simp [obj.Tcb.slot, lift, sbWordA]
+        unfold msg.lookup_ipc_buffer
+        rw [ipc_buffer_word, ipc_buffer_word, hi, hsl]
+        simp only [bind_ok]
+        rw [Fl4ProofsA64.P1.W7.R.ST.capA_eq, Fl4ProofsA64.P1.W7.R.ST.capA_eq, hk]
+      rw [hlk] at hl
+      exact J1.bufCover t ht x b sb w hx hb0 hl
+    · exfalso
+      have hy' : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x') := hx'
+      rw [richK_tv] at hy'; cases hy'
+      simp [ipcBufOfA, tcbVmA, Fl4SpecA64.defaultTcb] at hb
   all_goals sorry
 
 end g4
