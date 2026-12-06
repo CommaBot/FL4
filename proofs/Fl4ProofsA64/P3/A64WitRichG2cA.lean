@@ -319,7 +319,7 @@ theorem rich_poolW (P : BootLay1 kb ib nc) (asid : U64) :
   have hal : Aligned (wa (bwv PLb) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) := by
     show _ % 8 = 0; rw [hv]; omega
   refine ⟨hal, ⟨hal, bwv PLb, _, hobj, Or.inr (Or.inr (Or.inl ⟨12, rfl⟩)), ?_⟩, ?_, fun y hy hyb => ?_,
-    RegionOffNodes.sub hks (by rw [hv]; omega) (by rw [hv]; omega) (by omega)⟩
+    RegionOffNodes.sub hks (by omega) (by omega) (by omega)⟩
   · unfold InObj; simp only [HKind.bits, h4]; rw [hv]; omega
   · rintro ⟨-, q, k, hq, hk, hin⟩
     have hne : q ≠ bwv PLb := by
@@ -345,13 +345,15 @@ theorem rich_poolOff (P : BootLay1 kb ib nc) :
   have hv : bL.mem SR (wa kb (AtOff i)) = bwv PLb := by
     rw [e] at h' ⊢
     by_cases c : (i &&& 127#u64).val = 0
-    · rw [if_pos c]
-    · rw [if_neg c] at h'; exact absurd rfl h'
+    · simp [c]
+    · simp [c] at h'
   show PoolW bst (richH kb ib nc) (richZA kb ib nc).Cs (richOS kb ib nc) SR
     (wa (bL.mem SR (wa kb (AtOff i))) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64))
   rw [hv]
   exact rich_poolW P asid
 
 end g2c
+
+end
 
 end Fl4ProofsA64.P3.Wit
