@@ -254,6 +254,42 @@ theorem rich_bufAl {uw : U64 → U64}
     · exact hJ t ht' y h
     · rw [richK_tv] at hy'; cases hy'; exact tcbVmA_buf
 
+theorem bufW_val {b k : U64} (hb : b.val + 1024 < 2 ^ 64) (hk : k.val < 128) :
+    (bufW b k).val = b.val + 8 * k.val := by
+  simp [bufW, core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+  omega
+
+theorem tvAddr : TcbAddr (bwv TVn) :=
+  ⟨by rw [vTV]; norm_num, by rw [vTV]; norm_num, by rw [vTV]; norm_num⟩
+
+theorem rich_tcbPlaced (h : TcbPlaced (w1ZA KB IB 1).T) : TcbPlaced (richZA KB IB 1).T := fun t ht =>
+  (rich_T.1 ht).elim (h t) (fun e => e ▸ tvAddr)
+
+theorem w1Bf_off {a : U64} (h : BufW w1BfA a) : a.val < TVn := by
+  obtain ⟨bp, hbp, k, hk, rfl⟩ := h
+  have : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
+  subst this
+  rw [bufW_val (by rw [vIP]; norm_num) hk, vIP]
+  omega
+
+theorem rich_iplaced (hJ : IPlacedA ∅ (w1ZA KB IB 1).T ∅ ∅ w1BfA) :
+    IPlacedA ∅ (richZA KB IB 1).T ∅ ∅ w1BfA := by
+  have hp := rich_tcbPlaced hJ.n.tcb
+  have hbt : ∀ a, BufW w1BfA a → ∀ t ∈ (richZA KB IB 1).T, a.val < t.val ∨ t.val + 4096 ≤ a.val := by
+    intro a ha t ht
+    rcases rich_T.1 ht with ht | rfl
+    · exact hJ.e.bt a ha t ht
+    · left; rw [vTV]; exact w1Bf_off ha
+  exact
+    { n := ⟨hp, fun n h => absurd h (Set.notMem_empty _), fun n h => absurd h (Set.notMem_empty _)⟩
+      e := ⟨hp, fun e h => absurd h (Set.notMem_empty _), fun e h => absurd h (Set.notMem_empty _),
+        fun e h => absurd h (Set.notMem_empty _), fun e h => absurd h (Set.notMem_empty _),
+        fun e h => absurd h (Set.notMem_empty _), hJ.e.balign, hbt, fun a _ e h => absurd h (Set.notMem_empty _),
+        fun a _ r h => absurd h (Set.notMem_empty _), hJ.e.binj⟩
+      ne := fun n h => absurd h (Set.notMem_empty _)
+      nr := fun n h => absurd h (Set.notMem_empty _)
+      nb := fun n h => absurd h (Set.notMem_empty _) }
+
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -270,6 +306,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
       schedValid := ?schedValid, domOK := ?domOK, ipiZero := ?ipiZero, symL := ?symL, sidle := ?sidle,
       idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
       utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
+  case iplaced => exact rich_iplaced J1.iplaced
   case bufAl => exact rich_bufAl J1.bufAl
   case ipcTh => exact rich_ipcTh
   case utIpc => exact rich_utIpc
