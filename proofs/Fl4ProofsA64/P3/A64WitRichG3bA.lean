@@ -145,9 +145,10 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
         | pt q j hq _ => exact absurd hq (Set.notMem_empty _)
         | high y j hy hj =>
           have hy' : y = bwv HWn := hy
-          rw [hy'] at hj
+          have e4096 : (4096#u64 : U64).val = 4096 := rfl
           refine key _ (rich_farOff ?_) rfl
-          rw [peAF_valA (by rw [vHW]; omega) hj, vHW]; omega
+          rw [hy', peAF_valA (by rw [waV_A (by rw [vHW]; omega), vHW]; omega) hj,
+            waV_A (by rw [vHW]; omega), vHW]; omega
       | ext w hw =>
         have e4096 : (4096#u64 : U64).val = 4096 := rfl
         have e511 : (511#u64 : U64).val = 511 := rfl
