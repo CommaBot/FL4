@@ -211,7 +211,7 @@ theorem rich_ip_val : (Endp.regA (bwv RTb) layout.reg.FAULT_IP).val = RTb + 256 
   unfold Endp.regA layout.reg.FAULT_IP layout.tcb.REGS
   simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, vRT]
 
-theorem rich_curW_wr {v : U64} : bL.curW (bL.wr S2 (Endp.regA (bwv RTb) layout.reg.FAULT_IP) v) = bwv RTb := by
+theorem rich_curW_wr' {w v : U64} (hw : w.val = RTb + 256 + 8 * 34 ∨ w.val = VBn + 16) : bL.curW (bL.wr S2 w v) = bwv RTb := by
   have vT : (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD).val = KBn + 223488 := by
     have := RP.nodeV (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64) (o := layout.node.CUR_THREAD)
       (by simp) (by simp [layout.node.CUR_THREAD])
@@ -219,16 +219,19 @@ theorem rich_curW_wr {v : U64} : bL.curW (bL.wr S2 (Endp.regA (bwv RTb) layout.r
     simpa [layout.node.CUR_THREAD] using this
   show bL.mem _ (bL.nodeAt _ (bL.cpu _) layout.node.CUR_THREAD) = _
   rw [nodeAt_wr, LawfulStore.cpu_wr, RP.cpu2]
-  have ne : bL.nodeAt S2 0#u64 layout.node.CUR_THREAD ≠ Endp.regA (bwv RTb) layout.reg.FAULT_IP := fun h => by
+  have ne : bL.nodeAt S2 0#u64 layout.node.CUR_THREAD ≠ w := fun h => by
     have := congrArg UScalar.val h
-    rw [vT, rich_ip_val] at this
-    norm_num at this
+    rw [vT] at this
+    rcases hw with hw | hw <;> rw [hw] at this <;> norm_num [vRT] at this
   rw [rich_mem_wr ne]
   exact RP.curW2
 
+theorem rich_curW_wr {v : U64} : bL.curW (bL.wr S2 (Endp.regA (bwv RTb) layout.reg.FAULT_IP) v) = bwv RTb :=
+  rich_curW_wr' (Or.inl rich_ip_val)
 
-theorem rich_faultCap_wr {v : U64} :
-    capA bst (bL.wr S2 (Endp.regA (bwv RTb) layout.reg.FAULT_IP) v) (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) = .Null := by
+
+theorem rich_faultCap_wr' {w v : U64} (hw : w.val = RTb + 256 + 8 * 34 ∨ w.val = VBn + 16) :
+    capA bst (bL.wr S2 w v) (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) = .Null := by
   have h := rich_faultCap (c0 := c0) (r := r) (mt := mt) (sl := sl) (uw := uw)
   rw [RP.curW2] at h
   have h3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by unfold layout.tcb.SLOT_FAULT_HANDLER; rfl
@@ -237,23 +240,29 @@ theorem rich_faultCap_wr {v : U64} :
   have v1 : (wa (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64).val = RTb + 104 := by
     rw [wa_valm, v0]
     exact Nat.mod_eq_of_lt (by simp)
-  have n0 : slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER ≠ Endp.regA (bwv RTb) layout.reg.FAULT_IP := fun e => by
+  have n0 : slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER ≠ w := fun e => by
     have := congrArg UScalar.val e
-    rw [v0, rich_ip_val] at this; omega
-  have n1 : wa (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64 ≠ Endp.regA (bwv RTb) layout.reg.FAULT_IP := fun e => by
+    rw [v0] at this; rcases hw with hw | hw <;> rw [hw] at this <;> norm_num at this
+  have n1 : wa (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64 ≠ w := fun e => by
     have := congrArg UScalar.val e
-    rw [v1, rich_ip_val] at this; omega
+    rw [v1] at this; rcases hw with hw | hw <;> rw [hw] at this <;> norm_num at this
   show CapRt.decodeF (bL.mem _ _).bv (bL.mem _ _).bv = _
   rw [rich_mem_wr n0, rich_mem_wr n1]
   exact h
 
+theorem rich_faultCap_wr {v : U64} :
+    capA bst (bL.wr S2 (Endp.regA (bwv RTb) layout.reg.FAULT_IP) v) (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) = .Null :=
+  rich_faultCap_wr' (Or.inl rich_ip_val)
+
 /-- `FaultNullCaseA`'s spec side from the record at the state: the handler cap `Null` there gives `getCap` null. -/
-theorem rich_faultHandler_null {Z : XSetsA} {s' : BS} {ab : WA} {τ : Fl4SpecA64.State Unit}
+theorem rich_faultHandler_null2 {Z : XSetsA} {s' : BS} {ab : WA} {τ : Fl4SpecA64.State Unit}
     (Jr : JSyscallA bst (fun _ _ => True) Z HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => []) κr
       Fl4SpecA64.fl4A64Platform.numNodes (J5A bst) (J7A bst (J7R2A bst AR1 ipa)) s' ab τ Mr)
-    (hcap : capA bst s' (slotIdx (bL.curW s') layout.tcb.SLOT_FAULT_HANDLER) = .Null) :
-    Fl4SpecA64.getCap (Z := Unit) (Fl4SpecA64.getTcbFaultHandlerPtr τ.curThread) τ =
-      ({(Fl4SpecA64.Cap.nullCap, τ)}, False) := by
+    (hcap : capA bst s' (slotIdx (bL.curW s') layout.tcb.SLOT_FAULT_HANDLER) = .Null) (σ' : Fl4SpecA64.State Unit)
+    (hkh : ∀ x, τ.kheap (specPtr (bL.curW s')) = some (.tcb x) → σ'.kheap (specPtr (bL.curW s')) = some (.tcb x))
+    (hct : σ'.curThread = τ.curThread) :
+    Fl4SpecA64.getCap (Z := Unit) (Fl4SpecA64.getTcbFaultHandlerPtr σ'.curThread) σ' =
+      ({(Fl4SpecA64.Cap.nullCap, σ')}, False) := by
   have ct : τ.curThread = specPtr (bL.curW s') := Jr.j.1.sch.curThread
   have htZ : bL.curW s' ∈ Z.T := Jr.sr.curT
   obtain ⟨x, hk, hs⟩ := Jr.j.1.st.tcb _ ((Jr.j.1.thT _).2 htZ)
@@ -267,8 +276,16 @@ theorem rich_faultHandler_null {Z : XSetsA} {s' : BS} {ab : WA} {τ : Fl4SpecA64
   rw [hcap] at hrel'
   have hac : ac = Fl4SpecA64.Cap.nullCap := hrel'.2.symm
   subst hac
-  rw [ct]
-  exact getCap_tcb_eqA hk e
+  rw [hct, ct]
+  exact getCap_tcb_eqA (hkh x hk) e
+
+theorem rich_faultHandler_null {Z : XSetsA} {s' : BS} {ab : WA} {τ : Fl4SpecA64.State Unit}
+    (Jr : JSyscallA bst (fun _ _ => True) Z HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => []) κr
+      Fl4SpecA64.fl4A64Platform.numNodes (J5A bst) (J7A bst (J7R2A bst AR1 ipa)) s' ab τ Mr)
+    (hcap : capA bst s' (slotIdx (bL.curW s') layout.tcb.SLOT_FAULT_HANDLER) = .Null) :
+    Fl4SpecA64.getCap (Z := Unit) (Fl4SpecA64.getTcbFaultHandlerPtr τ.curThread) τ =
+      ({(Fl4SpecA64.Cap.nullCap, τ)}, False) :=
+  rich_faultHandler_null2 Jr hcap τ (fun _ h => h) rfl
 
 theorem rich_vcpuScope (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (a : WA) (ha : WClock a (σ2).machineState) :
@@ -349,6 +366,40 @@ theorem rich_vgicCore (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr
   obtain ⟨_, e, Jr⟩ := rich_prefix (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha preEq bspec
   subst e
   exact ⟨rich_faultCap, rich_faultHandler_null Jr rich_faultCap⟩
+
+/-! ## The scope of `vppi`: the masked bit and the `vcpu` write leave the root handler `Null` -/
+
+theorem rich_vc_val : bL.mem S2 (wa (bL.curW S2) 3664#u64) = bwv VBn := by
+  rw [RP.curW2]
+  have := RP.wit_rtWords (c0 := c0) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (wa (bwv RTb) 3664#u64) 3664
+    (by norm_num) (by norm_num)
+    (by rw [wa_valm, vRT, show (3664#u64).val = 3664 from rfl]; exact Nat.mod_eq_of_lt (by norm_num))
+  rw [this]; simp [RP.richRtW]
+
+theorem rich_vppiCore (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) {b : Bool} {s' : BS} {a' : WA} {τ : Fl4SpecA64.State Unit}
+    (preEq : (do let (s0, a0) ← sched.update_timestamp bst AR1 S2 a; sched.check_budget bst AR1 s0 a0) = ok (b, s', a'))
+    (bspec : ((Fl4SpecA64.fl4UpdateTimestamp (Z := Unit)) >>= fun _ => Fl4SpecA64.fl4CheckBudget) σ2 = ({(b, τ)}, False))
+    (irq : U64) (vc16 : U64) (hv16 : vc16 = wa (bwv VBn) 16#u64) :
+    FaultNullCaseA bst s' (vppiMaskedA τ irq) ∧
+    (∀ v0 : Fl4SpecA64.Vcpu, τ.kheap (specPtr (bwv VBn)) = some (.archObj (.vcpu v0)) → ∀ x : U64,
+      FaultNullCaseA bst (bL.wr s' vc16 x) (vppiMaskedA (updKSc τ (specPtr (bwv VBn)) (.archObj (.vcpu (vppiMaskUpd v0)))) irq)) := by
+  obtain ⟨_, e, Jr⟩ := rich_prefix (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha preEq bspec
+  subst e
+  have hw : vc16.val = VBn + 16 := by
+    rw [hv16, wa_valm, vVB, show (16#u64).val = 16 from rfl]; exact Nat.mod_eq_of_lt (by norm_num)
+  refine ⟨⟨rich_faultCap, rich_faultHandler_null2 Jr rich_faultCap _ (fun _ h => h) rfl⟩, ?_⟩
+  intro v0 hv x
+  have c1 : bL.curW (bL.wr S2 vc16 x) = bwv RTb := rich_curW_wr' (Or.inr hw)
+  refine ⟨?_, ?_⟩
+  · rw [c1]; exact rich_faultCap_wr' (Or.inr hw)
+  · have := rich_faultHandler_null2 Jr rich_faultCap
+      (vppiMaskedA (updKSc τ (specPtr (bwv VBn)) (.archObj (.vcpu (vppiMaskUpd v0)))) irq)
+      (fun y hy => by
+        show Function.update τ.kheap (specPtr (bwv VBn)) _ _ = _
+        rw [Function.update_of_ne]; exact hy
+        intro h; rw [h] at hy; rw [hv] at hy; cases hy) rfl
+    exact this
 
 -- Integration note: at the `int` base `VgicScopeA` is `fun _ _ _ _ pe bs _ _ => Or.inl (rich_vgicCore ..)`
 -- (no `InqBitsA` conjunct; deleted in `c104e400a`); the wrapper is added there, not here.
