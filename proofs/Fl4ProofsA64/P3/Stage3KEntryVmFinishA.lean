@@ -68,10 +68,10 @@ theorem JStage3A.vcpuCheckVmA
     have hsc' : sc = σ.curSc := Option.some.inj (es.symm.trans hsc)
     rw [hsc'] at ha
     exact ha
-  have hidleOf : ∀ {s'' : S} {a'' : A} {σ'' : State Unit} {Z'' : XSetsA},
-      JStage3A st AR Z'' H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s'' a'' σ'' m → σ''.idleThread = σ.idleThread := fun J'' => by
-    rw [show σ''.idleThread = m.idleThreadOf m.curCore from J''.sinv.view,
+  have hidleOf : ∀ {s2 : S} {a2 : A} {σ2 : State Unit} {Z2 : XSetsA},
+      JStage3A st AR Z2 H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+        (J7A st (J7R2A st ar nA)) s2 a2 σ2 m → σ2.idleThread = σ.idleThread := fun J2 => by
+    rw [show σ2.idleThread = m.idleThreadOf m.curCore from J2.sinv.view,
       show σ.idleThread = m.idleThreadOf m.curCore from J.sinv.view]
   have hdr : ∀ {σ' : State Unit}, fl4VcpuCheck (Z := Unit) (specPtr t) σ = ({((), σ')}, False) → DrA σ σ' :=
     fun {σ'} hsp => fl4VcpuCheck_drC (specPtr t) σ hcur.symm ((), σ') (by rw [hsp]; exact Set.mem_singleton _)
