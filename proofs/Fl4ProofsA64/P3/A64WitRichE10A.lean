@@ -424,8 +424,8 @@ theorem rich_vppiScope (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (h
 
 section hyps
 variable (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-  (a : WA) (ha : WClock a (σ2).machineState) (hCs : ∀ c ∈ ZW.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
-  {tm : WA → Nat → DeadlineViewA} {view : Fl4SpecA64.State Unit → Fl4TimerView}
+  (a : WA) (ha : WClock a (σ2).machineState) (hCs : ∀ c ∈ (ZW).Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+  {tm : WA → Nat → DeadlineViewA} {view : Fl4SpecA64.State Unit → Fl4SpecA64.Fl4TimerView}
 
 /-- **`VcpuFaultEntryHyps` at `w1r` modulo `hFin`** (the one [J] binder left, `hFin`, is the next argument). -/
 def rich_vcpuHyps :=
