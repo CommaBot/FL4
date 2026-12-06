@@ -68,6 +68,42 @@ theorem rich_hvObjects (P : BootLay1 kb ib nc) :
     obtain ⟨-, rfl⟩ := newC_hv h
     exact rich_KtH_new n2 rich_HW
 
+
+/-- `nativeRoots` at `w1r`. -/
+theorem rich_nativeRoots (P : BootLay1 kb ib nc) : ∀ x ∈ richOS kb ib nc, ∀ p m a, capA bst SR x = .Pml4 p m a →
+    KtH (richH kb ib nc) {bwv KTb} p = some (.other 12) ∧ p ∈ richPt := by
+  intro x hx p m a h
+  obtain ⟨rfl, -⟩ := rich_pml4 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx p m a h
+  have mem : bwv VSb ∈ w1Pt := Or.inl vVS
+  exact ⟨rich_KtH_new (w1Pt_ne_kt mem) (richH_of_w1 P (w1_pt _ mem)), Or.inl (Or.inl mem)⟩
+
+/-- `EptPlaced` at `w1r`. -/
+theorem rich_eptRoots (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
+    EptPlaced bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) richPt SR := by
+  obtain ⟨n2, -, -, -⟩ := new_ne_kt
+  refine rich_capInv P ?_ ?_ (fun k _ _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
+    (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ h => by cases h)
+  · intro y hy p l m a v h
+    exact ((rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy).2.2.1 p l m a v h).elim
+  · intro k hk p l m a v h
+    unfold newC at h
+    split_ifs at h <;> first
+      | (cases h; done)
+      | (cases h
+         refine ⟨rich_KtH_new n2 rich_S2, ?_⟩
+         rintro q ⟨p', hp', hq⟩
+         rw [Set.mem_singleton_iff] at hp'
+         subst hp'
+         have s4 : (bwv (S2n + 4096)).val = S2n + 4096 := bwv_val (by norm_num)
+         rcases hq with rfl | ⟨-, rfl⟩
+         · exact Or.inr (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl rfl)))))
+         · refine Or.inr ?_
+           have : wa (bwv S2n) 4096#u64 = bwv (S2n + 4096) := by
+             apply UScalar.eq_of_val_eq
+             rw [wa_lit (y := 4096#u64) (n := 4096) rfl (by rw [vS2]; omega), s4, vS2]
+           rw [this]
+           simp)
+
 end r2b
 
 end
