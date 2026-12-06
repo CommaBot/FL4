@@ -428,6 +428,167 @@ theorem rich_vs (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBit
       have e := vT2
       exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
 
+/-! ## The extension records -/
+
+/-- A spec object of `w1r` is one of the six new / replaced objects, or `w1v`'s. -/
+theorem richK_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
+    (h : richKA kb ib nc now mt sl p = some ko) :
+    (p = specPtr (bwv TVn) ∧ ko = .tcb tcbVmA) ∨ (p = specPtr (bwv VRn) ∧ ko = .archObj (.vcpu vcpuRA)) ∨
+    (p = specPtr (bwv VBn) ∧ ko = .archObj (.vcpu vcpuBA)) ∨ ko = .tcb rootTcbBA ∨
+    ko = .cnode 13 (richCsA nc) ∨ ko = .archObj (.dataPage false .armLargePage) ∨
+    w1vKA kb ib nc now mt sl p = some ko := by
+  unfold richKA at h
+  split_ifs at h with h1 h2 h3 h4 h5 h6
+  · exact Or.inl ⟨h1, (Option.some.inj h).symm⟩
+  · exact Or.inr (Or.inl ⟨h2, (Option.some.inj h).symm⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨h3, (Option.some.inj h).symm⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl (Option.some.inj h).symm)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Option.some.inj h).symm))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Option.some.inj h).symm)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))
+
+theorem optRef_bwv {n : Nat} (hn : n < 2 ^ 64) (h0 : n ≠ 0) : optRefA (bwv n) = some (specPtr (bwv n)) := by
+  unfold optRefA
+  rw [if_neg]
+  intro e
+  have := congrArg UScalar.val e
+  rw [bwv_val hn] at this
+  exact h0 this
+
+theorem optRef_zero : optRefA 0#u64 = none := by
+  unfold optRefA; rw [if_pos rfl]
+
+theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
+    VcpuCoreA (L := bL) (richZA kb ib nc) SR σR ∧ Stage2CoreA (L := bL) (richZA kb ib nc) SR σR ∧
+      HighVSpaceCoreA (L := bL) (richZA kb ib nc) SR σR := by
+  have hnc := P.w0.nc128
+  have hkb := P.kbR
+  obtain ⟨V1, -, -⟩ := w1_extA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P
+  obtain ⟨Vv, Sv, Hv⟩ := w1v_extA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P
+  have hos : ∀ y, IsSlotA (richThA kb ib nc) y → y ∈ richOS kb ib nc := fun y hy =>
+    richIsSlot hL hK P hy
+  have w1os : ∀ y, y ∈ w1OS kb ib nc → IsSlotA (w1ThA kb ib nc) y := fun y hy => by
+    rw [← w1OS_eqA hL hK P] at hy; exact hy
+  refine ⟨⟨fun v hv => ?_, fun p x h => ?_, fun t ht => ?_, fun y hy p e => ?_⟩,
+    ⟨fun q hq => ?_, fun p es h => ?_, fun y hy p l mp asid va e => ?_⟩,
+    ⟨fun q hq => ?_, fun p l1 h => ?_, fun y hy p mp asid e => ?_⟩⟩
+  · -- the VCPU objects
+    rcases hv with rfl | rfl
+    · refine ⟨vcpuBA, richK_vb, ?_, ?_⟩
+      · have m : bL.mem SR (bwv VBn) = bwv RTb := by
+          rw [richMem, richFM_vb (o := 0) hnc (by norm_num) (by rw [vVB])]
+          simp [vbW]
+        rw [m, optRef_bwv (by norm_num) (by norm_num)]; rfl
+      · have h : (wa (bwv VBn) 24#u64).val = VBn + 24 := by rw [wal (k := 24) rfl (by rw [vVB]; norm_num), vVB]
+        have m : bL.mem SR (wa (bwv VBn) 24#u64) = 0#u64 := by
+          rw [richMem, richFM_vb (o := 24) hnc (by norm_num) h]
+          simp [vbW]
+        rw [m, optRef_zero]; rfl
+    · refine ⟨vcpuRA, richK_vr, ?_, ?_⟩
+      · have m : bL.mem SR (bwv VRn) = 0#u64 := by
+          rw [richMem, richFM_vr (o := 0) hnc (by norm_num) (by rw [vVR])]
+          simp [vrW]
+        rw [m, optRef_zero]; rfl
+      · have h : (wa (bwv VRn) 24#u64).val = VRn + 24 := by rw [wal (k := 24) rfl (by rw [vVR]; norm_num), vVR]
+        have m : bL.mem SR (wa (bwv VRn) 24#u64) = bwv TVn := by
+          rw [richMem, richFM_vr (o := 24) hnc (by norm_num) h]
+          simp [vrW]
+        rw [m, optRef_bwv (by norm_num) (by norm_num)]; rfl
+  · change richKA kb ib nc now mt sl p = _ at h
+    rcases richK_cases h with ⟨-, c⟩ | ⟨e, -⟩ | ⟨e, -⟩ | c | c | c | c
+    · cases c
+    · exact ⟨bwv VRn, by simp [richZA, richV], e.symm⟩
+    · exact ⟨bwv VBn, by simp [richZA, richV], e.symm⟩
+    · cases c
+    · cases c
+    · cases c
+    · obtain ⟨v, hv, -⟩ := Vv.back p x c
+      exact absurd hv (Set.notMem_empty _)
+  · rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
+    · refine ⟨tcbVmA, richK_tv, ?_, ?_⟩
+      · have m : bL.mem SR (wa (bwv TVn) 3664#u64) = 0#u64 := by
+          rw [tvWd hnc (k := 3664) rfl (by norm_num)]
+          unfold tvW; simp
+        rw [m, optRef_zero]; rfl
+      · have m : bL.mem SR (runVcpuA (bwv TVn)) = bwv VRn := by
+          rw [show runVcpuA (bwv TVn) = wa (bwv TVn) 3672#u64 from rfl, tvWd hnc (k := 3672) rfl (by norm_num)]
+          unfold tvW; simp
+        rw [m, optRef_bwv (by norm_num) (by norm_num)]; rfl
+    · obtain ⟨x, hx, h1, h2⟩ := V1.tcb t hw
+      have hx' : w1KA kb ib nc now mt sl (specPtr t) = some (.tcb x) := hx
+      have e2 : bL.mem SR (runVcpuA t) = bL.mem S1 (runVcpuA t) :=
+        richT_mem hL P hw (y := 3672#u64) (k := 3672) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      by_cases hrt : t = bwv RTb
+      · subst hrt
+        rw [w1KA_rt] at hx'
+        cases hx'
+        refine ⟨rootTcbBA, richK_rt, ?_, ?_⟩
+        · have h : (wa (bwv RTb) 3664#u64).val = RTb + 3664 := by
+            rw [wal (k := 3664) rfl (by rw [vRT']; norm_num), vRT']
+          rw [richMem, richFM_rt hnc h, optRef_bwv (by norm_num) (by norm_num)]; rfl
+        · rw [e2]; exact h2
+      · have e1 : bL.mem SR (wa t 3664#u64) = bL.mem S1 (wa t 3664#u64) :=
+          richT_mem hL P hw (y := 3664#u64) (k := 3664) rfl (by norm_num) (by norm_num) (Or.inl hrt)
+        have hl := w1T_loc hL P hw
+        have hv : t.val + 4096 ≤ RRn := by
+          rcases hl with h | h
+          · exact h
+          · exact absurd h hrt
+        refine ⟨x, (richKA_w1 hL hK P (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', ?_, ?_⟩
+        · rw [e1]; exact h1
+        · rw [e2]; exact h2
+  · -- VCPU caps
+    change capA bst SR y = _ at e
+    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c
+    · exact absurd (V1.cap y (w1os y hw) p (c.symm.trans e)) (Set.notMem_empty _)
+    · rw [c] at e; interval_cases k <;> simp [newC] at e
+    · rw [c] at e
+      interval_cases k <;> simp [vcC] at e <;> subst e <;> simp [richZA, richV]
+    · rw [c] at e; simp [devC] at e
+    · rw [c] at e; cases e
+  · obtain rfl : q = bwv S2n := hq
+    have e := vS2
+    exact ⟨_, (richK_oldq (q := bwv S2n) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans w1vK_s2⟩
+  · change richKA kb ib nc now mt sl p = _ at h
+    rcases richK_cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | c | c | c | c
+    · cases c
+    · cases c
+    · cases c
+    · cases c
+    · cases c
+    · cases c
+    · exact Sv.back p es c
+  · change capA bst SR y = _ at e
+    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c
+    · exact absurd (c.symm.trans e) ((w1_noExtA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw).1
+        p l mp asid va)
+    · rw [c] at e
+      interval_cases k <;> simp [newC] at e <;> (try subst e) <;> first | rfl | simp [richZA]
+    · rw [c] at e; interval_cases k <;> simp [vcC] at e
+    · rw [c] at e; simp [devC] at e
+    · rw [c] at e; cases e
+  · obtain rfl : q = bwv HWn := hq
+    have e := vHW
+    exact ⟨_, (richK_oldq (q := bwv HWn) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans w1vK_hw⟩
+  · change richKA kb ib nc now mt sl p = _ at h
+    rcases richK_cases h with ⟨-, c⟩ | ⟨-, c⟩ | ⟨-, c⟩ | c | c | c | c
+    · cases c
+    · cases c
+    · cases c
+    · cases c
+    · cases c
+    · cases c
+    · exact Hv.back p l1 c
+  · change capA bst SR y = _ at e
+    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c
+    · exact absurd (c.symm.trans e) ((w1_noExtA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw).2
+        p mp asid)
+    · rw [c] at e
+      interval_cases k <;> simp [newC] at e <;> (try subst e) <;> first | rfl | simp [richZA]
+    · rw [c] at e; interval_cases k <;> simp [vcC] at e
+    · rw [c] at e; simp [devC] at e
+    · rw [c] at e; cases e
+
 end jb
 
 end
