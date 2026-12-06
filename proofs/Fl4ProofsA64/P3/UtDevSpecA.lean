@@ -217,23 +217,25 @@ theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
     refine ⟨SpecGlobA.ofKey G.key, fun p => ?_⟩
     by_cases hp : P p
     · exact Or.inl (e2 p hp)
-    · cases hσ : σ.kheap p with
-      | none => exact Or.inl (by rw [e1 p hp, hnone p hp hσ])
-      | some ko =>
-        by_cases hc : ∃ sz cn, ko = .cnode sz cn
+    · obtain h0 | ⟨ko, hσ⟩ : σ.kheap p = none ∨ ∃ ko, σ.kheap p = some ko := by
+        cases h : σ.kheap p <;> simp
+      · exact Or.inl (by rw [e1 p hp, hnone p hp h0, h0])
+      · by_cases hc : ∃ sz cn, ko = .cnode sz cn
         · obtain ⟨sz, cn, rfl⟩ := hc
           obtain ⟨cn', h'⟩ := hcn p hp sz cn hσ
           exact Or.inr (Or.inl ⟨sz, cn, cn', hσ, by rw [e1 p hp]; exact h'⟩)
-        · exact Or.inl (by rw [e1 p hp]; exact (O.keep p ko hσ (fun sz cn e => hc ⟨sz, cn, e⟩)).trans hσ.symm)
+        · exact Or.inl (by
+            rw [e1 p hp, hσ]
+            exact O.keep p ko hσ (fun sz cn e => hc ⟨sz, cn, e⟩))
   refine ⟨σ1, SS, ?_, ms, rfl, rfl, G.dom⟩
-  refine { fresh := fun p hp => ?_, new := fun p hp => O.new p hp, keep := fun p ko h ne => ?_,
-    back := fun p ko h ne => ?_, glob := SpecGlobA.ofKey rfl, um := rfl }
+  refine ⟨fun p hp => ?_, fun p hp => O.new p hp, fun p ko h ne => ?_, fun p ko h ne => ?_,
+    SpecGlobA.ofKey rfl, rfl⟩
   · rw [e2 p hp]; exact hfree p hp.2 hp.1
   · by_cases hp : P p
     · rw [e2 p hp, hfree p hp.2 hp.1] at h; cases h
     · rw [e1 p hp] at h; exact h
   · by_cases hp : P p
-    · exact Or.inr ⟨hp, Option.some.inj ((h.symm.trans (O.new p hp)))⟩
+    · exact Or.inr ⟨hp, Option.some.inj (h.symm.trans (O.new p hp))⟩
     · exact Or.inl (by rw [e1 p hp]; exact h)
 
 end split
