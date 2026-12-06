@@ -146,6 +146,94 @@ theorem rich_tableCaps (P : BootLay1 kb ib nc) (T : S1aTableCaps bst (w1OS kb ib
     exact absurd ((rich_ptCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx).2.2.2 p false a h)
       (by simp)
 
+/-! ## `S1aPoolCaps` -/
+
+/-- **`richH` keeps `w1H`'s kind on `w1Pt` and the kernel table.** -/
+theorem rich_H_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) : richH kb ib nc p = w1H kb ib nc p := by
+  have hv : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b ∨ p.val = KTb := by
+    rcases hp with h | h
+    · have h' : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := h
+      omega
+    · rw [Set.mem_singleton_iff.1 h]
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (bwv_val (by norm_num))))))
+  unfold richH
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem rich_KtH_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) :
+    KtH (richH kb ib nc) {bwv KTb} p = KtH (w1H kb ib nc) {bwv KTb} p := by
+  simp only [KtH, Heap.add, rich_H_old (kb := kb) (ib := ib) (nc := nc) hp]
+
+/-- **A word of an old page (or the kernel table) reads the same at `w1r` as at `w1`**, but for the two new descriptors
+of the pool page. -/
+theorem rich_mem_pt (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64))
+    (hpl : p.val = PLb → o.val ≠ 16 ∧ o.val ≠ 24) (ho : o.val < 4096) :
+    bL.mem SR (wa p o) = bL.mem S1 (wa p o) := by
+  have hv : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b ∨ p.val = KTb := by
+    rcases hp with h | h
+    · have h' : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := h
+      omega
+    · rw [Set.mem_singleton_iff.1 h]
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (bwv_val (by norm_num))))))
+  have hv' : (wa p o).val = p.val + o.val := wa_val_lt' (by omega)
+  show richFM nc _ _ = _
+  rw [richFM_keep (b := wa p o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  unfold w1vFM
+  rw [if_neg (by omega), w1vM_keep (b := wa p o) (by omega) (by omega) (by omega)]
+  rfl
+
+/-- **`S1aPoolCaps` at `w1r`**, from `w1`'s. -/
+theorem rich_poolCaps (P : BootLay1 kb ib nc)
+    (Rp : S1aPoolCaps bst (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc) (w1Pt ∪ {bwv KTb}) Set.univ S1) :
+    S1aPoolCaps bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) richPt Set.univ SR := by
+  have hnc := P.w0.nc128
+  have hk := P.kbR
+  have tab : ∀ i : U64, i.val < 128 → bL.mem SR (wa kb (AtOff i)) = bL.mem S1 (wa kb (AtOff i)) := by
+    intro i hi
+    have hA := AtOff.v i
+    have v : (wa kb (AtOff i)).val = kb.val + (AtOff i).val := wadd_val (by omega)
+    exact rich_old hnc (Or.inl (by omega))
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i hi p hp hne
+    change bL.mem SR (wa kb (AtOff i)) = p at hp
+    rw [tab i hi] at hp
+    obtain ⟨-, hpt, hH, x, hx, base, hc, hb⟩ := Rp.present i hi p hp hne
+    refine ⟨trivial, Or.inl hpt, ?_, x, Or.inl hx, base, ?_, hb⟩
+    · rw [rich_KtH_old (kb := kb) (ib := ib) (nc := nc) hpt]; exact hH
+    · rw [rich_cap_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx (by rw [hc]; intro h; cases h), hc]
+  · intro x hx p base hc
+    rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+      ⟨hxo, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+    · rw [e] at hc
+      obtain ⟨i, hi, hb, hn, hm⟩ := Rp.cap x hxo p base hc
+      exact ⟨i, hi, hb, hn, by change bL.mem SR (wa kb (AtOff i)) = p; rw [tab i hi]; exact hm⟩
+    · rw [e] at hc; unfold newC at hc; split_ifs at hc <;> cases hc
+    · rw [e] at hc; unfold vcC at hc; split_ifs at hc <;> cases hc
+    · rw [e] at hc; cases hc
+    · rw [e] at hc; cases hc
+    · rw [e] at hc; cases hc
+  · intro i j p hi hj hne l r'
+    change bL.mem SR (wa kb (AtOff i)) = p at l
+    change bL.mem SR (wa kb (AtOff j)) = p at r'
+    rw [tab i hi] at l
+    rw [tab j hj] at r'
+    exact Rp.index i j p hi hj hne l r'
+  · rintro raw ⟨i, o, hi, ho, h8, ha, pool, hp, htab, hraw, hn⟩
+    change bL.mem SR (wa kb (AtOff i)) = pool at htab
+    rw [tab i hi] at htab
+    have hp' : pool ∈ PoolSet bst Set.univ S1 := by
+      obtain ⟨-, o2, h1, h2, h3, hm, hnz⟩ := hp
+      have v : (wa kb o2).val = kb.val + o2.val := wadd_val (by omega)
+      change bL.mem SR (wa kb o2) = pool at hm
+      rw [rich_old hnc (Or.inl (by omega))] at hm
+      exact ⟨trivial, o2, h1, h2, h3, hm, hnz⟩
+    obtain ⟨-, hpt, -⟩ := Rp.present i hi pool htab (by rintro rfl; exact hn.1 hraw.symm)
+    have o0 : o.val = 0 := by
+      have : (0#u64 : U64).val = 0 := rfl
+      omega
+    have hr : bL.mem S1 (wa pool o) = raw := by
+      rw [← rich_mem_pt hnc hpt (fun _ => by omega) ho]; exact hraw
+    exact Rp.noZero raw ⟨i, o, hi, ho, h8, ha, pool, hp', htab, hr, hn⟩
+
 end r2
 
 end
