@@ -39,10 +39,10 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 `Vcpu` caps, the device Untyped and `Null` (`tv`'s slots). -/
 theorem rich_capInv {Pr : capability.Cap → Prop} (P : BootLay1 kb ib nc)
     (h1 : CapInv bst Pr (w1OS kb ib nc) S1) (hn : ∀ k, k < 5 → Pr (newC k)) (hv : ∀ k, k < 2 → Pr (vcC k))
-    (hd : Pr devC) (h0 : Pr .Null) : CapInv bst Pr (richOS kb ib nc) SR := by
+    (hd : Pr devC) (h0 : Pr .Null) (ht : Pr tvC) : CapInv bst Pr (richOS kb ib nc) SR := by
   intro y hy
   rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
-    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
   · rw [e]
     rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
     · rw [e']; exact h1 y hx
@@ -50,6 +50,7 @@ theorem rich_capInv {Pr : capability.Cap → Prop} (P : BootLay1 kb ib nc)
   · rw [e]; exact hv k hk
   · rw [e]; exact hd
   · rw [e]; exact h0
+  · rw [e]; exact ht
 
 theorem newC_hv {k : Nat} {p : U64} {m : Bool} {a : U64} (h : newC k = .HighVSpace p m a) : k = 1 ∧ p = bwv HWn := by
   unfold newC at h
@@ -64,7 +65,7 @@ theorem newC_frame {k : Nat} {ptr : U64} {size : capability.FrameSize} {rights :
 /-- **`FrUb`** at `w1r`: `w1`'s, and the 2 MiB frame's aligned words are `richUb`'s. -/
 theorem rich_frUb (P : BootLay1 kb ib nc) : FrUb bst richUb (richOS kb ib nc) SR := by
   refine rich_capInv P ?_ ?_ (fun k _ _ _ _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
-    (fun _ _ _ _ _ _ _ h => by cases h) (FrUbP.null _)
+    (fun _ _ _ _ _ _ _ h => by cases h) (FrUbP.null _) (fun _ _ _ _ _ _ _ h => by cases h)
   · intro y hy ptr size rights x1 x2 x3 x4 hc bits hb b hal h1 h2
     exact Or.inl (w1_frUb P y hy ptr size rights x1 x2 x3 x4 hc bits hb b hal h1 h2)
   · intro k hk ptr size rights x1 x2 x3 x4 hc bits hb b hal h1 h2
@@ -80,7 +81,7 @@ theorem rich_frUb (P : BootLay1 kb ib nc) : FrUb bst richUb (richOS kb ib nc) SR
 /-- **`DevFrAl`** at `w1r`. -/
 theorem rich_devFrAl (P : BootLay1 kb ib nc) : DevFrAl bst (richOS kb ib nc) SR := by
   refine rich_capInv P (w1_devFrAl P) ?_ (fun k _ _ _ _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
-    (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
+    (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
   intro k hk p sz r m e a v h
   unfold newC at h
   split_ifs at h <;> cases h
@@ -88,7 +89,7 @@ theorem rich_devFrAl (P : BootLay1 kb ib nc) : DevFrAl bst (richOS kb ib nc) SR 
 /-- **`VcCap`** at `w1r`: the two `Vcpu` caps name `richV`; no other cap is a `Vcpu` cap. -/
 theorem rich_vcCap (P : BootLay1 kb ib nc) : VcCap bst richV (richOS kb ib nc) SR := by
   obtain ⟨⟨-, -, -, -, -, -, -, -, hvc, -⟩, -⟩ := w1_column (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P Set.univ
-  refine rich_capInv P ?_ ?_ ?_ (fun v h => by cases h) (VcCapP.null _)
+  refine rich_capInv P ?_ ?_ ?_ (fun v h => by cases h) (VcCapP.null _) (fun v h => by cases h)
   · intro y hy v h
     exact absurd (hvc y hy v h) (Set.notMem_empty v)
   · intro k _ v h; unfold newC at h; split_ifs at h <;> cases h
@@ -109,7 +110,7 @@ theorem rich_hw_511 (hnc : nc ≤ 128) : (bL.mem SR (wa (bwv HWn) 4088#u64) &&& 
 theorem rich_hiCap511 (P : BootLay1 kb ib nc) : HiCap511 bst (richOS kb ib nc) SR := by
   intro y hy p m a h
   rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
-    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
   · rw [e] at h
     rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
     · rw [e'] at h; exact absurd h ((w1_ptCapK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx).2 p m a)
@@ -117,6 +118,7 @@ theorem rich_hiCap511 (P : BootLay1 kb ib nc) : HiCap511 bst (richOS kb ib nc) S
       obtain ⟨-, rfl⟩ := newC_hv h
       exact rich_hw_511 P.w0.nc128
   · rw [e] at h; unfold vcC at h; split_ifs at h <;> cases h
+  · rw [e] at h; cases h
   · rw [e] at h; cases h
   · rw [e] at h; cases h
 
@@ -166,7 +168,7 @@ theorem rich_cap_w1 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc)
     capA bst SR y = capA bst S1 y := by
   have h128 : nc ≤ 128 := P.w0.nc128
   rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (Or.inl hy) with
-    ⟨-, e⟩ | ⟨k, hk, hx, -⟩ | ⟨hx, -⟩ | ⟨i, hi, hx, -⟩
+    ⟨-, e⟩ | ⟨k, hk, hx, -⟩ | ⟨hx, -⟩ | ⟨i, hi, hx, -⟩ | ⟨hx, -⟩
   · rw [e]
     rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with e' | ⟨k, -, -, -, e'⟩
     · exact e'
