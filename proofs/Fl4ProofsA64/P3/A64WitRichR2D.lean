@@ -254,7 +254,7 @@ theorem rich_stage1 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
         · exact Or.inr (Or.inr (Or.inr (Or.inr e)))
       have hpl : p.val ≠ PLb := by
         rcases hp with e | e | e | e <;> rw [e] <;> norm_num
-      have hm := rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc hpt hpl ho
+      have hm := rich_mem_old (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc hpt hpl ho
       have hlt' : Function.update w1Lv (bwv KTb) 1 p < 3 := by
         rw [← richLv_old (Or.inr hp)]; exact hlt
       have h3' : (bL.mem S1 (wa p o) &&& 3#u64) = 3#u64 := by rw [← hm]; exact h3
