@@ -508,6 +508,28 @@ theorem decodeFl4FpuTransfer_hfr {σ : State Z} {toFrame : Bool} {args : List Da
       thr h
   | _ => (simp only [fl4TcbFrame] at h; thr h)
 
+/-- **`DomainSetSet`** decode: the thread whose domain is set is the one named by the (held) thread cap. -/
+theorem decodeDomainSet_owned {σ : State Z} {args : List Data} {ex : List (Cap × CslotPtr)} {inv : DomainInvocation}
+    {s' : State Z} (hp : PasRefined aag σ) (hx : ∀ c ∈ ex, HeldOwned aag σ c.1)
+    (h : (Except.ok inv, s') ∈ ((decodeDomainSet args ex : SEMonad Z DomainInvocation) σ).1) :
+    s' = σ ∧ ∃ ptr d, inv = .invokeDomainSet ptr d ∧ aag.objAbs ptr = aag.subject := by
+  unfold decodeDomainSet at h
+  obtain ⟨d, s1, h1, h2⟩ := bindE_ok h
+  rcases args with _ | ⟨a0, as0⟩
+  · thr h1
+  obtain ⟨-, h1'⟩ := bindE_when h1
+  obtain ⟨-, hs1⟩ := returnOkE_ok h1'
+  rw [hs1] at h2
+  obtain ⟨hne, h3⟩ := bindE_when h2
+  rcases ex with _ | ⟨⟨cap, slot⟩, cs⟩
+  · exact absurd rfl hne
+  have hxo : HeldOwned aag σ cap := hx (cap, slot) List.mem_cons_self
+  cases cap with
+  | threadCap ptr =>
+    obtain ⟨hinv, hs'⟩ := returnOkE_ok h3
+    exact ⟨hs', ptr, _, hinv, hxo.threadCap hp⟩
+  | _ => thr h3
+
 end
 
 end Fl4ProofsA64.P4
