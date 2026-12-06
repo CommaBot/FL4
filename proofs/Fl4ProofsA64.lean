@@ -2630,3 +2630,12 @@ import Fl4ProofsA64.P4.AcUtEntry
 import Fl4ProofsA64.P4.AcIrqBridge
 import Fl4ProofsA64.P4.AcWitness
 import Fl4ProofsA64.P4.AcVfhSpecA
+import Fl4ProofsA64.P4.AcTcbBase
+import Fl4ProofsA64.P4.AcTcbNtfn
+import Fl4ProofsA64.P4.AcTcbSched
+import Fl4ProofsA64.P4.AcTcbRegs
+import Fl4ProofsA64.P4.AcTcbFpu
+import Fl4ProofsA64.P4.AcTcbFl4
+import Fl4ProofsA64.P4.AcDom
+import Fl4ProofsA64.P4.AcScBase
+import Fl4ProofsA64.P4.AcSc
