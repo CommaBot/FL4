@@ -1,0 +1,127 @@
+/-
+P4 (DESIGN.md §9), S3b, AArch64: **`invokeIRQControl`** keeps `Integrity ∧ PasRefined` (l4v `invoke_irq_control_pas_refined` /
+`invoke_irq_control_respects`). The invocation inserts an IRQ-handler (or SGI-signal) cap derived from the held IRQ-control
+cap into a slot of the subject's objects and, for the handler, sets the IRQ's state / trigger:
+* the held `irqControlCap` gives `(subject, control, irqAbs i)` for **every** IRQ (`StateIrqsToPolicy`), so by `PolicyWf.1`
+  `irqAbs i = subject` and the IRQ-state write is an `IntegrityIrq` of the subject's IRQ;
+* the interrupt state write touches no `PasRefined` input; the interrupt mask / trigger writes are machine ops that keep
+  the integrity-visible machine state (`MKp`);
+* the cap insertion is `capInsert_step` (S2a), its derivation premise being `AuthDerived _ irqControlCap`.
+Premises (`IrqCtlAuth`): the control slot holds `irqControlCap` and both slots belong to the subject (decode:
+`lookupSlotForCnodeOp_owned`, `P4/AcDecodeS2c`).
+-/
+import Fl4ProofsA64.P4.AcCsIns
+import Fl4ProofsA64.P4.AcTcbFpu
+import Fl4ProofsA64.P4.AcUtIVE
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec
+open Classical
+
+noncomputable section
+
+variable {L Z : Type} [StateExt Z] {aag : PASA L}
+
+theorem authDerived_irqHandler (i : Irq) : AuthDerived (.irqHandlerCap i) .irqControlCap := by
+  refine { refs := ?_, auth := ?_, untyped := ?_, reply := ?_, asid := ?_, irq := ?_ }
+  · intro o h; simp [objRefsAc, objRefs] at h
+  · intro a h; simpa [capAuthConferred] using h
+  · intro o h; simp [untypedRange] at h
+  · intro r r' h; cases h
+  · intro a asid h; cases h
+  · intro i' _; simp [capIrqsControlled]
+
+theorem authDerived_sgi (irq : SgiIrq) (target : SgiTarget) :
+    AuthDerived (.archObjectCap (.sgiSignalCap irq target)) .irqControlCap := by
+  refine { refs := ?_, auth := ?_, untyped := ?_, reply := ?_, asid := ?_, irq := ?_ }
+  · intro o h; simp [objRefsAc, archObjRefsAc, objRefs, aobjRef] at h
+  · intro a h; simpa [capAuthConferred, archCapAuthConferred] using h
+  · intro o h; simp [untypedRange] at h
+  · intro r r' h; cases h
+  · intro a asid h ha
+    cases h
+    simp [acapAsid] at ha
+  · intro i' h; simp [capIrqsControlled] at h
+
+/-- A held IRQ-control cap of the subject's slot: the subject controls every IRQ. -/
+theorem irqAbs_of_ctl {σ : State Z} (hp : PasRefined aag σ) {c : CslotPtr} (hs : aag.objAbs c.1 = aag.subject)
+    (hc : capsOfState σ c = some .irqControlCap) (irq : Irq) : aag.irqAbs irq = aag.subject := by
+  have := hp.irqs _ _ _ (StateIrqsToPolicy.controlled c .irqControlCap irq hc (by simp [capIrqsControlled]))
+  rw [hs] at this
+  exact (hp.wf.1 _ this).symm
+
+/-- Writing the state of a subject-controlled IRQ is an `Integrity` step. -/
+theorem Integrity.of_irqStateSet {σ : State Z} {irq : Irq} {st : IrqState} (hirq : aag.irqAbs irq = aag.subject) :
+    Integrity aag σ { σ with interruptStates := Function.update σ.interruptStates irq st } :=
+  { Integrity.of_frame (Frame.refl σ) with
+    irq := fun i => by
+      by_cases hi : i = irq
+      · subst hi; exact Or.inr (by simp [hirq])
+      · exact Or.inl (by simp [Function.update_of_ne hi]) }
+
+/-- `setIrqState` for a subject-controlled IRQ, with the control slot's content as a side invariant. -/
+theorem setIrqState_iv {c : CslotPtr} (st : IrqState) (irq : Irq) (hirq : aag.irqAbs irq = aag.subject) :
+    IV aag (fun s : State Z => PasRefined aag s ∧ capsOfState s c = some .irqControlCap)
+      (setIrqState st irq : SMonad Z Unit)
+      (fun _ s => PasRefined aag s ∧ capsOfState s c = some .irqControlCap) := by
+  unfold setIrqState
+  have hk : MKp (maskInterrupt (decide (st = IrqState.irqInactive)) irq) := by
+    unfold maskInterrupt; exact MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩
+  refine IV.bind (Q' := fun _ s => PasRefined aag s ∧ capsOfState s c = some .irqControlCap)
+    (IV.modify _ (fun s _ => Integrity.of_irqStateSet hirq) fun s hs => ⟨hs.1.of_same rfl rfl rfl rfl, hs.2⟩)
+    fun _ => IV.doMachineOp _ (fun ms a ms' h' => hk ms (a, ms') h') ?_
+  intro a s ms' hs _
+  exact ⟨hs.1.of_same rfl rfl rfl rfl, hs.2⟩
+
+/-- `capInsert` of a cap derived from the held IRQ-control cap, between slots of the subject's objects. -/
+theorem ctlInsert_iv {c : CslotPtr} (d : CslotPtr) (new : Cap) (hder : AuthDerived new .irqControlCap)
+    (hs : aag.objAbs c.1 = aag.subject) (hd : aag.objAbs d.1 = aag.subject) :
+    IV aag (fun s : State Z => PasRefined aag s ∧ capsOfState s c = some .irqControlCap)
+      (capInsert new c d : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
+  intro s hs' x hx
+  exact capInsert_step hs'.1 hs hd (fun srcCap h => by rw [hs'.2] at h; cases h; exact hder) hx
+
+/-- The authority of an IRQ-control invocation: the control slot holds `irqControlCap`; both slots are the subject's. -/
+def IrqCtlAuth (aag : PASA L) (σ : State Z) : IrqControlInvocation → Prop
+  | .irqControl _ h c => capsOfState σ c = some .irqControlCap ∧ aag.objAbs c.1 = aag.subject ∧
+      aag.objAbs h.1 = aag.subject
+  | .archIRQControl (.armIRQControlInvocation _ h c _) => capsOfState σ c = some .irqControlCap ∧
+      aag.objAbs c.1 = aag.subject ∧ aag.objAbs h.1 = aag.subject
+  | .archIRQControl (.issueSGISignal _ _ c sgi) => capsOfState σ c = some .irqControlCap ∧
+      aag.objAbs c.1 = aag.subject ∧ aag.objAbs sgi.1 = aag.subject
+
+/-- **`invokeIRQControl` keeps `Integrity ∧ PasRefined`.** -/
+theorem invokeIrqControl_step {σ : State Z} {ic : IrqControlInvocation} {y : Except Unit Unit × State Z}
+    (hp : PasRefined aag σ) (ha : IrqCtlAuth aag σ ic) (h : y ∈ ((invokeIrqControl ic : PMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  cases ic with
+  | irqControl irq hslot cslot =>
+    obtain ⟨hc, hs, hd⟩ := ha
+    unfold invokeIrqControl at h
+    obtain ⟨a, s', hy, rfl⟩ := liftE_mem h
+    have hirq := irqAbs_of_ctl hp hs hc irq
+    exact (IV.bind (setIrqState_iv (c := cslot) .irqSignal irq hirq)
+      (fun _ => ctlInsert_iv hslot _ (authDerived_irqHandler irq) hs hd) σ ⟨hp, hc⟩ (a, s') hy)
+  | archIRQControl ai =>
+    cases ai with
+    | armIRQControlInvocation irq hslot cslot trig =>
+      obtain ⟨hc, hs, hd⟩ := ha
+      unfold invokeIrqControl archInvokeIrqControl withoutPreemption at h
+      obtain ⟨a, s', hy, rfl⟩ := liftE_mem h
+      have hirq := irqAbs_of_ctl hp hs hc irq
+      exact (IV.bind (Q' := fun _ s => PasRefined aag s ∧ capsOfState s cslot = some .irqControlCap)
+        (IV.doMachineOp (P := fun s : State Z => PasRefined aag s ∧ capsOfState s cslot = some .irqControlCap)
+          (setIRQTrigger irq trig) (fun ms a ms' h' => MKp.machineOpLift _ ms (a, ms') h')
+          (fun _ s _ hs' _ => ⟨hs'.1.of_same rfl rfl rfl rfl, hs'.2⟩))
+        (fun _ => IV.bind (setIrqState_iv (c := cslot) .irqSignal irq hirq)
+          (fun _ => ctlInsert_iv hslot _ (authDerived_irqHandler irq) hs hd)) σ ⟨hp, hc⟩ (a, s') hy)
+    | issueSGISignal irq target cslot sgi =>
+      obtain ⟨hc, hs, hd⟩ := ha
+      unfold invokeIrqControl archInvokeIrqControl withoutPreemption at h
+      obtain ⟨a, s', hy, rfl⟩ := liftE_mem h
+      exact (ctlInsert_iv sgi _ (authDerived_sgi irq target) hs hd σ ⟨hp, hc⟩ (a, s') hy)
+
+end
+
+end Fl4ProofsA64.P4
