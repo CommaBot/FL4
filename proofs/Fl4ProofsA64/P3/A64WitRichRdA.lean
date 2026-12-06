@@ -14,7 +14,7 @@ import Fl4ProofsA64.P3.A64WitRichStA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3  Fl4ProofsA64.P3.Vcpu
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
 
 noncomputable section
 open Classical
@@ -153,7 +153,7 @@ theorem rich_tv_bind (hnc : nc ≤ 128) : bL.mem SR (wa (bwv TVn) 3664#u64) = 0#
 
 /-- `tv` is `TS_RUNNING_VM`. -/
 theorem rich_tv_state (hnc : nc ≤ 128) : bL.mem SR (stA (bwv TVn)) = sched.TS_RUNNING_VM := by
-  rw [stA_eq_wa]
+  rw [Fl4ProofsA64.P3.Vcpu.stA_eq_wa]
   have h : (wa (bwv TVn) 3328#u64).val = TVn + 3328 := by
     rw [wal (y := 3328#u64) (k := 3328) rfl (by rw [vTV]; norm_num), vTV]
   rw [richMem, richFM_tv (o := 3328) hnc (by norm_num) h]
