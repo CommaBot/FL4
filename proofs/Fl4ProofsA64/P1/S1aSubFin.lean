@@ -58,7 +58,7 @@ theorem syscall.decode_invocation.subFin {s : S} {cap : capability.Cap}
     (hPN : PoolNamed st OS s) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
       S1aStepR2K st Cs Ub Kt KLv ia ie n s' ∧ S1aStepEnt st H Cs OS U ia ie s' ∧
-        S1aStepFix st H Cs OS Vc Ub Pt Kt KLv ia ie n s' ∧ PoolNamed st OS s' ⦄ := by
+        S1aStepFix st H Cs OS Vc Ub Pt Kt KLv ia ie n s' ∧ PoolNamed st OS s' ∧ L.ksb s' = L.ksb s ⦄ := by
   obtain ⟨fp0, fsz, fr, fd, fm, fe, fa, fv, rfl, rfl⟩ := hc
   refine WP.spec_mono (syscall.decode_invocation.deriveSub_armSAt I D P B Y hcap a len blk call don fp buf)
     fun r d => ?_
@@ -66,7 +66,7 @@ theorem syscall.decode_invocation.subFin {s : S} {cap : capability.Cap}
   have k := S1aStepR2K.ofSub d I.del.vr I.fu I.vcc C Kc Df R sep KC
   obtain ⟨Ac', bk⟩ := d.1.2.2.1
   exact ⟨k, ⟨d.1.1, I.del.heap, ⟨Ac', BlkOK.bxi bk⟩, I.del.os, D.user.ksb d.2.1.1, k.vsTy, d.1.1.ly.ksw⟩,
-    S1aStepFix.ofSub d I.del.vr I.fu I.vcc C Df R sep KC, d.1.2.2.2.2.2.1 hPN⟩
+    S1aStepFix.ofSub d I.del.vr I.fu I.vcc C Df R sep KC, d.1.2.2.2.2.2.1 hPN, d.2.1.1⟩
 
 end ST
 end R
