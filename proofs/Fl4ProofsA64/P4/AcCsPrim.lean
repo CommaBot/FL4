@@ -143,9 +143,18 @@ theorem setCap_step {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x
     (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject) (hc : CapPolicyOk aag σ p c)
     (h : x ∈ ((setCap c (p, cref) : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2 ∧ x.2.cdt = σ.cdt ∧
-      x.2.isOriginalCap = σ.isOriginalCap := by
+      x.2.isOriginalCap = σ.isOriginalCap ∧ (∀ q, q ≠ (p, cref) → capsOfState x.2 q = capsOfState σ q) := by
   obtain ⟨ko, ko', hk, hup, rfl⟩ := setCap_mem h
-  exact ⟨Integrity.of_ownedUpd σ p ko' hown, PasRefined.of_setCap hp hk hup hc, hup.replyKeep, rfl, rfl⟩
+  refine ⟨Integrity.of_ownedUpd σ p ko' hown, PasRefined.of_setCap hp hk hup hc, hup.replyKeep, rfl, rfl,
+    fun q hq => ?_⟩
+  rw [capsOfState_updHeap]
+  by_cases hq1 : q.1 = p
+  · rw [if_pos hq1]
+    have hq2 : q.2 ≠ cref := fun e => hq (Prod.ext hq1 e)
+    rw [hup.capOf_ne hq2]
+    unfold capsOfState
+    rw [hq1, hk]
+  · rw [if_neg hq1]
 
 /-- `setCdt`-style change: only slots of the subject's objects change their parent. -/
 theorem updateCdt_step {σ : State Z} {f : Cdt → Cdt} {x : Unit × State Z} (hp : PasRefined aag σ)

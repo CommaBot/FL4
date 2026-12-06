@@ -131,6 +131,30 @@ theorem CapSlotUpd.capOf_cases {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObj
       rw [hidx, hcap]
       simpa [capOf] using tcbCnodeMap_field t hi
 
+theorem CapSlotUpd.capOf_ne {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko')
+    {idx : CnodeIndex} (hne : idx ≠ cref) : capOf ko' idx = capOf ko idx := by
+  cases ko <;> cases ko' <;> simp only [CapSlotUpd] at h
+  case cnode.cnode sz cn sz' cn' =>
+    obtain ⟨-, rfl, -⟩ := h
+    simp [capOf, Function.update_of_ne hne]
+  case tcb.tcb t t' =>
+    obtain ⟨i0, hi0, rfl, rfl⟩ := h
+    simp only [capOf]
+    cases hq : tcbCnodeMap (tcbSetField t c i0) idx with
+    | none =>
+      cases hq2 : tcbCnodeMap t idx with
+      | none => rfl
+      | some c0 =>
+        exfalso
+        obtain ⟨j, hj, hidx, -⟩ := tcbCnodeMap_some' hq2
+        rw [hidx, tcbCnodeMap_field _ hj] at hq
+        simp at hq
+    | some c1 =>
+      obtain ⟨j, hj, hidx, hc1⟩ := tcbCnodeMap_some' hq
+      have hji : j ≠ i0 := fun e => hne (by rw [hidx, e])
+      rw [tcbField_set t c hi0 hj, if_neg hji] at hc1
+      rw [hidx, tcbCnodeMap_field t hj, hc1]
+
 theorem CapSlotUpd.tcb {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {t' : Tcb} (h : CapSlotUpd cref c ko (.tcb t')) :
     ∃ t, ko = .tcb t ∧ TcbSameNonCap t t' := by
   cases ko <;> simp only [CapSlotUpd] at h

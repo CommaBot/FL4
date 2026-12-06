@@ -91,12 +91,12 @@ theorem capSwap_step {σ : State Z} {cap1 cap2 : Cap} {s1 s2 : CslotPtr} {x : Un
   obtain ⟨⟨u1, t1⟩, hy1, h1'⟩ := bind_mem h
   have hpol1 : CapPolicyOk aag σ p1 cap2 :=
     ((CapPolicyOk.of_slot hp hs2).of_derived hdv2 (ReplyKeep.refl σ)).relabel (x := p2) (x' := p1) (by rw [h1, h2])
-  obtain ⟨I1, P1, R1, -, -⟩ := setCap_step hp h1 hpol1 hy1
+  obtain ⟨I1, P1, R1, -, -, C1⟩ := setCap_step hp h1 hpol1 hy1
   simp only at I1 P1 R1
   obtain ⟨⟨u2, t2⟩, hy2, h2'⟩ := bind_mem h1'
   have hpol2 : CapPolicyOk aag t1 p2 cap1 :=
     ((CapPolicyOk.of_slot hp hs1).of_derived hdv1 R1).relabel (x := p1) (x' := p2) (by rw [h1, h2])
-  obtain ⟨I2, P2, R2, -, -⟩ := setCap_step P1 h2 hpol2 hy2
+  obtain ⟨I2, P2, R2, -, -, C2⟩ := setCap_step P1 h2 hpol2 hy2
   simp only at I2 P2 R2
   obtain ⟨y3, hy3, h3⟩ := bind_mem h2'
   have e3 := (show y3 = (t2.cdt (p1, c1), t2) from hy3)

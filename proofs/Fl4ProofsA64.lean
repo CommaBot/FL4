@@ -2565,3 +2565,10 @@ import Fl4ProofsA64.P4.AcCsPrim
 import Fl4ProofsA64.P4.AcCsIns
 import Fl4ProofsA64.P4.AcCsMove
 import Fl4ProofsA64.P4.AcCsSwap
+import Fl4ProofsA64.P4.AcCsDerive
+import Fl4ProofsA64.P4.AcCsLookup
+import Fl4ProofsA64.P4.AcCsDerive2
+import Fl4ProofsA64.P4.AcCsDecode
+import Fl4ProofsA64.P4.AcCsDeriveM
+import Fl4ProofsA64.P4.AcCsInv
+import Fl4ProofsA64.P4.AcCsDecodeInv

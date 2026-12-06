@@ -181,6 +181,19 @@ theorem doExtendedOp_mem {σ : State Z} {eop : DetExtMonad Unit} {x : Unit × St
   have : x = ((), { s2 with exst := es'.exst }) := h2
   exact ⟨_, this⟩
 
+theorem capsOfState_of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : capsOfState σ' = capsOfState σ := by
+  funext p; simp [capsOfState, h]
+
+theorem setCdt_kheap {σ : State Z} {t : Cdt} {x : Unit × State Z} (h : x ∈ ((setCdt t : SMonad Z Unit) σ).1) :
+    x.2.kheap = σ.kheap := by rw [setCdt_mem h]
+
+theorem setOriginal_kheap {σ : State Z} {slot : CslotPtr} {v : Bool} {x : Unit × State Z}
+    (h : x ∈ ((setOriginal slot v : SMonad Z Unit) σ).1) : x.2.kheap = σ.kheap := by rw [setOriginal_mem h]
+
+theorem doExtendedOp_kheap {σ : State Z} {eop : DetExtMonad Unit} {x : Unit × State Z}
+    (h : x ∈ ((doExtendedOp eop : SMonad Z Unit) σ).1) : x.2.kheap = σ.kheap := by
+  obtain ⟨e, rfl⟩ := doExtendedOp_mem h; rfl
+
 end
 
 end Fl4ProofsA64.P4

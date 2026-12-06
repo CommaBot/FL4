@@ -78,7 +78,8 @@ theorem cdtMove_step {σ : State Z} {src dest : CslotPtr} {x : Unit × State Z} 
 theorem capMove_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : Unit × State Z}
     (hp : PasRefined aag σ) (hs : aag.objAbs src.1 = aag.subject) (hd : aag.objAbs dest.1 = aag.subject)
     (hder : ∃ srcCap, capsOfState σ src = some srcCap ∧ AuthDerived newCap srcCap)
-    (h : x ∈ ((capMove newCap src dest : SMonad Z Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+    (h : x ∈ ((capMove newCap src dest : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ∀ q, q ≠ src → q ≠ dest → capsOfState x.2 q = capsOfState σ q := by
   obtain ⟨dp, dc⟩ := dest
   obtain ⟨sp, sc⟩ := src
   dsimp only at hs hd
@@ -87,10 +88,10 @@ theorem capMove_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : Un
   obtain ⟨⟨u1, s1⟩, hy1, h1⟩ := bind_mem h
   have hpol : CapPolicyOk aag σ dp newCap :=
     ((CapPolicyOk.of_slot hp hsrc).of_derived hdv (ReplyKeep.refl σ)).relabel (x := sp) (x' := dp) (by rw [hd, hs])
-  obtain ⟨I1, P1, R1, -, -⟩ := setCap_step hp hd hpol hy1
+  obtain ⟨I1, P1, R1, -, -, C1⟩ := setCap_step hp hd hpol hy1
   simp only at I1 P1 R1
   obtain ⟨⟨u2, s2⟩, hy2, h2⟩ := bind_mem h1
-  obtain ⟨I2, P2, R2, -, -⟩ := setCap_step P1 hs (CapPolicyOk.null _) hy2
+  obtain ⟨I2, P2, R2, -, -, C2⟩ := setCap_step P1 hs (CapPolicyOk.null _) hy2
   simp only at I2 P2 R2
   obtain ⟨y3, hy3, h3⟩ := bind_mem h2
   have e3 := (show y3 = (s2.cdt (sp, sc), s2) from hy3)
@@ -120,7 +121,14 @@ theorem capMove_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : Un
   obtain ⟨I11, P11, R11⟩ := setOriginal_step P9 hd hy11
   simp only at I11 P11 R11
   obtain ⟨I12, P12, -⟩ := setOriginal_step P11 hs h11
-  exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I8 (Integrity.trans I9 (Integrity.trans I11 I12)))), P12⟩
+  have k8 : s8.kheap = s2.kheap := setCdt_kheap hy8
+  have k9 : s9.kheap = s8.kheap := doExtendedOp_kheap hy9
+  have k11 : s11.kheap = s9.kheap := setOriginal_kheap hy11
+  have k12 : x.2.kheap = s11.kheap := setOriginal_kheap h11
+  refine ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I8 (Integrity.trans I9 (Integrity.trans I11 I12)))),
+    P12, fun q hqs hqd => ?_⟩
+  have hk : x.2.kheap = s2.kheap := by rw [k12, k11, k9, k8]
+  rw [capsOfState_of_kheap hk, C2 q hqs, C1 q hqd]
 
 end
 

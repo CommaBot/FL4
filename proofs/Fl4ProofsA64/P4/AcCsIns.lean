@@ -34,7 +34,7 @@ theorem setUntypedCapAsFull_step {σ : State Z} {srcCap newCap : Cap} {src : Csl
   · rw [if_pos hc] at h
     have hpol : CapPolicyOk aag σ p (maxFreeIndexUpdate srcCap) :=
       (CapPolicyOk.of_slot hp hsrc).of_derived (authDerived_freeIndex _ srcCap) (ReplyKeep.refl σ)
-    obtain ⟨i, pr, rk, -, -⟩ := setCap_step hp hs hpol h
+    obtain ⟨i, pr, rk, -, -, -⟩ := setCap_step hp hs hpol h
     exact ⟨i, pr, rk⟩
   · rw [if_neg hc] at h
     have : x = ((), σ) := h
@@ -97,7 +97,7 @@ theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : 
   have hpol : CapPolicyOk aag s5 dp newCap :=
     (((CapPolicyOk.of_slot hp hsrc).of_derived (hder srcCap hsrc) R5).relabel (x := src.1) (x' := dp)
       (by rw [hd, hs]))
-  obtain ⟨I6, P6, R6, -, -⟩ := setCap_step P5 hd hpol hy6
+  obtain ⟨I6, P6, R6, -, -, -⟩ := setCap_step P5 hd hpol hy6
   simp only at I6 P6 R6
   obtain ⟨y7, hy7, h7⟩ := bind_mem h6
   have e7 := (show y7 = (s6.isOriginalCap, s6) from hy7)
