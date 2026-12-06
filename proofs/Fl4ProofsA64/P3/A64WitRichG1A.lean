@@ -138,6 +138,56 @@ theorem richH_ok (P : BootLay1 kb ib nc) : HeapOK (richH kb ib nc) := by
     · have := newH_ge g'; have := newH_size g'; have := w1H_end P g; omega
     · exact W.disj q k q' k' g g' hne
 
+
+/-- A `w1` object is not a new one (the new block is above the image page). -/
+theorem w1H_not_new (P : BootLay1 kb ib nc) {q : U64} {k : HKind} (h : w1H kb ib nc q = some k) :
+    newH q = none := by
+  rcases hn : newH q with _ | k'
+  · rfl
+  · exfalso
+    have a := newH_ge hn
+    have b := w1H_end P h
+    have c := Nat.two_pow_pos k.bits
+    omega
+
+theorem richH_of_w1 (P : BootLay1 kb ib nc) {q : U64} {k : HKind} (h : w1H kb ib nc q = some k) :
+    richH kb ib nc q = some k := by rw [richH_old (w1H_not_new P h)]; exact h
+
+/-- `ptH`. -/
+theorem rich_ptH (P : BootLay1 kb ib nc) : PtHA (richH kb ib nc) (w1Pp ∪ w1Tb) := fun p hp => by
+  obtain ⟨q, z, hq, h1, h2⟩ := w1_ptHA (kb := kb) (ib := ib) (nc := nc) p hp
+  exact ⟨q, z, richH_of_w1 P hq, h1, h2⟩
+
+/-- `heapWin`. -/
+theorem rich_heapWin (P : BootLay1 kb ib nc) (Q : BootCanon kb ib nc)
+    (hk : kb.val + 788736 ≤ layout.PPTR_BASE.val + 2 ^ 44) (hi : ib.val + nc * 8192 ≤ layout.PPTR_BASE.val + 2 ^ 44) :
+    ∀ p k, richH kb ib nc p = some k →
+      layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ layout.PPTR_BASE.val + 2 ^ 44 := by
+  intro p k h
+  have eB := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+  rcases richH_cases h with g | ⟨-, g⟩
+  · have a := newH_ge g
+    have b := newH_size g
+    omega
+  · exact w1_heapWinA P Q hk hi p k g
+
+/-- `coresAll`. -/
+theorem rich_coresAll (P : BootLay1 kb ib nc) (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc) :
+    ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ bootCs nc, c.val = k := fun k hk =>
+  ⟨bwv k, cs_mem P.w0 (lt_of_lt_of_le hk hnn),
+    bwv_val (lt_of_lt_of_le (lt_of_lt_of_le hk hnn) (le_trans P.w0.nc128 (by norm_num)))⟩
+
+/-- `thPos`. -/
+theorem rich_thPos {p : U64} {z : Nat} (h : richThA kb ib nc p = some (.other z)) : 0 < z := by
+  unfold richThA at h
+  split_ifs at h
+  · cases h
+  · cases h; decide
+  · unfold w1vThA at h
+    split_ifs at h
+    · cases h; exact Nat.two_pow_pos 21
+    · exact thPos_w1A h
+
 end g1
 
 end
