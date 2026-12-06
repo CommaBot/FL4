@@ -13,6 +13,7 @@ No premises beyond `HeldOwned` of the caps the decoder is given.
 -/
 import Fl4ProofsA64.P4.AcLookupS3b
 import Fl4ProofsA64.P4.AcWake5
+import Fl4ProofsA64.P4.AcScInv
 
 namespace Fl4ProofsA64.P4
 
@@ -279,6 +280,115 @@ theorem decodeCopyRegisters_ok {σ : State Z} {data : List Data} {t : ObjRef} {e
   simp only [Prod.mk.injEq, Except.ok.injEq] at e13
   obtain ⟨rfl, rfl⟩ := e13
   exact ⟨rfl, _, _, _, _, _, _, rfl, List.mem_cons_self⟩
+
+/-! ### scheduling-context decoders (`ScInvAuth`)
+
+Every step of the decoders is a read, a check or a `returnOk`; `dstep` consumes one of them. -/
+
+instance roGetThreadState (p : ObjRef) : IsRO (getThreadState p : SMonad Z ThreadState) := by
+  unfold getThreadState; infer_instance
+
+instance roGetScReleased (p : ObjRef) : IsRO (getScReleased p : SMonad Z Bool) := by
+  unfold getScReleased; infer_instance
+
+theorem bindE_lift1 {ε α β : Type} {σ : State Z} {m : SMonad Z α} [IsRO m] {f : α → NonDetE (State Z) ε β} {b : β}
+    {s' : State Z} (h : (Except.ok b, s') ∈ ((NonDetE.liftE m >>= f : NonDetE (State Z) ε β) σ).1) :
+    ∃ a, (Except.ok b, s') ∈ ((f a) σ).1 := by
+  obtain ⟨a, s1, h1, h2⟩ := bindE_ok h
+  obtain ⟨rfl, -⟩ := liftRO_ok h1
+  exact ⟨a, h2⟩
+
+theorem returnOkE_ok {ε α : Type} {σ : State Z} {a b : α} {s' : State Z}
+    (h : (Except.ok b, s') ∈ ((NonDetE.returnOk a : NonDetE (State Z) ε α) σ).1) : b = a ∧ s' = σ := by
+  have e := returnOkE_mem h
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e
+  exact e
+
+/-- One check (`whenE`/`unlessE` throwing) of the ok decode outcome `h`. -/
+macro "dW " h:ident : tactic => `(tactic| replace $h := (bindE_when $h).2)
+
+/-- One read-only monadic step of the ok decode outcome `h`. -/
+macro "dL " h:ident : tactic => `(tactic| obtain ⟨_, $h⟩ := bindE_lift1 $h)
+
+/-- One `returnOk` binding of the ok decode outcome `h`. -/
+macro "dR " h:ident : tactic => `(tactic| replace $h := bindE_ret $h)
+
+/-- `dR` followed by reducing the `the … head?` of an extra-cap head. -/
+macro "dH " h:ident : tactic =>
+  `(tactic| (replace $h := bindE_ret $h; try simp only [the, List.head?] at *))
+
+theorem decodeSchedContextBind_auth {σ : State Z} {sc : ObjRef} {ex : List Cap} {inv : SchedContextInvocation}
+    {s' : State Z} (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject)
+    (hx : ∀ c ∈ ex, HeldOwned aag σ c)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (h : (Except.ok inv, s') ∈ ((decodeSchedContextBind sc ex : SEMonad Z SchedContextInvocation) σ).1) :
+    s' = σ ∧ ScInvAuth aag σ inv := by
+  unfold decodeSchedContextBind at h
+  obtain ⟨hne, h⟩ := bindE_when h
+  rcases ex with _ | ⟨c, cs⟩
+  · exact absurd rfl hne
+  have hxo := hx c List.mem_cons_self
+  cases c
+  case threadCap t =>
+    dH h; dL h; dW h; dL h; dW h; dL h; dL h; dW h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs, hxo.threadCap hp⟩
+  case notificationCap p n b =>
+    dH h; dL h; dW h; dL h; dW h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs, hxo.ntfn_reset hp, hsb _ _ _ List.mem_cons_self⟩
+  all_goals (dH h; dL h; thr h)
+
+theorem decodeSchedContextUnbindObject_auth {σ : State Z} {sc : ObjRef} {ex : List Cap} {inv : SchedContextInvocation}
+    {s' : State Z} (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject) (hAux : ScAux aag sc σ)
+    (h : (Except.ok inv, s') ∈ ((decodeSchedContextUnbindObject sc ex : SEMonad Z SchedContextInvocation) σ).1) :
+    s' = σ ∧ ScInvAuth aag σ inv := by
+  unfold decodeSchedContextUnbindObject at h
+  obtain ⟨hne, h⟩ := bindE_when h
+  rcases ex with _ | ⟨c, cs⟩
+  · exact absurd rfl hne
+  cases c
+  case threadCap t =>
+    dH h; dL h; dW h; dL h; dW h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs⟩
+  case notificationCap p n b =>
+    dH h; dL h; dW h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs, hAux⟩
+  all_goals (dH h; thr h)
+
+set_option maxHeartbeats 800000 in
+theorem decodeSchedContextInvocation_auth {σ : State Z} {label : Data} {sc : ObjRef} {ex : List Cap}
+    {inv : SchedContextInvocation} {s' : State Z} (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject)
+    (hx : ∀ c ∈ ex, HeldOwned aag σ c) (hAux : ScAux aag sc σ)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (h : (Except.ok inv, s') ∈ ((decodeSchedContextInvocation label sc ex : SEMonad Z SchedContextInvocation) σ).1) :
+    s' = σ ∧ ScInvAuth aag σ inv := by
+  unfold decodeSchedContextInvocation at h
+  generalize genInvocationType label = g at h
+  by_cases e1 : g = .schedContextConsumed
+  · subst e1
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs⟩
+  by_cases e2 : g = .schedContextBind
+  · subst e2; exact decodeSchedContextBind_auth hp hs hx hsb h
+  by_cases e3 : g = .schedContextUnbindObject
+  · subst e3; exact decodeSchedContextUnbindObject_auth hp hs hAux h
+  by_cases e4 : g = .schedContextYieldTo
+  · subst e4
+    unfold decodeSchedContextYieldTo at h
+    dL h; dW h; dL h; dW h; dL h; dL h; dW h; dL h; dW h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs⟩
+  by_cases e5 : g = .schedContextUnbind
+  · subst e5
+    dL h; dL h; dW h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, hs, hAux⟩
+  cases g <;> first
+    | exact absurd rfl e1 | exact absurd rfl e2 | exact absurd rfl e3 | exact absurd rfl e4 | exact absurd rfl e5
+    | (thr h)
 
 end
 
