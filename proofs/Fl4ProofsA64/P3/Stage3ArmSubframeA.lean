@@ -84,14 +84,14 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       obtain ⟨z, hz⟩ := hzex j hj
       rw [(hWin j hj z hz).1] at h; cases h
   have hwinS : ∀ j < count.val, capA st s (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null :=
-    fun j hj => by rw [capA_eq]; exact hall j hj
+    fun j hj => hall j hj
   have hnotW : ∀ y, (¬ ∃ sl : Fl4SpecA64.CslotPtr, y = cslotAddrA sl ∧ ∃ ps, sl.1 = specPtr ps ∧
       Z.th ps = some (.cnode sl.2.length)) → ∀ j < count.val,
       y ≠ cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j)) := fun y hy j hj e =>
     hy ⟨_, e, dest, rfl, by rw [natToCref_lengthA r _ (by omega)]; exact hth⟩
   have hsOS : cslotAddrA ss ∈ OS := hsub _ (hAs.isSlot J.j.1.place)
   have hcsS : capA st s (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va := by
-    rw [capA_eq]; exact hsrc
+    exact hsrc
   have hkeepC : ∀ y ∈ OS, (¬ ∃ sl : Fl4SpecA64.CslotPtr, y = cslotAddrA sl ∧ ∃ ps, sl.1 = specPtr ps ∧
       Z.th ps = some (.cnode sl.2.length)) → capA st s2 y = capA st s y := fun y hy hn =>
     (hKeep y hy (hnotW y hn)).1
@@ -129,7 +129,7 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   have nullOrig : ∀ sl, specCapAtA σ2 sl = some .nullCap → σ2.isOriginalCap sl = false := fun sl h => by
     by_cases hD : SubDmA dest r first.val count.val sl
     · obtain ⟨j, hj, rfl⟩ := hD
-      exact absurd h (specCap_nnA hjx.1.st (hAdj j hj) (fun h' => hwinN j hj (by rw [capA_eq]; exact h')))
+      exact absurd h (specCap_nnA hjx.1.st (hAdj j hj) (fun h' => hwinN j hj h'))
     · rcases hQ.cap sl _ h with h0 | ⟨hD', -⟩
       · have h1 := J.nullOrig sl h0
         cases hc : σ2.isOriginalCap sl
@@ -139,7 +139,7 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           · exact absurd d hD
       · exact absurd hD' hD
   have hsc : ∀ sl c, specCapAtA σ2 sl = some c → (∃ sl0, specCapAtA σ sl0 = some c) ∨ NoIdleCapV m n c :=
-    fun sl c h => (hQ.cap sl c h).elim (fun e => Or.inl ⟨sl, e⟩) fun ⟨-, p, rr, hc⟩ =>
+    fun sl c h => (hQ.cap sl c h).elim (fun e => Or.inl ⟨sl, e⟩) fun ⟨_, p, rr, hc⟩ =>
       Or.inr (by
         rw [hc]
         exact ⟨fun _ _ h => by cases h, fun _ h => by cases h, fun _ _ _ h => by cases h⟩)
