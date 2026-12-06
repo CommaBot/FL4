@@ -165,7 +165,8 @@ theorem rich_tcbslot {t x : U64} (ht : t ∈ (HR).tcbs) (hx : x ∈ OSR) {d : Na
     (hxv : x.val = t.val + d) : capA bst SR x = .Null ∨ (x = ts 2#u64 ∧ capA bst SR x = bufC) := by
   have h128 := P.w0.nc128
   rcases (rich_tcbs_iff P).1 ht with rfl | h
-  · rcases hx with hx | ⟨i, hi, rfl⟩
+  · rw [vTV] at hxv
+    rcases hx with hx | ⟨i, hi, rfl⟩
     · rcases osR_loc P hx with h | ⟨h1, h2⟩ | ⟨i, hi, e⟩ <;> omega
     · exact Or.inl (capR_tv h128 (i := i.val) hi (tvslot_val hi))
   · have ht' := w1_tcbV P h
@@ -191,7 +192,7 @@ theorem rich_bufHold : BufHold bst HR OSR SR := by
     rw [sbWordA_eq]; exact wa_lit (n := 64) (by simp) (by
       rcases (rich_tcbs_iff P).1 ht with rfl | h
       · rw [vTV]; omega
-      · have := w1_tcbV P h; have := P.ibR; rcases this with h | rfl <;> omega)
+      · have h5 := w1_tcbV P h; have := P.ibR; rcases h5 with h | rfl <;> omega)
   rcases rich_tcbslot P ht hx (d := 64) (Or.inl rfl) hv with h | ⟨-, h⟩
   · rw [h]; exact Or.inl rfl
   · rw [h]; exact Or.inr ⟨_, _, _, _, _, _, _, rfl⟩
@@ -204,7 +205,7 @@ theorem rich_ept : EptSlot bst HR OSR SR := by
       rw [show (5#u64 : U64).val = 5 by simp]
       rcases (rich_tcbs_iff P).1 ht with rfl | h
       · rw [vTV]; omega
-      · have := w1_tcbV P h; have := P.ibR; rcases this with h | rfl <;> omega),
+      · have h5 := w1_tcbV P h; have := P.ibR; rcases h5 with h | rfl <;> omega),
       show (5#u64 : U64).val = 5 by simp]
   rcases rich_tcbslot P ht hx (d := 160) (Or.inr rfl) hv with h | ⟨e, -⟩
   · rw [h]; exact EptCap.null
