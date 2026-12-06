@@ -366,6 +366,217 @@ theorem rich_ktOut (P : BootLay1 kb ib nc) :
       rcases hb.2 with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> omega
     · right; omega
 
+/-! ## `VrOK` -/
+
+/-- **`VrOK` at pages inside `other` objects** (`VrOK.bootU` generalized: the pages need not be object starts; `Vc` may be
+nonempty). -/
+theorem vrOK_pages {H : Heap} {OS Vc Ub Pt : Set U64} {kb : U64} (hH : HeapOK H)
+    (h0 : VrOK H.omega H.frame H.scs H.scBits OS Vc ∅ kb ∅) (hkw : kb.val + 788736 ≤ 2 ^ 64)
+    (hPt : ∀ p ∈ Pt, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z)
+    (hal : ∀ p ∈ Pt, p.val % 8 = 0) (hfit : ∀ p ∈ Pt, p.val + 4096 ≤ 2 ^ 64)
+    (hPO : ∀ p ∈ Pt, ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 4096 ≤ y.val)
+    (hPK : ∀ p ∈ Pt, p.val + 4096 ≤ kb.val ∨ kb.val + 223488 ≤ p.val)
+    (hPV : ∀ p ∈ Pt, ∀ v ∈ Vc, p.val + 4096 ≤ v.val ∨ v.val + 4096 ≤ p.val)
+    (hVf : ∀ v ∈ Vc, v.val + 4096 ≤ 2 ^ 64)
+    (hKU : KsU Ub kb) (hPU : ∀ b ∈ Ub, ¬ PtW Pt b) :
+    VrOK H.omega H.frame H.scs H.scBits OS Vc Ub kb Pt := by
+  have info : ∀ b, PtW Pt b → ∃ p ∈ Pt, ∃ q z, H q = some (.other z) ∧ b.val % 8 = 0 ∧ q.val ≤ b.val ∧
+      b.val < q.val + 2 ^ z ∧ p.val ≤ b.val ∧ b.val < p.val + 4096 := by
+    rintro b ⟨p, hp, o, ho, h8, rfl⟩
+    obtain ⟨q, z, hq, q1, q2⟩ := hPt p hp
+    have hf := hfit p hp
+    have h8' := hal p hp
+    have hv : (wa p o).val = p.val + o.val := wadd_val (by omega)
+    exact ⟨p, hp, q, z, hq, by rw [hv]; omega, by rw [hv]; omega, by rw [hv]; omega, by rw [hv]; omega,
+      by rw [hv]; omega⟩
+  have asv : ∀ b, AsW kb b → b.val = kb.val + (b.val - kb.val) ∧ ∃ o : U64, 772352 ≤ o.val ∧ o.val < 773376 ∧ b.val = kb.val + o.val := by
+    rintro b ⟨o, h1, h2, h8, rfl⟩
+    have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+    exact ⟨by omega, o, h1, h2, hv⟩
+  refine ⟨fun b hb => ?_, fun b hb => ?_, fun b hb => ?_, fun b hb c hc => ?_, fun b hb => ?_, fun b hb => ?_,
+    fun b hb => ?_, fun b hb o ho => ?_⟩
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, -⟩ := info b hb
+      exact h8
+    · exact h0.al b (Or.inr hb)
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, q1, q2, -⟩ := info b hb
+      exact (HeapOK.otherW hH hq h8 q1 q2).1
+    · exact h0.om b (Or.inr hb)
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, q1, q2, -⟩ := info b hb
+      exact (HeapOK.otherW hH hq h8 q1 q2).2
+    · exact h0.sg b (Or.inr hb)
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, q1, q2, -⟩ := info b hb
+      obtain ⟨z', hz⟩ := hc
+      rintro ⟨g1, g2⟩
+      rw [Heap.scBits_eq hz] at g2
+      have e : c ≠ q := by rintro rfl; rw [hq] at hz; cases hz
+      have g := hH.disj c (.sc z') q (.other z) hz hq e
+      rw [show (HKind.sc z').bits = z' from rfl, show (HKind.other z).bits = z from rfl] at g
+      rcases g with g | g <;> omega
+    · exact h0.sc b (Or.inr hb) c hc
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, q1, q2, p1, p2⟩ := info b hb
+      rintro ⟨y, hy, g1, g2⟩
+      rcases hPO p hp y hy with g | g <;> omega
+    · exact h0.os b (Or.inr hb)
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, q1, q2, p1, p2⟩ := info b hb
+      rintro ⟨v, hv, o', ho', -, e⟩
+      have hv2 : (wa v o').val = v.val + o'.val := wadd_val (by have := hVf v hv; omega)
+      rw [← e] at hv2
+      rcases hPV p hp v hv with g | g <;> omega
+    · exact h0.vc b (Or.inr hb)
+  · rcases hb with hb | hb
+    · exact fun hu => hPU b hu hb
+    · intro hu
+      obtain ⟨-, o', h1, h2, hv⟩ := asv b hb
+      rcases hKU _ hu with g | g <;> omega
+  · rcases hb with hb | hb
+    · obtain ⟨p, hp, q, z, hq, h8, q1, q2, p1, p2⟩ := info b hb
+      intro e
+      have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+      rw [e] at hv
+      rcases hPK p hp with g | g <;> omega
+    · exact h0.ks b (Or.inr hb) o ho
+
+/-- A `w1r` frame word is a `w1` frame word. -/
+theorem rich_frame_old (P : BootLay1 kb ib nc) {b : U64} (hb : b ∈ (richH kb ib nc).frame) :
+    b ∈ (w1H kb ib nc).frame := by
+  obtain ⟨ha, p, k, hp, hk, hin⟩ := hb
+  rcases richH_cases hp with g | ⟨-, g⟩
+  · exfalso
+    rcases newH_cases g with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;>
+      rcases hk with hk | ⟨z, hk⟩ | ⟨hk, -⟩ <;> cases hk
+  · exact ⟨ha, p, k, g, hk, hin⟩
+
+/-- A `w1r` SC is a `w1` SC of the same size. -/
+theorem rich_sc_old (P : BootLay1 kb ib nc) {c : U64} (hc : c ∈ (richH kb ib nc).scs) :
+    c ∈ (w1H kb ib nc).scs ∧ (richH kb ib nc).scBits c = (w1H kb ib nc).scBits c := by
+  obtain ⟨z, hz⟩ := hc
+  rcases richH_cases hz with g | ⟨-, g⟩
+  · exfalso
+    rcases newH_cases g with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> cases h
+  · exact ⟨⟨z, g⟩, by rw [Heap.scBits_eq hz, Heap.scBits_eq g]⟩
+
+/-- **The table-only `VrOK` at `w1r`** (`w1_vr0`, over `richH`, `richOS`, the VCPUs). -/
+theorem rich_vr0 (P : BootLay1 kb ib nc) :
+    VrOK (richH kb ib nc).omega (richH kb ib nc).frame (richH kb ib nc).scs (richH kb ib nc).scBits
+      (richOS kb ib nc) richV ∅ kb ∅ := by
+  have W := w1_vr0 P
+  have hk := P.kbR
+  refine ⟨fun b hb => W.al b hb, fun b hb => Heap.omega_mono (H := richH kb ib nc)
+    (fun q k h => richH_of_w1 P h) (W.om b hb), fun b hb hf => W.sg b hb (rich_frame_old P hf),
+    fun b hb c hc => ?_, fun b hb => ?_, fun b hb hv => ?_, fun b _ => Set.notMem_empty b,
+    fun b hb => W.ks b hb⟩
+  · obtain ⟨hc', e⟩ := rich_sc_old P hc
+    rw [e]
+    exact W.sc b hb c hc'
+  · rintro ⟨y, hy, g1, g2⟩
+    obtain ⟨o, o1, o2, -, -, hv⟩ := asW_v P hb
+    rcases hy with hy | ⟨i, hi, rfl⟩
+    · exact W.os b hb ⟨y, hy, g1, g2⟩
+    · have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) hi
+      rw [vTV] at this
+      omega
+  · obtain ⟨o, o1, o2, -, -, hv⟩ := asW_v P hb
+    obtain ⟨l1, l2⟩ := rich_vcW_loc hv
+    omega
+
+/-- The page-table pages other than the kernel table: `w1`'s and the new ones. -/
+def richPt0 : Set U64 :=
+  w1Pt ∪ {bwv S2n, bwv (S2n + 4096), bwv HWn, bwv H1n, bwv T2n, bwv UPn}
+
+theorem richPt_eq : richPt = richPt0 ∪ {bwv KTb} := Set.union_right_comm _ _ _
+
+theorem rich_S2 : richH kb ib nc (bwv S2n) = some (.other 13) := by
+  unfold richH; simp [vS2]
+theorem rich_HW : richH kb ib nc (bwv HWn) = some (.other 13) := by
+  unfold richH; simp [vHW]
+theorem rich_T2 : richH kb ib nc (bwv T2n) = some (.other 12) := by
+  unfold richH; simp [vT2]
+theorem rich_UP : richH kb ib nc (bwv UPn) = some (.other 12) := by
+  unfold richH; simp [vUP]
+
+/-- Where a page of `richPt0` lies. -/
+theorem rich_ptLoc {p : U64} (hp : p ∈ richPt0) : p.val % 8 = 0 ∧
+    ((∃ j, (j = 96 ∨ j = 97 ∨ j = 101 ∨ j = 102 ∨ j = 103) ∧ p.val = RRb + 4096 * j) ∨
+      (S2n ≤ p.val ∧ p.val + 4096 ≤ NEn)) := by
+  rcases hp with hp | hp
+  · obtain ⟨j, hj, e⟩ := w1_ptPos hp
+    exact ⟨by omega, Or.inl ⟨j, hj, e⟩⟩
+  · have s4 : (bwv (S2n + 4096)).val = S2n + 4096 := bwv_val (by norm_num)
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+    · rw [vS2]; exact ⟨by norm_num, Or.inr ⟨by norm_num, by norm_num⟩⟩
+    · rw [s4]; exact ⟨by norm_num, Or.inr ⟨by norm_num, by norm_num⟩⟩
+    · rw [vHW]; exact ⟨by norm_num, Or.inr ⟨by norm_num, by norm_num⟩⟩
+    · rw [vH1]; exact ⟨by norm_num, Or.inr ⟨by norm_num, by norm_num⟩⟩
+    · rw [vT2]; exact ⟨by norm_num, Or.inr ⟨by norm_num, by norm_num⟩⟩
+    · rw [vUP]; exact ⟨by norm_num, Or.inr ⟨by norm_num, by norm_num⟩⟩
+
+theorem rich_pages (P : BootLay1 kb ib nc) :
+    ∀ p ∈ richPt0, ∃ q z, richH kb ib nc q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z := by
+  intro p hp
+  have e12 : (2 : Nat) ^ 12 = 4096 := by norm_num
+  have e13 : (2 : Nat) ^ 13 = 8192 := by norm_num
+  rcases hp with hp | hp
+  · exact ⟨p, 12, richH_of_w1 P (w1_pt hp), le_refl _, by rw [e12]⟩
+  · have s4 : (bwv (S2n + 4096)).val = S2n + 4096 := bwv_val (by norm_num)
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact ⟨_, 13, rich_S2, le_refl _, by rw [e13, vS2]; omega⟩
+    · exact ⟨bwv S2n, 13, rich_S2, by rw [s4, vS2]; omega, by rw [e13, s4, vS2]; omega⟩
+    · exact ⟨_, 13, rich_HW, le_refl _, by rw [e13, vHW]; omega⟩
+    · exact ⟨bwv HWn, 13, rich_HW, by rw [vH1, vHW]; omega, by rw [e13, vH1, vHW]; omega⟩
+    · exact ⟨_, 12, rich_T2, le_refl _, by rw [e12]⟩
+    · exact ⟨_, 12, rich_UP, le_refl _, by rw [e12]⟩
+
+/-- **`VrOK` at `w1r`**, over the heap with the kernel table. -/
+theorem rich_vrOK (P : BootLay1 kb ib nc) :
+    VrOK (KtH (richH kb ib nc) {bwv KTb}).omega (KtH (richH kb ib nc) {bwv KTb}).frame
+      (KtH (richH kb ib nc) {bwv KTb}).scs (KtH (richH kb ib nc) {bwv KTb}).scBits (richOS kb ib nc) richV richUb kb
+      richPt := by
+  have hk := P.kbR
+  have hVf : ∀ v ∈ richV, v.val + 4096 ≤ 2 ^ 64 := by
+    intro v hv
+    rcases richV_cases hv with rfl | rfl
+    · rw [vVB]; norm_num
+    · rw [vVR]; norm_num
+  have V0 : VrOK (richH kb ib nc).omega (richH kb ib nc).frame (richH kb ib nc).scs (richH kb ib nc).scBits
+      (richOS kb ib nc) richV richUb kb richPt0 := by
+    refine vrOK_pages (richH_ok P) (rich_vr0 P) P.w0.kbw (rich_pages P) (fun p hp => (rich_ptLoc hp).1)
+      (fun p hp => ?_) (fun p hp y hy => ?_) (fun p hp => ?_) (fun p hp v hv => ?_) hVf (fun b hb => ?_)
+      (fun b hb => ?_)
+    · obtain ⟨-, h⟩ := rich_ptLoc hp
+      rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
+    · obtain ⟨-, h⟩ := rich_ptLoc hp
+      rcases hy with hy | ⟨i, hi, rfl⟩
+      · rcases osR_loc P hy with g | ⟨g1, g2⟩ | ⟨i, hi, e⟩ <;> rcases h with ⟨j, hj, e'⟩ | ⟨h1, h2⟩ <;> omega
+      · have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) hi
+        rw [vTV] at this
+        rcases h with ⟨j, hj, e'⟩ | ⟨h1, h2⟩ <;> omega
+    · obtain ⟨-, h⟩ := rich_ptLoc hp
+      rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
+    · obtain ⟨-, h⟩ := rich_ptLoc hp
+      rcases richV_cases hv with rfl | rfl <;> rw [vVB] <;> try rw [vVR]
+      all_goals rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
+    · rintro b hb
+      have := P.kbR
+      rcases hb with hb | hb
+      · right; obtain ⟨-, h⟩ := hb; omega
+      · right; obtain ⟨-, h1, h2⟩ := hb; omega
+    · rintro ⟨p, hp, o, ho, h8, rfl⟩
+      obtain ⟨-, h⟩ := rich_ptLoc hp
+      have hv : (wa p o).val = p.val + o.val := wadd_val (by rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega)
+      rcases hb with hb | hb
+      · obtain ⟨-, h'⟩ := hb
+        rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
+      · obtain ⟨-, h1, h2⟩ := hb
+        rcases h with ⟨j, hj, e⟩ | ⟨h1', h2'⟩ <;> omega
+  rw [richPt_eq]
+  exact (rich_ktOut (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) P).vrOK hVf P.w0.kbw V0
+
 end g7
 
 end
