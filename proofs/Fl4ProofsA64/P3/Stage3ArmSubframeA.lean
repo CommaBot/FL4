@@ -177,7 +177,7 @@ theorem JStage3A.deriveSubframeA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       first (wa fp offset) count vm = ok s2 →
       JAtZAX (L := L) AR { Z with G := G2 } s2 a σ2 m →
       J7A st (J7R2A st ar nA) { Z with G := G2 } H OS s2 σ2 m) :
-    ∃ (x : Fl4SpecA64.Tcb) s2 σ2 G2, σ.kheap σ.curThread = some (.tcb x) ∧
+    ∃ (x : Fl4SpecA64.Tcb) (s2 : S) (σ2 : Fl4SpecA64.State Unit) (G2 : MdbGhostA), σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA ss) dest first
         (wa fp offset) count vm = ok s2 ∧
