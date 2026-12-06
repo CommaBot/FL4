@@ -2333,6 +2333,7 @@ import Fl4ProofsA64.P3.Stage3VsArmFactsA
 import Fl4ProofsA64.P3.Stage3VsNoPreA
 import Fl4ProofsA64.P3.Stage3VsRunA
 import Fl4ProofsA64.P3.Stage3VsBodyA
+import Fl4ProofsA64.P3.Stage3VsPoolBodyA
 import Fl4ProofsA64.P3.Stage3ReplyErrBufA
 import Fl4ProofsA64.P3.Stage3ReplyErrGlueA
 import Fl4ProofsA64.P3.Stage3ReplyErrA
