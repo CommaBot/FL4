@@ -39,15 +39,18 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (facts : CurInvA σ ∧ OffOKA σ ∧ OffReadyA σ ∧ ActIdleA σ ∧ (σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc) ∧
       ValidMachineTimeA σ ∧ σ.schedulerAction = .resumeCurThread ∧
       (∀ x, σ.kheap σ.curThread = some (.tcb x) → ActivateStateOKA x.tcbState))
-    (toUs : Fl4TicksToUsAgreeA ar a)
-    (hNative : ∀ τ, ((), τ) ∈ (fl4ActivateThread (Z := Unit) σ).1 →
-      ∀ y, τ.kheap τ.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+    (toUs : Fl4TicksToUsAgreeA ar a) :
     sched.activate_thread st ar s a ⦃ r => r.2 = a ∧ ∃ τ,
       fl4ActivateThread (Z := Unit) σ = ({((), τ)}, False) ∧
-      JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 τ m ∧
-      (τ.curThread ≠ τ.idleThread → ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbState ≠ .idleThreadState) ∧
-      (∀ y, τ.kheap τ.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) ⦄ := by
+      ((JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+          (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 τ m ∧
+        ∀ y, τ.kheap τ.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) ∨
+       (JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+          (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 τ m ∧
+        CurInvA τ ∧ OffOKA τ ∧ OffReadyA τ ∧ ActIdleA τ ∧ (τ.curSc ≠ idleScPtr → NotIdleScA m τ.curSc) ∧
+        ValidMachineTimeA τ ∧ SActVmA τ ∧ τ.schedulerAction = .resumeCurThread ∧
+        ∃ y, τ.kheap τ.curThread = some (.tcb y) ∧ y.tcbState = .ext .runningVM)) ∧
+      (τ.curThread ≠ τ.idleThread → ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbState ≠ .idleThreadState) ⦄ := by
   obtain ⟨curInv, offOK, offReady, actIdle, notIdle, validTime, hres, legalAll⟩ := facts
   have H3 := J.yieldQueueA
   have ht := H3.sched.curT
@@ -134,21 +137,19 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have x2frame : x2.tcbIpcframe = x.tcbIpcframe := by rw [ex2]
   have x2buf : x2.tcbIpcBuffer = x.tcbIpcBuffer := by rw [ex2]
   have x2mcp : x2.tcbMcpriority = x.tcbMcpriority := by rw [ex2]
-  have x2st : x2.tcbState = .running ∨ x2.tcbState = .idleThreadState := by
-    have nv : x2.tcbState ≠ .ext .runningVM :=
-      hNative τ mem x2 (by rw [fcur]; exact SP.at1)
-    rw [x2state] at nv ⊢
-    rcases legal with h | h | h | h <;> rw [h] at nv ⊢
+  have x2st : x2.tcbState = .running ∨ x2.tcbState = .idleThreadState ∨ x2.tcbState = .ext .runningVM := by
+    rw [x2state]
+    rcases legal with h | h | h | h <;> rw [h]
     · exact Or.inl rfl
     · exact Or.inl rfl
-    · exact Or.inr rfl
-    · exact (nv rfl).elim
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr rfl)
   have xNB : epBlocked x.tcbState = none ∧ (∀ p, x.tcbState ≠ .blockedOnNotification p) := by
     rcases legal with h | h | h | h <;> rw [h] <;> exact ⟨rfl, fun _ h => by cases h⟩
   have x2NB : epBlocked x2.tcbState = none ∧ (∀ p, x2.tcbState ≠ .blockedOnNotification p) ∧
       (∀ e d, x2.tcbState ≠ .blockedOnSend e d) ∧ (∀ e r d, x2.tcbState ≠ .blockedOnReceive e r d) ∧
       (∀ r, x2.tcbState ≠ .blockedOnReply r) ∧ ipcQueuedThreadState x2.tcbState = false := by
-    rcases x2st with h | h <;> rw [h] <;>
+    rcases x2st with h | h | h <;> rw [h] <;>
       exact ⟨rfl, (fun _ h => by cases h), (fun _ _ h => by cases h), (fun _ _ _ h => by cases h),
         (fun _ h => by cases h), rfl⟩
   have x2idle : x.tcbState = .idleThreadState → x2.tcbState = .idleThreadState := fun h => by
@@ -158,9 +159,11 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     revert h
     cases x.tcbState <;> intro h <;> first | rfl | cases h
   have x2run : runnable x.tcbState = true → runnable x2.tcbState = true := fun h => by
-    rcases x2st with e | e
+    rcases x2st with e | e | e
     · rw [e]; rfl
     · rw [x2idle' e] at h; cases h
+    · rw [x2state]
+      rcases legal with l | l | l | l <;> rw [l] at h ⊢ <;> first | rfl | exact h
   -- the heap
   have tcbF : ∀ p z, σ.kheap p = some (.tcb z) → ∃ z', τ.kheap p = some (.tcb z') ∧
       ((p = q ∧ z = x ∧ z' = x2) ∨ (p ≠ q ∧ z' = z)) := fun p z h => by
@@ -370,7 +373,7 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have stK : (L.mem s' (stA t)).val = tsCode x2.tcbState := by
     have h := H2.states t ht x2 (by rw [← hq]; exact SP.at1)
     rw [h]
-    rcases x2st with e | e <;> rw [e] <;> rfl
+    rcases x2st with e | e | e <;> rw [e] <;> rfl
   have kf : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val ≠ 3464 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3592) →
       (K.val ≠ 256 ∧ K.val ≠ 264 ∧ K.val ≠ 272 ∧ K.val ≠ 3472 ∧ K.val ≠ 512 ∧ K.val ≠ 3328) →
@@ -754,17 +757,13 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     obtain ⟨z, hz, es, hs, nr⟩ := actIdle.2
     obtain ⟨z', hz', e1', k⟩ := idleT z hz
     exact ⟨z', by rw [fidle]; exact hz', e1'.trans es, k hs, by rw [fidle, frel]; exact nr⟩
-  have sact : SActA τ := by
-    refine ⟨fun u h => (by rw [act] at h; cases h), x2, by rw [fcur]; exact SP.at1, ?_⟩
-    rcases x2st with h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inr (Or.inr h))
-  refine ⟨rfl, τ, e1, ⟨J2, curInv', offOK', offReady', actIdle', fun h => ?_, ?_, sact⟩, fun hni y hy hs => ?_,
-    fun y hy => ?_⟩
-  · rw [fsc] at h ⊢; exact notIdle h
-  · unfold ValidMachineTimeA at validTime ⊢
+  have hNI : τ.curSc ≠ idleScPtr → NotIdleScA m τ.curSc := fun h => by rw [fsc] at h ⊢; exact notIdle h
+  have hVT : ValidMachineTimeA τ := by
+    unfold ValidMachineTimeA at validTime ⊢
     rw [fct, fms]; exact validTime
-  · rw [hx] at hy
+  have hID : τ.curThread ≠ τ.idleThread → ∀ y, σ.kheap σ.curThread = some (.tcb y) → y.tcbState ≠ .idleThreadState :=
+    fun hni y hy hs => by
+    rw [hx] at hy
     obtain rfl := KernelObject.tcb.inj (Option.some.inj hy)
     obtain ⟨c, hc, ec⟩ := J.sinv.onlyIdle q x hx hs
     have cc : c = m.curCore :=
@@ -773,7 +772,22 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     rw [fcur, fidle]
     change q = _
     rw [ec, cc]; exact J.sinv.view.symm
-  · exact hNative τ mem y hy
+  have hx2 : τ.kheap τ.curThread = some (.tcb x2) := by rw [fcur]; exact SP.at1
+  have f1 : ∀ u, τ.schedulerAction = .switchThread u → u ≠ τ.curThread ∧ u ≠ τ.idleThread :=
+    fun u h => (by rw [act] at h; cases h)
+  refine ⟨rfl, τ, e1, ?_, hID⟩
+  by_cases vm : x2.tcbState = .ext .runningVM
+  · refine Or.inr ⟨J2, curInv', offOK', offReady', actIdle', hNI, hVT, ⟨f1, x2, hx2, ?_⟩, act, x2, hx2, vm⟩
+    exact Or.inr (Or.inr (Or.inr (Or.inr vm)))
+  · refine Or.inl ⟨⟨J2, curInv', offOK', offReady', actIdle', hNI, hVT, ⟨f1, x2, hx2, ?_⟩⟩, fun y hy => ?_⟩
+    · rcases x2st with h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inr (Or.inr h))
+      · exact absurd h vm
+    · rw [hx2] at hy
+      have := KernelObject.tcb.inj (Option.some.inj hy)
+      subst this
+      exact vm
 
 set_option maxHeartbeats 1000000 in
 /-- **`syscall.finish` at the record** with `hSched`, `hAct` and `hExit` discharged (module docstring). -/
@@ -808,12 +822,14 @@ theorem JStage3A.finishEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have hn : ∀ τ, ((), τ) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
       ∀ y, τ.kheap τ.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM :=
     fun τ h => hNative τ1 τ step h
-  obtain ⟨r, er, ea, τ, e1, J3, hidle, hvm⟩ :=
-    spec_ex_fd (JStage3A.activateA (ar := ar) hA hPl h1 J2 facts (toUs a1) hn)
+  obtain ⟨r, er, ea, τ, e1, J3o, hidle⟩ :=
+    spec_ex_fd (JStage3A.activateA (ar := ar) hA hPl h1 J2 facts (toUs a1))
   have eτ : τ2 = τ := by
     rw [e1] at hact
     exact (Prod.mk.inj (Set.mem_singleton_iff.1 hact)).2
   subst eτ
+  obtain ⟨J3, hvm⟩ := J3o.resolve_right
+    (fun ⟨_, _, _, _, _, _, _, _, _, y, hy, hv⟩ => hn τ2 hact y hy hv)
   have H3 := J3.toJStage3A.yieldQueueA
   have ht := H3.sched.curT
   obtain ⟨y, hy⟩ := J3.toJStage3A.sinv.curTcb
