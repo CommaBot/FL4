@@ -666,7 +666,7 @@ theorem rich_armCol (P : BootLay1 kb ib nc) :
     rw [hpm i] at hne ⊢
     rcases hb with hb | ⟨-, h1, h2⟩
     · exact hup i hne b hb
-    · have hp := pool_of_poolObj hcase.pobj hne
+    · have hp : w1H kb ib nc (bL.mem S1 (wa kb (AtOff i))) = some (.other 12) := pool_of_poolObj hcase.pobj hne
       have := w1H_end P hp
       simp only [HKind.bits] at this
       omega
