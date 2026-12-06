@@ -173,10 +173,11 @@ theorem PIVE.whenE {ε : Type} (c : Prop) [Decidable c] {m : NonDetE (State Z) �
   unfold NonDetE.whenE
   exact PIVE.ite c h fun _ => PIVE.returnOk _
 
-theorem PIVE.mapMEx {ε α β : Type} {f : α → NonDetE (State Z) ε β} (h : ∀ a, PIVE aag (f a)) :
-    ∀ l : List α, PIVE aag (NonDetE.mapMEx f l)
-  | [] => PIVE.returnOk _
-  | a :: l => PIVE.bind (h a) fun _ => PIVE.mapMEx h l
+theorem PIVE.mapMEx {ε α β : Type} {f : α → NonDetE (State Z) ε β} :
+    ∀ l : List α, (∀ a ∈ l, PIVE aag (f a)) → PIVE aag (NonDetE.mapMEx f l)
+  | [], _ => PIVE.returnOk _
+  | a :: l, h => PIVE.bind (h a (List.mem_cons_self ..)) fun _ =>
+      PIVE.mapMEx l fun b hb => h b (List.mem_cons_of_mem _ hb)
 
 theorem PIVE.orChoice {ε α : Type} {c : DetExtMonad Bool} {f g : NonDetE (State Z) ε α} (hf : PIVE aag f)
     (hg : PIVE aag g) : PIVE aag (Fl4SpecA64.orChoiceE c f g) := by
