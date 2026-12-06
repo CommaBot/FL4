@@ -34,17 +34,16 @@ theorem rich_vsOk (P : BootLay1 kb ib nc) :
       (richS kb ib nc r now mt sl uw) := by
   have sub : utVsPtA bst w1Pp w1Tb w1Lv (richS kb ib nc r now mt sl uw) ⊆ richPt := by
     rintro p (h | h)
-    · refine Set.mem_union_left _ ?_
-      have e0 : p.val = PLb := h.1
-      have e : p = bwv PLb := UScalar.eq_of_val_eq (by rw [e0]; exact (bwv_val (by norm_num)).symm)
-      rw [e]
-      exact Or.inr (Or.inl (bwv_val (by norm_num)))
-    · refine Set.mem_union_left _ ?_
-      rcases VsRt_sub h with g | g | g | g
-      · exact Or.inl g
-      · exact Or.inr (Or.inr (Or.inl g))
-      · exact Or.inr (Or.inr (Or.inr (Or.inl g)))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr g)))
+    · have e0 : p.val = PLb := h.1
+      have hw : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := Or.inr (Or.inl e0)
+      exact Set.mem_union_left _ hw
+    · have hw : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := by
+        rcases VsRt_sub h with g | g | g | g
+        · exact Or.inl g
+        · exact Or.inr (Or.inr (Or.inl g))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl g)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr g)))
+      exact Set.mem_union_left _ hw
   exact ut_vrOK_monoA (rich_vrOK P) sub
 
 end vs
