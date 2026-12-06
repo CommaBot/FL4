@@ -658,7 +658,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   obtain ⟨s2, σ2, s3, a3, σ3, hw, P, Ac', hs2, hσk, HSsk, HSvk, HSc, wT, Jf, hdec, hperf, hhw, hcp, hnw⟩ := main
   subst hhw
   exact ⟨x, s3, a3, σ3, Ac', hk, hset, hdec, hperf,
-    Jf.shrinkS1A (p := ptr) (by have := hpS.2; omega) hnw hcp (fun _ h => h),
+    Jf.shrinkS1A (p := ptr) (Nat.pos_iff_ne_zero.1 hpS.2) hnw hcp (fun _ h => h),
     (Sched.BodyKeepA.ofSlot HSsk (setCap_keepsA hσk).2.2).trans (Sched.BodyKeepA.ofVs HSvk)⟩
 
 end
