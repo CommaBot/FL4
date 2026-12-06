@@ -711,7 +711,7 @@ theorem JStage3A.ptUnmapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           (fun q hq => link q (SchedPageA.shrinkS1A st hS' hq)) hk3' hcpu5 UQ5.2.toX
           (fun q' ao h => HSu.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
           htab J1.unmPt.shrinkS1A
-      · exact ⟨J1.bufOff.os, fun b hb => by rw [hk3']; exact J1.bufOff.vs b hb,
+      · exact ⟨J1.bufOff.os, fun b hb => by rw [hk3']; exact fun h' => J1.bufOff.vs b hb (VsFootA.monoS1 hS' h'),
           fun b hb q' hq => J1.bufOff.page b hb q' (hsp q' hq), J1.bufOff.vcw,
           fun bp hbp => (J1.bufOff.pin bp hbp).keepM fun u hu => by rw [capE3 u hu]; exact hMs2 u hu⟩)
   obtain ⟨s2, σ2, s3, a3, σ3, hw, P, Ac', hs2, hσk, HSsk, HSvk, HSc, wT, Jf, hdec, hperf, hhw⟩ := main
