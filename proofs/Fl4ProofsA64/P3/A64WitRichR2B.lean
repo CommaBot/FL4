@@ -300,6 +300,27 @@ theorem rich_hiK (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (KLv : U64 → Nat) 
     rw [rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)] at h3
     exact (and3z h3).elim
 
+/-- `S1aKtUt` at `w1r`: the kernel table is apart from every Untyped (old caps, and the device Untyped). -/
+theorem rich_ktUt (P : BootLay1 kb ib nc) : S1aKtUt bst (richOS kb ib nc) {bwv KTb} SR := by
+  rw [S1aKtUt.iff_capInv]
+  refine rich_capInv (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ?_ ?_ ?_ ?_ ?_ ?_
+  · exact (S1aKtUt.iff_capInv).1 (w1K_out (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).s1aKtUt
+  · intro k _ p b i d h
+    unfold newC at h
+    split_ifs at h <;> cases h
+  · intro k _ p b i d h
+    unfold vcC at h
+    split_ifs at h <;> cases h
+  · intro p b i d h k hk
+    rw [Set.mem_singleton_iff.1 hk]
+    unfold devC at h
+    cases h
+    right
+    rw [vDV, vKT]
+    norm_num
+  · intro p b i d h; cases h
+  · intro p b i d h; unfold tvC at h; cases h
+
 end r2b
 
 end
