@@ -33,7 +33,7 @@ theorem IntegritySubjects.refl (aag : PASX L) (ioAbs : IoPort → L) (subjects :
     rw [hy] at h
     simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
     exact absurd h hne
-  hyp _ := fun _ v hv => ⟨v, hv, rfl, rfl⟩
+  hyp _ := fun _ _ hv => hv
   fpu _ := fun _ => rfl
   io _ := Or.inl rfl
 
@@ -278,10 +278,7 @@ theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects 
   mem x := IntegrityMem.trans (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
-  hyp x := fun hl v hv => by
-    obtain ⟨v1, hv1, f1, i1⟩ := h1.hyp x hl v hv
-    obtain ⟨v2, hv2, f2, i2⟩ := h2.hyp x hl v1 hv1
-    exact ⟨v2, hv2, f2.trans f1, i2.trans i1⟩
+  hyp x := fun hl v hv => h2.hyp x hl v (h1.hyp x hl v hv)
   fpu x := fun hl => (h1.fpu x hl).trans (h2.fpu x hl)
   io p := by
     rcases h1.io p with e | h

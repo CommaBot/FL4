@@ -5,8 +5,8 @@ MCS clauses are the twins of `Fl4ProofsA64/P4/AcIntegrity`. The object relation 
 `IntegrityAtomic`; the hand-proved transitivity steps are the CDT clause, the ASID clause and the memory clause.
 
 x86 differences, all **FL4 x86 design clauses**: the ASID pool holds PML4 pointers (`BitVec 9 → Option ObjRef`); the VCPU
-is a `VcpuState` (`tcb`, `fields`, `exit`, `ioDenied`) bound from the VCPU side only, so `IntegrityHyp` constrains a VCPU
-outside the subjects to keep `fields` and `ioDenied`; the FPU owner is `x64CurrentFpuOwner` and the effective FPU state of
+is a `VcpuState` (`tcb`, `fields`, `exit`, `ioDenied`) bound from the VCPU side only, so `IntegrityHyp` requires a VCPU
+outside the subjects to be unchanged; the FPU owner is `x64CurrentFpuOwner` and the effective FPU state of
 a thread is its saved `userFpuState`; the allocated-I/O-port bitmap (`x64AllocatedIoPorts`) changes only under `control`
 over the port's label (`ioAbs`).
 -/
@@ -237,12 +237,11 @@ def IntegrityAsids (aag : PASX L) (subjects : Set L) (x : ObjRef) (asid : Asid) 
       ∀ pool', σ'.kheap x = some (.archObj (.asidPool pool')) →
         pool ≠ pool' → ∃ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some x)
 
-/-- l4v `integrity_hyp_2`, **FL4 x86 design clause**: a VCPU outside the subjects keeps its machine fields and its I/O
-denial bitmap (its binding and exit record may change: binding is `ARMVCPU`-style `VCPUSetTCB`-like, the exit record is
-written by the VM exit of the bound thread). -/
+/-- l4v `integrity_hyp_2`, **FL4 x86 design clause**: a VCPU outside the subjects is unchanged (Architect ruling: its
+binding `tcb` and its exit record are part of it too; if a later x86 VCPU proof needs a lazily saved field, that one field
+is relaxed through a projection, as A64's `vcpuOfState`). -/
 def IntegrityHyp (aag : PASX L) (subjects : Set L) (x : ObjRef) (σ σ' : State Z) : Prop :=
-  aag.objAbs x ∉ subjects → ∀ v, vcpuAt σ x = some v →
-    ∃ v', vcpuAt σ' x = some v' ∧ v'.fields = v.fields ∧ v'.ioDenied = v.ioDenied
+  aag.objAbs x ∉ subjects → ∀ v, vcpuAt σ x = some v → vcpuAt σ' x = some v
 
 /-- l4v `integrity_fpu_2`, **FL4 x86 design clause**: the effective FPU state of a thread outside the subjects (its saved
 `userFpuState`: the spec has no separate hardware FPU image) is kept. -/
