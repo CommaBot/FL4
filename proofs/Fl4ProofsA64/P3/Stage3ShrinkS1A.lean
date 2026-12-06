@@ -11,7 +11,8 @@ records that take `Z` whole are rebuilt field by field (they read no `S1`).
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.VsUniqShrinkS1A
-import Fl4ProofsA64.P3.Stage3T3ArmT2A
+import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3J7A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
