@@ -75,6 +75,19 @@ theorem fl4VcpuCheck_native (t : ObjRef) (τ : State Unit)
     (HT.threadGet _ t fun σ hσ x hx => ⟨hσ, h x (hσ ▸ hx)⟩) fun v => ?_
   exact HT.when (fun hv σ hσ => absurd hv hσ.2) (fun _ σ hσ => hσ.1)
 
+/-- **`SActA` with a guest-running current thread** (A64 P6 guest-A, A1a; E3's interrupt entry reuses it): F1 as
+`SActA.f1`, and F2 widened by `runningVM`. `SActA` itself is not edited (87 files). -/
+structure SActVmA (σ : Fl4SpecA64.State Unit) : Prop where
+  f1 : ∀ u, σ.schedulerAction = .switchThread u → u ≠ σ.curThread ∧ u ≠ σ.idleThread
+  f2 : ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
+    (x.tcbState = .running ∨ x.tcbState = .restart ∨ x.tcbState = .inactive ∨ x.tcbState = .idleThreadState ∨
+      x.tcbState = .ext .runningVM)
+
+theorem SActA.toVm {σ : Fl4SpecA64.State Unit} (h : SActA σ) : SActVmA σ :=
+  ⟨h.f1, by
+    obtain ⟨x, hx, hs⟩ := h.f2
+    exact ⟨x, hx, by rcases hs with h | h | h | h <;> simp [h]⟩⟩
+
 section
 variable (st) (ar)
 
@@ -89,16 +102,36 @@ def KExitAt (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : 
       JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
         (J7A st (J7R2A st ar nA)) s a σ m)
 
+/-- **The next entry's record when the current thread resumes its guest** (A64 P6 guest-A, A1a): the guest-resume
+`finish` leaves the current thread in `TS_RUNNING_VM`, which `SActA.f2` (hence `JStage3EntryA`) excludes. This is
+`JStage3EntryA`'s fields with `SActVmA` in place of `sact`: the unified record `JStage3A`, the timing facts of the
+entry, and the current thread's `runningVM` state. It is what a guest trap entry (`VcpuExitInA`, the VGIC / vPPI /
+fault entries, the interrupt entry) starts from. No [J]: every conjunct is a field of `JStage3EntryA`. -/
+def KExitVmAt (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
+  ∃ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
+    (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64),
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m ∧
+    CurInvA σ ∧ OffOKA σ ∧ OffReadyA σ ∧ ActIdleA σ ∧ (σ.curSc ≠ Fl4SpecA64.idleScPtr → Sched.NotIdleScA m σ.curSc) ∧
+    Sched.ValidMachineTimeA σ ∧ SActVmA σ ∧
+    (∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x.tcbState = .ext .runningVM)
+
 /-- **The next entry's record at some grown view** (R1): `KExitAt` at a `McGrowA`-grown `m'`. A Retype that creates
 a TCB changes the ghost `McState`; every other body keeps it (`McGrowA.refl`). -/
 def KExitA (AR : A → HwRootA → Prop) (nA : U64) (m : McState) (s : S) (a : A) (σ : State Unit) : Prop :=
-  ∃ m' : McState, McGrowA m m' ∧ KExitAt st ar AR nA m' s a σ
+  ∃ m' : McState, McGrowA m m' ∧ (KExitAt st ar AR nA m' s a σ ∨ KExitVmAt st ar AR nA m' s a σ)
 
 theorem KExitA.ofAt {AR : A → HwRootA → Prop} {nA : U64} {m m' : McState} {s : S} {a : A} {σ : State Unit}
-    (hg : McGrowA m m') (h : KExitAt st ar AR nA m' s a σ) : KExitA st ar AR nA m s a σ := ⟨m', hg, h⟩
+    (hg : McGrowA m m') (h : KExitAt st ar AR nA m' s a σ) : KExitA st ar AR nA m s a σ := ⟨m', hg, Or.inl h⟩
 
 theorem KExitA.ofSame {AR : A → HwRootA → Prop} {nA : U64} {m : McState} {s : S} {a : A} {σ : State Unit}
-    (h : KExitAt st ar AR nA m s a σ) : KExitA st ar AR nA m s a σ := ⟨m, McGrowA.refl m, h⟩
+    (h : KExitAt st ar AR nA m s a σ) : KExitA st ar AR nA m s a σ := ⟨m, McGrowA.refl m, Or.inl h⟩
+
+theorem KExitA.ofVmAt {AR : A → HwRootA → Prop} {nA : U64} {m m' : McState} {s : S} {a : A} {σ : State Unit}
+    (hg : McGrowA m m') (h : KExitVmAt st ar AR nA m' s a σ) : KExitA st ar AR nA m s a σ := ⟨m', hg, Or.inr h⟩
+
+theorem KExitA.ofVmSame {AR : A → HwRootA → Prop} {nA : U64} {m : McState} {s : S} {a : A} {σ : State Unit}
+    (h : KExitVmAt st ar AR nA m s a σ) : KExitA st ar AR nA m s a σ := ⟨m, McGrowA.refl m, Or.inr h⟩
 
 end
 
