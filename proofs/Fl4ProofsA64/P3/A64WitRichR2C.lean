@@ -70,12 +70,14 @@ theorem rich_untag_s2 : (bwv (S2n + 1) &&& ~~~(3#u64)) = bwv S2n ∧ (bwv (S2n +
   have un : (bwv (S2n + 1) &&& ~~~ vspace.ROOT_TAG) = bwv S2n := by simp only [vspace.ROOT_TAG]; rfl
   have tg : (bwv (S2n + 1) &&& vspace.ROOT_TAG) = vspace.ROOT_S2 := by
     simp only [vspace.ROOT_TAG, vspace.ROOT_S2]; rfl
+  simp only [vspace.ROOT_TAG] at un tg
   exact ⟨un, tg⟩
 
 theorem rich_untag_hw : (bwv (HWn + 2) &&& ~~~(3#u64)) = bwv HWn ∧ (bwv (HWn + 2) &&& 3#u64) = 2#u64 := by
   have un : (bwv (HWn + 2) &&& ~~~ vspace.ROOT_TAG) = bwv HWn := by simp only [vspace.ROOT_TAG]; rfl
   have tg : (bwv (HWn + 2) &&& vspace.ROOT_TAG) = vspace.ROOT_HIGH := by
     simp only [vspace.ROOT_TAG, vspace.ROOT_HIGH]; rfl
+  simp only [vspace.ROOT_TAG] at un tg
   exact ⟨un, tg⟩
 
 /-- A mapped-root cap of `richOS` is an old native root, the Stage-2 root (ASID 2) or the window (ASID 3). -/
@@ -113,9 +115,16 @@ theorem rich_mapped (P : BootLay1 kb ib nc) {x root a tag : U64} (hx : x ∈ ric
     rcases h with ⟨_, c⟩ | ⟨_, va, c⟩ | ⟨_, c⟩ <;> simp [tvC] at c
 
 theorem rich_s2_ne_pt : bwv S2n ∉ w1Pt ∧ bwv HWn ∉ w1Pt := by
-  constructor <;> intro h <;>
-  · have h' : _ := h
-    simp only [vS2, vHW] at h'
+  constructor
+  · intro h
+    have h' : (bwv S2n).val = VSb ∨ (bwv S2n).val = PLb ∨ (bwv S2n).val = L1b ∨ (bwv S2n).val = L2b ∨
+      (bwv S2n).val = L3b := h
+    rw [vS2] at h'
+    norm_num at h'
+  · intro h
+    have h' : (bwv HWn).val = VSb ∨ (bwv HWn).val = PLb ∨ (bwv HWn).val = L1b ∨ (bwv HWn).val = L2b ∨
+      (bwv HWn).val = L3b := h
+    rw [vHW] at h'
     norm_num at h'
 
 /-- `RootAgreement` at `w1r`, over every pool. -/
