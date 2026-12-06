@@ -56,10 +56,14 @@ theorem hnoRich : ∀ y ∈ richOS kb ib nc, y ≠ rsV (53 + nc + 2) → ∀ (mp
         rw [vUP, vT2] at this
         omega
       · cases h
-  · interval_cases k <;> cases h
-  · cases h
-  · cases h
-  · cases h
+  · rw [e] at h
+    interval_cases k <;> first | cases h | (simp [vcC] at h)
+  · rw [e] at h
+    first | cases h | (simp [devC] at h)
+  · rw [e] at h
+    cases h
+  · rw [e] at h
+    first | cases h | (simp [tvC] at h)
 
 end arms
 
