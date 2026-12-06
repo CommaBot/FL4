@@ -15,6 +15,10 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
+/-- No waiting notification queues `d`. -/
+def NotQueued (d : ObjRef) (σ : State Z) : Prop :=
+  ∀ m y q2, σ.kheap m = some (.notification y) → y.ntfnObj = .waitingNtfn q2 → d ∉ q2
+
 /-- The notification state after a dequeue. -/
 def deqObj (q' : List ObjRef) : Ntfn :=
   match q' with
@@ -37,7 +41,8 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) :
     IV aag (fun σ => SigInv aag σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧ x.ntfnObj = .waitingNtfn q)
       (tcbNtfnDequeue d n : SMonad Z Unit)
-      (fun _ σ' => SigInv aag σ' ∧ ∃ tc, σ'.kheap d = some (.tcb tc) ∧ tc.tcbState = .blockedOnNotification n) := by
+      (fun _ σ' => SigInv aag σ' ∧ (∃ tc, σ'.kheap d = some (.tcb tc) ∧ tc.tcbState = .blockedOnNotification n) ∧
+        NotQueued d σ') := by
   unfold tcbNtfnDequeue
   refine IV.bind (IV.getNotification n) fun x => ?_
   refine IV.bind (Q' := fun q σ => ((SigInv aag σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧
@@ -65,7 +70,7 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
   have hdq : d ∈ q0 := by rw [← hq0', ← hq]; exact hd
   obtain ⟨tc, htc, hts⟩ := hI.qb n x' q0 hk' hq0 d hdq
   have hiff := tcb_iff_of_ntfn_update (σ' := { σ with kheap := Function.update σ.kheap n (some (.notification (ntfnObjUpdate (fun _ => deqObj q') x'))) }) hk' rfl
-  refine ⟨⟨?_, ?_, ?_⟩, tc, (hiff d tc).mpr htc, hts⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ⟨tc, (hiff d tc).mpr htc, hts⟩, ?_⟩
   · exact PasRefined.of_ntfnUpdate hI.pas hk' rfl rfl rfl rfl rfl
   · intro m y q2 hm2 hy t ht
     by_cases hx : m = n
@@ -83,6 +88,23 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
       exact ⟨tc2, (hiff t tc2).mpr htc2, hts2⟩
   · intro p t ht
     exact hI.inv0 p t ((hiff p t).mp ht)
+  · intro m y q2 hm2 hy hdq2
+    by_cases hx : m = n
+    · subst hx
+      simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hm2
+      subst hm2
+      have hq2 : q2 = q' := deqObj_waiting (by simpa [ntfnObjUpdate] using hy)
+      have e : q2 = removeAll d q0 := by rw [hq2, hq', hq, hq0']
+      rw [e] at hdq2
+      have h2 := (List.mem_filter.mp hdq2).2
+      simp at h2
+    · simp only [Function.update_of_ne hx] at hm2
+      obtain ⟨tc2, htc2, hts2⟩ := hI.qb m y q2 hm2 hy d hdq2
+      rw [htc] at htc2
+      cases htc2
+      rw [hts] at hts2
+      simp at hts2
+      exact hx hts2.symm
 
 end
 
