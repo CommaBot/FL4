@@ -137,7 +137,7 @@ theorem rich_userOK (P : BootLay1 kb ib nc) :
   intro b hb
   have W := Fl4ProofsA64.P2.BootEpB.w1_userOK (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl)
     (nc := nc) (uw := uw) P b hb
-  obtain ⟨-, h1, -⟩ := hb
+  obtain ⟨-, h1, h1'⟩ := hb
   obtain ⟨⟨ha, ht, hc⟩, hΩ, he⟩ := W
   refine ⟨⟨ha, fun t htt => ?_, hc⟩, fun hm => ?_, fun e he' => ?_⟩
   · rcases (rich_tcbs_iff P).1 htt with rfl | h
@@ -215,63 +215,33 @@ theorem h1tab : wa (bwv (tabE H1n) &&& vspace.ADDR_MASK) layout.PPTR_BASE = bwv 
   unfold vspace.ADDR_MASK layout.PPTR_BASE; rfl
 
 /-- A pool word of `w1r`: the window's two entries, or `w1`'s. -/
-theorem pool_cases (hnc : nc ≤ 128) {p : U64} (hp : p ∈ PP) {o : U64} (ho : o.val < 4096)
+theorem pool_cases (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ PP) {o : U64} (ho : o.val < 4096)
     (hne : bL.mem SR (wa p o) ≠ 0#u64) :
     (o.val = 16 ∧ bL.mem SR (wa p o) = bwv (S2n + 1)) ∨ (o.val = 24 ∧ bL.mem SR (wa p o) = bwv (HWn + 2)) ∨
       (bL.mem SR (wa p o) = bL.mem S1 (wa p o)) := by
-  have e : p = bwv PLb := Fl4ProofsA64.P2.BootEpB.w1_pp hp
+  have e : p = bwv PLb := Fl4ProofsA64.P2.BootEpB.w1_pp P hp
   subst e
-  rw [rM_pool hnc ho] at hne ⊢
+  rw [rM_pool P.w0.nc128 ho]
   by_cases h16 : o.val = 16
   · rw [if_pos h16]; exact Or.inl ⟨h16, rfl⟩
   by_cases h24 : o.val = 24
   · rw [if_neg h16, if_pos h24]; exact Or.inr (Or.inl ⟨h24, rfl⟩)
   · rw [if_neg h16, if_neg h24]; exact Or.inr (Or.inr rfl)
 
-/-- The reachable tables of `w1r`. -/
-theorem rich_reach (P : BootLay1 kb ib nc) {p : U64}
-    (h : VsReach bst (PoolSet bst PP SR) (∅ : Set U64) richLv SR p) : p ∈ w1Tb ∨ p.val = HWn ∨ p.val = H1n := by
-  have h128 := P.w0.nc128
-  have V1 : VsTy bst kb (PoolSet bst Set.univ S1) w1Tb w1Lv S1 :=
-    (w1_column (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ∅).1.2.2.2.2.1
-  induction h with
-  | hr hR => exact absurd hR (Set.notMem_empty _)
-  | @root0 q o hq ho h8 hne htag =>
-    rcases pool_cases h128 hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
-    · rw [e, s2tag] at htag; exact absurd htag (by decide)
-    · rw [e, hwtag] at htag; exact absurd htag (by decide)
-    · rw [e] at hne htag ⊢
-      exact Or.inl ((V1.pool q hq.1 o ho h8 hne).1 htag).1
-  | @root2 q o hq ho h8 htag =>
-    have hne : bL.mem SR (wa q o) ≠ 0#u64 := fun e => by rw [e] at htag; exact absurd htag (by decide)
-    rcases pool_cases h128 hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
-    · rw [e, s2tag] at htag; exact absurd htag (by decide)
-    · rw [e, hwun]; exact Or.inr (Or.inl (bwv_val (by norm_num)))
-    · rw [e] at hne htag ⊢
-      exact Or.inl ((V1.pool q hq.1 o ho h8 hne).2 htag).1
-  | @step q o hr hl ho h8 htag ih =>
-    rcases ih with hq | hq | hq
-    · have hb := w1Tb_ne hq
-      have hv : (wa q o).val = q.val + o.val := wadd_val (by rcases hq with e | e | e | e <;> omega)
-      have kp : bL.mem SR (wa q o) = bL.mem S1 (wa q o) := by
-        apply rM_keep; rcases hq with e | e | e | e <;> omega
-      rw [kp] at htag ⊢
-      rw [richLv_w1 hq] at hl
-      exact Or.inl (V1.desc q hq hl o ho h8 htag).1
-    · have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
-      have := rM_nb h128 (b := wa q o) (by omega) (by omega)
-      have hz : bL.mem SR (wa q o) = if o.val = 4088 then bwv (tabE H1n) else 0#u64 := by
-        rw [this]
-        by_cases e : o.val = 4088
-        · rw [if_pos e, if_neg (by omega), if_pos (by omega)]
-        · rw [if_neg e, if_neg (by omega), if_neg (by omega)]
-      by_cases e : o.val = 4088
-      · rw [hz, if_pos e, h1tab]; exact Or.inr (Or.inr (bwv_val (by norm_num)))
-      · rw [hz, if_neg e] at htag; exact absurd htag (by decide)
-    · have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
-      have := rM_nb h128 (b := wa q o) (by omega) (by omega)
-      rw [this, if_neg (by omega), if_neg (by omega)] at htag
-      exact absurd htag (by decide)
+/-- The window root's and its level-1 page's words. -/
+theorem rM_hw (hnc : nc ≤ 128) {q : U64} (hq : q.val = HWn ∨ q.val = H1n) {o : U64} (ho : o.val < 4096) :
+    bL.mem SR (wa q o) = if q.val = HWn ∧ o.val = 4088 then bwv (tabE H1n) else 0#u64 := by
+  have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
+  rw [rM_nb hnc (b := wa q o) (by omega) (by omega)]
+  by_cases e : q.val = HWn ∧ o.val = 4088
+  · rw [if_pos e, if_neg (by omega), if_pos (by omega)]
+  · rw [if_neg e, if_neg (by omega), if_neg (by omega)]
+
+theorem richLv_hw {q : U64} (h : q.val = HWn) : richLv q = 0 := by
+  unfold richLv w1Lv; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem richLv_h1 {q : U64} (h : q.val = H1n) : richLv q = 1 := by
+  unfold richLv; rw [if_pos h]
 
 /-- **`VsTyR` at `w1r`.** -/
 theorem rich_vsTy (P : BootLay1 kb ib nc) :
@@ -280,24 +250,24 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
   have hk := P.kbR
   have V1 : VsTy bst kb (PoolSet bst Set.univ S1) w1Tb w1Lv S1 :=
     (w1_column (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ∅).1.2.2.2.2.1
-  refine ⟨fun o h1 h2 h8 hne => ?_, fun q hq o ho h8 hne => ?_, fun q hq hr o ho h8 htag => ?_⟩
+  refine ⟨fun o h1 h2 h8 hne => ?_, fun q hq o ho h8 hne => ?_, fun q hq _ hr o ho h8 htag => ?_⟩
   · have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
     have kp : bL.mem SR (wa kb o) = bL.mem S1 (wa kb o) := by apply rM_keep; omega
-    rw [kp] at hne ⊢
-    exact ⟨V1.tbl o h1 h2 h8 hne, o, h1, h2, h8, kp, hne⟩
+    change bL.mem SR (wa kb o) ≠ 0#u64 at hne
+    have hne' : bL.mem S1 (wa kb o) ≠ 0#u64 := by rw [← kp]; exact hne
+    show bL.mem SR (wa kb o) ∈ PoolSet bst PP SR
+    exact ⟨V1.tbl o h1 h2 h8 hne', o, h1, h2, h8, rfl, hne⟩
   · refine ⟨fun htag => ?_, fun htag => ?_⟩
-    · rcases pool_cases h128 hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
+    · rcases pool_cases P hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
       · rw [e, s2tag] at htag; exact absurd htag (by decide)
       · rw [e, hwtag] at htag; exact absurd htag (by decide)
       · rw [e] at hne htag ⊢
         obtain ⟨a, b⟩ := (V1.pool q hq.1 o ho h8 hne).1 htag
         exact ⟨w1Tb_rich a, by rw [richLv_w1 a]; exact b⟩
-    · rcases pool_cases h128 hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
+    · rcases pool_cases P hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
       · rw [e, s2tag] at htag; exact absurd htag (by decide)
-      · rw [e, hwun]; refine ⟨Or.inr (Or.inl (bwv_val (by norm_num))), ?_⟩
-        unfold richLv; rw [if_neg (by rw [bwv_val (by norm_num)]; omega)]
-        unfold w1Lv; rw [if_neg (by rw [bwv_val (by norm_num)]; omega), if_neg (by rw [bwv_val (by norm_num)]; omega),
-          if_neg (by rw [bwv_val (by norm_num)]; omega)]
+      · rw [e, hwun]
+        exact ⟨Or.inr (Or.inl (bwv_val (by norm_num))), richLv_hw (bwv_val (by norm_num))⟩
       · rw [e] at hne htag ⊢
         obtain ⟨a, b⟩ := (V1.pool q hq.1 o ho h8 hne).2 htag
         exact ⟨w1Tb_rich a, by rw [richLv_w1 a]; exact b⟩
@@ -310,17 +280,12 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
       rw [richLv_w1 hq] at hr
       obtain ⟨a, b⟩ := V1.desc q hq hr o ho h8 htag
       exact ⟨w1Tb_rich a, by rw [richLv_w1 a, richLv_w1 hq]; exact b⟩
-    · have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
-      have := rM_nb h128 (b := wa q o) (by omega) (by omega)
-      by_cases e : o.val = 4088
-      · rw [this, if_neg (by omega), if_pos (by omega), h1tab]
-        refine ⟨Or.inr (Or.inr (bwv_val (by norm_num))), ?_⟩
-        unfold richLv; rw [if_pos (bwv_val (by norm_num)), if_neg (by omega)]
-        unfold w1Lv; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
-      · rw [this, if_neg (by omega), if_neg (by omega)] at htag; exact absurd htag (by decide)
-    · have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
-      have := rM_nb h128 (b := wa q o) (by omega) (by omega)
-      rw [this, if_neg (by omega), if_neg (by omega)] at htag
+    · rw [rM_hw h128 (Or.inl hq) ho] at htag ⊢
+      by_cases e : q.val = HWn ∧ o.val = 4088
+      · rw [if_pos e, h1tab]
+        exact ⟨Or.inr (Or.inr (bwv_val (by norm_num))), by rw [richLv_h1 (bwv_val (by norm_num)), richLv_hw hq]⟩
+      · rw [if_neg e] at htag; exact absurd htag (by decide)
+    · rw [rM_hw h128 (Or.inr hq) ho, if_neg (by omega)] at htag
       exact absurd htag (by decide)
 
 end vs
