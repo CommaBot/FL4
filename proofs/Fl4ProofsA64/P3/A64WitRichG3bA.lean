@@ -6,7 +6,6 @@ is named `specPtr p`. Hypotheses: `BootLayA`, `BootKsA`, `BootLay1`, `W1W`. New 
 -/
 import Fl4ProofsA64.P3.A64WitRichG3A
 import Fl4ProofsA64.P3.A64WitRichJaA
-import Fl4ProofsA64.P3.A64WitRichJbA
 import Fl4ProofsA64.P3.TabOffW1A
 open Aeneas Aeneas.Std Result
 
@@ -26,6 +25,13 @@ set_option hygiene false in
 local notation "SR" => richS kb ib nc r now mt sl uw
 set_option hygiene false in
 local notation "S1" => w1S kb ib nc r now mt sl uw
+
+/-- An SC of `richH` is `w1`'s (copy of `A64WitRichJbA.richScs_cases`; that module clashes with G1cA on `rich_vs`). -/
+theorem richScs_casesE {c : U64} (h : c ∈ (richH kb ib nc).scs) : c ∈ (w1H kb ib nc).scs := by
+  obtain ⟨z, h⟩ := h
+  unfold richH at h
+  split_ifs at h with h1
+  all_goals first | exact ⟨z, h⟩ | cases h
 
 /-- Every word at or above the Stage-2 block is off the four tables. -/
 theorem rich_farOff {w : U64} (h : S2n ≤ w.val) : W1OffA w := by
@@ -108,8 +114,8 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
         · exact key _ (by rw [stA_eq]; exact rich_tcbOff P (by exact ht) (by simp)) rfl
         all_goals exact key _ (rich_tcbOff P (by exact ht) (by simp)) rfl
       | tcb2 t w ht hw => rcases hw with rfl | rfl <;> exact key _ (rich_tcbOff P (by exact ht) (by simp)) rfl
-      | sc c hc => exact key _ (w1_scOffA hL P (richScs_cases hc) (by simp)) rfl
-      | sc2 c hc => exact key _ (w1_scOffA hL P (richScs_cases hc) (by simp)) rfl
+      | sc c hc => exact key _ (w1_scOffA hL P (richScs_casesE hc) (by simp)) rfl
+      | sc2 c hc => exact key _ (w1_scOffA hL P (richScs_casesE hc) (by simp)) rfl
       | vcpu v w hv hw =>
         refine key _ (rich_farOff ?_) rfl
         rcases richV_cases hv with rfl | rfl <;> rcases hw with rfl | rfl
@@ -189,7 +195,7 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
       split_ifs at e
       · have := specPtr_eq_idleSc.1 e.symm; rcases hpv with h | h | h | h <;> omega
       · have he := hpq c e
-        rcases w1H_scs P (richScs_cases hc) with ⟨hb, -⟩ | ⟨e', -⟩
+        rcases w1H_scs P (richScs_casesE hc) with ⟨hb, -⟩ | ⟨e', -⟩
         · obtain ⟨c', hc', rfl⟩ := bootC_of (kb := kb) hL hb
           have := idleSA_val' hL hc'
           rcases hpv with h | h | h | h <;> omega
