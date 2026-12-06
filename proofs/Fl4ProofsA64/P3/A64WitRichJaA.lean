@@ -702,6 +702,34 @@ theorem rich_cdtRelA :
     · exact ⟨_, rich_absLift hL hK P (w1RtSlotA_abs (i := 2) (by omega)), cslotAddr_rt2A⟩
   prev a p e := (rich_mdbInvA P).orig a p e
 
+/-! ## The assembled joint relation -/
+
+/-- **`JAtZAX` at `w1r`** (`JAtZA` from this module and `P3/A64WitRichJbA`; the three extension records are `rich_ext`). -/
+theorem rich_j (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
+    JAtZAX (L := bL) (A := Unit) (fun _ _ => True) (richZA kb ib nc) SR ()
+      (richSA kb ib nc now mt sl) (richMA ib nc) :=
+  ⟨{ st := rich_stateRelA hL hK P
+     cdt := rich_cdtRelA hL hK P hW
+     sch := rich_sch hL hK P hW
+     ar := trivial
+     place := rich_place hL hK P hW
+     irq := rich_irq P hK hW
+     rest := rich_rest hL hK P hW
+     thT := rich_thT hL hK P hW
+     csN := rich_csN hL hK P hW
+     idleT := rich_idleT hL hK P hW
+     idleC := rich_idleC hL hK P hW
+     curT := rich_curT hL hK P hW
+     cscC := rich_cscC hL hK P hW
+     ksFit := rich_ksFit hL hK P hW
+     scOffD := rich_scOffD hL hK P hW
+     cv := rich_cv hL hK P hW
+     pml := rich_pml hL hK P hW
+     vs := (rich_vs P hI).1
+     ext := (rich_vs P hI).2
+     vsu := rich_vsuA hL hK P hI },
+    (rich_ext hL hK P).1, (rich_ext hL hK P).2.1, (rich_ext hL hK P).2.2⟩
+
 end ja
 
 end
