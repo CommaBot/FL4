@@ -194,8 +194,7 @@ theorem not_integrity_vcpuFields {aag : PASX L} {ioAbs : IoPort → L} {subjects
 /-- The VCPU of the third example, and the same VCPU with other machine fields. -/
 def vcpuB : VcpuState := VcpuState.blank
 
-def vcpuB' : VcpuState := { fields := fun _ => 1, tcb := VcpuState.blank.tcb, exit := VcpuState.blank.exit,
-  ioDenied := VcpuState.blank.ioDenied }
+def vcpuB' : VcpuState := { vcpuB with fields := fun _ => 1 }
 
 /-- `σ1` with a VCPU at 1 (the label-1 object slot of `aag0`), and the same VCPU with other fields. -/
 noncomputable def σ4 : State Unit :=
