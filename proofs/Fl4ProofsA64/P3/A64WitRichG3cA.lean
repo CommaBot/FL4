@@ -33,7 +33,7 @@ theorem rich_utVs_val {p : U64} (h : p ∈ utVsPtA bst w1Pp w1Tb w1Lv SR) :
 
 /-- **`bufVs` at `w1r`.** -/
 theorem rich_bufVs (P : BootLay1 kb ib nc) :
-    ∀ b, BufW w1BfA b → ¬ VsR (bL.ksb SR) (utVsPtA bst w1Pp w1Tb w1Lv SR) b := by
+    ∀ b, Fl4ProofsA64.P3.Endp.BufW w1BfA b → ¬ VsR (bL.ksb SR) (utVsPtA bst w1Pp w1Tb w1Lv SR) b := by
   intro b hb h
   have bv : IPb ≤ b.val ∧ b.val < IPb + 1024 := by
     obtain ⟨bp, hbp, k, hk, rfl⟩ := hb
@@ -68,14 +68,15 @@ theorem rich_vsVc (P : BootLay1 kb ib nc) :
     · right; rw [vVR]
   have ev : (wa v o).val = v.val + o.val := waV (by rcases hvv with h | h <;> omega)
   have hY : ∀ y ∈ (richZA kb ib nc).Y, y = bwv HWn := fun y hy => hy
-  have hPp : ∀ p ∈ (richZA kb ib nc).Pp, p.val = PLb := fun p hp => hp.1
+  have hPp : ∀ p ∈ (richZA kb ib nc).Pp, p.val = PLb := fun p hp => hp
   have hS1 : ∀ p ∈ (richZA kb ib nc).S1, p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b :=
     fun p hp => w1Tb_val (rich_s1 hp)
   have e4096 : (4096#u64 : U64).val = 4096 := rfl
   cases h with
   | asid hi hh =>
     have := atAF_valA hkw hh
-    rw [e, ev] at this; rcases hvv with h | h <;> omega
+    have e' : atAF kb hi = wa v o := e
+    rw [e', ev] at this; rcases hvv with h | h <;> omega
   | pool p lo hp hl =>
     have := hPp p hp
     have h2 := peAF_valA (p := p) (by omega) hl
@@ -87,7 +88,7 @@ theorem rich_vsVc (P : BootLay1 kb ib nc) :
   | high y i hy hi =>
     have hy' := hY y hy
     subst hy'
-    have h1 : (wa (bwv HWn) 4096#u64).val = HWn + 4096 := by rw [waV (by rw [vHW]; omega), vHW]
+    have h1 : (wa (bwv HWn) 4096#u64).val = HWn + 4096 := by rw [waV (by rw [vHW]; omega), vHW]; omega
     have h2 := peAF_valA (p := wa (bwv HWn) 4096#u64) (by omega) hi
     rw [e, ev] at h2; rcases hvv with h | h <;> omega
 
