@@ -3,6 +3,7 @@ P3 (aarch64, A64 P7, line `rich`, R2 `Lk`): **`rich_vsLk` and `rich_ptFndAll`** 
 parameters of `A64WitRichR2Par`.
 -/
 import Fl4ProofsA64.P3.A64WitRichR2Par
+import Fl4ProofsA64.P3.ExtVsWalkA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -320,6 +321,104 @@ theorem rich_vsLk (P : BootLay1 kb ib nc) :
     · rcases ht with rfl | rfl
       · rw [lk_re.2.2.1]; exact rich_KtH_new new_ne_kt.1 rich_S2
       · rw [lk_re.2.2.2]; exact rich_KtH_new new_ne_kt.2.2.1 rich_T2
+
+/-! ## The concrete walks at `w1r` -/
+
+theorem lk_ht (P : BootLay1 kb ib nc) : bL.mem SR (wa kb (AtOff 0#u64)) = bwv PLb := by
+  rw [rich_asid_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P _ (by simp)]
+  rfl
+
+theorem lk_hp (P : BootLay1 kb ib nc) : bwv PLb ∈ PoolSet bst Set.univ SR := by
+  have ⟨lo, hi, al⟩ := AtOff.v 0#u64
+  exact ⟨trivial, AtOff 0#u64, lo, hi, al, lk_ht (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
+    by decide⟩
+
+theorem lk_find1 (P : BootLay1 kb ib nc) : vspace.find_asid_raw bst SR 1#u64 = ok (.Ok (bwv VSb)) := by
+  have hm : bL.mem SR (wa (bwv PLb) 8#u64) = bwv VSb := by
+    rw [rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P.w0.nc128 P _ (by simp)]
+    first | rfl | simp
+  exact ActiveAsidRoot.find (Pp := Set.univ) (s := SR)
+    ⟨0#u64, 8#u64, by decide, by decide, by decide, rfl, bwv PLb,
+      lk_hp (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
+      lk_ht (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, hm, by decide⟩
+
+theorem lk_find2 (P : BootLay1 kb ib nc) :
+    vspace.find_asid_raw bst SR 2#u64 = ok (.Ok (bwv (S2n + 1))) := by
+  have hm : bL.mem SR (wa (bwv PLb) 16#u64) = bwv (S2n + 1) := by
+    rw [rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P.w0.nc128 P _ (by simp)]
+    first | rfl | simp
+  exact ActiveAsidRoot.find (Pp := Set.univ) (s := SR)
+    ⟨0#u64, 16#u64, by decide, by decide, by decide, rfl, bwv PLb,
+      lk_hp (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
+      lk_ht (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, hm, by decide⟩
+
+omit r now mt sl uw in
+theorem lk_eptFind {s : BS} (hf : vspace.find_asid_raw bst s 2#u64 = ok (.Ok (bwv (S2n + 1)))) :
+    ept.find bst s 2#u64 = ok (.Ok (bwv S2n)) := by
+  have t1 : (bwv (S2n + 1) &&& vspace.ROOT_TAG) = 1#u64 := by simp only [vspace.ROOT_TAG]; rfl
+  have t2 : (bwv (S2n + 1) &&& ~~~vspace.ROOT_TAG) = bwv S2n := by simp only [vspace.ROOT_TAG]; rfl
+  have t3 : vspace.ROOT_S2 = 1#u64 := by unfold vspace.ROOT_S2; rfl
+  unfold ept.find
+  rw [hf, bind_ok]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, t1, t2, t3, bne_self_eq_false,
+    Bool.false_eq_true, if_false]
+
+theorem lk_loop_continue {ptr va table shift level slot word next level' : U64}
+    (hlevel : level < 3#u64) (ha : vspace.entry_addr table va shift = ok slot)
+    (hm : bL.mem SR slot = word) (ht : vspace.is_table word shift = ok true)
+    (hp : vspace.table_of word = ok next) (hne : next ≠ ptr) (hs : level + 1#u64 = ok level') :
+    vspace.unmap_page_table_loop bst SR va ptr table shift level =
+      vspace.unmap_page_table_loop bst SR va ptr next (core.num.U64.wrapping_sub shift 9#u64) level' := by
+  have step : vspace.unmap_page_table_loop.body bst SR va ptr table shift level =
+      ok (.cont (next, core.num.U64.wrapping_sub shift 9#u64, level')) := by
+    unfold vspace.unmap_page_table_loop.body
+    simp only [if_pos hlevel, ha, hm, ht, hp, hs, if_neg hne, lift, bind_ok, bL.read_eq, if_true]
+  unfold vspace.unmap_page_table_loop
+  conv_lhs =>
+    rw [loop]
+    dsimp only
+    rw [step, bind_ok]
+
+theorem lk_loop_done {ptr va table shift level slot word : U64}
+    (hlevel : level < 3#u64) (ha : vspace.entry_addr table va shift = ok slot)
+    (hm : bL.mem SR slot = word) (ht : vspace.is_table word shift = ok true)
+    (hp : vspace.table_of word = ok ptr) :
+    vspace.unmap_page_table_loop bst SR va ptr table shift level = ok (some slot) := by
+  have step : vspace.unmap_page_table_loop.body bst SR va ptr table shift level =
+      ok (.done (some slot)) := by
+    unfold vspace.unmap_page_table_loop.body
+    simp only [if_pos hlevel, ha, hm, ht, hp, lift, bind_ok, bL.read_eq, if_true, if_pos rfl]
+  unfold vspace.unmap_page_table_loop
+  rw [loop]
+  dsimp only
+  rw [step, bind_ok]
+
+theorem lk_eloop_done {ptr ipa table shift mask rem slot word : U64}
+    (hr : rem > 0#u64) (ha : ept.entry_addr table ipa shift mask = ok slot)
+    (hm : bL.mem SR slot = word) (ht : ept.is_table word shift = ok true)
+    (hp : ept.table_of word = ok ptr) :
+    ept.unmap_table_loop bst SR ipa ptr table shift mask rem = ok (some slot) := by
+  have step : ept.unmap_table_loop.body bst SR ipa ptr table shift mask rem = ok (.done (some slot)) := by
+    unfold ept.unmap_table_loop.body
+    simp only [if_pos hr, ha, hm, ht, hp, lift, bind_ok, bL.read_eq, if_true, if_pos rfl]
+  unfold ept.unmap_table_loop
+  rw [loop]
+  dsimp only
+  rw [step, bind_ok]
+
+/-- The Stage-2 walk to `T2n` at ASID 2, address 0: one level below the root. -/
+theorem lk_ewalk (P : BootLay1 kb ib nc) :
+    ept.unmap_table_loop bst SR 0#u64 (bwv T2n) (bwv S2n) 30#u64 1023#u64 2#u64 = ok (some (bwv S2n)) := by
+  have h0 : bL.mem SR (bwv S2n) = bwv (tabE T2n) :=
+    lk_word_s2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P.w0.nc128 0#u64 (by simp)
+  have ha : ept.entry_addr (bwv S2n) 0#u64 30#u64 1023#u64 = ok (bwv S2n) := by
+    unfold ept.entry_addr; simp only [lift, bind_ok]; rfl
+  have ht : ept.is_table (bwv (tabE T2n)) 30#u64 = ok true := by
+    rw [ept_is_tableE]
+    exact boot_is_table (by unfold vspace.PAGE_BITS; decide) (tabDesc_of (Or.inl rfl)).and3
+  have hp : ept.table_of (bwv (tabE T2n)) = ok (bwv T2n) := by
+    simp only [ept.table_of, layout.pptr, lift, bind_ok, lk_tabT2]
+  exact lk_eloop_done (by decide) ha h0 ht hp
 
 end r2lk
 
