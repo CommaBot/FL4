@@ -59,7 +59,8 @@ theorem JStage3A.finishPcA
   have e := hk.symm.trans hy
   cases e
   have r := R.regs .nextIP
-  have e : regIdxA .nextIP = layout.reg.NEXT_IP := by unfold regIdxA layout.reg.NEXT_IP; rfl
+  have e : regIdxA .nextIP = layout.reg.NEXT_IP := by
+    apply UScalar.eq_of_val_eq; rw [layout.reg.NEXT_IP.val_eq]; rfl
   rw [e] at r
   exact r
 
@@ -127,13 +128,28 @@ theorem JStage3A.finishCompleteA
   refine ⟨σ2, hcr, ?_⟩
   have Y := J2.yieldQueueA
   have N := Y.sched.toSchedSRN
-  exact { sched := { sch := N.sch, rest := N.rest, scr := N.scr, scp := N.scp, thT := N.thT, place := N.place,
+  exact { sched := { sch := N.sch, rest := { rq := N.rest.rq, rqDom := N.rest.rqDom, rel := N.rest.rel, consumed := N.rest.consumed,
+                     repr := N.rest.repr, curDom := N.rest.curDom, domTime := N.rest.domTime, prio := N.rest.prio,
+                     scMem := N.rest.scMem, refillMax := N.rest.refillMax }, scr := N.scr, scp := N.scp, thT := N.thT, place := N.place,
                      csN := N.csN, ksFit := N.ksFit, curT := N.curT, core := N.core, curOn := N.curOn, run := N.run,
                      actOn := N.actOn, cscC := N.cscC, inv := N.inv, scCore := N.scCore, cscAll := N.cscAll,
                      rd := Y.sched.rd }
           states := Y.states, mcp := Y.mcp, links := Y.links }
 
 end
+
+/-- **`FinishVcpuReadyA` from the record** (module docstring): the four fields. -/
+theorem JStage3A.finishVcpuReadyA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR) (hVR : VcpuVmRootA st ar AR)
+    {y : Tcb} (hy : σ.kheap σ.curThread = some (.tcb y)) :
+    FinishVcpuReadyA (st := st) Z m κ s a σ y ar where
+  links := J.toVcpuCoreA hNoSw
+  pc := fun _ => J.finishPcA hy
+  notification := fun _ => J.finishNtfnA hy
+  complete := fun _ => J.finishCompleteA hNoSw hP hAK hVR
 
 end
 
