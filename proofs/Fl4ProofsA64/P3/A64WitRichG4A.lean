@@ -238,8 +238,9 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
     intro c hc x n hk
     have hc' : c ∈ (w1H KB IB 1).scs := rich_C.1 hc
     have hk' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext x n) := by
-      have := richK_sc hk
-      rwa [scNameA_richMA, richK_scName hc'] at this
+      have h2 : richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) = some (.schedContext x n) := hk
+      rw [richK_scName hc'] at h2
+      exact h2
     obtain ⟨h1, h2⟩ := J1.scSize c hc' x n hk'
     exact ⟨by rw [rich_scBits hc']; exact h1, fun hni => by rw [rich_scBits hc']; exact h2 hni⟩
   case idleNoFault =>
@@ -251,9 +252,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
     rw [richK_idleT hc1]; exact hx
   case activeReplyScs =>
     intro p y k hk hne
-    exact J1.activeReplyScs p y k (richK_sc hk |> fun h => by
-      rw [scNameA_richMA, richK_scName] at h
-      all_goals sorry) hne
+    exact J1.activeReplyScs p y k (richK_sc hk) hne
   all_goals sorry
 
 end g4
