@@ -96,15 +96,126 @@ end kframe
 section g4
 variable {r now mt sl : U64} {uw : U64 → U64}
 
-theorem rich_tcbs : (richH KB IB 1).tcbs = (w1H KB IB 1).tcbs ∪ {bwv TVn} := by sorry
-theorem rich_scs : (richH KB IB 1).scs = (w1H KB IB 1).scs := by sorry
+theorem w1H_lt {q : U64} {k : HKind} (h : w1H KB IB 1 q = some k) : q.val < S2n := by
+  have hp : 0 < 2 ^ k.bits := by positivity
+  rcases w1H_pos lay1 h with ⟨-, hb⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨j, -, hj, -, e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ <;> omega
+
+theorem rich_H_old {q : U64} (h : q.val < S2n) : richH KB IB 1 q = w1H KB IB 1 q := by
+  unfold richH
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem rich_H_cases {q : U64} {k : HKind} (h : richH KB IB 1 q = some k) :
+    (q.val < S2n ∧ w1H KB IB 1 q = some k) ∨ k = .tcb ∨ k = .other 12 ∨ k = .other 21 ∨ k = .other 13 := by
+  by_cases hq : q.val < S2n
+  · exact Or.inl ⟨hq, by rwa [← rich_H_old hq]⟩
+  · right
+    unfold richH at h
+    split_ifs at h <;> first | (cases h; simp) | (exact absurd (w1H_lt h) hq)
+
+theorem rich_tcbs : (richH KB IB 1).tcbs = (w1H KB IB 1).tcbs ∪ {bwv TVn} := by
+  ext q
+  constructor
+  · intro h
+    by_cases hq : q.val < S2n
+    · left; show w1H KB IB 1 q = some .tcb; rw [← rich_H_old hq]; exact h
+    · right
+      show q = bwv TVn
+      have h' : richH KB IB 1 q = some .tcb := h
+      unfold richH at h'
+      split_ifs at h' with e1 <;>
+        first | exact UScalar.eq_of_val_eq (e1.trans vTV.symm) | (cases h') | exact absurd (w1H_lt h') hq
+  · rintro (h | h)
+    · show richH KB IB 1 q = some .tcb
+      rw [rich_H_old (w1H_lt h)]; exact h
+    · have e : q = bwv TVn := h
+      subst e
+      show richH KB IB 1 (bwv TVn) = some .tcb
+      unfold richH; rw [if_pos vTV]
+
+theorem rich_scs : (richH KB IB 1).scs = (w1H KB IB 1).scs := by
+  ext q
+  constructor
+  · rintro ⟨z, h⟩
+    rcases rich_H_cases h with ⟨-, h'⟩ | e | e | e | e
+    · exact ⟨z, h'⟩
+    all_goals cases e
+  · rintro ⟨z, h⟩
+    exact ⟨z, by rw [rich_H_old (w1H_lt h)]; exact h⟩
+
+theorem rich_scBits {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
+    (richH KB IB 1).scBits c = (w1H KB IB 1).scBits c := by
+  obtain ⟨z, hz⟩ := hc
+  unfold Heap.scBits
+  rw [rich_H_old (w1H_lt hz)]
+
+theorem rich_C {c : U64} : c ∈ (richZA KB IB 1).C ↔ c ∈ (w1ZA KB IB 1).C := by
+  show c ∈ (richH KB IB 1).scs ↔ c ∈ (w1H KB IB 1).scs
+  rw [rich_scs]
+
+theorem rich_T {t : U64} : t ∈ (richZA KB IB 1).T ↔ t ∈ (w1ZA KB IB 1).T ∨ t = bwv TVn := by
+  show t ∈ (richH KB IB 1).tcbs ↔ t ∈ (w1H KB IB 1).tcbs ∨ t = bwv TVn
+  rw [rich_tcbs]; rfl
+
+theorem richK_small {p : Fl4SpecA64.ObjRef} (h : (fl4Ptr p).val < RRn) :
+    richKA KB IB 1 now mt sl p = w1KA KB IB 1 now mt sl p := by
+  have hv : ∀ q : U64, p = specPtr q → (fl4Ptr p).val = q.val := by
+    rintro q rfl; rw [fl4Ptr_specPtr]
+  rcases richK_cases (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) p with
+    e | e | e | e | e | e | e | e | e | e | e
+  · exact e
+  all_goals first
+    | (have := hv _ e; simp only [vTV, vVR, vVB, vRT', vRR] at this; omega)
+    | omega
+
+theorem richK_idleT {c : Nat} (hc : c < 1) :
+    richKA KB IB 1 now mt sl (specPtr (idleTA IB c)) = w1KA KB IB 1 now mt sl (specPtr (idleTA IB c)) := by
+  apply richK_small
+  rw [fl4Ptr_specPtr, idleTA_val (nc := 1) hc]
+  have := ibv
+  omega
+
+/-- A `w1` SC is below `RRn` or the root SC. -/
+theorem w1_sc_val {c : U64} (hc : c ∈ (w1H KB IB 1).scs) : c.val < RRn ∨ c.val = SCb := by
+  rcases w1H_scs lay1 hc with ⟨hb, -⟩ | ⟨e, -⟩
+  · obtain ⟨j, hj, rfl⟩ := bootC_of layA hb
+    left
+    rw [idleSA_val (nc := 1) hj]
+    have := ibv
+    omega
+  · exact Or.inr e
+
+theorem richK_spec {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.val ≠ VBn) (h4 : q.val ≠ RTb)
+    (h5 : q.val ≠ RRb) (g1 : q.val ≠ S2n) (g2 : q.val ≠ HWn) (g3 : q.val ≠ T2n) (g4 : q.val ≠ UPn)
+    (g5 : q.val ≠ PLn) : richKA KB IB 1 now mt sl (specPtr q) = w1KA KB IB 1 now mt sl (specPtr q) := by
+  rcases richK_cases (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) (specPtr q) with
+    e | e | e | e | e | e | e | e | e | e | e
+  · exact e
+  · exact absurd (by simpa [vTV] using congrArg UScalar.val (specPtr_inj e)) h1
+  · exact absurd (by simpa [vVR] using congrArg UScalar.val (specPtr_inj e)) h2
+  · exact absurd (by simpa [vVB] using congrArg UScalar.val (specPtr_inj e)) h3
+  · exact absurd (by simpa [vRT'] using congrArg UScalar.val (specPtr_inj e)) h4
+  · exact absurd (by simpa [vRR] using congrArg UScalar.val (specPtr_inj e)) h5
+  · exact absurd (by rwa [fl4Ptr_specPtr] at e) g1
+  · exact absurd (by rwa [fl4Ptr_specPtr] at e) g2
+  · exact absurd (by rwa [fl4Ptr_specPtr] at e) g3
+  · exact absurd (by rwa [fl4Ptr_specPtr] at e) g4
+  · exact absurd (by rwa [fl4Ptr_specPtr] at e) g5
+
+theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
+    richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) = w1KA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) := by
+  have hv := w1_sc_val hc
+  unfold scNameA
+  split_ifs
+  · exact richK_small (by rw [fl4Ptr_idleSc]; omega)
+  · exact richK_spec (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+      (by omega) (by omega)
 
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
-    RichG4 bst AR (richZA KB IB 1) (richH KB IB 1) OS U Ac Pp Tb Lv (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
-      (fun _ => []) (w1SchedScCoreA IB) 1 J5 J7 (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw)
-      (richMA IB 1) := by
+    RichG4 bst AR (richZA KB IB 1) (richH KB IB 1) OS U Ac Pp Tb Lv (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅
+      w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 J5 J7 (richS KB IB 1 r now mt sl uw) a
+      (richSUA KB IB 1 now mt sl uw) (richMA IB 1) := by
   have J1 := w1_stage3 (kb := KB) (ib := IB) (nc := 1) lay1 canon1.1 canon1.2.1 canon1.2.2 hsc1 hsk1
     (fun (_ : Unit) _ => True) (a := ()) r now mt sl uw trivial (le_of_eq h1.symm) (le_of_eq h1) hsl hr
     (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True) trivial trivial
@@ -115,7 +226,33 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
       schedValid := ?schedValid, domOK := ?domOK, ipiZero := ?ipiZero, symL := ?symL, sidle := ?sidle,
       idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
       utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
-  all_goals (trace_state; sorry)
+  case scCpu => exact fun c hc => J1.scCpu c (rich_C.1 hc)
+  case scNZ => exact fun c hc => J1.scNZ c (rich_C.1 hc)
+  case scCov =>
+    intro p x n h
+    obtain ⟨c, hc, e⟩ := J1.scCov p x n (richK_sc h)
+    exact ⟨c, rich_C.2 hc, e⟩
+  case scSize =>
+    intro c hc x n hk
+    have hc' : c ∈ (w1H KB IB 1).scs := rich_C.1 hc
+    have hk' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext x n) := by
+      have := richK_sc hk
+      rwa [richK_scName hc'] at this
+    obtain ⟨h1, h2⟩ := J1.scSize c hc' x n hk'
+    exact ⟨by rw [rich_scBits hc']; exact h1, fun hni => by rw [rich_scBits hc']; exact h2 hni⟩
+  case idleNoFault =>
+    intro c hc
+    have hc1 : c < 1 := h1 ▸ hc
+    obtain ⟨x, hx, hf⟩ := J1.idleNoFault c hc
+    refine ⟨x, ?_, hf⟩
+    change richKA KB IB 1 now mt sl (specPtr (idleTA IB c)) = some (.tcb x)
+    rw [richK_idleT hc1]; exact hx
+  case activeReplyScs =>
+    intro p y k hk hne
+    exact J1.activeReplyScs p y k (richK_sc hk |> fun h => by
+      rw [richK_scName] at h
+      all_goals sorry) hne
+  all_goals sorry
 
 end g4
 
