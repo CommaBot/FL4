@@ -7,8 +7,12 @@ P3 (aarch64, A64 P7, line `rich`, E5b): **`ptMapHi` / `ptMapS2` end-to-end at th
 * `VsAg`: a state whose current thread, ASID-table word and `w1v` block words are `w1v`'s;
   `findRawG` .. `ptMapS2G`: `VsPremA`'s walks and FL4 runs, restated for any such state.
 
-Named premises: [P] the arch's (`ArchTotal`, `MaxSpi`, `ArchPlat`, `S2IpaE`, `s2_ipa_bits = 40`), `OpaqueWA`-style
-`s2IpaBits = 40`. New module; no existing statement changed.
+* `rich_ptMapHi_wit`, `rich_ptMapS2_wit`: the two arms' conclusions at `rich_syscallA` (cur = root; messages `MsgHi`,
+  `MsgS2` carry `MR0` only: the decode-site facts do not read the other registers).
+
+No [J] binder left: `hTO` / `hEO` are the record's `tabS1` / `tabExt`, `fin` is `J.decodeFinA`'s.
+Named premises: [P] the arch's (`ArchTotal`, `MaxSpi`, `ArchPlat` with `ipa = 40`, `S2IpaE`, `s2_ipa_bits = 40`),
+`fl4A64Platform.s2IpaBits = 40`, `numNodes = 1` and `rich_syscallA`'s. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64WitRichPostA
 import Fl4ProofsA64.P3.A64WitVsArmsA
