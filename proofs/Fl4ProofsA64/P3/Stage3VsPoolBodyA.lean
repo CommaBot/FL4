@@ -228,7 +228,7 @@ theorem decMakePool_invA {ar : machine.Arch A} (s : S) (a : A) (length buf slot 
           rw [capA_eq, bind_ok, cap_is_null_neA hdn] at hr2
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hr2
           cases okinj hr2
-        exact ⟨a0, a1, ptr, fi0, i', b', dst, hx0, hx1, hlen2, ha0, ha1, hcu, hnc, hiOk, hi, hz hi, hbaseOk, hbv,
+        exact ⟨a0, a1, ptr, fi0, i', b', dst, hx0, hx1, hlen2, ha0, ha1, (by first | exact hcu | rfl), hnc, hiOk, hi, hz hi, hbaseOk, hbv,
           hlt, hcd⟩
 
 /-! ## The producer -/
@@ -366,8 +366,8 @@ theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       obtain ⟨u0, u1, urest, hargs⟩ : ∃ u0 u1 urest, argsU = u0 :: u1 :: urest := by
         match argsU, h2 with
         | u0 :: u1 :: urest, _ => exact ⟨u0, u1, urest, rfl⟩
-      have e0 : u0 = a0 := okinj ((Q.F.args 0#u64 u0 (by simp [hargs])).symm.trans ha0)
-      have e1 : u1 = a1 := okinj ((Q.F.args 1#u64 u1 (by simp [hargs])).symm.trans ha1)
+      have e0 : u0 = a0 := okinj ((Q.F.args 0#u64 u0 (by rw [hargs]; rfl)).symm.trans ha0)
+      have e1 : u1 = a1 := okinj ((Q.F.args 1#u64 u1 (by rw [hargs]; rfl)).symm.trans ha1)
       subst e0 e1
       have hl : fl4LabelOf mi.miLabel = fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv := by
         rw [Q.F.lab, hlab]
@@ -376,7 +376,7 @@ theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       have e := dec_asidCtrlA call fl4_abi.label.ARMASIDControlMakePool (List.map UScalar.bv (u0 :: u1 :: urest)) cptr
         sl (y0 :: y1 :: rest) σ
       rw [e]
-      exact (makePool_decOkA (cte := sl) (arest := urest) (a0 := a0) (a1 := a1) (e0 := y0) (e1 := y1)
+      exact (makePool_decOkA (cte := sl) (arest := urest) (a0 := u0) (a1 := u1) (e0 := y0) (e1 := y1)
         (erest := rest) he0 hhasC he_l' hee hiFree hbaseSpec).1
     refine JSyscallA.asidMakePool_scopeA J Q hlab hnN h1 hCs hn hcteC y0.2 dest frame fi i base hAp hAd hdc hCp hCd hdr
       block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc' hiOk hi hfree hbaseOk hbase hlt hcd hpin
