@@ -95,6 +95,7 @@ theorem unmap_page_table_hitA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     have h02 : ¬ (0#u64 : U64) = 2#u64 := by decide
     simp only [lift, bind_ok, rtag, rs2, rhigh, hu, hn, hroot, h01, h02, ↓reduceIte]
     obtain ⟨fd, hfd, hpost⟩ := spec_ex_fd (pt_lookup_from_levelA R hwT hw0 hreachW vaddr pt)
+    show Std.bind (vspace.unmap_page_table_loop st s vaddr pt w0 vspace.TOP_LEVEL_SHIFT 0#u64) _ = _
     rw [hfd, bind_ok]
     cases fd with
     | none =>
@@ -136,6 +137,7 @@ theorem unmap_page_table_hitA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       rw [← hsl] at hwr
       rw [hwr, bind_ok]
   · exfalso
+    change Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = none at hrel
     rw [hvr] at hrel
     cases hrel
 
