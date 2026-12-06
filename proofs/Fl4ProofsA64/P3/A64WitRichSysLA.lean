@@ -284,27 +284,45 @@ theorem rkPR_old {nc i : Nat} (h : IsRk nc i) : rkPR nc i = rkP nc i := by
 
 theorem rkPR_lt (nc i : Nat) : rkPR nc i < 2 ^ 64 := by
   unfold rkPR; split_ifs
-  · unfold newBase; split_ifs <;> norm_num
-  all_goals first | norm_num | exact rkP_lt nc i
+  · unfold newBase; split_ifs <;> decide
+  all_goals first | exact rkP_lt nc i | decide
+
+theorem rkP_mem (nc i : Nat) : rkP nc i = RTb ∨ rkP nc i = RRb ∨ rkP nc i = VSb ∨ rkP nc i = PLb ∨
+    rkP nc i = SCb ∨ rkP nc i = L1b ∨ rkP nc i = L2b ∨ rkP nc i = L3b := by
+  unfold rkP; split_ifs <;> simp
+
+theorem newBase_mem (k : Nat) : newBase k = S2n ∨ newBase k = HWn ∨ newBase k = T2n ∨ newBase k = UPn := by
+  unfold newBase; split_ifs <;> simp
+
+theorem rkPR_key {nc i : Nat} (hi : IsRkR nc i) :
+    (IsRk nc i ∧ rkPR nc i = rkP nc i) ∨ (53 + nc ≤ i ∧ i < 57 + nc ∧ rkPR nc i = newBase (i - (53 + nc))) ∨
+    (i = 58 + nc ∧ rkPR nc i = VBn) ∨ (i = 59 + nc ∧ rkPR nc i = VRn) ∨ (i = 62 + nc ∧ rkPR nc i = TVn) := by
+  by_cases a1 : 53 + nc ≤ i ∧ i < 57 + nc
+  · exact Or.inr (Or.inl ⟨a1.1, a1.2, by unfold rkPR; rw [if_pos a1]⟩)
+  by_cases a2 : i = 58 + nc
+  · exact Or.inr (Or.inr (Or.inl ⟨a2, by unfold rkPR; rw [if_neg a1, if_pos a2]⟩))
+  by_cases a3 : i = 59 + nc
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨a3, by unfold rkPR; rw [if_neg a1, if_neg a2, if_pos a3]⟩)))
+  by_cases a4 : i = 62 + nc
+  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨a4, by unfold rkPR; rw [if_neg a1, if_neg a2, if_neg a3, if_pos a4]⟩)))
+  have ho : IsRk nc i := by unfold IsRkR at hi; unfold IsRk; omega
+  exact Or.inl ⟨ho, rkPR_old ho⟩
 
 theorem rkPR_inj {nc i j : Nat} (hi : IsRkR nc i) (hj : IsRkR nc j) (e : rkPR nc i = rkPR nc j) : i = j := by
-  by_cases oi : IsRk nc i
-  · by_cases oj : IsRk nc j
-    · rw [rkPR_old oi, rkPR_old oj] at e
-      exact rkP_inj oi oj (congrArg bwv e)
-    · rw [rkPR_old oi] at e
-      unfold IsRkR at hi hj; unfold IsRk at oi oj
-      unfold rkPR rkP at e
-      split_ifs at e <;> first | omega | (exfalso; revert e; unfold newBase; split_ifs <;> omega)
-  · by_cases oj : IsRk nc j
-    · rw [rkPR_old oj] at e
-      unfold IsRkR at hi hj; unfold IsRk at oi oj
-      unfold rkPR rkP at e
-      split_ifs at e <;> first | omega | (exfalso; revert e; unfold newBase; split_ifs <;> omega)
-    · unfold IsRkR at hi hj; unfold IsRk at oi oj
-      unfold rkPR at e
-      split_ifs at e <;> first | omega | (exfalso; revert e; unfold newBase; split_ifs <;> omega)
-        | (have := newBase_inj (k := i - (53 + nc)) (l := j - (53 + nc)) (by omega) (by omega) e; omega)
+  have hd : [S2n, HWn, T2n, UPn, VBn, VRn, TVn, RTb, RRb, VSb, PLb, SCb, L1b, L2b, L3b].Nodup := by decide
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil,
+    and_true] at hd
+  have hpi := rkP_mem nc i
+  have hpj := rkP_mem nc j
+  have hni := newBase_mem (i - (53 + nc))
+  have hnj := newBase_mem (j - (53 + nc))
+  rcases rkPR_key hi with ⟨oi, ei⟩ | ⟨l1, l2, ei⟩ | ⟨l1, ei⟩ | ⟨l1, ei⟩ | ⟨l1, ei⟩ <;>
+  rcases rkPR_key hj with ⟨oj, ej⟩ | ⟨m1, m2, ej⟩ | ⟨m1, ej⟩ | ⟨m1, ej⟩ | ⟨m1, ej⟩ <;>
+  rw [ei, ej] at e <;>
+  first
+  | exact rkP_inj oi oj (congrArg bwv e)
+  | (have := newBase_inj (k := i - (53 + nc)) (l := j - (53 + nc)) (by omega) (by omega) e; omega)
+  | omega
 
 theorem rcapOf_lt {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
   unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
@@ -356,7 +374,7 @@ theorem rcapOf_ptr {nc i : Nat} (h : IsRkR nc i) : ptrA (rcapOf nc i) = bwv (rkP
     unfold rcapOf rkPR
     rw [if_neg (by omega), if_neg (by omega), if_pos rfl, if_neg a1, if_neg (by omega), if_neg (by omega), if_pos rfl]
     exact ptrA_of rfl
-  have ho : IsRk nc i := by unfold IsRkR IsRk at h ⊢; omega
+  have ho : IsRk nc i := by unfold IsRkR at h; unfold IsRk; omega
   rw [rkPR_old ho, rcapOf_lt (by unfold IsRk at ho; omega)]
   exact capOf_rkP ho
 
