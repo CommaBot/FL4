@@ -285,7 +285,7 @@ theorem threadSet_mem {σ : State Z} {f : Tcb → Tcb} {p : ObjRef} {x : Unit ×
   obtain ⟨hk, es⟩ := getsTheTcb_mem hz
   dsimp only at hk es h1
   subst es
-  obtain ⟨_, _, e⟩ := setObject_mem h1
+  obtain ⟨_, _, e⟩ := setObject_memC h1
   exact ⟨t, hk, e⟩
 
 theorem partialInv_some_of_ne {α β : Type} [Nonempty α] {f : α → β} {x : β} (h : partialInv f x ≠ none) :
@@ -302,7 +302,7 @@ theorem getNotification_mem {σ : State Z} {p : ObjRef} {y : Notification × Sta
     σ.kheap p = some (.notification y.1) ∧ y.2 = σ := by
   unfold getNotification getSimpleKo at h
   obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  obtain ⟨ko', hk, e⟩ := getObject_memC hz
   cases e
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨-, e2⟩ := hy2
@@ -333,7 +333,7 @@ theorem setNotification_mem {σ : State Z} {p : ObjRef} {n : Notification} {x : 
     ∃ old, σ.kheap p = some (.notification old) ∧ x = ((), updHeap σ p (.notification n)) := by
   unfold setNotification setSimpleKo at h
   obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  obtain ⟨ko', hk, e⟩ := getObject_memC hz
   cases e
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨-, e2⟩ := hy2
@@ -342,7 +342,7 @@ theorem setNotification_mem {σ : State Z} {p : ObjRef} {n : Notification} {x : 
   obtain ⟨hne, e3⟩ := hy3
   subst e3
   obtain ⟨old, ho⟩ := partialInv_some_of_ne hne
-  obtain ⟨_, _, e⟩ := setObject_mem h3
+  obtain ⟨_, _, e⟩ := setObject_memC h3
   exact ⟨old, ho ▸ hk, e⟩
 
 end

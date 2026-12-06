@@ -110,7 +110,7 @@ theorem unbindNotification_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z}
   | some n =>
     rw [hb] at h1
     have ha : (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy := by
-      have := hp.objs _ _ _ (.bound t n .reset ⟨tc, by simp [tcbOf, htc], hb⟩ (Or.inr rfl))
+      have := hp.objs _ _ _ (.bound t n .reset ⟨tc, by simp [tcbOf, htc], hb⟩ (Or.inr (Or.inl rfl)))
       rwa [hown] at this
     exact doUnbindNotification_fin hp ⟨tc, htc, hb⟩ ha h1
 
@@ -218,7 +218,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
   have I2 : Integrity aag (updHeap s0 n (.notification nt'))
       (updHeap (updHeap s0 n (.notification nt')) t (.tcb { tc with tcbState := .restart })) := by
     refine Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_)
-    exact .tcbRestart tc n (by rw [hst]; rfl) ⟨aag.subject, rfl, ha⟩
+    exact .tcbRestart tc n (Or.inl ⟨by rw [hst]; rfl, aag.subject, rfl, ha⟩)
   have P2 := P1.of_shrink htc (new := .tcb { tc with tcbState := .restart })
     ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h⟩
   have Q2 : NtfnQueueOk (updHeap (updHeap s0 n (.notification nt')) t (.tcb { tc with tcbState := .restart })) n := by

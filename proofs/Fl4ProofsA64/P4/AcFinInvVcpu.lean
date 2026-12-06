@@ -21,7 +21,7 @@ def FreeSt (st : ThreadState) : Prop :=
   (∀ p d, st ≠ .blockedOnSend p d) ∧ (∀ p r d, st ≠ .blockedOnReceive p r d) ∧
     (∀ n, st ≠ .blockedOnNotification n) ∧ ∀ r, st ≠ .blockedOnReply r
 
-theorem Unqueued.of_free {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+theorem Unqueued.of_free {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
     (hf : FreeSt x.tcbState) : Unqueued σ t where
   ep p y hn hy hm := by
     obtain ⟨y', hy', hq⟩ := h.ofEp hn
@@ -57,7 +57,7 @@ theorem Unqueued.of_free {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} {x :
 def KV {α : Type} (m : SMonad Unit α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, ObjKeep σ x.2 ∧ CapKeep σ x.2
 
 /-- `m` keeps `K`. -/
-def KP {α : Type} (m : SMonad Unit α) : Prop := ∀ σ, AcInvQcapA σ → ∀ x ∈ (m σ).1, AcInvQcapA x.2
+def KP {α : Type} (m : SMonad Unit α) : Prop := ∀ σ, FinK σ → ∀ x ∈ (m σ).1, FinK x.2
 
 theorem KP.ofKV {α : Type} {m : SMonad Unit α} (h : KV m) : KP m :=
   fun σ hk x hx => hk.keep (h σ x hx).1 (h σ x hx).2
@@ -299,10 +299,10 @@ theorem KV.fl4ReadStateToFrame (vc frame : ObjRef) (m : Word) :
 /-! ## The end of a run -/
 
 /-- `complete_run` of a thread in `runningVM`. -/
-theorem fl4CompleteRun_K {σ : State Unit} (h : AcInvQcapA σ) {ct : ObjRef} {tc : Tcb}
+theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb}
     (hk : σ.kheap ct = some (.tcb tc)) (hf : FreeSt tc.tcbState) {stop : RunStop} {w1 w2 w3 : Word}
     {x : Unit × State Unit} (hx : x ∈ ((fl4CompleteRun ct stop w1 w2 w3 : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 := by
+    FinK x.2 := by
   unfold fl4CompleteRun at hx
   obtain ⟨⟨vcOpt, s0⟩, h1, g1⟩ := bind_mem hx
   unfold getRunVcpu at h1
@@ -317,8 +317,8 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : AcInvQcapA σ) {ct : ObjRef} {tc
   | some vc =>
   rw [hv] at g1
   dsimp only at g1
-  have final : ∀ (s : State Unit), AcInvQcapA s → ∀ (y : Tcb), s.kheap ct = some (.tcb y) → FreeSt y.tcbState →
-      ∀ x ∈ ((setThreadState ct .running : SMonad Unit Unit) s).1, AcInvQcapA x.2 := by
+  have final : ∀ (s : State Unit), FinK s → ∀ (y : Tcb), s.kheap ct = some (.tcb y) → FreeSt y.tcbState →
+      ∀ x ∈ ((setThreadState ct .running : SMonad Unit Unit) s).1, FinK x.2 := by
     intro s hs y hy hfy x hx
     unfold setThreadState at hx
     obtain ⟨⟨u, s1⟩, h2, g2⟩ := bind_mem hx
@@ -335,10 +335,10 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : AcInvQcapA σ) {ct : ObjRef} {tc
     exact K1.of_kheap (kh _ x g2)
   -- everything before the last write keeps what `K` reads
   have split3 : ∀ {α : Type} (m : SMonad Unit α) (f : α → SMonad Unit Unit), KV m →
-      (∀ a (s : State Unit), AcInvQcapA s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →
-        ∀ x ∈ (f a s).1, AcInvQcapA x.2) →
-      ∀ (s : State Unit), AcInvQcapA s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →
-        ∀ x ∈ ((m >>= f) s).1, AcInvQcapA x.2 := by
+      (∀ a (s : State Unit), FinK s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →
+        ∀ x ∈ (f a s).1, FinK x.2) →
+      ∀ (s : State Unit), FinK s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →
+        ∀ x ∈ ((m >>= f) s).1, FinK x.2 := by
     intro α m f hm hf' s hs ⟨y, hy, hfy⟩ x hx
     obtain ⟨z, hz, hx'⟩ := bind_mem hx
     obtain ⟨o, c⟩ := hm s z hz
@@ -390,12 +390,12 @@ theorem fl4VcpuEndRun_K (v : ObjRef) : KP (fl4VcpuEndRun v : SMonad Unit Unit) :
       KV.setRunVcpu _ _
 
 /-- **The VCPU cap arm keeps `K`**: the `hK` of `vcpuArm_fin`. -/
-theorem vcpuArm_K (v : ObjRef) (σ : State Unit) (final : Bool) (h : AcInvQcapA σ) :
-    ∀ x ∈ (fl4FinaliseCap (.archObjectCap (.vcpuCap v)) final σ).1, AcInvQcapA x.2 := by
+theorem vcpuArm_K (v : ObjRef) (σ : State Unit) (final : Bool) (h : FinK σ) :
+    ∀ x ∈ (fl4FinaliseCap (.archObjectCap (.vcpuCap v)) final σ).1, FinK x.2 := by
   intro x hx
   unfold fl4FinaliseCap at hx
   obtain ⟨⟨u, s⟩, h1, g⟩ := bind_mem hx
-  have K1 : AcInvQcapA s := by
+  have K1 : FinK s := by
     rcases when_mem h1 with h' | h'
     · exact fl4VcpuEndRun_K v σ h _ h'
     · cases h'; exact h

@@ -42,7 +42,7 @@ theorem getCap_holder {σ : State Unit} {ptr : CslotPtr} {y : Cap × State Unit}
   obtain ⟨oref, cref⟩ := ptr
   unfold getCap at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko, hk, rfl⟩ := getObject_mem hy1
+  obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
   cases ko with
   | cnode sz cn =>
     dsimp only at h1
@@ -157,7 +157,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
     obtain ⟨cap', s1', h1', e1⟩ := liftE_mem h1
     cases e1
     have hholder := getCap_holder h1'
-    obtain ⟨hcap, es⟩ := getCap_mem h1'
+    obtain ⟨hcap, es⟩ := getCap_memC h1'
     dsimp only at hcap es
     subst es
     by_cases hnull : cap = .nullCap
@@ -286,7 +286,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
           · obtain ⟨_, _, _, e3⟩ := liftE_mem h3; cases e3
           obtain ⟨nc', s3', h3', e3⟩ := liftE_mem h3
           cases e3
-          obtain ⟨-, es3⟩ := getCap_mem h3'
+          obtain ⟨-, es3⟩ := getCap_memC h3'
           dsimp only at es3
           subst es3
           dsimp only at hy3
@@ -383,7 +383,7 @@ theorem capRevoke_fin {K : State Unit → Prop} {Fn : FinFnA} (hF : FinOk aag K 
     · obtain ⟨_, _, _, e1⟩ := liftE_mem h1; cases e1
     obtain ⟨c', s1', h1', e1⟩ := liftE_mem h1
     cases e1
-    obtain ⟨-, es⟩ := getCap_mem h1'
+    obtain ⟨-, es⟩ := getCap_memC h1'
     dsimp only at es
     subst es
     rcases bindE_mem hz1 with ⟨cdt, s2, h2, hz2⟩ | ⟨e, s2, h2, -⟩
@@ -418,7 +418,7 @@ theorem capRevoke_fin {K : State Unit → Prop} {Fn : FinFnA} (hF : FinOk aag K 
     · obtain ⟨_, _, _, e5⟩ := liftE_mem h5; cases e5
     obtain ⟨cc', s5', h5', e5⟩ := liftE_mem h5
     cases e5
-    obtain ⟨-, es5⟩ := getCap_mem h5'
+    obtain ⟨-, es5⟩ := getCap_memC h5'
     dsimp only at es5
     subst es5
     rcases bindE_mem hz5 with ⟨u6, s6, h6, hz6⟩ | ⟨e, s6, h6, -⟩

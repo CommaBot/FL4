@@ -15,7 +15,7 @@ noncomputable section
 
 /-- `m` keeps `K`, the available caps and the states and bindings of threads. -/
 def KT {α : Type} (m : SMonad Unit α) : Prop :=
-  ∀ σ, AcInvQcapA σ → ∀ x ∈ (m σ).1, AcInvQcapA x.2 ∧ (∀ c, Avail σ c → Avail x.2 c) ∧
+  ∀ σ, FinK σ → ∀ x ∈ (m σ).1, FinK x.2 ∧ (∀ c, Avail σ c → Avail x.2 c) ∧
     ∀ t tc, σ.kheap t = some (.tcb tc) → ∃ tc', x.2.kheap t = some (.tcb tc') ∧ tc'.tcbState = tc.tcbState ∧
       tc'.tcbBoundNotification = tc.tcbBoundNotification
 
@@ -100,10 +100,10 @@ theorem KT.getSkObjRef {α : Type} [Nonempty α] (C : α → KernelObject) (f : 
 /-! ## Writes -/
 
 /-- A TCB write keeping state, binding and cap slots. -/
-theorem kt_tcb {σ : State Unit} (hk : AcInvQcapA σ) {t : ObjRef} {x x' : Tcb} (h : σ.kheap t = some (.tcb x))
+theorem kt_tcb {σ : State Unit} (hk : FinK σ) {t : ObjRef} {x x' : Tcb} (h : σ.kheap t = some (.tcb x))
     (hs : x'.tcbState = x.tcbState) (hb : x'.tcbBoundNotification = x.tcbBoundNotification)
     (hc : capOf (.tcb x') = capOf (.tcb x)) :
-    AcInvQcapA (updHeap σ t (.tcb x')) ∧ (∀ c, Avail σ c → Avail (updHeap σ t (.tcb x')) c) ∧
+    FinK (updHeap σ t (.tcb x')) ∧ (∀ c, Avail σ c → Avail (updHeap σ t (.tcb x')) c) ∧
       ∀ u tc, σ.kheap u = some (.tcb tc) → ∃ tc', (updHeap σ t (.tcb x')).kheap u = some (.tcb tc') ∧
         tc'.tcbState = tc.tcbState ∧ tc'.tcbBoundNotification = tc.tcbBoundNotification := by
   obtain ⟨o, c⟩ := kv_tcb h hs hb hc
@@ -260,9 +260,9 @@ theorem KT.replyUnlinkSc (sc r : ObjRef) : KT (Fl4SpecA64.replyUnlinkSc sc r : S
 /-- One `KT` step before a continuation that needs the thread still waiting for the reply. -/
 theorem kt_step {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (hm : KT m) {t r : ObjRef}
     {P : State Unit → Prop}
-    (hf : ∀ a (s : State Unit), AcInvQcapA s → (∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) →
+    (hf : ∀ a (s : State Unit), FinK s → (∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) →
       ∀ x ∈ (f a s).1, P x.2)
-    (s : State Unit) (hk : AcInvQcapA s) (hb : ∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) :
+    (s : State Unit) (hk : FinK s) (hb : ∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) :
     ∀ x ∈ ((m >>= f) s).1, P x.2 := by
   intro x hx
   obtain ⟨y, hy, hys⟩ := hb
@@ -273,9 +273,9 @@ theorem kt_step {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
 
 /-! ## Dequeues -/
 
-theorem epDequeue_K {σ : State Unit} (h : AcInvQcapA σ) {t p : ObjRef} {x : Unit × State Unit}
+theorem epDequeue_K {σ : State Unit} (h : FinK σ) {t p : ObjRef} {x : Unit × State Unit}
     (hx : x ∈ ((tcbEpDequeue t p : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ (∀ u tc, σ.kheap u = some (.tcb tc) → x.2.kheap u = some (.tcb tc)) ∧
+    FinK x.2 ∧ (∀ u tc, σ.kheap u = some (.tcb tc) → x.2.kheap u = some (.tcb tc)) ∧
       ∀ y, x.2.kheap p = some (.endpoint y) → t ∉ y.epQueue := by
   unfold tcbEpDequeue at hx
   obtain ⟨⟨ep, s0⟩, hg, d1⟩ := bind_mem hx
@@ -333,9 +333,9 @@ theorem epDequeue_K {σ : State Unit} (h : AcInvQcapA σ) {t p : ObjRef} {x : Un
     cases hy
     exact (hsub t hm).2 rfl
 
-theorem ntfnDequeue_K {σ : State Unit} (h : AcInvQcapA σ) {t n : ObjRef} {x : Unit × State Unit}
+theorem ntfnDequeue_K {σ : State Unit} (h : FinK σ) {t n : ObjRef} {x : Unit × State Unit}
     (hx : x ∈ ((tcbNtfnDequeue t n : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ (∀ u tc, σ.kheap u = some (.tcb tc) → x.2.kheap u = some (.tcb tc)) ∧
+    FinK x.2 ∧ (∀ u tc, σ.kheap u = some (.tcb tc) → x.2.kheap u = some (.tcb tc)) ∧
       ∀ y q, x.2.kheap n = some (.notification y) → y.ntfnObj = .waitingNtfn q → t ∉ q := by
   unfold tcbNtfnDequeue at hx
   obtain ⟨⟨nt, s0⟩, hg, d1⟩ := bind_mem hx
@@ -395,7 +395,7 @@ theorem ntfnDequeue_K {σ : State Unit} (h : AcInvQcapA σ) {t n : ObjRef} {x : 
     cases hy
     exact (hrest q' hq' t hm).2 rfl
 
-theorem Unqueued.of_ntfnDequeued {σ : State Unit} (h : AcInvQcapA σ) {t n : ObjRef} {x : Tcb}
+theorem Unqueued.of_ntfnDequeued {σ : State Unit} (h : FinK σ) {t n : ObjRef} {x : Tcb}
     (hk : σ.kheap t = some (.tcb x)) (hst : x.tcbState = .blockedOnNotification n)
     (hq : ∀ y q, σ.kheap n = some (.notification y) → y.ntfnObj = .waitingNtfn q → t ∉ q) : Unqueued σ t where
   ep p y hn hy hm := by
@@ -429,11 +429,11 @@ theorem freeSt_inactive : FreeSt .inactive := by
 
 /-- `replyUnlinkTcb` of a thread waiting for the reply, or receiving with the Reply object reserved and already
 dequeued. -/
-theorem replyUnlinkTcb_K {σ : State Unit} (h : AcInvQcapA σ) {t r : ObjRef} {x : Unit × State Unit}
+theorem replyUnlinkTcb_K {σ : State Unit} (h : FinK σ) {t r : ObjRef} {x : Unit × State Unit}
     (hq : ∀ tc, σ.kheap t = some (.tcb tc) → ∀ p d, tc.tcbState = .blockedOnReceive p (some r) d →
       ∀ y, σ.kheap p = some (.endpoint y) → t ∉ y.epQueue)
     (hx : x ∈ ((replyUnlinkTcb t r : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ ∃ tc, x.2.kheap t = some (.tcb tc) ∧ FreeSt tc.tcbState := by
+    FinK x.2 ∧ ∃ tc, x.2.kheap t = some (.tcb tc) ∧ FreeSt tc.tcbState := by
   unfold replyUnlinkTcb setReplyObjRef updateSkObjRef at hx
   obtain ⟨⟨rep, s0⟩, w1, v1⟩ := bind_mem hx
   obtain ⟨hrk, es⟩ := getReply_mem w1
@@ -512,14 +512,14 @@ theorem replyUnlinkTcb_K {σ : State Unit} (h : AcInvQcapA σ) {t r : ObjRef} {x
 
 /-- The result of cancelling: `K`, and the thread is not blocked. -/
 def Cancelled (t : ObjRef) (σ : State Unit) : Prop :=
-  AcInvQcapA σ ∧ ∃ tc, σ.kheap t = some (.tcb tc) ∧ FreeSt tc.tcbState
+  FinK σ ∧ ∃ tc, σ.kheap t = some (.tcb tc) ∧ FreeSt tc.tcbState
 
-theorem inactive_K {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} (u : Unqueued σ t) {x : Unit × State Unit}
+theorem inactive_K {σ : State Unit} (h : FinK σ) {t : ObjRef} (u : Unqueued σ t) {x : Unit × State Unit}
     (hx : x ∈ ((setThreadState t .inactive : SMonad Unit Unit) σ).1) : Cancelled t x.2 := by
   obtain ⟨K, -, y, hy, hs⟩ := setThreadState_K h u hx
   exact ⟨K, y, hy, hs ▸ freeSt_inactive⟩
 
-theorem replyRemoveTcb_K {σ : State Unit} (h : AcInvQcapA σ) {t r : ObjRef} {x : Unit × State Unit}
+theorem replyRemoveTcb_K {σ : State Unit} (h : FinK σ) {t r : ObjRef} {x : Unit × State Unit}
     (hx : x ∈ ((replyRemoveTcb t r : SMonad Unit Unit) σ).1) : Cancelled t x.2 := by
   unfold replyRemoveTcb at hx
   obtain ⟨⟨st, s0⟩, w1, v1⟩ := bind_mem hx
@@ -533,7 +533,7 @@ theorem replyRemoveTcb_K {σ : State Unit} (h : AcInvQcapA σ) {t r : ObjRef} {x
   obtain ⟨⟨o, s1⟩, w3, v3⟩ := bind_mem v2
   have e3 : (o, s1) = (scWithReply r σ, σ) := w3
   cases e3
-  have fin : ∀ (s : State Unit), AcInvQcapA s → (∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) →
+  have fin : ∀ (s : State Unit), FinK s → (∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) →
       ∀ x ∈ ((replyUnlinkTcb t r : SMonad Unit Unit) s).1, Cancelled t x.2 := by
     intro s hk ⟨y, hy, hys⟩ x hx
     exact replyUnlinkTcb_K hk (fun tc' h' p d e => by
@@ -561,7 +561,7 @@ theorem replyRemoveTcb_K {σ : State Unit} (h : AcInvQcapA σ) {t r : ObjRef} {x
     refine kt_step (KT.setReplySc _ _) fun _ => ?_
     exact fin
 
-theorem cancelIpc_K {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} {x : Unit × State Unit}
+theorem cancelIpc_K {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Unit × State Unit}
     (hx : x ∈ ((cancelIpc t : SMonad Unit Unit) σ).1) : Cancelled t x.2 := by
   unfold cancelIpc at hx
   obtain ⟨⟨st, s0⟩, w1, v1⟩ := bind_mem hx
@@ -651,12 +651,12 @@ theorem cancelIpc_K {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} {x : Unit
     refine free _ ?_ ?_ ?_ ?_ <;> intros <;> intro e <;> cases e
 
 /-- `replyRemove` of a thread waiting for the reply. -/
-theorem replyRemove_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {t r : ObjRef} {tc : Tcb}
+theorem replyRemove_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t r : ObjRef} {tc : Tcb}
     (htc : σ.kheap t = some (.tcb tc)) (hs : tc.tcbState = .blockedOnReply r) {x : Unit × State Unit}
-    (hx : x ∈ ((replyRemove t r : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+    (hx : x ∈ ((replyRemove t r : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold replyRemove at hx
-  have fin : ∀ (s : State Unit), AcInvQcapA s → (∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) →
-      ∀ x ∈ ((replyUnlinkTcb t r : SMonad Unit Unit) s).1, AcInvQcapA x.2 := by
+  have fin : ∀ (s : State Unit), FinK s → (∃ y, s.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r) →
+      ∀ x ∈ ((replyUnlinkTcb t r : SMonad Unit Unit) s).1, FinK x.2 := by
     intro s hk ⟨y, hy, hys⟩ x hx
     exact (replyUnlinkTcb_K hk (fun tc' h' p d e => by
       cases hy.symm.trans h'
@@ -664,7 +664,7 @@ theorem replyRemove_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {t
       cases e) hx).1
   have getR : KT (getReply r : SMonad Unit Reply) := KT.same fun _ _ hx => (getReply_mem hx).2
   have hb : ∃ y, σ.kheap t = some (.tcb y) ∧ y.tcbState = .blockedOnReply r := ⟨tc, htc, hs⟩
-  refine kt_step (P := AcInvQcapA) getR (fun rep => ?_) σ h hb x hx
+  refine kt_step (P := FinK) getR (fun rep => ?_) σ h hb x hx
   refine kt_step (KT.assert _) fun _ => ?_
   refine kt_step (KT.gets _) fun o => ?_
   cases o with
@@ -810,8 +810,8 @@ theorem KT.unbindFromSc (hS : SchedKeepK) (t : ObjRef) : KT (Fl4SpecA64.unbindFr
 
 /-! ## `suspend` -/
 
-theorem suspend_K {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} {x : Unit × State Unit}
-    (hx : x ∈ ((suspend t : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem suspend_K {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Unit × State Unit}
+    (hx : x ∈ ((suspend t : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold suspend at hx
   obtain ⟨⟨u1, s1⟩, w1, v1⟩ := bind_mem hx
   obtain ⟨K1, tc, htc, hf⟩ := cancelIpc_K h w1

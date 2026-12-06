@@ -123,9 +123,9 @@ theorem replyArm_K (hS : SchedKeepK) (r : ObjRef) : KP (getReplyTcb r >>= fun tp
       rw [hs] at v2
       exact (cancelIpc_K h v2).1
 
-theorem ntfnArm_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {n : ObjRef} (hn : NamedNtfn σ n)
+theorem ntfnArm_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {n : ObjRef} (hn : NamedNtfn σ n)
     {x : Unit × State Unit} (hx : x ∈ ((schedContextMaybeUnbindNtfn n >>= fun _ => unbindMaybeNotification n >>=
-      fun _ => cancelAllSignals n : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+      fun _ => cancelAllSignals n : SMonad Unit Unit) σ).1) : FinK x.2 := by
   obtain ⟨⟨u1, s1⟩, w1, v1⟩ := bind_mem hx
   obtain ⟨K1, A1, -⟩ := KT.schedContextMaybeUnbindNtfn n σ h _ w1
   have n1 := hn.mono A1
@@ -133,9 +133,9 @@ theorem ntfnArm_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {n : O
   have K2 := K1.unbindMaybeNotification n1 w2
   exact cancelAllSignals_K hS K2 (n1.mono (unbindMaybeNotification_avail w2)) v2
 
-theorem fastFinalise_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {cap : Cap} (ha : Avail σ cap)
+theorem fastFinalise_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap : Cap} (ha : Avail σ cap)
     {final : Bool} {x : Unit × State Unit} (hx : x ∈ ((fastFinalise cap final : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 := by
+    FinK x.2 := by
   cases cap with
   | nullCap =>
     have e := pure_mem (show x ∈ ((Pure.pure () : SMonad Unit Unit) σ).1 from hx)
@@ -176,14 +176,14 @@ theorem deletingIrqHandler_K (hS : SchedKeepK) (irq : Irq) : KP (deletingIrqHand
 /-! ## Every arm -/
 
 /-- **`fl4FinaliseCap` keeps `K`**, for every cap but the arch caps `ArchFinOk` covers. -/
-theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {cap : Cap} {slot : CslotPtr}
+theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap : Cap} {slot : CslotPtr}
     (hh : HolderOkA σ slot.1) (hc : capsOfState σ slot = some cap)
     (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
-    (hx : x ∈ (fl4FinaliseCap cap final σ).1) : AcInvQcapA x.2 := by
+    (hx : x ∈ (fl4FinaliseCap cap final σ).1) : FinK x.2 := by
   have ha : Avail σ cap := ⟨slot, hh, hc⟩
   have ret : ∀ {α β : Type} (m : SMonad Unit α) (g : α → β), KP m → KP (NonDet.liftM g m) := fun m g hm =>
     KP.bind hm fun _ => KP.ofKV (KV.pure _)
-  have pur : ∀ (v : Cap × Cap), x ∈ ((Pure.pure v : SMonad Unit (Cap × Cap)) σ).1 → AcInvQcapA x.2 := fun v w => by
+  have pur : ∀ (v : Cap × Cap), x ∈ ((Pure.pure v : SMonad Unit (Cap × Cap)) σ).1 → FinK x.2 := fun v w => by
     rw [pure_mem w]; exact h
   cases cap with
   | nullCap => exact pur _ hx

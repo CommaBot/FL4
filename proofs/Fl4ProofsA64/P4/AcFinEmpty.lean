@@ -70,7 +70,7 @@ theorem emptySlot_fin {σ : State Z} {slot : CslotPtr} {cl : Cap} {x : Unit × S
   dsimp only at hown
   unfold emptySlot at h
   obtain ⟨⟨c, s0⟩, hy, h1⟩ := bind_mem h
-  obtain ⟨-, e0⟩ := getCap_mem hy
+  obtain ⟨-, e0⟩ := getCap_memC hy
   dsimp only at e0 h1
   subst e0
   by_cases hc : c = .nullCap
@@ -129,11 +129,11 @@ theorem capSwapForDelete_fin {σ : State Z} {s1 s2 : CslotPtr} {x : Unit × Stat
   by_cases hne : s1 ≠ s2
   · rw [if_pos hne] at h
     obtain ⟨⟨c1, t1⟩, hy1, h1'⟩ := bind_mem h
-    obtain ⟨hc1, e1⟩ := getCap_mem hy1
+    obtain ⟨hc1, e1⟩ := getCap_memC hy1
     dsimp only at e1 h1' hc1
     subst e1
     obtain ⟨⟨c2, t2⟩, hy2, h2'⟩ := bind_mem h1'
-    obtain ⟨hc2, e2⟩ := getCap_mem hy2
+    obtain ⟨hc2, e2⟩ := getCap_memC hy2
     dsimp only at e2 h2' hc2
     subst e2
     exact capSwap_step hp h1 h2 ⟨c1, hc1, AuthDerived.refl _⟩ ⟨c2, hc2, AuthDerived.refl _⟩ h2'

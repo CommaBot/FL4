@@ -2,16 +2,18 @@
 P4 (DESIGN.md §9), FinInv, AArch64: **the loop invariant `K` of finalisation** and its preservation by the cap writes of
 the recursion (`FinStable`, `P4/AcFinRec`).
 
-`K` is the cap-reachable queue / link invariant `AcInvQcapA` (`P4/AcInvQA`): the facts `unbindMaybeNotification`,
+`K` is `FinK`: the cap-reachable queue / link invariant `AcInvQcapA` (`P4/AcInvQA`) and `FrameNoWrapA` (`P4/AcInvFrA`): the facts `unbindMaybeNotification`,
 `cancelAllSignals`, `cancelAllIpc` and the reply arm read about the object a cap names. It holds at every kernel entry
-(`AcInvQcapA.ofEntry`, `w1_acInvQcap`; no premise added).
+(`FinK.ofEntry`, `w1_finK`; no premise added).
 
 `K` reads the heap only through the endpoint, notification and Reply objects and each TCB's state and bound
 notification (`ObjKeep`), and the caps of TCB and well-formed CNode slots only through which queue-naming caps exist
-(`CapKeep`): `AcInvQcapA.keep` is the one preservation rule. No premises.
+(`CapKeep`): `FinK.keep` is the one preservation rule. No premises.
 -/
 import Fl4ProofsA64.P4.AcFinArms
 import Fl4ProofsA64.P4.AcInvQA
+import Fl4ProofsA64.P4.AcInvQBridgeA
+import Fl4ProofsA64.P4.AcInvFrA
 
 namespace Fl4ProofsA64.P4
 
@@ -26,10 +28,12 @@ variable {Z : Type} [StateExt Z]
 
 /-- The cap names an object whose queue or link `K` speaks of. -/
 def NamesQ (c : Cap) : Prop :=
-  (∃ p b r, c = .endpointCap p b r) ∨ (∃ p b r, c = .notificationCap p b r) ∨ ∃ r rr, c = .replyCap r rr
+  (∃ p b r, c = .endpointCap p b r) ∨ (∃ p b r, c = .notificationCap p b r) ∨ (∃ r rr, c = .replyCap r rr) ∨
+    ∃ p R sz dev md, c = .archObjectCap (.frameCap p R sz dev md)
 
 theorem ZombieOrNull.not_namesQ {c : Cap} (h : ZombieOrNull c) : ¬ NamesQ c := by
-  rcases h with rfl | ⟨_, _, _, rfl⟩ <;> rintro (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩) <;> cases e
+  rcases h with rfl | ⟨_, _, _, rfl⟩ <;>
+    rintro (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩) <;> cases e
 
 /-- The cap is in a slot of a TCB or a well-formed CNode. -/
 def Avail (σ : State Z) (c : Cap) : Prop := ∃ sl : CslotPtr, HolderOkA σ sl.1 ∧ capsOfState σ sl = some c
@@ -57,9 +61,19 @@ theorem CapKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : CapKeep
   · unfold HolderOkA at h1 ⊢; rwa [h] at h1
   · unfold capsOfState at h2 ⊢; rwa [h] at h2
 
+/-- **`K`**: the cap-reachable queue / link invariant, and no frame cap in a slot wraps (`vcpuArm_fin`'s `hW`). -/
+structure FinK (σ : State Unit) : Prop extends AcInvQcapA σ where
+  frame : FrameNoWrapA σ
+
+theorem frameNoWrap_keep {σ σ' : State Unit} (h : FrameNoWrapA σ) (c : CapKeep σ σ') : FrameNoWrapA σ' := by
+  intro sl p R sz dev md hh hc
+  obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr (Or.inr ⟨p, R, sz, dev, md, rfl⟩))) ⟨sl, hh, hc⟩
+  exact h sl0 p R sz dev md h0 c0
+
 /-- **The preservation rule of `K`.** -/
-theorem AcInvQcapA.keep {σ σ' : State Unit} (h : AcInvQcapA σ) (o : ObjKeep σ σ') (c : CapKeep σ σ') :
-    AcInvQcapA σ' where
+theorem FinK.keep {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (c : CapKeep σ σ') :
+    FinK σ' where
+  frame := frameNoWrap_keep h.frame c
   epCap sl p b r hh hc := by
     obtain ⟨sl0, h0, c0⟩ := c _ (Or.inl ⟨p, b, r, rfl⟩) ⟨sl, hh, hc⟩
     obtain ⟨y, hy, hq⟩ := h.epCap sl0 p b r h0 c0
@@ -78,14 +92,14 @@ theorem AcInvQcapA.keep {σ σ' : State Unit} (h : AcInvQcapA σ) (o : ObjKeep �
       obtain ⟨x', hx', -, eb⟩ := o.tcb t x hx
       exact ⟨x', hx', eb.trans hs⟩
   replyCap sl r rr hh hc := by
-    obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr ⟨r, rr, rfl⟩)) ⟨sl, hh, hc⟩
+    obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr (Or.inl ⟨r, rr, rfl⟩))) ⟨sl, hh, hc⟩
     obtain ⟨z, hz, hq⟩ := h.replyCap sl0 r rr h0 c0
     refine ⟨z, (o.reply r z).2 hz, fun t ht => ?_⟩
     obtain ⟨x, hx, hs⟩ := hq t ht
     obtain ⟨x', hx', es, -⟩ := o.tcb t x hx
     exact ⟨x', hx', es ▸ hs⟩
 
-theorem AcInvQcapA.of_kheap {σ σ' : State Unit} (h : AcInvQcapA σ) (e : σ'.kheap = σ.kheap) : AcInvQcapA σ' :=
+theorem FinK.of_kheap {σ σ' : State Unit} (h : FinK σ) (e : σ'.kheap = σ.kheap) : FinK σ' :=
   h.keep (ObjKeep.of_kheap e) (CapKeep.of_kheap e)
 
 /-! ## `setCap` -/
@@ -163,8 +177,8 @@ theorem setCap_keep {σ : State Z} {c : Cap} {slot : CslotPtr} {x : Unit × Stat
     · refine Or.inr ⟨(q, idx), ?_, by simpa [capsOfState, updHeap, Function.update_of_ne hq] using hc'⟩
       simpa [HolderOkA, updHeap, Function.update_of_ne hq] using hh
 
-theorem AcInvQcapA.setCap {σ : State Unit} (h : AcInvQcapA σ) {c : Cap} {slot : CslotPtr} {x : Unit × State Unit}
-    (hc : NamesQ c → Avail σ c) (hx : x ∈ ((Fl4SpecA64.setCap c slot : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem FinK.setCap {σ : State Unit} (h : FinK σ) {c : Cap} {slot : CslotPtr} {x : Unit × State Unit}
+    (hc : NamesQ c → Avail σ c) (hx : x ∈ ((Fl4SpecA64.setCap c slot : SMonad Unit Unit) σ).1) : FinK x.2 := by
   obtain ⟨o, a⟩ := setCap_keep hx
   refine h.keep o fun c' hn hav => ?_
   rcases a c' hav with rfl | h'
@@ -198,15 +212,15 @@ theorem getCap_avail {σ : State Z} {slot : CslotPtr} {y : Cap × State Z} (h : 
 
 /-! ## The recursion's writes -/
 
-theorem AcInvQcapA.capSwap {σ : State Unit} (h : AcInvQcapA σ) {c1 c2 : Cap} {s1 s2 : CslotPtr}
+theorem FinK.capSwap {σ : State Unit} (h : FinK σ) {c1 c2 : Cap} {s1 s2 : CslotPtr}
     {x : Unit × State Unit} (h1 : Avail σ c1) (h2 : Avail σ c2)
-    (hx : x ∈ ((Fl4SpecA64.capSwap c1 s1 c2 s2 : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+    (hx : x ∈ ((Fl4SpecA64.capSwap c1 s1 c2 s2 : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold Fl4SpecA64.capSwap at hx
   obtain ⟨⟨u1, t1⟩, w1, g1⟩ := bind_mem hx
   obtain ⟨⟨u2, t2⟩, w2, g2⟩ := bind_mem g1
   obtain ⟨o1, a1⟩ := setCap_keep w1
   obtain ⟨o2, a2⟩ := setCap_keep w2
-  have K2 : AcInvQcapA t2 := by
+  have K2 : FinK t2 := by
     have K12 : ObjKeep σ t2 :=
       { ep := fun p y => (o2.ep p y).trans (o1.ep p y), ntfn := fun p y => (o2.ntfn p y).trans (o1.ntfn p y)
         reply := fun p y => (o2.reply p y).trans (o1.reply p y)
@@ -248,8 +262,8 @@ theorem AcInvQcapA.capSwap {σ : State Unit} (h : AcInvQcapA σ) {c1 c2 : Cap} {
   have e11 := setOriginal_mem g10
   rw [e11]
 
-theorem AcInvQcapA.capSwapForDelete {σ : State Unit} (h : AcInvQcapA σ) {s1 s2 : CslotPtr} {x : Unit × State Unit}
-    (hx : x ∈ ((Fl4SpecA64.capSwapForDelete s1 s2 : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem FinK.capSwapForDelete {σ : State Unit} (h : FinK σ) {s1 s2 : CslotPtr} {x : Unit × State Unit}
+    (hx : x ∈ ((Fl4SpecA64.capSwapForDelete s1 s2 : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold Fl4SpecA64.capSwapForDelete NonDet.when at hx
   by_cases hne : s1 ≠ s2
   · rw [if_pos hne] at hx
@@ -294,8 +308,8 @@ theorem postCapDeletion_kheap {σ : State Z} {cl : Cap} {x : Unit × State Z}
     rw [e5, e3]
   all_goals exact triv h
 
-theorem AcInvQcapA.emptySlot {σ : State Unit} (h : AcInvQcapA σ) {slot : CslotPtr} {cl : Cap} {x : Unit × State Unit}
-    (hx : x ∈ ((Fl4SpecA64.emptySlot slot cl : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem FinK.emptySlot {σ : State Unit} (h : FinK σ) {slot : CslotPtr} {cl : Cap} {x : Unit × State Unit}
+    (hx : x ∈ ((Fl4SpecA64.emptySlot slot cl : SMonad Unit Unit) σ).1) : FinK x.2 := by
   obtain ⟨p, cref⟩ := slot
   unfold Fl4SpecA64.emptySlot at hx
   obtain ⟨⟨c, s0⟩, hy, h1⟩ := bind_mem hx
@@ -327,9 +341,9 @@ theorem AcInvQcapA.emptySlot {σ : State Unit} (h : AcInvQcapA σ) {slot : Cslot
   have e7 := setOriginal_mem hy7
   cases e7
   obtain ⟨⟨u8, t8⟩, hy8, h8⟩ := bind_mem h7
-  refine AcInvQcapA.of_kheap ?_ (postCapDeletion_kheap h8)
-  refine AcInvQcapA.setCap (h.of_kheap (by rfl)) (fun hn => ?_) hy8
-  rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ <;> cases e
+  refine FinK.of_kheap ?_ (postCapDeletion_kheap h8)
+  refine FinK.setCap (h.of_kheap (by rfl)) (fun hn => ?_) hy8
+  rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> cases e
 
 /-! ## The preemption point leaves the heap -/
 
@@ -425,12 +439,30 @@ theorem preemptionPoint_khe : KHE (preemptionPoint : PMonad Unit Unit) := by
     rw [returnOkE_mem hx]
 
 /-- **`K` is stable** under the cap writes of `recDel` and its preemption points. -/
-theorem finStable_qcap {L : Type} (aag : PASA L) : FinStable aag AcInvQcapA where
+theorem finStable_qcap {L : Type} (aag : PASA L) : FinStable aag FinK where
   setCap σ c slot x _ h hz _ hx := h.setCap (fun hn => absurd hn hz.not_namesQ) hx
   empty σ slot cl x _ h _ hx := h.emptySlot hx
   swap σ s1 s2 x _ h _ _ hx := h.capSwapForDelete hx
   preempt σ y h hy := h.of_kheap (preemptionPoint_khe σ y hy)
 
 end
+
+open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST fl4_core_a64 in
+/-- **`K` holds at every kernel entry** (no premise beyond the entry record). -/
+theorem FinK.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}
+    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
+    {a : A} {σ : State Unit} {m : McState}
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : FinK σ :=
+  ⟨AcInvQcapA.ofEntry X, frameNoWrap_of_entry X⟩
+
+open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit
+  fl4_core_a64 in
+/-- **`K` at the `w1` boot state** on a one-node platform. -/
+theorem w1_finK {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A}
+    (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : FinK (w1SUA KB IB 1 now mt sl uw) :=
+  ⟨w1_acInvQcap AR ar r now mt sl uw n hAR h1 hsl hr, w1_acInvFr AR ar r now mt sl uw n hAR h1 hsl hr⟩
 
 end Fl4ProofsA64.P4

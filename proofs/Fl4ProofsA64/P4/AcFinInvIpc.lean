@@ -26,7 +26,7 @@ structure SchedKeepK : Prop where
 
 /-- `m` keeps `K` and every available cap. -/
 def KN {α : Type} (m : SMonad Unit α) : Prop :=
-  ∀ σ, AcInvQcapA σ → ∀ x ∈ (m σ).1, AcInvQcapA x.2 ∧ ∀ c, Avail σ c → Avail x.2 c
+  ∀ σ, FinK σ → ∀ x ∈ (m σ).1, FinK x.2 ∧ ∀ c, Avail σ c → Avail x.2 c
 
 theorem KN.of_KS {α : Type} {m : SMonad Unit α} (h : KS m) : KN m := fun σ hk x hx => by
   obtain ⟨o, a⟩ := h σ x hx
@@ -76,9 +76,9 @@ theorem avail_kh {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) (c : Cap) : Av
   rw [h]
 
 /-- `setThreadState` of a thread no named object refers to. -/
-theorem setThreadState_K {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} (u : Unqueued σ t) {st : ThreadState}
+theorem setThreadState_K {σ : State Unit} (h : FinK σ) {t : ObjRef} (u : Unqueued σ t) {st : ThreadState}
     {x : Unit × State Unit} (hx : x ∈ ((setThreadState t st : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ (∀ c, Avail σ c → Avail x.2 c) ∧ ∃ y, x.2.kheap t = some (.tcb y) ∧ y.tcbState = st := by
+    FinK x.2 ∧ (∀ c, Avail σ c → Avail x.2 c) ∧ ∃ y, x.2.kheap t = some (.tcb y) ∧ y.tcbState = st := by
   unfold setThreadState at hx
   obtain ⟨⟨v, s1⟩, h1, g⟩ := bind_mem hx
   obtain ⟨y, hy, e⟩ := threadSet_mem h1
@@ -93,10 +93,10 @@ theorem setThreadState_K {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} (u :
 /-! ## Notifications -/
 
 /-- One waiter of `cancelAllSignals`. -/
-theorem restartNtfnWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {t n : ObjRef}
+theorem restartNtfnWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t n : ObjRef}
     (hn : NamedNtfn σ n) {x : Unit × State Unit}
     (hx : x ∈ ((removeAndRestartNtfnQueuedThread t n : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
+    FinK x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
   unfold removeAndRestartNtfnQueuedThread at hx
   obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem hx
   unfold tcbNtfnDequeue at h1
@@ -148,7 +148,7 @@ theorem restartNtfnWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA 
   obtain ⟨y0, hy0, hq0, hb0⟩ := h.ofNtfn hn
   rw [hk] at hy0; cases hy0
   obtain ⟨tc, htc, hts⟩ := hq0 q hobj t htq
-  have K1 : AcInvQcapA (updHeap s0 n (.notification nt')) := by
+  have K1 : FinK (updHeap s0 n (.notification nt')) := by
     refine h.setNtfn hk (fun _ q' h' u hu => ?_) fun _ v hv => hb0 v (by rw [hnt'] at hv; exact hv)
     exact hq0 q hobj u (hrest q' h' u hu).1
   have A1 : ∀ c, Avail s0 c → Avail (updHeap s0 n (.notification nt')) c :=
@@ -192,16 +192,16 @@ theorem restartNtfnWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA 
   obtain ⟨K3, A3⟩ := rest s2 K2 x h4
   exact ⟨K3, fun c hc => A3 c (A2 c (A1 c hc))⟩
 
-theorem cancelAllSignals_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {n : ObjRef} (hn : NamedNtfn σ n)
-    {x : Unit × State Unit} (hx : x ∈ ((cancelAllSignals n : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem cancelAllSignals_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {n : ObjRef} (hn : NamedNtfn σ n)
+    {x : Unit × State Unit} (hx : x ∈ ((cancelAllSignals n : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold cancelAllSignals at hx
   obtain ⟨⟨nt, s0⟩, hg, h1⟩ := bind_mem hx
   obtain ⟨-, es⟩ := getNotification_mem hg
   dsimp only at es h1
   subst es
-  have loop : ∀ (l : List ObjRef) (s : State Unit) (y : Unit × State Unit), AcInvQcapA s → NamedNtfn s n →
+  have loop : ∀ (l : List ObjRef) (s : State Unit) (y : Unit × State Unit), FinK s → NamedNtfn s n →
       y ∈ ((NonDet.mapMx (fun t => removeAndRestartNtfnQueuedThread t n) l : SMonad Unit Unit) s).1 →
-      AcInvQcapA y.2 := by
+      FinK y.2 := by
     intro l
     induction l with
     | nil =>
@@ -215,7 +215,7 @@ theorem cancelAllSignals_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA �
         NonDet.mapMx (fun t => removeAndRestartNtfnQueuedThread t n) rest : SMonad Unit Unit) s).1 from hy)
       obtain ⟨K1, A1⟩ := restartNtfnWaiter_K hS hk hns h1
       exact ih s1 y K1 (hns.mono A1) h2
-  have idle : x = ((), s0) → AcInvQcapA x.2 := by rintro rfl; exact h
+  have idle : x = ((), s0) → FinK x.2 := by rintro rfl; exact h
   cases e : nt.ntfnObj with
   | waitingNtfn q =>
     rw [e] at h1
@@ -321,7 +321,7 @@ theorem setReply_mem {σ : State Unit} {p : ObjRef} {n : Reply} {x : Unit × Sta
   exact ⟨old, ho ▸ hk, e⟩
 
 /-- A thread dequeued from the endpoint it was blocked on, whose reserved Reply object (if any) no longer links it. -/
-theorem Unqueued.of_epDequeued {σ : State Unit} (h : AcInvQcapA σ) {t p : ObjRef} {x : Tcb}
+theorem Unqueued.of_epDequeued {σ : State Unit} (h : FinK σ) {t p : ObjRef} {x : Tcb}
     (hk : σ.kheap t = some (.tcb x))
     (hst : (∃ d, x.tcbState = .blockedOnSend p d) ∨ ∃ r d, x.tcbState = .blockedOnReceive p r d)
     (hq : ∀ y, σ.kheap p = some (.endpoint y) → t ∉ y.epQueue)
@@ -367,10 +367,10 @@ theorem Unqueued.of_epDequeued {σ : State Unit} (h : AcInvQcapA σ) {t p : ObjR
         exact hr r _ z e' hz he
 
 /-- `restartThreadIfNoFault` of a thread no named object refers to. -/
-theorem restartThreadIfNoFault_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef}
+theorem restartThreadIfNoFault_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t : ObjRef}
     (u : Unqueued σ t) {x : Unit × State Unit}
     (hx : x ∈ ((restartThreadIfNoFault t : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
+    FinK x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
   unfold restartThreadIfNoFault at hx
   obtain ⟨⟨f, s0⟩, h1, g⟩ := bind_mem hx
   obtain ⟨_, -, e⟩ := threadGet_mem h1
@@ -391,9 +391,9 @@ theorem restartThreadIfNoFault_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQ
     exact ⟨K1, A1⟩
 
 /-- One waiter of `cancelAllIpc`. -/
-theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {t p : ObjRef} (hp : NamedEp σ p)
+theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t p : ObjRef} (hp : NamedEp σ p)
     {x : Unit × State Unit} (hx : x ∈ ((removeAndRestartEpQueuedThread t p : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
+    FinK x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
   unfold removeAndRestartEpQueuedThread at hx
   obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem hx
   unfold tcbEpDequeue at h1
@@ -452,7 +452,7 @@ theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ
       | idleEP => exact hs.elim
       | sendEP _ => exact hs
       | recvEP _ => exact hs
-  have K1 : AcInvQcapA (updHeap s0 p (.endpoint ep')) := by
+  have K1 : FinK (updHeap s0 p (.endpoint ep')) := by
     refine h.setEp hk fun _ u hu => ?_
     obtain ⟨w, hw, hs⟩ := hq0 u (hsub u hu).1
     exact ⟨w, hw, hshape u hu _ hs⟩
@@ -475,10 +475,10 @@ theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ
   subst e6
   obtain ⟨⟨u7, s3⟩, h7, g7⟩ := bind_mem g4
   dsimp only at h7
-  have mid : AcInvQcapA s3 ∧ (∀ c, Avail (updHeap s0 p (.endpoint ep')) c → Avail s3 c) ∧ Unqueued s3 t := by
+  have mid : FinK s3 ∧ (∀ c, Avail (updHeap s0 p (.endpoint ep')) c → Avail s3 c) ∧ Unqueued s3 t := by
     -- the reserved Reply object, if any
     have noReply : (∀ r d, tc.tcbState ≠ .blockedOnReceive p (some r) d) → s3 = updHeap s0 p (.endpoint ep') →
-        AcInvQcapA s3 ∧ (∀ c, Avail (updHeap s0 p (.endpoint ep')) c → Avail s3 c) ∧ Unqueued s3 t := by
+        FinK s3 ∧ (∀ c, Avail (updHeap s0 p (.endpoint ep')) c → Avail s3 c) ∧ Unqueued s3 t := by
       rintro hno rfl
       exact ⟨K1, fun _ h => h, Unqueued.of_epDequeued K1 htc1 hst hq1 fun r d _ e => absurd e (hno r d)⟩
     by_cases hrecv : isBlockedOnReceive tc.tcbState
@@ -552,16 +552,16 @@ theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ
   obtain ⟨K4, A4⟩ := restartThreadIfNoFault_K hS K3 U3 g7
   exact ⟨K4, fun c hc => A4 c (A3 c (A1 c hc))⟩
 
-theorem cancelAllIpc_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {p : ObjRef} (hp : NamedEp σ p)
-    {x : Unit × State Unit} (hx : x ∈ ((cancelAllIpc p : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem cancelAllIpc_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {p : ObjRef} (hp : NamedEp σ p)
+    {x : Unit × State Unit} (hx : x ∈ ((cancelAllIpc p : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold cancelAllIpc at hx
   obtain ⟨⟨ep, s0⟩, hg, h1⟩ := bind_mem hx
   obtain ⟨-, es⟩ := getEndpoint_mem hg
   dsimp only at es h1
   subst es
-  have loop : ∀ (l : List ObjRef) (s : State Unit) (y : Unit × State Unit), AcInvQcapA s → NamedEp s p →
+  have loop : ∀ (l : List ObjRef) (s : State Unit) (y : Unit × State Unit), FinK s → NamedEp s p →
       y ∈ ((NonDet.mapMx (fun t => removeAndRestartEpQueuedThread t p) l : SMonad Unit Unit) s).1 →
-      AcInvQcapA y.2 := by
+      FinK y.2 := by
     intro l
     induction l with
     | nil =>
@@ -576,7 +576,7 @@ theorem cancelAllIpc_K (hS : SchedKeepK) {σ : State Unit} (h : AcInvQcapA σ) {
       obtain ⟨K1, A1⟩ := restartEpWaiter_K hS hk hns h1
       exact ih s1 y K1 (hns.mono A1) h2
   have go : ∀ (q : List ObjRef), x ∈ ((NonDet.mapMx (fun t => removeAndRestartEpQueuedThread t p) q >>= fun _ =>
-      rescheduleRequired : SMonad Unit Unit) s0).1 → AcInvQcapA x.2 := by
+      rescheduleRequired : SMonad Unit Unit) s0).1 → FinK x.2 := by
     intro q hq
     obtain ⟨⟨u, s1⟩, h2, h3⟩ := bind_mem hq
     exact (KN.of_KS hS.resched _ (loop _ _ _ h hp h2) x h3).1

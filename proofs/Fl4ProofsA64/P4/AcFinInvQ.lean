@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), FinInv, AArch64: **`K` across single object writes**, reusable by finalisation and by the sequential
-steps of IPC (S3a): `AcInvQcapA.setEp` / `setNtfn` / `setReply` / `setTcb`. Each asks only for the obligations of the
+steps of IPC (S3a): `FinK.setEp` / `setNtfn` / `setReply` / `setTcb`. Each asks only for the obligations of the
 object written (and only when a cap names it); a TCB write may change the state of a thread no named object refers to
 (`Unqueued`) and the binding of a thread no named notification binds. No premises.
 -/
@@ -29,16 +29,16 @@ structure Unqueued (σ : State Unit) (t : ObjRef) : Prop where
   ntfn : ∀ p y q, NamedNtfn σ p → σ.kheap p = some (.notification y) → y.ntfnObj = .waitingNtfn q → t ∉ q
   reply : ∀ r z, NamedReply σ r → σ.kheap r = some (.reply z) → z.replyTcb ≠ some t
 
-namespace AcInvQcapA
+namespace FinK
 
 variable {σ : State Unit}
 
-theorem ofEp (h : AcInvQcapA σ) {p : ObjRef} (hn : NamedEp σ p) :
+theorem ofEp (h : FinK σ) {p : ObjRef} (hn : NamedEp σ p) :
     ∃ y, σ.kheap p = some (.endpoint y) ∧ ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y p x.tcbState := by
   obtain ⟨b, r, sl, hh, hc⟩ := hn
   exact h.epCap sl p b r hh hc
 
-theorem ofNtfn (h : AcInvQcapA σ) {p : ObjRef} (hn : NamedNtfn σ p) :
+theorem ofNtfn (h : FinK σ) {p : ObjRef} (hn : NamedNtfn σ p) :
     ∃ y, σ.kheap p = some (.notification y) ∧
       (∀ q, y.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
         x.tcbState = .blockedOnNotification p) ∧
@@ -46,13 +46,13 @@ theorem ofNtfn (h : AcInvQcapA σ) {p : ObjRef} (hn : NamedNtfn σ p) :
   obtain ⟨b, r, sl, hh, hc⟩ := hn
   exact h.ntfnCap sl p b r hh hc
 
-theorem ofReply (h : AcInvQcapA σ) {r : ObjRef} (hn : NamedReply σ r) :
+theorem ofReply (h : FinK σ) {r : ObjRef} (hn : NamedReply σ r) :
     ∃ z, σ.kheap r = some (.reply z) ∧ ∀ t, z.replyTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
       (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) := by
   obtain ⟨rr, sl, hh, hc⟩ := hn
   exact h.replyCap sl r rr hh hc
 
-theorem mk' (he : ∀ p, NamedEp σ p → ∃ y, σ.kheap p = some (.endpoint y) ∧
+theorem mk' (hf : FrameNoWrapA σ) (he : ∀ p, NamedEp σ p → ∃ y, σ.kheap p = some (.endpoint y) ∧
       ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y p x.tcbState)
     (hn : ∀ p, NamedNtfn σ p → ∃ y, σ.kheap p = some (.notification y) ∧
       (∀ q, y.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
@@ -61,12 +61,13 @@ theorem mk' (he : ∀ p, NamedEp σ p → ∃ y, σ.kheap p = some (.endpoint y)
     (hr : ∀ r, NamedReply σ r → ∃ z, σ.kheap r = some (.reply z) ∧
       ∀ t, z.replyTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
         (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d)) :
-    AcInvQcapA σ where
+    FinK σ where
+  frame := hf
   epCap sl p b r hh hc := he p ⟨b, r, sl, hh, hc⟩
   ntfnCap sl p b r hh hc := hn p ⟨b, r, sl, hh, hc⟩
   replyCap sl r rr hh hc := hr r ⟨rr, sl, hh, hc⟩
 
-end AcInvQcapA
+end FinK
 
 /-! ## One write of a non-CNode object keeps the caps -/
 
@@ -108,18 +109,18 @@ theorem tcb_upd_ne {σ : State Unit} {p u : ObjRef} {old new : KernelObject} {x 
     rw [hold] at hx
     exact hnt x (Option.some.inj hx)
 
-namespace AcInvQcapA
+namespace FinK
 
 variable {σ : State Unit}
 
-theorem setEp (h : AcInvQcapA σ) {p : ObjRef} {y0 y' : Endpoint} (hold : σ.kheap p = some (.endpoint y0))
+theorem setEp (h : FinK σ) {p : ObjRef} {y0 y' : Endpoint} (hold : σ.kheap p = some (.endpoint y0))
     (hq : NamedEp σ p → ∀ u ∈ y'.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y' p x.tcbState) :
-    AcInvQcapA (updHeap σ p (.endpoint y')) := by
+    FinK (updHeap σ p (.endpoint y')) := by
   have av : ∀ c, Avail (updHeap σ p (.endpoint y')) c → Avail σ c :=
     avail_write hold ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩
   have tk : ∀ u x, σ.kheap u = some (.tcb x) → (updHeap σ p (.endpoint y')).kheap u = some (.tcb x) :=
     fun u x => tcb_upd_ne hold (fun _ e => by cases e)
-  refine AcInvQcapA.mk' (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+  refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     by_cases e : q = p
     · subst e
@@ -145,17 +146,17 @@ theorem setEp (h : AcInvQcapA σ) {p : ObjRef} {y0 y' : Endpoint} (hold : σ.khe
     obtain ⟨x, hx, hs⟩ := h1 t ht
     exact ⟨x, tk t x hx, hs⟩
 
-theorem setNtfn (h : AcInvQcapA σ) {p : ObjRef} {y0 y' : Notification} (hold : σ.kheap p = some (.notification y0))
+theorem setNtfn (h : FinK σ) {p : ObjRef} {y0 y' : Notification} (hold : σ.kheap p = some (.notification y0))
     (hq : NamedNtfn σ p → ∀ q, y'.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
       x.tcbState = .blockedOnNotification p)
     (hb : NamedNtfn σ p → ∀ t, y'.ntfnBoundTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
       x.tcbBoundNotification = some p) :
-    AcInvQcapA (updHeap σ p (.notification y')) := by
+    FinK (updHeap σ p (.notification y')) := by
   have av : ∀ c, Avail (updHeap σ p (.notification y')) c → Avail σ c :=
     avail_write hold ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩
   have tk : ∀ u x, σ.kheap u = some (.tcb x) → (updHeap σ p (.notification y')).kheap u = some (.tcb x) :=
     fun u x => tcb_upd_ne hold (fun _ e => by cases e)
-  refine AcInvQcapA.mk' (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+  refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     obtain ⟨y, hy, hu⟩ := h.ofEp hn0
     have e : q ≠ p := by rintro rfl; rw [hold] at hy; cases hy
@@ -183,15 +184,15 @@ theorem setNtfn (h : AcInvQcapA σ) {p : ObjRef} {y0 y' : Notification} (hold : 
     obtain ⟨x, hx, hs⟩ := h1 t ht
     exact ⟨x, tk t x hx, hs⟩
 
-theorem setReply (h : AcInvQcapA σ) {p : ObjRef} {z0 z' : Reply} (hold : σ.kheap p = some (.reply z0))
+theorem setReply (h : FinK σ) {p : ObjRef} {z0 z' : Reply} (hold : σ.kheap p = some (.reply z0))
     (hq : NamedReply σ p → ∀ t, z'.replyTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
       (x.tcbState = .blockedOnReply p ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some p) d)) :
-    AcInvQcapA (updHeap σ p (.reply z')) := by
+    FinK (updHeap σ p (.reply z')) := by
   have av : ∀ c, Avail (updHeap σ p (.reply z')) c → Avail σ c :=
     avail_write hold ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩
   have tk : ∀ u x, σ.kheap u = some (.tcb x) → (updHeap σ p (.reply z')).kheap u = some (.tcb x) :=
     fun u x => tcb_upd_ne hold (fun _ e => by cases e)
-  refine AcInvQcapA.mk' (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+  refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     obtain ⟨y, hy, hu⟩ := h.ofEp hn0
     have e : q ≠ p := by rintro rfl; rw [hold] at hy; cases hy
@@ -218,11 +219,11 @@ theorem setReply (h : AcInvQcapA σ) {p : ObjRef} {z0 z' : Reply} (hold : σ.khe
       exact ⟨x, tk t x hx, hs⟩
 
 /-- A TCB write keeping its cap slots. -/
-theorem setTcb (h : AcInvQcapA σ) {t : ObjRef} {x x' : Tcb} (hold : σ.kheap t = some (.tcb x))
+theorem setTcb (h : FinK σ) {t : ObjRef} {x x' : Tcb} (hold : σ.kheap t = some (.tcb x))
     (hc : capOf (.tcb x') = capOf (.tcb x)) (hs : x'.tcbState = x.tcbState ∨ Unqueued σ t)
     (hb : x'.tcbBoundNotification = x.tcbBoundNotification ∨
       ∀ p y, NamedNtfn σ p → σ.kheap p = some (.notification y) → y.ntfnBoundTcb ≠ some t) :
-    AcInvQcapA (updHeap σ t (.tcb x')) := by
+    FinK (updHeap σ t (.tcb x')) := by
   have av : ∀ c, Avail (updHeap σ t (.tcb x')) c → Avail σ c :=
     avail_write hold ⟨hc, fun _ => ⟨x, rfl⟩, fun _ _ e => by cases e⟩
   have obj : ∀ q (o : KernelObject), (∀ y, o ≠ .tcb y) → σ.kheap q = some o →
@@ -243,7 +244,7 @@ theorem setTcb (h : AcInvQcapA σ) {t : ObjRef} {x x' : Tcb} (hold : σ.kheap t 
       rw [hold] at hy; cases hy
       exact ⟨x', upd_eq, hs.imp id fun u => ⟨rfl, u⟩, hb.imp id fun u => ⟨rfl, u⟩⟩
     · exact ⟨y, by rw [upd_ne e]; exact hy, Or.inl rfl, Or.inl rfl⟩
-  refine AcInvQcapA.mk' (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+  refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     obtain ⟨y, hy, hu⟩ := h.ofEp hn0
     refine ⟨y, obj q _ (fun _ e => by cases e) hy, fun u hm => ?_⟩
@@ -274,13 +275,13 @@ theorem setTcb (h : AcInvQcapA σ) {t : ObjRef} {x x' : Tcb} (hold : σ.kheap t 
     · exact ⟨w', hk', e ▸ hw'⟩
     · exact absurd hu (uq.reply q z hn0 hz)
 
-end AcInvQcapA
+end FinK
 
 /-! ## Notification unbinding -/
 
-theorem AcInvQcapA.doUnbindNotification {σ : State Unit} (h : AcInvQcapA σ) {n t : ObjRef}
+theorem FinK.doUnbindNotification {σ : State Unit} (h : FinK σ) {n t : ObjRef}
     (hb : ∃ tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n) {x : Unit × State Unit}
-    (hx : x ∈ ((Fl4SpecA64.doUnbindNotification n t : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+    (hx : x ∈ ((Fl4SpecA64.doUnbindNotification n t : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold Fl4SpecA64.doUnbindNotification setNtfnObjRef updateSkObjRef setTcbObjRef at hx
   obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem hx
   obtain ⟨⟨nt, s0⟩, hg, h1'⟩ := bind_mem h1
@@ -289,7 +290,7 @@ theorem AcInvQcapA.doUnbindNotification {σ : State Unit} (h : AcInvQcapA σ) {n
   subst es
   obtain ⟨old, hk', e1⟩ := setNotification_mem h1'
   cases e1
-  have K1 : AcInvQcapA (updHeap s0 n (.notification (ntfnBoundTcbUpdate (fun _ => none) nt))) := by
+  have K1 : FinK (updHeap s0 n (.notification (ntfnBoundTcbUpdate (fun _ => none) nt))) := by
     refine h.setNtfn hk (fun hn q hq u hu => ?_) fun _ v hv => by cases hv
     obtain ⟨y, hy, h1, -⟩ := h.ofNtfn hn
     rw [hk] at hy; cases hy
@@ -317,8 +318,8 @@ theorem AcInvQcapA.doUnbindNotification {σ : State Unit} (h : AcInvQcapA σ) {n
     rw [hbn] at hz'
     exact e (Option.some.inj hz').symm
 
-theorem AcInvQcapA.unbindNotification {σ : State Unit} (h : AcInvQcapA σ) {t : ObjRef} {x : Unit × State Unit}
-    (hx : x ∈ ((Fl4SpecA64.unbindNotification t : SMonad Unit Unit) σ).1) : AcInvQcapA x.2 := by
+theorem FinK.unbindNotification {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Unit × State Unit}
+    (hx : x ∈ ((Fl4SpecA64.unbindNotification t : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold Fl4SpecA64.unbindNotification getTcbObjRef at hx
   obtain ⟨y, hy, h1⟩ := bind_mem hx
   obtain ⟨tc, htc, e⟩ := threadGet_mem hy
@@ -334,9 +335,9 @@ theorem AcInvQcapA.unbindNotification {σ : State Unit} (h : AcInvQcapA σ) {t :
     rw [hb] at h1
     exact h.doUnbindNotification ⟨tc, htc, hb⟩ h1
 
-theorem AcInvQcapA.unbindMaybeNotification {σ : State Unit} (h : AcInvQcapA σ) {n : ObjRef} (hn : NamedNtfn σ n)
+theorem FinK.unbindMaybeNotification {σ : State Unit} (h : FinK σ) {n : ObjRef} (hn : NamedNtfn σ n)
     {x : Unit × State Unit} (hx : x ∈ ((Fl4SpecA64.unbindMaybeNotification n : SMonad Unit Unit) σ).1) :
-    AcInvQcapA x.2 := by
+    FinK x.2 := by
   unfold Fl4SpecA64.unbindMaybeNotification getNtfnObjRef getSkObjRef at hx
   obtain ⟨y, hy, h1⟩ := bind_mem hx
   obtain ⟨⟨nt, s0⟩, hg, hy'⟩ := bind_mem hy
