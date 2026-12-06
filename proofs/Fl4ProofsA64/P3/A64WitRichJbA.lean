@@ -1,0 +1,266 @@
+/-
+P3 (aarch64, A64 P7, line `rich`, E1 part G2-j(b)): the second half of `RichG2.j` at `w1r`: the scheduler, IRQ, VSpace,
+Stage-2 and VCPU relations (`RichJb`, `rich_jb`). The scheduler / IRQ parts are `w1`'s (`W1W`) re-based to the `w1r`
+memory and heap (the new thread `tv` is the one new TCB); the VSpace parts are `w1v`'s (`P3/A64WitVsStA`,
+`P3/A64WitVsExtA`) with the footprint away from the new words; the VCPU / Stage-2 / high-window records are `w1v`'s
+`w1v_extA` with `vb` / `vr` added.
+Hypotheses: `BootLayA`, `BootKsA`, `BootLay1`, `W1W`, `s2IpaBits = 40`, `nc ≤ 128`. No new premise. New module.
+-/
+import Fl4ProofsA64.P3.A64WitRichJHA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P3.Endp
+
+noncomputable section
+open Classical
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section jb
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "S1" => w1S kb ib nc r now mt sl uw
+local notation "SV" => w1vS kb ib nc r now mt sl uw
+local notation "σR" => richSA kb ib nc now mt sl
+
+/-! ## Words and objects off the new ranges -/
+
+/-- A word below the Stage-2 block, off the new slots, the root TCB's `vb` word and the two pool words, is `w1`'s. -/
+theorem richMem_w1 (hnc : nc ≤ 128) {b : U64} (hb : b.val < S2n) (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
+    (h2 : b.val < dvLo nc ∨ dvLo nc + 32 ≤ b.val) (h6 : b.val ≠ RTb + 3664)
+    (h7 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) (h8 : b.val ≠ PLn + 16) (h9 : b.val ≠ PLn + 24) :
+    bL.mem SR b = bL.mem S1 b := by
+  rw [richMem, richFM_keep h1 h2 (by omega) (by omega) (by omega) h6]
+  exact memV_keep h7 h8 h9 (Or.inl hb)
+
+/-- A thread of `richH` is `tv` or a thread of `w1`'s heap. -/
+theorem richTcbs_cases {t : U64} (h : t ∈ (richH kb ib nc).tcbs) :
+    t = bwv TVn ∨ (t ≠ bwv TVn ∧ t ∈ (w1H kb ib nc).tcbs) := by
+  change richH kb ib nc t = some .tcb at h
+  unfold richH at h
+  split_ifs at h with h1
+  · exact Or.inl (UScalar.eq_of_val_eq (h1.trans vTV.symm))
+  all_goals first | exact Or.inr ⟨fun e => h1 (by rw [e, vTV]), h⟩ | cases h
+
+/-- An SC of `richH` is `w1`'s. -/
+theorem richScs_cases {c : U64} (h : c ∈ (richH kb ib nc).scs) : c ∈ (w1H kb ib nc).scs := by
+  obtain ⟨z, h⟩ := h
+  unfold richH at h
+  split_ifs at h with h1
+  all_goals first | exact ⟨z, h⟩ | cases h
+
+/-- A `w1` thread is a `w1r` thread. -/
+theorem w1_tcb_rich (P : BootLay1 kb ib nc) {t : U64} (h : t ∈ (w1H kb ib nc).tcbs) : t ∈ (richH kb ib nc).tcbs :=
+  richH_of_w1 P h
+
+/-- A `w1` SC is a `w1r` SC. -/
+theorem w1Scs_rich (P : BootLay1 kb ib nc) {c : U64} (h : c ∈ (w1H kb ib nc).scs) : c ∈ (richH kb ib nc).scs := by
+  obtain ⟨z, h⟩ := h
+  exact ⟨z, richH_of_w1 P h⟩
+
+/-- A `w1` thread is `tv`-free and off the new heap names. -/
+theorem w1T_loc (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (w1H kb ib nc).tcbs) :
+    t.val + 4096 ≤ RRn ∨ t = bwv RTb := by
+  have hkb := P.kbR
+  have hib := P.ibR
+  rcases w1T P ht with h | h
+  · obtain ⟨c, hc, e⟩ := bootT_of hL h
+    have := idleTA_val hL hc
+    rw [e]; omega
+  · exact Or.inr h
+
+/-- A `w1` SC is an idle SC or the root SC. -/
+theorem w1Sc_loc (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : U64} (hc : c ∈ (w1H kb ib nc).scs) :
+    c.val + 4096 ≤ RRn ∨ c = bwv SCb := by
+  have hkb := P.kbR
+  have hib := P.ibR
+  rcases w1Sc P hc with ⟨h, -⟩ | ⟨h, -⟩
+  · obtain ⟨c', hc', e⟩ := bootC_of hL h
+    have := idleSA_val hL hc'
+    rw [e]; omega
+  · exact Or.inr h
+
+/-- The spec heap at a `w1` object away from the six special names is `w1`'s. -/
+theorem richKA_w1 {q : U64} (hq : q.val < S2n) (h1 : q.val ≠ RTb) (h2 : q.val ≠ RRb) (h3 : q.val ≠ FRn)
+    (h4 : q.val ≠ PLn) :
+    richKA kb ib nc now mt sl (specPtr q) = w1KA kb ib nc now mt sl (specPtr q) := by
+  have n : ∀ {n : Nat}, n < 2 ^ 64 → q.val ≠ n → specPtr q ≠ specPtr (bwv n) := fun hn hne e => hne (by
+    have := congrArg UScalar.val (specPtr_inj e); rw [bwv_val hn] at this; exact this)
+  rw [richK_old (n (by norm_num) (by omega)) (n (by norm_num) (by omega)) (n (by norm_num) (by omega))
+    (n (by norm_num) h1) (n (by norm_num) h2) (n (by norm_num) h3)]
+  exact w1vK_old hq h4
+
+/-- The spec heap at a renamed `w1` SC is `w1`'s. -/
+theorem richK_scRen (m : Fl4SpecA64.McState) {c : U64} (hq : c.val < S2n) (h1 : c.val ≠ RTb) (h2 : c.val ≠ RRb)
+    (h3 : c.val ≠ FRn) (h4 : c.val ≠ PLn) :
+    richKA kb ib nc now mt sl (scRenA m c) = w1KA kb ib nc now mt sl (scRenA m c) := by
+  unfold scRenA
+  split_ifs
+  · have e : specPtr (bwv 18446603336221208576) = Fl4SpecA64.idleScPtr :=
+      specPtr_eq_idleSc.mpr (bwv_val (by norm_num))
+    rw [← e]
+    exact richKA_w1 (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
+      (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
+      (by rw [bwv_val (by norm_num)]; norm_num)
+  · exact richKA_w1 hq h1 h2 h3 h4
+
+/-- A word of a `w1` TCB (other than the `vb` word of the root TCB) is `w1`'s. -/
+theorem richT_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (w1H kb ib nc).tcbs)
+    {y : U64} {k : Nat} (hy : y.val = k) (hk : 224 ≤ k) (hk2 : k < 4096) (hk6 : t ≠ bwv RTb ∨ k ≠ 3664) :
+    bL.mem SR (wa t y) = bL.mem S1 (wa t y) := by
+  have hnc := P.w0.nc128
+  have hkb := P.kbR
+  rcases w1T_loc hL P ht with hl | rfl
+  · have v : (wa t y).val = t.val + k := wal hy (by omega)
+    exact richMem_lo hnc (b := wa t y) (by rw [v]; omega)
+  · have v : (wa (bwv RTb) y).val = RTb + k := by rw [wal hy (by rw [vRT']; norm_num), vRT']
+    have hk6' : k ≠ 3664 := by rcases hk6 with h | h; exact absurd rfl h; exact h
+    exact richMem_w1 hnc (b := wa (bwv RTb) y) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
+      (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
+
+/-- A word of a `w1` SC is `w1`'s. -/
+theorem richSC_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : U64} (hc : c ∈ (w1H kb ib nc).scs)
+    {y : U64} {k : Nat} (hy : y.val = k) (hk2 : k < 4096) :
+    bL.mem SR (wa c y) = bL.mem S1 (wa c y) := by
+  have hnc := P.w0.nc128
+  have hkb := P.kbR
+  rcases w1Sc_loc hL P hc with hl | rfl
+  · have v : (wa c y).val = c.val + k := wal hy (by omega)
+    exact richMem_lo hnc (b := wa c y) (by rw [v]; omega)
+  · have v : (wa (bwv SCb) y).val = SCb + k := by rw [wal hy (by rw [vSC]; norm_num), vSC]
+    exact richMem_w1 hnc (b := wa (bwv SCb) y) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
+      (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
+
+/-- A word of `tv`. -/
+theorem tvWd (hnc : nc ≤ 128) {y : U64} {k : Nat} (hy : y.val = k) (hk : k < 4096) :
+    bL.mem SR (wa (bwv TVn) y) = tvW k := by
+  have h : (wa (bwv TVn) y).val = TVn + k := by rw [wal hy (by rw [vTV]; norm_num), vTV]
+  rw [richMem, richFM_tv (o := k) hnc hk h]
+
+/-! ## The IRQ and scheduler relations -/
+
+theorem rich_irq (P : BootLay1 kb ib nc) (hK : BootKsA kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    IrqRelA (bL.mem SR) (bL.ksb SR) σR where
+  st i hi := by
+    have h := hW.irq.st i hi
+    have hk := P.kbR
+    have hw := irqWordA_val hK.fit hi
+    have e : bL.mem SR (irqWordA kb i) = bL.mem S1 (irqWordA kb i) :=
+      richMem_lo P.w0.nc128 (b := irqWordA kb i) (by rw [hw]; omega)
+    exact h.trans (by rw [show bL.ksb SR = kb from rfl, e]; rfl)
+  node i hi := hW.irq.node i hi
+  nodeHi i hi := hW.irq.nodeHi i hi
+
+theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    SchedRelA (L := bL) (richZA kb ib nc).T (richZA kb ib nc).C (richZA kb ib nc).Cs (richZA kb ib nc).curOf
+      (richZA kb ib nc).curScOf SR σR (richMA ib nc) where
+  core := hW.sch.core
+  cpuCs := hW.sch.cpuCs
+  curOfW c hc := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
+      (K := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])
+    exact (hW.sch.curOfW c hc).trans (congrArg specPtr e.symm)
+  curScOfW c hc := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
+      (K := layout.node.CUR_SC) (by simp [layout.node.CUR_SC])
+    exact (hW.sch.curScOfW c hc).trans (by rw [e]; try rfl)
+  cur := hW.sch.cur
+  csc := hW.sch.csc
+  idle := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
+      (K := layout.node.IDLE_THREAD) (by simp [layout.node.IDLE_THREAD])
+    exact hW.sch.idle.trans (congrArg specPtr e.symm)
+  idleOf c hc := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
+      (K := layout.node.IDLE_THREAD) (by simp [layout.node.IDLE_THREAD])
+    exact (hW.sch.idleOf c hc).trans (congrArg specPtr e.symm)
+  idleScOf c hc := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
+      (K := layout.node.IDLE_SC) (by simp [layout.node.IDLE_SC])
+    exact (hW.sch.idleScOf c hc).trans (congrArg specPtr e.symm)
+  act := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
+      (K := layout.node.SCHED_ACTION) (by simp [layout.node.SCHED_ACTION])
+    exact hW.sch.act.trans (congrArg actOfA e.symm)
+  time := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
+      (K := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME])
+    exact hW.sch.time.trans (congrArg (fun w : U64 => w.bv) e.symm)
+  aff t ht := by
+    have hnc := P.w0.nc128
+    rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
+    · show (if specPtr (bwv TVn) = specPtr (bwv TVn) then some 0 else _) = some (bL.mem SR (affA (bwv TVn))).val
+      have e : bL.mem SR (affA (bwv TVn)) = 0#u64 := by
+        rw [show bL.mem SR (affA (bwv TVn)) = bL.mem SR (wa (bwv TVn) 3520#u64) from rfl,
+          tvWd hnc (k := 3520) rfl (by norm_num)]
+        unfold tvW; simp
+      rw [if_pos rfl, e]; rfl
+    · have e1 : (richMA ib nc).tcbAffinity (specPtr t) = (w1MA ib nc).tcbAffinity (specPtr t) :=
+        if_neg (fun e => hn (specPtr_inj e))
+      have e2 : bL.mem SR (affA t) = bL.mem S1 (affA t) :=
+        richT_mem hL P hw (y := 3520#u64) (k := 3520) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      rw [e1, e2]
+      exact hW.sch.aff t hw
+  affT p c h := by
+    change (if p = specPtr (bwv TVn) then some 0 else (w1MA ib nc).tcbAffinity p) = some c at h
+    split_ifs at h with hp
+    · exact ⟨bwv TVn, richH_tv, hp.symm⟩
+    · obtain ⟨t, ht, e⟩ := hW.sch.affT p c h
+      exact ⟨t, w1_tcb_rich P ht, e⟩
+  tcb t ht := by
+    have hnc := P.w0.nc128
+    rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
+    · refine ⟨tcbVmA, richK_tv, ?_, ?_⟩
+      · rw [rich_tv_state hnc, Fl4ProofsA64.P0.Consts.sched.TS_RUNNING_VM.val_eq]; rfl
+      · have e : bL.mem SR (scA (bwv TVn)) = 0#u64 := by
+          rw [show bL.mem SR (scA (bwv TVn)) = bL.mem SR (wa (bwv TVn) 3464#u64) from rfl,
+            tvWd hnc (k := 3464) rfl (by norm_num)]
+          unfold tvW; simp
+        rw [e]; simp [tcbVmA, Fl4SpecA64.defaultTcb, optScA]
+    · obtain ⟨x, hx, es, esc⟩ := hW.sch.tcb t hw
+      have hx' : w1KA kb ib nc now mt sl (specPtr t) = some (.tcb x) := hx
+      have e1 : bL.mem SR (stA t) = bL.mem S1 (stA t) := by
+        rw [Fl4ProofsA64.P3.Vcpu.stA_eq_wa]
+        exact richT_mem hL P hw (y := 3328#u64) (k := 3328) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      have e2 : bL.mem SR (scA t) = bL.mem S1 (scA t) :=
+        richT_mem hL P hw (y := 3464#u64) (k := 3464) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      by_cases hrt : t = bwv RTb
+      · subst hrt
+        rw [w1KA_rt] at hx'
+        cases hx'
+        refine ⟨rootTcbBA, richK_rt, ?_, ?_⟩
+        · rw [e1]; exact es
+        · rw [e2]; exact esc
+      · have hl := w1T_loc hL P hw
+        have hkb := P.kbR
+        have hv : t.val + 4096 ≤ RRn := by
+          rcases hl with h | h
+          · exact h
+          · exact absurd h hrt
+        refine ⟨x, (richKA_w1 (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', ?_, ?_⟩
+        · rw [e1]; exact es
+        · rw [e2]; exact esc
+  sc c hc := by
+    have hc' := richScs_cases (kb := kb) (ib := ib) (nc := nc) hc
+    obtain ⟨y, n, hy, ht⟩ := hW.sch.sc c hc'
+    have hkb := P.kbR
+    have hl := w1Sc_loc hL P hc'
+    have hb : c.val < S2n ∧ c.val ≠ RTb ∧ c.val ≠ RRb ∧ c.val ≠ FRn ∧ c.val ≠ PLn := by
+      rcases hl with h | rfl
+      · exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+      · rw [vSC]; exact ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+    refine ⟨y, n, ?_, ?_⟩
+    · rw [richK_scRen (richMA ib nc) hb.1 hb.2.1 hb.2.2.1 hb.2.2.2.1 hb.2.2.2.2]
+      exact hy
+    · rw [richSC_mem hL P hc' (y := 24#u64) (k := 24) rfl (by norm_num)]
+      exact ht
+  scOff c hc := hW.sch.scOff c (richScs_cases (kb := kb) (ib := ib) (nc := nc) hc)
+
+end jb
+
+end
+
+end Fl4ProofsA64.P3.Wit
