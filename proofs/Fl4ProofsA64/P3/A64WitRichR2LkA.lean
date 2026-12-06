@@ -68,7 +68,7 @@ theorem lk_newC {k : Nat} (hk : k < 5) : LkCap (newC k) := by
     refine ⟨fun p n h => ?_, fun t h => ?_, fun t h => ?_⟩
     · rcases h with ⟨-, a, v, h⟩ | ⟨-, a, v, h⟩ <;> cases h
     · rcases h with ⟨m, a, v, h⟩ | ⟨m, a, h⟩ | ⟨m, a, h⟩ | ⟨R, m, a, h, ht⟩ | ⟨l, m, a, v, h⟩ <;> cases h
-      exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
     · rcases h with ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, h⟩ | ⟨R, a, h, ht⟩ | ⟨l, a, v, h⟩ <;> cases h
       exact n4
   · show LkCap (.PageTable (bwv UPn) false 0#u64 0#u64)
@@ -76,7 +76,7 @@ theorem lk_newC {k : Nat} (hk : k < 5) : LkCap (newC k) := by
     · rcases h with ⟨hn, a, v, h⟩ | ⟨-, a, v, h⟩ <;> cases h
       exact ⟨rfl, hn⟩
     · rcases h with ⟨m, a, v, h⟩ | ⟨m, a, h⟩ | ⟨m, a, h⟩ | ⟨R, m, a, h, ht⟩ | ⟨l, m, a, v, h⟩ <;> cases h
-      exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
     · rcases h with ⟨a, v, h⟩ | ⟨a, h⟩ | ⟨a, h⟩ | ⟨R, a, h, ht⟩ | ⟨l, a, v, h⟩ <;> cases h
   · exact lk_triv _ (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
       (fun _ _ _ _ _ h => by cases h)
