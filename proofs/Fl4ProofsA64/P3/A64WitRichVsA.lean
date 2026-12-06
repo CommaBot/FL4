@@ -299,6 +299,10 @@ theorem specRw3 : vmRightsOfA 3#u64 =
     ⟨by simp [Fl4SpecA64.vmReadWrite], show _ = true by decide⟩
   rw [if_pos hr, if_pos hw]
 
+theorem absRr58 : AbsSlotA (richThA KB IB 1) (w1RrSlotA (53 + 1 + 4)) :=
+  rich_absLift layA layK lay1 ⟨bwv RRn, rfl, Or.inl (by
+    rw [show (w1RrSlotA (53 + 1 + 4)).2.length = 13 from length_bitsOfA (53 + 1 + 4) 13]; exact w1ThA_rr)⟩
+
 /-- **`frameMapS2` end to end at the rich post-`schedule` state.** [P] as `rich_ptUnmapT2_wit`. -/
 theorem rich_frameMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) (hM : MaxSpi (w1Ar ar))
     (hPl : ArchPlat (w1Ar ar)) (hn : hPl.ipa.val = 40) (K : ArchKeepsA (w1Ar ar) (fun _ _ => True))
@@ -321,8 +325,9 @@ theorem rich_frameMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar
   obtain ⟨x, iv, σ3, Ac', -, -, -, -, J3, -⟩ := JSyscallA.frameMapS2A (hA := hA) (hM := hM) (hPl := hPl) (hIpa := hIpa)
     (J := J) (hfm := rfl) (K := K) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
     (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (cte := w1RrSlotA (53 + 1 + 4)) (hab := absRr58)
-    (hCn := ⟨bwv RRn, rfl, richTh_oldG6 layA layK lay1 (by
-      rw [show (w1RrSlotA (53 + 1 + 4)).2.length = 13 from length_bitsOfA (53 + 1 + 4) 13]; exact w1ThA_rr)⟩)
+    (hCn := ⟨bwv RRn, rfl, richTh_oldG6 layA layK lay1
+      (show w1ThA KB IB 1 (bwv RRn) = some (.cnode (w1RrSlotA (53 + 1 + 4)).2.length) by
+        rw [show (w1RrSlotA (53 + 1 + 4)).2.length = 13 from length_bitsOfA (53 + 1 + 4) 13]; exact w1ThA_rr)⟩)
     (fp := bwv FRn) (rt := 3#u64) (asid := 0#u64) (va := 0#u64) (sz := .Large) (dev := false) (mp := false) (e := false)
     (hcap := by rw [c.2.1]; exact (capAtA_eq (st := bst) _ _).symm.trans (cap2_new (k := 4) (by norm_num)))
     (FP := frPlLarge) (hemp := rfl) (p1 := bwv S2n) (asid1 := 2#u64) (va1 := 0#u64) (mp1 := true) (h16 := by decide)
@@ -333,7 +338,7 @@ theorem rich_frameMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar
     (hcov := by rw [c.2.1]; exact slotCov2 (by norm_num))
     (hext := hext0) (hSC := fun x hx hne => by rw [extra1 _ x hx hne]; exact slotCov2 (by norm_num))
     (hx := extraR layA layK lay1 (richWS (MsgFr attr) 1 r now mt sl uw) (j := 53 + 1 + 0) (by norm_num))
-    (hlen := by decide) (h0 := by rw [RP.curW2]; exact arg2 0#u64)
+    (callD := false) (lenD := 3#u64) (bufD := 0#u64) (hlen := by decide) (h0 := by rw [RP.curW2]; exact arg2 0#u64)
     (h1 := by rw [RP.curW2]; exact arg3 0#u64) (h2 := by rw [RP.curW2]; exact arg4 0#u64)
     (hr := (maskRw3).choose_spec.1) (hvm := (maskRw3).choose_spec.2)
   exact ⟨s3, a3, σ3, Ac', J3⟩
@@ -344,10 +349,6 @@ abbrev MsgT2 : WitMsg := ⟨0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 theorem absRr56 : AbsSlotA (richThA KB IB 1) (w1RrSlotA (53 + 1 + 2)) :=
   rich_absLift layA layK lay1 ⟨bwv RRn, rfl, Or.inl (by
     rw [show (w1RrSlotA (53 + 1 + 2)).2.length = 13 from length_bitsOfA (53 + 1 + 2) 13]; exact w1ThA_rr)⟩
-
-theorem absRr58 : AbsSlotA (richThA KB IB 1) (w1RrSlotA (53 + 1 + 4)) :=
-  rich_absLift layA layK lay1 ⟨bwv RRn, rfl, Or.inl (by
-    rw [show (w1RrSlotA (53 + 1 + 4)).2.length = 13 from length_bitsOfA (53 + 1 + 4) 13]; exact w1ThA_rr)⟩
 
 /-- **`ptUnmapT2` end to end at the rich post-`schedule` state.** [P] the arch premises, with `ArchKeepsA` of the arch with
 the one kernel table (its flushes keep the trivial root relation and `hw_access_flag` is the platform's). -/
