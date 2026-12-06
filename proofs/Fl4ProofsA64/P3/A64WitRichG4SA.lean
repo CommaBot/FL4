@@ -894,7 +894,6 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) := fun c hc => richK_scName hc
   have wsc : ∀ {t : U64}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (scA t) = bL.mem S1 (scA t) := fun ht =>
     s_tcbW ht (K := 3464#u64) (by decide) (by decide)
-  have wst := fun {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) => s_tcbW ht (K := 3328#u64) (by decide) (by decide)
   have tvsc : bL.mem SR (scA (bwv TVn)) = 0#u64 :=
     tv_zero (K := 3464#u64) (by decide) (by decide) (by decide) (by decide) (by decide)
   have tvdom : bL.mem SR (domA (bwv TVn)) = 0#u64 :=
