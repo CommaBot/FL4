@@ -11,6 +11,10 @@ pages) and `JStage3A.of_dpGrowA` (the new device data pages).
 No named premise beyond those of `utCreate_recA`. New module.
 -/
 import Fl4ProofsA64.P3.UtDevRecA
+import Fl4ProofsA64.P3.UtDevKeepA
+import Fl4ProofsA64.P3.CnSlotSbA
+import Fl4ProofsA64.P3.Stage3CapBufA
+import Fl4ProofsA64.P3.Stage3Rec5A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -55,6 +59,27 @@ theorem utDev_winClrA {Z : XSetsA} {s : S} {ia ie : Nat} {x p sb fi : U64} {lo h
   · rcases D.obj x hx p sb fi hc q bytes hj with g | g <;> omega
   · rcases r.1 c hc' with g | g <;> omega
   · rcases r.2 with g | g <;> omega
+
+/-- `StateRelA` before the new data pages: the typed heap's objects are off the new addresses. -/
+theorem DpGrowA.stateRelA {σ σ' : State Unit} {P : ObjRef → Prop} {d : KernelObject} (G : DpGrowA σ σ' P d)
+    {th : TypedHeapA} {mem : U64 → U64} (hth : ∀ p, th p ≠ none → ¬ P (specPtr p)) (h : StateRelA th mem σ') :
+    StateRelA th mem σ where
+  cnode := fun p r hp => by
+    obtain ⟨cs, e, w, r'⟩ := h.cnode p r hp
+    exact ⟨cs, by rw [← G.off _ (hth p (by rw [hp]; simp))]; exact e, w, r'⟩
+  tcb := fun t ht => by
+    obtain ⟨x, e, r'⟩ := h.tcb t ht
+    exact ⟨x, by rw [← G.off _ (hth t (by rw [ht]; simp))]; exact e, r'⟩
+
+theorem CdtRelA.ofEqA {S : Type} {st : machine.Store S} [L : LawfulStore st] {th : TypedHeapA} {s : S}
+    {σ σ' : State Unit} {G : MdbGhostA} (h : CdtRelA st th s σ G) (hc : σ'.cdt = σ.cdt)
+    (ho : σ'.isOriginalCap = σ.isOriginalCap) : CdtRelA st th s σ' G where
+  tree := h.tree
+  cdt := fun sl hs => by rw [hc]; exact h.cdt sl hs
+  cdt_slot := fun sl q e => h.cdt_slot sl q (by rw [← hc]; exact e)
+  orig := fun sl hs => by rw [ho]; exact h.orig sl hs
+  par_slot := h.par_slot
+  prev := h.prev
 
 end
 

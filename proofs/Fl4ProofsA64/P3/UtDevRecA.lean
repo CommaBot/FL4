@@ -122,9 +122,8 @@ theorem utDevCaps_fromA {H H1 H' : Heap} {Cs OS0 : Set U64} {s0 s2 q : S} {slot 
   constructor
   · intro u hu
     rcases utEnd_capsA U (y := u) with ⟨hu', nfi', e⟩ | ⟨j, hj, hj', e⟩ | ⟨hne, hn', k⟩
-    · subst hu'
-      refine Or.inr (Or.inl ⟨slot, hslot, ?_⟩)
-      rw [hnc, hc2]
+    · refine Or.inr (Or.inl ⟨slot, hslot, ?_⟩)
+      rw [hu', hnc, hc2]
       exact DerivA.ut p sb fi nfi true hnfi
     · subst hj'
       refine Or.inr (Or.inr ?_)
@@ -136,20 +135,20 @@ theorem utDevCaps_fromA {H H1 H' : Heap} {Cs OS0 : Set U64} {s0 s2 q : S} {slot 
         refine ⟨bjA aligned (zA nt.val us) j, us, by unfold newCapA; simp [h0], slot, hslot, p, sb, fi, hc2, g1, ?_⟩
         rw [hz0] at g2; exact g2
       · right
-        obtain ⟨sz, e1, e2⟩ := utNewCap_frameDevA (Or.inl h7) (bjA aligned (zA nt.val us) j) us
-        refine ⟨_, sz, _, false, false, 0#u64, 0#u64, by rw [h7] at *; exact e1, fun bits hb => ?_⟩
+        obtain ⟨sz, e1, e2⟩ := utNewCap_frameDevA (n := nt.val) (Or.inl h7) (bjA aligned (zA nt.val us) j) us
+        refine ⟨_, sz, _, false, false, 0#u64, 0#u64, e1, fun bits hb => ?_⟩
         refine ⟨slot, hslot, p, sb, fi, hc2, g1, ?_⟩
         have := e2 bits hb
         rw [this, ← zA_valA nt us hn15 hus]; exact g2
       · right
-        obtain ⟨sz, e1, e2⟩ := utNewCap_frameDevA (Or.inr (Or.inl h9)) (bjA aligned (zA nt.val us) j) us
-        refine ⟨_, sz, _, false, false, 0#u64, 0#u64, by rw [h9] at *; exact e1, fun bits hb => ?_⟩
+        obtain ⟨sz, e1, e2⟩ := utNewCap_frameDevA (n := nt.val) (Or.inr (Or.inl h9)) (bjA aligned (zA nt.val us) j) us
+        refine ⟨_, sz, _, false, false, 0#u64, 0#u64, e1, fun bits hb => ?_⟩
         refine ⟨slot, hslot, p, sb, fi, hc2, g1, ?_⟩
         have := e2 bits hb
         rw [this, ← zA_valA nt us hn15 hus]; exact g2
       · right
-        obtain ⟨sz, e1, e2⟩ := utNewCap_frameDevA (Or.inr (Or.inr h10)) (bjA aligned (zA nt.val us) j) us
-        refine ⟨_, sz, _, false, false, 0#u64, 0#u64, by rw [h10] at *; exact e1, fun bits hb => ?_⟩
+        obtain ⟨sz, e1, e2⟩ := utNewCap_frameDevA (n := nt.val) (Or.inr (Or.inr h10)) (bjA aligned (zA nt.val us) j) us
+        refine ⟨_, sz, _, false, false, 0#u64, 0#u64, e1, fun bits hb => ?_⟩
         refine ⟨slot, hslot, p, sb, fi, hc2, g1, ?_⟩
         have := e2 bits hb
         rw [this, ← zA_valA nt us hn15 hus]; exact g2

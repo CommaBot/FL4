@@ -12,6 +12,7 @@ device Untyped (a device Untyped or device frame retype) split in two stages for
 No named premise. New module.
 -/
 import Fl4ProofsA64.P3.UtDevNewA
+import Fl4ProofsA64.P3.UtDevGrowA
 import Fl4ProofsA64.P3.UtApSpecObjA
 import Fl4ProofsA64.P3.UtRtUmA
 import Fl4ProofsA64.P3.UtRtCapsA
@@ -175,10 +176,11 @@ theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
       d.1 ∉ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t)
     (hfree : ∀ q ∈ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t, t ≠ .untyped → σ.kheap q = none) :
     ∃ σ1 : State Unit, SpecSlotA σ σ1 ∧
-      UtNewObjA σ1 r.2 (fun q => t ≠ .untyped ∧ q ∈ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t)
+      DpGrowA σ1 r.2 (fun q => t ≠ .untyped ∧ q ∈ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t)
         (defaultObject t true objSz σ.curDomain) ∧
       σ1.machineState = σ.machineState ∧ σ1.cdt = r.2.cdt ∧ σ1.isOriginalCap = r.2.isOriginalCap ∧
-      σ1.curDomain = σ.curDomain := by
+      σ1.curDomain = σ.curDomain ∧
+      (∀ q, (∀ r cs, σ.kheap q ≠ some (.cnode r cs)) → σ1.kheap q = σ.kheap q) := by
   classical
   obtain ⟨hdom, hCn, hNew, hK, hcdt, horig, hcd⟩ := utRtBody_invA hr hS hcapS hSa hd
   have O := utRtBody_newObjA hr hS hcapS hSa hd hfree
@@ -227,16 +229,25 @@ theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
         · exact Or.inl (by
             rw [e1 p hp, hσ]
             exact O.keep p ko hσ (fun sz cn e => hc ⟨sz, cn, e⟩))
-  refine ⟨σ1, SS, ?_, ms, rfl, rfl, G.dom⟩
-  refine ⟨fun p hp => ?_, fun p hp => O.new p hp, fun p ko h ne => ?_, fun p ko h ne => ?_,
-    SpecGlobA.ofKey rfl, rfl⟩
-  · rw [e2 p hp]; exact hfree p hp.2 hp.1
-  · by_cases hp : P p
-    · rw [e2 p hp, hfree p hp.2 hp.1] at h; cases h
-    · rw [e1 p hp] at h; exact h
-  · by_cases hp : P p
-    · exact Or.inr ⟨hp, Option.some.inj (h.symm.trans (O.new p hp))⟩
-    · exact Or.inl (by rw [e1 p hp]; exact h)
+  have hkeepNc : ∀ q, (∀ r cs, σ.kheap q ≠ some (.cnode r cs)) → σ1.kheap q = σ.kheap q := by
+    intro q hq
+    by_cases hp : P q
+    · exact e2 q hp
+    · rw [e1 q hp]
+      cases hσ : σ.kheap q with
+      | none => exact hnone q hp hσ
+      | some ko => exact O.keep q ko hσ (fun r cs e => hq r cs (by rw [hσ, e]))
+  refine ⟨σ1, SS, ?_, ms, rfl, rfl, G.dom, hkeepNc⟩
+  refine ⟨fun q hq => (e1 q hq).symm, fun q hp => hfree q hp.2 hp.1, fun q hp => O.new q hp, SpecGlobA.ofKey rfl,
+    rfl, rfl, rfl, fun ⟨q, hq⟩ => ?_⟩
+  obtain ⟨dv, pg, hd⟩ : ∃ dv pg, defaultObject t true objSz σ.curDomain = .archObj (.dataPage dv pg) := by
+    have ht : t ≠ .untyped := hq.1
+    rcases hty with h | h
+    · exact absurd h ht
+    · cases t with
+      | archObject a => cases a <;> simp [isFrameType, archIsFrameType, defaultObject, defaultArchObject] at h ⊢
+      | _ => simp [isFrameType] at h
+  exact ⟨dv, pg, hd⟩
 
 end split
 

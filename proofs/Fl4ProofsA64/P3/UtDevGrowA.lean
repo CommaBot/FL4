@@ -33,7 +33,7 @@ structure DpGrowA (σ σ' : State Unit) (P : ObjRef → Prop) (d : KernelObject)
   ms : σ'.machineState = σ.machineState
   cdt : σ'.cdt = σ.cdt
   orig : σ'.isOriginalCap = σ.isOriginalCap
-  dp : ∃ dv pg, d = .archObj (.dataPage dv pg)
+  dp : (∃ q, P q) → ∃ dv pg, d = .archObj (.dataPage dv pg)
 
 section grow
 variable {σ σ' : State Unit} {P : ObjRef → Prop} {d : KernelObject} (G : DpGrowA σ σ' P d)
@@ -48,7 +48,7 @@ theorem DpGrowA.back {p : ObjRef} {ko : KernelObject} (h : σ'.kheap p = some ko
     (hk : ∀ dv pg, ko ≠ .archObj (.dataPage dv pg)) : σ.kheap p = some ko := by
   by_cases hp : P p
   · rw [G.new p hp] at h
-    obtain ⟨dv, pg, hd⟩ := G.dp
+    obtain ⟨dv, pg, hd⟩ := G.dp ⟨p, hp⟩
     exact absurd ((Option.some.inj h).symm.trans hd) (hk dv pg)
   · rw [← G.off p hp]; exact h
 
