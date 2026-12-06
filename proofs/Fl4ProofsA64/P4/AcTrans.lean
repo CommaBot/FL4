@@ -130,6 +130,22 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
       refine ⟨_, rfl, fun hrn => ?_⟩
       simp [hst] at hrn
   | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | tcbActivateRegs t hrs hact =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [hrs, canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => by simp [hrs] at hrn⟩
+  | tcbActivateRun t hrs hact =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun _ => rfl⟩
   | tcbRestart t ep hb ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h

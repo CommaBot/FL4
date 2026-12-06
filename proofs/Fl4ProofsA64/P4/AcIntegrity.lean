@@ -178,6 +178,14 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   | tcbActivate (t : Tcb) : t.tcbState = .restart → activate →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := ipUpdate t.tcbArch, tcbState := .running }))
+  /-- **FL4 design clause** (S1): the two halves of `troa_tcb_activate` as separate steps, so a kernel that activates a
+  restarting thread by `asUser (setNextPC …)` and then `setThreadState running` is a chain of atomic steps: first the
+  registers (`NextIP := FaultIP`) of a thread still in `restart`, guarded by `activate` ... -/
+  | tcbActivateRegs (t : Tcb) : t.tcbState = .restart → activate →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbArch := ipUpdate t.tcbArch }))
+  /-- ... then the state change `restart → running`, guarded by `activate`. -/
+  | tcbActivateRun (t : Tcb) : t.tcbState = .restart → activate →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .running }))
   /-- l4v `troa_tcb_fpu`: any FPU-side change (constrained by `integrity_fpu`); the registers and the VCPU link are
   kept. -/
   | tcbFpu (t : Tcb) (a' : ArchTcb) :
