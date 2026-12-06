@@ -782,7 +782,7 @@ theorem rich_scsok (P : BootLay1 kb ib nc) :
     rcases (rich_tcbs_iff P).1 ht with rfl | h
     · exact absurd (r_scA_tv P) h1
     · have a := (X.bound t h (by rwa [r_sc_old P h] at h1)).1
-      have e := csc_r P
+      have e : bL.cscW SR = bL.cscW S1 := csc_r P
       rw [r_sc_old P h] at h1 h2 hb
       rw [e] at h2 ⊢
       rw [hZ _ a] at hb
