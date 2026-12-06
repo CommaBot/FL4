@@ -191,21 +191,26 @@ theorem not_integrity_vcpuFields {aag : PASX L} {ioAbs : IoPort → L} {subjects
   obtain rfl := Option.some.inj h2
   exact hb e
 
+/-- The VCPU of the third example, and the same VCPU with other machine fields. -/
+def vcpuB : VcpuState := VcpuState.blank
+
+def vcpuB' : VcpuState := { fields := fun _ => 1, tcb := VcpuState.blank.tcb, exit := VcpuState.blank.exit,
+  ioDenied := VcpuState.blank.ioDenied }
+
 /-- `σ1` with a VCPU at 1 (the label-1 object slot of `aag0`), and the same VCPU with other fields. -/
 noncomputable def σ4 : State Unit :=
-  { σ1 with kheap := Function.update σ1.kheap 1 (some (.archObj (.vcpu VcpuState.blank))) }
+  { σ1 with kheap := Function.update σ1.kheap 1 (some (.archObj (.vcpu vcpuB))) }
 
 noncomputable def σ5 : State Unit :=
-  { σ1 with kheap := Function.update σ1.kheap 1
-      (some (.archObj (.vcpu { VcpuState.blank with fields := fun _ => 1 }))) }
+  { σ1 with kheap := Function.update σ1.kheap 1 (some (.archObj (.vcpu vcpuB'))) }
 
 /-- **Concrete negative example 3**: an unauthorised VCPU field change is rejected. -/
 theorem σ5_not_integrity : ¬ Integrity aag0 ioAbs0 σ4 σ5 := by
-  refine not_integrity_vcpuFields (p := 1) (v := VcpuState.blank) (v' := { VcpuState.blank with fields := fun _ => 1 })
+  refine not_integrity_vcpuFields (p := 1) (v := vcpuB) (v' := vcpuB')
     aag0_not_subject_1 (by simp [σ4]) (by simp [σ5]) ?_
   intro h
-  have := congrFun h (.gpr 0)
-  simp [VcpuState.blank] at this
+  have := congrFun h (VField.gpr 0)
+  simp [vcpuB, vcpuB', VcpuState.blank] at this
 
 /-- The relation is not empty: the unchanged state is related to itself. -/
 theorem σ1_integrity : Integrity aag0 ioAbs0 σ1 σ1 := Integrity.refl _ _ _
