@@ -9,6 +9,7 @@ Hypotheses: `BootLay1`, `BootLayA`, `BootKsA`. New module; no existing statement
 -/
 import Fl4ProofsA64.P3.A64WitRichG6A
 import Fl4ProofsA64.P3.A64WitRichG1A
+import Fl4ProofsA64.P3.A64WitRichG1cA
 import Fl4ProofsA64.P3.Stage3J7A
 open Aeneas Aeneas.Std Result
 
@@ -657,8 +658,11 @@ theorem rich_armCol (P : BootLay1 kb ib nc) :
     · rcases hb with hb | ⟨-, h1, h2⟩
       · exact hnt b hb p g
       · have := w1H_end P g
+        simp only [HKind.bits] at this
         omega
   · intro i hne b hb
+    change bL.mem SR (wa kb (AtOff i)) ≠ 0#u64 at hne
+    change ¬ ((bL.mem SR (wa kb (AtOff i))).val ≤ b.val ∧ b.val < (bL.mem SR (wa kb (AtOff i))).val + 4096)
     rw [hpm i] at hne ⊢
     rcases hb with hb | ⟨-, h1, h2⟩
     · exact hup i hne b hb
