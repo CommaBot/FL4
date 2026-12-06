@@ -392,6 +392,60 @@ theorem rich_entry (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {a raw : U64}
   · rw [if_neg e16, if_neg e24, if_neg e8] at hw
     exact (hne hw.symm).elim
 
+omit kb ib r now mt sl uw in
+/-- The shapes of every `S1aPath` over `richS` (`n.val ≤ 42`). -/
+def RichPath (tag a : U64) (shift vaBase : Nat) (t : U64) : Prop :=
+  (tag = 0#u64 ∧ a = 1#u64 ∧ W1Path shift vaBase t) ∨
+    (tag = 2#u64 ∧ a = 3#u64 ∧ shift = 30 ∧ vaBase = 2 ^ 64 - 2 ^ 39 ∧ t = bwv H1n) ∨
+    (tag = 1#u64 ∧ a = 2#u64 ∧ vaBase = 0 ∧ ((shift = 30 ∧ t = bwv S2n) ∨ (shift = 21 ∧ t = bwv T2n)))
+
+theorem wa_hw88 : wa (bwv HWn) 4088#u64 = bwv (HWn + 4088) := by
+  apply UScalar.eq_of_val_eq
+  rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by rw [vHW]; omega), vHW]
+  exact (bwv_val (by norm_num)).symm
+
+theorem rich_hw_word (hnc : nc ≤ 128) :
+    bL.mem SR (wa (bwv HWn) 4088#u64) = bwv (tabE H1n) := by
+  rw [wa_hw88, rich_new_word hnc (by rw [bwv_val (by norm_num)]; omega) (by rw [bwv_val (by norm_num)]; omega),
+    if_neg (by rw [bwv_val (by norm_num)]; omega), if_pos (by rw [bwv_val (by norm_num)])]
+
+theorem rich_old_mem (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Tb) (hne : p.val ≠ PLb) (ho : o.val < 4096) :
+    bL.mem SR (wa p o) = bL.mem S1 (wa p o) :=
+  rich_mem_pt hnc (Or.inl (w1Tb_sub hp)) (fun h => absurd h hne) ho
+
+theorem rich_path (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {tag a t n : U64} {shift vaBase : Nat}
+    (hn : n.val ≤ 42) (path : S1aPath bst Set.univ n SR tag a shift vaBase t) :
+    RichPath tag a shift vaBase t := by
+  induction path with
+  | native entry tg =>
+    rcases rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact Or.inl ⟨rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+    · rw [rich_untag_s2.2] at tg; exact absurd tg (by decide)
+    · rw [rich_untag_hw.2] at tg; exact absurd tg (by decide)
+  | high entry tg _ =>
+    rcases rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact absurd tg (by decide : (bwv VSb &&& 3#u64) ≠ 2#u64)
+    · rw [rich_untag_s2.2] at tg; exact absurd tg (by decide)
+    · refine Or.inr (Or.inl ⟨rfl, rfl, rfl, rfl, ?_⟩)
+      change wa (bL.mem SR (wa (bwv (HWn + 2) &&& ~~~3#u64) 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE = _
+      rw [rich_untag_hw.1, rich_hw_word hnc]
+      unfold vspace.ADDR_MASK layout.PPTR_BASE; rfl
+  | stage2 entry tg =>
+    rcases rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact absurd tg (by decide : (bwv VSb &&& 3#u64) ≠ 1#u64)
+    · have top : s1aTopShift 1#u64 n = 30 := by unfold s1aTopShift; simp [hn]
+      rw [rich_untag_s2.1, top]
+      exact Or.inr (Or.inr ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩)
+    · rw [rich_untag_hw.2] at tg; exact absurd tg (by decide)
+  | @child tag a t o shift vaBase _ level width al range descriptor ih =>
+    rcases ih with ⟨rfl, rfl, old⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, s2⟩
+    · sorry
+    · sorry
+    · sorry
+
 end r2d
 
 end
