@@ -555,7 +555,77 @@ theorem rich_paths (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) (hn : n.
         · rw [capR_newR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 2) (by norm_num)]; simp [newC]
         · simp [s1aCapAddress]
   leaves tag a sh vaBase t path o width al range valid := by
-    sorry
+    rcases rich_path (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P hn path with ⟨rfl, rfl, old⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, s2⟩
+    · rcases old with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+      · have ho : o.val < 4096 := by simp [s1aTableWidth, s1aTopShift] at width; omega
+        rw [rich_old_mem hnc (Or.inl vVS) (by rw [vVS]; omega) ho, w1_desc0 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P o ho] at valid
+        split at valid
+        · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L1b)) 39) valid).elim
+        · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 39) valid).elim
+      · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+        rw [rich_old_mem hnc (Or.inr (Or.inl vL1)) (by rw [vL1]; omega) ho, w1_desc1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P o ho] at valid
+        split at valid
+        · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L2b)) 30) valid).elim
+        · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 30) valid).elim
+      · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+        rw [rich_old_mem hnc (Or.inr (Or.inr (Or.inl vL2))) (by rw [vL2]; omega) ho, w1_desc2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P o ho] at valid
+        split at valid
+        · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L3b)) 21) valid).elim
+        · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 21) valid).elim
+      · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+        have word := (rich_old_mem hnc (Or.inr (Or.inr (Or.inr vL3))) (by rw [vL3]; omega) ho).trans
+          (w1_leafWord (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ho)
+        have small : o.val < 280 := by
+          by_contra long
+          have edge : 280 ≤ o.val := Nat.le_of_not_gt long
+          have empty : l3W o.val = 0#u64 := by
+            unfold l3W
+            rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+          rw [word, empty] at valid
+          exact (by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 12) valid
+        let j := o.val / 8
+        have val : o.val = 8 * j := by dsimp [j]; omega
+        have bound : j < 35 := by omega
+        have equal : bL.mem SR (wa (bwv L3b) o) = l3W (8 * j) := by rw [word, val]
+        simp only [equal]
+        obtain ⟨x, hx, cap, off⟩ :=
+          w1_frameLeaf (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P j bound
+        have addr : s1aCapAddress 0#u64 n (bwv (4194304 + j * 4096)) =
+            4194304 + o.val / 8 * 2 ^ 12 := by
+          unfold s1aCapAddress
+          rw [if_neg (by decide), wv (by omega : 4194304 + j * 4096 < 2 ^ 64)]
+          rfl
+        have cap' := (rich_cap_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx (by rw [cap]; intro c; cases c)).trans cap
+        refine ⟨x, Or.inl hx, .Small, 3#u64, false, _, rfl, cap', addr, Or.inr ⟨_, 12, ?_, le_rfl, le_rfl⟩⟩
+        have old := w1_frameObj P hx cap (bits := 12#u64) (by rfl)
+        exact rich_KtH_new off (richH_of_w1 P old)
+    · have ho : o.val < 4096 := by simp [s1aTableWidth, s1aTopShift] at width; omega
+      change s1aLeafValid (bL.mem SR (wa (bwv H1n) o)) 30 at valid
+      have hv : (wa (bwv H1n) o).val = H1n + o.val := by
+        rw [wa_val_lt' (by rw [vH1]; omega), vH1]
+      rw [rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)] at valid
+      exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 30) valid).elim
+    · rcases s2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · have ho : o.val < 8192 := by
+          simp [s1aTableWidth, s1aTopShift, s1aIpaWidth, hn] at width
+          omega
+        change s1aLeafValid (bL.mem SR (wa (bwv S2n) o)) 30 at valid
+        have hv : (wa (bwv S2n) o).val = S2n + o.val := by
+          rw [wa_val_lt' (by rw [vS2]; omega), vS2]
+        rw [rich_new_word hnc (by omega) (by omega)] at valid
+        by_cases e0 : o.val = 0
+        · rw [if_pos (by omega)] at valid
+          exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE T2n)) 30) valid).elim
+        · rw [if_neg (by omega), if_neg (by omega)] at valid
+          exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 30) valid).elim
+      · have ho : o.val < 4096 := by
+          simp [s1aTableWidth, s1aTopShift, hn] at width
+          omega
+        change s1aLeafValid (bL.mem SR (wa (bwv T2n) o)) 21 at valid
+        have hv : (wa (bwv T2n) o).val = T2n + o.val := by
+          rw [wa_val_lt' (by rw [vT2]; omega), vT2]
+        rw [rich_new_word hnc (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at valid
+        exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 21) valid).elim
 
 end r2d
 
