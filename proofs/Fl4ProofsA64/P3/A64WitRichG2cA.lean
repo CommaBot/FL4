@@ -311,24 +311,25 @@ theorem rich_poolW (P : BootLay1 kb ib nc) (asid : U64) :
   simp only [HKind.bits] at hp hf
   have h4 : (2 : Nat) ^ 12 = 4096 := by norm_num
   rw [h4] at hp hf
+  generalize bwv PLb = p at hobj hks hos hp hf ⊢
   have ha := and511 asid
   have hm := mul8_val (and511 asid)
-  have hv : (wa (bwv PLb) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)).val =
-      (bwv PLb).val + (asid &&& 511#u64).val * 8 := by
+  have hv : (wa (p) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)).val =
+      (p).val + (asid &&& 511#u64).val * 8 := by
     rw [wadd_val (by rw [hm]; omega), hm]
-  have hal : Aligned (wa (bwv PLb) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) := by
+  have hal : Aligned (wa (p) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) := by
     show _ % 8 = 0; rw [hv]; omega
-  refine ⟨hal, ⟨hal, bwv PLb, _, hobj, Or.inr (Or.inr (Or.inl ⟨12, rfl⟩)), ?_⟩, ?_, fun y hy hyb => ?_,
+  refine ⟨hal, ⟨hal, p, _, hobj, Or.inr (Or.inr (Or.inl ⟨12, rfl⟩)), ?_⟩, ?_, fun y hy hyb => ?_,
     RegionOffNodes.sub hks (by omega) (by omega) (by omega)⟩
   · unfold InObj; simp only [HKind.bits, h4]; rw [hv]; omega
   · rintro ⟨-, q, k, hq, hk, hin⟩
-    have hne : q ≠ bwv PLb := by
+    have hne : q ≠ p := by
       rintro rfl
       rw [hobj] at hq
       cases hq
       rcases hk with h | ⟨z, h⟩ | ⟨h, -⟩ <;> cases h
     obtain ⟨i1, i2⟩ := hin
-    have g := hH.disj q k (bwv PLb) _ hq hobj hne
+    have g := hH.disj q k (p) _ hq hobj hne
     rw [show (HKind.other 12).bits = 12 from rfl, h4] at g
     omega
   · rw [hv] at hyb
@@ -346,7 +347,7 @@ theorem rich_poolOff (P : BootLay1 kb ib nc) :
     rw [e] at h' ⊢
     by_cases c : (i &&& 127#u64).val = 0
     · simp [c]
-    · simp [c] at h'
+    · rw [if_neg c] at h'; exact absurd rfl h'
   show PoolW bst (richH kb ib nc) (richZA kb ib nc).Cs (richOS kb ib nc) SR
     (wa (bL.mem SR (wa kb (AtOff i))) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64))
   rw [hv]
