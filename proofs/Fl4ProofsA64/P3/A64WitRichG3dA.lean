@@ -76,7 +76,7 @@ theorem rich_extFoot (hW : W1W kb ib nc r now mt sl uw) {w : U64}
       · rw [s] at hs; right; omega
       · rw [s] at hs; right; omega
       · rw [s] at hs; right; omega
-      · rw [s] at hs; left; omega
+      · rw [s] at hs; right; omega
       · rcases w1ThA_cases hq' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb0
         · rw [show (ObjKindA.cnode 13).size = 262144 from rfl] at hs
           rw [vRR] at hyv; left; omega
