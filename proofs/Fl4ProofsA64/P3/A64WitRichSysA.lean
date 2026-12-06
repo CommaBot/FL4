@@ -639,19 +639,17 @@ theorem r_aff_old (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) : bL.
   rd_old P ht (K := 3520#u64) (k := 3520) (by simp) (by omega) (by omega)
 
 section zeros
-variable (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs)
-include P ht
-theorem r_bound : bL.mem SR (boundA t) = 0#u64 :=
+theorem r_bound (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (boundA t) = 0#u64 :=
   rd_zero P ht (K := 3368#u64) (k := 3368) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_bound P h)
-theorem r_yield : bL.mem SR (yieldA t) = 0#u64 :=
+theorem r_yield (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (yieldA t) = 0#u64 :=
   rd_zero P ht (K := 3472#u64) (k := 3472) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_yield P h)
-theorem r_td : bL.mem SR (tdA t) = 0#u64 :=
+theorem r_td (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (tdA t) = 0#u64 :=
   rd_zero P ht (K := 3528#u64) (k := 3528) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_td P h)
-theorem r_tl : bL.mem SR (tlA t) = 0#u64 :=
+theorem r_tl (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (tlA t) = 0#u64 :=
   rd_zero P ht (K := 3544#u64) (k := 3544) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_tl P h)
-theorem r_tr : bL.mem SR (trA t) = 0#u64 :=
+theorem r_tr (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (trA t) = 0#u64 :=
   rd_zero P ht (K := 3552#u64) (k := 3552) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_tr P h)
-theorem r_tp : bL.mem SR (tpA t) = 0#u64 :=
+theorem r_tp (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) : bL.mem SR (tpA t) = 0#u64 :=
   rd_zero P ht (K := 3560#u64) (k := 3560) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_tp P h)
 end zeros
 
