@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S3b, AArch64: **`invokeIRQControl`** keeps `Integrity ∧ PasRefined` (l4v `invoke_irq_control_pas_refined` /
+P4 (DESIGN.md §9), S3b, AArch64: **`invokeIRQControl` / `invokeIRQHandler`** keep `Integrity ∧ PasRefined` (l4v `invoke_irq_control_pas_refined` /
 `invoke_irq_control_respects`). The invocation inserts an IRQ-handler (or SGI-signal) cap derived from the held IRQ-control
 cap into a slot of the subject's objects and, for the handler, sets the IRQ's state / trigger:
 * the held `irqControlCap` gives `(subject, control, irqAbs i)` for **every** IRQ (`StateIrqsToPolicy`), so by `PolicyWf.1`
@@ -13,6 +13,7 @@ Premises (`IrqCtlAuth`): the control slot holds `irqControlCap` and both slots b
 import Fl4ProofsA64.P4.AcCsIns
 import Fl4ProofsA64.P4.AcTcbFpu
 import Fl4ProofsA64.P4.AcUtIVE
+import Fl4ProofsA64.P4.AcDecodeS2c
 
 namespace Fl4ProofsA64.P4
 
@@ -121,6 +122,68 @@ theorem invokeIrqControl_step {σ : State Z} {ic : IrqControlInvocation} {y : Ex
       unfold invokeIrqControl archInvokeIrqControl withoutPreemption at h
       obtain ⟨a, s', hy, rfl⟩ := liftE_mem h
       exact (ctlInsert_iv sgi _ (authDerived_sgi irq target) hs hd σ ⟨hp, hc⟩ (a, s') hy)
+
+/-! ## `invokeIRQHandler` -/
+
+theorem aCKIrq_keep (irq : Irq) : MKp (if config_ARM_GIC_V3 then deactivateInterrupt irq else maskInterrupt false irq) := by
+  have hm : ∀ b i, MKp (maskInterrupt b i) := fun b i => by
+    unfold maskInterrupt; exact MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩
+  refine MKp.ite _ ?_ (hm _ _)
+  unfold deactivateInterrupt
+  exact MKp.bind (MKp.assert _) fun _ => hm _ _
+
+/-- The authority of an IRQ-handler invocation (the invoked `irqHandlerCap irq` is held in the subject's slot; for
+`SetIRQHandler`, the notification cap comes from a slot of the subject's objects). -/
+def IrqHdlAuth (aag : PASA L) (σ : State Z) : IrqHandlerInvocation → Prop
+  | .aCKIrq _ => True
+  | .setIRQHandler irq cap slot => HeldOwned aag σ (.irqHandlerCap irq) ∧ aag.objAbs slot.1 = aag.subject ∧
+      capsOfState σ slot = some cap
+  | .clearIRQHandler irq => HeldOwned aag σ (.irqHandlerCap irq)
+
+theorem irqAbs_of_handler {σ : State Z} (hp : PasRefined aag σ) {irq : Irq}
+    (h : HeldOwned aag σ (.irqHandlerCap irq)) : aag.irqAbs irq = aag.subject := by
+  obtain ⟨slot, hs, hc⟩ := h
+  have := hp.irqs _ _ _ (StateIrqsToPolicy.controlled slot _ irq hc (by simp [capIrqsControlled]))
+  rw [hs] at this
+  exact (hp.wf.1 _ this).symm
+
+/-- **`invokeIRQHandler` keeps `Integrity ∧ PasRefined`.** `hDel` **[J-pending, S3b/S2f]**: `capDeleteOne` of a slot of the
+subject's objects keeps `PasRefined` and (`hDelSrc`) the content of the slot the new cap is copied from. -/
+theorem invokeIrqHandler_step {σ : State Z} {ih : IrqHandlerInvocation} {y : Unit × State Z} (hp : PasRefined aag σ)
+    (ha : IrqHdlAuth aag σ ih)
+    (hDel : ∀ slot, aag.objAbs slot.1 = aag.subject → PIV aag (capDeleteOne slot : SMonad Z Unit))
+    (hDelSrc : ∀ slot src cap, aag.objAbs slot.1 = aag.subject → ∀ s : State Z, PasRefined aag s →
+      capsOfState s src = some cap → ∀ x ∈ ((capDeleteOne slot : SMonad Z Unit) s).1, capsOfState x.2 src = some cap)
+    (h : y ∈ ((invokeIrqHandler ih : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  cases ih with
+  | aCKIrq irq =>
+    unfold invokeIrqHandler archInvokeIrqHandler at h
+    exact PIV.doMachineOp (aCKIrq_keep irq) σ hp y h
+  | clearIRQHandler irq =>
+    unfold invokeIrqHandler at h
+    have hirq := irqAbs_of_handler hp ha
+    have key : IV aag (fun s : State Z => PasRefined aag s) (getIrqSlot irq >>= fun slot => capDeleteOne slot)
+        (fun _ s => PasRefined aag s) :=
+      IV.bind (Q' := fun slot s => PasRefined aag s ∧ aag.objAbs slot.1 = aag.subject)
+        (IV.gets _ fun s hs => ⟨hs, by simp only; rw [hs.irqMap]; exact hirq⟩)
+        (fun slot s hs x hx => hDel slot hs.2 s hs.1 x hx)
+    exact key σ hp y h
+  | setIRQHandler irq cap src =>
+    obtain ⟨hh, hsrc, hcap⟩ := ha
+    unfold invokeIrqHandler at h
+    have hirq := irqAbs_of_handler hp hh
+    have key : IV aag (fun s : State Z => PasRefined aag s ∧ capsOfState s src = some cap)
+        (getIrqSlot irq >>= fun irqSlot => capDeleteOne irqSlot >>= fun _ => capInsert cap src irqSlot)
+        (fun _ s => PasRefined aag s) :=
+      IV.bind (Q' := fun slot s => (PasRefined aag s ∧ capsOfState s src = some cap) ∧ aag.objAbs slot.1 = aag.subject)
+        (IV.gets _ fun s hs => ⟨hs, by simp only; rw [hs.1.irqMap]; exact hirq⟩)
+        (fun slot => IV.bind
+          (Q' := fun _ s => (PasRefined aag s ∧ capsOfState s src = some cap) ∧ aag.objAbs slot.1 = aag.subject)
+          (fun s hs x hx => ⟨(hDel slot hs.2 s hs.1.1 x hx).1,
+            ⟨(hDel slot hs.2 s hs.1.1 x hx).2, hDelSrc slot src cap hs.2 s hs.1.1 hs.1.2 x hx⟩, hs.2⟩)
+          (fun _ s hs x hx => capInsert_step hs.1.1 hsrc hs.2
+            (fun sc h' => by rw [hs.1.2] at h'; cases h'; exact AuthDerived.refl _) hx))
+    exact key σ ⟨hp, hcap⟩ y h
 
 end
 
