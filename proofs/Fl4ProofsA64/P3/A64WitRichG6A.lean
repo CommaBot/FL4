@@ -42,7 +42,7 @@ theorem rich_cap_keep (hnc : nc ≤ 128) {x : U64}
       (dvLo nc + 32 ≤ x.val ∧ x.val + 32 ≤ RRn + 262144) ∨ (RTb ≤ x.val ∧ x.val + 32 ≤ RTb + 224)) :
     capA bst SR x = capA bst S1 x := by
   have hw : x.val + 32 ≤ 2 ^ 64 := by omega
-  rw [capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw]
+  rw [richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw]
   exact capV_keep (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (x := x) (by omega) (by omega) (by omega) hw
 
 /-- **The cap of root CNode slot `i` at `w1r`.** -/
@@ -52,7 +52,7 @@ theorem rich_cap_rs (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) : capA bst
   unfold rcapOf
   by_cases h1 : 53 + nc ≤ i ∧ i < 58 + nc
   · rw [if_pos h1]
-    rw [capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    rw [richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
     exact capV_new (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc (k := i - (53 + nc)) (by omega) (by omega)
   by_cases h2 : 58 + nc ≤ i ∧ i < 60 + nc
   · rw [if_neg h1, if_pos h2]

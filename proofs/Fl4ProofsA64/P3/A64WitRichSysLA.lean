@@ -77,7 +77,7 @@ theorem rich_cap_lo (P : BootLay1 kb ib nc) {x : U64}
     capA bst SR x = capA bst S1 x := by
   have h128 : nc ≤ 128 := P.w0.nc128
   have hw : x.val + 32 ≤ 2 ^ 64 := by rcases h with h | ⟨h1, h2⟩ <;> omega
-  rw [capR_keep (x := x) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw]
+  rw [richCapR_keep (x := x) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw]
   exact capV_keep (by omega) (by omega) (by omega) hw
 
 /-- **Root CNode slot `i`'s cap at `w1r`.** -/
@@ -89,7 +89,7 @@ theorem rich_cap_rs_sl (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) :
   unfold rcapOf
   by_cases a1 : 53 + nc ≤ i ∧ i < 58 + nc
   · rw [if_pos a1,
-      capR_keep (x := rs i) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw]
+      richCapR_keep (x := rs i) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw]
     exact capV_new h128 (k := i - (53 + nc)) (by omega) (by omega)
   rw [if_neg a1]
   by_cases a2 : 58 + nc ≤ i ∧ i < 60 + nc
@@ -104,7 +104,7 @@ theorem rich_cap_rs_sl (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) :
   · rw [if_pos a4]
     exact capR_dv (by omega) hw
   rw [if_neg a4]
-  rw [capR_keep (x := rs i) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw,
+  rw [richCapR_keep (x := rs i) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hw,
     capV_keep (by omega) (by omega) (by omega) hw]
   exact cap_root P hi hv
 
@@ -519,7 +519,7 @@ theorem devSlotW_24 : devSlotW 24 = bwv (3 * P48n) := by
   unfold devSlotW; rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
 
 /-- A word off every new range (and off `w1v`'s new slots / pool words / block) is `w1`'s. -/
-theorem memR_keep {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
+theorem richMemR_keep {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
     (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
     (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val)
     (h6 : b.val ≠ RTb + 3664) (h0 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val)
@@ -533,7 +533,7 @@ theorem rs_old_mem {i : Nat} (hi : i < 8192) (hn : i < 53 + nc ∨ (60 + nc ≤ 
     bL.mem SR (wa (rs i) K) = bL.mem S1 (wa (rs i) K) := by
   have hv : (wa (rs i) K).val = RRb + 32 * i + K.val := by
     rw [wadd_val (by rw [rs_val hi]; omega), rs_val hi]
-  exact memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  exact richMemR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
     (by omega) (by omega) (by omega)
 
 theorem rs_new {i : Nat} (h1 : 53 + nc ≤ i) (h2 : i < 58 + nc) (hnc : nc ≤ 128) :
@@ -617,7 +617,7 @@ theorem ts_old_mem {i : U64} (hi : i.val < 7) (hnc : nc ≤ 128) {K : U64} (hK :
     bL.mem SR (wa (ts i) K) = bL.mem S1 (wa (ts i) K) := by
   have hv : (wa (ts i) K).val = RTb + (i.val * 32 + K.val) := by
     rw [wadd_val (by rw [ts_val hi]; omega), ts_val hi]; omega
-  exact memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  exact richMemR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
     (by omega) (by omega) (by omega)
 
 theorem ts_prev0R (P : BootLay1 kb ib nc) : bL.mem SR (wa (ts 0#u64) 16#u64) = rs 2 := by
@@ -713,7 +713,7 @@ theorem rich_mdbLk (P : BootLay1 kb ib nc) : MdbLk bst OSR (richG nc) SR := by
 theorem low_mem (hnc : nc ≤ 128) {x : U64} (hl : x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224))
     {K : U64} (hK : K.val = 16 ∨ K.val = 24) : bL.mem SR (wa x K) = bL.mem S1 (wa x K) := by
   have hv : (wa x K).val = x.val + K.val := wadd_val (by omega)
-  exact memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  exact richMemR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
     (by omega) (by omega) (by omega)
 
 /-- **`NullLk` at `w1r`.** -/

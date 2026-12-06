@@ -121,7 +121,7 @@ theorem rich_uz : UtZeroA bst OSR SR := by
   · rw [vUT, show (0#u64 : U64).val = 0 from rfl] at h1
     rw [vUT, show (2 : Nat) ^ (20#u64 : U64).val = 1048576 from rfl] at h2
     have := P.kbR; have := P.ibR; have := P.w0.nc0; have := P.w0.nc128
-    rw [memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    rw [richMemR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega)]
     show w1M kb ib nc r now mt sl uw a = 0#u64
     unfold w1M bootM

@@ -3,7 +3,7 @@ P3 (aarch64, A64 P7, line `rich`, E0 part 3): **readings at `w1r`**: the caps of
 VCPUs, and the typed heap.
 
 * `capR_vc` / `capR_dv` / `capR_tv`: the two VCPU caps, the device Untyped and `tv`'s `Null` slots decode as `vcC` / `devC` /
-  `Null`; `capR_keep` / **`capR_split`**: every slot of `richOS` reads its `w1v` cap, or is one of the new slots (two VCPU caps, `Thread tv`, device Untyped), or is a
+  `Null`; `richCapR_keep` / **`capR_split`**: every slot of `richOS` reads its `w1v` cap, or is one of the new slots (two VCPU caps, `Thread tv`, device Untyped), or is a
   `tv` slot (`Null`);
 * **`rich_bind_run`**: the words of the bound / run links of the root TCB, `tv`, `vb` and `vr` (`VcpuRelA.bind_v2t` /
   `bind_t2v` / `run_v2c` / `run_c2v` / `run_state` / `bind_run_disj` at these four objects).
@@ -36,7 +36,7 @@ theorem wa8 {x : U64} (h : x.val + 8 < 2 ^ 64) : (wa x 8#u64).val = x.val + 8 :=
   rw [wadd_val (by rw [e8]; omega), e8]
 
 /-- A slot off every new range and off the root TCB's bound-VCPU word reads its `w1v` cap. -/
-theorem capR_keep {x : U64} (h1 : x.val + 32 ≤ vcLo nc ∨ vcLo nc + 64 ≤ x.val)
+theorem richCapR_keep {x : U64} (h1 : x.val + 32 ≤ vcLo nc ∨ vcLo nc + 64 ≤ x.val)
     (h2 : x.val + 32 ≤ tsLo nc ∨ dvLo nc + 32 ≤ x.val) (h3 : x.val + 32 ≤ TVn ∨ TVn + 4096 ≤ x.val)
     (h4 : x.val + 32 ≤ VRn ∨ VRn + 4096 ≤ x.val) (h5 : x.val + 32 ≤ VBn ∨ VBn + 4096 ≤ x.val)
     (h6 : x.val + 32 ≤ RTb + 3664 ∨ RTb + 3664 + 8 ≤ x.val) (hw : x.val + 32 ≤ 2 ^ 64) :
@@ -112,15 +112,15 @@ theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc
   have h128 : nc ≤ 128 := P.w0.nc128
   rcases hx with hx | ⟨i, hi, e⟩
   · rcases osR_loc P hx with h | ⟨h1, h2⟩ | ⟨i, hi, e⟩
-    · exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
-    · exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+    · exact Or.inl ⟨hx, richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+    · exact Or.inl ⟨hx, richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
     · by_cases h1 : 58 + nc ≤ i ∧ i < 60 + nc
       · exact Or.inr (Or.inl ⟨i - (58 + nc), by omega, by omega, capR_vc (by omega) (by omega) (by omega)⟩)
       by_cases h3 : i = 62 + nc
       · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, capR_ts (by omega) (by omega)⟩)))
       by_cases h2 : i = 63 + nc
       · exact Or.inr (Or.inr (Or.inl ⟨by omega, capR_dv (by omega) (by omega)⟩))
-      exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+      exact Or.inl ⟨hx, richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
   · have hv : x.val = TVn + 32 * i.val := by
       rw [e]
       have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) (by omega)

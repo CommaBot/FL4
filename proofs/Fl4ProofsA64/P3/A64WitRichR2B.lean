@@ -136,7 +136,7 @@ theorem capR_newR (P : BootLay1 kb ib nc) {k : Nat} (hk : k < 5) :
   have h128 := P.w0.nc128
   have hv := rsR_val (j := 53 + nc + k) (by omega)
   have g : ∀ g : Prop, (rsR (53 + nc + k)).val = RRn + 32 * (53 + nc + k) → g → g := fun _ _ h => h
-  rw [capR_keep (x := rsR (53 + nc + k)) (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega)
+  rw [richCapR_keep (x := rsR (53 + nc + k)) (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega)
     (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega)]
   exact capV_new h128 hk (by rw [rsR_val (by omega)]; omega)
 
