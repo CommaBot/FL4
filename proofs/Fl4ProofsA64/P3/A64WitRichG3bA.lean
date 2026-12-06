@@ -6,6 +6,7 @@ is named `specPtr p`. Hypotheses: `BootLayA`, `BootKsA`, `BootLay1`, `W1W`. New 
 -/
 import Fl4ProofsA64.P3.A64WitRichG3A
 import Fl4ProofsA64.P3.A64WitRichJaA
+import Fl4ProofsA64.P3.A64WitRichJbA
 import Fl4ProofsA64.P3.TabOffW1A
 open Aeneas Aeneas.Std Result
 
@@ -35,6 +36,12 @@ theorem rich_tvOff {K : U64} (hK4 : K.val < 4096) : W1OffA (wa (bwv TVn) K) := b
   apply rich_farOff
   rw [waV_A (by rw [vTV]; omega), vTV]; omega
 
+include P in
+theorem rich_nodeOffA {c o : U64} (hc : c.val < nc) (ho : o.val < 4288) :
+    W1OffA (bL.nodeAt (richS kb ib nc r now mt sl uw) c o) :=
+  w1_nodeOffA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc ho
+
+include P in
 /-- A TCB word of `richH`. -/
 theorem rich_tcbOff {t K : U64} (ht : t ∈ (richH kb ib nc).tcbs) (hK4 : K.val < 4096) : W1OffA (wa t K) := by
   rcases richTcbs_cases ht with e | ht'
@@ -86,24 +93,24 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
       cases h with
       | node c w hc hw =>
         have hc' : c.val < nc := hc
-        rcases hw with rfl | rfl | rfl | rfl <;> exact key _ (w1_nodeOffA P hc' (by simp [layout.node.CUR_THREAD,
+        rcases hw with rfl | rfl | rfl | rfl <;> exact key _ (rich_nodeOffA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc' (by simp [layout.node.CUR_THREAD,
           layout.node.IDLE_THREAD, layout.node.CUR_SC, layout.node.IDLE_SC])) rfl
       | cur w hw =>
         have hc' : (bL.cpu S1).val < nc := hL.nc0
-        rcases hw with rfl | rfl <;> exact key _ (w1_nodeOffA P hc' (by simp [layout.node.SCHED_ACTION,
+        rcases hw with rfl | rfl <;> exact key _ (rich_nodeOffA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc' (by simp [layout.node.SCHED_ACTION,
           layout.node.CUR_TIME])) rfl
       | cur2 w hw =>
         have hc' : (bL.cpu S1).val < nc := hL.nc0
-        rcases hw with rfl | rfl <;> exact key _ (w1_nodeOffA P hc' (by simp [layout.node.CONSUMED,
+        rcases hw with rfl | rfl <;> exact key _ (rich_nodeOffA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc' (by simp [layout.node.CONSUMED,
           layout.node.REPROGRAM])) rfl
       | tcb t w ht hw =>
         rcases hw with rfl | rfl | rfl | rfl | rfl
-        · exact key _ (by rw [stA_eq]; exact rich_tcbOff P ht (by simp)) rfl
-        all_goals exact key _ (rich_tcbOff P ht (by simp)) rfl
-      | tcb2 t w ht hw => rcases hw with rfl | rfl <;> exact key _ (rich_tcbOff P ht (by simp)) rfl
+        · exact key _ (by rw [stA_eq]; exact rich_tcbOff P (by exact ht) (by simp)) rfl
+        all_goals exact key _ (rich_tcbOff P (by exact ht) (by simp)) rfl
+      | tcb2 t w ht hw => rcases hw with rfl | rfl <;> exact key _ (rich_tcbOff P (by exact ht) (by simp)) rfl
       | sc c hc => exact key _ (w1_scOffA hL P (richScs_cases hc) (by simp)) rfl
       | sc2 c hc => exact key _ (w1_scOffA hL P (richScs_cases hc) (by simp)) rfl
-      | vcpu v w hv =>
+      | vcpu v w hv hw =>
         refine key _ (rich_farOff ?_) rfl
         rcases richV_cases hv with rfl | rfl <;> rcases hw with rfl | rfl
         · rw [vVB]; omega
@@ -131,7 +138,7 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
         | pt q j hq _ => exact absurd hq (Set.notMem_empty _)
         | high y j hy hj =>
           have hy' : y = bwv HWn := hy
-          subst hy'
+          rw [hy'] at hj
           refine key _ (rich_farOff ?_) rfl
           rw [peAF_valA (by rw [waV_A (by rw [vHW]; omega), vHW]; omega) hj,
             waV_A (by rw [vHW]; omega), vHW]; omega
