@@ -78,7 +78,8 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
     {Pj : Prop} (hptc : Pj → PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c)
-    (hS : ∀ p0, p0 ∈ Z.S1 ∧ 1 ≤ Z.Lv p0 → p0 ∈ S1' ∧ 1 ≤ Zl' p0) (hT2 : ∀ y, IsSlotA Z.th y → y ≠ cslotAddrA cte → ∀ p0 a0' v0', capA st s y = .PageTable p0 true a0' v0' →
+    (hS : ∀ y, IsSlotA Z.th y → y ≠ cslotAddrA cte → ∀ p0 a0' v0', capA st s y = .PageTable p0 true a0' v0' →
+      p0 ∈ Z.S1 ∧ 1 ≤ Z.Lv p0 → p0 ∈ S1' ∧ 1 ≤ Zl' p0) (hT2 : ∀ y, IsSlotA Z.th y → y ≠ cslotAddrA cte → ∀ p0 a0' v0', capA st s y = .PageTable p0 true a0' v0' →
       p0 ∈ Z.T2 → p0 ∈ T2')
     (hpt : ∀ p0 a0' v0', c = .PageTable p0 true a0' v0' → (p0 ∈ S1' ∧ 1 ≤ Zl' p0) ∨ p0 ∈ T2')
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
@@ -228,7 +229,7 @@ theorem JStage3A.of_capVsFrameGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     · rw [e, hcx] at h
       exact hpt p0 a0' v0' h
     · rw [hco y (hsub y hy) e] at h
-      exact (J.ptCapIn y hy p0 a0' v0' h).imp (hS p0) (hT2 y hy e p0 a0' v0' h)
+      exact (J.ptCapIn y hy p0 a0' v0' h).imp (hS y hy e p0 a0' v0' h) (hT2 y hy e p0 a0' v0' h)
   have fin := JStage3A.of_capVsGA (symL := F.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (J := J) (hw := hw) (P := P) (S1' := S1') (Zl' := Zl') (T2' := T2') (Sh2' := Sh2')
     (Tb' := Tb') (Lv' := Lv') (w := wT) F.hP F.hbf HS hms' F.HS F.hasid hdp' hoff
     F.jx F.sys F.vsOk F.bufVs F.sq F.poolOff sinv

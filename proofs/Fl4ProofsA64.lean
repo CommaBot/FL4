@@ -911,6 +911,11 @@ import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.JBootW1A
 import Fl4ProofsA64.P3.JBootW1SA
 import Fl4ProofsA64.P3.VsUniqShrinkA
+import Fl4ProofsA64.P3.VsShrinkS1A
+import Fl4ProofsA64.P3.VsUniqShrinkS1A
+import Fl4ProofsA64.P3.Stage3ShrinkS1A
+import Fl4ProofsA64.P3.VsWalkHitS1A
+import Fl4ProofsA64.P3.VsUnmapHitS1A
 import Fl4ProofsA64.P3.VsUniqLinkA
 import Fl4ProofsA64.P3.VsUniqGrowA
 import Fl4ProofsA64.P3.VsWalkHiA

@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, Plan B): **the VSpace arms' decode-site facts from the record.**
 
-* `JSyscallA.unmPtA`: `UnmPtA` of an unmapped page-table cap at an `OS` slot, except `nt` (`ptr ∉ Z.S1`).
+* `JSyscallA.unmPtA`: `UnmPtA` of an unmapped page-table cap at an `OS` slot (`nt` from `VsUniqA.out`).
 * `JSyscallA.ptOffRootsA`: such a table is no Stage-2 root page and no high window (`hY`; `hS2` up to `ptr ∉ Z.T2`).
 * `JSyscallA.frPlA`: `FrPlA` of a frame cap at an `OS` slot; for a device frame the kernel-window bound is
   `DevWinCapA` (Stage 6 `bk`: formerly the premise `hdev`).
@@ -80,10 +80,17 @@ theorem JSyscallA.ptOffRootsA {ptr : U64} (hH : H ptr = some (.other 12)) :
     rw [h] at h1
     omega
 
-/-- **`UnmPtA` of an unmapped table** (module docstring); `hnt` is not derivable: `Retype` puts every new table into
-`Z.S1`. -/
-theorem JSyscallA.unmPtA {u ptr asid va : U64} (hu : u ∈ OS) (hcap : capA st s u = .PageTable ptr false asid va)
-    (hnt : ptr ∉ Z.S1) : UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr := by
+/-- **`UnmPtA` of an unmapped table** (module docstring); `nt` (`ptr ∉ Z.S1`) is the record's `VsUniqA.out`: the
+Stage-1 unmap arms shrink `Z.S1`, so an unmapped cap's table is untracked. -/
+theorem JSyscallA.unmPtA {u ptr asid va : U64} (hu : u ∈ OS) (hcap : capA st s u = .PageTable ptr false asid va) :
+    UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr := by
+  have hsl : IsSlotA Z.th u := by
+    by_contra hn
+    have h0 := J.j5.2.2 u hu hn
+    rw [hcap] at h0
+    cases h0
+  have hnt : ptr ∉ Z.S1 :=
+    (J.j.1.vsu.out u hsl ptr asid va ((capAtA_eq (st := st) _ _).trans hcap)).1
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
   have hH := J.ptHeapA hu hcap
   have hPt : ptr ∈ Pt := W.r2.pageTables u hu ptr false asid va hcap
