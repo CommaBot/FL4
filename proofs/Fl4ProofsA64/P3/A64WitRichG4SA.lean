@@ -135,13 +135,23 @@ theorem s_ka_other {p : Fl4SpecA64.ObjRef} (hT : p ≠ specPtr (bwv TVn)) (hR : 
     richKA KB IB 1 now mt sl p = w1KA KB IB 1 now mt sl p ∨
       ((∀ z cn, richKA KB IB 1 now mt sl p ≠ some (.cnode z cn)) ∧
         (∀ t, richKA KB IB 1 now mt sl p ≠ some (.tcb t))) := by
-  unfold richKA w1vKA
-  split_ifs <;> first
-    | exact absurd ‹p = specPtr (bwv TVn)› hT
-    | exact absurd ‹p = specPtr (bwv RTb)› hR
-    | exact absurd ‹p = specPtr (bwv RRb)› hRR
-    | exact Or.inl rfl
-    | exact Or.inr ⟨fun z cn h => by cases h, fun t h => by cases h⟩
+  have R : ∀ q : Fl4SpecA64.ObjRef, ∀ o : Fl4SpecA64.KernelObject, (∀ z cn, o ≠ .cnode z cn) → (∀ t, o ≠ .tcb t) →
+      p = q → False ∨ True := fun _ _ _ _ _ => Or.inr trivial
+  have RR : ∀ o : Fl4SpecA64.KernelObject, (∀ z cn, o ≠ .cnode z cn) → (∀ t, o ≠ .tcb t) →
+      ((∀ z cn, some o ≠ some (.cnode z cn)) ∧ (∀ t, some o ≠ some (.tcb t))) :=
+    fun o h1 h2 => ⟨fun z cn e => h1 z cn (Option.some.inj e), fun t e => h2 t (Option.some.inj e)⟩
+  unfold richKA
+  rw [if_neg hT]
+  by_cases a2 : p = specPtr (bwv VRn)
+  · right; rw [if_pos a2]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg a2]
+  by_cases a3 : p = specPtr (bwv VBn)
+  · right; rw [if_pos a3]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg a3, if_neg hR, if_neg hRR]
+  by_cases a4 : p = specPtr (bwv FRn)
+  · right; rw [if_pos a4]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg a4]
+  exact Or.inl rfl
 
 theorem specCapAt_tcb {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
     (h : σ.kheap p = some (.tcb x)) (idx : Fl4SpecA64.CnodeIndex) :
@@ -206,9 +216,15 @@ theorem devV : NoIdleCapV (richMA IB 1) 1 (absCapA devC) := by
     | simp [devC, absCapA]
 
 theorem tvV : NoIdleCapV (richMA IB 1) 1 (absCapA tvC) := by
-  refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
-    | (intro p asid' va' h; simp [tvC, absCapA] at h)
-    | simp [tvC, absCapA]
+  refine ⟨fun c hc h => ?_, fun b => ?_, ?_⟩
+  · have h2 : specPtr (bwv TVn) = specPtr (idleTA IB c) := by
+      have := h; simp [tvC, absCapA] at this; exact this
+    have h3 := congrArg UScalar.val (specPtr_inj h2)
+    rw [vTV, idleTA_val' layA hc] at h3
+    have := ibv
+    omega
+  · simp [tvC, absCapA]
+  · intro p asid' va' h; simp [tvC, absCapA] at h
 
 theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
     (J : NoIdleCapA (w1SUA KB IB 1 now mt sl uw) (w1MA IB 1) 1) :
