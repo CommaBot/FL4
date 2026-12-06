@@ -235,6 +235,25 @@ theorem rich_ipcHeapCov (hJ : IpcHeapCovA (w1H KB IB 1) ∅ ∅ ∅) : IpcHeapCo
     · exact hJ.reply p h'
     all_goals cases e
 
+theorem tcbVmA_buf : tcbVmA.tcbIpcBuffer.toNat % 1024 = 0 := by
+  simp [tcbVmA]
+
+theorem rootTcbBA_buf : rootTcbBA.tcbIpcBuffer.toNat % 1024 = 0 := by
+  simp [rootTcbBA]
+
+theorem rich_bufAl {uw : U64 → U64}
+    (hJ : UtBufAlA (w1ZA KB IB 1).T (w1SUA KB IB 1 now mt sl uw)) :
+    UtBufAlA (richZA KB IB 1).T (richSUA KB IB 1 now mt sl uw) := by
+  intro t ht y hy
+  have hy' : richKA KB IB 1 now mt sl (specPtr t) = some (.tcb y) := hy
+  have ht' : t ∈ (w1ZA KB IB 1).T ∨ t = bwv TVn := rich_T.1 ht
+  rcases richK_tcb hy' with ⟨-, rfl⟩ | ⟨-, rfl⟩ | h
+  · exact tcbVmA_buf
+  · exact rootTcbBA_buf
+  · rcases ht' with ht' | rfl
+    · exact hJ t ht' y h
+    · rw [richK_tv] at hy'; cases hy'; exact tcbVmA_buf
+
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -251,6 +270,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
       schedValid := ?schedValid, domOK := ?domOK, ipiZero := ?ipiZero, symL := ?symL, sidle := ?sidle,
       idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
       utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
+  case bufAl => exact rich_bufAl J1.bufAl
   case ipcTh => exact rich_ipcTh
   case utIpc => exact rich_utIpc
   case ipcSorted => exact rich_ipcSorted
