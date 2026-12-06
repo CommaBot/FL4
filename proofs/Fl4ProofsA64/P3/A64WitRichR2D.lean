@@ -221,7 +221,7 @@ theorem rich_stage1 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
     · have h3' : (bL.mem SR (wa (bwv HWn) o) &&& 3#u64) = 3#u64 := h3
       have hv := hv0 (bwv HWn) (Or.inl vHW)
       rw [vHW] at hv
-      have hw := rich_new_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc
+      have hw := rich_new_word (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc
         (b := wa (bwv HWn) o) (by omega) (by omega)
       by_cases e : o.val = 4088
       · rw [if_neg (by omega), if_pos (by omega)] at hw
@@ -240,7 +240,7 @@ theorem rich_stage1 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
       rw [waHW] at h3'
       have hv := hv0 (bwv H1n) (Or.inr vH1)
       rw [vH1] at hv
-      rw [rich_new_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc
+      rw [rich_new_word (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc
         (b := wa (bwv H1n) o) (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at h3'
       exact (and3z h3').elim
     · have h3' : (bL.mem SR (wa (bwv KTb) o) &&& 3#u64) = 3#u64 := h3
