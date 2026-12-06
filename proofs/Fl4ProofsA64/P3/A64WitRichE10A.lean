@@ -1,0 +1,232 @@
+/-
+P3 (aarch64, A64 P7, line `rich`, E10): **the guest-B entry hypotheses at `w1r` (cur = root, bound to `vb`), modulo `hFin`.**
+
+The pre-state hypotheses of `VcpuFaultEntryHyps.ofJ` / `VgicEntryHyps.ofJ` / `VppiBoundEntryHyps.ofJ` (`P3/A64WitVmBHypsA`)
+at the post-`schedule` rich state `richWS c0 …` (`P3/A64WitRichPostA`), with the model arch `AR1` and the clock `WClock`:
+the entry record `I` (`rich_entryIn`: `JSyscallA` from `rich_syscallAG`, `hvp`, the counter), the charge premises
+(`rich_hCharge`, `rich_hChargeG`: the head refill is sufficient, so the exhausted branch is vacuous) and the scopes
+(`rich_vcpuScope`, `rich_vgicScope`, `rich_vppiScope`: the root thread's fault handler is `Null`, `FaultNullCaseA`).
+
+**Modulo `hFin`.** `*_hyps_but_hFin` are *not* end-to-end witnesses: `hFin` stays a binder. It needs the post-body facts
+`Sched.BodyOKA` (`validTime`, `budget`, `ctAct`, `scNotIdle`, `owner`) from a concrete evaluation of `kGuestBodyA` for each of
+the three bodies (about 900–1,200 lines; no `w1` precedent: `w1`'s `hGap` comes from the entry body proof itself).
+
+Named premises: [P] `OpaqueWA`. New module; no existing statement changed.
+-/
+import Fl4ProofsA64.P3.A64WitRichPostA
+import Fl4ProofsA64.P3.A64WitVmBHypsA
+import Fl4ProofsA64.P3.A64Wit2BudgetA
+import Fl4ProofsA64.P3.A64Wit2EntryA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit.RE
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
+
+noncomputable section
+open Classical
+
+open Fl4ProofsA64.P3.Wit2 (WA AR1 WClock OpaqueWA)
+
+local notation "wa" => core.num.U64.wrapping_add
+variable {c0 : WitMsg} {r mt sl : U64} {uw : U64 → U64}
+local notation "S2" => richWS c0 1 r wNow mt sl uw
+local notation "σ2" => richWSA c0 KB IB 1 wNow mt sl uw
+
+/-! ## `hvp` -/
+
+theorem rich_hvp : ∀ b, VsR (bL.ksb S2) (w1Pp ∪ richTbS) b → Aligned b ∧ ¬ PPW bst S2 b := by
+  intro b hb
+  have vW : (wa (bL.ksb S2) layout.ks.WORK_UNITS).val = KBn + 40 := by
+    have oW : layout.ks.WORK_UNITS.val = 40 := by simp [layout.ks.WORK_UNITS]
+    rw [RP.ksb2, wa_valm, kbv, oW]
+    exact Nat.mod_eq_of_lt (by norm_num)
+  have vN : ∀ o : U64, o.val = 48 ∨ o.val = 40 → o.val < 4288 →
+      (bL.nodeA S2 o).val = KBn + 223488 + o.val := by
+    intro o _ ho
+    have v := RP.nodeV (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64) (o := o) (by simp) ho
+    show (bL.nodeAt S2 (bL.cpu S2) o).val = _
+    rw [RP.cpu2, RP.nodeAt21, v]
+    simp
+  have vT := vN layout.node.CUR_TIME (Or.inl (by simp [layout.node.CUR_TIME])) (by simp [layout.node.CUR_TIME])
+  have vC := vN layout.node.CONSUMED (Or.inr (by simp [layout.node.CONSUMED])) (by simp [layout.node.CONSUMED])
+  have oT : layout.node.CUR_TIME.val = 48 := by simp [layout.node.CUR_TIME]
+  have oC : layout.node.CONSUMED.val = 40 := by simp [layout.node.CONSUMED]
+  rw [oT] at vT
+  rw [oC] at vC
+  have npp : ∀ x : U64, x.val ≠ KBn + 40 → x.val ≠ KBn + 223488 + 48 → x.val ≠ KBn + 223488 + 40 →
+      ¬ PPW bst S2 x := by
+    rintro x h1 h2 h3 (e | e | e)
+    · exact h1 (e ▸ vW)
+    · exact h2 (e ▸ vT)
+    · exact h3 (e ▸ vC)
+  rcases hb with ⟨p, hp, o, ho, h8, e⟩ | ⟨o, h1, h2, h8, e⟩
+  · have pv : p.val = PLb ∨ p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b ∨ p.val = HWn ∨ p.val = H1n := by
+      simp only [w1Tb, richTbS, w1Pp, Set.mem_union, Set.mem_setOf_eq] at hp
+      omega
+    have bv : b.val = p.val + o.val := by
+      rw [e, wa_valm]
+      exact Nat.mod_eq_of_lt (by rcases pv with h | h | h | h | h | h | h <;> omega)
+    refine ⟨?_, npp b ?_ ?_ ?_⟩
+    · show b.val % 8 = 0
+      rw [bv]; rcases pv with h | h | h | h | h | h | h <;> omega
+    all_goals (rw [bv]; rcases pv with h | h | h | h | h | h | h <;> omega)
+  · have bv : b.val = KBn + o.val := by
+      rw [e, wa_valm, RP.ksb2, kbv]
+      exact Nat.mod_eq_of_lt (by omega)
+    refine ⟨?_, npp b ?_ ?_ ?_⟩
+    · show b.val % 8 = 0
+      rw [bv]; omega
+    all_goals (rw [bv]; omega)
+
+/-! ## The sufficient head refill -/
+
+theorem rich_hsuf (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {σ1 : Fl4SpecA64.State Unit}
+    (e : Fl4SpecA64.fl4UpdateTimestamp (Z := Unit) σ2 = ({((), σ1)}, False)) :
+    Fl4SpecA64.fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(true, σ1)}, False) := by
+  have eτ := Sched.fl4UpdateTimestamp_eqA σ2
+  rw [e] at eτ
+  have h : σ1 = Fl4SpecA64.fl4TimestampState (Sched.rawNextA (σ2).machineState)
+      { σ2 with machineState := Sched.rawStateA (σ2).machineState } :=
+    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eτ))).2
+  have hk : σ1.kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA wNow sl) 0) := by
+    rw [h]
+    exact (Function.update_of_ne sc_ne_rt _ _).trans (rich_sc_k layA layK lay1)
+  have hcs : σ1.curSc = specPtr (bwv SCb) := by rw [h]; rfl
+  have hu : σ1.consumedTime = 0 := by
+    rw [h]
+    show (σ2).consumedTime + (wTick - wNow.bv) = 0
+    show (0 : Fl4SpecA64.Ticks) + (wTick - wTick) = 0
+    simp
+  rw [hcs, hu, Sched.fl4GetScRefillSufficient_eqA hk (by simp [rootScA]) 0]
+  have hmin := O.hag
+  simp [Fl4SpecA64.fl4RefillSufficient, Fl4SpecA64.refillCapacity, Fl4SpecA64.refillHd, rootScA, hmin, hsl, Fl4SpecA64.the]
+
+/-! ## The entry record and the charge -/
+
+theorem rich_counterStep : Sched.CounterStepA σ2 := by
+  unfold Sched.CounterStepA
+  exact BitVec.le_refl _
+
+theorem rich_hCs (O : OpaqueWA) : ∀ c ∈ (richWZA KB IB 1).Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes := fun c hc => by
+  rw [O.nodes]; exact hc
+
+set_option quotPrecheck false
+
+local notation "ZW" => richWZA KB IB 1
+local notation "HK" => KtH (richH KB IB 1) {bwv KTb}
+local notation "OSr" => richOS KB IB 1
+local notation "ACr" => (richH KB IB 1).scs
+local notation "IA" => (IB : U64).val
+local notation "IE" => (IB : U64).val + 1 * 8192
+local notation "κr" => w1SchedScCoreA IB
+local notation "Mr" => richMA IB 1
+local notation "ipa" => Wit2.ar1_plat.ipa
+
+/-- `JSyscallA` at the post-`schedule` rich state, at the model arch. -/
+theorem rich_J (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) :
+    JSyscallA bst (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => [])
+      κr Fl4SpecA64.fl4A64Platform.numNodes (J5A bst) (J7A bst (J7R2A bst AR1 ipa)) S2 a σ2 Mr := by
+  rw [O.nodes]
+  exact RP.rich_syscallAG (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) c0 Wit2.witArA a ipa O.nodes hsl hr
+    O.ipaBits (by
+      have h1 := Wit2.ar1_plat.ipa_eq a
+      have h2 : AR1.s2_ipa_bits a = ok 40#u64 := rfl
+      rw [h2] at h1
+      have h3 : (40#u64 : U64) = Wit2.ar1_plat.ipa := by first | (simp at h1; exact h1) | (simp at h1; exact h1.symm) | exact (Aeneas.Std.Result.ok.injEq _ _).mp h1
+      rw [← h3]; rfl)
+
+theorem rich_entryIn (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) :
+    KEntryFaultInA bst AR1 (fun _ _ => True) (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅
+      w1BfA (fun _ => []) κr ipa Mr WClock S2 a σ2 where
+  J := rich_J O hsl hr a
+  hvp := rich_hvp
+  P := Wit2.ar1_now
+  hClock := ha
+  hnd := O.nd
+  C := rich_counterStep
+  hC := O.hC
+  hNow := O.hNow _ rfl
+  hAr := WP.spec_mono (Fl4ProofsA64.P0.sched.update_timestamp.p0 bst AR1 _ a bstTotal Wit2.ar1_total) fun _ _ => trivial
+  hmb := Wit2.ar1_fl4MinBudget O
+
+theorem rich_hCharge (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) :
+    KEntryChargeA bst AR1 (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => [])
+      κr ipa Mr WClock S2 a σ2 (sched.check_budget_restart bst AR1) fl4CheckBudgetRestart := by
+  unfold KEntryChargeA
+  intro s1 a1 σ1 _ e _ _ _ _ _ _ _ suf
+  have h := rich_hsuf O hsl e
+  rw [h] at suf
+  exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide)
+
+theorem rich_hChargeG (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (a : WA) :
+    ChargeGuardPremA bst AR1 (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => [])
+      κr ipa Mr WClock S2 a σ2 := by
+  unfold ChargeGuardPremA
+  intro s1 a1 σ1 _ e _ _ _ _ _ _ _ suf
+  have h := rich_hsuf O hsl e
+  rw [h] at suf
+  exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide)
+
+theorem rich_budgetId (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) :
+    ∃ a1, syscall.budget_ok bst AR1 S2 a = ok (true, S2, a1) ∧ sched.update_timestamp bst AR1 S2 a = ok (S2, a1) := by
+  have J := rich_J (c0 := c0) (uw := uw) (mt := mt) O hsl hr a
+  exact J.budgetOkIdA (AR' := fun _ _ => True) rich_hvp Wit2.ar1_now ha O.nd rich_counterStep (O.hNow _ rfl)
+    (WP.spec_mono (Fl4ProofsA64.P0.sched.update_timestamp.p0 bst AR1 _ a bstTotal Wit2.ar1_total) fun _ _ => trivial)
+    (Wit2.ar1_fl4MinBudget O) ((J.sr.sch.time).symm.trans rfl) (fun _ e => rich_hsuf O hsl e) (fun b => bwr_self _ b)
+
+/-! ## The root thread's fault handler is `Null` -/
+
+theorem rich_faultCap : capA bst S2 (slotIdx (bL.curW S2) layout.tcb.SLOT_FAULT_HANDLER) = .Null := by
+  rw [RP.curW2]
+  have h3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by unfold layout.tcb.SLOT_FAULT_HANDLER; rfl
+  have v0 : (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER).val = RTb + 96 := by
+    rw [slotIdx_valG (by rw [vRT, h3]; omega), vRT, h3]
+  have v1 : (wa (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64).val = RTb + 104 := by
+    rw [wa_valm, v0]
+    exact Nat.mod_eq_of_lt (by simp)
+  have w0 : bL.mem S2 (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) = 0#u64 := by
+    have := RP.wit_rtWords (c0 := c0) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) _ 96 (by norm_num)
+      (by norm_num) (by rw [v0, vRT])
+    rw [this]; simp [RP.richRtW, witRtW, rtW]
+  have w1 : bL.mem S2 (wa (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64) = 0#u64 := by
+    have := RP.wit_rtWords (c0 := c0) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) _ 104 (by norm_num)
+      (by norm_num) (by rw [v1, vRT])
+    rw [this]; simp [RP.richRtW, witRtW, rtW]
+  show CapRt.decodeF (bL.mem S2 _).bv (bL.mem S2 _).bv = _
+  rw [w0, w1]
+  first | rfl | decide | simp [CapRt.decodeF]
+
+/-- A write to an address off a word is invisible there. -/
+theorem rich_mem_wr {w v x : U64} (h : x ≠ w) : bL.mem (bL.wr S2 w v) x = bL.mem S2 x :=
+  Function.update_of_ne h _ _
+
+/-- `FaultNullCaseA`'s spec side from the record at the state: the handler cap `Null` there gives `getCap` null. -/
+theorem rich_faultHandler_null {Z : XSetsA} {s' : BS} {ab : WA} {τ : Fl4SpecA64.State Unit}
+    (Jr : JSyscallA bst (fun _ _ => True) Z HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅ w1BfA (fun _ => []) κr
+      Fl4SpecA64.fl4A64Platform.numNodes (J5A bst) (J7A bst (J7R2A bst AR1 ipa)) s' ab τ Mr)
+    (hcap : capA bst s' (slotIdx (bL.curW s') layout.tcb.SLOT_FAULT_HANDLER) = .Null) :
+    Fl4SpecA64.getCap (Z := Unit) (Fl4SpecA64.getTcbFaultHandlerPtr τ.curThread) τ =
+      ({(Fl4SpecA64.Cap.nullCap, τ)}, False) := by
+  have ct : τ.curThread = specPtr (bL.curW s') := Jr.j.1.sch.curThread
+  have htZ : bL.curW s' ∈ Z.T := Jr.sr.curT
+  obtain ⟨x, hk, hs⟩ := Jr.j.1.st.tcb _ ((Jr.j.1.thT _).2 htZ)
+  obtain ⟨ac, e, hrel⟩ := hs 3 (by unfold tcbSlotsA; omega)
+  have h3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by unfold layout.tcb.SLOT_FAULT_HANDLER; rfl
+  have ev : slotIdx (bL.curW s') layout.tcb.SLOT_FAULT_HANDLER =
+      slotAddrA (specPtr (bL.curW s')) (BitVec.ofNat 64 3) := by
+    rw [slotIdx_addrA, h3]
+  rw [ev] at hcap
+  have hrel' : CapRelA (capA bst s' (slotAddrA (specPtr (bL.curW s')) (BitVec.ofNat 64 3))) ac := hrel
+  rw [hcap] at hrel'
+  have hac : ac = Fl4SpecA64.Cap.nullCap := hrel'.2.symm
+  subst hac
+  rw [ct]
+  exact getCap_tcb_eqA hk e
+
+end
+
+end Fl4ProofsA64.P3.Wit.RE
