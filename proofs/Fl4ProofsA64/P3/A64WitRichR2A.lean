@@ -161,7 +161,7 @@ theorem rich_H_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) : richH
 
 theorem rich_KtH_old {p : U64} (hp : p ∈ w1Pt ∪ ({bwv KTb} : Set U64)) :
     KtH (richH kb ib nc) {bwv KTb} p = KtH (w1H kb ib nc) {bwv KTb} p := by
-  simp only [KtH, Heap.add, rich_H_old (kb := kb) (ib := ib) (nc := nc) hp]
+  by_cases h : p ∈ ({bwv KTb} : Set U64) <;> simp [KtH, Heap.add, h, rich_H_old (kb := kb) (ib := ib) (nc := nc) hp]
 
 /-- **A word of an old page (or the kernel table) reads the same at `w1r` as at `w1`**, but for the two new descriptors
 of the pool page. -/
@@ -226,7 +226,10 @@ theorem rich_poolCaps (P : BootLay1 kb ib nc)
       change bL.mem SR (wa kb o2) = pool at hm
       rw [rich_old hnc (Or.inl (by omega))] at hm
       exact ⟨trivial, o2, h1, h2, h3, hm, hnz⟩
-    obtain ⟨-, hpt, -⟩ := Rp.present i hi pool htab (by rintro rfl; exact hn.1 hraw.symm)
+    have hpnz : pool ≠ 0#u64 := by
+      obtain ⟨-, -, -, -, -, -, hnz⟩ := hp
+      exact hnz
+    obtain ⟨-, hpt, -⟩ := Rp.present i hi pool htab hpnz
     have o0 : o.val = 0 := by
       have : (0#u64 : U64).val = 0 := rfl
       omega
