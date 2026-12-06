@@ -549,7 +549,7 @@ theorem SchedQueuesInv.drop (P : DropOK st H D Cs s) {Q : U64 → U64 → List U
     fun t ht => h.aff t (sub ht), fun t ht => h.prio t (sub ht), fun c hc => ?_, fun c hc => ?_, h.inQ, h.inR,
     fun t ht => h.queued t (sub ht), fun t ht => h.released t (sub ht), fun t ht => h.excl t (sub ht), ?_,
     h.runQ, h.runR, fun ha => h.actOK (sub ha), h.eps.drop P, ?_, ?_, fun t ht => h.ksOut t (sub ht),
-    fun a ha => (h.omega a (Heap.omega_drop_sub ha)).sub sub⟩
+    fun a ha => (h.omega a (Heap.omega_drop_sub ha)).sub sub, fun t ht => h.inqLt t (sub ht)⟩
   · obtain ⟨⟨r1, r2⟩, b⟩ := h.ready c hc
     exact ⟨⟨fun p hp => (r1 p hp).sub fun t ht => keepRun t ((r1 p hp).mem t ht) (h.runQ c hc p hp t ht), r2⟩, b⟩
   · exact (h.release c hc).sub fun t ht => keepRun t ((h.release c hc).mem t ht) (h.runR c hc t ht)
