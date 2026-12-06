@@ -109,6 +109,25 @@ theorem s_scUp {σ1 : Fl4SpecA64.State Unit} (hcov : ScCovA (w1ZA KB IB 1).C (w1
   rw [hk] at h
   exact h
 
+/-- An SC word (offset `< 512`) of a `w1` SC is `w1`'s. -/
+theorem s_scW {c K : U64} (hc : c ∈ (w1H KB IB 1).scs) (hK : K.val < 512) :
+    bL.mem SR (wa c K) = bL.mem S1 (wa c K) := by
+  have hr : c.val + 512 ≤ RRn ∨ c.val = SCb := by
+    rcases w1H_scs lay1 hc with ⟨hb, -⟩ | ⟨e, -⟩
+    · obtain ⟨j, hj, rfl⟩ := bootC_of layA hb
+      left
+      rw [idleSA_val' layA hj]
+      have := ibv
+      omega
+    · exact Or.inr e
+  have hv : (wa c K).val = c.val + K.val := by
+    rw [wa_valP]
+    rcases hr with h | h <;> omega
+  refine richMem_old (by norm_num) ?_
+  rcases hr with h | h
+  · exact Or.inl (by omega)
+  · exact Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩
+
 /-! ## Fields -/
 
 theorem rich_ipiZero (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
@@ -226,6 +245,58 @@ theorem rich_blkQ (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
       rw [richK_tv] at h2
       cases h2
       simp [tcbVmA] at hb
+
+theorem rich_symL (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : SymL bst (richH KB IB 1) (richZA KB IB 1).Cs SR := by
+  getJ1
+  have hX := J1.sys.ent.bxi.2.2.1
+  have hz : DbgTz bst (w1H KB IB 1).tcbs (w1ZA KB IB 1).Cs S1 := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
+  have hy := hX.2.2.yt
+  obtain ⟨D, Yd⟩ := J1.symL
+  have hc : ∀ c ∈ (richZA KB IB 1).Cs, c.val < 128 := fun c hc => by
+    have : c.val < 1 := hc
+    omega
+  have wdn : ∀ {t}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (dnA t) = bL.mem S1 (dnA t) := fun ht =>
+    s_tcbW ht (K := 3576#u64) (by decide) (by decide)
+  have wdp : ∀ {t}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (dpA t) = bL.mem S1 (dpA t) := fun ht =>
+    s_tcbW ht (K := 3584#u64) (by decide) (by decide)
+  have wy : ∀ {t}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (yieldA t) = bL.mem S1 (yieldA t) := fun ht =>
+    s_tcbW ht (K := 3472#u64) (by decide) (by decide)
+  have wa' : ∀ {t}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (affA t) = bL.mem S1 (affA t) := fun ht =>
+    s_tcbW ht (K := 3520#u64) (by decide) (by decide)
+  have tz : ∀ {K : U64}, K.val < 4096 → K.val ≠ 3328 → K.val ≠ 3672 → K.val ≠ 3440 → K.val ≠ 3448 →
+      bL.mem SR (wa (bwv TVn) K) = 0#u64 := fun hK a b c d => tv_zero hK a b c d
+  refine ⟨⟨fun y hy' h0 => ?_, fun y hy' h0 => ?_, fun c hc' h0 => ?_, fun y hy' h0 => ?_⟩, ⟨fun c hc' h0 => ?_, fun t ht h0 => ?_⟩⟩
+  · rcases rich_T.1 hy' with ht | rfl
+    · rw [wdn ht] at h0 ⊢
+      have hm : _ ∈ (w1H KB IB 1).tcbs := (hz.dn y ht).ne0 h0
+      rw [wdp hm]; exact D.dn y ht h0
+    · exact absurd (tz (K := 3576#u64) (by decide) (by decide) (by decide) (by decide) (by decide)) h0
+  · rcases rich_T.1 hy' with ht | rfl
+    · rw [wdp ht] at h0 ⊢
+      have hm : _ ∈ (w1H KB IB 1).tcbs := (hz.dp y ht).ne0 h0
+      rw [wdn hm]; exact D.dp y ht h0
+    · exact absurd (tz (K := 3584#u64) (by decide) (by decide) (by decide) (by decide) (by decide)) h0
+  · have hh := hc c hc'
+    rw [s_node hh (by simp [layout.node.DEBUG_TCBS])] at h0 ⊢
+    have hm : _ ∈ (w1H KB IB 1).tcbs := (hz.dh c hc').ne0 h0
+    rw [wdp hm, wa' hm]; exact D.hd c hc' h0
+  · rcases rich_T.1 hy' with ht | rfl
+    · rw [wdn ht] at h0 ⊢
+      have hm : _ ∈ (w1H KB IB 1).tcbs := (hz.dn y ht).ne0 h0
+      rw [wa' hm, wa' ht]; exact D.aff y ht h0
+    · exact absurd (tz (K := 3576#u64) (by decide) (by decide) (by decide) (by decide) (by decide)) h0
+  · have hc1 : c ∈ (w1H KB IB 1).scs := rich_C.1 hc'
+    have e1 : bL.mem SR (scYieldFromA c) = bL.mem S1 (scYieldFromA c) :=
+      s_scW hc1 (K := layout.sc.YIELD_FROM) (by simp [layout.sc.YIELD_FROM])
+    rw [e1] at h0 ⊢
+    have hm : _ ∈ (w1H KB IB 1).tcbs := hy.2.2 c hc1 h0
+    rw [wy hm]; exact Yd.fy c hc1 h0
+  · rcases rich_T.1 ht with ht | rfl
+    · rw [wy ht] at h0 ⊢
+      have hm : _ ∈ (w1H KB IB 1).scs := hy.2.1 t ht h0
+      rw [s_scW hm (K := layout.sc.YIELD_FROM) (by simp [layout.sc.YIELD_FROM])]; exact Yd.yf t ht h0
+    · exact absurd (tz (K := 3472#u64) (by decide) (by decide) (by decide) (by decide) (by decide)) h0
 
 end g4s
 
