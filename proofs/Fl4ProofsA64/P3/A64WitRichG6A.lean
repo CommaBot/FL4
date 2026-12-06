@@ -386,6 +386,64 @@ theorem w1Th_hi (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb i
       have hib := P.ibR
       rcases bootTh_loc hL hK hb with ⟨c, hc, -, hv, -, -⟩ | ⟨-, i, hi, hv, -, -⟩ <;> omega
 
+theorem rich_tv_slot (i : U64) (hi : i.val < 7) :
+    slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i.val) = slotIdx (bwv TVn) i := by
+  apply UScalar.eq_of_val_eq
+  rw [slotAddrA_valN (by rw [vTV]; omega), slotIdx_val (by rw [vTV]; norm_num) hi, vTV]
+  omega
+
+theorem w1Th_lt (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {p : U64} {k : ObjKindA}
+    (h : w1ThA kb ib nc p = some k) : p.val < S2n := by
+  by_contra hc
+  rw [w1Th_hi hL hK P (by omega)] at h
+  cases h
+
+theorem richTh_old (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {p : U64} {k : ObjKindA}
+    (h : w1ThA kb ib nc p = some k) : richThA kb ib nc p = some k := by
+  have hlt := w1Th_lt hL hK P h
+  unfold richThA
+  rw [if_neg (fun e => by rw [e, vTV] at hlt; omega),
+    if_neg (fun e => by rcases e with e | e <;> (rw [e] at hlt; first | (rw [vVR] at hlt; omega) | (rw [vVB] at hlt; omega)))]
+  exact w1vTh_old hL hK P h
+
+/-- **A slot of `richThA` is a slot of `richOS`.** -/
+theorem rich_isSlot (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {y : U64}
+    (hy : IsSlotA (richThA kb ib nc) y) : y ∈ richOS kb ib nc := by
+  obtain ⟨p, ⟨n, hn, i, hi, rfl⟩ | ⟨ht, i, hi, rfl⟩⟩ := hy
+  · by_cases e1 : p = bwv TVn
+    · subst e1; rw [richTh_tv] at hn; cases hn
+    by_cases e2 : p = bwv VRn ∨ p = bwv VBn
+    · unfold richThA at hn; rw [if_neg e1, if_pos e2] at hn; cases hn
+    · unfold richThA at hn; rw [if_neg e1, if_neg e2] at hn
+      exact Or.inl (w1v_isSlot hL hK P ⟨p, Or.inl ⟨n, hn, i, hi, rfl⟩⟩)
+  · by_cases e1 : p = bwv TVn
+    · subst e1
+      have hi7 : i < 7 := by unfold tcbSlotsA at hi; omega
+      have hv : (⟨BitVec.ofNat 64 i⟩ : U64).val = i := lit_val (by omega)
+      refine Or.inr ⟨⟨BitVec.ofNat 64 i⟩, by omega, ?_⟩
+      rw [← rich_tv_slot ⟨BitVec.ofNat 64 i⟩ (by omega), hv]
+    by_cases e2 : p = bwv VRn ∨ p = bwv VBn
+    · unfold richThA at ht; rw [if_neg e1, if_pos e2] at ht; cases ht
+    · unfold richThA at ht; rw [if_neg e1, if_neg e2] at ht
+      exact Or.inl (w1v_isSlot hL hK P ⟨p, Or.inr ⟨ht, i, hi, rfl⟩⟩)
+
+/-- **Every slot of `richOS` is a slot of `richThA`.** -/
+theorem rich_slot_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {y : U64}
+    (hy : y ∈ richOS kb ib nc) : IsSlotA (richThA kb ib nc) y := by
+  rcases hy with hy | ⟨i, hi, rfl⟩
+  · have hy' : IsSlotA (w1ThA kb ib nc) y := by rw [← w1OS_eqA hL hK P] at hy; exact hy
+    obtain ⟨p, ⟨n, hn, i, hi, e⟩ | ⟨ht, i, hi, e⟩⟩ := hy'
+    · exact ⟨p, Or.inl ⟨n, richTh_old hL hK P hn, i, hi, e⟩⟩
+    · exact ⟨p, Or.inr ⟨richTh_old hL hK P ht, i, hi, e⟩⟩
+  · exact ⟨bwv TVn, Or.inr ⟨richTh_tv, i.val, by unfold tcbSlotsA; omega, (rich_tv_slot i hi).symm⟩⟩
+
+/-- **`J5A` at `w1r`** (module docstring). -/
+theorem rich_J5A (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {H : Heap}
+    (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
+    J5A bst (richZA kb ib nc) H (richOS kb ib nc) SR σ m :=
+  ⟨⟨rich_mdbInvA P, rich_irqRunA P, rich_handlersActiveA P⟩, fun y hy => rich_isSlot hL hK P hy,
+    fun y hy hn => absurd (rich_slot_of hL hK P hy) hn⟩
+
 end g6
 
 end
