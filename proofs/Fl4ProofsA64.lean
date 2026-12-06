@@ -2550,3 +2550,6 @@ import Fl4ProofsA64.P3.Stage3PoolEndA
 import Fl4ProofsA64.P3.Stage3PoolFinA
 import Fl4ProofsA64.P3.Stage3PoolJ5A
 import Fl4ProofsA64.P3.Stage3T3PoolA
+import Fl4ProofsA64.P3.ExtPresCoreA
+import Fl4ProofsA64.P3.ExtPresInstA
+import Fl4ProofsA64.P3.ExtPresDelA
