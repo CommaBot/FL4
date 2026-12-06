@@ -155,15 +155,16 @@ theorem rich_old_ptP (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc
     rcases w1_capS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
       e | ⟨i, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, -, e⟩ <;> rw [e] at h
     · cases h
-    · exact rich_capOf_ept _ _ _ _ _ _ h
-    · exact rich_capOf_ept _ _ _ _ _ _ h
-    · exact rich_capOf_ept _ _ _ _ _ _ h
+    · exact rich_capOf_ept _ _ _ _ _ _ _ h
+    · exact rich_capOf_ept _ _ _ _ _ _ _ h
+    · exact rich_capOf_ept _ _ _ _ _ _ _ h
     · cases h
     · cases h
 
 /-- **A `w1OS` slot with a non-`Null` `w1` cap reads it at `w1r`.** -/
 theorem rich_cap_w1 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc) (hne : capA bst S1 y ≠ .Null) :
     capA bst SR y = capA bst S1 y := by
+  have h128 : nc ≤ 128 := P.w0.nc128
   rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (Or.inl hy) with
     ⟨-, e⟩ | ⟨k, hk, hx, -⟩ | ⟨hx, -⟩ | ⟨i, hi, hx, -⟩
   · rw [e]
