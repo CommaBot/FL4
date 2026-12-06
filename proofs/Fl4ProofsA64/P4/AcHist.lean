@@ -96,10 +96,11 @@ def IVH (aag : PASA L) (σ0 : State Z) {α : Type} (P : State Z → Prop) (m : S
 variable {σ0 : State Z} {α β : Type} {P : State Z → Prop}
 
 theorem IVH.bind {m : SMonad Z α} {f : α → SMonad Z β} {Q' : α → State Z → Prop} {Q : β → State Z → Prop}
-    (h1 : IVH aag σ0 P m Q') (h2 : ∀ a, IVH aag σ0 (Q' a) (f a) Q) : IVH aag σ0 P (m >>= f) Q := by
+    (h1 : IVH aag σ0 P m Q') (h2 : ∀ a, IVH aag σ0 (fun σ => Hold aag σ0 σ ∧ Q' a σ) (f a) Q) :
+    IVH aag σ0 P (m >>= f) Q := by
   intro s hs x hx
   obtain ⟨y, hy, hx'⟩ := hx
-  exact h2 y.1 y.2 (h1 s hs y hy).2 x hx'
+  exact h2 y.1 y.2 (h1 s hs y hy) x hx'
 
 theorem IVH.pure (a : α) {Q : α → State Z → Prop} (hQ : ∀ s, P s → Hold aag σ0 s ∧ Q a s) :
     IVH aag σ0 P (Pure.pure a : SMonad Z α) Q := by
