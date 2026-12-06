@@ -259,6 +259,220 @@ theorem rich_idP : CapInv bst (IdP (bL.idleW SR) (bL.mem SR (scA (bL.idleW SR)))
 
 end loc
 
+/-! ## The ghost `richG` and the range classes -/
+
+section ghost
+
+/-- The root slots holding `RngKeyA` caps at `w1r`: `w1`'s, the four new tables, the two VCPUs, `Thread tv`. -/
+def IsRkR (nc i : Nat) : Prop :=
+  IsRk nc i ∨ (53 + nc ≤ i ∧ i < 57 + nc) ∨ i = 58 + nc ∨ i = 59 + nc ∨ i = 62 + nc
+
+/-- The bases of the four new object caps. -/
+def newBase (k : Nat) : Nat := if k = 0 then S2n else if k = 1 then HWn else if k = 2 then T2n else UPn
+
+/-- The bases of the `IsRkR` caps. -/
+def rkPR (nc i : Nat) : Nat :=
+  if 53 + nc ≤ i ∧ i < 57 + nc then newBase (i - (53 + nc)) else if i = 58 + nc then VBn
+  else if i = 59 + nc then VRn else if i = 62 + nc then TVn else rkP nc i
+
+theorem newBase_inj {k l : Nat} (hk : k < 4) (hl : l < 4) (e : newBase k = newBase l) : k = l := by
+  interval_cases k <;> interval_cases l <;> first | rfl | (exfalso; revert e; unfold newBase; norm_num)
+
+theorem rkPR_old {nc i : Nat} (h : IsRk nc i) : rkPR nc i = rkP nc i := by
+  unfold IsRk at h; unfold rkPR
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem rkPR_lt (nc i : Nat) : rkPR nc i < 2 ^ 64 := by
+  unfold rkPR; split_ifs
+  · unfold newBase; split_ifs <;> norm_num
+  all_goals first | norm_num | exact rkP_lt nc i
+
+theorem rkPR_inj {nc i j : Nat} (hi : IsRkR nc i) (hj : IsRkR nc j) (e : rkPR nc i = rkPR nc j) : i = j := by
+  by_cases oi : IsRk nc i
+  · by_cases oj : IsRk nc j
+    · rw [rkPR_old oi, rkPR_old oj] at e
+      exact rkP_inj oi oj (congrArg bwv e)
+    · rw [rkPR_old oi] at e
+      unfold IsRkR at hi hj; unfold IsRk at oi oj
+      unfold rkPR rkP at e
+      split_ifs at e <;> first | omega | (exfalso; revert e; unfold newBase; split_ifs <;> omega)
+  · by_cases oj : IsRk nc j
+    · rw [rkPR_old oj] at e
+      unfold IsRkR at hi hj; unfold IsRk at oi oj
+      unfold rkPR rkP at e
+      split_ifs at e <;> first | omega | (exfalso; revert e; unfold newBase; split_ifs <;> omega)
+    · unfold IsRkR at hi hj; unfold IsRk at oi oj
+      unfold rkPR at e
+      split_ifs at e <;> first | omega | (exfalso; revert e; unfold newBase; split_ifs <;> omega)
+        | (have := newBase_inj (k := i - (53 + nc)) (l := j - (53 + nc)) (by omega) (by omega) e; omega)
+
+theorem rcapOf_lt {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
+  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem rcapOf_big {nc i : Nat} (h : 64 + nc ≤ i) : rcapOf nc i = .Null := by
+  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  have := capOf_null nc i
+  exact this.2 (capOf_big (by omega))
+
+theorem ptr_newC {k : Nat} (hk : k < 4) : ptrA (newC k) = bwv (newBase k) := by
+  interval_cases k
+  · exact ptrA_of rfl
+  · exact ptrA_of rfl
+  · exact ptrA_of rfl
+  · exact ptrA_of rfl
+
+theorem rcapOf_rk {nc i : Nat} (h : RngKeyA (rcapOf nc i)) : IsRkR nc i := by
+  unfold rcapOf at h
+  split_ifs at h with a1 a2 a3 a4
+  · by_cases e : i = 57 + nc
+    · exfalso
+      have e4 : i - (53 + nc) = 4 := by omega
+      rw [e4] at h
+      exact absurd h.2.2 (by unfold newC; simp [isFrA])
+    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+  · unfold IsRkR; omega
+  · unfold IsRkR; omega
+  · exfalso; exact absurd h.2.1 (by unfold devC; simp [isUtA])
+  · exact Or.inl (capOf_rk h)
+
+theorem rcapOf_ptr {nc i : Nat} (h : IsRkR nc i) : ptrA (rcapOf nc i) = bwv (rkPR nc i) := by
+  by_cases a1 : 53 + nc ≤ i ∧ i < 57 + nc
+  · unfold rcapOf rkPR
+    rw [if_pos (by omega), if_pos a1]
+    exact ptr_newC (by omega)
+  by_cases a2 : i = 58 + nc
+  · subst a2
+    unfold rcapOf rkPR
+    rw [if_neg (by omega), if_pos (by omega), if_neg a1, if_pos rfl, show 58 + nc - (58 + nc) = 0 by omega]
+    exact ptrA_of rfl
+  by_cases a3 : i = 59 + nc
+  · subst a3
+    unfold rcapOf rkPR
+    rw [if_neg (by omega), if_pos (by omega), if_neg a1, if_neg (by omega), if_pos rfl,
+      show 59 + nc - (58 + nc) = 1 by omega]
+    exact ptrA_of rfl
+  by_cases a4 : i = 62 + nc
+  · subst a4
+    unfold rcapOf rkPR
+    rw [if_neg (by omega), if_neg (by omega), if_pos rfl, if_neg a1, if_neg (by omega), if_neg (by omega), if_pos rfl]
+    exact ptrA_of rfl
+  have ho : IsRk nc i := by unfold IsRkR at h; omega
+  rw [rkPR_old ho, rcapOf_lt (by unfold IsRk at ho; omega)]
+  exact capOf_rkP ho
+
+/-- The ghost's slots, in order. -/
+theorem richG_flat {nc : Nat} :
+    (richG nc).flatten = [rs 2, ts 0#u64, rs 3, ts 1#u64, rs 10, ts 2#u64] ++ (richSingle nc).map rs := by
+  simp only [richG, List.flatten_append, flat_single]; rfl
+
+theorem richG_mem {nc : Nat} {x : U64} : x ∈ (richG nc).flatten ↔
+    x ∈ [rs 2, ts 0#u64, rs 3, ts 1#u64, rs 10, ts 2#u64] ∨ ∃ i ∈ richSingle nc, rs i = x := by
+  rw [richG_flat, List.mem_append, List.mem_map]
+
+theorem richG_len {nc : Nat} : ∀ ch ∈ richG nc, ch.length ≤ 2 := by
+  intro ch h
+  simp only [richG, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_map] at h
+  rcases h with (rfl | rfl | rfl) | ⟨i, -, rfl⟩ <;> simp
+
+theorem six_disR {nc : Nat} (h128 : nc ≤ 128) :
+    ∀ a ∈ [rs 2, ts 0#u64, rs 3, ts 1#u64, rs 10, ts 2#u64], ∀ b ∈ (richSingle nc).map rs, a ≠ b := by
+  intro a ha b hb e
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hb
+  obtain ⟨h1, -, h3, h4, h5⟩ := richSingle_mem.1 hi
+  have hi' : i < 8192 := by omega
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+  rcases ha with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact h3 (rs_inj (by omega) hi' e).symm
+  · exact rs_ne_ts hi' (by simp) e.symm
+  · exact h4 (rs_inj (by omega) hi' e).symm
+  · exact rs_ne_ts hi' (by simp) e.symm
+  · exact h5 (rs_inj (by omega) hi' e).symm
+  · exact rs_ne_ts hi' (by simp) e.symm
+
+theorem richG_nodup {nc : Nat} (h128 : nc ≤ 128) : (richG nc).flatten.Nodup := by
+  rw [richG_flat, List.nodup_append]
+  refine ⟨by decide, List.Nodup.map_on (fun a ha b hb e => rs_inj (by have := (richSingle_mem.1 ha).1; omega)
+    (by have := (richSingle_mem.1 hb).1; omega) e) (List.nodup_range.filter _), ?_⟩
+  first
+    | exact six_disR h128
+    | exact fun a ha hb => six_disR h128 a ha a hb rfl
+    | exact fun a ha b hb => six_disR h128 a ha b hb
+
+theorem rkC_memR {nc i : Nat} (hi : IsRkR nc i) (hn : rcapOf nc i ≠ .Null) : rkC i ∈ richG nc := by
+  have h1 : i < 64 + nc := by unfold IsRkR IsRk at hi; omega
+  have e10 : i ≠ 10 := by unfold IsRkR IsRk at hi; omega
+  unfold rkC richG
+  by_cases e2 : i = 2
+  · rw [if_pos e2]; simp
+  by_cases e3 : i = 3
+  · rw [if_neg e2, if_pos e3]; simp
+  rw [if_neg e2, if_neg e3]
+  exact List.mem_append_right _ (List.mem_map.2 ⟨i, richSingle_mem.2 ⟨h1, hn, e2, e3, e10⟩, rfl⟩)
+
+section slotsR
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
+include P
+
+local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "OSR" => richOS kb ib nc
+
+/-- **An `RngKeyA` cap of `w1r` sits in its `IsRkR` slot's chain and is that slot's cap.** -/
+theorem rich_rkSlot {y : U64} (hy : y ∈ OSR) (hk : RngKeyA (capA bst SR y)) :
+    ∃ i, IsRkR nc i ∧ capA bst SR y = rcapOf nc i ∧ y ∈ rkC i ∧ rkC i ∈ richG nc := by
+  have hn : ∀ i, RngKeyA (rcapOf nc i) → rcapOf nc i ≠ .Null := fun i h e => RngKeyA.not_null (e ▸ h)
+  rcases rich_capS P hy with h | ⟨i, -, rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨i, -, -, rfl, h⟩
+  · rw [h] at hk; exact absurd hk RngKeyA.not_null
+  · rw [h] at hk
+    refine ⟨i, rcapOf_rk hk, h, ?_, rkC_memR (rcapOf_rk hk) (hn i hk)⟩
+    unfold rkC; split_ifs <;> simp_all
+  · rw [h, ← rcapOf_lt (nc := nc) (i := 2) (by omega)] at hk ⊢
+    exact ⟨2, Or.inl (Or.inr (Or.inl rfl)), by rw [h, rcapOf_lt (by omega)], by simp [rkC],
+      rkC_memR (Or.inl (Or.inr (Or.inl rfl))) (hn 2 hk)⟩
+  · rw [h, ← rcapOf_lt (nc := nc) (i := 3) (by omega)] at hk ⊢
+    exact ⟨3, Or.inl (Or.inr (Or.inr (Or.inl rfl))), by rw [h, rcapOf_lt (by omega)], by simp [rkC],
+      rkC_memR (Or.inl (Or.inr (Or.inr (Or.inl rfl)))) (hn 3 hk)⟩
+  · rw [h] at hk; exact absurd hk.2.2 (by decide)
+  · rw [h] at hk; exact absurd hk RngKeyA.not_null
+
+theorem rich_rkSame {x y : U64} (hx : x ∈ OSR) (hy : y ∈ OSR) (kx : RngKeyA (capA bst SR x))
+    (ky : RngKeyA (capA bst SR y)) (e : ptrA (capA bst SR x) = ptrA (capA bst SR y)) :
+    ∃ i, capA bst SR x = rcapOf nc i ∧ capA bst SR y = rcapOf nc i ∧ x ∈ rkC i ∧ y ∈ rkC i ∧ rkC i ∈ richG nc := by
+  obtain ⟨i, hi, cx, mx, gi⟩ := rich_rkSlot P hx kx
+  obtain ⟨j, hj, cy, my, -⟩ := rich_rkSlot P hy ky
+  rw [cx, cy, rcapOf_ptr hi, rcapOf_ptr hj] at e
+  obtain rfl := rkPR_inj hi hj (by have := congrArg UScalar.val e; rwa [BootWit.wv (rkPR_lt nc i), BootWit.wv (rkPR_lt nc j)] at this)
+  exact ⟨i, cx, cy, mx, my, gi⟩
+
+theorem rich_rngOne : RngOneA64 bst (richG nc) SR := by
+  have hos : ∀ y ∈ (richG nc).flatten, y ∈ OSR := fun y hy => by
+    rcases richG_mem.1 hy with h | ⟨i, hi, rfl⟩
+    · simp only [List.mem_cons, List.mem_nil_iff, or_false] at h
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals first
+        | exact Or.inl (slot_os (by have := P.w0.nc128; omega))
+        | exact Or.inl (Or.inl (Or.inr ⟨_, by simp, rfl⟩))
+    · exact Or.inl (slot_os (by have := (richSingle_mem.1 hi).1; have := P.w0.nc128; omega))
+  refine ⟨fun y hy y' hy' k k' e => ?_, fun ch hch i j k y z y' hi hj hk hij hjk _ _ _ => ?_⟩
+  · obtain ⟨i, -, -, mx, my, gi⟩ := rich_rkSame P (hos y hy) (hos y' hy') k k' (congrArg Prod.fst e)
+    exact ⟨rkC i, gi, mx, my⟩
+  · have := richG_len ch hch
+    have : k < ch.length := (List.getElem?_eq_some_iff.1 hk).1
+    omega
+
+theorem rich_kindA : KindA bst OSR SR :=
+  ⟨fun x hx y hy kx ky e => by
+    obtain ⟨i, cx, cy, -⟩ := rich_rkSame P hx hy kx ky e
+    rw [cx, cy]⟩
+
+theorem rich_clsA : ClsA bst OSR SR :=
+  ⟨fun x hx y hy kx ky e => by
+    obtain ⟨i, cx, cy, -⟩ := rich_rkSame P hx hy kx ky e
+    rw [cx, cy]⟩
+
+end slotsR
+
+end ghost
+
 end
 
 end Fl4ProofsA64.P3.Wit
