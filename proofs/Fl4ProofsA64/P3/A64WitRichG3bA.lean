@@ -117,6 +117,7 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
       | sc c hc => exact key _ (w1_scOffA hL P (richScs_casesE hc) (by simp)) rfl
       | sc2 c hc => exact key _ (w1_scOffA hL P (richScs_casesE hc) (by simp)) rfl
       | vcpu v w hv hw =>
+        have e24 : (24#u64 : U64).val = 24 := rfl
         refine key _ (rich_farOff ?_) rfl
         rcases richV_cases hv with rfl | rfl <;> rcases hw with rfl | rfl
         · rw [vVB]; omega
@@ -146,9 +147,10 @@ theorem rich_tabOff (hW : W1W kb ib nc r now mt sl uw) {p : U64} (hp : p ∈ w1T
           have hy' : y = bwv HWn := hy
           rw [hy'] at hj
           refine key _ (rich_farOff ?_) rfl
-          rw [peAF_valA (by rw [waV_A (by rw [vHW]; omega), vHW]; omega) hj,
-            waV_A (by rw [vHW]; omega), vHW]; omega
+          rw [peAF_valA (by rw [vHW]; omega) hj, vHW]; omega
       | ext w hw =>
+        have e4096 : (4096#u64 : U64).val = 4096 := rfl
+        have e511 : (511#u64 : U64).val = 511 := rfl
         refine key _ (rich_farOff ?_) rfl
         cases hw with
         | s2lo r' i hr hi =>
