@@ -421,6 +421,190 @@ theorem lk_ewalk (P : BootLay1 kb ib nc) :
     simp only [ept.table_of, layout.pptr, lift, bind_ok, lk_tabT2]
   exact lk_eloop_done (by decide) ha h0 ht hp
 
+/-! ## `rich_ptFndAll` -/
+
+theorem lk_geom40 : ept.geom 40#u64 =
+    ok { ipa_bits := 40#u64, top_shift := 30#u64, top_mask := 1023#u64, levels := 3#u64 } := by
+  unfold ept.geom
+  rw [if_pos (by decide)]
+
+/-- `ptr` is no root and no active pool entry names it, when it avoids the three pool targets. -/
+theorem lk_root (P : BootLay1 kb ib nc) {ptr : U64}
+    (h : bwv VSb ≠ ptr ∧ bwv S2n ≠ ptr ∧ bwv HWn ≠ ptr) :
+    NoRoot bst (PoolSet bst Set.univ SR) ∅ SR ptr := by
+  refine ⟨Set.notMem_empty _, ?_⟩
+  intro pool hp o ho h8 hn0
+  obtain rfl := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp
+  rcases rich_active_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp ho hn0 with w | w | w
+  · rw [w]; exact ⟨fun _ => h.1, fun hh => (hh rfl).elim⟩
+  · rw [w]
+    refine ⟨fun hh => ?_, fun _ => ?_⟩
+    · rw [rich_untag_s2.2] at hh; exact absurd hh (by decide)
+    · rw [rich_untag_s2.1]; exact h.2.1
+  · rw [w]
+    refine ⟨fun hh => ?_, fun _ => ?_⟩
+    · rw [rich_untag_hw.2] at hh; exact absurd hh (by decide)
+    · rw [rich_untag_hw.1]; exact h.2.2
+
+/-- A reachable Stage-2 descriptor names `T2n` and sits at the root `S2n`. -/
+theorem lk_s2Nm (P : BootLay1 kb ib nc) {t b : U64}
+    (h : S2Nm bst (PoolSet bst Set.univ SR) richRe richBits SR t b) : t = bwv T2n ∧ b = bwv S2n := by
+  have hnc := P.w0.nc128
+  obtain ⟨p, o, hp, hpos, ho, h8, rfl, h3, ht⟩ := h
+  obtain ⟨r1, r2, r3, r4⟩ := lk_re
+  rcases rich_s2Reach (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp with rfl | rfl
+  · rw [r3] at ho
+    rw [lk_word_s2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o (by simpa using ho)] at h3 ht
+    by_cases e : o.val = 0
+    · rw [if_pos e, lk_tabT2] at ht
+      have eo : o = 0#u64 := UScalar.eq_of_val_eq e
+      refine ⟨ht.symm, ?_⟩
+      rw [eo]; first | rfl | decide
+    · rw [if_neg e] at h3; exact (and3z h3).elim
+  · rw [r4] at ho
+    rw [lk_word_t2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o (by simpa using ho)] at h3
+    exact (and3z h3).elim
+
+/-- A reachable Stage-1 descriptor names an old table (with its edge) or `H1n`. -/
+theorem lk_vsNm (P : BootLay1 kb ib nc) {t b : U64}
+    (h : VsNm bst (PoolSet bst Set.univ SR) ∅ richLv SR t b) : W1Edge t b ∨ t = bwv H1n := by
+  have hnc := P.w0.nc128
+  obtain ⟨p, o, hr, hl, ho, h8, rfl, h3, et⟩ := h
+  rcases rich_vsReach (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hr with hp | rfl | rfl
+  · have hpw : p ∈ w1Pt := by
+      have h' : p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
+      show p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b
+      omega
+    have hpl : p.val ≠ PLb := by
+      have h' : p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
+      omega
+    have ew := rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib) hnc hpw hpl (o := o) ho
+    rw [ew] at h3 et
+    rw [lk_lv hp] at hl
+    have he := w1_edge (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (Lv := w1Lv) (fun _ h => rfl) hp hl ho h3
+    rw [et] at he
+    exact Or.inl he
+  · rw [lk_word_hw (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o ho] at h3 et
+    by_cases e : o.val = 4088
+    · rw [if_pos e, lk_tabH1] at et; exact Or.inr et.symm
+    · rw [if_neg e] at h3; exact (and3z h3).elim
+  · rw [lk_word_h1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o ho] at h3
+    exact (and3z h3).elim
+
+set_option maxHeartbeats 2000000 in
+/-- **`w1_walk` at `w1r`**: the Stage-1 walk from `VSb` to a descriptor naming an old table. -/
+theorem rich_walk (P : BootLay1 kb ib nc) {ptr a va b : U64} (hc : W1PtCap ptr a va) (he : W1Edge ptr b) :
+    vspace.unmap_page_table_loop bst SR va ptr (bwv VSb) vspace.TOP_LEVEL_SHIFT 0#u64 = ok (some b) := by
+  have hnc := P.w0.nc128
+  have mVS : bwv VSb ∈ w1Pt := Or.inl vVS
+  have mL1 : bwv L1b ∈ w1Pt := Or.inr (Or.inr (Or.inl vL1))
+  have mL2 : bwv L2b ∈ w1Pt := Or.inr (Or.inr (Or.inr (Or.inl vL2)))
+  have h0S : bL.mem S1 (bwv VSb) = bwv (tabE L1b) :=
+    w1_desc0 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P 0#u64 (by simp)
+  have h1S : bL.mem S1 (bwv L1b) = bwv (tabE L2b) :=
+    w1_desc1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P 0#u64 (by simp)
+  have h2S : bL.mem S1 (wa (bwv L2b) 16#u64) = bwv (tabE L3b) := by
+    rw [w1_desc2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P _ (by simp)]
+    rfl
+  have h0 : bL.mem SR (bwv VSb) = bwv (tabE L1b) :=
+    (rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc mVS (by rw [vVS]; norm_num) (o := 0#u64) (by simp)).trans h0S
+  have h1 : bL.mem SR (bwv L1b) = bwv (tabE L2b) :=
+    (rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc mL1 (by rw [vL1]; norm_num) (o := 0#u64) (by simp)).trans h1S
+  have h2 : bL.mem SR (wa (bwv L2b) 16#u64) = bwv (tabE L3b) :=
+    (rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc mL2 (by rw [vL2]; norm_num) (o := 16#u64) (by simp)).trans h2S
+  have t0 := boot_is_table (e := bwv (tabE L1b)) (sh := 39#u64) (by unfold vspace.PAGE_BITS; decide) rfl
+  have t1 := boot_is_table (e := bwv (tabE L2b)) (sh := 30#u64) (by unfold vspace.PAGE_BITS; decide) rfl
+  have t2 := boot_is_table (e := bwv (tabE L3b)) (sh := 21#u64) (by unfold vspace.PAGE_BITS; decide) rfl
+  have p0 : vspace.table_of (bwv (tabE L1b)) = ok (bwv L1b) := by
+    simp only [vspace.table_of, layout.pptr, lift, bind_ok, tabE1]
+  have p1 : vspace.table_of (bwv (tabE L2b)) = ok (bwv L2b) := by
+    simp only [vspace.table_of, layout.pptr, lift, bind_ok, tabE2]
+  have p2 : vspace.table_of (bwv (tabE L3b)) = ok (bwv L3b) := by
+    simp only [vspace.table_of, layout.pptr, lift, bind_ok, tabE3]
+  have a0 : vspace.entry_addr (bwv VSb) 0#u64 39#u64 = ok (bwv VSb) :=
+    boot_entry (index := 0#u64) rfl rfl
+  have a1 : vspace.entry_addr (bwv L1b) 0#u64 30#u64 = ok (bwv L1b) :=
+    boot_entry (index := 0#u64) rfl rfl
+  have a0' : vspace.entry_addr (bwv VSb) (bwv 4194304) 39#u64 = ok (bwv VSb) :=
+    boot_entry (index := 0#u64) rfl rfl
+  have a1' : vspace.entry_addr (bwv L1b) (bwv 4194304) 30#u64 = ok (bwv L1b) :=
+    boot_entry (index := 0#u64) rfl rfl
+  have a2 : vspace.entry_addr (bwv L2b) (bwv 4194304) 21#u64 = ok (wa (bwv L2b) 16#u64) :=
+    boot_entry (index := 2#u64) rfl rfl
+  rcases hc with ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ <;>
+    rcases he with ⟨hp, rfl⟩ | ⟨hp, rfl⟩ | ⟨hp, rfl⟩ <;>
+    try (exact ((by decide : _ ≠ _) hp).elim)
+  all_goals rw [show vspace.TOP_LEVEL_SHIFT = 39#u64 by unfold vspace.TOP_LEVEL_SHIFT; rfl]
+  · exact lk_loop_done (by decide) a0 h0 t0 p0
+  · rw [lk_loop_continue (ptr := bwv L2b) (level := 0#u64) (level' := 1#u64)
+      (by decide) a0 h0 t0 p0 (by decide) rfl]
+    exact lk_loop_done (by decide) a1 h1 t1 p1
+  · rw [lk_loop_continue (ptr := bwv L3b) (level := 0#u64) (level' := 1#u64)
+      (by decide) a0' h0 t0 p0 (by decide) rfl]
+    rw [show core.num.U64.wrapping_sub 39#u64 9#u64 = 30#u64 by rfl]
+    rw [lk_loop_continue (ptr := bwv L3b) (level := 1#u64) (level' := 2#u64)
+      (by decide) a1' h1 t1 p1 (by decide) rfl]
+    exact lk_loop_done (by decide) a2 h2 t2 p2
+
+/-- **`PtFndAll` at `w1r`**: each mapped PageTable cap (the old `L1/L2/L3` at ASID 1 and `T2n` at ASID 2)
+agrees with its active walk. `hn` pins the Stage-2 IPA width to the platform's 40 bits. -/
+theorem rich_ptFndAll (P : BootLay1 kb ib nc) (n : U64) (hn : n.val = 40) :
+    PtFndAll bst (richOS kb ib nc) Set.univ richLv richRe richBits n SR := by
+  have hn' : n = 40#u64 := UScalar.eq_of_val_eq hn
+  subst hn'
+  intro x hx ptr a va hcap
+  rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+    ⟨hxo, e⟩ | ⟨k, hk, -, e⟩ | ⟨k, hk, e⟩ | e | e | e
+  · rw [e] at hcap
+    have hc := w1_pt_cap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hxo hcap
+    have hne : bwv VSb ≠ ptr ∧ bwv S2n ≠ ptr ∧ bwv HWn ≠ ptr := by
+      rcases hc.2 with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> refine ⟨?_, ?_, ?_⟩ <;>
+        (intro e; have := congrArg (fun x : U64 => x.val) e
+         simp only [vVS, vS2, vHW, vL1, vL2, vL3] at this; omega)
+    have hed : ptr ≠ bwv H1n := by
+      rcases hc.2 with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+        (intro e; have := congrArg (fun x : U64 => x.val) e
+         simp only [vH1, vL1, vL2, vL3] at this; omega)
+    refine ⟨lk_root (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hne, ?_, ?_⟩
+    · intro b hb
+      have := (lk_s2Nm (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hb).1
+      rcases hc.2 with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+        (have := congrArg (fun x : U64 => x.val) this
+         simp only [vT2, vL1, vL2, vL3] at this; omega)
+    · intro b hb
+      rcases lk_vsNm (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hb with he | he
+      · refine ⟨bwv VSb, bwv VSb, vspace.TOP_LEVEL_SHIFT, 0#u64, ?_, by decide,
+          Or.inr ⟨by decide, rfl, rfl, rfl⟩, rich_walk (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc he⟩
+        rw [hc.1]
+        exact lk_find1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+      · exact (hed he).elim
+  · rw [e] at hcap
+    unfold newC at hcap
+    split_ifs at hcap <;> cases hcap
+    have hne : bwv VSb ≠ bwv T2n ∧ bwv S2n ≠ bwv T2n ∧ bwv HWn ≠ bwv T2n := by
+      refine ⟨?_, ?_, ?_⟩ <;>
+        (intro e; have := congrArg (fun x : U64 => x.val) e
+         simp only [vVS, vS2, vHW, vT2] at this; omega)
+    refine ⟨lk_root (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hne, ?_, ?_⟩
+    · intro b hb
+      obtain ⟨-, hb2⟩ := lk_s2Nm (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hb
+      refine ⟨bwv (S2n + 1), bwv S2n, _, lk_find2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, rich_untag_s2.2,
+        lk_eptFind (lk_find2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P), lk_geom40, ?_⟩
+      rw [hb2]
+      exact lk_ewalk (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+    · intro b hb
+      exfalso
+      rcases lk_vsNm (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hb with he | he
+      · rcases he with ⟨hp, -⟩ | ⟨hp, -⟩ | ⟨hp, -⟩ <;>
+          (have := congrArg (fun x : U64 => x.val) hp
+           simp only [vT2, vL1, vL2, vL3] at this; omega)
+      · have := congrArg (fun x : U64 => x.val) he
+        simp only [vT2, vH1] at this; omega
+  · rw [e] at hcap; unfold vcC at hcap; split_ifs at hcap <;> cases hcap
+  · rw [e] at hcap; cases hcap
+  · rw [e] at hcap; cases hcap
+  · rw [e] at hcap; cases hcap
+
 end r2lk
 
 end
