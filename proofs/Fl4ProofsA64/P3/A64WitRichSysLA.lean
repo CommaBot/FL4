@@ -491,6 +491,227 @@ end slotsR
 
 end ghost
 
+section lkR
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+set_option hygiene false in
+local notation "SR" => richS kb ib nc r now mt sl uw
+set_option hygiene false in
+local notation "S1" => w1S kb ib nc r now mt sl uw
+set_option hygiene false in
+local notation "OSR" => richOS kb ib nc
+
+theorem newSlotW_16 (k : Nat) : newSlotW (32 * k + 16) = 0#u64 := by
+  unfold newSlotW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+theorem vcSlotW_16 (k : Nat) : vcSlotW (32 * k + 16) = 0#u64 := by
+  unfold vcSlotW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+theorem vcSlotW_24 (k : Nat) : vcSlotW (32 * k + 24) = bwv (3 * P48n) := by
+  unfold vcSlotW; rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+theorem newSlotW_24 (k : Nat) : newSlotW (32 * k + 24) = bwv (3 * P48n) := by
+  unfold newSlotW; rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+theorem tsSlotW_16 : tsSlotW 16 = 0#u64 := by
+  unfold tsSlotW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+theorem tsSlotW_24 : tsSlotW 24 = bwv (3 * P48n) := by
+  unfold tsSlotW; rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
+theorem devSlotW_16 : devSlotW 16 = 0#u64 := by
+  unfold devSlotW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+theorem devSlotW_24 : devSlotW 24 = bwv (3 * P48n) := by
+  unfold devSlotW; rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
+
+/-- A word off every new range (and off `w1v`'s new slots / pool words / block) is `w1`'s. -/
+theorem memR_keep {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
+    (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
+    (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val)
+    (h6 : b.val ≠ RTb + 3664) (h0 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val)
+    (p1 : b.val ≠ PLn + 16) (p2 : b.val ≠ PLn + 24) (p3 : b.val < S2n ∨ NEn ≤ b.val) :
+    bL.mem SR b = bL.mem S1 b := by
+  rw [richMem, richFM_keep h1 h2 h3 h4 h5 h6]
+  exact memV_keep h0 p1 p2 p3
+
+theorem rs_old_mem {i : Nat} (hi : i < 8192) (hn : i < 53 + nc ∨ (60 + nc ≤ i ∧ i < 62 + nc) ∨ 64 + nc ≤ i)
+    (hnc : nc ≤ 128) {K : U64} (hK : K.val = 16 ∨ K.val = 24) :
+    bL.mem SR (wa (rs i) K) = bL.mem S1 (wa (rs i) K) := by
+  have hv : (wa (rs i) K).val = RRb + 32 * i + K.val := by
+    rw [wadd_val (by rw [rs_val hi]; omega), rs_val hi]
+  exact memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) (by omega)
+
+theorem rs_new {i : Nat} (h1 : 53 + nc ≤ i) (h2 : i < 58 + nc) (hnc : nc ≤ 128) :
+    bL.mem SR (wa (rs i) 16#u64) = 0#u64 ∧ NxA bst SR (rs i) = 0#u64 := by
+  have hi8 : i < 8192 := by omega
+  have v16 : (wa (rs i) 16#u64).val = RRb + 32 * i + 16 := by
+    rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
+  have v24 : (wa (rs i) 24#u64).val = RRb + 32 * i + 24 := by
+    rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
+  have e16 : bL.mem (w1vS kb ib nc r now mt sl uw) (wa (rs i) 16#u64) = newSlotW (32 * (i - (53 + nc)) + 16) :=
+    memV_new (k := i - (53 + nc)) (o := 16) (by omega) (by omega) (by omega)
+  have e24 : bL.mem (w1vS kb ib nc r now mt sl uw) (wa (rs i) 24#u64) = newSlotW (32 * (i - (53 + nc)) + 24) :=
+    memV_new (k := i - (53 + nc)) (o := 24) (by omega) (by omega) (by omega)
+  refine ⟨?_, ?_⟩
+  · rw [richMem, richFM_keep (b := wa (rs i) 16#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    exact e16.trans (newSlotW_16 _)
+  · unfold NxA
+    rw [richMem, richFM_keep (b := wa (rs i) 24#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    show sxF (bL.mem (w1vS kb ib nc r now mt sl uw) (wa (rs i) 24#u64)) = _
+    rw [e24, newSlotW_24]; exact sx_flag
+
+theorem rs_sp {i : Nat} (hi : (58 + nc ≤ i ∧ i < 60 + nc) ∨ i = 62 + nc ∨ i = 63 + nc) (hnc : nc ≤ 128) :
+    bL.mem SR (wa (rs i) 16#u64) = 0#u64 ∧ NxA bst SR (rs i) = 0#u64 := by
+  have hi8 : i < 8192 := by omega
+  have v16 : (wa (rs i) 16#u64).val = RRb + 32 * i + 16 := by
+    rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
+  have v24 : (wa (rs i) 24#u64).val = RRb + 32 * i + 24 := by
+    rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
+  unfold NxA
+  rcases hi with h | h | h
+  · rw [richMem, richMem, richFM_vc (b := wa (rs i) 16#u64) (d := 32 * (i - (58 + nc)) + 16) (by omega) (by omega),
+      richFM_vc (b := wa (rs i) 24#u64) (d := 32 * (i - (58 + nc)) + 24) (by omega) (by omega),
+      vcSlotW_16, vcSlotW_24]
+    exact ⟨rfl, sx_flag⟩
+  · rw [richMem, richMem, richFM_ts (b := wa (rs i) 16#u64) (d := 16) (by omega) (by omega),
+      richFM_ts (b := wa (rs i) 24#u64) (d := 24) (by omega) (by omega), tsSlotW_16, tsSlotW_24]
+    exact ⟨rfl, sx_flag⟩
+  · rw [richMem, richMem, richFM_dv (b := wa (rs i) 16#u64) (d := 16) (by omega) (by omega),
+      richFM_dv (b := wa (rs i) 24#u64) (d := 24) (by omega) (by omega), devSlotW_16, devSlotW_24]
+    exact ⟨rfl, sx_flag⟩
+
+theorem rs_prevR (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) : bL.mem SR (wa (rs i) 16#u64) = 0#u64 := by
+  have hnc := P.w0.nc128
+  by_cases c1 : i < 53 + nc ∨ (60 + nc ≤ i ∧ i < 62 + nc) ∨ 64 + nc ≤ i
+  · rw [rs_old_mem hi c1 hnc (K := 16#u64) (Or.inl (by simp))]; exact rs_prev P hi
+  by_cases c2 : 53 + nc ≤ i ∧ i < 58 + nc
+  · exact (rs_new c2.1 c2.2 hnc).1
+  · exact (rs_sp (by omega) hnc).1
+
+theorem rs_nxR (P : BootLay1 kb ib nc) {i : Nat} (hi : i < 8192) (h2 : i ≠ 2) (h3 : i ≠ 3) (h10 : i ≠ 10) :
+    NxA bst SR (rs i) = 0#u64 := by
+  have hnc := P.w0.nc128
+  by_cases c1 : i < 53 + nc ∨ (60 + nc ≤ i ∧ i < 62 + nc) ∨ 64 + nc ≤ i
+  · have e : NxA bst S1 (rs i) = 0#u64 := by
+      by_cases h0 : cw0 nc i = 0
+      · exact (nx_null P hi h0).2
+      · exact nx_single P (w1Single_mem.2 ⟨by by_contra hc; exact h0 (capOf_big (by omega)), h0, h2, h3, h10⟩)
+    unfold NxA at e ⊢
+    rw [rs_old_mem hi c1 hnc (K := 24#u64) (Or.inr (by simp))]; exact e
+  by_cases c2 : 53 + nc ≤ i ∧ i < 58 + nc
+  · exact (rs_new c2.1 c2.2 hnc).2
+  · exact (rs_sp (by omega) hnc).2
+
+theorem nx_2R (P : BootLay1 kb ib nc) : NxA bst SR (rs 2) = ts 0#u64 := by
+  have hnc := P.w0.nc128
+  have e := nx_2 P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  unfold NxA at e ⊢
+  rw [rs_old_mem (i := 2) (by omega) (Or.inl (by omega)) hnc (K := 24#u64) (Or.inr (by simp))]; exact e
+theorem nx_3R (P : BootLay1 kb ib nc) : NxA bst SR (rs 3) = ts 1#u64 := by
+  have hnc := P.w0.nc128
+  have e := nx_3 P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  unfold NxA at e ⊢
+  rw [rs_old_mem (i := 3) (by omega) (Or.inl (by omega)) hnc (K := 24#u64) (Or.inr (by simp))]; exact e
+theorem nx_10R (P : BootLay1 kb ib nc) : NxA bst SR (rs 10) = ts 2#u64 := by
+  have hnc := P.w0.nc128
+  have e := nx_10 P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  unfold NxA at e ⊢
+  rw [rs_old_mem (i := 10) (by omega) (Or.inl (by omega)) hnc (K := 24#u64) (Or.inr (by simp))]; exact e
+
+theorem ts_old_mem {i : U64} (hi : i.val < 7) (hnc : nc ≤ 128) {K : U64} (hK : K.val = 16 ∨ K.val = 24) :
+    bL.mem SR (wa (ts i) K) = bL.mem S1 (wa (ts i) K) := by
+  have hv : (wa (ts i) K).val = RTb + (i.val * 32 + K.val) := by
+    rw [wadd_val (by rw [ts_val hi]; omega), ts_val hi]; omega
+  exact memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) (by omega)
+
+theorem ts_prev0R (P : BootLay1 kb ib nc) : bL.mem SR (wa (ts 0#u64) 16#u64) = rs 2 := by
+  rw [ts_old_mem (i := 0#u64) (by simp) P.w0.nc128 (K := 16#u64) (Or.inl (by simp))]; exact ts_prev0 P
+theorem ts_prev1R (P : BootLay1 kb ib nc) : bL.mem SR (wa (ts 1#u64) 16#u64) = rs 3 := by
+  rw [ts_old_mem (i := 1#u64) (by simp) P.w0.nc128 (K := 16#u64) (Or.inl (by simp))]; exact ts_prev1 P
+theorem ts_prev2R (P : BootLay1 kb ib nc) : bL.mem SR (wa (ts 2#u64) 16#u64) = rs 10 := by
+  rw [ts_old_mem (i := 2#u64) (by simp) P.w0.nc128 (K := 16#u64) (Or.inl (by simp))]; exact ts_prev2 P
+
+theorem ts_nxR (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) : NxA bst SR (ts i) = 0#u64 := by
+  have e := ts_nx P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hi
+  unfold NxA at e ⊢
+  rw [ts_old_mem hi P.w0.nc128 (K := 24#u64) (Or.inr (by simp))]; exact e
+
+theorem ts_prevNR (P : BootLay1 kb ib nc) {i : U64} (h1 : 3 ≤ i.val) (hi : i.val < 7) :
+    bL.mem SR (wa (ts i) 16#u64) = 0#u64 := by
+  rw [ts_old_mem hi P.w0.nc128 (K := 16#u64) (Or.inl (by simp))]; exact ts_prevN P h1 hi
+
+theorem rich_cap_ts (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) :
+    capA bst SR (ts i) = capA bst S1 (ts i) := by
+  have hm : ts i ∈ w1OS kb ib nc := Or.inl (Or.inr ⟨i, hi, rfl⟩)
+  rcases osR_loc P hm with h | h | ⟨j, hj, e⟩
+  · exact rich_cap_lo P (Or.inl h)
+  · exact rich_cap_lo P (Or.inr h)
+  · exfalso; have := ts_val hi; omega
+
+/-- **`MdbLk` at `w1r`** over the ghost `richG`. -/
+theorem rich_mdbLk (P : BootLay1 kb ib nc) : MdbLk bst OSR (richG nc) SR := by
+  have h128 := P.w0.nc128
+  have hG : ∀ ch ∈ richG nc, ch = [rs 2, ts 0#u64] ∨ ch = [rs 3, ts 1#u64] ∨ ch = [rs 10, ts 2#u64] ∨
+      ∃ j ∈ richSingle nc, ch = [rs j] := by
+    intro ch h
+    simp only [richG, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_map] at h
+    rcases h with (h | h | h) | ⟨j, hj, h⟩
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inr (Or.inr (Or.inr ⟨j, hj, h.symm⟩))
+  refine ⟨richG_nodup h128, fun ch hch => ?_, fun ch hch i a b ha hb => ?_, fun ch hch a ha => ?_,
+    fun ch hch a ha => ?_, fun x => ⟨fun hx => ?_, fun ⟨hx, hn⟩ => ?_⟩⟩
+  · rcases hG ch hch with rfl | rfl | rfl | ⟨j, -, rfl⟩ <;> simp
+  · rcases hG ch hch with rfl | rfl | rfl | ⟨j, -, rfl⟩ <;> rcases i with _ | i <;> simp at ha hb
+    · subst ha hb; exact ⟨nx_2R P, ts_prev0R P⟩
+    · subst ha hb; exact ⟨nx_3R P, ts_prev1R P⟩
+    · subst ha hb; exact ⟨nx_10R P, ts_prev2R P⟩
+  · rcases hG ch hch with rfl | rfl | rfl | ⟨j, hj, rfl⟩ <;> simp at ha <;> subst ha
+    · exact rs_prevR P (by omega)
+    · exact rs_prevR P (by omega)
+    · exact rs_prevR P (by omega)
+    · exact rs_prevR P (by have := (richSingle_mem.1 hj).1; omega)
+  · rcases hG ch hch with rfl | rfl | rfl | ⟨j, hj, rfl⟩ <;> simp at ha <;> subst ha
+    · exact ts_nxR P (by simp)
+    · exact ts_nxR P (by simp)
+    · exact ts_nxR P (by simp)
+    · obtain ⟨h1, -, h3, h4, h5⟩ := richSingle_mem.1 hj
+      exact rs_nxR P (by omega) h3 h4 h5
+  · rcases richG_mem.1 hx with h | ⟨i, hi, rfl⟩
+    · simp only [List.mem_cons, List.mem_nil_iff, or_false] at h
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl
+      · exact ⟨Or.inl (slot_os (by omega)), by
+          rw [rich_cap_rs P (i := 2) (by omega), rcapOf_lt (nc := nc) (i := 2) (by omega)]
+          exact fun e => cw0_2 nc ((capOf_null nc 2).1 e)⟩
+      · exact ⟨Or.inl (Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩)), by
+          rw [rich_cap_ts P (i := 0#u64) (by simp), cap_rt P (i := 0#u64) (by simp)]; simp⟩
+      · exact ⟨Or.inl (slot_os (by omega)), by
+          rw [rich_cap_rs P (i := 3) (by omega), rcapOf_lt (nc := nc) (i := 3) (by omega)]
+          exact fun e => cw0_3 nc ((capOf_null nc 3).1 e)⟩
+      · exact ⟨Or.inl (Or.inl (Or.inr ⟨1#u64, by simp, rfl⟩)), by
+          rw [rich_cap_ts P (i := 1#u64) (by simp), cap_rt P (i := 1#u64) (by simp)]; simp⟩
+      · exact ⟨Or.inl (slot_os (by omega)), by
+          rw [rich_cap_rs P (i := 10) (by omega), rcapOf_lt (nc := nc) (i := 10) (by omega)]
+          exact fun e => cw0_10 nc ((capOf_null nc 10).1 e)⟩
+      · exact ⟨Or.inl (Or.inl (Or.inr ⟨2#u64, by simp, rfl⟩)), by
+          rw [rich_cap_ts P (i := 2#u64) (by simp), cap_rt P (i := 2#u64) (by simp)]; simp⟩
+    · obtain ⟨h1, h2, -⟩ := richSingle_mem.1 hi
+      exact ⟨Or.inl (slot_os (by omega)), by rw [rich_cap_rs P (by omega)]; exact h2⟩
+  · rcases rich_capS P hx with h | ⟨i, -, rfl, h⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨i, -, -, rfl, h⟩
+    · exact absurd h hn
+    · rw [h] at hn
+      apply richG_mem.2
+      by_cases e2 : i = 2
+      · subst e2; exact Or.inl (by simp)
+      by_cases e3 : i = 3
+      · subst e3; exact Or.inl (by simp)
+      by_cases e10 : i = 10
+      · subst e10; exact Or.inl (by simp)
+      exact Or.inr ⟨i, richSingle_mem.2 ⟨by by_contra hc; exact hn (rcapOf_big (by omega)), hn, e2, e3, e10⟩, rfl⟩
+    · exact richG_mem.2 (Or.inl (by simp))
+    · exact richG_mem.2 (Or.inl (by simp))
+    · exact richG_mem.2 (Or.inl (by simp))
+    · exact absurd h hn
+
+end lkR
+
 end
 
 end Fl4ProofsA64.P3.Wit
