@@ -102,10 +102,11 @@ theorem DpGrowA.specCapA {sl : CslotPtr} {a : Cap} (h : specCapAtA σ' sl = some
   | none => rw [hk] at h; cases h
   | some ko =>
     rw [hk] at h
-    cases ko <;> simp only at h
-    all_goals first
-      | (rw [G.back hk (fun _ _ e => by cases e)]; exact h)
-      | cases h
+    have hnd : ∀ dv pg, ko ≠ .archObj (.dataPage dv pg) := by
+      rintro dv pg rfl
+      simp at h
+    rw [G.back hk hnd]
+    exact h
 
 end grow
 
@@ -121,7 +122,7 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     (G : DpGrowA σ σ' P d) (hrel : ∀ q, P q → ¬ RelPA Z m q)
     (hI : SpecIrqA σ')
-    (specFree : SpecFreeA st OS s σ') (devFr : DevFrDisjA st H OS s σ')
+    (specFree : SpecFreeA st OS s σ')
     (j5 : J5 Z H OS s σ' m) (j7 : J7A st Rj Z H OS s σ' m) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ' m := by
   obtain ⟨SS, NB⟩ := G.sstepA
@@ -145,9 +146,10 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     { J with
       j := J.j.of_spec SSm
       tabInj := fun i j p h1 h2 => J.tabInj i j p (by rw [← G.glob.asid]; exact h1) (by rw [← G.glob.asid]; exact h2)
-      sr := J.sr.stable (W := fun _ => False) (WritesIn.refl st s) (fun _ h => h.elim) SS NB
+      sr := J.sr.stable (W := fun _ => False) (WritesIn.refl (fun _ => False) s) (fun _ h => h.elim) SS NB
       scCov := fun p x k h => J.scCov p x k (bs _ _ _ h)
       scSize := fun c hc x k h => J.scSize c hc x k (bs _ _ _ h)
+      bufCover := fun t ht x b sb w hx hb hl => J.bufCover t ht x b sb w (bt _ _ hx) hb hl
       ep := J.ep.frame J.iplaced.e (fun _ _ _ => rfl) G.toNew.epView
       ntfn := J.ntfn.frame J.iplaced.n (fun _ _ _ => rfl) G.toNew.ntfnView
       reply := J.reply.frame (fun r hr => ⟨rfl, rfl⟩) (fun c _ x k h => ⟨x, k, ks _ _ _ h, rfl⟩)
@@ -182,7 +184,9 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       nullOrig := fun sl h => by
         rw [G.orig]
         exact J.nullOrig sl (G.specCapA h)
-      devFr := devFr
+      devFr := fun y hy p size rights mapped ept asid va hc k hk => by
+        obtain ⟨h1, dev, pg, h2⟩ := J.devFr y hy p size rights mapped ept asid va hc k hk
+        exact ⟨h1, dev, pg, G.keep h2⟩
       finCov :=
         { cnode := fun q r cs hk hw => J.finCov.cnode q r cs (G.back hk (fun _ _ e => by cases e)) hw
           tcb := fun q x hk => J.finCov.tcb q x (G.back hk (fun _ _ e => by cases e)) }

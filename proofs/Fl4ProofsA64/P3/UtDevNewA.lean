@@ -296,6 +296,47 @@ theorem FrThA.devNewA {th th' : TypedHeapA} (thE : ∀ p z, th p = some (.other 
     rw [e12, e12']
     omega
 
+theorem SpecFreeA.devNewA {σ σ' : Fl4SpecA64.State Unit} (HS : SpecSlotA σ σ')
+    (hcdt : ∀ x y, σ'.cdt x = some y → ∀ sl, sl = x ∨ sl = y →
+      σ.kheap sl.1 ≠ none ∨ ∃ x0 y0, σ.cdt x0 = some y0 ∧ (sl = x0 ∨ sl = y0))
+    (horig : ∀ x, σ'.isOriginalCap x = true → σ.kheap x.1 ≠ none ∨ σ.isOriginalCap x = true)
+    (h : SpecFreeA st OS s σ) : SpecFreeA st OS s' σ' := by
+  have heap : ∀ p : U64, UtFreeA st OS s (fun _ => True) p.val → ∀ q, σ.kheap q ≠ none → q ≠ specPtr p :=
+    fun p hf q hq e => hq (e ▸ h.heap p hf)
+  refine ⟨fun p hf => ?_, fun x y hx p hf => ?_, fun x hx p hf => ?_⟩
+  · have e := h.heap p (UtFreeA.devNewBack F hf)
+    rcases HS.kh (specPtr p) with e' | ⟨r, cs, cs', e1, -⟩ | ⟨x, x', e1, -⟩
+    · rw [e', e]
+    · rw [e] at e1; cases e1
+    · rw [e] at e1; cases e1
+  · have hf0 := UtFreeA.devNewBack F hf
+    have key : ∀ sl, sl = x ∨ sl = y → sl.1 ≠ specPtr p := fun sl hsl => by
+      rcases hcdt x y hx sl hsl with hk | ⟨x0, y0, e, rfl | rfl⟩
+      · exact heap p hf0 _ hk
+      · exact (h.cdt _ _ e p hf0).1
+      · exact (h.cdt _ _ e p hf0).2
+    exact ⟨key x (Or.inl rfl), key y (Or.inr rfl)⟩
+  · have hf0 := UtFreeA.devNewBack F hf
+    rcases horig x hx with hk | e
+    · exact heap p hf0 _ hk
+    · exact h.orig x e p hf0
+
+theorem DevFrDisjA.devNewA {Z : XSetsA} {H : Heap} {ia ie : Nat} {σ σ' : Fl4SpecA64.State Unit}
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
+    (hD : DevUtOffA st Z H OS ia ie s) (hH : ∀ p k, H p = some k → JointObjectA Z H p (2 ^ k.bits))
+    (h : DevFrDisjA st H OS s σ) : DevFrDisjA st H OS s' σ' := by
+  intro y hy p size rights mapped ept asid va hc k hk
+  rcases F.frameDv hy hc with ⟨v, hv, r0, m0, e0, a0, v0, e⟩ | hf
+  · obtain ⟨h1, dev, pg, h2⟩ := h v hv p size r0 m0 e0 a0 v0 e k hk
+    exact ⟨h1, dev, pg, dp _ _ _ h2⟩
+  · obtain ⟨bits, hb⟩ := frameBits_ex size
+    obtain ⟨w, hw, q0, b0, fi0, hcw, h3, h4⟩ := hf bits hb
+    have := hD.obj w hw q0 b0 fi0 hcw p _ (hH p k hk)
+    have hpos : 0 < 2 ^ k.bits := Nat.two_pow_pos _
+    have hp1 : 0 < 2 ^ bits.val := Nat.two_pow_pos _
+    omega
+
+
 end
 
 end
