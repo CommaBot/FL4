@@ -118,10 +118,10 @@ theorem rich_ptHG (P : BootLay1 kb ib nc) : PtHG (KtH (richH kb ib nc) {bwv KTb}
   · rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
     · exact ⟨by rw [vS2]; try norm_num, _, 13, rich_KtH_new n2 rich_S2, le_refl _, by rw [e13, vS2]; omega⟩
     · exact ⟨by rw [s4]; try norm_num, bwv S2n, 13, rich_KtH_new n2 rich_S2, by rw [s4, vS2]; omega,
-        by rw [e13, s4, vS2]; omega⟩
+        by rw [e13, s4, vS2]; try omega⟩
     · exact ⟨by rw [vHW]; try norm_num, _, 13, rich_KtH_new n3 rich_HW, le_refl _, by rw [e13, vHW]; omega⟩
     · exact ⟨by rw [vH1]; try norm_num, bwv HWn, 13, rich_KtH_new n3 rich_HW, by rw [vH1, vHW]; omega,
-        by rw [e13, vH1, vHW]; omega⟩
+        by rw [e13, vH1, vHW]; try omega⟩
     · exact ⟨by rw [vT2]; try norm_num, _, 12, rich_KtH_new n4 rich_T2, le_refl _, by rw [e12]⟩
     · exact ⟨by rw [vUP]; try norm_num, _, 12, rich_KtH_new n5 rich_UP, le_refl _, by rw [e12]⟩
 
