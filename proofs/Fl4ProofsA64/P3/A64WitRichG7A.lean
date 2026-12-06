@@ -8,6 +8,7 @@ hypothesis of `rich_J7A_of`; the R2 executor's theorem fills it (handoff `a64p7-
 Hypotheses: `BootLay1`, `BootLayA`, `BootKsA`. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64WitRichG6A
+import Fl4ProofsA64.P3.A64WitRichG1A
 import Fl4ProofsA64.P3.Stage3J7A
 open Aeneas Aeneas.Std Result
 
@@ -338,8 +339,8 @@ theorem rich_ktOut (P : BootLay1 kb ib nc) :
       rw [vUT, h20, show (2 : Nat) ^ 20 = 1048576 by norm_num]
       omega
     · have h12 : (12#u64 : U64).val = 12 := by simp
-      left
-      rw [vDV]
+      right
+      rw [vDV, h12, show (2 : Nat) ^ 12 = 4096 by norm_num]
       omega
   os q hq y hy := by
     have vq := ktv hq
