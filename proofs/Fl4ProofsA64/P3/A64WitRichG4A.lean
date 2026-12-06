@@ -347,13 +347,13 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
     (by decide) (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hst]; rfl
-  · intro e h; simp [tcbVmA, Endp.epBlocked] at h
+  · intro e h; simp [tcbVmA, Fl4SpecA64.epBlocked] at h
   · intro e d h; simp [tcbVmA] at h
   · intro e r d h; simp [tcbVmA] at h
   · intro r h; simp [tcbVmA] at h
   · intro r
     rw [tv_regs _ (regIdxA_lt r)]
-    simp [tcbVmA, Fl4SpecA64.defaultTcb]
+    rfl
   · rw [hprio]; rfl
   · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
   · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
