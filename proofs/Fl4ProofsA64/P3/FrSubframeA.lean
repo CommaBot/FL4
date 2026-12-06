@@ -848,7 +848,8 @@ theorem cap_insert_frame_stepA
         L.ksb s2 = L.ksb s ∧ L.cpu s2 = L.cpu s ∧
         (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s2 y = .Null) ∧
         (∀ y ∈ OS, y ≠ cslotAddrA sd → capAtA (L.mem s2) y = capAtA (L.mem s1) y) ∧
-        capAtA (L.mem s2) (cslotAddrA sd) = nc ⦄ := by
+        capAtA (L.mem s2) (cslotAddrA sd) = nc ∧
+        WritesIn st s1 s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧ SpecSlotA σ1 σ2 ⦄ := by
   intro nc anc
   have hO := E.sys.ent.os
   have hP := hJ1.1.place
@@ -907,7 +908,7 @@ theorem cap_insert_frame_stepA
         fun h => (by cases h)⟩
     · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
         fun _ _ _ h => (by cases h), trivial⟩
-  refine ⟨σ2, G2, rfl, rfl, hm, hJ2, hT2, hks2, hcpu2, fun y hy hni => ?_, hkeep, hsd2⟩
+  refine ⟨σ2, G2, rfl, rfl, hm, hJ2, hT2, hks2, hcpu2, fun y hy hni => ?_, hkeep, hsd2, hw2, hSS2⟩
   have hne : y ≠ cslotAddrA sd := fun e => hni (e ▸ hdS)
   rw [hkeep y hy hne]; exact hnul y hy hni
 
@@ -1479,7 +1480,7 @@ theorem insert_subframes_refinesA
         exact Nat.mod_eq_of_lt (by omega)
       have hstep := cap_insert_frame_stepA E hJ1 hT1 hks1 hcpu1 hsub hnul1 hAs hAd hsrc1 hdn hdc hfpC hfpAl hvm
         (k := wa offset i1) (by omega)
-      refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hGeq, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2⟩ => ?_
+      refine WP.spec_bind hstep fun s2 ⟨σ2, G2, hGeq, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2, -, -⟩ => ?_
       have hinc : (i + 1#u64) ⦃ i4 => i4.val = i.val + 1 ⦄ := by step as ⟨i4, hi4⟩; omega
       obtain ⟨i4, hi4Ok, hi4Val⟩ := spec_ex_fd hinc
       rw [hi4Ok, bind_ok, WP.spec_ok]

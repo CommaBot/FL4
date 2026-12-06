@@ -9,6 +9,8 @@ Named premises: none. New module.
 import Fl4ProofsA64.P3.FrSubframeA
 import Fl4ProofsA64.P3.Stage3CnInsSubA
 import Fl4ProofsA64.P3.Stage3CapDerivA
+import Fl4ProofsA64.P3.CapInsSpecQA
+import Fl4ProofsA64.P3.DelStepSpecA
 import Fl4ProofsA64.P1.S1aSubLoop
 open Aeneas Aeneas.Std Result
 
@@ -18,6 +20,14 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4SpecA64 Classical
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
+
+/-- The spec slots `insert_subframes` writes: the `count` slots from `first` of the CNode `dest` (E0.5c). -/
+def SubDmA (dest : U64) (r first count : Nat) : Fl4SpecA64.CslotPtr → Prop :=
+  fun sl => ∃ j < count, sl = (specPtr dest, Fl4SpecA64.natToCref r (first + j))
+
+/-- The caps it writes: unmapped, non-device 4 KiB frame caps. -/
+def SubPcA : Fl4SpecA64.Cap → Prop :=
+  fun c => ∃ p rr, c = .archObjectCap (.frameCap p rr .armSmallPage false none)
 
 section subframe_j5
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
@@ -61,7 +71,9 @@ theorem insert_subframes_j5A
         (∀ j < count.val, ∀ z : U64, z.val = j * 4096 →
           capA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) =
             .Frame (wa fp (wa offset z)) .Small vm false false false 0#u64 0#u64 ∧
-          Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ⦄ := by
+          Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ∧
+        WritesIn st s0 s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
+        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ2 ⦄ := by
   unfold vspace.insert_subframes vspace.insert_subframes_loop
   have h2r58 : 2 ^ r ≤ 2 ^ 58 := Nat.pow_le_pow_right (by omega) hr.2
   apply loop.spec_decr_nat (measure := fun p : S × U64 => count.val - p.2.val)
@@ -87,8 +99,10 @@ theorem insert_subframes_j5A
         (∀ j < i.val, ∀ z : U64, z.val = j * 4096 →
           capA st s1 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) =
             .Frame (wa fp (wa offset z)) .Small vm false false false 0#u64 0#u64 ∧
-          Fl4ProofsA64.P1.W7.R.ST.revA st s1 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false))
-  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hJ51, hLam1, hKeep1, hWin1⟩
+          Fl4ProofsA64.P1.W7.R.ST.revA st s1 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ∧
+        WritesIn st s0 s1 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
+        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ1)
+  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hJ51, hLam1, hKeep1, hWin1, hWr1, hQ1⟩
     dsimp only
     unfold vspace.insert_subframes_loop.body
     by_cases hlt : i < count
@@ -163,7 +177,7 @@ theorem insert_subframes_j5A
         unfold cdt.insert; rw [capA_eq, bind_ok]
       have hw : CapRt.EncWf (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64) :=
         subframe_encWfA hfpC hfpAl hvm (by omega)
-      obtain ⟨s2, hs2, σ2, G2, hGeq, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2⟩ := spec_existsA hstep
+      obtain ⟨s2, hs2, σ2, G2, hGeq, hG2, hm2, hJ2, hT2, hks2, hcpu2, hnul2, hkeep2, hsd2, hwS2, hSS2⟩ := spec_existsA hstep
       have mJ := J5A.insSubA (σ' := σ2) (m := m) (m' := m) hO hJ51 hT1 hsOS hdOS (hAs.isSlot hJ1.1.place)
         (hAd.isSlot hJ1.1.place) hsn1 hdn hdc hw hS hsF hcF hno hst
       rw [← hIns] at mJ
@@ -312,8 +326,22 @@ theorem insert_subframes_j5A
             ⟨dest, rfl, Or.inl (by rw [natToCref_lengthA r _ (by omega)]; exact hth)⟩
           have hOSj := hsub _ (hAdj.isSlot hJ1.1.place)
           exact ⟨by rw [hek _ hOSj hne]; exact c1, by rw [hrv _ hOSj hne]; exact c2⟩
+      have hWr2 : WritesIn st s0 s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) := hWr1.trans1 hwS2
+      have hQ2 : SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ2 := by
+        obtain ⟨asc, hgs, hceq⟩ := getCap_eqA hJ1.1.st hAs
+        obtain ⟨dc, hgd0, -⟩ := getCap_eqA hJ1.1.st hAd
+        have hgd : ∀ y ∈ (getCap (Z := Unit) sd σ1).1, y.2 = σ1 := fun y hy => by
+          rw [hgd0] at hy; obtain rfl : y = (dc, σ1) := hy; rfl
+        have hceq' : absCapA (.Frame fp .Large rt false mp e asid va) = asc := by
+          have h := hceq; rw [hsrc1] at h; exact h
+        have hmf : maxFreeIndexUpdate asc = asc := by
+          rw [← hceq']; first | rfl | simp [absCapA, absFrameE, maxFreeIndexUpdate]
+        have hsa : specCapAtA σ1 ss = some asc := getCap_specAtA (by rw [hgs]; exact Set.mem_singleton _)
+        exact hQ1.trans (SubQA.ofInsert hgs hgd hm2 hSS2 (absSlot_kheapA hJ1.1.st hAs)
+          (absSlot_kheapA hJ1.1.st hAd) hmf hsa ⟨i.val, hiLt, rfl⟩
+          ⟨_, _, by first | rfl | simp [absCapA, absFrameE]⟩)
       have J5new : J5A st { Z with G := G2 } H OS s2 σ2 m := by rw [hGJ]; exact J52
-      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2⟩, by dsimp only; omega⟩
+      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2⟩, by dsimp only; omega⟩
       rw [hzip]
       exact mapMx_appendA _ _ _ hm1 (by
         unfold Fl4Spec.NonDet.mapMx Fl4Spec.NonDet.bind
@@ -321,9 +349,9 @@ theorem insert_subframes_j5A
     · rw [if_neg hlt, WP.spec_ok]
       have hieq : i.val = count.val := by have : ¬ (i.val < count.val) := hlt; omega
       rw [hieq] at hm1
-      refine ⟨σ1, G1, hm1, hJ1, hT1, hJ51, hLam1, fun y hy hyj => hKeep1 y hy (fun j hj => hyj j (by omega)), fun j hj z hz => hWin1 j (by omega) z hz⟩
+      refine ⟨σ1, G1, hm1, hJ1, hT1, hJ51, hLam1, fun y hy hyj => hKeep1 y hy (fun j hj => hyj j (by omega)), fun j hj z hz => hWin1 j (by omega) z hz, hWr1, hQ1⟩
   · exact ⟨by change 0 ≤ count.val; omega, σ0, Z.G, Set.mem_singleton _, hJ0, hT0, hks0, hcpu0, hnul0, hsrc0,
-      fun j _ hj => hall0 j hj, J50, hLam0, fun y hy _ => ⟨rfl, rfl⟩, fun j hj => absurd hj (by simp)⟩
+      fun j _ hj => hall0 j hj, J50, hLam0, fun y hy _ => ⟨rfl, rfl⟩, fun j hj => absurd hj (by simp), WritesIn.refl s0 _, SubQA.refl σ0⟩
 
 
 end subframe_j5
