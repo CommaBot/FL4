@@ -15,7 +15,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
-  Fl4ProofsA64.P3.Sched Fl4SpecA64
+  Fl4ProofsA64.P3.Sched Fl4SpecA64 Fl4Spec
 
 noncomputable section
 open Classical
