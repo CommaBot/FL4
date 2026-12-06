@@ -2205,6 +2205,644 @@ theorem vcpu_check_running_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set
         fun _ => fl4CompleteRun (specPtr ct) .interrupt b 0 0) σ = _
       rw [nd_bind_oneSc (setNotification_eq _ hkn), ← hbd_eq]; exact hcr
 
+/-! ## The current thread's state set to `Running` (A64 P6 guest-A: the no-run-link branch of `vcpu::check`)
+
+The block below is `set_thread_state_running_vm_*` with the target state `TS_RUNNING` / `.running` in place of
+`TS_RUNNING_VM` / `.ext .runningVM`: the old state is any runnable one (here `runningVM`). -/
+
+private theorem set_thread_state_vm_running_ipcA {ar : machine.Arch A} {nA : U64}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    {ct : U64} (hct : ct ∈ Z.T) {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr ct) = some (.tcb x))
+    (hRunC : Runnable (L.mem s (stA ct)))
+    (hv : sched.TS_RUNNING.val = tsCodeA (.running))
+    (hal_st : Aligned (stA ct)) (hta : TcbAddr ct)
+    (hTcbOff : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      (u ≠ ct ∨ K ≠ 3328#u64) → L.mem (L.wr s (stA ct) sched.TS_RUNNING) (wa u K) = L.mem s (wa u K))
+    (hNonTcb : ∀ p k, H p = some k → k ≠ .tcb → (∀ z, k ≠ .other z) →
+      ∀ b, Aligned b → p.val ≤ b.val → b.val < p.val + 2 ^ k.bits →
+      L.mem (L.wr s (stA ct) sched.TS_RUNNING) b = L.mem s b) :
+    let s_vm := L.wr s (stA ct) sched.TS_RUNNING
+    let σ_vm := updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })
+    EpStateRel Z.T E Rp Bf (L.mem s_vm) σ_vm ∧
+    NtfnStateRel N Z.T (L.mem s_vm) σ_vm ∧
+    ReplyStackRelA (L.mem s_vm) Rp Z.C σ_vm (scNameA m) stack ∧
+    BufCover st Z.T Bf s_vm σ_vm ∧
+    IdleNoFaultA m σ_vm ∧
+    McpRelA Z.T m (L.mem s_vm) σ_vm ∧
+    YieldRelA Z.T Z.C m (L.mem s_vm) σ_vm := by
+  intro s_vm σ_vm
+  have hBufEq : ∀ bp ∈ Bf, ∀ k : U64, k.val < 128 → L.mem s_vm (bufW bp.1 k) = L.mem s (bufW bp.1 k) := fun bp hbp k hk => by
+    have hbw : BufW Bf (bufW bp.1 k) := ⟨bp, hbp, k, hk, rfl⟩
+    refine mem_wr_neA hal_st (J.iplaced.e.balign _ hbw) (fun e => ?_)
+    have hbt := J.iplaced.e.bt _ hbw ct hct
+    have hv1 : (stA ct).val = ct.val + 3328 := by
+      have h3328 : (3328#u64 : U64).val = 3328 := rfl
+      rw [stA_eq, wa_valm, h3328]; exact Nat.mod_eq_of_lt (by have := hta.fits; omega)
+    rw [← e, hv1] at hbt; omega
+  have ep' : EpStateRel Z.T E Rp Bf (L.mem s_vm) σ_vm := by
+    refine ⟨fun e he => ?_, fun r hr => ?_, fun u hu => ?_, fun bp hbp k hk => by rw [hBufEq bp hbp k hk]; exact J.ep.buf bp hbp k hk⟩
+    · obtain ⟨xe, hxe, hrel⟩ := J.ep.ep e he
+      have hepH : H e = some .ep := J.utIpc.ep e he
+      have hfit := J.sys.ent.heap.fits e .ep hepH; have hal := J.sys.ent.heap.align e .ep hepH
+      change e.val + 16 ≤ 2 ^ 64 at hfit; change e.val % 16 = 0 at hal
+      have h0 : L.mem s_vm e = L.mem s e := hNonTcb e .ep hepH (fun h => by cases h) (fun _ h => by cases h) e (by show e.val % 8 = 0; omega) (le_refl _) (by change e.val < e.val + 16; omega)
+      have h8 : L.mem s_vm (wa e 8#u64) = L.mem s (wa e 8#u64) := by
+        have h8v : (8#u64 : U64).val = 8 := rfl
+        have ev : (wa e 8#u64).val = e.val + 8 := by rw [wa_valm, h8v]; exact Nat.mod_eq_of_lt (by omega)
+        exact hNonTcb e .ep hepH (fun h => by cases h) (fun _ h => by cases h) _ (by show _ % 8 = 0; rw [ev]; omega) (by omega) (by change _ < e.val + 16; omega)
+      have hne_ep : specPtr e ≠ specPtr ct := fun h => by rw [h, hk] at hxe; cases hxe
+      refine ⟨xe, by rw [updKSc_other _ hne_ep]; exact hxe, ?_⟩
+      exact hrel.frame (by unfold epHeadA layout.ep.HEAD; rwa [wa_zeroR]) (by unfold epTSA layout.ep.TAIL_STATE; exact h8) fun y hy hmem => by
+        have hny : y ≠ ct := fun ey => by
+          rcases ey.symm with rfl
+          cases xe with
+          | idleEP => cases hmem
+          | sendEP q =>
+            unfold EpObjRel at hrel
+            obtain ⟨-, xs, -, hqm, -, hq⟩ := hrel
+            rw [hqm] at hmem
+            obtain ⟨u, hu_xs, hu_eq⟩ := List.mem_map.1 hmem
+            have huc := specPtr_inj hu_eq; subst huc
+            have hst4 := (hq u hu_xs).1
+            rcases hRunC with h | h | h <;> (rw [h] at hst4; simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM] at hst4)
+          | recvEP q =>
+            unfold EpObjRel at hrel
+            obtain ⟨-, xs, -, hqm, -, hq⟩ := hrel
+            rw [hqm] at hmem
+            obtain ⟨u, hu_xs, hu_eq⟩ := List.mem_map.1 hmem
+            have huc := specPtr_inj hu_eq; subst huc
+            have hst3 := (hq u hu_xs).1
+            rcases hRunC with h | h | h <;> (rw [h] at hst3; simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM] at hst3)
+        exact ⟨by rw [stA_eq]; exact hTcbOff y hy 3328#u64 (by decide) (by decide) (Or.inl hny),
+               by unfold tBlockA; exact hTcbOff y hy 3336#u64 (by decide) (by decide) (Or.inr (by decide)),
+               ⟨by rw [prevA_eq']; exact hTcbOff y hy _ (by simp [prevOff]) (by simp [prevOff]) (Or.inr (by decide)),
+                by rw [nextA_eq']; exact hTcbOff y hy _ (by simp [nextOff]) (by simp [nextOff]) (Or.inr (by decide))⟩⟩
+    · obtain ⟨xr, hxr, hrt⟩ := J.ep.reply r hr
+      have hrH : H r = some .reply := J.utIpc.reply r hr
+      have hal := J.sys.ent.heap.align r .reply hrH; change r.val % 32 = 0 at hal
+      have hne_r : specPtr r ≠ specPtr ct := fun h => by rw [h, hk] at hxr; cases hxr
+      have hrr : L.mem s_vm (Endp.rTcbA r) = L.mem s (Endp.rTcbA r) := by
+        have hr0 : Endp.rTcbA r = r := by unfold Endp.rTcbA layout.reply.TCB; exact wa_zeroR r
+        rw [hr0]
+        exact hNonTcb r .reply hrH (fun h => by cases h) (fun _ h => by cases h) r (by show r.val % 8 = 0; omega) (le_refl _) (by change r.val < r.val + 32; omega)
+      refine ⟨xr, by rw [updKSc_other _ hne_r]; exact hxr, by rw [hrr]; exact hrt⟩
+    · obtain ⟨xu, hxu, hrel⟩ := J.ep.tcb u hu
+      by_cases eu : u = ct
+      · subst eu; rw [hk] at hxu; cases hxu
+        refine ⟨{ x with tcbState := .running }, updKSc_same _ _ _, ?_⟩
+        refine ⟨(by rw [L.mem_wr_same hal_st]; exact hv),
+          (fun e h => by cases h), (fun e d h => by cases h), (fun e r d h => by cases h), (fun r h => by cases h),
+          (fun r => by
+            obtain ⟨hKr, hwa_r⟩ := regA_eq_wa_KA u r; have hlt := regIdxA_lt r
+            rw [hwa_r, hTcbOff u hu _ (by rw [hKr]; omega) (by rw [hKr]; omega) (Or.inr (fun e => by have := congrArg UScalar.val e; rw [hKr] at this; change _ = 3328 at this; omega)), ← hwa_r]
+            exact hrel.regs r),
+          (by rw [show prioA u = wa u 3448#u64 from rfl, hTcbOff u hu 3448#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.prio),
+          (by rw [show tFaultA u = wa u 3376#u64 from rfl, hTcbOff u hu 3376#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.fault0),
+          (by rw [show tFaultA u = wa u 3376#u64 from rfl, hTcbOff u hu 3376#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.faultT),
+          (by rw [show tBoundA u = wa u 3368#u64 from rfl, hTcbOff u hu 3368#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.bound),
+          hrel.faultR.congr
+            (hTcbOff u hu 3376#u64 (by decide) (by decide) (Or.inr (by decide)))
+            (hTcbOff u hu 3384#u64 (by decide) (by decide) (Or.inr (by decide)))
+            (hTcbOff u hu 3392#u64 (by decide) (by decide) (Or.inr (by decide)))
+            (hTcbOff u hu 3408#u64 (by decide) (by decide) (Or.inr (by decide)))
+            (hTcbOff u hu 3416#u64 (by decide) (by decide) (Or.inr (by decide)))
+            (hTcbOff u hu 3424#u64 (by decide) (by decide) (Or.inr (by decide)))
+            (hTcbOff u hu 3400#u64 (by decide) (by decide) (Or.inr (by decide)))⟩
+      · refine ⟨xu, by rw [updKSc_other _ (fun e => eu (specPtr_inj e))]; exact hxu,
+          hrel.frame (J.iplaced.e.tcb u hu) (fun b hb htf => ?_)⟩
+        have hfit := (J.iplaced.e.tcb u hu).fits; have hal_u := (J.iplaced.e.tcb u hu).align
+        have hlt4096 : b.val - u.val < 4096 := by
+          have hto := htf.2; unfold TOffN at hto
+          rcases hto with h | h | h | h | h | h | h | h | ⟨_, _⟩ | h | h | h | h | h | h <;> omega
+        have h1 : b.val - u.val < 2 ^ 64 := by omega
+        have hge := htf.1
+        refine hTcbOff u hu ⟨BitVec.ofNat 64 (b.val - u.val)⟩
+          (by change (BitVec.ofNat 64 _).toNat < 4096; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]; exact hlt4096)
+          (by change (BitVec.ofNat 64 _).toNat % 8 = 0; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]; have := hb; omega)
+          (Or.inl eu) |> fun h => by
+            rwa [show wa u ⟨BitVec.ofNat 64 (b.val - u.val)⟩ = b from UScalar.eq_of_val_eq (by
+              rw [wa_valP]; change (u.val + (BitVec.ofNat 64 _).toNat) % 2 ^ 64 = b.val
+              rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt (by omega)]; omega)] at h
+  have ntfn' : NtfnStateRel N Z.T (L.mem s_vm) σ_vm := by
+    refine ⟨fun nu hnu => ?_, fun u hu => ?_⟩
+    · obtain ⟨xn, hxn, hrel⟩ := J.ntfn.ntfn nu hnu
+      have hnH : H nu = some .ntfn := J.utIpc.ntfn nu hnu
+      have hfit := J.sys.ent.heap.fits nu .ntfn hnH; have hal := J.sys.ent.heap.align nu .ntfn hnH
+      change nu.val + 64 ≤ 2 ^ 64 at hfit; change nu.val % 64 = 0 at hal
+      have hne_n : specPtr nu ≠ specPtr ct := fun h => by rw [h, hk] at hxn; cases hxn
+      refine ⟨xn, by rw [updKSc_other _ hne_n]; exact hxn, ?_⟩
+      have hn_w : ∀ o : U64, o.val < 64 → o.val % 8 = 0 → L.mem s_vm (wa nu o) = L.mem s (wa nu o) := fun o ho ho8 => by
+        have ev : (wa nu o).val = nu.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+        exact hNonTcb nu .ntfn hnH (fun h => by cases h) (fun _ h => by cases h) _ (by show _ % 8 = 0; rw [ev]; omega) (by omega) (by change _ < nu.val + 64; omega)
+      have hst_n : stOf (L.mem s_vm) nu = stOf (L.mem s) nu := by unfold stOf; rw [epTSA_eq nu, hn_w 8#u64 (by decide) (by decide)]
+      have hq_n : qOf (L.mem s_vm) nu = qOf (L.mem s) nu := by
+        unfold qOf; rw [show epHeadA nu = wa nu 0#u64 from by unfold epHeadA layout.ep.HEAD; rfl, hn_w 0#u64 (by decide) (by decide),
+                        epTSA_eq nu, hn_w 8#u64 (by decide) (by decide)]
+      have hbd_n : L.mem s_vm (nBadgeA nu) = L.mem s (nBadgeA nu) := by rw [nBadgeA_eq]; exact hn_w 16#u64 (by decide) (by decide)
+      have hbt_n : L.mem s_vm (nBoundA nu) = L.mem s (nBoundA nu) := by rw [nBoundA_eq]; exact hn_w 24#u64 (by decide) (by decide)
+      have hsc_n : L.mem s_vm (nScA nu) = L.mem s (nScA nu) := by rw [nScA_eq]; exact hn_w 32#u64 (by decide) (by decide)
+      have ht_ep : ∀ t ∈ Z.T, L.mem s_vm (nextA .Ep t) = L.mem s (nextA .Ep t) ∧ L.mem s_vm (prevA .Ep t) = L.mem s (prevA .Ep t) := fun t ht =>
+        ⟨by rw [nextEp_eq]; exact hTcbOff t ht 3496#u64 (by decide) (by decide) (Or.inr (by decide)),
+         by rw [prevEp_eq]; exact hTcbOff t ht 3504#u64 (by decide) (by decide) (Or.inr (by decide))⟩
+      refine ⟨?_, (by rw [hbt_n]; exact hrel.bound), (by rw [hbt_n]; exact hrel.bound_mem), (by rw [hsc_n]; exact hrel.sc)⟩
+      cases ho : xn.ntfnObj with
+      | idleNtfn =>
+        have h0 := hrel.obj; rw [ho] at h0
+        exact ⟨(by rw [hst_n]; exact h0.1), (by rw [hq_n]; exact ⟨h0.2.nodup, h0.2.mem, h0.2.head, h0.2.last, h0.2.seg.congr fun y hy => ⟨(ht_ep y (h0.2.mem y hy)).2, (ht_ep y (h0.2.mem y hy)).1⟩⟩)⟩
+      | activeNtfn b =>
+        have h0 := hrel.obj; rw [ho] at h0
+        exact ⟨(by rw [hst_n]; exact h0.1), (by rw [hq_n]; exact ⟨h0.2.1.nodup, h0.2.1.mem, h0.2.1.head, h0.2.1.last, h0.2.1.seg.congr fun y hy => ⟨(ht_ep y (h0.2.1.mem y hy)).2, (ht_ep y (h0.2.1.mem y hy)).1⟩⟩), (by rw [hbd_n]; exact h0.2.2)⟩
+      | waitingNtfn xs =>
+        have h0 := hrel.obj; rw [ho] at h0
+        obtain ⟨hs0, ys, hne_y, hxs, hqr, hblk_y⟩ := h0
+        refine ⟨(by rw [hst_n]; exact hs0), ys, hne_y, hxs, (by rw [hq_n]; exact ⟨hqr.nodup, hqr.mem, hqr.head, hqr.last, hqr.seg.congr fun y hy => ⟨(ht_ep y (hqr.mem y hy)).2, (ht_ep y (hqr.mem y hy)).1⟩⟩), fun y hy => ?_⟩
+        have hyT := hqr.mem y hy
+        have hb0 := hblk_y y hy
+        have hny : y ≠ ct := fun ey => by
+          rcases ey.symm with rfl
+          have hst5 := hb0.1
+          rcases hRunC with h | h | h <;> (rw [h] at hst5; simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM] at hst5)
+        exact ⟨(by rw [stA_eq_wa, hTcbOff y hyT 3328#u64 (by decide) (by decide) (Or.inl hny), ← stA_eq_wa]; exact hb0.1),
+               (by rw [tBlockA_eq, hTcbOff y hyT 3336#u64 (by decide) (by decide) (Or.inr (by decide)), ← tBlockA_eq]; exact hb0.2)⟩
+    · obtain ⟨xu, hxu, hrel⟩ := J.ntfn.tcb u hu
+      by_cases eu : u = ct
+      · subst eu; rw [hk] at hxu; cases hxu
+        refine ⟨{ x with tcbState := .running }, updKSc_same _ _ _,
+          ⟨(by rw [L.mem_wr_same hal_st]; exact hv),
+           (fun e h => by cases h),
+           (by rw [badgeRegA_eq_256, hTcbOff u hu 256#u64 (by decide) (by decide) (Or.inr (by decide)), ← badgeRegA_eq_256]; exact hrel.badge),
+           (by rw [show prioA u = wa u 3448#u64 from rfl, hTcbOff u hu 3448#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.prio)⟩⟩
+      · refine ⟨xu, by rw [updKSc_other _ (fun e => eu (specPtr_inj e))]; exact hxu,
+          ⟨(by rw [stA_eq, hTcbOff u hu 3328#u64 (by decide) (by decide) (Or.inl eu), ← stA_eq]; exact hrel.st),
+           (fun e he => by unfold tBlockA; rw [hTcbOff u hu 3336#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.blk e he),
+           (by rw [badgeRegA_eq_256, hTcbOff u hu 256#u64 (by decide) (by decide) (Or.inl eu), ← badgeRegA_eq_256]; exact hrel.badge),
+           (by rw [show prioA u = wa u 3448#u64 from rfl, hTcbOff u hu 3448#u64 (by decide) (by decide) (Or.inr (by decide))]; exact hrel.prio)⟩⟩
+  have reply' : ReplyStackRelA (L.mem s_vm) Rp Z.C σ_vm (scNameA m) stack := by
+    refine J.reply.frame (fun r hr => ?_)
+      (fun c _ y k h => ⟨y, k, by rw [updKSc_other _ (fun e => by rw [e, hk] at h; cases h)]; exact h, rfl⟩)
+      (fun r _ y h => ⟨y, by
+        by_cases e : specPtr r = specPtr ct
+        · rw [e, updKSc_same] at h; cases h
+        · rwa [updKSc_other _ e] at h, rfl⟩)
+    have hrH : H r = some .reply := J.utIpc.reply r hr
+    have hfit := J.sys.ent.heap.fits r .reply hrH; have hal := J.sys.ent.heap.align r .reply hrH
+    change r.val + 32 ≤ 2 ^ 64 at hfit; change r.val % 32 = 0 at hal
+    have rw_r : ∀ o : U64, o.val < 32 → o.val % 8 = 0 → L.mem s_vm (wa r o) = L.mem s (wa r o) := fun o ho ho8 => by
+      have ev : (wa r o).val = r.val + o.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+      exact hNonTcb r .reply hrH (fun h => by cases h) (fun _ h => by cases h) _ (by show _ % 8 = 0; rw [ev]; omega) (by omega) (by change _ < r.val + 32; omega)
+    exact ⟨rw_r _ (by simp [layout.reply.NEXT]) (by simp [layout.reply.NEXT]),
+           rw_r _ (by simp [layout.reply.PREV]) (by simp [layout.reply.PREV])⟩
+  have bufCover' : BufCover st Z.T Bf s_vm σ_vm := by
+    intro u hu y b sb v hy hb hl
+    have hib : IbSame (L := L) s s_vm u :=
+      ⟨hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide)),
+       by rw [sbWordA_eq]; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide)),
+       by rw [sbWordA8_eq]; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))⟩
+    rw [lookup_ipc_buffer_sameA hib] at hl
+    by_cases eu : u = ct
+    · subst eu; rw [updKSc_same] at hy; cases hy; exact J.bufCover u hu x b sb v hk hb hl
+    · rw [updKSc_other _ (fun e => eu (specPtr_inj e))] at hy; exact J.bufCover u hu y b sb v hy hb hl
+  have idleNoFault' : IdleNoFaultA m σ_vm := fun c hc' => by
+    obtain ⟨y, hy, hf⟩ := J.idleNoFault c hc'
+    by_cases e : m.idleThreadOf c = specPtr ct
+    · rw [e, hk] at hy; cases hy; exact ⟨{ x with tcbState := .running }, by rw [e, updKSc_same], hf⟩
+    · exact ⟨y, by rw [updKSc_other _ e]; exact hy, hf⟩
+  have mcp' : McpRelA Z.T m (L.mem s_vm) σ_vm := fun u hu => by
+    obtain ⟨y, hy, hm, hf⟩ := J.mcp u hu
+    have hmeq : L.mem s_vm (mcpA u) = L.mem s (mcpA u) := by unfold mcpA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))
+    have hfeq : L.mem s_vm (flagsA u) = L.mem s (flagsA u) := by unfold flagsA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))
+    by_cases eu : u = ct
+    · subst eu; rw [hk] at hy; cases hy
+      exact ⟨{ x with tcbState := .running }, updKSc_same _ _ _, by rw [hmeq]; exact hm,
+        fun hni => by have := hf hni; unfold FlagsOkA at this ⊢; rwa [hfeq]⟩
+    · exact ⟨y, by rw [updKSc_other _ (fun e => eu (specPtr_inj e))]; exact hy, by rw [hmeq]; exact hm,
+        fun hni => by have := hf hni; unfold FlagsOkA at this ⊢; rwa [hfeq]⟩
+  have yieldRel' : YieldRelA Z.T Z.C m (L.mem s_vm) σ_vm := by
+    have hye : ∀ u ∈ Z.T, L.mem s_vm (yieldA u) = L.mem s (yieldA u) := fun u hu => by
+      unfold yieldA; exact hTcbOff u hu _ (by simp) (by simp) (Or.inr (by decide))
+    refine ⟨fun u hu => ?_, fun u hu h => ?_, fun c hcc y k h p hp => ?_⟩
+    · obtain ⟨y, hy, e⟩ := J.yieldRel.tcb u hu
+      by_cases eu : u = ct
+      · subst eu; rw [hk] at hy; cases hy
+        exact ⟨{ x with tcbState := .running }, updKSc_same _ _ _, by rw [hye u hu]; exact e⟩
+      · exact ⟨y, by rw [updKSc_other _ (fun e => eu (specPtr_inj e))]; exact hy, by rw [hye u hu]; exact e⟩
+    · rw [hye u hu] at h ⊢
+      obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc u hu h
+      exact ⟨hC, y, k, by rw [updKSc_other _ (fun eq => by rw [eq, hk] at hy; cases hy)]; exact hy, e⟩
+    · have h0 : σ.kheap (scNameA m c) = some (.schedContext y k) := by
+        by_cases e : scNameA m c = specPtr ct
+        · rw [e, updKSc_same] at h; cases h
+        · rwa [updKSc_other _ e] at h
+      obtain ⟨u, hu, e1, e2⟩ := J.yieldRel.frm c hcc y k h0 p hp
+      exact ⟨u, hu, e1, by rw [hye u hu]; exact e2⟩
+  exact ⟨ep', ntfn', reply', bufCover', idleNoFault', mcp', yieldRel'⟩
+
+private theorem set_thread_state_vm_running_sinvA
+    (hsinv : SInvXA σ m n) {ct : U64} {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr ct) = some (.tcb x))
+    (hrun : runnable x.tcbState = true) :
+    SInvXA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) m n := by
+  have htNotIdle : x.tcbState ≠ .idleThreadState := fun hi => by rw [hi] at hrun; exact absurd hrun (by decide)
+  have htNeCurIdle : σ.idleThread ≠ specPtr ct := fun e => by
+    obtain ⟨y, hy, hs⟩ := hsinv.idleTcb; rw [e, hk] at hy; cases hy; exact htNotIdle hs
+  have CF := CurFactsA.back (σ := σ) (σ' := updKSc σ (specPtr ct) (.tcb { x with tcbState := .running }))
+    ⟨hsinv.zc, hsinv.rlsRun, hsinv.curScReady⟩ (fun _ h => h) rfl rfl rfl
+    (fun t x' hx => by
+      by_cases e : t = specPtr ct
+      · subst e; rw [updKSc_same] at hx; cases hx; exact ⟨x, hk, rfl⟩
+      · rw [updKSc_other _ e] at hx; exact ⟨x', hx, rfl⟩)
+    (fun t y hy _ => by
+      by_cases e : t = specPtr ct
+      · subst e; exact ⟨{ x with tcbState := .running }, updKSc_same _ _ _, fun _ => rfl⟩
+      · exact ⟨y, by rw [updKSc_other _ e]; exact hy, id⟩)
+    (fun y k hy => by
+      by_cases e : σ.curSc = specPtr ct
+      · rw [e, updKSc_same] at hy; cases hy
+      · rw [updKSc_other _ e] at hy; exact ⟨y, hy, fun a => ⟨a, id⟩⟩)
+  exact
+    { zc := CF.1
+      rlsRun := CF.2.1
+      curScReady := CF.2.2
+      faultSt := fun p y hy hf => by
+        by_cases e : p = specPtr ct
+        · subst e; rw [updKSc_same] at hy; cases hy
+          have h0 := (hsinv.faultSt _ x hk hf).notRun
+          rw [h0] at hrun; cases hrun
+        · rw [updKSc_other _ e] at hy; exact hsinv.faultSt p y hy hf
+      mc := hsinv.mc
+      view := hsinv.view
+      curTcb := by
+        obtain ⟨y, hy⟩ := hsinv.curTcb
+        by_cases e : σ.curThread = specPtr ct
+        · rw [e, hk] at hy; cases hy; exact ⟨{ x with tcbState := .running }, by change (updKSc σ _ _).kheap σ.curThread = _; rw [e, updKSc_same]⟩
+        · exact ⟨y, by change (updKSc σ _ _).kheap σ.curThread = _; rw [updKSc_other _ e]; exact hy⟩
+      idleTcb := by
+        obtain ⟨y, hy, hs⟩ := hsinv.idleTcb
+        exact ⟨y, by change (updKSc σ _ _).kheap σ.idleThread = _; rw [updKSc_other _ htNeCurIdle]; exact hy, hs⟩
+      onlyIdle := fun p y hy hs => by
+        by_cases e : p = specPtr ct
+        · rw [e, updKSc_same] at hy; cases hy; cases hs
+        · rw [updKSc_other _ e] at hy; exact hsinv.onlyIdle p y hy hs
+      idleSc := by
+        obtain ⟨y, sc, k, hy, hsc1, hsc2, hsc3⟩ := hsinv.idleSc
+        have hneSc : Fl4SpecA64.idleScPtr ≠ specPtr ct := fun e => by rw [e, hk] at hsc2; cases hsc2
+        exact ⟨y, sc, k, by change (updKSc σ _ _).kheap σ.idleThread = _; rw [updKSc_other _ htNeCurIdle]; exact hy, hsc1,
+          by change (updKSc σ _ _).kheap Fl4SpecA64.idleScPtr = _; rw [updKSc_other _ hneSc]; exact hsc2, hsc3⟩
+      curSc := by
+        obtain ⟨sc, k, hsc0⟩ := hsinv.curSc
+        exact ⟨sc, k, by change (updKSc σ _ _).kheap σ.curSc = _; rw [updKSc_other _ (fun e => by rw [e, hk] at hsc0; cases hsc0)]; exact hsc0⟩
+      ctQ := hsinv.ctQ
+      idleQ := hsinv.idleQ
+      rq := fun d p t ht => by
+        obtain ⟨y, hy, hr⟩ := hsinv.rq d p t ht
+        by_cases e : t = specPtr ct
+        · rw [e, hk] at hy; cases hy; exact ⟨{ x with tcbState := .running }, by rw [e, updKSc_same], rfl⟩
+        · exact ⟨y, by rw [updKSc_other _ e]; exact hy, hr⟩
+      rls := fun t ht => by
+        obtain ⟨y, hy⟩ := hsinv.rls t ht
+        by_cases e : t = specPtr ct
+        · rw [e, hk] at hy; cases hy; exact ⟨{ x with tcbState := .running }, by rw [e, updKSc_same]⟩
+        · exact ⟨y, by rw [updKSc_other _ e]; exact hy⟩
+      rpos := fun p y k hp ha => hsinv.rpos p y k (by
+        by_cases e : p = specPtr ct
+        · rw [e, updKSc_same] at hp; cases hp
+        · rwa [updKSc_other _ e] at hp) ha
+      irqN := SpecIrqA.updTcbA hsinv.irqN hk rfl }
+
+private theorem set_thread_state_vm_running_sidleA
+    (hsidle : SIdleA σ m n) {ct : U64} {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr ct) = some (.tcb x))
+    (hrun : runnable x.tcbState = true) :
+    SIdleA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) m n := by
+  have htNotIdle : x.tcbState ≠ .idleThreadState := fun hi => by rw [hi] at hrun; exact absurd hrun (by decide)
+  have htNeIdle : ∀ c < n, m.idleThreadOf c ≠ specPtr ct := fun c hc e => by
+    obtain ⟨y, hy, hs⟩ := hsidle.f3 c hc; rw [e, hk] at hy; cases hy; exact htNotIdle hs
+  have hSpecCapEq : ∀ sl, specCapAtA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) sl = specCapAtA σ sl := fun sl => by
+    unfold specCapAtA; by_cases e : sl.1 = specPtr ct
+    · rw [e, updKSc_same, hk]; rfl
+    · rw [updKSc_other _ e]
+  exact
+    { f3 := fun c hc => let ⟨y, hy, hs⟩ := hsidle.f3 c hc; ⟨y, by rw [updKSc_other _ (htNeIdle c hc)]; exact hy, hs⟩
+      f4 := fun y k hsc0 => hsidle.f4 y k (by rwa [updKSc_other _ (fun e => by rw [e, updKSc_same] at hsc0; cases hsc0)] at hsc0)
+      f5 := fun p y k hsc0 ht => hsidle.f5 p y k (by rwa [updKSc_other _ (fun e => by rw [e, updKSc_same] at hsc0; cases hsc0)] at hsc0) ht
+      f6 := hsidle.f6.of_eq hSpecCapEq
+      f7 := fun y k hsc0 => hsidle.f7 y k (by rwa [updKSc_other _ (fun e => by rw [e, updKSc_same] at hsc0; cases hsc0)] at hsc0)
+      idleSlot := fun c hc => by
+        have h0 := hsidle.idleSlot c hc
+        unfold vtCapA at h0 ⊢; rwa [updKSc_other _ (htNeIdle c hc)]
+      idleBound := fun c hc => by
+        have h0 := hsidle.idleBound c hc
+        unfold vcpuOfA at h0 ⊢; rwa [updKSc_other _ (htNeIdle c hc)] }
+
+private theorem set_thread_state_vm_running_svA
+    (hSV : SchedValidA σ) {ct : U64} {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr ct) = some (.tcb x)) :
+    SchedValidA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) :=
+  { rq := fun d p t ht => by
+      obtain ⟨⟨y, sc, hy, hsc0, hact⟩, hnrq⟩ := hSV.rq d p t ht
+      have hact' : ScActiveAtA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) sc := by
+        obtain ⟨ys, ks, hys, has⟩ := hact
+        exact ⟨ys, ks, by rw [updKSc_other _ (fun e => by rw [e, hk] at hys; cases hys)]; exact hys, has⟩
+      by_cases e : t = specPtr ct
+      · subst e; rw [hk] at hy; cases hy; exact ⟨⟨{ x with tcbState := .running }, sc, updKSc_same _ _ _, hsc0, hact'⟩, hnrq⟩
+      · exact ⟨⟨y, sc, by rw [updKSc_other _ e]; exact hy, hsc0, hact'⟩, hnrq⟩
+    act := fun ha hni => by
+      obtain ⟨⟨y, sc, hy, hsc0, hact⟩, hnrq⟩ := hSV.act ha hni
+      have hact' : ScActiveAtA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) sc := by
+        obtain ⟨ys, ks, hys, has⟩ := hact
+        exact ⟨ys, ks, by rw [updKSc_other _ (fun e => by rw [e, hk] at hys; cases hys)]; exact hys, has⟩
+      by_cases e : σ.curThread = specPtr ct
+      · rw [e, hk] at hy; cases hy; exact ⟨⟨{ x with tcbState := .running }, sc, by change (updKSc σ _ _).kheap σ.curThread = _; rw [e, updKSc_same], hsc0, hact'⟩, hnrq⟩
+      · exact ⟨⟨y, sc, by change (updKSc σ _ _).kheap σ.curThread = _; rw [updKSc_other _ e]; exact hy, hsc0, hact'⟩, hnrq⟩
+    blk := fun t y sc hy hb hsc0 => by
+      by_cases e : t = specPtr ct
+      · subst e; rw [updKSc_same] at hy; cases hy; cases hb
+      · rw [updKSc_other _ e] at hy
+        obtain ⟨ys, ks, hys, has⟩ := hSV.blk t y sc hy hb hsc0
+        exact ⟨ys, ks, by rw [updKSc_other _ (fun eq => by rw [eq, hk] at hys; cases hys)]; exact hys, has⟩
+    rls := fun t ht => by
+      obtain ⟨y, sc, hy, hsc0, hact⟩ := hSV.rls t ht
+      have hact' : ScActiveAtA (updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })) sc := by
+        obtain ⟨ys, ks, hys, has⟩ := hact
+        exact ⟨ys, ks, by rw [updKSc_other _ (fun e => by rw [e, hk] at hys; cases hys)]; exact hys, has⟩
+      by_cases e : t = specPtr ct
+      · subst e; rw [hk] at hy; cases hy; exact ⟨{ x with tcbState := .running }, sc, updKSc_same _ _ _, hsc0, hact'⟩
+      · exact ⟨y, sc, by rw [updKSc_other _ e]; exact hy, hsc0, hact'⟩ }
+
+private theorem set_thread_state_vm_running_rvA {ar : machine.Arch A} {nA : U64}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    {ct : U64} {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr ct) = some (.tcb x))
+    (hal_st : Aligned (stA ct))
+    (hTcbOff : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      (u ≠ ct ∨ K ≠ 3328#u64) → L.mem (L.wr s (stA ct) sched.TS_RUNNING) (wa u K) = L.mem s (wa u K)) :
+    let s_vm := L.wr s (stA ct) sched.TS_RUNNING
+    let σ_vm := updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })
+    RunVcpuInv st Z.T s_vm ∧ BlkQueuedA Z.T E N (L.mem s_vm) σ_vm := by
+  intro s_vm σ_vm
+  have hrunVcpu' : RunVcpuInv st Z.T s_vm := fun u hu hne => by
+    unfold runVcpuA at hne; rw [hTcbOff u hu 3672#u64 (by simp) (by simp) (Or.inr (by decide))] at hne
+    by_cases eu : u = ct
+    · subst eu; exact L.mem_wr_same hal_st
+    · rw [stA_eq, hTcbOff u hu 3328#u64 (by simp) (by simp) (Or.inl eu), ← stA_eq]; exact J.runVcpu u hu hne
+  have blkQ' : BlkQueuedA Z.T E N (L.mem s_vm) σ_vm := by
+    refine ⟨fun u hu y hy e he => ?_, fun u hu y hy nu hnu => ?_⟩
+    · by_cases eu : u = ct
+      · subst eu; rw [updKSc_same] at hy; cases hy; cases he
+      · rw [updKSc_other _ (fun e => eu (specPtr_inj e))] at hy
+        obtain ⟨hE, z, hz, hm⟩ := J.blkQ.ep u hu y hy e he
+        have hne : e ≠ specPtr ct := fun eq => by rw [eq, hk] at hz; cases hz
+        exact ⟨by rw [tBlockA_eq, hTcbOff u hu 3336#u64 (by simp) (by simp) (Or.inr (by decide)), ← tBlockA_eq]; exact hE,
+               z, by rw [updKSc_other _ hne]; exact hz, hm⟩
+    · by_cases eu : u = ct
+      · subst eu; rw [updKSc_same] at hy; cases hy; cases hnu
+      · rw [updKSc_other _ (fun e => eu (specPtr_inj e))] at hy
+        obtain ⟨hN, z, q, hz, ho, hm⟩ := J.blkQ.ntfn u hu y hy nu hnu
+        have hne : nu ≠ specPtr ct := fun eq => by rw [eq, hk] at hz; cases hz
+        exact ⟨by rw [tBlockA_eq, hTcbOff u hu 3336#u64 (by simp) (by simp) (Or.inr (by decide)), ← tBlockA_eq]; exact hN,
+               z, q, by rw [updKSc_other _ hne]; exact hz, ho, hm⟩
+  exact ⟨hrunVcpu', blkQ'⟩
+
+set_option maxHeartbeats 1200000 in
+/-- Helper: setting a runnable current TCB (with `sc ≠ 0`, `rmax ≠ 0`, not in release queue) to
+`TS_RUNNING_VM` (`s_vm := L.wr s (stA ct) sched.TS_RUNNING`) preserves `JStage3A`, `SchedValidA`,
+and `VcpuRec6A` (no `SActA σ_vm` required, since `curThread` is now `.running`). -/
+theorem set_thread_state_vm_running_stage3A {ar : machine.Arch A} {nA : U64}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s a σ m)
+    (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
+    {ct : U64} (hct : ct ∈ Z.T) {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr ct) = some (.tcb x))
+    (hrun : runnable x.tcbState = true)
+    (hsc : L.mem s (scA ct) ≠ 0#u64) (hrm : L.rmax s (L.mem s (scA ct)) ≠ 0#u64)
+    (hiq : (L.mem s (inqA ct) &&& sched.Q_RELEASE) = 0#u64)
+    (hNotRel : specPtr ct ∉ σ.releaseQueue) :
+    let s_vm := L.wr s (stA ct) sched.TS_RUNNING
+    let σ_vm := updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })
+    setThreadState (Z := Unit) (specPtr ct) (.running) σ = ({((), σ_vm)}, False) ∧
+    JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s_vm a σ_vm m ∧
+    (∀ u, σ_vm.schedulerAction ≠ .switchThread u) ∧
+    VcpuRec6A st Z H OS Bf s_vm σ_vm ∧
+    OSKeep st OS s s_vm := by
+  intro s_vm σ_vm
+  obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits7, KLv, W⟩ := J7A.unp J.j7
+  have hst : StEqA Z.T (L.mem s) σ := fun u hu y hy => (J.ep.at_tcb hu hy).st
+  have hv : sched.TS_RUNNING.val = tsCodeA (.running) := by unfold sched.TS_RUNNING tsCodeA; rfl
+  have htH : ct ∈ H.tcbs := J.tcbs ▸ hct
+  have hRunC : Runnable (L.mem s (stA ct)) := (runnable_iffA (hst ct hct x hk)).2 hrun
+  have hnb : ¬ Blocked (L.mem s (stA ct)) := by
+    intro hb
+    rcases hRunC with h | h | h <;> rcases hb with h' | h' | h' <;>
+      (rw [h] at h'; have hv' := congrArg UScalar.val h'; simp [sched.TS_RUNNING, sched.TS_RESTART,
+        sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_SEND, sched.TS_BLOCKED_ON_RECV, sched.TS_BLOCKED_ON_NTFN] at hv')
+  have hnr : L.mem s (stA ct) ≠ sched.TS_BLOCKED_ON_REPLY := by
+    intro h'
+    rcases hRunC with h | h | h <;>
+      (rw [h] at h'; have hv' := congrArg UScalar.val h'; simp [sched.TS_RUNNING, sched.TS_RESTART,
+        sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_REPLY] at hv')
+  obtain ⟨-, hB, hX, hSg, hS⟩ := J.sys.ent.bxi
+  have hnoref : ∀ r ∈ H.replies, L.mem s (P1.rTcbA r) ≠ ct :=
+    hX.noref (J.sq.tcbs ct htH) hnr (fun e => hnb (Or.inr (Or.inl e)))
+  have hnb_vm : ¬ Blocked sched.TS_RUNNING := by
+    rintro (h | h | h) <;>
+      (have hv' := congrArg UScalar.val h; simp [sched.TS_RUNNING, sched.TS_BLOCKED_ON_SEND,
+        sched.TS_BLOCKED_ON_RECV, sched.TS_BLOCKED_ON_NTFN] at hv')
+  have hne_rep : sched.TS_RUNNING ≠ sched.TS_BLOCKED_ON_REPLY ∧ sched.TS_RUNNING ≠ sched.TS_BLOCKED_ON_RECV :=
+    ⟨fun h => by have hv' := congrArg UScalar.val h; simp [sched.TS_RUNNING, sched.TS_BLOCKED_ON_REPLY] at hv',
+     fun h => by have hv' := congrArg UScalar.val h; simp [sched.TS_RUNNING, sched.TS_BLOCKED_ON_RECV] at hv'⟩
+  have hrun_vm : Runnable sched.TS_RUNNING := Or.inl rfl
+  -- `sched.set_thread_state st s ct sched.TS_RUNNING = ok s_vm`
+  have hta := J.iplaced.e.tcb ct hct
+  have hscC : L.mem s (scA ct) ∈ Z.C := J.sr.rest.scMem ct hct hsc
+  have hscH : ∃ z, H (L.mem s (scA ct)) = some (.sc z) := by
+    change L.mem s (scA ct) ∈ H.scs; exact J.scs ▸ hscC
+  obtain ⟨zsc, hzsc⟩ := hscH
+  have hma_al : Aligned (maxA (L.mem s (scA ct))) := by
+    have hmin := J.sys.ent.heap.scmin _ zsc hzsc
+    have hal := J.sys.ent.heap.align _ (.sc zsc) hzsc
+    have h8 : 8 ∣ 2 ^ zsc := Nat.pow_dvd_pow 2 (by omega : 3 ≤ zsc)
+    have hc8 : (L.mem s (scA ct)).val % 8 = 0 := Nat.dvd_iff_mod_eq_zero.mp (Nat.dvd_trans h8 (Nat.dvd_iff_mod_eq_zero.mpr hal))
+    unfold maxA; exact aligned_wa hc8 _ (by unfold layout.sc.REFILL_MAX; decide)
+  have hst_ne_ma : stA ct ≠ maxA (L.mem s (scA ct)) := fun e => by
+    have htH' : H ct = some .tcb := htH
+    have hne : ct ≠ L.mem s (scA ct) := fun h => by rw [h, hzsc] at htH'; cases htH'
+    have hd := J.sys.ent.heap.disj ct .tcb _ (.sc zsc) htH' hzsc hne
+    have hft := hta.fits
+    have hfs := J.sys.ent.heap.fits _ (.sc zsc) hzsc
+    have hmin := J.sys.ent.heap.scmin _ zsc hzsc
+    have hpow : 128 ≤ 2 ^ zsc := by have : 2 ^ 7 ≤ 2 ^ zsc := Nat.pow_le_pow_right (by omega) hmin; simpa using this
+    have hv1 : (stA ct).val = ct.val + 3328 := by
+      have h3328 : (3328#u64 : U64).val = 3328 := rfl
+      rw [stA_eq, wa_valm, h3328]; exact Nat.mod_eq_of_lt (by omega)
+    have hv2 : (maxA (L.mem s (scA ct))).val = (L.mem s (scA ct)).val + 72 := by
+      have h72 : layout.sc.REFILL_MAX.val = 72 := by unfold layout.sc.REFILL_MAX; rfl
+      change (L.mem s (scA ct)).val + 2 ^ zsc ≤ 2 ^ 64 at hfs
+      unfold maxA; rw [wa_valm, h72]; exact Nat.mod_eq_of_lt (by omega)
+    have hev := congrArg UScalar.val e; rw [hv1, hv2] at hev
+    change ct.val + 4096 ≤ (L.mem s (scA ct)).val ∨ (L.mem s (scA ct)).val + 2 ^ zsc ≤ ct.val at hd; omega
+  have hsts_eq : sched.set_thread_state st s ct sched.TS_RUNNING = ok s_vm :=
+    set_thread_state_vm_wrA hta hsc hrm hiq hma_al hst_ne_ma
+  -- Extract scheduler/queue/spec postconditions from `sc_set_runnable_stateA` + `sts_all`
+  have hall := WP.spec_and (WP.spec_and
+    (sc_set_runnable_stateA J.sr hst hct hk hrun (ts := .running) rfl hv)
+    (set_thread_state_exAnyA J.sr hst hct hk (ts := .running) rfl hv))
+    (sts_all s ct sched.TS_RUNNING Z.Q Z.R J.sq hB hX hS hSg htH hnb_vm hne_rep (Or.inr hnb) hnoref
+      ⟨fun _ _ _ _ _ => hrun_vm, fun _ _ _ => hrun_vm, fun _ => hrun_vm⟩)
+  rw [hsts_eq, WP.spec_ok] at hall
+  obtain ⟨⟨⟨σ', hsts, sr', hst', hkh', wS⟩, ⟨-, -, -, -, -, w2⟩⟩, ⟨sq1, hB1, hX1, hS1, hSg1, -, -⟩⟩ := hall
+  have hsts_vm : setThreadState (Z := Unit) (specPtr ct) (.running) σ = ({((), σ_vm)}, False) := by
+    have hst_eq : stUpdA σ (specPtr ct) x (.running) = σ_vm := rfl
+    rw [← hst_eq]
+    apply setThreadState_eqA σ (specPtr ct) x hk (.running)
+    intro _ _
+    obtain ⟨x0', hkt0', -, hsc_eq⟩ := J.j.1.sch.tcb ct hct
+    rw [hk] at hkt0'; cases hkt0'
+    have hsc_some : x.tcbSchedContext = some (scRenA m (L.mem s (scA ct))) := by
+      rw [hsc_eq]; unfold optScA; simp [hsc]
+    obtain ⟨y, n0, hy, hrm_eq⟩ := J.j.1.rest.refillMax _ hscC
+    have hrm_eq' : y.scRefillMax = (L.rmax s (L.mem s (scA ct))).val := by
+      rw [hrm_eq, LawfulStore.rmax, maxA_eqS]; rfl
+    have hpos : 0 < y.scRefillMax := by
+      by_contra h0; exact hrm (UScalar.eq_of_val_eq (by change (L.rmax s _).val = 0; omega))
+    have hne_sc : scRenA m (L.mem s (scA ct)) ≠ specPtr ct := fun e => by rw [e, hk] at hy; cases hy
+    exact schedulable_ofA (updKSc_same _ _ _) rfl hsc_some (by change (updKSc σ (specPtr ct) _).kheap _ = _; rw [updKSc_other _ hne_sc]; exact hy) hpos hNotRel
+  have hσ'_eq : σ' = σ_vm :=
+    congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hsts.symm.trans hsts_vm)))
+  subst hσ'_eq
+  have sq' : SchedQueuesInv st H.tcbs Z.Cs H.omega H s_vm Z.Q Z.R := sq1.congrX empty_congr
+  have hstepW : WritesIn st s s_vm (SchedStepWA (st := st) Z m σ s) :=
+    wS.mono fun b hb => hb.elim (fun h => Or.inl (Or.inr h))
+      (fun e => by subst e; exact Or.inr (stA_tcbStepWA (fun u hu => J.sr.core.tcbs u hu) hct))
+  have hSpecS : SpecSchedA σ σ_vm := by
+    refine ⟨fun p => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    by_cases ep : p = specPtr ct
+    · subst ep; exact Or.inr (Or.inl ⟨x, { x with tcbState := .running }, hk, updKSc_same _ _ _, ⟨rfl, rfl, rfl⟩⟩)
+    · exact Or.inl (updKSc_other _ ep)
+  have hSSz : SSzA σ σ_vm := fun p y k h => by
+    by_cases ep : p = specPtr ct
+    · subst ep; rw [updKSc_same] at h; cases h
+    · exact ⟨y, by rwa [updKSc_other _ ep] at h⟩
+  have hQk : QKeepA σ σ_vm := by
+    refine ⟨fun p y hy => ?_, fun p x0 hp => ?_, fun p x0 hp => ?_, fun p y k hp => ?_, fun p y hp => ?_, DomKeepA.ofKey rfl⟩
+    · by_cases ep : p = specPtr ct
+      · subst ep; rw [updKSc_same] at hy; cases hy; exact ⟨x, hk, rfl⟩
+      · exact ⟨y, by rwa [updKSc_other _ ep] at hy, rfl⟩
+    · by_cases ep : p = specPtr ct
+      · subst ep; rw [updKSc_same] at hp; cases hp
+      · exact ⟨x0, by rwa [updKSc_other _ ep] at hp, List.Sublist.refl _⟩
+    · by_cases ep : p = specPtr ct
+      · subst ep; rw [updKSc_same] at hp; cases hp
+      · exact ⟨x0, by rwa [updKSc_other _ ep] at hp, List.Sublist.refl _⟩
+    · by_cases ep : p = specPtr ct
+      · subst ep; rw [updKSc_same] at hp; cases hp
+      · exact ⟨y, k, by rwa [updKSc_other _ ep] at hp, fun r => ⟨r, id⟩⟩
+    · by_cases ep : p = specPtr ct
+      · subst ep; rw [updKSc_same] at hp; cases hp
+      · exact ⟨y, by rwa [updKSc_other _ ep] at hp, id⟩
+  have kb : L.ksb s_vm = L.ksb s := L.ksb_wr _ _ _
+  have osk := J.osKeep_stepA hstepW
+  have capE : ∀ y ∈ OS, capA st s_vm y = capA st s y := fun y hy => osk.capA hy
+  have hal_st : Aligned (stA ct) := by rw [stA_eq]; exact aligned_wa (by unfold Aligned; have := hta.align; omega) 3328#u64 (by decide)
+  have hTcbOff : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      (u ≠ ct ∨ K ≠ 3328#u64) → L.mem s_vm (wa u K) = L.mem s (wa u K) := fun u hu K hK1 hK8 hne => by
+    refine mem_wr_neA hal_st (field_aligned (J.sr.core.tcbs u hu) hK1 hK8) (fun e => ?_)
+    rw [stA_eq] at e
+    exact field_ne hta (J.iplaced.e.tcb u hu) (by decide) hK1 (fun eu ev => by
+      rcases hne with h | h
+      · exact h eu.symm
+      · exact h (UScalar.eq_of_val_eq ev.symm)) e
+  have hNonTcb : ∀ p k, H p = some k → k ≠ .tcb → (∀ z, k ≠ .other z) →
+      ∀ b, Aligned b → p.val ≤ b.val → b.val < p.val + 2 ^ k.bits → L.mem s_vm b = L.mem s b := fun p k hp hkT _ b hb h1 h2 => by
+    refine mem_wr_neA hal_st hb (fun e => ?_)
+    have hne : p ≠ ct := fun h => by rw [h, htH] at hp; cases hp; exact hkT rfl
+    have hd := J.sys.ent.heap.disj p k ct .tcb hp htH hne
+    have hv1 : (stA ct).val = ct.val + 3328 := by
+      have h3328 : (3328#u64 : U64).val = 3328 := rfl
+      rw [stA_eq, wa_valm, h3328]; exact Nat.mod_eq_of_lt (by have := hta.fits; omega)
+    have := congrArg UScalar.val e; rw [hv1] at this
+    change p.val + 2 ^ k.bits ≤ ct.val ∨ ct.val + 4096 ≤ p.val at hd; omega
+  have hvsT : VsTyR st (L.ksb s_vm) (PoolSet st Pp s_vm) ∅ Tb Lv s_vm := by
+    have hvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s_vm b = L.mem s b := fun b hb => by
+      refine hstepW.mem_eq (J.vsOk.al b hb) ?_
+      by_cases ha : AsW (L.ksb s) b
+      · obtain ⟨o, o1, o2, -, e⟩ := ha
+        have ev : b.val = (L.ksb s).val + o.val := by rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by have := J.sys.ent.ksw; omega)
+        exact J.asid_offStepA (by omega) (by omega)
+      · exact J.vsr_offStepA J.vsOk hb ha
+    exact (utVsPt_keepA J.sys.ent.vs kb hvs).1
+  have ent' : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s_vm :=
+    ppEntA3 J.sys.ent ⟨⟨Z.Q, Z.R, sq'⟩, hB1, hX1, hS1, hSg1⟩ kb hvsT
+  have poolOff' : PoolOff st H Z.Cs OS s_vm := by
+    refine poolOff_keepTableA (Z := Z) J.poolOff kb fun i => ?_
+    have hv := AtOff.v i
+    have ev : (wa (L.ksb s) (AtOff i)).val = (L.ksb s).val + (AtOff i).val := by
+      rw [wa_valm]; exact Nat.mod_eq_of_lt (by have := J.sys.ent.ksw; omega)
+    exact hstepW.mem_eq (by have := J.j.1.ksbAl; show _ % 8 = 0; omega) (J.asid_offStepA (by omega) (by omega))
+  obtain ⟨ep', ntfn', reply', bufCover', idleNoFault', mcp', yieldRel'⟩ :=
+    set_thread_state_vm_running_ipcA J hct hk hRunC hv hal_st hta hTcbOff hNonTcb
+  have sinv' := set_thread_state_vm_running_sinvA J.sinv hk hrun
+  have sidle' := set_thread_state_vm_running_sidleA J.sidle hk hrun
+  have hSV' := set_thread_state_vm_running_svA J.schedValid hk
+  obtain ⟨hrunVcpu', blkQ'⟩ := set_thread_state_vm_running_rvA J hk hal_st hTcbOff
+  have wv_vm : WritesIn st s s_vm (VW st H.tcbs Z.Cs Z.V {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b} (L.ksb s) (· = ct)) :=
+    (writesIn_wr hal_st).mono fun _ e => by subst e; exact Or.inr (Or.inr (Or.inl ⟨ct, htH, Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩))⟩))
+  have hi_vm : L.idleW s_vm = L.idleW s := by
+    unfold LawfulStore.idleW
+    have h8 : layout.node.IDLE_THREAD.val = 8 := by unfold layout.node.IDLE_THREAD; rfl
+    have hna8 := nodeAt_val (J.sq.nodes _ J.sr.sch.cpuCs) (by rw [h8]; decide)
+    have hal := nodeAt_aligned (J.sq.nodes _ J.sr.sch.cpuCs) (by rw [h8]; decide) (by rw [h8])
+    rw [L.cpu_wr, nodeAt_of_ksb kb]
+    exact mem_wr_neA hal_st hal (fun e => by
+      have hd := (J.sq.nodes _ J.sr.sch.cpuCs).disj ct htH
+      have h3328 : (3328#u64 : U64).val = 3328 := rfl
+      have hv1 : (stA ct).val = ct.val + 3328 := by rw [stA_eq, wa_valm, h3328]; exact Nat.mod_eq_of_lt (by have := hta.fits; omega)
+      have hv := congrArg UScalar.val e; rw [hv1, hna8, h8] at hv; unfold LawfulStore.nodeBase at hd hv; omega)
+  have hCw_vm : ∀ y, y = ct → L.mem s (stA y) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem s (stA y) ≠ sched.TS_INACTIVE := fun y hy => by
+    subst y
+    refine ⟨hnr, fun hi => ?_⟩
+    rcases hRunC with h | h | h
+    · rw [h] at hi; have hv' := congrArg UScalar.val hi; simp [sched.TS_RUNNING, sched.TS_INACTIVE] at hv'
+    · rw [h] at hi; have hv' := congrArg UScalar.val hi; simp [sched.TS_RESTART, sched.TS_INACTIVE] at hv'
+    · rw [h] at hi; have hv' := congrArg UScalar.val hi; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE] at hv'
+  obtain ⟨sysl_vm, symL_vm⟩ := sysL_symL_of_vwA J W wv_vm hi_vm hCw_vm
+  have j5' : J5A st Z H OS s_vm σ_vm m := by
+    have hTr := J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
+    refine ⟨⟨MdbInvA.keepO hTr.lk hTr.tree J.j5.1.1 osk, IrqRunA.keepO hTr.lk J.j5.1.2.1 osk,
+      HandlersActiveA.keepO hTr.lk J.j5.1.2.2 osk kb fun i hi => ?_⟩, J.j5.2.1,
+      fun y hy hn => by rw [capE y hy]; exact J.j5.2.2 y hy hn⟩
+    have hv := irqWordA_val J.sr.ksFit hi
+    have hal_i : Aligned (irqWordA (L.ksb s) i) := by have := J.j.1.ksbAl; show _ % 8 = 0; omega
+    exact hstepW.mem_eq hal_i (J.irq_offStepA hi)
+  have j7' : J7A st (J7R2A st ar nA) Z H OS s_vm σ_vm m :=
+    J7PpKA.keep (st := st) Z H OS s s_vm σ σ_vm m J.j7 kb osk
+      (fun Pt Ub vr b hb => hstepW.mem_eq (vr.al b hb) (by
+        by_cases ha : AsW (L.ksb s) b
+        · obtain ⟨o, o1, o2, -, e⟩ := ha
+          have ev : b.val = (L.ksb s).val + o.val := by rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by have := J.sys.ent.ksw; omega)
+          exact J.asid_offStepA (by omega) (by omega)
+        · exact J.vsr_offStepA vr hb ha))
+  have J_vm : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) s_vm a σ_vm m :=
+    JStage3A.of_schedWr (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) J
+      hstepW hSpecS hSSz hQk rfl J.j.1.ar (fun _ _ => rfl)
+      (fun u hu y hy => by
+        by_cases eu : u = ct
+        · subst eu; rw [updKSc_same] at hy; cases hy; exact J.bufAl u hu x hk
+        · rw [updKSc_other _ (fun e => eu (specPtr_inj e))] at hy; exact J.bufAl u hu y hy)
+      ⟨ent', sysl_vm⟩ sq' poolOff' sr'
+      (fun p y k hp => J.scCov p y k (by
+        by_cases e : p = specPtr ct
+        · rw [e, updKSc_same] at hp; cases hp
+        · rwa [updKSc_other _ e] at hp))
+      ep' ntfn' reply' bufCover' idleNoFault' mcp' yieldRel' sinv' sidle' hrunVcpu' blkQ' symL_vm hSV' j5' j7'
+  exact ⟨hsts_vm, J_vm, hNoSw, J_vm.vcpuRec6A, osk⟩
+
+
 end runHelpers
 
 section decodeRun
