@@ -302,6 +302,150 @@ theorem w1H_kinds {q : U64} {k : HKind} (h : (H1) q = some k) : k ≠ .ep ∧ k 
 
 end heap
 
+/-! ## The record, at an arbitrary arch state type -/
+
+/-- `JAtZAX` at the trivial arch relation does not depend on the arch state. -/
+theorem JAtZAX_ofUnitAR {A : Type} (a : A) {Z : XSetsA} {s : BS} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (h : JAtZAX (L := bL) (fun (_ : Unit) _ => True) Z s () σ m) :
+    JAtZAX (L := bL) (fun (_ : A) _ => True) Z s a σ m :=
+  ⟨{ h.1 with ar := trivial }, h.2.1, h.2.2.1, h.2.2.2⟩
+
+/-- **The base record over the plain heap** (trivial `J5` / `J7`). -/
+theorem rich_stage3_baseG {A : Type} (a : A) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
+    JStage3EntryA bst (A := A) (fun _ _ => True) (richZA KB IB 1) (richH KB IB 1) (richOS KB IB 1) w1U
+      (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) 1 (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True)
+      (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw) (richMA IB 1) := by
+  have hW : W1W KB IB 1 r now mt sl uw := rich_W1W h1 hsl hr
+  have P := lay1
+  have hL := layA
+  have hK := layK
+  have hdk : DVn + 4096 ≤ (KB : U64).val := by rw [kbv]; norm_num
+  have hdi : DVn + 4096 ≤ (IB : U64).val := by rw [ibv]; norm_num
+  have eB := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+  have g1 : RichG1 bst (fun (_ : A) _ => True) (richZA KB IB 1) (richH KB IB 1) (richOS KB IB 1) w1U
+      (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) 1 (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True)
+      (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw) (richMA IB 1) :=
+    { sys := ⟨⟨richH_ok P, ⟨⟨_, _, rich_sqi P⟩, rich_bound P, rich_xinv P, rich_sgok P, rich_scsok P⟩, rich_osOK P,
+          rich_userOK P, (by
+              have h := rich_vsTy (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+              rw [rich_poolEq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P] at h
+              exact h), by
+            change (KB : U64).val + 788736 ≤ 2 ^ 64
+            rw [kbv]; norm_num⟩, rich_sysL P⟩
+      tcbs := rfl
+      scs := rfl
+      ap := rich_slotApA P
+      ko := rich_ko P
+      ptH := fun p hp => rich_ptH P p (hp.imp id (fun h => rich_s1 h))
+      setsInH := rich_setsInH P
+      finCov := ⟨fun q r' cs hk wf => (rich_finCov (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) layA layK P).cnode q r' cs hk wf,
+        fun q x hk => (rich_finCov (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) layA layK P).tcb q x hk⟩
+      thPos := fun p z h => rich_thPos h
+      heapWin := rich_heapWin P canon1.1 canon1.2.1 canon1.2.2
+      coresAll := rich_coresAll P (le_of_eq h1) }
+  have g2 : RichG2 bst (fun (_ : A) _ => True) (richZA KB IB 1) (richH KB IB 1) (richOS KB IB 1) w1U
+      (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) 1 (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True)
+      (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw) (richMA IB 1) :=
+    { j := JAtZAX_withUmA (JAtZAX_ofUnitAR a (rich_j hL hK P hW hI)) (userBytesA uw)
+      poolOff := rich_poolOff P
+      objAlloc := rich_objAlloc hdk hdi hL hK P
+      idleAnchor := rich_idleAnchor P hW
+      origLive := rich_origLive hL hK P
+      nullOrig := rich_nullOrig
+      capTy := rich_capTy P hW
+      frTh := rich_frTh hL hK P
+      frBase := rich_frBase P hW
+      devFr := rich_devFr P _
+      fhOK := rich_fhOK P hW
+      zwf := rich_zwf hL hK P
+      utWin := rich_utWin P hW
+      devWin := rich_devWin P hW
+      userFr := rich_userFr P hW
+      tabInj := rich_tabInj hW
+      ptCapIn := rich_ptCapIn hL hK P hW
+      zombieNoVcpu := rich_zombieNoVcpu P
+      zombieTcb := rich_zombieTcb P
+      zombieBnd := rich_zombieBnd P
+      devUtOff := rich_devUtOff hdk hdi hL hK P
+      deadExt := rich_deadExt P hW
+      specFree := rich_specFree hdk hdi hL hK P
+      utBlk := rich_utBlk hW P
+      specZero := rich_specZero hW P
+      bfSpec := hW.bfSpec }
+  have g3 : RichG3 bst (fun (_ : A) _ => True) (richZA KB IB 1) (richH KB IB 1) (richOS KB IB 1) w1U
+      (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) 1 (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True)
+      (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw) (richMA IB 1) :=
+    { pp := rfl
+      s1 := fun q h => Or.inl (rich_s1 h)
+      tabS1 := fun q h => rich_tabOff hL hK P hW (rich_s1 h)
+      tabExt := rich_tabExt hL hK P hW
+      unmPt := unmPt_kh (σ := richSA KB IB 1 now mt sl) rfl (rich_unmPt hL hK P hW)
+      vsOk := rich_vsOk0 P
+      bufVs := rich_bufVs0 P
+      bufOff := rich_bufOff P hW
+      vsVc := rich_vsVc P }
+  have g4 := richG4 (A := A) (AR := fun _ _ => True) (a := a) (OS := richOS KB IB 1) (U := w1U)
+    (Ac := (richH KB IB 1).scs) (Pp := w1Pp) (Tb := richTbS) (Lv := richLvS)
+    (J5 := fun _ _ _ _ _ _ => True) (J7 := fun _ _ _ _ _ _ => True) (r := r) (now := now) (mt := mt) (sl := sl)
+    (uw := uw) h1 hsl hr (rich_thT hL hK P hW) (rich_place hL hK P hW)
+  have g5 := rich_g5 (A := A) (AR := fun _ _ => True) (H := richH KB IB 1) (U := w1U) (Ac := (richH KB IB 1).scs)
+    (Pp := w1Pp) (Tb := richTbS) (Lv := richLvS) (ia := (IB : U64).val) (ie := (IB : U64).val + 1 * 8192)
+    (N := ∅) (E := ∅) (Rp := ∅) (Bf := w1BfA) (stack := fun _ => []) (κ := w1SchedScCoreA IB) (n := 1)
+    (J5 := fun _ _ _ _ _ _ => True) (J7 := fun _ _ _ _ _ _ => True) (a := a) (m := richMA IB 1)
+    (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hL
+  have R := RichRec.mk g1 g2 g3 g4 g5 ⟨trivial, trivial⟩
+  have J := JStage3A.ofRich (st := bst) (R := R)
+  have ent := rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P
+  exact { J with
+    curInv := ent.1
+    offOK := ent.2.1
+    offReady := ent.2.2.1
+    actIdle := ent.2.2.2.1
+    curScNotIdle := fun h => absurd rfl h
+    validTime := BitVec.le_refl _
+    sact := ent.2.2.2.2 }
+
+/-- **`rich_jStage3EntryA`**: the whole-record witness at `w1r` (heap with the kernel table, true `J5` / `J7`). -/
+theorem rich_jStage3EntryAG {A : Type} (a : A) (ar : machine.Arch A) (n : U64) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) (hn : n.val = 40) :
+    JStage3EntryA bst (A := A) (fun _ _ => True) (richZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb})
+      (richOS KB IB 1) w1U (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val
+      ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
+      (J7A bst (J7R2A bst (w1Ar ar) n)) (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw)
+      (richMA IB 1) := by
+  have P := lay1
+  refine (rich_stage3_baseG a (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) h1 hsl hr hI).addKt
+    (KtOut.noUb (rich_ktOut (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P))
+    (fun v hv => ?_) (fun q hq b hb => ?_)
+    (fun q hq => by
+      have hq' := ktv hq
+      have eB := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+      omega)
+    (fun y hy p size rights mapped ept asid va h => ?_)
+    (rich_J5A layA layK P _ _)
+    (rich_J7A_of P _ _ _ (rich_J7R2A ar P n hn _ _))
+  · rcases richV_cases hv with rfl | rfl
+    · rw [vVB]; norm_num
+    · rw [vVR]; norm_num
+  · have hq' := ktv hq
+    obtain ⟨-, h1, h2⟩ := hb
+    omega
+  · rcases rcap_cases P hy with ⟨hx, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
+    · rw [e] at h; exact (w1_noDevFrA lay1 hx h).elim
+    · rw [e] at h
+      rcases newC_cap_cases hk rfl with e' | e' | e' | e' | e' <;> rw [e'] at h <;> cases h
+    · rw [e] at h; simp [vcC] at h
+    · rw [e] at h; simp [devC] at h
+    · rw [e] at h; cases h
+    · rw [e] at h; simp [tvC] at h
+
+
 /-! ## The record -/
 
 section rec
@@ -314,12 +458,12 @@ theorem kth_kinds {q : U64} {k : HKind} (h : (KTH) q = some k) : k ≠ .ep ∧ k
   · have e : (KTH) q = (H1) q := Heap.add_of_not c
     exact w1H_kinds (e ▸ h)
 
-variable {ar : machine.Arch Unit} {n : U64} {a : Unit}
+variable {A : Type} {ar : machine.Arch A} {n : U64} {a : A}
 variable
-  (J : JStage3EntryA bst (A := Unit) (fun _ _ => True) (richZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1)
+  (J : JStage3EntryA bst (A := A) (fun _ _ => True) (richZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1)
     w1U (richH KB IB 1).scs w1Pp richTbS richLvS
     (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
-    (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (richS KB IB 1 r now mt sl uw) ()
+    (w1SchedScCoreA IB) 1 (J5A bst) (J7A bst (J7R2A bst (w1Ar ar) n)) (richS KB IB 1 r now mt sl uw) a
     (richSUA KB IB 1 now mt sl uw) (richMA IB 1))
 include J
 
@@ -1089,8 +1233,21 @@ theorem wit_syscallA_of (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) : JSyscall
 
 end rec
 
-/-- **`rich_syscallA`: `JSyscallA` at the post-`schedule` rich state `richWS c0 …`** (the message `c0` in `x0`–`x6`,
-the root TCB running, bound to `vb`, `richWSA` / `richWZA`), from the hypotheses of `rich_jStage3EntryA`. -/
+/-- **`rich_syscallAG`: `JSyscallA` at the post-`schedule` rich state `richWS c0 …`** (the message `c0` in `x0`–`x6`,
+the root TCB running, bound to `vb`, `richWSA` / `richWZA`), at an arbitrary arch state type `A` (`a : A`, `ar : machine.Arch A`),
+from the hypotheses of `rich_jStage3EntryA`. -/
+theorem rich_syscallAG {A : Type} (c0 : WitMsg) (ar : machine.Arch A) (a : A) (n : U64)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) (hn : n.val = 40) :
+    JSyscallA bst (fun _ _ => True) (richWZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U
+      (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val
+      ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
+      (J7A bst (J7R2A bst (w1Ar ar) n)) (richWS c0 1 r now mt sl uw) a (richWSA c0 KB IB 1 now mt sl uw) (richMA IB 1) :=
+  wit_syscallA_of (c0 := c0) (a := a)
+    (rich_jStage3EntryAG (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) a ar n h1 hsl hr hI hn) h1
+
+/-- `rich_syscallAG` at `A := Unit`. -/
 theorem rich_syscallA (c0 : WitMsg) (ar : machine.Arch Unit) (n : U64) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) (hn : n.val = 40) :
@@ -1098,8 +1255,7 @@ theorem rich_syscallA (c0 : WitMsg) (ar : machine.Arch Unit) (n : U64) (h1 : Fl4
       (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val
       ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
       (J7A bst (J7R2A bst (w1Ar ar) n)) (richWS c0 1 r now mt sl uw) () (richWSA c0 KB IB 1 now mt sl uw) (richMA IB 1) :=
-  wit_syscallA_of (c0 := c0) (a := ())
-    (rich_jStage3EntryA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) ar n h1 hsl hr hI hn) h1
+  rich_syscallAG (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) c0 ar () n h1 hsl hr hI hn
 
 end
 
