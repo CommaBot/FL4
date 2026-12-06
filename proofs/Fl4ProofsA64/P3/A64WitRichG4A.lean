@@ -303,13 +303,17 @@ theorem rich_ipcPlace (hJ : IpcSchedPlacementA (w1ZA KB IB 1).th ∅ ∅ ∅ w1B
     rw [bufW_val (by rw [vIP]; norm_num) hk, vIP]
     omega
   have h1 : p ≠ bwv TVn := fun e => by rw [e, vTV] at hlo; omega
-  have h2 : ¬(p = bwv VRn ∨ p = bwv VBn) := fun e => by
-    rcases e with e | e <;> (rw [e] at hlo; first | rw [vVR] at hlo | rw [vVB] at hlo; omega)
+  have h2 : ¬(p = bwv VRn ∨ p = bwv VBn) := by
+    rintro (e | e)
+    · rw [e, vVR] at hlo; omega
+    · rw [e, vVB] at hlo; omega
   by_cases h3 : p = bwv FRn
   · refine ⟨p, 2 ^ 21, ?_, hlo, ?_⟩
-    · unfold richThA w1vThA; rw [if_neg h1, if_neg h2, if_pos h3]
+    · show richThA KB IB 1 p = _
+      unfold richThA w1vThA; rw [if_neg h1, if_neg h2, if_pos h3]
     · rw [h3, vFR] at hlo ⊢; omega
   · refine ⟨p, len, ?_, hlo, hhi⟩
+    show richThA KB IB 1 p = _
     unfold richThA w1vThA; rw [if_neg h1, if_neg h2, if_neg h3]; exact hp
 
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
