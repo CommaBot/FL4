@@ -1949,6 +1949,14 @@ import Fl4ProofsA64.P3.UtDropTopA
 import Fl4ProofsA64.P3.UtDropCA
 import Fl4ProofsA64.P3.UtDropDevA
 import Fl4ProofsA64.P3.UtResetDevA
+import Fl4ProofsA64.P3.UtDevNewA
+import Fl4ProofsA64.P3.UtDevGrowA
+import Fl4ProofsA64.P3.UtDevSpecA
+import Fl4ProofsA64.P3.UtDevCreateA
+import Fl4ProofsA64.P3.UtDevAsmA
+import Fl4ProofsA64.P3.UtDevKeepA
+import Fl4ProofsA64.P3.UtDevRecA
+import Fl4ProofsA64.P3.UtDevTopA
 import Fl4ProofsA64.P3.UtRtArchA
 import Fl4ProofsA64.P3.UtVsOkBootA
 import Fl4ProofsA64.P3.UtSbufA

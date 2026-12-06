@@ -610,10 +610,6 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     exact this
   have split : UtJ7SplitA st Z (utDevZA Z (cslotAddrA sl) dest off win) OS s res.2.1 (cslotAddrA sl) p sb nt us
       aligned win.val := by
-    have off : ∀ x bytes, JointObjectA Z H x bytes → 0 < bytes → UtOffRgA st s (cslotAddrA sl) p sb x ∨ True := fun _ _ _ _ => Or.inr trivial
-    have offR : ∀ x bytes, JointObjectA Z H x bytes → bytes ≤ 8192 → x.val + 8192 ≤ 2 ^ 64 →
-        (x.val + bytes ≤ p.val ∨ p.val + 2 ^ sb.val ≤ x.val) := fun x bytes hj _ _ =>
-      J2.devUtOff.obj _ hsO p sb fi hc2 x bytes hj
     have o4k : ∀ x, JointObjectA Z H x 4096 → UtOffRgA st s (cslotAddrA sl) p sb x := fun x hj _ => by
       rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 4096 hj with g | g
       · exact Or.inl g
