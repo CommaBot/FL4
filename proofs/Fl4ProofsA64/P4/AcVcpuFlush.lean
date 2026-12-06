@@ -15,6 +15,7 @@ the hardware (`vcpuDisable`) and clears `armCurrentVcpu`. Relative to the entry 
 import Fl4ProofsA64.P4.AcUtVcpu
 import Fl4ProofsA64.P4.AcUtIVE
 import Fl4ProofsA64.P4.AcTcbFpu
+import Fl4ProofsA64.P4.AcTcbNtfn
 
 namespace Fl4ProofsA64.P4
 
@@ -388,6 +389,181 @@ theorem FlushRel.integrity {v : ObjRef} {σ σ' : State Z} (hv : aag.objAbs v = 
     have hxv : x ≠ v := fun e => hn (show aag.objAbs x ∈ ({aag.subject} : Set L) by rw [e, hv]; rfl)
     have : tcbOf σ' x = tcbOf σ x := h.tcbOf_eq x
     simp [fpuOfState, this, h.fpu]
+
+/-! ## The hardware operations keep memory, device and FPU state -/
+
+theorem mk3_lift (f : MachineRestMonad Unit) : MK3 (machineOpLift f) := MK3.of_MKp (MKp.machineOpLift f)
+
+theorem mk3_dsb : MK3 dsb := by unfold dsb; exact mk3_lift _
+theorem mk3_isb : MK3 isb := by unfold isb; exact mk3_lift _
+theorem mk3_setHCR (w : Word) : MK3 (setHCR w) := by unfold setHCR; exact mk3_lift _
+theorem mk3_gets {α : Type} (f : MachineState → α) : MK3 (NonDet.gets f) := MK3.of_MKp (MKp.gets f)
+
+theorem mk3_setGicVcpuCtrlHcr (w : Word32) : MK3 (setGicVcpuCtrlHcr w) := by
+  unfold setGicVcpuCtrlHcr
+  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+
+theorem mk3_setSCTLR (w : Word) : MK3 (setSCTLR w) := by
+  unfold setSCTLR
+  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+
+theorem mk3_writeTCR (w : Word) : MK3 (writeTCR w) := by
+  unfold writeTCR
+  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+
+theorem mk3_enableFpuEL01 : MK3 enableFpuEL01 := by
+  unfold enableFpuEL01
+  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+
+theorem mk3_writeVCPUHardwareReg (reg : VCPUReg) (val : Word) : MK3 (writeVCPUHardwareReg reg val) := by
+  unfold writeVCPUHardwareReg
+  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+
+theorem mk3_checkExportArchTimer : MK3 checkExportArchTimer := by
+  unfold checkExportArchTimer
+  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+
+theorem mk3_maskInterrupt (b : Bool) (i : Irq) : MK3 (maskInterrupt b i) := by
+  unfold maskInterrupt; exact MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩
+
+theorem mk3_getGicVcpuCtrlLr (n : Word) : MK3 (getGicVcpuCtrlLr n) := by
+  unfold getGicVcpuCtrlLr
+  exact MK3.bind (mk3_lift _) fun _ => mk3_gets _
+
+attribute [local irreducible] doMachineOp
+
+/-! ## The VCPU functions -/
+
+theorem frm_saveReg (v : ObjRef) (reg : VCPUReg) : FRm v (vcpuSaveReg v reg : SMonad Z Unit) := by
+  unfold vcpuSaveReg
+  exact FRm.bind (FRm.doMachineOp (mk3_gets _)) fun _ => FRm.update _ fun _ => ⟨rfl, rfl⟩
+
+theorem frm_vgicUpdate (v : ObjRef) (f : GicVcpuInterface → GicVcpuInterface) :
+    FRm v (vgicUpdate v f : SMonad Z Unit) := by
+  unfold vgicUpdate
+  exact FRm.update _ fun _ => ⟨rfl, rfl⟩
+
+theorem frm_vgicUpdateLr (v : ObjRef) (i : Nat) (x : Virq) : FRm v (vgicUpdateLr v i x : SMonad Z Unit) := by
+  unfold vgicUpdateLr
+  exact frm_vgicUpdate _ _
+
+theorem frm_saveRegRange (v : ObjRef) (a b : VCPUReg) : FRm v (vcpuSaveRegRange v a b : SMonad Z Unit) := by
+  unfold vcpuSaveRegRange
+  exact FRm.mapMx (fun reg => frm_saveReg v reg) _
+
+theorem frm_disableVirtTimerSome (v : ObjRef) : FRm v (disableVirtTimer (some v) : SMonad Z Unit) := by
+  unfold disableVirtTimer
+  exact FRm.bind (frm_saveReg v _) fun _ => FRm.bind (frm_saveReg v _) fun _ => FRm.bind (frm_saveReg v _) fun _ =>
+    FRm.bind (frm_saveReg v _) fun _ => FRm.bind (FRm.doMachineOp (mk3_writeVCPUHardwareReg _ _)) fun _ =>
+      FRm.doMachineOp mk3_checkExportArchTimer
+
+theorem frm_disableVirtTimerNone (v : ObjRef) : FRm v (disableVirtTimer none : SMonad Z Unit) := by
+  unfold disableVirtTimer
+  exact FRm.bind (FRm.doMachineOp (mk3_writeVCPUHardwareReg _ _)) fun _ =>
+    FRm.doMachineOp mk3_checkExportArchTimer
+
+theorem mk3_vcpuDisableOps : MK3 (do
+    setGicVcpuCtrlHcr 0
+    dsb
+    setSCTLR sctlrDefault
+    writeTCR tcrEL1Native
+    setHCR hcrNative
+    isb
+    enableFpuEL01 : MachineMonad Unit) :=
+  MK3.bind (mk3_setGicVcpuCtrlHcr _) fun _ => MK3.bind mk3_dsb fun _ => MK3.bind (mk3_setSCTLR _) fun _ =>
+    MK3.bind (mk3_writeTCR _) fun _ => MK3.bind (mk3_setHCR _) fun _ => MK3.bind mk3_isb fun _ => mk3_enableFpuEL01
+
+theorem frm_vcpuDisableNone (v : ObjRef) : FRm v (vcpuDisable none : SMonad Z Unit) := by
+  unfold vcpuDisable
+  exact FRm.bind (FRm.doMachineOp mk3_dsb) fun _ =>
+    FRm.bind (FRm.doMachineOp mk3_vcpuDisableOps) fun _ => FRm.bind (frm_disableVirtTimerNone v) fun _ =>
+      FRm.doMachineOp (mk3_maskInterrupt _ _)
+
+theorem frm_vcpuSave (v : ObjRef) (active : Bool) : FRm v (vcpuSave (some (v, active)) : SMonad Z Unit) := by
+  unfold vcpuSave
+  refine FRm.bind (FRm.doMachineOp mk3_dsb) fun _ => FRm.bind (FRm.when _ fun _ => ?_) fun _ =>
+    FRm.bind (FRm.doMachineOp (mk3_gets _)) fun _ => FRm.bind (frm_vgicUpdate v _) fun _ =>
+    FRm.bind (FRm.doMachineOp (mk3_gets _)) fun _ => FRm.bind (frm_vgicUpdate v _) fun _ =>
+    FRm.bind (FRm.gets _) fun _ => FRm.bind (FRm.pure _) fun _ =>
+    FRm.bind (FRm.mapM (fun vreg => FRm.bind (FRm.doMachineOp (mk3_getGicVcpuCtrlLr _)) fun _ =>
+      frm_vgicUpdateLr v _ _) _) fun _ =>
+    FRm.bind (FRm.when _ fun _ => ?_) fun _ => frm_saveRegRange v _ _
+  · exact FRm.bind (frm_saveReg v _) fun _ => FRm.bind (FRm.doMachineOp (mk3_gets _)) fun _ =>
+      FRm.bind (frm_vgicUpdate v _) fun _ => frm_disableVirtTimerSome v
+  · exact FRm.bind (frm_saveReg v _) fun _ => frm_saveReg v _
+
+theorem frm_invalidateActive (v : ObjRef) : FRm v (vcpuInvalidateActive : SMonad Z Unit) := by
+  unfold vcpuInvalidateActive
+  refine FRm.bind (FRm.gets _) fun curV => ?_
+  rcases curV with _ | ⟨p, _ | _⟩
+  · first | exact FRm.modifyCurNone | exact FRm.bind (FRm.pure _) fun _ => FRm.modifyCurNone
+  · first | exact FRm.modifyCurNone | exact FRm.bind (FRm.pure _) fun _ => FRm.modifyCurNone
+  · first | exact FRm.bind (frm_vcpuDisableNone v) fun _ => FRm.modifyCurNone
+          | exact FRm.bind (FRm.bind (frm_vcpuDisableNone v) fun _ => FRm.pure _) fun _ => FRm.modifyCurNone
+
+theorem frm_vcpuFlush (v : ObjRef) : FRm v (vcpuFlush : SMonad Z Unit) := by
+  intro σ hc y hy
+  unfold vcpuFlush at hy
+  obtain ⟨⟨curV, s1⟩, hy1, h1⟩ := bind_mem hy
+  have e1 : (curV, s1) = (σ.archState.armCurrentVcpu, σ) := hy1
+  have hcv : curV = σ.archState.armCurrentVcpu := (Prod.mk.inj e1).1
+  have hs1 : s1 = σ := (Prod.mk.inj e1).2
+  rw [hcv, hs1] at h1
+  rcases hc with hn | ⟨b, hb⟩
+  · rw [hn] at h1
+    unfold NonDet.when at h1
+    rw [if_neg (by simp)] at h1
+    have : y = ((), σ) := h1
+    rw [this]
+    exact ⟨FlushRel.refl _ _, Or.inl hn⟩
+  · rw [hb] at h1
+    unfold NonDet.when at h1
+    rw [if_pos (by simp)] at h1
+    exact (FRm.bind (frm_vcpuSave v b) fun _ => frm_invalidateActive v) σ (Or.inr ⟨b, hb⟩) y h1
+
+theorem archThreadGet_mem {α : Type} {f : ArchTcb → α} {t : ObjRef} {σ : State Z} {y : α × State Z}
+    (h : y ∈ ((archThreadGet f t : SMonad Z α) σ).1) : ∃ x, σ.kheap t = some (.tcb x) ∧ y = (f x.tcbArch, σ) := by
+  unfold archThreadGet at h
+  obtain ⟨⟨x, s1⟩, hy1, h1⟩ := bind_mem h
+  obtain ⟨hx, e1⟩ := getsThe_mem' hy1
+  simp only at hx e1
+  have e2 := pure_mem h1
+  subst e1
+  exact ⟨x, getTcb_some hx, by rw [e2]⟩
+
+/-- **`vcpuFlushIfCurrent t` keeps `Integrity ∧ PasRefined`** for a subject-owned `t` (S2c's `hFlush`). -/
+theorem vcpuFlushIfCurrent_piv {t : ObjRef} (hs : aag.objAbs t = aag.subject) :
+    PIV aag (vcpuFlushIfCurrent t : SMonad Z Unit) := by
+  intro σ hp y hy
+  unfold vcpuFlushIfCurrent at hy
+  obtain ⟨⟨curV, s1⟩, hy1, h1⟩ := bind_mem hy
+  have e1 : (curV, s1) = (σ.archState.armCurrentVcpu, σ) := hy1
+  have hcv : curV = σ.archState.armCurrentVcpu := (Prod.mk.inj e1).1
+  have hs1 : s1 = σ := (Prod.mk.inj e1).2
+  rw [hs1] at h1
+  obtain ⟨⟨vcpu, s2⟩, hy2, h2⟩ := bind_mem h1
+  obtain ⟨x, hkx, e2⟩ := archThreadGet_mem hy2
+  have hv2 : vcpu = x.tcbArch.tcbVcpu := (Prod.mk.inj e2).1
+  have hs2 : s2 = σ := (Prod.mk.inj e2).2
+  rw [hv2, hs2, hcv] at h2
+  unfold NonDet.when at h2
+  by_cases hcond : x.tcbArch.tcbVcpu = σ.archState.armCurrentVcpu.map Prod.fst
+  · rw [if_pos hcond] at h2
+    have key : ∀ v, aag.objAbs v = aag.subject → CurIn v σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
+      fun v hv hci =>
+        have r := (frm_vcpuFlush v σ hci y h2).1
+        ⟨r.integrity hv, hp.of_flushRel r⟩
+    rcases hcur : σ.archState.armCurrentVcpu with _ | ⟨vv, b⟩
+    · exact key t hs (Or.inl hcur)
+    · rw [hcur] at hcond
+      simp only [Option.map_some] at hcond
+      have hedge := hp.objs t _ _ (StateObjsToPolicy.hrefTcb t vv ⟨x, by unfold tcbOf; rw [hkx], hcond⟩)
+      rw [hs] at hedge
+      exact key vv (hp.wf.1 _ hedge).symm (Or.inr ⟨b, hcur⟩)
+  · rw [if_neg hcond] at h2
+    have : y = ((), σ) := h2
+    rw [this]
+    exact ⟨Integrity.refl _ _, hp⟩
 
 end
 
