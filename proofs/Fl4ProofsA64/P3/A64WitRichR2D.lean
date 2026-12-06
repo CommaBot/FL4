@@ -365,6 +365,33 @@ theorem rich_place (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
          simp only [h1, h2'] at this
          omega⟩
 
+/-- An active ASID root of `richS` is the old native root (ASID 1), the Stage-2 root (2) or the window (3). -/
+theorem rich_entry (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {a raw : U64}
+    (h : ActiveAsidRoot bst Set.univ SR a raw) :
+    (a = 1#u64 ∧ raw = bwv VSb) ∨ (a = 2#u64 ∧ raw = bwv (S2n + 1)) ∨ (a = 3#u64 ∧ raw = bwv (HWn + 2)) := by
+  obtain ⟨i, o, hi, ho, h8, ha, pool, hp, ht, hw, hne⟩ := h
+  have hpl : pool = bwv PLb := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp
+  have hi0 : i.val = 0 := by
+    by_contra hne'
+    have hz := rich_asid_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P i hi
+    rw [if_neg hne'] at hz
+    obtain ⟨_, _, _, _, _, _, hpool⟩ := hp
+    change bL.mem SR (wa kb (AtOff i)) = pool at ht
+    exact hpool (ht.symm.trans hz)
+  change bL.mem SR (wa pool o) = raw at hw
+  rw [hpl, rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P o ho] at hw
+  by_cases e16 : o.val = 16
+  · rw [if_pos e16] at hw
+    exact Or.inr (Or.inl ⟨UScalar.eq_of_val_eq (by rw [ha, hi0, e16]; rfl), hw.symm⟩)
+  by_cases e24 : o.val = 24
+  · rw [if_neg e16, if_pos e24] at hw
+    exact Or.inr (Or.inr ⟨UScalar.eq_of_val_eq (by rw [ha, hi0, e24]; rfl), hw.symm⟩)
+  by_cases e8 : o.val = 8
+  · rw [if_neg e16, if_neg e24, if_pos e8] at hw
+    exact Or.inl ⟨UScalar.eq_of_val_eq (by rw [ha, hi0, e8]; rfl), hw.symm⟩
+  · rw [if_neg e16, if_neg e24, if_neg e8] at hw
+    exact (hne hw.symm).elim
+
 end r2d
 
 end
