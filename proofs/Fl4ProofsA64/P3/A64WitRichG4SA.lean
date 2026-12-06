@@ -761,7 +761,38 @@ theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       rw [e]; exact h0
     · rw [e, hstTv]
       exact Or.inr (Or.inr (by unfold sched.TS_RUNNING_VM; rfl))
-  · sorry
+  · obtain ⟨E, EQ, e1, e2, e3, e4, e5, t1, t2, t3, t4, t5, t6⟩ := q.eps
+    have hE : ∀ e ∈ E, False := fun e he => by
+      rcases (t3 e).1 he with h | h
+      · exact noK1 lay1 h (Or.inl rfl)
+      · exact noK1 lay1 h (Or.inr rfl)
+    have hnb8 : ¬ Blocked (8#u64) := by
+      unfold Blocked sched.TS_BLOCKED_ON_SEND sched.TS_BLOCKED_ON_RECV sched.TS_BLOCKED_ON_NTFN
+      decide
+    have hbl : ∀ t ∈ (richH KB IB 1).tcbs, Blocked (bL.mem SR (stA t)) →
+        t ∈ (w1H KB IB 1).tcbs ∧ Blocked (bL.mem S1 (stA t)) := by
+      intro t ht hb
+      rcases hm ht with ht | rfl
+      · refine ⟨ht, ?_⟩
+        have e : bL.mem SR (stA t) = bL.mem S1 (stA t) := by
+          rw [stA_eq]; exact hw ht 3328#u64 (by decide) (by decide)
+        rwa [e] at hb
+      · rw [hstTv] at hb; exact absurd hb hnb8
+    refine ⟨E, EQ, fun e he => (hE e he).elim, fun e he => (hE e he).elim,
+      fun e he => (hE e he).elim, fun e he => (hE e he).elim, fun t ht hX hb => ?_,
+      fun t ht hX hs => ?_, fun t ht hX hs => ?_, fun e => (t3 e).trans richH_epnt.symm,
+      fun e he => (hE e he).elim, fun e he => (hE e he).elim, fun e he => (hE e he).elim⟩
+    · obtain ⟨ht', hb'⟩ := hbl t ht hb
+      exact (hE _ (e5 t ht' hX hb').1).elim
+    · have hb : Blocked (bL.mem SR (stA t)) := by
+        rcases hs with h | h
+        · exact Or.inl h
+        · exact Or.inr (Or.inl h)
+      obtain ⟨ht', hb'⟩ := hbl t ht hb
+      exact (hE _ (e5 t ht' hX hb').1).elim
+    · have hb : Blocked (bL.mem SR (stA t)) := Or.inr (Or.inr hs)
+      obtain ⟨ht', hb'⟩ := hbl t ht hb
+      exact (hE _ (e5 t ht' hX hb').1).elim
   · have e := s_nodeA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (o := layout.node.CUR_THREAD)
       (by simp [layout.node.CUR_THREAD])
     rw [e]; exact hold q.curT
