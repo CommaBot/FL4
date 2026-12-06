@@ -343,8 +343,10 @@ theorem insert_subframes_j5A
           ⟨_, _, by first | rfl | simp [absCapA, absFrameE]⟩)
       have hSI2 : SInvXA σ2 m n := by
         refine SInvXA.capInsert hSI1 (r := ((), σ2)) ?_ hm2
-        exact capOk_insA (nc := .Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
-          hJ1.1.irq (Or.inl (by rw [hks1, fl4Ptr_specPtr]; exact hdo)) (fun p r g b e => by cases e)
+        exact capOk_insA (sd := sd) (nc := .Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
+          hJ1.1.irq (Or.inl (by
+            show ¬ IrqNodeA (L.ksb s1) (fl4Ptr (specPtr dest))
+            rw [hks1, fl4Ptr_specPtr]; exact hdo)) (fun p r g b e => by cases e)
       have J5new : J5A st { Z with G := G2 } H OS s2 σ2 m := by rw [hGJ]; exact J52
       refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2, hSI2⟩, by dsimp only; omega⟩
       rw [hzip]
