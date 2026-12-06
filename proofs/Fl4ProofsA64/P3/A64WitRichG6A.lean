@@ -82,7 +82,7 @@ theorem nx_of_flag {s : BS} {x : U64} (h : bL.mem s (wa x 24#u64) = bwv (3 * P48
   unfold NxA; rw [h]; exact sx_flag
 
 theorem rev_of_flag {s : BS} {x : U64} (h : bL.mem s (wa x 24#u64) = bwv (3 * P48n)) : revP1 bst s x = true := by
-  unfold revA; rw [h]; decide
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [h]; decide
 
 theorem rcapOf_old {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
   unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
@@ -144,10 +144,10 @@ theorem old_nx (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : NxA bst SR x
   unfold NxA; rw [old_w24 P h]
 
 theorem old_rev (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : revP1 bst SR x = revP1 bst S1 x := by
-  unfold revA; rw [old_w24 P h]
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [old_w24 P h]
 
 theorem old_fb (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : fbP1 bst SR x = fbP1 bst S1 x := by
-  unfold fbA; rw [old_w24 P h]
+  unfold Fl4ProofsA64.P1.W7.R.ST.fbA; rw [old_w24 P h]
 
 theorem old_pm (P : BootLay1 kb ib nc) {x y : U64} (hx : OldSl nc x) (hy : OldSl nc y) :
     isPMA bst SR x y = isPMA bst S1 x y := by
